@@ -78,10 +78,7 @@
 
 ;; Successor block names of terminator tm (every jump, br and switch target; none for ret, trap or a missing term).
 (def xa-be-leaf-nojt-succs (tm)
-  (if (null tm) nil (xa-be-leaf-nojt-names (xa-be-leaf-iv-term-refs tm) nil)))
-(def xa-be-leaf-nojt-names (refs acc)
-  (if (null refs) acc (xa-be-leaf-nojt-names (cdr refs) (cons (nth 1 (car refs)) acc))))
-
+  (if (null tm) nil (xa-air-ipa-fwd-names (xa-be-leaf-iv-term-refs tm) nil)))
 ;; True when block target is reachable from the worklist of block names (seen: names already expanded). An unknown
 ;; name counts as reaching target, so a malformed CFG keeps the jump tables.
 (def xa-be-leaf-nojt-reach-p (bs bmap work seen target)

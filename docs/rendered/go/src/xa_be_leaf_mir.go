@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 91 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 90 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1868,17 +1868,6 @@ func xaBeLeafA64MemUnitEnd(code any, j0 any, off any, lbls any, bail any) any {
 	}
 }
 
-// True when any register id in list `rs` is already present in map `m`.
-func xaBeLeafAnyInMapP(rs any, m any) any {
-	if (rs == nil) {
-		return nil
-	} else if alHas(m, alHead(rs)) {
-		return true
-	} else {
-		return xaBeLeafAnyInMapP(alTail(rs), m)
-	}
-}
-
 // Verify an x86-64 caller-stack access at index i (Section 3.5): returns 0 when code[i] does not touch [rbp + >=0]
 // (and does not illegally touch rsp/rbp), `(list unit-len disp written-gprs home-gpr)` when it is a verified read-only
 // caller-stack load unit (`raw-i32` mov-rm32+movsx-rr pair, spilled `raw-f64` r11 pair, spilled non-f64 unit with
@@ -2234,7 +2223,7 @@ func xaBeLeafPrefixBlkEx(ctx any, i any, tin any, ieP any, loaded any, lgprs any
 				if (alTruthy(tin) ||
 					(!alTruthy(ieP)) ||
 					alHas(loaded, disp) ||
-					alTruthy(xaBeLeafAnyInMapP(wgprs, lgprs))) {
+					alTruthy(xaAirSroaAnyInP(wgprs, lgprs))) {
 					return alSym("fail")
 				} else {
 					return xaBeLeafPrefixBlkEx(

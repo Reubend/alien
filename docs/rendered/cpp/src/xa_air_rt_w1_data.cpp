@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 64 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 63 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1172,23 +1172,12 @@ template <typename C> inline auto al_reverse(const C& xs) {
   );
 }
 
-/// Stage-0 tail-recursive membership test used when constructing static 256-byte lookup tables.
-[[nodiscard]] AlVal xa_air_rt_w1d_in_list_p(auto x, auto xs) {
-  if (al_is_null(xs)) {
-    return nullptr;
-  } else if (al_equal(x, al_head(xs))) {
-    return true;
-  } else {
-    return xa_air_rt_w1d_in_list_p(x, al_tail(xs));
-  }
-}
-
 /// Builds a 256-byte 0/1 classification LUT (whitespace or S-exp delimiters) in reverse countdown order.
 [[nodiscard]] AlVal xa_air_rt_w1d_lut256_rev(auto i, auto vals, auto acc) {
   if (i < int64_t{0}) {
     return acc;
   } else {
-    const auto v = (al_truthy(xa_air_rt_w1d_in_list_p(i, vals)) ? int64_t{1} : int64_t{0});
+    const auto v = (al_truthy(xa_air_dual_str_mem_p(i, vals)) ? int64_t{1} : int64_t{0});
     return xa_air_rt_w1d_lut256_rev((i - int64_t{1}), vals, al_cons(v, acc));
   }
 }
@@ -4830,7 +4819,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
     return xa_air_rt_w1d_share_x64_arms(
       names,
       al_tail(forms),
-      al_cons(al_if(al_truthy(xa_air_rt_w1d_in_list_p(al_nth(int64_t{1}, f), names)), [&]() { return xa_air_rt_w1d_add_a64_arm(f); }, [&]() { return f; }), acc)
+      al_cons(al_if(al_truthy(xa_air_dual_str_mem_p(al_nth(int64_t{1}, f), names)), [&]() { return xa_air_rt_w1d_add_a64_arm(f); }, [&]() { return f; }), acc)
     );
   }
 }

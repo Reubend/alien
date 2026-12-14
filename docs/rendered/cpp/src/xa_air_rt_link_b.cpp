@@ -1162,7 +1162,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 }
 
 /// True when any `(orig . alt)` edge in `alts` targets routine `tgt`.
-// local
 [[nodiscard]] AlVal xa_air_rt_alts_has_target_p(auto alts, auto tgt) {
   if (al_is_null(alts)) {
     return nullptr;

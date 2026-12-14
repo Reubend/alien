@@ -534,7 +534,7 @@ fun xaAirVAddArenaDsts(dsts: Any?, ad: Any?, avals: Any?, killed: Any?): Any? {
     } else {
         val d = dsts.first
         val nm = xaAirVDstName(d)
-        val ty = xaAirVDstType(d)
+        val ty = xaAirVParamType(d)
         val k2 = xaAirVSetDel(nm, killed)
         val a2 = if (ad > 0L && (xaAirVTypeIsP(ty, "val")) != null) xaSbPut(nm, ad, avals) else avals
         return xaAirVAddArenaDsts(dsts.second, ad, a2, k2)
@@ -1143,7 +1143,7 @@ fun xaAirVInstDefinesHeapPtrP(inst: Any?, hptrs: Any?): Any? {
         (opstr == "l.addr" || opstr == "l.alloc" || opstr == "l.alloc.fill") -> {
             return true
         }
-        (xaAirVTypeIsP(xaAirVDstType(dsts.first), "ptr")) != null -> {
+        (xaAirVTypeIsP(xaAirVParamType(dsts.first), "ptr")) != null -> {
             return xaAirVArgsAnyInMapP(xaAirInstArgs(inst), hptrs)
         }
         else -> {

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 178 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 173 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -172,13 +172,6 @@ def xa_o2_sra_valid_read_p(kind, minidx, n, elems_or_cnt, hn, args, argc):
             else None
         )
 
-# Pushes expressions with `(imm-shad op-shad in-lam)` onto the `-O2` SRA non-escape verifier stack.
-def xa_o2_sra_push_check(es, imm, op, in_lam, stk):
-    if (es is None):
-        return stk
-    else:
-        return xa_o2_sra_push_check(tail(es), imm, op, in_lam, cons([head(es), imm, op, in_lam], stk))
-
 # Queues all `cond` test and body expressions onto the SRA non-escape check stack.
 def xa_o2_sra_push_cond_chk(cls, imm, op, in_lam, stk):
     if (cls is None):
@@ -186,7 +179,7 @@ def xa_o2_sra_push_cond_chk(cls, imm, op, in_lam, stk):
     else:
         cl = head(cls)
         if pairp(cl):
-            return xa_o2_sra_push_cond_chk(tail(cls), imm, op, in_lam, xa_o2_sra_push_check(cl, imm, op, in_lam, stk))
+            return xa_o2_sra_push_cond_chk(tail(cls), imm, op, in_lam, xa_o2_tf_push_xs(cl, imm, op, in_lam, stk))
         else:
             return xa_o2_sra_push_cond_chk(tail(cls), imm, op, in_lam, stk)
 
@@ -197,14 +190,14 @@ def xa_o2_sra_push_case_chk(cls, imm, op, in_lam, stk):
     else:
         cl = head(cls)
         if pairp(cl):
-            return xa_o2_sra_push_case_chk(tail(cls), imm, op, in_lam, xa_o2_sra_push_check(tail(cl), imm, op, in_lam, stk))
+            return xa_o2_sra_push_case_chk(tail(cls), imm, op, in_lam, xa_o2_tf_push_xs(tail(cl), imm, op, in_lam, stk))
         else:
             return xa_o2_sra_push_case_chk(tail(cls), imm, op, in_lam, stk)
 
 # Queues `let*` initializers and body with incrementally updated shadow sets for SRA non-escape checking.
 def xa_o2_sra_letstar_chk(bnds, body, imm, op, in_lam, stk):
     if (bnds is None):
-        return cons(True, xa_o2_sra_push_check(body, imm, op, in_lam, stk))
+        return cons(True, xa_o2_tf_push_xs(body, imm, op, in_lam, stk))
     else:
         b0 = head(bnds)
         if ((pairp(b0) is None) or (symbolp(head(b0)) is None) or (pairp(tail(b0)) is None)):
@@ -238,7 +231,7 @@ def xa_o2_sra_check_loop(stk, vname, kind, minidx, nlen):
             hd = head(expr)
             args = tail(expr)
             if (symbolp(hd) is None):
-                return xa_o2_sra_check_loop(xa_o2_sra_push_check(expr, imm, op, in_lam, rem), vname, kind, minidx, nlen)
+                return xa_o2_sra_check_loop(xa_o2_tf_push_xs(expr, imm, op, in_lam, rem), vname, kind, minidx, nlen)
             else:
                 hn = str(hd)
                 if (al_equal(hn, "quote") or al_equal(hn, "__xa_vec_lit")):
@@ -251,7 +244,7 @@ def xa_o2_sra_check_loop(stk, vname, kind, minidx, nlen):
                     else:
                         nimm = xa_sym_set_add_list(head(args), imm)
                         nop = xa_sym_set_add_list(head(args), op)
-                        return xa_o2_sra_check_loop(xa_o2_sra_push_check(tail(args), nimm, nop, True, rem), vname, kind, minidx, nlen)
+                        return xa_o2_sra_check_loop(xa_o2_tf_push_xs(tail(args), nimm, nop, True, rem), vname, kind, minidx, nlen)
                 elif al_equal(hn, "let"):
                     if ((pairp(args) is None) or
                         (pairp(tail(args)) is None) or
@@ -259,11 +252,11 @@ def xa_o2_sra_check_loop(stk, vname, kind, minidx, nlen):
                         return None
                     else:
                         bnds = head(args)
-                        bnames = xa_o2_let_bnd_names(bnds, None)
+                        bnames = xa_cap_let_names(bnds, None)
                         nimm = xa_sym_set_add_list(bnames, imm)
                         nop = xa_sym_set_add_list(bnames, op)
-                        s1 = xa_o2_sra_push_check(tail(args), nimm, nop, in_lam, rem)
-                        return xa_o2_sra_check_loop(xa_o2_sra_push_check(xa_o2_collect_rhss(bnds, None), imm, op, in_lam, s1), vname, kind, minidx, nlen)
+                        s1 = xa_o2_tf_push_xs(tail(args), nimm, nop, in_lam, rem)
+                        return xa_o2_sra_check_loop(xa_o2_tf_push_xs(xa_o2_collect_rhss(bnds, None), imm, op, in_lam, s1), vname, kind, minidx, nlen)
                 elif al_equal(hn, "let*"):
                     if ((pairp(args) is None) or (pairp(tail(args)) is None)):
                         return None
@@ -282,7 +275,7 @@ def xa_o2_sra_check_loop(stk, vname, kind, minidx, nlen):
                     else:
                         nimm = xa_sym_set_add_list(head(args), imm)
                         nop = xa_sym_set_add_list(head(args), op)
-                        s1 = xa_o2_sra_push_check(tail(tail(args)), nimm, nop, in_lam, rem)
+                        s1 = xa_o2_tf_push_xs(tail(tail(args)), nimm, nop, in_lam, rem)
                         return xa_o2_sra_check_loop(cons([nth(1, args), imm, op, in_lam], s1), vname, kind, minidx, nlen)
                 elif al_equal(hn, "cond"):
                     return xa_o2_sra_check_loop(xa_o2_sra_push_cond_chk(args, imm, op, in_lam, rem), vname, kind, minidx, nlen)
@@ -297,7 +290,7 @@ def xa_o2_sra_check_loop(stk, vname, kind, minidx, nlen):
                     elif (al_equal(str(head(args)), vname) and (xa_sb_has_p(vname, imm) is None)):
                         return None
                     else:
-                        return xa_o2_sra_check_loop(xa_o2_sra_push_check(tail(args), imm, op, in_lam, rem), vname, kind, minidx, nlen)
+                        return xa_o2_sra_check_loop(xa_o2_tf_push_xs(tail(args), imm, op, in_lam, rem), vname, kind, minidx, nlen)
                 else:
                     argc = xa_list_len(args)
                     if ((in_lam is None) and
@@ -305,7 +298,7 @@ def xa_o2_sra_check_loop(stk, vname, kind, minidx, nlen):
                         al_equal(hn, "if") and
                         (al_equal(argc, 2) or al_equal(argc, 3)) and
                         al_truthy(xa_o2_is_var_p(head(args), vname))):
-                        return xa_o2_sra_check_loop(xa_o2_sra_push_check(tail(args), imm, op, in_lam, rem), vname, kind, minidx, nlen)
+                        return xa_o2_sra_check_loop(xa_o2_tf_push_xs(tail(args), imm, op, in_lam, rem), vname, kind, minidx, nlen)
                     elif ((in_lam is None) and
                         (xa_sb_has_p(vname, imm) is None) and
                         (xa_o2_shadowed_p(hn, op) is None) and
@@ -314,7 +307,7 @@ def xa_o2_sra_check_loop(stk, vname, kind, minidx, nlen):
                         al_truthy(xa_o2_sra_valid_read_p(kind, minidx, nlen, nlen, hn, args, argc))):
                         return xa_o2_sra_check_loop(rem, vname, kind, minidx, nlen)
                     else:
-                        return xa_o2_sra_check_loop(xa_o2_sra_push_check(args, imm, op, in_lam, rem), vname, kind, minidx, nlen)
+                        return xa_o2_sra_check_loop(xa_o2_tf_push_xs(args, imm, op, in_lam, rem), vname, kind, minidx, nlen)
 
 # Maps each SRA-eligible read (`car`/`cdr`/`vec-ref`/`len`/`pairp`/`vecp`/`null`) to its replacement scalar
 # temp or constant.
@@ -447,7 +440,7 @@ def xa_o2_sra_rw_cont(val, kstk, vname, kind, minidx, nlen, syms):
             nop = (xa_avl_put(bnm, True, cop) if al_truthy(isstar) else cop)
             if (btodo is None):
                 rbnds = reverse(ndone)
-                bnames = xa_o2_let_bnd_names(rbnds, None)
+                bnames = xa_cap_let_names(rbnds, None)
                 fimm = (nimm if al_truthy(isstar) else xa_sym_set_add_list(bnames, cimm))
                 fop = (nop if al_truthy(isstar) else xa_sym_set_add_list(bnames, cop))
                 return xa_o2_sra_rw_list(body, fimm, fop, cons([1, [hd, rbnds]], rem), vname, kind, minidx, nlen, syms)
@@ -489,7 +482,7 @@ def xa_o2_try_sra(vname, rhs, scope, allb, kept, mset, globs, rhs_shad, body_sha
             minidx = nth(1, sp)
             nlen = nth(2, sp)
             elems = nth(3, sp)
-            if (xa_o2_sra_check_loop(xa_o2_sra_push_check(scope, None, body_shad, None, None), vname, kind, minidx, nlen) is None):
+            if (xa_o2_sra_check_loop(xa_o2_tf_push_xs(scope, None, body_shad, None, None), vname, kind, minidx, nlen) is None):
                 return None
             else:
                 used = xa_o2_sra_used_init(scope, allb, kept)
@@ -578,7 +571,7 @@ def xa_o2_simplify_let_loop(bnds, allb, idx, body, mset, globs, shad, bshad, ote
     if (bnds is None):
         rk = reverse(kept)
         if (rk is None):
-            return xa_o2_wrap_body_exprs(body)
+            return xa_mac_mk_progn(body)
         else:
             return cons(sym("let"), cons(rk, body))
     else:
@@ -638,7 +631,7 @@ def xa_o2_simplify_let_loop(bnds, allb, idx, body, mset, globs, shad, bshad, ote
 def xa_o2_simplify_letstar_loop(rbnds, renvs, curbody, kept, mset, globs, ctxinfo):
     if (rbnds is None):
         if (kept is None):
-            return xa_o2_wrap_body_exprs(curbody)
+            return xa_mac_mk_progn(curbody)
         else:
             return cons(sym("let*"), cons(kept, curbody))
     else:
@@ -693,7 +686,7 @@ def xa_o2_simplify_let_with(hd, bnds, rbnds, renvs, body, mset, globs, shad, ote
     if al_equal(str(hd), "let*"):
         return xa_o2_simplify_letstar_loop(rbnds, renvs, body, None, mset, globs, ctxinfo)
     else:
-        bshad = xa_sym_set_add_list(xa_o2_let_bnd_names(bnds, None), shad)
+        bshad = xa_sym_set_add_list(xa_cap_let_names(bnds, None), shad)
         return xa_o2_simplify_let_loop(bnds, bnds, 0, body, mset, globs, shad, bshad, otenv, osf, ctxinfo, None)
 
 # Explicit-stack list driver for `-O2` bottom-up AST simplification and constructor expansion.
@@ -887,7 +880,7 @@ def xa_o2_rw_cont(val, kstk, mset, globs, ctxinfo):
             )
             if (btodo is None):
                 rbnds = (None if al_truthy(isstar) else reverse(ndone))
-                fshad = (nshad if al_truthy(isstar) else xa_sym_set_add_list(xa_o2_let_bnd_names(rbnds, None), cshad))
+                fshad = (nshad if al_truthy(isstar) else xa_sym_set_add_list(xa_cap_let_names(rbnds, None), cshad))
                 ftenv = (ntenv if al_truthy(isstar) else xa_o2_rw_bind_let_tenv(rbnds, otenv, mset, ctxinfo, otenv))
                 fsf = (
                     nsf
@@ -1729,13 +1722,6 @@ def xa_o2_f64abi_gpr_arg_ok_p(arg, pt, kenv, tenv, ftypes, stypes, funs, fn):
         else:
             return al_equal(at, pt)
 
-# Pushes a list of subexpressions onto the `$f64` ABI check worklist without native recursion.
-def xa_o2_f64abi_push_exprs(xs, stk):
-    if (xs is None):
-        return stk
-    else:
-        return xa_o2_f64abi_push_exprs(tail(xs), cons(head(xs), stk))
-
 # Explicit-stack verifier confirming every queued expression evaluates to an unboxed `f64` under `$f64` ABI rules.
 def xa_o2_f64abi_all_f64_loop(stk, kenv, tenv, ftypes, stypes, funs, fn, curset):
     if (stk is None):
@@ -1762,7 +1748,7 @@ def xa_o2_f64abi_all_f64_loop(stk, kenv, tenv, ftypes, stypes, funs, fn, curset)
                 else:
                     return None
             elif (al_equal(hn, "if") and al_equal(argc, 3)):
-                return xa_o2_f64abi_all_f64_loop(xa_o2_f64abi_push_exprs(tail(args), rem), kenv, tenv, ftypes, stypes, funs, fn, curset)
+                return xa_o2_f64abi_all_f64_loop(xa_obj_wasm_bs(tail(args), rem), kenv, tenv, ftypes, stypes, funs, fn, curset)
             else:
                 frec = xa_sb_get_val(hn, funs)
                 if (not (frec is None)):
@@ -1774,7 +1760,7 @@ def xa_o2_f64abi_all_f64_loop(stk, kenv, tenv, ftypes, stypes, funs, fn, curset)
                         return None
                 elif ((argc >= 2) and
                     (al_equal(hn, "+") or al_equal(hn, "-") or al_equal(hn, "*") or al_equal(hn, "/"))):
-                    return xa_o2_f64abi_all_f64_loop(xa_o2_f64abi_push_exprs(args, rem), kenv, tenv, ftypes, stypes, funs, fn, curset)
+                    return xa_o2_f64abi_all_f64_loop(xa_obj_wasm_bs(args, rem), kenv, tenv, ftypes, stypes, funs, fn, curset)
                 elif ((al_equal(argc, 1) and
                         (al_equal(hn, "f64") or
                             al_equal(hn, "f64sqrt") or
@@ -2371,14 +2357,6 @@ def xa_o2_attach_f64abi(mod):
             ]
             return xa_cmod_set_lintbl(mod, nlt)
 
-# --- -O2 Exact Multi-Value Producer Detector ---
-# Returns the tail (result-producing) expression of a non-empty sequence for multi-value return analysis.
-def xa_o2_mv_last_expr(xs):
-    if (tail(xs) is None):
-        return head(xs)
-    else:
-        return xa_o2_mv_last_expr(tail(xs))
-
 # Recognizes an unshadowed `t` catch-all test in a `cond` clause.
 def xa_cond_is_default_p(test, shadow_t):
     return (al_equal(test, True) and al_bool((shadow_t is None)))
@@ -2400,7 +2378,7 @@ def xa_o2_mv_push_cond(cls, curfn, depth, shad, stk):
         if ((pairp(cl) is None) or (pairp(tail(cl)) is None)):
             return None
         else:
-            nstk = cons([xa_o2_mv_last_expr(tail(cl)), curfn, depth, shad], stk)
+            nstk = cons([xa_word_ziv_last(tail(cl)), curfn, depth, shad], stk)
             if (tail(cls) is None):
                 if al_truthy(xa_cond_is_default_p(head(cl), xa_avl_get("t", shad))):
                     return cons(True, nstk)
@@ -2422,7 +2400,7 @@ def xa_o2_mv_push_case(cls, hasdef, curfn, depth, shad, stk):
             return None
         else:
             isdef = (hasdef if al_truthy(hasdef) else xa_case_is_def_head_p(head(cl)))
-            nstk = cons([xa_o2_mv_last_expr(tail(cl)), curfn, depth, shad], stk)
+            nstk = cons([xa_word_ziv_last(tail(cl)), curfn, depth, shad], stk)
             return xa_o2_mv_push_case(tail(cls), isdef, curfn, depth, shad, nstk)
 
 # Forms (`funcall`, `apply`, `catch-return`, `return-val`) treated as opaque/multi-value in single-return inference.
@@ -2455,7 +2433,7 @@ def xa_o2_single_ret_call_target(hn, check_arity, argc, stk, seen, tables):
     elif (not (xa_sb_has_p(hn, seen) is None)):
         return xa_o2_single_ret_loop(stk, seen, tables)
     elif (((check_arity is None) or al_equal(argc, nth(1, frec))) and pairp(nth(3, frec))):
-        return xa_o2_single_ret_loop(cons([xa_o2_mv_last_expr(nth(3, frec)), hn, 0, xa_sym_set_add_list(nth(2, frec), None)], stk), xa_avl_put(hn, True, seen), tables)
+        return xa_o2_single_ret_loop(cons([xa_word_ziv_last(nth(3, frec)), hn, 0, xa_sym_set_add_list(nth(2, frec), None)], stk), xa_avl_put(hn, True, seen), tables)
     else:
         return None
 
@@ -2543,19 +2521,19 @@ def xa_o2_single_ret_loop(stk, seen, tables):
                 if (pairp(args) is None):
                     return xa_o2_single_ret_loop(rem, seen, tables)
                 else:
-                    return xa_o2_single_ret_loop(cons([xa_o2_mv_last_expr(args), curfn, 0, shad], rem), seen, tables)
+                    return xa_o2_single_ret_loop(cons([xa_word_ziv_last(args), curfn, 0, shad], rem), seen, tables)
             elif (al_equal(hn, "let") or al_equal(hn, "let*")):
                 if ((pairp(args) is None) or (pairp(tail(args)) is None)):
                     return None
                 else:
-                    nshad = xa_sym_set_add_list(xa_o2_let_bnd_names(head(args), None), shad)
-                    return xa_o2_single_ret_loop(cons([xa_o2_mv_last_expr(tail(args)), curfn, 0, nshad], rem), seen, tables)
+                    nshad = xa_sym_set_add_list(xa_cap_let_names(head(args), None), shad)
+                    return xa_o2_single_ret_loop(cons([xa_word_ziv_last(tail(args)), curfn, 0, nshad], rem), seen, tables)
             elif (al_equal(hn, "mv-let") or al_equal(hn, "bind")):
                 if ((pairp(args) is None) or (pairp(tail(args)) is None) or (pairp(tail(tail(args))) is None)):
                     return None
                 else:
                     nshad = xa_sym_set_add_list(head(args), shad)
-                    return xa_o2_single_ret_loop(cons([xa_o2_mv_last_expr(tail(tail(args))), curfn, 0, nshad], rem), seen, tables)
+                    return xa_o2_single_ret_loop(cons([xa_word_ziv_last(tail(tail(args))), curfn, 0, nshad], rem), seen, tables)
             elif al_equal(hn, "cond"):
                 res = xa_o2_mv_push_cond(args, curfn, 0, shad, rem)
                 if (res is None):
@@ -2577,7 +2555,7 @@ def xa_o2_single_ret_loop(stk, seen, tables):
                 elif (tail(args) is None):
                     return xa_o2_single_ret_loop(cons([head(args), curfn, 0, shad], rem), seen, tables)
                 else:
-                    ls = xa_o2_mv_last_expr(tail(args))
+                    ls = xa_word_ziv_last(tail(args))
                     if symbolp(ls):
                         lhn = str(ls)
                         if ((not (xa_sb_has_p(lhn, shad) is None)) or
@@ -2608,11 +2586,10 @@ def xa_o2_function_single_ret_p(callee, funs, globs, retcnts):
     elif ((frec is None) or (pairp(nth(3, frec)) is None)):
         return None
     else:
-        return xa_o2_single_ret_loop([[xa_o2_mv_last_expr(nth(3, frec)), callee, 0, xa_sym_set_add_list(nth(2, frec), None)]], xa_avl_put(callee, True, None), [funs, globs, retcnts])
+        return xa_o2_single_ret_loop([[xa_word_ziv_last(nth(3, frec)), callee, 0, xa_sym_set_add_list(nth(2, frec), None)]], xa_avl_put(callee, True, None), [funs, globs, retcnts])
 
 # === Post-PWF R1-D: Derived block-param elimination (`xa-air-opt-r1-dedup-phi-fn`) & loop-header fixnum unboxing (`xa-air-opt-r1-unbox-lh-fn`) ===
 # Drop element at index `drop-i` from list `xs`.
-# local
 def xa_air_r1_drop_nth(xs, i: int, drop_i: int, acc):
     if (xs is None):
         return reverse(acc)
@@ -2813,7 +2790,16 @@ def xa_air_r1_dedup_scan(blocks: list[Any], b: int, nb: int, in_m, def_m, vt):
                 pk = nth(k, ps)
                 pjn = xa_air_v_dst_name(pj)
                 pkn = xa_air_v_dst_name(pk)
-                pins_l = ([xa_air_mk_inst([[pjn, xa_air_v_dst_type(pj)]], "l.fix.word", [[sym("var"), pkn]], None, None, None)] if al_eq(head(spec), sym("fixw")) else ((
+                pins_l = ([
+                    xa_air_mk_inst(
+                        [[pjn, xa_air_v_param_type(pj)]],
+                        "l.fix.word",
+                        [[sym("var"), pkn]],
+                        None,
+                        None,
+                        None
+                    )
+                ] if al_eq(head(spec), sym("fixw")) else ((
                     lambda t0:
                         (
                             lambda t1:
@@ -2827,12 +2813,12 @@ def xa_air_r1_dedup_scan(blocks: list[Any], b: int, nb: int, in_m, def_m, vt):
                                         None,
                                         None
                                     ),
-                                    xa_air_mk_inst([[pjn, xa_air_v_dst_type(pj)]], "l.fix.word", [[sym("var"), t1]], None, None, None)
+                                    xa_air_mk_inst([[pjn, xa_air_v_param_type(pj)]], "l.fix.word", [[sym("var"), t1]], None, None, None)
                                 ]
                         )(xa_air_opt_loop_fresh_blk(("_r1da_" + pjn + "_"), "", j, vt, map_put({}, t0, True)))
                 )(xa_air_opt_loop_fresh_blk(("_r1ds_" + pjn + "_"), "", j, vt, {})) if al_eq(head(spec), sym("fw-and-shl3")) else [
                     xa_air_mk_inst(
-                        [[pjn, xa_air_v_dst_type(pj)]],
+                        [[pjn, xa_air_v_param_type(pj)]],
                         "l.shl",
                         [[sym("var"), pkn], [sym("imm-i"), nth(1, spec)]],
                         None,
@@ -2893,7 +2879,7 @@ def xa_air_r1_lh_ops_ok_p(as_, pnm, hnm, ok_slots):
         return (
             (
                 xa_air_r1_lh_ops_ok_p(tail(as_), pnm, hnm, ok_slots)
-                if (not al_truthy(xa_air_sbb_bref_uses_any_p(xa_air_v_op_arg2(br), map_put({}, pnm, True))))
+                if (not al_truthy(xa_air_opt_shl3_any_watched_flat_p(xa_air_v_op_arg2(br), map_put({}, pnm, True))))
                 else None
             )
             if al_eq(xa_air_v_op_tag(br), sym("blk-ref"))
@@ -3212,7 +3198,7 @@ def xa_air_r1_lh_fix_slots(ps, pi: int, vt, m):
     else:
         p = head(ps)
         pnm = xa_air_v_dst_name(p)
-        pty = str(xa_air_v_dst_type(p))
+        pty = str(xa_air_v_param_type(p))
         pfs = xa_air_v_val_facts(pnm, vt)
         return xa_air_r1_lh_fix_slots(tail(ps), al_wrap((pi + 1)), vt, (
             map_put(m, pi, pnm)
@@ -3466,7 +3452,7 @@ def xa_air_r1_sbr_scan(blocks: list[Any], insts: list[Any], i: int, b: int, lm, 
             (
                 (
                     (
-                        al_bool((not al_truthy(xa_air_r3sd_ops_in_p(xa_air_inst_args(ins), raw_m))))
+                        al_bool((not al_truthy(xa_air_opt_shl3_any_watched_flat_p(xa_air_inst_args(ins), raw_m))))
                         if al_truthy(xa_air_r1_no_val_args_p(xa_air_inst_args(ins), vt))
                         else None
                     )
@@ -3574,7 +3560,7 @@ def xa_air_r1_sbr_scan(blocks: list[Any], insts: list[Any], i: int, b: int, lm, 
             t1 = head(tail(us))
             dn2 = xa_air_opt_loop_fresh_blk(("_r1h_" + dn + "_"), "", t1, vt, taken)
             ins2 = xa_air_mk_inst(
-                [[dn2, xa_air_v_dst_type(head(ds))]],
+                [[dn2, xa_air_v_param_type(head(ds))]],
                 op,
                 xa_air_inst_args(ins),
                 xa_air_inst_facts(ins),
@@ -3879,7 +3865,6 @@ def xa_air_r1_ua_insts_ok_p(blocks: list[Any], nb: int, b: int, insts: list[Any]
                 return None
 
 # Mark all blocks strictly dominated by a single-pred true-arm of `(br (l.ult dn lim56) T F)`.
-# local
 def xa_air_r1_ua_safe_blks(blocks: list[Any], b: int, nb: int, tb: int, idom, sm):
     if (b >= nb):
         return sm
@@ -4305,7 +4290,7 @@ def xa_air_r1_l2_match_ld2_at(insts: list[Any], off: int, pnm):
             pairp(d1) and
             (tail(d1) is None) and
             al_num_eq(xa_list_len(a1), 2) and
-            al_equal(str(xa_air_v_dst_type(head(d1))), "i64") and
+            al_equal(str(xa_air_v_param_type(head(d1))), "i64") and
             al_eq(xa_air_v_op_tag(nth(1, a1)), sym("var")) and
             al_equal(xa_air_v_op_arg1(nth(1, a1)), xa_air_v_dst_name(head(d0)))):
             return [
@@ -4314,7 +4299,7 @@ def xa_air_r1_l2_match_ld2_at(insts: list[Any], off: int, pnm):
                 xa_air_v_op_arg1(nth(3, a0)),
                 xa_air_v_op_arg1(nth(4, a0)),
                 xa_air_v_dst_name(head(d0)),
-                xa_air_v_dst_type(head(d0)),
+                xa_air_v_param_type(head(d0)),
                 op1,
                 nth(0, a1),
                 xa_air_v_dst_name(head(d1)),
@@ -4347,7 +4332,7 @@ def xa_air_r1_l2_match_b2(blk, x, ln):
     insts = xa_air_blk_insts(blk)
     tm = xa_air_blk_term(blk)
     if ((not al_num_eq(xa_list_len(ps), 1)) or
-        (not al_equal(str(xa_air_v_dst_type(head(ps))), "i64")) or
+        (not al_equal(str(xa_air_v_param_type(head(ps))), "i64")) or
         (not al_num_eq(al_len(insts), 4)) or
         (tm is None) or
         (not al_equal(str(xa_air_term_op(tm)), "br"))):
@@ -4434,16 +4419,6 @@ def xa_air_r1_vdb_blks(blocks: list[Any], b: int, nb: int, m):
         m1 = xa_air_r1_vdb_ps(xa_air_blk_params(blk), b, m)
         insts = xa_air_blk_insts(blk)
         return xa_air_r1_vdb_blks(blocks, al_wrap((b + 1)), nb, xa_air_r1_vdb_insts(insts, 0, al_len(insts), b, m1))
-
-# True when no predecessor in `ps` lies inside `dom-m` (rejects backedges from `b3`'s dominated subtree into `b2`/`b3`).
-# local
-def xa_air_r1_l2_no_back_p(ps, dom_m):
-    if (ps is None):
-        return True
-    elif (head(ps) in dom_m):
-        return None
-    else:
-        return xa_air_r1_l2_no_back_p(tail(ps), dom_m)
 
 # True when block `blk` is neither a loop header, exception handler, nor abnormal instruction-edge target.
 # local
@@ -4550,7 +4525,7 @@ def xa_air_r1_l2_find(blocks: list[Any], b: int, nb: int, blkidx, idom, preds_m,
             m3 = (
                 xa_air_r1_l2_match_b3(xa_air_blk_insts(b3), xa_air_v_dst_name(head(b3ps)))
                 if (al_num_eq(xa_list_len(b3ps), 1) and
-                    al_equal(str(xa_air_v_dst_type(head(b3ps))), "i64") and
+                    al_equal(str(xa_air_v_param_type(head(b3ps))), "i64") and
                     (al_len(xa_air_blk_insts(b3)) >= 2))
                 else None
             )
@@ -4568,7 +4543,7 @@ def xa_air_r1_l2_find(blocks: list[Any], b: int, nb: int, blkidx, idom, preds_m,
                 ex1 = nth(8, ml1)
                 ex2 = nth(8, m3)
                 mdb = vdb.get(nth(1, ml1))
-                b3dom = xa_air_r1_dom_set(blocks, 0, nb, b3id, idom, {})
+                b3dom = xa_air_r1_ua_safe_blks(blocks, 0, nb, b3id, idom, {})
                 b3tail = xa_air_r1_vec_slice(xa_air_blk_insts(b3), al_wrap((o3 + 2)), al_len(xa_air_blk_insts(b3)), None)
                 b2f2 = (map_put({}, b2id, True) if (f2id is None) else map_put(map_put({}, b2id, True), f2id, True))
                 no_esc = (
@@ -4636,10 +4611,10 @@ def xa_air_r1_l2_find(blocks: list[Any], b: int, nb: int, blkidx, idom, preds_m,
                                                                     ))
                                                                     else None
                                                                 )
-                                                                if (not al_truthy(xa_air_sbb_bref_uses_any_p(xa_air_v_op_arg2(nth(6, m2)), map_put({}, ex1, True))))
+                                                                if (not al_truthy(xa_air_opt_shl3_any_watched_flat_p(xa_air_v_op_arg2(nth(6, m2)), map_put({}, ex1, True))))
                                                                 else None
                                                             )
-                                                            if (not al_truthy(xa_air_sbb_bref_uses_any_p(
+                                                            if (not al_truthy(xa_air_opt_shl3_any_watched_flat_p(
                                                                 xa_air_v_op_arg2(nth(2, tas)),
                                                                 map_put({}, xa_air_v_dst_name(head(ld)), True)
                                                             )))
@@ -4654,10 +4629,10 @@ def xa_air_r1_l2_find(blocks: list[Any], b: int, nb: int, blkidx, idom, preds_m,
                                                 if (al_num_eq(s1, 1) or al_num_eq(s1, 2) or al_num_eq(s1, 4) or al_num_eq(s1, 8))
                                                 else None
                                             )
-                                            if al_truthy(xa_air_r1_l2_no_back_p(preds_m.get(b3id), b3dom))
+                                            if al_truthy(xa_air_r2_no_frefs_p(preds_m.get(b3id), b3dom))
                                             else None
                                         )
-                                        if al_truthy(xa_air_r1_l2_no_back_p(preds_m.get(b2id), b3dom))
+                                        if al_truthy(xa_air_r2_no_frefs_p(preds_m.get(b2id), b3dom))
                                         else None
                                     )
                                     if al_truthy(xa_air_r1_dom_p(mdb, b, idom, nb))
@@ -4901,7 +4876,7 @@ def xa_air_r1_l2_apply(fn, blocks: list[Any], nb: int, blkidx, vt, len_m, hit):
 def xa_air_r1_l2_subst_blk(blk, sm):
     insts = xa_air_blk_insts(blk)
     tm = xa_air_blk_term(blk)
-    ni = xa_air_r1_l2_sub_insts(insts, 0, al_len(insts), sm, None)
+    ni = xa_air_r2rl_sub_loop(insts, 0, al_len(insts), sm, None)
     nt = (
         None
         if (tm is None)
@@ -4920,24 +4895,6 @@ def xa_air_r1_l2_subst_blk(blk, sm):
         nt,
         xa_air_blk_attrs(blk)
     )
-
-# local
-def xa_air_r1_l2_sub_insts(insts: list[Any], i: int, n: int, sm, acc):
-    if (i >= n):
-        return xa_air_list_to_vec(reverse(acc))
-    else:
-        ins = al_vec_ref(insts, i)
-        return xa_air_r1_l2_sub_insts(insts, al_wrap((i + 1)), n, sm, cons(
-            xa_air_mk_inst(
-                xa_air_inst_dsts(ins),
-                xa_air_inst_op(ins),
-                xa_air_opt_subst_ops(xa_air_inst_args(ins), sm, None),
-                xa_air_inst_facts(ins),
-                xa_air_inst_src(ins),
-                xa_air_inst_attrs(ins)
-            ),
-            acc
-        ))
 
 # local
 def xa_air_r1_l2_subst_all(blocks: list[Any], b: int, nb: int, b1id: int, b2id: int, b3id: int, nb1, nb3, db: int, ln, hoist, sm, b3dom, acc):

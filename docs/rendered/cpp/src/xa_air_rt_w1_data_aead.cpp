@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 78 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 77 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -229,12 +229,6 @@ template <typename A, typename B> inline auto al_mod(const A& a, const B& b) {
     if (x == (-9223372036854775807LL - 1) && y == -1) return int64_t{0};
     const int64_t m = x % y;
     return (m != 0 && ((m < 0) != (y < 0))) ? (m + y) : m;
-  } else { (void)a; (void)b; return AlVal{}; }
-}
-template <typename A, typename B> inline auto al_shr(const A& a, const B& b) {
-  using DA = std::decay_t<A>; using DB = std::decay_t<B>;
-  if constexpr (std::is_integral_v<DA> && !std::is_same_v<DA, bool> && std::is_integral_v<DB> && !std::is_same_v<DB, bool>) {
-    return al_fx_wrap(static_cast<uint64_t>(static_cast<int64_t>(a))) >> (static_cast<uint64_t>(static_cast<int64_t>(b)) & 63ULL);
   } else { (void)a; (void)b; return AlVal{}; }
 }
 template <typename A, typename B> inline bool al_eq(const A& a, const B& b) {
@@ -6039,11 +6033,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   );
 }
 
-/// Append the 4 little-endian bytes of the 32-bit word w to the reversed byte list acc.
-[[nodiscard]] AlVal xa_air_rt_w1d_kk_u32_rev(auto w, auto acc) {
-  return al_cons((al_shr(w, int64_t{24}) & int64_t{255}), al_cons((al_shr(w, int64_t{16}) & int64_t{255}), al_cons((al_shr(w, int64_t{8}) & int64_t{255}), al_cons((w & int64_t{255}), acc))));
-}
-
 /// Flatten (low high) round-constant halves into the little-endian byte list of the `rt_d_keccak_rc` table.
 [[nodiscard]] AlVal xa_air_rt_w1d_kk_rc_bytes(auto hs, auto acc) {
   if (al_is_null(hs)) {
@@ -6051,9 +6040,9 @@ template <typename C> inline auto al_reverse(const C& xs) {
   } else {
     return xa_air_rt_w1d_kk_rc_bytes(
       al_tail(hs),
-      xa_air_rt_w1d_kk_u32_rev(
+      xa_macho_push_u32(
         al_nth(int64_t{1}, al_head(hs)),
-        xa_air_rt_w1d_kk_u32_rev(al_head(al_head(hs)), acc)
+        xa_macho_push_u32(al_head(al_head(hs)), acc)
       )
     );
   }
@@ -8140,7 +8129,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
   } else {
     return xa_air_rt_w1d_pq_i32_bytes(
       al_tail(xs),
-      xa_air_rt_w1d_kk_u32_rev(
+      xa_macho_push_u32(
         al_if((al_head(xs) < int64_t{0}), [&]() { return (al_head(xs) + int64_t{4294967296LL}); }, [&]() { return al_head(xs); }),
         acc
       )

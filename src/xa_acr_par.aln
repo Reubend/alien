@@ -32,22 +32,9 @@
 ;;; 1. Stage-0 List Helpers
 ;;; ============================================================================
 
-;; Tail-recursively reverse-prepend elements of rxs onto acc.
-(def- xa-acr-par-rev-prepend (rxs acc)
-  (if (null rxs)
-    acc
-    (xa-acr-par-rev-prepend (cdr rxs) (cons (car rxs) acc))))
-
-;; Tail-recursively fold a list of form groups into a single reversed accumulator.
-(def- xa-acr-par-concat-rev (groups acc)
-  (if (null groups)
-    acc
-    (xa-acr-par-concat-rev (cdr groups)
-      (xa-acr-par-rev-prepend (car groups) acc))))
-
 ;; Flatten a list of Alien-S v2 form groups preserving declaration order.
 (def- xa-acr-par-concat (groups)
-  (reverse (xa-acr-par-concat-rev groups nil)))
+  (reverse (xa-air-rt-w2p-concat-rev groups nil)))
 
 ;;; ============================================================================
 ;;; 2. Static .data Builtin Closures & Labels

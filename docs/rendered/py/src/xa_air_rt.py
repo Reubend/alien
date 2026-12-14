@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 150 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 149 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -1761,7 +1761,7 @@ def xa_air_rt_s_atomic_xadd(extra, vals, st):
 
 # Emits a non-GC leaf call with read/write/trap/div effects, plus sync only for I/O-bearing callees.
 def xa_air_rt_s_call_leaf(callee, vals, st):
-    ops = xa_air_rt_collect_ops(vals, None)
+    ops = xa_air_wproof_term_idxs(vals, None)
     return xa_air_rt_emit1_attrs("sl_", "i64", "call.rt", cons([sym("imm-sym"), head(callee)], ops), [["nogc", True], ["eff", (227 if al_truthy(tail(callee)) else 99)]], st)
 
 # Emits a volatile load after rejecting wasm32 targets.
@@ -1828,7 +1828,7 @@ def xa_air_rt_finish_expr_call(kind, extra, vals, st):
     elif al_equal(kind, sym("load-vol")):
         return xa_air_rt_emit_load_vol(extra, vals, st)
     elif al_equal(kind, sym("isa-expr")):
-        return xa_air_rt_emit1_attrs("is_", "i64", "l.isa", xa_air_rt_collect_ops(vals, None), extra, st)
+        return xa_air_rt_emit1_attrs("is_", "i64", "l.isa", xa_air_wproof_term_idxs(vals, None), extra, st)
     elif al_equal(kind, sym("xadd")):
         return xa_air_rt_emit1_attrs("xa_", extra, "l.xadd", [[sym("imm-type"), extra], head(nth(0, vals)), head(nth(1, vals)), head(nth(2, vals))], [["ord", "sc"]], st)
     elif al_equal(kind, sym("xchg")):
@@ -1849,35 +1849,35 @@ def xa_air_rt_finish_expr_call(kind, extra, vals, st):
         h = xa_sb_get(fnm, xa_air_rt_st_sigs(st))
         rets = (None if (h is None) else tail(h))
         rty = (head(rets) if pairp(rets) else raise_err(("xa-air-rt: void/unknown call in expr: " + fnm)))
-        ops = xa_air_rt_collect_ops(vals, None)
+        ops = xa_air_wproof_term_idxs(vals, None)
         if al_truthy(xa_air_rt_nogc_ext_p(fnm)):
             return xa_air_rt_emit1_attrs("cr_", rty, "call.rt", cons([sym("imm-sym"), fnm], ops), [["nogc", True], ["eff", 3]], st)
         else:
             return xa_air_rt_emit1("cr_", rty, "call", cons([sym("imm-sym"), fnm], ops), st)
     elif al_equal(kind, sym("call-clo-expr")):
-        ops = xa_air_rt_collect_ops(vals, None)
+        ops = xa_air_wproof_term_idxs(vals, None)
         return xa_air_rt_emit1("cc_", "val", "call.clo", ops, st)
     elif al_equal(kind, sym("call-rt-expr")):
         fnm = extra
         h = xa_sb_get(fnm, xa_air_rt_st_sigs(st))
         rets = (["val"] if (h is None) else tail(h))
         rty = (head(rets) if pairp(rets) else "val")
-        ops = xa_air_rt_collect_ops(vals, None)
+        ops = xa_air_wproof_term_idxs(vals, None)
         return xa_air_rt_emit1("rt_", rty, "call.rt", cons([sym("imm-sym"), fnm], ops), st)
     elif al_equal(kind, sym("call-ext-expr")):
         csym = nth(0, extra)
         nfixed = nth(1, extra)
         rty = nth(2, extra)
-        ops = xa_air_rt_collect_ops(vals, None)
+        ops = xa_air_wproof_term_idxs(vals, None)
         return xa_air_rt_emit1("cx_", rty, "call.ext", cons([sym("imm-sym"), csym], cons([sym("imm-i"), nfixed], ops)), st)
     elif al_equal(kind, sym("call-ext-raw-expr")):
         csym = nth(0, extra)
         nfixed = nth(1, extra)
         rty = nth(2, extra)
-        ops = xa_air_rt_collect_ops(vals, None)
+        ops = xa_air_wproof_term_idxs(vals, None)
         return xa_air_rt_emit1("cr_", rty, "call.ext.raw", cons([sym("imm-sym"), csym], cons([sym("imm-i"), nfixed], ops)), st)
     elif al_equal(kind, sym("sys-expr")):
-        ops = xa_air_rt_collect_ops(vals, None)
+        ops = xa_air_wproof_term_idxs(vals, None)
         if al_truthy(xa_air_rt_target_pal_sys_p(xa_air_rt_st_target(st))):
             return xa_air_rt_emit1("sy_", "i64", "call", cons([sym("imm-sym"), xa_air_rt_sys_pal_name(extra)], ops), st)
         else:
@@ -1907,13 +1907,6 @@ def xa_air_rt_finish_expr_call(kind, extra, vals, st):
         return xa_air_rt_emit1("vg_", head(extra), "v.extract", [[sym("imm-type"), head(extra)], head(nth(0, vals)), [sym("imm-i"), tail(extra)]], st)
     else:
         raise RuntimeError("xa-air-rt: unknown expr call kind")
-
-# Strips type tags from evaluated (operand . type) pairs to produce a flat AIR argument operand list.
-def xa_air_rt_collect_ops(vals, acc):
-    if (vals is None):
-        return reverse(acc)
-    else:
-        return xa_air_rt_collect_ops(tail(vals), cons(head(head(vals)), acc))
 
 # Emits the AIR instruction or block terminator for a statement form once all argument expressions are lowered.
 def xa_air_rt_finish_stmt_call(kind, extra, vals, st):
@@ -1952,26 +1945,26 @@ def xa_air_rt_finish_stmt_call(kind, extra, vals, st):
     elif al_equal(kind, sym("tc-store")):
         sname = extra
         sty = xa_air_rt_tc_slot_ty(sname)
-        ops = xa_air_rt_collect_ops(vals, None)
+        ops = xa_air_wproof_term_idxs(vals, None)
         return xa_air_rt_emit0("l.tc.store", cons([sym("imm-type"), sty], cons([sym("imm-sym"), sname], ops)), st)
     elif al_equal(kind, sym("hp-set")):
         return xa_air_rt_emit0("l.hp.set", [head(nth(0, vals))], st)
     elif al_equal(kind, sym("hl-set")):
         return xa_air_rt_emit0("l.hl.set", [head(nth(0, vals))], st)
     elif al_equal(kind, sym("memcpy")):
-        return xa_air_rt_emit0("l.memcpy", xa_air_rt_collect_ops(vals, None), st)
+        return xa_air_rt_emit0("l.memcpy", xa_air_wproof_term_idxs(vals, None), st)
     elif al_equal(kind, sym("memset")):
-        return xa_air_rt_emit0("l.memset", xa_air_rt_collect_ops(vals, None), st)
+        return xa_air_rt_emit0("l.memset", xa_air_wproof_term_idxs(vals, None), st)
     elif al_equal(kind, sym("icache-flush")):
-        return xa_air_rt_emit0("l.icache.flush", xa_air_rt_collect_ops(vals, None), st)
+        return xa_air_rt_emit0("l.icache.flush", xa_air_wproof_term_idxs(vals, None), st)
     elif al_equal(kind, sym("isa-void")):
-        return xa_air_rt_emit0_attrs("l.isa", xa_air_rt_collect_ops(vals, None), extra, st)
+        return xa_air_rt_emit0_attrs("l.isa", xa_air_wproof_term_idxs(vals, None), extra, st)
     elif al_equal(kind, sym("let-mv")):
         bs = nth(0, extra)
         aop = nth(1, extra)
         mty = nth(2, extra)
         attrs = nth(3, extra)
-        ops0 = xa_air_rt_collect_ops(vals, None)
+        ops0 = xa_air_wproof_term_idxs(vals, None)
         ops = (ops0 if (mty is None) else cons([sym("imm-type"), mty], ops0))
         mr = xa_air_rt_fresh_mv_dsts(bs, "mv_", st, None, None)
         dsts = nth(0, mr)
@@ -1981,7 +1974,7 @@ def xa_air_rt_finish_stmt_call(kind, extra, vals, st):
     elif al_equal(kind, sym("let-mv-call")):
         bs = nth(0, extra)
         fnm = nth(1, extra)
-        ops = cons([sym("imm-sym"), fnm], xa_air_rt_collect_ops(vals, None))
+        ops = cons([sym("imm-sym"), fnm], xa_air_wproof_term_idxs(vals, None))
         mr = xa_air_rt_fresh_mv_dsts(bs, "mv_", st, None, None)
         dsts = nth(0, mr)
         vars = nth(1, mr)
@@ -1989,14 +1982,14 @@ def xa_air_rt_finish_stmt_call(kind, extra, vals, st):
         return xa_air_rt_bind_list_slots(vars, st1)
     elif al_equal(kind, sym("let-mv-clo")):
         bs = nth(0, extra)
-        ops = xa_air_rt_collect_ops(vals, None)
+        ops = xa_air_wproof_term_idxs(vals, None)
         mr = xa_air_rt_fresh_mv_dsts(bs, "mv_", st, None, None)
         dsts = nth(0, mr)
         vars = nth(1, mr)
         st1 = xa_air_rt_push_inst(xa_air_mk_inst(dsts, "call.clo", ops, None, None, None), nth(2, mr))
         return xa_air_rt_bind_list_slots(vars, st1)
     elif al_equal(kind, sym("sys-void")):
-        ops = xa_air_rt_collect_ops(vals, None)
+        ops = xa_air_wproof_term_idxs(vals, None)
         if al_truthy(xa_air_rt_target_pal_sys_p(xa_air_rt_st_target(st))):
             pnm = xa_air_rt_sys_pal_name(extra)
             h = xa_sb_get(pnm, xa_air_rt_st_sigs(st))
@@ -2010,18 +2003,18 @@ def xa_air_rt_finish_stmt_call(kind, extra, vals, st):
     elif al_equal(kind, sym("call-ext-void")):
         csym = nth(0, extra)
         nfixed = nth(1, extra)
-        ops = xa_air_rt_collect_ops(vals, None)
+        ops = xa_air_wproof_term_idxs(vals, None)
         return xa_air_rt_emit0("call.ext", cons([sym("imm-sym"), csym], cons([sym("imm-i"), nfixed], ops)), st)
     elif al_equal(kind, sym("call-ext-raw-void")):
         csym = nth(0, extra)
         nfixed = nth(1, extra)
-        ops = xa_air_rt_collect_ops(vals, None)
+        ops = xa_air_wproof_term_idxs(vals, None)
         return xa_air_rt_emit0("call.ext.raw", cons([sym("imm-sym"), csym], cons([sym("imm-i"), nfixed], ops)), st)
     elif al_equal(kind, sym("call-void")):
         fnm = extra
         h = xa_sb_get(fnm, xa_air_rt_st_sigs(st))
         rets = (None if (h is None) else tail(h))
-        ops = xa_air_rt_collect_ops(vals, None)
+        ops = xa_air_wproof_term_idxs(vals, None)
         if al_truthy(xa_air_rt_nogc_ext_p(fnm)):
             return xa_air_rt_emit0_attrs("call.rt", cons([sym("imm-sym"), fnm], ops), [["nogc", True], ["eff", 3]], st)
         elif pairp(rets):
@@ -2029,12 +2022,12 @@ def xa_air_rt_finish_stmt_call(kind, extra, vals, st):
         else:
             return xa_air_rt_emit0("call", cons([sym("imm-sym"), fnm], ops), st)
     elif al_equal(kind, sym("call-clo-void")):
-        ops = xa_air_rt_collect_ops(vals, None)
+        ops = xa_air_wproof_term_idxs(vals, None)
         return tail(xa_air_rt_emit1("cv_", "val", "call.clo", ops, st))
     elif al_equal(kind, sym("ret")):
-        return xa_air_rt_close_blk(xa_air_mk_term("ret", xa_air_rt_collect_ops(vals, None), None, None), st)
+        return xa_air_rt_close_blk(xa_air_mk_term("ret", xa_air_wproof_term_idxs(vals, None), None, None), st)
     elif al_equal(kind, sym("tailcall")):
-        ops = xa_air_rt_collect_ops(vals, None)
+        ops = xa_air_wproof_term_idxs(vals, None)
         if al_truthy(xa_air_rt_nogc_ext_p(extra)):
             return xa_air_rt_close_blk(xa_air_mk_term(
                 "tailcall.rt",
@@ -2045,7 +2038,7 @@ def xa_air_rt_finish_stmt_call(kind, extra, vals, st):
         else:
             return xa_air_rt_close_blk(xa_air_mk_term("tailcall", cons([sym("imm-sym"), extra], ops), None, None), st)
     elif al_equal(kind, sym("tailcall-clo")):
-        return xa_air_rt_close_blk(xa_air_mk_term("tailcall.clo", xa_air_rt_collect_ops(vals, None), None, None), st)
+        return xa_air_rt_close_blk(xa_air_mk_term("tailcall.clo", xa_air_wproof_term_idxs(vals, None), None, None), st)
     elif al_equal(kind, sym("vstore")):
         return xa_air_rt_emit0("v.store", [[sym("imm-type"), extra], head(nth(0, vals)), head(nth(1, vals)), head(nth(2, vals))], st)
     else:

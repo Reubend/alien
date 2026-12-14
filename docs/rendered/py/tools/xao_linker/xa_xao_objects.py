@@ -1905,7 +1905,11 @@ def xal_decode_xao2(raw: str):
         l_cr = al_wrap((al_at(pv, 12) - al_at(pv, 11)))
         ute_raw = bytes_u32_at(raw, al_wrap((hdr - 4)))
         ute = (None if al_num_eq(ute_raw, 4294967295) else ute_raw)
-        nsyms = xal_count_syms_bin(raw, al_at(pv, 12), al_at(pv, 13), 0)
+        nsyms = (
+            xal_count_syms_bin(raw, al_at(pv, 12), al_at(pv, 13), 0)
+            if al_num_eq(al_at(pv, last), n)
+            else -1
+        )
         sec_lens = [l_tb, l_gb, l_mb, l_cb]
         if (not al_num_eq((flags & -32), 0)):
             raise RuntimeError("Malformed XAO7 flags")
@@ -2839,10 +2843,11 @@ def xal_macho_find_symtab(bs: str, off: int, rem: int, n: int) -> Any:
         else:
             return xal_macho_find_symtab(bs, al_wrap((off + csz)), al_wrap((rem - 1)), n)
 
-# Extract all external defined (`N_SECT | N_EXT`, non-stab, non-private-ext) symbol names from a Mach-O 64-bit symtab.
+# Extract all external defined (`N_SECT | N_EXT`, non-stab, non-private-ext) symbol names from a Mach-O 64-bit symtab,
+# deduplicating `strx` offsets and bounding total extracted bytes to O(N) so hostile overlapping strtab bombs cannot OOM.
 # local
-def xal_macho_collect_ext_syms(bs: str, symoff: int, i: int, nsyms: int, stroff: int, strlim: int, n: int, acc: XalStrList) -> XalStrList:
-    if (i >= nsyms):
+def xal_macho_collect_ext_syms(bs: str, symoff: int, i: int, nsyms: int, stroff: int, strlim: int, n: int, seen: dict[int, bool], rem: int, acc: XalStrList) -> XalStrList:
+    if ((i >= nsyms) or (rem <= 0)):
         return acc
     else:
         eoff = al_wrap((symoff + al_wrap((i * 16))))
@@ -2851,14 +2856,20 @@ def xal_macho_collect_ext_syms(bs: str, symoff: int, i: int, nsyms: int, stroff:
         else:
             strx = xal_u32_le(bs, eoff)
             ntype = al_at(bs, al_wrap((eoff + 4)))
-            if (al_num_eq(ntype, 15) and (strx > 0) and (al_wrap((stroff + strx)) < strlim)):
+            if (al_num_eq(ntype, 15) and
+                (strx > 0) and
+                (not (strx in seen)) and
+                (al_wrap((stroff + strx)) < strlim)):
                 s0 = al_wrap((stroff + strx))
                 nul = bytes_find_byte_in(bs, s0, strlim, 0)
                 s1 = (nul if (nul >= s0) else strlim)
-                nm = al_sub(bs, s0, s1)
-                return xal_macho_collect_ext_syms(bs, symoff, al_wrap((i + 1)), nsyms, stroff, strlim, n, (cons(nm, acc) if (al_len(nm) > 0) else acc))
+                slen = al_wrap((s1 - s0))
+                if ((slen <= 0) or (slen > rem)):
+                    return xal_macho_collect_ext_syms(bs, symoff, al_wrap((i + 1)), nsyms, stroff, strlim, n, map_put(seen, strx, True), (0 if (slen > rem) else rem), acc)
+                else:
+                    return xal_macho_collect_ext_syms(bs, symoff, al_wrap((i + 1)), nsyms, stroff, strlim, n, map_put(seen, strx, True), al_wrap((rem - slen)), cons(al_sub(bs, s0, s1), acc))
             else:
-                return xal_macho_collect_ext_syms(bs, symoff, al_wrap((i + 1)), nsyms, stroff, strlim, n, acc)
+                return xal_macho_collect_ext_syms(bs, symoff, al_wrap((i + 1)), nsyms, stroff, strlim, n, seen, rem, acc)
 
 # Tail-recursively deduplicate adjacent repeats from an already-sorted string list.
 # local
@@ -2888,7 +2899,7 @@ def xal_macho_ext_syms(bs: str) -> XalStrList:
             if ((stroff < 0) or (stroff > n))
             else (lambda e: (e if (e < n) else n))(al_wrap((stroff + strsize)))
         )
-        return xal_dedup_sorted_strs(xal_sort_str_list(xal_macho_collect_ext_syms(bs, al_at(st, 0), 0, al_at(st, 1), stroff, strlim, n, None)), None, None)
+        return xal_dedup_sorted_strs(xal_sort_str_list(xal_macho_collect_ext_syms(bs, al_at(st, 0), 0, al_at(st, 1), stroff, strlim, n, {}, al_wrap((al_wrap((n * 2)) + 65536)), None)), None, None)
 
 # Right-pad ASCII string `s` with spaces to exact width `w` for deterministic BSD `ar` headers.
 # local

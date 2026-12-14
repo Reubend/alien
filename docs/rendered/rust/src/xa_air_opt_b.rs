@@ -2167,7 +2167,7 @@ pub fn xa_air_opt_l_dp_insts(insts: Vec<Val>, i: i64, n: i64, st: Val, gsubst: V
         let dsts = xa_air_inst_dsts(ins);
         let one = (pairp(dsts) && tail(dsts).is_none());
         let d0 = (if al_truthy(&(one)) { xa_air_v_dst_name(head(dsts)) } else { None });
-        let dty0 = (if al_truthy(&(one)) { xa_air_v_dst_type(head(dsts)) } else { "" });
+        let dty0 = (if al_truthy(&(one)) { xa_air_v_param_type(head(dsts)) } else { "" });
         let dty = (if stringp(dty0) { dty0 } else { dty0.to_string() });
         let op0 = xa_air_inst_op(ins);
         let op = (if stringp(op0) { op0 } else { op0.to_string() });
@@ -3458,7 +3458,7 @@ fn xa_air_lv_fs_scan_body(insts: Vec<Val>, i: i64, n: i64, iv_bits: Val, bdefs: 
             None
         } else {
             let dn = xa_air_v_dst_name(head(ds));
-            let dt = xa_air_v_dst_type(head(ds)).to_string();
+            let dt = xa_air_v_param_type(head(ds)).to_string();
             if (i == al_wrap((n - 1))) {
                 if ((op == "l.fcmp") &&
                     (nlds >= 1) &&
@@ -4508,7 +4508,7 @@ pub fn xa_air_opt_l_cbr_candidate(blk: Val) -> Val {
                     if ((xa_air_inst_op(i0).to_string() == "l.val.bits") &&
                         pairp(d0s) &&
                         tail(d0s).is_none() &&
-                        (xa_air_v_dst_type(head(d0s)).to_string() == "i64") &&
+                        (xa_air_v_param_type(head(d0s)).to_string() == "i64") &&
                         (xa_air_inst_args(i0) == vec![vec![sym("var"), p]]) &&
                         pairp(d1s) &&
                         tail(d1s).is_none() &&
@@ -5499,8 +5499,7 @@ fn xa_air_opt_sf_vfix60_p(q: Val, blocks: Val, nb: Val, valtbl: Val, inst_tgts: 
 }
 
 /// Returns the 0-based parameter slot index of `q` in `ps`, or -1 when absent.
-// local
-fn xa_air_opt_sf_param_pos(ps: Val, q: Val, j: i64) -> Val {
+pub fn xa_air_opt_sf_param_pos(ps: Val, q: Val, j: i64) -> Val {
     if ps.is_none() {
         -1
     } else if (xa_air_v_param_name(head(ps)) == q) {
@@ -5722,7 +5721,7 @@ fn xa_air_opt_sf_insts(insts: Vec<Val>, i: i64, n: i64, valtbl: Val, uses_m: Val
         let facts = xa_air_inst_facts(ins);
         let one = (pairp(dsts) && tail(dsts).is_none());
         let d0 = (if al_truthy(&(one)) { xa_air_v_dst_name(head(dsts)) } else { None });
-        let dty = (if al_truthy(&(one)) { xa_air_v_dst_type(head(dsts)).to_string() } else { "" });
+        let dty = (if al_truthy(&(one)) { xa_air_v_param_type(head(dsts)).to_string() } else { "" });
         let shl0 = shl_m;
         let fp = if (al_truthy(&(one)) && (dty == "i64")) {
             xa_air_opt_sf_track_fit61(d0, op, args, valtbl, fit61_m, fit60_m, lt_m, ge0_m)
@@ -6398,7 +6397,7 @@ fn xa_air_ipa_chain_uniq_p(op: Val, vt: Val, blocks: Val, inc1: Val, uc: Val, fu
         } else if (dop == "param") {
             let blk = al_vec_ref(blocks, nth(3, ve));
             let args = inc1.get(xa_air_blk_name(blk));
-            let j = (if args.is_none() { -1 } else { xa_air_ipa_param_idx(xa_air_blk_params(blk), nm, 0) });
+            let j = (if args.is_none() { -1 } else { xa_air_opt_sf_param_pos(xa_air_blk_params(blk), nm, 0) });
             if ((j < 0) || (j >= xa_list_len(args))) {
                 None
             } else {

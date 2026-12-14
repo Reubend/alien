@@ -79,12 +79,6 @@
 (def xa-trmp-pick (xs is acc)
   (if (null (pairp is)) (reverse acc) (xa-trmp-pick xs (cdr is) (cons (xa-nth-safe (car is) xs) acc))))
 
-;; AVL substitution binding each name of `ns` to the element of `tys` in the same position.
-(def xa-trmp-zip-avl (ns tys acc)
-  (if (or (null (pairp ns)) (null (pairp tys)))
-    acc
-    (xa-trmp-zip-avl (cdr ns) (cdr tys) (xa-avl-put (car ns) (car tys) acc))))
-
 ;; Joins a list of strings with a separator.
 (def xa-trmp-join (xs sep acc)
   (cond
@@ -144,7 +138,7 @@
 ;; or a supertrait applied to anything but the trait's single parameter.
 (def xa-trmp-trait-form-p (f)
   (let ((hdr (if (pairp (cdr f)) (nth 1 f) nil)))
-    (and (pairp hdr) (xa-proper-list-p hdr)
+    (and (pairp hdr) (xa-asm-proper-list-p hdr)
       (pairp (cdr hdr))
       (or (pairp (cdr (cdr hdr))) (xa-trmp-kw-p (nth 1 hdr)) (xa-decl-name-bad-p (car hdr)) (xa-decl-name-bad-p (nth 1 hdr))
         (xa-trmp-has-assoc-p (cdr (cdr f)))
@@ -177,7 +171,7 @@
 ;; supertrait must be declared, applied at its own arity, to parameters of the declaring trait (trailing effect
 ;; arguments, Wave-T18 rule 15, are validated and recorded by `xa-tref-super-effs`).
 (def xa-trmp-super-entry (e disp low tps ctx)
-  (let* ((_sh (if (and (pairp e) (xa-proper-list-p e) (symbolp (car e)) (not (null (car e))) (pairp (cdr e)))
+  (let* ((_sh (if (and (pairp e) (xa-asm-proper-list-p e) (symbolp (car e)) (not (null (car e))) (pairp (cdr e)))
                 t
                 (error (cat "Trait error: trait " (cat disp " has a malformed :super clause")))))
          (sdisp (str (car e)))
@@ -189,7 +183,7 @@
          (targs (cdr (xa-tref-strip-app e)))
          (_ar (if prov t (xa-trmp-chk-arity sdisp (xa-trmp-trec-n srec) (xa-list-len targs))))
          (idx (xa-trmp-super-idxs targs tps sdisp disp nil))
-         (_cy (if (xa-tr-eff-member-p low (xa-trmp-super-names-close (list slow) ctx))
+         (_cy (if (xa-air-dual-str-mem-p low (xa-trmp-super-names-close (list slow) ctx))
                 (error (cat "Trait error: supertrait cycle between " (cat disp (cat " and " sdisp))))
                 t)))
     (cons slow idx)))
@@ -223,12 +217,8 @@
     ((xa-sb-has-p (car work) seen) (xa-trmp-snc-loop (cdr work) ctx seen acc (+ n 1)))
     (t
      (let ((r (xa-trmp-trec (car work) ctx)))
-       (xa-trmp-snc-loop (xa-append-fast (cdr work) (if (null r) nil (xa-trmp-smap-names (xa-trmp-trec-smaps r) nil)))
+       (xa-trmp-snc-loop (xa-append-fast (cdr work) (if (null r) nil (xa-tr-binder-syms (xa-trmp-trec-smaps r) nil)))
          ctx (xa-avl-put (car work) t seen) (cons (car work) acc) (+ n 1))))))
-
-;; Supertrait names of a list of index-mapped entries.
-(def xa-trmp-smap-names (sm acc)
-  (if (null (pairp sm)) (reverse acc) (xa-trmp-smap-names (cdr sm) (cons (car (car sm)) acc))))
 
 ;; Validates every supertrait entry of a Wave-T15 trait, dropping an exact repeat.
 (def xa-trmp-super-entries (es disp low tps ctx acc)
@@ -264,7 +254,7 @@
 ;; table, with its methods (`m:`) and associated type names (`at:`) in the program-wide member namespace.
 (def xa-trmp-add-trait (f ctx)
   (let* ((hdr (nth 1 f))
-         (_sh (if (and (xa-proper-list-p f) (pairp hdr) (xa-proper-list-p hdr) (symbolp (car hdr)) (not (null (car hdr))))
+         (_sh (if (and (xa-asm-proper-list-p f) (pairp hdr) (xa-asm-proper-list-p hdr) (symbolp (car hdr)) (not (null (car hdr))))
                 t
                 (error "Trait error: expected (trait (Name a) (method ((x a) ...) -> R) ...)")))
          (disp (str (car hdr)))
@@ -366,7 +356,7 @@
 ;; definition keyword (`def`, `defun`, `def-`, `defun-local`, by base name) and no keyword such as `:type`. Every
 ;; reader of impl headers shares this rule, so `(impl (T i64) (def- m ...))` is a concrete impl everywhere.
 (def xa-trmp-pimpl-form-p (f)
-  (and (pairp (cdr f)) (pairp (cdr (cdr f))) (pairp (nth 1 f)) (pairp (nth 2 f)) (xa-proper-list-p (nth 2 f))
+  (and (pairp (cdr f)) (pairp (cdr (cdr f))) (pairp (nth 1 f)) (pairp (nth 2 f)) (xa-asm-proper-list-p (nth 2 f))
     (symbolp (car (nth 2 f))) (not (null (car (nth 2 f)))) (null (xa-trmp-kw-p (car (nth 2 f))))
     (null (xa-str-in (xa-tr-base-name (string-downcase (str (car (nth 2 f))))) "def" "defun" "def-" "defun-local"))))
 
@@ -393,7 +383,7 @@
     ((null (pairp tys)) t)
     ((or (xa-rec-type-p (car tys))
          (and (or (and (symbolp (car tys)) (not (null (car tys))))
-                  (and (pairp (car tys)) (xa-proper-list-p (car tys)) (symbolp (car (car tys)))))
+                  (and (pairp (car tys)) (xa-asm-proper-list-p (car tys)) (symbolp (car (car tys)))))
               (xa-rec-type-p (xa-tr-exp-ty (car tys) ivs ctx))))
      (error "Impl error: a structural record type cannot be an impl target; wrap it in a struct"))
     (t (xa-trmp-chk-rec-targets-loop (cdr tys) ivs ctx))))
@@ -429,7 +419,7 @@
     (cond
       ((and nm (xa-str-in-list-p nm ivs)) (list 'v nm))
       ((and nm (or (xa-tr-prim-type-p nm) (xa-sb-has-p (cat "ty:" nm) ctx))) (list 'c ty))
-      ((and (pairp ty) (xa-proper-list-p ty) (symbolp (car ty)) (not (null (car ty))) (pairp (cdr ty)) (pairp ivs))
+      ((and (pairp ty) (xa-asm-proper-list-p ty) (symbolp (car ty)) (not (null (car ty))) (pairp (cdr ty)) (pairp ivs))
        (let* ((h (string-downcase (str (car ty))))
               (vs (xa-tr-lows (cdr ty) nil))
               (_ok (if (and (equal (xa-list-len vs) (xa-list-len (cdr ty))) (xa-trmp-all-in-p vs ivs))
@@ -460,7 +450,7 @@
   (cond
     ((null pats) (reverse acc))
     ((eq (car (car pats)) 'v) (xa-trmp-pattern-vars (cdr pats) (cons (nth 1 (car pats)) acc)))
-    ((eq (car (car pats)) 'k) (xa-trmp-pattern-vars (cdr pats) (xa-tr-rev-onto (reverse (cdr (cdr (car pats)))) acc)))
+    ((eq (car (car pats)) 'k) (xa-trmp-pattern-vars (cdr pats) (xa-obj-wasm-bs (reverse (cdr (cdr (car pats)))) acc)))
     (t (xa-trmp-pattern-vars (cdr pats) acc))))
 
 ;; Linearity: no impl variable occurs twice across the target positions.
@@ -535,22 +525,18 @@
 
 ;;; ---- impl lowering ------------------------------------------------------------------
 
-;; Names of an impl's `((name trait ...) ...)` variable declarations.
-(def xa-trmp-cars (xs acc)
-  (if (null (pairp xs)) (reverse acc) (xa-trmp-cars (cdr xs) (cons (car (car xs)) acc))))
-
 ;; Substitution an impl of a Wave-T15 trait instantiates the trait's signatures with: every trait parameter
 ;; bound to its target type, plus the `" ?norm"` entry through which `xa-trmp-subst-mode` normalizes the
 ;; projections the substitution exposes (this impl's own bindings first, then every registered impl).
 (def xa-trmp-impl-env (tps targets tlow pats binds ctx)
-  (xa-avl-put " ?norm" (list ctx tlow pats binds) (xa-trmp-zip-avl tps targets nil)))
+  (xa-avl-put " ?norm" (list ctx tlow pats binds) (xa-tr-bind-ty-args tps targets nil)))
 
 ;; Validates and lowers one impl of a Wave-T15 trait, concrete `(impl (T A B) ...)` or parameterized
 ;; `(impl (a (b Show)) (T (pair a b) str) ...)`, returning `(lowered-defs . ctx)`.
 (def xa-trmp-lower-impl (f ctx)
   (let* ((pimpl (xa-trmp-pimpl-form-p f))
          (hdr (xa-trmp-impl-hdr f))
-         (_sh (if (and (xa-proper-list-p f) (pairp hdr) (xa-proper-list-p hdr) (symbolp (car hdr)) (not (null (car hdr)))
+         (_sh (if (and (xa-asm-proper-list-p f) (pairp hdr) (xa-asm-proper-list-p hdr) (symbolp (car hdr)) (not (null (car hdr)))
                     (pairp (cdr hdr)))
                 t
                 (error "Impl error: expected (impl (Trait T ...) (def method ((x T) ...) -> R body) ...)")))
@@ -564,7 +550,7 @@
          (ivars0 (if pimpl (xa-tr-pimpl-tps (car psplit) tdisp nil nil) nil))
          (_ct (xa-tr-chk-pimpl-tps ivars0 tdisp ctx))
          (_cs (xa-tref-chk-shorthand ivars0 (cat "impl of trait " tdisp) ctx))
-         (ivs (xa-trmp-cars ivars0 nil))
+         (ivs (xa-tr-binder-syms ivars0 nil))
          (tydisp (if (null (cdr targets)) (xa-tr-ty-show (car targets)) (xa-trmp-tuple-show targets)))
          (ie (xa-tref-impl-eff f trec tdisp tydisp pimpl (nth 1 psplit) (nth 2 psplit) ctx))
          (ivars (xa-tref-merge-ivars ivars0 (nth 3 ie) nil))
@@ -732,7 +718,7 @@
   (let ((nm (if (and (symbolp ty) (not (null ty))) (string-downcase (str ty)) nil)))
     (cond
       ((null ty) nil)
-      ((and nm (xa-tr-cp-assoc nm cps)) (xa-tr-entail-one need ty cps ctx))
+      ((and nm (xa-upd-assoc-get nm cps)) (xa-tr-entail-one need ty cps ctx))
       ((xa-trmp-mentions-cps-p ty cps) nil)
       (t (xa-tr-has-traits-p need ty ctx 0)))))
 
@@ -795,9 +781,9 @@
                     ((null ty) 'fail)
                     ((eq (car p) 'v) (xa-avl-put (nth 1 p) ty env))
                     ((eq (car p) 'c) (if (equal (xa-tr-ty-key (nth 1 p)) (xa-tr-ty-key ty)) env 'fail))
-                    ((and (pairp ty) (xa-proper-list-p ty) (equal (xa-tr-ty-head ty) (nth 1 p))
+                    ((and (pairp ty) (xa-asm-proper-list-p ty) (equal (xa-tr-ty-head ty) (nth 1 p))
                        (equal (xa-list-len (cdr ty)) (xa-list-len (cdr (cdr p)))))
-                     (xa-trmp-zip-avl (cdr (cdr p)) (cdr ty) env))
+                     (xa-tr-bind-ty-args (cdr (cdr p)) (cdr ty) env))
                     (t 'fail))))
        (if (eq env1 'fail) 'fail (xa-trmp-pats-match (cdr pats) (cdr tys) env1))))))
 
@@ -869,17 +855,13 @@
          (t nil)))
       ((xa-str-in hn "list" "vec")
        (cond
-         ((xa-str-in wh "list" "vec" "pvec") (xa-trmp-repeat (car wa) n nil))
+         ((xa-str-in wh "list" "vec" "pvec") (xa-air-rt-w1d-rep-rev (car wa) n nil))
          ((equal wh "tuple") wa)
          (t nil)))
       ((equal hn "values") (if (equal wh "values") wa nil))
       ((equal hn "map") (if (equal wh "map") (xa-trmp-map-wants (xa-nth-safe 1 wa) n 0 nil) nil))
       ((equal hn "map-put") (if (equal wh "map") (list w nil (xa-nth-safe 1 wa)) nil))
       (t (xa-trmp-want-fields hn0 w ctx)))))
-
-;; `n` copies of one expected type.
-(def xa-trmp-repeat (x n acc)
-  (if (<= n 0) acc (xa-trmp-repeat x (- n 1) (cons x acc))))
 
 ;; Expected types of a `(map k v ...)` literal's arguments: nothing for each key, `v` for each value.
 (def xa-trmp-map-wants (v n i acc)
@@ -892,7 +874,7 @@
     (if (or (null h) (null (xa-trmp-want-owner-p (car (cdr h)) w)))
       nil
       (let* ((tvs (car (cdr (cdr h))))
-             (env (xa-trmp-zip-avl tvs (if (pairp w) (cdr w) nil) nil)))
+             (env (xa-tr-bind-ty-args tvs (if (pairp w) (cdr w) nil) nil)))
         (xa-trmp-want-hyg-list (cdr (cdr (cdr h))) env (xa-str-list-to-avl tvs nil) nil)))))
 
 ;; Tests whether an expected type names the type a constructor builds (its head or bare name), so an unrelated
@@ -1020,10 +1002,10 @@
         ((xa-tr-struct-ref-p pat) (xa-trmp-match-loop (cons (cons (nth 1 pat) ty) rem) tpset env ctx))
         ((and (xa-rec-type-p pat) (xa-rec-type-p ty))
          (let ((prs (xa-trmp-rec-pairs pat ty t)))
-           (if (eq prs 'fail) 'fail (xa-trmp-match-loop (xa-tr-rev-onto prs rem) tpset env ctx))))
-        ((and (pairp pat) (pairp ty) (xa-proper-list-p pat) (xa-proper-list-p ty)
+           (if (eq prs 'fail) 'fail (xa-trmp-match-loop (xa-obj-wasm-bs prs rem) tpset env ctx))))
+        ((and (pairp pat) (pairp ty) (xa-asm-proper-list-p pat) (xa-asm-proper-list-p ty)
            (equal (xa-tr-ty-head pat) (xa-tr-ty-head ty)) (equal (xa-list-len pat) (xa-list-len ty)))
-         (xa-trmp-match-loop (xa-trmp-zip-pairs (cdr pat) (cdr ty) rem) tpset env ctx))
+         (xa-trmp-match-loop (xa-nt-gref-zip (cdr pat) (cdr ty) rem) tpset env ctx))
         (t 'fail)))))
 
 ;; One symbol position of the checked matcher: binds or checks a parameter, or compares a concrete name.
@@ -1039,12 +1021,6 @@
       ((equal s (xa-tr-ty-key ty)) (xa-trmp-match-loop rem tpset env ctx))
       ((equal s "any") (xa-trmp-match-loop rem tpset env ctx))
       (t 'fail))))
-
-;; Pushes the position-wise `(pattern . type)` pairs of two argument lists onto the stack.
-(def xa-trmp-zip-pairs (ps ts rem)
-  (if (or (null (pairp ps)) (null (pairp ts)))
-    rem
-    (xa-trmp-zip-pairs (cdr ps) (cdr ts) (cons (cons (car ps) (car ts)) rem))))
 
 ;; Structural records are order-insensitive: the `(pattern-field-type . field-type)` pairs of two record types
 ;; aligned by key label. With `strict` (the checked matcher) it is `'fail` on a different head, a required pattern
@@ -1063,7 +1039,7 @@
 (def xa-trmp-rec-pairs-loop (pfs tfs strict n acc)
   (if (null pfs)
     (cons n (reverse acc))
-    (let ((f (xa-rec-field-of tfs (car (car pfs)))))
+    (let ((f (xa-air-opt-bw-head-group tfs (car (car pfs)))))
       (cond
         ((not (null f)) (xa-trmp-rec-pairs-loop (cdr pfs) tfs strict (+ n 1) (cons (cons (nth 2 (car pfs)) (nth 2 f)) acc)))
         ((and strict (nth 1 (car pfs))) (cons 'fail nil))
@@ -1109,7 +1085,7 @@
     (if (or (null h) (null (xa-trmp-unbound ttps env nil)))
       env
       (let ((hits (xa-trmp-scope-hits tlow ttps env (cdr h) nil)))
-        (if (and (pairp hits) (null (cdr hits))) (xa-trmp-zip-avl ttps (cdr (car hits)) env) env)))))
+        (if (and (pairp hits) (null (cdr hits))) (xa-tr-bind-ty-args ttps (cdr (car hits)) env) env)))))
 
 ;; Constraints of trait `tlow` whose arguments agree with every bound parameter (distinct by key).
 (def xa-trmp-scope-hits (tlow ttps env cs acc)
@@ -1209,13 +1185,13 @@
 ;; the type's constructor (`p:`), or a matching Wave-T15 parameterized impl, exists AND each of its element
 ;; constraints is entailed in turn at the type arguments it binds.
 (def xa-trmp-entail-unary (tlow ty tps ctx d)
-  (let* ((head (if (and (pairp ty) (xa-proper-list-p ty)) (xa-tr-ty-head ty) nil))
+  (let* ((head (if (and (pairp ty) (xa-asm-proper-list-p ty)) (xa-tr-ty-head ty) nil))
          (pr (if (null head) nil (xa-avl-get (cat "p:" (xa-tr-k2 tlow head)) ctx)))
          (pm (if (null pr) (xa-trmp-match-pimpl (list ty) (xa-trmp-pp-of tlow ctx)) nil)))
     (cond
       ((not (null pr))
        (and (equal (xa-list-len (nth 1 (cdr pr))) (xa-list-len (cdr ty)))
-         (xa-trmp-entail-tcps (nth 0 (cdr pr)) (xa-trmp-zip-avl (nth 1 (cdr pr)) (cdr ty) nil) tps ctx d)))
+         (xa-trmp-entail-tcps (nth 0 (cdr pr)) (xa-tr-bind-ty-args (nth 1 (cdr pr)) (cdr ty) nil) tps ctx d)))
       ((not (null pm)) (xa-trmp-entail-tcps (nth 1 (car pm)) (cdr pm) tps ctx d))
       (t nil))))
 
@@ -1405,10 +1381,10 @@
     (let ((c (car cs)))
       (cond
         ((xa-trmp-eq-con-p c)
-         (if (and (xa-proper-list-p c) (equal (xa-list-len c) 3) (xa-trat-proj-p (nth 1 c) ctx))
+         (if (and (xa-asm-proper-list-p c) (equal (xa-list-len c) 3) (xa-trat-proj-p (nth 1 c) ctx))
            (xa-trmp-where-cons (cdr cs) fname alltp ctx un mu (cons (cons (nth 1 c) (nth 2 c)) eqs))
            (error (cat "Type error: malformed equality constraint " (cat (format-sexp c) (cat " in " fname))))))
-        ((null (and (pairp c) (xa-proper-list-p c) (symbolp (car c)) (not (null (car c))) (pairp (cdr c))))
+        ((null (and (pairp c) (xa-asm-proper-list-p c) (symbolp (car c)) (not (null (car c))) (pairp (cdr c))))
          (error (cat "Type error: invalid constraint " (cat (format-sexp c) (cat " in " fname)))))
         (t
          (let* ((c (cons (car c) (car (xa-tref-split-args (cdr c)))))
@@ -1446,7 +1422,7 @@
   (if (null alltp)
     (reverse acc)
     (let* ((v (car alltp))
-           (h (xa-tr-cp-assoc v cps0))
+           (h (xa-upd-assoc-get v cps0))
            (ts (xa-append-fast (if (null h) nil (cdr h)) (xa-trmp-un-traits v un nil))))
       (xa-trmp-merge-cps (cdr alltp) cps0 un mvars
         (if (or h (pairp ts) (xa-str-in-list-p v mvars)) (cons (cons v ts) acc) acc)))))
@@ -1537,7 +1513,7 @@
 
 ;; Expected type of a `bind` / `mv-let` producer: `(values T1 ...)` when every binder is typed, else nil.
 (def xa-trmp-values-want (bnds)
-  (let ((ts (if (xa-proper-list-p bnds) (xa-trmp-ptys bnds nil) nil)))
+  (let ((ts (if (xa-asm-proper-list-p bnds) (xa-trmp-ptys bnds nil) nil)))
     (if (and (pairp ts) (null (xa-str-in-list-p "nil" (xa-trmp-nil-marks ts nil)))) (cons 'values ts) nil)))
 
 ;; Marks each element of a type list `"nil"` when absent, for the all-typed test.
@@ -1856,7 +1832,7 @@
          (h (xa-trmp-impl-hdr f))
          (tlow (string-downcase (str (car h))))
          (ivars (if pimpl (xa-trmp-iface-ivars (xa-tref-pimpl-tparams (nth 1 f)) nil) nil))
-         (ivs (xa-trmp-cars ivars nil))
+         (ivs (xa-tr-binder-syms ivars nil))
          (pats (xa-trmp-iface-pats (cdr h) ivs nil))
          (comp (if pimpl (xa-trmp-iface-pcomp pats nil) (xa-trmp-tuple-comp (cdr h) nil)))
          (body (if pimpl (cdr (cdr (cdr f))) (cdr (cdr f))))
@@ -1923,7 +1899,7 @@
 (def xa-trmp-inh-stubs (f h tf)
   (let* ((tlow (string-downcase (str (car h))))
          (comp (xa-trmp-tuple-comp (cdr h) nil))
-         (env0 (xa-trmp-zip-avl (xa-tr-lows (xa-tref-hdr-types (cdr (nth 1 tf)) nil) nil) (cdr h) nil))
+         (env0 (xa-tr-bind-ty-args (xa-tr-lows (xa-tref-hdr-types (cdr (nth 1 tf)) nil) nil) (cdr h) nil))
          (env (xa-trmp-bind-env (xa-trmp-iface-binds (car (xa-trmp-split-assocs (cdr (cdr f)) nil nil)) nil) env0))
          (have (xa-trmp-iface-methods (cdr (cdr f)) tlow comp nil nil))
          (sg (xa-trxu-impl-sigma f (xa-tref-hdr-evars (cdr (nth 1 tf)) nil))))
@@ -1941,7 +1917,7 @@
   (if (null (pairp ms))
     (reverse acc)
     (let* ((d (car ms))
-           (nm (if (and (pairp d) (symbolp (car d)) (xa-proper-list-p d) (pairp (cdr d)) (pairp (cdr (cdr d)))
+           (nm (if (and (pairp d) (symbolp (car d)) (xa-asm-proper-list-p d) (pairp (cdr d)) (pairp (cdr (cdr d)))
                      (xa-trm-def-head-p (string-downcase (str (car d)))))
                  (xa-tr-base-name (string-downcase (str (xa-def-hdr-name (nth 1 d)))))
                  nil)))
@@ -1957,7 +1933,7 @@
   (cond
     ((null (pairp ps)) (reverse acc))
     ((and (symbolp (car ps)) (not (null (car ps)))) (xa-trmp-iface-ivars (cdr ps) (cons (list (string-downcase (str (car ps)))) acc)))
-    ((and (pairp (car ps)) (xa-proper-list-p (car ps)) (symbolp (car (car ps))))
+    ((and (pairp (car ps)) (xa-asm-proper-list-p (car ps)) (symbolp (car (car ps))))
      (xa-trmp-iface-ivars (cdr ps) (cons (xa-tr-lows (car ps) nil) acc)))
     (t (xa-trmp-iface-ivars (cdr ps) acc))))
 
@@ -1970,7 +1946,7 @@
       (xa-trmp-iface-pats (cdr tys) ivs
         (cons (cond
                 ((and nm (xa-str-in-list-p nm ivs)) (sym nm))
-                ((and (pairp ty) (pairp ivs) (symbolp (car ty))) (xa-tr-syms (xa-tr-lows ty nil) nil))
+                ((and (pairp ty) (pairp ivs) (symbolp (car ty))) (xa-mac-strs-to-syms (xa-tr-lows ty nil) nil))
                 (t (xa-tr-ty-key ty)))
           acc)))))
 
@@ -1998,7 +1974,7 @@
 (def xa-trmp-iface-binds (es acc)
   (cond
     ((null es) (reverse acc))
-    ((and (xa-proper-list-p (car es)) (equal (xa-list-len (car es)) 3) (symbolp (nth 1 (car es))))
+    ((and (xa-asm-proper-list-p (car es)) (equal (xa-list-len (car es)) 3) (symbolp (nth 1 (car es))))
      (xa-trmp-iface-binds (cdr es) (cons (list (string-downcase (str (nth 1 (car es)))) (nth 2 (car es))) acc)))
     (t (xa-trmp-iface-binds (cdr es) acc))))
 

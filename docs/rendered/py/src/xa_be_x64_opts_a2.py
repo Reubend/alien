@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 189 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 186 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -298,7 +298,7 @@ def xa_be_x64_ddb_seed_bits(ks, sb: list[int], lo: int, hi: int) -> list[int]:
     else:
         return xa_be_x64_ddb_seed_bits(tail(ks), sb, lo, hi)
 
-# xa-be-x64-ddb-unreferenced-p over the referenced set of xa-be-x64-ddb-index-bs (`sb` for `lo..hi`, else `refs`).
+# Check none of `candidates` occur in the referenced set of xa-be-x64-ddb-index-bs (`sb` for `lo..hi`, else `refs`).
 def xa_be_x64_ddb_unreferenced_bs_p(candidates, refs, sb, lo, hi):
     if (candidates is None):
         return None
@@ -313,16 +313,6 @@ def xa_be_x64_ddb_unreferenced_bs_p(candidates, refs, sb, lo, hi):
         return True
     else:
         return xa_be_x64_ddb_unreferenced_bs_p(tail(candidates), refs, sb, lo, hi)
-
-# If every candidate is referenced, no local block can trigger dead-block reachability.
-# local
-def xa_be_x64_ddb_unreferenced_p(candidates, refs):
-    if (candidates is None):
-        return None
-    elif (not (head(candidates) in refs)):
-        return True
-    else:
-        return xa_be_x64_ddb_unreferenced_p(tail(candidates), refs)
 
 # True if any label in `lbls` is non-local or present in `root-m` (jump-table target or address-taken handler).
 def xa_be_x64_ddb_root_lbls_p(lbls, root_m):
@@ -471,7 +461,7 @@ def xa_be_x64_drop_dead_blks(ir, ref0):
             al_truthy((
                 xa_be_x64_ddb_unreferenced_bs_p(nth(2, idx), nth(0, idx), nth(4, idx), lo, hi)
                 if al_truthy(bs_p)
-                else xa_be_x64_ddb_unreferenced_p(nth(2, idx), nth(0, idx))
+                else xa_air_r2u_has_ext_p(nth(2, idx), nth(0, idx))
             )))):
             return ir1
         else:
@@ -1400,7 +1390,7 @@ def xa_be_x64_lea_cse(xs, ref, lm, acc):
                 al_truthy((
                     lambda h:
                         (pairp(h) and (al_bool(al_num_eq(head(h), b)) and al_equal(tail(h), disp)))
-                )(xa_be_x64_peep_al_get(d, lm)))):
+                )(xa_air_ra_alist_get_int(d, lm)))):
                 return xa_be_x64_lea_cse(r1, ref, lm, acc)
             elif (al_num_eq(d, b) or al_num_eq(b, 4) or al_num_eq(b, 5) or al_num_eq(d, 4) or al_num_eq(d, 5)):
                 return xa_be_x64_lea_cse(r1, ref, xa_be_x64_lcse_kill(lm, d, None), cons(ins, acc))
@@ -1504,13 +1494,6 @@ def xa_be_x64_rot_last_back(xs, h, cold_first, i, calls, best):
         else:
             return xa_be_x64_rot_last_back(tail(xs), h, cold_first, al_wrap((i + 1)), calls, best)
 
-# Split `xs` after `n` elements, returning `(cons reversed-prefix suffix)`.
-def xa_be_x64_rot_split(xs, n, acc):
-    if ((n <= 0) or (xs is None)):
-        return cons(acc, xs)
-    else:
-        return xa_be_x64_rot_split(tail(xs), al_wrap((n - 1)), cons(head(xs), acc))
-
 # True when the last emitted instruction `(car acc)` can fall through into what follows it.
 def xa_be_x64_rot_falls_p(acc):
     if (acc is None):
@@ -1557,7 +1540,7 @@ def xa_be_x64_rotate_loops(xs, ref, cold_first, acc):
             cc = nth(1, hdr)
             e_lbl = nth(2, hdr)
             b1 = nth(3, hdr)
-            sp = xa_be_x64_rot_split(nth(4, hdr), nth(0, lb), None)
+            sp = xa_air_l_cw_take(nth(4, hdr), nth(0, lb), None)
             tail_2 = tail(tail(sp))
             acc1 = (cons([7, h], acc) if al_truthy(xa_be_x64_rot_falls_p(acc)) else acc)
             acc2 = cons([0, b1], cons([51], acc1))
@@ -2181,21 +2164,13 @@ def xa_be_x64_fcs_rewrite_dup(xs, dup_m, save_m, acc):
         return reverse(acc)
     elif (not (xa_be_x64_fcs_epi_tail(xs, save_m, 0) is None)):
         et = xa_be_x64_fcs_epi_tail(xs, save_m, 0)
-        return xa_be_x64_fcs_rewrite_dup(et, dup_m, save_m, xa_be_x64_fcs_push_until(xs, et, acc))
+        return xa_be_x64_fcs_rewrite_dup(et, dup_m, save_m, xa_gcd_new_data(xs, et, acc))
     else:
         sr = xa_be_x64_fcs_subst_ins(head(xs), dup_m)
         if (head(sr) is None):
             return None
         else:
             return xa_be_x64_fcs_rewrite_dup(tail(xs), dup_m, save_m, cons(tail(sr), acc))
-
-# Push elements of `xs` onto `acc` until `eq` to `stop`.
-# local
-def xa_be_x64_fcs_push_until(xs, stop, acc):
-    if ((xs is None) or al_eq(xs, stop)):
-        return acc
-    else:
-        return xa_be_x64_fcs_push_until(tail(xs), stop, cons(head(xs), acc))
 
 # Drop entry `(1 cs1 src)` moves in reversed post-prologue `rev-ent` for eliminated duplicate regs in `dup-m`,
 # and substitute `cs1 -> cs2` in any remaining entry move/spill reading `cs1`.
@@ -3421,7 +3396,6 @@ def xa_be_x64_lv_local_slots(ir_list, safe_slot_min):
             return xa_be_x64_lv_ls_scan(ir_list, head(pro), safe_slot_min, {}, {}, tail(pro))
 
 # True when `r` is one of the 8 SysV caller-saved scratch GPRs (`rax, rcx, rdx, rsi, rdi, r8, r9, r10`).
-# local
 def xa_be_x64_lv_caller_gpr_p(r):
     return (
         al_bool(al_num_eq(r, 0)) or

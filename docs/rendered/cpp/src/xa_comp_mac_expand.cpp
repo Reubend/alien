@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 94 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 92 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -467,7 +467,7 @@ inline std::string al_string_downcase(std::string s) {
     al_eq(al_head(b), al_sym("quote")) &&
     al_is_pair(al_tail(b)) &&
     al_is_null(al_tail(al_tail(b))) &&
-    al_truthy(xa_proper_list_p(al_nth(int64_t{1}, b)))) {
+    al_truthy(xa_asm_proper_list_p(al_nth(int64_t{1}, b)))) {
     return al_list(al_sym("__xa_b_append"), al_list(al_sym("__xa_b_list"), a), b);
   } else {
     return al_list(al_sym("__xa_b_cons"), a, b);
@@ -530,7 +530,7 @@ inline std::string al_string_downcase(std::string s) {
     const auto hd = al_head(form);
     const auto tl = al_tail(form);
     if (al_is_sym(hd) && al_equal(al_string_downcase(al_str(hd)), "__xa_vec_lit")) {
-      if (al_is_null(xa_proper_list_p(tl))) {
+      if (al_is_null(xa_asm_proper_list_p(tl))) {
         throw std::runtime_error(al_str("Malformed vector literal"));
       } else {
         return xa_qq_vec_eval(tl, depth, al_cons(al_list(int64_t{4}, nullptr), kstk));
@@ -1268,7 +1268,7 @@ inline std::string al_string_downcase(std::string s) {
             return acc;
           }
         }();
-        return xa_mac_body_binders(xa_mod_push_any(e, rem), nacc);
+        return xa_mac_body_binders(xa_ffi_push_any(e, rem), nacc);
       }
     }
   }
@@ -1614,17 +1614,6 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Pushes all elements (including any improper dotted tail) of a list onto an explicit validation worklist.
-[[nodiscard]] AlVal xa_chk_push_list(auto xs, auto acc) {
-  if (al_is_null(xs)) {
-    return acc;
-  } else if (al_is_pair(xs)) {
-    return xa_chk_push_list(al_tail(xs), al_cons(al_head(xs), acc));
-  } else {
-    return al_cons(xs, acc);
-  }
-}
-
 /// Pushes expressions tagged with top-level flag onto the internal-op preflight validation stack.
 [[nodiscard]] AlVal xa_chk_push_exprs(auto xs, auto istop, auto acc) {
   if (al_is_null(xs)) {
@@ -1677,11 +1666,11 @@ inline std::string al_string_downcase(std::string s) {
     } else if (al_truthy(xa_sym_type_quote_p(d))) {
       return xa_chk_decl_loop(rem);
     } else if (al_is_pair(d) && al_is_sym(al_head(d)) && al_equal(al_str(al_head(d)), "__xa_vec_lit")) {
-      return xa_chk_decl_loop(xa_chk_push_list(al_tail(d), rem));
+      return xa_chk_decl_loop(xa_ffi_push_any(al_tail(d), rem));
     } else if (al_is_vec(d)) {
       return xa_chk_decl_loop(xa_append_fast(xa_qq_vec_to_list(d, (al_len(d) - int64_t{1}), nullptr), rem));
     } else if (al_is_pair(d)) {
-      return xa_chk_decl_loop(xa_chk_push_list(d, rem));
+      return xa_chk_decl_loop(xa_ffi_push_any(d, rem));
     } else {
       return xa_chk_decl_loop(rem);
     }
@@ -1716,7 +1705,7 @@ inline std::string al_string_downcase(std::string s) {
                 return true;
               }
             }();
-            return xa_chk_decl_loop(xa_chk_push_list(al_tail(v), nullptr));
+            return xa_chk_decl_loop(xa_ffi_push_any(al_tail(v), nullptr));
           } else {
             return xa_chk_decl_loop(al_list(v));
           }
@@ -1795,10 +1784,10 @@ inline std::string al_string_downcase(std::string s) {
         } else if (al_truthy(xa_chk_bad_bind_p(hn, nullptr))) {
           throw std::runtime_error(al_str(al_cat("Forbidden internal compiler op in user code: ", al_str(hd))));
         } else {
-          return xa_chk_pat_loop(xa_chk_push_list(al_tail(p), rem));
+          return xa_chk_pat_loop(xa_ffi_push_any(al_tail(p), rem));
         }
       } else {
-        return xa_chk_pat_loop(xa_chk_push_list(p, rem));
+        return xa_chk_pat_loop(xa_ffi_push_any(p, rem));
       }
     }
   }
@@ -1900,7 +1889,7 @@ inline std::string al_string_downcase(std::string s) {
       return xa_chk_param_list_p(al_tail(ps));
     } else if (al_is_pair(p) &&
       al_is_sym(al_head(p)) &&
-      al_truthy(xa_proper_list_p(p)) &&
+      al_truthy(xa_asm_proper_list_p(p)) &&
       al_is_pair(al_tail(p))) {
       return xa_chk_param_list_p(al_tail(ps));
     } else {
@@ -1978,7 +1967,7 @@ inline std::string al_string_downcase(std::string s) {
       return true;
     }
   } else if (al_is_pair(al_head(rest)) &&
-    al_truthy(xa_proper_list_p(al_head(rest))) &&
+    al_truthy(xa_asm_proper_list_p(al_head(rest))) &&
     al_is_sym(al_head(al_head(rest))) &&
     al_is_pair(al_tail(al_head(rest))) &&
     al_is_null(al_tail(al_tail(al_head(rest))))) {
@@ -2375,7 +2364,7 @@ inline std::string al_string_downcase(std::string s) {
       return xa_chk_shape_params(al_nth(int64_t{1}, args));
     } else if ((n >= int64_t{3}) &&
       al_is_pair(al_head(args)) &&
-      al_truthy(xa_proper_list_p(al_head(args))) &&
+      al_truthy(xa_asm_proper_list_p(al_head(args))) &&
       al_is_sym(al_head(al_head(args))) &&
       al_is_null(al_is_null(al_head(al_head(args))))) {
       const auto hi = xa_parse_fn_hdr(al_head(args), "Function error");
@@ -2544,17 +2533,6 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Pushes each element of a quasiquoted vector's element list onto a `(expr . depth)` worklist.
-[[nodiscard]] AlVal xa_chk_push_qq_list(auto xs, auto d, auto stk) {
-  if (al_is_null(xs)) {
-    return stk;
-  } else if (al_is_pair(xs)) {
-    return xa_chk_push_qq_list(al_tail(xs), d, al_cons(al_cons(al_head(xs), d), stk));
-  } else {
-    return al_cons(al_cons(xs, d), stk);
-  }
-}
-
 /// Extracts depth-0 `,` and `,@` unquoted expressions from a `quasiquote` template onto the top-level-tagged
 /// check stack.
 [[nodiscard]] AlVal xa_chk_push_qq_unq(auto stk, auto out) {
@@ -2571,7 +2549,7 @@ inline std::string al_string_downcase(std::string s) {
       const auto hd = al_head(e);
       const auto tl = al_tail(e);
       if (al_is_sym(hd) && al_equal(al_string_downcase(al_str(hd)), "__xa_vec_lit")) {
-        return xa_chk_push_qq_unq(xa_chk_push_qq_list(tl, d, rem), out);
+        return xa_chk_push_qq_unq(xa_ffi_push_env_exprs(tl, d, rem), out);
       } else if (al_is_sym(hd) &&
         (al_equal(al_string_downcase(al_str(hd)), "unquote") ||
           al_equal(al_string_downcase(al_str(hd)), "unquote-splicing")) &&
@@ -2609,7 +2587,7 @@ inline std::string al_string_downcase(std::string s) {
       const auto hd = al_head(e);
       const auto tl = al_tail(e);
       if (al_is_sym(hd) && al_equal(al_string_downcase(al_str(hd)), "__xa_vec_lit")) {
-        return xa_chk_push_qq_unq_raw(xa_chk_push_qq_list(tl, d, rem), out);
+        return xa_chk_push_qq_unq_raw(xa_ffi_push_env_exprs(tl, d, rem), out);
       } else if (al_is_sym(hd) &&
         (al_equal(al_string_downcase(al_str(hd)), "unquote") ||
           al_equal(al_string_downcase(al_str(hd)), "unquote-splicing")) &&
@@ -2800,17 +2778,17 @@ inline std::string al_string_downcase(std::string s) {
       al_equal(hn, "struct") ||
       al_equal(hn, "data") ||
       al_equal(hn, "type"))) {
-    [[maybe_unused]] const auto _dok = xa_chk_decl_loop(xa_chk_push_list(xa_nt_decl_args(hn, args), nullptr));
+    [[maybe_unused]] const auto _dok = xa_chk_decl_loop(xa_ffi_push_any(xa_nt_decl_args(hn, args), nullptr));
     return xa_check_internal_loop(rem, allow_stash);
   } else if (al_truthy(istop) && al_equal(hn, "export")) {
     return xa_check_internal_loop(xa_chk_syms_or_exprs(args, nullptr, rem), allow_stash);
   } else if (al_truthy(istop) && (al_equal(hn, "extern-c") || al_equal(hn, "export-c"))) {
-    [[maybe_unused]] const auto _dok = xa_chk_decl_loop(xa_chk_push_list(args, nullptr));
+    [[maybe_unused]] const auto _dok = xa_chk_decl_loop(xa_ffi_push_any(args, nullptr));
     return xa_check_internal_loop(rem, allow_stash);
   } else if (al_truthy(istop) &&
     al_equal(hn, "module") &&
     al_is_pair(args) &&
-    al_truthy(xa_proper_list_p(args))) {
+    al_truthy(xa_asm_proper_list_p(args))) {
     return xa_check_internal_loop(
       al_cons(al_cons(al_head(args), nullptr), xa_chk_push_exprs(al_tail(args), true, rem)),
       allow_stash
@@ -2974,7 +2952,7 @@ inline std::string al_string_downcase(std::string s) {
 /// Post-module/macro guard ensuring expanded code introduces no forbidden `__xa_*` references
 /// (optionally allowing host stash ops in trusted evaluator builds).
 [[nodiscard]] AlVal xa_check_no_internal_syms_only_opts(auto forms, auto allow_stash) {
-  return xa_chk_int_syms_loop(xa_chk_push_list(forms, nullptr), allow_stash);
+  return xa_chk_int_syms_loop(xa_ffi_push_any(forms, nullptr), allow_stash);
 }
 
 /// Post-module/macro guard ensuring expanded code introduces no forbidden user-facing `__xa_*` symbol references.

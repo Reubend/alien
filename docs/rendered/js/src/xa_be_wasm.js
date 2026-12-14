@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 228 fns, 0 structs | 1 effectful]
+// [Alien pure view (js) | 224 fns, 0 structs | 1 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -290,15 +290,6 @@ function xaBeWasmMg(m, k) {
   return (m.get(k) ?? null);
 }
 
-/** Prepend every element of a forward list onto a reversed accumulator. */
-function xaBeWasmRevcat(xs, acc) {
-  if ((xs === null)) {
-    return acc;
-  } else {
-    return xaBeWasmRevcat(tail(xs), cons(head(xs), acc));
-  }
-}
-
 /** Expand a list of string keys into (equal v ...) tests for xa-be-wasm-str-case. */
 // local
 function xaBeWasmStrEqs(v, ks, acc) {
@@ -370,7 +361,7 @@ function xaBeWasmAsmSteps(ops, acc) {
   if ((ops === null)) {
     return reverse(acc);
   } else {
-    return xaBeWasmAsmSteps(tail(ops), xaBeWasmRevcat(xaBeWasmAsmStep(head(ops)), acc));
+    return xaBeWasmAsmSteps(tail(ops), xaObjWasmBs(xaBeWasmAsmStep(head(ops)), acc));
   }
 }
 
@@ -382,7 +373,7 @@ function xaBeWasmAsm(acc, ...ops) {
 
 /** Append a reversed-accumulator fragment (newest first) onto another reversed accumulator. */
 function xaBeWasmAccAppend(fragRev, acc) {
-  return xaBeWasmRevcat(reverse(fragRev), acc);
+  return xaObjWasmBs(reverse(fragRev), acc);
 }
 
 /** Map an AIR type to its wasm valtype byte (126 i64 for val/int/ptr, 127 i32 for b1, 124 f64, 125 f32, 123 v128). */
@@ -470,7 +461,7 @@ function xaBeWasmResolveBody(rev, amap, thunks, out) {
       );
       const v = (a + nth(2n, x));
       const bs = (al_eq(head(x), sym("a64")) ? xaObjWasmI64Const(v, null) : xaObjWasmI32Const(v, null));
-      return xaBeWasmResolveBody(tail(rev), amap, thunks, xaBeWasmRevcat(bs, out));
+      return xaBeWasmResolveBody(tail(rev), amap, thunks, xaObjWasmBs(bs, out));
     } else if ((pairp(x) && al_eq(head(x), sym("tslot")))) {
       const fnm = nth(1n, x);
       const sl = ((thunks === null) ? null : (thunks.get(fnm) ?? null));
@@ -480,7 +471,7 @@ function xaBeWasmResolveBody(rev, amap, thunks, out) {
           : true
       );
       const bs = xaObjWasmI64Const(sl, null);
-      return xaBeWasmResolveBody(tail(rev), amap, thunks, xaBeWasmRevcat(bs, out));
+      return xaBeWasmResolveBody(tail(rev), amap, thunks, xaObjWasmBs(bs, out));
     } else {
       return xaBeWasmResolveBody(tail(rev), amap, thunks, cons(x, out));
     }
@@ -1375,15 +1366,6 @@ function xaBeWasmFilterVals(names, valtbl, acc) {
   }
 }
 
-/** Add a list of names to a set map. */
-function xaBeWasmSetAddList(names, m) {
-  if ((names === null)) {
-    return m;
-  } else {
-    return xaBeWasmSetAddList(tail(names), mapPut(m, head(names), true));
-  }
-}
-
 /** Remove a list of names from a set map. */
 function xaBeWasmSetDelList(names, m) {
   if ((names === null)) {
@@ -1395,7 +1377,7 @@ function xaBeWasmSetDelList(names, m) {
 
 /** Union of set maps b into a. */
 function xaBeWasmSetUnion(a, b) {
-  return xaBeWasmSetAddList(mapKeys(b), a);
+  return xaObjX64StrSet(mapKeys(b), a);
 }
 
 /** Names of an instruction's destinations. */
@@ -1407,19 +1389,10 @@ function xaBeWasmDstNames(dsts, acc) {
   }
 }
 
-/** Names of a block's parameters. */
-function xaBeWasmParamNames(ps, acc) {
-  if ((ps === null)) {
-    return reverse(acc);
-  } else {
-    return xaBeWasmParamNames(tail(ps), cons(xaAirVParamName(head(ps)), acc));
-  }
-}
-
 /** Compute (gen . kill) val sets of one block (gen = upward-exposed val uses). */
 function xaBeWasmBlkGenkill(blk, valtbl) {
   const insts = xaAirBlkInsts(blk);
-  const kill0 = xaBeWasmSetAddList(xaBeWasmParamNames(xaAirBlkParams(blk), null), new Map());
+  const kill0 = xaObjX64StrSet(xaBeX64LeafNames(xaAirBlkParams(blk), null), new Map());
   const r = xaBeWasmGenkillLoop(insts, 0n, xaAirVNinsts(insts), valtbl, new Map(), kill0);
   const tm = xaAirBlkTerm(blk);
   const tuses = (
@@ -1450,7 +1423,7 @@ function xaBeWasmGenkillLoop(insts, i, n, valtbl, gen, kill) {
     const ins = xaAirVInstAt(insts, i);
     const uses = xaBeWasmFilterVals(xaBeWasmOpsVars(xaAirInstArgs(ins), null), valtbl, null);
     const gen1 = xaBeWasmGenAdd(uses, kill, gen);
-    const kill1 = xaBeWasmSetAddList(xaBeWasmDstNames(xaAirInstDsts(ins), null), kill);
+    const kill1 = xaObjX64StrSet(xaBeWasmDstNames(xaAirInstDsts(ins), null), kill);
     return xaBeWasmGenkillLoop(insts, al_wrap((i + 1n)), n, valtbl, gen1, kill1);
   }
 }
@@ -1555,13 +1528,13 @@ function xaBeWasmAcrossBlk(insts, i, live, valtbl, bi, ng, acc) {
     const acc1 = (
       al_truthy(xaBeWasmSafepointP(ins, ng))
         ? (() => {
-          const xs = xaBeWasmSetAddList(xaBeWasmPostUses(ins, valtbl), after);
+          const xs = xaObjX64StrSet(xaBeWasmPostUses(ins, valtbl), after);
           return mapPut(acc, al_wrap((al_wrap((bi * 100000n)) + i)), mapKeys(xs));
         })()
         : acc
     );
     const uses = xaBeWasmFilterVals(xaBeWasmOpsVars(xaAirInstArgs(ins), null), valtbl, null);
-    const before = xaBeWasmSetAddList(uses, after);
+    const before = xaObjX64StrSet(uses, after);
     return xaBeWasmAcrossBlk(insts, al_wrap((i - 1n)), before, valtbl, bi, ng, acc1);
   }
 }
@@ -1580,7 +1553,7 @@ function xaBeWasmAcrossAll(blks, infos, livein, i, n, valtbl, ng, acc) {
         ? null
         : xaBeWasmFilterVals(xaBeWasmOpsVars(xaAirTermArgs(tm), null), valtbl, null)
     );
-    const live = xaBeWasmSetAddList(tuses, out);
+    const live = xaObjX64StrSet(tuses, out);
     const insts = xaAirBlkInsts(b);
     return xaBeWasmAcrossAll(blks, infos, livein, al_wrap((i + 1n)), n, valtbl, ng, xaBeWasmAcrossBlk(insts, al_wrap((xaAirVNinsts(insts) - 1n)), live, valtbl, i, ng, acc));
   }
@@ -1780,7 +1753,7 @@ function xaBeWasmSsyncStep(ins, k, s, across, slots) {
       ? s
       : xaBeWasmSsyncKillClob(mapKeys(s), s, slots, xaBeWasmSsyncOwners(xs, slots, new Map()))
   );
-  const s1 = (al_equal(op, "h.arena.exit") ? xaBeWasmSetAddList(xs, new Map()) : ((al_equal(op, "l.alloc") && al_truthy(xaBeWasmAllocImmP(head(xaAirInstArgs(ins))))) ? s0 : xaBeWasmSetAddList(xs, s0)));
+  const s1 = (al_equal(op, "h.arena.exit") ? xaObjX64StrSet(xs, new Map()) : ((al_equal(op, "l.alloc") && al_truthy(xaBeWasmAllocImmP(head(xaAirInstArgs(ins))))) ? s0 : xaObjX64StrSet(xs, s0)));
   return xaBeWasmSetDelList(xaBeWasmDstNames(xaAirInstDsts(ins), null), s1);
 }
 
@@ -3103,7 +3076,7 @@ function xaBeWasmQWork(tasks, fx_2, mc, acc) {
     } else if ((pairp(qv) && al_eq(head(qv), sym("__xa_map_lit")))) {
       return xaBeWasmQWork(cons([sym("visit"), al_wrap((d + 1n)), tail(qv)], cons([sym("map"), d, null], rest)), fx_2, mc, acc);
     } else if (pairp(qv)) {
-      const sp = xaQpairSplit(qv, null);
+      const sp = xaBeA64QListSplit(qv, null);
       return xaBeWasmQWork(cons([sym("visit"), d, tail(sp)], xaBeWasmQPairs(reverse(head(sp)), d, rest)), fx_2, mc, acc);
     } else {
       const r = xaBeWasmQAtom(qv, mc);
@@ -3530,7 +3503,7 @@ function xaBeWasmDataPass2(ins, pos, amap, mc, acc) {
         }
       }
     } else if ((op === 48n)) {
-      return xaBeWasmDataPass2(tail(ins), al_wrap((pos + al_len(nth(1n, x)))), amap, mc, xaObjWasmStrBytes(nth(1n, x), 0n, al_len(nth(1n, x)), acc));
+      return xaBeWasmDataPass2(tail(ins), al_wrap((pos + al_len(nth(1n, x)))), amap, mc, xaObjUnpackStr(nth(1n, x), 0n, al_len(nth(1n, x)), acc));
     } else if ((op === 49n)) {
       return xaBeWasmDataPass2(tail(ins), al_wrap((pos + nth(1n, x))), amap, mc, xaBeWasmRepeat(0n, nth(1n, x), acc));
     } else if ((op === 50n)) {
@@ -3853,15 +3826,6 @@ function xaBeWasmExportsFor(names, idx, acc) {
   }
 }
 
-/** Record names of a record list. */
-function xaBeWasmRecNames(recs, acc) {
-  if ((recs === null)) {
-    return reverse(acc);
-  } else {
-    return xaBeWasmRecNames(tail(recs), cons(nth(0n, head(recs)), acc));
-  }
-}
-
 /** Entry function choice (xa-cli-main, else main) among compiled user functions. */
 function xaBeWasmEntryName(mc) {
   if ((!(xaBeWasmFnInfo("xa-cli-main", mc) === null))) {
@@ -4164,7 +4128,7 @@ function xaBeWasmCompileModOptsV(cmod, lmod, topFn, fnLblMap, dataMap, libP, lib
       )
     )
   );
-  const genNames = xaBeWasmRecNames(xaAppendFast(gens, helpers), null);
+  const genNames = xaAirOptLoopCkBids(xaAppendFast(gens, helpers), null);
   const exports0 = cons(["memory", 2n, 0n], xaBeWasmExportsFor(genNames, al_wrap((genBase + 2n)), null));
   const expFidxs = xaBeWasmExportFidxs(exports0, null);
   const rootFidxs = (

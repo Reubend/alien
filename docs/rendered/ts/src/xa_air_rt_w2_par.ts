@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 48 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 47 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -15,18 +15,9 @@ function al_equal(a: any, b: any): any { // equal: structural (NaN != NaN even i
   return (ka.length === kb.length && ka.every((k) => Object.prototype.hasOwnProperty.call(b, k) && al_equal(a[k], b[k]) === true)) ? true : null;
 }
 
-/** Stage-0 tail-recursive reverse-prepend helper used to flatten Wave 2 Parallel routine lists. */
-export function xaAirRtW2pRevPrepend(rxs: unknown, acc: unknown): unknown {
-  if ((rxs === null)) {
-    return acc;
-  } else {
-    return xaAirRtW2pRevPrepend(tail(rxs), cons(head(rxs), acc));
-  }
-}
-
 /** Stage-0 tail-recursive list append preserving element order without stack growth. */
 export function xaAirRtW2pAppend(xs: unknown, ys: unknown): unknown {
-  return xaAirRtW2pRevPrepend(reverse(xs), ys);
+  return xaObjWasmBs(reverse(xs), ys);
 }
 
 /** Tail-recursively folds a list of routine groups into a single reversed accumulator. */
@@ -34,7 +25,7 @@ export function xaAirRtW2pConcatRev(groups: unknown, acc: unknown): unknown {
   if ((groups === null)) {
     return acc;
   } else {
-    return xaAirRtW2pConcatRev(tail(groups), xaAirRtW2pRevPrepend(head(groups), acc));
+    return xaAirRtW2pConcatRev(tail(groups), xaObjWasmBs(head(groups), acc));
   }
 }
 

@@ -853,7 +853,7 @@ pub fn xa_air_v_last_arg(args: Val) -> Val {
 pub fn xa_air_v_any_ptr_dst_p(dsts: Val) -> Val {
     if dsts.is_none() {
         None
-    } else if al_truthy(&(xa_air_v_type_is_p(xa_air_v_dst_type(head(dsts)), "ptr"))) {
+    } else if al_truthy(&(xa_air_v_type_is_p(xa_air_v_param_type(head(dsts)), "ptr"))) {
         true
     } else {
         xa_air_v_any_ptr_dst_p(tail(dsts))
@@ -924,7 +924,7 @@ pub fn xa_air_v_check_tc_op(opstr: Val, args: Val, dsts: Val, valtbl: Val, priv_
             let read_sandbox_p = if (sname == "sandbox") {
                 if (opstr == "l.tc.load") {
                     if (nrem == 1) {
-                        (if pairp(dsts) { xa_air_v_type_is_p(xa_air_v_dst_type(head(dsts)), "i64") } else { None })
+                        (if pairp(dsts) { xa_air_v_type_is_p(xa_air_v_param_type(head(dsts)), "i64") } else { None })
                     } else {
                         None
                     }
@@ -953,7 +953,7 @@ pub fn xa_air_v_check_tc_op(opstr: Val, args: Val, dsts: Val, valtbl: Val, priv_
                 };
                 let e2 = if pairp(dsts) {
                     {
-                        let dty = xa_air_v_dst_type(head(dsts));
+                        let dty = xa_air_v_param_type(head(dsts));
                         let ea = if ((!(al_truthy(&(xa_air_v_type_is_p(dty, "ptr"))))) &&
                                 (mty.is_none() || al_truthy(&(xa_air_type_eq_p(dty, mty))))) {
                             e1
@@ -1405,7 +1405,7 @@ pub fn xa_air_v_check_call_sig_rets(dsts: Val, frets: Val, idx: Val, cname: Val,
             xa_cat4(opstr, " to ", cname, " return arity mismatch")
         )
     } else {
-        let dty = xa_air_v_dst_type(head(dsts));
+        let dty = xa_air_v_param_type(head(dsts));
         let rty = head(frets);
         let e1 = if ((!dty.is_none()) && (!rty.is_none()) && al_truthy(&(xa_air_type_eq_p(dty, rty)))) {
             errs
@@ -1804,7 +1804,7 @@ pub fn xa_air_v_check_inst_typing_mem(inst: Val, valtbl: Val, blocks: Val, data_
     let dsts = xa_air_inst_dsts(inst);
     let src = xa_air_inst_src(inst);
     let ndsts = xa_list_len(dsts);
-    let d0ty = (if pairp(dsts) { xa_air_v_dst_type(head(dsts)) } else { None });
+    let d0ty = (if pairp(dsts) { xa_air_v_param_type(head(dsts)) } else { None });
     if ((opstr == "l.load") ||
         (opstr == "l.load.imm") ||
         (opstr == "l.load.vol") ||
@@ -2152,7 +2152,7 @@ pub fn xa_air_v_check_inst_typing_conv(inst: Val, valtbl: Val, blocks: Val, data
     let dsts = xa_air_inst_dsts(inst);
     let src = xa_air_inst_src(inst);
     let ndsts = xa_list_len(dsts);
-    let d0ty = (if pairp(dsts) { xa_air_v_dst_type(head(dsts)) } else { None });
+    let d0ty = (if pairp(dsts) { xa_air_v_param_type(head(dsts)) } else { None });
     if (opstr == "l.bitcast") {
         let has_ty = (pairp(args) && al_eq(xa_air_v_op_tag(head(args)), sym("imm-type")));
         let mty = (if al_truthy(&(has_ty)) { xa_air_v_op_arg1(head(args)) } else { None });
@@ -2378,8 +2378,8 @@ pub fn xa_air_v_check_inst_typing_conv(inst: Val, valtbl: Val, blocks: Val, data
         (opstr == "l.add.c") ||
         (opstr == "l.sub.c")) {
         let e1 = if ((ndsts == 2) &&
-                al_truthy(&(xa_air_v_type_is_p(xa_air_v_dst_type(nth(0, dsts)), "i64"))) &&
-                al_truthy(&(xa_air_v_type_is_p(xa_air_v_dst_type(nth(1, dsts)), "b1")))) {
+                al_truthy(&(xa_air_v_type_is_p(xa_air_v_param_type(nth(0, dsts)), "i64"))) &&
+                al_truthy(&(xa_air_v_type_is_p(xa_air_v_param_type(nth(1, dsts)), "b1")))) {
             errs
         } else {
             xa_air_v_push_err(errs, fn_name, blk_name, src, concat(opstr, " must have dsts (i64 b1)"))
@@ -2486,7 +2486,7 @@ pub fn xa_air_v_check_inst_typing_cmp(inst: Val, valtbl: Val, blocks: Val, data_
     let dsts = xa_air_inst_dsts(inst);
     let src = xa_air_inst_src(inst);
     let ndsts = xa_list_len(dsts);
-    let d0ty = (if pairp(dsts) { xa_air_v_dst_type(head(dsts)) } else { None });
+    let d0ty = (if pairp(dsts) { xa_air_v_param_type(head(dsts)) } else { None });
     if ((opstr == "l.eq") ||
         (opstr == "l.ne") ||
         (opstr == "l.lt") ||
@@ -2836,7 +2836,7 @@ pub fn xa_air_v_check_inst_typing_h(inst: Val, valtbl: Val, blocks: Val, data_ma
     let dsts = xa_air_inst_dsts(inst);
     let src = xa_air_inst_src(inst);
     let ndsts = xa_list_len(dsts);
-    let d0ty = (if pairp(dsts) { xa_air_v_dst_type(head(dsts)) } else { None });
+    let d0ty = (if pairp(dsts) { xa_air_v_param_type(head(dsts)) } else { None });
     if (opstr == "h.refine") {
         let a0 = (if pairp(args) { nth(0, args) } else { None });
         let a1 = (if (pairp(args) && pairp(tail(args))) { nth(1, args) } else { None });
@@ -3064,7 +3064,7 @@ pub fn xa_air_v_check_inst_typing_vec_a(inst: Val, valtbl: Val, blocks: Val, dat
     let dsts = xa_air_inst_dsts(inst);
     let src = xa_air_inst_src(inst);
     let ndsts = xa_list_len(dsts);
-    let d0ty = (if pairp(dsts) { xa_air_v_dst_type(head(dsts)) } else { None });
+    let d0ty = (if pairp(dsts) { xa_air_v_param_type(head(dsts)) } else { None });
     if (opstr == "v.load") {
         let has_ty = (pairp(args) && al_eq(xa_air_v_op_tag(head(args)), sym("imm-type")));
         let mty = (if al_truthy(&(has_ty)) { xa_air_v_op_arg1(head(args)) } else { None });
@@ -3260,7 +3260,7 @@ pub fn xa_air_v_check_inst_typing_vec_b(inst: Val, valtbl: Val, blocks: Val, dat
     let dsts = xa_air_inst_dsts(inst);
     let src = xa_air_inst_src(inst);
     let ndsts = xa_list_len(dsts);
-    let d0ty = (if pairp(dsts) { xa_air_v_dst_type(head(dsts)) } else { None });
+    let d0ty = (if pairp(dsts) { xa_air_v_param_type(head(dsts)) } else { None });
     if (opstr == "v.extract") {
         let has_ty = (pairp(args) && al_eq(xa_air_v_op_tag(head(args)), sym("imm-type")));
         let mty = (if al_truthy(&(has_ty)) { xa_air_v_op_arg1(head(args)) } else { None });
@@ -3428,7 +3428,7 @@ pub fn xa_air_v_check_inst_typing_misc(inst: Val, valtbl: Val, blocks: Val, data
     let dsts = xa_air_inst_dsts(inst);
     let src = xa_air_inst_src(inst);
     let ndsts = xa_list_len(dsts);
-    let d0ty = (if pairp(dsts) { xa_air_v_dst_type(head(dsts)) } else { None });
+    let d0ty = (if pairp(dsts) { xa_air_v_param_type(head(dsts)) } else { None });
     if (opstr == "l.clo.self") {
         if ((ndsts == 1) && al_truthy(&(xa_air_v_type_is_p(d0ty, "val")))) {
             errs
@@ -3587,7 +3587,7 @@ pub fn xa_air_v_check_inst_typing_sys(inst: Val, valtbl: Val, blocks: Val, data_
     let dsts = xa_air_inst_dsts(inst);
     let src = xa_air_inst_src(inst);
     let ndsts = xa_list_len(dsts);
-    let d0ty = (if pairp(dsts) { xa_air_v_dst_type(head(dsts)) } else { None });
+    let d0ty = (if pairp(dsts) { xa_air_v_param_type(head(dsts)) } else { None });
     if (opstr == "l.sys") {
         let a0 = (if pairp(args) { nth(0, args) } else { None });
         let e1 = if ((ndsts == 1) && al_truthy(&(xa_air_v_type_is_p(d0ty, "i64")))) {
@@ -3720,7 +3720,7 @@ pub fn xa_air_v_check_inst_typing_sys(inst: Val, valtbl: Val, blocks: Val, data_
 pub fn xa_air_v_uniform_dsts_p(dsts: Val, ty: Val) -> Val {
     if dsts.is_none() {
         true
-    } else if al_truthy(&(xa_air_v_type_is_p(xa_air_v_dst_type(head(dsts)), ty))) {
+    } else if al_truthy(&(xa_air_v_type_is_p(xa_air_v_param_type(head(dsts)), ty))) {
         xa_air_v_uniform_dsts_p(tail(dsts), ty)
     } else {
         None
@@ -4073,7 +4073,7 @@ pub fn xa_air_v_extra_typing_p(op: Val, args: Val, dsts: Val, valtbl: Val, data_
                 if pairp(dsts) {
                     if tail(dsts).is_none() {
                         {
-                            let ty = xa_air_v_dst_type(head(dsts));
+                            let ty = xa_air_v_param_type(head(dsts));
                             al_or(xa_air_v_type_is_p(ty, "b1"), || xa_air_v_raw_int_type_p(ty))
                         }
                     } else {
@@ -4260,7 +4260,7 @@ pub fn xa_air_v_check_ext_call(args: Val, dsts: Val, valtbl: Val, fn_name: Val, 
         )
     };
     let e2 = (if (pairp(dsts) && pairp(tail(dsts))) { xa_air_v_push_err(e1, fn_name, blk_name, src, concat(opstr, " supports at most 1 return value")) } else { (if pairp(dsts) { {
-        let rty = xa_air_v_dst_type(head(dsts));
+        let rty = xa_air_v_param_type(head(dsts));
         if (al_truthy(&(xa_air_v_type_is_p(rty, "i64"))) ||
             al_truthy(&(xa_air_v_type_is_p(rty, "ptr"))) ||
             al_truthy(&(xa_air_v_type_is_p(rty, "f64"))) ||
@@ -4419,7 +4419,7 @@ pub fn xa_air_v_reg_check_dsts(dsts: Val, b: Val, i: Val, valtbl: Val, seen_defs
     } else {
         let d = head(dsts);
         let nm = xa_air_v_dst_name(d);
-        let ty = xa_air_v_dst_type(d);
+        let ty = xa_air_v_param_type(d);
         let e0 = if (!(al_truthy(&(xa_sb_has_p(nm, seen_defs))))) {
             errs
         } else {

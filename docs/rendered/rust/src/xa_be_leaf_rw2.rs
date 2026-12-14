@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 226 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 225 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -2770,18 +2770,8 @@ pub fn xa_be_leaf_rw_r5u64a_jpreds_ok_p(ref_: Val, rs: Val, okm: Val, cm: Val, s
 pub fn xa_be_leaf_rw_r5u64a_cpreds_ok_p(ref_: Val, cs: Val, okm: Val) -> Val {
     if cs.is_none() {
         true
-    } else if al_truthy(&(xa_be_leaf_rw_r5u64a_preds_ok_p(xa_be_leaf_rw_refs_to(ref_, head(cs)), okm))) {
+    } else if al_truthy(&(xa_be_leaf_rw_r5u64a_ss_in_p(xa_be_leaf_rw_refs_to(ref_, head(cs)), okm))) {
         xa_be_leaf_rw_r5u64a_cpreds_ok_p(ref_, tail(cs), okm)
-    } else {
-        None
-    }
-}
-
-pub fn xa_be_leaf_rw_r5u64a_preds_ok_p(rs: Val, okm: Val) -> Val {
-    if rs.is_none() {
-        true
-    } else if okm.contains_key(nth(0, head(rs))) {
-        xa_be_leaf_rw_r5u64a_preds_ok_p(tail(rs), okm)
     } else {
         None
     }

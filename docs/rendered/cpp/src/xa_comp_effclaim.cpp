@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 40 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 39 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -387,7 +387,6 @@ inline std::string al_string_downcase(std::string s) {
 [[nodiscard]] AlVal xa_gtyp_erase_neg_args_p(auto name, auto mode, auto args, auto idx, auto subst);
 [[nodiscard]] AlVal xa_gtyp_any_neg_p(auto ts, auto subst);
 [[nodiscard]] AlVal xa_gtyp_adt_held_slots(auto vars, auto idx, auto tmap, auto st0, auto acc);
-[[nodiscard]] AlVal xa_gtyp_any_params(auto n, auto acc);
 [[nodiscard]] AlVal xa_gtyp_join_any_keep(auto d, auto subst);
 [[nodiscard]] AlVal xa_gtyp_chk_any_args_loop(auto hn, auto args, auto state, auto dyn);
 [[nodiscard]] AlVal xa_gtyp_ea_p(auto tp);
@@ -743,27 +742,18 @@ inline std::string al_string_downcase(std::string s) {
       return (al_is_null(ft0) || al_equal(ft0, "fn") || al_equal(xa_gtyp_tp_ref_kind(ft0), "fn"));
     }())) {
     const auto lo = al_if(al_is_pair(args_orig), [&]() { return al_head(al_reverse(args_orig)); }, [&]() { return nullptr; });
-    const auto n = (xa_list_len(arg_vals) + al_if((al_is_pair(lo) && al_truthy(xa_proper_list_p(lo))), [&]() { return xa_list_len(lo); }, [&]() { return int64_t{1}; }));
+    const auto n = (xa_list_len(arg_vals) + al_if((al_is_pair(lo) && al_truthy(xa_asm_proper_list_p(lo))), [&]() { return xa_list_len(lo); }, [&]() { return int64_t{1}; }));
     return xa_gtyp_chk_apply_claims(
       hn,
       al_tail(arg_vals),
       al_if(al_is_pair(args_orig), [&]() { return al_tail(args_orig); }, [&]() { return nullptr; }),
-      xa_gtyp_any_params(n, nullptr),
+      xa_mac_mk_nils(n, nullptr),
       env,
       state,
       dyn
     );
   } else {
     return dyn;
-  }
-}
-
-/// `n` parameters of unknown type (`any`), as a parameter type list.
-[[nodiscard]] AlVal xa_gtyp_any_params(auto n, auto acc) {
-  if (n <= int64_t{0}) {
-    return acc;
-  } else {
-    return xa_gtyp_any_params((n - int64_t{1}), al_cons(nullptr, acc));
   }
 }
 
@@ -964,7 +954,7 @@ inline std::string al_string_downcase(std::string s) {
 [[nodiscard]] AlVal xa_gtyp_ja_add_nil(auto acc) {
   if (al_eq(acc, al_sym("ea")) || al_eq(acc, al_sym("any")) || al_eq(acc, al_sym("over"))) {
     return acc;
-  } else if (al_truthy(xa_gtyp_or_member_p("nil", al_head(acc)))) {
+  } else if (al_truthy(xa_air_h2l_bce_mem_p("nil", al_head(acc)))) {
     return acc;
   } else {
     return al_cons(al_cons("nil", al_head(acc)), al_tail(acc));
@@ -996,7 +986,7 @@ inline std::string al_string_downcase(std::string s) {
     return xa_gtyp_ja_add(al_nth(int64_t{1}, m), xa_gtyp_ja_add_nil(acc));
   } else if (al_is_pair(m) && al_equal(al_head(m), "or")) {
     return xa_gtyp_ja_add_list(al_nth(int64_t{1}, m), acc);
-  } else if (al_truthy(xa_gtyp_or_member_p(m, al_head(acc)))) {
+  } else if (al_truthy(xa_air_h2l_bce_mem_p(m, al_head(acc)))) {
     return acc;
   } else if (al_equal(m, "nil")) {
     return al_cons(al_cons("nil", al_head(acc)), al_tail(acc));
@@ -1062,7 +1052,6 @@ inline std::string al_string_downcase(std::string s) {
 }
 
 /// Drops `"nil"` entries from a member list tail-recursively.
-// local
 [[nodiscard]] AlVal xa_gtyp_drop_nil_loop(auto ms, auto acc) {
   if (al_is_null(ms)) {
     return al_reverse(acc);

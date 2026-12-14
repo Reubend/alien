@@ -6,22 +6,6 @@
 ;;; 1. Lowered Handwritten-ASM Call Signature Verifier
 ;;; ============================================================================
 
-;; Verify lowered SSA argument types match the exact expected native ABI parameter types.
-(def- xa-acr-c-asm-args-match (args types table)
-  (cond
-    ((null args) (null types))
-    ((null types) nil)
-    ((equal (xa-air-v-op-type (car args) table) (car types))
-     (xa-acr-c-asm-args-match (cdr args) (cdr types) table))
-    (t nil)))
-
-;; Check a lowered call or tailcall against the indexed handwritten ASM root signature map.
-(def- xa-acr-c-asm-sig-ok (args rets table roots-m)
-  (let ((root (xa-sb-get-val (xa-air-v-callee-name args) roots-m)))
-    (or (null root)
-        (and (equal (nth 2 root) rets)
-             (xa-acr-c-asm-args-match (cdr args) (nth 1 root) table)))))
-
 ;; Walk all instructions in one AIR-L block and fail closed on any ASM root signature mismatch.
 (def- xa-acr-c-check-asm-insts (is i n table roots-m)
   (if (fx>= i n)
@@ -29,8 +13,8 @@
     (let* ((ins (xa-air-v-inst-at is i))
            (op (xa-air-inst-op ins)))
       (if (and (xa-air-v-any-call-op-p op)
-               (not (xa-acr-c-asm-sig-ok (xa-air-inst-args ins)
-                      (xa-acr-param-types (xa-air-inst-dsts ins) nil) table roots-m)))
+               (not (xa-acr-asm-signature-ok (xa-air-inst-args ins)
+                      (xa-o2-collect-rhss (xa-air-inst-dsts ins) nil) table roots-m)))
         (error (cat "acr-compile: ASM call signature mismatch: " (xa-air-v-callee-name (xa-air-inst-args ins))))
         (xa-acr-c-check-asm-insts is (fx+ i 1) n table roots-m)))))
 
@@ -44,7 +28,7 @@
            (op (xa-air-term-op term)))
       (xa-acr-c-check-asm-insts is 0 (xa-air-v-ninsts is) table roots-m)
       (if (and (or (equal op "tailcall.rt") (equal op "tailcall") (equal op "tailcall.u"))
-               (not (xa-acr-c-asm-sig-ok (xa-air-term-args term) rets table roots-m)))
+               (not (xa-acr-asm-signature-ok (xa-air-term-args term) rets table roots-m)))
         (error (cat "acr-compile: ASM tailcall signature mismatch: " (xa-air-v-callee-name (xa-air-term-args term))))
         (xa-acr-c-check-asm-blocks bs (fx+ i 1) n table rets roots-m)))))
 
@@ -1763,8 +1747,8 @@
                            (cdr data-split)))
                   (ncode (xa-norm-insts code-all))
                   (ndata (xa-norm-insts (xa-append-fast (car rt-split) (xa-append-fast acr-data udata))))
-                  (watch (xa-obj-str-set-loop (if lib-p (xa-ffi-lifecycle-names-for-tgt pfx td1) (list "main"))
-                           (xa-obj-str-set-loop (xa-obj-export-c-syms exps nil) (map))))
+                  (watch (xa-obj-x64-str-set (if lib-p (xa-ffi-lifecycle-names-for-tgt pfx td1) (list "main"))
+                           (xa-obj-x64-str-set (xa-obj-export-c-syms exps nil) (map))))
                   (_dup (xa-obj-x64-check-dup-labels ndata watch (xa-obj-x64-check-dup-labels ncode watch (map))))
                   (def-m (->> (put (map) "xa_bss_base" t)
                            (xa-rt-bss-bind-labels rt-bss-labels 0)
@@ -1775,7 +1759,7 @@
                   ;; Fail closed on any unresolved internal symbol: legitimate imports are the PAL / user extern-c set and
                   ;; every call-ext of the ACR runtime routines.
                   (acr-exts (xa-air-rt-pal-ext-names-loop opt-rforms0 nil))
-                  (_xchk (xa-obj-check-exts ext-syms (xa-obj-str-set-loop acr-exts (xa-obj-allowed-exts-td exts td1))))
+                  (_xchk (xa-obj-check-exts ext-syms (xa-obj-x64-str-set acr-exts (xa-obj-allowed-exts-td exts td1))))
                   (exp-csyms (xa-obj-export-c-syms exps nil))
                   (gdefs (if lib-p
                            (xa-append-fast (xa-ffi-lifecycle-names-for-tgt pfx td1) exp-csyms)

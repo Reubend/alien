@@ -3539,17 +3539,19 @@ def xal_typed_expr_core(expr, vt, tsigs, tenv, prop_ctx, expected_k):
         aop = xal_typed_arith_op(hd)
         fxop = xal_fx_bin_int_fn(hd)
         cop = xal_typed_cmp_op(hd)
+        fx_ok = al_bool((not (vt.get(19) is None)))
+        vt_2 = (map_del(vt, 19) if al_truthy(fx_ok) else vt)
         vmap = xal_tenv_vmap(tenv)
         sop = xal_tenv_sop(tenv)
         smap = xal_tenv_smap(tenv)
         dmap = xal_tenv_dmap(tenv)
         if (not (aop is None)):
             if (al_equal(aop, "Int.fdiv") or al_equal(aop, "Int.fmod")):
-                if ((not al_num_eq(len_2, 2)) or (not al_truthy(xal_div_divisor_safe_p(nth(1, args), vt, None)))):
+                if ((not al_num_eq(len_2, 2)) or (not al_truthy(xal_div_divisor_safe_p(nth(1, args), vt_2, None)))):
                     return None
                 else:
                     return xal_let_ok_nil(
-                        (ir(xal_int_args_typed(args, vt, tsigs, tenv, None, None)))(),
+                        (ir(xal_int_args_typed(args, vt_2, tsigs, tenv, None, None)))(),
                         cons(xal_int_arith_kind(head(ir)), xal_int_arith_term(aop, head(ir), tail(ir)))
                     )
             elif al_num_eq(len_2, 0):
@@ -3560,7 +3562,7 @@ def xal_typed_expr_core(expr, vt, tsigs, tenv, prop_ctx, expected_k):
                 else:
                     return None
             elif al_num_eq(len_2, 1):
-                r = xal_typed_expr(head(args), vt, tsigs, tenv, None, sym("int"))
+                r = xal_typed_expr(head(args), vt_2, tsigs, tenv, None, sym("int"))
                 if ((r is None) or
                     (not (al_truthy(xaln_tag_p(r, sym("int"))) or al_truthy(xal_utd_int_p(head(r)))))):
                     return None
@@ -3570,50 +3572,52 @@ def xal_typed_expr_core(expr, vt, tsigs, tenv, prop_ctx, expected_k):
                     return r
             else:
                 return xal_let_ok_nil(
-                    (ir(xal_int_args_typed(args, vt, tsigs, tenv, None, None)))(),
+                    (ir(xal_int_args_typed(args, vt_2, tsigs, tenv, None, None)))(),
                     cons(xal_int_arith_kind(head(ir)), xal_int_arith_term(aop, head(ir), tail(ir)))
                 )
         elif (not (fxop is None)):
-            if (not al_truthy(xal_fix61_expr_list_p(args, vt))):
+            if ((not al_truthy(fx_ok)) and (not al_truthy(xal_fix61_expr_list_p(args, vt_2)))):
                 return None
-            elif (al_eq(hd, sym("fx-")) and al_num_eq(len_2, 1)):
-                r = xal_typed_expr(head(args), vt, tsigs, tenv, None, sym("int"))
-                if ((r is None) or (not al_truthy(xaln_tag_p(r, sym("int"))))):
-                    return None
-                else:
-                    return cons(sym("int"), ("(aFxSubInt 0 " + tail(r) + ")"))
-            elif ((al_eq(hd, sym("fx+")) or al_eq(hd, sym("fx*"))) and al_num_eq(len_2, 1)):
-                r = xal_typed_expr(head(args), vt, tsigs, tenv, None, sym("int"))
-                if ((r is None) or (not al_truthy(xaln_tag_p(r, sym("int"))))):
-                    return None
-                else:
-                    return cons(sym("int"), ("(aFxWrap " + tail(r) + ")"))
-            elif al_truthy(xal_fx_div_op_p(hd)):
-                if ((not al_num_eq(len_2, 2)) or (not al_truthy(xal_div_divisor_safe_p(nth(1, args), vt, True)))):
-                    return None
-                else:
+            else:
+                vt_fx = map_put(vt_2, 19, True)
+                if (al_eq(hd, sym("fx-")) and al_num_eq(len_2, 1)):
+                    r = xal_typed_expr(head(args), vt_fx, tsigs, tenv, None, sym("int"))
+                    if ((r is None) or (not al_truthy(xaln_tag_p(r, sym("int"))))):
+                        return None
+                    else:
+                        return cons(sym("int"), ("(aFxSubInt 0 " + tail(r) + ")"))
+                elif ((al_eq(hd, sym("fx+")) or al_eq(hd, sym("fx*"))) and al_num_eq(len_2, 1)):
+                    r = xal_typed_expr(head(args), vt_fx, tsigs, tenv, None, sym("int"))
+                    if ((r is None) or (not al_truthy(xaln_tag_p(r, sym("int"))))):
+                        return None
+                    else:
+                        return cons(sym("int"), ("(aFxWrap " + tail(r) + ")"))
+                elif al_truthy(xal_fx_div_op_p(hd)):
+                    if ((not al_num_eq(len_2, 2)) or (not al_truthy(xal_div_divisor_safe_p(nth(1, args), vt_2, True)))):
+                        return None
+                    else:
+                        return xal_let_ok_nil(
+                            (rs(xal_typed_expr_list(args, vt_fx, tsigs, tenv, sym("int"), None)))(),
+                            cons(sym("int"), xal_fold_left(fxop, tail(rs), head(rs)))
+                        )
+                elif al_truthy((
+                    al_bool(al_num_eq(len_2, 2))
+                    if al_truthy(xal_int_bin_only_op_p(hd))
+                    else al_bool((len_2 >= 2))
+                )):
                     return xal_let_ok_nil(
-                        (rs(xal_typed_expr_list(args, vt, tsigs, tenv, sym("int"), None)))(),
+                        (rs(xal_typed_expr_list(args, vt_fx, tsigs, tenv, sym("int"), None)))(),
                         cons(sym("int"), xal_fold_left(fxop, tail(rs), head(rs)))
                     )
-            elif al_truthy((
-                al_bool(al_num_eq(len_2, 2))
-                if al_truthy(xal_int_bin_only_op_p(hd))
-                else al_bool((len_2 >= 2))
-            )):
-                return xal_let_ok_nil(
-                    (rs(xal_typed_expr_list(args, vt, tsigs, tenv, sym("int"), None)))(),
-                    cons(sym("int"), xal_fold_left(fxop, tail(rs), head(rs)))
-                )
-            else:
-                return None
+                else:
+                    return None
         elif (not (cop is None)):
             if ((not al_num_eq(len_2, 2)) or
-                (al_truthy(xal_fx_cmp_op_p(hd)) and (not al_truthy(xal_fix61_expr_list_p(args, vt))))):
+                (al_truthy(xal_fx_cmp_op_p(hd)) and (not al_truthy(xal_fix61_expr_list_p(args, vt_2))))):
                 return None
             else:
-                r0 = xal_typed_expr(nth(0, args), vt, tsigs, tenv, None, None)
-                r1 = xal_typed_expr(nth(1, args), vt, tsigs, tenv, None, None)
+                r0 = xal_typed_expr(nth(0, args), vt_2, tsigs, tenv, None, None)
+                r1 = xal_typed_expr(nth(1, args), vt_2, tsigs, tenv, None, None)
                 if ((not (r0 is None)) and
                     (not (r1 is None)) and
                     (al_truthy(xal_int_operand_pair_ok_p(head(r0), head(r1), xal_fx_cmp_op_p(hd))) or
@@ -3637,14 +3641,14 @@ def xal_typed_expr_core(expr, vt, tsigs, tenv, prop_ctx, expected_k):
             if (not al_num_eq(len_2, 2)):
                 return None
             else:
-                r0a = xal_typed_expr(nth(0, args), vt, tsigs, tenv, None, None)
+                r0a = xal_typed_expr(nth(0, args), vt_2, tsigs, tenv, None, None)
                 r1 = (
-                    xal_typed_expr(nth(1, args), vt, tsigs, tenv, None, head(r0a))
+                    xal_typed_expr(nth(1, args), vt_2, tsigs, tenv, None, head(r0a))
                     if (not (r0a is None))
-                    else xal_typed_expr(nth(1, args), vt, tsigs, tenv, None, None)
+                    else xal_typed_expr(nth(1, args), vt_2, tsigs, tenv, None, None)
                 )
                 r0 = (
-                    xal_typed_expr(nth(0, args), vt, tsigs, tenv, None, head(r1))
+                    xal_typed_expr(nth(0, args), vt_2, tsigs, tenv, None, head(r1))
                     if ((r0a is None) and (not (r1 is None)))
                     else r0a
                 )
@@ -3660,11 +3664,11 @@ def xal_typed_expr_core(expr, vt, tsigs, tenv, prop_ctx, expected_k):
             if (not al_num_eq(len_2, 1)):
                 return None
             else:
-                r = xal_typed_expr(head(args), vt, tsigs, tenv, None, sym("bool"))
+                r = xal_typed_expr(head(args), vt_2, tsigs, tenv, None, sym("bool"))
                 if al_truthy(xal_boolish_p(r)):
                     return cons(sym("bool"), ("(!" + tail(r) + ")"))
                 else:
                     return None
         else:
-            return xal_typed_expr_i64_vectors(hd, args, len_2, vt, tsigs, tenv, prop_ctx, expected_k, vmap, sop, smap, dmap)
+            return xal_typed_expr_i64_vectors(hd, args, len_2, vt_2, tsigs, tenv, prop_ctx, expected_k, vmap, sop, smap, dmap)
 

@@ -132,10 +132,6 @@
     ((and (xa-vecn-len-var-p (car (car ts))) (not (null (xa-sb-has-p (str (nth 1 (car (car ts)))) uvset)))) t)
     (t (xa-vlu-terms-uv-in-p (cdr ts) uvset))))
 
-;; Pushes every variable term of a `"lin"` alist onto an explicit traversal stack.
-(def xa-vlu-push-vars (ts rem)
-  (if (null ts) rem (xa-vlu-push-vars (cdr ts) (cons (car (car ts)) rem))))
-
 ;; Records `uv-key -> param-name` entries from a call's `tmap` for C4/C5/C6 diagnostic spelling.
 (def xa-vlu-tmap-names (tmap acc)
   (if (null tmap) acc (xa-vlu-tmap-names-loop (map-keys tmap) tmap acc)))
@@ -524,11 +520,7 @@
   (cond
     ((null src) dst)
     ((null dst) src)
-    (t (xa-vlu-abs-merge-ks (map-keys src) dst))))
-
-;; Worker of `xa-vlu-abs-merge`.
-(def xa-vlu-abs-merge-ks (ks dst)
-  (if (null ks) dst (xa-vlu-abs-merge-ks (cdr ks) (xa-avl-put (car ks) t dst))))
+    (t (xa-str-list-to-avl (map-keys src) dst))))
 
 ;; Strips probe substitutions from collected union branches, leaving `(eqs abs disjs t1 m)`.
 (def xa-vlu-strip-branches (bs acc)
@@ -845,7 +837,7 @@
            (if (and (not (null lh)) (not (null (cdr lh))))
              (xa-vlu-le-cont (xa-vlu-subst-work (cdr lh) subst) env state subst depth n1 kstk)
              nil)))
-        ((and (pairp expr) (symbolp (car expr)) (xa-proper-list-p expr))
+        ((and (pairp expr) (symbolp (car expr)) (xa-asm-proper-list-p expr))
          (let* ((raw-hn (string-downcase (str (car expr))))
                 (args (cdr expr))
                 (argc (xa-list-len args)))

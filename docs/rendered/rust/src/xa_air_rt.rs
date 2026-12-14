@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 150 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 149 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -1964,7 +1964,7 @@ pub fn xa_air_rt_s_atomic_xadd(extra: Val, vals: Val, st: Val) -> Val {
 
 /// Emits a non-GC leaf call with read/write/trap/div effects, plus sync only for I/O-bearing callees.
 pub fn xa_air_rt_s_call_leaf(callee: Val, vals: Val, st: Val) -> Val {
-    let ops = xa_air_rt_collect_ops(vals, None);
+    let ops = xa_air_wproof_term_idxs(vals, None);
     xa_air_rt_emit1_attrs("sl_", "i64", "call.rt", cons(vec![sym("imm-sym"), head(callee)], ops), vec![vec!["nogc", true], vec!["eff", (if al_truthy(&(tail(callee))) { 227 } else { 99 })]], st)
 }
 
@@ -2033,7 +2033,7 @@ pub fn xa_air_rt_finish_expr_call(kind: Val, extra: Val, vals: Val, st: Val) -> 
     } else if (kind == sym("load-vol")) {
         xa_air_rt_emit_load_vol(extra, vals, st)
     } else if (kind == sym("isa-expr")) {
-        xa_air_rt_emit1_attrs("is_", "i64", "l.isa", xa_air_rt_collect_ops(vals, None), extra, st)
+        xa_air_rt_emit1_attrs("is_", "i64", "l.isa", xa_air_wproof_term_idxs(vals, None), extra, st)
     } else if (kind == sym("xadd")) {
         xa_air_rt_emit1_attrs("xa_", extra, "l.xadd", vec![vec![sym("imm-type"), extra], head(nth(0, vals)), head(nth(1, vals)), head(nth(2, vals))], vec![vec!["ord", "sc"]], st)
     } else if (kind == sym("xchg")) {
@@ -2058,36 +2058,36 @@ pub fn xa_air_rt_finish_expr_call(kind: Val, extra: Val, vals: Val, st: Val) -> 
         } else {
             panic!("{}", concat("xa-air-rt: void/unknown call in expr: ", fnm))
         };
-        let ops = xa_air_rt_collect_ops(vals, None);
+        let ops = xa_air_wproof_term_idxs(vals, None);
         if al_truthy(&(xa_air_rt_nogc_ext_p(fnm))) {
             xa_air_rt_emit1_attrs("cr_", rty, "call.rt", cons(vec![sym("imm-sym"), fnm], ops), vec![vec!["nogc", true], vec!["eff", 3]], st)
         } else {
             xa_air_rt_emit1("cr_", rty, "call", cons(vec![sym("imm-sym"), fnm], ops), st)
         }
     } else if (kind == sym("call-clo-expr")) {
-        let ops = xa_air_rt_collect_ops(vals, None);
+        let ops = xa_air_wproof_term_idxs(vals, None);
         xa_air_rt_emit1("cc_", "val", "call.clo", ops, st)
     } else if (kind == sym("call-rt-expr")) {
         let fnm = extra;
         let h = xa_sb_get(fnm, xa_air_rt_st_sigs(st));
         let rets = (if h.is_none() { vec!["val"] } else { tail(h) });
         let rty = (if pairp(rets) { head(rets) } else { "val" });
-        let ops = xa_air_rt_collect_ops(vals, None);
+        let ops = xa_air_wproof_term_idxs(vals, None);
         xa_air_rt_emit1("rt_", rty, "call.rt", cons(vec![sym("imm-sym"), fnm], ops), st)
     } else if (kind == sym("call-ext-expr")) {
         let csym = nth(0, extra);
         let nfixed = nth(1, extra);
         let rty = nth(2, extra);
-        let ops = xa_air_rt_collect_ops(vals, None);
+        let ops = xa_air_wproof_term_idxs(vals, None);
         xa_air_rt_emit1("cx_", rty, "call.ext", cons(vec![sym("imm-sym"), csym], cons(vec![sym("imm-i"), nfixed], ops)), st)
     } else if (kind == sym("call-ext-raw-expr")) {
         let csym = nth(0, extra);
         let nfixed = nth(1, extra);
         let rty = nth(2, extra);
-        let ops = xa_air_rt_collect_ops(vals, None);
+        let ops = xa_air_wproof_term_idxs(vals, None);
         xa_air_rt_emit1("cr_", rty, "call.ext.raw", cons(vec![sym("imm-sym"), csym], cons(vec![sym("imm-i"), nfixed], ops)), st)
     } else if (kind == sym("sys-expr")) {
-        let ops = xa_air_rt_collect_ops(vals, None);
+        let ops = xa_air_wproof_term_idxs(vals, None);
         if al_truthy(&(xa_air_rt_target_pal_sys_p(xa_air_rt_st_target(st)))) {
             xa_air_rt_emit1("sy_", "i64", "call", cons(vec![sym("imm-sym"), xa_air_rt_sys_pal_name(extra)], ops), st)
         } else {
@@ -2119,15 +2119,6 @@ pub fn xa_air_rt_finish_expr_call(kind: Val, extra: Val, vals: Val, st: Val) -> 
         xa_air_rt_emit1("vg_", head(extra), "v.extract", vec![vec![sym("imm-type"), head(extra)], head(nth(0, vals)), vec![sym("imm-i"), tail(extra)]], st)
     } else {
         panic!("{}", "xa-air-rt: unknown expr call kind");
-    }
-}
-
-/// Strips type tags from evaluated (operand . type) pairs to produce a flat AIR argument operand list.
-pub fn xa_air_rt_collect_ops(vals: Val, acc: Val) -> Val {
-    if vals.is_none() {
-        reverse(acc)
-    } else {
-        xa_air_rt_collect_ops(tail(vals), cons(head(head(vals)), acc))
     }
 }
 
@@ -2168,26 +2159,26 @@ pub fn xa_air_rt_finish_stmt_call(kind: Val, extra: Val, vals: Val, st: Val) -> 
     } else if (kind == sym("tc-store")) {
         let sname = extra;
         let sty = xa_air_rt_tc_slot_ty(sname);
-        let ops = xa_air_rt_collect_ops(vals, None);
+        let ops = xa_air_wproof_term_idxs(vals, None);
         xa_air_rt_emit0("l.tc.store", cons(vec![sym("imm-type"), sty], cons(vec![sym("imm-sym"), sname], ops)), st)
     } else if (kind == sym("hp-set")) {
         xa_air_rt_emit0("l.hp.set", vec![head(nth(0, vals))], st)
     } else if (kind == sym("hl-set")) {
         xa_air_rt_emit0("l.hl.set", vec![head(nth(0, vals))], st)
     } else if (kind == sym("memcpy")) {
-        xa_air_rt_emit0("l.memcpy", xa_air_rt_collect_ops(vals, None), st)
+        xa_air_rt_emit0("l.memcpy", xa_air_wproof_term_idxs(vals, None), st)
     } else if (kind == sym("memset")) {
-        xa_air_rt_emit0("l.memset", xa_air_rt_collect_ops(vals, None), st)
+        xa_air_rt_emit0("l.memset", xa_air_wproof_term_idxs(vals, None), st)
     } else if (kind == sym("icache-flush")) {
-        xa_air_rt_emit0("l.icache.flush", xa_air_rt_collect_ops(vals, None), st)
+        xa_air_rt_emit0("l.icache.flush", xa_air_wproof_term_idxs(vals, None), st)
     } else if (kind == sym("isa-void")) {
-        xa_air_rt_emit0_attrs("l.isa", xa_air_rt_collect_ops(vals, None), extra, st)
+        xa_air_rt_emit0_attrs("l.isa", xa_air_wproof_term_idxs(vals, None), extra, st)
     } else if (kind == sym("let-mv")) {
         let bs = nth(0, extra);
         let aop = nth(1, extra);
         let mty = nth(2, extra);
         let attrs = nth(3, extra);
-        let ops0 = xa_air_rt_collect_ops(vals, None);
+        let ops0 = xa_air_wproof_term_idxs(vals, None);
         let ops = (if mty.is_none() { ops0 } else { cons(vec![sym("imm-type"), mty], ops0) });
         let mr = xa_air_rt_fresh_mv_dsts(bs, "mv_", st, None, None);
         let dsts = nth(0, mr);
@@ -2197,7 +2188,7 @@ pub fn xa_air_rt_finish_stmt_call(kind: Val, extra: Val, vals: Val, st: Val) -> 
     } else if (kind == sym("let-mv-call")) {
         let bs = nth(0, extra);
         let fnm = nth(1, extra);
-        let ops = cons(vec![sym("imm-sym"), fnm], xa_air_rt_collect_ops(vals, None));
+        let ops = cons(vec![sym("imm-sym"), fnm], xa_air_wproof_term_idxs(vals, None));
         let mr = xa_air_rt_fresh_mv_dsts(bs, "mv_", st, None, None);
         let dsts = nth(0, mr);
         let vars = nth(1, mr);
@@ -2205,14 +2196,14 @@ pub fn xa_air_rt_finish_stmt_call(kind: Val, extra: Val, vals: Val, st: Val) -> 
         xa_air_rt_bind_list_slots(vars, st1)
     } else if (kind == sym("let-mv-clo")) {
         let bs = nth(0, extra);
-        let ops = xa_air_rt_collect_ops(vals, None);
+        let ops = xa_air_wproof_term_idxs(vals, None);
         let mr = xa_air_rt_fresh_mv_dsts(bs, "mv_", st, None, None);
         let dsts = nth(0, mr);
         let vars = nth(1, mr);
         let st1 = xa_air_rt_push_inst(xa_air_mk_inst(dsts, "call.clo", ops, None, None, None), nth(2, mr));
         xa_air_rt_bind_list_slots(vars, st1)
     } else if (kind == sym("sys-void")) {
-        let ops = xa_air_rt_collect_ops(vals, None);
+        let ops = xa_air_wproof_term_idxs(vals, None);
         if al_truthy(&(xa_air_rt_target_pal_sys_p(xa_air_rt_st_target(st)))) {
             let pnm = xa_air_rt_sys_pal_name(extra);
             let h = xa_sb_get(pnm, xa_air_rt_st_sigs(st));
@@ -2228,18 +2219,18 @@ pub fn xa_air_rt_finish_stmt_call(kind: Val, extra: Val, vals: Val, st: Val) -> 
     } else if (kind == sym("call-ext-void")) {
         let csym = nth(0, extra);
         let nfixed = nth(1, extra);
-        let ops = xa_air_rt_collect_ops(vals, None);
+        let ops = xa_air_wproof_term_idxs(vals, None);
         xa_air_rt_emit0("call.ext", cons(vec![sym("imm-sym"), csym], cons(vec![sym("imm-i"), nfixed], ops)), st)
     } else if (kind == sym("call-ext-raw-void")) {
         let csym = nth(0, extra);
         let nfixed = nth(1, extra);
-        let ops = xa_air_rt_collect_ops(vals, None);
+        let ops = xa_air_wproof_term_idxs(vals, None);
         xa_air_rt_emit0("call.ext.raw", cons(vec![sym("imm-sym"), csym], cons(vec![sym("imm-i"), nfixed], ops)), st)
     } else if (kind == sym("call-void")) {
         let fnm = extra;
         let h = xa_sb_get(fnm, xa_air_rt_st_sigs(st));
         let rets = (if h.is_none() { None } else { tail(h) });
-        let ops = xa_air_rt_collect_ops(vals, None);
+        let ops = xa_air_wproof_term_idxs(vals, None);
         if al_truthy(&(xa_air_rt_nogc_ext_p(fnm))) {
             xa_air_rt_emit0_attrs("call.rt", cons(vec![sym("imm-sym"), fnm], ops), vec![vec!["nogc", true], vec!["eff", 3]], st)
         } else if pairp(rets) {
@@ -2248,12 +2239,12 @@ pub fn xa_air_rt_finish_stmt_call(kind: Val, extra: Val, vals: Val, st: Val) -> 
             xa_air_rt_emit0("call", cons(vec![sym("imm-sym"), fnm], ops), st)
         }
     } else if (kind == sym("call-clo-void")) {
-        let ops = xa_air_rt_collect_ops(vals, None);
+        let ops = xa_air_wproof_term_idxs(vals, None);
         tail(xa_air_rt_emit1("cv_", "val", "call.clo", ops, st))
     } else if (kind == sym("ret")) {
-        xa_air_rt_close_blk(xa_air_mk_term("ret", xa_air_rt_collect_ops(vals, None), None, None), st)
+        xa_air_rt_close_blk(xa_air_mk_term("ret", xa_air_wproof_term_idxs(vals, None), None, None), st)
     } else if (kind == sym("tailcall")) {
-        let ops = xa_air_rt_collect_ops(vals, None);
+        let ops = xa_air_wproof_term_idxs(vals, None);
         if al_truthy(&(xa_air_rt_nogc_ext_p(extra))) {
             xa_air_rt_close_blk(xa_air_mk_term(
                 "tailcall.rt",
@@ -2265,7 +2256,7 @@ pub fn xa_air_rt_finish_stmt_call(kind: Val, extra: Val, vals: Val, st: Val) -> 
             xa_air_rt_close_blk(xa_air_mk_term("tailcall", cons(vec![sym("imm-sym"), extra], ops), None, None), st)
         }
     } else if (kind == sym("tailcall-clo")) {
-        xa_air_rt_close_blk(xa_air_mk_term("tailcall.clo", xa_air_rt_collect_ops(vals, None), None, None), st)
+        xa_air_rt_close_blk(xa_air_mk_term("tailcall.clo", xa_air_wproof_term_idxs(vals, None), None, None), st)
     } else if (kind == sym("vstore")) {
         xa_air_rt_emit0("v.store", vec![vec![sym("imm-type"), extra], head(nth(0, vals)), head(nth(1, vals)), head(nth(2, vals))], st)
     } else {

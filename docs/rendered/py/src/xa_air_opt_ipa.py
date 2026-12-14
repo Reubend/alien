@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 223 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 217 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -464,7 +464,7 @@ def xa_air_ipa_hof_cls_inst(ins, key, hof_name, hof_params, hof_rets, idx: int, 
             (not al_truthy(xa_air_ipa_ops_ref_p(tail(args), aset))) and
             pairp(dsts) and
             (tail(dsts) is None) and
-            al_equal(str(xa_air_v_dst_type(head(dsts))), "val") and
+            al_equal(str(xa_air_v_param_type(head(dsts))), "val") and
             al_truthy(xa_air_sroa_clo_attrs_ok(xa_air_inst_attrs(ins))) and
             al_num_eq(xa_list_len(tail(args)), larity) and
             al_truthy(xa_air_ipa_ops_all_val_p(tail(args), vt))):
@@ -478,7 +478,7 @@ def xa_air_ipa_hof_cls_inst(ins, key, hof_name, hof_params, hof_rets, idx: int, 
             (not al_truthy(xa_air_ipa_ops_ref_p(tail(tail(args)), aset))) and
             pairp(dsts) and
             (tail(dsts) is None) and
-            al_equal(str(xa_air_v_dst_type(head(dsts))), "val") and
+            al_equal(str(xa_air_v_param_type(head(dsts))), "val") and
             al_truthy(xa_air_sroa_clo_attrs_ok(xa_air_inst_attrs(ins))) and
             al_num_eq(xa_list_len(tail(tail(args))), larity) and
             al_truthy(xa_air_ipa_ops_all_val_p(tail(tail(args)), vt))):
@@ -1295,14 +1295,6 @@ def xa_air_sroa_bx_param_f64s(ps, fs):
     else:
         return xa_air_sroa_bx_param_f64s(tail(ps), fs)
 
-# Adds every parameter of `ps` (a non-entry block's: H-to-L keeps an `f64` join or loop parameter unboxed, while a
-# boxed function argument is reloaded) to the raw-available set `ra`.
-def xa_air_sroa_bx_param_names(ps, ra):
-    if (ps is None):
-        return ra
-    else:
-        return xa_air_sroa_bx_param_names(tail(ps), map_put(ra, nth(0, head(ps)), True))
-
 # True when an instruction's result is a value whose raw payload H-to-L keeps in a register wherever it is used: an
 # `h.const`, an `h.f64.box`, or a proven `f64` result of an `f64` arithmetic or `f64` / `f32` vector read routine
 # (the box producers H-to-L may elide).
@@ -1347,8 +1339,8 @@ def xa_air_sroa_bx_scan_insts(insts, i, n, dk, st):
         d0 = xa_air_sroa_dst1(ins)
         opstr = str(xa_air_inst_op(ins))
         args = xa_air_inst_args(ins)
-        a0 = (xa_air_sroa_vname(head(args)) if pairp(args) else None)
-        a1 = (xa_air_sroa_vname(nth(1, args)) if (pairp(args) and pairp(tail(args))) else None)
+        a0 = (xa_ffi_cstr_op_var(head(args)) if pairp(args) else None)
+        a1 = (xa_ffi_cstr_op_var(nth(1, args)) if (pairp(args) and pairp(tail(args))) else None)
         one = (al_bool((not (a0 is None))) and al_bool((tail(args) is None)))
         rg = al_or(nth(4, st), lambda: xa_air_sroa_bx_region_op_p(opstr))
         f64_p = (xa_air_sroa_bx_def_f64_p(ins, opstr, args, dk) if (not (d0 is None)) else None)
@@ -1392,7 +1384,7 @@ def xa_air_sroa_bx_scan(blocks, b, nb, dk, st, bps):
             nth(2, st),
             xa_air_sroa_bx_param_f64s(ps, nth(3, st)),
             al_or(nth(4, st), lambda: xa_air_v_has_attr_p(xa_air_blk_attrs(blk), "handler")),
-            (nth(5, st) if al_num_eq(b, 0) else xa_air_sroa_bx_param_names(ps, nth(5, st)))
+            (nth(5, st) if al_num_eq(b, 0) else xa_air_sroa_defs_dsts(ps, nth(5, st)))
         ]
         return xa_air_sroa_bx_scan(blocks, al_wrap((b + 1)), nb, dk, xa_air_sroa_bx_scan_insts(insts, 0, al_len(insts), dk, st1), map_put(bps, xa_air_blk_name(blk), ps))
 
@@ -1444,7 +1436,7 @@ def xa_air_sroa_bx_use_insts(insts, i, n, st):
         args = xa_air_inst_args(ins)
         cls = xa_air_sroa_bx_use_class(opstr, args)
         d0 = xa_air_sroa_dst1(ins)
-        w = (None if (not al_eq(cls, sym("alias"))) else (xa_air_sroa_vname(head(args)) if al_equal(opstr, "h.refine") else xa_air_sroa_vname(nth(1, args))))
+        w = (None if (not al_eq(cls, sym("alias"))) else (xa_ffi_cstr_op_var(head(args)) if al_equal(opstr, "h.refine") else xa_ffi_cstr_op_var(nth(1, args))))
         st1 = (st if (al_eq(cls, sym("value")) or al_eq(cls, sym("load"))) else (cons(xa_air_sroa_bx_bad_ops([nth(1, args), nth(2, args)], head(st)), tail(st)) if al_eq(cls, sym("lane")) else (cons(head(st), xa_air_sroa_bx_dep(tail(st), d0, w)) if (al_eq(cls, sym("alias")) and (not (d0 is None)) and (not (w is None))) else cons(xa_air_sroa_bx_bad_ops(args, head(st)), tail(st)))))
         return xa_air_sroa_bx_use_insts(insts, al_wrap((i + 1)), n, (
             cons(map_put(head(st1), d0, True), tail(st1))
@@ -1458,7 +1450,7 @@ def xa_air_sroa_bx_use_edge(args, ps, st):
     if (args is None):
         return st
     else:
-        an = xa_air_sroa_vname(head(args))
+        an = xa_ffi_cstr_op_var(head(args))
         rest = (tail(ps) if pairp(ps) else None)
         if (an is None):
             return xa_air_sroa_bx_use_edge(tail(args), rest, st)
@@ -1591,22 +1583,15 @@ def xa_air_sroa_bx_plan_bx(bs, ctx, bad, subst):
             else subst
         ))
 
-# Maps every name of `path` to the operand `op` in `out`.
-def xa_air_sroa_bx_flat_put(path, op, out):
-    if (path is None):
-        return out
-    else:
-        return xa_air_sroa_bx_flat_put(tail(path), op, map_put(out, head(path), op))
-
 # Follows the substitution chain from name `k` (`path` holds the names walked) to its first operand that is not
 # substituted, or to a name `out` already resolved, and maps the whole path there (`fuel` bounds the walk).
 def xa_air_sroa_bx_flat_one(k, subst, out, path, fuel: int):
     op = subst.get(k)
-    nm = xa_air_sroa_vname(op)
+    nm = xa_ffi_cstr_op_var(op)
     if (k in out):
-        return xa_air_sroa_bx_flat_put(path, out.get(k), out)
+        return xa_air_sroa_clo_alias_ps(path, out.get(k), out)
     elif ((nm is None) or (not (nm in subst)) or (fuel <= 0)):
-        return xa_air_sroa_bx_flat_put(cons(k, path), op, out)
+        return xa_air_sroa_clo_alias_ps(cons(k, path), op, out)
     else:
         return xa_air_sroa_bx_flat_one(nm, subst, out, cons(k, path), al_wrap((fuel - 1)))
 
@@ -1626,7 +1611,7 @@ def xa_air_sroa_bx_loads_insts(insts, i, n, acc):
         ins = al_vec_ref(insts, i)
         args = xa_air_inst_args(ins)
         bn = (
-            xa_air_sroa_vname(nth(1, args))
+            xa_ffi_cstr_op_var(nth(1, args))
             if al_eq(xa_air_sroa_bx_use_class(str(xa_air_inst_op(ins)), args), sym("load"))
             else None
         )
@@ -1690,7 +1675,7 @@ def xa_air_sroa_bx_walk(cur, vt, blocks, subst, kf, tf, crossed, vis, steps):
                 else:
                     p = head(ri)
                     hit = (al_bool((not (p is None))) and al_bool((p in subst)))
-                    nxt = (xa_air_sroa_vname(subst.get(p)) if al_truthy(hit) else p)
+                    nxt = (xa_ffi_cstr_op_var(subst.get(p)) if al_truthy(hit) else p)
                     cr1 = (cons(p, crossed) if al_truthy(hit) else crossed)
                     return xa_air_sroa_bx_walk(nxt, vt, blocks, subst, kf2, tf2, cr1, xa_sb_put(cur, True, vis), al_wrap((steps + 1)))
 
@@ -1702,7 +1687,7 @@ def xa_air_sroa_bx_check_loads(lds, vt, blocks, subst, subst0, chg):
     else:
         bn = head(lds)
         hit = al_bool((bn in subst))
-        cur = (xa_air_sroa_vname(subst.get(bn)) if al_truthy(hit) else bn)
+        cur = (xa_ffi_cstr_op_var(subst.get(bn)) if al_truthy(hit) else bn)
         cr0 = ([bn] if al_truthy(hit) else None)
         res = xa_air_sroa_bx_walk(cur, vt, blocks, subst, None, None, cr0, {}, 0)
         cr = nth(2, res)
@@ -1749,7 +1734,7 @@ def xa_air_sroa_bx_count_ops(ops, subst, cnt):
         op = head(ops)
         tag = (head(op) if pairp(op) else None)
         if al_eq(tag, sym("var")):
-            nm = xa_air_sroa_vname(xa_air_sroa_resolve(op, subst, 64))
+            nm = xa_ffi_cstr_op_var(xa_air_sroa_resolve(op, subst, 64))
             return xa_air_sroa_bx_count_ops(tail(ops), subst, (cnt if (nm is None) else map_put(cnt, nm, al_wrap((xa_air_sroa_bx_nuse(nm, cnt) + 1)))))
         elif al_eq(tag, sym("blk-ref")):
             return xa_air_sroa_bx_count_ops(xa_append_fast(nth(2, op), tail(ops)), subst, cnt)
@@ -1797,7 +1782,7 @@ def xa_air_sroa_bx_src(nm, ctx, subst):
     if (s is None):
         return None
     else:
-        return xa_air_sroa_vname(xa_air_sroa_resolve([sym("var"), s], subst, 64))
+        return xa_ffi_cstr_op_var(xa_air_sroa_resolve([sym("var"), s], subst, 64))
 
 # True when `nm` is a box, or an unbox of a proven `f64` value (it cannot trap), that is not yet deleted.
 def xa_air_sroa_bx_deletable_p(nm, ctx, subst, dd):
@@ -1851,7 +1836,7 @@ def xa_air_sroa_bx_dead(work, ctx, subst, dd, cnt):
 
 # The deleted set: every substituted name, then the boxes and unboxes left without uses.
 def xa_air_sroa_bx_dels(blocks, nb, ctx, subst):
-    del0 = xa_air_sroa_bx_flat_put(map_keys(subst), True, {})
+    del0 = xa_air_sroa_clo_alias_ps(map_keys(subst), True, {})
     cnt = xa_air_sroa_bx_count(blocks, 0, nb, ctx, subst, del0, {})
     ks = xa_append_fast(map_keys(nth(0, ctx)), map_keys(nth(1, ctx)))
     return xa_air_sroa_bx_dead(xa_air_sroa_bx_dead_seeds(ks, ctx, subst, del0, cnt, None), ctx, subst, del0, cnt)
@@ -1980,12 +1965,12 @@ def xa_air_sroa_bx_raw_box_op(insts, i: int, n: int, uses):
             al_equal(str(xa_air_inst_op(s)), "l.store") and
             al_num_eq(xa_list_len(sa), 4) and
             al_equal(xa_air_sroa_imm_type(nth(0, sa)), "f64") and
-            al_equal(xa_air_sroa_vname(nth(1, sa)), p) and
+            al_equal(xa_ffi_cstr_op_var(nth(1, sa)), p) and
             al_equal(xa_air_sroa_imm_int(nth(2, sa)), 8) and
             al_equal(str(xa_air_inst_op(t2)), "l.tag") and
             (not (xa_air_sroa_dst1(t2) is None)) and
             al_num_eq(xa_list_len(ta), 2) and
-            al_equal(xa_air_sroa_vname(nth(0, ta)), p) and
+            al_equal(xa_ffi_cstr_op_var(nth(0, ta)), p) and
             al_equal(xa_air_sroa_imm_int(nth(1, ta)), 5)):
             return nth(3, sa)
         else:
@@ -2142,21 +2127,13 @@ def xa_air_opt_par_merge_runs_idx(runs):
     else:
         return xa_air_opt_par_merge_runs_idx(xa_air_opt_par_pass_idx(runs, None))
 
-# Split list into singleton runs for bottom-up `idx`-ascending merge sort.
-# local
-def xa_air_opt_par_singletons(xs, acc):
-    if (xs is None):
-        return reverse(acc)
-    else:
-        return xa_air_opt_par_singletons(tail(xs), cons([head(xs)], acc))
-
 # Stable deterministic sort of `(idx . payload)` pairs ascending by `idx`.
 # local
 def xa_air_opt_par_isort_asc(xs):
     if ((xs is None) or (tail(xs) is None)):
         return xs
     else:
-        return xa_air_opt_par_merge_runs_idx(xa_air_opt_par_singletons(xs, None))
+        return xa_air_opt_par_merge_runs_idx(xa_macho_wrap_runs(xs, None))
 
 # Sort each LPT bucket of `(idx . item)` pairs ascending by `idx` for O(n log k) ordered merge.
 # local
@@ -2894,14 +2871,6 @@ def xa_air_opt_shl3_vb_blks(blocks: list[Any], b: int, nb: int, fw_m, watch_m):
         insts = xa_air_blk_insts(al_vec_ref(blocks, b))
         return xa_air_opt_shl3_vb_blks(blocks, al_wrap((b + 1)), nb, fw_m, xa_air_opt_shl3_vb_insts(insts, 0, al_len(insts), fw_m, watch_m))
 
-# Merges `ks` from `src-m` into `dst-m`.
-# local
-def xa_air_opt_shl3_merge_m(ks, src_m, dst_m):
-    if (ks is None):
-        return dst_m
-    else:
-        return xa_air_opt_shl3_merge_m(tail(ks), src_m, map_put(dst_m, head(ks), src_m.get(head(ks))))
-
 # Marks `bad[watch[v]] = t` for any watched `(var v)` in flat operand list `ops`.
 # local
 def xa_air_opt_shl3_taint_flat(ops, watch_m, bad):
@@ -2932,7 +2901,6 @@ def xa_air_opt_shl3_taint_ops(ops, watch_m, bad):
         )(watch_m.get(xa_air_v_op_arg1(a))) if al_eq(tg, sym("var")) else (xa_air_opt_shl3_taint_flat(xa_air_v_op_arg2(a), watch_m, bad) if al_eq(tg, sym("blk-ref")) else (xa_air_opt_shl3_taint_flat(xa_air_v_op_arg2(xa_air_v_op_arg2(a)), watch_m, bad) if (al_eq(tg, sym("sw-arm")) and pairp(xa_air_v_op_arg2(a))) else bad))))
 
 # True when operand list `ops` (including nested `blk-ref`/`sw-arm` args) mentions any key of `watch-m`.
-# local
 def xa_air_opt_shl3_any_watched_flat_p(ops, watch_m):
     if (ops is None):
         return None
@@ -3353,14 +3321,6 @@ def xa_air_opt_l_post_dce_cascade(blks, blkidx, chg, has_hnd, has_hcase, rem: in
             dr = xa_air_opt_dce_after_prune(pr, (has_hnd if al_truthy(has_hnd) else has_hcase))
             return xa_air_opt_l_post_dce_cascade(head(dr), nth(1, pr), True, has_hnd, has_hcase, al_wrap((rem - 1)))
 
-# True when `v` is an exact signed 32-bit integer immediate encodable in x86-64 `tc_store_imm` (op 150).
-# local
-def xa_be_x64_ovf_i32_p(v):
-    return (
-        numberp(v) and
-        (al_bool((not f64p(v))) and (al_bool((v >= -2147483648)) and al_bool((v <= 2147483647))))
-    )
-
 # Delete any `[rbp+k]` entry in `m` whose 8-byte range overlaps `[off, off+8)`.
 # local
 def xa_be_x64_ovf_del_overlap(keys, off, m):
@@ -3372,7 +3332,6 @@ def xa_be_x64_ovf_del_overlap(keys, off, m):
         return xa_be_x64_ovf_del_overlap(tail(keys), off, (map_del(m, k) if ((d > -8) and (d < 8)) else m))
 
 # Collect all local label definitions `(0 lbl)` in `xs` into map `defs`.
-# local
 def xa_be_x64_ovf_collect_defs(xs, defs):
     if (xs is None):
         return defs
@@ -3553,7 +3512,7 @@ def xa_be_x64_fwd_imm_ovf_loop(xs, safe_slot_min, defs, reg_m, slot_m, acc, chg)
             off = nth(2, ins)
             imm = nth(3, ins)
             sm0 = xa_be_x64_ovf_del_overlap(map_keys(slot_m), off, slot_m)
-            sm1 = (map_put(sm0, off, imm) if al_truthy(xa_be_x64_ovf_i32_p(imm)) else sm0)
+            sm1 = (map_put(sm0, off, imm) if al_truthy(xa_air_rt_s_small_p(imm)) else sm0)
             return xa_be_x64_fwd_imm_ovf_loop(r1, safe_slot_min, defs, reg_m, sm1, cons(ins, acc), chg)
         elif (al_num_eq(op, 3) and
             al_num_eq(nth(1, ins), 5) and
@@ -3567,7 +3526,7 @@ def xa_be_x64_fwd_imm_ovf_loop(xs, safe_slot_min, defs, reg_m, slot_m, acc, chg)
         elif (al_num_eq(op, 4) and (not al_num_eq(nth(1, ins), 4)) and (not al_num_eq(nth(1, ins), 5))):
             r = nth(1, ins)
             imm = nth(2, ins)
-            rm1 = (map_put(reg_m, r, imm) if al_truthy(xa_be_x64_ovf_i32_p(imm)) else map_del(reg_m, r))
+            rm1 = (map_put(reg_m, r, imm) if al_truthy(xa_air_rt_s_small_p(imm)) else map_del(reg_m, r))
             return xa_be_x64_fwd_imm_ovf_loop(r1, safe_slot_min, defs, rm1, slot_m, cons(ins, acc), chg)
         elif (al_num_eq(op, 163) and
             al_num_eq(nth(1, ins), nth(2, ins)) and
@@ -4059,16 +4018,6 @@ def xa_air_ipa_fix_edges_ok_p(edges, pos: int, blks, vt, inc_m, fuel: int):
     else:
         return None
 
-# Find 0-based index of `nm` in block parameter list `bparams`, or -1 if absent.
-# local
-def xa_air_ipa_fix_bp_pos(bparams, nm, i: int):
-    if (bparams is None):
-        return -1
-    elif al_equal(xa_air_v_param_name(head(bparams)), nm):
-        return i
-    else:
-        return xa_air_ipa_fix_bp_pos(tail(bparams), nm, al_wrap((i + 1)))
-
 # True when `opnd` is provably `"fix"` in `caller` (fixnum immediate, `"fix"` fact, fix-producing op, or all-fix phi).
 # local
 def xa_air_ipa_fix_op_p(opnd, blks, vt, inc_m, fuel: int):
@@ -4102,7 +4051,7 @@ def xa_air_ipa_fix_op_p(opnd, blks, vt, inc_m, fuel: int):
             )
         elif ((fuel > 0) and (nth(3, ve) > 0) and (nth(4, ve) < 0)):
             blk = al_vec_ref(blks, nth(3, ve))
-            pos = xa_air_ipa_fix_bp_pos(xa_air_blk_params(blk), vn, 0)
+            pos = xa_air_opt_sf_param_pos(xa_air_blk_params(blk), vn, 0)
             eds = inc_m.get(xa_air_blk_name(blk))
             return (
                 (

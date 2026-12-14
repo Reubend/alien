@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 180 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 178 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -126,11 +126,11 @@ pub fn xa_nt_nested_roots(forms: Val, acc: Val) -> Val {
         acc
     } else if ((xa_nt_head_cand(head(forms)) == "module") &&
         pairp(tail(head(forms))) &&
-        al_truthy(&(xa_proper_list_p(head(forms))))) {
+        al_truthy(&(xa_asm_proper_list_p(head(forms))))) {
         xa_nt_nested_roots(xa_rev_prepend(tail(tail(head(forms))), tail(forms)), acc)
     } else if al_truthy(&(xa_nt_head_any_p(xa_nt_head_cand(head(forms))))) {
         xa_nt_nested_roots(tail(forms), acc)
-    } else if (pairp(head(forms)) && al_truthy(&(xa_proper_list_p(head(forms))))) {
+    } else if (pairp(head(forms)) && al_truthy(&(xa_asm_proper_list_p(head(forms))))) {
         xa_nt_nested_roots(tail(forms), xa_rev_prepend(tail(head(forms)), acc))
     } else {
         xa_nt_nested_roots(tail(forms), acc)
@@ -141,7 +141,7 @@ pub fn xa_nt_nested_roots(forms: Val, acc: Val) -> Val {
 pub fn xa_nt_case_bodies(cls: Val, stk: Val) -> Val {
     if pairp(cls).is_none() {
         stk
-    } else if (pairp(head(cls)) && al_truthy(&(xa_proper_list_p(head(cls))))) {
+    } else if (pairp(head(cls)) && al_truthy(&(xa_asm_proper_list_p(head(cls))))) {
         xa_nt_case_bodies(tail(cls), xa_rev_prepend(tail(head(cls)), stk))
     } else {
         xa_nt_case_bodies(tail(cls), stk)
@@ -181,11 +181,11 @@ pub fn xa_nt_chk_nested(cur: Val, stk: Val) -> Val {
         let stk2 = (if tail(cur).is_none() { stk } else { cons(tail(cur), stk) });
         if al_truthy(&(xa_str_in(hn, "quote", "quasiquote"))) {
             xa_nt_chk_nested(tail(cur), stk)
-        } else if ((hn == "case") && pairp(tail(e)) && al_truthy(&(xa_proper_list_p(e)))) {
+        } else if ((hn == "case") && pairp(tail(e)) && al_truthy(&(xa_asm_proper_list_p(e)))) {
             xa_nt_chk_nested(cons(nth(1, e), xa_nt_case_bodies(tail(tail(e)), None)), stk2)
         } else if (al_truthy(&(xa_nt_head_any_p(hn))) && pairp(tail(e)) && pairp(tail(tail(e)))) {
             xa_nt_nested_err()
-        } else if al_truthy(&(xa_proper_list_p(e))) {
+        } else if al_truthy(&(xa_asm_proper_list_p(e))) {
             xa_nt_chk_nested(e, stk2)
         } else {
             xa_nt_chk_nested(tail(cur), stk)
@@ -374,7 +374,7 @@ pub fn xa_nt_chk_hdr(hdr: Val) -> Val {
             xa_nt_err(concat("invalid type name ", format_sexp(hdr)))
         }
     } else if (pairp(hdr) &&
-        al_truthy(&(xa_proper_list_p(hdr))) &&
+        al_truthy(&(xa_asm_proper_list_p(hdr))) &&
         al_truthy(&(xa_nt_valid_type_ident_p(head(hdr))))) {
         if pairp(tail(hdr)) {
             xa_nt_chk_tparams(tail(hdr), vec![string_downcase(head(hdr).to_string())])
@@ -390,7 +390,7 @@ pub fn xa_nt_chk_hdr(hdr: Val) -> Val {
 pub fn xa_nt_chk_base(base: Val) -> Val {
     if (al_truthy(&(xa_nt_valid_type_sym_p(base))) ||
         (pairp(base) &&
-            al_truthy(&(xa_proper_list_p(base))) &&
+            al_truthy(&(xa_asm_proper_list_p(base))) &&
             al_truthy(&(xa_nt_valid_type_sym_p(head(base)))) &&
             pairp(tail(base)))) {
         true
@@ -461,7 +461,7 @@ pub fn xa_nt_chk_no_len_param(stk: Val, tps: Val) -> Val {
         let t0 = head(stk);
         let ls = xa_nt_len_slot(t0);
         let _l = (if ls.is_none() { true } else { xa_nt_chk_len_expr(vec![ls], tps) });
-        if (pairp(t0) && al_truthy(&(xa_proper_list_p(t0)))) {
+        if (pairp(t0) && al_truthy(&(xa_asm_proper_list_p(t0)))) {
             xa_nt_chk_no_len_param(xa_rev_prepend(t0, tail(stk)), tps)
         } else {
             xa_nt_chk_no_len_param(tail(stk), tps)
@@ -482,7 +482,7 @@ pub fn xa_nt_hdr_tparams(hdr: Val, acc: Val) -> Val {
 
 /// Validates one declaration and returns its carrier `(struct Hdr (field (__xa_ntbase Base)))`.
 pub fn xa_nt_desugar_form(f: Val) -> Val {
-    if (if al_truthy(&(xa_proper_list_p(f))) {
+    if (if al_truthy(&(xa_asm_proper_list_p(f))) {
         (pairp(tail(f)) && pairp(tail(tail(f))))
     } else {
         None
@@ -650,7 +650,7 @@ pub fn xa_nt_mentions_p(stk: Val, tps: Val) -> Val {
         (!head(stk).is_none()) &&
         al_truthy(&(member(string_downcase(head(stk).to_string()), tps)))) {
         true
-    } else if (pairp(head(stk)) && al_truthy(&(xa_proper_list_p(head(stk))))) {
+    } else if (pairp(head(stk)) && al_truthy(&(xa_asm_proper_list_p(head(stk))))) {
         xa_nt_mentions_p(xa_rev_prepend(head(stk), tail(stk)), tps)
     } else {
         xa_nt_mentions_p(tail(stk), tps)
@@ -874,16 +874,7 @@ pub fn xa_nt_helper_seed(ns: Val, st: Val, hm: Val) -> Val {
     if ns.is_none() {
         hm
     } else {
-        xa_nt_helper_seed(tail(ns), st, xa_nt_helper_put(xa_nt_helper_names(head(ns), st), head(ns), hm))
-    }
-}
-
-/// Adds helper names `hs` of newtype `n` to helper map `hm`.
-pub fn xa_nt_helper_put(hs: Val, n: Val, hm: Val) -> Val {
-    if hs.is_none() {
-        hm
-    } else {
-        xa_nt_helper_put(tail(hs), n, xa_sb_put(head(hs), n, hm))
+        xa_nt_helper_seed(tail(ns), st, xa_air_l_scc_store_eff(xa_nt_helper_names(head(ns), st), head(ns), hm))
     }
 }
 
@@ -1824,7 +1815,7 @@ pub fn xa_nt_gref_step(da: Val, dk: Val, subst: Val, st: Val, rem: Val) -> Val {
     } else if (head(dk) == "?") {
         cons(cons((if (pairp(da) && (head(da) == "?")) { nth(1, da) } else { da }), nth(1, dk)), rem)
     } else if (pairp(da) && (head(da) == "or")) {
-        xa_nt_gref_each(nth(1, da), dk, rem)
+        xa_nt_gref_push_pol(nth(1, da), dk, rem)
     } else if (head(dk) == "or") {
         xa_nt_gref_to_each(da, nth(1, dk), rem)
     } else if pairp(da).is_none() {
@@ -1866,7 +1857,7 @@ pub fn xa_nt_gref_rec_pairs(da: Val, dk: Val, subst: Val, rem: Val) -> Val {
     let fa = xa_gtrec_flat(da, subst);
     let fk = xa_gtrec_flat(dk, subst);
     let c = xa_gtrec_cmp(xa_gtrec_f_fields(fa), xa_gtrec_f_fields(fk), true, None, None, None);
-    xa_gtrec_push_pairs(
+    xa_obj_wasm_bs(
         nth(1, c),
         if (al_truthy(&(nth(1, fa))) && (nth(2, fa)).is_none()) {
             xa_nt_gref_unknown_fields(nth(3, c), rem)
@@ -1915,7 +1906,7 @@ pub fn xa_nt_gref_elems(da: Val, dk: Val, subst: Val, rem: Val) -> Val {
     } else if (al_truthy(&(xa_nt_gref_app_p(da, "list"))) && al_truthy(&(xa_nt_gref_app_p(dk, "pair")))) {
         cons(cons(head(nth(2, da)), head(nth(2, dk))), cons(cons(da, xa_nth_safe(1, nth(2, dk))), rem))
     } else if (al_truthy(&(xa_gtrec_term_p(da))) && al_truthy(&(xa_nt_gref_app_p(dk, "map")))) {
-        xa_nt_gref_each(xa_gtrec_field_types(xa_gtrec_f_fields(xa_gtrec_flat(da, subst)), None), xa_nth_safe(1, nth(2, dk)), rem)
+        xa_nt_gref_push_pol(xa_gtrec_field_types(xa_gtrec_f_fields(xa_gtrec_flat(da, subst)), None), xa_nth_safe(1, nth(2, dk)), rem)
     } else if (al_truthy(&(xa_nt_gref_app_p(da, "map"))) && al_truthy(&(xa_gtrec_term_p(dk)))) {
         xa_nt_gref_to_each(xa_nth_safe(1, nth(2, da)), xa_gtrec_field_types(xa_gtrec_f_fields(xa_gtrec_flat(dk, subst)), None), rem)
     } else {
@@ -1937,22 +1928,13 @@ pub fn xa_nt_gref_seq_pairs(sa: Val, sk: Val, rem: Val) -> Val {
     if (sa.is_none() || sk.is_none()) {
         rem
     } else if (head(sk) == "hom") {
-        xa_nt_gref_each(tail(sa), nth(1, sk), rem)
+        xa_nt_gref_push_pol(tail(sa), nth(1, sk), rem)
     } else if (head(sa) == "hom") {
         xa_nt_gref_to_each(nth(1, sa), tail(sk), rem)
     } else if (xa_list_len(tail(sa)) == xa_list_len(tail(sk))) {
         xa_nt_gref_zip(tail(sa), tail(sk), rem)
     } else {
         rem
-    }
-}
-
-/// Pushes `(a . k)` for every actual term `a` of `as` against expected term `k` onto `rem`.
-pub fn xa_nt_gref_each(as_: Val, k: Val, rem: Val) -> Val {
-    if pairp(as_).is_none() {
-        rem
-    } else {
-        xa_nt_gref_each(tail(as_), k, cons(cons(head(as_), k), rem))
     }
 }
 
@@ -2276,7 +2258,7 @@ pub fn xa_nt_rw_ref(n: Val, raw: Val, pfx: Val, stbl: Val) -> Val {
 pub fn xa_nt_bang_of(b: Val) -> Val {
     if (symbolp(b) && (!b.is_none())) {
         string_to_symbol(concat("!", b.to_string()))
-    } else if (pairp(b) && al_truthy(&(xa_proper_list_p(b))) && symbolp(head(b)) && (!head(b).is_none())) {
+    } else if (pairp(b) && al_truthy(&(xa_asm_proper_list_p(b))) && symbolp(head(b)) && (!head(b).is_none())) {
         cons(string_to_symbol(concat("!", head(b).to_string())), tail(b))
     } else {
         None
@@ -2333,7 +2315,7 @@ pub fn xa_nt_rw_type(t0: Val, stbl: Val) -> Val {
         } else {
             xa_nt_rw_ref(head(r), (if (tail(r) == "") { t0 } else { string_to_symbol(head(r)) }), tail(r), stbl)
         }
-    } else if (pairp(t0) && al_truthy(&(xa_proper_list_p(t0)))) {
+    } else if (pairp(t0) && al_truthy(&(xa_asm_proper_list_p(t0)))) {
         let r = xa_nt_head_ref(head(t0), stbl);
         if r.is_none() {
             xa_nt_rw_types(t0, stbl, None)
@@ -2397,7 +2379,9 @@ pub fn xa_nt_rw_binds(bs: Val, stbl: Val, acc: Val) -> Val {
             ),
             acc
         ))
-    } else if (pairp(head(bs)) && al_truthy(&(xa_proper_list_p(head(bs)))) && (xa_list_len(head(bs)) == 3)) {
+    } else if (pairp(head(bs)) &&
+        al_truthy(&(xa_asm_proper_list_p(head(bs)))) &&
+        (xa_list_len(head(bs)) == 3)) {
         let b = head(bs);
         xa_nt_rw_binds(tail(bs), stbl, cons(vec![head(b), xa_nt_rw_type(nth(1, b), stbl), xa_nt_rw_expr(nth(2, b), stbl)], acc))
     } else if pairp(head(bs)) {
@@ -2410,10 +2394,10 @@ pub fn xa_nt_rw_binds(bs: Val, stbl: Val, acc: Val) -> Val {
 /// True for a typed `let` / `let*` / `par-let` binding `((name T ...) e)`: a proper 2-element list whose binder is `(symbol T ...)`.
 pub fn xa_nt_typed_bind_p(b: Val) -> Val {
     if pairp(b) {
-        if al_truthy(&(xa_proper_list_p(b))) {
+        if al_truthy(&(xa_asm_proper_list_p(b))) {
             if (xa_list_len(b) == 2) {
                 if pairp(head(b)) {
-                    if al_truthy(&(xa_proper_list_p(head(b)))) {
+                    if al_truthy(&(xa_asm_proper_list_p(head(b)))) {
                         ((xa_list_len(head(b)) >= 2) && (symbolp(head(head(b))) && (!head(head(b)).is_none())))
                     } else {
                         None
@@ -2449,7 +2433,7 @@ pub fn xa_nt_rw_expr(e: Val, stbl: Val) -> Val {
                 cons(xa_nt_rw_params(nth(2, e), stbl, None), xa_nt_rw_tail(tail(tail(tail(e))), stbl))
             )
         )
-    } else if ((hn == "lambda") && pairp(tail(e)) && al_truthy(&(xa_proper_list_p(nth(1, e))))) {
+    } else if ((hn == "lambda") && pairp(tail(e)) && al_truthy(&(xa_asm_proper_list_p(nth(1, e))))) {
         cons(head(e), cons(xa_nt_rw_params(nth(1, e), stbl, None), xa_nt_rw_tail(tail(tail(e)), stbl)))
     } else if (al_truthy(&(xa_str_in(hn, "let", "let*", "par-let"))) && pairp(tail(e))) {
         cons(head(e), cons(xa_nt_rw_binds(nth(1, e), stbl, None), xa_nt_rw_list(tail(tail(e)), stbl, None)))
@@ -2464,7 +2448,7 @@ pub fn xa_nt_rw_expr(e: Val, stbl: Val) -> Val {
         cons(head(e), cons(nth(1, e), xa_nt_rw_params(tail(tail(e)), stbl, None)))
     } else if (al_truthy(&(xa_str_in(hn, "data", "defdata"))) &&
         pairp(tail(e)) &&
-        al_truthy(&(xa_proper_list_p(e)))) {
+        al_truthy(&(xa_asm_proper_list_p(e)))) {
         cons(head(e), cons(nth(1, e), xa_nt_rw_variants(tail(tail(e)), stbl, None)))
     } else {
         xa_nt_rw_list(e, stbl, None)
@@ -2475,7 +2459,7 @@ pub fn xa_nt_rw_expr(e: Val, stbl: Val) -> Val {
 pub fn xa_nt_rw_variants(vs: Val, stbl: Val, acc: Val) -> Val {
     if vs.is_none() {
         reverse(acc)
-    } else if (pairp(head(vs)) && al_truthy(&(xa_proper_list_p(head(vs))))) {
+    } else if (pairp(head(vs)) && al_truthy(&(xa_asm_proper_list_p(head(vs))))) {
         xa_nt_rw_variants(tail(vs), stbl, cons(cons(head(head(vs)), xa_nt_rw_vfields(tail(head(vs)), stbl, None)), acc))
     } else {
         xa_nt_rw_variants(tail(vs), stbl, cons(head(vs), acc))
@@ -2519,14 +2503,14 @@ pub fn xa_nt_rw_top_list(forms: Val, stbl: Val, acc: Val) -> Val {
         let hn = xa_nt_head_name(e);
         let ne = (if (al_truthy(&(xa_str_in(hn, "struct", "defstruct"))) &&
             pairp(tail(e)) &&
-            al_truthy(&(xa_proper_list_p(e))) &&
+            al_truthy(&(xa_asm_proper_list_p(e))) &&
             xa_nt_carrier_p(e).is_none()) { {
             let tpset = xa_str_list_to_avl(nth(2, xa_parse_type_hdr(nth(1, e), "Struct error")), None);
             let fs = xa_mac_rewrite_fields_type_promote(xa_mac_struct_fields_in_with(e, stbl, tpset), stbl, tpset, None);
             cons(head(e), cons(nth(1, e), xa_nt_rw_params(fs, stbl, None)))
         } } else { (if (al_truthy(&(xa_str_in(hn, "data", "defdata"))) &&
             pairp(tail(e)) &&
-            al_truthy(&(xa_proper_list_p(e)))) { {
+            al_truthy(&(xa_asm_proper_list_p(e)))) { {
             let tpset = xa_str_list_to_avl(nth(2, xa_parse_type_hdr(nth(1, e), "Data error")), None);
             cons(head(e), cons(nth(1, e), xa_nt_rw_top_variants(tail(tail(e)), stbl, tpset, None)))
         } } else { xa_nt_rw_expr(e, stbl) }) });
@@ -2540,7 +2524,7 @@ pub fn xa_nt_rw_top_variants(vs: Val, stbl: Val, tpset: Val, acc: Val) -> Val {
         reverse(acc)
     } else if pairp(vs).is_none() {
         xa_rev_prepend(acc, vs)
-    } else if (pairp(head(vs)) && al_truthy(&(xa_proper_list_p(head(vs))))) {
+    } else if (pairp(head(vs)) && al_truthy(&(xa_asm_proper_list_p(head(vs))))) {
         let fs = xa_mac_rewrite_fields_type_promote(tail(head(vs)), stbl, tpset, None);
         xa_nt_rw_top_variants(tail(vs), stbl, tpset, cons(cons(head(head(vs)), xa_nt_rw_vfields(fs, stbl, None)), acc))
     } else {

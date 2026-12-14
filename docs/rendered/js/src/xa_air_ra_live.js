@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 241 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 234 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -105,33 +105,13 @@ function xaAirRaLivBlkUdInsts(minsts, i, n, useM, defM, useAcc, defAcc) {
   }
 }
 
-/** True when integer `x` occurs in list `xs`. */
-function xaAirRaMemqInt(x, xs) {
-  if ((xs === null)) {
-    return null;
-  } else if ((head(xs) === x)) {
-    return true;
-  } else {
-    return xaAirRaMemqInt(x, tail(xs));
-  }
-}
-
 /** Prepends the use operands of `opnds` not defined earlier in the block (`defs`, a plain list) to `acc`. */
 function xaAirRaLivSmallUses(opnds, defs, acc) {
   if ((opnds === null)) {
     return acc;
   } else {
     const v = al_vec_ref(head(opnds), 1n);
-    return xaAirRaLivSmallUses(tail(opnds), defs, (al_truthy(xaAirRaMemqInt(v, defs)) ? acc : cons(v, acc)));
-  }
-}
-
-/** Prepends the def operands of `opnds` to `acc`. */
-function xaAirRaLivSmallDefs(opnds, acc) {
-  if ((opnds === null)) {
-    return acc;
-  } else {
-    return xaAirRaLivSmallDefs(tail(opnds), cons(al_vec_ref(head(opnds), 1n), acc));
+    return xaAirRaLivSmallUses(tail(opnds), defs, (al_truthy(xaAirLDualHasIxP(v, defs)) ? acc : cons(v, acc)));
   }
 }
 
@@ -144,7 +124,7 @@ function xaAirRaLivSmallUdInsts(minsts, i, n, useAcc, defAcc) {
     return cons(xaAirRaIsetFromList(useAcc), xaAirRaIsetFromList(defAcc));
   } else {
     const mi = al_vec_ref(minsts, i);
-    return xaAirRaLivSmallUdInsts(minsts, al_wrap((i + 1n)), n, xaAirRaLivSmallUses(al_vec_ref(mi, 1n), defAcc, useAcc), xaAirRaLivSmallDefs(al_vec_ref(mi, 2n), defAcc));
+    return xaAirRaLivSmallUdInsts(minsts, al_wrap((i + 1n)), n, xaAirRaLivSmallUses(al_vec_ref(mi, 1n), defAcc, useAcc), xaAirRaLivOpndsVids(al_vec_ref(mi, 2n), defAcc));
   }
 }
 
@@ -365,7 +345,7 @@ function xaAirRaLpEdgesSuccs(succs, b, n, seen, acc) {
     return acc;
   } else {
     const s = head(succs);
-    if (((s >= 0n) && (s < n) && (!(al_truthy(xaAirRaMemqInt(s, seen)))))) {
+    if (((s >= 0n) && (s < n) && (!(al_truthy(xaAirLDualHasIxP(s, seen)))))) {
       return xaAirRaLpEdgesSuccs(tail(succs), b, n, cons(s, seen), cons(cons(s, b), acc));
     } else {
       return xaAirRaLpEdgesSuccs(tail(succs), b, n, seen, acc);
@@ -443,7 +423,7 @@ function xaAirRaBsetFill(bs, w) {
  * copies one chunk and the chunk vector instead of a map path. `n` nil entries, all chunks sharing one empty chunk.
  */
 function xaAirRaPaNew(n) {
-  return xaAirListToVec(xaAirRaPaRep(xaAirListToVec(xaAirRaLxNils(32n, null)), (al_wrap((n + 31n)) >> 5n), null));
+  return xaAirListToVec(xaAirRaPaRep(xaAirListToVec(xaAirW13bNNils(32n, null)), (al_wrap((n + 31n)) >> 5n), null));
 }
 
 /** `k` copies of `x` consed onto `acc`. */
@@ -2454,7 +2434,7 @@ function xaAirRaIvWalkInsts(minsts, i, n, blkStart, bid, idMap, astk, stP, spans
         al_truthy(candNewP)
           ? mapPut(cand, al_vec_ref(head(defs), 1n), al_vec_ref(head(uses), 1n))
           : cand
-      ), flagOpen, frAcc, spAcc, callAcc, clobAcc, aeAcc, fclobAcc, cspAcc, ((ur === null) ? softAcc : xaAirRaWalkSoftUses(uses, ipos, softAcc)), ((defs === null) ? dlist : (al_truthy(oneDef) ? cons(al_vec_ref(head(defs), 1n), dlist) : xaAirRaLivSmallDefs(defs, dlist))), (al_truthy(candNewP) ? cons(al_vec_ref(head(defs), 1n), candL) : candL), x64P, coldP, t2e);
+      ), flagOpen, frAcc, spAcc, callAcc, clobAcc, aeAcc, fclobAcc, cspAcc, ((ur === null) ? softAcc : xaAirRaWalkSoftUses(uses, ipos, softAcc)), ((defs === null) ? dlist : (al_truthy(oneDef) ? cons(al_vec_ref(head(defs), 1n), dlist) : xaAirRaLivOpndsVids(defs, dlist))), (al_truthy(candNewP) ? cons(al_vec_ref(head(defs), 1n), candL) : candL), x64P, coldP, t2e);
     } else {
       return xaAirRaIvWalkInstFull(minsts, i, n, blkStart, bid, idMap, astk, stP, spans, fixedEv, tiedEv, arenaM, cand, flagOpen, frAcc, spAcc, callAcc, clobAcc, aeAcc, fclobAcc, cspAcc, softAcc, dlist, candL, x64P, coldP, tied2Ev);
     }
@@ -2571,7 +2551,7 @@ function xaAirRaIvWalkInstFull(minsts, i, n, blkStart, bid, idMap, astk, stP, sp
   const aeAcc1 = (al_truthy(aexitP) ? cons([ipos, xaAirRaLivOpndsVids(defs, null), closingRid], aeAcc) : aeAcc);
   const cspAcc1 = (((fl & 256n) === 0n) ? cspAcc : cons(ipos, cspAcc));
   const softAcc1 = (((!((fl & 2n) === 0n)) || (ur === null)) ? softAcc : xaAirRaWalkSoftUses(uses, ipos, softAcc));
-  const dlist1 = ((defs === null) ? dlist : (al_truthy(oneDef) ? cons(al_vec_ref(head(defs), 1n), dlist) : xaAirRaLivSmallDefs(defs, dlist)));
+  const dlist1 = ((defs === null) ? dlist : (al_truthy(oneDef) ? cons(al_vec_ref(head(defs), 1n), dlist) : xaAirRaLivOpndsVids(defs, dlist)));
   return xaAirRaIvWalkInsts(minsts, al_wrap((i + 1n)), n, blkStart, bid, idMap, astkNext, stP, sp2, fm2, tm2, am2, cand1, flagOpen1, frAcc1, spAcc1, callAcc1, clobAcc1, aeAcc1, fclobAcc1, cspAcc1, softAcc1, dlist1, (al_truthy(candNewP) ? cons(al_vec_ref(head(defs), 1n), candL) : candL), x64P, coldP, t2e);
 }
 
@@ -2816,30 +2796,12 @@ function xaAirRaIvRevBlks(rord, blks, liveIn, liveOut, blkSpans, starts, spans) 
   }
 }
 
-/** Positions of the `(pos . regs)` explicit clobber records, in record order. */
-function xaAirRaXpClobPoss(clobList, acc) {
-  if ((clobList === null)) {
-    return reverse(acc);
-  } else {
-    return xaAirRaXpClobPoss(tail(clobList), cons(head(head(clobList)), acc));
-  }
-}
-
 /** Sorted, deduplicated positions of every instruction that is a call, a safepoint or declares register clobbers. */
 function xaAirRaXpPositions(spList, callList, clobList) {
   return xaAirRaIsetUnion(
     xaAirRaIsetUnion(xaAirRaEnsureIset(spList), xaAirRaEnsureIset(callList)),
-    xaAirRaEnsureIset(xaAirRaXpClobPoss(clobList, null))
+    xaAirRaEnsureIset(xaAirWproofTermIdxs(clobList, null))
   );
-}
-
-/** Drops the elements below `p` from the front of an ascending list. */
-function xaAirRaXpDropBelow(xs, p) {
-  if ((pairp(xs) && (head(xs) < p))) {
-    return xaAirRaXpDropBelow(tail(xs), p);
-  } else {
-    return xs;
-  }
 }
 
 /**
@@ -2851,9 +2813,9 @@ function xaAirRaXpKinds(ips, sps, calls, csps, acc) {
     return reverse(acc);
   } else {
     const p = head(ips);
-    const s1 = xaAirRaXpDropBelow(sps, p);
-    const c1 = xaAirRaXpDropBelow(calls, p);
-    const k1 = xaAirRaXpDropBelow(csps, p);
+    const s1 = xaMachoAdvInts(sps, p);
+    const c1 = xaMachoAdvInts(calls, p);
+    const k1 = xaMachoAdvInts(csps, p);
     return xaAirRaXpKinds(tail(ips), s1, c1, k1, cons(
       ((((pairp(s1) && (head(s1) === p)) ? 9n : 8n) | ((pairp(c1) && (head(c1) === p)) ? 2n : 0n)) | ((pairp(k1) && (head(k1) === p)) ? 4n : 0n)),
       acc
@@ -3035,15 +2997,6 @@ function xaAirRaAlistDelInt(k, al, acc) {
   }
 }
 
-/** Converts a small `(vid . pos)` association list into a map once local open runs exceed 16. */
-function xaAirRaLmAlistToMap(al, m) {
-  if ((al === null)) {
-    return m;
-  } else {
-    return xaAirRaLmAlistToMap(tail(al), mapPut(m, head(head(al)), tail(head(al))));
-  }
-}
-
 /** Looks up `vid` in hybrid block-local map `lm` (nil, small assoc list, or map). */
 function xaAirRaLmGet(lm, vid) {
   if ((lm === null)) {
@@ -3061,7 +3014,7 @@ function xaAirRaLmPut(lm, nlm, vid, pos) {
     if ((nlm < 16n)) {
       return cons(cons(vid, pos), lm);
     } else {
-      return mapPut(xaAirRaLmAlistToMap(lm, new Map()), vid, pos);
+      return mapPut(xaBeLeafUtAlMap(lm, new Map()), vid, pos);
     }
   } else {
     return mapPut(lm, vid, pos);
@@ -3079,21 +3032,12 @@ function xaAirRaLmDel(lm, vid) {
   }
 }
 
-/** Collects the vreg keys of the association-list form `al` of a hybrid block-local map onto `acc`. */
-function xaAirRaLmKeysAl(al, acc) {
-  if ((al === null)) {
-    return acc;
-  } else {
-    return xaAirRaLmKeysAl(tail(al), cons(head(head(al)), acc));
-  }
-}
-
 /** Returns all keys currently held in hybrid block-local map `lm`. */
 function xaAirRaLmKeys(lm) {
   if ((lm === null)) {
     return null;
   } else if (pairp(lm)) {
-    return xaAirRaLmKeysAl(lm, null);
+    return xaFfiCstrSavedRegs(lm, null);
   } else {
     return mapKeys(lm);
   }
@@ -3177,7 +3121,7 @@ function xaAirRaRnglCloseIns(a, bs, params, rng, lm, lout, nloc) {
     const h = ((lm === null) ? null : xaAirRaLmGet(lm, v));
     if ((!(h === null))) {
       return xaAirRaRnglCloseIns(tail(a), bs, params, rng, lm, cons(cons(v, cons(bs, h)), lout), al_wrap((nloc + 1n)));
-    } else if (((!(params === null)) && al_truthy(xaAirRaMemqInt(v, params)))) {
+    } else if (((!(params === null)) && al_truthy(xaAirLDualHasIxP(v, params)))) {
       return xaAirRaRnglCloseIns(tail(a), bs, params, rng, lm, lout, nloc);
     } else {
       return xaAirRaRnglCloseIns(tail(a), bs, params, xaAirRaRngClose(v, bs, bs, rng), lm, lout, nloc);
@@ -3233,7 +3177,7 @@ function xaAirRaRnglBoundary(a, b, bs, hi, params, rng, lm, lout, nloc) {
     const h = ((lm === null) ? null : xaAirRaLmGet(lm, v));
     if ((!(h === null))) {
       return xaAirRaRnglBoundary(tail(a), tail(b), bs, hi, params, xaAirRaRnglTransfer(v, h, rng), lm, lout, al_wrap((nloc + 1n)));
-    } else if (((!(params === null)) && al_truthy(xaAirRaMemqInt(v, params)))) {
+    } else if (((!(params === null)) && al_truthy(xaAirLDualHasIxP(v, params)))) {
       return xaAirRaRnglBoundary(tail(a), tail(b), bs, hi, params, xaAirRaRngOpen(v, hi, rng), lm, lout, nloc);
     } else {
       return xaAirRaRnglBoundary(tail(a), tail(b), bs, hi, params, rng, lm, lout, nloc);
@@ -3243,7 +3187,7 @@ function xaAirRaRnglBoundary(a, b, bs, hi, params, rng, lm, lout, nloc) {
     const h = ((lm === null) ? null : xaAirRaLmGet(lm, v));
     if ((!(h === null))) {
       return xaAirRaRnglBoundary(tail(a), b, bs, hi, params, rng, lm, cons(cons(v, cons(bs, h)), lout), al_wrap((nloc + 1n)));
-    } else if (((!(params === null)) && al_truthy(xaAirRaMemqInt(v, params)))) {
+    } else if (((!(params === null)) && al_truthy(xaAirLDualHasIxP(v, params)))) {
       return xaAirRaRnglBoundary(tail(a), b, bs, hi, params, rng, lm, lout, nloc);
     } else {
       return xaAirRaRnglBoundary(tail(a), b, bs, hi, params, xaAirRaRngClose(v, bs, bs, rng), lm, lout, nloc);
@@ -3260,7 +3204,7 @@ function xaAirRaRnglBoundary(a, b, bs, hi, params, rng, lm, lout, nloc) {
 function xaAirRaRnglLeftovers(ks, ins, lm, entryP, rng, lout) {
   if ((ks === null)) {
     return cons(rng, lout);
-  } else if (al_truthy(xaAirRaMemqInt(head(ks), ins))) {
+  } else if (al_truthy(xaAirLDualHasIxP(head(ks), ins))) {
     return xaAirRaRnglLeftovers(tail(ks), ins, lm, entryP, rng, lout);
   } else if (al_truthy(entryP)) {
     return xaAirRaRnglLeftovers(tail(ks), ins, lm, entryP, rng, cons(cons(head(ks), cons(0n, xaAirRaLmGet(lm, head(ks)))), lout));
@@ -3358,7 +3302,7 @@ function xaAirRaRngdCloseIns(a, bs, params, nv, nxt, ctx, rh, rr) {
     return xaAirRaRngdBlks(nxt, nv, ctx, rh, rr);
   } else {
     const v = head(a);
-    if (((!(params === null)) && al_truthy(xaAirRaMemqInt(v, params)))) {
+    if (((!(params === null)) && al_truthy(xaAirLDualHasIxP(v, params)))) {
       return xaAirRaRngdCloseIns(tail(a), bs, params, nv, nxt, ctx, rh, rr);
     } else {
       const oh = al_vec_ref(rh, v);
@@ -3387,7 +3331,7 @@ function xaAirRaRngdBoundary(a, b, bs, hi, params, nv, nxt, ctx, rh, rr) {
     return xaAirRaRngdCloseIns(a, bs, params, nv, nxt, ctx, rh, rr);
   } else if ((head(a) === head(b))) {
     const v = head(a);
-    if (((!(params === null)) && al_truthy(xaAirRaMemqInt(v, params)) && (al_vec_ref(rh, v) < 0n))) {
+    if (((!(params === null)) && al_truthy(xaAirLDualHasIxP(v, params)) && (al_vec_ref(rh, v) < 0n))) {
       const rh1 = i64VecSet(rh, v, hi); // !unique
       const ek = al_wrap((nv + v));
       return xaAirRaRngdBoundary(tail(a), tail(b), bs, hi, params, nv, nxt, ctx, ((al_vec_ref(rh1, ek) < hi) ? i64VecSet(rh1, ek, hi) : rh1), rr);
@@ -3396,7 +3340,7 @@ function xaAirRaRngdBoundary(a, b, bs, hi, params, nv, nxt, ctx, rh, rr) {
     }
   } else if ((head(a) < head(b))) {
     const v = head(a);
-    if (((!(params === null)) && al_truthy(xaAirRaMemqInt(v, params)))) {
+    if (((!(params === null)) && al_truthy(xaAirLDualHasIxP(v, params)))) {
       return xaAirRaRngdBoundary(tail(a), b, bs, hi, params, nv, nxt, ctx, rh, rr);
     } else {
       const oh = al_vec_ref(rh, v);
@@ -3536,7 +3480,7 @@ function xaAirRaRngdBuild(rord, blks, liveIn, liveOut, blkSpans, nv) {
   const b0 = head(rord);
   const ctx = [blks, liveIn, liveOut, blkSpans];
   const rh0 = xaAirRaRngdOpenVids(al_vec_ref(liveOut, b0), al_wrap((tail((blkSpans.get(b0) ?? null)) - 1n)), nv, new Array(al_idx(al_wrap((2n * nv)))).fill(-1n)); // !unique
-  return cons(xaAirRaRngdBlks(rord, nv, ctx, rh0, vec(...(xaAirRaLxNils(nv, null)))), null);
+  return cons(xaAirRaRngdBlks(rord, nv, ctx, rh0, vec(...(xaAirW13bNNils(nv, null)))), null);
 }
 
 /** Dense equivalent of `xa-air-ra-rng-join` reading directly from `(vec 'dense nv rh rr)` in O(1). */
@@ -4445,7 +4389,7 @@ function xaAirRaLxRecoalOnly(sortedIvs, cx, st) {
     sortedIvs,
     al_vec_ref(st, 0n),
     al_vec_ref(cx, 5n),
-    xaAirListToVec(xaAirRaLxNils(n, null))
+    xaAirListToVec(xaAirW13bNNils(n, null))
   );
   const lm1 = xaAirRaLxRecoalLoop(sortedIvs, cx, al_vec_ref(st, 0n), occ, al_vec_ref(st, 4n));
   return [
@@ -4456,16 +4400,6 @@ function xaAirRaLxRecoalOnly(sortedIvs, cx, st) {
     al_vec_ref(st, 4n),
     al_vec_ref(st, 5n)
   ];
-}
-
-/** Splits weight-sorted refill pairs into the first `k` (refill attempts) and the rest, returned as `(first . rest)`. */
-/** @param {bigint} k */
-function xaAirRaLxRefillSplit(pairs, k, acc) {
-  if (((pairs === null) || (k <= 0n))) {
-    return cons(reverse(acc), pairs);
-  } else {
-    return xaAirRaLxRefillSplit(tail(pairs), al_wrap((k - 1n)), cons(head(pairs), acc));
-  }
 }
 
 /** Prepends the intervals of untried refill pairs to the remaining-spill list `rem`. */

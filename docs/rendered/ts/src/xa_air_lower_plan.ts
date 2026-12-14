@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 153 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 151 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -3062,7 +3062,7 @@ export function xaAirLUniqFormStep(hn: unknown, args: unknown, sh: unknown, env:
     }
   } else if (al_equal(hn, "progn")) {
     if ((argc >= 1n)) {
-      return [cons(xaAirLUniqLast(args), sh)];
+      return [cons(xaAirLLastCar(args), sh)];
     } else {
       return null;
     }
@@ -3119,9 +3119,9 @@ export function xaAirLUniqCondArms(cls: unknown, sh: unknown, env: unknown, st: 
     pairp(tail(head(cls)))))) {
     return null;
   } else if (pairp(tail(cls))) {
-    return xaAirLUniqCondArms(tail(cls), sh, env, st, cons(cons(xaAirLUniqLast(tail(head(cls))), sh), acc));
+    return xaAirLUniqCondArms(tail(cls), sh, env, st, cons(cons(xaAirLLastCar(tail(head(cls))), sh), acc));
   } else if (al_truthy(xaAirLUniqCatchAllP(head(head(cls)), sh, env, st))) {
-    return cons(cons(xaAirLUniqLast(tail(head(cls))), sh), acc);
+    return cons(cons(xaAirLLastCar(tail(head(cls))), sh), acc);
   } else {
     return null;
   }
@@ -3155,9 +3155,9 @@ export function xaAirLUniqCaseArms(cls: unknown, sh: unknown, acc: unknown): unk
     pairp(tail(head(cls)))))) {
     return null;
   } else if (pairp(tail(cls))) {
-    return xaAirLUniqCaseArms(tail(cls), sh, cons(cons(xaAirLUniqLast(tail(head(cls))), sh), acc));
+    return xaAirLUniqCaseArms(tail(cls), sh, cons(cons(xaAirLLastCar(tail(head(cls))), sh), acc));
   } else if (al_truthy(xaAirLIsCaseDefaultP(head(head(cls))))) {
-    return cons(cons(xaAirLUniqLast(tail(head(cls))), sh), acc);
+    return cons(cons(xaAirLLastCar(tail(head(cls))), sh), acc);
   } else {
     return null;
   }
@@ -3170,7 +3170,7 @@ export function xaAirLUniqLetArm(args: unknown, sh: unknown, st: unknown): unkno
     if (al_eq(sh2, sym("bad"))) {
       return null;
     } else {
-      return [cons(xaAirLUniqLast(tail(args)), sh2)];
+      return [cons(xaAirLLastCar(tail(args)), sh2)];
     }
   } else {
     return null;
@@ -3190,7 +3190,7 @@ export function xaAirLUniqMvletArm(args: unknown, sh: unknown): unknown {
     if (al_eq(sh2, sym("bad"))) {
       return null;
     } else {
-      return [cons(xaAirLUniqLast(tail(tail(args))), sh2)];
+      return [cons(xaAirLLastCar(tail(tail(args))), sh2)];
     }
   } else {
     return null;
@@ -3242,15 +3242,6 @@ export function xaAirLUniqInitKind(rhs: unknown): unknown {
     return nth(1n, rhs);
   } else {
     return "";
-  }
-}
-
-/** Last element of a non-empty proper list. */
-export function xaAirLUniqLast(xs: unknown): unknown {
-  if (pairp(tail(xs))) {
-    return xaAirLUniqLast(tail(xs));
-  } else {
-    return head(xs);
   }
 }
 
@@ -4244,15 +4235,6 @@ export function xaAirLSymcaseEmitPhf(nm: unknown, ln: unknown, subj: unknown, sy
   return xaAirLSymcaseEmitSlotBlks(sblks, subj, missB, st3);
 }
 
-/** Wrap each `(key . arm-idx)` pair into a singleton sorted run for bottom-up tail-recursive merge sort. */
-export function xaAirLCaseFxRuns(xs: unknown, acc: unknown): unknown {
-  if ((xs === null)) {
-    return reverse(acc);
-  } else {
-    return xaAirLCaseFxRuns(tail(xs), cons([head(xs)], acc));
-  }
-}
-
 /** Merge two sorted lists of `(key . arm-idx)` pairs by ascending fixnum key. */
 export function xaAirLCaseFxMerge(a: unknown, b: unknown, acc: unknown): unknown {
   if ((a === null)) {
@@ -4366,7 +4348,7 @@ export function xaAirLCaseFxEmit(intB: unknown, subj: unknown, bitsOpt: unknown,
     );
     return xaAirLCloseBlk(swTerm, tail(kr));
   } else {
-    const sorted = xaAirLCaseFxSortLoop(xaAirLCaseFxRuns(fxItems, null));
+    const sorted = xaAirLCaseFxSortLoop(xaMachoWrapRuns(fxItems, null));
     const arr = xaAirListToVec(sorted);
     return xaAirLCaseFxEmitBst([[intB, 0n, fxCnt, true]], arr, head(kr), abMap, defB, tail(kr));
   }

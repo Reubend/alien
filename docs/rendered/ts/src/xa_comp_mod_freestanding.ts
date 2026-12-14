@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 195 fns, 0 structs | 8 effectful]
+// [Alien pure view (ts) | 185 fns, 0 structs | 8 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -420,16 +420,6 @@ function xaFsNormSegs(segs: unknown, acc: unknown): unknown {
   }
 }
 
-/** Find the last `/` index in `s`, or `-1` if absent. */
-// local
-function xaFsLastSlash(s: unknown, i: unknown, last: unknown): unknown {
-  if ((i >= al_len(s))) {
-    return last;
-  } else {
-    return xaFsLastSlash(s, al_wrap((i + 1n)), ((al_at(s, i) === 47n) ? i : last));
-  }
-}
-
 /** Try to resolve symlink target of `p` via `sys-readlink` up to `fuel` hops, returning normalized path. */
 // local
 /** @caps (!fs-ro !try) */
@@ -453,7 +443,7 @@ function xaFsResolveLink(p: unknown, fuel: unknown): unknown {
         (al_at(tgt, 0n) === 47n)
           ? tgt
           : (() => {
-            const sl = xaFsLastSlash(p, 0n, -1n);
+            const sl = xaObjLastSlashLoop(p, 0n, -1n);
             return (((sl <= 0n) ? "/" : al_sub(p, 0n, sl)) + ("/" + tgt));
           })()
       );
@@ -469,7 +459,7 @@ function xaFsResolveLink(p: unknown, fuel: unknown): unknown {
 function xaFsCanonPath(p: unknown, cwd: unknown): unknown {
   const abs_2 = (((al_len(p) > 0n) && (al_at(p, 0n) === 47n)) ? p : (cwd + ("/" + p)));
   const norm = xaFsNormSegs(xaFsSplitByte(abs_2, 47n, true), null);
-  const sl = xaFsLastSlash(norm, 0n, -1n);
+  const sl = xaObjLastSlashLoop(norm, 0n, -1n);
   const dir = ((sl <= 0n) ? "/" : al_sub(norm, 0n, sl));
   const base = ((sl < 0n) ? norm : al_sub(norm, al_wrap((sl + 1n)), al_len(norm)));
   const rdir = xaFsResolveLink(dir, 8n);
@@ -543,16 +533,6 @@ function xaFsQdefAppendArgs(args: unknown, acc: unknown): unknown {
   }
 }
 
-/** Push `(name . (depth . vis))` worklist entries in reverse so they pop in exact argument order. */
-// local
-function xaFsQdefPushWork(names: unknown, depth: unknown, vis: unknown, stk: unknown): unknown {
-  if ((names === null)) {
-    return stk;
-  } else {
-    return xaFsQdefPushWork(tail(names), depth, vis, cons([head(names), depth, vis], stk));
-  }
-}
-
 /** Resolve `--quoted-def` names via closed 2-shape syntactic extraction (depth <= 16, expanded forms <= 4096). */
 // local
 function xaFsExtractQdefsLoop(stk: unknown, dm: unknown, dups: unknown, cnt: unknown, acc: unknown): unknown {
@@ -605,7 +585,7 @@ function xaFsExtractQdefsLoop(stk: unknown, dm: unknown, dups: unknown, cnt: unk
         if ((ncnt > 4096n)) {
           throw new Error("freestanding: --quoted-def expansion budget exceeded (4096)");
         } else {
-          return xaFsExtractQdefsLoop(xaFsQdefPushWork(reverse(subs), al_wrap((depth + 1n)), mapPut(vis, nm, true), rest), dm, dups, ncnt, acc);
+          return xaFsExtractQdefsLoop(xaPurePushItems(reverse(subs), al_wrap((depth + 1n)), mapPut(vis, nm, true), rest), dm, dups, ncnt, acc);
         }
       } else {
         throw new Error(("freestanding: --quoted-def " + (nm + " uses disallowed non-syntactic body")));
@@ -618,7 +598,7 @@ function xaFsExtractQdefsLoop(stk: unknown, dm: unknown, dups: unknown, cnt: unk
 // local
 function xaFsExtractQdefs(allForms: unknown, qnames: unknown): unknown {
   const ix = xaFsIndexDefs(allForms, new Map(), new Map());
-  const stk = xaFsQdefPushWork(reverse(qnames), 0n, new Map(), null);
+  const stk = xaPurePushItems(reverse(qnames), 0n, new Map(), null);
   return xaFsExtractQdefsLoop(stk, head(ix), tail(ix), 0n, null);
 }
 
@@ -1412,16 +1392,6 @@ function xaFsX64IsrEpiRestores(revPrev: unknown, seenPop: unknown, seenMov: unkn
   }
 }
 
-/** Build set of saved byte offsets from `saved-m` (`reg -> off`) for ISR body save-slot write protection. */
-// local
-function xaFsSavedOffSet(ks: unknown, savedM: unknown, acc: unknown): unknown {
-  if ((ks === null)) {
-    return acc;
-  } else {
-    return xaFsSavedOffSet(tail(ks), savedM, mapPut(acc, (savedM.get(head(ks)) ?? null), true));
-  }
-}
-
 /** True when x86-64 instruction `ins` writes memory through `rbp` (reg 5) at offset `off` in `soff-m` (or indexed `rbp`). */
 // local
 function xaFsX64ClobbersSlotP(ins: unknown, soffM: unknown): unknown {
@@ -1600,7 +1570,7 @@ function xaFsAuditX64Mir(irs: unknown, leaves: unknown, callM: unknown, allowPri
     const locM = xaFsX64LocalLbls(ir, new Map());
     const pro = (al_truthy(isrP) ? xaFsX64IsrPro(ir, 0n, new Map(), 0n) : null);
     const savedM = (al_truthy(isrP) ? nth(1n, pro) : new Map());
-    const soffM = (al_truthy(isrP) ? xaFsSavedOffSet(mapKeys(savedM), savedM, new Map()) : new Map());
+    const soffM = (al_truthy(isrP) ? xaObjWasmPpAliasedSrcs(mapKeys(savedM), savedM, new Map()) : new Map());
     const bodyXs = (al_truthy(isrP) ? nth(2n, pro) : null);
     const ar = xaFsAuditX64FnLoop(ir, fnNm, locM, callM, isrP, allowPriv, allowFp, extTrapP, null, 0n, 0n, 0n, -1n, -1n, null, 0n, null, soffM, bodyXs);
     const _isr = ((!al_truthy(isrP)) ? true : xaFsAuditX64IsrRets(ir, fnNm, head(ar), savedM, null));
@@ -1933,17 +1903,6 @@ function xaFsA64PrivOkP(ins: unknown): unknown {
     {
       return null;
     }
-  }
-}
-
-/** Collect local label definitions `(lbl L)` inside one AArch64 leaf IR list. */
-// local
-function xaFsA64LocalLbls(xs: unknown, m: unknown): unknown {
-  if ((xs === null)) {
-    return m;
-  } else {
-    const ins = head(xs);
-    return xaFsA64LocalLbls(tail(xs), ((pairp(ins) && al_eq(head(ins), sym("lbl"))) ? mapPut(m, nth(1n, ins), true) : m));
   }
 }
 
@@ -2293,18 +2252,6 @@ function xaFsA64DefGprs(ins: unknown): unknown {
   }
 }
 
-/** True when any integer in `rs` equals `target-r`. */
-// local
-function xaFsIntInP(rs: unknown, targetR: unknown): unknown {
-  if ((rs === null)) {
-    return null;
-  } else if (al_equal(head(rs), targetR)) {
-    return true;
-  } else {
-    return xaFsIntInP(tail(rs), targetR);
-  }
-}
-
 /** Add register numbers `rs` (0..30) into 31-bit bitmask `acc`. */
 // local
 function xaFsAddRegBits(rs: unknown, acc: unknown): unknown {
@@ -2583,12 +2530,12 @@ function xaFsAuditA64FnLoop(xs: unknown, fnNm: unknown, locM: unknown, callM: un
     ) : (() => { throw new Error(("freestanding MIR audit: disallowed AArch64 opcode " + (al_str(op) + (" in " + fnNm)))); })())));
     const gops = xaFsA64GprOps(ins);
     const _x28 = (
-      al_truthy(xaFsIntInP(gops, 28n))
+      al_truthy(xaTgtImplHasP(gops, 28n))
         ? (() => { throw new Error(("freestanding MIR audit: TC register x28 forbidden in " + fnNm)); })()
         : true
     );
     const _x18 = (
-      (al_truthy(isrP) && al_truthy(xaFsIntInP(gops, 18n)))
+      (al_truthy(isrP) && al_truthy(xaTgtImplHasP(gops, 18n)))
         ? (() => { throw new Error(("freestanding MIR audit: x18 forbidden in (attrs isr) leaf " + fnNm)); })()
         : true
     );
@@ -2690,10 +2637,10 @@ function xaFsAuditA64Mir(irs: unknown, leaves: unknown, callM: unknown, allowPri
         ? true
         : (() => { throw new Error(("freestanding MIR audit: AArch64 leaf entry label mismatch for " + fnNm)); })()
     );
-    const locM = xaFsA64LocalLbls(ir, new Map());
+    const locM = xaObjA64LabelSet(ir, new Map());
     const pro = (al_truthy(isrP) ? xaFsA64IsrPro(ir, new Map(), 0n) : null);
     const savedM = (al_truthy(isrP) ? head(pro) : new Map());
-    const soffM = (al_truthy(isrP) ? xaFsSavedOffSet(mapKeys(savedM), savedM, new Map()) : new Map());
+    const soffM = (al_truthy(isrP) ? xaObjWasmPpAliasedSrcs(mapKeys(savedM), savedM, new Map()) : new Map());
     const bodyXs = (al_truthy(isrP) ? tail(pro) : null);
     const clob = xaFsAuditA64FnLoop(ir, fnNm, locM, callM, isrP, allowPriv, allowFp, extTrapP, null, 0n, 0n, 0n, soffM, bodyXs);
     const _isr = ((!al_truthy(isrP)) ? true : xaFsAuditA64IsrRets(ir, fnNm, clob, savedM, null));
@@ -3250,24 +3197,13 @@ function xaFsX64MergeDupRets(xs: unknown, dupM: unknown, prevTerm: unknown, acc:
   }
 }
 
-/** Find the maximum integer local label in `xs` (so synthetic labels for fallthrough return-stub merging never collide). */
-// local
-function xaFsX64MaxLbl(xs: unknown, mx: unknown): unknown {
-  if ((xs === null)) {
-    return mx;
-  } else {
-    const ins = head(xs);
-    return xaFsX64MaxLbl(tail(xs), (((head(ins) === 0n) && numberp(nth(1n, ins)) && (nth(1n, ins) > mx)) ? nth(1n, ins) : mx));
-  }
-}
-
 /** Find the maximum integer local label across all x86-64 leaf IR lists in `irs`. */
 // local
 function xaFsX64MaxLblAll(irs: unknown, mx: unknown): unknown {
   if ((irs === null)) {
     return mx;
   } else {
-    return xaFsX64MaxLblAll(tail(irs), xaFsX64MaxLbl(head(irs), mx));
+    return xaFsX64MaxLblAll(tail(irs), xaBeX64SpMaxLbl(head(irs), mx));
   }
 }
 
@@ -4375,217 +4311,211 @@ function xaFsBuildElf(isX64: unknown, codeBytes: unknown, layout: unknown, oobOf
   );
 }
 
-/** True when string `s` appears in string list `xs`. */
-// local
-function xaFsStrInP(s: unknown, xs: unknown): unknown {
-  if ((xs === null)) {
-    return null;
-  } else if (al_equal(s, head(xs))) {
-    return true;
-  } else {
-    return xaFsStrInP(s, tail(xs));
-  }
-}
-
 /** True when `s` is a C99 or C++20 reserved keyword. */
 // local
 function xaFsCKeywordP(s: unknown): unknown {
-  return xaFsStrInP(s, [
-    "alignas",
-    "alignof",
-    "and",
-    "and_eq",
-    "asm",
-    "auto",
-    "bitand",
-    "bitor",
-    "bool",
-    "break",
-    "case",
-    "catch",
-    "char",
-    "char8_t",
-    "char16_t",
-    "char32_t",
-    "class",
-    "compl",
-    "concept",
-    "const",
-    "consteval",
-    "constexpr",
-    "constinit",
-    "const_cast",
-    "continue",
-    "co_await",
-    "co_return",
-    "co_yield",
-    "decltype",
-    "default",
-    "delete",
-    "do",
-    "double",
-    "dynamic_cast",
-    "else",
-    "enum",
-    "explicit",
-    "export",
-    "extern",
-    "false",
-    "float",
-    "for",
-    "friend",
-    "goto",
-    "if",
-    "inline",
-    "int",
-    "long",
-    "mutable",
-    "namespace",
-    "new",
-    "noexcept",
-    "not",
-    "not_eq",
-    "nullptr",
-    "operator",
-    "or",
-    "or_eq",
-    "private",
-    "protected",
-    "public",
-    "register",
-    "reinterpret_cast",
-    "requires",
-    "restrict",
-    "return",
-    "short",
-    "signed",
-    "sizeof",
-    "static",
-    "static_assert",
-    "static_cast",
-    "struct",
-    "switch",
-    "template",
-    "this",
-    "thread_local",
-    "throw",
-    "true",
-    "try",
-    "typedef",
-    "typeid",
-    "typename",
-    "union",
-    "unsigned",
-    "using",
-    "virtual",
-    "void",
-    "volatile",
-    "wchar_t",
-    "while",
-    "xor",
-    "xor_eq",
-    "typeof",
-    "typeof_unqual",
-    "_Bool",
-    "_Complex",
-    "_Imaginary"
-  ]);
+  return xaAirDualStrMemP(
+    s,
+    [
+      "alignas",
+      "alignof",
+      "and",
+      "and_eq",
+      "asm",
+      "auto",
+      "bitand",
+      "bitor",
+      "bool",
+      "break",
+      "case",
+      "catch",
+      "char",
+      "char8_t",
+      "char16_t",
+      "char32_t",
+      "class",
+      "compl",
+      "concept",
+      "const",
+      "consteval",
+      "constexpr",
+      "constinit",
+      "const_cast",
+      "continue",
+      "co_await",
+      "co_return",
+      "co_yield",
+      "decltype",
+      "default",
+      "delete",
+      "do",
+      "double",
+      "dynamic_cast",
+      "else",
+      "enum",
+      "explicit",
+      "export",
+      "extern",
+      "false",
+      "float",
+      "for",
+      "friend",
+      "goto",
+      "if",
+      "inline",
+      "int",
+      "long",
+      "mutable",
+      "namespace",
+      "new",
+      "noexcept",
+      "not",
+      "not_eq",
+      "nullptr",
+      "operator",
+      "or",
+      "or_eq",
+      "private",
+      "protected",
+      "public",
+      "register",
+      "reinterpret_cast",
+      "requires",
+      "restrict",
+      "return",
+      "short",
+      "signed",
+      "sizeof",
+      "static",
+      "static_assert",
+      "static_cast",
+      "struct",
+      "switch",
+      "template",
+      "this",
+      "thread_local",
+      "throw",
+      "true",
+      "try",
+      "typedef",
+      "typeid",
+      "typename",
+      "union",
+      "unsigned",
+      "using",
+      "virtual",
+      "void",
+      "volatile",
+      "wchar_t",
+      "while",
+      "xor",
+      "xor_eq",
+      "typeof",
+      "typeof_unqual",
+      "_Bool",
+      "_Complex",
+      "_Imaginary"
+    ]
+  );
 }
 
 /** True when `s` collides with a standard `<stdint.h>` typedef or macro name. */
 // local
 function xaFsStdintIdentP(s: unknown): unknown {
-  return xaFsStrInP(s, [
-    "int8_t",
-    "int16_t",
-    "int32_t",
-    "int64_t",
-    "uint8_t",
-    "uint16_t",
-    "uint32_t",
-    "uint64_t",
-    "intptr_t",
-    "uintptr_t",
-    "intmax_t",
-    "uintmax_t",
-    "int_least8_t",
-    "int_least16_t",
-    "int_least32_t",
-    "int_least64_t",
-    "uint_least8_t",
-    "uint_least16_t",
-    "uint_least32_t",
-    "uint_least64_t",
-    "int_fast8_t",
-    "int_fast16_t",
-    "int_fast32_t",
-    "int_fast64_t",
-    "uint_fast8_t",
-    "uint_fast16_t",
-    "uint_fast32_t",
-    "uint_fast64_t",
-    "INT8_MIN",
-    "INT16_MIN",
-    "INT32_MIN",
-    "INT64_MIN",
-    "INT8_MAX",
-    "INT16_MAX",
-    "INT32_MAX",
-    "INT64_MAX",
-    "UINT8_MAX",
-    "UINT16_MAX",
-    "UINT32_MAX",
-    "UINT64_MAX",
-    "INT_LEAST8_MIN",
-    "INT_LEAST16_MIN",
-    "INT_LEAST32_MIN",
-    "INT_LEAST64_MIN",
-    "INT_LEAST8_MAX",
-    "INT_LEAST16_MAX",
-    "INT_LEAST32_MAX",
-    "INT_LEAST64_MAX",
-    "UINT_LEAST8_MAX",
-    "UINT_LEAST16_MAX",
-    "UINT_LEAST32_MAX",
-    "UINT_LEAST64_MAX",
-    "INT_FAST8_MIN",
-    "INT_FAST16_MIN",
-    "INT_FAST32_MIN",
-    "INT_FAST64_MIN",
-    "INT_FAST8_MAX",
-    "INT_FAST16_MAX",
-    "INT_FAST32_MAX",
-    "INT_FAST64_MAX",
-    "UINT_FAST8_MAX",
-    "UINT_FAST16_MAX",
-    "UINT_FAST32_MAX",
-    "UINT_FAST64_MAX",
-    "INTPTR_MIN",
-    "INTPTR_MAX",
-    "UINTPTR_MAX",
-    "INTMAX_MIN",
-    "INTMAX_MAX",
-    "UINTMAX_MAX",
-    "PTRDIFF_MIN",
-    "PTRDIFF_MAX",
-    "SIZE_MAX",
-    "WCHAR_MIN",
-    "WCHAR_MAX",
-    "WINT_MIN",
-    "WINT_MAX",
-    "SIG_ATOMIC_MIN",
-    "SIG_ATOMIC_MAX",
-    "INT8_C",
-    "INT16_C",
-    "INT32_C",
-    "INT64_C",
-    "UINT8_C",
-    "UINT16_C",
-    "UINT32_C",
-    "UINT64_C",
-    "INTMAX_C",
-    "UINTMAX_C"
-  ]);
+  return xaAirDualStrMemP(
+    s,
+    [
+      "int8_t",
+      "int16_t",
+      "int32_t",
+      "int64_t",
+      "uint8_t",
+      "uint16_t",
+      "uint32_t",
+      "uint64_t",
+      "intptr_t",
+      "uintptr_t",
+      "intmax_t",
+      "uintmax_t",
+      "int_least8_t",
+      "int_least16_t",
+      "int_least32_t",
+      "int_least64_t",
+      "uint_least8_t",
+      "uint_least16_t",
+      "uint_least32_t",
+      "uint_least64_t",
+      "int_fast8_t",
+      "int_fast16_t",
+      "int_fast32_t",
+      "int_fast64_t",
+      "uint_fast8_t",
+      "uint_fast16_t",
+      "uint_fast32_t",
+      "uint_fast64_t",
+      "INT8_MIN",
+      "INT16_MIN",
+      "INT32_MIN",
+      "INT64_MIN",
+      "INT8_MAX",
+      "INT16_MAX",
+      "INT32_MAX",
+      "INT64_MAX",
+      "UINT8_MAX",
+      "UINT16_MAX",
+      "UINT32_MAX",
+      "UINT64_MAX",
+      "INT_LEAST8_MIN",
+      "INT_LEAST16_MIN",
+      "INT_LEAST32_MIN",
+      "INT_LEAST64_MIN",
+      "INT_LEAST8_MAX",
+      "INT_LEAST16_MAX",
+      "INT_LEAST32_MAX",
+      "INT_LEAST64_MAX",
+      "UINT_LEAST8_MAX",
+      "UINT_LEAST16_MAX",
+      "UINT_LEAST32_MAX",
+      "UINT_LEAST64_MAX",
+      "INT_FAST8_MIN",
+      "INT_FAST16_MIN",
+      "INT_FAST32_MIN",
+      "INT_FAST64_MIN",
+      "INT_FAST8_MAX",
+      "INT_FAST16_MAX",
+      "INT_FAST32_MAX",
+      "INT_FAST64_MAX",
+      "UINT_FAST8_MAX",
+      "UINT_FAST16_MAX",
+      "UINT_FAST32_MAX",
+      "UINT_FAST64_MAX",
+      "INTPTR_MIN",
+      "INTPTR_MAX",
+      "UINTPTR_MAX",
+      "INTMAX_MIN",
+      "INTMAX_MAX",
+      "UINTMAX_MAX",
+      "PTRDIFF_MIN",
+      "PTRDIFF_MAX",
+      "SIZE_MAX",
+      "WCHAR_MIN",
+      "WCHAR_MAX",
+      "WINT_MIN",
+      "WINT_MAX",
+      "SIG_ATOMIC_MIN",
+      "SIG_ATOMIC_MAX",
+      "INT8_C",
+      "INT16_C",
+      "INT32_C",
+      "INT64_C",
+      "UINT8_C",
+      "UINT16_C",
+      "UINT32_C",
+      "UINT64_C",
+      "INTMAX_C",
+      "UINTMAX_C"
+    ]
+  );
 }
 
 /** Convert ASCII lowercase letters in `s` to uppercase for case-insensitive macro/header collision checks. */
@@ -4652,7 +4582,7 @@ function xaFsGuardTokLoop(s: unknown, i: unknown, n: unknown, prevUs: unknown, a
 /** Derive header include guard `ALIEN_S_<GUARD>_H` from header output path `hdr-path`. */
 // local
 function xaFsHeaderGuard(hdrPath: unknown): unknown {
-  const sl = xaFsLastSlash(hdrPath, 0n, -1n);
+  const sl = xaObjLastSlashLoop(hdrPath, 0n, -1n);
   const base = ((sl < 0n) ? hdrPath : al_sub(hdrPath, al_wrap((sl + 1n)), al_len(hdrPath)));
   const raw = xaFsGuardTokLoop(base, 0n, al_len(base), null, null);
   const trim = (
@@ -5069,7 +4999,7 @@ function xaFsBuildMir(isa: unknown, prepped: unknown, leaves: unknown, lfuncs: u
     return bytesConcat(
       [
         "(xa-air-mir-dump \"x64-alien-s\" nil nil\n(\n",
-        xaFsMirX64Entries(prepped, leaves, xaFsBuildLeafSet(leaves, new Map()), null),
+        xaFsMirX64Entries(prepped, leaves, xaAirSroaDefsDsts(leaves, new Map()), null),
         "))\n"
       ]
     );
@@ -5120,19 +5050,9 @@ function xaFsStageFiles(outputs: unknown, ts: unknown, idx: unknown, staged: unk
     if ((vecp(r) && al_eq(al_vec_ref(r, 0n), sym("ok")))) {
       return xaFsStageFiles(tail(outputs), ts, al_wrap((idx + 1n)), cons(cons(tmp, dst), staged));
     } else {
-      xaFsCleanupTmps(cons(tmp, xaFsFstList(staged, null)));
+      xaFsCleanupTmps(cons(tmp, xaFfiCstrSavedRegs(staged, null)));
       throw new Error(("freestanding: failed staging output " + (dst + (": " + al_str((vecp(r) ? al_vec_ref(r, 1n) : r))))));
     }
-  }
-}
-
-/** Extract list of `car`s from a list of pairs. */
-// local
-function xaFsFstList(ps: unknown, acc: unknown): unknown {
-  if ((ps === null)) {
-    return acc;
-  } else {
-    return xaFsFstList(tail(ps), cons(head(head(ps)), acc));
   }
 }
 
@@ -5154,7 +5074,7 @@ function xaFsPublishStaged(staged: unknown): unknown {
     if ((vecp(r) && al_eq(al_vec_ref(r, 0n), sym("ok")))) {
       return xaFsPublishStaged(tail(staged));
     } else {
-      xaFsCleanupTmps(xaFsFstList(staged, null));
+      xaFsCleanupTmps(xaFfiCstrSavedRegs(staged, null));
       throw new Error(("freestanding: failed publishing output " + (dst + (": " + al_str((vecp(r) ? al_vec_ref(r, 1n) : r))))));
     }
   }
@@ -5180,16 +5100,6 @@ function xaFsBuildCallSet(leaves: unknown, isX64: unknown, m: unknown): unknown 
     return mapPut(m, "rt_prim_oob", true);
   } else {
     return xaFsBuildCallSet(tail(leaves), isX64, mapPut(m, nth(0n, head(leaves)), true));
-  }
-}
-
-/** Build set of raw leaf names in the module. */
-// local
-function xaFsBuildLeafSet(leaves: unknown, m: unknown): unknown {
-  if ((leaves === null)) {
-    return m;
-  } else {
-    return xaFsBuildLeafSet(tail(leaves), mapPut(m, nth(0n, head(leaves)), true));
   }
 }
 
@@ -5325,22 +5235,12 @@ function xaFsCompileBackend(lmod: unknown, leaves: unknown, privM: unknown, cfg:
       ? xaFsX64PrepLeaves(rawIrs, cmod1, o2P, extTrapP, leafAlign, al_wrap((xaFsX64MaxLblAll(rawIrs, 1000n) + 1n)), null)
       : xaFsA64PrepLeaves(rawIrs, null)
   );
-  const auditIrs = xaFsCdrList(prepped, null);
+  const auditIrs = xaAirOptParStripIdx(prepped, null);
   const _ma = xaFsAuditMir(auditIrs, leaves, isa, callM, allowPriv, allowFp, extTrapP);
   const hasOob = xaFsAnyOobP(prepped, isX64);
   const layRes = xaFsLayoutLeaves(prepped, leaves, isa, leafAlign, privM, 0n, 0n, null, null);
   const enc = xaFsEncodeAuthoritative(nth(0n, layRes), nth(2n, layRes), isa, leafAlign, hasOob, trapMode, trapSym);
   return [prepped, hasOob, nth(1n, layRes), enc];
-}
-
-/** Extract list of `cdr`s from a list of pairs in order. */
-// local
-function xaFsCdrList(ps: unknown, acc: unknown): unknown {
-  if ((ps === null)) {
-    return reverse(acc);
-  } else {
-    return xaFsCdrList(tail(ps), cons(tail(head(ps)), acc));
-  }
 }
 
 /** Assemble all requested output `(path . bytes)` pairs before any file is written. */
@@ -5556,7 +5456,7 @@ function xaFsHlPreDefs(iv: unknown, i: unknown, n: unknown, m: unknown): unknown
     const k = (
       (al_equal(op, "l.add") &&
         pairp(dsts) &&
-        al_equal(al_str(xaAirVDstType(head(dsts))), "i64") &&
+        al_equal(al_str(xaAirVParamType(head(dsts))), "i64") &&
         pairp(args) &&
         pairp(tail(args)) &&
         al_equal(nth(1n, args), [sym("imm-i"), 0n]) &&
@@ -5819,7 +5719,7 @@ function xaFsHlDropDups(iv: unknown, i: unknown, n: unknown, km: unknown, acc: u
     const k = (
       (al_equal(op, "l.add") &&
         pairp(dsts) &&
-        al_equal(al_str(xaAirVDstType(head(dsts))), "i64") &&
+        al_equal(al_str(xaAirVParamType(head(dsts))), "i64") &&
         pairp(args) &&
         pairp(tail(args)) &&
         al_equal(nth(1n, args), [sym("imm-i"), 0n]) &&
@@ -6039,7 +5939,7 @@ export function xaFsCompileCli(av: unknown): unknown {
       ? true
       : (() => { throw new Error(("freestanding AIR verify failed: " + xaAirDrvJoinErrs(nth(1n, vr), ""))); })()
   );
-  const privM = xaFsAuditLmod(lmod, isa, xaFsBuildLeafSet(leaves, new Map()), allowPriv, allowFp);
+  const privM = xaFsAuditLmod(lmod, isa, xaAirSroaDefsDsts(leaves, new Map()), allowPriv, allowFp);
   const be = xaFsCompileBackend(lmod, leaves, privM, cfg);
   const outs = xaFsBuildOutputs(cfg, structs, leaves, xaAirModFuncs(lmod), nth(0n, be), nth(1n, be), nth(2n, be), nth(3n, be));
   const staged = xaFsStageFiles(outs, al_sub(xaXifSha256Hex(sysRandomBytes(16n)), 0n, 16n), 0n, null);

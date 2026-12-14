@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 270 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 265 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -928,22 +928,11 @@ function xaAirWproofSolveAt(d, r, i, pos) {
   }
 }
 
-/** Member test of a canonical `(I . canon)` fact in `fs`. */
-function xaAirWproofFactMemP(f, fs) {
-  if ((fs === null)) {
-    return null;
-  } else if (al_equal(head(fs), f)) {
-    return true;
-  } else {
-    return xaAirWproofFactMemP(f, tail(fs));
-  }
-}
-
 /** Facts of `a` that `b` also holds, in `a`'s order. */
 function xaAirWproofFactsAnd(a, b, acc) {
   if ((a === null)) {
     return reverse(acc);
-  } else if (al_truthy(xaAirWproofFactMemP(head(a), b))) {
+  } else if (al_truthy(xaAirH2lBceMemP(head(a), b))) {
     return xaAirWproofFactsAnd(tail(a), b, cons(head(a), acc));
   } else {
     return xaAirWproofFactsAnd(tail(a), b, acc);
@@ -954,7 +943,7 @@ function xaAirWproofFactsAnd(a, b, acc) {
 function xaAirWproofFactsSubP(need, have) {
   if ((need === null)) {
     return true;
-  } else if (al_truthy(xaAirWproofFactMemP(head(need), have))) {
+  } else if (al_truthy(xaAirH2lBceMemP(head(need), have))) {
     return xaAirWproofFactsSubP(tail(need), have);
   } else {
     return null;
@@ -965,7 +954,7 @@ function xaAirWproofFactsSubP(need, have) {
 function xaAirWproofFactsUnion(fs, xs) {
   if (((xs === null) || (xaListLen(fs) >= 16n))) {
     return fs;
-  } else if (al_truthy(xaAirWproofFactMemP(head(xs), fs))) {
+  } else if (al_truthy(xaAirH2lBceMemP(head(xs), fs))) {
     return xaAirWproofFactsUnion(fs, tail(xs));
   } else {
     return xaAirWproofFactsUnion(xaAppendFast(fs, [head(xs)]), tail(xs));
@@ -989,7 +978,7 @@ function xaAirWproofSolveRel(d, rs, i, pos, acc) {
     return acc;
   } else {
     const f = (stringp(head(rs)) ? xaAirWproofSolveAt(d, head(rs), i, pos) : null);
-    return xaAirWproofSolveRel(d, tail(rs), al_wrap((i + 1n)), pos, (((f === null) || al_truthy(xaAirWproofFactMemP(f, acc))) ? acc : cons(f, acc)));
+    return xaAirWproofSolveRel(d, tail(rs), al_wrap((i + 1n)), pos, (((f === null) || al_truthy(xaAirH2lBceMemP(f, acc))) ? acc : cons(f, acc)));
   }
 }
 
@@ -1902,7 +1891,7 @@ function xaAirWproofW3Facts(gefs, cps, roots, pos, acc) {
     );
     const cn = ((ren === null) ? null : xaAirWproofLinCanon(cons(head(tail(gf)), tail(tail(gf))), ren));
     const f = ((al_truthy(sh) && numberp(i)) ? cons(i, tail(gf)) : ((pairp(cn) && al_truthy(xaAirWproofTermIdxFreeP(tail(cn), i))) ? cons(i, cn) : null));
-    return xaAirWproofW3Facts(tail(gefs), cps, roots, pos, (((f === null) || al_truthy(xaAirWproofFactMemP(f, acc))) ? acc : cons(f, acc)));
+    return xaAirWproofW3Facts(tail(gefs), cps, roots, pos, (((f === null) || al_truthy(xaAirH2lBceMemP(f, acc))) ? acc : cons(f, acc)));
   }
 }
 
@@ -2027,7 +2016,7 @@ function xaAirWproofWits(efs, w12, acc) {
     return reverse(acc);
   } else {
     return xaAirWproofWits(tail(efs), w12, cons(
-      [head(head(efs)), (al_truthy(xaAirWproofFactMemP(head(efs), w12)) ? "w12" : "w3"), tail(head(efs))],
+      [head(head(efs)), (al_truthy(xaAirH2lBceMemP(head(efs), w12)) ? "w12" : "w3"), tail(head(efs))],
       acc
     ));
   }
@@ -2145,20 +2134,11 @@ function xaAirWproofMapTargets(ks, m, acc) {
 
 /** Least set of live twins: those a checked body enters, then those a live twin's body enters, until stable. */
 function xaAirWproofLive(baseKs, sm, live) {
-  const nl = xaAirWproofTargets(xaAirWproofLiveBodies(mapKeys(live), null), sm, xaAirWproofTargets(baseKs, sm, new Map()));
+  const nl = xaAirWproofTargets(xaObjWasmBs(mapKeys(live), null), sm, xaAirWproofTargets(baseKs, sm, new Map()));
   if ((al_len(nl) === al_len(live))) {
     return live;
   } else {
     return xaAirWproofLive(baseKs, sm, nl);
-  }
-}
-
-/** Twin names of `ks` as body keys. */
-function xaAirWproofLiveBodies(ks, acc) {
-  if ((ks === null)) {
-    return acc;
-  } else {
-    return xaAirWproofLiveBodies(tail(ks), cons(head(ks), acc));
   }
 }
 
@@ -2309,7 +2289,7 @@ function xaAirWproofW3RoundsInc(sl, slM, fm, dk, tw, k, nm) {
   if ((k <= 0n)) {
     return cons(tw, sl1);
   } else {
-    const slM1 = xaAirWproofSlKeys(sl1, new Map());
+    const slM1 = xaAirLSeedParamUsed(sl1, new Map());
     const em = xaAirWproofW3Cands(sl1, fm, tw, new Map(), nm);
     const ntw = ((al_len(em) === 0n) ? tw : xaAirWproofPickTwins(mapKeys(em), em, fm, dk, tw));
     if ((al_len(ntw) === al_len(tw))) {
@@ -2357,7 +2337,7 @@ function xaAirWproofCertifyCore(fns, dataKinds, keepFin) {
         const rest = xaAirWproofUnfinalized(fns, finM1, null);
         const finM2 = ((rest === null) ? finM1 : xaAirWproofFinalHMap(rest, dataKinds, finM1));
         const fns1 = xaAirWproofMergeFinal(fns, finM2, null);
-        const wr = xaAirWproofW3RoundsInc(slW, xaAirWproofSlKeys(slW, new Map()), finM2, dataKinds, tw0, 4n, nm);
+        const wr = xaAirWproofW3RoundsInc(slW, xaAirLSeedParamUsed(slW, new Map()), finM2, dataKinds, tw0, 4n, nm);
         const tw = head(wr);
         const sl = xaAirWproofSlAddExtraShape(fns1, finM2, nm, tw, sfsM, tail(wr));
         const sm = xaAirWproofAllSites(sl, finM2, tw, new Map());
@@ -2887,17 +2867,6 @@ function xaAirWproofSeedCert(pn, f, ml) {
   }
 }
 
-/** Value paired with `k` in the association list `al`, else nil. */
-function xaAirWproofAssoc(k, al) {
-  if ((al === null)) {
-    return null;
-  } else if (al_equal(head(head(al)), k)) {
-    return tail(head(al));
-  } else {
-    return xaAirWproofAssoc(k, tail(al));
-  }
-}
-
 /** Record `len(p) >= len(q) + c` (`c >= 1`) under ` lin+:q` for the offset-aware bound of xa-air-wproof-lin-add-off. */
 function xaAirWproofLinPutOff(p, q, c, ml) {
   if (((p === null) || (q === null) || al_equal(p, q) || (!al_truthy(xaAirLinOkP(c))) || (c < 1n))) {
@@ -2905,7 +2874,7 @@ function xaAirWproofLinPutOff(p, q, c, ml) {
   } else {
     const k = (" lin+:" + q);
     const cur = xaSbGetVal(k, ml);
-    const old = xaAirWproofAssoc(p, cur);
+    const old = xaAirLBceAssoc(p, cur);
     if (((numberp(old) && (old >= c)) || (xaListLen(cur) >= 16n))) {
       return ml;
     } else {
@@ -3258,17 +3227,14 @@ function xaAirWproofLVecP(fi, x, b, steps) {
 function xaAirWproofLVecKindP(fi, x) {
   const fs = xaAirVValFacts(x, al_vec_ref(fi, 2n));
   return al_or(
-    xaAirH2lBceMemFactP(["kind", "vec"], fs),
+    xaAirH2lBceMemP(["kind", "vec"], fs),
     () => al_or(
-      xaAirH2lBceMemFactP(["kind", "f64-vec"], fs),
+      xaAirH2lBceMemP(["kind", "f64-vec"], fs),
       () => al_or(
-        xaAirH2lBceMemFactP(["kind", "i64-vec"], fs),
+        xaAirH2lBceMemP(["kind", "i64-vec"], fs),
         () => al_or(
-          xaAirH2lBceMemFactP(["kind", "f32-vec"], fs),
-          () => al_or(
-            xaAirH2lBceMemFactP(["kind", "i32-vec"], fs),
-            () => xaAirH2lBceMemFactP(["kind", "u8-vec"], fs)
-          )
+          xaAirH2lBceMemP(["kind", "f32-vec"], fs),
+          () => al_or(xaAirH2lBceMemP(["kind", "i32-vec"], fs), () => xaAirH2lBceMemP(["kind", "u8-vec"], fs))
         )
       )
     )
@@ -3888,7 +3854,7 @@ function xaAirWproofLSiteOkP(fi, b, i, args, cl, ins) {
   const wits = ((pairp(cl) && pairp(tail(cl)) && pairp(nth(2n, cl))) ? tail(nth(2n, cl)) : null);
   const need = xaAirWproofWitFacts(wits, null);
   const fn = al_vec_ref(fi, 0n);
-  if (((need === null) || al_truthy(xaAirWproofFactMemP(sym("bad"), need)))) {
+  if (((need === null) || al_truthy(xaAirH2lBceMemP(sym("bad"), need)))) {
     return null;
   } else {
     const w12 = xaAirWproofSiteFacts(fi, b, i, args, ins, true);
@@ -4812,7 +4778,7 @@ function xaAirWproofStoreAtoms(fi, insts, i, n, x, acc) {
       const sv = xaAirWproofSymOf(fi, nth(3n, args));
       const at = ((numberp(iv) && al_eq(xaAirVOpTag(nth(3n, args)), sym("imm-i"))) ? xaAirWproofWAtom(o, "i", al_str(iv)) : (stringp(sv) ? xaAirWproofWAtom(o, "s", sv) : null));
       return xaAirWproofStoreAtoms(fi, insts, al_wrap((i + 1n)), n, x, ((at === null) ? kept : cons(at, kept)));
-    } else if (al_truthy(xaAirWproofUsesP(args, x))) {
+    } else if (al_truthy(xaAirW13bFlatOpsHasVarP(args, x))) {
       return null;
     } else {
       return xaAirWproofStoreAtoms(fi, insts, al_wrap((i + 1n)), n, x, acc);
@@ -4831,21 +4797,10 @@ function xaAirWproofDropPfx(as, pfx, acc) {
   }
 }
 
-/** True when an operand of `args` is the variable `x`. */
-function xaAirWproofUsesP(args, x) {
-  if ((args === null)) {
-    return null;
-  } else if ((al_eq(xaAirVOpTag(head(args)), sym("var")) && al_equal(xaAirVOpArg1(head(args)), x))) {
-    return true;
-  } else {
-    return xaAirWproofUsesP(tail(args), x);
-  }
-}
-
 /** Element count `k` of a plain vector whose atoms `as` hold subtag 104 and the count word `w:3:i:k`, else nil. */
 function xaAirWproofVecCount(as) {
   const c = xaAirWproofAtomTail(as, "w:3:i:");
-  const n = ((stringp(c) && al_truthy(xaAirWproofAtomMemP("sub:104", as))) ? stringToNumber(c) : null);
+  const n = ((stringp(c) && al_truthy(xaAirH2lBceMemP("sub:104", as))) ? stringToNumber(c) : null);
   if ((numberp(n) && (!f64p(n)) && (n >= 0n) && al_truthy(xaAirLinOkP(n)))) {
     return n;
   } else {
@@ -4864,22 +4819,11 @@ function xaAirWproofAtomTail(as, pfx) {
   }
 }
 
-/** Member test of atom `a` in `as`. */
-function xaAirWproofAtomMemP(a, as) {
-  if ((as === null)) {
-    return null;
-  } else if (al_equal(head(as), a)) {
-    return true;
-  } else {
-    return xaAirWproofAtomMemP(a, tail(as));
-  }
-}
-
 /** True when every atom of `as` is in `bs`. */
 function xaAirWproofAtomsSubP(as, bs) {
   if ((as === null)) {
     return true;
-  } else if (al_truthy(xaAirWproofAtomMemP(head(as), bs))) {
+  } else if (al_truthy(xaAirH2lBceMemP(head(as), bs))) {
     return xaAirWproofAtomsSubP(tail(as), bs);
   } else {
     return null;
@@ -4890,7 +4834,7 @@ function xaAirWproofAtomsSubP(as, bs) {
 function xaAirWproofAtomsUnion(acc, as) {
   if ((as === null)) {
     return acc;
-  } else if (al_truthy(xaAirWproofAtomMemP(head(as), acc))) {
+  } else if (al_truthy(xaAirH2lBceMemP(head(as), acc))) {
     return xaAirWproofAtomsUnion(acc, tail(as));
   } else {
     return xaAirWproofAtomsUnion(xaAppendFast(acc, [head(as)]), tail(as));

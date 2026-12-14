@@ -224,7 +224,7 @@ pub fn xa_vecn_int_lit_p(n: Val) -> Val {
 /// returning `(kind elem-raw raw-N)` with the length argument still unvalidated, else `nil`. `raw-N` is an
 /// integer literal or, since Wave-T12, a symbolic length parameter name.
 pub fn xa_vecn_parse(typ: Val) -> Val {
-    if (pairp(typ).is_none() || symbolp(head(typ)).is_none() || xa_proper_list_p(typ).is_none()) {
+    if (pairp(typ).is_none() || symbolp(head(typ)).is_none() || xa_asm_proper_list_p(typ).is_none()) {
         None
     } else {
         let raw = string_downcase(head(typ).to_string());
@@ -276,7 +276,7 @@ pub fn xa_vecn_roles_push(typ: Val, rem: Val) -> Val {
         } else {
             cons(cons(nth(1, pr), None), rem1)
         }
-    } else if (if pairp(typ) { xa_proper_list_p(typ) } else { None }).is_none() {
+    } else if (if pairp(typ) { xa_asm_proper_list_p(typ) } else { None }).is_none() {
         rem
     } else if al_truthy(&(xa_rec_type_p(typ))) {
         xa_rec_roles_push(tail(typ), rem)
@@ -329,7 +329,7 @@ pub fn xa_vecn_roles_loop(stk: Val, tpset: Val, lens: Val, vals: Val) -> Val {
             } else {
                 xa_vecn_roles_loop(rem, tpset, lens, vals)
             }
-        } else if (pairp(typ) && al_truthy(&(xa_proper_list_p(typ)))) {
+        } else if (pairp(typ) && al_truthy(&(xa_asm_proper_list_p(typ)))) {
             xa_vecn_roles_loop(xa_vecn_roles_push(typ, rem), tpset, lens, vals)
         } else {
             xa_vecn_roles_loop(rem, tpset, lens, vals)
@@ -352,7 +352,9 @@ pub fn xa_vecn_roles_clash(names: Val, vals: Val) -> Val {
 pub fn xa_vecn_sig_param_types(ps: Val, acc: Val) -> Val {
     if ps.is_none() {
         acc
-    } else if (pairp(head(ps)) && al_truthy(&(xa_proper_list_p(head(ps)))) && (xa_list_len(head(ps)) >= 2)) {
+    } else if (pairp(head(ps)) &&
+        al_truthy(&(xa_asm_proper_list_p(head(ps)))) &&
+        (xa_list_len(head(ps)) >= 2)) {
         xa_vecn_sig_param_types(tail(ps), cons(cons(nth(1, head(ps)), None), acc))
     } else {
         xa_vecn_sig_param_types(tail(ps), acc)
@@ -551,7 +553,7 @@ pub fn xa_gtyp_unify_vn(t1: Val, t2: Val, rem: Val, subst: Val, n: Val) -> Val {
             (head(t2) == "g") &&
             (nth(1, t2) == "tuple") &&
             (xa_list_len(nth(2, t2)) == xa_vecn_deref_len(nth(3, t1), subst))) {
-            xa_gtyp_unify_loop_n(xa_gtyp_push_one_to_all(nth(2, t1), nth(2, t2), rem), subst, n)
+            xa_gtyp_unify_loop_n(xa_trdyn_push_ms(nth(2, t1), nth(2, t2), rem), subst, n)
         } else {
             cons(None, subst)
         }
@@ -560,14 +562,18 @@ pub fn xa_gtyp_unify_vn(t1: Val, t2: Val, rem: Val, subst: Val, n: Val) -> Val {
     } else if (pairp(t1) && (head(t1) == "h") && (nth(1, t1) == "vec") && pairp(xa_nth_safe(2, t1))) {
         let lr = xa_vecn_unify_len(xa_list_len(xa_nth_safe(2, t1)), nth(3, t2), subst);
         if al_truthy(&(head(lr))) {
-            xa_gtyp_unify_loop_n(xa_gtyp_push_all_to_one(xa_nth_safe(2, t1), nth(2, t2), rem), tail(lr), n)
+            xa_gtyp_unify_loop_n(
+                xa_air_opt_kd_add_ref_aliases(xa_nth_safe(2, t1), nth(2, t2), rem),
+                tail(lr),
+                n
+            )
         } else {
             cons(None, subst)
         }
     } else if (pairp(t1) && (head(t1) == "g") && (nth(1, t1) == "tuple")) {
         let lr = xa_vecn_unify_len(xa_list_len(nth(2, t1)), nth(3, t2), subst);
         if al_truthy(&(head(lr))) {
-            xa_gtyp_unify_loop_n(xa_gtyp_push_all_to_one(nth(2, t1), nth(2, t2), rem), tail(lr), n)
+            xa_gtyp_unify_loop_n(xa_air_opt_kd_add_ref_aliases(nth(2, t1), nth(2, t2), rem), tail(lr), n)
         } else {
             cons(None, subst)
         }

@@ -1741,7 +1741,7 @@ pub fn xa_be_x64_wide_inst_bad_p(ins: Val, valtbl: Val, vmap: Val, loc_map: Val)
     let opstr = xa_air_inst_op(ins).to_string();
     let args = xa_air_inst_args(ins);
     let ds = xa_air_inst_dsts(ins);
-    let d0_ty = (if pairp(ds) { xa_air_v_dst_type(head(ds)) } else { None });
+    let d0_ty = (if pairp(ds) { xa_air_v_param_type(head(ds)) } else { None });
     let has_ty = (pairp(args) && al_eq(xa_air_v_op_tag(head(args)), sym("imm-type")));
     let rem = (if al_truthy(&(has_ty)) { tail(args) } else { args });
     if (!((opstr.len() > 2) && (al_at(opstr, 0) == 118) && (al_at(opstr, 1) == 46))) {
@@ -2257,7 +2257,7 @@ pub fn xa_be_x64_vsf_cand(ins: Val, valtbl: Val) -> Val {
     if (!(((op == "l.add") || (op == "l.sub")) &&
         pairp(dsts) &&
         tail(dsts).is_none() &&
-        (xa_air_v_dst_type(head(dsts)).to_string() == "i64") &&
+        (xa_air_v_param_type(head(dsts)).to_string() == "i64") &&
         pairp(a) &&
         pairp(tail(a)) &&
         tail(tail(a)).is_none())) {
@@ -3096,8 +3096,7 @@ pub fn xa_be_x64_lower_isa(ins: Val, dsts: Val, args: Val, loc_map: Val, vmap: V
 }
 
 /// Concatenate a list of raw byte integers into a binary string for `(ascii ...)`.
-// local
-fn xa_md_bytes_loop(bs: Val, acc: Val) -> Val {
+pub fn xa_md_bytes_loop(bs: Val, acc: Val) -> Val {
     if bs.is_none() {
         bytes_concat(reverse(acc))
     } else {
@@ -3134,8 +3133,7 @@ fn xa_md_load_ymm256(acc: Val, ymm: Val, tmp: Val, off: Val, ws: Val) -> Val {
 }
 
 /// Compute optional REX prefix (0 when unnecessary) for two register indices (reg, rm).
-// local
-fn xa_md_rex(reg: Val, rm: Val) -> Val {
+pub fn xa_md_rex(reg: Val, rm: Val) -> Val {
     let r = (if (reg >= 8) { 4 } else { 0 });
     let b = (if (rm >= 8) { 1 } else { 0 });
     if ((r == 0) && (b == 0)) {
@@ -3146,8 +3144,7 @@ fn xa_md_rex(reg: Val, rm: Val) -> Val {
 }
 
 /// Compute register-to-register ModRM byte (`11 reg[2:0] rm[2:0]`).
-// local
-fn xa_md_modrm(reg: Val, rm: Val) -> Val {
+pub fn xa_md_modrm(reg: Val, rm: Val) -> Val {
     (192 + (al_mod(reg, 8) * 8) + al_mod(rm, 8))
 }
 
@@ -3569,7 +3566,7 @@ pub fn xa_be_x64_sha1_hw_ir(lbl: Val, l_lp: Val, l_ret: Val) -> Val {
 // local
 fn xa_be_x64_fpx_cold(ins: Val, ds: Val, ptr: Val, raw: Val, ret: Val) -> Val {
     let op = xa_air_inst_op(ins);
-    let ty = xa_air_v_dst_type(head(ds));
+    let ty = xa_air_v_param_type(head(ds));
     let packed = xa_air_v_vec_type_p(ty);
     let nm = xa_air_fpx_soft_helper(
         op,
@@ -3620,7 +3617,7 @@ fn xa_be_x64_fpx_split(ins: Val, marker: Val, fn_: Val, n: Val, blk: Val, rev: V
     let qp = xa_be_x64_fpx_fresh("w13qp_", tail(q), fn_);
     let n1 = tail(qp);
     let ds = xa_air_inst_dsts(ins);
-    let ty = xa_air_v_dst_type(head(ds));
+    let ty = xa_air_v_param_type(head(ds));
     let ha = vec![vec![head(hv), ty]];
     let ca = vec![vec![head(cv), ty]];
     let src = xa_air_inst_src(ins);
@@ -3720,7 +3717,7 @@ fn xa_be_x64_fpx_lanes(ins: Val, fn_: Val, lane: Val, ety: Val, nb: Val, p: Val,
 // local
 fn xa_be_x64_fpx_scalarize(ins: Val, fn_: Val, n: Val) -> Val {
     let ds = xa_air_inst_dsts(ins);
-    let ty = xa_air_v_dst_type(head(ds));
+    let ty = xa_air_v_param_type(head(ds));
     let ety = (nth(1, ty)).to_string();
     let p = xa_be_x64_fpx_fresh("w13p_", n, fn_);
     let v = vec![sym("var"), head(p)];
@@ -3812,7 +3809,7 @@ fn xa_be_x64_fpx_defs(bs: Val, b: Val, i: Val, defs: Val, mask: Val) -> Val {
 /// Is this SSA operand the result of the canonical AVX2/FMA flag read?
 // local
 fn xa_be_x64_fpx_avx_read_p(a: Val, defs: Val) -> Val {
-    let v = xa_be_x64_fpx_var(a);
+    let v = xa_air_pwf_var(a);
     if v.is_none() {
         None
     } else {
@@ -3836,7 +3833,7 @@ fn xa_be_x64_fpx_avx_read_p(a: Val, defs: Val) -> Val {
 // local
 fn xa_be_x64_fpx_guard_edge(tm: Val, defs: Val) -> Val {
     let a = xa_air_term_args(tm);
-    let v = xa_be_x64_fpx_var(head(a));
+    let v = xa_air_pwf_var(head(a));
     if (v.is_none() || (!(xa_air_term_op(tm) == "br"))) {
         None
     } else {
@@ -3956,7 +3953,7 @@ fn xa_be_x64_fpx_avx2_seed_p(ins: Val) -> Val {
                         let ds = xa_air_inst_dsts(ins);
                         let as_ = xa_air_inst_args(ins);
                         (
-                            (pairp(ds) && (xa_be_x64_fpx_vec_bytes(xa_air_v_dst_type(head(ds))) == 32)) ||
+                            (pairp(ds) && (xa_be_x64_fpx_vec_bytes(xa_air_v_param_type(head(ds))) == 32)) ||
                             (
                                 pairp(as_) &&
                                 (
@@ -4417,7 +4414,7 @@ pub fn xa_be_x64_lower_fma_op(ins: Val, opstr: Val, ctx: Val, st: Val) -> Val {
     xa_be_x64_emit_hw_fma_ex(
         None,
         (opstr == "l.fmsub"),
-        xa_air_v_dst_type(d0).to_string(),
+        xa_air_v_param_type(d0).to_string(),
         d0_xloc,
         head(args),
         nth(1, args),

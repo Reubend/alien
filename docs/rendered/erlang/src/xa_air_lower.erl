@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 238 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 237 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_air_l_fixnum_fits/1, xa_air_l_sym_eq/2, xa_air_l_head_name/1, xa_air_l_join_errs/2, xa_air_l_n_vals/2, xa_air_l_take_n/3, xa_air_l_map_vars/2, xa_air_l_bang_sym_p/1, xa_air_l_kw_free_p/3, xa_air_l_mk_st/4, xa_air_l_st_fn/1, xa_air_l_st_arity/1, xa_air_l_st_retcnt/1, xa_air_l_st_fnsigs/1, xa_air_l_st_datatbl/1, xa_air_l_st_datarev/1, xa_air_l_st_dataid/1, xa_air_l_st_vid/1, xa_air_l_st_bid/1, xa_air_l_st_used/1, xa_air_l_st_bname/1, xa_air_l_st_bparams/1, xa_air_l_st_binsts/1, xa_air_l_st_battrs/1, xa_air_l_st_fblks/1, xa_air_l_st_loophdr/1, xa_air_l_st_adepth/1, xa_air_l_st_cstack/1, xa_air_l_st_rcaps/1, xa_air_l_st_fncaps/1, xa_air_l_st_retguards/1, xa_air_l_st_selftgt/1, xa_air_l_st_self1/1, xa_air_l_st_set_self1/2, xa_air_l_st_pguards/1, xa_air_l_st_pureclop/1, xa_air_l_st_lamid/1, xa_air_l_st_lifted/1, xa_air_l_st_setqnames/1, xa_air_l_st_mutkeys/1, xa_air_l_st_mutvals/1, xa_air_l_st_mutid/1, xa_air_l_st_rootfn/1, xa_air_l_st_fbip/1, xa_air_l_st_with_cold/2, xa_air_l_st_reset_fn/9, xa_air_l_st_set_blk/5, xa_air_l_st_add_fblk/2, xa_air_l_st_set_vid_only/2, xa_air_l_st_set_vid_inst/3, xa_air_l_st_push_inst/2, xa_air_l_st_dbg/1, xa_air_l_st_set_dbg/2, xa_air_l_dbg_ins/2, xa_air_l_st_set_bid/2, xa_air_l_st_set_data/4, xa_air_l_st_set_loophdr/1, xa_air_l_st_set_adepth/2, xa_air_l_st_set_cstack/2, xa_air_l_st_add_cap/2, xa_air_l_st_set_opts/5, xa_air_l_st_set_fbip/2, xa_air_l_st_set_mut/4, xa_air_l_st_mk_lam/12, xa_air_l_st_restore_lam/4, xa_air_l_fresh_val_loop/3, xa_air_l_fresh_val/2, xa_air_l_fresh_vals_loop/4, xa_air_l_fresh_blk/2, xa_air_l_intern_data/5, xa_air_l_small_vec_push/4, xa_air_l_small_sexp_p/3, xa_air_l_caps_attrs/1, xa_air_l_open_blk/4, xa_air_l_emit_inst/2, xa_air_l_close_blk/2, xa_air_l_emit1/5, xa_air_l_emit1_attrs/6, xa_air_l_emit1_facts/6, xa_air_l_mk_dst_specs/2, xa_air_l_emit_mv/6, xa_air_l_emit_0/3, xa_air_l_emit_str_const/2, xa_air_l_emit_nil/1, xa_air_l_emit_t/1, xa_air_l_emit_int/2, xa_air_l_emit_f64/2, xa_air_l_vec_lit_head_p/1, xa_air_l_ml_spine_push/2, xa_air_l_ml_vec_rev/3, xa_air_l_has_vec_lit_loop/1, xa_air_l_ml_push_rev/2, xa_air_l_ml_pop/3, xa_air_l_ml_spine/3, xa_air_l_ml_loop/2, xa_air_l_materialize_vec_lits/1, xa_air_l_emit_pair_data_src/3, xa_air_l_emit_vec_data_src/3, xa_air_l_emit_vec_data/2, xa_air_l_emit_sym/2, xa_air_l_b1_to_val/2, xa_air_l_pad_vals_loop/4, xa_air_l_guard_kind_sym/1, xa_air_l_guard_kind/1, xa_air_l_valid_ssa_nm_p/1, xa_air_l_fresh_param_name/3, xa_air_l_var_sym_str/1, xa_air_l_parse_param/1, xa_air_l_parse_params_collect/3, xa_air_l_finalize_params_loop/6, xa_air_l_parse_params_full/1, xa_air_l_parse_one_cap/1, xa_air_l_parse_cap_list/2, xa_air_l_parse_caps/1, xa_air_l_strip_contracts/1, xa_air_l_ret_count_from_type/1, xa_air_l_ret_guards_list/3, xa_air_l_ret_guards_from_type/1, xa_air_l_let_bind_name/1, xa_air_l_special_form_p/1, xa_air_l_push_all_mode/5, xa_air_l_push_seq_mode/5, xa_air_l_bind_let_names/2, xa_air_l_bind_sym_names/2, xa_air_l_push_let_binds/6, xa_air_l_push_cond_clauses/5, xa_air_l_push_case_clauses/6, xa_air_l_push_thread_nonlast/3, xa_air_l_retcnt_capacity/1, xa_air_l_infer_call_retcnt/3, xa_air_l_infer_call_retcnt_args/4, xa_air_l_infer_retcnt_loop/4, xa_air_l_seed_param_names_set/2, xa_air_l_infer_expr_retcnt/3, xa_air_l_infer_fn_retcnt/3, xa_air_l_fnsigs_to_retmap_defs/2, xa_air_l_call_can_mv_p/4, xa_air_l_call_can_mv_p_args/5, xa_air_l_expr_can_mv_loop/3, xa_air_l_build_mv_cand_set/2, xa_air_l_filter_mv_defs/4, xa_air_l_retcnt_fp_pass/3, xa_air_l_retcnt_fp_loop/3, xa_air_l_apply_retcnt_defs/5, xa_air_l_def_tail/2, xa_air_l_parse_def/1, xa_air_l_resolve_retcnts/2, xa_air_l_std_getor_apply/2, xa_air_l_std_getor_body_p/1, xa_air_l_std_getor_p/2, xa_air_l_std_getor_key/1, xa_air_l_std_getor_call_p/2, xa_air_l_std_getor_mark/3, xa_air_l_exact_mv_loop/5, xa_air_l_exact_cands/3, xa_air_l_exact_fp_pass/5, xa_air_l_exact_fp_loop/5, xa_air_l_scan_top_loop/5, xa_air_l_validate_thread_steps/1, xa_air_l_quote_eval/2, xa_air_l_inline_only_builtin_p/1, xa_air_l_pred_kind/1, xa_air_l_cmp_op/1, xa_air_l_unary_h_op/1, xa_air_l_compound_pair_ops/1, xa_air_l_binary_h_op/1, xa_air_l_ternary_h_op/1, xa_air_l_w13_fp_builtin/1, xa_air_l_rt_builtin_lo/1, xa_air_l_rt_builtin_mid/1, xa_air_l_rt_builtin_hi/1, xa_air_l_rt_builtin/1, xa_air_l_fold_binop_loop/4, xa_air_l_fold_arith_loop/4, xa_air_l_fold_arith/3, xa_air_l_build_list_loop/3, xa_air_l_build_map_loop/3, xa_air_l_check_let_binds/2, xa_air_l_check_mv_vars/2, xa_air_l_lookup_var/2, xa_air_l_bind_lex/4, xa_air_l_bind_parallel_env_st/3, xa_air_l_bind_mv_env_st/4, xa_air_l_mut_blk_args_keys/3, xa_air_l_mut_blk_args/1, xa_air_l_put_mut_params/3, xa_air_l_open_blk_mut/4, xa_air_l_jump_term/3, xa_air_l_br_term/4, xa_air_l_sacc_copy/3, xa_air_l_apply_refine/4, xa_air_l_apply_pguards_loop/4, xa_air_l_emit_br_plain/3, xa_air_l_emit_plain_vec_guard_br/4, xa_air_l_guard_ok_blk/3, xa_air_l_guard_fail_blk/3, xa_air_l_finish_guard_blks/4, xa_air_l_emit_tup_retguard/5, xa_air_l_emit_tvec_retguard/6, xa_air_l_emit_adt_retguard/6, xa_air_l_emit_struct_retguard/5, xa_air_l_emit_one_retguard_nonopt/3, xa_air_l_gk_symlit_p/1, xa_air_l_emit_symlit_retguard/5, xa_air_l_gk_rec_p/1, xa_air_l_emit_rec_retguard/5, xa_air_l_gk_or_p/1, xa_air_l_gk_int_p/1, xa_air_l_gk_expand/1, xa_air_l_int_kind_p/1, xa_air_l_gk_head_p/1, xa_air_l_gk_opt_inner/1, xa_air_l_kind_testable_p/1, xa_air_l_emit_guard_jump/3, xa_air_l_emit_kind_test_br/5, xa_air_l_emit_opt_test_br/5, xa_air_l_emit_guard_test_br/5, xa_air_l_emit_or_members_br/5, xa_air_l_emit_int_retguard/2, xa_air_l_emit_or_retguard/3, xa_air_l_emit_one_retguard/3, xa_air_l_emit_pvec_retguard/4, xa_air_l_apply_retguards_loop/4, xa_air_l_tail_retguard_kind/1, xa_air_l_result_count/1, xa_air_l_emit_catch_exit/3, xa_air_l_finish_val/4, xa_air_l_ret_guards_covered_p/2]).
+-export([xa_air_l_fixnum_fits/1, xa_air_l_sym_eq/2, xa_air_l_head_name/1, xa_air_l_join_errs/2, xa_air_l_n_vals/2, xa_air_l_take_n/3, xa_air_l_map_vars/2, xa_air_l_bang_sym_p/1, xa_air_l_kw_free_p/3, xa_air_l_mk_st/4, xa_air_l_st_fn/1, xa_air_l_st_arity/1, xa_air_l_st_retcnt/1, xa_air_l_st_fnsigs/1, xa_air_l_st_datatbl/1, xa_air_l_st_datarev/1, xa_air_l_st_dataid/1, xa_air_l_st_vid/1, xa_air_l_st_bid/1, xa_air_l_st_used/1, xa_air_l_st_bname/1, xa_air_l_st_bparams/1, xa_air_l_st_binsts/1, xa_air_l_st_battrs/1, xa_air_l_st_fblks/1, xa_air_l_st_loophdr/1, xa_air_l_st_adepth/1, xa_air_l_st_cstack/1, xa_air_l_st_rcaps/1, xa_air_l_st_fncaps/1, xa_air_l_st_retguards/1, xa_air_l_st_selftgt/1, xa_air_l_st_self1/1, xa_air_l_st_set_self1/2, xa_air_l_st_pguards/1, xa_air_l_st_pureclop/1, xa_air_l_st_lamid/1, xa_air_l_st_lifted/1, xa_air_l_st_setqnames/1, xa_air_l_st_mutkeys/1, xa_air_l_st_mutvals/1, xa_air_l_st_mutid/1, xa_air_l_st_rootfn/1, xa_air_l_st_fbip/1, xa_air_l_st_with_cold/2, xa_air_l_st_reset_fn/9, xa_air_l_st_set_blk/5, xa_air_l_st_add_fblk/2, xa_air_l_st_set_vid_only/2, xa_air_l_st_set_vid_inst/3, xa_air_l_st_push_inst/2, xa_air_l_st_dbg/1, xa_air_l_st_set_dbg/2, xa_air_l_dbg_ins/2, xa_air_l_st_set_bid/2, xa_air_l_st_set_data/4, xa_air_l_st_set_loophdr/1, xa_air_l_st_set_adepth/2, xa_air_l_st_set_cstack/2, xa_air_l_st_add_cap/2, xa_air_l_st_set_opts/5, xa_air_l_st_set_fbip/2, xa_air_l_st_set_mut/4, xa_air_l_st_mk_lam/12, xa_air_l_st_restore_lam/4, xa_air_l_fresh_val_loop/3, xa_air_l_fresh_val/2, xa_air_l_fresh_vals_loop/4, xa_air_l_fresh_blk/2, xa_air_l_intern_data/5, xa_air_l_small_vec_push/4, xa_air_l_small_sexp_p/3, xa_air_l_caps_attrs/1, xa_air_l_open_blk/4, xa_air_l_emit_inst/2, xa_air_l_close_blk/2, xa_air_l_emit1/5, xa_air_l_emit1_attrs/6, xa_air_l_emit1_facts/6, xa_air_l_mk_dst_specs/2, xa_air_l_emit_mv/6, xa_air_l_emit_0/3, xa_air_l_emit_str_const/2, xa_air_l_emit_nil/1, xa_air_l_emit_t/1, xa_air_l_emit_int/2, xa_air_l_emit_f64/2, xa_air_l_vec_lit_head_p/1, xa_air_l_ml_spine_push/2, xa_air_l_ml_vec_rev/3, xa_air_l_has_vec_lit_loop/1, xa_air_l_ml_push_rev/2, xa_air_l_ml_pop/3, xa_air_l_ml_spine/3, xa_air_l_ml_loop/2, xa_air_l_materialize_vec_lits/1, xa_air_l_emit_pair_data_src/3, xa_air_l_emit_vec_data_src/3, xa_air_l_emit_vec_data/2, xa_air_l_emit_sym/2, xa_air_l_b1_to_val/2, xa_air_l_pad_vals_loop/4, xa_air_l_guard_kind_sym/1, xa_air_l_guard_kind/1, xa_air_l_valid_ssa_nm_p/1, xa_air_l_fresh_param_name/3, xa_air_l_var_sym_str/1, xa_air_l_parse_param/1, xa_air_l_parse_params_collect/3, xa_air_l_finalize_params_loop/6, xa_air_l_parse_params_full/1, xa_air_l_parse_one_cap/1, xa_air_l_parse_cap_list/2, xa_air_l_parse_caps/1, xa_air_l_strip_contracts/1, xa_air_l_ret_count_from_type/1, xa_air_l_ret_guards_list/3, xa_air_l_ret_guards_from_type/1, xa_air_l_let_bind_name/1, xa_air_l_special_form_p/1, xa_air_l_push_all_mode/5, xa_air_l_push_seq_mode/5, xa_air_l_bind_let_names/2, xa_air_l_bind_sym_names/2, xa_air_l_push_let_binds/6, xa_air_l_push_cond_clauses/5, xa_air_l_push_case_clauses/6, xa_air_l_push_thread_nonlast/3, xa_air_l_retcnt_capacity/1, xa_air_l_infer_call_retcnt/3, xa_air_l_infer_call_retcnt_args/4, xa_air_l_infer_retcnt_loop/4, xa_air_l_seed_param_names_set/2, xa_air_l_infer_expr_retcnt/3, xa_air_l_infer_fn_retcnt/3, xa_air_l_fnsigs_to_retmap_defs/2, xa_air_l_call_can_mv_p/4, xa_air_l_call_can_mv_p_args/5, xa_air_l_expr_can_mv_loop/3, xa_air_l_build_mv_cand_set/2, xa_air_l_last_car/1, xa_air_l_filter_mv_defs/4, xa_air_l_retcnt_fp_pass/3, xa_air_l_retcnt_fp_loop/3, xa_air_l_apply_retcnt_defs/5, xa_air_l_def_tail/2, xa_air_l_parse_def/1, xa_air_l_resolve_retcnts/2, xa_air_l_std_getor_apply/2, xa_air_l_std_getor_body_p/1, xa_air_l_std_getor_p/2, xa_air_l_std_getor_key/1, xa_air_l_std_getor_call_p/2, xa_air_l_std_getor_mark/3, xa_air_l_exact_mv_loop/5, xa_air_l_exact_cands/3, xa_air_l_exact_fp_pass/5, xa_air_l_exact_fp_loop/5, xa_air_l_scan_top_loop/5, xa_air_l_validate_thread_steps/1, xa_air_l_quote_eval/2, xa_air_l_inline_only_builtin_p/1, xa_air_l_pred_kind/1, xa_air_l_cmp_op/1, xa_air_l_unary_h_op/1, xa_air_l_compound_pair_ops/1, xa_air_l_binary_h_op/1, xa_air_l_ternary_h_op/1, xa_air_l_w13_fp_builtin/1, xa_air_l_rt_builtin_lo/1, xa_air_l_rt_builtin_mid/1, xa_air_l_rt_builtin_hi/1, xa_air_l_rt_builtin/1, xa_air_l_fold_binop_loop/4, xa_air_l_fold_arith_loop/4, xa_air_l_fold_arith/3, xa_air_l_build_list_loop/3, xa_air_l_build_map_loop/3, xa_air_l_check_let_binds/2, xa_air_l_check_mv_vars/2, xa_air_l_lookup_var/2, xa_air_l_bind_lex/4, xa_air_l_bind_parallel_env_st/3, xa_air_l_bind_mv_env_st/4, xa_air_l_mut_blk_args_keys/3, xa_air_l_mut_blk_args/1, xa_air_l_put_mut_params/3, xa_air_l_open_blk_mut/4, xa_air_l_jump_term/3, xa_air_l_br_term/4, xa_air_l_sacc_copy/3, xa_air_l_apply_refine/4, xa_air_l_apply_pguards_loop/4, xa_air_l_emit_br_plain/3, xa_air_l_emit_plain_vec_guard_br/4, xa_air_l_guard_ok_blk/3, xa_air_l_finish_guard_blks/4, xa_air_l_emit_tup_retguard/5, xa_air_l_emit_tvec_retguard/6, xa_air_l_emit_adt_retguard/6, xa_air_l_emit_struct_retguard/5, xa_air_l_emit_one_retguard_nonopt/3, xa_air_l_gk_symlit_p/1, xa_air_l_emit_symlit_retguard/5, xa_air_l_gk_rec_p/1, xa_air_l_emit_rec_retguard/5, xa_air_l_gk_or_p/1, xa_air_l_gk_int_p/1, xa_air_l_gk_expand/1, xa_air_l_int_kind_p/1, xa_air_l_gk_head_p/1, xa_air_l_gk_opt_inner/1, xa_air_l_kind_testable_p/1, xa_air_l_emit_guard_jump/3, xa_air_l_emit_kind_test_br/5, xa_air_l_emit_opt_test_br/5, xa_air_l_emit_guard_test_br/5, xa_air_l_emit_or_members_br/5, xa_air_l_emit_int_retguard/2, xa_air_l_emit_or_retguard/3, xa_air_l_emit_one_retguard/3, xa_air_l_emit_pvec_retguard/4, xa_air_l_apply_retguards_loop/4, xa_air_l_tail_retguard_kind/1, xa_air_l_result_count/1, xa_air_l_emit_catch_exit/3, xa_air_l_finish_val/4, xa_air_l_ret_guards_covered_p/2]).
 -export_type([xa_air_l_str_list/0, xa_air_l_sym_list/0, xa_air_l_str_pair/0, xa_air_l_str_map/0, xa_air_l_str_set/0, xa_air_l_eff_map/0]).
 
 %% List of SSA variable names, diagnostic messages, or reserved identifier strings.
@@ -2658,7 +2658,6 @@ xa_air_l_build_mv_cand_set(Defs, Acc) ->
     end.
 
 %% Last proper element of non-empty list `xs` without reversing.
-% local
 xa_air_l_last_car(Xs) ->
     case al_pairp(al_cdr(Xs)) of
         true -> xa_air_l_last_car(al_cdr(Xs));
@@ -4592,13 +4591,6 @@ xa_air_l_guard_ok_blk(Pfx, Bok0, St) ->
         false -> al_cons(Bok0, St)
     end.
 
-%% Mint a guard's failure block: the caller's next-member block for a union member, else a private trap block.
-xa_air_l_guard_fail_blk(Pfx, Bfail, St) ->
-    case (Bfail =:= nil orelse Bfail =:= []) of
-        true -> xa_air_l_fresh_blk(Pfx, St);
-        false -> al_cons(Bfail, St)
-    end.
-
 %% Close a guard emitted in trapping mode by raising `Type error` on the cold failure block and opening the
 %% success block; a union member (non-nil `bfail`) leaves both blocks to the chain that owns them.
 xa_air_l_finish_guard_blks(Bok, Btr, Bfail, St) ->
@@ -4617,7 +4609,7 @@ xa_air_l_finish_guard_blks(Bok, Btr, Bfail, St) ->
 xa_air_l_emit_tup_retguard(V, N, Bok0, Bfail, St) ->
     Bl = xa_air_l_fresh_blk("tgl_", St),
     Okr = xa_air_l_guard_ok_blk("tgok_", Bok0, al_cdr(Bl)),
-    Trr = xa_air_l_guard_fail_blk("tgtr_", Bfail, al_cdr(Okr)),
+    Trr = xa_air_l_guard_ok_blk("tgtr_", Bfail, al_cdr(Okr)),
     Bok = al_car(Okr),
     Btr = al_car(Trr),
     case (N =:= nil orelse N =:= []) of
@@ -4649,7 +4641,7 @@ xa_air_l_emit_tup_retguard(V, N, Bok0, Bfail, St) ->
 xa_air_l_emit_tvec_retguard(V, Kind, N, Bok0, Bfail, St) ->
     Bl = xa_air_l_fresh_blk("tvl_", St),
     Okr = xa_air_l_guard_ok_blk("tvok_", Bok0, al_cdr(Bl)),
-    Trr = xa_air_l_guard_fail_blk("tvtr_", Bfail, al_cdr(Okr)),
+    Trr = xa_air_l_guard_ok_blk("tvtr_", Bfail, al_cdr(Okr)),
     Bok = al_car(Okr),
     Btr = al_car(Trr),
     Kr = xa_air_l_emit1("tvk", "b1", "h.is", [['imm-kind', Kind], [var, V]], al_cdr(Trr)),
@@ -4676,7 +4668,7 @@ xa_air_l_emit_adt_retguard(V, Base, Nvars, Bok0, Bfail, St) ->
     Blo = xa_air_l_fresh_blk("aglo_", al_cdr(Bt)),
     Bhi = xa_air_l_fresh_blk("aghi_", al_cdr(Blo)),
     Okr = xa_air_l_guard_ok_blk("agok_", Bok0, al_cdr(Bhi)),
-    Trr = xa_air_l_guard_fail_blk("agtr_", Bfail, al_cdr(Okr)),
+    Trr = xa_air_l_guard_ok_blk("agtr_", Bfail, al_cdr(Okr)),
     Bok = al_car(Okr),
     Btr = al_car(Trr),
     St1 = xa_air_l_emit_plain_vec_guard_br(V, al_car(Bl), Btr, al_cdr(Trr)),
@@ -4731,7 +4723,7 @@ xa_air_l_emit_struct_retguard(V, Gk, Bok0, Bfail, St) ->
     Bl = xa_air_l_fresh_blk("sgl_", St),
     Bt = xa_air_l_fresh_blk("sgt_", al_cdr(Bl)),
     Okr = xa_air_l_guard_ok_blk("sgok_", Bok0, al_cdr(Bt)),
-    Trr = xa_air_l_guard_fail_blk("sgtr_", Bfail, al_cdr(Okr)),
+    Trr = xa_air_l_guard_ok_blk("sgtr_", Bfail, al_cdr(Okr)),
     Bok = al_car(Okr),
     Btr = al_car(Trr),
     St1 = case al_truthy(IsBoxed) of
@@ -4848,7 +4840,7 @@ xa_air_l_gk_symlit_p(Gk) ->
 %% is one member of a `(or ...)` union guard.
 xa_air_l_emit_symlit_retguard(V, Nm, Bok0, Bfail, St) ->
     Okr = xa_air_l_guard_ok_blk("ylok_", Bok0, St),
-    Trr = xa_air_l_guard_fail_blk("yltr_", Bfail, al_cdr(Okr)),
+    Trr = xa_air_l_guard_ok_blk("yltr_", Bfail, al_cdr(Okr)),
     Bok = al_car(Okr),
     Btr = al_car(Trr),
     Sr = xa_air_l_emit_sym(Nm, al_cdr(Trr)),
@@ -4872,7 +4864,7 @@ xa_air_l_gk_rec_p(Gk) ->
 %% guard and name the chain's blocks inside a `(or ...)` / `(opt ...)` guard.
 xa_air_l_emit_rec_retguard(V, Pname, Bok0, Bfail, St) ->
     Okr = xa_air_l_guard_ok_blk("rcok_", Bok0, St),
-    Trr = xa_air_l_guard_fail_blk("rctr_", Bfail, al_cdr(Okr)),
+    Trr = xa_air_l_guard_ok_blk("rctr_", Bfail, al_cdr(Okr)),
     Bok = al_car(Okr),
     Btr = al_car(Trr),
     Cr = xa_air_l_emit1("rcc", "val", "call", [['imm-sym', Pname], [var, V]], al_cdr(Trr)),
@@ -5125,7 +5117,7 @@ xa_air_l_emit_pvec_retguard(V, Bok0, Bfail, St) ->
     Brv = xa_air_l_fresh_blk("pvrv_", al_cdr(Br)),
     Brvl = xa_air_l_fresh_blk("pvrvl_", al_cdr(Brv)),
     Okr = xa_air_l_guard_ok_blk("pvok_", Bok0, al_cdr(Brvl)),
-    Trr = xa_air_l_guard_fail_blk("pvtr_", Bfail, al_cdr(Okr)),
+    Trr = xa_air_l_guard_ok_blk("pvtr_", Bfail, al_cdr(Okr)),
     Bok = al_car(Okr),
     Btr = al_car(Trr),
     St1 = xa_air_l_emit_plain_vec_guard_br(V, al_car(Bl), Btr, al_cdr(Trr)),

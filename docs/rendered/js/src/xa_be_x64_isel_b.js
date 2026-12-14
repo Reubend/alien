@@ -273,7 +273,7 @@ function xaBeX64ImmSeedInsts(insts, i, n, nmM) {
     const m1 = (
       (pairp(ds) &&
         (tail(ds) === null) &&
-        al_equal(al_str(xaAirVDstType(head(ds))), "val") &&
+        al_equal(al_str(xaAirVParamType(head(ds))), "val") &&
         al_truthy(xaBeX64InstImmValP(ins)))
         ? mapPut(nmM, xaAirVDstName(head(ds)), true)
         : nmM

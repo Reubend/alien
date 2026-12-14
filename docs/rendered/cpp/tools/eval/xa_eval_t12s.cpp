@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 119 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 122 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -491,13 +491,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   if constexpr (requires { xs.rbegin(); xs.rend(); } && !std::is_same_v<D, std::string>) return D(xs.rbegin(), xs.rend());
   else return AlVal(xs);
 }
-template <typename C> inline std::string al_string_join(const C& xs, const std::string& sep) {
-  if constexpr (requires { xs.begin(); xs.end(); } && !std::is_same_v<std::decay_t<C>, std::string>) {
-    std::string out; bool first = true;
-    for (const auto& s : xs) { if (!first) out += sep; first = false; out += al_str(s); }
-    return out;
-  } else { (void)xs; (void)sep; return {}; }
-}
 inline std::string al_string_downcase(std::string s) {
   for (char& c : s) { if (c >= 'A' && c <= 'Z') c = static_cast<char>(c + 32); }
   return s;
@@ -511,7 +504,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 [[nodiscard]] AlVal xae_t12s_ety_app(auto et, auto hd, auto smap, auto tpset);
 [[nodiscard]] AlVal xae_t12s_resolve(auto te, auto smap, auto tpset, int64_t depth);
 [[nodiscard]] AlVal xae_t12s_resolve_all(auto xs, auto smap, auto tpset, auto acc);
-[[nodiscard]] std::string xae_t12s_fmt(auto t0);
+[[nodiscard]] bool xae_t12s_pure_eff_p(auto x);
 [[nodiscard]] std::string xae_t12s_syms_join(auto ms, std::string acc);
 [[nodiscard]] bool xae_t12s_ret_contract_p(auto rt);
 [[nodiscard]] AlVal xae_t12s_count_variants(auto vs, auto acc);
@@ -686,7 +679,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
   } else if (al_equal(hd, "vec") && (n == int64_t{2})) {
     return xae_t12s_vn_sty(
       "vec",
-      xae_t12s_fmt(al_head(args)),
+      al_cons(al_sym("raw"), al_head(args)),
       al_head(al_tail(args)),
       tpset,
       xae_t12s_ety_sty(al_head(args), smap, tpset)
@@ -694,7 +687,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
   } else if (al_equal(hd, "vec") && (n == int64_t{1})) {
     return std::vector<AlVal>{
       al_sym("bare"),
-      al_cat("(vec ", xae_t12s_fmt(al_head(args)), ")"),
+      al_cons(al_sym("vec"), al_head(args)),
       "vec",
       xae_t12s_ety_sty(al_head(args), smap, tpset),
     };
@@ -802,19 +795,74 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
   return xae_t12s_ety_sty(texpr, smap, tpset);
 }
 
-/// Collect formatted type expressions in O(N) time for `xae-t12s-fmt-list`.
+/// Tail-recursively push reversed elements of XS onto STK with space separators for O(N) O(1)-stack formatting.
 // local
-[[nodiscard]] AlVal xae_t12s_fmt_parts(auto xs, auto acc) {
-  if (!al_is_pair(xs)) {
-    return al_reverse(acc);
+[[nodiscard]] AlVal xae_t12s_fmt_push_rev(auto rxs, auto stk) {
+  if (!al_is_pair(rxs)) {
+    return stk;
   } else {
-    return xae_t12s_fmt_parts(al_tail(xs), al_cons(xae_t12s_fmt(al_head(xs)), acc));
+    const auto s1 = al_cons(al_cons(int64_t{1}, al_head(rxs)), stk);
+    const auto s2 = al_if(al_is_pair(al_tail(rxs)), [&]() { return al_cons(al_cons(int64_t{0}, " "), s1); }, [&]() { return s1; });
+    return xae_t12s_fmt_push_rev(al_tail(rxs), s2);
+  }
+}
+
+/// Iterative O(N) chunk builder for `xae-t12s-fmt`: work items are `(0 . literal-str)` or `(1 . type-expr)`.
+// local
+[[nodiscard]] std::string xae_t12s_fmt_work(auto stk, auto acc) {
+  if (!al_is_pair(stk)) {
+    return al_bytes_concat(al_reverse(acc));
+  } else {
+    const auto item = al_head(stk);
+    const auto rem = al_tail(stk);
+    if (al_head(item) == int64_t{0}) {
+      return xae_t12s_fmt_work(rem, al_cons(al_tail(item), acc));
+    } else {
+      const auto t0 = al_tail(item);
+      if (al_truthy(xae_t12_quote_type_p(t0))) {
+        return xae_t12s_fmt_work(
+          rem,
+          al_cons(al_string_downcase(xae_format_sexp(al_head(al_tail(t0)))), al_cons("'", acc))
+        );
+      } else if (al_is_sym(t0)) {
+        const auto s = [&]() -> AlVal {
+          if (al_is_null(t0)) {
+            return "nil";
+          } else {
+            const auto d = al_string_downcase(al_str(t0));
+            if (al_equal(d, "!pure")) {
+              return "()";
+            } else {
+              return d;
+            }
+          }
+        }();
+        return xae_t12s_fmt_work(rem, al_cons(s, acc));
+      } else if (!(al_is_pair(t0) && al_truthy(xae_case_proper_p(t0)))) {
+        return xae_t12s_fmt_work(rem, al_cons(al_string_downcase(xae_format_sexp(t0)), acc));
+      } else if (al_equal(xae_t12s_hd(t0), "fn") &&
+        (xae_proper_list_len_loop(t0, int64_t{0}) == int64_t{4}) &&
+        xae_t12s_pure_eff_p(al_nth(int64_t{3}, t0))) {
+        return xae_t12s_fmt_work(
+          xae_t12s_fmt_push_rev(
+            al_list(al_nth(int64_t{2}, t0), al_head(al_tail(t0)), al_head(t0)),
+            al_cons(al_cons(int64_t{0}, ")"), rem)
+          ),
+          al_cons("(", acc)
+        );
+      } else {
+        return xae_t12s_fmt_work(
+          xae_t12s_fmt_push_rev(al_reverse(t0), al_cons(al_cons(int64_t{0}, ")"), rem)),
+          al_cons("(", acc)
+        );
+      }
+    }
   }
 }
 
 /// Space-separated display of a list of type expressions.
 [[nodiscard]] std::string xae_t12s_fmt_list(auto xs, std::string acc) {
-  const auto joined = al_string_join(xae_t12s_fmt_parts(xs, nullptr), " ");
+  const auto joined = xae_t12s_fmt_work(xae_t12s_fmt_push_rev(al_reverse(xs), nullptr), nullptr);
   if (al_equal(acc, "")) {
     return joined;
   } else if (al_equal(joined, "")) {
@@ -832,30 +880,28 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 /// Compiler-style display of a type expression: lowercase names, `'s` singletons, `()` for a `!pure` effect
 /// argument and no effect clause on a pure `fn` type, so diagnostics read like the compiler's.
 [[nodiscard]] std::string xae_t12s_fmt(auto t0) {
-  if (al_truthy(xae_t12_quote_type_p(t0))) {
-    return al_cat("'", al_string_downcase(xae_format_sexp(al_head(al_tail(t0)))));
-  } else if (al_is_sym(t0)) {
-    if (al_is_null(t0)) {
-      return "nil";
-    } else {
-      const auto s = al_string_downcase(al_str(t0));
-      if (al_equal(s, "!pure")) {
-        return "()";
-      } else {
-        return s;
-      }
-    }
-  } else if (!(al_is_pair(t0) && al_truthy(xae_case_proper_p(t0)))) {
-    return al_string_downcase(xae_format_sexp(t0));
-  } else if (al_equal(xae_t12s_hd(t0), "fn") &&
-    (xae_proper_list_len_loop(t0, int64_t{0}) == int64_t{4}) &&
-    xae_t12s_pure_eff_p(al_nth(int64_t{3}, t0))) {
-    return al_cat("(", xae_t12s_fmt_list(
-      al_list(al_head(t0), al_head(al_tail(t0)), al_nth(int64_t{2}, t0)),
-      ""
-    ), ")");
+  return xae_t12s_fmt_work(al_list(al_cons(int64_t{1}, t0)), nullptr);
+}
+
+/// Lazily format a `'bare` display slot (string or deferred `(vec . elem-ast)`).
+// local
+[[nodiscard]] std::string xae_t12s_bare_disp(auto d) {
+  if (al_is_str(d)) {
+    return al_narrow<std::string>(d);
   } else {
-    return al_cat("(", xae_t12s_fmt_list(t0, ""), ")");
+    return al_cat("(vec ", xae_t12s_fmt(al_tail(d)), ")");
+  }
+}
+
+/// Lazily format a `'vn` element display slot (nil, string, or deferred `(raw . elem-ast)`).
+// local
+[[nodiscard]] AlVal xae_t12s_vn_edisp(auto d) {
+  if (al_is_null(d)) {
+    return nullptr;
+  } else if (al_is_str(d)) {
+    return d;
+  } else {
+    return xae_t12s_fmt(al_tail(d));
   }
 }
 
@@ -872,10 +918,11 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 
 /// Display of a length-indexed vector type with an explicit length slot.
 [[nodiscard]] std::string xae_t12s_vn_disp(auto s, auto l) {
-  if (al_is_null(al_at_c<2>(s))) {
+  const auto ed = xae_t12s_vn_edisp(al_at_c<2>(s));
+  if (al_is_null(ed)) {
     return al_cat("(", al_at_c<1>(s), " ", xae_t12s_len_disp(l), ")");
   } else {
-    return al_cat("(", al_at_c<1>(s), " ", al_at_c<2>(s), " ", xae_t12s_len_disp(l), ")");
+    return al_cat("(", al_at_c<1>(s), " ", ed, " ", xae_t12s_len_disp(l), ")");
   }
 }
 
@@ -917,7 +964,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
   } else if (al_eq(tg, al_sym("vn"))) {
     return xae_t12s_vn_disp(s, al_at_c<3>(s));
   } else if (al_eq(tg, al_sym("bare"))) {
-    return al_at_c<1>(s);
+    return xae_t12s_bare_disp(al_at_c<1>(s));
   } else if (al_eq(tg, al_sym("pid"))) {
     return al_cat("(pid ", xae_t12s_disp(al_at_c<1>(s)), ")");
   } else if (al_eq(tg, al_sym("lst"))) {
@@ -949,6 +996,11 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
   if (al_is_null(ta) || al_is_null(tb)) {
     return nullptr;
   } else if (al_equal(a, b)) {
+    return a;
+  } else if (al_eq(ta, al_sym("bare")) &&
+    al_eq(tb, al_sym("bare")) &&
+    al_equal(al_at_c<2>(a), al_at_c<2>(b)) &&
+    al_equal(xae_t12s_bare_disp(al_at_c<1>(a)), xae_t12s_bare_disp(al_at_c<1>(b)))) {
     return a;
   } else if (al_eq(ta, al_sym("syms")) && al_eq(tb, al_sym("syms"))) {
     return std::vector<AlVal>{
@@ -1006,7 +1058,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
     return std::make_tuple(al_cat("expected ", xae_t12s_vn_disp(
       p,
       al_if(al_is_str(pl), [&]() { return al_get(binds, pl); }, [&]() { return pl; })
-    ), ", got ", al_at_c<1>(s)), binds);
+    ), ", got ", xae_t12s_bare_disp(al_at_c<1>(s))), binds);
   } else if (al_eq(tg, al_sym("vn")) && al_equal(al_at_c<1>(s), al_at_c<1>(p))) {
     const auto cur = al_if(al_is_str(pl), [&]() { return al_get(binds, pl); }, [&]() { return pl; });
     const auto sl = al_at_c<3>(s);
@@ -1037,7 +1089,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
   } else if (!(al_eq(tr, al_sym("vn")))) {
     return nullptr;
   } else if (al_eq(ts, al_sym("bare")) && al_equal(al_at_c<2>(s), al_at_c<1>(r))) {
-    return al_cat("expected ", xae_t12s_disp(r), ", got ", al_at_c<1>(s));
+    return al_cat("expected ", xae_t12s_disp(r), ", got ", xae_t12s_bare_disp(al_at_c<1>(s)));
   } else if (al_eq(ts, al_sym("vn")) &&
     al_equal(al_at_c<1>(s), al_at_c<1>(r)) &&
     (!(al_equal(al_at_c<3>(s), al_at_c<3>(r))))) {

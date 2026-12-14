@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 166 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 164 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
@@ -2837,8 +2837,7 @@ pub fn xa_be_x64_post_peep_raw(ir: Val) -> Val {
 }
 
 /// True when no block in `blks` forwards multi-value returns via tailcall or `h.catch-ret`.
-// local
-fn xa_be_x64_no_mv_fwd_blks_p(blks: Val, i: Val, n: Val) -> Val {
+pub fn xa_be_x64_no_mv_fwd_blks_p(blks: Val, i: Val, n: Val) -> Val {
     if (i >= n) {
         true
     } else {
@@ -3777,16 +3776,6 @@ fn xa_be_x64_avx_alloc_map(ks: Val, nxt: Val, m: Val) -> Val {
     }
 }
 
-/// Extract IV register numbers from `ivs` alist.
-// local
-fn xa_be_x64_avx_iv_regs(ivs: Val, acc: Val) -> Val {
-    if ivs.is_none() {
-        reverse(acc)
-    } else {
-        xa_be_x64_avx_iv_regs(tail(ivs), cons(head(head(ivs)), acc))
-    }
-}
-
 /// Assign pinned YMM registers (starting at `ymm2`, keeping `ymm0`/`ymm1` always free) for `nv` (`1` or `2`) 4-lane groups.
 /// Returns a 10-slot vec: `0:inv-ys 1:mhi-m 2:ones-y 3:zero-y 4:delta-m 5:iv0 6:iv1 7:acc0 8:acc1 9:free`.
 // local
@@ -3805,7 +3794,7 @@ fn xa_be_x64_avx_alloc_pins(plan: Val, info: Val, nv: i64) -> Val {
     let n1 = (if al_truthy(&(ones_p)) { al_wrap((n0 + 1)) } else { n0 });
     let zero_y = (if al_truthy(&(zero_p)) { n1 } else { -1 });
     let n2 = (if al_truthy(&(zero_p)) { al_wrap((n1 + 1)) } else { n1 });
-    let rd = xa_be_x64_avx_alloc_map(xa_be_x64_avx_iv_regs(ivs, None), n2, HashMap::new());
+    let rd = xa_be_x64_avx_alloc_map(xa_air_wproof_term_idxs(ivs, None), n2, HashMap::new());
     let ri0 = xa_be_x64_avx_alloc_seq(iv_vecs, nth(1, rd), None);
     let ri1 = if (nv == 2) {
         xa_be_x64_avx_alloc_seq(iv_vecs, nth(1, ri0), None)
@@ -4669,16 +4658,6 @@ fn xa_be_x64_avx_count_iv_nodes(tdag: Val, i: Val, n: Val, acc: Val) -> Val {
     }
 }
 
-/// Compute bitmask of all GPRs in list `rs`.
-// local
-fn xa_be_x64_avx_reg_list_mask(rs: Val, m: Val) -> Val {
-    if rs.is_none() {
-        m
-    } else {
-        xa_be_x64_avx_reg_list_mask(tail(rs), (m | al_wrap((1 << (head(rs) & 63)))))
-    }
-}
-
 /// Emit a pair of zero-mov Mode-1 scalar lanes `(r0, stp0)` and `(r1, stp1)`; when `a1 < 0` and both results land in
 /// `r0`/`r1`, tree-fold `(r1 rop r0)` then `(a0 rop r1)` to halve the `a0` dependency chain with zero extra GPRs/insns.
 // local
@@ -4796,7 +4775,7 @@ fn xa_be_x64_avx_try_hyb_pp(l_hdr: Val, latch: Val, plan: Val, info: Val, orig_r
             let st12 = nth(3, free_gs);
             let rest_gs = tail(tail(tail(tail(free_gs))));
             let need_st = al_wrap((3 - xa_list_len(rest_gs)));
-            let fb = (forbid_st | xa_be_x64_avx_reg_list_mask(free_gs, 0));
+            let fb = (forbid_st | xa_air_ra_idx_list_mask(free_gs, 0));
             let sr = if (need_st > 0) {
                 xa_be_x64_avx_stash_gprs(vec![7, 8, 9, 10, 11, 0, 1, 2, 6], fb, pins[9], need_st, None)
             } else {
@@ -4804,7 +4783,7 @@ fn xa_be_x64_avx_try_hyb_pp(l_hdr: Val, latch: Val, plan: Val, info: Val, orig_r
             };
             let stashes = nth(0, sr);
             let fys = nth(1, sr);
-            let pool = xa_append_fast(rest_gs, xa_be_x64_avx_iv_regs(stashes, None));
+            let pool = xa_append_fast(rest_gs, xa_air_wproof_term_idxs(stashes, None));
             if (xa_list_len(pool) < 2) {
                 None
             } else {
@@ -4945,7 +4924,7 @@ fn xa_be_x64_avx_try_hyb_heavy_nv(l_hdr: Val, latch: Val, plan: Val, info: Val, 
             let st2 = nth(1, free_gs);
             let rest_gs = tail(tail(free_gs));
             let need_st = al_wrap((4 - xa_list_len(rest_gs)));
-            let fb = (forbid_st | xa_be_x64_avx_reg_list_mask(free_gs, 0));
+            let fb = (forbid_st | xa_air_ra_idx_list_mask(free_gs, 0));
             let sr = if (need_st > 0) {
                 xa_be_x64_avx_stash_gprs(vec![10, 8, 9, 11, 0, 1, 2, 6, 7], fb, pins[9], need_st, None)
             } else {
@@ -4953,7 +4932,7 @@ fn xa_be_x64_avx_try_hyb_heavy_nv(l_hdr: Val, latch: Val, plan: Val, info: Val, 
             };
             let stashes = nth(0, sr);
             let fys = nth(1, sr);
-            let pool = xa_append_fast(rest_gs, xa_be_x64_avx_iv_regs(stashes, None));
+            let pool = xa_append_fast(rest_gs, xa_air_wproof_term_idxs(stashes, None));
             if (xa_list_len(pool) < 3) {
                 None
             } else {
@@ -5692,7 +5671,7 @@ fn xa_be_x64_st_build(lh: Val, st: Val, entry_live: Val, exit_live: Val, orig_re
     let mode = nth(11, st);
     let inv_rm = nth(12, st);
     let pure_p = al_eq(head(mode), sym("pure"));
-    let v_m = xa_be_x64_avx_reg_list_mask(vs, 0);
+    let v_m = xa_air_ra_idx_list_mask(vs, 0);
     let lim_r = (if al_eq(kind, sym("jl-r")) { lim } else { (if al_eq(kind, sym("jl-m")) { tail(lim) } else { -1 }) });
     let ci_m = ((if (copy_r >= 0) { al_wrap((1 << (copy_r & 63))) } else { 0 }) | (if (idx_r >= 0) { al_wrap((1 << (idx_r & 63))) } else { 0 }));
     let core_m = (48 | (al_wrap((1 << (base & 63))) | (al_wrap((1 << (cnt & 63))) | (v_m | (inv_rm | (if al_eq(kind, sym("jl-r")) { al_wrap((1 << (lim & 63))) } else { 0 }))))));

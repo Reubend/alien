@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 54 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 52 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -14,30 +14,10 @@ function al_equal(a: any, b: any): any { // equal: structural (NaN != NaN even i
 }
 const al_wrap = (x: any): any => BigInt.asIntN(61, x); // fixnum ops wrap at 61 bits (BigInt operand required)
 
-/** Tail-recursively reverse-prepend elements of rxs onto acc. */
-// local
-function xaAcrRtRevPrepend(rxs: unknown, acc: unknown): unknown {
-  if ((rxs === null)) {
-    return acc;
-  } else {
-    return xaAcrRtRevPrepend(tail(rxs), cons(head(rxs), acc));
-  }
-}
-
-/** Tail-recursively fold a list of form groups into a single reversed accumulator. */
-// local
-function xaAcrRtConcatRev(groups: unknown, acc: unknown): unknown {
-  if ((groups === null)) {
-    return acc;
-  } else {
-    return xaAcrRtConcatRev(tail(groups), xaAcrRtRevPrepend(head(groups), acc));
-  }
-}
-
 /** Flatten a list of Alien-S v2 form groups preserving declaration order. */
 // local
 function xaAcrRtConcat(groups: unknown): unknown {
-  return reverse(xaAcrRtConcatRev(groups, null));
+  return reverse(xaAirRtW2pConcatRev(groups, null));
 }
 
 /** Emit scheduler configuration, allocator state, and the pooled TC globals. */

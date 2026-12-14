@@ -233,7 +233,7 @@ def xa_be_x64_imm_seed_insts(insts, i: int, n: int, nm_m):
             map_put(nm_m, xa_air_v_dst_name(head(ds)), True)
             if (pairp(ds) and
                 (tail(ds) is None) and
-                al_equal(str(xa_air_v_dst_type(head(ds))), "val") and
+                al_equal(str(xa_air_v_param_type(head(ds))), "val") and
                 al_truthy(xa_be_x64_inst_imm_val_p(ins)))
             else nm_m
         )

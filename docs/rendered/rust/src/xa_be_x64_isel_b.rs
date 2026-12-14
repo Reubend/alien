@@ -242,7 +242,7 @@ fn xa_be_x64_imm_seed_insts(insts: Val, i: i64, n: i64, nm_m: Val) -> Val {
         let ds = xa_air_inst_dsts(ins);
         let m1 = if (pairp(ds) &&
                 tail(ds).is_none() &&
-                (xa_air_v_dst_type(head(ds)).to_string() == "val") &&
+                (xa_air_v_param_type(head(ds)).to_string() == "val") &&
                 al_truthy(&(xa_be_x64_inst_imm_val_p(ins)))) {
             map_put(nm_m, xa_air_v_dst_name(head(ds)), true)
         } else {

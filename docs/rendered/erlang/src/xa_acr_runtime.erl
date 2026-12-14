@@ -1,27 +1,11 @@
-% [Alien pure view (erlang) | 54 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 52 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xa_acr_rt_data_ir/0, xa_acr_rt_data_labels/0, xa_acr_rt_reloc_targets/0, xa_acr_x64_poll_ir/0, xa_acr_rt_asm_ir/0, xa_acr_rt_asm_ir_r15/0, xa_acr_rt_asm_roots/0, xa_acr_rt_stock_asm_refs/0, xa_acr_rt_old_pool_maint/0, xa_acr_rt_old_pool_drain/0, xa_acr_rt_forms/0, xa_acr_rt_expected_sigs/0, xa_acr_rt_bclo_fn_lbls/1]).
-
-%% Tail-recursively reverse-prepend elements of rxs onto acc.
-% local
-xa_acr_rt_rev_prepend(Rxs, Acc) ->
-    case (Rxs =:= nil orelse Rxs =:= []) of
-        true -> Acc;
-        false -> xa_acr_rt_rev_prepend(al_cdr(Rxs), al_cons(al_car(Rxs), Acc))
-    end.
-
-%% Tail-recursively fold a list of form groups into a single reversed accumulator.
-% local
-xa_acr_rt_concat_rev(Groups, Acc) ->
-    case (Groups =:= nil orelse Groups =:= []) of
-        true -> Acc;
-        false -> xa_acr_rt_concat_rev(al_cdr(Groups), xa_acr_rt_rev_prepend(al_car(Groups), Acc))
-    end.
 
 %% Flatten a list of Alien-S v2 form groups preserving declaration order.
 % local
 xa_acr_rt_concat(Groups) ->
-    lists:reverse(xa_acr_rt_concat_rev(Groups, nil)).
+    lists:reverse(xa_air_rt_w2p_concat_rev(Groups, nil)).
 
 %% Emit scheduler configuration, allocator state, and the pooled TC globals.
 % local

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 228 fns, 0 structs | 1 effectful]
+# [Alien pure view (python) | 224 fns, 0 structs | 1 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -233,13 +233,6 @@ def xa_be_wasm_mput(k, v, m):
 def xa_be_wasm_mg(m, k):
     return m.get(k)
 
-# Prepend every element of a forward list onto a reversed accumulator.
-def xa_be_wasm_revcat(xs, acc):
-    if (xs is None):
-        return acc
-    else:
-        return xa_be_wasm_revcat(tail(xs), cons(head(xs), acc))
-
 # Expand a list of string keys into (equal v ...) tests for xa-be-wasm-str-case.
 # local
 def xa_be_wasm_str_eqs(v, ks, acc):
@@ -302,7 +295,7 @@ def xa_be_wasm_asm_steps(ops, acc):
     if (ops is None):
         return reverse(acc)
     else:
-        return xa_be_wasm_asm_steps(tail(ops), xa_be_wasm_revcat(xa_be_wasm_asm_step(head(ops)), acc))
+        return xa_be_wasm_asm_steps(tail(ops), xa_obj_wasm_bs(xa_be_wasm_asm_step(head(ops)), acc))
 
 # Stage-0 macro threading concise Wasm instructions and helpers onto a reversed byte accumulator via ->>.
 # macro
@@ -311,7 +304,7 @@ def xa_be_wasm_asm(acc, *ops):
 
 # Append a reversed-accumulator fragment (newest first) onto another reversed accumulator.
 def xa_be_wasm_acc_append(frag_rev, acc):
-    return xa_be_wasm_revcat(reverse(frag_rev), acc)
+    return xa_obj_wasm_bs(reverse(frag_rev), acc)
 
 # Map an AIR type to its wasm valtype byte (126 i64 for val/int/ptr, 127 i32 for b1, 124 f64, 125 f32, 123 v128).
 def xa_be_wasm_vt(ty):
@@ -384,13 +377,13 @@ def xa_be_wasm_resolve_body(rev, amap, thunks, out):
                 if al_eq(head(x), sym("a64"))
                 else xa_obj_wasm_i32_const(v, None)
             )
-            return xa_be_wasm_resolve_body(tail(rev), amap, thunks, xa_be_wasm_revcat(bs, out))
+            return xa_be_wasm_resolve_body(tail(rev), amap, thunks, xa_obj_wasm_bs(bs, out))
         elif (pairp(x) and al_eq(head(x), sym("tslot"))):
             fnm = nth(1, x)
             sl = (None if (thunks is None) else thunks.get(fnm))
             _ = (raise_err(("xa-be-wasm: unresolved thunk slot " + str(fnm))) if (sl is None) else True)
             bs = xa_obj_wasm_i64_const(sl, None)
-            return xa_be_wasm_resolve_body(tail(rev), amap, thunks, xa_be_wasm_revcat(bs, out))
+            return xa_be_wasm_resolve_body(tail(rev), amap, thunks, xa_obj_wasm_bs(bs, out))
         else:
             return xa_be_wasm_resolve_body(tail(rev), amap, thunks, cons(x, out))
 
@@ -1226,13 +1219,6 @@ def xa_be_wasm_filter_vals(names, valtbl, acc):
     else:
         return xa_be_wasm_filter_vals(tail(names), valtbl, acc)
 
-# Add a list of names to a set map.
-def xa_be_wasm_set_add_list(names, m):
-    if (names is None):
-        return m
-    else:
-        return xa_be_wasm_set_add_list(tail(names), map_put(m, head(names), True))
-
 # Remove a list of names from a set map.
 def xa_be_wasm_set_del_list(names, m):
     if (names is None):
@@ -1242,7 +1228,7 @@ def xa_be_wasm_set_del_list(names, m):
 
 # Union of set maps b into a.
 def xa_be_wasm_set_union(a, b):
-    return xa_be_wasm_set_add_list(map_keys(b), a)
+    return xa_obj_x64_str_set(map_keys(b), a)
 
 # Names of an instruction's destinations.
 def xa_be_wasm_dst_names(dsts, acc):
@@ -1251,17 +1237,10 @@ def xa_be_wasm_dst_names(dsts, acc):
     else:
         return xa_be_wasm_dst_names(tail(dsts), cons(xa_air_v_dst_name(head(dsts)), acc))
 
-# Names of a block's parameters.
-def xa_be_wasm_param_names(ps, acc):
-    if (ps is None):
-        return reverse(acc)
-    else:
-        return xa_be_wasm_param_names(tail(ps), cons(xa_air_v_param_name(head(ps)), acc))
-
 # Compute (gen . kill) val sets of one block (gen = upward-exposed val uses).
 def xa_be_wasm_blk_genkill(blk, valtbl):
     insts = xa_air_blk_insts(blk)
-    kill0 = xa_be_wasm_set_add_list(xa_be_wasm_param_names(xa_air_blk_params(blk), None), {})
+    kill0 = xa_obj_x64_str_set(xa_be_x64_leaf_names(xa_air_blk_params(blk), None), {})
     r = xa_be_wasm_genkill_loop(insts, 0, xa_air_v_ninsts(insts), valtbl, {}, kill0)
     tm = xa_air_blk_term(blk)
     tuses = (
@@ -1289,7 +1268,7 @@ def xa_be_wasm_genkill_loop(insts, i, n, valtbl, gen, kill):
         ins = xa_air_v_inst_at(insts, i)
         uses = xa_be_wasm_filter_vals(xa_be_wasm_ops_vars(xa_air_inst_args(ins), None), valtbl, None)
         gen1 = xa_be_wasm_gen_add(uses, kill, gen)
-        kill1 = xa_be_wasm_set_add_list(xa_be_wasm_dst_names(xa_air_inst_dsts(ins), None), kill)
+        kill1 = xa_obj_x64_str_set(xa_be_wasm_dst_names(xa_air_inst_dsts(ins), None), kill)
         return xa_be_wasm_genkill_loop(insts, al_wrap((i + 1)), n, valtbl, gen1, kill1)
 
 # Build per-block vectors: names, succ index lists, gen and kill sets.
@@ -1376,12 +1355,12 @@ def xa_be_wasm_across_blk(insts, i, live, valtbl, bi, ng, acc):
             (
                 lambda xs:
                     map_put(acc, al_wrap((al_wrap((bi * 100000)) + i)), map_keys(xs))
-            )(xa_be_wasm_set_add_list(xa_be_wasm_post_uses(ins, valtbl), after))
+            )(xa_obj_x64_str_set(xa_be_wasm_post_uses(ins, valtbl), after))
             if al_truthy(xa_be_wasm_safepoint_p(ins, ng))
             else acc
         )
         uses = xa_be_wasm_filter_vals(xa_be_wasm_ops_vars(xa_air_inst_args(ins), None), valtbl, None)
-        before = xa_be_wasm_set_add_list(uses, after)
+        before = xa_obj_x64_str_set(uses, after)
         return xa_be_wasm_across_blk(insts, al_wrap((i - 1)), before, valtbl, bi, ng, acc1)
 
 # Compute the across map (key bi*100000+ii -> val names) over all blocks.
@@ -1398,7 +1377,7 @@ def xa_be_wasm_across_all(blks, infos, livein, i, n, valtbl, ng, acc):
             if (tm is None)
             else xa_be_wasm_filter_vals(xa_be_wasm_ops_vars(xa_air_term_args(tm), None), valtbl, None)
         )
-        live = xa_be_wasm_set_add_list(tuses, out)
+        live = xa_obj_x64_str_set(tuses, out)
         insts = xa_air_blk_insts(b)
         return xa_be_wasm_across_all(blks, infos, livein, al_wrap((i + 1)), n, valtbl, ng, xa_be_wasm_across_blk(insts, al_wrap((xa_air_v_ninsts(insts) - 1)), live, valtbl, i, ng, acc))
 
@@ -1543,7 +1522,7 @@ def xa_be_wasm_ssync_step(ins, k, s, across, slots):
         if ((xs is None) or (slots is None) or al_num_eq(al_len(s), 0))
         else xa_be_wasm_ssync_kill_clob(map_keys(s), s, slots, xa_be_wasm_ssync_owners(xs, slots, {}))
     )
-    s1 = (xa_be_wasm_set_add_list(xs, {}) if al_equal(op, "h.arena.exit") else (s0 if (al_equal(op, "l.alloc") and al_truthy(xa_be_wasm_alloc_imm_p(head(xa_air_inst_args(ins))))) else xa_be_wasm_set_add_list(xs, s0)))
+    s1 = (xa_obj_x64_str_set(xs, {}) if al_equal(op, "h.arena.exit") else (s0 if (al_equal(op, "l.alloc") and al_truthy(xa_be_wasm_alloc_imm_p(head(xa_air_inst_args(ins))))) else xa_obj_x64_str_set(xs, s0)))
     return xa_be_wasm_set_del_list(xa_be_wasm_dst_names(xa_air_inst_dsts(ins), None), s1)
 
 # Walk instructions i..n-1 of block bi from sync set s, returning the exit set; when skip is a map, also record at
@@ -2774,7 +2753,7 @@ def xa_be_wasm_q_work(tasks, fx, mc, acc):
         elif (pairp(qv) and al_eq(head(qv), sym("__xa_map_lit"))):
             return xa_be_wasm_q_work(cons([sym("visit"), al_wrap((d + 1)), tail(qv)], cons([sym("map"), d, None], rest)), fx, mc, acc)
         elif pairp(qv):
-            sp = xa_qpair_split(qv, None)
+            sp = xa_be_a64_q_list_split(qv, None)
             return xa_be_wasm_q_work(cons([sym("visit"), d, tail(sp)], xa_be_wasm_q_pairs(reverse(head(sp)), d, rest)), fx, mc, acc)
         else:
             r = xa_be_wasm_q_atom(qv, mc)
@@ -3139,7 +3118,7 @@ def xa_be_wasm_data_pass2(ins, pos, amap, mc, acc):
                 else:
                     return xa_be_wasm_data_pass2(tail(ins), al_wrap((pos + 8)), amap, mc, xa_obj_wasm_le(a, 8, acc))
         elif al_num_eq(op, 48):
-            return xa_be_wasm_data_pass2(tail(ins), al_wrap((pos + al_len(nth(1, x)))), amap, mc, xa_obj_wasm_str_bytes(nth(1, x), 0, al_len(nth(1, x)), acc))
+            return xa_be_wasm_data_pass2(tail(ins), al_wrap((pos + al_len(nth(1, x)))), amap, mc, xa_obj_unpack_str(nth(1, x), 0, al_len(nth(1, x)), acc))
         elif al_num_eq(op, 49):
             return xa_be_wasm_data_pass2(tail(ins), al_wrap((pos + nth(1, x))), amap, mc, xa_be_wasm_repeat(0, nth(1, x), acc))
         elif al_num_eq(op, 50):
@@ -3416,13 +3395,6 @@ def xa_be_wasm_exports_for(names, idx, acc):
         return reverse(acc)
     else:
         return xa_be_wasm_exports_for(tail(names), al_wrap((idx + 1)), cons([head(names), 0, idx], acc))
-
-# Record names of a record list.
-def xa_be_wasm_rec_names(recs, acc):
-    if (recs is None):
-        return reverse(acc)
-    else:
-        return xa_be_wasm_rec_names(tail(recs), cons(nth(0, head(recs)), acc))
 
 # Entry function choice (xa-cli-main, else main) among compiled user functions.
 def xa_be_wasm_entry_name(mc):
@@ -3778,7 +3750,7 @@ def xa_be_wasm_compile_mod_opts_v(cmod, lmod, top_fn, fn_lbl_map, data_map, lib_
             )
         )
     )
-    gen_names = xa_be_wasm_rec_names(xa_append_fast(gens, helpers), None)
+    gen_names = xa_air_opt_loop_ck_bids(xa_append_fast(gens, helpers), None)
     exports0 = cons(["memory", 2, 0], xa_be_wasm_exports_for(gen_names, al_wrap((gen_base + 2)), None))
     exp_fidxs = xa_be_wasm_export_fidxs(exports0, None)
     root_fidxs = (

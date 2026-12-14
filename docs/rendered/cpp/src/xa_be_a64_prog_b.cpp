@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 141 fns, 0 structs | 8 effectful]
+// [Alien pure view (cpp) | 138 fns, 0 structs | 8 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1533,7 +1533,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 }
 
 /// True when AArch64 runtime `.data` label `nm` must be retained for `live-lbls`.
-// local
 [[nodiscard]] AlVal xa_be_a64_rt_data_keep_lbl_p(auto nm, auto live_lbls) {
   return al_or(
     xa_sb_has_p(nm, live_lbls),
@@ -1719,15 +1718,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// Insert a chunk's string symbol definitions into a defined-label lookup set.
-[[nodiscard]] AlVal xa_be_a64_collect_sdefs_into(auto sdefs, auto tbl) {
-  if (al_is_null(sdefs)) {
-    return tbl;
-  } else {
-    return xa_be_a64_collect_sdefs_into(al_tail(sdefs), al_put(tbl, al_head(al_head(sdefs)), true));
-  }
-}
-
 /// Gather all string symbol definitions across a list of packed code chunks.
 [[nodiscard]] AlVal xa_be_a64_collect_chunks_lbls(auto chunks, auto tbl) {
   if (al_is_null(chunks)) {
@@ -1735,7 +1725,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   } else {
     return xa_be_a64_collect_chunks_lbls(
       al_tail(chunks),
-      xa_be_a64_collect_sdefs_into(al_nth(int64_t{3}, al_head(chunks)), tbl)
+      xa_air_opt_sb_add_ps(al_nth(int64_t{3}, al_head(chunks)), tbl)
     );
   }
 }
@@ -1808,22 +1798,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   return xa_be_a64_standalone_jit_stubs_live_m(alts, names_m, ref_m, AlMap{}, s2);
 }
 
-/// Filter label list `ks` to those registered in builtin closure table `bclo-tbl`.
-// local
-[[nodiscard]] AlVal xa_be_a64_bclo_filter(auto ks, auto bclo_tbl, auto acc) {
-  if (al_is_null(ks)) {
-    return acc;
-  } else {
-    return xa_be_a64_bclo_filter(
-      al_tail(ks),
-      bclo_tbl,
-      al_if(al_truthy(xa_sb_has_p(al_head(ks), bclo_tbl)), [&]() { return al_cons(al_head(ks), acc); }, [&]() { return acc; })
-    );
-  }
-}
-
 /// Insert each builtin closure's target function label from `bclo-refs` via `bclo-tbl` into label map `m`.
-// local
 [[nodiscard]] AlVal xa_be_a64_add_bclo_flbls(auto bclo_refs, auto bclo_tbl, auto m) {
   if (al_is_null(bclo_refs)) {
     return m;
@@ -1844,7 +1819,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   const auto rt_mod = al_if(al_truthy(raw_p), [&]() { return nullptr; }, [&]() { return al_head(rt_pr); });
   const auto rt_fn_lbl_map = al_if(al_truthy(raw_p), [&]() { return al_nth(int64_t{3}, rt_pr); }, [&]() { return al_tail(rt_pr); });
   const auto rt_mod_data = al_if(al_truthy(raw_p), [&]() { return al_head(rt_pr); }, [&]() { return xa_air_mod_data(rt_mod); });
-  const auto rt_dm = xa_be_a64_build_data_map_loop(rt_mod_data, AlMap{});
+  const auto rt_dm = xa_be_x64_build_data_map_loop(rt_mod_data, AlMap{});
   const auto cmod0p = xa_air_preintern_data_loop(rt_mod_data, cmod0c);
   const auto rt_res = [&]() -> AlVal {
     if (al_truthy(raw_p)) {
@@ -1904,7 +1879,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       return xa_be_a64_merge_bclos(
         bclo_refs0,
         xa_be_a64_merge_bclos(
-          xa_be_a64_bclo_filter(al_map_keys(rt_refs0), bclo_tbl, nullptr),
+          xa_air_l_cwh_only_dm(al_map_keys(rt_refs0), bclo_tbl, nullptr),
           xa_air_rt_bclo_refs_from_fn_lists(nullptr, rt_mod_data, modf, bclo_tbl)
         )
       );
@@ -2040,7 +2015,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       const auto rt_data0 = xa_be_a64_rt_data_for_opts(bclo_refs_f, nullptr);
       const auto def_lbls = [&]() -> AlVal {
         [[maybe_unused]] const auto _x_th_1 = al_put(AlMap{}, "xa_bss_base", true);
-        [[maybe_unused]] const auto _x_th_2 = xa_be_a64_collect_sdefs_into(al_nth(int64_t{3}, pfx_chunk), _x_th_1);
+        [[maybe_unused]] const auto _x_th_2 = xa_air_opt_sb_add_ps(al_nth(int64_t{3}, pfx_chunk), _x_th_1);
         [[maybe_unused]] const auto _x_th_3 = xa_be_a64_collect_chunks_lbls(rt_chunks, _x_th_2);
         return xa_be_a64_collect_lbls_into(rt_data0, _x_th_3);
       }();
@@ -2336,7 +2311,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     }();
     const auto hmod = xa_obj_add_fn_attr_mod(hmod0, "tgt-a64");
     const auto mod_data = xa_air_mod_data(hmod);
-    const auto data_map = xa_be_a64_build_data_map_loop(mod_data, AlMap{});
+    const auto data_map = xa_be_x64_build_data_map_loop(mod_data, AlMap{});
     const auto o0_p = al_eq(prof, al_sym("o0"));
     const auto prof_real = al_if(al_truthy(o0_p), [&]() { return nullptr; }, [&]() { return prof; });
     const auto no_inl = al_or(
@@ -2507,16 +2482,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     ),
     nullptr
   );
-}
-
-/// Build a fast lookup map from host runtime symbol names to absolute 64-bit addresses for JIT linking.
-[[nodiscard]] AlVal xa_be_a64_jit_ext_tbl(auto symalist, auto tbl) {
-  if (al_is_null(symalist)) {
-    return tbl;
-  } else {
-    const auto ent = al_head(symalist);
-    return xa_be_a64_jit_ext_tbl(al_tail(symalist), al_put(tbl, al_head(ent), al_tail(ent)));
-  }
 }
 
 /// Look up an external host runtime symbol address in `ext-tbl`, erroring if unresolved.
@@ -2751,7 +2716,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   if (al_equal(kind, "vec") ||
     (al_equal(kind, "f64") &&
       al_is_f64(payload) &&
-      al_is_null(xa_be_a64_float_special_bits(al_str(payload))))) {
+      al_is_null(xa_be_x64_float_special_bits(al_str(payload))))) {
     const auto hit = xa_cmod_quote_lbl_get(lbl, payload, cm);
     if (al_is_null(hit)) {
       return xa_cmod_add_quote_lbl(lbl, payload, xa_be_a64_norm_qval(payload), cm);
@@ -2776,7 +2741,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     }
   }();
   const auto mod_data = xa_air_mod_data(hmod);
-  const auto data_map = xa_be_a64_build_data_map_loop(mod_data, AlMap{});
+  const auto data_map = xa_be_x64_build_data_map_loop(mod_data, AlMap{});
   const auto sb = xa_cmod_sandbox_p(cmod0);
   const auto lmod = al_if(al_truthy(sb), [&]() { return xa_air_opt_verify_hmod(true, hmod); }, [&]() { return xa_air_opt_compile_hmod(nullptr, hmod); });
   const auto lfuncs = xa_air_mod_funcs(lmod);
@@ -2850,12 +2815,12 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   const auto ipr = xa_be_a64_init_program_ir_as("xa_init_program", nullptr, cmod0c, top_fn, fn_lbl_map);
   const auto modf = al_head(ipr);
   const auto init_ir = al_tail(ipr);
-  const auto code_forms = al_reverse(xa_be_a64_flatten_irs(
+  const auto code_forms = al_reverse(xa_air_rt_pal_concat_rev(
     top_irs,
-    xa_rev_prepend(init_ir, xa_be_a64_flatten_irs(u_irs, nullptr))
+    xa_rev_prepend(init_ir, xa_air_rt_pal_concat_rev(u_irs, nullptr))
   ));
   const auto udata = xa_be_a64_x86data_to_a64_loop(xa_build_user_data(modf), nullptr);
-  const auto ext_tbl = xa_be_a64_jit_ext_tbl(symalist, AlMap{});
+  const auto ext_tbl = xa_o2_fwd_alist_to_map(symalist, AlMap{});
   return xa_be_a64_emit_jit(code_forms, udata, ext_tbl, jitvbase);
 }
 

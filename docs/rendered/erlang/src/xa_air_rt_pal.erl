@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 39 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 38 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_pal_open_flag_bit/1, xa_air_rt_pal_zeros/2, xa_air_rt_pal_concat_rev/2, xa_air_rt_pal_concat/1, xa_air_rt_pal_data/0, xa_air_rt_pal_ext_names_loop/2, xa_air_rt_pal_str_in_p/2, xa_air_rt_pal_import_names/0, xa_air_rt_pal_core_routines/0, xa_air_rt_pal_sync_net_routines/0, xa_air_rt_pal_compat_routines/0, xa_air_rt_pal_a64_pthread_tramp_ir/0, xa_air_rt_pal_x64_pthread_tramp_ir/0, xa_air_rt_pal_drop_fallback_tramp/2, xa_air_rt_pal_routines/0]).
+-export([xa_pal_open_flag_bit/1, xa_air_rt_pal_zeros/2, xa_air_rt_pal_concat_rev/2, xa_air_rt_pal_concat/1, xa_air_rt_pal_u64_bytes/3, xa_air_rt_pal_u64s_bytes/2, xa_air_rt_pal_data/0, xa_air_rt_pal_ext_names_loop/2, xa_air_rt_pal_import_names/0, xa_air_rt_pal_core_routines/0, xa_air_rt_pal_sync_net_routines/0, xa_air_rt_pal_compat_routines/0, xa_air_rt_pal_a64_pthread_tramp_ir/0, xa_air_rt_pal_x64_pthread_tramp_ir/0, xa_air_rt_pal_drop_fallback_tramp/2, xa_air_rt_pal_routines/0]).
 
 %% Return the canonical PAL open-flag bit for the named flag (for cross-target translation).
 xa_pal_open_flag_bit(Name) ->
@@ -58,7 +58,6 @@ xa_air_rt_pal_concat(Groups) ->
     lists:reverse(xa_air_rt_pal_concat_rev(Groups, nil)).
 
 %% Extract k little-endian bytes from an unsigned 64-bit integer for static table emission.
-% local
 xa_air_rt_pal_u64_bytes(V, K, Acc) ->
     case (K =< 0) of
         true -> lists:reverse(Acc);
@@ -68,7 +67,6 @@ xa_air_rt_pal_u64_bytes(V, K, Acc) ->
     end.
 
 %% Flatten a list of 64-bit unsigned words into contiguous little-endian raw bytes.
-% local
 xa_air_rt_pal_u64s_bytes(Xs, Acc) ->
     case (Xs =:= nil orelse Xs =:= []) of
         true -> lists:reverse(Acc);
@@ -185,7 +183,7 @@ xa_air_rt_pal_ext_names_loop(Stk, Acc) ->
                         end
                     end
                 end,
-                Acc2 = case (is_list(Nm) andalso al_null(xa_air_rt_pal_str_in_p(Nm, Acc))) of
+                Acc2 = case (is_list(Nm) andalso al_null(xa_air_dual_str_mem_p(Nm, Acc))) of
                     true -> al_cons(Nm, Acc);
                     false -> Acc
                 end,
@@ -195,16 +193,6 @@ xa_air_rt_pal_ext_names_loop(Stk, Acc) ->
                     false -> xa_air_rt_pal_ext_names_loop(Rest, Acc)
                 end
             end
-    end.
-
-%% Test whether string s occurs in the string list xs.
-xa_air_rt_pal_str_in_p(S, Xs) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> nil;
-        false -> case (S =:= al_car(Xs)) of
-            true -> true;
-            false -> xa_air_rt_pal_str_in_p(S, al_cdr(Xs))
-        end
     end.
 
 %% Return the deduplicated libc/libSystem symbols the runtime itself imports (every PAL call-ext target): the

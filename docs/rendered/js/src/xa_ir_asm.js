@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 221 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 219 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -2189,7 +2189,7 @@ function xaPeepEmit(ins, acc) {
           (head(tail(prev)) === 5n) &&
           (head(tail(tail(ins))) === 5n) &&
           (head(tail(tail(prev))) === head(tail(tail(tail(ins))))))) {
-          return xaPeepFoldStoreload(head(tail(tail(tail(prev)))), head(tail(ins)), acc);
+          return xaPeepFoldPp(head(tail(tail(tail(prev)))), head(tail(ins)), acc);
         } else if (((op1 === 2n) &&
           (head(tail(prev)) === head(tail(ins))) &&
           (head(tail(tail(prev))) === head(tail(tail(ins)))) &&
@@ -2305,15 +2305,6 @@ function xaPeepFoldPp(src, dst, acc) {
     return acc;
   } else {
     return xaPeepEmit([1n, dst, src], acc);
-  }
-}
-
-/** Forward a value stored to [rbp+off] directly into an immediate reload from the same stack slot. */
-function xaPeepFoldStoreload(sreg, dreg, acc) {
-  if ((sreg === dreg)) {
-    return acc;
-  } else {
-    return xaPeepEmit([1n, dreg, sreg], acc);
   }
 }
 
@@ -3187,7 +3178,7 @@ function xaPeepO2EmitOp2(prev, op1, ins, acc, rem) {
     (head(tail(prev)) === 5n) &&
     (head(tail(tail(ins))) === 5n) &&
     (head(tail(tail(prev))) === head(tail(tail(tail(ins))))))) {
-    return xaPeepO2FoldStoreload(head(tail(tail(tail(prev)))), head(tail(ins)), acc, rem);
+    return xaPeepO2FoldPp(head(tail(tail(tail(prev)))), head(tail(ins)), acc, rem);
   } else if (((op1 === 2n) &&
     (head(tail(tail(ins))) === 5n) &&
     (head(tail(prev)) === head(tail(ins))) &&
@@ -3656,15 +3647,6 @@ function xaPeepO2FoldPp(src, dst, acc, rem) {
     return acc;
   } else {
     return xaPeepO2Emit([1n, dst, src], acc, rem);
-  }
-}
-
-/** Forward a stored rbp stack value directly into a subsequent reload during O2 peephole. */
-function xaPeepO2FoldStoreload(sreg, dreg, acc, rem) {
-  if ((sreg === dreg)) {
-    return acc;
-  } else {
-    return xaPeepO2Emit([1n, dreg, sreg], acc, rem);
   }
 }
 

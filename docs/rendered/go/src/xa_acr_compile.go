@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 72 fns, 0 structs | 10 effectful]
+// [Alien pure view (go) | 70 fns, 0 structs | 10 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -11,7 +11,6 @@ type AlPair struct {
 
 func alSym(s string) AlSym { return AlSym(s) }
 func alTruthy(x any) bool { return x != nil && x != false } // only nil is false (0, "", [] are true)
-func alAnd(a any, b func() any) any { if alTruthy(a) { return b() }; return nil }
 func alOr(a any, b func() any) any { if alTruthy(a) { return a }; return b() }
 func alEq(a, b any) (eq bool) {
 	switch a.(type) {
@@ -163,37 +162,6 @@ func alPut(m any, k, v any) any {
 func alQuasiquote(x any) any { return x }
 func alUnquote(x any) any { return x }
 
-// Verify lowered SSA argument types match the exact expected native ABI parameter types.
-// local
-func xaAcrCAsmArgsMatch(args any, types any, table any) any {
-	if (args == nil) {
-		return (types == nil)
-	} else if (types == nil) {
-		return nil
-	} else if alEqual(xaAirVOpType(alHead(args), table), alHead(types)) {
-		return xaAcrCAsmArgsMatch(alTail(args), alTail(types), table)
-	} else {
-		return nil
-	}
-}
-
-// Check a lowered call or tailcall against the indexed handwritten ASM root signature map.
-// local
-func xaAcrCAsmSigOk(args any, rets any, table any, rootsM any) any {
-	root := xaSbGetVal(xaAirVCalleeName(args), rootsM)
-	return alOr(
-		(root == nil),
-		func() any {
-			return alAnd(
-				alEqual(nth(2, root), rets),
-				func() any {
-					return xaAcrCAsmArgsMatch(alTail(args), nth(1, root), table)
-				},
-			)
-		},
-	)
-}
-
 // Walk all instructions in one AIR-L block and fail closed on any ASM root signature mismatch.
 // local
 func xaAcrCCheckAsmInsts(is any, i any, n any, table any, rootsM any) any {
@@ -203,7 +171,7 @@ func xaAcrCCheckAsmInsts(is any, i any, n any, table any, rootsM any) any {
 		ins := xaAirVInstAt(is, i)
 		op := xaAirInstOp(ins)
 		if (alTruthy(xaAirVAnyCallOpP(op)) &&
-			(!(alTruthy(xaAcrCAsmSigOk(xaAirInstArgs(ins), xaAcrParamTypes(xaAirInstDsts(ins), nil), table, rootsM))))) {
+			(!(alTruthy(xaAcrAsmSignatureOk(xaAirInstArgs(ins), xaO2CollectRhss(xaAirInstDsts(ins), nil), table, rootsM))))) {
 			panic(alCat("acr-compile: ASM call signature mismatch: ", xaAirVCalleeName(xaAirInstArgs(ins))))
 		} else {
 			return xaAcrCCheckAsmInsts(is, alWrap((i + 1)), n, table, rootsM)
@@ -223,7 +191,7 @@ func xaAcrCCheckAsmBlocks(bs any, i any, n any, table any, rets any, rootsM any)
 		op := xaAirTermOp(term)
 		xaAcrCCheckAsmInsts(is, 0, xaAirVNinsts(is), table, rootsM)
 		if ((alEqual(op, "tailcall.rt") || alEqual(op, "tailcall") || alEqual(op, "tailcall.u")) &&
-			(!(alTruthy(xaAcrCAsmSigOk(xaAirTermArgs(term), rets, table, rootsM))))) {
+			(!(alTruthy(xaAcrAsmSignatureOk(xaAirTermArgs(term), rets, table, rootsM))))) {
 			panic(alCat("acr-compile: ASM tailcall signature mismatch: ", xaAirVCalleeName(xaAirTermArgs(term))))
 		} else {
 			return xaAcrCCheckAsmBlocks(bs, alWrap((i + 1)), n, table, rets, rootsM)
@@ -4093,9 +4061,9 @@ func xaAcrCompileX64ObjTdFpc(forms any, td any, o2P any, preemptP any, libP any,
 			)
 			ncode := xaNormInsts(codeAll)
 			ndata := xaNormInsts(xaAppendFast(alHead(rtSplit), xaAppendFast(acrData, udata)))
-			watch := xaObjStrSetLoop(
+			watch := xaObjX64StrSet(
 				func() any { if alTruthy(libP) { return xaFfiLifecycleNamesForTgt(pfx, td1) }; return []any{"main"} }(),
-				xaObjStrSetLoop(xaObjExportCSyms(exps, nil), map[any]any{}),
+				xaObjX64StrSet(xaObjExportCSyms(exps, nil), map[any]any{}),
 			)
 			_dup := xaObjX64CheckDupLabels(ndata, watch, xaObjX64CheckDupLabels(ncode, watch, map[any]any{}))
 			defM := func() any {
@@ -4107,7 +4075,7 @@ func xaAcrCompileX64ObjTdFpc(forms any, td any, o2P any, preemptP any, libP any,
 			_xcol := xaObjCheckExternCollisions(exts, defM)
 			extSyms := xaObjX64CollectExts(ncode, defM, map[any]any{}, nil)
 			acrExts := xaAirRtPalExtNamesLoop(optRforms0, nil)
-			_xchk := xaObjCheckExts(extSyms, xaObjStrSetLoop(acrExts, xaObjAllowedExtsTd(exts, td1)))
+			_xchk := xaObjCheckExts(extSyms, xaObjX64StrSet(acrExts, xaObjAllowedExtsTd(exts, td1)))
 			expCsyms := xaObjExportCSyms(exps, nil)
 			gdefs := func() any { if alTruthy(libP) { return xaAppendFast(xaFfiLifecycleNamesForTgt(pfx, td1), expCsyms) }; return alCons("main", expCsyms) }()
 			return alCons(xaObjElfEmit(

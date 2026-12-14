@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 169 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 164 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -100,7 +100,7 @@ pub fn xa_mpat_parse_dflt(it: Val, kstr: Val) -> Val {
 /// Parses one record pattern field into `(key mode sub dflt [pun])` with mode "req", "opt" or "dflt"; a pun's
 /// sub-pattern is the binder named after the key, flagged so validation can reject a pun naming a variant.
 pub fn xa_mpat_parse_field(it: Val) -> Val {
-    if (pairp(it).is_none() || xa_proper_list_p(it).is_none()) {
+    if (pairp(it).is_none() || xa_asm_proper_list_p(it).is_none()) {
         xa_mpat_bad_field(it)
     } else {
         let k = head(it);
@@ -150,7 +150,7 @@ pub fn xa_mpat_parse_rec(p: Val) -> Val {
 
 /// Validates a type pattern `(: p T)` and returns `(p . T)`.
 pub fn xa_mpat_parse_ty(p: Val) -> Val {
-    if (al_truthy(&(xa_proper_list_p(p))) && (xa_list_len(p) == 3)) {
+    if (al_truthy(&(xa_asm_proper_list_p(p))) && (xa_list_len(p) == 3)) {
         cons(nth(1, p), nth(2, p))
     } else {
         panic!("{}", concat("Match error: type pattern expects (: pattern type), got ", format_sexp(p)));
@@ -187,19 +187,10 @@ pub fn xa_mpat_kids(p: Val) -> Val {
         xa_mpat_field_subs(head(xa_mpat_parse_rec(p)), None)
     } else if (hn == ":") {
         vec![head(xa_mpat_parse_ty(p))]
-    } else if al_truthy(&(xa_proper_list_p(tail(p)))) {
+    } else if al_truthy(&(xa_asm_proper_list_p(tail(p)))) {
         tail(p)
     } else {
         None
-    }
-}
-
-/// Pushes `(kid . flag)` frames so the first kid is processed first.
-pub fn xa_mpat_push_kids(rks: Val, flag: Val, rem: Val) -> Val {
-    if rks.is_none() {
-        rem
-    } else {
-        xa_mpat_push_kids(tail(rks), flag, cons(cons(head(rks), flag), rem))
     }
 }
 
@@ -219,12 +210,12 @@ pub fn xa_mpat_validate_loop(stk: Val, stbl: Val) -> Val {
             if (al_truthy(&(inor)) && al_truthy(&(xa_mpat_has_dflt_p(fs)))) {
                 panic!("{}", "Match error: record pattern defaults are not allowed inside an or pattern");
             } else {
-                xa_mpat_validate_loop(xa_mpat_push_kids(reverse(xa_mpat_field_subs(fs, None)), inor, rem), stbl)
+                xa_mpat_validate_loop(xa_air_opt_kd_add_ref_aliases(reverse(xa_mpat_field_subs(fs, None)), inor, rem), stbl)
             }
         } else if (hn == "or") {
-            xa_mpat_validate_loop(xa_mpat_push_kids(reverse(xa_mpat_kids(p)), true, rem), stbl)
+            xa_mpat_validate_loop(xa_air_opt_kd_add_ref_aliases(reverse(xa_mpat_kids(p)), true, rem), stbl)
         } else {
-            xa_mpat_validate_loop(xa_mpat_push_kids(reverse(xa_mpat_kids(p)), inor, rem), stbl)
+            xa_mpat_validate_loop(xa_air_opt_kd_add_ref_aliases(reverse(xa_mpat_kids(p)), inor, rem), stbl)
         }
     }
 }
@@ -278,7 +269,7 @@ pub fn xa_mpat_has_loop(stk: Val, want_rec: Val) -> Val {
             }
         } else if ((hn == "") || (hn == "quote") || (hn == "__xa_vec_lit")) {
             xa_mpat_has_loop(rem, want_rec)
-        } else if al_truthy(&(xa_proper_list_p(tail(p)))) {
+        } else if al_truthy(&(xa_asm_proper_list_p(tail(p)))) {
             xa_mpat_has_loop(xa_rev_prepend(tail(p), rem), want_rec)
         } else {
             xa_mpat_has_loop(rem, want_rec)
@@ -301,7 +292,7 @@ pub fn xa_mpat_has_rec_p(p: Val) -> Val {
 /// and type pattern with a refutable literal, so the ADT matrix never counts them as covering.
 pub fn xa_mpat_view_eval(p: Val, mode: Val, kstk: Val) -> Val {
     let hn = xa_mpat_hn(p);
-    if ((hn == "") || (hn == "quote") || (hn == "__xa_vec_lit") || xa_proper_list_p(p).is_none()) {
+    if ((hn == "") || (hn == "quote") || (hn == "__xa_vec_lit") || xa_asm_proper_list_p(p).is_none()) {
         xa_mpat_view_cont(p, mode, kstk)
     } else if ((mode == "mat") && ((hn == "record") || (hn == ":"))) {
         xa_mpat_view_cont(vec![sym("quote"), sym("__xa_rich")], mode, kstk)
@@ -443,7 +434,7 @@ pub fn xa_mpat_recompose_all(data: Val, parts: Val, acc: Val) -> Val {
 /// positions (never types, keys or defaults).
 pub fn xa_mpat_alts_eval(p: Val, kstk: Val) -> Val {
     let hn = xa_mpat_hn(p);
-    if ((hn == "") || (hn == "quote") || (hn == "__xa_vec_lit") || xa_proper_list_p(p).is_none()) {
+    if ((hn == "") || (hn == "quote") || (hn == "__xa_vec_lit") || xa_asm_proper_list_p(p).is_none()) {
         xa_mpat_alts_cont(vec![p], kstk)
     } else if (hn == "or") {
         if tail(p).is_none() {
@@ -562,15 +553,6 @@ pub fn xa_mpat_tt_prim(nm: Val, v: Val) -> Val {
     }
 }
 
-/// A list of `n` wildcard patterns.
-pub fn xa_mpat_wilds(n: Val, acc: Val) -> Val {
-    if (n <= 0) {
-        acc
-    } else {
-        xa_mpat_wilds((n - 1), cons(sym("_"), acc))
-    }
-}
-
 /// Disjunction of the header tests of every variant of a data type record `drec` over symbol `v`.
 pub fn xa_mpat_tt_variants(vmeta: Val, v: Val, stbl: Val, gid: Val, acc: Val) -> Val {
     if vmeta.is_none() {
@@ -580,7 +562,7 @@ pub fn xa_mpat_tt_variants(vmeta: Val, v: Val, stbl: Val, gid: Val, acc: Val) ->
         let vs = string_to_symbol(head(ent));
         let nf = xa_list_len(nth(2, ent));
         let tr = xa_mac_pt_eval(
-            (if (nf == 0) { vs } else { cons(vs, xa_mpat_wilds(nf, None)) }),
+            (if (nf == 0) { vs } else { cons(vs, xa_mac_mat_mk_wilds(nf, None)) }),
             v,
             true,
             None,
@@ -603,7 +585,7 @@ pub fn xa_mpat_tt_nominal(nm: Val, v: Val, stbl: Val, gid: Val) -> Val {
         symbolp(head(tail(shit))) &&
         numberp(tail(tail(shit)))) {
         xa_mac_pt_eval(
-            cons(string_to_symbol(nm), xa_mpat_wilds(tail(tail(shit)), None)),
+            cons(string_to_symbol(nm), xa_mac_mat_mk_wilds(tail(tail(shit)), None)),
             v,
             None,
             None,
@@ -637,7 +619,7 @@ pub fn xa_mpat_tt_name(rt: Val, v: Val, stbl: Val, gid: Val) -> Val {
 
 /// True for an inline refinement spec `(Base binder pred ...)` over a builtin base.
 pub fn xa_mpat_refine_form_p(rt: Val) -> Val {
-    if al_truthy(&(xa_proper_list_p(rt))) {
+    if al_truthy(&(xa_asm_proper_list_p(rt))) {
         if (xa_list_len(rt) >= 3) {
             if symbolp(head(rt)) {
                 if symbolp(nth(1, rt)) {
@@ -894,15 +876,6 @@ pub fn xa_mpat_var_sds(n: Val, i: Val, vs: Val, nsdx: Val, vname: Val, stbl: Val
     }
 }
 
-/// Reverses kid items so the first kid is processed first.
-pub fn xa_mpat_rev_items(stk0: Val, stk: Val) -> Val {
-    if stk0.is_none() {
-        stk
-    } else {
-        xa_mpat_rev_items(tail(stk0), cons(head(stk0), stk))
-    }
-}
-
 /// Compiles a struct or variant pattern: header test, then one temporary per non-wildcard field. The fields read a
 /// value narrowed by a marker naming the variant (or the struct) and the priors `apri` of a top-level position, so the
 /// checker decides its admissibility as it does a typed match's variant or struct arm (a vector forging the header, a
@@ -918,7 +891,7 @@ pub fn xa_mpat_pc_nominal(p: Val, v: Val, sdx: Val, apri: Val, rem: Val, steps: 
         let _e = xa_mac_pt_eval(p, v, true, None, stbl, gid);
         vec![rem, steps, gid]
     } else {
-        let hr = xa_mac_pt_eval(cons(head(p), xa_mpat_wilds(nf, None)), v, true, None, stbl, gid);
+        let hr = xa_mac_pt_eval(cons(head(p), xa_mac_mat_mk_wilds(nf, None)), v, true, None, stbl, gid);
         let steps1 = (if al_eq(head(hr), true) { steps } else { cons(vec![true, head(hr)], steps) });
         let gp = xa_mac_gensym(tail(hr));
         let rds = xa_mpat_vref_reads(nf, 1, v, None);
@@ -935,7 +908,7 @@ pub fn xa_mpat_pc_nominal(p: Val, v: Val, sdx: Val, apri: Val, rem: Val, steps: 
             xa_mpat_vref_reads(nf, 1, xa_mpat_mark(sdx, vec![sym("__xa_mty"), string_to_symbol(hn), None, sym("struct"), string_to_symbol(hn), apri]), None)
         };
         let r = xa_mpat_pc_slots(args, 1, v, sdx, rds, sds, None, steps1, tail(gp));
-        vec![xa_mpat_rev_items(nth(0, r), rem), nth(1, r), nth(2, r)]
+        vec![xa_obj_wasm_bs(nth(0, r), rem), nth(1, r), nth(2, r)]
     }
 }
 
@@ -1001,7 +974,10 @@ pub fn xa_mpat_rawt_nonnil_loop(stk: Val, stbl: Val, tps: Val) -> Val {
             } else {
                 None
             }
-        } else if (pairp(rt) && al_truthy(&(xa_proper_list_p(rt))) && symbolp(head(rt)) && (!head(rt).is_none())) {
+        } else if (pairp(rt) &&
+            al_truthy(&(xa_asm_proper_list_p(rt))) &&
+            symbolp(head(rt)) &&
+            (!head(rt).is_none())) {
             let hs = string_downcase(head(rt).to_string());
             if ((!tps.is_none()) && (!((xa_sb_has_p(hs, tps)).is_none()))) {
                 None
@@ -1106,7 +1082,7 @@ pub fn xa_mpat_rejects_nil_p(p: Val, allow_adt: Val, stbl: Val) -> Val {
         } else if (hn == "list") {
             pairp(tail(p))
         } else if (hn == ":") {
-            if (al_truthy(&(xa_proper_list_p(p))) && (xa_list_len(p) == 3)) {
+            if (al_truthy(&(xa_asm_proper_list_p(p))) && (xa_list_len(p) == 3)) {
                 if al_truthy(&(xa_mpat_rawt_nonnil_p(nth(2, p), stbl))) {
                     true
                 } else {
@@ -1138,7 +1114,7 @@ pub fn xa_mpat_srt_fields_loop(items: Val, acc: Val) -> Val {
         }
     } else {
         let it = head(items);
-        if (pairp(it) && al_truthy(&(xa_proper_list_p(it)))) {
+        if (pairp(it) && al_truthy(&(xa_asm_proper_list_p(it)))) {
             let kstr = xa_rec_kw_name(head(it));
             let n = xa_list_len(it);
             if kstr.is_none() {
@@ -1158,7 +1134,7 @@ pub fn xa_mpat_srt_fields_loop(items: Val, acc: Val) -> Val {
 
 /// Parses `srt` when it is a `(record ...)` / `(!record ...)` / `(&record ...)` type into `(ok . fields)`, else nil.
 pub fn xa_mpat_srt_rec(srt: Val) -> Val {
-    if (al_truthy(&(xa_rec_type_p(srt))) && al_truthy(&(xa_proper_list_p(srt)))) {
+    if (al_truthy(&(xa_rec_type_p(srt))) && al_truthy(&(xa_asm_proper_list_p(srt)))) {
         let fs = xa_mpat_srt_fields_loop(tail(srt), None);
         if ((!fs.is_none()) ||
             tail(srt).is_none() ||
@@ -1179,7 +1155,7 @@ pub fn xa_mpat_field_hkind(f: Val, closed: Val, top: Val, ctx: Val) -> Val {
     let mode = nth(1, f);
     let rinfo = (if al_truthy(&(top)) { nth(4, ctx) } else { None });
     let rf = if (pairp(rinfo) && (!tail(rinfo).is_none())) {
-        xa_rec_field_of(tail(rinfo), kstr)
+        xa_air_opt_bw_head_group(tail(rinfo), kstr)
     } else {
         None
     };
@@ -1258,7 +1234,7 @@ pub fn xa_mpat_pc_record(p: Val, v: Val, sdx: Val, top: Val, rem: Val, steps: Va
     } else {
         rem
     };
-    vec![xa_mpat_rev_items(reverse(nth(0, fr)), tail_2), steps1, nth(3, fr)]
+    vec![xa_obj_wasm_bs(reverse(nth(0, fr)), tail_2), steps1, nth(3, fr)]
 }
 
 /// Compiles one record field probe: reuses cached reads, skips redundant `map-has` when sound, and defers `&open`
@@ -1384,7 +1360,7 @@ pub fn xa_mpat_pc_pat(it: Val, rem: Val, steps: Val, outs: Val, gid: Val, ctx: V
             panic!("{}", "match: cons pattern expects 2 args");
         } else {
             let r = xa_mpat_pc_slots(tail(p), 0, v, sdx, vec![vec![sym("__xa_b_car"), v], vec![sym("__xa_b_cdr"), v]], vec![vec![sym("__xa_b_car"), sdx], vec![sym("__xa_b_cdr"), sdx]], None, cons(vec![true, vec![sym("__xa_b_pairp"), v]], steps), gid);
-            vec![xa_mpat_rev_items(nth(0, r), rem), nth(1, r), outs, nth(2, r)]
+            vec![xa_obj_wasm_bs(nth(0, r), rem), nth(1, r), outs, nth(2, r)]
         }
     } else if (hn == "vec") {
         let k = xa_list_len(tail(p));
@@ -1394,7 +1370,7 @@ pub fn xa_mpat_pc_pat(it: Val, rem: Val, steps: Val, outs: Val, gid: Val, ctx: V
             vec![sym("__xa_b_fx="), xa_mpat_many(vec![sym("__xa_b_vec-len"), v]), k]
         ];
         let r = xa_mpat_pc_slots(tail(p), 0, v, sdx, xa_mpat_vref_reads(k, 0, v, None), xa_mpat_vref_reads(k, 0, sdx, None), None, cons(vec![true, tst], steps), gid);
-        vec![xa_mpat_rev_items(nth(0, r), rem), nth(1, r), outs, nth(2, r)]
+        vec![xa_obj_wasm_bs(nth(0, r), rem), nth(1, r), outs, nth(2, r)]
     } else if (hn == "record") {
         let r = xa_mpat_pc_record(p, v, sdx, top, rem, steps, gid, ctx);
         vec![nth(0, r), nth(1, r), outs, nth(2, r)]
@@ -1595,18 +1571,7 @@ pub fn xa_mpat_msrc(sdxl: Val, i: Val, acc: Val) -> Val {
         cons(sym("__xa_msrc"), reverse(acc))
     } else {
         let d = nth(i, head(sdxl));
-        xa_mpat_msrc(tail(sdxl), i, (if al_truthy(&(xa_mpat_member_equal_p(d, acc))) { acc } else { cons(d, acc) }))
-    }
-}
-
-/// True when `x` is `equal` to an element of `xs`.
-pub fn xa_mpat_member_equal_p(x: Val, xs: Val) -> Val {
-    if xs.is_none() {
-        None
-    } else if (x == head(xs)) {
-        true
-    } else {
-        xa_mpat_member_equal_p(x, tail(xs))
+        xa_mpat_msrc(tail(sdxl), i, (if al_truthy(&(xa_air_dual_str_mem_p(d, acc))) { acc } else { cons(d, acc) }))
     }
 }
 
@@ -1877,7 +1842,7 @@ pub fn xa_mpat_sum_eval(p: Val, allow_adt: Val, stbl: Val, kstk: Val) -> Val {
         xa_mpat_sum_cont(xa_mpat_sum_atom(p), allow_adt, stbl, kstk)
     } else if (hn == "__xa_vec_lit") {
         xa_mpat_sum_cont(vec!["lit", "vec"], allow_adt, stbl, kstk)
-    } else if xa_proper_list_p(p).is_none() {
+    } else if xa_asm_proper_list_p(p).is_none() {
         xa_mpat_sum_cont(vec!["other"], allow_adt, stbl, kstk)
     } else if (hn == "list") {
         xa_mpat_sum_cont((if tail(p).is_none() { vec!["nil"] } else { vec!["pair", None] }), allow_adt, stbl, kstk)
@@ -1967,7 +1932,7 @@ pub fn xa_mpat_sum_datas(sums: Val, acc: Val) -> Val {
         reverse(acc)
     } else {
         let d = xa_mpat_sum_data(head(sums));
-        xa_mpat_sum_datas(tail(sums), (if (d.is_none() || al_truthy(&(xa_mpat_member_equal_p(d, acc)))) { acc } else { cons(d, acc) }))
+        xa_mpat_sum_datas(tail(sums), (if (d.is_none() || al_truthy(&(xa_air_dual_str_mem_p(d, acc)))) { acc } else { cons(d, acc) }))
     }
 }
 
@@ -1995,15 +1960,6 @@ pub fn xa_mpat_missing_vars(vmeta: Val, drec: Val, dscls: Val, stbl: Val, acc: V
     }
 }
 
-/// Variant names of a data type record.
-pub fn xa_mpat_vnames(vmeta: Val, acc: Val) -> Val {
-    if vmeta.is_none() {
-        reverse(acc)
-    } else {
-        xa_mpat_vnames(tail(vmeta), cons(head(head(vmeta)), acc))
-    }
-}
-
 /// Per data type of the arms: `(data (variants ...) (uncovered-by-variant-arms ...))`.
 pub fn xa_mpat_adt_info(datas: Val, mscls: Val, sums: Val, stbl: Val, acc: Val) -> Val {
     if datas.is_none() {
@@ -2014,7 +1970,7 @@ pub fn xa_mpat_adt_info(datas: Val, mscls: Val, sums: Val, stbl: Val, acc: Val) 
         let vmeta = (if pairp(drec) { nth(2, drec) } else { None });
         let dscls = xa_mpat_data_scls(mscls, sums, d, None);
         xa_mpat_adt_info(tail(datas), mscls, sums, stbl, cons(
-            vec![d, xa_mpat_vnames(vmeta, None), xa_mpat_missing_vars(vmeta, drec, dscls, stbl, None)],
+            vec![d, xa_air_wproof_term_idxs(vmeta, None), xa_mpat_missing_vars(vmeta, drec, dscls, stbl, None)],
             acc
         ))
     }
@@ -2050,7 +2006,7 @@ pub fn xa_mpat_top_data(p: Val, stbl: Val) -> Val {
 pub fn xa_mpat_top_alts(stk: Val, acc: Val, n: Val) -> Val {
     if (stk.is_none() || (n > 4096)) {
         reverse(acc)
-    } else if ((xa_mpat_hn(head(stk)) == "or") && al_truthy(&(xa_proper_list_p(tail(head(stk)))))) {
+    } else if ((xa_mpat_hn(head(stk)) == "or") && al_truthy(&(xa_asm_proper_list_p(tail(head(stk)))))) {
         xa_mpat_top_alts(xa_append_fast(tail(head(stk)), tail(stk)), acc, (n + 1))
     } else {
         xa_mpat_top_alts(tail(stk), cons(head(stk), acc), (n + 1))
@@ -2078,7 +2034,7 @@ pub fn xa_mpat_scan_alts(scls: Val, stbl: Val, rich: Val, top: Val, nilp: Val, d
             nilp
         } else {
             (p.is_none() || (symbolp(p) && (string_downcase(p.to_string()) == "nil")))
-        }, if (d.is_none() || al_truthy(&(xa_mpat_member_equal_p(d, datas)))) {
+        }, if (d.is_none() || al_truthy(&(xa_air_dual_str_mem_p(d, datas)))) {
             datas
         } else {
             cons(d, datas)
@@ -2448,12 +2404,12 @@ pub fn xa_mpat_var_ok_p(x: Val) -> Val {
 /// True for a binding entry `(x e)` or `((x T) e)`.
 pub fn xa_mpat_bnd_ok_p(b: Val) -> Val {
     if pairp(b) {
-        if al_truthy(&(xa_proper_list_p(b))) {
+        if al_truthy(&(xa_asm_proper_list_p(b))) {
             if (xa_list_len(b) == 2) {
                 al_or(
                     xa_mpat_var_ok_p(head(b)),
                     || if pairp(head(b)) {
-                        if al_truthy(&(xa_proper_list_p(head(b)))) {
+                        if al_truthy(&(xa_asm_proper_list_p(head(b)))) {
                             (if (xa_list_len(head(b)) == 2) { xa_mpat_var_ok_p(head(head(b))) } else { None })
                         } else {
                             None
@@ -2620,7 +2576,7 @@ pub fn xa_mpat_push_items(ritems: Val, rem: Val) -> Val {
 /// Slot of one record field item: a default `("D" e)` (also pushing its binder sub-pattern in full mode), a pun
 /// `("B" sym)` in full mode, or nil after pushing the field's sub-pattern; returns `(slot . stk)`.
 pub fn xa_mpat_pslot_item(it: Val, rem: Val, full: Val) -> Val {
-    if xa_proper_list_p(it).is_none() {
+    if xa_asm_proper_list_p(it).is_none() {
         cons(None, rem)
     } else if (xa_list_len(it) == 4) {
         cons(
@@ -2660,7 +2616,7 @@ pub fn xa_mpat_pslots_loop(stk: Val, acc: Val, full: Val) -> Val {
             let hn = xa_mpat_hn(p);
             if (al_truthy(&(full)) && xa_mpat_rich_p(p).is_none()) {
                 xa_mpat_pslots_loop(rem, cons(vec!["P", p], acc), full)
-            } else if ((hn == "") || (hn == "quote") || (hn == "__xa_vec_lit") || xa_proper_list_p(p).is_none()) {
+            } else if ((hn == "") || (hn == "quote") || (hn == "__xa_vec_lit") || xa_asm_proper_list_p(p).is_none()) {
                 xa_mpat_pslots_loop(rem, acc, full)
             } else if (hn == ":") {
                 if (xa_list_len(p) == 3) {
@@ -2671,7 +2627,7 @@ pub fn xa_mpat_pslots_loop(stk: Val, acc: Val, full: Val) -> Val {
             } else if (hn == "record") {
                 xa_mpat_pslots_loop(xa_mpat_push_items(reverse(tail(p)), rem), acc, full)
             } else {
-                xa_mpat_pslots_loop(xa_mpat_push_kids(reverse(tail(p)), "p", rem), acc, full)
+                xa_mpat_pslots_loop(xa_air_opt_kd_add_ref_aliases(reverse(tail(p)), "p", rem), acc, full)
             }
         }
     }
@@ -2690,7 +2646,7 @@ pub fn xa_mpat_pslots_full(p: Val) -> Val {
 /// Rebuilds a record field item, taking a new default (and its binder sub-pattern in full mode) or a pun slot in full
 /// mode from `vals`, or rebuilding its sub-pattern; returns `(item . vals)`.
 pub fn xa_mpat_pfill_item(it: Val, vals: Val, full: Val) -> Val {
-    if xa_proper_list_p(it).is_none() {
+    if xa_asm_proper_list_p(it).is_none() {
         cons(it, vals)
     } else if (xa_list_len(it) == 4) {
         if al_truthy(&(full)) {
@@ -2727,7 +2683,7 @@ pub fn xa_mpat_pfill_eval(p: Val, vals: Val, kstk: Val, full: Val) -> Val {
     let hn = xa_mpat_hn(p);
     if (al_truthy(&(full)) && xa_mpat_rich_p(p).is_none()) {
         xa_mpat_pfill_cont(head(vals), tail(vals), kstk, full)
-    } else if ((hn == "") || (hn == "quote") || (hn == "__xa_vec_lit") || xa_proper_list_p(p).is_none()) {
+    } else if ((hn == "") || (hn == "quote") || (hn == "__xa_vec_lit") || xa_asm_proper_list_p(p).is_none()) {
         xa_mpat_pfill_cont(p, vals, kstk, full)
     } else if (hn == ":") {
         if (xa_list_len(p) == 3) {
@@ -2838,11 +2794,11 @@ pub fn xa_mpat_ref_mark_eval(e: Val, rtab: Val, kstk: Val) -> Val {
         xa_mpat_ref_mark_cont(e, rtab, kstk)
     } else if (xa_mpat_hn(e) == "quote") {
         xa_mpat_ref_mark_cont(e, rtab, kstk)
-    } else if ((xa_mpat_hn(e) == "match") && pairp(tail(e)) && al_truthy(&(xa_proper_list_p(e)))) {
+    } else if ((xa_mpat_hn(e) == "match") && pairp(tail(e)) && al_truthy(&(xa_asm_proper_list_p(e)))) {
         xa_mpat_ref_mark_eval(cons(sym("__xa_mrm_match"), cons(nth(1, e), xa_mpat_ref_mark_cls(tail(tail(e)), rtab, None))), rtab, kstk)
     } else if (al_truthy(&(xa_str_in(xa_mpat_hn(e), "if-match", "when-match"))) &&
         pairp(tail(e)) &&
-        al_truthy(&(xa_proper_list_p(e)))) {
+        al_truthy(&(xa_asm_proper_list_p(e)))) {
         let p = nth(1, e);
         xa_mpat_ref_mark_eval(cons(
             if (xa_mpat_hn(e) == "if-match") {
@@ -2935,7 +2891,7 @@ pub fn xa_mpat_alias_defs(stk: Val, acc: Val, n: Val) -> Val {
                 (symbolp(nm) && (!nm.is_none()))
             }))) {
             xa_mpat_alias_defs(tail(stk), cons(cons(string_downcase((xa_def_hdr_name(nth(1, f))).to_string()), nth(2, f)), acc), (n + 1))
-        } else if (pairp(f) && (xa_mpat_hn(f) == "module") && al_truthy(&(xa_proper_list_p(f)))) {
+        } else if (pairp(f) && (xa_mpat_hn(f) == "module") && al_truthy(&(xa_asm_proper_list_p(f)))) {
             xa_mpat_alias_defs(xa_append_fast(tail(f), tail(stk)), acc, (n + 1))
         } else {
             xa_mpat_alias_defs(tail(stk), acc, (n + 1))

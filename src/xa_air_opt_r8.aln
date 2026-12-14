@@ -8,9 +8,6 @@
 ;; R22-A: General-purpose AIR-L Dominated Equality Folding, `(sub x C) == 0 -> x == C`,
 ;;        61-Bit Fixnum All-`sar-3` Loop-Param Unbox, and Alias-Free Self-Store DSE / Forwarding
 ;; ============================================================================
-;; True when `k` is in integer list `ks`.
-(def- xa-air-r22-mem-i (ks (k i64)) -> bool
-  (cond ((null ks) nil) ((fx= (car ks) k) t) (t (xa-air-r22-mem-i (cdr ks) k))))
 ;; Seed `s61-m` with every `i64` param whose `(range lo hi)` fact lies inside signed 61-bit `[-2^60, 2^60-1]`.
 (def- xa-air-r22-seed-s61-ps (ps m)
   (if (null ps) m
@@ -25,7 +22,7 @@
   (if (fx>= i n) m
     (let* ((ins (vec-ref iv i)) (op (str (xa-air-inst-op ins))) (as (xa-air-inst-args ins))
            (ds (xa-air-inst-dsts ins))
-           (ok (and (pairp ds) (null (cdr ds)) (equal (str (xa-air-v-dst-type (car ds))) "i64")
+           (ok (and (pairp ds) (null (cdr ds)) (equal (str (xa-air-v-param-type (car ds))) "i64")
                     (fx= (xa-list-len as) 2)
                     (or (and (equal op "l.sar") (eq (xa-air-v-op-tag (nth 1 as)) 'imm-i)
                              (xa-air-s3-fixnum-p (xa-air-v-op-arg1 (nth 1 as)))
@@ -143,7 +140,7 @@
                                 (put eq0 x k) eq0))
                          (ne-old (get ne0 x))
                          (ne1 (if (and (or (and (equal cop "l.eq") (not is-t)) (and (equal cop "l.ne") is-t))
-                                       (not (xa-air-r22-mem-i ne-old k)) (fx< (xa-list-len ne-old) 8))
+                                       (not (xa-air-r17sp-mem-i ne-old k)) (fx< (xa-list-len ne-old) 8))
                                 (put ne0 x (cons k ne-old)) ne0))
                          (nn1 (if (or (and (equal cop "l.lt") (not is-t) (fx>= k 0))
                                       (and (equal cop "l.ge") is-t (fx>= k 0))
@@ -161,7 +158,7 @@
            (plain (and (null (xa-air-inst-attrs ins)) (null (xa-air-inst-facts ins))))
            (one-d (and plain (pairp ds) (null (cdr ds))))
            (dnm (if one-d (xa-air-v-dst-name (car ds)) ""))
-           (dty (if one-d (str (xa-air-v-dst-type (car ds))) "")))
+           (dty (if one-d (str (xa-air-v-param-type (car ds))) "")))
       (cond
         ;; (1) R22-A4: Alias-free self-store DSE & single-slot store tracking for `(l.store (type T) b (i off) v)`.
         ((and plain (equal op "l.store") (fx= (xa-list-len as) 4)
@@ -211,8 +208,8 @@
                     ((or (and (has eq-m x) (fx= (get eq-m x) k))
                          (and sub-ok (has eq-m x0) (fx= (get eq-m x0) 0)))
                      (if is-eq 'b1-t 'b1-f))
-                    ((or (has eq-m x) (xa-air-r22-mem-i (get ne-m x) k)
-                         (and sub-ok (or (has eq-m x0) (xa-air-r22-mem-i (get ne-m x0) 0))))
+                    ((or (has eq-m x) (xa-air-r17sp-mem-i (get ne-m x) k)
+                         (and sub-ok (or (has eq-m x0) (xa-air-r17sp-mem-i (get ne-m x0) 0))))
                      (if is-eq 'b1-f 'b1-t))
                     (t nil))))
            (cond
@@ -340,7 +337,7 @@
     (if (and (null (xa-air-inst-attrs ins)) (null (xa-air-inst-facts ins))
              (equal (str (xa-air-inst-op ins)) "l.eq")
              (pairp ds) (null (cdr ds)) (equal (xa-air-v-dst-name (car ds)) cnm)
-             (equal (str (xa-air-v-dst-type (car ds))) "b1")
+             (equal (str (xa-air-v-param-type (car ds))) "b1")
              (fx= (xa-list-len as) 2)
              (eq (xa-air-v-op-tag (nth 0 as)) 'var) (equal (str (xa-air-v-op-type (nth 0 as) vt)) "i64")
              (eq (xa-air-v-op-tag (nth 1 as)) 'imm-i) (equal (xa-air-v-op-arg1 (nth 1 as)) 0))
@@ -444,21 +441,31 @@
 ;; General-purpose AIR-L R22 pass: dominated `l.eq`/`l.ne` folding, `(l.sub x C) == 0 -> x == C`,
 ;; 61-bit all-`sar-3` loop-param unbox, alias-free self-store DSE / forwarding, and branchless zero-and collapse.
 (def xa-air-opt-r22-fn (fn)
-  (let ((f1 (if (not (xa-air-opt-loop-enabled-p fn)) fn
-              (let* ((blks (xa-air-fn-blocks fn)) (nb (vec-len blks)) (vt (xa-air-fn-valtbl fn))
-                     (bi (xa-air-fn-blkidx fn))
-                     (pri (xa-air-opt-blks-pri blks bi))
-                     (preds-m (nth 0 pri)) (rpo (nth 1 pri)) (idom (nth 2 pri)))
-                (if (not (fx= (xa-list-len rpo) nb)) fn
-                  (let* ((def-m (nth 0 (xa-air-r1-scan-blks blks 0 nb (map) (map) (map) (map))))
-                         (href-m (xa-air-r18-href-blks blks 0 nb (map)))
-                         (iref-m (xa-air-r22-iref-blks blks 0 nb (map)))
-                         (s61-0 (xa-air-r22-s61-blks blks 0 nb vt (xa-air-r22-seed-s61-ps (xa-air-fn-params fn) (map))))
-                         (s61-m (xa-air-r22-s61-params blks 0 nb iref-m s61-0))
-                         (r (xa-air-r22-rpo rpo blks bi preds-m idom vt def-m href-m iref-m s61-m nb (map) (map) (map) nil)))
-                    (if (not (nth 2 r)) fn
-                      (let* ((b1 (if (fx= (map-len (nth 1 r)) 0) (nth 0 r)
-                                   (xa-air-opt-apply-subst-blks (nth 0 r) 0 nb (nth 1 r) nil)))
-                             (nf (xa-air-opt-rebuild-fn fn b1)))
-                        (xa-air-opt-l-cfg-dce (xa-air-opt-l-fn-core nf))))))))))
+  (let ((f1
+          (if (not (xa-air-opt-loop-enabled-p fn))
+            fn
+            (let* ((blks (xa-air-fn-blocks fn))
+                   (nb (vec-len blks))
+                   (vt (xa-air-fn-valtbl fn))
+                   (bi (xa-air-fn-blkidx fn))
+                   (pri (xa-air-opt-blks-pri blks bi))
+                   (preds-m (nth 0 pri))
+                   (rpo (nth 1 pri))
+                   (idom (nth 2 pri)))
+              (if (not (fx= (xa-list-len rpo) nb))
+                fn
+                (let* ((def-m (nth 0 (xa-air-r1-scan-blks blks 0 nb (map) (map) (map) (map))))
+                       (href-m (xa-air-r18-href-blks blks 0 nb (map)))
+                       (iref-m (xa-air-r22-iref-blks blks 0 nb (map)))
+                       (s61-0 (xa-air-r22-s61-blks blks 0 nb vt (xa-air-r22-seed-s61-ps (xa-air-fn-params fn) (map))))
+                       (s61-m (xa-air-r22-s61-params blks 0 nb iref-m s61-0))
+                       (r (xa-air-r22-rpo rpo blks bi preds-m idom vt def-m href-m iref-m s61-m nb (map) (map) (map) nil)))
+                  (if (not (nth 2 r))
+                    fn
+                    (->>
+                      (if (fx= (map-len (nth 1 r)) 0) (nth 0 r)
+                        (xa-air-opt-apply-subst-blks (nth 0 r) 0 nb (nth 1 r) nil))
+                      (xa-air-opt-rebuild-fn fn)
+                      xa-air-opt-l-fn-core
+                      xa-air-opt-l-cfg-dce))))))))
     (xa-air-r22-za-rounds f1 2)))

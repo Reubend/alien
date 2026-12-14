@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 91 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 90 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_be_x64_leaf_flags_may_write_p/1, xa_be_a64_leaf_nzcv_may_write_p/1, xa_be_leaf_mir_labels/4, xa_be_leaf_mir_preds/4, xa_be_leaf_mir_br_lbl/2, xa_be_leaf_mir_term_p/2, xa_be_leaf_mir_pad_p/1, xa_be_leaf_mir_fall_pred/3, xa_be_leaf_priv_slot_p/3, xa_be_x64_leaf_pre_ins_ex_p/3, xa_be_a64_leaf_pre_ins_ex_p/3, xa_be_leaf_tag_stk_sz/1, xa_be_leaf_stk_entry/2, xa_be_leaf_stk_gpr_ok_p/2, xa_be_leaf_stk_fpr_ok_p/3, xa_be_leaf_stk_overlap_p/3, xa_be_leaf_stk_all_loaded_p/2, xa_be_leaf_mir_has_br_to_p/4, xa_be_leaf_stk_desc_ok_p/5, xa_be_leaf_stk_desc_loop/10, xa_be_leaf_x64_fp_sp_p/1, xa_be_leaf_x64_touches_fp_sp_p/1, xa_be_leaf_a64_fp_p/1, xa_be_leaf_a64_fp_sp_p/1, xa_be_leaf_a64_touches_fp_sp_p/1, xa_be_leaf_x64_rbp_mem/1, xa_be_leaf_a64_fp_mem/1, xa_be_leaf_vec_slice/2, xa_be_leaf_vec_slice_acc/3, xa_be_a64_leaf_reads_gpr_p/2, xa_be_a64_leaf_pure_def_gpr_p/2, xa_be_a64_leaf_reg_dead_p/5, xa_be_a64_leaf_reg_dead_wl/6, xa_be_leaf_stk_gpr_home_ok_p/4, xa_be_leaf_x64_r11_conv_p/1, xa_be_leaf_x64_mem_store_end/4, xa_be_leaf_x64_mem_unit_end/4, xa_be_leaf_a64_x16_conv_p/1, xa_be_leaf_a64_mem_store_end/4, xa_be_leaf_a64_mem_unit_end/5, xa_be_leaf_any_in_map_p/2, xa_be_leaf_x64_stk_at/7, xa_be_leaf_a64_stk_at/7, xa_be_leaf_prefix_ok_ex2_p/8, xa_be_leaf_prefix_wl_ex/3, xa_be_leaf_entry_fpr_copy_p/3, xa_be_leaf_prefix_blk_ex/7, xa_be_x64_leaf_writes_p/2, xa_be_x64_leaf_zero_test_p/2, xa_be_leaf_wit_of/2, xa_be_leaf_w2_p/1, xa_be_leaf_sar_ok_p/1, xa_be_leaf_w1_word_ok_p/2, xa_be_x64_leaf_inv_cc/1, xa_be_x64_leaf_reach_flag_any/2, xa_be_x64_leaf_rfa_loop/2, xa_be_x64_leaf_no_write_in/4, xa_be_x64_leaf_nz_at_p/5, xa_be_x64_leaf_nz_branch_p/4, xa_be_x64_leaf_wwalk/10, xa_be_x64_leaf_wpreds/11, xa_be_x64_leaf_zwalk/7, xa_be_x64_leaf_zpreds/8, xa_be_x64_leaf_zdef/10, xa_be_x64_leaf_bind_p/6, xa_be_x64_leaf_bwalk/9, xa_be_x64_leaf_bpreds/10, xa_be_x64_leaf_chain_src/3, xa_be_x64_leaf_copy_into_loc_p/3, xa_be_x64_leaf_slot_written_p/2, xa_be_x64_leaf_loc_written_p/2, xa_be_x64_leaf_div_clobber_p/3, xa_be_x64_leaf_ex_at_p/3, xa_be_x64_leaf_rdx_shadow_p/3, xa_be_x64_leaf_in_shadow_p/3, xa_be_x64_leaf_rax_load/2, xa_be_x64_leaf_no_branch_in/3, xa_be_x64_leaf_rdx_zero/2, xa_be_x64_leaf_same_val_p/4, xa_be_x64_leaf_reach_def/3, xa_be_x64_leaf_sdiv_ex/5, xa_be_x64_leaf_guard_pair/4, xa_be_x64_leaf_guard_div_p/3, xa_be_x64_leaf_guard_min/2, xa_be_x64_leaf_guard_min_cc/3, xa_be_x64_leaf_min_reach/4, xa_be_x64_leaf_reach_wl/5, xa_be_x64_leaf_succs/3, xa_be_x64_leaf_rdx_kill_p/1, xa_be_x64_leaf_div_ok_p/3, xa_be_x64_leaf_div_scan/7]).
+-export([xa_be_x64_leaf_flags_may_write_p/1, xa_be_a64_leaf_nzcv_may_write_p/1, xa_be_leaf_mir_labels/4, xa_be_leaf_mir_preds/4, xa_be_leaf_mir_br_lbl/2, xa_be_leaf_mir_term_p/2, xa_be_leaf_mir_pad_p/1, xa_be_leaf_mir_fall_pred/3, xa_be_leaf_priv_slot_p/3, xa_be_x64_leaf_pre_ins_ex_p/3, xa_be_a64_leaf_pre_ins_ex_p/3, xa_be_leaf_tag_stk_sz/1, xa_be_leaf_stk_entry/2, xa_be_leaf_stk_gpr_ok_p/2, xa_be_leaf_stk_fpr_ok_p/3, xa_be_leaf_stk_overlap_p/3, xa_be_leaf_stk_all_loaded_p/2, xa_be_leaf_mir_has_br_to_p/4, xa_be_leaf_stk_desc_ok_p/5, xa_be_leaf_stk_desc_loop/10, xa_be_leaf_x64_fp_sp_p/1, xa_be_leaf_x64_touches_fp_sp_p/1, xa_be_leaf_a64_fp_p/1, xa_be_leaf_a64_fp_sp_p/1, xa_be_leaf_a64_touches_fp_sp_p/1, xa_be_leaf_x64_rbp_mem/1, xa_be_leaf_a64_fp_mem/1, xa_be_leaf_vec_slice/2, xa_be_leaf_vec_slice_acc/3, xa_be_a64_leaf_reads_gpr_p/2, xa_be_a64_leaf_pure_def_gpr_p/2, xa_be_a64_leaf_reg_dead_p/5, xa_be_a64_leaf_reg_dead_wl/6, xa_be_leaf_stk_gpr_home_ok_p/4, xa_be_leaf_x64_r11_conv_p/1, xa_be_leaf_x64_mem_store_end/4, xa_be_leaf_x64_mem_unit_end/4, xa_be_leaf_a64_x16_conv_p/1, xa_be_leaf_a64_mem_store_end/4, xa_be_leaf_a64_mem_unit_end/5, xa_be_leaf_x64_stk_at/7, xa_be_leaf_a64_stk_at/7, xa_be_leaf_prefix_ok_ex2_p/8, xa_be_leaf_prefix_wl_ex/3, xa_be_leaf_entry_fpr_copy_p/3, xa_be_leaf_prefix_blk_ex/7, xa_be_x64_leaf_writes_p/2, xa_be_x64_leaf_zero_test_p/2, xa_be_leaf_wit_of/2, xa_be_leaf_w2_p/1, xa_be_leaf_sar_ok_p/1, xa_be_leaf_w1_word_ok_p/2, xa_be_x64_leaf_inv_cc/1, xa_be_x64_leaf_reach_flag_any/2, xa_be_x64_leaf_rfa_loop/2, xa_be_x64_leaf_no_write_in/4, xa_be_x64_leaf_nz_at_p/5, xa_be_x64_leaf_nz_branch_p/4, xa_be_x64_leaf_wwalk/10, xa_be_x64_leaf_wpreds/11, xa_be_x64_leaf_zwalk/7, xa_be_x64_leaf_zpreds/8, xa_be_x64_leaf_zdef/10, xa_be_x64_leaf_bind_p/6, xa_be_x64_leaf_bwalk/9, xa_be_x64_leaf_bpreds/10, xa_be_x64_leaf_chain_src/3, xa_be_x64_leaf_copy_into_loc_p/3, xa_be_x64_leaf_slot_written_p/2, xa_be_x64_leaf_loc_written_p/2, xa_be_x64_leaf_div_clobber_p/3, xa_be_x64_leaf_ex_at_p/3, xa_be_x64_leaf_rdx_shadow_p/3, xa_be_x64_leaf_in_shadow_p/3, xa_be_x64_leaf_rax_load/2, xa_be_x64_leaf_no_branch_in/3, xa_be_x64_leaf_rdx_zero/2, xa_be_x64_leaf_same_val_p/4, xa_be_x64_leaf_reach_def/3, xa_be_x64_leaf_sdiv_ex/5, xa_be_x64_leaf_guard_pair/4, xa_be_x64_leaf_guard_div_p/3, xa_be_x64_leaf_guard_min/2, xa_be_x64_leaf_guard_min_cc/3, xa_be_x64_leaf_min_reach/4, xa_be_x64_leaf_reach_wl/5, xa_be_x64_leaf_succs/3, xa_be_x64_leaf_rdx_kill_p/1, xa_be_x64_leaf_div_ok_p/3, xa_be_x64_leaf_div_scan/7]).
 
 %% May x86-64 MIR instruction ins write OR leave undefined any EFLAGS bit? An explicit allowlist of non-writers
 %% answers nil; every other opcode (every shift and rotate with any count form, ALU, compare, test, multiply,
@@ -1742,16 +1742,6 @@ xa_be_leaf_a64_mem_unit_end(Code, J0, Off, Lbls, Bail) ->
         false -> -1
     end.
 
-%% True when any register id in list `rs` is already present in map `m`.
-xa_be_leaf_any_in_map_p(Rs, M) ->
-    case (Rs =:= nil orelse Rs =:= []) of
-        true -> nil;
-        false -> case maps:is_key(al_car(Rs), M) of
-            true -> true;
-            false -> xa_be_leaf_any_in_map_p(al_cdr(Rs), M)
-        end
-    end.
-
 %% Verify an x86-64 caller-stack access at index i (Section 3.5): returns 0 when code[i] does not touch [rbp + >=0]
 %% (and does not illegally touch rsp/rbp), `(list unit-len disp written-gprs home-gpr)` when it is a verified read-only
 %% caller-stack load unit (`raw-i32` mov-rm32+movsx-rr pair, spilled `raw-f64` r11 pair, spilled non-f64 unit with
@@ -2117,7 +2107,7 @@ xa_be_leaf_prefix_blk_ex(Ctx, I, Tin, IeP, Loaded, Lgprs, Wl) ->
                             case (al_truthy(Tin) orelse
                                 (not al_truthy(IeP)) orelse
                                 maps:is_key(Disp, Loaded) orelse
-                                al_truthy(xa_be_leaf_any_in_map_p(Wgprs, Lgprs))) of
+                                al_truthy(xa_air_sroa_any_in_p(Wgprs, Lgprs))) of
                                 true -> fail;
                                 false ->
                                     xa_be_leaf_prefix_blk_ex(

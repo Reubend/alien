@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 135 fns, 0 structs | 1 effectful]
+// [Alien pure view (cpp) | 133 fns, 0 structs | 1 effectful]
 
 #include <any>
 #include <cstddef>
@@ -800,27 +800,9 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
   }
 }
 
-/// Emit n zero bytes onto reversed byte accumulator.
-[[nodiscard]] AlVal xa_obj_elf_push_zeros(auto n, auto acc) {
-  if (n <= int64_t{0}) {
-    return acc;
-  } else {
-    return xa_obj_elf_push_zeros(al_fx_sub(n, int64_t{1}), al_cons(int64_t{0}, acc));
-  }
-}
-
-/// Push ASCII/raw bytes of string s onto reversed byte accumulator, optionally followed by a NUL terminator.
-[[nodiscard]] AlVal xa_obj_elf_push_str_loop(auto s, auto i, auto n, auto acc) {
-  if (i >= n) {
-    return acc;
-  } else {
-    return xa_obj_elf_push_str_loop(s, al_fx_add(i, int64_t{1}), n, al_cons(al_at(s, i), acc));
-  }
-}
-
 /// Push string bytes with a trailing NUL byte onto reversed byte accumulator.
 [[nodiscard]] AlVal xa_obj_elf_push_cstr(auto s, auto acc) {
-  return al_cons(int64_t{0}, xa_obj_elf_push_str_loop(s, int64_t{0}, al_len(s), acc));
+  return al_cons(int64_t{0}, xa_obj_unpack_str(s, int64_t{0}, al_len(s), acc));
 }
 
 /// Close a reversed block of small byte strings into one string pushed onto the reversed done list (no-op when empty).
@@ -1200,7 +1182,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
   [[maybe_unused]] const auto _x_th_7 = al_cons(int64_t{1}, _x_th_6);
   [[maybe_unused]] const auto _x_th_8 = al_cons(int64_t{1}, _x_th_7);
   [[maybe_unused]] const auto _x_th_9 = al_cons(int64_t{0}, _x_th_8);
-  [[maybe_unused]] const auto _x_th_10 = xa_obj_elf_push_zeros(int64_t{8}, _x_th_9);
+  [[maybe_unused]] const auto _x_th_10 = xa_gcd_zeros(int64_t{8}, _x_th_9);
   [[maybe_unused]] const auto _x_th_11 = xa_obj_elf_push_u16(int64_t{1}, _x_th_10);
   [[maybe_unused]] const auto _x_th_12 = xa_obj_elf_push_u16(e_machine, _x_th_11);
   [[maybe_unused]] const auto _x_th_13 = xa_obj_elf_push_u32(int64_t{1}, _x_th_12);
@@ -1377,7 +1359,6 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
 }
 
 /// Drop the first `n` elements of list `xs`.
-// local
 [[nodiscard]] AlVal xa_obj_bss_drop(auto xs, auto n) {
   if ((n <= int64_t{0}) || al_is_null(xs)) {
     return xs;
@@ -2578,7 +2559,6 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
 }
 
 /// Extract just the register numbers from `saved-pairs` `((reg . off) ...)`.
-// local
 [[nodiscard]] AlVal xa_ffi_cstr_saved_regs(auto pairs, auto acc) {
   if (al_is_null(pairs)) {
     return acc;

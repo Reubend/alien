@@ -1,6 +1,6 @@
 % [Alien pure view (erlang) | 202 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_air_opt_h_facts_disjoint_p/2, xa_air_opt_h_facts_is_nil_p/1, xa_air_opt_h_facts_non_nil_p/1, xa_air_opt_h_note_cond_src/4, xa_air_opt_h_lowtag_test/2, xa_air_opt_h_facts_inst_class/4, xa_air_opt_h_facts_test_spec/4, xa_air_opt_h_facts_test_truth/3, xa_air_opt_h_facts_test_source/5, xa_air_opt_dce_rpo_loop_u/5, xa_air_opt_dce_rpo_loop/4, xa_air_opt_dce_with_rpo/3, xa_air_opt_dce_after_prune/2, xa_air_opt_dce_core/2, xa_air_opt_dce_fn/1, xa_air_opt_l_fmm_pred/1, xa_air_opt_l_fmm_def/3, xa_air_opt_l_fmm_diff/4, xa_air_opt_l_fmm_sel/5, xa_air_opt_l_fmm_put/5, xa_air_opt_l_fmm_path/2, xa_air_opt_l_fmm_at/2, xa_air_opt_l_fmm_set/3, xa_air_opt_l_fmm_arm/3, xa_air_opt_l_fmm_shape/5, xa_air_opt_l_fmm_dest/4, xa_air_opt_l_fmm_flow_args/4, xa_air_opt_l_fmm_flow_refs/5, xa_air_opt_l_fmm_flows/6, xa_air_opt_l_fmm_carried_p/7, xa_air_opt_l_fmm_reach/5, xa_air_opt_l_fmm_def_inst/3, xa_air_opt_l_fmm_base/4, xa_air_opt_l_fmm_imm/1, xa_air_opt_l_fmm_lin/5, xa_air_opt_l_fmm_lin_m/6, xa_air_opt_l_fmm_lin_memo/6, xa_air_opt_l_fmm_lin_name/6, xa_air_opt_l_fmm_lin_bin/7, xa_air_opt_l_fmm_lin_ok/1, xa_air_opt_l_fmm_lin_arith/3, xa_air_opt_l_fmm_lin_sum/3, xa_air_opt_l_fmm_lin_param/6, xa_air_opt_l_fmm_lin_in/9, xa_air_opt_l_fmm_lin_join/6, xa_air_opt_l_fmm_param_pos/3, xa_air_opt_l_fmm_edge_args/4, xa_air_opt_l_fmm_iv_step/5, xa_air_opt_l_fmm_all_in/6, xa_air_opt_l_fmm_steps/7, xa_air_opt_l_fmm_addr/4, xa_air_opt_l_fmm_blk_stores/7, xa_air_opt_l_fmm_mem_scan/7, xa_air_opt_l_fmm_loads/7, xa_air_opt_l_fmm_var_names/2, xa_air_opt_l_fmm_lag_p/5, xa_air_opt_l_fmm_any_lag_p/6, xa_air_opt_l_fmm_mem_carried_p/6, xa_air_opt_l_fmm_match/4, xa_air_opt_l_fmm_rewrite/3, xa_air_opt_l_fmm_fresh/3, xa_air_opt_l_fmm_scan/8, xa_air_opt_l_fminmax_fn/1, xa_air_opt_l_dp_count_ops/3, xa_air_opt_l_dp_count_insts/5, xa_air_opt_l_dp_pred_counts_noh/5, xa_air_opt_l_dp_pred_counts/5, xa_air_opt_l_dp_after_p/4, xa_air_opt_l_dp_plain_i64_p/2, xa_air_opt_l_dp_eq_pair/4, xa_air_opt_l_dp_noncall_nogc_p/2, xa_air_opt_l_dp_nogc_call_p/2, xa_air_opt_l_dp_ptr_key/1, xa_air_opt_l_dp_add_key/1, xa_air_opt_l_dp_subst_inst/3, xa_air_opt_l_dp_subst_term/3, xa_air_opt_l_dp_add_meta/5, xa_air_opt_l_dp_u32_op_p/3, xa_air_opt_l_dp_i64_op_p/2, xa_air_opt_l_dp_op_srng/2, xa_air_opt_l_dp_srng_tighten/4, xa_air_opt_l_dp_srng_inst/5, xa_air_opt_l_dp_eval_srng_cmp/4, xa_air_opt_l_dp_neg_cmp/1, xa_air_opt_l_dp_srng_edge/4, xa_air_opt_l_dp_loop_entry_p/4, xa_air_opt_l_dp_insts/11, xa_air_opt_l_dp_subst_bref/3, xa_air_opt_l_dp_push_edge/5, xa_air_opt_l_dp_term/6, xa_air_opt_l_dp_rpo/9, xa_air_opt_l_dom_prop_core_rel/2, xa_air_opt_l_dom_prop_core/1, xa_air_opt_l_dom_prop_fn/1, xa_air_opt_tag0_i64_p/2, xa_air_opt_low20/1, xa_air_opt_or_disjoint_p/3, xa_air_ipa_fix_term_site_p/3, xa_air_ipa_fix_rw_term/7, xa_air_opt_h_fuse_mutual_tc_fns/2, xa_air_opt_lv_f64_search_fn/1, xa_air_opt_loop_vec_phase_all/4, xa_air_opt_l_inline_ro_loop_fns/1, xa_air_opt_l_fwd_id_names/3, xa_air_opt_l_fwd_id_cand/1, xa_air_opt_l_cbr_candidate/1, xa_air_opt_l_cbr_single_uses_p/2, xa_air_opt_licm_dconst_p/1, xa_air_opt_licm_want_p/3, xa_air_opt_licm_small_hot_p/5, xa_air_opt_licm_alias_map/5, xa_air_opt_licm_trim_opt/7, xa_air_opt_l_match_sar3_add_ext/4, xa_air_opt_l_shl_factor_core_ex/2, xa_air_opt_l_shl_factor_core/1, xa_air_opt_l_o2_post_pre/1, xa_air_opt_l_shl_factor_fn/1, xa_air_opt_l_lut_pick_groups/5, xa_air_opt_l_lut_all_bids/2, xa_air_opt_l_lut_emit_conds/5, xa_air_opt_gvn_lb1_next/3, xa_air_opt_gvn_branch_ex/4, xa_air_opt_gvn_branch_lb1/4, xa_air_ipa_fresh_cls/2, xa_air_opt_h_refine_prefix_ok_p/4]).
+-export([xa_air_opt_h_facts_disjoint_p/2, xa_air_opt_h_facts_is_nil_p/1, xa_air_opt_h_facts_non_nil_p/1, xa_air_opt_h_note_cond_src/4, xa_air_opt_h_lowtag_test/2, xa_air_opt_h_facts_inst_class/4, xa_air_opt_h_facts_test_spec/4, xa_air_opt_h_facts_test_truth/3, xa_air_opt_h_facts_test_source/5, xa_air_opt_dce_rpo_loop_u/5, xa_air_opt_dce_rpo_loop/4, xa_air_opt_dce_with_rpo/3, xa_air_opt_dce_after_prune/2, xa_air_opt_dce_core/2, xa_air_opt_dce_fn/1, xa_air_opt_l_fmm_pred/1, xa_air_opt_l_fmm_def/3, xa_air_opt_l_fmm_diff/4, xa_air_opt_l_fmm_sel/5, xa_air_opt_l_fmm_put/5, xa_air_opt_l_fmm_path/2, xa_air_opt_l_fmm_at/2, xa_air_opt_l_fmm_set/3, xa_air_opt_l_fmm_arm/3, xa_air_opt_l_fmm_shape/5, xa_air_opt_l_fmm_dest/4, xa_air_opt_l_fmm_flow_args/4, xa_air_opt_l_fmm_flow_refs/5, xa_air_opt_l_fmm_flows/6, xa_air_opt_l_fmm_carried_p/7, xa_air_opt_l_fmm_reach/5, xa_air_opt_l_fmm_def_inst/3, xa_air_opt_l_fmm_base/4, xa_air_opt_l_fmm_imm/1, xa_air_opt_l_fmm_lin/5, xa_air_opt_l_fmm_lin_m/6, xa_air_opt_l_fmm_lin_memo/6, xa_air_opt_l_fmm_lin_name/6, xa_air_opt_l_fmm_lin_bin/7, xa_air_opt_l_fmm_lin_ok/1, xa_air_opt_l_fmm_lin_arith/3, xa_air_opt_l_fmm_lin_sum/3, xa_air_opt_l_fmm_lin_param/6, xa_air_opt_l_fmm_lin_in/9, xa_air_opt_l_fmm_lin_join/6, xa_air_opt_l_fmm_param_pos/3, xa_air_opt_l_fmm_edge_args/4, xa_air_opt_l_fmm_iv_step/5, xa_air_opt_l_fmm_all_in/6, xa_air_opt_l_fmm_steps/7, xa_air_opt_l_fmm_addr/4, xa_air_opt_l_fmm_blk_stores/7, xa_air_opt_l_fmm_mem_scan/7, xa_air_opt_l_fmm_loads/7, xa_air_opt_l_fmm_var_names/2, xa_air_opt_l_fmm_lag_p/5, xa_air_opt_l_fmm_any_lag_p/6, xa_air_opt_l_fmm_mem_carried_p/6, xa_air_opt_l_fmm_match/4, xa_air_opt_l_fmm_rewrite/3, xa_air_opt_l_fmm_fresh/3, xa_air_opt_l_fmm_scan/8, xa_air_opt_l_fminmax_fn/1, xa_air_opt_l_dp_count_ops/3, xa_air_opt_l_dp_count_insts/5, xa_air_opt_l_dp_pred_counts_noh/5, xa_air_opt_l_dp_pred_counts/5, xa_air_opt_l_dp_after_p/4, xa_air_opt_l_dp_plain_i64_p/2, xa_air_opt_l_dp_eq_pair/4, xa_air_opt_l_dp_noncall_nogc_p/2, xa_air_opt_l_dp_nogc_call_p/2, xa_air_opt_l_dp_ptr_key/1, xa_air_opt_l_dp_add_key/1, xa_air_opt_l_dp_subst_inst/3, xa_air_opt_l_dp_subst_term/3, xa_air_opt_l_dp_add_meta/5, xa_air_opt_l_dp_u32_op_p/3, xa_air_opt_l_dp_i64_op_p/2, xa_air_opt_l_dp_op_srng/2, xa_air_opt_l_dp_srng_tighten/4, xa_air_opt_l_dp_srng_inst/5, xa_air_opt_l_dp_eval_srng_cmp/4, xa_air_opt_l_dp_neg_cmp/1, xa_air_opt_l_dp_srng_edge/4, xa_air_opt_l_dp_loop_entry_p/4, xa_air_opt_l_dp_insts/11, xa_air_opt_l_dp_subst_bref/3, xa_air_opt_l_dp_push_edge/5, xa_air_opt_l_dp_term/6, xa_air_opt_l_dp_rpo/9, xa_air_opt_l_dom_prop_core_rel/2, xa_air_opt_l_dom_prop_core/1, xa_air_opt_l_dom_prop_fn/1, xa_air_opt_tag0_i64_p/2, xa_air_opt_low20/1, xa_air_opt_or_disjoint_p/3, xa_air_ipa_fix_term_site_p/3, xa_air_ipa_fix_rw_term/7, xa_air_opt_h_fuse_mutual_tc_fns/2, xa_air_opt_lv_f64_search_fn/1, xa_air_opt_loop_vec_phase_all/4, xa_air_opt_l_inline_ro_loop_fns/1, xa_air_opt_l_fwd_id_names/3, xa_air_opt_l_fwd_id_cand/1, xa_air_opt_l_cbr_candidate/1, xa_air_opt_l_cbr_single_uses_p/2, xa_air_opt_licm_dconst_p/1, xa_air_opt_licm_want_p/3, xa_air_opt_licm_small_hot_p/5, xa_air_opt_licm_alias_map/5, xa_air_opt_licm_trim_opt/7, xa_air_opt_l_match_sar3_add_ext/4, xa_air_opt_sf_param_pos/3, xa_air_opt_l_shl_factor_core_ex/2, xa_air_opt_l_shl_factor_core/1, xa_air_opt_l_o2_post_pre/1, xa_air_opt_l_shl_factor_fn/1, xa_air_opt_l_lut_pick_groups/5, xa_air_opt_l_lut_all_bids/2, xa_air_opt_l_lut_emit_conds/5, xa_air_opt_gvn_lb1_next/3, xa_air_opt_gvn_branch_ex/4, xa_air_opt_gvn_branch_lb1/4, xa_air_ipa_fresh_cls/2, xa_air_opt_h_refine_prefix_ok_p/4]).
 
 %% Checks if any fact on a value is provably disjoint from a queried kind to fold h.is to false.
 xa_air_opt_h_facts_disjoint_p(Flist, Kind) ->
@@ -2697,7 +2697,7 @@ xa_air_opt_l_dp_insts(Insts, I, N, St, Gsubst, Valtbl, NoTcP, Blocks, Shl3Bad, A
                 false -> nil
             end,
             Dty0 = case al_truthy(One) of
-                true -> xa_air_v_dst_type(al_car(Dsts));
+                true -> xa_air_v_param_type(al_car(Dsts));
                 false -> ""
             end,
             Dty = case is_list(Dty0) of
@@ -4406,7 +4406,7 @@ xa_air_lv_fs_scan_body(Insts, I, N, IvBits, Bdefs, Vt, Hset, Invs, InvOrd, Nlds)
                 true -> nil;
                 false ->
                     Dn = xa_air_v_dst_name(al_car(Ds)),
-                    Dt = al_str(xa_air_v_dst_type(al_car(Ds))),
+                    Dt = al_str(xa_air_v_param_type(al_car(Ds))),
                     case (I =:= al_wrap((N - 1))) of
                         true -> case ((Op =:= "l.fcmp") andalso
                             (Nlds >= 1) andalso
@@ -5471,7 +5471,7 @@ xa_air_opt_l_cbr_candidate(Blk) ->
                                     case ((al_str(xa_air_inst_op(I0)) =:= "l.val.bits") andalso
                                         (is_list(D0s) andalso D0s =/= []) andalso
                                         al_null(al_cdr(D0s)) andalso
-                                        (al_str(xa_air_v_dst_type(al_car(D0s))) =:= "i64") andalso
+                                        (al_str(xa_air_v_param_type(al_car(D0s))) =:= "i64") andalso
                                         (xa_air_inst_args(I0) =:= [[var, P]]) andalso
                                         (is_list(D1s) andalso D1s =/= []) andalso
                                         al_null(al_cdr(D1s)) andalso
@@ -6650,7 +6650,6 @@ xa_air_opt_sf_vfix60_p(Q, Blocks, Nb, Valtbl, InstTgts, IncM) ->
     end.
 
 %% Returns the 0-based parameter slot index of `q` in `ps`, or -1 when absent.
-% local
 % -spec xa_air_opt_sf_param_pos(any(), any(), integer()) -> any().
 xa_air_opt_sf_param_pos(Ps, Q, J) ->
     case (Ps =:= nil orelse Ps =:= []) of
@@ -6947,7 +6946,7 @@ xa_air_opt_sf_insts(Insts, I, N, Valtbl, UsesM, Sar3M, ShlM, Fit61M, Fit60M, LtM
                 false -> nil
             end,
             Dty = case al_truthy(One) of
-                true -> al_str(xa_air_v_dst_type(al_car(Dsts)));
+                true -> al_str(xa_air_v_param_type(al_car(Dsts)));
                 false -> ""
             end,
             Shl0 = ShlM,
@@ -8007,7 +8006,7 @@ xa_air_ipa_chain_uniq_p(Op, Vt, Blocks, Inc1, Uc, Fuel) ->
                 Args = maps:get(xa_air_blk_name(Blk), Inc1, nil),
                 J = case (Args =:= nil orelse Args =:= []) of
                     true -> -1;
-                    false -> xa_air_ipa_param_idx(xa_air_blk_params(Blk), Nm, 0)
+                    false -> xa_air_opt_sf_param_pos(xa_air_blk_params(Blk), Nm, 0)
                 end,
                 case ((J < 0) orelse (J >= xa_list_len(Args))) of
                     true -> nil;

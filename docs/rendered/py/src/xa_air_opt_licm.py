@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 223 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 212 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -43,15 +43,6 @@ def xa_air_opt_licm_opstr(op):
         return op
     else:
         return str(op)
-
-# Linear string membership over a short constant list.
-def xa_air_opt_licm_str_in_p(s, xs):
-    if (xs is None):
-        return None
-    elif al_equal(s, head(xs)):
-        return True
-    else:
-        return xa_air_opt_licm_str_in_p(s, tail(xs))
 
 # Total, effect-free, non-trapping opcodes whose speculative execution in a preheader is always safe.
 def xa_air_opt_licm_pure_ops():
@@ -189,7 +180,7 @@ def xa_air_opt_licm_str_kind_p(facts):
 
 # Classifies an opcode as 'pure, 'div (traps only on a zero divisor), 'load (may fault), 'tc-load or nil.
 def xa_air_opt_licm_op_class(op):
-    if al_truthy(xa_air_opt_licm_str_in_p(op, xa_air_opt_licm_pure_ops())):
+    if al_truthy(xa_air_dual_str_mem_p(op, xa_air_opt_licm_pure_ops())):
         return sym("pure")
     elif (al_equal(op, "l.sdiv") or
         al_equal(op, "l.udiv") or
@@ -371,15 +362,6 @@ def xa_air_opt_licm_headers(rpo, hm, acc):
     else:
         return xa_air_opt_licm_headers(tail(rpo), hm, acc)
 
-# Pushes the reachable predecessors of a block onto a worklist.
-def xa_air_opt_licm_push_preds(ps, rn, wl):
-    if (ps is None):
-        return wl
-    elif (head(ps) in rn):
-        return xa_air_opt_licm_push_preds(tail(ps), rn, cons(head(ps), wl))
-    else:
-        return xa_air_opt_licm_push_preds(tail(ps), rn, wl)
-
 # Grows a loop body backwards from its latches, stopping at blocks already in the body (the header first).
 def xa_air_opt_licm_body_wl(wl, body, preds_m, rn):
     if (wl is None):
@@ -388,7 +370,7 @@ def xa_air_opt_licm_body_wl(wl, body, preds_m, rn):
         return xa_air_opt_licm_body_wl(tail(wl), body, preds_m, rn)
     else:
         b = head(wl)
-        return xa_air_opt_licm_body_wl(xa_air_opt_licm_push_preds(preds_m.get(b), rn, tail(wl)), map_put(body, b, True), preds_m, rn)
+        return xa_air_opt_licm_body_wl(xa_air_sroa_bx_seeds(preds_m.get(b), rn, tail(wl)), map_put(body, b, True), preds_m, rn)
 
 # Body blocks in RPO order.
 def xa_air_opt_licm_body_order(rpo, body, acc):
@@ -1038,20 +1020,10 @@ def xa_air_opt_licm_pre_jump_p(pre, blocks):
 def xa_air_opt_licm_list_uses_p(xs, vn):
     if (xs is None):
         return None
-    elif al_truthy(xa_air_opt_licm_args_use_p(xa_air_inst_args(head(xs)), vn)):
+    elif al_truthy(xa_air_opt_sb_hot_args_uses_p(xa_air_inst_args(head(xs)), vn)):
         return True
     else:
         return xa_air_opt_licm_list_uses_p(tail(xs), vn)
-
-# True when operand list `args` mentions SSA var `vn`.
-# local
-def xa_air_opt_licm_args_use_p(args, vn):
-    if (args is None):
-        return None
-    elif (al_truthy(xa_air_opt_licm_var_p(head(args))) and al_equal(nth(1, head(args)), vn)):
-        return True
-    else:
-        return xa_air_opt_licm_args_use_p(tail(args), vn)
 
 # Appends `kept` to preheader vector `pv`, placing it before a final `b1` compare that feeds `blk`'s `br` so
 # backend `cmp + br` fusion is never split by hoisted instructions.
@@ -1141,7 +1113,7 @@ def xa_air_opt_licm_drop_vl_late(insts, late, valtbl):
 # not optional), i.e. those the original cost model would have left in the loop.
 def xa_air_opt_licm_optional(kept, want, late):
     need = xa_air_opt_licm_need_set(kept, {})
-    return xa_air_opt_licm_optional_loop(map_keys(want), need, ({} if al_num_eq(al_len(late), 0) else xa_air_opt_licm_name_set(map_keys(late), {})))
+    return xa_air_opt_licm_optional_loop(map_keys(want), need, ({} if al_num_eq(al_len(late), 0) else xa_obj_x64_str_set(map_keys(late), {})))
 
 # Adds every wanted constant not in `need` to the optional set.
 def xa_air_opt_licm_optional_loop(ws, need, opt):
@@ -1171,7 +1143,7 @@ def xa_air_opt_licm_commit(pre, bids, dd, opt, bm, cx, gs):
         return gs
     else:
         names = xa_air_opt_licm_dst_names(us, groups, None)
-        bm1 = xa_air_opt_licm_drop_blks(bids, bm, xa_air_opt_licm_name_set(names, {}))
+        bm1 = xa_air_opt_licm_drop_blks(bids, bm, xa_obj_x64_str_set(names, {}))
         merged = xa_air_opt_licm_merge_kept(us, groups, gs[4])
         cnt = al_wrap((gs[3] + xa_list_len(names)))
         if al_eq(pre, sym("entry")):
@@ -1180,7 +1152,7 @@ def xa_air_opt_licm_commit(pre, bids, dd, opt, bm, cx, gs):
             pv = bm1.get(pre)
             return [
                 map_put(bm1, pre, xa_air_opt_licm_append_pre(pv, al_vec_ref(cx[4], pre), us)),
-                xa_air_opt_licm_move_names(names, pre, gs[1]),
+                xa_air_sroa_clo_alias_ps(names, pre, gs[1]),
                 gs[2],
                 cnt,
                 merged,
@@ -1233,13 +1205,6 @@ def xa_air_opt_licm_rename_params(params, valtbl, taken, subst, acc):
         nn = xa_air_opt_licm_fresh(pn, "_lh", 0, valtbl, taken)
         return xa_air_opt_licm_rename_params(tail(params), valtbl, map_put(taken, nn, True), map_put(subst, pn, [sym("var"), nn]), cons(cons(nn, tail(p)), acc))
 
-# Variable operands passing each entry parameter unchanged (the new preheader's jump arguments).
-def xa_air_opt_licm_param_vars(params, acc):
-    if (params is None):
-        return reverse(acc)
-    else:
-        return xa_air_opt_licm_param_vars(tail(params), cons([sym("var"), nth(0, head(params))], acc))
-
 # Creates the entry preheader holding `kept`: the new block 0 takes the function parameters and jumps to the old
 # entry, whose parameters (and every use of them) are renamed. Returns the new block list.
 def xa_air_opt_licm_entry_pre(blks, kept, blkidx, valtbl):
@@ -1259,7 +1224,7 @@ def xa_air_opt_licm_entry_pre(blks, kept, blkidx, valtbl):
     pname = xa_air_opt_licm_fresh_blk("licm_pre", 0, blkidx)
     pterm = xa_air_mk_term(
         "jump",
-        [[sym("blk-ref"), xa_air_blk_name(old), xa_air_opt_licm_param_vars(params, None)]],
+        [[sym("blk-ref"), xa_air_blk_name(old), xa_air_sroa_param_vars(params, None)]],
         None,
         None
     )
@@ -1309,18 +1274,6 @@ def xa_air_opt_licm_run(fn, blocks, blkidx, valtbl):
                 )
             )
 
-# Zero-alloc scan for `h.case` in one block's instruction vector.
-# local
-def xa_air_opt_licm_insts_hcase_p(insts: list[Any], i: int, n: int) -> bool:
-    if (i >= n):
-        return None
-    else:
-        op = xa_air_inst_op(al_vec_ref(insts, i))
-        if (al_equal(op, "h.case") or al_eq(op, sym("h.case"))):
-            return True
-        else:
-            return xa_air_opt_licm_insts_hcase_p(insts, al_wrap((i + 1)), n)
-
 # Zero-alloc scan for `h.case` across blocks `b..nb-1` (avoids allocating `iota` list in `xa-air-opt-licm-fn`).
 # local
 def xa_air_opt_licm_blks_hcase_p(blocks: list[Any], b: int, nb: int) -> bool:
@@ -1328,7 +1281,7 @@ def xa_air_opt_licm_blks_hcase_p(blocks: list[Any], b: int, nb: int) -> bool:
         return None
     elif al_truthy((
         lambda is_:
-            xa_air_opt_licm_insts_hcase_p(is_, 0, al_len(is_))
+            xa_air_opt_insts_has_hcase_p(is_, 0, al_len(is_))
     )(xa_air_blk_insts(al_vec_ref(blocks, b)))):
         return True
     else:
@@ -1396,20 +1349,6 @@ def xa_air_opt_licm_dst_names(us, groups, acc):
         dn = nth(0, head(xa_air_inst_dsts(head(us))))
         return xa_air_opt_licm_dst_names(tail(us), groups, cons(dn, xa_append_fast(groups.get(dn), acc)))
 
-# Name set of a list of names.
-def xa_air_opt_licm_name_set(names, m):
-    if (names is None):
-        return m
-    else:
-        return xa_air_opt_licm_name_set(tail(names), map_put(m, head(names), True))
-
-# Points the def-block overrides of every name at the preheader `pre`.
-def xa_air_opt_licm_move_names(names, pre, dm):
-    if (names is None):
-        return dm
-    else:
-        return xa_air_opt_licm_move_names(tail(names), pre, map_put(dm, head(names), pre))
-
 # Adds the duplicates of every moved instruction of `us` to the function-wide merge map (duplicate -> `(var copy)`).
 def xa_air_opt_licm_merge_kept(us, groups, merged):
     if (us is None):
@@ -1472,13 +1411,6 @@ def xa_air_opt_licm_moved_p(ins, hs):
     dsts = xa_air_inst_dsts(ins)
     return (pairp(dsts) and (al_bool((tail(dsts) is None)) and al_bool((nth(0, head(dsts)) in hs))))
 
-# Names of a destination or parameter list.
-def xa_air_opt_licm_dst_list(dsts, acc):
-    if (dsts is None):
-        return acc
-    else:
-        return xa_air_opt_licm_dst_list(tail(dsts), cons(nth(0, head(dsts)), acc))
-
 # Forward scan of a block's staying instructions: names read before any definition in the block are added to
 # `uses` (resolved through the merge map `msub`), destinations to `defs`. Returns `(uses defs)`.
 def xa_air_opt_licm_lv_insts(insts, i: int, n: int, hs, msub, uses, defs):
@@ -1489,7 +1421,7 @@ def xa_air_opt_licm_lv_insts(insts, i: int, n: int, hs, msub, uses, defs):
         if al_truthy(xa_air_opt_licm_moved_p(ins, hs)):
             return xa_air_opt_licm_lv_insts(insts, al_wrap((i + 1)), n, hs, msub, uses, defs)
         else:
-            return xa_air_opt_licm_lv_insts(insts, al_wrap((i + 1)), n, hs, msub, xa_air_opt_licm_lv_add_uses(xa_air_opt_licm_term_vars(xa_air_inst_args(ins), None), msub, uses, defs), xa_air_opt_licm_name_set(xa_air_opt_licm_dst_list(xa_air_inst_dsts(ins), None), defs))
+            return xa_air_opt_licm_lv_insts(insts, al_wrap((i + 1)), n, hs, msub, xa_air_opt_licm_lv_add_uses(xa_air_opt_licm_term_vars(xa_air_inst_args(ins), None), msub, uses, defs), xa_obj_x64_str_set(xa_ffi_cstr_uc_lbls(xa_air_inst_dsts(ins), None), defs))
 
 # Adds the names of `vs` (resolved through `msub`) that `defs` does not define to `uses`.
 def xa_air_opt_licm_lv_add_uses(vs, msub, uses, defs):
@@ -1506,7 +1438,7 @@ def xa_air_opt_licm_lv_blk(b, bm, blocks, blkidx, body, hs, msub):
     blk = al_vec_ref(blocks, b)
     insts = bm.get(b)
     term = xa_air_blk_term(blk)
-    r = xa_air_opt_licm_lv_insts(insts, 0, al_len(insts), hs, msub, {}, xa_air_opt_licm_name_set(xa_air_opt_licm_dst_list(xa_air_blk_params(blk), None), {}))
+    r = xa_air_opt_licm_lv_insts(insts, 0, al_len(insts), hs, msub, {}, xa_obj_x64_str_set(xa_ffi_cstr_uc_lbls(xa_air_blk_params(blk), None), {}))
     uses = xa_air_opt_licm_lv_add_uses((None if (term is None) else xa_air_opt_licm_term_vars(xa_air_term_args(term), None)), msub, nth(0, r), nth(1, r))
     ss = xa_air_opt_blk_succs_opt(blk, blkidx, None)
     return [
@@ -1639,7 +1571,7 @@ def xa_air_opt_licm_pk_back(insts, i: int, hs, msub, valtbl, pk):
         return xa_air_opt_licm_pk_back(insts, al_wrap((i - 1)), hs, msub, valtbl, (
             pk
             if al_truthy(xa_air_opt_licm_moved_p(ins, hs))
-            else xa_air_opt_licm_pk_mark(xa_air_opt_licm_pk_add(xa_air_opt_licm_term_vars(xa_air_inst_args(ins), None), msub, valtbl, xa_air_opt_licm_pk_kill(xa_air_opt_licm_dst_list(xa_air_inst_dsts(ins), None), valtbl, pk)))
+            else xa_air_opt_licm_pk_mark(xa_air_opt_licm_pk_add(xa_air_opt_licm_term_vars(xa_air_inst_args(ins), None), msub, valtbl, xa_air_opt_licm_pk_kill(xa_ffi_cstr_uc_lbls(xa_air_inst_dsts(ins), None), valtbl, pk)))
         ))
 
 # Peak GP/FP live counts `(gp . fp)` over the non-cold body blocks, from each block's live-out set backwards.
@@ -1786,7 +1718,7 @@ def xa_air_opt_licm_budget_measure(us, groups, subst, opt, bids, bm, cx):
     )
     valtbl = cx[3]
     msub = xa_air_opt_licm_merge_subst(subst, cx[8])
-    hs = xa_air_opt_licm_name_set(xa_air_opt_licm_dst_names(us0, groups, None), {})
+    hs = xa_obj_x64_str_set(xa_air_opt_licm_dst_names(us0, groups, None), {})
     pk = xa_air_opt_licm_pressure(bids, bm, cx[4], cx[9], cx[0], hs, msub, valtbl)
     gpx = al_wrap((head(pk) - xa_air_opt_licm_gp_cap()))
     fpx = al_wrap((tail(pk) - xa_air_opt_licm_fp_cap()))
@@ -1833,14 +1765,7 @@ def xa_air_opt_licm_merge_subst(subst, merged):
     if al_num_eq(al_len(subst), 0):
         return merged
     else:
-        return xa_air_opt_licm_merge_subst_loop(map_keys(subst), subst, merged)
-
-# Tail-recursive key loop backing xa-air-opt-licm-merge-subst.
-def xa_air_opt_licm_merge_subst_loop(ks, subst, m):
-    if (ks is None):
-        return m
-    else:
-        return xa_air_opt_licm_merge_subst_loop(tail(ks), subst, map_put(m, head(ks), subst.get(head(ks))))
+        return xa_air_r2m_merge_map(map_keys(subst), subst, merged)
 
 # True when an operand is `(var name)`.
 def xa_air_opt_licm_sink_var_is_p(op, name):
@@ -1865,7 +1790,7 @@ def xa_air_opt_licm_sink_box_at(insts: list[Any], j: int, n: int):
     aa = (None if (ad is None) else xa_air_inst_args(a))
     if (not ((not (ad is None)) and
         al_equal(xa_air_opt_licm_opstr(xa_air_inst_op(a)), "l.alloc") and
-        al_equal(str(xa_air_v_dst_type(ad)), "ptr") and
+        al_equal(str(xa_air_v_param_type(ad)), "ptr") and
         (xa_air_inst_facts(a) is None) and
         al_num_eq(xa_list_len(aa), 2) and
         al_truthy(xa_air_opt_licm_sink_imm_is_p(head(aa), 16)) and
@@ -1887,7 +1812,7 @@ def xa_air_opt_licm_sink_box_at(insts: list[Any], j: int, n: int):
             al_truthy(xa_air_opt_licm_sink_imm_is_p(nth(2, sa), 8)) and
             (not (td is None)) and
             al_equal(xa_air_opt_licm_opstr(xa_air_inst_op(tg)), "l.tag") and
-            al_equal(str(xa_air_v_dst_type(td)), "val") and
+            al_equal(str(xa_air_v_param_type(td)), "val") and
             al_num_eq(xa_list_len(ta), 2) and
             al_truthy(xa_air_opt_licm_sink_var_is_p(head(ta), p)) and
             al_truthy(xa_air_opt_licm_sink_imm_is_p(nth(1, ta), 5))):
@@ -1906,7 +1831,7 @@ def xa_air_opt_licm_sink_bad_op_p(opstr):
 def xa_air_opt_licm_sink_pdefs(dsts, b: int, pm):
     if (not pairp(dsts)):
         return pm
-    elif al_equal(str(xa_air_v_dst_type(head(dsts))), "ptr"):
+    elif al_equal(str(xa_air_v_param_type(head(dsts))), "ptr"):
         return xa_air_opt_licm_sink_pdefs(tail(dsts), b, map_put(pm, xa_air_v_dst_name(head(dsts)), b))
     else:
         return xa_air_opt_licm_sink_pdefs(tail(dsts), b, pm)
@@ -2361,7 +2286,7 @@ def xa_air_opt_licm_sink_unbox_of(ins, xm):
     args = (None if (ds is None) else xa_air_inst_args(ins))
     op = ("" if (ds is None) else xa_air_opt_licm_opstr(xa_air_inst_op(ins)))
     if ((al_equal(op, "l.load") or al_equal(op, "l.load.imm")) and
-        al_equal(str(xa_air_v_dst_type(ds)), "f64") and
+        al_equal(str(xa_air_v_param_type(ds)), "f64") and
         al_num_eq(xa_list_len(args), 3) and
         al_eq(xa_air_v_op_tag(head(args)), sym("imm-type")) and
         al_equal(str(xa_air_v_op_arg1(head(args))), "f64") and
@@ -2430,7 +2355,7 @@ def xa_air_opt_licm_sink_clean_cands(cands, um, tm, blocks: list[Any], acc):
         return xa_air_opt_licm_sink_clean_cands(tail(cands), um, tm, blocks, (
             cons(c, acc)
             if (al_truthy(xa_air_opt_licm_sink_ptr_ok_p(c, um)) and
-                (not al_truthy(xa_air_pwf_gc_tainted_opnd_p(x, tm))))
+                (not al_truthy(xa_air_l_r1w_tainted_op_p(x, tm))))
             else acc
         ))
 
@@ -2516,18 +2441,9 @@ def xa_air_opt_licm_sink_fn(fn):
     else:
         return xa_air_opt_licm_sink_run(fn, blocks, nb, reverse(nth(0, st)), nth(2, st))
 
-# Function record named `fname` in a module's function list, or nil.
-def xa_air_opt_licm_st_find_fn_loop(fns, fname):
-    if (fns is None):
-        return None
-    elif al_equal(xa_air_fn_name(head(fns)), fname):
-        return head(fns)
-    else:
-        return xa_air_opt_licm_st_find_fn_loop(tail(fns), fname)
-
 # Function record named `fname` in an AIR module, or nil.
 def xa_air_opt_licm_st_find_fn(mod, fname):
-    return xa_air_opt_licm_st_find_fn_loop(xa_air_mod_funcs(mod), fname)
+    return xa_air_rt_find_fn(xa_air_mod_funcs(mod), fname)
 
 # True if every instruction in pure header `insts` is a single-dst trap-free scalar op safe to duplicate on entry.
 # local
@@ -2577,7 +2493,7 @@ def xa_air_opt_l_hdr_clone_insts(insts, i, n, dpfx, sm, acc):
         nnm = (dpfx + str(i))
         nargs = xa_air_opt_l_fd_subst_ops(xa_air_inst_args(ins), sm, None)
         nins = xa_air_mk_inst(
-            [[nnm, xa_air_v_dst_type(d0)]],
+            [[nnm, xa_air_v_param_type(d0)]],
             xa_air_inst_op(ins),
             nargs,
             None,
@@ -2787,7 +2703,7 @@ def xa_air_opt_l_sbpos_try_split_hdr(rpo, blocks, preds, in_m, out_m, blkidx, in
                     bps = xa_air_blk_params(blk)
                     hp = xa_air_opt_l_sbpos_mk_pre_params(bps, hpfx, 0, None, None)
                     pp = xa_air_opt_l_sbpos_mk_pre_params(bps, ppfx, 0, None, None)
-                    sm0 = xa_air_opt_l_fd_subst_map(bps, tail(hp), {})
+                    sm0 = xa_air_r2j_bind_params(bps, tail(hp), {})
                     cl = xa_air_opt_l_hdr_clone_insts(insts, 0, ni, dpfx, sm0, None)
                     c_pre = xa_air_opt_subst_op(c_op, tail(cl))
                     ex_tm = xa_air_blk_term(al_vec_ref(blocks, b_ex))
@@ -3033,7 +2949,7 @@ def xa_air_ni_scan_joins(blocks: list[Any], b: int, nb: int, preds_m, pred_cnt, 
             preds_m.get(b)
             if (pairp(ps) and
                 (tail(ps) is None) and
-                al_equal(str(xa_air_v_dst_type(head(ps))), "i64") and
+                al_equal(str(xa_air_v_param_type(head(ps))), "i64") and
                 al_equal(pred_cnt.get(b), 2))
             else None
         )
@@ -3301,21 +3217,12 @@ def xa_air_ni_fast_store_loop(insts: list[Any], i: int, n: int, idx, ak, found):
             al_equal(op, "l.trunc") or
             al_equal(op, "l.and") or
             al_equal(op, "l.val.bits")):
-            if al_truthy(xa_air_ni_ops_has_var_p(as_, idx)):
+            if al_truthy(xa_air_w13b_flat_ops_has_var_p(as_, idx)):
                 return None
             else:
                 return xa_air_ni_fast_store_loop(insts, al_wrap((i + 1)), n, idx, ak, found)
         else:
             return None
-
-# local
-def xa_air_ni_ops_has_var_p(as_, v):
-    if (as_ is None):
-        return None
-    elif (al_eq(xa_air_v_op_tag(head(as_)), sym("var")) and al_equal(xa_air_v_op_arg1(head(as_)), v)):
-        return True
-    else:
-        return xa_air_ni_ops_has_var_p(tail(as_), v)
 
 # Verify `ptw_st` matches `B_fast`'s `(ty base sc disp val)` store and exact same terminator.
 # local
@@ -3824,7 +3731,7 @@ def xa_air_ni_has_cand_br_p(blocks: list[Any], b: int, nb: int, blkidx) -> bool:
                                                                                                                                                     (
                                                                                                                                                         al_bool((tail(jps) is None)) and
                                                                                                                                                         (
-                                                                                                                                                            al_equal(str(xa_air_v_dst_type(head(jps))), "i64") and
+                                                                                                                                                            al_equal(str(xa_air_v_param_type(head(jps))), "i64") and
                                                                                                                                                             (
                                                                                                                                                                 al_bool(al_num_eq(al_len(xa_air_blk_insts(p1b)), 2)) and
                                                                                                                                                                 (

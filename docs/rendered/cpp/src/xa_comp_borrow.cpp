@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 57 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 56 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -485,7 +485,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xa_bor_valid_bang_p(auto bang) {
   if (al_is_pair(bang)) {
     return al_and(
-      xa_proper_list_p(bang),
+      xa_asm_proper_list_p(bang),
       [&]() -> AlVal {
         return [&]() -> AlVal {
           const auto s = al_string_downcase(al_str(al_head(bang)));
@@ -1121,15 +1121,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   );
 }
 
-/// Extracts the list of branch body expressions from a validated `__xa_par_vec` thunk list.
-[[nodiscard]] AlVal xa_borp_thunk_bodies(auto ths, auto acc) {
-  if (al_is_null(ths)) {
-    return al_reverse(acc);
-  } else {
-    return xa_borp_thunk_bodies(al_tail(ths), al_cons(al_nth(int64_t{2}, al_head(ths)), acc));
-  }
-}
-
 /// True when `kstk` contains an enclosing `par-branch` frame (lexically nested `par-let`).
 [[nodiscard]] AlVal xa_borp_in_branch_p(auto kstk) {
   if (al_is_null(kstk)) {
@@ -1169,7 +1160,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       state
     );
   } else {
-    const auto bodies = xa_borp_thunk_bodies(al_tail(al_head(args)), nullptr);
+    const auto bodies = xa_mpat_field_subs(al_tail(al_head(args)), nullptr);
     return xa_uq_eval(
       al_head(bodies),
       nullptr,

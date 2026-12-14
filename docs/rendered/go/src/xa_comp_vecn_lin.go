@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 119 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 118 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -340,8 +340,14 @@ func xaVlinScan(pending any, count any, names any, expr any, signed any) any {
 		depth := alTail(alHead(pending))
 		r := alTail(pending)
 		nm := xaVecnLenSymName(node)
-		if (pairp(node) && alTruthy(xaProperListP(node))) {
-			return xaVlinScan(xaVlinPushNodes(alTail(node), (depth + 1), r), (count + 1), names, expr, signed)
+		if (pairp(node) && alTruthy(xaAsmProperListP(node))) {
+			return xaVlinScan(
+				xaAirOptKdAddRefAliases(alTail(node), (depth + 1), r),
+				(count + 1),
+				names,
+				expr,
+				signed,
+			)
 		} else if (alTruthy(xaVecnIntLitP(node)) && (!alTruthy(signed)) && (node < 0)) {
 			return xaVlinNegativeError(node)
 		} else {
@@ -356,15 +362,6 @@ func xaVlinScan(pending any, count any, names any, expr any, signed any) any {
 	}
 }
 
-// Adds the operands of one application to the bounded parser worklist.
-func xaVlinPushNodes(xs any, depth any, acc any) any {
-	if (xs == nil) {
-		return acc
-	} else {
-		return xaVlinPushNodes(alTail(xs), depth, alCons(alCons(alHead(xs), depth), acc))
-	}
-}
-
 // Normalizes a subexpression while preserving the larger intermediate limit.
 func xaVlinParseWork(x any, expr any, signed any) any {
 	nm := xaVecnLenSymName(x)
@@ -374,7 +371,7 @@ func xaVlinParseWork(x any, expr any, signed any) any {
 		return xaVlinBudgetError(expr)
 	} else if alTruthy(nm) {
 		return []any{0, []any{alCons(nm, 1)}}
-	} else if (pairp(x) && alTruthy(xaProperListP(x))) {
+	} else if (pairp(x) && alTruthy(xaAsmProperListP(x))) {
 		return xaVlinParseOp(x, expr, signed)
 	} else {
 		panic(alCat("Type error: ", alCat(xaStdFormatSexp(x), " is not a length operator; lengths use +, - and * by an integer literal")))
@@ -691,7 +688,7 @@ func xaVlinPtypeLin(pt any) any {
 
 // Recognizes normalized unions, including nullable unions represented as a pair.
 func xaVlinPtypeUnionP(pt any) any {
-	return alOr(xaAirLTyOrP(pt), func() any { return xaAirLTyOptP(pt) })
+	return alOr(xaAirLGkOrP(pt), func() any { return xaAirLTyOptP(pt) })
 }
 
 // Collects normalized compound members from a type with runtime union dispatch.
@@ -1485,9 +1482,9 @@ func xaVlinSvMarkNotcDefs(defs any, acc any) any {
 		return reverse(acc)
 	} else {
 		d := alHead(defs)
-		d12 := xaAirLCwFirstN(d, 12, nil)
+		d12 := xaAirLSymcaseTake(d, 12, nil)
 		nd := xaAppendFast(
-			xaAirLCwFirstN(d12, 10, nil),
+			xaAirLSymcaseTake(d12, 10, nil),
 			xaAirLCwAppendKst(xaAirLDefTail(d12, 10), []any{[]any{" ?notc", alSym("notc"), true}}),
 		)
 		return xaVlinSvMarkNotcDefs(alTail(defs), alCons(xaDwsDefKeep(d, nd), acc))

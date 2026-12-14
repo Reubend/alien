@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 235 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 234 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -306,7 +306,7 @@ pub fn xa_air_h2l_tag0_def_p(ins: Val, w: Val) -> Val {
     if pairp(ds) {
         if tail(ds).is_none() {
             if (xa_air_v_dst_name(head(ds)) == w) {
-                if (xa_air_v_dst_type(head(ds)).to_string() == "i64") {
+                if (xa_air_v_param_type(head(ds)).to_string() == "i64") {
                     if pairp(args) {
                         if pairp(tail(args)) {
                             {
@@ -659,7 +659,7 @@ pub fn xa_air_l_r1w_taints_p(insts: Val, j: Val, b: Val, fn_: Val, preds: Val, t
     let ds = xa_air_inst_dsts(ins);
     let op = xa_air_inst_op(ins).to_string();
     if pairp(ds) {
-        if (xa_air_v_dst_type(head(ds)).to_string() == "i64") {
+        if (xa_air_v_param_type(head(ds)).to_string() == "i64") {
             (if al_truthy(&(xa_air_l_r1w_eq2(op, "l.mul", "l.mul.ovf"))) { (!(al_truthy(&(xa_air_l_r1w_mul_ok_p(insts, j, b, fn_, preds))))) } else { (if al_truthy(&(xa_air_l_r1w_clears_p(ins))) { None } else { (if al_truthy(&(string_eq_at(op, 0, "l."))) { xa_air_l_r1w_any_tainted_p(xa_air_inst_args(ins), tm) } else { None }) }) })
         } else {
             None
@@ -4112,16 +4112,6 @@ pub fn xa_air_wproof_sl_add_twins(ks: Val, fm: Val, nm: Val, sl_m: Val, acc: Val
     }
 }
 
-/// Build `(name -> t)` set of callers already present in site list `sl`.
-// !unique: m: !map, -> !map
-pub fn xa_air_wproof_sl_keys(sl: Val, m: HashMap<Val, Val>) -> HashMap<Val, Val> {
-    if sl.is_none() {
-        m
-    } else {
-        xa_air_wproof_sl_keys(tail(sl), map_put(m, head(head(sl)), true))
-    }
-}
-
 /// Distribute `fns` across `nw` load-balanced buckets weighted by block count using uniquely owned `!i64-vec` / `!vec`;
 /// `i < nw` scans for the lightest bucket `bi` with weight `bv`, `i = nw` assigns `(car fns)` to `bi` and advances.
 // local
@@ -4232,7 +4222,7 @@ pub fn xa_air_wproof_sl_add_extra_shape(fns: Val, fm: Val, nm: Val, tw: Val, sfs
     if (tsh.len() == 0) {
         sl
     } else {
-        xa_air_wproof_sl_add_sh_loop(fns, fm, nm, tsh, xa_air_wproof_sl_keys(sl, HashMap::new()), sl)
+        xa_air_wproof_sl_add_sh_loop(fns, fm, nm, tsh, xa_air_l_seed_param_used(sl, HashMap::new()), sl)
     }
 }
 
@@ -4598,8 +4588,7 @@ fn xa_air_r2_inst_iv(op: Val, as_: Val, rng_m: Val, vt: Val) -> Val {
 }
 
 /// Build canonical upper-bound key for `(l.ult x L)` when `L < 2^56` is guaranteed (`len-m` var or small const).
-// local
-fn xa_air_r2_ult_key(lim: Val, len_m: Val) -> Val {
+pub fn xa_air_r2_ult_key(lim: Val, len_m: Val) -> Val {
     if (al_eq(xa_air_v_op_tag(lim), sym("var")) && len_m.contains_key(xa_air_v_op_arg1(lim))) {
         concat("v:", xa_air_v_op_arg1(lim))
     } else if (al_eq(xa_air_v_op_tag(lim), sym("imm-i")) &&
@@ -4879,7 +4868,7 @@ fn xa_air_r2_dom_insts(insts: Vec<Val>, i: i64, n: i64, rm: Val, um: Val, wm: Va
         let ds = xa_air_inst_dsts(ins);
         let as_ = xa_air_inst_args(ins);
         let one = (pairp(ds) && tail(ds).is_none());
-        let dty = (if al_truthy(&(one)) { xa_air_v_dst_type(head(ds)).to_string() } else { "" });
+        let dty = (if al_truthy(&(one)) { xa_air_v_param_type(head(ds)).to_string() } else { "" });
         let ev = if (al_truthy(&(one)) && (dty == "b1")) {
             xa_air_r2_eval_cmp(op, as_, rm, um, wm, len_m, def_m)
         } else {
@@ -5074,7 +5063,7 @@ fn xa_air_r2_ch_strip(insts: Vec<Val>, i: i64, n: i64, kept: Val, hoisted: Val) 
         let ins = al_vec_ref(insts, i);
         let as_ = xa_air_inst_args(ins);
         let ds = xa_air_inst_dsts(ins);
-        let dty = (if (pairp(ds) && tail(ds).is_none()) { xa_air_v_dst_type(head(ds)).to_string() } else { "" });
+        let dty = (if (pairp(ds) && tail(ds).is_none()) { xa_air_v_param_type(head(ds)).to_string() } else { "" });
         if ((xa_air_inst_op(ins).to_string() == "l.trunc") &&
             (xa_list_len(as_) == 2) &&
             xa_air_inst_facts(ins).is_none() &&

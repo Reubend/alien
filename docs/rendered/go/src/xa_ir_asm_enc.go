@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 247 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 246 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -2969,7 +2969,6 @@ func xaX64TcStoreSrc(prev any, ins any) any {
 }
 
 // Copy just the prefix leading up to a rewrite. The unchanged tail can be shared with the original IR.
-// local
 func xaX64CompactTcPrefix(xs any, end any, acc any) any {
 	if alEq(xs, end) {
 		return acc
@@ -4610,15 +4609,6 @@ func xaObjUnpackPk(val any, cnt any, acc any) any {
 	}
 }
 
-// Push n zero bytes onto reversed byte list acc.
-func xaObjUnpackZeros(n any, acc any) any {
-	if (n <= 0) {
-		return acc
-	} else {
-		return xaObjUnpackZeros(alWrap((n - 1)), alCons(0, acc))
-	}
-}
-
 // Push raw bytes of string s[i..lim) onto reversed byte list acc.
 func xaObjUnpackStr(s any, i any, lim any, acc any) any {
 	if (i >= lim) {
@@ -4640,7 +4630,7 @@ func xaObjUnpackChunksLoop(xs any, acc any) any {
 				if stringp(ch) {
 					return xaObjUnpackStr(ch, 0, alLen(ch), acc)
 				} else if (ch < 0) {
-					return xaObjUnpackZeros((0 - ch), acc)
+					return xaGcdZeros((0 - ch), acc)
 				} else {
 					return xaObjUnpackPk(ch, alShr(ch, 56), acc)
 				}

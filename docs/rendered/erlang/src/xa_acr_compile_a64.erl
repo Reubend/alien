@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 64 fns, 0 structs | 12 effectful]
+% [Alien pure view (erlang) | 59 fns, 0 structs | 12 effectful]
 -module(alien_mod).
 -export([xa_acr_a64_manifest_for/2, xa_acr_a64_manifest/1, xa_acr_verify_post_ra_cfg_a64_opts/3, xa_acr_verify_post_ra_cfg_a64/2, xa_acr_a64_par_compile_user_chunk/1, xa_acr_compile_user_forms_a64/6, xa_acr_compile_a64_elf_packed/1, xa_acr_compile_a64_elf_o2_packed/1, xa_acr_compile_a64_elf_coop_packed/1, xa_acr_compile_a64_elf_opts/7, xa_acr_lib_shutdown_gate_a64/3, xa_acr_a64_check_obj_target/1, xa_acr_compile_a64_obj_td/7, xa_acr_compile_a64_obj_td_fpc/8, xa_acr_compile_a64_obj_cli/0]).
 
@@ -6,34 +6,6 @@
 % local
 xa_acr_a64_starts_with_p(S, Pfx) ->
     case is_list(S) of true -> string_eq_at(S, 0, Pfx); false -> nil end.
-
-%% Verify lowered SSA argument types match the exact expected native ABI parameter types.
-% local
-xa_acr_a64_asm_args_match(Args, Types, Table) ->
-    case (Args =:= nil orelse Args =:= []) of
-        true -> (Types =:= nil orelse Types =:= []);
-        false -> case (Types =:= nil orelse Types =:= []) of
-            true -> nil;
-            false -> case (xa_air_v_op_type(al_car(Args), Table) =:= al_car(Types)) of
-                true -> xa_acr_a64_asm_args_match(al_cdr(Args), al_cdr(Types), Table);
-                false -> nil
-            end
-        end
-    end.
-
-%% Check a lowered call or tailcall against the indexed handwritten ASM root signature map.
-% local
-xa_acr_a64_asm_sig_ok(Args, Rets, Table, RootsM) ->
-    Root = xa_sb_get_val(xa_air_v_callee_name(Args), RootsM),
-    case (Root =:= nil orelse Root =:= []) of
-        AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
-        _ ->
-            case (al_nth(2, Root) =:= Rets) of
-                true ->
-                    xa_acr_a64_asm_args_match(al_cdr(Args), al_nth(1, Root), Table);
-                false -> nil
-            end
-    end.
 
 %% Walk all instructions in one AIR-L block and fail closed on any ASM root signature mismatch.
 % local
@@ -44,9 +16,9 @@ xa_acr_a64_check_asm_insts(Is, I, N, Table, RootsM) ->
             Ins = xa_air_v_inst_at(Is, I),
             Op = xa_air_inst_op(Ins),
             case (al_truthy(xa_air_v_any_call_op_p(Op)) andalso
-                (not al_truthy(xa_acr_a64_asm_sig_ok(
+                (not al_truthy(xa_acr_asm_signature_ok(
                     xa_air_inst_args(Ins),
-                    xa_acr_param_types(xa_air_inst_dsts(Ins), nil),
+                    xa_o2_collect_rhss(xa_air_inst_dsts(Ins), nil),
                     Table,
                     RootsM
                 )))) of
@@ -67,7 +39,7 @@ xa_acr_a64_check_asm_blocks(Bs, I, N, Table, Rets, RootsM) ->
             Op = xa_air_term_op(Term),
             xa_acr_a64_check_asm_insts(Is, 0, xa_air_v_ninsts(Is), Table, RootsM),
             case (((Op =:= "tailcall.rt") orelse (Op =:= "tailcall") orelse (Op =:= "tailcall.u")) andalso
-                (not al_truthy(xa_acr_a64_asm_sig_ok(xa_air_term_args(Term), Rets, Table, RootsM)))) of
+                (not al_truthy(xa_acr_asm_signature_ok(xa_air_term_args(Term), Rets, Table, RootsM)))) of
                 true -> error(("acr-compile-a64: ASM tailcall signature mismatch: " ++ xa_air_v_callee_name(xa_air_term_args(Term))));
                 false -> xa_acr_a64_check_asm_blocks(Bs, al_wrap((I + 1)), N, Table, Rets, RootsM)
             end
@@ -130,7 +102,7 @@ xa_acr_a64_strip_svc_apple(Ir, Acc) ->
         true -> lists:reverse(Acc);
         false -> case (al_car(Ir) =:= [lbl, "rt_acr_madvise"]) of
             true -> xa_acr_a64_strip_svc_apple(
-                xa_acr_a64_skip_to_ret(al_cdr(Ir)),
+                xa_acr_a64_drop_to_ret(al_cdr(Ir)),
                 xa_rev_prepend(
                     [
                         [lbl, "rt_acr_madvise"],
@@ -147,7 +119,7 @@ xa_acr_a64_strip_svc_apple(Ir, Acc) ->
             );
             false -> case (al_car(Ir) =:= [lbl, "rt_acr_sys_mremap"]) of
                 true -> xa_acr_a64_strip_svc_apple(
-                    xa_acr_a64_skip_to_ret(al_cdr(Ir)),
+                    xa_acr_a64_drop_to_ret(al_cdr(Ir)),
                     [[ret] | [[movn, 0, 21, 0] | al_cons([lbl, "rt_acr_sys_mremap"], Acc)]]
                 );
                 false -> case ((al_car(Ir) =:= [movz, 8, 94, 0]) andalso
@@ -157,17 +129,6 @@ xa_acr_a64_strip_svc_apple(Ir, Acc) ->
                     false -> xa_acr_a64_strip_svc_apple(al_cdr(Ir), al_cons(al_car(Ir), Acc))
                 end
             end
-        end
-    end.
-
-%% Skip instructions up to and including the next (ret) instruction.
-% local
-xa_acr_a64_skip_to_ret(Ir) ->
-    case (Ir =:= nil orelse Ir =:= []) of
-        true -> nil;
-        false -> case (al_car(Ir) =:= [ret]) of
-            true -> al_cdr(Ir);
-            false -> xa_acr_a64_skip_to_ret(al_cdr(Ir))
         end
     end.
 
@@ -878,7 +839,7 @@ xa_acr_a64_cfg_resolve(RawVec, I, Nb, LblMap, JtblMap, FnName, IcAcc, ScAcc, ExA
             )
     end.
 
-%% True iff an AArch64 label is function-local: a number or a ".L" string (as xa-be-a64-peep-local-lbl-p);
+%% True iff an AArch64 label is function-local: a number or a ".L" string (as xa-be-x64-peep-local-lbl-p);
 %% any other string label is global and can be entered from outside the function.
 % local
 xa_acr_a64_local_lbl_p(Lbl) ->
@@ -903,17 +864,6 @@ xa_acr_a64_lbls_global_p(Lbls) ->
         end
     end.
 
-%% True iff any label in lbls is in the address-taken label set refs.
-% local
-xa_acr_a64_lbls_in_refs_p(Lbls, Refs) ->
-    case (Lbls =:= nil orelse Lbls =:= []) of
-        true -> nil;
-        false -> case al_truthy(xa_sb_has_p(al_car(Lbls), Refs)) of
-            true -> true;
-            false -> xa_acr_a64_lbls_in_refs_p(al_cdr(Lbls), Refs)
-        end
-    end.
-
 %% Collect the poll-free entry roots: block 0, every block with a global entry label, and every block with an
 %% address-taken label, regardless of incoming edges (an edge from a dead block or a polled path never shields a
 %% landing pad that runtime unwind enters directly). An unreferenced local label never executes: not a root.
@@ -925,7 +875,7 @@ xa_acr_a64_collect_roots(RawVec, I, Nb, Refs, Acc) ->
             Lbls = al_nth(6, al_at(RawVec, I)),
             case ((I =:= 0) orelse
                 al_truthy(xa_acr_a64_lbls_global_p(Lbls)) orelse
-                al_truthy(xa_acr_a64_lbls_in_refs_p(Lbls, Refs))) of
+                al_truthy(xa_air_h2l_fp_any_in_p(Lbls, Refs))) of
                 true -> xa_acr_a64_collect_roots(RawVec, al_wrap((I + 1)), Nb, Refs, al_cons(I, Acc));
                 false -> xa_acr_a64_collect_roots(RawVec, al_wrap((I + 1)), Nb, Refs, Acc)
             end
@@ -1397,7 +1347,7 @@ xa_acr_compile_user_forms_a64(Forms, O2P, PreemptP, CapsStr, Contracts, Dbg) ->
                     RtFnLblMap = al_cdr(RtPr),
                     BcloRefs3 = xa_be_a64_merge_bclos(BcloRefs2, xa_air_rt_collect_bclo_refs(RtMod, Cmod0c)),
                     RtModData = xa_air_mod_data(RtMod),
-                    RtDm = xa_be_a64_build_data_map_loop(RtModData, #{}),
+                    RtDm = xa_be_x64_build_data_map_loop(RtModData, #{}),
                     Cmod0r = xa_air_preintern_data_loop(RtModData, Cmod0c),
                     RtRes = xa_be_a64_compile_mod_packed_par(xa_air_mod_funcs(RtMod), RtFnLblMap, RtDm, Cmod0r, nil, nil),
                     RtPl = case al_truthy(xa_air_err_p(RtRes)) of
@@ -1406,7 +1356,7 @@ xa_acr_compile_user_forms_a64(Forms, O2P, PreemptP, CapsStr, Contracts, Dbg) ->
                     end,
                     RtChunks = al_nth(0, RtPl),
                     Cmod1 = xa_be_a64_cmod_reset_code(al_nth(1, RtPl)),
-                    OptDm = xa_be_a64_build_data_map_loop(OptData, #{}),
+                    OptDm = xa_be_x64_build_data_map_loop(OptData, #{}),
                     Cmod1p = xa_air_preintern_data_loop(OptData, Cmod1),
                     OptRes = xa_be_a64_compile_mod_packed_par(OptFns, MergedLbls, OptDm, Cmod1p, nil, nil),
                     OptPl = case al_truthy(xa_air_err_p(OptRes)) of
@@ -1524,7 +1474,7 @@ xa_acr_a64_lower_and_verify_opt(Man, OptData, OptRforms, MergedSigs, Td) ->
         false -> nil
     end,
     AllFns = xa_air_l_fix_effects_opts(xa_append_fast(OptFns0, PalFns), true),
-    OptFns = xa_acr_a64_take_n(AllFns, xa_list_len(OptFns0), nil),
+    OptFns = xa_xao_take_n(AllFns, xa_list_len(OptFns0), nil),
     _AsmOk = xa_acr_a64_check_asm_calls(OptFns, xa_acr_man_asm_roots(Man)),
     Vdata = case al_truthy(xa_air_rt_target_pal_sys_p(Td)) of
         true ->
@@ -1543,14 +1493,6 @@ xa_acr_a64_lower_and_verify_opt(Man, OptData, OptRforms, MergedSigs, Td) ->
     case al_null(al_nth(0, Ver)) of
         true -> error(("acr-compile-a64: optional AIR verification failed: " ++ xa_be_a64_join_errs(al_nth(1, Ver))));
         false -> al_cons(OptFns, xa_air_mk_mod(xa_acr_man_name(Man), OptData, OptFns, ["privileged"]))
-    end.
-
-%% Return the first n elements of xs tail-recursively.
-% local
-xa_acr_a64_take_n(Xs, N, Acc) ->
-    case ((N =< 0) orelse (Xs =:= nil orelse Xs =:= [])) of
-        true -> lists:reverse(Acc);
-        false -> xa_acr_a64_take_n(al_cdr(Xs), al_wrap((N - 1)), al_cons(al_car(Xs), Acc))
     end.
 
 %% Compile user AIR-L functions to AArch64 IR lists for an ACR object, verifying the post-RA preemption CFG
@@ -1757,14 +1699,14 @@ xa_acr_compile_a64_obj_td_fpc(Forms, Td, O2P, PreemptP, LibP, LibPfx, NurseryByt
                     RtFnLblMap = xa_acr_lib_rt_lbls(LibP1, MergedLbls, al_cdr(RtPr)),
                     BcloRefs3 = xa_be_a64_merge_bclos(BcloRefs2, xa_air_rt_collect_bclo_refs(RtMod, Cmod0c)),
                     RtModData = xa_air_mod_data(RtMod),
-                    RtDm = xa_be_a64_build_data_map_loop(RtModData, #{}),
+                    RtDm = xa_be_x64_build_data_map_loop(RtModData, #{}),
                     Cmod0r = xa_air_preintern_data_loop(RtModData, Cmod0c),
                     Pswap = xa_obj_a64_apple_pthread_swap(PthreadP, xa_air_mod_funcs(RtMod)),
                     RtFns = al_car(Pswap),
                     Rr = xa_obj_a64_compile_fns(RtFns, RtFnLblMap, RtDm, Cmod0r, RaTgt, nil),
                     Cmod1 = al_car(Rr),
                     RtIrs = al_cdr(Rr),
-                    OptDm = xa_be_a64_build_data_map_loop(OptData, #{}),
+                    OptDm = xa_be_x64_build_data_map_loop(OptData, #{}),
                     Cmod1p = xa_air_preintern_data_loop(OptData, Cmod1),
                     Or1 = xa_obj_a64_compile_fns(OptFns, MergedLbls, OptDm, Cmod1p, RaTgt, nil),
                     Cmod2 = al_car(Or1),
@@ -1873,7 +1815,7 @@ xa_acr_compile_a64_obj_td_fpc(Forms, Td, O2P, PreemptP, LibP, LibPfx, NurseryByt
                     AcrExts = xa_air_rt_pal_ext_names_loop(OptRforms0, ["madvise", "_exit"]),
                     _Xchk = xa_obj_check_exts(
                         xa_obj_b_exts(Bundle),
-                        xa_obj_str_set_loop(AcrExts, xa_obj_allowed_exts_td(Exts, Td1))
+                        xa_obj_x64_str_set(AcrExts, xa_obj_allowed_exts_td(Exts, Td1))
                     ),
                     al_cons(case al_truthy(AppleP) of
     true -> xa_obj_macho_emit(Bundle);

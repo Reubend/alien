@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 26 fns, 0 structs | 26 effectful]
+// [Alien pure view (cpp) | 28 fns, 0 structs | 26 effectful]
 
 #include <any>
 #include <cstddef>
@@ -159,6 +159,13 @@ template <> struct std::hash<AlVal> {
   }
 };
 
+struct AlPair {
+  AlVal head;
+  AlVal tail;
+  template <typename A, typename B>
+  operator std::pair<A, B>() const { return {static_cast<A>(head), static_cast<B>(tail)}; }
+};
+
 inline AlSym al_sym(std::string s) { return AlSym{std::move(s)}; }
 template <typename... Args> inline AlVal sexp(Args&&...) { return {}; }
 template <typename T> using al_list_decay_t = std::conditional_t<std::is_same_v<std::decay_t<T>, const char*>, std::string, std::decay_t<T>>;
@@ -181,6 +188,13 @@ template <typename T> inline bool al_is_null(const T& x) {
 }
 template <typename T> inline bool al_truthy(const T& x) { return !al_is_null(x); }
 template <typename A, typename F> inline AlVal al_and(const A& a, F&& b) { return al_truthy(a) ? AlVal(b()) : AlVal(nullptr); }
+inline int64_t al_fx_wrap(uint64_t u) { return static_cast<int64_t>(u << 3) >> 3; }
+template <typename A, typename B> inline auto al_fx_sub(const A& a, const B& b) {
+  using DA = std::decay_t<A>; using DB = std::decay_t<B>;
+  if constexpr (std::is_integral_v<DA> && !std::is_same_v<DA, bool> && std::is_integral_v<DB> && !std::is_same_v<DB, bool>) {
+    return al_fx_wrap(static_cast<uint64_t>(static_cast<int64_t>(a)) - static_cast<uint64_t>(static_cast<int64_t>(b)));
+  } else { return AlVal(a) - AlVal(b); }
+}
 template <typename A, typename B> inline bool al_equal(const A& a, const B& b) {
   using DA = std::decay_t<A>; using DB = std::decay_t<B>;
   if constexpr (std::is_same_v<DA, std::nullptr_t> && std::is_same_v<DB, std::nullptr_t>) { (void)a; (void)b; return true; }
@@ -201,6 +215,17 @@ template <typename A, typename B> inline bool al_equal(const A& a, const B& b) {
   else if constexpr (std::is_same_v<DA, DB> && requires { a == b; }) return a == b;
   else if constexpr (std::is_same_v<DA, AlVal> || std::is_same_v<DB, AlVal>) return AlVal(a) == AlVal(b);
   else { (void)a; (void)b; return false; }
+}
+template <typename H, typename T> inline auto al_cons(H&& h, const T& t) {
+  using DT = std::decay_t<T>;
+  if constexpr (requires { t.begin(); t.end(); t.size(); typename DT::value_type; requires !std::is_same_v<DT, std::string>; }) {
+    using E = typename DT::value_type;
+    if constexpr (std::is_constructible_v<E, H>) {
+      DT r; r.reserve(t.size() + 1); r.push_back(E(std::forward<H>(h))); r.insert(r.end(), t.begin(), t.end()); return r;
+    } else if constexpr (requires { h.has_value(); *h; requires std::is_constructible_v<E, decltype(*h)>; }) {
+      DT r; r.reserve(t.size() + 1); r.push_back(h.has_value() ? E(*h) : E{}); r.insert(r.end(), t.begin(), t.end()); return r;
+    } else { return AlPair{AlVal(std::forward<H>(h)), AlVal(t)}; }
+  } else { return AlPair{AlVal(std::forward<H>(h)), AlVal(t)}; }
 }
 template <typename T> inline std::string al_str(const T& x) {
   using D = std::decay_t<T>;
@@ -236,6 +261,11 @@ template <typename... Args> inline std::string al_cat(const Args&... args) {
   (out.append(al_str(args)), ...);
   return out;
 }
+template <typename C> inline std::string al_bytes_concat(const C& xs) {
+  if constexpr (requires { xs.begin(); xs.end(); } && !std::is_same_v<std::decay_t<C>, std::string>) {
+    std::string out; for (const auto& s : xs) out += al_str(s); return out;
+  } else { (void)xs; return {}; }
+}
 
 [[nodiscard]] AlVal xae_test_t12_sing();
 [[nodiscard]] AlVal xae_test_t12_sing_pos();
@@ -262,6 +292,8 @@ template <typename... Args> inline std::string al_cat(const Args&... args) {
 [[nodiscard]] AlVal xae_test_t12_r73_mod();
 [[nodiscard]] AlVal xae_test_t12_r74();
 [[nodiscard]] AlVal xae_test_t12_t21pc();
+[[nodiscard]] std::string xae_t12_nest_ty(std::string pfx, int64_t d, std::string leaf, std::string sfx);
+[[nodiscard]] std::string xae_t12_nest_ty_loop(std::string pfx, int64_t d, std::string leaf, std::string sfx, std::vector<std::string> pfxs, std::vector<std::string> sfxs);
 
 /// Suite 18: Wave-T12 evaluator surface features. Each part is a separate assertion group so no self-test
 /// function approaches the function size cap.
@@ -3043,15 +3075,83 @@ template <typename... Args> inline std::string al_cat(const Args&... args) {
                                                                                       return al_and(
                                                                                         xae_t12s_subset_p(al_list("a", "c"), al_list("c", "b", "a")),
                                                                                         [&]() -> AlVal {
-                                                                                          return ((!(al_truthy(xae_t12s_subset_p(al_list("a", "d"), al_list("c", "b", "a"))))) &&
-                                                                                            al_equal(xae_t12_missing(al_list("a", "b", "c"), al_list("b"), nullptr), al_list("a", "c")) &&
-                                                                                            al_equal(xae_pt_dedup(al_list("str", int64_t{1}, "str", "bool", int64_t{1}), nullptr), al_list("str", int64_t{1}, "bool")) &&
-                                                                                            al_equal(xae_xat_unsanitize_loop(
-                                                                                              xae_xat_sanitize("m/foo-bar_z"),
-                                                                                              int64_t{0},
-                                                                                              al_len(xae_xat_sanitize("m/foo-bar_z")),
-                                                                                              ""
-                                                                                            ), "m/foo-bar_z"));
+                                                                                          return al_and(
+                                                                                            (!(al_truthy(xae_t12s_subset_p(al_list("a", "d"), al_list("c", "b", "a"))))),
+                                                                                            [&]() -> AlVal {
+                                                                                              return al_and(
+                                                                                                al_equal(xae_t12_missing(al_list("a", "b", "c"), al_list("b"), nullptr), al_list("a", "c")),
+                                                                                                [&]() -> AlVal {
+                                                                                                  return al_and(
+                                                                                                    al_equal(xae_pt_dedup(al_list("str", int64_t{1}, "str", "bool", int64_t{1}), nullptr), al_list("str", int64_t{1}, "bool")),
+                                                                                                    [&]() -> AlVal {
+                                                                                                      return al_and(
+                                                                                                        al_equal(xae_xat_unsanitize_loop(
+                                                                                                          xae_xat_sanitize("m/foo-bar_z"),
+                                                                                                          int64_t{0},
+                                                                                                          al_len(xae_xat_sanitize("m/foo-bar_z")),
+                                                                                                          ""
+                                                                                                        ), "m/foo-bar_z"),
+                                                                                                        [&]() -> AlVal {
+                                                                                                          return [&]() -> AlVal {
+                                                                                                            const auto v600 = xae_t12_nest_ty("(vec ", int64_t{600}, "i64", ")");
+                                                                                                            const auto l600 = xae_t12_nest_ty("(list ", int64_t{600}, "i64", ")");
+                                                                                                            const auto p600 = xae_t12_nest_ty("(pvec ", int64_t{600}, "i64", ")");
+                                                                                                            const auto pr600 = xae_t12_nest_ty("(pair i64 ", int64_t{600}, "i64", ")");
+                                                                                                            return al_and(
+                                                                                                              xae_assert_run(
+                                                                                                                "t12-deep-vec-type-linear",
+                                                                                                                al_cat("(def f ((x ", v600, ")) -> i64 0) (f (vec))"),
+                                                                                                                int64_t{0},
+                                                                                                                xae_make_env()
+                                                                                                              ),
+                                                                                                              [&]() -> AlVal {
+                                                                                                                return al_and(
+                                                                                                                  xae_assert_run(
+                                                                                                                    "t12-deep-list-type-linear",
+                                                                                                                    al_cat("(def f ((x ", l600, ")) -> i64 0) (f nil)"),
+                                                                                                                    int64_t{0},
+                                                                                                                    xae_make_env()
+                                                                                                                  ),
+                                                                                                                  [&]() -> AlVal {
+                                                                                                                    return al_and(
+                                                                                                                      xae_assert_run(
+                                                                                                                        "t12-deep-pvec-type-linear",
+                                                                                                                        al_cat("(def f ((x ", p600, ")) -> i64 0) (f (pvec-empty))"),
+                                                                                                                        int64_t{0},
+                                                                                                                        xae_make_env()
+                                                                                                                      ),
+                                                                                                                      [&]() -> AlVal {
+                                                                                                                        return al_and(
+                                                                                                                          xae_assert_run(
+                                                                                                                            "t12-deep-pair-type-linear",
+                                                                                                                            al_cat("(def f ((x ", pr600, ")) -> i64 0) (f (cons 1 2))"),
+                                                                                                                            int64_t{0},
+                                                                                                                            xae_make_env()
+                                                                                                                          ),
+                                                                                                                          [&]() -> AlVal {
+                                                                                                                            return xae_assert_err_msg(
+                                                                                                                              "t12-lazy-vec-disp-err",
+                                                                                                                              "(def g ((x (vec (vec i64) 2))) -> i64 (len x)) (def f ((y (vec (vec i64)))) -> i64 (g y)) 0",
+                                                                                                                              "argument to g expected (vec (vec i64) 2), got (vec (vec i64))",
+                                                                                                                              xae_make_env()
+                                                                                                                            );
+                                                                                                                          }
+                                                                                                                        );
+                                                                                                                      }
+                                                                                                                    );
+                                                                                                                  }
+                                                                                                                );
+                                                                                                              }
+                                                                                                            );
+                                                                                                          }();
+                                                                                                        }
+                                                                                                      );
+                                                                                                    }
+                                                                                                  );
+                                                                                                }
+                                                                                              );
+                                                                                            }
+                                                                                          );
                                                                                         }
                                                                                       );
                                                                                     }
@@ -3096,5 +3196,28 @@ template <typename... Args> inline std::string al_cat(const Args&... args) {
       );
     }
   );
+}
+
+/// Build a D-deep nested type expression string `pfx...pfx + leaf + sfx...sfx` in O(D) for regression tests.
+// local
+[[nodiscard]] std::string xae_t12_nest_ty(std::string pfx, int64_t d, std::string leaf, std::string sfx) {
+  return xae_t12_nest_ty_loop(pfx, d, leaf, sfx, {}, {});
+}
+
+/// Tail-recursive chunk accumulator for `xae-t12-nest-ty`.
+// local
+[[nodiscard]] std::string xae_t12_nest_ty_loop(std::string pfx, int64_t d, std::string leaf, std::string sfx, std::vector<std::string> pfxs, std::vector<std::string> sfxs) {
+  if (d <= int64_t{0}) {
+    return al_bytes_concat(xae_rev_append(pfxs, al_cons(leaf, sfxs)));
+  } else {
+    return xae_t12_nest_ty_loop(
+      pfx,
+      al_fx_sub(d, int64_t{1}),
+      leaf,
+      sfx,
+      al_cons(pfx, pfxs),
+      al_cons(sfx, sfxs)
+    );
+  }
 }
 

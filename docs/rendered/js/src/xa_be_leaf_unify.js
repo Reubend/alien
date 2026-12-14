@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 150 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 149 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -711,17 +711,6 @@ function xaBeLeafUbKw2ArmOkP(ref, bn) {
   );
 }
 
-/** Filter R1 `br` candidates against precomputed `keep-w2` map `km`. */
-function xaBeLeafUbR1Cands(bs, km, acc) {
-  if ((bs === null)) {
-    return reverse(acc);
-  } else if (km.has(head(bs))) {
-    return xaBeLeafUbR1Cands(tail(bs), km, acc);
-  } else {
-    return xaBeLeafUbR1Cands(tail(bs), km, cons(head(bs), acc));
-  }
-}
-
 /** Non-entry blocks with non-empty params and pred-count == 1 (R10s single-predecessor param elimination candidates). */
 function xaBeLeafUbSpBlks(ref) {
   return xaBeLeafUbSpLoop(ref, tail((ref.get("order") ?? null)), xaBeLeafRwPredCounts(ref), null);
@@ -747,7 +736,11 @@ function xaBeLeafUbSpLoop(ref, ns, pc, acc) {
 function xaBeLeafUbRound(s, r) {
   const s0 = xaBeLeafUbWarm([xaBeLeafRwDirty(mapPut(nth(0n, s), "round", r)), nth(1n, s), null, nth(3n, s)]);
   const km = xaBeLeafUbKeepW2Map(nth(0n, s0));
-  const s1 = xaBeLeafUbTryEach(s0, r, sym("r1"), xaBeLeafUbR1Cands(xaBeLeafUbBlksByTop(nth(0n, s0), ((nth(0n, s0)).get("order") ?? null), "br"), km, null));
+  const s1 = xaBeLeafUbTryEach(s0, r, sym("r1"), xaBeLeafRwUnseen(
+    xaBeLeafUbBlksByTop(nth(0n, s0), ((nth(0n, s0)).get("order") ?? null), "br"),
+    km,
+    null
+  ));
   const hasSa = (
     al_bool((al_len(((nth(0n, s1)).get("bigs") ?? null)) > 0n)) ||
     pairp(xaBeLeafUbInstsWhere(nth(0n, s1), ((nth(0n, s1)).get("order") ?? null), ["l.alloc"], "ptr", null))

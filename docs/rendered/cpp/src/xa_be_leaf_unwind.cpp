@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 71 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 70 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -432,7 +432,6 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 [[nodiscard]] AlVal xa_be_leaf_md_has_lbl_p(auto xs, auto isa, auto l);
 [[nodiscard]] AlVal xa_be_leaf_md_nth(auto xs, auto i);
 [[nodiscard]] AlVal xa_be_leaf_md_starts_p(auto xs, auto p);
-[[nodiscard]] AlVal xa_be_leaf_md_slice(auto v, auto i, auto j, auto acc);
 [[nodiscard]] AlVal xa_be_leaf_md_x64_pad(auto text, auto pos, auto lim);
 [[nodiscard]] AlVal xa_be_leaf_md_enc_bytes(auto xs, auto acc);
 [[nodiscard]] AlVal xa_be_leaf_md_enc_saves(auto sv, auto acc);
@@ -759,21 +758,12 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
         al_cons(al_list(
           (al_truthy(ret_p) ? int64_t{0} : int64_t{1}),
           al_if((al_fx_sub(i, m) > int64_t{0}), [&]() { return al_vec_ref(ends, al_fx_sub(al_fx_sub(i, m), int64_t{1})); }, [&]() { return int64_t{0}; }),
-          xa_be_leaf_md_slice(ends, al_fx_sub(i, m), al_fx_add(i, int64_t{1}), nullptr)
+          xa_air_w13b_vec_to_list(ends, al_fx_sub(i, m), al_fx_add(i, int64_t{1}), nullptr)
         ), acc)
       );
     } else {
       return xa_be_leaf_md_epis(code, ends, al_fx_add(i, int64_t{1}), d, slow, acc);
     }
-  }
-}
-
-/// Elements [i, j) of vector v as a list.
-[[nodiscard]] AlVal xa_be_leaf_md_slice(auto v, auto i, auto j, auto acc) {
-  if (i >= j) {
-    return al_reverse(acc);
-  } else {
-    return xa_be_leaf_md_slice(v, al_fx_add(i, int64_t{1}), j, al_cons(al_vec_ref(v, i), acc));
   }
 }
 
@@ -912,7 +902,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
         abi,
         al_at_c<1>(dt),
         d,
-        xa_be_leaf_md_slice(ends, int64_t{0}, xa_be_leaf_md_npro(d), nullptr),
+        xa_air_w13b_vec_to_list(ends, int64_t{0}, xa_be_leaf_md_npro(d), nullptr),
         al_if(al_truthy(xa_be_leaf_desc_framed_p(d)), [&]() { return xa_be_leaf_md_epis(code, ends, int64_t{0}, d, xa_be_leaf_slow_lbl(c_sym), nullptr); }, [&]() { return nullptr; }),
       };
     }

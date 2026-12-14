@@ -1300,12 +1300,6 @@
     stk
     (xa-gtyp-push-eff-one-to-all pt (cdr ats) invp (cons (list pt (car ats) invp) stk))))
 
-;; Pushes `(list pt_i at invp)` for every parameter type in `pts` onto `stk`.
-(def xa-gtyp-push-eff-all-to-one (pts at invp stk)
-  (if (null pts)
-    stk
-    (xa-gtyp-push-eff-all-to-one (cdr pts) at invp (cons (list (car pts) at invp) stk))))
-
 ;; Tests whether a union member has the same head shape as the actual argument type, so only the member
 ;; that can really be instantiated at this call site contributes effect bindings.
 (def xa-gtyp-eff-or-shape-p (m at)
@@ -1356,10 +1350,6 @@
             val))
         (xa-gtyp-bind-eff-mark (cdr evs) fneff emap val)))))
 
-;; Tags every type in `pts` with invariant flag `invp`, prepending `(cons ty invp)` items onto `acc`.
-(def xa-gtyp-tag-inv-list (pts invp acc)
-  (if (null (pairp pts)) acc (xa-gtyp-tag-inv-list (cdr pts) invp (cons (cons (car pts) invp) acc))))
-
 ;; Tags each type argument of a `("g"/"m" name args)` term with per-position invariance (`'strict` and `'contra`
 ;; force `t`), prepending `(cons arg ninv)` items onto `acc`.
 (def xa-gtyp-tag-inv-g (name mode args invp idx subst acc)
@@ -1399,7 +1389,7 @@
          (xa-gtyp-type-evars-split rem fnevs (xa-fncap-union-caps (nth 2 t0) nomevs) subst))
         ((equal (car t0) "fn")
          (let ((ef (xa-gtyp-fn-eff t0))
-               (r1 (cons (cons (nth 2 t0) invp) (xa-gtyp-tag-inv-list (nth 1 t0) t rem))))
+               (r1 (cons (cons (nth 2 t0) invp) (xa-nt-gref-push-pol (nth 1 t0) t rem))))
            (if invp
              (xa-gtyp-type-evars-split r1 fnevs (if (pairp ef) (xa-fncap-union-caps (nth 2 ef) nomevs) nomevs) subst)
              (xa-gtyp-type-evars-split r1 (if (pairp ef) (xa-fncap-union-caps (nth 2 ef) fnevs) fnevs) nomevs subst))))
@@ -1408,13 +1398,13 @@
                (nm (nth 1 t0)))
            (xa-gtyp-type-evars-split
              (xa-gtyp-tag-inv-g nm (xa-gtyp-inv-mode nm) (nth 2 t0) invp 0 subst
-               (if (pairp lits) (xa-gtyp-tag-inv-list lits invp rem) rem))
+               (if (pairp lits) (xa-nt-gref-push-pol lits invp rem) rem))
              fnevs nomevs subst)))
         ((equal (car t0) "h")
          (let ((lits (xa-nth-safe 2 t0)))
-           (xa-gtyp-type-evars-split (if (pairp lits) (xa-gtyp-tag-inv-list lits invp rem) rem) fnevs nomevs subst)))
+           (xa-gtyp-type-evars-split (if (pairp lits) (xa-nt-gref-push-pol lits invp rem) rem) fnevs nomevs subst)))
         ((or (equal (car t0) "or") (equal (car t0) "values"))
-         (xa-gtyp-type-evars-split (xa-gtyp-tag-inv-list (nth 1 t0) invp rem) fnevs nomevs subst))
+         (xa-gtyp-type-evars-split (xa-nt-gref-push-pol (nth 1 t0) invp rem) fnevs nomevs subst))
         ((equal (car t0) "?") (xa-gtyp-type-evars-split (cons (cons (nth 1 t0) invp) rem) fnevs nomevs subst))
         ((equal (car t0) "u")
          (xa-gtyp-type-evars-split (cons (cons (nth 1 t0) invp) (cons (cons (nth 2 t0) invp) rem)) fnevs nomevs subst))
@@ -1425,7 +1415,7 @@
 ;; to an unknown effect, updating `(emap . imap)`: covariant slots mark `'dyn` in `emap`, nominal/invariant/
 ;; contravariant slots mark `'ndyn` in `imap`.
 (def xa-gtyp-bind-eff-unknown-pair (pts invp fneff subst emap imap)
-  (let ((sp (xa-gtyp-type-evars-split (xa-gtyp-tag-inv-list pts invp nil) nil nil subst)))
+  (let ((sp (xa-gtyp-type-evars-split (xa-nt-gref-push-pol pts invp nil) nil nil subst)))
     (cons (xa-gtyp-bind-eff-mark (car sp) fneff emap 'dyn)
       (xa-gtyp-bind-eff-inv-unk (cdr sp) fneff imap))))
 
@@ -1594,7 +1584,7 @@
                (xa-gtyp-bind-eff-work
                  (if (equal (xa-list-len es) (xa-list-len (nth 2 pt)))
                    (xa-gtyp-push-eff-pairs (nth 2 pt) es invp rem)
-                   (xa-gtyp-push-eff-all-to-one (nth 2 pt) (car es) invp rem))
+                   (xa-pure-push-items (nth 2 pt) (car es) invp rem))
                  fneff subst emap imap)))
             ((and (equal tg "g") (xa-gtyp-eff-seq-tag-p (nth 1 pt)) (equal (xa-list-len (nth 2 pt)) 1)
                   (pairp (xa-gtyp-eff-vec-elems at)))
@@ -1605,7 +1595,7 @@
              (let* ((ats (if (and (pairp at) (equal (car at) "or")) (nth 1 at) (list at)))
                     (sel (xa-gtyp-push-eff-or-ors (nth 1 pt) ats invp nil)))
                (xa-gtyp-bind-eff-work
-                 (xa-rev-prepend (if (null sel) (xa-gtyp-push-eff-all-to-one (nth 1 pt) at invp nil) sel) rem)
+                 (xa-rev-prepend (if (null sel) (xa-pure-push-items (nth 1 pt) at invp nil) sel) rem)
                  fneff subst emap imap)))
             ((and (equal tg "values") (pairp at) (equal (car at) "values"))
              (xa-gtyp-bind-eff-work (xa-gtyp-push-eff-pairs (nth 1 pt) (nth 1 at) invp rem) fneff subst emap imap))
@@ -1698,16 +1688,16 @@
     nil
     (let ((t0 (car stk))
           (rem (cdr stk)))
-      (if (and (pairp t0) (xa-proper-list-p t0) (symbolp (car t0)))
+      (if (and (pairp t0) (xa-asm-proper-list-p t0) (symbolp (car t0)))
         (let ((hs (string-downcase (str (car t0))))
               (as (cdr t0)))
           (cond
-            ((and (equal hs "fn") (equal (xa-list-len as) 3) (xa-proper-list-p (nth 0 as)))
+            ((and (equal hs "fn") (equal (xa-list-len as) 3) (xa-asm-proper-list-p (nth 0 as)))
              (let ((pe (xa-parse-fn-type-eff (nth 2 as) nil nil)))
                (if (and (not (null pe)) (xa-fncap-any-in-list-p (nth 2 pe) efdecl))
                  t
                  (xa-gtyp-rawt-has-evar-p (cons (nth 1 as) (xa-rev-prepend (nth 0 as) rem)) efdecl))))
-            ((and (equal hs "fn") (equal (xa-list-len as) 2) (xa-proper-list-p (nth 0 as)))
+            ((and (equal hs "fn") (equal (xa-list-len as) 2) (xa-asm-proper-list-p (nth 0 as)))
              (xa-gtyp-rawt-has-evar-p (cons (nth 1 as) (xa-rev-prepend (nth 0 as) rem)) efdecl))
             ((xa-eff-list-targ-p t0)
              (xa-gtyp-rawt-has-evar-p (xa-rev-prepend t0 rem) efdecl))
@@ -1724,12 +1714,6 @@
     ((xa-gtyp-rawt-has-evar-p rawps (list (car efdecl)))
      (xa-gtyp-rawps-cover-efdecl-p (cdr efdecl) rawps))
     (t nil)))
-
-;; Pushes `(rawp . elem)` pairs for every element of `xs` onto a poly-arg matching worklist `stk`.
-(def xa-gtyp-lam-eff-push-one-to-all (rawp xs stk)
-  (if (null xs)
-    stk
-    (xa-gtyp-lam-eff-push-one-to-all rawp (cdr xs) (cons (cons rawp (car xs)) stk))))
 
 ;; Pushes all non-tail expressions of a non-empty `progn` onto `rem`, returning `(last-expr . new-rem)`.
 (def xa-gtyp-lam-eff-push-progn (xs shad rem)
@@ -1755,13 +1739,13 @@
          (if (and (pairp vt) (equal (car vt) "eff") (null (xa-gtyp-evars-has-euv-p (nth 2 vt))))
            (xa-gtyp-lam-eff-ty-fold rem efdecl subst (fxor mask (nth 1 vt)) (xa-fncap-union-caps (nth 2 vt) evs))
            nil))
-        ((not (and (pairp rawp) (xa-proper-list-p rawp) (symbolp (car rawp)))) nil)
+        ((not (and (pairp rawp) (xa-asm-proper-list-p rawp) (symbolp (car rawp)))) nil)
         (t
          (let* ((hs0 (string-downcase (str (car rawp))))
                 (hs (if (and (> (len hs0) 1) (equal (at hs0 0) 33)) (sub hs0 1 (len hs0)) hs0))
                 (as (cdr rawp)))
            (cond
-             ((and (equal hs "fn") (equal (xa-list-len as) 3) (xa-proper-list-p (nth 0 as)))
+             ((and (equal hs "fn") (equal (xa-list-len as) 3) (xa-asm-proper-list-p (nth 0 as)))
               (if (not (and (pairp vt) (equal (car vt) "fn")))
                 nil
                 (let* ((pe (xa-parse-fn-type-eff (nth 2 as) nil nil))
@@ -1779,7 +1763,7 @@
                             (cons (cons (nth 1 as) (nth 2 vt)) (xa-gtyp-push-type-pairs (nth 0 as) (nth 1 vt) rem))
                             efdecl subst m1 e1))
                         (xa-gtyp-lam-eff-ty-fold rem efdecl subst m1 e1)))))))
-             ((and (equal hs "fn") (equal (xa-list-len as) 2) (xa-proper-list-p (nth 0 as)))
+             ((and (equal hs "fn") (equal (xa-list-len as) 2) (xa-asm-proper-list-p (nth 0 as)))
               (if (and (pairp vt) (equal (car vt) "fn") (equal (xa-list-len (nth 0 as)) (xa-list-len (nth 1 vt))))
                 (xa-gtyp-lam-eff-ty-fold
                   (cons (cons (nth 1 as) (nth 2 vt)) (xa-gtyp-push-type-pairs (nth 0 as) (nth 1 vt) rem))
@@ -1800,7 +1784,7 @@
                 efdecl subst mask evs))
              ((and (equal hs "vec") (equal (xa-list-len as) 1)
                    (pairp vt) (equal (car vt) "g") (equal (nth 1 vt) "tuple"))
-              (xa-gtyp-lam-eff-ty-fold (xa-gtyp-lam-eff-push-one-to-all (car as) (nth 2 vt) rem) efdecl subst mask evs))
+              (xa-gtyp-lam-eff-ty-fold (xa-trdyn-push-ms (car as) (nth 2 vt) rem) efdecl subst mask evs))
              ((and (equal hs "tuple")
                    (pairp vt) (equal (car vt) "g") (equal (nth 1 vt) "vec")
                    (pairp (xa-nth-safe 3 vt)) (equal (xa-list-len (nth 3 vt)) (xa-list-len as)))
@@ -1808,7 +1792,7 @@
              ((and (pairp vt) (equal (car vt) "h") (pairp (xa-nth-safe 2 vt)))
               (cond
                 ((and (equal hs (nth 1 vt)) (equal (xa-list-len as) 1))
-                 (xa-gtyp-lam-eff-ty-fold (xa-gtyp-lam-eff-push-one-to-all (car as) (nth 2 vt) rem) efdecl subst mask evs))
+                 (xa-gtyp-lam-eff-ty-fold (xa-trdyn-push-ms (car as) (nth 2 vt) rem) efdecl subst mask evs))
                 ((and (equal hs "tuple") (equal (nth 1 vt) "vec") (equal (xa-list-len as) (xa-list-len (nth 2 vt))))
                  (xa-gtyp-lam-eff-ty-fold (xa-gtyp-push-type-pairs as (nth 2 vt) rem) efdecl subst mask evs))
                 (t nil)))
@@ -1829,16 +1813,16 @@
       (cond
         ((not (xa-gtyp-rawt-has-evar-p (list rawp) efdecl))
          (xa-gtyp-lam-eff-poly-work srem efdecl shad env state subst (cons (cons arg shad) rem) mask evs))
-        ((and (pairp arg) (xa-proper-list-p arg) (symbolp (car arg))
+        ((and (pairp arg) (xa-asm-proper-list-p arg) (symbolp (car arg))
               (equal (str (car arg)) "if") (equal (xa-list-len (cdr arg)) 3))
          (xa-gtyp-lam-eff-poly-work
            (cons (cons rawp (nth 2 arg)) (cons (cons rawp (nth 3 arg)) srem))
            efdecl shad env state subst (cons (cons (nth 1 arg) shad) rem) mask evs))
-        ((and (pairp arg) (xa-proper-list-p arg) (symbolp (car arg))
+        ((and (pairp arg) (xa-asm-proper-list-p arg) (symbolp (car arg))
               (equal (str (car arg)) "progn") (pairp (cdr arg)))
          (let ((pgr (xa-gtyp-lam-eff-push-progn (cdr arg) shad rem)))
            (xa-gtyp-lam-eff-poly-work (cons (cons rawp (car pgr)) srem) efdecl shad env state subst (cdr pgr) mask evs)))
-        ((not (and (pairp rawp) (xa-proper-list-p rawp) (symbolp (car rawp)))) nil)
+        ((not (and (pairp rawp) (xa-asm-proper-list-p rawp) (symbolp (car rawp)))) nil)
         (t
          (let* ((hs0 (string-downcase (str (car rawp))))
                 (hs (if (and (> (len hs0) 1) (equal (at hs0 0) 33)) (sub hs0 1 (len hs0)) hs0))
@@ -1847,7 +1831,7 @@
                         (xa-avl-get (str arg) (car env))
                         nil)))
            (cond
-             ((and (equal hs "fn") (equal (xa-list-len as) 3) (xa-proper-list-p (nth 0 as)))
+             ((and (equal hs "fn") (equal (xa-list-len as) 3) (xa-asm-proper-list-p (nth 0 as)))
               (if (xa-gtyp-rawt-has-evar-p (cons (nth 1 as) (nth 0 as)) efdecl)
                 (if (null lhit)
                   nil
@@ -1870,7 +1854,7 @@
                 ((not (null lhit))
                  (let ((tr (xa-gtyp-lam-eff-ty-fold (list (cons rawp (cdr lhit))) efdecl subst mask evs)))
                    (if (null tr) nil (xa-gtyp-lam-eff-poly-work srem efdecl shad env state subst rem (car tr) (cdr tr)))))
-                ((and (pairp arg) (xa-proper-list-p arg) (symbolp (car arg)))
+                ((and (pairp arg) (xa-asm-proper-list-p arg) (symbolp (car arg)))
                  (let* ((ahn (str (car arg)))
                         (abn (xa-bi-name ahn)))
                    (cond
@@ -1878,7 +1862,7 @@
                           (xa-extern-c-p ahn (vec-ref state 3)))
                       nil)
                      ((equal abn "list")
-                      (xa-gtyp-lam-eff-poly-work (xa-gtyp-lam-eff-push-one-to-all (car as) (cdr arg) srem)
+                      (xa-gtyp-lam-eff-poly-work (xa-trdyn-push-ms (car as) (cdr arg) srem)
                         efdecl shad env state subst rem mask evs))
                      ((and (equal abn "cons") (equal (xa-list-len (cdr arg)) 2))
                       (xa-gtyp-lam-eff-poly-work
@@ -1891,12 +1875,12 @@
                 ((not (null lhit))
                  (let ((tr (xa-gtyp-lam-eff-ty-fold (list (cons rawp (cdr lhit))) efdecl subst mask evs)))
                    (if (null tr) nil (xa-gtyp-lam-eff-poly-work srem efdecl shad env state subst rem (car tr) (cdr tr)))))
-                ((and (pairp arg) (xa-proper-list-p arg) (symbolp (car arg)))
+                ((and (pairp arg) (xa-asm-proper-list-p arg) (symbolp (car arg)))
                  (let* ((ahn (str (car arg)))
                         (abn (xa-bi-name ahn)))
                    (if (and (null (xa-sb-has-p ahn shad)) (null (xa-sb-has-p ahn (vec-ref state 1))) (null (xa-avl-get ahn (car env)))
                             (null (xa-extern-c-p ahn (vec-ref state 3))) (equal abn "vec"))
-                     (xa-gtyp-lam-eff-poly-work (xa-gtyp-lam-eff-push-one-to-all (car as) (cdr arg) srem)
+                     (xa-gtyp-lam-eff-poly-work (xa-trdyn-push-ms (car as) (cdr arg) srem)
                        efdecl shad env state subst rem mask evs)
                      nil)))
                 (t nil)))
@@ -1905,7 +1889,7 @@
                 ((not (null lhit))
                  (let ((tr (xa-gtyp-lam-eff-ty-fold (list (cons rawp (cdr lhit))) efdecl subst mask evs)))
                    (if (null tr) nil (xa-gtyp-lam-eff-poly-work srem efdecl shad env state subst rem (car tr) (cdr tr)))))
-                ((and (pairp arg) (xa-proper-list-p arg) (symbolp (car arg)) (equal (xa-list-len (cdr arg)) 2))
+                ((and (pairp arg) (xa-asm-proper-list-p arg) (symbolp (car arg)) (equal (xa-list-len (cdr arg)) 2))
                  (let* ((ahn (str (car arg)))
                         (abn (xa-bi-name ahn)))
                    (if (and (null (xa-sb-has-p ahn shad)) (null (xa-sb-has-p ahn (vec-ref state 1))) (null (xa-avl-get ahn (car env)))
@@ -1920,7 +1904,7 @@
                 ((not (null lhit))
                  (let ((tr (xa-gtyp-lam-eff-ty-fold (list (cons rawp (cdr lhit))) efdecl subst mask evs)))
                    (if (null tr) nil (xa-gtyp-lam-eff-poly-work srem efdecl shad env state subst rem (car tr) (cdr tr)))))
-                ((and (pairp arg) (xa-proper-list-p arg) (symbolp (car arg)) (equal (xa-list-len (cdr arg)) (xa-list-len as)))
+                ((and (pairp arg) (xa-asm-proper-list-p arg) (symbolp (car arg)) (equal (xa-list-len (cdr arg)) (xa-list-len as)))
                  (let* ((ahn (str (car arg)))
                         (abn (xa-bi-name ahn)))
                    (if (and (null (xa-sb-has-p ahn shad)) (null (xa-sb-has-p ahn (vec-ref state 1))) (null (xa-avl-get ahn (car env)))
@@ -1972,7 +1956,7 @@
                    (xa-gtyp-lam-eff-loop rem env state subst mask evs)
                    (let* ((bnds (car args))
                           (s1 (xa-fncap-push-let-rhss bnds shad rem))
-                          (nshad (xa-sym-set-add-list (xa-o2-let-bnd-names bnds nil) shad)))
+                          (nshad (xa-sym-set-add-list (xa-cap-let-names bnds nil) shad)))
                      (xa-gtyp-lam-eff-loop (xa-push-exprs-with nshad s1 (cdr args)) env state subst mask evs))))
                 ((equal hn "let*")
                  (if (or (null (pairp args)) (null (pairp (cdr args))))
@@ -2487,7 +2471,7 @@
         ((xa-gtyp-vn-p t0)
          (xa-gtyp-count-uv uid (cons (nth 2 t0) (cons (nth 3 t0) rem)) subst cnt))
         ((xa-vlin-p t0)
-         (xa-gtyp-count-uv uid (xa-vlu-push-vars (nth 2 t0) rem) subst cnt))
+         (xa-gtyp-count-uv uid (xa-ffi-cstr-saved-regs (nth 2 t0) rem) subst cnt))
         (t (xa-gtyp-count-uv uid rem subst cnt))))))
 
 ;; Widens unconstrained, disconnected lambda-parameter UVs (count == 1) to `nil` (`any`) for gradual interop.
@@ -2764,7 +2748,7 @@
     ((and (pairp lt) (equal (car lt) "?"))
      (xa-gtyp-chk-apply-rest-claims hn (xa-gtyp-deref (nth 1 lt) (car dyn)) nil ps env state dyn))
     ((and (pairp lo) (symbolp (car lo)) (equal (xa-bi-name (str (car lo))) "list")
-          (xa-gtyp-builtin-head-p (str (car lo)) env state) (xa-proper-list-p lo))
+          (xa-gtyp-builtin-head-p (str (car lo)) env state) (xa-asm-proper-list-p lo))
      (xa-gtyp-chk-apply-lit-claims hn (cdr lo) ps env state dyn))
     ((and (pairp lt) (equal (car lt) "tp"))
      (let ((_n (if (vec-ref state 10) t (xa-gtyp-vecref-neg-chk hn lt nil state (cons nil dyn)))))

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 167 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 164 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -434,22 +434,6 @@ def xa_be_x64_sh_locs(moves, acc):
         a1 = cons(nth(1, mi), acc)
         return xa_be_x64_sh_locs(tail(moves), (a1 if (nth(2, mi) is None) else cons(nth(2, mi), a1)))
 
-# True when any key in `ks` is in `m`.
-def xa_be_x64_sh_any_key_p(ks, m):
-    if (ks is None):
-        return None
-    elif (head(ks) in m):
-        return True
-    else:
-        return xa_be_x64_sh_any_key_p(tail(ks), m)
-
-# Add every key in `ks` to `m`.
-def xa_be_x64_sh_put_keys(ks, m):
-    if (ks is None):
-        return m
-    else:
-        return xa_be_x64_sh_put_keys(tail(ks), map_put(m, head(ks), True))
-
 # Map each local label to its instruction index.
 # local
 # !unique: m: !map
@@ -661,9 +645,9 @@ def xa_be_x64_sh_collect(iv, i, n, lbl_pos, call_arity_m, safe_min, gc_lo, has_s
                 al_num_eq((fm & xa_be_x64_sh_moves_wmask(head(sb), 0)), 0) and
                 al_truthy(xa_be_x64_sh_moves_safe_p(head(sb), safe_min)) and
                 (not al_truthy(xa_be_x64_sh_guard_hazard_p(iv, al_wrap((i - 1)), head(sb), has_sete_p))) and
-                (not al_truthy(xa_be_x64_sh_any_key_p(ks, touched))) and
+                (not al_truthy(xa_air_sroa_any_in_p(ks, touched))) and
                 al_truthy(xa_be_x64_sh_moves_dead_p(head(sb), iv, n, lbl_pos, al_wrap((i + 1)), call_arity_m, gc_lo))):
-                return xa_be_x64_sh_collect(iv, al_wrap((i + 1)), n, lbl_pos, call_arity_m, safe_min, gc_lo, has_sete_p, xa_be_x64_sh_put_keys(ks, touched), cons([al_wrap((i - 1)), i, head(sb), tail(sb)], acc))
+                return xa_be_x64_sh_collect(iv, al_wrap((i + 1)), n, lbl_pos, call_arity_m, safe_min, gc_lo, has_sete_p, xa_obj_x64_str_set(ks, touched), cons([al_wrap((i - 1)), i, head(sb), tail(sb)], acc))
             else:
                 return xa_be_x64_sh_collect(iv, al_wrap((i + 1)), n, lbl_pos, call_arity_m, safe_min, gc_lo, has_sete_p, touched, acc)
         else:
@@ -924,7 +908,7 @@ def xa_be_x64_steady_prescan(xs, prev, stubs, jccs, flags):
     if (xs is None):
         if (pairp(jccs) and
             pairp(stubs) and
-            al_truthy(xa_be_x64_sh_any_key_p(jccs, xa_be_x64_sh_put_keys(stubs, {})))):
+            al_truthy(xa_air_sroa_any_in_p(jccs, xa_obj_x64_str_set(stubs, {})))):
             return (flags | 1)
         else:
             return flags
@@ -1011,7 +995,7 @@ def xa_be_x64_steady_peep(ir, fr, has_fp_get_p, call_arity_m, safe_min, cmod_out
             return ir1
 
 # Runtime helpers `xa-be-x64-rt-tailcall` may tail-jump to: single-value allocators whose only failure, out of
-# memory, is a fatal exit (mirroring `xa-be-a64-tco-rt-ok-p`). Raising helpers (`rt_b_vec_ref`, `rt_add2`, ...)
+# memory, is a fatal exit (shared with AArch64 TCO). Raising helpers (`rt_b_vec_ref`, `rt_add2`, ...)
 # stay calls so runtime backtraces preserve the calling frame.
 def xa_be_x64_tco_rt_ok_p(lbl):
     return (
@@ -1530,7 +1514,7 @@ def xa_be_x64_nzc_diff_p(ins, v, k, v_fix_p):
     b_v = (al_eq(xa_air_v_op_tag(b), sym("var")) and al_equal(xa_air_v_op_arg1(b), v))
     a_k = (al_eq(xa_air_v_op_tag(a), sym("imm-i")) and al_bool(al_num_eq(xa_air_v_op_arg1(a), k)))
     b_k = (al_eq(xa_air_v_op_tag(b), sym("imm-i")) and al_bool(al_num_eq(xa_air_v_op_arg1(b), k)))
-    if (not al_equal(str(xa_air_v_dst_type(head(xa_air_inst_dsts(ins)))), "i64")):
+    if (not al_equal(str(xa_air_v_param_type(head(xa_air_inst_dsts(ins)))), "i64")):
         return None
     elif al_equal(op, "l.xor"):
         return al_or((b_k if al_truthy(a_v) else None), lambda: (a_k if al_truthy(b_v) else None))
@@ -1580,7 +1564,7 @@ def xa_be_x64_nzc_scan(insts, i, n, v, k, v_fix_p, nzs, res):
             return xa_be_x64_nzc_scan(insts, al_wrap((i + 1)), n, v, k, v_fix_p, nzs, res)
         elif (al_equal(str(xa_air_inst_op(ins)), "l.ctz") and
             al_eq(xa_air_v_op_tag(a), sym("var")) and
-            al_equal(str(xa_air_v_dst_type(d)), "i64") and
+            al_equal(str(xa_air_v_param_type(d)), "i64") and
             (xa_air_v_op_arg1(a) in nzs)):
             return xa_be_x64_nzc_scan(insts, al_wrap((i + 1)), n, v, k, v_fix_p, nzs, map_put(res, xa_air_v_dst_name(d), True))
         elif al_truthy(xa_be_x64_nzc_diff_p(ins, v, k, v_fix_p)):
@@ -1793,7 +1777,7 @@ def xa_be_x64_rmw_at(insts, i, n, ctx, m):
     ds = xa_air_inst_dsts(ld)
     if (not (pairp(ds) and
         (tail(ds) is None) and
-        al_equal(str(xa_air_v_dst_type(head(ds))), "i64") and
+        al_equal(str(xa_air_v_param_type(head(ds))), "i64") and
         al_truthy(xa_be_x64_rmw_mem_p(ld, "l.load", None, None)))):
         return m
     else:
@@ -1810,7 +1794,7 @@ def xa_be_x64_rmw_at(insts, i, n, ctx, m):
         ads = (None if (a is None) else xa_air_inst_dsts(a))
         nw = (
             xa_air_v_dst_name(head(ads))
-            if (pairp(ads) and (tail(ads) is None) and al_equal(str(xa_air_v_dst_type(head(ads))), "i64"))
+            if (pairp(ads) and (tail(ads) is None) and al_equal(str(xa_air_v_param_type(head(ads))), "i64"))
             else None
         )
         s = (
@@ -2021,7 +2005,7 @@ def xa_be_x64_emit_fn_body_sv_td(air_l_fn, ra_res, loc_map, vmap, fr, fn_lbl_map
         use_cnt_m,
         bjoin_m,
         xa_be_x64_ft_align_m(head(layout), blks, bmap, tail(layout)),
-        xa_be_x64_save_plan_map(xa_air_ra_res_save_plan(ra_res), {}),
+        xa_be_leaf_ut_al_map(xa_air_ra_res_save_plan(ra_res), {}),
         jtbl_blk_m,
         td,
         xa_be_x64_nz_ctz_map(air_l_fn),
@@ -2171,7 +2155,7 @@ def xa_be_x64_emit_fn_body_sv_td(air_l_fn, ra_res, loc_map, vmap, fr, fn_lbl_map
                 )(xa_air_fn_rets(air_l_fn))
         )((
                 al_bool((dbg_m is None)) and
-                al_bool((not al_truthy(xa_be_x64_fn_has_handler_p(blks, 0, xa_air_v_nblks(blks)))))
+                al_bool((not al_truthy(xa_air_ra_blocks_have_handler_p(blks, 0, xa_air_v_nblks(blks)))))
             ))
     )
     return xa_dws_x64_finish_fn(
@@ -2901,15 +2885,6 @@ def xa_be_x64_pp_hbm_pick_reg(cands, sm, um: int) -> int:
         return xa_be_x64_pp_hbm_pick_reg(tail(cands), sm, um)
 
 # local
-def xa_be_x64_pp_hbm_pick_cm(cands, cm, bcm: int) -> int:
-    if (cands is None):
-        return -1
-    elif ((head(cands) in cm) and al_num_eq((bcm & al_wrap((1 << (head(cands) & 63)))), 0)):
-        return head(cands)
-    else:
-        return xa_be_x64_pp_hbm_pick_cm(tail(cands), cm, bcm)
-
-# local
 def xa_be_x64_pp_hbm_rw(xs, kreg: int, kv, cval, lbl_to_bid, live_in_m, ret_mask: int, acc):
     if (xs is None):
         return reverse(acc)
@@ -3325,7 +3300,7 @@ def xa_be_x64_pp_hoist_bt_mask(ir, no_mv_ret_p):
                                                                                                                                                                                             )((cm.get(cr) if ((fr < 0) and (cr >= 0)) else None))
                                                                                                                                                                                     )((fr if (fr >= 0) else cr))
                                                                                                                                                                             )((
-                                                                                                                                                                                    xa_be_x64_pp_hbm_pick_cm([3, 14, 15, 12, 13, 0, 1, 2, 8, 9, 10], cm, nth(2, sc))
+                                                                                                                                                                                    xa_be_x64_pp_hbm_pick_reg([3, 14, 15, 12, 13, 0, 1, 2, 8, 9, 10], cm, nth(2, sc))
                                                                                                                                                                                     if ((fr < 0) and (not (kv is None)) and (bc >= 5) and (al_wrap((2 * bc)) > nth(3, sc)))
                                                                                                                                                                                     else -1
                                                                                                                                                                                 ))

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 150 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 149 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1395,17 +1395,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   );
 }
 
-/// Filter R1 `br` candidates against precomputed `keep-w2` map `km`.
-[[nodiscard]] AlVal xa_be_leaf_ub_r1_cands(auto bs, auto km, auto acc) {
-  if (al_is_null(bs)) {
-    return al_reverse(acc);
-  } else if (al_has(km, al_head(bs))) {
-    return xa_be_leaf_ub_r1_cands(al_tail(bs), km, acc);
-  } else {
-    return xa_be_leaf_ub_r1_cands(al_tail(bs), km, al_cons(al_head(bs), acc));
-  }
-}
-
 /// Non-entry blocks with non-empty params and pred-count == 1 (R10s single-predecessor param elimination candidates).
 [[nodiscard]] AlVal xa_be_leaf_ub_sp_blks(auto ref) {
   return xa_be_leaf_ub_sp_loop(
@@ -1450,7 +1439,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
     s0,
     r,
     al_sym("r1"),
-    xa_be_leaf_ub_r1_cands(
+    xa_be_leaf_rw_unseen(
       xa_be_leaf_ub_blks_by_top(
         al_nth(int64_t{0}, s0),
         al_get(al_nth(int64_t{0}, s0), "order"),

@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 135 fns, 0 structs | 1 effectful]
+% [Alien pure view (erlang) | 133 fns, 0 structs | 1 effectful]
 -module(alien_mod).
--export([xa_obj_mk_bundle/15, xa_obj_b_arch/1, xa_obj_b_os/1, xa_obj_b_fmt/1, xa_obj_b_lib_p/1, xa_obj_b_lib_pfx/1, xa_obj_b_minos/1, xa_obj_b_sdk/1, xa_obj_b_text/1, xa_obj_b_data/1, xa_obj_b_bss/1, xa_obj_b_trelocs/1, xa_obj_b_drelocs/1, xa_obj_b_locals/1, xa_obj_b_globals/1, xa_obj_b_exts/1, xa_obj_mk_treloc/6, xa_obj_tr_off/1, xa_obj_tr_kind/1, xa_obj_tr_skind/1, xa_obj_tr_sname/1, xa_obj_tr_addend/1, xa_obj_tr_nextoff/1, xa_obj_mk_dreloc/4, xa_obj_dr_off/1, xa_obj_dr_skind/1, xa_obj_dr_sname/1, xa_obj_dr_addend/1, xa_obj_mk_sym/5, xa_obj_sym_name/1, xa_obj_sym_sec/1, xa_obj_sym_off/1, xa_obj_sym_size/1, xa_obj_sym_kind/1, xa_obj_lbl_name/1, xa_obj_lbl_off/2, xa_obj_num_lbl_def/5, xa_obj_map_num_trelocs/6, xa_obj_map_num_drelocs/6, xa_obj_elf_push_u16/2, xa_obj_elf_push_u32/2, xa_obj_elf_push_u64/2, xa_obj_elf_push_zeros/2, xa_obj_elf_push_str_loop/4, xa_obj_elf_push_cstr/2, xa_obj_elf_close_blk/2, xa_obj_elf_join_done/1, xa_obj_elf_u64_str/1, xa_obj_elf_blist_str_loop/4, xa_obj_elf_vec_str_loop/6, xa_obj_elf_payload_str/1, xa_obj_elf_zeros_str/1, xa_obj_elf_push_bytes_list/2, xa_obj_elf_payload_len/1, xa_obj_elf_align/2, xa_obj_elf_sec_shndx/1, xa_obj_elf_sym_type/1, xa_obj_elf_sort_unique_strs/2, xa_obj_sym_name_valid_p/1, xa_obj_elf_check_exts/2, xa_obj_elf_push_rela/5, xa_obj_elf_chk_pic_addend/2, xa_obj_elf_resolve_local/3, xa_obj_elf_resolve_ext/2, xa_obj_elf_decode_x64_treloc/4, xa_obj_elf_emit_x64_treloc/5, xa_obj_elf_push_ehdr/5, xa_obj_elf_push_shdr/11, xa_obj_elf_private_lbl_p/1, xa_obj_elf_merge_ints/3, xa_obj_elf_merge_runs/2, xa_obj_elf_sort_runs/1, xa_obj_elf_sort_ints/1, xa_obj_elf_singletons/2, xa_obj_elf_next_map/3, xa_obj_prune_bss_bundle/1, xa_obj_elf_emit/1, xa_obj_bytes_to_strs/2, xa_obj_write_file/2, xa_ffi_cstr_clone_one/7]).
+-export([xa_obj_mk_bundle/15, xa_obj_b_arch/1, xa_obj_b_os/1, xa_obj_b_fmt/1, xa_obj_b_lib_p/1, xa_obj_b_lib_pfx/1, xa_obj_b_minos/1, xa_obj_b_sdk/1, xa_obj_b_text/1, xa_obj_b_data/1, xa_obj_b_bss/1, xa_obj_b_trelocs/1, xa_obj_b_drelocs/1, xa_obj_b_locals/1, xa_obj_b_globals/1, xa_obj_b_exts/1, xa_obj_mk_treloc/6, xa_obj_tr_off/1, xa_obj_tr_kind/1, xa_obj_tr_skind/1, xa_obj_tr_sname/1, xa_obj_tr_addend/1, xa_obj_tr_nextoff/1, xa_obj_mk_dreloc/4, xa_obj_dr_off/1, xa_obj_dr_skind/1, xa_obj_dr_sname/1, xa_obj_dr_addend/1, xa_obj_mk_sym/5, xa_obj_sym_name/1, xa_obj_sym_sec/1, xa_obj_sym_off/1, xa_obj_sym_size/1, xa_obj_sym_kind/1, xa_obj_lbl_name/1, xa_obj_lbl_off/2, xa_obj_num_lbl_def/5, xa_obj_map_num_trelocs/6, xa_obj_map_num_drelocs/6, xa_obj_elf_push_u16/2, xa_obj_elf_push_u32/2, xa_obj_elf_push_u64/2, xa_obj_elf_push_cstr/2, xa_obj_elf_close_blk/2, xa_obj_elf_join_done/1, xa_obj_elf_u64_str/1, xa_obj_elf_blist_str_loop/4, xa_obj_elf_vec_str_loop/6, xa_obj_elf_payload_str/1, xa_obj_elf_zeros_str/1, xa_obj_elf_push_bytes_list/2, xa_obj_elf_payload_len/1, xa_obj_elf_align/2, xa_obj_elf_sec_shndx/1, xa_obj_elf_sym_type/1, xa_obj_elf_sort_unique_strs/2, xa_obj_sym_name_valid_p/1, xa_obj_elf_check_exts/2, xa_obj_elf_push_rela/5, xa_obj_elf_chk_pic_addend/2, xa_obj_elf_resolve_local/3, xa_obj_elf_resolve_ext/2, xa_obj_elf_decode_x64_treloc/4, xa_obj_elf_emit_x64_treloc/5, xa_obj_elf_push_ehdr/5, xa_obj_elf_push_shdr/11, xa_obj_elf_private_lbl_p/1, xa_obj_elf_merge_ints/3, xa_obj_elf_merge_runs/2, xa_obj_elf_sort_runs/1, xa_obj_elf_sort_ints/1, xa_obj_elf_singletons/2, xa_obj_elf_next_map/3, xa_obj_bss_drop/2, xa_obj_prune_bss_bundle/1, xa_obj_elf_emit/1, xa_obj_bytes_to_strs/2, xa_obj_write_file/2, xa_ffi_cstr_saved_regs/2, xa_ffi_cstr_clone_one/7]).
 
 %% Construct a unified relocatable object bundle consumed by ELF64 and Mach-O emitters.
 xa_obj_mk_bundle(Arch, Os, ObjFmt, LibP, LibPfx, Minos, Sdk, TextBytes, DataBytes, BssSize, TextRelocs, DataRelocs, LocalDefs, GlobalDefs, ExtSyms) ->
@@ -262,23 +262,9 @@ xa_obj_elf_push_u64(V, Acc) ->
             xa_obj_elf_push_u32(Hi_1, xa_obj_elf_push_u32(Lo_1, Acc))
     end.
 
-%% Emit n zero bytes onto reversed byte accumulator.
-xa_obj_elf_push_zeros(N, Acc) ->
-    case (N =< 0) of
-        true -> Acc;
-        false -> xa_obj_elf_push_zeros(al_wrap((N - 1)), al_cons(0, Acc))
-    end.
-
-%% Push ASCII/raw bytes of string s onto reversed byte accumulator, optionally followed by a NUL terminator.
-xa_obj_elf_push_str_loop(S, I, N, Acc) ->
-    case (I >= N) of
-        true -> Acc;
-        false -> xa_obj_elf_push_str_loop(S, al_wrap((I + 1)), N, al_cons(al_at(S, I), Acc))
-    end.
-
 %% Push string bytes with a trailing NUL byte onto reversed byte accumulator.
 xa_obj_elf_push_cstr(S, Acc) ->
-    al_cons(0, xa_obj_elf_push_str_loop(S, 0, al_len(S), Acc)).
+    al_cons(0, xa_obj_unpack_str(S, 0, al_len(S), Acc)).
 
 %% Close a reversed block of small byte strings into one string pushed onto the reversed done list (no-op when empty).
 xa_obj_elf_close_blk(Blk, Done) ->
@@ -635,7 +621,7 @@ xa_obj_elf_push_ehdr(EMachine, Shoff, Shnum, Shstrndx, Acc) ->
     _Th7 = al_cons(1, _Th6),
     _Th8 = al_cons(1, _Th7),
     _Th9 = al_cons(0, _Th8),
-    _Th10 = xa_obj_elf_push_zeros(8, _Th9),
+    _Th10 = xa_gcd_zeros(8, _Th9),
     _Th11 = xa_obj_elf_push_u16(1, _Th10),
     _Th12 = xa_obj_elf_push_u16(EMachine, _Th11),
     _Th13 = xa_obj_elf_push_u32(1, _Th12),
@@ -801,7 +787,6 @@ xa_obj_has_bss_global_p(Gdefs) ->
     end.
 
 %% Drop the first `n` elements of list `xs`.
-% local
 xa_obj_bss_drop(Xs, N) ->
     case ((N =< 0) orelse (Xs =:= nil orelse Xs =:= [])) of
         true -> Xs;
@@ -1910,7 +1895,6 @@ xa_ffi_cstr_parse_prologue(Xs) ->
     end.
 
 %% Extract just the register numbers from `saved-pairs` `((reg . off) ...)`.
-% local
 xa_ffi_cstr_saved_regs(Pairs, Acc) ->
     case (Pairs =:= nil orelse Pairs =:= []) of
         true -> Acc;

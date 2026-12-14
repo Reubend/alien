@@ -257,7 +257,7 @@
 (def xa-be-leaf-rw-d0 (ins) (let ((ds (xa-air-inst-dsts ins))) (if (pairp ds) (xa-air-v-dst-name (car ds)) nil)))
 
 ;; First destination type string of ins, or "".
-(def xa-be-leaf-rw-dty (ins) (let ((ds (xa-air-inst-dsts ins))) (if (pairp ds) (str (xa-air-v-dst-type (car ds))) "")))
+(def xa-be-leaf-rw-dty (ins) (let ((ds (xa-air-inst-dsts ins))) (if (pairp ds) (str (xa-air-v-param-type (car ds))) "")))
 
 ;; Substitute operand o for every read of nm inside operand list os.
 (def xa-be-leaf-rw-subst-ops (os nm o) (xa-be-leaf-rw-subst-ops-acc os nm o nil))
@@ -456,14 +456,10 @@
     ref
     (let ((dm (xa-be-leaf-rw-set-add (map) dead)))
       (xa-be-leaf-rw-rm-blks-log
-        (put (xa-be-leaf-rw-del-blks ref dead) "order" (xa-be-leaf-rw-order-keep (get ref "order") dm nil))
+        (put (xa-be-leaf-rw-del-blks ref dead) "order" (xa-be-leaf-rw-unseen (get ref "order") dm nil))
         dead))))
 (def xa-be-leaf-rw-del-blks (ref dead)
   (if (null dead) ref (xa-be-leaf-rw-del-blks (xa-be-leaf-rw-del-blk ref (car dead)) (cdr dead))))
-(def xa-be-leaf-rw-order-keep (ord dm acc)
-  (cond ((null ord) (reverse acc))
-        ((has dm (car ord)) (xa-be-leaf-rw-order-keep (cdr ord) dm acc))
-        (t (xa-be-leaf-rw-order-keep (cdr ord) dm (cons (car ord) acc)))))
 (def xa-be-leaf-rw-rm-blks-log (ref dead)
   (if (null dead) ref (xa-be-leaf-rw-rm-blks-log (xa-be-leaf-rw-log ref (list 'prune (car dead))) (cdr dead))))
 (def xa-be-leaf-rw-list-rm (xs x) (xa-be-leaf-rw-list-rm-acc xs x nil))

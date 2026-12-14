@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 171 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 165 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -547,15 +547,6 @@ export function xaGtypTvarDecls(keys: unknown, st0: unknown, decls: unknown, tbl
   }
 }
 
-/** Seeds a per-declaration parameter->variance AVL map from formal names `tps` and their current variances `vs`. */
-export function xaGtypTvarVmapSeed(tps: unknown, vs: unknown, acc: unknown): unknown {
-  if (((tps === null) || (vs === null))) {
-    return acc;
-  } else {
-    return xaGtypTvarVmapSeed(tail(tps), tail(vs), xaAvlPut(head(tps), head(vs), acc));
-  }
-}
-
 /** Reads back the ordered variance list for `tps` from `vmap`. */
 export function xaGtypTvarVmapRead(tps: unknown, vmap: unknown, acc: unknown): unknown {
   if ((tps === null)) {
@@ -626,7 +617,7 @@ export function xaGtypTvarWalk(stk: unknown, tps: unknown, tbl: unknown, vmap: u
       return xaGtypTvarWalk(rem, tps, tbl, vmap, (n + 1n));
     } else if (al_truthy(xaEffListTargP(x))) {
       return xaGtypTvarWalk(xaGtypTvarPushPol(x, pol, rem), tps, tbl, vmap, (n + 1n));
-    } else if ((al_truthy(xaProperListP(x)) && symbolp(head(x)))) {
+    } else if ((al_truthy(xaAsmProperListP(x)) && symbolp(head(x)))) {
       const hs = stringDowncase(al_str(head(x)));
       const args = tail(x);
       if (al_equal(hs, "fn")) {
@@ -636,7 +627,7 @@ export function xaGtypTvarWalk(stk: unknown, tps: unknown, tbl: unknown, vmap: u
         const r1 = ((feff === null) ? rem : cons(cons(feff, (al_eq(pol, sym("invt")) ? sym("cov") : pol)), rem));
         const r2 = cons(cons(fret, pol), r1);
         const r3 = (
-          al_truthy(xaProperListP(fps))
+          al_truthy(xaAsmProperListP(fps))
             ? xaGtypTvarPushPol(fps, xaGtypVarCompose(pol, sym("contra")), r2)
             : r2
         );
@@ -677,7 +668,7 @@ export function xaGtypTvarPass(decls: unknown, tbl: unknown, changed: unknown): 
     const tps = nth(1n, d);
     const raws = nth(2n, d);
     const old = tail(xaAvlGet(nm, tbl));
-    const vmap0 = xaGtypTvarVmapSeed(tps, old, null);
+    const vmap0 = xaTaBindSubmap(tps, old, null);
     const vmap1 = xaGtypTvarWalk(xaGtypTvarPushPol(raws, sym("cov"), null), tps, tbl, vmap0, 0n);
     const cur = xaGtypTvarVmapRead(tps, vmap1, null);
     if (al_equal(cur, old)) {
@@ -876,7 +867,7 @@ export function xaGtypTpOutFilter(tps: unknown, ghit: unknown, grhit: unknown, a
   if ((tps === null)) {
     return reverse(acc);
   } else if (((ghit === null) ||
-    al_truthy(xaGtypRawTpOutP(head(tps), cons(cons(tail(ghit), sym("pos")), xaGtypRawPolPush(head(ghit), sym("neg"), null)), 0n)) ||
+    al_truthy(xaGtypRawTpOutP(head(tps), cons(cons(tail(ghit), sym("pos")), xaNtGrefPushPol(head(ghit), sym("neg"), null)), 0n)) ||
     ((tail(ghit) === null) && al_truthy(xaGtypInfRetTpOutP(head(tps), grhit))))) {
     return xaGtypTpOutFilter(tail(tps), ghit, grhit, cons(head(tps), acc));
   } else {
@@ -926,7 +917,7 @@ export function xaGtypResTpOutP(nm: unknown, stk: unknown, n: unknown): unknown 
     } else if (al_truthy(xaStrIn(head(x), "uv", "eff"))) {
       return xaGtypResTpOutP(nm, rem, (n + 1n));
     } else if (al_equal(head(x), "fn")) {
-      return xaGtypResTpOutP(nm, cons(cons(nth(2n, x), pol), xaGtypRawPolPush(nth(1n, x), xaGtypRawPolFlip(pol), rem)), (n + 1n));
+      return xaGtypResTpOutP(nm, cons(cons(nth(2n, x), pol), xaNtGrefPushPol(nth(1n, x), xaGtypRawPolFlip(pol), rem)), (n + 1n));
     } else if ((al_equal(head(x), "g") || al_equal(head(x), "m"))) {
       const lits = xaNthSafe(3n, x);
       const p1 = (
@@ -934,12 +925,12 @@ export function xaGtypResTpOutP(nm: unknown, stk: unknown, n: unknown): unknown 
           ? pol
           : sym("both")
       );
-      return xaGtypResTpOutP(nm, xaGtypRawPolPush(nth(2n, x), p1, (pairp(lits) ? xaGtypRawPolPush(lits, p1, rem) : rem)), (n + 1n));
+      return xaGtypResTpOutP(nm, xaNtGrefPushPol(nth(2n, x), p1, (pairp(lits) ? xaNtGrefPushPol(lits, p1, rem) : rem)), (n + 1n));
     } else if (al_equal(head(x), "h")) {
       const lits = xaNthSafe(2n, x);
-      return xaGtypResTpOutP(nm, (pairp(lits) ? xaGtypRawPolPush(lits, pol, rem) : rem), (n + 1n));
+      return xaGtypResTpOutP(nm, (pairp(lits) ? xaNtGrefPushPol(lits, pol, rem) : rem), (n + 1n));
     } else if ((al_equal(head(x), "or") || al_equal(head(x), "values"))) {
-      return xaGtypResTpOutP(nm, xaGtypRawPolPush(nth(1n, x), pol, rem), (n + 1n));
+      return xaGtypResTpOutP(nm, xaNtGrefPushPol(nth(1n, x), pol, rem), (n + 1n));
     } else if (al_equal(head(x), "?")) {
       return xaGtypResTpOutP(nm, cons(cons(nth(1n, x), pol), rem), (n + 1n));
     } else if (al_equal(head(x), "u")) {
@@ -949,15 +940,6 @@ export function xaGtypResTpOutP(nm: unknown, stk: unknown, n: unknown): unknown 
     } else {
       return true;
     }
-  }
-}
-
-/** Pushes each raw type of `xs` with polarity `pol` (`'pos`, `'neg` or `'both`) onto `rem`. */
-export function xaGtypRawPolPush(xs: unknown, pol: unknown, rem: unknown): unknown {
-  if ((pairp(xs) === null)) {
-    return rem;
-  } else {
-    return xaGtypRawPolPush(tail(xs), pol, cons(cons(head(xs), pol), rem));
   }
 }
 
@@ -992,13 +974,13 @@ export function xaGtypRawTpOutP(nm: unknown, stk: unknown, n: unknown): unknown 
       } else {
         return xaGtypRawTpOutP(nm, rem, (n + 1n));
       }
-    } else if (((pairp(x) === null) || (xaProperListP(x) === null))) {
+    } else if (((pairp(x) === null) || (xaAsmProperListP(x) === null))) {
       return xaGtypRawTpOutP(nm, rem, (n + 1n));
     } else if ((symbolp(head(x)) && al_equal(stringDowncase(al_str(head(x))), "fn"))) {
       const ps = xaNthSafe(1n, x);
       return xaGtypRawTpOutP(nm, cons(
         cons(xaNthSafe(2n, x), pol),
-        (al_truthy(xaProperListP(ps)) ? xaGtypRawPolPush(ps, xaGtypRawPolFlip(pol), rem) : rem)
+        (al_truthy(xaAsmProperListP(ps)) ? xaNtGrefPushPol(ps, xaGtypRawPolFlip(pol), rem) : rem)
       ), (n + 1n));
     } else if ((symbolp(head(x)) &&
       al_truthy(xaStrIn(
@@ -1014,9 +996,9 @@ export function xaGtypRawTpOutP(nm: unknown, stk: unknown, n: unknown): unknown 
         "map",
         "future"
       )))) {
-      return xaGtypRawTpOutP(nm, xaGtypRawPolPush(tail(x), pol, rem), (n + 1n));
+      return xaGtypRawTpOutP(nm, xaNtGrefPushPol(tail(x), pol, rem), (n + 1n));
     } else {
-      return xaGtypRawTpOutP(nm, xaGtypRawPolPush(x, sym("both"), rem), (n + 1n));
+      return xaGtypRawTpOutP(nm, xaNtGrefPushPol(x, sym("both"), rem), (n + 1n));
     }
   }
 }
@@ -1344,27 +1326,6 @@ export function xaGtypUvRenSubst(stk: unknown, uvmap: unknown, subst: unknown, r
     } else {
       return xaGtypUvRenSubst(rem, uvmap, subst, ren, (n + 1n));
     }
-  }
-}
-
-/**
- * Pushes `(src . target_i)` pairs for every expected slot in `ys`, so one actual element type is checked
- * against each slot of a wider expected tuple (`(vec T N)` widening to an N-slot tuple).
- */
-export function xaGtypPushOneToAll(src: unknown, ys: unknown, stk: unknown): unknown {
-  if ((ys === null)) {
-    return stk;
-  } else {
-    return xaGtypPushOneToAll(src, tail(ys), cons(cons(src, head(ys)), stk));
-  }
-}
-
-/** Pushes `(elem_i . target)` pairs for every element of `xs` onto constraint stack `stk` (used for tuple-to-vec checks). */
-export function xaGtypPushAllToOne(xs: unknown, target: unknown, stk: unknown): unknown {
-  if ((xs === null)) {
-    return stk;
-  } else {
-    return xaGtypPushAllToOne(tail(xs), target, cons(cons(head(xs), target), stk));
   }
 }
 
@@ -1944,7 +1905,7 @@ function xaGtypUnifyHG(t1: unknown, t2: unknown, rem: unknown, subst: unknown, n
       return cons(null, subst);
     }
   } else if (al_truthy(xaGtypHetOrElemP(t1, t2, subst))) {
-    return xaGtypUnifyLoopN(xaGtypPushAllToOne(nth(2n, t1), head(nth(2n, t2)), rem), subst, n);
+    return xaGtypUnifyLoopN(xaAirOptKdAddRefAliases(nth(2n, t1), head(nth(2n, t2)), rem), subst, n);
   } else if (al_truthy(xaGtypHetCompatGP(t1, t2, subst))) {
     if (pairp(xaNthSafe(3n, t2))) {
       return xaGtypUnifyLitSlots(xaNthSafe(2n, t1), nth(3n, t2), t2, rem, subst, n);
@@ -2029,7 +1990,7 @@ function xaGtypUnifyGmGm(t1: unknown, t2: unknown, rem: unknown, subst: unknown,
   } else if ((al_equal(nth(1n, t1), "tuple") &&
     al_equal(nth(1n, t2), "vec") &&
     al_equal(xaListLen(nth(2n, t2)), 1n))) {
-    return xaGtypUnifyLoopN(xaGtypPushAllToOne(nth(2n, t1), head(nth(2n, t2)), rem), subst, n);
+    return xaGtypUnifyLoopN(xaAirOptKdAddRefAliases(nth(2n, t1), head(nth(2n, t2)), rem), subst, n);
   } else if ((al_equal(nth(1n, t1), "list") &&
     al_equal(xaListLen(nth(2n, t1)), 1n) &&
     al_equal(nth(1n, t2), "pair") &&
@@ -2264,23 +2225,9 @@ export function xaGtypUnifyOrEvery(ss: unknown, tk: unknown, subst: unknown, n: 
   }
 }
 
-/**
- * Tests whether every member of `as` also appears in `bs` (closed unions compare as member sets, so
- * source order never matters).
- */
-export function xaGtypOrSubsetP(as: unknown, bs: unknown): unknown {
-  if ((as === null)) {
-    return true;
-  } else if (al_truthy(xaGtypOrMemberP(head(as), bs))) {
-    return xaGtypOrSubsetP(tail(as), bs);
-  } else {
-    return null;
-  }
-}
-
 /** Set equality of two closed-union member lists. */
 export function xaGtypOrSetEqP(as: unknown, bs: unknown): unknown {
-  return (al_equal(xaListLen(as), xaListLen(bs)) ? xaGtypOrSubsetP(as, bs) : null);
+  return (al_equal(xaListLen(as), xaListLen(bs)) ? xaAirWproofFactsSubP(as, bs) : null);
 }
 
 /**
@@ -2562,7 +2509,7 @@ export function xaGtypCovArgOkP(a: unknown, b: unknown, subst: unknown): unknown
   } else if (al_truthy(xaSymUnionWidenOkP(da, db))) {
     return true;
   } else if ((al_truthy(xaGtypOrP(da)) && al_truthy(xaGtypOrP(db)))) {
-    return xaGtypOrSubsetP(nth(1n, da), nth(1n, db));
+    return xaAirWproofFactsSubP(nth(1n, da), nth(1n, db));
   } else if ((al_truthy(xaGtypOrP(da)) && (xaGtypOpenUvP(db) === null))) {
     return null;
   } else {
@@ -2754,15 +2701,6 @@ export function xaGtypEvFlip(pol: unknown): unknown {
   }
 }
 
-/** Pushes every member of `xs` onto the variance walk stack at polarity `pol`. */
-export function xaGtypEvPush(xs: unknown, pol: unknown, rem: unknown): unknown {
-  if ((pairp(xs) === null)) {
-    return rem;
-  } else {
-    return xaGtypEvPush(tail(xs), pol, cons(cons(head(xs), pol), rem));
-  }
-}
-
 /**
  * Pushes a nominal application's type arguments at the polarity its own variance entry allows: a covariant
  * effect slot keeps `pol`, every other slot is invariant.
@@ -2796,26 +2734,30 @@ export function xaGtypEvScan(stk: unknown, tbl: unknown, bad: unknown, n: unknow
           ? xaSbPut(sy, true, bad)
           : bad
       ), n1);
-    } else if (((pairp(x) === null) || (xaProperListP(x) === null))) {
+    } else if (((pairp(x) === null) || (xaAsmProperListP(x) === null))) {
       return xaGtypEvScan(rem, tbl, bad, n1);
     } else if (al_truthy(xaEffListTargP(x))) {
-      return xaGtypEvScan(xaGtypEvPush(x, pol, rem), tbl, bad, n1);
+      return xaGtypEvScan(xaNtGrefPushPol(x, pol, rem), tbl, bad, n1);
     } else if ((symbolp(head(x)) === null)) {
-      return xaGtypEvScan(xaGtypEvPush(x, sym("inv"), rem), tbl, bad, n1);
+      return xaGtypEvScan(xaNtGrefPushPol(x, sym("inv"), rem), tbl, bad, n1);
     } else {
       const hs = stringDowncase(al_str(head(x)));
       const hit = xaAvlGet(stringDowncase(al_str(head(x))), tbl);
       if (al_equal(hs, "fn")) {
         const ps = xaNthSafe(1n, x);
-        return xaGtypEvScan(xaGtypEvPush(tail(tail(x)), pol, (al_truthy(xaProperListP(ps)) ? xaGtypEvPush(ps, xaGtypEvFlip(pol), rem) : rem)), tbl, bad, n1);
+        return xaGtypEvScan(xaNtGrefPushPol(
+          tail(tail(x)),
+          pol,
+          (al_truthy(xaAsmProperListP(ps)) ? xaNtGrefPushPol(ps, xaGtypEvFlip(pol), rem) : rem)
+        ), tbl, bad, n1);
       } else if (al_truthy(xaStrIn(hs, "list", "vec", "pvec", "pair", "tuple", "?", "or", "values", "future"))) {
-        return xaGtypEvScan(xaGtypEvPush(tail(x), pol, rem), tbl, bad, n1);
+        return xaGtypEvScan(xaNtGrefPushPol(tail(x), pol, rem), tbl, bad, n1);
       } else if (al_equal(hs, "map")) {
-        return xaGtypEvScan(xaGtypEvPush(tail(tail(x)), pol, xaGtypEvPush([xaNthSafe(1n, x)], sym("inv"), rem)), tbl, bad, n1);
+        return xaGtypEvScan(xaNtGrefPushPol(tail(tail(x)), pol, xaNtGrefPushPol([xaNthSafe(1n, x)], sym("inv"), rem)), tbl, bad, n1);
       } else if ((!(hit === null))) {
         return xaGtypEvScan(xaGtypEvPushNom(tail(x), tail(hit), pol, rem), tbl, bad, n1);
       } else {
-        return xaGtypEvScan(xaGtypEvPush(tail(x), sym("inv"), rem), tbl, bad, n1);
+        return xaGtypEvScan(xaNtGrefPushPol(tail(x), sym("inv"), rem), tbl, bad, n1);
       }
     }
   }
@@ -2852,7 +2794,7 @@ export function xaGtypEvPass(decls: unknown, tbl: unknown, changed: unknown): un
   } else {
     const d = head(decls);
     const nm = nth(0n, d);
-    const nf = xaGtypEvFlags(nth(1n, d), xaGtypEvScan(xaGtypEvPush(nth(2n, d), sym("pos"), null), tbl, null, 0n), null);
+    const nf = xaGtypEvFlags(nth(1n, d), xaGtypEvScan(xaNtGrefPushPol(nth(2n, d), sym("pos"), null), tbl, null, 0n), null);
     const old = xaAvlGet(nm, tbl);
     if (al_equal(tail(old), nf)) {
       return xaGtypEvPass(tail(decls), tbl, changed);

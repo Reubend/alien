@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 91 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 90 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -1566,15 +1566,6 @@ def xa_be_leaf_a64_mem_unit_end(code, j0, off, lbls, bail):
     else:
         return -1
 
-# True when any register id in list `rs` is already present in map `m`.
-def xa_be_leaf_any_in_map_p(rs, m):
-    if (rs is None):
-        return None
-    elif (head(rs) in m):
-        return True
-    else:
-        return xa_be_leaf_any_in_map_p(tail(rs), m)
-
 # Verify an x86-64 caller-stack access at index i (Section 3.5): returns 0 when code[i] does not touch [rbp + >=0]
 # (and does not illegally touch rsp/rbp), `(list unit-len disp written-gprs home-gpr)` when it is a verified read-only
 # caller-stack load unit (`raw-i32` mov-rm32+movsx-rr pair, spilled `raw-f64` r11 pair, spilled non-f64 unit with
@@ -1865,7 +1856,7 @@ def xa_be_leaf_prefix_blk_ex(ctx, i, tin, ie_p, loaded, lgprs, wl):
                 if (al_truthy(tin) or
                     (not al_truthy(ie_p)) or
                     (disp in loaded) or
-                    al_truthy(xa_be_leaf_any_in_map_p(wgprs, lgprs))):
+                    al_truthy(xa_air_sroa_any_in_p(wgprs, lgprs))):
                     return sym("fail")
                 else:
                     return xa_be_leaf_prefix_blk_ex(ctx, al_wrap((i + ulen)), None, ie_p, map_put(loaded, disp, True), (lgprs if (hgpr is None) else map_put(lgprs, hgpr, True)), wl)

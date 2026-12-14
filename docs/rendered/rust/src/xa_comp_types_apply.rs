@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 73 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 72 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -1931,7 +1931,7 @@ pub fn xa_gtyp_tail_lambda_p(stk: Val) -> Val {
     } else {
         let e = head(stk);
         let rem = tail(stk);
-        if (pairp(e) && symbolp(head(e)) && al_truthy(&(xa_proper_list_p(e)))) {
+        if (pairp(e) && symbolp(head(e)) && al_truthy(&(xa_asm_proper_list_p(e)))) {
             let hn = head(e).to_string();
             let args = tail(e);
             if (hn == "lambda") {
@@ -1940,13 +1940,13 @@ pub fn xa_gtyp_tail_lambda_p(stk: Val) -> Val {
                 xa_gtyp_tail_lambda_p((if pairp(args) { xa_rev_prepend(tail(args), rem) } else { rem }))
             } else if ((hn == "progn") || (hn == "let") || (hn == "let*")) {
                 let body = (if (hn == "progn") { args } else { (if pairp(args) { tail(args) } else { None }) });
-                xa_gtyp_tail_lambda_p((if pairp(body) { cons(xa_gtyp_last_elt(body), rem) } else { rem }))
+                xa_gtyp_tail_lambda_p((if pairp(body) { cons(xa_word_ziv_last(body), rem) } else { rem }))
             } else if ((hn == "cond") || (hn == "case")) {
                 xa_gtyp_tail_lambda_p(xa_gtyp_push_clause_tails((if (hn == "case") { (if pairp(args) { tail(args) } else { None }) } else { args }), rem))
             } else if (hn == "or") {
                 xa_gtyp_tail_lambda_p(xa_rev_prepend(args, rem))
             } else if (hn == "and") {
-                xa_gtyp_tail_lambda_p((if pairp(args) { cons(xa_gtyp_last_elt(args), rem) } else { rem }))
+                xa_gtyp_tail_lambda_p((if pairp(args) { cons(xa_word_ziv_last(args), rem) } else { rem }))
             } else {
                 xa_gtyp_tail_lambda_p(rem)
             }
@@ -1956,21 +1956,12 @@ pub fn xa_gtyp_tail_lambda_p(stk: Val) -> Val {
     }
 }
 
-/// Returns the last element of a non-empty proper list.
-pub fn xa_gtyp_last_elt(xs: Val) -> Val {
-    if tail(xs).is_none() {
-        head(xs)
-    } else {
-        xa_gtyp_last_elt(tail(xs))
-    }
-}
-
 /// Pushes the final body expression of every well-formed `cond`/`case` clause onto worklist `rem`.
 pub fn xa_gtyp_push_clause_tails(cls: Val, rem: Val) -> Val {
     if pairp(cls).is_none() {
         rem
-    } else if (pairp(head(cls)) && al_truthy(&(xa_proper_list_p(head(cls)))) && pairp(tail(head(cls)))) {
-        xa_gtyp_push_clause_tails(tail(cls), cons(xa_gtyp_last_elt(tail(head(cls))), rem))
+    } else if (pairp(head(cls)) && al_truthy(&(xa_asm_proper_list_p(head(cls)))) && pairp(tail(head(cls)))) {
+        xa_gtyp_push_clause_tails(tail(cls), cons(xa_word_ziv_last(tail(head(cls))), rem))
     } else {
         xa_gtyp_push_clause_tails(tail(cls), rem)
     }

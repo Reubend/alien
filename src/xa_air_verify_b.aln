@@ -213,7 +213,7 @@
     (cons avals killed)
     (let* ((d (car dsts))
            (nm (xa-air-v-dst-name d))
-           (ty (xa-air-v-dst-type d))
+           (ty (xa-air-v-param-type d))
            (k2 (xa-air-v-set-del nm killed))
            (a2 (if (and (fx> ad 0) (xa-air-v-type-is-p ty "val"))
                  (xa-sb-put nm ad avals)
@@ -504,7 +504,7 @@
     (cond
       ((null dsts) nil)
       ((or (equal opstr "l.addr") (equal opstr "l.alloc") (equal opstr "l.alloc.fill")) t)
-      ((xa-air-v-type-is-p (xa-air-v-dst-type (car dsts)) "ptr")
+      ((xa-air-v-type-is-p (xa-air-v-param-type (car dsts)) "ptr")
        (xa-air-v-args-any-in-map-p (xa-air-inst-args inst) hptrs))
       (t nil))))
 

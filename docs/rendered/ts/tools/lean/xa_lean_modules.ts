@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 174 fns, 0 structs | 1 effectful]
+// [Alien pure view (ts) | 170 fns, 0 structs | 1 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -621,60 +621,13 @@ export function xalInJoinTy(a: unknown, b: unknown): unknown {
   }
 }
 
-/** Joins the static types of a list of alternatives. */
-export function xalInJoinList(es: unknown, env: unknown, acc: unknown): unknown {
-  if ((!pairp(es))) {
+/** Joins a list of already-computed static types for an arithmetic operator result. */
+// local
+function xalInJoinTys(tys: unknown, acc: unknown): unknown {
+  if ((!pairp(tys))) {
     return acc;
   } else {
-    return xalInJoinList(tail(es), env, xalInJoinTy(acc, xalInTyOf(head(es), env)));
-  }
-}
-
-/** Static type of the last expression of a body, the value a `let`, `progn` or clause produces. */
-export function xalInLastTy(es: unknown, env: unknown): unknown {
-  if ((!pairp(es))) {
-    return null;
-  } else if ((!pairp(tail(es)))) {
-    return xalInTyOf(head(es), env);
-  } else {
-    return xalInLastTy(tail(es), env);
-  }
-}
-
-/** Static types of the bodies of `cond`, `case` or `match` clauses, joined. */
-export function xalInClausesTy(cls: unknown, env: unknown, skip: unknown, acc: unknown): unknown {
-  if ((!pairp(cls))) {
-    return acc;
-  } else {
-    const cl = head(cls);
-    return xalInClausesTy(tail(cls), env, skip, (
-      (pairp(cl) && al_truthy(xalProperListP(cl)))
-        ? xalInJoinTy(acc, xalInLastTy((al_truthy(skip) ? tail(cl) : cl), env))
-        : acc
-    ));
-  }
-}
-
-/** Extends the variable-type environment with one `let`/`let*` binding list. */
-export function xalInBindEnv(binds: unknown, env: unknown, cur: unknown, seqP: unknown): unknown {
-  if ((!pairp(binds))) {
-    return cur;
-  } else {
-    const b = head(binds);
-    if ((!(pairp(b) && (xalProperListLen(b) === 2n)))) {
-      return xalInBindEnv(tail(binds), env, cur, seqP);
-    } else {
-      const lp = xalLetLhsParts(head(b));
-      return xalInBindEnv(tail(binds), env, (
-        (lp === null)
-          ? cur
-          : xalInEnvPut(cur, al_at(lp, 0n), (
-            al_truthy(al_at(lp, 1n))
-              ? al_at(lp, 2n)
-              : xalInTyOf(head(tail(b)), (al_truthy(seqP) ? cur : env))
-          ))
-      ), seqP);
-    }
+    return xalInJoinTys(tail(tys), xalInJoinTy(acc, head(tys)));
   }
 }
 
@@ -758,166 +711,54 @@ export function xalInBindPatList(xs: unknown, env: unknown, vmap: unknown): unkn
   }
 }
 
-/** Static types of a `match`/`recv-match` arm body list, joined, with pattern binders bound. */
-export function xalInMatchTy(cls: unknown, sty: unknown, env: unknown, acc: unknown): unknown {
-  if ((!pairp(cls))) {
-    return acc;
-  } else {
-    const cl = head(cls);
-    if ((!(pairp(cl) && al_truthy(xalProperListP(cl))))) {
-      return xalInMatchTy(tail(cls), sty, env, acc);
-    } else {
-      const sr = xalSplitMatchClause(cl);
-      if ((al_at(sr, 0n) === null)) {
-        return xalInMatchTy(tail(cls), sty, env, acc);
-      } else {
-        return xalInMatchTy(tail(cls), sty, env, xalInJoinTy(acc, xalInLastTy(al_at(sr, 4n), xalInBindPat(al_at(sr, 1n), sty, env))));
-      }
-    }
-  }
-}
-
-/** Binds the targets of a `bind`/`mv-let` to the component types of a direct `(values ...)` producer. */
-export function xalInBindMv(vars: unknown, prod: unknown, env: unknown): unknown {
-  const vs = xalMvBinderSyms(vars, null);
-  if ((pairp(prod) && al_truthy(xalnTagP(prod, sym("values"))) && al_truthy(xalProperListP(prod)))) {
-    return xalInBindMvLoop(vs, tail(prod), env);
-  } else {
-    return xalInEnvClear(env, vs);
-  }
-}
-
-/** Binds each `bind` target to the static type of the matching `(values ...)` component. */
-export function xalInBindMvLoop(vs: unknown, es: unknown, env: unknown): unknown {
+/** Binds each `bind`/`mv-let` target to the corresponding precomputed component type. */
+// local
+function xalInBindMvTys(vs: unknown, tys: unknown, env: unknown): unknown {
   if ((vs === null)) {
     return env;
   } else {
-    return xalInBindMvLoop(tail(vs), (pairp(es) ? tail(es) : null), xalInEnvPut(env, head(vs), (pairp(es) ? xalInTyOf(head(es), env) : null)));
+    return xalInBindMvTys(tail(vs), (pairp(tys) ? tail(tys) : null), xalInEnvPut(env, head(vs), (pairp(tys) ? head(tys) : null)));
   }
 }
 
-/**
- * Static type of an applied lambda `((lambda (p ...) body) arg ...)`, with its parameters bound to the
- * argument types so a value passed into an untyped lambda keeps its type.
- */
-export function xalInLambdaAppTy(hd: unknown, args: unknown, env: unknown): unknown {
-  if ((!(al_truthy(xalProperListP(hd)) &&
-    (xalProperListLen(hd) >= 3n) &&
-    al_truthy(xalProperListP(head(tail(hd))))))) {
-    return null;
-  } else {
-    return xalInLastTy(tail(tail(hd)), xalInLambdaEnv(head(tail(hd)), args, env));
-  }
-}
-
-/** Binds an applied lambda's parameters to the static types of the arguments at the call. */
-export function xalInLambdaEnv(ps: unknown, args: unknown, env: unknown): unknown {
+/** Binds an applied lambda's parameters to precomputed argument types. */
+// local
+function xalInLambdaEnvTys(ps: unknown, atys: unknown, env: unknown): unknown {
   if ((!pairp(ps))) {
     return env;
   } else {
     const p = head(ps);
     const nm = (pairp(p) ? head(p) : p);
     const dty = ((pairp(p) && (xalProperListLen(p) >= 2n)) ? head(tail(p)) : null);
-    const aty = (pairp(args) ? xalInTyOf(head(args), env) : null);
-    return xalInLambdaEnv(tail(ps), (pairp(args) ? tail(args) : null), xalInEnvPut(env, nm, ((dty === null) ? aty : dty)));
+    const aty = (pairp(atys) ? head(atys) : null);
+    return xalInLambdaEnvTys(tail(ps), (pairp(atys) ? tail(atys) : null), xalInEnvPut(env, nm, ((dty === null) ? aty : dty)));
   }
 }
 
-/**
- * Static type of an expression: tracked variables, callee results, struct and variant field reads, element
- * reads, arithmetic joins and every control-flow merge.  nil means "not tracked", never "safe to wrap".
- */
-export function xalInTyOf(e: unknown, env: unknown): unknown {
-  if (numberp(e)) {
-    return null;
-  } else if ((symbolp(e) && (!(e === null)) && (!(al_eq(e, true))))) {
-    return al_map_get_or(al_at(env, 0n), e, null);
-  } else if ((!(pairp(e) && al_truthy(xalProperListP(e))))) {
-    return null;
-  } else if ((pairp(head(e)) && al_eq(head(head(e)), sym("lambda")))) {
-    return xalInLambdaAppTy(head(e), tail(e), env);
-  } else if ((!(symbolp(head(e)) && (!(head(e) === null))))) {
-    return null;
-  } else if ((al_at(env, 0n)).has(head(e))) {
+/** Reports the first argument carrying a rejected tag using precomputed argument types. */
+// local
+function xalInBadArgTys(args: unknown, atys: unknown, wantNumOnly: unknown): unknown {
+  if (((!pairp(args)) || (!pairp(atys)))) {
     return null;
   } else {
-    const hd = head(e);
-    const args = tail(e);
-    const n = xalProperListLen(tail(e));
-    if ((al_eq(hd, sym("quote")) || al_eq(hd, sym("quasiquote")))) {
-      return null;
-    } else if ((al_eq(hd, sym("if")) && (n >= 3n))) {
-      return xalInJoinTy(xalInTyOf(nth(2n, e), env), xalInTyOf(nth(3n, e), env));
-    } else if ((al_eq(hd, sym("if")) && (n === 2n))) {
-      return xalInTyOf(nth(2n, e), env);
-    } else if (al_eq(hd, sym("progn"))) {
-      return xalInLastTy(args, env);
-    } else if (((al_eq(hd, sym("let")) || al_eq(hd, sym("let*")) || al_eq(hd, sym("par-let"))) &&
-      (n >= 1n) &&
-      al_truthy(xalProperListP(head(args))))) {
-      return xalInLastTy(tail(args), xalInBindEnv(head(args), env, env, al_bool((!(al_eq(hd, sym("let")))))));
-    } else if (al_eq(hd, sym("cond"))) {
-      return xalInClausesTy(args, env, true, null);
-    } else if ((al_eq(hd, sym("case")) && (n >= 1n))) {
-      return xalInClausesTy(tail(args), env, true, null);
-    } else if (((al_eq(hd, sym("match")) || al_eq(hd, sym("recv-match"))) && (n >= 1n))) {
-      return xalInMatchTy(tail(args), xalInTyOf(head(args), env), env, null);
-    } else if (((al_eq(hd, sym("bind")) || al_eq(hd, sym("mv-let"))) &&
-      (n >= 2n) &&
-      al_truthy(xalProperListP(head(args))))) {
-      return xalInLastTy(tail(tail(args)), xalInBindMv(head(args), nth(1n, args), env));
-    } else if ((al_eq(hd, sym("with-arena")) && (n >= 1n))) {
-      return xalInLastTy(args, env);
-    } else if ((al_eq(hd, sym("catch-return")) && (n >= 1n))) {
-      return xalInLastTy(args, env);
-    } else if (al_truthy(xalInArithHeadP(hd))) {
-      return xalInJoinList(args, env, null);
-    } else if ((al_truthy(xalInElemReadP(hd)) && (n >= 1n))) {
-      return xalInElemTy(xalInTyOf((al_eq(hd, sym("nth")) ? nth(2n, e) : head(args)), env));
-    } else if ((al_at(env, 3n)).has(hd)) {
-      const rec = ((al_at(env, 3n)).get(hd) ?? null);
-      if (al_eq(al_at(rec, 0n), sym("get"))) {
-        return al_at(rec, 3n);
-      } else if (al_eq(al_at(rec, 0n), sym("make"))) {
-        return al_at(rec, 1n);
-      } else {
-        return null;
-      }
-    } else if ((al_at(env, 1n)).has(hd)) {
-      return ((al_at(env, 1n)).get(hd) ?? null);
-    } else {
-      return null;
-    }
-  }
-}
-
-/** The static tag of an expression: the only two tags this pass acts on. */
-export function xalInTag(e: unknown, env: unknown): unknown {
-  return xalInTagOfType(xalInTyOf(e, env));
-}
-
-/** Reports the first argument carrying a rejected tag, or nil when every argument is acceptable. */
-export function xalInBadArg(args: unknown, env: unknown, wantNumOnly: unknown): unknown {
-  if ((!pairp(args))) {
-    return null;
-  } else {
-    const tg = xalInTag(head(args), env);
+    const tg = xalInTagOfType(head(atys));
     if ((al_eq(tg, sym("num")) || ((!al_truthy(wantNumOnly)) && al_eq(tg, sym("intx"))))) {
       return cons(tg, head(args));
     } else {
-      return xalInBadArg(tail(args), env, wantNumOnly);
+      return xalInBadArgTys(tail(args), tail(atys), wantNumOnly);
     }
   }
 }
 
 /** Rejects an operator application whose operand is statically `int` (fx ops) or `num` (all arithmetic). */
-export function xalInCheckOp(hd: unknown, args: unknown, env: unknown, where: unknown): unknown {
+// local
+function xalInCheckOpTys(hd: unknown, args: unknown, atys: unknown, where: unknown): unknown {
   const isFx = xalInFxOpP(hd);
   const isAr = xalInArithOpP(hd);
   if ((!(al_truthy(isFx) || al_truthy(isAr)))) {
     return cons(true, null);
   } else {
-    const bad = xalInBadArg(args, env, al_bool((!al_truthy(isFx))));
+    const bad = xalInBadArgTys(args, atys, al_bool((!al_truthy(isFx))));
     if ((bad === null)) {
       return cons(true, null);
     } else if (al_eq(head(bad), sym("intx"))) {
@@ -934,12 +775,10 @@ export function xalInCheckOp(hd: unknown, args: unknown, env: unknown, where: un
   }
 }
 
-/**
- * Rejects an `int` or `num` value flowing into a position the runtime range-checks as `i64`: narrowing is
- * never free, so it fails closed instead of extracting an unchecked boundary.
- */
-export function xalInCheckNarrow(ty: unknown, e: unknown, env: unknown, where: unknown, what: unknown): unknown {
-  const tg = xalInTag(e, env);
+/** Rejects an `int` or `num` value flowing into a position the runtime range-checks as `i64` or `f64`. */
+// local
+function xalInCheckNarrowTy(ty: unknown, e: unknown, ety: unknown, where: unknown, what: unknown): unknown {
+  const tg = xalInTagOfType(ety);
   if (((tg === null) || (!(al_truthy(xalI64TypeP(ty)) || al_truthy(xalF64TypeP(ty)))))) {
     return cons(true, null);
   } else {
@@ -950,26 +789,28 @@ export function xalInCheckNarrow(ty: unknown, e: unknown, env: unknown, where: u
   }
 }
 
-/** Checks every argument of a call against the callee's declared parameter types. */
-export function xalInCheckArgs(args: unknown, ptypes: unknown, env: unknown, where: unknown, callee: unknown): unknown {
+/** Checks every argument of a call against the callee's declared parameter types using precomputed types. */
+// local
+function xalInCheckArgsTys(args: unknown, atys: unknown, ptypes: unknown, where: unknown, callee: unknown): unknown {
   if (((!pairp(args)) || (!pairp(ptypes)))) {
     return cons(true, null);
   } else {
     return xalLetOk(
-      (r(xalInCheckNarrow(head(ptypes), head(args), env, where, ("parameter of " + callee))))(),
-      xalInCheckArgs(tail(args), tail(ptypes), env, where, callee)
+      (r(xalInCheckNarrowTy(head(ptypes), head(args), al_list_head_or(atys, null), where, ("parameter of " + callee))))(),
+      xalInCheckArgsTys(tail(args), (pairp(atys) ? tail(atys) : null), tail(ptypes), where, callee)
     );
   }
 }
 
-/** Checks the element arguments of a packed-vector operation, whose values the runtime range-checks. */
-export function xalInCheckPacked(args: unknown, env: unknown, where: unknown, op: unknown): unknown {
+/** Checks the element arguments of a packed-vector operation using precomputed types. */
+// local
+function xalInCheckPackedTys(args: unknown, atys: unknown, where: unknown, op: unknown): unknown {
   if ((!pairp(args))) {
     return cons(true, null);
   } else {
-    const tg = xalInTag(head(args), env);
+    const tg = xalInTagOfType(al_list_head_or(atys, null));
     if ((tg === null)) {
-      return xalInCheckPacked(tail(args), env, where, op);
+      return xalInCheckPackedTys(tail(args), (pairp(atys) ? tail(atys) : null), where, op);
     } else {
       return cons(
         null,
@@ -979,16 +820,35 @@ export function xalInCheckPacked(args: unknown, env: unknown, where: unknown, op
   }
 }
 
-/** Threads the audit across a list of expressions, stopping at the first rejection. */
-export function xalInCheckList(es: unknown, env: unknown, where: unknown): unknown {
+/** Checks a list of expressions once each and collects their static types in order. */
+// local
+function xalInCheckListTys(es: unknown, env: unknown, where: unknown, acc: unknown): unknown {
   if ((!pairp(es))) {
-    return cons(true, null);
+    return cons(true, reverse(acc));
   } else {
-    return xalLetOk((r(xalInCheckExpr(head(es), env, where)))(), xalInCheckList(tail(es), env, where));
+    return xalLetOk(
+      (ty(xalInCheckExpr(head(es), env, where)))(),
+      xalInCheckListTys(tail(es), env, where, cons(ty, acc))
+    );
   }
 }
 
-/** Checks one `let`/`let*` binding list and returns the extended environment. */
+/** Checks a sequence of expressions once each and returns the static type of the last expression. */
+// local
+function xalInCheckListLast(es: unknown, env: unknown, where: unknown, lastTy: unknown): unknown {
+  if ((!pairp(es))) {
+    return cons(true, lastTy);
+  } else {
+    return xalLetOk((ty(xalInCheckExpr(head(es), env, where)))(), xalInCheckListLast(tail(es), env, where, ty));
+  }
+}
+
+/** Threads the audit across a list of expressions, stopping at the first rejection. */
+export function xalInCheckList(es: unknown, env: unknown, where: unknown): unknown {
+  return xalInCheckListLast(es, env, where, null);
+}
+
+/** Checks one `let`/`let*` binding list in a single pass and returns the extended environment. */
 export function xalInCheckBinds(binds: unknown, env: unknown, cur: unknown, seqP: unknown, where: unknown): unknown {
   if ((!pairp(binds))) {
     return cons(true, cur);
@@ -1000,11 +860,11 @@ export function xalInCheckBinds(binds: unknown, env: unknown, cur: unknown, seqP
       const ev = (al_truthy(seqP) ? cur : env);
       const lp = xalLetLhsParts(head(b));
       return xalLetOk(
-        (r(xalInCheckExpr(head(tail(b)), ev, where)))(
+        (rty(xalInCheckExpr(head(tail(b)), ev, where)))(
           _n(
             (
               ((!(lp === null)) && al_truthy(al_at(lp, 1n)))
-                ? xalInCheckNarrow(al_at(lp, 2n), head(tail(b)), ev, where, "binder")
+                ? xalInCheckNarrowTy(al_at(lp, 2n), head(tail(b)), rty, where, "binder")
                 : cons(true, null)
             )
           )
@@ -1012,46 +872,67 @@ export function xalInCheckBinds(binds: unknown, env: unknown, cur: unknown, seqP
         xalInCheckBinds(tail(binds), env, (
           (lp === null)
             ? cur
-            : xalInEnvPut(cur, al_at(lp, 0n), (al_truthy(al_at(lp, 1n)) ? al_at(lp, 2n) : xalInTyOf(head(tail(b)), ev)))
+            : xalInEnvPut(cur, al_at(lp, 0n), (al_truthy(al_at(lp, 1n)) ? al_at(lp, 2n) : rty))
         ), seqP, where)
       );
     }
   }
 }
 
-/** Audits every arm of a `match`/`recv-match` with its pattern binders bound. */
-export function xalInCheckMatch(cls: unknown, sty: unknown, env: unknown, where: unknown): unknown {
+/** Audits every arm of a `match`/`recv-match` once and returns the joined arm result type. */
+export function xalInCheckMatch(cls: unknown, sty: unknown, env: unknown, where: unknown, acc: unknown): unknown {
   if ((!pairp(cls))) {
-    return cons(true, null);
+    return cons(true, acc);
   } else {
     const cl = head(cls);
     if ((!(pairp(cl) && al_truthy(xalProperListP(cl))))) {
-      return xalInCheckMatch(tail(cls), sty, env, where);
+      return xalInCheckMatch(tail(cls), sty, env, where, acc);
     } else {
       const sr = xalSplitMatchClause(cl);
       if ((al_at(sr, 0n) === null)) {
-        return xalInCheckMatch(tail(cls), sty, env, where);
+        return xalInCheckMatch(tail(cls), sty, env, where, acc);
       } else {
         const env2 = xalInBindPat(al_at(sr, 1n), sty, env);
         return xalLetOk(
-          (rg((al_truthy(al_at(sr, 2n)) ? xalInCheckExpr(al_at(sr, 3n), env2, where) : cons(true, null))))(rb(xalInCheckList(al_at(sr, 4n), env2, where))),
-          xalInCheckMatch(tail(cls), sty, env, where)
+          (rg((al_truthy(al_at(sr, 2n)) ? xalInCheckExpr(al_at(sr, 3n), env2, where) : cons(true, null))))(bty(xalInCheckListLast(al_at(sr, 4n), env2, where, null))),
+          xalInCheckMatch(tail(cls), sty, env, where, xalInJoinTy(acc, bty))
         );
       }
     }
   }
 }
 
-/** Audits `case` clause bodies only: a clause head holds literal keys, never an applied operator. */
-export function xalInCheckCase(cls: unknown, env: unknown, where: unknown): unknown {
+/** Audits `case` clause bodies once and returns the joined result type. */
+export function xalInCheckCase(cls: unknown, env: unknown, where: unknown, acc: unknown): unknown {
   if ((!pairp(cls))) {
-    return cons(true, null);
+    return cons(true, acc);
   } else {
     const cl = head(cls);
     if ((!(pairp(cl) && al_truthy(xalProperListP(cl))))) {
-      return xalInCheckCase(tail(cls), env, where);
+      return xalInCheckCase(tail(cls), env, where, acc);
     } else {
-      return xalLetOk((rb(xalInCheckList(tail(cl), env, where)))(), xalInCheckCase(tail(cls), env, where));
+      return xalLetOk(
+        (bty(xalInCheckListLast(tail(cl), env, where, null)))(),
+        xalInCheckCase(tail(cls), env, where, xalInJoinTy(acc, bty))
+      );
+    }
+  }
+}
+
+/** Audits `cond` clauses once and returns the joined clause body result type. */
+// local
+function xalInCheckCond(cls: unknown, env: unknown, where: unknown, acc: unknown): unknown {
+  if ((!pairp(cls))) {
+    return cons(true, acc);
+  } else {
+    const cl = head(cls);
+    if ((!(pairp(cl) && al_truthy(xalProperListP(cl))))) {
+      return xalInCheckCond(tail(cls), env, where, acc);
+    } else {
+      return xalLetOk(
+        (_t(xalInCheckExpr(head(cl), env, where)))(bty(xalInCheckListLast(tail(cl), env, where, null))),
+        xalInCheckCond(tail(cls), env, where, xalInJoinTy(acc, bty))
+      );
     }
   }
 }
@@ -1094,14 +975,47 @@ export function xalInFixnumpTestP(e: unknown, env: unknown): boolean {
   );
 }
 
-/** Recursively audits one expression for every Wave-T11 fail-closed rule. */
+/** Computes the static result type of a verified operator/call application from its precomputed argument types. */
+// local
+function xalInCallResTy(hd: unknown, atys: unknown, env: unknown): unknown {
+  if (al_truthy(xalInArithHeadP(hd))) {
+    return xalInJoinTys(atys, null);
+  } else if ((al_truthy(xalInElemReadP(hd)) && pairp(atys))) {
+    return xalInElemTy((al_eq(hd, sym("nth")) ? al_list_head_or(tail(atys), null) : head(atys)));
+  } else if ((al_at(env, 3n)).has(hd)) {
+    const rec = ((al_at(env, 3n)).get(hd) ?? null);
+    if (al_eq(al_at(rec, 0n), sym("get"))) {
+      return al_at(rec, 3n);
+    } else if (al_eq(al_at(rec, 0n), sym("make"))) {
+      return al_at(rec, 1n);
+    } else {
+      return null;
+    }
+  } else if ((al_at(env, 1n)).has(hd)) {
+    return ((al_at(env, 1n)).get(hd) ?? null);
+  } else {
+    return null;
+  }
+}
+
+/** Single-pass O(N) Wave-T11 audit over one expression, returning `(t . static-type)` or `(nil . err-msg)`. */
 export function xalInCheckExpr(e: unknown, env: unknown, where: unknown): unknown {
-  if ((!(pairp(e) && al_truthy(xalProperListP(e))))) {
+  if (numberp(e)) {
+    return cons(true, null);
+  } else if ((symbolp(e) && (!(e === null)) && (!(al_eq(e, true))))) {
+    return cons(true, al_map_get_or(al_at(env, 0n), e, null));
+  } else if ((!(pairp(e) && al_truthy(xalProperListP(e))))) {
     return cons(true, null);
   } else if ((pairp(head(e)) && al_eq(head(head(e)), sym("lambda")))) {
     return xalLetOk(
-      (ra(xalInCheckList(tail(e), env, where)))(),
-      xalInCheckList(tail(tail(head(e))), xalInLambdaEnv(head(tail(head(e))), tail(e), env), where)
+      (atys(xalInCheckListTys(tail(e), env, where, null)))(),
+      (
+        (al_truthy(xalProperListP(head(e))) &&
+          (xalProperListLen(head(e)) >= 3n) &&
+          al_truthy(xalProperListP(head(tail(head(e))))))
+          ? xalInCheckListLast(tail(tail(head(e))), xalInLambdaEnvTys(head(tail(head(e))), atys, env), where, null)
+          : xalInCheckListLast(tail(tail(head(e))), env, where, null)
+      )
     );
   } else {
     const hd = head(e);
@@ -1114,88 +1028,112 @@ export function xalInCheckExpr(e: unknown, env: unknown, where: unknown): unknow
       al_truthy(xalProperListP(head(args))))) {
       return xalLetOk(
         (env2(xalInCheckBinds(head(args), env, env, al_bool((!(al_eq(hd, sym("let"))))), where)))(),
-        xalInCheckList(tail(args), env2, where)
+        xalInCheckListLast(tail(args), env2, where, null)
       );
     } else if ((al_eq(hd, sym("lambda")) && (n >= 1n) && al_truthy(xalProperListP(head(args))))) {
-      return xalInCheckList(tail(args), xalInEnvParams(head(args), xalInEnvClear(env, xalInParamSyms(head(args), null))), where);
-    } else if ((al_eq(hd, sym("if")) && (n >= 2n) && al_truthy(xalInFixnumpTestP(head(args), env)))) {
       return xalLetOk(
-        (rc(xalInCheckExpr(head(args), env, where)))(rt(xalInCheckExpr(nth(1n, args), xalInEnvPut(env, head(tail(head(args))), sym("i64")), where))),
-        xalInCheckList(tail(tail(args)), env, where)
+        (_b(xalInCheckList(tail(args), xalInEnvParams(head(args), xalInEnvClear(env, xalInParamSyms(head(args), null))), where)))(),
+        cons(true, null)
       );
+    } else if ((al_eq(hd, sym("if")) && (n >= 2n))) {
+      const tenv = (
+        al_truthy(xalInFixnumpTestP(head(args), env))
+          ? xalInEnvPut(env, head(tail(head(args))), sym("i64"))
+          : env
+      );
+      return xalLetOk(
+        (_c(xalInCheckExpr(head(args), env, where)))(
+          tty(xalInCheckExpr(nth(1n, args), tenv, where)),
+          ety(((n >= 3n) ? xalInCheckExpr(nth(2n, args), env, where) : cons(true, null)))
+        ),
+        cons(true, ((n >= 3n) ? xalInJoinTy(tty, ety) : tty))
+      );
+    } else if ((al_eq(hd, sym("progn")) ||
+      ((al_eq(hd, sym("with-arena")) || al_eq(hd, sym("catch-return"))) && (n >= 1n)))) {
+      return xalInCheckListLast(args, env, where, null);
+    } else if (al_eq(hd, sym("cond"))) {
+      return xalInCheckCond(args, env, where, null);
     } else if (((al_eq(hd, sym("match")) || al_eq(hd, sym("recv-match"))) && (n >= 1n))) {
       return xalLetOk(
-        (rs(xalInCheckExpr(head(args), env, where)))(
-          rn(
+        (sty(xalInCheckExpr(head(args), env, where)))(
+          _rn(
             (
               al_truthy(xalInPatsAllVarP(tail(args)))
                 ? cons(true, null)
-                : xalInCheckNoNum(head(args), env, where, "match")
+                : xalInCheckNoNumTy(head(args), sty, where, "match")
             )
           )
         ),
-        xalInCheckMatch(tail(args), xalInTyOf(head(args), env), env, where)
+        xalInCheckMatch(tail(args), sty, env, where, null)
       );
     } else if ((al_eq(hd, sym("case")) && (n >= 1n))) {
       return xalLetOk(
-        (rs(xalInCheckExpr(head(args), env, where)))(rn(xalInCheckNoNum(head(args), env, where, "case"))),
-        xalInCheckCase(tail(args), env, where)
+        (sty(xalInCheckExpr(head(args), env, where)))(_rn(xalInCheckNoNumTy(head(args), sty, where, "case"))),
+        xalInCheckCase(tail(args), env, where, null)
       );
     } else if (((al_eq(hd, sym("bind")) || al_eq(hd, sym("mv-let"))) &&
       (n >= 2n) &&
       al_truthy(xalProperListP(head(args))))) {
-      return xalLetOk(
-        (rp(xalInCheckExpr(nth(1n, args), env, where)))(),
-        xalInCheckList(tail(tail(args)), xalInBindMv(head(args), nth(1n, args), env), where)
-      );
+      const prod = nth(1n, args);
+      const vs = xalMvBinderSyms(head(args), null);
+      if ((pairp(prod) && al_truthy(xalnTagP(prod, sym("values"))) && al_truthy(xalProperListP(prod)))) {
+        return xalLetOk(
+          (vtys(xalInCheckListTys(tail(prod), env, where, null)))(),
+          xalInCheckListLast(tail(tail(args)), xalInBindMvTys(vs, vtys, env), where, null)
+        );
+      } else {
+        return xalLetOk(
+          (_p(xalInCheckExpr(prod, env, where)))(),
+          xalInCheckListLast(tail(tail(args)), xalInEnvClear(env, vs), where, null)
+        );
+      }
     } else if ((!(symbolp(hd) && (!(hd === null)) && (!(al_eq(hd, true)))))) {
-      return xalInCheckList(e, env, where);
+      return xalLetOk((_a(xalInCheckList(e, env, where)))(), cons(true, null));
     } else if ((al_at(env, 0n)).has(hd)) {
-      return xalInCheckList(args, env, where);
+      return xalLetOk((_a(xalInCheckList(args, env, where)))(), cons(true, null));
     } else {
       return xalLetOk(
-        (ro(xalInCheckOp(hd, args, env, where)))(
-          rp(
+        (atys(xalInCheckListTys(args, env, where, null)))(
+          _ro(xalInCheckOpTys(hd, args, atys, where)),
+          _rp(
             (
               al_truthy(xalInPackedOpP(hd))
-                ? xalInCheckPacked(tail(args), env, where, hd)
+                ? xalInCheckPackedTys(tail(args), (pairp(atys) ? tail(atys) : null), where, hd)
                 : cons(true, null)
             )
           ),
-          rc(
+          _rc(
             (
               (al_at(env, 4n)).has(hd)
-                ? xalInCheckArgs(args, ((al_at(env, 4n)).get(hd) ?? null), env, where, al_str(hd))
+                ? xalInCheckArgsTys(args, atys, ((al_at(env, 4n)).get(hd) ?? null), where, al_str(hd))
                 : cons(true, null)
             )
           ),
-          rs(
+          _rs(
             (
               (al_at(env, 3n)).has(hd)
-                ? xalInCheckSop(((al_at(env, 3n)).get(hd) ?? null), args, env, where, hd)
+                ? xalInCheckSopTys(((al_at(env, 3n)).get(hd) ?? null), args, atys, where, hd)
                 : cons(true, null)
             )
           ),
-          rv(
+          _rv(
             (
               (al_at(env, 2n)).has(hd)
-                ? xalInCheckArgs(args, al_at(((al_at(env, 2n)).get(hd) ?? null), 3n), env, where, al_str(hd))
+                ? xalInCheckArgsTys(args, atys, al_at(((al_at(env, 2n)).get(hd) ?? null), 3n), where, al_str(hd))
                 : cons(true, null)
             )
           )
         ),
-        xalInCheckList(args, env, where)
+        cons(true, xalInCallResTy(hd, atys, env))
       );
     }
   }
 }
 
-/**
- * Rejects dispatching on a `num` scrutinee: a literal key is compared with the runtime's `equal`, which
- * parts company with the model on a float value.
- */
-export function xalInCheckNoNum(e: unknown, env: unknown, where: unknown, what: unknown): unknown {
-  if ((!(al_eq(xalInTag(e, env), sym("num"))))) {
+/** Rejects dispatching on a `num` scrutinee using its precomputed static type. */
+// local
+function xalInCheckNoNumTy(e: unknown, sty: unknown, where: unknown, what: unknown): unknown {
+  if ((!(al_eq(xalInTagOfType(sty), sym("num"))))) {
     return cons(true, null);
   } else {
     return cons(
@@ -1228,13 +1166,14 @@ export function xalInPatsAllVarP(cls: unknown): unknown {
   }
 }
 
-/** Checks a struct constructor or `-with-` updater argument against the declared field type. */
-export function xalInCheckSop(rec: unknown, args: unknown, env: unknown, where: unknown, op: unknown): unknown {
+/** Checks a struct constructor or `-with-` updater argument against the declared field type using precomputed types. */
+// local
+function xalInCheckSopTys(rec: unknown, args: unknown, atys: unknown, where: unknown, op: unknown): unknown {
   if (al_eq(al_at(rec, 0n), sym("make"))) {
-    return xalInCheckArgs(args, al_at(rec, 3n), env, where, al_str(op));
+    return xalInCheckArgsTys(args, atys, al_at(rec, 3n), where, al_str(op));
   } else if (al_eq(al_at(rec, 0n), sym("set"))) {
     if ((pairp(args) && pairp(tail(args)))) {
-      return xalInCheckNarrow(al_at(rec, 3n), nth(1n, args), env, where, ("field of " + al_str(op)));
+      return xalInCheckNarrowTy(al_at(rec, 3n), nth(1n, args), al_list_head_or((pairp(atys) ? tail(atys) : null), null), where, ("field of " + al_str(op)));
     } else {
       return cons(true, null);
     }
@@ -1285,12 +1224,12 @@ export function xalInCheckDefuns(defuns: unknown, env: unknown): unknown {
     const env1 = xalInEnvParams(xalInZipParams(al_at(d, 1n), al_at(d, 3n), null), env);
     const env2 = xalInEnvPut(env1, sym("result"), ret);
     return xalLetOk(
-      (rb(xalInCheckList(al_at(d, 2n), env1, nm)))(
+      (bty(xalInCheckListLast(al_at(d, 2n), env1, nm, null)))(
         rr(
           (
             (ret === null)
               ? cons(true, null)
-              : xalInCheckNarrow(ret, xalInBodyExpr(al_at(d, 2n)), env1, nm, "return")
+              : xalInCheckNarrowTy(ret, xalInBodyExpr(al_at(d, 2n)), bty, nm, "return")
           )
         ),
         rq(xalInCheckList(al_at(d, 6n), env2, nm)),

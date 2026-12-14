@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 156 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 155 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -468,7 +468,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
 [[nodiscard]] AlVal xa_be_leaf_rw_unseen(auto names, auto seen, auto acc);
 [[nodiscard]] AlVal xa_be_leaf_rw_rm_blks(auto ref, auto dead);
 [[nodiscard]] AlVal xa_be_leaf_rw_del_blks(auto ref, auto dead);
-[[nodiscard]] AlVal xa_be_leaf_rw_order_keep(auto ord, auto dm, auto acc);
 [[nodiscard]] AlVal xa_be_leaf_rw_rm_blks_log(auto ref, auto dead);
 [[nodiscard]] AlVal xa_be_leaf_rw_list_rm_acc(auto xs, auto x, auto acc);
 [[nodiscard]] AlVal xa_be_leaf_rw_any_nonpre_ref_p(auto ref, auto is);
@@ -1162,7 +1161,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
 [[nodiscard]] AlVal xa_be_leaf_rw_dty(auto ins) {
   const auto ds = xa_air_inst_dsts(ins);
   if (al_is_pair(ds)) {
-    return al_str(xa_air_v_dst_type(al_head(ds)));
+    return al_str(xa_air_v_param_type(al_head(ds)));
   } else {
     return "";
   }
@@ -1689,7 +1688,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
   } else {
     const auto dm = xa_be_leaf_rw_set_add(AlMap{}, dead);
     return xa_be_leaf_rw_rm_blks_log(
-      al_put(xa_be_leaf_rw_del_blks(ref, dead), "order", xa_be_leaf_rw_order_keep(al_get(ref, "order"), dm, nullptr)),
+      al_put(xa_be_leaf_rw_del_blks(ref, dead), "order", xa_be_leaf_rw_unseen(al_get(ref, "order"), dm, nullptr)),
       dead
     );
   }
@@ -1700,16 +1699,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
     return ref;
   } else {
     return xa_be_leaf_rw_del_blks(xa_be_leaf_rw_del_blk(ref, al_head(dead)), al_tail(dead));
-  }
-}
-
-[[nodiscard]] AlVal xa_be_leaf_rw_order_keep(auto ord, auto dm, auto acc) {
-  if (al_is_null(ord)) {
-    return al_reverse(acc);
-  } else if (al_has(dm, al_head(ord))) {
-    return xa_be_leaf_rw_order_keep(al_tail(ord), dm, acc);
-  } else {
-    return xa_be_leaf_rw_order_keep(al_tail(ord), dm, al_cons(al_head(ord), acc));
   }
 }
 

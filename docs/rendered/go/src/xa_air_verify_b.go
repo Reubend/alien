@@ -664,7 +664,7 @@ func xaAirVAddArenaDsts(dsts any, ad any, avals any, killed any) any {
 	} else {
 		d := alHead(dsts)
 		nm := xaAirVDstName(d)
-		ty := xaAirVDstType(d)
+		ty := xaAirVParamType(d)
 		k2 := xaAirVSetDel(nm, killed)
 		a2 := func() any { if ((ad > 0) && alTruthy(xaAirVTypeIsP(ty, "val"))) { return xaSbPut(nm, ad, avals) }; return avals }()
 		return xaAirVAddArenaDsts(alTail(dsts), ad, a2, k2)
@@ -1293,7 +1293,7 @@ func xaAirVInstDefinesHeapPtrP(inst any, hptrs any) any {
 		return nil
 	} else if (alEqual(opstr, "l.addr") || alEqual(opstr, "l.alloc") || alEqual(opstr, "l.alloc.fill")) {
 		return true
-	} else if alTruthy(xaAirVTypeIsP(xaAirVDstType(alHead(dsts)), "ptr")) {
+	} else if alTruthy(xaAirVTypeIsP(xaAirVParamType(alHead(dsts)), "ptr")) {
 		return xaAirVArgsAnyInMapP(xaAirInstArgs(inst), hptrs)
 	} else {
 		return nil

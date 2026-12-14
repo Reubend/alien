@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 72 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 71 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -193,7 +193,7 @@ func xaSymTargetAcceptsSymP(db any) any {
 	} else if (pairp(db) && alEqual(alHead(db), "?") && pairp(alTail(db))) {
 		return xaSymTargetAcceptsSymP(nth(1, db))
 	} else if (pairp(db) && alEqual(alHead(db), "or") && pairp(alTail(db)) && pairp(nth(1, db))) {
-		return xaSymStrMemberP("sym", nth(1, db))
+		return xaAirH2lBceMemP("sym", nth(1, db))
 	} else {
 		return nil
 	}
@@ -261,7 +261,7 @@ func xaSymWdContNodeP(tp any) any {
 								pairp(alTail(alTail(tp))),
 								func() any {
 									return alAnd(
-										xaProperListP(tp),
+										xaAsmProperListP(tp),
 										func() any {
 											return alAnd(
 												stringp(nth(1, tp)),
@@ -289,7 +289,7 @@ func xaSymWdOptNodeP(tp any) any {
 			return alAnd(
 				alEqual(alHead(tp), "?"),
 				func() any {
-					return alAnd(pairp(alTail(tp)), func() any { return xaProperListP(tp) })
+					return alAnd(pairp(alTail(tp)), func() any { return xaAsmProperListP(tp) })
 				},
 			)
 		},
@@ -307,7 +307,7 @@ func xaSymWdValuesNodeP(tp any) any {
 					return alAnd(
 						pairp(alTail(tp)),
 						func() any {
-							return alAnd(xaProperListP(tp), func() any { return pairp(nth(1, tp)) })
+							return alAnd(xaAsmProperListP(tp), func() any { return pairp(nth(1, tp)) })
 						},
 					)
 				},
@@ -428,17 +428,6 @@ func xaSymMonoCompatP(t1 any, t2 any) any {
 	)
 }
 
-// Tests whether a string already occurs in a plain list of strings.
-func xaSymStrMemberP(s any, xs any) any {
-	if (xs == nil) {
-		return nil
-	} else if alEqual(alHead(xs), s) {
-		return true
-	} else {
-		return xaSymStrMemberP(s, alTail(xs))
-	}
-}
-
 // Tests whether every member of a union member list is a singleton symbol type, which is what makes the
 // union closed enough for exhaustive `case` checking.
 func xaSymAllLitP(ms any) any {
@@ -515,7 +504,7 @@ func xaSymJoinLim() any {
 func xaSymUnionAdd(ms any, acc any) any {
 	if (ms == nil) {
 		return acc
-	} else if alTruthy(xaSymStrMemberP(alHead(ms), acc)) {
+	} else if alTruthy(xaAirH2lBceMemP(alHead(ms), acc)) {
 		return xaSymUnionAdd(alTail(ms), acc)
 	} else {
 		return xaSymUnionAdd(alTail(ms), alCons(alHead(ms), acc))
@@ -912,7 +901,7 @@ func xaSymCaseKeysScan(ks any, ms any, covered any) any {
 			return xaSymQuotedKeyErr(k)
 		} else if ((nm == nil) || (xaSymNameMemberP(nm, ms) == nil)) {
 			panic(alCat("Type error: unreachable case arm ", alCat(xaSymKeyDisp(k), alCat(" not in ", xaSymDescDisp(ms)))))
-		} else if alTruthy(xaSymStrMemberP(nm, covered)) {
+		} else if alTruthy(xaAirH2lBceMemP(nm, covered)) {
 			panic(alCat("Type error: duplicate case arm '", nm))
 		} else {
 			return xaSymCaseKeysScan(alTail(ks), ms, alCons(nm, covered))
@@ -951,7 +940,7 @@ func xaSymCaseKeysOpen(ks any, ms any, covered any) any {
 			panic(alCat("Type error: unreachable case arm ", alCat(xaSymKeyDisp(k), alCat(" not in ", xaSymDescDisp(ms)))))
 		} else if (nm == nil) {
 			return xaSymCaseKeysOpen(alTail(ks), ms, covered)
-		} else if alTruthy(xaSymStrMemberP(nm, covered)) {
+		} else if alTruthy(xaAirH2lBceMemP(nm, covered)) {
 			panic(alCat("Type error: duplicate case arm '", nm))
 		} else {
 			return xaSymCaseKeysOpen(alTail(ks), ms, alCons(nm, covered))
@@ -1011,7 +1000,7 @@ func xaSymCaseAnyDefP(cls any) any {
 func xaSymCaseMissing(ms any, covered any) any {
 	if (ms == nil) {
 		return nil
-	} else if alTruthy(xaSymStrMemberP(xaSymLitName(alHead(ms)), covered)) {
+	} else if alTruthy(xaAirH2lBceMemP(xaSymLitName(alHead(ms)), covered)) {
 		return xaSymCaseMissing(alTail(ms), covered)
 	} else {
 		return alHead(ms)

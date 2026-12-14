@@ -102,12 +102,6 @@
       (xa-air-opt-loop-fresh-blk base sfx (fx+ n 1) blkidx taken)
       cand)))
 
-;; Variable operands naming each parameter of a parameter list, in order.
-(def xa-air-opt-loop-param-vars (params acc)
-  (if (null params)
-    (reverse acc)
-    (xa-air-opt-loop-param-vars (cdr params) (cons (list 'var (nth 0 (car params))) acc))))
-
 ;; Number of code-emitting instructions (free re-tags and constants excluded) of the blocks `bids`.
 (def xa-air-opt-loop-ninsts (bids blocks (acc i64))
   (if (null bids)
@@ -473,14 +467,8 @@
 
 ;; Parameter map sending each header parameter to itself (for invariance probes).
 (def xa-air-opt-loop-identity-am (lp fx)
-  (xa-air-opt-loop-am-from (xa-air-blk-params (vec-ref (vec-ref fx 0) (vec-ref lp 0)))
-    (xa-air-opt-loop-param-vars (xa-air-blk-params (vec-ref (vec-ref fx 0) (vec-ref lp 0))) nil) (map)))
-
-;; Map from each parameter name to the operand at the same position of `ops`.
-(def xa-air-opt-loop-am-from (params ops m)
-  (if (or (null params) (null ops))
-    m
-    (xa-air-opt-loop-am-from (cdr params) (cdr ops) (put m (nth 0 (car params)) (car ops)))))
+  (xa-air-vsum-bind-map (xa-air-blk-params (vec-ref (vec-ref fx 0) (vec-ref lp 0)))
+    (xa-air-sroa-param-vars (xa-air-blk-params (vec-ref (vec-ref fx 0) (vec-ref lp 0))) nil) (map)))
 
 ;;; ============================================================================
 ;;; 4. Guard & Basic Induction Variable
@@ -843,7 +831,7 @@
          (dn (xa-air-opt-loop-fresh-blk (vec-ref lp 5) "_lvd" 0 (vec-ref fx 1) taken))
          (r (xa-air-opt-loop-name-vals hps fx (map) (put taken dn t)))
          (dps (xa-air-opt-loop-ren-params hps (car r) nil)))
-    (vec dn dps (xa-air-opt-loop-am-from hps (xa-air-opt-loop-param-vars dps nil) (map)) (cdr r))))
+    (vec dn dps (xa-air-vsum-bind-map hps (xa-air-sroa-param-vars dps nil) (map)) (cdr r))))
 
 ;; New function from the original blocks with replacements `rm` (id -> block) and appended blocks `extra`; the
 ;; preheader's edge to the header is redirected to the block named `dname`.
@@ -892,11 +880,7 @@
 
 ;; Map of every destination name of the instructions `insts`.
 (def xa-air-opt-loop-fold-defs (insts m)
-  (if (null insts) m (xa-air-opt-loop-fold-defs (cdr insts) (xa-air-opt-loop-fold-ds (xa-air-inst-dsts (car insts)) m))))
-
-;; The map `m` with the names of destinations `ds` added.
-(def xa-air-opt-loop-fold-ds (ds m)
-  (if (null ds) m (xa-air-opt-loop-fold-ds (cdr ds) (put m (nth 0 (car ds)) t))))
+  (if (null insts) m (xa-air-opt-loop-fold-defs (cdr insts) (xa-air-sroa-defs-dsts (xa-air-inst-dsts (car insts)) m))))
 
 ;; Map of the variable operands of `cs` that `defs` defines (folded during the walk).
 (def xa-air-opt-loop-fold-pend (cs defs m)
@@ -960,20 +944,13 @@
         (xa-air-opt-loop-outs-same-var (cdr outs) hname k blocks (nth 1 a))
         nil))))
 
-;; True when fact `f` is already present in `facts`.
-(def xa-air-opt-loop-fact-mem-p (f facts)
-  (cond
-    ((null facts) nil)
-    ((equal (car facts) f) t)
-    (t (xa-air-opt-loop-fact-mem-p f (cdr facts)))))
-
 ;; Merges propagatable facts (`fix`, `kind`, and dominating `len-of`) from `src-facts` into `dst-facts`.
 (def xa-air-opt-loop-merge-facts (src-facts dst-facts pty h fx changed)
   (if (null src-facts)
     (cons dst-facts changed)
     (let* ((f (car src-facts))
            (ok (cond
-                 ((xa-air-opt-loop-fact-mem-p f dst-facts) nil)
+                 ((xa-air-h2l-bce-mem-p f dst-facts) nil)
                  ((and (equal pty "val") (equal (str f) "fix")) t)
                  ((and (equal pty "val") (pairp f) (equal (str (car f)) "kind")) t)
                  ((and (equal pty "i64") (pairp f) (equal (str (car f)) "len-of") (pairp (cdr f)))
@@ -1618,7 +1595,7 @@
           (if (eq reach 'fail)
             'no
             (let* ((rbids (map-keys reach))
-                   (cov2 (xa-air-opt-loop-put-all rbids covered))
+                   (cov2 (xa-obj-x64-str-set rbids covered))
                    (us (map-keys (xa-air-opt-loop-uses-in-bids rbids blocks rg-set defs (map)))))
               (cond
                 ((null us) (xa-air-opt-loop-lcssa-multi-step (cdr exits) lp fx rg-set defs cov2 rm taken))
@@ -1633,10 +1610,6 @@
                                                 (xa-air-blk-insts e2) (xa-air-blk-term e2) (xa-air-blk-attrs e2)))
                                   pi (xa-air-opt-loop-retarget pblk (map) en (xa-air-opt-loop-name-vars us nil)))))
                    (xa-air-opt-loop-lcssa-multi-step (cdr exits) lp fx rg-set defs cov2 rm2 (nth 2 ep))))))))))))
-
-;; Add all keys in `ks` to set `m`.
-(def- xa-air-opt-loop-put-all (ks m)
-  (if (null ks) m (xa-air-opt-loop-put-all (cdr ks) (put m (car ks) t))))
 
 ;; Multi-exit LCSSA driver for loops with multiple dedicated single-pred exits (e.g. early-exit search loops).
 (def- xa-air-opt-loop-lcssa-multi (lp fx rg defs taken)
@@ -1754,16 +1727,9 @@
     (let ((s (get (vec-ref fx 1) (nth 1 (car refs)))))
       (if (and (numberp s) (not (has set s)) (fx< (xa-list-len rev) 160)
                (null (xa-air-opt-loop-blk-refs (vec-ref (vec-ref fx 0) s)))
-               (xa-air-opt-loop-all-in-set-p (get (vec-ref fx 3) s) (vec-ref lp 1)))
+               (xa-be-leaf-nnz-roots-in-pm-p (get (vec-ref fx 3) s) (vec-ref lp 1)))
         (xa-air-opt-loop-sinks-refs (cdr refs) lp fx (put set s t) (cons s rev))
         (xa-air-opt-loop-sinks-refs (cdr refs) lp fx set rev)))))
-
-;; True when every id of a list is in the set.
-(def xa-air-opt-loop-all-in-set-p (ids set)
-  (cond
-    ((null ids) t)
-    ((has set (car ids)) (xa-air-opt-loop-all-in-set-p (cdr ids) set))
-    (t nil)))
 
 ;; Rewriting half of xa-air-opt-loop-bce: clones the loop (after the exit repair `rm`), forces the checks, the IV
 ;; overflow branches and the planned setter sites (`wf`) of the clone, and routes the preheader through the dispatch:
@@ -1809,7 +1775,7 @@
            (op (str (xa-air-inst-op ins)))
            (ds (xa-air-inst-dsts ins))
            (as (xa-air-inst-args ins))
-           (ok (and (equal op "l.sar") (pairp ds) (null (cdr ds)) (equal (str (xa-air-v-dst-type (car ds))) "i64")
+           (ok (and (equal op "l.sar") (pairp ds) (null (cdr ds)) (equal (str (xa-air-v-param-type (car ds))) "i64")
                     (pairp as) (pairp (cdr as)) (null (cdr (cdr as)))
                     (eq (xa-air-v-op-tag (nth 0 as)) 'var) (eq (xa-air-v-op-tag (nth 1 as)) 'imm-i)
                     (equal (xa-air-v-op-arg1 (nth 1 as)) 3)))
@@ -1862,12 +1828,6 @@
                (nblk (xa-air-mk-blk (xa-air-blk-id blk) fh (xa-air-blk-params blk) ninsts (xa-air-blk-term blk) (xa-air-blk-attrs blk))))
           (xa-air-opt-loop-iv-sar-ins-hdr (cdr blks) fh ivx sar0 (cons nblk acc)))))))
 
-;; Locate block named `nm` in list `blks`, else nil.
-(def- xa-air-opt-loop-find-blk (blks nm)
-  (cond ((null blks) nil)
-        ((equal (xa-air-blk-name (car blks)) nm) (car blks))
-        (t (xa-air-opt-loop-find-blk (cdr blks) nm))))
-
 ;; Locate the first `(= (dst i64) (l.val.bits ivp))` destination name in `insts[i..n)`, else nil.
 (def xa-air-opt-loop-find-ivx ((insts vec) (i i64) (n i64) ivp)
   (if (fx>= i n) nil
@@ -1883,7 +1843,7 @@
          (c (vec-ref iv 5))
          (pidx (vec-ref iv 0))
          (ti (get (vec-ref fx 1) (nth 1 (vec-ref iv 6))))
-         (fblk (if (and pval (fx> c 8) (numberp ti)) (xa-air-opt-loop-find-blk cblks fh) nil))
+         (fblk (if (and pval (fx> c 8) (numberp ti)) (xa-air-opt-loop-find-named cblks fh) nil))
          (fps (if (null fblk) nil (xa-air-blk-params fblk)))
          (ivp (if (and (pairp fps) (fx>= pidx 0) (fx< pidx (xa-list-len fps)))
                 (xa-air-v-dst-name (nth pidx fps)) nil))
@@ -1933,7 +1893,7 @@
          (cb3c (xa-air-opt-loop-fold-iv-sar cb3b fh iv fn fx rids bmap (vec-ref cl 3)))
          (cb3d (xa-air-opt-loop-fold-cks-sar cb3c fh (get bmap (nth 1 (vec-ref iv 6))) cks (vec-ref cl 2) fx))
          (cb3 (xa-air-opt-loop-tag-bce-fh cb3d fh nil))
-         (dps (xa-air-opt-loop-param-vars (vec-ref dk 1) nil))
+         (dps (xa-air-sroa-param-vars (vec-ref dk 1) nil))
          (sp (xa-air-opt-loop-split (reverse (vec-ref ms 0)) (vec-ref cr 2) nil))
          (tn (xa-air-opt-loop-fresh-blk (vec-ref dk 0) "_t" 0 (vec-ref fx 1) (vec-ref cl 3)))
          (d0 (xa-air-mk-blk -1 (vec-ref dk 0) (vec-ref dk 1) (xa-air-list-to-vec (car sp))
@@ -2047,10 +2007,6 @@
      (nth 0 (car ps)))
     (t (xa-air-opt-loop-len-hp (cdr ps) v lp fx am))))
 
-;; Forcing map `m` with arm `arm` (1 true, 2 false) set for every block id of `ids`.
-(def xa-air-opt-loop-fmap-arm (ids arm m)
-  (if (null ids) m (xa-air-opt-loop-fmap-arm (cdr ids) arm (put m (car ids) arm))))
-
 ;; Forcing map `m` with the check block H and the probe block W of every site forced to their pass arm (1).
 (def xa-air-opt-loop-fmap-sites (sites m)
   (if (null sites)
@@ -2094,13 +2050,6 @@
      (xa-air-opt-loop-safe-blks-p (cdr ids) blocks))
     (t nil)))
 
-;; The ids of `ids` in the set `rs`.
-(def xa-air-opt-loop-in-set (ids rs acc)
-  (cond
-    ((null ids) (reverse acc))
-    ((has rs (car ids)) (xa-air-opt-loop-in-set (cdr ids) rs (cons (car ids) acc)))
-    (t (xa-air-opt-loop-in-set (cdr ids) rs acc))))
-
 ;; Header parameter that the value `v` is on every path reachable under the forcing (the set `rs`), or nil: `v` itself
 ;; when it is a length-stable header parameter, else, for a parameter of a non-header body block, the one such
 ;; parameter that every reachable in-edge passes (at most 8 joins deep).
@@ -2114,7 +2063,7 @@
       (t
        (let* ((blk (vec-ref (vec-ref fx 0) b))
               (as (xa-air-opt-loop-in-args (xa-air-opt-loop-param-idx (xa-air-blk-params blk) v 0)
-                    (xa-air-opt-loop-in-set (get (vec-ref fx 3) b) rs nil) (vec-ref fx 0) (xa-air-blk-name blk) nil)))
+                    (xa-air-opt-licm-body-order (get (vec-ref fx 3) b) rs nil) (vec-ref fx 0) (xa-air-blk-name blk) nil)))
          (if (or (eq as 'no) (null as)) nil (xa-air-opt-loop-ident-all as lp fx rs (fx+ n 1) nil)))))))
 
 ;; Common header parameter (xa-air-opt-loop-ident) of the operands `as` (seeded by `hp`), or nil.
@@ -2125,13 +2074,6 @@
       (if (or (null h1) (and (not (null hp)) (not (equal h1 hp))))
         nil
         (xa-air-opt-loop-ident-all (cdr as) lp fx rs n h1)))))
-
-;; True when the string `s` is an element of the list `xs`.
-(def xa-air-opt-loop-str-mem-p (s xs)
-  (cond
-    ((null xs) nil)
-    ((equal s (car xs)) t)
-    (t (xa-air-opt-loop-str-mem-p s (cdr xs)))))
 
 ;; Distinct container header parameters of `sites` (xa-air-opt-loop-ident under the reachable set `rs`) consed onto
 ;; `acc`, or 'no when some container is not one or its latch argument is not that very parameter.
@@ -2146,7 +2088,7 @@
         ((or (null hp) (not (xa-air-opt-licm-var-p la))
              (not (equal (if (equal (nth 1 la) hp) hp (xa-air-opt-loop-ident (nth 1 la) lp fx rs 0)) hp)))
          'no)
-        ((xa-air-opt-loop-str-mem-p hp acc) (xa-air-opt-loop-wf-hps (cdr sites) lp fx rs acc))
+        ((xa-air-dual-str-mem-p hp acc) (xa-air-opt-loop-wf-hps (cdr sites) lp fx rs acc))
         (t (xa-air-opt-loop-wf-hps (cdr sites) lp fx rs (cons hp acc)))))))
 
 ;; Setter sites (pwf records `(h w p f v kind guards)`) of the body blocks `bids` consed onto `acc`, or 'no when one has
@@ -2190,8 +2132,8 @@
       nil
       (let* ((fm (xa-air-opt-loop-fmap-sites sites
                    (xa-air-opt-loop-ffi-fmap fcks
-                     (xa-air-opt-loop-fmap-arm (xa-air-opt-loop-ck-bids cks nil) 1
-                       (xa-air-opt-loop-fmap-arm (vec-ref iv 9) 2 (map))))))
+                     (xa-air-sroa-clo-alias-ps (xa-air-opt-loop-ck-bids cks nil) 1
+                       (xa-air-sroa-clo-alias-ps (vec-ref iv 9) 2 (map))))))
              (rs (xa-air-opt-loop-reach (list (vec-ref lp 0)) fm blocks blkidx (vec-ref lp 1) (map)))
              (hps (if (xa-air-opt-loop-safe-blks-p (map-keys rs) blocks) (xa-air-opt-loop-wf-hps sites lp fx rs nil) 'no)))
         (if (or (eq hps 'no) (null hps))
@@ -2351,7 +2293,7 @@
           ((and (eq mode 'mul) (equal op "l.mul")) (let ((r (xa-air-opt-loop-sr-mul (nth 0 args) (nth 1 args) lp iv fx)))
              (if (null r) (xa-air-opt-loop-sr-mul (nth 1 args) (nth 0 args) lp iv fx) r)))
           ((and (eq mode 'shl) (equal op "l.shl")) (let ((s (xa-air-opt-loop-imm (nth 1 args))))
-             (if (and (numberp s) (fx>= s 1) (fx<= s 30)) (xa-air-opt-loop-sr-mul (nth 0 args) (list 'imm-i (xa-air-opt-pow2-val s 1)) lp iv fx) nil)))
+             (if (and (numberp s) (fx>= s 1) (fx<= s 30)) (xa-air-opt-loop-sr-mul (nth 0 args) (list 'imm-i (xa-air-h2l-pow2-val-loop s 1)) lp iv fx) nil)))
           (t nil))))
 
 ;; Multiplier spec of `x * k` (see xa-air-opt-loop-sr-spec), or nil.
@@ -2434,7 +2376,7 @@
          (l2 (xa-air-opt-loop-with lblk (xa-air-list-to-vec (append (xa-air-opt-loop-drop lins 0 (vec-len lins) dead nil) (nth 1 nm)))
                (xa-air-opt-loop-rt-term (xa-air-blk-term lblk) (map) (vec-ref lp 5) (nth 2 nm))))
          (rm (xa-air-opt-loop-drop-blks (vec-ref lp 2) blocks dead (put (put (map) la l2) h h2)))
-         (dterm (xa-air-opt-loop-jump (list 'blk-ref (vec-ref lp 5) (append (xa-air-opt-loop-param-vars (vec-ref dk 1) nil) (xa-air-opt-loop-q0s (car ir) nil)))))
+         (dterm (xa-air-opt-loop-jump (list 'blk-ref (vec-ref lp 5) (append (xa-air-sroa-param-vars (vec-ref dk 1) nil) (xa-air-opt-loop-q0s (car ir) nil)))))
          (dblk (xa-air-opt-loop-disp-blk dk (vec (vec-ref ms 0) (nth 4 nm) (vec-ref ms 2)) dterm))
          (f1 (xa-air-opt-loop-assemble fn fx lp rm (list dblk) (vec-ref dk 0))) (bs (xa-air-fn-blocks f1)))
     (cons (xa-air-opt-rebuild-fn f1 (xa-air-opt-apply-subst-blks bs 0 (vec-len bs) (nth 3 nm) nil)) (list (vec-ref lp 5)))))
@@ -2525,7 +2467,7 @@
          (insts (xa-air-blk-insts hb)))
     (xa-air-opt-loop-with hb (xa-air-opt-licm-vec-append insts 0 (vec-len insts) (list ci) nil)
       (xa-air-mk-term "br" (list (list 'var cu) tref
-                             (list 'blk-ref (vec-ref lp 5) (xa-air-opt-loop-param-vars (xa-air-blk-params hb) nil)))
+                             (list 'blk-ref (vec-ref lp 5) (xa-air-sroa-param-vars (xa-air-blk-params hb) nil)))
         nil nil))))
 
 ;; Rewrites every copy (j = 0..f-1, `hs` the headers from copy j on, `h0` the header of copy 0) and concatenates
@@ -2563,7 +2505,7 @@
          (cu (xa-air-opt-licm-fresh "lv_cu" "_" 0 (vec-ref fx 2) (cdr cp)))
          (hns (xa-air-opt-loop-copy-hns (car cp) (vec-ref lp 5) nil))
          (cblks (xa-air-opt-loop-unroll-all (car cp) hns (car hns) lp iv fx lm cu 0 nil))
-         (dps (xa-air-opt-loop-param-vars (vec-ref dk 1) nil))
+         (dps (xa-air-sroa-param-vars (vec-ref dk 1) nil))
          (dterm (xa-air-mk-term "br" (list (car ok) (list 'blk-ref (car hns) dps) (list 'blk-ref (vec-ref lp 5) dps))
                   nil nil))
          (dblk (xa-air-opt-loop-disp-blk dk ms dterm)))
@@ -2666,7 +2608,7 @@
          (r (xa-air-opt-loop-name-vals (xa-air-blk-params hb) fx (map) (put (map) on t)))
          (ops (xa-air-opt-loop-ren-params (xa-air-blk-params hb) (car r) nil))
          (ob (xa-air-mk-blk -1 on ops (xa-air-list-to-vec nil)
-               (xa-air-opt-loop-jump (list 'blk-ref (xa-air-blk-name hb) (xa-air-opt-loop-param-vars ops nil))) nil)))
+               (xa-air-opt-loop-jump (list 'blk-ref (xa-air-blk-name hb) (xa-air-sroa-param-vars ops nil))) nil)))
     (xa-air-opt-rebuild-fn fn
       (xa-air-list-to-vec
         (xa-air-opt-loop-blk-list blocks 0 (vec-len blocks)

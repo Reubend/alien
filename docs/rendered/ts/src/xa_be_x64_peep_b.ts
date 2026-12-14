@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 175 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 172 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -128,7 +128,7 @@ export function xaBeX64PeepArm1112(ins: unknown, op: unknown, r1: unknown, refM:
     const cm1 = ((copyM === null) ? null : xaBeX64PeepAlDelCopy(d, copyM, null));
     const am1 = ((andM === null) ? null : xaBeX64PeepAlDelAnd(d, andM, null));
     const sm1 = xaBeX64PeepAlXferSlotReg(d, copyM, slotM);
-    const km1 = ((constM === null) ? null : xaBeX64PeepAlDelConst(d, constM, null));
+    const km1 = ((constM === null) ? null : xaBeX64PeepAlDelSlotOff(d, constM, null));
     return xaBeX64PeepRunEx(
       r1,
       refM,
@@ -1989,7 +1989,7 @@ function xaBeX64PromoteOneSpill(ir: unknown): unknown {
           return ir;
         } else {
           const sm = xaBeX64FcsSaveMaps(saves, new Map(), new Map());
-          const usedOffs = xaBeX64SpMergeKeys(mapKeys(tail(scan)), tail(sm));
+          const usedOffs = xaObjX64StrSet(mapKeys(tail(scan)), tail(sm));
           const saveOff = xaBeX64SpFreeSaveSlot([-16n, -24n, -32n, -40n, -48n], usedOffs, al_wrap((-8n - tail(nhrInfo))));
           if ((saveOff === null)) {
             return ir;
@@ -2012,19 +2012,8 @@ function xaBeX64PromoteOneSpill(ir: unknown): unknown {
   }
 }
 
-/** Insert every key of list `ks` into map `m` with value `t`. */
-// local
-function xaBeX64SpMergeKeys(ks: unknown, m: unknown): unknown {
-  if ((ks === null)) {
-    return m;
-  } else {
-    return xaBeX64SpMergeKeys(tail(ks), mapPut(m, head(ks), true));
-  }
-}
-
 /** Maximum numeric local label in `xs` (used to mint guaranteed-fresh local labels without `cmod`). */
-// local
-function xaBeX64SpMaxLbl(xs: unknown, cur: unknown): unknown {
+export function xaBeX64SpMaxLbl(xs: unknown, cur: unknown): unknown {
   if ((xs === null)) {
     return cur;
   } else {
@@ -4328,24 +4317,12 @@ function xaBeX64AvxAccsCleanP(accs: unknown, rmasks: unknown, accM: unknown): un
   }
 }
 
-/** Look up affine delta of IV register `r` in alist `ivs`, or nil. */
-// local
-function xaBeX64AvxIvDelta(r: unknown, ivs: unknown): unknown {
-  if ((ivs === null)) {
-    return null;
-  } else if ((head(head(ivs)) === r)) {
-    return tail(head(ivs));
-  } else {
-    return xaBeX64AvxIvDelta(r, tail(ivs));
-  }
-}
-
 /** Build a 4-lane `(iv-vec r o0 o1 o2 o3)` tuple from `u` (`1`, `2`, or `4`) affine nodes of IV `r`, or nil. */
 // local
 function xaBeX64AvxMakeIvKey(ts: unknown, u: unknown, affs: unknown, ivs: unknown): unknown {
   const a0 = al_vec_ref(affs, nth(0n, ts));
   const r = ((a0 === null) ? null : nth(0n, a0));
-  const d = ((r === null) ? null : xaBeX64AvxIvDelta(r, ivs));
+  const d = ((r === null) ? null : xaAirRaAlistGetInt(r, ivs));
   if ((d === null)) {
     return null;
   } else {
@@ -5332,7 +5309,7 @@ export function xaBeX64LfAnalyze(origRev: unknown, acc: unknown, entryLive: unkn
 /** Validate arity, register bounds, and imm8/lane bounds for 256-bit AVX2 integer & VEX.128 vmovq MIR opcodes 249..260. */
 export function xaBeX64ChkAvx2IntOk(op: unknown, ins: unknown): unknown {
   return (
-    al_truthy(xaProperListP(ins))
+    al_truthy(xaAsmProperListP(ins))
       ? (
         (xaListLen(ins) === (() => {
           switch (op) {
@@ -5657,16 +5634,6 @@ function xaBeX64StSlotsDeadP(ws: unknown, after: unknown, irAll: unknown, lh: un
   }
 }
 
-/** Copy length-`n` vector `v` into a fresh `vec`. */
-// local
-function xaBeX64AvxCopyVec(v: unknown, i: unknown, n: unknown, acc: unknown): unknown {
-  if ((i >= n)) {
-    return xaAirListToVec(reverse(acc));
-  } else {
-    return xaBeX64AvxCopyVec(v, al_wrap((i + 1n)), n, cons(al_vec_ref(v, i), acc));
-  }
-}
-
 /** Symbolically execute one body instruction for Mode 5; state `s` = `(vec env st def-m use-m base tagged loads mid-env senv wslots)`. */
 // local
 function xaBeX64StSymStep(ins: unknown, s: unknown, cnt: unknown): unknown {
@@ -5781,7 +5748,7 @@ function xaBeX64StSymStep(ins: unknown, s: unknown, cnt: unknown): unknown {
           nth(1n, bsp),
           isT,
           cons(cons((nth(1n, isp) + xaBeX64AvxImm4(ins)), head(n)), lds),
-          ((nl === 4n) ? xaBeX64AvxCopyVec(env, 0n, 16n, null) : menv),
+          ((nl === 4n) ? xaAirOptLSlSliceInsts(env, 0n, 16n, null) : menv),
           senv,
           wsl
         ];

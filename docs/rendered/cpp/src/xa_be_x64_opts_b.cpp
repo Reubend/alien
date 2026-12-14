@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 165 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 159 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1834,16 +1834,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Lookup remapped GPR id for `r` in `remap-m`, returning `r` when unmapped.
-[[nodiscard]] AlVal xa_be_x64_rcs_r(auto r, auto remap_m) {
-  const auto h = al_get(remap_m, r);
-  if (al_is_null(h)) {
-    return r;
-  } else {
-    return h;
-  }
-}
-
 /// Substitute all GPR operands of `ins` according to `remap-m` (returns `'drop` on self-move `(1 r r)`).
 [[nodiscard]] AlVal xa_be_x64_rcs_subst_ins(auto ins, auto remap_m) {
   const auto op = al_head(ins);
@@ -1974,8 +1964,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       }
       case int64_t{1}:
       {
-        const auto d = xa_be_x64_rcs_r(al_nth(int64_t{1}, ins), remap_m);
-        const auto s = xa_be_x64_rcs_r(al_nth(int64_t{2}, ins), remap_m);
+        const auto d = xa_air_ra_chk_cls(al_nth(int64_t{1}, ins), remap_m);
+        const auto s = xa_air_ra_chk_cls(al_nth(int64_t{2}, ins), remap_m);
         if (d == s) {
           return al_sym("drop");
         } else {
@@ -2000,7 +1990,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       case int64_t{207}:
       case int64_t{141}:
       {
-        return al_list(op, xa_be_x64_rcs_r(al_nth(int64_t{1}, ins), remap_m));
+        return al_list(op, xa_air_ra_chk_cls(al_nth(int64_t{1}, ins), remap_m));
       }
       case int64_t{4}:
       case int64_t{10}:
@@ -2023,14 +2013,22 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       case int64_t{137}:
       case int64_t{183}:
       {
-        return al_list(op, xa_be_x64_rcs_r(al_nth(int64_t{1}, ins), remap_m), al_nth(int64_t{2}, ins));
+        return al_list(
+          op,
+          xa_air_ra_chk_cls(al_nth(int64_t{1}, ins), remap_m),
+          al_nth(int64_t{2}, ins)
+        );
       }
       case int64_t{17}:
       case int64_t{71}:
       case int64_t{79}:
       case int64_t{92}:
       {
-        return al_list(op, al_nth(int64_t{1}, ins), xa_be_x64_rcs_r(al_nth(int64_t{2}, ins), remap_m));
+        return al_list(
+          op,
+          al_nth(int64_t{1}, ins),
+          xa_air_ra_chk_cls(al_nth(int64_t{2}, ins), remap_m)
+        );
       }
       case int64_t{22}:
       case int64_t{23}:
@@ -2052,8 +2050,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       {
         return al_list(
           op,
-          xa_be_x64_rcs_r(al_nth(int64_t{1}, ins), remap_m),
-          xa_be_x64_rcs_r(al_nth(int64_t{2}, ins), remap_m)
+          xa_air_ra_chk_cls(al_nth(int64_t{1}, ins), remap_m),
+          xa_air_ra_chk_cls(al_nth(int64_t{2}, ins), remap_m)
         );
       }
       case int64_t{2}:
@@ -2067,8 +2065,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       {
         return al_list(
           op,
-          xa_be_x64_rcs_r(al_nth(int64_t{1}, ins), remap_m),
-          xa_be_x64_rcs_r(al_nth(int64_t{2}, ins), remap_m),
+          xa_air_ra_chk_cls(al_nth(int64_t{1}, ins), remap_m),
+          xa_air_ra_chk_cls(al_nth(int64_t{2}, ins), remap_m),
           al_nth(int64_t{3}, ins)
         );
       }
@@ -2082,16 +2080,16 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       {
         return al_list(
           op,
-          xa_be_x64_rcs_r(al_nth(int64_t{1}, ins), remap_m),
+          xa_air_ra_chk_cls(al_nth(int64_t{1}, ins), remap_m),
           al_nth(int64_t{2}, ins),
-          xa_be_x64_rcs_r(al_nth(int64_t{3}, ins), remap_m)
+          xa_air_ra_chk_cls(al_nth(int64_t{3}, ins), remap_m)
         );
       }
       case int64_t{142}:
       {
         return al_list(
           int64_t{142},
-          xa_be_x64_rcs_r(al_nth(int64_t{1}, ins), remap_m),
+          xa_air_ra_chk_cls(al_nth(int64_t{1}, ins), remap_m),
           al_nth(int64_t{2}, ins),
           al_nth(int64_t{3}, ins)
         );
@@ -2101,8 +2099,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         return al_list(
           int64_t{76},
           al_nth(int64_t{1}, ins),
-          xa_be_x64_rcs_r(al_nth(int64_t{2}, ins), remap_m),
-          xa_be_x64_rcs_r(al_nth(int64_t{3}, ins), remap_m)
+          xa_air_ra_chk_cls(al_nth(int64_t{2}, ins), remap_m),
+          xa_air_ra_chk_cls(al_nth(int64_t{3}, ins), remap_m)
         );
       }
       case int64_t{140}:
@@ -2110,7 +2108,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         return al_list(
           int64_t{140},
           al_nth(int64_t{1}, ins),
-          xa_be_x64_rcs_r(al_nth(int64_t{2}, ins), remap_m)
+          xa_air_ra_chk_cls(al_nth(int64_t{2}, ins), remap_m)
         );
       }
       case int64_t{145}:
@@ -2118,17 +2116,17 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         return al_list(
           int64_t{145},
           al_nth(int64_t{1}, ins),
-          xa_be_x64_rcs_r(al_nth(int64_t{2}, ins), remap_m),
-          xa_be_x64_rcs_r(al_nth(int64_t{3}, ins), remap_m)
+          xa_air_ra_chk_cls(al_nth(int64_t{2}, ins), remap_m),
+          xa_air_ra_chk_cls(al_nth(int64_t{3}, ins), remap_m)
         );
       }
       case int64_t{148}:
       {
         return al_list(
           int64_t{148},
-          xa_be_x64_rcs_r(al_nth(int64_t{1}, ins), remap_m),
-          xa_be_x64_rcs_r(al_nth(int64_t{2}, ins), remap_m),
-          xa_be_x64_rcs_r(al_nth(int64_t{3}, ins), remap_m),
+          xa_air_ra_chk_cls(al_nth(int64_t{1}, ins), remap_m),
+          xa_air_ra_chk_cls(al_nth(int64_t{2}, ins), remap_m),
+          xa_air_ra_chk_cls(al_nth(int64_t{3}, ins), remap_m),
           al_nth(int64_t{4}, ins),
           al_nth(int64_t{5}, ins)
         );
@@ -2145,17 +2143,17 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         if (al_is_pair(t4)) {
           return al_list(
             op,
-            xa_be_x64_rcs_r(al_nth(int64_t{1}, ins), remap_m),
-            xa_be_x64_rcs_r(al_nth(int64_t{2}, ins), remap_m),
-            xa_be_x64_rcs_r(al_nth(int64_t{3}, ins), remap_m),
+            xa_air_ra_chk_cls(al_nth(int64_t{1}, ins), remap_m),
+            xa_air_ra_chk_cls(al_nth(int64_t{2}, ins), remap_m),
+            xa_air_ra_chk_cls(al_nth(int64_t{3}, ins), remap_m),
             al_head(t4)
           );
         } else {
           return al_list(
             op,
-            xa_be_x64_rcs_r(al_nth(int64_t{1}, ins), remap_m),
-            xa_be_x64_rcs_r(al_nth(int64_t{2}, ins), remap_m),
-            xa_be_x64_rcs_r(al_nth(int64_t{3}, ins), remap_m)
+            xa_air_ra_chk_cls(al_nth(int64_t{1}, ins), remap_m),
+            xa_air_ra_chk_cls(al_nth(int64_t{2}, ins), remap_m),
+            xa_air_ra_chk_cls(al_nth(int64_t{3}, ins), remap_m)
           );
         }
       }
@@ -2169,17 +2167,17 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         if (al_is_pair(t4)) {
           return al_list(
             op,
-            xa_be_x64_rcs_r(al_nth(int64_t{1}, ins), remap_m),
-            xa_be_x64_rcs_r(al_nth(int64_t{2}, ins), remap_m),
-            xa_be_x64_rcs_r(al_nth(int64_t{3}, ins), remap_m),
+            xa_air_ra_chk_cls(al_nth(int64_t{1}, ins), remap_m),
+            xa_air_ra_chk_cls(al_nth(int64_t{2}, ins), remap_m),
+            xa_air_ra_chk_cls(al_nth(int64_t{3}, ins), remap_m),
             al_head(t4)
           );
         } else {
           return al_list(
             op,
-            xa_be_x64_rcs_r(al_nth(int64_t{1}, ins), remap_m),
-            xa_be_x64_rcs_r(al_nth(int64_t{2}, ins), remap_m),
-            xa_be_x64_rcs_r(al_nth(int64_t{3}, ins), remap_m)
+            xa_air_ra_chk_cls(al_nth(int64_t{1}, ins), remap_m),
+            xa_air_ra_chk_cls(al_nth(int64_t{2}, ins), remap_m),
+            xa_air_ra_chk_cls(al_nth(int64_t{3}, ins), remap_m)
           );
         }
       }
@@ -2198,7 +2196,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         return al_list(
           op,
           al_nth(int64_t{1}, ins),
-          xa_be_x64_rcs_r(al_nth(int64_t{2}, ins), remap_m),
+          xa_air_ra_chk_cls(al_nth(int64_t{2}, ins), remap_m),
           al_nth(int64_t{3}, ins)
         );
       }
@@ -2208,8 +2206,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         return al_list(
           op,
           al_nth(int64_t{1}, ins),
-          xa_be_x64_rcs_r(al_nth(int64_t{2}, ins), remap_m),
-          xa_be_x64_rcs_r(al_nth(int64_t{3}, ins), remap_m),
+          xa_air_ra_chk_cls(al_nth(int64_t{2}, ins), remap_m),
+          xa_air_ra_chk_cls(al_nth(int64_t{3}, ins), remap_m),
           al_nth(int64_t{4}, ins),
           al_nth(int64_t{5}, ins)
         );
@@ -2219,8 +2217,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         return al_list(
           op,
           al_nth(int64_t{1}, ins),
-          xa_be_x64_rcs_r(al_nth(int64_t{2}, ins), remap_m),
-          xa_be_x64_rcs_r(al_nth(int64_t{3}, ins), remap_m),
+          xa_air_ra_chk_cls(al_nth(int64_t{2}, ins), remap_m),
+          xa_air_ra_chk_cls(al_nth(int64_t{3}, ins), remap_m),
           al_nth(int64_t{4}, ins),
           al_nth(int64_t{5}, ins),
           al_nth(int64_t{6}, ins)
@@ -2230,8 +2228,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       {
         return al_list(
           op,
-          xa_be_x64_rcs_r(al_nth(int64_t{1}, ins), remap_m),
-          xa_be_x64_rcs_r(al_nth(int64_t{2}, ins), remap_m),
+          xa_air_ra_chk_cls(al_nth(int64_t{1}, ins), remap_m),
+          xa_air_ra_chk_cls(al_nth(int64_t{2}, ins), remap_m),
           al_nth(int64_t{3}, ins),
           al_nth(int64_t{4}, ins),
           al_nth(int64_t{5}, ins),
@@ -2248,7 +2246,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       {
         return al_list(
           op,
-          xa_be_x64_rcs_r(al_nth(int64_t{1}, ins), remap_m),
+          xa_air_ra_chk_cls(al_nth(int64_t{1}, ins), remap_m),
           al_nth(int64_t{2}, ins),
           al_nth(int64_t{3}, ins)
         );
@@ -2257,9 +2255,9 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       {
         return al_list(
           int64_t{190},
-          xa_be_x64_rcs_r(al_nth(int64_t{1}, ins), remap_m),
-          xa_be_x64_rcs_r(al_nth(int64_t{2}, ins), remap_m),
-          xa_be_x64_rcs_r(al_nth(int64_t{3}, ins), remap_m),
+          xa_air_ra_chk_cls(al_nth(int64_t{1}, ins), remap_m),
+          xa_air_ra_chk_cls(al_nth(int64_t{2}, ins), remap_m),
+          xa_air_ra_chk_cls(al_nth(int64_t{3}, ins), remap_m),
           al_nth(int64_t{4}, ins),
           al_nth(int64_t{5}, ins)
         );
@@ -2761,19 +2759,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     (r == int64_t{15}));
 }
 
-/// True when `r` is a caller-saved GPR (`rax,rcx,rdx,rsi,rdi,r8,r9,r10`, never `rsp`/`rbp`/`r11`/`r12`/`r13`) safe as
-/// a sunk entry-copy source (none has low 3 bits == 4, so SIB substitution is always legal).
-[[nodiscard]] AlVal xa_be_x64_sw_caller_src_p(auto r) {
-  return ((r == int64_t{0}) ||
-    (r == int64_t{1}) ||
-    (r == int64_t{2}) ||
-    (r == int64_t{6}) ||
-    (r == int64_t{7}) ||
-    (r == int64_t{8}) ||
-    (r == int64_t{9}) ||
-    (r == int64_t{10}));
-}
-
 /// Verify every callee-saved GPR in `{3, 12, 13, 14, 15}` read by `rmask` has an active entry copy in `cs-copy-m`.
 [[nodiscard]] AlVal xa_be_x64_sw_cs_reads_ok_p(auto rmask, auto cs_copy_m) {
   return ((((rmask & int64_t{8}) == int64_t{0}) || al_has(cs_copy_m, int64_t{3})) &&
@@ -3140,7 +3125,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       }
     } else if ((op == int64_t{1}) &&
       al_truthy(xa_be_x64_sw_cs_reg_p(al_nth(int64_t{1}, ins))) &&
-      al_truthy(xa_be_x64_sw_caller_src_p(al_nth(int64_t{2}, ins))) &&
+      al_truthy(xa_be_x64_lv_caller_gpr_p(al_nth(int64_t{2}, ins))) &&
       (!(al_has(cs_copy_m, al_nth(int64_t{1}, ins)))) &&
       ((written & al_shl(int64_t{1}, al_nth(int64_t{2}, ins))) == int64_t{0})) {
       return xa_be_x64_sw_prefix_cands(
@@ -3153,7 +3138,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     } else if ((op == int64_t{3}) &&
       (al_nth(int64_t{1}, ins) == int64_t{5}) &&
       (al_nth(int64_t{2}, ins) < int64_t{-8}) &&
-      al_truthy(xa_be_x64_sw_caller_src_p(al_nth(int64_t{3}, ins))) &&
+      al_truthy(xa_be_x64_lv_caller_gpr_p(al_nth(int64_t{3}, ins))) &&
       ((written & al_shl(int64_t{1}, al_nth(int64_t{3}, ins))) == int64_t{0})) {
       return xa_be_x64_sw_prefix_cands(
         al_tail(xs),
@@ -3431,7 +3416,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       }
     } else if ((op == int64_t{1}) &&
       al_truthy(xa_be_x64_sw_cs_reg_p(al_nth(int64_t{1}, ins))) &&
-      al_truthy(xa_be_x64_sw_caller_src_p(al_nth(int64_t{2}, ins))) &&
+      al_truthy(xa_be_x64_lv_caller_gpr_p(al_nth(int64_t{2}, ins))) &&
       (!(al_has(cs_copy_m, al_nth(int64_t{1}, ins)))) &&
       ((written & al_shl(int64_t{1}, al_nth(int64_t{2}, ins))) == int64_t{0})) {
       return xa_be_x64_sw_scan_prefix(
@@ -3448,7 +3433,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     } else if ((op == int64_t{3}) &&
       (al_nth(int64_t{1}, ins) == int64_t{5}) &&
       (al_nth(int64_t{2}, ins) < int64_t{-8}) &&
-      al_truthy(xa_be_x64_sw_caller_src_p(al_nth(int64_t{3}, ins))) &&
+      al_truthy(xa_be_x64_lv_caller_gpr_p(al_nth(int64_t{3}, ins))) &&
       ((written & al_shl(int64_t{1}, al_nth(int64_t{3}, ins))) == int64_t{0})) {
       return xa_be_x64_sw_scan_prefix(
         r1,
@@ -3559,15 +3544,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     } else {
       return nullptr;
     }
-  }
-}
-
-/// Compute the 16-bit register bitmask for a list of hardware GPR ids.
-[[nodiscard]] AlVal xa_be_x64_sw_args_mask(auto rs, auto m) {
-  if (al_is_null(rs)) {
-    return m;
-  } else {
-    return xa_be_x64_sw_args_mask(al_tail(rs), (m | al_shl(int64_t{1}, al_head(rs))));
   }
 }
 
@@ -3885,7 +3861,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     const auto nt = xa_be_x64_fr_n_tot(fr);
     const auto ph = xa_be_x64_sw_pro_hdr(pro);
     if ((ka > int64_t{0}) &&
-      ((spill_m & (int64_t{65535} ^ xa_be_x64_sw_args_mask(sa, int64_t{0}))) == int64_t{0}) &&
+      ((spill_m & (int64_t{65535} ^ xa_air_ra_idx_list_mask(sa, int64_t{0}))) == int64_t{0}) &&
       (((ka == nt) && (ph == nt)) || ((ka < nt) && (ph >= int64_t{0}) && (ph < nt)))) {
       return sa;
     } else {
@@ -3897,7 +3873,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 }
 
 /// Drop redundant `(150 224 0)` clears from a mini-frame fast return whose SV callee already zeroed `gs:[224]`.
-// local
 [[nodiscard]] AlVal xa_be_x64_sw_drop_mvclr(auto xs, auto acc) {
   if (al_is_null(xs)) {
     return al_reverse(acc);
@@ -4056,7 +4031,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
                 cs_copy_m,
                 sv_m,
                 no_mv_rx_p,
-                xa_be_x64_sw_args_mask(save_args, int64_t{0})
+                xa_air_ra_idx_list_mask(save_args, int64_t{0})
               );
             } else {
               return nullptr;
@@ -4176,7 +4151,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     const auto op = al_head(ins);
     if ((op == int64_t{1}) &&
       al_truthy(xa_be_x64_sw_cs_reg_p(al_nth(int64_t{1}, ins))) &&
-      al_truthy(xa_be_x64_sw_caller_src_p(al_nth(int64_t{2}, ins))) &&
+      al_truthy(xa_be_x64_lv_caller_gpr_p(al_nth(int64_t{2}, ins))) &&
       (!(al_has(cs_m, al_nth(int64_t{1}, ins)))) &&
       ((forbid_wm & al_shl(int64_t{1}, al_nth(int64_t{2}, ins))) == int64_t{0})) {
       return xa_be_x64_sw_rl_peel_cs(
@@ -5229,28 +5204,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Collect all label definitions `(0 lbl)` in `xs` into map `m`.
-[[nodiscard]] AlVal xa_be_x64_ccw_collect_lbls(auto xs, auto m) {
-  if (al_is_null(xs)) {
-    return m;
-  } else {
-    const auto ins = al_head(xs);
-    return xa_be_x64_ccw_collect_lbls(
-      al_tail(xs),
-      al_if((al_head(ins) == int64_t{0}), [&]() { return al_put(m, al_nth(int64_t{1}, ins), true); }, [&]() { return m; })
-    );
-  }
-}
-
-/// Build a lookup map of callee-saved GPR ids present in `cs-offs`.
-[[nodiscard]] AlVal xa_be_x64_ccw_cs_set(auto cs_offs, auto m) {
-  if (al_is_null(cs_offs)) {
-    return m;
-  } else {
-    return xa_be_x64_ccw_cs_set(al_tail(cs_offs), al_put(m, al_head(al_head(cs_offs)), true));
-  }
-}
-
 /// Peel leading `(1 cs arg)` entry-parameter copies from `hot-body`, returning `(cons entry-copy-m rest)`.
 [[nodiscard]] AlVal xa_be_x64_ccw_peel_entry_copies(auto xs, auto cs_set, auto copy_m) {
   if (al_is_null(xs)) {
@@ -5855,7 +5808,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         (al_nth(int64_t{1}, ins) == int64_t{5}) &&
         al_has(raw_remap, al_nth(int64_t{2}, ins))) {
         const auto hr = al_get(raw_remap, al_nth(int64_t{2}, ins));
-        const auto sr = xa_be_x64_rcs_r(al_nth(int64_t{3}, ins), cs_remap);
+        const auto sr = xa_air_ra_chk_cls(al_nth(int64_t{3}, ins), cs_remap);
         return xa_be_x64_ccw_rw_hot(
           al_tail(xs),
           cs_offs,
@@ -5882,7 +5835,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       } else if ((op == int64_t{2}) &&
         (al_nth(int64_t{2}, ins) == int64_t{5}) &&
         al_has(raw_remap, al_nth(int64_t{3}, ins))) {
-        const auto dr = xa_be_x64_rcs_r(al_nth(int64_t{1}, ins), cs_remap);
+        const auto dr = xa_air_ra_chk_cls(al_nth(int64_t{1}, ins), cs_remap);
         const auto hr = al_get(raw_remap, al_nth(int64_t{3}, ins));
         if ((dr == int64_t{11}) &&
           al_is_pair(al_tail(xs)) &&
@@ -6687,12 +6640,12 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
               );
             }
           );
-          const auto cs_set = xa_be_x64_ccw_cs_set(cs_offs, AlMap{});
+          const auto cs_set = xa_air_opt_sb_add_ps(cs_offs, AlMap{});
           const auto ec = xa_be_x64_ccw_peel_entry_copies(hot_body, cs_set, AlMap{});
           const auto entry_copy_m = al_head(ec);
           const auto hot_after_ec = al_tail(ec);
-          const auto hot_lbls = xa_be_x64_ccw_collect_lbls(hot_body, AlMap{});
-          const auto cold_lbls = xa_be_x64_ccw_collect_lbls(cold_ir, AlMap{});
+          const auto hot_lbls = xa_be_x64_ovf_collect_defs(hot_body, AlMap{});
+          const auto cold_lbls = xa_be_x64_ovf_collect_defs(cold_ir, AlMap{});
           const auto hs = [&]() -> AlVal {
             if (al_truthy(extra_gc_ok)) {
               return xa_be_x64_ccw_scan_hot(
@@ -6859,16 +6812,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// True when GPR `r` is one of the five x86-64 callee-saved registers (rbx, r12..r15) in a `no-tc` function.
-// local
-[[nodiscard]] AlVal xa_be_x64_crf_cs_p(auto r) {
-  return ((r == int64_t{3}) ||
-    (r == int64_t{12}) ||
-    (r == int64_t{13}) ||
-    (r == int64_t{14}) ||
-    (r == int64_t{15}));
-}
-
 /// Match consecutive prologue callee-saved stores `(3 5 off r)` (distinct cs regs, off < -8); returns `(saves . rest)`.
 // local
 [[nodiscard]] AlVal xa_be_x64_crf_match_saves(auto xs, auto seen, auto acc) {
@@ -6877,7 +6820,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     (al_head(al_head(xs)) == int64_t{3}) &&
     (al_nth(int64_t{1}, al_head(xs)) == int64_t{5}) &&
     (al_nth(int64_t{2}, al_head(xs)) < int64_t{-8}) &&
-    al_truthy(xa_be_x64_crf_cs_p(al_nth(int64_t{3}, al_head(xs)))) &&
+    al_truthy(xa_be_x64_sw_cs_reg_p(al_nth(int64_t{3}, al_head(xs)))) &&
     (!(al_has(seen, al_nth(int64_t{3}, al_head(xs)))))) {
     const auto off = al_nth(int64_t{2}, al_head(xs));
     const auto r = al_nth(int64_t{3}, al_head(xs));
@@ -7338,7 +7281,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     }();
     if (kind == int64_t{2}) {
       return int64_t{61448};
-    } else if ((kind == int64_t{1}) && al_is_int(a) && al_truthy(xa_be_x64_crf_cs_p(a))) {
+    } else if ((kind == int64_t{1}) && al_is_int(a) && al_truthy(xa_be_x64_sw_cs_reg_p(a))) {
       return xa_be_x64_crf_args_cs_mask(
         al_tail(args),
         op,

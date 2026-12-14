@@ -1894,7 +1894,7 @@
       ((equal hn "if") (if (fx= argc 3) (list (cons (nth 1 args) sh) (cons (nth 2 args) sh)) nil))
       ((equal hn "cond") (xa-air-l-uniq-cond-arms args sh env st nil))
       ((equal hn "case") (if (fx>= argc 2) (xa-air-l-uniq-case-arms (cdr args) sh nil) nil))
-      ((equal hn "progn") (if (fx>= argc 1) (list (cons (xa-air-l-uniq-last args) sh)) nil))
+      ((equal hn "progn") (if (fx>= argc 1) (list (cons (xa-air-l-last-car args) sh)) nil))
       ((or (equal hn "let") (equal hn "let*")) (xa-air-l-uniq-let-arm args sh st))
       ((equal hn "mv-let") (xa-air-l-uniq-mvlet-arm args sh))
       ((equal hn "__xa_uniq")
@@ -1922,8 +1922,8 @@
   (cond
     ((not (and (pairp cls) (pairp (car cls)) (xa-air-proper-list-p (car cls)) (pairp (cdr (car cls))))) nil)
     ((pairp (cdr cls))
-     (xa-air-l-uniq-cond-arms (cdr cls) sh env st (cons (cons (xa-air-l-uniq-last (cdr (car cls))) sh) acc)))
-    ((xa-air-l-uniq-catch-all-p (car (car cls)) sh env st) (cons (cons (xa-air-l-uniq-last (cdr (car cls))) sh) acc))
+     (xa-air-l-uniq-cond-arms (cdr cls) sh env st (cons (cons (xa-air-l-last-car (cdr (car cls))) sh) acc)))
+    ((xa-air-l-uniq-catch-all-p (car (car cls)) sh env st) (cons (cons (xa-air-l-last-car (cdr (car cls))) sh) acc))
     (t nil)))
 
 ;; True for a `cond` test codegen (xa-air-l-is-cond-default-p) and the uniqueness checker both take as unconditional,
@@ -1937,15 +1937,15 @@
 (def xa-air-l-uniq-case-arms (cls sh acc)
   (cond
     ((not (and (pairp cls) (pairp (car cls)) (xa-air-proper-list-p (car cls)) (pairp (cdr (car cls))))) nil)
-    ((pairp (cdr cls)) (xa-air-l-uniq-case-arms (cdr cls) sh (cons (cons (xa-air-l-uniq-last (cdr (car cls))) sh) acc)))
-    ((xa-air-l-is-case-default-p (car (car cls))) (cons (cons (xa-air-l-uniq-last (cdr (car cls))) sh) acc))
+    ((pairp (cdr cls)) (xa-air-l-uniq-case-arms (cdr cls) sh (cons (cons (xa-air-l-last-car (cdr (car cls))) sh) acc)))
+    ((xa-air-l-is-case-default-p (car (car cls))) (cons (cons (xa-air-l-last-car (cdr (car cls))) sh) acc))
     (t nil)))
 
 ;; Body value of a walked `let`/`let*` as one arm whose shadow adds the binders, else nil for a malformed form.
 (def xa-air-l-uniq-let-arm (args sh st)
   (if (and (pairp args) (pairp (cdr args)) (xa-air-proper-list-p (car args)))
     (let ((sh2 (xa-air-l-uniq-let-shadow (car args) sh (xa-air-l-st-setqnames st))))
-      (if (eq sh2 'bad) nil (list (cons (xa-air-l-uniq-last (cdr args)) sh2))))
+      (if (eq sh2 'bad) nil (list (cons (xa-air-l-last-car (cdr args)) sh2))))
     nil))
 
 ;; Last body form of a walked `mv-let` as one arm whose shadow adds its binders as plain names (the uniqueness checker
@@ -1953,7 +1953,7 @@
 (def xa-air-l-uniq-mvlet-arm (args sh)
   (if (and (pairp args) (pairp (cdr args)) (pairp (cdr (cdr args))) (xa-air-proper-list-p (car args)))
     (let ((sh2 (xa-air-l-uniq-plain-shadow (car args) sh)))
-      (if (eq sh2 'bad) nil (list (cons (xa-air-l-uniq-last (cdr (cdr args))) sh2))))
+      (if (eq sh2 'bad) nil (list (cons (xa-air-l-last-car (cdr (cdr args))) sh2))))
     nil))
 
 ;; Shadow map extended with symbol binders that own nothing (""), or `'bad` for a non-symbol binder.
@@ -1983,10 +1983,6 @@
            (pairp (cdr rhs)) (pairp (cdr (cdr rhs))) (stringp (nth 1 rhs)) (not (xa-cc-borrow-read-p (nth 2 rhs))))
     (nth 1 rhs)
     ""))
-
-;; Last element of a non-empty proper list.
-(def xa-air-l-uniq-last (xs)
-  (if (pairp (cdr xs)) (xa-air-l-uniq-last (cdr xs)) (car xs)))
 
 ;; Lower constant-index `__xa_raw_{f64,i64}_ref`: check tag/subtag via `h.is`, refine to the exact raw-struct kind
 ;; after the subtag check, verify header size, load and box the raw field (with overflow-to-bignum for i64), or
@@ -2653,10 +2649,6 @@
          (st3 (xa-air-l-close-blk sw-term (nth 2 slb))))
     (xa-air-l-symcase-emit-slot-blks sblks subj miss-b st3)))
 
-;; Wrap each `(key . arm-idx)` pair into a singleton sorted run for bottom-up tail-recursive merge sort.
-(def xa-air-l-case-fx-runs (xs acc)
-  (if (null xs) (reverse acc) (xa-air-l-case-fx-runs (cdr xs) (cons (list (car xs)) acc))))
-
 ;; Merge two sorted lists of `(key . arm-idx)` pairs by ascending fixnum key.
 (def xa-air-l-case-fx-merge (a b acc)
   (cond
@@ -2749,7 +2741,7 @@
                         (cons (list 'var (car kr)) (xa-append-fast sw-arms (list (list 'blk-ref def-b margs))))
                         nil nil)))
         (xa-air-l-close-blk sw-term (cdr kr)))
-      (let* ((sorted (xa-air-l-case-fx-sort-loop (xa-air-l-case-fx-runs fx-items nil)))
+      (let* ((sorted (xa-air-l-case-fx-sort-loop (xa-macho-wrap-runs fx-items nil)))
              (arr (xa-air-list-to-vec sorted)))
         (xa-air-l-case-fx-emit-bst (list (list int-b 0 fx-cnt t)) arr (car kr) ab-map def-b (cdr kr))))))
 

@@ -549,7 +549,7 @@
         (xa-be-a64-collect-udata-lbls (cdr udata) m)))))
 
 ;; True when AArch64 runtime `.data` label `nm` must be retained for `live-lbls`.
-(def- xa-be-a64-rt-data-keep-lbl-p (nm live-lbls)
+(def xa-be-a64-rt-data-keep-lbl-p (nm live-lbls)
   (or (xa-sb-has-p nm live-lbls)
       (xa-rt-bss-buffer-p nm)
       (equal nm "rt_jit_symtab")
@@ -619,18 +619,12 @@
            (seen1 (if emit-p (xa-sb-put orig t seen) seen)))
       (xa-be-a64-standalone-jit-stubs-live (cdr alts) fns ref-m seen1 next))))
 
-;; Insert a chunk's string symbol definitions into a defined-label lookup set.
-(def xa-be-a64-collect-sdefs-into (sdefs tbl)
-  (if (null sdefs)
-    tbl
-    (xa-be-a64-collect-sdefs-into (cdr sdefs) (put tbl (car (car sdefs)) t))))
-
 ;; Gather all string symbol definitions across a list of packed code chunks.
 (def xa-be-a64-collect-chunks-lbls (chunks tbl)
   (if (null chunks)
     tbl
     (xa-be-a64-collect-chunks-lbls (cdr chunks)
-      (xa-be-a64-collect-sdefs-into (nth 3 (car chunks)) tbl))))
+      (xa-air-opt-sb-add-ps (nth 3 (car chunks)) tbl))))
 
 ;; Route original ABI entries to retained standalone alternatives using O(1) membership map `names-m` and `ref-m`.
 (def- xa-be-a64-standalone-jit-stubs-live-m (alts names-m ref-m seen acc)
@@ -667,15 +661,8 @@
          (alts (xa-append-fast (xa-air-rt-standalone-jit-alts) (xa-air-rt-zero-stub-alts))))
     (xa-be-a64-standalone-jit-stubs-live-m alts names-m ref-m (map) s2)))
 
-;; Filter label list `ks` to those registered in builtin closure table `bclo-tbl`.
-(def- xa-be-a64-bclo-filter (ks bclo-tbl acc)
-  (if (null ks)
-    acc
-    (xa-be-a64-bclo-filter (cdr ks) bclo-tbl
-      (if (xa-sb-has-p (car ks) bclo-tbl) (cons (car ks) acc) acc))))
-
 ;; Insert each builtin closure's target function label from `bclo-refs` via `bclo-tbl` into label map `m`.
-(def- xa-be-a64-add-bclo-flbls (bclo-refs bclo-tbl m)
+(def xa-be-a64-add-bclo-flbls (bclo-refs bclo-tbl m)
   (if (null bclo-refs)
     m
     (let ((ent (xa-sb-get-val (car bclo-refs) bclo-tbl)))
@@ -689,7 +676,7 @@
          (rt-mod (if raw-p nil (car rt-pr)))
          (rt-fn-lbl-map (if raw-p (nth 3 rt-pr) (cdr rt-pr)))
          (rt-mod-data (if raw-p (car rt-pr) (xa-air-mod-data rt-mod)))
-         (rt-dm (xa-be-a64-build-data-map-loop rt-mod-data (map)))
+         (rt-dm (xa-be-x64-build-data-map-loop rt-mod-data (map)))
          (cmod0p (xa-air-preintern-data-loop rt-mod-data cmod0c))
          (rt-res (if raw-p
                    (xa-be-a64-compile-full-rt-packed (nth 1 rt-pr) (nth 2 rt-pr) rt-fn-lbl-map rt-dm cmod0p)
@@ -716,7 +703,7 @@
                         (uses-jit-p (map-keys bclo-tbl))
                         (raw-p
                          (xa-be-a64-merge-bclos bclo-refs0
-                           (xa-be-a64-merge-bclos (xa-be-a64-bclo-filter (map-keys rt-refs0) bclo-tbl nil)
+                           (xa-be-a64-merge-bclos (xa-air-l-cwh-only-dm (map-keys rt-refs0) bclo-tbl nil)
                              (xa-air-rt-bclo-refs-from-fn-lists nil rt-mod-data modf bclo-tbl))))
                         (t
                          (xa-be-a64-merge-bclos (xa-be-a64-merge-bclos bclo-refs0 (xa-air-rt-collect-bclo-refs rt-mod cmod0c))
@@ -758,7 +745,7 @@
          (jit-syms (if uses-jit-p
                      (let* ((rt-data0 (xa-be-a64-rt-data-for-opts bclo-refs-f nil))
                             (def-lbls (->> (put (map) "xa_bss_base" t)
-                                        (xa-be-a64-collect-sdefs-into (nth 3 pfx-chunk))
+                                        (xa-air-opt-sb-add-ps (nth 3 pfx-chunk))
                                         (xa-be-a64-collect-chunks-lbls rt-chunks)
                                         (xa-be-a64-collect-lbls-into rt-data0))))
                        (xa-air-rt-filter-defined-syms (xa-air-rt-jit-syms-from rt-fn-lbl-map) def-lbls nil))
@@ -885,7 +872,7 @@
              (hmod0 (if (xa-air-err-p lr) (error (cdr lr)) (cdr lr)))
              (hmod (xa-obj-add-fn-attr-mod hmod0 "tgt-a64"))
              (mod-data (xa-air-mod-data hmod))
-             (data-map (xa-be-a64-build-data-map-loop mod-data (map)))
+             (data-map (xa-be-x64-build-data-map-loop mod-data (map)))
              (o0-p (eq prof 'o0))
              (prof-real (if o0-p nil prof))
              (no-inl (or o0-p (not (null prof-real)) (not (null (xa-cmod-trace-fn cmod0)))))
@@ -946,13 +933,6 @@
 ;;; ============================================================================
 ;;; 9b. AArch64 In-Process W^X JIT & XAO1 Emitters
 ;;; ============================================================================
-
-;; Build a fast lookup map from host runtime symbol names to absolute 64-bit addresses for JIT linking.
-(def xa-be-a64-jit-ext-tbl (symalist tbl)
-  (if (null symalist)
-    tbl
-    (let ((ent (car symalist)))
-      (xa-be-a64-jit-ext-tbl (cdr symalist) (put tbl (car ent) (cdr ent))))))
 
 ;; Look up an external host runtime symbol address in `ext-tbl`, erroring if unresolved.
 (def xa-be-a64-jit-lookup-ext (sym ext-tbl)
@@ -1074,7 +1054,7 @@
 ;; and every inlined `h.const` load the same `eq`-identical object; `pair`/`map` data get one per reference.
 (def xa-be-a64-data-quote (kind lbl payload cm)
   (if (or (equal kind "vec")
-          (and (equal kind "f64") (f64p payload) (null (xa-be-a64-float-special-bits (f64->str payload)))))
+          (and (equal kind "f64") (f64p payload) (null (xa-be-x64-float-special-bits (f64->str payload)))))
     (let ((hit (xa-cmod-quote-lbl-get lbl payload cm)))
       (if (null hit) (xa-cmod-add-quote-lbl lbl payload (xa-be-a64-norm-qval payload) cm) (cons hit cm)))
     (xa-cmod-add-quote (xa-be-a64-norm-qval payload) cm)))
@@ -1086,7 +1066,7 @@
          (lr (xa-air-l-lower-mod-cmod-opts cmod0 top-fn (list "jit" t nil)))
          (hmod (if (xa-air-err-p lr) (error (cdr lr)) (cdr lr)))
          (mod-data (xa-air-mod-data hmod))
-         (data-map (xa-be-a64-build-data-map-loop mod-data (map)))
+         (data-map (xa-be-x64-build-data-map-loop mod-data (map)))
          (sb (xa-cmod-sandbox-p cmod0))
          (lmod (if sb (xa-air-opt-verify-hmod t hmod) (xa-air-opt-compile-hmod nil hmod)))
          (lfuncs (xa-air-mod-funcs lmod))
@@ -1113,9 +1093,9 @@
          (ipr (xa-be-a64-init-program-ir-as "xa_init_program" nil cmod0c top-fn fn-lbl-map))
          (modf (car ipr))
          (init-ir (cdr ipr))
-         (code-forms (reverse (xa-be-a64-flatten-irs top-irs (xa-rev-prepend init-ir (xa-be-a64-flatten-irs u-irs nil)))))
+         (code-forms (reverse (xa-air-rt-pal-concat-rev top-irs (xa-rev-prepend init-ir (xa-air-rt-pal-concat-rev u-irs nil)))))
          (udata (xa-be-a64-x86data-to-a64-loop (xa-build-user-data modf) nil))
-         (ext-tbl (xa-be-a64-jit-ext-tbl symalist (map))))
+         (ext-tbl (xa-o2-fwd-alist-to-map symalist (map))))
     (xa-be-a64-emit-jit code-forms udata ext-tbl jitvbase)))
 
 ;; Compile raw Alien AST forms (with macro/std expansion and type inference) into an in-process AArch64 JIT image.

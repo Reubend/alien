@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 166 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 164 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -3864,7 +3864,6 @@ function xaBeX64PostPeepRaw(ir) {
 }
 
 /** True when no block in `blks` forwards multi-value returns via tailcall or `h.catch-ret`. */
-// local
 function xaBeX64NoMvFwdBlksP(blks, i, n) {
   if ((i >= n)) {
     return true;
@@ -5025,16 +5024,6 @@ function xaBeX64AvxAllocMap(ks, nxt, m) {
   }
 }
 
-/** Extract IV register numbers from `ivs` alist. */
-// local
-function xaBeX64AvxIvRegs(ivs, acc) {
-  if ((ivs === null)) {
-    return reverse(acc);
-  } else {
-    return xaBeX64AvxIvRegs(tail(ivs), cons(head(head(ivs)), acc));
-  }
-}
-
 /**
  * Assign pinned YMM registers (starting at `ymm2`, keeping `ymm0`/`ymm1` always free) for `nv` (`1` or `2`) 4-lane groups.
  * Returns a 10-slot vec: `0:inv-ys 1:mhi-m 2:ones-y 3:zero-y 4:delta-m 5:iv0 6:iv1 7:acc0 8:acc1 9:free`.
@@ -5056,7 +5045,7 @@ function xaBeX64AvxAllocPins(plan, info, nv) {
   const n1 = (al_truthy(onesP) ? al_wrap((n0 + 1n)) : n0);
   const zeroY = (al_truthy(zeroP) ? n1 : -1n);
   const n2 = (al_truthy(zeroP) ? al_wrap((n1 + 1n)) : n1);
-  const rd = xaBeX64AvxAllocMap(xaBeX64AvxIvRegs(ivs, null), n2, new Map());
+  const rd = xaBeX64AvxAllocMap(xaAirWproofTermIdxs(ivs, null), n2, new Map());
   const ri0 = xaBeX64AvxAllocSeq(ivVecs, nth(1n, rd), null);
   const ri1 = ((nv === 2n) ? xaBeX64AvxAllocSeq(ivVecs, nth(1n, ri0), null) : [null, nth(1n, ri0)]);
   const ra0 = xaBeX64AvxAllocSeq(accRoots, nth(1n, ri1), null);
@@ -5944,16 +5933,6 @@ function xaBeX64AvxCountIvNodes(tdag, i, n, acc) {
   }
 }
 
-/** Compute bitmask of all GPRs in list `rs`. */
-// local
-function xaBeX64AvxRegListMask(rs, m) {
-  if ((rs === null)) {
-    return m;
-  } else {
-    return xaBeX64AvxRegListMask(tail(rs), (m | al_wrap((1n << (head(rs) & 63n)))));
-  }
-}
-
 /**
  * Emit a pair of zero-mov Mode-1 scalar lanes `(r0, stp0)` and `(r1, stp1)`; when `a1 < 0` and both results land in
  * `r0`/`r1`, tree-fold `(r1 rop r0)` then `(a0 rop r1)` to halve the `a0` dependency chain with zero extra GPRs/insns.
@@ -6073,7 +6052,7 @@ function xaBeX64AvxTryHybPp(lHdr, latch, plan, info, origRev, freeGs, forbidSt, 
       const st12 = nth(3n, freeGs);
       const restGs = tail(tail(tail(tail(freeGs))));
       const needSt = al_wrap((3n - xaListLen(restGs)));
-      const fb = (forbidSt | xaBeX64AvxRegListMask(freeGs, 0n));
+      const fb = (forbidSt | xaAirRaIdxListMask(freeGs, 0n));
       const sr = (
         (needSt > 0n)
           ? xaBeX64AvxStashGprs([7n, 8n, 9n, 10n, 11n, 0n, 1n, 2n, 6n], fb, al_vec_ref(pins, 9n), needSt, null)
@@ -6081,7 +6060,7 @@ function xaBeX64AvxTryHybPp(lHdr, latch, plan, info, origRev, freeGs, forbidSt, 
       );
       const stashes = nth(0n, sr);
       const fys = nth(1n, sr);
-      const pool = xaAppendFast(restGs, xaBeX64AvxIvRegs(stashes, null));
+      const pool = xaAppendFast(restGs, xaAirWproofTermIdxs(stashes, null));
       if ((xaListLen(pool) < 2n)) {
         return null;
       } else {
@@ -6215,7 +6194,7 @@ function xaBeX64AvxTryHybHeavyNv(lHdr, latch, plan, info, origRev, freeGs, forbi
       const st2 = nth(1n, freeGs);
       const restGs = tail(tail(freeGs));
       const needSt = al_wrap((4n - xaListLen(restGs)));
-      const fb = (forbidSt | xaBeX64AvxRegListMask(freeGs, 0n));
+      const fb = (forbidSt | xaAirRaIdxListMask(freeGs, 0n));
       const sr = (
         (needSt > 0n)
           ? xaBeX64AvxStashGprs([10n, 8n, 9n, 11n, 0n, 1n, 2n, 6n, 7n], fb, al_vec_ref(pins, 9n), needSt, null)
@@ -6223,7 +6202,7 @@ function xaBeX64AvxTryHybHeavyNv(lHdr, latch, plan, info, origRev, freeGs, forbi
       );
       const stashes = nth(0n, sr);
       const fys = nth(1n, sr);
-      const pool = xaAppendFast(restGs, xaBeX64AvxIvRegs(stashes, null));
+      const pool = xaAppendFast(restGs, xaAirWproofTermIdxs(stashes, null));
       if ((xaListLen(pool) < 3n)) {
         return null;
       } else {
@@ -6969,7 +6948,7 @@ function xaBeX64StBuild(lh, st, entryLive, exitLive, origRev, cmod) {
   const mode = nth(11n, st);
   const invRm = nth(12n, st);
   const pureP = al_eq(head(mode), sym("pure"));
-  const vM = xaBeX64AvxRegListMask(vs, 0n);
+  const vM = xaAirRaIdxListMask(vs, 0n);
   const limR = (al_eq(kind, sym("jl-r")) ? lim : (al_eq(kind, sym("jl-m")) ? tail(lim) : -1n));
   const ciM = (((copyR >= 0n) ? al_wrap((1n << (copyR & 63n))) : 0n) | ((idxR >= 0n) ? al_wrap((1n << (idxR & 63n))) : 0n));
   const coreM = (48n | (al_wrap((1n << (base & 63n))) | (al_wrap((1n << (cnt & 63n))) | (vM | (invRm | (al_eq(kind, sym("jl-r")) ? al_wrap((1n << (lim & 63n))) : 0n))))));

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 61 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 60 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -299,12 +299,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   else return AlVal(xs);
 }
 
-/// Append 4 little-endian bytes of unsigned 32-bit word w onto reversed accumulator acc.
-// local
-[[nodiscard]] AlVal xa_air_rt_w1r5_push_u32(auto w, auto acc) {
-  return al_cons((al_shr(w, int64_t{24}) & int64_t{255}), al_cons((al_shr(w, int64_t{16}) & int64_t{255}), al_cons((al_shr(w, int64_t{8}) & int64_t{255}), al_cons((w & int64_t{255}), acc))));
-}
-
 /// Map natural 8x8 index (0..63) to JPEG zigzag index (0..63) for the read-only FDCT table.
 // local
 [[nodiscard]] AlVal xa_air_rt_w1r5_n2z_one(auto nat) {
@@ -350,7 +344,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
     return xa_air_rt_w1r5_n2z_loop(int64_t{0}, acc);
   } else {
     const auto r = al_if((q == int64_t{0}), [&]() { return int64_t{0}; }, [&]() { return al_div(al_fx_add(int64_t{16777215}, q), q); });
-    return xa_air_rt_w1r5_qrecip_loop(al_fx_add(q, int64_t{1}), xa_air_rt_w1r5_push_u32(r, acc));
+    return xa_air_rt_w1r5_qrecip_loop(al_fx_add(q, int64_t{1}), xa_macho_push_u32(r, acc));
   }
 }
 

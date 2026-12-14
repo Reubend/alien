@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 179 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 178 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -2759,17 +2759,9 @@ def xa_be_leaf_rw_r5u64_guards(ref, ws, acc):
         g = xa_be_leaf_rw_int_guard(ref, head(ws))
         return xa_be_leaf_rw_r5u64_guards(ref, tail(ws), (
             cons(g, acc)
-            if (al_truthy(g) and (not al_truthy(xa_be_leaf_rw_r5u64_guard_has_p(acc, nth(0, g)))))
+            if (al_truthy(g) and (not al_truthy(xa_air_attr_has_key_p(acc, nth(0, g)))))
             else acc
         ))
-
-def xa_be_leaf_rw_r5u64_guard_has_p(gs, hn):
-    if (gs is None):
-        return None
-    elif al_equal(nth(0, head(gs)), hn):
-        return True
-    else:
-        return xa_be_leaf_rw_r5u64_guard_has_p(tail(gs), hn)
 
 def xa_be_leaf_rw_r5u64_lt0s(ref, v, ns):
     if (ns is None):

@@ -434,9 +434,9 @@ def xa_dwa_cs_mark(evs, p, acc):
     if (evs is None):
         return reverse(cons(cons(p, xa_dwc_pk(4, 21, 0)), acc))
     elif al_num_eq(head(head(evs)), p):
-        return xa_dwc_rev_onto(cons(cons(p, xa_dwc_pk(4, 21, 0)), acc), tail(evs))
+        return xa_obj_wasm_bs(cons(cons(p, xa_dwc_pk(4, 21, 0)), acc), tail(evs))
     elif (head(head(evs)) > p):
-        return xa_dwc_rev_onto(cons(cons(p, xa_dwc_pk(4, 21, 0)), acc), evs)
+        return xa_obj_wasm_bs(cons(cons(p, xa_dwc_pk(4, 21, 0)), acc), evs)
     else:
         return xa_dwa_cs_mark(tail(evs), p, cons(head(evs), acc))
 

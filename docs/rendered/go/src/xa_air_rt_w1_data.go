@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 64 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 63 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -788,23 +788,12 @@ func xaAirRtW1dSha256BlockRoutine() any {
 	}
 }
 
-// Stage-0 tail-recursive membership test used when constructing static 256-byte lookup tables.
-func xaAirRtW1dInListP(x any, xs any) any {
-	if (xs == nil) {
-		return nil
-	} else if alEqual(x, alHead(xs)) {
-		return true
-	} else {
-		return xaAirRtW1dInListP(x, alTail(xs))
-	}
-}
-
 // Builds a 256-byte 0/1 classification LUT (whitespace or S-exp delimiters) in reverse countdown order.
 func xaAirRtW1dLut256Rev(i any, vals any, acc any) any {
 	if (i < 0) {
 		return acc
 	} else {
-		v := func() any { if alTruthy(xaAirRtW1dInListP(i, vals)) { return 1 }; return 0 }()
+		v := func() any { if alTruthy(xaAirDualStrMemP(i, vals)) { return 1 }; return 0 }()
 		return xaAirRtW1dLut256Rev((i - 1), vals, alCons(v, acc))
 	}
 }
@@ -3914,7 +3903,7 @@ func xaAirRtW1dShareX64Arms(names any, forms any, acc any) any {
 		return xaAirRtW1dShareX64Arms(
 			names,
 			alTail(forms),
-			alCons(func() any { if alTruthy(xaAirRtW1dInListP(nth(1, f), names)) { return xaAirRtW1dAddA64Arm(f) }; return f }(), acc),
+			alCons(func() any { if alTruthy(xaAirDualStrMemP(nth(1, f), names)) { return xaAirRtW1dAddA64Arm(f) }; return f }(), acc),
 		)
 	}
 }

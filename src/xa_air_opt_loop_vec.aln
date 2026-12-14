@@ -93,11 +93,6 @@
     ((fx= x (car xs)) t)
     (t (xa-air-opt-lv-mem-i64-p x (cdr xs)))))
 
-;; Replaces element at index `idx` of list `xs` with `val`.
-(def xa-air-opt-lv-set-nth (xs (idx i64) val (k i64) acc)
-  (if (null xs) (reverse acc)
-    (xa-air-opt-lv-set-nth (cdr xs) idx val (fx+ k 1) (cons (if (fx= k idx) val (car xs)) acc))))
-
 ;; True when `op` is a pure integer/unsigned/float comparison producing `b1`.
 (def xa-air-opt-lv-cmp-op-p (op)
   (or (equal op "l.eq") (equal op "l.ne") (equal op "l.lt") (equal op "l.le")
@@ -140,8 +135,8 @@
   (let* ((hps (xa-air-blk-params (vec-ref (vec-ref fx 0) (vec-ref lp 0))))
          (vn (xa-air-opt-loop-fresh-blk (vec-ref lp 5) "_vec" 0 (vec-ref fx 1) taken))
          (r (xa-air-opt-loop-name-vals hps fx (map) (put taken vn t)))
-         (vps (xa-air-opt-loop-ren-params hps (car r) nil)) (hvars (xa-air-opt-loop-param-vars vps nil))
-         (evars (xa-air-opt-loop-param-vars extra-ps nil)) (ms0 (xa-air-opt-loop-ms (cdr r)))
+         (vps (xa-air-opt-loop-ren-params hps (car r) nil)) (hvars (xa-air-sroa-param-vars vps nil))
+         (evars (xa-air-sroa-param-vars extra-ps nil)) (ms0 (xa-air-opt-loop-ms (cdr r)))
          (ivop (nth (vec-ref iv 0) hvars))
          (xv (if (vec-ref iv 2) (xa-air-opt-loop-emit ms0 "lv_vx" "i64" "l.val.bits" (list ivop) fx) (cons ivop ms0)))
          (cv (xa-air-opt-loop-emit (cdr xv) "lv_vc" "b1" "l.le" (list (car xv) lim-v) fx))
@@ -436,7 +431,7 @@
              (vh (xa-air-opt-lv-mk-vhdr lp iv fx (vec-ref pr 1) nil vb-nm nil (put (vec-ref (cdr all) 1) vb-nm t)))
              (vbody (xa-air-opt-lv-beq-body vb-nm (nth 1 vh) (nth 2 vh) (nth 4 vh) (car msrc) (car vt) iv spec fx
                       (nth 5 vh)))
-             (dps (xa-air-opt-loop-param-vars (vec-ref dk 1) nil))
+             (dps (xa-air-sroa-param-vars (vec-ref dk 1) nil))
              (dterm (xa-air-mk-term "br" (list (car all) (list 'blk-ref (nth 1 vh) dps) (list 'blk-ref (vec-ref lp 5) dps))
                       nil nil))
              (dblk (xa-air-opt-loop-disp-blk dk (cdr all) dterm)))
@@ -462,8 +457,8 @@
                  (xa-air-opt-loop-emit (cdr as) "lv_af" "val" "l.fix.word" (list (car as)) fx))
                (xa-air-opt-loop-emit (cdr pc) "lv_as" "i64" "l.add" (list av (car pc)) fx)))
          (in (xa-air-opt-lv-step-iv xv iv 16 (cdr an) fx))
-         (args1 (xa-air-opt-lv-set-nth hvars (vec-ref iv 0) (car in) 0 nil))
-         (args2 (xa-air-opt-lv-set-nth args1 aidx (car an) 0 nil)))
+         (args1 (xa-air-opt-l-fmm-put hvars (vec-ref iv 0) (car in) 0 nil))
+         (args2 (xa-air-opt-l-fmm-put args1 aidx (car an) 0 nil)))
     (xa-air-mk-blk -1 vb-nm nil (xa-air-list-to-vec (reverse (vec-ref (cdr in) 0)))
       (xa-air-opt-loop-jump (list 'blk-ref vh-nm args2)) nil)))
 
@@ -669,7 +664,7 @@
              (vh (xa-air-opt-lv-mk-vhdr lp iv fx (vec-ref pr 1) eps vb-nm ve-nm tk1))
              (vbody (xa-air-opt-lv-i64-red-body vb-nm (nth 1 vh) (nth 2 vh) (nth 3 vh) (nth 4 vh) (car msrc) (car vb)
                       iv spec fx (nth 5 vh)))
-             (dps (xa-air-opt-loop-param-vars (vec-ref dk 1) nil))
+             (dps (xa-air-sroa-param-vars (vec-ref dk 1) nil))
              (vexit (xa-air-opt-lv-i64-red-exit ve-nm lp (nth 2 vh) (nth 3 vh) dps iv spec fx (cdr vbody)))
              (init-e (if chk61 (list (car vid) (car vz)) (list (car vid))))
              (dterm (xa-air-mk-term "br"
@@ -694,7 +689,7 @@
                   (xa-air-opt-loop-emit (cdr bt) "lv_vo" (list 'vec "i64" 2) "v.or" (list (nth 1 evars) (car bt)) fx))
                 (cons nil (cdr va2))))
          (in (xa-air-opt-lv-step-iv xv iv 2 (cdr vo2) fx))
-         (args1 (xa-air-opt-lv-set-nth hvars (vec-ref iv 0) (car in) 0 nil))
+         (args1 (xa-air-opt-l-fmm-put hvars (vec-ref iv 0) (car in) 0 nil))
          (eargs (if (vec-ref spec 4) (list (car va2) (car vo2)) (list (car va2))))
          (blk (xa-air-mk-blk -1 vb-nm nil (xa-air-list-to-vec (reverse (vec-ref (cdr in) 0)))
                 (xa-air-opt-loop-jump (list 'blk-ref vh-nm (append args1 eargs))) nil)))
@@ -704,7 +699,7 @@
 (def xa-air-opt-lv-i64-red-exit (ve-nm lp hvars evars dps iv spec fx taken)
   (let* ((hps (xa-air-blk-params (vec-ref (vec-ref fx 0) (vec-ref lp 0))))
          (r (xa-air-opt-loop-name-vals hps fx (map) taken)) (eps0 (xa-air-opt-loop-ren-params hps (car r) nil))
-         (hvs (xa-air-opt-loop-param-vars eps0 nil))
+         (hvs (xa-air-sroa-param-vars eps0 nil))
          (va-n (xa-air-opt-licm-fresh "lv_ea" "_" 0 (vec-ref fx 2) (cdr r))) (tk1 (put (cdr r) va-n t))
          (vo-n (if (vec-ref spec 4) (xa-air-opt-licm-fresh "lv_eo" "_" 0 (vec-ref fx 2) tk1) nil))
          (tk2 (if (vec-ref spec 4) (put tk1 vo-n t) tk1))
@@ -721,7 +716,7 @@
                         (ac (xa-air-opt-loop-emit (cdr ab) "lv_ac" "i64" rop (list (car ab) (car r8)) fx)))
                    (xa-air-opt-loop-emit (cdr ac) "lv_af" "val" "l.fix.word" (list (car ac)) fx))
                  (xa-air-opt-loop-emit (cdr rd) "lv_ac" "i64" rop (list av (car rd)) fx)))
-         (rem-args (xa-air-opt-lv-set-nth hvs aidx (car comb) 0 nil)))
+         (rem-args (xa-air-opt-l-fmm-put hvs aidx (car comb) 0 nil)))
     (if (not (vec-ref spec 4))
       (xa-air-mk-blk -1 ve-nm (append eps0 epx) (xa-air-list-to-vec (reverse (vec-ref (cdr comb) 0)))
         (xa-air-opt-loop-jump (list 'blk-ref (vec-ref lp 5) rem-args)) nil)
@@ -1152,15 +1147,11 @@
   (cond
     ((eq (car expr) 'axpy) (list (nth 1 expr) (nth 2 expr)))
     ((eq (car expr) 'fused) (xa-air-opt-lv-fused-bases (nth 2 expr) nil))
-    ((eq (car expr) 'mmt) (xa-air-opt-lv-mmt-bases (xa-air-opt-lv-mmt-leaves (nth 1 expr) 'vec nil) nil))
+    ((eq (car expr) 'mmt) (xa-air-ipa-fwd-names (xa-air-opt-lv-mmt-leaves (nth 1 expr) 'vec nil) nil))
     (t
      (let ((l0 (nth 2 expr)) (l1 (nth 3 expr)))
        (append (if (eq (car l0) 'vec) (list (nth 1 l0)) nil)
                (if (eq (car l1) 'vec) (list (nth 1 l1)) nil))))))
-
-;; Base operands of `('vec base)` leaves vs (in reverse leaf order), prepended to acc so the result is in leaf order.
-(def xa-air-opt-lv-mmt-bases (vs acc)
-  (if (null vs) acc (xa-air-opt-lv-mmt-bases (cdr vs) (cons (nth 1 (car vs)) acc))))
 
 ;; Materializes all source vectors and emits bounds + pointer-disjointness (`dst != src`) checks: returns `(list
 ;; mat-vecs conds state)` or nil.
@@ -1275,7 +1266,7 @@
 (def xa-air-opt-lv-map-ovf-exit (ve-nm lp dps ovf-kind fx taken)
   (let* ((hps (xa-air-blk-params (vec-ref (vec-ref fx 0) (vec-ref lp 0))))
          (r (xa-air-opt-loop-name-vals hps fx (map) taken)) (eps0 (xa-air-opt-loop-ren-params hps (car r) nil))
-         (hvs (xa-air-opt-loop-param-vars eps0 nil))
+         (hvs (xa-air-sroa-param-vars eps0 nil))
          (vo-n (xa-air-opt-licm-fresh "lv_eo" "_" 0 (vec-ref fx 2) (cdr r)))
          (epx (list (list vo-n (list 'vec "i32" 4)))) (ms0 (xa-air-opt-loop-ms (put (cdr r) vo-n t)))
          (oo (xa-air-opt-lv-red4-i32 (list 'var vo-n) "l.or" ms0 fx))
@@ -1369,8 +1360,8 @@
                    (list (vec-ref pr 2) (list 'imm-i (fx* wide (vec-ref iv 5)))) fx))
              (all (xa-air-opt-loop-all (nth 1 scv) (cdr l4) fx))
              (nm (xa-air-opt-lv-u-dual-names lp fx (vec-ref (cdr all) 1)))
-             (dps (xa-air-opt-loop-param-vars (vec-ref dk 1) nil)) (pwf-idx (vec-ref spec 6))
-             (vh-args (if (fx>= pwf-idx 0) (xa-air-opt-lv-set-nth dps pwf-idx (list 'imm-i 1) 0 nil) dps))
+             (dps (xa-air-sroa-param-vars (vec-ref dk 1) nil)) (pwf-idx (vec-ref spec 6))
+             (vh-args (if (fx>= pwf-idx 0) (xa-air-opt-l-fmm-put dps pwf-idx (list 'imm-i 1) 0 nil) dps))
              (arm2 (xa-air-opt-lv-map-arm fx lp iv spec (vec-ref spec 3) (vec-ref pr 1) (nth 0 scv) mdst msrcs (vec-ref nm 3)
                      (vec-ref nm 5) nil vh-args (vec-ref nm 7)))
              (arm4 (xa-air-opt-lv-map-arm fx lp iv spec wide (car l4) (nth 0 scv) mdst msrcs (vec-ref nm 2) (vec-ref nm 4)
@@ -1414,8 +1405,8 @@
              (vh (xa-air-opt-lv-mk-vhdr lp iv fx (vec-ref pr 1) eps vb-nm ve-nm tk2))
              (vbody-r (xa-air-opt-lv-map-body vb-nm (nth 1 vh) (nth 2 vh) (nth 3 vh) (nth 4 vh) mdst msrcs vsc
                         (car vb) ovf-k iv spec vty fx (nth 5 vh)))
-             (dps (xa-air-opt-loop-param-vars (vec-ref dk 1) nil)) (pwf-idx (vec-ref spec 6))
-             (vh-args0 (if (fx>= pwf-idx 0) (xa-air-opt-lv-set-nth dps pwf-idx (list 'imm-i 1) 0 nil) dps))
+             (dps (xa-air-sroa-param-vars (vec-ref dk 1) nil)) (pwf-idx (vec-ref spec 6))
+             (vh-args0 (if (fx>= pwf-idx 0) (xa-air-opt-l-fmm-put dps pwf-idx (list 'imm-i 1) 0 nil) dps))
              (vh-args (if (not (null ovf-k)) (append vh-args0 (list (car vz))) vh-args0))
              (dterm (xa-air-mk-term "br"
                       (list (car all) (list 'blk-ref (nth 1 vh) vh-args) (list 'blk-ref (vec-ref lp 5) dps))
@@ -1524,7 +1515,7 @@
                 (xa-air-opt-lv-map-ovf-step ovf-k (nth 0 evars) (nth 1 comp) (nth 2 comp) (nth 0 comp) v32k vty ms1 fx)
                 (cons nil ms1)))
          (in (xa-air-opt-lv-step-iv xv iv lanes (cdr vo2) fx))
-         (args1 (xa-air-opt-lv-set-nth hvars (vec-ref iv 0) (car in) 0 nil))
+         (args1 (xa-air-opt-l-fmm-put hvars (vec-ref iv 0) (car in) 0 nil))
          (args2 (if (not (null ovf-k)) (append args1 (list (car vo2))) args1))
          (blk (xa-air-mk-blk -1 vb-nm nil (xa-air-list-to-vec (reverse (vec-ref (cdr in) 0)))
                 (xa-air-opt-loop-jump (list 'blk-ref vh-nm args2)) nil)))
@@ -1609,7 +1600,7 @@
              (vh (xa-air-opt-lv-mk-vhdr lp iv fx (vec-ref pr 1) eps vb-nm ve-nm tk2))
              (vbody (xa-air-opt-lv-i32-sd-body vb-nm (nth 1 vh) (nth 2 vh) (nth 3 vh) (nth 4 vh)
                       (car msa) (car msb) (cons (car vb) (car vg)) iv dot-p fx (nth 5 vh)))
-             (dps (xa-air-opt-loop-param-vars (vec-ref dk 1) nil))
+             (dps (xa-air-sroa-param-vars (vec-ref dk 1) nil))
              (vexit (xa-air-opt-lv-i32-sd-exit ve-nm lp dps spec fx (cdr vbody)))
              (init-e (if dot-p (list (car vz) (car vz) (car vz)) (list (car vz) (car vz))))
              (dterm (xa-air-mk-term "br"
@@ -1636,7 +1627,7 @@
                         (vo2 (xa-air-opt-loop-emit (cdr b0) "lv_vo" vty "v.or" (list (nth 1 evars) (car b0)) fx)))
                    (list (list (car va2) (car vo2)) (cdr vo2)))))
          (in (xa-air-opt-lv-step-iv xv iv 4 (nth 1 step) fx))
-         (args1 (xa-air-opt-lv-set-nth hvars (vec-ref iv 0) (car in) 0 nil))
+         (args1 (xa-air-opt-l-fmm-put hvars (vec-ref iv 0) (car in) 0 nil))
          (blk (xa-air-mk-blk -1 vb-nm nil (xa-air-list-to-vec (reverse (vec-ref (cdr in) 0)))
                 (xa-air-opt-loop-jump (list 'blk-ref vh-nm (append args1 (nth 0 step)))) nil)))
     (cons blk (vec-ref (cdr in) 1))))
@@ -1655,7 +1646,7 @@
   (let* ((vty (list 'vec "i32" 4)) (dot-p (eq (vec-ref spec 0) 'dot))
          (hps (xa-air-blk-params (vec-ref (vec-ref fx 0) (vec-ref lp 0))))
          (r (xa-air-opt-loop-name-vals hps fx (map) taken)) (eps0 (xa-air-opt-loop-ren-params hps (car r) nil))
-         (hvs (xa-air-opt-loop-param-vars eps0 nil))
+         (hvs (xa-air-sroa-param-vars eps0 nil))
          (va-n (xa-air-opt-licm-fresh "lv_ea" "_" 0 (vec-ref fx 2) (cdr r)))
          (vo-n (xa-air-opt-licm-fresh "lv_eo" "_" 0 (vec-ref fx 2) (put (cdr r) va-n t)))
          (vr-n (if dot-p (xa-air-opt-licm-fresh "lv_er" "_" 0 (vec-ref fx 2) (put (put (cdr r) va-n t) vo-n t)) nil))
@@ -1664,7 +1655,7 @@
          (ms0 (xa-air-opt-loop-ms tk1)) (sm (xa-air-opt-lv-red4-i32 (list 'var va-n) "l.add" ms0 fx))
          (aidx (vec-ref spec 3)) (av (nth aidx hvs))
          (comb (xa-air-opt-lv-add-acc (car sm) av (vec-ref spec 4) (cdr sm) fx))
-         (rem-args (xa-air-opt-lv-set-nth hvs aidx (car comb) 0 nil))
+         (rem-args (xa-air-opt-l-fmm-put hvs aidx (car comb) 0 nil))
          (oo (xa-air-opt-lv-red4-i32 (list 'var vo-n) "l.or" (cdr comb) fx))
          (om (xa-air-opt-loop-emit (cdr oo) "lv_om" "i64" "l.and"
                (list (car oo) (list 'imm-i (if dot-p -2147483648 -65536))) fx))
@@ -1827,7 +1818,7 @@
          (msrc (if (null pr) nil (xa-air-opt-loop-mat (vec-ref spec 2) lp fx am (vec-ref pr 4) 0))))
     (if (null msrc) nil
       (let* ((cl (xa-air-opt-lv-chk-len (car msrc) 3 (vec-ref pr 3) (cdr msrc) fx))
-             (dps (xa-air-opt-loop-param-vars (vec-ref dk 1) nil))
+             (dps (xa-air-sroa-param-vars (vec-ref dk 1) nil))
              (va0 (if i32-p
                     (xa-air-opt-loop-emit (cdr cl) "lv_vi" vty "v.broadcast"
                       (list (list 'imm-type vty) (list 'imm-i (if (equal vop "v.min") 2147483647 -2147483648))) fx)
@@ -1873,7 +1864,7 @@
                   (xa-air-opt-loop-emit (cdr bt) "lv_vo" vty "v.or" (list (nth 1 evars) (car bt)) fx))
                 (cons nil (cdr va2))))
          (in (xa-air-opt-lv-step-iv xv iv lanes (cdr vo2) fx))
-         (args1 (xa-air-opt-lv-set-nth hvars (vec-ref iv 0) (car in) 0 nil))
+         (args1 (xa-air-opt-l-fmm-put hvars (vec-ref iv 0) (car in) 0 nil))
          (eargs (if (vec-ref spec 5) (list (car va2) (car vo2)) (list (car va2))))
          (blk (xa-air-mk-blk -1 vb-nm nil (xa-air-list-to-vec (reverse (vec-ref (cdr in) 0)))
                 (xa-air-opt-loop-jump (list 'blk-ref vh-nm (append args1 eargs))) nil)))
@@ -1889,7 +1880,7 @@
   (let* ((i32-p (equal (vec-ref spec 0) "i32")) (min-p (equal (vec-ref spec 1) "v.min")) (chk61 (vec-ref spec 5))
          (hps (xa-air-blk-params (vec-ref (vec-ref fx 0) (vec-ref lp 0))))
          (r (xa-air-opt-loop-name-vals hps fx (map) taken)) (eps0 (xa-air-opt-loop-ren-params hps (car r) nil))
-         (hvs (xa-air-opt-loop-param-vars eps0 nil))
+         (hvs (xa-air-sroa-param-vars eps0 nil))
          (va-n (xa-air-opt-licm-fresh "lv_ea" "_" 0 (vec-ref fx 2) (cdr r))) (tk1 (put (cdr r) va-n t))
          (vo-n (if chk61 (xa-air-opt-licm-fresh "lv_eo" "_" 0 (vec-ref fx 2) tk1) nil))
          (epx (if chk61 (list (list va-n vty) (list vo-n vty)) (list (list va-n vty))))
@@ -1912,7 +1903,7 @@
                         (ac (xa-air-opt-lv-sc-imm min-p (car r8) (car ab) (cdr ab) fx)))
                    (xa-air-opt-loop-emit (cdr ac) "lv_af" "val" "l.fix.word" (list (car ac)) fx))
                  (xa-air-opt-lv-sc-imm min-p (car rd) av (cdr rd) fx)))
-         (rem-args (xa-air-opt-lv-set-nth hvs aidx (car comb) 0 nil)))
+         (rem-args (xa-air-opt-l-fmm-put hvs aidx (car comb) 0 nil)))
     (if (not chk61)
       (xa-air-mk-blk -1 ve-nm (append eps0 epx) (xa-air-list-to-vec (reverse (vec-ref (cdr comb) 0)))
         (xa-air-opt-loop-jump (list 'blk-ref (vec-ref lp 5) rem-args)) nil)
@@ -2179,7 +2170,7 @@
           (xa-air-opt-lv-fmm-inits (cdr items) dps f32-p vty fx (cons (car va) vinits) conds (cdr va)))))))
 
 ;; Allocate fresh `(name vty)` params for `items`: `(eps . taken)`.
-(def- xa-air-opt-lv-fmm-eps (items vty fx taken acc)
+(def xa-air-opt-lv-fmm-eps (items vty fx taken acc)
   (if (null items) (cons (reverse acc) taken)
     (let ((nm (xa-air-opt-licm-fresh "lv_va" "_" 0 (vec-ref fx 2) taken)))
       (xa-air-opt-lv-fmm-eps (cdr items) vty fx (put taken nm t) (cons (list nm vty) acc)))))
@@ -2198,7 +2189,7 @@
          (nf (if (null mc) nil (xa-air-opt-lv-u-noflags (list (nth 1 mt)) (cdr mc) fx (cons (car mc) (vec-ref pr 0)))))
          (sr (if (null nf) nil (xa-air-opt-lv-fmm-srcs items (vec-ref pr 3) lp fx am (map) (car nf) (cdr nf)))))
     (if (null sr) nil
-      (let* ((dps (xa-air-opt-loop-param-vars (vec-ref dk 1) nil))
+      (let* ((dps (xa-air-sroa-param-vars (vec-ref dk 1) nil))
              (prep (xa-air-opt-lv-fmm-inits items dps f32-p vty fx nil (nth 1 sr) (nth 2 sr)))
              (all (xa-air-opt-loop-all (nth 1 prep) (nth 2 prep) fx)) (tk0 (vec-ref (cdr all) 1))
              (vb-nm (xa-air-opt-loop-fresh-blk (vec-ref lp 5) "_vb" 0 (vec-ref fx 1) tk0))
@@ -2231,7 +2222,7 @@
          (off (xa-air-opt-lv-byte-off xv iv sc 11 ms0 fx))
          (st (xa-air-opt-lv-fmm-steps (vec-ref spec 1) evars smap (car off) vty (cdr off) fx nil))
          (in (xa-air-opt-lv-step-iv xv iv (vec-ref spec 3) (cdr st) fx))
-         (args1 (xa-air-opt-lv-set-nth hvars (vec-ref iv 0) (car in) 0 nil))
+         (args1 (xa-air-opt-l-fmm-put hvars (vec-ref iv 0) (car in) 0 nil))
          (blk (xa-air-mk-blk -1 vb-nm nil (xa-air-list-to-vec (reverse (vec-ref (cdr in) 0)))
                 (xa-air-opt-loop-jump (list 'blk-ref vh-nm (append args1 (car st)))) nil)))
     (cons blk (vec-ref (cdr in) 1))))
@@ -2253,7 +2244,7 @@
                  (let ((r2 (xa-air-opt-lv-flt-mm-lane vop 2 t sop (car r1) (cdr r1) fx)))
                    (xa-air-opt-lv-flt-mm-lane vop 3 t sop (car r2) (cdr r2) fx)) r1)))
       (xa-air-opt-lv-fmm-ex-all (cdr items) (cdr evars) f32-p
-        (xa-air-opt-lv-set-nth hvs aidx (car rf) 0 nil) (cons (car rf) rfs) (cdr rf) fx))))
+        (xa-air-opt-l-fmm-put hvs aidx (car rf) 0 nil) (cons (car rf) rfs) (cdr rf) fx))))
 
 ;; For each `(cidx . uidx)` pair in `cprs`, keep entry cache box when `uidx` is bit-identical to entry, else `nl`: `(hvs . ms)`.
 (def- xa-air-opt-lv-fmm-upd-cs (cprs hvs0 hvs1 nl ms fx)
@@ -2263,16 +2254,16 @@
            (b1 (xa-air-opt-loop-emit (cdr b0) "lv_c1" "i64" "l.bitcast" (list (list 'imm-type "i64") (nth ui hvs1)) fx))
            (eq (xa-air-opt-loop-emit (cdr b1) "lv_ce" "b1" "l.eq" (list (car b0) (car b1)) fx))
            (sv (xa-air-opt-loop-emit (cdr eq) "lv_cs" "val" "l.select" (list (car eq) (nth ci hvs0) nl) fx)))
-      (xa-air-opt-lv-fmm-upd-cs (cdr cprs) hvs0 (xa-air-opt-lv-set-nth hvs1 ci (car sv) 0 nil) nl (cdr sv) fx))))
+      (xa-air-opt-lv-fmm-upd-cs (cdr cprs) hvs0 (xa-air-opt-l-fmm-put hvs1 ci (car sv) 0 nil) nl (cdr sv) fx))))
 
 ;; Builds the `f32`/`f64` `min`/`max` horizontal reduction + signed-zero fallback exit block for 1..4 accumulators.
 (def xa-air-opt-lv-flt-mm-exit (ve-nm lp dps spec vty fx taken)
   (let* ((f32-p (equal (vec-ref spec 0) "f32")) (items (vec-ref spec 1)) (cprs (vec-ref spec 2))
          (hps (xa-air-blk-params (vec-ref (vec-ref fx 0) (vec-ref lp 0))))
          (r (xa-air-opt-loop-name-vals hps fx (map) taken)) (eps0 (xa-air-opt-loop-ren-params hps (car r) nil))
-         (hvs (xa-air-opt-loop-param-vars eps0 nil))
+         (hvs (xa-air-sroa-param-vars eps0 nil))
          (epr (xa-air-opt-lv-fmm-eps items vty fx (cdr r) nil))
-         (ex (xa-air-opt-lv-fmm-ex-all items (xa-air-opt-loop-param-vars (car epr) nil) f32-p hvs nil (xa-air-opt-loop-ms (cdr epr)) fx))
+         (ex (xa-air-opt-lv-fmm-ex-all items (xa-air-sroa-param-vars (car epr) nil) f32-p hvs nil (xa-air-opt-loop-ms (cdr epr)) fx))
          (cnil (if (pairp cprs) (xa-air-opt-loop-emit (nth 2 ex) "lv_nl" "val" "h.const" (list (list 'imm-nil)) fx) (cons nil (nth 2 ex))))
          (cu (if (pairp cprs) (xa-air-opt-lv-fmm-upd-cs cprs hvs (nth 0 ex) (car cnil) (cdr cnil) fx) (cons (nth 0 ex) (cdr cnil))))
          (cz (if (null (cdr (nth 1 ex)))
@@ -2478,7 +2469,7 @@
          (ms1 (vec (cons st-ins (vec-ref (nth 3 r) 0)) (vec-ref (nth 3 r) 1) (vec-ref (nth 3 r) 2)))
          (in (xa-air-opt-lv-step-iv xv iv (vec-ref spec 3) ms1 fx))
          (blk (xa-air-mk-blk -1 vb-nm nil (xa-air-list-to-vec (reverse (vec-ref (cdr in) 0)))
-                (xa-air-opt-loop-jump (list 'blk-ref vh-nm (xa-air-opt-lv-set-nth hvars (vec-ref iv 0) (car in) 0 nil))) nil)))
+                (xa-air-opt-loop-jump (list 'blk-ref vh-nm (xa-air-opt-l-fmm-put hvars (vec-ref iv 0) (car in) 0 nil))) nil)))
     (cons blk (vec-ref (cdr in) 1))))
 
 ;; Family 6 counterpart of xa-air-opt-lv-emit-map-build: broadcasts the tree's scalars, then builds `dblk`, `vhdr` and
@@ -2493,8 +2484,8 @@
              (vh (xa-air-opt-lv-mk-vhdr lp iv fx (vec-ref pr 1) nil vb-nm nil (put tk0 vb-nm t)))
              (vbody (xa-air-opt-lv-mmt-body vb-nm (nth 1 vh) (nth 2 vh) (nth 4 vh) mdst msrcs (nth 0 bp) iv spec vty fx
                       (nth 5 vh)))
-             (dps (xa-air-opt-loop-param-vars (vec-ref dk 1) nil)) (pwf-idx (vec-ref spec 6))
-             (vh-args (if (fx>= pwf-idx 0) (xa-air-opt-lv-set-nth dps pwf-idx (list 'imm-i 1) 0 nil) dps))
+             (dps (xa-air-sroa-param-vars (vec-ref dk 1) nil)) (pwf-idx (vec-ref spec 6))
+             (vh-args (if (fx>= pwf-idx 0) (xa-air-opt-l-fmm-put dps pwf-idx (list 'imm-i 1) 0 nil) dps))
              (dterm (xa-air-mk-term "br" (list (car all) (list 'blk-ref (nth 1 vh) vh-args) (list 'blk-ref (vec-ref lp 5) dps))
                       nil nil)))
         (cons (xa-air-opt-loop-assemble fn fx lp (map) (list (xa-air-opt-loop-disp-blk dk (cdr all) dterm) (nth 0 vh) (car vbody))
@@ -2665,7 +2656,7 @@
   (if (fx>= i n) def-m
     (let* ((ins (vec-ref insts i)) (ds (xa-air-inst-dsts ins)))
       (xa-air-s3-collect-insts insts (fx+ i 1) n
-        (if (and (pairp ds) (null (cdr ds)) (equal (str (xa-air-v-dst-type (car ds))) "i64"))
+        (if (and (pairp ds) (null (cdr ds)) (equal (str (xa-air-v-param-type (car ds))) "i64"))
           (put def-m (xa-air-v-dst-name (car ds)) ins)
           def-m)))))
 
@@ -2682,7 +2673,7 @@
 (def- xa-air-s3-uw-insts ((insts vec) (i i64) (n i64) uw-m valtbl)
   (if (fx>= i n) uw-m
     (let* ((ins (vec-ref insts i)) (ds (xa-air-inst-dsts ins)))
-      (if (and (pairp ds) (null (cdr ds)) (equal (str (xa-air-v-dst-type (car ds))) "i64"))
+      (if (and (pairp ds) (null (cdr ds)) (equal (str (xa-air-v-param-type (car ds))) "i64"))
         (let* ((d0 (xa-air-v-dst-name (car ds)))
                (nw (xa-air-s3-inst-uw (str (xa-air-inst-op ins)) (xa-air-inst-args ins) uw-m valtbl))
                (cur (get uw-m d0)))
@@ -2810,10 +2801,10 @@
       (cond
         ((eq tg 'ld)
          (let ((lk (cons (nth 1 nd) (nth 2 nd))))
-           (xa-air-opt-lv-fr-scan (cdr wl) (if (xa-air-opt-lv-mem-op-p lk lds) lds (cons lk lds)) scs t nops)))
+           (xa-air-opt-lv-fr-scan (cdr wl) (if (xa-air-dual-str-mem-p lk lds) lds (cons lk lds)) scs t nops)))
         ((eq tg 'sc)
          (let ((s (nth 1 nd)))
-           (xa-air-opt-lv-fr-scan (cdr wl) lds (if (xa-air-opt-lv-mem-op-p s scs) scs (cons s scs)) has-ld nops)))
+           (xa-air-opt-lv-fr-scan (cdr wl) lds (if (xa-air-dual-str-mem-p s scs) scs (cons s scs)) has-ld nops)))
         ((eq tg 'un) (xa-air-opt-lv-fr-scan (cons (nth 2 nd) (cdr wl)) lds scs has-ld (fx+ nops 1)))
         ((eq tg 'bin) (xa-air-opt-lv-fr-scan (cons (nth 2 nd) (cons (nth 3 nd) (cdr wl))) lds scs has-ld (fx+ nops 1)))
         ((eq tg 'fma)

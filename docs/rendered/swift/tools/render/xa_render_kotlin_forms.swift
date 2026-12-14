@@ -152,63 +152,117 @@ private func xarKtEmitMvlet(_ vars: Any?, _ prod: Any?, _ body: Any?, _ lvl: Int
     }
 }
 
-/// Render nested `(if ...)` trees as flat Kotlin `if (...) { ... } else if (...) { ... } else { ... }` chains.
-private func xarKtRenderIfChain(_ tst: Any?, _ thn: Any?, _ els: Any?, _ mode: String, _ lvl: Int64, _ env: Any?, _ stbl: Any?, _ isFirst: Bool, _ acc: Any?) -> String {
-    let pad = xarKtIndent(lvl)
-    let cstr = xarIndentCont(xarKtStripOuterParens(xarKtRenderCond(tst, env, stbl)), pad)
-    let hdr = pad + ((isFirst ? "if (" : "} else if (")) + cstr + ") {\n"
-    let thnS = xarKtRenderStmts([thn], mode, lvl + 1, env, stbl, nil)
-    let acc1 = (thnS, (hdr, acc))
-    if (pairp(els) && symbolp(els.0) && els.0 == "if" && xarProperListLen(els.1) >= 2) {
-        let ea = els.1
-        let et = ea.0
-        let eth = cadr(ea)
-        let eel = (pairp(cddr(ea)) ? cddr(ea).0 : nil)
-        return xarKtRenderIfChain(et, eth, eel, mode, lvl, env, stbl, nil, acc1)
-    } else if (els == nil && mode == "void") {
-        return bytesConcat(reverse((pad + "}\n", acc1)))
+/// Tail-recursively render arbitrarily deep nested Kotlin `if`/`when` statements in O(1) stack and O(N) time.
+private func xarKtIfcondLoop(_ work: Any?, _ mode: String, _ env: Any?, _ stbl: Any?, _ acc: Any?) -> String {
+    if work == nil {
+        return bytesConcat(reverse(acc))
     } else {
-        let elsS = xarKtRenderStmts([els], mode, lvl + 1, env, stbl, nil)
-        return bytesConcat(reverse((pad + "}\n", (elsS, (pad + "} else {\n", acc1)))))
-    }
-}
-
-/// Emit Kotlin `when { ... }` branches for `(cond ...)` clauses.
-private func xarKtRenderCondBranches(_ clauses: Any?, _ mode: String, _ lvl: Int64, _ env: Any?, _ stbl: Any?, _ hasDef: Bool, _ acc: Any?) -> String {
-    if !pairp(clauses) {
-        let pad = xarKtIndent(lvl)
-        let acc2 = ((hasDef || mode == "void") ? acc : (pad + "else -> {\n" + xarKtEmitPass(mode, lvl + 1) + pad + "}\n", acc))
-        return bytesConcat(reverse(acc2))
-    } else {
-        let cl = clauses.0
-        let rem = clauses.1
-        if !pairp(cl) {
-            return xarKtRenderCondBranches(rem, mode, lvl, env, stbl, hasDef, acc)
-        } else {
-            let tst = cl.0
-            let body = (cl.1 == nil ? [tst] : cl.1)
-            let isElse = ((tst == true && xarEnvRmap(env)["t"] == nil) ||
-                (pairp(tst) && tst.0 == "quote" && cadr(tst) == true))
-            let pad = xarKtIndent(lvl)
-            let lhs = (isElse != nil ? "else" : xarIndentCont(xarKtRenderCond(tst, env, stbl), pad))
-            let bstr = xarKtRenderStmts(body, mode, lvl + 1, env, stbl, nil)
-            return xarKtRenderCondBranches(
-                (isElse != nil ? nil : rem),
+        let fr = work.0
+        let rem = work.1
+        let tag = fr[0]
+        if tag == "raw" {
+            return xarKtIfcondLoop(rem, mode, env, stbl, (fr[1], acc))
+        } else if tag == "stmts" {
+            return xarKtIfcondLoop(
+                rem,
                 mode,
-                lvl,
                 env,
                 stbl,
-                (hasDef || isElse != nil),
-                (pad + lhs + " -> {\n" + bstr + pad + "}\n", acc)
+                (xarKtRenderStmts(fr[1], mode, fr[2], env, stbl, nil), acc)
             )
+        } else if tag == "stmt" {
+            let e = fr[1]
+            let lvl = fr[2]
+            let ip = xarIfParts(e)
+            if ip != nil {
+                return xarKtIfcondLoop((["if-chain", ip[0], ip[1], ip[2], lvl, true], rem), mode, env, stbl, acc)
+            } else if (pairp(e) && symbolp(e.0) && e.0 == "cond") {
+                let pad = xarKtIndent(lvl)
+                return xarKtIfcondLoop(
+                    (["cond-br", e.1, lvl + 1, nil], (["raw", pad + "}\n"], rem)),
+                    mode,
+                    env,
+                    stbl,
+                    (pad + "when {\n", acc)
+                )
+            } else {
+                return xarKtIfcondLoop(rem, mode, env, stbl, (xarKtRenderStmts([e], mode, lvl, env, stbl, nil), acc))
+            }
+        } else if tag == "if-chain" {
+            let tst = fr[1]
+            let thn = fr[2]
+            let els = fr[3]
+            let lvl = fr[4]
+            let isFirst = fr[5]
+            let pad = xarKtIndent(lvl)
+            let cstr = xarIndentCont(xarKtStripOuterParens(xarKtRenderCond(tst, env, stbl)), pad)
+            let hdr = pad + ((isFirst != nil ? "if (" : "} else if (")) + cstr + ") {\n"
+            let eip = xarIfParts(els)
+            let after = ({
+                if eip != nil {
+                    return (["if-chain", eip[0], eip[1], eip[2], lvl, nil], rem)
+                } else if (els == nil && mode == "void") {
+                    return (["raw", pad + "}\n"], rem)
+                } else {
+                    return (["raw", pad + "} else {\n"], (["stmt", els, lvl + 1], (["raw", pad + "}\n"], rem)))
+                }
+            }())
+            return xarKtIfcondLoop((["stmt", thn, lvl + 1], after), mode, env, stbl, (hdr, acc))
+        } else {
+            let clauses = fr[1]
+            let lvl = fr[2]
+            let hasDef = fr[3]
+            if !pairp(clauses) {
+                let acc2 = ({
+                    if (hasDef != nil || mode == "void") {
+                        return acc
+                    } else {
+                        let pad = xarKtIndent(lvl)
+                        return (pad + "else -> {\n" + xarKtEmitPass(mode, lvl + 1) + pad + "}\n", acc)
+                    }
+                }())
+                return xarKtIfcondLoop(rem, mode, env, stbl, acc2)
+            } else {
+                let cl = clauses.0
+                let crem = clauses.1
+                if !pairp(cl) {
+                    return xarKtIfcondLoop((["cond-br", crem, lvl, hasDef], rem), mode, env, stbl, acc)
+                } else {
+                    let tst = cl.0
+                    let body = (cl.1 == nil ? [tst] : cl.1)
+                    let isElse = ((tst == true && xarEnvRmap(env)["t"] == nil) ||
+                        (pairp(tst) && tst.0 == "quote" && cadr(tst) == true))
+                    let pad = xarKtIndent(lvl)
+                    let lhs = (isElse != nil ? "else" : xarIndentCont(xarKtRenderCond(tst, env, stbl), pad))
+                    let nextBr = ["cond-br", (isElse != nil ? nil : crem), lvl, (hasDef != nil || isElse != nil)]
+                    return xarKtIfcondLoop(
+                        xarIfcondPushBody(body, lvl + 1, (["raw", pad + "}\n"], (nextBr, rem))),
+                        mode,
+                        env,
+                        stbl,
+                        (pad + lhs + " -> {\n", acc)
+                    )
+                }
+            }
         }
     }
 }
 
-/// Render `(cond ...)` as an idiomatic Kotlin `when { ... }` block.
+/// Render nested `(if ...)` trees as flat Kotlin `if (...) { ... } else if (...) { ... } else { ... }` chains.
+private func xarKtRenderIfChain(_ tst: Any?, _ thn: Any?, _ els: Any?, _ mode: String, _ lvl: Int64, _ env: Any?, _ stbl: Any?, _ isFirst: Bool, _ acc: Any?) -> String {
+    return xarKtIfcondLoop([["if-chain", tst, thn, els, lvl, isFirst]], mode, env, stbl, acc)
+}
+
+/// Render `(cond ...)` as an idiomatic Kotlin `when { ... }` block in O(1) stack and O(N) time.
 private func xarKtRenderCondStmt(_ clauses: Any?, _ mode: String, _ lvl: Int64, _ env: Any?, _ stbl: Any?) -> String {
     let pad = xarKtIndent(lvl)
-    return pad + "when {\n" + xarKtRenderCondBranches(clauses, mode, lvl + 1, env, stbl, nil, nil) + pad + "}\n"
+    return xarKtIfcondLoop(
+        [["cond-br", clauses, lvl + 1, nil], ["raw", pad + "}\n"]],
+        mode,
+        env,
+        stbl,
+        [pad + "when {\n"]
+    )
 }
 
 /// Render a list of `(case ...)` datum keys as comma-separated Kotlin `when` branch keys.

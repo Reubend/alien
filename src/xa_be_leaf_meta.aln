@@ -32,11 +32,7 @@
 (def xa-be-leaf-gm-unpack (pks acc)
   (if (null pks)
     acc
-    (xa-be-leaf-gm-unpack (cdr pks) (xa-be-leaf-gm-unpack1 (fxand (car pks) 72057594037927935) (fxshr (car pks) 56) acc))))
-
-;; Push the low cnt bytes of v (little-endian) onto reversed acc.
-(def xa-be-leaf-gm-unpack1 (v cnt acc)
-  (if (fx<= cnt 0) acc (xa-be-leaf-gm-unpack1 (fxshr v 8) (fx- cnt 1) (cons (fxand v 255) acc))))
+    (xa-be-leaf-gm-unpack (cdr pks) (xa-obj-unpack-pk (fxand (car pks) 72057594037927935) (fxshr (car pks) 56) acc))))
 
 ;; Round p up to a multiple of a.
 (def xa-be-leaf-gm-up (p a) (fx* (/ (fx+ p (fx- a 1)) a) a))
@@ -100,12 +96,8 @@
 ;; Tier of export c-sym from the final code: 0 when no `xa_lf_fast_<c-sym>` body exists, 2 when its body binds the
 ;; bailout label, else 1.
 (def xa-be-leaf-gm-tier (bodies c-sym isa)
-  (let ((b (xa-be-leaf-gm-body bodies c-sym)))
+  (let ((b (xa-air-opt-bw-head-group bodies c-sym)))
     (cond ((null b) 0) ((xa-be-leaf-md-has-lbl-p (cdr b) isa (xa-be-leaf-bail-lbl c-sym)) 2) (t 1))))
-
-;; The `(c-sym . insts)` entry of bodies for c-sym, or nil.
-(def xa-be-leaf-gm-body (bodies c-sym)
-  (cond ((null bodies) nil) ((equal (car (car bodies)) c-sym) (car bodies)) (t (xa-be-leaf-gm-body (cdr bodies) c-sym))))
 
 ;; One record `#(name tier c-off c-len fast-off fast-len slow-off slow-len)` for export c-sym, or nil when an extent
 ;; cannot be derived exactly (the gate then reports the missing record).

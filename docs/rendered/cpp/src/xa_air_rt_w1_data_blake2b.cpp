@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 16 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 15 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -293,21 +293,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   else return AlVal(xs);
 }
 
-/// RFC 7693 Section 2.6 BLAKE2b IV[0..7] as (low32 high32) halves (Stage-0 stays in 61-bit fixnums).
-// local
-[[nodiscard]] AlVal xa_air_rt_w1d_b2b_iv_halves() {
-  return sexp(
-    sexp(int64_t{4089235720LL}, int64_t{1779033703}),
-    sexp(int64_t{2227873595LL}, int64_t{3144134277LL}),
-    sexp(int64_t{4271175723LL}, int64_t{1013904242}),
-    sexp(int64_t{1595750129}, int64_t{2773480762LL}),
-    sexp(int64_t{2917565137LL}, int64_t{1359893119}),
-    sexp(int64_t{725511199}, int64_t{2600822924LL}),
-    sexp(int64_t{4215389547LL}, int64_t{528734635}),
-    sexp(int64_t{327033209}, int64_t{1541459225})
-  );
-}
-
 /// Serialize a list of (low32 high32) 64-bit word pairs into little-endian bytes for static .rodata.
 // local
 [[nodiscard]] AlVal xa_air_rt_w1d_b2b_u64_bytes(auto hs, auto acc) {
@@ -331,7 +316,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       al_sym("data"),
       "rt_d_blake2b_iv",
       "raw",
-      xa_air_rt_w1d_b2b_u64_bytes(xa_air_rt_w1d_b2b_iv_halves(), nullptr)
+      xa_air_rt_w1d_b2b_u64_bytes(xa_air_rt_w1d_sha512_iv_halves(), nullptr)
     ),
     sexp(
       al_sym("data"),

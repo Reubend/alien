@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 180 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 178 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -438,7 +438,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xa_nt_imported_names(auto st, auto ms);
 [[nodiscard]] AlVal xa_nt_drop_names(auto ns, auto local, auto acc);
 [[nodiscard]] AlVal xa_nt_helper_seed(auto ns, auto st, auto hm);
-[[nodiscard]] AlVal xa_nt_helper_put(auto hs, auto n, auto hm);
 [[nodiscard]] AlVal xa_nt_helper_names(auto n, auto st);
 [[nodiscard]] AlVal xa_nt_chk_helper_redefs(auto forms, auto st, auto pend, auto own, auto hm, auto defs, auto instd);
 [[nodiscard]] AlVal xa_nt_chk_helper_hits(auto ds, auto hm);
@@ -464,7 +463,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xa_nt_gref_elems(auto da, auto dk, auto subst, auto rem);
 [[nodiscard]] AlVal xa_nt_gref_app_p(auto d, auto name);
 [[nodiscard]] AlVal xa_nt_gref_seq_pairs(auto sa, auto sk, auto rem);
-[[nodiscard]] AlVal xa_nt_gref_each(auto as, auto k, auto rem);
 [[nodiscard]] AlVal xa_nt_gref_to_each(auto a, auto ks, auto rem);
 [[nodiscard]] AlVal xa_nt_gref_zip(auto as, auto ks, auto rem);
 [[nodiscard]] AlVal xa_nt_gchk_refined_in(auto ta, auto tk, auto st, auto subst);
@@ -597,14 +595,14 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     return acc;
   } else if (al_equal(xa_nt_head_cand(al_head(forms)), "module") &&
     al_is_pair(al_tail(al_head(forms))) &&
-    al_truthy(xa_proper_list_p(al_head(forms)))) {
+    al_truthy(xa_asm_proper_list_p(al_head(forms)))) {
     return xa_nt_nested_roots(
       xa_rev_prepend(al_tail(al_tail(al_head(forms))), al_tail(forms)),
       acc
     );
   } else if (al_truthy(xa_nt_head_any_p(xa_nt_head_cand(al_head(forms))))) {
     return xa_nt_nested_roots(al_tail(forms), acc);
-  } else if (al_is_pair(al_head(forms)) && al_truthy(xa_proper_list_p(al_head(forms)))) {
+  } else if (al_is_pair(al_head(forms)) && al_truthy(xa_asm_proper_list_p(al_head(forms)))) {
     return xa_nt_nested_roots(al_tail(forms), xa_rev_prepend(al_tail(al_head(forms)), acc));
   } else {
     return xa_nt_nested_roots(al_tail(forms), acc);
@@ -615,7 +613,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xa_nt_case_bodies(auto cls, auto stk) {
   if (al_is_null(al_is_pair(cls))) {
     return stk;
-  } else if (al_is_pair(al_head(cls)) && al_truthy(xa_proper_list_p(al_head(cls)))) {
+  } else if (al_is_pair(al_head(cls)) && al_truthy(xa_asm_proper_list_p(al_head(cls)))) {
     return xa_nt_case_bodies(al_tail(cls), xa_rev_prepend(al_tail(al_head(cls)), stk));
   } else {
     return xa_nt_case_bodies(al_tail(cls), stk);
@@ -657,7 +655,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     const auto stk2 = al_if(al_is_null(al_tail(cur)), [&]() { return stk; }, [&]() { return al_cons(al_tail(cur), stk); });
     if (al_truthy(xa_str_in(hn, "quote", "quasiquote"))) {
       return xa_nt_chk_nested(al_tail(cur), stk);
-    } else if (al_equal(hn, "case") && al_is_pair(al_tail(e)) && al_truthy(xa_proper_list_p(e))) {
+    } else if (al_equal(hn, "case") && al_is_pair(al_tail(e)) && al_truthy(xa_asm_proper_list_p(e))) {
       return xa_nt_chk_nested(
         al_cons(al_nth(int64_t{1}, e), xa_nt_case_bodies(al_tail(al_tail(e)), nullptr)),
         stk2
@@ -666,7 +664,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       al_is_pair(al_tail(e)) &&
       al_is_pair(al_tail(al_tail(e)))) {
       return xa_nt_nested_err();
-    } else if (al_truthy(xa_proper_list_p(e))) {
+    } else if (al_truthy(xa_asm_proper_list_p(e))) {
       return xa_nt_chk_nested(e, stk2);
     } else {
       return xa_nt_chk_nested(al_tail(cur), stk);
@@ -892,7 +890,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       return xa_nt_err(al_cat("invalid type name ", al_format_sexp(hdr)));
     }
   } else if (al_is_pair(hdr) &&
-    al_truthy(xa_proper_list_p(hdr)) &&
+    al_truthy(xa_asm_proper_list_p(hdr)) &&
     al_truthy(xa_nt_valid_type_ident_p(al_head(hdr)))) {
     if (al_is_pair(al_tail(hdr))) {
       return xa_nt_chk_tparams(al_tail(hdr), al_list(al_string_downcase(al_str(al_head(hdr)))));
@@ -908,7 +906,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xa_nt_chk_base(auto base) {
   if (al_truthy(xa_nt_valid_type_sym_p(base)) ||
     (al_is_pair(base) &&
-      al_truthy(xa_proper_list_p(base)) &&
+      al_truthy(xa_asm_proper_list_p(base)) &&
       al_truthy(xa_nt_valid_type_sym_p(al_head(base))) &&
       al_is_pair(al_tail(base)))) {
     return true;
@@ -977,7 +975,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     const auto t0 = al_head(stk);
     const auto ls = xa_nt_len_slot(t0);
     [[maybe_unused]] const auto _l = al_if(al_is_null(ls), [&]() { return true; }, [&]() { return xa_nt_chk_len_expr(al_list(ls), tps); });
-    if (al_is_pair(t0) && al_truthy(xa_proper_list_p(t0))) {
+    if (al_is_pair(t0) && al_truthy(xa_asm_proper_list_p(t0))) {
       return xa_nt_chk_no_len_param(xa_rev_prepend(t0, al_tail(stk)), tps);
     } else {
       return xa_nt_chk_no_len_param(al_tail(stk), tps);
@@ -999,7 +997,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 /// Validates one declaration and returns its carrier `(struct Hdr (field (__xa_ntbase Base)))`.
 [[nodiscard]] AlVal xa_nt_desugar_form(auto f) {
   if (al_is_null(al_and(
-    xa_proper_list_p(f),
+    xa_asm_proper_list_p(f),
     [&]() -> AlVal {
       return (al_is_pair(al_tail(f)) && al_is_pair(al_tail(al_tail(f))));
     }
@@ -1185,7 +1183,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     (!al_is_null(al_head(stk))) &&
     al_truthy(al_member(al_string_downcase(al_str(al_head(stk))), tps))) {
     return true;
-  } else if (al_is_pair(al_head(stk)) && al_truthy(xa_proper_list_p(al_head(stk)))) {
+  } else if (al_is_pair(al_head(stk)) && al_truthy(xa_asm_proper_list_p(al_head(stk)))) {
     return xa_nt_mentions_p(xa_rev_prepend(al_head(stk), al_tail(stk)), tps);
   } else {
     return xa_nt_mentions_p(al_tail(stk), tps);
@@ -1472,17 +1470,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     return xa_nt_helper_seed(
       al_tail(ns),
       st,
-      xa_nt_helper_put(xa_nt_helper_names(al_head(ns), st), al_head(ns), hm)
+      xa_air_l_scc_store_eff(xa_nt_helper_names(al_head(ns), st), al_head(ns), hm)
     );
-  }
-}
-
-/// Adds helper names `hs` of newtype `n` to helper map `hm`.
-[[nodiscard]] AlVal xa_nt_helper_put(auto hs, auto n, auto hm) {
-  if (al_is_null(hs)) {
-    return hm;
-  } else {
-    return xa_nt_helper_put(al_tail(hs), n, xa_sb_put(al_head(hs), n, hm));
   }
 }
 
@@ -2511,7 +2500,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   } else if (al_equal(al_head(dk), "?")) {
     return al_cons(al_cons(al_if((al_is_pair(da) && al_equal(al_head(da), "?")), [&]() { return al_nth(int64_t{1}, da); }, [&]() { return da; }), al_nth(int64_t{1}, dk)), rem);
   } else if (al_is_pair(da) && al_equal(al_head(da), "or")) {
-    return xa_nt_gref_each(al_nth(int64_t{1}, da), dk, rem);
+    return xa_nt_gref_push_pol(al_nth(int64_t{1}, da), dk, rem);
   } else if (al_equal(al_head(dk), "or")) {
     return xa_nt_gref_to_each(da, al_nth(int64_t{1}, dk), rem);
   } else if (al_is_null(al_is_pair(da))) {
@@ -2581,7 +2570,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     nullptr,
     nullptr
   );
-  return xa_gtrec_push_pairs(
+  return xa_obj_wasm_bs(
     al_nth(int64_t{1}, c),
     al_if((al_truthy(al_nth(int64_t{1}, fa)) && al_is_null(al_nth(int64_t{2}, fa))), [&]() { return xa_nt_gref_unknown_fields(al_nth(int64_t{3}, c), rem); }, [&]() { return rem; })
   );
@@ -2629,7 +2618,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   } else if (al_truthy(xa_nt_gref_app_p(da, "list")) && al_truthy(xa_nt_gref_app_p(dk, "pair"))) {
     return al_cons(al_cons(al_head(al_nth(int64_t{2}, da)), al_head(al_nth(int64_t{2}, dk))), al_cons(al_cons(da, xa_nth_safe(int64_t{1}, al_nth(int64_t{2}, dk))), rem));
   } else if (al_truthy(xa_gtrec_term_p(da)) && al_truthy(xa_nt_gref_app_p(dk, "map"))) {
-    return xa_nt_gref_each(
+    return xa_nt_gref_push_pol(
       xa_gtrec_field_types(xa_gtrec_f_fields(xa_gtrec_flat(da, subst)), nullptr),
       xa_nth_safe(int64_t{1}, al_nth(int64_t{2}, dk)),
       rem
@@ -2660,22 +2649,13 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   if (al_is_null(sa) || al_is_null(sk)) {
     return rem;
   } else if (al_equal(al_head(sk), "hom")) {
-    return xa_nt_gref_each(al_tail(sa), al_nth(int64_t{1}, sk), rem);
+    return xa_nt_gref_push_pol(al_tail(sa), al_nth(int64_t{1}, sk), rem);
   } else if (al_equal(al_head(sa), "hom")) {
     return xa_nt_gref_to_each(al_nth(int64_t{1}, sa), al_tail(sk), rem);
   } else if (al_equal(xa_list_len(al_tail(sa)), xa_list_len(al_tail(sk)))) {
     return xa_nt_gref_zip(al_tail(sa), al_tail(sk), rem);
   } else {
     return rem;
-  }
-}
-
-/// Pushes `(a . k)` for every actual term `a` of `as` against expected term `k` onto `rem`.
-[[nodiscard]] AlVal xa_nt_gref_each(auto as, auto k, auto rem) {
-  if (al_is_null(al_is_pair(as))) {
-    return rem;
-  } else {
-    return xa_nt_gref_each(al_tail(as), k, al_cons(al_cons(al_head(as), k), rem));
   }
 }
 
@@ -3022,7 +3002,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   if (al_is_sym(b) && (!al_is_null(b))) {
     return al_sym(al_cat("!", al_str(b)));
   } else if (al_is_pair(b) &&
-    al_truthy(xa_proper_list_p(b)) &&
+    al_truthy(xa_asm_proper_list_p(b)) &&
     al_is_sym(al_head(b)) &&
     (!al_is_null(al_head(b)))) {
     return al_cons(al_sym(al_cat("!", al_str(al_head(b)))), al_tail(b));
@@ -3090,7 +3070,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         stbl
       );
     }
-  } else if (al_is_pair(t0) && al_truthy(xa_proper_list_p(t0))) {
+  } else if (al_is_pair(t0) && al_truthy(xa_asm_proper_list_p(t0))) {
     const auto r = xa_nt_head_ref(al_head(t0), stbl);
     if (al_is_null(r)) {
       return xa_nt_rw_types(t0, stbl, nullptr);
@@ -3164,7 +3144,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       al_cons(al_cons(al_cons(al_head(lhs), al_cons(xa_nt_rw_type(al_nth(int64_t{1}, lhs), stbl), xa_nt_rw_list(al_tail(al_tail(lhs)), stbl, nullptr))), xa_nt_rw_list(al_tail(b), stbl, nullptr)), acc)
     );
   } else if (al_is_pair(al_head(bs)) &&
-    al_truthy(xa_proper_list_p(al_head(bs))) &&
+    al_truthy(xa_asm_proper_list_p(al_head(bs))) &&
     al_equal(xa_list_len(al_head(bs)), int64_t{3})) {
     const auto b = al_head(bs);
     return xa_nt_rw_binds(
@@ -3193,7 +3173,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     al_is_pair(b),
     [&]() -> AlVal {
       return al_and(
-        xa_proper_list_p(b),
+        xa_asm_proper_list_p(b),
         [&]() -> AlVal {
           return al_and(
             al_equal(xa_list_len(b), int64_t{2}),
@@ -3202,7 +3182,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
                 al_is_pair(al_head(b)),
                 [&]() -> AlVal {
                   return al_and(
-                    xa_proper_list_p(al_head(b)),
+                    xa_asm_proper_list_p(al_head(b)),
                     [&]() -> AlVal {
                       return ((xa_list_len(al_head(b)) >= int64_t{2}) &&
                         al_is_sym(al_head(al_head(b))) &&
@@ -3232,7 +3212,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     return al_cons(al_head(e), al_cons(al_nth(int64_t{1}, e), al_cons(xa_nt_rw_params(al_nth(int64_t{2}, e), stbl, nullptr), xa_nt_rw_tail(al_tail(al_tail(al_tail(e))), stbl))));
   } else if (al_equal(hn, "lambda") &&
     al_is_pair(al_tail(e)) &&
-    al_truthy(xa_proper_list_p(al_nth(int64_t{1}, e)))) {
+    al_truthy(xa_asm_proper_list_p(al_nth(int64_t{1}, e)))) {
     return al_cons(al_head(e), al_cons(xa_nt_rw_params(al_nth(int64_t{1}, e), stbl, nullptr), xa_nt_rw_tail(al_tail(al_tail(e)), stbl)));
   } else if (al_truthy(xa_str_in(hn, "let", "let*", "par-let")) && al_is_pair(al_tail(e))) {
     return al_cons(al_head(e), al_cons(xa_nt_rw_binds(al_nth(int64_t{1}, e), stbl, nullptr), xa_nt_rw_list(al_tail(al_tail(e)), stbl, nullptr)));
@@ -3244,7 +3224,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     return al_cons(al_head(e), al_cons(al_nth(int64_t{1}, e), xa_nt_rw_params(al_tail(al_tail(e)), stbl, nullptr)));
   } else if (al_truthy(xa_str_in(hn, "data", "defdata")) &&
     al_is_pair(al_tail(e)) &&
-    al_truthy(xa_proper_list_p(e))) {
+    al_truthy(xa_asm_proper_list_p(e))) {
     return al_cons(al_head(e), al_cons(al_nth(int64_t{1}, e), xa_nt_rw_variants(al_tail(al_tail(e)), stbl, nullptr)));
   } else {
     return xa_nt_rw_list(e, stbl, nullptr);
@@ -3255,7 +3235,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xa_nt_rw_variants(auto vs, auto stbl, auto acc) {
   if (al_is_null(vs)) {
     return al_reverse(acc);
-  } else if (al_is_pair(al_head(vs)) && al_truthy(xa_proper_list_p(al_head(vs)))) {
+  } else if (al_is_pair(al_head(vs)) && al_truthy(xa_asm_proper_list_p(al_head(vs)))) {
     return xa_nt_rw_variants(
       al_tail(vs),
       stbl,
@@ -3309,7 +3289,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     const auto ne = [&]() -> AlVal {
       if (al_truthy(xa_str_in(hn, "struct", "defstruct")) &&
         al_is_pair(al_tail(e)) &&
-        al_truthy(xa_proper_list_p(e)) &&
+        al_truthy(xa_asm_proper_list_p(e)) &&
         al_is_null(xa_nt_carrier_p(e))) {
         const auto tpset = xa_str_list_to_avl(
           al_nth(int64_t{2}, xa_parse_type_hdr(al_nth(int64_t{1}, e), "Struct error")),
@@ -3324,7 +3304,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         return al_cons(al_head(e), al_cons(al_nth(int64_t{1}, e), xa_nt_rw_params(fs, stbl, nullptr)));
       } else if (al_truthy(xa_str_in(hn, "data", "defdata")) &&
         al_is_pair(al_tail(e)) &&
-        al_truthy(xa_proper_list_p(e))) {
+        al_truthy(xa_asm_proper_list_p(e))) {
         const auto tpset = xa_str_list_to_avl(
           al_nth(int64_t{2}, xa_parse_type_hdr(al_nth(int64_t{1}, e), "Data error")),
           nullptr
@@ -3344,7 +3324,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     return al_reverse(acc);
   } else if (al_is_null(al_is_pair(vs))) {
     return xa_rev_prepend(acc, vs);
-  } else if (al_is_pair(al_head(vs)) && al_truthy(xa_proper_list_p(al_head(vs)))) {
+  } else if (al_is_pair(al_head(vs)) && al_truthy(xa_asm_proper_list_p(al_head(vs)))) {
     const auto fs = xa_mac_rewrite_fields_type_promote(al_tail(al_head(vs)), stbl, tpset, nullptr);
     return xa_nt_rw_top_variants(
       al_tail(vs),

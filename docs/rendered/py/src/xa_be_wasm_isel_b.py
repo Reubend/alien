@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 223 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 219 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -126,7 +126,7 @@ def xa_be_wasm_nf_scan_insts(insts, i, n, cold_p, known, nogc, ab, ac, hb, hc):
     else:
         ins = xa_air_v_inst_at(insts, i)
         op = str(xa_air_inst_op(ins))
-        if (not al_truthy(xa_be_wasm_call_op_p(op))):
+        if (not al_truthy(xa_be_a64_ev_call_op_p(op))):
             return xa_be_wasm_nf_scan_insts(insts, al_wrap((i + 1)), n, cold_p, known, nogc, ab, ac, hb, hc)
         else:
             dir_p = (al_equal(op, "call") or (al_equal(op, "call.u") or al_equal(op, "call.rt")))
@@ -1092,7 +1092,7 @@ def xa_be_wasm_unsup_insts(insts, i, n, mc):
                 )
         )(str(xa_air_v_op_arg1(head(args)))) if al_equal(op, "l.sym.addr") else ((
             ("closure of " + xa_air_v_callee_name(args))
-            if (xa_be_a64_clo_lbl(xa_air_v_callee_name(args), mc.get("flm-any")) is None)
+            if (xa_be_x64_clo_lbl(xa_air_v_callee_name(args), mc.get("flm-any")) is None)
             else None
         ) if (al_equal(op, "h.clo.new") and (tail(args) is None)) else None)))))))))
         if (not (m is None)):
@@ -1174,7 +1174,7 @@ def xa_be_wasm_assign_dlist(ds, loc, lvt, next, lts):
         return [loc, lvt, next, lts]
     else:
         nm = xa_air_v_dst_name(head(ds))
-        vt = xa_be_wasm_vt(xa_air_v_dst_type(head(ds)))
+        vt = xa_be_wasm_vt(xa_air_v_param_type(head(ds)))
         if (not (loc.get(nm) is None)):
             return xa_be_wasm_assign_dlist(tail(ds), loc, lvt, next, lts)
         else:
@@ -1275,23 +1275,6 @@ def xa_be_wasm_scan_fn(blks, i, n, fn_res, mc, s, r, am, fpp, cp):
         cp2 = al_or(nth(4, res), lambda: xa_be_wasm_term_calls_p(tm, fn_res, mc))
         return xa_be_wasm_scan_fn(blks, al_wrap((i + 1)), n, fn_res, mc, s2, nth(1, res), nth(2, res), nth(3, res), cp2)
 
-# True for the AIR ops lowered to a wasm call that keeps the caller's engine frame live while the callee runs
-# (direct, runtime, closure and host import calls; tail calls are terminators and reuse the frame).
-def xa_be_wasm_call_op_p(op):
-    return (
-        al_equal(op, "call") or
-        (
-            al_equal(op, "call.u") or
-            (
-                al_equal(op, "call.rt") or
-                (
-                    al_equal(op, "call.clo") or
-                    (al_equal(op, "h.mv.call") or (al_equal(op, "call.ext") or al_equal(op, "call.ext.raw")))
-                )
-            )
-        )
-    )
-
 # Shadow-stack bytes a function that makes calls reserves for its own engine frame: 10 bytes per wasm param or local
 # plus 128, 16-aligned. V8's baseline frames measure about 8.3 bytes per local, so the 960 KiB above the red zone
 # holds less recursion than V8's default 984 KiB stack, and deep Alien recursion raises the recoverable Stack overflow
@@ -1308,7 +1291,7 @@ def xa_be_wasm_nl_blk_calls_ok_p(insts, i, n, ok_callees):
     else:
         ins = xa_air_v_inst_at(insts, i)
         op = str(xa_air_inst_op(ins))
-        if (not al_truthy(xa_be_wasm_call_op_p(op))):
+        if (not al_truthy(xa_be_a64_ev_call_op_p(op))):
             return xa_be_wasm_nl_blk_calls_ok_p(insts, al_wrap((i + 1)), n, ok_callees)
         else:
             nm = (
@@ -1413,14 +1396,14 @@ def xa_be_wasm_scan_insts(insts, i, n, mc, s, r, am, fpp, cp):
             else 0
         )
         am1 = (map_put(am, xa_air_v_dst_name(head(xa_air_inst_dsts(ins))), r) if al_truthy(alloca_p) else am)
-        return xa_be_wasm_scan_insts(insts, al_wrap((i + 1)), n, mc, s1, al_wrap((r + asz)), am1, (fpp if al_truthy(fpp) else al_equal(op, "l.fp.get")), (cp if al_truthy(cp) else xa_be_wasm_call_op_p(op)))
+        return xa_be_wasm_scan_insts(insts, al_wrap((i + 1)), n, mc, s1, al_wrap((r + asz)), am1, (fpp if al_truthy(fpp) else al_equal(op, "l.fp.get")), (cp if al_truthy(cp) else xa_be_a64_ev_call_op_p(op)))
 
 # Map block index -> parameter names (entry block uses its own parameter names, aliased to function params).
 def xa_be_wasm_bparams(blks, i, n, m):
     if (i >= n):
         return m
     else:
-        return xa_be_wasm_bparams(blks, al_wrap((i + 1)), n, map_put(m, i, xa_be_wasm_param_names(xa_air_blk_params(xa_air_v_blk_at(blks, i)), None)))
+        return xa_be_wasm_bparams(blks, al_wrap((i + 1)), n, map_put(m, i, xa_be_x64_leaf_names(xa_air_blk_params(xa_air_v_blk_at(blks, i)), None)))
 
 # Mark forward targets that need a label and backward targets that need a dispatcher case, excluding entry.
 def xa_be_wasm_label_targets(succs, i, min_j, marks, back):
@@ -1736,7 +1719,7 @@ def xa_be_wasm_mk_fx(fn, dm, flm, rt_p, mc):
     __th_15 = xa_be_wasm_mput("lvtbl", lvtbl, __th_14)
     __th_16 = xa_be_wasm_mput("loc", nth(0, al), __th_15)
     __th_17 = xa_be_wasm_mput("lvt", nth(1, al), __th_16)
-    __th_18 = xa_be_wasm_mput("ltypes", xa_be_wasm_revcat(temps, nth(3, al)), __th_17)
+    __th_18 = xa_be_wasm_mput("ltypes", xa_obj_wasm_bs(temps, nth(3, al)), __th_17)
     __th_19 = xa_be_wasm_mput("ta", next, __th_18)
     __th_20 = xa_be_wasm_mput("tb", al_wrap((next + 1)), __th_19)
     __th_21 = xa_be_wasm_mput("tc", al_wrap((next + 2)), __th_20)
@@ -2025,14 +2008,6 @@ def xa_be_wasm_compile_fn(fn00, dm, flm, rt_p, mc):
                 mc1
             )
 
-# Add one reference to each of names in the count map m.
-def xa_be_wasm_ns_bump(names, m):
-    if (names is None):
-        return m
-    else:
-        c = m.get(head(names))
-        return xa_be_wasm_ns_bump(tail(names), map_put(m, head(names), (1 if (c is None) else al_wrap((c + 1)))))
-
 # --wasm-no-simd use counts of a block's instructions, threading (all references, v.store value references, names
 # defined by 128-bit v.load).
 def xa_be_wasm_ns_count_insts(insts, i, n, c):
@@ -2045,15 +2020,15 @@ def xa_be_wasm_ns_count_insts(insts, i, n, c):
         d = head(xa_air_inst_dsts(ins))
         v = (nth(3, args) if al_equal(op, "v.store") else None)
         return xa_be_wasm_ns_count_insts(insts, al_wrap((i + 1)), n, [
-            xa_be_wasm_ns_bump(xa_be_wasm_ops_vars(args, None), nth(0, c)),
+            xa_air_ra_chk_cc_count_vids(xa_be_wasm_ops_vars(args, None), nth(0, c)),
             (
-                xa_be_wasm_ns_bump([nth(1, v)], nth(1, c))
+                xa_air_ra_chk_cc_count_vids([nth(1, v)], nth(1, c))
                 if al_eq(xa_air_v_op_tag(v), sym("var"))
                 else nth(1, c)
             ),
             (
                 map_put(nth(2, c), xa_air_v_dst_name(d), True)
-                if (al_equal(op, "v.load") and al_truthy(xa_be_wasm_v128_ty_p(xa_air_v_dst_type(d))))
+                if (al_equal(op, "v.load") and al_truthy(xa_be_wasm_v128_ty_p(xa_air_v_param_type(d))))
                 else nth(2, c)
             )
         ])
@@ -2070,7 +2045,10 @@ def xa_be_wasm_ns_count(blks, i, n, c):
         return xa_be_wasm_ns_count(blks, al_wrap((i + 1)), n, (
             c1
             if (tm is None)
-            else cons(xa_be_wasm_ns_bump(xa_be_wasm_ops_vars(xa_air_term_args(tm), None), head(c1)), tail(c1))
+            else cons(
+                xa_air_ra_chk_cc_count_vids(xa_be_wasm_ops_vars(xa_air_term_args(tm), None), head(c1)),
+                tail(c1)
+            )
         ))
 
 # Whether 128-bit value nm is scalarized: a v.load result whose every reference is a v.store value.
@@ -2190,8 +2168,8 @@ def xa_be_wasm_compile_fns(fns, dm, flm, rt_p, mc, acc):
 # (ety lanes lane-bytes bytes) of a 16-byte AIR vector type, failing closed on any other type or width: wasm32
 # SIMD128 has only 128-bit vectors (256-bit AIR vectors are x86-64 AVX only).
 def xa_be_wasm_vinfo(vty):
-    if (pairp(vty) and al_eq(head(vty), sym("vec")) and al_num_eq(nth(3, xa_be_a64_vec_info(vty)), 16)):
-        return xa_be_a64_vec_info(vty)
+    if (pairp(vty) and al_eq(head(vty), sym("vec")) and al_num_eq(nth(3, xa_be_x64_vec_info(vty)), 16)):
+        return xa_be_x64_vec_info(vty)
     else:
         raise RuntimeError(("unsupported on wasm32: " + (format_sexp(vty) + " is not a 128-bit vector type")))
 
@@ -2368,7 +2346,7 @@ def xa_be_wasm_emit_vbcast(ins, fx, mc, acc):
     has_ty = al_eq(xa_air_v_op_tag(head(args)), sym("imm-type"))
     src = (nth(1, args) if al_truthy(has_ty) else head(args))
     d = head(xa_air_inst_dsts(ins))
-    vi = xa_be_wasm_vinfo((xa_air_v_op_arg1(head(args)) if al_truthy(has_ty) else xa_air_v_dst_type(d)))
+    vi = xa_be_wasm_vinfo((xa_air_v_op_arg1(head(args)) if al_truthy(has_ty) else xa_air_v_param_type(d)))
     ety = nth(0, vi)
     fl = xa_be_wasm_vfl_p(ety)
     r = (
@@ -2412,7 +2390,7 @@ def xa_be_wasm_emit_vextract(ins, fx, mc, acc):
     ety = nth(0, vi)
     chk = (
         raise_err(("unsupported on wasm32: v.extract lane " + format_sexp(nth(1, rem))))
-        if (pairp(xa_air_v_dst_type(d)) or (not numberp(k)) or (k < 0) or (k >= nth(1, vi)))
+        if (pairp(xa_air_v_param_type(d)) or (not numberp(k)) or (k < 0) or (k >= nth(1, vi)))
         else True
     )
     r = (
@@ -2450,7 +2428,7 @@ def xa_be_wasm_emit_vwiden(ins, fx, mc, acc):
     d = head(xa_air_inst_dsts(ins))
     dety = nth(
         0,
-        xa_be_wasm_vinfo((xa_air_v_op_arg1(head(args)) if al_truthy(has_ty) else xa_air_v_dst_type(d)))
+        xa_be_wasm_vinfo((xa_air_v_op_arg1(head(args)) if al_truthy(has_ty) else xa_air_v_param_type(d)))
     )
     sety = nth(0, xa_be_wasm_vinfo(xa_be_wasm_vop_ty(src, fx)))
     code = (199 if (al_equal(dety, "i64") and al_equal(sety, "i32")) else (95 if (al_equal(dety, "f64") and al_equal(sety, "f32")) else raise_err(("unsupported on wasm32: v.widen " + (sety + (" -> " + dety))))))
@@ -2674,14 +2652,14 @@ def xa_be_wasm_vop_p(op):
 def xa_be_wasm_v128_ty_p(ty):
     return (
         pairp(ty) and
-        (al_eq(head(ty), sym("vec")) and al_bool(al_num_eq(nth(3, xa_be_a64_vec_info(ty)), 16)))
+        (al_eq(head(ty), sym("vec")) and al_bool(al_num_eq(nth(3, xa_be_x64_vec_info(ty)), 16)))
     )
 
 # Whether any vector type among the dsts types is not 16 bytes wide.
 def xa_be_wasm_v_wide_dsts_p(dsts):
     if (dsts is None):
         return None
-    elif al_truthy(xa_be_wasm_v_wide_ty_p(xa_air_v_dst_type(head(dsts)))):
+    elif al_truthy(xa_be_wasm_v_wide_ty_p(xa_air_v_param_type(head(dsts)))):
         return True
     else:
         return xa_be_wasm_v_wide_dsts_p(tail(dsts))
@@ -2830,14 +2808,6 @@ def xa_be_wasm_peep_narrow_unscale(after_prod, acc_prod):
                 else:
                     return None
 
-# Split list `xs` at `k`, returning `(cons prefix-rev tail)`.
-# local
-def xa_be_wasm_split_at(xs, k, acc):
-    if ((xs is None) or (k <= 0)):
-        return cons(reverse(acc), xs)
-    else:
-        return xa_be_wasm_split_at(tail(xs), al_wrap((k - 1)), cons(head(xs), acc))
-
 # Classify function name `nm` + approximate token count `ntok` into a 1-char LZ77 cluster prefix:
 # "0" = runtime `rt_*`, "1" = small getters/stubs (`<= 45` tokens), "2" = `make-*` constructors, "3" = other.
 # local
@@ -2856,7 +2826,6 @@ def xa_be_wasm_kind_pfx(nm, ntok):
         return "3"
 
 # Build map `old-idx -> func-name` from `nms` starting at `i`.
-# local
 def xa_be_wasm_nm_map(nms, i, m):
     if (nms is None):
         return m
@@ -2892,9 +2861,9 @@ def xa_be_wasm_nm_lt(a, b):
 # local
 def xa_be_wasm_nm_merge(a, b, acc):
     if (a is None):
-        return xa_obj_wasm_pp_revcat(b, acc)
+        return xa_obj_wasm_bs(b, acc)
     elif (b is None):
-        return xa_obj_wasm_pp_revcat(a, acc)
+        return xa_obj_wasm_bs(a, acc)
     elif al_truthy(xa_be_wasm_nm_lt(head(a), head(b))):
         return xa_be_wasm_nm_merge(tail(a), b, cons(head(a), acc))
     else:
@@ -2964,10 +2933,10 @@ def xa_be_wasm_compact_order(fs, nimp, seen, all_nms):
     sorted = xa_obj_wasm_pp_sort_hot(xa_obj_wasm_pp_hot_ents(fs, nimp, seen, cnts, None))
     nm_m = xa_be_wasm_nm_map(all_nms, 0, {})
     part = xa_be_wasm_split_named(sorted, nm_m, None, None)
-    sp = xa_be_wasm_split_at(head(part), al_wrap((128 - nimp)), None)
+    sp = xa_obj_wasm_pp_split(head(part), al_wrap((128 - nimp)), None)
     hot = head(sp)
-    cold = xa_be_wasm_nm_fold(xa_obj_wasm_pp_hot_runs(xa_be_wasm_rekey_nm(tail(sp), nm_m, None), None))
-    thunks = xa_be_wasm_nm_fold(xa_obj_wasm_pp_hot_runs(tail(part), None))
+    cold = xa_be_wasm_nm_fold(xa_obj_elf_singletons(xa_be_wasm_rekey_nm(tail(sp), nm_m, None), None))
+    thunks = xa_be_wasm_nm_fold(xa_obj_elf_singletons(tail(part), None))
     return xa_append_fast(hot, xa_append_fast(cold, thunks))
 
 # Compact Wasm32 shaker: places the top `128 - nimp` hottest named callees in 1-byte ULEB128 indices `nimp..127`,
@@ -3037,7 +3006,7 @@ def xa_be_wasm_imm_insts(insts, i, n, imm_m, imm_fns, blk0_p, has_hnd, safe_seen
         ins = xa_air_v_inst_at(insts, i)
         op = str(xa_air_inst_op(ins))
         args = xa_air_inst_args(ins)
-        dst = xa_be_wasm_gd_dst(ins)
+        dst = xa_air_sroa_dst1(ins)
         m1 = (map_put(imm_m, dst, True) if (al_truthy(dst) and
             al_equal(op, "h.const") and
             pairp(args) and
@@ -3445,16 +3414,6 @@ def xa_be_wasm_mvn_seed_data(ins, l2n, seeds):
         hit = (l2n.get(nth(1, x)) if (pairp(x) and al_num_eq(head(x), 47) and stringp(nth(1, x))) else None)
         return xa_be_wasm_mvn_seed_data(tail(ins), l2n, (seeds if (hit is None) else map_put(seeds, hit, True)))
 
-# Forward BFS closing `$mvn`-observable functions along `tailcall` edges (`tadj`).
-# local
-def xa_be_wasm_mvn_bfs(work, tadj, seen):
-    if (work is None):
-        return seen
-    elif (not (seen.get(head(work)) is None)):
-        return xa_be_wasm_mvn_bfs(tail(work), tadj, seen)
-    else:
-        return xa_be_wasm_mvn_bfs(xa_append_fast(tadj.get(head(work)), tail(work)), tadj, map_put(seen, head(work), True))
-
 # Compute closed-world set of AIR functions whose `$mvn` global can ever be read (`var-results`, thunks, tail-callees).
 def xa_be_wasm_mvn_obs_set(fns, bclo_flbls, cmod, flm, rlm):
     l0 = xa_be_wasm_mvn_fn_ids(fns, {})
@@ -3467,7 +3426,7 @@ def xa_be_wasm_mvn_obs_set(fns, bclo_flbls, cmod, flm, rlm):
         if (cmod is None)
         else xa_be_wasm_mvn_seed_data(xa_norm_insts(xa_cmod_xcmdata(cmod)), l2n, s1)
     )
-    return xa_be_wasm_mvn_bfs(map_keys(s2), tail(sc), {})
+    return xa_obj_wasm_pp_reach(map_keys(s2), tail(sc), {})
 
 # Build optional post-coloring `nat` patch descriptor for `xa-be-wasm-finish-one`, or nil when inapplicable.
 def xa_be_wasm_nat_patch_spec(fx, mc):
@@ -3559,15 +3518,9 @@ def xa_be_wasm_pn_ssp(xs, old, new, pf, ef, pcnt, acc):
             mp = xa_be_wasm_pn_call(tail(sl), pf, None)
             me = (None if (ef is None) else xa_be_wasm_pn_call(tail(sl), ef, None))
             if (not (mp is None)):
-                return xa_be_wasm_pn_ssp(head(mp), old, new, pf, ef, al_wrap((pcnt + 1)), cons(
-                    [sym("call"), 16, pf],
-                    xa_be_wasm_pcp_emit_dbg(reverse(tail(mp)), xa_obj_wasm_i32_const(new, acc))
-                ))
+                return xa_be_wasm_pn_ssp(head(mp), old, new, pf, ef, al_wrap((pcnt + 1)), cons([sym("call"), 16, pf], xa_obj_wasm_bs(reverse(tail(mp)), xa_obj_wasm_i32_const(new, acc))))
             elif (not (me is None)):
-                return xa_be_wasm_pn_ssp(head(me), old, new, pf, ef, pcnt, cons(
-                    [sym("call"), 16, ef],
-                    xa_be_wasm_pcp_emit_dbg(reverse(tail(me)), xa_obj_wasm_i32_const(new, acc))
-                ))
+                return xa_be_wasm_pn_ssp(head(me), old, new, pf, ef, pcnt, cons([sym("call"), 16, ef], xa_obj_wasm_bs(reverse(tail(me)), xa_obj_wasm_i32_const(new, acc))))
             else:
                 cp = xa_obj_wasm_pp_copy_imm(65, tail(xs), cons(65, acc))
                 return xa_be_wasm_pn_ssp(head(cp), old, new, pf, ef, pcnt, tail(cp))
@@ -3595,9 +3548,9 @@ def xa_be_wasm_pn_ssp(xs, old, new, pf, ef, pcnt, acc):
                 pairp(tail(r3)) and
                 (not pairp(head(tail(r3)))) and
                 al_num_eq(head(tail(r3)), gs)):
-                a1 = xa_be_wasm_pcp_emit_dbg(reverse(tail(sk1)), cons(gs, cons(35, acc)))
-                a2 = xa_be_wasm_pcp_emit_dbg(reverse(tail(sk2)), xa_obj_wasm_i64_const(new, a1))
-                a3 = xa_be_wasm_pcp_emit_dbg(reverse(tail(sk3)), cons(124, a2))
+                a1 = xa_obj_wasm_bs(reverse(tail(sk1)), cons(gs, cons(35, acc)))
+                a2 = xa_obj_wasm_bs(reverse(tail(sk2)), xa_obj_wasm_i64_const(new, a1))
+                a3 = xa_obj_wasm_bs(reverse(tail(sk3)), cons(124, a2))
                 return xa_be_wasm_pn_ssp(tail(tail(r3)), old, new, pf, ef, pcnt, cons(gs, cons(36, a3)))
             else:
                 cp = xa_obj_wasm_pp_copy_imm(35, tail(xs), cons(35, acc))
@@ -3641,9 +3594,9 @@ def xa_be_wasm_pn_pro(xs, old_rb, new_rb, pf, pfv, has_al, acc):
                 cp = xa_obj_wasm_pp_copy_imm(65, tail(xs), cons(65, acc))
                 return xa_be_wasm_pn_pro(head(cp), old_rb, new_rb, pf, pfv, has_al, tail(cp))
             else:
-                a2 = xa_obj_wasm_i32_const(new_rb, xa_be_wasm_pcp_emit_dbg(reverse(tail(m2)), acc))
-                a3 = xa_obj_wasm_i32_const(head(sl3), xa_be_wasm_pcp_emit_dbg(reverse(tail(sk3)), a2))
-                a4 = cons([sym("call"), 16, cf], xa_be_wasm_pcp_emit_dbg(reverse(tail(m4)), a3))
+                a2 = xa_obj_wasm_i32_const(new_rb, xa_obj_wasm_bs(reverse(tail(m2)), acc))
+                a3 = xa_obj_wasm_i32_const(head(sl3), xa_obj_wasm_bs(reverse(tail(sk3)), a2))
+                a4 = cons([sym("call"), 16, cf], xa_obj_wasm_bs(reverse(tail(m4)), a3))
                 if (not al_truthy(has_al)):
                     return xa_rev_prepend(head(m4), a4)
                 else:
@@ -3868,9 +3821,9 @@ def xa_be_wasm_peep_narrow_load(op, rest, acc):
             (al_num_eq(op, 50) and al_num_eq(head(r1), 195)) or
             (al_num_eq(op, 52) and al_num_eq(head(r1), 196)))) else None))))
     if (hit is None):
-        return xa_be_wasm_peep_narrow_unscale(after, xa_obj_wasm_pp_revcat(imm_fwd, cons(op, acc)))
+        return xa_be_wasm_peep_narrow_unscale(after, xa_obj_wasm_bs(imm_fwd, cons(op, acc)))
     else:
-        a1 = xa_obj_wasm_pp_revcat(reverse(nth(2, hit)), xa_obj_wasm_pp_revcat(imm_fwd, cons(nth(0, hit), acc)))
+        a1 = xa_obj_wasm_bs(reverse(nth(2, hit)), xa_obj_wasm_bs(imm_fwd, cons(nth(0, hit), acc)))
         u = xa_be_wasm_peep_narrow_unscale(nth(1, hit), a1)
         if (not (u is None)):
             return u
@@ -3982,7 +3935,6 @@ def xa_be_wasm_peep_i64_const(rest, acc):
             return None
 
 # Extend interval end `e` past every loop `(ls . le)` entered from before `ls`.
-# local
 def xa_be_wasm_clr_ext_loops2(loops, s, e):
     if (loops is None):
         return e
@@ -4169,17 +4121,17 @@ def xa_be_wasm_rskip_blk(insts, i, bi, across, ssync, uread, next_sp, rskip):
                         lambda sk:
                             (map_put(rskip, k, sk) if (al_len(sk) > 0) else rskip)
                     )(xa_be_wasm_rskip_pick(xs, uread, post_m, head(next_sp), tail(next_sp), {}))
-            )((xa_be_wasm_set_add_list(avars, {}) if al_truthy(xa_be_wasm_rskip_post_read_p(op)) else {}))
+            )((xa_obj_x64_str_set(avars, {}) if al_truthy(xa_be_wasm_rskip_post_read_p(op)) else {}))
             if (pairp(xs) and (not (next_sp is None)))
             else rskip
         )
         if (pairp(xs) and al_truthy(xa_be_wasm_rskip_uncond_p(ins))):
             ss = ssync.get(k)
-            nsp = cons(xa_be_wasm_set_add_list(xs, {}), ({} if (ss is None) else ss))
-            ur2 = xa_be_wasm_set_add_list(avars, {})
+            nsp = cons(xa_obj_x64_str_set(xs, {}), ({} if (ss is None) else ss))
+            ur2 = xa_obj_x64_str_set(avars, {})
             return xa_be_wasm_rskip_blk(insts, al_wrap((i - 1)), bi, across, ssync, ur2, nsp, rskip1)
         else:
-            return xa_be_wasm_rskip_blk(insts, al_wrap((i - 1)), bi, across, ssync, xa_be_wasm_set_add_list(avars, uread), next_sp, rskip1)
+            return xa_be_wasm_rskip_blk(insts, al_wrap((i - 1)), bi, across, ssync, xa_obj_x64_str_set(avars, uread), next_sp, rskip1)
 
 # Plan dead intra-block shadow-stack reloads across blocks `bi..nb-1` (sound for `!has-hnd && !cold-wrap`).
 # local
@@ -4204,7 +4156,7 @@ def xa_be_wasm_loop_use_insts(insts, i, n, m):
     if (i >= n):
         return m
     else:
-        return xa_be_wasm_loop_use_insts(insts, al_wrap((i + 1)), n, xa_be_wasm_set_add_list(xa_be_wasm_ops_vars(xa_air_inst_args(xa_air_v_inst_at(insts, i)), None), m))
+        return xa_be_wasm_loop_use_insts(insts, al_wrap((i + 1)), n, xa_obj_x64_str_set(xa_be_wasm_ops_vars(xa_air_inst_args(xa_air_v_inst_at(insts, i)), None), m))
 
 # Collect all variables read inside non-cold loop blocks `ilb` across `bi..nb-1`.
 # local
@@ -4221,7 +4173,7 @@ def xa_be_wasm_loop_uses(blks, bi, nb, ilb, m):
         m2 = (
             m1
             if (tm is None)
-            else xa_be_wasm_set_add_list(xa_be_wasm_ops_vars(xa_air_term_args(tm), None), m1)
+            else xa_obj_x64_str_set(xa_be_wasm_ops_vars(xa_air_term_args(tm), None), m1)
         )
         return xa_be_wasm_loop_uses(blks, al_wrap((bi + 1)), nb, ilb, m2)
 

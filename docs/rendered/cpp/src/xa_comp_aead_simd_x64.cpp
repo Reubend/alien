@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 340 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 334 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -318,12 +318,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   if constexpr (requires { xs.rbegin(); xs.rend(); } && !std::is_same_v<D, std::string>) return D(xs.rbegin(), xs.rend());
   else return AlVal(xs);
 }
-template <typename C> inline std::string al_bytes_concat(const C& xs) {
-  if constexpr (requires { xs.begin(); xs.end(); } && !std::is_same_v<std::decay_t<C>, std::string>) {
-    std::string out; for (const auto& s : xs) out += al_str(s); return out;
-  } else { (void)xs; return {}; }
-}
-inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<char>(b & 255)); }
 
 [[nodiscard]] AlVal xa_simd_p5_bcast_r8(auto acc, auto li);
 [[nodiscard]] AlVal xa_simd_p5_bcast_s8(auto acc, auto li);
@@ -342,7 +336,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 [[nodiscard]] AlVal xa_simd_cc16_ifma_b0(auto acc, auto p, auto ks);
 [[nodiscard]] AlVal xa_simd_cc16_more(auto acc, auto lbl);
 [[nodiscard]] AlVal xa_simd_ks_tail(auto acc, auto p, auto rem, auto ks, auto done);
-[[nodiscard]] AlVal xa_simd_push_n(auto acc, auto xs, auto n);
 [[nodiscard]] AlVal xa_simd_vx(auto acc, auto l, auto pp, auto mm, auto w, auto v, auto opc, auto reg, auto rm, auto imm);
 [[nodiscard]] AlVal xa_simd_vxm(auto acc, auto l, auto pp, auto mm, auto w, auto v, auto opc, auto reg, auto base, auto disp, auto imm);
 [[nodiscard]] AlVal xa_simd_vy_ld(auto acc, auto y, auto base, auto disp);
@@ -353,17 +346,8 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 [[nodiscard]] AlVal xa_simd_vy_wipe(auto acc, auto off, auto n);
 
 // local
-[[nodiscard]] AlVal xa_simd_bytes_loop(auto bs, auto acc) {
-  if (al_is_null(bs)) {
-    return al_bytes_concat(al_reverse(acc));
-  } else {
-    return xa_simd_bytes_loop(al_tail(bs), al_cons(al_bytes_byte(al_head(bs)), acc));
-  }
-}
-
-// local
 [[nodiscard]] AlVal xa_simd_emit(auto acc, auto bs) {
-  return xa_asm(acc, ascii(xa_simd_bytes_loop(bs, nullptr)));
+  return xa_asm(acc, ascii(xa_md_bytes_loop(bs, nullptr)));
 }
 
 // local
@@ -382,11 +366,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 // local
 [[nodiscard]] AlVal xa_simd_le(auto v, auto n) {
   return xa_simd_le_loop(v, n, nullptr);
-}
-
-// local
-[[nodiscard]] AlVal xa_simd_modrm(auto reg, auto rm) {
-  return (int64_t{192} + (al_mod(reg, int64_t{8}) * int64_t{8}) + al_mod(rm, int64_t{8}));
 }
 
 // local
@@ -480,22 +459,11 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   }
 }
 
-/// EVEX prefix bytes (62 P0 P1 P2, unmasked, no broadcast) for vector length `ll` (0 xmm, 1 ymm, 2 zmm).
-// local
-[[nodiscard]] AlVal xa_simd_evp(auto ll, auto pp, auto mm, auto w, auto v, auto reg, auto rm, auto mem) {
-  return al_list(
-    int64_t{98},
-    ((((reg & int64_t{8}) == int64_t{0}) ? int64_t{128} : int64_t{0}) + ((al_truthy(mem) || (rm < int64_t{16})) ? int64_t{64} : int64_t{0}) + (((rm & int64_t{8}) == int64_t{0}) ? int64_t{32} : int64_t{0}) + ((reg < int64_t{16}) ? int64_t{16} : int64_t{0}) + mm),
-    ((w * int64_t{128}) + ((int64_t{15} - (v & int64_t{15})) * int64_t{8}) + int64_t{4} + pp),
-    ((ll * int64_t{32}) + ((v < int64_t{16}) ? int64_t{8} : int64_t{0}))
-  );
-}
-
 // local
 [[nodiscard]] AlVal xa_simd_ev(auto acc, auto ll, auto pp, auto mm, auto w, auto v, auto opc, auto reg, auto rm, auto imm) {
   return xa_simd_emit(
     acc,
-    al_append(xa_simd_evp(ll, pp, mm, w, v, reg, rm, nullptr), al_cons(opc, al_cons(xa_simd_modrm(reg, rm), al_if((imm < int64_t{0}), [&]() { return nullptr; }, [&]() { return al_list(imm); }))))
+    al_append(xa_aead_evp(ll, pp, mm, w, v, reg, rm, nullptr), al_cons(opc, al_cons(xa_md_modrm(reg, rm), al_if((imm < int64_t{0}), [&]() { return nullptr; }, [&]() { return al_list(imm); }))))
   );
 }
 
@@ -503,7 +471,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 [[nodiscard]] AlVal xa_simd_evm(auto acc, auto ll, auto pp, auto mm, auto w, auto v, auto opc, auto reg, auto base, auto disp, auto n, auto imm) {
   return xa_simd_emit(
     acc,
-    al_append(xa_simd_evp(ll, pp, mm, w, v, reg, base, true), al_cons(opc, al_append(xa_simd_memopn(reg, base, disp, n), al_if((imm < int64_t{0}), [&]() { return nullptr; }, [&]() { return al_list(imm); }))))
+    al_append(xa_aead_evp(ll, pp, mm, w, v, reg, base, true), al_cons(opc, al_append(xa_simd_memopn(reg, base, disp, n), al_if((imm < int64_t{0}), [&]() { return nullptr; }, [&]() { return al_list(imm); }))))
   );
 }
 
@@ -1356,7 +1324,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   const auto rx = xa_simd_rex(dst, src);
   return xa_simd_emit(
     acc,
-    al_append(al_if((rx == int64_t{64}), [&]() { return sexp(int64_t{102}, int64_t{15}); }, [&]() { return al_list(int64_t{102}, rx, int64_t{15}); }), al_list(opc2, xa_simd_modrm(dst, src)))
+    al_append(al_if((rx == int64_t{64}), [&]() { return sexp(int64_t{102}, int64_t{15}); }, [&]() { return al_list(int64_t{102}, rx, int64_t{15}); }), al_list(opc2, xa_md_modrm(dst, src)))
   );
 }
 
@@ -1365,7 +1333,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   const auto rx = xa_simd_rex(dst, src);
   return xa_simd_emit(
     acc,
-    al_append(al_if((rx == int64_t{64}), [&]() { return sexp(int64_t{102}, int64_t{15}, int64_t{56}); }, [&]() { return al_list(int64_t{102}, rx, int64_t{15}, int64_t{56}); }), al_list(opc3, xa_simd_modrm(dst, src)))
+    al_append(al_if((rx == int64_t{64}), [&]() { return sexp(int64_t{102}, int64_t{15}, int64_t{56}); }, [&]() { return al_list(int64_t{102}, rx, int64_t{15}, int64_t{56}); }), al_list(opc3, xa_md_modrm(dst, src)))
   );
 }
 
@@ -1374,7 +1342,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   const auto rx = xa_simd_rex(dst, src);
   return xa_simd_emit(
     acc,
-    al_append(al_if((rx == int64_t{64}), [&]() { return sexp(int64_t{102}, int64_t{15}, int64_t{58}); }, [&]() { return al_list(int64_t{102}, rx, int64_t{15}, int64_t{58}); }), al_list(opc3, xa_simd_modrm(dst, src), imm))
+    al_append(al_if((rx == int64_t{64}), [&]() { return sexp(int64_t{102}, int64_t{15}, int64_t{58}); }, [&]() { return al_list(int64_t{102}, rx, int64_t{15}, int64_t{58}); }), al_list(opc3, xa_md_modrm(dst, src), imm))
   );
 }
 
@@ -1418,7 +1386,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   const auto rx = xa_simd_rex(int64_t{0}, dst);
   return xa_simd_emit(
     acc,
-    al_append(al_if((rx == int64_t{64}), [&]() { return sexp(int64_t{102}, int64_t{15}); }, [&]() { return al_list(int64_t{102}, rx, int64_t{15}); }), al_list(int64_t{115}, xa_simd_modrm(int64_t{7}, dst), imm))
+    al_append(al_if((rx == int64_t{64}), [&]() { return sexp(int64_t{102}, int64_t{15}); }, [&]() { return al_list(int64_t{102}, rx, int64_t{15}); }), al_list(int64_t{115}, xa_md_modrm(int64_t{7}, dst), imm))
   );
 }
 
@@ -1451,7 +1419,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
       (((dst >= int64_t{8}) ? int64_t{0} : int64_t{128}) + int64_t{64} + ((src >= int64_t{8}) ? int64_t{0} : int64_t{32}) + int64_t{3}),
       int64_t{251},
       int64_t{240},
-      xa_simd_modrm(dst, src),
+      xa_md_modrm(dst, src),
       imm
     )
   );
@@ -1466,7 +1434,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
       (((hi >= int64_t{8}) ? int64_t{0} : int64_t{128}) + int64_t{64} + ((src >= int64_t{8}) ? int64_t{0} : int64_t{32}) + int64_t{2}),
       (int64_t{128} + ((int64_t{15} - lo) * int64_t{8}) + int64_t{3}),
       int64_t{246},
-      xa_simd_modrm(hi, src)
+      xa_md_modrm(hi, src)
     )
   );
 }
@@ -4630,12 +4598,12 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 
 // local
 [[nodiscard]] AlVal xa_simd_vcc_qr2_st(auto acc, auto x0, auto x1, auto y0, auto y1, auto z0, auto z1, auto rot, auto pv) {
-  const auto p1 = xa_simd_push_n(
+  const auto p1 = xa_aead_push_n(
     xa_simd_zaddd(xa_simd_zaddd(acc, x0, x0, y0), x1, x1, y1),
     pv,
     int64_t{1}
   );
-  const auto p2 = xa_simd_push_n(
+  const auto p2 = xa_aead_push_n(
     xa_simd_zxor(xa_simd_zxor(al_head(p1), z0, z0, x0), z1, z1, x1),
     al_tail(p1),
     int64_t{1}
@@ -4979,7 +4947,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     int64_t{7},
     al_tail(p14)
   );
-  return al_head(xa_simd_push_n(al_head(p15), al_tail(p15), int64_t{64}));
+  return al_head(xa_aead_push_n(al_head(p15), al_tail(p15), int64_t{64}));
 }
 
 /// Load initial vertical ChaCha20 state zmm0..15 from S_INIT + counter zmm30.
@@ -6561,35 +6529,12 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 }
 
 // local
-[[nodiscard]] AlVal xa_simd_sha512_rot(auto sv) {
-  return al_list(
-    al_nth(int64_t{7}, sv),
-    al_nth(int64_t{0}, sv),
-    al_nth(int64_t{1}, sv),
-    al_nth(int64_t{2}, sv),
-    al_nth(int64_t{3}, sv),
-    al_nth(int64_t{4}, sv),
-    al_nth(int64_t{5}, sv),
-    al_nth(int64_t{6}, sv)
-  );
-}
-
-// local
-[[nodiscard]] AlVal xa_simd_push_n(auto acc, auto xs, auto n) {
-  if ((n == int64_t{0}) || al_is_null(xs)) {
-    return al_cons(acc, xs);
-  } else {
-    return xa_simd_push_n(al_cons(al_head(xs), acc), al_tail(xs), (n - int64_t{1}));
-  }
-}
-
-// local
 [[nodiscard]] AlVal xa_simd_interleave(auto acc, auto r, auto v) {
   if (al_is_null(r) && al_is_null(v)) {
     return acc;
   } else {
-    const auto pr = xa_simd_push_n(acc, r, int64_t{4});
-    const auto pv = xa_simd_push_n(al_head(pr), v, int64_t{1});
+    const auto pr = xa_aead_push_n(acc, r, int64_t{4});
+    const auto pv = xa_aead_push_n(al_head(pr), v, int64_t{1});
     return xa_simd_interleave(al_head(pv), al_tail(pr), al_tail(pv));
   }
 }
@@ -6601,10 +6546,10 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     return acc;
   } else {
     const auto t0 = (int64_t{4} * s);
-    const auto sv1 = xa_simd_sha512_rot(sv);
-    const auto sv2 = xa_simd_sha512_rot(sv1);
-    const auto sv3 = xa_simd_sha512_rot(sv2);
-    const auto sv4 = xa_simd_sha512_rot(sv3);
+    const auto sv1 = xa_aead_sha512_rot(sv);
+    const auto sv2 = xa_aead_sha512_rot(sv1);
+    const auto sv3 = xa_aead_sha512_rot(sv2);
+    const auto sv4 = xa_aead_sha512_rot(sv3);
     const auto r = al_reverse(xa_simd_sha512_rnd(
       xa_simd_sha512_rnd(
         xa_simd_sha512_rnd(
@@ -8699,9 +8644,9 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     rk,
     int64_t{-1}
   );
-  const auto pr = xa_simd_push_n(a0, g, k);
+  const auto pr = xa_aead_push_n(a0, g, k);
   if (r == nr) {
-    return al_head(xa_simd_push_n(al_head(pr), al_tail(pr), int64_t{1000000}));
+    return al_head(xa_aead_push_n(al_head(pr), al_tail(pr), int64_t{1000000}));
   } else {
     return xa_simd_zrnd3_stitch(al_head(pr), (r + int64_t{1}), nr, al_tail(pr), k);
   }
@@ -9086,38 +9031,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   );
 }
 
-/// Keccak rho rotation count of lane i = x + 5y.
-// local
-[[nodiscard]] AlVal xa_simd_kk_rho(auto i) {
-  return al_nth(i, sexp(
-    int64_t{0},
-    int64_t{1},
-    int64_t{62},
-    int64_t{28},
-    int64_t{27},
-    int64_t{36},
-    int64_t{44},
-    int64_t{6},
-    int64_t{55},
-    int64_t{20},
-    int64_t{3},
-    int64_t{10},
-    int64_t{43},
-    int64_t{25},
-    int64_t{39},
-    int64_t{41},
-    int64_t{45},
-    int64_t{15},
-    int64_t{21},
-    int64_t{8},
-    int64_t{18},
-    int64_t{2},
-    int64_t{61},
-    int64_t{56},
-    int64_t{14}
-  ));
-}
-
 /// Load lanes i..24 into xmm(i..24) from [base + 8*i] via EVEX vmovq.
 // local
 [[nodiscard]] AlVal xa_simd_kk_load(auto acc, auto base, auto i) {
@@ -9215,7 +9128,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     const auto src = al_head(al_tail(cyc));
     const auto a0 = xa_simd_xxorq(acc, int64_t{31}, src, xa_simd_kk_dreg(src));
     return xa_simd_kk_rhopi_lp(
-      xa_simd_xprolq(a0, dst, int64_t{31}, xa_simd_kk_rho(src)),
+      xa_simd_xprolq(a0, dst, int64_t{31}, xa_pq_kk_rho(src)),
       al_tail(cyc)
     );
   }
@@ -9807,7 +9720,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 [[nodiscard]] AlVal xa_simd_vx(auto acc, auto l, auto pp, auto mm, auto w, auto v, auto opc, auto reg, auto rm, auto imm) {
   return xa_simd_emit(
     acc,
-    al_append(xa_simd_vxp(l, pp, mm, w, v, reg, rm), al_cons(opc, al_cons(xa_simd_modrm(reg, rm), al_if((imm < int64_t{0}), [&]() { return nullptr; }, [&]() { return al_list(imm); }))))
+    al_append(xa_simd_vxp(l, pp, mm, w, v, reg, rm), al_cons(opc, al_cons(xa_md_modrm(reg, rm), al_if((imm < int64_t{0}), [&]() { return nullptr; }, [&]() { return al_list(imm); }))))
   );
 }
 
@@ -11184,7 +11097,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
       int64_t{15},
       int64_t{56},
       int64_t{246},
-      xa_simd_modrm(dst, src)
+      xa_md_modrm(dst, src)
     )
   );
 }

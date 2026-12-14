@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 79 fns, 0 structs | 36 effectful]
+% [Alien pure view (erlang) | 82 fns, 0 structs | 36 effectful]
 % effects: sys-exec=14
 -module(alien_mod).
 -export([xar_st_wave2_typing/1, xar_st_sol_1_shebang_eof/1, xar_st_neon_n23_n24_n25/1, xar_st_t7_types_all_langs/1, xar_st_max_line_len_loop/4, xar_st_readable_multiline/1, xar_st_r17_improper_case_ok/2, xar_st_check_erl_str/2, xar_st_neon_r1_r9/1, xar_st_run_erl/5, xar_st_repeat_a/2, xar_st_neon_r10_r17/1, xar_st_neon_r1_r17/1, xar_st_repeat_byte/3, xar_st_neon_adv_h1_h6/1, xar_st_neon_adv_m1_l2/1, xar_st_neon_adv_extra/1, xar_st_neon_adv_12/1, xar_st_render_all7/2, xar_st_validate_all7/4, xar_st_w8_slash_adt_ok/1, xar_st_w8_slash_mod_ok/2, xar_st_w8_ctor_mangle/1, xar_st_w8_bug_render/1, xar_st_t9a_src/0, xar_st_t9a_rs_src/0, xar_st_t9a_rs_shim/0, xar_st_t9a_py_tail/0, xar_st_t9a_js_tail/0, xar_st_t9a_py_ok/1, xar_st_t9a_js_ok/1, xar_st_t9a_ts_ok/1, xar_st_t9a_rs_ok/1, xar_st_t9a_go_ok/1, xar_st_t9a_erl_ok/1, xar_st_t9a_cpp_extra_src/0, xar_st_t9a_cpp_ok/2, xar_st_t9a_cmp_ok/2, xar_st_t9a_types_all_langs/1, xar_st_cpp_check_one/3, xar_st_cpp/1, xar_st_t9a_fix_src/0, xar_st_t9a_fix_rs_src/0, xar_st_t9a_fix_or_src/0, xar_st_t9a_fix_py_tail/0, xar_st_t9a_fix_js_tail/0, xar_st_t9a_fix_py_ok/1, xar_st_t9a_fix_js_ok/1, xar_st_t9a_fix_ts_ok/1, xar_st_t9a_fix_rs_ok/2, xar_st_t9a_fix_go_ok/1, xar_st_t9a_fix_erl_ok/1, xar_st_t9a_fix_cpp_ok/1, xar_st_t9a_fixes/1, xar_st_cpp_nest_acc/2, xar_st_cpp_regress/1, xar_st_audit_len_nan/1, xar_st_render_esc_inject/1, xar_st_render_malformed/0, xar_st_t9b_src/0]).
@@ -3875,6 +3875,57 @@ xar_st_render_malformed() ->
         end
     ).
 
+%% Build a D-deep nested form `open...open + leaf + close...close` in O(D) for deep-nesting renderer tests.
+% local
+% -spec xar_st_nest_src(string(), integer(), string(), string(), xar_strlist(), xar_strlist()) -> string().
+xar_st_nest_src(Open, D, Leaf, Close, Pfxs, Sfxs) ->
+    case (D =< 0) of
+        true -> bytes_concat(xar_chain_rev_append(Pfxs, al_cons(Leaf, Sfxs)));
+        false -> xar_st_nest_src(Open, al_wrap((D - 1)), Leaf, Close, al_cons(Open, Pfxs), al_cons(Close, Sfxs))
+    end.
+
+%% Render SRC across every language in LANGS and verify each succeeds cleanly with non-empty output.
+% local
+% -spec xar_st_deep_all_langs_ok(string(), any(), xar_strlist()) -> boolean().
+xar_st_deep_all_langs_ok(Src, Forms, Langs) ->
+    case (Langs =:= nil orelse Langs =:= []) of
+        true -> true;
+        false ->
+            Out = xar_st_m_rs(Src, Forms, al_car(Langs), nil),
+            case is_list(Out) of
+                true ->
+                    case (al_len(Out) > 0) of
+                        true ->
+                            xar_st_deep_all_langs_ok(Src, Forms, al_cdr(Langs));
+                        false -> nil
+                    end;
+                false -> nil
+            end
+    end.
+
+%% Verify 4000-deep then-nested `if` and 1500-deep nested `cond` render in O(1) stack & O(N) time across all 9 backends.
+% local
+% -spec xar_st_deep_ifcond_ok() -> boolean().
+xar_st_deep_ifcond_ok() ->
+    Langs = ["py", "js", "ts", "rust", "go", "cpp", "swift", "kotlin", "erl"],
+    SIf = ("(def f (x) " ++ xar_st_nest_src("(if x ", 4000, "1", " 0)", nil, nil) ++ ")\n"),
+    SCd = ("(def f (x) " ++ xar_st_nest_src("(cond (x ", 1500, "1", ") (t 0))", nil, nil) ++ ")\n"),
+    PIf = xar_parse_lisp(SIf),
+    PCd = xar_parse_lisp(SCd),
+    case al_truthy(al_car(PIf)) of
+        true ->
+            case al_truthy(al_car(PCd)) of
+                true ->
+                    case al_truthy(xar_st_deep_all_langs_ok(SIf, al_cdr(PIf), Langs)) of
+                        true ->
+                            xar_st_deep_all_langs_ok(SCd, al_cdr(PCd), Langs);
+                        false -> nil
+                    end;
+                false -> nil
+            end;
+        false -> nil
+    end.
+
 %% Verify slash-containing trait/method names render cleanly across Py/TS/Rust/Go/C++20 and `xar-strip-blk-cmts` handles edge cases in O(N).
 % local
 % -spec xar_st_slash_trait_and_strip_ok() -> boolean().
@@ -3892,36 +3943,40 @@ xar_st_slash_trait_and_strip_ok() ->
         (xar_strip_blk_cmts("a /* unclosed") =:= "a /* unclosed")),
     case al_truthy(StOk) of
         true ->
-            case al_truthy(xar_has_all(Py, "class M__SStarDivA[A](Protocol):", "class TopStarDivTr[A](Protocol):")) of
+            case al_truthy(xar_st_deep_ifcond_ok()) of
                 true ->
-                    case al_truthy(xar_has_all(
-                        Ts,
-                        "export interface SStarDivA<A = unknown> {",
-                        "export interface TopStarDivTr<A = unknown> {"
-                    )) of
+                    case al_truthy(xar_has_all(Py, "class M__SStarDivA[A](Protocol):", "class TopStarDivTr[A](Protocol):")) of
                         true ->
-                            case (not al_truthy(xar_str_contains_p(Ts, "sStar.A"))) of
+                            case al_truthy(xar_has_all(
+                                Ts,
+                                "export interface SStarDivA<A = unknown> {",
+                                "export interface TopStarDivTr<A = unknown> {"
+                            )) of
                                 true ->
-                                    case (not al_truthy(xar_str_contains_p(Ts, "topStar.TopStarDivTr"))) of
+                                    case (not al_truthy(xar_str_contains_p(Ts, "sStar.A"))) of
                                         true ->
-                                            case al_truthy(xar_has_all(Rs, "pub trait SStarDivA {", "pub trait TopStarDivTr {")) of
+                                            case (not al_truthy(xar_str_contains_p(Ts, "topStar.TopStarDivTr"))) of
                                                 true ->
-                                                    case (not al_truthy(xar_str_contains_p(Rs, "crate::s_star_::"))) of
+                                                    case al_truthy(xar_has_all(Rs, "pub trait SStarDivA {", "pub trait TopStarDivTr {")) of
                                                         true ->
-                                                            case (not al_truthy(xar_str_contains_p(Rs, "crate::top_star_::"))) of
+                                                            case (not al_truthy(xar_str_contains_p(Rs, "crate::s_star_::"))) of
                                                                 true ->
-                                                                    case al_truthy(xar_has_all(Go, "type M__SStarDivA[A any] interface {", "type TopStarDivTr[A any] interface {")) of
+                                                                    case (not al_truthy(xar_str_contains_p(Rs, "crate::top_star_::"))) of
                                                                         true ->
-                                                                            case al_truthy(xar_has_all(
-                                                                                Cpp,
-                                                                                "struct BStarDivA;",
-                                                                                "concept SStarDivA =",
-                                                                                "struct BoxStarDivS;",
-                                                                                "concept TopStarDivTr ="
-                                                                            )) of
+                                                                            case al_truthy(xar_has_all(Go, "type M__SStarDivA[A any] interface {", "type TopStarDivTr[A any] interface {")) of
                                                                                 true ->
-                                                                                    ((not al_truthy(xar_str_contains_p(Cpp, "s_star_::"))) andalso
-                                                                                        (not al_truthy(xar_str_contains_p(Cpp, "top_star_::"))));
+                                                                                    case al_truthy(xar_has_all(
+                                                                                        Cpp,
+                                                                                        "struct BStarDivA;",
+                                                                                        "concept SStarDivA =",
+                                                                                        "struct BoxStarDivS;",
+                                                                                        "concept TopStarDivTr ="
+                                                                                    )) of
+                                                                                        true ->
+                                                                                            ((not al_truthy(xar_str_contains_p(Cpp, "s_star_::"))) andalso
+                                                                                                (not al_truthy(xar_str_contains_p(Cpp, "top_star_::"))));
+                                                                                        false -> nil
+                                                                                    end;
                                                                                 false -> nil
                                                                             end;
                                                                         false -> nil

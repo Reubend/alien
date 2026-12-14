@@ -1304,9 +1304,7 @@
   (if (null ws) acc
     (let ((g (xa-be-leaf-rw-int-guard ref (car ws))))
       (xa-be-leaf-rw-r5u64-guards ref (cdr ws)
-        (if (and g (not (xa-be-leaf-rw-r5u64-guard-has-p acc (nth 0 g)))) (cons g acc) acc)))))
-(def xa-be-leaf-rw-r5u64-guard-has-p (gs hn)
-  (cond ((null gs) nil) ((equal (nth 0 (car gs)) hn) t) (t (xa-be-leaf-rw-r5u64-guard-has-p (cdr gs) hn))))
+        (if (and g (not (xa-air-attr-has-key-p acc (nth 0 g)))) (cons g acc) acc)))))
 (def xa-be-leaf-rw-r5u64-lt0s (ref v ns)
   (if (null ns)
     ref
@@ -1727,22 +1725,22 @@
              ((and v (not done) (not (eq an 'fail)))
               (xa-be-leaf-rw-r6-plan (xa-be-leaf-rw-ret-class ref1 an bn v) cret))
              ((and ta (not done) (equal cret "void")) (list 'imm 0))
-             (t nil))))
-    (let* ((chk-p (and plan (fx>= (len (str (car plan))) 3) (equal (sub (str (car plan)) 0 3) "chk")))
-           (tm (cond ((not chk-p) nil) ((not (null ctch)) ctch) (t (xa-be-leaf-rw-touched ref1)))))
-     (cond
-      ((null plan) 'fail)
-      ((and chk-p (or (has tm bn) (xa-be-leaf-rw-nonpre-blk-at-p ref1 an bn b))) 'fail)
-      (t (let* ((r2 (xa-be-leaf-rw-dirty
-                      (xa-be-leaf-rw-log
-                        (xa-be-leaf-rw-conv-add (xa-be-leaf-rw-r6-apply ref1 bn b v plan) bn)
-                        (list 'R6 bn (car plan))))))
-           ;; Keep the analysis (and the touched-effect map once computed) for the next R6 step of this round: an
-           ;; in-place conversion leaves every value and edge as it was, and a checked split only appends ok/bail
-           ;; successors of bn (ending in ret / leaf_bail, so they reach no other block), so the facts both hold for
-           ;; every other original block stay exact; converted blocks are never revisited, and any other rule or round
-           ;; clears both caches.
-           (if (eq an 'fail) r2 (put (put r2 "r6-an" an) "r6-tch" (if (null tm) ctch tm)))))))))
+             (t nil)))
+         (chk-p (and plan (fx>= (len (str (car plan))) 3) (equal (sub (str (car plan)) 0 3) "chk")))
+         (tm (cond ((not chk-p) nil) ((not (null ctch)) ctch) (t (xa-be-leaf-rw-touched ref1)))))
+    (cond
+     ((null plan) 'fail)
+     ((and chk-p (or (has tm bn) (xa-be-leaf-rw-nonpre-blk-at-p ref1 an bn b))) 'fail)
+     (t (let* ((r2 (xa-be-leaf-rw-dirty
+                     (xa-be-leaf-rw-log
+                       (xa-be-leaf-rw-conv-add (xa-be-leaf-rw-r6-apply ref1 bn b v plan) bn)
+                       (list 'R6 bn (car plan))))))
+          ;; Keep the analysis (and the touched-effect map once computed) for the next R6 step of this round: an
+          ;; in-place conversion leaves every value and edge as it was, and a checked split only appends ok/bail
+          ;; successors of bn (ending in ret / leaf_bail, so they reach no other block), so the facts both hold for
+          ;; every other original block stay exact; converted blocks are never revisited, and any other rule or round
+          ;; clears both caches.
+          (if (eq an 'fail) r2 (put (put r2 "r6-an" an) "r6-tch" (if (null tm) ctch tm))))))))
 
 ;; Seed the R6 caches of ref once before a run of R6 attempts: the interval analysis and the touched-effect map of the
 ;; current CFG, so attempts the gate rejects (which keep the previous state) do not recompute them.

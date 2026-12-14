@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 80 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 78 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -93,15 +93,6 @@ pub fn xa_macho_push_u64(v: Val, acc: Val) -> Val {
     xa_macho_push_u32(hi, xa_macho_push_u32(lo, acc))
 }
 
-/// Push `cnt` zero bytes onto a reversed byte accumulator.
-pub fn xa_macho_push_zeros(cnt: Val, acc: Val) -> Val {
-    if (cnt <= 0) {
-        acc
-    } else {
-        xa_macho_push_zeros(al_wrap((cnt - 1)), cons(0, acc))
-    }
-}
-
 /// Push ASCII characters of string `s` onto a reversed byte accumulator starting at index `i`.
 pub fn xa_macho_push_str_loop(s: Val, i: Val, n: Val, acc: Val) -> Val {
     if (i >= n) {
@@ -116,7 +107,7 @@ pub fn xa_macho_push_fixed_str(s: Val, width: Val, acc: Val) -> Val {
     let n = s.len();
     let take = (if (n > width) { width } else { n });
     let a1 = xa_macho_push_str_loop(s, 0, take, acc);
-    xa_macho_push_zeros(al_wrap((width - take)), a1)
+    xa_gcd_zeros(al_wrap((width - take)), a1)
 }
 
 /// Convert a vector of byte integers into a plain list of byte integers.
@@ -125,15 +116,6 @@ pub fn xa_macho_vec_to_list_loop(v: Val, i: Val, n: Val, acc: Val) -> Val {
         reverse(acc)
     } else {
         xa_macho_vec_to_list_loop(v, al_wrap((i + 1)), n, cons((al_vec_ref(v, i) & 255), acc))
-    }
-}
-
-/// Close a reversed block of small byte strings into one string pushed onto the reversed done list (no-op when empty).
-pub fn xa_macho_close_blk(blk: Val, done: Val) -> Val {
-    if blk.is_none() {
-        done
-    } else {
-        cons(bytes_concat(reverse(blk)), done)
     }
 }
 
@@ -150,9 +132,9 @@ pub fn xa_macho_join_done(done: Val) -> Val {
 /// so the transient garbage stays bounded and only flat strings stay live (avoids OOM on multi-MB sections).
 pub fn xa_macho_blist_str_loop(bs: Val, blk: Val, nblk: Val, done: Val) -> Val {
     if bs.is_none() {
-        xa_macho_join_done(xa_macho_close_blk(blk, done))
+        xa_macho_join_done(xa_obj_elf_close_blk(blk, done))
     } else if (nblk >= 1024) {
-        xa_macho_blist_str_loop(bs, None, 0, xa_macho_close_blk(blk, done))
+        xa_macho_blist_str_loop(bs, None, 0, xa_obj_elf_close_blk(blk, done))
     } else if ((!tail(bs).is_none()) && (!tail(tail(bs)).is_none()) && (!tail(tail(tail(bs))).is_none())) {
         let w = ((head(bs) & 255) | (al_wrap(((head(tail(bs)) & 255) << 8)) | (al_wrap(((head(tail(tail(bs))) & 255) << 16)) | al_wrap(((head(tail(tail(tail(bs)))) & 255) << 24)))));
         xa_macho_blist_str_loop(tail(tail(tail(tail(bs)))), cons(bytes_u32(w), blk), al_wrap((nblk + 1)), done)
@@ -178,7 +160,7 @@ pub fn xa_macho_bytes_str(bs: Val) -> Val {
 
 /// Return a string of n zero bytes (n is a small alignment pad).
 pub fn xa_macho_zeros_str(n: Val) -> Val {
-    xa_macho_blist_str_loop(xa_macho_push_zeros(n, None), None, 0, None)
+    xa_macho_blist_str_loop(xa_gcd_zeros(n, None), None, 0, None)
 }
 
 /// Return the 8-byte little-endian encoding of a 64-bit value (two's complement for negative addends).
@@ -684,7 +666,7 @@ pub fn xa_macho_drain_trels_ge(rem_tr: Val, pos: Val, has_eq: Val, n_trel: Val, 
     if (rem_tr.is_none() || (head(head(rem_tr)) < pos)) {
         vec![rem_tr, has_eq, n_trel, rblk, rnblk, rdone]
     } else if (rnblk >= 512) {
-        xa_macho_drain_trels_ge(rem_tr, pos, has_eq, n_trel, None, 0, xa_macho_close_blk(rblk, rdone))
+        xa_macho_drain_trels_ge(rem_tr, pos, has_eq, n_trel, None, 0, xa_obj_elf_close_blk(rblk, rdone))
     } else {
         let r = head(rem_tr);
         let ra = head(r);
@@ -709,7 +691,7 @@ pub fn xa_macho_stream_b26_back(s: Val, pos: Val, end: Val, rem_tr: Val, roots_v
     if (pos < 0) {
         let dr = xa_macho_drain_trels_ge(rem_tr, -1, None, n_trel, rblk, rnblk, rdone);
         let nt1 = nth(2, dr);
-        let trel_str = xa_macho_join_done(xa_macho_close_blk(nth(3, dr), nth(5, dr)));
+        let trel_str = xa_macho_join_done(xa_obj_elf_close_blk(nth(3, dr), nth(5, dr)));
         let text_str2 = if (next_end == end) {
             s
         } else {
@@ -751,7 +733,7 @@ pub fn xa_macho_stream_b26_back(s: Val, pos: Val, end: Val, rem_tr: Val, roots_v
                                 tblk0
                             )
                         );
-                        let rdone2 = (if (rnblk1 >= 512) { xa_macho_close_blk(rblk1, rdone1) } else { rdone1 });
+                        let rdone2 = (if (rnblk1 >= 512) { xa_obj_elf_close_blk(rblk1, rdone1) } else { rdone1 });
                         let rblk0 = (if (rnblk1 >= 512) { None } else { rblk1 });
                         let rnblk0 = (if (rnblk1 >= 512) { 0 } else { rnblk1 });
                         let rblk2 = cons(bytes_u32((w1 & 4294967295)), cons(bytes_u32((pos & 4294967295)), rblk0));
@@ -1136,9 +1118,9 @@ pub fn xa_macho_push_sect64(sectname: Val, segname: Val, addr: Val, sz: Val, off
 /// Encode Mach-O relocation_info (r_address . r_word1) pairs as a flat string in bounded 512-entry blocks.
 pub fn xa_macho_relocs_str_loop(rels: Val, blk: Val, nblk: Val, done: Val) -> Val {
     if rels.is_none() {
-        xa_macho_join_done(xa_macho_close_blk(blk, done))
+        xa_macho_join_done(xa_obj_elf_close_blk(blk, done))
     } else if (nblk >= 512) {
-        xa_macho_relocs_str_loop(rels, None, 0, xa_macho_close_blk(blk, done))
+        xa_macho_relocs_str_loop(rels, None, 0, xa_obj_elf_close_blk(blk, done))
     } else {
         let r = head(rels);
         xa_macho_relocs_str_loop(tail(rels), cons(bytes_u32((tail(r) & 4294967295)), cons(bytes_u32((head(r) & 4294967295)), blk)), al_wrap((nblk + 1)), done)
@@ -1148,9 +1130,9 @@ pub fn xa_macho_relocs_str_loop(rels: Val, blk: Val, nblk: Val, done: Val) -> Va
 /// Encode nlist_64 records (n_strx n_type n_sect n_desc n_value) as a flat string in bounded 512-entry blocks.
 pub fn xa_macho_nlists_str_loop(nlists: Val, blk: Val, nblk: Val, done: Val) -> Val {
     if nlists.is_none() {
-        xa_macho_join_done(xa_macho_close_blk(blk, done))
+        xa_macho_join_done(xa_obj_elf_close_blk(blk, done))
     } else if (nblk >= 512) {
-        xa_macho_nlists_str_loop(nlists, None, 0, xa_macho_close_blk(blk, done))
+        xa_macho_nlists_str_loop(nlists, None, 0, xa_obj_elf_close_blk(blk, done))
     } else {
         let nl = head(nlists);
         let ndesc = nth(3, nl);
@@ -1239,9 +1221,9 @@ pub fn xa_macho_build_header(plat: Val, minos: Val, sdk: Val, text_sz: Val, data
         let __th_7 = xa_macho_push_u32(n_extdef, __th_6);
         let __th_8 = xa_macho_push_u32(after_glob, __th_7);
         let __th_9 = xa_macho_push_u32(n_undef, __th_8);
-        xa_macho_push_zeros(48, __th_9)
+        xa_gcd_zeros(48, __th_9)
     };
-    xa_macho_blist_str_loop(reverse(xa_macho_push_zeros(8, a5)), None, 0, None)
+    xa_macho_blist_str_loop(reverse(xa_gcd_zeros(8, a5)), None, 0, None)
 }
 
 /// Emit a standard Mach-O 64-bit ARM64 relocatable object (MH_OBJECT) with MH_SUBSECTIONS_VIA_SYMBOLS from an ObjBundle

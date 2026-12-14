@@ -989,7 +989,6 @@ def xa_air_rt_refs_use_par_p(refs):
         return xa_air_rt_refs_use_par_p(tail(refs))
 
 # True when any `(orig . alt)` edge in `alts` targets routine `tgt`.
-# local
 def xa_air_rt_alts_has_target_p(alts, tgt):
     if (alts is None):
         return None

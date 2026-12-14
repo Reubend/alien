@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 95 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 98 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -664,129 +664,259 @@ func xarEmitMvlet(vars any, prod any, lvl any, env any, stbl any, lang any) (any
 	}
 }
 
-// If / Cond statement renderer (with elif / else if flattening!)
-// Render nested `(if c a (if c2 b d))` statements as flat `if`/`elif`/`else` (or `if`/`else
-// if`/`else`) chains.
-func xarRenderIfChain(tst any, thn any, els any, mode any, lvl any, env any, stbl any, lang any, isFirst any, acc any) any {
-	pad := xarLangIndent(lang, lvl)
-	cstr := xarRenderCond(tst, env, stbl, lang)
-	hdr := xarFmtIfHdr(
-		pad,
-		func() any {
-			if alTruthy(isFirst) {
-				return "if"
-			} else if alEqual(lang, "py") {
-				return "elif"
-			} else {
-				return "} else if"
-			}
-		}(),
-		cstr,
-		lang,
-	)
-	thnS := xarRenderStmts([]any{thn}, mode, alWrap((lvl + 1)), env, stbl, lang, nil)
-	acc1 := alCons(thnS, alCons(hdr, acc))
-	if (pairp(els) &&
-		symbolp(alHead(els)) &&
-		alEq(alHead(els), alSym("if")) &&
-		(xarProperListLen(alTail(els)) >= 2)) {
-		ea := alTail(els)
-		et := alHead(ea)
-		eth := alHead(alTail(ea))
-		eel := func() any { if pairp(alTail(alTail(ea))) { return alHead(alTail(alTail(ea))) }; return nil }()
-		return xarRenderIfChain(et, eth, eel, mode, lvl, env, stbl, lang, nil, acc1)
-	} else if ((els == nil) && alEqual(mode, "void")) {
-		if alEqual(lang, "py") {
-			return bytesConcat(reverse(acc1))
-		} else {
-			return bytesConcat(reverse(alCons(alCat(pad, "}\n"), acc1)))
+// Return `(tst thn els)` when EXPR is a statement-position `(if ...)` with >= 2 args, else nil.
+func xarIfParts(expr any) any {
+	if (pairp(expr) &&
+		symbolp(alHead(expr)) &&
+		alEq(alHead(expr), alSym("if")) &&
+		(xarProperListLen(alTail(expr)) >= 2)) {
+		ea := alTail(expr)
+		return []any{
+			alHead(ea),
+			alHead(alTail(ea)),
+			func() any { if pairp(alTail(alTail(ea))) { return alHead(alTail(alTail(ea))) }; return nil }(),
 		}
 	} else {
-		ehdr := func() any { if alEqual(lang, "py") { return alCat(pad, "else:\n") }; return alCat(pad, "} else {\n") }()
-		elsS := xarRenderStmts([]any{els}, mode, alWrap((lvl + 1)), env, stbl, lang, nil)
-		acc2 := alCons(elsS, alCons(ehdr, acc1))
-		if alEqual(lang, "py") {
-			return bytesConcat(reverse(acc2))
+		return nil
+	}
+}
+
+// Push statement(s) onto the tail-recursive if/cond worklist, unpacking single nested `if`/`cond` forms.
+func xarIfcondPushBody(body any, lvl int64, rest any) any {
+	if (pairp(body) && (alTail(body) == nil)) {
+		return alCons([]any{alSym("stmt"), alHead(body), lvl}, rest)
+	} else {
+		return alCons([]any{alSym("stmts"), body, lvl}, rest)
+	}
+}
+
+// Tail-recursively render arbitrarily deep nested `if`/`cond` statements in O(1) stack and O(N) time.
+// local
+func xarRenderIfcondLoop(work any, mode any, env any, stbl any, lang any, acc any) string {
+	if (work == nil) {
+		return bytesConcat(reverse(acc))
+	} else {
+		fr := alHead(work)
+		rem := alTail(work)
+		tag := alAt(fr, 0)
+		if alEq(tag, alSym("raw")) {
+			return xarRenderIfcondLoop(rem, mode, env, stbl, lang, alCons(alAt(fr, 1), acc))
+		} else if alEq(tag, alSym("stmts")) {
+			return xarRenderIfcondLoop(
+				rem,
+				mode,
+				env,
+				stbl,
+				lang,
+				alCons(xarRenderStmts(alAt(fr, 1), mode, alAt(fr, 2), env, stbl, lang, nil), acc),
+			)
+		} else if alEq(tag, alSym("stmt")) {
+			e := alAt(fr, 1)
+			lvl := alAt(fr, 2)
+			ip := xarIfParts(e)
+			if (!(ip == nil)) {
+				return xarRenderIfcondLoop(
+					alCons([]any{alSym("if-chain"), alAt(ip, 0), alAt(ip, 1), alAt(ip, 2), lvl, true}, rem),
+					mode,
+					env,
+					stbl,
+					lang,
+					acc,
+				)
+			} else if (pairp(e) && symbolp(alHead(e)) && alEq(alHead(e), alSym("cond"))) {
+				return xarRenderIfcondLoop(
+					alCons([]any{alSym("cond-chain"), alTail(e), lvl, true}, rem),
+					mode,
+					env,
+					stbl,
+					lang,
+					acc,
+				)
+			} else {
+				return xarRenderIfcondLoop(
+					rem,
+					mode,
+					env,
+					stbl,
+					lang,
+					alCons(xarRenderStmts([]any{e}, mode, lvl, env, stbl, lang, nil), acc),
+				)
+			}
+		} else if alEq(tag, alSym("if-chain")) {
+			tst := alAt(fr, 1)
+			thn := alAt(fr, 2)
+			els := alAt(fr, 3)
+			lvl := alAt(fr, 4)
+			isFirst := alAt(fr, 5)
+			pad := xarLangIndent(lang, lvl)
+			cstr := xarRenderCond(tst, env, stbl, lang)
+			hdr := xarFmtIfHdr(
+				pad,
+				func() any {
+					if alTruthy(isFirst) {
+						return "if"
+					} else if alEqual(lang, "py") {
+						return "elif"
+					} else {
+						return "} else if"
+					}
+				}(),
+				cstr,
+				lang,
+			)
+			eip := xarIfParts(els)
+			after := func() any {
+				if (!(eip == nil)) {
+					return alCons([]any{alSym("if-chain"), alAt(eip, 0), alAt(eip, 1), alAt(eip, 2), lvl, nil}, rem)
+				} else if ((els == nil) && alEqual(mode, "void")) {
+					if alEqual(lang, "py") {
+						return rem
+					} else {
+						return alCons([]any{alSym("raw"), alCat(pad, "}\n")}, rem)
+					}
+				} else {
+					ehdr := func() any { if alEqual(lang, "py") { return alCat(pad, "else:\n") }; return alCat(pad, "} else {\n") }()
+					r1 := func() any { if alEqual(lang, "py") { return rem }; return alCons([]any{alSym("raw"), alCat(pad, "}\n")}, rem) }()
+					return alCons([]any{alSym("raw"), ehdr}, alCons([]any{alSym("stmt"), els, alWrap((lvl + 1))}, r1))
+				}
+			}()
+			return xarRenderIfcondLoop(
+				alCons([]any{alSym("stmt"), thn, alWrap((lvl + 1))}, after),
+				mode,
+				env,
+				stbl,
+				lang,
+				alCons(hdr, acc),
+			)
 		} else {
-			return bytesConcat(reverse(alCons(alCat(pad, "}\n"), acc2)))
+			clauses := alAt(fr, 1)
+			lvl := alAt(fr, 2)
+			isFirst := alAt(fr, 3)
+			if (!pairp(clauses)) {
+				tail := func() any {
+					if (!(alEqual(mode, "void"))) {
+						pad := xarLangIndent(lang, lvl)
+						retS := xarEmitRetStr(xarLitNil(lang), mode, alWrap((lvl + 1)), lang)
+						if alEqual(lang, "py") {
+							if alTruthy(isFirst) {
+								return xarEmitRetStr(xarLitNil(lang), mode, lvl, lang)
+							} else {
+								return alCat(pad, "else:\n", retS)
+							}
+						} else {
+							if alTruthy(isFirst) {
+								return xarEmitRetStr(xarLitNil(lang), mode, lvl, lang)
+							} else {
+								return alCat(pad, "} else {\n", retS, pad, "}\n")
+							}
+						}
+					} else if (alTruthy(isFirst) || alEqual(lang, "py")) {
+						return ""
+					} else {
+						return alCat(xarLangIndent(lang, lvl), "}\n")
+					}
+				}()
+				return xarRenderIfcondLoop(
+					rem,
+					mode,
+					env,
+					stbl,
+					lang,
+					func() any { if (alLen(tail) == 0) { return acc }; return alCons(tail, acc) }(),
+				)
+			} else {
+				cl := alHead(clauses)
+				crem := alTail(clauses)
+				if (!pairp(cl)) {
+					return xarRenderIfcondLoop(
+						alCons([]any{alSym("cond-chain"), crem, lvl, isFirst}, rem),
+						mode,
+						env,
+						stbl,
+						lang,
+						acc,
+					)
+				} else {
+					tst := alHead(cl)
+					body := func() any { if (alTail(cl) == nil) { return []any{tst} }; return alTail(cl) }()
+					isElse := ((alEq(tst, true) && (alGet(xarEnvRmap(env), "t") == nil)) ||
+						(pairp(tst) && alEq(alHead(tst), alSym("quote")) && alEq(alHead(alTail(tst)), true)))
+					pad := xarLangIndent(lang, lvl)
+					if alTruthy(isElse) {
+						if alTruthy(isFirst) {
+							return xarRenderIfcondLoop(xarIfcondPushBody(body, lvl, rem), mode, env, stbl, lang, acc)
+						} else {
+							hdr := func() any { if alEqual(lang, "py") { return alCat(pad, "else:\n") }; return alCat(pad, "} else {\n") }()
+							r1 := func() any { if alEqual(lang, "py") { return rem }; return alCons([]any{alSym("raw"), alCat(pad, "}\n")}, rem) }()
+							return xarRenderIfcondLoop(
+								xarIfcondPushBody(body, alWrap((lvl + 1)), r1),
+								mode,
+								env,
+								stbl,
+								lang,
+								alCons(hdr, acc),
+							)
+						}
+					} else {
+						cstr := xarRenderCond(tst, env, stbl, lang)
+						hdr := xarFmtIfHdr(
+							pad,
+							func() any {
+								if alTruthy(isFirst) {
+									return "if"
+								} else if alEqual(lang, "py") {
+									return "elif"
+								} else {
+									return "} else if"
+								}
+							}(),
+							cstr,
+							lang,
+						)
+						return xarRenderIfcondLoop(
+							xarIfcondPushBody(
+								body,
+								alWrap((lvl + 1)),
+								alCons([]any{alSym("cond-chain"), crem, lvl, nil}, rem),
+							),
+							mode,
+							env,
+							stbl,
+							lang,
+							alCons(hdr, acc),
+						)
+					}
+				}
+			}
 		}
 	}
 }
 
+// If / Cond statement renderer (with elif / else if flattening!)
+// Render nested `(if c a (if c2 b d))` statements as flat `if`/`elif`/`else` (or `if`/`else
+// if`/`else`) chains in O(1) stack and O(N) time.
+func xarRenderIfChain(tst any, thn any, els any, mode any, lvl any, env any, stbl any, lang any, isFirst any, acc any) any {
+	return xarRenderIfcondLoop(
+		[]any{[]any{alSym("if-chain"), tst, thn, els, lvl, isFirst}},
+		mode,
+		env,
+		stbl,
+		lang,
+		acc,
+	)
+}
+
 // Lower a statement-position `(cond ...)` into a flat `if`/`elif`/`else` chain, treating `(t ...)` as
-// the final `else` branch.
+// the final `else` branch in O(1) stack and O(N) time.
 func xarRenderCondChain(clauses any, mode any, lvl any, env any, stbl any, lang any, isFirst any, acc any) any {
-	if (!pairp(clauses)) {
-		if (!(alEqual(mode, "void"))) {
-			pad := xarLangIndent(lang, lvl)
-			retS := xarEmitRetStr(xarLitNil(lang), mode, alWrap((lvl + 1)), lang)
-			tail := func() any {
-				if alEqual(lang, "py") {
-					if alTruthy(isFirst) {
-						return xarEmitRetStr(xarLitNil(lang), mode, lvl, lang)
-					} else {
-						return alCat(pad, "else:\n", retS)
-					}
-				} else {
-					if alTruthy(isFirst) {
-						return xarEmitRetStr(xarLitNil(lang), mode, lvl, lang)
-					} else {
-						return alCat(pad, "} else {\n", retS, pad, "}\n")
-					}
-				}
-			}()
-			return bytesConcat(reverse(alCons(tail, acc)))
-		} else if (alTruthy(isFirst) || alEqual(lang, "py")) {
-			return bytesConcat(reverse(acc))
-		} else {
-			return bytesConcat(reverse(alCons(alCat(xarLangIndent(lang, lvl), "}\n"), acc)))
-		}
-	} else {
-		cl := alHead(clauses)
-		rem := alTail(clauses)
-		if (!pairp(cl)) {
-			return xarRenderCondChain(rem, mode, lvl, env, stbl, lang, isFirst, acc)
-		} else {
-			tst := alHead(cl)
-			body := func() any { if (alTail(cl) == nil) { return []any{tst} }; return alTail(cl) }()
-			isElse := ((alEq(tst, true) && (alGet(xarEnvRmap(env), "t") == nil)) ||
-				(pairp(tst) && alEq(alHead(tst), alSym("quote")) && alEq(alHead(alTail(tst)), true)))
-			pad := xarLangIndent(lang, lvl)
-			if alTruthy(isElse) {
-				if alTruthy(isFirst) {
-					b0 := xarRenderStmts(body, mode, lvl, env, stbl, lang, nil)
-					return bytesConcat(reverse(alCons(b0, acc)))
-				} else {
-					hdr := func() any { if alEqual(lang, "py") { return alCat(pad, "else:\n") }; return alCat(pad, "} else {\n") }()
-					bstr := xarRenderStmts(body, mode, alWrap((lvl + 1)), env, stbl, lang, nil)
-					acc2 := alCons(bstr, alCons(hdr, acc))
-					if alEqual(lang, "py") {
-						return bytesConcat(reverse(acc2))
-					} else {
-						return bytesConcat(reverse(alCons(alCat(pad, "}\n"), acc2)))
-					}
-				}
-			} else {
-				cstr := xarRenderCond(tst, env, stbl, lang)
-				hdr := xarFmtIfHdr(
-					pad,
-					func() any {
-						if alTruthy(isFirst) {
-							return "if"
-						} else if alEqual(lang, "py") {
-							return "elif"
-						} else {
-							return "} else if"
-						}
-					}(),
-					cstr,
-					lang,
-				)
-				bstr := xarRenderStmts(body, mode, alWrap((lvl + 1)), env, stbl, lang, nil)
-				return xarRenderCondChain(rem, mode, lvl, env, stbl, lang, nil, alCons(bstr, alCons(hdr, acc)))
-			}
-		}
-	}
+	return xarRenderIfcondLoop(
+		[]any{[]any{alSym("cond-chain"), clauses, lvl, isFirst}},
+		mode,
+		env,
+		stbl,
+		lang,
+		acc,
+	)
 }
 
 // `case` statement helpers

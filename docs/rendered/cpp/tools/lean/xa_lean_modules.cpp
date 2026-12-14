@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 174 fns, 0 structs | 1 effectful]
+// [Alien pure view (cpp) | 170 fns, 0 structs | 1 effectful]
 
 #include <any>
 #include <cstddef>
@@ -492,17 +492,13 @@ inline std::string al_string_downcase(std::string s) {
 inline AlVal al_print(const AlVal&) { return nullptr; }
 
 [[nodiscard]] AlVal xal_in_tag_of_list(auto tys, auto acc);
-[[nodiscard]] AlVal xal_in_env_put(auto env, auto nm, auto ty);
 [[nodiscard]] AlVal xal_in_bind_pat_fields(auto pat, auto env, auto vmap);
 [[nodiscard]] AlVal xal_in_bind_pat_args(auto args, auto ftypes, auto env, auto vmap);
 [[nodiscard]] AlVal xal_in_bind_pat_list(auto xs, auto env, auto vmap);
-[[nodiscard]] AlVal xal_in_bind_mv_loop(auto vs, auto es, auto env);
-[[nodiscard]] AlVal xal_in_lambda_env(auto ps, auto args, auto env);
-[[nodiscard]] AlVal xal_in_ty_of(auto e, auto env);
 [[nodiscard]] AlVal xal_in_check_expr(auto e, auto env, auto where);
-[[nodiscard]] AlVal xal_in_check_no_num(auto e, auto env, auto where, auto what);
+[[nodiscard]] AlVal xal_in_check_no_num_ty(auto e, auto sty, auto where, auto what);
 [[nodiscard]] AlVal xal_in_pats_all_var_p(auto cls);
-[[nodiscard]] AlVal xal_in_check_sop(auto rec, auto args, auto env, auto where, auto op);
+[[nodiscard]] AlVal xal_in_check_sop_tys(auto rec, auto args, auto atys, auto where, auto op);
 [[nodiscard]] AlVal xal_in_body_expr(auto body);
 [[nodiscard]] AlVal xal_mod_trait_method_names(auto xs, auto acc);
 [[nodiscard]] AlVal xal_mod_type_expr_p_with(auto expr, auto env, auto allow_bang, auto in_arg);
@@ -1052,89 +1048,13 @@ inline AlVal al_print(const AlVal&) { return nullptr; }
   }
 }
 
-/// Joins the static types of a list of alternatives.
-[[nodiscard]] AlVal xal_in_join_list(auto es, auto env, auto acc) {
-  if (!al_is_pair(es)) {
+/// Joins a list of already-computed static types for an arithmetic operator result.
+// local
+[[nodiscard]] AlVal xal_in_join_tys(auto tys, auto acc) {
+  if (!al_is_pair(tys)) {
     return acc;
   } else {
-    return xal_in_join_list(al_tail(es), env, xal_in_join_ty(acc, xal_in_ty_of(al_head(es), env)));
-  }
-}
-
-/// Static type of the last expression of a body, the value a `let`, `progn` or clause produces.
-[[nodiscard]] AlVal xal_in_last_ty(auto es, auto env) {
-  if (!al_is_pair(es)) {
-    return nullptr;
-  } else if (!al_is_pair(al_tail(es))) {
-    return xal_in_ty_of(al_head(es), env);
-  } else {
-    return xal_in_last_ty(al_tail(es), env);
-  }
-}
-
-/// Static types of the bodies of `cond`, `case` or `match` clauses, joined.
-[[nodiscard]] AlVal xal_in_clauses_ty(auto cls, auto env, auto skip, auto acc) {
-  if (!al_is_pair(cls)) {
-    return acc;
-  } else {
-    const auto cl = al_head(cls);
-    return xal_in_clauses_ty(
-      al_tail(cls),
-      env,
-      skip,
-      [&]() -> AlVal {
-        if (al_is_pair(cl) && al_truthy(xal_proper_list_p(cl))) {
-          return xal_in_join_ty(
-            acc,
-            xal_in_last_ty(
-              al_if(al_truthy(skip), [&]() { return al_tail(cl); }, [&]() { return cl; }),
-              env
-            )
-          );
-        } else {
-          return acc;
-        }
-      }()
-    );
-  }
-}
-
-/// Extends the variable-type environment with one `let`/`let*` binding list.
-[[nodiscard]] AlVal xal_in_bind_env(auto binds, auto env, auto cur, auto seq_p) {
-  if (!al_is_pair(binds)) {
-    return cur;
-  } else {
-    const auto b = al_head(binds);
-    if (!(al_is_pair(b) && (xal_proper_list_len(b) == int64_t{2}))) {
-      return xal_in_bind_env(al_tail(binds), env, cur, seq_p);
-    } else {
-      const auto lp = xal_let_lhs_parts(al_head(b));
-      return xal_in_bind_env(
-        al_tail(binds),
-        env,
-        [&]() -> AlVal {
-          if (al_is_null(lp)) {
-            return cur;
-          } else {
-            return xal_in_env_put(
-              cur,
-              al_at_c<0>(lp),
-              [&]() -> AlVal {
-                if (al_truthy(al_at_c<1>(lp))) {
-                  return al_at_c<2>(lp);
-                } else {
-                  return xal_in_ty_of(
-                    al_head(al_tail(b)),
-                    al_if(al_truthy(seq_p), [&]() { return cur; }, [&]() { return env; })
-                  );
-                }
-              }()
-            );
-          }
-        }(),
-        seq_p
-      );
-    }
+    return xal_in_join_tys(al_tail(tys), xal_in_join_ty(acc, al_head(tys)));
   }
 }
 
@@ -1223,86 +1143,37 @@ inline AlVal al_print(const AlVal&) { return nullptr; }
   }
 }
 
-/// Static types of a `match`/`recv-match` arm body list, joined, with pattern binders bound.
-[[nodiscard]] AlVal xal_in_match_ty(auto cls, auto sty, auto env, auto acc) {
-  if (!al_is_pair(cls)) {
-    return acc;
-  } else {
-    const auto cl = al_head(cls);
-    if (!(al_is_pair(cl) && al_truthy(xal_proper_list_p(cl)))) {
-      return xal_in_match_ty(al_tail(cls), sty, env, acc);
-    } else {
-      const auto sr = xal_split_match_clause(cl);
-      if (al_is_null(al_at_c<0>(sr))) {
-        return xal_in_match_ty(al_tail(cls), sty, env, acc);
-      } else {
-        return xal_in_match_ty(
-          al_tail(cls),
-          sty,
-          env,
-          xal_in_join_ty(
-            acc,
-            xal_in_last_ty(al_at_c<4>(sr), xal_in_bind_pat(al_at_c<1>(sr), sty, env))
-          )
-        );
-      }
-    }
-  }
-}
-
-/// Binds the targets of a `bind`/`mv-let` to the component types of a direct `(values ...)` producer.
-[[nodiscard]] AlVal xal_in_bind_mv(auto vars, auto prod, auto env) {
-  const auto vs = xal_mv_binder_syms(vars, nullptr);
-  if (al_is_pair(prod) &&
-    al_truthy(xaln_tag_p(prod, al_sym("values"))) &&
-    al_truthy(xal_proper_list_p(prod))) {
-    return xal_in_bind_mv_loop(vs, al_tail(prod), env);
-  } else {
-    return xal_in_env_clear(env, vs);
-  }
-}
-
-/// Binds each `bind` target to the static type of the matching `(values ...)` component.
-[[nodiscard]] AlVal xal_in_bind_mv_loop(auto vs, auto es, auto env) {
+/// Binds each `bind`/`mv-let` target to the corresponding precomputed component type.
+// local
+[[nodiscard]] AlVal xal_in_bind_mv_tys(auto vs, auto tys, auto env) {
   if (al_is_null(vs)) {
     return env;
   } else {
-    return xal_in_bind_mv_loop(
+    return xal_in_bind_mv_tys(
       al_tail(vs),
-      al_if(al_is_pair(es), [&]() { return al_tail(es); }, [&]() { return nullptr; }),
+      al_if(al_is_pair(tys), [&]() { return al_tail(tys); }, [&]() { return nullptr; }),
       xal_in_env_put(
         env,
         al_head(vs),
-        al_if(al_is_pair(es), [&]() { return xal_in_ty_of(al_head(es), env); }, [&]() { return nullptr; })
+        al_if(al_is_pair(tys), [&]() { return al_head(tys); }, [&]() { return nullptr; })
       )
     );
   }
 }
 
-/// Static type of an applied lambda `((lambda (p ...) body) arg ...)`, with its parameters bound to the
-/// argument types so a value passed into an untyped lambda keeps its type.
-[[nodiscard]] AlVal xal_in_lambda_app_ty(auto hd, auto args, auto env) {
-  if (!(al_truthy(xal_proper_list_p(hd)) &&
-    (xal_proper_list_len(hd) >= int64_t{3}) &&
-    al_truthy(xal_proper_list_p(al_head(al_tail(hd)))))) {
-    return nullptr;
-  } else {
-    return xal_in_last_ty(al_tail(al_tail(hd)), xal_in_lambda_env(al_head(al_tail(hd)), args, env));
-  }
-}
-
-/// Binds an applied lambda's parameters to the static types of the arguments at the call.
-[[nodiscard]] AlVal xal_in_lambda_env(auto ps, auto args, auto env) {
+/// Binds an applied lambda's parameters to precomputed argument types.
+// local
+[[nodiscard]] AlVal xal_in_lambda_env_tys(auto ps, auto atys, auto env) {
   if (!al_is_pair(ps)) {
     return env;
   } else {
     const auto p = al_head(ps);
     const auto nm = al_if(al_is_pair(p), [&]() { return al_head(p); }, [&]() { return p; });
     const auto dty = al_if((al_is_pair(p) && (xal_proper_list_len(p) >= int64_t{2})), [&]() { return al_head(al_tail(p)); }, [&]() { return nullptr; });
-    const auto aty = al_if(al_is_pair(args), [&]() { return xal_in_ty_of(al_head(args), env); }, [&]() { return nullptr; });
-    return xal_in_lambda_env(
+    const auto aty = al_if(al_is_pair(atys), [&]() { return al_head(atys); }, [&]() { return nullptr; });
+    return xal_in_lambda_env_tys(
       al_tail(ps),
-      al_if(al_is_pair(args), [&]() { return al_tail(args); }, [&]() { return nullptr; }),
+      al_if(al_is_pair(atys), [&]() { return al_tail(atys); }, [&]() { return nullptr; }),
       xal_in_env_put(
         env,
         nm,
@@ -1312,113 +1183,30 @@ inline AlVal al_print(const AlVal&) { return nullptr; }
   }
 }
 
-/// Static type of an expression: tracked variables, callee results, struct and variant field reads, element
-/// reads, arithmetic joins and every control-flow merge.  nil means "not tracked", never "safe to wrap".
-[[nodiscard]] AlVal xal_in_ty_of(auto e, auto env) {
-  if (al_is_int(e)) {
-    return nullptr;
-  } else if (al_is_sym(e) && (!al_is_null(e)) && (!(al_eq(e, true)))) {
-    return al_map_get_or(al_at_c<0>(env), e, nullptr);
-  } else if (!(al_is_pair(e) && al_truthy(xal_proper_list_p(e)))) {
-    return nullptr;
-  } else if (al_is_pair(al_head(e)) && al_eq(al_head(al_head(e)), al_sym("lambda"))) {
-    return xal_in_lambda_app_ty(al_head(e), al_tail(e), env);
-  } else if (!(al_is_sym(al_head(e)) && (!al_is_null(al_head(e))))) {
-    return nullptr;
-  } else if (al_has(al_at_c<0>(env), al_head(e))) {
+/// Reports the first argument carrying a rejected tag using precomputed argument types.
+// local
+[[nodiscard]] AlVal xal_in_bad_arg_tys(auto args, auto atys, auto want_num_only) {
+  if ((!al_is_pair(args)) || (!al_is_pair(atys))) {
     return nullptr;
   } else {
-    const auto hd = al_head(e);
-    const auto args = al_tail(e);
-    const auto n = xal_proper_list_len(al_tail(e));
-    if (al_eq(hd, al_sym("quote")) || al_eq(hd, al_sym("quasiquote"))) {
-      return nullptr;
-    } else if (al_eq(hd, al_sym("if")) && (n >= int64_t{3})) {
-      return xal_in_join_ty(
-        xal_in_ty_of(al_nth(int64_t{2}, e), env),
-        xal_in_ty_of(al_nth(int64_t{3}, e), env)
-      );
-    } else if (al_eq(hd, al_sym("if")) && (n == int64_t{2})) {
-      return xal_in_ty_of(al_nth(int64_t{2}, e), env);
-    } else if (al_eq(hd, al_sym("progn"))) {
-      return xal_in_last_ty(args, env);
-    } else if ((al_eq(hd, al_sym("let")) || al_eq(hd, al_sym("let*")) || al_eq(hd, al_sym("par-let"))) &&
-      (n >= int64_t{1}) &&
-      al_truthy(xal_proper_list_p(al_head(args)))) {
-      return xal_in_last_ty(
-        al_tail(args),
-        xal_in_bind_env(al_head(args), env, env, (!(al_eq(hd, al_sym("let")))))
-      );
-    } else if (al_eq(hd, al_sym("cond"))) {
-      return xal_in_clauses_ty(args, env, true, nullptr);
-    } else if (al_eq(hd, al_sym("case")) && (n >= int64_t{1})) {
-      return xal_in_clauses_ty(al_tail(args), env, true, nullptr);
-    } else if ((al_eq(hd, al_sym("match")) || al_eq(hd, al_sym("recv-match"))) && (n >= int64_t{1})) {
-      return xal_in_match_ty(al_tail(args), xal_in_ty_of(al_head(args), env), env, nullptr);
-    } else if ((al_eq(hd, al_sym("bind")) || al_eq(hd, al_sym("mv-let"))) &&
-      (n >= int64_t{2}) &&
-      al_truthy(xal_proper_list_p(al_head(args)))) {
-      return xal_in_last_ty(
-        al_tail(al_tail(args)),
-        xal_in_bind_mv(al_head(args), al_nth(int64_t{1}, args), env)
-      );
-    } else if (al_eq(hd, al_sym("with-arena")) && (n >= int64_t{1})) {
-      return xal_in_last_ty(args, env);
-    } else if (al_eq(hd, al_sym("catch-return")) && (n >= int64_t{1})) {
-      return xal_in_last_ty(args, env);
-    } else if (al_truthy(xal_in_arith_head_p(hd))) {
-      return xal_in_join_list(args, env, nullptr);
-    } else if (al_truthy(xal_in_elem_read_p(hd)) && (n >= int64_t{1})) {
-      return xal_in_elem_ty(
-        xal_in_ty_of(
-          al_if(al_eq(hd, al_sym("nth")), [&]() { return al_nth(int64_t{2}, e); }, [&]() { return al_head(args); }),
-          env
-        )
-      );
-    } else if (al_has(al_at_c<3>(env), hd)) {
-      const auto rec = al_get(al_at_c<3>(env), hd);
-      if (al_eq(al_at_c<0>(rec), al_sym("get"))) {
-        return al_at_c<3>(rec);
-      } else if (al_eq(al_at_c<0>(rec), al_sym("make"))) {
-        return al_at_c<1>(rec);
-      } else {
-        return nullptr;
-      }
-    } else if (al_has(al_at_c<1>(env), hd)) {
-      return al_get(al_at_c<1>(env), hd);
-    } else {
-      return nullptr;
-    }
-  }
-}
-
-/// The static tag of an expression: the only two tags this pass acts on.
-[[nodiscard]] AlVal xal_in_tag(auto e, auto env) {
-  return xal_in_tag_of_type(xal_in_ty_of(e, env));
-}
-
-/// Reports the first argument carrying a rejected tag, or nil when every argument is acceptable.
-[[nodiscard]] AlVal xal_in_bad_arg(auto args, auto env, auto want_num_only) {
-  if (!al_is_pair(args)) {
-    return nullptr;
-  } else {
-    const auto tg = xal_in_tag(al_head(args), env);
+    const auto tg = xal_in_tag_of_type(al_head(atys));
     if (al_eq(tg, al_sym("num")) || ((!al_truthy(want_num_only)) && al_eq(tg, al_sym("intx")))) {
       return al_cons(tg, al_head(args));
     } else {
-      return xal_in_bad_arg(al_tail(args), env, want_num_only);
+      return xal_in_bad_arg_tys(al_tail(args), al_tail(atys), want_num_only);
     }
   }
 }
 
 /// Rejects an operator application whose operand is statically `int` (fx ops) or `num` (all arithmetic).
-[[nodiscard]] AlVal xal_in_check_op(auto hd, auto args, auto env, auto where) {
+// local
+[[nodiscard]] AlVal xal_in_check_op_tys(auto hd, auto args, auto atys, auto where) {
   const auto is_fx = xal_in_fx_op_p(hd);
   const auto is_ar = xal_in_arith_op_p(hd);
   if (!(al_truthy(is_fx) || al_truthy(is_ar))) {
     return al_cons(true, nullptr);
   } else {
-    const auto bad = xal_in_bad_arg(args, env, (!al_truthy(is_fx)));
+    const auto bad = xal_in_bad_arg_tys(args, atys, (!al_truthy(is_fx)));
     if (al_is_null(bad)) {
       return al_cons(true, nullptr);
     } else if (al_eq(al_head(bad), al_sym("intx"))) {
@@ -1429,10 +1217,10 @@ inline AlVal al_print(const AlVal&) { return nullptr; }
   }
 }
 
-/// Rejects an `int` or `num` value flowing into a position the runtime range-checks as `i64`: narrowing is
-/// never free, so it fails closed instead of extracting an unchecked boundary.
-[[nodiscard]] AlVal xal_in_check_narrow(auto ty, auto e, auto env, auto where, auto what) {
-  const auto tg = xal_in_tag(e, env);
+/// Rejects an `int` or `num` value flowing into a position the runtime range-checks as `i64` or `f64`.
+// local
+[[nodiscard]] AlVal xal_in_check_narrow_ty(auto ty, auto e, auto ety, auto where, auto what) {
+  const auto tg = xal_in_tag_of_type(ety);
   if (al_is_null(tg) || (!(al_truthy(xal_i64_type_p(ty)) || al_truthy(xal_f64_type_p(ty))))) {
     return al_cons(true, nullptr);
   } else {
@@ -1440,53 +1228,85 @@ inline AlVal al_print(const AlVal&) { return nullptr; }
   }
 }
 
-/// Checks every argument of a call against the callee's declared parameter types.
-[[nodiscard]] AlVal xal_in_check_args(auto args, auto ptypes, auto env, auto where, auto callee) {
+/// Checks every argument of a call against the callee's declared parameter types using precomputed types.
+// local
+[[nodiscard]] AlVal xal_in_check_args_tys(auto args, auto atys, auto ptypes, auto where, auto callee) {
   if ((!al_is_pair(args)) || (!al_is_pair(ptypes))) {
     return al_cons(true, nullptr);
   } else {
     return xal_let_ok(
       (r(
-        xal_in_check_narrow(
+        xal_in_check_narrow_ty(
           al_head(ptypes),
           al_head(args),
-          env,
+          al_list_head_or(atys, nullptr),
           where,
           al_cat("parameter of ", callee)
         )
       ))(),
-      xal_in_check_args(al_tail(args), al_tail(ptypes), env, where, callee)
+      xal_in_check_args_tys(
+        al_tail(args),
+        al_if(al_is_pair(atys), [&]() { return al_tail(atys); }, [&]() { return nullptr; }),
+        al_tail(ptypes),
+        where,
+        callee
+      )
     );
   }
 }
 
-/// Checks the element arguments of a packed-vector operation, whose values the runtime range-checks.
-[[nodiscard]] AlVal xal_in_check_packed(auto args, auto env, auto where, auto op) {
+/// Checks the element arguments of a packed-vector operation using precomputed types.
+// local
+[[nodiscard]] AlVal xal_in_check_packed_tys(auto args, auto atys, auto where, auto op) {
   if (!al_is_pair(args)) {
     return al_cons(true, nullptr);
   } else {
-    const auto tg = xal_in_tag(al_head(args), env);
+    const auto tg = xal_in_tag_of_type(al_list_head_or(atys, nullptr));
     if (al_is_null(tg)) {
-      return xal_in_check_packed(al_tail(args), env, where, op);
+      return xal_in_check_packed_tys(
+        al_tail(args),
+        al_if(al_is_pair(atys), [&]() { return al_tail(atys); }, [&]() { return nullptr; }),
+        where,
+        op
+      );
     } else {
       return al_cons(nullptr, al_cat("Type error: ", (al_eq(tg, al_sym("intx")) ? "exact integer " : "num value "), al_format_sexp(al_head(args)), " passed to ", al_str(op), " in ", where, ": a packed vector element needs a proved 61-bit fixnum range"));
     }
   }
 }
 
-/// Threads the audit across a list of expressions, stopping at the first rejection.
-[[nodiscard]] AlVal xal_in_check_list(auto es, auto env, auto where) {
+/// Checks a list of expressions once each and collects their static types in order.
+// local
+[[nodiscard]] AlVal xal_in_check_list_tys(auto es, auto env, auto where, auto acc) {
   if (!al_is_pair(es)) {
-    return al_cons(true, nullptr);
+    return al_cons(true, al_reverse(acc));
   } else {
     return xal_let_ok(
-      (r(xal_in_check_expr(al_head(es), env, where)))(),
-      xal_in_check_list(al_tail(es), env, where)
+      (ty(xal_in_check_expr(al_head(es), env, where)))(),
+      xal_in_check_list_tys(al_tail(es), env, where, al_cons(ty, acc))
     );
   }
 }
 
-/// Checks one `let`/`let*` binding list and returns the extended environment.
+/// Checks a sequence of expressions once each and returns the static type of the last expression.
+// local
+[[nodiscard]] AlVal xal_in_check_list_last(auto es, auto env, auto where, auto last_ty) {
+  if (!al_is_pair(es)) {
+    return al_cons(true, last_ty);
+  } else {
+    return xal_let_ok(
+      (ty(xal_in_check_expr(al_head(es), env, where)))(),
+      xal_in_check_list_last(al_tail(es), env, where, ty)
+    );
+  }
+}
+
+/// Threads the audit across a list of expressions, stopping at the first rejection.
+[[nodiscard]] AlVal xal_in_check_list(auto es, auto env, auto where) {
+  return xal_in_check_list_last(es, env, where, nullptr);
+}
+
+/// Checks one `let`/`let*` binding list in a single pass and returns the extended environment.
 [[nodiscard]] AlVal xal_in_check_binds(auto binds, auto env, auto cur, auto seq_p, auto where) {
   if (!al_is_pair(binds)) {
     return al_cons(true, cur);
@@ -1498,7 +1318,7 @@ inline AlVal al_print(const AlVal&) { return nullptr; }
       const auto ev = al_if(al_truthy(seq_p), [&]() { return cur; }, [&]() { return env; });
       const auto lp = xal_let_lhs_parts(al_head(b));
       return xal_let_ok(
-        (r(xal_in_check_expr(al_head(al_tail(b)), ev, where)))(_n(al_if(((!al_is_null(lp)) && al_truthy(al_at_c<1>(lp))), [&]() { return xal_in_check_narrow(al_at_c<2>(lp), al_head(al_tail(b)), ev, where, "binder"); }, [&]() { return al_cons(true, nullptr); }))),
+        (rty(xal_in_check_expr(al_head(al_tail(b)), ev, where)))(_n(al_if(((!al_is_null(lp)) && al_truthy(al_at_c<1>(lp))), [&]() { return xal_in_check_narrow_ty(al_at_c<2>(lp), al_head(al_tail(b)), rty, where, "binder"); }, [&]() { return al_cons(true, nullptr); }))),
         xal_in_check_binds(
           al_tail(binds),
           env,
@@ -1509,7 +1329,7 @@ inline AlVal al_print(const AlVal&) { return nullptr; }
               return xal_in_env_put(
                 cur,
                 al_at_c<0>(lp),
-                al_if(al_truthy(al_at_c<1>(lp)), [&]() { return al_at_c<2>(lp); }, [&]() { return xal_in_ty_of(al_head(al_tail(b)), ev); })
+                al_if(al_truthy(al_at_c<1>(lp)), [&]() { return al_at_c<2>(lp); }, [&]() { return rty; })
               );
             }
           }(),
@@ -1521,41 +1341,59 @@ inline AlVal al_print(const AlVal&) { return nullptr; }
   }
 }
 
-/// Audits every arm of a `match`/`recv-match` with its pattern binders bound.
-[[nodiscard]] AlVal xal_in_check_match(auto cls, auto sty, auto env, auto where) {
+/// Audits every arm of a `match`/`recv-match` once and returns the joined arm result type.
+[[nodiscard]] AlVal xal_in_check_match(auto cls, auto sty, auto env, auto where, auto acc) {
   if (!al_is_pair(cls)) {
-    return al_cons(true, nullptr);
+    return al_cons(true, acc);
   } else {
     const auto cl = al_head(cls);
     if (!(al_is_pair(cl) && al_truthy(xal_proper_list_p(cl)))) {
-      return xal_in_check_match(al_tail(cls), sty, env, where);
+      return xal_in_check_match(al_tail(cls), sty, env, where, acc);
     } else {
       const auto sr = xal_split_match_clause(cl);
       if (al_is_null(al_at_c<0>(sr))) {
-        return xal_in_check_match(al_tail(cls), sty, env, where);
+        return xal_in_check_match(al_tail(cls), sty, env, where, acc);
       } else {
         const auto env2 = xal_in_bind_pat(al_at_c<1>(sr), sty, env);
         return xal_let_ok(
-          (rg(al_if(al_truthy(al_at_c<2>(sr)), [&]() { return xal_in_check_expr(al_at_c<3>(sr), env2, where); }, [&]() { return al_cons(true, nullptr); })))(rb(xal_in_check_list(al_at_c<4>(sr), env2, where))),
-          xal_in_check_match(al_tail(cls), sty, env, where)
+          (rg(al_if(al_truthy(al_at_c<2>(sr)), [&]() { return xal_in_check_expr(al_at_c<3>(sr), env2, where); }, [&]() { return al_cons(true, nullptr); })))(bty(xal_in_check_list_last(al_at_c<4>(sr), env2, where, nullptr))),
+          xal_in_check_match(al_tail(cls), sty, env, where, xal_in_join_ty(acc, bty))
         );
       }
     }
   }
 }
 
-/// Audits `case` clause bodies only: a clause head holds literal keys, never an applied operator.
-[[nodiscard]] AlVal xal_in_check_case(auto cls, auto env, auto where) {
+/// Audits `case` clause bodies once and returns the joined result type.
+[[nodiscard]] AlVal xal_in_check_case(auto cls, auto env, auto where, auto acc) {
   if (!al_is_pair(cls)) {
-    return al_cons(true, nullptr);
+    return al_cons(true, acc);
   } else {
     const auto cl = al_head(cls);
     if (!(al_is_pair(cl) && al_truthy(xal_proper_list_p(cl)))) {
-      return xal_in_check_case(al_tail(cls), env, where);
+      return xal_in_check_case(al_tail(cls), env, where, acc);
     } else {
       return xal_let_ok(
-        (rb(xal_in_check_list(al_tail(cl), env, where)))(),
-        xal_in_check_case(al_tail(cls), env, where)
+        (bty(xal_in_check_list_last(al_tail(cl), env, where, nullptr)))(),
+        xal_in_check_case(al_tail(cls), env, where, xal_in_join_ty(acc, bty))
+      );
+    }
+  }
+}
+
+/// Audits `cond` clauses once and returns the joined clause body result type.
+// local
+[[nodiscard]] AlVal xal_in_check_cond(auto cls, auto env, auto where, auto acc) {
+  if (!al_is_pair(cls)) {
+    return al_cons(true, acc);
+  } else {
+    const auto cl = al_head(cls);
+    if (!(al_is_pair(cl) && al_truthy(xal_proper_list_p(cl)))) {
+      return xal_in_check_cond(al_tail(cls), env, where, acc);
+    } else {
+      return xal_let_ok(
+        (_t(xal_in_check_expr(al_head(cl), env, where)))(bty(xal_in_check_list_last(al_tail(cl), env, where, nullptr))),
+        xal_in_check_cond(al_tail(cls), env, where, xal_in_join_ty(acc, bty))
       );
     }
   }
@@ -1587,18 +1425,54 @@ inline AlVal al_print(const AlVal&) { return nullptr; }
     (!(al_eq(al_head(al_tail(e)), true))));
 }
 
-/// Recursively audits one expression for every Wave-T11 fail-closed rule.
+/// Computes the static result type of a verified operator/call application from its precomputed argument types.
+// local
+[[nodiscard]] AlVal xal_in_call_res_ty(auto hd, auto atys, auto env) {
+  if (al_truthy(xal_in_arith_head_p(hd))) {
+    return xal_in_join_tys(atys, nullptr);
+  } else if (al_truthy(xal_in_elem_read_p(hd)) && al_is_pair(atys)) {
+    return xal_in_elem_ty(al_if(al_eq(hd, al_sym("nth")), [&]() { return al_list_head_or(al_tail(atys), nullptr); }, [&]() { return al_head(atys); }));
+  } else if (al_has(al_at_c<3>(env), hd)) {
+    const auto rec = al_get(al_at_c<3>(env), hd);
+    if (al_eq(al_at_c<0>(rec), al_sym("get"))) {
+      return al_at_c<3>(rec);
+    } else if (al_eq(al_at_c<0>(rec), al_sym("make"))) {
+      return al_at_c<1>(rec);
+    } else {
+      return nullptr;
+    }
+  } else if (al_has(al_at_c<1>(env), hd)) {
+    return al_get(al_at_c<1>(env), hd);
+  } else {
+    return nullptr;
+  }
+}
+
+/// Single-pass O(N) Wave-T11 audit over one expression, returning `(t . static-type)` or `(nil . err-msg)`.
 [[nodiscard]] AlVal xal_in_check_expr(auto e, auto env, auto where) {
-  if (!(al_is_pair(e) && al_truthy(xal_proper_list_p(e)))) {
+  if (al_is_int(e)) {
+    return al_cons(true, nullptr);
+  } else if (al_is_sym(e) && (!al_is_null(e)) && (!(al_eq(e, true)))) {
+    return al_cons(true, al_map_get_or(al_at_c<0>(env), e, nullptr));
+  } else if (!(al_is_pair(e) && al_truthy(xal_proper_list_p(e)))) {
     return al_cons(true, nullptr);
   } else if (al_is_pair(al_head(e)) && al_eq(al_head(al_head(e)), al_sym("lambda"))) {
     return xal_let_ok(
-      (ra(xal_in_check_list(al_tail(e), env, where)))(),
-      xal_in_check_list(
-        al_tail(al_tail(al_head(e))),
-        xal_in_lambda_env(al_head(al_tail(al_head(e))), al_tail(e), env),
-        where
-      )
+      (atys(xal_in_check_list_tys(al_tail(e), env, where, nullptr)))(),
+      [&]() -> AlVal {
+        if (al_truthy(xal_proper_list_p(al_head(e))) &&
+          (xal_proper_list_len(al_head(e)) >= int64_t{3}) &&
+          al_truthy(xal_proper_list_p(al_head(al_tail(al_head(e)))))) {
+          return xal_in_check_list_last(
+            al_tail(al_tail(al_head(e))),
+            xal_in_lambda_env_tys(al_head(al_tail(al_head(e))), atys, env),
+            where,
+            nullptr
+          );
+        } else {
+          return xal_in_check_list_last(al_tail(al_tail(al_head(e))), env, where, nullptr);
+        }
+      }()
     );
   } else {
     const auto hd = al_head(e);
@@ -1611,68 +1485,118 @@ inline AlVal al_print(const AlVal&) { return nullptr; }
       al_truthy(xal_proper_list_p(al_head(args)))) {
       return xal_let_ok(
         (env2(xal_in_check_binds(al_head(args), env, env, (!(al_eq(hd, al_sym("let")))), where)))(),
-        xal_in_check_list(al_tail(args), env2, where)
+        xal_in_check_list_last(al_tail(args), env2, where, nullptr)
       );
     } else if (al_eq(hd, al_sym("lambda")) &&
       (n >= int64_t{1}) &&
       al_truthy(xal_proper_list_p(al_head(args)))) {
-      return xal_in_check_list(
-        al_tail(args),
-        xal_in_env_params(
-          al_head(args),
-          xal_in_env_clear(env, xal_in_param_syms(al_head(args), nullptr))
-        ),
-        where
-      );
-    } else if (al_eq(hd, al_sym("if")) && (n >= int64_t{2}) && xal_in_fixnump_test_p(al_head(args), env)) {
       return xal_let_ok(
-        (rc(xal_in_check_expr(al_head(args), env, where)))(rt(
-          xal_in_check_expr(
-            al_nth(int64_t{1}, args),
-            xal_in_env_put(env, al_head(al_tail(al_head(args))), al_sym("i64")),
+        (_b(
+          xal_in_check_list(
+            al_tail(args),
+            xal_in_env_params(
+              al_head(args),
+              xal_in_env_clear(env, xal_in_param_syms(al_head(args), nullptr))
+            ),
             where
           )
-        )),
-        xal_in_check_list(al_tail(al_tail(args)), env, where)
+        ))(),
+        al_cons(true, nullptr)
       );
+    } else if (al_eq(hd, al_sym("if")) && (n >= int64_t{2})) {
+      const auto tenv = al_if(xal_in_fixnump_test_p(al_head(args), env), [&]() { return xal_in_env_put(env, al_head(al_tail(al_head(args))), al_sym("i64")); }, [&]() { return env; });
+      return xal_let_ok(
+        (_c(xal_in_check_expr(al_head(args), env, where)))(tty(xal_in_check_expr(al_nth(int64_t{1}, args), tenv, where)), ety(al_if((n >= int64_t{3}), [&]() { return xal_in_check_expr(al_nth(int64_t{2}, args), env, where); }, [&]() { return al_cons(true, nullptr); }))),
+        al_cons(true, al_if((n >= int64_t{3}), [&]() { return xal_in_join_ty(tty, ety); }, [&]() { return tty; }))
+      );
+    } else if (al_eq(hd, al_sym("progn")) ||
+      ((al_eq(hd, al_sym("with-arena")) || al_eq(hd, al_sym("catch-return"))) &&
+        (n >= int64_t{1}))) {
+      return xal_in_check_list_last(args, env, where, nullptr);
+    } else if (al_eq(hd, al_sym("cond"))) {
+      return xal_in_check_cond(args, env, where, nullptr);
     } else if ((al_eq(hd, al_sym("match")) || al_eq(hd, al_sym("recv-match"))) && (n >= int64_t{1})) {
       return xal_let_ok(
-        (rs(xal_in_check_expr(al_head(args), env, where)))(rn(al_if(al_truthy(xal_in_pats_all_var_p(al_tail(args))), [&]() { return al_cons(true, nullptr); }, [&]() { return xal_in_check_no_num(al_head(args), env, where, "match"); }))),
-        xal_in_check_match(al_tail(args), xal_in_ty_of(al_head(args), env), env, where)
+        (sty(xal_in_check_expr(al_head(args), env, where)))(_rn(al_if(al_truthy(xal_in_pats_all_var_p(al_tail(args))), [&]() { return al_cons(true, nullptr); }, [&]() { return xal_in_check_no_num_ty(al_head(args), sty, where, "match"); }))),
+        xal_in_check_match(al_tail(args), sty, env, where, nullptr)
       );
     } else if (al_eq(hd, al_sym("case")) && (n >= int64_t{1})) {
       return xal_let_ok(
-        (rs(xal_in_check_expr(al_head(args), env, where)))(rn(xal_in_check_no_num(al_head(args), env, where, "case"))),
-        xal_in_check_case(al_tail(args), env, where)
+        (sty(xal_in_check_expr(al_head(args), env, where)))(_rn(xal_in_check_no_num_ty(al_head(args), sty, where, "case"))),
+        xal_in_check_case(al_tail(args), env, where, nullptr)
       );
     } else if ((al_eq(hd, al_sym("bind")) || al_eq(hd, al_sym("mv-let"))) &&
       (n >= int64_t{2}) &&
       al_truthy(xal_proper_list_p(al_head(args)))) {
-      return xal_let_ok(
-        (rp(xal_in_check_expr(al_nth(int64_t{1}, args), env, where)))(),
-        xal_in_check_list(
-          al_tail(al_tail(args)),
-          xal_in_bind_mv(al_head(args), al_nth(int64_t{1}, args), env),
-          where
-        )
-      );
+      const auto prod = al_nth(int64_t{1}, args);
+      const auto vs = xal_mv_binder_syms(al_head(args), nullptr);
+      if (al_is_pair(prod) &&
+        al_truthy(xaln_tag_p(prod, al_sym("values"))) &&
+        al_truthy(xal_proper_list_p(prod))) {
+        return xal_let_ok(
+          (vtys(xal_in_check_list_tys(al_tail(prod), env, where, nullptr)))(),
+          xal_in_check_list_last(
+            al_tail(al_tail(args)),
+            xal_in_bind_mv_tys(vs, vtys, env),
+            where,
+            nullptr
+          )
+        );
+      } else {
+        return xal_let_ok(
+          (_p(xal_in_check_expr(prod, env, where)))(),
+          xal_in_check_list_last(
+            al_tail(al_tail(args)),
+            xal_in_env_clear(env, vs),
+            where,
+            nullptr
+          )
+        );
+      }
     } else if (!(al_is_sym(hd) && (!al_is_null(hd)) && (!(al_eq(hd, true))))) {
-      return xal_in_check_list(e, env, where);
+      return xal_let_ok((_a(xal_in_check_list(e, env, where)))(), al_cons(true, nullptr));
     } else if (al_has(al_at_c<0>(env), hd)) {
-      return xal_in_check_list(args, env, where);
+      return xal_let_ok((_a(xal_in_check_list(args, env, where)))(), al_cons(true, nullptr));
     } else {
       return xal_let_ok(
-        (ro(xal_in_check_op(hd, args, env, where)))(rp(al_if(al_truthy(xal_in_packed_op_p(hd)), [&]() { return xal_in_check_packed(al_tail(args), env, where, hd); }, [&]() { return al_cons(true, nullptr); })), rc(al_if(al_has(al_at_c<4>(env), hd), [&]() { return xal_in_check_args(args, al_get(al_at_c<4>(env), hd), env, where, al_str(hd)); }, [&]() { return al_cons(true, nullptr); })), rs(al_if(al_has(al_at_c<3>(env), hd), [&]() { return xal_in_check_sop(al_get(al_at_c<3>(env), hd), args, env, where, hd); }, [&]() { return al_cons(true, nullptr); })), rv(al_if(al_has(al_at_c<2>(env), hd), [&]() { return xal_in_check_args(args, al_at_c<3>(al_get(al_at_c<2>(env), hd)), env, where, al_str(hd)); }, [&]() { return al_cons(true, nullptr); }))),
-        xal_in_check_list(args, env, where)
+        (atys(xal_in_check_list_tys(args, env, where, nullptr)))(_ro(xal_in_check_op_tys(hd, args, atys, where)), _rp(
+          [&]() -> AlVal {
+            if (al_truthy(xal_in_packed_op_p(hd))) {
+              return xal_in_check_packed_tys(
+                al_tail(args),
+                al_if(al_is_pair(atys), [&]() { return al_tail(atys); }, [&]() { return nullptr; }),
+                where,
+                hd
+              );
+            } else {
+              return al_cons(true, nullptr);
+            }
+          }()
+        ), _rc(al_if(al_has(al_at_c<4>(env), hd), [&]() { return xal_in_check_args_tys(args, atys, al_get(al_at_c<4>(env), hd), where, al_str(hd)); }, [&]() { return al_cons(true, nullptr); })), _rs(al_if(al_has(al_at_c<3>(env), hd), [&]() { return xal_in_check_sop_tys(al_get(al_at_c<3>(env), hd), args, atys, where, hd); }, [&]() { return al_cons(true, nullptr); })), _rv(
+          [&]() -> AlVal {
+            if (al_has(al_at_c<2>(env), hd)) {
+              return xal_in_check_args_tys(
+                args,
+                atys,
+                al_at_c<3>(al_get(al_at_c<2>(env), hd)),
+                where,
+                al_str(hd)
+              );
+            } else {
+              return al_cons(true, nullptr);
+            }
+          }()
+        )),
+        al_cons(true, xal_in_call_res_ty(hd, atys, env))
       );
     }
   }
 }
 
-/// Rejects dispatching on a `num` scrutinee: a literal key is compared with the runtime's `equal`, which
-/// parts company with the model on a float value.
-[[nodiscard]] AlVal xal_in_check_no_num(auto e, auto env, auto where, auto what) {
-  if (!(al_eq(xal_in_tag(e, env), al_sym("num")))) {
+/// Rejects dispatching on a `num` scrutinee using its precomputed static type.
+// local
+[[nodiscard]] AlVal xal_in_check_no_num_ty(auto e, auto sty, auto where, auto what) {
+  if (!(al_eq(xal_in_tag_of_type(sty), al_sym("num")))) {
     return al_cons(true, nullptr);
   } else {
     return al_cons(nullptr, al_cat("Type error: ", what, " dispatches on the num value ", al_format_sexp(e), " in ", where, ": a num key comparison is unmodelled float equality"));
@@ -1704,16 +1628,17 @@ inline AlVal al_print(const AlVal&) { return nullptr; }
   }
 }
 
-/// Checks a struct constructor or `-with-` updater argument against the declared field type.
-[[nodiscard]] AlVal xal_in_check_sop(auto rec, auto args, auto env, auto where, auto op) {
+/// Checks a struct constructor or `-with-` updater argument against the declared field type using precomputed types.
+// local
+[[nodiscard]] AlVal xal_in_check_sop_tys(auto rec, auto args, auto atys, auto where, auto op) {
   if (al_eq(al_at_c<0>(rec), al_sym("make"))) {
-    return xal_in_check_args(args, al_at_c<3>(rec), env, where, al_str(op));
+    return xal_in_check_args_tys(args, atys, al_at_c<3>(rec), where, al_str(op));
   } else if (al_eq(al_at_c<0>(rec), al_sym("set"))) {
     if (al_is_pair(args) && al_is_pair(al_tail(args))) {
-      return xal_in_check_narrow(
+      return xal_in_check_narrow_ty(
         al_at_c<3>(rec),
         al_nth(int64_t{1}, args),
-        env,
+        al_list_head_or(al_if(al_is_pair(atys), [&]() { return al_tail(atys); }, [&]() { return nullptr; }), nullptr),
         where,
         al_cat("field of ", al_str(op))
       );
@@ -1771,7 +1696,7 @@ inline AlVal al_print(const AlVal&) { return nullptr; }
     const auto env1 = xal_in_env_params(xal_in_zip_params(al_at_c<1>(d), al_at_c<3>(d), nullptr), env);
     const auto env2 = xal_in_env_put(env1, al_sym("result"), ret);
     return xal_let_ok(
-      (rb(xal_in_check_list(al_at_c<2>(d), env1, nm)))(rr(al_if(al_is_null(ret), [&]() { return al_cons(true, nullptr); }, [&]() { return xal_in_check_narrow(ret, xal_in_body_expr(al_at_c<2>(d)), env1, nm, "return"); })), rq(xal_in_check_list(al_at_c<6>(d), env2, nm)), re(xal_in_check_list(al_at_c<7>(d), env2, nm)), rd(xal_in_check_list(al_at_c<8>(d), env2, nm))),
+      (bty(xal_in_check_list_last(al_at_c<2>(d), env1, nm, nullptr)))(rr(al_if(al_is_null(ret), [&]() { return al_cons(true, nullptr); }, [&]() { return xal_in_check_narrow_ty(ret, xal_in_body_expr(al_at_c<2>(d)), bty, nm, "return"); })), rq(xal_in_check_list(al_at_c<6>(d), env2, nm)), re(xal_in_check_list(al_at_c<7>(d), env2, nm)), rd(xal_in_check_list(al_at_c<8>(d), env2, nm))),
       xal_in_check_defuns(al_tail(defuns), env)
     );
   }

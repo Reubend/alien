@@ -51,7 +51,7 @@
 ;; `xa-type-unique-base` on it cannot fail.
 (def xa-bor-valid-bang-p (bang)
   (if (pairp bang)
-    (and (xa-proper-list-p bang)
+    (and (xa-asm-proper-list-p bang)
       (let* ((s (string-downcase (str (car bang))))
              (base (sub s 1 (len s)))
              (argc (xa-list-len (cdr bang))))
@@ -419,12 +419,6 @@
         (pairp (cdr v))
         (xa-borp-thunks-p (cdr v))))))
 
-;; Extracts the list of branch body expressions from a validated `__xa_par_vec` thunk list.
-(def xa-borp-thunk-bodies (ths acc)
-  (if (null ths)
-    (reverse acc)
-    (xa-borp-thunk-bodies (cdr ths) (cons (nth 2 (car ths)) acc))))
-
 ;; True when `kstk` contains an enclosing `par-branch` frame (lexically nested `par-let`).
 (def xa-borp-in-branch-p (kstk)
   (cond
@@ -447,7 +441,7 @@
 (def xa-borp-eval (args env dead uid kstk state)
   (if (xa-borp-in-branch-p kstk)
     (xa-uq-eval-fn-args args 0 nil "__xa_par_run" env dead uid (cons (list 'ret-shared) kstk) state)
-    (let ((bodies (xa-borp-thunk-bodies (cdr (car args)) nil)))
+    (let ((bodies (xa-mpat-field-subs (cdr (car args)) nil)))
       (xa-uq-eval (car bodies) nil env dead uid
         (cons (list 'par-branch 1 (cdr bodies) dead uid env) kstk)
         state))))

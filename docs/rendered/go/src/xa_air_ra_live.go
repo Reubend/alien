@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 241 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 234 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -258,17 +258,6 @@ func xaAirRaLivBlkUdInsts(minsts any, i any, n any, useM any, defM any, useAcc a
 	}
 }
 
-// True when integer `x` occurs in list `xs`.
-func xaAirRaMemqInt(x any, xs any) any {
-	if (xs == nil) {
-		return nil
-	} else if (alHead(xs) == x) {
-		return true
-	} else {
-		return xaAirRaMemqInt(x, alTail(xs))
-	}
-}
-
 // Prepends the use operands of `opnds` not defined earlier in the block (`defs`, a plain list) to `acc`.
 func xaAirRaLivSmallUses(opnds any, defs any, acc any) any {
 	if (opnds == nil) {
@@ -278,17 +267,8 @@ func xaAirRaLivSmallUses(opnds any, defs any, acc any) any {
 		return xaAirRaLivSmallUses(
 			alTail(opnds),
 			defs,
-			func() any { if alTruthy(xaAirRaMemqInt(v, defs)) { return acc }; return alCons(v, acc) }(),
+			func() any { if alTruthy(xaAirLDualHasIxP(v, defs)) { return acc }; return alCons(v, acc) }(),
 		)
-	}
-}
-
-// Prepends the def operands of `opnds` to `acc`.
-func xaAirRaLivSmallDefs(opnds any, acc any) any {
-	if (opnds == nil) {
-		return acc
-	} else {
-		return xaAirRaLivSmallDefs(alTail(opnds), alCons(alVecRef(alHead(opnds), 1), acc))
 	}
 }
 
@@ -304,7 +284,7 @@ func xaAirRaLivSmallUdInsts(minsts any, i any, n any, useAcc any, defAcc any) an
 			alWrap((i + 1)),
 			n,
 			xaAirRaLivSmallUses(alVecRef(mi, 1), defAcc, useAcc),
-			xaAirRaLivSmallDefs(alVecRef(mi, 2), defAcc),
+			xaAirRaLivOpndsVids(alVecRef(mi, 2), defAcc),
 		)
 	}
 }
@@ -551,7 +531,7 @@ func xaAirRaLpEdgesSuccs(succs any, b any, n any, seen any, acc any) any {
 		return acc
 	} else {
 		s := alHead(succs)
-		if ((s >= 0) && (s < n) && (!(alTruthy(xaAirRaMemqInt(s, seen))))) {
+		if ((s >= 0) && (s < n) && (!(alTruthy(xaAirLDualHasIxP(s, seen))))) {
 			return xaAirRaLpEdgesSuccs(alTail(succs), b, n, alCons(s, seen), alCons(alCons(s, b), acc))
 		} else {
 			return xaAirRaLpEdgesSuccs(alTail(succs), b, n, seen, acc)
@@ -640,7 +620,7 @@ func xaAirRaBsetFill(bs any, w []int64) []int64 {
 // Persistent block-indexed arrays of the general liveness solver: a vector of 32-slot chunk vectors, so an update
 // copies one chunk and the chunk vector instead of a map path. `n` nil entries, all chunks sharing one empty chunk.
 func xaAirRaPaNew(n any) any {
-	return xaAirListToVec(xaAirRaPaRep(xaAirListToVec(xaAirRaLxNils(32, nil)), alShr(alWrap((n + 31)), 5), nil))
+	return xaAirListToVec(xaAirRaPaRep(xaAirListToVec(xaAirW13bNNils(32, nil)), alShr(alWrap((n + 31)), 5), nil))
 }
 
 // `k` copies of `x` consed onto `acc`.
@@ -3300,7 +3280,7 @@ func xaAirRaIvWalkInsts(minsts []any, i int64, n int64, blkStart int64, bid int6
 					} else if alTruthy(oneDef) {
 						return alCons(alVecRef(alHead(defs), 1), dlist)
 					} else {
-						return xaAirRaLivSmallDefs(defs, dlist)
+						return xaAirRaLivOpndsVids(defs, dlist)
 					}
 				}(),
 				func() any { if alTruthy(candNewP) { return alCons(alVecRef(alHead(defs), 1), candL) }; return candL }(),
@@ -3458,7 +3438,7 @@ func xaAirRaIvWalkInstFull(minsts []any, i int64, n int64, blkStart int64, bid i
 		} else if alTruthy(oneDef) {
 			return alCons(alVecRef(alHead(defs), 1), dlist)
 		} else {
-			return xaAirRaLivSmallDefs(defs, dlist)
+			return xaAirRaLivOpndsVids(defs, dlist)
 		}
 	}()
 	return xaAirRaIvWalkInsts(
@@ -3796,30 +3776,12 @@ func xaAirRaIvRevBlks(rord any, blks any, liveIn any, liveOut any, blkSpans any,
 	}
 }
 
-// Positions of the `(pos . regs)` explicit clobber records, in record order.
-func xaAirRaXpClobPoss(clobList any, acc any) any {
-	if (clobList == nil) {
-		return reverse(acc)
-	} else {
-		return xaAirRaXpClobPoss(alTail(clobList), alCons(alHead(alHead(clobList)), acc))
-	}
-}
-
 // Sorted, deduplicated positions of every instruction that is a call, a safepoint or declares register clobbers.
 func xaAirRaXpPositions(spList any, callList any, clobList any) any {
 	return xaAirRaIsetUnion(
 		xaAirRaIsetUnion(xaAirRaEnsureIset(spList), xaAirRaEnsureIset(callList)),
-		xaAirRaEnsureIset(xaAirRaXpClobPoss(clobList, nil)),
+		xaAirRaEnsureIset(xaAirWproofTermIdxs(clobList, nil)),
 	)
-}
-
-// Drops the elements below `p` from the front of an ascending list.
-func xaAirRaXpDropBelow(xs any, p any) any {
-	if (pairp(xs) && (alHead(xs) < p)) {
-		return xaAirRaXpDropBelow(alTail(xs), p)
-	} else {
-		return xs
-	}
 }
 
 // Merges position kinds: bit 0 is a safepoint, bit 1 a call, bit 2 a cold safepoint, and bit 3 any crossing.
@@ -3829,9 +3791,9 @@ func xaAirRaXpKinds(ips any, sps any, calls any, csps any, acc any) any {
 		return reverse(acc)
 	} else {
 		p := alHead(ips)
-		s1 := xaAirRaXpDropBelow(sps, p)
-		c1 := xaAirRaXpDropBelow(calls, p)
-		k1 := xaAirRaXpDropBelow(csps, p)
+		s1 := xaMachoAdvInts(sps, p)
+		c1 := xaMachoAdvInts(calls, p)
+		k1 := xaMachoAdvInts(csps, p)
 		return xaAirRaXpKinds(
 			alTail(ips),
 			s1,
@@ -4030,15 +3992,6 @@ func xaAirRaAlistDelInt(k any, al any, acc any) any {
 	}
 }
 
-// Converts a small `(vid . pos)` association list into a map once local open runs exceed 16.
-func xaAirRaLmAlistToMap(al any, m any) any {
-	if (al == nil) {
-		return m
-	} else {
-		return xaAirRaLmAlistToMap(alTail(al), alPut(m, alHead(alHead(al)), alTail(alHead(al))))
-	}
-}
-
 // Looks up `vid` in hybrid block-local map `lm` (nil, small assoc list, or map).
 func xaAirRaLmGet(lm any, vid any) any {
 	if (lm == nil) {
@@ -4056,7 +4009,7 @@ func xaAirRaLmPut(lm any, nlm any, vid any, pos any) any {
 		if (nlm < 16) {
 			return alCons(alCons(vid, pos), lm)
 		} else {
-			return alPut(xaAirRaLmAlistToMap(lm, map[any]any{}), vid, pos)
+			return alPut(xaBeLeafUtAlMap(lm, map[any]any{}), vid, pos)
 		}
 	} else {
 		return alPut(lm, vid, pos)
@@ -4074,21 +4027,12 @@ func xaAirRaLmDel(lm any, vid any) any {
 	}
 }
 
-// Collects the vreg keys of the association-list form `al` of a hybrid block-local map onto `acc`.
-func xaAirRaLmKeysAl(al any, acc any) any {
-	if (al == nil) {
-		return acc
-	} else {
-		return xaAirRaLmKeysAl(alTail(al), alCons(alHead(alHead(al)), acc))
-	}
-}
-
 // Returns all keys currently held in hybrid block-local map `lm`.
 func xaAirRaLmKeys(lm any) any {
 	if (lm == nil) {
 		return nil
 	} else if pairp(lm) {
-		return xaAirRaLmKeysAl(lm, nil)
+		return xaFfiCstrSavedRegs(lm, nil)
 	} else {
 		return mapKeys(lm)
 	}
@@ -4220,7 +4164,7 @@ func xaAirRaRnglCloseIns(a any, bs any, params any, rng any, lm any, lout any, n
 				alCons(alCons(v, alCons(bs, h)), lout),
 				alWrap((nloc + 1)),
 			)
-		} else if ((!(params == nil)) && alTruthy(xaAirRaMemqInt(v, params))) {
+		} else if ((!(params == nil)) && alTruthy(xaAirLDualHasIxP(v, params))) {
 			return xaAirRaRnglCloseIns(alTail(a), bs, params, rng, lm, lout, nloc)
 		} else {
 			return xaAirRaRnglCloseIns(alTail(a), bs, params, xaAirRaRngClose(v, bs, bs, rng), lm, lout, nloc)
@@ -4284,7 +4228,7 @@ func xaAirRaRnglBoundary(a any, b any, bs any, hi any, params any, rng any, lm a
 				lout,
 				alWrap((nloc + 1)),
 			)
-		} else if ((!(params == nil)) && alTruthy(xaAirRaMemqInt(v, params))) {
+		} else if ((!(params == nil)) && alTruthy(xaAirLDualHasIxP(v, params))) {
 			return xaAirRaRnglBoundary(
 				alTail(a),
 				alTail(b),
@@ -4314,7 +4258,7 @@ func xaAirRaRnglBoundary(a any, b any, bs any, hi any, params any, rng any, lm a
 				alCons(alCons(v, alCons(bs, h)), lout),
 				alWrap((nloc + 1)),
 			)
-		} else if ((!(params == nil)) && alTruthy(xaAirRaMemqInt(v, params))) {
+		} else if ((!(params == nil)) && alTruthy(xaAirLDualHasIxP(v, params))) {
 			return xaAirRaRnglBoundary(alTail(a), b, bs, hi, params, rng, lm, lout, nloc)
 		} else {
 			return xaAirRaRnglBoundary(
@@ -4349,7 +4293,7 @@ func xaAirRaRnglBoundary(a any, b any, bs any, hi any, params any, rng any, lm a
 func xaAirRaRnglLeftovers(ks any, ins any, lm any, entryP any, rng any, lout any) any {
 	if (ks == nil) {
 		return alCons(rng, lout)
-	} else if alTruthy(xaAirRaMemqInt(alHead(ks), ins)) {
+	} else if alTruthy(xaAirLDualHasIxP(alHead(ks), ins)) {
 		return xaAirRaRnglLeftovers(alTail(ks), ins, lm, entryP, rng, lout)
 	} else if alTruthy(entryP) {
 		return xaAirRaRnglLeftovers(
@@ -4499,7 +4443,7 @@ func xaAirRaRngdCloseIns(a any, bs int64, params any, nv int64, nxt any, ctx any
 		return xaAirRaRngdBlks(nxt, nv, ctx, rh, rr)
 	} else {
 		v := alHead(a)
-		if ((!(params == nil)) && alTruthy(xaAirRaMemqInt(v, params))) {
+		if ((!(params == nil)) && alTruthy(xaAirLDualHasIxP(v, params))) {
 			return xaAirRaRngdCloseIns(alTail(a), bs, params, nv, nxt, ctx, rh, rr)
 		} else {
 			oh := alVecRef(rh, v)
@@ -4546,7 +4490,7 @@ func xaAirRaRngdBoundary(a any, b any, bs int64, hi int64, params any, nv int64,
 		return xaAirRaRngdCloseIns(a, bs, params, nv, nxt, ctx, rh, rr)
 	} else if (alHead(a) == alHead(b)) {
 		v := alHead(a)
-		if ((!(params == nil)) && alTruthy(xaAirRaMemqInt(v, params)) && (alVecRef(rh, v) < 0)) {
+		if ((!(params == nil)) && alTruthy(xaAirLDualHasIxP(v, params)) && (alVecRef(rh, v) < 0)) {
 			var rh1 []int64 = i64VecSet(rh, v, hi) // !unique
 			ek := alWrap((nv + v))
 			return xaAirRaRngdBoundary(
@@ -4566,7 +4510,7 @@ func xaAirRaRngdBoundary(a any, b any, bs int64, hi int64, params any, nv int64,
 		}
 	} else if (alHead(a) < alHead(b)) {
 		v := alHead(a)
-		if ((!(params == nil)) && alTruthy(xaAirRaMemqInt(v, params))) {
+		if ((!(params == nil)) && alTruthy(xaAirLDualHasIxP(v, params))) {
 			return xaAirRaRngdBoundary(alTail(a), b, bs, hi, params, nv, nxt, ctx, rh, rr)
 		} else {
 			oh := alVecRef(rh, v)
@@ -4826,7 +4770,7 @@ func xaAirRaRngdBuild(rord any, blks any, liveIn any, liveOut any, blkSpans any,
 		nv,
 		i64VecMake(alWrap((2 * nv)), -1),
 	) // !unique
-	return alCons(xaAirRaRngdBlks(rord, nv, ctx, rh0, alApply(vec, xaAirRaLxNils(nv, nil))), nil)
+	return alCons(xaAirRaRngdBlks(rord, nv, ctx, rh0, alApply(vec, xaAirW13bNNils(nv, nil))), nil)
 }
 
 // Dense equivalent of `xa-air-ra-rng-join` reading directly from `(vec 'dense nv rh rr)` in O(1).
@@ -5993,19 +5937,10 @@ func xaAirRaLxRecoalOnly(sortedIvs any, cx any, st any) any {
 		sortedIvs,
 		alVecRef(st, 0),
 		alVecRef(cx, 5),
-		xaAirListToVec(xaAirRaLxNils(n, nil)),
+		xaAirListToVec(xaAirW13bNNils(n, nil)),
 	)
 	lm1 := xaAirRaLxRecoalLoop(sortedIvs, cx, alVecRef(st, 0), occ, alVecRef(st, 4))
 	return []any{lm1, alVecRef(st, 1), alVecRef(st, 2), alVecRef(st, 3), alVecRef(st, 4), alVecRef(st, 5)}
-}
-
-// Splits weight-sorted refill pairs into the first `k` (refill attempts) and the rest, returned as `(first . rest)`.
-func xaAirRaLxRefillSplit(pairs any, k int64, acc any) any {
-	if ((pairs == nil) || (k <= 0)) {
-		return alCons(reverse(acc), pairs)
-	} else {
-		return xaAirRaLxRefillSplit(alTail(pairs), alWrap((k - 1)), alCons(alHead(pairs), acc))
-	}
 }
 
 // Prepends the intervals of untried refill pairs to the remaining-spill list `rem`.

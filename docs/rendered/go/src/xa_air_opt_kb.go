@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 217 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 214 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -197,7 +197,7 @@ func xaAirOptKbPow2(k int64) any {
 	if (k <= 59) {
 		return alWrap(alShl(1, k))
 	} else {
-		return (576460752303423488 * xaAirOptPow2Val(alWrap((k - 59)), 1))
+		return (576460752303423488 * xaAirH2lPow2ValLoop(alWrap((k - 59)), 1))
 	}
 }
 
@@ -1130,11 +1130,6 @@ func xaAirOptKbIntOpP(opstr any) any {
 	)
 }
 
-// True for an AIR operand that is the immediate `(imm-i c)`.
-func xaAirOptKbImmP(op any, c any) any {
-	return (alEq(xaAirVOpTag(op), alSym("imm-i")) && alEqual(xaAirVOpArg1(op), c))
-}
-
 // True when ins already is the strength-reduction constant form `(l.add (imm-i c) (imm-i 0))`.
 func xaAirOptKbConstFormP(ins any, c any) any {
 	args := xaAirInstArgs(ins)
@@ -1147,7 +1142,12 @@ func xaAirOptKbConstFormP(ins any, c any) any {
 					return alAnd(
 						pairp(alTail(args)),
 						func() any {
-							return alAnd(xaAirOptKbImmP(alHead(args), c), func() any { return xaAirOptKbImmP(nth(1, args), 0) })
+							return alAnd(
+								xaAirOptLicmSinkImmIsP(alHead(args), c),
+								func() any {
+									return xaAirOptLicmSinkImmIsP(nth(1, args), 0)
+								},
+							)
 						},
 					)
 				},
@@ -1233,7 +1233,7 @@ func xaAirOptKbStepL(ins any, opstr any, valtbl any, avM any, foldM any, slenM a
 		return nil
 	} else {
 		dn := xaAirVDstName(alHead(dsts))
-		dty := alStr(xaAirVDstType(alHead(dsts)))
+		dty := alStr(xaAirVParamType(alHead(dsts)))
 		if alEqual(dty, "b1") {
 			if (pairp(args) && pairp(alTail(args)) && alTruthy(xaAirOptLCmpOpP(opstr))) {
 				tv := xaAirOptKbCmp(
@@ -1446,15 +1446,6 @@ func xaAirOptKbJoinHeads(edges any, acc any) any {
 	}
 }
 
-// Each edge argument list without its head element.
-func xaAirOptKbTails(edges any, acc any) any {
-	if (edges == nil) {
-		return reverse(acc)
-	} else {
-		return xaAirOptKbTails(alTail(edges), alCons(alTail(alHead(edges)), acc))
-	}
-}
-
 // Extract `(lo . hi)` from a `(range lo hi)` fact on a parameter, or nil.
 func xaAirOptKbParamRng(fs any) any {
 	if (fs == nil) {
@@ -1509,7 +1500,7 @@ func xaAirOptKbParams(params any, edges any, avM any) any {
 		}()
 		return xaAirOptKbParams(
 			alTail(params),
-			func() any { if (edges == nil) { return nil }; return xaAirOptKbTails(edges, nil) }(),
+			func() any { if (edges == nil) { return nil }; return xaAirOptParStripIdx(edges, nil) }(),
 			func() any { if (av == nil) { return avM }; return alPut(avM, xaAirVParamName(p), av) }(),
 		)
 	}
@@ -1927,7 +1918,7 @@ func xaAirOptKbRwInsts(insts []any, i int64, n int64, ctx any, tmp any, acc any,
 				return nil
 			} else if (!(tv == nil)) {
 				return alCons(alCons(xaAirOptLB1FoldInst(dsts, xaAirInstSrc(ins), xaAirInstAttrs(ins), alEq(tv, alSym("true"))), acc), tmp)
-			} else if (alEqual(alStr(xaAirVDstType(alHead(dsts))), "i64") && alTruthy(xaAirOptKbIntOpP(opstr))) {
+			} else if (alEqual(alStr(xaAirVParamType(alHead(dsts))), "i64") && alTruthy(xaAirOptKbIntOpP(opstr))) {
 				av := alGet(alHead(ctx), dn)
 				if (av == nil) {
 					return nil
@@ -2024,32 +2015,22 @@ func xaAirOptKbNearIns(insts []any, i int64, op any) any {
 	}
 }
 
-// Opcode string of instruction ins.
-func xaAirOptKbOpOf(ins any) any {
-	op := xaAirInstOp(ins)
-	if stringp(op) {
-		return op
-	} else {
-		return alStr(op)
-	}
-}
-
 // True when the link insts[i] reads a value computed just before it by another link, directly or through an
 // `l.val.bits` of an `l.fix.word` (each definition within three instructions of its use, as the lowering emits
 // chains). Chains spread further apart are still folded when another reason brings the function to the walk.
 func xaAirOptKbChainP(insts []any, i int64, args any) any {
 	x := func() any { if alEq(xaAirVOpTag(alHead(args)), alSym("var")) { return alHead(args) }; return nth(1, args) }()
 	d := xaAirOptKbNearIns(insts, i, x)
-	op := func() any { if (d == nil) { return "" }; return xaAirOptKbOpOf(alTail(d)) }()
+	op := func() any { if (d == nil) { return "" }; return xaAirBswOp(alTail(d)) }()
 	d2 := func() any { if alEqual(op, "l.val.bits") { return xaAirOptKbNearIns(insts, alHead(d), alHead(xaAirInstArgs(alTail(d)))) }; return nil }()
-	d3 := func() any { if (pairp(d2) && alEqual(xaAirOptKbOpOf(alTail(d2)), "l.fix.word")) { return xaAirOptKbNearIns(insts, alHead(d2), alHead(xaAirInstArgs(alTail(d2)))) }; return d }()
+	d3 := func() any { if (pairp(d2) && alEqual(xaAirBswOp(alTail(d2)), "l.fix.word")) { return xaAirOptKbNearIns(insts, alHead(d2), alHead(xaAirInstArgs(alTail(d2)))) }; return d }()
 	return alAnd(
 		pairp(d3),
 		func() any {
 			return alOr(
-				xaAirOptKbLinkShapeP(xaAirOptKbOpOf(alTail(d3)), xaAirInstArgs(alTail(d3))),
+				xaAirOptKbLinkShapeP(xaAirBswOp(alTail(d3)), xaAirInstArgs(alTail(d3))),
 				func() any {
-					return alEqual(xaAirOptKbOpOf(alTail(d3)), "l.mul")
+					return alEqual(xaAirBswOp(alTail(d3)), "l.mul")
 				},
 			)
 		},
@@ -2168,7 +2149,7 @@ func xaAirOptKbTagTestP(insts []any, i int64, v any) any {
 	args := func() any { if (d == nil) { return nil }; return xaAirInstArgs(alTail(d)) }()
 	b := func() any { if (pairp(args) && pairp(alTail(args))) { return nth(1, args) }; return nil }()
 	return (pairp(d) &&
-		alEqual(xaAirOptKbOpOf(alTail(d)), "l.and") &&
+		alEqual(xaAirBswOp(alTail(d)), "l.and") &&
 		alEq(xaAirVOpTag(b), alSym("imm-i")) &&
 		numberp(xaAirVOpArg1(b)) &&
 		(!f64p(xaAirVOpArg1(b))) &&
@@ -2735,10 +2716,10 @@ func xaAirOptCi64InstOkP(ins any, valtbl any) any {
 														(!(alEqual(op, "l.add") && alEqual(nth(1, args), []any{alSym("imm-i"), 0}))),
 														func() any {
 															return alOr(
-																alEqual(alStr(xaAirVDstType(alHead(dsts))), "i64"),
+																alEqual(alStr(xaAirVParamType(alHead(dsts))), "i64"),
 																func() any {
 																	return alAnd(
-																		alEqual(alStr(xaAirVDstType(alHead(dsts))), "b1"),
+																		alEqual(alStr(xaAirVParamType(alHead(dsts))), "b1"),
 																		func() any {
 																			return alAnd(
 																				xaAirOptLDpI64OpP(alHead(args), valtbl),
@@ -2973,7 +2954,6 @@ func xaAirOptCi64Has2P(insts []any, i int64, n int64, seen int64) bool {
 }
 
 // Copies unchanged blocks `0..end-1` in reverse onto `acc` on the first edited block in `xa-air-opt-ci64-blks`.
-// local
 func xaAirOptCi64BlkPfx(blocks []any, i int64, end int64, acc any) any {
 	if (i >= end) {
 		return acc
@@ -3247,7 +3227,6 @@ func xaAirOptUsDomSet(blocks []any, b int64, nb int64, s int64, idom any, regM a
 }
 
 // True when any block parameter carries refinement facts.
-// local
 func xaAirOptUsParamsFactsP(ps any) any {
 	if (ps == nil) {
 		return nil
@@ -3535,7 +3514,7 @@ func xaAirOptLUnswitchFn(fn any) any {
 				gname := alCat(pfx, "guard")
 				cnm := alCat(pfx, "c")
 				gparams := xaAirOptUsPfxDefs(xaAirBlkParams(sblk), alCat(pfx, "p_"), nil)
-				gargs := xaAirOptLicmParamVars(gparams, nil)
+				gargs := xaAirSroaParamVars(gparams, nil)
 				rm := xaAirOptUsRenMaps(blocks, 0, nb, regM, pfx, map[any]any{}, map[any]any{})
 				bren := alHead(rm)
 				vren := alTail(rm)
@@ -3737,7 +3716,7 @@ func xaAirOptKbF64ConstOf(ins any, opstr any) any {
 	if (alEqual(opstr, "l.bitcast") &&
 		pairp(ds) &&
 		(alTail(ds) == nil) &&
-		alEqual(alStr(xaAirVDstType(alHead(ds))), "f64") &&
+		alEqual(alStr(xaAirVParamType(alHead(ds))), "f64") &&
 		pairp(args) &&
 		pairp(alTail(args)) &&
 		(alTail(alTail(args)) == nil) &&
@@ -3866,7 +3845,7 @@ func xaAirOptKbF64RwBin(ins any, opstr any, d any, a any, b any, cm any, valtbl 
 func xaAirOptKbF64Rw(ins any, cm any, valtbl any, tmp any, acc any, lp any) any {
 	ds := xaAirInstDsts(ins)
 	dn := func() any { if (pairp(ds) && (alTail(ds) == nil)) { return xaAirVDstName(alHead(ds)) }; return nil }()
-	dty := func() any { if (dn == nil) { return "" }; return alStr(xaAirVDstType(alHead(ds))) }()
+	dty := func() any { if (dn == nil) { return "" }; return alStr(xaAirVParamType(alHead(ds))) }()
 	op := xaAirInstOp(ins)
 	opstr := func() any { if stringp(op) { return op }; return alStr(op) }()
 	args := xaAirInstArgs(ins)
@@ -4859,7 +4838,7 @@ func xaAirCsScanBlk(iv []any, i int64, b int64, db int64, blocks []any, valtbl a
 			},
 		)
 		d0 := func() any { if alTruthy(one) { return xaAirVDstName(alHead(dsts)) }; return nil }()
-		dty := func() any { if alTruthy(one) { return alStr(xaAirVDstType(alHead(dsts))) }; return "" }()
+		dty := func() any { if alTruthy(one) { return alStr(xaAirVParamType(alHead(dsts))) }; return "" }()
 		bm := func() any { if (alTruthy(one) && (!(alHas(frefs, d0)))) { return alGet(ubM, d0) }; return nil }()
 		uks := func() any { if ((!(bm == nil)) && (alLen(bm) > 0)) { return mapKeys(bm) }; return nil }()
 		tgt := func() any { if pairp(uks) { return xaAirCsLcaList(alTail(uks), alHead(uks), idom, rpoPos) }; return nil }()

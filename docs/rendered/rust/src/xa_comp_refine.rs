@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 254 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 246 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -73,18 +73,6 @@ pub fn xa_ref_bind_pred(pred: Val, bsym: Val, to: Val) -> Val {
     }
 }
 
-/// Folds a predicate list into one expression: `nil` for none, the predicate itself for one, an `and` chain
-/// otherwise, so a single-predicate alias keeps the exact shape the user wrote.
-pub fn xa_ref_conj_list(ps: Val) -> Val {
-    if ps.is_none() {
-        None
-    } else if tail(ps).is_none() {
-        head(ps)
-    } else {
-        cons(sym("and"), ps)
-    }
-}
-
 /// Conjoins an alias predicate with an inline one, dropping either side when it is absent.
 pub fn xa_ref_conj(a: Val, b: Val) -> Val {
     if a.is_none() {
@@ -119,7 +107,7 @@ pub fn xa_ref_preds_shape_p(ps: Val) -> Val {
         true
     } else if pairp(ps).is_none() {
         None
-    } else if (pairp(head(ps)) && al_truthy(&(xa_proper_list_p(head(ps)))) && symbolp(head(head(ps)))) {
+    } else if (pairp(head(ps)) && al_truthy(&(xa_asm_proper_list_p(head(ps)))) && symbolp(head(head(ps)))) {
         xa_ref_preds_shape_p(tail(ps))
     } else {
         None
@@ -217,7 +205,7 @@ pub fn xa_ref_base_atomic_p(hd: Val, tnames: Val) -> Val {
 /// whose binder is unusable (rejected by the caller), 0 for a plain or parameterized type. A generic type parameter
 /// of the scope (`tpset`) is no refinement base, exactly as in alien-eval: it names neither an atomic type nor an alias.
 pub fn xa_ref_spec_kind(texpr: Val, tnames: Val, tpset: Val) -> Val {
-    if (pairp(texpr).is_none() || xa_proper_list_p(texpr).is_none() || (xa_list_len(texpr) < 3)) {
+    if (pairp(texpr).is_none() || xa_asm_proper_list_p(texpr).is_none() || (xa_list_len(texpr) < 3)) {
         0
     } else {
         let b = nth(1, texpr);
@@ -419,15 +407,6 @@ pub fn xa_ref_fv_push_inits_seq(bs: Val, sc: Val, stk: Val) -> Val {
     }
 }
 
-/// Pushes every form of a body list onto the scan worklist under scope `sc`.
-pub fn xa_ref_fv_push_body(es: Val, sc: Val, stk: Val) -> Val {
-    if pairp(es).is_none() {
-        stk
-    } else {
-        xa_ref_fv_push_body(tail(es), sc, cons(cons(head(es), sc), stk))
-    }
-}
-
 /// Body forms of a `lambda`, skipping the parameter list and an optional `-> RetType` annotation, whose two
 /// tokens are types rather than expressions.
 pub fn xa_ref_fv_lam_body(e: Val) -> Val {
@@ -469,18 +448,18 @@ pub fn xa_ref_fv_scan(stk: Val, bsym: Val, ctx: Val, hs: Val, tn: Val, n: Val) -
             panic!("{}", concat("Type error: refinement predicate in ", concat(ctx, concat(" references free variable ", concat(e.to_string(), concat("; only the binder ", concat(bsym.to_string(), " and function names may appear")))))));
         } else if pairp(e).is_none() {
             xa_ref_fv_scan(rem, bsym, ctx, hs, tn, (n + 1))
-        } else if xa_proper_list_p(e).is_none() {
+        } else if xa_asm_proper_list_p(e).is_none() {
             xa_ref_fv_scan(rem, bsym, ctx, hs, tn, (n + 1))
         } else if symbolp(head(e)).is_none() {
-            xa_ref_fv_scan(xa_ref_fv_push_body(e, sc, rem), bsym, ctx, hs, tn, (n + 1))
+            xa_ref_fv_scan(xa_nt_gref_push_pol(e, sc, rem), bsym, ctx, hs, tn, (n + 1))
         } else if al_truthy(&(xa_ref_fv_opaque_head_p(xa_ref_low(head(e))))) {
             xa_ref_fv_scan(rem, bsym, ctx, hs, tn, (n + 1))
         } else if (xa_ref_low(head(e)) == "quasiquote") {
-            xa_ref_fv_scan(xa_ref_fv_push_body(xa_ref_qq_code(e), sc, rem), bsym, ctx, hs, tn, (n + 1))
+            xa_ref_fv_scan(xa_nt_gref_push_pol(xa_ref_qq_code(e), sc, rem), bsym, ctx, hs, tn, (n + 1))
         } else if al_truthy(&(xa_ref_fv_binder_head_p(xa_ref_low(head(e))))) {
             xa_ref_fv_scan(xa_ref_fv_push_binder(e, sc, tn, rem), bsym, ctx, hs, tn, (n + 1))
         } else {
-            xa_ref_fv_scan(xa_ref_fv_push_body(tail(e), sc, rem), bsym, ctx, xa_ref_fv_add_head(head(e), bsym, sc, hs), tn, (n + 1))
+            xa_ref_fv_scan(xa_nt_gref_push_pol(tail(e), sc, rem), bsym, ctx, xa_ref_fv_add_head(head(e), bsym, sc, hs), tn, (n + 1))
         }
     }
 }
@@ -507,18 +486,18 @@ pub fn xa_ref_fv_push_binder(e: Val, sc: Val, tn: Val, rem: Val) -> Val {
     let bs = xa_nth_safe(1, e);
     let nsc = xa_ref_fv_add_names(bs, sc);
     if (hs == "lambda") {
-        xa_ref_fv_push_lam_refs(e, nsc, tn, xa_ref_fv_push_body(xa_ref_fv_lam_body(e), nsc, rem))
+        xa_ref_fv_push_lam_refs(e, nsc, tn, xa_nt_gref_push_pol(xa_ref_fv_lam_body(e), nsc, rem))
     } else if ((hs == "let") || (hs == "par-let")) {
-        xa_ref_fv_push_bnd_specs(bs, sc, None, tn, xa_ref_fv_push_inits(bs, sc, xa_ref_fv_push_body(tail(tail(e)), nsc, rem)))
+        xa_ref_fv_push_bnd_specs(bs, sc, None, tn, xa_ref_fv_push_inits(bs, sc, xa_nt_gref_push_pol(tail(tail(e)), nsc, rem)))
     } else if (hs == "let*") {
-        xa_ref_fv_push_bnd_specs(bs, sc, true, tn, xa_ref_fv_push_inits_seq(bs, sc, xa_ref_fv_push_body(tail(tail(e)), nsc, rem)))
+        xa_ref_fv_push_bnd_specs(bs, sc, true, tn, xa_ref_fv_push_inits_seq(bs, sc, xa_nt_gref_push_pol(tail(tail(e)), nsc, rem)))
     } else if ((hs == "if-some") || (hs == "when-some")) {
         let sbs = (if (pairp(bs) && symbolp(head(bs))) { vec![bs] } else { bs });
         let snsc = xa_ref_fv_add_names(sbs, sc);
         let rest = tail(tail(e));
         let then_es = (if (hs == "if-some") { (if pairp(rest) { vec![head(rest)] } else { None }) } else { rest });
         let else_es = (if ((hs == "if-some") && pairp(rest)) { tail(rest) } else { None });
-        xa_ref_fv_push_bnd_specs(sbs, sc, true, tn, xa_ref_fv_push_inits_seq(sbs, sc, xa_ref_fv_push_body(then_es, snsc, xa_ref_fv_push_body(else_es, sc, rem))))
+        xa_ref_fv_push_bnd_specs(sbs, sc, true, tn, xa_ref_fv_push_inits_seq(sbs, sc, xa_nt_gref_push_pol(then_es, snsc, xa_nt_gref_push_pol(else_es, sc, rem))))
     } else if ((hs == "if-match") || (hs == "when-match")) {
         let pat = xa_nth_safe(1, e);
         let scrut = xa_nth_safe(2, e);
@@ -526,9 +505,9 @@ pub fn xa_ref_fv_push_binder(e: Val, sc: Val, tn: Val, rem: Val) -> Val {
         let psc = xa_ref_clause_binds(pat, tn, sc);
         let then_es = (if (hs == "if-match") { (if pairp(rest) { vec![head(rest)] } else { None }) } else { rest });
         let else_es = (if ((hs == "if-match") && pairp(rest)) { tail(rest) } else { None });
-        xa_ref_fv_push_pat_code(pat, sc, tn, cons(cons(scrut, sc), xa_ref_fv_push_body(then_es, psc, xa_ref_fv_push_body(else_es, sc, rem))))
+        xa_ref_fv_push_pat_code(pat, sc, tn, cons(cons(scrut, sc), xa_nt_gref_push_pol(then_es, psc, xa_nt_gref_push_pol(else_es, sc, rem))))
     } else if ((hs == "bind") || (hs == "mv-let")) {
-        xa_ref_fv_push_var_specs(bs, nsc, tn, cons(cons(xa_nth_safe(2, e), sc), xa_ref_fv_push_body(tail(tail(tail(e))), nsc, rem)))
+        xa_ref_fv_push_var_specs(bs, nsc, tn, cons(cons(xa_nth_safe(2, e), sc), xa_nt_gref_push_pol(tail(tail(tail(e))), nsc, rem)))
     } else if (hs == "cond") {
         xa_ref_fv_push_clauses(tail(e), sc, 0, tn, rem)
     } else if (hs == "case") {
@@ -561,7 +540,7 @@ pub fn xa_ref_fv_push_lam_refs(e: Val, nsc: Val, tn: Val, stk: Val) -> Val {
 /// `y` unscanned, so every `--check-contracts` tier read the caller's `y`.
 pub fn xa_ref_fv_push_lam_ret(rawret: Val, sc: Val, tn: Val, stk: Val) -> Val {
     if (pairp(rawret) &&
-        al_truthy(&(xa_proper_list_p(rawret))) &&
+        al_truthy(&(xa_asm_proper_list_p(rawret))) &&
         (xa_list_len(rawret) == 2) &&
         (pairp(head(rawret)) ||
             (symbolp(head(rawret)) &&
@@ -583,7 +562,7 @@ pub fn xa_ref_fv_push_lam_ret(rawret: Val, sc: Val, tn: Val, stk: Val) -> Val {
 pub fn xa_ref_fv_push_spec(texpr: Val, sc: Val, tn: Val, stk: Val) -> Val {
     let u = head(xa_ref_unwrap_opt(texpr, 0));
     if (xa_ref_spec_kind(u, tn, None) == 2) {
-        xa_ref_fv_push_body(tail(tail(u)), xa_avl_put(xa_ref_low(nth(1, u)), true, sc), stk)
+        xa_nt_gref_push_pol(tail(tail(u)), xa_avl_put(xa_ref_low(nth(1, u)), true, sc), stk)
     } else if al_truthy(&(xa_rec_type_p(u))) {
         xa_ref_fv_push_leaves(xa_ref_rec_leaves(vec![u], None), sc, tn, stk)
     } else if (!((xa_ref_ctr_elems(u, tn)).is_none())) {
@@ -700,7 +679,7 @@ pub fn xa_ref_fv_push_rec_items(its: Val, stk: Val) -> Val {
         stk
     } else {
         let it = head(its);
-        if (pairp(it).is_none() || xa_proper_list_p(it).is_none()) {
+        if (pairp(it).is_none() || xa_asm_proper_list_p(it).is_none()) {
             xa_ref_fv_push_rec_items(tail(its), stk)
         } else {
             let n = xa_list_len(it);
@@ -730,13 +709,17 @@ pub fn xa_ref_fv_push_clauses(cls: Val, sc: Val, mode: Val, tn: Val, stk: Val) -
     } else if pairp(head(cls)).is_none() {
         xa_ref_fv_push_clauses(tail(cls), sc, mode, tn, cons(cons(head(cls), sc), stk))
     } else if (mode == 0) {
-        xa_ref_fv_push_clauses(tail(cls), sc, mode, tn, xa_ref_fv_push_body((if al_truthy(&(xa_case_is_def_head_p(head(head(cls))))) { tail(head(cls)) } else { head(cls) }), sc, stk))
+        xa_ref_fv_push_clauses(tail(cls), sc, mode, tn, xa_nt_gref_push_pol(
+            (if al_truthy(&(xa_case_is_def_head_p(head(head(cls))))) { tail(head(cls)) } else { head(cls) }),
+            sc,
+            stk
+        ))
     } else if (mode == 1) {
-        xa_ref_fv_push_clauses(tail(cls), sc, mode, tn, xa_ref_fv_push_body(tail(head(cls)), sc, stk))
+        xa_ref_fv_push_clauses(tail(cls), sc, mode, tn, xa_nt_gref_push_pol(tail(head(cls)), sc, stk))
     } else if al_truthy(&(xa_ref_recv_after_p(head(head(cls))))) {
-        xa_ref_fv_push_clauses(tail(cls), sc, mode, tn, xa_ref_fv_push_body(tail(head(head(cls))), sc, xa_ref_fv_push_body(tail(head(cls)), sc, stk)))
+        xa_ref_fv_push_clauses(tail(cls), sc, mode, tn, xa_nt_gref_push_pol(tail(head(head(cls))), sc, xa_nt_gref_push_pol(tail(head(cls)), sc, stk)))
     } else {
-        xa_ref_fv_push_clauses(tail(cls), sc, mode, tn, xa_ref_fv_push_pat_code(head(head(cls)), sc, tn, xa_ref_fv_push_body(tail(head(cls)), xa_ref_clause_binds(head(head(cls)), tn, sc), stk)))
+        xa_ref_fv_push_clauses(tail(cls), sc, mode, tn, xa_ref_fv_push_pat_code(head(head(cls)), sc, tn, xa_nt_gref_push_pol(tail(head(cls)), xa_ref_clause_binds(head(head(cls)), tn, sc), stk)))
     }
 }
 
@@ -769,10 +752,10 @@ pub fn xa_ref_fv_pat_names(stk: Val, tn: Val, sc: Val) -> Val {
             xa_ref_fv_pat_names(tail(stk), tn, sc)
         } else if (hn == "record") {
             xa_ref_fv_pat_names(xa_ref_fv_push_rec_items(tail(p), tail(stk)), tn, sc)
-        } else if ((hn == ":") && al_truthy(&(xa_proper_list_p(p))) && (xa_list_len(p) == 3)) {
+        } else if ((hn == ":") && al_truthy(&(xa_asm_proper_list_p(p))) && (xa_list_len(p) == 3)) {
             xa_ref_fv_pat_names(cons(nth(1, p), tail(stk)), tn, sc)
         } else {
-            xa_ref_fv_pat_names(xa_ref_push_elems(tail(p), tail(stk)), tn, sc)
+            xa_ref_fv_pat_names(xa_tgx_push_elems(tail(p), tail(stk)), tn, sc)
         }
     } else if al_truthy(&(xa_ref_pat_var_p(head(stk), tn))) {
         xa_ref_fv_pat_names(tail(stk), tn, xa_avl_put(xa_ref_low(head(stk)), true, sc))
@@ -805,17 +788,6 @@ pub fn xa_ref_pat_var_p(x: Val, tn: Val) -> Val {
         }
     } else {
         None
-    }
-}
-
-/// Pushes every element of a pattern argument list onto a worklist, a dotted tail as one more element.
-pub fn xa_ref_push_elems(xs: Val, stk: Val) -> Val {
-    if pairp(xs) {
-        xa_ref_push_elems(tail(xs), cons(head(xs), stk))
-    } else if xs.is_none() {
-        stk
-    } else {
-        cons(xs, stk)
     }
 }
 
@@ -885,7 +857,7 @@ pub fn xa_ref_collect_refs(forms: Val, tnames: Val, tab: Val, plains: Val, order
         if (pairp(f) &&
             symbolp(head(f)) &&
             (xa_ref_low(head(f)) == "type") &&
-            al_truthy(&(xa_proper_list_p(f))) &&
+            al_truthy(&(xa_asm_proper_list_p(f))) &&
             (xa_list_len(f) == 3)) {
             let hdr = nth(1, f);
             let nm = nth(0, xa_parse_type_hdr(hdr, "Type error"));
@@ -955,7 +927,7 @@ pub fn xa_ref_resolve_all(names: Val, tab: Val, plains: Val, acc: Val) -> Val {
 
 /// Conjoins the predicates of one chain level under a `let` binding its own binder to `to`.
 pub fn xa_ref_level_pred(lv: Val, to: Val) -> Val {
-    xa_ref_bind_pred(xa_ref_conj_list(tail(lv)), head(lv), to)
+    xa_ref_bind_pred(xa_vecn_conj_list(tail(lv)), head(lv), to)
 }
 
 /// Folds every chain level of a resolved alias into one predicate over `to`.
@@ -1030,7 +1002,7 @@ pub fn xa_ref_alias_part(rawt: Val, to: Val, rtab: Val, tn: Val, tpset: Val, ret
     } else if (symbolp(head(rawt)) && (!head(rawt).is_none()) && (xa_ref_spec_kind(rawt, tn, tpset) == 2)) {
         xa_ref_alias_pred_tp(xa_ref_low(head(rawt)), to, rtab, tpset)
     } else if (al_truthy(&(ret)) &&
-        al_truthy(&(xa_proper_list_p(rawt))) &&
+        al_truthy(&(xa_asm_proper_list_p(rawt))) &&
         (xa_list_len(rawt) == 2) &&
         al_truthy(&(xa_ref_ret_pred_form_p(nth(1, rawt), tn, tpset)))) {
         xa_ref_alias_part(head(rawt), to, rtab, tn, tpset, None)
@@ -1101,17 +1073,6 @@ pub fn xa_ref_alias_parts(ts: Val, to: Val, rtab: Val, tn: Val, tpset: Val, acc:
     }
 }
 
-/// First name of `ks` that the local set binds, or nil.
-pub fn xa_ref_hy_first_hit(ks: Val, locals: Val) -> Val {
-    if ks.is_none() {
-        None
-    } else if (!((xa_sb_has_p(head(ks), locals)).is_none())) {
-        head(ks)
-    } else {
-        xa_ref_hy_first_hit(tail(ks), locals)
-    }
-}
-
 /// Rejects an expansion site where a local binding shares the name of a function the alias predicate calls: the
 /// synthesized contract or always-on `lambda` guard would call that local instead (a `len` parameter or enclosing
 /// `let` turned `(> (len s) 0)` into a call of an integer, and a local `even-p` lambda waived the check outright).
@@ -1119,7 +1080,7 @@ pub fn xa_ref_hy_chk(pred: Val, locals: Val, ctx: Val, tn: Val) -> Val {
     if (pred.is_none() || locals.is_none()) {
         true
     } else {
-        let hit = xa_ref_hy_first_hit(xa_avl_keys_stk(vec![xa_ref_hy_heads(pred, tn)], None), locals);
+        let hit = xa_vecn_roles_clash(xa_avl_keys_stk(vec![xa_ref_hy_heads(pred, tn)], None), locals);
         if hit.is_none() {
             true
         } else {
@@ -1218,7 +1179,7 @@ pub fn xa_ref_hy_walk(stk: Val, rtab: Val, tn: Val) -> Val {
         if al_truthy(&(xa_str_in(hs, "quote", "__xa_vec_lit"))) {
             xa_ref_hy_walk(tail(stk), rtab, tn)
         } else if (hs == "quasiquote") {
-            xa_ref_hy_walk(xa_ref_hy_push_list(xa_ref_qq_code(x), env, tail(stk)), rtab, tn)
+            xa_ref_hy_walk(xa_air_l_cw_tself_seq_all(xa_ref_qq_code(x), env, tail(stk)), rtab, tn)
         } else {
             let _l = xa_ref_hy_chk_node(x, hs, env, rtab, tn);
             xa_ref_hy_walk(xa_ref_hy_push(x, hs, env, tn, tail(stk)), rtab, tn)
@@ -1289,7 +1250,7 @@ pub fn xa_ref_tp_chk_node(x: Val, hs: Val, tps: Val, rtab: Val, tn: Val) -> Val 
 /// the return itself.
 pub fn xa_ref_tp_ret_head(rawret: Val, tn: Val, tps: Val) -> Val {
     if (pairp(rawret) &&
-        al_truthy(&(xa_proper_list_p(rawret))) &&
+        al_truthy(&(xa_asm_proper_list_p(rawret))) &&
         (xa_list_len(rawret) == 2) &&
         al_truthy(&(xa_ref_ret_pred_form_p(nth(1, rawret), tn, tps)))) {
         head(rawret)
@@ -1338,7 +1299,7 @@ pub fn xa_ref_tp_chk_type(texpr: Val, tps: Val, rtab: Val, tn: Val) -> Val {
     } else if (!((xa_ref_ctr_elems(u, tn)).is_none())) {
         xa_ref_tp_chk_leaves(xa_ref_ctr_elems(u, tn), tps, rtab, tn)
     } else if (pairp(u) &&
-        al_truthy(&(xa_proper_list_p(u))) &&
+        al_truthy(&(xa_asm_proper_list_p(u))) &&
         (xa_list_len(u) >= 3) &&
         al_truthy(&(xa_ref_base_ok_p(head(u), tn))) &&
         al_truthy(&(xa_ref_base_atomic_p(head(u), tn))) &&
@@ -1375,7 +1336,7 @@ pub fn xa_ref_tp_chk_leaves(ts: Val, tps: Val, rtab: Val, tn: Val) -> Val {
 /// True for a typed binding `((name T) init)`, the shape whose refinement `xa-ref-rw-let-bnds` checks.
 pub fn xa_ref_typed_bnd_p(b: Val) -> Val {
     if pairp(b) {
-        if al_truthy(&(xa_proper_list_p(b))) {
+        if al_truthy(&(xa_asm_proper_list_p(b))) {
             (if (xa_list_len(b) == 2) { xa_ref_typed_var_p(head(b)) } else { None })
         } else {
             None
@@ -1388,7 +1349,7 @@ pub fn xa_ref_typed_bnd_p(b: Val) -> Val {
 /// True for a typed binder `(name T)` of a `let` binding or a `bind` / `mv-let` variable list.
 pub fn xa_ref_typed_var_p(v: Val) -> Val {
     if pairp(v) {
-        if al_truthy(&(xa_proper_list_p(v))) {
+        if al_truthy(&(xa_asm_proper_list_p(v))) {
             ((xa_list_len(v) == 2) && (symbolp(head(v)) && (!head(v).is_none())))
         } else {
             None
@@ -1522,7 +1483,7 @@ pub fn xa_ref_hy_env_put(s: Val, env: Val) -> Val {
 /// arguments are code: reading it as a declaration dropped `(data (funcall (lambda ((a Even)) -> i64 a) y))`'s argument.
 pub fn xa_ref_hy_push(x: Val, hs: Val, env: Val, tn: Val, stk: Val) -> Val {
     if al_truthy(&(xa_str_in(hs, "let", "par-let"))) {
-        xa_ref_hy_push_bnd_specs(xa_nth_safe(1, x), env, None, tn, xa_ref_hy_push_inits(xa_nth_safe(1, x), env, xa_ref_hy_push_list(xa_ref_tail(2, x), xa_ref_hy_env_add(xa_nth_safe(1, x), env), stk)))
+        xa_ref_hy_push_bnd_specs(xa_nth_safe(1, x), env, None, tn, xa_ref_hy_push_inits(xa_nth_safe(1, x), env, xa_air_l_cw_tself_seq_all(xa_ref_tail(2, x), xa_ref_hy_env_add(xa_nth_safe(1, x), env), stk)))
     } else if (hs == "let*") {
         xa_ref_hy_push_bnd_specs(xa_nth_safe(1, x), env, true, tn, xa_ref_hy_push_seq(xa_nth_safe(1, x), env, xa_ref_tail(2, x), stk))
     } else if al_truthy(&(xa_str_in(hs, "if-some", "when-some"))) {
@@ -1531,12 +1492,12 @@ pub fn xa_ref_hy_push(x: Val, hs: Val, env: Val, tn: Val, stk: Val) -> Val {
         let rest = xa_ref_tail(2, x);
         let then_es = (if (hs == "if-some") { (if pairp(rest) { vec![head(rest)] } else { None }) } else { rest });
         let else_es = (if ((hs == "if-some") && pairp(rest)) { tail(rest) } else { None });
-        xa_ref_hy_push_bnd_specs(sbs, env, true, tn, xa_ref_hy_push_seq(sbs, env, then_es, xa_ref_hy_push_list(else_es, env, stk)))
+        xa_ref_hy_push_bnd_specs(sbs, env, true, tn, xa_ref_hy_push_seq(sbs, env, then_es, xa_air_l_cw_tself_seq_all(else_es, env, stk)))
     } else if (hs == "lambda") {
         xa_ref_hy_push_lam(x, env, tn, stk)
     } else if al_truthy(&(xa_str_in(hs, "bind", "mv-let"))) {
         let benv = xa_ref_hy_env_add(xa_nth_safe(1, x), env);
-        xa_ref_hy_push_var_specs(xa_nth_safe(1, x), benv, tn, cons(cons(xa_nth_safe(2, x), env), xa_ref_hy_push_list(xa_ref_tail(3, x), benv, stk)))
+        xa_ref_hy_push_var_specs(xa_nth_safe(1, x), benv, tn, cons(cons(xa_nth_safe(2, x), env), xa_air_l_cw_tself_seq_all(xa_ref_tail(3, x), benv, stk)))
     } else if al_truthy(&(xa_str_in(hs, "if-match", "when-match"))) {
         let pat = xa_nth_safe(1, x);
         let scrut = xa_nth_safe(2, x);
@@ -1544,15 +1505,18 @@ pub fn xa_ref_hy_push(x: Val, hs: Val, env: Val, tn: Val, stk: Val) -> Val {
         let penv = cons(xa_ref_clause_binds(pat, tn, head(env)), tail(env));
         let then_es = (if (hs == "if-match") { (if pairp(rest) { vec![head(rest)] } else { None }) } else { rest });
         let else_es = (if ((hs == "if-match") && pairp(rest)) { tail(rest) } else { None });
-        xa_ref_hy_push_pat_code(pat, env, tn, cons(cons(scrut, env), xa_ref_hy_push_list(then_es, penv, xa_ref_hy_push_list(else_es, env, stk))))
+        xa_ref_hy_push_pat_code(pat, env, tn, cons(
+            cons(scrut, env),
+            xa_air_l_cw_tself_seq_all(then_es, penv, xa_air_l_cw_tself_seq_all(else_es, env, stk))
+        ))
     } else if (hs == "match") {
         cons(cons(xa_nth_safe(1, x), env), xa_ref_hy_push_cls(xa_ref_tail(2, x), env, tn, stk))
     } else if (hs == "recv-match") {
         xa_ref_hy_push_cls(tail(x), env, tn, stk)
     } else if (hs == "case") {
-        cons(cons(xa_nth_safe(1, x), env), xa_ref_hy_push_case(xa_ref_tail(2, x), env, stk))
+        cons(cons(xa_nth_safe(1, x), env), xa_ref_hy_push_inits(xa_ref_tail(2, x), env, stk))
     } else {
-        xa_ref_hy_push_list(x, env, stk)
+        xa_air_l_cw_tself_seq_all(x, env, stk)
     }
 }
 
@@ -1577,7 +1541,7 @@ pub fn xa_ref_hy_push_decl(f: Val, env: Val, tn: Val, stk: Val) -> Val {
         } else if (hs == "impl") {
             xa_ref_hy_push_decls(tail(f), denv, tn, stk)
         } else if (hs == "defmacro") {
-            xa_ref_hy_push_list(tail(f), xa_ref_hy_env_add(xa_nth_safe(2, f), denv), stk)
+            xa_air_l_cw_tself_seq_all(tail(f), xa_ref_hy_env_add(xa_nth_safe(2, f), denv), stk)
         } else if (hs == "data") {
             xa_ref_hy_push_vars(xa_ref_tail(2, f), denv, tn, stk)
         } else {
@@ -1638,7 +1602,7 @@ pub fn xa_ref_hy_push_lam(x: Val, env: Val, tn: Val, stk: Val) -> Val {
     } else {
         s1
     };
-    xa_ref_hy_push_list(nth(4, sig), penv, s2)
+    xa_air_l_cw_tself_seq_all(nth(4, sig), penv, s2)
 }
 
 /// Pushes a definition's code under the scopes its contract lowering gives it: inline parameter refinements, `requires`
@@ -1664,13 +1628,17 @@ pub fn xa_ref_hy_push_body(body: Val, env: Val, stk: Val) -> Val {
         pairp(head(body)) &&
         symbolp(head(head(body))) &&
         al_truthy(&(xa_str_in(xa_ref_low2(head(head(body))), "requires", "ensures", "decreases")))) {
-        xa_ref_hy_push_body(tail(body), env, xa_ref_hy_push_list(tail(head(body)), if (xa_ref_low2(head(head(body))) == "ensures") {
-            xa_ref_hy_env_put("result", env)
-        } else {
-            env
-        }, stk))
+        xa_ref_hy_push_body(tail(body), env, xa_air_l_cw_tself_seq_all(
+            tail(head(body)),
+            if (xa_ref_low2(head(head(body))) == "ensures") {
+                xa_ref_hy_env_put("result", env)
+            } else {
+                env
+            },
+            stk
+        ))
     } else {
-        xa_ref_hy_push_list(body, env, stk)
+        xa_air_l_cw_tself_seq_all(body, env, stk)
     }
 }
 
@@ -1744,10 +1712,10 @@ pub fn xa_ref_hy_push_ctrs(cs: Val, env: Val, stk: Val) -> Val {
     if pairp(cs).is_none() {
         stk
     } else if (pairp(head(cs)) && (xa_ref_low2(head(head(cs))) == "ensures")) {
-        xa_ref_hy_push_ctrs(tail(cs), env, xa_ref_hy_push_list(tail(head(cs)), xa_ref_hy_env_put("result", env), stk))
+        xa_ref_hy_push_ctrs(tail(cs), env, xa_air_l_cw_tself_seq_all(tail(head(cs)), xa_ref_hy_env_put("result", env), stk))
     } else if (pairp(head(cs)) &&
         al_truthy(&(xa_str_in(xa_ref_low2(head(head(cs))), "requires", "decreases")))) {
-        xa_ref_hy_push_ctrs(tail(cs), env, xa_ref_hy_push_list(tail(head(cs)), env, stk))
+        xa_ref_hy_push_ctrs(tail(cs), env, xa_air_l_cw_tself_seq_all(tail(head(cs)), env, stk))
     } else {
         xa_ref_hy_push_ctrs(tail(cs), env, cons(cons(head(cs), env), stk))
     }
@@ -1775,7 +1743,7 @@ pub fn xa_ref_hy_push_ret(rawret: Val, env: Val, tn: Val, lam: Val, stk: Val) ->
         xa_ref_hy_push_spec(head(uw), renv, tn, stk)
     } else if ((tail(uw) == 0) &&
         pairp(rawret) &&
-        al_truthy(&(xa_proper_list_p(rawret))) &&
+        al_truthy(&(xa_asm_proper_list_p(rawret))) &&
         (xa_list_len(rawret) == 2)) {
         cons(
             cons(nth(1, rawret), xa_ref_hy_env_put("result", env)),
@@ -1797,7 +1765,7 @@ pub fn xa_ref_hy_push_ret(rawret: Val, env: Val, tn: Val, lam: Val, stk: Val) ->
 pub fn xa_ref_hy_push_spec(texpr: Val, env: Val, tn: Val, stk: Val) -> Val {
     let u = head(xa_ref_unwrap_opt(texpr, 0));
     if (xa_ref_spec_kind(u, tn, tail(env)) == 2) {
-        xa_ref_hy_push_list(tail(tail(u)), xa_ref_hy_env_put(xa_ref_low(nth(1, u)), env), stk)
+        xa_air_l_cw_tself_seq_all(tail(tail(u)), xa_ref_hy_env_put(xa_ref_low(nth(1, u)), env), stk)
     } else if al_truthy(&(xa_rec_type_p(u))) {
         xa_ref_hy_push_leaves(xa_ref_rec_leaves(vec![u], None), env, tn, stk)
     } else if ((!((xa_ref_recal_name(u, env, tn)).is_none())) ||
@@ -1815,7 +1783,7 @@ pub fn xa_ref_hy_push_spec(texpr: Val, env: Val, tn: Val, stk: Val) -> Val {
 pub fn xa_ref_recal_name(u: Val, env: Val, tn: Val) -> Val {
     let ratab = xa_sb_get_val(" ?recalias", tn);
     let h = (if (symbolp(u) && (!u.is_none())) { u } else { (if (pairp(u) &&
-        al_truthy(&(xa_proper_list_p(u))) &&
+        al_truthy(&(xa_asm_proper_list_p(u))) &&
         symbolp(head(u)) &&
         (!head(u).is_none()) &&
         xa_rec_type_p(u).is_none()) { head(u) } else { None }) });
@@ -1869,7 +1837,7 @@ pub fn xa_ref_hy_push_recal(todo: Val, seen: Val, env: Val, tn: Val, stk: Val, n
         } else if (!al.is_none()) {
             xa_ref_hy_push_recal(tail(todo), seen, env, tn, stk, (n + 1))
         } else if (xa_ref_spec_kind(u, tn, tail(env)) == 2) {
-            xa_ref_hy_push_recal(tail(todo), seen, env, tn, xa_ref_hy_push_list(tail(tail(u)), xa_ref_hy_env_put(xa_ref_low(nth(1, u)), env), stk), (n + 1))
+            xa_ref_hy_push_recal(tail(todo), seen, env, tn, xa_air_l_cw_tself_seq_all(tail(tail(u)), xa_ref_hy_env_put(xa_ref_low(nth(1, u)), env), stk), (n + 1))
         } else {
             xa_ref_hy_push_recal(xa_append_fast(xa_ref_type_kids(u, tn), tail(todo)), seen, env, tn, stk, (n + 1))
         }
@@ -1891,7 +1859,11 @@ pub fn xa_ref_hy_push_specs(ps: Val, env: Val, tn: Val, stk: Val) -> Val {
     if pairp(ps).is_none() {
         stk
     } else if (pairp(head(ps)) && pairp(tail(head(ps)))) {
-        xa_ref_hy_push_specs(tail(ps), env, tn, xa_ref_hy_push_list(tail(tail(head(ps))), env, xa_ref_hy_push_spec(nth(1, head(ps)), env, tn, stk)))
+        xa_ref_hy_push_specs(tail(ps), env, tn, xa_air_l_cw_tself_seq_all(
+            tail(tail(head(ps))),
+            env,
+            xa_ref_hy_push_spec(nth(1, head(ps)), env, tn, stk)
+        ))
     } else {
         xa_ref_hy_push_specs(tail(ps), env, tn, stk)
     }
@@ -1925,21 +1897,12 @@ pub fn xa_ref_tail(k: Val, x: Val) -> Val {
     }
 }
 
-/// Pushes every element of a (possibly dotted) form list under one scope; an atom tail holds no form.
-pub fn xa_ref_hy_push_list(xs: Val, env: Val, stk: Val) -> Val {
-    if pairp(xs) {
-        xa_ref_hy_push_list(tail(xs), env, cons(cons(head(xs), env), stk))
-    } else {
-        stk
-    }
-}
-
 /// Pushes the initializers of a `let` / `par-let` binding list under the outer scope.
 pub fn xa_ref_hy_push_inits(bs: Val, env: Val, stk: Val) -> Val {
     if pairp(bs).is_none() {
         stk
     } else if pairp(head(bs)) {
-        xa_ref_hy_push_inits(tail(bs), env, xa_ref_hy_push_list(tail(head(bs)), env, stk))
+        xa_ref_hy_push_inits(tail(bs), env, xa_air_l_cw_tself_seq_all(tail(head(bs)), env, stk))
     } else {
         xa_ref_hy_push_inits(tail(bs), env, stk)
     }
@@ -1948,9 +1911,9 @@ pub fn xa_ref_hy_push_inits(bs: Val, env: Val, stk: Val) -> Val {
 /// Pushes each `let*` initializer under the binders before it, then the body under all of them.
 pub fn xa_ref_hy_push_seq(bs: Val, env: Val, body: Val, stk: Val) -> Val {
     if pairp(bs).is_none() {
-        xa_ref_hy_push_list(body, env, stk)
+        xa_air_l_cw_tself_seq_all(body, env, stk)
     } else {
-        xa_ref_hy_push_seq(tail(bs), xa_ref_hy_env_add(vec![head(bs)], env), body, (if pairp(head(bs)) { xa_ref_hy_push_list(tail(head(bs)), env, stk) } else { stk }))
+        xa_ref_hy_push_seq(tail(bs), xa_ref_hy_env_add(vec![head(bs)], env), body, (if pairp(head(bs)) { xa_air_l_cw_tself_seq_all(tail(head(bs)), env, stk) } else { stk }))
     }
 }
 
@@ -1981,27 +1944,20 @@ pub fn xa_ref_hy_push_cls(cls: Val, env: Val, tn: Val, stk: Val) -> Val {
     } else if pairp(head(cls)).is_none() {
         xa_ref_hy_push_cls(tail(cls), env, tn, stk)
     } else if al_truthy(&(xa_ref_recv_after_p(head(head(cls))))) {
-        xa_ref_hy_push_cls(tail(cls), env, tn, xa_ref_hy_push_list(head(cls), env, stk))
+        xa_ref_hy_push_cls(tail(cls), env, tn, xa_air_l_cw_tself_seq_all(head(cls), env, stk))
     } else {
-        xa_ref_hy_push_cls(tail(cls), env, tn, xa_ref_hy_push_pat_code(head(head(cls)), env, tn, xa_ref_hy_push_list(tail(head(cls)), cons(xa_ref_clause_binds(head(head(cls)), tn, head(env)), tail(env)), stk)))
-    }
-}
-
-/// Pushes the bodies of `case` clauses under the outer scope, skipping their datum keys.
-pub fn xa_ref_hy_push_case(cls: Val, env: Val, stk: Val) -> Val {
-    if pairp(cls).is_none() {
-        stk
-    } else if pairp(head(cls)) {
-        xa_ref_hy_push_case(tail(cls), env, xa_ref_hy_push_list(tail(head(cls)), env, stk))
-    } else {
-        xa_ref_hy_push_case(tail(cls), env, stk)
+        xa_ref_hy_push_cls(tail(cls), env, tn, xa_ref_hy_push_pat_code(head(head(cls)), env, tn, xa_air_l_cw_tself_seq_all(
+            tail(head(cls)),
+            cons(xa_ref_clause_binds(head(head(cls)), tn, head(env)), tail(env)),
+            stk
+        )))
     }
 }
 
 /// Peels outer nullable `(? ...)` wrappers off `rawt`, returning `(inner . depth)` tail-recursively.
 pub fn xa_ref_unwrap_opt(rawt: Val, depth: Val) -> Val {
     if (pairp(rawt) &&
-        al_truthy(&(xa_proper_list_p(rawt))) &&
+        al_truthy(&(xa_asm_proper_list_p(rawt))) &&
         (xa_list_len(rawt) == 2) &&
         symbolp(head(rawt)) &&
         (xa_ref_low(head(rawt)) == "?")) {
@@ -2046,7 +2002,7 @@ pub fn xa_ref_type_pred_base(rawt: Val, to: Val, rtab: Val, tnames: Val, tpset: 
             None
         } else {
             let base = head(rawt);
-            let inner = xa_ref_bind_pred(xa_ref_conj_list(tail(tail(rawt))), nth(1, rawt), to);
+            let inner = xa_ref_bind_pred(xa_vecn_conj_list(tail(tail(rawt))), nth(1, rawt), to);
             let outer = (if symbolp(base) { xa_ref_alias_pred_tp(xa_ref_low(base), to, rtab, tpset) } else { None });
             cons(base, xa_ref_conj(outer, inner))
         }
@@ -2071,7 +2027,7 @@ pub fn xa_ref_type_pred(rawt: Val, to: Val, rtab: Val, tnames: Val, tpset: Val, 
 /// refinement slot; every other shape is kept verbatim for the existing parameter validation.
 pub fn xa_ref_rw_binder(p: Val, rtab: Val, tnames: Val, tpset: Val, ctx: Val) -> Val {
     if (pairp(p).is_none() ||
-        xa_proper_list_p(p).is_none() ||
+        xa_asm_proper_list_p(p).is_none() ||
         symbolp(head(p)).is_none() ||
         pairp(tail(p)).is_none() ||
         (xa_list_len(p) > 3) ||
@@ -2137,7 +2093,7 @@ pub fn xa_ref_rw_ret(rawret: Val, rtab: Val, tnames: Val, tpset: Val, ctx: Val) 
             vec![rawret, p]
         }
     } else if (pairp(rawret) &&
-        al_truthy(&(xa_proper_list_p(rawret))) &&
+        al_truthy(&(xa_asm_proper_list_p(rawret))) &&
         (xa_list_len(rawret) == 2) &&
         al_truthy(&(xa_ref_ret_pred_form_p(nth(1, rawret), tnames, tpset)))) {
         let r = xa_ref_type_pred(head(rawret), sym("result"), rtab, tnames, tpset, ctx);
@@ -2203,7 +2159,7 @@ pub fn xa_ref_rw_values_slots(slots: Val, idx: Val, rtab: Val, tnames: Val, tpse
 /// True when `rawret` is a multi-value `(values T0 ...)` return annotation.
 pub fn xa_ref_values_ret_p(rawret: Val) -> Val {
     if pairp(rawret) {
-        if al_truthy(&(xa_proper_list_p(rawret))) {
+        if al_truthy(&(xa_asm_proper_list_p(rawret))) {
             (
                 (xa_list_len(rawret) >= 2) &&
                 (symbolp(head(rawret)) && (xa_ref_low(head(rawret)) == "values"))
@@ -2326,7 +2282,7 @@ pub fn xa_ref_struct_grouped_p(f: Val, tnames: Val, tpset: Val) -> Val {
 pub fn xa_ref_field_texpr_p(texpr: Val, tnames: Val, tpset: Val) -> Val {
     if al_truthy(&(xa_is_type_expr_loop(vec![cons(texpr, None)], None, None, tpset, None, true))) {
         true
-    } else if (pairp(texpr) && al_truthy(&(xa_proper_list_p(texpr))) && symbolp(head(texpr))) {
+    } else if (pairp(texpr) && al_truthy(&(xa_asm_proper_list_p(texpr))) && symbolp(head(texpr))) {
         true
     } else if symbolp(texpr) {
         let nm = xa_ref_low(texpr);
@@ -2370,7 +2326,7 @@ pub fn xa_ref_rw_data(f: Val, rtab: Val, tnames: Val) -> Val {
 /// existing expander validates and expands; the predicate lives on in the refinement table. A record-valued alias
 /// keeps its record with inline field refinements stripped (`xa-rec-strip-ref`); the record alias table holds them.
 pub fn xa_ref_rw_type_form(f: Val, tnames: Val) -> Val {
-    if (xa_proper_list_p(f).is_none() || (!(xa_list_len(f) == 3))) {
+    if (xa_asm_proper_list_p(f).is_none() || (!(xa_list_len(f) == 3))) {
         f
     } else {
         let hdr = nth(1, f);
@@ -2432,7 +2388,7 @@ pub fn xa_ref_lam_plist_p(ps: Val) -> Val {
     } else if (symbolp(head(ps)) && (!head(ps).is_none())) {
         xa_ref_lam_plist_p(tail(ps))
     } else if (pairp(head(ps)) &&
-        al_truthy(&(xa_proper_list_p(head(ps)))) &&
+        al_truthy(&(xa_asm_proper_list_p(head(ps)))) &&
         symbolp(head(head(ps))) &&
         (!head(head(ps)).is_none()) &&
         pairp(tail(head(ps))) &&
@@ -2495,7 +2451,7 @@ pub fn xa_ref_lam_ret_pred(rawret: Val, rtab: Val, tnames: Val, tps: Val) -> Val
     if (!r.is_none()) {
         r
     } else if (if pairp(rawret) {
-        if al_truthy(&(xa_proper_list_p(rawret))) {
+        if al_truthy(&(xa_asm_proper_list_p(rawret))) {
             if (xa_list_len(rawret) == 2) {
                 if (!head(rawret).is_none()) {
                     xa_ref_ret_pred_form_p(nth(1, rawret), tnames, tps)
@@ -2567,10 +2523,10 @@ pub fn xa_ref_rw_let_bnds(bnds: Val, who: Val, rtab: Val, tnames: Val, tps: Val,
     } else {
         let b = head(bnds);
         if (pairp(b) &&
-            al_truthy(&(xa_proper_list_p(b))) &&
+            al_truthy(&(xa_asm_proper_list_p(b))) &&
             (xa_list_len(b) == 2) &&
             pairp(head(b)) &&
-            al_truthy(&(xa_proper_list_p(head(b)))) &&
+            al_truthy(&(xa_asm_proper_list_p(head(b)))) &&
             (xa_list_len(head(b)) == 2) &&
             symbolp(head(head(b))) &&
             (!head(head(b)).is_none())) {
@@ -2596,10 +2552,10 @@ pub fn xa_ref_fold_letstar(rbnds: Val, body: Val, rtab: Val, tnames: Val, tps: V
     } else {
         let b = head(rbnds);
         let g = if (pairp(b) &&
-                al_truthy(&(xa_proper_list_p(b))) &&
+                al_truthy(&(xa_asm_proper_list_p(b))) &&
                 (xa_list_len(b) == 2) &&
                 pairp(head(b)) &&
-                al_truthy(&(xa_proper_list_p(head(b)))) &&
+                al_truthy(&(xa_asm_proper_list_p(head(b)))) &&
                 (xa_list_len(head(b)) == 2) &&
                 symbolp(head(head(b))) &&
                 (!head(head(b)).is_none())) {
@@ -2627,10 +2583,10 @@ pub fn xa_ref_fold_letstar(rbnds: Val, body: Val, rtab: Val, tnames: Val, tps: V
 
 /// Rewrites a `let`, `let*`, or `par-let` form whose typed binders carry refinements, leaving unrefined forms verbatim.
 pub fn xa_ref_rw_let_form(node: Val, hn: Val, rtab: Val, tnames: Val, tps: Val) -> Val {
-    if (xa_proper_list_p(node).is_none() ||
+    if (xa_asm_proper_list_p(node).is_none() ||
         (xa_list_len(node) < 3) ||
         (pairp(nth(1, node))).is_none() ||
-        (xa_proper_list_p(nth(1, node))).is_none()) {
+        (xa_asm_proper_list_p(nth(1, node))).is_none()) {
         node
     } else {
         let r = xa_ref_rw_let_bnds(nth(1, node), hn, rtab, tnames, tps, None, None);
@@ -2651,7 +2607,7 @@ pub fn xa_ref_rw_bind_vars(vars: Val, who: Val, rtab: Val, tnames: Val, tps: Val
     } else {
         let v = head(vars);
         if (pairp(v) &&
-            al_truthy(&(xa_proper_list_p(v))) &&
+            al_truthy(&(xa_asm_proper_list_p(v))) &&
             (xa_list_len(v) == 2) &&
             symbolp(head(v)) &&
             (!head(v).is_none())) {
@@ -2670,10 +2626,10 @@ pub fn xa_ref_rw_bind_vars(vars: Val, who: Val, rtab: Val, tnames: Val, tps: Val
 
 /// Rewrites a `bind` or `mv-let` form whose typed binders carry refinements, leaving unrefined forms verbatim.
 pub fn xa_ref_rw_bind_form(node: Val, hn: Val, rtab: Val, tnames: Val, tps: Val) -> Val {
-    if (xa_proper_list_p(node).is_none() ||
+    if (xa_asm_proper_list_p(node).is_none() ||
         (xa_list_len(node) < 4) ||
         (pairp(nth(1, node))).is_none() ||
-        (xa_proper_list_p(nth(1, node))).is_none()) {
+        (xa_asm_proper_list_p(nth(1, node))).is_none()) {
         node
     } else {
         let r = xa_ref_rw_bind_vars(nth(1, node), hn, rtab, tnames, tps, None, None);
@@ -2693,10 +2649,10 @@ pub fn xa_ref_rw_some_bnds(bnds: Val, who: Val, rtab: Val, tnames: Val, tps: Val
     } else {
         let b = head(bnds);
         if (pairp(b) &&
-            al_truthy(&(xa_proper_list_p(b))) &&
+            al_truthy(&(xa_asm_proper_list_p(b))) &&
             (xa_list_len(b) == 2) &&
             pairp(head(b)) &&
-            al_truthy(&(xa_proper_list_p(head(b)))) &&
+            al_truthy(&(xa_asm_proper_list_p(head(b)))) &&
             (xa_list_len(head(b)) == 2) &&
             symbolp(head(head(b))) &&
             (!head(head(b)).is_none())) {
@@ -2730,10 +2686,10 @@ pub fn xa_ref_rw_some_bnds(bnds: Val, who: Val, rtab: Val, tnames: Val, tps: Val
 
 /// Rewrites an `if-some` or `when-some` form whose multi-binding list carries refined typed binders, leaving others verbatim.
 pub fn xa_ref_rw_some_form(node: Val, hn: Val, rtab: Val, tnames: Val, tps: Val) -> Val {
-    if (xa_proper_list_p(node).is_none() ||
+    if (xa_asm_proper_list_p(node).is_none() ||
         (xa_list_len(node) < 3) ||
         (pairp(nth(1, node))).is_none() ||
-        (xa_proper_list_p(nth(1, node))).is_none() ||
+        (xa_asm_proper_list_p(nth(1, node))).is_none() ||
         (pairp(head(nth(1, node)))).is_none()) {
         node
     } else {
@@ -2886,7 +2842,7 @@ pub fn xa_ref_def_head_p(hn: Val) -> Val {
 /// `xa-ref-spec-kind` returns 1 or 2, while rejecting plain compound types like `(map K V)`, `(pair A B)` and `(fn ...)`).
 pub fn xa_ref_spec_maybe_p(ty: Val) -> Val {
     if pairp(ty) {
-        if al_truthy(&(xa_proper_list_p(ty))) {
+        if al_truthy(&(xa_asm_proper_list_p(ty))) {
             if (xa_list_len(ty) >= 3) {
                 if symbolp(head(ty)) {
                     if (!head(ty).is_none()) {
@@ -2926,7 +2882,7 @@ pub fn xa_ref_ty_refined_loop(stk: Val, n: Val) -> Val {
     } else {
         let ty = head(stk);
         let rem = tail(stk);
-        if (!(pairp(ty) && al_truthy(&(xa_proper_list_p(ty))))) {
+        if (!(pairp(ty) && al_truthy(&(xa_asm_proper_list_p(ty))))) {
             xa_ref_ty_refined_loop(rem, (n + 1))
         } else if al_truthy(&(xa_ref_spec_maybe_p(ty))) {
             true
@@ -2967,7 +2923,7 @@ pub fn xa_ref_lam_binders_need_p(ps: Val) -> Val {
     if pairp(ps).is_none() {
         None
     } else if (pairp(head(ps)) &&
-        al_truthy(&(xa_proper_list_p(head(ps)))) &&
+        al_truthy(&(xa_asm_proper_list_p(head(ps)))) &&
         (xa_list_len(head(ps)) == 3) &&
         symbolp(head(head(ps)))) {
         true
@@ -2992,7 +2948,7 @@ pub fn xa_ref_lam_strip_loop(ps: Val, acc: Val) -> Val {
     } else if pairp(ps).is_none() {
         xa_rev_prepend(acc, ps)
     } else if (pairp(head(ps)) &&
-        al_truthy(&(xa_proper_list_p(head(ps)))) &&
+        al_truthy(&(xa_asm_proper_list_p(head(ps)))) &&
         (xa_list_len(head(ps)) == 3) &&
         symbolp(head(head(ps)))) {
         xa_ref_lam_strip_loop(tail(ps), cons(vec![head(head(ps)), nth(1, head(ps))], acc))
@@ -3030,7 +2986,7 @@ pub fn xa_ref_needs_top_p(forms: Val) -> Val {
         } else {
             let hn = xa_ref_low(head(f));
             if ((hn == "type") &&
-                al_truthy(&(xa_proper_list_p(f))) &&
+                al_truthy(&(xa_asm_proper_list_p(f))) &&
                 (xa_list_len(f) == 3) &&
                 al_truthy(&(xa_ref_ty_refined_p(nth(2, f))))) {
                 true
@@ -3287,7 +3243,7 @@ pub fn xa_ref_names_alias_loop(stk: Val, rtab: Val, skip: Val) -> Val {
         } else if (hs == "quasiquote") {
             xa_ref_names_alias_loop(xa_append_fast(xa_ref_qq_code(x), tail(stk)), rtab, skip)
         } else {
-            xa_ref_names_alias_loop(xa_ref_push_elems(x, tail(stk)), rtab, skip)
+            xa_ref_names_alias_loop(xa_tgx_push_elems(x, tail(stk)), rtab, skip)
         }
     } else if (symbolp(head(stk)) &&
         (!head(stk).is_none()) &&
@@ -3339,7 +3295,7 @@ pub fn xa_ref_rec_alias_form_p(f: Val) -> Val {
     if pairp(f) {
         if symbolp(head(f)) {
             if (xa_ref_low2(head(f)) == "type") {
-                if al_truthy(&(xa_proper_list_p(f))) {
+                if al_truthy(&(xa_asm_proper_list_p(f))) {
                     (if (xa_list_len(f) == 3) { xa_rec_type_p(nth(2, f)) } else { None })
                 } else {
                     None
@@ -3370,7 +3326,7 @@ pub fn xa_ref_type_form_name(hdr: Val) -> Val {
 /// `(type Name (record ...))`, generic or not, the record aliases `extra` imported from other units, and to a fixed
 /// point every alias whose target is one of them (`(type Cfg2 Cfg)`). nil when there is none.
 pub fn xa_ref_rec_alias_set(forms: Val, extra: Val) -> Val {
-    let seed = xa_ref_set_union(extra, xa_ref_rec_alias_seed(forms, None));
+    let seed = xa_str_list_to_avl(extra, xa_ref_rec_alias_seed(forms, None));
     if seed.is_none() {
         None
     } else {
@@ -3408,7 +3364,7 @@ pub fn xa_ref_rec_alias_step(forms: Val, set_2: Val, added: Val) -> Val {
         let nm = if (pairp(f) &&
                 symbolp(head(f)) &&
                 (xa_ref_low2(head(f)) == "type") &&
-                al_truthy(&(xa_proper_list_p(f))) &&
+                al_truthy(&(xa_asm_proper_list_p(f))) &&
                 (xa_list_len(f) == 3) &&
                 symbolp(nth(2, f)) &&
                 (!((nth(2, f)).is_none())) &&
@@ -3450,7 +3406,7 @@ pub fn xa_ref_rec_cyc_walk(todo: Val, start: Val, seen: Val, ratab: Val, ctab: V
     } else {
         let u = head(xa_ref_unwrap_opt(head(todo), 0));
         let h = (if (symbolp(u) && (!u.is_none())) { xa_ref_low(u) } else { (if (pairp(u) &&
-            al_truthy(&(xa_proper_list_p(u))) &&
+            al_truthy(&(xa_asm_proper_list_p(u))) &&
             symbolp(head(u)) &&
             (!head(u).is_none()) &&
             xa_rec_type_p(u).is_none()) { xa_ref_low(head(u)) } else { None }) });
@@ -3481,15 +3437,6 @@ pub fn xa_ref_rec_chain_hit_p(nm: Val, start: Val, ratab: Val, n: Val) -> Val {
         true
     } else {
         xa_ref_rec_chain_hit_p(xa_ref_low(e), start, ratab, (n + 1))
-    }
-}
-
-/// `fset` with every name of `ks` added, the names a refined alias's predicate may not mention.
-pub fn xa_ref_set_union(ks: Val, fset: Val) -> Val {
-    if ks.is_none() {
-        fset
-    } else {
-        xa_ref_set_union(tail(ks), xa_avl_put(head(ks), true, fset))
     }
 }
 
@@ -3566,7 +3513,7 @@ pub fn xa_ref_rw_member_def(f: Val, rtab: Val, tnames: Val, ctps: Val) -> Val {
         if isvals.is_none() {
             if (nr == rawret).is_none() {
                 if pairp(nr) {
-                    (if al_truthy(&(xa_proper_list_p(nr))) { (xa_list_len(nr) == 2) } else { None })
+                    (if al_truthy(&(xa_asm_proper_list_p(nr))) { (xa_list_len(nr) == 2) } else { None })
                 } else {
                     None
                 }
@@ -3689,7 +3636,7 @@ pub fn xa_ref_trait_params(ps: Val, rtab: Val, tnames: Val, tpset: Val, ctx: Val
     } else {
         let p = head(ps);
         let r = if (pairp(p) &&
-                al_truthy(&(xa_proper_list_p(p))) &&
+                al_truthy(&(xa_asm_proper_list_p(p))) &&
                 symbolp(head(p)) &&
                 (!head(p).is_none()) &&
                 pairp(tail(p)) &&
@@ -3722,7 +3669,7 @@ pub fn xa_ref_trait_ret(rawret: Val, rtab: Val, tnames: Val, tpset: Val, ctx: Va
         let nr = xa_ref_rw_ret(rawret, rtab, tnames, tpset, ctx);
         if ((nr == rawret).is_none() &&
             pairp(nr) &&
-            al_truthy(&(xa_proper_list_p(nr))) &&
+            al_truthy(&(xa_asm_proper_list_p(nr))) &&
             (xa_list_len(nr) == 2)) {
             cons(head(nr), vec![vec![sym("ensures"), nth(1, nr)]])
         } else {
@@ -3747,7 +3694,7 @@ pub fn xa_ref_refined_names_loop(forms: Val, tnames: Val, acc: Val) -> Val {
         if (pairp(f) &&
             symbolp(head(f)) &&
             (xa_ref_low(head(f)) == "type") &&
-            al_truthy(&(xa_proper_list_p(f))) &&
+            al_truthy(&(xa_asm_proper_list_p(f))) &&
             (xa_list_len(f) == 3) &&
             (xa_ref_spec_kind(nth(2, f), tnames, xa_ref_hdr_tpset(nth(1, f))) == 2)) {
             xa_ref_refined_names_loop(tail(forms), tnames, cons(string_downcase(nth(0, xa_parse_type_hdr(nth(1, f), "Type error"))), acc))
@@ -3848,11 +3795,11 @@ pub fn xa_ref_lower_rec_items(items: Val, rtab: Val, tnames: Val, tps: Val, acc:
     } else if al_truthy(&(xa_rec_sym_is_p(head(items), "&open"))) {
         xa_rev_prepend(acc, items)
     } else if (pairp(head(items)) &&
-        al_truthy(&(xa_proper_list_p(head(items)))) &&
+        al_truthy(&(xa_asm_proper_list_p(head(items)))) &&
         (xa_list_len(head(items)) == 2)) {
         xa_ref_lower_rec_items(tail(items), rtab, tnames, tps, cons(vec![head(head(items)), xa_ref_lower_rec(nth(1, head(items)), rtab, tnames, tps)], acc))
     } else if (pairp(head(items)) &&
-        al_truthy(&(xa_proper_list_p(head(items)))) &&
+        al_truthy(&(xa_asm_proper_list_p(head(items)))) &&
         (xa_list_len(head(items)) == 3)) {
         xa_ref_lower_rec_items(tail(items), rtab, tnames, tps, cons(
             vec![
@@ -3964,7 +3911,7 @@ pub fn xa_ref_ctr_alias_form_p(f: Val, rtab: Val) -> Val {
     if pairp(f) {
         if symbolp(head(f)) {
             if (xa_ref_low2(head(f)) == "type") {
-                if al_truthy(&(xa_proper_list_p(f))) {
+                if al_truthy(&(xa_asm_proper_list_p(f))) {
                     (
                         (xa_list_len(f) == 3) &&
                         (
@@ -4062,15 +4009,6 @@ pub fn xa_ref_desugar_if(forms: Val, ifm: Val) -> Val {
     }
 }
 
-/// Refinement predicate carried by a field spec `(f T pred)`, or nil for a plain field.
-pub fn xa_ref_field_pred(sp: Val) -> Val {
-    if (pairp(sp) && pairp(tail(sp)) && pairp(tail(tail(sp)))) {
-        nth(2, sp)
-    } else {
-        None
-    }
-}
-
 /// True for the field-spec tail shapes `xa-mac-validate-fields` accepts: nothing, or exactly one refinement
 /// predicate.
 pub fn xa_ref_field_tail_ok_p(tl: Val) -> Val {
@@ -4082,17 +4020,17 @@ pub fn xa_ref_field_tail_ok_p(tl: Val) -> Val {
 pub fn xa_ref_mk_param(sp: Val) -> Val {
     if (pairp(sp) && pairp(tail(sp))).is_none() {
         xa_mac_field_name(sp)
-    } else if xa_ref_field_pred(sp).is_none() {
+    } else if xa_air_v_param_facts(sp).is_none() {
         vec![head(sp), nth(1, sp)]
     } else {
-        vec![head(sp), nth(1, sp), xa_ref_field_pred(sp)]
+        vec![head(sp), nth(1, sp), xa_air_v_param_facts(sp)]
     }
 }
 
 /// Accessor return annotation of one field spec: a refined field returns `(T pred)`, which the contract lowering
 /// turns into an `ensures` over `result`.
 pub fn xa_ref_acc_ret(sp: Val) -> Val {
-    let p = xa_ref_field_pred(sp);
+    let p = xa_air_v_param_facts(sp);
     if p.is_none() {
         nth(1, sp)
     } else {
@@ -4103,7 +4041,7 @@ pub fn xa_ref_acc_ret(sp: Val) -> Val {
 /// Updater value parameter of one field spec: a refined field gives `<T>-with-<field>` a `requires` on the new
 /// value under the updater's own binder name.
 pub fn xa_ref_upd_param(sp: Val, vsym: Val) -> Val {
-    let p = xa_ref_field_pred(sp);
+    let p = xa_air_v_param_facts(sp);
     if p.is_none() {
         vec![vsym, nth(1, sp)]
     } else {
@@ -4209,7 +4147,7 @@ pub fn xa_ta_sub_eff_list(xs: Val, submap: Val, acc: Val) -> Val {
             xa_ta_sub_eff_list(tail(xs), submap, acc)
         } else if (symbolp(v) && (string_downcase(v.to_string()) == "!pure")) {
             xa_ta_sub_eff_list(tail(xs), submap, acc)
-        } else if (pairp(v) && al_truthy(&(xa_proper_list_p(v)))) {
+        } else if (pairp(v) && al_truthy(&(xa_asm_proper_list_p(v)))) {
             xa_ta_sub_eff_list(tail(xs), submap, xa_rev_prepend(v, acc))
         } else {
             xa_ta_sub_eff_list(tail(xs), submap, cons(v, acc))
@@ -4225,7 +4163,7 @@ pub fn xa_ta_sub_eff(eff: Val, submap: Val) -> Val {
     if submap.is_none() {
         eff
     } else {
-        let r = (if symbolp(eff) { xa_ta_sub_eff_tok(eff, submap) } else { (if (pairp(eff) && al_truthy(&(xa_proper_list_p(eff)))) { {
+        let r = (if symbolp(eff) { xa_ta_sub_eff_tok(eff, submap) } else { (if (pairp(eff) && al_truthy(&(xa_asm_proper_list_p(eff)))) { {
             let l = xa_ta_sub_eff_list(eff, submap, None);
             if l.is_none() {
                 sym("!pure")
@@ -4305,7 +4243,7 @@ pub fn xa_ref_lower_assert_cont(val: Val, check_p: Val, kstk: Val) -> Val {
             } } else { (if (al_truthy(&(nth(2, fr))) &&
                 symbolp(head(node)) &&
                 (head(node).to_string() == "__xa_contract_check") &&
-                al_truthy(&(xa_proper_list_p(node))) &&
+                al_truthy(&(xa_asm_proper_list_p(node))) &&
                 (xa_list_len(node) == 5)) { xa_ref_lower_check(node, check_p) } else { node }) });
             xa_ref_lower_assert_cont(out, check_p, rem)
         }

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 185 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 183 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -59,7 +59,7 @@ def xa_be_wasm_fma_helper(f32p, sub_p):
 # Lower scalar fused add or c - a*b without an intermediate floating-point operation or width change.
 def xa_be_wasm_emit_fma(ins, sub_p, fx, mc, acc):
     d = head(xa_air_inst_dsts(ins))
-    f32p = al_equal(xa_be_wasm_tyname(xa_air_v_dst_type(d)), "f32")
+    f32p = al_equal(xa_be_wasm_tyname(xa_air_v_param_type(d)), "f32")
     vt = (125 if al_truthy(f32p) else 124)
     r = xa_be_wasm_ops(xa_air_inst_args(ins), [vt, vt, vt], fx, mc, acc)
     a = xa_obj_wasm_call(xa_be_wasm_fidx(xa_be_wasm_fma_helper(f32p, sub_p), tail(r)), head(r))
@@ -408,7 +408,6 @@ def xa_be_wasm_split_data_blocks(ins, al, lbls, body, in_roots, acc):
             return xa_be_wasm_split_data_blocks(tail(ins), al, lbls, cons(x, body), None, acc)
 
 # True when any label in `lbls` is present in `ref`.
-# local
 def xa_be_wasm_blk_live_p(lbls, ref):
     if (lbls is None):
         return None
@@ -438,21 +437,13 @@ def xa_be_wasm_flatten_live_blks(blks, ref, acc):
         b = head(blks)
         return xa_be_wasm_flatten_live_blks(tail(blks), ref, (xa_rev_prepend(nth(1, b), acc) if al_truthy(xa_be_wasm_blk_live_p(head(b), ref)) else acc))
 
-# Insert every string in `xs` into label-set map `m`.
-# local
-def xa_be_wasm_put_lbls(xs, m):
-    if (xs is None):
-        return m
-    else:
-        return xa_be_wasm_put_lbls(tail(xs), map_put(m, head(xs), True))
-
 # Add all data-label references of reachable function indices `ks` from `rmap` into `ref`.
 # local
 def xa_be_wasm_add_fidx_refs(ks, rmap, ref):
     if (ks is None):
         return ref
     else:
-        return xa_be_wasm_add_fidx_refs(tail(ks), rmap, xa_be_wasm_put_lbls(rmap.get(head(ks)), ref))
+        return xa_be_wasm_add_fidx_refs(tail(ks), rmap, xa_obj_x64_str_set(rmap.get(head(ks)), ref))
 
 # Compute least-fixpoint data reachability across `rt-blks`, `raw-blks`, `fnclos`, and `strs`.
 # local
@@ -524,7 +515,7 @@ def xa_be_wasm_joint_loop(roots, seen, seen_th, ord_rev, ref, cmap, rmap, tmap, 
     seen_th2 = nth(0, tr)
     ord_rev2 = nth(1, tr)
     new_tgs = xa_be_wasm_unseen_tgs(nth(2, tr), seen1, None)
-    ref3 = xa_be_wasm_put_lbls(nth(3, tr), ref2)
+    ref3 = xa_obj_x64_str_set(nth(3, tr), ref2)
     if (pairp(new_tgs) or (al_len(ref3) > al_len(ref2)) or (al_len(seen_th2) > al_len(seen_th))):
         return xa_be_wasm_joint_loop(new_tgs, seen1, seen_th2, ord_rev2, ref3, cmap, rmap, tmap, mod, funord, strord, rt_blks, raw_blks, mc3, oob_fidx)
     else:
@@ -899,14 +890,6 @@ def xa_be_wasm_filter_air_fns(fns, seen, acc):
         f = head(fns)
         return xa_be_wasm_filter_air_fns(tail(fns), seen, (acc if (seen.get(xa_air_fn_name(f)) is None) else cons(f, acc)))
 
-# Collect callback Alien target names from `cbs` into root list `acc`.
-# local
-def xa_be_wasm_cb_targets(cbs, acc):
-    if (cbs is None):
-        return acc
-    else:
-        return xa_be_wasm_cb_targets(tail(cbs), cons(nth(1, head(cbs)), acc))
-
 # Map every live AIR function name in `kept` to its function code label `flbl` via `fn-lbl-map`.
 # local
 def xa_obj_kept_flbls(kept, flm, m):
@@ -925,7 +908,7 @@ def xa_obj_shake_user_lmod_pair(lmod, cmod, top_fn, fn_lbl_map, lib_p, exps, cbs
     fn_m = head(idx)
     ufn_set = tail(idx)
     lbl_rev = xa_be_wasm_ufn_lbl_rev(fn_lbl_map, map_keys(fn_lbl_map), {})
-    r0 = xa_be_wasm_cb_targets(cbs, xa_be_wasm_exp_targets(exps, None))
+    r0 = xa_air_ipa_fwd_names(cbs, xa_be_wasm_exp_targets(exps, None))
     r1 = (cons(top_fn, r0) if (stringp(top_fn) and (not (ufn_set.get(top_fn) is None))) else r0)
     r2 = (
         r1
@@ -1205,7 +1188,6 @@ def xa_be_wasm_caps_rt_name(nm, m):
             return m13
 
 # Push vector elements `0..i` of `v` onto worklist `wl`.
-# local
 def xa_be_wasm_caps_push_vec(v, i, wl):
     if (i < 0):
         return wl
@@ -1689,7 +1671,7 @@ def xa_be_wasm_pconst_of(op, cm):
 def xa_be_wasm_pconst_bin(op, ins, args, cm):
     a = xa_be_wasm_pconst_of(nth(0, args), cm)
     b = xa_be_wasm_pconst_of(nth(1, args), cm)
-    dt = xa_be_wasm_tyname(xa_air_v_dst_type(head(xa_air_inst_dsts(ins))))
+    dt = xa_be_wasm_tyname(xa_air_v_param_type(head(xa_air_inst_dsts(ins))))
     cmp_p = (
         al_equal(op, "l.eq") or
         (
@@ -1815,7 +1797,7 @@ def xa_be_wasm_pconst_inst(ins, cm, valtbl):
         ty = xa_be_wasm_imm_type(args)
         src = (head(args) if (ty is None) else nth(1, args))
         v = xa_be_wasm_pconst_of(src, cm)
-        dt = xa_be_wasm_tyname(xa_air_v_dst_type(head(xa_air_inst_dsts(ins))))
+        dt = xa_be_wasm_tyname(xa_air_v_param_type(head(xa_air_inst_dsts(ins))))
         sty = xa_be_wasm_pconst_opty(src, valtbl)
         if (not numberp(v)):
             return None
@@ -1832,7 +1814,7 @@ def xa_be_wasm_pconst_inst(ins, cm, valtbl):
             return None
     elif al_equal(op, "l.not"):
         d = head(xa_air_inst_dsts(ins))
-        dt = xa_be_wasm_tyname(xa_air_v_dst_type(d))
+        dt = xa_be_wasm_tyname(xa_air_v_param_type(d))
         v = xa_be_wasm_pconst_of(head(args), cm)
         if (al_equal(dt, "b1") and numberp(v)):
             if al_num_eq(v, 0):
@@ -1846,7 +1828,7 @@ def xa_be_wasm_pconst_inst(ins, cm, valtbl):
         if numberp(c):
             v = xa_be_wasm_pconst_of((nth(2, args) if al_num_eq(c, 0) else nth(1, args)), cm)
             if numberp(v):
-                return xa_be_wasm_pconst_wrap(v, xa_be_wasm_tyname(xa_air_v_dst_type(head(xa_air_inst_dsts(ins)))))
+                return xa_be_wasm_pconst_wrap(v, xa_be_wasm_tyname(xa_air_v_param_type(head(xa_air_inst_dsts(ins)))))
             else:
                 return None
         else:
@@ -2254,7 +2236,7 @@ def xa_be_wasm_tree_scan_insts(insts, i, n, bi, ep, ust, dst):
             )(xa_air_v_dst_name(head(ds)))
             if (pairp(ds) and
                 (tail(ds) is None) and
-                al_truthy(xa_be_wasm_treeable_inst_p(op, xa_air_v_dst_type(head(ds)))) and
+                al_truthy(xa_be_wasm_treeable_inst_p(op, xa_air_v_param_type(head(ds)))) and
                 (not (al_equal(op, "l.fix.word") and
                     (not (xa_air_v_get_attr(xa_air_inst_attrs(ins), "tag0") is None)) and
                     (not al_truthy(xa_be_a64_attr_flag_p(xa_air_inst_attrs(ins), "tag0"))))))
@@ -2345,7 +2327,7 @@ def xa_be_wasm_rot_half(opnd, fx):
             ds = xa_air_inst_dsts(tr)
             if ((al_equal(op, "l.shl") or al_equal(op, "l.shr")) and
                 pairp(ds) and
-                al_equal(xa_be_wasm_tyname(xa_air_v_dst_type(head(ds))), "i64") and
+                al_equal(xa_be_wasm_tyname(xa_air_v_param_type(head(ds))), "i64") and
                 pairp(args) and
                 pairp(tail(args)) and
                 al_eq(xa_air_v_op_tag(head(args)), sym("var")) and
@@ -2430,7 +2412,7 @@ def xa_be_wasm_emit_b1_and_i32(bs, first_p, fx, mc, acc):
 # Push a binary integer ALU expression onto the Wasm stack (peepholes `i64.rotl`, `i32.and` of `zext b1`, `& 0xffffffff`, `+ 0`, `- 0`).
 def xa_be_wasm_push_alu(ins, op64, op32, fx, mc, acc):
     d = head(xa_air_inst_dsts(ins))
-    dt = xa_be_wasm_tyname(xa_air_v_dst_type(d))
+    dt = xa_be_wasm_tyname(xa_air_v_param_type(d))
     b1p = al_equal(dt, "b1")
     args = xa_air_inst_args(ins)
     a0 = nth(0, args)
@@ -2481,7 +2463,7 @@ def xa_be_wasm_lh_match_v128(ins, ii, bi, is_body, iv_nm, defs, hpm, inv_map, va
     args = xa_air_inst_args(ins)
     v128_ok = (
         (
-            xa_be_wasm_v128_ty_p(xa_air_v_dst_type(head(xa_air_inst_dsts(ins))))
+            xa_be_wasm_v128_ty_p(xa_air_v_param_type(head(xa_air_inst_dsts(ins))))
             if pairp(xa_air_inst_dsts(ins))
             else None
         )
@@ -3180,7 +3162,7 @@ def xa_be_wasm_dtree_to_switch_fn(fn):
                 nterm,
                 xa_air_blk_attrs(blk)
             )
-            nb2 = xa_air_opt_l_fd_rebuild(blks, 0, nb, map_put({}, b0, nblk), None)
+            nb2 = xa_air_opt_h_merge_blks(blks, 0, nb, map_put({}, b0, nblk), None)
             return xa_air_opt_dce_fn(xa_air_opt_prune_unreachable(xa_air_opt_rebuild_fn_bi(fn, nb2, bi)))
 
 # Peel linear entry fixnum guards off pure-scalar leaf `fn` into a guard-free tagged clone named `cnm`, or nil.
@@ -3244,7 +3226,7 @@ def xa_be_wasm_peel_rebuild(ord, idx, blks, body_bid, fps, al_i, acc):
         is_e = al_bool(al_num_eq(b, body_bid))
         bi = xa_air_blk_insts(blk)
         ni = (
-            xa_air_list_to_vec(xa_append_fast(al_i, reverse(xa_air_opt_l_ic_push_vec(bi, 0, al_len(bi), None))))
+            xa_air_list_to_vec(xa_append_fast(al_i, reverse(xa_air_l_small_vec_push(bi, 0, al_len(bi), None))))
             if al_truthy(is_e)
             else bi
         )

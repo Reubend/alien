@@ -1332,11 +1332,8 @@
            (xa-be-leaf-rw-r5u64a-jpreds-ok-p ref (cdr rs) okm cm st)))))
 (def xa-be-leaf-rw-r5u64a-cpreds-ok-p (ref cs okm)
   (cond ((null cs) t)
-        ((xa-be-leaf-rw-r5u64a-preds-ok-p (xa-be-leaf-rw-refs-to ref (car cs)) okm) (xa-be-leaf-rw-r5u64a-cpreds-ok-p ref (cdr cs) okm))
+        ((xa-be-leaf-rw-r5u64a-ss-in-p (xa-be-leaf-rw-refs-to ref (car cs)) okm) (xa-be-leaf-rw-r5u64a-cpreds-ok-p ref (cdr cs) okm))
         (t nil)))
-(def xa-be-leaf-rw-r5u64a-preds-ok-p (rs okm)
-  (cond ((null rs) t) ((has okm (nth 0 (car rs))) (xa-be-leaf-rw-r5u64a-preds-ok-p (cdr rs) okm)) (t nil)))
-
 ;; True when `hn` is a cold block still targeted by a `br` diamond (so diamond matching owns it, not straight-line).
 (def xa-be-leaf-rw-r5u64a-in-br-dia-p (ref hn b)
   (and (xa-be-leaf-rw-cold-p b)

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 153 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 151 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -2830,7 +2830,7 @@ def xa_air_l_uniq_form_step(hn, args, sh, env, st):
             return None
     elif al_equal(hn, "progn"):
         if (argc >= 1):
-            return [cons(xa_air_l_uniq_last(args), sh)]
+            return [cons(xa_air_l_last_car(args), sh)]
         else:
             return None
     elif (al_equal(hn, "let") or al_equal(hn, "let*")):
@@ -2878,9 +2878,9 @@ def xa_air_l_uniq_cond_arms(cls, sh, env, st, acc):
         pairp(tail(head(cls))))):
         return None
     elif pairp(tail(cls)):
-        return xa_air_l_uniq_cond_arms(tail(cls), sh, env, st, cons(cons(xa_air_l_uniq_last(tail(head(cls))), sh), acc))
+        return xa_air_l_uniq_cond_arms(tail(cls), sh, env, st, cons(cons(xa_air_l_last_car(tail(head(cls))), sh), acc))
     elif al_truthy(xa_air_l_uniq_catch_all_p(head(head(cls)), sh, env, st)):
-        return cons(cons(xa_air_l_uniq_last(tail(head(cls))), sh), acc)
+        return cons(cons(xa_air_l_last_car(tail(head(cls))), sh), acc)
     else:
         return None
 
@@ -2909,9 +2909,9 @@ def xa_air_l_uniq_case_arms(cls, sh, acc):
         pairp(tail(head(cls))))):
         return None
     elif pairp(tail(cls)):
-        return xa_air_l_uniq_case_arms(tail(cls), sh, cons(cons(xa_air_l_uniq_last(tail(head(cls))), sh), acc))
+        return xa_air_l_uniq_case_arms(tail(cls), sh, cons(cons(xa_air_l_last_car(tail(head(cls))), sh), acc))
     elif al_truthy(xa_air_l_is_case_default_p(head(head(cls)))):
-        return cons(cons(xa_air_l_uniq_last(tail(head(cls))), sh), acc)
+        return cons(cons(xa_air_l_last_car(tail(head(cls))), sh), acc)
     else:
         return None
 
@@ -2922,7 +2922,7 @@ def xa_air_l_uniq_let_arm(args, sh, st):
         if al_eq(sh2, sym("bad")):
             return None
         else:
-            return [cons(xa_air_l_uniq_last(tail(args)), sh2)]
+            return [cons(xa_air_l_last_car(tail(args)), sh2)]
     else:
         return None
 
@@ -2937,7 +2937,7 @@ def xa_air_l_uniq_mvlet_arm(args, sh):
         if al_eq(sh2, sym("bad")):
             return None
         else:
-            return [cons(xa_air_l_uniq_last(tail(tail(args))), sh2)]
+            return [cons(xa_air_l_last_car(tail(tail(args))), sh2)]
     else:
         return None
 
@@ -2981,13 +2981,6 @@ def xa_air_l_uniq_init_kind(rhs):
         return nth(1, rhs)
     else:
         return ""
-
-# Last element of a non-empty proper list.
-def xa_air_l_uniq_last(xs):
-    if pairp(tail(xs)):
-        return xa_air_l_uniq_last(tail(xs))
-    else:
-        return head(xs)
 
 # Lower constant-index `__xa_raw_{f64,i64}_ref`: check tag/subtag via `h.is`, refine to the exact raw-struct kind
 # after the subtag check, verify header size, load and box the raw field (with overflow-to-bignum for i64), or
@@ -3964,13 +3957,6 @@ def xa_air_l_symcase_emit_phf(nm, ln, subj, sym_spec, ab_map, miss_b, st):
     st3 = xa_air_l_close_blk(sw_term, nth(2, slb))
     return xa_air_l_symcase_emit_slot_blks(sblks, subj, miss_b, st3)
 
-# Wrap each `(key . arm-idx)` pair into a singleton sorted run for bottom-up tail-recursive merge sort.
-def xa_air_l_case_fx_runs(xs, acc):
-    if (xs is None):
-        return reverse(acc)
-    else:
-        return xa_air_l_case_fx_runs(tail(xs), cons([head(xs)], acc))
-
 # Merge two sorted lists of `(key . arm-idx)` pairs by ascending fixnum key.
 def xa_air_l_case_fx_merge(a, b, acc):
     if (a is None):
@@ -4073,7 +4059,7 @@ def xa_air_l_case_fx_emit(int_b, subj, bits_opt, fx_spec, ab_map, def_b, st):
         )
         return xa_air_l_close_blk(sw_term, tail(kr))
     else:
-        sorted = xa_air_l_case_fx_sort_loop(xa_air_l_case_fx_runs(fx_items, None))
+        sorted = xa_air_l_case_fx_sort_loop(xa_macho_wrap_runs(fx_items, None))
         arr = xa_air_list_to_vec(sorted)
         return xa_air_l_case_fx_emit_bst([[int_b, 0, fx_cnt, True]], arr, head(kr), ab_map, def_b, tail(kr))
 

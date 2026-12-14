@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 16 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 15 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -43,21 +43,6 @@ func alCons(h, t any) AlPair { return AlPair{Head: h, Tail: t} }
 func alHead(x any) any { return x.(AlPair).Head }
 func alTail(x any) any { return x.(AlPair).Tail }
 
-// RFC 7693 Section 2.6 BLAKE2b IV[0..7] as (low32 high32) halves (Stage-0 stays in 61-bit fixnums).
-// local
-func xaAirRtW1dB2bIvHalves() any {
-	return []any{
-		[]any{4089235720, 1779033703},
-		[]any{2227873595, 3144134277},
-		[]any{4271175723, 1013904242},
-		[]any{1595750129, 2773480762},
-		[]any{2917565137, 1359893119},
-		[]any{725511199, 2600822924},
-		[]any{4215389547, 528734635},
-		[]any{327033209, 1541459225},
-	}
-}
-
 // Serialize a list of (low32 high32) 64-bit word pairs into little-endian bytes for static .rodata.
 // local
 func xaAirRtW1dB2bU64Bytes(hs any, acc any) any {
@@ -81,7 +66,7 @@ func xaAirRtW1dBlake2bData() any {
 			alSym("data"),
 			"rt_d_blake2b_iv",
 			"raw",
-			xaAirRtW1dB2bU64Bytes(xaAirRtW1dB2bIvHalves(), nil),
+			xaAirRtW1dB2bU64Bytes(xaAirRtW1dSha512IvHalves(), nil),
 		},
 		[]any{
 			alSym("data"),

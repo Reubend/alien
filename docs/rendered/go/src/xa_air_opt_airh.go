@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 178 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 175 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -222,17 +222,6 @@ func xaAirOptHRpreds(preds any, rpoNum any) any {
 		}
 	} else {
 		return xaAirOptHFilterRpreds(preds, rpoNum, nil)
-	}
-}
-
-// Checks whether every reachable predecessor has finished single-pass RPO fact propagation.
-func xaAirOptHAllDoneP(preds any, doneM any) any {
-	if (preds == nil) {
-		return true
-	} else if (!(alHas(doneM, alHead(preds)))) {
-		return nil
-	} else {
-		return xaAirOptHAllDoneP(alTail(preds), doneM)
 	}
 }
 
@@ -1528,7 +1517,7 @@ func xaAirOptHLhScanRpo(rpo any, blocks any, predsM any, inEdgesM any, rpoNum an
 			},
 		)
 		rpreds := func() any { if ((b == 0) || alTruthy(isHandler)) { return nil }; return xaAirOptHRpreds(alGet(predsM, b), rpoNum) }()
-		allDone := func() any { if (rpreds == nil) { return nil }; return xaAirOptHAllDoneP(rpreds, exitM) }()
+		allDone := func() any { if (rpreds == nil) { return nil }; return xaAirPwfRoCsInP(rpreds, exitM) }()
 		inFm := func() any {
 			if (b == 0) {
 				return xaAirOptHSeedParams(bparams, xaAirOptFmapEmpty())
@@ -1785,7 +1774,7 @@ func xaAirOptHFactsRpoLoop(rpo any, blocks []any, predsM any, inEdgesM any, rpoN
 			},
 		)
 		rpreds := func() any { if ((b == 0) || alTruthy(isHandler)) { return nil }; return xaAirOptHRpreds(alGet(predsM, b), rpoNum) }()
-		allDone := func() any { if (rpreds == nil) { return nil }; return xaAirOptHAllDoneP(rpreds, exitM) }()
+		allDone := func() any { if (rpreds == nil) { return nil }; return xaAirPwfRoCsInP(rpreds, exitM) }()
 		lpreds := func() any { if (alTruthy(allDone) && (alLen(liveM) > 0)) { return xaAirOptHLivePreds(rpreds, liveM, bname, nil) }; return rpreds }()
 		deadP := alAnd(allDone, func() any { return (lpreds == nil) })
 		fpreds := func() any {
@@ -3390,7 +3379,7 @@ func xaAirOptHInlineDstsMatchP(dsts any, frets any) any {
 	} else if ((dsts == nil) || (frets == nil)) {
 		return nil
 	} else {
-		if alTruthy(xaAirTypeEqP(xaAirVDstType(alHead(dsts)), alHead(frets))) {
+		if alTruthy(xaAirTypeEqP(xaAirVParamType(alHead(dsts)), alHead(frets))) {
 			return xaAirOptHInlineDstsMatchP(alTail(dsts), alTail(frets))
 		} else {
 			return nil
@@ -3514,7 +3503,7 @@ func xaAirOptHInlineRenameDsts(cdsts any, instFacts any, op any, usedNames any, 
 	} else {
 		d := alHead(cdsts)
 		dname := xaAirVDstName(d)
-		dty := xaAirVDstType(d)
+		dty := xaAirVParamType(d)
 		fr := xaAirOptFreshVar(alCat(dname, "_i"), cnt, usedNames)
 		ndname := alHead(fr)
 		ncnt := alTail(fr)
@@ -3573,7 +3562,7 @@ func xaAirOptHInlineBindRets(dsts any, srets any, src any, retSubst any, acc any
 	} else {
 		d := alHead(dsts)
 		dname := xaAirVDstName(d)
-		dty := xaAirVDstType(d)
+		dty := xaAirVParamType(d)
 		r := alHead(srets)
 		if alEq(xaAirVOpTag(r), alSym("var")) {
 			return xaAirOptHInlineBindRets(
@@ -4156,7 +4145,15 @@ func xaAirOptHInlineMvSlotFacts(fixBs any, dsts any, acc any) any {
 		return xaAirOptHInlineMvSlotFacts(
 			func() any { if pairp(fixBs) { return alTail(fixBs) }; return nil }(),
 			alTail(dsts),
-			alCons(func() any { if (pairp(fixBs) && alTruthy(alHead(fixBs)) && alEqual(alStr(xaAirVDstType(alHead(dsts))), "val")) { return []any{"fix"} }; return nil }(), acc),
+			alCons(func() any {
+				if (pairp(fixBs) &&
+					alTruthy(alHead(fixBs)) &&
+					alEqual(alStr(xaAirVParamType(alHead(dsts))), "val")) {
+					return []any{"fix"}
+				} else {
+					return nil
+				}
+			}(), acc),
 		)
 	}
 }
@@ -4185,7 +4182,7 @@ func xaAirOptHInlinePostParams(dsts any, perSlotFacts any, acc any) any {
 		return xaAirOptHInlinePostParams(
 			alTail(dsts),
 			func() any { if pairp(perSlotFacts) { return alTail(perSlotFacts) }; return nil }(),
-			alCons([]any{xaAirVDstName(d0), xaAirVDstType(d0), sf}, acc),
+			alCons([]any{xaAirVDstName(d0), xaAirVParamType(d0), sf}, acc),
 		)
 	}
 }
@@ -4580,15 +4577,6 @@ func xaAirOptHInlineRpoLoop(rpo any, blocks any, origNb any, callerName any, cal
 	}
 }
 
-// Converts a block vector into a reversed list for O(N) appending of newly cloned inline blocks.
-func xaAirOptVecToRevList(v any, i any, n any, acc any) any {
-	if (i >= n) {
-		return acc
-	} else {
-		return xaAirOptVecToRevList(v, alWrap((i + 1)), n, alCons(alVecRef(v, i), acc))
-	}
-}
-
 // Appends newly cloned callee and continuation blocks in ID order onto the caller's block vector.
 func xaAirOptHInlineAppendExtra(b any, endB any, extraBlksM any, acc any) any {
 	if (b >= endB) {
@@ -4661,7 +4649,7 @@ func xaAirOptHInlineFn(fn any, candMap any, fnFixM any) any {
 						nb,
 						endBid,
 						extraBlksM,
-						xaAirOptVecToRevList(blks0, 0, alLen(blks0), nil),
+						xaAirLSmallVecPush(blks0, 0, alLen(blks0), nil),
 					)
 				}
 			}()
@@ -4840,7 +4828,7 @@ func xaAirOptHTcDevirtBlk(blk any, callerName any, callerCaps any, callerRets an
 			cattrs := func() any { if (nr >= 2) { return []any{[]any{"mv-exact", true}} }; return nil }()
 			callIns := xaAirMkInst(nth(0, dr), "call", targs, nil, tsrc, cattrs)
 			oldInsts := xaAirBlkInsts(blk)
-			newInsts := xaAirListToVec(reverse(alCons(callIns, xaAirOptVecToRevList(oldInsts, 0, alLen(oldInsts), nil))))
+			newInsts := xaAirListToVec(reverse(alCons(callIns, xaAirLSmallVecPush(oldInsts, 0, alLen(oldInsts), nil))))
 			newTerm := xaAirMkTerm("ret", nth(1, dr), tsrc, nil)
 			newBlk := xaAirMkBlk(
 				xaAirBlkId(blk),
@@ -4925,7 +4913,6 @@ func xaAirOptHTcDevirtFn(fn any, candMap any) any {
 }
 
 // At -O2 (`loop-opt`), fold + simplify single-pred block params/merges on changed functions.
-// local
 func xaAirOptHInlineFoldOne(fn any) any {
 	f1 := xaAirOptHFnWithLiterals(fn, nil)
 	bs := xaAirFnBlocks(f1)
@@ -5046,7 +5033,7 @@ func xaAirOptHKnownCloInst(ins any, caller any, targets any) any {
 		if (pairp(cargs) &&
 			pairp(dsts) &&
 			(alTail(dsts) == nil) &&
-			alEqual(xaAirVDstType(alHead(dsts)), "val") &&
+			alEqual(xaAirVParamType(alHead(dsts)), "val") &&
 			alTruthy(xaAirOptHKnownCloAttrsP(xaAirInstAttrs(ins)))) {
 			direct := xaAirOptHKnownCloCall(cargs, caller, targets)
 			if (direct == nil) {
@@ -5427,20 +5414,6 @@ func xaAirOptHPassthruCore(blocks any) any {
 	}
 }
 
-// Registers newly appended PRE edge-split blocks into `blkidx` without scanning unchanged blocks.
-func xaAirOptHPreBlkidx(blocks any, i any, nb any, blkidx any) any {
-	if (i >= nb) {
-		return blkidx
-	} else {
-		return xaAirOptHPreBlkidx(
-			blocks,
-			alWrap((i + 1)),
-			nb,
-			alPut(blkidx, xaAirBlkName(alVecRef(blocks, i)), i),
-		)
-	}
-}
-
 // Runs the full AIR-H optimization pipeline on a single function (passthrough cleanup, fact narrowing,
 // GVN + jump threading, read-only PRE on threaded joins, constant folding, pruning, DCE, and iterative
 // refolding over any CFG whose joins lost predecessors until no further branch folds).
@@ -5458,7 +5431,7 @@ func xaAirOptHFnWithLiterals(fn any, literals any) any {
 	pre := func() any { if alTruthy(nth(2, gv)) { return xaAirOptHPreAfterJt(nth(0, gv), blkidx0, valtbl0, hasHnd) }; return alCons(nth(0, gv), nil) }()
 	preChg := alTail(pre)
 	preBlks := alHead(pre)
-	blkidx1 := func() any { if (alTruthy(preChg) && (alLen(preBlks) > nbh)) { return xaAirOptHPreBlkidx(preBlks, nbh, alLen(preBlks), blkidx0) }; return blkidx0 }()
+	blkidx1 := func() any { if (alTruthy(preChg) && (alLen(preBlks) > nbh)) { return xaAirOptEfpBidx(preBlks, nbh, alLen(preBlks), blkidx0) }; return blkidx0 }()
 	gvRr := func() any { if alTruthy(preChg) { return nil }; return nth(3, gv) }()
 	cr := xaAirOptHCfoldWithRpo(
 		preBlks,

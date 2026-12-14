@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 127 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 126 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -671,7 +671,7 @@ def xa_gtyp_struct_tp_safe_loop(stk, st0, subst, seen, n):
                     (xa_list_len(as_) < nth(0, tm))):
                     return None
                 else:
-                    tmap = xa_gtyp_bind_tmap(nth(1, tm), as_, None)
+                    tmap = xa_ta_bind_submap(nth(1, tm), as_, None)
                     raws = (xa_data_vars_raw_types(nth(2, tm), None) if al_truthy(nth(3, tm)) else nth(2, tm))
                     fts = xa_gtyp_raw_list(raws, tmap, st0, None)
                     return xa_gtyp_struct_tp_safe_loop(xa_rev_prepend(fts, xa_rev_prepend(as_, rem)), st0, subst, xa_sb_put(nm, True, seen), (n + 1))
@@ -843,7 +843,7 @@ def xa_gtyp_strict_pid_rebind_loop(stk, dyn, n, chg):
         elif (not pairp(da)):
             return xa_gtyp_strict_pid_rebind_loop(rem, dyn, (n + 1), chg)
         elif al_truthy(xa_gtyp_or_p(da)):
-            return xa_gtyp_strict_pid_rebind_loop(xa_gtyp_push_all_to_one(nth(1, da), tk, rem), dyn, (n + 1), chg)
+            return xa_gtyp_strict_pid_rebind_loop(xa_air_opt_kd_add_ref_aliases(nth(1, da), tk, rem), dyn, (n + 1), chg)
         elif (al_equal(head(tk), "fn") and
             al_equal(head(da), "fn") and
             al_equal(xa_list_len(nth(1, tk)), xa_list_len(nth(1, da)))):
@@ -874,20 +874,20 @@ def xa_gtyp_strict_pid_rebind_loop(stk, dyn, n, chg):
             al_equal(nth(1, da), "vec")):
             lits = xa_nth_safe(3, da)
             es = nth(2, tk)
-            return xa_gtyp_strict_pid_rebind_loop((xa_gtyp_push_pairs(lits, es, rem) if (pairp(lits) and al_equal(xa_list_len(lits), xa_list_len(es))) else (xa_gtyp_push_one_to_all(head(nth(2, da)), es, rem) if pairp(nth(2, da)) else rem)), dyn, (n + 1), chg)
+            return xa_gtyp_strict_pid_rebind_loop((xa_gtyp_push_pairs(lits, es, rem) if (pairp(lits) and al_equal(xa_list_len(lits), xa_list_len(es))) else (xa_trdyn_push_ms(head(nth(2, da)), es, rem) if pairp(nth(2, da)) else rem)), dyn, (n + 1), chg)
         elif (al_equal(head(tk), "g") and
             al_equal(nth(1, tk), "vec") and
             al_equal(xa_list_len(nth(2, tk)), 1) and
             al_equal(head(da), "g") and
             al_equal(nth(1, da), "tuple")):
-            return xa_gtyp_strict_pid_rebind_loop(xa_gtyp_push_all_to_one(nth(2, da), head(nth(2, tk)), rem), dyn, (n + 1), chg)
+            return xa_gtyp_strict_pid_rebind_loop(xa_air_opt_kd_add_ref_aliases(nth(2, da), head(nth(2, tk)), rem), dyn, (n + 1), chg)
         elif (al_equal(head(tk), "g") and
             (al_equal(nth(1, tk), "vec") or al_equal(nth(1, tk), "list")) and
             al_equal(xa_list_len(nth(2, tk)), 1) and
             al_equal(head(da), "h") and
             al_equal(nth(1, da), nth(1, tk)) and
             pairp(xa_nth_safe(2, da))):
-            return xa_gtyp_strict_pid_rebind_loop(xa_gtyp_push_all_to_one(nth(2, da), head(nth(2, tk)), rem), dyn, (n + 1), chg)
+            return xa_gtyp_strict_pid_rebind_loop(xa_air_opt_kd_add_ref_aliases(nth(2, da), head(nth(2, tk)), rem), dyn, (n + 1), chg)
         elif (al_equal(head(tk), "g") and
             al_equal(nth(1, tk), "list") and
             al_equal(xa_list_len(nth(2, tk)), 1) and
@@ -934,7 +934,7 @@ def xa_gtyp_strict_pid_bare_erasure_loop(stk, dyn, n):
         elif (pairp(da) and al_equal(head(da), "?")):
             return xa_gtyp_strict_pid_bare_erasure_loop(cons(cons(nth(1, da), dk), rem), dyn, (n + 1))
         elif al_truthy(xa_gtyp_or_p(da)):
-            return xa_gtyp_strict_pid_bare_erasure_loop(xa_gtyp_push_all_to_one(nth(1, da), dk, rem), dyn, (n + 1))
+            return xa_gtyp_strict_pid_bare_erasure_loop(xa_air_opt_kd_add_ref_aliases(nth(1, da), dk, rem), dyn, (n + 1))
         elif al_truthy(xa_gtyp_or_p(dk)):
             if (al_truthy(xa_gtyp_type_has_typed_pid_p(da, subst)) and
                 al_truthy(xa_gtyp_strict_pid_or_erased_p(da, nth(1, dk), dyn, None))):
@@ -973,20 +973,20 @@ def xa_gtyp_strict_pid_bare_erasure_loop(stk, dyn, n):
             al_equal(nth(1, da), "vec")):
             lits = xa_nth_safe(3, da)
             es = nth(2, dk)
-            return xa_gtyp_strict_pid_bare_erasure_loop((xa_gtyp_push_pairs(lits, es, rem) if (pairp(lits) and al_equal(xa_list_len(lits), xa_list_len(es))) else (xa_gtyp_push_one_to_all(head(nth(2, da)), es, rem) if pairp(nth(2, da)) else rem)), dyn, (n + 1))
+            return xa_gtyp_strict_pid_bare_erasure_loop((xa_gtyp_push_pairs(lits, es, rem) if (pairp(lits) and al_equal(xa_list_len(lits), xa_list_len(es))) else (xa_trdyn_push_ms(head(nth(2, da)), es, rem) if pairp(nth(2, da)) else rem)), dyn, (n + 1))
         elif (al_equal(head(dk), "g") and
             al_equal(nth(1, dk), "vec") and
             al_equal(xa_list_len(nth(2, dk)), 1) and
             al_equal(head(da), "g") and
             al_equal(nth(1, da), "tuple")):
-            return xa_gtyp_strict_pid_bare_erasure_loop(xa_gtyp_push_all_to_one(nth(2, da), head(nth(2, dk)), rem), dyn, (n + 1))
+            return xa_gtyp_strict_pid_bare_erasure_loop(xa_air_opt_kd_add_ref_aliases(nth(2, da), head(nth(2, dk)), rem), dyn, (n + 1))
         elif (al_equal(head(dk), "g") and
             (al_equal(nth(1, dk), "vec") or al_equal(nth(1, dk), "list")) and
             al_equal(xa_list_len(nth(2, dk)), 1) and
             al_equal(head(da), "h") and
             al_equal(nth(1, da), nth(1, dk)) and
             pairp(xa_nth_safe(2, da))):
-            return xa_gtyp_strict_pid_bare_erasure_loop(xa_gtyp_push_all_to_one(nth(2, da), head(nth(2, dk)), rem), dyn, (n + 1))
+            return xa_gtyp_strict_pid_bare_erasure_loop(xa_air_opt_kd_add_ref_aliases(nth(2, da), head(nth(2, dk)), rem), dyn, (n + 1))
         elif (al_equal(head(dk), "g") and
             al_equal(nth(1, dk), "list") and
             al_equal(xa_list_len(nth(2, dk)), 1) and
@@ -1261,12 +1261,12 @@ def xa_gtyp_eval_vecref_slot(hn, arg0, idx, t0, args_orig, arg_vals, env, st0, s
         elif (nth(3, tm) is None):
             rawfields = nth(2, tm)
             if (idx <= xa_list_len(rawfields)):
-                tmap = xa_gtyp_bind_tmap(nth(1, tm), nth(2, t0), None)
+                tmap = xa_ta_bind_submap(nth(1, tm), nth(2, t0), None)
                 return cons(xa_gtyp_raw_eval(nth((idx - 1), rawfields), tmap, st0, None), dyn1)
             else:
                 return cons(("__unk__" if al_truthy(state[10]) else None), dyn1)
         else:
-            tmap = xa_gtyp_bind_tmap(nth(1, tm), nth(2, t0), None)
+            tmap = xa_ta_bind_submap(nth(1, tm), nth(2, t0), None)
             return xa_gtyp_adt_const_slot(nth(2, tm), idx, tmap, st0, state, dyn1)
     elif (stringp(t0) and al_truthy(xa_typ_is_struct_p(t0))):
         tm = xa_sb_get_val((" ?typmeta:" + al_sub(t0, 7, al_len(t0))), st0)
@@ -1355,13 +1355,6 @@ def xa_gtyp_append_strict_elems(xs, subst, acc, has_strict):
                 ))
         else:
             return None
-
-# Splits a non-empty list into `(init-list . last-elem)` tail-recursively.
-def xa_gtyp_split_last(xs, acc):
-    if (tail(xs) is None):
-        return cons(reverse(acc), head(xs))
-    else:
-        return xa_gtyp_split_last(tail(xs), cons(head(xs), acc))
 
 # Repeats `x` `n` times into a list tail-recursively.
 def xa_gtyp_repeat_val(n, x, acc):
@@ -1454,10 +1447,10 @@ def xa_gtyp_apply_bad_arity(want, rem_vals, rem_orig, env, state, dyn):
     if (rem_vals is None):
         return None
     else:
-        sv = xa_gtyp_split_last(rem_vals, None)
+        sv = xa_air_rt_s_split_last(rem_vals, None)
         pvals = head(sv)
         lval = tail(sv)
-        so = (xa_gtyp_split_last(rem_orig, None) if pairp(rem_orig) else cons(None, None))
+        so = (xa_air_rt_s_split_last(rem_orig, None) if pairp(rem_orig) else cons(None, None))
         porig = head(so)
         lorig = tail(so)
         npre = xa_list_len(pvals)
@@ -1511,10 +1504,10 @@ def xa_gtyp_apply_args_opt(ft, rem_vals, rem_orig, env, state, dyn, spread_p):
     else:
         want = xa_list_len(fps)
         sp = state[10]
-        sv = xa_gtyp_split_last(rem_vals, None)
+        sv = xa_air_rt_s_split_last(rem_vals, None)
         pvals = head(sv)
         lval = tail(sv)
-        so = (xa_gtyp_split_last(rem_orig, None) if pairp(rem_orig) else cons(None, None))
+        so = (xa_air_rt_s_split_last(rem_orig, None) if pairp(rem_orig) else cons(None, None))
         porig = head(so)
         lorig = tail(so)
         npre = xa_list_len(pvals)
@@ -1695,7 +1688,7 @@ def xa_gtyp_chk_apply_tail(hn, rem_vals, state, subst):
     if ((rem_vals is None) or (state[10] is None)):
         return True
     else:
-        dlval = xa_gtyp_deref(tail(xa_gtyp_split_last(rem_vals, None)), subst)
+        dlval = xa_gtyp_deref(tail(xa_air_rt_s_split_last(rem_vals, None)), subst)
         if al_truthy(xa_gtyp_proper_list_tail_ok_p(dlval, subst, True, 64)):
             return True
         else:
@@ -1851,7 +1844,7 @@ def xa_gtyp_eval_apply_like(hn, args_orig, arg_vals, env, state, dyn):
                                     if (al_truthy(sp) and pairp(tl) and al_equal(head(tl), "tp"))
                                     else True
                                 ))
-                    )(xa_gtyp_deref(tail(xa_gtyp_split_last(tail(arg_vals), None)), head(dyn)))
+                    )(xa_gtyp_deref(tail(xa_air_rt_s_split_last(tail(arg_vals), None)), head(dyn)))
                 )
         )(xa_gtyp_apply_args(ft0, tail(arg_vals), rem_orig, env, state, dyn)) if al_truthy(strict_pid) else (xa_vlu_apply_vn(hn, ft0, args_orig, arg_vals, env, state, dyn) if al_truthy(has_vn) else (xa_gtyp_apply_strict_pos(hn, ft0, tail(arg_vals), rem_orig, env, state, dyn) if al_truthy(strict_pos) else (
             lambda bad:
@@ -2053,7 +2046,7 @@ def xa_gtyp_vecref_nom_dyn(hn, t0, idx, state, dyn1):
         if (numberp(idx) and (not f64p(idx)) and al_equal(idx, 0)):
             return cons(hdr_ty, dyn1)
         else:
-            tmap = (xa_gtyp_bind_tmap(nth(1, tm), nth(2, t0), None) if pairp(t0) else xa_gtyp_tm_own_tmap(tm))
+            tmap = (xa_ta_bind_submap(nth(1, tm), nth(2, t0), None) if pairp(t0) else xa_gtyp_tm_own_tmap(tm))
             rawts = (xa_data_vars_raw_types(nth(2, tm), None) if al_truthy(nth(3, tm)) else nth(2, tm))
             ftys = xa_gtyp_raw_list(rawts, tmap, st0, None)
             all = cons(hdr_ty, ftys)

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 192 fns, 0 structs | 2 effectful]
+// [Alien pure view (rust) | 183 fns, 0 structs | 2 effectful]
 // effects: sys-exec=2
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
@@ -66,16 +66,6 @@ fn xa_be_wasm_scfg_dfs_kids(u: Val, kids: Val, vis: Val, on_stk: Val, push_rev: 
     }
 }
 
-/// Prepend reversed list `xs` onto `ys` (preserving original order of `xs` at front of `ys`).
-// local
-fn xa_be_wasm_scfg_push_rev(xs: Val, ys: Val) -> Val {
-    if xs.is_none() {
-        ys
-    } else {
-        xa_be_wasm_scfg_push_rev(tail(xs), cons(head(xs), ys))
-    }
-}
-
 /// Iterative DFS from block 0 producing `(list rpo vis back-edges)`.
 // local
 fn xa_be_wasm_scfg_dfs(stk: Val, succs: Val, vis: Val, on_stk: Val, rpo: Val, back: Val) -> Val {
@@ -94,30 +84,9 @@ fn xa_be_wasm_scfg_dfs(stk: Val, succs: Val, vis: Val, on_stk: Val, rpo: Val, ba
             let vis1 = map_put(vis, u, true);
             let on1 = map_put(on_stk, u, true);
             let kr = xa_be_wasm_scfg_dfs_kids(u, succs.get(u), vis1, on1, None, back);
-            let stk1 = xa_be_wasm_scfg_push_rev(reverse(head(kr)), cons(cons(sym("exit"), u), rem));
+            let stk1 = xa_obj_wasm_bs(reverse(head(kr)), cons(cons(sym("exit"), u), rem));
             xa_be_wasm_scfg_dfs(stk1, succs, vis1, on1, rpo, tail(kr))
         }
-    }
-}
-
-/// Map each reachable block index in `rpo` to its RPO number `0..nr-1`, returning the `orig-bi -> rpo-idx` map.
-// local
-fn xa_be_wasm_scfg_rpo_pos(rpo: Val, i: Val, m: Val) -> Val {
-    if rpo.is_none() {
-        m
-    } else {
-        xa_be_wasm_scfg_rpo_pos(tail(rpo), al_wrap((i + 1)), map_put(m, head(rpo), i))
-    }
-}
-
-/// Remap a single successor list from original block indices to RPO indices.
-// local
-fn xa_be_wasm_scfg_map_idxs(xs: Val, rpos: Val, acc: Val) -> Val {
-    if xs.is_none() {
-        reverse(acc)
-    } else {
-        let ri = rpos.get(head(xs));
-        xa_be_wasm_scfg_map_idxs(tail(xs), rpos, (if ri.is_none() { acc } else { cons(ri, acc) }))
     }
 }
 
@@ -139,7 +108,7 @@ fn xa_be_wasm_scfg_rgraph(rpo: Val, ri: Val, rpos: Val, succs: Val, rsuccs: Val,
     if rpo.is_none() {
         cons(rsuccs, rpreds)
     } else {
-        let vs = xa_be_wasm_scfg_map_idxs(succs.get(head(rpo)), rpos, None);
+        let vs = xa_air_wproof_lookup_fns(succs.get(head(rpo)), rpos, None);
         xa_be_wasm_scfg_rgraph(tail(rpo), al_wrap((ri + 1)), rpos, succs, map_put(rsuccs, ri, vs), xa_be_wasm_scfg_add_preds(ri, vs, rpreds))
     }
 }
@@ -354,7 +323,7 @@ fn xa_be_wasm_scfg_del(xs: Val, target: Val, acc: Val) -> Val {
     if xs.is_none() {
         reverse(acc)
     } else if (head(xs) == target) {
-        xa_be_wasm_scfg_push_rev(acc, tail(xs))
+        xa_obj_wasm_bs(acc, tail(xs))
     } else {
         xa_be_wasm_scfg_del(tail(xs), target, cons(head(xs), acc))
     }
@@ -529,16 +498,6 @@ fn xa_be_wasm_scfg_need_lbls(blks1: Val, succs1: Val, inlif: Val, i: Val, nr: Va
     }
 }
 
-/// Build a set of block indices that are the closing end of any loop in `lend`.
-// local
-fn xa_be_wasm_scfg_end_set(hs: Val, lend: Val, m: Val) -> Val {
-    if hs.is_none() {
-        m
-    } else {
-        xa_be_wasm_scfg_end_set(tail(hs), lend, map_put(m, lend.get(head(hs)), true))
-    }
-}
-
 /// True when `mid`'s terminator can be emitted cleanly inline inside `(if 64 ... end)` falling through to `join`.
 // local
 fn xa_be_wasm_scfg_inlif_tm_ok_p(tm: Val, bidx1: Val, mid: Val, join: Val) -> Val {
@@ -641,7 +600,7 @@ fn xa_be_wasm_scfg_inlif_scan(blks1: Val, bidx1: Val, preds1: Val, lend: Val, en
 // local
 fn xa_be_wasm_scfg_inlif_plan(blks1: Val, bidx1: Val, succs1: Val, lend: Val, nr: Val) -> Val {
     let preds1 = xa_be_wasm_scfg_preds_from_succs(0, nr, succs1, HashMap::new());
-    let ends = xa_be_wasm_scfg_end_set(map_keys(lend), lend, HashMap::new());
+    let ends = xa_obj_wasm_pp_aliased_srcs(map_keys(lend), lend, HashMap::new());
     xa_be_wasm_scfg_inlif_scan(blks1, bidx1, preds1, lend, ends, 0, nr, HashMap::new(), HashMap::new())
 }
 
@@ -729,9 +688,9 @@ fn xa_be_wasm_scfg_owner(t0: Val, hs: Val, lend: Val, best: Val) -> Val {
 // local
 fn xa_be_wasm_scfg_ins_desc(x: Val, xs: Val, acc: Val) -> Val {
     if xs.is_none() {
-        xa_be_wasm_scfg_push_rev(acc, vec![x])
+        xa_obj_wasm_bs(acc, vec![x])
     } else if (x > head(xs)) {
-        xa_be_wasm_scfg_push_rev(acc, cons(x, xs))
+        xa_obj_wasm_bs(acc, cons(x, xs))
     } else {
         xa_be_wasm_scfg_ins_desc(x, tail(xs), cons(head(xs), acc))
     }
@@ -792,7 +751,7 @@ pub fn xa_be_wasm_scfg_plan(blks: Val, nb: Val, has_hnd: Val) -> Val {
         let dr = xa_be_wasm_scfg_dfs(vec![cons(sym("enter"), 0)], succs0, HashMap::new(), HashMap::new(), None, None);
         let rpo = nth(0, dr);
         let nr = xa_list_len(rpo);
-        let rpos = xa_be_wasm_scfg_rpo_pos(rpo, 0, HashMap::new());
+        let rpos = xa_be_leaf_iv_rpo_pos(rpo, 0, HashMap::new());
         let rg = xa_be_wasm_scfg_rgraph(rpo, 0, rpos, succs0, HashMap::new(), HashMap::new());
         let idom = xa_be_wasm_scfg_idom_fix(nr, tail(rg), map_put(HashMap::new(), 0, 0));
         if (!(al_truthy(&(xa_be_wasm_scfg_red_p(nth(2, dr), rpos, idom))))) {
@@ -1057,7 +1016,7 @@ fn xa_be_wasm_mchk_aff_inst(ins: Val, aff: Val) -> Val {
     let dsts = xa_air_inst_dsts(ins);
     if (dsts.is_none() ||
         pairp(tail(dsts)) ||
-        (!al_truthy(&(xa_be_wasm_vlh_i64_ty_p(xa_air_v_dst_type(head(dsts))))))) {
+        (!al_truthy(&(xa_be_wasm_vlh_i64_ty_p(xa_air_v_param_type(head(dsts))))))) {
         aff
     } else {
         let dn = xa_air_v_dst_name(head(dsts)).to_string();
@@ -1153,7 +1112,7 @@ fn xa_be_wasm_mchk_access(ins: Val, valtbl: Val, aff: Val) -> Val {
         let bop = nth(0, rest);
         let off = (if pairp(tail(rest)) { nth(1, rest) } else { vec![sym("imm-i"), 0] });
         let d = head(xa_air_inst_dsts(ins));
-        let mty = (if ty.is_none() { xa_be_wasm_tyname(xa_air_v_dst_type(d)) } else { ty });
+        let mty = (if ty.is_none() { xa_be_wasm_tyname(xa_air_v_param_type(d)) } else { ty });
         if (al_eq(xa_air_v_op_tag(bop), sym("var")) &&
             al_eq(xa_air_v_op_tag(off), sym("imm-i")) &&
             (xa_air_v_op_arg1(off) >= -2147483648) &&
@@ -1189,7 +1148,7 @@ fn xa_be_wasm_mchk_access(ins: Val, valtbl: Val, aff: Val) -> Val {
         let sop = nth(2, rest);
         let off = (if (xa_list_len(rest) >= 4) { nth(3, rest) } else { vec![sym("imm-i"), 0] });
         let d = head(xa_air_inst_dsts(ins));
-        let mty = (if ty.is_none() { xa_be_wasm_tyname(xa_air_v_dst_type(d)) } else { ty });
+        let mty = (if ty.is_none() { xa_be_wasm_tyname(xa_air_v_param_type(d)) } else { ty });
         if (al_eq(xa_air_v_op_tag(bop), sym("var")) &&
             al_eq(xa_air_v_op_tag(iop), sym("var")) &&
             al_eq(xa_air_v_op_tag(sop), sym("imm-i")) &&
@@ -1671,8 +1630,7 @@ fn xa_be_wasm_lh_tgts_in_p(ts: Val, lh: Val, le: Val, bidx: Val) -> Val {
 }
 
 /// Find index of block parameter named `nm` in `ps`, or -1.
-// local
-fn xa_be_wasm_lh_param_idx(ps: Val, nm: Val, i: Val) -> Val {
+pub fn xa_be_wasm_lh_param_idx(ps: Val, nm: Val, i: Val) -> Val {
     if ps.is_none() {
         -1
     } else if (xa_air_v_dst_name(head(ps)).to_string() == nm) {
@@ -1683,8 +1641,7 @@ fn xa_be_wasm_lh_param_idx(ps: Val, nm: Val, i: Val) -> Val {
 }
 
 /// Find instruction defining `nm` in `insts`, or `nil`.
-// local
-fn xa_be_wasm_lh_find_def(insts: Val, ii: Val, n: Val, nm: Val) -> Val {
+pub fn xa_be_wasm_lh_find_def(insts: Val, ii: Val, n: Val, nm: Val) -> Val {
     if (ii >= n) {
         None
     } else {
@@ -1714,7 +1671,7 @@ fn xa_be_wasm_lh_sar3_inst(ins: Val, aff: Val, sar3: Val) -> Val {
         let args = xa_air_inst_args(ins);
         if (!(pairp(ds) &&
             tail(ds).is_none() &&
-            al_truthy(&(xa_be_wasm_vlh_i64_ty_p(xa_air_v_dst_type(head(ds))))) &&
+            al_truthy(&(xa_be_wasm_vlh_i64_ty_p(xa_air_v_param_type(head(ds))))) &&
             pairp(args) &&
             pairp(tail(args)))) {
             sar3
@@ -1798,8 +1755,7 @@ fn xa_be_wasm_lh_chk_edge(args: Val, iv_pi: Val, iv_nm: Val, hps: Val, aff: Val,
 }
 
 /// Keep only header params in `inv-map` whose incoming back-edge arg is that exact same param var.
-// local
-fn xa_be_wasm_lh_keep_inv(hps: Val, args: Val, inv_map: Val) -> Val {
+pub fn xa_be_wasm_lh_keep_inv(hps: Val, args: Val, inv_map: Val) -> Val {
     if (hps.is_none() || args.is_none()) {
         inv_map
     } else {
@@ -2020,7 +1976,7 @@ pub fn xa_be_wasm_lh_collect_insts(insts: Val, ii: Val, n: Val, bi: Val, is_body
             let off = (if ((op == "l.loadx") && (rn >= 4)) { nth(3, rest) } else { (if ((op == "l.storex") && (rn >= 5)) { nth(3, rest) } else { vec![sym("imm-i"), 0] }) });
             let mty = if ty.is_none() {
                 if (op == "l.loadx") {
-                    xa_be_wasm_tyname(xa_air_v_dst_type(head(xa_air_inst_dsts(ins))))
+                    xa_be_wasm_tyname(xa_air_v_param_type(head(xa_air_inst_dsts(ins))))
                 } else {
                     xa_be_wasm_tyname(xa_air_v_op_type(nth(al_wrap((rn - 1)), rest), valtbl))
                 }
@@ -2068,15 +2024,6 @@ pub fn xa_be_wasm_lh_collect_insts(insts: Val, ii: Val, n: Val, bi: Val, is_body
                 }
             }
         }
-    }
-}
-
-/// Mark all instruction keys in `ks` in `skip`.
-pub fn xa_be_wasm_lh_mark_skip(ks: Val, skip: Val) -> Val {
-    if ks.is_none() {
-        skip
-    } else {
-        xa_be_wasm_lh_mark_skip(tail(ks), map_put(skip, head(ks), true))
     }
 }
 
@@ -2132,7 +2079,8 @@ fn xa_be_wasm_lh_one_loop(blks: Val, lh: Val, le: Val, all_hs: Val, bidx: Val, n
                 let hps = xa_air_blk_params(hb);
                 let iv_nm = (if ((!iv_ap.is_none()) && (tail(iv_ap) == 0)) { head(iv_ap) } else { None });
                 let iv_pi = (if iv_nm.is_none() { -1 } else { xa_be_wasm_lh_param_idx(hps, iv_nm, 0) });
-                if ((iv_pi < 0) || (!(al_truthy(&(xa_be_wasm_vlh_i64_ty_p(xa_air_v_dst_type(nth(iv_pi, hps)))))))) {
+                if ((iv_pi < 0) ||
+                    (!(al_truthy(&(xa_be_wasm_vlh_i64_ty_p(xa_air_v_param_type(nth(iv_pi, hps)))))))) {
                     unch
                 } else {
                     let sc = xa_be_wasm_lh_scan_blks(blks, lh, lh, le, bidx, ng, HashMap::new(), None, None, None, 0);
@@ -2260,8 +2208,7 @@ fn xa_be_wasm_lh_all_loops(hs: Val, all_hs: Val, blks: Val, lend: Val, bidx: Val
 }
 
 /// Map block name strings to block indices `0..nb-1`.
-// local
-fn xa_be_wasm_lh_bidx(blks: Val, bi: Val, nb: Val, m: Val) -> Val {
+pub fn xa_be_wasm_lh_bidx(blks: Val, bi: Val, nb: Val, m: Val) -> Val {
     if (bi >= nb) {
         m
     } else {
@@ -2648,7 +2595,7 @@ pub fn xa_be_wasm_emit_load_opt(ins: Val, bi: Val, ii: Val, fx: Val, mc: Val, ac
     let d = head(xa_air_inst_dsts(ins));
     let dn = xa_air_v_dst_name(d);
     let sk = xa_be_wasm_slot_of(dn, fx);
-    let mty = (if ty.is_none() { xa_be_wasm_tyname(xa_air_v_dst_type(d)) } else { ty });
+    let mty = (if ty.is_none() { xa_be_wasm_tyname(xa_air_v_param_type(d)) } else { ty });
     let off = (if pairp(tail(rest)) { nth(1, rest) } else { vec![sym("imm-i"), 0] });
     let key = al_wrap((al_wrap((bi * 4294967296)) + ii));
     let skip = fx.get("mchk-skip");
@@ -2728,7 +2675,7 @@ pub fn xa_be_wasm_emit_loadx_opt(ins: Val, bi: Val, ii: Val, fx: Val, mc: Val, a
     let d = head(xa_air_inst_dsts(ins));
     let dn = xa_air_v_dst_name(d);
     let sk = xa_be_wasm_slot_of(dn, fx);
-    let mty = (if ty.is_none() { xa_be_wasm_tyname(xa_air_v_dst_type(d)) } else { ty });
+    let mty = (if ty.is_none() { xa_be_wasm_tyname(xa_air_v_param_type(d)) } else { ty });
     let off = (if (xa_list_len(rest) >= 4) { nth(3, rest) } else { vec![sym("imm-i"), 0] });
     let key = al_wrap((al_wrap((bi * 4294967296)) + ii));
     let skip = fx.get("mchk-skip");
@@ -2941,7 +2888,7 @@ fn xa_be_wasm_q_need_loop(stk: Val, mx: Val) -> Val {
         } else if (pairp(qv) && al_eq(head(qv), sym("__xa_map_lit"))) {
             xa_be_wasm_q_need_loop(cons(cons(al_wrap((d + 1)), tail(qv)), rem), mx1)
         } else if pairp(qv) {
-            let sp = xa_qpair_split(qv, None);
+            let sp = xa_be_a64_q_list_split(qv, None);
             xa_be_wasm_q_need_loop(cons(cons(d, tail(sp)), xa_be_wasm_q_need_list(head(sp), d, rem)), mx1)
         } else {
             xa_be_wasm_q_need_loop(rem, mx1)
@@ -3047,8 +2994,7 @@ fn xa_be_wasm_qs_enc_atom(x: Val, st: Val) -> Val {
 }
 
 /// Append packed 8-byte little-endian `[car-w LE32][cdr-w LE32]` onto reversed chunk list `acc`.
-// local
-fn xa_be_wasm_qs_push_cell(car_w: Val, cdr_w: Val, acc: Val) -> Val {
+pub fn xa_be_wasm_qs_push_cell(car_w: Val, cdr_w: Val, acc: Val) -> Val {
     if (cdr_w < 268435456) {
         cons(bytes_u64((car_w | al_wrap((cdr_w << 32)))), acc)
     } else {
@@ -3120,8 +3066,7 @@ fn xa_be_wasm_qs_images_loop(sq: Val, roots_rev: Val, st: Val) -> Val {
 }
 
 /// Prepend wide-fixnum 8-byte slots onto reversed data accumulator `acc`.
-// local
-fn xa_be_wasm_qs_wide_items(ws: Val, acc: Val) -> Val {
+pub fn xa_be_wasm_qs_wide_items(ws: Val, acc: Val) -> Val {
     if ws.is_none() {
         acc
     } else {
@@ -3142,8 +3087,7 @@ fn xa_be_wasm_qs_f64_items(fs: Val, acc: Val) -> Val {
 }
 
 /// Prepend `(root-byte-off+1, &xq_<qid>)` quad pairs onto reversed data accumulator `acc`.
-// local
-fn xa_be_wasm_qs_root_items(roots: Val, mod_: Val, acc: Val) -> Val {
+pub fn xa_be_wasm_qs_root_items(roots: Val, mod_: Val, acc: Val) -> Val {
     if roots.is_none() {
         acc
     } else {
@@ -3162,7 +3106,7 @@ pub fn xa_be_wasm_qs_build(lquos: Val, mc: Val) -> Val {
     if sq.is_none() {
         vec![lquos, None, None, 0, 0, mc]
     } else {
-        let sqm = xa_be_wasm_qs_qid_map(sq, HashMap::new());
+        let sqm = xa_air_opt_sb_add_ps(sq, HashMap::new());
         let equos = xa_qs_eager_quos(lquos, sqm, None);
         let st0 = vec![
             mc.get("cmod"),
@@ -3202,16 +3146,6 @@ pub fn xa_be_wasm_qs_build(lquos: Val, mc: Val) -> Val {
             cons(vec![48, packed], __th_9)
         };
         vec![equos, qbss, qdata, ncells, nroots, map_put(mc, "cmod", mod_)]
-    }
-}
-
-/// Build QID lookup map for static quote entries `sq`.
-// local
-fn xa_be_wasm_qs_qid_map(sq: Val, m: Val) -> Val {
-    if sq.is_none() {
-        m
-    } else {
-        xa_be_wasm_qs_qid_map(tail(sq), map_put(m, head(head(sq)), true))
     }
 }
 
@@ -3497,7 +3431,7 @@ fn xa_be_wasm_preintern_op(op: Val, boxed: Val, dm: Val, rt_p: Val, mc: Val) -> 
     if (al_eq(tag, sym("imm-i")) && al_truthy(&(boxed)) && (!al_truthy(&(xa_be_a64_fixnum_fits(a1))))) {
         tail(xa_be_wasm_int_val(a1, mc, None))
     } else if (al_eq(tag, sym("imm-f")) && al_truthy(&(boxed))) {
-        tail(xa_be_wasm_static_f64_box(xa_be_wasm_fbits(a1), mc, None))
+        tail(xa_be_wasm_static_f64_box(xa_be_a64_imm_f_bits(a1), mc, None))
     } else if al_eq(tag, sym("imm-sym")) {
         tail(xa_be_wasm_sym_const(a1.to_string(), mc, None))
     } else if al_eq(tag, sym("imm-str")) {
@@ -3943,16 +3877,6 @@ pub fn xa_be_wasm_peep_opt(body: Val, np: Val) -> Val {
     xa_be_wasm_peep_dead_blocks(b2)
 }
 
-/// Map local index `idx + k` -> valtype from declared local type list `locals`.
-// local
-fn xa_be_wasm_clr_lvt_map(locals: Val, idx: Val, m: Val) -> Val {
-    if locals.is_none() {
-        m
-    } else {
-        xa_be_wasm_clr_lvt_map(tail(locals), al_wrap((idx + 1)), map_put(m, idx, head(locals)))
-    }
-}
-
 /// Intersect keys `ks` of definite-assignment map `m1` against `m2` into `acc`.
 // local
 fn xa_be_wasm_clr_inter_loop(ks: Val, m1: Val, m2: Val, acc: Val) -> Val {
@@ -4139,20 +4063,6 @@ fn xa_be_wasm_clr_scan(xs: Val, np: Val, pos: Val, stk: Val, cdef: Val, cdead: V
     }
 }
 
-/// Extend interval end `e` past every loop `(ls . le)` that the live range enters from before `ls`.
-// local
-fn xa_be_wasm_clr_ext_loops(loops: Val, s: Val, e: Val) -> Val {
-    if loops.is_none() {
-        e
-    } else {
-        let lp = head(loops);
-        let ls = head(lp);
-        let le = tail(lp);
-        let e2 = (if ((s < ls) && (e >= ls) && (le > e)) { le } else { e });
-        xa_be_wasm_clr_ext_loops(tail(loops), s, e2)
-    }
-}
-
 /// Group exact definite-assignment `(sort-key . (s v e))` live intervals by valtype.
 // local
 fn xa_be_wasm_clr_group_ivs(ks: Val, linfo: Val, loops: Val, lvt: Val, by_vt: Val) -> Val {
@@ -4166,7 +4076,7 @@ fn xa_be_wasm_clr_group_ivs(ks: Val, linfo: Val, loops: Val, lvt: Val, by_vt: Va
             xa_be_wasm_clr_group_ivs(tail(ks), linfo, loops, lvt, by_vt)
         } else {
             let s = (if al_truthy(&(nth(2, info))) { -1 } else { nth(0, info) });
-            let e = xa_be_wasm_clr_ext_loops(loops, s, nth(1, info));
+            let e = xa_be_wasm_clr_ext_loops2(loops, s, nth(1, info));
             let key = al_wrap((al_wrap((al_wrap((s + 1)) * 1048576)) + v));
             let cur = by_vt.get(vt);
             xa_be_wasm_clr_group_ivs(tail(ks), linfo, loops, lvt, map_put(by_vt, vt, cons(cons(key, vec![s, v, e]), cur)))
@@ -4196,7 +4106,7 @@ fn xa_be_wasm_color_locals_map(body_rev: Val, np: Val, pvts: Val, locals: Val) -
     if (locals.is_none() || (tail(locals).is_none() && pvts.is_none())) {
         cons(body_rev, None)
     } else {
-        let lvt = xa_be_wasm_clr_lvt_map(locals, np, HashMap::new());
+        let lvt = xa_be_wasm_nm_map(locals, np, HashMap::new());
         let sc = xa_be_wasm_clr_scan(reverse(body_rev), np, 0, vec![vec![0, -1, HashMap::new(), None, sym("top"), sym("top"), None]], HashMap::new(), None, None, HashMap::new());
         let linfo = tail(sc);
         if ((linfo.len() == 0) || ((linfo.len() <= 1) && pvts.is_none())) {
@@ -4334,7 +4244,7 @@ pub fn xa_be_wasm_finish_funcs_live_par(recs: Val, idx: Val, thunk_base: Val, li
     let trap_fn = xa_be_wasm_fidx("rt_wasm_oob_trap", mc2);
     let nw = xa_be_wasm_choose_workers(live_cnt, mc2);
     let live_pairs = if ((live_cnt < 16) || (nw <= 1)) {
-        xa_be_wasm_finish_loop(xa_be_wasm_strip_weights(witems, None), amap, thunks, trap_fn, stub_m, None)
+        xa_be_wasm_finish_loop(xa_air_opt_par_strip_idx(witems, None), amap, thunks, trap_fn, stub_m, None)
     } else {
         {
             let buckets = xa_air_opt_par_lpt_buckets(witems, nw);
@@ -4344,15 +4254,5 @@ pub fn xa_be_wasm_finish_funcs_live_par(recs: Val, idx: Val, thunk_base: Val, li
         }
     };
     vec![xa_be_wasm_finish_assemble(0, total, live_pairs, None), mc2, names]
-}
-
-/// Strip `(weight . item)` wrappers from `witems` while preserving sequential order.
-// local
-fn xa_be_wasm_strip_weights(witems: Val, acc: Val) -> Val {
-    if witems.is_none() {
-        reverse(acc)
-    } else {
-        xa_be_wasm_strip_weights(tail(witems), cons(tail(head(witems)), acc))
-    }
 }
 

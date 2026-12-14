@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 235 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 234 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -898,7 +898,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
             al_equal(xa_air_v_dst_name(al_head(ds)), w),
             [&]() -> AlVal {
               return al_and(
-                al_equal(al_str(xa_air_v_dst_type(al_head(ds))), "i64"),
+                al_equal(al_str(xa_air_v_param_type(al_head(ds))), "i64"),
                 [&]() -> AlVal {
                   return al_and(
                     al_is_pair(args),
@@ -1308,7 +1308,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     al_is_pair(ds),
     [&]() -> AlVal {
       return al_and(
-        al_equal(al_str(xa_air_v_dst_type(al_head(ds))), "i64"),
+        al_equal(al_str(xa_air_v_param_type(al_head(ds))), "i64"),
         [&]() -> AlVal {
           return [&]() -> AlVal {
             if (al_truthy(xa_air_l_r1w_eq2(op, "l.mul", "l.mul.ovf"))) {
@@ -5990,16 +5990,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// Build `(name -> t)` set of callers already present in site list `sl`.
-// !unique: m: !map, -> !map
-[[nodiscard]] AlMap xa_air_wproof_sl_keys(auto sl, AlMap m) {
-  if (al_is_null(sl)) {
-    return m;
-  } else {
-    return xa_air_wproof_sl_keys(al_tail(sl), al_put(m, al_head(al_head(sl)), true));
-  }
-}
-
 /// Distribute `fns` across `nw` load-balanced buckets weighted by block count using uniquely owned `!i64-vec` / `!vec`;
 /// `i < nw` scans for the lightest bucket `bi` with weight `bv`, `i = nw` assigns `(car fns)` to `bi` and advances.
 // local
@@ -6171,7 +6161,14 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   if (al_len(tsh) == int64_t{0}) {
     return sl;
   } else {
-    return xa_air_wproof_sl_add_sh_loop(fns, fm, nm, tsh, xa_air_wproof_sl_keys(sl, {}), sl);
+    return xa_air_wproof_sl_add_sh_loop(
+      fns,
+      fm,
+      nm,
+      tsh,
+      xa_air_l_seed_param_used(sl, AlMap{}),
+      sl
+    );
   }
 }
 
@@ -6684,7 +6681,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 }
 
 /// Build canonical upper-bound key for `(l.ult x L)` when `L < 2^56` is guaranteed (`len-m` var or small const).
-// local
 [[nodiscard]] AlVal xa_air_r2_ult_key(auto lim, auto len_m) {
   if (al_eq(xa_air_v_op_tag(lim), al_sym("var")) && al_has(len_m, xa_air_v_op_arg1(lim))) {
     return al_cat("v:", xa_air_v_op_arg1(lim));
@@ -6994,7 +6990,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     const auto ds = xa_air_inst_dsts(ins);
     const auto as = xa_air_inst_args(ins);
     const auto one = (al_is_pair(ds) && al_is_null(al_tail(ds)));
-    const auto dty = al_if(al_truthy(one), [&]() { return al_str(xa_air_v_dst_type(al_head(ds))); }, [&]() { return ""; });
+    const auto dty = al_if(al_truthy(one), [&]() { return al_str(xa_air_v_param_type(al_head(ds))); }, [&]() { return ""; });
     const auto ev = al_if((al_truthy(one) && al_equal(dty, "b1")), [&]() { return xa_air_r2_eval_cmp(op, as, rm, um, wm, len_m, def_m); }, [&]() { return int64_t{-1}; });
     if (ev >= int64_t{0}) {
       const auto nins = xa_air_mk_inst(
@@ -7271,7 +7267,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     const auto ins = al_vec_ref(insts, i);
     const auto as = xa_air_inst_args(ins);
     const auto ds = xa_air_inst_dsts(ins);
-    const auto dty = al_if((al_is_pair(ds) && al_is_null(al_tail(ds))), [&]() { return al_str(xa_air_v_dst_type(al_head(ds))); }, [&]() { return ""; });
+    const auto dty = al_if((al_is_pair(ds) && al_is_null(al_tail(ds))), [&]() { return al_str(xa_air_v_param_type(al_head(ds))); }, [&]() { return ""; });
     if (al_equal(al_str(xa_air_inst_op(ins)), "l.trunc") &&
       (xa_list_len(as) == int64_t{2}) &&
       al_is_null(xa_air_inst_facts(ins)) &&

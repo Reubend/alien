@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 231 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 228 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -360,11 +360,6 @@ function xaAirLCmodStructGuardNonopt(varSym, pt, cmod) {
   }
 }
 
-/** True for a normalized union type `(cons 'or members)`: a value satisfying any member satisfies the union. */
-function xaAirLTyOrP(pt) {
-  return (pairp(pt) && al_eq(head(pt), sym("or")));
-}
-
 /** True for a normalized nullable type `(cons 'opt inner)`. */
 function xaAirLTyOptP(pt) {
   return (pairp(pt) && al_eq(head(pt), sym("opt")));
@@ -395,7 +390,7 @@ function xaAirLTyOptInner(pt) {
 function xaAirLTyFlattenLoop(stk, nullable, acc) {
   if ((stk === null)) {
     return cons(nullable, reverse(acc));
-  } else if (al_truthy(xaAirLTyOrP(head(stk)))) {
+  } else if (al_truthy(xaAirLGkOrP(head(stk)))) {
     const ms = tail(head(stk));
     if (al_truthy(xaAirProperListP(ms))) {
       return xaAirLTyFlattenLoop(xaAppendFast(ms, tail(stk)), nullable, acc);
@@ -477,7 +472,7 @@ function xaAirLCmodStrGuardExpr(varSym, pt, cmod) {
 function xaAirLCmodStructGuardExpr(varSym, pt, cmod) {
   if (stringp(pt)) {
     return xaAirLCmodStrGuardExpr(varSym, pt, cmod);
-  } else if ((al_truthy(xaAirLTyOrP(pt)) || al_truthy(xaAirLTyOptP(pt)))) {
+  } else if ((al_truthy(xaAirLGkOrP(pt)) || al_truthy(xaAirLTyOptP(pt)))) {
     const fl = xaAirLTyFlatten(pt);
     const gs = xaAirLCmodOrGuardLoop(varSym, tail(fl), cmod, null);
     if ((gs === null)) {
@@ -866,7 +861,7 @@ function xaAirLCmodOrRetGuardLoop(ms, cmod, acc) {
  * `(or ...)` union, or `(opt ...)` nullable return type.
  */
 function xaAirLCmodStructRetGuard(pt, cmod) {
-  if ((al_truthy(xaAirLTyOrP(pt)) || al_truthy(xaAirLTyOptP(pt)))) {
+  if ((al_truthy(xaAirLGkOrP(pt)) || al_truthy(xaAirLTyOptP(pt)))) {
     const fl = xaAirLTyFlatten(pt);
     const ds = xaAirLCmodOrRetGuardLoop(tail(fl), cmod, null);
     if ((ds === null)) {
@@ -910,7 +905,7 @@ function xaAirLCmodGuardRetType(fname, rtype, cmod) {
     return "map";
   } else if ((stringp(rtype) && (al_len(rtype) >= 8n) && al_equal(al_sub(rtype, 0n, 8n), "opt:rec:"))) {
     return "opt:map";
-  } else if ((al_truthy(xaAirLTyOrP(rtype)) ||
+  } else if ((al_truthy(xaAirLGkOrP(rtype)) ||
     al_truthy(xaAirLTyOptP(rtype)) ||
     (stringp(rtype) && (al_len(rtype) >= 5n) && al_equal(al_sub(rtype, 0n, 4n), "opt:")))) {
     const fl = xaAirLTyFlatten(rtype);
@@ -949,7 +944,7 @@ function xaAirLCmodBuildDef(fname, frec, cmod, ftypes, fncaps, tfn) {
     const params0 = (al_truthy(renameP) ? xaAirLCmodGuardFreshParams(oparams0, 0n, null) : oparams0);
     const body1 = (
       al_truthy(renameP)
-        ? [cons(sym("let"), cons(xaTraceParamBnds(oparams0, params0, null), obody1))]
+        ? [cons(sym("let"), cons(xaAirLApBinds(oparams0, params0, null), obody1))]
         : obody1
     );
     const tracedP = ((!(tfn === null)) ? xaTraceMatchesP(tfn, fname) : null);
@@ -995,7 +990,7 @@ function xaAirLCmodBuildDef(fname, frec, cmod, ftypes, fncaps, tfn) {
         const pinfo = xaAirLFinalizeParamsLoop(head(tail(pr)), tail(tail(pr)), 0n, null, null, null);
         const rsymStr = ((!(sguard === null)) ? null : ((al_equal(rtype, 1n) && al_truthy(xaAirLCmodRawI64RefP(fname, obody1, cmod))) ? null : (((al_equal(rtype, 0n) ||
             al_equal(rtype, "bool") ||
-            al_truthy(xaAirLTyOrP(rtype)) ||
+            al_truthy(xaAirLGkOrP(rtype)) ||
             al_truthy(xaAirLTyOptP(rtype))) &&
           al_equal(xaCmodDeclaredRetcnt(fname, cmod), 1n)) ? "any" : xaAirLCmodTypeSymName(rtype, null))));
         const hasRet = (al_bool((!(sguard === null))) || al_bool((!(rsymStr === null))));
@@ -1985,15 +1980,6 @@ function xaAirLCwTake(vs, n, acc) {
   }
 }
 
-/** Drop `n` kinds from the kind stack. */
-function xaAirLCwDrop(vs, n) {
-  if (((n <= 0n) || (vs === null))) {
-    return vs;
-  } else {
-    return xaAirLCwDrop(tail(vs), al_wrap((n - 1n)));
-  }
-}
-
 /** Pop `n` kinds and push their join. */
 function xaAirLCwPopJoin(vs, n, acc) {
   if (((n <= 0n) || (vs === null))) {
@@ -2262,7 +2248,7 @@ function xaAirLCwThread(steps, env, ks, vs, ctx) {
   } else {
     const step = head(steps);
     if ((pairp(step) && (!al_truthy(xaAirProperListP(step))))) {
-      return xaAirLCwRun(ks, cons(sym("none"), xaAirLCwDrop(vs, 1n)), ctx);
+      return xaAirLCwRun(ks, cons(sym("none"), xaObjBssDrop(vs, 1n)), ctx);
     } else {
       const hd = (pairp(step) ? head(step) : step);
       const eargs = (pairp(step) ? tail(step) : null);
@@ -2653,7 +2639,7 @@ function xaAirLCwRun(ks, vs, ctx) {
       return xaAirLCwRun(rem, cons(xaAirLCwNonnil(head(vs)), tail(vs)), ctx);
     } else if (al_eq(tag, sym("popn"))) {
       const d = tail(fr);
-      return xaAirLCwRun(rem, cons(head(tail(d)), xaAirLCwDrop(vs, head(d))), ctx);
+      return xaAirLCwRun(rem, cons(head(tail(d)), xaObjBssDrop(vs, head(d))), ctx);
     } else if (al_eq(tag, sym("join"))) {
       const pr = xaAirLCwPopJoin(vs, head(tail(fr)), sym("bot"));
       return xaAirLCwRun(rem, cons(head(pr), tail(pr)), ctx);
@@ -2666,7 +2652,7 @@ function xaAirLCwRun(ks, vs, ctx) {
         return xaAirLCwRun(rem, cons(xaAirLCwBiKind(bn, n, xaAirLCwK1All(head(pr), null)), tail(pr)), ctx);
       } else {
         const mk = xaAirLCwBiMemo(bn, ctx);
-        return xaAirLCwRun(rem, cons(head(mk), xaAirLCwDrop(vs, n)), tail(mk));
+        return xaAirLCwRun(rem, cons(head(mk), xaObjBssDrop(vs, n)), tail(mk));
       }
     } else if (al_eq(tag, sym("bit"))) {
       if (al_truthy(xaAirLCwBiDepP(nth(1n, fr)))) {
@@ -2674,11 +2660,11 @@ function xaAirLCwRun(ks, vs, ctx) {
         const prev = (pairp(tail(pr)) ? head(tail(pr)) : sym("none"));
         return xaAirLCwRun(rem, cons(
           xaAirLCwBiKind(nth(1n, fr), nth(2n, fr), xaAirLCwK1All(xaAppendFast(head(pr), [prev]), null)),
-          xaAirLCwDrop(tail(pr), 1n)
+          xaObjBssDrop(tail(pr), 1n)
         ), ctx);
       } else {
         const mk = xaAirLCwBiMemo(nth(1n, fr), ctx);
-        return xaAirLCwRun(rem, cons(head(mk), xaAirLCwDrop(vs, nth(2n, fr))), tail(mk));
+        return xaAirLCwRun(rem, cons(head(mk), xaObjBssDrop(vs, nth(2n, fr))), tail(mk));
       }
     } else if (al_eq(tag, sym("call"))) {
       const d = tail(fr);
@@ -2689,7 +2675,7 @@ function xaAirLCwRun(ks, vs, ctx) {
     } else if (al_eq(tag, sym("callt"))) {
       const pr = xaAirLCwTake(vs, al_wrap((nth(2n, fr) - 1n)), null);
       const prev = (pairp(tail(pr)) ? head(tail(pr)) : sym("none"));
-      return xaAirLCwRun(rem, cons(xaAirLCwRetKind(nth(1n, fr), ctx), xaAirLCwDrop(tail(pr), 1n)), xaAirLCwNoteCall(nth(1n, fr), xaAirLCwRecord(nth(1n, fr), xaAppendFast(head(pr), [prev]), ctx)));
+      return xaAirLCwRun(rem, cons(xaAirLCwRetKind(nth(1n, fr), ctx), xaObjBssDrop(tail(pr), 1n)), xaAirLCwNoteCall(nth(1n, fr), xaAirLCwRecord(nth(1n, fr), xaAppendFast(head(pr), [prev]), ctx)));
     } else if (al_eq(tag, sym("values"))) {
       const pr = xaAirLCwTake(vs, nth(1n, fr), null);
       return xaAirLCwRun(rem, cons(cons(sym("mv"), xaAirLCwK1All(head(pr), null)), tail(pr)), ctx);
@@ -2699,7 +2685,7 @@ function xaAirLCwRun(ks, vs, ctx) {
       return xaAirLCwRun(rem, cons(
         (al_eq(obj, sym("bot")) ? sym("bot") : ((!(numberp(idx) && (!f64p(idx)) && al_truthy(xaAirLFixnumFits(idx)) && (idx >= 1n))) ? sym("none") : ((al_equal(obj, "raw-f64-struct") ||
           (al_truthy(xaAirLCwStP(obj)) && al_equal(xaAirLCwStBase(obj), "raw-f64-struct"))) ? "f64" : sym("none")))),
-        xaAirLCwDrop(vs, 2n)
+        xaObjBssDrop(vs, 2n)
       ), ctx);
     } else if (al_eq(tag, sym("letb"))) {
       const names = nth(1n, fr);
@@ -2788,7 +2774,7 @@ function xaAirLCwStripDefs(defs, acc) {
   if ((defs === null)) {
     return reverse(acc);
   } else {
-    return xaAirLCwStripDefs(tail(defs), cons(xaDwsDefKeep(head(defs), xaAirLCwFirstN(head(defs), 12n, null)), acc));
+    return xaAirLCwStripDefs(tail(defs), cons(xaDwsDefKeep(head(defs), xaAirLSymcaseTake(head(defs), 12n, null)), acc));
   }
 }
 
@@ -3278,15 +3264,6 @@ function xaAirLCwRetProvenP(rg, rc, bk) {
   );
 }
 
-/** First `n` elements of a list. */
-function xaAirLCwFirstN(xs, n, acc) {
-  if (((xs === null) || (n <= 0n))) {
-    return reverse(acc);
-  } else {
-    return xaAirLCwFirstN(tail(xs), al_wrap((n - 1n)), cons(head(xs), acc));
-  }
-}
-
 /** Append extra `kst` entries onto a 10..12-element def tail `(fbip-pn [kst])`. */
 function xaAirLCwAppendKst(tail_2, extra) {
   if ((extra === null)) {
@@ -3316,7 +3293,7 @@ function xaAirLCwRewriteDefs(defs, ctx, bks, cmod, tfn, acc) {
         : null
     );
     const pf = (al_truthy(live) ? xaSbGetVal(nm, al_vec_ref(ctx, 2n)) : null);
-    const d12 = xaAirLCwFirstN(d, 12n, null);
+    const d12 = xaAirLSymcaseTake(d, 12n, null);
     const rgElide = (
       (nth(5n, d) === null)
         ? (

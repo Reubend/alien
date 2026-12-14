@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 180 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 179 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1556,7 +1556,7 @@ func xaBeX64OpShl3P(op any, airFn any) any {
 				pairp(dds) &&
 				(alTail(dds) == nil) &&
 				alEqual(xaAirVDstName(alHead(dds)), xaAirVOpArg1(op)) &&
-				alEqual(alStr(xaAirVDstType(alHead(dds))), "i64") &&
+				alEqual(alStr(xaAirVParamType(alHead(dds))), "i64") &&
 				pairp(a) &&
 				pairp(alTail(a)) &&
 				alEq(xaAirVOpTag(nth(1, a)), alSym("imm-i")) &&
@@ -3549,7 +3549,7 @@ func xaBeX64MirVTieIdx(opstr any, rawArgs any, dsts any) any {
 		if (pairp(rawArgs) &&
 			alEq(xaAirVOpTag(alHead(rawArgs)), alSym("var")) &&
 			pairp(dsts) &&
-			(xaAirTypeBytes(xaAirVDstType(alHead(dsts))) <= 16)) {
+			(xaAirTypeBytes(xaAirVParamType(alHead(dsts))) <= 16)) {
 			return 0
 		} else {
 			return nil
@@ -4006,8 +4006,8 @@ func xaBeX64MirTryMulMulh(ins0 any, op0 any, ins1 any, vmap any) any {
 			(alTail(d0s) == nil) &&
 			pairp(d1s) &&
 			(alTail(d1s) == nil) &&
-			alTruthy(xaBeX64W64P(alStr(xaAirVDstType(alHead(d0s))))) &&
-			alTruthy(xaBeX64W64P(alStr(xaAirVDstType(alHead(d1s))))))) {
+			alTruthy(xaBeX64W64P(alStr(xaAirVParamType(alHead(d0s))))) &&
+			alTruthy(xaBeX64W64P(alStr(xaAirVParamType(alHead(d1s))))))) {
 			return nil
 		} else {
 			a0s := xaAirInstArgs(ins0)
@@ -4439,15 +4439,6 @@ func xaBeX64FpxFeature(label any) any {
 	}
 }
 
-// Recover the SSA name of an operand, without mistaking a symbolic immediate for a use.
-func xaBeX64FpxVar(op any) any {
-	if alEq(xaAirVOpTag(op), alSym("var")) {
-		return xaAirVOpArg1(op)
-	} else {
-		return nil
-	}
-}
-
 // Index the two permitted intermediates in separate passes, allowing shared casts and loads after CSE.
 // local
 func xaBeX64FpxChain(ins any, phase any, addrs any, acc any) any {
@@ -4460,14 +4451,14 @@ func xaBeX64FpxChain(ins any, phase any, addrs any, acc any) any {
 		if (phase == 0) {
 			if (alTruthy(one) &&
 				alEqual(op, "l.sym.addr") &&
-				alEqual(xaAirVDstType(d), "i64") &&
+				alEqual(xaAirVParamType(d), "i64") &&
 				alEq(xaAirVOpTag(alHead(args)), alSym("imm-sym"))) {
 				return xaBeX64FpxFeature(xaAirVOpArg1(alHead(args)))
 			} else {
 				return nil
 			}
-		} else if (alTruthy(one) && alEqual(op, "l.i64.to.ptr") && alEqual(xaAirVDstType(d), "ptr")) {
-			return xaSbGetVal(xaBeX64FpxVar(alHead(args)), addrs)
+		} else if (alTruthy(one) && alEqual(op, "l.i64.to.ptr") && alEqual(xaAirVParamType(d), "ptr")) {
+			return xaSbGetVal(xaAirPwfVar(alHead(args)), addrs)
 		} else {
 			return nil
 		}
@@ -4544,7 +4535,7 @@ func xaBeX64FpxFoldInst(ins any, addrs any, casts any) any {
 	dn := func() any { if pairp(ds) { return xaAirVDstName(alHead(ds)) }; return nil }()
 	addr := alAnd(dn, func() any { return xaSbGetVal(dn, addrs) })
 	cast := alAnd(dn, func() any { return xaSbGetVal(dn, casts) })
-	base := xaBeX64FpxVar(nth(1, a))
+	base := xaAirPwfVar(nth(1, a))
 	load := alAnd(
 		alEqual(op, "l.load"),
 		func() any {
@@ -4563,7 +4554,12 @@ func xaBeX64FpxFoldInst(ins any, addrs any, casts any) any {
 											return alAnd(
 												(alTail(ds) == nil),
 												func() any {
-													return alAnd(alEqual(xaAirVDstType(alHead(ds)), "i64"), func() any { return xaSbGetVal(base, casts) })
+													return alAnd(
+														alEqual(xaAirVParamType(alHead(ds)), "i64"),
+														func() any {
+															return xaSbGetVal(base, casts)
+														},
+													)
 												},
 											)
 										},
@@ -4583,7 +4579,7 @@ func xaBeX64FpxFoldInst(ins any, addrs any, casts any) any {
 				xaAirVInstVars(ins),
 				func() any {
 					if alTruthy(cast) {
-						return xaBeX64FpxVar(alHead(a))
+						return xaAirPwfVar(alHead(a))
 					} else if alTruthy(load) {
 						return base
 					} else {
@@ -4689,7 +4685,7 @@ func xaBeX64FpxWidth(ins any) any {
 	if (!(alEqual(xaAirInstOp(ins), "v.fma"))) {
 		return 0
 	} else {
-		ty := xaAirVDstType(alHead(xaAirInstDsts(ins)))
+		ty := xaAirVParamType(alHead(xaAirInstDsts(ins)))
 		if (alTruthy(xaAirVVecTypeP(ty)) && alTruthy(xaAirVFloatTypeP(nth(1, ty)))) {
 			return alWrap((func() any { if alEqual(alStr(nth(1, ty)), "f32") { return 4 }; return 8 }() * nth(2, ty)))
 		} else {
@@ -4740,7 +4736,7 @@ func xaBeX64FpxScratch(ins any, ds any, ptr any, raw any, ret any, nm any) any {
 			return 32
 		}
 	}()
-	ty := xaAirVDstType(alHead(ds))
+	ty := xaAirVParamType(alHead(ds))
 	stype := func() any {
 		if alTruthy(f) {
 			return ty
@@ -4984,10 +4980,10 @@ func xaBeX64TryAddcAdc(insts any, i any, n any, ctx any, st any) any {
 				(alTail(d2s) == nil) &&
 				pairp(d3s) &&
 				(alTail(d3s) == nil) &&
-				alEqual(alStr(xaAirVDstType(nth(0, d0s))), "i64") &&
-				alEqual(alStr(xaAirVDstType(nth(0, d1s))), "i64") &&
-				alEqual(alStr(xaAirVDstType(nth(0, d2s))), "i64") &&
-				alEqual(alStr(xaAirVDstType(nth(0, d3s))), "i64") &&
+				alEqual(alStr(xaAirVParamType(nth(0, d0s))), "i64") &&
+				alEqual(alStr(xaAirVParamType(nth(0, d1s))), "i64") &&
+				alEqual(alStr(xaAirVParamType(nth(0, d2s))), "i64") &&
+				alEqual(alStr(xaAirVParamType(nth(0, d3s))), "i64") &&
 				(xaListLen(a0s) == 2) &&
 				(xaListLen(a1s) == 2) &&
 				(xaListLen(a2s) == 2) &&

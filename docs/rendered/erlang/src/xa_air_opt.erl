@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 207 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 200 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_air_opt_fx_wrap/1, xa_air_opt_pow2_exp_loop/3, xa_air_opt_pow2_exp/1, xa_air_opt_pow2_val/2, xa_air_opt_u64_lt/2, xa_air_opt_list_has_eq_p/2, xa_air_opt_facts_add/2, xa_air_opt_facts_merge/2, xa_air_opt_attrs_del_loop/3, xa_air_opt_attrs_set/3, xa_air_opt_attrs_del/2, xa_air_opt_fmap_empty/0, xa_air_opt_fmap_get/2, xa_air_opt_fmap_put/3, xa_air_opt_fmap_put_once/3, xa_air_opt_fmap_add/3, xa_air_opt_fmap_add_list/3, xa_air_opt_facts_inter_loop/3, xa_air_opt_lca_walk/7, xa_air_opt_fmap_inter_delta/6, xa_air_opt_join_limit/0, xa_air_opt_fmap_inter/2, xa_air_opt_pmap_empty/0, xa_air_opt_pmap_get/2, xa_air_opt_pmap_has_p/2, xa_air_opt_pmap_put/3, xa_air_opt_pmap_add/3, xa_air_opt_pmap_inter_delta/6, xa_air_opt_pmap_inter/2, xa_air_opt_subst_resolve/3, xa_air_opt_subst_blkref/2, xa_air_opt_subst_op/2, xa_air_opt_subst_ops/3, xa_air_opt_subst_facts_need_p/2, xa_air_opt_subst_facts/3, xa_air_opt_subst_inst/2, xa_air_opt_subst_insts_loop/5, xa_air_opt_subst_term/2, xa_air_opt_subst_insts_if_changed/4, xa_air_opt_subst_params_need_p/2, xa_air_opt_subst_params/2, xa_air_opt_subst_params_loop/3, xa_air_opt_apply_subst_blks/5, xa_air_copy_to_umap/3, xa_air_opt_rebuild_blks_loop/8, xa_air_opt_rebuild_fn/2, xa_air_opt_rebuild_vt_loop/6, xa_air_opt_rebuild_fn_bi/3, xa_air_opt_int_in_list_p/2, xa_air_opt_ints_to_map/2, xa_air_opt_blk_succs_args/5, xa_air_opt_blk_succs_insts/7, xa_air_opt_rpo_has_hcase_p/2, xa_air_opt_fset_rt_p/1, xa_air_opt_edge_fed_params/4, xa_air_opt_has_handler_p/3, xa_air_opt_blk_succs_2/4, xa_air_opt_blk_succs_opt/3, xa_air_opt_blk_succs_gen/3, xa_air_opt_blk_succs/2, xa_air_opt_build_rpo_num/3, xa_air_opt_rpo_rank/2, xa_air_opt_rn_get/2, xa_air_opt_rn_has/2, xa_air_opt_rn_count/1, xa_air_opt_rn_map/2, xa_air_opt_succs_at/5, xa_air_opt_dense_cap/0, xa_air_opt_rpo_dense/4, xa_air_opt_blks_rpo_opt/3, xa_air_opt_blks_rpo/2, xa_air_opt_blks_cfg_rpo/2, xa_air_opt_pri_loop/6, xa_air_opt_blks_pri/2, xa_air_opt_remap_rpo/3, xa_air_opt_idm_table/4, xa_air_opt_idm_init/1, xa_air_opt_prune_renum_loop/8, xa_air_opt_prune_unreachable_with_rpo/3, xa_air_opt_prune_unreachable_core/2, xa_air_opt_prune_unreachable/1, xa_air_opt_inst_eff_with_info/2, xa_air_opt_inst_eff_mask/1, xa_air_opt_protected_op_p/1, xa_air_opt_dce_pure_fast_p/1, xa_air_opt_dce_droppable_p/2, xa_air_opt_all_dsts_unused_p/2, xa_air_opt_count_uses_ops/2, xa_air_opt_count_uses_insts/4, xa_air_opt_count_uses_blks/4, xa_air_opt_dec_uses_ops/2, xa_air_opt_dce_filter_rev/5, xa_air_opt_dce_copy_suffix/4, xa_air_opt_dce_rev_rpo_blks/5, xa_air_opt_h_kind_to_fact/1, xa_air_opt_h_fact_tag/1, xa_air_opt_h_facts_known_tag/1, xa_air_opt_h_kind_norm/1, xa_air_opt_h_vec_subkind_p/1, xa_air_opt_h_kind_tag/1, xa_air_opt_h_known_kind_p/1, xa_air_opt_h_kind_satisfy_p/2, xa_air_opt_h_fact_satisfy_p/2, xa_air_opt_h_facts_satisfy_p/2, xa_air_opt_h_kind_disjoint_p/2, xa_air_opt_h_fact_disjoint_p/2, xa_air_opt_dp_vec_subtag_p/1, xa_air_opt_dp_keep_vl/1, xa_air_opt_l_dp_srng_unshl3_var/3, xa_air_opt_l_dp_srng_edge_shl/5, xa_air_opt_dp_len_pres_rt_p/1, xa_air_opt_dp_ref_get/2, xa_air_opt_dp_pred_eargs/3, xa_air_opt_dp_join_param_root/6, xa_air_opt_dp_join_refs/8, xa_air_pwf_fuse_chains/8, xa_air_opt_loop_st_nop_insts/5, xa_air_opt_loop_st_count/5, xa_air_opt_loop_st_blk_count/3, xa_air_opt_loop_st_n/3, xa_air_opt_licm_cstr_ctx/5, xa_air_opt_licm_cstr_loadx_ok_p/2, xa_air_opt_sb_batch_fn/1, xa_air_pwf_ro_rt_ok_p/1, xa_air_pwf_ro_scan_insts/4, xa_air_pwf_ro_scan_blks/4, xa_air_pwf_ro_cands/2, xa_air_pwf_ro_cs_in_p/2, xa_air_pwf_ro_prune/3, xa_air_pwf_ro_fns_gfp/1, xa_air_pwf_ro_gfp_loop/2, xa_air_ptw_mark_cargs/4, xa_air_ptw_mark_vp/3, xa_air_ptw_caller_used/4, xa_air_ptw_filter_vps/3, xa_air_ptw_infer_caller_pl/6, xa_air_opt_dp_bind_rel/8]).
+-export([xa_air_opt_fx_wrap/1, xa_air_opt_pow2_exp_loop/3, xa_air_opt_pow2_exp/1, xa_air_opt_u64_lt/2, xa_air_opt_list_has_eq_p/2, xa_air_opt_facts_add/2, xa_air_opt_facts_merge/2, xa_air_opt_attrs_del_loop/3, xa_air_opt_attrs_set/3, xa_air_opt_attrs_del/2, xa_air_opt_fmap_empty/0, xa_air_opt_fmap_get/2, xa_air_opt_fmap_put/3, xa_air_opt_fmap_put_once/3, xa_air_opt_fmap_add/3, xa_air_opt_fmap_add_list/3, xa_air_opt_facts_inter_loop/3, xa_air_opt_lca_walk/7, xa_air_opt_lca_mem_p/2, xa_air_opt_lca_to_set/2, xa_air_opt_fmap_inter_delta/6, xa_air_opt_join_limit/0, xa_air_opt_fmap_inter/2, xa_air_opt_pmap_empty/0, xa_air_opt_pmap_get/2, xa_air_opt_pmap_has_p/2, xa_air_opt_pmap_put/3, xa_air_opt_pmap_add/3, xa_air_opt_pmap_inter_delta/6, xa_air_opt_pmap_inter/2, xa_air_opt_subst_resolve/3, xa_air_opt_subst_blkref/2, xa_air_opt_subst_op/2, xa_air_opt_subst_ops/3, xa_air_opt_subst_facts_need_p/2, xa_air_opt_subst_facts/3, xa_air_opt_subst_inst/2, xa_air_opt_subst_insts_loop/5, xa_air_opt_subst_term/2, xa_air_opt_subst_insts_if_changed/4, xa_air_opt_subst_params_need_p/2, xa_air_opt_subst_params/2, xa_air_opt_subst_params_loop/3, xa_air_opt_apply_subst_blks/5, xa_air_copy_to_umap/3, xa_air_opt_rebuild_blks_loop/8, xa_air_opt_rebuild_fn/2, xa_air_opt_rebuild_vt_loop/6, xa_air_opt_rebuild_fn_bi/3, xa_air_opt_blk_succs_args/5, xa_air_opt_blk_succs_insts/7, xa_air_opt_insts_has_hcase_p/3, xa_air_opt_rpo_has_hcase_p/2, xa_air_opt_fset_rt_p/1, xa_air_opt_edge_fed_params/4, xa_air_opt_efp_bidx/4, xa_air_opt_has_handler_p/3, xa_air_opt_blk_succs_2/4, xa_air_opt_blk_succs_opt/3, xa_air_opt_blk_succs_gen/3, xa_air_opt_blk_succs/2, xa_air_opt_build_rpo_num/3, xa_air_opt_rpo_rank/2, xa_air_opt_rn_get/2, xa_air_opt_rn_has/2, xa_air_opt_rn_count/1, xa_air_opt_rn_map/2, xa_air_opt_succs_at/5, xa_air_opt_dense_cap/0, xa_air_opt_rpo_dense/4, xa_air_opt_blks_rpo_opt/3, xa_air_opt_blks_rpo/2, xa_air_opt_blks_cfg_rpo/2, xa_air_opt_pri_loop/6, xa_air_opt_blks_pri/2, xa_air_opt_remap_rpo/3, xa_air_opt_idm_table/4, xa_air_opt_idm_init/1, xa_air_opt_prune_renum_loop/8, xa_air_opt_prune_unreachable_with_rpo/3, xa_air_opt_prune_unreachable_core/2, xa_air_opt_prune_unreachable/1, xa_air_opt_inst_eff_with_info/2, xa_air_opt_inst_eff_mask/1, xa_air_opt_protected_op_p/1, xa_air_opt_dce_pure_fast_p/1, xa_air_opt_dce_droppable_p/2, xa_air_opt_all_dsts_unused_p/2, xa_air_opt_count_uses_ops/2, xa_air_opt_count_uses_insts/4, xa_air_opt_count_uses_blks/4, xa_air_opt_dec_uses_ops/2, xa_air_opt_dce_filter_rev/5, xa_air_opt_dce_copy_suffix/4, xa_air_opt_dce_rev_rpo_blks/5, xa_air_opt_h_kind_to_fact/1, xa_air_opt_h_fact_tag/1, xa_air_opt_h_facts_known_tag/1, xa_air_opt_h_vec_subkind_p/1, xa_air_opt_h_kind_tag/1, xa_air_opt_h_known_kind_p/1, xa_air_opt_h_kind_satisfy_p/2, xa_air_opt_h_fact_satisfy_p/2, xa_air_opt_h_facts_satisfy_p/2, xa_air_opt_h_kind_disjoint_p/2, xa_air_opt_h_fact_disjoint_p/2, xa_air_opt_dp_vec_subtag_p/1, xa_air_opt_dp_keep_vl/1, xa_air_opt_l_dp_srng_unshl3_var/3, xa_air_opt_l_dp_srng_edge_shl/5, xa_air_opt_dp_len_pres_rt_p/1, xa_air_opt_dp_ref_get/2, xa_air_opt_dp_pred_eargs/3, xa_air_opt_dp_join_param_root/6, xa_air_opt_dp_join_refs/8, xa_air_pwf_fuse_chains/8, xa_air_opt_loop_st_nop_insts/5, xa_air_opt_loop_st_count/5, xa_air_opt_loop_st_blk_count/3, xa_air_opt_loop_st_n/3, xa_air_opt_licm_cstr_ctx/5, xa_air_opt_licm_cstr_loadx_ok_p/2, xa_air_sbb_has_kind_p/2, xa_air_opt_sb_batch_fn/1, xa_air_pwf_ro_rt_ok_p/1, xa_air_pwf_ro_scan_insts/4, xa_air_pwf_ro_scan_blks/4, xa_air_pwf_ro_cands/2, xa_air_pwf_ro_cs_in_p/2, xa_air_pwf_ro_prune/3, xa_air_pwf_ro_fns_gfp/1, xa_air_pwf_ro_gfp_loop/2, xa_air_ptw_mark_cargs/4, xa_air_ptw_mark_vp/3, xa_air_ptw_caller_used/4, xa_air_ptw_filter_vps/3, xa_air_ptw_infer_caller_pl/6, xa_air_opt_dp_bind_rel/8]).
 -export_type([xa_air_opt_int_list/0, xa_air_opt_str_list/0, xa_air_opt_use_map/0, xa_air_opt_str_set/0, xa_air_opt_int_set/0, xa_air_opt_str_map/0]).
 
 %% List of integer basic-block IDs (e.g., RPO orderings and CFG successor lists).
@@ -57,14 +57,6 @@ xa_air_opt_pow2_exp(N) ->
     case ((not is_number(N)) orelse (N < 2)) of
         true -> -1;
         false -> xa_air_opt_pow2_exp_loop(N, 2, 1)
-    end.
-
-%% Computes 2^k via tail-recursive doubling for AIR-L constant left-shift folding.
-% -spec xa_air_opt_pow2_val(integer(), any()) -> any().
-xa_air_opt_pow2_val(K, Acc) ->
-    case (K =< 0) of
-        true -> Acc;
-        false -> xa_air_opt_pow2_val(al_wrap((K - 1)), (Acc * 2))
     end.
 
 %% Unsigned 64-bit less-than comparison on signed two's-complement integers.
@@ -277,7 +269,6 @@ xa_air_opt_lca_walk(L1, D1, L2, D2, K1s, K2s, Steps) ->
     end.
 
 %% Linear membership test for tiny LCA delta lists (<= 4 keys), avoiding map allocation on common if/else joins.
-% local
 % -spec xa_air_opt_lca_mem_p(string(), any()) -> boolean().
 xa_air_opt_lca_mem_p(K, Xs) ->
     case (Xs =:= nil orelse Xs =:= []) of
@@ -289,7 +280,6 @@ xa_air_opt_lca_mem_p(K, Xs) ->
     end.
 
 %% Builds a `!map` membership set from `xs` in place when an LCA delta list exceeds the linear scan threshold.
-% local
 % !unique: Acc: !map, -> !map
 % -spec xa_air_opt_lca_to_set(any(), map()) -> map().
 xa_air_opt_lca_to_set(Xs, Acc) ->
@@ -650,14 +640,6 @@ xa_air_opt_subst_op(Opnd, Subst) ->
             end
     end.
 
-%% Copies the known-unchanged prefix onto a reversed operand accumulator without looking up any substitutions.
-% local
-xa_air_opt_subst_ops_prefix_rev(Ops, Until, Acc) ->
-    case (Ops =:= Until) of
-        true -> Acc;
-        false -> xa_air_opt_subst_ops_prefix_rev(al_cdr(Ops), Until, al_cons(al_car(Ops), Acc))
-    end.
-
 %% Reuses unchanged operands, copying the prefix only at the first replacement.
 % local
 xa_air_opt_subst_ops_if_changed(Ops, Orig, Subst) ->
@@ -668,12 +650,7 @@ xa_air_opt_subst_ops_if_changed(Ops, Orig, Subst) ->
             Next = xa_air_opt_subst_op(Op, Subst),
             case (Op =:= Next) of
                 true -> xa_air_opt_subst_ops_if_changed(al_cdr(Ops), Orig, Subst);
-                false ->
-                    xa_air_opt_subst_ops(
-                        al_cdr(Ops),
-                        Subst,
-                        al_cons(Next, xa_air_opt_subst_ops_prefix_rev(Orig, Ops, nil))
-                    )
+                false -> xa_air_opt_subst_ops(al_cdr(Ops), Subst, al_cons(Next, xa_x64_compact_tc_prefix(Orig, Ops, nil)))
             end
     end.
 
@@ -1224,24 +1201,6 @@ xa_air_opt_rebuild_fn_bi(Fn, Blocks, Blkidx) ->
             )
     end.
 
-%% Fast RPO-only CFG helper (skips preds, in-edges, htargets, and idom)
-%% Fast fixnum membership check over a short list of block IDs.
-xa_air_opt_int_in_list_p(X, Xs) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> nil;
-        false -> case (al_car(Xs) =:= X) of
-            true -> true;
-            false -> xa_air_opt_int_in_list_p(X, al_cdr(Xs))
-        end
-    end.
-
-%% Populates a hash set from a list of block IDs when a block exceeds the linear dedup threshold.
-xa_air_opt_ints_to_map(Xs, M) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> M;
-        false -> xa_air_opt_ints_to_map(al_cdr(Xs), al_put(M, al_car(Xs), true))
-    end.
-
 %% Scans terminator or h.catch.enter operands for blk-ref and sw-arm targets, deduplicating in first-seen order.
 xa_air_opt_blk_succs_args(Args, Blkidx, Acc, Seen, Cnt) ->
     case (Args =:= nil orelse Args =:= []) of
@@ -1266,13 +1225,13 @@ xa_air_opt_blk_succs_args(Args, Blkidx, Acc, Seen, Cnt) ->
             case (Bid =:= nil orelse Bid =:= []) of
                 true -> xa_air_opt_blk_succs_args(al_cdr(Args), Blkidx, Acc, Seen, Cnt);
                 false -> case (Seen =:= nil orelse Seen =:= []) of
-                    true -> case al_truthy(xa_air_opt_int_in_list_p(Bid, Acc)) of
+                    true -> case al_truthy(xa_air_l_dual_has_ix_p(Bid, Acc)) of
                         true -> xa_air_opt_blk_succs_args(al_cdr(Args), Blkidx, Acc, nil, Cnt);
                         false ->
                             Nacc = al_cons(Bid, Acc),
                             Ncnt = al_wrap((Cnt + 1)),
                             Nseen = case (Ncnt >= 8) of
-                                true -> xa_air_opt_ints_to_map(Nacc, #{});
+                                true -> xa_obj_x64_str_set(Nacc, #{});
                                 false -> nil
                             end,
                             xa_air_opt_blk_succs_args(al_cdr(Args), Blkidx, Nacc, Nseen, Ncnt)
@@ -1318,7 +1277,6 @@ xa_air_opt_blk_succs_insts(Insts, I, N, Blkidx, Acc, Seen, Cnt) ->
     end.
 
 %% Checks whether any instruction in insts[i..n) is an h.case body-level dispatch.
-% local
 % -spec xa_air_opt_insts_has_hcase_p(list(), integer(), integer()) -> boolean().
 xa_air_opt_insts_has_hcase_p(Insts, I, N) ->
     case (I >= N) of
@@ -1376,7 +1334,6 @@ xa_air_opt_edge_fed_params(Blocks, Nb, Bps, Ok) ->
     end.
 
 %% Block-name to index map over `blocks` from `b` to `nb`.
-% local
 xa_air_opt_efp_bidx(Blocks, B, Nb, Acc) ->
     case (B >= Nb) of
         true -> Acc;
@@ -2567,30 +2524,14 @@ xa_air_opt_h_facts_known_tag(Flist) ->
             end
     end.
 
-%% Normalizes shorthand AIR-H kind aliases (str/sym/clo/struct) to canonical kind names.
-xa_air_opt_h_kind_norm(K) ->
-    case (K =:= "str") of
-        true -> "string";
-        false -> case (K =:= "sym") of
-            true -> "symbol";
-            false -> case (K =:= "clo") of
-                true -> "closure";
-                false -> case (K =:= "struct") of
-                    true -> "vec";
-                    false -> K
-                end
-            end
-        end
-    end.
-
 %% Checks whether a kind belongs to the vec family (vec, raw-f64-struct, or raw-i64-struct).
 xa_air_opt_h_vec_subkind_p(K) ->
-    Kn = xa_air_opt_h_kind_norm(K),
+    Kn = xa_air_h2l_norm_kind(K),
     ((Kn =:= "vec") orelse (Kn =:= "raw-f64-struct") orelse (Kn =:= "raw-i64-struct")).
 
 %% Maps a normalized AIR-H kind name to its runtime 3-bit value tag, or -1 if union/unknown.
 xa_air_opt_h_kind_tag(K) ->
-    Kn = xa_air_opt_h_kind_norm(K),
+    Kn = xa_air_h2l_norm_kind(K),
     case (Kn =:= "fix") of
         true -> 0;
         false -> case (Kn =:= "nil") of
@@ -2605,13 +2546,13 @@ xa_air_opt_h_kind_tag(K) ->
 
 %% Verifies that a kind name is recognized (concrete tag or number/list union) before claiming disjointness.
 xa_air_opt_h_known_kind_p(K) ->
-    Kn = xa_air_opt_h_kind_norm(K),
+    Kn = xa_air_h2l_norm_kind(K),
     ((Kn =:= "number") orelse (Kn =:= "list") orelse (xa_air_opt_h_kind_tag(Kn) >= 0)).
 
 %% Tests whether a proven kind satisfies a target kind check, respecting vec/list/number subkinds.
 xa_air_opt_h_kind_satisfy_p(Kk, Kind) ->
-    K1 = xa_air_opt_h_kind_norm(Kk),
-    K2 = xa_air_opt_h_kind_norm(Kind),
+    K1 = xa_air_h2l_norm_kind(Kk),
+    K2 = xa_air_h2l_norm_kind(Kind),
     case (K1 =:= K2) of
         true -> true;
         false -> case (K2 =:= "vec") of
@@ -2628,7 +2569,7 @@ xa_air_opt_h_kind_satisfy_p(Kk, Kind) ->
 
 %% Tests whether a single proven fact ("fix", tag, or kind) entails a target kind check.
 xa_air_opt_h_fact_satisfy_p(F, Kind) ->
-    K2 = xa_air_opt_h_kind_norm(Kind),
+    K2 = xa_air_h2l_norm_kind(Kind),
     case (F =:= "fix") of
         true -> ((K2 =:= "fix") orelse (K2 =:= "number"));
         false -> case ((is_list(F) andalso F =/= []) andalso (al_car(F) =:= "tag")) of
@@ -2675,8 +2616,8 @@ xa_air_opt_h_facts_satisfy_p(Flist, Kind) ->
 %% Tests whether two recognized AIR-H kinds are provably disjoint (handling union kinds and tag-5 subkinds)
 %% so h.is can safely fold to false.
 xa_air_opt_h_kind_disjoint_p(Kk, Kind) ->
-    K1 = xa_air_opt_h_kind_norm(Kk),
-    K2 = xa_air_opt_h_kind_norm(Kind),
+    K1 = xa_air_h2l_norm_kind(Kk),
+    K2 = xa_air_h2l_norm_kind(Kind),
     case ((not al_truthy(xa_air_opt_h_known_kind_p(K1))) orelse
         (not al_truthy(xa_air_opt_h_known_kind_p(K2)))) of
         true -> nil;
@@ -2717,7 +2658,7 @@ xa_air_opt_h_kind_disjoint_p(Kk, Kind) ->
 
 %% Tests whether a single fact rules out a queried kind while keeping generic tag-5 heap objects conservative.
 xa_air_opt_h_fact_disjoint_p(F, Kind) ->
-    K2 = xa_air_opt_h_kind_norm(Kind),
+    K2 = xa_air_h2l_norm_kind(Kind),
     case (F =:= "fix") of
         true -> xa_air_opt_h_kind_disjoint_p("fix", K2);
         false -> case ((is_list(F) andalso F =/= []) andalso (al_car(F) =:= "kind")) of
@@ -3122,14 +3063,6 @@ xa_air_pwf_chain_next(S, Blocks, Blkidx, Preds, Irr, Uses, Hsite) ->
             end
     end.
 
-%% Map `h -> site` for all sites.
-% local
-xa_air_pwf_hsite_map(Sites, M) ->
-    case (Sites =:= nil orelse Sites =:= []) of
-        true -> M;
-        false -> xa_air_pwf_hsite_map(al_cdr(Sites), al_put(M, al_nth(0, al_car(Sites)), al_car(Sites)))
-    end.
-
 %% Build edge maps `(next-m . prev-m)` over `sites` keyed by site `h`.
 % local
 xa_air_pwf_chain_edges(Sites, Blocks, Blkidx, Preds, Irr, Uses, Hsite, Nm, Pm) ->
@@ -3267,7 +3200,7 @@ xa_air_pwf_clone_insts(Insts, I, N, Sub, Fl, Acc) ->
                     Fr = xa_air_pwf_fresh("pfc_", Fl),
                     Nw = al_car(Fr),
                     Ni = xa_air_mk_inst(
-                        [[Nw, xa_air_v_dst_type(D0)]],
+                        [[Nw, xa_air_v_param_type(D0)]],
                         xa_air_inst_op(Ins),
                         Nargs,
                         Nfs,
@@ -3384,7 +3317,7 @@ xa_air_pwf_fuse_loop(Sites, Blocks, Blkidx, Preds, Irr, Uses, Nm, Pm, Hmap, Fl) 
 %% Fuse straight-line chains of `>= 3` inline FBIP updates on one container into a single check-free fast block
 %% (slow path falls through the untouched original chain, marked `"pwf-cold"`). Returns `fn` unchanged if none match.
 xa_air_pwf_fuse_chains(Fn, Blocks, Nb, Blkidx, Preds, Irr, Uses, Sites) ->
-    Hsite = xa_air_pwf_hsite_map(Sites, #{}),
+    Hsite = xa_obj_x64_sym_map(Sites, #{}),
     Ep = xa_air_pwf_chain_edges(Sites, Blocks, Blkidx, Preds, Irr, Uses, Hsite, #{}, #{}),
     case (al_len(al_car(Ep)) =:= 0) of
         true -> Fn;
@@ -3725,7 +3658,6 @@ xa_air_opt_licm_cstr_loadx_ok_p(Args, Cx) ->
 xa_air_sbb_strbuf_p(V, Valtbl) ->
     xa_air_sbb_has_kind_p(xa_air_v_val_facts(V, Valtbl), "strbuf").
 
-% local
 xa_air_sbb_has_kind_p(Fs, K) ->
     case (Fs =:= nil orelse Fs =:= []) of
         true -> nil;
@@ -3829,18 +3761,6 @@ xa_air_sbb_match_cap(Cblk, Blkidx, Valtbl, NeedSbP) ->
 xa_air_sbb_imm_str_p(V, Valtbl) ->
     xa_air_opt_licm_str_kind_p(xa_air_v_val_facts(V, Valtbl)).
 
-%% True when instruction `ins` uses no variable in `forbid` (map `name -> t`).
-% local
-xa_air_sbb_uses_none_p(As, Forbid) ->
-    case (As =:= nil orelse As =:= []) of
-        true -> true;
-        false -> case ((xa_air_v_op_tag(al_car(As)) =:= var) andalso
-            maps:is_key(xa_air_v_op_arg1(al_car(As)), Forbid)) of
-            true -> nil;
-            false -> xa_air_sbb_uses_none_p(al_cdr(As), Forbid)
-        end
-    end.
-
 %% Parse fast-store block `fblk` matching `cap`: pure prep insts (never reading `sb`, `cap`'s defs `{ln, cp, nx, ok}`,
 %% or `extra-forb`) + `(l.storex T sb ln 1 19 val)` + `ln1 = (l.add ln W)` + `(l.store i64 sb 3 ln1)` + `(jump J sb [(i 1)])`.
 % local
@@ -3889,7 +3809,7 @@ xa_air_sbb_match_fast(Fblk, Cap, Blkidx, Valtbl, ExtraForb) ->
                 (xa_air_v_op_arg1(al_nth(3, Sxa)) =:= 1) andalso
                 (xa_air_v_op_tag(al_nth(4, Sxa)) =:= 'imm-i') andalso
                 (xa_air_v_op_arg1(al_nth(4, Sxa)) =:= 19) andalso
-                al_truthy(xa_air_sbb_uses_none_p([al_nth(5, Sxa)], Forb)) andalso
+                al_truthy(xa_air_r2u_no_esc_bargs([al_nth(5, Sxa)], Forb)) andalso
                 (al_str(xa_air_inst_op(Ad)) =:= "l.add") andalso
                 (is_list(Add) andalso Add =/= []) andalso
                 (xa_list_len(Ada) =:= 2) andalso
@@ -3973,7 +3893,7 @@ xa_air_sbb_pure_slice_p(Insts, I, N, Forbid, Valtbl) ->
                     false -> nil
                 end
             end,
-            case (al_truthy(OkOp) andalso al_truthy(xa_air_sbb_uses_none_p(As, Forbid))) of
+            case (al_truthy(OkOp) andalso al_truthy(xa_air_r2u_no_esc_bargs(As, Forbid))) of
                 true -> xa_air_sbb_pure_slice_p(Insts, al_wrap((I + 1)), N, Forbid, Valtbl);
                 false -> nil
             end
@@ -4275,7 +4195,7 @@ xa_air_sbb_clone_insts(Is, Pfx, Vm, Valtbl, Taken, Acc) ->
                 false -> Taken
             end,
             Nds = case al_truthy(HasD) of
-                true -> [[Nnm, xa_air_v_dst_type(al_car(Ds))]];
+                true -> [[Nnm, xa_air_v_param_type(al_car(Ds))]];
                 false -> Ds
             end,
             Nins = xa_air_mk_inst(

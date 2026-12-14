@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 198 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 195 fns, 0 structs | 0 effectful]
 // effects: pmap=1
 package alien
 
@@ -194,7 +194,7 @@ func xaAirR2ssCountSels(insts []any, i int64, n int64, ns int64) int64 {
 		hit := (alEqual(alStr(xaAirInstOp(ins)), "l.select") &&
 			pairp(ds) &&
 			(alTail(ds) == nil) &&
-			alEqual(alStr(xaAirVDstType(alHead(ds))), "i64"))
+			alEqual(alStr(xaAirVParamType(alHead(ds))), "i64"))
 		return xaAirR2ssCountSels(
 			insts,
 			alWrap((i + 1)),
@@ -255,7 +255,7 @@ func xaAirR2ssCseSel(insts []any, i int64, n int64, seen any, subM any, acc any,
 			if ((k0 == nil) || (k1 == nil) || (k2 == nil)) {
 				return xaAirR2ssCseSel(insts, alWrap((i + 1)), n, seen, subM, alCons(ins, acc), chg)
 			} else {
-				sk := alCat(alStr(xaAirVDstType(alHead(ds))), alCat("|", alCat(k0, alCat("|", alCat(k1, alCat("|", k2))))))
+				sk := alCat(alStr(xaAirVParamType(alHead(ds))), alCat("|", alCat(k0, alCat("|", alCat(k1, alCat("|", k2))))))
 				hit := alGet(seen, sk)
 				if (!(hit == nil)) {
 					return xaAirR2ssCseSel(
@@ -340,7 +340,7 @@ func xaAirR2ssSinkScan(insts []any, i int64, n int64, pendM any, order any, acc 
 		as := xaAirInstArgs(ins)
 		one := (pairp(ds) && (alTail(ds) == nil))
 		dn := func() any { if alTruthy(one) { return xaAirVDstName(alHead(ds)) }; return nil }()
-		dty := func() any { if alTruthy(one) { return alStr(xaAirVDstType(alHead(ds))) }; return "" }()
+		dty := func() any { if alTruthy(one) { return alStr(xaAirVParamType(alHead(ds))) }; return "" }()
 		if (alTruthy(one) &&
 			alTruthy(xaAirR2ssPureSinkP(op, dty)) &&
 			(xaAirInstFacts(ins) == nil) &&
@@ -3109,7 +3109,7 @@ func xaAirR2tcFreshDsts(ds any, pfx any, k int64, vt any, taken any, dacc any, v
 			alWrap((k + 1)),
 			vt,
 			alPut(taken, nm, true),
-			alCons([]any{nm, xaAirVDstType(d)}, dacc),
+			alCons([]any{nm, xaAirVParamType(d)}, dacc),
 			alCons([]any{alSym("var"), nm}, vacc),
 		)
 	}
@@ -3857,7 +3857,7 @@ func xaAirR2gInsts(insts []any, i int64, n int64, av any, b1Av any, subst any, a
 		dsts := xaAirInstDsts(ins)
 		one := (pairp(dsts) && (alTail(dsts) == nil))
 		d0 := func() any { if alTruthy(one) { return xaAirVDstName(alHead(dsts)) }; return nil }()
-		dty := func() any { if alTruthy(one) { return alStr(xaAirVDstType(alHead(dsts))) }; return "" }()
+		dty := func() any { if alTruthy(one) { return alStr(xaAirVParamType(alHead(dsts))) }; return "" }()
 		keepAcc := func() any {
 			if alTruthy(chg) {
 				return alCons(ins, acc)
@@ -4850,7 +4850,7 @@ func xaAirR2tInsts(insts []any, i int64, n int64, blocks []any, nb int64, curB i
 		dsts := xaAirInstDsts(ins)
 		one := (pairp(dsts) && (alTail(dsts) == nil))
 		d0 := func() any { if alTruthy(one) { return xaAirVDstName(alHead(dsts)) }; return nil }()
-		dty := func() any { if alTruthy(one) { return alStr(xaAirVDstType(alHead(dsts))) }; return "" }()
+		dty := func() any { if alTruthy(one) { return alStr(xaAirVParamType(alHead(dsts))) }; return "" }()
 		ng1 := func() any { if alTruthy(one) { return alPut(ngDef, d0, ins) }; return ngDef }()
 		keepAcc := func() any {
 			if alTruthy(chg) {
@@ -5471,8 +5471,8 @@ func xaAirR2u64MatchMul8(ins any) any {
 		pairp(ds) &&
 		pairp(alTail(ds)) &&
 		(alTail(alTail(ds)) == nil) &&
-		alEqual(alStr(xaAirVDstType(nth(0, ds))), "i64") &&
-		alEqual(alStr(xaAirVDstType(nth(1, ds))), "b1") &&
+		alEqual(alStr(xaAirVParamType(nth(0, ds))), "i64") &&
+		alEqual(alStr(xaAirVParamType(nth(1, ds))), "b1") &&
 		(xaListLen(as) == 2))) {
 		return nil
 	} else if (alEq(xaAirVOpTag(nth(0, as)), alSym("var")) && alEqual(nth(1, as), []any{alSym("imm-i"), 8})) {
@@ -5494,7 +5494,7 @@ func xaAirR2u64MatchI64ld(ins any) any {
 		(xaAirInstAttrs(ins) == nil) &&
 		pairp(ds) &&
 		(alTail(ds) == nil) &&
-		alEqual(alStr(xaAirVDstType(alHead(ds))), "i64") &&
+		alEqual(alStr(xaAirVParamType(alHead(ds))), "i64") &&
 		pairp(as) &&
 		pairp(alTail(as)) &&
 		alEq(xaAirVOpTag(nth(0, as)), alSym("imm-type")) &&
@@ -5602,7 +5602,7 @@ func xaAirR2u64FastFixw(blk any, vTag any) any {
 		if (alEqual(xaAirOptLicmOpstr(xaAirInstOp(ins)), "l.fix.word") &&
 			pairp(ds) &&
 			(alTail(ds) == nil) &&
-			alEqual(alStr(xaAirVDstType(alHead(ds))), "val") &&
+			alEqual(alStr(xaAirVParamType(alHead(ds))), "val") &&
 			pairp(as) &&
 			(alTail(as) == nil) &&
 			alEq(xaAirVOpTag(alHead(as)), alSym("var")) &&
@@ -5628,7 +5628,7 @@ func xaAirR2u64ColdScan(iv []any, i int64, n int64, vecV any, found any) any {
 			alEqual(op, "call.rt") &&
 			pairp(ds) &&
 			(alTail(ds) == nil) &&
-			alEqual(alStr(xaAirVDstType(alHead(ds))), "val") &&
+			alEqual(alStr(xaAirVParamType(alHead(ds))), "val") &&
 			(xaListLen(as) == 3) &&
 			alEq(xaAirVOpTag(nth(0, as)), alSym("imm-sym")) &&
 			alEqual(alStr(xaAirVOpArg1(nth(0, as))), "rt_b_i64_vec_ref") &&
@@ -6128,22 +6128,6 @@ func xaAirR2u64GenCmpOp(rtn any) any {
 	}
 }
 
-// Replaces slot `slot` of operand list `args` with `new-op`.
-// local
-func xaAirR2u64SetSlot(args any, slot int64, newOp any, i int64, acc any) any {
-	if (args == nil) {
-		return reverse(acc)
-	} else {
-		return xaAirR2u64SetSlot(
-			alTail(args),
-			slot,
-			newOp,
-			alWrap((i + 1)),
-			alCons(func() any { if (i == slot) { return newOp }; return alHead(args) }(), acc),
-		)
-	}
-}
-
 // True when `opnd` is a proven `val (fix)` var or `h.const` fixnum.
 func xaAirR2u64ValFixP(opnd any, valtbl any, hcM any) any {
 	return alAnd(
@@ -6460,7 +6444,7 @@ func xaAirR2u64ExGrowIs(iv []any, i int64, n int64, wM any, factM any, valtbl an
 		d0 := func() any { if alTruthy(one) { return xaAirVDstName(alHead(ds)) }; return nil }()
 		if (alTruthy(one) &&
 			alEqual(op, "l.select") &&
-			alEqual(alStr(xaAirVDstType(alHead(ds))), "val") &&
+			alEqual(alStr(xaAirVParamType(alHead(ds))), "val") &&
 			(xaAirInstFacts(ins) == nil) &&
 			(xaAirInstAttrs(ins) == nil) &&
 			(!(alHas(wM, d0))) &&
@@ -7812,7 +7796,7 @@ func xaAirR2u64ExPrepDms(ks any, dmM any, blocks []any, rmap any, inM any, valtb
 			jnm := alStr(xaAirBlkName(alVecRef(blocks, jb)))
 			lj1 := alPut(ldJmp, b, []any{
 				jnm,
-				xaAirR2u64SetSlot(nth(10, dm), slot, []any{alSym("var"), nth(5, dm)}, 0, nil),
+				xaAirOptLFmmPut(nth(10, dm), slot, []any{alSym("var"), nth(5, dm)}, 0, nil),
 				nth(5, dm),
 			})
 			ces := alGet(inM, cb)
@@ -7831,7 +7815,7 @@ func xaAirR2u64ExPrepDms(ks any, dmM any, blocks []any, rmap any, inM any, valtb
 						nth(9, dm),
 						alHead(fr),
 						jnm,
-						xaAirR2u64SetSlot(nth(11, dm), slot, []any{alSym("var"), alHead(fr)}, 0, nil),
+						xaAirOptLFmmPut(nth(11, dm), slot, []any{alSym("var"), alHead(fr)}, 0, nil),
 					}),
 				)
 			} else {
@@ -7865,7 +7849,7 @@ func xaAirR2u64ExPrepCrs(ks any, crM any, blocks []any, rmap any, valtbl any, ti
 					nth(1, cr),
 					alHead(fr),
 					jnm,
-					xaAirR2u64SetSlot(nth(3, cr), nth(2, cr), []any{alSym("var"), alHead(fr)}, 0, nil),
+					xaAirOptLFmmPut(nth(3, cr), nth(2, cr), []any{alSym("var"), alHead(fr)}, 0, nil),
 				}),
 			)
 		}
@@ -7970,16 +7954,6 @@ func xaAirR2u64ExRawIds(ks any, m any, fi int64, rmap any) any {
 	}
 }
 
-// Seeds `w-m` with keys `ks` mapped to tag `tg`.
-// local
-func xaAirR2u64ExSeedDms(ks any, tg any, wM any) any {
-	if (ks == nil) {
-		return wM
-	} else {
-		return xaAirR2u64ExSeedDms(alTail(ks), tg, alPut(wM, alHead(ks), tg))
-	}
-}
-
 // Fixed-point growth loop for Exact-64-bit web `w-m`.
 // local
 func xaAirR2u64ExGrowFp(blocks []any, nb int64, inM any, instTgts any, factM any, valtbl any, hcM any, wM any, rem int64) any {
@@ -8017,10 +7991,10 @@ func xaAirR2u64ExactUnboxFn(fn any) any {
 			def0 := nth(0, sc)
 			hcM := nth(1, sc)
 			vbM := nth(2, sc)
-			w0 := xaAirR2u64ExSeedDms(
+			w0 := xaAirSroaCloAliasPs(
 				mapKeys(cr0),
 				alSym("cr"),
-				xaAirR2u64ExSeedDms(mapKeys(dm0), alSym("dm"), map[any]any{}),
+				xaAirSroaCloAliasPs(mapKeys(dm0), alSym("dm"), map[any]any{}),
 			)
 			wg := xaAirR2u64ExGrowFp(blocks, nb, inM, instTgts, factM, valtbl, hcM, w0, 8)
 			fp := xaAirR2u64ExFixpoint(
@@ -8210,7 +8184,7 @@ func xaAirR2u64F61PreIs(iv []any, i int64, n int64, valtbl any, hotP any, fit61M
 					(alEqual(nth(0, as), []any{alSym("imm-i"), 7}) || alEqual(nth(1, as), []any{alSym("imm-i"), 7})))) {
 				return ktM
 			} else {
-				return xaAirR2u64MarkOps(as, ktM)
+				return xaAirDbpMarkOps(as, ktM)
 			}
 		}()
 		vm1 := func() any {
@@ -8252,7 +8226,7 @@ func xaAirR2u64F61PreIs(iv []any, i int64, n int64, valtbl any, hotP any, fit61M
 			one,
 			func() any {
 				return alAnd(
-					alEqual(alStr(xaAirVDstType(alHead(ds))), "i64"),
+					alEqual(alStr(xaAirVParamType(alHead(ds))), "i64"),
 					func() any {
 						return alAnd(
 							(alEqual(op, "l.sext") || alEqual(op, "l.zext")),
@@ -8279,7 +8253,7 @@ func xaAirR2u64F61PreIs(iv []any, i int64, n int64, valtbl any, hotP any, fit61M
 					one,
 					func() any {
 						return alAnd(
-							alEqual(alStr(xaAirVDstType(alHead(ds))), "i64"),
+							alEqual(alStr(xaAirVParamType(alHead(ds))), "i64"),
 							func() any {
 								return func() any {
 									if (alEqual(op, "l.sar") && (na == 2) && alEq(xaAirVOpTag(nth(1, as)), alSym("imm-i"))) {
@@ -8564,16 +8538,6 @@ func xaAirR2u64F61ApplyKve(ks any, raw0 any, fix0 any) any {
 			alPut(alPut(raw0, nth(0, it), []any{alSym("var"), nth(2, it)}), nth(1, it), []any{alSym("var"), nth(2, it)}),
 			alPut(fix0, nth(0, it), true),
 		)
-	}
-}
-
-// Adds `(v . b)` fix-edge pairs into `fix0`.
-// local
-func xaAirR2u64F61AddFix(vps any, fix0 any) any {
-	if (vps == nil) {
-		return fix0
-	} else {
-		return xaAirR2u64F61AddFix(alTail(vps), alPut(fix0, alHead(alHead(vps)), true))
 	}
 }
 
@@ -8961,7 +8925,7 @@ func xaAirR2u64F61ColdIs(iv []any, i int64, n int64, rawM any, fixM any, fit61M 
 							func() any {
 								return (alEqual(op, "l.select") &&
 									(xaListLen(as) == 3) &&
-									alEqual(alStr(xaAirVDstType(alHead(ds))), "val") &&
+									alEqual(alStr(xaAirVParamType(alHead(ds))), "val") &&
 									alEq(xaAirVOpTag(nth(1, as)), alSym("var")) &&
 									alHas(fixM, xaAirVOpArg1(nth(1, as))) &&
 									alEq(xaAirVOpTag(nth(2, as)), alSym("var")) &&
@@ -9080,7 +9044,7 @@ func xaAirR2u64F61HotIs(iv []any, i int64, n int64, rawM any, fixM any, fit61M a
 		fs := xaAirInstFacts(ins)
 		one := (pairp(ds) && (alTail(ds) == nil))
 		d0 := func() any { if alTruthy(one) { return xaAirVDstName(alHead(ds)) }; return nil }()
-		dty := func() any { if alTruthy(one) { return alStr(xaAirVDstType(alHead(ds))) }; return "" }()
+		dty := func() any { if alTruthy(one) { return alStr(xaAirVParamType(alHead(ds))) }; return "" }()
 		sm0 := selM
 		fx1 := func() any {
 			if (alTruthy(one) &&
@@ -9465,7 +9429,7 @@ func xaAirR2u64F61Rpo(rpo any, blocks []any, blkidx any, inM any, idom any, inst
 		m8p := func() any { if alTruthy(ed) { return alGet(m8E, p) }; return nil }()
 		r1 := func() any { if ((!(m8p == nil)) && (nth(2, m8p) == b) && (!(alHas(ktM, nth(0, m8p))))) { return alPut(r0, nth(0, m8p), []any{alSym("var"), nth(1, m8p)}) }; return r0 }()
 		fxp := func() any { if alTruthy(ed) { return alGet(fxE, p) }; return nil }()
-		f1 := func() any { if ((!(fxp == nil)) && (alHead(fxp) == b)) { return xaAirR2u64F61AddFix(alTail(fxp), f0) }; return f0 }()
+		f1 := func() any { if ((!(fxp == nil)) && (alHead(fxp) == b)) { return xaAirOptSbAddPs(alTail(fxp), f0) }; return f0 }()
 		kvp := func() any { if (alTruthy(ed) && (p == 0)) { return alGet(kve, b) }; return nil }()
 		rk := func() any { if (kvp == nil) { return alCons(r1, f1) }; return xaAirR2u64F61ApplyKve(kvp, r1, f1) }()
 		r2 := alHead(rk)

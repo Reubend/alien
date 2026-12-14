@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 138 fns, 0 structs | 34 effectful]
+// [Alien pure view (go) | 139 fns, 0 structs | 34 effectful]
 // effects: sys-exec=10, spawn=1
 package alien
 
@@ -2811,10 +2811,11 @@ func xalCoffSymName(bs string, pos int64, strtabOff int64, strtabEnd int64) stri
 	}
 }
 
-// Collect all defined external symbol names (`SectionNumber > 0`, `StorageClass == 2`) from a COFF `.obj`.
+// Collect defined external COFF symbol names (`SectionNumber > 0`, `StorageClass == 2`), deduplicating strtab offsets
+// and symbol names and bounding total extracted bytes to O(N) against overlapping strtab OOM bombs.
 // local
-func xalCoffExtSymsLoop(bs string, symOff int64, nsyms int64, strtabOff int64, strtabEnd int64, idx int64, acc XalStrlist) XalStrlist {
-	if (idx >= nsyms) {
+func xalCoffExtSymsGo(bs string, symOff int64, nsyms int64, strtabOff int64, strtabEnd int64, idx int64, seenRel map[int64]bool, seenNm XalStrset, rem int64, acc XalStrlist) XalStrlist {
+	if ((idx >= nsyms) || (rem <= 0)) {
 		return reverse(acc)
 	} else {
 		pos := alWrap((symOff + alWrap((idx * 18))))
@@ -2823,20 +2824,100 @@ func xalCoffExtSymsLoop(bs string, symOff int64, nsyms int64, strtabOff int64, s
 		naux := alAt(bs, alWrap((pos + 17)))
 		nextIdx := alWrap((idx + alWrap((1 + naux))))
 		if ((sec > 0) && (sec < 32768) && (sclass == 2)) {
-			nm := xalCoffSymName(bs, pos, strtabOff, strtabEnd)
-			return xalCoffExtSymsLoop(
-				bs,
-				symOff,
-				nsyms,
-				strtabOff,
-				strtabEnd,
-				nextIdx,
-				func() any { if (alLen(nm) > 0) { return alCons(nm, acc) }; return acc }(),
-			)
+			if (xalU32Le(bs, pos) == 0) {
+				rel := xalU32Le(bs, alWrap((pos + 4)))
+				soff := alWrap((strtabOff + rel))
+				if ((rel < 4) || (soff >= strtabEnd) || alHas(seenRel, rel)) {
+					return xalCoffExtSymsGo(bs, symOff, nsyms, strtabOff, strtabEnd, nextIdx, seenRel, seenNm, rem, acc)
+				} else {
+					nul := bytesFindByteIn(bs, soff, strtabEnd, 0)
+					s1 := func() any { if (nul >= soff) { return nul }; return strtabEnd }()
+					slen := alWrap((s1 - soff))
+					seenRel1 := alPut(seenRel, rel, true)
+					if ((slen <= 0) || (slen > rem)) {
+						return xalCoffExtSymsGo(
+							bs,
+							symOff,
+							nsyms,
+							strtabOff,
+							strtabEnd,
+							nextIdx,
+							seenRel1,
+							seenNm,
+							func() any { if (slen > rem) { return 0 }; return rem }(),
+							acc,
+						)
+					} else {
+						nm := alSub(bs, soff, s1)
+						if alHas(seenNm, nm) {
+							return xalCoffExtSymsGo(bs, symOff, nsyms, strtabOff, strtabEnd, nextIdx, seenRel1, seenNm, rem, acc)
+						} else {
+							return xalCoffExtSymsGo(
+								bs,
+								symOff,
+								nsyms,
+								strtabOff,
+								strtabEnd,
+								nextIdx,
+								seenRel1,
+								alPut(seenNm, nm, true),
+								alWrap((rem - slen)),
+								alCons(nm, acc),
+							)
+						}
+					}
+				}
+			} else {
+				nm := xalCoffSymName(bs, pos, strtabOff, strtabEnd)
+				if ((alLen(nm) <= 0) || alHas(seenNm, nm) || (alLen(nm) > rem)) {
+					return xalCoffExtSymsGo(
+						bs,
+						symOff,
+						nsyms,
+						strtabOff,
+						strtabEnd,
+						nextIdx,
+						seenRel,
+						seenNm,
+						func() any { if (alLen(nm) > rem) { return 0 }; return rem }(),
+						acc,
+					)
+				} else {
+					return xalCoffExtSymsGo(
+						bs,
+						symOff,
+						nsyms,
+						strtabOff,
+						strtabEnd,
+						nextIdx,
+						seenRel,
+						alPut(seenNm, nm, true),
+						alWrap((rem - alLen(nm))),
+						alCons(nm, acc),
+					)
+				}
+			}
 		} else {
-			return xalCoffExtSymsLoop(bs, symOff, nsyms, strtabOff, strtabEnd, nextIdx, acc)
+			return xalCoffExtSymsGo(bs, symOff, nsyms, strtabOff, strtabEnd, nextIdx, seenRel, seenNm, rem, acc)
 		}
 	}
+}
+
+// Collect all defined external symbol names (`SectionNumber > 0`, `StorageClass == 2`) from a COFF `.obj`.
+// local
+func xalCoffExtSymsLoop(bs string, symOff int64, nsyms int64, strtabOff int64, strtabEnd int64, idx int64, acc XalStrlist) XalStrlist {
+	return xalCoffExtSymsGo(
+		bs,
+		symOff,
+		nsyms,
+		strtabOff,
+		strtabEnd,
+		idx,
+		map[any]any{},
+		map[any]any{},
+		alWrap((alWrap((alLen(bs) * 2)) + 65536)),
+		acc,
+	)
 }
 
 // Right-pad `s` with ASCII spaces to exact width `w` (truncating if longer) for `ar` headers.

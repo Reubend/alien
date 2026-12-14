@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 75 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 74 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -235,15 +235,6 @@ export function xaBeX64EmitStoreWb(args: unknown, locMap: unknown, vmap: unknown
   const __th_18 = xaBeX64EmitCold([0n, lcall], __th_17);
   const __th_19 = xaBeX64EmitCold([9n, "rt_rem_slot"], __th_18);
   return xaBeX64EmitCold([7n, lskip], __th_19);
-}
-
-/** Indexes the RA cold-safepoint save plan by linear instruction position. */
-export function xaBeX64SavePlanMap(plan: unknown, m: unknown): unknown {
-  if ((plan === null)) {
-    return m;
-  } else {
-    return xaBeX64SavePlanMap(tail(plan), mapPut(m, head(head(plan)), tail(head(plan))));
-  }
 }
 
 /** Save pairs `((reg save-loc rk) ...)` the RA planned for the cold safepoint at linear position `ipos`, or nil. */
@@ -521,7 +512,7 @@ export function xaBeX64TryFpxAllocaCall(insts: unknown, i: unknown, n: unknown, 
           al_equal(xaBeX64UseCnt(uses, xaAirVDstName(head(dp))), 1n)))) {
           return null;
         } else {
-          const dlTy = xaAirVDstType(head(dl));
+          const dlTy = xaAirVParamType(head(dl));
           const tb = nth(3n, xaBeX64VecInfo(dlTy));
           if ((tb > 16n)) {
             return null;
@@ -598,7 +589,7 @@ export function xaBeX64TryFpxScratchCall(insts: unknown, i: unknown, n: unknown,
       al_equal(xaBeX64UseCnt(al_at(ctx, 8n), xaAirVDstName(head(d1))), 1n)))) {
       return null;
     } else {
-      const d2Ty = xaAirVDstType(head(d2));
+      const d2Ty = xaAirVParamType(head(d2));
       const tb = nth(3n, xaBeX64VecInfo(d2Ty));
       if ((tb > 16n)) {
         return null;
@@ -1406,7 +1397,7 @@ export function xaBeX64SplitRecvDsts(dsts: unknown, locMap: unknown, vmap: unkno
   } else {
     const d = head(dsts);
     const dname = xaAirVDstName(d);
-    const dty = xaAirVDstType(d);
+    const dty = xaAirVParamType(d);
     const rk = xaAirRaRepKind(xaAirRaNormRep(dty));
     const fpOrSimd = (al_eq(rk, sym("fp")) || al_eq(rk, sym("simd")));
     const vid = xaAirRaVmapGet(vmap, dname);
@@ -1819,7 +1810,7 @@ export function xaBeX64EmitRecvCRet(dsts: unknown, locMap: unknown, vmap: unknow
     return st;
   } else {
     const d0 = head(dsts);
-    const dty = xaAirVDstType(d0);
+    const dty = xaAirVParamType(d0);
     const xloc = xaBeX64VregLoc(xaAirVDstName(d0), locMap, vmap, fr);
     if ((al_equal(dty, "f64") || al_equal(dty, "f32"))) {
       return xaBeX64StoreXmm(xloc, 0n, fr, st);

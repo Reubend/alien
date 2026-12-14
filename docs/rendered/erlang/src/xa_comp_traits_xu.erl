@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 121 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 114 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_trxu_tdef_name/2, xa_trxu_tdef_name_p/1, xa_trxu_head/1, xa_trxu_pimpl_head_p/1, xa_trxu_tdef_head_p/1, xa_trxu_seed_vfields/3, xa_trxu_note_vfields/4, xa_trxu_lows/2, xa_trxu_meta_vdecls/3, xa_trxu_zip_fields/3, xa_trxu_meta_p/1, xa_trxu_own_traits/2, xa_trxu_pass_a_post/2, xa_trxu_tdef_traits/4, xa_trxu_tdef_methods/5, xa_trxu_tdef_def/4, xa_trxu_drop_tdefs/2, xa_trxu_has_tdefs_p/1, xa_trxu_strip_tdefs/1, xa_trxu_maybe_form_p/2, xa_trxu_any_dmethod_p/1, xa_trxu_spec_table/2, xa_trxu_local_pimpls/3, xa_trxu_pp_recs/3, xa_trxu_p_rec/4, xa_trxu_pub_ivars/2, xa_trxu_pick_defs/3, xa_trxu_bimpl_names/4, xa_trxu_roots_closure/4, xa_trxu_defs_stk/2, xa_trxu_group_links/3, xa_trxu_group_frees/3, xa_trxu_plan_pimpls/8, xa_trxu_refusal/1, xa_trxu_plan_tdefs/7, xa_trxu_plan_xu/6, xa_trxu_seed_tdef/2, xa_trxu_inherit_x/9, xa_trxu_fwd_mrec/2, xa_trxu_param_syms/2, xa_trxu_tdef_known_p/3, xa_trxu_norm_recs/2, xa_trxu_norm_defs/4, xa_trxu_seed_b/2, xa_trxu_owners/3, xa_trxu_seed_pimpl/2, xa_trxu_seed_p1/4, xa_trxu_sym_list_p/1, xa_trxu_seed_pp/3, xa_trxu_find_old_pimpl/3, xa_trxu_seed_pp_old/3, xa_trxu_split_pp/4, xa_trxu_pimpl_refusal/3, xa_trxu_refused/3, xa_trxu_gen_owner/2, xa_trxu_tname_p/1, xa_trxu_comp_p/1, xa_trxu_comp_loop/3, xa_trxu_owner_p/1, xa_trxu_ivars_p/2, xa_trxu_strs_p/1, xa_trxu_targets_p/1, xa_trxu_bdef_p/2, xa_trxu_bdefs_p/3, xa_trxu_links_p/2, xa_trxu_valid_meta_p/1, xa_trxu_meth_p/1, xa_trxu_iface_inh/3, xa_trxu_inh_walk/4, xa_trxu_find_trait_meta/2, xa_trxu_tdef_methods_of/3, xa_trxu_xinh_stubs/4, xa_trxu_xinh_sigma/2, xa_trxu_impl_sigma/2, xa_trxu_xinh_loop/9, xa_trxu_xinh_stub/5, xa_trxu_stub_params/5, xa_trxu_subst/3, xa_trxu_subst1/3, xa_trxu_bind_of/2, xa_trxu_metas_inh/4, xa_trxu_meta_inh/3, xa_trxu_defaulted_of/3, xa_trxu_form_defaults/2, xa_trxu_mangled_pfx/1, xa_trxu_add_inh/4, xa_trxu_gid_ctx/4, xa_trxu_gid/4, xa_trxu_gen_list/5, xa_trxu_gen_set/2, xa_trxu_ref_map/3, xa_trxu_mentions/3, xa_trxu_reach/3, xa_trxu_push_new/3, xa_trxu_add_all/2, xa_trxu_group_loop/4, xa_trxu_all_gen/2, xa_trxu_scc_members/5, xa_trxu_group_put/2, xa_trxu_order/1, xa_trxu_order_keys/3, xa_trxu_order_vals/3, xa_trxu_anon/3, xa_trxu_replace/5, xa_trxu_delim_p/2, xa_trxu_group_text/4, xa_trxu_index_refs/3, xa_trxu_group_assign/4, xa_trxu_tnames_p/1, xa_trxu_ivar_names/2, xa_trxu_ivars_in_p/2, xa_trxu_targets_comp/3, xa_trxu_pimpl_shape_ok_p/3, xa_trxu_pub_recs/4, xa_trxu_chk_pub_link/3, xa_trxu_seed_sigs/3, xa_trxu_seed_sig/4, xa_trxu_stub_sig/2, xa_trxu_plain_hdr_p/1, xa_trxu_hdr_names/2, xa_trxu_xf_ty/4]).
+-export([xa_trxu_tdef_name/2, xa_trxu_tdef_name_p/1, xa_trxu_pimpl_head_p/1, xa_trxu_tdef_head_p/1, xa_trxu_seed_vfields/3, xa_trxu_note_vfields/4, xa_trxu_meta_vdecls/3, xa_trxu_zip_fields/3, xa_trxu_meta_p/1, xa_trxu_own_traits/2, xa_trxu_pass_a_post/2, xa_trxu_tdef_traits/4, xa_trxu_tdef_methods/5, xa_trxu_tdef_def/4, xa_trxu_drop_tdefs/2, xa_trxu_has_tdefs_p/1, xa_trxu_strip_tdefs/1, xa_trxu_maybe_form_p/2, xa_trxu_any_dmethod_p/1, xa_trxu_spec_table/2, xa_trxu_local_pimpls/3, xa_trxu_pp_recs/3, xa_trxu_p_rec/4, xa_trxu_pub_ivars/2, xa_trxu_pick_defs/3, xa_trxu_bimpl_names/4, xa_trxu_roots_closure/4, xa_trxu_group_links/3, xa_trxu_group_frees/3, xa_trxu_plan_pimpls/8, xa_trxu_refusal/1, xa_trxu_plan_tdefs/7, xa_trxu_plan_xu/6, xa_trxu_seed_tdef/2, xa_trxu_inherit_x/9, xa_trxu_fwd_mrec/2, xa_trxu_param_syms/2, xa_trxu_tdef_known_p/3, xa_trxu_norm_recs/2, xa_trxu_norm_defs/4, xa_trxu_seed_b/2, xa_trxu_owners/3, xa_trxu_seed_pimpl/2, xa_trxu_seed_p1/4, xa_trxu_sym_list_p/1, xa_trxu_seed_pp/3, xa_trxu_find_old_pimpl/3, xa_trxu_seed_pp_old/3, xa_trxu_split_pp/4, xa_trxu_pimpl_refusal/3, xa_trxu_refused/3, xa_trxu_gen_owner/2, xa_trxu_tname_p/1, xa_trxu_comp_p/1, xa_trxu_comp_loop/3, xa_trxu_owner_p/1, xa_trxu_ivars_p/2, xa_trxu_strs_p/1, xa_trxu_targets_p/1, xa_trxu_bdef_p/2, xa_trxu_bdefs_p/3, xa_trxu_links_p/2, xa_trxu_valid_meta_p/1, xa_trxu_meth_p/1, xa_trxu_iface_inh/3, xa_trxu_inh_walk/4, xa_trxu_find_trait_meta/2, xa_trxu_tdef_methods_of/3, xa_trxu_xinh_stubs/4, xa_trxu_xinh_sigma/2, xa_trxu_impl_sigma/2, xa_trxu_xinh_loop/9, xa_trxu_xinh_stub/5, xa_trxu_stub_params/5, xa_trxu_subst/3, xa_trxu_subst1/3, xa_trxu_bind_of/2, xa_trxu_metas_inh/4, xa_trxu_meta_inh/3, xa_trxu_defaulted_of/3, xa_trxu_form_defaults/2, xa_trxu_mangled_pfx/1, xa_trxu_add_inh/4, xa_trxu_gid_ctx/4, xa_trxu_gid/4, xa_trxu_gen_list/5, xa_trxu_gen_set/2, xa_trxu_ref_map/3, xa_trxu_mentions/3, xa_trxu_reach/3, xa_trxu_push_new/3, xa_trxu_group_loop/4, xa_trxu_all_gen/2, xa_trxu_scc_members/5, xa_trxu_group_put/2, xa_trxu_order/1, xa_trxu_order_keys/3, xa_trxu_anon/3, xa_trxu_replace/5, xa_trxu_delim_p/2, xa_trxu_group_text/4, xa_trxu_index_refs/3, xa_trxu_group_assign/4, xa_trxu_tnames_p/1, xa_trxu_ivars_in_p/2, xa_trxu_targets_comp/3, xa_trxu_pimpl_shape_ok_p/3, xa_trxu_pub_recs/4, xa_trxu_chk_pub_link/3, xa_trxu_seed_sigs/3, xa_trxu_seed_sig/4, xa_trxu_stub_sig/2, xa_trxu_plain_hdr_p/1, xa_trxu_xf_ty/4]).
 
 %% Name of the template one default method of a trait is published under: the shared naming contract's z-encoded
 %% trait and method base name, in the reserved `__xat_` namespace no source definition can take.
@@ -10,13 +10,6 @@ xa_trxu_tdef_name(Tlow, M) ->
 %% Tests whether a lowered name is a default-method template.
 xa_trxu_tdef_name_p(Nm) ->
     (is_list(Nm) andalso (al_len(Nm) > 11) andalso (al_sub(Nm, 0, 11) =:= "__xat_tdef_")).
-
-%% Lowercase head of a metadata form, or "" for anything else.
-xa_trxu_head(M) ->
-    case ((is_list(M) andalso M =/= []) andalso is_atom(al_car(M)) andalso (not al_null(al_car(M)))) of
-        true -> string:lowercase(al_str(al_car(M)));
-        false -> ""
-    end.
 
 %% Tests whether a head names a parameterized-impl transport record or its refusal.
 xa_trxu_pimpl_head_p(H) ->
@@ -37,10 +30,10 @@ xa_trxu_seed_vfields(F, Tlow, Ctx) ->
     Tps = xa_nth_safe(5, F),
     case (al_null((is_list(Vs) andalso Vs =/= [])) orelse
         al_null((is_list(Raws) andalso Raws =/= [])) orelse
-        al_null(xa_proper_list_p(Tps)) orelse
+        al_null(xa_asm_proper_list_p(Tps)) orelse
         al_null(xa_trxu_strs_p(Tps))) of
         true -> Ctx;
-        false -> xa_trxu_note_vfields(Tlow, xa_trxu_meta_vdecls(Vs, Raws, nil), xa_trxu_lows(Tps, nil), Ctx)
+        false -> xa_trxu_note_vfields(Tlow, xa_trxu_meta_vdecls(Vs, Raws, nil), xa_tr_low_list(Tps, nil), Ctx)
     end.
 
 %% `vf:<variant>` field records of rebuilt sibling variant declarations `(C (field T) ...)`.
@@ -60,13 +53,6 @@ xa_trxu_note_vfields(Tlow, Vds, Tvs, Ctx) ->
                     Ctx
                 )
             )
-    end.
-
-%% Lowercased copies of the strings `xs`.
-xa_trxu_lows(Xs, Acc) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> lists:reverse(Acc);
-        false -> xa_trxu_lows(al_cdr(Xs), al_cons(string:lowercase(al_car(Xs)), Acc))
     end.
 
 %% Variant declarations `(C (field T) ...)` rebuilt from a data meta's descriptors `("c" tag (field ...) ...)` and raw
@@ -89,9 +75,9 @@ xa_trxu_meta_vdecls(Vs, Raws, Acc) ->
                                                 true ->
                                                     case (al_car(V) =:= al_car(R)) of
                                                         true ->
-                                                            case al_truthy(xa_proper_list_p(xa_nth_safe(2, V))) of
+                                                            case al_truthy(xa_asm_proper_list_p(xa_nth_safe(2, V))) of
                                                                 true ->
-                                                                    case al_truthy(xa_proper_list_p(al_cdr(R))) of
+                                                                    case al_truthy(xa_asm_proper_list_p(al_cdr(R))) of
                                                                         true ->
                                                                             (xa_list_len(xa_nth_safe(2, V)) =:= xa_list_len(al_cdr(R)));
                                                                         false -> nil
@@ -129,7 +115,7 @@ xa_trxu_zip_fields(Ns, Ts, Acc) ->
 
 %% Tests whether a metadata form is any Wave-T18E transport record.
 xa_trxu_meta_p(M) ->
-    H = xa_trxu_head(M),
+    H = xa_mpat_hn(M),
     case xa_trxu_pimpl_head_p(H) of
         AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
         _ ->
@@ -142,7 +128,7 @@ xa_trxu_own_traits(Forms, Acc) ->
         true -> lists:reverse(Acc);
         false -> case (al_pairp(al_car(Forms)) andalso
             is_atom(al_car(al_car(Forms))) andalso
-            (xa_trxu_head(al_car(Forms)) =:= "trait") andalso
+            (xa_mpat_hn(al_car(Forms)) =:= "trait") andalso
             al_pairp(al_cdr(al_car(Forms))) andalso
             al_pairp(al_nth(1, al_car(Forms))) andalso
             is_atom(al_car(al_nth(1, al_car(Forms)))) andalso
@@ -207,7 +193,7 @@ xa_trxu_tdef_methods(Recs, Tlow, Trec, Defs, Infos) ->
 xa_trxu_tdef_def(Nm, Tlow, Trec, Mrec) ->
     Tps = xa_trmp_trec_tps(Trec),
     Eps = xa_tref_trec_eps(Trec),
-    Vs = xa_append_fast(xa_tr_syms(Tps, nil), xa_tref_sym_list(Eps, nil)),
+    Vs = xa_append_fast(xa_mac_strs_to_syms(Tps, nil), xa_mac_strs_to_syms(Eps, nil)),
     Hdr = case (al_null(al_cdr(Tps)) andalso (Eps =:= nil orelse Eps =:= [])) of
         true -> [al_sym(Nm), [al_sym(al_car(Tps)), al_sym(Tlow)]];
         false -> xa_append_fast(al_cons(al_sym(Nm), Vs), [al_sym(":where"), al_cons(al_sym(Tlow), Vs)])
@@ -386,17 +372,10 @@ xa_trxu_roots_closure(Defs, Dtab, Work, Fs) ->
             xa_trxu_roots_closure(al_cdr(Defs), Dtab, al_car(R), al_cdr(R))
     end.
 
-%% Pushes the parameter, signature and body parts of each definition onto a walk stack.
-xa_trxu_defs_stk(Defs, Acc) ->
-    case (Defs =:= nil orelse Defs =:= []) of
-        true -> Acc;
-        false -> xa_trxu_defs_stk(al_cdr(Defs), al_cons(al_cdr(al_cdr(al_car(Defs))), Acc))
-    end.
-
 %% Link list of a group of templates: one entry per ordinary unit function any of their bodies names.
 xa_trxu_group_links(Defs, Dtab, Privmap) ->
     xa_tgx_links(
-        xa_avl_keys_stk([xa_tgx_syms(xa_trxu_defs_stk(Defs, nil), nil)], nil),
+        xa_avl_keys_stk([xa_tgx_syms(xa_std_undeco_rev(Defs, nil), nil)], nil),
         "",
         Dtab,
         Privmap,
@@ -407,7 +386,7 @@ xa_trxu_group_links(Defs, Dtab, Privmap) ->
 xa_trxu_group_frees(Defs, Dtab, Acc) ->
     case (Defs =:= nil orelse Defs =:= []) of
         true -> xa_avl_keys_stk([Acc], nil);
-        false -> xa_trxu_group_frees(al_cdr(Defs), Dtab, xa_tgx_union(xa_tgx_frees(al_car(Defs), Dtab), Acc))
+        false -> xa_trxu_group_frees(al_cdr(Defs), Dtab, xa_str_list_to_avl(xa_tgx_frees(al_car(Defs), Dtab), Acc))
     end.
 
 %% Plans the parameterized impls of a unit: `(records templates functions)`, the transport (or refusal) records and
@@ -437,11 +416,11 @@ xa_trxu_plan_pimpls(Pis, Stab, Dtab, Privmap, Ctx, Ts, Fs, Acc) ->
                         Privmap,
                         Ctx,
                         case (Nk =:= nil orelse Nk =:= []) of
-                            true -> xa_tgx_union(xa_avl_keys_stk([al_car(C)], nil), Ts);
+                            true -> xa_str_list_to_avl(xa_avl_keys_stk([al_car(C)], nil), Ts);
                             false -> Ts
                         end,
                         case (Nk =:= nil orelse Nk =:= []) of
-                            true -> xa_tgx_union(Fks, Fs);
+                            true -> xa_str_list_to_avl(Fks, Fs);
                             false -> Fs
                         end,
                         al_cons(case al_null(xa_trxu_pimpl_shape_ok_p(al_nth(1, Pi), al_nth(2, Pi), al_nth(3, Pi))) of
@@ -493,11 +472,11 @@ xa_trxu_plan_tdefs(Tds, Stab, Dtab, Privmap, Ts, Fs, Acc) ->
                         Dtab,
                         Privmap,
                         case (Nk =:= nil orelse Nk =:= []) of
-                            true -> xa_tgx_union(xa_avl_keys_stk([al_car(C)], nil), Ts);
+                            true -> xa_str_list_to_avl(xa_avl_keys_stk([al_car(C)], nil), Ts);
                             false -> Ts
                         end,
                         case (Nk =:= nil orelse Nk =:= []) of
-                            true -> xa_tgx_union(Fks, Fs);
+                            true -> xa_str_list_to_avl(Fks, Fs);
                             false -> Fs
                         end,
                         al_cons(case (Nk =:= nil orelse Nk =:= []) of
@@ -552,7 +531,7 @@ xa_trxu_plan_xu(Forms, Dtab, Privmap, Ctx, Ts, Fs) ->
 %% or for a refusal `tdn:<trait>|<method>` -> reason, read by `xa-trxu-inherit-x`.
 xa_trxu_seed_tdef(F, Ctx) ->
     K = xa_tr_k2(al_nth(1, F), al_nth(2, F)),
-    case (xa_trxu_head(F) =:= "__xa_tdef_meta") of
+    case (xa_mpat_hn(F) =:= "__xa_tdef_meta") of
         true -> xa_avl_put(("td:" ++ K), [xa_trxu_tdef_name(al_nth(1, F), al_nth(2, F)), al_nth(3, F)], Ctx);
         false -> xa_avl_put(("tdn:" ++ K), al_nth(3, F), Ctx)
     end.
@@ -608,7 +587,7 @@ xa_trxu_norm_recs(Recs, Acc) ->
         true -> lists:reverse(Acc);
         false ->
             R = al_car(Recs),
-            H = xa_trxu_head(R),
+            H = xa_mpat_hn(R),
             xa_trxu_norm_recs(
                 al_cdr(Recs),
                 case (H =:= "__xa_pimpl_meta") of
@@ -646,7 +625,7 @@ xa_trxu_seed_b(Recs, Ctx) ->
         true -> Ctx;
         false ->
             R = al_car(Recs),
-            H = xa_trxu_head(R),
+            H = xa_mpat_hn(R),
             xa_trxu_seed_b(
                 al_cdr(Recs),
                 case (H =:= "__xa_pimpl_meta") of
@@ -756,7 +735,7 @@ xa_trxu_seed_pp(Tlow, R, Ctx) ->
 xa_trxu_find_old_pimpl(Tlow, Chead, Ifm) ->
     case ((Chead =:= nil orelse Chead =:= []) orelse al_null((is_list(Ifm) andalso Ifm =/= []))) of
         true -> nil;
-        false -> case ((xa_trxu_head(al_car(Ifm)) =:= "__xa_impl_meta") andalso
+        false -> case ((xa_mpat_hn(al_car(Ifm)) =:= "__xa_impl_meta") andalso
             (xa_list_len(al_car(Ifm)) =:= 5) andalso
             (al_nth(1, al_car(Ifm)) =:= Tlow) andalso
             (al_nth(2, al_car(Ifm)) =:= Chead)) of
@@ -784,7 +763,7 @@ xa_trxu_seed_pp_old(Tlow, R, Ctx) ->
         (Vs =:= nil orelse Vs =:= []) orelse
         al_null(xa_trxu_sym_list_p(al_cdr(Ty))) orelse
         al_null((xa_list_len(Vs) =:= xa_list_len(Ivars))) orelse
-        al_null(xa_trmp_all_in_p(xa_trxu_ivar_names(Ivars, nil), Vs)) orelse
+        al_null(xa_trmp_all_in_p(xa_tr_binder_syms(Ivars, nil), Vs)) orelse
         al_null((xa_trmp_patterns_comp(Pats, nil) =:= al_nth(2, R)))) of
         true -> error(("Impl error: malformed parameterized impl record of trait " ++ Tlow));
         false ->
@@ -889,7 +868,7 @@ xa_trxu_ivars_p(Es, Seen) ->
         false -> case al_null((is_list(Es) andalso Es =/= [])) of
             true -> nil;
             false -> case (al_pairp(al_car(Es)) andalso
-                al_truthy(xa_proper_list_p(al_car(Es))) andalso
+                al_truthy(xa_asm_proper_list_p(al_car(Es))) andalso
                 al_truthy(xa_trxu_strs_p(al_car(Es))) andalso
                 al_truthy(xa_trxu_meth_p(al_car(al_car(Es)))) andalso
                 al_truthy(xa_trxu_tnames_p(al_cdr(al_car(Es)))) andalso
@@ -917,7 +896,7 @@ xa_trxu_strs_p(Xs) ->
 xa_trxu_targets_p(Ts) ->
     case (is_list(Ts) andalso Ts =/= []) of
         true ->
-            case al_truthy(xa_proper_list_p(Ts)) of true -> xa_trmp_tgx_tyx_p([Ts]); false -> nil end;
+            case al_truthy(xa_asm_proper_list_p(Ts)) of true -> xa_trmp_tgx_tyx_p([Ts]); false -> nil end;
         false -> nil
     end.
 
@@ -926,7 +905,7 @@ xa_trxu_targets_p(Ts) ->
 xa_trxu_bdef_p(F, Pfx) ->
     case (is_list(F) andalso F =/= []) of
         true ->
-            case al_truthy(xa_proper_list_p(F)) of
+            case al_truthy(xa_asm_proper_list_p(F)) of
                 true ->
                     case (xa_list_len(F) >= 4) of
                         true ->
@@ -938,7 +917,7 @@ xa_trxu_bdef_p(F, Pfx) ->
                                                 true ->
                                                     case al_pairp(al_nth(1, F)) of
                                                         true ->
-                                                            case al_truthy(xa_proper_list_p(al_nth(1, F))) of
+                                                            case al_truthy(xa_asm_proper_list_p(al_nth(1, F))) of
                                                                 true ->
                                                                     case is_atom(al_car(al_nth(1, F))) of
                                                                         true ->
@@ -961,7 +940,7 @@ xa_trxu_bdef_p(F, Pfx) ->
                                                                                                 true ->
                                                                                                     case al_truthy(xa_tgx_valid_tps_p(al_cdr(al_nth(1, F)))) of
                                                                                                         true ->
-                                                                                                            case al_truthy(xa_proper_list_p(al_nth(2, F))) of
+                                                                                                            case al_truthy(xa_asm_proper_list_p(al_nth(2, F))) of
                                                                                                                 true ->
                                                                                                                     xa_tgx_has_body_p(al_cdr(al_cdr(al_cdr(F))));
                                                                                                                 false -> nil
@@ -1015,7 +994,7 @@ xa_trxu_links_p(Ls, Own) ->
         false -> case al_null((is_list(Ls) andalso Ls =/= [])) of
             true -> nil;
             false -> case (al_pairp(al_car(Ls)) andalso
-                al_truthy(xa_proper_list_p(al_car(Ls))) andalso
+                al_truthy(xa_asm_proper_list_p(al_car(Ls))) andalso
                 (xa_list_len(al_car(Ls)) =:= 6) andalso
                 al_truthy(xa_tgx_valid_name_p(al_nth(0, al_car(Ls)))) andalso
                 al_truthy(xa_tgx_valid_links_p([al_car(Ls)], xa_tr_name_mod(al_nth(0, al_car(Ls))))) andalso
@@ -1033,8 +1012,8 @@ xa_trxu_links_p(Ls, Own) ->
 %% (whose head spelling it also checks: this reader folds symbol case), and its `xal-xu-unit` ties each record to
 %% the unit that publishes the trait or impl.
 xa_trxu_valid_meta_p(M) ->
-    H = xa_trxu_head(M),
-    case al_truthy(xa_proper_list_p(M)) of
+    H = xa_mpat_hn(M),
+    case al_truthy(xa_asm_proper_list_p(M)) of
         true ->
             case al_truthy(xa_trxu_tname_p(al_nth(1, M))) of
                 true ->
@@ -1045,7 +1024,7 @@ xa_trxu_valid_meta_p(M) ->
                                     true ->
                                         case al_truthy(xa_trxu_targets_p(al_nth(3, M))) of
                                             true ->
-                                                case al_truthy(xa_proper_list_p(al_nth(4, M))) of
+                                                case al_truthy(xa_asm_proper_list_p(al_nth(4, M))) of
                                                     true ->
                                                         case al_truthy(xa_trxu_ivars_p(al_nth(4, M), nil)) of
                                                             true ->
@@ -1053,7 +1032,7 @@ xa_trxu_valid_meta_p(M) ->
                                                                     true ->
                                                                         case al_truthy(xa_trxu_ivars_in_p(al_nth(4, M), al_nth(3, M))) of
                                                                             true ->
-                                                                                case (xa_trxu_targets_comp(al_nth(3, M), xa_trxu_ivar_names(al_nth(4, M), nil), nil) =:= al_nth(2, M)) of
+                                                                                case (xa_trxu_targets_comp(al_nth(3, M), xa_tr_binder_syms(al_nth(4, M), nil), nil) =:= al_nth(2, M)) of
                                                                                     true ->
                                                                                         case al_pairp(al_nth(6, M)) of
                                                                                             true ->
@@ -1208,7 +1187,7 @@ xa_trxu_inh_walk(Fs, Forms, Ifm, Acc) ->
 xa_trxu_find_trait_meta(Tlow, Ifm) ->
     case al_null((is_list(Ifm) andalso Ifm =/= [])) of
         true -> nil;
-        false -> case (al_truthy(xa_str_in(xa_trxu_head(al_car(Ifm)), "__xa_trait_meta", "__xa_trait_meta2")) andalso
+        false -> case (al_truthy(xa_str_in(xa_mpat_hn(al_car(Ifm)), "__xa_trait_meta", "__xa_trait_meta2")) andalso
             (al_nth(1, al_car(Ifm)) =:= Tlow)) of
             true -> al_car(Ifm);
             false -> xa_trxu_find_trait_meta(Tlow, al_cdr(Ifm))
@@ -1219,7 +1198,7 @@ xa_trxu_find_trait_meta(Tlow, Ifm) ->
 xa_trxu_tdef_methods_of(Tlow, Ifm, Acc) ->
     case al_null((is_list(Ifm) andalso Ifm =/= [])) of
         true -> Acc;
-        false -> case ((xa_trxu_head(al_car(Ifm)) =:= "__xa_tdef_meta") andalso (al_nth(1, al_car(Ifm)) =:= Tlow)) of
+        false -> case ((xa_mpat_hn(al_car(Ifm)) =:= "__xa_tdef_meta") andalso (al_nth(1, al_car(Ifm)) =:= Tlow)) of
             true -> xa_trxu_tdef_methods_of(Tlow, al_cdr(Ifm), al_cons(al_nth(2, al_car(Ifm)), Acc));
             false -> xa_trxu_tdef_methods_of(Tlow, al_cdr(Ifm), Acc)
         end
@@ -1240,12 +1219,12 @@ xa_trxu_xinh_stubs(F, H, Tlow, Ifm) ->
     case (Dms =:= nil orelse Dms =:= []) of
         true -> nil;
         false ->
-            Mp = (xa_trxu_head(Tm) =:= "__xa_trait_meta2"),
+            Mp = (xa_mpat_hn(Tm) =:= "__xa_trait_meta2"),
             Tps = case al_truthy(Mp) of
                 true -> al_nth(3, Tm);
                 false -> [al_nth(3, Tm)]
             end,
-            Env = xa_trmp_zip_avl(xa_tr_low_list(Tps, nil), al_cdr(H), nil),
+            Env = xa_tr_bind_ty_args(xa_tr_low_list(Tps, nil), al_cdr(H), nil),
             Body = al_cdr(al_cdr(F)),
             Bm = xa_trmp_iface_binds(al_car(xa_trmp_split_assocs(Body, nil, nil)), nil),
             Comp = case al_truthy(Mp) of
@@ -1399,7 +1378,7 @@ xa_trxu_metas_inh(Metas, Forms, Ifm, Acc) ->
 
 %% One record of `xa-trxu-metas-inh`.
 xa_trxu_meta_inh(M, Forms, Ifm) ->
-    H = xa_trxu_head(M),
+    H = xa_mpat_hn(M),
     Conc = (((H =:= "__xa_impl_meta") andalso (xa_list_len(M) =:= 4)) orelse
         ((H =:= "__xa_impl_meta2") andalso al_null(al_nth(4, M)))),
     Ms = case al_truthy(Conc) of
@@ -1581,7 +1560,7 @@ xa_trxu_reach(Work, Rmap, Seen) ->
                     al_cdr(Work)
                 ),
                 Rmap,
-                xa_trxu_add_all(
+                xa_str_list_to_avl(
                     case (H =:= nil orelse H =:= []) of
                         true -> nil;
                         false -> al_cdr(H)
@@ -1599,13 +1578,6 @@ xa_trxu_push_new(Xs, Seen, Work) ->
             true -> xa_trxu_push_new(al_cdr(Xs), Seen, Work);
             false -> xa_trxu_push_new(al_cdr(Xs), Seen, al_cons(al_car(Xs), Work))
         end
-    end.
-
-%% Adds every name of a list to a set.
-xa_trxu_add_all(Xs, Set) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> Set;
-        false -> xa_trxu_add_all(al_cdr(Xs), xa_avl_put(al_car(Xs), true, Set))
     end.
 
 %% Assigns the group identity of every recursive generated function not yet assigned.
@@ -1678,7 +1650,7 @@ xa_trxu_group_put(Mem, Tbl) ->
 %% which is quadratic in the group size; trait instances form small groups.
 xa_trxu_order(Mem) ->
     Km = xa_trxu_order_keys(Mem, Mem, nil),
-    xa_trxu_order_vals(xa_avl_keys_stk([Km], nil), Km, nil).
+    xa_trmp_env_vals(xa_avl_keys_stk([Km], nil), Km, nil).
 
 %% AVL map from each member's sort key to its entry.
 xa_trxu_order_keys(Ms, All, Acc) ->
@@ -1695,13 +1667,6 @@ xa_trxu_order_keys(Ms, All, Acc) ->
                     Acc
                 )
             )
-    end.
-
-%% Entries of an AVL map in key order.
-xa_trxu_order_vals(Ks, Mp, Acc) ->
-    case (Ks =:= nil orelse Ks =:= []) of
-        true -> lists:reverse(Acc);
-        false -> xa_trxu_order_vals(al_cdr(Ks), Mp, al_cons(al_cdr(xa_avl_get(al_car(Ks), Mp)), Acc))
     end.
 
 %% A text with every whole-token occurrence of each member's name replaced by `rep`.
@@ -1800,13 +1765,6 @@ xa_trxu_tnames_p(Xs) ->
         end
     end.
 
-%% Variable names of a validated impl variable slot.
-xa_trxu_ivar_names(Es, Acc) ->
-    case al_null((is_list(Es) andalso Es =/= [])) of
-        true -> lists:reverse(Acc);
-        false -> xa_trxu_ivar_names(al_cdr(Es), al_cons(al_car(al_car(Es)), Acc))
-    end.
-
 %% Tests whether every impl variable of a slot occurs in the targets.
 xa_trxu_ivars_in_p(Es, Ts) ->
     case al_null((is_list(Es) andalso Es =/= [])) of
@@ -1855,7 +1813,7 @@ xa_trxu_targets_comp(Ts, Ivs, Acc) ->
 %% Tests whether a parameterized impl can be transported: its targets mangle to its own component under
 %% `xa-trxu-targets-comp` (an exotic target such as a record type is refused instead).
 xa_trxu_pimpl_shape_ok_p(Comp, Targets, Ivars) ->
-    (xa_trxu_targets_comp(Targets, xa_tr_low_list(xa_trmp_cars(Ivars, nil), nil), nil) =:= Comp).
+    (xa_trxu_targets_comp(Targets, xa_tr_low_list(xa_tr_binder_syms(Ivars, nil), nil), nil) =:= Comp).
 
 %% Drops the Wave-T18E records of traits a module keeps private, exactly as `xa-xif-pub-trait-metas` drops their
 %% trait and impl records (the linker ties every such record to a published trait or impl record), keeping every
@@ -1968,7 +1926,7 @@ xa_trxu_stub_sig(Stub, Hdr) ->
         false -> nil
     end,
     Tpset = case (is_list(Hdr) andalso Hdr =/= []) of
-        true -> xa_str_list_to_avl(xa_trxu_hdr_names(al_cdr(Hdr), nil), nil);
+        true -> xa_str_list_to_avl(xa_fev_sym_names(al_cdr(Hdr), nil), nil);
         false -> nil
     end,
     Ret = case (al_truthy(Sig) andalso al_truthy(al_nth(0, Sig))) of
@@ -1999,14 +1957,6 @@ xa_trxu_plain_hdr_p(Xs) ->
             true -> xa_trxu_plain_hdr_p(al_cdr(Xs));
             false -> nil
         end
-    end.
-
-%% Lowercase names of a plain header's type and effect parameters: a result mentioning either stays open, so it is
-%% instantiated from the call's argument types or left unknown, never recorded with a free `!e`.
-xa_trxu_hdr_names(Xs, Acc) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> lists:reverse(Acc);
-        false -> xa_trxu_hdr_names(al_cdr(Xs), al_cons(string:lowercase(al_str(al_car(Xs))), Acc))
     end.
 
 %% `xa-tr-call-ty` fallback for a name no local definition, constructor or accessor answers: a sibling function's

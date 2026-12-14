@@ -86,7 +86,7 @@
 ;; Parses one record pattern field into `(key mode sub dflt [pun])` with mode "req", "opt" or "dflt"; a pun's
 ;; sub-pattern is the binder named after the key, flagged so validation can reject a pun naming a variant.
 (def xa-mpat-parse-field (it)
-  (if (or (null (pairp it)) (null (xa-proper-list-p it)))
+  (if (or (null (pairp it)) (null (xa-asm-proper-list-p it)))
     (xa-mpat-bad-field it)
     (let* ((k (car it))
            (kstr (xa-rec-kw-name k))
@@ -120,7 +120,7 @@
 
 ;; Validates a type pattern `(: p T)` and returns `(p . T)`.
 (def xa-mpat-parse-ty (p)
-  (if (and (xa-proper-list-p p) (equal (xa-list-len p) 3))
+  (if (and (xa-asm-proper-list-p p) (equal (xa-list-len p) 3))
     (cons (nth 1 p) (nth 2 p))
     (error (cat "Match error: type pattern expects (: pattern type), got " (format-sexp p)))))
 
@@ -143,12 +143,8 @@
       ((or (equal hn "") (equal hn "quote") (equal hn "__xa_vec_lit")) nil)
       ((equal hn "record") (xa-mpat-field-subs (car (xa-mpat-parse-rec p)) nil))
       ((equal hn ":") (list (car (xa-mpat-parse-ty p))))
-      ((xa-proper-list-p (cdr p)) (cdr p))
+      ((xa-asm-proper-list-p (cdr p)) (cdr p))
       (t nil))))
-
-;; Pushes `(kid . flag)` frames so the first kid is processed first.
-(def xa-mpat-push-kids (rks flag rem)
-  (if (null rks) rem (xa-mpat-push-kids (cdr rks) flag (cons (cons (car rks) flag) rem))))
 
 ;; Validates every record and type pattern inside a pattern: shapes, keys, defaults only on binders and never
 ;; under an `or`, and no pun or defaulted binder naming a variant. Frames are `(pattern . under-or-p)`.
@@ -165,9 +161,9 @@
                 (_vb (xa-mpat-chk-var-binders fs stbl)))
            (if (and inor (xa-mpat-has-dflt-p fs))
              (error "Match error: record pattern defaults are not allowed inside an or pattern")
-             (xa-mpat-validate-loop (xa-mpat-push-kids (reverse (xa-mpat-field-subs fs nil)) inor rem) stbl))))
-        ((equal hn "or") (xa-mpat-validate-loop (xa-mpat-push-kids (reverse (xa-mpat-kids p)) t rem) stbl))
-        (t (xa-mpat-validate-loop (xa-mpat-push-kids (reverse (xa-mpat-kids p)) inor rem) stbl))))))
+             (xa-mpat-validate-loop (xa-air-opt-kd-add-ref-aliases (reverse (xa-mpat-field-subs fs nil)) inor rem) stbl))))
+        ((equal hn "or") (xa-mpat-validate-loop (xa-air-opt-kd-add-ref-aliases (reverse (xa-mpat-kids p)) t rem) stbl))
+        (t (xa-mpat-validate-loop (xa-air-opt-kd-add-ref-aliases (reverse (xa-mpat-kids p)) inor rem) stbl))))))
 
 ;; Rejects a pun or a defaulted binder whose name is a variant: as a pattern symbol it would test the variant
 ;; instead of binding the field.
@@ -195,7 +191,7 @@
         ((equal hn "record") t)
         ((equal hn ":") (if want-rec (xa-mpat-has-loop (if (pairp (cdr p)) (cons (nth 1 p) rem) rem) want-rec) t))
         ((or (equal hn "") (equal hn "quote") (equal hn "__xa_vec_lit")) (xa-mpat-has-loop rem want-rec))
-        ((xa-proper-list-p (cdr p)) (xa-mpat-has-loop (xa-rev-prepend (cdr p) rem) want-rec))
+        ((xa-asm-proper-list-p (cdr p)) (xa-mpat-has-loop (xa-rev-prepend (cdr p) rem) want-rec))
         (t (xa-mpat-has-loop rem want-rec))))))
 
 ;; True when a pattern contains a record or type pattern at any depth.
@@ -216,7 +212,7 @@
 (def xa-mpat-view-eval (p mode kstk)
   (let ((hn (xa-mpat-hn p)))
     (cond
-      ((or (equal hn "") (equal hn "quote") (equal hn "__xa_vec_lit") (null (xa-proper-list-p p)))
+      ((or (equal hn "") (equal hn "quote") (equal hn "__xa_vec_lit") (null (xa-asm-proper-list-p p)))
        (xa-mpat-view-cont p mode kstk))
       ((and (equal mode "mat") (or (equal hn "record") (equal hn ":")))
        (xa-mpat-view-cont (list 'quote '__xa_rich) mode kstk))
@@ -316,7 +312,7 @@
 (def xa-mpat-alts-eval (p kstk)
   (let ((hn (xa-mpat-hn p)))
     (cond
-      ((or (equal hn "") (equal hn "quote") (equal hn "__xa_vec_lit") (null (xa-proper-list-p p)))
+      ((or (equal hn "") (equal hn "quote") (equal hn "__xa_vec_lit") (null (xa-asm-proper-list-p p)))
        (xa-mpat-alts-cont (list p) kstk))
       ((equal hn "or")
        (if (null (cdr p))
@@ -386,10 +382,6 @@
      (xa-inline-type-guard-base v nm nil))
     (t nil)))
 
-;; A list of `n` wildcard patterns.
-(def xa-mpat-wilds (n acc)
-  (if (<= n 0) acc (xa-mpat-wilds (- n 1) (cons '_ acc))))
-
 ;; Disjunction of the header tests of every variant of a data type record `drec` over symbol `v`.
 (def xa-mpat-tt-variants (vmeta v stbl gid acc)
   (if (null vmeta)
@@ -397,7 +389,7 @@
     (let* ((ent (car vmeta))
            (vs (string-to-symbol (car ent)))
            (nf (xa-list-len (nth 2 ent)))
-           (tr (xa-mac-pt-eval (if (equal nf 0) vs (cons vs (xa-mpat-wilds nf nil))) v t nil stbl gid)))
+           (tr (xa-mac-pt-eval (if (equal nf 0) vs (cons vs (xa-mac-mat-mk-wilds nf nil))) v t nil stbl gid)))
       (xa-mpat-tt-variants (cdr vmeta) v stbl (cdr tr) (cons (car tr) acc)))))
 
 ;; Header test of a nominal named `nm` (data type: any variant; struct: its header, including raw unboxed
@@ -408,7 +400,7 @@
     (cond
       ((pairp drec) (xa-mpat-tt-variants (nth 2 drec) v stbl gid nil))
       ((and (not (null shit)) (pairp (cdr shit)) (symbolp (car (cdr shit))) (numberp (cdr (cdr shit))))
-       (xa-mac-pt-eval (cons (string-to-symbol nm) (xa-mpat-wilds (cdr (cdr shit)) nil)) v nil nil stbl gid))
+       (xa-mac-pt-eval (cons (string-to-symbol nm) (xa-mac-mat-mk-wilds (cdr (cdr shit)) nil)) v nil nil stbl gid))
       (t nil))))
 
 ;; Test of a type name: a declared nominal shadows only `num` / `number`; otherwise builtins first.
@@ -422,7 +414,7 @@
 
 ;; True for an inline refinement spec `(Base binder pred ...)` over a builtin base.
 (def xa-mpat-refine-form-p (rt)
-  (and (xa-proper-list-p rt) (>= (xa-list-len rt) 3) (symbolp (car rt)) (symbolp (nth 1 rt)) (not (null (nth 1 rt)))
+  (and (xa-asm-proper-list-p rt) (>= (xa-list-len rt) 3) (symbolp (car rt)) (symbolp (nth 1 rt)) (not (null (nth 1 rt)))
     (pairp (nth 2 rt))
     (let ((s (string-downcase (str (car rt)))))
       (and (null (xa-ref-param-head-p s)) (or (xa-builtin-type-name-p s) (xa-num-prim-name-p s))))))
@@ -578,10 +570,6 @@
     (xa-mpat-var-sds (- n 1) (+ i 1) vs nsdx vname stbl
       (cons (list 'let (list (list vs nsdx)) (xa-mac-adt-fld-proj vs i vname stbl)) acc))))
 
-;; Reverses kid items so the first kid is processed first.
-(def xa-mpat-rev-items (stk0 stk)
-  (if (null stk0) stk (xa-mpat-rev-items (cdr stk0) (cons (car stk0) stk))))
-
 ;; Compiles a struct or variant pattern: header test, then one temporary per non-wildcard field. The fields read a
 ;; value narrowed by a marker naming the variant (or the struct) and the priors `apri` of a top-level position, so the
 ;; checker decides its admissibility as it does a typed match's variant or struct arm (a vector forging the header, a
@@ -595,7 +583,7 @@
          (nf (cond ((not (null shit)) (cdr (cdr shit))) ((pairp vrec) (xa-list-len (nth 3 vrec))) (t -1))))
     (if (or (< nf 0) (not (equal nf (xa-list-len args))))
       (let ((_e (xa-mac-pt-eval p v t nil stbl gid))) (list rem steps gid))
-      (let* ((hr (xa-mac-pt-eval (cons (car p) (xa-mpat-wilds nf nil)) v t nil stbl gid))
+      (let* ((hr (xa-mac-pt-eval (cons (car p) (xa-mac-mat-mk-wilds nf nil)) v t nil stbl gid))
              (steps1 (if (eq (car hr) t) steps (cons (list 't (car hr)) steps)))
              (gp (xa-mac-gensym (cdr hr)))
              (rds (xa-mpat-vref-reads nf 1 v nil))
@@ -606,7 +594,7 @@
                     (xa-mpat-vref-reads nf 1
                       (xa-mpat-mark sdx (list '__xa_mty (string-to-symbol hn) nil 'struct (string-to-symbol hn) apri)) nil)))
              (r (xa-mpat-pc-slots args 1 v sdx rds sds nil steps1 (cdr gp))))
-        (list (xa-mpat-rev-items (nth 0 r) rem) (nth 1 r) (nth 2 r))))))
+        (list (xa-obj-wasm-bs (nth 0 r) rem) (nth 1 r) (nth 2 r))))))
 
 ;; True when `nm` (lowercased) names a declared struct or ADT nominal in `stbl`.
 (def xa-mpat-nom-in-stbl-p (nm stbl)
@@ -632,7 +620,7 @@
                         (xa-mpat-nom-in-stbl-p nm stbl)))
              (xa-mpat-rawt-nonnil-loop rem stbl tps)
              nil)))
-        ((and (pairp rt) (xa-proper-list-p rt) (symbolp (car rt)) (not (null (car rt))))
+        ((and (pairp rt) (xa-asm-proper-list-p rt) (symbolp (car rt)) (not (null (car rt))))
          (let ((hs (string-downcase (str (car rt)))))
            (cond
              ((and (not (null tps)) (not (null (xa-sb-has-p hs tps)))) nil)
@@ -674,7 +662,7 @@
          ((or (equal hn "__xa_vec_lit") (xa-str-in hn "cons" "vec" "record")) t)
          ((equal hn "list") (pairp (cdr p)))
          ((equal hn ":")
-          (if (and (xa-proper-list-p p) (equal (xa-list-len p) 3))
+          (if (and (xa-asm-proper-list-p p) (equal (xa-list-len p) 3))
             (if (xa-mpat-rawt-nonnil-p (nth 2 p) stbl) t (xa-mpat-rejects-nil-p (nth 1 p) allow-adt stbl))
             nil))
          (t (xa-mpat-nom-in-stbl-p hn stbl)))))
@@ -692,7 +680,7 @@
        nil))
     (t
      (let ((it (car items)))
-       (if (and (pairp it) (xa-proper-list-p it))
+       (if (and (pairp it) (xa-asm-proper-list-p it))
          (let ((kstr (xa-rec-kw-name (car it)))
                (n (xa-list-len it)))
            (cond
@@ -705,7 +693,7 @@
 
 ;; Parses `srt` when it is a `(record ...)` / `(!record ...)` / `(&record ...)` type into `(ok . fields)`, else nil.
 (def xa-mpat-srt-rec (srt)
-  (if (and (xa-rec-type-p srt) (xa-proper-list-p srt))
+  (if (and (xa-rec-type-p srt) (xa-asm-proper-list-p srt))
     (let ((fs (xa-mpat-srt-fields-loop (cdr srt) nil)))
       (if (or (not (null fs)) (null (cdr srt)) (xa-rec-sym-is-p (car (cdr srt)) "&open"))
         (cons t fs)
@@ -718,7 +706,7 @@
   (let* ((kstr (car f))
          (mode (nth 1 f))
          (rinfo (if top (nth 4 ctx) nil))
-         (rf (if (and (pairp rinfo) (not (null (cdr rinfo)))) (xa-rec-field-of (cdr rinfo) kstr) nil))
+         (rf (if (and (pairp rinfo) (not (null (cdr rinfo)))) (xa-air-opt-bw-head-group (cdr rinfo) kstr) nil))
          (fnn (and (not (null rf)) (xa-mpat-rawt-nonnil-p (nth 2 rf) (nth 3 ctx))))
          (freq (and fnn (nth 1 rf))))
     (cond
@@ -772,7 +760,7 @@
                    (t (cons (list 't (list '__xa_b_mapp v)) steps))))
          (fr (xa-mpat-pc-fields (nth 0 pr) v sdx top closed rsum ctx nil nil 0 gid))
          (tail (if closed (cons (list 2 v (nth 2 fr) (reverse (nth 1 fr))) rem) rem)))
-    (list (xa-mpat-rev-items (reverse (nth 0 fr)) tail) steps1 (nth 3 fr))))
+    (list (xa-obj-wasm-bs (reverse (nth 0 fr)) tail) steps1 (nth 3 fr))))
 
 ;; Compiles one record field probe: reuses cached reads, skips redundant `map-has` when sound, and defers `&open`
 ;; defaulted field probes to Phase 2 so failing arms never touch them.
@@ -830,13 +818,13 @@
          (let ((r (xa-mpat-pc-slots (cdr p) 0 v sdx (list (list '__xa_b_car v) (list '__xa_b_cdr v))
                     (list (list '__xa_b_car sdx) (list '__xa_b_cdr sdx)) nil
                     (cons (list 't (list '__xa_b_pairp v)) steps) gid)))
-           (list (xa-mpat-rev-items (nth 0 r) rem) (nth 1 r) outs (nth 2 r)))))
+           (list (xa-obj-wasm-bs (nth 0 r) rem) (nth 1 r) outs (nth 2 r)))))
       ((equal hn "vec")
        (let* ((k (xa-list-len (cdr p)))
               (tst (list 'and (list '__xa_b_vecp v) (list '__xa_b_fx= (xa-mpat-many (list '__xa_b_vec-len v)) k)))
               (r (xa-mpat-pc-slots (cdr p) 0 v sdx (xa-mpat-vref-reads k 0 v nil) (xa-mpat-vref-reads k 0 sdx nil)
                    nil (cons (list 't tst) steps) gid)))
-         (list (xa-mpat-rev-items (nth 0 r) rem) (nth 1 r) outs (nth 2 r))))
+         (list (xa-obj-wasm-bs (nth 0 r) rem) (nth 1 r) outs (nth 2 r))))
       ((equal hn "record")
        (let ((r (xa-mpat-pc-record p v sdx top rem steps gid ctx)))
          (list (nth 0 r) (nth 1 r) outs (nth 2 r))))
@@ -987,14 +975,7 @@
   (if (null sdxl)
     (cons '__xa_msrc (reverse acc))
     (let ((d (nth i (car sdxl))))
-      (xa-mpat-msrc (cdr sdxl) i (if (xa-mpat-member-equal-p d acc) acc (cons d acc))))))
-
-;; True when `x` is `equal` to an element of `xs`.
-(def xa-mpat-member-equal-p (x xs)
-  (cond
-    ((null xs) nil)
-    ((equal x (car xs)) t)
-    (t (xa-mpat-member-equal-p x (cdr xs)))))
+      (xa-mpat-msrc (cdr sdxl) i (if (xa-air-dual-str-mem-p d acc) acc (cons d acc))))))
 
 ;; Binder bindings at the arm site: each binder reads its slot through an `__xa_msrc` typing marker.
 (def xa-mpat-site-binds (vnames slots sdxl i acc)
@@ -1187,7 +1168,7 @@
        (xa-mpat-sum-cont (xa-mpat-sum-nominal (string-downcase (str p)) nil allow-adt stbl) allow-adt stbl kstk))
       ((or (equal hn "") (equal hn "quote")) (xa-mpat-sum-cont (xa-mpat-sum-atom p) allow-adt stbl kstk))
       ((equal hn "__xa_vec_lit") (xa-mpat-sum-cont (list "lit" "vec") allow-adt stbl kstk))
-      ((null (xa-proper-list-p p)) (xa-mpat-sum-cont (list "other") allow-adt stbl kstk))
+      ((null (xa-asm-proper-list-p p)) (xa-mpat-sum-cont (list "other") allow-adt stbl kstk))
       ((equal hn "list") (xa-mpat-sum-cont (if (null (cdr p)) (list "nil") (list "pair" nil)) allow-adt stbl kstk))
       ((equal hn "cons") (xa-mpat-sum-cont (list "pair" (xa-mpat-all-irref-p (cdr p) allow-adt stbl)) allow-adt stbl kstk))
       ((equal hn "vec") (xa-mpat-sum-cont (list "vec") allow-adt stbl kstk))
@@ -1248,7 +1229,7 @@
   (if (null sums)
     (reverse acc)
     (let ((d (xa-mpat-sum-data (car sums))))
-      (xa-mpat-sum-datas (cdr sums) (if (or (null d) (xa-mpat-member-equal-p d acc)) acc (cons d acc))))))
+      (xa-mpat-sum-datas (cdr sums) (if (or (null d) (xa-air-dual-str-mem-p d acc)) acc (cons d acc))))))
 
 ;; Matrix-view clauses whose top-level summary is a variant arm of data type `d`.
 (def xa-mpat-data-scls (mscls sums d acc)
@@ -1268,10 +1249,6 @@
            (ok (and (not (null rows)) (xa-mac-mat-exhaust-loop (list (cons rows types)) stbl))))
       (xa-mpat-missing-vars (cdr vmeta) drec dscls stbl (if ok acc (cons vn acc))))))
 
-;; Variant names of a data type record.
-(def xa-mpat-vnames (vmeta acc)
-  (if (null vmeta) (reverse acc) (xa-mpat-vnames (cdr vmeta) (cons (car (car vmeta)) acc))))
-
 ;; Per data type of the arms: `(data (variants ...) (uncovered-by-variant-arms ...))`.
 (def xa-mpat-adt-info (datas mscls sums stbl acc)
   (if (null datas)
@@ -1281,7 +1258,7 @@
            (vmeta (if (pairp drec) (nth 2 drec) nil))
            (dscls (xa-mpat-data-scls mscls sums d nil)))
       (xa-mpat-adt-info (cdr datas) mscls sums stbl
-        (cons (list d (xa-mpat-vnames vmeta nil) (xa-mpat-missing-vars vmeta drec dscls stbl nil)) acc)))))
+        (cons (list d (xa-air-wproof-term-idxs vmeta nil) (xa-mpat-missing-vars vmeta drec dscls stbl nil)) acc)))))
 
 ;;; ---------------------------------------------------------------------------
 ;;; Section 8: typed and rich `match` expansion
@@ -1306,7 +1283,7 @@
 (def xa-mpat-top-alts (stk acc n)
   (cond
     ((or (null stk) (> n 4096)) (reverse acc))
-    ((and (equal (xa-mpat-hn (car stk)) "or") (xa-proper-list-p (cdr (car stk))))
+    ((and (equal (xa-mpat-hn (car stk)) "or") (xa-asm-proper-list-p (cdr (car stk))))
      (xa-mpat-top-alts (xa-append-fast (cdr (car stk)) (cdr stk)) acc (+ n 1)))
     (t (xa-mpat-top-alts (cdr stk) (cons (car stk) acc) (+ n 1)))))
 
@@ -1327,7 +1304,7 @@
       (xa-mpat-scan-alts scls stbl rich
         (or top (xa-mpat-rec-p p) (xa-mpat-ty-p p))
         (or nilp (null p) (and (symbolp p) (equal (string-downcase (str p)) "nil")))
-        (if (or (null d) (xa-mpat-member-equal-p d datas)) datas (cons d datas))
+        (if (or (null d) (xa-air-dual-str-mem-p d datas)) datas (cons d datas))
         (cdr alts)))))
 
 ;; Classifies a match: "typed" (a top-level record or type arm, a `nil` arm beside variants, variants of two
@@ -1582,9 +1559,9 @@
 
 ;; True for a binding entry `(x e)` or `((x T) e)`.
 (def xa-mpat-bnd-ok-p (b)
-  (and (pairp b) (xa-proper-list-p b) (equal (xa-list-len b) 2)
+  (and (pairp b) (xa-asm-proper-list-p b) (equal (xa-list-len b) 2)
     (or (xa-mpat-var-ok-p (car b))
-        (and (pairp (car b)) (xa-proper-list-p (car b)) (equal (xa-list-len (car b)) 2) (xa-mpat-var-ok-p (car (car b)))))))
+        (and (pairp (car b)) (xa-asm-proper-list-p (car b)) (equal (xa-list-len (car b)) 2) (xa-mpat-var-ok-p (car (car b)))))))
 
 ;; True when every entry of a binding list is well formed.
 (def xa-mpat-bnds-ok-p (bs)
@@ -1679,7 +1656,7 @@
 ;; `("B" sym)` in full mode, or nil after pushing the field's sub-pattern; returns `(slot . stk)`.
 (def xa-mpat-pslot-item (it rem full)
   (cond
-    ((null (xa-proper-list-p it)) (cons nil rem))
+    ((null (xa-asm-proper-list-p it)) (cons nil rem))
     ((equal (xa-list-len it) 4)
      (cons (list "D" (nth 3 it)) (if full (cons (cons (nth 2 it) "p") rem) rem)))
     ((equal (xa-list-len it) 3) (cons nil (cons (cons (nth 2 it) "p") rem)))
@@ -1702,14 +1679,14 @@
                (hn (xa-mpat-hn p)))
           (cond
             ((and full (null (xa-mpat-rich-p p))) (xa-mpat-pslots-loop rem (cons (list "P" p) acc) full))
-            ((or (equal hn "") (equal hn "quote") (equal hn "__xa_vec_lit") (null (xa-proper-list-p p)))
+            ((or (equal hn "") (equal hn "quote") (equal hn "__xa_vec_lit") (null (xa-asm-proper-list-p p)))
              (xa-mpat-pslots-loop rem acc full))
             ((equal hn ":")
              (if (equal (xa-list-len p) 3)
                (xa-mpat-pslots-loop (cons (cons (nth 1 p) "p") rem) (cons (list "T" (nth 2 p)) acc) full)
                (xa-mpat-pslots-loop rem acc full)))
             ((equal hn "record") (xa-mpat-pslots-loop (xa-mpat-push-items (reverse (cdr p)) rem) acc full))
-            (t (xa-mpat-pslots-loop (xa-mpat-push-kids (reverse (cdr p)) "p" rem) acc full))))))))
+            (t (xa-mpat-pslots-loop (xa-air-opt-kd-add-ref-aliases (reverse (cdr p)) "p" rem) acc full))))))))
 
 ;; Type and default slots of a pattern, pre-order.
 (def xa-mpat-pslots (p)
@@ -1723,7 +1700,7 @@
 ;; mode from `vals`, or rebuilding its sub-pattern; returns `(item . vals)`.
 (def xa-mpat-pfill-item (it vals full)
   (cond
-    ((null (xa-proper-list-p it)) (cons it vals))
+    ((null (xa-asm-proper-list-p it)) (cons it vals))
     ((equal (xa-list-len it) 4)
      (if full
        (let ((r (xa-mpat-pfill-eval (nth 2 it) (cdr vals) nil full)))
@@ -1748,7 +1725,7 @@
   (let ((hn (xa-mpat-hn p)))
     (cond
       ((and full (null (xa-mpat-rich-p p))) (xa-mpat-pfill-cont (car vals) (cdr vals) kstk full))
-      ((or (equal hn "") (equal hn "quote") (equal hn "__xa_vec_lit") (null (xa-proper-list-p p)))
+      ((or (equal hn "") (equal hn "quote") (equal hn "__xa_vec_lit") (null (xa-asm-proper-list-p p)))
        (xa-mpat-pfill-cont p vals kstk full))
       ((equal hn ":")
        (if (equal (xa-list-len p) 3)
@@ -1818,9 +1795,9 @@
   (cond
     ((null (pairp e)) (xa-mpat-ref-mark-cont e rtab kstk))
     ((equal (xa-mpat-hn e) "quote") (xa-mpat-ref-mark-cont e rtab kstk))
-    ((and (equal (xa-mpat-hn e) "match") (pairp (cdr e)) (xa-proper-list-p e))
+    ((and (equal (xa-mpat-hn e) "match") (pairp (cdr e)) (xa-asm-proper-list-p e))
      (xa-mpat-ref-mark-eval (cons '__xa_mrm_match (cons (nth 1 e) (xa-mpat-ref-mark-cls (cdr (cdr e)) rtab nil))) rtab kstk))
-    ((and (xa-str-in (xa-mpat-hn e) "if-match" "when-match") (pairp (cdr e)) (xa-proper-list-p e))
+    ((and (xa-str-in (xa-mpat-hn e) "if-match" "when-match") (pairp (cdr e)) (xa-asm-proper-list-p e))
      (let ((p (nth 1 e)))
        (xa-mpat-ref-mark-eval
          (cons (if (equal (xa-mpat-hn e) "if-match") '__xa_mrm_if_match '__xa_mrm_when_match)
@@ -1875,7 +1852,7 @@
         ((and (pairp f) (equal (xa-mpat-hn f) "type") (pairp (cdr f)) (pairp (cdr (cdr f)))
               (let ((nm (xa-def-hdr-name (nth 1 f)))) (and (symbolp nm) (not (null nm)))))
          (xa-mpat-alias-defs (cdr stk) (cons (cons (string-downcase (str (xa-def-hdr-name (nth 1 f)))) (nth 2 f)) acc) (+ n 1)))
-        ((and (pairp f) (equal (xa-mpat-hn f) "module") (xa-proper-list-p f))
+        ((and (pairp f) (equal (xa-mpat-hn f) "module") (xa-asm-proper-list-p f))
          (xa-mpat-alias-defs (xa-append-fast (cdr f) (cdr stk)) acc (+ n 1)))
         (t (xa-mpat-alias-defs (cdr stk) acc (+ n 1)))))))
 

@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 73 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 72 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_gtyp_eval_ho_bi/7, xa_gtyp_eval_ho_bi_core/7, xa_gtyp_ho_het_chk/4, xa_gtyp_apply_call/7, xa_gtyp_collect_uvs_loop/2, xa_gtyp_erase_uvset_eval/3, xa_gtyp_erase_uvset_cont/3, xa_gtyp_occ_bot_loop/4, xa_gtyp_occ_unknown/2, xa_gtyp_bot_qs/4, xa_gtyp_marker_tmap/2, xa_gtyp_tmap_names/1, xa_gtyp_fn_tparam_tmap/4, xa_gtyp_probe_body/9, xa_gtyp_tmap_merge/3, xa_gtyp_pres_qs/12, xa_gtyp_flags_round/9, xa_gtyp_flags_fix/9, xa_gtyp_flags_clear/2, xa_gtyp_flags_seed/2, xa_gtyp_flag_cands/6, xa_gtyp_flag_cands_idx/7, xa_gtyp_call_ret_tmap/6, xa_gtyp_call_ret_bot/2, xa_gtyp_call_ret_pres/5, xa_gtyp_erase_call_uvs/2, xa_gtyp_par_vec_slots/3, xa_gtyp_vecset_strict_exps/3, xa_gtyp_gen_union_all_err_p/1, xa_gtyp_gen_union_has_vals_p/1, xa_gtyp_gen_union_join_vals/3, xa_gtyp_gen_union_fits_p/3, xa_gtyp_gen_union_eval/5, xa_gtyp_gen_union_try/4, xa_gtyp_chk_bot_sinks/5, xa_gtyp_apply_call_val/6, xa_gtyp_push_case_items/6, xa_gtyp_case_has_def_p/2, xa_typ_mut_bytes_arg_type/3, xa_gtyp_never_nil_p/1, xa_gtyp_never_nil_all_p/1, xa_gtyp_cond_local_never_nil_p/4, xa_gtyp_ja_wash_p/3, xa_gtyp_join_nonexh/2, xa_gtyp_eval_cond/8, xa_gtyp_join_cond_arms/7, xa_gtyp_push_pairs_env_loop/3, xa_gtyp_push_pairs_env/2, xa_gtyp_short_circuit_items/6, xa_gtyp_tail_lambda_p/1, xa_gtyp_last_elt/1, xa_gtyp_push_clause_tails/2, xa_gtyp_eval_discard_args/5, xa_gtyp_eval_escape/6, xa_gtyp_mfld_spec/1, xa_gtyp_eval_mfld/6, xa_gtyp_eval_uniq/5, xa_gtyp_try_atom_val/2]).
+-export([xa_gtyp_eval_ho_bi/7, xa_gtyp_eval_ho_bi_core/7, xa_gtyp_ho_het_chk/4, xa_gtyp_apply_call/7, xa_gtyp_collect_uvs_loop/2, xa_gtyp_erase_uvset_eval/3, xa_gtyp_erase_uvset_cont/3, xa_gtyp_occ_bot_loop/4, xa_gtyp_occ_unknown/2, xa_gtyp_bot_qs/4, xa_gtyp_marker_tmap/2, xa_gtyp_tmap_names/1, xa_gtyp_fn_tparam_tmap/4, xa_gtyp_probe_body/9, xa_gtyp_tmap_merge/3, xa_gtyp_pres_qs/12, xa_gtyp_flags_round/9, xa_gtyp_flags_fix/9, xa_gtyp_flags_clear/2, xa_gtyp_flags_seed/2, xa_gtyp_flag_cands/6, xa_gtyp_flag_cands_idx/7, xa_gtyp_call_ret_tmap/6, xa_gtyp_call_ret_bot/2, xa_gtyp_call_ret_pres/5, xa_gtyp_erase_call_uvs/2, xa_gtyp_par_vec_slots/3, xa_gtyp_vecset_strict_exps/3, xa_gtyp_gen_union_all_err_p/1, xa_gtyp_gen_union_has_vals_p/1, xa_gtyp_gen_union_join_vals/3, xa_gtyp_gen_union_fits_p/3, xa_gtyp_gen_union_eval/5, xa_gtyp_gen_union_try/4, xa_gtyp_chk_bot_sinks/5, xa_gtyp_apply_call_val/6, xa_gtyp_push_case_items/6, xa_gtyp_case_has_def_p/2, xa_typ_mut_bytes_arg_type/3, xa_gtyp_never_nil_p/1, xa_gtyp_never_nil_all_p/1, xa_gtyp_cond_local_never_nil_p/4, xa_gtyp_ja_wash_p/3, xa_gtyp_join_nonexh/2, xa_gtyp_eval_cond/8, xa_gtyp_join_cond_arms/7, xa_gtyp_push_pairs_env_loop/3, xa_gtyp_push_pairs_env/2, xa_gtyp_short_circuit_items/6, xa_gtyp_tail_lambda_p/1, xa_gtyp_push_clause_tails/2, xa_gtyp_eval_discard_args/5, xa_gtyp_eval_escape/6, xa_gtyp_mfld_spec/1, xa_gtyp_eval_mfld/6, xa_gtyp_eval_uniq/5, xa_gtyp_try_atom_val/2]).
 
 %% Higher-order builtin typing (`xa-gtyp-eval-ho-bi-core`) after `apply` through an unknown or bare `fn` callee checks
 %% its arguments as `any` parameters would (`xa-gtyp-chk-apply-unk-callee`); returns `nil` if unhandled.
@@ -2289,7 +2289,7 @@ xa_gtyp_tail_lambda_p(Stk) ->
             Rem = al_cdr(Stk),
             case ((is_list(E) andalso E =/= []) andalso
                 is_atom(al_car(E)) andalso
-                al_truthy(xa_proper_list_p(E))) of
+                al_truthy(xa_asm_proper_list_p(E))) of
                 true ->
                     Hn = al_str(al_car(E)),
                     Args = al_cdr(E),
@@ -2312,7 +2312,7 @@ xa_gtyp_tail_lambda_p(Stk) ->
                                 end,
                                 xa_gtyp_tail_lambda_p(
                                     case (is_list(Body) andalso Body =/= []) of
-                                        true -> al_cons(xa_gtyp_last_elt(Body), Rem);
+                                        true -> al_cons(xa_word_ziv_last(Body), Rem);
                                         false -> Rem
                                     end
                                 );
@@ -2335,7 +2335,7 @@ xa_gtyp_tail_lambda_p(Stk) ->
                                         false -> case (Hn =:= "and") of
                                             true -> xa_gtyp_tail_lambda_p(
                                                 case (is_list(Args) andalso Args =/= []) of
-                                                    true -> al_cons(xa_gtyp_last_elt(Args), Rem);
+                                                    true -> al_cons(xa_word_ziv_last(Args), Rem);
                                                     false -> Rem
                                                 end
                                             );
@@ -2350,21 +2350,14 @@ xa_gtyp_tail_lambda_p(Stk) ->
             end
     end.
 
-%% Returns the last element of a non-empty proper list.
-xa_gtyp_last_elt(Xs) ->
-    case al_null(al_cdr(Xs)) of
-        true -> al_car(Xs);
-        false -> xa_gtyp_last_elt(al_cdr(Xs))
-    end.
-
 %% Pushes the final body expression of every well-formed `cond`/`case` clause onto worklist `rem`.
 xa_gtyp_push_clause_tails(Cls, Rem) ->
     case al_null((is_list(Cls) andalso Cls =/= [])) of
         true -> Rem;
         false -> case (al_pairp(al_car(Cls)) andalso
-            al_truthy(xa_proper_list_p(al_car(Cls))) andalso
+            al_truthy(xa_asm_proper_list_p(al_car(Cls))) andalso
             al_pairp(al_cdr(al_car(Cls)))) of
-            true -> xa_gtyp_push_clause_tails(al_cdr(Cls), al_cons(xa_gtyp_last_elt(al_cdr(al_car(Cls))), Rem));
+            true -> xa_gtyp_push_clause_tails(al_cdr(Cls), al_cons(xa_word_ziv_last(al_cdr(al_car(Cls))), Rem));
             false -> xa_gtyp_push_clause_tails(al_cdr(Cls), Rem)
         end
     end.

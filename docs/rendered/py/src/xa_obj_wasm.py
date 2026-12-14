@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 189 fns, 0 structs | 2 effectful]
+# [Alien pure view (python) | 185 fns, 0 structs | 2 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -114,14 +114,7 @@ def xa_obj_wasm_le(v, n, acc):
 
 # Prepend the raw bytes of a string (length-prefixed as a wasm `name`) onto a reversed accumulator.
 def xa_obj_wasm_name(s, acc):
-    return xa_obj_wasm_str_bytes(s, 0, al_len(s), xa_obj_wasm_uleb(al_len(s), acc))
-
-# Prepend the bytes of `s[i..n)` onto a reversed accumulator.
-def xa_obj_wasm_str_bytes(s, i, n, acc):
-    if (i >= n):
-        return acc
-    else:
-        return xa_obj_wasm_str_bytes(s, al_wrap((i + 1)), n, cons(al_at(s, i), acc))
+    return xa_obj_unpack_str(s, 0, al_len(s), xa_obj_wasm_uleb(al_len(s), acc))
 
 # Return the length of a list without Stage-0 recursion.
 def xa_obj_wasm_len(xs):
@@ -400,14 +393,7 @@ def xa_obj_wasm_enc_exports(es, acc):
 
 # Encode a list of unsigned indices (length-prefixed).
 def xa_obj_wasm_idx_vec(xs, acc):
-    return xa_obj_wasm_idx_loop(xs, xa_obj_wasm_uleb(xa_obj_wasm_len(xs), acc))
-
-# Encode each index of an index vector.
-def xa_obj_wasm_idx_loop(xs, acc):
-    if (xs is None):
-        return acc
-    else:
-        return xa_obj_wasm_idx_loop(tail(xs), xa_obj_wasm_uleb(head(xs), acc))
+    return xa_obj_wasm_br_table_loop(xs, xa_obj_wasm_uleb(xa_obj_wasm_len(xs), acc))
 
 # Encode active element segments for table 0 (flags 0, i32.const offset).
 def xa_obj_wasm_enc_elems(es, acc):
@@ -578,7 +564,7 @@ def xa_obj_wasm_enc_customs(cs, acc):
         return acc
     else:
         c = head(cs)
-        return xa_obj_wasm_enc_customs(tail(cs), xa_obj_wasm_section(0, xa_obj_wasm_str_bytes(nth(1, c), 0, al_len(nth(1, c)), xa_obj_wasm_name(nth(0, c), None)), True, acc))
+        return xa_obj_wasm_enc_customs(tail(cs), xa_obj_wasm_section(0, xa_obj_unpack_str(nth(1, c), 0, al_len(nth(1, c)), xa_obj_wasm_name(nth(0, c), None)), True, acc))
 
 # Encode exception tag entries (attribute 0 = exception, function type index).
 def xa_obj_wasm_enc_tags(ts, acc):
@@ -751,7 +737,7 @@ def xa_obj_wasm_pp_inv_top_loop(acc, ds):
     if (pairp(acc) and al_truthy(xa_obj_wasm_pp_dbg_p(head(acc)))):
         return xa_obj_wasm_pp_inv_top_loop(tail(acc), cons(head(acc), ds))
     else:
-        return xa_obj_wasm_pp_revcat(ds, cons(xa_obj_wasm_pp_inv_cmp(head(acc)), tail(acc)))
+        return xa_obj_wasm_bs(ds, cons(xa_obj_wasm_pp_inv_cmp(head(acc)), tail(acc)))
 
 # Drop the top non-debug opcode on reversed accumulator `acc`, preserving leading `(dbg src)` markers.
 def xa_obj_wasm_pp_drop_top(acc):
@@ -762,7 +748,7 @@ def xa_obj_wasm_pp_drop_top_loop(acc, ds):
     if (pairp(acc) and al_truthy(xa_obj_wasm_pp_dbg_p(head(acc)))):
         return xa_obj_wasm_pp_drop_top_loop(tail(acc), cons(head(acc), ds))
     else:
-        return xa_obj_wasm_pp_revcat(ds, tail(acc))
+        return xa_obj_wasm_bs(ds, tail(acc))
 
 # Scan local reads and writes, trap branches, and the last opcode before rewriting a forward body.
 def xa_obj_wasm_pp_scan(xs, gets, writes, ntbr, last):
@@ -972,7 +958,7 @@ def xa_obj_wasm_pp_match_spg(xs, pend, lp):
                 if (al_num_eq(head(g), pend) and pairp(r2) and (not pairp(head(r2)))):
                     sw = xa_obj_wasm_pp_swap_binop(head(r2))
                     if (sw >= 0):
-                        return [tail(r2), sw, xa_obj_wasm_pp_revcat(reverse(tail(sk2)), tail(p))]
+                        return [tail(r2), sw, xa_obj_wasm_bs(reverse(tail(sk2)), tail(p))]
                     else:
                         return None
                 else:
@@ -994,7 +980,7 @@ def xa_obj_wasm_pp_rw(xs, lp, d, w, pend, lc, cs, acc):
         spg = xa_obj_wasm_pp_match_spg(xs, pend, lp)
         if (not (spg is None)):
             sw = nth(1, spg)
-            return xa_obj_wasm_pp_rw(nth(0, spg), lp, d, w, -1, (1 if (xa_obj_wasm_pp_inv_cmp(sw) >= 0) else 0), cs, cons(sw, xa_obj_wasm_pp_revcat(reverse(nth(2, spg)), acc)))
+            return xa_obj_wasm_pp_rw(nth(0, spg), lp, d, w, -1, (1 if (xa_obj_wasm_pp_inv_cmp(sw) >= 0) else 0), cs, cons(sw, xa_obj_wasm_bs(reverse(nth(2, spg)), acc)))
         else:
             op = head(xs)
             if al_num_eq(op, 32):
@@ -1130,7 +1116,7 @@ def xa_obj_wasm_pp_fix(rev, remap, lmap, out):
                 if al_eq(head(x), sym("loc"))
                 else remap.get(v)
             )
-            return xa_obj_wasm_pp_fix(tail(rev), remap, lmap, cons(nth(1, x), xa_obj_wasm_pp_revcat(xa_obj_wasm_uleb(n, None), out)))
+            return xa_obj_wasm_pp_fix(tail(rev), remap, lmap, cons(nth(1, x), xa_obj_wasm_bs(xa_obj_wasm_uleb(n, None), out)))
     else:
         return xa_obj_wasm_pp_fix(tail(rev), remap, lmap, cons(head(rev), out))
 
@@ -1157,16 +1143,9 @@ def xa_obj_wasm_pp_fix_dbg(rev, remap, lmap, out, tlen, ds, luse):
             ub = xa_obj_wasm_uleb(n, None)
             tlen1 = al_wrap((tlen + al_wrap((1 + xa_obj_wasm_len(ub)))))
             luse1 = (map_put(luse, n, cons([nth(1, x), tlen1, tlen], luse.get(n))) if al_truthy(is_loc) else luse)
-            return xa_obj_wasm_pp_fix_dbg(tail(rev), remap, lmap, cons(nth(1, x), xa_obj_wasm_pp_revcat(ub, out)), tlen1, ds, luse1)
+            return xa_obj_wasm_pp_fix_dbg(tail(rev), remap, lmap, cons(nth(1, x), xa_obj_wasm_bs(ub, out)), tlen1, ds, luse1)
     else:
         return xa_obj_wasm_pp_fix_dbg(tail(rev), remap, lmap, cons(head(rev), out), al_wrap((tlen + 1)), ds, luse)
-
-# Prepend the reverse of xs onto acc.
-def xa_obj_wasm_pp_revcat(xs, acc):
-    if (xs is None):
-        return acc
-    else:
-        return xa_obj_wasm_pp_revcat(tail(xs), cons(head(xs), acc))
 
 # Map function index -> call targets of post-processed funcs (typeidx locals body-rev targets) starting at nimp.
 def xa_obj_wasm_pp_callmap(fs, i, m):
@@ -1262,20 +1241,13 @@ def xa_obj_wasm_pp_hot_lt(a, b):
 # Merge two sorted hot-entry lists preserving `(neg-cnt, old-idx)` order.
 def xa_obj_wasm_pp_hot_merge(a, b, acc):
     if (a is None):
-        return xa_obj_wasm_pp_revcat(b, acc)
+        return xa_obj_wasm_bs(b, acc)
     elif (b is None):
-        return xa_obj_wasm_pp_revcat(a, acc)
+        return xa_obj_wasm_bs(a, acc)
     elif al_truthy(xa_obj_wasm_pp_hot_lt(head(a), head(b))):
         return xa_obj_wasm_pp_hot_merge(tail(a), b, cons(head(a), acc))
     else:
         return xa_obj_wasm_pp_hot_merge(a, tail(b), cons(head(b), acc))
-
-# Wrap each entry as a 1-element sorted run for tail-recursive bottom-up merge sort.
-def xa_obj_wasm_pp_hot_runs(es, acc):
-    if (es is None):
-        return acc
-    else:
-        return xa_obj_wasm_pp_hot_runs(tail(es), cons([head(es)], acc))
 
 # Merge adjacent sorted run pairs in one tail-recursive pass.
 def xa_obj_wasm_pp_hot_pass(runs, acc):
@@ -1297,7 +1269,7 @@ def xa_obj_wasm_pp_hot_fold(runs):
 
 # Deterministic tail-recursive merge sort of `(neg-cnt . (old-idx . fn-rec))` by `(neg-cnt, old-idx)` ascending.
 def xa_obj_wasm_pp_sort_hot(es):
-    return xa_obj_wasm_pp_hot_fold(xa_obj_wasm_pp_hot_runs(es, None))
+    return xa_obj_wasm_pp_hot_fold(xa_obj_elf_singletons(es, None))
 
 # Drop every defined function that the roots (exported, table and start function indices) cannot reach. Returns
 # (funcs . remap): encoder funcs plus the old -> new function index map (imports keep their indices). When more

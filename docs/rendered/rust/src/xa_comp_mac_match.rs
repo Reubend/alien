@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 162 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 158 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -662,7 +662,7 @@ pub fn xa_mac_norm_top_else(pat: Val) -> Val {
 
 /// Splits a `match` clause `(pat [:when guard] body...)` into `(pat has-guard guard body)` and validates its shape.
 pub fn xa_mac_split_match_clause(cl: Val) -> Val {
-    if (pairp(cl).is_none() || xa_mac_proper_list_p(cl).is_none()) {
+    if (pairp(cl).is_none() || xa_asm_proper_list_p(cl).is_none()) {
         panic!("{}", "Match error: invalid match clause");
     } else {
         let pat = xa_mac_norm_top_else(head(cl));
@@ -812,7 +812,7 @@ pub fn xa_mac_check_or_alts_loop(alts: Val, ref_: Val, allow_adt: Val, stbl: Val
 
 /// Validates one `or`-pattern is a non-empty proper list whose alternatives all bind identical variables.
 pub fn xa_mac_check_one_or(args: Val, allow_adt: Val, stbl: Val) -> Val {
-    if (xa_mac_proper_list_p(args).is_none() || args.is_none()) {
+    if (xa_asm_proper_list_p(args).is_none() || args.is_none()) {
         panic!("{}", "Match error: invalid or-pattern");
     } else {
         let ref_ = xa_mac_pat_flat_vars_loop(vec![head(args)], allow_adt, stbl, None);
@@ -1134,17 +1134,6 @@ pub fn xa_mac_split_all_clauses(clauses: Val, acc: Val) -> Val {
     }
 }
 
-/// Tail-recursive proper-list predicate used across `match` and ADT pattern validation.
-pub fn xa_mac_proper_list_p(xs: Val) -> Val {
-    if xs.is_none() {
-        true
-    } else if pairp(xs) {
-        xa_mac_proper_list_p(tail(xs))
-    } else {
-        None
-    }
-}
-
 /// Explicit-stack scan finding whether a top-level pattern (including `or` branches) names an ADT variant.
 pub fn xa_mac_adt_detect_pat(stk: Val, stbl: Val) -> Val {
     if stk.is_none() {
@@ -1155,7 +1144,7 @@ pub fn xa_mac_adt_detect_pat(stk: Val, stbl: Val) -> Val {
         if (pairp(pat) && symbolp(head(pat))) {
             let hn = string_downcase(head(pat).to_string());
             if (hn == "or") {
-                xa_mac_adt_detect_pat(xa_append_fast((if al_truthy(&(xa_mac_proper_list_p(tail(pat)))) { tail(pat) } else { None }), rem), stbl)
+                xa_mac_adt_detect_pat(xa_append_fast((if al_truthy(&(xa_asm_proper_list_p(tail(pat)))) { tail(pat) } else { None }), rem), stbl)
             } else {
                 let vhit = xa_avl_get(concat("__data_var:", hn), stbl);
                 if vhit.is_none() {
@@ -1213,7 +1202,7 @@ pub fn xa_mac_has_any_adt_pat(stk: Val, stbl: Val) -> Val {
             } else if (!((xa_sb_has_p(concat("__data_var:", hn), stbl)).is_none())) {
                 true
             } else {
-                xa_mac_has_any_adt_pat(xa_append_fast((if al_truthy(&(xa_mac_proper_list_p(tail(pat)))) { tail(pat) } else { None }), rem), stbl)
+                xa_mac_has_any_adt_pat(xa_append_fast((if al_truthy(&(xa_asm_proper_list_p(tail(pat)))) { tail(pat) } else { None }), rem), stbl)
             }
         } else if symbolp(pat) {
             let sn = string_downcase(pat.to_string());
@@ -1475,7 +1464,10 @@ pub fn xa_mac_mat_resolve(rt: Val, stbl: Val) -> Val {
                 cons(d, None)
             }
         }
-    } else if (pairp(rt) && symbolp(head(rt)) && (!head(rt).is_none()) && al_truthy(&(xa_proper_list_p(rt)))) {
+    } else if (pairp(rt) &&
+        symbolp(head(rt)) &&
+        (!head(rt).is_none()) &&
+        al_truthy(&(xa_asm_proper_list_p(rt)))) {
         let d = xa_sb_get_val(concat("__data_type:", string_downcase(head(rt).to_string())), stbl);
         if d.is_none() {
             None
@@ -1518,7 +1510,7 @@ pub fn xa_mac_mat_targ_for(s: Val, rt: Val, tps: Val, targs: Val) -> Val {
 pub fn xa_mac_mat_subst_eval(rt: Val, tps: Val, targs: Val, kstk: Val) -> Val {
     if (symbolp(rt) && (!rt.is_none())) {
         xa_mac_mat_subst_cont(xa_mac_mat_targ_for(string_downcase(rt.to_string()), rt, tps, targs), tps, targs, kstk)
-    } else if (pairp(rt) && pairp(tail(rt)) && al_truthy(&(xa_proper_list_p(rt)))) {
+    } else if (pairp(rt) && pairp(tail(rt)) && al_truthy(&(xa_asm_proper_list_p(rt)))) {
         xa_mac_mat_subst_eval(head(tail(rt)), tps, targs, cons(vec![head(rt), None, tail(tail(rt))], kstk))
     } else {
         xa_mac_mat_subst_cont(rt, tps, targs, kstk)
@@ -1634,17 +1626,8 @@ pub fn xa_mac_adt_ung_vrows(scls: Val, vn: Val, acc: Val) -> Val {
             xa_mac_adt_ung_vrows(tail(scls), vn, acc)
         } else {
             let subs = xa_mac_adt_collect_subs(vec![scl], vn, None);
-            xa_mac_adt_ung_vrows(tail(scls), vn, xa_mac_adt_ung_subs_rows(subs, acc))
+            xa_mac_adt_ung_vrows(tail(scls), vn, xa_ffi_cstr_uc_lbls(subs, acc))
         }
-    }
-}
-
-/// Extracts field-pattern lists from collected unguarded variant sub-clauses into pattern-matrix rows.
-pub fn xa_mac_adt_ung_subs_rows(subs: Val, acc: Val) -> Val {
-    if subs.is_none() {
-        acc
-    } else {
-        xa_mac_adt_ung_subs_rows(tail(subs), cons(nth(0, head(subs)), acc))
     }
 }
 
@@ -1713,7 +1696,7 @@ pub fn xa_mac_adt_or_check2(stk: Val, tname: Val, stbl: Val, hasg: Val, preseen:
         } else if (pairp(p) && symbolp(head(p))) {
             let hn = string_downcase(head(p).to_string());
             let fargs = tail(p);
-            if xa_mac_proper_list_p(fargs).is_none() {
+            if xa_asm_proper_list_p(fargs).is_none() {
                 panic!("{}", "Match error: invalid pattern list in data match");
             } else if (hn == "or") {
                 if fargs.is_none() {
@@ -1802,7 +1785,7 @@ pub fn xa_mac_adt_validate_scls(scls: Val, tname: Val, stbl: Val, seen: Val, see
         } else if (pairp(pat) && symbolp(head(pat))) {
             let hn = string_downcase(head(pat).to_string());
             let fargs = tail(pat);
-            if xa_mac_proper_list_p(fargs).is_none() {
+            if xa_asm_proper_list_p(fargs).is_none() {
                 panic!("{}", "Match error: invalid pattern list in data match");
             } else if (hn == "or") {
                 if fargs.is_none() {
@@ -2073,22 +2056,13 @@ pub fn xa_mac_adt_sub_or_vals(rfpats: Val, vsym: Val, succ_vals: Val, stbl: Val,
     }
 }
 
-/// Strips the temporary `__xa_flds` wrapper symbol from distributed ADT field-list disjuncts.
-pub fn xa_mac_adt_sub_disj_args(fdisjs: Val, acc: Val) -> Val {
-    if fdisjs.is_none() {
-        reverse(acc)
-    } else {
-        xa_mac_adt_sub_disj_args(tail(fdisjs), cons(tail(head(fdisjs)), acc))
-    }
-}
-
 /// Lowers one ADT variant sub-clause, routing variable-bearing field `or`-patterns through `xa-mac-or-bind-once`.
 pub fn xa_mac_adt_sub_one(fargs: Val, hasg: Val, guard: Val, body: Val, vsym: Val, stbl: Val, gid: Val, next_acc: Val) -> Val {
     if (xa_mac_adt_fields_has_or_vars_p(fargs, stbl)).is_none() {
         xa_mac_adt_sub_one_flat(fargs, hasg, guard, body, vsym, stbl, gid, next_acc)
     } else {
         let fpat = cons(sym("__xa_flds"), fargs);
-        let fdisjs = xa_mac_adt_sub_disj_args(xa_mac_pat_dist_ors(vec![fpat], None, 0), None);
+        let fdisjs = xa_air_opt_par_strip_idx(xa_mac_pat_dist_ors(vec![fpat], None, 0), None);
         let vnames = reverse(xa_mac_avl_vals_stk(vec![xa_mac_pat_flat_vars_loop(fargs, true, stbl, None)], None));
         xa_mac_or_bind_once(fdisjs, vsym, true, vnames, hasg, guard, body, next_acc, stbl, gid, true)
     }
@@ -2246,7 +2220,7 @@ pub fn xa_mac_pat_dup_loop(stk: Val, seen: Val, alts: Val, allow_adt: Val, stbl:
                     xa_mac_pat_dup_loop(rem, seen, alts, allow_adt, stbl, brcnt, orsteps, nsteps)
                 } else {
                     let hn = string_downcase(hd.to_string());
-                    if xa_proper_list_p(tail(p)).is_none() {
+                    if xa_asm_proper_list_p(tail(p)).is_none() {
                         panic!("{}", (if (hn == "or") { "match: invalid or pattern" } else { "match: invalid pattern list" }));
                     } else if (hn == "quote") {
                         if (pairp(tail(p)) && tail(tail(p)).is_none()) {
@@ -2622,7 +2596,7 @@ pub fn xa_mac_parse_recv_raw(clauses: Val, seen_after: Val, pcls: Val, after_spe
         panic!("{}", "Malformed recv-match: improper argument list");
     } else {
         let cl = head(clauses);
-        if (pairp(cl).is_none() || xa_proper_list_p(cl).is_none()) {
+        if (pairp(cl).is_none() || xa_asm_proper_list_p(cl).is_none()) {
             panic!("{}", "recv-match: invalid clause");
         } else if al_truthy(&(seen_after)) {
             panic!("{}", "recv-match: :after clause must be last");
@@ -2870,21 +2844,12 @@ pub fn xa_mac_recv_acc_capbnds(caps: Val, acc: Val) -> Val {
     }
 }
 
-/// Zips pattern variable symbols and capture temps into `((v1 cap1) ...)` let-bindings.
-pub fn xa_mac_recv_zip_bnds(pvars: Val, caps: Val, acc: Val) -> Val {
-    if pvars.is_none() {
-        reverse(acc)
-    } else {
-        xa_mac_recv_zip_bnds(tail(pvars), tail(caps), cons(vec![head(pvars), head(caps)], acc))
-    }
-}
-
 /// Wraps a clause body in a `let` rebinding pattern variables from their capture temporaries.
 pub fn xa_mac_recv_rebind_body(pvars: Val, caps: Val, bexpr: Val) -> Val {
     if pvars.is_none() {
         bexpr
     } else {
-        vec![sym("let"), xa_mac_recv_zip_bnds(pvars, caps, None), bexpr]
+        vec![sym("let"), xa_air_l_ap_binds(pvars, caps, None), bexpr]
     }
 }
 
@@ -3211,7 +3176,7 @@ pub fn xa_mac_par_validate_bnds(bnds: Val, stbl: Val) -> Val {
     } else {
         let b = head(bnds);
         if (pairp(b).is_none() ||
-            xa_proper_list_p(b).is_none() ||
+            xa_asm_proper_list_p(b).is_none() ||
             pairp(tail(b)).is_none() ||
             (!tail(tail(b)).is_none())) {
             panic!("{}", "par-let: expected bindings and body");
@@ -3267,9 +3232,9 @@ pub fn xa_mac_par_build_extracts(lhss: Val, gsym: Val, idx: Val, stbl: Val, acc:
 /// Explicit-stack macro rewriter lowering `par-let` into parallel thunk execution via `__xa_par_run`.
 pub fn xa_mac_rw_par_let(args: Val, kstk: Val, stbl: Val, gid: Val) -> Val {
     if (pairp(args).is_none() ||
-        xa_proper_list_p(args).is_none() ||
+        xa_asm_proper_list_p(args).is_none() ||
         pairp(tail(args)).is_none() ||
-        xa_proper_list_p(head(args)).is_none()) {
+        xa_asm_proper_list_p(head(args)).is_none()) {
         panic!("{}", "par-let: expected bindings and body");
     } else {
         let bnds = head(args);
@@ -3286,7 +3251,7 @@ pub fn xa_mac_rw_par_let(args: Val, kstk: Val, stbl: Val, gid: Val) -> Val {
 
 /// Explicit-stack macro rewriter validating 1-arg `(future e)` and lowering it to `(__xa_future (lambda () e))`.
 pub fn xa_mac_rw_future(args: Val, kstk: Val, stbl: Val, gid: Val) -> Val {
-    if (pairp(args).is_none() || xa_proper_list_p(args).is_none() || (!tail(args).is_none())) {
+    if (pairp(args).is_none() || xa_asm_proper_list_p(args).is_none() || (!tail(args).is_none())) {
         panic!("{}", "future expects 1 argument");
     } else {
         xa_mac_rw_eval(head(args), cons(vec![10], kstk), stbl, gid)
@@ -3392,7 +3357,7 @@ pub fn xa_mac_thread_build(steps: Val, tsym: Val, acc: Val) -> Val {
 
 /// Expands `->>` thread-last pipelines with sandbox size checks and recursively expands the result.
 pub fn xa_mac_rw_thread(args: Val, kstk: Val, stbl: Val, gid: Val) -> Val {
-    if (pairp(args).is_none() || xa_proper_list_p(args).is_none()) {
+    if (pairp(args).is_none() || xa_asm_proper_list_p(args).is_none()) {
         panic!("{}", "Syntax error: ->> requires at least 1 argument");
     } else {
         let _chk = xa_chk_shape_thread_steps(tail(args));

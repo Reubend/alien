@@ -1,14 +1,12 @@
-% [Alien pure view (erlang) | 59 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 57 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_a64_r4_media_leaf_ir/2, xa_be_a64_swap_rel_cc/1, xa_be_a64_pp_fold_shift_cmp_l/9, xa_be_a64_pp_fold_mul_one/8, xa_be_a64_pp_fold_mov_memrx/9, xa_be_a64_pp_ext_rule_w2/8, xa_be_a64_pp_ext_multi/8, xa_be_a64_pp_clean_rev_mov/1, xa_be_a64_pp_gap1_load/3, xa_be_a64_pp_fold_dead_fp_st/2, xa_be_a64_cd_jsrc/4, xa_be_a64_cold_diam_info/7, xa_be_a64_cd_check_jumps/13, xa_be_a64_lh_check_entries/12, xa_be_a64_pp_hoist_seg_base/6, xa_r5a_vp8_p0_row_onto/1, xa_r5a_vp8_lpf_plane_onto/1, xa_r5a_vp8_res_onto/1]).
+-export([xa_r4a_r3/4, xa_r4a_r2/3, xa_a64_r4_media_leaf_ir/2, xa_be_a64_swap_rel_cc/1, xa_be_a64_pp_fold_shift_cmp_l/9, xa_be_a64_pp_fold_mul_one/8, xa_be_a64_pp_fold_mov_memrx/9, xa_be_a64_pp_ext_rule_w2/8, xa_be_a64_pp_ext_multi/8, xa_be_a64_pp_clean_rev_mov/1, xa_be_a64_pp_gap1_load/3, xa_be_a64_pp_fold_dead_fp_st/2, xa_be_a64_cd_jsrc/4, xa_be_a64_cold_diam_info/7, xa_be_a64_cd_check_jumps/13, xa_be_a64_lh_check_entries/12, xa_be_a64_pp_hoist_seg_base/6, xa_r5a_vp8_p0_row_onto/1, xa_r5a_vp8_lpf_plane_onto/1, xa_r5a_vp8_res_onto/1]).
 
 %% Encode a 3-register ARMv8 instruction word `(base | rm<<16 | rn<<5 | rd)` as `(raw-u32 w)`.
-% local
 xa_r4a_r3(Base, Rd, Rn, Rm) ->
     ['raw-u32', (Base bor (al_wrap((Rm bsl 16)) bor (al_wrap((Rn bsl 5)) bor Rd)))].
 
 %% Encode a 2-register ARMv8 instruction word `(base | rn<<5 | rd)` as `(raw-u32 w)`.
-% local
 xa_r4a_r2(Base, Rd, Rn) ->
     ['raw-u32', (Base bor (al_wrap((Rn bsl 5)) bor Rd))].
 
@@ -1443,7 +1441,7 @@ xa_be_a64_cold_diam_info(V, J, N, InS, SrcHi, Jcnt, Jsrc) ->
                             true -> [al_nth(1, Sb), al_nth(2, Sb), al_car(al_cdr(al_at(V, al_wrap((J + 1)))))];
                             false -> case ((al_wrap((J + 2)) < N) andalso
                                 (al_car(al_at(V, al_wrap((J + 1)))) =:= bl) andalso
-                                al_truthy(xa_be_a64_ab_trap_p(al_car(al_cdr(al_at(V, al_wrap((J + 1))))))) andalso
+                                al_truthy(xa_be_a64_compact_exit_trap_p(al_car(al_cdr(al_at(V, al_wrap((J + 1))))))) andalso
                                 (al_car(al_at(V, al_wrap((J + 2)))) =:= brk)) of
                                 true -> [al_nth(1, Sb), al_nth(2, Sb), nil];
                                 false -> nil
@@ -1710,7 +1708,7 @@ xa_be_a64_sb_collect(V, I, End, N, LblM, LinM, CallUseM, SingleRetP, RawMvP, Act
                                                                                                             end,
                                                                                                             xa_be_a64_pp_dead_after_p(
                                                                                                                 16,
-                                                                                                                xa_be_a64_lh_vec_tail(V, P2, E2, nil),
+                                                                                                                xa_air_opt_lv_vec_to_list(V, P2, E2, nil),
                                                                                                                 LblM,
                                                                                                                 LinM,
                                                                                                                 CallUseM,
@@ -1809,22 +1807,6 @@ xa_be_a64_sb_find_free(R, BusyM, Tail, LblM, LinM, CallUseM, SingleRetP, RawMvP)
         end
     end.
 
-%% Last element of a non-empty list `xs`.
-% local
-xa_be_a64_sb_last(Xs) ->
-    case al_null(al_cdr(Xs)) of
-        true -> al_car(Xs);
-        false -> xa_be_a64_sb_last(al_cdr(Xs))
-    end.
-
-%% Mark all subsequent run indices `ps` into `drop-m` pointing to hoisted reg `xt`.
-% local
-xa_be_a64_sb_mark_drops(Ps, Xt, DropM) ->
-    case (Ps =:= nil orelse Ps =:= []) of
-        true -> DropM;
-        false -> xa_be_a64_sb_mark_drops(al_cdr(Ps), Xt, al_put(DropM, al_car(Ps), Xt))
-    end.
-
 %% Assign free caller-saved GPRs `x0..x15` to collected segment runs, returning `(list first-m drop-m seg-used)`.
 % local
 xa_be_a64_sb_assign(Runs, V, N, SegS, Jcnt, Jsrc, LblM, LinM, CallUseM, SingleRetP, RawMvP, SegUsed, FirstM, DropM) ->
@@ -1835,7 +1817,7 @@ xa_be_a64_sb_assign(Runs, V, N, SegS, Jcnt, Jsrc, LblM, LinM, CallUseM, SingleRe
             Base = al_car(Run),
             Ps = al_cdr(Run),
             P0 = al_car(Ps),
-            Pl = xa_be_a64_sb_last(Ps),
+            Pl = xa_word_ziv_last(Ps),
             case (not al_truthy(xa_be_a64_sb_base_inv_p(V, P0, Pl, N, P0, Jcnt, Jsrc, LblM, LinM, Base))) of
                 true ->
                     xa_be_a64_sb_assign(
@@ -1862,7 +1844,7 @@ xa_be_a64_sb_assign(Runs, V, N, SegS, Jcnt, Jsrc, LblM, LinM, CallUseM, SingleRe
                         false -> N
                     end,
                     Tail = case (P2 < N) of
-                        true -> xa_be_a64_lh_vec_tail(V, P2, E2, nil);
+                        true -> xa_air_opt_lv_vec_to_list(V, P2, E2, nil);
                         false -> nil
                     end,
                     Xt = xa_be_a64_sb_find_free(0, Busy, Tail, LblM, LinM, CallUseM, SingleRetP, RawMvP),
@@ -1899,7 +1881,7 @@ xa_be_a64_sb_assign(Runs, V, N, SegS, Jcnt, Jsrc, LblM, LinM, CallUseM, SingleRe
                                 RawMvP,
                                 (SegUsed bor al_wrap((1 bsl (Xt band 63)))),
                                 al_put(FirstM, P0, Xt),
-                                xa_be_a64_sb_mark_drops(al_cdr(Ps), Xt, DropM)
+                                xa_air_sroa_clo_alias_ps(al_cdr(Ps), Xt, DropM)
                             )
                     end
             end

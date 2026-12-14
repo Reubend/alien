@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 107 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 103 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -808,7 +808,7 @@ def xa_pure_syntax_loop(stk):
                 elif (al_equal(hn, "let") or al_equal(hn, "par-let")):
                     if (pairp(args) is None):
                         return xa_pure_syntax_loop(rem)
-                    elif al_truthy(xa_proper_list_p(head(args))):
+                    elif al_truthy(xa_asm_proper_list_p(head(args))):
                         return xa_pure_syntax_loop(xa_pure_push_let(head(args), bnd, tail(args), rem, None))
                     else:
                         return xa_pure_syntax_loop(xa_pure_push_items(args, bnd, None, rem))
@@ -874,7 +874,7 @@ def xa_pure_id_chk_loop(ps):
         if (symbolp(p) and (al_bool((p is None)) is None)):
             return xa_pure_id_chk_loop(tail(ps))
         elif (pairp(p) and
-            al_truthy(xa_proper_list_p(p)) and
+            al_truthy(xa_asm_proper_list_p(p)) and
             symbolp(head(p)) and
             (al_bool((head(p) is None)) is None) and
             pairp(tail(p)) and
@@ -1474,24 +1474,6 @@ def xa_fev_collect_hnames(helpers, harity):
         else:
             return None
 
-# True when any helper parameter type list contains an explicit non-nil type annotation.
-# local
-def xa_fev_any_ty_p(tys):
-    if (tys is None):
-        return None
-    elif (not (head(tys) is None)):
-        return True
-    else:
-        return xa_fev_any_ty_p(tail(tys))
-
-# Convert a list of lowercase string names to interned symbols for zero-alloc symbol-keyed `xa-fev-eval` envs.
-# local
-def xa_fev_strs_to_syms(xs, acc):
-    if (xs is None):
-        return reverse(acc)
-    else:
-        return xa_fev_strs_to_syms(tail(xs), cons(string_to_symbol(head(xs)), acc))
-
 # Index eligible pure helpers into `(fn-map . has-typed-p)`, checking lexical scope, arity, and rejecting vector literals.
 # local
 def xa_fev_index_helpers(helpers, harity, fn_map, typed_p):
@@ -1526,14 +1508,13 @@ def xa_fev_index_helpers(helpers, harity, fn_map, typed_p):
                     return None
                 else:
                     rty1 = (None if al_eq(rty, sym("none")) else rty)
-                    return xa_fev_index_helpers(tail(helpers), harity, map_put(fn_map, string_to_symbol(hnm), [xa_fev_strs_to_syms(head(pinfo), None), tail(pinfo), rty1, tail(bp)]), (
+                    return xa_fev_index_helpers(tail(helpers), harity, map_put(fn_map, string_to_symbol(hnm), [xa_mac_strs_to_syms(head(pinfo), None), tail(pinfo), rty1, tail(bp)]), (
                         typed_p
                         if al_truthy(typed_p)
-                        else (True if (not (rty1 is None)) else xa_fev_any_ty_p(tail(pinfo)))
+                        else (True if (not (rty1 is None)) else xa_air_l_has_nonnil_p(tail(pinfo)))
                     ))
 
 # Lower symbolic names in a `defmacro` fixed parameter list to lowercase strings.
-# local
 def xa_fev_sym_names(xs, acc):
     if (xs is None):
         return reverse(acc)
@@ -1568,7 +1549,7 @@ def xa_fev_index_macros(ready, harity, mac_map):
             return None
         else:
             return xa_fev_index_macros(tail(ready), harity, map_put(mac_map, mname, [
-                xa_fev_strs_to_syms(fixed, None),
+                xa_mac_strs_to_syms(fixed, None),
                 (None if (rname is None) else string_to_symbol(rname)),
                 xa_fev_plen(fixed, 0),
                 tail(bp)
@@ -2086,14 +2067,6 @@ def xa_fev_tchk_lam_penv(pnames, env):
     else:
         return xa_fev_tchk_lam_penv(tail(pnames), map_put(env, head(pnames), "lam-p"))
 
-# Push every element of list `xs` onto stack `stk` (elements only, never list tails).
-# local
-def xa_fev_push_elems(xs, stk):
-    if pairp(xs):
-        return xa_fev_push_elems(tail(xs), cons(head(xs), stk))
-    else:
-        return stk
-
 # True when any non-quoted subexpression in element stack `stk` is a `(lambda ...)` form.
 # local
 def xa_fev_expr_has_lam_p(stk):
@@ -2109,7 +2082,7 @@ def xa_fev_expr_has_lam_p(stk):
         elif al_eq(head(e), sym("lambda")):
             return True
         else:
-            return xa_fev_expr_has_lam_p(xa_fev_push_elems(e, rem))
+            return xa_fev_expr_has_lam_p(xa_air_l_rcc_push_all(e, rem))
 
 # True when any indexed helper or macro body contains a `(lambda ...)` form.
 # local
@@ -2457,14 +2430,6 @@ def xa_fev_eval(e, env, fn_map, fuel, mem, depth, kstk):
             else:
                 return xa_fev_eval(head(args), env, fn_map, f1, mem, depth, cons([7, hd, None, tail(args), env], kstk))
 
-# Bind parallel `let` results `(name . val)` onto alist `env`.
-# local
-def xa_fev_bind_pairs(ps, env):
-    if (ps is None):
-        return env
-    else:
-        return xa_fev_bind_pairs(tail(ps), cons(head(ps), env))
-
 # Bind unannotated lambda parameter list `pnames` to `vals` on captured alist `env`, returning `'bad` on arity mismatch.
 # local
 def xa_fev_bind_cargs(pnames, vals, env):
@@ -2577,7 +2542,7 @@ def xa_fev_co(val, fn_map, fuel, mem, depth, kstk):
             nenv = (cons(cons(nth(1, fr), val), nth(6, fr)) if al_truthy(is_st) else nth(6, fr))
             nd = (None if al_truthy(is_st) else cons(cons(nth(1, fr), val), nth(2, fr)))
             if (td is None):
-                return xa_fev_eval_seq(nth(4, fr), (nenv if al_truthy(is_st) else xa_fev_bind_pairs(reverse(nd), nth(5, fr))), fn_map, fuel, mem, depth, rem)
+                return xa_fev_eval_seq(nth(4, fr), (nenv if al_truthy(is_st) else xa_obj_wasm_bs(reverse(nd), nth(5, fr))), fn_map, fuel, mem, depth, rem)
             else:
                 b = head(td)
                 return xa_fev_eval(nth(1, b), (nenv if al_truthy(is_st) else nth(5, fr)), fn_map, fuel, mem, depth, cons([5, head(b), nd, tail(td), nth(4, fr), nth(5, fr), nenv, is_st], rem))

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 145 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 142 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -78,16 +78,6 @@ pub fn xa_air_h2l_subst_op(opnd: Val, subst: Val) -> Val {
     }
 }
 
-/// Copy the checked prefix only after finding a changed operand.
-// local
-fn xa_air_h2l_subst_prefix(ops: Val, stop: Val, acc: Val) -> Val {
-    if al_eq(ops, stop) {
-        acc
-    } else {
-        xa_air_h2l_subst_prefix(tail(ops), stop, cons(head(ops), acc))
-    }
-}
-
 /// Rewrite the suffix once the first alias is found.
 // local
 fn xa_air_h2l_subst_tail(ops: Val, subst: Val, acc: Val) -> Val {
@@ -108,7 +98,7 @@ fn xa_air_h2l_subst_scan(ops: Val, orig: Val, subst: Val) -> Val {
         if al_eq(next, head(ops)) {
             xa_air_h2l_subst_scan(tail(ops), orig, subst)
         } else {
-            xa_air_h2l_subst_tail(tail(ops), subst, cons(next, xa_air_h2l_subst_prefix(orig, ops, None)))
+            xa_air_h2l_subst_tail(tail(ops), subst, cons(next, xa_x64_compact_tc_prefix(orig, ops, None)))
         }
     }
 }
@@ -2034,23 +2024,12 @@ pub fn xa_air_h2l_short_str_const(opnd: Val, valtbl: Val, blocks: Val, dkmap: Va
             } else {
                 None
             };
-            if (stringp(s) && al_truthy(&(xa_air_h2l_ascii_p(s, 0, s.len())))) {
+            if (stringp(s) && al_truthy(&(xa_air_l_symcase_ascii_p(s, 0, s.len())))) {
                 s
             } else {
                 None
             }
         }
-    }
-}
-
-/// True when every byte of `s` from index `i` is 7-bit ASCII.
-pub fn xa_air_h2l_ascii_p(s: Val, i: Val, n: Val) -> Val {
-    if (i >= n) {
-        true
-    } else if (al_at(s, i) >= 128) {
-        None
-    } else {
-        xa_air_h2l_ascii_p(s, al_wrap((i + 1)), n)
     }
 }
 
@@ -3611,7 +3590,7 @@ pub fn xa_air_h2l_getor_callee(args: Val, dsts: Val, attrs: Val, valtbl: Val, bl
         (xa_list_len(args) == 4) &&
         pairp(dsts) &&
         tail(dsts).is_none() &&
-        (xa_air_v_dst_type(head(dsts)).is_none() || (xa_air_v_dst_type(head(dsts)) == "val")) &&
+        (xa_air_v_param_type(head(dsts)).is_none() || (xa_air_v_param_type(head(dsts)) == "val")) &&
         al_eq(xa_air_v_op_tag(nth(1, args)), sym("var")) &&
         al_eq(xa_air_v_op_tag(nth(2, args)), sym("var")) &&
         al_eq(xa_air_v_op_tag(nth(3, args)), sym("var")) &&
@@ -3982,13 +3961,7 @@ pub fn xa_air_h2l_emit_f64_to_int(rtn: Val, x_op: Val, kf: Val, dst: Val, st: Va
         vec![vec![sym("var"), head(shr)], vec![sym("imm-i"), 3]],
         tail(shr)
     );
-    let st1 = xa_air_h2l_word_guard(
-        "l.eq",
-        vec![vec![sym("var"), head(bkr)], vec![sym("var"), head(ir)]],
-        sblk,
-        src,
-        tail(bkr)
-    );
+    let st1 = xa_air_h2l_guard("l.eq", vec![vec![sym("var"), head(bkr)], vec![sym("var"), head(ir)]], sblk, src, tail(bkr));
     let wr = xa_air_h2l_emit_fresh_attrs(
         "val",
         "l.fix.word",
@@ -4343,8 +4316,7 @@ fn xa_air_h2l_phi_blks_num_p(blocks: Val, b: Val, nb: Val, bname: Val, pos: Val,
 }
 
 /// Return 0-based index of parameter `vn` in `bparams`, or -1 if absent.
-// local
-fn xa_air_h2l_bparam_pos(bparams: Val, vn: Val, i: Val) -> Val {
+pub fn xa_air_h2l_bparam_pos(bparams: Val, vn: Val, i: Val) -> Val {
     if bparams.is_none() {
         -1
     } else if (xa_air_v_param_name(head(bparams)) == vn) {
@@ -4875,7 +4847,7 @@ fn xa_air_h2l_inst_h(ins: Val, op0: Val, op: Val, dsts: Val, orig_args: Val, arg
         } else if al_eq(xa_air_v_op_tag(a0), sym("var")) {
             st0
         } else {
-            let d0ty = (if pairp(dsts) { xa_air_v_dst_type(head(dsts)) } else { None });
+            let d0ty = (if pairp(dsts) { xa_air_v_param_type(head(dsts)) } else { None });
             let ty = (if d0ty.is_none() { "val" } else { d0ty });
             if (ty == "i64") {
                 xa_air_h2l_emit_facts(dsts, "l.add", vec![a0, vec![sym("imm-i"), 0]], facts, attrs, st0)
@@ -6181,7 +6153,7 @@ fn xa_air_h2l_lower_arith_or_rt(ins: Val, op: Val, dsts: Val, orig_args: Val, ar
 pub fn xa_air_h2l_inst_slow(ins: Val, op: Val, dsts: Val, orig_args: Val, args: Val, facts: Val, src: Val, attrs: Val, valtbl: Val, blocks: Val, st0: Val) -> Val {
     let kmap = xa_air_h2l_st_kmap(st0);
     let dst = (if pairp(dsts) { nth(0, head(dsts)) } else { None });
-    let d0ty = (if pairp(dsts) { xa_air_v_dst_type(head(dsts)) } else { None });
+    let d0ty = (if pairp(dsts) { xa_air_v_param_type(head(dsts)) } else { None });
     let has_a0 = pairp(args);
     let has_a1 = (if al_truthy(&(has_a0)) { pairp(tail(args)) } else { None });
     let ak0 = (if attrs.is_none() { None } else { tail(xa_air_v_get_attr(attrs, "k0")) });
@@ -6334,18 +6306,6 @@ fn xa_air_h2l_vs_action(dsts: Val, vs: Val) -> Val {
     }
 }
 
-/// True when operand list `args` references SSA variable `vn`.
-// local
-fn xa_air_h2l_args_has_var_p(args: Val, vn: Val) -> Val {
-    if args.is_none() {
-        None
-    } else if (al_eq(xa_air_v_op_tag(head(args)), sym("var")) && (xa_air_v_op_arg1(head(args)) == vn)) {
-        true
-    } else {
-        xa_air_h2l_args_has_var_p(tail(args), vn)
-    }
-}
-
 /// True when `insts[j..lim)` reaches an `h.fx.*` instruction consuming `dst` after only pure non-trapping `h.const`/`copy` ops.
 // local
 fn xa_air_h2l_fx_next_p(insts: Val, j: Val, lim: Val, dst: Val) -> Val {
@@ -6364,7 +6324,7 @@ fn xa_air_h2l_fx_next_p(insts: Val, j: Val, lim: Val, dst: Val) -> Val {
                 (nop == "h.fx.shr") ||
                 (nop == "h.fx.div") ||
                 (nop == "h.fx.mod")) &&
-            al_truthy(&(xa_air_h2l_args_has_var_p(xa_air_inst_args(ni), dst)))) {
+            al_truthy(&(xa_air_w13b_flat_ops_has_var_p(xa_air_inst_args(ni), dst)))) {
             true
         } else {
             None

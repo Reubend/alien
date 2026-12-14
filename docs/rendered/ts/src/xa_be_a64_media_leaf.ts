@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 59 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 57 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -50,14 +50,12 @@ function al_div(a: any, b: any): any { // integers (BigInt): floored division (r
 const al_wrap = (x: any): any => BigInt.asIntN(61, x); // fixnum ops wrap at 61 bits (BigInt operand required)
 
 /** Encode a 3-register ARMv8 instruction word `(base | rm<<16 | rn<<5 | rd)` as `(raw-u32 w)`. */
-// local
-function xaR4aR3(base: unknown, rd: unknown, rn: unknown, rm: unknown): unknown {
+export function xaR4aR3(base: unknown, rd: unknown, rn: unknown, rm: unknown): unknown {
   return [sym("raw-u32"), (base | (al_wrap((rm << 16n)) | (al_wrap((rn << 5n)) | rd)))];
 }
 
 /** Encode a 2-register ARMv8 instruction word `(base | rn<<5 | rd)` as `(raw-u32 w)`. */
-// local
-function xaR4aR2(base: unknown, rd: unknown, rn: unknown): unknown {
+export function xaR4aR2(base: unknown, rd: unknown, rn: unknown): unknown {
   return [sym("raw-u32"), (base | (al_wrap((rn << 5n)) | rd))];
 }
 
@@ -1510,7 +1508,7 @@ export function xaBeA64ColdDiamInfo(v: unknown, j: unknown, n: unknown, inS: unk
         return [nth(1n, sb), nth(2n, sb), head(tail(al_vec_ref(v, al_wrap((j + 1n)))))];
       } else if (((al_wrap((j + 2n)) < n) &&
         al_eq(head(al_vec_ref(v, al_wrap((j + 1n)))), sym("bl")) &&
-        al_truthy(xaBeA64AbTrapP(head(tail(al_vec_ref(v, al_wrap((j + 1n))))))) &&
+        al_truthy(xaBeA64CompactExitTrapP(head(tail(al_vec_ref(v, al_wrap((j + 1n))))))) &&
         al_eq(head(al_vec_ref(v, al_wrap((j + 2n)))), sym("brk")))) {
         return [nth(1n, sb), nth(2n, sb), null];
       } else {
@@ -1748,7 +1746,7 @@ function xaBeA64SbCollect(v: unknown, i: unknown, end: unknown, n: unknown, lblM
                                                   const e2 = ((al_wrap((p2 + 130n)) < n) ? al_wrap((p2 + 130n)) : n);
                                                   return xaBeA64PpDeadAfterP(
                                                     16n,
-                                                    xaBeA64LhVecTail(v, p2, e2, null),
+                                                    xaAirOptLvVecToList(v, p2, e2, null),
                                                     lblM,
                                                     linM,
                                                     callUseM,
@@ -1812,26 +1810,6 @@ function xaBeA64SbFindFree(r: unknown, busyM: unknown, tail_2: unknown, lblM: un
   }
 }
 
-/** Last element of a non-empty list `xs`. */
-// local
-function xaBeA64SbLast(xs: unknown): unknown {
-  if ((tail(xs) === null)) {
-    return head(xs);
-  } else {
-    return xaBeA64SbLast(tail(xs));
-  }
-}
-
-/** Mark all subsequent run indices `ps` into `drop-m` pointing to hoisted reg `xt`. */
-// local
-function xaBeA64SbMarkDrops(ps: unknown, xt: unknown, dropM: unknown): unknown {
-  if ((ps === null)) {
-    return dropM;
-  } else {
-    return xaBeA64SbMarkDrops(tail(ps), xt, mapPut(dropM, head(ps), xt));
-  }
-}
-
 /** Assign free caller-saved GPRs `x0..x15` to collected segment runs, returning `(list first-m drop-m seg-used)`. */
 // local
 function xaBeA64SbAssign(runs: unknown, v: unknown, n: unknown, segS: unknown, jcnt: unknown, jsrc: unknown, lblM: unknown, linM: unknown, callUseM: unknown, singleRetP: unknown, rawMvP: unknown, segUsed: unknown, firstM: unknown, dropM: unknown): unknown {
@@ -1842,19 +1820,19 @@ function xaBeA64SbAssign(runs: unknown, v: unknown, n: unknown, segS: unknown, j
     const base = head(run);
     const ps = tail(run);
     const p0 = head(ps);
-    const pl = xaBeA64SbLast(ps);
+    const pl = xaWordZivLast(ps);
     if ((!(al_truthy(xaBeA64SbBaseInvP(v, p0, pl, n, p0, jcnt, jsrc, lblM, linM, base))))) {
       return xaBeA64SbAssign(tail(runs), v, n, segS, jcnt, jsrc, lblM, linM, callUseM, singleRetP, rawMvP, segUsed, firstM, dropM);
     } else {
       const busy = (segUsed | xaBeA64SbBusy(v, p0, al_wrap((pl + 1n)), n, p0, jcnt, jsrc, lblM, linM, 0n));
       const p2 = al_wrap((pl + 2n));
       const e2 = ((al_wrap((p2 + 36n)) < n) ? al_wrap((p2 + 36n)) : n);
-      const tail_2 = ((p2 < n) ? xaBeA64LhVecTail(v, p2, e2, null) : null);
+      const tail_2 = ((p2 < n) ? xaAirOptLvVecToList(v, p2, e2, null) : null);
       const xt = xaBeA64SbFindFree(0n, busy, tail_2, lblM, linM, callUseM, singleRetP, rawMvP);
       if ((xt < 0n)) {
         return xaBeA64SbAssign(tail(runs), v, n, segS, jcnt, jsrc, lblM, linM, callUseM, singleRetP, rawMvP, segUsed, firstM, dropM);
       } else {
-        return xaBeA64SbAssign(tail(runs), v, n, segS, jcnt, jsrc, lblM, linM, callUseM, singleRetP, rawMvP, (segUsed | al_wrap((1n << (xt & 63n)))), mapPut(firstM, p0, xt), xaBeA64SbMarkDrops(tail(ps), xt, dropM));
+        return xaBeA64SbAssign(tail(runs), v, n, segS, jcnt, jsrc, lblM, linM, callUseM, singleRetP, rawMvP, (segUsed | al_wrap((1n << (xt & 63n)))), mapPut(firstM, p0, xt), xaAirSroaCloAliasPs(tail(ps), xt, dropM));
       }
     }
   }

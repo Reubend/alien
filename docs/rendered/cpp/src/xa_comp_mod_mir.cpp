@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 177 fns, 0 structs | 10 effectful]
+// [Alien pure view (cpp) | 172 fns, 0 structs | 10 effectful]
 
 #include <any>
 #include <cstddef>
@@ -557,15 +557,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// Concatenate reversed per-function chunks into one forward instruction stream.
-[[nodiscard]] AlVal xa_air_lean_concat_rev(auto chunks, auto acc) {
-  if (al_is_null(chunks)) {
-    return acc;
-  } else {
-    return xa_air_lean_concat_rev(al_tail(chunks), xa_append_fast(al_head(chunks), acc));
-  }
-}
-
 /// Record every string operand of insts as a referenced name and every `(0 lbl)` as a defined label, returning
 /// `(refs . defs)` sets (non-label strings such as condition codes are harmless extra references).
 [[nodiscard]] AlVal xa_air_lean_label_sets(auto insts, auto refs, auto defs) {
@@ -634,7 +625,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   const auto lfuncs = xa_air_mod_funcs(lmod);
   const auto fn_lbl_map = xa_air_reg_lifted_lams_loop(lfuncs, fn_lbl_map0, int64_t{0});
   const auto cmod0b = xa_air_emit_lam_clos(lfuncs, fn_lbl_map, top_fn, cmod0);
-  const auto code = xa_air_lean_concat_rev(
+  const auto code = xa_air_rt_w1d_concat_rev(
     xa_air_lean_code_loop(lfuncs, fn_lbl_map, data_map, cmod0b, nullptr),
     nullptr
   );
@@ -1626,7 +1617,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 }
 
 /// Direct-streaming template label decoder inserting `(label -> vbase + pos + off)` straight into `gtbl`
-/// (preserving first-definition precedence identically to `xa-par-shift-defs`).
+/// (preserving first-definition precedence identically to `xa-rt-bss-bind-labels`).
 // local
 [[nodiscard]] AlVal xa_comp_tmpl_defs_direct(auto lut, auto s, auto i, auto end, auto dict, auto labels, auto vbase, auto pos, auto gtbl) {
   if ((i >= end) || (!(al_at(s, i) == int64_t{33}))) {
@@ -2397,7 +2388,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     if (al_has(visited, "rt_d_f64_pow10")) {
       return xa_comp_rt_add_raw(
         "rt_d_f64_pow10",
-        xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_f64_pow10_list(), nullptr),
+        xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_f64_pow10_list(), nullptr),
         visited,
         al_head(s1),
         al_tail(s1)
@@ -2410,7 +2401,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     if (al_has(visited, "rt_d_w1n_ryu_hot_pos")) {
       return xa_comp_rt_add_raw(
         "rt_d_w1n_ryu_hot_pos",
-        xa_air_rt_w1n_u64s_bytes(
+        xa_air_rt_pal_u64s_bytes(
           xa_air_rt_w1n_ryu_hot(int64_t{0}, int64_t{1}, int64_t{1}, nullptr, nullptr),
           nullptr
         ),
@@ -2426,7 +2417,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     if (al_has(visited, "rt_d_w1n_ryu_hot_inv")) {
       return xa_comp_rt_add_raw(
         "rt_d_w1n_ryu_hot_inv",
-        xa_air_rt_w1n_u64s_bytes(
+        xa_air_rt_pal_u64s_bytes(
           xa_air_rt_w1n_ryu_hot(int64_t{0}, int64_t{1}, int64_t{1}, true, nullptr),
           nullptr
         ),
@@ -2442,7 +2433,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     if (al_has(visited, "rt_d_ryu_pow10_u64")) {
       return xa_comp_rt_add_raw(
         "rt_d_ryu_pow10_u64",
-        xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_pow10_u64_list(), nullptr),
+        xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_pow10_u64_list(), nullptr),
         visited,
         al_head(s4),
         al_tail(s4)
@@ -2455,7 +2446,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     if (al_has(visited, "rt_d_w1n_p5div")) {
       return xa_comp_rt_add_raw(
         "rt_d_w1n_p5div",
-        xa_air_rt_w1n_u64s_bytes(
+        xa_air_rt_pal_u64s_bytes(
           xa_air_rt_w1n_p5div_list(int64_t{0}, int64_t{1}, int64_t{1}, nullptr),
           nullptr
         ),
@@ -2471,7 +2462,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     if (al_has(visited, "rt_d_ryu_p5")) {
       return xa_comp_rt_add_raw(
         "rt_d_ryu_p5",
-        xa_air_rt_w1n_u64s_bytes(
+        xa_air_rt_pal_u64s_bytes(
           xa_air_rt_w1n_p5_list_loop(int64_t{26}, int64_t{1}, nullptr),
           nullptr
         ),
@@ -2487,7 +2478,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     if (al_has(visited, "rt_d_ryu_bsp")) {
       return xa_comp_rt_add_raw(
         "rt_d_ryu_bsp",
-        xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_ryu_bsp_list(), nullptr),
+        xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_ryu_bsp_list(), nullptr),
         visited,
         al_head(s7),
         al_tail(s7)
@@ -2500,7 +2491,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     if (al_has(visited, "rt_d_ryu_binv")) {
       return xa_comp_rt_add_raw(
         "rt_d_ryu_binv",
-        xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_ryu_binv_list(), nullptr),
+        xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_ryu_binv_list(), nullptr),
         visited,
         al_head(s8),
         al_tail(s8)
@@ -2513,7 +2504,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     if (al_has(visited, "rt_d_ryu_csp")) {
       return xa_comp_rt_add_raw(
         "rt_d_ryu_csp",
-        xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_ryu_csp_list(), nullptr),
+        xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_ryu_csp_list(), nullptr),
         visited,
         al_head(s9),
         al_tail(s9)
@@ -2525,7 +2516,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   if (al_has(visited, "rt_d_ryu_cinv")) {
     return xa_comp_rt_add_raw(
       "rt_d_ryu_cinv",
-      xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_ryu_cinv_list(), nullptr),
+      xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_ryu_cinv_list(), nullptr),
       visited,
       al_head(s10),
       al_tail(s10)
@@ -3551,7 +3542,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     return xa_air_list_to_vec(al_reverse(acc));
   } else {
     const auto ck = (q + ((k < r) ? int64_t{1} : int64_t{0}));
-    const auto pr = xa_take_drop(items, ck, nullptr);
+    const auto pr = xa_be_a64_par_take_drop(items, ck, nullptr);
     const auto task = al_list((id0 + ((k + int64_t{1}) * id_step)), al_head(pr), a1, a2, a3, a4, a5);
     return xa_air_split_chunks_loop(
       al_tail(pr),
@@ -3743,7 +3734,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   const auto rels = al_nth(int64_t{3}, cres);
   const auto sdefs = al_nth(int64_t{4}, cres);
   const auto cvbase = al_fx_add(vbase, pos0a);
-  const auto gtbl1 = xa_par_shift_defs(sdefs, cvbase, al_nth(int64_t{1}, sst));
+  const auto gtbl1 = xa_rt_bss_bind_labels(sdefs, cvbase, al_nth(int64_t{1}, sst));
   const auto acc1 = al_if((plen == int64_t{0}), [&]() { return acc0a; }, [&]() { return al_cons(std::vector<AlVal>{pvec, plen, rels, cvbase}, acc0a); });
   return al_list(al_fx_add(pos0a, cpos), gtbl1, acc1);
 }
@@ -4349,24 +4340,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// True when runtime `.data` label `nm` must be retained for `live-lbls` (referenced, zero-file-byte BSS buffer,
-/// `rt_clo_*`, or `rt_jit_symtab`).
-// local
-[[nodiscard]] AlVal xa_air_m4b_rt_data_keep_lbl_p(auto nm, auto live_lbls) {
-  return al_or(
-    xa_sb_has_p(nm, live_lbls),
-    [&]() -> AlVal {
-      return al_or(
-        xa_rt_bss_buffer_p(nm),
-        [&]() -> AlVal {
-          return (al_equal(nm, "rt_jit_symtab") ||
-            ((al_len(nm) >= int64_t{7}) && al_equal(al_sub(nm, int64_t{0}, int64_t{7}), "rt_clo_")));
-        }
-      );
-    }
-  );
-}
-
 /// Merge an incoming alignment directive `it` onto `pend-align`, keeping the stricter alignment (`51` > `50`).
 // local
 [[nodiscard]] AlVal xa_air_m4b_merge_align(auto pend_align, auto it) {
@@ -4468,7 +4441,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
           nullptr,
           al_cons(it, acc_a)
         );
-      } else if (al_truthy(xa_air_m4b_rt_data_keep_lbl_p(nm, live_lbls))) {
+      } else if (al_truthy(xa_be_a64_rt_data_keep_lbl_p(nm, live_lbls))) {
         return xa_air_m4b_shake_rt_data_loop(
           al_tail(xs),
           live_lbls,
@@ -6062,19 +6035,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// Build kept runtime routine name set map from `rt-items` (`((nm st) ...)`).
-// local
-[[nodiscard]] AlVal xa_m4b_rt_kept_map(auto rt_items, auto m) {
-  if (al_is_null(rt_items)) {
-    return m;
-  } else {
-    return xa_m4b_rt_kept_map(
-      al_tail(rt_items),
-      al_put(m, al_nth(int64_t{0}, al_head(rt_items)), true)
-    );
-  }
-}
-
 /// Extract `(stub-name stub-va)` pairs for every top-level label in `ir` from `tbl1`.
 // local
 [[nodiscard]] AlVal xa_m4b_collect_stub_vas(auto ir, auto tbl1, auto seen, auto acc) {
@@ -6136,7 +6096,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 /// and resolve against `tbl`, returning `((tramp-len tramp-sha256 stub-vas) . ref-m)`.
 // local
 [[nodiscard]] AlVal xa_m4b_pin_stubs(auto cli_main_p, auto rt_items, auto tbl, auto vbase, auto ref_m) {
-  const auto rt_kept = xa_m4b_rt_kept_map(rt_items, AlMap{});
+  const auto rt_kept = xa_air_sroa_defs_dsts(rt_items, AlMap{});
   const auto tramp_ir = xa_air_m4b_trampoline_ir_mask(xa_m4b_pin_tramp_mask(cli_main_p, tbl));
   const auto stub_ir = xa_air_m4b_nonjit_stubs_ir(rt_kept);
   const auto code0 = xa_elf_code_off();
@@ -6154,19 +6114,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     xa_m4b_sha256_hex(bs),
     xa_append_fast(s0, s1)
   ), ref_m1);
-}
-
-/// Convert `(lbl . off)` pairs from `xa-rt-bss-split` into `(lbl off)` lists for S-expression serialization.
-// local
-[[nodiscard]] AlVal xa_m4b_bss_pairs_to_lists(auto ps, auto acc) {
-  if (al_is_null(ps)) {
-    return al_reverse(acc);
-  } else {
-    return xa_m4b_bss_pairs_to_lists(
-      al_tail(ps),
-      al_cons(al_list(al_head(al_head(ps)), al_tail(al_head(ps))), acc)
-    );
-  }
 }
 
 /// Validate that `ps` is a proper list of `(id . str)` pairs with non-negative integer ids and string values.
@@ -6215,18 +6162,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// True when `ufns` contains a verified user function with label `flbl`.
-// local
-[[nodiscard]] AlVal xa_m4b_ufn_has_p(auto ufns, auto flbl) {
-  if (al_is_null(ufns)) {
-    return nullptr;
-  } else if (al_equal(al_nth(int64_t{0}, al_head(ufns)), flbl)) {
-    return true;
-  } else {
-    return xa_m4b_ufn_has_p(al_tail(ufns), flbl);
-  }
-}
-
 /// Regenerate `xa_init_program` bytes from validated `init-args` using the trusted init generator and resolve against `tbl`.
 /// Returns `((init-va init-len init-sha256) . ref-m)`.
 // local
@@ -6249,7 +6184,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       al_is_str(top_fn) &&
       (al_is_null(has_top) || al_eq(has_top, true)))) {
       throw std::runtime_error(al_str("invalid init-args header fields"));
-    } else if (al_truthy(has_top) && (!(al_truthy(xa_m4b_ufn_has_p(ufns, al_cat("xfn_", top_fn)))))) {
+    } else if (al_truthy(has_top) && (!(al_truthy(xa_air_attr_has_key_p(ufns, al_cat("xfn_", top_fn)))))) {
       throw std::runtime_error(al_str(al_cat("init-args top-fn is not a verified user function: ", top_fn)));
     } else if (!(al_truthy(xa_m4b_init_pairs_ok_p(symord)) &&
       al_truthy(xa_m4b_init_pairs_ok_p(bigord)) &&
@@ -6332,7 +6267,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   const auto rtdsz = al_head(al_tail(prd));
   const auto rt_fb_objs = al_reverse(xa_m4b_data_objs_walk(al_head(prd), int64_t{0}, datavaddr, nullptr, int64_t{0}, nullptr));
   const auto rt_bss_size = al_head(al_tail(rt_split));
-  const auto rt_bss_lbls = xa_m4b_bss_pairs_to_lists(al_tail(al_tail(rt_split)), nullptr);
+  const auto rt_bss_lbls = xa_ffi_cb_params_2list(al_tail(al_tail(rt_split)), nullptr);
   const auto rt_fb_bytes = xa_chunks_to_bytes(al_reverse(xa_pass2_raw_loop(al_head(rt_split), int64_t{0}, datavaddr, tbl, nullptr)));
   const auto rt_fb_sha = xa_m4b_sha256_hex(rt_fb_bytes);
   return al_list(

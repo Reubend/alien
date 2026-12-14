@@ -67,35 +67,9 @@
     ((equal x (car xs)) t)
     (t (xa-be-a64-in-list-p x (cdr xs)))))
 
-;; Tail-recursive helper concatenating diagnostic entries with "; " separators.
-(def xa-be-a64-join-errs-loop (errs acc)
-  (cond
-    ((null errs) acc)
-    ((pairp errs)
-     (let ((s (if (stringp (car errs)) (car errs) (format-sexp (car errs)))))
-       (xa-be-a64-join-errs-loop (cdr errs) (if (equal acc "") s (xa-cat3 acc "; " s)))))
-    (t (if (stringp errs) errs (format-sexp errs)))))
-
 ;; Format a list of verifier or IR-checker error values into a single message string.
 (def xa-be-a64-join-errs (errs)
-  (xa-be-a64-join-errs-loop errs ""))
-
-;; Decode an ASCII hex character ('0'-'9', 'a'-'f', 'A'-'F') to 0..15, or -1.
-(def xa-be-a64-hex-digit ((cc i64)) -> i64
-  (cond
-    ((and (fx>= cc 48) (fx<= cc 57)) (fx- cc 48))
-    ((and (fx>= cc 97) (fx<= cc 102)) (fx+ 10 (fx- cc 97)))
-    ((and (fx>= cc 65) (fx<= cc 70)) (fx+ 10 (fx- cc 65)))
-    (t -1)))
-
-;; Tail-recursively parse hexadecimal digits into an unsigned integer accumulator.
-(def xa-be-a64-parse-hex-loop (s i n acc)
-  (if (fx>= i n)
-    acc
-    (let ((d (xa-be-a64-hex-digit (char-code-at s i))))
-      (if (fx< d 0)
-        acc
-        (xa-be-a64-parse-hex-loop s (fx+ i 1) n (+ (* acc 16) d))))))
+  (xa-be-x64-join-errs-loop errs ""))
 
 ;; Reinterpret an unsigned 64-bit value above INT64_MAX as a signed two's-complement i64.
 (def xa-be-a64-u64-to-i64 (u)
@@ -103,22 +77,7 @@
 
 ;; Parse a "0x..." float bit-pattern literal into a signed 64-bit integer.
 (def xa-be-a64-parse-hex-i64 (s)
-  (xa-be-a64-u64-to-i64 (xa-be-a64-parse-hex-loop s 2 (len s) 0)))
-
-;; Map symbolic IEEE-754 special literals (+inf, -inf, nan) to their signed 64-bit encodings.
-(def xa-be-a64-float-special-bits (s)
-  (let ((low (string-downcase s)))
-    (cond
-      ((or (equal low "inf") (equal low "+inf")) 9218868437227405312)
-      ((equal low "-inf") -4503599627370496)
-      ((equal low "nan") 9221120237041090560)
-      (t nil))))
-
-;; Push vector elements in reverse index order onto the quote-normalizer work stack.
-(def xa-be-a64-norm-qval-push-vec (v i n stk)
-  (if (fx< i 0)
-    stk
-    (xa-be-a64-norm-qval-push-vec v (fx- i 1) n (cons (list 'eval (vec-ref v i)) stk))))
+  (xa-be-a64-u64-to-i64 (xa-be-x64-parse-hex-loop s 2 (len s) 0)))
 
 ;; Convert a compile-time map literal into an association list for quote initialization.
 (def (xa-be-a64-norm-qval-map-alist tk tv) ((ks (list tk)) (m (map tk tv)) (acc (xa-be-a64-alist tk tv))) -> (xa-be-a64-alist tk tv)
@@ -147,7 +106,7 @@
              ((vecp x)
               (let ((n (vec-len x)))
                 (xa-be-a64-norm-qval-loop
-                  (xa-be-a64-norm-qval-push-vec x (fx- n 1) n (cons (list 'mkvec n) rem))
+                  (xa-be-x64-norm-qval-push-vec x (fx- n 1) n (cons (list 'mkvec n) rem))
                   valstk)))
              ((pairp x)
               (xa-be-a64-norm-qval-loop
@@ -178,20 +137,6 @@
 (def xa-be-a64-fn-lbl (fname fn-lbl-map)
   (let ((h (if (null fn-lbl-map) nil (get fn-lbl-map fname))))
     (if (null h) (cat "xfn_" fname) (nth 0 h))))
-
-;; Resolve a function or __xa_b_ builtin name to its static closure label, keeping
-;; builtin closures protected from user function-map overrides.
-(def xa-be-a64-clo-lbl (fname fn-lbl-map)
-  (if (and (fx>= (len fname) 7) (equal (sub fname 0 7) "__xa_b_"))
-    (let ((bi (xa-builtin-info (sub fname 7 (len fname)))))
-      (if (not (null bi)) (nth 2 bi) nil))
-    (let ((h (if (null fn-lbl-map) nil (get fn-lbl-map fname))))
-      (if (not (null h))
-        (nth 1 h)
-        (let ((bi (xa-builtin-info fname)))
-          (if (not (null bi))
-            (nth 2 bi)
-            (cat "xclo_" fname)))))))
 
 ;; Tail-recursively copy elements of a vector into a list.
 (def (xa-be-a64-vec-to-list-loop a) ((v (vec a)) (i i64) (n i64) (acc (list a))) -> (list a)
@@ -1161,19 +1106,13 @@
     (cons r w)
     (xa-be-a64-fx-ctz-shift (fxshr w 1) (fx+ r 1))))
 
-;; Fast fixnum bit-length counter for all-ones positive fixnum `(1<<k)-1`.
-(def xa-be-a64-fx-ones-len (w acc)
-  (if (fx= w 0)
-    acc
-    (xa-be-a64-fx-ones-len (fxshr w 1) (fx+ acc 1))))
-
 ;; Fast N=1 bitmask encoder for positive 32-bit integers (`0 < u < 2^32`) using pure fixnum ops.
 (def xa-be-a64-encode-bm-u32 (u)
   (let* ((p (xa-be-a64-fx-ctz-shift u 0))
          (r (car p))
          (s (cdr p)))
     (if (fx= (fxand s (fx+ s 1)) 0)
-      (list 1 (fxand (fx- 64 r) 63) (fx- (xa-be-a64-fx-ones-len s 0) 1))
+      (list 1 (fxand (fx- 64 r) 63) (fx- (xa-gcd-hibit s 0) 1))
       nil)))
 
 ;; Fast N=1 bitmask encoder for negative 32-bit integers (`-2^32 <= val <= -2`) via `inv = -1 - val`.
@@ -1183,7 +1122,7 @@
          (r0 (car p))
          (s0 (cdr p)))
     (if (fx= (fxand s0 (fx+ s0 1)) 0)
-      (let* ((k0 (xa-be-a64-fx-ones-len s0 0))
+      (let* ((k0 (xa-gcd-hibit s0 0))
              (k (fx- 64 k0))
              (r (fxand (fx+ r0 k0) 63)))
         (list 1 (fxand (fx- 64 r) 63) (fx- k 1)))
@@ -1499,7 +1438,7 @@
     (if (fx= rem 0) 0 (fx- align rem))))
 
 ;; Push `n` AArch64 `nop` (`0xd503201f`) 4-byte chunks onto `acc` (in reverse order).
-(def- xa-be-a64-push-nops-enc (n acc)
+(def xa-be-a64-push-nops-enc (n acc)
   (if (fx<= n 0)
     acc
     (xa-be-a64-push-nops-enc (fx- n 1) (cons (xa-pk-u32 3573751839) acc))))
@@ -1775,19 +1714,6 @@
      (let ((v (get opts key)))
        (if (null v) default v)))))
 
-;; Build a name -> t membership map from a list of external symbol name strings.
-(def xa-be-a64-obj-ext-set (exts m)
-  (if (null exts)
-    m
-    (xa-be-a64-obj-ext-set (cdr exts) (put m (car exts) t))))
-
-;; Build a name -> offset map for extra .bss labels supplied via opts.
-(def xa-be-a64-obj-bss-map (pairs m)
-  (if (null pairs)
-    m
-    (let ((p (car pairs)))
-      (xa-be-a64-obj-bss-map (cdr pairs) (put m (car p) (cdr p))))))
-
 ;; Classify a symbolic relocation target into its section/binding kind (text, data, bss, or ext).
 (def xa-be-a64-obj-sym-kind (name text-lbls data-lbls bss-lbls ext-set)
   (cond
@@ -2032,10 +1958,6 @@
              (xa-push-zeros-raw 8 bytes-acc) (cons dr drels-acc))))
         (else (error (cat "xa-be-a64-emit-obj-bundle: unsupported .data form: " (str op))))))))
 
-;; Build a map of static quote IDs from `(qid . datum)` list `sq` for O(1) filtering.
-(def- xa-be-a64-qs-qid-set (sq m)
-  (if (null sq) m (xa-be-a64-qs-qid-set (cdr sq) (put m (car (car sq)) t))))
-
 ;; Append one field unpack of AArch64 `xa_qs_fix` onto reversed IR `acc`: load u32 `[x7+src-off]`,
 ;; decode tag 1 (DAG cell), 2 (source slot deref), 4 (static string), or sign-extended small fixnum / nil (7),
 ;; and store the 64-bit value at `[x2+dst-off]`.
@@ -2236,7 +2158,7 @@
          (qmod1 (at st1 0))
          (ncells (at st1 10))
          (packed (bytes-concat (reverse (at st1 9))))
-         (eager (xa-qs-eager-quos (reverse (xa-cmod-xcmquos qmod1)) (xa-be-a64-qs-qid-set sq (map)) nil))
+         (eager (xa-qs-eager-quos (reverse (xa-cmod-xcmquos qmod1)) (xa-air-opt-sb-add-ps sq (map)) nil))
          (ipr (xa-be-a64-init-program-core "xa_init_program" t qmod1 eager top-fn fn-lbl-map))
          (mod1 (car ipr))
          (qs-data (xa-qs-data (at ir 0) (at st1 5) (reverse (at st1 2)) packed ncells mod1))
@@ -2264,8 +2186,8 @@
                       (xa-be-a64-qs-shift-bss-pairs (cddr dsplit) ubss-base extra-bss0)
                       extra-bss0))
          (bss-pairs (cons (cons "xa_bss_base" 0) extra-bss))
-         (bss-lbls (xa-be-a64-obj-bss-map bss-pairs (map)))
-         (ext-set0 (xa-be-a64-obj-ext-set ext-syms (map)))
+         (bss-lbls (xa-o2-fwd-alist-to-map bss-pairs (map)))
+         (ext-set0 (xa-obj-x64-str-set ext-syms (map)))
          (apple-p (and (not (null tgt-desc)) (xa-tgt-apple-p tgt-desc)))
          (cres (xa-be-a64-obj-encode-code wcode 0 text-lbls data-lbls bss-lbls ext-set0 apple-p nil nil ext-syms))
          (text-bytes (nth 0 cres))

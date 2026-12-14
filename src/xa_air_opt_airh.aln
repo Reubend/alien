@@ -36,13 +36,6 @@
     ((null (cdr preds)) (if (xa-air-opt-rn-has rpo-num (car preds)) preds nil))
     (t (xa-air-opt-h-filter-rpreds preds rpo-num nil))))
 
-;; Checks whether every reachable predecessor has finished single-pass RPO fact propagation.
-(def xa-air-opt-h-all-done-p (preds done-m)
-  (cond
-    ((null preds) t)
-    ((not (has done-m (car preds))) nil)
-    (t (xa-air-opt-h-all-done-p (cdr preds) done-m))))
-
 ;; Read a saved block exit or pre-catch field. An unprocessed predecessor has no snapshot.
 (def- xa-air-opt-h-exit-field (exits block field)
   (let ((snapshot (get exits block)))
@@ -811,7 +804,7 @@
            (rpreds (if (or (fx= b 0) is-handler)
                      nil
                      (xa-air-opt-h-rpreds (get preds-m b) rpo-num)))
-           (all-done (if (null rpreds) nil (xa-air-opt-h-all-done-p rpreds exit-m)))
+           (all-done (if (null rpreds) nil (xa-air-pwf-ro-cs-in-p rpreds exit-m)))
            (in-fm
              (cond
                ((fx= b 0) (xa-air-opt-h-seed-params bparams (xa-air-opt-fmap-empty)))
@@ -965,7 +958,7 @@
            (rpreds (if (or (fx= b 0) is-handler)
                      nil
                      (xa-air-opt-h-rpreds (get preds-m b) rpo-num)))
-           (all-done (if (null rpreds) nil (xa-air-opt-h-all-done-p rpreds exit-m)))
+           (all-done (if (null rpreds) nil (xa-air-pwf-ro-cs-in-p rpreds exit-m)))
            (lpreds (if (and all-done (fx> (map-len live-m) 0)) (xa-air-opt-h-live-preds rpreds live-m bname nil) rpreds))
            (dead-p (and all-done (null lpreds)))
            (fpreds (cond
@@ -1789,7 +1782,7 @@
     ((and (null dsts) (null frets)) t)
     ((or (null dsts) (null frets)) nil)
     (t
-     (if (xa-air-type-eq-p (xa-air-v-dst-type (car dsts)) (car frets))
+     (if (xa-air-type-eq-p (xa-air-v-param-type (car dsts)) (car frets))
        (xa-air-opt-h-inline-dsts-match-p (cdr dsts) (cdr frets))
        nil))))
 
@@ -1844,7 +1837,7 @@
     (list (reverse acc) used-names cur-vt cnt inl-subst)
     (let* ((d (car cdsts))
            (dname (xa-air-v-dst-name d))
-           (dty (xa-air-v-dst-type d))
+           (dty (xa-air-v-param-type d))
            (fr (xa-air-opt-fresh-var (cat dname "_i") cnt used-names))
            (ndname (car fr))
            (ncnt (cdr fr))
@@ -1879,7 +1872,7 @@
     (list ret-subst acc emitted)
     (let* ((d (car dsts))
            (dname (xa-air-v-dst-name d))
-           (dty (xa-air-v-dst-type d))
+           (dty (xa-air-v-param-type d))
            (r (car srets)))
       (cond
         ((eq (xa-air-v-op-tag r) 'var)
@@ -2222,7 +2215,7 @@
   (if (null dsts) (reverse acc)
     (xa-air-opt-h-inline-mv-slot-facts
       (if (pairp fix-bs) (cdr fix-bs) nil) (cdr dsts)
-      (cons (if (and (pairp fix-bs) (car fix-bs) (equal (str (xa-air-v-dst-type (car dsts))) "val"))
+      (cons (if (and (pairp fix-bs) (car fix-bs) (equal (str (xa-air-v-param-type (car dsts))) "val"))
               (list "fix") nil)
             acc))))
 
@@ -2243,7 +2236,7 @@
           (sf (if (pairp per-slot-facts) (car per-slot-facts) nil)))
       (xa-air-opt-h-inline-post-params (cdr dsts)
         (if (pairp per-slot-facts) (cdr per-slot-facts) nil)
-        (cons (list (xa-air-v-dst-name d0) (xa-air-v-dst-type d0) sf) acc)))))
+        (cons (list (xa-air-v-dst-name d0) (xa-air-v-param-type d0) sf) acc)))))
 
 ;; Splices eligible direct calls or splits the caller block around a cloned DAG, enforcing call guards,
 ;; types and a caller growth budget of 360 for pure callees or 200 for impure ones.
@@ -2418,11 +2411,6 @@
       (xa-air-opt-h-inline-rpo-loop (cdr rpo) blocks orig-nb caller-name caller-caps cand-map fn-fix-m
         u1 vt1 cnt1 ub1 bc1 nbid1 rsub1 add1 nblks-m nex))))
 
-;; Converts a block vector into a reversed list for O(N) appending of newly cloned inline blocks.
-(def xa-air-opt-vec-to-rev-list (v i n acc)
-  (if (fx>= i n) acc
-    (xa-air-opt-vec-to-rev-list v (fx+ i 1) n (cons (vec-ref v i) acc))))
-
 ;; Appends newly cloned callee and continuation blocks in ID order onto the caller's block vector.
 (def xa-air-opt-h-inline-append-extra (b end-b extra-blks-m acc)
   (if (fx>= b end-b)
@@ -2458,7 +2446,7 @@
                  (blks1 (if (fx= (map-len extra-blks-m) 0)
                           blks0
                           (xa-air-opt-h-inline-append-extra nb end-bid extra-blks-m
-                            (xa-air-opt-vec-to-rev-list blks0 0 (vec-len blks0) nil))))
+                            (xa-air-l-small-vec-push blks0 0 (vec-len blks0) nil))))
                  (blks2 (if (fx= (map-len ret-subst) 0)
                           blks1
                           (xa-air-opt-apply-subst-blks blks1 0 (vec-len blks1) ret-subst nil))))
@@ -2548,7 +2536,7 @@
                  (call-ins (xa-air-mk-inst (nth 0 dr) "call" targs nil tsrc cattrs))
                  (old-insts (xa-air-blk-insts blk))
                  (new-insts (xa-air-list-to-vec
-                              (reverse (cons call-ins (xa-air-opt-vec-to-rev-list old-insts 0 (vec-len old-insts) nil)))))
+                              (reverse (cons call-ins (xa-air-l-small-vec-push old-insts 0 (vec-len old-insts) nil)))))
                  (new-term (xa-air-mk-term "ret" (nth 1 dr) tsrc nil))
                  (new-blk (xa-air-mk-blk (xa-air-blk-id blk) (xa-air-blk-name blk)
                             (xa-air-blk-params blk) new-insts new-term (xa-air-blk-attrs blk))))
@@ -2573,7 +2561,7 @@
       (if (null (nth 1 dr)) fn (xa-air-opt-rebuild-fn fn (nth 0 dr))))))
 
 ;; At -O2 (`loop-opt`), fold + simplify single-pred block params/merges on changed functions.
-(def- xa-air-opt-h-inline-fold-one (fn)
+(def xa-air-opt-h-inline-fold-one (fn)
   (let* ((f1 (xa-air-opt-h-fn-with-literals fn nil)) (bs (xa-air-fn-blocks f1)) (nb (vec-len bs)))
     (if (or (fx<= nb 1) (xa-air-opt-has-handler-p bs 0 nb)) f1
       (let ((sc (xa-air-opt-l-simp-cfg-core bs bs (xa-air-fn-blkidx f1) (xa-air-fn-valtbl f1) nil nil t)))
@@ -2636,7 +2624,7 @@
              (dsts (xa-air-inst-dsts ins))
              (cargs (if (equal op "call.clo") args (cdr args))))
         (if (and (pairp cargs) (pairp dsts) (null (cdr dsts))
-                 (equal (xa-air-v-dst-type (car dsts)) "val")
+                 (equal (xa-air-v-param-type (car dsts)) "val")
                  (xa-air-opt-h-known-clo-attrs-p (xa-air-inst-attrs ins)))
           (let ((direct (xa-air-opt-h-known-clo-call cargs caller targets)))
             (if (null direct) ins
@@ -2828,12 +2816,6 @@
       (cons blocks nil)
       (xa-air-opt-l-thread-blks-opt blocks 0 nb pt-m (map) t nil nil))))
 
-;; Registers newly appended PRE edge-split blocks into `blkidx` without scanning unchanged blocks.
-(def xa-air-opt-h-pre-blkidx (blocks i nb blkidx)
-  (if (fx>= i nb)
-    blkidx
-    (xa-air-opt-h-pre-blkidx blocks (fx+ i 1) nb (put blkidx (xa-air-blk-name (vec-ref blocks i)) i))))
-
 ;; Runs the full AIR-H optimization pipeline on a single function (passthrough cleanup, fact narrowing,
 ;; GVN + jump threading, read-only PRE on threaded joins, constant folding, pruning, DCE, and iterative
 ;; refolding over any CFG whose joins lost predecessors until no further branch folds).
@@ -2854,7 +2836,7 @@
          (pre-chg (cdr pre))
          (pre-blks (car pre))
          (blkidx1 (if (and pre-chg (fx> (vec-len pre-blks) nbh))
-                    (xa-air-opt-h-pre-blkidx pre-blks nbh (vec-len pre-blks) blkidx0)
+                    (xa-air-opt-efp-bidx pre-blks nbh (vec-len pre-blks) blkidx0)
                     blkidx0))
          (gv-rr (if pre-chg nil (nth 3 gv)))
          (cr (xa-air-opt-h-cfold-with-rpo pre-blks blkidx1 (if (null gv-rr) nil (car gv-rr)) literals))

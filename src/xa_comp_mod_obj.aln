@@ -153,20 +153,16 @@
 ;; Build the set of legitimate external symbols of a relocatable object: every libc/libSystem symbol the runtime
 ;; imports (PAL call-ext targets) plus the user's extern-c C symbols.
 (def xa-obj-allowed-exts (exts)
-  (let ((m0 (xa-obj-str-set-loop (xa-air-rt-pal-import-names) (map))))
-    (xa-obj-str-set-loop (xa-obj-extern-c-syms exts nil) m0)))
+  (let ((m0 (xa-obj-x64-str-set (xa-air-rt-pal-import-names) (map))))
+    (xa-obj-x64-str-set (xa-obj-extern-c-syms exts nil) m0)))
 
 ;; Target-aware xa-obj-allowed-exts: Windows objects also import the Win32 PAL symbols (kernel32 and friends) and the
 ;; GetLastError/SetLastError pair the Win64 entry wrappers call to preserve the caller's last-error value.
 (def xa-obj-allowed-exts-td (exts td)
   (let ((m (xa-obj-allowed-exts exts)))
     (if (and (not (null td)) (xa-air-rt-target-windows-p td))
-      (xa-obj-str-set-loop (cons "GetLastError" (cons "SetLastError" (xa-air-rt-pal-win-import-names))) m)
+      (xa-obj-x64-str-set (cons "GetLastError" (cons "SetLastError" (xa-air-rt-pal-win-import-names))) m)
       m)))
-
-;; Insert every string of xs into map m as a key mapped to t.
-(def xa-obj-str-set-loop (xs m)
-  (if (null xs) m (xa-obj-str-set-loop (cdr xs) (put m (car xs) t))))
 
 ;; Collect the C symbols of extern-c declarations.
 (def xa-obj-extern-c-syms (exts acc)
@@ -218,10 +214,6 @@
             (error (cat "FFI error: exported symbol " (cat (str lbl) " collides with an internal symbol")))
             (xa-obj-a64-check-dup-labels (cdr forms) watch (put seen lbl t))))
         (xa-obj-a64-check-dup-labels (cdr forms) watch seen)))))
-
-;; Insert the car of every (label . offset) pair (relocated .bss buffers) into map m as a key mapped to t.
-(def xa-obj-pair-key-set (pairs m)
-  (if (null pairs) m (xa-obj-pair-key-set (cdr pairs) (put m (car (car pairs)) t))))
 
 ;; Index every `(lbl NAME)` of an AArch64 code/data form list into map m.
 (def xa-obj-a64-label-set (forms m)
@@ -808,10 +800,6 @@
           (xa-obj-x64-sdefs-check-dup (cdr sdefs) watch (put seen lbl t)))
         (xa-obj-x64-sdefs-check-dup (cdr sdefs) watch seen)))))
 
-;; Insert all labels defined in template `sdefs` (`(lbl . off)`) into defined-label map `m`.
-(def- xa-obj-x64-sdefs-add-defs (sdefs m)
-  (if (null sdefs) m (xa-obj-x64-sdefs-add-defs (cdr sdefs) (put m (car (car sdefs)) t))))
-
 ;; Emit compact forwarding stubs using O(1) kept-name membership map `kept-m`.
 (def- xa-obj-x64-compact-stubs-live-m (alts kept-m ref-m seen acc)
   (if (null alts)
@@ -937,14 +925,6 @@
          (bclo-refs1 (xa-air-m4b-merge-bclos bclo-refs0 (xa-air-m4b-merge-bclos tmpl-bclos live-bclos))))
     (list (car rr) (cdr rr) bclo-refs1 kept-m rt-pos rt-sdefs rt-cacc live-fns)))
 
-;; Insert each builtin closure's target function label from `bclo-refs` via `bclo-tbl` into label map `m`.
-(def- xa-obj-add-bclo-flbls (bclo-refs bclo-tbl m)
-  (if (null bclo-refs)
-    m
-    (let ((ent (xa-sb-get-val (car bclo-refs) bclo-tbl)))
-      (xa-obj-add-bclo-flbls (cdr bclo-refs) bclo-tbl
-        (if (pairp ent) (xa-sb-put (car ent) t m) m)))))
-
 ;; Build shaken x86-64 object trampolines (omitting dead GC, tail-guard, call_clo_vec, try/unwind, clone, sandbox, HW leaves).
 (def- xa-obj-x64-tramps-shaken (tc-r15-p android-p win64-p ffi-p uses-jit-p gc-rt-p bmi2-p ref-m pswap-ir)
   (let* ((gc-p (or uses-jit-p gc-rt-p (xa-sb-has-p "rt_gc_entry" ref-m)))
@@ -1050,7 +1030,7 @@
                       (xa-obj-x64-collect-ref-lbls init-ir)
                       (xa-obj-x64-irs-collect-ref-lbls rt-irs)
                       (xa-obj-x64-irs-collect-ref-lbls u-irs)
-                      (xa-obj-add-bclo-flbls bclo-refs bclo-tbl)))
+                      (xa-be-a64-add-bclo-flbls bclo-refs bclo-tbl)))
          (udata0 (xa-build-user-data-shaken-fns modf code-refs kept-fns kept-flbls))
          (udata (if sa-p (xa-append-fast udata0 (xa-obj-x64-sa-anchor-data)) udata0))
          (pre-refs (xa-obj-x64-collect-ref-lbls udata code-refs))
@@ -1072,19 +1052,19 @@
          (rt-split (xa-rt-bss-split (xa-append-fast rt-base rt-pal) 0 49))
          (rt-bss-labels (cddr rt-split))
          (ndata (xa-norm-insts (xa-append-fast (car rt-split) udata)))
-         (watch (xa-obj-str-set-loop (if lib-p (xa-obj-life-names-opt lib-pfx eb-p) (list "main"))
-                  (xa-obj-str-set-loop (xa-obj-export-c-syms exps nil) (map))))
+         (watch (xa-obj-x64-str-set (if lib-p (xa-obj-life-names-opt lib-pfx eb-p) (list "main"))
+                  (xa-obj-x64-str-set (xa-obj-export-c-syms exps nil) (map))))
          (_dup (xa-obj-x64-sdefs-check-dup rt-sdefs watch
                  (xa-obj-x64-check-dup-labels ndata watch (xa-obj-x64-check-dup-labels ncode watch (map)))))
          (def-m (->> (put (map) "xa_bss_base" t)
                   (xa-rt-bss-bind-labels rt-bss-labels 0)
                   (xa-obj-x64-collect-defs ncode)
                   (xa-obj-x64-collect-defs ndata)
-                  (xa-obj-x64-sdefs-add-defs rt-sdefs)))
+                  (xa-air-opt-sb-add-ps rt-sdefs)))
          (_xcol (xa-obj-check-extern-collisions exts def-m))
          (ext-syms0 (xa-obj-x64-collect-exts ncode def-m (map) nil))
          (ext-syms (xa-append-fast ext-syms0 (xa-obj-x64-cacc-collect-exts (reverse rt-cacc) def-m
-                                               (xa-obj-str-set-loop ext-syms0 (map)) nil)))
+                                               (xa-obj-x64-str-set ext-syms0 (map)) nil)))
          (_xchk (xa-obj-check-exts ext-syms (xa-obj-allowed-exts-td exts tgt-desc)))
          (exp-csyms (xa-obj-export-c-syms exps nil))
          (gdefs (if lib-p (xa-append-fast (xa-obj-life-names-opt lib-pfx eb-p) exp-csyms) (cons "main" exp-csyms)))
@@ -1184,7 +1164,7 @@
                                (xa-obj-x64-collect-ref-lbls init-ir)
                                (xa-obj-x64-irs-collect-ref-lbls rt-irs)
                                (xa-obj-x64-irs-collect-ref-lbls u-irs)
-                               (xa-obj-add-bclo-flbls bclo-refs bclo-tbl))
+                               (xa-be-a64-add-bclo-flbls bclo-refs bclo-tbl))
                              nil))
              (udata0 (if (not (null code-refs-nt))
                        (xa-build-user-data-shaken-fns modf code-refs-nt kept-fns kept-flbls)
@@ -1198,7 +1178,7 @@
                          (xa-obj-x64-collect-ref-lbls init-ir)
                          (xa-obj-x64-irs-collect-ref-lbls rt-irs)
                          (xa-obj-x64-irs-collect-ref-lbls u-irs)
-                         (xa-obj-add-bclo-flbls bclo-refs bclo-tbl)))
+                         (xa-be-a64-add-bclo-flbls bclo-refs bclo-tbl)))
              (rt-fns (xa-air-mod-funcs rt-mod))
              (tramp-base (xa-obj-x64-tramps-shaken tc-r15-p android-p win64-p (or lib-p has-ffi) uses-jit-p
                            (xa-obj-a64-has-fn-p rt-fns "rt_gc_run") (xa-rt-ffi-bmi2-needed-p-fns rt-fns)
@@ -1223,8 +1203,8 @@
              (rt-split (xa-rt-bss-split (xa-append-fast (xa-append-fast rt-base rt-pal) udata) 0 49))
              (rt-bss-labels (cddr rt-split))
              (ndata (xa-norm-insts (car rt-split)))
-             (watch (xa-obj-str-set-loop (if lib-p (xa-obj-life-names-opt lib-pfx eb-p) (list "main"))
-                      (xa-obj-str-set-loop (xa-obj-export-c-syms exps nil) (map))))
+             (watch (xa-obj-x64-str-set (if lib-p (xa-obj-life-names-opt lib-pfx eb-p) (list "main"))
+                      (xa-obj-x64-str-set (xa-obj-export-c-syms exps nil) (map))))
              (_dup (xa-obj-x64-check-dup-labels ndata watch (xa-obj-x64-check-dup-labels ncode watch (map))))
              (def-m (->> (put (map) "xa_bss_base" t)
                       (xa-rt-bss-bind-labels rt-bss-labels 0)
@@ -1307,14 +1287,6 @@
          (rr (xa-obj-a64-compile-fns fns rt-lbl-map rt-dm cmodw (xa-air-ra-target-a64) nil)))
     (list (cdr rr) (car rr))))
 
-;; Build vector of fused AArch64 runtime worker tasks from round-robin buckets `bmap`.
-(def- xa-obj-a64-build-rt-tasks (bmap k nworkers id0 id-step tgt-desc sigs rt-lbl-map rt-dm cmodw acc)
-  (if (fx>= k nworkers)
-    (xa-air-list-to-vec (reverse acc))
-    (let ((task (list (+ id0 (* (+ k 1) id-step)) (reverse (xa-sb-get-val k bmap))
-                      tgt-desc sigs rt-lbl-map rt-dm cmodw)))
-      (xa-obj-a64-build-rt-tasks bmap (fx+ k 1) nworkers id0 id-step tgt-desc sigs rt-lbl-map rt-dm cmodw (cons task acc)))))
-
 ;; Merge parallel AArch64 runtime IR chunks and cmod intern pools in deterministic worker order.
 (def- xa-obj-a64-merge-rt-res (res-vec idx n cmod new-id irs-acc syms symord strs strord bigs bigord quos data)
   (if (fx>= idx n)
@@ -1340,7 +1312,7 @@
              (id0 (xa-cmod-xcmid cmod))
              (id-step 10000000)
              (bmap (xa-air-rr-deal-loop rforms 0 nworkers (map)))
-             (tasks (xa-obj-a64-build-rt-tasks bmap 0 nworkers id0 id-step tgt-desc sigs rt-lbl-map rt-dm cmod nil))
+             (tasks (xa-air-rr-build-chunks-loop bmap 0 nworkers id0 id-step tgt-desc sigs rt-lbl-map rt-dm cmod nil))
              (res-vec (pmap-vec xa-obj-a64-par-rt-chunk tasks))
              (new-id (+ id0 (* (+ nworkers 1) id-step))))
         (xa-obj-a64-merge-rt-res res-vec 0 nworkers cmod new-id nil
@@ -1364,13 +1336,6 @@
            (next (if emit-p (cons (list 'lbl orig) (cons (list 'b alt) acc)) acc))
            (seen1 (if emit-p (xa-sb-put orig t seen) seen)))
       (xa-obj-a64-compact-stubs-live-m (cdr alts) names-m ref-m seen1 next))))
-
-;; Filter label list `ks` to those registered in `bclo-tbl`.
-(def- xa-obj-a64-bclo-filter (ks bclo-tbl acc)
-  (if (null ks)
-    acc
-    (xa-obj-a64-bclo-filter (cdr ks) bclo-tbl
-      (if (xa-sb-has-p (car ks) bclo-tbl) (cons (car ks) acc) acc))))
 
 ;; Compile AArch64 user/runtime IR and validate label/extern invariants, returning (code data bss-sz gdefs bss-lbls)
 ;; so `lmod`, `cmod`, `u-irs`, and `rt-irs` become unreachable before object assembly and serialization.
@@ -1430,7 +1395,7 @@
          (rt-sigs (nth 2 raw))
          (rt-lbl-map (nth 3 raw))
          (rt-names-m (xa-air-rt-rform-names-map rt-rforms0 (map)))
-         (rt-dm (xa-be-a64-build-data-map-loop rt-mod-data (map)))
+         (rt-dm (xa-be-x64-build-data-map-loop rt-mod-data (map)))
          (cmod2p (xa-air-preintern-data-loop rt-mod-data cmod2))
          ;; Apple and Android start runtime threads with pthread_create through the machine-level trampoline.
          (pswap (xa-obj-a64-apple-pthread-swap-rforms (or apple-p (xa-tgt-android-p tgt-desc)) rt-rforms0 rt-names-m))
@@ -1444,7 +1409,7 @@
          (bclo-refs (if uses-jit-p
                       (map-keys bclo-tbl)
                       (xa-be-a64-merge-bclos bclo-refs0
-                        (xa-be-a64-merge-bclos (xa-obj-a64-bclo-filter (map-keys t-refs) bclo-tbl nil)
+                        (xa-be-a64-merge-bclos (xa-air-l-cwh-only-dm (map-keys t-refs) bclo-tbl nil)
                           (xa-air-rt-bclo-refs-from-fn-lists nil rt-mod-data modf bclo-tbl)))))
          (code-refs (if uses-jit-p
                       nil
@@ -1453,7 +1418,7 @@
                         (xa-obj-a64-collect-ref-lbls exp-ir)
                         (xa-obj-a64-collect-ref-lbls cb-ir)
                         (xa-obj-a64-collect-ref-lbls init-ir)
-                        (xa-obj-add-bclo-flbls bclo-refs bclo-tbl))))
+                        (xa-be-a64-add-bclo-flbls bclo-refs bclo-tbl))))
          (udata0 (xa-be-a64-x86data-to-a64-loop (xa-build-user-data-shaken-fns modf code-refs kept-fns kept-flbls) nil))
          (udata (if sa-p (xa-append-fast udata0 (xa-obj-a64-sa-anchor-data)) udata0))
          (pre-refs (if uses-jit-p nil (xa-obj-a64-collect-ref-lbls udata code-refs)))
@@ -1489,10 +1454,10 @@
          (gdefs (if lib-p
                   (xa-append-fast (xa-obj-life-names-opt lib-pfx eb-p) exp-csyms)
                   (cons "main" exp-csyms)))
-         (watch (xa-obj-str-set-loop gdefs (map)))
+         (watch (xa-obj-x64-str-set gdefs (map)))
          (_dup (xa-obj-a64-check-dup-labels data-all watch (xa-obj-a64-check-dup-labels code-all watch (map))))
          (_xcol (xa-obj-check-extern-collisions exts
-                  (xa-obj-a64-label-set data-all (xa-obj-a64-label-set code-all (xa-obj-pair-key-set (cddr rt-split) (map)))))))
+                  (xa-obj-a64-label-set data-all (xa-obj-a64-label-set code-all (xa-air-opt-sb-add-ps (cddr rt-split) (map)))))))
     (list code-all data-all (cadr rt-split) gdefs (cddr rt-split) (xa-cmod-xcmdbg modf))))))
 
 ;; Assemble an AArch64 ObjBundle from lowered IR in its own frame so `code-all`/`data-all` die before serialization.
@@ -2230,12 +2195,6 @@
 (def xa-mpm-reject (why)
   (error (cat "NOT_PRIVATE_MODULE: " why)))
 
-;; Lowercase head name of a list form, or "" for anything that is not a pair headed by a non-nil symbol.
-(def xa-mpm-head (f)
-  (if (and (pairp f) (symbolp (car f)) (not (null (car f))))
-    (string-downcase (str (car f)))
-    ""))
-
 ;; Split a module body into `(headers . rest)`: `(import ...)` / `(export ...)` clauses and every other form, both in
 ;; source order; a nested `(module ...)` is rejected.
 (def xa-mpm-split-body (body hdrs rest)
@@ -2244,7 +2203,7 @@
     ((null (pairp body)) (xa-mpm-reject "module body is not a proper list"))
     (t
      (let* ((f (car body))
-            (hn (xa-mpm-head f)))
+            (hn (xa-mpat-hn f)))
        (cond
          ((equal hn "module") (xa-mpm-reject "nested (module ...) form"))
          ((or (equal hn "import") (equal hn "export"))
@@ -2256,7 +2215,7 @@
   (if (null forms)
     acc
     (let ((f (car forms)))
-      (if (and (equal (xa-mpm-head f) "defmacro") (pairp (cdr f)) (symbolp (nth 1 f)) (not (null (nth 1 f))))
+      (if (and (equal (xa-mpat-hn f) "defmacro") (pairp (cdr f)) (symbolp (nth 1 f)) (not (null (nth 1 f))))
         (xa-mpm-macro-names (cdr forms) (xa-avl-put (string-downcase (str (nth 1 f))) t acc))
         (xa-mpm-macro-names (cdr forms) acc)))))
 
@@ -2279,9 +2238,9 @@
   (if (null hdrs)
     t
     (let* ((f (car hdrs))
-           (hn (xa-mpm-head f)))
+           (hn (xa-mpat-hn f)))
       (cond
-        ((null (xa-proper-list-p f)) (xa-mpm-reject (cat "malformed (" (cat hn " ...) clause"))))
+        ((null (xa-asm-proper-list-p f)) (xa-mpm-reject (cat "malformed (" (cat hn " ...) clause"))))
         ((equal hn "export")
          (let ((_c (xa-mpm-chk-export-syms (cdr f) mset)))
            (xa-mpm-chk-headers (cdr hdrs) mset)))
@@ -2293,7 +2252,7 @@
   (if (null hdrs)
     acc
     (let ((f (car hdrs)))
-      (if (equal (xa-mpm-head f) "export")
+      (if (equal (xa-mpat-hn f) "export")
         (xa-mpm-export-set (cdr hdrs) (xa-mpm-put-syms (cdr f) acc))
         (xa-mpm-export-set (cdr hdrs) acc)))))
 
@@ -2325,7 +2284,7 @@
 (def xa-mpm-chk-no-decls (forms)
   (if (null forms)
     t
-    (let ((hn (xa-mpm-head (car forms))))
+    (let ((hn (xa-mpat-hn (car forms))))
       (if (or (equal hn "module") (equal hn "import") (equal hn "export"))
         (xa-mpm-reject (cat "macro expansion emitted (" (cat hn " ...)")))
         (xa-mpm-chk-no-decls (cdr forms))))))
@@ -2483,7 +2442,7 @@
 ;; Validate one module form's shape (proper list, valid module name); `what` names it in the rejection.
 (def xa-mpm-chk-mod-shape (f what)
   (cond
-    ((or (not (equal (xa-mpm-head f) "module")) (null (xa-proper-list-p f)))
+    ((or (not (equal (xa-mpat-hn f) "module")) (null (xa-asm-proper-list-p f)))
      (xa-mpm-reject (cat what " must be a (module ...) form")))
     ((or (null (pairp (cdr f))) (null (symbolp (nth 1 f))) (null (nth 1 f))
          (null (xa-mod-valid-name-p (string-downcase (str (nth 1 f))))))
@@ -2509,10 +2468,6 @@
     (reverse acc)
     (xa-mpm-butlast (cdr xs) (cons (car xs) acc))))
 
-;; Last element of a non-empty proper list.
-(def xa-mpm-last (xs)
-  (if (null (cdr xs)) (car xs) (xa-mpm-last (cdr xs))))
-
 ;; Expand only the private `defmacro`s of the last module of `(dep_1 ... dep_k target)` while keeping its
 ;; `(module M (import ...) (export ...) ...)` wrapper, so a library module can be pre-expanded and cached
 ;; independently of its importers. The `dep_i` are macro-free modules the target may import; every import must
@@ -2521,14 +2476,14 @@
 ;; standard flatten-then-expand frontend over the whole program up to gensym numbering. Returns only the target text.
 (def xa-expand-module-private-macros-source (forms0) (!try !jit)
   (cond
-    ((or (null (pairp forms0)) (null (xa-proper-list-p forms0)))
+    ((or (null (pairp forms0)) (null (xa-asm-proper-list-p forms0)))
      (xa-mpm-reject "input must be a non-empty list of (module ...) forms ending in exactly one target module"))
     (t
      (let* ((_d (xa-mpm-chk-deps forms0))
-            (_t (xa-mpm-chk-mod-shape (xa-mpm-last forms0) "target"))
+            (_t (xa-mpm-chk-mod-shape (xa-word-ziv-last forms0) "target"))
             (forms (xa-mpm-unwrap "reader" (xa-try (lambda () (xa-norm-vec-lits forms0)))))
             (deps (xa-mpm-butlast forms nil))
-            (mf (xa-mpm-last forms))
+            (mf (xa-word-ziv-last forms))
             (mname (nth 1 mf))
             (sp (xa-mpm-split-body (cdr (cdr mf)) nil nil))
             (hdrs (car sp))

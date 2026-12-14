@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 112 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 113 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -974,98 +974,131 @@ export function xarCppStripOuterParens(s: unknown): unknown {
   }
 }
 
+/** Tail-recursively render arbitrarily deep nested C++20 `if`/`cond` statements in O(1) stack and O(N) time. */
+// local
+function xarCppIfcondLoop(work: unknown, mode: unknown, stbl: unknown, multiRet: unknown, acc: unknown): string {
+  if ((work === null)) {
+    return bytesConcat(reverse(acc));
+  } else {
+    const fr = head(work);
+    const rem = tail(work);
+    const tag = al_at(fr, 0n);
+    if (al_eq(tag, sym("raw"))) {
+      return xarCppIfcondLoop(rem, mode, stbl, multiRet, cons(al_at(fr, 1n), acc));
+    } else if (al_eq(tag, sym("stmts"))) {
+      return xarCppIfcondLoop(rem, mode, stbl, multiRet, cons(
+        xarCppRenderStmts(al_at(fr, 1n), mode, al_at(fr, 2n), al_at(fr, 3n), stbl, multiRet, null),
+        acc
+      ));
+    } else if (al_eq(tag, sym("stmt"))) {
+      const e = al_at(fr, 1n);
+      const lvl = al_at(fr, 2n);
+      const env = al_at(fr, 3n);
+      const ip = xarIfParts(e);
+      if ((!(ip === null))) {
+        return xarCppIfcondLoop(cons([sym("if-chain"), al_at(ip, 0n), al_at(ip, 1n), al_at(ip, 2n), lvl, true, env], rem), mode, stbl, multiRet, acc);
+      } else if ((pairp(e) && symbolp(head(e)) && al_eq(head(e), sym("cond")))) {
+        return xarCppIfcondLoop(cons([sym("cond-chain"), tail(e), lvl, true, env], rem), mode, stbl, multiRet, acc);
+      } else {
+        return xarCppIfcondLoop(rem, mode, stbl, multiRet, cons(xarCppRenderStmts([e], mode, lvl, env, stbl, multiRet, null), acc));
+      }
+    } else if (al_eq(tag, sym("if-chain"))) {
+      const tst = al_at(fr, 1n);
+      const thn = al_at(fr, 2n);
+      const els = al_at(fr, 3n);
+      const lvl = al_at(fr, 4n);
+      const isFirst = al_at(fr, 5n);
+      const env = al_at(fr, 6n);
+      const pad = xarCppIndent(lvl);
+      const cstr = xarIndentCont(xarCppStripOuterParens(xarCppRenderCond(tst, env, stbl)), pad);
+      const hdr = (pad + (al_truthy(isFirst) ? "if (" : "} else if (") + cstr + ") {\n");
+      const eip = xarIfParts(els);
+      const after = ((!(eip === null)) ? cons([sym("if-chain"), al_at(eip, 0n), al_at(eip, 1n), al_at(eip, 2n), lvl, null, env], rem) : (((els === null) && al_equal(mode, "void")) ? cons([sym("raw"), (pad + "}\n")], rem) : (((els === null) && al_equal(mode, "ret-typed")) ? cons(
+        [
+          sym("raw"),
+          (pad + "} else {\n" + xarCppEmitNilFallback(mode, al_wrap((lvl + 1n)), env, stbl, multiRet) + pad + "}\n")
+        ],
+        rem
+      ) : cons(
+        [sym("raw"), (pad + "} else {\n")],
+        cons([sym("stmt"), els, al_wrap((lvl + 1n)), env], cons([sym("raw"), (pad + "}\n")], rem))
+      ))));
+      return xarCppIfcondLoop(cons([sym("stmt"), thn, al_wrap((lvl + 1n)), env], after), mode, stbl, multiRet, cons(hdr, acc));
+    } else {
+      const clauses = al_at(fr, 1n);
+      const lvl = al_at(fr, 2n);
+      const isFirst = al_at(fr, 3n);
+      const env = al_at(fr, 4n);
+      if ((!pairp(clauses))) {
+        const tail_2 = ((!(al_equal(mode, "void"))) ? (() => {
+          const pad = xarCppIndent(lvl);
+          if (al_truthy(isFirst)) {
+            return xarCppEmitNilFallback(mode, lvl, env, stbl, multiRet);
+          } else {
+            return (pad + "} else {\n" + xarCppEmitNilFallback(mode, al_wrap((lvl + 1n)), env, stbl, multiRet) + pad + "}\n");
+          }
+        })() : (al_truthy(isFirst) ? "" : (xarCppIndent(lvl) + "}\n")));
+        return xarCppIfcondLoop(rem, mode, stbl, multiRet, ((al_len(tail_2) === 0n) ? acc : cons(tail_2, acc)));
+      } else {
+        const cl = head(clauses);
+        const crem = tail(clauses);
+        if ((!pairp(cl))) {
+          return xarCppIfcondLoop(cons([sym("cond-chain"), crem, lvl, isFirst, env], rem), mode, stbl, multiRet, acc);
+        } else {
+          const tst = head(cl);
+          const noBody = al_bool((tail(cl) === null));
+          const body = (al_truthy(noBody) ? [tst] : tail(cl));
+          const isElse = (
+            (al_eq(tst, true) && al_bool(((xarEnvRmap(env).get("t") ?? null) === null))) ||
+            (pairp(tst) && (al_eq(head(tst), sym("quote")) && al_eq(head(tail(tst)), true)))
+          );
+          const pad = xarCppIndent(lvl);
+          const bfr = (
+            (pairp(body) && (tail(body) === null))
+              ? [
+                sym("stmt"),
+                head(body),
+                ((al_truthy(isElse) && al_truthy(isFirst)) ? lvl : al_wrap((lvl + 1n))),
+                env
+              ]
+              : [sym("stmts"), body, ((al_truthy(isElse) && al_truthy(isFirst)) ? lvl : al_wrap((lvl + 1n))), env]
+          );
+          if (al_truthy(isElse)) {
+            if (al_truthy(isFirst)) {
+              return xarCppIfcondLoop(cons(bfr, rem), mode, stbl, multiRet, acc);
+            } else {
+              return xarCppIfcondLoop(cons(bfr, cons([sym("raw"), (pad + "}\n")], rem)), mode, stbl, multiRet, cons((pad + "} else {\n"), acc));
+            }
+          } else if (al_truthy(noBody)) {
+            const [cv, env2] = xarCppEnvAlloc(sym("xar_cond"), env);
+            const tstr = xarIndentCont(xarCppRenderExpr(tst, env, stbl), pad);
+            const tchk = (
+              al_truthy(xarCppExprIsListP(tst, env, stbl))
+                ? ("!al_list_empty(" + cv + ")")
+                : ("al_truthy(" + cv + ")")
+            );
+            const hdr = (pad + (al_truthy(isFirst) ? "if (" : "} else if (") + "const auto " + cv + " = " + tstr + "; " + tchk + ") {\n");
+            const bstr = xarCppEmitRetStr(cv, mode, al_wrap((lvl + 1n)), multiRet);
+            return xarCppIfcondLoop(cons([sym("cond-chain"), crem, lvl, null, env2], rem), mode, stbl, multiRet, cons(bstr, cons(hdr, acc)));
+          } else {
+            const cstr = xarIndentCont(xarCppStripOuterParens(xarCppRenderCond(tst, env, stbl)), pad);
+            const hdr = (pad + (al_truthy(isFirst) ? "if (" : "} else if (") + cstr + ") {\n");
+            return xarCppIfcondLoop(cons(bfr, cons([sym("cond-chain"), crem, lvl, null, env], rem)), mode, stbl, multiRet, cons(hdr, acc));
+          }
+        }
+      }
+    }
+  }
+}
+
 /** Render nested `(if ...)` trees as flat C++20 `if (...) { ... } else if (...) { ... } else { ... }` chains. */
 export function xarCppRenderIfChain(tst: unknown, thn: unknown, els: unknown, mode: unknown, lvl: unknown, env: unknown, stbl: unknown, isFirst: unknown, multiRet: unknown, acc: unknown): unknown {
-  const pad = xarCppIndent(lvl);
-  const cstr = xarIndentCont(xarCppStripOuterParens(xarCppRenderCond(tst, env, stbl)), pad);
-  const hdr = (pad + (al_truthy(isFirst) ? "if (" : "} else if (") + cstr + ") {\n");
-  const thnS = xarCppRenderStmts([thn], mode, al_wrap((lvl + 1n)), env, stbl, multiRet, null);
-  const acc1 = cons(thnS, cons(hdr, acc));
-  if ((pairp(els) &&
-    symbolp(head(els)) &&
-    al_eq(head(els), sym("if")) &&
-    (xarProperListLen(tail(els)) >= 2n))) {
-    const ea = tail(els);
-    const et = head(ea);
-    const eth = head(tail(ea));
-    const eel = (pairp(tail(tail(ea))) ? head(tail(tail(ea))) : null);
-    return xarCppRenderIfChain(et, eth, eel, mode, lvl, env, stbl, null, multiRet, acc1);
-  } else if (((els === null) && al_equal(mode, "void"))) {
-    return bytesConcat(reverse(cons((pad + "}\n"), acc1)));
-  } else if (((els === null) && al_equal(mode, "ret-typed"))) {
-    const ehdr = (pad + "} else {\n");
-    return bytesConcat(
-      reverse(
-        cons(
-          (pad + "}\n"),
-          cons(xarCppEmitNilFallback(mode, al_wrap((lvl + 1n)), env, stbl, multiRet), cons(ehdr, acc1))
-        )
-      )
-    );
-  } else {
-    const ehdr = (pad + "} else {\n");
-    const elsS = xarCppRenderStmts([els], mode, al_wrap((lvl + 1n)), env, stbl, multiRet, null);
-    return bytesConcat(reverse(cons((pad + "}\n"), cons(elsS, cons(ehdr, acc1)))));
-  }
+  return xarCppIfcondLoop([[sym("if-chain"), tst, thn, els, lvl, isFirst, env]], mode, stbl, multiRet, acc);
 }
 
 /** Render `(cond ...)` clauses as C++20 `if / else if / else` statements, preserving single-eval test-only clauses. */
 export function xarCppRenderCondChain(clauses: unknown, mode: unknown, lvl: unknown, env: unknown, stbl: unknown, isFirst: unknown, multiRet: unknown, acc: unknown): unknown {
-  if ((!pairp(clauses))) {
-    if ((!(al_equal(mode, "void")))) {
-      const pad = xarCppIndent(lvl);
-      const tail_2 = (
-        al_truthy(isFirst)
-          ? xarCppEmitNilFallback(mode, lvl, env, stbl, multiRet)
-          : (pad + "} else {\n" + xarCppEmitNilFallback(mode, al_wrap((lvl + 1n)), env, stbl, multiRet) + pad + "}\n")
-      );
-      return bytesConcat(reverse(cons(tail_2, acc)));
-    } else if (al_truthy(isFirst)) {
-      return bytesConcat(reverse(acc));
-    } else {
-      return bytesConcat(reverse(cons((xarCppIndent(lvl) + "}\n"), acc)));
-    }
-  } else {
-    const cl = head(clauses);
-    const rem = tail(clauses);
-    if ((!pairp(cl))) {
-      return xarCppRenderCondChain(rem, mode, lvl, env, stbl, isFirst, multiRet, acc);
-    } else {
-      const tst = head(cl);
-      const noBody = al_bool((tail(cl) === null));
-      const body = (al_truthy(noBody) ? [tst] : tail(cl));
-      const isElse = (
-        (al_eq(tst, true) && al_bool(((xarEnvRmap(env).get("t") ?? null) === null))) ||
-        (pairp(tst) && (al_eq(head(tst), sym("quote")) && al_eq(head(tail(tst)), true)))
-      );
-      const pad = xarCppIndent(lvl);
-      if (al_truthy(isElse)) {
-        if (al_truthy(isFirst)) {
-          return bytesConcat(reverse(cons(xarCppRenderStmts(body, mode, lvl, env, stbl, multiRet, null), acc)));
-        } else {
-          const hdr = (pad + "} else {\n");
-          const bstr = xarCppRenderStmts(body, mode, al_wrap((lvl + 1n)), env, stbl, multiRet, null);
-          return bytesConcat(reverse(cons((pad + "}\n"), cons(bstr, cons(hdr, acc)))));
-        }
-      } else if (al_truthy(noBody)) {
-        const [cv, env2] = xarCppEnvAlloc(sym("xar_cond"), env);
-        const tstr = xarIndentCont(xarCppRenderExpr(tst, env, stbl), pad);
-        const tchk = (
-          al_truthy(xarCppExprIsListP(tst, env, stbl))
-            ? ("!al_list_empty(" + cv + ")")
-            : ("al_truthy(" + cv + ")")
-        );
-        const hdr = (pad + (al_truthy(isFirst) ? "if (" : "} else if (") + "const auto " + cv + " = " + tstr + "; " + tchk + ") {\n");
-        const bstr = xarCppEmitRetStr(cv, mode, al_wrap((lvl + 1n)), multiRet);
-        return xarCppRenderCondChain(rem, mode, lvl, env2, stbl, null, multiRet, cons(bstr, cons(hdr, acc)));
-      } else {
-        const cstr = xarIndentCont(xarCppStripOuterParens(xarCppRenderCond(tst, env, stbl)), pad);
-        const hdr = (pad + (al_truthy(isFirst) ? "if (" : "} else if (") + cstr + ") {\n");
-        const bstr = xarCppRenderStmts(body, mode, al_wrap((lvl + 1n)), env, stbl, multiRet, null);
-        return xarCppRenderCondChain(rem, mode, lvl, env, stbl, null, multiRet, cons(bstr, cons(hdr, acc)));
-      }
-    }
-  }
+  return xarCppIfcondLoop([[sym("cond-chain"), clauses, lvl, isFirst, env]], mode, stbl, multiRet, acc);
 }
 
 /** Check whether every non-default key in a `(case ...)` clause list is a unique 64-bit integer safe for C++ `switch`. */

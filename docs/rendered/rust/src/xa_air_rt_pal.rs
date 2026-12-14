@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 39 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 38 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -68,8 +68,7 @@ pub fn xa_air_rt_pal_concat(groups: Val) -> Val {
 }
 
 /// Extract k little-endian bytes from an unsigned 64-bit integer for static table emission.
-// local
-fn xa_air_rt_pal_u64_bytes(v: Val, k: Val, acc: Val) -> Val {
+pub fn xa_air_rt_pal_u64_bytes(v: Val, k: Val, acc: Val) -> Val {
     if (k <= 0) {
         reverse(acc)
     } else {
@@ -79,8 +78,7 @@ fn xa_air_rt_pal_u64_bytes(v: Val, k: Val, acc: Val) -> Val {
 }
 
 /// Flatten a list of 64-bit unsigned words into contiguous little-endian raw bytes.
-// local
-fn xa_air_rt_pal_u64s_bytes(xs: Val, acc: Val) -> Val {
+pub fn xa_air_rt_pal_u64s_bytes(xs: Val, acc: Val) -> Val {
     if xs.is_none() {
         reverse(acc)
     } else {
@@ -207,24 +205,13 @@ pub fn xa_air_rt_pal_ext_names_loop(stk: Val, acc: Val) -> Val {
                 )
             );
             let nm = (if (!al_truthy(&(ext_p))) { None } else { (if stringp(nth(1, f)) { nth(1, f) } else { (if (pairp(tail(tail(f))) && stringp(nth(2, f))) { nth(2, f) } else { None }) }) });
-            let acc2 = (if (stringp(nm) && (xa_air_rt_pal_str_in_p(nm, acc)).is_none()) { cons(nm, acc) } else { acc });
+            let acc2 = (if (stringp(nm) && (xa_air_dual_str_mem_p(nm, acc)).is_none()) { cons(nm, acc) } else { acc });
             xa_air_rt_pal_ext_names_loop(xa_rev_prepend(tail(f), rest), acc2)
         } else if pairp(f) {
             xa_air_rt_pal_ext_names_loop(xa_rev_prepend(f, rest), acc)
         } else {
             xa_air_rt_pal_ext_names_loop(rest, acc)
         }
-    }
-}
-
-/// Test whether string s occurs in the string list xs.
-pub fn xa_air_rt_pal_str_in_p(s: Val, xs: Val) -> Val {
-    if xs.is_none() {
-        None
-    } else if (s == head(xs)) {
-        true
-    } else {
-        xa_air_rt_pal_str_in_p(s, tail(xs))
     }
 }
 

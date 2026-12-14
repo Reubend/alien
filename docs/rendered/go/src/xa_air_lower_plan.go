@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 153 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 151 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -3750,7 +3750,7 @@ func xaAirLUniqFormStep(hn any, args any, sh any, env any, st any) any {
 		}
 	} else if alEqual(hn, "progn") {
 		if (argc >= 1) {
-			return []any{alCons(xaAirLUniqLast(args), sh)}
+			return []any{alCons(xaAirLLastCar(args), sh)}
 		} else {
 			return nil
 		}
@@ -3808,10 +3808,10 @@ func xaAirLUniqCondArms(cls any, sh any, env any, st any, acc any) any {
 			sh,
 			env,
 			st,
-			alCons(alCons(xaAirLUniqLast(alTail(alHead(cls))), sh), acc),
+			alCons(alCons(xaAirLLastCar(alTail(alHead(cls))), sh), acc),
 		)
 	} else if alTruthy(xaAirLUniqCatchAllP(alHead(alHead(cls)), sh, env, st)) {
-		return alCons(alCons(xaAirLUniqLast(alTail(alHead(cls))), sh), acc)
+		return alCons(alCons(xaAirLLastCar(alTail(alHead(cls))), sh), acc)
 	} else {
 		return nil
 	}
@@ -3846,13 +3846,9 @@ func xaAirLUniqCaseArms(cls any, sh any, acc any) any {
 		pairp(alTail(alHead(cls))))) {
 		return nil
 	} else if pairp(alTail(cls)) {
-		return xaAirLUniqCaseArms(
-			alTail(cls),
-			sh,
-			alCons(alCons(xaAirLUniqLast(alTail(alHead(cls))), sh), acc),
-		)
+		return xaAirLUniqCaseArms(alTail(cls), sh, alCons(alCons(xaAirLLastCar(alTail(alHead(cls))), sh), acc))
 	} else if alTruthy(xaAirLIsCaseDefaultP(alHead(alHead(cls)))) {
-		return alCons(alCons(xaAirLUniqLast(alTail(alHead(cls))), sh), acc)
+		return alCons(alCons(xaAirLLastCar(alTail(alHead(cls))), sh), acc)
 	} else {
 		return nil
 	}
@@ -3865,7 +3861,7 @@ func xaAirLUniqLetArm(args any, sh any, st any) any {
 		if alEq(sh2, alSym("bad")) {
 			return nil
 		} else {
-			return []any{alCons(xaAirLUniqLast(alTail(args)), sh2)}
+			return []any{alCons(xaAirLLastCar(alTail(args)), sh2)}
 		}
 	} else {
 		return nil
@@ -3883,7 +3879,7 @@ func xaAirLUniqMvletArm(args any, sh any) any {
 		if alEq(sh2, alSym("bad")) {
 			return nil
 		} else {
-			return []any{alCons(xaAirLUniqLast(alTail(alTail(args))), sh2)}
+			return []any{alCons(xaAirLLastCar(alTail(alTail(args))), sh2)}
 		}
 	} else {
 		return nil
@@ -3939,15 +3935,6 @@ func xaAirLUniqInitKind(rhs any) any {
 		return nth(1, rhs)
 	} else {
 		return ""
-	}
-}
-
-// Last element of a non-empty proper list.
-func xaAirLUniqLast(xs any) any {
-	if pairp(alTail(xs)) {
-		return xaAirLUniqLast(alTail(xs))
-	} else {
-		return alHead(xs)
 	}
 }
 
@@ -5376,15 +5363,6 @@ func xaAirLSymcaseEmitPhf(nm any, ln any, subj any, symSpec any, abMap any, miss
 	return xaAirLSymcaseEmitSlotBlks(sblks, subj, missB, st3)
 }
 
-// Wrap each `(key . arm-idx)` pair into a singleton sorted run for bottom-up tail-recursive merge sort.
-func xaAirLCaseFxRuns(xs any, acc any) any {
-	if (xs == nil) {
-		return reverse(acc)
-	} else {
-		return xaAirLCaseFxRuns(alTail(xs), alCons([]any{alHead(xs)}, acc))
-	}
-}
-
 // Merge two sorted lists of `(key . arm-idx)` pairs by ascending fixnum key.
 func xaAirLCaseFxMerge(a any, b any, acc any) any {
 	if (a == nil) {
@@ -5537,7 +5515,7 @@ func xaAirLCaseFxEmit(intB any, subj any, bitsOpt any, fxSpec any, abMap any, de
 		)
 		return xaAirLCloseBlk(swTerm, alTail(kr))
 	} else {
-		sorted := xaAirLCaseFxSortLoop(xaAirLCaseFxRuns(fxItems, nil))
+		sorted := xaAirLCaseFxSortLoop(xaMachoWrapRuns(fxItems, nil))
 		arr := xaAirListToVec(sorted)
 		return xaAirLCaseFxEmitBst(
 			[]any{[]any{intB, 0, fxCnt, true}},

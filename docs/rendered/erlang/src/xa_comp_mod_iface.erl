@@ -1,7 +1,7 @@
-% [Alien pure view (erlang) | 243 fns, 0 structs | 32 effectful]
+% [Alien pure view (erlang) | 238 fns, 0 structs | 32 effectful]
 % effects: sys-exec=2, xa-jit-call=1, io=5
 -module(alien_mod).
--export([xa_xao_opt_hooks_air_x64/2, xa_cli_o2_loop/1, xa_cli_o2_p/0, xa_cli_acr_loop/2, xa_cli_acr_mode/0, xa_xao_acr_stub_params/5, xa_xao_acr_stub_rets/3, xa_xao_acr_stub_fn/2, xa_xao_acr_ext_stubs/3, xa_xao_take_n/3, xa_xao_acr_rewrite_lmod/4, xa_xao_acr_frame_bytes/2, xa_xao_acr_loc_lbl/2, xa_xao_acr_loc_ir/3, xa_air_xao_x64_flatten_irs_acr/8, xa_xao_acr_bump_mf_ir/3, xa_air_xao_x64_flatten_irs/3, xa_air_xao_x64_quotes_buf/3, xa_air_xao_x64_init_ir_acr/6, xa_air_xao_x64_init_ir_as/5, xa_air_xao_x64_par_chunk/1, xa_air_xao_x64_par_merge/14, xa_air_xao_x64_compile_par/6, xa_compile_xao_air_x64_core_fmt/7, xa_compile_xao_air_x64_core/5, xa_compile_xao7_air_x64_core/5, xa_compile_rt_xao_air_x64_fmt/1, xa_compile_rt_xao_air_x64/0, xa_compile_rt_xao7_air_x64/0, xa_xao_acr_rt_manifest/0, xa_xao_acr_gc_gate/3, xa_xao_acr_patch_max_frame/3, xa_xao_acr_lower_rt/0, xa_compile_rt_acr_xao_air_x64_fmt/1, xa_compile_rt_acr_xao_air_x64/0, xa_compile_rt_acr_xao7_air_x64/0, xa_compile_stdlib_xao_air_x64/0, xa_compile_stdlib_xao7_air_x64/0, xa_compile_xao_air_x64/3, xa_compile_xao7_air_x64/3, xa_trm_hdr_tp/1, xa_trm_hdr_bare_tail/2, xa_trm_hdr_bare/1, xa_trm_def_head_p/1, xa_trm_trait_form_p/1, xa_trm_impl_form_p/1, xa_trm_impl_constrained_p/1, xa_trm_impl_hdr_form/1, xa_trm_impl_method_forms/1, xa_trm_super_kw_p/1, xa_trm_trait_members/2, xa_trm_trait_super_names/2, xa_trm_trait_member_name/1, xa_trm_impl_fn_name/3, xa_trm_impl_fn_p/1, xa_trm_impl_head/1, xa_trm_lower_method/3, xa_trm_lower_impl_methods/4, xa_trm_lower_impls/2, xa_trm_trait_method_names/2, xa_trm_trait_method_names_loop/2, xa_trm_form_triggers/2, xa_trm_impl_roots/2, xa_trm_keep_impls/1, xa_xif_head_in_p/2, xa_xif_name_in_p/2, xa_xif_pick/3, xa_xif_strip_params/2, xa_xif_rest_marker_p/1, xa_xif_param_count/2, xa_xif_params_typed_p/1, xa_xif_lenvec_head_p/1, xa_xif_len_index_p/1, xa_xif_lenvec_ret_p/1, xa_xif_strip_ret_ref/2, xa_xif_union_type_arg_p/2, xa_xif_hdr_tpset/2, xa_xif_hdr_has_effvar_p/1, xa_xif_raw_has_fn_eff_p/1, xa_xif_esc_line_rep/1, xa_xif_esc_line_loop/5, xa_xif_esc_line/1, xa_xif_last_form/1, xa_xif_mk_anys/2, xa_xif_body_mv_count_stk/1, xa_xif_body_mv_count/1, xa_xif_canon_vlin_slot/1, xa_xif_canon_vlin_list/2, xa_xif_canon_vlin_rec/2, xa_xif_canon_vlin_dyn/2, xa_xif_canon_vlin_raw/1, xa_xif_canon_vlin_raw1/1, xa_xif_canon_vlin_params/2, xa_xif_canon_vlin_rawvars/2, xa_xif_canon_vlin_metas/2, xa_xif_metas_need_t21_p/1, xa_xif_sig_line_pair/3, xa_xif_null_body/3, xa_xif_null_lit_p/1, xa_xif_sig_line/3, xa_xif_sig_lines_t21/6, xa_xif_def_shape_ok_p/1, xa_xif_variant_names/2, xa_xif_meta_triggers/2, xa_xif_def_triggers/2, xa_xif_mod_triggers/3, xa_xif_slash_mod_triggers/3, xa_xif_meta_lines/2, xa_xif_join_names/2, xa_xif_strip_forms/2, xa_xif_strip_def/1, xa_xao_iface/1, xa_xao_iface_with/2, xa_xif_expand_mod_forms/3, xa_xif_collect_type_syms/2, xa_xif_udefs_sig_types/2, xa_xif_expand_mac_forms/3, xa_xao_iface_core/5, xa_xif_item_kind_p/2, xa_xif_pick_item_metas/2, xa_xif_dbase_pin_item_p/1, xa_xif_pick_dbase_pins/2, xa_xif_record_xu/3, xa_xif_raw_has_param_p/2, xa_xif_record_gfn/7, xa_xif_type_known_p/3, xa_xif_chk_known_type/4, xa_xif_sanitize_params/5, xa_xif_apply_sig_if/4, xa_xif_record_xnull/5, xa_xif_record_rest/3, xa_xif_put_extft/5, xa_xif_apply_sigs_loop/3, xa_xif_stub_raw_types/1, xa_xif_param_raw_types/2, xa_xif_sigs_need_gen_p/3, xa_xif_pre_mark_gen/3, xa_xif_scan_unit/6, xa_uxd_ws_p/1, xa_uxd_skip_ws_l/3, xa_uxd_trim_ws_r/3, xa_uxd_join_path/2, xa_uxd_regfile_p/1, xa_uxd_man_loop/5, xa_uxd_read_manifest/2, xa_uxd_one_line_loop/4, xa_uxd_one_line/1, xa_uxd_reply_close/2, xa_uxd_eval_cap_safe_p/1, xa_uxd_eval_caps_list_ok_p/1, xa_uxd_eval_caps_ok_p/1, xa_uxd_absolute_path_p/1, xa_uxd_read_compile_req/2, xa_uxd_handle_compile_air/2, xa_uxd_err_text/1, xa_uxd_err_line/1, xa_uxd_compile_air_reply/2, xa_uxd_eval_parse/1, xa_uxd_run_eval/1, xa_uxd_eval_worker/0, xa_uxd_eval_tc_mode/1, xa_uxd_handle_eval/2, xa_uxd_prep_compile/2, xa_uxd_dispatch_control/3, xa_uxd_dispatch_air/3, xa_uxd_shutdown/2, xa_uxd_loop_air/3, xa_uxd_self_fingerprint/0, xa_unix_daemon_serve_air/1, xa_lean_nat/1, xa_lean_int/1, xa_lean_push_invalid/2, xa_lean_push_br/5, xa_lean_push_br8/5, xa_lean_push_regreg/4, xa_lean_push_regmem/5, xa_lean_push_memimm/5, xa_lean_push_sib/7, xa_lean_push_vex/5, xa_lean_push_veximm/5, xa_lean_push_aluimm/4, xa_lean_push_shiftimm/4, xa_lean_push_movimm/3, xa_lean_inst_checks/4, xa_lean_collect_ir_raw/5, xa_lean_fmt_items_loop/3, xa_lean_fmt_checks/1, xa_lean_format_live_ir/1, xa_ir_sexp_esc_loop/5, xa_ir_sexp_esc/1, xa_ir_sexp_arg/1, xa_ir_sexp_args_loop/2, xa_ir_sexp_inst/1, xa_ir_sexp_list_loop/2, xa_ir_sexp_list/1, xa_assemble_raw_ir_elf/1, xa_emit_raw_ir_gas_to/2, xa_enc_chunk_len/1, xa_enc_chunks_len/2, xa_check_enc_sizes_loop/5, xa_check_enc_sizes/1, xa_xif_sha_k/0, xa_xif_rotr/2, xa_xif_sha_bytes/4, xa_xif_sha_zeros/2, xa_xif_sha_len/3, xa_xif_sha_pad/1, xa_xif_sha_w/4, xa_xif_sha_sched/4, xa_xif_sha_rounds/4, xa_xif_sha_add/3, xa_xif_sha_blocks/4, xa_xif_sha_hex8/3, xa_xif_sha256_hex/1, xa_xif_sha_hex_loop/2, xa_xif_abi_field_p/2, xa_xif_abi_field/2, xa_xif_abi_entry_p/1, xa_xif_abi_no_obj/2, xa_xif_abi_entry_h16/1, xa_xif_abi_entry_wsym/1, xa_xif_abi_reps_p/1, xa_xif_abi_guards_p/1, xa_xif_abi_cnt_reps/3, xa_xif_abi_worker_kind_ok_p/4, xa_xif_abi_entry_valid_p/1, xa_xif_abi_item_p/1, xa_xif_abi_entry_stale_loop/2, xa_xif_abi_entry_stale_items/1, xa_xif_abi_any_p/1, xa_xao_parse_uid_loop/4, xa_xao_parse_uid/1, xa_xao_unit_has_import_stk/1, xa_xao_unit_has_import_p/1, xa_xao_mod_export_set/2, xa_xao_mod_export_syms/2, xa_xao_mod_body_exp_mac_p/2, xa_xao_unit_has_exp_mac_p/1, xa_xao_special_form_p/1, xa_xao_collect_pub_defs/2, xa_xao_collect_todo_ext_refs/5, xa_xao_collect_helpers_ext_refs/5, xa_xao_unit_prelude_slice/2]).
+-export([xa_xao_opt_hooks_air_x64/2, xa_cli_o2_loop/1, xa_cli_o2_p/0, xa_cli_acr_loop/2, xa_cli_acr_mode/0, xa_xao_acr_stub_params/5, xa_xao_acr_stub_rets/3, xa_xao_acr_stub_fn/2, xa_xao_acr_ext_stubs/3, xa_xao_take_n/3, xa_xao_acr_rewrite_lmod/4, xa_xao_acr_frame_bytes/2, xa_xao_acr_loc_lbl/2, xa_xao_acr_loc_ir/3, xa_air_xao_x64_flatten_irs_acr/8, xa_xao_acr_bump_mf_ir/3, xa_air_xao_x64_flatten_irs/3, xa_air_xao_x64_quotes_buf/3, xa_air_xao_x64_init_ir_acr/6, xa_air_xao_x64_init_ir_as/5, xa_air_xao_x64_par_chunk/1, xa_air_xao_x64_par_merge/14, xa_air_xao_x64_compile_par/6, xa_compile_xao_air_x64_core_fmt/7, xa_compile_xao_air_x64_core/5, xa_compile_xao7_air_x64_core/5, xa_compile_rt_xao_air_x64_fmt/1, xa_compile_rt_xao_air_x64/0, xa_compile_rt_xao7_air_x64/0, xa_xao_acr_rt_manifest/0, xa_xao_acr_gc_gate/3, xa_xao_acr_patch_max_frame/3, xa_xao_acr_lower_rt/0, xa_compile_rt_acr_xao_air_x64_fmt/1, xa_compile_rt_acr_xao_air_x64/0, xa_compile_rt_acr_xao7_air_x64/0, xa_compile_stdlib_xao_air_x64/0, xa_compile_stdlib_xao7_air_x64/0, xa_compile_xao_air_x64/3, xa_compile_xao7_air_x64/3, xa_trm_hdr_tp/1, xa_trm_hdr_bare_tail/2, xa_trm_hdr_bare/1, xa_trm_def_head_p/1, xa_trm_trait_form_p/1, xa_trm_impl_form_p/1, xa_trm_impl_constrained_p/1, xa_trm_impl_hdr_form/1, xa_trm_impl_method_forms/1, xa_trm_trait_members/2, xa_trm_trait_super_names/2, xa_trm_trait_member_name/1, xa_trm_impl_fn_name/3, xa_trm_impl_fn_p/1, xa_trm_impl_head/1, xa_trm_lower_method/3, xa_trm_lower_impl_methods/4, xa_trm_lower_impls/2, xa_trm_trait_method_names/2, xa_trm_trait_method_names_loop/2, xa_trm_form_triggers/2, xa_trm_impl_roots/2, xa_trm_keep_impls/1, xa_xif_head_in_p/2, xa_xif_pick/3, xa_xif_strip_params/2, xa_xif_rest_marker_p/1, xa_xif_param_count/2, xa_xif_params_typed_p/1, xa_xif_lenvec_head_p/1, xa_xif_len_index_p/1, xa_xif_lenvec_ret_p/1, xa_xif_strip_ret_ref/2, xa_xif_union_type_arg_p/2, xa_xif_hdr_tpset/2, xa_xif_hdr_has_effvar_p/1, xa_xif_raw_has_fn_eff_p/1, xa_xif_esc_line_rep/1, xa_xif_esc_line_loop/5, xa_xif_esc_line/1, xa_xif_last_form/1, xa_xif_mk_anys/2, xa_xif_body_mv_count_stk/1, xa_xif_body_mv_count/1, xa_xif_canon_vlin_slot/1, xa_xif_canon_vlin_list/2, xa_xif_canon_vlin_rec/2, xa_xif_canon_vlin_dyn/2, xa_xif_canon_vlin_raw/1, xa_xif_canon_vlin_raw1/1, xa_xif_canon_vlin_params/2, xa_xif_canon_vlin_rawvars/2, xa_xif_canon_vlin_metas/2, xa_xif_metas_need_t21_p/1, xa_xif_sig_line_pair/3, xa_xif_null_body/3, xa_xif_null_lit_p/1, xa_xif_sig_line/3, xa_xif_sig_lines_t21/6, xa_xif_def_shape_ok_p/1, xa_xif_variant_names/2, xa_xif_meta_triggers/2, xa_xif_def_triggers/2, xa_xif_mod_triggers/3, xa_xif_slash_mod_triggers/3, xa_xif_meta_lines/2, xa_xif_join_names/2, xa_xif_strip_forms/2, xa_xif_strip_def/1, xa_xao_iface/1, xa_xao_iface_with/2, xa_xif_expand_mod_forms/3, xa_xif_collect_type_syms/2, xa_xif_udefs_sig_types/2, xa_xif_expand_mac_forms/3, xa_xao_iface_core/5, xa_xif_item_kind_p/2, xa_xif_pick_item_metas/2, xa_xif_dbase_pin_item_p/1, xa_xif_pick_dbase_pins/2, xa_xif_record_xu/3, xa_xif_raw_has_param_p/2, xa_xif_record_gfn/7, xa_xif_type_known_p/3, xa_xif_chk_known_type/4, xa_xif_sanitize_params/5, xa_xif_apply_sig_if/4, xa_xif_record_xnull/5, xa_xif_record_rest/3, xa_xif_put_extft/5, xa_xif_apply_sigs_loop/3, xa_xif_stub_raw_types/1, xa_xif_param_raw_types/2, xa_xif_sigs_need_gen_p/3, xa_xif_pre_mark_gen/3, xa_xif_scan_unit/6, xa_uxd_ws_p/1, xa_uxd_skip_ws_l/3, xa_uxd_trim_ws_r/3, xa_uxd_join_path/2, xa_uxd_regfile_p/1, xa_uxd_man_loop/5, xa_uxd_read_manifest/2, xa_uxd_one_line_loop/4, xa_uxd_one_line/1, xa_uxd_reply_close/2, xa_uxd_eval_cap_safe_p/1, xa_uxd_eval_caps_list_ok_p/1, xa_uxd_eval_caps_ok_p/1, xa_uxd_absolute_path_p/1, xa_uxd_read_compile_req/2, xa_uxd_handle_compile_air/2, xa_uxd_err_text/1, xa_uxd_err_line/1, xa_uxd_compile_air_reply/2, xa_uxd_eval_parse/1, xa_uxd_run_eval/1, xa_uxd_eval_worker/0, xa_uxd_eval_tc_mode/1, xa_uxd_handle_eval/2, xa_uxd_prep_compile/2, xa_uxd_dispatch_control/3, xa_uxd_dispatch_air/3, xa_uxd_shutdown/2, xa_uxd_loop_air/3, xa_uxd_self_fingerprint/0, xa_unix_daemon_serve_air/1, xa_lean_nat/1, xa_lean_int/1, xa_lean_push_invalid/2, xa_lean_push_br/5, xa_lean_push_br8/5, xa_lean_push_regreg/4, xa_lean_push_regmem/5, xa_lean_push_memimm/5, xa_lean_push_sib/7, xa_lean_push_vex/5, xa_lean_push_veximm/5, xa_lean_push_aluimm/4, xa_lean_push_shiftimm/4, xa_lean_push_movimm/3, xa_lean_inst_checks/4, xa_lean_collect_ir_raw/5, xa_lean_fmt_items_loop/3, xa_lean_fmt_checks/1, xa_lean_format_live_ir/1, xa_ir_sexp_esc_loop/5, xa_ir_sexp_esc/1, xa_ir_sexp_arg/1, xa_ir_sexp_args_loop/2, xa_ir_sexp_inst/1, xa_ir_sexp_list_loop/2, xa_ir_sexp_list/1, xa_assemble_raw_ir_elf/1, xa_emit_raw_ir_gas_to/2, xa_enc_chunk_len/1, xa_enc_chunks_len/2, xa_check_enc_sizes_loop/5, xa_check_enc_sizes/1, xa_xif_sha_k/0, xa_xif_rotr/2, xa_xif_sha_pad/1, xa_xif_sha_w/4, xa_xif_sha_sched/4, xa_xif_sha_rounds/4, xa_xif_sha_add/3, xa_xif_sha_blocks/4, xa_xif_sha_hex8/3, xa_xif_sha256_hex/1, xa_xif_sha_hex_loop/2, xa_xif_abi_field_p/2, xa_xif_abi_field/2, xa_xif_abi_entry_p/1, xa_xif_abi_no_obj/2, xa_xif_abi_entry_h16/1, xa_xif_abi_entry_wsym/1, xa_xif_abi_reps_p/1, xa_xif_abi_guards_p/1, xa_xif_abi_cnt_reps/3, xa_xif_abi_worker_kind_ok_p/4, xa_xif_abi_entry_valid_p/1, xa_xif_abi_item_p/1, xa_xif_abi_entry_stale_loop/2, xa_xif_abi_entry_stale_items/1, xa_xif_abi_any_p/1, xa_xao_parse_uid_loop/4, xa_xao_parse_uid/1, xa_xao_unit_has_import_stk/1, xa_xao_unit_has_import_p/1, xa_xao_mod_export_set/2, xa_xao_mod_export_syms/2, xa_xao_mod_body_exp_mac_p/2, xa_xao_unit_has_exp_mac_p/1, xa_xao_special_form_p/1, xa_xao_collect_pub_defs/2, xa_xao_collect_todo_ext_refs/5, xa_xao_collect_helpers_ext_refs/5, xa_xao_unit_prelude_slice/2]).
 
 %% Emit the stdlib runtime-bridge hook trampolines (`xfn___xa_*` -> `xfn:xa-std-*`) for an x86-64 AIR XAO unit
 %% when forced (the `std_` module) or when the unit itself defines `xa-std-parse-lisp`.
@@ -602,7 +602,7 @@ xa_compile_xao_air_x64_core_fmt(Forms0, Objid, Extalist, Forcehooks, Ifitems, Xa
         false -> xa_infer_types_mod(Mod1f)
     end,
     Mod1ty = xa_xao_eta_wrap_effpoly_mod(Mod1ty0),
-    LocalSet = xa_build_name_set(xa_cmod_xcmfunord(Mod1ty), nil),
+    LocalSet = xa_air_l_rcc_name_set(xa_cmod_xcmfunord(Mod1ty), nil),
     Extalist1 = xa_xao_gen_ref_externs(GenRefs, LocalSet, Extalist),
     AliasMetas = xa_append_fast(Ifm, xa_ta_own_metas(Mforms, Ifm)),
     MvRetMap = xa_xao_a64_mv_ret_map(xa_tgx_ext_items(Ifitems), AliasMetas, #{}),
@@ -1140,7 +1140,7 @@ xa_trm_hdr_bare_tail(Ps, Acc) ->
 xa_trm_hdr_bare(Hdr) ->
     case ((is_list(Hdr) andalso Hdr =/= []) andalso
         is_atom(al_car(Hdr)) andalso
-        al_truthy(xa_proper_list_p(Hdr))) of
+        al_truthy(xa_asm_proper_list_p(Hdr))) of
         true -> al_cons(al_car(Hdr), xa_trm_hdr_bare_tail(al_cdr(Hdr), nil));
         false -> Hdr
     end.
@@ -1195,18 +1195,12 @@ xa_trm_impl_method_forms(F) ->
         end
     end.
 
-%% Test whether a trait body entry is the Wave-T11 `:super` keyword introducing a supertrait specification.
-xa_trm_super_kw_p(X) ->
-    (is_atom(X) andalso
-        (not (X =:= nil orelse X =:= [])) andalso
-        (string:lowercase(al_str(X)) =:= ":super")).
-
 %% Trait body entries with every `:super <spec>` pair removed, so method collection never reads a supertrait
 %% specification as a method signature.
 xa_trm_trait_members(Ms, Acc) ->
     case al_null((is_list(Ms) andalso Ms =/= [])) of
         true -> lists:reverse(Acc);
-        false -> case al_truthy(xa_trm_super_kw_p(al_car(Ms))) of
+        false -> case al_truthy(xa_tr_super_kw_p(al_car(Ms))) of
             true -> xa_trm_trait_members(
                 case al_pairp(al_cdr(Ms)) of
                     true -> al_cdr(al_cdr(Ms));
@@ -1223,7 +1217,7 @@ xa_trm_trait_members(Ms, Acc) ->
 xa_trm_trait_super_names(Ms, Acc) ->
     case al_null((is_list(Ms) andalso Ms =/= [])) of
         true -> Acc;
-        false -> case al_truthy(xa_trm_super_kw_p(al_car(Ms))) of
+        false -> case al_truthy(xa_tr_super_kw_p(al_car(Ms))) of
             true -> Sp = case al_pairp(al_cdr(Ms)) of
                 true -> al_nth(1, Ms);
                 false -> nil
@@ -1318,7 +1312,7 @@ xa_trm_impl_head(F) ->
 xa_trm_lower_method(M, Trait, Type) ->
     case ((is_list(M) andalso M =/= []) andalso
         is_atom(al_car(M)) andalso
-        al_truthy(xa_proper_list_p(M)) andalso
+        al_truthy(xa_asm_proper_list_p(M)) andalso
         al_pairp(al_cdr(M)) andalso
         al_pairp(al_cdr(al_cdr(M))) andalso
         al_truthy(xa_trm_def_head_p(string:lowercase(al_str(al_car(M)))))) of
@@ -1483,18 +1477,8 @@ xa_xif_head_in_p(F, Names) ->
     case ((is_list(F) andalso F =/= []) andalso is_atom(al_car(F))) of
         true ->
             Hn = string:lowercase(al_str(al_car(F))),
-            xa_xif_name_in_p(Hn, Names);
+            xa_air_dual_str_mem_p(Hn, Names);
         false -> nil
-    end.
-
-%% Linear membership test for a lowercased string in a list of head names.
-xa_xif_name_in_p(Hn, Names) ->
-    case (Names =:= nil orelse Names =:= []) of
-        true -> nil;
-        false -> case (Hn =:= al_car(Names)) of
-            true -> true;
-            false -> xa_xif_name_in_p(Hn, al_cdr(Names))
-        end
     end.
 
 %% Filter a list of top-level forms down to those whose head symbol appears in `names`.
@@ -1582,7 +1566,7 @@ xa_xif_len_index_p(X) ->
         _ ->
             case (is_list(X) andalso X =/= []) of
                 true ->
-                    case al_truthy(xa_proper_list_p(X)) of
+                    case al_truthy(xa_asm_proper_list_p(X)) of
                         true ->
                             case is_atom(al_car(X)) of
                                 true ->
@@ -1608,7 +1592,7 @@ xa_xif_len_index_p(X) ->
 xa_xif_lenvec_ret_p(Rawret) ->
     case (is_list(Rawret) andalso Rawret =/= []) of
         true ->
-            case al_truthy(xa_proper_list_p(Rawret)) of
+            case al_truthy(xa_asm_proper_list_p(Rawret)) of
                 true ->
                     case al_pairp(al_cdr(Rawret)) of
                         true ->
@@ -1650,7 +1634,7 @@ xa_xif_lenvec_ret_p(Rawret) ->
 %% such a return (`((f64-vec (+ N 1)) (pred result))`) still strips to `(f64-vec (+ N 1))`.
 xa_xif_strip_ret_ref(Rawret, Fntpset) ->
     case ((is_list(Rawret) andalso Rawret =/= []) andalso
-        al_truthy(xa_proper_list_p(Rawret)) andalso
+        al_truthy(xa_asm_proper_list_p(Rawret)) andalso
         al_pairp(al_cdr(Rawret)) andalso
         al_null(al_cdr(al_cdr(Rawret))) andalso
         al_pairp(al_nth(1, Rawret)) andalso
@@ -1897,7 +1881,7 @@ xa_xif_canon_vlin_rec(Items, Acc) ->
             false -> It = al_car(Items),
             case al_null(case (is_list(It) andalso It =/= []) of
                 true ->
-                    case al_truthy(xa_proper_list_p(It)) of true -> al_pairp(al_cdr(It)); false -> nil end;
+                    case al_truthy(xa_asm_proper_list_p(It)) of true -> al_pairp(al_cdr(It)); false -> nil end;
                 false -> nil
             end) of
                 true -> xa_xif_canon_vlin_rec(al_cdr(Items), al_cons(It, Acc));
@@ -1928,7 +1912,7 @@ xa_xif_canon_vlin_dyn(Items, Acc) ->
     case al_null((is_list(Items) andalso Items =/= [])) of
         true -> lists:reverse(Acc);
         false -> case (al_pairp(al_car(Items)) andalso
-            al_truthy(xa_proper_list_p(al_car(Items))) andalso
+            al_truthy(xa_asm_proper_list_p(al_car(Items))) andalso
             (xa_list_len(al_car(Items)) =:= 3) andalso
             is_atom(al_car(al_car(Items))) andalso
             (al_str(al_car(al_car(Items))) =:= "=")) of
@@ -1948,7 +1932,7 @@ xa_xif_canon_vlin_dyn(Items, Acc) ->
 xa_xif_canon_vlin_raw(Ty) ->
     case al_null(case (is_list(Ty) andalso Ty =/= []) of
         true ->
-            case al_truthy(xa_proper_list_p(Ty)) of
+            case al_truthy(xa_asm_proper_list_p(Ty)) of
                 true ->
                     (is_atom(al_car(Ty)) andalso (not al_null(al_car(Ty))));
                 false -> nil
@@ -1983,7 +1967,7 @@ xa_xif_canon_vlin_raw(Ty) ->
                         false -> case al_truthy(xa_xao_t21_rec_head_p(Hs)) of
                             true -> al_cons(al_car(Ty), xa_xif_canon_vlin_rec(al_cdr(Ty), nil));
                             false -> case ((Hs =:= "fn") andalso al_pairp(al_cdr(Ty)) andalso al_pairp(al_cdr(al_cdr(Ty)))) of
-                                true -> Ps = case al_truthy(xa_proper_list_p(al_nth(1, Ty))) of
+                                true -> Ps = case al_truthy(xa_asm_proper_list_p(al_nth(1, Ty))) of
                                     true -> xa_xif_canon_vlin_list(al_nth(1, Ty), nil);
                                     false -> al_nth(1, Ty)
                                 end,
@@ -2268,11 +2252,11 @@ xa_xif_sig_lines_t21(Defs, Stypes, Isgen, Seen, Acc, T21p) ->
 %% Tests that a `def`/`defun` form is a proper list with a header, a proper parameter list (`()` included), and a body
 %% tail, the only shape `xa-xif-sig-line` can stub without walking a dotted list or a bare-symbol parameter list.
 xa_xif_def_shape_ok_p(F) ->
-    case al_truthy(xa_proper_list_p(F)) of
+    case al_truthy(xa_asm_proper_list_p(F)) of
         true ->
             case al_pairp(al_cdr(F)) of
                 true ->
-                    case al_pairp(al_cdr(al_cdr(F))) of true -> xa_proper_list_p(al_nth(2, F)); false -> nil end;
+                    case al_pairp(al_cdr(al_cdr(F))) of true -> xa_asm_proper_list_p(al_nth(2, F)); false -> nil end;
                 false -> nil
             end;
         false -> nil
@@ -3223,7 +3207,7 @@ xa_xif_scan_unit(Forms, Objid, Items, Ifm, Privmap, Mod) ->
     Linked = al_cdr(Xr),
     Xforms = xa_tgx_globalize(
         xa_mod_localize_priv_defs(al_car(Xr), Privmap, nil),
-        xa_tgx_union(al_nth(1, Linked), nil),
+        xa_str_list_to_avl(al_nth(1, Linked), nil),
         nil
     ),
     _Rsv = case (Objid =:= "std_") of
@@ -4254,34 +4238,13 @@ xa_xif_sha_k() ->
 xa_xif_rotr(X, N) ->
     ((X bsr (N band 63)) bor al_wrap(((X band al_wrap((al_wrap((1 bsl (N band 63))) - 1))) bsl (al_wrap((32 - N)) band 63)))).
 
-%% Message bytes of string `s` (positions `i..`) consed in reverse onto `acc`.
-xa_xif_sha_bytes(S, I, N, Acc) ->
-    case (I >= N) of
-        true -> Acc;
-        false -> xa_xif_sha_bytes(S, al_wrap((I + 1)), N, al_cons(al_at(S, I), Acc))
-    end.
-
-%% `k` zero bytes consed onto `acc`.
-xa_xif_sha_zeros(K, Acc) ->
-    case (K =< 0) of
-        true -> Acc;
-        false -> xa_xif_sha_zeros(al_wrap((K - 1)), al_cons(0, Acc))
-    end.
-
-%% Big-endian bytes of the 64-bit bit length `bits`, the last `k` of them consed onto `acc` (low byte first).
-xa_xif_sha_len(Bits, K, Acc) ->
-    case (K =< 0) of
-        true -> Acc;
-        false -> xa_xif_sha_len((Bits bsr 8), al_wrap((K - 1)), al_cons((Bits band 255), Acc))
-    end.
-
 %% Padded message of `s` as a byte vector (a multiple of 64 bytes).
 xa_xif_sha_pad(S) ->
     N = al_len(S),
-    R0 = al_cons(128, xa_xif_sha_bytes(S, 0, N, nil)),
+    R0 = al_cons(128, xa_obj_unpack_str(S, 0, N, nil)),
     Z = (al_wrap((56 - al_mod(al_wrap((N + 1)), 64))) band 63),
-    R1 = xa_xif_sha_zeros(Z, R0),
-    xa_air_list_to_vec(xa_rev_prepend(R1, xa_xif_sha_len(al_wrap((N * 8)), 8, nil))).
+    R1 = xa_gcd_zeros(Z, R0),
+    xa_air_list_to_vec(xa_rev_prepend(R1, xa_obj_unpack_pk(al_wrap((N * 8)), 8, nil))).
 
 %% Message schedule word `t` of the block at byte offset `off`, from the reversed list `ws` of words `0..t-1`.
 xa_xif_sha_w(M, Off, T, Ws) ->
@@ -4519,7 +4482,7 @@ xa_xif_abi_entry_valid_p(M) ->
     Dg = xa_xif_abi_field(M, "dropped-guards"),
     case al_truthy(xa_xif_abi_entry_p(M)) of
         true ->
-            case al_truthy(xa_proper_list_p(M)) of
+            case al_truthy(xa_asm_proper_list_p(M)) of
                 true ->
                     case is_list(al_nth(1, M)) of
                         true ->
@@ -4747,7 +4710,9 @@ xa_xao_mod_body_exp_mac_p(Body, Exps) ->
         false ->
             F = al_car(Body),
             case al_truthy(xa_umac_form_is_defmacro_p(F)) of
-                true -> case (al_null(xa_proper_list_p(F)) orelse (xa_list_len(F) < 4) orelse al_null(is_atom(al_nth(1, F)))) of
+                true -> case (al_null(xa_asm_proper_list_p(F)) orelse
+                    (xa_list_len(F) < 4) orelse
+                    al_null(is_atom(al_nth(1, F)))) of
                     true -> true;
                     false ->
                         Mnm = string:lowercase(al_str(al_nth(1, F))),
@@ -4825,7 +4790,7 @@ xa_xao_collect_pub_defs(Forms, Acc) ->
         false ->
             F = al_car(Forms),
             case ((is_list(F) andalso F =/= []) andalso
-                al_truthy(xa_proper_list_p(F)) andalso
+                al_truthy(xa_asm_proper_list_p(F)) andalso
                 is_atom(al_car(F)) andalso
                 al_pairp(al_cdr(F))) of
                 true ->
@@ -4957,7 +4922,7 @@ xa_xao_collect_helpers_ext_refs(Helpers, Hmap, Tmap, Mmap, Acc) ->
                 false -> nil
             end,
             Hsyms0 = case al_truthy(IsDef) of
-                true -> xa_umac_tag_val_syms(xa_umac_scan_eval_syms(xa_umac_push_lex_list(Hbody, Hlex, nil), nil), nil);
+                true -> xa_umac_tag_val_syms(xa_umac_scan_eval_syms(xa_ffi_push_env_exprs(Hbody, Hlex, nil), nil), nil);
                 false -> nil
             end,
             Hsyms = xa_rev_prepend(xa_xao_tagged_extra_syms(Hf, Hmap), Hsyms0),

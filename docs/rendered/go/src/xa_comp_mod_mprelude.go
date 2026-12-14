@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 196 fns, 0 structs | 34 effectful]
+// [Alien pure view (go) | 192 fns, 0 structs | 34 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -228,7 +228,7 @@ func xaXaoCollectPrivRmap(forms any, uid any, rmap any) any {
 		return rmap
 	} else {
 		f := alHead(forms)
-		fn := func() any { if (pairp(f) && alTruthy(xaProperListP(f)) && symbolp(alHead(f)) && (xaListLen(f) >= 4)) { return xaDefHdrName(nth(1, f)) }; return nil }()
+		fn := func() any { if (pairp(f) && alTruthy(xaAsmProperListP(f)) && symbolp(alHead(f)) && (xaListLen(f) >= 4)) { return xaDefHdrName(nth(1, f)) }; return nil }()
 		if (!(fn == nil)) {
 			hn := stringDowncase(alStr(alHead(f)))
 			if (alEqual(hn, "def-") || alEqual(hn, "defun-local")) {
@@ -581,16 +581,7 @@ func xaXaoArwCo(val any, kstk any) any {
 
 // Prepend a proper list prefix onto an arbitrary (possibly dotted) tail.
 func xaXaoAppendDotted(xs any, tl any) any {
-	return xaXaoRevDotted(reverse(xs), tl)
-}
-
-// Tail-recursive helper reversing a prefix onto a possibly improper tail.
-func xaXaoRevDotted(rxs any, acc any) any {
-	if (rxs == nil) {
-		return acc
-	} else {
-		return xaXaoRevDotted(alTail(rxs), alCons(alHead(rxs), acc))
-	}
+	return xaObjWasmBs(reverse(xs), tl)
 }
 
 // Alpha-rename a sequence of expressions under a unit's mangling map and lexical scope.
@@ -690,7 +681,7 @@ func xaXaoCollectPubRmap(forms any, uid any, rmap any) any {
 		return rmap
 	} else {
 		f := alHead(forms)
-		fn := func() any { if (pairp(f) && alTruthy(xaProperListP(f)) && symbolp(alHead(f)) && (xaListLen(f) >= 4)) { return xaDefHdrName(nth(1, f)) }; return nil }()
+		fn := func() any { if (pairp(f) && alTruthy(xaAsmProperListP(f)) && symbolp(alHead(f)) && (xaListLen(f) >= 4)) { return xaDefHdrName(nth(1, f)) }; return nil }()
 		if (!(fn == nil)) {
 			hn := stringDowncase(alStr(alHead(f)))
 			if (alEqual(hn, "def") || alEqual(hn, "defun")) {
@@ -742,7 +733,7 @@ func xaXaoSplitUnitMacs(forms any, modExps any, privMacs any, expMacs any, other
 	} else {
 		f := alHead(forms)
 		if (alTruthy(xaUmacFormIsDefmacroP(f)) &&
-			alTruthy(xaProperListP(f)) &&
+			alTruthy(xaAsmProperListP(f)) &&
 			(xaListLen(f) >= 4) &&
 			symbolp(nth(1, f))) {
 			if alTruthy(xaXaoMacExportedP(f, modExps)) {
@@ -873,7 +864,7 @@ func xaXaoIndexUnitHelpers(forms any, uid any, rmap any, hmap any, tmap any, pri
 		return []any{hmap, tmap, alCons(privRaw, pubRaw)}
 	} else {
 		f := alHead(forms)
-		if (pairp(f) && alTruthy(xaProperListP(f)) && symbolp(alHead(f)) && pairp(alTail(f))) {
+		if (pairp(f) && alTruthy(xaAsmProperListP(f)) && symbolp(alHead(f)) && pairp(alTail(f))) {
 			hn := stringDowncase(alStr(alHead(f)))
 			if ((alEqual(hn, "def") ||
 					alEqual(hn, "defun") ||
@@ -949,7 +940,7 @@ func xaXaoCollectUnitMacs(forms any, uid any, modExps any, rmap any, mset any, m
 	} else {
 		f := alHead(forms)
 		if alTruthy(xaUmacFormIsDefmacroP(f)) {
-			if ((xaProperListP(f) == nil) || (xaListLen(f) < 4) || (symbolp(nth(1, f)) == nil)) {
+			if ((xaAsmProperListP(f) == nil) || (xaListLen(f) < 4) || (symbolp(nth(1, f)) == nil)) {
 				panic("Malformed defmacro: expected (defmacro name (params...) body...)")
 			} else {
 				mnm := stringDowncase(alStr(nth(1, f)))
@@ -1079,7 +1070,7 @@ func xaXaoCollectUnitPrivMacs(forms any, uid any, modExps any, rmap any, acc any
 	} else {
 		f := alHead(forms)
 		if (alTruthy(xaUmacFormIsDefmacroP(f)) &&
-			alTruthy(xaProperListP(f)) &&
+			alTruthy(xaAsmProperListP(f)) &&
 			(xaListLen(f) >= 4) &&
 			symbolp(nth(1, f)) &&
 			(xaXaoMacExportedP(f, modExps) == nil)) {
@@ -1352,7 +1343,7 @@ func xaXaoPass1bWave(uinfos any, pubRmap0 any, hmap any, tmap any, pubRaw any, p
 						return nil
 					} else {
 						pal := alTail(xaXaoCollectPubAliases(sibH, pubRaw, nil, nil))
-						return xaAppendFast(xaXaoStripTags(sibH, nil), xaXaoStripAliasDefs(pal, nil))
+						return xaAppendFast(xaAirOptParStripIdx(sibH, nil), xaXaoStripAliasDefs(pal, nil))
 					}
 				}()
 				um := xaXaoExpandPrivModMacsWith(um0, modExps, sibForms)
@@ -1613,7 +1604,7 @@ func xaXaoSeedMacSyms(tmacs any, hmap any, tmap any, acc any) any {
 		mf := alTail(alHead(tmacs))
 		body := alTail(alTail(alTail(mf)))
 		mlex := xaUmacBindPsAvl(nth(2, mf), nil)
-		bsyms := xaUmacScanEvalSyms(xaUmacPushLexList(body, mlex, nil), nil)
+		bsyms := xaUmacScanEvalSyms(xaFfiPushEnvExprs(body, mlex, nil), nil)
 		allS := xaUmacAllSymsLoop([]any{body}, nil)
 		acc0 := xaUmacTagValSyms(bsyms, acc)
 		acc1 := xaXaoFilterTaggedDataSyms(allS, hmap, acc0)
@@ -1638,7 +1629,7 @@ func xaXaoTaggedExtraSyms(hf any, hmap any) any {
 		alEqual(hhd, "defun-local")) {
 		sig := xaSplitDefunSig(alTail(alTail(alTail(hf))))
 		hlex := xaUmacBindPsAvl(nth(2, hf), nil)
-		ts1 := xaUmacParamTypeSyms(nth(2, hf), nil)
+		ts1 := xaUmacStructFieldTypeSyms(nth(2, hf), nil)
 		ts2 := func() any { if alTruthy(alHead(sig)) { return xaUmacRetTypeSyms(nth(1, sig), ts1) }; return ts1 }()
 		rstk0 := xaUmacParamRefEvals(nth(2, hf), hlex, nil)
 		rstk := func() any { if alTruthy(alHead(sig)) { return xaUmacRetRefEvals(nth(1, sig), hlex, rstk0) }; return rstk0 }()
@@ -1852,7 +1843,7 @@ func xaXaoReachAllExt(todo any, hmap any, tmap any, mmap any, vseen any, tseen a
 								alEqual(hhd, "defun-local"))
 							hbody := func() any { if (alTruthy(isDef) && (already == nil)) { return nth(4, xaSplitDefunSig(alTail(alTail(alTail(hf))))) }; return nil }()
 							hlex := func() any { if (alTruthy(isDef) && (already == nil)) { return xaUmacBindPsAvl(nth(2, hf), nil) }; return nil }()
-							hsyms0 := func() any { if alTruthy(already) { return nil }; return xaUmacTagValSyms(xaUmacScanEvalSyms(xaUmacPushLexList(hbody, hlex, nil), nil), nil) }()
+							hsyms0 := func() any { if alTruthy(already) { return nil }; return xaUmacTagValSyms(xaUmacScanEvalSyms(xaFfiPushEnvExprs(hbody, hlex, nil), nil), nil) }()
 							hsyms := func() any { if alTruthy(already) { return nil }; return xaRevPrepend(xaXaoTaggedExtraSyms(hf, hmap), hsyms0) }()
 							return xaXaoReachAllExt(
 								xaRevPrepend(hsyms, rem),
@@ -1911,15 +1902,6 @@ func xaXaoPickTopCalls(forms any, mgset any, acc any) any {
 	}
 }
 
-// Strip leading unit-id tags from `(uid . form)` pairs.
-func xaXaoStripTags(tforms any, acc any) any {
-	if (tforms == nil) {
-		return reverse(acc)
-	} else {
-		return xaXaoStripTags(alTail(tforms), alCons(alTail(alHead(tforms)), acc))
-	}
-}
-
 // Validate and collect exported `defmacro` forms produced by expanding macro-generating calls in a unit.
 func xaXaoPickGenMacs(forms any, uid any, modExps any, rmap any, mset any, acc any) any {
 	if (forms == nil) {
@@ -1927,7 +1909,7 @@ func xaXaoPickGenMacs(forms any, uid any, modExps any, rmap any, mset any, acc a
 	} else {
 		f := alHead(forms)
 		if alTruthy(xaUmacFormIsDefmacroP(f)) {
-			if ((xaProperListP(f) == nil) || (xaListLen(f) < 4) || (symbolp(nth(1, f)) == nil)) {
+			if ((xaAsmProperListP(f) == nil) || (xaListLen(f) < 4) || (symbolp(nth(1, f)) == nil)) {
 				panic("Malformed defmacro: expected (defmacro name (params...) body...)")
 			} else {
 				mnm := stringDowncase(alStr(nth(1, f)))
@@ -2323,7 +2305,7 @@ func xaXaoMacroPreludeWithTypes(units any, outerTypes any, outerMods any) any {
 			alr := xaXaoCollectMgAliases(tmacs0, mgset, privRaw, pubRaw)
 			alTodo := alHead(alr)
 			mgAliases := alTail(alr)
-			baseForms := xaAppendFast(xaXaoStripTags(helpers0, nil), xaXaoStripTags(tmacs0, nil))
+			baseForms := xaAppendFast(xaAirOptParStripIdx(helpers0, nil), xaAirOptParStripIdx(tmacs0, nil))
 			mset0 := xaXaoMacNamesSet(tmacs0, nil)
 			extraTmacs := xaXaoHarvestMacgenUnits(uinfos, mgset, baseForms, mset0, rmaps, mset0, nil)
 			tmacs1 := func() any { if (extraTmacs == nil) { return tmacs0 }; return xaAppendFast(tmacs0, reverse(extraTmacs)) }()
@@ -2453,7 +2435,7 @@ func xaXaoUnitFnNames(forms any, acc any) any {
 		return acc
 	} else {
 		f := alHead(forms)
-		if (pairp(f) && alTruthy(xaProperListP(f)) && symbolp(alHead(f)) && pairp(alTail(f))) {
+		if (pairp(f) && alTruthy(xaAsmProperListP(f)) && symbolp(alHead(f)) && pairp(alTail(f))) {
 			hn := stringDowncase(alStr(alHead(f)))
 			if ((alEqual(hn, "def") ||
 					alEqual(hn, "defun") ||
@@ -2512,7 +2494,7 @@ func xaXaoExtractOtherPrelude(pitems any, uidStr any, ufnNames any, acc any) any
 		return reverse(acc)
 	} else {
 		it := alHead(pitems)
-		if (pairp(it) && alTruthy(xaProperListP(it)) && symbolp(alHead(it))) {
+		if (pairp(it) && alTruthy(xaAsmProperListP(it)) && symbolp(alHead(it))) {
 			tag := stringDowncase(alStr(alHead(it)))
 			if (alEqual(tag, "xao-pre-item") && alEqual(xaListLen(it), 3)) {
 				form := nth(2, it)
@@ -3454,22 +3436,6 @@ func xaAirPtwMaskFns(fns any, acc any, origs any) any {
 	}
 }
 
-// Restore the original untouched function records for every function masked by `xa-air-ptw-mask-fns`.
-// local
-func xaAirPtwUnmaskFns(fns any, origs any, acc any) any {
-	if (fns == nil) {
-		return reverse(acc)
-	} else {
-		fn := alHead(fns)
-		orig := alGet(origs, xaAirFnName(fn))
-		return xaAirPtwUnmaskFns(
-			alTail(fns),
-			origs,
-			alCons(func() any { if (orig == nil) { return fn }; return orig }(), acc),
-		)
-	}
-}
-
 // Guarded entry to `xa-air-ptw-mod-pass` that keeps non-legacy ABI (`raw-f64-v2`/`raw-mv`), W13-C `wproof-body`
 // twins, and TC-free/instrumented functions untouched so synthesized `ptw_go` tailcalls never violate ABI or wproof rules.
 func xaAirPtwModPassSafe(fns any, modData any) any {
@@ -3478,7 +3444,7 @@ func xaAirPtwModPassSafe(fns any, modData any) any {
 	if (alLen(origs) == 0) {
 		return xaAirPtwModPass(fns, modData)
 	} else {
-		return xaAirPtwUnmaskFns(xaAirPtwModPass(alHead(mr), modData), origs, nil)
+		return xaAirWproofMergeFinal(xaAirPtwModPass(alHead(mr), modData), origs, nil)
 	}
 }
 
@@ -4300,16 +4266,6 @@ func xaDumpAirA64SMirTo(sForms any, outPath any) any {
 	return "OK"
 }
 
-// Push every element of `xs` onto `stk` without reversing (order-independent reachability walk).
-// local
-func xaAirShakePushAll(xs any, stk any) any {
-	if pairp(xs) {
-		return xaAirShakePushAll(alTail(xs), alCons(alHead(xs), stk))
-	} else {
-		return stk
-	}
-}
-
 // Push `case` clause bodies onto `stk`, skipping datum keys.
 // local
 func xaAirShakePushCase(cls any, stk any) any {
@@ -4317,7 +4273,7 @@ func xaAirShakePushCase(cls any, stk any) any {
 		cl := alHead(cls)
 		return xaAirShakePushCase(
 			alTail(cls),
-			func() any { if pairp(cl) { return xaAirShakePushAll(alTail(cl), stk) }; return stk }(),
+			func() any { if pairp(cl) { return xaAirLRccPushAll(alTail(cl), stk) }; return stk }(),
 		)
 	} else {
 		return stk
@@ -4331,7 +4287,7 @@ func xaAirShakePushCond(cls any, stk any) any {
 		cl := alHead(cls)
 		return xaAirShakePushCond(
 			alTail(cls),
-			func() any { if pairp(cl) { return xaAirShakePushAll(cl, stk) }; return stk }(),
+			func() any { if pairp(cl) { return xaAirLRccPushAll(cl, stk) }; return stk }(),
 		)
 	} else {
 		return stk
@@ -4380,7 +4336,7 @@ func xaAirShakeScanU(stk any, work any, funs any, vis map[any]any, seen map[any]
 			hd := alHead(expr)
 			args := alTail(expr)
 			if (!symbolp(hd)) {
-				return xaAirShakeScanU(xaAirShakePushAll(expr, rem), work, funs, vis, seen, stopAt)
+				return xaAirShakeScanU(xaAirLRccPushAll(expr, rem), work, funs, vis, seen, stopAt)
 			} else if (alEq(hd, alSym("quote")) || alEq(hd, alSym("__xa_vec_lit"))) {
 				return xaAirShakeScanU(rem, work, funs, vis, seen, stopAt)
 			} else if (alEq(hd, alSym("__xa_ffi_cb")) && pairp(args) && stringp(alHead(args))) {
@@ -4410,7 +4366,7 @@ func xaAirShakeScanU(stk any, work any, funs any, vis map[any]any, seen map[any]
 				)
 			} else if (alEq(hd, alSym("let")) || alEq(hd, alSym("let*"))) {
 				return xaAirShakeScanU(
-					xaAirShakePushAll(alTail(args), xaAirShakePushLetRhss(alHead(args), rem)),
+					xaAirLRccPushAll(alTail(args), xaAirShakePushLetRhss(alHead(args), rem)),
 					work,
 					funs,
 					vis,
@@ -4418,10 +4374,10 @@ func xaAirShakeScanU(stk any, work any, funs any, vis map[any]any, seen map[any]
 					stopAt,
 				)
 			} else if alEq(hd, alSym("mv-let")) {
-				return xaAirShakeScanU(xaAirShakePushAll(alTail(args), rem), work, funs, vis, seen, stopAt)
+				return xaAirShakeScanU(xaAirLRccPushAll(alTail(args), rem), work, funs, vis, seen, stopAt)
 			} else if alEq(hd, alSym("lambda")) {
 				return xaAirShakeScanU(
-					xaAirShakePushAll(nth(4, xaParseLambdaHdr(args)), rem),
+					xaAirLRccPushAll(nth(4, xaParseLambdaHdr(args)), rem),
 					work,
 					funs,
 					vis,
@@ -4431,7 +4387,7 @@ func xaAirShakeScanU(stk any, work any, funs any, vis map[any]any, seen map[any]
 			} else if alEq(hd, alSym("cond")) {
 				return xaAirShakeScanU(xaAirShakePushCond(args, rem), work, funs, vis, seen, stopAt)
 			} else {
-				s1 := xaAirShakePushAll(args, rem)
+				s1 := xaAirLRccPushAll(args, rem)
 				if ((hd == nil) || alHas(seen, hd)) {
 					return xaAirShakeScanU(s1, work, funs, vis, seen, stopAt)
 				} else {

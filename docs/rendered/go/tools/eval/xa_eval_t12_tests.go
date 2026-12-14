@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 26 fns, 0 structs | 26 effectful]
+// [Alien pure view (go) | 28 fns, 0 structs | 26 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -56,6 +56,7 @@ func alEqual(a, b any) bool { // structural equality
 		return alEq(a, b)
 	}
 }
+func alWrap(x int64) int64 { return (x << 3) >> 3 } // 61-bit fixnum wrap
 func alLen(v any) int64 {
 	switch x := v.(type) {
 	case string:
@@ -90,6 +91,7 @@ func alLen(v any) int64 {
 	}
 }
 func alCat(parts ...any) string { out := ""; for _, p := range parts { if s, ok := p.(string); ok { out += s } }; return out }
+func alCons(h, t any) AlPair { return AlPair{Head: h, Tail: t} }
 
 // Suite 18: Wave-T12 evaluator surface features. Each part is a separate assertion group so no self-test
 // function approaches the function size cap.
@@ -2861,10 +2863,78 @@ func xaeTestT12T21pc() any {
 																																											return alAnd(
 																																												xaeT12sSubsetP([]any{"a", "c"}, []any{"c", "b", "a"}),
 																																												func() any {
-																																													return ((!(alTruthy(xaeT12sSubsetP([]any{"a", "d"}, []any{"c", "b", "a"})))) &&
-																																														alEqual(xaeT12Missing([]any{"a", "b", "c"}, []any{"b"}, nil), []any{"a", "c"}) &&
-																																														alEqual(xaePtDedup([]any{"str", 1, "str", "bool", 1}, nil), []any{"str", 1, "bool"}) &&
-																																														alEqual(xaeXatUnsanitizeLoop(xaeXatSanitize("m/foo-bar_z"), 0, alLen(xaeXatSanitize("m/foo-bar_z")), ""), "m/foo-bar_z"))
+																																													return alAnd(
+																																														(!(alTruthy(xaeT12sSubsetP([]any{"a", "d"}, []any{"c", "b", "a"})))),
+																																														func() any {
+																																															return alAnd(
+																																																alEqual(xaeT12Missing([]any{"a", "b", "c"}, []any{"b"}, nil), []any{"a", "c"}),
+																																																func() any {
+																																																	return alAnd(
+																																																		alEqual(xaePtDedup([]any{"str", 1, "str", "bool", 1}, nil), []any{"str", 1, "bool"}),
+																																																		func() any {
+																																																			return alAnd(
+																																																				alEqual(xaeXatUnsanitizeLoop(xaeXatSanitize("m/foo-bar_z"), 0, alLen(xaeXatSanitize("m/foo-bar_z")), ""), "m/foo-bar_z"),
+																																																				func() any {
+																																																					return func() any {
+																																																						v600 := xaeT12NestTy("(vec ", 600, "i64", ")")
+																																																						l600 := xaeT12NestTy("(list ", 600, "i64", ")")
+																																																						p600 := xaeT12NestTy("(pvec ", 600, "i64", ")")
+																																																						pr600 := xaeT12NestTy("(pair i64 ", 600, "i64", ")")
+																																																						return alAnd(
+																																																							xaeAssertRun(
+																																																								"t12-deep-vec-type-linear",
+																																																								alCat("(def f ((x ", v600, ")) -> i64 0) (f (vec))"),
+																																																								0,
+																																																								xaeMakeEnv(),
+																																																							),
+																																																							func() any {
+																																																								return alAnd(
+																																																									xaeAssertRun(
+																																																										"t12-deep-list-type-linear",
+																																																										alCat("(def f ((x ", l600, ")) -> i64 0) (f nil)"),
+																																																										0,
+																																																										xaeMakeEnv(),
+																																																									),
+																																																									func() any {
+																																																										return alAnd(
+																																																											xaeAssertRun(
+																																																												"t12-deep-pvec-type-linear",
+																																																												alCat("(def f ((x ", p600, ")) -> i64 0) (f (pvec-empty))"),
+																																																												0,
+																																																												xaeMakeEnv(),
+																																																											),
+																																																											func() any {
+																																																												return alAnd(
+																																																													xaeAssertRun(
+																																																														"t12-deep-pair-type-linear",
+																																																														alCat("(def f ((x ", pr600, ")) -> i64 0) (f (cons 1 2))"),
+																																																														0,
+																																																														xaeMakeEnv(),
+																																																													),
+																																																													func() any {
+																																																														return xaeAssertErrMsg(
+																																																															"t12-lazy-vec-disp-err",
+																																																															"(def g ((x (vec (vec i64) 2))) -> i64 (len x)) (def f ((y (vec (vec i64)))) -> i64 (g y)) 0",
+																																																															"argument to g expected (vec (vec i64) 2), got (vec (vec i64))",
+																																																															xaeMakeEnv(),
+																																																														)
+																																																													},
+																																																												)
+																																																											},
+																																																										)
+																																																									},
+																																																								)
+																																																							},
+																																																						)
+																																																					}()
+																																																				},
+																																																			)
+																																																		},
+																																																	)
+																																																},
+																																															)
+																																														},
+																																													)
 																																												},
 																																											)
 																																										},
@@ -2909,5 +2979,21 @@ func xaeTestT12T21pc() any {
 			)
 		},
 	)
+}
+
+// Build a D-deep nested type expression string `pfx...pfx + leaf + sfx...sfx` in O(D) for regression tests.
+// local
+func xaeT12NestTy(pfx string, d int64, leaf string, sfx string) string {
+	return xaeT12NestTyLoop(pfx, d, leaf, sfx, nil, nil)
+}
+
+// Tail-recursive chunk accumulator for `xae-t12-nest-ty`.
+// local
+func xaeT12NestTyLoop(pfx string, d int64, leaf string, sfx string, pfxs []string, sfxs []string) string {
+	if (d <= 0) {
+		return bytesConcat(xaeRevAppend(pfxs, alCons(leaf, sfxs)))
+	} else {
+		return xaeT12NestTyLoop(pfx, alWrap((d - 1)), leaf, sfx, alCons(pfx, pfxs), alCons(sfx, sfxs))
+	}
 }
 

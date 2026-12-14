@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 126 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 122 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -9846,22 +9846,10 @@ func xaBeWasmRawHasF64ProdP(ks any, bodyM any, td any, bcloTbl any) any {
 	}
 }
 
-// True when any routine name in `names` is retained in shaken runtime set `rt-set`.
-// local
-func xaBeWasmRtAnyP(names any, rtSet any) any {
-	if (names == nil) {
-		return nil
-	} else if (!(alGet(rtSet, alHead(names)) == nil)) {
-		return true
-	} else {
-		return xaBeWasmRtAnyP(alTail(names), rtSet)
-	}
-}
-
 // Set capability key `k` in `m` when already set or any runtime producer in `prods` survived in `rt-set`.
 // local
 func xaBeWasmCapOrRt(m any, k any, prods any, rtSet any) any {
-	if ((!(alGet(m, k) == nil)) || alTruthy(xaBeWasmRtAnyP(prods, rtSet))) {
+	if ((!(alGet(m, k) == nil)) || alTruthy(xaBeWasmBlkLiveP(prods, rtSet))) {
 		return alPut(m, k, true)
 	} else {
 		return m
@@ -10347,22 +10335,10 @@ func xaBeWasmPickOwn(names any, vis any, formM any, seen any, acc any) any {
 	}
 }
 
-// True when every key in `ks` is mapped to a non-nil value in `m2`.
-// local
-func xaBeWasmMapKeysInP(ks any, m2 any) any {
-	if (ks == nil) {
-		return true
-	} else if (alGet(m2, alHead(ks)) == nil) {
-		return nil
-	} else {
-		return xaBeWasmMapKeysInP(alTail(ks), m2)
-	}
-}
-
 // True when maps `m1` and `m2` contain the exact same key set (used for monotonic fixpoint convergence).
 // local
 func xaBeWasmMapEqP(m1 any, m2 any) any {
-	return alAnd((alLen(m1) == alLen(m2)), func() any { return xaBeWasmMapKeysInP(mapKeys(m1), m2) })
+	return alAnd((alLen(m1) == alLen(m2)), func() any { return xaBeWasmNfAllInP(mapKeys(m1), m2) })
 }
 
 // Compute exact raw-shaking roots for one fixpoint iteration given base `roots`, current `caps`, and previous `vis`.
@@ -10547,7 +10523,7 @@ func xaBeWasmEbCollectForms(forms any, acc any) any {
 					alEqual(xaAirRtKwStr(alHead(f)), "routine") &&
 					pairp(alTail(f)) &&
 					stringp(nth(1, f)) &&
-					alTruthy(xaBeWasmHasStrP(xaBeWasmEbNames(), nth(1, f)))) {
+					alTruthy(xaTgtImplHasP(xaBeWasmEbNames(), nth(1, f)))) {
 					return alPut(acc, nth(1, f), f)
 				} else {
 					return acc
@@ -10633,18 +10609,6 @@ func xaBeWasmRtFixpoint(rem any, caps any, vis any, st0 any, rtFullSet any, ownB
 			ffiFixP,
 			mcuP,
 		)
-	}
-}
-
-// True when string `s` appears in string list `xs` (Stage-0 tail-recursive).
-// local
-func xaBeWasmHasStrP(xs any, s any) any {
-	if (xs == nil) {
-		return nil
-	} else if alEqual(alHead(xs), s) {
-		return true
-	} else {
-		return xaBeWasmHasStrP(alTail(xs), s)
 	}
 }
 
@@ -10868,8 +10832,8 @@ func xaBeWasmBuildRtMode(td any, lmod any, cmod any, dm any, bcloFlbls any, bclo
 	r2 := func() any { if pairp(exps) { return xaBeWasmExpRoots(exps, r1) }; return r1 }()
 	r3a := func() any { if (pairp(exts) || alTruthy(alGet(capsIn, "uses-ffi-cleanup"))) { return alCons("rt_ffi_cleanup_unwind", r2) }; return r2 }()
 	r3 := func() any {
-		if (alTruthy(xaBeWasmHasStrP(r0, "rt_ffi_handle_take")) ||
-			alTruthy(xaBeWasmHasStrP(r0, "rt_ffi_handle_new"))) {
+		if (alTruthy(xaTgtImplHasP(r0, "rt_ffi_handle_take")) ||
+			alTruthy(xaTgtImplHasP(r0, "rt_ffi_handle_new"))) {
 			return alCons("rt_ffi_handle_poison_busy", r3a)
 		} else {
 			return r3a
@@ -11292,16 +11256,6 @@ func xaBeWasmSfBlks(blks any, bi any, nb any, dm any, sm any, fm any, bmap any, 
 	}
 }
 
-// Prepend target block names of block-refs `brs` onto worklist `wl`.
-// local
-func xaBeWasmPushBrefTgts(brs any, wl any) any {
-	if (brs == nil) {
-		return wl
-	} else {
-		return xaBeWasmPushBrefTgts(alTail(brs), alCons(nth(1, alHead(brs)), wl))
-	}
-}
-
 // Compute the exact set of block names reachable from entry worklist `wl` over `raw-edges`.
 // local
 func xaBeWasmCfgReach(wl any, reach any, rawEdges any) any {
@@ -11312,7 +11266,7 @@ func xaBeWasmCfgReach(wl any, reach any, rawEdges any) any {
 	} else {
 		bn := alHead(wl)
 		return xaBeWasmCfgReach(
-			xaBeWasmPushBrefTgts(alGet(rawEdges, bn), alTail(wl)),
+			xaAirIpaFwdNames(alGet(rawEdges, bn), alTail(wl)),
 			alPut(reach, bn, true),
 			rawEdges,
 		)
@@ -11474,7 +11428,6 @@ func xaBeWasmSeedGuards(blks any, bi any, nb any, entry any, reach any, inCnt an
 }
 
 // Intersect key sets of map `m1` (keys `ks`) and map `m2` into `acc`.
-// local
 func xaBeWasmMapInter(ks any, m2 any, acc any) any {
 	if (ks == nil) {
 		return acc

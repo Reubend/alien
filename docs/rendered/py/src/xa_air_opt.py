@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 207 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 200 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -92,13 +92,6 @@ def xa_air_opt_pow2_exp(n) -> int:
         return -1
     else:
         return xa_air_opt_pow2_exp_loop(n, 2, 1)
-
-# Computes 2^k via tail-recursive doubling for AIR-L constant left-shift folding.
-def xa_air_opt_pow2_val(k: int, acc):
-    if (k <= 0):
-        return acc
-    else:
-        return xa_air_opt_pow2_val(al_wrap((k - 1)), (acc * 2))
 
 # Unsigned 64-bit less-than comparison on signed two's-complement integers.
 # Used to constant-fold AIR-L unsigned comparisons (l.ult/l.ule/l.ugt/l.uge).
@@ -258,7 +251,6 @@ def xa_air_opt_lca_walk(l1, d1: int, l2, d2: int, k1s: XaAirOptStrList, k2s: XaA
         return xa_air_opt_lca_walk(l1[2], al_wrap((d1 - 1)), l2[2], al_wrap((d2 - 1)), cons(l1[0], k1s), cons(l2[0], k2s), al_wrap((steps + 1)))
 
 # Linear membership test for tiny LCA delta lists (<= 4 keys), avoiding map allocation on common if/else joins.
-# local
 def xa_air_opt_lca_mem_p(k: str, xs) -> bool:
     if (xs is None):
         return None
@@ -268,7 +260,6 @@ def xa_air_opt_lca_mem_p(k: str, xs) -> bool:
         return xa_air_opt_lca_mem_p(k, tail(xs))
 
 # Builds a `!map` membership set from `xs` in place when an LCA delta list exceeds the linear scan threshold.
-# local
 # !unique: acc: !map, -> !map
 def xa_air_opt_lca_to_set(xs, acc: dict[Any, Any]) -> dict[Any, Any]:
     if (xs is None):
@@ -526,14 +517,6 @@ def xa_air_opt_subst_op(opnd, subst):
         else:
             return opnd
 
-# Copies the known-unchanged prefix onto a reversed operand accumulator without looking up any substitutions.
-# local
-def xa_air_opt_subst_ops_prefix_rev(ops, until, acc):
-    if al_eq(ops, until):
-        return acc
-    else:
-        return xa_air_opt_subst_ops_prefix_rev(tail(ops), until, cons(head(ops), acc))
-
 # Reuses unchanged operands, copying the prefix only at the first replacement.
 # local
 def xa_air_opt_subst_ops_if_changed(ops, orig, subst):
@@ -545,7 +528,7 @@ def xa_air_opt_subst_ops_if_changed(ops, orig, subst):
         if al_eq(op, next):
             return xa_air_opt_subst_ops_if_changed(tail(ops), orig, subst)
         else:
-            return xa_air_opt_subst_ops(tail(ops), subst, cons(next, xa_air_opt_subst_ops_prefix_rev(orig, ops, None)))
+            return xa_air_opt_subst_ops(tail(ops), subst, cons(next, xa_x64_compact_tc_prefix(orig, ops, None)))
 
 # Applies operand substitution across an instruction or terminator operand list in order.
 def xa_air_opt_subst_ops(ops, subst, acc):
@@ -843,23 +826,6 @@ def xa_air_opt_rebuild_fn_bi(fn, blocks, blkidx):
             xa_air_fn_attrs(fn)
         )
 
-# Fast RPO-only CFG helper (skips preds, in-edges, htargets, and idom)
-# Fast fixnum membership check over a short list of block IDs.
-def xa_air_opt_int_in_list_p(x, xs):
-    if (xs is None):
-        return None
-    elif al_num_eq(head(xs), x):
-        return True
-    else:
-        return xa_air_opt_int_in_list_p(x, tail(xs))
-
-# Populates a hash set from a list of block IDs when a block exceeds the linear dedup threshold.
-def xa_air_opt_ints_to_map(xs, m):
-    if (xs is None):
-        return m
-    else:
-        return xa_air_opt_ints_to_map(tail(xs), map_put(m, head(xs), True))
-
 # Scans terminator or h.catch.enter operands for blk-ref and sw-arm targets, deduplicating in first-seen order.
 def xa_air_opt_blk_succs_args(args, blkidx, acc, seen, cnt):
     if (args is None):
@@ -874,12 +840,12 @@ def xa_air_opt_blk_succs_args(args, blkidx, acc, seen, cnt):
         if (bid is None):
             return xa_air_opt_blk_succs_args(tail(args), blkidx, acc, seen, cnt)
         elif (seen is None):
-            if al_truthy(xa_air_opt_int_in_list_p(bid, acc)):
+            if al_truthy(xa_air_l_dual_has_ix_p(bid, acc)):
                 return xa_air_opt_blk_succs_args(tail(args), blkidx, acc, None, cnt)
             else:
                 nacc = cons(bid, acc)
                 ncnt = al_wrap((cnt + 1))
-                nseen = (xa_air_opt_ints_to_map(nacc, {}) if (ncnt >= 8) else None)
+                nseen = (xa_obj_x64_str_set(nacc, {}) if (ncnt >= 8) else None)
                 return xa_air_opt_blk_succs_args(tail(args), blkidx, nacc, nseen, ncnt)
         elif (bid in seen):
             return xa_air_opt_blk_succs_args(tail(args), blkidx, acc, seen, cnt)
@@ -903,7 +869,6 @@ def xa_air_opt_blk_succs_insts(insts, i, n, blkidx, acc, seen, cnt):
             return xa_air_opt_blk_succs_insts(insts, al_wrap((i + 1)), n, blkidx, acc, seen, cnt)
 
 # Checks whether any instruction in insts[i..n) is an h.case body-level dispatch.
-# local
 def xa_air_opt_insts_has_hcase_p(insts: list[Any], i: int, n: int) -> bool:
     if (i >= n):
         return None
@@ -962,7 +927,6 @@ def xa_air_opt_edge_fed_params(blocks, nb, bps, ok):
             return xa_air_opt_efp_merge(map_keys(cs), xa_air_opt_efp_fix(map_keys(cs), cs, inc, ok, None), ok)
 
 # Block-name to index map over `blocks` from `b` to `nb`.
-# local
 def xa_air_opt_efp_bidx(blocks, b, nb, acc):
     if (b >= nb):
         return acc
@@ -1827,27 +1791,14 @@ def xa_air_opt_h_facts_known_tag(flist):
         else:
             return xa_air_opt_h_facts_known_tag(tail(flist))
 
-# Normalizes shorthand AIR-H kind aliases (str/sym/clo/struct) to canonical kind names.
-def xa_air_opt_h_kind_norm(k):
-    if al_equal(k, "str"):
-        return "string"
-    elif al_equal(k, "sym"):
-        return "symbol"
-    elif al_equal(k, "clo"):
-        return "closure"
-    elif al_equal(k, "struct"):
-        return "vec"
-    else:
-        return k
-
 # Checks whether a kind belongs to the vec family (vec, raw-f64-struct, or raw-i64-struct).
 def xa_air_opt_h_vec_subkind_p(k):
-    kn = xa_air_opt_h_kind_norm(k)
+    kn = xa_air_h2l_norm_kind(k)
     return (al_equal(kn, "vec") or (al_equal(kn, "raw-f64-struct") or al_equal(kn, "raw-i64-struct")))
 
 # Maps a normalized AIR-H kind name to its runtime 3-bit value tag, or -1 if union/unknown.
 def xa_air_opt_h_kind_tag(k):
-    kn = xa_air_opt_h_kind_norm(k)
+    kn = xa_air_h2l_norm_kind(k)
     if al_equal(kn, "fix"):
         return 0
     elif al_equal(kn, "nil"):
@@ -1861,13 +1812,13 @@ def xa_air_opt_h_kind_tag(k):
 
 # Verifies that a kind name is recognized (concrete tag or number/list union) before claiming disjointness.
 def xa_air_opt_h_known_kind_p(k):
-    kn = xa_air_opt_h_kind_norm(k)
+    kn = xa_air_h2l_norm_kind(k)
     return (al_equal(kn, "number") or (al_equal(kn, "list") or al_bool((xa_air_opt_h_kind_tag(kn) >= 0))))
 
 # Tests whether a proven kind satisfies a target kind check, respecting vec/list/number subkinds.
 def xa_air_opt_h_kind_satisfy_p(kk, kind):
-    k1 = xa_air_opt_h_kind_norm(kk)
-    k2 = xa_air_opt_h_kind_norm(kind)
+    k1 = xa_air_h2l_norm_kind(kk)
+    k2 = xa_air_h2l_norm_kind(kind)
     if al_equal(k1, k2):
         return True
     elif al_equal(k2, "vec"):
@@ -1881,7 +1832,7 @@ def xa_air_opt_h_kind_satisfy_p(kk, kind):
 
 # Tests whether a single proven fact ("fix", tag, or kind) entails a target kind check.
 def xa_air_opt_h_fact_satisfy_p(f, kind):
-    k2 = xa_air_opt_h_kind_norm(kind)
+    k2 = xa_air_h2l_norm_kind(kind)
     if al_equal(f, "fix"):
         return (al_equal(k2, "fix") or al_equal(k2, "number"))
     elif (pairp(f) and al_equal(head(f), "tag")):
@@ -1919,8 +1870,8 @@ def xa_air_opt_h_facts_satisfy_p(flist, kind):
 # Tests whether two recognized AIR-H kinds are provably disjoint (handling union kinds and tag-5 subkinds)
 # so h.is can safely fold to false.
 def xa_air_opt_h_kind_disjoint_p(kk, kind):
-    k1 = xa_air_opt_h_kind_norm(kk)
-    k2 = xa_air_opt_h_kind_norm(kind)
+    k1 = xa_air_h2l_norm_kind(kk)
+    k2 = xa_air_h2l_norm_kind(kind)
     if ((not al_truthy(xa_air_opt_h_known_kind_p(k1))) or
         (not al_truthy(xa_air_opt_h_known_kind_p(k2)))):
         return None
@@ -1952,7 +1903,7 @@ def xa_air_opt_h_kind_disjoint_p(kk, kind):
 
 # Tests whether a single fact rules out a queried kind while keeping generic tag-5 heap objects conservative.
 def xa_air_opt_h_fact_disjoint_p(f, kind):
-    k2 = xa_air_opt_h_kind_norm(kind)
+    k2 = xa_air_h2l_norm_kind(kind)
     if al_equal(f, "fix"):
         return xa_air_opt_h_kind_disjoint_p("fix", k2)
     elif (pairp(f) and al_equal(head(f), "kind")):
@@ -2320,14 +2271,6 @@ def xa_air_pwf_chain_next(s, blocks, blkidx, preds, irr, uses, hsite):
             else:
                 return None
 
-# Map `h -> site` for all sites.
-# local
-def xa_air_pwf_hsite_map(sites, m):
-    if (sites is None):
-        return m
-    else:
-        return xa_air_pwf_hsite_map(tail(sites), map_put(m, nth(0, head(sites)), head(sites)))
-
 # Build edge maps `(next-m . prev-m)` over `sites` keyed by site `h`.
 # local
 def xa_air_pwf_chain_edges(sites, blocks, blkidx, preds, irr, uses, hsite, nm, pm):
@@ -2432,7 +2375,7 @@ def xa_air_pwf_clone_insts(insts, i, n, sub, fl, acc):
             fr = xa_air_pwf_fresh("pfc_", fl)
             nw = head(fr)
             ni = xa_air_mk_inst(
-                [[nw, xa_air_v_dst_type(d0)]],
+                [[nw, xa_air_v_param_type(d0)]],
                 xa_air_inst_op(ins),
                 nargs,
                 nfs,
@@ -2526,7 +2469,7 @@ def xa_air_pwf_fuse_loop(sites, blocks, blkidx, preds, irr, uses, nm, pm, hmap, 
 # Fuse straight-line chains of `>= 3` inline FBIP updates on one container into a single check-free fast block
 # (slow path falls through the untouched original chain, marked `"pwf-cold"`). Returns `fn` unchanged if none match.
 def xa_air_pwf_fuse_chains(fn, blocks, nb, blkidx, preds, irr, uses, sites):
-    hsite = xa_air_pwf_hsite_map(sites, {})
+    hsite = xa_obj_x64_sym_map(sites, {})
     ep = xa_air_pwf_chain_edges(sites, blocks, blkidx, preds, irr, uses, hsite, {}, {})
     if al_num_eq(al_len(head(ep)), 0):
         return fn
@@ -2739,7 +2682,6 @@ def xa_air_opt_licm_cstr_loadx_ok_p(args, cx):
 def xa_air_sbb_strbuf_p(v, valtbl):
     return xa_air_sbb_has_kind_p(xa_air_v_val_facts(v, valtbl), "strbuf")
 
-# local
 def xa_air_sbb_has_kind_p(fs, k):
     if (fs is None):
         return None
@@ -2839,16 +2781,6 @@ def xa_air_sbb_match_cap(cblk, blkidx, valtbl, need_sb_p):
 def xa_air_sbb_imm_str_p(v, valtbl):
     return xa_air_opt_licm_str_kind_p(xa_air_v_val_facts(v, valtbl))
 
-# True when instruction `ins` uses no variable in `forbid` (map `name -> t`).
-# local
-def xa_air_sbb_uses_none_p(as_, forbid):
-    if (as_ is None):
-        return True
-    elif (al_eq(xa_air_v_op_tag(head(as_)), sym("var")) and (xa_air_v_op_arg1(head(as_)) in forbid)):
-        return None
-    else:
-        return xa_air_sbb_uses_none_p(tail(as_), forbid)
-
 # Parse fast-store block `fblk` matching `cap`: pure prep insts (never reading `sb`, `cap`'s defs `{ln, cp, nx, ok}`,
 # or `extra-forb`) + `(l.storex T sb ln 1 19 val)` + `ln1 = (l.add ln W)` + `(l.store i64 sb 3 ln1)` + `(jump J sb [(i 1)])`.
 # local
@@ -2888,7 +2820,7 @@ def xa_air_sbb_match_fast(fblk, cap, blkidx, valtbl, extra_forb):
             al_equal(xa_air_v_op_arg1(nth(3, sxa)), 1) and
             al_eq(xa_air_v_op_tag(nth(4, sxa)), sym("imm-i")) and
             al_equal(xa_air_v_op_arg1(nth(4, sxa)), 19) and
-            al_truthy(xa_air_sbb_uses_none_p([nth(5, sxa)], forb)) and
+            al_truthy(xa_air_r2u_no_esc_bargs([nth(5, sxa)], forb)) and
             al_equal(str(xa_air_inst_op(ad)), "l.add") and
             pairp(add) and
             al_num_eq(xa_list_len(ada), 2) and
@@ -2962,7 +2894,7 @@ def xa_air_sbb_pure_slice_p(insts: list[Any], i: int, n: int, forbid, valtbl):
             al_eq(xa_air_v_op_tag(nth(1, as_)), sym("var")) and
             (not al_truthy(xa_air_opt_licm_tag_p(xa_air_inst_attrs(ins), "volatile"))) and
             al_truthy(xa_air_sbb_imm_str_p(xa_air_v_op_arg1(nth(1, as_)), valtbl))) else None))
-        if (al_truthy(ok_op) and al_truthy(xa_air_sbb_uses_none_p(as_, forbid))):
+        if (al_truthy(ok_op) and al_truthy(xa_air_r2u_no_esc_bargs(as_, forbid))):
             return xa_air_sbb_pure_slice_p(insts, al_wrap((i + 1)), n, forbid, valtbl)
         else:
             return None
@@ -3160,7 +3092,7 @@ def xa_air_sbb_clone_insts(is_, pfx, vm, valtbl, taken, acc):
         onm = (xa_air_v_dst_name(head(ds)) if al_truthy(has_d) else None)
         nnm = (xa_air_opt_loop_fresh_blk((pfx + onm), "_", 0, valtbl, taken) if al_truthy(has_d) else None)
         tk1 = (map_put(taken, nnm, True) if al_truthy(has_d) else taken)
-        nds = ([[nnm, xa_air_v_dst_type(head(ds))]] if al_truthy(has_d) else ds)
+        nds = ([[nnm, xa_air_v_param_type(head(ds))]] if al_truthy(has_d) else ds)
         nins = xa_air_mk_inst(
             nds,
             xa_air_inst_op(ins),

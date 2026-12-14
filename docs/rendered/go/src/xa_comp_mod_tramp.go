@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 83 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 81 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -2008,15 +2008,6 @@ func xaAirM4bTrampTryIrC(acc any) any {
 	)
 }
 
-// Drop the first n elements of list xs (tail-recursive).
-func xaAirM4bDropN(n any, xs any) any {
-	if ((n <= 0) || (xs == nil)) {
-		return xs
-	} else {
-		return xaAirM4bDropN((n - 1), alTail(xs))
-	}
-}
-
 // Patch forward numeric M4b try/unwind IR for tc-r15: push 15 (18 15) becomes push-i 7 (20 7); r15 save/reload is dropped.
 // The 14-instruction realigned arena-unwind call of rt_unwind_return (push rdi; push r9; ...; pop rdi) becomes a call
 // to rt_m4b_ur_arena_r15, an rbp-framed helper whose Win64 SEH record can describe its dynamic stack alignment.
@@ -2032,7 +2023,7 @@ func xaAirM4bPatchR15TryLoop(ir any, acc any) any {
 			alEqual(alHead(alTail(ir)), []any{18, 9}) &&
 			alEqual(nth(8, ir), []any{9, "rt_arena_unwind_to"}) &&
 			alEqual(nth(13, ir), []any{19, 7})) {
-			return xaAirM4bPatchR15TryLoop(xaAirM4bDropN(14, ir), alCons([]any{9, "rt_m4b_ur_arena_r15"}, acc))
+			return xaAirM4bPatchR15TryLoop(xaGtypDropN(14, ir), alCons([]any{9, "rt_m4b_ur_arena_r15"}, acc))
 		} else if (alEqual(ins, []any{71, 392, 15}) || alEqual(ins, []any{2, 15, 5, -32})) {
 			return xaAirM4bPatchR15TryLoop(alTail(ir), acc)
 		} else {
@@ -2732,16 +2723,6 @@ func xaAirM4bTrampolineIr() any {
 	return xaAirM4bTrampolineIrOpts(nil)
 }
 
-// Concatenate a list of raw byte integers into a binary string for `(ascii ...)`.
-// local
-func xaRtBmi2Bytes(bs any, acc any) any {
-	if (bs == nil) {
-		return bytesConcat(reverse(acc))
-	} else {
-		return xaRtBmi2Bytes(alTail(bs), alCons(bytesByte(alHead(bs)), acc))
-	}
-}
-
 // Environment key whose value `1` makes `rt_ffi_bmi2_probe` pick the portable LEB128/ZigZag path (14 bytes).
 func xaRtBmi2EnvKey() any {
 	return "ALIEN_NO_BMI2="
@@ -2830,8 +2811,8 @@ func xaRtFfiBmi2ProbeOnto(acc any) any {
 // Emit `rt_ffi_leb128_dec_bmi2` part A: frameless 1-byte single fast path + bulk ZigZag array PEXT loop.
 // local
 func xaRtFfiBmi2DecArrOnto(acc any) any {
-	pextRaxR11 := xaRtBmi2Bytes([]any{196, 194, 250, 245, 195}, nil)
-	pextRaxRbx := xaRtBmi2Bytes([]any{196, 226, 250, 245, 195}, nil)
+	pextRaxR11 := xaMdBytesLoop([]any{196, 194, 250, 245, 195}, nil)
+	pextRaxRbx := xaMdBytesLoop([]any{196, 226, 250, 245, 195}, nil)
 	return xaAsm(
 		acc,
 		label("rt_ffi_leb128_dec_bmi2"),
@@ -2958,8 +2939,8 @@ func xaRtFfiBmi2DecArrOnto(acc any) any {
 // Emit `rt_ffi_leb128_dec_bmi2` part B: multi-byte single scalar PEXT decoder (-1 unsigned, -2 zigzag) + exit.
 // local
 func xaRtFfiBmi2DecOneOnto(acc any) any {
-	pextRaxR11 := xaRtBmi2Bytes([]any{196, 194, 250, 245, 195}, nil)
-	pextRaxRbx := xaRtBmi2Bytes([]any{196, 226, 250, 245, 195}, nil)
+	pextRaxR11 := xaMdBytesLoop([]any{196, 194, 250, 245, 195}, nil)
+	pextRaxRbx := xaMdBytesLoop([]any{196, 226, 250, 245, 195}, nil)
 	return xaAsm(
 		acc,
 		label(".Lbd_one"),

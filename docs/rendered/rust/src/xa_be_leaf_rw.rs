@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 156 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 155 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -526,7 +526,7 @@ pub fn xa_be_leaf_rw_d0(ins: Val) -> Val {
 pub fn xa_be_leaf_rw_dty(ins: Val) -> Val {
     let ds = xa_air_inst_dsts(ins);
     if pairp(ds) {
-        xa_air_v_dst_type(head(ds)).to_string()
+        xa_air_v_param_type(head(ds)).to_string()
     } else {
         ""
     }
@@ -876,7 +876,7 @@ pub fn xa_be_leaf_rw_rm_blks(ref_: Val, dead: Val) -> Val {
         ref_
     } else {
         let dm = xa_be_leaf_rw_set_add(HashMap::new(), dead);
-        xa_be_leaf_rw_rm_blks_log(map_put(xa_be_leaf_rw_del_blks(ref_, dead), "order", xa_be_leaf_rw_order_keep(ref_.get("order"), dm, None)), dead)
+        xa_be_leaf_rw_rm_blks_log(map_put(xa_be_leaf_rw_del_blks(ref_, dead), "order", xa_be_leaf_rw_unseen(ref_.get("order"), dm, None)), dead)
     }
 }
 
@@ -885,16 +885,6 @@ pub fn xa_be_leaf_rw_del_blks(ref_: Val, dead: Val) -> Val {
         ref_
     } else {
         xa_be_leaf_rw_del_blks(xa_be_leaf_rw_del_blk(ref_, head(dead)), tail(dead))
-    }
-}
-
-pub fn xa_be_leaf_rw_order_keep(ord: Val, dm: Val, acc: Val) -> Val {
-    if ord.is_none() {
-        reverse(acc)
-    } else if dm.contains_key(head(ord)) {
-        xa_be_leaf_rw_order_keep(tail(ord), dm, acc)
-    } else {
-        xa_be_leaf_rw_order_keep(tail(ord), dm, cons(head(ord), acc))
     }
 }
 

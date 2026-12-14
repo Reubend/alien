@@ -228,70 +228,96 @@ function xarKtEmitMvlet(vars, prod, body, lvl, env, stbl) {
   }
 }
 
-/** Render nested `(if ...)` trees as flat Kotlin `if (...) { ... } else if (...) { ... } else { ... }` chains. */
+/** Tail-recursively render arbitrarily deep nested Kotlin `if`/`when` statements in O(1) stack and O(N) time. */
 // local
-/** @param {string} mode @param {bigint} lvl @param {boolean} isFirst @returns {string} */
-function xarKtRenderIfChain(tst, thn, els, mode, lvl, env, stbl, isFirst, acc) {
-  const pad = xarKtIndent(lvl);
-  const cstr = xarIndentCont(xarKtStripOuterParens(xarKtRenderCond(tst, env, stbl)), pad);
-  const hdr = (pad + (al_truthy(isFirst) ? "if (" : "} else if (") + cstr + ") {\n");
-  const thnS = xarKtRenderStmts([thn], mode, al_wrap((lvl + 1n)), env, stbl, null);
-  const acc1 = cons(thnS, cons(hdr, acc));
-  if ((pairp(els) &&
-    symbolp(head(els)) &&
-    al_eq(head(els), sym("if")) &&
-    (xarProperListLen(tail(els)) >= 2n))) {
-    const ea = tail(els);
-    const et = head(ea);
-    const eth = head(tail(ea));
-    const eel = (pairp(tail(tail(ea))) ? head(tail(tail(ea))) : null);
-    return xarKtRenderIfChain(et, eth, eel, mode, lvl, env, stbl, null, acc1);
-  } else if (((els === null) && al_equal(mode, "void"))) {
-    return bytesConcat(reverse(cons((pad + "}\n"), acc1)));
+/** @param {string} mode @returns {string} */
+function xarKtIfcondLoop(work, mode, env, stbl, acc) {
+  if ((work === null)) {
+    return bytesConcat(reverse(acc));
   } else {
-    const elsS = xarKtRenderStmts([els], mode, al_wrap((lvl + 1n)), env, stbl, null);
-    return bytesConcat(reverse(cons((pad + "}\n"), cons(elsS, cons((pad + "} else {\n"), acc1)))));
-  }
-}
-
-/** Emit Kotlin `when { ... }` branches for `(cond ...)` clauses. */
-// local
-/** @param {string} mode @param {bigint} lvl @param {boolean} hasDef @returns {string} */
-function xarKtRenderCondBranches(clauses, mode, lvl, env, stbl, hasDef, acc) {
-  if ((!pairp(clauses))) {
-    const pad = xarKtIndent(lvl);
-    const acc2 = (
-      (al_truthy(hasDef) || al_equal(mode, "void"))
-        ? acc
-        : cons((pad + "else -> {\n" + xarKtEmitPass(mode, al_wrap((lvl + 1n))) + pad + "}\n"), acc)
-    );
-    return bytesConcat(reverse(acc2));
-  } else {
-    const cl = head(clauses);
-    const rem = tail(clauses);
-    if ((!pairp(cl))) {
-      return xarKtRenderCondBranches(rem, mode, lvl, env, stbl, hasDef, acc);
-    } else {
-      const tst = head(cl);
-      const body = ((tail(cl) === null) ? [tst] : tail(cl));
-      const isElse = (
-        (al_eq(tst, true) && al_bool(((xarEnvRmap(env).get("t") ?? null) === null))) ||
-        (pairp(tst) && (al_eq(head(tst), sym("quote")) && al_eq(head(tail(tst)), true)))
-      );
+    const fr = head(work);
+    const rem = tail(work);
+    const tag = al_at(fr, 0n);
+    if (al_eq(tag, sym("raw"))) {
+      return xarKtIfcondLoop(rem, mode, env, stbl, cons(al_at(fr, 1n), acc));
+    } else if (al_eq(tag, sym("stmts"))) {
+      return xarKtIfcondLoop(rem, mode, env, stbl, cons(xarKtRenderStmts(al_at(fr, 1n), mode, al_at(fr, 2n), env, stbl, null), acc));
+    } else if (al_eq(tag, sym("stmt"))) {
+      const e = al_at(fr, 1n);
+      const lvl = al_at(fr, 2n);
+      const ip = xarIfParts(e);
+      if ((!(ip === null))) {
+        return xarKtIfcondLoop(cons([sym("if-chain"), al_at(ip, 0n), al_at(ip, 1n), al_at(ip, 2n), lvl, true], rem), mode, env, stbl, acc);
+      } else if ((pairp(e) && symbolp(head(e)) && al_eq(head(e), sym("cond")))) {
+        const pad = xarKtIndent(lvl);
+        return xarKtIfcondLoop(cons([sym("cond-br"), tail(e), al_wrap((lvl + 1n)), null], cons([sym("raw"), (pad + "}\n")], rem)), mode, env, stbl, cons((pad + "when {\n"), acc));
+      } else {
+        return xarKtIfcondLoop(rem, mode, env, stbl, cons(xarKtRenderStmts([e], mode, lvl, env, stbl, null), acc));
+      }
+    } else if (al_eq(tag, sym("if-chain"))) {
+      const tst = al_at(fr, 1n);
+      const thn = al_at(fr, 2n);
+      const els = al_at(fr, 3n);
+      const lvl = al_at(fr, 4n);
+      const isFirst = al_at(fr, 5n);
       const pad = xarKtIndent(lvl);
-      const lhs = (al_truthy(isElse) ? "else" : xarIndentCont(xarKtRenderCond(tst, env, stbl), pad));
-      const bstr = xarKtRenderStmts(body, mode, al_wrap((lvl + 1n)), env, stbl, null);
-      return xarKtRenderCondBranches((al_truthy(isElse) ? null : rem), mode, lvl, env, stbl, (al_truthy(hasDef) ? hasDef : isElse), cons((pad + lhs + " -> {\n" + bstr + pad + "}\n"), acc));
+      const cstr = xarIndentCont(xarKtStripOuterParens(xarKtRenderCond(tst, env, stbl)), pad);
+      const hdr = (pad + (al_truthy(isFirst) ? "if (" : "} else if (") + cstr + ") {\n");
+      const eip = xarIfParts(els);
+      const after = ((!(eip === null)) ? cons([sym("if-chain"), al_at(eip, 0n), al_at(eip, 1n), al_at(eip, 2n), lvl, null], rem) : (((els === null) && al_equal(mode, "void")) ? cons([sym("raw"), (pad + "}\n")], rem) : cons(
+        [sym("raw"), (pad + "} else {\n")],
+        cons([sym("stmt"), els, al_wrap((lvl + 1n))], cons([sym("raw"), (pad + "}\n")], rem))
+      )));
+      return xarKtIfcondLoop(cons([sym("stmt"), thn, al_wrap((lvl + 1n))], after), mode, env, stbl, cons(hdr, acc));
+    } else {
+      const clauses = al_at(fr, 1n);
+      const lvl = al_at(fr, 2n);
+      const hasDef = al_at(fr, 3n);
+      if ((!pairp(clauses))) {
+        const acc2 = (
+          (al_truthy(hasDef) || al_equal(mode, "void"))
+            ? acc
+            : (() => {
+              const pad = xarKtIndent(lvl);
+              return cons((pad + "else -> {\n" + xarKtEmitPass(mode, al_wrap((lvl + 1n))) + pad + "}\n"), acc);
+            })()
+        );
+        return xarKtIfcondLoop(rem, mode, env, stbl, acc2);
+      } else {
+        const cl = head(clauses);
+        const crem = tail(clauses);
+        if ((!pairp(cl))) {
+          return xarKtIfcondLoop(cons([sym("cond-br"), crem, lvl, hasDef], rem), mode, env, stbl, acc);
+        } else {
+          const tst = head(cl);
+          const body = ((tail(cl) === null) ? [tst] : tail(cl));
+          const isElse = (
+            (al_eq(tst, true) && al_bool(((xarEnvRmap(env).get("t") ?? null) === null))) ||
+            (pairp(tst) && (al_eq(head(tst), sym("quote")) && al_eq(head(tail(tst)), true)))
+          );
+          const pad = xarKtIndent(lvl);
+          const lhs = (al_truthy(isElse) ? "else" : xarIndentCont(xarKtRenderCond(tst, env, stbl), pad));
+          const nextBr = [sym("cond-br"), (al_truthy(isElse) ? null : crem), lvl, (al_truthy(hasDef) ? hasDef : isElse)];
+          return xarKtIfcondLoop(xarIfcondPushBody(body, al_wrap((lvl + 1n)), cons([sym("raw"), (pad + "}\n")], cons(nextBr, rem))), mode, env, stbl, cons((pad + lhs + " -> {\n"), acc));
+        }
+      }
     }
   }
 }
 
-/** Render `(cond ...)` as an idiomatic Kotlin `when { ... }` block. */
+/** Render nested `(if ...)` trees as flat Kotlin `if (...) { ... } else if (...) { ... } else { ... }` chains. */
+// local
+/** @param {string} mode @param {bigint} lvl @param {boolean} isFirst @returns {string} */
+function xarKtRenderIfChain(tst, thn, els, mode, lvl, env, stbl, isFirst, acc) {
+  return xarKtIfcondLoop([[sym("if-chain"), tst, thn, els, lvl, isFirst]], mode, env, stbl, acc);
+}
+
+/** Render `(cond ...)` as an idiomatic Kotlin `when { ... }` block in O(1) stack and O(N) time. */
 // local
 /** @param {string} mode @param {bigint} lvl @returns {string} */
 function xarKtRenderCondStmt(clauses, mode, lvl, env, stbl) {
   const pad = xarKtIndent(lvl);
-  return (pad + "when {\n" + xarKtRenderCondBranches(clauses, mode, al_wrap((lvl + 1n)), env, stbl, null, null) + pad + "}\n");
+  return xarKtIfcondLoop([[sym("cond-br"), clauses, al_wrap((lvl + 1n)), null], [sym("raw"), (pad + "}\n")]], mode, env, stbl, [(pad + "when {\n")]);
 }
 
 /** Render a list of `(case ...)` datum keys as comma-separated Kotlin `when` branch keys. */

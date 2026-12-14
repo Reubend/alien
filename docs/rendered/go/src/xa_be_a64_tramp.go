@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 45 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 44 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -848,7 +848,7 @@ func xaBeA64RtSvBody(xs any, next any, deps any, fnLblMap any) any {
 // local
 func xaBeA64RtSvInit(rforms any, fnLblMap any, svM any, deps any) any {
 	if (rforms == nil) {
-		return xaBeA64SvFixpoint(deps, svM)
+		return xaBeX64SvFixpoint(deps, svM)
 	} else {
 		hdr := xaAirRtParseRoutineHdr(alHead(rforms))
 		nm := xaBeA64FnLbl(alHead(hdr), fnLblMap)
@@ -876,7 +876,7 @@ func xaBeA64RtSvMatchesP(fns any, fnLblMap any, svM any) any {
 		blks := xaAirFnBlocks(fn)
 		nm := xaBeA64FnLbl(xaAirFnName(fn), fnLblMap)
 		r := xaBeA64SvScanBlks(blks, 0, xaAirVNblks(blks), fnLblMap, nil)
-		ok := alAnd(alHead(r), func() any { return xaBeA64SvDepsOkP(alTail(r), svM) })
+		ok := alAnd(alHead(r), func() any { return xaAirPwfRoCsInP(alTail(r), svM) })
 		return alAnd(
 			alEqual((!(ok == nil)), alHas(svM, nm)),
 			func() any {
@@ -1152,15 +1152,6 @@ func xaBeA64AstSvPushCase(cls any, env any, stk any) any {
 	}
 }
 
-// Push every expression in `es` onto the AST single-value scan stack (used for `or`, where any arm may return).
-func xaBeA64AstSvPushAll(es any, env any, stk any) any {
-	if (es == nil) {
-		return stk
-	} else {
-		return xaBeA64AstSvPushAll(alTail(es), env, alCons(alCons(alHead(es), env), stk))
-	}
-}
-
 // Iteratively scan tail AST expressions of one function to verify single-value return; returns `(cons ok-p dep-lbls)`.
 func xaBeA64AstSvExprLoop(stk any, fnSigs any, fnLblMap any, deps any) any {
 	if (stk == nil) {
@@ -1213,7 +1204,7 @@ func xaBeA64AstSvExprLoop(stk any, fnSigs any, fnLblMap any, deps any) any {
 					deps,
 				)
 			} else if alEqual(hn, "or") {
-				return xaBeA64AstSvExprLoop(xaBeA64AstSvPushAll(args, env, rem), fnSigs, fnLblMap, deps)
+				return xaBeA64AstSvExprLoop(xaAirOptKdAddRefAliases(args, env, rem), fnSigs, fnLblMap, deps)
 			} else if alEqual(hn, "if") {
 				if (alTail(args) == nil) {
 					return xaBeA64AstSvExprLoop(rem, fnSigs, fnLblMap, deps)
@@ -1338,7 +1329,7 @@ func xaBeA64ComputeAstSvLbls(defs any, fnSigs any, fnLblMap any) any {
 	if (alTail(ir) == nil) {
 		return alHead(ir)
 	} else {
-		return xaBeA64SvFixpoint(alTail(ir), alHead(ir))
+		return xaBeX64SvFixpoint(alTail(ir), alHead(ir))
 	}
 }
 
@@ -1593,7 +1584,7 @@ func xaBeA64CompileModParOpts(airLMod any, fnLblMap any, cmod any, fastRaP any, 
 	if (nth(0, vres) == nil) {
 		return xaAirErr(alCat("AIR module verification failed: ", xaBeA64JoinErrs(nth(1, vres))))
 	} else {
-		dm := xaBeA64BuildDataMapLoop(xaAirModData(airLMod), map[any]any{})
+		dm := xaBeX64BuildDataMapLoop(xaAirModData(airLMod), map[any]any{})
 		return xaBeA64CompileModPar(xaAirModFuncs(airLMod), fnLblMap, dm, cmod, fastRaP, checkP)
 	}
 }
@@ -1604,7 +1595,7 @@ func xaBeA64CompileModFullOpts(airLMod any, fnLblMap any, cmod any, fastRaP any,
 	if (nth(0, vres) == nil) {
 		return xaAirErr(alCat("AIR module verification failed: ", xaBeA64JoinErrs(nth(1, vres))))
 	} else {
-		dm := xaBeA64BuildDataMapLoop(xaAirModData(airLMod), map[any]any{})
+		dm := xaBeX64BuildDataMapLoop(xaAirModData(airLMod), map[any]any{})
 		return xaBeA64CompileModLoopOpts(xaAirModFuncs(airLMod), fnLblMap, dm, cmod, fastRaP, checkP, nil)
 	}
 }

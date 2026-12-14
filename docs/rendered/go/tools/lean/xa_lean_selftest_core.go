@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 82 fns, 0 structs | 39 effectful]
+// [Alien pure view (go) | 83 fns, 0 structs | 39 effectful]
 // effects: spawn=1
 package alien
 
@@ -3024,21 +3024,41 @@ func xalStManyTypedDefs(i int64, n int64, acc []string) string {
 	}
 }
 
-// Verify wide `match` extraction (1500 arms) and 600 typed defs run in O(N) time with distinct Merkle arm tags.
+// Build a D-deep nested call string `open...open + leaf + close...close` in O(D) for regression tests.
+// local
+func xalStNestStr(open string, d int64, leaf string, close_2 string, pfxs []string, sfxs []string) string {
+	if (d <= 0) {
+		return bytesConcat(xalRevAppend(pfxs, alCons(leaf, sfxs)))
+	} else {
+		return xalStNestStr(open, alWrap((d - 1)), leaf, close_2, alCons(open, pfxs), alCons(close_2, sfxs))
+	}
+}
+
+// Verify wide `match` extraction (1500 arms), 600 typed defs, and 1500-deep arithmetic/fix61 trees run in O(N).
 // !caps: !io
 func xalStWideMatch() any {
 	arms := xalStWideMatchArms(0, 1500, nil)
 	s1 := alCat("(def wm ((x i64)) -> i64 (match x ", arms, "(_ 0)))\n")
 	s2 := alCat("(def wm ((x i64)) -> i64 (match x ", arms, "(_ 1)))\n")
 	s3 := xalStManyTypedDefs(0, 600, nil)
+	s4 := alCat("(def da (x) ", xalStNestStr("(+ 1 ", 1500, "x", ")", nil, nil), ")\n", "(def dfx ((x i64)) -> i64 ", xalStNestStr("(fx+ 1 ", 1500, "x", ")", nil, nil), ")\n")
+	s5 := "(def bad ((x int)) -> i64 (fx+ (+ x 1) 2))\n"
 	p1 := xalParseLisp(s1)
 	p2 := xalParseLisp(s2)
 	p3 := xalParseLisp(s3)
+	p4 := xalParseLisp(s4)
+	p5 := xalParseLisp(s5)
 	ok := func() any {
-		if (alTruthy(alHead(p1)) && alTruthy(alHead(p2)) && alTruthy(alHead(p3))) {
+		if (alTruthy(alHead(p1)) &&
+			alTruthy(alHead(p2)) &&
+			alTruthy(alHead(p3)) &&
+			alTruthy(alHead(p4)) &&
+			alTruthy(alHead(p5))) {
 			ok1, c1, _, _ := xalTranslateProgramOpts(alTail(p1), "WideMatch1", true)
 			ok2, c2, _, _ := xalTranslateProgramOpts(alTail(p2), "WideMatch2", true)
 			ok3, c3, d3, _ := xalTranslateProgramOpts(alTail(p3), "WideTyped", true)
+			ok4, c4, _, _ := xalTranslateProgramOpts(alTail(p4), "DeepArith", true)
+			ok5, e5, _, _ := xalTranslateProgramOpts(alTail(p5), "DeepArithNeg", true)
 			i1 := func() any { if alTruthy(ok1) { return stringFind(c1, "match:", 0) }; return -1 }()
 			i2 := func() any { if alTruthy(ok2) { return stringFind(c2, "match:", 0) }; return -1 }()
 			return alAnd(
@@ -3051,14 +3071,34 @@ func xalStWideMatch() any {
 								ok3,
 								func() any {
 									return alAnd(
-										(d3 == 600),
+										ok4,
 										func() any {
 											return alAnd(
-												xalStrContainsP(c3, "def g599_typed"),
+												(!alTruthy(ok5)),
 												func() any {
-													return ((i1 >= 0) &&
-														(i2 >= 0) &&
-														(!(alEqual(alSub(c1, i1, alWrap((i1 + 48))), alSub(c2, i2, alWrap((i2 + 48)))))))
+													return alAnd(
+														xalStrContainsP(e5, "fixnum-only operator fx+"),
+														func() any {
+															return alAnd(
+																(d3 == 600),
+																func() any {
+																	return alAnd(
+																		xalStrContainsP(c3, "def g599_typed"),
+																		func() any {
+																			return alAnd(
+																				xalStrContainsP(c4, "def dfx_typed"),
+																				func() any {
+																					return ((i1 >= 0) &&
+																						(i2 >= 0) &&
+																						(!(alEqual(alSub(c1, i1, alWrap((i1 + 48))), alSub(c2, i2, alWrap((i2 + 48)))))))
+																				},
+																			)
+																		},
+																	)
+																},
+															)
+														},
+													)
 												},
 											)
 										},
@@ -3076,7 +3116,7 @@ func xalStWideMatch() any {
 	return xalStReport(
 		"wide-match-linear-digest",
 		ok,
-		func() any { if alTruthy(ok) { return "1500-arm match and 600 typed defs extracted in O(N) with distinct Merkle fallthrough digests" }; return "wide match or 600-def typed extraction failed" }(),
+		func() any { if alTruthy(ok) { return "1500-arm match, 600 typed defs, and 1500-deep arith/fx trees extracted in O(N) with distinct Merkle digests" }; return "wide match, 600-def typed, or deep arith/fx extraction failed" }(),
 	)
 }
 

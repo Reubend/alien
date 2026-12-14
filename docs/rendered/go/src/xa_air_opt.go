@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 207 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 200 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -255,15 +255,6 @@ func xaAirOptPow2Exp(n any) int64 {
 	}
 }
 
-// Computes 2^k via tail-recursive doubling for AIR-L constant left-shift folding.
-func xaAirOptPow2Val(k int64, acc any) any {
-	if (k <= 0) {
-		return acc
-	} else {
-		return xaAirOptPow2Val(alWrap((k - 1)), (acc * 2))
-	}
-}
-
 // Unsigned 64-bit less-than comparison on signed two's-complement integers.
 // Used to constant-fold AIR-L unsigned comparisons (l.ult/l.ule/l.ugt/l.uge).
 func xaAirOptU64Lt(a any, b any) bool {
@@ -486,7 +477,6 @@ func xaAirOptLcaWalk(l1 any, d1 int64, l2 any, d2 int64, k1s XaAirOptStrList, k2
 }
 
 // Linear membership test for tiny LCA delta lists (<= 4 keys), avoiding map allocation on common if/else joins.
-// local
 func xaAirOptLcaMemP(k string, xs any) bool {
 	if (xs == nil) {
 		return nil
@@ -498,7 +488,6 @@ func xaAirOptLcaMemP(k string, xs any) bool {
 }
 
 // Builds a `!map` membership set from `xs` in place when an LCA delta list exceeds the linear scan threshold.
-// local
 // !unique: acc: !map, -> !map
 func xaAirOptLcaToSet(xs any, acc map[any]any) map[any]any {
 	if (xs == nil) {
@@ -842,16 +831,6 @@ func xaAirOptSubstOp(opnd any, subst any) any {
 	}
 }
 
-// Copies the known-unchanged prefix onto a reversed operand accumulator without looking up any substitutions.
-// local
-func xaAirOptSubstOpsPrefixRev(ops any, until any, acc any) any {
-	if alEq(ops, until) {
-		return acc
-	} else {
-		return xaAirOptSubstOpsPrefixRev(alTail(ops), until, alCons(alHead(ops), acc))
-	}
-}
-
 // Reuses unchanged operands, copying the prefix only at the first replacement.
 // local
 func xaAirOptSubstOpsIfChanged(ops any, orig any, subst any) any {
@@ -863,7 +842,7 @@ func xaAirOptSubstOpsIfChanged(ops any, orig any, subst any) any {
 		if alEq(op, next) {
 			return xaAirOptSubstOpsIfChanged(alTail(ops), orig, subst)
 		} else {
-			return xaAirOptSubstOps(alTail(ops), subst, alCons(next, xaAirOptSubstOpsPrefixRev(orig, ops, nil)))
+			return xaAirOptSubstOps(alTail(ops), subst, alCons(next, xaX64CompactTcPrefix(orig, ops, nil)))
 		}
 	}
 }
@@ -1377,27 +1356,6 @@ func xaAirOptRebuildFnBi(fn any, blocks any, blkidx any) any {
 	}
 }
 
-// Fast RPO-only CFG helper (skips preds, in-edges, htargets, and idom)
-// Fast fixnum membership check over a short list of block IDs.
-func xaAirOptIntInListP(x any, xs any) any {
-	if (xs == nil) {
-		return nil
-	} else if (alHead(xs) == x) {
-		return true
-	} else {
-		return xaAirOptIntInListP(x, alTail(xs))
-	}
-}
-
-// Populates a hash set from a list of block IDs when a block exceeds the linear dedup threshold.
-func xaAirOptIntsToMap(xs any, m any) any {
-	if (xs == nil) {
-		return m
-	} else {
-		return xaAirOptIntsToMap(alTail(xs), alPut(m, alHead(xs), true))
-	}
-}
-
 // Scans terminator or h.catch.enter operands for blk-ref and sw-arm targets, deduplicating in first-seen order.
 func xaAirOptBlkSuccsArgs(args any, blkidx any, acc any, seen any, cnt any) any {
 	if (args == nil) {
@@ -1422,12 +1380,12 @@ func xaAirOptBlkSuccsArgs(args any, blkidx any, acc any, seen any, cnt any) any 
 		if (bid == nil) {
 			return xaAirOptBlkSuccsArgs(alTail(args), blkidx, acc, seen, cnt)
 		} else if (seen == nil) {
-			if alTruthy(xaAirOptIntInListP(bid, acc)) {
+			if alTruthy(xaAirLDualHasIxP(bid, acc)) {
 				return xaAirOptBlkSuccsArgs(alTail(args), blkidx, acc, nil, cnt)
 			} else {
 				nacc := alCons(bid, acc)
 				ncnt := alWrap((cnt + 1))
-				nseen := func() any { if (ncnt >= 8) { return xaAirOptIntsToMap(nacc, map[any]any{}) }; return nil }()
+				nseen := func() any { if (ncnt >= 8) { return xaObjX64StrSet(nacc, map[any]any{}) }; return nil }()
 				return xaAirOptBlkSuccsArgs(alTail(args), blkidx, nacc, nseen, ncnt)
 			}
 		} else if alHas(seen, bid) {
@@ -1464,7 +1422,6 @@ func xaAirOptBlkSuccsInsts(insts any, i any, n any, blkidx any, acc any, seen an
 }
 
 // Checks whether any instruction in insts[i..n) is an h.case body-level dispatch.
-// local
 func xaAirOptInstsHasHcaseP(insts []any, i int64, n int64) bool {
 	if (i >= n) {
 		return nil
@@ -1526,7 +1483,6 @@ func xaAirOptEdgeFedParams(blocks any, nb any, bps any, ok any) any {
 }
 
 // Block-name to index map over `blocks` from `b` to `nb`.
-// local
 func xaAirOptEfpBidx(blocks any, b any, nb any, acc any) any {
 	if (b >= nb) {
 		return acc
@@ -2643,30 +2599,15 @@ func xaAirOptHFactsKnownTag(flist any) any {
 	}
 }
 
-// Normalizes shorthand AIR-H kind aliases (str/sym/clo/struct) to canonical kind names.
-func xaAirOptHKindNorm(k any) any {
-	if alEqual(k, "str") {
-		return "string"
-	} else if alEqual(k, "sym") {
-		return "symbol"
-	} else if alEqual(k, "clo") {
-		return "closure"
-	} else if alEqual(k, "struct") {
-		return "vec"
-	} else {
-		return k
-	}
-}
-
 // Checks whether a kind belongs to the vec family (vec, raw-f64-struct, or raw-i64-struct).
 func xaAirOptHVecSubkindP(k any) any {
-	kn := xaAirOptHKindNorm(k)
+	kn := xaAirH2lNormKind(k)
 	return (alEqual(kn, "vec") || alEqual(kn, "raw-f64-struct") || alEqual(kn, "raw-i64-struct"))
 }
 
 // Maps a normalized AIR-H kind name to its runtime 3-bit value tag, or -1 if union/unknown.
 func xaAirOptHKindTag(k any) any {
-	kn := xaAirOptHKindNorm(k)
+	kn := xaAirH2lNormKind(k)
 	if alEqual(kn, "fix") {
 		return 0
 	} else if alEqual(kn, "nil") {
@@ -2683,14 +2624,14 @@ func xaAirOptHKindTag(k any) any {
 
 // Verifies that a kind name is recognized (concrete tag or number/list union) before claiming disjointness.
 func xaAirOptHKnownKindP(k any) any {
-	kn := xaAirOptHKindNorm(k)
+	kn := xaAirH2lNormKind(k)
 	return (alEqual(kn, "number") || alEqual(kn, "list") || (xaAirOptHKindTag(kn) >= 0))
 }
 
 // Tests whether a proven kind satisfies a target kind check, respecting vec/list/number subkinds.
 func xaAirOptHKindSatisfyP(kk any, kind any) any {
-	k1 := xaAirOptHKindNorm(kk)
-	k2 := xaAirOptHKindNorm(kind)
+	k1 := xaAirH2lNormKind(kk)
+	k2 := xaAirH2lNormKind(kind)
 	if alEqual(k1, k2) {
 		return true
 	} else if alEqual(k2, "vec") {
@@ -2706,7 +2647,7 @@ func xaAirOptHKindSatisfyP(kk any, kind any) any {
 
 // Tests whether a single proven fact ("fix", tag, or kind) entails a target kind check.
 func xaAirOptHFactSatisfyP(f any, kind any) any {
-	k2 := xaAirOptHKindNorm(kind)
+	k2 := xaAirH2lNormKind(kind)
 	if alEqual(f, "fix") {
 		return (alEqual(k2, "fix") || alEqual(k2, "number"))
 	} else if (pairp(f) && alEqual(alHead(f), "tag")) {
@@ -2749,8 +2690,8 @@ func xaAirOptHFactsSatisfyP(flist any, kind any) any {
 // Tests whether two recognized AIR-H kinds are provably disjoint (handling union kinds and tag-5 subkinds)
 // so h.is can safely fold to false.
 func xaAirOptHKindDisjointP(kk any, kind any) any {
-	k1 := xaAirOptHKindNorm(kk)
-	k2 := xaAirOptHKindNorm(kind)
+	k1 := xaAirH2lNormKind(kk)
+	k2 := xaAirH2lNormKind(kind)
 	if ((!alTruthy(xaAirOptHKnownKindP(k1))) || (!alTruthy(xaAirOptHKnownKindP(k2)))) {
 		return nil
 	} else if alEqual(k1, k2) {
@@ -2784,7 +2725,7 @@ func xaAirOptHKindDisjointP(kk any, kind any) any {
 
 // Tests whether a single fact rules out a queried kind while keeping generic tag-5 heap objects conservative.
 func xaAirOptHFactDisjointP(f any, kind any) any {
-	k2 := xaAirOptHKindNorm(kind)
+	k2 := xaAirH2lNormKind(kind)
 	if alEqual(f, "fix") {
 		return xaAirOptHKindDisjointP("fix", k2)
 	} else if (pairp(f) && alEqual(alHead(f), "kind")) {
@@ -3148,16 +3089,6 @@ func xaAirPwfChainNext(s any, blocks any, blkidx any, preds any, irr any, uses a
 	}
 }
 
-// Map `h -> site` for all sites.
-// local
-func xaAirPwfHsiteMap(sites any, m any) any {
-	if (sites == nil) {
-		return m
-	} else {
-		return xaAirPwfHsiteMap(alTail(sites), alPut(m, nth(0, alHead(sites)), alHead(sites)))
-	}
-}
-
 // Build edge maps `(next-m . prev-m)` over `sites` keyed by site `h`.
 // local
 func xaAirPwfChainEdges(sites any, blocks any, blkidx any, preds any, irr any, uses any, hsite any, nm any, pm any) any {
@@ -3284,7 +3215,7 @@ func xaAirPwfCloneInsts(insts any, i any, n any, sub any, fl any, acc any) any {
 			fr := xaAirPwfFresh("pfc_", fl)
 			nw := alHead(fr)
 			ni := xaAirMkInst(
-				[]any{[]any{nw, xaAirVDstType(d0)}},
+				[]any{[]any{nw, xaAirVParamType(d0)}},
 				xaAirInstOp(ins),
 				nargs,
 				nfs,
@@ -3404,7 +3335,7 @@ func xaAirPwfFuseLoop(sites any, blocks any, blkidx any, preds any, irr any, use
 // Fuse straight-line chains of `>= 3` inline FBIP updates on one container into a single check-free fast block
 // (slow path falls through the untouched original chain, marked `"pwf-cold"`). Returns `fn` unchanged if none match.
 func xaAirPwfFuseChains(fn any, blocks any, nb any, blkidx any, preds any, irr any, uses any, sites any) any {
-	hsite := xaAirPwfHsiteMap(sites, map[any]any{})
+	hsite := xaObjX64SymMap(sites, map[any]any{})
 	ep := xaAirPwfChainEdges(sites, blocks, blkidx, preds, irr, uses, hsite, map[any]any{}, map[any]any{})
 	if (alLen(alHead(ep)) == 0) {
 		return fn
@@ -3715,7 +3646,6 @@ func xaAirSbbStrbufP(v any, valtbl any) any {
 	return xaAirSbbHasKindP(xaAirVValFacts(v, valtbl), "strbuf")
 }
 
-// local
 func xaAirSbbHasKindP(fs any, k any) any {
 	if (fs == nil) {
 		return nil
@@ -3819,18 +3749,6 @@ func xaAirSbbImmStrP(v any, valtbl any) any {
 	return xaAirOptLicmStrKindP(xaAirVValFacts(v, valtbl))
 }
 
-// True when instruction `ins` uses no variable in `forbid` (map `name -> t`).
-// local
-func xaAirSbbUsesNoneP(as any, forbid any) any {
-	if (as == nil) {
-		return true
-	} else if (alEq(xaAirVOpTag(alHead(as)), alSym("var")) && alHas(forbid, xaAirVOpArg1(alHead(as)))) {
-		return nil
-	} else {
-		return xaAirSbbUsesNoneP(alTail(as), forbid)
-	}
-}
-
 // Parse fast-store block `fblk` matching `cap`: pure prep insts (never reading `sb`, `cap`'s defs `{ln, cp, nx, ok}`,
 // or `extra-forb`) + `(l.storex T sb ln 1 19 val)` + `ln1 = (l.add ln W)` + `(l.store i64 sb 3 ln1)` + `(jump J sb [(i 1)])`.
 // local
@@ -3866,7 +3784,7 @@ func xaAirSbbMatchFast(fblk any, cap_2 any, blkidx any, valtbl any, extraForb an
 			alEqual(xaAirVOpArg1(nth(3, sxa)), 1) &&
 			alEq(xaAirVOpTag(nth(4, sxa)), alSym("imm-i")) &&
 			alEqual(xaAirVOpArg1(nth(4, sxa)), 19) &&
-			alTruthy(xaAirSbbUsesNoneP([]any{nth(5, sxa)}, forb)) &&
+			alTruthy(xaAirR2uNoEscBargs([]any{nth(5, sxa)}, forb)) &&
 			alEqual(alStr(xaAirInstOp(ad)), "l.add") &&
 			pairp(add) &&
 			(xaListLen(ada) == 2) &&
@@ -3951,7 +3869,7 @@ func xaAirSbbPureSliceP(insts []any, i int64, n int64, forbid any, valtbl any) a
 				return nil
 			}
 		}()
-		if (alTruthy(okOp) && alTruthy(xaAirSbbUsesNoneP(as, forbid))) {
+		if (alTruthy(okOp) && alTruthy(xaAirR2uNoEscBargs(as, forbid))) {
 			return xaAirSbbPureSliceP(insts, alWrap((i + 1)), n, forbid, valtbl)
 		} else {
 			return nil
@@ -4186,7 +4104,7 @@ func xaAirSbbCloneInsts(is any, pfx any, vm any, valtbl any, taken any, acc any)
 		onm := func() any { if alTruthy(hasD) { return xaAirVDstName(alHead(ds)) }; return nil }()
 		nnm := func() any { if alTruthy(hasD) { return xaAirOptLoopFreshBlk(alCat(pfx, onm), "_", 0, valtbl, taken) }; return nil }()
 		tk1 := func() any { if alTruthy(hasD) { return alPut(taken, nnm, true) }; return taken }()
-		nds := func() any { if alTruthy(hasD) { return []any{[]any{nnm, xaAirVDstType(alHead(ds))}} }; return ds }()
+		nds := func() any { if alTruthy(hasD) { return []any{[]any{nnm, xaAirVParamType(alHead(ds))}} }; return ds }()
 		nins := xaAirMkInst(
 			nds,
 			xaAirInstOp(ins),

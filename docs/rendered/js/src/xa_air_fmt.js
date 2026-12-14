@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 208 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 207 fns, 0 structs | 0 effectful]
 // effects: pmap=1
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -3376,7 +3376,6 @@ function xaAirR2uCloneAll(k, trip, lbids, hbid, blocks, hname, lsetN, defkeys, p
   }
 }
 
-// local
 function xaAirR2NoFrefsP(ks, frefs) {
   if ((ks === null)) {
     return true;
@@ -3713,7 +3712,7 @@ function xaAirR2mFwdInsts(insts, i, n, vt, ents, subM, acc, chg) {
               ? true
               : (
                 ((sz === 8n) || (sz === 16n))
-                  ? xaAirTypeEqP(xaAirVOpType(nth(4n, hit), vt), xaAirVDstType(head(ds)))
+                  ? xaAirTypeEqP(xaAirVOpType(nth(4n, hit), vt), xaAirVParamType(head(ds)))
                   : null
               )
           )
@@ -4406,7 +4405,7 @@ function xaAirR2rlApply(fn, spec, site, seq) {
   const idx = nth(1n, site);
   const cins = nth(2n, site);
   const cdst = head(xaAirInstDsts(cins));
-  const rty = xaAirVDstType(cdst);
+  const rty = xaAirVParamType(cdst);
   const cargs = tail(xaAirInstArgs(cins));
   const blk = al_vec_ref(blocks, bid);
   const iv = xaAirBlkInsts(blk);
@@ -4612,7 +4611,6 @@ function xaAirR2rlSubInsts(insts, sm) {
   return xaAirR2rlSubLoop(insts, 0n, al_len(insts), sm, null);
 }
 
-// local
 /** @param {readonly unknown[]} insts @param {bigint} i @param {bigint} n */
 function xaAirR2rlSubLoop(insts, i, n, sm, acc) {
   if ((i >= n)) {
@@ -4879,16 +4877,6 @@ function xaAirR2eqClone(bids, blocks, vren, bsetN, sfx, v, k, acc) {
   }
 }
 
-function xaAirR2eqNoTgtsP(ks, instTgts) {
-  if ((ks === null)) {
-    return true;
-  } else if (instTgts.has(head(ks))) {
-    return null;
-  } else {
-    return xaAirR2eqNoTgtsP(tail(ks), instTgts);
-  }
-}
-
 function xaAirOptR2SplitDomEqFn(fn) {
   const blocks = xaAirFnBlocks(fn);
   const nb = al_len(blocks);
@@ -4918,7 +4906,7 @@ function xaAirOptR2SplitDomEqFn(fn) {
       const rbids = nth(5n, hit);
       const db = xaAirR2eqDset(rbids, blocks, new Map(), new Map());
       if (((!(al_equal(al_str(xaAirVValType(v, vt)), "i64"))) ||
-        (!(al_truthy(xaAirR2eqNoTgtsP(mapKeys(tail(db)), instTgts)))) ||
+        (!(al_truthy(xaAirR2NoFrefsP(mapKeys(tail(db)), instTgts)))) ||
         (!(al_truthy(xaAirR2uFactsCleanP(fn, blocks, mapPut(head(db), v, true))))))) {
         return fn;
       } else {

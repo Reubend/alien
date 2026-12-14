@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 248 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 247 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_air_rt_s_form_p/2, xa_air_rt_s_name/1, xa_air_rt_s_binding/2, xa_air_rt_s_slice/2, xa_air_rt_s_mut_slice/2, xa_air_rt_s_params/4, xa_air_rt_s_zero/0, xa_air_rt_s_small_p/1, xa_air_rt_s_fact_add/4, xa_air_rt_s_fact_add_loop/6, xa_air_rt_s_fact_add_all/2, xa_air_rt_s_relax/3, xa_air_rt_s_dists_loop/3, xa_air_rt_s_dists/2, xa_air_rt_s_bound/3, xa_air_rt_s_direct_p/4, xa_air_rt_s_prove/4, xa_air_rt_s_rev/2, xa_air_rt_s_atoms/2, xa_air_rt_s_src_edges/3, xa_air_rt_s_feasible_p/1, xa_air_rt_s_split/5, xa_air_rt_s_elim_pair/3, xa_air_rt_s_elim_ins/3, xa_air_rt_s_digits_p/3, xa_air_rt_s_sar_of_len_p/2, xa_air_rt_s_sar_atoms_for/3, xa_air_rt_s_elim_one/2, xa_air_rt_s_elim_ones/2, xa_air_rt_s_elim_mmio_align/2, xa_air_rt_s_elim/2, xa_air_rt_s_elim_all/2, xa_air_rt_s_shift/4, xa_air_rt_s_max/2, xa_air_rt_s_join_dst/5, xa_air_rt_s_join_src/5, xa_air_rt_s_common/3, xa_air_rt_s_join/2, xa_air_rt_s_join_all/2, xa_air_rt_s_mentions_p/2, xa_air_rt_s_assigned/2, xa_air_rt_s_room_p/3, xa_air_rt_s_room_keys/5, xa_air_rt_s_syms/2, xa_air_rt_s_flow_syms/2, xa_air_rt_s_value_syms/2, xa_air_rt_s_rel_add/3, xa_air_rt_s_rel_any_p/2, xa_air_rt_s_rel_flow/4, xa_air_rt_s_rel_binds/3, xa_air_rt_s_rel_pass/3, xa_air_rt_s_rel_fix/2, xa_air_rt_s_relevant/2, xa_air_rt_s_slice_syms/2, xa_air_rt_s_rel_map/2, xa_air_rt_s_rel_p/2, xa_air_rt_s_small_lit/1, xa_air_rt_s_const_form/2, xa_air_rt_s_small_lit_env/2, xa_air_rt_s_sar_atom/2, xa_air_rt_s_lin_atom/2, xa_air_rt_s_lin_peel/3, xa_air_rt_s_lin_sum/4, xa_air_rt_s_lin/3, xa_air_rt_s_fact_lin/4, xa_air_rt_s_rel_lin/3, xa_air_rt_s_nonneg_p/2, xa_air_rt_s_cmp_facts/6, xa_air_rt_s_cmp_facts_lin/6, xa_air_rt_s_cond_facts/4, xa_air_rt_s_conj_facts/4, xa_air_rt_s_assign_if/4, xa_air_rt_s_upper/3, xa_air_rt_s_mask_upper/3, xa_air_rt_s_upper_atom/3, xa_air_rt_s_upper_merge/3, xa_air_rt_s_upper_loop/4, xa_air_rt_s_unsigned_upper/3, xa_air_rt_s_pow2_shift/1, xa_air_rt_s_scale_expr/2, xa_air_rt_s_sar_margin/4, xa_air_rt_s_sar_bounds_loop/7, xa_air_rt_s_sar_add_bounds/3, xa_air_rt_s_sar_bounds/3, xa_air_rt_s_disp_safe_p/3, xa_air_rt_s_scaled_inbounds_p/5, xa_air_rt_s_assign/4, xa_air_rt_s_assign_lin/3, xa_air_rt_s_check_mode/5, xa_air_rt_s_small_top_p/3, xa_air_rt_s_provable/3, xa_air_rt_s_cands_ys/6, xa_air_rt_s_loop_cands/4, xa_air_rt_s_brk_elim/4, xa_air_rt_s_expr/4, xa_air_rt_s_bool_args/5, xa_air_rt_s_expr_type/3, xa_air_rt_s_unop_p/1, xa_air_rt_s_binop_p/1, xa_air_rt_s_binop_target/1, xa_air_rt_s_shift_p/1, xa_air_rt_s_shift_expr/3, xa_air_rt_s_if_value/3, xa_air_rt_s_eq_root/8, xa_air_rt_s_split_base_off/5, xa_air_rt_s_mem_sym/1, xa_air_rt_s_vmax/1, xa_air_rt_s_val_atom_in_range_p/4, xa_air_rt_s_val_range_loop/3, xa_air_rt_s_val_in_range_p/5, xa_air_rt_s_emit_elided_load/7, xa_air_rt_s_emit_elided_store/9, xa_air_rt_s_add_mmio_align/4, xa_air_rt_s_mmio_aligned_p/4, xa_air_rt_s_read_span/2, xa_air_rt_s_after_access/6, xa_air_rt_s_after_read_loop/4, xa_air_rt_s_after_read/4, xa_air_rt_s_bindings/5, xa_air_rt_s_let_bindings/8, xa_air_rt_s_sym_names/2, xa_air_rt_s_stmts/6, xa_air_rt_s_scope/4, xa_air_rt_s_arm/4, xa_air_rt_s_while_fix/6, xa_air_rt_s_atomic_form/3, xa_air_rt_s_mmio_form/4, xa_air_rt_s_stmt/4, xa_air_rt_s_i64_lit_p/1, xa_air_rt_s_bl_atom_p/2, xa_air_rt_s_bl_term_p/2, xa_air_rt_s_bl_cond_loop/3, xa_air_rt_s_bl_cond_p/2, xa_air_rt_s_neg_cmp/1, xa_air_rt_s_bl_bits/4, xa_air_rt_s_bl_fold/3, xa_air_rt_s_bl_bits_args/5, xa_air_rt_s_bl_if/5, xa_air_rt_s_bl_ret_pair/2, xa_air_rt_s_proven_p/3, xa_air_rt_s_fold_and/3, xa_air_rt_s_fold_and_loop/4, xa_air_rt_s_guard_count/2, xa_air_rt_s_loop_lens/4, xa_air_rt_s_nonneg_lens/2, xa_air_rt_s_lens_test/1, xa_air_rt_s_inv_atom_p/2, xa_air_rt_s_inv_p/2, xa_air_rt_s_inv_term/4, xa_air_rt_s_inv_args/5, xa_air_rt_s_hoist_while/3, xa_air_rt_s_while/4, xa_air_rt_s_lookup_struct/2, xa_air_rt_s_lookup_field/3, xa_air_rt_s_field_width/1, xa_air_rt_s_align_up/2, xa_air_rt_s_parse_fields/5, xa_air_rt_s_parse_struct/2, xa_air_rt_s_pfx_p/2, xa_air_rt_s_mod_fn_name/1, xa_air_rt_s_param_kinds/3, xa_air_rt_s_call_args/6, xa_air_rt_s_parse_def_attrs/1, xa_air_rt_s_check_def_attrs/2, xa_air_rt_s_expand_call_leaf/4, xa_air_rt_s_io_op_p/1, xa_air_rt_s_push_inits/2, xa_air_rt_s_collect_deps/3, xa_air_rt_s_sync_callee_p/2, xa_air_rt_s_dag_dfs/3, xa_air_rt_s_push_visits/2, xa_air_rt_s_check_dag/3, xa_air_rt_s_scan_mod/6, xa_air_rt_s_expand_in/4, xa_air_rt_s_expand/1, xa_air_rt_s_expand_defs/5, xa_air_rt_s_expand_mod/1, xa_air_rt_s_fold_cond/3, xa_air_rt_s_fold_or_loop/4, xa_air_rt_s_emit_if_fused/4, xa_air_rt_s_has_continue_p/1, xa_air_rt_s_sym_eq_p/3, xa_air_rt_s_try_invert_versioned/6, xa_air_rt_s_emit_versioned/6, xa_air_rt_s_isa_expr_p/1, xa_air_rt_s_isa_stmt_p/1, xa_air_rt_s_isa_mv_p/1, xa_air_rt_s_expand_isa_expr/3, xa_air_rt_s_expand_isa_stmt/3, xa_air_rt_s_expand_let_mv/4]).
+-export([xa_air_rt_s_form_p/2, xa_air_rt_s_name/1, xa_air_rt_s_binding/2, xa_air_rt_s_slice/2, xa_air_rt_s_mut_slice/2, xa_air_rt_s_params/4, xa_air_rt_s_zero/0, xa_air_rt_s_small_p/1, xa_air_rt_s_fact_add/4, xa_air_rt_s_fact_add_loop/6, xa_air_rt_s_fact_add_all/2, xa_air_rt_s_relax/3, xa_air_rt_s_dists_loop/3, xa_air_rt_s_dists/2, xa_air_rt_s_bound/3, xa_air_rt_s_direct_p/4, xa_air_rt_s_prove/4, xa_air_rt_s_rev/2, xa_air_rt_s_atoms/2, xa_air_rt_s_src_edges/3, xa_air_rt_s_feasible_p/1, xa_air_rt_s_split/5, xa_air_rt_s_elim_pair/3, xa_air_rt_s_elim_ins/3, xa_air_rt_s_digits_p/3, xa_air_rt_s_sar_of_len_p/2, xa_air_rt_s_sar_atoms_for/3, xa_air_rt_s_elim_one/2, xa_air_rt_s_elim_ones/2, xa_air_rt_s_elim_mmio_align/2, xa_air_rt_s_elim/2, xa_air_rt_s_elim_all/2, xa_air_rt_s_shift/4, xa_air_rt_s_max/2, xa_air_rt_s_join_dst/5, xa_air_rt_s_join_src/5, xa_air_rt_s_common/3, xa_air_rt_s_join/2, xa_air_rt_s_join_all/2, xa_air_rt_s_mentions_p/2, xa_air_rt_s_assigned/2, xa_air_rt_s_room_p/3, xa_air_rt_s_room_keys/5, xa_air_rt_s_syms/2, xa_air_rt_s_flow_syms/2, xa_air_rt_s_value_syms/2, xa_air_rt_s_rel_add/3, xa_air_rt_s_rel_any_p/2, xa_air_rt_s_rel_flow/4, xa_air_rt_s_rel_binds/3, xa_air_rt_s_rel_pass/3, xa_air_rt_s_rel_fix/2, xa_air_rt_s_relevant/2, xa_air_rt_s_slice_syms/2, xa_air_rt_s_rel_map/2, xa_air_rt_s_rel_p/2, xa_air_rt_s_small_lit/1, xa_air_rt_s_const_form/2, xa_air_rt_s_small_lit_env/2, xa_air_rt_s_sar_atom/2, xa_air_rt_s_lin_atom/2, xa_air_rt_s_lin_peel/3, xa_air_rt_s_lin_sum/4, xa_air_rt_s_lin/3, xa_air_rt_s_fact_lin/4, xa_air_rt_s_rel_lin/3, xa_air_rt_s_nonneg_p/2, xa_air_rt_s_cmp_facts/6, xa_air_rt_s_cmp_facts_lin/6, xa_air_rt_s_cond_facts/4, xa_air_rt_s_conj_facts/4, xa_air_rt_s_assign_if/4, xa_air_rt_s_upper/3, xa_air_rt_s_mask_upper/3, xa_air_rt_s_upper_atom/3, xa_air_rt_s_upper_merge/3, xa_air_rt_s_upper_loop/4, xa_air_rt_s_unsigned_upper/3, xa_air_rt_s_pow2_shift/1, xa_air_rt_s_scale_expr/2, xa_air_rt_s_sar_margin/4, xa_air_rt_s_sar_bounds_loop/7, xa_air_rt_s_sar_add_bounds/3, xa_air_rt_s_sar_bounds/3, xa_air_rt_s_disp_safe_p/3, xa_air_rt_s_scaled_inbounds_p/5, xa_air_rt_s_assign/4, xa_air_rt_s_assign_lin/3, xa_air_rt_s_check_mode/5, xa_air_rt_s_small_top_p/3, xa_air_rt_s_provable/3, xa_air_rt_s_cands_ys/6, xa_air_rt_s_loop_cands/4, xa_air_rt_s_brk_elim/4, xa_air_rt_s_expr/4, xa_air_rt_s_bool_args/5, xa_air_rt_s_expr_type/3, xa_air_rt_s_unop_p/1, xa_air_rt_s_binop_p/1, xa_air_rt_s_binop_target/1, xa_air_rt_s_shift_p/1, xa_air_rt_s_shift_expr/3, xa_air_rt_s_if_value/3, xa_air_rt_s_eq_root/8, xa_air_rt_s_split_base_off/5, xa_air_rt_s_mem_sym/1, xa_air_rt_s_vmax/1, xa_air_rt_s_val_atom_in_range_p/4, xa_air_rt_s_val_range_loop/3, xa_air_rt_s_val_in_range_p/5, xa_air_rt_s_emit_elided_load/7, xa_air_rt_s_emit_elided_store/9, xa_air_rt_s_add_mmio_align/4, xa_air_rt_s_mmio_aligned_p/4, xa_air_rt_s_read_span/2, xa_air_rt_s_after_access/6, xa_air_rt_s_after_read_loop/4, xa_air_rt_s_after_read/4, xa_air_rt_s_bindings/5, xa_air_rt_s_let_bindings/8, xa_air_rt_s_sym_names/2, xa_air_rt_s_stmts/6, xa_air_rt_s_scope/4, xa_air_rt_s_arm/4, xa_air_rt_s_while_fix/6, xa_air_rt_s_atomic_form/3, xa_air_rt_s_mmio_form/4, xa_air_rt_s_stmt/4, xa_air_rt_s_i64_lit_p/1, xa_air_rt_s_bl_atom_p/2, xa_air_rt_s_bl_term_p/2, xa_air_rt_s_bl_cond_loop/3, xa_air_rt_s_bl_cond_p/2, xa_air_rt_s_neg_cmp/1, xa_air_rt_s_bl_bits/4, xa_air_rt_s_bl_fold/3, xa_air_rt_s_bl_bits_args/5, xa_air_rt_s_bl_if/5, xa_air_rt_s_bl_ret_pair/2, xa_air_rt_s_proven_p/3, xa_air_rt_s_fold_and/3, xa_air_rt_s_fold_and_loop/4, xa_air_rt_s_guard_count/2, xa_air_rt_s_loop_lens/4, xa_air_rt_s_nonneg_lens/2, xa_air_rt_s_lens_test/1, xa_air_rt_s_inv_atom_p/2, xa_air_rt_s_inv_p/2, xa_air_rt_s_inv_term/4, xa_air_rt_s_inv_args/5, xa_air_rt_s_hoist_while/3, xa_air_rt_s_split_last/2, xa_air_rt_s_while/4, xa_air_rt_s_lookup_struct/2, xa_air_rt_s_lookup_field/3, xa_air_rt_s_field_width/1, xa_air_rt_s_align_up/2, xa_air_rt_s_parse_fields/5, xa_air_rt_s_parse_struct/2, xa_air_rt_s_pfx_p/2, xa_air_rt_s_mod_fn_name/1, xa_air_rt_s_param_kinds/3, xa_air_rt_s_call_args/6, xa_air_rt_s_parse_def_attrs/1, xa_air_rt_s_check_def_attrs/2, xa_air_rt_s_expand_call_leaf/4, xa_air_rt_s_io_op_p/1, xa_air_rt_s_push_inits/2, xa_air_rt_s_collect_deps/3, xa_air_rt_s_sync_callee_p/2, xa_air_rt_s_dag_dfs/3, xa_air_rt_s_push_visits/2, xa_air_rt_s_check_dag/3, xa_air_rt_s_scan_mod/6, xa_air_rt_s_expand_in/4, xa_air_rt_s_expand/1, xa_air_rt_s_expand_defs/5, xa_air_rt_s_expand_mod/1, xa_air_rt_s_fold_cond/3, xa_air_rt_s_fold_or_loop/4, xa_air_rt_s_emit_if_fused/4, xa_air_rt_s_has_continue_p/1, xa_air_rt_s_sym_eq_p/3, xa_air_rt_s_try_invert_versioned/6, xa_air_rt_s_emit_versioned/6, xa_air_rt_s_isa_expr_p/1, xa_air_rt_s_isa_stmt_p/1, xa_air_rt_s_isa_mv_p/1, xa_air_rt_s_expand_isa_expr/3, xa_air_rt_s_expand_isa_stmt/3, xa_air_rt_s_expand_let_mv/4]).
 
 %% Returns true if form x is a proper list of exact length n.
 xa_air_rt_s_form_p(X, N) ->
@@ -1155,7 +1155,7 @@ xa_air_rt_s_upper_atom(E, Env, Fs) ->
     case (not (Span =:= nil orelse Span =:= [])) of
         true -> W = al_nth(3, Span),
         case (W < 8) of
-            true -> (xa_air_opt_pow2_val((8 * W), 1) - 1);
+            true -> (xa_air_h2l_pow2_val_loop((8 * W), 1) - 1);
             false -> nil
         end;
         false -> case (al_truthy(xa_air_rt_s_form_p(E, 3)) andalso (al_car(E) =:= shr)) of
@@ -1165,7 +1165,7 @@ xa_air_rt_s_upper_atom(E, Env, Fs) ->
                 false -> 0
             end,
             case (N > 0) of
-                true -> (xa_air_opt_pow2_val((64 - N), 1) - 1);
+                true -> (xa_air_h2l_pow2_val_loop((64 - N), 1) - 1);
                 false -> nil
             end;
             false -> xa_air_rt_s_mask_upper(E, Env, Fs)
@@ -1241,7 +1241,7 @@ xa_air_rt_s_upper_loop(Work, Vals, Env, Fs) ->
                     K_2 = al_nth(1, al_car(Work)),
                     Hi = case (A =:= nil orelse A =:= []) of
                         true -> nil;
-                        false -> (A * xa_air_opt_pow2_val(K_2, 1))
+                        false -> (A * xa_air_h2l_pow2_val_loop(K_2, 1))
                     end,
                     xa_air_rt_s_upper_loop(
                         Rest,
@@ -1320,7 +1320,7 @@ xa_air_rt_s_sar_margin(Fs, Lb, SarAtom, K) ->
                         true -> nil;
                         false ->
                             C = (0 - D),
-                            Stride = xa_air_opt_pow2_val(K, 1),
+                            Stride = xa_air_h2l_pow2_val_loop(K, 1),
                             M = (C * Stride),
                             case al_truthy(xa_air_rt_s_small_p(M)) of
                                 true -> M;
@@ -1810,7 +1810,7 @@ xa_air_rt_s_shift_expr(Op, A, B) ->
     end,
     case ((Op =:= shl) andalso is_number(A) andalso is_number(N)) of
         true ->
-            U = al_mod((al_mod((A * xa_air_opt_pow2_val(N, 1)), 18446744073709551616) + 18446744073709551616), 18446744073709551616),
+            U = al_mod((al_mod((A * xa_air_h2l_pow2_val_loop(N, 1)), 18446744073709551616) + 18446744073709551616), 18446744073709551616),
             xa_air_opt_i64_wrap(U);
         false -> [Op, A, N]
     end.
@@ -1941,7 +1941,7 @@ xa_air_rt_s_val_atom_in_range_p(E, Vmax, Env, Fs) ->
         true -> ((E >= 0) andalso (E =< Vmax));
         false -> case (not al_null(xa_air_rt_s_read_span(E, Env))) of
             true -> Rw = al_nth(3, xa_air_rt_s_read_span(E, Env)),
-            ((Rw < 8) andalso ((xa_air_opt_pow2_val((8 * Rw), 1) - 1) =< Vmax));
+            ((Rw < 8) andalso ((xa_air_h2l_pow2_val_loop((8 * Rw), 1) - 1) =< Vmax));
             false -> L = xa_air_rt_s_lin(E, Env, Fs),
             Hi = case al_truthy(xa_air_rt_s_nonneg_p(Fs, L)) of
                 true -> xa_air_rt_s_upper(E, Env, Fs);
@@ -1984,10 +1984,10 @@ xa_air_rt_s_val_range_loop(Stk, Env, Fuel) ->
                                 is_number(al_nth(2, E)) andalso
                                 (not is_float(al_nth(2, E)))) of
                                 true -> N = al_mod((al_mod(al_nth(2, E), 64) + 64), 64),
-                                case ((N > 0) andalso ((xa_air_opt_pow2_val((64 - N), 1) - 1) =< Vmax)) of
+                                case ((N > 0) andalso ((xa_air_h2l_pow2_val_loop((64 - N), 1) - 1) =< Vmax)) of
                                     true -> xa_air_rt_s_val_range_loop(Rest, Env, al_wrap((Fuel - 1)));
                                     false -> case ((N > 0) andalso (N =< 30)) of
-                                        true -> Hi = (((Vmax + 1) * xa_air_opt_pow2_val(N, 1)) - 1),
+                                        true -> Hi = (((Vmax + 1) * xa_air_h2l_pow2_val_loop(N, 1)) - 1),
                                         xa_air_rt_s_val_range_loop(
                                             al_cons([
                                                 al_nth(1, E),
@@ -3333,7 +3333,6 @@ xa_air_rt_s_hoist_and_invert(Stmt, SrcC, Env, Fs, Assigned, Depth) ->
     end.
 
 %% Splits non-empty list `xs` into `(prefix . last)` (tail-recursive for Stage-0).
-% local
 xa_air_rt_s_split_last(Xs, Acc) ->
     case al_null(al_cdr(Xs)) of
         true -> al_cons(lists:reverse(Acc), al_car(Xs));
@@ -3512,7 +3511,7 @@ xa_air_rt_s_subst_keep_n(Hd) ->
 % local
 % -spec xa_air_rt_s_push_form(any(), integer(), any()) -> any().
 xa_air_rt_s_push_form(Xs, Keep, Rest) ->
-    xa_air_rt_s_push_tagged_rev(lists:reverse(xa_air_rt_s_tag_form(Xs, Keep, nil)), Rest).
+    xa_obj_wasm_bs(lists:reverse(xa_air_rt_s_tag_form(Xs, Keep, nil)), Rest).
 
 %% Tags the first `keep` elements of `xs` as `'lit` (non-expression positions) and the rest as `'down` (expressions).
 % local
@@ -3529,14 +3528,6 @@ xa_air_rt_s_tag_form(Xs, Keep, Acc) ->
                     false -> down
                 end, al_car(Xs)), Acc)
             )
-    end.
-
-%% Pushes pre-tagged reversed worklist items onto `rest` (above their `'up` frame).
-% local
-xa_air_rt_s_push_tagged_rev(Rxs, Rest) ->
-    case (Rxs =:= nil orelse Rxs =:= []) of
-        true -> Rest;
-        false -> xa_air_rt_s_push_tagged_rev(al_cdr(Rxs), al_cons(al_car(Rxs), Rest))
     end.
 
 %% Pushes `let`/`let*` bindings `(name [ty] init)` so `name`/`ty` stay `'lit` and `init` substitutes as `'down`.
@@ -3572,7 +3563,7 @@ xa_air_rt_s_push_binds_rev(Rbs, Rest) ->
 %% Expression-position-only substitution of `v -> k` inside a statement list (skips quotes, binders, and name slots).
 % local
 xa_air_rt_s_subst_sym_stk(Stmts, V, K) ->
-    W0 = xa_air_rt_s_push_tagged_rev(
+    W0 = xa_obj_wasm_bs(
         lists:reverse(xa_air_rt_s_tag_form(Stmts, 0, nil)),
         [al_cons(up, xa_list_len(Stmts))]
     ),
@@ -3653,7 +3644,7 @@ xa_air_rt_s_gf2_terms(Acc, C, B, N, Out) ->
     case (B >= N) of
         true -> lists:reverse(Out);
         false ->
-            Mb = xa_air_rt_s_gf2_pow(xa_air_opt_pow2_val(B, 1), C, N),
+            Mb = xa_air_rt_s_gf2_pow(xa_air_h2l_pow2_val_loop(B, 1), C, N),
             Term = case (Mb == 0) of
                 true -> nil;
                 false -> ['bit-and', [sar, [shl, Acc, al_wrap((63 - B))], 63], Mb]

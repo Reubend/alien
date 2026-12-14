@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 141 fns, 0 structs | 5 effectful]
+# [Alien pure view (python) | 134 fns, 0 structs | 5 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -67,46 +67,11 @@ def xa_trace_fresh_params(params, idx, acc):
     else:
         return xa_trace_fresh_params(tail(params), (idx + 1), cons(string_to_symbol(("__xa_tr_p" + str(idx))), acc))
 
-# Build `((orig-param __xa_tr_pN) ...)` `let` bindings restoring user parameter names inside a traced wrapper body.
-def xa_trace_param_bnds(params, tparams, acc):
-    if (params is None):
-        return reverse(acc)
-    else:
-        return xa_trace_param_bnds(tail(params), tail(tparams), cons([head(params), head(tparams)], acc))
-
-# Reuse AIR's return-arity analysis on the uninstrumented functions. A
-# dynamic tail call reserves all result slots so its caller can still bind
-# any of the values, including the nils supplied for unavailable slots.
-def xa_trace_retcnt_defs(names, funs, declarations, acc):
-    if (names is None):
-        return acc
-    else:
-        name = head(names)
-        fn = xa_sb_get_val(name, funs)
-        body = nth(3, fn)
-        extern_p = al_bool((body is None))
-        params = xa_param_names_list(nth(2, fn), None)
-        scalar_p = al_equal(xa_sb_get_val(name, declarations), 1)
-        arity = (-1 if (al_truthy(extern_p) and (not al_truthy(scalar_p))) else 1)
-        item = [
-            name,
-            None,
-            arity,
-            0,
-            body,
-            None,
-            None,
-            None,
-            (extern_p if al_truthy(extern_p) else scalar_p),
-            params
-        ]
-        return xa_trace_retcnt_defs(tail(names), funs, declarations, cons(item, acc))
-
 # Run AIR's return-arity fixed-point analysis across the module so `--trace` wrappers preserve multi-value returns.
 def xa_trace_retcounts(mod):
     funs = xa_cmod_xcmfuns(mod)
     declarations = xa_nth_safe(5, xa_cmod_cflags(mod))
-    defs = xa_trace_retcnt_defs((None if (funs is None) else map_keys(funs)), funs, declarations, None)
+    defs = xa_contract_retcnt_defs((None if (funs is None) else map_keys(funs)), funs, declarations, None)
     seed = xa_air_l_fnsigs_to_retmap_defs(defs, {})
     return xa_air_l_retcnt_fp_loop(defs, seed, al_wrap((xa_list_len(defs) + 2)))
 
@@ -473,7 +438,7 @@ def xa_trace_retcnt(name, params, body, mod):
     else:
         cached = xa_nth_safe(4, xa_cmod_cflags(mod))
         counts = (xa_trace_retcounts(mod) if (cached is None) else cached)
-        return xa_air_l_retcnt_capacity(xa_air_l_infer_fn_retcnt(body, xa_param_names_list(params, None), counts))
+        return xa_air_l_retcnt_capacity(xa_air_l_infer_fn_retcnt(body, xa_be_leaf_sp_ty_list(params, None), counts))
 
 # Generate synthetic `__xa_tr_rN` local variable names to capture all return lanes of a traced function.
 def xa_trace_result_names(n, idx, acc):
@@ -484,7 +449,7 @@ def xa_trace_result_names(n, idx, acc):
 
 # Rewrite a function body into a `--trace` wrapper that times execution and logs JSON `TRACE {...}` to stderr while preserving MV returns.
 def xa_wrap_trace_body(fname, params, tparams, body, retcnt):
-    pbnds = xa_trace_param_bnds(params, tparams, None)
+    pbnds = xa_air_l_ap_binds(params, tparams, None)
     body_expr = ((None if (body is None) else (head(body) if (tail(body) is None) else cons(sym("let"), cons(None, body)))) if (pbnds is None) else ([sym("let"), pbnds, None] if (body is None) else cons(sym("let"), cons(pbnds, body))))
     efn = xa_json_esc_str(fname)
     results = xa_trace_result_names(retcnt, 0, None)
@@ -707,7 +672,7 @@ def xa_init_preintern_qvec(elems, slot, maxs, w, mod):
 
 # Pre-intern a quoted list spine (tail first, then elements right-to-left) matching `xa-init-build-qlist-spine` exactly.
 def xa_init_preintern_qlist(qv, slot, maxs, w, mod):
-    sp = xa_qpair_split(qv, None)
+    sp = xa_be_a64_q_list_split(qv, None)
     revs = head(sp)
     tail_2 = tail(sp)
     slot1 = al_wrap((slot + 1))
@@ -845,7 +810,7 @@ def xa_init_emit_qlist_cons_buf(revs, toff, slot1, qenv, acc):
 
 # Emit a quoted list spine into rax as pre-normalized numeric IR without `xa-cmod` or `xa-fnctx` allocations.
 def xa_init_emit_qlist_buf(qv, slot, qenv, acc):
-    sp = xa_qpair_split(qv, None)
+    sp = xa_be_a64_q_list_split(qv, None)
     revs = head(sp)
     tail_2 = tail(sp)
     toff = xa_slot_off(slot)
@@ -956,13 +921,6 @@ def xa_init_split_wquos(wquos, remk, target, cur, curw, acc):
         else:
             return xa_init_split_wquos(tail(wquos), remk, target, cons(ent, cur), nw, acc)
 
-# Build a vector of parallel quote-worker tasks from partitioned quote chunks.
-def xa_init_mk_qtasks(chunks, slot, o2p, qenv, acc):
-    if (chunks is None):
-        return xa_air_list_to_vec(reverse(acc))
-    else:
-        return xa_init_mk_qtasks(tail(chunks), slot, o2p, qenv, cons([head(chunks), slot, o2p, qenv], acc))
-
 # Append packed quote chunks onto streaming assembler state `sst` in exact order without unpacking into cons cells.
 def xa_init_merge_qchunks(res_vec, idx, n, vbase, pos, gtbl, acc):
     if (idx >= n):
@@ -988,6 +946,13 @@ def xa_init_stream_seq_quotes(quos, slot, qenv, vbase, sst):
         ir = reverse(cons([17, qlbl, 0], a1))
         nsst = xa_stream_add_fn_ir_norm(ir, head(sst), vbase, nth(1, sst), nth(2, sst))
         return xa_init_stream_seq_quotes(tail(quos), slot, qenv, vbase, nsst)
+
+# Build a vector of parallel worker tasks from partitioned chunks and three shared context args.
+def xa_init_mk_qtasks(chunks, slot, o2p, qenv, acc):
+    if (chunks is None):
+        return xa_air_list_to_vec(reverse(acc))
+    else:
+        return xa_init_mk_qtasks(tail(chunks), slot, o2p, qenv, cons([head(chunks), slot, o2p, qenv], acc))
 
 # Compile pre-interned weighted quotes in parallel chunks when total weight justifies thread-pool dispatch, else sequentially.
 def xa_init_stream_par_quotes(wquos, rquos, totw, slot, o2p, mod, vbase, sst):
@@ -1102,16 +1067,6 @@ def xa_init_build_qvec_heap_loop(elems, i, voff, ctx, mod):
 def xa_init_build_qvec0_in(ctx, mod):
     return cons(ctx, xa_emit(mod, mov_ri(7, 0), mov_ri(6, 0), call("rt_b_vec")))
 
-# Iteratively split a quoted list spine into reversed elements and final tail, stopping before embedded `__xa_vec_lit`/`__xa_map_lit`.
-def xa_qpair_split(xs, acc):
-    if (pairp(xs) is None):
-        return cons(acc, xs)
-    elif (symbolp(head(xs)) and
-        (al_equal(str(head(xs)), "__xa_vec_lit") or al_equal(str(head(xs)), "__xa_map_lit"))):
-        return cons(acc, xs)
-    else:
-        return xa_qpair_split(tail(xs), cons(head(xs), acc))
-
 # Build a quoted list spine right-to-left from reversed elements using `rt_b_cons` against a spilled tail slot.
 def xa_init_qlist_cons_loop(revs, stail, ctx, mod):
     if (revs is None):
@@ -1131,7 +1086,7 @@ def xa_init_qlist_cons_loop(revs, stail, ctx, mod):
 
 # Emit iterative startup code constructing a quoted proper or dotted list without deep recursion.
 def xa_init_build_qlist_spine(qv, ctx, mod):
-    sp = xa_qpair_split(qv, None)
+    sp = xa_be_a64_q_list_split(qv, None)
     revs = head(sp)
     tail_2 = tail(sp)
     saved = xa_fnctx_xfcslot(ctx)
@@ -1277,13 +1232,6 @@ def xa_emit_data_fnclos(names, mod, acc):
         __th_3 = xa_rt_data_bclo(clbl, flbl, arity, __th_2)
         return xa_emit_data_fnclos(tail(names), mod, __th_3)
 
-# Convert a list of exported function names into an AVL string set for O(log n) filtering.
-def xa_build_name_set(names, tbl):
-    if (names is None):
-        return tbl
-    else:
-        return xa_build_name_set(tail(names), xa_sb_put(head(names), True, tbl))
-
 # Filter the module's function order down to names present in the explicit `(export ...)` set.
 def xa_filter_export_names(names, eset, acc):
     if (names is None):
@@ -1301,7 +1249,7 @@ def xa_filter_export_names(names, eset, acc):
 def xa_export_names_for(mod):
     exps = xa_cmod_xcmexports(mod)
     names = (
-        xa_filter_export_names(xa_cmod_xcmfunord(mod), xa_build_name_set(exps, None), None)
+        xa_filter_export_names(xa_cmod_xcmfunord(mod), xa_air_l_rcc_name_set(exps, None), None)
         if (al_bool((exps is None)) is None)
         else xa_shake_collect_pub(xa_cmod_xcmfunord(mod), xa_cmod_xcmlocals(mod), None)
     )
@@ -1309,16 +1257,7 @@ def xa_export_names_for(mod):
     if (tgx is None):
         return names
     else:
-        return xa_tgx_drop_names(names, xa_tgx_union(tgx, None), None)
-
-# True when exported function `nm` declares a unique (`!`) parameter in the module's uniqueness table `utbl`.
-def xa_export_uniq_p(nm, utbl):
-    uhit = xa_uq_utbl_get(nm, utbl)
-    return (
-        (xa_uq_any_nonnull_p(head(tail(uhit))) if (not (tail(uhit) is None)) else None)
-        if (not (uhit is None))
-        else None
-    )
+        return xa_tgx_drop_names(names, xa_str_list_to_avl(tgx, None), None)
 
 # Drop imported-module functions (qualified `mod/name`) that take unique parameters: they are library kit
 # internals (for example `crypto_mlkem_ntt/ntt-at`) that other modules call, never host entry points, so the
@@ -1328,7 +1267,7 @@ def xa_host_export_filter(names, utbl, acc):
         return reverse(acc)
     else:
         nm = head(names)
-        if ((xa_mod_last_slash(nm, 0, -1) >= 0) and al_truthy(xa_export_uniq_p(nm, utbl))):
+        if ((xa_mod_last_slash(nm, 0, -1) >= 0) and al_truthy(xa_uq_fn_has_uparam_p(nm, utbl))):
             return xa_host_export_filter(tail(names), utbl, acc)
         else:
             return xa_host_export_filter(tail(names), utbl, cons(nm, acc))
@@ -1513,13 +1452,6 @@ def xa_air_pool_qwords_find(words, bucket):
     else:
         return xa_air_pool_qwords_find(words, tail(bucket))
 
-# Move one already-validated literal run onto the reversed output.
-def xa_air_pool_qwords_copy(xs, end, acc):
-    if al_eq(xs, end):
-        return acc
-    else:
-        return xa_air_pool_qwords_copy(tail(xs), end, cons(head(xs), acc))
-
 # Pool large backend-generated numeric constants, leaving addresses, strings, boxed data and mutable globals alone.
 # Both native backends emit an align8/xb*_dr_ label/qword run for an address of an immutable raw data literal.
 def xa_air_pool_raw_data_loop(xs, table, aliases, acc):
@@ -1544,11 +1476,11 @@ def xa_air_pool_raw_data_loop(xs, table, aliases, acc):
                 bucket = table.get(key)
                 canon = xa_air_pool_qwords_find(words, bucket)
                 if (canon is None):
-                    return xa_air_pool_raw_data_loop(rest, map_put(table, key, cons(cons(words, nm), bucket)), aliases, xa_air_pool_qwords_copy(body, rest, acc1))
+                    return xa_air_pool_raw_data_loop(rest, map_put(table, key, cons(cons(words, nm), bucket)), aliases, xa_x64_compact_tc_prefix(body, rest, acc1))
                 else:
                     return xa_air_pool_raw_data_loop(rest, table, map_put(aliases, canon, cons(lab, aliases.get(canon))), cons(f, acc))
             else:
-                return xa_air_pool_raw_data_loop(rest, table, aliases, xa_air_pool_qwords_copy(body, rest, acc1))
+                return xa_air_pool_raw_data_loop(rest, table, aliases, xa_x64_compact_tc_prefix(body, rest, acc1))
         else:
             return xa_air_pool_raw_data_loop(tail(xs), table, aliases, cons(f, acc))
 
@@ -1832,13 +1764,6 @@ def xa_peephole_for_mod(insts, mod):
         return xa_peephole_o2(insts)
     else:
         return xa_peephole(insts)
-
-# Split a list into its first `k` elements and remaining tail for parallel chunk partitioning.
-def xa_take_drop(xs, k, acc):
-    if ((k <= 0) or (xs is None)):
-        return cons(reverse(acc), xs)
-    else:
-        return xa_take_drop(tail(xs), (k - 1), cons(head(xs), acc))
 
 # Fast-clear the module's code buffer (`car`) without rebuilding the outer `cmod` tuple during parallel chunk compilation.
 def xa_par_reset_code(mod):

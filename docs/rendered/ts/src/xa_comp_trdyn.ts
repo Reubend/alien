@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 176 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 175 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -123,7 +123,7 @@ export function xaTrdynSpecParse(spec: unknown): unknown {
   if ((symbolp(spec) && (!(spec === null)))) {
     return [stringDowncase(al_str(spec)), null, null];
   } else if ((pairp(spec) &&
-    al_truthy(xaProperListP(spec)) &&
+    al_truthy(xaAsmProperListP(spec)) &&
     symbolp(head(spec)) &&
     (!(head(spec) === null)))) {
     return xaTrdynSpecArgs(tail(spec), stringDowncase(al_str(head(spec))), null, null);
@@ -173,7 +173,7 @@ export function xaTrdynSpecArgs(xs: unknown, tlow: unknown, effs: unknown, binds
     return [tlow, reverse(effs), reverse(binds)];
   } else if (al_truthy(xaTrmpEqConP(head(xs)))) {
     const c = head(xs);
-    if ((al_truthy(xaProperListP(c)) &&
+    if ((al_truthy(xaAsmProperListP(c)) &&
       al_equal(xaListLen(c), 3n) &&
       pairp(nth(1n, c)) &&
       (tail(nth(1n, c)) === null) &&
@@ -232,9 +232,9 @@ export function xaTrdynSortBinds(bs: unknown, acc: unknown): unknown {
 /** Inserts one binding into a name-sorted list. */
 export function xaTrdynInsBind(b: unknown, xs: unknown, acc: unknown): unknown {
   if ((xs === null)) {
-    return xaTrRevOnto(acc, [b]);
+    return xaObjWasmBs(acc, [b]);
   } else if (al_truthy(xaTrefStrLt(head(b), head(head(xs))))) {
-    return xaTrRevOnto(acc, cons(b, xs));
+    return xaObjWasmBs(acc, cons(b, xs));
   } else {
     return xaTrdynInsBind(b, tail(xs), cons(head(xs), acc));
   }
@@ -279,7 +279,7 @@ export function xaTrdynRenderAll(sets: unknown, acc: unknown): unknown {
   if ((sets === null)) {
     return reverse(acc);
   } else {
-    return xaTrdynRenderAll(tail(sets), cons(xaTrefRender(head(sets)), acc));
+    return xaTrdynRenderAll(tail(sets), cons(xaTrStubCaps(head(sets)), acc));
   }
 }
 
@@ -299,7 +299,7 @@ export function xaTrdynOrderLoop(stk: unknown, ctx: unknown, seen: unknown, acc:
     return xaTrdynOrderLoop(tail(stk), ctx, seen, acc, (n + 1n));
   } else {
     const trec = xaTrmpTrec(head(stk), ctx);
-    return xaTrdynOrderLoop(xaAppendFast(reverse(xaTrmpSmapNames(xaTrmpTrecSmaps(trec), null)), tail(stk)), ctx, xaAvlPut(head(stk), true, seen), xaTrdynPushMs(head(stk), ((trec === null) ? null : nth(2n, trec)), acc), (n + 1n));
+    return xaTrdynOrderLoop(xaAppendFast(reverse(xaTrBinderSyms(xaTrmpTrecSmaps(trec), null)), tail(stk)), ctx, xaAvlPut(head(stk), true, seen), xaTrdynPushMs(head(stk), ((trec === null) ? null : nth(2n, trec)), acc), (n + 1n));
   }
 }
 
@@ -434,7 +434,10 @@ export function xaTrdynMethodWhy(r: unknown, tp: unknown, binds: unknown, tlow: 
     (symbolp(p0) && (al_bool((!(p0 === null))) && al_equal(stringDowncase(al_str(p0)), tp)))
   ) === null)) {
     return ("method " + (nth(1n, r) + " does not take Self as its first parameter"));
-  } else if (al_truthy(xaTrdynMentionsP([xaTrdynBindTys(xaTrefPtys(tail(ps), null), binds, tp, null), xaTrdynBindTy(nth(3n, r), binds, tp)], tp))) {
+  } else if (al_truthy(xaTrdynMentionsP([
+    xaTrdynBindTys(xaTrmpPairTys(tail(ps), null), binds, tp, null),
+    xaTrdynBindTy(nth(3n, r), binds, tp)
+  ], tp))) {
     return ("method " + (nth(1n, r) + " mentions Self outside its receiver"));
   } else {
     return null;
@@ -497,7 +500,7 @@ export function xaTrdynUnboundAssoc(order: unknown, binds: unknown, ctx: unknown
     const tlow = head(head(order));
     const r = tail(head(order));
     const tp = head(xaTrmpTrecTps(xaTrmpTrec(tlow, ctx)));
-    const hit = xaTrdynProjIn([xaTrefPtys(nth(2n, r), null), nth(3n, r)], tp, xaTrmpTrecAssocs(xaTrmpTrec(tlow, ctx)), binds);
+    const hit = xaTrdynProjIn([xaTrmpPairTys(nth(2n, r), null), nth(3n, r)], tp, xaTrmpTrecAssocs(xaTrmpTrec(tlow, ctx)), binds);
     if (al_truthy(hit)) {
       return cons(hit, nth(1n, r));
     } else {
@@ -574,7 +577,7 @@ export function xaTrdynTagMode(xs: unknown, mode: unknown, acc: unknown): unknow
 
 /** Prepends `(el . mode)` for every element of proper list `xs` (or car/cdr for dotted pair) onto `rem`. */
 export function xaTrdynPushMode(xs: unknown, mode: unknown, rem: unknown): unknown {
-  if (al_truthy(xaProperListP(xs))) {
+  if (al_truthy(xaAsmProperListP(xs))) {
     return xaAppendFast(xaTrdynTagMode(xs, mode, null), rem);
   } else {
     return cons(cons(head(xs), mode), cons(cons(tail(xs), mode), rem));
@@ -715,7 +718,7 @@ export function xaTrdynColRecItems(its: unknown, rem: unknown): unknown {
   } else {
     const it = head(its);
     const r1 = (
-      (!(pairp(it) && al_truthy(xaProperListP(it))))
+      (!(pairp(it) && al_truthy(xaAsmProperListP(it))))
         ? rem
         : (() => {
           const n = xaListLen(it);
@@ -852,7 +855,9 @@ export function xaTrdynCollectM(stk: unknown, acc: unknown, ctx: unknown): unkno
     } else if (al_eq(mode, sym("pat"))) {
       if ((al_truthy(xaTrdynHeadP(x, "quote")) || al_truthy(xaTrdynHeadP(x, "__xa_vec_lit")))) {
         return xaTrdynCollectM(rem, acc, ctx);
-      } else if ((al_truthy(xaTrdynHeadP(x, ":")) && al_truthy(xaProperListP(x)) && al_equal(xaListLen(x), 3n))) {
+      } else if ((al_truthy(xaTrdynHeadP(x, ":")) &&
+        al_truthy(xaAsmProperListP(x)) &&
+        al_equal(xaListLen(x), 3n))) {
         return xaTrdynCollectM(cons(cons(nth(1n, x), sym("pat")), cons(cons(nth(2n, x), sym("ty")), rem)), acc, ctx);
       } else if (al_truthy(xaTrdynHeadP(x, "record"))) {
         return xaTrdynCollectM(xaTrdynColRecItems(tail(x), rem), acc, ctx);
@@ -945,7 +950,7 @@ export function xaTrdynQqHoles(x: unknown, rest: unknown): unknown {
  * `(f x dyn (g))` names no dyn type); a dotted tail is pushed as one item.
  */
 export function xaTrdynPushElems(x: unknown, rest: unknown): unknown {
-  if (al_truthy(xaProperListP(x))) {
+  if (al_truthy(xaAsmProperListP(x))) {
     return xaAppendFast(x, rest);
   } else {
     return cons(head(x), cons(tail(x), rest));
@@ -1105,9 +1110,9 @@ export function xaTrdynFieldTypes(order: unknown, selft: unknown, binds: unknown
 export function xaTrdynMethodFty(ent: unknown, selft: unknown, binds: unknown, ctx: unknown, sigma: unknown): unknown {
   const r = tail(ent);
   const tp = head(xaTrmpTrecTps(xaTrmpTrec(head(ent), ctx)));
-  const ps = xaTrefSubst(xaTrdynBindTys(xaTrefPtys(tail(nth(2n, r)), null), binds, tp, null), sigma);
+  const ps = xaTrefSubst(xaTrdynBindTys(xaTrmpPairTys(tail(nth(2n, r)), null), binds, tp, null), sigma);
   const ret = xaTrefSubst(xaTrdynBindTy(nth(3n, r), binds, tp), sigma);
-  return [sym("fn"), cons(selft, ps), ret, xaTrefRender(xaTrefNorm(nth(4n, r), sigma))];
+  return [sym("fn"), cons(selft, ps), ret, xaTrStubCaps(xaTrefNorm(nth(4n, r), sigma))];
 }
 
 /** Rewrites `(dyn spec)` to its nominal type inside a pure type expression. */
@@ -1253,7 +1258,9 @@ export function xaTrdynRwPat(p: unknown, ctx: unknown): unknown {
     return p;
   } else if ((al_truthy(xaTrdynHeadP(p, "quote")) || al_truthy(xaTrdynHeadP(p, "__xa_vec_lit")))) {
     return p;
-  } else if ((al_truthy(xaTrdynHeadP(p, ":")) && al_truthy(xaProperListP(p)) && al_equal(xaListLen(p), 3n))) {
+  } else if ((al_truthy(xaTrdynHeadP(p, ":")) &&
+    al_truthy(xaAsmProperListP(p)) &&
+    al_equal(xaListLen(p), 3n))) {
     return [head(p), xaTrdynRwPat1(nth(1n, p), ctx), xaTrdynRwTy1(nth(2n, p), ctx)];
   } else if (al_truthy(xaTrdynHeadP(p, "record"))) {
     return cons(head(p), xaTrdynRwRecItems(tail(p), ctx, null));
@@ -1283,7 +1290,7 @@ export function xaTrdynRwRecItems(its: unknown, ctx: unknown, acc: unknown): unk
   } else {
     const it = head(its);
     const nit = (
-      (!(pairp(it) && al_truthy(xaProperListP(it))))
+      (!(pairp(it) && al_truthy(xaAsmProperListP(it))))
         ? it
         : (() => {
           const n = xaListLen(it);
@@ -1822,7 +1829,7 @@ export function xaTrdynChkPackEffs(teps: unknown, vars: unknown, eff: unknown, r
     if (al_truthy(xaTrefVarOkP(var_, e, r))) {
       return xaTrdynChkPackEffs(tail(teps), (pairp(vars) ? tail(vars) : null), (pairp(eff) ? tail(eff) : null), (pairp(req) ? tail(req) : null), tdisp, cshow, spec);
     } else {
-      throw new Error(xaTrefCatAll(
+      throw new Error(xaFfiJoinStrs(
   [
     "Type error: pack-dyn: impl ",
     tdisp,
@@ -1857,7 +1864,7 @@ export function xaTrdynChkPackBinds(binds: unknown, tlow: unknown, c: unknown, t
     if ((al_truthy(hit) && al_equal(xaTrTyKey(tail(hit)), xaTrTyKey(want)))) {
       return xaTrdynChkPackBinds(tail(binds), tlow, c, tdisp, cshow, spec, ctx);
     } else {
-      throw new Error(xaTrefCatAll(
+      throw new Error(xaFfiJoinStrs(
   [
     "Type error: pack-dyn: impl ",
     tdisp,
@@ -2045,7 +2052,7 @@ export function xaTrdynErasableP(c: unknown, binds: unknown, tlow: unknown, tps:
               ? (
                 pairp(c)
                   ? (
-                    al_truthy(xaProperListP(c))
+                    al_truthy(xaAsmProperListP(c))
                       ? (
                         al_truthy(xaTrTyOpenP(c, tps))
                           ? (
@@ -2121,7 +2128,7 @@ export function xaTrdynMarkP(x: unknown): unknown {
 
 /** The checker's view of a marked receiver: each `__xat_any` argument read as gradual `any` (identity otherwise). */
 export function xaTrdynUnmark(c: unknown): unknown {
-  if ((pairp(c) && al_truthy(xaProperListP(c)) && al_truthy(xaTrdynSomeMarkP(tail(c))))) {
+  if ((pairp(c) && al_truthy(xaAsmProperListP(c)) && al_truthy(xaTrdynSomeMarkP(tail(c))))) {
     return cons(head(c), xaTrdynUnmarks(tail(c), null));
   } else {
     return c;
@@ -2156,7 +2163,7 @@ export function xaTrdynUnmarks(xs: unknown, acc: unknown): unknown {
 export function xaTrdynDispTy(dty: unknown, tlow: unknown, tps: unknown, ctx: unknown): unknown {
   const pr = (
     (pairp(dty) &&
-      al_truthy(xaProperListP(dty)) &&
+      al_truthy(xaAsmProperListP(dty)) &&
       (xaTrAbsP(tps) === null) &&
       al_truthy(xaTrTyOpenP(dty, tps)) &&
       (!(xaTrTyHead(dty) === null)))
@@ -2755,21 +2762,13 @@ export function xaTrdynEqChk(argVals: unknown, state: unknown, res: unknown): un
 }
 
 /**
- * Tests whether an escaping function is a dyn thunk (Section 4.5): taken only by a pack, effect-tracked through
- * the dyn type, so it needs no `!dyn`; an effectful one still sets the module's escape flag.
- */
-export function xaTrdynThunkFnP(nm: unknown): unknown {
-  return (stringp(nm) && (al_bool((al_len(nm) > 10n)) && al_equal(al_sub(nm, 0n, 10n), "__xat_dyn_")));
-}
-
-/**
  * Escaping functions minus the dyn thunks: a pack does not inherit its thunks' effects (each dyn call is
  * charged them through the dyn type instead).
  */
 export function xaTrdynDropThunks(xs: unknown, acc: unknown): unknown {
   if ((xs === null)) {
     return reverse(acc);
-  } else if (al_truthy(xaTrdynThunkFnP(head(xs)))) {
+  } else if (al_truthy(xaAirVDynThunkP(head(xs)))) {
     return xaTrdynDropThunks(tail(xs), acc);
   } else {
     return xaTrdynDropThunks(tail(xs), cons(head(xs), acc));
@@ -2780,7 +2779,7 @@ export function xaTrdynDropThunks(xs: unknown, acc: unknown): unknown {
 export function xaTrdynKeepThunks(xs: unknown, acc: unknown): unknown {
   if ((xs === null)) {
     return reverse(acc);
-  } else if (al_truthy(xaTrdynThunkFnP(head(xs)))) {
+  } else if (al_truthy(xaAirVDynThunkP(head(xs)))) {
     return xaTrdynKeepThunks(tail(xs), cons(head(xs), acc));
   } else {
     return xaTrdynKeepThunks(tail(xs), acc);
@@ -2912,7 +2911,7 @@ export function xaTrdynCanonArgs(xs: unknown, acc: unknown): unknown {
         if ((n === null)) {
           return sym("!pure");
         } else {
-          return xaTrefRender(n);
+          return xaTrStubCaps(n);
         }
       })(),
       acc

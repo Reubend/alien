@@ -30,12 +30,6 @@
                     (xa-fncap-init-cands (cdr names) fncaps funs info globs stypes acc)
                     (xa-fncap-init-cands (cdr names) fncaps funs info globs stypes (xa-sb-put fn (cons t pidxs) acc))))))))))))
 
-;; Pushes a list of expressions tagged with `(sh . all-lex)` onto the call-site verification stack.
-(def xa-fncap-s-push (exprs sh all-lex stk)
-  (if (null exprs)
-    stk
-    (xa-fncap-s-push (cdr exprs) sh all-lex (cons (list (car exprs) sh all-lex) stk))))
-
 ;; Pushes `let` RHS expressions onto the call-site verification stack.
 (def xa-fncap-s-push-let-rhss (bnds sh all-lex stk)
   (if (null bnds)
@@ -54,7 +48,7 @@
            (s1 (if (and (pairp b) (pairp (cdr b)))
                  (cons (list (nth 1 b) sh all-lex) stk)
                  stk))
-           (bns (xa-o2-let-bnd-names (list b) nil))
+           (bns (xa-cap-let-names (list b) nil))
            (nsh (xa-sym-set-add-list bns sh))
            (nlex (xa-sym-set-add-list bns all-lex)))
       (xa-fncap-s-push-letstar (cdr bnds) nsh nlex s1))))
@@ -64,16 +58,8 @@
   (if (null cls)
     stk
     (let* ((cl (car cls))
-           (s1 (if (pairp cl) (xa-fncap-s-push cl sh all-lex stk) stk)))
+           (s1 (if (pairp cl) (xa-pure-push-items cl sh all-lex stk) stk)))
       (xa-fncap-s-push-cond (cdr cls) sh all-lex s1))))
-
-;; Pushes `case` arm bodies onto the call-site verification stack.
-(def xa-fncap-s-push-case (cls sh all-lex stk)
-  (if (null cls)
-    stk
-    (let* ((cl (car cls))
-           (s1 (if (pairp cl) (xa-fncap-s-push (cdr cl) sh all-lex stk) stk)))
-      (xa-fncap-s-push-case (cdr cls) sh all-lex s1))))
 
 ;; Tests whether one argument passed to a candidate pure HO function is statically pure and indirection-free (a function
 ;; with effect-typed callback parameters never is: the candidate calls it with unchecked arguments).
@@ -135,7 +121,7 @@
          (let ((hd (car expr))
                (args (cdr expr)))
            (if (null (symbolp hd))
-             (xa-fncap-verify-sites-loop (xa-fncap-s-push expr sh all-lex rem) cur-fn cur-pmap funs info globs fncaps stypes cands)
+             (xa-fncap-verify-sites-loop (xa-pure-push-items expr sh all-lex rem) cur-fn cur-pmap funs info globs fncaps stypes cands)
              (case hd
                (quote (xa-fncap-verify-sites-loop rem cur-fn cur-pmap funs info globs fncaps stypes cands))
                (let
@@ -143,24 +129,24 @@
                   (xa-fncap-verify-sites-loop rem cur-fn cur-pmap funs info globs fncaps stypes cands)
                   (let* ((bnds (car args))
                          (s1 (xa-fncap-s-push-let-rhss bnds sh all-lex rem))
-                         (bns (xa-o2-let-bnd-names bnds nil))
+                         (bns (xa-cap-let-names bnds nil))
                          (nsh (xa-sym-set-add-list bns sh))
                          (nlex (xa-sym-set-add-list bns all-lex)))
-                    (xa-fncap-verify-sites-loop (xa-fncap-s-push (cdr args) nsh nlex s1) cur-fn cur-pmap funs info globs fncaps stypes cands))))
+                    (xa-fncap-verify-sites-loop (xa-pure-push-items (cdr args) nsh nlex s1) cur-fn cur-pmap funs info globs fncaps stypes cands))))
                (let*
                 (if (or (null (pairp args)) (null (pairp (cdr args))))
                   (xa-fncap-verify-sites-loop rem cur-fn cur-pmap funs info globs fncaps stypes cands)
                   (let* ((lr (xa-fncap-s-push-letstar (car args) sh all-lex rem))
                          (nsh (car (car lr)))
                          (nlex (cdr (car lr))))
-                    (xa-fncap-verify-sites-loop (xa-fncap-s-push (cdr args) nsh nlex (cdr lr)) cur-fn cur-pmap funs info globs fncaps stypes cands))))
+                    (xa-fncap-verify-sites-loop (xa-pure-push-items (cdr args) nsh nlex (cdr lr)) cur-fn cur-pmap funs info globs fncaps stypes cands))))
                ((mv-let bind)
                 (if (or (null (pairp args)) (null (pairp (cdr args))) (null (pairp (cdr (cdr args)))))
                   (xa-fncap-verify-sites-loop rem cur-fn cur-pmap funs info globs fncaps stypes cands)
                   (let* ((pns (xa-pure-param-names (car args) nil))
                          (nsh (xa-sym-set-add-list pns sh))
                          (nlex (xa-sym-set-add-list pns all-lex))
-                         (s1 (cons (list (nth 1 args) sh all-lex) (xa-fncap-s-push (cdr (cdr args)) nsh nlex rem))))
+                         (s1 (cons (list (nth 1 args) sh all-lex) (xa-pure-push-items (cdr (cdr args)) nsh nlex rem))))
                     (xa-fncap-verify-sites-loop s1 cur-fn cur-pmap funs info globs fncaps stypes cands))))
                (lambda
                 (if (null (pairp args))
@@ -169,15 +155,15 @@
                          (pns (nth 1 lh))
                          (nsh (xa-sym-set-add-list pns sh))
                          (nlex (xa-sym-set-add-list pns all-lex)))
-                    (xa-fncap-verify-sites-loop (xa-fncap-s-push (nth 4 lh) nsh nlex rem) cur-fn cur-pmap funs info globs fncaps stypes cands))))
+                    (xa-fncap-verify-sites-loop (xa-pure-push-items (nth 4 lh) nsh nlex rem) cur-fn cur-pmap funs info globs fncaps stypes cands))))
                (cond
                 (xa-fncap-verify-sites-loop (xa-fncap-s-push-cond args sh all-lex rem) cur-fn cur-pmap funs info globs fncaps stypes cands))
                (case
                 (if (null (pairp args))
                   (xa-fncap-verify-sites-loop rem cur-fn cur-pmap funs info globs fncaps stypes cands)
-                  (xa-fncap-verify-sites-loop (cons (list (car args) sh all-lex) (xa-fncap-s-push-case (cdr args) sh all-lex rem)) cur-fn cur-pmap funs info globs fncaps stypes cands)))
+                  (xa-fncap-verify-sites-loop (cons (list (car args) sh all-lex) (xa-o2-bce-push-case (cdr args) sh all-lex rem)) cur-fn cur-pmap funs info globs fncaps stypes cands)))
                ((if and or progn catch-return return-val values with-arena)
-                (xa-fncap-verify-sites-loop (xa-fncap-s-push args sh all-lex rem) cur-fn cur-pmap funs info globs fncaps stypes cands))
+                (xa-fncap-verify-sites-loop (xa-pure-push-items args sh all-lex rem) cur-fn cur-pmap funs info globs fncaps stypes cands))
                (else
                 (let ((hn (str hd)))
                   (cond
@@ -187,7 +173,7 @@
                      (let ((s1 (if (pairp (cdr args)) (cons (list (nth 1 args) sh all-lex) rem) rem)))
                        (xa-fncap-verify-sites-loop s1 cur-fn cur-pmap funs info globs fncaps stypes cands)))
                     ((equal hn "__xa_while")
-                     (xa-fncap-verify-sites-loop (xa-fncap-s-push args sh all-lex rem) cur-fn cur-pmap funs info globs fncaps stypes cands))
+                     (xa-fncap-verify-sites-loop (xa-pure-push-items args sh all-lex rem) cur-fn cur-pmap funs info globs fncaps stypes cands))
                     ((and (null (xa-sb-has-p hn all-lex)) (not (null (xa-sb-get-val hn cands))))
                      (let* ((ce (xa-sb-get-val hn cands))
                             (frec (xa-sb-get-val hn funs))
@@ -195,9 +181,9 @@
                                   (fx= (xa-list-len args) (nth 1 frec))
                                   (xa-fncap-cand-args-ok-p (cdr ce) args sh all-lex cur-fn cur-pmap hn funs info globs fncaps stypes)))
                             (cands1 (if ok cands (xa-sb-put hn nil cands))))
-                       (xa-fncap-verify-sites-loop (xa-fncap-s-push args sh all-lex rem) cur-fn cur-pmap funs info globs fncaps stypes cands1)))
+                       (xa-fncap-verify-sites-loop (xa-pure-push-items args sh all-lex rem) cur-fn cur-pmap funs info globs fncaps stypes cands1)))
                     (t
-                     (xa-fncap-verify-sites-loop (xa-fncap-s-push args sh all-lex rem) cur-fn cur-pmap funs info globs fncaps stypes cands)))))))))))))
+                     (xa-fncap-verify-sites-loop (xa-pure-push-items args sh all-lex rem) cur-fn cur-pmap funs info globs fncaps stypes cands)))))))))))))
 
 ;; Runs call-site and escape verification for candidate pure HO functions across all module function bodies.
 (def xa-fncap-verify-all-fns (names funs info globs fncaps stypes cands)
@@ -210,7 +196,7 @@
         (let* ((pnames (xa-pure-param-names (nth 2 frec) nil))
                (pmap (xa-fncap-param-idx-map pnames 0 nil))
                (plex (xa-sym-set-add-list pnames nil))
-               (cands1 (xa-fncap-verify-sites-loop (xa-fncap-s-push (nth 3 frec) nil plex nil) fn pmap funs info globs fncaps stypes cands)))
+               (cands1 (xa-fncap-verify-sites-loop (xa-pure-push-items (nth 3 frec) nil plex nil) fn pmap funs info globs fncaps stypes cands)))
           (xa-fncap-verify-all-fns (cdr names) funs info globs fncaps stypes cands1))))))
 
 ;; Computes verified pure-HO candidates for whole-program `has-ee` builds (functions whose only dynamic calls
@@ -219,7 +205,7 @@
   (->> nil
     (xa-fncap-init-cands names fncaps funs info globs stypes)
     (xa-fncap-verify-all-fns names funs info globs fncaps stypes)
-    (xa-fncap-verify-sites-loop (xa-fncap-s-push xcmtops nil nil nil)
+    (xa-fncap-verify-sites-loop (xa-pure-push-items xcmtops nil nil nil)
       nil
       nil
       funs
@@ -1754,9 +1740,9 @@
 
 ;; Fixed-parameter count a `(lambda ...)` literal declares before `&rest`, or `-1` when it is not variadic.
 (def xa-rstl-lam-ridx (e)
-  (if (and (pairp e) (xa-proper-list-p e) (symbolp (car e))
+  (if (and (pairp e) (xa-asm-proper-list-p e) (symbolp (car e))
         (equal (string-downcase (str (car e))) "lambda")
-        (pairp (cdr e)) (xa-proper-list-p (nth 1 e)))
+        (pairp (cdr e)) (xa-asm-proper-list-p (nth 1 e)))
     (xa-rest-marker-idx (nth 1 e) 0)
     -1))
 
@@ -1785,13 +1771,13 @@
   (cond
     ((null e) t)
     ((null (pairp e)) nil)
-    ((null (xa-proper-list-p e)) nil)
+    ((null (xa-asm-proper-list-p e)) nil)
     ((null (symbolp (car e))) nil)
     (t
      (let ((hn (string-downcase (str (car e)))))
        (cond
          ((equal hn "__xa_b_list") t)
-         ((equal hn "quote") (and (pairp (cdr e)) (xa-proper-list-p (nth 1 e))))
+         ((equal hn "quote") (and (pairp (cdr e)) (xa-asm-proper-list-p (nth 1 e))))
          ((equal hn "list") (null (xa-rstl-get "list" rmap)))
          (t nil))))))
 
@@ -1979,7 +1965,7 @@
 ;; Unwraps the `__xa_uniq` tag the macro rewriter puts around a typed `let`/`let*` initializer, returning
 ;; the initializer it wraps or `nil` when the expression is not such a wrapper.
 (def xa-rstl-uniq-inner (e)
-  (if (and (pairp e) (xa-proper-list-p e) (symbolp (car e))
+  (if (and (pairp e) (xa-asm-proper-list-p e) (symbolp (car e))
         (equal (str (car e)) "__xa_uniq")
         (equal (xa-list-len e) 4))
     (nth 2 e)
@@ -2069,7 +2055,7 @@
        (xa-rstl-escape-err)
        (xa-rstl-cont e kstk)))
     ((null (pairp e)) (xa-rstl-cont e kstk))
-    ((null (xa-proper-list-p e)) (xa-rstl-cont e kstk))
+    ((null (xa-asm-proper-list-p e)) (xa-rstl-cont e kstk))
     ((>= (xa-rstl-lam-ridx (car e)) 0)
      (xa-rstl-callee (car e) rmap
        (cons (list 8 (cdr e) rmap (xa-rstl-lam-ridx (car e)) nil (car e)) kstk)))
@@ -2229,16 +2215,9 @@
 (def xa-rstl-has-rest-case (cls stk)
   (cond
     ((null (pairp cls)) (if (eq cls '&rest) t (xa-rstl-has-rest-loop stk)))
-    ((pairp (car cls)) (xa-rstl-has-rest-case (cdr cls) (xa-rstl-push-forms (cdr (car cls)) stk)))
+    ((pairp (car cls)) (xa-rstl-has-rest-case (cdr cls) (xa-tgx-push-elems (cdr (car cls)) stk)))
     ((eq (car cls) '&rest) t)
     (t (xa-rstl-has-rest-case (cdr cls) stk))))
-
-;; Pushes every form of a body list (and a dotted tail atom) onto the `xa-rstl-has-rest-loop` stack.
-(def xa-rstl-push-forms (xs stk)
-  (cond
-    ((pairp xs) (xa-rstl-push-forms (cdr xs) (cons (car xs) stk)))
-    ((null xs) stk)
-    (t (cons xs stk))))
 
 ;; Walks one list spine for `xa-rstl-has-rest-loop`: an atom element or dotted tail is tested on the spot and
 ;; every nested list is pushed for the outer loop.
@@ -2409,7 +2388,7 @@
 (def xa-tr-bimpl-cons (xs acc)
   (if (or (null (pairp xs)) (xa-tref-where-kw-p (car xs)))
     (reverse acc)
-    (let ((e (if (and (pairp (car xs)) (xa-proper-list-p (car xs))) (xa-tr-lows (car xs) nil) nil)))
+    (let ((e (if (and (pairp (car xs)) (xa-asm-proper-list-p (car xs))) (xa-tr-lows (car xs) nil) nil)))
       (xa-tr-bimpl-cons (cdr xs) (if (>= (xa-list-len e) 2) (cons e acc) acc)))))
 
 ;; Validates the optional constraint slot of a seeded `__xa_impl_meta` record, mirroring
@@ -2418,7 +2397,7 @@
   (cond
     ((null cs) t)
     ((null (pairp cs)) nil)
-    ((and (pairp (car cs)) (xa-proper-list-p (car cs)) (>= (xa-list-len (car cs)) 2)
-       (xa-tr-valid-supers-p (car cs)))
+    ((and (pairp (car cs)) (xa-asm-proper-list-p (car cs)) (>= (xa-list-len (car cs)) 2)
+       (xa-tr-valid-effs-p (car cs)))
      (xa-tr-valid-impl-cons-p (cdr cs)))
     (t nil)))

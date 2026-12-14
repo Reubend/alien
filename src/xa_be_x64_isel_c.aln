@@ -28,13 +28,6 @@
     ((xa-be-x64-wide-ty-p (car ts)) t)
     (t (xa-be-x64-wide-tys-p (cdr ts)))))
 
-;; Whether any (name type) destination has a 256-bit vector type.
-(def xa-be-x64-wide-dsts-p (ds)
-  (cond
-    ((not (pairp ds)) nil)
-    ((xa-be-x64-wide-ty-p (xa-air-v-dst-type (car ds))) t)
-    (t (xa-be-x64-wide-dsts-p (cdr ds)))))
-
 ;; Whether an AIR-L instruction op transfers values through the call ABI (arguments in registers or gs:[512..]).
 (def xa-be-x64-call-op-p (opstr)
   (or (equal opstr "call") (equal opstr "call.u") (equal opstr "call.rt") (equal opstr "call.clo")
@@ -75,7 +68,7 @@
     (let* ((ins (xa-air-v-inst-at insts i))
            (opstr (str (xa-air-inst-op ins))))
       (if (and (xa-be-x64-call-op-p opstr)
-               (or (xa-be-x64-wide-dsts-p (xa-air-inst-dsts ins)) (xa-be-x64-wide-ops-p (xa-air-inst-args ins) valtbl)))
+               (or (xa-be-x64-wide-params-p (xa-air-inst-dsts ins)) (xa-be-x64-wide-ops-p (xa-air-inst-args ins) valtbl)))
         (cat "a " (cat opstr " argument or result"))
         (xa-be-x64-wide-abi-insts insts (fx+ i 1) n valtbl)))))
 
@@ -87,7 +80,7 @@
          (mty
            (cond
              (has-ty (str (xa-air-v-op-arg1 (car args))))
-             ((pairp dsts) (str (xa-air-v-dst-type (car dsts))))
+             ((pairp dsts) (str (xa-air-v-param-type (car dsts))))
              (t "i64"))))
     (not (or (equal mty "b1") (equal mty "i8") (equal mty "i16") (equal mty "i32") (equal mty "f32")))))
 
@@ -151,7 +144,7 @@
          (valtbl (xa-air-fn-valtbl air-fn))
          (has-d0 (pairp dsts))
          (d0 (if has-d0 (car dsts) nil))
-         (d0-ty (if has-d0 (xa-air-v-dst-type d0) "val"))
+         (d0-ty (if has-d0 (xa-air-v-param-type d0) "val"))
          (d0-xloc (if has-d0 (xa-be-x64-vreg-loc (xa-air-v-dst-name d0) loc-map vmap fr) nil)))
     (cond
       ((fx= c0 99) (xa-be-x64-lower-inst-op-c ins ipos air-fn ctx st opstr c0 c2 args dsts data-map loc-map vmap fr valtbl has-d0 d0 d0-ty d0-xloc))

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 158 fns, 0 structs | 17 effectful]
+// [Alien pure view (cpp) | 153 fns, 0 structs | 17 effectful]
 
 #include <any>
 #include <cstddef>
@@ -523,7 +523,6 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
 [[nodiscard]] AlVal xa_mod_decl_owner_p(auto f, auto owners);
 [[nodiscard]] AlVal xa_mod_nocache_marker();
 [[nodiscard]] AlVal xa_expand_program_pm(auto forms0, auto ifm);
-[[nodiscard]] AlVal xa_xme_raw_elems(auto x, auto i, auto acc);
 [[nodiscard]] AlVal xa_xme_alias_scan(auto stk, auto seen, auto i, auto aliases);
 [[nodiscard]] AlVal xa_xme_restore_aliases(auto forms, auto aliases);
 [[nodiscard]] AlVal xa_xme_restore_loop(auto stk, auto vals, auto i, auto pending, auto saved);
@@ -539,7 +538,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
     return xa_mod_own_trait_methods(
       al_tail(body),
       [&]() -> AlVal {
-        if (al_equal(xa_mpm_head(al_head(body)), "trait")) {
+        if (al_equal(xa_mpat_hn(al_head(body)), "trait")) {
           return xa_mpm_put_syms(
             xa_mod_spec_heads(xa_list_tail_safe(al_head(body), int64_t{2}), nullptr, nullptr),
             acc
@@ -675,7 +674,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
     return al_cons(stk, bnd);
   } else {
     const auto it = al_head(fs);
-    const auto n = al_if((al_is_pair(it) && al_truthy(xa_proper_list_p(it))), [&]() { return xa_list_len(it); }, [&]() { return int64_t{0}; });
+    const auto n = al_if((al_is_pair(it) && al_truthy(xa_asm_proper_list_p(it))), [&]() { return xa_list_len(it); }, [&]() { return int64_t{0}; });
     if (al_equal(n, int64_t{1})) {
       const auto ks = xa_rec_kw_name(al_head(it));
       if (al_is_null(ks)) {
@@ -727,7 +726,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
         const auto pr = xa_mod_pat_rec_fields(al_tail(p), rem, bnd);
         return xa_mod_pat_bind_loop(al_head(pr), al_tail(pr));
       } else {
-        return xa_mod_pat_bind_loop(xa_mod_push_any(al_tail(p), rem), bnd);
+        return xa_mod_pat_bind_loop(xa_ffi_push_any(al_tail(p), rem), bnd);
       }
     } else {
       return xa_mod_pat_bind_loop(rem, bnd);
@@ -844,14 +843,14 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
     const auto x = al_head(it);
     const auto bnd = al_tail(it);
     const auto rem = al_tail(stk);
-    const auto hn = al_if(al_is_pair(x), [&]() { return xa_mpm_head(x); }, [&]() { return ""; });
+    const auto hn = al_if(al_is_pair(x), [&]() { return xa_mpat_hn(x); }, [&]() { return ""; });
     if (al_is_null(al_is_pair(x))) {
       return xa_mod_uses_loop(rem, acc);
     } else if (al_truthy(xa_str_in(hn, "quote", "__xa_vec_lit"))) {
       return xa_mod_uses_loop(rem, acc);
     } else if (al_equal(hn, "quasiquote")) {
       return xa_mod_uses_loop(
-        xa_mod_uses_push(
+        xa_nt_gref_push_pol(
           xa_chk_push_qq_unq_raw(
             al_list(al_cons(xa_list_nth_safe(x, int64_t{1}), int64_t{0})),
             nullptr
@@ -865,10 +864,10 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
       return xa_mod_uses_loop(xa_mod_uses_let(x, hn, bnd, rem), acc);
     } else if (al_truthy(xa_str_in(hn, "lambda", "bind", "mv-let"))) {
       return xa_mod_uses_loop(
-        xa_mod_uses_push(
+        xa_nt_gref_push_pol(
           xa_list_tail_safe(x, (al_equal(hn, "lambda") ? int64_t{2} : int64_t{3})),
           xa_mod_uses_pat_names(al_list(xa_list_nth_safe(x, int64_t{1})), bnd),
-          al_if(al_equal(hn, "lambda"), [&]() { return rem; }, [&]() { return xa_mod_uses_push(al_list(xa_list_nth_safe(x, int64_t{2})), bnd, rem); })
+          al_if(al_equal(hn, "lambda"), [&]() { return rem; }, [&]() { return xa_nt_gref_push_pol(al_list(xa_list_nth_safe(x, int64_t{2})), bnd, rem); })
         ),
         acc
       );
@@ -915,7 +914,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
       const auto nm = al_if((al_is_sym(h) && (!al_is_null(h))), [&]() { return al_string_downcase(al_str(h)); }, [&]() { return nullptr; });
       const auto acc2 = al_if((al_is_null(nm) || (!(al_is_null(xa_sb_has_p(nm, bnd))))), [&]() { return acc; }, [&]() { return xa_avl_put(nm, true, acc); });
       return xa_mod_uses_loop(
-        xa_mod_uses_push(
+        xa_nt_gref_push_pol(
           al_if(al_is_pair(h), [&]() { return x; }, [&]() { return xa_list_tail_safe(x, int64_t{1}); }),
           bnd,
           rem
@@ -935,7 +934,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
     bs,
     al_equal(hn, "let*"),
     bnd,
-    xa_mod_uses_push(xa_list_tail_safe(x, int64_t{2}), nb, rem)
+    xa_nt_gref_push_pol(xa_list_tail_safe(x, int64_t{2}), nb, rem)
   );
 }
 
@@ -948,7 +947,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
       al_tail(bs),
       seq,
       al_if(al_truthy(seq), [&]() { return xa_mod_uses_bind_one(xa_mod_uses_bind_name(al_head(bs)), bnd); }, [&]() { return bnd; }),
-      xa_mod_uses_push(xa_list_tail_safe(al_head(bs), int64_t{1}), bnd, stk)
+      xa_nt_gref_push_pol(xa_list_tail_safe(al_head(bs), int64_t{1}), bnd, stk)
     );
   }
 }
@@ -974,7 +973,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
     return xa_mod_uses_cond_clauses(
       al_tail(cs),
       bnd,
-      al_if(al_is_pair(al_head(cs)), [&]() { return xa_mod_uses_push(al_head(cs), bnd, stk); }, [&]() { return stk; })
+      al_if(al_is_pair(al_head(cs)), [&]() { return xa_nt_gref_push_pol(al_head(cs), bnd, stk); }, [&]() { return stk; })
     );
   }
 }
@@ -1009,32 +1008,11 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
   return ((al_len(s) > int64_t{1}) && al_equal(al_sub(s, int64_t{0}, int64_t{1}), "!"));
 }
 
-/// Adds the lowercase parameter names of a definition header's parameter list to `bnd`.
-[[nodiscard]] AlVal xa_mod_uses_param_names(auto ps, auto bnd) {
-  if (al_is_null(al_is_pair(ps))) {
-    return bnd;
-  } else {
-    return xa_mod_uses_param_names(
-      al_tail(ps),
-      [&]() -> AlVal {
-        const auto p = al_head(ps);
-        if (al_is_sym(p) && (!al_is_null(p))) {
-          return xa_avl_put(al_string_downcase(al_str(p)), true, bnd);
-        } else if (al_is_pair(p) && al_is_sym(al_head(p)) && (!al_is_null(al_head(p)))) {
-          return xa_avl_put(al_string_downcase(al_str(al_head(p))), true, bnd);
-        } else {
-          return bnd;
-        }
-      }()
-    );
-  }
-}
-
 /// Call heads of one module-body form: a definition's body under its parameter names, an impl block's methods, or a
 /// top-level expression. A `defmacro` body is walked raw (every symbol of a template can become a call head), and
 /// declarations and `import` / `export` clauses name nothing the body calls.
 [[nodiscard]] AlVal xa_mod_form_uses(auto f, auto acc) {
-  const auto hn = xa_mpm_head(f);
+  const auto hn = xa_mpat_hn(f);
   if (al_truthy(xa_str_in(hn, "import", "export", "type"))) {
     return acc;
   } else if (al_truthy(xa_str_in(hn, "struct", "defstruct"))) {
@@ -1052,9 +1030,9 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
   } else if (al_equal(hn, "defmacro") && al_is_pair(al_tail(f))) {
     return xa_mpm_sym_set_loop(al_list(xa_list_tail_safe(f, int64_t{2})), acc);
   } else if (al_truthy(xa_str_in(hn, "def", "def-", "defun", "defun-local")) && al_is_pair(al_tail(f))) {
-    const auto bnd = xa_mod_uses_param_names(xa_list_nth_safe(f, int64_t{2}), nullptr);
+    const auto bnd = xa_mod_pimpl_tp_set(xa_list_nth_safe(f, int64_t{2}), nullptr);
     return xa_mod_uses_loop(
-      xa_mod_uses_push(
+      xa_nt_gref_push_pol(
         xa_mod_def_body(xa_list_tail_safe(f, int64_t{3})),
         bnd,
         xa_mod_uses_specs(xa_list_nth_safe(f, int64_t{2}), bnd, nullptr)
@@ -1076,7 +1054,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
     return xa_mod_uses_specs(
       al_tail(ps),
       bnd,
-      al_if(al_is_pair(al_head(ps)), [&]() { return xa_mod_uses_push(xa_list_tail_safe(al_head(ps), int64_t{2}), bnd, stk); }, [&]() { return stk; })
+      al_if(al_is_pair(al_head(ps)), [&]() { return xa_nt_gref_push_pol(xa_list_tail_safe(al_head(ps), int64_t{2}), bnd, stk); }, [&]() { return stk; })
     );
   }
 }
@@ -1176,7 +1154,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
   } else {
     const auto f = al_head(body);
     const auto tname = [&]() -> AlVal {
-      if (al_equal(xa_mpm_head(f), "import") &&
+      if (al_equal(xa_mpat_hn(f), "import") &&
         al_is_pair(al_tail(f)) &&
         al_is_sym(al_nth(int64_t{1}, f))) {
         return al_string_downcase(al_str(al_nth(int64_t{1}, f)));
@@ -1215,7 +1193,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
   } else {
     const auto f = al_head(forms);
     const auto mname = [&]() -> AlVal {
-      if (al_equal(xa_mpm_head(f), "module") &&
+      if (al_equal(xa_mpat_hn(f), "module") &&
         al_is_pair(al_tail(f)) &&
         al_is_sym(al_nth(int64_t{1}, f))) {
         return al_string_downcase(al_str(al_nth(int64_t{1}, f)));
@@ -1315,7 +1293,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
   if (al_is_null(al_is_pair(forms))) {
     return al_reverse(acc);
   } else {
-    const auto hn = xa_mpm_head(al_head(forms));
+    const auto hn = xa_mpat_hn(al_head(forms));
     return xa_mod_trait_forms(
       al_tail(forms),
       al_if(al_truthy(xa_str_in(hn, "trait", "__xa_trait_meta", "__xa_trait_meta2")), [&]() { return al_cons(al_head(forms), acc); }, [&]() { return acc; })
@@ -1387,7 +1365,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
 [[nodiscard]] AlVal xa_mod_has_privmeta_p(auto forms) {
   if (al_is_null(al_is_pair(forms))) {
     return nullptr;
-  } else if (al_equal(xa_mpm_head(al_head(forms)), "__xa_mod_priv_meta")) {
+  } else if (al_equal(xa_mpat_hn(al_head(forms)), "__xa_mod_priv_meta")) {
     return true;
   } else {
     return xa_mod_has_privmeta_p(al_tail(forms));
@@ -1415,7 +1393,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
     return al_list(xa_xme_restore_aliases(al_reverse(acc), aliases), pm, mods);
   } else {
     const auto f = al_head(forms);
-    if (al_equal(xa_mpm_head(f), "__xa_mod_priv_meta")) {
+    if (al_equal(xa_mpat_hn(f), "__xa_mod_priv_meta")) {
       const auto a = xa_list_nth_safe(f, int64_t{2});
       const auto m = xa_list_nth_safe(f, int64_t{3});
       const auto nmods = al_if((al_is_pair(m) && al_eq(al_head(m), al_sym("quote"))), [&]() { return xa_append_fast(mods, xa_xao_read_pre_mods(xa_list_nth_safe(m, int64_t{1}), nullptr)); }, [&]() { return mods; });
@@ -1436,7 +1414,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
 /// are ignored, and a hand-written record can only make more names private, never fewer.
 [[nodiscard]] AlVal xa_mod_priv_from_src(auto x, auto pm) {
   return xa_mod_priv_put_alist(
-    al_if((al_equal(xa_mpm_head(x), "quote") && al_is_pair(al_tail(x))), [&]() { return xa_list_nth_safe(x, int64_t{1}); }, [&]() { return x; }),
+    al_if((al_equal(xa_mpat_hn(x), "quote") && al_is_pair(al_tail(x))), [&]() { return xa_list_nth_safe(x, int64_t{1}); }, [&]() { return x; }),
     pm
   );
 }
@@ -1462,7 +1440,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
 
 /// Leading `(module ...)` forms of `forms` and the forms after them: `(mods . rest)`.
 [[nodiscard]] AlVal xa_mpp_split(auto forms, auto acc) {
-  if (al_is_pair(forms) && al_equal(xa_mpm_head(al_head(forms)), "module")) {
+  if (al_is_pair(forms) && al_equal(xa_mpat_hn(al_head(forms)), "module")) {
     return xa_mpp_split(al_tail(forms), al_cons(al_head(forms), acc));
   } else {
     return al_cons(al_reverse(acc), forms);
@@ -1473,7 +1451,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
 [[nodiscard]] AlVal xa_mpp_no_mods_p(auto forms) {
   if (al_is_null(al_is_pair(forms))) {
     return true;
-  } else if (al_equal(xa_mpm_head(al_head(forms)), "module")) {
+  } else if (al_equal(xa_mpat_hn(al_head(forms)), "module")) {
     return nullptr;
   } else {
     return xa_mpp_no_mods_p(al_tail(forms));
@@ -1505,7 +1483,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
     return xa_mpp_hdrs(
       al_tail(hdrs),
       mset,
-      al_cons(al_if(al_equal(xa_mpm_head(f), "export"), [&]() { return al_cons(al_head(f), xa_mpp_drop_syms(al_tail(f), mset, nullptr)); }, [&]() { return f; }), acc)
+      al_cons(al_if(al_equal(xa_mpat_hn(f), "export"), [&]() { return al_cons(al_head(f), xa_mpp_drop_syms(al_tail(f), mset, nullptr)); }, [&]() { return f; }), acc)
     );
   }
 }
@@ -1806,7 +1784,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
 
 /// Whether one form declares a `struct`, `data`, `trait` or `impl` owned by a module of `owners`.
 [[nodiscard]] AlVal xa_mod_decl_owner_p(auto f, auto owners) {
-  const auto hn = xa_mpm_head(f);
+  const auto hn = xa_mpat_hn(f);
   const auto hdr = al_if(al_truthy(xa_str_in(hn, "struct", "defstruct", "data", "trait", "impl")), [&]() { return xa_list_nth_safe(f, int64_t{1}); }, [&]() { return nullptr; });
   const auto nm0 = al_if(al_is_pair(hdr), [&]() { return al_head(hdr); }, [&]() { return hdr; });
   const auto nm = al_if((al_is_sym(nm0) && (!al_is_null(nm0))), [&]() { return al_string_downcase(al_str(nm0)); }, [&]() { return nullptr; });
@@ -1871,7 +1849,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
   } else {
     const auto f0 = al_head(forms);
     const auto f = [&]() -> AlVal {
-      if (al_equal(xa_mpm_head(f0), "__xa_mod_top") &&
+      if (al_equal(xa_mpat_hn(f0), "__xa_mod_top") &&
         al_is_pair(al_tail(f0)) &&
         al_is_pair(al_tail(al_tail(f0)))) {
         return al_nth(int64_t{2}, f0);
@@ -1879,7 +1857,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
         return f0;
       }
     }();
-    const auto hdr = al_if((al_equal(xa_mpm_head(f), "trait") && al_is_pair(al_tail(f))), [&]() { return al_nth(int64_t{1}, f); }, [&]() { return nullptr; });
+    const auto hdr = al_if((al_equal(xa_mpat_hn(f), "trait") && al_is_pair(al_tail(f))), [&]() { return al_nth(int64_t{1}, f); }, [&]() { return nullptr; });
     const auto tn = al_if((al_is_pair(hdr) && al_is_sym(al_head(hdr)) && (!al_is_null(al_head(hdr)))), [&]() { return al_string_downcase(al_str(al_head(hdr))); }, [&]() { return nullptr; });
     const auto hit = al_if(al_is_null(tn), [&]() { return nullptr; }, [&]() { return xa_avl_get(tn, unqual); });
     if (al_is_null(hit)) {
@@ -1988,18 +1966,9 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
 /// Return the vector's elements in source order regardless of its representation.
 [[nodiscard]] AlVal xa_xme_vec_elems(auto x) {
   if (al_is_vec(x)) {
-    return xa_xme_raw_elems(x, al_fx_sub(al_len(x), int64_t{1}), nullptr);
+    return xa_be_wasm_caps_push_vec(x, al_fx_sub(al_len(x), int64_t{1}), nullptr);
   } else {
     return al_tail(x);
-  }
-}
-
-/// Build the sequence of children without recursion on vector depth.
-[[nodiscard]] AlVal xa_xme_raw_elems(auto x, auto i, auto acc) {
-  if (i < int64_t{0}) {
-    return acc;
-  } else {
-    return xa_xme_raw_elems(x, al_fx_sub(i, int64_t{1}), al_cons(al_vec_ref(x, i), acc));
   }
 }
 
@@ -2092,15 +2061,6 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
   }
 }
 
-/// Schedule vector children from right to left so the explicit worklist visits them in source order.
-[[nodiscard]] AlVal xa_xme_restore_kids(auto rev, auto stk) {
-  if (al_is_null(rev)) {
-    return stk;
-  } else {
-    return xa_xme_restore_kids(al_tail(rev), al_cons(al_cons(int64_t{0}, al_head(rev)), stk));
-  }
-}
-
 /// Rebuild just the paths to aliases, retaining the first vector object for each referenced ordinal.
 [[nodiscard]] AlVal xa_xme_restore_loop(auto stk, auto vals, auto i, auto pending, auto saved) {
   if (al_is_null(stk)) {
@@ -2164,7 +2124,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
       const auto kids = xa_xme_vec_elems(x);
       const auto resume = al_cons(al_cons(int64_t{2}, al_list(i, x, kids)), rest);
       return xa_xme_restore_loop(
-        xa_xme_restore_kids(al_reverse(kids), resume),
+        xa_ref_ctr_acyc_push(al_reverse(kids), resume),
         vals,
         al_fx_add(i, int64_t{1}),
         pending,
@@ -2660,15 +2620,6 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
         }
       }
     }
-  }
-}
-
-// local
-[[nodiscard]] AlVal xa_obj_fs_merge_keys(auto ks, auto dst) {
-  if (al_is_null(ks)) {
-    return dst;
-  } else {
-    return xa_obj_fs_merge_keys(al_tail(ks), al_put(dst, al_head(ks), true));
   }
 }
 
@@ -3401,7 +3352,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
             al_list(int64_t{19}, int64_t{5})
           ),
           xa_append_fast(xa_be_x64_leaf_ret_conv(ret_ty), al_list(al_list(int64_t{21})))
-        ), xa_obj_fs_merge_keys(al_map_keys(cl), need));
+        ), xa_obj_x64_str_set(al_map_keys(cl), need));
       }
     }
   }();
@@ -3717,19 +3668,6 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
     return nullptr;
   } else {
     return nullptr;
-  }
-}
-
-// local
-[[nodiscard]] AlVal xa_obj_fs_a64_local_defs(auto xs, auto m) {
-  if (al_is_null(xs)) {
-    return m;
-  } else {
-    const auto ins = al_head(xs);
-    return xa_obj_fs_a64_local_defs(
-      al_tail(xs),
-      al_if((al_is_pair(ins) && al_eq(al_head(ins), al_sym("lbl"))), [&]() { return al_put(m, al_nth(int64_t{1}, ins), true); }, [&]() { return m; })
-    );
   }
 }
 
@@ -4261,7 +4199,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
   } else {
     const auto flbl = al_nth(int64_t{1}, al_head(ir));
     const auto body = xa_obj_fs_a64_strip_loop(al_tail(ir), nullptr);
-    const auto code_ok = xa_obj_fs_a64_local_defs(ir, need);
+    const auto code_ok = xa_obj_a64_label_set(ir, need);
     const auto blks = xa_obj_fs_a64_split_blks(body, flbl, nullptr, nullptr);
     const auto bmap = xa_be_x64_leaf_blk_map(blks, AlMap{});
     const auto nmap = xa_be_x64_leaf_next_map(blks, AlMap{});
@@ -4331,7 +4269,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
             sexp(al_sym("ldp-post"), int64_t{29}, int64_t{30}, int64_t{31}, int64_t{2})
           ),
           rc
-        ), xa_obj_fs_merge_keys(al_map_keys(cl), need));
+        ), xa_obj_x64_str_set(al_map_keys(cl), need));
       }
     }
   }();
@@ -4473,7 +4411,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
   const auto help_ir = xa_obj_fs_a64_emit_helpers(u_irs, al_tail(tr), nullptr);
   const auto code_all = xa_append_fast(xa_obj_fs_a64_lifecycle(lib_pfx), xa_append_fast(al_head(tr), help_ir));
   const auto data_all = xa_be_a64_x86data_to_a64_loop(xa_obj_fs_data_x64(), nullptr);
-  const auto def_m = xa_obj_fs_a64_local_defs(data_all, xa_obj_fs_a64_local_defs(code_all, AlMap{}));
+  const auto def_m = xa_obj_a64_label_set(data_all, xa_obj_a64_label_set(code_all, AlMap{}));
   const auto ext_syms = xa_obj_fs_a64_ext_refs(code_all, def_m, nullptr);
   [[maybe_unused]] const auto _z = [&]() -> AlVal {
     if (al_is_null(ext_syms)) {

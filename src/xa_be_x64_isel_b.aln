@@ -122,7 +122,7 @@
 (def- xa-be-x64-imm-seed-insts (insts (i i64) (n i64) nm-m)
   (if (fx>= i n) nm-m
     (let* ((ins (vec-ref insts i)) (ds (xa-air-inst-dsts ins))
-           (m1 (if (and (pairp ds) (null (cdr ds)) (equal (str (xa-air-v-dst-type (car ds))) "val")
+           (m1 (if (and (pairp ds) (null (cdr ds)) (equal (str (xa-air-v-param-type (car ds))) "val")
                         (xa-be-x64-inst-imm-val-p ins))
                  (put nm-m (xa-air-v-dst-name (car ds)) t) nm-m)))
       (xa-be-x64-imm-seed-insts insts (fx+ i 1) n m1))))

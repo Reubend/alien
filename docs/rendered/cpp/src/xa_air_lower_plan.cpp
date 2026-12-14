@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 153 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 151 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -457,7 +457,6 @@ inline std::string al_string_downcase(std::string s) {
 [[nodiscard]] AlVal xa_air_l_uniq_plain_shadow(auto vars, auto sh);
 [[nodiscard]] AlVal xa_air_l_uniq_let_shadow(auto bnds, auto sh, auto sq);
 [[nodiscard]] AlVal xa_air_l_uniq_init_kind(auto rhs);
-[[nodiscard]] AlVal xa_air_l_uniq_last(auto xs);
 [[nodiscard]] AlVal xa_air_l_emit_raw_checked_ref(auto sub, auto obj_v, auto ci, auto st);
 [[nodiscard]] AlVal xa_air_l_symcase_emit_phf(auto nm, auto ln, auto subj, auto sym_spec, auto ab_map, auto miss_b, auto st);
 [[nodiscard]] AlVal xa_air_l_emit_ffi_sb_gate(auto st);
@@ -4779,7 +4778,7 @@ inline std::string al_string_downcase(std::string s) {
     }
   } else if (al_equal(hn, "progn")) {
     if (argc >= int64_t{1}) {
-      return al_list(al_cons(xa_air_l_uniq_last(args), sh));
+      return al_list(al_cons(xa_air_l_last_car(args), sh));
     } else {
       return nullptr;
     }
@@ -4839,10 +4838,10 @@ inline std::string al_string_downcase(std::string s) {
       sh,
       env,
       st,
-      al_cons(al_cons(xa_air_l_uniq_last(al_tail(al_head(cls))), sh), acc)
+      al_cons(al_cons(xa_air_l_last_car(al_tail(al_head(cls))), sh), acc)
     );
   } else if (al_truthy(xa_air_l_uniq_catch_all_p(al_head(al_head(cls)), sh, env, st))) {
-    return al_cons(al_cons(xa_air_l_uniq_last(al_tail(al_head(cls))), sh), acc);
+    return al_cons(al_cons(xa_air_l_last_car(al_tail(al_head(cls))), sh), acc);
   } else {
     return nullptr;
   }
@@ -4880,10 +4879,10 @@ inline std::string al_string_downcase(std::string s) {
     return xa_air_l_uniq_case_arms(
       al_tail(cls),
       sh,
-      al_cons(al_cons(xa_air_l_uniq_last(al_tail(al_head(cls))), sh), acc)
+      al_cons(al_cons(xa_air_l_last_car(al_tail(al_head(cls))), sh), acc)
     );
   } else if (al_truthy(xa_air_l_is_case_default_p(al_head(al_head(cls))))) {
-    return al_cons(al_cons(xa_air_l_uniq_last(al_tail(al_head(cls))), sh), acc);
+    return al_cons(al_cons(xa_air_l_last_car(al_tail(al_head(cls))), sh), acc);
   } else {
     return nullptr;
   }
@@ -4898,7 +4897,7 @@ inline std::string al_string_downcase(std::string s) {
     if (al_eq(sh2, al_sym("bad"))) {
       return nullptr;
     } else {
-      return al_list(al_cons(xa_air_l_uniq_last(al_tail(args)), sh2));
+      return al_list(al_cons(xa_air_l_last_car(al_tail(args)), sh2));
     }
   } else {
     return nullptr;
@@ -4916,7 +4915,7 @@ inline std::string al_string_downcase(std::string s) {
     if (al_eq(sh2, al_sym("bad"))) {
       return nullptr;
     } else {
-      return al_list(al_cons(xa_air_l_uniq_last(al_tail(al_tail(args))), sh2));
+      return al_list(al_cons(xa_air_l_last_car(al_tail(al_tail(args))), sh2));
     }
   } else {
     return nullptr;
@@ -4972,15 +4971,6 @@ inline std::string al_string_downcase(std::string s) {
     return al_nth(int64_t{1}, rhs);
   } else {
     return "";
-  }
-}
-
-/// Last element of a non-empty proper list.
-[[nodiscard]] AlVal xa_air_l_uniq_last(auto xs) {
-  if (al_is_pair(al_tail(xs))) {
-    return xa_air_l_uniq_last(al_tail(xs));
-  } else {
-    return al_head(xs);
   }
 }
 
@@ -6614,15 +6604,6 @@ inline std::string al_string_downcase(std::string s) {
   return xa_air_l_symcase_emit_slot_blks(sblks, subj, miss_b, st3);
 }
 
-/// Wrap each `(key . arm-idx)` pair into a singleton sorted run for bottom-up tail-recursive merge sort.
-[[nodiscard]] AlVal xa_air_l_case_fx_runs(auto xs, auto acc) {
-  if (al_is_null(xs)) {
-    return al_reverse(acc);
-  } else {
-    return xa_air_l_case_fx_runs(al_tail(xs), al_cons(al_list(al_head(xs)), acc));
-  }
-}
-
 /// Merge two sorted lists of `(key . arm-idx)` pairs by ascending fixnum key.
 [[nodiscard]] AlVal xa_air_l_case_fx_merge(auto a, auto b, auto acc) {
   if (al_is_null(a)) {
@@ -6783,7 +6764,7 @@ inline std::string al_string_downcase(std::string s) {
     );
     return xa_air_l_close_blk(sw_term, al_tail(kr));
   } else {
-    const auto sorted = xa_air_l_case_fx_sort_loop(xa_air_l_case_fx_runs(fx_items, nullptr));
+    const auto sorted = xa_air_l_case_fx_sort_loop(xa_macho_wrap_runs(fx_items, nullptr));
     const auto arr = xa_air_list_to_vec(sorted);
     return xa_air_l_case_fx_emit_bst(
       al_list(al_list(int_b, int64_t{0}, fx_cnt, true)),

@@ -157,13 +157,6 @@
     (xa-gtrec-of-flat (xa-gtrec-flat t0 nil))
     t0))
 
-;; Field of key `k` in sorted fields, or nil.
-(def xa-gtrec-field (fields k)
-  (cond
-    ((null fields) nil)
-    ((equal (car (car fields)) k) (car fields))
-    (t (xa-gtrec-field (cdr fields) k))))
-
 ;; Fields with the entry of key `k` replaced (or inserted) by `(k req tp)`.
 (def xa-gtrec-field-put (fields k req tp pre)
   (cond
@@ -253,10 +246,6 @@
     ((nth 1 (car fs)) nil)
     (t (xa-gtrec-all-opt-p (cdr fs)))))
 
-;; Pushes every `(actual . expected)` pair onto the unifier worklist.
-(def xa-gtrec-push-pairs (ps rem)
-  (if (null ps) rem (xa-gtrec-push-pairs (cdr ps) (cons (car ps) rem))))
-
 ;; True when unbound row variable `rv` occurs in the actual's field types or row.
 (def xa-gtrec-row-occurs-p (rv fa subst)
   (and (pairp rv) (equal (car rv) "uv")
@@ -280,14 +269,14 @@
       ((and (not (null missing)) a-open) (cons nil subst))
       ((and (null (xa-gtrec-f-open fe)) (or a-open (not (null extra)))) (cons nil subst))
       ((xa-gtrec-neg-claim-p extra subst) (cons nil subst))
-      ((null erow) (xa-gtyp-unify-loop-n (xa-gtrec-push-pairs (nth 1 c) rem) subst n))
+      ((null erow) (xa-gtyp-unify-loop-n (xa-obj-wasm-bs (nth 1 c) rem) subst n))
       ((equal (car erow) "uv")
        (if (xa-gtrec-row-occurs-p erow fa subst)
          (cons nil subst)
-         (xa-gtyp-unify-loop-n (xa-gtrec-push-pairs (nth 1 c) rem)
+         (xa-gtyp-unify-loop-n (xa-obj-wasm-bs (nth 1 c) rem)
            (xa-avl-put (xa-gtyp-uv-key (nth 1 erow)) (xa-gtrec-mk extra (nth 1 fa) arow (nth 3 fa)) subst) n)))
       ((and (null extra) (not (null arow)) (equal (xa-gtyp-deref arow subst) erow))
-       (xa-gtyp-unify-loop-n (xa-gtrec-push-pairs (nth 1 c) rem) subst n))
+       (xa-gtyp-unify-loop-n (xa-obj-wasm-bs (nth 1 c) rem) subst n))
       (t (cons nil subst)))))
 
 ;; True when some field type of a record makes a NEGATIVE effect claim, which widening to a map would erase.
@@ -369,7 +358,7 @@
          (vb (xa-gtrec-view b))
          (c (xa-gtrec-cmp (nth 0 va) (nth 0 vb) t nil nil nil))
          (rows (if (and (not (null (nth 2 va))) (not (null (nth 2 vb)))) (cons (cons (nth 2 va) (nth 2 vb)) rem) rem)))
-    (xa-gtrec-push-pairs (nth 1 c) rows)))
+    (xa-obj-wasm-bs (nth 1 c) rows)))
 
 ;; Invariant (`(pid ...)`) equality of two records: same keys, requiredness and openness, identical row, field
 ;; types compared pairwise; returns the extended worklist or `'fail`. The mode leaf is ignored, so a literal record
@@ -384,7 +373,7 @@
              (equal (xa-gtrec-f-open fa) (xa-gtrec-f-open fb))
              (xa-gtrec-req-eq-p (xa-gtrec-f-fields fa) (xa-gtrec-f-fields fb))
              (or (equal ra rb) (and (pairp ra) (equal (car ra) "uv")) (and (pairp rb) (equal (car rb) "uv"))))
-      (xa-gtrec-push-pairs (nth 1 c) rem)
+      (xa-obj-wasm-bs (nth 1 c) rem)
       'fail)))
 
 ;; True when two key-equal sorted field lists agree on requiredness.
@@ -410,26 +399,22 @@
          (let ((fv (xa-gtrec-flat t0 subst)))
            (if (or inside (xa-gtrec-row-var-p (nth 2 (xa-gtrec-view t0))) (not (null (xa-gtrec-f-row fv))))
              t
-             (xa-gtrec-cast-bad-loop (xa-gtrec-push-inside (xa-gtrec-field-types (xa-gtrec-f-fields fv) nil) nil rem) subst (+ n 1)))))
+             (xa-gtrec-cast-bad-loop (xa-nt-gref-push-pol (xa-gtrec-field-types (xa-gtrec-f-fields fv) nil) nil rem) subst (+ n 1)))))
         ((and (pairp t0) (equal (car t0) "?")) (xa-gtrec-cast-bad-loop (cons (cons (nth 1 t0) inside) rem) subst (+ n 1)))
         ((and (pairp t0) (equal (car t0) "g") (equal (nth 1 t0) "pid")) (xa-gtrec-cast-bad-loop rem subst (+ n 1)))
         ((and (pairp t0) (equal (car t0) "vn")) (xa-gtrec-cast-bad-loop (cons (cons (nth 2 t0) t) rem) subst (+ n 1)))
         ((and (pairp t0) (equal (car t0) "fn")) (xa-gtrec-cast-bad-loop (cons (cons (nth 2 t0) t) rem) subst (+ n 1)))
         ((and (pairp t0) (or (equal (car t0) "g") (equal (car t0) "m") (equal (car t0) "h")))
-         (xa-gtrec-cast-bad-loop (xa-gtrec-push-inside (if (equal (car t0) "h") (xa-gtyp-het-elems t0) (nth 2 t0)) t rem)
+         (xa-gtrec-cast-bad-loop (xa-nt-gref-push-pol (if (equal (car t0) "h") (xa-gtyp-het-elems t0) (nth 2 t0)) t rem)
            subst (+ n 1)))
         ((and (pairp t0) (or (equal (car t0) "or") (equal (car t0) "values")))
-         (xa-gtrec-cast-bad-loop (xa-gtrec-push-inside (nth 1 t0) inside rem) subst (+ n 1)))
+         (xa-gtrec-cast-bad-loop (xa-nt-gref-push-pol (nth 1 t0) inside rem) subst (+ n 1)))
         (t (xa-gtrec-cast-bad-loop rem subst (+ n 1)))))))
 
 ;; True when a record's row slot holds a row variable term (instantiated or rigid), whatever it is bound to: the
 ;; cast checks run after an unknown actual already bound open variables to `any`.
 (def xa-gtrec-row-var-p (row)
   (and (pairp row) (or (equal (car row) "uv") (equal (car row) "tp"))))
-
-;; Pushes each type of `xs` with the inside-container flag.
-(def xa-gtrec-push-inside (xs inside rem)
-  (if (null (pairp xs)) rem (xa-gtrec-push-inside (cdr xs) inside (cons (cons (car xs) inside) rem))))
 
 ;; True when no unknown value may be cast to `t2` even at a guarded boundary (a named row, or a record nested in
 ;; a container); joined into `xa-gtyp-eff-cast-bad-p`.
@@ -594,7 +579,7 @@
 ;; `record has no key :k (declared keys: ...)`.
 (def xa-gtrec-no-key (state k fields)
   (xa-gtrec-err state
-    (cat "record has no key " (cat k (cat " (declared keys: " (cat (xa-rec-join-keys (xa-rec-field-keys fields nil) "") ")"))))))
+    (cat "record has no key " (cat k (cat " (declared keys: " (cat (xa-rec-join-keys (xa-air-wproof-term-idxs fields nil) "") ")"))))))
 
 ;; Value type of a field read: the field type, nullable when the key is optional.
 (def xa-gtrec-read-type (f)
@@ -623,7 +608,7 @@
 (def xa-gtrec-get-union (ks fv acc state dyn)
   (if (null ks)
     (cons (if (eq acc 'none) "nil" acc) dyn)
-    (let* ((f (xa-gtrec-field (xa-gtrec-f-fields fv) (car ks)))
+    (let* ((f (xa-air-opt-bw-head-group (xa-gtrec-f-fields fv) (car ks)))
            (tp (cond
                  ((not (null f)) (xa-gtrec-read-type f))
                  ((xa-gtrec-f-rigid-p fv) (xa-gtrec-no-key state (car ks) (xa-gtrec-f-fields fv)))
@@ -638,7 +623,7 @@
          (fs (xa-gtrec-f-fields fv)))
     (cond
       ((not (null k))
-       (let ((f (xa-gtrec-field fs k)))
+       (let ((f (xa-air-opt-bw-head-group fs k)))
          (cond
            ((not (null f)) (cons (xa-gtrec-read-type f) dyn))
            ((xa-gtrec-f-rigid-p fv) (xa-gtrec-no-key state k fs))
@@ -674,10 +659,10 @@
        (xa-gtrec-err state "dynamic-key read of an open record is any, rejected under --strict-types"))
       ((null k)
        (if (xa-gtrec-f-open fv) (cons nil dyn) (xa-gtrec-join-all fs dt dyn sp)))
-      ((null (xa-gtrec-field fs k))
+      ((null (xa-air-opt-bw-head-group fs k))
        (if (xa-gtrec-f-rigid-p fv) (xa-gtrec-no-key state k fs) (cons dt dyn)))
       (t
-       (let* ((f (xa-gtrec-field fs k))
+       (let* ((f (xa-air-opt-bw-head-group fs k))
               (ft (nth 2 f))
               (fit (if (equal dd "nil") dyn (xa-gtrec-fits dt ft dyn))))
          (cond
@@ -700,7 +685,7 @@
 (def xa-gtrec-put-rigid-keys (ks fv vt state dyn)
   (if (null ks)
     dyn
-    (let ((f (xa-gtrec-field (xa-gtrec-f-fields fv) (car ks))))
+    (let ((f (xa-air-opt-bw-head-group (xa-gtrec-f-fields fv) (car ks))))
       (if (null f)
         (xa-gtrec-no-key state (car ks) (xa-gtrec-f-fields fv))
         (let ((d1 (xa-gtrec-fits vt (nth 2 f) dyn)))
@@ -738,7 +723,7 @@
 (def xa-gtrec-op-del (t0 fv kt state dyn)
   (let* ((k (xa-gtrec-key-lit kt (car dyn)))
          (fs (xa-gtrec-f-fields fv))
-         (f (if (null k) nil (xa-gtrec-field fs k))))
+         (f (if (null k) nil (xa-air-opt-bw-head-group fs k))))
     (cond
       ((and (null k) (xa-gtrec-f-rigid-p fv))
        (xa-gtrec-err state (cat "del on a record needs a declared key, got " (xa-gtyp-fmt-eval kt (car dyn) nil))))
@@ -788,7 +773,7 @@
 (def xa-gtrec-opt-in-fields-p (bs as)
   (cond
     ((null bs) t)
-    ((or (nth 1 (car bs)) (not (null (xa-gtrec-field as (car (car bs))))))
+    ((or (nth 1 (car bs)) (not (null (xa-air-opt-bw-head-group as (car (car bs))))))
      (xa-gtrec-opt-in-fields-p (cdr bs) as))
     (t nil)))
 
@@ -883,7 +868,7 @@
     (if (null (xa-gtrec-term-p d))
       nil
       (let* ((fv (xa-gtrec-flat d subst))
-             (f (xa-gtrec-field (xa-gtrec-f-fields fv) k)))
+             (f (xa-air-opt-bw-head-group (xa-gtrec-f-fields fv) k)))
         (if (or (null f) (nth 1 f))
           nil
           (xa-gtrec-mk (xa-gtrec-field-put (xa-gtrec-f-fields fv) k 'has (nth 2 f) nil) (nth 1 fv) (nth 2 fv) (nth 3 fv)))))))
@@ -1069,7 +1054,7 @@
                       ((and (fx= b 0) (null es)) entry-st)
                       ((fx= b 0) (cdr (xa-air-ptw-join-edges es exits bps entry-st (map) nil strict-p deadf)))
                       (t (let ((jr (xa-air-ptw-join-edges es exits bps (map) (map) t strict-p deadf)))
-                           (xa-air-ptw-merge-params (map-keys (cdr jr)) (cdr jr)
+                           (xa-air-r2m-merge-map (map-keys (cdr jr)) (cdr jr)
                              (xa-air-ptw-kill-params bps (car jr)))))))
                (insts (xa-air-blk-insts blk))
                (st1 (xa-air-ptw-local-xfer insts 0 (xa-air-v-ninsts insts) st0)))
@@ -1156,20 +1141,15 @@
   (if (fx>= i n) taken
     (let ((ds (xa-air-inst-dsts (xa-air-v-inst-at insts i))))
       (xa-air-brs-taken-insts insts (fx+ i 1) n
-        (if (pairp ds) (xa-air-brs-taken-params ds taken) taken)))))
+        (if (pairp ds) (xa-air-pwf-gc-def-dsts ds taken) taken)))))
 
 ;; Collect all block parameter and instruction destination names across `blocks[i..nb-1]`.
 (def- xa-air-brs-taken-blks (blocks (i i64) (nb i64) taken)
   (if (fx>= i nb) taken
     (let* ((blk (vec-ref blocks i))
-           (t1 (xa-air-brs-taken-params (xa-air-blk-params blk) taken))
+           (t1 (xa-air-pwf-gc-def-dsts (xa-air-blk-params blk) taken))
            (insts (xa-air-blk-insts blk)))
       (xa-air-brs-taken-blks blocks (fx+ i 1) nb (xa-air-brs-taken-insts insts 0 (xa-air-v-ninsts insts) t1)))))
-
-;; Insert block parameter names into `taken`.
-(def- xa-air-brs-taken-params (ps taken)
-  (if (null ps) taken
-    (xa-air-brs-taken-params (cdr ps) (put taken (xa-air-v-dst-name (car ps)) t))))
 
 ;; Build a map from block name to block vector for `blocks[i..nb-1]`.
 (def- xa-air-brs-blk-map (blocks (i i64) (nb i64) m)
@@ -1226,25 +1206,11 @@
          (xa-air-brs-count-in-ops (cons (nth 2 a) (cdr ops)) nm acc))
         (t (xa-air-brs-count-in-ops (cdr ops) nm acc))))))
 
-;; Accumulate total SSA variable use counts across operand list `ops` into `uses-m` (Stage-0 tail-only worklist).
-(def- xa-air-brs-add-uses-ops (ops uses-m)
-  (if (null ops) uses-m
-    (let* ((a (car ops)) (t0 (xa-air-v-op-tag a)))
-      (cond
-        ((eq t0 'var)
-         (let* ((nm (xa-air-v-op-arg1 a)) (c (get uses-m nm)))
-           (xa-air-brs-add-uses-ops (cdr ops) (put uses-m nm (if (null c) 1 (fx+ c 1))))))
-        ((eq t0 'blk-ref)
-         (xa-air-brs-add-uses-ops (xa-append-fast (nth 2 a) (cdr ops)) uses-m))
-        ((eq t0 'sw-arm)
-         (xa-air-brs-add-uses-ops (cons (nth 2 a) (cdr ops)) uses-m))
-        (t (xa-air-brs-add-uses-ops (cdr ops) uses-m))))))
-
 ;; Accumulate SSA variable uses across instructions `insts[i..n-1]`.
 (def- xa-air-brs-add-uses-insts (insts (i i64) (n i64) uses-m)
   (if (fx>= i n) uses-m
     (xa-air-brs-add-uses-insts insts (fx+ i 1) n
-      (xa-air-brs-add-uses-ops (xa-air-inst-args (xa-air-v-inst-at insts i)) uses-m))))
+      (xa-air-r2u64-ucnt-ops (xa-air-inst-args (xa-air-v-inst-at insts i)) uses-m))))
 
 ;; Build a function-wide map from SSA variable name to total use count across `blocks[i..nb-1]`.
 (def- xa-air-brs-count-uses-blks (blocks (i i64) (nb i64) uses-m)
@@ -1254,7 +1220,7 @@
            (u1 (xa-air-brs-add-uses-insts insts 0 (xa-air-v-ninsts insts) uses-m))
            (tm (xa-air-blk-term blk)))
       (xa-air-brs-count-uses-blks blocks (fx+ i 1) nb
-        (if (null tm) u1 (xa-air-brs-add-uses-ops (xa-air-term-args tm) u1))))))
+        (if (null tm) u1 (xa-air-r2u64-ucnt-ops (xa-air-term-args tm) u1))))))
 
 ;; Resolve branch target `bref` through at most one 0-param non-handler empty or 1-const `(jump J ...)` block,
 ;; refusing to bypass any 1-const block whose defined SSA value is referenced outside its own jump args.
@@ -1409,7 +1375,7 @@
       (cons any-chg fn)
       (let* ((bmap (xa-air-brs-blk-map blocks 0 nb (map)))
              (uses-m (xa-air-brs-count-uses-blks blocks 0 nb (map)))
-             (taken (xa-air-brs-taken-blks blocks 0 nb (xa-air-brs-taken-params (xa-air-fn-params fn) (map))))
+             (taken (xa-air-brs-taken-blks blocks 0 nb (xa-air-pwf-gc-def-dsts (xa-air-fn-params fn) (map))))
              (res (xa-air-brs-rewrite-blks blocks 0 nb bmap uses-m 0 taken nil nil)))
         (if (car res)
           (xa-air-opt-br-select-loop (xa-air-opt-l-cfg-dce (xa-air-opt-rebuild-fn fn (cdr res))) (fx- rem 1) t)
@@ -1426,20 +1392,13 @@
 (def xa-air-s3-fixnum-p (x)
   (and (numberp x) (not (f64p x)) (>= x -1152921504606846976) (<= x 1152921504606846975)))
 
-;; Replace element `idx` of list `xs` with `val`.
-(def- xa-air-usv-set-nth (xs (idx i64) val acc)
-  (cond
-    ((null xs) (reverse acc))
-    ((fx= idx 0) (xa-rev-prepend acc (cons val (cdr xs))))
-    (t (xa-air-usv-set-nth (cdr xs) (fx- idx 1) val (cons (car xs) acc)))))
-
 ;; True when `nm` is a parameter of the function entry block (guaranteed to dominate every block including `eb`).
 (def- xa-air-usv-in-params-p (ps nm)
   (cond ((null ps) nil) ((equal (xa-air-v-dst-name (car ps)) nm) t) (t (xa-air-usv-in-params-p (cdr ps) nm))))
 
 ;; Scan all cloned blocks `cblks` to verify raw-IV unboxing of `(ivp val (fix))` -> `(sar0 i64)` is 100% closed.
 (def- xa-air-usv-check (cblks fh (pidx i64) ivp ivx sar0 (c i64) valtbl eps)
-  (let* ((fblk (xa-air-opt-loop-find-blk cblks fh))
+  (let* ((fblk (xa-air-opt-loop-find-named cblks fh))
          (fi (if (null fblk) nil (xa-air-blk-insts fblk)))
          (cmp-r (if (null fi) nil (xa-air-usv-find-hdr-cmp fi 0 (vec-len fi) ivx valtbl eps)))
          (m0 (if (null cmp-r) nil (xa-air-usv-collect-roles cblks ivp c (put (map) ivx t) (map) (map)))))
@@ -1565,14 +1524,14 @@
           (and (fx< pidx (xa-list-len jargs))
                (eq (xa-air-v-op-tag (nth pidx jargs)) 'var)
                (has fm (xa-air-v-op-arg1 (nth pidx jargs)))
-               (xa-air-usv-ops-free-p (xa-air-usv-set-nth jargs pidx (list 'imm-i 0) nil) ivp bm am fm)))
+               (xa-air-usv-ops-free-p (xa-word-ziv-list-set jargs pidx (list 'imm-i 0) nil) ivp bm am fm)))
         (xa-air-usv-ops-free-p tas ivp bm am fm)))))
 
 ;; Rewrite cloned loop blocks `cblks` to carry raw `(sar0 i64)` instead of tagged `(ivp val (fix))`.
 (def- xa-air-usv-rw-blks (cblks fh (pidx i64) sar0 (cu i64) cid lm-op sw cmp-op bm am fm acc)
   (if (null cblks) (reverse acc)
     (let* ((blk (car cblks)) (bn (xa-air-blk-name blk)) (is-h (equal bn fh))
-           (ps (if is-h (xa-air-usv-set-nth (xa-air-blk-params blk) pidx (list sar0 "i64") nil) (xa-air-blk-params blk)))
+           (ps (if is-h (xa-word-ziv-list-set (xa-air-blk-params blk) pidx (list sar0 "i64") nil) (xa-air-blk-params blk)))
            (insts (xa-air-blk-insts blk))
            (ni (xa-air-usv-rw-insts insts 0 (vec-len insts) sar0 cu cid lm-op sw cmp-op bm am fm nil))
            (tm (xa-air-blk-term blk))
@@ -1583,7 +1542,7 @@
                   (let* ((jref (car (xa-air-term-args tm))) (jargs (xa-air-v-op-arg2 jref))
                          (fv (xa-air-v-op-arg1 (nth pidx jargs))))
                     (xa-air-mk-term "jump"
-                      (list (list 'blk-ref fh (xa-air-usv-set-nth jargs pidx (list 'var (get fm fv)) nil)))
+                      (list (list 'blk-ref fh (xa-word-ziv-list-set jargs pidx (list 'var (get fm fv)) nil)))
                       (xa-air-term-src tm) (xa-air-term-attrs tm)))
                   tm)))
       (xa-air-usv-rw-blks (cdr cblks) fh pidx sar0 cu cid lm-op sw cmp-op bm am fm
@@ -1660,28 +1619,22 @@
 
 (def- xa-air-usv-back-step ((insts vec) fv ivp) -> i64
   (let* ((n (vec-len insts))
-         (fi (xa-air-usv-find-def insts 0 n fv))
+         (fi (xa-word-l-find-def insts 0 n fv))
          (fop (if (null fi) "" (str (xa-air-inst-op fi))))
          (fas (if (null fi) nil (xa-air-inst-args fi))))
     (if (not (and (equal fop "l.fix.word") (pairp fas) (null (cdr fas)) (eq (xa-air-v-op-tag (car fas)) 'var))) -1
-      (let* ((ai (xa-air-usv-find-def insts 0 n (xa-air-v-op-arg1 (car fas))))
+      (let* ((ai (xa-word-l-find-def insts 0 n (xa-air-v-op-arg1 (car fas))))
              (aop (if (null ai) "" (str (xa-air-inst-op ai))))
              (aas (if (null ai) nil (xa-air-inst-args ai))))
         (if (not (and (equal aop "l.add") (fx= (xa-list-len aas) 2)
                       (eq (xa-air-v-op-tag (nth 0 aas)) 'var) (eq (xa-air-v-op-tag (nth 1 aas)) 'imm-i)
                       (xa-air-s3-fixnum-p (xa-air-v-op-arg1 (nth 1 aas))))) -1
-          (let* ((bi (xa-air-usv-find-def insts 0 n (xa-air-v-op-arg1 (nth 0 aas))))
+          (let* ((bi (xa-word-l-find-def insts 0 n (xa-air-v-op-arg1 (nth 0 aas))))
                  (bop (if (null bi) "" (str (xa-air-inst-op bi))))
                  (bas (if (null bi) nil (xa-air-inst-args bi))))
             (if (and (equal bop "l.val.bits") (pairp bas) (null (cdr bas))
                      (eq (xa-air-v-op-tag (car bas)) 'var) (equal (xa-air-v-op-arg1 (car bas)) ivp))
               (xa-air-v-op-arg1 (nth 1 aas)) -1)))))))
-
-(def- xa-air-usv-find-def ((insts vec) (i i64) (n i64) nm)
-  (if (fx>= i n) nil
-    (let* ((ins (vec-ref insts i)) (ds (xa-air-inst-dsts ins)))
-      (if (and (pairp ds) (null (cdr ds)) (equal (xa-air-v-dst-name (car ds)) nm)) ins
-        (xa-air-usv-find-def insts (fx+ i 1) n nm)))))
 
 ;; Scan all `loop-header` blocks post-DCE and unbox `(ivp val (fix))` -> `(sar0 i64)` when safe.
 (def- xa-air-usv-try-hdr ((blocks vec) (h i64) (nb i64) blkidx valtbl)
@@ -1702,7 +1655,7 @@
     ((eq (car lspec) 'imm) nil)
     ((fx>= b nb) nil)
     (t (let* ((insts (xa-air-blk-insts (vec-ref blocks b)))
-              (di (xa-air-usv-find-def insts 0 (vec-len insts) lv)))
+              (di (xa-word-l-find-def insts 0 (vec-len insts) lv)))
          (if (null di) (xa-air-usv-lv-matches-p blocks (fx+ b 1) nb lv lspec)
            (let ((as (xa-air-inst-args di)))
              (and (equal (str (xa-air-inst-op di)) "l.val.bits") (pairp as) (null (cdr as))
@@ -1716,7 +1669,7 @@
       (if (has seen v)
         (xa-air-usv-req-set einsts n (cdr wl) seen fuel)
         (let* ((seen1 (put seen v t))
-               (ins (xa-air-usv-find-def einsts 0 n v))
+               (ins (xa-word-l-find-def einsts 0 n v))
                (op (if (null ins) "" (str (xa-air-inst-op ins))))
                (as (if (null ins) nil (xa-air-inst-args ins)))
                (wl1 (cond
@@ -1781,7 +1734,7 @@
 (def- xa-air-usv-try-params ((blocks vec) (h i64) (nb i64) hnm ps (pidx i64) (hi vec) blkidx valtbl)
   (if (null ps) nil
     (let* ((p (car ps)) (ivp (xa-air-v-dst-name p))
-           (is-fix (and (equal (str (xa-air-v-dst-type p)) "val")
+           (is-fix (and (equal (str (xa-air-v-param-type p)) "val")
                         (xa-air-opt-licm-tag-p (xa-air-v-param-facts p) "fix")))
            (ivx (if is-fix (xa-air-opt-loop-find-ivx hi 0 (vec-len hi) ivp) nil))
            (sar0 (if (null ivx) nil (xa-air-usv-find-sar0 hi 0 (vec-len hi) ivx))))
@@ -1820,8 +1773,8 @@
                                              (xa-air-mk-inst (list (list lb "i64")) "l.val.bits" (list (list 'var (nth 1 lspec))) nil nil nil)
                                              (xa-air-mk-inst (list (list lu "i64")) "l.sar" (list (list 'var lb) (list 'imm-i 3)) nil nil nil))))))
                        (etm (xa-air-blk-term eblk))
-                       (etas (xa-air-usv-set-nth (xa-air-term-args etm) earg-idx
-                               (list 'blk-ref hnm (xa-air-usv-set-nth edps pidx (list 'var b0-u) nil)) nil))
+                       (etas (xa-word-ziv-list-set (xa-air-term-args etm) earg-idx
+                               (list 'blk-ref hnm (xa-word-ziv-list-set edps pidx (list 'var b0-u) nil)) nil))
                        (neblk (xa-air-mk-blk eb (xa-air-blk-name eblk) (xa-air-blk-params eblk)
                                 (xa-air-list-to-vec (append (reverse (xa-air-opt-gvn-prefix (xa-air-blk-insts eblk) 0 (vec-len (xa-air-blk-insts eblk)) nil)) (nth 1 lm-r)))
                                 (xa-air-mk-term (xa-air-term-op etm) etas (xa-air-term-src etm) (xa-air-term-attrs etm))
@@ -1874,21 +1827,15 @@
          nil
          (xa-air-sbb-no-escape-p blocks (fx+ b 1) nb bset dset))))))
 
-(def- xa-air-sbb-bref-uses-any-p (as dset)
-  (cond
-    ((null as) nil)
-    ((and (eq (xa-air-v-op-tag (car as)) 'var) (has dset (xa-air-v-op-arg1 (car as)))) t)
-    (t (xa-air-sbb-bref-uses-any-p (cdr as) dset))))
-
 (def- xa-air-sbb-ops-uses-any-p (as dset)
   (cond
     ((null as) nil)
     ((and (eq (xa-air-v-op-tag (car as)) 'var) (has dset (xa-air-v-op-arg1 (car as)))) t)
-    ((and (eq (xa-air-v-op-tag (car as)) 'blk-ref) (xa-air-sbb-bref-uses-any-p (xa-air-v-op-arg2 (car as)) dset)) t)
+    ((and (eq (xa-air-v-op-tag (car as)) 'blk-ref) (xa-air-opt-shl3-any-watched-flat-p (xa-air-v-op-arg2 (car as)) dset)) t)
     ((and (eq (xa-air-v-op-tag (car as)) 'sw-arm)
           (let ((bref (xa-air-v-op-arg2 (car as))))
             (or (not (eq (xa-air-v-op-tag bref) 'blk-ref))
-                (xa-air-sbb-bref-uses-any-p (xa-air-v-op-arg2 bref) dset))))
+                (xa-air-opt-shl3-any-watched-flat-p (xa-air-v-op-arg2 bref) dset))))
      t)
     (t (xa-air-sbb-ops-uses-any-p (cdr as) dset))))
 
@@ -2048,7 +1995,7 @@
 ;; Try bit-exact `shl 3` cancellation on a `b1` comparison `(l.eq/ne/lt/le/gt/ge a b)`.
 (def xa-air-s3-try-cmp (ins op ds as def-m uw-m valtbl pfx taken acc)
   (if (not (and (xa-air-s3-cmp-op-p op) (pairp ds) (null (cdr ds))
-                (equal (str (xa-air-v-dst-type (car ds))) "b1")
+                (equal (str (xa-air-v-param-type (car ds))) "b1")
                 (pairp as) (pairp (cdr as)) (null (cdr (cdr as)))))
     nil
     (let* ((a0 (nth 0 as)) (a1 (nth 1 as)) (t0 (xa-air-v-op-tag a0)) (t1 (xa-air-v-op-tag a1))
@@ -2093,7 +2040,7 @@
   (if (fx>= i n) m
     (let* ((ins (vec-ref insts i)) (ds (xa-air-inst-dsts ins)) (as (xa-air-inst-args ins))
            (ok (and (equal (str (xa-air-inst-op ins)) "l.load") (pairp ds) (null (cdr ds))
-                    (equal (str (xa-air-v-dst-type (car ds))) "i64")
+                    (equal (str (xa-air-v-param-type (car ds))) "i64")
                     (xa-air-opt-licm-vec-len-args-p as valtbl))))
       (xa-air-bp-objlen-insts insts (fx+ i 1) n b valtbl (if ok (put m (xa-air-v-dst-name (car ds)) b) m)))))
 
@@ -2340,7 +2287,7 @@
 (def- xa-air-r1-prop-blk ((insts vec) (i i64) (n i64) sw-m m8-m vt)
   (if (fx>= i n) (cons sw-m m8-m)
     (let* ((ins (vec-ref insts i)) (ds (xa-air-inst-dsts ins)))
-      (if (not (and (pairp ds) (null (cdr ds)) (equal (str (xa-air-v-dst-type (car ds))) "i64")))
+      (if (not (and (pairp ds) (null (cdr ds)) (equal (str (xa-air-v-param-type (car ds))) "i64")))
         (xa-air-r1-prop-blk insts (fx+ i 1) n sw-m m8-m vt)
         (let* ((dn (xa-air-v-dst-name (car ds)))
                (r (xa-air-r1-inst-sw-m8 (str (xa-air-inst-op ins)) (xa-air-inst-args ins) sw-m m8-m vt))
@@ -2388,7 +2335,7 @@
 
 (def- xa-air-r1-prop-bps-one (ps (pi i64) edges sw-m)
   (if (null ps) sw-m
-    (let* ((p (car ps)) (pnm (xa-air-v-dst-name p)) (pty (str (xa-air-v-dst-type p))))
+    (let* ((p (car ps)) (pnm (xa-air-v-dst-name p)) (pty (str (xa-air-v-param-type p))))
       (if (not (equal pty "i64"))
         (xa-air-r1-prop-bps-one (cdr ps) (fx+ pi 1) edges sw-m)
         (let ((w (xa-air-r1-bparam-sw edges pi pnm sw-m 0)))

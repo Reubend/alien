@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 208 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 207 fns, 0 structs | 0 effectful]
 // effects: pmap=1
 
 #include <any>
@@ -4173,7 +4173,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-// local
 [[nodiscard]] AlVal xa_air_r2_no_frefs_p(auto ks, auto frefs) {
   if (al_is_null(ks)) {
     return true;
@@ -4633,7 +4632,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
                 [&]() -> AlVal {
                   return xa_air_type_eq_p(
                     xa_air_v_op_type(al_nth(int64_t{4}, hit), vt),
-                    xa_air_v_dst_type(al_head(ds))
+                    xa_air_v_param_type(al_head(ds))
                   );
                 }
               );
@@ -5510,7 +5509,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   const auto idx = al_nth(int64_t{1}, site);
   const auto cins = al_nth(int64_t{2}, site);
   const auto cdst = al_head(xa_air_inst_dsts(cins));
-  const auto rty = xa_air_v_dst_type(cdst);
+  const auto rty = xa_air_v_param_type(cdst);
   const auto cargs = al_tail(xa_air_inst_args(cins));
   const auto blk = al_vec_ref(blocks, bid);
   const auto iv = xa_air_blk_insts(blk);
@@ -5852,7 +5851,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   return xa_air_r2rl_sub_loop(insts, int64_t{0}, al_len(insts), sm, nullptr);
 }
 
-// local
 [[nodiscard]] AlVal xa_air_r2rl_sub_loop(std::vector<AlVal> insts, int64_t i, int64_t n, auto sm, auto acc) {
   if (i >= n) {
     return xa_air_list_to_vec(al_reverse(acc));
@@ -6178,16 +6176,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-[[nodiscard]] AlVal xa_air_r2eq_no_tgts_p(auto ks, auto inst_tgts) {
-  if (al_is_null(ks)) {
-    return true;
-  } else if (al_has(inst_tgts, al_head(ks))) {
-    return nullptr;
-  } else {
-    return xa_air_r2eq_no_tgts_p(al_tail(ks), inst_tgts);
-  }
-}
-
 [[nodiscard]] AlVal xa_air_opt_r2_split_dom_eq_fn(auto fn) {
   const auto blocks = xa_air_fn_blocks(fn);
   const auto nb = al_len(blocks);
@@ -6217,7 +6205,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       const auto rbids = al_nth(int64_t{5}, hit);
       const auto db = xa_air_r2eq_dset(rbids, blocks, AlMap{}, AlMap{});
       if ((!(al_equal(al_str(xa_air_v_val_type(v, vt)), "i64"))) ||
-        (!(al_truthy(xa_air_r2eq_no_tgts_p(al_map_keys(al_tail(db)), inst_tgts)))) ||
+        (!(al_truthy(xa_air_r2_no_frefs_p(al_map_keys(al_tail(db)), inst_tgts)))) ||
         (!(al_truthy(xa_air_r2u_facts_clean_p(fn, blocks, al_put(al_head(db), v, true)))))) {
         return fn;
       } else {

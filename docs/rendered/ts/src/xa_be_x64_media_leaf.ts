@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 88 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 85 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -19,20 +19,10 @@ function al_mod(a: any, b: any): any { // integer floored modulo: result has the
   return (m !== 0n && (m < 0n) !== (b < 0n)) ? m + b : m;
 }
 
-/** Pack a list of byte integers into a raw byte string. */
-// local
-function xaR4xBytes(bs: unknown, acc: unknown): unknown {
-  if ((bs === null)) {
-    return bytesConcat(reverse(acc));
-  } else {
-    return xaR4xBytes(tail(bs), cons(bytesByte(head(bs)), acc));
-  }
-}
-
 /** Emit raw x86-64 machine-code bytes onto an `xa-asm` accumulator. */
 // local
 function xaR4xRaw(acc: unknown, bs: unknown): unknown {
-  return xaAsm(acc, ascii(xaR4xBytes(bs, null)));
+  return xaAsm(acc, ascii(xaMdBytesLoop(bs, null)));
 }
 
 /** Store a list of 32-bit words to `[rsp + off]` using scratch GPR `tmp`. */
@@ -51,45 +41,27 @@ function xaR4xLd128(acc: unknown, xmm: unknown, tmp: unknown, off: unknown, ws: 
   return xaAsm(xaR4xSt32s(acc, tmp, off, ws), movdquXm(xmm, 4n, off));
 }
 
-/** Compute optional REX prefix (0 if unneeded) for (reg, rm). */
-// local
-function xaR4xRex(reg: unknown, rm: unknown): unknown {
-  const r = ((reg >= 8n) ? 4n : 0n);
-  const b = ((rm >= 8n) ? 1n : 0n);
-  if (((r === 0n) && (b === 0n))) {
-    return 0n;
-  } else {
-    return (64n + r + b);
-  }
-}
-
-/** Compute reg-reg ModRM byte. */
-// local
-function xaR4xMrm(reg: unknown, rm: unknown): unknown {
-  return (192n + (al_mod(reg, 8n) * 8n) + al_mod(rm, 8n));
-}
-
 /** Emit legacy `66 [REX] 0F opc dst, src`. */
 // local
 function xaR4xSse2(acc: unknown, opc: unknown, dst: unknown, src: unknown): unknown {
-  const rex = xaR4xRex(dst, src);
-  const m = xaR4xMrm(dst, src);
+  const rex = xaMdRex(dst, src);
+  const m = xaMdModrm(dst, src);
   return xaR4xRaw(acc, ((rex === 0n) ? [102n, 15n, opc, m] : [102n, rex, 15n, opc, m]));
 }
 
 /** Emit legacy `66 [REX] 0F 38 opc dst, src` (e.g. pshufb = 0). */
 // local
 function xaR4xSse38(acc: unknown, opc: unknown, dst: unknown, src: unknown): unknown {
-  const rex = xaR4xRex(dst, src);
-  const m = xaR4xMrm(dst, src);
+  const rex = xaMdRex(dst, src);
+  const m = xaMdModrm(dst, src);
   return xaR4xRaw(acc, ((rex === 0n) ? [102n, 15n, 56n, opc, m] : [102n, rex, 15n, 56n, opc, m]));
 }
 
 /** Emit legacy `66 [REX.B] 0F opc /ext dst, imm8`. */
 // local
 function xaR4xSseImm(acc: unknown, opc: unknown, ext: unknown, dst: unknown, imm: unknown): unknown {
-  const rex = xaR4xRex(0n, dst);
-  const m = xaR4xMrm(ext, dst);
+  const rex = xaMdRex(0n, dst);
+  const m = xaMdModrm(ext, dst);
   return xaR4xRaw(acc, ((rex === 0n) ? [102n, 15n, opc, m, imm] : [102n, rex, 15n, opc, m, imm]));
 }
 
@@ -100,7 +72,7 @@ function xaR4xVex(acc: unknown, mmmmm: unknown, w: unknown, l: unknown, vvvv: un
   const bInv = ((rm >= 8n) ? 0n : 32n);
   const b1 = (rInv + 64n + bInv + mmmmm);
   const b2 = ((w * 128n) + ((15n - vvvv) * 8n) + (l * 4n) + 1n);
-  const m = xaR4xMrm(reg, rm);
+  const m = xaMdModrm(reg, rm);
   return xaR4xRaw(acc, ((imm < 0n) ? [196n, b1, b2, opc, m] : [196n, b1, b2, opc, m, imm]));
 }
 
@@ -147,7 +119,7 @@ function xaR4xVmovqXr(acc: unknown, xmm: unknown, r64: unknown): unknown {
 /** Emit legacy `movq [base], xmm` (`66 [REX] 0F D6`, base != rsp/rbp/r12/r13). */
 // local
 function xaR4xMovqMx(acc: unknown, base: unknown, xmm: unknown): unknown {
-  const rex = xaR4xRex(xmm, base);
+  const rex = xaMdRex(xmm, base);
   const m = ((al_mod(xmm, 8n) * 8n) + al_mod(base, 8n));
   return xaR4xRaw(acc, ((rex === 0n) ? [102n, 15n, 214n, m] : [102n, rex, 15n, 214n, m]));
 }
@@ -1055,8 +1027,8 @@ export function xaX64R4MediaLeafIr(fname: unknown): unknown {
 /** Emit legacy `pclmulqdq dst, src, imm8` (`66 [REX] 0F 3A 44 ModRM imm8`). */
 // local
 function xaCrcxPclmul(acc: unknown, dst: unknown, src: unknown, imm: unknown): unknown {
-  const rex = xaR4xRex(dst, src);
-  const m = xaR4xMrm(dst, src);
+  const rex = xaMdRex(dst, src);
+  const m = xaMdModrm(dst, src);
   return xaR4xRaw(acc, ((rex === 0n) ? [102n, 15n, 58n, 68n, m, imm] : [102n, rex, 15n, 58n, 68n, m, imm]));
 }
 

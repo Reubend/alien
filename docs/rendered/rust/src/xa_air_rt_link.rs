@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 110 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 108 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -244,15 +244,6 @@ pub fn xa_air_rt_target_a64_hw_aead_p(target: Val) -> Val {
     )
 }
 
-/// True when `target` (string or target descriptor) uses x86-64 SysV ABI for BMI2 LEB128 HW leaves.
-pub fn xa_air_rt_target_x64_sysv_bmi2_p(target: Val) -> Val {
-    let ch = xa_air_rt_target_chain(target);
-    (
-        (!((xa_air_rt_in_list_p("x86-64", ch)).is_none())) &&
-        (xa_air_rt_in_list_p("windows", ch)).is_none()
-    )
-}
-
 /// Assembles merged runtime forms for a specific target, layering Win32 PAL overrides and non-x64 HW stubs.
 pub fn xa_air_rt_full_merged_forms_for(target: Val) -> Val {
     if al_truthy(&(xa_air_rt_target_windows_p(target))) {
@@ -295,7 +286,7 @@ pub fn xa_air_rt_full_merged_forms_for(target: Val) -> Val {
             xa_append_fast(f0, xa_air_rt_w1d_aead_nonx64_stubs()),
             xa_air_rt_w1d_modexp_nonx64_stubs()
         ) }) });
-        if al_truthy(&(xa_air_rt_target_x64_sysv_bmi2_p(target))) {
+        if al_truthy(&(xa_air_rt_target_x64_sysv_p(target))) {
             f1
         } else {
             xa_append_fast(f1, xa_air_rt_pal_ffi_bmi2_nonx64_stubs())
@@ -1523,8 +1514,7 @@ fn xa_air_rt_qval_push_vec(v: Val, i: Val, slot: Val, stk: Val) -> Val {
 }
 
 /// Push every element of proper list `xs` onto quote-root worklist `stk` at `slot`.
-// local
-fn xa_air_rt_qval_push_elems(xs: Val, slot: Val, stk: Val) -> Val {
+pub fn xa_air_rt_qval_push_elems(xs: Val, slot: Val, stk: Val) -> Val {
     if xs.is_none() {
         stk
     } else {
@@ -1783,15 +1773,6 @@ pub fn xa_air_rt_shake_reg_attr_aliases(attrs: Val, canon: Val, alias_m: Val) ->
     }
 }
 
-/// Pushes a list of raw Alien-S v2 AST subforms onto the pre-lowering reachability scan stack.
-pub fn xa_air_rt_raw_push_list(xs: Val, stk: Val) -> Val {
-    if xs.is_none() {
-        stk
-    } else {
-        xa_air_rt_raw_push_list(tail(xs), cons(head(xs), stk))
-    }
-}
-
 /// Enqueues only initializer expressions from let/let* bindings during raw AST dependency scanning.
 pub fn xa_air_rt_raw_push_let_inits(bs: Val, stk: Val) -> Val {
     if bs.is_none() {
@@ -1845,28 +1826,28 @@ pub fn xa_air_rt_raw_scan_body(stk: Val, target: Val, bclo_tbl: Val, acc: Val) -
             let acc_2 = xa_air_rt_raw_fpx_refs(hd, target, acc);
             if (hd == "impl") {
                 let branch = xa_air_rt_pick_impl(tail(form), target);
-                xa_air_rt_raw_scan_body((if branch.is_none() { rem } else { xa_air_rt_raw_push_list(branch, rem) }), target, bclo_tbl, acc_2)
+                xa_air_rt_raw_scan_body((if branch.is_none() { rem } else { xa_obj_wasm_bs(branch, rem) }), target, bclo_tbl, acc_2)
             } else if ((hd == "let") || (hd == "let*")) {
-                let stk1 = xa_air_rt_raw_push_list(tail(tail(form)), rem);
+                let stk1 = xa_obj_wasm_bs(tail(tail(form)), rem);
                 let stk2 = xa_air_rt_raw_push_let_inits(nth(1, form), stk1);
                 xa_air_rt_raw_scan_body(stk2, target, bclo_tbl, acc_2)
             } else if (hd == "let-mv") {
-                let stk1 = xa_air_rt_raw_push_list(tail(tail(tail(form))), rem);
+                let stk1 = xa_obj_wasm_bs(tail(tail(tail(form))), rem);
                 let stk2 = cons(nth(2, form), stk1);
                 xa_air_rt_raw_scan_body(stk2, target, bclo_tbl, acc_2)
             } else if ((hd == "call") || (hd == "call-void") || (hd == "call-rt") || (hd == "tailcall")) {
                 let nm = xa_air_rt_lbl_str(nth(1, form));
-                let stk1 = xa_air_rt_raw_push_list(tail(tail(form)), rem);
+                let stk1 = xa_obj_wasm_bs(tail(tail(form)), rem);
                 xa_air_rt_raw_scan_body(stk1, target, bclo_tbl, (if stringp(nm) { cons(nm, acc_2) } else { acc_2 }))
             } else if ((hd == "call-ext") ||
                 (hd == "call-ext-raw") ||
                 (hd == "call-ext-void") ||
                 (hd == "call-ext-raw-void")) {
-                xa_air_rt_raw_scan_body(xa_air_rt_raw_push_list(tail(tail(tail(form))), rem), target, bclo_tbl, acc_2)
+                xa_air_rt_raw_scan_body(xa_obj_wasm_bs(tail(tail(tail(form))), rem), target, bclo_tbl, acc_2)
             } else if ((hd == "call-ext-ty") || (hd == "call-ext-raw-ty")) {
-                xa_air_rt_raw_scan_body(xa_air_rt_raw_push_list(tail(tail(tail(tail(form)))), rem), target, bclo_tbl, acc_2)
+                xa_air_rt_raw_scan_body(xa_obj_wasm_bs(tail(tail(tail(tail(form)))), rem), target, bclo_tbl, acc_2)
             } else if ((hd == "sys") || (hd == "sys-void")) {
-                let stk1 = xa_air_rt_raw_push_list(tail(tail(form)), rem);
+                let stk1 = xa_obj_wasm_bs(tail(tail(form)), rem);
                 if al_truthy(&(xa_air_rt_target_pal_sys_p(target))) {
                     xa_air_rt_raw_scan_body(stk1, target, bclo_tbl, cons(xa_air_rt_sys_pal_name(xa_air_rt_lbl_str(nth(1, form))), acc_2))
                 } else {
@@ -1876,9 +1857,9 @@ pub fn xa_air_rt_raw_scan_body(stk: Val, target: Val, bclo_tbl: Val, acc: Val) -
                 let nm = xa_air_rt_lbl_str(nth(1, form));
                 xa_air_rt_raw_scan_body(rem, target, bclo_tbl, (if stringp(nm) { cons(nm, acc_2) } else { acc_2 }))
             } else if ((hd == "call-clo") || (hd == "tailcall-clo")) {
-                xa_air_rt_raw_scan_body(xa_air_rt_raw_push_list(tail(form), rem), target, bclo_tbl, cons("rt_call_clo", acc_2))
+                xa_air_rt_raw_scan_body(xa_obj_wasm_bs(tail(form), rem), target, bclo_tbl, cons("rt_call_clo", acc_2))
             } else if ((hd == "sdiv") || (hd == "udiv") || (hd == "srem") || (hd == "urem")) {
-                xa_air_rt_raw_scan_body(xa_air_rt_raw_push_list(tail(form), rem), target, bclo_tbl, cons("rt_div_zero", acc_2))
+                xa_air_rt_raw_scan_body(xa_obj_wasm_bs(tail(form), rem), target, bclo_tbl, cons("rt_div_zero", acc_2))
             } else if ((hd == "xa-s-byte-at") ||
                 (hd == "xa-s-load-u64") ||
                 (hd == "xa-s-byte-put") ||
@@ -1888,26 +1869,26 @@ pub fn xa_air_rt_raw_scan_body(stk: Val, target: Val, bclo_tbl: Val, acc: Val) -
                 (hd == "xa-s-atomic-store") ||
                 (hd == "xa-s-atomic-cas") ||
                 (hd == "xa-s-atomic-xadd")) {
-                xa_air_rt_raw_scan_body(xa_air_rt_raw_push_list(tail(tail(form)), rem), target, bclo_tbl, cons("rt_prim_oob", acc_2))
+                xa_air_rt_raw_scan_body(xa_obj_wasm_bs(tail(tail(form)), rem), target, bclo_tbl, cons("rt_prim_oob", acc_2))
             } else if ((hd == "xa-s-load-w") || (hd == "xa-s-put-w")) {
                 let mode = xa_air_rt_kw_str(nth(3, form));
                 let w = nth(1, form);
                 let args_rem = tail(tail(tail(tail(form))));
-                xa_air_rt_raw_scan_body(xa_air_rt_raw_push_list(args_rem, rem), target, bclo_tbl, if ((mode == "none") && ((hd == "xa-s-load-w") || (w == 8))) {
+                xa_air_rt_raw_scan_body(xa_obj_wasm_bs(args_rem, rem), target, bclo_tbl, if ((mode == "none") && ((hd == "xa-s-load-w") || (w == 8))) {
                     acc_2
                 } else {
                     cons("rt_prim_oob", acc_2)
                 })
             } else if ((hd == "xa-s-call-leaf") || (hd == "xa-s-call-leaf-sync")) {
                 let nm = xa_air_rt_lbl_str(nth(1, form));
-                xa_air_rt_raw_scan_body(xa_air_rt_raw_push_list(tail(tail(form)), rem), target, bclo_tbl, (if stringp(nm) { cons(nm, acc_2) } else { acc_2 }))
+                xa_air_rt_raw_scan_body(xa_obj_wasm_bs(tail(tail(form)), rem), target, bclo_tbl, (if stringp(nm) { cons(nm, acc_2) } else { acc_2 }))
             } else if (hd == "f") {
                 xa_air_rt_raw_scan_body(rem, target, bclo_tbl, acc_2)
             } else if (hd == "trap") {
                 let kind = xa_air_rt_kw_str(nth(1, form));
                 xa_air_rt_raw_scan_body(rem, target, bclo_tbl, cons((if (kind == "user") { "rt_b_error" } else { xa_air_rt_trap_label(kind) }), acc_2))
             } else {
-                xa_air_rt_raw_scan_body(xa_air_rt_raw_push_list(tail(form), rem), target, bclo_tbl, acc_2)
+                xa_air_rt_raw_scan_body(xa_obj_wasm_bs(tail(form), rem), target, bclo_tbl, acc_2)
             }
         }
     }

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 110 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 108 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -838,13 +838,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     (!al_truthy(xa_air_rt_target_apple_p(target))));
 }
 
-/// True when `target` (string or target descriptor) uses x86-64 SysV ABI for BMI2 LEB128 HW leaves.
-[[nodiscard]] AlVal xa_air_rt_target_x64_sysv_bmi2_p(auto target) {
-  const auto ch = xa_air_rt_target_chain(target);
-  return ((!(al_is_null(xa_air_rt_in_list_p("x86-64", ch)))) &&
-    al_is_null(xa_air_rt_in_list_p("windows", ch)));
-}
-
 /// Assembles merged runtime forms for a specific target, layering Win32 PAL overrides and non-x64 HW stubs.
 [[nodiscard]] AlVal xa_air_rt_full_merged_forms_for(auto target) {
   if (al_truthy(xa_air_rt_target_windows_p(target))) {
@@ -895,7 +888,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         );
       }
     }();
-    if (al_truthy(xa_air_rt_target_x64_sysv_bmi2_p(target))) {
+    if (al_truthy(xa_air_rt_target_x64_sysv_p(target))) {
       return f1;
     } else {
       return xa_append_fast(f1, xa_air_rt_pal_ffi_bmi2_nonx64_stubs());
@@ -2191,7 +2184,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 }
 
 /// Push every element of proper list `xs` onto quote-root worklist `stk` at `slot`.
-// local
 [[nodiscard]] AlVal xa_air_rt_qval_push_elems(auto xs, auto slot, auto stk) {
   if (al_is_null(xs)) {
     return stk;
@@ -2514,15 +2506,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Pushes a list of raw Alien-S v2 AST subforms onto the pre-lowering reachability scan stack.
-[[nodiscard]] AlVal xa_air_rt_raw_push_list(auto xs, auto stk) {
-  if (al_is_null(xs)) {
-    return stk;
-  } else {
-    return xa_air_rt_raw_push_list(al_tail(xs), al_cons(al_head(xs), stk));
-  }
-}
-
 /// Enqueues only initializer expressions from let/let* bindings during raw AST dependency scanning.
 [[nodiscard]] AlVal xa_air_rt_raw_push_let_inits(auto bs, auto stk) {
   if (al_is_null(bs)) {
@@ -2610,17 +2593,17 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       if (al_equal(hd, "impl")) {
         const auto branch = xa_air_rt_pick_impl(al_tail(form), target);
         return xa_air_rt_raw_scan_body(
-          al_if(al_is_null(branch), [&]() { return rem; }, [&]() { return xa_air_rt_raw_push_list(branch, rem); }),
+          al_if(al_is_null(branch), [&]() { return rem; }, [&]() { return xa_obj_wasm_bs(branch, rem); }),
           target,
           bclo_tbl,
           acc_2
         );
       } else if (al_equal(hd, "let") || al_equal(hd, "let*")) {
-        const auto stk1 = xa_air_rt_raw_push_list(al_tail(al_tail(form)), rem);
+        const auto stk1 = xa_obj_wasm_bs(al_tail(al_tail(form)), rem);
         const auto stk2 = xa_air_rt_raw_push_let_inits(al_nth(int64_t{1}, form), stk1);
         return xa_air_rt_raw_scan_body(stk2, target, bclo_tbl, acc_2);
       } else if (al_equal(hd, "let-mv")) {
-        const auto stk1 = xa_air_rt_raw_push_list(al_tail(al_tail(al_tail(form))), rem);
+        const auto stk1 = xa_obj_wasm_bs(al_tail(al_tail(al_tail(form))), rem);
         const auto stk2 = al_cons(al_nth(int64_t{2}, form), stk1);
         return xa_air_rt_raw_scan_body(stk2, target, bclo_tbl, acc_2);
       } else if (al_equal(hd, "call") ||
@@ -2628,7 +2611,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         al_equal(hd, "call-rt") ||
         al_equal(hd, "tailcall")) {
         const auto nm = xa_air_rt_lbl_str(al_nth(int64_t{1}, form));
-        const auto stk1 = xa_air_rt_raw_push_list(al_tail(al_tail(form)), rem);
+        const auto stk1 = xa_obj_wasm_bs(al_tail(al_tail(form)), rem);
         return xa_air_rt_raw_scan_body(
           stk1,
           target,
@@ -2640,20 +2623,20 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         al_equal(hd, "call-ext-void") ||
         al_equal(hd, "call-ext-raw-void")) {
         return xa_air_rt_raw_scan_body(
-          xa_air_rt_raw_push_list(al_tail(al_tail(al_tail(form))), rem),
+          xa_obj_wasm_bs(al_tail(al_tail(al_tail(form))), rem),
           target,
           bclo_tbl,
           acc_2
         );
       } else if (al_equal(hd, "call-ext-ty") || al_equal(hd, "call-ext-raw-ty")) {
         return xa_air_rt_raw_scan_body(
-          xa_air_rt_raw_push_list(al_tail(al_tail(al_tail(al_tail(form)))), rem),
+          xa_obj_wasm_bs(al_tail(al_tail(al_tail(al_tail(form)))), rem),
           target,
           bclo_tbl,
           acc_2
         );
       } else if (al_equal(hd, "sys") || al_equal(hd, "sys-void")) {
-        const auto stk1 = xa_air_rt_raw_push_list(al_tail(al_tail(form)), rem);
+        const auto stk1 = xa_obj_wasm_bs(al_tail(al_tail(form)), rem);
         if (al_truthy(xa_air_rt_target_pal_sys_p(target))) {
           return xa_air_rt_raw_scan_body(
             stk1,
@@ -2674,7 +2657,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         );
       } else if (al_equal(hd, "call-clo") || al_equal(hd, "tailcall-clo")) {
         return xa_air_rt_raw_scan_body(
-          xa_air_rt_raw_push_list(al_tail(form), rem),
+          xa_obj_wasm_bs(al_tail(form), rem),
           target,
           bclo_tbl,
           al_cons("rt_call_clo", acc_2)
@@ -2684,7 +2667,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         al_equal(hd, "srem") ||
         al_equal(hd, "urem")) {
         return xa_air_rt_raw_scan_body(
-          xa_air_rt_raw_push_list(al_tail(form), rem),
+          xa_obj_wasm_bs(al_tail(form), rem),
           target,
           bclo_tbl,
           al_cons("rt_div_zero", acc_2)
@@ -2699,7 +2682,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         al_equal(hd, "xa-s-atomic-cas") ||
         al_equal(hd, "xa-s-atomic-xadd")) {
         return xa_air_rt_raw_scan_body(
-          xa_air_rt_raw_push_list(al_tail(al_tail(form)), rem),
+          xa_obj_wasm_bs(al_tail(al_tail(form)), rem),
           target,
           bclo_tbl,
           al_cons("rt_prim_oob", acc_2)
@@ -2709,7 +2692,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         const auto w = al_nth(int64_t{1}, form);
         const auto args_rem = al_tail(al_tail(al_tail(al_tail(form))));
         return xa_air_rt_raw_scan_body(
-          xa_air_rt_raw_push_list(args_rem, rem),
+          xa_obj_wasm_bs(args_rem, rem),
           target,
           bclo_tbl,
           al_if((al_equal(mode, "none") && (al_equal(hd, "xa-s-load-w") || (w == int64_t{8}))), [&]() { return acc_2; }, [&]() { return al_cons("rt_prim_oob", acc_2); })
@@ -2717,7 +2700,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       } else if (al_equal(hd, "xa-s-call-leaf") || al_equal(hd, "xa-s-call-leaf-sync")) {
         const auto nm = xa_air_rt_lbl_str(al_nth(int64_t{1}, form));
         return xa_air_rt_raw_scan_body(
-          xa_air_rt_raw_push_list(al_tail(al_tail(form)), rem),
+          xa_obj_wasm_bs(al_tail(al_tail(form)), rem),
           target,
           bclo_tbl,
           al_if(al_is_str(nm), [&]() { return al_cons(nm, acc_2); }, [&]() { return acc_2; })
@@ -2733,12 +2716,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           al_cons(al_if(al_equal(kind, "user"), [&]() { return "rt_b_error"; }, [&]() { return xa_air_rt_trap_label(kind); }), acc_2)
         );
       } else {
-        return xa_air_rt_raw_scan_body(
-          xa_air_rt_raw_push_list(al_tail(form), rem),
-          target,
-          bclo_tbl,
-          acc_2
-        );
+        return xa_air_rt_raw_scan_body(xa_obj_wasm_bs(al_tail(form), rem), target, bclo_tbl, acc_2);
       }
     }
   }

@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 132 fns, 0 structs | 1 effectful]
+// [Alien pure view (js) | 124 fns, 0 structs | 1 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -247,7 +247,7 @@ function xaAcrPValDstsP(dsts) {
       ? true
       : (
         pairp(dsts)
-          ? ((tail(dsts) === null) ? xaAcrPValTypeP(xaAirVDstType(head(dsts))) : null)
+          ? ((tail(dsts) === null) ? xaAcrPValTypeP(xaAirVParamType(head(dsts))) : null)
           : null
       )
   );
@@ -903,16 +903,6 @@ function xaAcrPForbiddenHcloP(nm, userFns) {
   }
 }
 
-/** Push all elements of vector v onto an explicit iterative scan stack. */
-// local
-function xaAcrPPushVec(v, i, n, stk) {
-  if ((i >= n)) {
-    return stk;
-  } else {
-    return xaAcrPPushVec(v, al_wrap((i + 1n)), n, cons(al_at(v, i), stk));
-  }
-}
-
 /** Iteratively audit arbitrary S-expression data/quotes for forbidden rt_b_* or rt_clo_* symbols. */
 // local
 function xaAcrPAuditSexpStk(stk, where) {
@@ -937,7 +927,7 @@ function xaAcrPAuditSexpStk(stk, where) {
     } else if (pairp(x)) {
       return xaAcrPAuditSexpStk(cons(head(x), cons(tail(x), rest)), where);
     } else if (vecp(x)) {
-      return xaAcrPAuditSexpStk(xaAcrPPushVec(x, 0n, al_len(x), rest), where);
+      return xaAcrPAuditSexpStk(xaAirRtPushVecElems(x, 0n, al_len(x), rest), where);
     } else {
       return xaAcrPAuditSexpStk(rest, where);
     }
@@ -1721,16 +1711,6 @@ function xaAcrPProcChunk(task) {
   return xaAcrPProcFns(nth(0n, task), nth(1n, task), nth(2n, task), nth(3n, task), null, 0n, 0n, 0n);
 }
 
-/** Build the proc-chunk task vector (group user-fns preempt-p poll-inst), one task per group in order. */
-// local
-function xaAcrPMkProcTasks(groups, userFns, preemptP, pollInst, acc) {
-  if ((groups === null)) {
-    return xaAirListToVec(reverse(acc));
-  } else {
-    return xaAcrPMkProcTasks(tail(groups), userFns, preemptP, pollInst, cons([head(groups), userFns, preemptP, pollInst], acc));
-  }
-}
-
 /** Concatenate proc-chunk results in group order and sum their function, rewrite and poll counts. */
 // local
 function xaAcrPMergeProc(resVec, i, n, accRev, nFns, nRw, nPolls) {
@@ -1748,7 +1728,7 @@ function xaAcrPProcFnsPar(fns, userFns, preemptP, pollInst) {
   if ((!al_truthy(xaAcrPgP(fns)))) {
     return xaAcrPProcFns(fns, userFns, preemptP, pollInst, null, 0n, 0n, 0n);
   } else {
-    const tasks = xaAcrPMkProcTasks(xaAcrPgFnGroups(fns, xaAcrPgNtasks()), userFns, preemptP, pollInst, null);
+    const tasks = xaInitMkQtasks(xaAcrPgFnGroups(fns, xaAcrPgNtasks()), userFns, preemptP, pollInst, null);
     const resVec = pmapVec(xaAcrPProcChunk, tasks);
     return xaAcrPMergeProc(resVec, 0n, al_len(resVec), null, 0n, 0n, 0n);
   }
@@ -1768,16 +1748,6 @@ function xaAcrVerifyChunk(task) {
     nth(4n, task),
     null
   );
-}
-
-/** Build the verify-chunk task vector (group mod-attrs fn-map data-map allow-priv-p) in group order. */
-// local
-function xaAcrMkVerifyTasks(groups, modAttrs, fnMap, dataMap, allowPrivP, acc) {
-  if ((groups === null)) {
-    return xaAirListToVec(reverse(acc));
-  } else {
-    return xaAcrMkVerifyTasks(tail(groups), modAttrs, fnMap, dataMap, allowPrivP, cons([head(groups), modAttrs, fnMap, dataMap, allowPrivP], acc));
-  }
 }
 
 /** Stack the reversed per-group accumulators onto acc in group order, as the sequential loop would. */
@@ -1811,7 +1781,7 @@ function xaAcrVerifyModPar(mod, allowPrivP) {
     const fmRes = xaAirVBuildFnMap(funcs, new Map(), tail(dmRes));
     const fnMap = xaAirVAttachEffCaps(funcs, head(fmRes), modPrivP);
     const e1b = xaAirVCheckAllEntryAliases(funcs, fnMap, new Map(), tail(fmRes));
-    const tasks = xaAcrMkVerifyTasks(xaAcrPgFnGroups(funcs, xaAcrPgNtasks()), modAttrs, fnMap, dataMap, allowPrivP, null);
+    const tasks = xaAirPtwMkTasks(xaAcrPgFnGroups(funcs, xaAcrPgNtasks()), modAttrs, fnMap, dataMap, allowPrivP, null);
     const resVec = pmapVec(xaAcrVerifyChunk, tasks);
     const errs = reverse(xaAcrVerifyMerge(resVec, 0n, al_len(resVec), e1b));
     return [al_bool((errs === null)), errs];
@@ -1885,23 +1855,16 @@ function xaAcrFrAllData(chunks, accRev) {
   }
 }
 
-/** Total size weight of one function group. */
-// local
-function xaAcrFrGroupWeight(fns, acc) {
-  if ((fns === null)) {
-    return acc;
-  } else {
-    return xaAcrFrGroupWeight(tail(fns), al_wrap((acc + xaAirHfnWeight(head(fns)))));
-  }
-}
-
 /** Push (weight . (canonical-index . task)) for every group of one chunk; returns (next-index . acc). */
 // local
 function xaAcrFrPushGroups(groups, dk, ctx, idx, acc) {
   if ((groups === null)) {
     return cons(idx, acc);
   } else {
-    return xaAcrFrPushGroups(tail(groups), dk, ctx, al_wrap((idx + 1n)), cons(cons(xaAcrFrGroupWeight(head(groups), 0n), cons(idx, cons(head(groups), cons(dk, ctx)))), acc));
+    return xaAcrFrPushGroups(tail(groups), dk, ctx, al_wrap((idx + 1n)), cons(
+      cons(xaAirM4bCountFnsInsts(head(groups), 0n), cons(idx, cons(head(groups), cons(dk, ctx)))),
+      acc
+    ));
   }
 }
 
@@ -1986,18 +1949,6 @@ function xaAcrFrIndexRes(resVec, p, idxs, m) {
   }
 }
 
-/** Add the builtin-closure labels of one group (in first-use order) to the running first-use set. */
-// local
-function xaAcrFrMergeRefs(refs, seen, acc) {
-  if ((refs === null)) {
-    return cons(seen, acc);
-  } else if (al_truthy(xaSbHasP(head(refs), seen))) {
-    return xaAcrFrMergeRefs(tail(refs), seen, acc);
-  } else {
-    return xaAcrFrMergeRefs(tail(refs), xaSbPut(head(refs), true, seen), cons(head(refs), acc));
-  }
-}
-
 /** Fold group results in canonical order: (rewritten-fns n-fns n-rw n-polls jit-p bclo-seen bclo-acc-rev). */
 // local
 function xaAcrFrFold(rm, i, n, accRev, nFns, nRw, nPolls, jitP, seen, bacc) {
@@ -2005,7 +1956,7 @@ function xaAcrFrFold(rm, i, n, accRev, nFns, nRw, nPolls, jitP, seen, bacc) {
     return [reverse(accRev), nFns, nRw, nPolls, jitP, seen, bacc];
   } else {
     const r = xaSbGetVal(i, rm);
-    const mr = xaAcrFrMergeRefs(nth(5n, r), seen, bacc);
+    const mr = xaAirRtMergeBcloList(nth(5n, r), seen, bacc);
     return xaAcrFrFold(rm, al_wrap((i + 1n)), n, xaRevPrepend(nth(0n, r), accRev), al_wrap((nFns + nth(1n, r))), al_wrap((nRw + nth(2n, r))), al_wrap((nPolls + nth(3n, r))), (al_truthy(jitP) ? jitP : nth(4n, r)), head(mr), tail(mr));
   }
 }
@@ -2673,16 +2624,6 @@ function xaAcrCfgResolve(rawVec, i, nb, lblMap, jtblMap, fnName, apfx, dpfx, icA
   }
 }
 
-/** Mark every target in succs as having at least one incoming CFG edge. */
-// local
-function xaAcrCfgMarkSuccs(succs, hasIn) {
-  if ((succs === null)) {
-    return hasIn;
-  } else {
-    return xaAcrCfgMarkSuccs(tail(succs), xaSbPut(head(succs), true, hasIn));
-  }
-}
-
 /** Build set of blocks with at least one incoming edge (including fallthrough from poll blocks). */
 // local
 function xaAcrCfgCollectIndeg(rawVec, succsV, i, nb, hasIn) {
@@ -2691,7 +2632,7 @@ function xaAcrCfgCollectIndeg(rawVec, succsV, i, nb, hasIn) {
   } else {
     const rb = al_at(rawVec, i);
     const pollP = nth(2n, rb);
-    const has1 = xaAcrCfgMarkSuccs(al_at(succsV, i), hasIn);
+    const has1 = xaAirLRccNameSet(al_at(succsV, i), hasIn);
     const has2 = ((al_truthy(pollP) && (al_wrap((i + 1n)) < nb)) ? xaSbPut(al_wrap((i + 1n)), true, has1) : has1);
     return xaAcrCfgCollectIndeg(rawVec, succsV, al_wrap((i + 1n)), nb, has2);
   }
@@ -2724,21 +2665,6 @@ function xaAcrCfgLblsGlobalP(lbls, apfx, dpfx) {
 }
 
 /**
- * Add every string operand of one instruction to refs. A string always names a label; a number in a non-label
- * op is a register or an immediate that the encoder never resolves as a label.
- */
-// local
-function xaAcrCfgAddStrOperands(ops, refs) {
-  if ((ops === null)) {
-    return refs;
-  } else if (stringp(head(ops))) {
-    return xaAcrCfgAddStrOperands(tail(ops), xaSbPut(head(ops), true, refs));
-  } else {
-    return xaAcrCfgAddStrOperands(tail(ops), refs);
-  }
-}
-
-/**
  * Collect address-taken labels over every instruction, dead blocks included: the label operand of each non-branch
  * label op (call 9, lea/load/store-rip 15-17, quad-label 47) plus any string operand of other non-label ops. A
  * catch frame's handler lea makes its landing pad enterable by runtime unwind. Branch targets (ops 5-8) are CFG
@@ -2758,20 +2684,8 @@ function xaAcrCfgAddrRefs(xs, refs) {
     } else if (((op === 9n) || (op === 17n) || (op === 47n))) {
       return xaAcrCfgAddrRefs(tail(xs), xaSbPut(nth(1n, ins), true, refs));
     } else {
-      return xaAcrCfgAddrRefs(tail(xs), xaAcrCfgAddStrOperands(tail(ins), refs));
+      return xaAcrCfgAddrRefs(tail(xs), xaAirLeanStrOps(tail(ins), refs));
     }
-  }
-}
-
-/** True iff any label in lbls is in the address-taken label set refs. */
-// local
-function xaAcrCfgLblsInRefsP(lbls, refs) {
-  if ((lbls === null)) {
-    return null;
-  } else if (al_truthy(xaSbHasP(head(lbls), refs))) {
-    return true;
-  } else {
-    return xaAcrCfgLblsInRefsP(tail(lbls), refs);
   }
 }
 
@@ -2789,7 +2703,7 @@ function xaAcrCfgCollectRoots(rawVec, i, nb, refs, apfx, dpfx, acc) {
     const lbls = nth(6n, al_at(rawVec, i));
     if (((i === 0n) ||
       al_truthy(xaAcrCfgLblsGlobalP(lbls, apfx, dpfx)) ||
-      al_truthy(xaAcrCfgLblsInRefsP(lbls, refs)))) {
+      al_truthy(xaAirH2lFpAnyInP(lbls, refs)))) {
       return xaAcrCfgCollectRoots(rawVec, al_wrap((i + 1n)), nb, refs, apfx, dpfx, cons(i, acc));
     } else {
       return xaAcrCfgCollectRoots(rawVec, al_wrap((i + 1n)), nb, refs, apfx, dpfx, acc);

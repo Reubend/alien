@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 180 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 179 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1421,7 +1421,7 @@ def xa_be_x64_op_shl3_p(op, air_fn):
                             (
                                 al_equal(xa_air_v_dst_name(head(dds)), xa_air_v_op_arg1(op)) and
                                 (
-                                    al_equal(str(xa_air_v_dst_type(head(dds))), "i64") and
+                                    al_equal(str(xa_air_v_param_type(head(dds))), "i64") and
                                     (
                                         pairp(a) and
                                         (
@@ -3242,7 +3242,7 @@ def xa_be_x64_mir_v_tie_idx(opstr, raw_args, dsts):
         if (pairp(raw_args) and
             al_eq(xa_air_v_op_tag(head(raw_args)), sym("var")) and
             pairp(dsts) and
-            (xa_air_type_bytes(xa_air_v_dst_type(head(dsts))) <= 16)):
+            (xa_air_type_bytes(xa_air_v_param_type(head(dsts))) <= 16)):
             return 0
         else:
             return None
@@ -3561,8 +3561,8 @@ def xa_be_x64_mir_try_mul_mulh(ins0, op0, ins1, vmap):
             (tail(d0s) is None) and
             pairp(d1s) and
             (tail(d1s) is None) and
-            al_truthy(xa_be_x64_w64_p(str(xa_air_v_dst_type(head(d0s))))) and
-            al_truthy(xa_be_x64_w64_p(str(xa_air_v_dst_type(head(d1s))))))):
+            al_truthy(xa_be_x64_w64_p(str(xa_air_v_param_type(head(d0s))))) and
+            al_truthy(xa_be_x64_w64_p(str(xa_air_v_param_type(head(d1s))))))):
             return None
         else:
             a0s = xa_air_inst_args(ins0)
@@ -3886,13 +3886,6 @@ def xa_be_x64_fpx_feature(label):
     else:
         return None
 
-# Recover the SSA name of an operand, without mistaking a symbolic immediate for a use.
-def xa_be_x64_fpx_var(op):
-    if al_eq(xa_air_v_op_tag(op), sym("var")):
-        return xa_air_v_op_arg1(op)
-    else:
-        return None
-
 # Index the two permitted intermediates in separate passes, allowing shared casts and loads after CSE.
 # local
 def xa_be_x64_fpx_chain(ins, phase, addrs, acc):
@@ -3908,10 +3901,10 @@ def xa_be_x64_fpx_chain(ins, phase, addrs, acc):
         xa_be_x64_fpx_feature(xa_air_v_op_arg1(head(args)))
         if (al_truthy(one) and
             al_equal(op, "l.sym.addr") and
-            al_equal(xa_air_v_dst_type(d), "i64") and
+            al_equal(xa_air_v_param_type(d), "i64") and
             al_eq(xa_air_v_op_tag(head(args)), sym("imm-sym")))
         else None
-    ) if al_num_eq(phase, 0) else (xa_sb_get_val(xa_be_x64_fpx_var(head(args)), addrs) if (al_truthy(one) and al_equal(op, "l.i64.to.ptr") and al_equal(xa_air_v_dst_type(d), "ptr")) else None))
+    ) if al_num_eq(phase, 0) else (xa_sb_get_val(xa_air_pwf_var(head(args)), addrs) if (al_truthy(one) and al_equal(op, "l.i64.to.ptr") and al_equal(xa_air_v_param_type(d), "ptr")) else None))
     if al_truthy(feature):
         return xa_sb_put(xa_air_v_dst_name(d), feature, acc)
     else:
@@ -3967,14 +3960,14 @@ def xa_be_x64_fpx_fold_inst(ins, addrs, casts):
     dn = (xa_air_v_dst_name(head(ds)) if pairp(ds) else None)
     addr = (xa_sb_get_val(dn, addrs) if al_truthy(dn) else None)
     cast = (xa_sb_get_val(dn, casts) if al_truthy(dn) else None)
-    base = xa_be_x64_fpx_var(nth(1, a))
+    base = xa_air_pwf_var(nth(1, a))
     load = (
         (
             (
                 (
                     (
                         (
-                            (xa_sb_get_val(base, casts) if al_equal(xa_air_v_dst_type(head(ds)), "i64") else None)
+                            (xa_sb_get_val(base, casts) if al_equal(xa_air_v_param_type(head(ds)), "i64") else None)
                             if (tail(ds) is None)
                             else None
                         )
@@ -3995,7 +3988,7 @@ def xa_be_x64_fpx_fold_inst(ins, addrs, casts):
     )
     _sym = (True if al_truthy(addr) else xa_be_x64_fpx_check_symbols(a))
     _use = (
-        xa_be_x64_fpx_check_uses(xa_air_v_inst_vars(ins), (xa_be_x64_fpx_var(head(a)) if al_truthy(cast) else (base if al_truthy(load) else None)), addrs, casts)
+        xa_be_x64_fpx_check_uses(xa_air_v_inst_vars(ins), (xa_air_pwf_var(head(a)) if al_truthy(cast) else (base if al_truthy(load) else None)), addrs, casts)
         if al_truthy(addrs)
         else True
     )
@@ -4080,7 +4073,7 @@ def xa_be_x64_fpx_width(ins):
     if (not al_equal(xa_air_inst_op(ins), "v.fma")):
         return 0
     else:
-        ty = xa_air_v_dst_type(head(xa_air_inst_dsts(ins)))
+        ty = xa_air_v_param_type(head(xa_air_inst_dsts(ins)))
         if (al_truthy(xa_air_v_vec_type_p(ty)) and al_truthy(xa_air_v_float_type_p(nth(1, ty)))):
             return al_wrap(((4 if al_equal(str(nth(1, ty)), "f32") else 8) * nth(2, ty)))
         else:
@@ -4117,7 +4110,7 @@ def xa_be_x64_fpx_scratch(ins, ds, ptr, raw, ret, nm):
     w = al_equal(op, "v.f16.widen")
     f = al_equal(op, "v.fma")
     size = (16 if al_truthy(w) else (48 if al_truthy(f) else 32))
-    ty = xa_air_v_dst_type(head(ds))
+    ty = xa_air_v_param_type(head(ds))
     stype = (ty if al_truthy(f) else ([sym("vec"), "i16", 8] if al_truthy(w) else [sym("vec"), "f32", 4]))
     p = [sym("var"), ptr]
     r = [sym("var"), raw]
@@ -4339,10 +4332,10 @@ def xa_be_x64_try_addc_adc(insts, i, n, ctx, st):
                 (tail(d2s) is None) and
                 pairp(d3s) and
                 (tail(d3s) is None) and
-                al_equal(str(xa_air_v_dst_type(nth(0, d0s))), "i64") and
-                al_equal(str(xa_air_v_dst_type(nth(0, d1s))), "i64") and
-                al_equal(str(xa_air_v_dst_type(nth(0, d2s))), "i64") and
-                al_equal(str(xa_air_v_dst_type(nth(0, d3s))), "i64") and
+                al_equal(str(xa_air_v_param_type(nth(0, d0s))), "i64") and
+                al_equal(str(xa_air_v_param_type(nth(0, d1s))), "i64") and
+                al_equal(str(xa_air_v_param_type(nth(0, d2s))), "i64") and
+                al_equal(str(xa_air_v_param_type(nth(0, d3s))), "i64") and
                 al_num_eq(xa_list_len(a0s), 2) and
                 al_num_eq(xa_list_len(a1s), 2) and
                 al_num_eq(xa_list_len(a2s), 2) and

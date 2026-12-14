@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 165 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 159 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -213,7 +213,7 @@ func xaRawTypeHasParamLoop(stk any) any {
 				alEqual(hs, "future")) {
 				return true
 			} else {
-				return xaRawTypeHasParamLoop(xaRevPrependSafe(alTail(x), rem))
+				return xaRawTypeHasParamLoop(xaFfiPushAny(alTail(x), rem))
 			}
 		} else if pairp(x) {
 			return xaRawTypeHasParamLoop(alCons(alHead(x), alCons(alTail(x), rem)))
@@ -444,7 +444,7 @@ func xaScanPreHoLoop(stk any, best any) any {
 						return best
 					}
 				}()
-				return xaScanPreHoLoop(alCons(alCons(hd, lex), xaScanPrePushLex(args, lex, rem)), nb)
+				return xaScanPreHoLoop(alCons(alCons(hd, lex), xaNtGrefPushPol(args, lex, rem)), nb)
 			} else {
 				hn := xaBiName(alStr(hd))
 				if (alEqual(hn, "quote") || alEqual(hn, "__xa_vec_lit")) {
@@ -463,12 +463,12 @@ func xaScanPreHoLoop(stk any, best any) any {
 					alEqual(hn, "pmap-vec") ||
 					alEqual(hn, "map-fold")) {
 					return xaScanPreHoLoop(
-						xaScanPrePushLex(args, lex, rem),
+						xaNtGrefPushPol(args, lex, rem),
 						func() any { if (best < 2) { return 2 }; return best }(),
 					)
 				} else if (!(xaSbHasP(alStr(hd), lex) == nil)) {
 					return xaScanPreHoLoop(
-						xaScanPrePushLex(args, lex, rem),
+						xaNtGrefPushPol(args, lex, rem),
 						func() any { if (best < 2) { return 2 }; return best }(),
 					)
 				} else if alEqual(hn, "lambda") {
@@ -479,7 +479,7 @@ func xaScanPreHoLoop(stk any, best any) any {
 						} else {
 							nlex := xaScanPreAddSyms(nth(1, lh), lex)
 							return xaScanPreHoLoop(
-								xaScanPrePushLex(nth(4, lh), nlex, rem),
+								xaNtGrefPushPol(nth(4, lh), nlex, rem),
 								func() any { if (best < 1) { return 1 }; return best }(),
 							)
 						}
@@ -500,7 +500,7 @@ func xaScanPreHoLoop(stk any, best any) any {
 					} else {
 						nlex := xaScanPreAddSyms(alHead(args), lex)
 						return xaScanPreHoLoop(
-							alCons(alCons(nth(1, args), lex), xaScanPrePushLex(alTail(alTail(args)), nlex, rem)),
+							alCons(alCons(nth(1, args), lex), xaNtGrefPushPol(alTail(alTail(args)), nlex, rem)),
 							best,
 						)
 					}
@@ -517,7 +517,7 @@ func xaScanPreHoLoop(stk any, best any) any {
 					return xaScanPreHoLoop(xaScanPrePushCond(args, lex, rem), best)
 				} else if (alEqual(hn, "if") && pairp(args) && pairp(alTail(args)) && (alTail(alTail(args)) == nil)) {
 					return xaScanPreHoLoop(
-						xaScanPrePushLex(args, lex, rem),
+						xaNtGrefPushPol(args, lex, rem),
 						func() any { if (best < 1) { return 1 }; return best }(),
 					)
 				} else if alEqual(hn, "__xa_uniq") {
@@ -533,7 +533,7 @@ func xaScanPreHoLoop(stk any, best any) any {
 						return xaScanPreHoLoop(rem, best)
 					}
 				} else {
-					return xaScanPreHoLoop(xaScanPrePushLex(args, lex, rem), best)
+					return xaScanPreHoLoop(xaNtGrefPushPol(args, lex, rem), best)
 				}
 			}
 		}
@@ -554,15 +554,6 @@ func xaScanPreAddSyms(ps any, lex any) any {
 	}
 }
 
-// Pushes a list of expressions paired with `lex` onto the higher-order pre-scan stack.
-func xaScanPrePushLex(xs any, lex any, stk any) any {
-	if (pairp(xs) == nil) {
-		return stk
-	} else {
-		return xaScanPrePushLex(alTail(xs), lex, alCons(alCons(alHead(xs), lex), stk))
-	}
-}
-
 // Pushes `case` clause bodies (skipping key datums) onto the higher-order pre-scan stack.
 func xaScanPrePushCase(cls any, lex any, stk any) any {
 	if (pairp(cls) == nil) {
@@ -572,7 +563,7 @@ func xaScanPrePushCase(cls any, lex any, stk any) any {
 		return xaScanPrePushCase(
 			alTail(cls),
 			lex,
-			func() any { if pairp(cl) { return xaScanPrePushLex(alTail(cl), lex, stk) }; return stk }(),
+			func() any { if pairp(cl) { return xaNtGrefPushPol(alTail(cl), lex, stk) }; return stk }(),
 		)
 	}
 }
@@ -586,7 +577,7 @@ func xaScanPrePushCond(cls any, lex any, stk any) any {
 		return xaScanPrePushCond(
 			alTail(cls),
 			lex,
-			func() any { if pairp(cl) { return xaScanPrePushLex(cl, lex, stk) }; return stk }(),
+			func() any { if pairp(cl) { return xaNtGrefPushPol(cl, lex, stk) }; return stk }(),
 		)
 	}
 }
@@ -594,7 +585,7 @@ func xaScanPrePushCond(cls any, lex any, stk any) any {
 // Pushes `let`/`let*` initializers and body onto the higher-order pre-scan stack with accurate local scoping.
 func xaScanPreHoLet(bnds any, isstar any, olex any, clex any, body any, stk any, best any) any {
 	if (pairp(bnds) == nil) {
-		return xaScanPreHoLoop(xaScanPrePushLex(body, clex, stk), best)
+		return xaScanPreHoLoop(xaNtGrefPushPol(body, clex, stk), best)
 	} else {
 		b := alHead(bnds)
 		vn := func() any { if pairp(b) { return xaMacBndVar(b) }; return nil }()
@@ -612,7 +603,7 @@ func xaScanPreDefunHo(f any) any {
 	} else {
 		sig := xaSplitDefunSig(alTail(alTail(alTail(f))))
 		lex0 := xaScanPreAddSyms(nth(2, f), nil)
-		return xaScanPreHoLoop(xaScanPrePushLex(nth(4, sig), lex0, nil), 0)
+		return xaScanPreHoLoop(xaNtGrefPushPol(nth(4, sig), lex0, nil), 0)
 	}
 }
 
@@ -1120,7 +1111,7 @@ func xaParseTypedParamsTp(ps any, stypes any, tpset any, nacc any, tacc any, req
 	} else {
 		p := alHead(ps)
 		if pairp(p) {
-			if ((xaProperListP(p) == nil) || (symbolp(alHead(p)) == nil) || (pairp(alTail(p)) == nil)) {
+			if ((xaAsmProperListP(p) == nil) || (symbolp(alHead(p)) == nil) || (pairp(alTail(p)) == nil)) {
 				panic("Invalid parameter specification")
 			} else {
 				nm := alHead(p)
@@ -1300,13 +1291,13 @@ func xaValidateFnTypeEffs(stk any, effset any) any {
 	} else {
 		x := alHead(stk)
 		rem := alTail(stk)
-		if (pairp(x) && alTruthy(xaProperListP(x)) && symbolp(alHead(x))) {
+		if (pairp(x) && alTruthy(xaAsmProperListP(x)) && symbolp(alHead(x))) {
 			hs := stringDowncase(alStr(alHead(x)))
 			args := alTail(x)
-			if (alEqual(hs, "fn") && alEqual(xaListLen(args), 3) && alTruthy(xaProperListP(alHead(args)))) {
+			if (alEqual(hs, "fn") && alEqual(xaListLen(args), 3) && alTruthy(xaAsmProperListP(alHead(args)))) {
 				_eok := xaParseFnTypeEff(nth(2, args), effset, true)
 				return xaValidateFnTypeEffs(xaRevPrepend(alHead(args), alCons(nth(1, args), rem)), effset)
-			} else if (alEqual(hs, "fn") && alEqual(xaListLen(args), 2) && alTruthy(xaProperListP(alHead(args)))) {
+			} else if (alEqual(hs, "fn") && alEqual(xaListLen(args), 2) && alTruthy(xaAsmProperListP(alHead(args)))) {
 				return xaValidateFnTypeEffs(xaRevPrepend(alHead(args), alCons(nth(1, args), rem)), effset)
 			} else if alTruthy(xaEffListTargP(x)) {
 				_eok := xaParseFnTypeEff(x, effset, true)
@@ -1494,7 +1485,7 @@ func xaContractRetcntDefs(names any, funs any, declarations any, acc any) any {
 		fn := xaSbGetVal(name, funs)
 		body := nth(3, fn)
 		externP := (body == nil)
-		params := xaParamNamesList(nth(2, fn), nil)
+		params := xaBeLeafSpTyList(nth(2, fn), nil)
 		scalarP := alEqual(xaSbGetVal(name, declarations), 1)
 		arity := func() any { if (alTruthy(externP) && (!alTruthy(scalarP))) { return -1 }; return 1 }()
 		item := []any{
@@ -1527,7 +1518,7 @@ func xaWrapPendingContractsLoop(names any, pend any, counts any, declarations an
 			params := nth(2, frec)
 			realBody := nth(3, frec)
 			decl := xaSbGetVal(fname, declarations)
-			infRc := xaAirLRetcntCapacity(xaAirLInferFnRetcnt(realBody, xaParamNamesList(params, nil), counts))
+			infRc := xaAirLRetcntCapacity(xaAirLInferFnRetcnt(realBody, xaBeLeafSpTyList(params, nil), counts))
 			retcnt := func() any {
 				if alEqual(decl, 1) {
 					return 1
@@ -1655,17 +1646,6 @@ func xaScanRecordRawI64Fn(fname any, body any, rtype any, mod any) any {
 	}
 }
 
-// True when list `xs` contains at least one non-nil element (e.g. a raw parameter type normalizing to `any`).
-func xaListHasNonnilP(xs any) any {
-	if (xs == nil) {
-		return nil
-	} else if (!(alHead(xs) == nil)) {
-		return true
-	} else {
-		return xaListHasNonnilP(alTail(xs))
-	}
-}
-
 // Register a function after validating its name, parameters, contracts, and capabilities.
 func xaScanDefun(f any, isloc any, rem any, mod any) any {
 	hdr := nth(1, f)
@@ -1710,7 +1690,7 @@ func xaScanDefun(f any, isloc any, rem any, mod any) any {
 	rtype := func() any { if alTruthy(alHead(sig)) { return xaNormTypeValIn(rawret, stypes, true, fntpset, true) }; return 0 }()
 	_lin := xaVlinCheckSignature(params, ptypes, rtype, rawptypes, rawret)
 	_effok := func() any {
-		if (alTruthy(hastyp) || alTruthy(alHead(sig)) || alTruthy(xaListHasNonnilP(rawptypes))) {
+		if (alTruthy(hastyp) || alTruthy(alHead(sig)) || alTruthy(xaAirLHasNonnilP(rawptypes))) {
 			return xaValidateFnTypeEffs(
 				func() any { if alTruthy(alHead(sig)) { return alCons(rawret, rawptypes) }; return rawptypes }(),
 				fneffset,
@@ -2134,18 +2114,9 @@ func xaScanMcLam(args any, outer any, rem any, mset any, cset any) any {
 	bnd := xaSymSetAddList(ps, nil)
 	fstk := xaPushExprsWith(bnd, nil, body)
 	fres := xaFreeVarsLoop(fstk, outer, nil, nil)
-	ncset := xaAddNamesToSet(alTail(fres), cset)
+	ncset := xaStrListToAvl(alTail(fres), cset)
 	nouter := xaSymSetAddList(ps, outer)
 	return xaScanMutcapLoop(xaPushExprsWith(nouter, rem, body), mset, ncset)
-}
-
-// Inserts a list of variable-name strings into an AVL set.
-func xaAddNamesToSet(names any, set any) any {
-	if (names == nil) {
-		return set
-	} else {
-		return xaAddNamesToSet(alTail(names), xaAvlPut(alHead(names), true, set))
-	}
 }
 
 // Mutated/captured scan step for `let` tracking outer lexical scope across RHSs and body.
@@ -2243,15 +2214,6 @@ func xaAnalyzeFnBodyWith(params any, body any) any {
 		} else {
 			panic("Pure error: TAG_CELL mutable closure box is not supported")
 		}
-	}
-}
-
-// Converts a list of formal parameter symbols into an ordered list of parameter name strings.
-func xaParamNamesList(params any, acc any) any {
-	if (params == nil) {
-		return reverse(acc)
-	} else {
-		return xaParamNamesList(alTail(params), alCons(alStr(alHead(params)), acc))
 	}
 }
 
@@ -3266,15 +3228,6 @@ func xaFpStdHookP(fn any) any {
 		alEqual(fn, "xa-std-f64-parse"))
 }
 
-// Builds an AVL set of exported function names whose calling conventions must stay polymorphic.
-func xaFpBuildExpSet(exps any, set any) any {
-	if (exps == nil) {
-		return set
-	} else {
-		return xaFpBuildExpSet(alTail(exps), xaAvlPut(alHead(exps), true, set))
-	}
-}
-
 // Decides whether a function has closed call sites (local or unexported in whole-program build) eligible
 // for fixparam inference.
 func xaFpCanSeedP(fn any, mod any, hasexps any, expset any) any {
@@ -3401,7 +3354,7 @@ func xaFpRecordCall(hname any, args any, curfn any, pfix any, mod any, tbl any) 
 		if (!(alEqual(xaListLen(args), nth(1, frec)))) {
 			return xaFpMarkEscape(hname, tbl)
 		} else {
-			pnames := xaParamNamesList(nth(2, frec), nil)
+			pnames := xaBeLeafSpTyList(nth(2, frec), nil)
 			isself := alEqual(hname, curfn)
 			nflags := xaFpMergeArgs(args, pnames, nth(2, ent), isself, pfix, funs, nil)
 			if (alEqual(alHead(ent), 1) && alEqual(nflags, nth(2, ent))) {
@@ -3410,15 +3363,6 @@ func xaFpRecordCall(hname any, args any, curfn any, pfix any, mod any, tbl any) 
 				return xaSbPut(hname, []any{1, 0, nflags}, tbl)
 			}
 		}
-	}
-}
-
-// Clears fixnum knowledge for newly bound local variables (`mv-let`/`lambda`) that shadow outer bindings.
-func xaFpShadowSyms(syms any, pfix any) any {
-	if (syms == nil) {
-		return pfix
-	} else {
-		return xaFpShadowSyms(alTail(syms), xaAvlPut(alStr(alHead(syms)), nil, pfix))
 	}
 }
 
@@ -3577,7 +3521,7 @@ func xaFpScanMvlet(args any, pfix any, rem any, curfn any, mset any, mod any, tb
 	prod := nth(1, args)
 	body := alTail(alTail(args))
 	s1 := alCons(alCons(prod, pfix), rem)
-	npfix := xaFpShadowSyms(vars, pfix)
+	npfix := xaCcMutShadowSyms(vars, pfix)
 	return xaFpScanLoop(xaPushExprsWith(npfix, s1, body), curfn, mset, mod, tbl)
 }
 
@@ -3586,7 +3530,7 @@ func xaFpScanLam(args any, pfix any, rem any, curfn any, mset any, mod any, tbl 
 	lh := xaParseLambdaHdr(args)
 	ps := nth(1, lh)
 	body := nth(4, lh)
-	npfix := xaFpShadowSyms(ps, pfix)
+	npfix := xaCcMutShadowSyms(ps, pfix)
 	return xaFpScanLoop(xaPushExprsWith(npfix, rem, body), curfn, mset, mod, tbl)
 }
 
@@ -3659,7 +3603,7 @@ func xaFpRunPass(names any, defs any, tops any, known any, mod any, raw0 any) an
 func xaInferFixparamsWith(mod any, mresTbl any) any {
 	exps := xaCmodXcmexports(mod)
 	hasexps := ((exps == nil) == nil)
-	expset := xaFpBuildExpSet(exps, nil)
+	expset := xaStrListToAvl(exps, nil)
 	names := xaCmodXcmfunord(mod)
 	raw0 := xaFpSeedLocals(names, mod, hasexps, expset, nil)
 	if (raw0 == nil) {

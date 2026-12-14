@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 94 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 92 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -111,7 +111,7 @@ function xaQqMkCons(a, b) {
     al_eq(head(b), sym("quote")) &&
     pairp(tail(b)) &&
     (tail(tail(b)) === null) &&
-    al_truthy(xaProperListP(nth(1n, b))))) {
+    al_truthy(xaAsmProperListP(nth(1n, b))))) {
     return [sym("__xa_b_append"), [sym("__xa_b_list"), a], b];
   } else {
     return [sym("__xa_b_cons"), a, b];
@@ -172,7 +172,7 @@ function xaQqEval(form, depth, kstk) {
     const hd = head(form);
     const tl = tail(form);
     if ((symbolp(hd) && al_equal(stringDowncase(al_str(hd)), "__xa_vec_lit"))) {
-      if ((xaProperListP(tl) === null)) {
+      if ((xaAsmProperListP(tl) === null)) {
         throw new Error("Malformed vector literal");
       } else {
         return xaQqVecEval(tl, depth, cons([4n, null], kstk));
@@ -721,7 +721,7 @@ function xaMacBodyBinders(stk, acc) {
           al_equal(hn, "for") ||
           al_equal(hn, "dotimes") ||
           al_equal(hn, "dolist")) ? xaMacPatSymsAvl([head(args)], acc) : (al_equal(hn, "match") ? xaMacClsPatSymsAvl(tail(args), acc) : (al_equal(hn, "recv-match") ? xaMacClsPatSymsAvl(args, acc) : acc))))))));
-        return xaMacBodyBinders(xaModPushAny(e, rem), nacc);
+        return xaMacBodyBinders(xaFfiPushAny(e, rem), nacc);
       }
     }
   }
@@ -1061,17 +1061,6 @@ function xaChkBadOpHeadOpts(s, allowStash) {
   }
 }
 
-/** Pushes all elements (including any improper dotted tail) of a list onto an explicit validation worklist. */
-function xaChkPushList(xs, acc) {
-  if ((xs === null)) {
-    return acc;
-  } else if (pairp(xs)) {
-    return xaChkPushList(tail(xs), cons(head(xs), acc));
-  } else {
-    return cons(xs, acc);
-  }
-}
-
 /** Pushes expressions tagged with top-level flag onto the internal-op preflight validation stack. */
 function xaChkPushExprs(xs, istop, acc) {
   if ((xs === null)) {
@@ -1126,11 +1115,11 @@ function xaChkDeclLoop(dstk) {
     } else if (al_truthy(xaSymTypeQuoteP(d))) {
       return xaChkDeclLoop(rem);
     } else if ((pairp(d) && symbolp(head(d)) && al_equal(al_str(head(d)), "__xa_vec_lit"))) {
-      return xaChkDeclLoop(xaChkPushList(tail(d), rem));
+      return xaChkDeclLoop(xaFfiPushAny(tail(d), rem));
     } else if (vecp(d)) {
       return xaChkDeclLoop(xaAppendFast(xaQqVecToList(d, (al_len(d) - 1n), null), rem));
     } else if (pairp(d)) {
-      return xaChkDeclLoop(xaChkPushList(d, rem));
+      return xaChkDeclLoop(xaFfiPushAny(d, rem));
     } else {
       return xaChkDeclLoop(rem);
     }
@@ -1162,7 +1151,7 @@ function xaChkLetBnds(bnds, acc) {
               ? (() => { throw new Error(("Forbidden internal compiler op in user code: " + al_str(vn))); })()
               : true
           );
-          return xaChkDeclLoop(xaChkPushList(tail(v), null));
+          return xaChkDeclLoop(xaFfiPushAny(tail(v), null));
         } else {
           return xaChkDeclLoop([v]);
         }
@@ -1236,10 +1225,10 @@ function xaChkPatLoop(pstk) {
         } else if (al_truthy(xaChkBadBindP(hn, null))) {
           throw new Error(("Forbidden internal compiler op in user code: " + al_str(hd)));
         } else {
-          return xaChkPatLoop(xaChkPushList(tail(p), rem));
+          return xaChkPatLoop(xaFfiPushAny(tail(p), rem));
         }
       } else {
-        return xaChkPatLoop(xaChkPushList(p, rem));
+        return xaChkPatLoop(xaFfiPushAny(p, rem));
       }
     }
   }
@@ -1332,7 +1321,7 @@ function xaChkParamListP(ps) {
     const p = head(ps);
     if (symbolp(p)) {
       return xaChkParamListP(tail(ps));
-    } else if ((pairp(p) && symbolp(head(p)) && al_truthy(xaProperListP(p)) && pairp(tail(p)))) {
+    } else if ((pairp(p) && symbolp(head(p)) && al_truthy(xaAsmProperListP(p)) && pairp(tail(p)))) {
       return xaChkParamListP(tail(ps));
     } else {
       return null;
@@ -1417,7 +1406,7 @@ function xaChkRestTail(rest) {
       return true;
     }
   } else if ((pairp(head(rest)) &&
-    al_truthy(xaProperListP(head(rest))) &&
+    al_truthy(xaAsmProperListP(head(rest))) &&
     symbolp(head(head(rest))) &&
     pairp(tail(head(rest))) &&
     (tail(tail(head(rest))) === null))) {
@@ -1804,7 +1793,7 @@ function xaChkShapeFormB(hn, args, n) {
       return xaChkShapeParams(nth(1n, args));
     } else if (((n >= 3n) &&
       pairp(head(args)) &&
-      al_truthy(xaProperListP(head(args))) &&
+      al_truthy(xaAsmProperListP(head(args))) &&
       symbolp(head(head(args))) &&
       (al_bool((head(head(args)) === null)) === null))) {
       const hi = xaParseFnHdr(head(args), "Function error");
@@ -1977,17 +1966,6 @@ function xaChkInternalForm(hd, hn, args, istop, rem, allowStash) {
   }
 }
 
-/** Pushes each element of a quasiquoted vector's element list onto a `(expr . depth)` worklist. */
-function xaChkPushQqList(xs, d, stk) {
-  if ((xs === null)) {
-    return stk;
-  } else if (pairp(xs)) {
-    return xaChkPushQqList(tail(xs), d, cons(cons(head(xs), d), stk));
-  } else {
-    return cons(cons(xs, d), stk);
-  }
-}
-
 /**
  * Extracts depth-0 `,` and `,@` unquoted expressions from a `quasiquote` template onto the top-level-tagged
  * check stack.
@@ -2006,7 +1984,7 @@ function xaChkPushQqUnq(stk, out) {
       const hd = head(e);
       const tl = tail(e);
       if ((symbolp(hd) && al_equal(stringDowncase(al_str(hd)), "__xa_vec_lit"))) {
-        return xaChkPushQqUnq(xaChkPushQqList(tl, d, rem), out);
+        return xaChkPushQqUnq(xaFfiPushEnvExprs(tl, d, rem), out);
       } else if ((symbolp(hd) &&
         (al_equal(stringDowncase(al_str(hd)), "unquote") ||
           al_equal(stringDowncase(al_str(hd)), "unquote-splicing")) &&
@@ -2044,7 +2022,7 @@ function xaChkPushQqUnqRaw(stk, out) {
       const hd = head(e);
       const tl = tail(e);
       if ((symbolp(hd) && al_equal(stringDowncase(al_str(hd)), "__xa_vec_lit"))) {
-        return xaChkPushQqUnqRaw(xaChkPushQqList(tl, d, rem), out);
+        return xaChkPushQqUnqRaw(xaFfiPushEnvExprs(tl, d, rem), out);
       } else if ((symbolp(hd) &&
         (al_equal(stringDowncase(al_str(hd)), "unquote") ||
           al_equal(stringDowncase(al_str(hd)), "unquote-splicing")) &&
@@ -2208,14 +2186,14 @@ function xaChkInternalFormB(hd, hn, args, istop, rem, allowStash) {
       al_equal(hn, "struct") ||
       al_equal(hn, "data") ||
       al_equal(hn, "type")))) {
-    const _dok = xaChkDeclLoop(xaChkPushList(xaNtDeclArgs(hn, args), null));
+    const _dok = xaChkDeclLoop(xaFfiPushAny(xaNtDeclArgs(hn, args), null));
     return xaCheckInternalLoop(rem, allowStash);
   } else if ((al_truthy(istop) && al_equal(hn, "export"))) {
     return xaCheckInternalLoop(xaChkSymsOrExprs(args, null, rem), allowStash);
   } else if ((al_truthy(istop) && (al_equal(hn, "extern-c") || al_equal(hn, "export-c")))) {
-    const _dok = xaChkDeclLoop(xaChkPushList(args, null));
+    const _dok = xaChkDeclLoop(xaFfiPushAny(args, null));
     return xaCheckInternalLoop(rem, allowStash);
-  } else if ((al_truthy(istop) && al_equal(hn, "module") && pairp(args) && al_truthy(xaProperListP(args)))) {
+  } else if ((al_truthy(istop) && al_equal(hn, "module") && pairp(args) && al_truthy(xaAsmProperListP(args)))) {
     return xaCheckInternalLoop(cons(cons(head(args), null), xaChkPushExprs(tail(args), true, rem)), allowStash);
   } else {
     return xaCheckInternalLoop(xaChkPushProperExprs(args, null, rem), allowStash);
@@ -2372,7 +2350,7 @@ function xaChkIntSymsLoop(stk, allowStash) {
  * (optionally allowing host stash ops in trusted evaluator builds).
  */
 function xaCheckNoInternalSymsOnlyOpts(forms, allowStash) {
-  return xaChkIntSymsLoop(xaChkPushList(forms, null), allowStash);
+  return xaChkIntSymsLoop(xaFfiPushAny(forms, null), allowStash);
 }
 
 /** Post-module/macro guard ensuring expanded code introduces no forbidden user-facing `__xa_*` symbol references. */

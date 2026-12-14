@@ -1,23 +1,12 @@
-% [Alien pure view (erlang) | 34 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 33 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_air_rt_w2s_rev_prepend/2, xa_air_rt_w2s_concat_rev/2, xa_air_rt_w2s_concat/1, xa_air_rt_w2s_data/0, xa_air_rt_w2s_iso_codec_routines/0, xa_air_rt_w2s_iso_routines/0, xa_air_rt_w2s_jit_helpers/0, xa_air_rt_w2s_pool_routines/0, xa_air_rt_w2s_nursery_thp_routines/0, xa_air_rt_w2s_qs_prefault_routines/0, xa_air_rt_w2s_routines/0]).
-
-%% Stage-0 tail-recursive reverse-prepend helper for assembling Wave 2 Sandbox routine lists.
-xa_air_rt_w2s_rev_prepend(Xs, Acc) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> Acc;
-        false -> xa_air_rt_w2s_rev_prepend(al_cdr(Xs), al_cons(al_car(Xs), Acc))
-    end.
+-export([xa_air_rt_w2s_concat_rev/2, xa_air_rt_w2s_concat/1, xa_air_rt_w2s_data/0, xa_air_rt_w2s_iso_codec_routines/0, xa_air_rt_w2s_iso_routines/0, xa_air_rt_w2s_jit_helpers/0, xa_air_rt_w2s_pool_routines/0, xa_air_rt_w2s_nursery_thp_routines/0, xa_air_rt_w2s_qs_prefault_routines/0, xa_air_rt_w2s_routines/0]).
 
 %% Tail-recursively flattens reversed routine-group lists while preserving routine order.
 xa_air_rt_w2s_concat_rev(RevLists, Acc) ->
     case (RevLists =:= nil orelse RevLists =:= []) of
         true -> Acc;
-        false ->
-            xa_air_rt_w2s_concat_rev(
-                al_cdr(RevLists),
-                xa_air_rt_w2s_rev_prepend(lists:reverse(al_car(RevLists)), Acc)
-            )
+        false -> xa_air_rt_w2s_concat_rev(al_cdr(RevLists), xa_obj_wasm_bs(lists:reverse(al_car(RevLists)), Acc))
     end.
 
 %% Concatenates a list of routine-form lists in order; each shard-local part aggregator uses it to splice
@@ -3518,9 +3507,6 @@ xa_air_rt_w2s_routines() ->
     ).
 
 %% Alien semantics helpers
-
-al_cons(H, nil) -> [H];
-al_cons(H, T) -> [H | T].
 
 al_car([H | _]) -> H;
 al_car(_) -> nil.

@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 279 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 276 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -35,20 +35,10 @@ function al_mod(a, b) { // integer floored modulo: result has the sign of b
   return (m !== 0n && (m < 0n) !== (b < 0n)) ? m + b : m;
 }
 
-/** Concatenate a list of raw byte integers into a binary string for `(ascii ...)`. */
-// local
-function xaAeadBytesLoop(bs, acc) {
-  if ((bs === null)) {
-    return bytesConcat(reverse(acc));
-  } else {
-    return xaAeadBytesLoop(tail(bs), cons(bytesByte(head(bs)), acc));
-  }
-}
-
 /** Emit raw x86-64 instruction bytes onto an xa-asm accumulator. */
 // local
 function xaAeadEmitBytes(acc, bs) {
-  return xaAsm(acc, ascii(xaAeadBytesLoop(bs, null)));
+  return xaAsm(acc, ascii(xaMdBytesLoop(bs, null)));
 }
 
 /** Store a list of 32-bit little-endian words to `[rsp + off]` using scratch GPR `tmp`. */
@@ -67,53 +57,35 @@ function xaAeadLoadXmm128(acc, xmm, tmp, off, ws) {
   return xaAsm(xaAeadStoreU32s(acc, tmp, off, ws), movdquXm(xmm, 4n, off));
 }
 
-/** Compute optional REX prefix (0 when unnecessary) for two register indices (reg, rm). */
-// local
-function xaAeadRex(reg, rm) {
-  const r = ((reg >= 8n) ? 4n : 0n);
-  const b = ((rm >= 8n) ? 1n : 0n);
-  if (((r === 0n) && (b === 0n))) {
-    return 0n;
-  } else {
-    return (64n + r + b);
-  }
-}
-
-/** Compute register-to-register ModRM byte (`11 reg[2:0] rm[2:0]`). */
-// local
-function xaAeadModrm(reg, rm) {
-  return (192n + (al_mod(reg, 8n) * 8n) + al_mod(rm, 8n));
-}
-
 /** Emit `66 [REX] 0F opc2 ModRM` (e.g., pand=0xDB, por=0xEB). */
 // local
 function xaAeadSse2(acc, opc2, dst, src) {
-  const rex = xaAeadRex(dst, src);
-  const m = xaAeadModrm(dst, src);
+  const rex = xaMdRex(dst, src);
+  const m = xaMdModrm(dst, src);
   return xaAeadEmitBytes(acc, ((rex === 0n) ? [102n, 15n, opc2, m] : [102n, rex, 15n, opc2, m]));
 }
 
 /** Emit `66 [REX] 0F 38 opc3 ModRM` (aesenc=0xDC, aesenclast=0xDD). */
 // local
 function xaAeadSse38(acc, opc3, dst, src) {
-  const rex = xaAeadRex(dst, src);
-  const m = xaAeadModrm(dst, src);
+  const rex = xaMdRex(dst, src);
+  const m = xaMdModrm(dst, src);
   return xaAeadEmitBytes(acc, ((rex === 0n) ? [102n, 15n, 56n, opc3, m] : [102n, rex, 15n, 56n, opc3, m]));
 }
 
 /** Emit `66 [REX] 0F 3A opc3 ModRM imm8` (aeskeygenassist=0xDF, pclmulqdq=0x44). */
 // local
 function xaAeadSse3aImm(acc, opc3, dst, src, imm) {
-  const rex = xaAeadRex(dst, src);
-  const m = xaAeadModrm(dst, src);
+  const rex = xaMdRex(dst, src);
+  const m = xaMdModrm(dst, src);
   return xaAeadEmitBytes(acc, ((rex === 0n) ? [102n, 15n, 58n, opc3, m, imm] : [102n, rex, 15n, 58n, opc3, m, imm]));
 }
 
 /** Emit `66 [REX.B] 0F opc /ext dst, imm8` (pslldq/psrldq/psllq/psrlq/psrad). */
 // local
 function xaAeadSseShift(acc, opc, ext, dst, imm) {
-  const rex = xaAeadRex(0n, dst);
-  const m = xaAeadModrm(ext, dst);
+  const rex = xaMdRex(0n, dst);
+  const m = xaMdModrm(ext, dst);
   return xaAeadEmitBytes(acc, ((rex === 0n) ? [102n, 15n, opc, m, imm] : [102n, rex, 15n, opc, m, imm]));
 }
 
@@ -124,7 +96,7 @@ function xaAeadVex256(acc, mmmmm, vvvv, opc, reg, rm, imm) {
   const bInv = ((rm >= 8n) ? 0n : 32n);
   const b1 = (rInv + 64n + bInv + mmmmm);
   const b2 = (((15n - vvvv) * 8n) + 5n);
-  const m = xaAeadModrm(reg, rm);
+  const m = xaMdModrm(reg, rm);
   return xaAeadEmitBytes(acc, ((imm < 0n) ? [196n, b1, b2, opc, m] : [196n, b1, b2, opc, m, imm]));
 }
 
@@ -323,7 +295,7 @@ function xaAeadAdcRi8(acc, r, imm) {
 function xaAeadVx(acc, l, pp, mm, v, opc, reg, rm, imm) {
   const b1 = (((reg >= 8n) ? 0n : 128n) + 64n + ((rm >= 8n) ? 0n : 32n) + mm);
   const b2 = (((15n - v) * 8n) + (l * 4n) + pp);
-  const m = xaAeadModrm(reg, rm);
+  const m = xaMdModrm(reg, rm);
   return xaAeadEmitBytes(acc, ((imm < 0n) ? [196n, b1, b2, opc, m] : [196n, b1, b2, opc, m, imm]));
 }
 
@@ -399,7 +371,6 @@ function xaAeadVprold(acc, dst, src, imm) {
  * `mm`, W bit `w`, second source `v` and ModRM.reg `reg` (registers 0..31); `rm` is a register, or a base GPR when
  * `mem` (EVEX.X stays set).
  */
-// local
 function xaAeadEvp(ll, pp, mm, w, v, reg, rm, mem) {
   return [
     98n,
@@ -414,7 +385,7 @@ function xaAeadEvp(ll, pp, mm, w, v, reg, rm, mem) {
 function xaAeadEv(acc, ll, pp, mm, w, v, opc, reg, rm, imm) {
   return xaAeadEmitBytes(acc, append(
     xaAeadEvp(ll, pp, mm, w, v, reg, rm, null),
-    cons(opc, cons(xaAeadModrm(reg, rm), ((imm < 0n) ? null : [imm])))
+    cons(opc, cons(xaMdModrm(reg, rm), ((imm < 0n) ? null : [imm])))
   ));
 }
 
@@ -468,7 +439,7 @@ function xaAeadMulx(acc, hi, lo, src) {
     (((hi >= 8n) ? 0n : 128n) + 64n + ((src >= 8n) ? 0n : 32n) + 2n),
     (128n + ((15n - lo) * 8n) + 3n),
     246n,
-    xaAeadModrm(hi, src)
+    xaMdModrm(hi, src)
   ]);
 }
 
@@ -1083,7 +1054,6 @@ function xaAeadYghash8(acc, c0, c1, c2, c3) {
 }
 
 /** Move up to `k` instructions from the forward list `xs` onto the reverse accumulator `acc`; returns (acc . rest). */
-// local
 function xaAeadPushN(acc, xs, k) {
   if (((k === 0n) || (xs === null))) {
     return cons(acc, xs);
@@ -1845,7 +1815,7 @@ function xaRtAeadGcmOnto(acc, nr, name, p) {
     movRm(1n, 8n, 40n),
     movRm(7n, 8n, 48n),
     xorRr(0n, 0n),
-    ascii(xaAeadBytesLoop([243n, 170n], null)),
+    ascii(xaMdBytesLoop([243n, 170n], null)),
     xorRr(0n, 0n),
     jmp((p + "_exit")),
     label((p + "_store_tag")),
@@ -2312,7 +2282,7 @@ function xaAeadRorx(acc, dst, src, imm) {
     (((dst >= 8n) ? 0n : 128n) + 64n + ((src >= 8n) ? 0n : 32n) + 3n),
     251n,
     240n,
-    xaAeadModrm(dst, src),
+    xaMdModrm(dst, src),
     imm
   ]);
 }
@@ -2325,7 +2295,7 @@ function xaAeadAndn(acc, dst, a, b) {
     (((dst >= 8n) ? 0n : 128n) + 64n + ((b >= 8n) ? 0n : 32n) + 2n),
     (128n + ((15n - a) * 8n)),
     242n,
-    xaAeadModrm(dst, b)
+    xaMdModrm(dst, b)
   ]);
 }
 
@@ -2431,7 +2401,6 @@ function xaAeadInterleave(acc, r, v) {
 }
 
 /** State register names after one round: (h a b c d e f g). */
-// local
 function xaAeadSha512Rot(sv) {
   return [
     nth(7n, sv),
@@ -2664,7 +2633,6 @@ function xaPqBcast(acc, y, k) {
 }
 
 /** Keccak rho rotation offset of lane i = x + 5y. */
-// local
 function xaPqKkRho(i) {
   return nth(
     i,
@@ -3588,7 +3556,7 @@ function xaEccAdx(acc, pfx, dst, src) {
     15n,
     56n,
     246n,
-    xaAeadModrm(dst, src)
+    xaMdModrm(dst, src)
   ]);
 }
 
@@ -3601,7 +3569,7 @@ function xaEccGrp1I8(acc, ext, r, imm) {
 /** Emit `cmovc r64 dst, r64 src`. */
 // local
 function xaEccCmovc(acc, dst, src) {
-  return xaAeadEmitBytes(acc, [(72n + ((dst >= 8n) ? 4n : 0n) + ((src >= 8n) ? 1n : 0n)), 15n, 66n, xaAeadModrm(dst, src)]);
+  return xaAeadEmitBytes(acc, [(72n + ((dst >= 8n) ? 4n : 0n) + ((src >= 8n) ? 1n : 0n)), 15n, 66n, xaMdModrm(dst, src)]);
 }
 
 /** One product row i >= 1: t[i..i+4) += a * b_i with t[i+4] fresh (rcx, rbp scratch, rax zeroed with the flags). */
@@ -3872,7 +3840,7 @@ function xaEccVmovq(acc, xmm, gpr) {
     (((xmm >= 8n) ? 0n : 128n) + 64n + ((gpr >= 8n) ? 0n : 32n) + 1n),
     249n,
     110n,
-    xaAeadModrm(xmm, gpr)
+    xaMdModrm(xmm, gpr)
   ]);
 }
 

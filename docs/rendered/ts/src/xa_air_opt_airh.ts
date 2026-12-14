@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 178 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 175 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m: any, k: any, v: any): any { const out = new Map(m); out.set(k, v); return out; }
@@ -118,17 +118,6 @@ function xaAirOptHRpreds(preds: unknown, rpoNum: unknown): unknown {
     }
   } else {
     return xaAirOptHFilterRpreds(preds, rpoNum, null);
-  }
-}
-
-/** Checks whether every reachable predecessor has finished single-pass RPO fact propagation. */
-export function xaAirOptHAllDoneP(preds: unknown, doneM: unknown): unknown {
-  if ((preds === null)) {
-    return true;
-  } else if ((!doneM.has(head(preds)))) {
-    return null;
-  } else {
-    return xaAirOptHAllDoneP(tail(preds), doneM);
   }
 }
 
@@ -1336,7 +1325,7 @@ export function xaAirOptHLhScanRpo(rpo: unknown, blocks: unknown, predsM: unknow
       () => xaAirOptTagsHasP(xaAirBlkAttrs(blk), "handler")
     );
     const rpreds = (((b === 0n) || al_truthy(isHandler)) ? null : xaAirOptHRpreds((predsM.get(b) ?? null), rpoNum));
-    const allDone = ((rpreds === null) ? null : xaAirOptHAllDoneP(rpreds, exitM));
+    const allDone = ((rpreds === null) ? null : xaAirPwfRoCsInP(rpreds, exitM));
     const inFm = ((b === 0n) ? xaAirOptHSeedParams(bparams, xaAirOptFmapEmpty()) : (al_truthy(isHandler) ? (() => {
       const epf = xaAirOptHCollectInParamFacts(inEdges, bparams, exitM, new Map(), null);
       const pfm = xaAirOptHApplyEdgePfacts(bparams, epf, xaAirOptFmapEmpty());
@@ -1537,7 +1526,7 @@ function xaAirOptHFactsRpoLoop(rpo: unknown, blocks: readonly unknown[], predsM:
     const inEdges0 = (inEdgesM.get(b) ?? null);
     const isHandler = al_or(xaAirOptHHasHandlerInEdgeP(inEdges0), () => xaAirOptTagsHasP(battrs, "handler"));
     const rpreds = (((b === 0n) || al_truthy(isHandler)) ? null : xaAirOptHRpreds((predsM.get(b) ?? null), rpoNum));
-    const allDone = ((rpreds === null) ? null : xaAirOptHAllDoneP(rpreds, exitM));
+    const allDone = ((rpreds === null) ? null : xaAirPwfRoCsInP(rpreds, exitM));
     const lpreds = (
       (al_truthy(allDone) && (al_len(liveM) > 0n))
         ? xaAirOptHLivePreds(rpreds, liveM, bname, null)
@@ -2999,7 +2988,7 @@ export function xaAirOptHInlineDstsMatchP(dsts: unknown, frets: unknown): unknow
   } else if (((dsts === null) || (frets === null))) {
     return null;
   } else {
-    if (al_truthy(xaAirTypeEqP(xaAirVDstType(head(dsts)), head(frets)))) {
+    if (al_truthy(xaAirTypeEqP(xaAirVParamType(head(dsts)), head(frets)))) {
       return xaAirOptHInlineDstsMatchP(tail(dsts), tail(frets));
     } else {
       return null;
@@ -3085,7 +3074,7 @@ export function xaAirOptHInlineRenameDsts(cdsts: unknown, instFacts: unknown, op
   } else {
     const d = head(cdsts);
     const dname = xaAirVDstName(d);
-    const dty = xaAirVDstType(d);
+    const dty = xaAirVParamType(d);
     const fr = xaAirOptFreshVar((dname + "_i"), cnt, usedNames);
     const ndname = head(fr);
     const ncnt = tail(fr);
@@ -3125,7 +3114,7 @@ export function xaAirOptHInlineBindRets(dsts: unknown, srets: unknown, src: unkn
   } else {
     const d = head(dsts);
     const dname = xaAirVDstName(d);
-    const dty = xaAirVDstType(d);
+    const dty = xaAirVParamType(d);
     const r = head(srets);
     if (al_eq(xaAirVOpTag(r), sym("var"))) {
       return xaAirOptHInlineBindRets(tail(dsts), tail(srets), src, mapPut(retSubst, dname, r), acc, emitted);
@@ -3579,7 +3568,7 @@ export function xaAirOptHInlineMvSlotFacts(fixBs: unknown, dsts: unknown, acc: u
   } else {
     return xaAirOptHInlineMvSlotFacts((pairp(fixBs) ? tail(fixBs) : null), tail(dsts), cons(
       (
-        (pairp(fixBs) && al_truthy(head(fixBs)) && al_equal(al_str(xaAirVDstType(head(dsts))), "val"))
+        (pairp(fixBs) && al_truthy(head(fixBs)) && al_equal(al_str(xaAirVParamType(head(dsts))), "val"))
           ? ["fix"]
           : null
       ),
@@ -3613,7 +3602,7 @@ export function xaAirOptHInlinePostParams(dsts: unknown, perSlotFacts: unknown, 
   } else {
     const d0 = head(dsts);
     const sf = (pairp(perSlotFacts) ? head(perSlotFacts) : null);
-    return xaAirOptHInlinePostParams(tail(dsts), (pairp(perSlotFacts) ? tail(perSlotFacts) : null), cons([xaAirVDstName(d0), xaAirVDstType(d0), sf], acc));
+    return xaAirOptHInlinePostParams(tail(dsts), (pairp(perSlotFacts) ? tail(perSlotFacts) : null), cons([xaAirVDstName(d0), xaAirVParamType(d0), sf], acc));
   }
 }
 
@@ -3827,15 +3816,6 @@ export function xaAirOptHInlineRpoLoop(rpo: unknown, blocks: unknown, origNb: un
   }
 }
 
-/** Converts a block vector into a reversed list for O(N) appending of newly cloned inline blocks. */
-export function xaAirOptVecToRevList(v: unknown, i: unknown, n: unknown, acc: unknown): unknown {
-  if ((i >= n)) {
-    return acc;
-  } else {
-    return xaAirOptVecToRevList(v, al_wrap((i + 1n)), n, cons(al_vec_ref(v, i), acc));
-  }
-}
-
 /** Appends newly cloned callee and continuation blocks in ID order onto the caller's block vector. */
 export function xaAirOptHInlineAppendExtra(b: unknown, endB: unknown, extraBlksM: unknown, acc: unknown): unknown {
   if ((b >= endB)) {
@@ -3885,7 +3865,7 @@ export function xaAirOptHInlineFn(fn: unknown, candMap: unknown, fnFixM: unknown
       const blks1 = (
         (al_len(extraBlksM) === 0n)
           ? blks0
-          : xaAirOptHInlineAppendExtra(nb, endBid, extraBlksM, xaAirOptVecToRevList(blks0, 0n, al_len(blks0), null))
+          : xaAirOptHInlineAppendExtra(nb, endBid, extraBlksM, xaAirLSmallVecPush(blks0, 0n, al_len(blks0), null))
       );
       const blks2 = (
         (al_len(retSubst) === 0n)
@@ -4053,7 +4033,7 @@ export function xaAirOptHTcDevirtBlk(blk: unknown, callerName: unknown, callerCa
       const cattrs = ((nr >= 2n) ? [["mv-exact", true]] : null);
       const callIns = xaAirMkInst(nth(0n, dr), "call", targs, null, tsrc, cattrs);
       const oldInsts = xaAirBlkInsts(blk);
-      const newInsts = xaAirListToVec(reverse(cons(callIns, xaAirOptVecToRevList(oldInsts, 0n, al_len(oldInsts), null))));
+      const newInsts = xaAirListToVec(reverse(cons(callIns, xaAirLSmallVecPush(oldInsts, 0n, al_len(oldInsts), null))));
       const newTerm = xaAirMkTerm("ret", nth(1n, dr), tsrc, null);
       const newBlk = xaAirMkBlk(
         xaAirBlkId(blk),
@@ -4114,8 +4094,7 @@ export function xaAirOptHTcDevirtFn(fn: unknown, candMap: unknown): unknown {
 }
 
 /** At -O2 (`loop-opt`), fold + simplify single-pred block params/merges on changed functions. */
-// local
-function xaAirOptHInlineFoldOne(fn: unknown): unknown {
+export function xaAirOptHInlineFoldOne(fn: unknown): unknown {
   const f1 = xaAirOptHFnWithLiterals(fn, null);
   const bs = xaAirFnBlocks(f1);
   const nb = al_len(bs);
@@ -4238,7 +4217,7 @@ export function xaAirOptHKnownCloInst(ins: unknown, caller: unknown, targets: un
     if ((pairp(cargs) &&
       pairp(dsts) &&
       (tail(dsts) === null) &&
-      al_equal(xaAirVDstType(head(dsts)), "val") &&
+      al_equal(xaAirVParamType(head(dsts)), "val") &&
       al_truthy(xaAirOptHKnownCloAttrsP(xaAirInstAttrs(ins))))) {
       const direct = xaAirOptHKnownCloCall(cargs, caller, targets);
       if ((direct === null)) {
@@ -4563,15 +4542,6 @@ export function xaAirOptHPassthruCore(blocks: unknown): unknown {
   }
 }
 
-/** Registers newly appended PRE edge-split blocks into `blkidx` without scanning unchanged blocks. */
-export function xaAirOptHPreBlkidx(blocks: unknown, i: unknown, nb: unknown, blkidx: unknown): unknown {
-  if ((i >= nb)) {
-    return blkidx;
-  } else {
-    return xaAirOptHPreBlkidx(blocks, al_wrap((i + 1n)), nb, mapPut(blkidx, xaAirBlkName(al_vec_ref(blocks, i)), i));
-  }
-}
-
 /**
  * Runs the full AIR-H optimization pipeline on a single function (passthrough cleanup, fact narrowing,
  * GVN + jump threading, read-only PRE on threaded joins, constant folding, pruning, DCE, and iterative
@@ -4597,7 +4567,7 @@ export function xaAirOptHFnWithLiterals(fn: unknown, literals: unknown): unknown
   const preBlks = head(pre);
   const blkidx1 = (
     (al_truthy(preChg) && (al_len(preBlks) > nbh))
-      ? xaAirOptHPreBlkidx(preBlks, nbh, al_len(preBlks), blkidx0)
+      ? xaAirOptEfpBidx(preBlks, nbh, al_len(preBlks), blkidx0)
       : blkidx0
   );
   const gvRr = (al_truthy(preChg) ? null : nth(3n, gv));

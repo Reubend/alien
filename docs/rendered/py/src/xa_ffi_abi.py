@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 201 fns, 0 structs | 1 effectful]
+# [Alien pure view (python) | 196 fns, 0 structs | 1 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -177,15 +177,6 @@ def xa_ffi_list_len_loop(xs, n):
 # Return the length of proper list `xs`, or -1 if `xs` is improper.
 def xa_ffi_list_len(xs):
     return xa_ffi_list_len_loop(xs, 0)
-
-# Test whether string `s` appears in string list `xs`.
-def xa_ffi_str_in_p(s, xs):
-    if (xs is None):
-        return None
-    elif al_equal(s, head(xs)):
-        return True
-    else:
-        return xa_ffi_str_in_p(s, tail(xs))
 
 # Normalize an FFI type token to its ABI spelling, including `int` as an alias for `i64`.
 def xa_ffi_type_tok(x):
@@ -372,7 +363,7 @@ def xa_ffi_parse_params_loop_opts(ps, seen, acc, ctx, allow_cfn, in_cfn):
         else:
             pnm = str(head(p))
             raw_ty = nth(1, p)
-            if al_truthy(xa_ffi_str_in_p(pnm, seen)):
+            if al_truthy(xa_air_dual_str_mem_p(pnm, seen)):
                 raise RuntimeError(("FFI error in " + (ctx + (": duplicate parameter name " + pnm))))
             elif al_truthy(xa_ffi_raw_c_fn_form_p(raw_ty)):
                 if al_truthy(in_cfn):
@@ -398,50 +389,53 @@ def xa_ffi_parse_params_loop_opts(ps, seen, acc, ctx, allow_cfn, in_cfn):
 # `let`, `quote`, `lambda`, `setq`, `while`, `def`, `defmacro`, `match`, `fn`, ...): such a form is dispatched before
 # any call, so an extern-c binding of that name could never be called.
 def xa_ffi_special_form_name_p(low):
-    return xa_ffi_str_in_p(low, [
-        "quote",
-        "quasiquote",
-        "unquote",
-        "unquote-splicing",
-        "if",
-        "cond",
-        "case",
-        "match",
-        "recv-match",
-        "let",
-        "let*",
-        "par-let",
-        "mv-let",
-        "bind",
-        "lambda",
-        "fn",
-        "progn",
-        "and",
-        "or",
-        "def",
-        "def-",
-        "defun",
-        "defun-local",
-        "defmacro",
-        "struct",
-        "defstruct",
-        "data",
-        "module",
-        "import",
-        "export",
-        "setq",
-        "defvar",
-        "while",
-        "with-arena",
-        "catch-return",
-        "return-val",
-        "values",
-        "future",
-        "->>",
-        "extern-c",
-        "export-c",
-        "ffi-callback"
-    ])
+    return xa_air_dual_str_mem_p(
+        low,
+        [
+            "quote",
+            "quasiquote",
+            "unquote",
+            "unquote-splicing",
+            "if",
+            "cond",
+            "case",
+            "match",
+            "recv-match",
+            "let",
+            "let*",
+            "par-let",
+            "mv-let",
+            "bind",
+            "lambda",
+            "fn",
+            "progn",
+            "and",
+            "or",
+            "def",
+            "def-",
+            "defun",
+            "defun-local",
+            "defmacro",
+            "struct",
+            "defstruct",
+            "data",
+            "module",
+            "import",
+            "export",
+            "setq",
+            "defvar",
+            "while",
+            "with-arena",
+            "catch-return",
+            "return-val",
+            "values",
+            "future",
+            "->>",
+            "extern-c",
+            "export-c",
+            "ffi-callback"
+        ]
+    )
 
 # Parse and validate a top-level `(extern-c alien-name "c_sym" ((p0 ty0) ...) -> ret-ty)` form.
 def xa_ffi_parse_extern(form):
@@ -711,83 +705,86 @@ def xa_ffi_internal_prefix(s):
 
 # Test whether s is a core libc/libm/loader symbol that a library export must never interpose process-wide.
 def xa_ffi_libc_reserved_p(s):
-    return xa_ffi_str_in_p(s, [
-        "malloc",
-        "free",
-        "calloc",
-        "realloc",
-        "reallocarray",
-        "posix_memalign",
-        "aligned_alloc",
-        "memalign",
-        "valloc",
-        "pvalloc",
-        "malloc_usable_size",
-        "memcpy",
-        "memmove",
-        "memset",
-        "memcmp",
-        "memchr",
-        "strlen",
-        "strnlen",
-        "strcmp",
-        "strncmp",
-        "strcpy",
-        "strncpy",
-        "strcat",
-        "strdup",
-        "strndup",
-        "strchr",
-        "strrchr",
-        "strstr",
-        "abort",
-        "exit",
-        "_exit",
-        "_Exit",
-        "atexit",
-        "at_quick_exit",
-        "quick_exit",
-        "errno",
-        "environ",
-        "getauxval",
-        "dlopen",
-        "dlsym",
-        "dlclose",
-        "dlerror",
-        "dladdr",
-        "signal",
-        "sigaction",
-        "sigprocmask",
-        "raise",
-        "fork",
-        "vfork",
-        "execve",
-        "execvp",
-        "system",
-        "getpid",
-        "gettid",
-        "syscall",
-        "setjmp",
-        "longjmp",
-        "sigsetjmp",
-        "siglongjmp",
-        "printf",
-        "fprintf",
-        "sprintf",
-        "snprintf",
-        "puts",
-        "fputs",
-        "fwrite",
-        "fread",
-        "fflush",
-        "fopen",
-        "fclose",
-        "stdin",
-        "stdout",
-        "stderr",
-        "_init",
-        "_fini"
-    ])
+    return xa_air_dual_str_mem_p(
+        s,
+        [
+            "malloc",
+            "free",
+            "calloc",
+            "realloc",
+            "reallocarray",
+            "posix_memalign",
+            "aligned_alloc",
+            "memalign",
+            "valloc",
+            "pvalloc",
+            "malloc_usable_size",
+            "memcpy",
+            "memmove",
+            "memset",
+            "memcmp",
+            "memchr",
+            "strlen",
+            "strnlen",
+            "strcmp",
+            "strncmp",
+            "strcpy",
+            "strncpy",
+            "strcat",
+            "strdup",
+            "strndup",
+            "strchr",
+            "strrchr",
+            "strstr",
+            "abort",
+            "exit",
+            "_exit",
+            "_Exit",
+            "atexit",
+            "at_quick_exit",
+            "quick_exit",
+            "errno",
+            "environ",
+            "getauxval",
+            "dlopen",
+            "dlsym",
+            "dlclose",
+            "dlerror",
+            "dladdr",
+            "signal",
+            "sigaction",
+            "sigprocmask",
+            "raise",
+            "fork",
+            "vfork",
+            "execve",
+            "execvp",
+            "system",
+            "getpid",
+            "gettid",
+            "syscall",
+            "setjmp",
+            "longjmp",
+            "sigsetjmp",
+            "siglongjmp",
+            "printf",
+            "fprintf",
+            "sprintf",
+            "snprintf",
+            "puts",
+            "fputs",
+            "fwrite",
+            "fread",
+            "fflush",
+            "fopen",
+            "fclose",
+            "stdin",
+            "stdout",
+            "stderr",
+            "_init",
+            "_fini"
+        ]
+    )
 
 # Explain why an export-c C symbol is reserved (internal runtime namespace, C-reserved identifier, the pthread or
 # runtime-import namespace, or a core libc name whose global definition would interpose the host process), or nil.
@@ -804,7 +801,7 @@ def xa_ffi_export_reserved_why(s, pal_imports):
         return "a reserved C identifier (leading _ and an uppercase letter)"
     elif ((al_len(s) >= 8) and al_equal(al_sub(s, 0, 8), "pthread_")):
         return "the pthread namespace the runtime imports"
-    elif al_truthy(xa_ffi_str_in_p(s, pal_imports)):
+    elif al_truthy(xa_air_dual_str_mem_p(s, pal_imports)):
         return "a libc/libSystem symbol the Alien runtime imports"
     elif al_truthy(xa_ffi_libc_reserved_p(s)):
         return "a core libc/loader symbol (a global definition would interpose it)"
@@ -888,26 +885,29 @@ def xa_ffi_validate_externs_loop(exts, isa, sym_pfx, funs, tbl):
 
 # Return true when object-CLI flag `a` consumes a following value argument after `--`.
 def xa_ffi_cli_obj_val_flag_p(a):
-    return xa_ffi_str_in_p(a, [
-        "--target",
-        "--out-obj",
-        "--gc-size",
-        "--lib-prefix",
-        "--emit-header",
-        "--emit-modulemap",
-        "--minos",
-        "--sdk-version",
-        "--caps",
-        "--file",
-        "--aln-manifest",
-        "--wasm-min-pages",
-        "--wasm-max-pages",
-        "--wasm-stack-size",
-        "--debug-comp-dir",
-        "--debug-src",
-        "--debug-rt",
-        "--debug-rt-root"
-    ])
+    return xa_air_dual_str_mem_p(
+        a,
+        [
+            "--target",
+            "--out-obj",
+            "--gc-size",
+            "--lib-prefix",
+            "--emit-header",
+            "--emit-modulemap",
+            "--minos",
+            "--sdk-version",
+            "--caps",
+            "--file",
+            "--aln-manifest",
+            "--wasm-min-pages",
+            "--wasm-max-pages",
+            "--wasm-stack-size",
+            "--debug-comp-dir",
+            "--debug-src",
+            "--debug-rt",
+            "--debug-rt-root"
+        ]
+    )
 
 # Scan compiler argv after `--` for `--strict-c-abi`, skipping values of value-taking object flags.
 def xa_ffi_cli_strict_c_abi_after_dd_p(argv, seen_dd):
@@ -1175,13 +1175,6 @@ def xa_ffi_cb_decode(e):
         else:
             return [sym("ffi-callback"), afn, ps, rty]
 
-# Push elements of proper list `xs` onto worklist `stk` in left-to-right evaluation order.
-def xa_ffi_push_list_ltr(xs, stk):
-    if (xs is None):
-        return stk
-    else:
-        return xa_ffi_push_list_ltr(tail(xs), cons(head(xs), stk))
-
 # Push every element (including an improper dotted tail) of `xs` onto worklist `stk`.
 def xa_ffi_push_any(xs, stk):
     if (xs is None):
@@ -1288,14 +1281,7 @@ def xa_ffi_append_tail(xs, tl):
     if (xs is None):
         return tl
     else:
-        return xa_ffi_append_tail_loop(reverse(xs), tl)
-
-# Tail-recursively cons reversed elements `rxs` onto tail `acc`.
-def xa_ffi_append_tail_loop(rxs, acc):
-    if (rxs is None):
-        return acc
-    else:
-        return xa_ffi_append_tail_loop(tail(rxs), cons(head(rxs), acc))
+        return xa_obj_wasm_bs(reverse(xs), tl)
 
 # Rewrite all raw `(ffi-callback ...)` forms in expression list `body`; returns `(new-body . target-fn-names)`.
 def xa_ffi_cb_rewrite_body(body):
@@ -1333,7 +1319,7 @@ def xa_ffi_collect_cbs_loop(stk, seen, idx, acc):
 
 # Push all elements (and any dotted tail) of `xs` onto `stk` so they pop in left-to-right order.
 def xa_ffi_push_any_ltr(xs, stk):
-    return xa_ffi_push_list_ltr(xa_ffi_push_any(xs, None), stk)
+    return xa_obj_wasm_bs(xa_ffi_push_any(xs, None), stk)
 
 # Collect expression roots from all compiled functions in `funord` followed by top-level forms `tops`.
 def xa_ffi_cmod_all_exprs_loop(names, funs, acc):
@@ -1344,7 +1330,7 @@ def xa_ffi_cmod_all_exprs_loop(names, funs, acc):
         if (hit is None):
             return xa_ffi_cmod_all_exprs_loop(tail(names), funs, acc)
         else:
-            return xa_ffi_cmod_all_exprs_loop(tail(names), funs, xa_ffi_push_list_ltr(nth(3, tail(hit)), acc))
+            return xa_ffi_cmod_all_exprs_loop(tail(names), funs, xa_obj_wasm_bs(nth(3, tail(hit)), acc))
 
 # Collect `(descs . key-to-label-map)` deterministically across all functions and top-level forms in `cmod`.
 def xa_ffi_collect_callbacks_full(cmod):
@@ -1352,7 +1338,7 @@ def xa_ffi_collect_callbacks_full(cmod):
         return cons(None, {})
     else:
         fexprs = xa_ffi_cmod_all_exprs_loop(xa_cmod_xcmfunord(cmod), xa_cmod_xcmfuns(cmod), None)
-        all_rev = xa_ffi_push_list_ltr(xa_cmod_xcmtops(cmod), fexprs)
+        all_rev = xa_obj_wasm_bs(xa_cmod_xcmtops(cmod), fexprs)
         stk0 = reverse(all_rev)
         return xa_ffi_collect_cbs_loop(stk0, {}, 0, None)
 
@@ -1811,120 +1797,123 @@ def xa_ffi_type_to_c99(ty):
 
 # Recognize C/C++ keywords, predefined tokens and names supplied by the header's standard includes.
 def xa_ffi_c_keyword_p(s):
-    return xa_ffi_str_in_p(s, [
-        "auto",
-        "break",
-        "case",
-        "char",
-        "const",
-        "continue",
-        "default",
-        "do",
-        "double",
-        "else",
-        "enum",
-        "extern",
-        "float",
-        "for",
-        "goto",
-        "if",
-        "inline",
-        "int",
-        "long",
-        "register",
-        "restrict",
-        "return",
-        "short",
-        "signed",
-        "sizeof",
-        "static",
-        "struct",
-        "switch",
-        "typedef",
-        "union",
-        "unsigned",
-        "void",
-        "volatile",
-        "while",
-        "bool",
-        "true",
-        "false",
-        "class",
-        "namespace",
-        "template",
-        "typename",
-        "new",
-        "delete",
-        "operator",
-        "private",
-        "protected",
-        "public",
-        "virtual",
-        "this",
-        "try",
-        "catch",
-        "throw",
-        "using",
-        "nullptr",
-        "alignas",
-        "alignof",
-        "and",
-        "and_eq",
-        "asm",
-        "bitand",
-        "bitor",
-        "char8_t",
-        "char16_t",
-        "char32_t",
-        "compl",
-        "concept",
-        "consteval",
-        "constexpr",
-        "constinit",
-        "const_cast",
-        "co_await",
-        "co_return",
-        "co_yield",
-        "decltype",
-        "dynamic_cast",
-        "explicit",
-        "export",
-        "friend",
-        "mutable",
-        "noexcept",
-        "not",
-        "not_eq",
-        "or",
-        "or_eq",
-        "reinterpret_cast",
-        "requires",
-        "static_assert",
-        "static_cast",
-        "thread_local",
-        "typeid",
-        "wchar_t",
-        "xor",
-        "xor_eq",
-        "typeof",
-        "typeof_unqual",
-        "NULL",
-        "offsetof",
-        "max_align_t",
-        "ptrdiff_t",
-        "size_t",
-        "nullptr_t",
-        "intptr_t",
-        "uintptr_t",
-        "intmax_t",
-        "uintmax_t",
-        "rsize_t"
-    ])
+    return xa_air_dual_str_mem_p(
+        s,
+        [
+            "auto",
+            "break",
+            "case",
+            "char",
+            "const",
+            "continue",
+            "default",
+            "do",
+            "double",
+            "else",
+            "enum",
+            "extern",
+            "float",
+            "for",
+            "goto",
+            "if",
+            "inline",
+            "int",
+            "long",
+            "register",
+            "restrict",
+            "return",
+            "short",
+            "signed",
+            "sizeof",
+            "static",
+            "struct",
+            "switch",
+            "typedef",
+            "union",
+            "unsigned",
+            "void",
+            "volatile",
+            "while",
+            "bool",
+            "true",
+            "false",
+            "class",
+            "namespace",
+            "template",
+            "typename",
+            "new",
+            "delete",
+            "operator",
+            "private",
+            "protected",
+            "public",
+            "virtual",
+            "this",
+            "try",
+            "catch",
+            "throw",
+            "using",
+            "nullptr",
+            "alignas",
+            "alignof",
+            "and",
+            "and_eq",
+            "asm",
+            "bitand",
+            "bitor",
+            "char8_t",
+            "char16_t",
+            "char32_t",
+            "compl",
+            "concept",
+            "consteval",
+            "constexpr",
+            "constinit",
+            "const_cast",
+            "co_await",
+            "co_return",
+            "co_yield",
+            "decltype",
+            "dynamic_cast",
+            "explicit",
+            "export",
+            "friend",
+            "mutable",
+            "noexcept",
+            "not",
+            "not_eq",
+            "or",
+            "or_eq",
+            "reinterpret_cast",
+            "requires",
+            "static_assert",
+            "static_cast",
+            "thread_local",
+            "typeid",
+            "wchar_t",
+            "xor",
+            "xor_eq",
+            "typeof",
+            "typeof_unqual",
+            "NULL",
+            "offsetof",
+            "max_align_t",
+            "ptrdiff_t",
+            "size_t",
+            "nullptr_t",
+            "intptr_t",
+            "uintptr_t",
+            "intmax_t",
+            "uintmax_t",
+            "rsize_t"
+        ]
+    )
 
 # Recognize stdint typedef families without blocking unrelated private identifiers ending in `_t`.
 def xa_ffi_c_stdint_name_p(s):
     p = xa_ffi_internal_sym_prefix(s, ["uint_fast", "int_fast", "uint_least", "int_least", "uint", "int"])
     return (
-        xa_ffi_str_in_p(al_sub(s, al_len(p), al_len(s)), ["8_t", "16_t", "32_t", "64_t"])
+        xa_air_dual_str_mem_p(al_sub(s, al_len(p), al_len(s)), ["8_t", "16_t", "32_t", "64_t"])
         if al_truthy(p)
         else None
     )
@@ -2033,21 +2022,13 @@ def xa_ffi_type_to_c99_with_cb(ty, cb_map):
     else:
         return xa_ffi_type_to_c99(ty)
 
-# Collect all callback typedef names recorded in `cb-map` into a set so parameter names never shadow typedefs.
-# local
-def xa_ffi_cb_typedef_set_loop(ks, cb_map, acc):
-    if (ks is None):
-        return acc
-    else:
-        return xa_ffi_cb_typedef_set_loop(tail(ks), cb_map, map_put(acc, cb_map.get(head(ks)), True))
-
 # Build a lookup set of emitted callback typedef names from `cb-map` (empty map when `cb-map` is nil).
 # local
 def xa_ffi_cb_typedef_set(cb_map):
     if (cb_map is None):
         return {}
     else:
-        return xa_ffi_cb_typedef_set_loop(map_keys(cb_map), cb_map, {})
+        return xa_obj_wasm_pp_aliased_srcs(map_keys(cb_map), cb_map, {})
 
 # Format a typed FFI parameter list into a C99 parameter list string (emitting `"void"` when empty), resolving `c-fn` via `cb-map`.
 def xa_ffi_c99_params_loop_cb(ps, idx, seen, cb_map, acc):
@@ -2517,24 +2498,27 @@ def xa_ffi_modulemap_path_safe_p(path, i, n):
 # Return true when `mod-name` is a valid C identifier and not a reserved Clang/Swift modulemap directive keyword.
 def xa_ffi_modulemap_name_valid_p(mod_name):
     return (
-        al_bool((not al_truthy(xa_ffi_str_in_p(mod_name, [
-            "module",
-            "explicit",
-            "framework",
-            "extern",
-            "export",
-            "export_as",
-            "use",
-            "requires",
-            "header",
-            "umbrella",
-            "textual",
-            "private",
-            "exclude",
-            "link",
-            "config_macros",
-            "conflict"
-        ]))))
+        al_bool((not al_truthy(xa_air_dual_str_mem_p(
+            mod_name,
+            [
+                "module",
+                "explicit",
+                "framework",
+                "extern",
+                "export",
+                "export_as",
+                "use",
+                "requires",
+                "header",
+                "umbrella",
+                "textual",
+                "private",
+                "exclude",
+                "link",
+                "config_macros",
+                "conflict"
+            ]
+        ))))
         if al_truthy(xa_ffi_c_ident_p(mod_name))
         else None
     )
@@ -2636,7 +2620,6 @@ def xa_ffi_cstr_facts_str_p(facts):
         return xa_ffi_cstr_facts_str_p(tail(facts))
 
 # Extract SSA variable name from operand `o`, or nil.
-# local
 def xa_ffi_cstr_op_var(o):
     if (pairp(o) and al_eq(head(o), sym("var"))):
         return nth(1, o)
@@ -3373,16 +3356,7 @@ def xa_ffi_cstr_fn_fix_all(order, summaries, fn_fm, fuel):
     else:
         return xa_ffi_cstr_fn_fix_all(order, summaries, head(r), al_wrap((fuel - 1)))
 
-# Seed `fn-fm` with `t` for every function label in `order`.
-# local
-def xa_ffi_cstr_init_fn_fm(order, m):
-    if (order is None):
-        return m
-    else:
-        return xa_ffi_cstr_init_fn_fm(tail(order), map_put(m, head(order), True))
-
 # Collect direct callee labels from call-site list `ucalls`.
-# local
 def xa_ffi_cstr_uc_lbls(ucalls, acc):
     if (ucalls is None):
         return acc
@@ -3463,7 +3437,7 @@ def xa_ffi_cstr_air_closure_ok(flbl, params, ret_ty, fn_lbl_map, idx):
         elif (not al_truthy(xa_ffi_cstr_ret_fix_p(ret_ty))):
             return [order, has_lit, rcalled]
         else:
-            fn_fm = xa_ffi_cstr_fn_fix_all(order, sums, xa_ffi_cstr_init_fn_fm(order, {}), al_wrap((xa_list_len(order) + 2)))
+            fn_fm = xa_ffi_cstr_fn_fix_all(order, sums, xa_obj_x64_str_set(order, {}), al_wrap((xa_list_len(order) + 2)))
             if al_truthy(fn_fm.get(flbl)):
                 return [order, has_lit, rcalled]
             else:

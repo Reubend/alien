@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 188 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 181 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -170,15 +170,6 @@ func alPut(m any, k, v any) any {
 }
 func alHas(m any, k any) bool { if mp, ok := m.(map[any]any); ok { _, ok := mp[k]; return ok }; panic("map-has: expected map") }
 
-// Builds a list of `n` `0` (`any`) gradual-type tags.
-func xaTypMkZeros(n any, acc any) any {
-	if (n <= 0) {
-		return acc
-	} else {
-		return xaTypMkZeros((n - 1), alCons(0, acc))
-	}
-}
-
 // Returns the tail (result-producing) expression of a `progn`/`let`/clause body list.
 func xaTypLastExpr(xs any) any {
 	if (xs == nil) {
@@ -278,15 +269,6 @@ func xaTypQuoteType(qv any) any {
 	}
 }
 
-// Queues short-circuit operands that must have the selected truth value.
-func xaTypF64PushTests(tests any, truth any, stk any) any {
-	if pairp(tests) {
-		return xaTypF64PushTests(alTail(tests), truth, alCons(alCons(alHead(tests), truth), stk))
-	} else {
-		return stk
-	}
-}
-
 // Names the scalar type a 1-argument numeric predicate proves about its argument, or `nil` for every other
 // builtin: `f64p` proves `f64`, `integerp` proves the exact `int`, and `fixnump` proves the 61-bit `i64`.
 func xaTypScalarPredTarget(name any) any {
@@ -315,7 +297,7 @@ func xaTypF64TestVars(stk any, env any, funs any, mset any, acc any) any {
 			args := alTail(test)
 			if ((alTruthy(truth) && (c0 == 97) && alEqual(hn, "and")) ||
 				((truth == nil) && (c0 == 111) && alEqual(hn, "or"))) {
-				return xaTypF64TestVars(xaTypF64PushTests(args, truth, rem), env, funs, mset, acc)
+				return xaTypF64TestVars(xaAirLCwTselfSeqAll(args, truth, rem), env, funs, mset, acc)
 			} else if (((c0 == 101) || (c0 == 95)) &&
 				pairp(args) &&
 				pairp(alTail(args)) &&
@@ -1846,7 +1828,7 @@ func xaTypInferRound(names any, funs any, ftypes any, stypes any, msets any) any
 				if (alEqual(inf, 0) || alEqual(inf, "nil")) {
 					return xaTypInferRound(alTail(names), funs, ftypes, stypes, msets)
 				} else {
-					nptypes := func() any { if (ptypes == nil) { return xaTypMkZeros(xaListLen(params), nil) }; return ptypes }()
+					nptypes := func() any { if (ptypes == nil) { return xaAirRtPalZeros(xaListLen(params), nil) }; return ptypes }()
 					return xaTypInferRound(alTail(names), funs, xaSbPut(fn, alCons(nptypes, inf), ftypes), stypes, msets)
 				}
 			}
@@ -2503,15 +2485,6 @@ func xaTypChkCaseCls(cls any, hasdef any, env any, exp any, stk any) any {
 	}
 }
 
-// Pushes a list of expressions onto the typecheck stack with unconstrained (`0`) expected return type.
-func xaTypChkPushAll0(exprs any, env any, stk any) any {
-	if (exprs == nil) {
-		return stk
-	} else {
-		return xaTypChkPushAll0(alTail(exprs), env, alCons([]any{alHead(exprs), env, 0}, stk))
-	}
-}
-
 // Defers an `opt:*` mismatch against a nil-accepting target to `xa-gtyp-check-mod-lim` when `?has_gen` is set,
 // because flow-sensitive nullable narrowing runs in `xa-gtyp-check-mod-lim` rather than the legacy mono pass.
 func xaTypOptDeferP(ta any, exp any, stypes any) any {
@@ -2800,7 +2773,7 @@ func xaTypChkCall(hn any, args any, expr any, env any, exp any, rem any, state a
 		}
 	}()
 	if (alTruthy(ok1) && alTruthy(ok2)) {
-		return xaTypChkLoop(xaTypChkPushAll0(args, env, rem), state)
+		return xaTypChkLoop(xaAirRtSSrcEdges(args, env, rem), state)
 	} else {
 		return nil
 	}
@@ -2862,7 +2835,7 @@ func xaTypChkLoop(stk any, state any) any {
 			hd := alHead(expr)
 			args := alTail(expr)
 			if (symbolp(hd) == nil) {
-				return xaTypChkLoop(xaTypChkPushAll0(expr, env, rem), state)
+				return xaTypChkLoop(xaAirRtSSrcEdges(expr, env, rem), state)
 			} else {
 				__xar_case_k := hd
 				switch __xar_case_k {
@@ -2888,7 +2861,7 @@ func xaTypChkLoop(stk any, state any) any {
 					if alTruthy(xaTypChkRet(expr, env, exp, state)) {
 						lh := xaParseLambdaHdr(args)
 						nenv := xaTypEnvShadow(nth(1, lh), env)
-						return xaTypChkLoop(xaTypChkPushAll0(nth(4, lh), nenv, rem), state)
+						return xaTypChkLoop(xaAirRtSSrcEdges(nth(4, lh), nenv, rem), state)
 					} else {
 						return nil
 					}
@@ -2961,7 +2934,7 @@ func xaTypChkLoop(stk any, state any) any {
 					return xaTypChkLoop(s2, state)
 				case alSym("error"):
 					if ((xaSbHasP("error", env) == nil) && (xaSbHasP("error", nth(5, state)) == nil)) {
-						return xaTypChkLoop(xaTypChkPushAll0(args, env, rem), state)
+						return xaTypChkLoop(xaAirRtSSrcEdges(args, env, rem), state)
 					} else {
 						return xaTypChkCall("error", args, expr, env, exp, rem, state)
 					}
@@ -2975,7 +2948,7 @@ func xaTypChkLoop(stk any, state any) any {
 								return nil
 							}
 						} else if alEqual(hn, "__xa_contract_fail") {
-							return xaTypChkLoop(xaTypChkPushAll0(args, env, rem), state)
+							return xaTypChkLoop(xaAirRtSSrcEdges(args, env, rem), state)
 						} else if alEqual(hn, "__xa_uniq") {
 							if alTruthy(xaMtyMarkerSpec(args)) {
 								if alTruthy(xaMtyLegacyInnerP(args)) {
@@ -3133,17 +3106,6 @@ func xaGtypMkOpt(t0 any) any {
 	return xaGtypMkOptK(t0, nil)
 }
 
-// Tail-recursive structural membership test deduplicating closed-union members.
-func xaGtypOrMemberP(m any, xs any) any {
-	if (xs == nil) {
-		return nil
-	} else if alEqual(alHead(xs), m) {
-		return true
-	} else {
-		return xaGtypOrMemberP(m, alTail(xs))
-	}
-}
-
 // Adds one member to a closed-union accumulator `(reversed-members . nullable-flag)`, flattening nested
 // `("or" ...)` and join-synthesized `("ja" ...)`, extracting `"nil"` / `("?" T)` nullability, dropping bottom
 // and duplicates; explicit `("ea")` yields `'ea`, inferred `nil` yields `'any`, and an overflowing `"ja"` yields `'over`.
@@ -3172,7 +3134,7 @@ func xaGtypOrAdd(m any, acc any) any {
 		return xaGtypOrAdd(nth(1, m), alCons(alHead(acc), true))
 	} else if (pairp(m) && alEqual(alHead(m), "or")) {
 		return xaGtypOrAddList(nth(1, m), acc)
-	} else if alTruthy(xaGtypOrMemberP(m, alHead(acc))) {
+	} else if alTruthy(xaAirH2lBceMemP(m, alHead(acc))) {
 		return acc
 	} else {
 		return alCons(alCons(m, alHead(acc)), alTail(acc))
@@ -3508,22 +3470,11 @@ func xaGtypEffTerm(x any, tmap any) any {
 	}
 }
 
-// Tests whether an effect variable token (string or `("euv" id)`) already appears in `xs`.
-func xaGtypEffVarMemP(v any, xs any) any {
-	if (xs == nil) {
-		return nil
-	} else if alEqual(v, alHead(xs)) {
-		return true
-	} else {
-		return xaGtypEffVarMemP(v, alTail(xs))
-	}
-}
-
 // Prepends each effect variable of `xs` not already present in `acc`, keeping substituted effect sets duplicate-free.
 func xaGtypEffAddUniq(xs any, acc any) any {
 	if (xs == nil) {
 		return acc
-	} else if alTruthy(xaGtypEffVarMemP(alHead(xs), acc)) {
+	} else if alTruthy(xaAirDualStrMemP(alHead(xs), acc)) {
 		return xaGtypEffAddUniq(alTail(xs), acc)
 	} else {
 		return xaGtypEffAddUniq(alTail(xs), alCons(alHead(xs), acc))
@@ -3560,7 +3511,7 @@ func xaGtypSubstEffLoop(evs any, tmap any, mask any, acc any) any {
 				alTail(evs),
 				tmap,
 				mask,
-				func() any { if alTruthy(xaGtypEffVarMemP(ev, acc)) { return acc }; return alCons(ev, acc) }(),
+				func() any { if alTruthy(xaAirDualStrMemP(ev, acc)) { return acc }; return alCons(ev, acc) }(),
 			)
 		}
 	}
@@ -3745,7 +3696,7 @@ func xaGtypRawEval(rawt any, tmap any, st0 any, kstk any) any {
 		} else if alEqual(hs, "fn") {
 			args := alTail(rawt)
 			alen := xaListLen(args)
-			if ((alEqual(alen, 2) || alEqual(alen, 3)) && alTruthy(xaProperListP(alHead(args)))) {
+			if ((alEqual(alen, 2) || alEqual(alen, 3)) && alTruthy(xaAsmProperListP(alHead(args)))) {
 				fps := alHead(args)
 				fret := nth(1, args)
 				feff := func() any { if alEqual(alen, 3) { return xaGtypSubstEff(xaParseFnTypeEff(nth(2, args), nil, nil), tmap) }; return nil }()
@@ -3868,15 +3819,6 @@ func xaGtypRawList(xs any, tmap any, st0 any, acc any) any {
 	}
 }
 
-// Zips formal generic type-parameter names with concrete type arguments into an AVL substitution map.
-func xaGtypBindTmap(tps any, targs any, tmap any) any {
-	if ((tps == nil) || (targs == nil)) {
-		return tmap
-	} else {
-		return xaGtypBindTmap(alTail(tps), alTail(targs), xaAvlPut(alHead(tps), alHead(targs), tmap))
-	}
-}
-
 // Allocates fresh unification variables `("uv" id)` for every generic type parameter referenced in a signature.
 // With the module's `st0` (an implicit module-wide parameter set), a name a declared nullary type shadows stays
 // that type in a type-name position (`xa-tparam-shadowed-p`), but a vector length or record row variable spelled
@@ -3975,7 +3917,7 @@ func xaGtypFreshLrLoop(stk any, shd any, tmap any, gid any, st0 any) any {
 			} else {
 				return xaGtypFreshLrLoop(rem, shd, tmap, gid, st0)
 			}
-		} else if (pairp(typ) && alTruthy(xaProperListP(typ))) {
+		} else if (pairp(typ) && alTruthy(xaAsmProperListP(typ))) {
 			return xaGtypFreshLrLoop(xaGtypLrPush(typ, rem, st0), shd, tmap, gid, st0)
 		} else {
 			return xaGtypFreshLrLoop(rem, shd, tmap, gid, st0)
@@ -4100,7 +4042,7 @@ func xaGtypTroleLoop(frs any, vis any, st0 any, ln any, rw any, vl any) any {
 			)
 		} else if symbolp(typ) {
 			return xaGtypTroleLoop(frs1, vis, st0, ln, rw, alEqual(stringDowncase(alStr(typ)), p))
-		} else if (pairp(typ) && alTruthy(xaProperListP(typ))) {
+		} else if (pairp(typ) && alTruthy(xaAsmProperListP(typ))) {
 			tm := xaGtypGenAppTm(typ, st0)
 			if (tm == nil) {
 				return xaGtypTroleLoop(
@@ -4821,7 +4763,7 @@ func xaGtypOccursN(uid any, stk any, subst any, n any) any {
 		} else if alTruthy(xaGtypVnP(t0)) {
 			return xaGtypOccursN(uid, alCons(nth(2, t0), alCons(nth(3, t0), rem)), subst, n1)
 		} else if alTruthy(xaVlinP(t0)) {
-			return xaGtypOccursN(uid, xaVluPushVars(nth(2, t0), rem), subst, n1)
+			return xaGtypOccursN(uid, xaFfiCstrSavedRegs(nth(2, t0), rem), subst, n1)
 		} else {
 			return xaGtypOccursN(uid, rem, subst, n1)
 		}
@@ -4933,22 +4875,11 @@ func xaGtypHetOblCollect(ts any, subst any, acc any) any {
 			return xaGtypHetOblCollect(
 				alTail(ts),
 				subst,
-				func() any { if alTruthy(xaGtypOrMemberP(r, acc)) { return acc }; return alCons(r, acc) }(),
+				func() any { if alTruthy(xaAirH2lBceMemP(r, acc)) { return acc }; return alCons(r, acc) }(),
 			)
 		} else {
 			return xaGtypHetOblCollect(alTail(ts), subst, acc)
 		}
-	}
-}
-
-// Union of two obligation slots (`xa-gtyp-het-obl`), keeping the order of `a` then the new members of `b`.
-func xaGtypHetOblUnion(a any, b any) any {
-	if (b == nil) {
-		return a
-	} else if alTruthy(xaGtypOrMemberP(alHead(b), a)) {
-		return xaGtypHetOblUnion(a, alTail(b))
-	} else {
-		return xaGtypHetOblUnion(xaAppendFast(a, []any{alHead(b)}), alTail(b))
 	}
 }
 
@@ -4959,7 +4890,7 @@ func xaGtypHetDistinct(ts any, subst any, acc any, n any) any {
 		return reverse(acc)
 	} else {
 		d := xaGtypDeref(alHead(ts), subst)
-		if alTruthy(xaGtypOrMemberP(d, acc)) {
+		if alTruthy(xaAirH2lBceMemP(d, acc)) {
 			return xaGtypHetDistinct(alTail(ts), subst, acc, n)
 		} else if (n >= xaGtypOrLim()) {
 			return nil
@@ -5074,14 +5005,14 @@ func xaGtypHetListJoin(h1 any, h2 any, subst any) any {
 		return xaGtypMkH(
 			"list",
 			nil,
-			xaGtypHetOblUnion(xaGtypHetOwnObl(h1, subst), xaGtypHetOwnObl(h2, subst)),
+			xaAirWproofAtomsUnion(xaGtypHetOwnObl(h1, subst), xaGtypHetOwnObl(h2, subst)),
 		)
 	}
 }
 
 // Obligations a heterogeneous type owes: its slot 3, or the obligated members of its recorded element types.
 func xaGtypHetOwnObl(h any, subst any) any {
-	return xaGtypHetOblUnion(xaGtypHetObl(h), xaGtypHetOblCollect(xaGtypHetElems(h), subst, nil))
+	return xaAirWproofAtomsUnion(xaGtypHetObl(h), xaGtypHetOblCollect(xaGtypHetElems(h), subst, nil))
 }
 
 // Element types a heterogeneous literal type `("h" ctor elems)` carries (one per literal slot or distinct closed

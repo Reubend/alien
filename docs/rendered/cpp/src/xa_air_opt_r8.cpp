@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 26 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 25 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -405,18 +405,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   else return AlVal(xs);
 }
 
-/// True when `k` is in integer list `ks`.
-// local
-[[nodiscard]] bool xa_air_r22_mem_i(auto ks, int64_t k) {
-  if (al_is_null(ks)) {
-    return false;
-  } else if (al_head(ks) == k) {
-    return true;
-  } else {
-    return xa_air_r22_mem_i(al_tail(ks), k);
-  }
-}
-
 /// Seed `s61-m` with every `i64` param whose `(range lo hi)` fact lies inside signed 61-bit `[-2^60, 2^60-1]`.
 // local
 [[nodiscard]] AlVal xa_air_r22_seed_s61_ps(auto ps, auto m) {
@@ -460,7 +448,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
           al_is_null(al_tail(ds)),
           [&]() -> AlVal {
             return al_and(
-              al_equal(al_str(xa_air_v_dst_type(al_head(ds))), "i64"),
+              al_equal(al_str(xa_air_v_param_type(al_head(ds))), "i64"),
               [&]() -> AlVal {
                 return al_and(
                   (xa_list_len(as) == int64_t{2}),
@@ -765,7 +753,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
           const auto ne1 = [&]() -> AlVal {
             if (((al_equal(cop, "l.eq") && (!al_truthy(is_t))) ||
                 (al_equal(cop, "l.ne") && al_truthy(is_t))) &&
-              (!(xa_air_r22_mem_i(ne_old, k))) &&
+              (!(al_truthy(xa_air_r17sp_mem_i(ne_old, k)))) &&
               (xa_list_len(ne_old) < int64_t{8})) {
               return al_put(ne0, x, al_cons(k, ne_old));
             } else {
@@ -811,7 +799,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
     const auto plain = (al_is_null(xa_air_inst_attrs(ins)) && al_is_null(xa_air_inst_facts(ins)));
     const auto one_d = al_and(plain, [&]() -> AlVal { return (al_is_pair(ds) && al_is_null(al_tail(ds))); });
     const auto dnm = al_if(al_truthy(one_d), [&]() { return xa_air_v_dst_name(al_head(ds)); }, [&]() { return ""; });
-    const auto dty = al_if(al_truthy(one_d), [&]() { return al_str(xa_air_v_dst_type(al_head(ds))); }, [&]() { return ""; });
+    const auto dty = al_if(al_truthy(one_d), [&]() { return al_str(xa_air_v_param_type(al_head(ds))); }, [&]() { return ""; });
     if (al_truthy(plain) &&
       al_equal(op, "l.store") &&
       (xa_list_len(as) == int64_t{4}) &&
@@ -976,8 +964,9 @@ template <typename C> inline auto al_reverse(const C& xs) {
             return al_sym("b1-f");
           }
         } else if (al_has(eq_m, x) ||
-          xa_air_r22_mem_i(al_get(ne_m, x), k) ||
-          (al_truthy(sub_ok) && (al_has(eq_m, x0) || xa_air_r22_mem_i(al_get(ne_m, x0), int64_t{0})))) {
+          al_truthy(xa_air_r17sp_mem_i(al_get(ne_m, x), k)) ||
+          (al_truthy(sub_ok) &&
+            (al_has(eq_m, x0) || al_truthy(xa_air_r17sp_mem_i(al_get(ne_m, x0), int64_t{0}))))) {
           if (al_truthy(is_eq)) {
             return al_sym("b1-f");
           } else {
@@ -1435,7 +1424,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
     al_is_pair(ds) &&
     al_is_null(al_tail(ds)) &&
     al_equal(xa_air_v_dst_name(al_head(ds)), cnm) &&
-    al_equal(al_str(xa_air_v_dst_type(al_head(ds))), "b1") &&
+    al_equal(al_str(xa_air_v_param_type(al_head(ds))), "b1") &&
     (xa_list_len(as) == int64_t{2}) &&
     al_eq(xa_air_v_op_tag(al_nth(int64_t{0}, as)), al_sym("var")) &&
     al_equal(al_str(xa_air_v_op_type(al_nth(int64_t{0}, as), vt)), "i64") &&
@@ -1752,7 +1741,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
         if (!(al_truthy(al_nth(int64_t{2}, r)))) {
           return fn;
         } else {
-          const auto b1 = [&]() -> AlVal {
+          [[maybe_unused]] const auto _x_th_1 = [&]() -> AlVal {
             if (al_len(al_nth(int64_t{1}, r)) == int64_t{0}) {
               return al_nth(int64_t{0}, r);
             } else {
@@ -1765,8 +1754,9 @@ template <typename C> inline auto al_reverse(const C& xs) {
               );
             }
           }();
-          const auto nf = xa_air_opt_rebuild_fn(fn, b1);
-          return xa_air_opt_l_cfg_dce(xa_air_opt_l_fn_core(nf));
+          [[maybe_unused]] const auto _x_th_2 = xa_air_opt_rebuild_fn(fn, _x_th_1);
+          [[maybe_unused]] const auto _x_th_3 = xa_air_opt_l_fn_core(_x_th_2);
+          return xa_air_opt_l_cfg_dce(_x_th_3);
         }
       }
     }

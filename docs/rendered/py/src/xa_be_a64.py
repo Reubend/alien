@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 130 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 120 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -43,9 +43,6 @@ def al_at(v, i):  # at: string -> byte code; negative i counts from the end (out
     return v.encode("utf-8", "surrogateescape")[i] if isinstance(v, str) else v[i]
 def al_len(v):  # len: nil -> 0, strings are byte strings (UTF-8 length), vectors/lists by element count
     return 0 if v is None else (len(v.encode("utf-8", "surrogateescape")) if isinstance(v, str) else len(v))
-def al_sub(s, i, j):  # sub: byte-string slice; bytes that are not valid UTF-8 are kept as surrogate escapes
-    if not isinstance(s, str): return s[i:j]
-    return s.encode("utf-8", "surrogateescape")[i:j].decode("utf-8", "surrogateescape")
 def al_vec_ref(v, i): return v[i]  # negative i counts from the end; out of range is an error
 def al_wrap(x): return ((x + (1 << 60)) & ((1 << 61) - 1)) - (1 << 60)  # fixnum ops wrap at 61 bits
 
@@ -119,44 +116,9 @@ def xa_be_a64_in_list_p[A](x: A, xs: list[A]) -> bool:
     else:
         return xa_be_a64_in_list_p(x, tail(xs))
 
-# Tail-recursive helper concatenating diagnostic entries with "; " separators.
-def xa_be_a64_join_errs_loop(errs, acc):
-    if (errs is None):
-        return acc
-    elif pairp(errs):
-        s = (head(errs) if stringp(head(errs)) else format_sexp(head(errs)))
-        return xa_be_a64_join_errs_loop(tail(errs), (s if al_equal(acc, "") else xa_cat3(acc, "; ", s)))
-    else:
-        if stringp(errs):
-            return errs
-        else:
-            return format_sexp(errs)
-
 # Format a list of verifier or IR-checker error values into a single message string.
 def xa_be_a64_join_errs(errs):
-    return xa_be_a64_join_errs_loop(errs, "")
-
-# Decode an ASCII hex character ('0'-'9', 'a'-'f', 'A'-'F') to 0..15, or -1.
-def xa_be_a64_hex_digit(cc: int) -> int:
-    if ((cc >= 48) and (cc <= 57)):
-        return al_wrap((cc - 48))
-    elif ((cc >= 97) and (cc <= 102)):
-        return al_wrap((10 + al_wrap((cc - 97))))
-    elif ((cc >= 65) and (cc <= 70)):
-        return al_wrap((10 + al_wrap((cc - 65))))
-    else:
-        return -1
-
-# Tail-recursively parse hexadecimal digits into an unsigned integer accumulator.
-def xa_be_a64_parse_hex_loop(s, i, n, acc):
-    if (i >= n):
-        return acc
-    else:
-        d = xa_be_a64_hex_digit(al_at(s, i))
-        if (d < 0):
-            return acc
-        else:
-            return xa_be_a64_parse_hex_loop(s, al_wrap((i + 1)), n, ((acc * 16) + d))
+    return xa_be_x64_join_errs_loop(errs, "")
 
 # Reinterpret an unsigned 64-bit value above INT64_MAX as a signed two's-complement i64.
 def xa_be_a64_u64_to_i64(u):
@@ -167,26 +129,7 @@ def xa_be_a64_u64_to_i64(u):
 
 # Parse a "0x..." float bit-pattern literal into a signed 64-bit integer.
 def xa_be_a64_parse_hex_i64(s):
-    return xa_be_a64_u64_to_i64(xa_be_a64_parse_hex_loop(s, 2, al_len(s), 0))
-
-# Map symbolic IEEE-754 special literals (+inf, -inf, nan) to their signed 64-bit encodings.
-def xa_be_a64_float_special_bits(s):
-    low = string_downcase(s)
-    if (al_equal(low, "inf") or al_equal(low, "+inf")):
-        return 9218868437227405312
-    elif al_equal(low, "-inf"):
-        return -4503599627370496
-    elif al_equal(low, "nan"):
-        return 9221120237041090560
-    else:
-        return None
-
-# Push vector elements in reverse index order onto the quote-normalizer work stack.
-def xa_be_a64_norm_qval_push_vec(v, i, n, stk):
-    if (i < 0):
-        return stk
-    else:
-        return xa_be_a64_norm_qval_push_vec(v, al_wrap((i - 1)), n, cons([sym("eval"), al_vec_ref(v, i)], stk))
+    return xa_be_a64_u64_to_i64(xa_be_x64_parse_hex_loop(s, 2, al_len(s), 0))
 
 # Convert a compile-time map literal into an association list for quote initialization.
 def xa_be_a64_norm_qval_map_alist[Tk, Tv](ks: list[Tk], m: dict[Tk, Tv], acc: XaBeA64Alist[Tk, Tv]) -> XaBeA64Alist[Tk, Tv]:
@@ -215,7 +158,7 @@ def xa_be_a64_norm_qval_loop(stk, valstk):
                 return xa_be_a64_norm_qval_loop(cons([sym("eval"), alist], cons([sym("mkmap")], rem)), valstk)
             elif vecp(x):
                 n = al_len(x)
-                return xa_be_a64_norm_qval_loop(xa_be_a64_norm_qval_push_vec(x, al_wrap((n - 1)), n, cons([sym("mkvec"), n], rem)), valstk)
+                return xa_be_a64_norm_qval_loop(xa_be_x64_norm_qval_push_vec(x, al_wrap((n - 1)), n, cons([sym("mkvec"), n], rem)), valstk)
             elif pairp(x):
                 return xa_be_a64_norm_qval_loop(cons([sym("eval"), head(x)], cons([sym("eval"), tail(x)], cons([sym("mkcons")], rem))), valstk)
             else:
@@ -249,26 +192,6 @@ def xa_be_a64_fn_lbl(fname, fn_lbl_map):
         return ("xfn_" + fname)
     else:
         return nth(0, h)
-
-# Resolve a function or __xa_b_ builtin name to its static closure label, keeping
-# builtin closures protected from user function-map overrides.
-def xa_be_a64_clo_lbl(fname, fn_lbl_map):
-    if ((al_len(fname) >= 7) and al_equal(al_sub(fname, 0, 7), "__xa_b_")):
-        bi = xa_builtin_info(al_sub(fname, 7, al_len(fname)))
-        if (not (bi is None)):
-            return nth(2, bi)
-        else:
-            return None
-    else:
-        h = (None if (fn_lbl_map is None) else fn_lbl_map.get(fname))
-        if (not (h is None)):
-            return nth(1, h)
-        else:
-            bi = xa_builtin_info(fname)
-            if (not (bi is None)):
-                return nth(2, bi)
-            else:
-                return ("xclo_" + fname)
 
 # Tail-recursively copy elements of a vector into a list.
 def xa_be_a64_vec_to_list_loop[A](v: list[A], i: int, n: int, acc: list[A]) -> list[A]:
@@ -1538,20 +1461,13 @@ def xa_be_a64_fx_ctz_shift(w, r):
     else:
         return xa_be_a64_fx_ctz_shift((w >> 1), al_wrap((r + 1)))
 
-# Fast fixnum bit-length counter for all-ones positive fixnum `(1<<k)-1`.
-def xa_be_a64_fx_ones_len(w, acc):
-    if al_num_eq(w, 0):
-        return acc
-    else:
-        return xa_be_a64_fx_ones_len((w >> 1), al_wrap((acc + 1)))
-
 # Fast N=1 bitmask encoder for positive 32-bit integers (`0 < u < 2^32`) using pure fixnum ops.
 def xa_be_a64_encode_bm_u32(u):
     p = xa_be_a64_fx_ctz_shift(u, 0)
     r = head(p)
     s = tail(p)
     if al_num_eq((s & al_wrap((s + 1))), 0):
-        return [1, (al_wrap((64 - r)) & 63), al_wrap((xa_be_a64_fx_ones_len(s, 0) - 1))]
+        return [1, (al_wrap((64 - r)) & 63), al_wrap((xa_gcd_hibit(s, 0) - 1))]
     else:
         return None
 
@@ -1562,7 +1478,7 @@ def xa_be_a64_encode_bm_neg32(val):
     r0 = head(p)
     s0 = tail(p)
     if al_num_eq((s0 & al_wrap((s0 + 1))), 0):
-        k0 = xa_be_a64_fx_ones_len(s0, 0)
+        k0 = xa_gcd_hibit(s0, 0)
         k = al_wrap((64 - k0))
         r = (al_wrap((r0 + k0)) & 63)
         return [1, (al_wrap((64 - r)) & 63), al_wrap((k - 1))]
@@ -2007,7 +1923,6 @@ def xa_be_a64_align_pad(pos, align):
         return al_wrap((align - rem))
 
 # Push `n` AArch64 `nop` (`0xd503201f`) 4-byte chunks onto `acc` (in reverse order).
-# local
 def xa_be_a64_push_nops_enc(n, acc):
     if (n <= 0):
         return acc
@@ -2299,21 +2214,6 @@ def xa_be_a64_obj_opt(opts, key, default):
         else:
             return v
 
-# Build a name -> t membership map from a list of external symbol name strings.
-def xa_be_a64_obj_ext_set(exts, m):
-    if (exts is None):
-        return m
-    else:
-        return xa_be_a64_obj_ext_set(tail(exts), map_put(m, head(exts), True))
-
-# Build a name -> offset map for extra .bss labels supplied via opts.
-def xa_be_a64_obj_bss_map(pairs, m):
-    if (pairs is None):
-        return m
-    else:
-        p = head(pairs)
-        return xa_be_a64_obj_bss_map(tail(pairs), map_put(m, head(p), tail(p)))
-
 # Classify a symbolic relocation target into its section/binding kind (text, data, bss, or ext).
 def xa_be_a64_obj_sym_kind(name, text_lbls, data_lbls, bss_lbls, ext_set):
     if ((not (text_lbls is None)) and (name in text_lbls)):
@@ -2523,14 +2423,6 @@ def xa_be_a64_obj_encode_data(forms, pos, text_lbls, data_lbls, bss_lbls, ext_se
             return xa_be_a64_obj_encode_data(tail(forms), al_wrap((pos + 8)), text_lbls, data_lbls, bss_lbls, ext_set, xa_push_zeros_raw(8, bytes_acc), cons(dr, drels_acc))
         else:
             raise RuntimeError(("xa-be-a64-emit-obj-bundle: unsupported .data form: " + str(op)))
-
-# Build a map of static quote IDs from `(qid . datum)` list `sq` for O(1) filtering.
-# local
-def xa_be_a64_qs_qid_set(sq, m):
-    if (sq is None):
-        return m
-    else:
-        return xa_be_a64_qs_qid_set(tail(sq), map_put(m, head(head(sq)), True))
 
 # Append one field unpack of AArch64 `xa_qs_fix` onto reversed IR `acc`: load u32 `[x7+src-off]`,
 # decode tag 1 (DAG cell), 2 (source slot deref), 4 (static string), or sign-extended small fixnum / nil (7),
@@ -2768,7 +2660,7 @@ def xa_be_a64_init_program_qs(cmod, sq, top_fn, fn_lbl_map):
     qmod1 = al_at(st1, 0)
     ncells = al_at(st1, 10)
     packed = bytes_concat(reverse(al_at(st1, 9)))
-    eager = xa_qs_eager_quos(reverse(xa_cmod_xcmquos(qmod1)), xa_be_a64_qs_qid_set(sq, {}), None)
+    eager = xa_qs_eager_quos(reverse(xa_cmod_xcmquos(qmod1)), xa_air_opt_sb_add_ps(sq, {}), None)
     ipr = xa_be_a64_init_program_core("xa_init_program", True, qmod1, eager, top_fn, fn_lbl_map)
     mod1 = head(ipr)
     qs_data = xa_qs_data(al_at(ir, 0), al_at(st1, 5), reverse(al_at(st1, 2)), packed, ncells, mod1)
@@ -2800,8 +2692,8 @@ def xa_be_a64_emit_obj_bundle(code_forms0, data_forms0, bss_size0, global_defs, 
         else extra_bss0
     )
     bss_pairs = cons(cons("xa_bss_base", 0), extra_bss)
-    bss_lbls = xa_be_a64_obj_bss_map(bss_pairs, {})
-    ext_set0 = xa_be_a64_obj_ext_set(ext_syms, {})
+    bss_lbls = xa_o2_fwd_alist_to_map(bss_pairs, {})
+    ext_set0 = xa_obj_x64_str_set(ext_syms, {})
     apple_p = (xa_tgt_apple_p(tgt_desc) if (not (tgt_desc is None)) else None)
     cres = xa_be_a64_obj_encode_code(wcode, 0, text_lbls, data_lbls, bss_lbls, ext_set0, apple_p, None, None, ext_syms)
     text_bytes = nth(0, cres)

@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 178 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 175 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -116,17 +116,6 @@ function xaAirOptHRpreds(preds, rpoNum) {
     }
   } else {
     return xaAirOptHFilterRpreds(preds, rpoNum, null);
-  }
-}
-
-/** Checks whether every reachable predecessor has finished single-pass RPO fact propagation. */
-function xaAirOptHAllDoneP(preds, doneM) {
-  if ((preds === null)) {
-    return true;
-  } else if ((!doneM.has(head(preds)))) {
-    return null;
-  } else {
-    return xaAirOptHAllDoneP(tail(preds), doneM);
   }
 }
 
@@ -1335,7 +1324,7 @@ function xaAirOptHLhScanRpo(rpo, blocks, predsM, inEdgesM, rpoNum, idom, lhPfact
       () => xaAirOptTagsHasP(xaAirBlkAttrs(blk), "handler")
     );
     const rpreds = (((b === 0n) || al_truthy(isHandler)) ? null : xaAirOptHRpreds((predsM.get(b) ?? null), rpoNum));
-    const allDone = ((rpreds === null) ? null : xaAirOptHAllDoneP(rpreds, exitM));
+    const allDone = ((rpreds === null) ? null : xaAirPwfRoCsInP(rpreds, exitM));
     const inFm = ((b === 0n) ? xaAirOptHSeedParams(bparams, xaAirOptFmapEmpty()) : (al_truthy(isHandler) ? (() => {
       const epf = xaAirOptHCollectInParamFacts(inEdges, bparams, exitM, new Map(), null);
       const pfm = xaAirOptHApplyEdgePfacts(bparams, epf, xaAirOptFmapEmpty());
@@ -1536,7 +1525,7 @@ function xaAirOptHFactsRpoLoop(rpo, blocks, predsM, inEdgesM, rpoNum, idom, lhPf
     const inEdges0 = (inEdgesM.get(b) ?? null);
     const isHandler = al_or(xaAirOptHHasHandlerInEdgeP(inEdges0), () => xaAirOptTagsHasP(battrs, "handler"));
     const rpreds = (((b === 0n) || al_truthy(isHandler)) ? null : xaAirOptHRpreds((predsM.get(b) ?? null), rpoNum));
-    const allDone = ((rpreds === null) ? null : xaAirOptHAllDoneP(rpreds, exitM));
+    const allDone = ((rpreds === null) ? null : xaAirPwfRoCsInP(rpreds, exitM));
     const lpreds = (
       (al_truthy(allDone) && (al_len(liveM) > 0n))
         ? xaAirOptHLivePreds(rpreds, liveM, bname, null)
@@ -3001,7 +2990,7 @@ function xaAirOptHInlineDstsMatchP(dsts, frets) {
   } else if (((dsts === null) || (frets === null))) {
     return null;
   } else {
-    if (al_truthy(xaAirTypeEqP(xaAirVDstType(head(dsts)), head(frets)))) {
+    if (al_truthy(xaAirTypeEqP(xaAirVParamType(head(dsts)), head(frets)))) {
       return xaAirOptHInlineDstsMatchP(tail(dsts), tail(frets));
     } else {
       return null;
@@ -3087,7 +3076,7 @@ function xaAirOptHInlineRenameDsts(cdsts, instFacts, op, usedNames, curVt, cnt, 
   } else {
     const d = head(cdsts);
     const dname = xaAirVDstName(d);
-    const dty = xaAirVDstType(d);
+    const dty = xaAirVParamType(d);
     const fr = xaAirOptFreshVar((dname + "_i"), cnt, usedNames);
     const ndname = head(fr);
     const ncnt = tail(fr);
@@ -3127,7 +3116,7 @@ function xaAirOptHInlineBindRets(dsts, srets, src, retSubst, acc, emitted) {
   } else {
     const d = head(dsts);
     const dname = xaAirVDstName(d);
-    const dty = xaAirVDstType(d);
+    const dty = xaAirVParamType(d);
     const r = head(srets);
     if (al_eq(xaAirVOpTag(r), sym("var"))) {
       return xaAirOptHInlineBindRets(tail(dsts), tail(srets), src, mapPut(retSubst, dname, r), acc, emitted);
@@ -3581,7 +3570,7 @@ function xaAirOptHInlineMvSlotFacts(fixBs, dsts, acc) {
   } else {
     return xaAirOptHInlineMvSlotFacts((pairp(fixBs) ? tail(fixBs) : null), tail(dsts), cons(
       (
-        (pairp(fixBs) && al_truthy(head(fixBs)) && al_equal(al_str(xaAirVDstType(head(dsts))), "val"))
+        (pairp(fixBs) && al_truthy(head(fixBs)) && al_equal(al_str(xaAirVParamType(head(dsts))), "val"))
           ? ["fix"]
           : null
       ),
@@ -3615,7 +3604,7 @@ function xaAirOptHInlinePostParams(dsts, perSlotFacts, acc) {
   } else {
     const d0 = head(dsts);
     const sf = (pairp(perSlotFacts) ? head(perSlotFacts) : null);
-    return xaAirOptHInlinePostParams(tail(dsts), (pairp(perSlotFacts) ? tail(perSlotFacts) : null), cons([xaAirVDstName(d0), xaAirVDstType(d0), sf], acc));
+    return xaAirOptHInlinePostParams(tail(dsts), (pairp(perSlotFacts) ? tail(perSlotFacts) : null), cons([xaAirVDstName(d0), xaAirVParamType(d0), sf], acc));
   }
 }
 
@@ -3829,15 +3818,6 @@ function xaAirOptHInlineRpoLoop(rpo, blocks, origNb, callerName, callerCaps, can
   }
 }
 
-/** Converts a block vector into a reversed list for O(N) appending of newly cloned inline blocks. */
-function xaAirOptVecToRevList(v, i, n, acc) {
-  if ((i >= n)) {
-    return acc;
-  } else {
-    return xaAirOptVecToRevList(v, al_wrap((i + 1n)), n, cons(al_vec_ref(v, i), acc));
-  }
-}
-
 /** Appends newly cloned callee and continuation blocks in ID order onto the caller's block vector. */
 function xaAirOptHInlineAppendExtra(b, endB, extraBlksM, acc) {
   if ((b >= endB)) {
@@ -3887,7 +3867,7 @@ function xaAirOptHInlineFn(fn, candMap, fnFixM) {
       const blks1 = (
         (al_len(extraBlksM) === 0n)
           ? blks0
-          : xaAirOptHInlineAppendExtra(nb, endBid, extraBlksM, xaAirOptVecToRevList(blks0, 0n, al_len(blks0), null))
+          : xaAirOptHInlineAppendExtra(nb, endBid, extraBlksM, xaAirLSmallVecPush(blks0, 0n, al_len(blks0), null))
       );
       const blks2 = (
         (al_len(retSubst) === 0n)
@@ -4055,7 +4035,7 @@ function xaAirOptHTcDevirtBlk(blk, callerName, callerCaps, callerRets, candMap, 
       const cattrs = ((nr >= 2n) ? [["mv-exact", true]] : null);
       const callIns = xaAirMkInst(nth(0n, dr), "call", targs, null, tsrc, cattrs);
       const oldInsts = xaAirBlkInsts(blk);
-      const newInsts = xaAirListToVec(reverse(cons(callIns, xaAirOptVecToRevList(oldInsts, 0n, al_len(oldInsts), null))));
+      const newInsts = xaAirListToVec(reverse(cons(callIns, xaAirLSmallVecPush(oldInsts, 0n, al_len(oldInsts), null))));
       const newTerm = xaAirMkTerm("ret", nth(1n, dr), tsrc, null);
       const newBlk = xaAirMkBlk(
         xaAirBlkId(blk),
@@ -4116,7 +4096,6 @@ function xaAirOptHTcDevirtFn(fn, candMap) {
 }
 
 /** At -O2 (`loop-opt`), fold + simplify single-pred block params/merges on changed functions. */
-// local
 function xaAirOptHInlineFoldOne(fn) {
   const f1 = xaAirOptHFnWithLiterals(fn, null);
   const bs = xaAirFnBlocks(f1);
@@ -4240,7 +4219,7 @@ function xaAirOptHKnownCloInst(ins, caller, targets) {
     if ((pairp(cargs) &&
       pairp(dsts) &&
       (tail(dsts) === null) &&
-      al_equal(xaAirVDstType(head(dsts)), "val") &&
+      al_equal(xaAirVParamType(head(dsts)), "val") &&
       al_truthy(xaAirOptHKnownCloAttrsP(xaAirInstAttrs(ins))))) {
       const direct = xaAirOptHKnownCloCall(cargs, caller, targets);
       if ((direct === null)) {
@@ -4565,15 +4544,6 @@ function xaAirOptHPassthruCore(blocks) {
   }
 }
 
-/** Registers newly appended PRE edge-split blocks into `blkidx` without scanning unchanged blocks. */
-function xaAirOptHPreBlkidx(blocks, i, nb, blkidx) {
-  if ((i >= nb)) {
-    return blkidx;
-  } else {
-    return xaAirOptHPreBlkidx(blocks, al_wrap((i + 1n)), nb, mapPut(blkidx, xaAirBlkName(al_vec_ref(blocks, i)), i));
-  }
-}
-
 /**
  * Runs the full AIR-H optimization pipeline on a single function (passthrough cleanup, fact narrowing,
  * GVN + jump threading, read-only PRE on threaded joins, constant folding, pruning, DCE, and iterative
@@ -4599,7 +4569,7 @@ function xaAirOptHFnWithLiterals(fn, literals) {
   const preBlks = head(pre);
   const blkidx1 = (
     (al_truthy(preChg) && (al_len(preBlks) > nbh))
-      ? xaAirOptHPreBlkidx(preBlks, nbh, al_len(preBlks), blkidx0)
+      ? xaAirOptEfpBidx(preBlks, nbh, al_len(preBlks), blkidx0)
       : blkidx0
   );
   const gvRr = (al_truthy(preChg) ? null : nth(3n, gv));

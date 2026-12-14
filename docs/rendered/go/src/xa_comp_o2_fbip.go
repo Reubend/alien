@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 136 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 121 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -273,7 +273,7 @@ func xaO2LinLet(args any, tail any, active any, shad any, rem any) any {
 	} else {
 		bnds := alHead(args)
 		lbody := alTail(args)
-		nshad := xaSymSetAddList(xaO2LetBndNames(bnds, nil), shad)
+		nshad := xaSymSetAddList(xaCapLetNames(bnds, nil), shad)
 		ahit := func() any { if alTruthy(active) { return xaO2LinFindCdrAlias(bnds, active, shad, 0) }; return nil }()
 		if (ahit == nil) {
 			isshad := func() any { if alTruthy(active) { return xaO2BndNamesHasP(bnds, active) }; return nil }()
@@ -819,7 +819,7 @@ func xaO2LinScanLoop(stk any, curfn any, mod any, tbl any) any {
 				} else if alEqual(hn, "let") {
 					bnds := alHead(args)
 					s1 := xaPushLetRhss(bnds, shad, rem)
-					nshad := xaSymSetAddList(xaO2LetBndNames(bnds, nil), shad)
+					nshad := xaSymSetAddList(xaCapLetNames(bnds, nil), shad)
 					return xaO2LinScanLoop(xaPushExprsWith(nshad, s1, alTail(args)), curfn, mod, tbl)
 				} else if alEqual(hn, "let*") {
 					res := xaO2OrdPushLetstar(alHead(args), shad, rem)
@@ -984,50 +984,6 @@ func xaO2FreshVecP(expr any, shad any, mod any) any {
 	}
 }
 
-// Pushes a sequence onto the FBIP flat-vector linear-ownership stack, forwarding `tail` only to the last form.
-func xaO2VlinPushSeq(xs any, tail any, active any, shad any, stk any) any {
-	if (xs == nil) {
-		return stk
-	} else if (alTail(xs) == nil) {
-		return alCons([]any{alHead(xs), tail, active, shad}, stk)
-	} else {
-		return xaO2VlinPushSeq(
-			alTail(xs),
-			tail,
-			active,
-			shad,
-			alCons([]any{alHead(xs), nil, active, shad}, stk),
-		)
-	}
-}
-
-// Pushes non-tail expressions onto the FBIP flat-vector linear-ownership stack.
-func xaO2VlinPushNontail(xs any, active any, shad any, stk any) any {
-	if (xs == nil) {
-		return stk
-	} else {
-		return xaO2VlinPushNontail(alTail(xs), active, shad, alCons([]any{alHead(xs), nil, active, shad}, stk))
-	}
-}
-
-// Pushes all self-TCO arguments except flat-vector parameter `k` as non-tail non-escape checks.
-func xaO2VlinPushOtherArgs(args any, idx any, k any, active any, shad any, stk any) any {
-	if (args == nil) {
-		return stk
-	} else if alEqual(idx, k) {
-		return xaO2VlinPushOtherArgs(alTail(args), (idx + 1), k, active, shad, stk)
-	} else {
-		return xaO2VlinPushOtherArgs(
-			alTail(args),
-			(idx + 1),
-			k,
-			active,
-			shad,
-			alCons([]any{alHead(args), nil, active, shad}, stk),
-		)
-	}
-}
-
 // Validates and pushes `cond` tests (non-tail) and clause bodies onto the FBIP flat-vector linearity stack.
 func xaO2VlinPushCond(cls any, tail any, active any, shad any, stk any) any {
 	if (cls == nil) {
@@ -1037,33 +993,13 @@ func xaO2VlinPushCond(cls any, tail any, active any, shad any, stk any) any {
 		if (pairp(cl) == nil) {
 			return nil
 		} else {
-			s1 := func() any { if pairp(alTail(cl)) { return xaO2VlinPushSeq(alTail(cl), tail, active, shad, stk) }; return stk }()
+			s1 := func() any { if pairp(alTail(cl)) { return xaO2LinPushSeq(alTail(cl), tail, active, shad, stk) }; return stk }()
 			return xaO2VlinPushCond(
 				alTail(cls),
 				tail,
 				active,
 				shad,
 				alCons([]any{alHead(cl), nil, active, shad}, s1),
-			)
-		}
-	}
-}
-
-// Validates and pushes `case` clause bodies onto the FBIP flat-vector linearity stack.
-func xaO2VlinPushCase(cls any, tail any, active any, shad any, stk any) any {
-	if (cls == nil) {
-		return alCons(true, stk)
-	} else {
-		cl := alHead(cls)
-		if (pairp(cl) == nil) {
-			return nil
-		} else {
-			return xaO2VlinPushCase(
-				alTail(cls),
-				tail,
-				active,
-				shad,
-				xaO2VlinPushSeq(alTail(cl), tail, active, shad, stk),
 			)
 		}
 	}
@@ -1086,7 +1022,7 @@ func xaO2VlinLetBndsOkP(bnds any) any {
 // Sequentially queues `let*` RHSs and tracks shadowing of the active FBIP flat-vector variable.
 func xaO2VlinLetstarStep(bnds any, lbody any, tail any, active any, shad any, rem any) any {
 	if (bnds == nil) {
-		return alCons(true, xaO2VlinPushSeq(lbody, tail, active, shad, rem))
+		return alCons(true, xaO2LinPushSeq(lbody, tail, active, shad, rem))
 	} else {
 		b0 := alHead(bnds)
 		if ((pairp(b0) == nil) || (symbolp(alHead(b0)) == nil) || (pairp(alTail(b0)) == nil)) {
@@ -1268,7 +1204,7 @@ func xaO2VlinLoop(stk any, fname any, arity any, k any, funs any, hasReuse any) 
 			hd := alHead(expr)
 			args := alTail(expr)
 			if (symbolp(hd) == nil) {
-				return xaO2VlinLoop(xaO2VlinPushNontail(expr, active, shad, rem), fname, arity, k, funs, hasReuse)
+				return xaO2VlinLoop(xaO2LinPushAllNontail(expr, active, shad, rem), fname, arity, k, funs, hasReuse)
 			} else {
 				hn := alStr(hd)
 				if (alTruthy(active) && alEqual(hn, active)) {
@@ -1279,7 +1215,7 @@ func xaO2VlinLoop(stk any, fname any, arity any, k any, funs any, hasReuse any) 
 					if (alTruthy(active) && alTruthy(xaExprsUseVarP(args, active))) {
 						return nil
 					} else {
-						return xaO2VlinLoop(xaO2VlinPushNontail(args, nil, shad, rem), fname, arity, k, funs, hasReuse)
+						return xaO2VlinLoop(xaO2LinPushAllNontail(args, nil, shad, rem), fname, arity, k, funs, hasReuse)
 					}
 				} else if alEqual(hn, "__xa_uniq") {
 					return xaO2VlinLoop(
@@ -1314,10 +1250,10 @@ func xaO2VlinLoop(stk any, fname any, arity any, k any, funs any, hasReuse any) 
 							hasReuse,
 						)
 					} else {
-						return xaO2VlinLoop(xaO2VlinPushNontail(args, active, shad, rem), fname, arity, k, funs, hasReuse)
+						return xaO2VlinLoop(xaO2LinPushAllNontail(args, active, shad, rem), fname, arity, k, funs, hasReuse)
 					}
 				} else if (alEqual(hn, "and") || alEqual(hn, "or") || alEqual(hn, "progn")) {
-					return xaO2VlinLoop(xaO2VlinPushSeq(args, tail, active, shad, rem), fname, arity, k, funs, hasReuse)
+					return xaO2VlinLoop(xaO2LinPushSeq(args, tail, active, shad, rem), fname, arity, k, funs, hasReuse)
 				} else if alEqual(hn, "cond") {
 					cr := xaO2VlinPushCond(args, tail, active, shad, rem)
 					if (cr == nil) {
@@ -1329,7 +1265,7 @@ func xaO2VlinLoop(stk any, fname any, arity any, k any, funs any, hasReuse any) 
 					if ((pairp(args) == nil) || (pairp(alTail(args)) == nil)) {
 						return nil
 					} else {
-						cr := xaO2VlinPushCase(
+						cr := xaO2LinPushCase(
 							alTail(args),
 							tail,
 							active,
@@ -1351,9 +1287,9 @@ func xaO2VlinLoop(stk any, fname any, arity any, k any, funs any, hasReuse any) 
 						bnds := alHead(args)
 						nact := func() any { if (alTruthy(active) && alTruthy(xaEuvBndsHasP(bnds, active))) { return nil }; return active }()
 						nshad := xaSymSetAddList(xaLetBindNames(bnds, nil), shad)
-						s1 := xaO2VlinPushSeq(alTail(args), tail, nact, nshad, rem)
+						s1 := xaO2LinPushSeq(alTail(args), tail, nact, nshad, rem)
 						return xaO2VlinLoop(
-							xaO2VlinPushNontail(xaO2CollectRhss(bnds, nil), active, shad, s1),
+							xaO2LinPushAllNontail(xaO2CollectRhss(bnds, nil), active, shad, s1),
 							fname,
 							arity,
 							k,
@@ -1378,7 +1314,7 @@ func xaO2VlinLoop(stk any, fname any, arity any, k any, funs any, hasReuse any) 
 					} else {
 						nact := func() any { if (alTruthy(active) && alTruthy(xaEuvSymInListP(alHead(args), active))) { return nil }; return active }()
 						nshad := xaSymSetAddList(alHead(args), shad)
-						s1 := xaO2VlinPushSeq(alTail(alTail(args)), tail, nact, nshad, rem)
+						s1 := xaO2LinPushSeq(alTail(alTail(args)), tail, nact, nshad, rem)
 						return xaO2VlinLoop(
 							alCons([]any{nth(1, args), nil, active, shad}, s1),
 							fname,
@@ -1397,7 +1333,7 @@ func xaO2VlinLoop(stk any, fname any, arity any, k any, funs any, hasReuse any) 
 					} else {
 						nshad := xaSymSetAddList(alHead(args), shad)
 						return xaO2VlinLoop(
-							xaO2VlinPushNontail(alTail(args), nil, nshad, rem),
+							xaO2LinPushAllNontail(alTail(args), nil, nshad, rem),
 							fname,
 							arity,
 							k,
@@ -1434,13 +1370,13 @@ func xaO2VlinLoop(stk any, fname any, arity any, k any, funs any, hasReuse any) 
 							} else {
 								kind := alHead(akres)
 								nreuse := func() any { if alEqual(kind, 1) { return true }; return hasReuse }()
-								s1 := xaO2VlinPushOtherArgs(args, 0, k, active, shad, rem)
-								s2 := func() any { if alEqual(kind, 0) { return s1 }; return xaO2VlinPushNontail(alTail(akres), active, shad, s1) }()
+								s1 := xaO2LinPushOtherArgs(args, 0, k, active, shad, rem)
+								s2 := func() any { if alEqual(kind, 0) { return s1 }; return xaO2LinPushAllNontail(alTail(akres), active, shad, s1) }()
 								return xaO2VlinLoop(s2, fname, arity, k, funs, nreuse)
 							}
 						}
 					} else {
-						return xaO2VlinLoop(xaO2VlinPushNontail(args, active, shad, rem), fname, arity, k, funs, hasReuse)
+						return xaO2VlinLoop(xaO2LinPushAllNontail(args, active, shad, rem), fname, arity, k, funs, hasReuse)
 					}
 				}
 			}
@@ -1451,7 +1387,7 @@ func xaO2VlinLoop(stk any, fname any, arity any, k any, funs any, hasReuse any) 
 // Verifies whether parameter `k` of a function satisfies FBIP flat-vector linear ownership across its body.
 func xaO2CheckVlinBody(fname any, arity any, k any, pname any, params any, body any, funs any) any {
 	shad0 := xaSymSetAddList(params, nil)
-	return xaO2VlinLoop(xaO2VlinPushSeq(body, true, pname, shad0, nil), fname, arity, k, funs, nil)
+	return xaO2VlinLoop(xaO2LinPushSeq(body, true, pname, shad0, nil), fname, arity, k, funs, nil)
 }
 
 // Computes initial per-parameter FBIP flat-vector candidate flags for unmutated, uncaptured parameters.
@@ -1578,7 +1514,7 @@ func xaO2VlinScanLoop(stk any, curfn any, mod any, tbl any) any {
 			hd := alHead(expr)
 			args := alTail(expr)
 			if (symbolp(hd) == nil) {
-				return xaO2VlinScanLoop(xaO2RlinPush3(expr, shad, lshad, rem), curfn, mod, tbl)
+				return xaO2VlinScanLoop(xaPurePushItems(expr, shad, lshad, rem), curfn, mod, tbl)
 			} else {
 				__xar_case_k := hd
 				switch __xar_case_k {
@@ -1594,14 +1530,14 @@ func xaO2VlinScanLoop(stk any, curfn any, mod any, tbl any) any {
 				case alSym("let"):
 					bnds := alHead(args)
 					s1 := xaO2RlinPushRhss3(bnds, shad, lshad, rem)
-					bnames := xaO2LetBndNames(bnds, nil)
+					bnames := xaCapLetNames(bnds, nil)
 					nshad := xaSymSetAddList(bnames, shad)
 					nlshad := xaSymSetAddList(bnames, lshad)
-					return xaO2VlinScanLoop(xaO2RlinPush3(alTail(args), nshad, nlshad, s1), curfn, mod, tbl)
+					return xaO2VlinScanLoop(xaPurePushItems(alTail(args), nshad, nlshad, s1), curfn, mod, tbl)
 				case alSym("let*"):
 					res := xaO2RlinScanLetstar(alHead(args), shad, lshad, rem)
 					return xaO2VlinScanLoop(
-						xaO2RlinPush3(alTail(args), nth(0, res), nth(1, res), nth(2, res)),
+						xaPurePushItems(alTail(args), nth(0, res), nth(1, res), nth(2, res)),
 						curfn,
 						mod,
 						tbl,
@@ -1610,11 +1546,11 @@ func xaO2VlinScanLoop(stk any, curfn any, mod any, tbl any) any {
 					s1 := alCons([]any{nth(1, args), shad, lshad}, rem)
 					nshad := xaSymSetAddList(alHead(args), shad)
 					nlshad := xaSymSetAddList(alHead(args), lshad)
-					return xaO2VlinScanLoop(xaO2RlinPush3(alTail(alTail(args)), nshad, nlshad, s1), curfn, mod, tbl)
+					return xaO2VlinScanLoop(xaPurePushItems(alTail(alTail(args)), nshad, nlshad, s1), curfn, mod, tbl)
 				case alSym("lambda"):
 					nshad := xaSymSetAddList(alHead(args), shad)
 					nlshad := xaSymSetAddList(alHead(args), lshad)
-					return xaO2VlinScanLoop(xaO2RlinPush3(alTail(args), nshad, nlshad, rem), curfn, mod, tbl)
+					return xaO2VlinScanLoop(xaPurePushItems(alTail(args), nshad, nlshad, rem), curfn, mod, tbl)
 				case alSym("cond"):
 					return xaO2VlinScanLoop(xaO2RlinPushCond3(args, shad, lshad, rem), curfn, mod, tbl)
 				default:
@@ -1626,11 +1562,11 @@ func xaO2VlinScanLoop(stk any, curfn any, mod any, tbl any) any {
 							return xaO2VlinScanLoop(alCons([]any{nth(1, args), shad, lshad}, rem), curfn, mod, tbl)
 						} else {
 							tbl2 := func() any { if (xaSbHasP(hn, shad) == nil) { return xaO2VlinRecordCall(hn, args, curfn, shad, lshad, mod, tbl) }; return tbl }()
-							return xaO2VlinScanLoop(xaO2RlinPush3(args, shad, lshad, rem), curfn, mod, tbl2)
+							return xaO2VlinScanLoop(xaPurePushItems(args, shad, lshad, rem), curfn, mod, tbl2)
 						}
 					} else {
 						tbl2 := func() any { if (xaSbHasP(hn, shad) == nil) { return xaO2VlinRecordCall(hn, args, curfn, shad, lshad, mod, tbl) }; return tbl }()
-						return xaO2VlinScanLoop(xaO2RlinPush3(args, shad, lshad, rem), curfn, mod, tbl2)
+						return xaO2VlinScanLoop(xaPurePushItems(args, shad, lshad, rem), curfn, mod, tbl2)
 					}
 				}
 			}
@@ -1650,7 +1586,7 @@ func xaO2VlinScanDefuns(names any, mod any, tbl any) any {
 			return xaO2VlinScanDefuns(alTail(names), mod, tbl)
 		} else {
 			shad0 := xaSymSetAddList(nth(2, frec), nil)
-			stk0 := xaO2RlinPush3(body, shad0, nil, nil)
+			stk0 := xaPurePushItems(body, shad0, nil, nil)
 			tbl2 := xaO2VlinScanLoop(stk0, fn, mod, tbl)
 			return xaO2VlinScanDefuns(alTail(names), mod, tbl2)
 		}
@@ -1717,33 +1653,6 @@ func xaLintblTotal(lt any) any {
 // Extracts the inter-procedural bounds-check-elimination table (`bcetbl`) from slot 6 of `lintbl`.
 func xaLintblBce(lt any) any {
 	return xaNthSafe(6, lt)
-}
-
-// Extracts proven linear-ownership parameter name lists for called, non-escaped functions (shared by `vlin`
-// and `rlin`).
-func xaO2VlinFinalize(names any, funs any, rawtbl any, out any) any {
-	if (names == nil) {
-		return out
-	} else {
-		fn := alHead(names)
-		hit := xaSbGet(fn, rawtbl)
-		if (hit == nil) {
-			return xaO2VlinFinalize(alTail(names), funs, rawtbl, out)
-		} else {
-			ent := alTail(hit)
-			if (alEqual(nth(0, ent), 1) && alEqual(nth(1, ent), 0)) {
-				params := nth(2, alTail(xaSbGet(fn, funs)))
-				pnames := xaO2LinCollectNames(params, nth(2, ent), nil)
-				if (pnames == nil) {
-					return xaO2VlinFinalize(alTail(names), funs, rawtbl, out)
-				} else {
-					return xaO2VlinFinalize(alTail(names), funs, rawtbl, xaSbPut(fn, pnames, out))
-				}
-			} else {
-				return xaO2VlinFinalize(alTail(names), funs, rawtbl, out)
-			}
-		}
-	}
 }
 
 // Verifies an external call-site argument allocates a fresh empty map (`make-map` or `map`).
@@ -1957,7 +1866,7 @@ func xaO2JoinArgWalk(stk any, mode any, active any, funs any, upd any, checks an
 			} else {
 				return nil
 			}
-		} else if (!(pairp(e) && symbolp(alHead(e)) && (!(alHead(e) == nil)) && alTruthy(xaProperListP(e)))) {
+		} else if (!(pairp(e) && symbolp(alHead(e)) && (!(alHead(e) == nil)) && alTruthy(xaAsmProperListP(e)))) {
 			return nil
 		} else {
 			r := xaO2JoinFormStep(alStr(alHead(e)), alTail(e), sh, mode, active, funs)
@@ -1990,7 +1899,7 @@ func xaO2JoinFormStep(hn any, args any, sh any, mode any, active any, funs any) 
 		}
 	} else if alEqual(hn, "progn") {
 		if (argc > 0) {
-			return []any{[]any{alCons(xaO2JoinLast(args), sh)}, nil, xaO2JoinButlast(args, nil)}
+			return []any{[]any{alCons(xaAirLLastCar(args), sh)}, nil, xaO2JoinButlast(args, nil)}
 		} else {
 			return nil
 		}
@@ -2028,7 +1937,7 @@ func xaO2JoinFormStep(hn any, args any, sh any, mode any, active any, funs any) 
 func xaO2JoinCond(cls any, sh any, funs any, arms any, checks any) any {
 	if (!(pairp(cls) &&
 		pairp(alHead(cls)) &&
-		alTruthy(xaProperListP(alHead(cls))) &&
+		alTruthy(xaAsmProperListP(alHead(cls))) &&
 		pairp(alTail(alHead(cls))))) {
 		return nil
 	} else if pairp(alTail(cls)) {
@@ -2036,7 +1945,7 @@ func xaO2JoinCond(cls any, sh any, funs any, arms any, checks any) any {
 			alTail(cls),
 			sh,
 			funs,
-			alCons(alCons(xaO2JoinLast(alTail(alHead(cls))), sh), arms),
+			alCons(alCons(xaAirLLastCar(alTail(alHead(cls))), sh), arms),
 			alCons(alHead(alHead(cls)), xaO2JoinButlast(alTail(alHead(cls)), checks)),
 		)
 	} else if alTruthy(xaTypCondCatchAllP(
@@ -2045,7 +1954,7 @@ func xaO2JoinCond(cls any, sh any, funs any, arms any, checks any) any {
 		func() any { if alEq(funs, alSym("none")) { return nil }; return funs }(),
 	)) {
 		return []any{
-			alCons(alCons(xaO2JoinLast(alTail(alHead(cls))), sh), arms),
+			alCons(alCons(xaAirLLastCar(alTail(alHead(cls))), sh), arms),
 			nil,
 			xaO2JoinButlast(alTail(alHead(cls)), checks),
 		}
@@ -2059,19 +1968,19 @@ func xaO2JoinCond(cls any, sh any, funs any, arms any, checks any) any {
 func xaO2JoinCase(cls any, sh any, arms any, checks any) any {
 	if (!(pairp(cls) &&
 		pairp(alHead(cls)) &&
-		alTruthy(xaProperListP(alHead(cls))) &&
+		alTruthy(xaAsmProperListP(alHead(cls))) &&
 		pairp(alTail(alHead(cls))))) {
 		return nil
 	} else if pairp(alTail(cls)) {
 		return xaO2JoinCase(
 			alTail(cls),
 			sh,
-			alCons(alCons(xaO2JoinLast(alTail(alHead(cls))), sh), arms),
+			alCons(alCons(xaAirLLastCar(alTail(alHead(cls))), sh), arms),
 			xaO2JoinButlast(alTail(alHead(cls)), checks),
 		)
 	} else if alTruthy(xaCaseIsDefHeadP(alHead(alHead(cls)))) {
 		return []any{
-			alCons(alCons(xaO2JoinLast(alTail(alHead(cls))), sh), arms),
+			alCons(alCons(xaAirLLastCar(alTail(alHead(cls))), sh), arms),
 			nil,
 			xaO2JoinButlast(alTail(alHead(cls)), checks),
 		}
@@ -2085,11 +1994,11 @@ func xaO2JoinCase(cls any, sh any, arms any, checks any) any {
 func xaO2JoinLet(args any, sh any, active any) any {
 	if (pairp(args) &&
 		pairp(alTail(args)) &&
-		alTruthy(xaProperListP(alHead(args))) &&
+		alTruthy(xaAsmProperListP(alHead(args))) &&
 		alTruthy(xaO2JoinBndsOkP(alHead(args), active))) {
-		nsh := xaSymSetAddList(xaO2LetBndNames(alHead(args), nil), sh)
+		nsh := xaSymSetAddList(xaCapLetNames(alHead(args), nil), sh)
 		return []any{
-			[]any{alCons(xaO2JoinLast(alTail(args)), nsh)},
+			[]any{alCons(xaAirLLastCar(alTail(args)), nsh)},
 			nil,
 			xaO2CollectRhss(alHead(args), xaO2JoinButlast(alTail(args), nil)),
 		}
@@ -2111,15 +2020,6 @@ func xaO2JoinBndsOkP(bnds any, active any) any {
 		return xaO2JoinBndsOkP(alTail(bnds), active)
 	} else {
 		return nil
-	}
-}
-
-// Last element of a non-empty proper list.
-func xaO2JoinLast(xs any) any {
-	if pairp(alTail(xs)) {
-		return xaO2JoinLast(alTail(xs))
-	} else {
-		return alHead(xs)
 	}
 }
 
@@ -2526,7 +2426,7 @@ func xaO2MlinScanLoop(stk any, curfn any, mod any, tbl any) any {
 			hd := alHead(expr)
 			args := alTail(expr)
 			if (symbolp(hd) == nil) {
-				return xaO2MlinScanLoop(xaO2RlinPush3(expr, shad, lshad, rem), curfn, mod, tbl)
+				return xaO2MlinScanLoop(xaPurePushItems(expr, shad, lshad, rem), curfn, mod, tbl)
 			} else {
 				hn := alStr(hd)
 				if (alEqual(hn, "quote") || alEqual(hn, "__xa_vec_lit")) {
@@ -2541,14 +2441,14 @@ func xaO2MlinScanLoop(stk any, curfn any, mod any, tbl any) any {
 				} else if alEqual(hn, "let") {
 					bnds := alHead(args)
 					s1 := xaO2RlinPushRhss3(bnds, shad, lshad, rem)
-					bnames := xaO2LetBndNames(bnds, nil)
+					bnames := xaCapLetNames(bnds, nil)
 					nshad := xaSymSetAddList(bnames, shad)
 					nlshad := xaSymSetAddList(bnames, lshad)
-					return xaO2MlinScanLoop(xaO2RlinPush3(alTail(args), nshad, nlshad, s1), curfn, mod, tbl)
+					return xaO2MlinScanLoop(xaPurePushItems(alTail(args), nshad, nlshad, s1), curfn, mod, tbl)
 				} else if alEqual(hn, "let*") {
 					res := xaO2RlinScanLetstar(alHead(args), shad, lshad, rem)
 					return xaO2MlinScanLoop(
-						xaO2RlinPush3(alTail(args), nth(0, res), nth(1, res), nth(2, res)),
+						xaPurePushItems(alTail(args), nth(0, res), nth(1, res), nth(2, res)),
 						curfn,
 						mod,
 						tbl,
@@ -2557,18 +2457,18 @@ func xaO2MlinScanLoop(stk any, curfn any, mod any, tbl any) any {
 					s1 := alCons([]any{nth(1, args), shad, lshad}, rem)
 					nshad := xaSymSetAddList(alHead(args), shad)
 					nlshad := xaSymSetAddList(alHead(args), lshad)
-					return xaO2MlinScanLoop(xaO2RlinPush3(alTail(alTail(args)), nshad, nlshad, s1), curfn, mod, tbl)
+					return xaO2MlinScanLoop(xaPurePushItems(alTail(alTail(args)), nshad, nlshad, s1), curfn, mod, tbl)
 				} else if alEqual(hn, "lambda") {
 					nshad := xaSymSetAddList(alHead(args), shad)
 					nlshad := xaSymSetAddList(alHead(args), lshad)
-					return xaO2MlinScanLoop(xaO2RlinPush3(alTail(args), nshad, nlshad, rem), curfn, mod, tbl)
+					return xaO2MlinScanLoop(xaPurePushItems(alTail(args), nshad, nlshad, rem), curfn, mod, tbl)
 				} else if alEqual(hn, "cond") {
 					return xaO2MlinScanLoop(xaO2RlinPushCond3(args, shad, lshad, rem), curfn, mod, tbl)
 				} else if alEqual(hn, "__xa_setq") {
 					return xaO2MlinScanLoop(alCons([]any{nth(1, args), shad, lshad}, rem), curfn, mod, tbl)
 				} else {
 					tbl2 := func() any { if (xaSbHasP(hn, shad) == nil) { return xaO2MlinRecordCall(hn, args, curfn, shad, lshad, mod, tbl) }; return tbl }()
-					return xaO2MlinScanLoop(xaO2RlinPush3(args, shad, lshad, rem), curfn, mod, tbl2)
+					return xaO2MlinScanLoop(xaPurePushItems(args, shad, lshad, rem), curfn, mod, tbl2)
 				}
 			}
 		}
@@ -2587,35 +2487,9 @@ func xaO2MlinScanDefuns(names any, mod any, tbl any) any {
 			return xaO2MlinScanDefuns(alTail(names), mod, tbl)
 		} else {
 			shad0 := xaSymSetAddList(nth(2, frec), nil)
-			stk0 := xaO2RlinPush3(body, shad0, nil, nil)
+			stk0 := xaPurePushItems(body, shad0, nil, nil)
 			tbl2 := xaO2MlinScanLoop(stk0, fn, mod, tbl)
 			return xaO2MlinScanDefuns(alTail(names), mod, tbl2)
-		}
-	}
-}
-
-// Extracts proven HAMT map linear-ownership parameter lists for called, non-escaped functions.
-func xaO2MlinFinalize(names any, funs any, rawtbl any, out any) any {
-	if (names == nil) {
-		return out
-	} else {
-		fn := alHead(names)
-		hit := xaSbGet(fn, rawtbl)
-		if (hit == nil) {
-			return xaO2MlinFinalize(alTail(names), funs, rawtbl, out)
-		} else {
-			ent := alTail(hit)
-			if (alEqual(nth(0, ent), 1) && alEqual(nth(1, ent), 0)) {
-				params := nth(2, alTail(xaSbGet(fn, funs)))
-				pnames := xaO2LinCollectNames(params, nth(2, ent), nil)
-				if (pnames == nil) {
-					return xaO2MlinFinalize(alTail(names), funs, rawtbl, out)
-				} else {
-					return xaO2MlinFinalize(alTail(names), funs, rawtbl, xaSbPut(fn, pnames, out))
-				}
-			} else {
-				return xaO2MlinFinalize(alTail(names), funs, rawtbl, out)
-			}
 		}
 	}
 }
@@ -2631,32 +2505,6 @@ func xaO2RlinOpsShadowedP(funs any) any {
 		(!(xaSbGet("values", funs) == nil)))
 }
 
-// Pushes a sequence onto the FBIP `rlin` stack, passing `tail` only to the last expression.
-func xaO2RlinPushSeq(xs any, tail any, active any, shad any, stk any) any {
-	if (xs == nil) {
-		return stk
-	} else if (alTail(xs) == nil) {
-		return alCons([]any{alHead(xs), tail, active, shad}, stk)
-	} else {
-		return xaO2RlinPushSeq(
-			alTail(xs),
-			tail,
-			active,
-			shad,
-			alCons([]any{alHead(xs), nil, active, shad}, stk),
-		)
-	}
-}
-
-// Pushes non-tail expressions onto the FBIP `rlin` stack.
-func xaO2RlinPushNontail(xs any, active any, shad any, stk any) any {
-	if (xs == nil) {
-		return stk
-	} else {
-		return xaO2RlinPushNontail(alTail(xs), active, shad, alCons([]any{alHead(xs), nil, active, shad}, stk))
-	}
-}
-
 // Collects all arguments of a self-TCO call except the accumulator at parameter index `k`.
 func xaO2RlinOtherArgs(args any, idx any, k any, acc any) any {
 	if (args == nil) {
@@ -2665,71 +2513,6 @@ func xaO2RlinOtherArgs(args any, idx any, k any, acc any) any {
 		return xaO2RlinOtherArgs(alTail(args), (idx + 1), k, acc)
 	} else {
 		return xaO2RlinOtherArgs(alTail(args), (idx + 1), k, alCons(alHead(args), acc))
-	}
-}
-
-// Validates and pushes `cond` tests (non-tail) and clause bodies onto the FBIP `rlin` stack.
-func xaO2RlinPushCond(cls any, tail any, active any, shad any, stk any) any {
-	if (cls == nil) {
-		return alCons(true, stk)
-	} else {
-		cl := alHead(cls)
-		if (pairp(cl) == nil) {
-			return nil
-		} else {
-			s1 := func() any { if pairp(alTail(cl)) { return xaO2RlinPushSeq(alTail(cl), tail, active, shad, stk) }; return stk }()
-			return xaO2RlinPushCond(
-				alTail(cls),
-				tail,
-				active,
-				shad,
-				alCons([]any{alHead(cl), nil, active, shad}, s1),
-			)
-		}
-	}
-}
-
-// Validates and pushes `case` clause bodies onto the FBIP `rlin` stack.
-func xaO2RlinPushCase(cls any, tail any, active any, shad any, stk any) any {
-	if (cls == nil) {
-		return alCons(true, stk)
-	} else {
-		cl := alHead(cls)
-		if (pairp(cl) == nil) {
-			return nil
-		} else {
-			return xaO2RlinPushCase(
-				alTail(cls),
-				tail,
-				active,
-				shad,
-				xaO2RlinPushSeq(alTail(cl), tail, active, shad, stk),
-			)
-		}
-	}
-}
-
-// Sequentially queues `let*` RHSs and tracks shadowing of the active FBIP `rlin` accumulator.
-func xaO2RlinLetstarStep(bnds any, lbody any, tail any, active any, shad any, rem any) any {
-	if (bnds == nil) {
-		return alCons(true, xaO2RlinPushSeq(lbody, tail, active, shad, rem))
-	} else {
-		b0 := alHead(bnds)
-		if ((pairp(b0) == nil) || (symbolp(alHead(b0)) == nil) || (pairp(alTail(b0)) == nil)) {
-			return nil
-		} else {
-			v0 := alStr(alHead(b0))
-			nact := func() any { if (alTruthy(active) && alEqual(v0, active)) { return nil }; return active }()
-			nshad := xaAvlPut(v0, true, shad)
-			return xaO2RlinLetstarStep(
-				alTail(bnds),
-				lbody,
-				tail,
-				nact,
-				nshad,
-				alCons([]any{nth(1, b0), nil, active, shad}, rem),
-			)
-		}
 	}
 }
 
@@ -2824,7 +2607,7 @@ func xaO2RlinLoop(stk any, fname any, arity any, k any, hasRev any) any {
 			hd := alHead(expr)
 			args := alTail(expr)
 			if (symbolp(hd) == nil) {
-				return xaO2RlinLoop(xaO2RlinPushNontail(expr, active, shad, rem), fname, arity, k, hasRev)
+				return xaO2RlinLoop(xaO2LinPushAllNontail(expr, active, shad, rem), fname, arity, k, hasRev)
 			} else {
 				hn := alStr(hd)
 				if alEqual(hn, active) {
@@ -2858,9 +2641,9 @@ func xaO2RlinLoop(stk any, fname any, arity any, k any, hasRev any) any {
 						return nil
 					}
 				} else if alEqual(hn, "progn") {
-					return xaO2RlinLoop(xaO2RlinPushSeq(args, tail, active, shad, rem), fname, arity, k, hasRev)
+					return xaO2RlinLoop(xaO2LinPushSeq(args, tail, active, shad, rem), fname, arity, k, hasRev)
 				} else if alEqual(hn, "cond") {
-					cr := xaO2RlinPushCond(args, tail, active, shad, rem)
+					cr := xaO2VlinPushCond(args, tail, active, shad, rem)
 					if (cr == nil) {
 						return nil
 					} else {
@@ -2870,7 +2653,7 @@ func xaO2RlinLoop(stk any, fname any, arity any, k any, hasRev any) any {
 					if ((pairp(args) == nil) || (pairp(alTail(args)) == nil)) {
 						return nil
 					} else {
-						cr := xaO2RlinPushCase(
+						cr := xaO2LinPushCase(
 							alTail(args),
 							tail,
 							active,
@@ -2890,12 +2673,12 @@ func xaO2RlinLoop(stk any, fname any, arity any, k any, hasRev any) any {
 						return nil
 					} else {
 						bnds := alHead(args)
-						bnames := xaO2LetBndNames(bnds, nil)
+						bnames := xaCapLetNames(bnds, nil)
 						nact := func() any { if alTruthy(xaEuvSymInListP(bnames, active)) { return nil }; return active }()
 						nshad := xaSymSetAddList(bnames, shad)
-						s1 := xaO2RlinPushSeq(alTail(args), tail, nact, nshad, rem)
+						s1 := xaO2LinPushSeq(alTail(args), tail, nact, nshad, rem)
 						return xaO2RlinLoop(
-							xaO2RlinPushNontail(xaO2CollectRhss(bnds, nil), active, shad, s1),
+							xaO2LinPushAllNontail(xaO2CollectRhss(bnds, nil), active, shad, s1),
 							fname,
 							arity,
 							k,
@@ -2906,7 +2689,7 @@ func xaO2RlinLoop(stk any, fname any, arity any, k any, hasRev any) any {
 					if ((pairp(args) == nil) || (pairp(alTail(args)) == nil)) {
 						return nil
 					} else {
-						lr := xaO2RlinLetstarStep(alHead(args), alTail(args), tail, active, shad, rem)
+						lr := xaO2VlinLetstarStep(alHead(args), alTail(args), tail, active, shad, rem)
 						if (lr == nil) {
 							return nil
 						} else {
@@ -2923,7 +2706,7 @@ func xaO2RlinLoop(stk any, fname any, arity any, k any, hasRev any) any {
 						vars := alHead(args)
 						nact := func() any { if alTruthy(xaEuvSymInListP(vars, active)) { return nil }; return active }()
 						nshad := xaSymSetAddList(vars, shad)
-						s1 := xaO2RlinPushSeq(alTail(alTail(args)), tail, nact, nshad, rem)
+						s1 := xaO2LinPushSeq(alTail(alTail(args)), tail, nact, nshad, rem)
 						return xaO2RlinLoop(alCons([]any{nth(1, args), nil, active, shad}, s1), fname, arity, k, hasRev)
 					}
 				} else if alEqual(hn, "lambda") {
@@ -2963,10 +2746,10 @@ func xaO2RlinLoop(stk any, fname any, arity any, k any, hasRev any) any {
 						if alTruthy(xaExprsUseVarP(alTail(vr), active)) {
 							return nil
 						} else {
-							return xaO2RlinLoop(xaO2RlinPushNontail(alTail(vr), active, shad, rem), fname, arity, k, true)
+							return xaO2RlinLoop(xaO2LinPushAllNontail(alTail(vr), active, shad, rem), fname, arity, k, true)
 						}
 					} else {
-						return xaO2RlinLoop(xaO2RlinPushNontail(args, active, shad, rem), fname, arity, k, hasRev)
+						return xaO2RlinLoop(xaO2LinPushAllNontail(args, active, shad, rem), fname, arity, k, hasRev)
 					}
 				} else if (alEqual(hn, fname) && (xaSbHasP(hn, shad) == nil)) {
 					if ((tail == nil) || (!(alEqual(xaListLen(args), arity)))) {
@@ -2976,11 +2759,11 @@ func xaO2RlinLoop(stk any, fname any, arity any, k any, hasRev any) any {
 						if alEq(chk, alSym("bad")) {
 							return nil
 						} else {
-							return xaO2RlinLoop(xaO2RlinPushNontail(chk, active, shad, rem), fname, arity, k, hasRev)
+							return xaO2RlinLoop(xaO2LinPushAllNontail(chk, active, shad, rem), fname, arity, k, hasRev)
 						}
 					}
 				} else {
-					return xaO2RlinLoop(xaO2RlinPushNontail(args, active, shad, rem), fname, arity, k, hasRev)
+					return xaO2RlinLoop(xaO2LinPushAllNontail(args, active, shad, rem), fname, arity, k, hasRev)
 				}
 			}
 		}
@@ -2990,7 +2773,7 @@ func xaO2RlinLoop(stk any, fname any, arity any, k any, hasRev any) any {
 // Verifies whether parameter `k` qualifies for FBIP in-place `reverse` across its function body.
 func xaO2CheckRlinBody(fname any, arity any, k any, pname any, params any, body any) any {
 	shad0 := xaSymSetAddList(params, nil)
-	return xaO2RlinLoop(xaO2RlinPushSeq(body, true, pname, shad0, nil), fname, arity, k, nil)
+	return xaO2RlinLoop(xaO2LinPushSeq(body, true, pname, shad0, nil), fname, arity, k, nil)
 }
 
 // Counts occurrences of a parameter name to reject duplicate parameter names in `rlin` candidates.
@@ -3057,15 +2840,6 @@ func xaO2RlinInitFlags(fname any, arity any, params any, idx any, allparams any,
 	}
 }
 
-// Pushes expressions paired with `(shad lshad)` onto the `rlin` call-site scanner stack.
-func xaO2RlinPush3(xs any, shad any, lshad any, stk any) any {
-	if (xs == nil) {
-		return stk
-	} else {
-		return xaO2RlinPush3(alTail(xs), shad, lshad, alCons([]any{alHead(xs), shad, lshad}, stk))
-	}
-}
-
 // Pushes `let` initializer RHSs paired with `(shad lshad)` onto the `rlin` call-site scanner stack.
 func xaO2RlinPushRhss3(bnds any, shad any, lshad any, stk any) any {
 	if (bnds == nil) {
@@ -3087,7 +2861,7 @@ func xaO2RlinPushCond3(cls any, shad any, lshad any, stk any) any {
 	} else {
 		cl := alHead(cls)
 		if pairp(cl) {
-			return xaO2RlinPushCond3(alTail(cls), shad, lshad, xaO2RlinPush3(cl, shad, lshad, stk))
+			return xaO2RlinPushCond3(alTail(cls), shad, lshad, xaPurePushItems(cl, shad, lshad, stk))
 		} else {
 			return xaO2RlinPushCond3(alTail(cls), shad, lshad, stk)
 		}
@@ -3101,7 +2875,7 @@ func xaO2RlinPushCase3(cls any, shad any, lshad any, stk any) any {
 	} else {
 		cl := alHead(cls)
 		if pairp(cl) {
-			return xaO2RlinPushCase3(alTail(cls), shad, lshad, xaO2RlinPush3(alTail(cl), shad, lshad, stk))
+			return xaO2RlinPushCase3(alTail(cls), shad, lshad, xaPurePushItems(alTail(cl), shad, lshad, stk))
 		} else {
 			return xaO2RlinPushCase3(alTail(cls), shad, lshad, stk)
 		}
@@ -3214,7 +2988,7 @@ func xaO2RlinScanLoop(stk any, curfn any, mod any, tbl any) any {
 			hd := alHead(expr)
 			args := alTail(expr)
 			if (symbolp(hd) == nil) {
-				return xaO2RlinScanLoop(xaO2RlinPush3(expr, shad, lshad, rem), curfn, mod, tbl)
+				return xaO2RlinScanLoop(xaPurePushItems(expr, shad, lshad, rem), curfn, mod, tbl)
 			} else {
 				hn := alStr(hd)
 				if (alEqual(hn, "quote") || alEqual(hn, "__xa_vec_lit")) {
@@ -3229,14 +3003,14 @@ func xaO2RlinScanLoop(stk any, curfn any, mod any, tbl any) any {
 				} else if alEqual(hn, "let") {
 					bnds := alHead(args)
 					s1 := xaO2RlinPushRhss3(bnds, shad, lshad, rem)
-					bnames := xaO2LetBndNames(bnds, nil)
+					bnames := xaCapLetNames(bnds, nil)
 					nshad := xaSymSetAddList(bnames, shad)
 					nlshad := xaSymSetAddList(bnames, lshad)
-					return xaO2RlinScanLoop(xaO2RlinPush3(alTail(args), nshad, nlshad, s1), curfn, mod, tbl)
+					return xaO2RlinScanLoop(xaPurePushItems(alTail(args), nshad, nlshad, s1), curfn, mod, tbl)
 				} else if alEqual(hn, "let*") {
 					res := xaO2RlinScanLetstar(alHead(args), shad, lshad, rem)
 					return xaO2RlinScanLoop(
-						xaO2RlinPush3(alTail(args), nth(0, res), nth(1, res), nth(2, res)),
+						xaPurePushItems(alTail(args), nth(0, res), nth(1, res), nth(2, res)),
 						curfn,
 						mod,
 						tbl,
@@ -3245,18 +3019,18 @@ func xaO2RlinScanLoop(stk any, curfn any, mod any, tbl any) any {
 					s1 := alCons([]any{nth(1, args), shad, lshad}, rem)
 					nshad := xaSymSetAddList(alHead(args), shad)
 					nlshad := xaSymSetAddList(alHead(args), lshad)
-					return xaO2RlinScanLoop(xaO2RlinPush3(alTail(alTail(args)), nshad, nlshad, s1), curfn, mod, tbl)
+					return xaO2RlinScanLoop(xaPurePushItems(alTail(alTail(args)), nshad, nlshad, s1), curfn, mod, tbl)
 				} else if alEqual(hn, "lambda") {
 					nshad := xaSymSetAddList(alHead(args), shad)
 					nlshad := xaSymSetAddList(alHead(args), lshad)
-					return xaO2RlinScanLoop(xaO2RlinPush3(alTail(args), nshad, nlshad, rem), curfn, mod, tbl)
+					return xaO2RlinScanLoop(xaPurePushItems(alTail(args), nshad, nlshad, rem), curfn, mod, tbl)
 				} else if alEqual(hn, "cond") {
 					return xaO2RlinScanLoop(xaO2RlinPushCond3(args, shad, lshad, rem), curfn, mod, tbl)
 				} else if alEqual(hn, "__xa_setq") {
 					return xaO2RlinScanLoop(alCons([]any{nth(1, args), shad, lshad}, rem), curfn, mod, tbl)
 				} else {
 					tbl2 := func() any { if (xaSbHasP(hn, shad) == nil) { return xaO2RlinRecordCall(hn, args, curfn, shad, lshad, mod, tbl) }; return tbl }()
-					return xaO2RlinScanLoop(xaO2RlinPush3(args, shad, lshad, rem), curfn, mod, tbl2)
+					return xaO2RlinScanLoop(xaPurePushItems(args, shad, lshad, rem), curfn, mod, tbl2)
 				}
 			}
 		}
@@ -3275,7 +3049,7 @@ func xaO2RlinScanDefuns(names any, mod any, tbl any) any {
 			return xaO2RlinScanDefuns(alTail(names), mod, tbl)
 		} else {
 			shad0 := xaSymSetAddList(nth(2, frec), nil)
-			stk0 := xaO2RlinPush3(body, shad0, nil, nil)
+			stk0 := xaPurePushItems(body, shad0, nil, nil)
 			tbl2 := xaO2RlinScanLoop(stk0, fn, mod, tbl)
 			return xaO2RlinScanDefuns(alTail(names), mod, tbl2)
 		}
@@ -3473,16 +3247,6 @@ func xaAirR1BlkPinnedUsesP(blocks []any, tid int64, dn any) any {
 	return xaAirR1PinnedUsesVarP(insts, 0, alLen(insts), dn)
 }
 
-// Append remaining instructions `v[i..n)` onto reverse accumulator `acc` and return a forward vector.
-// local
-func xaAirR1CopyTail(v []any, i int64, n int64, acc any) any {
-	if (i >= n) {
-		return xaAirListToVec(reverse(acc))
-	} else {
-		return xaAirR1CopyTail(v, alWrap((i + 1)), n, alCons(alVecRef(v, i), acc))
-	}
-}
-
 // Push leading pinned instructions `v[i..p)` in reverse onto `acc`, returning `(cons p acc)`.
 // local
 func xaAirR1PushPinned(v []any, i int64, n int64, acc any) any {
@@ -3561,7 +3325,7 @@ func xaAirR1SinkScanBlk(blocks []any, insts []any, i int64, b int64, coldM any, 
 			dn2 := xaAirOptLoopFreshBlk(alCat("_r1c_", dn, "_"), "", t1, vt, taken)
 			d0 := alHead(ds)
 			ins2 := xaAirMkInst(
-				[]any{[]any{dn2, xaAirVDstType(d0)}},
+				[]any{[]any{dn2, xaAirVParamType(d0)}},
 				op,
 				xaAirInstArgs(ins),
 				xaAirInstFacts(ins),
@@ -3701,7 +3465,7 @@ func xaAirR1PrependVec(xs any, v []any, i int64, n int64, acc any) any {
 	pr := xaAirR1PushPinned(v, i, n, nil)
 	p := alHead(pr)
 	a1 := xaRevPrepend(xs, alTail(pr))
-	return xaAirR1CopyTail(v, p, n, a1)
+	return xaAirOptLlVecSlice(v, p, n, a1)
 }
 
 // local
@@ -3965,22 +3729,6 @@ func xaAirR1AddkOf(x any, defM any) any {
 	}
 }
 
-// Compute map of all blocks dominated by `root` under `idom` (for SSA-dominance checks).
-func xaAirR1DomSet(blocks []any, b int64, nb int64, root int64, idom any, m any) any {
-	if (b >= nb) {
-		return m
-	} else {
-		return xaAirR1DomSet(
-			blocks,
-			alWrap((b + 1)),
-			nb,
-			root,
-			idom,
-			func() any { if alTruthy(xaAirR1DomP(root, b, idom, nb)) { return alPut(m, b, true) }; return m }(),
-		)
-	}
-}
-
 // Scan blocks for C1 (const-const same-trap `l.ult`) and C2 (different-fallback `x <u ln` + `x+d <u ln`).
 // Tracks bypassed inner blocks in `skip-m` so a bypassed `B2` can never be chained as a new outer block.
 // local
@@ -4052,7 +3800,7 @@ func xaAirR1BceScan(blocks []any, b int64, nb int64, blkidx any, idom any, predC
 						(!(mc == nil)),
 						func() any {
 							return alAnd(
-								(!(alTruthy(xaAirSbbBrefUsesAnyP(
+								(!(alTruthy(xaAirOptShl3AnyWatchedFlatP(
 									xaAirVOpArg2(nth(2, mc)),
 									alPut(alPut(map[any]any{}, c1nm, true), nth(1, mc), true),
 								)))),
@@ -4108,7 +3856,7 @@ func xaAirR1BceScan(blocks []any, b int64, nb int64, blkidx any, idom any, predC
 			} else if (alTruthy(b2Ok) &&
 				alEq(xaAirVOpTag(nth(0, la)), alSym("var")) &&
 				alHas(lenM, ln) &&
-				(!(alTruthy(xaAirSbbBrefUsesAnyP(xaAirVOpArg2(nth(2, tas)), alPut(map[any]any{}, c1nm, true))))) &&
+				(!(alTruthy(xaAirOptShl3AnyWatchedFlatP(xaAirVOpArg2(nth(2, tas)), alPut(map[any]any{}, c1nm, true))))) &&
 				alTruthy(func() any {
 					x := xaAirVOpArg1(nth(0, la))
 					ak := xaAirR1AddkOf(x, defM)
@@ -4120,7 +3868,7 @@ func xaAirR1BceScan(blocks []any, b int64, nb int64, blkidx any, idom any, predC
 						v2nm := nth(1, mb)
 						c2nm := nth(2, mb)
 						f2r := nth(4, mb)
-						f2Clean := (!(alTruthy(xaAirSbbBrefUsesAnyP(
+						f2Clean := (!(alTruthy(xaAirOptShl3AnyWatchedFlatP(
 							xaAirVOpArg2(f2r),
 							alPut(alPut(alPut(map[any]any{}, v2nm, true), c2nm, true), c1nm, true),
 						))))
@@ -4159,7 +3907,7 @@ func xaAirR1BceScan(blocks []any, b int64, nb int64, blkidx any, idom any, predC
 																							blocks,
 																							0,
 																							nb,
-																							alPut(xaAirR1DomSet(blocks, 0, nb, b3id, idom, map[any]any{}), b2id, true),
+																							alPut(xaAirR1UaSafeBlks(blocks, 0, nb, b3id, idom, map[any]any{}), b2id, true),
 																							alPut(map[any]any{}, v2nm, true),
 																						)
 																					},

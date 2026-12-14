@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 179 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 178 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -2980,21 +2980,11 @@ pub fn xa_be_leaf_rw_r5u64_guards(ref_: Val, ws: Val, acc: Val) -> Val {
         acc
     } else {
         let g = xa_be_leaf_rw_int_guard(ref_, head(ws));
-        xa_be_leaf_rw_r5u64_guards(ref_, tail(ws), if (al_truthy(&(g)) && (!(al_truthy(&(xa_be_leaf_rw_r5u64_guard_has_p(acc, nth(0, g))))))) {
+        xa_be_leaf_rw_r5u64_guards(ref_, tail(ws), if (al_truthy(&(g)) && (!(al_truthy(&(xa_air_attr_has_key_p(acc, nth(0, g))))))) {
             cons(g, acc)
         } else {
             acc
         })
-    }
-}
-
-pub fn xa_be_leaf_rw_r5u64_guard_has_p(gs: Val, hn: Val) -> Val {
-    if gs.is_none() {
-        None
-    } else if (nth(0, head(gs)) == hn) {
-        true
-    } else {
-        xa_be_leaf_rw_r5u64_guard_has_p(tail(gs), hn)
     }
 }
 

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 78 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 77 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -4006,17 +4006,12 @@ pub fn xa_air_rt_w1d_kk_rc_halves() -> Val {
     ]
 }
 
-/// Append the 4 little-endian bytes of the 32-bit word w to the reversed byte list acc.
-pub fn xa_air_rt_w1d_kk_u32_rev(w: Val, acc: Val) -> Val {
-    cons(((w >> 24) & 255), cons(((w >> 16) & 255), cons(((w >> 8) & 255), cons((w & 255), acc))))
-}
-
 /// Flatten (low high) round-constant halves into the little-endian byte list of the `rt_d_keccak_rc` table.
 pub fn xa_air_rt_w1d_kk_rc_bytes(hs: Val, acc: Val) -> Val {
     if hs.is_none() {
         reverse(acc)
     } else {
-        xa_air_rt_w1d_kk_rc_bytes(tail(hs), xa_air_rt_w1d_kk_u32_rev(nth(1, head(hs)), xa_air_rt_w1d_kk_u32_rev(head(head(hs)), acc)))
+        xa_air_rt_w1d_kk_rc_bytes(tail(hs), xa_macho_push_u32(nth(1, head(hs)), xa_macho_push_u32(head(head(hs)), acc)))
     }
 }
 
@@ -5742,7 +5737,7 @@ pub fn xa_air_rt_w1d_pq_i32_bytes(xs: Val, acc: Val) -> Val {
     if xs.is_none() {
         reverse(acc)
     } else {
-        xa_air_rt_w1d_pq_i32_bytes(tail(xs), xa_air_rt_w1d_kk_u32_rev((if (head(xs) < 0) { (head(xs) + 4294967296) } else { head(xs) }), acc))
+        xa_air_rt_w1d_pq_i32_bytes(tail(xs), xa_macho_push_u32((if (head(xs) < 0) { (head(xs) + 4294967296) } else { head(xs) }), acc))
     }
 }
 

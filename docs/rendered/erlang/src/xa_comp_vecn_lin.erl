@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 119 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 118 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_vlin_p/1, xa_vlin_key/1, xa_vlin_parts/1, xa_vlin_in_bound_p/2, xa_vlin_insert/5, xa_vlin_insert_all/2, xa_vlin_coeffs_in_bound_p/2, xa_vlin_collapse/2, xa_vlin_pack/2, xa_vlin_scale_terms/3, xa_vlin_work_add/2, xa_vlin_work_scale/2, xa_vlin_work_slot/1, xa_vlin_add/2, xa_vlin_sub/2, xa_vlin_budget_error/1, xa_vlin_negative_error/1, xa_vlin_scan/5, xa_vlin_push_nodes/3, xa_vlin_parse_work/3, xa_vlin_parse_sum/4, xa_vlin_parse_op/3, xa_vlin_parse_data/2, xa_vlin_parse/1, xa_vlin_name/1, xa_vlin_sum_tail/3, xa_vlin_sum_tree/1, xa_vlin_print_terms/3, xa_vlin_user_tree/1, xa_vlin_fmt_user/1, xa_vlin_desc_suffix/1, xa_vlin_desc_suffix_p/1, xa_vlin_desc_parse/1, xa_vlin_work_nonneg_p/1, xa_vlin_terms_nonneg_p/1, xa_vlin_nonneg_syn_p/1, xa_vlin_nonneg_facts/2, xa_vlin_nonneg_p/2, xa_vlin_check_record_fields/1, xa_vlin_check_names/6, xa_vlin_norm_len/6, xa_vlin_role_items/2, xa_vlin_raw_name/4, xa_vlin_raw_terms/5, xa_vlin_raw_len/4, xa_vlin_ptype_lin/1, xa_vlin_ptype_union_p/1, xa_vlin_union_slots/2, xa_vlin_ptype_slots/1, xa_vlin_union_occs/3, xa_vlin_chk_anchored/3, xa_vlin_chk_anchor_names/3, xa_vlin_chk_param_anchors/3, xa_vlin_check_signature/5, xa_vlin_direct_p/2, xa_vlin_atomic_anchors/3, xa_vlin_mentioned_p/2, xa_vlin_self_anchor/3, xa_vlin_anchor_atoms/3, xa_vlin_anchor_selves/3, xa_vlin_anchor_map/3, xa_vlin_anchor_value/3, xa_vlin_guard_terms/4, xa_vlin_guard_sum/2, xa_vlin_guard_expr/2, xa_vlin_self_guard/2, xa_vlin_param_relation/2, xa_vlin_return_pre/2, xa_vlin_param_guards/4, xa_vlin_wrap_check/2, xa_vlin_params_p/1, xa_vlin_union_guards/6, xa_vlin_union_guard/5, xa_vlin_union_param_guards/5, xa_vlin_return_pres/3, xa_vlin_wrap_param_guards/5, xa_vlin_union_captures/5, xa_vlin_wrap_ret_union/5, xa_vlin_ret_expected/3, xa_vlin_wrap_ret_expected/3, xa_vlin_sv_kind_subtag/1, xa_vlin_sv_subtag_kind/1, xa_vlin_sv_subtag_stride/1, xa_vlin_sv_max_len/1, xa_vlin_sv_make_subtag/1, xa_vlin_sv_set_subtag/1, xa_vlin_sv_km/1, xa_vlin_sv_notc_p/1, xa_vlin_sv_vs_key/1, xa_vlin_sv_ci_key/1, xa_vlin_sv_put_km/3, xa_vlin_sv_find_vs_loop/2, xa_vlin_sv_get_vs/2, xa_vlin_sv_put_vs_dom/5, xa_vlin_sv_put_vs/4, xa_vlin_sv_put_ci/3, xa_vlin_sv_get_ci/2, xa_vlin_sv_copy_vs/3, xa_vlin_sv_mark_notc_defs/2, xa_vlin_sv_strip_defs/2, xa_vlin_sv_cw_dropped_vs/4, xa_vlin_sv_pred_head_subtag/3, xa_vlin_sv_len_call_p/5, xa_vlin_sv_len_eq_n/5, xa_vlin_sv_if_guard/4, xa_vlin_sv_apply_if_guard/3, xa_vlin_sv_note_retguard/3, xa_vlin_sv_note_rt_res/4, xa_vlin_sv_load_val_elems/5, xa_vlin_sv_emit_boxed_segs/4, xa_vlin_sv_copy_bytes/6, xa_vlin_sv_copy_segs/4, xa_vlin_sv_emit_packed_segs/4, xa_vlin_sv_try_slice/6, xa_vlin_sv_try_call_rt/3, xa_vlin_sv_cw_frame/3, xa_vlin_sv_cw_vec_shape/1, xa_vlin_sv_cw_mk_kind/2, xa_vlin_sv_cw_step/3]).
+-export([xa_vlin_p/1, xa_vlin_key/1, xa_vlin_parts/1, xa_vlin_in_bound_p/2, xa_vlin_insert/5, xa_vlin_insert_all/2, xa_vlin_coeffs_in_bound_p/2, xa_vlin_collapse/2, xa_vlin_pack/2, xa_vlin_scale_terms/3, xa_vlin_work_add/2, xa_vlin_work_scale/2, xa_vlin_work_slot/1, xa_vlin_add/2, xa_vlin_sub/2, xa_vlin_budget_error/1, xa_vlin_negative_error/1, xa_vlin_scan/5, xa_vlin_parse_work/3, xa_vlin_parse_sum/4, xa_vlin_parse_op/3, xa_vlin_parse_data/2, xa_vlin_parse/1, xa_vlin_name/1, xa_vlin_sum_tail/3, xa_vlin_sum_tree/1, xa_vlin_print_terms/3, xa_vlin_user_tree/1, xa_vlin_fmt_user/1, xa_vlin_desc_suffix/1, xa_vlin_desc_suffix_p/1, xa_vlin_desc_parse/1, xa_vlin_work_nonneg_p/1, xa_vlin_terms_nonneg_p/1, xa_vlin_nonneg_syn_p/1, xa_vlin_nonneg_facts/2, xa_vlin_nonneg_p/2, xa_vlin_check_record_fields/1, xa_vlin_check_names/6, xa_vlin_norm_len/6, xa_vlin_role_items/2, xa_vlin_raw_name/4, xa_vlin_raw_terms/5, xa_vlin_raw_len/4, xa_vlin_ptype_lin/1, xa_vlin_ptype_union_p/1, xa_vlin_union_slots/2, xa_vlin_ptype_slots/1, xa_vlin_union_occs/3, xa_vlin_chk_anchored/3, xa_vlin_chk_anchor_names/3, xa_vlin_chk_param_anchors/3, xa_vlin_check_signature/5, xa_vlin_direct_p/2, xa_vlin_atomic_anchors/3, xa_vlin_mentioned_p/2, xa_vlin_self_anchor/3, xa_vlin_anchor_atoms/3, xa_vlin_anchor_selves/3, xa_vlin_anchor_map/3, xa_vlin_anchor_value/3, xa_vlin_guard_terms/4, xa_vlin_guard_sum/2, xa_vlin_guard_expr/2, xa_vlin_self_guard/2, xa_vlin_param_relation/2, xa_vlin_return_pre/2, xa_vlin_param_guards/4, xa_vlin_wrap_check/2, xa_vlin_params_p/1, xa_vlin_union_guards/6, xa_vlin_union_guard/5, xa_vlin_union_param_guards/5, xa_vlin_return_pres/3, xa_vlin_wrap_param_guards/5, xa_vlin_union_captures/5, xa_vlin_wrap_ret_union/5, xa_vlin_ret_expected/3, xa_vlin_wrap_ret_expected/3, xa_vlin_sv_kind_subtag/1, xa_vlin_sv_subtag_kind/1, xa_vlin_sv_subtag_stride/1, xa_vlin_sv_max_len/1, xa_vlin_sv_make_subtag/1, xa_vlin_sv_set_subtag/1, xa_vlin_sv_km/1, xa_vlin_sv_notc_p/1, xa_vlin_sv_vs_key/1, xa_vlin_sv_ci_key/1, xa_vlin_sv_put_km/3, xa_vlin_sv_find_vs_loop/2, xa_vlin_sv_get_vs/2, xa_vlin_sv_put_vs_dom/5, xa_vlin_sv_put_vs/4, xa_vlin_sv_put_ci/3, xa_vlin_sv_get_ci/2, xa_vlin_sv_copy_vs/3, xa_vlin_sv_mark_notc_defs/2, xa_vlin_sv_strip_defs/2, xa_vlin_sv_cw_dropped_vs/4, xa_vlin_sv_pred_head_subtag/3, xa_vlin_sv_len_call_p/5, xa_vlin_sv_len_eq_n/5, xa_vlin_sv_if_guard/4, xa_vlin_sv_apply_if_guard/3, xa_vlin_sv_note_retguard/3, xa_vlin_sv_note_rt_res/4, xa_vlin_sv_load_val_elems/5, xa_vlin_sv_emit_boxed_segs/4, xa_vlin_sv_copy_bytes/6, xa_vlin_sv_copy_segs/4, xa_vlin_sv_emit_packed_segs/4, xa_vlin_sv_try_slice/6, xa_vlin_sv_try_call_rt/3, xa_vlin_sv_cw_frame/3, xa_vlin_sv_cw_vec_shape/1, xa_vlin_sv_cw_mk_kind/2, xa_vlin_sv_cw_step/3]).
 
 %% Identifies the compound slot; atomic counts and type parameter terms are unchanged.
 xa_vlin_p(X) ->
@@ -202,8 +202,14 @@ xa_vlin_scan(Pending, Count, Names, Expr, Signed) ->
             Depth = al_cdr(al_car(Pending)),
             R = al_cdr(Pending),
             Nm = xa_vecn_len_sym_name(Node),
-            case ((is_list(Node) andalso Node =/= []) andalso al_truthy(xa_proper_list_p(Node))) of
-                true -> xa_vlin_scan(xa_vlin_push_nodes(al_cdr(Node), (Depth + 1), R), (Count + 1), Names, Expr, Signed);
+            case ((is_list(Node) andalso Node =/= []) andalso al_truthy(xa_asm_proper_list_p(Node))) of
+                true -> xa_vlin_scan(
+                    xa_air_opt_kd_add_ref_aliases(al_cdr(Node), (Depth + 1), R),
+                    (Count + 1),
+                    Names,
+                    Expr,
+                    Signed
+                );
                 false -> case (al_truthy(xa_vecn_int_lit_p(Node)) andalso (not al_truthy(Signed)) andalso (Node < 0)) of
                     true -> xa_vlin_negative_error(Node);
                     false -> xa_vlin_scan(
@@ -221,13 +227,6 @@ xa_vlin_scan(Pending, Count, Names, Expr, Signed) ->
         end
     end.
 
-%% Adds the operands of one application to the bounded parser worklist.
-xa_vlin_push_nodes(Xs, Depth, Acc) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> Acc;
-        false -> xa_vlin_push_nodes(al_cdr(Xs), Depth, al_cons(al_cons(al_car(Xs), Depth), Acc))
-    end.
-
 %% Normalizes a subexpression while preserving the larger intermediate limit.
 xa_vlin_parse_work(X, Expr, Signed) ->
     Nm = xa_vecn_len_sym_name(X),
@@ -237,7 +236,7 @@ xa_vlin_parse_work(X, Expr, Signed) ->
             true -> xa_vlin_budget_error(Expr);
             false -> case al_truthy(Nm) of
                 true -> [0, [al_cons(Nm, 1)]];
-                false -> case ((is_list(X) andalso X =/= []) andalso al_truthy(xa_proper_list_p(X))) of
+                false -> case ((is_list(X) andalso X =/= []) andalso al_truthy(xa_asm_proper_list_p(X))) of
                     true -> xa_vlin_parse_op(X, Expr, Signed);
                     false -> error(("Type error: " ++ (xa_std_format_sexp(X) ++ " is not a length operator; lengths use +, - and * by an integer literal")))
                 end
@@ -569,7 +568,7 @@ xa_vlin_ptype_lin(Pt) ->
 
 %% Recognizes normalized unions, including nullable unions represented as a pair.
 xa_vlin_ptype_union_p(Pt) ->
-    case xa_air_l_ty_or_p(Pt) of
+    case xa_air_l_gk_or_p(Pt) of
         AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
         _ ->
             xa_air_l_ty_opt_p(Pt)
@@ -1391,9 +1390,9 @@ xa_vlin_sv_mark_notc_defs(Defs, Acc) ->
         true -> lists:reverse(Acc);
         false ->
             D = al_car(Defs),
-            D12 = xa_air_l_cw_first_n(D, 12, nil),
+            D12 = xa_air_l_symcase_take(D, 12, nil),
             Nd = xa_append_fast(
-                xa_air_l_cw_first_n(D12, 10, nil),
+                xa_air_l_symcase_take(D12, 10, nil),
                 xa_air_l_cw_append_kst(xa_air_l_def_tail(D12, 10), [[" ?notc", notc, true]])
             ),
             xa_vlin_sv_mark_notc_defs(al_cdr(Defs), al_cons(xa_dws_def_keep(D, Nd), Acc))

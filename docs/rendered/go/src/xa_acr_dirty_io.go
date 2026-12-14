@@ -1,43 +1,15 @@
-// [Alien pure view (go) | 23 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 21 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
 type AlSym string
 
-type AlPair struct {
-	Head any
-	Tail any
-}
-
 func alSym(s string) AlSym { return AlSym(s) }
-func alCons(h, t any) AlPair { return AlPair{Head: h, Tail: t} }
-func alHead(x any) any { return x.(AlPair).Head }
-func alTail(x any) any { return x.(AlPair).Tail }
-
-// Tail-recursively reverse-prepend elements of rxs onto acc.
-// local
-func xaAcrDioRevPrepend(rxs any, acc any) any {
-	if (rxs == nil) {
-		return acc
-	} else {
-		return xaAcrDioRevPrepend(alTail(rxs), alCons(alHead(rxs), acc))
-	}
-}
-
-// Tail-recursively fold a list of form groups into a single reversed accumulator.
-// local
-func xaAcrDioConcatRev(groups any, acc any) any {
-	if (groups == nil) {
-		return acc
-	} else {
-		return xaAcrDioConcatRev(alTail(groups), xaAcrDioRevPrepend(alHead(groups), acc))
-	}
-}
 
 // Flatten a list of Alien-S v2 form groups preserving declaration order.
 // local
 func xaAcrDioConcat(groups any) any {
-	return reverse(xaAcrDioConcatRev(groups, nil))
+	return reverse(xaAirRtW2pConcatRev(groups, nil))
 }
 
 // Emit forward normalized .data IR for dirty I/O pool state and first-class builtin closures.

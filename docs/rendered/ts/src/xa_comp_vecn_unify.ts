@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 89 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 87 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -212,15 +212,6 @@ export function xaVluTermsUvInP(ts: unknown, uvset: unknown): unknown {
     return true;
   } else {
     return xaVluTermsUvInP(tail(ts), uvset);
-  }
-}
-
-/** Pushes every variable term of a `"lin"` alist onto an explicit traversal stack. */
-export function xaVluPushVars(ts: unknown, rem: unknown): unknown {
-  if ((ts === null)) {
-    return rem;
-  } else {
-    return xaVluPushVars(tail(ts), cons(head(head(ts)), rem));
   }
 }
 
@@ -802,16 +793,7 @@ export function xaVluAbsMerge(src: unknown, dst: unknown): unknown {
   } else if ((dst === null)) {
     return src;
   } else {
-    return xaVluAbsMergeKs(mapKeys(src), dst);
-  }
-}
-
-/** Worker of `xa-vlu-abs-merge`. */
-export function xaVluAbsMergeKs(ks: unknown, dst: unknown): unknown {
-  if ((ks === null)) {
-    return dst;
-  } else {
-    return xaVluAbsMergeKs(tail(ks), xaAvlPut(head(ks), true, dst));
+    return xaStrListToAvl(mapKeys(src), dst);
   }
 }
 
@@ -1237,7 +1219,7 @@ export function xaVluLeEval(expr: unknown, env: unknown, state: unknown, subst: 
       } else {
         return null;
       }
-    } else if ((pairp(expr) && symbolp(head(expr)) && al_truthy(xaProperListP(expr)))) {
+    } else if ((pairp(expr) && symbolp(head(expr)) && al_truthy(xaAsmProperListP(expr)))) {
       const rawHn = stringDowncase(al_str(head(expr)));
       const args = tail(expr);
       const argc = xaListLen(args);

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 189 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 186 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -315,7 +315,7 @@ fn xa_be_x64_ddb_seed_bits(ks: Val, sb: Vec<i64>, lo: i64, hi: i64) -> Vec<i64> 
     }
 }
 
-/// xa-be-x64-ddb-unreferenced-p over the referenced set of xa-be-x64-ddb-index-bs (`sb` for `lo..hi`, else `refs`).
+/// Check none of `candidates` occur in the referenced set of xa-be-x64-ddb-index-bs (`sb` for `lo..hi`, else `refs`).
 pub fn xa_be_x64_ddb_unreferenced_bs_p(candidates: Val, refs: Val, sb: Val, lo: Val, hi: Val) -> Val {
     if candidates.is_none() {
         None
@@ -330,18 +330,6 @@ pub fn xa_be_x64_ddb_unreferenced_bs_p(candidates: Val, refs: Val, sb: Val, lo: 
         true
     } else {
         xa_be_x64_ddb_unreferenced_bs_p(tail(candidates), refs, sb, lo, hi)
-    }
-}
-
-/// If every candidate is referenced, no local block can trigger dead-block reachability.
-// local
-fn xa_be_x64_ddb_unreferenced_p(candidates: Val, refs: Val) -> Val {
-    if candidates.is_none() {
-        None
-    } else if (!refs.contains_key(head(candidates))) {
-        true
-    } else {
-        xa_be_x64_ddb_unreferenced_p(tail(candidates), refs)
     }
 }
 
@@ -514,7 +502,7 @@ pub fn xa_be_x64_drop_dead_blks(ir: Val, ref0: Val) -> Val {
             al_truthy(&(if al_truthy(&(bs_p)) {
                 xa_be_x64_ddb_unreferenced_bs_p(nth(2, idx), nth(0, idx), nth(4, idx), lo, hi)
             } else {
-                xa_be_x64_ddb_unreferenced_p(nth(2, idx), nth(0, idx))
+                xa_air_r2u_has_ext_p(nth(2, idx), nth(0, idx))
             })))) {
             ir1
         } else {
@@ -1637,7 +1625,7 @@ pub fn xa_be_x64_lea_cse(xs: Val, ref_: Val, lm: Val, acc: Val) -> Val {
                 (!(b == 4)) &&
                 (!(b == 5)) &&
                 al_truthy(&({
-                    let h = xa_be_x64_peep_al_get(d, lm);
+                    let h = xa_air_ra_alist_get_int(d, lm);
                     (pairp(h) && ((head(h) == b) && (tail(h) == disp)))
                 }))) {
                 xa_be_x64_lea_cse(r1, ref_, lm, acc)
@@ -1771,15 +1759,6 @@ pub fn xa_be_x64_rot_last_back(xs: Val, h: Val, cold_first: Val, i: Val, calls: 
     }
 }
 
-/// Split `xs` after `n` elements, returning `(cons reversed-prefix suffix)`.
-pub fn xa_be_x64_rot_split(xs: Val, n: Val, acc: Val) -> Val {
-    if ((n <= 0) || xs.is_none()) {
-        cons(acc, xs)
-    } else {
-        xa_be_x64_rot_split(tail(xs), al_wrap((n - 1)), cons(head(xs), acc))
-    }
-}
-
 /// True when the last emitted instruction `(car acc)` can fall through into what follows it.
 pub fn xa_be_x64_rot_falls_p(acc: Val) -> Val {
     if acc.is_none() {
@@ -1830,7 +1809,7 @@ pub fn xa_be_x64_rotate_loops(xs: Val, ref_: Val, cold_first: Val, acc: Val) -> 
             let cc = nth(1, hdr);
             let e_lbl = nth(2, hdr);
             let b1 = nth(3, hdr);
-            let sp = xa_be_x64_rot_split(nth(4, hdr), nth(0, lb), None);
+            let sp = xa_air_l_cw_take(nth(4, hdr), nth(0, lb), None);
             let tail_2 = tail(tail(sp));
             let acc1 = (if al_truthy(&(xa_be_x64_rot_falls_p(acc))) { cons(vec![7, h], acc) } else { acc });
             let acc2 = cons(vec![0, b1], cons(vec![51], acc1));
@@ -2553,7 +2532,7 @@ fn xa_be_x64_fcs_rewrite_dup(xs: Val, dup_m: Val, save_m: Val, acc: Val) -> Val 
         reverse(acc)
     } else if (!((xa_be_x64_fcs_epi_tail(xs, save_m, 0)).is_none())) {
         let et = xa_be_x64_fcs_epi_tail(xs, save_m, 0);
-        xa_be_x64_fcs_rewrite_dup(et, dup_m, save_m, xa_be_x64_fcs_push_until(xs, et, acc))
+        xa_be_x64_fcs_rewrite_dup(et, dup_m, save_m, xa_gcd_new_data(xs, et, acc))
     } else {
         let sr = xa_be_x64_fcs_subst_ins(head(xs), dup_m);
         if head(sr).is_none() {
@@ -2561,16 +2540,6 @@ fn xa_be_x64_fcs_rewrite_dup(xs: Val, dup_m: Val, save_m: Val, acc: Val) -> Val 
         } else {
             xa_be_x64_fcs_rewrite_dup(tail(xs), dup_m, save_m, cons(tail(sr), acc))
         }
-    }
-}
-
-/// Push elements of `xs` onto `acc` until `eq` to `stop`.
-// local
-fn xa_be_x64_fcs_push_until(xs: Val, stop: Val, acc: Val) -> Val {
-    if (xs.is_none() || al_eq(xs, stop)) {
-        acc
-    } else {
-        xa_be_x64_fcs_push_until(tail(xs), stop, cons(head(xs), acc))
     }
 }
 
@@ -3936,8 +3905,7 @@ pub fn xa_be_x64_lv_local_slots(ir_list: Val, safe_slot_min: Val) -> Val {
 }
 
 /// True when `r` is one of the 8 SysV caller-saved scratch GPRs (`rax, rcx, rdx, rsi, rdi, r8, r9, r10`).
-// local
-fn xa_be_x64_lv_caller_gpr_p(r: Val) -> Val {
+pub fn xa_be_x64_lv_caller_gpr_p(r: Val) -> Val {
     (
         (r == 0) ||
         ((r == 1) || ((r == 2) || ((r == 6) || ((r == 7) || ((r == 8) || ((r == 9) || (r == 10)))))))

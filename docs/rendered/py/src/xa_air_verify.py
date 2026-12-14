@@ -794,7 +794,7 @@ def xa_air_v_last_arg(args):
 def xa_air_v_any_ptr_dst_p(dsts):
     if (dsts is None):
         return None
-    elif al_truthy(xa_air_v_type_is_p(xa_air_v_dst_type(head(dsts)), "ptr")):
+    elif al_truthy(xa_air_v_type_is_p(xa_air_v_param_type(head(dsts)), "ptr")):
         return True
     else:
         return xa_air_v_any_ptr_dst_p(tail(dsts))
@@ -855,7 +855,7 @@ def xa_air_v_check_tc_op(opstr, args, dsts, valtbl, priv_p, fn_name, blk_name, s
             read_sandbox_p = (
                 (
                     (
-                        (xa_air_v_type_is_p(xa_air_v_dst_type(head(dsts)), "i64") if pairp(dsts) else None)
+                        (xa_air_v_type_is_p(xa_air_v_param_type(head(dsts)), "i64") if pairp(dsts) else None)
                         if al_num_eq(nrem, 1)
                         else None
                     )
@@ -904,7 +904,7 @@ def xa_air_v_check_tc_op(opstr, args, dsts, valtbl, priv_p, fn_name, blk_name, s
                                         ((mty is None) or al_truthy(xa_air_type_eq_p(dty, mty))))
                                     else xa_air_v_push_err(e1, fn_name, blk_name, src, "l.tc.load dst type mismatches imm-type")
                                 ))
-                    )(xa_air_v_dst_type(head(dsts)))
+                    )(xa_air_v_param_type(head(dsts)))
                     if pairp(dsts)
                     else e1
                 )
@@ -1292,7 +1292,7 @@ def xa_air_v_check_call_sig_rets(dsts, frets, idx, cname, fn_name, blk_name, src
             xa_cat4(opstr, " to ", cname, " return arity mismatch")
         )
     else:
-        dty = xa_air_v_dst_type(head(dsts))
+        dty = xa_air_v_param_type(head(dsts))
         rty = head(frets)
         e1 = (
             errs
@@ -1681,7 +1681,7 @@ def xa_air_v_check_inst_typing_mem(inst, valtbl, blocks, data_map, fn_map, priv_
     dsts = xa_air_inst_dsts(inst)
     src = xa_air_inst_src(inst)
     ndsts = xa_list_len(dsts)
-    d0ty = (xa_air_v_dst_type(head(dsts)) if pairp(dsts) else None)
+    d0ty = (xa_air_v_param_type(head(dsts)) if pairp(dsts) else None)
     if (al_equal(opstr, "l.load") or
         al_equal(opstr, "l.load.imm") or
         al_equal(opstr, "l.load.vol") or
@@ -2015,7 +2015,7 @@ def xa_air_v_check_inst_typing_conv(inst, valtbl, blocks, data_map, fn_map, priv
     dsts = xa_air_inst_dsts(inst)
     src = xa_air_inst_src(inst)
     ndsts = xa_list_len(dsts)
-    d0ty = (xa_air_v_dst_type(head(dsts)) if pairp(dsts) else None)
+    d0ty = (xa_air_v_param_type(head(dsts)) if pairp(dsts) else None)
     if al_equal(opstr, "l.bitcast"):
         has_ty = (pairp(args) and al_eq(xa_air_v_op_tag(head(args)), sym("imm-type")))
         mty = (xa_air_v_op_arg1(head(args)) if al_truthy(has_ty) else None)
@@ -2216,8 +2216,8 @@ def xa_air_v_check_inst_typing_conv(inst, valtbl, blocks, data_map, fn_map, priv
         e1 = (
             errs
             if (al_num_eq(ndsts, 2) and
-                al_truthy(xa_air_v_type_is_p(xa_air_v_dst_type(nth(0, dsts)), "i64")) and
-                al_truthy(xa_air_v_type_is_p(xa_air_v_dst_type(nth(1, dsts)), "b1")))
+                al_truthy(xa_air_v_type_is_p(xa_air_v_param_type(nth(0, dsts)), "i64")) and
+                al_truthy(xa_air_v_type_is_p(xa_air_v_param_type(nth(1, dsts)), "b1")))
             else xa_air_v_push_err(errs, fn_name, blk_name, src, (opstr + " must have dsts (i64 b1)"))
         )
         return xa_air_v_check_all_args_type(args, "i64", valtbl, fn_name, blk_name, src, opstr, e1)
@@ -2319,7 +2319,7 @@ def xa_air_v_check_inst_typing_cmp(inst, valtbl, blocks, data_map, fn_map, priv_
     dsts = xa_air_inst_dsts(inst)
     src = xa_air_inst_src(inst)
     ndsts = xa_list_len(dsts)
-    d0ty = (xa_air_v_dst_type(head(dsts)) if pairp(dsts) else None)
+    d0ty = (xa_air_v_param_type(head(dsts)) if pairp(dsts) else None)
     if (al_equal(opstr, "l.eq") or
         al_equal(opstr, "l.ne") or
         al_equal(opstr, "l.lt") or
@@ -2654,7 +2654,7 @@ def xa_air_v_check_inst_typing_h(inst, valtbl, blocks, data_map, fn_map, priv_p,
     dsts = xa_air_inst_dsts(inst)
     src = xa_air_inst_src(inst)
     ndsts = xa_list_len(dsts)
-    d0ty = (xa_air_v_dst_type(head(dsts)) if pairp(dsts) else None)
+    d0ty = (xa_air_v_param_type(head(dsts)) if pairp(dsts) else None)
     if al_equal(opstr, "h.refine"):
         a0 = (nth(0, args) if pairp(args) else None)
         a1 = (nth(1, args) if (pairp(args) and pairp(tail(args))) else None)
@@ -2871,7 +2871,7 @@ def xa_air_v_check_inst_typing_vec_a(inst, valtbl, blocks, data_map, fn_map, pri
     dsts = xa_air_inst_dsts(inst)
     src = xa_air_inst_src(inst)
     ndsts = xa_list_len(dsts)
-    d0ty = (xa_air_v_dst_type(head(dsts)) if pairp(dsts) else None)
+    d0ty = (xa_air_v_param_type(head(dsts)) if pairp(dsts) else None)
     if al_equal(opstr, "v.load"):
         has_ty = (pairp(args) and al_eq(xa_air_v_op_tag(head(args)), sym("imm-type")))
         mty = (xa_air_v_op_arg1(head(args)) if al_truthy(has_ty) else None)
@@ -3055,7 +3055,7 @@ def xa_air_v_check_inst_typing_vec_b(inst, valtbl, blocks, data_map, fn_map, pri
     dsts = xa_air_inst_dsts(inst)
     src = xa_air_inst_src(inst)
     ndsts = xa_list_len(dsts)
-    d0ty = (xa_air_v_dst_type(head(dsts)) if pairp(dsts) else None)
+    d0ty = (xa_air_v_param_type(head(dsts)) if pairp(dsts) else None)
     if al_equal(opstr, "v.extract"):
         has_ty = (pairp(args) and al_eq(xa_air_v_op_tag(head(args)), sym("imm-type")))
         mty = (xa_air_v_op_arg1(head(args)) if al_truthy(has_ty) else None)
@@ -3215,7 +3215,7 @@ def xa_air_v_check_inst_typing_misc(inst, valtbl, blocks, data_map, fn_map, priv
     dsts = xa_air_inst_dsts(inst)
     src = xa_air_inst_src(inst)
     ndsts = xa_list_len(dsts)
-    d0ty = (xa_air_v_dst_type(head(dsts)) if pairp(dsts) else None)
+    d0ty = (xa_air_v_param_type(head(dsts)) if pairp(dsts) else None)
     if al_equal(opstr, "l.clo.self"):
         if (al_num_eq(ndsts, 1) and al_truthy(xa_air_v_type_is_p(d0ty, "val"))):
             return errs
@@ -3354,7 +3354,7 @@ def xa_air_v_check_inst_typing_sys(inst, valtbl, blocks, data_map, fn_map, priv_
     dsts = xa_air_inst_dsts(inst)
     src = xa_air_inst_src(inst)
     ndsts = xa_list_len(dsts)
-    d0ty = (xa_air_v_dst_type(head(dsts)) if pairp(dsts) else None)
+    d0ty = (xa_air_v_param_type(head(dsts)) if pairp(dsts) else None)
     if al_equal(opstr, "l.sys"):
         a0 = (nth(0, args) if pairp(args) else None)
         e1 = (
@@ -3463,7 +3463,7 @@ def xa_air_v_check_inst_typing_sys(inst, valtbl, blocks, data_map, fn_map, priv_
 def xa_air_v_uniform_dsts_p(dsts, ty):
     if (dsts is None):
         return True
-    elif al_truthy(xa_air_v_type_is_p(xa_air_v_dst_type(head(dsts)), ty)):
+    elif al_truthy(xa_air_v_type_is_p(xa_air_v_param_type(head(dsts)), ty)):
         return xa_air_v_uniform_dsts_p(tail(dsts), ty)
     else:
         return None
@@ -3799,7 +3799,7 @@ def xa_air_v_extra_typing_p(op, args, dsts, valtbl, data_map, fn_map):
                         (
                             lambda ty:
                                 al_or(xa_air_v_type_is_p(ty, "b1"), lambda: xa_air_v_raw_int_type_p(ty))
-                        )(xa_air_v_dst_type(head(dsts)))
+                        )(xa_air_v_param_type(head(dsts)))
                         if (tail(dsts) is None)
                         else None
                     )
@@ -3983,7 +3983,7 @@ def xa_air_v_check_ext_call(args, dsts, valtbl, fn_name, blk_name, src, opstr, e
                     (opstr + " return must be raw i64/ptr/f64/f32 (never val)")
                 )
             )
-    )(xa_air_v_dst_type(head(dsts))) if pairp(dsts) else e1))
+    )(xa_air_v_param_type(head(dsts))) if pairp(dsts) else e1))
     cargs = (tail(tail(args)) if (pairp(args) and pairp(tail(args))) else None)
     return xa_air_v_check_ext_args(cargs, 0, nfixed, valtbl, fn_name, blk_name, src, opstr, e2)
 
@@ -4108,7 +4108,7 @@ def xa_air_v_reg_check_dsts(dsts, b, i, valtbl, seen_defs, fmask, fn_name, blk_n
     else:
         d = head(dsts)
         nm = xa_air_v_dst_name(d)
-        ty = xa_air_v_dst_type(d)
+        ty = xa_air_v_param_type(d)
         e0 = (
             errs
             if (not al_truthy(xa_sb_has_p(nm, seen_defs)))

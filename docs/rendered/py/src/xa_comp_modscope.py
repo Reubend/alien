@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 158 fns, 0 structs | 17 effectful]
+# [Alien pure view (python) | 153 fns, 0 structs | 17 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -48,7 +48,7 @@ def xa_mod_own_trait_methods(body, acc):
     else:
         return xa_mod_own_trait_methods(tail(body), (
             xa_mpm_put_syms(xa_mod_spec_heads(xa_list_tail_safe(head(body), 2), None, None), acc)
-            if al_equal(xa_mpm_head(head(body)), "trait")
+            if al_equal(xa_mpat_hn(head(body)), "trait")
             else acc
         ))
 
@@ -144,7 +144,7 @@ def xa_mod_pat_rec_fields(fs, stk, bnd):
         return cons(stk, bnd)
     else:
         it = head(fs)
-        n = (xa_list_len(it) if (pairp(it) and al_truthy(xa_proper_list_p(it))) else 0)
+        n = (xa_list_len(it) if (pairp(it) and al_truthy(xa_asm_proper_list_p(it))) else 0)
         if al_equal(n, 1):
             ks = xa_rec_kw_name(head(it))
             if (ks is None):
@@ -182,7 +182,7 @@ def xa_mod_pat_bind_loop(stk, bnd):
                 pr = xa_mod_pat_rec_fields(tail(p), rem, bnd)
                 return xa_mod_pat_bind_loop(head(pr), tail(pr))
             else:
-                return xa_mod_pat_bind_loop(xa_mod_push_any(tail(p), rem), bnd)
+                return xa_mod_pat_bind_loop(xa_ffi_push_any(tail(p), rem), bnd)
         else:
             return xa_mod_pat_bind_loop(rem, bnd)
 
@@ -259,17 +259,21 @@ def xa_mod_uses_loop(stk, acc):
         x = head(it)
         bnd = tail(it)
         rem = tail(stk)
-        hn = (xa_mpm_head(x) if pairp(x) else "")
+        hn = (xa_mpat_hn(x) if pairp(x) else "")
         if (pairp(x) is None):
             return xa_mod_uses_loop(rem, acc)
         elif al_truthy(xa_str_in(hn, "quote", "__xa_vec_lit")):
             return xa_mod_uses_loop(rem, acc)
         elif al_equal(hn, "quasiquote"):
-            return xa_mod_uses_loop(xa_mod_uses_push(xa_chk_push_qq_unq_raw([cons(xa_list_nth_safe(x, 1), 0)], None), bnd, rem), acc)
+            return xa_mod_uses_loop(xa_nt_gref_push_pol(xa_chk_push_qq_unq_raw([cons(xa_list_nth_safe(x, 1), 0)], None), bnd, rem), acc)
         elif al_truthy(xa_str_in(hn, "let", "let*", "par-let")):
             return xa_mod_uses_loop(xa_mod_uses_let(x, hn, bnd, rem), acc)
         elif al_truthy(xa_str_in(hn, "lambda", "bind", "mv-let")):
-            return xa_mod_uses_loop(xa_mod_uses_push(xa_list_tail_safe(x, (2 if al_equal(hn, "lambda") else 3)), xa_mod_uses_pat_names([xa_list_nth_safe(x, 1)], bnd), (rem if al_equal(hn, "lambda") else xa_mod_uses_push([xa_list_nth_safe(x, 2)], bnd, rem))), acc)
+            return xa_mod_uses_loop(xa_nt_gref_push_pol(
+                xa_list_tail_safe(x, (2 if al_equal(hn, "lambda") else 3)),
+                xa_mod_uses_pat_names([xa_list_nth_safe(x, 1)], bnd),
+                (rem if al_equal(hn, "lambda") else xa_nt_gref_push_pol([xa_list_nth_safe(x, 2)], bnd, rem))
+            ), acc)
         elif al_equal(hn, "match"):
             return xa_mod_uses_loop(xa_mod_uses_clauses(xa_list_tail_safe(x, 2), bnd, True, None, xa_mod_uses_push([xa_list_nth_safe(x, 1)], bnd, rem)), acc)
         elif al_equal(hn, "recv-match"):
@@ -288,21 +292,21 @@ def xa_mod_uses_loop(stk, acc):
             h = head(x)
             nm = (string_downcase(str(h)) if (symbolp(h) and (not (h is None))) else None)
             acc2 = (acc if ((nm is None) or (not (xa_sb_has_p(nm, bnd) is None))) else xa_avl_put(nm, True, acc))
-            return xa_mod_uses_loop(xa_mod_uses_push((x if pairp(h) else xa_list_tail_safe(x, 1)), bnd, rem), acc2)
+            return xa_mod_uses_loop(xa_nt_gref_push_pol((x if pairp(h) else xa_list_tail_safe(x, 1)), bnd, rem), acc2)
 
 # Pushes a `let` family form: the body sees every binder, while a `let*` initializer sees only the binders before
 # it and a `let` or `par-let` initializer only the outer ones.
 def xa_mod_uses_let(x, hn, bnd, rem):
     bs = xa_list_nth_safe(x, 1)
     nb = xa_mod_uses_bind_names(bs, bnd)
-    return xa_mod_uses_let_inits(bs, al_equal(hn, "let*"), bnd, xa_mod_uses_push(xa_list_tail_safe(x, 2), nb, rem))
+    return xa_mod_uses_let_inits(bs, al_equal(hn, "let*"), bnd, xa_nt_gref_push_pol(xa_list_tail_safe(x, 2), nb, rem))
 
 # Pushes each initializer of a binding list under the binders in scope for it.
 def xa_mod_uses_let_inits(bs, seq, bnd, stk):
     if (pairp(bs) is None):
         return stk
     else:
-        return xa_mod_uses_let_inits(tail(bs), seq, (xa_mod_uses_bind_one(xa_mod_uses_bind_name(head(bs)), bnd) if al_truthy(seq) else bnd), xa_mod_uses_push(xa_list_tail_safe(head(bs), 1), bnd, stk))
+        return xa_mod_uses_let_inits(tail(bs), seq, (xa_mod_uses_bind_one(xa_mod_uses_bind_name(head(bs)), bnd) if al_truthy(seq) else bnd), xa_nt_gref_push_pol(xa_list_tail_safe(head(bs), 1), bnd, stk))
 
 # Pushes the steps of a `->>` / `->` chain: a bare symbol step names the function the chain calls.
 def xa_mod_uses_steps(xs, bnd, stk):
@@ -320,7 +324,7 @@ def xa_mod_uses_cond_clauses(cs, bnd, stk):
     if (pairp(cs) is None):
         return stk
     else:
-        return xa_mod_uses_cond_clauses(tail(cs), bnd, (xa_mod_uses_push(head(cs), bnd, stk) if pairp(head(cs)) else stk))
+        return xa_mod_uses_cond_clauses(tail(cs), bnd, (xa_nt_gref_push_pol(head(cs), bnd, stk) if pairp(head(cs)) else stk))
 
 # Body forms of a definition: the `-> <type>` return annotation and the effect tags that follow it name types and
 # effects, not calls, so the scanner starts after them.
@@ -347,21 +351,11 @@ def xa_mod_eff_form_p(x):
 def xa_mod_bang_name_p(s):
     return (al_bool((al_len(s) > 1)) and al_equal(al_sub(s, 0, 1), "!"))
 
-# Adds the lowercase parameter names of a definition header's parameter list to `bnd`.
-def xa_mod_uses_param_names(ps, bnd):
-    if (pairp(ps) is None):
-        return bnd
-    else:
-        return xa_mod_uses_param_names(tail(ps), (
-            lambda p:
-                (xa_avl_put(string_downcase(str(p)), True, bnd) if (symbolp(p) and (not (p is None))) else (xa_avl_put(string_downcase(str(head(p))), True, bnd) if (pairp(p) and symbolp(head(p)) and (not (head(p) is None))) else bnd))
-        )(head(ps)))
-
 # Call heads of one module-body form: a definition's body under its parameter names, an impl block's methods, or a
 # top-level expression. A `defmacro` body is walked raw (every symbol of a template can become a call head), and
 # declarations and `import` / `export` clauses name nothing the body calls.
 def xa_mod_form_uses(f, acc):
-    hn = xa_mpm_head(f)
+    hn = xa_mpat_hn(f)
     if al_truthy(xa_str_in(hn, "import", "export", "type")):
         return acc
     elif al_truthy(xa_str_in(hn, "struct", "defstruct")):
@@ -373,8 +367,12 @@ def xa_mod_form_uses(f, acc):
     elif (al_equal(hn, "defmacro") and pairp(tail(f))):
         return xa_mpm_sym_set_loop([xa_list_tail_safe(f, 2)], acc)
     elif (al_truthy(xa_str_in(hn, "def", "def-", "defun", "defun-local")) and pairp(tail(f))):
-        bnd = xa_mod_uses_param_names(xa_list_nth_safe(f, 2), None)
-        return xa_mod_uses_loop(xa_mod_uses_push(xa_mod_def_body(xa_list_tail_safe(f, 3)), bnd, xa_mod_uses_specs(xa_list_nth_safe(f, 2), bnd, None)), acc)
+        bnd = xa_mod_pimpl_tp_set(xa_list_nth_safe(f, 2), None)
+        return xa_mod_uses_loop(xa_nt_gref_push_pol(
+            xa_mod_def_body(xa_list_tail_safe(f, 3)),
+            bnd,
+            xa_mod_uses_specs(xa_list_nth_safe(f, 2), bnd, None)
+        ), acc)
     elif (al_equal(hn, "impl") and pairp(tail(f))):
         return xa_mod_impl_uses(xa_list_tail_safe(f, 2), acc)
     else:
@@ -385,7 +383,7 @@ def xa_mod_uses_specs(ps, bnd, stk):
     if (pairp(ps) is None):
         return stk
     else:
-        return xa_mod_uses_specs(tail(ps), bnd, (xa_mod_uses_push(xa_list_tail_safe(head(ps), 2), bnd, stk) if pairp(head(ps)) else stk))
+        return xa_mod_uses_specs(tail(ps), bnd, (xa_nt_gref_push_pol(xa_list_tail_safe(head(ps), 2), bnd, stk) if pairp(head(ps)) else stk))
 
 # Pushes the refinement predicates of every variant's fields in a `data` declaration.
 def xa_mod_uses_variant_specs(vs, stk):
@@ -451,7 +449,7 @@ def xa_mod_import_binds(body, modmap, uses, mname, acc):
         f = head(body)
         tname = (
             string_downcase(str(nth(1, f)))
-            if (al_equal(xa_mpm_head(f), "import") and pairp(tail(f)) and symbolp(nth(1, f)))
+            if (al_equal(xa_mpat_hn(f), "import") and pairp(tail(f)) and symbolp(nth(1, f)))
             else None
         )
         mhit = (None if (tname is None) else xa_avl_get(tname, modmap))
@@ -477,7 +475,7 @@ def xa_mod_scope_binds_all(forms, modmap, acc):
         f = head(forms)
         mname = (
             string_downcase(str(nth(1, f)))
-            if (al_equal(xa_mpm_head(f), "module") and pairp(tail(f)) and symbolp(nth(1, f)))
+            if (al_equal(xa_mpat_hn(f), "module") and pairp(tail(f)) and symbolp(nth(1, f)))
             else None
         )
         mhit = (None if (mname is None) else xa_avl_get(mname, modmap))
@@ -530,7 +528,7 @@ def xa_mod_trait_forms(forms, acc):
     if (pairp(forms) is None):
         return reverse(acc)
     else:
-        hn = xa_mpm_head(head(forms))
+        hn = xa_mpat_hn(head(forms))
         return xa_mod_trait_forms(tail(forms), (
             cons(head(forms), acc)
             if al_truthy(xa_str_in(hn, "trait", "__xa_trait_meta", "__xa_trait_meta2"))
@@ -585,7 +583,7 @@ def xa_mod_priv_alist(ks, privmap, acc):
 def xa_mod_has_privmeta_p(forms):
     if (pairp(forms) is None):
         return None
-    elif al_equal(xa_mpm_head(head(forms)), "__xa_mod_priv_meta"):
+    elif al_equal(xa_mpat_hn(head(forms)), "__xa_mod_priv_meta"):
         return True
     else:
         return xa_mod_has_privmeta_p(tail(forms))
@@ -608,7 +606,7 @@ def xa_mod_xao_privmeta_loop(forms, pm, aliases, mods, acc):
         return [xa_xme_restore_aliases(reverse(acc), aliases), pm, mods]
     else:
         f = head(forms)
-        if al_equal(xa_mpm_head(f), "__xa_mod_priv_meta"):
+        if al_equal(xa_mpat_hn(f), "__xa_mod_priv_meta"):
             a = xa_list_nth_safe(f, 2)
             m = xa_list_nth_safe(f, 3)
             nmods = (
@@ -623,7 +621,7 @@ def xa_mod_xao_privmeta_loop(forms, pm, aliases, mods, acc):
 # Rebuilds a privacy map from the `((name . owner) ...)` alist a printed record carries; entries of any other shape
 # are ignored, and a hand-written record can only make more names private, never fewer.
 def xa_mod_priv_from_src(x, pm):
-    return xa_mod_priv_put_alist((xa_list_nth_safe(x, 1) if (al_equal(xa_mpm_head(x), "quote") and pairp(tail(x))) else x), pm)
+    return xa_mod_priv_put_alist((xa_list_nth_safe(x, 1) if (al_equal(xa_mpat_hn(x), "quote") and pairp(tail(x))) else x), pm)
 
 # Accumulating half of `xa-mod-priv-from-src`.
 def xa_mod_priv_put_alist(al, pm):
@@ -641,7 +639,7 @@ def xa_mod_priv_put_alist(al, pm):
 
 # Leading `(module ...)` forms of `forms` and the forms after them: `(mods . rest)`.
 def xa_mpp_split(forms, acc):
-    if (pairp(forms) and al_equal(xa_mpm_head(head(forms)), "module")):
+    if (pairp(forms) and al_equal(xa_mpat_hn(head(forms)), "module")):
         return xa_mpp_split(tail(forms), cons(head(forms), acc))
     else:
         return cons(reverse(acc), forms)
@@ -650,7 +648,7 @@ def xa_mpp_split(forms, acc):
 def xa_mpp_no_mods_p(forms):
     if (pairp(forms) is None):
         return True
-    elif al_equal(xa_mpm_head(head(forms)), "module"):
+    elif al_equal(xa_mpat_hn(head(forms)), "module"):
         return None
     else:
         return xa_mpp_no_mods_p(tail(forms))
@@ -677,7 +675,7 @@ def xa_mpp_hdrs(hdrs, mset, acc):
         return xa_mpp_hdrs(tail(hdrs), mset, cons(
             (
                 cons(head(f), xa_mpp_drop_syms(tail(f), mset, None))
-                if al_equal(xa_mpm_head(f), "export")
+                if al_equal(xa_mpat_hn(f), "export")
                 else f
             ),
             acc
@@ -911,7 +909,7 @@ def xa_mod_flat_decl_p(forms, owners):
 
 # Whether one form declares a `struct`, `data`, `trait` or `impl` owned by a module of `owners`.
 def xa_mod_decl_owner_p(f, owners):
-    hn = xa_mpm_head(f)
+    hn = xa_mpat_hn(f)
     hdr = (
         xa_list_nth_safe(f, 1)
         if al_truthy(xa_str_in(hn, "struct", "defstruct", "data", "trait", "impl"))
@@ -973,10 +971,10 @@ def xa_umac_chk_trait_names(forms, unqual):
         f0 = head(forms)
         f = (
             nth(2, f0)
-            if (al_equal(xa_mpm_head(f0), "__xa_mod_top") and pairp(tail(f0)) and pairp(tail(tail(f0))))
+            if (al_equal(xa_mpat_hn(f0), "__xa_mod_top") and pairp(tail(f0)) and pairp(tail(tail(f0))))
             else f0
         )
-        hdr = (nth(1, f) if (al_equal(xa_mpm_head(f), "trait") and pairp(tail(f))) else None)
+        hdr = (nth(1, f) if (al_equal(xa_mpat_hn(f), "trait") and pairp(tail(f))) else None)
         tn = (
             string_downcase(str(head(hdr)))
             if (pairp(hdr) and symbolp(head(hdr)) and (not (head(hdr) is None)))
@@ -1046,16 +1044,9 @@ def xa_xme_vec_p(x):
 # Return the vector's elements in source order regardless of its representation.
 def xa_xme_vec_elems(x):
     if vecp(x):
-        return xa_xme_raw_elems(x, al_wrap((al_len(x) - 1)), None)
+        return xa_be_wasm_caps_push_vec(x, al_wrap((al_len(x) - 1)), None)
     else:
         return tail(x)
-
-# Build the sequence of children without recursion on vector depth.
-def xa_xme_raw_elems(x, i, acc):
-    if (i < 0):
-        return acc
-    else:
-        return xa_xme_raw_elems(x, al_wrap((i - 1)), cons(al_vec_ref(x, i), acc))
 
 # Search only as far as AIR's identity bucket window, keeping the cost bounded even for identical contents.
 def xa_xme_alias_find(entries, x, fuel):
@@ -1115,13 +1106,6 @@ def xa_xme_restore_aliases(forms, aliases):
     else:
         return xa_xme_restore_loop([cons(0, xa_norm_vec_lits(forms))], None, 0, xa_xme_alias_index(aliases, {}, -1), {})
 
-# Schedule vector children from right to left so the explicit worklist visits them in source order.
-def xa_xme_restore_kids(rev, stk):
-    if (rev is None):
-        return stk
-    else:
-        return xa_xme_restore_kids(tail(rev), cons(cons(0, head(rev)), stk))
-
 # Rebuild just the paths to aliases, retaining the first vector object for each referenced ordinal.
 def xa_xme_restore_loop(stk, vals, i, pending, saved):
     if (stk is None):
@@ -1160,7 +1144,7 @@ def xa_xme_restore_loop(stk, vals, i, pending, saved):
         elif al_truthy(xa_xme_vec_p(x)):
             kids = xa_xme_vec_elems(x)
             resume = cons(cons(2, [i, x, kids]), rest)
-            return xa_xme_restore_loop(xa_xme_restore_kids(reverse(kids), resume), vals, al_wrap((i + 1)), pending, saved)
+            return xa_xme_restore_loop(xa_ref_ctr_acyc_push(reverse(kids), resume), vals, al_wrap((i + 1)), pending, saved)
         elif pairp(x):
             return xa_xme_restore_loop(cons(cons(0, head(x)), cons(cons(0, tail(x)), cons(cons(1, x), rest))), vals, i, pending, saved)
         else:
@@ -1541,13 +1525,6 @@ def xa_obj_fs_air_closure(todo, idx, fn_lbl_map, vis):
                     return None
                 else:
                     return xa_obj_fs_air_closure(xa_append_fast(tail(r), tail(todo)), idx, fn_lbl_map, map_put(vis, lbl, (sym("fix") if al_truthy(rfx) else True)))
-
-# local
-def xa_obj_fs_merge_keys(ks, dst):
-    if (ks is None):
-        return dst
-    else:
-        return xa_obj_fs_merge_keys(tail(ks), map_put(dst, head(ks), True))
 
 # local
 def xa_obj_fs_call_sig_ok_p(params, ret_ty):
@@ -2106,7 +2083,7 @@ def xa_obj_fs_x64_tramp(d, flbl, idx, fn_lbl_map, td, need):
                                 [[18, 5], [9, flbl], [19, 5]],
                                 xa_append_fast(xa_be_x64_leaf_ret_conv(ret_ty), [[21]])
                             ),
-                            xa_obj_fs_merge_keys(map_keys(cl), need)
+                            xa_obj_x64_str_set(map_keys(cl), need)
                         )
                     )
             )(xa_obj_fs_air_closure([cons(flbl, req_fx)], idx, fn_lbl_map, {}))
@@ -2455,14 +2432,6 @@ def xa_obj_fs_a64_inst_ok_p(ins):
         return None
     else:
         return None
-
-# local
-def xa_obj_fs_a64_local_defs(xs, m):
-    if (xs is None):
-        return m
-    else:
-        ins = head(xs)
-        return xa_obj_fs_a64_local_defs(tail(xs), (map_put(m, nth(1, ins), True) if (pairp(ins) and al_eq(head(ins), sym("lbl"))) else m))
 
 # local
 def xa_obj_fs_a64_ctl_target(ins):
@@ -2905,7 +2874,7 @@ def xa_obj_fs_a64_strip_fn(ir, need):
     else:
         flbl = nth(1, head(ir))
         body = xa_obj_fs_a64_strip_loop(tail(ir), None)
-        code_ok = xa_obj_fs_a64_local_defs(ir, need)
+        code_ok = xa_obj_a64_label_set(ir, need)
         blks = xa_obj_fs_a64_split_blks(body, flbl, None, None)
         bmap = xa_be_x64_leaf_blk_map(blks, {})
         nmap = xa_be_x64_leaf_next_map(blks, {})
@@ -2943,7 +2912,7 @@ def xa_obj_fs_a64_tramp(d, flbl, idx, fn_lbl_map, need):
                                         [[sym("stp-pre"), 29, 30, 31, -2], [sym("bl"), flbl], [sym("ldp-post"), 29, 30, 31, 2]],
                                         rc
                                     ),
-                                    xa_obj_fs_merge_keys(map_keys(cl), need)
+                                    xa_obj_x64_str_set(map_keys(cl), need)
                                 )
                             )
                     )(([[sym("sbfm"), 0, 0, 3, 63], [sym("ret")]] if (al_equal(ret_ty, "i64") or al_equal(ret_ty, "int")) else ([[sym("cmp-i"), 0, 7], [sym("cset"), 0, "ne"], [sym("ret")]] if al_equal(ret_ty, "bool") else [[sym("ret")]])))
@@ -3147,7 +3116,7 @@ def xa_obj_build_a64_freestanding_ir(lmod1, cmod0, top_fn, exps, exts, cbs, lib_
     help_ir = xa_obj_fs_a64_emit_helpers(u_irs, tail(tr), None)
     code_all = xa_append_fast(xa_obj_fs_a64_lifecycle(lib_pfx), xa_append_fast(head(tr), help_ir))
     data_all = xa_be_a64_x86data_to_a64_loop(xa_obj_fs_data_x64(), None)
-    def_m = xa_obj_fs_a64_local_defs(data_all, xa_obj_fs_a64_local_defs(code_all, {}))
+    def_m = xa_obj_a64_label_set(data_all, xa_obj_a64_label_set(code_all, {}))
     ext_syms = xa_obj_fs_a64_ext_refs(code_all, def_m, None)
     _z = (
         True

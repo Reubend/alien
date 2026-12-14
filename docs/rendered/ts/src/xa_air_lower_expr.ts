@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 157 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 156 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m: any, k: any, v: any): any { const out = new Map(m); out.set(k, v); return out; }
@@ -3075,9 +3075,8 @@ export function xaAirLRccCurRty(st: unknown): unknown {
 }
 
 /** Populate reserved SSA parameter-name set using in-place `!map` without allocating an unused identity env map. */
-// local
 /** @unique used: !map, -> !map */
-function xaAirLSeedParamUsed(params: unknown, used: ReadonlyMap<unknown, unknown>): ReadonlyMap<unknown, unknown> {
+export function xaAirLSeedParamUsed(params: unknown, used: ReadonlyMap<unknown, unknown>): ReadonlyMap<unknown, unknown> {
   if ((params === null)) {
     return used;
   } else {
@@ -3478,15 +3477,6 @@ export function xaAirLS1OwnCopy(names: unknown, olds: unknown, news: unknown, st
   }
 }
 
-/** Environment with each name rebound to its new SSA value. */
-export function xaAirLS1Rebind(names: unknown, news: unknown, env: unknown): unknown {
-  if (((names === null) || (news === null))) {
-    return env;
-  } else {
-    return xaAirLS1Rebind(tail(names), tail(news), xaSbPut(head(names), head(news), env));
-  }
-}
-
 /**
  * Lower the `(__xa_self_hdr core)` marker: jump to a fresh `s1_*` header taking the unguarded parameters (raw `f64` ones
  * unboxed, as `body_0` takes them), rebind those, record the guarded parameters' SSA values in the plan, and lower `core`
@@ -3520,7 +3510,7 @@ export function xaAirLS1Open(x: unknown, env: unknown, inTail: unknown, wantMv: 
     );
     const st3 = xaAirLS1OwnCopy(ngn, ngv, head(bxr), xaAirLRccEmitBoxes(head(pr), head(bxr), ngt, st2));
     const gvals = xaAirLS1PickSet(vals, gm, null);
-    return xaAirLEval(x, xaAirLS1Rebind(ngn, head(bxr), env), inTail, wantMv, kstk, xaAirLStSetSelf1(
+    return xaAirLEval(x, xaAirLPutMutParams(ngn, head(bxr), env), inTail, wantMv, kstk, xaAirLStSetSelf1(
       st3,
       [sym("self1"), gm, nth(2n, plan), nth(3n, plan), nth(4n, plan), head(br), gvals, null]
     ));
@@ -3565,7 +3555,7 @@ export function xaAirLS1SelfJump(vnames: unknown, cvargs: unknown, selfTgt: unkn
         null,
         null
       ),
-      xaAirLStSetSelf1(st, xaAppendFast(xaAirLCwFirstN(plan, 7n, null), [true]))
+      xaAirLStSetSelf1(st, xaAppendFast(xaAirLSymcaseTake(plan, 7n, null), [true]))
     );
   } else {
     return xaAirLCloseBlk(

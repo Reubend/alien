@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 198 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 195 fns, 0 structs | 0 effectful]
 % effects: pmap=1
 -module(alien_mod).
 -export([xa_air_r2ss_pure_sink_p/2, xa_air_opt_r2_sched_sel_fn/1, xa_air_opt_r2_unswitch_leaf_fn/1, xa_air_opt_r2_jthread_fn/1, xa_air_opt_r2_unroll2_strided_fn/1, xa_air_opt_r2_slp2_fn/1, xa_air_opt_dp_rel_edge/4, xa_air_opt_r2_rec_tc_peel_fn/1, xa_air_r2u_ren_he_insts/5, xa_air_r2u_he_reenters_p/3, xa_air_opt_r2_hoisted_var_p/1, xa_air_opt_r2_hoisted_op_p/1, xa_air_opt_r2_pow2_exp64/1, xa_air_opt_r2_eval_bin64_arith/3, xa_air_opt_r2_rec_mul_def/8, xa_air_opt_r2_match_mul_reassoc/7, xa_air_opt_r2_emit_mul_reassoc/25, xa_air_opt_r2_kb_mul_trig_p/5, xa_air_r2g_expr_key/3, xa_air_opt_r2_dp_bw_mul_sub/4, xa_air_opt_r2_gvn_fn/1, xa_air_opt_r2_tvec_clean_fn/1, xa_air_uiv2_fixword_src/5, xa_air_uiv2_find_sar3/4, xa_air_r2u64_pure_op_p/1, xa_air_r2u64_gen_cmp_op/1, xa_air_r2u64_val_fix_p/3, xa_air_r2u64_def_bin/4, xa_air_r2u64_store_match_p/9, xa_air_opt_r2_unbox_i64_fn/1]).
@@ -26,7 +26,7 @@ xa_air_r2ss_count_sels(Insts, I, N, Ns) ->
             Hit = ((al_str(xa_air_inst_op(Ins)) =:= "l.select") andalso
                 (is_list(Ds) andalso Ds =/= []) andalso
                 al_null(al_cdr(Ds)) andalso
-                (al_str(xa_air_v_dst_type(al_car(Ds))) =:= "i64")),
+                (al_str(xa_air_v_param_type(al_car(Ds))) =:= "i64")),
             xa_air_r2ss_count_sels(
                 Insts,
                 al_wrap((I + 1)),
@@ -94,7 +94,7 @@ xa_air_r2ss_cse_sel(Insts, I, N, Seen, SubM, Acc, Chg) ->
                         (K2 =:= nil orelse K2 =:= [])) of
                         true -> xa_air_r2ss_cse_sel(Insts, al_wrap((I + 1)), N, Seen, SubM, al_cons(Ins, Acc), Chg);
                         false ->
-                            Sk = (al_str(xa_air_v_dst_type(al_car(Ds))) ++ ("|" ++ (K0 ++ ("|" ++ (K1 ++ ("|" ++ K2)))))),
+                            Sk = (al_str(xa_air_v_param_type(al_car(Ds))) ++ ("|" ++ (K0 ++ ("|" ++ (K1 ++ ("|" ++ K2)))))),
                             Hit = maps:get(Sk, Seen, nil),
                             case (not (Hit =:= nil orelse Hit =:= [])) of
                                 true ->
@@ -183,7 +183,7 @@ end, Chg)
                 false -> nil
             end,
             Dty = case al_truthy(One) of
-                true -> al_str(xa_air_v_dst_type(al_car(Ds)));
+                true -> al_str(xa_air_v_param_type(al_car(Ds)));
                 false -> ""
             end,
             case (al_truthy(One) andalso
@@ -2902,7 +2902,7 @@ xa_air_r2tc_fresh_dsts(Ds, Pfx, K, Vt, Taken, Dacc, Vacc) ->
                 al_wrap((K + 1)),
                 Vt,
                 al_put(Taken, Nm, true),
-                al_cons([Nm, xa_air_v_dst_type(D)], Dacc),
+                al_cons([Nm, xa_air_v_param_type(D)], Dacc),
                 al_cons([var, Nm], Vacc)
             )
     end.
@@ -3647,7 +3647,7 @@ xa_air_r2g_insts(Insts, I, N, Av, B1Av, Subst, Acc, Chg) ->
                 false -> nil
             end,
             Dty = case al_truthy(One) of
-                true -> al_str(xa_air_v_dst_type(al_car(Dsts)));
+                true -> al_str(xa_air_v_param_type(al_car(Dsts)));
                 false -> ""
             end,
             KeepAcc = case al_truthy(Chg) of
@@ -4735,7 +4735,7 @@ xa_air_r2t_insts(Insts, I, N, Blocks, Nb, CurB, Blkidx, PredsM, DefM, NgDef, Val
                 false -> nil
             end,
             Dty = case al_truthy(One) of
-                true -> al_str(xa_air_v_dst_type(al_car(Dsts)));
+                true -> al_str(xa_air_v_param_type(al_car(Dsts)));
                 false -> ""
             end,
             Ng1 = case al_truthy(One) of
@@ -5399,8 +5399,8 @@ xa_air_r2u64_match_mul8(Ins) ->
         (is_list(Ds) andalso Ds =/= []) andalso
         al_pairp(al_cdr(Ds)) andalso
         al_null(al_cdr(al_cdr(Ds))) andalso
-        (al_str(xa_air_v_dst_type(al_nth(0, Ds))) =:= "i64") andalso
-        (al_str(xa_air_v_dst_type(al_nth(1, Ds))) =:= "b1") andalso
+        (al_str(xa_air_v_param_type(al_nth(0, Ds))) =:= "i64") andalso
+        (al_str(xa_air_v_param_type(al_nth(1, Ds))) =:= "b1") andalso
         (xa_list_len(As) =:= 2))) of
         true -> nil;
         false -> case ((xa_air_v_op_tag(al_nth(0, As)) =:= var) andalso (al_nth(1, As) =:= ['imm-i', 8])) of
@@ -5430,7 +5430,7 @@ xa_air_r2u64_match_i64ld(Ins) ->
         al_null(xa_air_inst_attrs(Ins)) andalso
         (is_list(Ds) andalso Ds =/= []) andalso
         al_null(al_cdr(Ds)) andalso
-        (al_str(xa_air_v_dst_type(al_car(Ds))) =:= "i64") andalso
+        (al_str(xa_air_v_param_type(al_car(Ds))) =:= "i64") andalso
         (is_list(As) andalso As =/= []) andalso
         al_pairp(al_cdr(As)) andalso
         (xa_air_v_op_tag(al_nth(0, As)) =:= 'imm-type') andalso
@@ -5534,7 +5534,7 @@ xa_air_r2u64_fast_fixw(Blk, VTag) ->
             case ((xa_air_opt_licm_opstr(xa_air_inst_op(Ins)) =:= "l.fix.word") andalso
                 (is_list(Ds) andalso Ds =/= []) andalso
                 al_null(al_cdr(Ds)) andalso
-                (al_str(xa_air_v_dst_type(al_car(Ds))) =:= "val") andalso
+                (al_str(xa_air_v_param_type(al_car(Ds))) =:= "val") andalso
                 (is_list(As) andalso As =/= []) andalso
                 al_null(al_cdr(As)) andalso
                 (xa_air_v_op_tag(al_car(As)) =:= var) andalso
@@ -5559,7 +5559,7 @@ xa_air_r2u64_cold_scan(Iv, I, N, VecV, Found) ->
                 (Op =:= "call.rt") andalso
                 (is_list(Ds) andalso Ds =/= []) andalso
                 al_null(al_cdr(Ds)) andalso
-                (al_str(xa_air_v_dst_type(al_car(Ds))) =:= "val") andalso
+                (al_str(xa_air_v_param_type(al_car(Ds))) =:= "val") andalso
                 (xa_list_len(As) =:= 3) andalso
                 (xa_air_v_op_tag(al_nth(0, As)) =:= 'imm-sym') andalso
                 (al_str(xa_air_v_op_arg1(al_nth(0, As))) =:= "rt_b_i64_vec_ref") andalso
@@ -6119,25 +6119,6 @@ xa_air_r2u64_gen_cmp_op(Rtn) ->
         end
     end.
 
-%% Replaces slot `slot` of operand list `args` with `new-op`.
-% local
-% -spec xa_air_r2u64_set_slot(any(), integer(), any(), integer(), any()) -> any().
-xa_air_r2u64_set_slot(Args, Slot, NewOp, I, Acc) ->
-    case (Args =:= nil orelse Args =:= []) of
-        true -> lists:reverse(Acc);
-        false ->
-            xa_air_r2u64_set_slot(
-                al_cdr(Args),
-                Slot,
-                NewOp,
-                al_wrap((I + 1)),
-                al_cons(case (I =:= Slot) of
-                    true -> NewOp;
-                    false -> al_car(Args)
-                end, Acc)
-            )
-    end.
-
 %% True when `opnd` is a proven `val (fix)` var or `h.const` fixnum.
 xa_air_r2u64_val_fix_p(Opnd, Valtbl, HcM) ->
     case (xa_air_v_op_tag(Opnd) =:= var) of
@@ -6454,7 +6435,7 @@ xa_air_r2u64_ex_grow_is(Iv, I, N, WM, FactM, Valtbl, HcM, Chg) ->
             end,
             case (al_truthy(One) andalso
                 (Op =:= "l.select") andalso
-                (al_str(xa_air_v_dst_type(al_car(Ds))) =:= "val") andalso
+                (al_str(xa_air_v_param_type(al_car(Ds))) =:= "val") andalso
                 al_null(xa_air_inst_facts(Ins)) andalso
                 al_null(xa_air_inst_attrs(Ins)) andalso
                 (not maps:is_key(D0, WM)) andalso
@@ -7854,7 +7835,7 @@ xa_air_r2u64_ex_prep_dms(Ks, DmM, Blocks, Rmap, InM, Valtbl, Tid, LdJmp, ColdUn)
                     Jb = al_nth(3, Dm),
                     Slot = al_nth(4, Dm),
                     Jnm = al_str(xa_air_blk_name(al_at(Blocks, Jb))),
-                    Lj1 = al_put(LdJmp, B, [Jnm, xa_air_r2u64_set_slot(al_nth(10, Dm), Slot, [var, al_nth(5, Dm)], 0, nil), al_nth(5, Dm)]),
+                    Lj1 = al_put(LdJmp, B, [Jnm, xa_air_opt_l_fmm_put(al_nth(10, Dm), Slot, [var, al_nth(5, Dm)], 0, nil), al_nth(5, Dm)]),
                     Ces = maps:get(Cb, InM, nil),
                     case ((is_list(Ces) andalso Ces =/= []) andalso al_pairp(al_cdr(Ces))) of
                         true ->
@@ -7872,7 +7853,7 @@ xa_air_r2u64_ex_prep_dms(Ks, DmM, Blocks, Rmap, InM, Valtbl, Tid, LdJmp, ColdUn)
                                     al_nth(9, Dm),
                                     al_car(Fr),
                                     Jnm,
-                                    xa_air_r2u64_set_slot(al_nth(11, Dm), Slot, [var, al_car(Fr)], 0, nil)
+                                    xa_air_opt_l_fmm_put(al_nth(11, Dm), Slot, [var, al_car(Fr)], 0, nil)
                                 ])
                             );
                         false -> xa_air_r2u64_ex_prep_dms(al_cdr(Ks), DmM, Blocks, Rmap, InM, Valtbl, Tid, Lj1, ColdUn)
@@ -7905,7 +7886,7 @@ xa_air_r2u64_ex_prep_crs(Ks, CrM, Blocks, Rmap, Valtbl, Tid, ColdUn) ->
                             al_nth(1, Cr),
                             al_car(Fr),
                             Jnm,
-                            xa_air_r2u64_set_slot(al_nth(3, Cr), al_nth(2, Cr), [var, al_car(Fr)], 0, nil)
+                            xa_air_opt_l_fmm_put(al_nth(3, Cr), al_nth(2, Cr), [var, al_car(Fr)], 0, nil)
                         ])
                     )
             end
@@ -8029,14 +8010,6 @@ xa_air_r2u64_ex_raw_ids(Ks, M, Fi, Rmap) ->
             xa_air_r2u64_ex_raw_ids(al_cdr(Ks), M, Fi, al_put(Rmap, Rn, Rn))
     end.
 
-%% Seeds `w-m` with keys `ks` mapped to tag `tg`.
-% local
-xa_air_r2u64_ex_seed_dms(Ks, Tg, WM) ->
-    case (Ks =:= nil orelse Ks =:= []) of
-        true -> WM;
-        false -> xa_air_r2u64_ex_seed_dms(al_cdr(Ks), Tg, al_put(WM, al_car(Ks), Tg))
-    end.
-
 %% Fixed-point growth loop for Exact-64-bit web `w-m`.
 % local
 % -spec xa_air_r2u64_ex_grow_fp(list(), integer(), any(), any(), any(), any(), any(), any(), integer()) -> any().
@@ -8084,7 +8057,7 @@ xa_air_r2u64_exact_unbox_fn(Fn) ->
                     Def0 = al_nth(0, Sc),
                     HcM = al_nth(1, Sc),
                     VbM = al_nth(2, Sc),
-                    W0 = xa_air_r2u64_ex_seed_dms(maps:keys(Cr0), cr, xa_air_r2u64_ex_seed_dms(maps:keys(Dm0), dm, #{})),
+                    W0 = xa_air_sroa_clo_alias_ps(maps:keys(Cr0), cr, xa_air_sroa_clo_alias_ps(maps:keys(Dm0), dm, #{})),
                     Wg = xa_air_r2u64_ex_grow_fp(Blocks, Nb, InM, InstTgts, FactM, Valtbl, HcM, W0, 8),
                     Fp = xa_air_r2u64_ex_fixpoint(
                         Blocks,
@@ -8275,7 +8248,7 @@ xa_air_r2u64_f61_pre_is(Iv, I, N, Valtbl, HotP, Fit61M, VbM, S3M, VbU, DefM, KtM
                     (Na =:= 2) andalso
                     ((al_nth(0, As) =:= ['imm-i', 7]) orelse (al_nth(1, As) =:= ['imm-i', 7])))) of
                 true -> KtM;
-                false -> xa_air_r2u64_mark_ops(As, KtM)
+                false -> xa_air_dbp_mark_ops(As, KtM)
             end,
             Vm1 = case (al_truthy(One) andalso
                 (Op =:= "l.val.bits") andalso
@@ -8305,7 +8278,7 @@ xa_air_r2u64_f61_pre_is(Iv, I, N, Valtbl, HotP, Fit61M, VbM, S3M, VbU, DefM, KtM
             end,
             IsExt = case al_truthy(One) of
                 true ->
-                    case (al_str(xa_air_v_dst_type(al_car(Ds))) =:= "i64") of
+                    case (al_str(xa_air_v_param_type(al_car(Ds))) =:= "i64") of
                         true ->
                             case ((Op =:= "l.sext") orelse (Op =:= "l.zext")) of
                                 true ->
@@ -8328,7 +8301,7 @@ xa_air_r2u64_f61_pre_is(Iv, I, N, Valtbl, HotP, Fit61M, VbM, S3M, VbU, DefM, KtM
                 _ ->
                     case al_truthy(One) of
                         true ->
-                            case (al_str(xa_air_v_dst_type(al_car(Ds))) =:= "i64") of
+                            case (al_str(xa_air_v_param_type(al_car(Ds))) =:= "i64") of
                                 true ->
                                     case ((Op =:= "l.sar") andalso (Na =:= 2) andalso (xa_air_v_op_tag(al_nth(1, As)) =:= 'imm-i')) of
                                         true -> K = xa_air_v_op_arg1(al_nth(1, As)),
@@ -8631,14 +8604,6 @@ xa_air_r2u64_f61_apply_kve(Ks, Raw0, Fix0) ->
                 al_put(al_put(Raw0, al_nth(0, It), [var, al_nth(2, It)]), al_nth(1, It), [var, al_nth(2, It)]),
                 al_put(Fix0, al_nth(0, It), true)
             )
-    end.
-
-%% Adds `(v . b)` fix-edge pairs into `fix0`.
-% local
-xa_air_r2u64_f61_add_fix(Vps, Fix0) ->
-    case (Vps =:= nil orelse Vps =:= []) of
-        true -> Fix0;
-        false -> xa_air_r2u64_f61_add_fix(al_cdr(Vps), al_put(Fix0, al_car(al_car(Vps)), true))
     end.
 
 %% True when every syntactic predecessor in `es` is already in `ex-fix` (all preds visited before join `b`).
@@ -9042,7 +9007,7 @@ xa_air_r2u64_f61_cold_is(Iv, I, N, RawM, FixM, Fit61M, LocDef, FactM, Valtbl, Re
                                 _ ->
                                     ((Op =:= "l.select") andalso
                                         (xa_list_len(As) =:= 3) andalso
-                                        (al_str(xa_air_v_dst_type(al_car(Ds))) =:= "val") andalso
+                                        (al_str(xa_air_v_param_type(al_car(Ds))) =:= "val") andalso
                                         (xa_air_v_op_tag(al_nth(1, As)) =:= var) andalso
                                         maps:is_key(xa_air_v_op_arg1(al_nth(1, As)), FixM) andalso
                                         (xa_air_v_op_tag(al_nth(2, As)) =:= var) andalso
@@ -9182,7 +9147,7 @@ xa_air_r2u64_f61_hot_is(Iv, I, N, RawM, FixM, Fit61M, SelM, Subst, FactM, Valtbl
                 false -> nil
             end,
             Dty = case al_truthy(One) of
-                true -> al_str(xa_air_v_dst_type(al_car(Ds)));
+                true -> al_str(xa_air_v_param_type(al_car(Ds)));
                 false -> ""
             end,
             Sm0 = SelM,
@@ -9594,7 +9559,7 @@ xa_air_r2u64_f61_rpo(Rpo, Blocks, Blkidx, InM, Idom, InstTgts, FactM, DefM, Fit6
                 false -> nil
             end,
             F1 = case ((not (Fxp =:= nil orelse Fxp =:= [])) andalso (al_car(Fxp) =:= B)) of
-                true -> xa_air_r2u64_f61_add_fix(al_cdr(Fxp), F0);
+                true -> xa_air_opt_sb_add_ps(al_cdr(Fxp), F0);
                 false -> F0
             end,
             Kvp = case (al_truthy(Ed) andalso (P =:= 0)) of

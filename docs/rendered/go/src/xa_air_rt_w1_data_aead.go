@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 78 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 77 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -26,7 +26,6 @@ func alEq(a, b any) (eq bool) {
 func alDiv(a, b int64) int64 { q := a / b; if a%b != 0 && (a < 0) != (b < 0) { return q - 1 }; return q } // floored
 func alMod(a, b int64) int64 { m := a % b; if m != 0 && (m < 0) != (b < 0) { return m + b }; return m } // floored
 func alWrap(x int64) int64 { return (x << 3) >> 3 } // 61-bit fixnum wrap
-func alShr(a, b int64) int64 { return a >> (uint(b) & 63) }
 func alStr(x any) string {
 	switch v := x.(type) {
 	case string:
@@ -4848,11 +4847,6 @@ func xaAirRtW1dKkRcHalves() any {
 	}
 }
 
-// Append the 4 little-endian bytes of the 32-bit word w to the reversed byte list acc.
-func xaAirRtW1dKkU32Rev(w any, acc any) any {
-	return alCons((alShr(w, 24) & 255), alCons((alShr(w, 16) & 255), alCons((alShr(w, 8) & 255), alCons((w & 255), acc))))
-}
-
 // Flatten (low high) round-constant halves into the little-endian byte list of the `rt_d_keccak_rc` table.
 func xaAirRtW1dKkRcBytes(hs any, acc any) any {
 	if (hs == nil) {
@@ -4860,7 +4854,7 @@ func xaAirRtW1dKkRcBytes(hs any, acc any) any {
 	} else {
 		return xaAirRtW1dKkRcBytes(
 			alTail(hs),
-			xaAirRtW1dKkU32Rev(nth(1, alHead(hs)), xaAirRtW1dKkU32Rev(alHead(alHead(hs)), acc)),
+			xaMachoPushU32(nth(1, alHead(hs)), xaMachoPushU32(alHead(alHead(hs)), acc)),
 		)
 	}
 }
@@ -6727,7 +6721,7 @@ func xaAirRtW1dPqI32Bytes(xs any, acc any) any {
 	} else {
 		return xaAirRtW1dPqI32Bytes(
 			alTail(xs),
-			xaAirRtW1dKkU32Rev(
+			xaMachoPushU32(
 				func() any { if (alHead(xs) < 0) { return (alHead(xs) + 4294967296) }; return alHead(xs) }(),
 				acc,
 			),

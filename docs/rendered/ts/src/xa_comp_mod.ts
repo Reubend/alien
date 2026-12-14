@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 141 fns, 0 structs | 5 effectful]
+// [Alien pure view (ts) | 134 fns, 0 structs | 5 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -90,41 +90,11 @@ export function xaTraceFreshParams(params: unknown, idx: unknown, acc: unknown):
   }
 }
 
-/** Build `((orig-param __xa_tr_pN) ...)` `let` bindings restoring user parameter names inside a traced wrapper body. */
-export function xaTraceParamBnds(params: unknown, tparams: unknown, acc: unknown): unknown {
-  if ((params === null)) {
-    return reverse(acc);
-  } else {
-    return xaTraceParamBnds(tail(params), tail(tparams), cons([head(params), head(tparams)], acc));
-  }
-}
-
-/**
- * Reuse AIR's return-arity analysis on the uninstrumented functions. A
- * dynamic tail call reserves all result slots so its caller can still bind
- * any of the values, including the nils supplied for unavailable slots.
- */
-export function xaTraceRetcntDefs(names: unknown, funs: unknown, declarations: unknown, acc: unknown): unknown {
-  if ((names === null)) {
-    return acc;
-  } else {
-    const name = head(names);
-    const fn = xaSbGetVal(name, funs);
-    const body = nth(3n, fn);
-    const externP = al_bool((body === null));
-    const params = xaParamNamesList(nth(2n, fn), null);
-    const scalarP = al_equal(xaSbGetVal(name, declarations), 1n);
-    const arity = ((al_truthy(externP) && (!al_truthy(scalarP))) ? -1n : 1n);
-    const item = [name, null, arity, 0n, body, null, null, null, (al_truthy(externP) ? externP : scalarP), params];
-    return xaTraceRetcntDefs(tail(names), funs, declarations, cons(item, acc));
-  }
-}
-
 /** Run AIR's return-arity fixed-point analysis across the module so `--trace` wrappers preserve multi-value returns. */
 export function xaTraceRetcounts(mod: unknown): unknown {
   const funs = xaCmodXcmfuns(mod);
   const declarations = xaNthSafe(5n, xaCmodCflags(mod));
-  const defs = xaTraceRetcntDefs(((funs === null) ? null : mapKeys(funs)), funs, declarations, null);
+  const defs = xaContractRetcntDefs(((funs === null) ? null : mapKeys(funs)), funs, declarations, null);
   const seed = xaAirLFnsigsToRetmapDefs(defs, new Map());
   return xaAirLRetcntFpLoop(defs, seed, al_wrap((xaListLen(defs) + 2n)));
 }
@@ -541,7 +511,7 @@ export function xaTraceRetcnt(name: unknown, params: unknown, body: unknown, mod
   } else {
     const cached = xaNthSafe(4n, xaCmodCflags(mod));
     const counts = ((cached === null) ? xaTraceRetcounts(mod) : cached);
-    return xaAirLRetcntCapacity(xaAirLInferFnRetcnt(body, xaParamNamesList(params, null), counts));
+    return xaAirLRetcntCapacity(xaAirLInferFnRetcnt(body, xaBeLeafSpTyList(params, null), counts));
   }
 }
 
@@ -556,7 +526,7 @@ export function xaTraceResultNames(n: unknown, idx: unknown, acc: unknown): unkn
 
 /** Rewrite a function body into a `--trace` wrapper that times execution and logs JSON `TRACE {...}` to stderr while preserving MV returns. */
 export function xaWrapTraceBody(fname: unknown, params: unknown, tparams: unknown, body: unknown, retcnt: unknown): unknown {
-  const pbnds = xaTraceParamBnds(params, tparams, null);
+  const pbnds = xaAirLApBinds(params, tparams, null);
   const bodyExpr = ((pbnds === null) ? ((body === null) ? null : ((tail(body) === null) ? head(body) : cons(sym("let"), cons(null, body)))) : ((body === null) ? [sym("let"), pbnds, null] : cons(sym("let"), cons(pbnds, body))));
   const efn = xaJsonEscStr(fname);
   const results = xaTraceResultNames(retcnt, 0n, null);
@@ -817,7 +787,7 @@ export function xaInitPreinternQvec(elems: unknown, slot: unknown, maxs: unknown
 
 /** Pre-intern a quoted list spine (tail first, then elements right-to-left) matching `xa-init-build-qlist-spine` exactly. */
 export function xaInitPreinternQlist(qv: unknown, slot: unknown, maxs: unknown, w: unknown, mod: unknown): unknown {
-  const sp = xaQpairSplit(qv, null);
+  const sp = xaBeA64QListSplit(qv, null);
   const revs = head(sp);
   const tail_2 = tail(sp);
   const slot1 = al_wrap((slot + 1n));
@@ -982,7 +952,7 @@ export function xaInitEmitQlistConsBuf(revs: unknown, toff: unknown, slot1: unkn
 
 /** Emit a quoted list spine into rax as pre-normalized numeric IR without `xa-cmod` or `xa-fnctx` allocations. */
 export function xaInitEmitQlistBuf(qv: unknown, slot: unknown, qenv: unknown, acc: unknown): unknown {
-  const sp = xaQpairSplit(qv, null);
+  const sp = xaBeA64QListSplit(qv, null);
   const revs = head(sp);
   const tail_2 = tail(sp);
   const toff = xaSlotOff(slot);
@@ -1110,15 +1080,6 @@ export function xaInitSplitWquos(wquos: unknown, remk: unknown, target: unknown,
   }
 }
 
-/** Build a vector of parallel quote-worker tasks from partitioned quote chunks. */
-export function xaInitMkQtasks(chunks: unknown, slot: unknown, o2p: unknown, qenv: unknown, acc: unknown): unknown {
-  if ((chunks === null)) {
-    return xaAirListToVec(reverse(acc));
-  } else {
-    return xaInitMkQtasks(tail(chunks), slot, o2p, qenv, cons([head(chunks), slot, o2p, qenv], acc));
-  }
-}
-
 /** Append packed quote chunks onto streaming assembler state `sst` in exact order without unpacking into cons cells. */
 export function xaInitMergeQchunks(resVec: unknown, idx: unknown, n: unknown, vbase: unknown, pos: unknown, gtbl: unknown, acc: unknown): unknown {
   if ((idx >= n)) {
@@ -1146,6 +1107,15 @@ export function xaInitStreamSeqQuotes(quos: unknown, slot: unknown, qenv: unknow
     const ir = reverse(cons([17n, qlbl, 0n], a1));
     const nsst = xaStreamAddFnIrNorm(ir, head(sst), vbase, nth(1n, sst), nth(2n, sst));
     return xaInitStreamSeqQuotes(tail(quos), slot, qenv, vbase, nsst);
+  }
+}
+
+/** Build a vector of parallel worker tasks from partitioned chunks and three shared context args. */
+export function xaInitMkQtasks(chunks: unknown, slot: unknown, o2p: unknown, qenv: unknown, acc: unknown): unknown {
+  if ((chunks === null)) {
+    return xaAirListToVec(reverse(acc));
+  } else {
+    return xaInitMkQtasks(tail(chunks), slot, o2p, qenv, cons([head(chunks), slot, o2p, qenv], acc));
   }
 }
 
@@ -1291,18 +1261,6 @@ export function xaInitBuildQvec0In(ctx: unknown, mod: unknown): unknown {
   return cons(ctx, xaEmit(mod, movRi(7n, 0n), movRi(6n, 0n), call("rt_b_vec")));
 }
 
-/** Iteratively split a quoted list spine into reversed elements and final tail, stopping before embedded `__xa_vec_lit`/`__xa_map_lit`. */
-export function xaQpairSplit(xs: unknown, acc: unknown): unknown {
-  if ((pairp(xs) === null)) {
-    return cons(acc, xs);
-  } else if ((symbolp(head(xs)) &&
-    (al_equal(al_str(head(xs)), "__xa_vec_lit") || al_equal(al_str(head(xs)), "__xa_map_lit")))) {
-    return cons(acc, xs);
-  } else {
-    return xaQpairSplit(tail(xs), cons(head(xs), acc));
-  }
-}
-
 /** Build a quoted list spine right-to-left from reversed elements using `rt_b_cons` against a spilled tail slot. */
 export function xaInitQlistConsLoop(revs: unknown, stail: unknown, ctx: unknown, mod: unknown): unknown {
   if ((revs === null)) {
@@ -1325,7 +1283,7 @@ export function xaInitQlistConsLoop(revs: unknown, stail: unknown, ctx: unknown,
 
 /** Emit iterative startup code constructing a quoted proper or dotted list without deep recursion. */
 export function xaInitBuildQlistSpine(qv: unknown, ctx: unknown, mod: unknown): unknown {
-  const sp = xaQpairSplit(qv, null);
+  const sp = xaBeA64QListSplit(qv, null);
   const revs = head(sp);
   const tail_2 = tail(sp);
   const saved = xaFnctxXfcslot(ctx);
@@ -1492,15 +1450,6 @@ export function xaEmitDataFnclos(names: unknown, mod: unknown, acc: unknown): un
   }
 }
 
-/** Convert a list of exported function names into an AVL string set for O(log n) filtering. */
-export function xaBuildNameSet(names: unknown, tbl: unknown): unknown {
-  if ((names === null)) {
-    return tbl;
-  } else {
-    return xaBuildNameSet(tail(names), xaSbPut(head(names), true, tbl));
-  }
-}
-
 /** Filter the module's function order down to names present in the explicit `(export ...)` set. */
 export function xaFilterExportNames(names: unknown, eset: unknown, acc: unknown): unknown {
   if ((names === null)) {
@@ -1524,25 +1473,15 @@ export function xaExportNamesFor(mod: unknown): unknown {
   const exps = xaCmodXcmexports(mod);
   const names = (
     (al_bool((exps === null)) === null)
-      ? xaFilterExportNames(xaCmodXcmfunord(mod), xaBuildNameSet(exps, null), null)
+      ? xaFilterExportNames(xaCmodXcmfunord(mod), xaAirLRccNameSet(exps, null), null)
       : xaShakeCollectPub(xaCmodXcmfunord(mod), xaCmodXcmlocals(mod), null)
   );
   const tgx = xaTgxMarked(mod);
   if ((tgx === null)) {
     return names;
   } else {
-    return xaTgxDropNames(names, xaTgxUnion(tgx, null), null);
+    return xaTgxDropNames(names, xaStrListToAvl(tgx, null), null);
   }
-}
-
-/** True when exported function `nm` declares a unique (`!`) parameter in the module's uniqueness table `utbl`. */
-export function xaExportUniqP(nm: unknown, utbl: unknown): unknown {
-  const uhit = xaUqUtblGet(nm, utbl);
-  return (
-    (!(uhit === null))
-      ? ((!(tail(uhit) === null)) ? xaUqAnyNonnullP(head(tail(uhit))) : null)
-      : null
-  );
 }
 
 /**
@@ -1555,7 +1494,7 @@ export function xaHostExportFilter(names: unknown, utbl: unknown, acc: unknown):
     return reverse(acc);
   } else {
     const nm = head(names);
-    if (((xaModLastSlash(nm, 0n, -1n) >= 0n) && al_truthy(xaExportUniqP(nm, utbl)))) {
+    if (((xaModLastSlash(nm, 0n, -1n) >= 0n) && al_truthy(xaUqFnHasUparamP(nm, utbl)))) {
       return xaHostExportFilter(tail(names), utbl, acc);
     } else {
       return xaHostExportFilter(tail(names), utbl, cons(nm, acc));
@@ -1779,15 +1718,6 @@ export function xaAirPoolQwordsFind(words: unknown, bucket: unknown): unknown {
   }
 }
 
-/** Move one already-validated literal run onto the reversed output. */
-export function xaAirPoolQwordsCopy(xs: unknown, end: unknown, acc: unknown): unknown {
-  if (al_eq(xs, end)) {
-    return acc;
-  } else {
-    return xaAirPoolQwordsCopy(tail(xs), end, cons(head(xs), acc));
-  }
-}
-
 /**
  * Pool large backend-generated numeric constants, leaving addresses, strings, boxed data and mutable globals alone.
  * Both native backends emit an align8/xb*_dr_ label/qword run for an address of an immutable raw data literal.
@@ -1814,12 +1744,12 @@ export function xaAirPoolRawDataLoop(xs: unknown, table: unknown, aliases: unkno
         const bucket = (table.get(key) ?? null);
         const canon = xaAirPoolQwordsFind(words, bucket);
         if ((canon === null)) {
-          return xaAirPoolRawDataLoop(rest, mapPut(table, key, cons(cons(words, nm), bucket)), aliases, xaAirPoolQwordsCopy(body, rest, acc1));
+          return xaAirPoolRawDataLoop(rest, mapPut(table, key, cons(cons(words, nm), bucket)), aliases, xaX64CompactTcPrefix(body, rest, acc1));
         } else {
           return xaAirPoolRawDataLoop(rest, table, mapPut(aliases, canon, cons(lab, (aliases.get(canon) ?? null))), cons(f, acc));
         }
       } else {
-        return xaAirPoolRawDataLoop(rest, table, aliases, xaAirPoolQwordsCopy(body, rest, acc1));
+        return xaAirPoolRawDataLoop(rest, table, aliases, xaX64CompactTcPrefix(body, rest, acc1));
       }
     } else {
       return xaAirPoolRawDataLoop(tail(xs), table, aliases, cons(f, acc));
@@ -2129,15 +2059,6 @@ export function xaPeepholeForMod(insts: unknown, mod: unknown): unknown {
     return xaPeepholeO2(insts);
   } else {
     return xaPeephole(insts);
-  }
-}
-
-/** Split a list into its first `k` elements and remaining tail for parallel chunk partitioning. */
-export function xaTakeDrop(xs: unknown, k: unknown, acc: unknown): unknown {
-  if (((k <= 0n) || (xs === null))) {
-    return cons(reverse(acc), xs);
-  } else {
-    return xaTakeDrop(tail(xs), (k - 1n), cons(head(xs), acc));
   }
 }
 

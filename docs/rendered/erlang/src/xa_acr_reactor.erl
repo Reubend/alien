@@ -1,26 +1,10 @@
-% [Alien pure view (erlang) | 36 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 34 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_acr_reactor_concat/1, xa_acr_reactor_data_ir/0, xa_acr_reactor_data_labels/0, xa_acr_uring_data_ir/0, xa_acr_uring_data_labels/0, xa_acr_uring_split_data/1, xa_acr_reactor_reloc_targets/0, xa_acr_reactor_x64_asm_ir/0, xa_acr_reactor_a64_asm_ir/0, xa_acr_android_blocked_stub_p/1, xa_acr_reactor_x64_asm_ir_android/0, xa_acr_reactor_a64_asm_ir_android/0, xa_acr_reactor_asm_roots/1, xa_acr_reactor_apple_expected_sigs/0, xa_acr_reactor_apple_forms_for/1, xa_acr_reactor_apple_sigs_for/1, xa_acr_reactor_forms/0, xa_acr_reactor_expected_sigs/0, xa_acr_reactor_bclo_fn_lbls/1, xa_acr_reactor_manifest_for/1]).
-
-%% Tail-recursively reverse-prepend elements of rxs onto acc.
-% local
-xa_acr_reactor_rev_prepend(Rxs, Acc) ->
-    case (Rxs =:= nil orelse Rxs =:= []) of
-        true -> Acc;
-        false -> xa_acr_reactor_rev_prepend(al_cdr(Rxs), al_cons(al_car(Rxs), Acc))
-    end.
-
-%% Tail-recursively fold a list of form groups into a single reversed accumulator.
-% local
-xa_acr_reactor_concat_rev(Groups, Acc) ->
-    case (Groups =:= nil orelse Groups =:= []) of
-        true -> Acc;
-        false -> xa_acr_reactor_concat_rev(al_cdr(Groups), xa_acr_reactor_rev_prepend(al_car(Groups), Acc))
-    end.
+-export([xa_acr_reactor_concat/1, xa_acr_reactor_data_ir/0, xa_acr_reactor_data_labels/0, xa_acr_uring_data_ir/0, xa_acr_uring_data_labels/0, xa_acr_uring_split_data/1, xa_acr_reactor_reloc_targets/0, xa_acr_reactor_x64_asm_ir/0, xa_acr_reactor_a64_asm_ir/0, xa_acr_android_blocked_stub_p/1, xa_acr_reactor_x64_asm_ir_android/0, xa_acr_a64_drop_to_ret/1, xa_acr_reactor_a64_asm_ir_android/0, xa_acr_reactor_asm_roots/1, xa_acr_reactor_apple_expected_sigs/0, xa_acr_reactor_apple_forms_for/1, xa_acr_reactor_apple_sigs_for/1, xa_acr_reactor_forms/0, xa_acr_reactor_expected_sigs/0, xa_acr_reactor_bclo_fn_lbls/1, xa_acr_reactor_manifest_for/1]).
 
 %% Flatten a list of Alien-S v2 form groups preserving declaration order.
 xa_acr_reactor_concat(Groups) ->
-    lists:reverse(xa_acr_reactor_concat_rev(Groups, nil)).
+    lists:reverse(xa_air_rt_w2p_concat_rev(Groups, nil)).
 
 %% Append n cache lines (n * 8 zero quads) onto reversed static .data accumulator acc.
 % local
@@ -443,7 +427,6 @@ xa_acr_reactor_x64_asm_ir_android() ->
     xa_acr_x64_android_stub_loop(xa_acr_reactor_x64_asm_ir(), nil).
 
 %% Drop AArch64 ASM IR up to and including the next (ret).
-% local
 xa_acr_a64_drop_to_ret(Ir) ->
     case (Ir =:= nil orelse Ir =:= []) of
         true -> nil;

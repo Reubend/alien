@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 73 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 72 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -2239,7 +2239,7 @@ func xaGtypTailLambdaP(stk any) any {
 	} else {
 		e := alHead(stk)
 		rem := alTail(stk)
-		if (pairp(e) && symbolp(alHead(e)) && alTruthy(xaProperListP(e))) {
+		if (pairp(e) && symbolp(alHead(e)) && alTruthy(xaAsmProperListP(e))) {
 			hn := alStr(alHead(e))
 			args := alTail(e)
 			if alEqual(hn, "lambda") {
@@ -2256,7 +2256,7 @@ func xaGtypTailLambdaP(stk any) any {
 						return nil
 					}
 				}()
-				return xaGtypTailLambdaP(func() any { if pairp(body) { return alCons(xaGtypLastElt(body), rem) }; return rem }())
+				return xaGtypTailLambdaP(func() any { if pairp(body) { return alCons(xaWordZivLast(body), rem) }; return rem }())
 			} else if (alEqual(hn, "cond") || alEqual(hn, "case")) {
 				return xaGtypTailLambdaP(
 					xaGtypPushClauseTails(
@@ -2267,7 +2267,7 @@ func xaGtypTailLambdaP(stk any) any {
 			} else if alEqual(hn, "or") {
 				return xaGtypTailLambdaP(xaRevPrepend(args, rem))
 			} else if alEqual(hn, "and") {
-				return xaGtypTailLambdaP(func() any { if pairp(args) { return alCons(xaGtypLastElt(args), rem) }; return rem }())
+				return xaGtypTailLambdaP(func() any { if pairp(args) { return alCons(xaWordZivLast(args), rem) }; return rem }())
 			} else {
 				return xaGtypTailLambdaP(rem)
 			}
@@ -2277,21 +2277,12 @@ func xaGtypTailLambdaP(stk any) any {
 	}
 }
 
-// Returns the last element of a non-empty proper list.
-func xaGtypLastElt(xs any) any {
-	if (alTail(xs) == nil) {
-		return alHead(xs)
-	} else {
-		return xaGtypLastElt(alTail(xs))
-	}
-}
-
 // Pushes the final body expression of every well-formed `cond`/`case` clause onto worklist `rem`.
 func xaGtypPushClauseTails(cls any, rem any) any {
 	if (pairp(cls) == nil) {
 		return rem
-	} else if (pairp(alHead(cls)) && alTruthy(xaProperListP(alHead(cls))) && pairp(alTail(alHead(cls)))) {
-		return xaGtypPushClauseTails(alTail(cls), alCons(xaGtypLastElt(alTail(alHead(cls))), rem))
+	} else if (pairp(alHead(cls)) && alTruthy(xaAsmProperListP(alHead(cls))) && pairp(alTail(alHead(cls)))) {
+		return xaGtypPushClauseTails(alTail(cls), alCons(xaWordZivLast(alTail(alHead(cls))), rem))
 	} else {
 		return xaGtypPushClauseTails(alTail(cls), rem)
 	}

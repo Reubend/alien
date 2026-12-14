@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 88 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 85 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 def al_truthy(x): return x is not None and x is not False  # only nil is false (0, "", [] are true)
@@ -18,18 +18,10 @@ def al_equal(a, b):  # equal: structural (bool != int, int != float, NaN != NaN,
     if hasattr(a, "__dataclass_fields__"): return True if all(al_equal(getattr(a, f), getattr(b, f)) is True for f in a.__dataclass_fields__) else None
     return True if (a is b or a == b) else None
 
-# Pack a list of byte integers into a raw byte string.
-# local
-def xa_r4x_bytes(bs, acc):
-    if (bs is None):
-        return bytes_concat(reverse(acc))
-    else:
-        return xa_r4x_bytes(tail(bs), cons(bytes_byte(head(bs)), acc))
-
 # Emit raw x86-64 machine-code bytes onto an `xa-asm` accumulator.
 # local
 def xa_r4x_raw(acc, bs):
-    return xa_asm(acc, ascii(xa_r4x_bytes(bs, None)))
+    return xa_asm(acc, ascii(xa_md_bytes_loop(bs, None)))
 
 # Store a list of 32-bit words to `[rsp + off]` using scratch GPR `tmp`.
 # local
@@ -44,40 +36,25 @@ def xa_r4x_st32s(acc, tmp, off, ws):
 def xa_r4x_ld128(acc, xmm, tmp, off, ws):
     return xa_asm(xa_r4x_st32s(acc, tmp, off, ws), movdqu_xm(xmm, 4, off))
 
-# Compute optional REX prefix (0 if unneeded) for (reg, rm).
-# local
-def xa_r4x_rex(reg, rm):
-    r = (4 if (reg >= 8) else 0)
-    b = (1 if (rm >= 8) else 0)
-    if (al_num_eq(r, 0) and al_num_eq(b, 0)):
-        return 0
-    else:
-        return (64 + r + b)
-
-# Compute reg-reg ModRM byte.
-# local
-def xa_r4x_mrm(reg, rm):
-    return (192 + ((reg % 8) * 8) + (rm % 8))
-
 # Emit legacy `66 [REX] 0F opc dst, src`.
 # local
 def xa_r4x_sse2(acc, opc, dst, src):
-    rex = xa_r4x_rex(dst, src)
-    m = xa_r4x_mrm(dst, src)
+    rex = xa_md_rex(dst, src)
+    m = xa_md_modrm(dst, src)
     return xa_r4x_raw(acc, ([102, 15, opc, m] if al_num_eq(rex, 0) else [102, rex, 15, opc, m]))
 
 # Emit legacy `66 [REX] 0F 38 opc dst, src` (e.g. pshufb = 0).
 # local
 def xa_r4x_sse38(acc, opc, dst, src):
-    rex = xa_r4x_rex(dst, src)
-    m = xa_r4x_mrm(dst, src)
+    rex = xa_md_rex(dst, src)
+    m = xa_md_modrm(dst, src)
     return xa_r4x_raw(acc, ([102, 15, 56, opc, m] if al_num_eq(rex, 0) else [102, rex, 15, 56, opc, m]))
 
 # Emit legacy `66 [REX.B] 0F opc /ext dst, imm8`.
 # local
 def xa_r4x_sse_imm(acc, opc, ext, dst, imm):
-    rex = xa_r4x_rex(0, dst)
-    m = xa_r4x_mrm(ext, dst)
+    rex = xa_md_rex(0, dst)
+    m = xa_md_modrm(ext, dst)
     return xa_r4x_raw(acc, ([102, 15, opc, m, imm] if al_num_eq(rex, 0) else [102, rex, 15, opc, m, imm]))
 
 # Emit 3-byte VEX reg-reg instruction (`pp=66` by default; `imm < 0` omits imm8).
@@ -87,7 +64,7 @@ def xa_r4x_vex(acc, mmmmm, w, l, vvvv, opc, reg, rm, imm):
     b_inv = (0 if (rm >= 8) else 32)
     b1 = (r_inv + 64 + b_inv + mmmmm)
     b2 = ((w * 128) + ((15 - vvvv) * 8) + (l * 4) + 1)
-    m = xa_r4x_mrm(reg, rm)
+    m = xa_md_modrm(reg, rm)
     return xa_r4x_raw(acc, ([196, b1, b2, opc, m] if (imm < 0) else [196, b1, b2, opc, m, imm]))
 
 # Emit 3-byte VEX `vmovdqu` load/store for XMM (`L=0, pp=F3(2)`) at `[base + disp8]` (base != rsp/r12).
@@ -128,7 +105,7 @@ def xa_r4x_vmovq_xr(acc, xmm, r64):
 # Emit legacy `movq [base], xmm` (`66 [REX] 0F D6`, base != rsp/rbp/r12/r13).
 # local
 def xa_r4x_movq_mx(acc, base, xmm):
-    rex = xa_r4x_rex(xmm, base)
+    rex = xa_md_rex(xmm, base)
     m = (((xmm % 8) * 8) + (base % 8))
     return xa_r4x_raw(acc, ([102, 15, 214, m] if al_num_eq(rex, 0) else [102, rex, 15, 214, m]))
 
@@ -1014,8 +991,8 @@ def xa_x64_r4_media_leaf_ir(fname):
 # Emit legacy `pclmulqdq dst, src, imm8` (`66 [REX] 0F 3A 44 ModRM imm8`).
 # local
 def xa_crcx_pclmul(acc, dst, src, imm):
-    rex = xa_r4x_rex(dst, src)
-    m = xa_r4x_mrm(dst, src)
+    rex = xa_md_rex(dst, src)
+    m = xa_md_modrm(dst, src)
     return xa_r4x_raw(acc, ([102, 15, 58, 68, m, imm] if al_num_eq(rex, 0) else [102, rex, 15, 58, 68, m, imm]))
 
 # Emit 3-byte VEX `vpclmulqdq dst, src1, src2, imm8` (`l = 0` for XMM, `l = 1` for YMM).

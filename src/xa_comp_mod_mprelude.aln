@@ -43,7 +43,7 @@
   (if (null (pairp forms))
     rmap
     (let* ((f (car forms))
-           (fn (if (and (pairp f) (xa-proper-list-p f) (symbolp (car f)) (>= (xa-list-len f) 4))
+           (fn (if (and (pairp f) (xa-asm-proper-list-p f) (symbolp (car f)) (>= (xa-list-len f) 4))
                  (xa-def-hdr-name (nth 1 f))
                  nil)))
       (if (not (null fn))
@@ -245,11 +245,7 @@
 
 ;; Prepend a proper list prefix onto an arbitrary (possibly dotted) tail.
 (def xa-xao-append-dotted (xs tl)
-  (xa-xao-rev-dotted (reverse xs) tl))
-
-;; Tail-recursive helper reversing a prefix onto a possibly improper tail.
-(def xa-xao-rev-dotted (rxs acc)
-  (if (null rxs) acc (xa-xao-rev-dotted (cdr rxs) (cons (car rxs) acc))))
+  (xa-obj-wasm-bs (reverse xs) tl))
 
 ;; Alpha-rename a sequence of expressions under a unit's mangling map and lexical scope.
 (def xa-xao-arw-exprs (exprs rmap lex acc)
@@ -319,7 +315,7 @@
   (if (null (pairp forms))
     rmap
     (let* ((f (car forms))
-           (fn (if (and (pairp f) (xa-proper-list-p f) (symbolp (car f)) (>= (xa-list-len f) 4))
+           (fn (if (and (pairp f) (xa-asm-proper-list-p f) (symbolp (car f)) (>= (xa-list-len f) 4))
                  (xa-def-hdr-name (nth 1 f))
                  nil)))
       (if (not (null fn))
@@ -353,7 +349,7 @@
   (if (null forms)
     (list (reverse priv-macs) (reverse exp-macs) (reverse other-forms))
     (let ((f (car forms)))
-      (if (and (xa-umac-form-is-defmacro-p f) (xa-proper-list-p f) (>= (xa-list-len f) 4) (symbolp (nth 1 f)))
+      (if (and (xa-umac-form-is-defmacro-p f) (xa-asm-proper-list-p f) (>= (xa-list-len f) 4) (symbolp (nth 1 f)))
         (if (xa-xao-mac-exported-p f mod-exps)
           (xa-xao-split-unit-macs (cdr forms) mod-exps priv-macs (cons f exp-macs) other-forms)
           (xa-xao-split-unit-macs (cdr forms) mod-exps (cons f priv-macs) exp-macs other-forms))
@@ -439,7 +435,7 @@
   (if (null forms)
     (list hmap tmap (cons priv-raw pub-raw))
     (let ((f (car forms)))
-      (if (and (pairp f) (xa-proper-list-p f) (symbolp (car f)) (pairp (cdr f)))
+      (if (and (pairp f) (xa-asm-proper-list-p f) (symbolp (car f)) (pairp (cdr f)))
         (let ((hn (string-downcase (str (car f)))))
           (cond
             ((and (or (equal hn "def") (equal hn "defun") (equal hn "def-") (equal hn "defun-local"))
@@ -500,7 +496,7 @@
     (cons mset macs-acc)
     (let ((f (car forms)))
       (if (xa-umac-form-is-defmacro-p f)
-        (if (or (null (xa-proper-list-p f)) (< (xa-list-len f) 4) (null (symbolp (nth 1 f))))
+        (if (or (null (xa-asm-proper-list-p f)) (< (xa-list-len f) 4) (null (symbolp (nth 1 f))))
           (error "Malformed defmacro: expected (defmacro name (params...) body...)")
           (let* ((mnm (string-downcase (str (nth 1 f))))
                  (body (cdr (cdr (cdr f)))))
@@ -584,7 +580,7 @@
   (if (null forms)
     (reverse acc)
     (let ((f (car forms)))
-      (if (and (xa-umac-form-is-defmacro-p f) (xa-proper-list-p f) (>= (xa-list-len f) 4) (symbolp (nth 1 f))
+      (if (and (xa-umac-form-is-defmacro-p f) (xa-asm-proper-list-p f) (>= (xa-list-len f) 4) (symbolp (nth 1 f))
                (null (xa-xao-mac-exported-p f mod-exps)))
         (xa-xao-collect-unit-priv-macs (cdr forms) uid mod-exps rmap (cons (cons uid (xa-xao-arw-mac-form f rmap)) acc))
         (xa-xao-collect-unit-priv-macs (cdr forms) uid mod-exps rmap acc)))))
@@ -729,7 +725,7 @@
                    (sib-forms (if (null sib-h)
                                 nil
                                 (let ((pal (cdr (xa-xao-collect-pub-aliases sib-h pub-raw nil nil))))
-                                  (xa-append-fast (xa-xao-strip-tags sib-h nil) (xa-xao-strip-alias-defs pal nil)))))
+                                  (xa-append-fast (xa-air-opt-par-strip-idx sib-h nil) (xa-xao-strip-alias-defs pal nil)))))
                    (um (xa-xao-expand-priv-mod-macs-with um0 mod-exps sib-forms))
                    (priv-rmap1 (if (eq um um0) priv-rmap0 (xa-xao-collect-priv-rmap um uid nil))))
               (xa-xao-pass1b-wave (cdr uinfos) pub-rmap0 hmap tmap pub-raw pending force pend-acc t
@@ -892,7 +888,7 @@
     (let* ((mf (cdr (car tmacs)))
            (body (cdr (cdr (cdr mf))))
            (mlex (xa-umac-bind-ps-avl (nth 2 mf) nil))
-           (bsyms (xa-umac-scan-eval-syms (xa-umac-push-lex-list body mlex nil) nil))
+           (bsyms (xa-umac-scan-eval-syms (xa-ffi-push-env-exprs body mlex nil) nil))
            (all-s (xa-umac-all-syms-loop (list body) nil))
            (acc0 (xa-umac-tag-val-syms bsyms acc))
            (acc1 (xa-xao-filter-tagged-data-syms all-s hmap acc0))
@@ -913,7 +909,7 @@
       ((or (equal hhd "def") (equal hhd "defun") (equal hhd "def-") (equal hhd "defun-local"))
        (let* ((sig (xa-split-defun-sig (cdr (cdr (cdr hf)))))
               (hlex (xa-umac-bind-ps-avl (nth 2 hf) nil))
-              (ts1 (xa-umac-param-type-syms (nth 2 hf) nil))
+              (ts1 (xa-umac-struct-field-type-syms (nth 2 hf) nil))
               (ts2 (if (car sig) (xa-umac-ret-type-syms (nth 1 sig) ts1) ts1))
               (rstk0 (xa-umac-param-ref-evals (nth 2 hf) hlex nil))
               (rstk (if (car sig) (xa-umac-ret-ref-evals (nth 1 sig) hlex rstk0) rstk0))
@@ -1014,7 +1010,7 @@
                                (is-def (or (equal hhd "def") (equal hhd "defun") (equal hhd "def-") (equal hhd "defun-local")))
                                (hbody (if (and is-def (null already)) (nth 4 (xa-split-defun-sig (cdr (cdr (cdr hf))))) nil))
                                (hlex (if (and is-def (null already)) (xa-umac-bind-ps-avl (nth 2 hf) nil) nil))
-                               (hsyms0 (if already nil (xa-umac-tag-val-syms (xa-umac-scan-eval-syms (xa-umac-push-lex-list hbody hlex nil) nil) nil)))
+                               (hsyms0 (if already nil (xa-umac-tag-val-syms (xa-umac-scan-eval-syms (xa-ffi-push-env-exprs hbody hlex nil) nil) nil)))
                                (hsyms (if already nil (xa-rev-prepend (xa-xao-tagged-extra-syms hf hmap) hsyms0))))
                           (xa-xao-reach-all-ext (xa-rev-prepend hsyms rem) hmap tmap mmap vseen1 tseen mseen facc1 ext rmap))))))))))))))
 
@@ -1043,19 +1039,13 @@
         (xa-xao-pick-top-calls (cdr forms) mgset (cons f acc))
         (xa-xao-pick-top-calls (cdr forms) mgset acc)))))
 
-;; Strip leading unit-id tags from `(uid . form)` pairs.
-(def xa-xao-strip-tags (tforms acc)
-  (if (null tforms)
-    (reverse acc)
-    (xa-xao-strip-tags (cdr tforms) (cons (cdr (car tforms)) acc))))
-
 ;; Validate and collect exported `defmacro` forms produced by expanding macro-generating calls in a unit.
 (def xa-xao-pick-gen-macs (forms uid mod-exps rmap mset acc)
   (if (null forms)
     (cons mset acc)
     (let ((f (car forms)))
       (if (xa-umac-form-is-defmacro-p f)
-        (if (or (null (xa-proper-list-p f)) (< (xa-list-len f) 4) (null (symbolp (nth 1 f))))
+        (if (or (null (xa-asm-proper-list-p f)) (< (xa-list-len f) 4) (null (symbolp (nth 1 f))))
           (error "Malformed defmacro: expected (defmacro name (params...) body...)")
           (let* ((mnm (string-downcase (str (nth 1 f))))
                  (body (cdr (cdr (cdr f)))))
@@ -1306,7 +1296,7 @@
           (let* ((alr (xa-xao-collect-mg-aliases tmacs0 mgset priv-raw pub-raw))
                  (al-todo (car alr))
                  (mg-aliases (cdr alr))
-                 (base-forms (xa-append-fast (xa-xao-strip-tags helpers0 nil) (xa-xao-strip-tags tmacs0 nil)))
+                 (base-forms (xa-append-fast (xa-air-opt-par-strip-idx helpers0 nil) (xa-air-opt-par-strip-idx tmacs0 nil)))
                  (mset0 (xa-xao-mac-names-set tmacs0 nil))
                  (extra-tmacs (xa-xao-harvest-macgen-units uinfos mgset base-forms mset0 rmaps mset0 nil))
                  (tmacs1 (if (null extra-tmacs) tmacs0 (xa-append-fast tmacs0 (reverse extra-tmacs))))
@@ -1391,7 +1381,7 @@
   (if (null forms)
     acc
     (let ((f (car forms)))
-      (if (and (pairp f) (xa-proper-list-p f) (symbolp (car f)) (pairp (cdr f)))
+      (if (and (pairp f) (xa-asm-proper-list-p f) (symbolp (car f)) (pairp (cdr f)))
         (let ((hn (string-downcase (str (car f)))))
           (cond
             ((and (or (equal hn "def") (equal hn "defun") (equal hn "def-") (equal hn "defun-local"))
@@ -1431,7 +1421,7 @@
   (if (null pitems)
     (reverse acc)
     (let ((it (car pitems)))
-      (if (and (pairp it) (xa-proper-list-p it) (symbolp (car it)))
+      (if (and (pairp it) (xa-asm-proper-list-p it) (symbolp (car it)))
         (let ((tag (string-downcase (str (car it)))))
           (cond
             ((and (equal tag "xao-pre-item") (equal (xa-list-len it) 3))
@@ -2029,14 +2019,6 @@
           (xa-air-ptw-mask-fns (cdr fns) (cons mfn acc) (put origs (xa-air-fn-name fn) fn)))
         (xa-air-ptw-mask-fns (cdr fns) (cons fn acc) origs)))))
 
-;; Restore the original untouched function records for every function masked by `xa-air-ptw-mask-fns`.
-(def- xa-air-ptw-unmask-fns (fns origs acc)
-  (if (null fns)
-    (reverse acc)
-    (let* ((fn (car fns))
-           (orig (get origs (xa-air-fn-name fn))))
-      (xa-air-ptw-unmask-fns (cdr fns) origs (cons (if (null orig) fn orig) acc)))))
-
 ;; Guarded entry to `xa-air-ptw-mod-pass` that keeps non-legacy ABI (`raw-f64-v2`/`raw-mv`), W13-C `wproof-body`
 ;; twins, and TC-free/instrumented functions untouched so synthesized `ptw_go` tailcalls never violate ABI or wproof rules.
 (def xa-air-ptw-mod-pass-safe (fns mod-data)
@@ -2044,7 +2026,7 @@
          (origs (cdr mr)))
     (if (fx= (map-len origs) 0)
       (xa-air-ptw-mod-pass fns mod-data)
-      (xa-air-ptw-unmask-fns (xa-air-ptw-mod-pass (car mr) mod-data) origs nil))))
+      (xa-air-wproof-merge-final (xa-air-ptw-mod-pass (car mr) mod-data) origs nil))))
 
 ;; Run fused AIR-H opt -> H-to-L -> AIR-L opt across functions with configurable LPT parallel thresholds.
 (def xa-air-opt-hl-fns-opts (fns0 data-kinds0 mod-data (min-n i64) (min-w i64))
@@ -2576,22 +2558,18 @@
 ;;; Wave 13 scaffolding selftest (`--call xa-w13-scaffold-selftest`, run by tests/compiler/w13_x64_edge_table_test.aln)
 ;;; ============================================================================
 
-;; Push every element of `xs` onto `stk` without reversing (order-independent reachability walk).
-(def- xa-air-shake-push-all (xs stk)
-  (if (pairp xs) (xa-air-shake-push-all (cdr xs) (cons (car xs) stk)) stk))
-
 ;; Push `case` clause bodies onto `stk`, skipping datum keys.
 (def- xa-air-shake-push-case (cls stk)
   (if (pairp cls)
     (let ((cl (car cls)))
-      (xa-air-shake-push-case (cdr cls) (if (pairp cl) (xa-air-shake-push-all (cdr cl) stk) stk)))
+      (xa-air-shake-push-case (cdr cls) (if (pairp cl) (xa-air-l-rcc-push-all (cdr cl) stk) stk)))
     stk))
 
 ;; Push `cond` clause forms onto `stk`.
 (def- xa-air-shake-push-cond (cls stk)
   (if (pairp cls)
     (let ((cl (car cls)))
-      (xa-air-shake-push-cond (cdr cls) (if (pairp cl) (xa-air-shake-push-all cl stk) stk)))
+      (xa-air-shake-push-cond (cdr cls) (if (pairp cl) (xa-air-l-rcc-push-all cl stk) stk)))
     stk))
 
 ;; Push `let`/`let*` binding RHSs onto `stk` matching `xa-push-mc-rhss`.
@@ -2620,7 +2598,7 @@
         (t
          (let ((hd (car expr)) (args (cdr expr)))
            (cond
-             ((not (symbolp hd)) (xa-air-shake-scan-u (xa-air-shake-push-all expr rem) work funs vis seen stop-at))
+             ((not (symbolp hd)) (xa-air-shake-scan-u (xa-air-l-rcc-push-all expr rem) work funs vis seen stop-at))
              ((or (eq hd 'quote) (eq hd '__xa_vec_lit)) (xa-air-shake-scan-u rem work funs vis seen stop-at))
              ((and (eq hd '__xa_ffi_cb) (pairp args) (stringp (car args)))
               (let ((nm (car args)))
@@ -2632,14 +2610,14 @@
              ((eq hd 'case)
               (xa-air-shake-scan-u (cons (car args) (xa-air-shake-push-case (cdr args) rem)) work funs vis seen stop-at))
              ((or (eq hd 'let) (eq hd 'let*))
-              (xa-air-shake-scan-u (xa-air-shake-push-all (cdr args) (xa-air-shake-push-let-rhss (car args) rem))
+              (xa-air-shake-scan-u (xa-air-l-rcc-push-all (cdr args) (xa-air-shake-push-let-rhss (car args) rem))
                 work funs vis seen stop-at))
-             ((eq hd 'mv-let) (xa-air-shake-scan-u (xa-air-shake-push-all (cdr args) rem) work funs vis seen stop-at))
+             ((eq hd 'mv-let) (xa-air-shake-scan-u (xa-air-l-rcc-push-all (cdr args) rem) work funs vis seen stop-at))
              ((eq hd 'lambda)
-              (xa-air-shake-scan-u (xa-air-shake-push-all (nth 4 (xa-parse-lambda-hdr args)) rem) work funs vis seen stop-at))
+              (xa-air-shake-scan-u (xa-air-l-rcc-push-all (nth 4 (xa-parse-lambda-hdr args)) rem) work funs vis seen stop-at))
              ((eq hd 'cond) (xa-air-shake-scan-u (xa-air-shake-push-cond args rem) work funs vis seen stop-at))
              (t
-              (let ((s1 (xa-air-shake-push-all args rem)))
+              (let ((s1 (xa-air-l-rcc-push-all args rem)))
                 (if (or (null hd) (has seen hd))
                   (xa-air-shake-scan-u s1 work funs vis seen stop-at)
                   (let* ((nm (symbol-to-string hd))

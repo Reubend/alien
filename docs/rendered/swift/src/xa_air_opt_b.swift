@@ -2115,7 +2115,7 @@ func xaAirOptLDpInsts(_ insts: [Any], _ i: Int64, _ n: Int64, _ st: Any?, _ gsub
         let dsts = xaAirInstDsts(ins)
         let one = (pairp(dsts) && dsts.1 == nil)
         let d0 = (one != nil ? xaAirVDstName(dsts.0) : nil)
-        let dty0 = (one != nil ? xaAirVDstType(dsts.0) : "")
+        let dty0 = (one != nil ? xaAirVParamType(dsts.0) : "")
         let dty = (stringp(dty0) ? dty0 : String(dty0))
         let op0 = xaAirInstOp(ins)
         let op = (stringp(op0) ? op0 : String(op0))
@@ -3429,7 +3429,7 @@ private func xaAirLvFsScanBody(_ insts: [Any], _ i: Int64, _ n: Int64, _ ivBits:
             return nil
         } else {
             let dn = xaAirVDstName(ds.0)
-            let dt = String(xaAirVDstType(ds.0))
+            let dt = String(xaAirVParamType(ds.0))
             if i == (n - 1) {
                 if (op == "l.fcmp" && nlds >= 1 && xaListLen(`as`) == 3 && xaAirVOpTag(nth(0, `as`)) == "imm-sym") {
                     let pr = String(xaAirVOpArg1(nth(0, `as`)))
@@ -4277,7 +4277,7 @@ func xaAirOptLCbrCandidate(_ blk: Any?) -> Any? {
                     if (String(xaAirInstOp(i0)) == "l.val.bits" &&
                         pairp(d0s) &&
                         d0s.1 == nil &&
-                        String(xaAirVDstType(d0s.0)) == "i64" &&
+                        String(xaAirVParamType(d0s.0)) == "i64" &&
                         xaAirInstArgs(i0) == [["var", p]] &&
                         pairp(d1s) &&
                         d1s.1 == nil &&
@@ -5064,7 +5064,7 @@ private func xaAirOptSfVfix60P(_ q: Any?, _ blocks: Any?, _ nb: Any?, _ valtbl: 
 }
 
 /// Returns the 0-based parameter slot index of `q` in `ps`, or -1 when absent.
-private func xaAirOptSfParamPos(_ ps: Any?, _ q: Any?, _ j: Int64) -> Any? {
+func xaAirOptSfParamPos(_ ps: Any?, _ q: Any?, _ j: Int64) -> Any? {
     if ps == nil {
         return -1
     } else if xaAirVParamName(ps.0) == q {
@@ -5224,7 +5224,7 @@ private func xaAirOptSfInsts(_ insts: [Any], _ i: Int64, _ n: Int64, _ valtbl: A
         let facts = xaAirInstFacts(ins)
         let one = (pairp(dsts) && dsts.1 == nil)
         let d0 = (one != nil ? xaAirVDstName(dsts.0) : nil)
-        let dty = (one != nil ? String(xaAirVDstType(dsts.0)) : "")
+        let dty = (one != nil ? String(xaAirVParamType(dsts.0)) : "")
         let shl0 = shlM
         let fp = ((one != nil && dty == "i64") ? xaAirOptSfTrackFit61(d0, op, args, valtbl, fit61M, fit60M, ltM, ge0M) : (fit61M, fit60M))
         let fit1 = fp.0
@@ -6048,7 +6048,7 @@ private func xaAirIpaChainUniqP(_ op: Any?, _ vt: Any?, _ blocks: Any?, _ inc1: 
         } else if dop == "param" {
             let blk = blocks[Int(nth(3, ve))]
             let args = inc1[xaAirBlkName(blk)]
-            let j = (args == nil ? -1 : xaAirIpaParamIdx(xaAirBlkParams(blk), nm, 0))
+            let j = (args == nil ? -1 : xaAirOptSfParamPos(xaAirBlkParams(blk), nm, 0))
             if (j < 0 || j >= xaListLen(args)) {
                 return nil
             } else {

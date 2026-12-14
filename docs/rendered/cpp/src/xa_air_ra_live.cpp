@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 241 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 234 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -596,17 +596,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// True when integer `x` occurs in list `xs`.
-[[nodiscard]] AlVal xa_air_ra_memq_int(auto x, auto xs) {
-  if (al_is_null(xs)) {
-    return nullptr;
-  } else if (al_head(xs) == x) {
-    return true;
-  } else {
-    return xa_air_ra_memq_int(x, al_tail(xs));
-  }
-}
-
 /// Prepends the use operands of `opnds` not defined earlier in the block (`defs`, a plain list) to `acc`.
 [[nodiscard]] AlVal xa_air_ra_liv_small_uses(auto opnds, auto defs, auto acc) {
   if (al_is_null(opnds)) {
@@ -616,17 +605,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
     return xa_air_ra_liv_small_uses(
       al_tail(opnds),
       defs,
-      al_if(al_truthy(xa_air_ra_memq_int(v, defs)), [&]() { return acc; }, [&]() { return al_cons(v, acc); })
+      al_if(al_truthy(xa_air_l_dual_has_ix_p(v, defs)), [&]() { return acc; }, [&]() { return al_cons(v, acc); })
     );
-  }
-}
-
-/// Prepends the def operands of `opnds` to `acc`.
-[[nodiscard]] AlVal xa_air_ra_liv_small_defs(auto opnds, auto acc) {
-  if (al_is_null(opnds)) {
-    return acc;
-  } else {
-    return xa_air_ra_liv_small_defs(al_tail(opnds), al_cons(al_at_c<1>(al_head(opnds)), acc));
   }
 }
 
@@ -642,7 +622,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       al_fx_add(i, int64_t{1}),
       n,
       xa_air_ra_liv_small_uses(al_at_c<1>(mi), def_acc, use_acc),
-      xa_air_ra_liv_small_defs(al_at_c<2>(mi), def_acc)
+      xa_air_ra_liv_opnds_vids(al_at_c<2>(mi), def_acc)
     );
   }
 }
@@ -924,7 +904,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
     return acc;
   } else {
     const auto s = al_head(succs);
-    if ((s >= int64_t{0}) && (s < n) && (!(al_truthy(xa_air_ra_memq_int(s, seen))))) {
+    if ((s >= int64_t{0}) && (s < n) && (!(al_truthy(xa_air_l_dual_has_ix_p(s, seen))))) {
       return xa_air_ra_lp_edges_succs(
         al_tail(succs),
         b,
@@ -1036,7 +1016,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
 [[nodiscard]] AlVal xa_air_ra_pa_new(auto n) {
   return xa_air_list_to_vec(
     xa_air_ra_pa_rep(
-      xa_air_list_to_vec(xa_air_ra_lx_nils(int64_t{32}, nullptr)),
+      xa_air_list_to_vec(xa_air_w13b_n_nils(int64_t{32}, nullptr)),
       al_shr(al_fx_add(n, int64_t{31}), int64_t{5}),
       nullptr
     )
@@ -4156,7 +4136,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
           } else if (al_truthy(one_def)) {
             return al_cons(al_at_c<1>(al_head(defs)), dlist);
           } else {
-            return xa_air_ra_liv_small_defs(defs, dlist);
+            return xa_air_ra_liv_opnds_vids(defs, dlist);
           }
         }(),
         al_if(al_truthy(cand_new_p), [&]() { return al_cons(al_at_c<1>(al_head(defs)), cand_l); }, [&]() { return cand_l; }),
@@ -4321,7 +4301,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
     } else if (al_truthy(one_def)) {
       return al_cons(al_at_c<1>(al_head(defs)), dlist);
     } else {
-      return xa_air_ra_liv_small_defs(defs, dlist);
+      return xa_air_ra_liv_opnds_vids(defs, dlist);
     }
   }();
   return xa_air_ra_iv_walk_insts(
@@ -4676,30 +4656,12 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// Positions of the `(pos . regs)` explicit clobber records, in record order.
-[[nodiscard]] AlVal xa_air_ra_xp_clob_poss(auto clob_list, auto acc) {
-  if (al_is_null(clob_list)) {
-    return al_reverse(acc);
-  } else {
-    return xa_air_ra_xp_clob_poss(al_tail(clob_list), al_cons(al_head(al_head(clob_list)), acc));
-  }
-}
-
 /// Sorted, deduplicated positions of every instruction that is a call, a safepoint or declares register clobbers.
 [[nodiscard]] AlVal xa_air_ra_xp_positions(auto sp_list, auto call_list, auto clob_list) {
   return xa_air_ra_iset_union(
     xa_air_ra_iset_union(xa_air_ra_ensure_iset(sp_list), xa_air_ra_ensure_iset(call_list)),
-    xa_air_ra_ensure_iset(xa_air_ra_xp_clob_poss(clob_list, nullptr))
+    xa_air_ra_ensure_iset(xa_air_wproof_term_idxs(clob_list, nullptr))
   );
-}
-
-/// Drops the elements below `p` from the front of an ascending list.
-[[nodiscard]] AlVal xa_air_ra_xp_drop_below(auto xs, auto p) {
-  if (al_is_pair(xs) && (al_head(xs) < p)) {
-    return xa_air_ra_xp_drop_below(al_tail(xs), p);
-  } else {
-    return xs;
-  }
 }
 
 /// Merges position kinds: bit 0 is a safepoint, bit 1 a call, bit 2 a cold safepoint, and bit 3 any crossing.
@@ -4709,9 +4671,9 @@ template <typename C> inline auto al_reverse(const C& xs) {
     return al_reverse(acc);
   } else {
     const auto p = al_head(ips);
-    const auto s1 = xa_air_ra_xp_drop_below(sps, p);
-    const auto c1 = xa_air_ra_xp_drop_below(calls, p);
-    const auto k1 = xa_air_ra_xp_drop_below(csps, p);
+    const auto s1 = xa_macho_adv_ints(sps, p);
+    const auto c1 = xa_macho_adv_ints(calls, p);
+    const auto k1 = xa_macho_adv_ints(csps, p);
     return xa_air_ra_xp_kinds(
       al_tail(ips),
       s1,
@@ -4927,18 +4889,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// Converts a small `(vid . pos)` association list into a map once local open runs exceed 16.
-[[nodiscard]] AlVal xa_air_ra_lm_alist_to_map(auto al, auto m) {
-  if (al_is_null(al)) {
-    return m;
-  } else {
-    return xa_air_ra_lm_alist_to_map(
-      al_tail(al),
-      al_put(m, al_head(al_head(al)), al_tail(al_head(al)))
-    );
-  }
-}
-
 /// Looks up `vid` in hybrid block-local map `lm` (nil, small assoc list, or map).
 [[nodiscard]] AlVal xa_air_ra_lm_get(auto lm, auto vid) {
   if (al_is_null(lm)) {
@@ -4956,7 +4906,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
     if (nlm < int64_t{16}) {
       return al_cons(al_cons(vid, pos), lm);
     } else {
-      return al_put(xa_air_ra_lm_alist_to_map(lm, AlMap{}), vid, pos);
+      return al_put(xa_be_leaf_ut_al_map(lm, AlMap{}), vid, pos);
     }
   } else {
     return al_put(lm, vid, pos);
@@ -4974,21 +4924,12 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// Collects the vreg keys of the association-list form `al` of a hybrid block-local map onto `acc`.
-[[nodiscard]] AlVal xa_air_ra_lm_keys_al(auto al, auto acc) {
-  if (al_is_null(al)) {
-    return acc;
-  } else {
-    return xa_air_ra_lm_keys_al(al_tail(al), al_cons(al_head(al_head(al)), acc));
-  }
-}
-
 /// Returns all keys currently held in hybrid block-local map `lm`.
 [[nodiscard]] AlVal xa_air_ra_lm_keys(auto lm) {
   if (al_is_null(lm)) {
     return nullptr;
   } else if (al_is_pair(lm)) {
-    return xa_air_ra_lm_keys_al(lm, nullptr);
+    return xa_ffi_cstr_saved_regs(lm, nullptr);
   } else {
     return al_map_keys(lm);
   }
@@ -5127,7 +5068,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
         al_cons(al_cons(v, al_cons(bs, h)), lout),
         al_fx_add(nloc, int64_t{1})
       );
-    } else if ((!al_is_null(params)) && al_truthy(xa_air_ra_memq_int(v, params))) {
+    } else if ((!al_is_null(params)) && al_truthy(xa_air_l_dual_has_ix_p(v, params))) {
       return xa_air_ra_rngl_close_ins(al_tail(a), bs, params, rng, lm, lout, nloc);
     } else {
       return xa_air_ra_rngl_close_ins(
@@ -5215,7 +5156,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
         lout,
         al_fx_add(nloc, int64_t{1})
       );
-    } else if ((!al_is_null(params)) && al_truthy(xa_air_ra_memq_int(v, params))) {
+    } else if ((!al_is_null(params)) && al_truthy(xa_air_l_dual_has_ix_p(v, params))) {
       return xa_air_ra_rngl_boundary(
         al_tail(a),
         al_tail(b),
@@ -5245,7 +5186,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
         al_cons(al_cons(v, al_cons(bs, h)), lout),
         al_fx_add(nloc, int64_t{1})
       );
-    } else if ((!al_is_null(params)) && al_truthy(xa_air_ra_memq_int(v, params))) {
+    } else if ((!al_is_null(params)) && al_truthy(xa_air_l_dual_has_ix_p(v, params))) {
       return xa_air_ra_rngl_boundary(al_tail(a), b, bs, hi, params, rng, lm, lout, nloc);
     } else {
       return xa_air_ra_rngl_boundary(
@@ -5280,7 +5221,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
 [[nodiscard]] AlVal xa_air_ra_rngl_leftovers(auto ks, auto ins, auto lm, auto entry_p, auto rng, auto lout) {
   if (al_is_null(ks)) {
     return al_cons(rng, lout);
-  } else if (al_truthy(xa_air_ra_memq_int(al_head(ks), ins))) {
+  } else if (al_truthy(xa_air_l_dual_has_ix_p(al_head(ks), ins))) {
     return xa_air_ra_rngl_leftovers(al_tail(ks), ins, lm, entry_p, rng, lout);
   } else if (al_truthy(entry_p)) {
     return xa_air_ra_rngl_leftovers(
@@ -5455,7 +5396,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
     return xa_air_ra_rngd_blks(nxt, nv, ctx, rh, rr);
   } else {
     const auto v = al_head(a);
-    if ((!al_is_null(params)) && al_truthy(xa_air_ra_memq_int(v, params))) {
+    if ((!al_is_null(params)) && al_truthy(xa_air_l_dual_has_ix_p(v, params))) {
       return xa_air_ra_rngd_close_ins(al_tail(a), bs, params, nv, nxt, ctx, rh, rr);
     } else {
       const auto oh = al_vec_ref(rh, v);
@@ -5503,7 +5444,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
   } else if (al_head(a) == al_head(b)) {
     const auto v = al_head(a);
     if ((!al_is_null(params)) &&
-      al_truthy(xa_air_ra_memq_int(v, params)) &&
+      al_truthy(xa_air_l_dual_has_ix_p(v, params)) &&
       (al_vec_ref(rh, v) < int64_t{0})) {
       const std::vector<int64_t> rh1 = al_vec_set(rh, v, hi); // !unique
       const auto ek = al_fx_add(nv, v);
@@ -5524,7 +5465,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
     }
   } else if (al_head(a) < al_head(b)) {
     const auto v = al_head(a);
-    if ((!al_is_null(params)) && al_truthy(xa_air_ra_memq_int(v, params))) {
+    if ((!al_is_null(params)) && al_truthy(xa_air_l_dual_has_ix_p(v, params))) {
       return xa_air_ra_rngd_boundary(al_tail(a), b, bs, hi, params, nv, nxt, ctx, rh, rr);
     } else {
       const auto oh = al_vec_ref(rh, v);
@@ -5789,7 +5730,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
     al_narrow<int64_t>(nv),
     ctx,
     rh0,
-    al_vec_from_list(xa_air_ra_lx_nils(nv, nullptr))
+    al_vec_from_list(xa_air_w13b_n_nils(nv, nullptr))
   ), nullptr);
 }
 
@@ -7093,7 +7034,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
     sorted_ivs,
     al_at_c<0>(st),
     al_at_c<5>(cx),
-    xa_air_list_to_vec(xa_air_ra_lx_nils(n, nullptr))
+    xa_air_list_to_vec(xa_air_w13b_n_nils(n, nullptr))
   );
   const auto lm1 = xa_air_ra_lx_recoal_loop(sorted_ivs, cx, al_at_c<0>(st), occ, al_at_c<4>(st));
   return std::vector<AlVal>{
@@ -7104,19 +7045,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
     al_at_c<4>(st),
     al_at_c<5>(st),
   };
-}
-
-/// Splits weight-sorted refill pairs into the first `k` (refill attempts) and the rest, returned as `(first . rest)`.
-[[nodiscard]] AlVal xa_air_ra_lx_refill_split(auto pairs, int64_t k, auto acc) {
-  if (al_is_null(pairs) || (k <= int64_t{0})) {
-    return al_cons(al_reverse(acc), pairs);
-  } else {
-    return xa_air_ra_lx_refill_split(
-      al_tail(pairs),
-      al_fx_sub(k, int64_t{1}),
-      al_cons(al_head(pairs), acc)
-    );
-  }
 }
 
 /// Prepends the intervals of untried refill pairs to the remaining-spill list `rem`.

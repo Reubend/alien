@@ -4,15 +4,9 @@
 ;;;   rt_r4_byte_op_hw, rt_r4_swizzle4_hw, rt_r4_deinterleave_hw, rt_r4_interleave_hw,
 ;;;   rt_r4_macc_u8_hw, rt_r4_resample_h_hw, rt_r4_resample_v16_hw.
 
-;; Pack a list of byte integers into a raw byte string.
-(def- xa-r4x-bytes (bs acc)
-  (if (null bs)
-    (bytes-concat (reverse acc))
-    (xa-r4x-bytes (cdr bs) (cons (bytes-byte (car bs)) acc))))
-
 ;; Emit raw x86-64 machine-code bytes onto an `xa-asm` accumulator.
 (def- xa-r4x-raw (acc bs)
-  (xa-asm acc (ascii (xa-r4x-bytes bs nil))))
+  (xa-asm acc (ascii (xa-md-bytes-loop bs nil))))
 
 ;; Store a list of 32-bit words to `[rsp + off]` using scratch GPR `tmp`.
 (def- xa-r4x-st32s (acc tmp off ws)
@@ -24,28 +18,19 @@
 (def- xa-r4x-ld128 (acc xmm tmp off ws)
   (xa-asm (xa-r4x-st32s acc tmp off ws) (movdqu-xm xmm 4 off)))
 
-;; Compute optional REX prefix (0 if unneeded) for (reg, rm).
-(def- xa-r4x-rex (reg rm)
-  (let ((r (if (>= reg 8) 4 0)) (b (if (>= rm 8) 1 0)))
-    (if (and (= r 0) (= b 0)) 0 (+ 64 r b))))
-
-;; Compute reg-reg ModRM byte.
-(def- xa-r4x-mrm (reg rm)
-  (+ 192 (* (mod reg 8) 8) (mod rm 8)))
-
 ;; Emit legacy `66 [REX] 0F opc dst, src`.
 (def- xa-r4x-sse2 (acc opc dst src)
-  (let ((rex (xa-r4x-rex dst src)) (m (xa-r4x-mrm dst src)))
+  (let ((rex (xa-md-rex dst src)) (m (xa-md-modrm dst src)))
     (xa-r4x-raw acc (if (= rex 0) (list 102 15 opc m) (list 102 rex 15 opc m)))))
 
 ;; Emit legacy `66 [REX] 0F 38 opc dst, src` (e.g. pshufb = 0).
 (def- xa-r4x-sse38 (acc opc dst src)
-  (let ((rex (xa-r4x-rex dst src)) (m (xa-r4x-mrm dst src)))
+  (let ((rex (xa-md-rex dst src)) (m (xa-md-modrm dst src)))
     (xa-r4x-raw acc (if (= rex 0) (list 102 15 56 opc m) (list 102 rex 15 56 opc m)))))
 
 ;; Emit legacy `66 [REX.B] 0F opc /ext dst, imm8`.
 (def- xa-r4x-sse-imm (acc opc ext dst imm)
-  (let ((rex (xa-r4x-rex 0 dst)) (m (xa-r4x-mrm ext dst)))
+  (let ((rex (xa-md-rex 0 dst)) (m (xa-md-modrm ext dst)))
     (xa-r4x-raw acc (if (= rex 0) (list 102 15 opc m imm) (list 102 rex 15 opc m imm)))))
 
 ;; Emit 3-byte VEX reg-reg instruction (`pp=66` by default; `imm < 0` omits imm8).
@@ -54,7 +39,7 @@
          (b-inv (if (>= rm 8) 0 32))
          (b1 (+ r-inv 64 b-inv mmmmm))
          (b2 (+ (* w 128) (* (- 15 vvvv) 8) (* l 4) 1))
-         (m (xa-r4x-mrm reg rm)))
+         (m (xa-md-modrm reg rm)))
     (xa-r4x-raw acc (if (< imm 0) (list 196 b1 b2 opc m) (list 196 b1 b2 opc m imm)))))
 
 ;; Emit 3-byte VEX `vmovdqu` load/store for XMM (`L=0, pp=F3(2)`) at `[base + disp8]` (base != rsp/r12).
@@ -89,7 +74,7 @@
 
 ;; Emit legacy `movq [base], xmm` (`66 [REX] 0F D6`, base != rsp/rbp/r12/r13).
 (def- xa-r4x-movq-mx (acc base xmm)
-  (let ((rex (xa-r4x-rex xmm base)) (m (+ (* (mod xmm 8) 8) (mod base 8))))
+  (let ((rex (xa-md-rex xmm base)) (m (+ (* (mod xmm 8) 8) (mod base 8))))
     (xa-r4x-raw acc (if (= rex 0) (list 102 15 214 m) (list 102 rex 15 214 m)))))
 
 ;; Emit one AVX2 byte-op loop (32B/iter) for `op` at label `lbl`: r6=dst, r2=a, r1=b, r8=cnt32 > 0.
@@ -475,7 +460,7 @@
 
 ;; Emit legacy `pclmulqdq dst, src, imm8` (`66 [REX] 0F 3A 44 ModRM imm8`).
 (def- xa-crcx-pclmul (acc dst src imm)
-  (let ((rex (xa-r4x-rex dst src)) (m (xa-r4x-mrm dst src)))
+  (let ((rex (xa-md-rex dst src)) (m (xa-md-modrm dst src)))
     (xa-r4x-raw acc (if (= rex 0) (list 102 15 58 68 m imm) (list 102 rex 15 58 68 m imm)))))
 
 ;; Emit 3-byte VEX `vpclmulqdq dst, src1, src2, imm8` (`l = 0` for XMM, `l = 1` for YMM).

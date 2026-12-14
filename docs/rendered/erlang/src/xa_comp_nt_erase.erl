@@ -309,9 +309,13 @@ xa_nte_expr(E, Cx) ->
                             true -> [al_car(E) | al_cons(al_car(xa_nte_list([al_nth(1, E)], Cx, nil)), xa_nte_case_cls(al_cdr(al_cdr(E)), Cx, nil))];
                             false -> case (Hn =:= "cond") of
                                 true -> al_cons(al_car(E), xa_nte_cond_cls(al_cdr(E), Cx, nil));
-                                false -> case ((Hn =:= "let") andalso al_pairp(al_cdr(E)) andalso al_truthy(xa_proper_list_p(al_nth(1, E)))) of
+                                false -> case ((Hn =:= "let") andalso
+                                    al_pairp(al_cdr(E)) andalso
+                                    al_truthy(xa_asm_proper_list_p(al_nth(1, E)))) of
                                     true -> xa_nte_let(E, Cx);
-                                    false -> case ((Hn =:= "let*") andalso al_pairp(al_cdr(E)) andalso al_truthy(xa_proper_list_p(al_nth(1, E)))) of
+                                    false -> case ((Hn =:= "let*") andalso
+                                        al_pairp(al_cdr(E)) andalso
+                                        al_truthy(xa_asm_proper_list_p(al_nth(1, E)))) of
                                         true -> R = xa_nte_letstar_binds(al_nth(1, E), Cx, nil),
                                         [al_car(E) | al_cons(al_car(R), xa_nte_list(al_cdr(al_cdr(E)), al_cdr(R), nil))];
                                         false -> case (al_truthy(xa_str_in(Hn, "lambda", "fn-lambda")) andalso al_pairp(al_cdr(E))) of
@@ -348,7 +352,7 @@ xa_nte_case_cls(Cls, Cx, Acc) ->
         true -> lists:reverse(Acc);
         false -> case al_null((is_list(Cls) andalso Cls =/= [])) of
             true -> xa_rev_prepend(Acc, Cls);
-            false -> case (al_pairp(al_car(Cls)) andalso al_truthy(xa_proper_list_p(al_car(Cls)))) of
+            false -> case (al_pairp(al_car(Cls)) andalso al_truthy(xa_asm_proper_list_p(al_car(Cls)))) of
                 true -> xa_nte_case_cls(
                     al_cdr(Cls),
                     Cx,
@@ -365,7 +369,7 @@ xa_nte_cond_cls(Cls, Cx, Acc) ->
         true -> lists:reverse(Acc);
         false -> case al_null((is_list(Cls) andalso Cls =/= [])) of
             true -> xa_rev_prepend(Acc, Cls);
-            false -> case (al_pairp(al_car(Cls)) andalso al_truthy(xa_proper_list_p(al_car(Cls)))) of
+            false -> case (al_pairp(al_car(Cls)) andalso al_truthy(xa_asm_proper_list_p(al_car(Cls)))) of
                 true -> xa_nte_cond_cls(al_cdr(Cls), Cx, al_cons(xa_nte_list(al_car(Cls), Cx, nil), Acc));
                 false -> xa_nte_cond_cls(al_cdr(Cls), Cx, al_cons(al_car(Cls), Acc))
             end
@@ -390,7 +394,7 @@ xa_nte_forget_env(Ns, Env) ->
 xa_nte_letstar_binds(Bs, Cx, Acc) ->
     case al_null((is_list(Bs) andalso Bs =/= [])) of
         true -> al_cons(xa_rev_prepend(Acc, Bs), Cx);
-        false -> case (al_pairp(al_car(Bs)) andalso al_truthy(xa_proper_list_p(al_car(Bs)))) of
+        false -> case (al_pairp(al_car(Bs)) andalso al_truthy(xa_asm_proper_list_p(al_car(Bs)))) of
             true -> B = al_cons(al_car(al_car(Bs)), xa_nte_list(al_cdr(al_car(Bs)), Cx, nil)),
             Nenv = xa_nte_let_env([B], al_nth(4, Cx), Cx),
             Nshad = xa_nte_bind_names([B], al_nth(6, Cx)),
@@ -415,7 +419,7 @@ xa_nte_let(E, Cx) ->
 xa_nte_let_binds(Bs, Cx, Acc) ->
     case (Bs =:= nil orelse Bs =:= []) of
         true -> lists:reverse(Acc);
-        false -> case (al_pairp(al_car(Bs)) andalso al_truthy(xa_proper_list_p(al_car(Bs)))) of
+        false -> case (al_pairp(al_car(Bs)) andalso al_truthy(xa_asm_proper_list_p(al_car(Bs)))) of
             true -> xa_nte_let_binds(
                 al_cdr(Bs),
                 Cx,
@@ -598,7 +602,7 @@ xa_nte_syms(Cur, Stk, Acc) ->
                     true -> xa_nte_syms(al_cdr(Cur), Stk, Acc);
                     false -> case (is_atom(al_car(E)) andalso (al_str(al_car(E)) =:= "quote")) of
                         true -> xa_nte_syms(al_cdr(Cur), Stk, Acc);
-                        false -> case al_truthy(xa_proper_list_p(E)) of
+                        false -> case al_truthy(xa_asm_proper_list_p(E)) of
                             true -> xa_nte_syms(
                                 E,
                                 case al_null(al_cdr(Cur)) of
@@ -745,7 +749,7 @@ xa_nte_cast_left_p(Cur, Stk) ->
                 true -> xa_nte_cast_left_p(al_cdr(Cur), Stk);
                 false -> case (al_truthy(Hs) andalso al_truthy(xa_nt_cast_head_p(Hs))) of
                     true -> true;
-                    false -> case al_truthy(xa_proper_list_p(E)) of
+                    false -> case al_truthy(xa_asm_proper_list_p(E)) of
                         true -> xa_nte_cast_left_p(
                             E,
                             case al_null(al_cdr(Cur)) of
@@ -864,7 +868,7 @@ xa_nte_stage(Mod1c, Mres0, O2, PreDone, DeferGtyp) ->
 xa_nte_valid_meta_p(M) ->
     case (is_list(M) andalso M =/= []) of
         true ->
-            case al_truthy(xa_proper_list_p(M)) of
+            case al_truthy(xa_asm_proper_list_p(M)) of
                 true ->
                     case (xa_list_len(M) =:= 7) of
                         true ->
@@ -874,7 +878,7 @@ xa_nte_valid_meta_p(M) ->
                                         true ->
                                             case (al_nth(2, M) >= 0) of
                                                 true ->
-                                                    case al_truthy(xa_proper_list_p(al_nth(3, M))) of
+                                                    case al_truthy(xa_asm_proper_list_p(al_nth(3, M))) of
                                                         true ->
                                                             case (xa_list_len(al_nth(3, M)) =:= al_nth(2, M)) of
                                                                 true ->
@@ -882,7 +886,7 @@ xa_nte_valid_meta_p(M) ->
                                                                         true ->
                                                                             case (is_atom(al_nth(4, M)) orelse
                                                                                 (al_pairp(al_nth(4, M)) andalso
-                                                                                    al_truthy(xa_proper_list_p(al_nth(4, M))) andalso
+                                                                                    al_truthy(xa_asm_proper_list_p(al_nth(4, M))) andalso
                                                                                     is_atom(al_car(al_nth(4, M))))) of
                                                                                 true ->
                                                                                     case (not al_null(al_nth(4, M))) of
@@ -891,7 +895,7 @@ xa_nte_valid_meta_p(M) ->
                                                                                                 true ->
                                                                                                     case al_truthy(xa_nte_lc_name_p(al_nth(5, M))) of
                                                                                                         true ->
-                                                                                                            case al_truthy(xa_proper_list_p(al_nth(6, M))) of
+                                                                                                            case al_truthy(xa_asm_proper_list_p(al_nth(6, M))) of
                                                                                                                 true ->
                                                                                                                     xa_nte_clean_p([al_nth(6, M)]);
                                                                                                                 false -> nil

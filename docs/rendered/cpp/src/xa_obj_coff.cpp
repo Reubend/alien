@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 145 fns, 0 structs | 2 effectful]
+// [Alien pure view (cpp) | 144 fns, 0 structs | 2 effectful]
 
 #include <any>
 #include <cstddef>
@@ -568,8 +568,8 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 [[nodiscard]] AlVal xa_obj_coff_push_name8(auto s, auto acc) {
   const auto n = al_len(s);
   const auto k = al_if((n > int64_t{8}), [&]() { return int64_t{8}; }, [&]() { return n; });
-  const auto a1 = xa_obj_elf_push_str_loop(s, int64_t{0}, k, acc);
-  return xa_obj_elf_push_zeros(al_fx_sub(int64_t{8}, k), a1);
+  const auto a1 = xa_obj_unpack_str(s, int64_t{0}, k, acc);
+  return xa_gcd_zeros(al_fx_sub(int64_t{8}, k), a1);
 }
 
 /// Intern symbol name into COFF string table if len > 8, returning (inline-p off str-rev str-off).
@@ -578,7 +578,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     return al_list(true, int64_t{0}, str_rev, str_off);
   } else {
     const auto n = al_len(name);
-    const auto s1 = al_cons(int64_t{0}, xa_obj_elf_push_str_loop(name, int64_t{0}, n, str_rev));
+    const auto s1 = al_cons(int64_t{0}, xa_obj_unpack_str(name, int64_t{0}, n, str_rev));
     return al_list(nullptr, str_off, s1, al_fx_add(str_off, al_fx_add(n, int64_t{1})));
   }
 }
@@ -614,7 +614,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   [[maybe_unused]] const auto _x_th_4 = xa_obj_elf_push_u16(int64_t{0}, _x_th_3);
   [[maybe_unused]] const auto _x_th_5 = xa_obj_elf_push_u32(int64_t{0}, _x_th_4);
   [[maybe_unused]] const auto _x_th_6 = xa_obj_elf_push_u16(sec_num, _x_th_5);
-  return xa_obj_elf_push_zeros(int64_t{4}, _x_th_6);
+  return xa_gcd_zeros(int64_t{4}, _x_th_6);
 }
 
 /// Push one 10-byte COFF relocation entry (VirtualAddress:u32, SymbolTableIndex:u32, Type:u16).
@@ -1461,12 +1461,12 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     [[maybe_unused]] const auto _x_th_9 = xa_obj_coff_push_dw_shdrs(dw_shnames, dw_lays, _x_th_8);
     [[maybe_unused]] const auto _x_th_10 = xa_obj_coff_push_payload_patched(text_payload, tpatch_m, _x_th_9);
     [[maybe_unused]] const auto _x_th_11 = xa_obj_coff_push_reloc_tbl(trelocs, nt_rels, _x_th_10);
-    [[maybe_unused]] const auto _x_th_12 = xa_obj_elf_push_zeros(pad_data, _x_th_11);
+    [[maybe_unused]] const auto _x_th_12 = xa_gcd_zeros(pad_data, _x_th_11);
     [[maybe_unused]] const auto _x_th_13 = xa_obj_coff_push_payload_patched(data_payload, dpatch_m, _x_th_12);
     [[maybe_unused]] const auto _x_th_14 = xa_obj_coff_push_reloc_tbl(drelocs, nd_rels, _x_th_13);
-    [[maybe_unused]] const auto _x_th_15 = xa_obj_elf_push_zeros(pad_xdata, _x_th_14);
+    [[maybe_unused]] const auto _x_th_15 = xa_gcd_zeros(pad_xdata, _x_th_14);
     [[maybe_unused]] const auto _x_th_16 = xa_obj_elf_push_bytes_list(xdata_bytes, _x_th_15);
-    [[maybe_unused]] const auto _x_th_17 = xa_obj_elf_push_zeros(pad_pdata, _x_th_16);
+    [[maybe_unused]] const auto _x_th_17 = xa_gcd_zeros(pad_pdata, _x_th_16);
     [[maybe_unused]] const auto _x_th_18 = xa_obj_elf_push_bytes_list(pdata_bytes, _x_th_17);
     [[maybe_unused]] const auto _x_th_19 = xa_obj_coff_push_reloc_tbl(prelocs, np_rels, _x_th_18);
     [[maybe_unused]] const auto _x_th_20 = xa_obj_coff_push_dw_bodies(dsecs, dw_lays, _x_th_19);
@@ -1888,7 +1888,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     const auto ds = al_head(dsecs);
     const auto l = al_head(lays);
     [[maybe_unused]] const auto _x_th_1 = acc;
-    [[maybe_unused]] const auto _x_th_2 = xa_obj_elf_push_zeros(al_nth(int64_t{4}, l), _x_th_1);
+    [[maybe_unused]] const auto _x_th_2 = xa_gcd_zeros(al_nth(int64_t{4}, l), _x_th_1);
     [[maybe_unused]] const auto _x_th_3 = xa_obj_coff_push_payload_patched(
       al_nth(int64_t{1}, ds),
       al_nth(int64_t{2}, ds),
@@ -3501,15 +3501,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   }
 }
 
-// local
-[[nodiscard]] AlVal xa_be_leaf_ut_mark_set(auto ks, auto m) {
-  if (al_is_null(ks)) {
-    return m;
-  } else {
-    return xa_be_leaf_ut_mark_set(al_tail(ks), al_put(m, al_head(ks), true));
-  }
-}
-
 /// Rule 6a: scan `l.select` pairs in block `insts[i..n-1]` for window-clamped linear DAGs.
 // local
 [[nodiscard]] AlVal xa_be_leaf_ut_try_clamp_arm(auto c2, auto wt2, auto s1_var, auto insts, auto n, auto bdef, auto fdef, auto p_al, auto uc, auto aok) {
@@ -3584,7 +3575,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
           const auto iuc = xa_be_leaf_ut_dag_iuc(ord, bdef, seen, al_put(AlMap{}, ev, int64_t{1}));
           if (al_truthy(xa_be_leaf_ut_dag_closed_p(ord, uc, iuc)) &&
             al_truthy(xa_be_leaf_ut_dag_eval(insts, int64_t{0}, n, seen, rx, lo, hi, fdef, p_al, AlMap{}))) {
-            return xa_be_leaf_ut_mark_set(ord, aok);
+            return xa_obj_x64_str_set(ord, aok);
           } else {
             return aok;
           }
@@ -4671,7 +4662,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   }
 }
 
-// local
 [[nodiscard]] AlVal xa_be_leaf_ut_al_map(auto aliases, auto m) {
   if (al_is_null(aliases)) {
     return m;
@@ -4755,7 +4745,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 }
 
 /// Build parameter-name set `pm` (`name -> t`) for an untagged `i64` leaf.
-// local
 [[nodiscard]] AlVal xa_be_leaf_nnz_pmap(auto fps, auto m) {
   if (al_is_null(fps)) {
     return m;
@@ -4777,7 +4766,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 }
 
 /// True when every root name in `rks` belongs to entry parameter map `pm` (rejects non-param `select`/`fxxor`/imm leaves).
-// local
 [[nodiscard]] AlVal xa_be_leaf_nnz_roots_in_pm_p(auto rks, auto pm) {
   if (al_is_null(rks)) {
     return true;

@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 169 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 164 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -131,7 +131,7 @@ function xaMpatParseDflt(it, kstr) {
  * sub-pattern is the binder named after the key, flagged so validation can reject a pun naming a variant.
  */
 function xaMpatParseField(it) {
-  if (((pairp(it) === null) || (xaProperListP(it) === null))) {
+  if (((pairp(it) === null) || (xaAsmProperListP(it) === null))) {
     return xaMpatBadField(it);
   } else {
     const k = head(it);
@@ -181,7 +181,7 @@ function xaMpatParseRec(p) {
 
 /** Validates a type pattern `(: p T)` and returns `(p . T)`. */
 function xaMpatParseTy(p) {
-  if ((al_truthy(xaProperListP(p)) && al_equal(xaListLen(p), 3n))) {
+  if ((al_truthy(xaAsmProperListP(p)) && al_equal(xaListLen(p), 3n))) {
     return cons(nth(1n, p), nth(2n, p));
   } else {
     throw new Error(("Match error: type pattern expects (: pattern type), got " + formatSexp(p)));
@@ -220,19 +220,10 @@ function xaMpatKids(p) {
     return xaMpatFieldSubs(head(xaMpatParseRec(p)), null);
   } else if (al_equal(hn, ":")) {
     return [head(xaMpatParseTy(p))];
-  } else if (al_truthy(xaProperListP(tail(p)))) {
+  } else if (al_truthy(xaAsmProperListP(tail(p)))) {
     return tail(p);
   } else {
     return null;
-  }
-}
-
-/** Pushes `(kid . flag)` frames so the first kid is processed first. */
-function xaMpatPushKids(rks, flag, rem) {
-  if ((rks === null)) {
-    return rem;
-  } else {
-    return xaMpatPushKids(tail(rks), flag, cons(cons(head(rks), flag), rem));
   }
 }
 
@@ -254,12 +245,12 @@ function xaMpatValidateLoop(stk, stbl) {
       if ((al_truthy(inor) && al_truthy(xaMpatHasDfltP(fs)))) {
         throw new Error("Match error: record pattern defaults are not allowed inside an or pattern");
       } else {
-        return xaMpatValidateLoop(xaMpatPushKids(reverse(xaMpatFieldSubs(fs, null)), inor, rem), stbl);
+        return xaMpatValidateLoop(xaAirOptKdAddRefAliases(reverse(xaMpatFieldSubs(fs, null)), inor, rem), stbl);
       }
     } else if (al_equal(hn, "or")) {
-      return xaMpatValidateLoop(xaMpatPushKids(reverse(xaMpatKids(p)), true, rem), stbl);
+      return xaMpatValidateLoop(xaAirOptKdAddRefAliases(reverse(xaMpatKids(p)), true, rem), stbl);
     } else {
-      return xaMpatValidateLoop(xaMpatPushKids(reverse(xaMpatKids(p)), inor, rem), stbl);
+      return xaMpatValidateLoop(xaAirOptKdAddRefAliases(reverse(xaMpatKids(p)), inor, rem), stbl);
     }
   }
 }
@@ -317,7 +308,7 @@ function xaMpatHasLoop(stk, wantRec) {
       }
     } else if ((al_equal(hn, "") || al_equal(hn, "quote") || al_equal(hn, "__xa_vec_lit"))) {
       return xaMpatHasLoop(rem, wantRec);
-    } else if (al_truthy(xaProperListP(tail(p)))) {
+    } else if (al_truthy(xaAsmProperListP(tail(p)))) {
       return xaMpatHasLoop(xaRevPrepend(tail(p), rem), wantRec);
     } else {
       return xaMpatHasLoop(rem, wantRec);
@@ -345,7 +336,7 @@ function xaMpatViewEval(p, mode, kstk) {
   if ((al_equal(hn, "") ||
     al_equal(hn, "quote") ||
     al_equal(hn, "__xa_vec_lit") ||
-    (xaProperListP(p) === null))) {
+    (xaAsmProperListP(p) === null))) {
     return xaMpatViewCont(p, mode, kstk);
   } else if ((al_equal(mode, "mat") && (al_equal(hn, "record") || al_equal(hn, ":")))) {
     return xaMpatViewCont([sym("quote"), sym("__xa_rich")], mode, kstk);
@@ -489,7 +480,7 @@ function xaMpatAltsEval(p, kstk) {
   if ((al_equal(hn, "") ||
     al_equal(hn, "quote") ||
     al_equal(hn, "__xa_vec_lit") ||
-    (xaProperListP(p) === null))) {
+    (xaAsmProperListP(p) === null))) {
     return xaMpatAltsCont([p], kstk);
   } else if (al_equal(hn, "or")) {
     if ((tail(p) === null)) {
@@ -606,15 +597,6 @@ function xaMpatTtPrim(nm, v) {
   }
 }
 
-/** A list of `n` wildcard patterns. */
-function xaMpatWilds(n, acc) {
-  if ((n <= 0n)) {
-    return acc;
-  } else {
-    return xaMpatWilds((n - 1n), cons(sym("_"), acc));
-  }
-}
-
 /** Disjunction of the header tests of every variant of a data type record `drec` over symbol `v`. */
 function xaMpatTtVariants(vmeta, v, stbl, gid, acc) {
   if ((vmeta === null)) {
@@ -623,7 +605,7 @@ function xaMpatTtVariants(vmeta, v, stbl, gid, acc) {
     const ent = head(vmeta);
     const vs = stringToSymbol(head(ent));
     const nf = xaListLen(nth(2n, ent));
-    const tr = xaMacPtEval((al_equal(nf, 0n) ? vs : cons(vs, xaMpatWilds(nf, null))), v, true, null, stbl, gid);
+    const tr = xaMacPtEval((al_equal(nf, 0n) ? vs : cons(vs, xaMacMatMkWilds(nf, null))), v, true, null, stbl, gid);
     return xaMpatTtVariants(tail(vmeta), v, stbl, tail(tr), cons(head(tr), acc));
   }
 }
@@ -641,7 +623,14 @@ function xaMpatTtNominal(nm, v, stbl, gid) {
     pairp(tail(shit)) &&
     symbolp(head(tail(shit))) &&
     numberp(tail(tail(shit))))) {
-    return xaMacPtEval(cons(stringToSymbol(nm), xaMpatWilds(tail(tail(shit)), null)), v, null, null, stbl, gid);
+    return xaMacPtEval(
+      cons(stringToSymbol(nm), xaMacMatMkWilds(tail(tail(shit)), null)),
+      v,
+      null,
+      null,
+      stbl,
+      gid
+    );
   } else {
     return null;
   }
@@ -670,7 +659,7 @@ function xaMpatTtName(rt, v, stbl, gid) {
 /** True for an inline refinement spec `(Base binder pred ...)` over a builtin base. */
 function xaMpatRefineFormP(rt) {
   return (
-    al_truthy(xaProperListP(rt))
+    al_truthy(xaAsmProperListP(rt))
       ? (
         (xaListLen(rt) >= 3n)
           ? (
@@ -918,15 +907,6 @@ function xaMpatVarSds(n, i, vs, nsdx, vname, stbl, acc) {
   }
 }
 
-/** Reverses kid items so the first kid is processed first. */
-function xaMpatRevItems(stk0, stk) {
-  if ((stk0 === null)) {
-    return stk;
-  } else {
-    return xaMpatRevItems(tail(stk0), cons(head(stk0), stk));
-  }
-}
-
 /**
  * Compiles a struct or variant pattern: header test, then one temporary per non-wildcard field. The fields read a
  * value narrowed by a marker naming the variant (or the struct) and the priors `apri` of a top-level position, so the
@@ -944,7 +924,7 @@ function xaMpatPcNominal(p, v, sdx, apri, rem, steps, gid, ctx) {
     const _e = xaMacPtEval(p, v, true, null, stbl, gid);
     return [rem, steps, gid];
   } else {
-    const hr = xaMacPtEval(cons(head(p), xaMpatWilds(nf, null)), v, true, null, stbl, gid);
+    const hr = xaMacPtEval(cons(head(p), xaMacMatMkWilds(nf, null)), v, true, null, stbl, gid);
     const steps1 = (al_eq(head(hr), true) ? steps : cons([true, head(hr)], steps));
     const gp = xaMacGensym(tail(hr));
     const rds = xaMpatVrefReads(nf, 1n, v, null);
@@ -954,7 +934,7 @@ function xaMpatPcNominal(p, v, sdx, apri, rem, steps, gid, ctx) {
         : xaMpatVrefReads(nf, 1n, xaMpatMark(sdx, [sym("__xa_mty"), stringToSymbol(hn), null, sym("struct"), stringToSymbol(hn), apri]), null)
     );
     const r = xaMpatPcSlots(args, 1n, v, sdx, rds, sds, null, steps1, tail(gp));
-    return [xaMpatRevItems(nth(0n, r), rem), nth(1n, r), nth(2n, r)];
+    return [xaObjWasmBs(nth(0n, r), rem), nth(1n, r), nth(2n, r)];
   }
 }
 
@@ -1022,7 +1002,7 @@ function xaMpatRawtNonnilLoop(stk, stbl, tps) {
       } else {
         return null;
       }
-    } else if ((pairp(rt) && al_truthy(xaProperListP(rt)) && symbolp(head(rt)) && (!(head(rt) === null)))) {
+    } else if ((pairp(rt) && al_truthy(xaAsmProperListP(rt)) && symbolp(head(rt)) && (!(head(rt) === null)))) {
       const hs = stringDowncase(al_str(head(rt)));
       if (((!(tps === null)) && (!(xaSbHasP(hs, tps) === null)))) {
         return null;
@@ -1129,7 +1109,7 @@ function xaMpatRejectsNilP(p, allowAdt, stbl) {
     } else if (al_equal(hn, "list")) {
       return pairp(tail(p));
     } else if (al_equal(hn, ":")) {
-      if ((al_truthy(xaProperListP(p)) && al_equal(xaListLen(p), 3n))) {
+      if ((al_truthy(xaAsmProperListP(p)) && al_equal(xaListLen(p), 3n))) {
         if (al_truthy(xaMpatRawtNonnilP(nth(2n, p), stbl))) {
           return true;
         } else {
@@ -1163,7 +1143,7 @@ function xaMpatSrtFieldsLoop(items, acc) {
     }
   } else {
     const it = head(items);
-    if ((pairp(it) && al_truthy(xaProperListP(it)))) {
+    if ((pairp(it) && al_truthy(xaAsmProperListP(it)))) {
       const kstr = xaRecKwName(head(it));
       const n = xaListLen(it);
       if ((kstr === null)) {
@@ -1183,7 +1163,7 @@ function xaMpatSrtFieldsLoop(items, acc) {
 
 /** Parses `srt` when it is a `(record ...)` / `(!record ...)` / `(&record ...)` type into `(ok . fields)`, else nil. */
 function xaMpatSrtRec(srt) {
-  if ((al_truthy(xaRecTypeP(srt)) && al_truthy(xaProperListP(srt)))) {
+  if ((al_truthy(xaRecTypeP(srt)) && al_truthy(xaAsmProperListP(srt)))) {
     const fs = xaMpatSrtFieldsLoop(tail(srt), null);
     if (((!(fs === null)) || (tail(srt) === null) || al_truthy(xaRecSymIsP(head(tail(srt)), "&open")))) {
       return cons(true, fs);
@@ -1203,7 +1183,7 @@ function xaMpatFieldHkind(f, closed, top, ctx) {
   const kstr = head(f);
   const mode = nth(1n, f);
   const rinfo = (al_truthy(top) ? nth(4n, ctx) : null);
-  const rf = ((pairp(rinfo) && (!(tail(rinfo) === null))) ? xaRecFieldOf(tail(rinfo), kstr) : null);
+  const rf = ((pairp(rinfo) && (!(tail(rinfo) === null))) ? xaAirOptBwHeadGroup(tail(rinfo), kstr) : null);
   const fnn = ((!(rf === null)) ? xaMpatRawtNonnilP(nth(2n, rf), nth(3n, ctx)) : null);
   const freq = (al_truthy(fnn) ? nth(1n, rf) : null);
   if (al_equal(mode, "req")) {
@@ -1277,7 +1257,7 @@ function xaMpatPcRecord(p, v, sdx, top, rem, steps, gid, ctx) {
   const steps1 = (al_eq(sm, true) ? steps : ((symbolp(sm) && (!(sm === null))) ? cons([true, sm], steps) : cons([true, [sym("__xa_b_mapp"), v]], steps)));
   const fr = xaMpatPcFields(nth(0n, pr), v, sdx, top, closed, rsum, ctx, null, null, 0n, gid);
   const tail_2 = (al_truthy(closed) ? cons([2n, v, nth(2n, fr), reverse(nth(1n, fr))], rem) : rem);
-  return [xaMpatRevItems(reverse(nth(0n, fr)), tail_2), steps1, nth(3n, fr)];
+  return [xaObjWasmBs(reverse(nth(0n, fr)), tail_2), steps1, nth(3n, fr)];
 }
 
 /**
@@ -1397,7 +1377,7 @@ function xaMpatPcPat(it, rem, steps, outs, gid, ctx) {
       throw new Error("match: cons pattern expects 2 args");
     } else {
       const r = xaMpatPcSlots(tail(p), 0n, v, sdx, [[sym("__xa_b_car"), v], [sym("__xa_b_cdr"), v]], [[sym("__xa_b_car"), sdx], [sym("__xa_b_cdr"), sdx]], null, cons([true, [sym("__xa_b_pairp"), v]], steps), gid);
-      return [xaMpatRevItems(nth(0n, r), rem), nth(1n, r), outs, nth(2n, r)];
+      return [xaObjWasmBs(nth(0n, r), rem), nth(1n, r), outs, nth(2n, r)];
     }
   } else if (al_equal(hn, "vec")) {
     const k = xaListLen(tail(p));
@@ -1407,7 +1387,7 @@ function xaMpatPcPat(it, rem, steps, outs, gid, ctx) {
       [sym("__xa_b_fx="), xaMpatMany([sym("__xa_b_vec-len"), v]), k]
     ];
     const r = xaMpatPcSlots(tail(p), 0n, v, sdx, xaMpatVrefReads(k, 0n, v, null), xaMpatVrefReads(k, 0n, sdx, null), null, cons([true, tst], steps), gid);
-    return [xaMpatRevItems(nth(0n, r), rem), nth(1n, r), outs, nth(2n, r)];
+    return [xaObjWasmBs(nth(0n, r), rem), nth(1n, r), outs, nth(2n, r)];
   } else if (al_equal(hn, "record")) {
     const r = xaMpatPcRecord(p, v, sdx, top, rem, steps, gid, ctx);
     return [nth(0n, r), nth(1n, r), outs, nth(2n, r)];
@@ -1604,18 +1584,7 @@ function xaMpatMsrc(sdxl, i, acc) {
     return cons(sym("__xa_msrc"), reverse(acc));
   } else {
     const d = nth(i, head(sdxl));
-    return xaMpatMsrc(tail(sdxl), i, (al_truthy(xaMpatMemberEqualP(d, acc)) ? acc : cons(d, acc)));
-  }
-}
-
-/** True when `x` is `equal` to an element of `xs`. */
-function xaMpatMemberEqualP(x, xs) {
-  if ((xs === null)) {
-    return null;
-  } else if (al_equal(x, head(xs))) {
-    return true;
-  } else {
-    return xaMpatMemberEqualP(x, tail(xs));
+    return xaMpatMsrc(tail(sdxl), i, (al_truthy(xaAirDualStrMemP(d, acc)) ? acc : cons(d, acc)));
   }
 }
 
@@ -1877,7 +1846,7 @@ function xaMpatSumEval(p, allowAdt, stbl, kstk) {
     return xaMpatSumCont(xaMpatSumAtom(p), allowAdt, stbl, kstk);
   } else if (al_equal(hn, "__xa_vec_lit")) {
     return xaMpatSumCont(["lit", "vec"], allowAdt, stbl, kstk);
-  } else if ((xaProperListP(p) === null)) {
+  } else if ((xaAsmProperListP(p) === null)) {
     return xaMpatSumCont(["other"], allowAdt, stbl, kstk);
   } else if (al_equal(hn, "list")) {
     return xaMpatSumCont(((tail(p) === null) ? ["nil"] : ["pair", null]), allowAdt, stbl, kstk);
@@ -1967,7 +1936,7 @@ function xaMpatSumDatas(sums, acc) {
     return reverse(acc);
   } else {
     const d = xaMpatSumData(head(sums));
-    return xaMpatSumDatas(tail(sums), (((d === null) || al_truthy(xaMpatMemberEqualP(d, acc))) ? acc : cons(d, acc)));
+    return xaMpatSumDatas(tail(sums), (((d === null) || al_truthy(xaAirDualStrMemP(d, acc))) ? acc : cons(d, acc)));
   }
 }
 
@@ -1995,15 +1964,6 @@ function xaMpatMissingVars(vmeta, drec, dscls, stbl, acc) {
   }
 }
 
-/** Variant names of a data type record. */
-function xaMpatVnames(vmeta, acc) {
-  if ((vmeta === null)) {
-    return reverse(acc);
-  } else {
-    return xaMpatVnames(tail(vmeta), cons(head(head(vmeta)), acc));
-  }
-}
-
 /** Per data type of the arms: `(data (variants ...) (uncovered-by-variant-arms ...))`. */
 function xaMpatAdtInfo(datas, mscls, sums, stbl, acc) {
   if ((datas === null)) {
@@ -2013,7 +1973,7 @@ function xaMpatAdtInfo(datas, mscls, sums, stbl, acc) {
     const drec = xaSbGetVal(("__data_type:" + d), stbl);
     const vmeta = (pairp(drec) ? nth(2n, drec) : null);
     const dscls = xaMpatDataScls(mscls, sums, d, null);
-    return xaMpatAdtInfo(tail(datas), mscls, sums, stbl, cons([d, xaMpatVnames(vmeta, null), xaMpatMissingVars(vmeta, drec, dscls, stbl, null)], acc));
+    return xaMpatAdtInfo(tail(datas), mscls, sums, stbl, cons([d, xaAirWproofTermIdxs(vmeta, null), xaMpatMissingVars(vmeta, drec, dscls, stbl, null)], acc));
   }
 }
 
@@ -2047,7 +2007,7 @@ function xaMpatTopData(p, stbl) {
 function xaMpatTopAlts(stk, acc, n) {
   if (((stk === null) || (n > 4096n))) {
     return reverse(acc);
-  } else if ((al_equal(xaMpatHn(head(stk)), "or") && al_truthy(xaProperListP(tail(head(stk)))))) {
+  } else if ((al_equal(xaMpatHn(head(stk)), "or") && al_truthy(xaAsmProperListP(tail(head(stk)))))) {
     return xaMpatTopAlts(xaAppendFast(tail(head(stk)), tail(stk)), acc, (n + 1n));
   } else {
     return xaMpatTopAlts(tail(stk), cons(head(stk), acc), (n + 1n));
@@ -2075,7 +2035,7 @@ function xaMpatScanAlts(scls, stbl, rich, top, nilp, datas, alts) {
       al_truthy(nilp)
         ? nilp
         : (al_bool((p === null)) || (symbolp(p) && al_equal(stringDowncase(al_str(p)), "nil")))
-    ), (((d === null) || al_truthy(xaMpatMemberEqualP(d, datas))) ? datas : cons(d, datas)), tail(alts));
+    ), (((d === null) || al_truthy(xaAirDualStrMemP(d, datas))) ? datas : cons(d, datas)), tail(alts));
   }
 }
 
@@ -2446,7 +2406,7 @@ function xaMpatBndOkP(b) {
   return (
     pairp(b)
       ? (
-        al_truthy(xaProperListP(b))
+        al_truthy(xaAsmProperListP(b))
           ? (
             al_equal(xaListLen(b), 2n)
               ? al_or(
@@ -2454,7 +2414,7 @@ function xaMpatBndOkP(b) {
                 () => (
                   pairp(head(b))
                     ? (
-                      al_truthy(xaProperListP(head(b)))
+                      al_truthy(xaAsmProperListP(head(b)))
                         ? (al_equal(xaListLen(head(b)), 2n) ? xaMpatVarOkP(head(head(b))) : null)
                         : null
                     )
@@ -2615,7 +2575,7 @@ function xaMpatPushItems(ritems, rem) {
  * `("B" sym)` in full mode, or nil after pushing the field's sub-pattern; returns `(slot . stk)`.
  */
 function xaMpatPslotItem(it, rem, full) {
-  if ((xaProperListP(it) === null)) {
+  if ((xaAsmProperListP(it) === null)) {
     return cons(null, rem);
   } else if (al_equal(xaListLen(it), 4n)) {
     return cons(["D", nth(3n, it)], (al_truthy(full) ? cons(cons(nth(2n, it), "p"), rem) : rem));
@@ -2651,7 +2611,7 @@ function xaMpatPslotsLoop(stk, acc, full) {
       } else if ((al_equal(hn, "") ||
         al_equal(hn, "quote") ||
         al_equal(hn, "__xa_vec_lit") ||
-        (xaProperListP(p) === null))) {
+        (xaAsmProperListP(p) === null))) {
         return xaMpatPslotsLoop(rem, acc, full);
       } else if (al_equal(hn, ":")) {
         if (al_equal(xaListLen(p), 3n)) {
@@ -2662,7 +2622,7 @@ function xaMpatPslotsLoop(stk, acc, full) {
       } else if (al_equal(hn, "record")) {
         return xaMpatPslotsLoop(xaMpatPushItems(reverse(tail(p)), rem), acc, full);
       } else {
-        return xaMpatPslotsLoop(xaMpatPushKids(reverse(tail(p)), "p", rem), acc, full);
+        return xaMpatPslotsLoop(xaAirOptKdAddRefAliases(reverse(tail(p)), "p", rem), acc, full);
       }
     }
   }
@@ -2683,7 +2643,7 @@ function xaMpatPslotsFull(p) {
  * mode from `vals`, or rebuilding its sub-pattern; returns `(item . vals)`.
  */
 function xaMpatPfillItem(it, vals, full) {
-  if ((xaProperListP(it) === null)) {
+  if ((xaAsmProperListP(it) === null)) {
     return cons(it, vals);
   } else if (al_equal(xaListLen(it), 4n)) {
     if (al_truthy(full)) {
@@ -2723,7 +2683,7 @@ function xaMpatPfillEval(p, vals, kstk, full) {
   } else if ((al_equal(hn, "") ||
     al_equal(hn, "quote") ||
     al_equal(hn, "__xa_vec_lit") ||
-    (xaProperListP(p) === null))) {
+    (xaAsmProperListP(p) === null))) {
     return xaMpatPfillCont(p, vals, kstk, full);
   } else if (al_equal(hn, ":")) {
     if (al_equal(xaListLen(p), 3n)) {
@@ -2836,11 +2796,11 @@ function xaMpatRefMarkEval(e, rtab, kstk) {
     return xaMpatRefMarkCont(e, rtab, kstk);
   } else if (al_equal(xaMpatHn(e), "quote")) {
     return xaMpatRefMarkCont(e, rtab, kstk);
-  } else if ((al_equal(xaMpatHn(e), "match") && pairp(tail(e)) && al_truthy(xaProperListP(e)))) {
+  } else if ((al_equal(xaMpatHn(e), "match") && pairp(tail(e)) && al_truthy(xaAsmProperListP(e)))) {
     return xaMpatRefMarkEval(cons(sym("__xa_mrm_match"), cons(nth(1n, e), xaMpatRefMarkCls(tail(tail(e)), rtab, null))), rtab, kstk);
   } else if ((al_truthy(xaStrIn(xaMpatHn(e), "if-match", "when-match")) &&
     pairp(tail(e)) &&
-    al_truthy(xaProperListP(e)))) {
+    al_truthy(xaAsmProperListP(e)))) {
     const p = nth(1n, e);
     return xaMpatRefMarkEval(cons(
       (al_equal(xaMpatHn(e), "if-match") ? sym("__xa_mrm_if_match") : sym("__xa_mrm_when_match")),
@@ -2930,7 +2890,7 @@ function xaMpatAliasDefs(stk, acc, n) {
         return (symbolp(nm) && al_bool((!(nm === null))));
       })()))) {
       return xaMpatAliasDefs(tail(stk), cons(cons(stringDowncase(al_str(xaDefHdrName(nth(1n, f)))), nth(2n, f)), acc), (n + 1n));
-    } else if ((pairp(f) && al_equal(xaMpatHn(f), "module") && al_truthy(xaProperListP(f)))) {
+    } else if ((pairp(f) && al_equal(xaMpatHn(f), "module") && al_truthy(xaAsmProperListP(f)))) {
       return xaMpatAliasDefs(xaAppendFast(tail(f), tail(stk)), acc, (n + 1n));
     } else {
       return xaMpatAliasDefs(tail(stk), acc, (n + 1n));

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 45 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 44 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -85,15 +85,6 @@ def xa_be_x64_wide_tys_p(ts):
     else:
         return xa_be_x64_wide_tys_p(tail(ts))
 
-# Whether any (name type) destination has a 256-bit vector type.
-def xa_be_x64_wide_dsts_p(ds):
-    if (not pairp(ds)):
-        return None
-    elif al_truthy(xa_be_x64_wide_ty_p(xa_air_v_dst_type(head(ds)))):
-        return True
-    else:
-        return xa_be_x64_wide_dsts_p(tail(ds))
-
 # Whether an AIR-L instruction op transfers values through the call ABI (arguments in registers or gs:[512..]).
 def xa_be_x64_call_op_p(opstr):
     return (
@@ -153,7 +144,7 @@ def xa_be_x64_wide_abi_insts(insts, i, n, valtbl):
         ins = xa_air_v_inst_at(insts, i)
         opstr = str(xa_air_inst_op(ins))
         if (al_truthy(xa_be_x64_call_op_p(opstr)) and
-            (al_truthy(xa_be_x64_wide_dsts_p(xa_air_inst_dsts(ins))) or
+            (al_truthy(xa_be_x64_wide_params_p(xa_air_inst_dsts(ins))) or
                 al_truthy(xa_be_x64_wide_ops_p(xa_air_inst_args(ins), valtbl)))):
             return ("a " + (opstr + " argument or result"))
         else:
@@ -164,7 +155,7 @@ def xa_be_x64_cas64_p(ins):
     args = xa_air_inst_args(ins)
     dsts = xa_air_inst_dsts(ins)
     has_ty = (pairp(args) and al_eq(xa_air_v_op_tag(head(args)), sym("imm-type")))
-    mty = (str(xa_air_v_op_arg1(head(args))) if al_truthy(has_ty) else (str(xa_air_v_dst_type(head(dsts))) if pairp(dsts) else "i64"))
+    mty = (str(xa_air_v_op_arg1(head(args))) if al_truthy(has_ty) else (str(xa_air_v_param_type(head(dsts))) if pairp(dsts) else "i64"))
     return al_bool((not (al_equal(mty, "b1") or
         al_equal(mty, "i8") or
         al_equal(mty, "i16") or
@@ -255,7 +246,7 @@ def xa_be_x64_lower_inst_op(ins, ipos, air_fn, ctx: list[Any], st, opstr, c0, c2
     valtbl = xa_air_fn_valtbl(air_fn)
     has_d0 = pairp(dsts)
     d0 = (head(dsts) if al_truthy(has_d0) else None)
-    d0_ty = (xa_air_v_dst_type(d0) if al_truthy(has_d0) else "val")
+    d0_ty = (xa_air_v_param_type(d0) if al_truthy(has_d0) else "val")
     d0_xloc = (xa_be_x64_vreg_loc(xa_air_v_dst_name(d0), loc_map, vmap, fr) if al_truthy(has_d0) else None)
     if al_num_eq(c0, 99):
         return xa_be_x64_lower_inst_op_c(

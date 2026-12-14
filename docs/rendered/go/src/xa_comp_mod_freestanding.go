@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 195 fns, 0 structs | 8 effectful]
+// [Alien pure view (go) | 185 fns, 0 structs | 8 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -552,20 +552,6 @@ func xaFsNormSegs(segs any, acc any) any {
 	}
 }
 
-// Find the last `/` index in `s`, or `-1` if absent.
-// local
-func xaFsLastSlash(s any, i any, last any) any {
-	if (i >= alLen(s)) {
-		return last
-	} else {
-		return xaFsLastSlash(
-			s,
-			alWrap((i + 1)),
-			func() any { if (alAt(s, i) == 47) { return i }; return last }(),
-		)
-	}
-}
-
 // Try to resolve symlink target of `p` via `sys-readlink` up to `fuel` hops, returning normalized path.
 // local
 // !caps: (!fs-ro !try)
@@ -589,7 +575,7 @@ func xaFsResolveLink(p any, fuel any) any {
 				if (alAt(tgt, 0) == 47) {
 					return tgt
 				} else {
-					sl := xaFsLastSlash(p, 0, -1)
+					sl := xaObjLastSlashLoop(p, 0, -1)
 					return alCat(func() any { if (sl <= 0) { return "/" }; return alSub(p, 0, sl) }(), alCat("/", tgt))
 				}
 			}()
@@ -605,7 +591,7 @@ func xaFsResolveLink(p any, fuel any) any {
 func xaFsCanonPath(p any, cwd any) any {
 	abs := func() any { if ((alLen(p) > 0) && (alAt(p, 0) == 47)) { return p }; return alCat(cwd, alCat("/", p)) }()
 	norm := xaFsNormSegs(xaFsSplitByte(abs, 47, true), nil)
-	sl := xaFsLastSlash(norm, 0, -1)
+	sl := xaObjLastSlashLoop(norm, 0, -1)
 	dir := func() any { if (sl <= 0) { return "/" }; return alSub(norm, 0, sl) }()
 	base := func() any { if (sl < 0) { return norm }; return alSub(norm, alWrap((sl + 1)), alLen(norm)) }()
 	rdir := xaFsResolveLink(dir, 8)
@@ -679,16 +665,6 @@ func xaFsQdefAppendArgs(args any, acc any) any {
 	}
 }
 
-// Push `(name . (depth . vis))` worklist entries in reverse so they pop in exact argument order.
-// local
-func xaFsQdefPushWork(names any, depth any, vis any, stk any) any {
-	if (names == nil) {
-		return stk
-	} else {
-		return xaFsQdefPushWork(alTail(names), depth, vis, alCons([]any{alHead(names), depth, vis}, stk))
-	}
-}
-
 // Resolve `--quoted-def` names via closed 2-shape syntactic extraction (depth <= 16, expanded forms <= 4096).
 // local
 func xaFsExtractQdefsLoop(stk any, dm any, dups any, cnt any, acc any) any {
@@ -738,7 +714,7 @@ func xaFsExtractQdefsLoop(stk any, dm any, dups any, cnt any, acc any) any {
 					panic("freestanding: --quoted-def expansion budget exceeded (4096)")
 				} else {
 					return xaFsExtractQdefsLoop(
-						xaFsQdefPushWork(reverse(subs), alWrap((depth + 1)), alPut(vis, nm, true), rest),
+						xaPurePushItems(reverse(subs), alWrap((depth + 1)), alPut(vis, nm, true), rest),
 						dm,
 						dups,
 						ncnt,
@@ -756,7 +732,7 @@ func xaFsExtractQdefsLoop(stk any, dm any, dups any, cnt any, acc any) any {
 // local
 func xaFsExtractQdefs(allForms any, qnames any) any {
 	ix := xaFsIndexDefs(allForms, map[any]any{}, map[any]any{})
-	stk := xaFsQdefPushWork(reverse(qnames), 0, map[any]any{}, nil)
+	stk := xaPurePushItems(reverse(qnames), 0, map[any]any{}, nil)
 	return xaFsExtractQdefsLoop(stk, alHead(ix), alTail(ix), 0, nil)
 }
 
@@ -1371,16 +1347,6 @@ func xaFsX64IsrEpiRestores(revPrev any, seenPop any, seenMov any, rm any) any {
 	}
 }
 
-// Build set of saved byte offsets from `saved-m` (`reg -> off`) for ISR body save-slot write protection.
-// local
-func xaFsSavedOffSet(ks any, savedM any, acc any) any {
-	if (ks == nil) {
-		return acc
-	} else {
-		return xaFsSavedOffSet(alTail(ks), savedM, alPut(acc, alGet(savedM, alHead(ks)), true))
-	}
-}
-
 // True when x86-64 instruction `ins` writes memory through `rbp` (reg 5) at offset `off` in `soff-m` (or indexed `rbp`).
 // local
 func xaFsX64ClobbersSlotP(ins any, soffM any) any {
@@ -1605,7 +1571,7 @@ func xaFsAuditX64Mir(irs any, leaves any, callM any, allowPriv any, allowFp any,
 		locM := xaFsX64LocalLbls(ir, map[any]any{})
 		pro := func() any { if alTruthy(isrP) { return xaFsX64IsrPro(ir, 0, map[any]any{}, 0) }; return nil }()
 		savedM := func() any { if alTruthy(isrP) { return nth(1, pro) }; return map[any]any{} }()
-		soffM := func() any { if alTruthy(isrP) { return xaFsSavedOffSet(mapKeys(savedM), savedM, map[any]any{}) }; return map[any]any{} }()
+		soffM := func() any { if alTruthy(isrP) { return xaObjWasmPpAliasedSrcs(mapKeys(savedM), savedM, map[any]any{}) }; return map[any]any{} }()
 		bodyXs := func() any { if alTruthy(isrP) { return nth(2, pro) }; return nil }()
 		ar := xaFsAuditX64FnLoop(
 			ir,
@@ -1714,20 +1680,6 @@ func xaFsA64PrivOkP(ins any) any {
 	}
 }
 
-// Collect local label definitions `(lbl L)` inside one AArch64 leaf IR list.
-// local
-func xaFsA64LocalLbls(xs any, m any) any {
-	if (xs == nil) {
-		return m
-	} else {
-		ins := alHead(xs)
-		return xaFsA64LocalLbls(
-			alTail(xs),
-			func() any { if (pairp(ins) && alEq(alHead(ins), alSym("lbl"))) { return alPut(m, nth(1, ins), true) }; return m }(),
-		)
-	}
-}
-
 // Return list of GPR register numbers touched by AArch64 instruction `ins` (excluding immediates/labels/FP regs).
 // local
 func xaFsA64GprOps(ins any) any {
@@ -1769,18 +1721,6 @@ func xaFsA64DefGprs(ins any) any {
 		return []any{nth(2, ins)}
 	default:
 		return []any{nth(1, ins)}
-	}
-}
-
-// True when any integer in `rs` equals `target-r`.
-// local
-func xaFsIntInP(rs any, targetR any) any {
-	if (rs == nil) {
-		return nil
-	} else if alEqual(alHead(rs), targetR) {
-		return true
-	} else {
-		return xaFsIntInP(alTail(rs), targetR)
 	}
 }
 
@@ -2022,8 +1962,8 @@ func xaFsAuditA64FnLoop(xs any, fnNm any, locM any, callM any, isrP any, allowPr
 			}
 		}()
 		gops := xaFsA64GprOps(ins)
-		_x28 := func() any { if alTruthy(xaFsIntInP(gops, 28)) { return func() any { panic(alCat("freestanding MIR audit: TC register x28 forbidden in ", fnNm)) }() }; return true }()
-		_x18 := func() any { if (alTruthy(isrP) && alTruthy(xaFsIntInP(gops, 18))) { return func() any { panic(alCat("freestanding MIR audit: x18 forbidden in (attrs isr) leaf ", fnNm)) }() }; return true }()
+		_x28 := func() any { if alTruthy(xaTgtImplHasP(gops, 28)) { return func() any { panic(alCat("freestanding MIR audit: TC register x28 forbidden in ", fnNm)) }() }; return true }()
+		_x18 := func() any { if (alTruthy(isrP) && alTruthy(xaTgtImplHasP(gops, 18))) { return func() any { panic(alCat("freestanding MIR audit: x18 forbidden in (attrs isr) leaf ", fnNm)) }() }; return true }()
 		framed1 := alOr(framed, func() any { return alEqual(ins, []any{alSym("mov-rr"), 29, 31}) })
 		depth1 := func() any {
 			if alEqual(ins, []any{alSym("mov-rr"), 29, 31}) {
@@ -2121,10 +2061,10 @@ func xaFsAuditA64Mir(irs any, leaves any, callM any, allowPriv any, allowFp any,
 		fnNm := nth(0, lf)
 		isrP := nth(4, lf)
 		_pair := func() any { if (pairp(ir) && alEq(alHead(alHead(ir)), alSym("lbl")) && alEqual(nth(1, alHead(ir)), fnNm)) { return true }; return func() any { panic(alCat("freestanding MIR audit: AArch64 leaf entry label mismatch for ", fnNm)) }() }()
-		locM := xaFsA64LocalLbls(ir, map[any]any{})
+		locM := xaObjA64LabelSet(ir, map[any]any{})
 		pro := func() any { if alTruthy(isrP) { return xaFsA64IsrPro(ir, map[any]any{}, 0) }; return nil }()
 		savedM := func() any { if alTruthy(isrP) { return alHead(pro) }; return map[any]any{} }()
-		soffM := func() any { if alTruthy(isrP) { return xaFsSavedOffSet(mapKeys(savedM), savedM, map[any]any{}) }; return map[any]any{} }()
+		soffM := func() any { if alTruthy(isrP) { return xaObjWasmPpAliasedSrcs(mapKeys(savedM), savedM, map[any]any{}) }; return map[any]any{} }()
 		bodyXs := func() any { if alTruthy(isrP) { return alTail(pro) }; return nil }()
 		clob := xaFsAuditA64FnLoop(
 			ir,
@@ -2725,27 +2665,13 @@ func xaFsX64MergeDupRets(xs any, dupM any, prevTerm any, acc any) any {
 	}
 }
 
-// Find the maximum integer local label in `xs` (so synthetic labels for fallthrough return-stub merging never collide).
-// local
-func xaFsX64MaxLbl(xs any, mx any) any {
-	if (xs == nil) {
-		return mx
-	} else {
-		ins := alHead(xs)
-		return xaFsX64MaxLbl(
-			alTail(xs),
-			func() any { if ((alHead(ins) == 0) && numberp(nth(1, ins)) && (nth(1, ins) > mx)) { return nth(1, ins) }; return mx }(),
-		)
-	}
-}
-
 // Find the maximum integer local label across all x86-64 leaf IR lists in `irs`.
 // local
 func xaFsX64MaxLblAll(irs any, mx any) any {
 	if (irs == nil) {
 		return mx
 	} else {
-		return xaFsX64MaxLblAll(alTail(irs), xaFsX64MaxLbl(alHead(irs), mx))
+		return xaFsX64MaxLblAll(alTail(irs), xaBeX64SpMaxLbl(alHead(irs), mx))
 	}
 }
 
@@ -3852,22 +3778,10 @@ func xaFsBuildElf(isX64 any, codeBytes any, layout any, oobOff any, leafAlign an
 	)
 }
 
-// True when string `s` appears in string list `xs`.
-// local
-func xaFsStrInP(s any, xs any) any {
-	if (xs == nil) {
-		return nil
-	} else if alEqual(s, alHead(xs)) {
-		return true
-	} else {
-		return xaFsStrInP(s, alTail(xs))
-	}
-}
-
 // True when `s` is a C99 or C++20 reserved keyword.
 // local
 func xaFsCKeywordP(s any) any {
-	return xaFsStrInP(
+	return xaAirDualStrMemP(
 		s,
 		[]any{
 			"alignas",
@@ -3975,7 +3889,7 @@ func xaFsCKeywordP(s any) any {
 // True when `s` collides with a standard `<stdint.h>` typedef or macro name.
 // local
 func xaFsStdintIdentP(s any) any {
-	return xaFsStrInP(
+	return xaAirDualStrMemP(
 		s,
 		[]any{
 			"int8_t",
@@ -4148,7 +4062,7 @@ func xaFsGuardTokLoop(s any, i any, n any, prevUs any, acc any) any {
 // Derive header include guard `ALIEN_S_<GUARD>_H` from header output path `hdr-path`.
 // local
 func xaFsHeaderGuard(hdrPath any) any {
-	sl := xaFsLastSlash(hdrPath, 0, -1)
+	sl := xaObjLastSlashLoop(hdrPath, 0, -1)
 	base := func() any { if (sl < 0) { return hdrPath }; return alSub(hdrPath, alWrap((sl + 1)), alLen(hdrPath)) }()
 	raw := xaFsGuardTokLoop(base, 0, alLen(base), nil, nil)
 	trim := func() any { if ((alLen(raw) > 0) && (alAt(raw, alWrap((alLen(raw) - 1))) == 95)) { return alSub(raw, 0, alWrap((alLen(raw) - 1))) }; return raw }()
@@ -4581,7 +4495,7 @@ func xaFsBuildMir(isa any, prepped any, leaves any, lfuncs any) any {
 		return bytesConcat(
 			[]any{
 				"(xa-air-mir-dump \"x64-alien-s\" nil nil\n(\n",
-				xaFsMirX64Entries(prepped, leaves, xaFsBuildLeafSet(leaves, map[any]any{}), nil),
+				xaFsMirX64Entries(prepped, leaves, xaAirSroaDefsDsts(leaves, map[any]any{}), nil),
 				"))\n",
 			},
 		)
@@ -4632,19 +4546,9 @@ func xaFsStageFiles(outputs any, ts any, idx any, staged any) any {
 		if (vecp(r) && alEq(alVecRef(r, 0), alSym("ok"))) {
 			return xaFsStageFiles(alTail(outputs), ts, alWrap((idx + 1)), alCons(alCons(tmp, dst), staged))
 		} else {
-			xaFsCleanupTmps(alCons(tmp, xaFsFstList(staged, nil)))
+			xaFsCleanupTmps(alCons(tmp, xaFfiCstrSavedRegs(staged, nil)))
 			panic(alCat("freestanding: failed staging output ", alCat(dst, alCat(": ", alStr(func() any { if vecp(r) { return alVecRef(r, 1) }; return r }())))))
 		}
-	}
-}
-
-// Extract list of `car`s from a list of pairs.
-// local
-func xaFsFstList(ps any, acc any) any {
-	if (ps == nil) {
-		return acc
-	} else {
-		return xaFsFstList(alTail(ps), alCons(alHead(alHead(ps)), acc))
 	}
 }
 
@@ -4666,7 +4570,7 @@ func xaFsPublishStaged(staged any) any {
 		if (vecp(r) && alEq(alVecRef(r, 0), alSym("ok"))) {
 			return xaFsPublishStaged(alTail(staged))
 		} else {
-			xaFsCleanupTmps(xaFsFstList(staged, nil))
+			xaFsCleanupTmps(xaFfiCstrSavedRegs(staged, nil))
 			panic(alCat("freestanding: failed publishing output ", alCat(dst, alCat(": ", alStr(func() any { if vecp(r) { return alVecRef(r, 1) }; return r }())))))
 		}
 	}
@@ -4692,16 +4596,6 @@ func xaFsBuildCallSet(leaves any, isX64 any, m any) any {
 		return alPut(m, "rt_prim_oob", true)
 	} else {
 		return xaFsBuildCallSet(alTail(leaves), isX64, alPut(m, nth(0, alHead(leaves)), true))
-	}
-}
-
-// Build set of raw leaf names in the module.
-// local
-func xaFsBuildLeafSet(leaves any, m any) any {
-	if (leaves == nil) {
-		return m
-	} else {
-		return xaFsBuildLeafSet(alTail(leaves), alPut(m, nth(0, alHead(leaves)), true))
 	}
 }
 
@@ -4827,7 +4721,7 @@ func xaFsCompileBackend(lmod any, leaves any, privM any, cfg any) any {
 			return xaFsA64PrepLeaves(rawIrs, nil)
 		}
 	}()
-	auditIrs := xaFsCdrList(prepped, nil)
+	auditIrs := xaAirOptParStripIdx(prepped, nil)
 	_ma := xaFsAuditMir(auditIrs, leaves, isa, callM, allowPriv, allowFp, extTrapP)
 	hasOob := xaFsAnyOobP(prepped, isX64)
 	layRes := xaFsLayoutLeaves(prepped, leaves, isa, leafAlign, privM, 0, 0, nil, nil)
@@ -4841,16 +4735,6 @@ func xaFsCompileBackend(lmod any, leaves any, privM any, cfg any) any {
 		trapSym,
 	)
 	return []any{prepped, hasOob, nth(1, layRes), enc}
-}
-
-// Extract list of `cdr`s from a list of pairs in order.
-// local
-func xaFsCdrList(ps any, acc any) any {
-	if (ps == nil) {
-		return reverse(acc)
-	} else {
-		return xaFsCdrList(alTail(ps), alCons(alTail(alHead(ps)), acc))
-	}
 }
 
 // Assemble all requested output `(path . bytes)` pairs before any file is written.
@@ -5092,7 +4976,7 @@ func xaFsHlPreDefs(iv any, i any, n any, m any) any {
 		k := func() any {
 			if (alEqual(op, "l.add") &&
 				pairp(dsts) &&
-				alEqual(alStr(xaAirVDstType(alHead(dsts))), "i64") &&
+				alEqual(alStr(xaAirVParamType(alHead(dsts))), "i64") &&
 				pairp(args) &&
 				pairp(alTail(args)) &&
 				alEqual(nth(1, args), []any{alSym("imm-i"), 0}) &&
@@ -5477,7 +5361,7 @@ func xaFsHlDropDups(iv any, i any, n any, km any, acc any, subst any) any {
 		k := func() any {
 			if (alEqual(op, "l.add") &&
 				pairp(dsts) &&
-				alEqual(alStr(xaAirVDstType(alHead(dsts))), "i64") &&
+				alEqual(alStr(xaAirVParamType(alHead(dsts))), "i64") &&
 				pairp(args) &&
 				pairp(alTail(args)) &&
 				alEqual(nth(1, args), []any{alSym("imm-i"), 0}) &&
@@ -5706,7 +5590,7 @@ func xaFsCompileCli(av any) any {
 	lmod := xaFsOptLmod(m0, o2P, isX64)
 	vr := xaAirVerifyModOpts(lmod, true)
 	_vchk := func() any { if alTruthy(alHead(vr)) { return true }; return func() any { panic(alCat("freestanding AIR verify failed: ", xaAirDrvJoinErrs(nth(1, vr), ""))) }() }()
-	privM := xaFsAuditLmod(lmod, isa, xaFsBuildLeafSet(leaves, map[any]any{}), allowPriv, allowFp)
+	privM := xaFsAuditLmod(lmod, isa, xaAirSroaDefsDsts(leaves, map[any]any{}), allowPriv, allowFp)
 	be := xaFsCompileBackend(lmod, leaves, privM, cfg)
 	outs := xaFsBuildOutputs(
 		cfg,

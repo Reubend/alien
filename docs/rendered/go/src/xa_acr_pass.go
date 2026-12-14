@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 132 fns, 0 structs | 1 effectful]
+// [Alien pure view (go) | 124 fns, 0 structs | 1 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -348,7 +348,12 @@ func xaAcrPValDstsP(dsts any) any {
 			return alAnd(
 				pairp(dsts),
 				func() any {
-					return alAnd((alTail(dsts) == nil), func() any { return xaAcrPValTypeP(xaAirVDstType(alHead(dsts))) })
+					return alAnd(
+						(alTail(dsts) == nil),
+						func() any {
+							return xaAcrPValTypeP(xaAirVParamType(alHead(dsts)))
+						},
+					)
 				},
 			)
 		},
@@ -913,16 +918,6 @@ func xaAcrPForbiddenHcloP(nm any, userFns any) any {
 	}
 }
 
-// Push all elements of vector v onto an explicit iterative scan stack.
-// local
-func xaAcrPPushVec(v any, i any, n any, stk any) any {
-	if (i >= n) {
-		return stk
-	} else {
-		return xaAcrPPushVec(v, alWrap((i + 1)), n, alCons(alAt(v, i), stk))
-	}
-}
-
 // Iteratively audit arbitrary S-expression data/quotes for forbidden rt_b_* or rt_clo_* symbols.
 // local
 func xaAcrPAuditSexpStk(stk any, where any) any {
@@ -947,7 +942,7 @@ func xaAcrPAuditSexpStk(stk any, where any) any {
 		} else if pairp(x) {
 			return xaAcrPAuditSexpStk(alCons(alHead(x), alCons(alTail(x), rest)), where)
 		} else if vecp(x) {
-			return xaAcrPAuditSexpStk(xaAcrPPushVec(x, 0, alLen(x), rest), where)
+			return xaAcrPAuditSexpStk(xaAirRtPushVecElems(x, 0, alLen(x), rest), where)
 		} else {
 			return xaAcrPAuditSexpStk(rest, where)
 		}
@@ -1832,22 +1827,6 @@ func xaAcrPProcChunk(task any) any {
 	return xaAcrPProcFns(nth(0, task), nth(1, task), nth(2, task), nth(3, task), nil, 0, 0, 0)
 }
 
-// Build the proc-chunk task vector (group user-fns preempt-p poll-inst), one task per group in order.
-// local
-func xaAcrPMkProcTasks(groups any, userFns any, preemptP any, pollInst any, acc any) any {
-	if (groups == nil) {
-		return xaAirListToVec(reverse(acc))
-	} else {
-		return xaAcrPMkProcTasks(
-			alTail(groups),
-			userFns,
-			preemptP,
-			pollInst,
-			alCons([]any{alHead(groups), userFns, preemptP, pollInst}, acc),
-		)
-	}
-}
-
 // Concatenate proc-chunk results in group order and sum their function, rewrite and poll counts.
 // local
 func xaAcrPMergeProc(resVec any, i any, n any, accRev any, nFns any, nRw any, nPolls any) any {
@@ -1873,7 +1852,7 @@ func xaAcrPProcFnsPar(fns any, userFns any, preemptP any, pollInst any) any {
 	if (!alTruthy(xaAcrPgP(fns))) {
 		return xaAcrPProcFns(fns, userFns, preemptP, pollInst, nil, 0, 0, 0)
 	} else {
-		tasks := xaAcrPMkProcTasks(xaAcrPgFnGroups(fns, xaAcrPgNtasks()), userFns, preemptP, pollInst, nil)
+		tasks := xaInitMkQtasks(xaAcrPgFnGroups(fns, xaAcrPgNtasks()), userFns, preemptP, pollInst, nil)
 		resVec := pmapVec(xaAcrPProcChunk, tasks)
 		return xaAcrPMergeProc(resVec, 0, alLen(resVec), nil, 0, 0, 0)
 	}
@@ -1884,23 +1863,6 @@ func xaAcrPProcFnsPar(fns any, userFns any, preemptP any, pollInst any) any {
 // local
 func xaAcrVerifyChunk(task any) any {
 	return xaAirVVerifyFuncsLoop(nth(0, task), nth(1, task), nth(2, task), nth(3, task), nth(4, task), nil)
-}
-
-// Build the verify-chunk task vector (group mod-attrs fn-map data-map allow-priv-p) in group order.
-// local
-func xaAcrMkVerifyTasks(groups any, modAttrs any, fnMap any, dataMap any, allowPrivP any, acc any) any {
-	if (groups == nil) {
-		return xaAirListToVec(reverse(acc))
-	} else {
-		return xaAcrMkVerifyTasks(
-			alTail(groups),
-			modAttrs,
-			fnMap,
-			dataMap,
-			allowPrivP,
-			alCons([]any{alHead(groups), modAttrs, fnMap, dataMap, allowPrivP}, acc),
-		)
-	}
 }
 
 // Stack the reversed per-group accumulators onto acc in group order, as the sequential loop would.
@@ -1928,7 +1890,7 @@ func xaAcrVerifyModPar(mod any, allowPrivP any) any {
 		fmRes := xaAirVBuildFnMap(funcs, map[any]any{}, alTail(dmRes))
 		fnMap := xaAirVAttachEffCaps(funcs, alHead(fmRes), modPrivP)
 		e1b := xaAirVCheckAllEntryAliases(funcs, fnMap, map[any]any{}, alTail(fmRes))
-		tasks := xaAcrMkVerifyTasks(
+		tasks := xaAirPtwMkTasks(
 			xaAcrPgFnGroups(funcs, xaAcrPgNtasks()),
 			modAttrs,
 			fnMap,
@@ -2010,16 +1972,6 @@ func xaAcrFrAllData(chunks any, accRev any) any {
 	}
 }
 
-// Total size weight of one function group.
-// local
-func xaAcrFrGroupWeight(fns any, acc any) any {
-	if (fns == nil) {
-		return acc
-	} else {
-		return xaAcrFrGroupWeight(alTail(fns), alWrap((acc + xaAirHfnWeight(alHead(fns)))))
-	}
-}
-
 // Push (weight . (canonical-index . task)) for every group of one chunk; returns (next-index . acc).
 // local
 func xaAcrFrPushGroups(groups any, dk any, ctx any, idx any, acc any) any {
@@ -2031,7 +1983,7 @@ func xaAcrFrPushGroups(groups any, dk any, ctx any, idx any, acc any) any {
 			dk,
 			ctx,
 			alWrap((idx + 1)),
-			alCons(alCons(xaAcrFrGroupWeight(alHead(groups), 0), alCons(idx, alCons(alHead(groups), alCons(dk, ctx)))), acc),
+			alCons(alCons(xaAirM4bCountFnsInsts(alHead(groups), 0), alCons(idx, alCons(alHead(groups), alCons(dk, ctx)))), acc),
 		)
 	}
 }
@@ -2124,18 +2076,6 @@ func xaAcrFrIndexRes(resVec any, p any, idxs any, m any) any {
 	}
 }
 
-// Add the builtin-closure labels of one group (in first-use order) to the running first-use set.
-// local
-func xaAcrFrMergeRefs(refs any, seen any, acc any) any {
-	if (refs == nil) {
-		return alCons(seen, acc)
-	} else if alTruthy(xaSbHasP(alHead(refs), seen)) {
-		return xaAcrFrMergeRefs(alTail(refs), seen, acc)
-	} else {
-		return xaAcrFrMergeRefs(alTail(refs), xaSbPut(alHead(refs), true, seen), alCons(alHead(refs), acc))
-	}
-}
-
 // Fold group results in canonical order: (rewritten-fns n-fns n-rw n-polls jit-p bclo-seen bclo-acc-rev).
 // local
 func xaAcrFrFold(rm any, i any, n any, accRev any, nFns any, nRw any, nPolls any, jitP any, seen any, bacc any) any {
@@ -2143,7 +2083,7 @@ func xaAcrFrFold(rm any, i any, n any, accRev any, nFns any, nRw any, nPolls any
 		return []any{reverse(accRev), nFns, nRw, nPolls, jitP, seen, bacc}
 	} else {
 		r := xaSbGetVal(i, rm)
-		mr := xaAcrFrMergeRefs(nth(5, r), seen, bacc)
+		mr := xaAirRtMergeBcloList(nth(5, r), seen, bacc)
 		return xaAcrFrFold(
 			rm,
 			alWrap((i + 1)),
@@ -2950,16 +2890,6 @@ func xaAcrCfgResolve(rawVec any, i any, nb any, lblMap any, jtblMap any, fnName 
 	}
 }
 
-// Mark every target in succs as having at least one incoming CFG edge.
-// local
-func xaAcrCfgMarkSuccs(succs any, hasIn any) any {
-	if (succs == nil) {
-		return hasIn
-	} else {
-		return xaAcrCfgMarkSuccs(alTail(succs), xaSbPut(alHead(succs), true, hasIn))
-	}
-}
-
 // Build set of blocks with at least one incoming edge (including fallthrough from poll blocks).
 // local
 func xaAcrCfgCollectIndeg(rawVec any, succsV any, i any, nb any, hasIn any) any {
@@ -2968,7 +2898,7 @@ func xaAcrCfgCollectIndeg(rawVec any, succsV any, i any, nb any, hasIn any) any 
 	} else {
 		rb := alAt(rawVec, i)
 		pollP := nth(2, rb)
-		has1 := xaAcrCfgMarkSuccs(alAt(succsV, i), hasIn)
+		has1 := xaAirLRccNameSet(alAt(succsV, i), hasIn)
 		has2 := func() any { if (alTruthy(pollP) && (alWrap((i + 1)) < nb)) { return xaSbPut(alWrap((i + 1)), true, has1) }; return has1 }()
 		return xaAcrCfgCollectIndeg(rawVec, succsV, alWrap((i + 1)), nb, has2)
 	}
@@ -2996,19 +2926,6 @@ func xaAcrCfgLblsGlobalP(lbls any, apfx any, dpfx any) any {
 	}
 }
 
-// Add every string operand of one instruction to refs. A string always names a label; a number in a non-label
-// op is a register or an immediate that the encoder never resolves as a label.
-// local
-func xaAcrCfgAddStrOperands(ops any, refs any) any {
-	if (ops == nil) {
-		return refs
-	} else if stringp(alHead(ops)) {
-		return xaAcrCfgAddStrOperands(alTail(ops), xaSbPut(alHead(ops), true, refs))
-	} else {
-		return xaAcrCfgAddStrOperands(alTail(ops), refs)
-	}
-}
-
 // Collect address-taken labels over every instruction, dead blocks included: the label operand of each non-branch
 // label op (call 9, lea/load/store-rip 15-17, quad-label 47) plus any string operand of other non-label ops. A
 // catch frame's handler lea makes its landing pad enterable by runtime unwind. Branch targets (ops 5-8) are CFG
@@ -3027,20 +2944,8 @@ func xaAcrCfgAddrRefs(xs any, refs any) any {
 		} else if ((op == 9) || (op == 17) || (op == 47)) {
 			return xaAcrCfgAddrRefs(alTail(xs), xaSbPut(nth(1, ins), true, refs))
 		} else {
-			return xaAcrCfgAddrRefs(alTail(xs), xaAcrCfgAddStrOperands(alTail(ins), refs))
+			return xaAcrCfgAddrRefs(alTail(xs), xaAirLeanStrOps(alTail(ins), refs))
 		}
-	}
-}
-
-// True iff any label in lbls is in the address-taken label set refs.
-// local
-func xaAcrCfgLblsInRefsP(lbls any, refs any) any {
-	if (lbls == nil) {
-		return nil
-	} else if alTruthy(xaSbHasP(alHead(lbls), refs)) {
-		return true
-	} else {
-		return xaAcrCfgLblsInRefsP(alTail(lbls), refs)
 	}
 }
 
@@ -3056,7 +2961,7 @@ func xaAcrCfgCollectRoots(rawVec any, i any, nb any, refs any, apfx any, dpfx an
 		lbls := nth(6, alAt(rawVec, i))
 		if ((i == 0) ||
 			alTruthy(xaAcrCfgLblsGlobalP(lbls, apfx, dpfx)) ||
-			alTruthy(xaAcrCfgLblsInRefsP(lbls, refs))) {
+			alTruthy(xaAirH2lFpAnyInP(lbls, refs))) {
 			return xaAcrCfgCollectRoots(rawVec, alWrap((i + 1)), nb, refs, apfx, dpfx, alCons(i, acc))
 		} else {
 			return xaAcrCfgCollectRoots(rawVec, alWrap((i + 1)), nb, refs, apfx, dpfx, acc)

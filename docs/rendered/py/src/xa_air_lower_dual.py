@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 245 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 241 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -68,7 +68,6 @@ def xa_air_l_cw_cond_default_p(tst, vm, fn_sigs):
         return None
 
 # Filter caller list `ks` to names present in `dm` so non-`dm` callers recorded by `xa-air-l-cwh-walk-ext` never enter `xa-air-l-cw-fix-loop`.
-# local
 def xa_air_l_cwh_only_dm(ks, dm, acc):
     if (ks is None):
         return acc
@@ -212,14 +211,6 @@ def xa_air_l_cwh_aff_seed(ks, callers, dm, wl, seen: dict[Any, Any]):
         else:
             return xa_air_l_cwh_aff_seed(tail(ks), callers, dm, wl, seen)
 
-# Reset return kinds of affected `dm` names `xs` to `'bot`.
-# local
-def xa_air_l_cwh_reset_rk(xs, rk):
-    if (xs is None):
-        return rk
-    else:
-        return xa_air_l_cwh_reset_rk(tail(xs), xa_sb_put(head(xs), sym("bot"), rk))
-
 # Mark every `ext-dm` name in `ks` inside `dirty` and prepend unseen ones to `ord`.
 # local
 def xa_air_l_cwh_mark_ext(ks, ext_dm, dirty, ord):
@@ -346,7 +337,7 @@ def xa_air_l_cwh_pass_inc(defs, sqs, ir, ext, cands, fn_sigs, elig, hyps, base):
             ]
             return xa_air_l_cw_scan_logged2(defs, sqs, dm, ext_dm, logs0, tail(er), sctx, {})
         else:
-            rk_seed = xa_air_l_cwh_reset_rk(aff_list, rk0)
+            rk_seed = xa_air_l_cw_bot_kinds(aff_list, rk0)
             ctx0 = [cands, fn_sigs, {}, {}, rk_seed, callers0, None, None, bcache0, rcache0, eh, {}, {}]
             fx = xa_air_l_cw_fix(
                 aff_list,
@@ -623,7 +614,7 @@ def xa_air_l_dual_shadow_scan(stk):
             al_truthy(xa_air_l_dual_patterns_op_p((tail(tail(e)) if pairp(tail(e)) else None)))):
             return True
         else:
-            return xa_air_l_dual_shadow_scan(xa_air_l_dual_push_all(e, tail(stk)))
+            return xa_air_l_dual_shadow_scan(xa_air_l_rcc_push_all(e, tail(stk)))
 
 # True when a binder list `bs` (names, `(name init)` or `((name type) init)` forms) names an f64 builtin.
 def xa_air_l_dual_binders_op_p(bs):
@@ -642,13 +633,6 @@ def xa_air_l_dual_patterns_op_p(cls):
         return True
     else:
         return xa_air_l_dual_patterns_op_p(tail(cls))
-
-# Worklist `stk` plus the elements of the (possibly improper) list `xs`.
-def xa_air_l_dual_push_all(xs, stk):
-    if pairp(xs):
-        return xa_air_l_dual_push_all(tail(xs), cons(head(xs), stk))
-    else:
-        return stk
 
 # True when a guard list holds an `f64` scalar guard.
 def xa_air_l_dual_f64_p(gs):
@@ -1034,7 +1018,7 @@ def xa_air_l_dual_names_in(stk, dm, seen, ks):
     if (stk is None):
         return ks
     elif pairp(head(stk)):
-        return xa_air_l_dual_names_in(xa_air_l_dual_push_all(head(stk), tail(stk)), dm, seen, ks)
+        return xa_air_l_dual_names_in(xa_air_l_rcc_push_all(head(stk), tail(stk)), dm, seen, ks)
     elif (symbolp(head(stk)) and (not (head(stk) is None))):
         n = symbol_to_string(head(stk))
         return xa_air_l_dual_names_in(tail(stk), dm, seen, (
@@ -1158,7 +1142,7 @@ def xa_air_l_dual_tailargs(stk, n, dn, acc):
         if (not pairp(e)):
             return xa_air_l_dual_tailargs(rem, n, dn, acc)
         elif al_equal(h, "if"):
-            return xa_air_l_dual_tailargs(xa_air_l_dual_push_all((tail(args) if pairp(args) else None), rem), n, dn, acc)
+            return xa_air_l_dual_tailargs(xa_air_l_rcc_push_all((tail(args) if pairp(args) else None), rem), n, dn, acc)
         elif al_equal(h, "cond"):
             return xa_air_l_dual_tailargs(xa_air_l_dual_body_lasts(args, rem), n, dn, acc)
         elif al_equal(h, "case"):
@@ -1419,7 +1403,7 @@ def xa_air_l_dual_tails(e, bn, bd, dn):
     elif (al_equal(bn, "mv-let") or al_equal(bn, "bind")):
         return xa_air_l_dual_last((tail(tail(tail(e))) if (xa_list_len(e) >= 3) else None), xa_air_l_dual_bind_names(nth(1, e), bd))
     elif (al_equal(bn, "and") or al_equal(bn, "or")):
-        return xa_air_l_dual_items(tail(e), bd, None)
+        return xa_air_l_cw_tself_seq_all(tail(e), bd, None)
     elif al_equal(bn, "->>"):
         if (not pairp(tail(e))):
             return sym("bad")
@@ -1446,13 +1430,6 @@ def xa_air_l_dual_last(forms, bd):
         return [cons(head(reverse(forms)), bd)]
     else:
         return sym("bad")
-
-# Items for every form of `xs` (each operand of `and`/`or` may be its value).
-def xa_air_l_dual_items(xs, bd, acc):
-    if pairp(xs):
-        return xa_air_l_dual_items(tail(xs), bd, cons(cons(head(xs), bd), acc))
-    else:
-        return acc
 
 # Bound map for the body `body` of a `let` (or, with `star`, a `let*`) with binders `bs`, extending `bd` (`bd0` is the
 # map outside the form): a binder clear in its scope (xa-air-l-dual-clear-p) maps to `('let init . bound)`, so a
@@ -1496,7 +1473,7 @@ def xa_air_l_dual_occ(stk, n, acc):
     if (stk is None):
         return acc
     elif pairp(head(stk)):
-        return xa_air_l_dual_occ(xa_air_l_dual_push_all(head(stk), tail(stk)), n, acc)
+        return xa_air_l_dual_occ(xa_air_l_rcc_push_all(head(stk), tail(stk)), n, acc)
     elif al_truthy(xa_air_l_dual_sym_is_p(head(stk), n)):
         return xa_air_l_dual_occ(tail(stk), n, al_wrap((acc + 1)))
     else:
@@ -1519,7 +1496,7 @@ def xa_air_l_dual_safe(stk, n, dn, acc):
                 (xa_air_l_rcc_f64_op_class(xa_bi_name(hd), None) > 0))
             else 0
         )
-        return xa_air_l_dual_safe(xa_air_l_dual_push_all(e, tail(stk)), n, dn, al_wrap((acc + k)))
+        return xa_air_l_dual_safe(xa_air_l_rcc_push_all(e, tail(stk)), n, dn, al_wrap((acc + k)))
 
 # Elements of `xs` that are the symbol named `n`, onto `acc`.
 def xa_air_l_dual_occ_args(xs, n, acc):
@@ -1549,7 +1526,7 @@ def xa_air_l_dual_tailc(stk, n, acc):
         if (not pairp(e)):
             return xa_air_l_dual_tailc(rem, n, (al_wrap((acc + 1)) if al_truthy(xa_air_l_dual_sym_is_p(e, n)) else acc))
         elif al_equal(h, "if"):
-            return xa_air_l_dual_tailc(xa_air_l_dual_push_all((tail(args) if pairp(args) else None), rem), n, acc)
+            return xa_air_l_dual_tailc(xa_air_l_rcc_push_all((tail(args) if pairp(args) else None), rem), n, acc)
         elif al_equal(h, "cond"):
             return xa_air_l_dual_tailc(xa_air_l_dual_clause_lasts(args, rem), n, acc)
         elif al_equal(h, "case"):
@@ -1561,7 +1538,7 @@ def xa_air_l_dual_tailc(stk, n, acc):
         elif (al_equal(h, "mv-let") or al_equal(h, "bind")):
             return xa_air_l_dual_tailc(xa_air_l_dual_push_last((tail(tail(args)) if (pairp(args) and pairp(tail(args))) else None), rem), n, acc)
         elif (al_equal(h, "and") or al_equal(h, "or")):
-            return xa_air_l_dual_tailc(xa_air_l_dual_push_all(args, rem), n, acc)
+            return xa_air_l_dual_tailc(xa_air_l_rcc_push_all(args, rem), n, acc)
         elif (al_equal(h, "->>") and pairp(args) and (tail(args) is None)):
             return xa_air_l_dual_tailc(cons(head(args), rem), n, acc)
         else:
@@ -2302,7 +2279,7 @@ def xa_air_w13b_dsts_match_p(dsts, crets):
         return True
     elif ((dsts is None) or (crets is None)):
         return None
-    elif al_equal(str(xa_air_v_dst_type(head(dsts))), str(head(crets))):
+    elif al_equal(str(xa_air_v_param_type(head(dsts))), str(head(crets))):
         return xa_air_w13b_dsts_match_p(tail(dsts), tail(crets))
     else:
         return None
@@ -2514,7 +2491,7 @@ def xa_air_w13b_proven_i64_insts(insts, i, n, acc):
         ok = al_or(xa_air_w13b_i64_op_p(op), lambda: xa_air_w13b_facts_fix_p(xa_air_inst_facts(ins)))
         return xa_air_w13b_proven_i64_insts(insts, al_wrap((i + 1)), n, (
             map_put(acc, xa_air_v_dst_name(head(dsts)), True)
-            if (al_truthy(ok) and pairp(dsts) and al_equal(str(xa_air_v_dst_type(head(dsts))), "i64"))
+            if (al_truthy(ok) and pairp(dsts) and al_equal(str(xa_air_v_param_type(head(dsts))), "i64"))
             else acc
         ))
 
@@ -2708,13 +2685,6 @@ def xa_air_w13b_subst_ops(ops, sub, acc):
             ))
         else:
             return xa_air_w13b_subst_ops(tail(ops), sub, cons(op, acc))
-
-# Build a name set of promoted parameters from index map `pm` (`idx -> pnm`).
-def xa_air_w13b_promo_name_set(ks, pm, acc):
-    if (ks is None):
-        return acc
-    else:
-        return xa_air_w13b_promo_name_set(tail(ks), pm, map_put(acc, pm.get(head(ks)), True))
 
 # Collect `unbox-dst -> param-name` substitution map for promoted parameters in `blks`.
 def xa_air_w13b_collect_unbox_sub(blks, b, nb, pset, sub):
@@ -3069,7 +3039,7 @@ def xa_air_w13b_rw_fns(funcs, v2m, rmvm, abi_m, acc):
         rmve = xa_air_w13b_mget(rmvm, nm)
         blks = xa_air_fn_blocks(fn)
         pset = (
-            xa_air_w13b_promo_name_set(map_keys(v2e), v2e, {})
+            xa_obj_wasm_pp_aliased_srcs(map_keys(v2e), v2e, {})
             if ((not (v2e is None)) and (not al_eq(v2e, True)))
             else {}
         )
@@ -3122,7 +3092,6 @@ def xa_air_w13b_promote_mod(funcs, data_kinds):
             return xa_air_w13b_rw_fns(funcs, v2m, rmvm, abi_m, None)
 
 # SSA variable name of operand `o`, or nil.
-# local
 def xa_air_vsum_var(o):
     if (pairp(o) and al_eq(xa_air_v_op_tag(o), sym("var"))):
         return xa_air_v_op_arg1(o)
@@ -3130,7 +3099,6 @@ def xa_air_vsum_var(o):
         return None
 
 # Integer immediate value of operand `o` (non-f64), or nil.
-# local
 def xa_air_vsum_imm(o):
     if (pairp(o) and
         al_eq(xa_air_v_op_tag(o), sym("imm-i")) and
@@ -3499,7 +3467,6 @@ def xa_air_vsum_clone_insts(is_: list[Any], i: int, n: int, pfx, valtbl, sm, acc
         return xa_air_vsum_clone_insts(is_, al_wrap((i + 1)), n, pfx, valtbl, (sm if (d0 is None) else map_put(sm, nth(0, d0), [sym("var"), nn])), cons(nins, acc))
 
 # Parameter substitution map binding header `params` to `eargs`.
-# local
 def xa_air_vsum_bind_map(params, eargs, sm):
     if ((params is None) or (eargs is None)):
         return sm
@@ -3938,7 +3905,6 @@ def xa_air_r2u_check_body(bids, hbid: int, blocks, preds_m, lset, inst_tgts, nin
                     else ninner
                 ), ds1)
 
-# local
 def xa_air_r2u_has_ext_p(ps, lset):
     if (ps is None):
         return None
@@ -3948,7 +3914,6 @@ def xa_air_r2u_has_ext_p(ps, lset):
         return xa_air_r2u_has_ext_p(tail(ps), lset)
 
 # True when no block outside `lset` uses any SSA variable in `defset`.
-# local
 def xa_air_r2u_no_esc_bargs(ops, defset):
     if (ops is None):
         return True

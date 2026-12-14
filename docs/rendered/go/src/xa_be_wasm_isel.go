@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 170 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 168 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -207,18 +207,6 @@ func xaBeWasmLoadCell(lbl any, acc any) any {
 	return xaObjWasmMem(41, 3, 0, xaBeWasmAddr32(lbl, 0, acc))
 }
 
-// Decode an imm-f payload string into its IEEE-754 64-bit pattern.
-func xaBeWasmFbits(a1 any) any {
-	sp := xaBeA64FloatSpecialBits(a1)
-	if (!(sp == nil)) {
-		return sp
-	} else if alTruthy(xaAirHexImmP(a1)) {
-		return xaBeA64ParseHexI64(a1)
-	} else {
-		return xaBeA64F64ToBits(f64(a1))
-	}
-}
-
 // Allocate a fresh data label with prefix through the cmod id counter, returning (lbl . mc).
 func xaBeWasmNewLbl(pfx any, mc any) any {
 	lp := xaCmodNextId(alGet(mc, "cmod"))
@@ -329,7 +317,7 @@ func xaBeWasmTvecConst(kind any, payload any, mc any, acc any) any {
 		} else if alEqual(kind, "i32-vec") {
 			return xaBeA64EmitI32ListData(xs, cm)
 		} else {
-			return xaBeA64EmitI64ListData(xs, cm)
+			return xaBeX64EmitI64ListData(xs, cm)
 		}
 	}()
 	return alCons(xaBeWasmAddr64(lbl, 5, acc), alPut(mc1, "cmod", cm2))
@@ -350,7 +338,7 @@ func xaBeWasmDataConst(lbl any, boxed any, fx any, mc any, acc any) any {
 			if stringp(payload) {
 				return xaBeWasmStrConst(payload, mc, acc)
 			} else {
-				return xaBeWasmStrConst(xaBeWasmBytesToStr(xaBeA64VecToList(payload), nil), mc, acc)
+				return xaBeWasmStrConst(xaMdBytesLoop(xaBeA64VecToList(payload), nil), mc, acc)
 			}
 		} else if alEqual(kind, "raw") {
 			if numberp(payload) {
@@ -396,7 +384,7 @@ func xaBeWasmDataConst(lbl any, boxed any, fx any, mc any, acc any) any {
 			cm := alTail(pr)
 			return alCons(xaBeWasmLoadCell(xaObjSym("xbig_", alHead(pr), cm), acc), alPut(mc, "cmod", cm))
 		} else if alEqual(kind, "f64") {
-			bits := xaBeWasmFbits(func() any { if f64p(payload) { return alStr(payload) }; return alStr(payload) }())
+			bits := xaBeA64ImmFBits(func() any { if f64p(payload) { return alStr(payload) }; return alStr(payload) }())
 			if alTruthy(boxed) {
 				return xaBeWasmStaticF64Box(bits, mc, acc)
 			} else {
@@ -411,15 +399,6 @@ func xaBeWasmDataConst(lbl any, boxed any, fx any, mc any, acc any) any {
 		} else {
 			return alCons(xaObjWasmI64Const(7, acc), mc)
 		}
-	}
-}
-
-// Convert a list of byte integers into a byte string.
-func xaBeWasmBytesToStr(xs any, acc any) any {
-	if (xs == nil) {
-		return bytesConcat(reverse(acc))
-	} else {
-		return xaBeWasmBytesToStr(alTail(xs), alCons(bytesByte(alHead(xs)), acc))
 	}
 }
 
@@ -466,7 +445,7 @@ func xaBeWasmOp(op any, want any, boxed any, fx any, mc any, acc any) any {
 			return alCons(xaObjWasmI64Const(a1, acc), mc)
 		}
 	} else if alEq(tag, alSym("imm-f")) {
-		bits := xaBeWasmFbits(a1)
+		bits := xaBeA64ImmFBits(a1)
 		if alTruthy(boxed) {
 			r := xaBeWasmStaticF64Box(bits, mc, acc)
 			return alCons(xaBeWasmConv(126, want, alHead(r)), alTail(r))
@@ -1489,7 +1468,7 @@ func xaBeWasmEmitCloNew(ins any, bi any, ii any, fx any, mc any, acc any) any {
 	envs := alTail(args)
 	dname := xaAirVDstName(alHead(xaAirInstDsts(ins)))
 	if (envs == nil) {
-		clbl := xaBeA64CloLbl(fname, alGet(fx, "flm"))
+		clbl := xaBeX64CloLbl(fname, alGet(fx, "flm"))
 		if (clbl == nil) {
 			panic(alCat("unsupported on wasm32: unknown builtin closure ", alStr(fname)))
 		} else {
@@ -1578,7 +1557,7 @@ func xaBeWasmShift(ins any, kind any, fx any, mc any, acc any) any {
 	d := alHead(xaAirInstDsts(ins))
 	dn := xaAirVDstName(d)
 	sk := xaBeWasmSlotOf(dn, fx)
-	dt := xaBeWasmTyname(xaAirVDstType(d))
+	dt := xaBeWasmTyname(xaAirVParamType(d))
 	r0 := xaBeWasmOp(nth(0, args), 126, nil, fx, mc, xaBeWasmSlotPre(sk, fx, acc))
 	zm := xaBeWasmZmask(dt)
 	a1 := func() any {
@@ -1622,7 +1601,7 @@ func xaBeWasmDivrem(ins any, kind any, fx any, mc any, acc any) any {
 func xaBeWasmDivremFallback(ins any, kind any, fx any, mc any, acc any) any {
 	args := xaAirInstArgs(ins)
 	d := alHead(xaAirInstDsts(ins))
-	dt := xaBeWasmTyname(xaAirVDstType(d))
+	dt := xaBeWasmTyname(xaAirVParamType(d))
 	zm := xaBeWasmZmask(dt)
 	unsigned := (alEqual(kind, "udiv") || alEqual(kind, "urem"))
 	ta := alGet(fx, "ta")
@@ -1678,7 +1657,7 @@ func xaBeWasmSdivM1Fix(kind any, acc any) any {
 // Lower a float binary op on f64 or f32 by destination type.
 func xaBeWasmFbin(ins any, o64 any, o32 any, fx any, mc any, acc any) any {
 	d := alHead(xaAirInstDsts(ins))
-	f32p := alEqual(xaBeWasmTyname(xaAirVDstType(d)), "f32")
+	f32p := alEqual(xaBeWasmTyname(xaAirVParamType(d)), "f32")
 	vt := func() any { if alTruthy(f32p) { return 125 }; return 124 }()
 	r := xaBeWasmOp2(xaAirInstArgs(ins), vt, fx, mc, acc)
 	return alCons(xaBeWasmSet(
@@ -1789,7 +1768,7 @@ func xaBeWasmEmitLoad(ins any, fx any, mc any, acc any) any {
 	dn := xaAirVDstName(d)
 	sk := xaBeWasmSlotOf(dn, fx)
 	a0 := xaBeWasmSlotPre(sk, fx, acc)
-	mty := func() any { if (ty == nil) { return xaBeWasmTyname(xaAirVDstType(d)) }; return ty }()
+	mty := func() any { if (ty == nil) { return xaBeWasmTyname(xaAirVParamType(d)) }; return ty }()
 	off := func() any { if pairp(alTail(rest)) { return nth(1, rest) }; return []any{alSym("imm-i"), 0} }()
 	ldInfo := xaBeWasmFnInfo("__wasm_ld64_o", mc)
 	ld8Info := xaBeWasmFnInfo("__wasm_ld8_o", mc)
@@ -1947,7 +1926,7 @@ func xaBeWasmEmitTcLoad(ins any, fx any, mc any, acc any) any {
 	d := alHead(xaAirInstDsts(ins))
 	sn := xaAirVTcSlotName(alHead(rem))
 	hasIdx := pairp(alTail(rem))
-	mty := func() any { if alTruthy(xaAirVFloatTypeP(xaAirVDstType(d))) { return "f64" }; return "i64" }()
+	mty := func() any { if alTruthy(xaAirVFloatTypeP(xaAirVParamType(d))) { return "f64" }; return "i64" }()
 	if ((!alTruthy(hasIdx)) && alEqual(sn, "base")) {
 		return alCons(xaBeWasmSet(xaAirVDstName(d), 126, fx, xaObjWasmI64Const(xaBeWasmTcBase(), acc)), mc)
 	} else if ((!alTruthy(hasIdx)) && alEqual(sn, "sandbox")) {
@@ -2048,7 +2027,7 @@ func xaBeWasmEmitAtomic(ins any, kind any, fx any, mc any, acc any) any {
 	ty := xaBeWasmImmType(args)
 	rem := func() any { if (ty == nil) { return args }; return alTail(args) }()
 	dsts := xaAirInstDsts(ins)
-	mty := func() any { if (ty == nil) { return xaBeWasmTyname(xaAirVDstType(alHead(dsts))) }; return ty }()
+	mty := func() any { if (ty == nil) { return xaBeWasmTyname(xaAirVParamType(alHead(dsts))) }; return ty }()
 	mvt := xaBeWasmMemVt(mty)
 	ta := alGet(fx, "ta")
 	ti := alGet(fx, "ti")
@@ -2205,7 +2184,7 @@ func xaBeWasmScrub(live any, fx any, acc any) any {
 	return xaBeWasmScrubLoop(
 		0,
 		alGet(fx, "N"),
-		xaBeWasmSetAddList(xaBeWasmSlotIds(live, fx, nil), map[any]any{}),
+		xaObjX64StrSet(xaBeWasmSlotIds(live, fx, nil), map[any]any{}),
 		fx,
 		acc,
 	)
@@ -2279,7 +2258,7 @@ func xaBeWasmScrubKeepStage(live any, n any, fx any) any {
 	return xaBeWasmKeepRange(
 		alGet(fx, "K"),
 		n,
-		xaBeWasmSetAddList(xaBeWasmSlotIds(live, fx, nil), map[any]any{}),
+		xaObjX64StrSet(xaBeWasmSlotIds(live, fx, nil), map[any]any{}),
 	)
 }
 
@@ -2322,7 +2301,7 @@ func xaBeWasmEmitUnary(ins any, op any, fx any, mc any, acc any) any {
 	src := func() any { if (ty == nil) { return alHead(args) }; return nth(1, args) }()
 	d := alHead(xaAirInstDsts(ins))
 	dn := xaAirVDstName(d)
-	dt := xaBeWasmTyname(xaAirVDstType(d))
+	dt := xaBeWasmTyname(xaAirVParamType(d))
 	sty := xaBeWasmOpty(src, fx)
 	return xaBeWasmStrCase(
 		op,
@@ -2541,7 +2520,7 @@ func xaBeWasmEmitRotr32(ins any, fx any, mc any, acc any) any {
 	d := alHead(xaAirInstDsts(ins))
 	r0 := xaBeWasmOp(nth(0, args), 127, nil, fx, mc, acc)
 	r1 := xaBeWasmOp(nth(1, args), 127, nil, fx, alTail(r0), alHead(r0))
-	a2 := alCons(func() any { if alEqual(xaBeWasmTyname(xaAirVDstType(d)), "i32") { return 172 }; return 173 }(), alCons(120, alHead(r1)))
+	a2 := alCons(func() any { if alEqual(xaBeWasmTyname(xaAirVParamType(d)), "i32") { return 172 }; return 173 }(), alCons(120, alHead(r1)))
 	return alCons(xaBeWasmSet(xaAirVDstName(d), 126, fx, a2), alTail(r1))
 }
 
@@ -3312,7 +3291,7 @@ func xaBeWasmPeepStubCall(fi any, ent any, rest any, acc any) any {
 	}()
 	nfi := func() any { if (hit == nil) { return fi }; return nth(0, hit) }()
 	after := func() any { if (hit == nil) { return rest }; return nth(1, hit) }()
-	a1 := func() any { if (hit == nil) { return xaObjWasmCall(nfi, acc) }; return xaObjWasmPpRevcat(reverse(nth(2, hit)), xaObjWasmCall(nfi, acc)) }()
+	a1 := func() any { if (hit == nil) { return xaObjWasmCall(nfi, acc) }; return xaObjWasmBs(reverse(nth(2, hit)), xaObjWasmCall(nfi, acc)) }()
 	un := xaBeWasmPeepNarrowUnscale(after, a1)
 	if (!(un == nil)) {
 		return alCons(nth(0, un), nth(2, un))
@@ -3380,7 +3359,7 @@ func xaBeWasmPeepTagChk(rest any, stubM any, acc any) any {
 					fi := alGet(stubM, key)
 					after := func() any { if alTruthy(inv) { return alTail(r4) }; return alTail(r3) }()
 					dbgs := func() any { if alTruthy(inv) { return alTail(sk4) }; return alTail(sk3) }()
-					return alCons(after, xaObjWasmCall(fi, xaObjWasmPpRevcat(reverse(dbgs), acc)))
+					return alCons(after, xaObjWasmCall(fi, xaObjWasmBs(reverse(dbgs), acc)))
 				}
 			}
 		}
@@ -3404,7 +3383,7 @@ func xaBeWasmPeepVecWr(rest any, stubM any, acc any) any {
 			if (pairp(r2) && (!pairp(alHead(r2))) && (alHead(r2) == 16)) {
 				ul := xaObjWasmPpUleb(alTail(r2), 0, 1)
 				if (alHead(ul) == alHead(vw)) {
-					return alCons(alTail(ul), xaObjWasmCall(alTail(vw), xaObjWasmPpRevcat(reverse(alTail(sk2)), acc)))
+					return alCons(alTail(ul), xaObjWasmCall(alTail(vw), xaObjWasmBs(reverse(alTail(sk2)), acc)))
 				} else {
 					return nil
 				}
@@ -3503,7 +3482,7 @@ func xaBeWasmPeepShl3Chk(a any, rest any, d0 any, stubM any, acc any) any {
 									dbgs := func() any { if alTruthy(inv) { return alTail(sk8) }; return alTail(sk7) }()
 									__th_1 := acc
 									__th_2 := xaObjWasmLocalTee(a, __th_1)
-									__th_3 := xaObjWasmPpRevcat(reverse(dbgs), __th_2)
+									__th_3 := xaObjWasmBs(reverse(dbgs), __th_2)
 									__th_4 := xaObjWasmCall(fi, __th_3)
 									__th_5 := xaObjWasmLocalSet(b, __th_4)
 									return alCons(func() any { if alTruthy(inv) { return alTail(r8) }; return alTail(r7) }(), __th_5)
@@ -3556,7 +3535,7 @@ func xaBeWasmPeepStubLoop(xs any, stubM any, outlP any, cstk any, ldepth any, ac
 					outlP,
 					cstk,
 					ldepth,
-					xaObjWasmPpRevcat(reverse(alTail(sk)), xaObjWasmCall(alTail(ent), acc)),
+					xaObjWasmBs(reverse(alTail(sk)), xaObjWasmCall(alTail(ent), acc)),
 				)
 			} else {
 				return xaBeWasmPeepStubLoop(alTail(ul), stubM, outlP, cstk, ldepth, xaObjWasmCall(alHead(ul), acc))
@@ -3746,7 +3725,7 @@ func xaBeWasmCfRw(xs any, imm any, av any, acc any) any {
 			op2 := alHead(r2)
 			d1 := xaObjWasmPpUleb(alTail(r2), 0, 1)
 			d := alHead(d1)
-			da := xaBeWasmPcpEmitDbg(reverse(alTail(sk)), acc)
+			da := xaObjWasmBs(reverse(alTail(sk)), acc)
 			if (d == u) {
 				return xaBeWasmCfRw(
 					alTail(d1),
@@ -3756,7 +3735,7 @@ func xaBeWasmCfRw(xs any, imm any, av any, acc any) any {
 				)
 			} else {
 				av1 := alPut(xaBeWasmCfKill(mapKeys(av), d, av), d, u)
-				a1 := xaObjWasmOpU(op2, d, xaBeWasmPcpEmitDbg(reverse(alTail(sk)), xaObjWasmLocalGet(u, acc)))
+				a1 := xaObjWasmOpU(op2, d, xaObjWasmBs(reverse(alTail(sk)), xaObjWasmLocalGet(u, acc)))
 				return xaBeWasmCfRw(alTail(d1), imm, av1, a1)
 			}
 		} else {
@@ -3843,7 +3822,7 @@ func xaBeWasmPcpPush(xs any, x any, stubM any) any {
 				(alHead(alHead(nx)) >= 40) &&
 				(alHead(alHead(nx)) <= 53)) {
 				lop := alHead(alHead(nx))
-				a1 := xaBeWasmPcpEmitDbg(reverse(alTail(nx)), alTail(cp))
+				a1 := xaObjWasmBs(reverse(alTail(nx)), alTail(cp))
 				cp2 := xaObjWasmPpCopyImm(lop, alTail(alHead(nx)), alCons(lop, a1))
 				return alCons(alHead(cp2), alTail(cp2))
 			} else {
@@ -3886,10 +3865,10 @@ func xaBeWasmPcpSpg(rest any, x any, np any, gcnt any, stubM any, acc any) any {
 						return nil
 					} else {
 						a0 := func() any { if ((x >= np) && alEqual(alGet(gcnt, x), 1)) { return acc }; return alCons([]any{alSym("loc"), 34, x}, acc) }()
-						a1 := xaBeWasmPcpEmitDbg(reverse(alTail(nx1)), a0)
-						a2 := xaBeWasmPcpEmitDbg(reverse(alTail(p)), a1)
-						a3 := xaBeWasmPcpEmitDbg(reverse(alTail(nx2)), a2)
-						a4 := xaBeWasmPcpEmitDbg(reverse(alTail(nx3)), a3)
+						a1 := xaObjWasmBs(reverse(alTail(nx1)), a0)
+						a2 := xaObjWasmBs(reverse(alTail(p)), a1)
+						a3 := xaObjWasmBs(reverse(alTail(nx2)), a2)
+						a4 := xaObjWasmBs(reverse(alTail(nx3)), a3)
 						return alCons(alTail(alHead(nx3)), alCons(sw, a4))
 					}
 				}
@@ -3921,10 +3900,10 @@ func xaBeWasmPcpDupConst(op any, rest any, acc any) any {
 				alEq(alHead(alHead(alHead(nx3))), alSym("loc")) &&
 				(nth(1, alHead(alHead(nx3))) == 33)) {
 				b := nth(2, alHead(alHead(nx3)))
-				a1 := xaBeWasmPcpEmitDbg(reverse(alTail(cp1)), acc)
-				a2 := xaBeWasmPcpEmitDbg(reverse(alTail(nx1)), a1)
-				a3 := xaBeWasmPcpEmitDbg(reverse(alTail(nx2)), alCons([]any{alSym("loc"), 34, a}, a2))
-				a4 := xaBeWasmPcpEmitDbg(reverse(alTail(nx3)), a3)
+				a1 := xaObjWasmBs(reverse(alTail(cp1)), acc)
+				a2 := xaObjWasmBs(reverse(alTail(nx1)), a1)
+				a3 := xaObjWasmBs(reverse(alTail(nx2)), alCons([]any{alSym("loc"), 34, a}, a2))
+				a4 := xaObjWasmBs(reverse(alTail(nx3)), a3)
 				return alCons(alTail(alHead(nx3)), alCons([]any{alSym("loc"), 33, b}, a4))
 			} else {
 				return nil
@@ -3953,12 +3932,12 @@ func xaBeWasmPcpTeeSetGet(a any, rest any, acc any) any {
 		} else {
 			c := nth(2, alHead(alHead(nx2)))
 			if ((c == a) && (!(a == b))) {
-				a1 := xaBeWasmPcpEmitDbg(reverse(alTail(nx1)), alCons([]any{alSym("loc"), 34, b}, acc))
-				a2 := xaBeWasmPcpEmitDbg(reverse(alTail(nx2)), alCons([]any{alSym("loc"), 34, a}, a1))
+				a1 := xaObjWasmBs(reverse(alTail(nx1)), alCons([]any{alSym("loc"), 34, b}, acc))
+				a2 := xaObjWasmBs(reverse(alTail(nx2)), alCons([]any{alSym("loc"), 34, a}, a1))
 				return alCons(alTail(alHead(nx2)), a2)
 			} else if (c == b) {
-				a1 := xaBeWasmPcpEmitDbg(reverse(alTail(nx1)), alCons([]any{alSym("loc"), 34, a}, acc))
-				a2 := xaBeWasmPcpEmitDbg(reverse(alTail(nx2)), alCons([]any{alSym("loc"), 34, b}, a1))
+				a1 := xaObjWasmBs(reverse(alTail(nx1)), alCons([]any{alSym("loc"), 34, a}, acc))
+				a2 := xaObjWasmBs(reverse(alTail(nx2)), alCons([]any{alSym("loc"), 34, b}, a1))
 				return alCons(alTail(alHead(nx2)), a2)
 			} else {
 				return nil
@@ -3993,9 +3972,9 @@ func xaBeWasmPcpDupGet(s any, rest any, acc any) any {
 				alEq(alHead(alHead(alHead(nx3))), alSym("loc")) &&
 				(nth(1, alHead(alHead(nx3))) == 33)) {
 				b := nth(2, alHead(alHead(nx3)))
-				a1 := xaBeWasmPcpEmitDbg(reverse(alTail(nx1)), alCons([]any{alSym("loc"), 32, s}, acc))
-				a2 := xaBeWasmPcpEmitDbg(reverse(alTail(nx2)), alCons([]any{alSym("loc"), 34, a}, a1))
-				a3 := xaBeWasmPcpEmitDbg(reverse(alTail(nx3)), a2)
+				a1 := xaObjWasmBs(reverse(alTail(nx1)), alCons([]any{alSym("loc"), 32, s}, acc))
+				a2 := xaObjWasmBs(reverse(alTail(nx2)), alCons([]any{alSym("loc"), 34, a}, a1))
+				a3 := xaObjWasmBs(reverse(alTail(nx3)), a2)
 				return alCons(alTail(alHead(nx3)), alCons([]any{alSym("loc"), 33, b}, a3))
 			} else {
 				return nil
@@ -4014,10 +3993,10 @@ func xaBeWasmPcpI64ne0(rest any, acc any) any {
 		if (!((!(nx1 == nil)) && (!pairp(alHead(alHead(nx1)))) && (alHead(alHead(nx1)) == 82))) {
 			return nil
 		} else {
-			a1 := xaBeWasmPcpEmitDbg(reverse(alTail(nx1)), alCons(80, acc))
+			a1 := xaObjWasmBs(reverse(alTail(nx1)), alCons(80, acc))
 			nx2 := xaBeWasmPcpNext(alTail(alHead(nx1)), nil)
 			if ((!(nx2 == nil)) && (!pairp(alHead(alHead(nx2)))) && (alHead(alHead(nx2)) == 69)) {
-				return alCons(alTail(alHead(nx2)), xaBeWasmPcpEmitDbg(reverse(alTail(nx2)), a1))
+				return alCons(alTail(alHead(nx2)), xaObjWasmBs(reverse(alTail(nx2)), a1))
 			} else {
 				return alCons(alTail(alHead(nx1)), alCons(69, a1))
 			}
@@ -4053,11 +4032,11 @@ func xaBeWasmPcpSinkSet(pRev any, after any, np any, gcnt any, stubM any, acc an
 						alEq(alHead(alHead(alHead(nx3))), alSym("loc")) &&
 						(nth(1, alHead(alHead(nx3))) == 32) &&
 						(nth(2, alHead(alHead(nx3))) == x)) {
-						a1 := xaBeWasmPcpEmitDbg(reverse(alTail(nx1)), acc)
-						a2 := xaBeWasmPcpEmitDbg(reverse(alTail(nx2)), a1)
-						a3 := xaBeWasmPcpEmitDbg(reverse(alTail(py)), a2)
-						a4 := xaBeWasmPcpEmitDbg(reverse(alTail(nx3)), a3)
-						return alCons(alTail(alHead(nx3)), xaBeWasmPcpEmitDbg(reverse(pRev), a4))
+						a1 := xaObjWasmBs(reverse(alTail(nx1)), acc)
+						a2 := xaObjWasmBs(reverse(alTail(nx2)), a1)
+						a3 := xaObjWasmBs(reverse(alTail(py)), a2)
+						a4 := xaObjWasmBs(reverse(alTail(nx3)), a3)
+						return alCons(alTail(alHead(nx3)), xaObjWasmBs(reverse(pRev), a4))
 					} else {
 						return nil
 					}
@@ -4134,7 +4113,7 @@ func xaBeWasmPcpExtPass(xs any, np any, gcnt any, stubM any, cstk any, acc any, 
 					gcnt,
 					stubM,
 					cstk,
-					xaBeWasmPcpEmitDbg(reverse(alTail(cp0)), acc),
+					xaObjWasmBs(reverse(alTail(cp0)), acc),
 					chg,
 				)
 			}

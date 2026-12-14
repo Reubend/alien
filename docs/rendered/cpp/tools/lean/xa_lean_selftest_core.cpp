@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 82 fns, 0 structs | 39 effectful]
+// [Alien pure view (cpp) | 83 fns, 0 structs | 39 effectful]
 // effects: spawn=1
 
 #include <any>
@@ -3543,21 +3543,48 @@ inline AlVal al_monitor(const AlVal&) { return nullptr; }
   }
 }
 
-/// Verify wide `match` extraction (1500 arms) and 600 typed defs run in O(N) time with distinct Merkle arm tags.
+/// Build a D-deep nested call string `open...open + leaf + close...close` in O(D) for regression tests.
+// local
+[[nodiscard]] std::string xal_st_nest_str(std::string open, int64_t d, std::string leaf, std::string close, std::vector<std::string> pfxs, std::vector<std::string> sfxs) {
+  if (d <= int64_t{0}) {
+    return al_bytes_concat(xal_rev_append(pfxs, al_cons(leaf, sfxs)));
+  } else {
+    return xal_st_nest_str(
+      open,
+      al_fx_sub(d, int64_t{1}),
+      leaf,
+      close,
+      al_cons(open, pfxs),
+      al_cons(close, sfxs)
+    );
+  }
+}
+
+/// Verify wide `match` extraction (1500 arms), 600 typed defs, and 1500-deep arithmetic/fix61 trees run in O(N).
 // effects: !io
 [[nodiscard]] AlVal xal_st_wide_match() {
   const auto arms = xal_st_wide_match_arms(int64_t{0}, int64_t{1500}, {});
   const auto s1 = al_cat("(def wm ((x i64)) -> i64 (match x ", arms, "(_ 0)))\n");
   const auto s2 = al_cat("(def wm ((x i64)) -> i64 (match x ", arms, "(_ 1)))\n");
   const auto s3 = xal_st_many_typed_defs(int64_t{0}, int64_t{600}, {});
+  const auto s4 = al_cat("(def da (x) ", xal_st_nest_str("(+ 1 ", int64_t{1500}, "x", ")", {}, {}), ")\n", "(def dfx ((x i64)) -> i64 ", xal_st_nest_str("(fx+ 1 ", int64_t{1500}, "x", ")", {}, {}), ")\n");
+  const auto s5 = "(def bad ((x int)) -> i64 (fx+ (+ x 1) 2))\n";
   const auto p1 = xal_parse_lisp(s1);
   const auto p2 = xal_parse_lisp(s2);
   const auto p3 = xal_parse_lisp(s3);
+  const auto p4 = xal_parse_lisp(s4);
+  const auto p5 = xal_parse_lisp(s5);
   const auto ok = [&]() -> AlVal {
-    if (al_truthy(al_head(p1)) && al_truthy(al_head(p2)) && al_truthy(al_head(p3))) {
+    if (al_truthy(al_head(p1)) &&
+      al_truthy(al_head(p2)) &&
+      al_truthy(al_head(p3)) &&
+      al_truthy(al_head(p4)) &&
+      al_truthy(al_head(p5))) {
       const auto [ok1, c1, _d1, _l1] = xal_translate_program_opts(al_tail(p1), "WideMatch1", true);
       const auto [ok2, c2, _d2, _l2] = xal_translate_program_opts(al_tail(p2), "WideMatch2", true);
       const auto [ok3, c3, d3, _l3] = xal_translate_program_opts(al_tail(p3), "WideTyped", true);
+      const auto [ok4, c4, _d4, _l4] = xal_translate_program_opts(al_tail(p4), "DeepArith", true);
+      const auto [ok5, e5, _d5, _l5] = xal_translate_program_opts(al_tail(p5), "DeepArithNeg", true);
       const auto i1 = (al_truthy(ok1) ? al_string_find(c1, "match:", int64_t{0}) : int64_t{-1});
       const auto i2 = (al_truthy(ok2) ? al_string_find(c2, "match:", int64_t{0}) : int64_t{-1});
       return al_and(
@@ -3570,14 +3597,34 @@ inline AlVal al_monitor(const AlVal&) { return nullptr; }
                 ok3,
                 [&]() -> AlVal {
                   return al_and(
-                    (d3 == int64_t{600}),
+                    ok4,
                     [&]() -> AlVal {
                       return al_and(
-                        xal_str_contains_p(c3, "def g599_typed"),
+                        (!al_truthy(ok5)),
                         [&]() -> AlVal {
-                          return ((i1 >= int64_t{0}) &&
-                            (i2 >= int64_t{0}) &&
-                            (!(al_equal(al_sub(c1, i1, al_fx_add(i1, int64_t{48})), al_sub(c2, i2, al_fx_add(i2, int64_t{48}))))));
+                          return al_and(
+                            xal_str_contains_p(e5, "fixnum-only operator fx+"),
+                            [&]() -> AlVal {
+                              return al_and(
+                                (d3 == int64_t{600}),
+                                [&]() -> AlVal {
+                                  return al_and(
+                                    xal_str_contains_p(c3, "def g599_typed"),
+                                    [&]() -> AlVal {
+                                      return al_and(
+                                        xal_str_contains_p(c4, "def dfx_typed"),
+                                        [&]() -> AlVal {
+                                          return ((i1 >= int64_t{0}) &&
+                                            (i2 >= int64_t{0}) &&
+                                            (!(al_equal(al_sub(c1, i1, al_fx_add(i1, int64_t{48})), al_sub(c2, i2, al_fx_add(i2, int64_t{48}))))));
+                                        }
+                                      );
+                                    }
+                                  );
+                                }
+                              );
+                            }
+                          );
                         }
                       );
                     }
@@ -3595,7 +3642,7 @@ inline AlVal al_monitor(const AlVal&) { return nullptr; }
   return xal_st_report(
     "wide-match-linear-digest",
     ok,
-    (al_truthy(ok) ? "1500-arm match and 600 typed defs extracted in O(N) with distinct Merkle fallthrough digests" : "wide match or 600-def typed extraction failed")
+    (al_truthy(ok) ? "1500-arm match, 600 typed defs, and 1500-deep arith/fx trees extracted in O(N) with distinct Merkle digests" : "wide match, 600-def typed, or deep arith/fx extraction failed")
   );
 }
 

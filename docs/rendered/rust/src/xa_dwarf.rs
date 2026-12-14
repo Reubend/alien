@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 191 fns, 0 structs | 7 effectful]
+// [Alien pure view (rust) | 185 fns, 0 structs | 7 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -498,23 +498,14 @@ pub fn xa_dw_scan_source(s: Val, file: Val, m: Val) -> Val {
     let r = xa_dw_scan_top(s, start, n, None, -1, None);
     let ents = reverse(al_at(r, 0));
     let fofs = reverse(al_at(r, 2));
-    let offs = append(xa_dw_ents_offs(ents, None), xa_dw_forms_offs(fofs, None));
+    let offs = append(xa_air_opt_par_strip_idx(ents, None), xa_air_wproof_term_idxs(fofs, None));
     let sorted = xa_dwc_dedup(xa_dwc_isort(offs), -1, None);
     let lm = xa_dw_off_line_map(sorted, xa_dw_offs_lines(s, sorted, 0, 1, None), HashMap::new());
     vec![
-        xa_dw_lines_map(xa_dw_ents_names(ents, None), xa_dw_ents_lines(ents, lm, None), file, m),
+        xa_dw_lines_map(xa_air_wproof_term_idxs(ents, None), xa_dw_ents_lines(ents, lm, None), file, m),
         (if (al_at(r, 1) < 0) { -1 } else { lm.get(al_at(r, 1)) }),
         xa_dw_forms_lines(fofs, lm, None)
     ]
-}
-
-/// Offsets of `(offset . declaration-p)` forms, in order.
-pub fn xa_dw_forms_offs(fofs: Val, acc: Val) -> Val {
-    if fofs.is_none() {
-        reverse(acc)
-    } else {
-        xa_dw_forms_offs(tail(fofs), cons(head(head(fofs)), acc))
-    }
 }
 
 /// `(line . declaration-p)` of each `(offset . declaration-p)` form, in order.
@@ -523,24 +514,6 @@ pub fn xa_dw_forms_lines(fofs: Val, lm: Val, acc: Val) -> Val {
         reverse(acc)
     } else {
         xa_dw_forms_lines(tail(fofs), lm, cons(cons(lm.get(head(head(fofs))), tail(head(fofs))), acc))
-    }
-}
-
-/// Offsets of scanner entries, in order.
-pub fn xa_dw_ents_offs(ents: Val, acc: Val) -> Val {
-    if ents.is_none() {
-        reverse(acc)
-    } else {
-        xa_dw_ents_offs(tail(ents), cons(tail(head(ents)), acc))
-    }
-}
-
-/// Names of scanner entries, in order.
-pub fn xa_dw_ents_names(ents: Val, acc: Val) -> Val {
-    if ents.is_none() {
-        reverse(acc)
-    } else {
-        xa_dw_ents_names(tail(ents), cons(head(head(ents)), acc))
     }
 }
 
@@ -1087,9 +1060,9 @@ pub fn xa_dw_rt_entries(s: Val, i: Val, n: Val, a64: Val, acc: Val) -> Val {
 /// (a later definition of a name replaces an earlier one, as `xa-dw-lines-map` adds them).
 pub fn xa_dw_scan_rt_source(s: Val, file: Val, m: Val, a64: Val) -> Val {
     let ents = xa_dw_rt_entries(s, 0, s.len(), a64, None);
-    let offs = xa_dw_ents_offs(ents, None);
+    let offs = xa_air_opt_par_strip_idx(ents, None);
     let lm = xa_dw_off_line_map(offs, xa_dw_offs_lines(s, offs, 0, 1, None), HashMap::new());
-    xa_dw_lines_map(xa_dw_ents_names(ents, None), xa_dw_ents_lines(ents, lm, None), file, m)
+    xa_dw_lines_map(xa_air_wproof_term_idxs(ents, None), xa_dw_ents_lines(ents, lm, None), file, m)
 }
 
 /// Scan every readable runtime source of `paths` (file indices from 1) into one name -> `(file . line)` map for `a64`.
@@ -1398,15 +1371,6 @@ pub fn xa_dw_list_items(s: Val, i: Val, n: Val, acc: Val) -> Val {
     }
 }
 
-/// Build a map of generic type parameter names from `(Name a ...)` header items `cdr-items`.
-pub fn xa_dw_tparams_map(items: Val, m: Val) -> Val {
-    if items.is_none() {
-        m
-    } else {
-        xa_dw_tparams_map(tail(items), map_put(m, head(head(items)), true))
-    }
-}
-
 /// Append untyped `(name . "val")` pairs for each `(sym . is-list-p)` item in `xs` onto `acc`.
 pub fn xa_dw_untyped_items(xs: Val, acc: Val) -> Val {
     if xs.is_none() {
@@ -1508,7 +1472,7 @@ pub fn xa_dw_form_structs(s: Val, n: Val, hd: Val, he: Val, pfx: Val, tnames: Va
         let is_gen = ((k < n) && (al_at(s, k) == 40));
         let nm = xa_dw_read_def_name(s, he, n);
         let tpset = if al_truthy(&(is_gen)) {
-            xa_dw_tparams_map(tail(xa_dw_list_items(s, al_wrap((k + 1)), n, None)), HashMap::new())
+            xa_air_opt_sb_add_ps(tail(xa_dw_list_items(s, al_wrap((k + 1)), n, None)), HashMap::new())
         } else {
             HashMap::new()
         };
@@ -2660,17 +2624,8 @@ pub fn xa_dw_fn_syms(fs: Val, acc: Val) -> Val {
         xa_dw_fn_syms(tail(fs), if al_truthy(&(al_at(f, 3))) {
             cons(vec![al_at(f, 2), al_at(f, 0), al_wrap((al_at(f, 1) - al_at(f, 0)))], acc)
         } else {
-            xa_dw_label_syms(al_at(f, 7), al_at(f, 0), al_wrap((al_at(f, 1) - al_at(f, 0))), acc)
+            xa_pure_push_items(al_at(f, 7), al_at(f, 0), al_wrap((al_at(f, 1) - al_at(f, 0))), acc)
         })
-    }
-}
-
-/// One symbol per label of a non-user function.
-pub fn xa_dw_label_syms(lbls: Val, addr: Val, size: Val, acc: Val) -> Val {
-    if lbls.is_none() {
-        acc
-    } else {
-        xa_dw_label_syms(tail(lbls), addr, size, cons(vec![head(lbls), addr, size], acc))
     }
 }
 
@@ -2691,7 +2646,7 @@ pub fn xa_dw_patch_ehdr(img: Val, shoff: Val, shnum: Val, shstrndx: Val) -> Val 
 /// after it (8-aligned), and patch the ELF header to point at the table. The last section must be `.shstrtab`.
 pub fn xa_dw_assemble(img: Val, secs0: Val) -> Val {
     let names = xa_dw_shstrtab(secs0, 0, None, None);
-    let secs1 = append(xa_dw_butlast(secs0, None), vec![xa_dw_set_data(xa_dw_last(secs0), head(names))]);
+    let secs1 = append(xa_dw_butlast(secs0, None), vec![xa_dw_set_data(xa_word_ziv_last(secs0), head(names))]);
     let pl = xa_dw_place(secs1, img.len(), None, None);
     let endpos = al_wrap((img.len() + head(pl).len()));
     let pad = xa_dw_pad(endpos, 8);
@@ -2706,15 +2661,6 @@ pub fn xa_dw_butlast(xs: Val, acc: Val) -> Val {
         reverse(acc)
     } else {
         xa_dw_butlast(tail(xs), cons(head(xs), acc))
-    }
-}
-
-/// Last element of a non-empty list.
-pub fn xa_dw_last(xs: Val) -> Val {
-    if tail(xs).is_none() {
-        head(xs)
-    } else {
-        xa_dw_last(tail(xs))
     }
 }
 
@@ -3083,20 +3029,24 @@ pub fn xa_dw_eh_cie(a64: Val) -> Val {
     let n = al_wrap((4 + body.len()));
     let padded = xa_dwc_pad8(n, body);
     let total = al_wrap((n + al_wrap((padded.len() - body.len()))));
-    xa_dwc_bytes(append(padded, xa_dwc_uint(al_wrap((total - 4)), 4, None)))
+    xa_dwc_bytes(append(padded, xa_obj_unpack_pk(al_wrap((total - 4)), 4, None)))
 }
 
 /// One `.eh_frame` FDE (self-relative `cie-ptr`, 4-byte PC-relative `pc_begin` zeroed for RELA, 4-byte `flen`, aug len 0).
 pub fn xa_dw_eh_fde(cie_ptr: Val, flen: Val, ops: Val) -> Val {
     let n = al_wrap((17 + ops.len()));
     let pad = (al_wrap((8 - (n & 7))) & 7);
-    let hdr = xa_dwc_uint(
+    let hdr = xa_obj_unpack_pk(
         0,
         1,
-        xa_dwc_uint(
+        xa_obj_unpack_pk(
             flen,
             4,
-            xa_dwc_uint(0, 4, xa_dwc_uint(cie_ptr, 4, xa_dwc_uint(al_wrap((al_wrap((n + pad)) - 4)), 4, None)))
+            xa_obj_unpack_pk(
+                0,
+                4,
+                xa_obj_unpack_pk(cie_ptr, 4, xa_obj_unpack_pk(al_wrap((al_wrap((n + pad)) - 4)), 4, None))
+            )
         )
     );
     xa_dwc_bytes(xa_dwc_pad8(n, append(ops, hdr)))

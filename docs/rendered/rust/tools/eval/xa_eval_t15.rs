@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 222 fns, 0 structs | 1 effectful]
+// [Alien pure view (rust) | 224 fns, 0 structs | 1 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -302,47 +302,53 @@ pub fn xae_t15_parse_record(texpr: Val) -> Val {
     vec![closed, fields, rvar, isb]
 }
 
+/// Checks record nesting depth on an already-expanded type expression against the 16-level cap.
+// local
+fn xae_t15_chk_rec_depth_exp(et: Val, smap: Val, tpset: Val, depth: i64) -> bool {
+    if (depth > 16) {
+        xae_raise("Type error: record type nests deeper than 16 levels")
+    } else if al_truthy(&(xae_t15_record_form_p(et))) {
+        if (depth >= 16) {
+            xae_raise("Type error: record type nests deeper than 16 levels")
+        } else {
+            xae_t15_chk_rec_fields_depth(al_at(xae_t15_parse_record(et), 1), smap, tpset, al_wrap((depth + 1)))
+        }
+    } else if al_truthy(&(xae_t12_refine_p(et, smap, tpset))) {
+        xae_t15_chk_rec_depth_exp(head(et), smap, tpset, depth)
+    } else if al_truthy(&(xae_t12_quote_type_p(et))) {
+        true
+    } else if (pairp(et) &&
+        al_truthy(&(xae_case_proper_p(et))) &&
+        symbolp(head(et)) &&
+        (!head(et).is_none()) &&
+        al_truthy(&({
+            let hs = string_downcase(head(et).to_string());
+            ((hs == "fn") || (hs == "function"))
+        }))) {
+        if (pairp(tail(et)) && pairp(tail(tail(et)))) {
+            if (pairp(head(tail(et))) && al_truthy(&(xae_case_proper_p(head(tail(et)))))) {
+                xae_t15_chk_list_depth(head(tail(et)), smap, tpset, depth);
+            } else {
+                true;
+            }
+            xae_t15_chk_rec_depth_exp(nth(2, et), smap, tpset, depth)
+        } else {
+            true
+        }
+    } else if (pairp(et) && al_truthy(&(xae_case_proper_p(et)))) {
+        xae_t15_chk_list_depth(tail(et), smap, tpset, depth)
+    } else {
+        true
+    }
+}
+
 /// Checks record nesting depth (including through expanded aliases) against the 16-level cap.
 // local
 fn xae_t15_chk_rec_depth(texpr: Val, smap: Val, tpset: Val, depth: i64) -> bool {
     if (depth > 16) {
         xae_raise("Type error: record type nests deeper than 16 levels")
     } else {
-        let et = xae_expand_type(texpr, smap, tpset, HashMap::new(), HashMap::new());
-        if al_truthy(&(xae_t15_record_form_p(et))) {
-            if (depth >= 16) {
-                xae_raise("Type error: record type nests deeper than 16 levels")
-            } else {
-                let rec = xae_t15_parse_record(et);
-                xae_t15_chk_rec_fields_depth(al_at(rec, 1), smap, tpset, al_wrap((depth + 1)))
-            }
-        } else if al_truthy(&(xae_t12_refine_p(et, smap, tpset))) {
-            xae_t15_chk_rec_depth(head(et), smap, tpset, depth)
-        } else if al_truthy(&(xae_t12_quote_type_p(et))) {
-            true
-        } else if (pairp(et) &&
-            al_truthy(&(xae_case_proper_p(et))) &&
-            symbolp(head(et)) &&
-            (!head(et).is_none()) &&
-            al_truthy(&({
-                let hs = string_downcase(head(et).to_string());
-                ((hs == "fn") || (hs == "function"))
-            }))) {
-            if (pairp(tail(et)) && pairp(tail(tail(et)))) {
-                if (pairp(head(tail(et))) && al_truthy(&(xae_case_proper_p(head(tail(et)))))) {
-                    xae_t15_chk_list_depth(head(tail(et)), smap, tpset, depth);
-                } else {
-                    true;
-                }
-                xae_t15_chk_rec_depth(nth(2, et), smap, tpset, depth)
-            } else {
-                true
-            }
-        } else if (pairp(et) && al_truthy(&(xae_case_proper_p(et)))) {
-            xae_t15_chk_list_depth(tail(et), smap, tpset, depth)
-        } else {
-            true
-        }
+        xae_t15_chk_rec_depth_exp(xae_expand_type(texpr, smap, tpset, HashMap::new(), HashMap::new()), smap, tpset, depth)
     }
 }
 
@@ -352,7 +358,7 @@ fn xae_t15_chk_rec_fields_depth(fields: Val, smap: Val, tpset: Val, depth: i64) 
     if fields.is_none() {
         true
     } else {
-        xae_t15_chk_rec_depth(al_at(head(fields), 2), smap, tpset, depth);
+        xae_t15_chk_rec_depth_exp(al_at(head(fields), 2), smap, tpset, depth);
         xae_t15_chk_rec_fields_depth(tail(fields), smap, tpset, depth)
     }
 }
@@ -363,7 +369,7 @@ fn xae_t15_chk_list_depth(xs: Val, smap: Val, tpset: Val, depth: i64) -> bool {
     if xs.is_none() {
         true
     } else {
-        xae_t15_chk_rec_depth(head(xs), smap, tpset, depth);
+        xae_t15_chk_rec_depth_exp(head(xs), smap, tpset, depth);
         xae_t15_chk_list_depth(tail(xs), smap, tpset, depth)
     }
 }
@@ -2525,64 +2531,75 @@ fn xae_t15_rec_audit_impl_items(items: Val, ctx: Val) -> bool {
     }
 }
 
-/// Converts a surface type expression into a lightweight static record/map/scalar descriptor.
-/// Records become `#(rec closed fields-map rowvar rigidp)`; maps become `#(map k v)`; unknown/any is `'any`.
+/// Converts an already-expanded type expression into a lightweight static record/map/scalar descriptor in O(N).
+// local
+fn xae_t15_static_ty_exp(et: Val, smap: Val, tpset: Val) -> Val {
+    if et.is_none() {
+        sym("any")
+    } else if al_truthy(&(xae_t15_record_form_p(et))) {
+        let r = xae_t15_parse_record(et);
+        vec![
+            sym("rec"),
+            al_at(r, 0),
+            xae_t15_fields_to_map(al_at(r, 1), smap, tpset, HashMap::new()),
+            al_at(r, 2),
+            true
+        ]
+    } else if (pairp(et) && symbolp(head(et)) && (!head(et).is_none())) {
+        let hs = xae_unbang_type_str(head(et));
+        if al_truthy(&(xae_t12_refine_p(et, smap, tpset))) {
+            xae_t15_static_ty_exp(head(et), smap, tpset)
+        } else if ((hs == "map") && (xae_proper_list_len_loop(tail(et), 0) == 2)) {
+            vec![
+                sym("map"),
+                xae_t15_static_ty_exp(head(tail(et)), smap, tpset),
+                xae_t15_static_ty_exp(nth(2, et), smap, tpset)
+            ]
+        } else if ((hs == "list") || (hs == "vec") || (hs == "pvec")) {
+            vec![
+                sym("cont"),
+                hs,
+                (if pairp(tail(et)) { xae_t15_static_ty_exp(head(tail(et)), smap, tpset) } else { sym("any") })
+            ]
+        } else if (hs == "?") {
+            vec![
+                sym("opt"),
+                (if pairp(tail(et)) { xae_t15_static_ty_exp(head(tail(et)), smap, tpset) } else { sym("any") })
+            ]
+        } else if ((hs == "fn") || (hs == "function")) {
+            vec![sym("fn"), ((xae_proper_list_len_loop(tail(et), 0) == 3) && (!((nth(3, et)).is_none())))]
+        } else {
+            sym("any")
+        }
+    } else if symbolp(et) {
+        let s = string_downcase(et.to_string());
+        if (s == "map") {
+            sym("bare-map")
+        } else if (s == "any") {
+            sym("any")
+        } else if ((s == "i64") ||
+            (s == "int") ||
+            (s == "f64") ||
+            (s == "num") ||
+            (s == "str") ||
+            (s == "bool") ||
+            (s == "sym")) {
+            s
+        } else {
+            sym("any")
+        }
+    } else {
+        sym("any")
+    }
+}
+
+/// Converts a surface type expression into a lightweight static record/map/scalar descriptor, expanding aliases once.
 // local
 fn xae_t15_static_ty(texpr: Val, smap: Val, tpset: Val) -> Val {
     if texpr.is_none() {
         sym("any")
     } else {
-        let et = xae_expand_type(texpr, smap, tpset, HashMap::new(), HashMap::new());
-        if al_truthy(&(xae_t15_record_form_p(et))) {
-            let r = xae_t15_parse_record(et);
-            let fmap = xae_t15_fields_to_map(al_at(r, 1), smap, tpset, HashMap::new());
-            vec![sym("rec"), al_at(r, 0), fmap, al_at(r, 2), true]
-        } else if (pairp(et) && symbolp(head(et)) && (!head(et).is_none())) {
-            let hs = xae_unbang_type_str(head(et));
-            if al_truthy(&(xae_t12_refine_p(et, smap, tpset))) {
-                xae_t15_static_ty(head(et), smap, tpset)
-            } else if ((hs == "map") && (xae_proper_list_len_loop(tail(et), 0) == 2)) {
-                vec![
-                    sym("map"),
-                    xae_t15_static_ty(head(tail(et)), smap, tpset),
-                    xae_t15_static_ty(nth(2, et), smap, tpset)
-                ]
-            } else if ((hs == "list") || (hs == "vec") || (hs == "pvec")) {
-                vec![
-                    sym("cont"),
-                    hs,
-                    (if pairp(tail(et)) { xae_t15_static_ty(head(tail(et)), smap, tpset) } else { sym("any") })
-                ]
-            } else if (hs == "?") {
-                vec![
-                    sym("opt"),
-                    (if pairp(tail(et)) { xae_t15_static_ty(head(tail(et)), smap, tpset) } else { sym("any") })
-                ]
-            } else if ((hs == "fn") || (hs == "function")) {
-                vec![sym("fn"), ((xae_proper_list_len_loop(tail(et), 0) == 3) && (!((nth(3, et)).is_none())))]
-            } else {
-                sym("any")
-            }
-        } else if symbolp(et) {
-            let s = string_downcase(et.to_string());
-            if (s == "map") {
-                sym("bare-map")
-            } else if (s == "any") {
-                sym("any")
-            } else if ((s == "i64") ||
-                (s == "int") ||
-                (s == "f64") ||
-                (s == "num") ||
-                (s == "str") ||
-                (s == "bool") ||
-                (s == "sym")) {
-                s
-            } else {
-                sym("any")
-            }
-        } else {
-            sym("any")
-        }
+        xae_t15_static_ty_exp(xae_expand_type(texpr, smap, tpset, HashMap::new(), HashMap::new()), smap, tpset)
     }
 }
 
@@ -2593,7 +2610,7 @@ fn xae_t15_fields_to_map(fields: Val, smap: Val, tpset: Val, acc: Val) -> Val {
         acc
     } else {
         let f = head(fields);
-        xae_t15_fields_to_map(tail(fields), smap, tpset, map_put(acc, al_at(f, 0), vec![al_at(f, 1), xae_t15_static_ty(al_at(f, 2), smap, tpset)]))
+        xae_t15_fields_to_map(tail(fields), smap, tpset, map_put(acc, al_at(f, 0), vec![al_at(f, 1), xae_t15_static_ty_exp(al_at(f, 2), smap, tpset)]))
     }
 }
 

@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 73 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 72 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1997,7 +1997,7 @@ function xaGtypTailLambdaP(stk) {
   } else {
     const e = head(stk);
     const rem = tail(stk);
-    if ((pairp(e) && symbolp(head(e)) && al_truthy(xaProperListP(e)))) {
+    if ((pairp(e) && symbolp(head(e)) && al_truthy(xaAsmProperListP(e)))) {
       const hn = al_str(head(e));
       const args = tail(e);
       if (al_equal(hn, "lambda")) {
@@ -2006,13 +2006,13 @@ function xaGtypTailLambdaP(stk) {
         return xaGtypTailLambdaP((pairp(args) ? xaRevPrepend(tail(args), rem) : rem));
       } else if ((al_equal(hn, "progn") || al_equal(hn, "let") || al_equal(hn, "let*"))) {
         const body = (al_equal(hn, "progn") ? args : (pairp(args) ? tail(args) : null));
-        return xaGtypTailLambdaP((pairp(body) ? cons(xaGtypLastElt(body), rem) : rem));
+        return xaGtypTailLambdaP((pairp(body) ? cons(xaWordZivLast(body), rem) : rem));
       } else if ((al_equal(hn, "cond") || al_equal(hn, "case"))) {
         return xaGtypTailLambdaP(xaGtypPushClauseTails((al_equal(hn, "case") ? (pairp(args) ? tail(args) : null) : args), rem));
       } else if (al_equal(hn, "or")) {
         return xaGtypTailLambdaP(xaRevPrepend(args, rem));
       } else if (al_equal(hn, "and")) {
-        return xaGtypTailLambdaP((pairp(args) ? cons(xaGtypLastElt(args), rem) : rem));
+        return xaGtypTailLambdaP((pairp(args) ? cons(xaWordZivLast(args), rem) : rem));
       } else {
         return xaGtypTailLambdaP(rem);
       }
@@ -2022,21 +2022,12 @@ function xaGtypTailLambdaP(stk) {
   }
 }
 
-/** Returns the last element of a non-empty proper list. */
-function xaGtypLastElt(xs) {
-  if ((tail(xs) === null)) {
-    return head(xs);
-  } else {
-    return xaGtypLastElt(tail(xs));
-  }
-}
-
 /** Pushes the final body expression of every well-formed `cond`/`case` clause onto worklist `rem`. */
 function xaGtypPushClauseTails(cls, rem) {
   if ((pairp(cls) === null)) {
     return rem;
-  } else if ((pairp(head(cls)) && al_truthy(xaProperListP(head(cls))) && pairp(tail(head(cls))))) {
-    return xaGtypPushClauseTails(tail(cls), cons(xaGtypLastElt(tail(head(cls))), rem));
+  } else if ((pairp(head(cls)) && al_truthy(xaAsmProperListP(head(cls))) && pairp(tail(head(cls))))) {
+    return xaGtypPushClauseTails(tail(cls), cons(xaWordZivLast(tail(head(cls))), rem));
   } else {
     return xaGtypPushClauseTails(tail(cls), rem);
   }

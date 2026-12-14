@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 166 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 164 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_be_x64_lv_arity_use_mask/1, xa_be_x64_lv_call_use_mask/2, xa_be_x64_lv_get/2, xa_be_x64_lv_step/6, xa_be_x64_lv_body_ud/4, xa_be_x64_lv_split/10, xa_be_x64_lv_prep_blks/5, xa_be_x64_lv_solve/2, xa_be_x64_lv_dead_def_p/2, xa_be_x64_lv_retarget_prod/4, xa_be_x64_lv_retarget_rmw/3, xa_be_x64_lv_fold_lea_mem/4, xa_be_x64_lv_lea_dies_p/3, xa_be_x64_lv_transp_touches_p/2, xa_be_x64_lv_cmov_transp_p/1, xa_be_x64_lv_find_cmov_post/4, xa_be_x64_lv_find_cmov_pre/5, xa_be_x64_lv_prepend_rewritten/8, xa_be_x64_lv_sc_rw_mask/2, xa_be_x64_lv_pick_free_sc/3, xa_be_x64_lv_sc_find/6, xa_be_x64_lv_try_mov_next/11, xa_be_x64_lv_try_mov_next2/12, xa_be_x64_lv_straight_rw_mask/1, xa_be_x64_lv_tgt_in/3, xa_be_x64_lv_tgt_fl_dead_p/3, xa_be_x64_lv_rewrite_blk/11, xa_be_x64_lv_rw_setcc/9, xa_be_x64_lv_rw_mov/11, xa_be_x64_lv_rw_mov_subst/5, xa_be_x64_liveness_opt_r3/6, xa_be_x64_stub_scan/5, xa_be_x64_post_peep_raw_opts/3, xa_be_x64_post_peep_raw/1, xa_be_x64_compact_raw_frame_ex/6, xa_be_x64_xs_class/1, xa_be_x64_xs_scalar_ir_p/2, xa_be_x64_xs_ud/1, xa_be_x64_xs_live_before/2, xa_be_x64_xs_dst/1, xa_be_x64_xs_pure_def_p/1, xa_be_x64_xs_retarget/2, xa_be_x64_xs_pair_rw/3, xa_be_x64_xs_bwd_pair/5, xa_be_x64_xs_bwd/4, xa_be_x64_xs_kill_reg/3, xa_be_x64_xs_kill_eq/3, xa_be_x64_xs_kill_slot/4, xa_be_x64_xs_slot_get/2, xa_be_x64_xs_eq_p/3, xa_be_x64_lv_fold_const_swap/10, xa_be_x64_lv_rw_lea/11, xa_be_x64_xs_frame_write/1, xa_be_x64_xs_fwd_step/4, xa_be_x64_xs_fwd/5, xa_be_x64_xs_peep/4, xa_be_x64_avx_free_list/2, xa_be_x64_avx_emit_consts/6, xa_be_x64_avx_emit_v256_masks/2, xa_be_x64_avx_emit_v256_loop/12, xa_be_x64_avx_interleave/4, xa_be_x64_avx_retarget_sc/2, xa_be_x64_avx_alloc_lbls/3, xa_be_x64_avx_exit_live/7, xa_be_x64_avx_retarget_y/3, xa_be_x64_avx2_vec_wrap/3]).
+-export([xa_be_x64_lv_arity_use_mask/1, xa_be_x64_lv_call_use_mask/2, xa_be_x64_lv_get/2, xa_be_x64_lv_step/6, xa_be_x64_lv_body_ud/4, xa_be_x64_lv_split/10, xa_be_x64_lv_prep_blks/5, xa_be_x64_lv_solve/2, xa_be_x64_lv_dead_def_p/2, xa_be_x64_lv_retarget_prod/4, xa_be_x64_lv_retarget_rmw/3, xa_be_x64_lv_fold_lea_mem/4, xa_be_x64_lv_lea_dies_p/3, xa_be_x64_lv_transp_touches_p/2, xa_be_x64_lv_cmov_transp_p/1, xa_be_x64_lv_find_cmov_post/4, xa_be_x64_lv_find_cmov_pre/5, xa_be_x64_lv_prepend_rewritten/8, xa_be_x64_lv_sc_rw_mask/2, xa_be_x64_lv_pick_free_sc/3, xa_be_x64_lv_sc_find/6, xa_be_x64_lv_try_mov_next/11, xa_be_x64_lv_try_mov_next2/12, xa_be_x64_lv_straight_rw_mask/1, xa_be_x64_lv_tgt_in/3, xa_be_x64_lv_tgt_fl_dead_p/3, xa_be_x64_lv_rewrite_blk/11, xa_be_x64_lv_rw_setcc/9, xa_be_x64_lv_rw_mov/11, xa_be_x64_lv_rw_mov_subst/5, xa_be_x64_liveness_opt_r3/6, xa_be_x64_stub_scan/5, xa_be_x64_post_peep_raw_opts/3, xa_be_x64_post_peep_raw/1, xa_be_x64_no_mv_fwd_blks_p/3, xa_be_x64_compact_raw_frame_ex/6, xa_be_x64_xs_class/1, xa_be_x64_xs_scalar_ir_p/2, xa_be_x64_xs_ud/1, xa_be_x64_xs_live_before/2, xa_be_x64_xs_dst/1, xa_be_x64_xs_pure_def_p/1, xa_be_x64_xs_retarget/2, xa_be_x64_xs_pair_rw/3, xa_be_x64_xs_bwd_pair/5, xa_be_x64_xs_bwd/4, xa_be_x64_xs_kill_reg/3, xa_be_x64_xs_kill_eq/3, xa_be_x64_xs_kill_slot/4, xa_be_x64_xs_slot_get/2, xa_be_x64_xs_eq_p/3, xa_be_x64_lv_fold_const_swap/10, xa_be_x64_lv_rw_lea/11, xa_be_x64_xs_frame_write/1, xa_be_x64_xs_fwd_step/4, xa_be_x64_xs_fwd/5, xa_be_x64_xs_peep/4, xa_be_x64_avx_free_list/2, xa_be_x64_avx_emit_consts/6, xa_be_x64_avx_emit_v256_masks/2, xa_be_x64_avx_emit_v256_loop/12, xa_be_x64_avx_interleave/4, xa_be_x64_avx_retarget_sc/2, xa_be_x64_avx_alloc_lbls/3, xa_be_x64_avx_exit_live/7, xa_be_x64_avx_retarget_y/3, xa_be_x64_avx2_vec_wrap/3]).
 
 %% src/xa_be_x64_opts_a.aln -- x86-64 AIR-L Backend Kit: Backend Optimizations Part A (section 8b: liveness rewriter, br-clean, stub/ddb, dead-slot-stores, lcse, loop rotation)
 %% Shard of the x86-64 AIR-L backend kit (src/xa_be_x64.aln holds the module overview and shard list);
@@ -2965,7 +2965,6 @@ xa_be_x64_post_peep_raw(Ir) ->
     xa_be_x64_post_peep_raw_opts(Ir, nil, nil).
 
 %% True when no block in `blks` forwards multi-value returns via tailcall or `h.catch-ret`.
-% local
 xa_be_x64_no_mv_fwd_blks_p(Blks, I, N) ->
     case (I >= N) of
         true -> true;
@@ -3919,14 +3918,6 @@ xa_be_x64_avx_alloc_map(Ks, Nxt, M) ->
         false -> xa_be_x64_avx_alloc_map(al_cdr(Ks), al_wrap((Nxt + 1)), al_put(M, al_car(Ks), Nxt))
     end.
 
-%% Extract IV register numbers from `ivs` alist.
-% local
-xa_be_x64_avx_iv_regs(Ivs, Acc) ->
-    case (Ivs =:= nil orelse Ivs =:= []) of
-        true -> lists:reverse(Acc);
-        false -> xa_be_x64_avx_iv_regs(al_cdr(Ivs), al_cons(al_car(al_car(Ivs)), Acc))
-    end.
-
 %% Assign pinned YMM registers (starting at `ymm2`, keeping `ymm0`/`ymm1` always free) for `nv` (`1` or `2`) 4-lane groups.
 %% Returns a 10-slot vec: `0:inv-ys 1:mhi-m 2:ones-y 3:zero-y 4:delta-m 5:iv0 6:iv1 7:acc0 8:acc1 9:free`.
 % local
@@ -3958,7 +3949,7 @@ xa_be_x64_avx_alloc_pins(Plan, Info, Nv) ->
         true -> al_wrap((N1 + 1));
         false -> N1
     end,
-    Rd = xa_be_x64_avx_alloc_map(xa_be_x64_avx_iv_regs(Ivs, nil), N2, #{}),
+    Rd = xa_be_x64_avx_alloc_map(xa_air_wproof_term_idxs(Ivs, nil), N2, #{}),
     Ri0 = xa_be_x64_avx_alloc_seq(IvVecs, al_nth(1, Rd), nil),
     Ri1 = case (Nv =:= 2) of
         true -> xa_be_x64_avx_alloc_seq(IvVecs, al_nth(1, Ri0), nil);
@@ -5069,14 +5060,6 @@ xa_be_x64_avx_count_iv_nodes(Tdag, I, N, Acc) ->
             )
     end.
 
-%% Compute bitmask of all GPRs in list `rs`.
-% local
-xa_be_x64_avx_reg_list_mask(Rs, M) ->
-    case (Rs =:= nil orelse Rs =:= []) of
-        true -> M;
-        false -> xa_be_x64_avx_reg_list_mask(al_cdr(Rs), (M bor al_wrap((1 bsl (al_car(Rs) band 63)))))
-    end.
-
 %% Emit a pair of zero-mov Mode-1 scalar lanes `(r0, stp0)` and `(r1, stp1)`; when `a1 < 0` and both results land in
 %% `r0`/`r1`, tree-fold `(r1 rop r0)` then `(a0 rop r1)` to halve the `a0` dependency chain with zero extra GPRs/insns.
 % local
@@ -5229,14 +5212,14 @@ xa_be_x64_avx_try_hyb_pp(LHdr, Latch, Plan, Info, OrigRev, FreeGs, ForbidSt, Tmp
                     St12 = al_nth(3, FreeGs),
                     RestGs = al_cdr(al_cdr(al_cdr(al_cdr(FreeGs)))),
                     NeedSt = al_wrap((3 - xa_list_len(RestGs))),
-                    Fb = (ForbidSt bor xa_be_x64_avx_reg_list_mask(FreeGs, 0)),
+                    Fb = (ForbidSt bor xa_air_ra_idx_list_mask(FreeGs, 0)),
                     Sr = case (NeedSt > 0) of
                         true -> xa_be_x64_avx_stash_gprs([7, 8, 9, 10, 11, 0, 1, 2, 6], Fb, al_at(Pins, 9), NeedSt, nil);
                         false -> [nil, al_at(Pins, 9)]
                     end,
                     Stashes = al_nth(0, Sr),
                     Fys = al_nth(1, Sr),
-                    Pool = xa_append_fast(RestGs, xa_be_x64_avx_iv_regs(Stashes, nil)),
+                    Pool = xa_append_fast(RestGs, xa_air_wproof_term_idxs(Stashes, nil)),
                     case (xa_list_len(Pool) < 2) of
                         true -> nil;
                         false ->
@@ -5443,14 +5426,14 @@ xa_be_x64_avx_try_hyb_heavy_nv(LHdr, Latch, Plan, Info, OrigRev, FreeGs, ForbidS
                     St2 = al_nth(1, FreeGs),
                     RestGs = al_cdr(al_cdr(FreeGs)),
                     NeedSt = al_wrap((4 - xa_list_len(RestGs))),
-                    Fb = (ForbidSt bor xa_be_x64_avx_reg_list_mask(FreeGs, 0)),
+                    Fb = (ForbidSt bor xa_air_ra_idx_list_mask(FreeGs, 0)),
                     Sr = case (NeedSt > 0) of
                         true -> xa_be_x64_avx_stash_gprs([10, 8, 9, 11, 0, 1, 2, 6, 7], Fb, al_at(Pins, 9), NeedSt, nil);
                         false -> [nil, al_at(Pins, 9)]
                     end,
                     Stashes = al_nth(0, Sr),
                     Fys = al_nth(1, Sr),
-                    Pool = xa_append_fast(RestGs, xa_be_x64_avx_iv_regs(Stashes, nil)),
+                    Pool = xa_append_fast(RestGs, xa_air_wproof_term_idxs(Stashes, nil)),
                     case (xa_list_len(Pool) < 3) of
                         true -> nil;
                         false ->
@@ -6370,7 +6353,7 @@ xa_be_x64_st_build(Lh, St, EntryLive, ExitLive, OrigRev, Cmod) ->
     Mode = al_nth(11, St),
     InvRm = al_nth(12, St),
     PureP = (al_car(Mode) =:= pure),
-    VM = xa_be_x64_avx_reg_list_mask(Vs, 0),
+    VM = xa_air_ra_idx_list_mask(Vs, 0),
     LimR = case (Kind =:= 'jl-r') of
         true -> Lim;
         false -> case (Kind =:= 'jl-m') of

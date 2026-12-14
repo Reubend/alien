@@ -558,14 +558,7 @@
 (def xa-air-ra-tgt-idx-pools (pools idx-m acc)
   (if (null pools)
     (reverse acc)
-    (xa-air-ra-tgt-idx-pools (cdr pools) idx-m (cons (xa-air-ra-tgt-idx-list (car pools) idx-m nil) acc))))
-
-;; Register indices of a name list, in order.
-(def xa-air-ra-tgt-idx-list (regs idx-m acc)
-  (if (null regs)
-    (reverse acc)
-    (let ((i (get idx-m (car regs))))
-      (xa-air-ra-tgt-idx-list (cdr regs) idx-m (if (null i) acc (cons i acc))))))
+    (xa-air-ra-tgt-idx-pools (cdr pools) idx-m (cons (xa-air-wproof-lookup-fns (car pools) idx-m nil) acc))))
 
 ;; Fixnum register mask of a name list.
 (def xa-air-ra-tgt-idx-mask (regs idx-m acc)
@@ -880,7 +873,7 @@
   (let ((r (xa-air-ra-bridge-vregs-scan vars valtbl 0 t nil nil)))
     (list (if (and (vec-ref r 0) (not (null valtbl)) (fx= (map-len valtbl) (vec-ref r 1)))
             valtbl
-            (xa-air-ra-bridge-vmap-loop vars 0 (map)))
+            (xa-air-opt-build-rpo-num vars 0 (map)))
           (xa-air-list-to-vec (reverse (vec-ref r 2)))
           (xa-air-list-to-vec (reverse (vec-ref r 3))))))
 
@@ -897,10 +890,6 @@
         (and ok (pairp ent) (eq (car ent) vid))
         (cons rep reps)
         (cons (vec vid nm rep) acc)))))
-
-;; Name -> vreg id map of the ordered variables `vars` (a later duplicate name keeps the later id).
-(def xa-air-ra-bridge-vmap-loop (vars vid (vmap !map)) -> !map
-  (if (null vars) vmap (xa-air-ra-bridge-vmap-loop (cdr vars) (fx+ vid 1) (put vmap (car vars) vid))))
 
 ;; AIR -> Mock-MIR Bridge (xa-air-ra-from-air-fn)
 ;; Assigns dense sequential vreg IDs to ordered AIR variables and builds name-to-vid and vid-to-rep maps.
@@ -1416,15 +1405,6 @@
 (def xa-air-ra-str-has-p (hay needle)
   (fx>= (string-find hay needle 0) 0))
 
-;; True when all bytes of `s` from index `i` to `n` are ASCII digits `0..9`.
-(def xa-air-ra-all-digits-p (s i n)
-  (if (fx>= i n)
-    t
-    (let ((c (char-code-at s i)))
-      (if (and (fx>= c 48) (fx<= c 57))
-        (xa-air-ra-all-digits-p s (fx+ i 1) n)
-        nil))))
-
 ;; Fast negative filter for compiler-generated `<2..3 lowercase letters>_<digits>` block names (such as `lb_0`,
 ;; `cth_1`, `cel_2`, `thn_0`, `els_1`, `ifj_3`, `and_2`, `or_3`, `entry`) that cannot contain slow/err/trap/oob/fail.
 (def xa-air-ra-cold-name-p (nm)
@@ -1432,8 +1412,8 @@
     (cond
       ((fx< n 3) nil)
       ((and (fx= n 5) (equal nm "entry")) nil)
-      ((and (fx>= n 4) (fx= (char-code-at nm 2) 95) (xa-air-ra-all-digits-p nm 3 n)) nil)
-      ((and (fx>= n 5) (fx= (char-code-at nm 3) 95) (xa-air-ra-all-digits-p nm 4 n)
+      ((and (fx>= n 4) (fx= (char-code-at nm 2) 95) (xa-air-rt-s-digits-p nm 3 n)) nil)
+      ((and (fx>= n 5) (fx= (char-code-at nm 3) 95) (xa-air-rt-s-digits-p nm 4 n)
             (let ((c0 (char-code-at nm 0)))
               (and (not (fx= c0 101)) (not (fx= c0 69)) (not (fx= c0 111)) (not (fx= c0 79)))))
        nil)
@@ -1796,15 +1776,11 @@
       (xa-air-ra-xc-blocks blocks (fx+ i 1) n bm (cons (vec-ref sc 0) succs) (cons (if trap-p 0 (vec-ref sc 1)) calls)
         (or region (vec-ref sc 2) (and (pairp ba) (xa-air-v-has-attr-p ba "handler")))))))
 
-;; Adds block `b` to the predecessor list of each successor in `ss` (`preds`: index -> list, one entry per edge).
-(def xa-air-ra-xc-add-preds (ss b preds)
-  (if (null ss) preds (xa-air-ra-xc-add-preds (cdr ss) b (put preds (car ss) (cons b (get preds (car ss)))))))
-
 ;; `(preds . degs)` of the successor vector `sv` from index i: predecessor lists and out-degrees by block index.
 (def xa-air-ra-xc-preds (sv i n preds degs)
   (if (fx>= i n)
     (cons preds degs)
-    (xa-air-ra-xc-preds sv (fx+ i 1) n (xa-air-ra-xc-add-preds (vec-ref sv i) i preds)
+    (xa-air-ra-xc-preds sv (fx+ i 1) n (xa-air-sroa-gx-feed (vec-ref sv i) i preds)
       (put degs i (xa-list-len (vec-ref sv i))))))
 
 ;; Lowers the out-degree of every predecessor in `ps` and queues the ones left with none: `(degs . q)`.
@@ -1882,10 +1858,6 @@
       (xa-air-ra-xc-cands blocks (fx+ i 1) n (cdr calls) done seen byp (if ok (put acc i t) acc)
         (if ok (fx+ k (car calls)) k)))))
 
-;; Adds the names of the (name type) entries `ps` (block parameters or instruction destinations) to the set `d`.
-(def xa-air-ra-xc-name-set (ps d)
-  (if (null ps) d (xa-air-ra-xc-name-set (cdr ps) (put d (xa-air-v-param-name (car ps)) t))))
-
 ;; The set `d` plus every name defined in the `done` blocks of [i, n): the values the exit region computes itself.
 (def xa-air-ra-xc-region-defs (blocks i n done d)
   (cond
@@ -1895,13 +1867,13 @@
      (let ((insts (xa-air-blk-insts (vec-ref blocks i))))
        (xa-air-ra-xc-region-defs blocks (fx+ i 1) n done
          (xa-air-ra-xc-inst-defs insts 0 (xa-air-v-ninsts insts)
-           (xa-air-ra-xc-name-set (xa-air-blk-params (vec-ref blocks i)) d)))))))
+           (xa-be-leaf-nnz-pmap (xa-air-blk-params (vec-ref blocks i)) d)))))))
 
 ;; The set `d` plus the destination names of instructions [i, n).
 (def xa-air-ra-xc-inst-defs (insts i n d)
   (if (fx>= i n)
     d
-    (xa-air-ra-xc-inst-defs insts (fx+ i 1) n (xa-air-ra-xc-name-set (xa-air-inst-dsts (xa-air-v-inst-at insts i)) d))))
+    (xa-air-ra-xc-inst-defs insts (fx+ i 1) n (xa-be-leaf-nnz-pmap (xa-air-inst-dsts (xa-air-v-inst-at insts i)) d))))
 
 ;; True when a name of `vs` is a raw (neither `val` nor SIMD) value from outside the exit region; `dv` is `(defs .
 ;; valtbl)`, the names the region defines and the function's value table.
@@ -2150,7 +2122,7 @@
   (cond
     ((fx<= k 0) -1)
     ((null q) (if (null nq) -1 (xa-air-ra-chain-walk (reverse nq) nil seen k ch eo ecw eligible active rs s loc-map idx-m)))
-    ((xa-air-ra-memq-int (car q) seen) (xa-air-ra-chain-walk (cdr q) nq seen k ch eo ecw eligible active rs s loc-map idx-m))
+    ((xa-air-l-dual-has-ix-p (car q) seen) (xa-air-ra-chain-walk (cdr q) nq seen k ch eo ecw eligible active rs s loc-map idx-m))
     (t
      (let* ((v (car q)) (outs (get eo v))
             (r (xa-air-ra-chain-fit outs v ecw eligible active rs s loc-map idx-m -1 0)))
@@ -2383,8 +2355,8 @@
     (if (or (null spills) (vecp wm))
       (if (fx> (vec-len cx) 16) (xa-air-ra-lx-recoal-only sorted-ivs cx st) st)
       (let* ((n (vec-len (vec-ref cx 4)))
-             (occ (xa-air-ra-lx-refill-occ sorted-ivs (vec-ref st 0) (vec-ref cx 5) (xa-air-list-to-vec (xa-air-ra-lx-nils n nil))))
-             (hk (xa-air-ra-lx-refill-split (xa-air-ra-lx-refill-tag spills wm nil) 256 nil))
+             (occ (xa-air-ra-lx-refill-occ sorted-ivs (vec-ref st 0) (vec-ref cx 5) (xa-air-list-to-vec (xa-air-w13b-n-nils n nil))))
+             (hk (xa-air-opt-loop-split (xa-air-ra-lx-refill-tag spills wm nil) 256 nil))
              (res0 (xa-air-ra-lx-refill-loop (car hk) cx (vec-ref st 0) occ (vec-ref st 4) nil))
              (res (list (nth 0 res0) (xa-air-ra-lx-refill-rest (cdr hk) (nth 1 res0)) (nth 2 res0) (nth 3 res0)))
              (lm1 (xa-air-ra-lx-recoal-loop sorted-ivs cx (nth 0 res) (nth 3 res) (nth 2 res))))

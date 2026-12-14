@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 78 fns, 0 structs | 6 effectful]
+// [Alien pure view (go) | 76 fns, 0 structs | 6 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -359,7 +359,7 @@ func xaDwoSplitXdbgBundle(bundle any) any {
 	if (alLen(alTail(sp)) == 0) {
 		return alCons(bundle, alTail(sp))
 	} else {
-		return alCons(xaDwoSetNth(bundle, 12, alHead(sp), 0, nil), alTail(sp))
+		return alCons(xaBeLeafMdSetNth(bundle, 12, alHead(sp), 0, nil), alTail(sp))
 	}
 }
 
@@ -1067,11 +1067,11 @@ func xaDwoSections(b any, hs any, names any, dw any, frames any, frel any, eh an
 // header table and point the header at it.
 func xaDwoAssemble(ehdr any, secs0 any) any {
 	names := xaDwShstrtab(secs0, 0, nil, nil)
-	secs1 := xaDwoSetNth(secs0, 8, xaDwSetData(nth(8, secs0), alHead(names)), 0, nil)
+	secs1 := xaBeLeafMdSetNth(secs0, 8, xaDwSetData(nth(8, secs0), alHead(names)), 0, nil)
 	pl := xaDwPlace(secs1, 64, nil, nil)
 	data := nth(2, alTail(pl))
 	bss := nth(3, alTail(pl))
-	secs2 := xaDwoSetNth(
+	secs2 := xaBeLeafMdSetNth(
 		alTail(pl),
 		3,
 		xaDwSec(
@@ -1101,21 +1101,6 @@ func xaDwoAssemble(ehdr any, secs0 any) any {
 			xaDwShdrs(secs2, alTail(names), nil),
 		},
 	)
-}
-
-// List `xs` with element `n` replaced by `v`.
-func xaDwoSetNth(xs any, n any, v any, i any, acc any) any {
-	if (xs == nil) {
-		return reverse(acc)
-	} else {
-		return xaDwoSetNth(
-			alTail(xs),
-			n,
-			v,
-			alWrap((i + 1)),
-			alCons(func() any { if (i == n) { return v }; return alHead(xs) }(), acc),
-		)
-	}
 }
 
 // ELF header bytes with e_shoff, e_shnum and e_shstrndx replaced (e_shentsize kept).
@@ -1624,15 +1609,6 @@ func xaDwoMShiftBssSyms(symList any, delta any, acc any) any {
 	}
 }
 
-// Drop the first `k` elements of list `xs`.
-func xaDwoMDrop(xs any, k any) any {
-	if ((k <= 0) || (xs == nil)) {
-		return xs
-	} else {
-		return xaDwoMDrop(alTail(xs), alWrap((k - 1)))
-	}
-}
-
 // Convert parsed `#(name n_type n_sect n_desc n_value)` records to `(name n_type n_sect n_desc n_value)` for
 // `xa-macho-build-strtab`, applying local symbol renames from `rmap` without changing any index.
 func xaDwoMSymsToList(syms any, i any, rmap any, acc any) any {
@@ -1967,7 +1943,7 @@ func xaDwarfObjMachoAddExt(b any, dbg any, symInfo any, extra any) any {
 			if (pairp(symInfo) && (nAnc >= 0)) {
 				return xaDwoMRenameMap(
 					alHead(symInfo),
-					xaDwoMDrop(syms, nAnc),
+					xaObjBssDrop(syms, nAnc),
 					nAnc,
 					0,
 					xaDwoRecMap(fs, map[any]any{}),

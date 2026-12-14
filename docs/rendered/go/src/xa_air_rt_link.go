@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 110 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 108 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -357,12 +357,6 @@ func xaAirRtTargetA64HwAeadP(target any) any {
 		(!alTruthy(xaAirRtTargetAppleP(target))))
 }
 
-// True when `target` (string or target descriptor) uses x86-64 SysV ABI for BMI2 LEB128 HW leaves.
-func xaAirRtTargetX64SysvBmi2P(target any) any {
-	ch := xaAirRtTargetChain(target)
-	return ((!(xaAirRtInListP("x86-64", ch) == nil)) && (xaAirRtInListP("windows", ch) == nil))
-}
-
 // Assembles merged runtime forms for a specific target, layering Win32 PAL overrides and non-x64 HW stubs.
 func xaAirRtFullMergedFormsFor(target any) any {
 	if alTruthy(xaAirRtTargetWindowsP(target)) {
@@ -407,7 +401,7 @@ func xaAirRtFullMergedFormsFor(target any) any {
 				return xaAppendFast(xaAppendFast(f0, xaAirRtW1dAeadNonx64Stubs()), xaAirRtW1dModexpNonx64Stubs())
 			}
 		}()
-		if alTruthy(xaAirRtTargetX64SysvBmi2P(target)) {
+		if alTruthy(xaAirRtTargetX64SysvP(target)) {
 			return f1
 		} else {
 			return xaAppendFast(f1, xaAirRtPalFfiBmi2Nonx64Stubs())
@@ -1605,7 +1599,6 @@ func xaAirRtQvalPushVec(v any, i any, slot any, stk any) any {
 }
 
 // Push every element of proper list `xs` onto quote-root worklist `stk` at `slot`.
-// local
 func xaAirRtQvalPushElems(xs any, slot any, stk any) any {
 	if (xs == nil) {
 		return stk
@@ -1908,15 +1901,6 @@ func xaAirRtShakeRegAttrAliases(attrs any, canon any, aliasM any) any {
 	}
 }
 
-// Pushes a list of raw Alien-S v2 AST subforms onto the pre-lowering reachability scan stack.
-func xaAirRtRawPushList(xs any, stk any) any {
-	if (xs == nil) {
-		return stk
-	} else {
-		return xaAirRtRawPushList(alTail(xs), alCons(alHead(xs), stk))
-	}
-}
-
 // Enqueues only initializer expressions from let/let* bindings during raw AST dependency scanning.
 func xaAirRtRawPushLetInits(bs any, stk any) any {
 	if (bs == nil) {
@@ -1998,17 +1982,17 @@ func xaAirRtRawScanBody(stk any, target any, bcloTbl any, acc any) any {
 			if alEqual(hd, "impl") {
 				branch := xaAirRtPickImpl(alTail(form), target)
 				return xaAirRtRawScanBody(
-					func() any { if (branch == nil) { return rem }; return xaAirRtRawPushList(branch, rem) }(),
+					func() any { if (branch == nil) { return rem }; return xaObjWasmBs(branch, rem) }(),
 					target,
 					bcloTbl,
 					acc_2,
 				)
 			} else if (alEqual(hd, "let") || alEqual(hd, "let*")) {
-				stk1 := xaAirRtRawPushList(alTail(alTail(form)), rem)
+				stk1 := xaObjWasmBs(alTail(alTail(form)), rem)
 				stk2 := xaAirRtRawPushLetInits(nth(1, form), stk1)
 				return xaAirRtRawScanBody(stk2, target, bcloTbl, acc_2)
 			} else if alEqual(hd, "let-mv") {
-				stk1 := xaAirRtRawPushList(alTail(alTail(alTail(form))), rem)
+				stk1 := xaObjWasmBs(alTail(alTail(alTail(form))), rem)
 				stk2 := alCons(nth(2, form), stk1)
 				return xaAirRtRawScanBody(stk2, target, bcloTbl, acc_2)
 			} else if (alEqual(hd, "call") ||
@@ -2016,7 +2000,7 @@ func xaAirRtRawScanBody(stk any, target any, bcloTbl any, acc any) any {
 				alEqual(hd, "call-rt") ||
 				alEqual(hd, "tailcall")) {
 				nm := xaAirRtLblStr(nth(1, form))
-				stk1 := xaAirRtRawPushList(alTail(alTail(form)), rem)
+				stk1 := xaObjWasmBs(alTail(alTail(form)), rem)
 				return xaAirRtRawScanBody(
 					stk1,
 					target,
@@ -2027,21 +2011,16 @@ func xaAirRtRawScanBody(stk any, target any, bcloTbl any, acc any) any {
 				alEqual(hd, "call-ext-raw") ||
 				alEqual(hd, "call-ext-void") ||
 				alEqual(hd, "call-ext-raw-void")) {
-				return xaAirRtRawScanBody(
-					xaAirRtRawPushList(alTail(alTail(alTail(form))), rem),
-					target,
-					bcloTbl,
-					acc_2,
-				)
+				return xaAirRtRawScanBody(xaObjWasmBs(alTail(alTail(alTail(form))), rem), target, bcloTbl, acc_2)
 			} else if (alEqual(hd, "call-ext-ty") || alEqual(hd, "call-ext-raw-ty")) {
 				return xaAirRtRawScanBody(
-					xaAirRtRawPushList(alTail(alTail(alTail(alTail(form)))), rem),
+					xaObjWasmBs(alTail(alTail(alTail(alTail(form)))), rem),
 					target,
 					bcloTbl,
 					acc_2,
 				)
 			} else if (alEqual(hd, "sys") || alEqual(hd, "sys-void")) {
-				stk1 := xaAirRtRawPushList(alTail(alTail(form)), rem)
+				stk1 := xaObjWasmBs(alTail(alTail(form)), rem)
 				if alTruthy(xaAirRtTargetPalSysP(target)) {
 					return xaAirRtRawScanBody(
 						stk1,
@@ -2062,14 +2041,14 @@ func xaAirRtRawScanBody(stk any, target any, bcloTbl any, acc any) any {
 				)
 			} else if (alEqual(hd, "call-clo") || alEqual(hd, "tailcall-clo")) {
 				return xaAirRtRawScanBody(
-					xaAirRtRawPushList(alTail(form), rem),
+					xaObjWasmBs(alTail(form), rem),
 					target,
 					bcloTbl,
 					alCons("rt_call_clo", acc_2),
 				)
 			} else if (alEqual(hd, "sdiv") || alEqual(hd, "udiv") || alEqual(hd, "srem") || alEqual(hd, "urem")) {
 				return xaAirRtRawScanBody(
-					xaAirRtRawPushList(alTail(form), rem),
+					xaObjWasmBs(alTail(form), rem),
 					target,
 					bcloTbl,
 					alCons("rt_div_zero", acc_2),
@@ -2084,7 +2063,7 @@ func xaAirRtRawScanBody(stk any, target any, bcloTbl any, acc any) any {
 				alEqual(hd, "xa-s-atomic-cas") ||
 				alEqual(hd, "xa-s-atomic-xadd")) {
 				return xaAirRtRawScanBody(
-					xaAirRtRawPushList(alTail(alTail(form)), rem),
+					xaObjWasmBs(alTail(alTail(form)), rem),
 					target,
 					bcloTbl,
 					alCons("rt_prim_oob", acc_2),
@@ -2094,7 +2073,7 @@ func xaAirRtRawScanBody(stk any, target any, bcloTbl any, acc any) any {
 				w := nth(1, form)
 				argsRem := alTail(alTail(alTail(alTail(form))))
 				return xaAirRtRawScanBody(
-					xaAirRtRawPushList(argsRem, rem),
+					xaObjWasmBs(argsRem, rem),
 					target,
 					bcloTbl,
 					func() any { if (alEqual(mode, "none") && (alEqual(hd, "xa-s-load-w") || (w == 8))) { return acc_2 }; return alCons("rt_prim_oob", acc_2) }(),
@@ -2102,7 +2081,7 @@ func xaAirRtRawScanBody(stk any, target any, bcloTbl any, acc any) any {
 			} else if (alEqual(hd, "xa-s-call-leaf") || alEqual(hd, "xa-s-call-leaf-sync")) {
 				nm := xaAirRtLblStr(nth(1, form))
 				return xaAirRtRawScanBody(
-					xaAirRtRawPushList(alTail(alTail(form)), rem),
+					xaObjWasmBs(alTail(alTail(form)), rem),
 					target,
 					bcloTbl,
 					func() any { if stringp(nm) { return alCons(nm, acc_2) }; return acc_2 }(),
@@ -2118,7 +2097,7 @@ func xaAirRtRawScanBody(stk any, target any, bcloTbl any, acc any) any {
 					alCons(func() any { if alEqual(kind, "user") { return "rt_b_error" }; return xaAirRtTrapLabel(kind) }(), acc_2),
 				)
 			} else {
-				return xaAirRtRawScanBody(xaAirRtRawPushList(alTail(form), rem), target, bcloTbl, acc_2)
+				return xaAirRtRawScanBody(xaObjWasmBs(alTail(form), rem), target, bcloTbl, acc_2)
 			}
 		}
 	}

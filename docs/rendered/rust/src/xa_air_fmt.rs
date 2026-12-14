@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 208 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 207 fns, 0 structs | 0 effectful]
 // effects: pmap=1
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
@@ -3382,8 +3382,7 @@ pub fn xa_air_r2u_clone_all(k: i64, trip: i64, lbids: Val, hbid: i64, blocks: Va
     }
 }
 
-// local
-fn xa_air_r2_no_frefs_p(ks: Val, frefs: Val) -> Val {
+pub fn xa_air_r2_no_frefs_p(ks: Val, frefs: Val) -> Val {
     if ks.is_none() {
         true
     } else if frefs.contains_key(head(ks)) {
@@ -3731,7 +3730,7 @@ fn xa_air_r2m_fwd_insts(insts: Vec<Val>, i: i64, n: i64, vt: Val, ents: Val, sub
                     true
                 } else {
                     if ((sz == 8) || (sz == 16)) {
-                        xa_air_type_eq_p(xa_air_v_op_type(nth(4, hit), vt), xa_air_v_dst_type(head(ds)))
+                        xa_air_type_eq_p(xa_air_v_op_type(nth(4, hit), vt), xa_air_v_param_type(head(ds)))
                     } else {
                         None
                     }
@@ -4428,7 +4427,7 @@ fn xa_air_r2rl_apply(fn_: Val, spec: Val, site: Val, seq: i64) -> Val {
     let idx = nth(1, site);
     let cins = nth(2, site);
     let cdst = head(xa_air_inst_dsts(cins));
-    let rty = xa_air_v_dst_type(cdst);
+    let rty = xa_air_v_param_type(cdst);
     let cargs = tail(xa_air_inst_args(cins));
     let blk = al_vec_ref(blocks, bid);
     let iv = xa_air_blk_insts(blk);
@@ -4668,8 +4667,7 @@ pub fn xa_air_r2rl_sub_insts(insts: Vec<Val>, sm: Val) -> Val {
     xa_air_r2rl_sub_loop(insts, 0, insts.len(), sm, None)
 }
 
-// local
-fn xa_air_r2rl_sub_loop(insts: Vec<Val>, i: i64, n: i64, sm: Val, acc: Val) -> Val {
+pub fn xa_air_r2rl_sub_loop(insts: Vec<Val>, i: i64, n: i64, sm: Val, acc: Val) -> Val {
     if (i >= n) {
         xa_air_list_to_vec(reverse(acc))
     } else {
@@ -4936,16 +4934,6 @@ fn xa_air_r2eq_clone(bids: Val, blocks: Val, vren: Val, bset_n: Val, sfx: Val, v
     }
 }
 
-pub fn xa_air_r2eq_no_tgts_p(ks: Val, inst_tgts: Val) -> Val {
-    if ks.is_none() {
-        true
-    } else if inst_tgts.contains_key(head(ks)) {
-        None
-    } else {
-        xa_air_r2eq_no_tgts_p(tail(ks), inst_tgts)
-    }
-}
-
 pub fn xa_air_opt_r2_split_dom_eq_fn(fn_: Val) -> Val {
     let blocks = xa_air_fn_blocks(fn_);
     let nb = blocks.len();
@@ -4978,7 +4966,7 @@ pub fn xa_air_opt_r2_split_dom_eq_fn(fn_: Val) -> Val {
             let rbids = nth(5, hit);
             let db = xa_air_r2eq_dset(rbids, blocks, HashMap::new(), HashMap::new());
             if ((!((xa_air_v_val_type(v, vt)).to_string() == "i64")) ||
-                (!(al_truthy(&(xa_air_r2eq_no_tgts_p(map_keys(tail(db)), inst_tgts))))) ||
+                (!(al_truthy(&(xa_air_r2_no_frefs_p(map_keys(tail(db)), inst_tgts))))) ||
                 (!(al_truthy(&(xa_air_r2u_facts_clean_p(fn_, blocks, map_put(head(db), v, true))))))) {
                 fn_
             } else {

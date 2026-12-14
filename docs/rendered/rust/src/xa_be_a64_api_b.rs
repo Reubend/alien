@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 147 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 141 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -211,7 +211,7 @@ pub fn xa_be_a64_sw_dead_lbls(ks: Val, href_m: Val, ref_m: Val, fall_m: Val, cle
         let hc = href_m.get(l);
         let rc = ref_m.get(l);
         let eb = clean_m.get(l);
-        xa_be_a64_sw_dead_lbls(tail(ks), href_m, ref_m, fall_m, clean_m, if (al_truthy(&(xa_be_a64_peep_local_lbl_p(l))) &&
+        xa_be_a64_sw_dead_lbls(tail(ks), href_m, ref_m, fall_m, clean_m, if (al_truthy(&(xa_be_x64_peep_local_lbl_p(l))) &&
                 (!fall_m.contains_key(l)) &&
                 (!eb.is_none()) &&
                 (al_eq(nth(0, eb), sym("ret")) ||
@@ -268,13 +268,13 @@ pub fn xa_be_a64_sw_scan_pure_loop(xs: Val, hdr: Val, k: Val, int_m: Val, tgts: 
         let op = head(ins);
         if (al_eq(op, sym("b")) && (nth(1, ins) == hdr)) {
             vec![reverse(cons(ins, acc)), int_m, tgts]
-        } else if (al_eq(op, sym("lbl")) && al_truthy(&(xa_be_a64_peep_local_lbl_p(nth(1, ins))))) {
+        } else if (al_eq(op, sym("lbl")) && al_truthy(&(xa_be_x64_peep_local_lbl_p(nth(1, ins))))) {
             xa_be_a64_sw_scan_pure_loop(tail(xs), hdr, al_wrap((k + 1)), map_put(int_m, nth(1, ins), true), tgts, cons(ins, acc))
         } else if (!xa_be_a64_sw_br_info(ins).is_none()) {
             let bi = xa_be_a64_sw_br_info(ins);
             let rr = nth(1, bi);
             let tgt = nth(2, bi);
-            if ((!al_truthy(&(xa_be_a64_peep_local_lbl_p(tgt)))) ||
+            if ((!al_truthy(&(xa_be_x64_peep_local_lbl_p(tgt)))) ||
                 ((rr >= 0) && (!((al_wrap((1 << (rr & 63))) & 536805376) == 0)))) {
                 None
             } else {
@@ -458,7 +458,7 @@ pub fn xa_be_a64_sw_emit_loop_frs(ks: Val, pro: Val, lmap: Val, acc: Val) -> Val
 pub fn xa_be_a64_sw_try_pure_loop(pre_pro: Val, pro: Val, rest: Val, ex2_m: Val, x16_ok: Val, x17_ok: Val, cmod: Val) -> Val {
     if (rest.is_none() ||
         (!(al_eq(head(head(rest)), sym("lbl")))) ||
-        (!(al_truthy(&(xa_be_a64_peep_local_lbl_p(nth(1, head(rest))))))) ||
+        (!(al_truthy(&(xa_be_x64_peep_local_lbl_p(nth(1, head(rest))))))) ||
         (xa_list_len(pro) > 16)) {
         None
     } else {
@@ -507,7 +507,7 @@ pub fn xa_be_a64_tco_fn_ok_p(xs: Val, sv_m: Val, has_cand: Val) -> Val {
                 let cand = if stringp(tgt) {
                     if (!al_truthy(&(xa_be_a64_peep_noreturn_trap_p(tgt)))) {
                         al_or(
-                            xa_be_a64_tco_rt_ok_p(tgt),
+                            xa_be_x64_tco_rt_ok_p(tgt),
                             || ((!sv_m.is_none()) && ((!(al_eq(sv_m, true))) && sv_m.contains_key(tgt)))
                         )
                     } else {
@@ -619,7 +619,7 @@ pub fn xa_be_a64_tco_collect_epis(xs: Val, m: Val) -> Val {
         m
     } else {
         let ins = head(xs);
-        if (al_eq(head(ins), sym("lbl")) && al_truthy(&(xa_be_a64_peep_local_lbl_p(nth(1, ins))))) {
+        if (al_eq(head(ins), sym("lbl")) && al_truthy(&(xa_be_x64_peep_local_lbl_p(nth(1, ins))))) {
             let ep = xa_be_a64_tco_match_epi(tail(xs), 0, None, None, None);
             xa_be_a64_tco_collect_epis(tail(xs), (if ep.is_none() { m } else { map_put(m, nth(1, ins), head(ep)) }))
         } else {
@@ -640,7 +640,7 @@ pub fn xa_be_a64_tco_rewrite(xs: Val, sv_m: Val, epi_m: Val, acc: Val) -> Val {
                 if stringp(tgt) {
                     if (!al_truthy(&(xa_be_a64_peep_noreturn_trap_p(tgt)))) {
                         al_or(
-                            xa_be_a64_tco_rt_ok_p(tgt),
+                            xa_be_x64_tco_rt_ok_p(tgt),
                             || ((!sv_m.is_none()) && ((!(al_eq(sv_m, true))) && sv_m.contains_key(tgt)))
                         )
                     } else {
@@ -660,14 +660,6 @@ pub fn xa_be_a64_tco_rewrite(xs: Val, sv_m: Val, epi_m: Val, acc: Val) -> Val {
             xa_be_a64_tco_rewrite(tail(xs), sv_m, epi_m, cons(ins, acc))
         }
     }
-}
-
-/// Runtime helpers the sibling TCO may tail-jump to: single-value allocators (`xa-be-a64-peep-rt-sv-p`) whose only
-/// failure, out of memory, is a fatal exit. Every other helper can raise a catchable error (`vec-ref` out of bounds,
-/// `car` of a non-pair, a non-fixnum `+`), whose backtrace would lose the frame of the function that tail-jumped, the one
-/// whose operation failed; x86-64 keeps that call a call, so both targets print the same frames.
-pub fn xa_be_a64_tco_rt_ok_p(lbl: Val) -> Val {
-    (stringp(lbl) && ((lbl == "rt_alloc") || ((lbl == "rt_alloc_slow") || (lbl == "rt_b_cons"))))
 }
 
 /// Sibling tail-call optimization for framed non-profiled functions without escaping `x29` or stack args:
@@ -844,7 +836,7 @@ pub fn xa_be_a64_ccsw_parse_cold_blk(lbl: Val, xs: Val, seen_bl: Val, setup_rev:
             }
         } else if (al_truthy(&(seen_bl)) &&
             al_eq(op, sym("b")) &&
-            al_truthy(&(xa_be_a64_peep_local_lbl_p(nth(1, ins))))) {
+            al_truthy(&(xa_be_x64_peep_local_lbl_p(nth(1, ins))))) {
             vec![sym("cold"), lbl, setup_rev, nth(1, callee), reverse(post_rev), ins, uses_fp, r1, callee]
         } else if (al_truthy(&(seen_bl)) &&
             (ins == vec![sym("mov-rr"), 31, 29]) &&
@@ -853,7 +845,7 @@ pub fn xa_be_a64_ccsw_parse_cold_blk(lbl: Val, xs: Val, seen_bl: Val, setup_rev:
             pairp(tail(r1)) &&
             (al_eq(head(nth(1, r1)), sym("ret")) ||
                 (al_eq(head(nth(1, r1)), sym("b")) &&
-                    (!(al_truthy(&(xa_be_a64_peep_local_lbl_p(nth(1, nth(1, r1)))))))))) {
+                    (!(al_truthy(&(xa_be_x64_peep_local_lbl_p(nth(1, nth(1, r1)))))))))) {
             vec![
                 sym("cold"),
                 lbl,
@@ -876,7 +868,7 @@ pub fn xa_be_a64_ccsw_parse_cold_blk(lbl: Val, xs: Val, seen_bl: Val, setup_rev:
             None
         } else if (!al_truthy(&(xa_be_a64_rcs_known_op_p(op)))) {
             None
-        } else if (al_eq(op, sym("adr-lbl")) && al_truthy(&(xa_be_a64_peep_local_lbl_p(nth(2, ins))))) {
+        } else if (al_eq(op, sym("adr-lbl")) && al_truthy(&(xa_be_x64_peep_local_lbl_p(nth(2, ins))))) {
             None
         } else if (al_truthy(&(seen_bl)) &&
             al_eq(op, sym("ldur-x")) &&
@@ -949,7 +941,7 @@ pub fn xa_be_a64_ccsw_match_hot_epi(xs: Val, nrest: Val) -> Val {
                 let tm = nth(2, xs);
                 (
                     al_eq(head(tm), sym("ret")) ||
-                    (al_eq(head(tm), sym("b")) && (!(al_truthy(&(xa_be_a64_peep_local_lbl_p(nth(1, tm)))))))
+                    (al_eq(head(tm), sym("b")) && (!(al_truthy(&(xa_be_x64_peep_local_lbl_p(nth(1, tm)))))))
                 )
             }))) {
             cons(nth(2, xs), tail(tail(tail(xs))))
@@ -976,11 +968,11 @@ pub fn xa_be_a64_ccsw_partition(xs: Val, prev_term: Val, n_cold: Val, any_fp: Va
             al_eq(op, sym("stp-pre")) ||
             al_eq(op, sym("ldp-post"))) {
             vec![None, None, 0, None]
-        } else if (al_eq(op, sym("adr-lbl")) && al_truthy(&(xa_be_a64_peep_local_lbl_p(nth(2, ins))))) {
+        } else if (al_eq(op, sym("adr-lbl")) && al_truthy(&(xa_be_x64_peep_local_lbl_p(nth(2, ins))))) {
             vec![None, None, 0, None]
         } else if (al_truthy(&(prev_term)) &&
             al_eq(op, sym("lbl")) &&
-            al_truthy(&(xa_be_a64_peep_local_lbl_p(nth(1, ins))))) {
+            al_truthy(&(xa_be_x64_peep_local_lbl_p(nth(1, ins))))) {
             let cb = xa_be_a64_ccsw_parse_cold_blk(nth(1, ins), r1, None, None, None, None, None, 0);
             if (!cb.is_none()) {
                 let is_trap = al_eq(nth(0, cb), sym("trap"));
@@ -1100,7 +1092,7 @@ pub fn xa_be_a64_ccsw_entry_copies(items: Val, acc: Val) -> Val {
             (nth(1, it) <= 25) &&
             (nth(2, it) >= 0) &&
             (nth(2, it) <= 7) &&
-            (xa_be_a64_peep_al_get(nth(1, it), acc)).is_none()) {
+            (xa_air_ra_alist_get_int(nth(1, it), acc)).is_none()) {
             xa_be_a64_ccsw_entry_copies(tail(items), cons(cons(nth(1, it), nth(2, it)), acc))
         } else {
             cons(reverse(acc), items)
@@ -1137,7 +1129,7 @@ fn xa_be_a64_ccsw_assign_prefs(cs_list: Val, ec_al: Val, rest_mask: Val, used_m:
         cons(used_m, remap_m)
     } else {
         let cs = head(cs_list);
-        let ec = xa_be_a64_peep_al_get(cs, ec_al);
+        let ec = xa_air_ra_alist_get_int(cs, ec_al);
         let ok = ((!ec.is_none()) && ((ec >= 1) && (((rest_mask | used_m) & al_wrap((1 << (ec & 63)))) == 0)));
         xa_be_a64_ccsw_assign_prefs(tail(cs_list), ec_al, rest_mask, (if al_truthy(&(ok)) { (used_m | al_wrap((1 << (ec & 63)))) } else { used_m }), (if al_truthy(&(ok)) { map_put(remap_m, cs, ec) } else { remap_m }))
     }
@@ -1534,7 +1526,7 @@ pub fn xa_be_a64_shrink_wrap(ir: Val, fr: Val, noguard_p: Val, has_fp_get_p: Val
                 if al_truthy(&(allow_split)) {
                     if pairp(rest) {
                         if al_eq(head(head(rest)), sym("lbl")) {
-                            xa_be_a64_peep_local_lbl_p(head(tail(head(rest))))
+                            xa_be_x64_peep_local_lbl_p(head(tail(head(rest))))
                         } else {
                             None
                         }
@@ -1676,11 +1668,11 @@ pub fn xa_be_a64_shrink_wrap(ir: Val, fr: Val, noguard_p: Val, has_fp_get_p: Val
 /// Allocate one direct string alias label (`xjtb_*`) for an edge-copy-free jump-table target block.
 pub fn xa_be_a64_jtbl_reg_bref(bref0: Val, air_fn: Val, ctx0: Val, jmap: Val, cmod: Val) -> Val {
     let bjoin_m = al_at(ctx0, 9);
-    let bref = (if bjoin_m.is_none() { bref0 } else { xa_be_a64_resolve_bref(bref0, bjoin_m, 6) });
+    let bref = (if bjoin_m.is_none() { bref0 } else { xa_be_x64_resolve_bref(bref0, bjoin_m, 6) });
     let dst_bid = (al_at(ctx0, 7)).get(xa_air_v_op_arg1(bref));
     if (dst_bid.is_none() ||
         jmap.contains_key(dst_bid) ||
-        al_truthy(&(xa_be_a64_edge_has_const_p(xa_air_v_op_arg2(bref)))) ||
+        al_truthy(&(xa_be_x64_edge_has_const_p(xa_air_v_op_arg2(bref)))) ||
         pairp(xa_be_a64_bref_edge_movs(bref, air_fn, ctx0))) {
         cons(jmap, cmod)
     } else {
@@ -1763,7 +1755,7 @@ pub fn xa_be_a64_emit_fn_body_ex(air_l_fn: Val, ra_res: Val, loc_map: Val, vmap:
     let fattrs = xa_air_fn_attrs(air_l_fn);
     let noguard_p = xa_air_v_has_attr_p(fattrs, "noguard");
     let entry_aliases = xa_be_a64_fn_entry_aliases(fattrs, None);
-    let splan_m = xa_be_a64_save_plan_map(xa_air_ra_res_save_plan(ra_res), HashMap::new());
+    let splan_m = xa_be_leaf_ut_al_map(xa_air_ra_res_save_plan(ra_res), HashMap::new());
     let ctx0 = vec![
         fn_lbl_map,
         data_map,
@@ -1791,7 +1783,7 @@ pub fn xa_be_a64_emit_fn_body_ex(air_l_fn: Val, ra_res: Val, loc_map: Val, vmap:
     };
     let epi_r = (if epi_hit.is_none() { cons(None, cmod2) } else { xa_cmod_label(".Lepi_", cmod2) });
     let epi_info = (if epi_hit.is_none() { None } else { vec![head(epi_hit), head(epi_r), tail(epi_hit)] });
-    let no_tc_p = xa_be_a64_fn_no_tc_p(air_l_fn);
+    let no_tc_p = xa_be_x64_fn_no_tc_p(air_l_fn);
     let ctx = vec![
         fn_lbl_map,
         data_map,
@@ -1913,51 +1905,13 @@ pub fn xa_be_a64_sv_init_loop(funcs: Val, fn_lbl_map: Val, sv_m: Val, deps: Val)
     }
 }
 
-/// Check whether every tailcall dependency label in `ds` remains present in `sv-m`.
-pub fn xa_be_a64_sv_deps_ok_p(ds: Val, sv_m: Val) -> Val {
-    if ds.is_none() {
-        true
-    } else if (!sv_m.contains_key(head(ds))) {
-        None
-    } else {
-        xa_be_a64_sv_deps_ok_p(tail(ds), sv_m)
-    }
-}
-
-/// One pruning pass of greatest-fixpoint single-value analysis over `deps`, returning `(list sv-m1 next-deps changed-p)`.
-pub fn xa_be_a64_sv_prune_pass(deps: Val, sv_m: Val, keep: Val, chg: Val) -> Val {
-    if deps.is_none() {
-        vec![sv_m, keep, chg]
-    } else {
-        let ent = head(deps);
-        let flbl = head(ent);
-        if (!sv_m.contains_key(flbl)) {
-            xa_be_a64_sv_prune_pass(tail(deps), sv_m, keep, chg)
-        } else if al_truthy(&(xa_be_a64_sv_deps_ok_p(tail(ent), sv_m))) {
-            xa_be_a64_sv_prune_pass(tail(deps), sv_m, cons(ent, keep), chg)
-        } else {
-            xa_be_a64_sv_prune_pass(tail(deps), map_del(sv_m, flbl), keep, true)
-        }
-    }
-}
-
-/// Iterate single-value tailcall pruning to a fixed point.
-pub fn xa_be_a64_sv_fixpoint(deps: Val, sv_m: Val) -> Val {
-    let pr = xa_be_a64_sv_prune_pass(deps, sv_m, None, None);
-    if al_truthy(&(nth(2, pr))) {
-        xa_be_a64_sv_fixpoint(nth(1, pr), nth(0, pr))
-    } else {
-        nth(0, pr)
-    }
-}
-
 /// Compute the exact set of module function labels guaranteed to return with `[x28 + 224] == 0`.
 pub fn xa_be_a64_compute_sv_lbls(funcs: Val, fn_lbl_map: Val) -> Val {
     let ir = xa_be_a64_sv_init_loop(funcs, fn_lbl_map, HashMap::new(), None);
     if tail(ir).is_none() {
         head(ir)
     } else {
-        xa_be_a64_sv_fixpoint(tail(ir), head(ir))
+        xa_be_x64_sv_fixpoint(tail(ir), head(ir))
     }
 }
 
@@ -2020,7 +1974,7 @@ fn xa_be_a64_scm_scan(xs: Val, prev_term: Val, ref_m: Val, nf_m: Val, has_cand: 
         let __xar_case_k = op;
         if __xar_case_k == sym("lbl") {
             let l = head(tail(ins));
-            let nf1 = if (al_truthy(&(prev_term)) && al_truthy(&(xa_be_a64_peep_local_lbl_p(l)))) {
+            let nf1 = if (al_truthy(&(prev_term)) && al_truthy(&(xa_be_x64_peep_local_lbl_p(l)))) {
                 map_put(nf_m, l, true)
             } else {
                 nf_m
@@ -2109,7 +2063,7 @@ fn xa_be_a64_scm_match(xs: Val, d: Val, dbit: Val, sbit: Val, ref_m: Val, nf_m: 
             let is_bc = (al_eq(op, sym("bcond")) || al_eq(op, sym("bcond-far")));
             let tgt = (if al_truthy(&(is_tb)) { nth(3, ins) } else { nth(2, ins) });
             if ((al_truthy(&(is_bc)) || (!(head(tail(ins)) == d))) &&
-                al_truthy(&(xa_be_a64_peep_local_lbl_p(tgt))) &&
+                al_truthy(&(xa_be_x64_peep_local_lbl_p(tgt))) &&
                 (ref_m.get(tgt) == 1) &&
                 nf_m.contains_key(tgt) &&
                 (!ins_m.contains_key(tgt)) &&
@@ -2207,7 +2161,7 @@ fn xa_be_a64_scm_quick_hit_p(xs: Val, d: Val, dbit: Val, sbit: Val, fuel: Val) -
             let is_bc = (al_eq(op, sym("bcond")) || al_eq(op, sym("bcond-far")));
             let tgt = (if al_truthy(&(is_tb)) { nth(3, ins) } else { nth(2, ins) });
             if al_truthy(&((if al_truthy(&(is_bc)) { is_bc } else { (!(head(tail(ins)) == d)) }))) {
-                if al_truthy(&(xa_be_a64_peep_local_lbl_p(tgt))) {
+                if al_truthy(&(xa_be_x64_peep_local_lbl_p(tgt))) {
                     xa_be_a64_scm_dead_ft_p(tail(xs), dbit, 5)
                 } else {
                     None
@@ -2321,7 +2275,7 @@ fn xa_be_a64_peep_drop_dead_jmps(xs: Val, ref_m: Val, dead: Val, acc: Val) -> Va
         let op = head(ins);
         if al_eq(op, sym("lbl")) {
             let l = head(tail(ins));
-            if (al_truthy(&(xa_be_a64_peep_local_lbl_p(l))) && (!ref_m.contains_key(l))) {
+            if (al_truthy(&(xa_be_x64_peep_local_lbl_p(l))) && (!ref_m.contains_key(l))) {
                 xa_be_a64_peep_drop_dead_jmps(tail(xs), ref_m, dead, acc)
             } else {
                 xa_be_a64_peep_drop_dead_jmps(tail(xs), ref_m, None, cons(ins, acc))
@@ -2349,13 +2303,13 @@ fn xa_be_a64_peep_build_jmp_only(xs: Val, jmp_m: Val, has_ft: Val) -> Val {
         let ins = head(xs);
         let r1 = tail(xs);
         let op = head(ins);
-        if (al_eq(op, sym("lbl")) && al_truthy(&(xa_be_a64_peep_local_lbl_p(head(tail(ins)))))) {
+        if (al_eq(op, sym("lbl")) && al_truthy(&(xa_be_x64_peep_local_lbl_p(head(tail(ins)))))) {
             let l = head(tail(ins));
             let tl = xa_be_a64_peep_first_nonlbl_tail(r1);
             let nxt = (if tl.is_none() { None } else { head(tl) });
             if ((!nxt.is_none()) &&
                 al_eq(head(nxt), sym("b")) &&
-                al_truthy(&(xa_be_a64_peep_local_lbl_p(head(tail(nxt))))) &&
+                al_truthy(&(xa_be_x64_peep_local_lbl_p(head(tail(nxt))))) &&
                 (!(head(tail(nxt)) == l))) {
                 xa_be_a64_peep_build_jmp_only(r1, map_put(jmp_m, l, head(tail(nxt))), has_ft)
             } else {
@@ -3321,8 +3275,7 @@ fn xa_be_a64_post_peep_loop(xs: Val, lbl_m: Val, lin_m: Val, flag_m: Val, call_u
 }
 
 /// True when `tgt` is a non-GC-walking immediate fatal exit trap (never scans `[x29, #-8]` or unwinds catch frames).
-// local
-fn xa_be_a64_compact_exit_trap_p(tgt: Val) -> Val {
+pub fn xa_be_a64_compact_exit_trap_p(tgt: Val) -> Val {
     (
         stringp(tgt) &&
         (
@@ -3466,26 +3419,6 @@ fn xa_be_a64_compact_raw_frame(ir: Val, no_tc_p: Val, noguard_p: Val, counted_p:
         xa_be_a64_compact_strip_loop(ir, None, None)
     } else {
         ir
-    }
-}
-
-/// True when no block in `blks` forwards multi-value returns via tailcall or `h.catch-ret`.
-// local
-fn xa_be_a64_no_mv_fwd_blks_p(blks: Val, i: Val, n: Val) -> Val {
-    if (i >= n) {
-        true
-    } else {
-        let tm = xa_air_blk_term(xa_air_v_blk_at(blks, i));
-        let top = (if tm.is_none() { "" } else { xa_air_term_op(tm).to_string() });
-        if ((top == "tailcall") ||
-            (top == "tailcall.u") ||
-            (top == "tailcall.rt") ||
-            (top == "tailcall.clo") ||
-            (top == "h.catch-ret")) {
-            None
-        } else {
-            xa_be_a64_no_mv_fwd_blks_p(blks, al_wrap((i + 1)), n)
-        }
     }
 }
 
@@ -3712,7 +3645,10 @@ fn xa_be_a64_fmls_lane(is: Val, i: Val, k: Val, ety: Val, dst: Val, off: Val, ba
 fn xa_be_a64_fmls_single_dst(ins: Val, ety: Val, uses: Val) -> Val {
     let ds = xa_air_inst_dsts(ins);
     let nm = xa_air_v_dst_name(head(ds));
-    if (pairp(ds) && tail(ds).is_none() && (xa_air_v_dst_type(head(ds)) == ety) && (uses.get(nm) == 1)) {
+    if (pairp(ds) &&
+        tail(ds).is_none() &&
+        (xa_air_v_param_type(head(ds)) == ety) &&
+        (uses.get(nm) == 1)) {
         vec![sym("var"), nm]
     } else {
         None
@@ -3759,7 +3695,7 @@ fn xa_be_a64_fmls_group(is: Val, i: Val, vt: Val, uses: Val, tid: Val) -> Val {
     let f = al_vec_ref(is, al_wrap((i + 3)));
     let st = al_vec_ref(is, al_wrap((i + 4)));
     let sa = xa_air_inst_args(st);
-    let ety = xa_air_v_dst_type(head(xa_air_inst_dsts(f)));
+    let ety = xa_air_v_param_type(head(xa_air_inst_dsts(f)));
     let n = (if (ety == "f64") { 2 } else { (if (ety == "f32") { 4 } else { 0 }) });
     let ty = vec![sym("vec"), ety, n];
     let has_st = (
@@ -3900,10 +3836,10 @@ fn xa_be_a64_fmls_walk(bs: Val, b: Val, i: Val, vt: Val, uses: Val, tid: Val, ch
 fn xa_be_a64_fmls_replace(is: Val, i: Val, r: Val) -> Val {
     xa_air_list_to_vec(
         xa_rev_prepend(
-            xa_air_opt_vec_to_rev_list(is, 0, i, None),
+            xa_air_l_small_vec_push(is, 0, i, None),
             xa_append_fast(
                 tail(r),
-                reverse(xa_air_opt_vec_to_rev_list(is, al_wrap((i + head(r))), is.len(), None))
+                reverse(xa_air_l_small_vec_push(is, al_wrap((i + head(r))), is.len(), None))
             )
         )
     )
@@ -4048,7 +3984,7 @@ fn xa_be_a64_compile_air_fn_sv_ipra(air_l_fn0: Val, fn_lbl_map: Val, data_map: V
         let noguard_p = xa_air_v_has_attr_p(xa_air_fn_attrs(air_l_fn), "noguard");
         let blks = xa_air_fn_blocks(air_l_fn);
         let nblks = xa_air_v_nblks(blks);
-        let bl_res = xa_be_a64_reserve_blk_lbls(nblks, cmod);
+        let bl_res = xa_be_x64_reserve_blk_lbls(nblks, cmod);
         let blk_lbl_map = head(bl_res);
         let cmod1 = tail(bl_res);
         let loc_map = al_or(xa_air_ra_res_loc_vec(ra_res), || xa_air_ra_res_loc_map(ra_res));
@@ -4138,7 +4074,7 @@ fn xa_be_a64_compile_air_fn_sv_ipra(air_l_fn0: Val, fn_lbl_map: Val, data_map: V
         let single_ret_p = if al_truthy(&(no_tc_p)) {
             if (!al_truthy(&(raw_mv_p))) {
                 if (xa_list_len(xa_air_fn_rets(air_l_fn)) <= 1) {
-                    xa_be_a64_no_mv_fwd_blks_p(blks, 0, nblks)
+                    xa_be_x64_no_mv_fwd_blks_p(blks, 0, nblks)
                 } else {
                     None
                 }
@@ -4262,16 +4198,6 @@ pub fn xa_be_a64_compile_fn_with_tgt(air_l_fn: Val, fn_lbl_map: Val, data_map: V
 /// Compile one AIR-L function to peephole-optimized AArch64 IR using a fresh AArch64 RA target.
 pub fn xa_be_a64_compile_fn_opts(air_l_fn: Val, fn_lbl_map: Val, data_map: Val, cmod: Val, fast_ra_p: Val, check_p: Val) -> Val {
     xa_be_a64_compile_fn_with_tgt(air_l_fn, fn_lbl_map, data_map, cmod, fast_ra_p, check_p, xa_air_ra_target_a64())
-}
-
-/// Build a lookup map from AIR module `(data name kind payload)` declarations.
-pub fn xa_be_a64_build_data_map_loop(entries: Val, dm: Val) -> Val {
-    if entries.is_none() {
-        dm
-    } else {
-        let d = head(entries);
-        xa_be_a64_build_data_map_loop(tail(entries), map_put(dm, (nth(0, d)).to_string(), vec![(nth(1, d)).to_string(), nth(2, d)]))
-    }
 }
 
 /// Compile a list of AIR-L functions sequentially with a hoisted RA target and optional module IPRA while threading `cmod`.

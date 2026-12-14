@@ -1,27 +1,11 @@
-% [Alien pure view (erlang) | 21 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 19 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xa_acr_par_data_ir/0, xa_acr_par_data_labels/0, xa_acr_par_reloc_targets/0, xa_acr_par_forms/0, xa_acr_par_expected_sigs/0, xa_acr_par_bclo_fn_lbls/1]).
-
-%% Tail-recursively reverse-prepend elements of rxs onto acc.
-% local
-xa_acr_par_rev_prepend(Rxs, Acc) ->
-    case (Rxs =:= nil orelse Rxs =:= []) of
-        true -> Acc;
-        false -> xa_acr_par_rev_prepend(al_cdr(Rxs), al_cons(al_car(Rxs), Acc))
-    end.
-
-%% Tail-recursively fold a list of form groups into a single reversed accumulator.
-% local
-xa_acr_par_concat_rev(Groups, Acc) ->
-    case (Groups =:= nil orelse Groups =:= []) of
-        true -> Acc;
-        false -> xa_acr_par_concat_rev(al_cdr(Groups), xa_acr_par_rev_prepend(al_car(Groups), Acc))
-    end.
 
 %% Flatten a list of Alien-S v2 form groups preserving declaration order.
 % local
 xa_acr_par_concat(Groups) ->
-    lists:reverse(xa_acr_par_concat_rev(Groups, nil)).
+    lists:reverse(xa_air_rt_w2p_concat_rev(Groups, nil)).
 
 %% Emit forward normalized x86-64 .data IR for the 6 ACR parallel builtin closures.
 xa_acr_par_data_ir() ->
@@ -1829,15 +1813,4 @@ xa_acr_par_bclo_fn_lbls(FnLblMap) ->
     _Th5 = xa_sb_put("__acr_b_pmap_vec", ["rt_acr_pmap_vec", "rt_acr_clo_pmap_vec", 2], _Th4),
     _Th6 = xa_sb_put("__acr_b_pfold", ["rt_acr_pfold", "rt_acr_clo_pfold", 4], _Th5),
     xa_sb_put("__acr_b_par_run", ["rt_acr_par_run", "rt_acr_clo_par_run", 1], _Th6).
-
-%% Alien semantics helpers
-
-al_cons(H, nil) -> [H];
-al_cons(H, T) -> [H | T].
-
-al_car([H | _]) -> H;
-al_car(_) -> nil.
-
-al_cdr([_ | T]) -> T;
-al_cdr(_) -> nil.
 

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 174 fns, 0 structs | 1 effectful]
+// [Alien pure view (rust) | 170 fns, 0 structs | 1 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -500,60 +500,13 @@ pub fn xal_in_join_ty(a: Val, b: Val) -> Val {
     }
 }
 
-/// Joins the static types of a list of alternatives.
-pub fn xal_in_join_list(es: Val, env: Val, acc: Val) -> Val {
-    if (!pairp(es)) {
+/// Joins a list of already-computed static types for an arithmetic operator result.
+// local
+fn xal_in_join_tys(tys: Val, acc: Val) -> Val {
+    if (!pairp(tys)) {
         acc
     } else {
-        xal_in_join_list(tail(es), env, xal_in_join_ty(acc, xal_in_ty_of(head(es), env)))
-    }
-}
-
-/// Static type of the last expression of a body, the value a `let`, `progn` or clause produces.
-pub fn xal_in_last_ty(es: Val, env: Val) -> Val {
-    if (!pairp(es)) {
-        None
-    } else if (!pairp(tail(es))) {
-        xal_in_ty_of(head(es), env)
-    } else {
-        xal_in_last_ty(tail(es), env)
-    }
-}
-
-/// Static types of the bodies of `cond`, `case` or `match` clauses, joined.
-pub fn xal_in_clauses_ty(cls: Val, env: Val, skip: Val, acc: Val) -> Val {
-    if (!pairp(cls)) {
-        acc
-    } else {
-        let cl = head(cls);
-        xal_in_clauses_ty(tail(cls), env, skip, if (pairp(cl) && al_truthy(&(xal_proper_list_p(cl)))) {
-            xal_in_join_ty(acc, xal_in_last_ty((if al_truthy(&(skip)) { tail(cl) } else { cl }), env))
-        } else {
-            acc
-        })
-    }
-}
-
-/// Extends the variable-type environment with one `let`/`let*` binding list.
-pub fn xal_in_bind_env(binds: Val, env: Val, cur: Val, seq_p: Val) -> Val {
-    if (!pairp(binds)) {
-        cur
-    } else {
-        let b = head(binds);
-        if (!(pairp(b) && (xal_proper_list_len(b) == 2))) {
-            xal_in_bind_env(tail(binds), env, cur, seq_p)
-        } else {
-            let lp = xal_let_lhs_parts(head(b));
-            xal_in_bind_env(tail(binds), env, if lp.is_none() {
-                cur
-            } else {
-                xal_in_env_put(cur, al_at(lp, 0), if al_truthy(&(al_at(lp, 1))) {
-                    al_at(lp, 2)
-                } else {
-                    xal_in_ty_of(head(tail(b)), (if al_truthy(&(seq_p)) { cur } else { env }))
-                })
-            }, seq_p)
-        }
+        xal_in_join_tys(tail(tys), xal_in_join_ty(acc, head(tys)))
     }
 }
 
@@ -635,164 +588,54 @@ pub fn xal_in_bind_pat_list(xs: Val, env: Val, vmap: Val) -> Val {
     }
 }
 
-/// Static types of a `match`/`recv-match` arm body list, joined, with pattern binders bound.
-pub fn xal_in_match_ty(cls: Val, sty: Val, env: Val, acc: Val) -> Val {
-    if (!pairp(cls)) {
-        acc
-    } else {
-        let cl = head(cls);
-        if (!(pairp(cl) && al_truthy(&(xal_proper_list_p(cl))))) {
-            xal_in_match_ty(tail(cls), sty, env, acc)
-        } else {
-            let sr = xal_split_match_clause(cl);
-            if (al_at(sr, 0)).is_none() {
-                xal_in_match_ty(tail(cls), sty, env, acc)
-            } else {
-                xal_in_match_ty(tail(cls), sty, env, xal_in_join_ty(acc, xal_in_last_ty(al_at(sr, 4), xal_in_bind_pat(al_at(sr, 1), sty, env))))
-            }
-        }
-    }
-}
-
-/// Binds the targets of a `bind`/`mv-let` to the component types of a direct `(values ...)` producer.
-pub fn xal_in_bind_mv(vars: Val, prod: Val, env: Val) -> Val {
-    let vs = xal_mv_binder_syms(vars, None);
-    if (pairp(prod) &&
-        al_truthy(&(xaln_tag_p(prod, sym("values")))) &&
-        al_truthy(&(xal_proper_list_p(prod)))) {
-        xal_in_bind_mv_loop(vs, tail(prod), env)
-    } else {
-        xal_in_env_clear(env, vs)
-    }
-}
-
-/// Binds each `bind` target to the static type of the matching `(values ...)` component.
-pub fn xal_in_bind_mv_loop(vs: Val, es: Val, env: Val) -> Val {
+/// Binds each `bind`/`mv-let` target to the corresponding precomputed component type.
+// local
+fn xal_in_bind_mv_tys(vs: Val, tys: Val, env: Val) -> Val {
     if vs.is_none() {
         env
     } else {
-        xal_in_bind_mv_loop(tail(vs), (if pairp(es) { tail(es) } else { None }), xal_in_env_put(env, head(vs), (if pairp(es) { xal_in_ty_of(head(es), env) } else { None })))
+        xal_in_bind_mv_tys(tail(vs), (if pairp(tys) { tail(tys) } else { None }), xal_in_env_put(env, head(vs), (if pairp(tys) { head(tys) } else { None })))
     }
 }
 
-/// Static type of an applied lambda `((lambda (p ...) body) arg ...)`, with its parameters bound to the
-/// argument types so a value passed into an untyped lambda keeps its type.
-pub fn xal_in_lambda_app_ty(hd: Val, args: Val, env: Val) -> Val {
-    if (!(al_truthy(&(xal_proper_list_p(hd))) &&
-        (xal_proper_list_len(hd) >= 3) &&
-        al_truthy(&(xal_proper_list_p(head(tail(hd))))))) {
-        None
-    } else {
-        xal_in_last_ty(tail(tail(hd)), xal_in_lambda_env(head(tail(hd)), args, env))
-    }
-}
-
-/// Binds an applied lambda's parameters to the static types of the arguments at the call.
-pub fn xal_in_lambda_env(ps: Val, args: Val, env: Val) -> Val {
+/// Binds an applied lambda's parameters to precomputed argument types.
+// local
+fn xal_in_lambda_env_tys(ps: Val, atys: Val, env: Val) -> Val {
     if (!pairp(ps)) {
         env
     } else {
         let p = head(ps);
         let nm = (if pairp(p) { head(p) } else { p });
         let dty = (if (pairp(p) && (xal_proper_list_len(p) >= 2)) { head(tail(p)) } else { None });
-        let aty = (if pairp(args) { xal_in_ty_of(head(args), env) } else { None });
-        xal_in_lambda_env(tail(ps), (if pairp(args) { tail(args) } else { None }), xal_in_env_put(env, nm, (if dty.is_none() { aty } else { dty })))
+        let aty = (if pairp(atys) { head(atys) } else { None });
+        xal_in_lambda_env_tys(tail(ps), (if pairp(atys) { tail(atys) } else { None }), xal_in_env_put(env, nm, (if dty.is_none() { aty } else { dty })))
     }
 }
 
-/// Static type of an expression: tracked variables, callee results, struct and variant field reads, element
-/// reads, arithmetic joins and every control-flow merge.  nil means "not tracked", never "safe to wrap".
-pub fn xal_in_ty_of(e: Val, env: Val) -> Val {
-    if numberp(e) {
-        None
-    } else if (symbolp(e) && (!e.is_none()) && (!(al_eq(e, true)))) {
-        al_map_get_or(al_at(env, 0), e, None)
-    } else if (!(pairp(e) && al_truthy(&(xal_proper_list_p(e))))) {
-        None
-    } else if (pairp(head(e)) && al_eq(head(head(e)), sym("lambda"))) {
-        xal_in_lambda_app_ty(head(e), tail(e), env)
-    } else if (!(symbolp(head(e)) && (!head(e).is_none()))) {
-        None
-    } else if (al_at(env, 0)).contains_key(head(e)) {
+/// Reports the first argument carrying a rejected tag using precomputed argument types.
+// local
+fn xal_in_bad_arg_tys(args: Val, atys: Val, want_num_only: Val) -> Val {
+    if ((!pairp(args)) || (!pairp(atys))) {
         None
     } else {
-        let hd = head(e);
-        let args = tail(e);
-        let n = xal_proper_list_len(tail(e));
-        if (al_eq(hd, sym("quote")) || al_eq(hd, sym("quasiquote"))) {
-            None
-        } else if (al_eq(hd, sym("if")) && (n >= 3)) {
-            xal_in_join_ty(xal_in_ty_of(nth(2, e), env), xal_in_ty_of(nth(3, e), env))
-        } else if (al_eq(hd, sym("if")) && (n == 2)) {
-            xal_in_ty_of(nth(2, e), env)
-        } else if al_eq(hd, sym("progn")) {
-            xal_in_last_ty(args, env)
-        } else if ((al_eq(hd, sym("let")) || al_eq(hd, sym("let*")) || al_eq(hd, sym("par-let"))) &&
-            (n >= 1) &&
-            al_truthy(&(xal_proper_list_p(head(args))))) {
-            xal_in_last_ty(tail(args), xal_in_bind_env(head(args), env, env, (!(al_eq(hd, sym("let"))))))
-        } else if al_eq(hd, sym("cond")) {
-            xal_in_clauses_ty(args, env, true, None)
-        } else if (al_eq(hd, sym("case")) && (n >= 1)) {
-            xal_in_clauses_ty(tail(args), env, true, None)
-        } else if ((al_eq(hd, sym("match")) || al_eq(hd, sym("recv-match"))) && (n >= 1)) {
-            xal_in_match_ty(tail(args), xal_in_ty_of(head(args), env), env, None)
-        } else if ((al_eq(hd, sym("bind")) || al_eq(hd, sym("mv-let"))) &&
-            (n >= 2) &&
-            al_truthy(&(xal_proper_list_p(head(args))))) {
-            xal_in_last_ty(tail(tail(args)), xal_in_bind_mv(head(args), nth(1, args), env))
-        } else if (al_eq(hd, sym("with-arena")) && (n >= 1)) {
-            xal_in_last_ty(args, env)
-        } else if (al_eq(hd, sym("catch-return")) && (n >= 1)) {
-            xal_in_last_ty(args, env)
-        } else if al_truthy(&(xal_in_arith_head_p(hd))) {
-            xal_in_join_list(args, env, None)
-        } else if (al_truthy(&(xal_in_elem_read_p(hd))) && (n >= 1)) {
-            xal_in_elem_ty(xal_in_ty_of((if al_eq(hd, sym("nth")) { nth(2, e) } else { head(args) }), env))
-        } else if (al_at(env, 3)).contains_key(hd) {
-            let rec = (al_at(env, 3)).get(hd);
-            if al_eq(al_at(rec, 0), sym("get")) {
-                al_at(rec, 3)
-            } else if al_eq(al_at(rec, 0), sym("make")) {
-                al_at(rec, 1)
-            } else {
-                None
-            }
-        } else if (al_at(env, 1)).contains_key(hd) {
-            (al_at(env, 1)).get(hd)
-        } else {
-            None
-        }
-    }
-}
-
-/// The static tag of an expression: the only two tags this pass acts on.
-pub fn xal_in_tag(e: Val, env: Val) -> Val {
-    xal_in_tag_of_type(xal_in_ty_of(e, env))
-}
-
-/// Reports the first argument carrying a rejected tag, or nil when every argument is acceptable.
-pub fn xal_in_bad_arg(args: Val, env: Val, want_num_only: Val) -> Val {
-    if (!pairp(args)) {
-        None
-    } else {
-        let tg = xal_in_tag(head(args), env);
+        let tg = xal_in_tag_of_type(head(atys));
         if (al_eq(tg, sym("num")) || ((!al_truthy(&(want_num_only))) && al_eq(tg, sym("intx")))) {
             cons(tg, head(args))
         } else {
-            xal_in_bad_arg(tail(args), env, want_num_only)
+            xal_in_bad_arg_tys(tail(args), tail(atys), want_num_only)
         }
     }
 }
 
 /// Rejects an operator application whose operand is statically `int` (fx ops) or `num` (all arithmetic).
-pub fn xal_in_check_op(hd: Val, args: Val, env: Val, where_: Val) -> Val {
+// local
+fn xal_in_check_op_tys(hd: Val, args: Val, atys: Val, where_: Val) -> Val {
     let is_fx = xal_in_fx_op_p(hd);
     let is_ar = xal_in_arith_op_p(hd);
     if (!(al_truthy(&(is_fx)) || al_truthy(&(is_ar)))) {
         cons(true, None)
     } else {
-        let bad = xal_in_bad_arg(args, env, (!al_truthy(&(is_fx))));
+        let bad = xal_in_bad_arg_tys(args, atys, (!al_truthy(&(is_fx))));
         if bad.is_none() {
             cons(true, None)
         } else if al_eq(head(bad), sym("intx")) {
@@ -809,10 +652,10 @@ pub fn xal_in_check_op(hd: Val, args: Val, env: Val, where_: Val) -> Val {
     }
 }
 
-/// Rejects an `int` or `num` value flowing into a position the runtime range-checks as `i64`: narrowing is
-/// never free, so it fails closed instead of extracting an unchecked boundary.
-pub fn xal_in_check_narrow(ty: Val, e: Val, env: Val, where_: Val, what: Val) -> Val {
-    let tg = xal_in_tag(e, env);
+/// Rejects an `int` or `num` value flowing into a position the runtime range-checks as `i64` or `f64`.
+// local
+fn xal_in_check_narrow_ty(ty: Val, e: Val, ety: Val, where_: Val, what: Val) -> Val {
+    let tg = xal_in_tag_of_type(ety);
     if (tg.is_none() || (!(al_truthy(&(xal_i64_type_p(ty))) || al_truthy(&(xal_f64_type_p(ty)))))) {
         cons(true, None)
     } else {
@@ -823,26 +666,28 @@ pub fn xal_in_check_narrow(ty: Val, e: Val, env: Val, where_: Val, what: Val) ->
     }
 }
 
-/// Checks every argument of a call against the callee's declared parameter types.
-pub fn xal_in_check_args(args: Val, ptypes: Val, env: Val, where_: Val, callee: Val) -> Val {
+/// Checks every argument of a call against the callee's declared parameter types using precomputed types.
+// local
+fn xal_in_check_args_tys(args: Val, atys: Val, ptypes: Val, where_: Val, callee: Val) -> Val {
     if ((!pairp(args)) || (!pairp(ptypes))) {
         cons(true, None)
     } else {
         xal_let_ok(
-            (r(xal_in_check_narrow(head(ptypes), head(args), env, where_, concat("parameter of ", callee))))(),
-            xal_in_check_args(tail(args), tail(ptypes), env, where_, callee)
+            (r(xal_in_check_narrow_ty(head(ptypes), head(args), al_list_head_or(atys, None), where_, concat("parameter of ", callee))))(),
+            xal_in_check_args_tys(tail(args), (if pairp(atys) { tail(atys) } else { None }), tail(ptypes), where_, callee)
         )
     }
 }
 
-/// Checks the element arguments of a packed-vector operation, whose values the runtime range-checks.
-pub fn xal_in_check_packed(args: Val, env: Val, where_: Val, op: Val) -> Val {
+/// Checks the element arguments of a packed-vector operation using precomputed types.
+// local
+fn xal_in_check_packed_tys(args: Val, atys: Val, where_: Val, op: Val) -> Val {
     if (!pairp(args)) {
         cons(true, None)
     } else {
-        let tg = xal_in_tag(head(args), env);
+        let tg = xal_in_tag_of_type(al_list_head_or(atys, None));
         if tg.is_none() {
-            xal_in_check_packed(tail(args), env, where_, op)
+            xal_in_check_packed_tys(tail(args), (if pairp(atys) { tail(atys) } else { None }), where_, op)
         } else {
             cons(
                 None,
@@ -852,19 +697,38 @@ pub fn xal_in_check_packed(args: Val, env: Val, where_: Val, op: Val) -> Val {
     }
 }
 
-/// Threads the audit across a list of expressions, stopping at the first rejection.
-pub fn xal_in_check_list(es: Val, env: Val, where_: Val) -> Val {
+/// Checks a list of expressions once each and collects their static types in order.
+// local
+fn xal_in_check_list_tys(es: Val, env: Val, where_: Val, acc: Val) -> Val {
     if (!pairp(es)) {
-        cons(true, None)
+        cons(true, reverse(acc))
     } else {
         xal_let_ok(
-            (r(xal_in_check_expr(head(es), env, where_)))(),
-            xal_in_check_list(tail(es), env, where_)
+            (ty(xal_in_check_expr(head(es), env, where_)))(),
+            xal_in_check_list_tys(tail(es), env, where_, cons(ty, acc))
         )
     }
 }
 
-/// Checks one `let`/`let*` binding list and returns the extended environment.
+/// Checks a sequence of expressions once each and returns the static type of the last expression.
+// local
+fn xal_in_check_list_last(es: Val, env: Val, where_: Val, last_ty: Val) -> Val {
+    if (!pairp(es)) {
+        cons(true, last_ty)
+    } else {
+        xal_let_ok(
+            (ty(xal_in_check_expr(head(es), env, where_)))(),
+            xal_in_check_list_last(tail(es), env, where_, ty)
+        )
+    }
+}
+
+/// Threads the audit across a list of expressions, stopping at the first rejection.
+pub fn xal_in_check_list(es: Val, env: Val, where_: Val) -> Val {
+    xal_in_check_list_last(es, env, where_, None)
+}
+
+/// Checks one `let`/`let*` binding list in a single pass and returns the extended environment.
 pub fn xal_in_check_binds(binds: Val, env: Val, cur: Val, seq_p: Val, where_: Val) -> Val {
     if (!pairp(binds)) {
         cons(true, cur)
@@ -876,10 +740,10 @@ pub fn xal_in_check_binds(binds: Val, env: Val, cur: Val, seq_p: Val, where_: Va
             let ev = (if al_truthy(&(seq_p)) { cur } else { env });
             let lp = xal_let_lhs_parts(head(b));
             xal_let_ok(
-                (r(xal_in_check_expr(head(tail(b)), ev, where_)))(
+                (rty(xal_in_check_expr(head(tail(b)), ev, where_)))(
                     _n(
                         if ((!lp.is_none()) && al_truthy(&(al_at(lp, 1)))) {
-                            xal_in_check_narrow(al_at(lp, 2), head(tail(b)), ev, where_, "binder")
+                            xal_in_check_narrow_ty(al_at(lp, 2), head(tail(b)), rty, where_, "binder")
                         } else {
                             cons(true, None)
                         }
@@ -888,25 +752,25 @@ pub fn xal_in_check_binds(binds: Val, env: Val, cur: Val, seq_p: Val, where_: Va
                 xal_in_check_binds(tail(binds), env, if lp.is_none() {
                     cur
                 } else {
-                    xal_in_env_put(cur, al_at(lp, 0), (if al_truthy(&(al_at(lp, 1))) { al_at(lp, 2) } else { xal_in_ty_of(head(tail(b)), ev) }))
+                    xal_in_env_put(cur, al_at(lp, 0), (if al_truthy(&(al_at(lp, 1))) { al_at(lp, 2) } else { rty }))
                 }, seq_p, where_)
             )
         }
     }
 }
 
-/// Audits every arm of a `match`/`recv-match` with its pattern binders bound.
-pub fn xal_in_check_match(cls: Val, sty: Val, env: Val, where_: Val) -> Val {
+/// Audits every arm of a `match`/`recv-match` once and returns the joined arm result type.
+pub fn xal_in_check_match(cls: Val, sty: Val, env: Val, where_: Val, acc: Val) -> Val {
     if (!pairp(cls)) {
-        cons(true, None)
+        cons(true, acc)
     } else {
         let cl = head(cls);
         if (!(pairp(cl) && al_truthy(&(xal_proper_list_p(cl))))) {
-            xal_in_check_match(tail(cls), sty, env, where_)
+            xal_in_check_match(tail(cls), sty, env, where_, acc)
         } else {
             let sr = xal_split_match_clause(cl);
             if (al_at(sr, 0)).is_none() {
-                xal_in_check_match(tail(cls), sty, env, where_)
+                xal_in_check_match(tail(cls), sty, env, where_, acc)
             } else {
                 let env2 = xal_in_bind_pat(al_at(sr, 1), sty, env);
                 xal_let_ok(
@@ -916,26 +780,44 @@ pub fn xal_in_check_match(cls: Val, sty: Val, env: Val, where_: Val) -> Val {
                         } else {
                             cons(true, None)
                         }
-                    ))(rb(xal_in_check_list(al_at(sr, 4), env2, where_))),
-                    xal_in_check_match(tail(cls), sty, env, where_)
+                    ))(bty(xal_in_check_list_last(al_at(sr, 4), env2, where_, None))),
+                    xal_in_check_match(tail(cls), sty, env, where_, xal_in_join_ty(acc, bty))
                 )
             }
         }
     }
 }
 
-/// Audits `case` clause bodies only: a clause head holds literal keys, never an applied operator.
-pub fn xal_in_check_case(cls: Val, env: Val, where_: Val) -> Val {
+/// Audits `case` clause bodies once and returns the joined result type.
+pub fn xal_in_check_case(cls: Val, env: Val, where_: Val, acc: Val) -> Val {
     if (!pairp(cls)) {
-        cons(true, None)
+        cons(true, acc)
     } else {
         let cl = head(cls);
         if (!(pairp(cl) && al_truthy(&(xal_proper_list_p(cl))))) {
-            xal_in_check_case(tail(cls), env, where_)
+            xal_in_check_case(tail(cls), env, where_, acc)
         } else {
             xal_let_ok(
-                (rb(xal_in_check_list(tail(cl), env, where_)))(),
-                xal_in_check_case(tail(cls), env, where_)
+                (bty(xal_in_check_list_last(tail(cl), env, where_, None)))(),
+                xal_in_check_case(tail(cls), env, where_, xal_in_join_ty(acc, bty))
+            )
+        }
+    }
+}
+
+/// Audits `cond` clauses once and returns the joined clause body result type.
+// local
+fn xal_in_check_cond(cls: Val, env: Val, where_: Val, acc: Val) -> Val {
+    if (!pairp(cls)) {
+        cons(true, acc)
+    } else {
+        let cl = head(cls);
+        if (!(pairp(cl) && al_truthy(&(xal_proper_list_p(cl))))) {
+            xal_in_check_cond(tail(cls), env, where_, acc)
+        } else {
+            xal_let_ok(
+                (_t(xal_in_check_expr(head(cl), env, where_)))(bty(xal_in_check_list_last(tail(cl), env, where_, None))),
+                xal_in_check_cond(tail(cls), env, where_, xal_in_join_ty(acc, bty))
             )
         }
     }
@@ -974,14 +856,47 @@ pub fn xal_in_fixnump_test_p(e: Val, env: Val) -> bool {
     }
 }
 
-/// Recursively audits one expression for every Wave-T11 fail-closed rule.
+/// Computes the static result type of a verified operator/call application from its precomputed argument types.
+// local
+fn xal_in_call_res_ty(hd: Val, atys: Val, env: Val) -> Val {
+    if al_truthy(&(xal_in_arith_head_p(hd))) {
+        xal_in_join_tys(atys, None)
+    } else if (al_truthy(&(xal_in_elem_read_p(hd))) && pairp(atys)) {
+        xal_in_elem_ty((if al_eq(hd, sym("nth")) { al_list_head_or(tail(atys), None) } else { head(atys) }))
+    } else if (al_at(env, 3)).contains_key(hd) {
+        let rec = (al_at(env, 3)).get(hd);
+        if al_eq(al_at(rec, 0), sym("get")) {
+            al_at(rec, 3)
+        } else if al_eq(al_at(rec, 0), sym("make")) {
+            al_at(rec, 1)
+        } else {
+            None
+        }
+    } else if (al_at(env, 1)).contains_key(hd) {
+        (al_at(env, 1)).get(hd)
+    } else {
+        None
+    }
+}
+
+/// Single-pass O(N) Wave-T11 audit over one expression, returning `(t . static-type)` or `(nil . err-msg)`.
 pub fn xal_in_check_expr(e: Val, env: Val, where_: Val) -> Val {
-    if (!(pairp(e) && al_truthy(&(xal_proper_list_p(e))))) {
+    if numberp(e) {
+        cons(true, None)
+    } else if (symbolp(e) && (!e.is_none()) && (!(al_eq(e, true)))) {
+        cons(true, al_map_get_or(al_at(env, 0), e, None))
+    } else if (!(pairp(e) && al_truthy(&(xal_proper_list_p(e))))) {
         cons(true, None)
     } else if (pairp(head(e)) && al_eq(head(head(e)), sym("lambda"))) {
         xal_let_ok(
-            (ra(xal_in_check_list(tail(e), env, where_)))(),
-            xal_in_check_list(tail(tail(head(e))), xal_in_lambda_env(head(tail(head(e))), tail(e), env), where_)
+            (atys(xal_in_check_list_tys(tail(e), env, where_, None)))(),
+            if (al_truthy(&(xal_proper_list_p(head(e)))) &&
+                    (xal_proper_list_len(head(e)) >= 3) &&
+                    al_truthy(&(xal_proper_list_p(head(tail(head(e))))))) {
+                xal_in_check_list_last(tail(tail(head(e))), xal_in_lambda_env_tys(head(tail(head(e))), atys, env), where_, None)
+            } else {
+                xal_in_check_list_last(tail(tail(head(e))), env, where_, None)
+            }
         )
     } else {
         let hd = head(e);
@@ -994,86 +909,114 @@ pub fn xal_in_check_expr(e: Val, env: Val, where_: Val) -> Val {
             al_truthy(&(xal_proper_list_p(head(args))))) {
             xal_let_ok(
                 (env2(xal_in_check_binds(head(args), env, env, (!(al_eq(hd, sym("let")))), where_)))(),
-                xal_in_check_list(tail(args), env2, where_)
+                xal_in_check_list_last(tail(args), env2, where_, None)
             )
         } else if (al_eq(hd, sym("lambda")) && (n >= 1) && al_truthy(&(xal_proper_list_p(head(args))))) {
-            xal_in_check_list(tail(args), xal_in_env_params(head(args), xal_in_env_clear(env, xal_in_param_syms(head(args), None))), where_)
-        } else if (al_eq(hd, sym("if")) && (n >= 2) && al_truthy(&(xal_in_fixnump_test_p(head(args), env)))) {
             xal_let_ok(
-                (rc(xal_in_check_expr(head(args), env, where_)))(rt(xal_in_check_expr(nth(1, args), xal_in_env_put(env, head(tail(head(args))), sym("i64")), where_))),
-                xal_in_check_list(tail(tail(args)), env, where_)
+                (_b(xal_in_check_list(tail(args), xal_in_env_params(head(args), xal_in_env_clear(env, xal_in_param_syms(head(args), None))), where_)))(),
+                cons(true, None)
             )
+        } else if (al_eq(hd, sym("if")) && (n >= 2)) {
+            let tenv = if al_truthy(&(xal_in_fixnump_test_p(head(args), env))) {
+                xal_in_env_put(env, head(tail(head(args))), sym("i64"))
+            } else {
+                env
+            };
+            xal_let_ok(
+                (_c(xal_in_check_expr(head(args), env, where_)))(
+                    tty(xal_in_check_expr(nth(1, args), tenv, where_)),
+                    ety((if (n >= 3) { xal_in_check_expr(nth(2, args), env, where_) } else { cons(true, None) }))
+                ),
+                cons(true, (if (n >= 3) { xal_in_join_ty(tty, ety) } else { tty }))
+            )
+        } else if (al_eq(hd, sym("progn")) ||
+            ((al_eq(hd, sym("with-arena")) || al_eq(hd, sym("catch-return"))) && (n >= 1))) {
+            xal_in_check_list_last(args, env, where_, None)
+        } else if al_eq(hd, sym("cond")) {
+            xal_in_check_cond(args, env, where_, None)
         } else if ((al_eq(hd, sym("match")) || al_eq(hd, sym("recv-match"))) && (n >= 1)) {
             xal_let_ok(
-                (rs(xal_in_check_expr(head(args), env, where_)))(
-                    rn(
+                (sty(xal_in_check_expr(head(args), env, where_)))(
+                    _rn(
                         if al_truthy(&(xal_in_pats_all_var_p(tail(args)))) {
                             cons(true, None)
                         } else {
-                            xal_in_check_no_num(head(args), env, where_, "match")
+                            xal_in_check_no_num_ty(head(args), sty, where_, "match")
                         }
                     )
                 ),
-                xal_in_check_match(tail(args), xal_in_ty_of(head(args), env), env, where_)
+                xal_in_check_match(tail(args), sty, env, where_, None)
             )
         } else if (al_eq(hd, sym("case")) && (n >= 1)) {
             xal_let_ok(
-                (rs(xal_in_check_expr(head(args), env, where_)))(rn(xal_in_check_no_num(head(args), env, where_, "case"))),
-                xal_in_check_case(tail(args), env, where_)
+                (sty(xal_in_check_expr(head(args), env, where_)))(_rn(xal_in_check_no_num_ty(head(args), sty, where_, "case"))),
+                xal_in_check_case(tail(args), env, where_, None)
             )
         } else if ((al_eq(hd, sym("bind")) || al_eq(hd, sym("mv-let"))) &&
             (n >= 2) &&
             al_truthy(&(xal_proper_list_p(head(args))))) {
-            xal_let_ok(
-                (rp(xal_in_check_expr(nth(1, args), env, where_)))(),
-                xal_in_check_list(tail(tail(args)), xal_in_bind_mv(head(args), nth(1, args), env), where_)
-            )
+            let prod = nth(1, args);
+            let vs = xal_mv_binder_syms(head(args), None);
+            if (pairp(prod) &&
+                al_truthy(&(xaln_tag_p(prod, sym("values")))) &&
+                al_truthy(&(xal_proper_list_p(prod)))) {
+                xal_let_ok(
+                    (vtys(xal_in_check_list_tys(tail(prod), env, where_, None)))(),
+                    xal_in_check_list_last(tail(tail(args)), xal_in_bind_mv_tys(vs, vtys, env), where_, None)
+                )
+            } else {
+                xal_let_ok(
+                    (_p(xal_in_check_expr(prod, env, where_)))(),
+                    xal_in_check_list_last(tail(tail(args)), xal_in_env_clear(env, vs), where_, None)
+                )
+            }
         } else if (!(symbolp(hd) && (!hd.is_none()) && (!(al_eq(hd, true))))) {
-            xal_in_check_list(e, env, where_)
+            xal_let_ok((_a(xal_in_check_list(e, env, where_)))(), cons(true, None))
         } else if (al_at(env, 0)).contains_key(hd) {
-            xal_in_check_list(args, env, where_)
+            xal_let_ok((_a(xal_in_check_list(args, env, where_)))(), cons(true, None))
         } else {
             xal_let_ok(
-                (ro(xal_in_check_op(hd, args, env, where_)))(
-                    rp(
+                (atys(xal_in_check_list_tys(args, env, where_, None)))(
+                    _ro(xal_in_check_op_tys(hd, args, atys, where_)),
+                    _rp(
                         if al_truthy(&(xal_in_packed_op_p(hd))) {
-                            xal_in_check_packed(tail(args), env, where_, hd)
+                            xal_in_check_packed_tys(tail(args), (if pairp(atys) { tail(atys) } else { None }), where_, hd)
                         } else {
                             cons(true, None)
                         }
                     ),
-                    rc(
+                    _rc(
                         if (al_at(env, 4)).contains_key(hd) {
-                            xal_in_check_args(args, (al_at(env, 4)).get(hd), env, where_, hd.to_string())
+                            xal_in_check_args_tys(args, atys, (al_at(env, 4)).get(hd), where_, hd.to_string())
                         } else {
                             cons(true, None)
                         }
                     ),
-                    rs(
+                    _rs(
                         if (al_at(env, 3)).contains_key(hd) {
-                            xal_in_check_sop((al_at(env, 3)).get(hd), args, env, where_, hd)
+                            xal_in_check_sop_tys((al_at(env, 3)).get(hd), args, atys, where_, hd)
                         } else {
                             cons(true, None)
                         }
                     ),
-                    rv(
+                    _rv(
                         if (al_at(env, 2)).contains_key(hd) {
-                            xal_in_check_args(args, al_at((al_at(env, 2)).get(hd), 3), env, where_, hd.to_string())
+                            xal_in_check_args_tys(args, atys, al_at((al_at(env, 2)).get(hd), 3), where_, hd.to_string())
                         } else {
                             cons(true, None)
                         }
                     )
                 ),
-                xal_in_check_list(args, env, where_)
+                cons(true, xal_in_call_res_ty(hd, atys, env))
             )
         }
     }
 }
 
-/// Rejects dispatching on a `num` scrutinee: a literal key is compared with the runtime's `equal`, which
-/// parts company with the model on a float value.
-pub fn xal_in_check_no_num(e: Val, env: Val, where_: Val, what: Val) -> Val {
-    if (!(al_eq(xal_in_tag(e, env), sym("num")))) {
+/// Rejects dispatching on a `num` scrutinee using its precomputed static type.
+// local
+fn xal_in_check_no_num_ty(e: Val, sty: Val, where_: Val, what: Val) -> Val {
+    if (!(al_eq(xal_in_tag_of_type(sty), sym("num")))) {
         cons(true, None)
     } else {
         cons(
@@ -1106,13 +1049,14 @@ pub fn xal_in_pats_all_var_p(cls: Val) -> Val {
     }
 }
 
-/// Checks a struct constructor or `-with-` updater argument against the declared field type.
-pub fn xal_in_check_sop(rec: Val, args: Val, env: Val, where_: Val, op: Val) -> Val {
+/// Checks a struct constructor or `-with-` updater argument against the declared field type using precomputed types.
+// local
+fn xal_in_check_sop_tys(rec: Val, args: Val, atys: Val, where_: Val, op: Val) -> Val {
     if al_eq(al_at(rec, 0), sym("make")) {
-        xal_in_check_args(args, al_at(rec, 3), env, where_, op.to_string())
+        xal_in_check_args_tys(args, atys, al_at(rec, 3), where_, op.to_string())
     } else if al_eq(al_at(rec, 0), sym("set")) {
         if (pairp(args) && pairp(tail(args))) {
-            xal_in_check_narrow(al_at(rec, 3), nth(1, args), env, where_, concat("field of ", op.to_string()))
+            xal_in_check_narrow_ty(al_at(rec, 3), nth(1, args), al_list_head_or((if pairp(atys) { tail(atys) } else { None }), None), where_, concat("field of ", op.to_string()))
         } else {
             cons(true, None)
         }
@@ -1159,12 +1103,12 @@ pub fn xal_in_check_defuns(defuns: Val, env: Val) -> Val {
         let env1 = xal_in_env_params(xal_in_zip_params(al_at(d, 1), al_at(d, 3), None), env);
         let env2 = xal_in_env_put(env1, sym("result"), ret);
         xal_let_ok(
-            (rb(xal_in_check_list(al_at(d, 2), env1, nm)))(
+            (bty(xal_in_check_list_last(al_at(d, 2), env1, nm, None)))(
                 rr(
                     if ret.is_none() {
                         cons(true, None)
                     } else {
-                        xal_in_check_narrow(ret, xal_in_body_expr(al_at(d, 2)), env1, nm, "return")
+                        xal_in_check_narrow_ty(ret, xal_in_body_expr(al_at(d, 2)), bty, nm, "return")
                     }
                 ),
                 rq(xal_in_check_list(al_at(d, 6), env2, nm)),

@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 127 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 126 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -787,7 +787,7 @@ export function xaGtypStructTpSafeLoop(stk: unknown, st0: unknown, subst: unknow
         if (((tm === null) || al_truthy(xaGtypTparamsHasEffP(nth(1n, tm))) || (xaListLen(as) < nth(0n, tm)))) {
           return null;
         } else {
-          const tmap = xaGtypBindTmap(nth(1n, tm), as, null);
+          const tmap = xaTaBindSubmap(nth(1n, tm), as, null);
           const raws = (al_truthy(nth(3n, tm)) ? xaDataVarsRawTypes(nth(2n, tm), null) : nth(2n, tm));
           const fts = xaGtypRawList(raws, tmap, st0, null);
           return xaGtypStructTpSafeLoop(xaRevPrepend(fts, xaRevPrepend(as, rem)), st0, subst, xaSbPut(nm, true, seen), (n + 1n));
@@ -993,7 +993,7 @@ export function xaGtypStrictPidRebindLoop(stk: unknown, dyn: unknown, n: unknown
     } else if ((!pairp(da))) {
       return xaGtypStrictPidRebindLoop(rem, dyn, (n + 1n), chg);
     } else if (al_truthy(xaGtypOrP(da))) {
-      return xaGtypStrictPidRebindLoop(xaGtypPushAllToOne(nth(1n, da), tk, rem), dyn, (n + 1n), chg);
+      return xaGtypStrictPidRebindLoop(xaAirOptKdAddRefAliases(nth(1n, da), tk, rem), dyn, (n + 1n), chg);
     } else if ((al_equal(head(tk), "fn") &&
       al_equal(head(da), "fn") &&
       al_equal(xaListLen(nth(1n, tk)), xaListLen(nth(1n, da))))) {
@@ -1024,20 +1024,20 @@ export function xaGtypStrictPidRebindLoop(stk: unknown, dyn: unknown, n: unknown
       al_equal(nth(1n, da), "vec"))) {
       const lits = xaNthSafe(3n, da);
       const es = nth(2n, tk);
-      return xaGtypStrictPidRebindLoop(((pairp(lits) && al_equal(xaListLen(lits), xaListLen(es))) ? xaGtypPushPairs(lits, es, rem) : (pairp(nth(2n, da)) ? xaGtypPushOneToAll(head(nth(2n, da)), es, rem) : rem)), dyn, (n + 1n), chg);
+      return xaGtypStrictPidRebindLoop(((pairp(lits) && al_equal(xaListLen(lits), xaListLen(es))) ? xaGtypPushPairs(lits, es, rem) : (pairp(nth(2n, da)) ? xaTrdynPushMs(head(nth(2n, da)), es, rem) : rem)), dyn, (n + 1n), chg);
     } else if ((al_equal(head(tk), "g") &&
       al_equal(nth(1n, tk), "vec") &&
       al_equal(xaListLen(nth(2n, tk)), 1n) &&
       al_equal(head(da), "g") &&
       al_equal(nth(1n, da), "tuple"))) {
-      return xaGtypStrictPidRebindLoop(xaGtypPushAllToOne(nth(2n, da), head(nth(2n, tk)), rem), dyn, (n + 1n), chg);
+      return xaGtypStrictPidRebindLoop(xaAirOptKdAddRefAliases(nth(2n, da), head(nth(2n, tk)), rem), dyn, (n + 1n), chg);
     } else if ((al_equal(head(tk), "g") &&
       (al_equal(nth(1n, tk), "vec") || al_equal(nth(1n, tk), "list")) &&
       al_equal(xaListLen(nth(2n, tk)), 1n) &&
       al_equal(head(da), "h") &&
       al_equal(nth(1n, da), nth(1n, tk)) &&
       pairp(xaNthSafe(2n, da)))) {
-      return xaGtypStrictPidRebindLoop(xaGtypPushAllToOne(nth(2n, da), head(nth(2n, tk)), rem), dyn, (n + 1n), chg);
+      return xaGtypStrictPidRebindLoop(xaAirOptKdAddRefAliases(nth(2n, da), head(nth(2n, tk)), rem), dyn, (n + 1n), chg);
     } else if ((al_equal(head(tk), "g") &&
       al_equal(nth(1n, tk), "list") &&
       al_equal(xaListLen(nth(2n, tk)), 1n) &&
@@ -1095,7 +1095,7 @@ export function xaGtypStrictPidBareErasureLoop(stk: unknown, dyn: unknown, n: un
     } else if ((pairp(da) && al_equal(head(da), "?"))) {
       return xaGtypStrictPidBareErasureLoop(cons(cons(nth(1n, da), dk), rem), dyn, (n + 1n));
     } else if (al_truthy(xaGtypOrP(da))) {
-      return xaGtypStrictPidBareErasureLoop(xaGtypPushAllToOne(nth(1n, da), dk, rem), dyn, (n + 1n));
+      return xaGtypStrictPidBareErasureLoop(xaAirOptKdAddRefAliases(nth(1n, da), dk, rem), dyn, (n + 1n));
     } else if (al_truthy(xaGtypOrP(dk))) {
       if ((al_truthy(xaGtypTypeHasTypedPidP(da, subst)) &&
         al_truthy(xaGtypStrictPidOrErasedP(da, nth(1n, dk), dyn, null)))) {
@@ -1135,20 +1135,20 @@ export function xaGtypStrictPidBareErasureLoop(stk: unknown, dyn: unknown, n: un
       al_equal(nth(1n, da), "vec"))) {
       const lits = xaNthSafe(3n, da);
       const es = nth(2n, dk);
-      return xaGtypStrictPidBareErasureLoop(((pairp(lits) && al_equal(xaListLen(lits), xaListLen(es))) ? xaGtypPushPairs(lits, es, rem) : (pairp(nth(2n, da)) ? xaGtypPushOneToAll(head(nth(2n, da)), es, rem) : rem)), dyn, (n + 1n));
+      return xaGtypStrictPidBareErasureLoop(((pairp(lits) && al_equal(xaListLen(lits), xaListLen(es))) ? xaGtypPushPairs(lits, es, rem) : (pairp(nth(2n, da)) ? xaTrdynPushMs(head(nth(2n, da)), es, rem) : rem)), dyn, (n + 1n));
     } else if ((al_equal(head(dk), "g") &&
       al_equal(nth(1n, dk), "vec") &&
       al_equal(xaListLen(nth(2n, dk)), 1n) &&
       al_equal(head(da), "g") &&
       al_equal(nth(1n, da), "tuple"))) {
-      return xaGtypStrictPidBareErasureLoop(xaGtypPushAllToOne(nth(2n, da), head(nth(2n, dk)), rem), dyn, (n + 1n));
+      return xaGtypStrictPidBareErasureLoop(xaAirOptKdAddRefAliases(nth(2n, da), head(nth(2n, dk)), rem), dyn, (n + 1n));
     } else if ((al_equal(head(dk), "g") &&
       (al_equal(nth(1n, dk), "vec") || al_equal(nth(1n, dk), "list")) &&
       al_equal(xaListLen(nth(2n, dk)), 1n) &&
       al_equal(head(da), "h") &&
       al_equal(nth(1n, da), nth(1n, dk)) &&
       pairp(xaNthSafe(2n, da)))) {
-      return xaGtypStrictPidBareErasureLoop(xaGtypPushAllToOne(nth(2n, da), head(nth(2n, dk)), rem), dyn, (n + 1n));
+      return xaGtypStrictPidBareErasureLoop(xaAirOptKdAddRefAliases(nth(2n, da), head(nth(2n, dk)), rem), dyn, (n + 1n));
     } else if ((al_equal(head(dk), "g") &&
       al_equal(nth(1n, dk), "list") &&
       al_equal(xaListLen(nth(2n, dk)), 1n) &&
@@ -1477,13 +1477,13 @@ export function xaGtypEvalVecrefSlot(hn: unknown, arg0: unknown, idx: unknown, t
     } else if ((nth(3n, tm) === null)) {
       const rawfields = nth(2n, tm);
       if ((idx <= xaListLen(rawfields))) {
-        const tmap = xaGtypBindTmap(nth(1n, tm), nth(2n, t0), null);
+        const tmap = xaTaBindSubmap(nth(1n, tm), nth(2n, t0), null);
         return cons(xaGtypRawEval(nth((idx - 1n), rawfields), tmap, st0, null), dyn1);
       } else {
         return cons((al_truthy(al_vec_ref(state, 10n)) ? "__unk__" : null), dyn1);
       }
     } else {
-      const tmap = xaGtypBindTmap(nth(1n, tm), nth(2n, t0), null);
+      const tmap = xaTaBindSubmap(nth(1n, tm), nth(2n, t0), null);
       return xaGtypAdtConstSlot(nth(2n, tm), idx, tmap, st0, state, dyn1);
     }
   } else if ((stringp(t0) && al_truthy(xaTypIsStructP(t0)))) {
@@ -1583,15 +1583,6 @@ export function xaGtypAppendStrictElems(xs: unknown, subst: unknown, acc: unknow
     } else {
       return null;
     }
-  }
-}
-
-/** Splits a non-empty list into `(init-list . last-elem)` tail-recursively. */
-export function xaGtypSplitLast(xs: unknown, acc: unknown): unknown {
-  if ((tail(xs) === null)) {
-    return cons(reverse(acc), head(xs));
-  } else {
-    return xaGtypSplitLast(tail(xs), cons(head(xs), acc));
   }
 }
 
@@ -1704,10 +1695,10 @@ function xaGtypApplyBadArity(want: unknown, remVals: unknown, remOrig: unknown, 
   if ((remVals === null)) {
     return null;
   } else {
-    const sv = xaGtypSplitLast(remVals, null);
+    const sv = xaAirRtSSplitLast(remVals, null);
     const pvals = head(sv);
     const lval = tail(sv);
-    const so = (pairp(remOrig) ? xaGtypSplitLast(remOrig, null) : cons(null, null));
+    const so = (pairp(remOrig) ? xaAirRtSSplitLast(remOrig, null) : cons(null, null));
     const porig = head(so);
     const lorig = tail(so);
     const npre = xaListLen(pvals);
@@ -1770,10 +1761,10 @@ export function xaGtypApplyArgsOpt(ft: unknown, remVals: unknown, remOrig: unkno
   } else {
     const want = xaListLen(fps);
     const sp = al_vec_ref(state, 10n);
-    const sv = xaGtypSplitLast(remVals, null);
+    const sv = xaAirRtSSplitLast(remVals, null);
     const pvals = head(sv);
     const lval = tail(sv);
-    const so = (pairp(remOrig) ? xaGtypSplitLast(remOrig, null) : cons(null, null));
+    const so = (pairp(remOrig) ? xaAirRtSSplitLast(remOrig, null) : cons(null, null));
     const porig = head(so);
     const lorig = tail(so);
     const npre = xaListLen(pvals);
@@ -1972,7 +1963,7 @@ export function xaGtypChkApplyTail(hn: unknown, remVals: unknown, state: unknown
   if (((remVals === null) || (al_vec_ref(state, 10n) === null))) {
     return true;
   } else {
-    const dlval = xaGtypDeref(tail(xaGtypSplitLast(remVals, null)), subst);
+    const dlval = xaGtypDeref(tail(xaAirRtSSplitLast(remVals, null)), subst);
     if (al_truthy(xaGtypProperListTailOkP(dlval, subst, true, 64n))) {
       return true;
     } else {
@@ -2135,7 +2126,7 @@ export function xaGtypEvalApplyLike(hn: unknown, args_orig: unknown, arg_vals: u
         const dyn1 = xaGtypChkApplyClaims(hn, tail(arg_vals), remOrig, nth(1n, ft0), env, state, tail(r0));
         return cons(head(r0), dyn1);
       } else {
-        const tl = xaGtypDeref(tail(xaGtypSplitLast(tail(arg_vals), null)), head(dyn));
+        const tl = xaGtypDeref(tail(xaAirRtSSplitLast(tail(arg_vals), null)), head(dyn));
         const _rt = (
           (al_truthy(sp) && pairp(tl) && al_equal(head(tl), "tp"))
             ? (() => { throw new Error(("Type error in " + (al_vec_ref(state, 0n) + (": " + (hn + (" spread argument must be a typed list under --strict-types, got " + xaGtypFmtEval(tl, head(dyn), null))))))); })()
@@ -2379,7 +2370,7 @@ export function xaGtypVecrefNomDyn(hn: unknown, t0: unknown, idx: unknown, state
     if ((numberp(idx) && (!f64p(idx)) && al_equal(idx, 0n))) {
       return cons(hdrTy, dyn1);
     } else {
-      const tmap = (pairp(t0) ? xaGtypBindTmap(nth(1n, tm), nth(2n, t0), null) : xaGtypTmOwnTmap(tm));
+      const tmap = (pairp(t0) ? xaTaBindSubmap(nth(1n, tm), nth(2n, t0), null) : xaGtypTmOwnTmap(tm));
       const rawts = (al_truthy(nth(3n, tm)) ? xaDataVarsRawTypes(nth(2n, tm), null) : nth(2n, tm));
       const ftys = xaGtypRawList(rawts, tmap, st0, null);
       const all = cons(hdrTy, ftys);

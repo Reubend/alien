@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 40 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 39 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -287,25 +287,18 @@ def xa_gtyp_chk_apply_unk_callee(hn, arg_vals, args_orig, env, state, dyn):
                 (al_bool((ft0 is None)) or (al_equal(ft0, "fn") or al_equal(xa_gtyp_tp_ref_kind(ft0), "fn")))
         )(xa_gtyp_deref(head(arg_vals), head(dyn))))):
         lo = (head(reverse(args_orig)) if pairp(args_orig) else None)
-        n = (xa_list_len(arg_vals) + (xa_list_len(lo) if (pairp(lo) and al_truthy(xa_proper_list_p(lo))) else 1))
+        n = (xa_list_len(arg_vals) + (xa_list_len(lo) if (pairp(lo) and al_truthy(xa_asm_proper_list_p(lo))) else 1))
         return xa_gtyp_chk_apply_claims(
             hn,
             tail(arg_vals),
             (tail(args_orig) if pairp(args_orig) else None),
-            xa_gtyp_any_params(n, None),
+            xa_mac_mk_nils(n, None),
             env,
             state,
             dyn
         )
     else:
         return dyn
-
-# `n` parameters of unknown type (`any`), as a parameter type list.
-def xa_gtyp_any_params(n, acc):
-    if (n <= 0):
-        return acc
-    else:
-        return xa_gtyp_any_params((n - 1), cons(None, acc))
 
 # Join of an explicit user-written `any` (`("ea")`) with the other branch's type: keeps the claiming side when it owes
 # a negative effect obligation (after message 18 and positive-claim checks in `xa-gtyp-join-any-keep`), else stays `("ea")`.
@@ -470,7 +463,7 @@ def xa_gtyp_ja_p(tp):
 def xa_gtyp_ja_add_nil(acc):
     if (al_eq(acc, sym("ea")) or al_eq(acc, sym("any")) or al_eq(acc, sym("over"))):
         return acc
-    elif al_truthy(xa_gtyp_or_member_p("nil", head(acc))):
+    elif al_truthy(xa_air_h2l_bce_mem_p("nil", head(acc))):
         return acc
     else:
         return cons(cons("nil", head(acc)), tail(acc))
@@ -499,7 +492,7 @@ def xa_gtyp_ja_add(m, acc):
         return xa_gtyp_ja_add(nth(1, m), xa_gtyp_ja_add_nil(acc))
     elif (pairp(m) and al_equal(head(m), "or")):
         return xa_gtyp_ja_add_list(nth(1, m), acc)
-    elif al_truthy(xa_gtyp_or_member_p(m, head(acc))):
+    elif al_truthy(xa_air_h2l_bce_mem_p(m, head(acc))):
         return acc
     elif al_equal(m, "nil"):
         return cons(cons("nil", head(acc)), tail(acc))
@@ -551,7 +544,6 @@ def xa_gtyp_sexp_n(stk, n, lim):
         return xa_gtyp_sexp_n(tail(stk), n, lim)
 
 # Drops `"nil"` entries from a member list tail-recursively.
-# local
 def xa_gtyp_drop_nil_loop(ms, acc):
     if (ms is None):
         return reverse(acc)

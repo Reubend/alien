@@ -372,7 +372,7 @@ func xaVecnIntLitP(n any) any {
 // returning `(kind elem-raw raw-N)` with the length argument still unvalidated, else `nil`. `raw-N` is an
 // integer literal or, since Wave-T12, a symbolic length parameter name.
 func xaVecnParse(typ any) any {
-	if ((pairp(typ) == nil) || (symbolp(alHead(typ)) == nil) || (xaProperListP(typ) == nil)) {
+	if ((pairp(typ) == nil) || (symbolp(alHead(typ)) == nil) || (xaAsmProperListP(typ) == nil)) {
 		return nil
 	} else {
 		raw := stringDowncase(alStr(alHead(typ)))
@@ -414,7 +414,7 @@ func xaVecnRolesPush(typ any, rem any) any {
 		} else {
 			return alCons(alCons(nth(1, pr), nil), rem1)
 		}
-	} else if (alAnd(pairp(typ), func() any { return xaProperListP(typ) }) == nil) {
+	} else if (alAnd(pairp(typ), func() any { return xaAsmProperListP(typ) }) == nil) {
 		return rem
 	} else if alTruthy(xaRecTypeP(typ)) {
 		return xaRecRolesPush(alTail(typ), rem)
@@ -470,7 +470,7 @@ func xaVecnRolesLoop(stk any, tpset any, lens any, vals any) any {
 			} else {
 				return xaVecnRolesLoop(rem, tpset, lens, vals)
 			}
-		} else if (pairp(typ) && alTruthy(xaProperListP(typ))) {
+		} else if (pairp(typ) && alTruthy(xaAsmProperListP(typ))) {
 			return xaVecnRolesLoop(xaVecnRolesPush(typ, rem), tpset, lens, vals)
 		} else {
 			return xaVecnRolesLoop(rem, tpset, lens, vals)
@@ -493,7 +493,7 @@ func xaVecnRolesClash(names any, vals any) any {
 func xaVecnSigParamTypes(ps any, acc any) any {
 	if (ps == nil) {
 		return acc
-	} else if (pairp(alHead(ps)) && alTruthy(xaProperListP(alHead(ps))) && (xaListLen(alHead(ps)) >= 2)) {
+	} else if (pairp(alHead(ps)) && alTruthy(xaAsmProperListP(alHead(ps))) && (xaListLen(alHead(ps)) >= 2)) {
 		return xaVecnSigParamTypes(alTail(ps), alCons(alCons(nth(1, alHead(ps)), nil), acc))
 	} else {
 		return xaVecnSigParamTypes(alTail(ps), acc)
@@ -692,7 +692,7 @@ func xaGtypUnifyVn(t1 any, t2 any, rem any, subst any, n any) any {
 			alEqual(alHead(t2), "g") &&
 			alEqual(nth(1, t2), "tuple") &&
 			alEqual(xaListLen(nth(2, t2)), xaVecnDerefLen(nth(3, t1), subst))) {
-			return xaGtypUnifyLoopN(xaGtypPushOneToAll(nth(2, t1), nth(2, t2), rem), subst, n)
+			return xaGtypUnifyLoopN(xaTrdynPushMs(nth(2, t1), nth(2, t2), rem), subst, n)
 		} else {
 			return alCons(nil, subst)
 		}
@@ -701,14 +701,14 @@ func xaGtypUnifyVn(t1 any, t2 any, rem any, subst any, n any) any {
 	} else if (pairp(t1) && alEqual(alHead(t1), "h") && alEqual(nth(1, t1), "vec") && pairp(xaNthSafe(2, t1))) {
 		lr := xaVecnUnifyLen(xaListLen(xaNthSafe(2, t1)), nth(3, t2), subst)
 		if alTruthy(alHead(lr)) {
-			return xaGtypUnifyLoopN(xaGtypPushAllToOne(xaNthSafe(2, t1), nth(2, t2), rem), alTail(lr), n)
+			return xaGtypUnifyLoopN(xaAirOptKdAddRefAliases(xaNthSafe(2, t1), nth(2, t2), rem), alTail(lr), n)
 		} else {
 			return alCons(nil, subst)
 		}
 	} else if (pairp(t1) && alEqual(alHead(t1), "g") && alEqual(nth(1, t1), "tuple")) {
 		lr := xaVecnUnifyLen(xaListLen(nth(2, t1)), nth(3, t2), subst)
 		if alTruthy(alHead(lr)) {
-			return xaGtypUnifyLoopN(xaGtypPushAllToOne(nth(2, t1), nth(2, t2), rem), alTail(lr), n)
+			return xaGtypUnifyLoopN(xaAirOptKdAddRefAliases(nth(2, t1), nth(2, t2), rem), alTail(lr), n)
 		} else {
 			return alCons(nil, subst)
 		}

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 173 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 170 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -236,22 +236,10 @@ func xaFncapAddCap(c any, acc any) any {
 		} else {
 			return alCons(c, acc)
 		}
-	} else if alTruthy(xaFncapCapMemberP(c, acc)) {
+	} else if alTruthy(xaAirH2lBceMemP(c, acc)) {
 		return acc
 	} else {
 		return alCons(c, acc)
-	}
-}
-
-// Structural membership test for a non-string capability item, so an instantiated call-site effect
-// variable `("euv" e)` merges into an effect union without tripping the string-only fast path.
-func xaFncapCapMemberP(c any, xs any) any {
-	if (xs == nil) {
-		return nil
-	} else if alEqual(alHead(xs), c) {
-		return true
-	} else {
-		return xaFncapCapMemberP(c, alTail(xs))
 	}
 }
 
@@ -665,18 +653,18 @@ func xaFncapStUniq(st any) any {
 // Parses a raw parameter type as an explicit effect-annotated `(fn (A ...) R eff)` (unwrapping `(? ...)`), returning `("eff" mask evars)` or `nil`.
 func xaFncapRawtFnEff(rawt any) any {
 	if (pairp(rawt) &&
-		alTruthy(xaProperListP(rawt)) &&
+		alTruthy(xaAsmProperListP(rawt)) &&
 		symbolp(alHead(rawt)) &&
 		alEqual(stringDowncase(alStr(alHead(rawt))), "?") &&
 		alEqual(xaListLen(alTail(rawt)), 1)) {
 		return xaFncapRawtFnEff(nth(1, rawt))
 	} else if (pairp(rawt) &&
-		alTruthy(xaProperListP(rawt)) &&
+		alTruthy(xaAsmProperListP(rawt)) &&
 		symbolp(alHead(rawt)) &&
 		alEqual(stringDowncase(alStr(alHead(rawt))), "or")) {
 		return xaFncapRawtOrFnEff(alTail(rawt))
 	} else if (pairp(rawt) &&
-		alTruthy(xaProperListP(rawt)) &&
+		alTruthy(xaAsmProperListP(rawt)) &&
 		symbolp(alHead(rawt)) &&
 		alEqual(stringDowncase(alStr(alHead(rawt))), "fn") &&
 		alEqual(xaListLen(alTail(rawt)), 3)) {
@@ -693,7 +681,7 @@ func xaFncapRawtMayBeFnP(rawt any) any {
 		return nil
 	} else if symbolp(rawt) {
 		return xaStrIn(stringDowncase(alStr(rawt)), "any", "fn", "function")
-	} else if (pairp(rawt) && alTruthy(xaProperListP(rawt)) && symbolp(alHead(rawt))) {
+	} else if (pairp(rawt) && alTruthy(xaAsmProperListP(rawt)) && symbolp(alHead(rawt))) {
 		hs := stringDowncase(alStr(alHead(rawt)))
 		if alTruthy(xaStrIn(hs, "fn", "function")) {
 			return true
@@ -817,7 +805,7 @@ func xaFncapStubParamsOkP(ps any) any {
 	} else {
 		p := alHead(ps)
 		if (pairp(p) &&
-			alTruthy(xaProperListP(p)) &&
+			alTruthy(xaAsmProperListP(p)) &&
 			alEqual(xaListLen(p), 2) &&
 			symbolp(alHead(p)) &&
 			(!(alEqual(stringDowncase(alStr(alHead(p))), "error"))) &&
@@ -837,7 +825,7 @@ func xaFncapPureErrLamP(val any, bnd any, funs any) any {
 		pairp(val),
 		func() any {
 			return alAnd(
-				xaProperListP(val),
+				xaAsmProperListP(val),
 				func() any {
 					return alAnd(
 						alEqual(xaListLen(val), 5),
@@ -869,7 +857,7 @@ func xaFncapPureErrLamP(val any, bnd any, funs any) any {
 																							pairp(body),
 																							func() any {
 																								return alAnd(
-																									xaProperListP(body),
+																									xaAsmProperListP(body),
 																									func() any {
 																										return (alEqual(xaListLen(body), 2) &&
 																											symbolp(alHead(body)) &&
@@ -946,7 +934,7 @@ func xaFncapRawtArgEff(rawt any) any {
 	direct := xaFncapRawtFnEff(rawt)
 	if (!(direct == nil)) {
 		return direct
-	} else if ((pairp(rawt) == nil) || (xaProperListP(rawt) == nil) || (symbolp(alHead(rawt)) == nil)) {
+	} else if ((pairp(rawt) == nil) || (xaAsmProperListP(rawt) == nil) || (symbolp(alHead(rawt)) == nil)) {
 		return nil
 	} else {
 		hs := stringDowncase(alStr(alHead(rawt)))
@@ -1036,17 +1024,6 @@ func xaFncapCalleeEffParams(callee any, stypes any) any {
 		} else {
 			return xaFncapEffParamsLoop(alHead(ghit), 0, xaSbGetVal(alCat(" ?fneffdecl:", callee), stypes), nil)
 		}
-	}
-}
-
-// Returns the `("eff" mask evars)` spec for positional index `idx` from an `eps` alist, or `nil`.
-func xaFncapEffParamAt(idx any, eps any) any {
-	if (eps == nil) {
-		return nil
-	} else if alEqual(alHead(alHead(eps)), idx) {
-		return alTail(alHead(eps))
-	} else {
-		return xaFncapEffParamAt(idx, alTail(eps))
 	}
 }
 
@@ -1142,7 +1119,7 @@ func xaFncapRawtCallsEffP(stk any) any {
 			} else {
 				return nil
 			}
-		} else if ((pairp(x) == nil) || (xaProperListP(x) == nil) || (symbolp(alHead(x)) == nil)) {
+		} else if ((pairp(x) == nil) || (xaAsmProperListP(x) == nil) || (symbolp(alHead(x)) == nil)) {
 			return nil
 		} else {
 			hs := stringDowncase(alStr(alHead(x)))
@@ -1204,13 +1181,13 @@ func xaFncapRawtNomEvars(stk any, acc any) any {
 				rem,
 				func() any { if stringp(ev) { return xaFncapAddCap(ev, acc) }; return acc }(),
 			)
-		} else if ((pairp(x) == nil) || (xaProperListP(x) == nil)) {
+		} else if ((pairp(x) == nil) || (xaAsmProperListP(x) == nil)) {
 			return xaFncapRawtNomEvars(rem, acc)
 		} else if (symbolp(alHead(x)) && alEqual(stringDowncase(alStr(alHead(x))), "fn")) {
 			ps := xaNthSafe(1, x)
 			r1 := alCons(xaNthSafe(2, x), rem)
 			return xaFncapRawtNomEvars(
-				func() any { if alTruthy(xaProperListP(ps)) { return xaRevPrepend(ps, r1) }; return r1 }(),
+				func() any { if alTruthy(xaAsmProperListP(ps)) { return xaRevPrepend(ps, r1) }; return r1 }(),
 				acc,
 			)
 		} else if alTruthy(xaEffListTargP(x)) {
@@ -1246,7 +1223,7 @@ func xaFncapEffTrackedP(e any, bnd any, stypes any, depth any) any {
 		return ((!(bh == nil)) &&
 			(alEq(alTail(bh), alSym("tracked-val")) || (!(xaFncapBndPeffAny(alStr(e), bnd) == nil))))
 	} else if ((pairp(e) == nil) ||
-		(xaProperListP(e) == nil) ||
+		(xaAsmProperListP(e) == nil) ||
 		(symbolp(alHead(e)) == nil) ||
 		(pairp(alTail(e)) == nil)) {
 		return nil
@@ -1660,7 +1637,7 @@ func xaFncapExpandEffArgs(args any, idx any, eps any, bnd any, aacc any, eacc an
 		return alCons(reverse(aacc), eacc)
 	} else {
 		a := alHead(args)
-		pe := xaFncapEffParamAt(idx, eps)
+		pe := xaAirLBceAssoc(idx, eps)
 		sp := func() any { if (pe == nil) { return nil }; return xaFncapContSplit(a, bnd) }()
 		if (!(sp == nil)) {
 			es := alHead(sp)
@@ -1695,7 +1672,7 @@ func xaFncapScanEffArgsLoop(callee any, args any, idx any, eps any, bnd any, fun
 		return alCons(st, sr)
 	} else {
 		a := alHead(args)
-		pe := xaFncapEffParamAt(idx, eps)
+		pe := xaAirLBceAssoc(idx, eps)
 		if (pe == nil) {
 			return xaFncapScanEffArgsLoop(
 				callee,
@@ -1833,7 +1810,7 @@ func xaFncapScanEffArgsLoop(callee any, args any, idx any, eps any, bnd any, fun
 func xaFncapContKind(a any, bnd any) any {
 	if ((pairp(a) == nil) ||
 		(symbolp(alHead(a)) == nil) ||
-		(xaProperListP(a) == nil) ||
+		(xaAsmProperListP(a) == nil) ||
 		(pairp(alTail(a)) == nil) ||
 		(!(xaSbHasP(alStr(alHead(a)), bnd) == nil))) {
 		return 0
@@ -1990,7 +1967,7 @@ func xaFncapScanHoCb(bn any, cbt any, args any, bnd any, rem any, funs any, st a
 			return 0
 		}
 	}()
-	td := xaTakeDrop(rest, npos, nil)
+	td := xaBeA64ParTakeDrop(rest, npos, nil)
 	pr := xaFncapScanEffArgs(
 		tn,
 		alHead(td),
@@ -2336,7 +2313,7 @@ func xaFncapDirectPushLetstar(bnds any, body any, nm any, inLam any, stk any) an
 func xaFncapDirectPushCond(cls any, inLam any, stk any) any {
 	if (cls == nil) {
 		return stk
-	} else if ((pairp(cls) == nil) || (pairp(alHead(cls)) == nil) || (xaProperListP(alHead(cls)) == nil)) {
+	} else if ((pairp(cls) == nil) || (pairp(alHead(cls)) == nil) || (xaAsmProperListP(alHead(cls)) == nil)) {
 		return alSym("bad")
 	} else {
 		return xaFncapDirectPushCond(alTail(cls), inLam, xaPushExprsWith(inLam, stk, alHead(cls)))
@@ -2347,7 +2324,7 @@ func xaFncapDirectPushCond(cls any, inLam any, stk any) any {
 func xaFncapDirectPushCase(cls any, inLam any, stk any) any {
 	if (cls == nil) {
 		return stk
-	} else if ((pairp(cls) == nil) || (pairp(alHead(cls)) == nil) || (xaProperListP(alHead(cls)) == nil)) {
+	} else if ((pairp(cls) == nil) || (pairp(alHead(cls)) == nil) || (xaAsmProperListP(alHead(cls)) == nil)) {
 		return alSym("bad")
 	} else {
 		return xaFncapDirectPushCase(alTail(cls), inLam, xaPushExprsWith(inLam, stk, alTail(alHead(cls))))
@@ -2372,7 +2349,7 @@ func xaFncapVarDirectLoop(stk any, nm any) any {
 			}
 		} else if (pairp(expr) == nil) {
 			return xaFncapVarDirectLoop(rem, nm)
-		} else if (xaProperListP(expr) == nil) {
+		} else if (xaAsmProperListP(expr) == nil) {
 			return nil
 		} else {
 			hd := alHead(expr)
@@ -2414,7 +2391,7 @@ func xaFncapVarDirectLoop(stk any, nm any) any {
 					if ((pairp(args) == nil) ||
 						(pairp(alTail(args)) == nil) ||
 						(pairp(alTail(alTail(args))) == nil) ||
-						(xaProperListP(alHead(args)) == nil)) {
+						(xaAsmProperListP(alHead(args)) == nil)) {
 						return nil
 					} else {
 						sh := xaFncapSymInListP(nm, xaPureParamNames(alHead(args), nil))
@@ -2672,7 +2649,7 @@ func xaFncapPushIfRet(args any, bnd any, stk any, effctx any) any {
 // Component types of a declared `(values T0 T1 ...)` return type, or `nil` for any other return type.
 func xaFncapValuesComps(rawret any) any {
 	if (pairp(rawret) &&
-		alTruthy(xaProperListP(rawret)) &&
+		alTruthy(xaAsmProperListP(rawret)) &&
 		symbolp(alHead(rawret)) &&
 		alEqual(stringDowncase(alStr(alHead(rawret))), "values")) {
 		return alTail(rawret)
@@ -4225,7 +4202,7 @@ func xaFncapCheckEscfns(fn any, hasdyn any, istop any, escfns any, funs any, inf
 		efn := alHead(escfns)
 		if ((!(alEqual(xaFncapFnMask(efn, info, globs), 0))) ||
 			alTruthy(xaFncapUnknownExtP(efn, funs, info, globs))) {
-			if ((istop == nil) && (hasdyn == nil) && (xaTrdynThunkFnP(efn) == nil)) {
+			if ((istop == nil) && (hasdyn == nil) && (xaAirVDynThunkP(efn) == nil)) {
 				panic(alCat("Capability error in ", alCat(fn, alCat(": effectful function ", alCat(efn, " cannot escape as first-class value without !dyn")))))
 			} else {
 				return xaFncapCheckEscfns(fn, hasdyn, istop, alTail(escfns), funs, info, globs, true)
@@ -4448,17 +4425,6 @@ func xaFncapParamIdxMap(pnames any, idx any, acc any) any {
 	}
 }
 
-// Checks whether an integer parameter index is already recorded in `xs`.
-func xaFncapIntInListP(x any, xs any) any {
-	if (xs == nil) {
-		return nil
-	} else if alEqual(x, alHead(xs)) {
-		return true
-	} else {
-		return xaFncapIntInListP(x, alTail(xs))
-	}
-}
-
 // Walks a function body to verify all dynamic calls target unshadowed parameters of the function directly,
 // returning the list of invoked parameter indices or `'bad` if any other indirect call occurs.
 func xaFncapParamIndLoop(stk any, pmap any, pset any, funs any, info any, globs any, stypes any, pidxs any) any {
@@ -4487,7 +4453,7 @@ func xaFncapParamIndLoop(stk any, pmap any, pset any, funs any, info any, globs 
 					} else {
 						bnds := alHead(args)
 						s1 := xaFncapPushLetRhss(bnds, sh, rem)
-						nsh := xaSymSetAddList(xaO2LetBndNames(bnds, nil), sh)
+						nsh := xaSymSetAddList(xaCapLetNames(bnds, nil), sh)
 						return xaFncapParamIndLoop(
 							xaPushExprsWith(nsh, s1, alTail(args)),
 							pmap,
@@ -4611,7 +4577,7 @@ func xaFncapParamIndLoop(stk any, pmap any, pset any, funs any, info any, globs 
 						return alSym("bad")
 					} else if (!(xaAvlGet(hn, pmap) == nil)) {
 						pidx := alTail(xaAvlGet(hn, pmap))
-						np := func() any { if alTruthy(xaFncapIntInListP(pidx, pidxs)) { return pidxs }; return alCons(pidx, pidxs) }()
+						np := func() any { if alTruthy(xaAirDualStrMemP(pidx, pidxs)) { return pidxs }; return alCons(pidx, pidxs) }()
 						return xaFncapParamIndLoop(xaPushExprsWith(sh, rem, args), pmap, pset, funs, info, globs, stypes, np)
 					} else if (!(xaSbGetVal(hn, funs) == nil)) {
 						frec := xaSbGetVal(hn, funs)
@@ -4656,7 +4622,7 @@ func xaFncapParamIndLoop(stk any, pmap any, pset any, funs any, info any, globs 
 									ph := xaAvlGet(tn, pmap)
 									if (!(ph == nil)) {
 										pidx := alTail(ph)
-										np := func() any { if alTruthy(xaFncapIntInListP(pidx, pidxs)) { return pidxs }; return alCons(pidx, pidxs) }()
+										np := func() any { if alTruthy(xaAirDualStrMemP(pidx, pidxs)) { return pidxs }; return alCons(pidx, pidxs) }()
 										return xaFncapParamIndLoop(s1, pmap, pset, funs, info, globs, stypes, np)
 									} else if (alTruthy(xaSbHasP(tn, funs)) &&
 										(xaFncapUnknownExtP(tn, funs, info, globs) == nil) &&

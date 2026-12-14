@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 167 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 164 fns, 0 structs | 0 effectful]
 // effects: pmap=2
 package alien
 
@@ -235,15 +235,6 @@ func xaFncapInitCands(names any, fncaps any, funs any, info any, globs any, styp
 	}
 }
 
-// Pushes a list of expressions tagged with `(sh . all-lex)` onto the call-site verification stack.
-func xaFncapSPush(exprs any, sh any, allLex any, stk any) any {
-	if (exprs == nil) {
-		return stk
-	} else {
-		return xaFncapSPush(alTail(exprs), sh, allLex, alCons([]any{alHead(exprs), sh, allLex}, stk))
-	}
-}
-
 // Pushes `let` RHS expressions onto the call-site verification stack.
 func xaFncapSPushLetRhss(bnds any, sh any, allLex any, stk any) any {
 	if (bnds == nil) {
@@ -262,7 +253,7 @@ func xaFncapSPushLetstar(bnds any, sh any, allLex any, stk any) any {
 	} else {
 		b := alHead(bnds)
 		s1 := func() any { if (pairp(b) && pairp(alTail(b))) { return alCons([]any{nth(1, b), sh, allLex}, stk) }; return stk }()
-		bns := xaO2LetBndNames([]any{b}, nil)
+		bns := xaCapLetNames([]any{b}, nil)
 		nsh := xaSymSetAddList(bns, sh)
 		nlex := xaSymSetAddList(bns, allLex)
 		return xaFncapSPushLetstar(alTail(bnds), nsh, nlex, s1)
@@ -275,19 +266,8 @@ func xaFncapSPushCond(cls any, sh any, allLex any, stk any) any {
 		return stk
 	} else {
 		cl := alHead(cls)
-		s1 := func() any { if pairp(cl) { return xaFncapSPush(cl, sh, allLex, stk) }; return stk }()
+		s1 := func() any { if pairp(cl) { return xaPurePushItems(cl, sh, allLex, stk) }; return stk }()
 		return xaFncapSPushCond(alTail(cls), sh, allLex, s1)
-	}
-}
-
-// Pushes `case` arm bodies onto the call-site verification stack.
-func xaFncapSPushCase(cls any, sh any, allLex any, stk any) any {
-	if (cls == nil) {
-		return stk
-	} else {
-		cl := alHead(cls)
-		s1 := func() any { if pairp(cl) { return xaFncapSPush(alTail(cl), sh, allLex, stk) }; return stk }()
-		return xaFncapSPushCase(alTail(cls), sh, allLex, s1)
 	}
 }
 
@@ -416,7 +396,7 @@ func xaFncapVerifySitesLoop(stk any, curFn any, curPmap any, funs any, info any,
 			args := alTail(expr)
 			if (symbolp(hd) == nil) {
 				return xaFncapVerifySitesLoop(
-					xaFncapSPush(expr, sh, allLex, rem),
+					xaPurePushItems(expr, sh, allLex, rem),
 					curFn,
 					curPmap,
 					funs,
@@ -437,11 +417,11 @@ func xaFncapVerifySitesLoop(stk any, curFn any, curPmap any, funs any, info any,
 					} else {
 						bnds := alHead(args)
 						s1 := xaFncapSPushLetRhss(bnds, sh, allLex, rem)
-						bns := xaO2LetBndNames(bnds, nil)
+						bns := xaCapLetNames(bnds, nil)
 						nsh := xaSymSetAddList(bns, sh)
 						nlex := xaSymSetAddList(bns, allLex)
 						return xaFncapVerifySitesLoop(
-							xaFncapSPush(alTail(args), nsh, nlex, s1),
+							xaPurePushItems(alTail(args), nsh, nlex, s1),
 							curFn,
 							curPmap,
 							funs,
@@ -460,7 +440,7 @@ func xaFncapVerifySitesLoop(stk any, curFn any, curPmap any, funs any, info any,
 						nsh := alHead(alHead(lr))
 						nlex := alTail(alHead(lr))
 						return xaFncapVerifySitesLoop(
-							xaFncapSPush(alTail(args), nsh, nlex, alTail(lr)),
+							xaPurePushItems(alTail(args), nsh, nlex, alTail(lr)),
 							curFn,
 							curPmap,
 							funs,
@@ -478,7 +458,7 @@ func xaFncapVerifySitesLoop(stk any, curFn any, curPmap any, funs any, info any,
 						pns := xaPureParamNames(alHead(args), nil)
 						nsh := xaSymSetAddList(pns, sh)
 						nlex := xaSymSetAddList(pns, allLex)
-						s1 := alCons([]any{nth(1, args), sh, allLex}, xaFncapSPush(alTail(alTail(args)), nsh, nlex, rem))
+						s1 := alCons([]any{nth(1, args), sh, allLex}, xaPurePushItems(alTail(alTail(args)), nsh, nlex, rem))
 						return xaFncapVerifySitesLoop(s1, curFn, curPmap, funs, info, globs, fncaps, stypes, cands)
 					}
 				case alSym("lambda"):
@@ -490,7 +470,7 @@ func xaFncapVerifySitesLoop(stk any, curFn any, curPmap any, funs any, info any,
 						nsh := xaSymSetAddList(pns, sh)
 						nlex := xaSymSetAddList(pns, allLex)
 						return xaFncapVerifySitesLoop(
-							xaFncapSPush(nth(4, lh), nsh, nlex, rem),
+							xaPurePushItems(nth(4, lh), nsh, nlex, rem),
 							curFn,
 							curPmap,
 							funs,
@@ -518,7 +498,7 @@ func xaFncapVerifySitesLoop(stk any, curFn any, curPmap any, funs any, info any,
 						return xaFncapVerifySitesLoop(rem, curFn, curPmap, funs, info, globs, fncaps, stypes, cands)
 					} else {
 						return xaFncapVerifySitesLoop(
-							alCons([]any{alHead(args), sh, allLex}, xaFncapSPushCase(alTail(args), sh, allLex, rem)),
+							alCons([]any{alHead(args), sh, allLex}, xaO2BcePushCase(alTail(args), sh, allLex, rem)),
 							curFn,
 							curPmap,
 							funs,
@@ -531,7 +511,7 @@ func xaFncapVerifySitesLoop(stk any, curFn any, curPmap any, funs any, info any,
 					}
 				case alSym("if"), alSym("and"), alSym("or"), alSym("progn"), alSym("catch-return"), alSym("return-val"), alSym("values"), alSym("with-arena"):
 					return xaFncapVerifySitesLoop(
-						xaFncapSPush(args, sh, allLex, rem),
+						xaPurePushItems(args, sh, allLex, rem),
 						curFn,
 						curPmap,
 						funs,
@@ -550,7 +530,7 @@ func xaFncapVerifySitesLoop(stk any, curFn any, curPmap any, funs any, info any,
 						return xaFncapVerifySitesLoop(s1, curFn, curPmap, funs, info, globs, fncaps, stypes, cands)
 					} else if alEqual(hn, "__xa_while") {
 						return xaFncapVerifySitesLoop(
-							xaFncapSPush(args, sh, allLex, rem),
+							xaPurePushItems(args, sh, allLex, rem),
 							curFn,
 							curPmap,
 							funs,
@@ -589,7 +569,7 @@ func xaFncapVerifySitesLoop(stk any, curFn any, curPmap any, funs any, info any,
 						)
 						cands1 := func() any { if alTruthy(ok) { return cands }; return xaSbPut(hn, nil, cands) }()
 						return xaFncapVerifySitesLoop(
-							xaFncapSPush(args, sh, allLex, rem),
+							xaPurePushItems(args, sh, allLex, rem),
 							curFn,
 							curPmap,
 							funs,
@@ -601,7 +581,7 @@ func xaFncapVerifySitesLoop(stk any, curFn any, curPmap any, funs any, info any,
 						)
 					} else {
 						return xaFncapVerifySitesLoop(
-							xaFncapSPush(args, sh, allLex, rem),
+							xaPurePushItems(args, sh, allLex, rem),
 							curFn,
 							curPmap,
 							funs,
@@ -632,7 +612,7 @@ func xaFncapVerifyAllFns(names any, funs any, info any, globs any, fncaps any, s
 			pmap := xaFncapParamIdxMap(pnames, 0, nil)
 			plex := xaSymSetAddList(pnames, nil)
 			cands1 := xaFncapVerifySitesLoop(
-				xaFncapSPush(nth(3, frec), nil, plex, nil),
+				xaPurePushItems(nth(3, frec), nil, plex, nil),
 				fn,
 				pmap,
 				funs,
@@ -654,7 +634,7 @@ func xaFncapSafeIndInfo(names any, funs any, info any, globs any, fncaps any, st
 	__th_2 := xaFncapInitCands(names, fncaps, funs, info, globs, stypes, __th_1)
 	__th_3 := xaFncapVerifyAllFns(names, funs, info, globs, fncaps, stypes, __th_2)
 	return xaFncapVerifySitesLoop(
-		xaFncapSPush(xcmtops, nil, nil, nil),
+		xaPurePushItems(xcmtops, nil, nil, nil),
 		nil,
 		nil,
 		funs,
@@ -3336,11 +3316,11 @@ func xaRstlStripParams(ps any) any {
 // Fixed-parameter count a `(lambda ...)` literal declares before `&rest`, or `-1` when it is not variadic.
 func xaRstlLamRidx(e any) any {
 	if (pairp(e) &&
-		alTruthy(xaProperListP(e)) &&
+		alTruthy(xaAsmProperListP(e)) &&
 		symbolp(alHead(e)) &&
 		alEqual(stringDowncase(alStr(alHead(e))), "lambda") &&
 		pairp(alTail(e)) &&
-		alTruthy(xaProperListP(nth(1, e)))) {
+		alTruthy(xaAsmProperListP(nth(1, e)))) {
 		return xaRestMarkerIdx(nth(1, e), 0)
 	} else {
 		return -1
@@ -3384,7 +3364,7 @@ func xaRstlTailProperP(e any, rmap any) any {
 		return true
 	} else if (pairp(e) == nil) {
 		return nil
-	} else if (xaProperListP(e) == nil) {
+	} else if (xaAsmProperListP(e) == nil) {
 		return nil
 	} else if (symbolp(alHead(e)) == nil) {
 		return nil
@@ -3393,7 +3373,7 @@ func xaRstlTailProperP(e any, rmap any) any {
 		if alEqual(hn, "__xa_b_list") {
 			return true
 		} else if alEqual(hn, "quote") {
-			return alAnd(pairp(alTail(e)), func() any { return xaProperListP(nth(1, e)) })
+			return alAnd(pairp(alTail(e)), func() any { return xaAsmProperListP(nth(1, e)) })
 		} else if alEqual(hn, "list") {
 			return (xaRstlGet("list", rmap) == nil)
 		} else {
@@ -3652,7 +3632,7 @@ func xaRstlLet(hd any, bnds any, body any, rmapInit any, rmapBody any, star any,
 // the initializer it wraps or `nil` when the expression is not such a wrapper.
 func xaRstlUniqInner(e any) any {
 	if (pairp(e) &&
-		alTruthy(xaProperListP(e)) &&
+		alTruthy(xaAsmProperListP(e)) &&
 		symbolp(alHead(e)) &&
 		alEqual(alStr(alHead(e)), "__xa_uniq") &&
 		alEqual(xaListLen(e), 4)) {
@@ -3785,7 +3765,7 @@ func xaRstlExpr(e any, rmap any, kstk any) any {
 		}
 	} else if (pairp(e) == nil) {
 		return xaRstlCont(e, kstk)
-	} else if (xaProperListP(e) == nil) {
+	} else if (xaAsmProperListP(e) == nil) {
 		return xaRstlCont(e, kstk)
 	} else if (xaRstlLamRidx(alHead(e)) >= 0) {
 		return xaRstlCallee(
@@ -4042,22 +4022,11 @@ func xaRstlHasRestCase(cls any, stk any) any {
 			return xaRstlHasRestLoop(stk)
 		}
 	} else if pairp(alHead(cls)) {
-		return xaRstlHasRestCase(alTail(cls), xaRstlPushForms(alTail(alHead(cls)), stk))
+		return xaRstlHasRestCase(alTail(cls), xaTgxPushElems(alTail(alHead(cls)), stk))
 	} else if alEq(alHead(cls), alSym("&rest")) {
 		return true
 	} else {
 		return xaRstlHasRestCase(alTail(cls), stk)
-	}
-}
-
-// Pushes every form of a body list (and a dotted tail atom) onto the `xa-rstl-has-rest-loop` stack.
-func xaRstlPushForms(xs any, stk any) any {
-	if pairp(xs) {
-		return xaRstlPushForms(alTail(xs), alCons(alHead(xs), stk))
-	} else if (xs == nil) {
-		return stk
-	} else {
-		return alCons(xs, stk)
 	}
 }
 
@@ -4330,7 +4299,7 @@ func xaTrBimplCons(xs any, acc any) any {
 	if ((pairp(xs) == nil) || alTruthy(xaTrefWhereKwP(alHead(xs)))) {
 		return reverse(acc)
 	} else {
-		e := func() any { if (pairp(alHead(xs)) && alTruthy(xaProperListP(alHead(xs)))) { return xaTrLows(alHead(xs), nil) }; return nil }()
+		e := func() any { if (pairp(alHead(xs)) && alTruthy(xaAsmProperListP(alHead(xs)))) { return xaTrLows(alHead(xs), nil) }; return nil }()
 		return xaTrBimplCons(
 			alTail(xs),
 			func() any { if (xaListLen(e) >= 2) { return alCons(e, acc) }; return acc }(),
@@ -4346,9 +4315,9 @@ func xaTrValidImplConsP(cs any) any {
 	} else if (pairp(cs) == nil) {
 		return nil
 	} else if (pairp(alHead(cs)) &&
-		alTruthy(xaProperListP(alHead(cs))) &&
+		alTruthy(xaAsmProperListP(alHead(cs))) &&
 		(xaListLen(alHead(cs)) >= 2) &&
-		alTruthy(xaTrValidSupersP(alHead(cs)))) {
+		alTruthy(xaTrValidEffsP(alHead(cs)))) {
 		return xaTrValidImplConsP(alTail(cs))
 	} else {
 		return nil

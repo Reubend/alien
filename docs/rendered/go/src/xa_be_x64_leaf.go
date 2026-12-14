@@ -1990,7 +1990,7 @@ func xaBeX64WideInstBadP(ins any, valtbl any, vmap any, locMap any) any {
 	opstr := alStr(xaAirInstOp(ins))
 	args := xaAirInstArgs(ins)
 	ds := xaAirInstDsts(ins)
-	d0Ty := func() any { if pairp(ds) { return xaAirVDstType(alHead(ds)) }; return nil }()
+	d0Ty := func() any { if pairp(ds) { return xaAirVParamType(alHead(ds)) }; return nil }()
 	hasTy := (pairp(args) && alEq(xaAirVOpTag(alHead(args)), alSym("imm-type")))
 	rem := func() any { if alTruthy(hasTy) { return alTail(args) }; return args }()
 	if (!((alLen(opstr) > 2) && (alAt(opstr, 0) == 118) && (alAt(opstr, 1) == 46))) {
@@ -2543,7 +2543,7 @@ func xaBeX64VsfCand(ins any, valtbl any) any {
 	if (!((alEqual(op, "l.add") || alEqual(op, "l.sub")) &&
 		pairp(dsts) &&
 		(alTail(dsts) == nil) &&
-		alEqual(alStr(xaAirVDstType(alHead(dsts))), "i64") &&
+		alEqual(alStr(xaAirVParamType(alHead(dsts))), "i64") &&
 		pairp(a) &&
 		pairp(alTail(a)) &&
 		(alTail(alTail(a)) == nil))) {
@@ -3570,7 +3570,6 @@ func xaBeX64LowerIsa(ins any, dsts any, args any, locMap any, vmap any, fr any, 
 }
 
 // Concatenate a list of raw byte integers into a binary string for `(ascii ...)`.
-// local
 func xaMdBytesLoop(bs any, acc any) any {
 	if (bs == nil) {
 		return bytesConcat(reverse(acc))
@@ -3613,7 +3612,6 @@ func xaMdLoadYmm256(acc any, ymm any, tmp any, off any, ws any) any {
 }
 
 // Compute optional REX prefix (0 when unnecessary) for two register indices (reg, rm).
-// local
 func xaMdRex(reg any, rm any) any {
 	r := func() any { if (reg >= 8) { return 4 }; return 0 }()
 	b := func() any { if (rm >= 8) { return 1 }; return 0 }()
@@ -3625,7 +3623,6 @@ func xaMdRex(reg any, rm any) any {
 }
 
 // Compute register-to-register ModRM byte (`11 reg[2:0] rm[2:0]`).
-// local
 func xaMdModrm(reg any, rm any) any {
 	return (192 + (alMod(reg, 8) * 8) + alMod(rm, 8))
 }
@@ -4084,7 +4081,7 @@ func xaBeX64Sha1HwIr(lbl any, lLp any, lRet any) any {
 // local
 func xaBeX64FpxCold(ins any, ds any, ptr any, raw any, ret any) any {
 	op := xaAirInstOp(ins)
-	ty := xaAirVDstType(alHead(ds))
+	ty := xaAirVParamType(alHead(ds))
 	packed := xaAirVVecTypeP(ty)
 	nm := xaAirFpxSoftHelper(
 		op,
@@ -4136,7 +4133,7 @@ func xaBeX64FpxSplit(ins any, marker any, fn any, n any, blk any, rev any, out a
 	qp := xaBeX64FpxFresh("w13qp_", alTail(q), fn)
 	n1 := alTail(qp)
 	ds := xaAirInstDsts(ins)
-	ty := xaAirVDstType(alHead(ds))
+	ty := xaAirVParamType(alHead(ds))
 	ha := []any{[]any{alHead(hv), ty}}
 	ca := []any{[]any{alHead(cv), ty}}
 	src := xaAirInstSrc(ins)
@@ -4271,7 +4268,7 @@ func xaBeX64FpxLanes(ins any, fn any, lane any, ety any, nb any, p any, n any, r
 // local
 func xaBeX64FpxScalarize(ins any, fn any, n any) any {
 	ds := xaAirInstDsts(ins)
-	ty := xaAirVDstType(alHead(ds))
+	ty := xaAirVParamType(alHead(ds))
 	ety := alStr(nth(1, ty))
 	p := xaBeX64FpxFresh("w13p_", n, fn)
 	v := []any{alSym("var"), alHead(p)}
@@ -4392,7 +4389,7 @@ func xaBeX64FpxDefs(bs any, b any, i any, defs any, mask any) any {
 // Is this SSA operand the result of the canonical AVX2/FMA flag read?
 // local
 func xaBeX64FpxAvxReadP(a any, defs any) any {
-	v := xaBeX64FpxVar(a)
+	v := xaAirPwfVar(a)
 	if (v == nil) {
 		return nil
 	} else {
@@ -4418,7 +4415,7 @@ func xaBeX64FpxAvxReadP(a any, defs any) any {
 // local
 func xaBeX64FpxGuardEdge(tm any, defs any) any {
 	a := xaAirTermArgs(tm)
-	v := xaBeX64FpxVar(alHead(a))
+	v := xaAirPwfVar(alHead(a))
 	if ((v == nil) || (!(alEqual(xaAirTermOp(tm), "br")))) {
 		return nil
 	} else {
@@ -4557,7 +4554,7 @@ func xaBeX64FpxAvx2SeedP(ins any) any {
 									return func() any {
 										ds := xaAirInstDsts(ins)
 										as := xaAirInstArgs(ins)
-										return ((pairp(ds) && (xaBeX64FpxVecBytes(xaAirVDstType(alHead(ds))) == 32)) ||
+										return ((pairp(ds) && (xaBeX64FpxVecBytes(xaAirVParamType(alHead(ds))) == 32)) ||
 											(pairp(as) &&
 												alEq(xaAirVOpTag(alHead(as)), alSym("imm-type")) &&
 												(xaBeX64FpxVecBytes(xaAirVOpArg1(alHead(as))) == 32)))
@@ -5041,7 +5038,7 @@ func xaBeX64LowerFmaOp(ins any, opstr any, ctx any, st any) any {
 	return xaBeX64EmitHwFmaEx(
 		nil,
 		alEqual(opstr, "l.fmsub"),
-		alStr(xaAirVDstType(d0)),
+		alStr(xaAirVParamType(d0)),
 		d0Xloc,
 		alHead(args),
 		nth(1, args),

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 72 fns, 0 structs | 10 effectful]
+# [Alien pure view (python) | 70 fns, 0 structs | 10 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -44,32 +44,6 @@ def al_len(v):  # len: nil -> 0, strings are byte strings (UTF-8 length), vector
     return 0 if v is None else (len(v.encode("utf-8", "surrogateescape")) if isinstance(v, str) else len(v))
 def al_wrap(x): return ((x + (1 << 60)) & ((1 << 61) - 1)) - (1 << 60)  # fixnum ops wrap at 61 bits
 
-# Verify lowered SSA argument types match the exact expected native ABI parameter types.
-# local
-def xa_acr_c_asm_args_match(args, types, table):
-    if (args is None):
-        return al_bool((types is None))
-    elif (types is None):
-        return None
-    elif al_equal(xa_air_v_op_type(head(args), table), head(types)):
-        return xa_acr_c_asm_args_match(tail(args), tail(types), table)
-    else:
-        return None
-
-# Check a lowered call or tailcall against the indexed handwritten ASM root signature map.
-# local
-def xa_acr_c_asm_sig_ok(args, rets, table, roots_m):
-    root = xa_sb_get_val(xa_air_v_callee_name(args), roots_m)
-    return (
-        True
-        if (root is None)
-        else (
-            xa_acr_c_asm_args_match(tail(args), nth(1, root), table)
-            if al_equal(nth(2, root), rets)
-            else None
-        )
-    )
-
 # Walk all instructions in one AIR-L block and fail closed on any ASM root signature mismatch.
 # local
 def xa_acr_c_check_asm_insts(is_, i, n, table, roots_m):
@@ -79,7 +53,12 @@ def xa_acr_c_check_asm_insts(is_, i, n, table, roots_m):
         ins = xa_air_v_inst_at(is_, i)
         op = xa_air_inst_op(ins)
         if (al_truthy(xa_air_v_any_call_op_p(op)) and
-            (not al_truthy(xa_acr_c_asm_sig_ok(xa_air_inst_args(ins), xa_acr_param_types(xa_air_inst_dsts(ins), None), table, roots_m)))):
+            (not al_truthy(xa_acr_asm_signature_ok(
+                xa_air_inst_args(ins),
+                xa_o2_collect_rhss(xa_air_inst_dsts(ins), None),
+                table,
+                roots_m
+            )))):
             raise RuntimeError(("acr-compile: ASM call signature mismatch: " + xa_air_v_callee_name(xa_air_inst_args(ins))))
         else:
             return xa_acr_c_check_asm_insts(is_, al_wrap((i + 1)), n, table, roots_m)
@@ -96,7 +75,7 @@ def xa_acr_c_check_asm_blocks(bs, i, n, table, rets, roots_m):
         op = xa_air_term_op(term)
         xa_acr_c_check_asm_insts(is_, 0, xa_air_v_ninsts(is_), table, roots_m)
         if ((al_equal(op, "tailcall.rt") or al_equal(op, "tailcall") or al_equal(op, "tailcall.u")) and
-            (not al_truthy(xa_acr_c_asm_sig_ok(xa_air_term_args(term), rets, table, roots_m)))):
+            (not al_truthy(xa_acr_asm_signature_ok(xa_air_term_args(term), rets, table, roots_m)))):
             raise RuntimeError(("acr-compile: ASM tailcall signature mismatch: " + xa_air_v_callee_name(xa_air_term_args(term))))
         else:
             return xa_acr_c_check_asm_blocks(bs, al_wrap((i + 1)), n, table, rets, roots_m)
@@ -2675,9 +2654,9 @@ def xa_acr_compile_x64_obj_td_fpc(forms, td, o2_p, preempt_p, lib_p, lib_pfx, nu
             )
             ncode = xa_norm_insts(code_all)
             ndata = xa_norm_insts(xa_append_fast(head(rt_split), xa_append_fast(acr_data, udata)))
-            watch = xa_obj_str_set_loop(
+            watch = xa_obj_x64_str_set(
                 (xa_ffi_lifecycle_names_for_tgt(pfx, td1) if al_truthy(lib_p) else ["main"]),
-                xa_obj_str_set_loop(xa_obj_export_c_syms(exps, None), {})
+                xa_obj_x64_str_set(xa_obj_export_c_syms(exps, None), {})
             )
             _dup = xa_obj_x64_check_dup_labels(ndata, watch, xa_obj_x64_check_dup_labels(ncode, watch, {}))
             def_m = (
@@ -2690,7 +2669,7 @@ def xa_acr_compile_x64_obj_td_fpc(forms, td, o2_p, preempt_p, lib_p, lib_pfx, nu
             _xcol = xa_obj_check_extern_collisions(exts, def_m)
             ext_syms = xa_obj_x64_collect_exts(ncode, def_m, {}, None)
             acr_exts = xa_air_rt_pal_ext_names_loop(opt_rforms0, None)
-            _xchk = xa_obj_check_exts(ext_syms, xa_obj_str_set_loop(acr_exts, xa_obj_allowed_exts_td(exts, td1)))
+            _xchk = xa_obj_check_exts(ext_syms, xa_obj_x64_str_set(acr_exts, xa_obj_allowed_exts_td(exts, td1)))
             exp_csyms = xa_obj_export_c_syms(exps, None)
             gdefs = (
                 xa_append_fast(xa_ffi_lifecycle_names_for_tgt(pfx, td1), exp_csyms)

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 71 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 70 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -415,21 +415,12 @@ func xaBeLeafMdEpis(code any, ends any, i any, d any, slow any, acc any) any {
 				alCons([]any{
 					func() any { if alTruthy(retP) { return 0 }; return 1 }(),
 					func() any { if (alWrap((i - m)) > 0) { return alVecRef(ends, alWrap((alWrap((i - m)) - 1))) }; return 0 }(),
-					xaBeLeafMdSlice(ends, alWrap((i - m)), alWrap((i + 1)), nil),
+					xaAirW13bVecToList(ends, alWrap((i - m)), alWrap((i + 1)), nil),
 				}, acc),
 			)
 		} else {
 			return xaBeLeafMdEpis(code, ends, alWrap((i + 1)), d, slow, acc)
 		}
-	}
-}
-
-// Elements [i, j) of vector v as a list.
-func xaBeLeafMdSlice(v any, i any, j any, acc any) any {
-	if (i >= j) {
-		return reverse(acc)
-	} else {
-		return xaBeLeafMdSlice(v, alWrap((i + 1)), j, alCons(alVecRef(v, i), acc))
 	}
 }
 
@@ -558,7 +549,7 @@ func xaBeLeafMdRecord(cSym any, insts any, defs any, textSz any, isa any, abi an
 				abi,
 				alVecRef(dt, 1),
 				d,
-				xaBeLeafMdSlice(ends, 0, xaBeLeafMdNpro(d), nil),
+				xaAirW13bVecToList(ends, 0, xaBeLeafMdNpro(d), nil),
 				func() any { if alTruthy(xaBeLeafDescFramedP(d)) { return xaBeLeafMdEpis(code, ends, 0, d, xaBeLeafSlowLbl(cSym), nil) }; return nil }(),
 			}
 		}

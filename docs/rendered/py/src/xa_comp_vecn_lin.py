@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 119 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 118 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -212,19 +212,12 @@ def xa_vlin_scan(pending, count, names, expr, signed):
         depth = tail(head(pending))
         r = tail(pending)
         nm = xa_vecn_len_sym_name(node)
-        if (pairp(node) and al_truthy(xa_proper_list_p(node))):
-            return xa_vlin_scan(xa_vlin_push_nodes(tail(node), (depth + 1), r), (count + 1), names, expr, signed)
+        if (pairp(node) and al_truthy(xa_asm_proper_list_p(node))):
+            return xa_vlin_scan(xa_air_opt_kd_add_ref_aliases(tail(node), (depth + 1), r), (count + 1), names, expr, signed)
         elif (al_truthy(xa_vecn_int_lit_p(node)) and (not al_truthy(signed)) and (node < 0)):
             return xa_vlin_negative_error(node)
         else:
             return xa_vlin_scan(r, (count + 1), (xa_avl_put(nm, True, names) if al_truthy(nm) else names), expr, signed)
-
-# Adds the operands of one application to the bounded parser worklist.
-def xa_vlin_push_nodes(xs, depth, acc):
-    if (xs is None):
-        return acc
-    else:
-        return xa_vlin_push_nodes(tail(xs), depth, cons(cons(head(xs), depth), acc))
 
 # Normalizes a subexpression while preserving the larger intermediate limit.
 def xa_vlin_parse_work(x, expr, signed):
@@ -235,7 +228,7 @@ def xa_vlin_parse_work(x, expr, signed):
         return xa_vlin_budget_error(expr)
     elif al_truthy(nm):
         return [0, [cons(nm, 1)]]
-    elif (pairp(x) and al_truthy(xa_proper_list_p(x))):
+    elif (pairp(x) and al_truthy(xa_asm_proper_list_p(x))):
         return xa_vlin_parse_op(x, expr, signed)
     else:
         raise RuntimeError(("Type error: " + (xa_std_format_sexp(x) + " is not a length operator; lengths use +, - and * by an integer literal")))
@@ -478,7 +471,7 @@ def xa_vlin_ptype_lin(pt):
 
 # Recognizes normalized unions, including nullable unions represented as a pair.
 def xa_vlin_ptype_union_p(pt):
-    return al_or(xa_air_l_ty_or_p(pt), lambda: xa_air_l_ty_opt_p(pt))
+    return al_or(xa_air_l_gk_or_p(pt), lambda: xa_air_l_ty_opt_p(pt))
 
 # Collects normalized compound members from a type with runtime union dispatch.
 def xa_vlin_union_slots(members, acc):
@@ -1121,9 +1114,9 @@ def xa_vlin_sv_mark_notc_defs(defs, acc):
         return reverse(acc)
     else:
         d = head(defs)
-        d12 = xa_air_l_cw_first_n(d, 12, None)
+        d12 = xa_air_l_symcase_take(d, 12, None)
         nd = xa_append_fast(
-            xa_air_l_cw_first_n(d12, 10, None),
+            xa_air_l_symcase_take(d12, 10, None),
             xa_air_l_cw_append_kst(xa_air_l_def_tail(d12, 10), [[" ?notc", sym("notc"), True]])
         )
         return xa_vlin_sv_mark_notc_defs(tail(defs), cons(xa_dws_def_keep(d, nd), acc))

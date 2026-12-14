@@ -1,22 +1,7 @@
-// [Alien pure view (rust) | 16 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 15 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 fn al_div(a: i64, b: i64) -> i64 { let q = a / b; if a % b != 0 && ((a < 0) != (b < 0)) { q - 1 } else { q } } // floored
 fn al_mod(a: i64, b: i64) -> i64 { let m = a % b; if m != 0 && ((m < 0) != (b < 0)) { m + b } else { m } } // floored
-
-/// RFC 7693 Section 2.6 BLAKE2b IV[0..7] as (low32 high32) halves (Stage-0 stays in 61-bit fixnums).
-// local
-fn xa_air_rt_w1d_b2b_iv_halves() -> Val {
-    vec![
-        vec![4089235720, 1779033703],
-        vec![2227873595, 3144134277],
-        vec![4271175723, 1013904242],
-        vec![1595750129, 2773480762],
-        vec![2917565137, 1359893119],
-        vec![725511199, 2600822924],
-        vec![4215389547, 528734635],
-        vec![327033209, 1541459225]
-    ]
-}
 
 /// Serialize a list of (low32 high32) 64-bit word pairs into little-endian bytes for static .rodata.
 // local
@@ -50,7 +35,7 @@ pub fn xa_air_rt_w1d_blake2b_data() -> Val {
             sym("data"),
             "rt_d_blake2b_iv",
             "raw",
-            xa_air_rt_w1d_b2b_u64_bytes(xa_air_rt_w1d_b2b_iv_halves(), None)
+            xa_air_rt_w1d_b2b_u64_bytes(xa_air_rt_w1d_sha512_iv_halves(), None)
         ],
         vec![
             sym("data"),

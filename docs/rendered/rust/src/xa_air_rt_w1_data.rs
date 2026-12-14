@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 64 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 63 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -626,23 +626,12 @@ pub fn xa_air_rt_w1d_sha256_block_routine() -> Val {
     ]
 }
 
-/// Stage-0 tail-recursive membership test used when constructing static 256-byte lookup tables.
-pub fn xa_air_rt_w1d_in_list_p(x: Val, xs: Val) -> Val {
-    if xs.is_none() {
-        None
-    } else if (x == head(xs)) {
-        true
-    } else {
-        xa_air_rt_w1d_in_list_p(x, tail(xs))
-    }
-}
-
 /// Builds a 256-byte 0/1 classification LUT (whitespace or S-exp delimiters) in reverse countdown order.
 pub fn xa_air_rt_w1d_lut256_rev(i: Val, vals: Val, acc: Val) -> Val {
     if (i < 0) {
         acc
     } else {
-        let v = (if al_truthy(&(xa_air_rt_w1d_in_list_p(i, vals))) { 1 } else { 0 });
+        let v = (if al_truthy(&(xa_air_dual_str_mem_p(i, vals))) { 1 } else { 0 });
         xa_air_rt_w1d_lut256_rev((i - 1), vals, cons(v, acc))
     }
 }
@@ -3416,7 +3405,7 @@ pub fn xa_air_rt_w1d_share_x64_arms(names: Val, forms: Val, acc: Val) -> Val {
     } else {
         let f = head(forms);
         xa_air_rt_w1d_share_x64_arms(names, tail(forms), cons(
-            if al_truthy(&(xa_air_rt_w1d_in_list_p(nth(1, f), names))) {
+            if al_truthy(&(xa_air_dual_str_mem_p(nth(1, f), names))) {
                 xa_air_rt_w1d_add_a64_arm(f)
             } else {
                 f

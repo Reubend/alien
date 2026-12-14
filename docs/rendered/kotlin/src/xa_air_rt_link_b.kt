@@ -550,7 +550,7 @@ fun xaAirRtRefsUseParP(refs: Any?): Any? {
 }
 
 // True when any `(orig . alt)` edge in `alts` targets routine `tgt`.
-private fun xaAirRtAltsHasTargetP(alts: Any?, tgt: Any?): Any? {
+fun xaAirRtAltsHasTargetP(alts: Any?, tgt: Any?): Any? {
     when {
         alts == null -> {
             return null

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 57 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 56 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -103,7 +103,7 @@ def xa_bor_valid_bang_p(bang):
                             )(xa_list_len(tail(bang)))
                     )(al_sub(s, 1, al_len(s)))
             )(string_downcase(str(head(bang))))
-            if al_truthy(xa_proper_list_p(bang))
+            if al_truthy(xa_asm_proper_list_p(bang))
             else None
         )
     else:
@@ -550,13 +550,6 @@ def xa_borp_shape_p(args):
         else None
     )
 
-# Extracts the list of branch body expressions from a validated `__xa_par_vec` thunk list.
-def xa_borp_thunk_bodies(ths, acc):
-    if (ths is None):
-        return reverse(acc)
-    else:
-        return xa_borp_thunk_bodies(tail(ths), cons(nth(2, head(ths)), acc))
-
 # True when `kstk` contains an enclosing `par-branch` frame (lexically nested `par-let`).
 def xa_borp_in_branch_p(kstk):
     if (kstk is None):
@@ -585,7 +578,7 @@ def xa_borp_eval(args, env, dead, uid, kstk, state):
             state
         )
     else:
-        bodies = xa_borp_thunk_bodies(tail(head(args)), None)
+        bodies = xa_mpat_field_subs(tail(head(args)), None)
         return xa_uq_eval(
             head(bodies),
             None,

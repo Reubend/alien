@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 157 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 149 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -157,15 +157,6 @@ func alCons(h, t any) AlPair { return AlPair{Head: h, Tail: t} }
 func alHead(x any) any { return x.(AlPair).Head }
 func alTail(x any) any { return x.(AlPair).Tail }
 
-// Concatenates a list of strings onto `acc`, for diagnostics with many parts.
-func xaTrefCatAll(xs any, acc any) any {
-	if (xs == nil) {
-		return acc
-	} else {
-		return xaTrefCatAll(alTail(xs), alCat(acc, alHead(xs)))
-	}
-}
-
 // Tests whether a lowercase effect token is the explicit empty effect set, which the effect normal form drops.
 func xaTrefPureTokP(e any) any {
 	return alEqual(e, "!pure")
@@ -228,7 +219,7 @@ func xaTrefEffargP(x any) any {
 	if symbolp(x) {
 		return xaTrefEfftokP(x)
 	} else if pairp(x) {
-		return alAnd(xaProperListP(x), func() any { return xaTrefEfflistP(x) })
+		return alAnd(xaAsmProperListP(x), func() any { return xaTrefEfflistP(x) })
 	} else {
 		return nil
 	}
@@ -271,11 +262,11 @@ func xaTrefStrLtLoop(a any, b any, i any, na any, nb any) any {
 // Inserts one string into a sorted, duplicate-free list.
 func xaTrefIns(s any, xs any, acc any) any {
 	if (xs == nil) {
-		return xaTrRevOnto(acc, []any{s})
+		return xaObjWasmBs(acc, []any{s})
 	} else if alEqual(s, alHead(xs)) {
-		return xaTrRevOnto(acc, xs)
+		return xaObjWasmBs(acc, xs)
 	} else if alTruthy(xaTrefStrLt(s, alHead(xs))) {
-		return xaTrRevOnto(acc, alCons(s, xs))
+		return xaObjWasmBs(acc, alCons(s, xs))
 	} else {
 		return xaTrefIns(s, alTail(xs), alCons(alHead(xs), acc))
 	}
@@ -328,17 +319,6 @@ func xaTrefUnion(as any, bs any) any {
 // Tests whether two normal-form sets are equal.
 func xaTrefSetEqP(as any, bs any) any {
 	return alEqual(formatSexp(as), formatSexp(bs))
-}
-
-// The clause a definition or `fn` type takes for a normal-form set: `!pure`, one capability symbol, or a list.
-func xaTrefRender(set any) any {
-	if (set == nil) {
-		return alSym("!pure")
-	} else if (alTail(set) == nil) {
-		return alSym(alHead(set))
-	} else {
-		return xaTrSyms(set, nil)
-	}
 }
 
 // Display text of a normal-form set for diagnostics: `!pure`, `!fs` or `(!fs !io)`.
@@ -501,10 +481,10 @@ func xaTrefOccLoop(stk any, eps any, acc any) any {
 			(alTruthy(xaTrefCovHeadP(alHead(ty))) ||
 				alTruthy(xaTrefStrsP(ty)) ||
 				alTruthy(xaTrefEfflistP(ty)))) {
-			return xaTrefOccLoop(xaTrefOccPush(ty, pol, rem), eps, acc)
+			return xaTrefOccLoop(xaFfiPushEnvExprs(ty, pol, rem), eps, acc)
 		} else if pairp(ty) {
 			return xaTrefOccLoop(
-				xaTrefOccPush(alTail(ty), pol, xaTrefOccPush(alTail(ty), (!alTruthy(pol)), rem)),
+				xaFfiPushEnvExprs(alTail(ty), pol, xaFfiPushEnvExprs(alTail(ty), (!alTruthy(pol)), rem)),
 				eps,
 				acc,
 			)
@@ -559,22 +539,11 @@ func xaTrefCovHeadP(h any) any {
 func xaTrefOccFn(ty any, pol any, rem any) any {
 	args := nth(1, ty)
 	tail := alTail(alTail(ty))
-	return xaTrefOccPush(
-		func() any { if alTruthy(xaProperListP(args)) { return args }; return []any{args} }(),
+	return xaFfiPushEnvExprs(
+		func() any { if alTruthy(xaAsmProperListP(args)) { return args }; return []any{args} }(),
 		(!alTruthy(pol)),
-		xaTrefOccPush(tail, pol, rem),
+		xaFfiPushEnvExprs(tail, pol, rem),
 	)
-}
-
-// Pushes every element of a list at one polarity.
-func xaTrefOccPush(xs any, pol any, rem any) any {
-	if (xs == nil) {
-		return rem
-	} else if pairp(xs) {
-		return xaTrefOccPush(alTail(xs), pol, alCons(alCons(alHead(xs), pol), rem))
-	} else {
-		return alCons(alCons(xs, pol), rem)
-	}
 }
 
 // Seeds the polarity walk with each method: its clause and result positive, its parameters negative.
@@ -585,17 +554,8 @@ func xaTrefOccSeed(recs any, acc any) any {
 		r := alHead(recs)
 		return xaTrefOccSeed(
 			alTail(recs),
-			alCons(alCons(nth(4, r), true), alCons(alCons(nth(3, r), true), xaTrefOccPush(xaTrefPtys(nth(2, r), nil), nil, acc))),
+			alCons(alCons(nth(4, r), true), alCons(alCons(nth(3, r), true), xaFfiPushEnvExprs(xaTrmpPairTys(nth(2, r), nil), nil, acc))),
 		)
-	}
-}
-
-// Declared types of a parsed parameter list `((name . type) ...)`.
-func xaTrefPtys(ps any, acc any) any {
-	if (pairp(ps) == nil) {
-		return reverse(acc)
-	} else {
-		return xaTrefPtys(alTail(ps), alCons(alTail(alHead(ps)), acc))
 	}
 }
 
@@ -646,7 +606,7 @@ func xaTrefChkRecs(recs any, eps any, tdisp any) any {
 	} else {
 		r := alHead(recs)
 		_c := xaTrefChkClause(nth(4, r), eps, nth(1, r), tdisp)
-		_s := xaTrefChkSigVars([]any{xaTrefPtys(nth(2, r), nil), nth(3, r)}, eps, nth(1, r), tdisp)
+		_s := xaTrefChkSigVars([]any{xaTrmpPairTys(nth(2, r), nil), nth(3, r)}, eps, nth(1, r), tdisp)
 		return xaTrefChkRecs(alTail(recs), eps, tdisp)
 	}
 }
@@ -698,7 +658,7 @@ func xaTrefSubst(x any, sigma any) any {
 	} else if symbolp(x) {
 		h := xaAvlGet(stringDowncase(alStr(x)), sigma)
 		if (alTruthy(h) && alTruthy(xaSymBangP(x))) {
-			return xaTrefRender(alTail(h))
+			return xaTrStubCaps(alTail(h))
 		} else {
 			return x
 		}
@@ -707,10 +667,10 @@ func xaTrefSubst(x any, sigma any) any {
 			(!(alHead(x) == nil)) &&
 			alEqual(stringDowncase(alStr(alHead(x))), "quote")) {
 			return x
-		} else if (alTruthy(xaProperListP(x)) &&
+		} else if (alTruthy(xaAsmProperListP(x)) &&
 			alTruthy(xaTrefEfflistP(x)) &&
 			alTruthy(xaTrefMentionsP(x, sigma))) {
-			return xaTrefRender(xaTrefNorm(x, sigma))
+			return xaTrStubCaps(xaTrefNorm(x, sigma))
 		} else if (symbolp(alHead(x)) &&
 			(!(alHead(x) == nil)) &&
 			alEqual(stringDowncase(alStr(alHead(x))), "lambda")) {
@@ -729,7 +689,7 @@ func xaTrefSubstElems(xs any, sigma any, acc any) any {
 	if pairp(xs) {
 		return xaTrefSubstElems(alTail(xs), sigma, alCons(xaTrefSubst1(alHead(xs), sigma), acc))
 	} else {
-		return xaTrRevOnto(acc, xs)
+		return xaObjWasmBs(acc, xs)
 	}
 }
 
@@ -741,13 +701,13 @@ func xaTrefPureSymP(x any) any {
 // Removes a `!pure` clause written right after `-> R` in a lambda form (left there by substituting a pure set).
 func xaTrefDropPureClause(xs any, acc any) any {
 	if (pairp(xs) == nil) {
-		return xaTrRevOnto(acc, xs)
+		return xaObjWasmBs(acc, xs)
 	} else if (symbolp(alHead(xs)) &&
 		alEqual(alStr(alHead(xs)), "->") &&
 		pairp(alTail(xs)) &&
 		pairp(alTail(alTail(xs))) &&
 		alTruthy(xaTrefPureSymP(nth(2, xs)))) {
-		return xaTrRevOnto(acc, alCons(alHead(xs), alCons(nth(1, xs), alTail(alTail(alTail(xs))))))
+		return xaObjWasmBs(acc, alCons(alHead(xs), alCons(nth(1, xs), alTail(alTail(alTail(xs))))))
 	} else {
 		return xaTrefDropPureClause(alTail(xs), alCons(alHead(xs), acc))
 	}
@@ -799,7 +759,7 @@ func xaTrefPutNth(xs any, i any, v any, acc any) any {
 	if (pairp(xs) == nil) {
 		return reverse(acc)
 	} else if alEqual(i, 0) {
-		return xaTrRevOnto(acc, alCons(v, alTail(xs)))
+		return xaObjWasmBs(acc, alCons(v, alTail(xs)))
 	} else {
 		return xaTrefPutNth(alTail(xs), (i - 1), v, alCons(alHead(xs), acc))
 	}
@@ -829,7 +789,7 @@ func xaTrefSigTail(tl any, sigma any) any {
 	} else {
 		sig := xaSplitDefunSig(alTail(tl))
 		set := func() any { if alTruthy(nth(2, sig)) { return xaTrefNorm(nth(3, sig), sigma) }; return nil }()
-		rest := func() any { if (set == nil) { return nth(4, sig) }; return alCons(xaTrefRender(set), nth(4, sig)) }()
+		rest := func() any { if (set == nil) { return nth(4, sig) }; return alCons(xaTrStubCaps(set), nth(4, sig)) }()
 		return alCons(xaTrefSubst(alHead(tl), sigma), func() any { if alTruthy(alHead(sig)) { return alCons(alSym("->"), alCons(xaTrefSubst(nth(1, sig), sigma), rest)) }; return rest }())
 	}
 }
@@ -1098,19 +1058,10 @@ func xaTrefPimplHps(hps any, ieps any, wcs any) any {
 	return xaAppendFast(
 		hps,
 		xaAppendFast(
-			xaTrefSymList(ieps, nil),
+			xaMacStrsToSyms(ieps, nil),
 			func() any { if pairp(wcs) { return alCons(alSym(":where"), wcs) }; return nil }(),
 		),
 	)
-}
-
-// Symbols of a list of strings.
-func xaTrefSymList(xs any, acc any) any {
-	if (xs == nil) {
-		return reverse(acc)
-	} else {
-		return xaTrefSymList(alTail(xs), alCons(alSym(alHead(xs)), acc))
-	}
 }
 
 // Registers one impl's effect record: `ie:<trait>|<ident>` -> sets for a concrete impl, `pe:<trait>|<comp>` ->
@@ -1325,7 +1276,7 @@ func xaTrefChkPositions(teps any, vars any, inst any, sets any, det any, tdisp a
 				fname,
 			)
 		} else {
-			panic(xaTrefCatAll(
+			panic(xaFfiJoinStrs(
 	[]any{
 		"Type error: impl ",
 		tdisp,
@@ -1378,24 +1329,27 @@ func xaTrefSubstBody(x any, sigma any) any {
 		return x
 	} else if alTruthy(xaTrdynHeadP(x, "quote")) {
 		return x
-	} else if (alTruthy(xaTrdynHeadP(x, "pack-dyn")) && pairp(alTail(x)) && alTruthy(xaProperListP(x))) {
+	} else if (alTruthy(xaTrdynHeadP(x, "pack-dyn")) && pairp(alTail(x)) && alTruthy(xaAsmProperListP(x))) {
 		return alCons(alHead(x), alCons(xaTrefSubst(nth(1, x), sigma), xaTrefSubstBodyElems(alTail(alTail(x)), sigma, nil)))
-	} else if (alTruthy(xaTrdynHeadP(x, "lambda")) && pairp(alTail(x)) && alTruthy(xaProperListP(x))) {
+	} else if (alTruthy(xaTrdynHeadP(x, "lambda")) && pairp(alTail(x)) && alTruthy(xaAsmProperListP(x))) {
 		body := nth(4, xaParseLambdaHdr(alTail(x)))
 		nh := (xaListLen(x) - xaListLen(body))
 		return xaTrefDropPureClause(
-			xaAppendFast(xaTrefSubst(xaTrefTake(x, nh, nil), sigma), xaTrefSubstBodyElems(body, sigma, nil)),
+			xaAppendFast(
+				xaTrefSubst(xaListHeadNAcc(x, nh, nil), sigma),
+				xaTrefSubstBodyElems(body, sigma, nil),
+			),
 			nil,
 		)
 	} else if ((alTruthy(xaTrdynHeadP(x, "let")) ||
 			alTruthy(xaTrdynHeadP(x, "let*")) ||
 			alTruthy(xaTrdynHeadP(x, "par-let"))) &&
 		pairp(alTail(x)) &&
-		alTruthy(xaProperListP(nth(1, x)))) {
+		alTruthy(xaAsmProperListP(nth(1, x)))) {
 		return alCons(alHead(x), alCons(xaTrefSubstBnds(nth(1, x), sigma, nil), xaTrefSubstBodyElems(alTail(alTail(x)), sigma, nil)))
 	} else if ((alTruthy(xaTrdynHeadP(x, "bind")) || alTruthy(xaTrdynHeadP(x, "mv-let"))) &&
 		pairp(alTail(x)) &&
-		alTruthy(xaProperListP(nth(1, x)))) {
+		alTruthy(xaAsmProperListP(nth(1, x)))) {
 		return alCons(alHead(x), alCons(xaTrefSubstParams(nth(1, x), sigma, nil), xaTrefSubstBodyElems(alTail(alTail(x)), sigma, nil)))
 	} else {
 		return xaTrefSubstBodyElems(x, sigma, nil)
@@ -1453,15 +1407,6 @@ func xaTrefSubstBnds(bs any, sigma any, acc any) any {
 	}
 }
 
-// The first `n` elements of a list.
-func xaTrefTake(xs any, n any, acc any) any {
-	if ((n <= 0) || (pairp(xs) == nil)) {
-		return reverse(acc)
-	} else {
-		return xaTrefTake(alTail(xs), (n - 1), alCons(alHead(xs), acc))
-	}
-}
-
 // Effect sets the in-scope constraint of the current template gives an effect-parameterized trait at a tuple
 // (rule 14), or `'none` when no constraint of the template matches it.
 func xaTrefScopeSets(tlow any, tuple any, tps any, ctx any) any {
@@ -1469,7 +1414,7 @@ func xaTrefScopeSets(tlow any, tuple any, tps any, ctx any) any {
 	if (g == nil) {
 		return alSym("none")
 	} else {
-		keys := xaTrefTyKeys(tuple, nil)
+		keys := xaTrmpKeys(tuple, nil)
 		econs := xaNthSafe(14, alTail(g))
 		r := xaTrefFindEcon(tlow, keys, econs)
 		if alEq(r, alSym("none")) {
@@ -1480,21 +1425,11 @@ func xaTrefScopeSets(tlow any, tuple any, tps any, ctx any) any {
 	}
 }
 
-// Structural keys of a type list.
-func xaTrefTyKeys(tys any, acc any) any {
-	if (pairp(tys) == nil) {
-		return reverse(acc)
-	} else {
-		return xaTrefTyKeys(alTail(tys), alCons(xaTrTyKey(alHead(tys)), acc))
-	}
-}
-
 // Sets of the first constraint of a list naming `tlow` at the type keys `keys`, or `'none`.
 func xaTrefFindEcon(tlow any, keys any, econs any) any {
 	if (econs == nil) {
 		return alSym("none")
-	} else if (alEqual(alHead(alHead(econs)), tlow) &&
-		alEqual(keys, xaTrefTyKeys(nth(1, alHead(econs)), nil))) {
+	} else if (alEqual(alHead(alHead(econs)), tlow) && alEqual(keys, xaTrmpKeys(nth(1, alHead(econs)), nil))) {
 		return nth(2, alHead(econs))
 	} else {
 		return xaTrefFindEcon(tlow, keys, alTail(econs))
@@ -1538,7 +1473,7 @@ func xaTrefWrapCharge(effs any, form any) any {
 	if (effs == nil) {
 		return form
 	} else {
-		fty := []any{alSym("fn"), nil, alSym("i64"), xaTrefRender(effs)}
+		fty := []any{alSym("fn"), nil, alSym("i64"), xaTrStubCaps(effs)}
 		lam := []any{
 			alSym("lambda"),
 			nil,
@@ -1650,7 +1585,7 @@ func xaTrefStubFn(tlow any, m any, ptys any, rty any, effs any, tps any, st any)
 		evs := xaTrefEvarSyms([]any{ptys, rty, effs}, nil)
 		hdr := func() any { if ((tvs == nil) && (evs == nil)) { return alSym(name) }; return alCons(alSym(name), xaAppendFast(tvs, evs)) }()
 		body := []any{[]any{alSym("error"), alCat("unreachable trait method stub ", m)}}
-		tail := func() any { if (effs == nil) { return body }; return alCons(xaTrefRender(effs), body) }()
+		tail := func() any { if (effs == nil) { return body }; return alCons(xaTrStubCaps(effs), body) }()
 		f := alCons(alSym("defun-local"), alCons(hdr, alCons(xaTrStubParams(ptys, 0, nil), alCons(alSym("->"), alCons(rty, tail)))))
 		s0 := xaAvlPut(key, name, nth(0, st))
 		return alCons(name, []any{
@@ -1853,7 +1788,7 @@ func xaTrefValidTraitSlotP(m any) any {
 			pairp(s),
 			func() any {
 				return alAnd(
-					xaProperListP(s),
+					xaAsmProperListP(s),
 					func() any {
 						return alAnd(
 							alEqual(xaListLen(s), 3),
@@ -1921,7 +1856,7 @@ func xaTrefMetaEargP(e any, eps any) any {
 		return xaStrInListP(e, eps)
 	} else {
 		return alAnd(
-			xaProperListP(e),
+			xaAsmProperListP(e),
 			func() any {
 				return alAnd(
 					xaTrefSetOkP(e, eps),
@@ -1958,7 +1893,7 @@ func xaTrefMetaWconP(c any, eps any, ivs any) any {
 		pairp(c),
 		func() any {
 			return alAnd(
-				xaProperListP(c),
+				xaAsmProperListP(c),
 				func() any {
 					return alAnd(
 						xaTrmpMetaNameP(alHead(c)),
@@ -2062,7 +1997,7 @@ func xaTrefValidImplSlotP(m any, ivs any) any {
 			pairp(s),
 			func() any {
 				return alAnd(
-					xaProperListP(s),
+					xaAsmProperListP(s),
 					func() any {
 						return alAnd(
 							alEqual(xaListLen(s), 4),
@@ -2071,7 +2006,7 @@ func xaTrefValidImplSlotP(m any, ivs any) any {
 									xaTrefEffKwP(alHead(s)),
 									func() any {
 										return alAnd(
-											xaProperListP(nth(1, s)),
+											xaAsmProperListP(nth(1, s)),
 											func() any {
 												return alAnd(
 													xaTrefMetaEpsP(nth(1, s), nil),
@@ -2083,13 +2018,13 @@ func xaTrefValidImplSlotP(m any, ivs any) any {
 																	(pairp(nth(1, s)) || pairp(nth(2, s))),
 																	func() any {
 																		return alAnd(
-																			xaProperListP(nth(2, s)),
+																			xaAsmProperListP(nth(2, s)),
 																			func() any {
 																				return alAnd(
 																					xaTrefMetaEargsP(nth(2, s), nth(1, s)),
 																					func() any {
 																						return alAnd(
-																							xaProperListP(nth(3, s)),
+																							xaAsmProperListP(nth(3, s)),
 																							func() any {
 																								return alAnd(
 																									xaTrefMetaWconsP(nth(3, s), nth(1, s), ivs),
@@ -2282,7 +2217,7 @@ func xaTrefSuperEffs(es any, eps any, disp any, ctx any, acc any) any {
 			srec := xaTrmpTrec(slow, ctx)
 			_n := func() any {
 				if (xaListLen(effs) > xaListLen(xaTrefTrecEps(srec))) {
-					panic(xaTrefCatAll(
+					panic(xaFfiJoinStrs(
 				[]any{
 					"Trait error: supertrait ",
 					slow,
@@ -2390,12 +2325,12 @@ func xaTrefSuperScope(tlow any, keys any, econs any, all any, ctx any) any {
 	} else {
 		w := alHead(econs)
 		trec := xaTrmpTrec(alHead(w), ctx)
-		hit := func() any { if (trec == nil) { return nil }; return xaTrefAssocStr(tlow, xaTrefTrecSeffs(trec)) }()
+		hit := func() any { if (trec == nil) { return nil }; return xaAirH2lTrapFind(tlow, xaTrefTrecSeffs(trec)) }()
 		srec := func() any { if alTruthy(hit) { return xaTrmpTrec(tlow, ctx) }; return nil }()
 		ok := alAnd(
 			hit,
 			func() any {
-				return alAnd(srec, func() any { return alEqual(keys, xaTrefTyKeys(nth(1, w), nil)) })
+				return alAnd(srec, func() any { return alEqual(keys, xaTrmpKeys(nth(1, w), nil)) })
 			},
 		)
 		if alTruthy(ok) {
@@ -2404,17 +2339,6 @@ func xaTrefSuperScope(tlow any, keys any, econs any, all any, ctx any) any {
 		} else {
 			return xaTrefSuperScope(tlow, keys, alTail(econs), all, ctx)
 		}
-	}
-}
-
-// `(name . data)` entry of an alist keyed by strings, or nil.
-func xaTrefAssocStr(k any, xs any) any {
-	if (xs == nil) {
-		return nil
-	} else if alEqual(alHead(alHead(xs)), k) {
-		return alHead(xs)
-	} else {
-		return xaTrefAssocStr(k, alTail(xs))
 	}
 }
 

@@ -984,8 +984,7 @@ pub fn xa_air_rt_refs_use_par_p(refs: Val) -> Val {
 }
 
 /// True when any `(orig . alt)` edge in `alts` targets routine `tgt`.
-// local
-fn xa_air_rt_alts_has_target_p(alts: Val, tgt: Val) -> Val {
+pub fn xa_air_rt_alts_has_target_p(alts: Val, tgt: Val) -> Val {
     if alts.is_none() {
         None
     } else if (tail(head(alts)) == tgt) {

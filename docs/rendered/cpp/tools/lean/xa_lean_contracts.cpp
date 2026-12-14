@@ -1809,6 +1809,8 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
     const auto aop = xal_typed_arith_op(hd);
     const auto fxop = xal_fx_bin_int_fn(hd);
     const auto cop = xal_contract_cmp_prop_op(hd);
+    const auto fx_ok = (!(al_is_null(al_get(vt, int64_t{19}))));
+    const auto vt_2 = al_if(al_truthy(fx_ok), [&]() { return al_del(vt, int64_t{19}); }, [&]() { return vt; });
     const auto vmap = xal_tenv_vmap(tenv);
     const auto sop = xal_tenv_sop(tenv);
     const auto smap = xal_tenv_smap(tenv);
@@ -1816,11 +1818,11 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
     if (!al_is_null(aop)) {
       if (al_equal(aop, "Int.fdiv") || al_equal(aop, "Int.fmod")) {
         if ((!(len == int64_t{2})) ||
-          (!(al_truthy(xal_div_divisor_safe_p(al_nth(int64_t{1}, args), vt, nullptr))))) {
+          (!(al_truthy(xal_div_divisor_safe_p(al_nth(int64_t{1}, args), vt_2, nullptr))))) {
           return nullptr;
         } else {
           return xal_let_ok_nil(
-            (ir(xal_int_args_contract(args, vt, tsigs, tenv, nullptr, nullptr)))(),
+            (ir(xal_int_args_contract(args, vt_2, tsigs, tenv, nullptr, nullptr)))(),
             al_cons(xal_int_arith_kind(al_head(ir)), xal_int_arith_term(aop, al_head(ir), al_tail(ir)))
           );
         }
@@ -1833,7 +1835,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
           return nullptr;
         }
       } else if (len == int64_t{1}) {
-        const auto r = xal_contract_term(al_head(args), vt, tsigs, tenv, al_sym("int"));
+        const auto r = xal_contract_term(al_head(args), vt_2, tsigs, tenv, al_sym("int"));
         if (al_is_null(r) ||
           (!(al_truthy(xaln_tag_p(r, al_sym("int"))) || al_truthy(xal_utd_int_p(al_head(r)))))) {
           return nullptr;
@@ -1844,55 +1846,58 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
         }
       } else {
         return xal_let_ok_nil(
-          (ir(xal_int_args_contract(args, vt, tsigs, tenv, nullptr, nullptr)))(),
+          (ir(xal_int_args_contract(args, vt_2, tsigs, tenv, nullptr, nullptr)))(),
           al_cons(xal_int_arith_kind(al_head(ir)), xal_int_arith_term(aop, al_head(ir), al_tail(ir)))
         );
       }
     } else if (!al_is_null(fxop)) {
-      if (!(al_truthy(xal_fix61_expr_list_p(args, vt)))) {
+      if ((!al_truthy(fx_ok)) && (!(al_truthy(xal_fix61_expr_list_p(args, vt_2))))) {
         return nullptr;
-      } else if (al_eq(hd, al_sym("fx-")) && (len == int64_t{1})) {
-        const auto r = xal_contract_term(al_head(args), vt, tsigs, tenv, al_sym("int"));
-        if (al_is_null(r) || (!(al_truthy(xaln_tag_p(r, al_sym("int")))))) {
-          return nullptr;
-        } else {
-          return al_cons(al_sym("int"), al_cat("(aFxSubInt 0 ", al_tail(r), ")"));
-        }
-      } else if ((al_eq(hd, al_sym("fx+")) || al_eq(hd, al_sym("fx*"))) && (len == int64_t{1})) {
-        const auto r = xal_contract_term(al_head(args), vt, tsigs, tenv, al_sym("int"));
-        if (al_is_null(r) || (!(al_truthy(xaln_tag_p(r, al_sym("int")))))) {
-          return nullptr;
-        } else {
-          return al_cons(al_sym("int"), al_cat("(aFxWrap ", al_tail(r), ")"));
-        }
-      } else if (al_truthy(xal_fx_div_op_p(hd))) {
-        if ((!(len == int64_t{2})) ||
-          (!(al_truthy(xal_div_divisor_safe_p(al_nth(int64_t{1}, args), vt, true))))) {
-          return nullptr;
-        } else {
+      } else {
+        const auto vt_fx = al_put(vt_2, int64_t{19}, true);
+        if (al_eq(hd, al_sym("fx-")) && (len == int64_t{1})) {
+          const auto r = xal_contract_term(al_head(args), vt_fx, tsigs, tenv, al_sym("int"));
+          if (al_is_null(r) || (!(al_truthy(xaln_tag_p(r, al_sym("int")))))) {
+            return nullptr;
+          } else {
+            return al_cons(al_sym("int"), al_cat("(aFxSubInt 0 ", al_tail(r), ")"));
+          }
+        } else if ((al_eq(hd, al_sym("fx+")) || al_eq(hd, al_sym("fx*"))) && (len == int64_t{1})) {
+          const auto r = xal_contract_term(al_head(args), vt_fx, tsigs, tenv, al_sym("int"));
+          if (al_is_null(r) || (!(al_truthy(xaln_tag_p(r, al_sym("int")))))) {
+            return nullptr;
+          } else {
+            return al_cons(al_sym("int"), al_cat("(aFxWrap ", al_tail(r), ")"));
+          }
+        } else if (al_truthy(xal_fx_div_op_p(hd))) {
+          if ((!(len == int64_t{2})) ||
+            (!(al_truthy(xal_div_divisor_safe_p(al_nth(int64_t{1}, args), vt_2, true))))) {
+            return nullptr;
+          } else {
+            return xal_let_ok_nil(
+              (rs(xal_contract_term_list(args, vt_fx, tsigs, tenv, al_sym("int"), nullptr)))(),
+              al_cons(al_sym("int"), xal_fold_left(fxop, al_tail(rs), al_head(rs)))
+            );
+          }
+        } else if (al_truthy((al_truthy(xal_int_bin_only_op_p(hd)) ? (len == int64_t{2}) : (len >= int64_t{2})))) {
           return xal_let_ok_nil(
-            (rs(xal_contract_term_list(args, vt, tsigs, tenv, al_sym("int"), nullptr)))(),
+            (rs(xal_contract_term_list(args, vt_fx, tsigs, tenv, al_sym("int"), nullptr)))(),
             al_cons(al_sym("int"), xal_fold_left(fxop, al_tail(rs), al_head(rs)))
           );
+        } else {
+          return nullptr;
         }
-      } else if (al_truthy((al_truthy(xal_int_bin_only_op_p(hd)) ? (len == int64_t{2}) : (len >= int64_t{2})))) {
-        return xal_let_ok_nil(
-          (rs(xal_contract_term_list(args, vt, tsigs, tenv, al_sym("int"), nullptr)))(),
-          al_cons(al_sym("int"), xal_fold_left(fxop, al_tail(rs), al_head(rs)))
-        );
-      } else {
-        return nullptr;
       }
     } else if (!al_is_null(cop)) {
-      const auto p = xal_contract_prop(expr, vt, tsigs, tenv);
+      const auto p = xal_contract_prop(expr, vt_2, tsigs, tenv);
       if (al_is_null(p)) {
         return nullptr;
       } else {
         return al_cons(al_sym("bool"), al_cat("(decide (", p, "))"));
       }
     } else if (al_eq(hd, al_sym("and")) || al_eq(hd, al_sym("or")) || al_eq(hd, al_sym("not"))) {
-      const auto p = xal_contract_prop(expr, vt, tsigs, tenv);
-      const auto ko = al_if(al_eq(hd, al_sym("not")), [&]() { return al_cons(true, al_list(al_sym("bool"))); }, [&]() { return xal_contract_bool_operands(args, vt, tsigs, tenv, nullptr); });
+      const auto p = xal_contract_prop(expr, vt_2, tsigs, tenv);
+      const auto ko = al_if(al_eq(hd, al_sym("not")), [&]() { return al_cons(true, al_list(al_sym("bool"))); }, [&]() { return xal_contract_bool_operands(args, vt_2, tsigs, tenv, nullptr); });
       if (al_is_null(p) || al_is_null(al_head(ko))) {
         return nullptr;
       } else {
@@ -1903,7 +1908,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
         hd,
         args,
         len,
-        vt,
+        vt_2,
         tsigs,
         tenv,
         expected_k,

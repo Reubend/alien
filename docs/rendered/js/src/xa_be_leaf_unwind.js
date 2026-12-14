@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 71 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 70 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -305,22 +305,13 @@ function xaBeLeafMdEpis(code, ends, i, d, slow, acc) {
         [
           (al_truthy(retP) ? 0n : 1n),
           ((al_wrap((i - m)) > 0n) ? al_vec_ref(ends, al_wrap((al_wrap((i - m)) - 1n))) : 0n),
-          xaBeLeafMdSlice(ends, al_wrap((i - m)), al_wrap((i + 1n)), null)
+          xaAirW13bVecToList(ends, al_wrap((i - m)), al_wrap((i + 1n)), null)
         ],
         acc
       ));
     } else {
       return xaBeLeafMdEpis(code, ends, al_wrap((i + 1n)), d, slow, acc);
     }
-  }
-}
-
-/** Elements [i, j) of vector v as a list. */
-function xaBeLeafMdSlice(v, i, j, acc) {
-  if ((i >= j)) {
-    return reverse(acc);
-  } else {
-    return xaBeLeafMdSlice(v, al_wrap((i + 1n)), j, cons(al_vec_ref(v, i), acc));
   }
 }
 
@@ -443,7 +434,7 @@ function xaBeLeafMdRecord(cSym, insts, defs, textSz, isa, abi, text) {
         abi,
         al_vec_ref(dt, 1n),
         d,
-        xaBeLeafMdSlice(ends, 0n, xaBeLeafMdNpro(d), null),
+        xaAirW13bVecToList(ends, 0n, xaBeLeafMdNpro(d), null),
         (
           al_truthy(xaBeLeafDescFramedP(d))
             ? xaBeLeafMdEpis(code, ends, 0n, d, xaBeLeafSlowLbl(cSym), null)

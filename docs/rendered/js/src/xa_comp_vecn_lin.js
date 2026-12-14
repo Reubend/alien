@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 119 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 118 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -247,22 +247,13 @@ function xaVlinScan(pending, count, names, expr, signed) {
     const depth = tail(head(pending));
     const r = tail(pending);
     const nm = xaVecnLenSymName(node);
-    if ((pairp(node) && al_truthy(xaProperListP(node)))) {
-      return xaVlinScan(xaVlinPushNodes(tail(node), (depth + 1n), r), (count + 1n), names, expr, signed);
+    if ((pairp(node) && al_truthy(xaAsmProperListP(node)))) {
+      return xaVlinScan(xaAirOptKdAddRefAliases(tail(node), (depth + 1n), r), (count + 1n), names, expr, signed);
     } else if ((al_truthy(xaVecnIntLitP(node)) && (!al_truthy(signed)) && (node < 0n))) {
       return xaVlinNegativeError(node);
     } else {
       return xaVlinScan(r, (count + 1n), (al_truthy(nm) ? xaAvlPut(nm, true, names) : names), expr, signed);
     }
-  }
-}
-
-/** Adds the operands of one application to the bounded parser worklist. */
-function xaVlinPushNodes(xs, depth, acc) {
-  if ((xs === null)) {
-    return acc;
-  } else {
-    return xaVlinPushNodes(tail(xs), depth, cons(cons(head(xs), depth), acc));
   }
 }
 
@@ -275,7 +266,7 @@ function xaVlinParseWork(x, expr, signed) {
     return xaVlinBudgetError(expr);
   } else if (al_truthy(nm)) {
     return [0n, [cons(nm, 1n)]];
-  } else if ((pairp(x) && al_truthy(xaProperListP(x)))) {
+  } else if ((pairp(x) && al_truthy(xaAsmProperListP(x)))) {
     return xaVlinParseOp(x, expr, signed);
   } else {
     throw new Error(("Type error: " + (xaStdFormatSexp(x) + " is not a length operator; lengths use +, - and * by an integer literal")));
@@ -564,7 +555,7 @@ function xaVlinPtypeLin(pt) {
 
 /** Recognizes normalized unions, including nullable unions represented as a pair. */
 function xaVlinPtypeUnionP(pt) {
-  return al_or(xaAirLTyOrP(pt), () => xaAirLTyOptP(pt));
+  return al_or(xaAirLGkOrP(pt), () => xaAirLTyOptP(pt));
 }
 
 /** Collects normalized compound members from a type with runtime union dispatch. */
@@ -1307,9 +1298,9 @@ function xaVlinSvMarkNotcDefs(defs, acc) {
     return reverse(acc);
   } else {
     const d = head(defs);
-    const d12 = xaAirLCwFirstN(d, 12n, null);
+    const d12 = xaAirLSymcaseTake(d, 12n, null);
     const nd = xaAppendFast(
-      xaAirLCwFirstN(d12, 10n, null),
+      xaAirLSymcaseTake(d12, 10n, null),
       xaAirLCwAppendKst(xaAirLDefTail(d12, 10n), [[" ?notc", sym("notc"), true]])
     );
     return xaVlinSvMarkNotcDefs(tail(defs), cons(xaDwsDefKeep(d, nd), acc));

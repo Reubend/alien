@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 70 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 68 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -116,17 +116,9 @@ pub fn xa_be_leaf_sp_mask(x: Val) -> Val {
 
 /// Build `ssa-name -> air-type-string` map for AIR function fn (params, block params, and instruction dsts).
 pub fn xa_be_leaf_sp_val_tys(fn_: Val) -> Val {
-    let m0 = xa_be_leaf_sp_param_tys(xa_air_fn_params(fn_), HashMap::new());
+    let m0 = xa_be_leaf_iv_cfg_ptys(xa_air_fn_params(fn_), HashMap::new());
     let blks = xa_air_fn_blocks(fn_);
     xa_be_leaf_sp_blk_tys(blks, 0, xa_air_v_nblks(blks), m0)
-}
-
-pub fn xa_be_leaf_sp_param_tys(ps: Val, m: Val) -> Val {
-    if ps.is_none() {
-        m
-    } else {
-        xa_be_leaf_sp_param_tys(tail(ps), map_put(m, xa_air_v_param_name(head(ps)), xa_air_v_param_type(head(ps)).to_string()))
-    }
 }
 
 pub fn xa_be_leaf_sp_blk_tys(blks: Val, b: Val, nb: Val, m: Val) -> Val {
@@ -134,7 +126,7 @@ pub fn xa_be_leaf_sp_blk_tys(blks: Val, b: Val, nb: Val, m: Val) -> Val {
         m
     } else {
         let blk = xa_air_v_blk_at(blks, b);
-        let m1 = xa_be_leaf_sp_param_tys(xa_air_blk_params(blk), m);
+        let m1 = xa_be_leaf_iv_cfg_ptys(xa_air_blk_params(blk), m);
         let is = xa_air_blk_insts(blk);
         xa_be_leaf_sp_blk_tys(blks, al_wrap((b + 1)), nb, xa_be_leaf_sp_inst_tys(is, 0, xa_air_v_ninsts(is), m1))
     }
@@ -152,7 +144,7 @@ pub fn xa_be_leaf_sp_dst_tys(ds: Val, m: Val) -> Val {
     if ds.is_none() {
         m
     } else {
-        xa_be_leaf_sp_dst_tys(tail(ds), map_put(m, xa_air_v_dst_name(head(ds)), xa_air_v_dst_type(head(ds)).to_string()))
+        xa_be_leaf_sp_dst_tys(tail(ds), map_put(m, xa_air_v_dst_name(head(ds)), xa_air_v_param_type(head(ds)).to_string()))
     }
 }
 
@@ -200,23 +192,11 @@ pub fn xa_be_leaf_sp_ty_list(rs: Val, acc: Val) -> Val {
     }
 }
 
-pub fn xa_be_leaf_sp_dsts_match_rets_p(ds: Val, rs: Val) -> Val {
-    if (ds.is_none() && rs.is_none()) {
-        true
-    } else if (ds.is_none() || rs.is_none()) {
-        None
-    } else if (xa_air_v_dst_type(head(ds)).to_string() == head(rs).to_string()) {
-        xa_be_leaf_sp_dsts_match_rets_p(tail(ds), tail(rs))
-    } else {
-        None
-    }
-}
-
 pub fn xa_be_leaf_sp_dsts_params(ds: Val, acc: Val) -> Val {
     if ds.is_none() {
         reverse(acc)
     } else {
-        xa_be_leaf_sp_dsts_params(tail(ds), cons(vec![xa_air_v_dst_name(head(ds)), xa_air_v_dst_type(head(ds)), None], acc))
+        xa_be_leaf_sp_dsts_params(tail(ds), cons(vec![xa_air_v_dst_name(head(ds)), xa_air_v_param_type(head(ds)), None], acc))
     }
 }
 
@@ -262,7 +242,7 @@ pub fn xa_be_leaf_sp_call_callee(ins: Val, fm: Val, vt: Val, rc: Val, re: Val) -
     if (al_truthy(&(cfn)) &&
         pairp(ds) &&
         al_truthy(&(xa_be_leaf_sp_callee_ok_p(cfn, rc, re))) &&
-        al_truthy(&(xa_be_leaf_sp_dsts_match_rets_p(ds, xa_air_fn_rets(cfn)))) &&
+        al_truthy(&(xa_air_w13b_dsts_match_p(ds, xa_air_fn_rets(cfn)))) &&
         al_truthy(&(xa_be_leaf_sp_args_match_p(tail(as_), xa_air_fn_params(cfn), vt)))) {
         cn
     } else {
@@ -632,7 +612,7 @@ pub fn xa_be_leaf_sp_ren_dsts(ds: Val, pfx: Val, acc: Val) -> Val {
     if ds.is_none() {
         reverse(acc)
     } else {
-        xa_be_leaf_sp_ren_dsts(tail(ds), pfx, cons(vec![concat(pfx, xa_air_v_dst_name(head(ds))), xa_air_v_dst_type(head(ds))], acc))
+        xa_be_leaf_sp_ren_dsts(tail(ds), pfx, cons(vec![concat(pfx, xa_air_v_dst_name(head(ds))), xa_air_v_param_type(head(ds))], acc))
     }
 }
 
@@ -1135,7 +1115,7 @@ pub fn xa_be_leaf_sp_verify_blk_chain(cn: Val, cb: Val, ois: Val, otm: Val, bm: 
         if (rec.is_none() ||
             (!(al_truthy(&(xa_be_leaf_sp_insts_eq_p(xa_air_blk_insts(cb), pre))))) ||
             (!pairp(ds)) ||
-            (!(al_truthy(&(xa_be_leaf_sp_dsts_match_rets_p(ds, xa_air_fn_rets(nth(1, rec))))))) ||
+            (!(al_truthy(&(xa_air_w13b_dsts_match_p(ds, xa_air_fn_rets(nth(1, rec))))))) ||
             (!(xa_be_leaf_sp_callee_name(as_) == (xa_air_fn_name(nth(1, rec))).to_string())) ||
             (!(tail(as_) == nth(3, rec))) ||
             (nth(4, rec)).is_none()) {

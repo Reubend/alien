@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 238 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 237 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -2705,8 +2705,7 @@ pub fn xa_air_l_build_mv_cand_set(defs: Val, acc: Val) -> Val {
 }
 
 /// Last proper element of non-empty list `xs` without reversing.
-// local
-fn xa_air_l_last_car(xs: Val) -> Val {
+pub fn xa_air_l_last_car(xs: Val) -> Val {
     if pairp(tail(xs)) {
         xa_air_l_last_car(tail(xs))
     } else {
@@ -4279,15 +4278,6 @@ pub fn xa_air_l_guard_ok_blk(pfx: Val, bok0: Val, st: Val) -> Val {
     }
 }
 
-/// Mint a guard's failure block: the caller's next-member block for a union member, else a private trap block.
-pub fn xa_air_l_guard_fail_blk(pfx: Val, bfail: Val, st: Val) -> Val {
-    if bfail.is_none() {
-        xa_air_l_fresh_blk(pfx, st)
-    } else {
-        cons(bfail, st)
-    }
-}
-
 /// Close a guard emitted in trapping mode by raising `Type error` on the cold failure block and opening the
 /// success block; a union member (non-nil `bfail`) leaves both blocks to the chain that owns them.
 pub fn xa_air_l_finish_guard_blks(bok: Val, btr: Val, bfail: Val, st: Val) -> Val {
@@ -4307,7 +4297,7 @@ pub fn xa_air_l_finish_guard_blks(bok: Val, btr: Val, bfail: Val, st: Val) -> Va
 pub fn xa_air_l_emit_tup_retguard(v: Val, n: Val, bok0: Val, bfail: Val, st: Val) -> Val {
     let bl = xa_air_l_fresh_blk("tgl_", st);
     let okr = xa_air_l_guard_ok_blk("tgok_", bok0, tail(bl));
-    let trr = xa_air_l_guard_fail_blk("tgtr_", bfail, tail(okr));
+    let trr = xa_air_l_guard_ok_blk("tgtr_", bfail, tail(okr));
     let bok = head(okr);
     let btr = head(trr);
     if n.is_none() {
@@ -4333,7 +4323,7 @@ pub fn xa_air_l_emit_tup_retguard(v: Val, n: Val, bok0: Val, bfail: Val, st: Val
 pub fn xa_air_l_emit_tvec_retguard(v: Val, kind: Val, n: Val, bok0: Val, bfail: Val, st: Val) -> Val {
     let bl = xa_air_l_fresh_blk("tvl_", st);
     let okr = xa_air_l_guard_ok_blk("tvok_", bok0, tail(bl));
-    let trr = xa_air_l_guard_fail_blk("tvtr_", bfail, tail(okr));
+    let trr = xa_air_l_guard_ok_blk("tvtr_", bfail, tail(okr));
     let bok = head(okr);
     let btr = head(trr);
     let kr = xa_air_l_emit1("tvk", "b1", "h.is", vec![vec![sym("imm-kind"), kind], vec![sym("var"), v]], tail(trr));
@@ -4355,7 +4345,7 @@ pub fn xa_air_l_emit_adt_retguard(v: Val, base: Val, nvars: Val, bok0: Val, bfai
     let blo = xa_air_l_fresh_blk("aglo_", tail(bt));
     let bhi = xa_air_l_fresh_blk("aghi_", tail(blo));
     let okr = xa_air_l_guard_ok_blk("agok_", bok0, tail(bhi));
-    let trr = xa_air_l_guard_fail_blk("agtr_", bfail, tail(okr));
+    let trr = xa_air_l_guard_ok_blk("agtr_", bfail, tail(okr));
     let bok = head(okr);
     let btr = head(trr);
     let st1 = xa_air_l_emit_plain_vec_guard_br(v, head(bl), btr, tail(trr));
@@ -4393,7 +4383,7 @@ pub fn xa_air_l_emit_struct_retguard(v: Val, gk: Val, bok0: Val, bfail: Val, st:
     let bl = xa_air_l_fresh_blk("sgl_", st);
     let bt = xa_air_l_fresh_blk("sgt_", tail(bl));
     let okr = xa_air_l_guard_ok_blk("sgok_", bok0, tail(bt));
-    let trr = xa_air_l_guard_fail_blk("sgtr_", bfail, tail(okr));
+    let trr = xa_air_l_guard_ok_blk("sgtr_", bfail, tail(okr));
     let bok = head(okr);
     let btr = head(trr);
     let st1 = if al_truthy(&(is_boxed)) {
@@ -4477,7 +4467,7 @@ pub fn xa_air_l_gk_symlit_p(gk: Val) -> Val {
 /// is one member of a `(or ...)` union guard.
 pub fn xa_air_l_emit_symlit_retguard(v: Val, nm: Val, bok0: Val, bfail: Val, st: Val) -> Val {
     let okr = xa_air_l_guard_ok_blk("ylok_", bok0, st);
-    let trr = xa_air_l_guard_fail_blk("yltr_", bfail, tail(okr));
+    let trr = xa_air_l_guard_ok_blk("yltr_", bfail, tail(okr));
     let bok = head(okr);
     let btr = head(trr);
     let sr = xa_air_l_emit_sym(nm, tail(trr));
@@ -4504,7 +4494,7 @@ pub fn xa_air_l_gk_rec_p(gk: Val) -> Val {
 /// guard and name the chain's blocks inside a `(or ...)` / `(opt ...)` guard.
 pub fn xa_air_l_emit_rec_retguard(v: Val, pname: Val, bok0: Val, bfail: Val, st: Val) -> Val {
     let okr = xa_air_l_guard_ok_blk("rcok_", bok0, st);
-    let trr = xa_air_l_guard_fail_blk("rctr_", bfail, tail(okr));
+    let trr = xa_air_l_guard_ok_blk("rctr_", bfail, tail(okr));
     let bok = head(okr);
     let btr = head(trr);
     let cr = xa_air_l_emit1("rcc", "val", "call", vec![vec![sym("imm-sym"), pname], vec![sym("var"), v]], tail(trr));
@@ -4762,7 +4752,7 @@ pub fn xa_air_l_emit_pvec_retguard(v: Val, bok0: Val, bfail: Val, st: Val) -> Va
     let brv = xa_air_l_fresh_blk("pvrv_", tail(br));
     let brvl = xa_air_l_fresh_blk("pvrvl_", tail(brv));
     let okr = xa_air_l_guard_ok_blk("pvok_", bok0, tail(brvl));
-    let trr = xa_air_l_guard_fail_blk("pvtr_", bfail, tail(okr));
+    let trr = xa_air_l_guard_ok_blk("pvtr_", bfail, tail(okr));
     let bok = head(okr);
     let btr = head(trr);
     let st1 = xa_air_l_emit_plain_vec_guard_br(v, head(bl), btr, tail(trr));

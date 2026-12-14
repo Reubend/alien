@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 189 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 186 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -508,7 +508,7 @@ func xaBeX64DdbSeedBits(ks any, sb []int64, lo int64, hi int64) []int64 {
 	}
 }
 
-// xa-be-x64-ddb-unreferenced-p over the referenced set of xa-be-x64-ddb-index-bs (`sb` for `lo..hi`, else `refs`).
+// Check none of `candidates` occur in the referenced set of xa-be-x64-ddb-index-bs (`sb` for `lo..hi`, else `refs`).
 func xaBeX64DdbUnreferencedBsP(candidates any, refs any, sb any, lo any, hi any) any {
 	if (candidates == nil) {
 		return nil
@@ -519,18 +519,6 @@ func xaBeX64DdbUnreferencedBsP(candidates any, refs any, sb any, lo any, hi any)
 		return true
 	} else {
 		return xaBeX64DdbUnreferencedBsP(alTail(candidates), refs, sb, lo, hi)
-	}
-}
-
-// If every candidate is referenced, no local block can trigger dead-block reachability.
-// local
-func xaBeX64DdbUnreferencedP(candidates any, refs any) any {
-	if (candidates == nil) {
-		return nil
-	} else if (!(alHas(refs, alHead(candidates)))) {
-		return true
-	} else {
-		return xaBeX64DdbUnreferencedP(alTail(candidates), refs)
 	}
 }
 
@@ -738,7 +726,7 @@ func xaBeX64DropDeadBlks(ir any, ref0 any) any {
 		tr := func() any { if (alLen(tm) == 0) { return alCons(ir, nil) }; return xaBeX64DdbApplyTramps(ir, tm, nil, nil) }()
 		ir1 := alHead(tr)
 		if (!(alTruthy(alTail(tr)) ||
-			alTruthy(func() any { if alTruthy(bsP) { return xaBeX64DdbUnreferencedBsP(nth(2, idx), nth(0, idx), nth(4, idx), lo, hi) }; return xaBeX64DdbUnreferencedP(nth(2, idx), nth(0, idx)) }()))) {
+			alTruthy(func() any { if alTruthy(bsP) { return xaBeX64DdbUnreferencedBsP(nth(2, idx), nth(0, idx), nth(4, idx), lo, hi) }; return xaAirR2uHasExtP(nth(2, idx), nth(0, idx)) }()))) {
 			return ir1
 		} else {
 			sp := xaBeX64LvSplit(ir1, nil, nil, 0, nil, nil, nil, nil, nil, map[any]any{})
@@ -1878,7 +1866,7 @@ func xaBeX64LeaCse(xs any, ref any, lm any, acc any) any {
 				(!(b == 4)) &&
 				(!(b == 5)) &&
 				alTruthy(func() any {
-					h := xaBeX64PeepAlGet(d, lm)
+					h := xaAirRaAlistGetInt(d, lm)
 					return (pairp(h) && (alHead(h) == b) && alEqual(alTail(h), disp))
 				}())) {
 				return xaBeX64LeaCse(r1, ref, lm, acc)
@@ -2010,15 +1998,6 @@ func xaBeX64RotLastBack(xs any, h any, coldFirst any, i any, calls any, best any
 	}
 }
 
-// Split `xs` after `n` elements, returning `(cons reversed-prefix suffix)`.
-func xaBeX64RotSplit(xs any, n any, acc any) any {
-	if ((n <= 0) || (xs == nil)) {
-		return alCons(acc, xs)
-	} else {
-		return xaBeX64RotSplit(alTail(xs), alWrap((n - 1)), alCons(alHead(xs), acc))
-	}
-}
-
 // True when the last emitted instruction `(car acc)` can fall through into what follows it.
 func xaBeX64RotFallsP(acc any) any {
 	if (acc == nil) {
@@ -2077,7 +2056,7 @@ func xaBeX64RotateLoops(xs any, ref any, coldFirst any, acc any) any {
 			cc := nth(1, hdr)
 			eLbl := nth(2, hdr)
 			b1 := nth(3, hdr)
-			sp := xaBeX64RotSplit(nth(4, hdr), nth(0, lb), nil)
+			sp := xaAirLCwTake(nth(4, hdr), nth(0, lb), nil)
 			tail := alTail(alTail(sp))
 			acc1 := func() any { if alTruthy(xaBeX64RotFallsP(acc)) { return alCons([]any{7, h}, acc) }; return acc }()
 			acc2 := alCons([]any{0, b1}, alCons([]any{51}, acc1))
@@ -2832,7 +2811,7 @@ func xaBeX64FcsRewriteDup(xs any, dupM any, saveM any, acc any) any {
 		return reverse(acc)
 	} else if (!(xaBeX64FcsEpiTail(xs, saveM, 0) == nil)) {
 		et := xaBeX64FcsEpiTail(xs, saveM, 0)
-		return xaBeX64FcsRewriteDup(et, dupM, saveM, xaBeX64FcsPushUntil(xs, et, acc))
+		return xaBeX64FcsRewriteDup(et, dupM, saveM, xaGcdNewData(xs, et, acc))
 	} else {
 		sr := xaBeX64FcsSubstIns(alHead(xs), dupM)
 		if (alHead(sr) == nil) {
@@ -2840,16 +2819,6 @@ func xaBeX64FcsRewriteDup(xs any, dupM any, saveM any, acc any) any {
 		} else {
 			return xaBeX64FcsRewriteDup(alTail(xs), dupM, saveM, alCons(alTail(sr), acc))
 		}
-	}
-}
-
-// Push elements of `xs` onto `acc` until `eq` to `stop`.
-// local
-func xaBeX64FcsPushUntil(xs any, stop any, acc any) any {
-	if ((xs == nil) || alEq(xs, stop)) {
-		return acc
-	} else {
-		return xaBeX64FcsPushUntil(alTail(xs), stop, alCons(alHead(xs), acc))
 	}
 }
 
@@ -4311,7 +4280,6 @@ func xaBeX64LvLocalSlots(irList any, safeSlotMin any) any {
 }
 
 // True when `r` is one of the 8 SysV caller-saved scratch GPRs (`rax, rcx, rdx, rsi, rdi, r8, r9, r10`).
-// local
 func xaBeX64LvCallerGprP(r any) any {
 	return ((r == 0) || (r == 1) || (r == 2) || (r == 6) || (r == 7) || (r == 8) || (r == 9) || (r == 10))
 }

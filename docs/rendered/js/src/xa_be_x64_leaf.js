@@ -1887,7 +1887,7 @@ function xaBeX64WideInstBadP(ins, valtbl, vmap, locMap) {
   const opstr = al_str(xaAirInstOp(ins));
   const args = xaAirInstArgs(ins);
   const ds = xaAirInstDsts(ins);
-  const d0Ty = (pairp(ds) ? xaAirVDstType(head(ds)) : null);
+  const d0Ty = (pairp(ds) ? xaAirVParamType(head(ds)) : null);
   const hasTy = (pairp(args) && al_eq(xaAirVOpTag(head(args)), sym("imm-type")));
   const rem = (al_truthy(hasTy) ? tail(args) : args);
   if ((!((al_len(opstr) > 2n) && (al_at(opstr, 0n) === 118n) && (al_at(opstr, 1n) === 46n)))) {
@@ -2426,7 +2426,7 @@ function xaBeX64VsfCand(ins, valtbl) {
   if ((!((al_equal(op, "l.add") || al_equal(op, "l.sub")) &&
     pairp(dsts) &&
     (tail(dsts) === null) &&
-    al_equal(al_str(xaAirVDstType(head(dsts))), "i64") &&
+    al_equal(al_str(xaAirVParamType(head(dsts))), "i64") &&
     pairp(a) &&
     pairp(tail(a)) &&
     (tail(tail(a)) === null)))) {
@@ -3261,7 +3261,6 @@ function xaBeX64LowerIsa(ins, dsts, args, locMap, vmap, fr, dataMap, st) {
 }
 
 /** Concatenate a list of raw byte integers into a binary string for `(ascii ...)`. */
-// local
 function xaMdBytesLoop(bs, acc) {
   if ((bs === null)) {
     return bytesConcat(reverse(acc));
@@ -3299,7 +3298,6 @@ function xaMdLoadYmm256(acc, ymm, tmp, off, ws) {
 }
 
 /** Compute optional REX prefix (0 when unnecessary) for two register indices (reg, rm). */
-// local
 function xaMdRex(reg, rm) {
   const r = ((reg >= 8n) ? 4n : 0n);
   const b = ((rm >= 8n) ? 1n : 0n);
@@ -3311,7 +3309,6 @@ function xaMdRex(reg, rm) {
 }
 
 /** Compute register-to-register ModRM byte (`11 reg[2:0] rm[2:0]`). */
-// local
 function xaMdModrm(reg, rm) {
   return (192n + (al_mod(reg, 8n) * 8n) + al_mod(rm, 8n));
 }
@@ -3742,7 +3739,7 @@ function xaBeX64Sha1HwIr(lbl, lLp, lRet) {
 // local
 function xaBeX64FpxCold(ins, ds, ptr, raw, ret) {
   const op = xaAirInstOp(ins);
-  const ty = xaAirVDstType(head(ds));
+  const ty = xaAirVParamType(head(ds));
   const packed = xaAirVVecTypeP(ty);
   const nm = xaAirFpxSoftHelper(
     op,
@@ -3791,7 +3788,7 @@ function xaBeX64FpxSplit(ins, marker, fn, n, blk, rev, out, feature) {
   const qp = xaBeX64FpxFresh("w13qp_", tail(q), fn);
   const n1 = tail(qp);
   const ds = xaAirInstDsts(ins);
-  const ty = xaAirVDstType(head(ds));
+  const ty = xaAirVParamType(head(ds));
   const ha = [[head(hv), ty]];
   const ca = [[head(cv), ty]];
   const src = xaAirInstSrc(ins);
@@ -3882,7 +3879,7 @@ function xaBeX64FpxLanes(ins, fn, lane, ety, nb, p, n, rev, stores) {
 // local
 function xaBeX64FpxScalarize(ins, fn, n) {
   const ds = xaAirInstDsts(ins);
-  const ty = xaAirVDstType(head(ds));
+  const ty = xaAirVParamType(head(ds));
   const ety = al_str(nth(1n, ty));
   const p = xaBeX64FpxFresh("w13p_", n, fn);
   const v = [sym("var"), head(p)];
@@ -3960,7 +3957,7 @@ function xaBeX64FpxDefs(bs, b, i, defs, mask) {
 /** Is this SSA operand the result of the canonical AVX2/FMA flag read? */
 // local
 function xaBeX64FpxAvxReadP(a, defs) {
-  const v = xaBeX64FpxVar(a);
+  const v = xaAirPwfVar(a);
   if ((v === null)) {
     return null;
   } else {
@@ -3984,7 +3981,7 @@ function xaBeX64FpxAvxReadP(a, defs) {
 // local
 function xaBeX64FpxGuardEdge(tm, defs) {
   const a = xaAirTermArgs(tm);
-  const v = xaBeX64FpxVar(head(a));
+  const v = xaAirPwfVar(head(a));
   if (((v === null) || (!(al_equal(xaAirTermOp(tm), "br"))))) {
     return null;
   } else {
@@ -4094,7 +4091,7 @@ function xaBeX64FpxAvx2SeedP(ins) {
                     const ds = xaAirInstDsts(ins);
                     const as = xaAirInstArgs(ins);
                     return (
-                      (pairp(ds) && al_bool((xaBeX64FpxVecBytes(xaAirVDstType(head(ds))) === 32n))) ||
+                      (pairp(ds) && al_bool((xaBeX64FpxVecBytes(xaAirVParamType(head(ds))) === 32n))) ||
                       (
                         pairp(as) &&
                         (
@@ -4541,7 +4538,7 @@ function xaBeX64LowerFmaOp(ins, opstr, ctx, st) {
   return xaBeX64EmitHwFmaEx(
     null,
     al_equal(opstr, "l.fmsub"),
-    al_str(xaAirVDstType(d0)),
+    al_str(xaAirVParamType(d0)),
     d0Xloc,
     head(args),
     nth(1n, args),

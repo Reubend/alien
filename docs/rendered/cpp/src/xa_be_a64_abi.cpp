@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 190 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 180 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -496,7 +496,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xa_be_a64_csp_count_eq_insts(auto insts, auto i, auto n, auto ins, auto k);
 [[nodiscard]] AlVal xa_be_a64_cold_csp_ok_p(auto air_fn);
 [[nodiscard]] AlVal xa_be_a64_mir_cold_call(auto op, auto mi);
-[[nodiscard]] AlVal xa_be_a64_csp_site_saves(auto sites, auto ins);
 [[nodiscard]] AlVal xa_be_a64_csp_call_sites(auto air_fn, auto ra_res);
 [[nodiscard]] AlVal xa_be_a64_csp_ev_xb_drop_acc(auto r, auto xb, auto acc);
 [[nodiscard]] AlVal xa_be_a64_csp_ev_scrub_end(auto v, auto k, auto n);
@@ -1678,51 +1677,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Check whether a block contains any `call.ext.raw` instruction.
-[[nodiscard]] AlVal xa_be_a64_blk_has_raw_ext_p(auto insts, auto i, auto n) {
-  if (i >= n) {
-    return nullptr;
-  } else if (al_equal(al_str(xa_air_inst_op(xa_air_v_inst_at(insts, i))), "call.ext.raw")) {
-    return true;
-  } else {
-    return xa_be_a64_blk_has_raw_ext_p(insts, al_fx_add(i, int64_t{1}), n);
-  }
-}
-
-/// Check whether any block in `blks` contains `call.ext.raw`.
-[[nodiscard]] AlVal xa_be_a64_blks_have_raw_ext_p(auto blks, auto i, auto n) {
-  if (i >= n) {
-    return nullptr;
-  } else {
-    const auto insts = xa_air_blk_insts(xa_air_v_blk_at(blks, i));
-    if (al_truthy(xa_be_a64_blk_has_raw_ext_p(insts, int64_t{0}, xa_air_v_ninsts(insts)))) {
-      return true;
-    } else {
-      return xa_be_a64_blks_have_raw_ext_p(blks, al_fx_add(i, int64_t{1}), n);
-    }
-  }
-}
-
-/// Return true when `air-fn` runs without an Alien TC (`no-tc` attr or `noguard` + `call.ext.raw`),
-/// so `ret` must never touch `[x28 + 224]`.
-[[nodiscard]] AlVal xa_be_a64_fn_no_tc_p(auto air_fn) {
-  const auto fattrs = xa_air_fn_attrs(air_fn);
-  return al_or(
-    xa_air_v_has_attr_p(fattrs, "no-tc"),
-    [&]() -> AlVal {
-      return al_and(
-        xa_air_v_has_attr_p(fattrs, "noguard"),
-        [&]() -> AlVal {
-          return [&]() -> AlVal {
-            const auto blks = xa_air_fn_blocks(air_fn);
-            return xa_be_a64_blks_have_raw_ext_p(blks, int64_t{0}, xa_air_v_nblks(blks));
-          }();
-        }
-      );
-    }
-  );
-}
-
 /// Compute GC-rooted staging slots required by `tailcall.clo`, variadic `tailcall.rt`, or user `trap`.
 [[nodiscard]] AlVal xa_be_a64_term_stage_need(auto term) {
   if (al_is_null(term)) {
@@ -1832,20 +1786,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     } else {
       return xa_be_a64_fn_uses_tmp_p(blks, al_fx_add(i, int64_t{1}), n, valtbl, nojt);
     }
-  }
-}
-
-/// Build a lookup set of vreg ids with valid live-interval starts (filtering unused params/defs).
-[[nodiscard]] AlVal xa_be_a64_live_vids_map(auto ivs, auto m) {
-  if (al_is_null(ivs)) {
-    return m;
-  } else {
-    const auto iv = al_head(ivs);
-    const auto s = xa_air_ra_iv_start(iv);
-    return xa_be_a64_live_vids_map(
-      al_tail(ivs),
-      al_if((s >= int64_t{0}), [&]() { return al_put(m, xa_air_ra_iv_vid(iv), true); }, [&]() { return m; })
-    );
   }
 }
 
@@ -2050,7 +1990,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   const auto max_stage = al_nth(int64_t{0}, fscan1);
   const auto has_call = al_nth(int64_t{1}, fscan1);
   const auto has_simd = xa_be_a64_vregs_has_simd_p(vregs, int64_t{0}, nv);
-  const auto live_m = xa_be_a64_live_vids_map(xa_air_ra_ivinfo_ivs(xa_air_ra_res_ivinfo(ra_res)), AlMap{});
+  const auto live_m = xa_be_x64_live_vids_map(xa_air_ra_ivinfo_ivs(xa_air_ra_res_ivinfo(ra_res)), AlMap{});
   const auto saved_roots = xa_be_a64_extract_root_regs(xa_air_ra_res_saved_roots(ra_res), nullptr);
   const auto saved_rawsave = xa_air_ra_res_saved_rawsave(ra_res);
   const auto saved_fpsave = xa_air_ra_res_saved_fpsave(ra_res);
@@ -2340,15 +2280,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 /// Emit a logical bitmask operation (immediate or materialized via `tmp`) onto codegen state.
 [[nodiscard]] AlVal xa_be_a64_emit_bitm(auto bm_op, auto rr_op, auto rd, auto rn, auto val, auto tmp, auto st) {
   return al_cons(xa_be_a64_emit_bitm_op_onto(bm_op, rr_op, rd, rn, val, tmp, al_head(st)), al_tail(st));
-}
-
-/// Extract the GPR number (0..30) from a resolved operand, or -1 if memory/FPR.
-[[nodiscard]] AlVal xa_be_a64_op_gpr_id(auto xloc) {
-  if (al_is_pair(xloc) && al_eq(al_head(xloc), al_sym("gpr"))) {
-    return al_tail(xloc);
-  } else {
-    return int64_t{-1};
-  }
 }
 
 /// Extract the FPR/SIMD register number (0..31) from a resolved operand, or -1 if memory/GPR.
@@ -2719,18 +2650,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Emit a sequence of 64-bit integer words into the module data section.
-[[nodiscard]] AlVal xa_be_a64_emit_i64_list_data(auto xs, auto cm) {
-  if (al_is_null(xs)) {
-    return cm;
-  } else {
-    return xa_be_a64_emit_i64_list_data(
-      al_tail(xs),
-      xa_cmod_emit_data(al_list(int64_t{46}, al_head(xs)), cm)
-    );
-  }
-}
-
 /// Pack pairs of 32-bit integers little-endian into 64-bit words in the module data section.
 [[nodiscard]] AlVal xa_be_a64_emit_i32_list_data(auto xs, auto cm) {
   if (al_is_null(xs)) {
@@ -2785,7 +2704,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       return xa_be_a64_emit(al_list(al_sym("adr-lbl-add"), reg, lbl, int64_t{2}), st1);
     }
   } else if (al_eq(tag, al_sym("imm-f"))) {
-    const auto spbits = xa_be_a64_float_special_bits(a1);
+    const auto spbits = xa_be_x64_float_special_bits(a1);
     if (!al_is_null(spbits)) {
       if (al_truthy(box_int_p)) {
         return xa_be_a64_emit_static_f64_box(spbits, reg, st);
@@ -2900,7 +2819,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         return xa_be_a64_emit(al_list(al_sym("adr-ldr-x"), reg, lbl), st1);
       } else if (al_equal(kind, "f64")) {
         const auto s = al_if(al_is_f64(payload), [&]() { return al_str(payload); }, [&]() { return al_str(payload); });
-        if (al_truthy(box_int_p) && al_is_f64(payload) && al_is_null(xa_be_a64_float_special_bits(s))) {
+        if (al_truthy(box_int_p) && al_is_f64(payload) && al_is_null(xa_be_x64_float_special_bits(s))) {
           const auto pair = xa_be_a64_data_quote(kind, a1, payload, al_nth(int64_t{2}, st));
           const auto lbl = xa_obj_sym("xq_", al_head(pair), al_tail(pair));
           const auto st1 = al_list(al_nth(int64_t{0}, st), al_nth(int64_t{1}, st), al_tail(pair));
@@ -2947,7 +2866,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           } else if (al_equal(kind, "i32-vec")) {
             return xa_be_a64_emit_i32_list_data(xs, cm1);
           } else {
-            return xa_be_a64_emit_i64_list_data(xs, cm1);
+            return xa_be_x64_emit_i64_list_data(xs, cm1);
           }
         }();
         [[maybe_unused]] const auto _x_th_2 = al_list(al_nth(int64_t{0}, st1), al_nth(int64_t{1}, st1), _x_th_1);
@@ -3110,34 +3029,10 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   );
 }
 
-/// Fast-path operand use builder for integer/val-only functions (no FP/SIMD vregs, skips `vrep-m` lookups).
-// local
-[[nodiscard]] AlVal xa_be_a64_mir_add_uses_nofixed_int(auto raw_args, auto vmap, auto acc) {
-  if (al_is_null(raw_args)) {
-    return al_reverse(acc);
-  } else {
-    const auto a = al_head(raw_args);
-    if (!(al_eq(xa_air_v_op_tag(a), al_sym("var")))) {
-      return xa_be_a64_mir_add_uses_nofixed_int(al_tail(raw_args), vmap, acc);
-    } else {
-      const auto vid = xa_air_ra_vmap_get(vmap, xa_air_v_op_arg1(a));
-      if (al_is_null(vid)) {
-        return xa_be_a64_mir_add_uses_nofixed_int(al_tail(raw_args), vmap, acc);
-      } else {
-        return xa_be_a64_mir_add_uses_nofixed_int(
-          al_tail(raw_args),
-          vmap,
-          al_cons(xa_air_ra_mk_use(vid, al_sym("any")), acc)
-        );
-      }
-    }
-  }
-}
-
 /// Fast path translating AIR operand uses with no fixed-register constraints into `'any`/`'fp` MIR use descriptors.
 [[nodiscard]] AlVal xa_be_a64_mir_add_uses_nofixed(auto raw_args, auto vmap, auto vrep_m, auto acc) {
   if (al_is_null(vrep_m)) {
-    return xa_be_a64_mir_add_uses_nofixed_int(raw_args, vmap, acc);
+    return xa_be_x64_mir_add_uses_nofixed_int(raw_args, vmap, acc);
   } else if (al_is_null(raw_args)) {
     return al_reverse(acc);
   } else {
@@ -3944,17 +3839,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Fast pre-check for any `handler` block so catch-reachability worklist is skipped in non-catching functions.
-[[nodiscard]] AlVal xa_be_a64_any_handler_blk_p(auto blocks, auto i, auto n) {
-  if (i >= n) {
-    return nullptr;
-  } else if (al_truthy(xa_air_v_has_attr_p(xa_air_blk_attrs(xa_air_v_blk_at(blocks, i)), "handler"))) {
-    return true;
-  } else {
-    return xa_be_a64_any_handler_blk_p(blocks, al_fx_add(i, int64_t{1}), n);
-  }
-}
-
 /// Read vreg use count from either a dense `(vmap . i64-vec)` pair or a legacy HAMT map (nil when 0/absent).
 [[nodiscard]] AlVal xa_be_a64_use_cnt_get(auto use_cnt, auto vname) {
   if (al_is_map(use_cnt)) {
@@ -4572,7 +4456,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   const auto bpvids = xa_air_ra_bridge_blk_param_vids_loop(blocks, int64_t{0}, nblks, vmap, nullptr);
   const auto abn_edges_m = [&]() -> AlVal {
     if ((nblks == int64_t{0}) ||
-      (!(al_truthy(xa_be_a64_any_handler_blk_p(blocks, int64_t{0}, nblks))))) {
+      (!(al_truthy(xa_air_ra_blocks_have_handler_p(blocks, int64_t{0}, nblks))))) {
       return AlMap{};
     } else {
       return xa_air_ra_bridge_catch_wl(
@@ -4643,7 +4527,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   const auto bpvids = xa_air_ra_bridge_blk_param_vids_loop(blocks, int64_t{0}, nblks, vmap, nullptr);
   const auto abn_edges_m = [&]() -> AlVal {
     if ((nblks == int64_t{0}) ||
-      (!(al_truthy(xa_be_a64_any_handler_blk_p(blocks, int64_t{0}, nblks))))) {
+      (!(al_truthy(xa_air_ra_blocks_have_handler_p(blocks, int64_t{0}, nblks))))) {
       return AlMap{};
     } else {
       return xa_air_ra_bridge_catch_wl(
@@ -4695,7 +4579,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 /// 256, bound to its RA save plan by xa-be-a64-csp-call-sites) is wrapped inline on the main stream: saves before the
 /// argument staging, then the ordinary call and result capture, then reloads and the GC save-slot nil scrub.
 [[nodiscard]] AlVal xa_be_a64_lower_inst_op_c(auto ins, auto ctx, auto st, auto opstr, auto args, auto dsts, auto valtbl) {
-  const auto saves = xa_be_a64_csp_site_saves(xa_be_a64_fr_csp_call_sites(al_at_c<4>(ctx)), ins);
+  const auto saves = xa_obj_wasm_spec_get(xa_be_a64_fr_csp_call_sites(al_at_c<4>(ctx)), ins);
   if (al_is_null(saves)) {
     return xa_be_a64_lower_call_core(ins, ctx, st, opstr, args, dsts, valtbl);
   } else {
@@ -4955,17 +4839,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Save entries bound to the AIR call object `ins` in the frame's cold-safepoint call sites, or nil.
-[[nodiscard]] AlVal xa_be_a64_csp_site_saves(auto sites, auto ins) {
-  if (al_is_null(sites)) {
-    return nullptr;
-  } else if (al_eq(al_head(al_head(sites)), ins)) {
-    return al_tail(al_head(sites));
-  } else {
-    return xa_be_a64_csp_site_saves(al_tail(sites), ins);
-  }
-}
-
 /// Walk insts[i, n) of one block starting at linear position `bstart`: `(sites . bound)` with each call whose position
 /// `bstart + 2*(i+1)` holds a plan entry in `pm` consed onto `sites`, and every bound position (call or `l.alloc`)
 /// counted in `bound`.
@@ -5046,7 +4919,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   if (al_is_null(plan)) {
     return nullptr;
   } else {
-    const auto pm = xa_be_a64_save_plan_map(plan, AlMap{});
+    const auto pm = xa_be_leaf_ut_al_map(plan, AlMap{});
     const auto blocks = xa_air_fn_blocks(air_fn);
     const auto r = xa_be_a64_csp_sites_blks(
       blocks,
@@ -5269,22 +5142,11 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Association pair of key `k` in alist `xs`, or nil.
-[[nodiscard]] AlVal xa_be_a64_csp_ev_assq(auto k, auto xs) {
-  if (al_is_null(xs)) {
-    return nullptr;
-  } else if (al_equal(al_head(al_head(xs)), k)) {
-    return al_head(xs);
-  } else {
-    return xa_be_a64_csp_ev_assq(k, al_tail(xs));
-  }
-}
-
 /// `(lo . hi)` x29-relative span of store `ins` under the x29-derived address registers `xb`, or nil.
 [[nodiscard]] AlVal xa_be_a64_csp_ev_fspan(auto ins, auto xb) {
   const auto sp = xa_be_a64_csp_ev_st_span(ins);
   const auto base = al_if(al_is_pair(sp), [&]() { return al_head(sp); }, [&]() { return int64_t{-1}; });
-  const auto hit = xa_be_a64_csp_ev_assq(base, xb);
+  const auto hit = xa_air_h2l_trap_find(base, xb);
   const auto adj = [&]() -> AlVal {
     if (al_equal(base, int64_t{29})) {
       return int64_t{0};
@@ -5330,7 +5192,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     } else if (al_nth(int64_t{2}, ins) == int64_t{29}) {
       return int64_t{0};
     } else {
-      const auto h = xa_be_a64_csp_ev_assq(al_nth(int64_t{2}, ins), xb);
+      const auto h = xa_air_h2l_trap_find(al_nth(int64_t{2}, ins), xb);
       if (al_is_pair(h)) {
         return al_tail(h);
       } else {
@@ -5780,7 +5642,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       if (al_nth(int64_t{2}, ins) == int64_t{29}) {
         return int64_t{0};
       } else {
-        const auto h = xa_be_a64_csp_ev_assq(al_nth(int64_t{2}, ins), xb);
+        const auto h = xa_air_h2l_trap_find(al_nth(int64_t{2}, ins), xb);
         if (al_is_pair(h)) {
           return al_tail(h);
         } else {
@@ -5815,7 +5677,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     (al_eq(op, al_sym("sub-i")) || al_eq(op, al_sym("sub-i12")))) {
     return al_cons(al_cons(d, al_fx_sub(b, k)), xa_be_a64_csp_ev_xb_drop(d, xb));
   } else if (al_is_int(d) &&
-    al_is_pair(xa_be_a64_csp_ev_assq(d, xb)) &&
+    al_is_pair(xa_air_h2l_trap_find(d, xb)) &&
     (!al_is_pair(xa_be_a64_csp_ev_st_span(ins)))) {
     return xa_be_a64_csp_ev_xb_drop(d, xb);
   } else {
@@ -5839,7 +5701,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         if (al_equal(al_head(ss), int64_t{29})) {
           return int64_t{0};
         } else {
-          const auto h = xa_be_a64_csp_ev_assq(al_head(ss), xb);
+          const auto h = xa_air_h2l_trap_find(al_head(ss), xb);
           if (al_is_pair(h)) {
             return al_tail(h);
           } else {
@@ -5856,7 +5718,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         if (al_equal(al_head(ls), int64_t{29})) {
           return int64_t{0};
         } else {
-          const auto h = xa_be_a64_csp_ev_assq(al_head(ls), xb);
+          const auto h = xa_air_h2l_trap_find(al_head(ls), xb);
           if (al_is_pair(h)) {
             return al_tail(h);
           } else {

@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 65 fns, 0 structs | 38 effectful]
+// [Alien pure view (js) | 66 fns, 0 structs | 38 effectful]
 // effects: sys-exec=23
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -2672,6 +2672,77 @@ function xalStXao7HostileDecode() {
     ]
   );
   const csyms = xalCoffExtSymsLoop(cobj, 20n, 2n, 56n, 72n, 0n, null);
+  const badXao7Oob = bytesConcat(
+    [
+      "XAO7",
+      xalZeros(4n),
+      bytesU32(1n),
+      xalZeros(44n),
+      bytesU32(16n),
+      xalZeros(28n),
+      bytesU32(4294967295n)
+    ]
+  );
+  const badXao8Oob = bytesConcat(
+    [
+      "XAO8",
+      xalZeros(4n),
+      bytesU32(1n),
+      xalZeros(44n),
+      bytesU32(16n),
+      xalZeros(36n),
+      bytesU32(4294967295n)
+    ]
+  );
+  const x7Err = (() => {
+    const [_o, e] = xalDecodeXao2Safe(badXao7Oob);
+    return e;
+  })();
+  const x8Err = (() => {
+    const [_o, e] = xalDecodeXao2Safe(badXao8Oob);
+    return e;
+  })();
+  const mbRec = bytesConcat([bytesU32(1n), bytesByte(15n), bytesByte(1n), xalBytesOf([0n, 0n]), xalZeros(8n)]);
+  const mbNlists = xalRepeatChunk(mbRec, 512n, null);
+  const mbStr = (bytesByte(0n) + xalRepeatChunk("AAAAAAAA", 256n, null));
+  const mbLc = bytesConcat(
+    [
+      bytesU32(2n),
+      bytesU32(24n),
+      bytesU32(56n),
+      bytesU32(512n),
+      bytesU32(al_wrap((56n + al_len(mbNlists)))),
+      bytesU32(al_len(mbStr))
+    ]
+  );
+  const mbSyms = xalMachoExtSyms(bytesConcat([mh, mbLc, mbNlists, mbStr]));
+  const cbRec = bytesConcat([bytesU32(0n), bytesU32(4n), bytesU32(0n), xalBytesOf([1n, 0n, 0n, 0n, 2n, 0n])]);
+  const cbSymsBin = xalRepeatChunk(cbRec, 512n, null);
+  const cbStr = (bytesU32(2052n) + xalRepeatChunk("BBBBBBBB", 256n, null));
+  const cbObj = bytesConcat(
+    [
+      xalBytesOf([100n, 134n, 1n, 0n]),
+      xalZeros(4n),
+      bytesU32(20n),
+      bytesU32(512n),
+      xalZeros(4n),
+      cbSymsBin,
+      cbStr
+    ]
+  );
+  const cbSyms = xalCoffExtSymsLoop(cbObj, 20n, 512n, al_wrap((20n + al_len(cbSymsBin))), al_len(cbObj), 0n, null);
+  const moNlists = xalStMakeMachoOverlapNlists(1n, 257n, null);
+  const moLc = bytesConcat(
+    [
+      bytesU32(2n),
+      bytesU32(24n),
+      bytesU32(56n),
+      bytesU32(256n),
+      bytesU32(al_wrap((56n + al_len(moNlists)))),
+      bytesU32(al_len(mbStr))
+    ]
+  );
+  const moSyms = xalMachoExtSyms(bytesConcat([mh, moLc, moNlists, mbStr]));
   if (((() => {
     const [_o, e] = xalDecodeXao2Safe(badExpTrunc);
     return e;
@@ -2702,6 +2773,16 @@ function xalStXao7HostileDecode() {
     return e;
   })() === null)) {
     return "Hostile OOB XAO7 crel patch site accepted";
+  } else if ((!(stringp(x7Err) && (stringFind(x7Err, "payload length mismatch", 0n) >= 0n)))) {
+    return ("Hostile XAO7 OOB rel_syms gave wrong error: " + al_str(x7Err));
+  } else if ((!(stringp(x8Err) && (stringFind(x8Err, "payload length mismatch", 0n) >= 0n)))) {
+    return ("Hostile XAO8 OOB rel_syms gave wrong error: " + al_str(x8Err));
+  } else if ((!((xalListLen(mbSyms) === 1n) && (al_len(head(mbSyms)) === 2048n)))) {
+    return "Mach-O duplicate strx symtab bomb did not deduplicate to 1 symbol";
+  } else if ((!((xalListLen(cbSyms) === 1n) && (al_len(head(cbSyms)) === 2048n)))) {
+    return "COFF duplicate strtab-offset symtab bomb did not deduplicate to 1 symbol";
+  } else if ((xalListLen(moSyms) > 48n)) {
+    return "Mach-O overlapping-suffix symtab bomb exceeded O(N) byte cap";
   } else if ((!(xalListLen(msyms) === 512n))) {
     return "Mach-O ext sym sort/dedup count mismatch";
   } else if ((!(al_equal(head(msyms), "_s1")))) {
@@ -2710,6 +2791,18 @@ function xalStXao7HostileDecode() {
     return "COFF ext-syms failed strtab boundary/header-offset check";
   } else {
     return null;
+  }
+}
+
+/** Build Mach-O nlist_64 records with distinct strx offsets k..lim-1 for overlapping-suffix OOM-cap testing. */
+// local
+/** @param {bigint} k @param {bigint} lim @param {XalStrlist} acc @returns {string} */
+function xalStMakeMachoOverlapNlists(k, lim, acc) {
+  if ((k >= lim)) {
+    return bytesConcat(reverse(acc));
+  } else {
+    const rec = bytesConcat([bytesU32(k), bytesByte(15n), bytesByte(1n), xalBytesOf([0n, 0n]), xalZeros(8n)]);
+    return xalStMakeMachoOverlapNlists(al_wrap((k + 1n)), lim, cons(rec, acc));
   }
 }
 

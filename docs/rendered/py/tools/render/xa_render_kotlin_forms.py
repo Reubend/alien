@@ -190,62 +190,95 @@ def xar_kt_emit_mvlet(vars, prod, body, lvl: int, env, stbl):
         lhs = (head(nms) if (tail(nms) is None) else ("(" + string_join(nms, ", ") + ")"))
         return (env2, (pad + kw + lhs + " = " + rhs + "\n"))
 
+# Tail-recursively render arbitrarily deep nested Kotlin `if`/`when` statements in O(1) stack and O(N) time.
+# local
+def xar_kt_ifcond_loop(work, mode: str, env, stbl, acc) -> str:
+    if (work is None):
+        return bytes_concat(reverse(acc))
+    else:
+        fr = head(work)
+        rem = tail(work)
+        tag = al_at(fr, 0)
+        if al_eq(tag, sym("raw")):
+            return xar_kt_ifcond_loop(rem, mode, env, stbl, cons(al_at(fr, 1), acc))
+        elif al_eq(tag, sym("stmts")):
+            return xar_kt_ifcond_loop(rem, mode, env, stbl, cons(xar_kt_render_stmts(al_at(fr, 1), mode, al_at(fr, 2), env, stbl, None), acc))
+        elif al_eq(tag, sym("stmt")):
+            e = al_at(fr, 1)
+            lvl = al_at(fr, 2)
+            ip = xar_if_parts(e)
+            if (not (ip is None)):
+                return xar_kt_ifcond_loop(cons([sym("if-chain"), al_at(ip, 0), al_at(ip, 1), al_at(ip, 2), lvl, True], rem), mode, env, stbl, acc)
+            elif (pairp(e) and symbolp(head(e)) and al_eq(head(e), sym("cond"))):
+                pad = xar_kt_indent(lvl)
+                return xar_kt_ifcond_loop(cons([sym("cond-br"), tail(e), al_wrap((lvl + 1)), None], cons([sym("raw"), (pad + "}\n")], rem)), mode, env, stbl, cons((pad + "when {\n"), acc))
+            else:
+                return xar_kt_ifcond_loop(rem, mode, env, stbl, cons(xar_kt_render_stmts([e], mode, lvl, env, stbl, None), acc))
+        elif al_eq(tag, sym("if-chain")):
+            tst = al_at(fr, 1)
+            thn = al_at(fr, 2)
+            els = al_at(fr, 3)
+            lvl = al_at(fr, 4)
+            is_first = al_at(fr, 5)
+            pad = xar_kt_indent(lvl)
+            cstr = xar_indent_cont(xar_kt_strip_outer_parens(xar_kt_render_cond(tst, env, stbl)), pad)
+            hdr = (pad + ("if (" if al_truthy(is_first) else "} else if (") + cstr + ") {\n")
+            eip = xar_if_parts(els)
+            after = (cons([sym("if-chain"), al_at(eip, 0), al_at(eip, 1), al_at(eip, 2), lvl, None], rem) if (not (eip is None)) else (cons([sym("raw"), (pad + "}\n")], rem) if ((els is None) and al_equal(mode, "void")) else cons(
+                [sym("raw"), (pad + "} else {\n")],
+                cons([sym("stmt"), els, al_wrap((lvl + 1))], cons([sym("raw"), (pad + "}\n")], rem))
+            )))
+            return xar_kt_ifcond_loop(cons([sym("stmt"), thn, al_wrap((lvl + 1))], after), mode, env, stbl, cons(hdr, acc))
+        else:
+            clauses = al_at(fr, 1)
+            lvl = al_at(fr, 2)
+            has_def = al_at(fr, 3)
+            if (not pairp(clauses)):
+                acc2 = (
+                    acc
+                    if (al_truthy(has_def) or al_equal(mode, "void"))
+                    else (
+                        lambda pad:
+                            cons((pad + "else -> {\n" + xar_kt_emit_pass(mode, al_wrap((lvl + 1))) + pad + "}\n"), acc)
+                    )(xar_kt_indent(lvl))
+                )
+                return xar_kt_ifcond_loop(rem, mode, env, stbl, acc2)
+            else:
+                cl = head(clauses)
+                crem = tail(clauses)
+                if (not pairp(cl)):
+                    return xar_kt_ifcond_loop(cons([sym("cond-br"), crem, lvl, has_def], rem), mode, env, stbl, acc)
+                else:
+                    tst = head(cl)
+                    body = ([tst] if (tail(cl) is None) else tail(cl))
+                    is_else = (
+                        (al_eq(tst, True) and al_bool((xar_env_rmap(env).get("t") is None))) or
+                        (pairp(tst) and (al_eq(head(tst), sym("quote")) and al_eq(head(tail(tst)), True)))
+                    )
+                    pad = xar_kt_indent(lvl)
+                    lhs = ("else" if al_truthy(is_else) else xar_indent_cont(xar_kt_render_cond(tst, env, stbl), pad))
+                    next_br = [
+                        sym("cond-br"),
+                        (None if al_truthy(is_else) else crem),
+                        lvl,
+                        (has_def if al_truthy(has_def) else is_else)
+                    ]
+                    return xar_kt_ifcond_loop(xar_ifcond_push_body(
+                        body,
+                        al_wrap((lvl + 1)),
+                        cons([sym("raw"), (pad + "}\n")], cons(next_br, rem))
+                    ), mode, env, stbl, cons((pad + lhs + " -> {\n"), acc))
+
 # Render nested `(if ...)` trees as flat Kotlin `if (...) { ... } else if (...) { ... } else { ... }` chains.
 # local
 def xar_kt_render_if_chain(tst, thn, els, mode: str, lvl: int, env, stbl, is_first: bool, acc) -> str:
-    pad = xar_kt_indent(lvl)
-    cstr = xar_indent_cont(xar_kt_strip_outer_parens(xar_kt_render_cond(tst, env, stbl)), pad)
-    hdr = (pad + ("if (" if al_truthy(is_first) else "} else if (") + cstr + ") {\n")
-    thn_s = xar_kt_render_stmts([thn], mode, al_wrap((lvl + 1)), env, stbl, None)
-    acc1 = cons(thn_s, cons(hdr, acc))
-    if (pairp(els) and
-        symbolp(head(els)) and
-        al_eq(head(els), sym("if")) and
-        (xar_proper_list_len(tail(els)) >= 2)):
-        ea = tail(els)
-        et = head(ea)
-        eth = head(tail(ea))
-        eel = (head(tail(tail(ea))) if pairp(tail(tail(ea))) else None)
-        return xar_kt_render_if_chain(et, eth, eel, mode, lvl, env, stbl, None, acc1)
-    elif ((els is None) and al_equal(mode, "void")):
-        return bytes_concat(reverse(cons((pad + "}\n"), acc1)))
-    else:
-        els_s = xar_kt_render_stmts([els], mode, al_wrap((lvl + 1)), env, stbl, None)
-        return bytes_concat(reverse(cons((pad + "}\n"), cons(els_s, cons((pad + "} else {\n"), acc1)))))
+    return xar_kt_ifcond_loop([[sym("if-chain"), tst, thn, els, lvl, is_first]], mode, env, stbl, acc)
 
-# Emit Kotlin `when { ... }` branches for `(cond ...)` clauses.
-# local
-def xar_kt_render_cond_branches(clauses, mode: str, lvl: int, env, stbl, has_def: bool, acc) -> str:
-    if (not pairp(clauses)):
-        pad = xar_kt_indent(lvl)
-        acc2 = (
-            acc
-            if (al_truthy(has_def) or al_equal(mode, "void"))
-            else cons((pad + "else -> {\n" + xar_kt_emit_pass(mode, al_wrap((lvl + 1))) + pad + "}\n"), acc)
-        )
-        return bytes_concat(reverse(acc2))
-    else:
-        cl = head(clauses)
-        rem = tail(clauses)
-        if (not pairp(cl)):
-            return xar_kt_render_cond_branches(rem, mode, lvl, env, stbl, has_def, acc)
-        else:
-            tst = head(cl)
-            body = ([tst] if (tail(cl) is None) else tail(cl))
-            is_else = (
-                (al_eq(tst, True) and al_bool((xar_env_rmap(env).get("t") is None))) or
-                (pairp(tst) and (al_eq(head(tst), sym("quote")) and al_eq(head(tail(tst)), True)))
-            )
-            pad = xar_kt_indent(lvl)
-            lhs = ("else" if al_truthy(is_else) else xar_indent_cont(xar_kt_render_cond(tst, env, stbl), pad))
-            bstr = xar_kt_render_stmts(body, mode, al_wrap((lvl + 1)), env, stbl, None)
-            return xar_kt_render_cond_branches((None if al_truthy(is_else) else rem), mode, lvl, env, stbl, (has_def if al_truthy(has_def) else is_else), cons((pad + lhs + " -> {\n" + bstr + pad + "}\n"), acc))
-
-# Render `(cond ...)` as an idiomatic Kotlin `when { ... }` block.
+# Render `(cond ...)` as an idiomatic Kotlin `when { ... }` block in O(1) stack and O(N) time.
 # local
 def xar_kt_render_cond_stmt(clauses, mode: str, lvl: int, env, stbl) -> str:
     pad = xar_kt_indent(lvl)
-    return (pad + "when {\n" + xar_kt_render_cond_branches(clauses, mode, al_wrap((lvl + 1)), env, stbl, None, None) + pad + "}\n")
+    return xar_kt_ifcond_loop([[sym("cond-br"), clauses, al_wrap((lvl + 1)), None], [sym("raw"), (pad + "}\n")]], mode, env, stbl, [(pad + "when {\n")])
 
 # Render a list of `(case ...)` datum keys as comma-separated Kotlin `when` branch keys.
 # local

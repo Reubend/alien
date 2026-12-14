@@ -5,10 +5,6 @@
 ;;; Bidirectional Type Inference & Gradual Type Checker
 ;;; ============================================================================
 
-;; Builds a list of `n` `0` (`any`) gradual-type tags.
-(def xa-typ-mk-zeros (n acc)
-  (if (<= n 0) acc (xa-typ-mk-zeros (- n 1) (cons 0 acc))))
-
 ;; Returns the tail (result-producing) expression of a `progn`/`let`/clause body list.
 (def xa-typ-last-expr (xs)
   (cond
@@ -66,12 +62,6 @@
     ((vecp qv) "vec")
     (t 0)))
 
-;; Queues short-circuit operands that must have the selected truth value.
-(def xa-typ-f64-push-tests (tests truth stk)
-  (if (pairp tests)
-    (xa-typ-f64-push-tests (cdr tests) truth (cons (cons (car tests) truth) stk))
-    stk))
-
 ;; Names the scalar type a 1-argument numeric predicate proves about its argument, or `nil` for every other
 ;; builtin: `f64p` proves `f64`, `integerp` proves the exact `int`, and `fixnump` proves the 61-bit `i64`.
 (def xa-typ-scalar-pred-target (name)
@@ -94,7 +84,7 @@
                (args (cdr test)))
           (cond
             ((or (and truth (fx= c0 97) (equal hn "and")) (and (null truth) (fx= c0 111) (equal hn "or")))
-             (xa-typ-f64-test-vars (xa-typ-f64-push-tests args truth rem) env funs mset acc))
+             (xa-typ-f64-test-vars (xa-air-l-cw-tself-seq-all args truth rem) env funs mset acc))
             ((and (or (fx= c0 101) (fx= c0 95)) (pairp args) (pairp (cdr args)) (null (cdr (cdr args))))
              (let ((eqf (xa-sym-mono-eq-fact hn args env funs mset truth)))
                (xa-typ-f64-test-vars rem env funs mset (if (null eqf) acc (cons eqf acc)))))
@@ -1065,7 +1055,7 @@
                    (inf (xa-typ-infer-val (xa-typ-last-expr body) env0 state)))
               (if (or (equal inf 0) (equal inf "nil"))
                 (xa-typ-infer-round (cdr names) funs ftypes stypes msets)
-                (let ((nptypes (if (null ptypes) (xa-typ-mk-zeros (xa-list-len params) nil) ptypes)))
+                (let ((nptypes (if (null ptypes) (xa-air-rt-pal-zeros (xa-list-len params) nil) ptypes)))
                   (xa-typ-infer-round (cdr names) funs (xa-sb-put fn (cons nptypes inf) ftypes) stypes msets))))))))))
 
 ;; Expected argument-type table for `f32-vec`, `i32-vec`, and `u8-vec` builtins indexed by call arity and
@@ -1333,12 +1323,6 @@
                      (xa-typ-chk-push-seq (cdr cl) env exp stk))))
           (xa-typ-chk-case-cls (cdr cls) nd env exp s1))))))
 
-;; Pushes a list of expressions onto the typecheck stack with unconstrained (`0`) expected return type.
-(def xa-typ-chk-push-all0 (exprs env stk)
-  (if (null exprs)
-    stk
-    (xa-typ-chk-push-all0 (cdr exprs) env (cons (list (car exprs) env 0) stk))))
-
 ;; Defers an `opt:*` mismatch against a nil-accepting target to `xa-gtyp-check-mod-lim` when `?has_gen` is set,
 ;; because flow-sensitive nullable narrowing runs in `xa-gtyp-check-mod-lim` rather than the legacy mono pass.
 (def xa-typ-opt-defer-p (ta exp stypes)
@@ -1571,7 +1555,7 @@
                  (t t)))
              t)))
     (if (and ok1 ok2)
-      (xa-typ-chk-loop (xa-typ-chk-push-all0 args env rem) state)
+      (xa-typ-chk-loop (xa-air-rt-s-src-edges args env rem) state)
       nil)))
 
 ;; Type-checks `__xa_setq` RHS compatibility against both the target variable's declared type and the
@@ -1630,7 +1614,7 @@
         (let* ((hd (car expr))
                (args (cdr expr)))
           (if (null (symbolp hd))
-            (xa-typ-chk-loop (xa-typ-chk-push-all0 expr env rem) state)
+            (xa-typ-chk-loop (xa-air-rt-s-src-edges expr env rem) state)
             (case hd
               (quote
                (if (or (equal exp 0) (xa-typ-chk-ret expr env exp state))
@@ -1652,7 +1636,7 @@
                (if (xa-typ-chk-ret expr env exp state)
                  (let* ((lh (xa-parse-lambda-hdr args))
                         (nenv (xa-typ-env-shadow (nth 1 lh) env)))
-                   (xa-typ-chk-loop (xa-typ-chk-push-all0 (nth 4 lh) nenv rem) state))
+                   (xa-typ-chk-loop (xa-air-rt-s-src-edges (nth 4 lh) nenv rem) state))
                  nil))
               (if
                 (let* ((yes (if (pairp args) (xa-typ-f64-test-env (car args) t env state) (cons t env)))
@@ -1692,7 +1676,7 @@
                       (xa-typ-chk-loop s2 state)))
               (error
                (if (and (null (xa-sb-has-p "error" env)) (null (xa-sb-has-p "error" (nth 5 state))))
-                 (xa-typ-chk-loop (xa-typ-chk-push-all0 args env rem) state)
+                 (xa-typ-chk-loop (xa-air-rt-s-src-edges args env rem) state)
                  (xa-typ-chk-call "error" args expr env exp rem state)))
               (else
                (let ((hn (str hd)))
@@ -1703,7 +1687,7 @@
                         (xa-typ-chk-loop rem state)
                         nil))
                      ((equal hn "__xa_contract_fail")
-                      (xa-typ-chk-loop (xa-typ-chk-push-all0 args env rem) state))
+                      (xa-typ-chk-loop (xa-air-rt-s-src-edges args env rem) state))
                      ((equal hn "__xa_uniq")
                       (cond
                         ((xa-mty-marker-spec args)
@@ -1786,13 +1770,6 @@
 (def xa-gtyp-mk-opt (t0)
   (xa-gtyp-mk-opt-k t0 nil))
 
-;; Tail-recursive structural membership test deduplicating closed-union members.
-(def xa-gtyp-or-member-p (m xs)
-  (cond
-    ((null xs) nil)
-    ((equal (car xs) m) t)
-    (t (xa-gtyp-or-member-p m (cdr xs)))))
-
 ;; Adds one member to a closed-union accumulator `(reversed-members . nullable-flag)`, flattening nested
 ;; `("or" ...)` and join-synthesized `("ja" ...)`, extracting `"nil"` / `("?" T)` nullability, dropping bottom
 ;; and duplicates; explicit `("ea")` yields `'ea`, inferred `nil` yields `'any`, and an overflowing `"ja"` yields `'over`.
@@ -1809,7 +1786,7 @@
      (if (eq (nth 1 m) 'over) 'over (xa-gtyp-or-add-list (nth 1 m) acc)))
     ((and (pairp m) (equal (car m) "?")) (xa-gtyp-or-add (nth 1 m) (cons (car acc) t)))
     ((and (pairp m) (equal (car m) "or")) (xa-gtyp-or-add-list (nth 1 m) acc))
-    ((xa-gtyp-or-member-p m (car acc)) acc)
+    ((xa-air-h2l-bce-mem-p m (car acc)) acc)
     (t (cons (cons m (car acc)) (cdr acc)))))
 
 ;; Folds a member list into a closed-union accumulator.
@@ -1991,18 +1968,11 @@
             (cdr hit)
             (list "eff" 0 (list nm))))))))
 
-;; Tests whether an effect variable token (string or `("euv" id)`) already appears in `xs`.
-(def xa-gtyp-eff-var-mem-p (v xs)
-  (cond
-    ((null xs) nil)
-    ((equal v (car xs)) t)
-    (t (xa-gtyp-eff-var-mem-p v (cdr xs)))))
-
 ;; Prepends each effect variable of `xs` not already present in `acc`, keeping substituted effect sets duplicate-free.
 (def xa-gtyp-eff-add-uniq (xs acc)
   (cond
     ((null xs) acc)
-    ((xa-gtyp-eff-var-mem-p (car xs) acc) (xa-gtyp-eff-add-uniq (cdr xs) acc))
+    ((xa-air-dual-str-mem-p (car xs) acc) (xa-gtyp-eff-add-uniq (cdr xs) acc))
     (t (xa-gtyp-eff-add-uniq (cdr xs) (cons (car xs) acc)))))
 
 ;; Substitutes effect parameters bound in `tmap` into a parsed `("eff" mask evars)` term, so a field such as
@@ -2023,7 +1993,7 @@
         (xa-gtyp-subst-eff-loop (cdr evs) tmap (fxor mask (nth 1 (cdr hit)))
           (xa-gtyp-eff-add-uniq (nth 2 (cdr hit)) acc))
         (xa-gtyp-subst-eff-loop (cdr evs) tmap mask
-          (if (xa-gtyp-eff-var-mem-p ev acc) acc (cons ev acc)))))))
+          (if (xa-air-dual-str-mem-p ev acc) acc (cons ev acc)))))))
 
 ;; Rejects `!unique` and any other reserved word used as an effect VARIABLE. `!unique` reads as a
 ;; uniqueness annotation everywhere else in the surface syntax, so binding it as an effect parameter
@@ -2156,7 +2126,7 @@
          ((equal hs "fn")
           (let* ((args (cdr rawt))
                  (alen (xa-list-len args)))
-            (if (and (or (equal alen 2) (equal alen 3)) (xa-proper-list-p (car args)))
+            (if (and (or (equal alen 2) (equal alen 3)) (xa-asm-proper-list-p (car args)))
               (let ((fps (car args))
                     (fret (nth 1 args))
                     (feff (if (equal alen 3) (xa-gtyp-subst-eff (xa-parse-fn-type-eff (nth 2 args) nil nil) tmap) nil)))
@@ -2238,12 +2208,6 @@
     (reverse acc)
     (xa-gtyp-raw-list (cdr xs) tmap st0 (cons (xa-gtyp-raw-eval (car xs) tmap st0 nil) acc))))
 
-;; Zips formal generic type-parameter names with concrete type arguments into an AVL substitution map.
-(def xa-gtyp-bind-tmap (tps targs tmap)
-  (if (or (null tps) (null targs))
-    tmap
-    (xa-gtyp-bind-tmap (cdr tps) (cdr targs) (xa-avl-put (car tps) (car targs) tmap))))
-
 ;; Allocates fresh unification variables `("uv" id)` for every generic type parameter referenced in a signature.
 ;; With the module's `st0` (an implicit module-wide parameter set), a name a declared nullary type shadows stays
 ;; that type in a type-name position (`xa-tparam-shadowed-p`), but a vector length or record row variable spelled
@@ -2309,7 +2273,7 @@
            (if (and (not (null (xa-sb-has-p low shd))) (null (xa-sb-has-p k tmap)))
              (xa-gtyp-fresh-lr-loop rem shd (xa-avl-put k (list "uv" gid) tmap) (+ gid 1) st0)
              (xa-gtyp-fresh-lr-loop rem shd tmap gid st0))))
-        ((and (pairp typ) (xa-proper-list-p typ)) (xa-gtyp-fresh-lr-loop (xa-gtyp-lr-push typ rem st0) shd tmap gid st0))
+        ((and (pairp typ) (xa-asm-proper-list-p typ)) (xa-gtyp-fresh-lr-loop (xa-gtyp-lr-push typ rem st0) shd tmap gid st0))
         (t (xa-gtyp-fresh-lr-loop rem shd tmap gid st0))))))
 
 ;; `xa-vecn-roles-push` of `typ`, except that each argument of a generic declared type application is pushed in the
@@ -2371,7 +2335,7 @@
          ((and role (symbolp typ))
           (xa-gtyp-trole-loop frs1 vis st0 (or ln (equal (xa-vecn-len-sym-name typ) p)) rw vl))
          ((symbolp typ) (xa-gtyp-trole-loop frs1 vis st0 ln rw (equal (string-downcase (str typ)) p)))
-         ((and (pairp typ) (xa-proper-list-p typ))
+         ((and (pairp typ) (xa-asm-proper-list-p typ))
           (let ((tm (xa-gtyp-gen-app-tm typ st0)))
             (if (null tm)
               (xa-gtyp-trole-loop (cons (cons p (xa-vecn-roles-push typ (cdr (car frs1)))) (cdr frs1)) vis st0 ln rw vl)
@@ -2802,7 +2766,7 @@
         ((xa-gtyp-vn-p t0)
          (xa-gtyp-occurs-n uid (cons (nth 2 t0) (cons (nth 3 t0) rem)) subst n1))
         ((xa-vlin-p t0)
-         (xa-gtyp-occurs-n uid (xa-vlu-push-vars (nth 2 t0) rem) subst n1))
+         (xa-gtyp-occurs-n uid (xa-ffi-cstr-saved-regs (nth 2 t0) rem) subst n1))
         (t (xa-gtyp-occurs-n uid rem subst n1))))))
 
 ;; Zips two parallel type-argument lists onto the unification constraint stack.
@@ -2878,15 +2842,8 @@
     (let ((d (xa-gtyp-deref (car ts) subst)))
       (if (xa-gtyp-eff-claim-neg-p d subst)
         (let ((r (xa-gtyp-resolve-eval d subst nil)))
-          (xa-gtyp-het-obl-collect (cdr ts) subst (if (xa-gtyp-or-member-p r acc) acc (cons r acc))))
+          (xa-gtyp-het-obl-collect (cdr ts) subst (if (xa-air-h2l-bce-mem-p r acc) acc (cons r acc))))
         (xa-gtyp-het-obl-collect (cdr ts) subst acc)))))
-
-;; Union of two obligation slots (`xa-gtyp-het-obl`), keeping the order of `a` then the new members of `b`.
-(def xa-gtyp-het-obl-union (a b)
-  (cond
-    ((null b) a)
-    ((xa-gtyp-or-member-p (car b) a) (xa-gtyp-het-obl-union a (cdr b)))
-    (t (xa-gtyp-het-obl-union (xa-append-fast a (list (car b))) (cdr b)))))
 
 ;; Collects the distinct (`equal`) dereferenced element types of a heterogeneous list literal, or `nil` once
 ;; more than `xa-gtyp-or-lim` of them turn up or one of them is not closed.
@@ -2895,7 +2852,7 @@
     (reverse acc)
     (let ((d (xa-gtyp-deref (car ts) subst)))
       (cond
-        ((xa-gtyp-or-member-p d acc) (xa-gtyp-het-distinct (cdr ts) subst acc n))
+        ((xa-air-h2l-bce-mem-p d acc) (xa-gtyp-het-distinct (cdr ts) subst acc n))
         ((>= n (xa-gtyp-or-lim)) nil)
         ((null (xa-gtyp-het-closed-p (list d) subst 0)) nil)
         (t (xa-gtyp-het-distinct (cdr ts) subst (cons d acc) (+ n 1)))))))
@@ -2952,11 +2909,11 @@
 (def xa-gtyp-het-list-join (h1 h2 subst)
   (if (and (xa-gtyp-het-list-elems-p h1) (xa-gtyp-het-list-elems-p h2))
     (xa-gtyp-mk-het-list (xa-append-fast (nth 2 h1) (nth 2 h2)) subst)
-    (xa-gtyp-mk-h "list" nil (xa-gtyp-het-obl-union (xa-gtyp-het-own-obl h1 subst) (xa-gtyp-het-own-obl h2 subst)))))
+    (xa-gtyp-mk-h "list" nil (xa-air-wproof-atoms-union (xa-gtyp-het-own-obl h1 subst) (xa-gtyp-het-own-obl h2 subst)))))
 
 ;; Obligations a heterogeneous type owes: its slot 3, or the obligated members of its recorded element types.
 (def xa-gtyp-het-own-obl (h subst)
-  (xa-gtyp-het-obl-union (xa-gtyp-het-obl h) (xa-gtyp-het-obl-collect (xa-gtyp-het-elems h) subst nil)))
+  (xa-air-wproof-atoms-union (xa-gtyp-het-obl h) (xa-gtyp-het-obl-collect (xa-gtyp-het-elems h) subst nil)))
 
 ;; Element types a heterogeneous literal type `("h" ctor elems)` carries (one per literal slot or distinct closed
 ;; set from `xa-gtyp-mk-het-list`), or `nil` when it carries none (an `append` result or non-closed element).

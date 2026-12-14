@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 162 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 158 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -583,7 +583,7 @@ def xa_mac_norm_top_else(pat):
 
 # Splits a `match` clause `(pat [:when guard] body...)` into `(pat has-guard guard body)` and validates its shape.
 def xa_mac_split_match_clause(cl):
-    if ((pairp(cl) is None) or (xa_mac_proper_list_p(cl) is None)):
+    if ((pairp(cl) is None) or (xa_asm_proper_list_p(cl) is None)):
         raise RuntimeError("Match error: invalid match clause")
     else:
         pat = xa_mac_norm_top_else(head(cl))
@@ -704,7 +704,7 @@ def xa_mac_check_or_alts_loop(alts, ref, allow_adt, stbl):
 
 # Validates one `or`-pattern is a non-empty proper list whose alternatives all bind identical variables.
 def xa_mac_check_one_or(args, allow_adt, stbl):
-    if ((xa_mac_proper_list_p(args) is None) or (args is None)):
+    if ((xa_asm_proper_list_p(args) is None) or (args is None)):
         raise RuntimeError("Match error: invalid or-pattern")
     else:
         ref = xa_mac_pat_flat_vars_loop([head(args)], allow_adt, stbl, None)
@@ -972,15 +972,6 @@ def xa_mac_split_all_clauses(clauses, acc):
     else:
         return xa_mac_split_all_clauses(tail(clauses), cons(xa_mac_split_match_clause(head(clauses)), acc))
 
-# Tail-recursive proper-list predicate used across `match` and ADT pattern validation.
-def xa_mac_proper_list_p(xs):
-    if (xs is None):
-        return True
-    elif pairp(xs):
-        return xa_mac_proper_list_p(tail(xs))
-    else:
-        return None
-
 # Explicit-stack scan finding whether a top-level pattern (including `or` branches) names an ADT variant.
 def xa_mac_adt_detect_pat(stk, stbl):
     if (stk is None):
@@ -991,7 +982,7 @@ def xa_mac_adt_detect_pat(stk, stbl):
         if (pairp(pat) and symbolp(head(pat))):
             hn = string_downcase(str(head(pat)))
             if al_equal(hn, "or"):
-                return xa_mac_adt_detect_pat(xa_append_fast((tail(pat) if al_truthy(xa_mac_proper_list_p(tail(pat))) else None), rem), stbl)
+                return xa_mac_adt_detect_pat(xa_append_fast((tail(pat) if al_truthy(xa_asm_proper_list_p(tail(pat))) else None), rem), stbl)
             else:
                 vhit = xa_avl_get(("__data_var:" + hn), stbl)
                 if (vhit is None):
@@ -1039,7 +1030,7 @@ def xa_mac_has_any_adt_pat(stk, stbl):
             elif (not (xa_sb_has_p(("__data_var:" + hn), stbl) is None)):
                 return True
             else:
-                return xa_mac_has_any_adt_pat(xa_append_fast((tail(pat) if al_truthy(xa_mac_proper_list_p(tail(pat))) else None), rem), stbl)
+                return xa_mac_has_any_adt_pat(xa_append_fast((tail(pat) if al_truthy(xa_asm_proper_list_p(tail(pat))) else None), rem), stbl)
         elif symbolp(pat):
             sn = string_downcase(str(pat))
             if (al_equal(sn, "_") or al_equal(sn, "else") or al_equal(sn, "t") or al_equal(sn, "nil")):
@@ -1249,7 +1240,7 @@ def xa_mac_mat_resolve(rt, stbl):
     elif (pairp(rt) and
         symbolp(head(rt)) and
         (not (head(rt) is None)) and
-        al_truthy(xa_proper_list_p(rt))):
+        al_truthy(xa_asm_proper_list_p(rt))):
         d = xa_sb_get_val(("__data_type:" + string_downcase(str(head(rt)))), stbl)
         if (d is None):
             return None
@@ -1282,7 +1273,7 @@ def xa_mac_mat_targ_for(s, rt, tps, targs):
 def xa_mac_mat_subst_eval(rt, tps, targs, kstk):
     if (symbolp(rt) and (not (rt is None))):
         return xa_mac_mat_subst_cont(xa_mac_mat_targ_for(string_downcase(str(rt)), rt, tps, targs), tps, targs, kstk)
-    elif (pairp(rt) and pairp(tail(rt)) and al_truthy(xa_proper_list_p(rt))):
+    elif (pairp(rt) and pairp(tail(rt)) and al_truthy(xa_asm_proper_list_p(rt))):
         return xa_mac_mat_subst_eval(head(tail(rt)), tps, targs, cons([head(rt), None, tail(tail(rt))], kstk))
     else:
         return xa_mac_mat_subst_cont(rt, tps, targs, kstk)
@@ -1379,14 +1370,7 @@ def xa_mac_adt_ung_vrows(scls, vn, acc):
             return xa_mac_adt_ung_vrows(tail(scls), vn, acc)
         else:
             subs = xa_mac_adt_collect_subs([scl], vn, None)
-            return xa_mac_adt_ung_vrows(tail(scls), vn, xa_mac_adt_ung_subs_rows(subs, acc))
-
-# Extracts field-pattern lists from collected unguarded variant sub-clauses into pattern-matrix rows.
-def xa_mac_adt_ung_subs_rows(subs, acc):
-    if (subs is None):
-        return acc
-    else:
-        return xa_mac_adt_ung_subs_rows(tail(subs), cons(nth(0, head(subs)), acc))
+            return xa_mac_adt_ung_vrows(tail(scls), vn, xa_ffi_cstr_uc_lbls(subs, acc))
 
 # Declared raw type of a scrutinee naming a typed, never-rebound parameter of the enclosing definition (see
 # `xa-mac-def-scope-stbl`), or nil.
@@ -1444,7 +1428,7 @@ def xa_mac_adt_or_check2(stk, tname, stbl, hasg, preseen, seen, seenpats, owild,
         elif (pairp(p) and symbolp(head(p))):
             hn = string_downcase(str(head(p)))
             fargs = tail(p)
-            if (xa_mac_proper_list_p(fargs) is None):
+            if (xa_asm_proper_list_p(fargs) is None):
                 raise RuntimeError("Match error: invalid pattern list in data match")
             elif al_equal(hn, "or"):
                 if (fargs is None):
@@ -1521,7 +1505,7 @@ def xa_mac_adt_validate_scls(scls, tname, stbl, seen, seenpats, haswild, sawgwil
         elif (pairp(pat) and symbolp(head(pat))):
             hn = string_downcase(str(head(pat)))
             fargs = tail(pat)
-            if (xa_mac_proper_list_p(fargs) is None):
+            if (xa_asm_proper_list_p(fargs) is None):
                 raise RuntimeError("Match error: invalid pattern list in data match")
             elif al_equal(hn, "or"):
                 if (fargs is None):
@@ -1744,20 +1728,13 @@ def xa_mac_adt_sub_or_vals(rfpats, vsym, succ_vals, stbl, gid, acc):
         nacc = (bexpr if al_eq(tst, True) else [sym("if"), tst, bexpr, acc])
         return xa_mac_adt_sub_or_vals(tail(rfpats), vsym, succ_vals, stbl, gid2, nacc)
 
-# Strips the temporary `__xa_flds` wrapper symbol from distributed ADT field-list disjuncts.
-def xa_mac_adt_sub_disj_args(fdisjs, acc):
-    if (fdisjs is None):
-        return reverse(acc)
-    else:
-        return xa_mac_adt_sub_disj_args(tail(fdisjs), cons(tail(head(fdisjs)), acc))
-
 # Lowers one ADT variant sub-clause, routing variable-bearing field `or`-patterns through `xa-mac-or-bind-once`.
 def xa_mac_adt_sub_one(fargs, hasg, guard, body, vsym, stbl, gid, next_acc):
     if (xa_mac_adt_fields_has_or_vars_p(fargs, stbl) is None):
         return xa_mac_adt_sub_one_flat(fargs, hasg, guard, body, vsym, stbl, gid, next_acc)
     else:
         fpat = cons(sym("__xa_flds"), fargs)
-        fdisjs = xa_mac_adt_sub_disj_args(xa_mac_pat_dist_ors([fpat], None, 0), None)
+        fdisjs = xa_air_opt_par_strip_idx(xa_mac_pat_dist_ors([fpat], None, 0), None)
         vnames = reverse(xa_mac_avl_vals_stk([xa_mac_pat_flat_vars_loop(fargs, True, stbl, None)], None))
         return xa_mac_or_bind_once(fdisjs, vsym, True, vnames, hasg, guard, body, next_acc, stbl, gid, True)
 
@@ -1895,7 +1872,7 @@ def xa_mac_pat_dup_loop(stk, seen, alts, allow_adt, stbl, brcnt, orsteps, steps)
                     return xa_mac_pat_dup_loop(rem, seen, alts, allow_adt, stbl, brcnt, orsteps, nsteps)
                 else:
                     hn = string_downcase(str(hd))
-                    if (xa_proper_list_p(tail(p)) is None):
+                    if (xa_asm_proper_list_p(tail(p)) is None):
                         raise RuntimeError(("match: invalid or pattern" if al_equal(hn, "or") else "match: invalid pattern list"))
                     elif al_equal(hn, "quote"):
                         if (pairp(tail(p)) and (tail(tail(p)) is None)):
@@ -2241,7 +2218,7 @@ def xa_mac_parse_recv_raw(clauses, seen_after, pcls, after_spec):
         raise RuntimeError("Malformed recv-match: improper argument list")
     else:
         cl = head(clauses)
-        if ((pairp(cl) is None) or (xa_proper_list_p(cl) is None)):
+        if ((pairp(cl) is None) or (xa_asm_proper_list_p(cl) is None)):
             raise RuntimeError("recv-match: invalid clause")
         elif al_truthy(seen_after):
             raise RuntimeError("recv-match: :after clause must be last")
@@ -2452,19 +2429,12 @@ def xa_mac_recv_acc_capbnds(caps, acc):
     else:
         return xa_mac_recv_acc_capbnds(tail(caps), cons([head(caps), None], acc))
 
-# Zips pattern variable symbols and capture temps into `((v1 cap1) ...)` let-bindings.
-def xa_mac_recv_zip_bnds(pvars, caps, acc):
-    if (pvars is None):
-        return reverse(acc)
-    else:
-        return xa_mac_recv_zip_bnds(tail(pvars), tail(caps), cons([head(pvars), head(caps)], acc))
-
 # Wraps a clause body in a `let` rebinding pattern variables from their capture temporaries.
 def xa_mac_recv_rebind_body(pvars, caps, bexpr):
     if (pvars is None):
         return bexpr
     else:
-        return [sym("let"), xa_mac_recv_zip_bnds(pvars, caps, None), bexpr]
+        return [sym("let"), xa_air_l_ap_binds(pvars, caps, None), bexpr]
 
 # Tail-recursively folds reversed dispatch entries into an `if`-chain dispatching on `armsym`.
 def xa_mac_recv_build_dispatch_loop(rdinfo, armsym, acc):
@@ -2763,7 +2733,7 @@ def xa_mac_par_validate_bnds(bnds, stbl):
     else:
         b = head(bnds)
         if ((pairp(b) is None) or
-            (xa_proper_list_p(b) is None) or
+            (xa_asm_proper_list_p(b) is None) or
             (pairp(tail(b)) is None) or
             (not (tail(tail(b)) is None))):
             raise RuntimeError("par-let: expected bindings and body")
@@ -2811,9 +2781,9 @@ def xa_mac_par_build_extracts(lhss, gsym, idx, stbl, acc):
 # Explicit-stack macro rewriter lowering `par-let` into parallel thunk execution via `__xa_par_run`.
 def xa_mac_rw_par_let(args, kstk, stbl, gid):
     if ((pairp(args) is None) or
-        (xa_proper_list_p(args) is None) or
+        (xa_asm_proper_list_p(args) is None) or
         (pairp(tail(args)) is None) or
-        (xa_proper_list_p(head(args)) is None)):
+        (xa_asm_proper_list_p(head(args)) is None)):
         raise RuntimeError("par-let: expected bindings and body")
     else:
         bnds = head(args)
@@ -2827,7 +2797,7 @@ def xa_mac_rw_par_let(args, kstk, stbl, gid):
 
 # Explicit-stack macro rewriter validating 1-arg `(future e)` and lowering it to `(__xa_future (lambda () e))`.
 def xa_mac_rw_future(args, kstk, stbl, gid):
-    if ((pairp(args) is None) or (xa_proper_list_p(args) is None) or (not (tail(args) is None))):
+    if ((pairp(args) is None) or (xa_asm_proper_list_p(args) is None) or (not (tail(args) is None))):
         raise RuntimeError("future expects 1 argument")
     else:
         return xa_mac_rw_eval(head(args), cons([10], kstk), stbl, gid)
@@ -2920,7 +2890,7 @@ def xa_mac_thread_build(steps, tsym, acc):
 
 # Expands `->>` thread-last pipelines with sandbox size checks and recursively expands the result.
 def xa_mac_rw_thread(args, kstk, stbl, gid):
-    if ((pairp(args) is None) or (xa_proper_list_p(args) is None)):
+    if ((pairp(args) is None) or (xa_asm_proper_list_p(args) is None)):
         raise RuntimeError("Syntax error: ->> requires at least 1 argument")
     else:
         _chk = xa_chk_shape_thread_steps(tail(args))

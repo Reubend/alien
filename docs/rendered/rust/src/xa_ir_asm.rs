@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 221 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 219 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1950,7 +1950,7 @@ pub fn xa_peep_emit(ins: Val, acc: Val) -> Val {
                     (head(tail(prev)) == 5) &&
                     (head(tail(tail(ins))) == 5) &&
                     (head(tail(tail(prev))) == head(tail(tail(tail(ins)))))) {
-                    xa_peep_fold_storeload(head(tail(tail(tail(prev)))), head(tail(ins)), acc)
+                    xa_peep_fold_pp(head(tail(tail(tail(prev)))), head(tail(ins)), acc)
                 } else if ((op1 == 2) &&
                     (head(tail(prev)) == head(tail(ins))) &&
                     (head(tail(tail(prev))) == head(tail(tail(ins)))) &&
@@ -2057,15 +2057,6 @@ pub fn xa_peep_fold_pp(src: Val, dst: Val, acc: Val) -> Val {
         acc
     } else {
         xa_peep_emit(vec![1, dst, src], acc)
-    }
-}
-
-/// Forward a value stored to [rbp+off] directly into an immediate reload from the same stack slot.
-pub fn xa_peep_fold_storeload(sreg: Val, dreg: Val, acc: Val) -> Val {
-    if (sreg == dreg) {
-        acc
-    } else {
-        xa_peep_emit(vec![1, dreg, sreg], acc)
     }
 }
 
@@ -2590,7 +2581,7 @@ fn xa_peep_o2_emit_op2(prev: Val, op1: Val, ins: Val, acc: Val, rem: Val) -> Val
         (head(tail(prev)) == 5) &&
         (head(tail(tail(ins))) == 5) &&
         (head(tail(tail(prev))) == head(tail(tail(tail(ins)))))) {
-        xa_peep_o2_fold_storeload(head(tail(tail(tail(prev)))), head(tail(ins)), acc, rem)
+        xa_peep_o2_fold_pp(head(tail(tail(tail(prev)))), head(tail(ins)), acc, rem)
     } else if ((op1 == 2) &&
         (head(tail(tail(ins))) == 5) &&
         (head(tail(prev)) == head(tail(ins))) &&
@@ -3015,15 +3006,6 @@ pub fn xa_peep_o2_fold_pp(src: Val, dst: Val, acc: Val, rem: Val) -> Val {
         acc
     } else {
         xa_peep_o2_emit(vec![1, dst, src], acc, rem)
-    }
-}
-
-/// Forward a stored rbp stack value directly into a subsequent reload during O2 peephole.
-pub fn xa_peep_o2_fold_storeload(sreg: Val, dreg: Val, acc: Val, rem: Val) -> Val {
-    if (sreg == dreg) {
-        acc
-    } else {
-        xa_peep_o2_emit(vec![1, dreg, sreg], acc, rem)
     }
 }
 

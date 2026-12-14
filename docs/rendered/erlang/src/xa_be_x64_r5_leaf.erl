@@ -1,45 +1,16 @@
-% [Alien pure view (erlang) | 106 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 102 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_r5x_sse2/4, xa_r5x_movq_mx/4, xa_r5x_lpf_core/4, xa_r5x_tr8x8_u8/1, xa_r5x_lpf_ld8/3, xa_r5x_movhpd_mx/2, xa_r5x_lpf_q8/3, xa_r5x_lpf_vstore_mb/2, xa_r5x_vp8_p4_shuf_data/1, xa_x64_r5_media_leaf_ir/1]).
-
-%% Pack a list of byte integers into a raw byte string.
-% local
-xa_r5x_bytes(Bs, Acc) ->
-    case (Bs =:= nil orelse Bs =:= []) of
-        true -> bytes_concat(lists:reverse(Acc));
-        false -> xa_r5x_bytes(al_cdr(Bs), al_cons(bytes_byte(al_car(Bs)), Acc))
-    end.
+-export([xa_r5x_sse2/4, xa_r5x_movq_mx/4, xa_r5x_p16/2, xa_r5x_lpf_core/4, xa_r5x_tr8x8_u8/1, xa_r5x_lpf_ld8/3, xa_r5x_movhpd_mx/2, xa_r5x_lpf_q8/3, xa_r5x_lpf_vstore_mb/2, xa_r5x_vp8_p4_shuf_data/1, xa_x64_r5_media_leaf_ir/1]).
 
 %% Emit raw x86-64 machine-code bytes onto an xa-asm accumulator.
 % local
 xa_r5x_raw(Acc, Bs) ->
-    xa_asm(Acc, ascii(xa_r5x_bytes(Bs, nil))).
-
-%% Compute optional REX prefix (0 if unneeded) for (reg, rm).
-% local
-xa_r5x_rex(Reg, Rm) ->
-    R = case (Reg >= 8) of
-        true -> 4;
-        false -> 0
-    end,
-    B = case (Rm >= 8) of
-        true -> 1;
-        false -> 0
-    end,
-    case ((R == 0) andalso (B == 0)) of
-        true -> 0;
-        false -> ((64 + R) + B)
-    end.
-
-%% Compute reg-reg ModRM byte.
-% local
-xa_r5x_mrm(Reg, Rm) ->
-    ((192 + (al_mod(Reg, 8) * 8)) + al_mod(Rm, 8)).
+    xa_asm(Acc, ascii(xa_md_bytes_loop(Bs, nil))).
 
 %% Emit legacy `66 [REX] 0F opc dst, src` (reg-reg).
 xa_r5x_sse2(Acc, Opc, Dst, Src) ->
-    Rex = xa_r5x_rex(Dst, Src),
-    M = xa_r5x_mrm(Dst, Src),
+    Rex = xa_md_rex(Dst, Src),
+    M = xa_md_modrm(Dst, Src),
     xa_r5x_raw(
         Acc,
         case (Rex == 0) of
@@ -51,8 +22,8 @@ xa_r5x_sse2(Acc, Opc, Dst, Src) ->
 %% Emit legacy `66 [REX] 0F 38 opc dst, src` (SSSE3 reg-reg, e.g. pshufb=0, pabsw=29).
 % local
 xa_r5x_sse38(Acc, Opc, Dst, Src) ->
-    Rex = xa_r5x_rex(Dst, Src),
-    M = xa_r5x_mrm(Dst, Src),
+    Rex = xa_md_rex(Dst, Src),
+    M = xa_md_modrm(Dst, Src),
     xa_r5x_raw(
         Acc,
         case (Rex == 0) of
@@ -64,8 +35,8 @@ xa_r5x_sse38(Acc, Opc, Dst, Src) ->
 %% Emit legacy `66 [REX.B] 0F opc /ext dst, imm8` (e.g. psrlw=113/2, psraw=113/4, psrad=114/4).
 % local
 xa_r5x_sse_imm(Acc, Opc, Ext, Dst, Imm) ->
-    Rex = xa_r5x_rex(0, Dst),
-    M = xa_r5x_mrm(Ext, Dst),
+    Rex = xa_md_rex(0, Dst),
+    M = xa_md_modrm(Ext, Dst),
     xa_r5x_raw(
         Acc,
         case (Rex == 0) of
@@ -77,7 +48,7 @@ xa_r5x_sse_imm(Acc, Opc, Ext, Dst, Imm) ->
 %% Emit legacy `pfx [REX] 0F opc xmm/[base + disp8]` (base != rsp/rbp/r12/r13; disp=0 uses mod=0).
 % local
 xa_r5x_xmm_mem(Acc, Pfx, Opc, Xmm, Base, Disp) ->
-    Rex = xa_r5x_rex(Xmm, Base),
+    Rex = xa_md_rex(Xmm, Base),
     M0 = ((al_mod(Xmm, 8) * 8) + al_mod(Base, 8)),
     D = al_mod((Disp + 256), 256),
     M = case (Disp == 0) of
@@ -118,7 +89,7 @@ xa_r5x_movq_mx(Acc, Base, Disp, Xmm) ->
 %% Emit exact 16-bit store `mov [base + disp8], r16` (r < 8, base != rsp/rbp/r12/r13).
 % local
 xa_r5x_st16(Acc, Base, Disp, R) ->
-    Rex = xa_r5x_rex(R, Base),
+    Rex = xa_md_rex(R, Base),
     M0 = ((al_mod(R, 8) * 8) + al_mod(Base, 8)),
     D = al_mod((Disp + 256), 256),
     case (Disp == 0) of
@@ -2545,7 +2516,7 @@ xa_r5x_vex(Acc, Mmmmm, W, L, Vvvv, Opc, Reg, Rm, Imm) ->
     end,
     B1 = (((RInv + 64) + BInv) + Mmmmm),
     B2 = ((((W * 128) + ((15 - Vvvv) * 8)) + (L * 4)) + 1),
-    M = xa_r5x_mrm(Reg, Rm),
+    M = xa_md_modrm(Reg, Rm),
     xa_r5x_raw(
         Acc,
         case (Imm < 0) of
@@ -9269,7 +9240,6 @@ xa_r5x_tr8x8_i16(Acc, SrcOff, DstOff) ->
     ).
 
 %% Pack two signed 16-bit constants (a, b) into one 32-bit word for pmaddwd splat.
-% local
 xa_r5x_p16(A, B) ->
     (al_mod((A + 65536), 65536) + (al_mod((B + 65536), 65536) * 65536)).
 
@@ -11293,14 +11263,6 @@ xa_r5x_lpf_vstore_mb(Acc, R) ->
         false -> xa_r5x_lpf_vstore_mb(xa_asm(xa_r5x_movq_mx(Acc, 1, 0, R), add_rr(1, 2)), (R + 1))
     end.
 
-%% Convert a list of byte integers (0..255) into a packed byte string for static data emission.
-% local
-xa_r5x_bytes_str(Bs, Acc) ->
-    case (Bs =:= nil orelse Bs =:= []) of
-        true -> bytes_concat(lists:reverse(Acc));
-        false -> xa_r5x_bytes_str(al_cdr(Bs), al_cons(bytes_byte(al_car(Bs)), Acc))
-    end.
-
 %% Repeat byte `b` 16 times onto `acc` for static 128-bit SIMD constant tables.
 % local
 xa_r5v_rep16(B, K, Acc) ->
@@ -11313,7 +11275,7 @@ xa_r5v_rep16(B, K, Acc) ->
 % local
 xa_r5v_lpf_consts_str(Bs, Acc) ->
     case (Bs =:= nil orelse Bs =:= []) of
-        true -> xa_r5x_bytes_str(lists:reverse(Acc), nil);
+        true -> xa_md_bytes_loop(lists:reverse(Acc), nil);
         false -> xa_r5v_lpf_consts_str(al_cdr(Bs), xa_r5v_rep16(al_car(Bs), 0, Acc))
     end.
 
@@ -11325,7 +11287,7 @@ xa_r5x_vp8_p4_shuf_data(Cmod) ->
     _Th4 = xa_cmod_emit_data(
         [
             48,
-            xa_r5x_bytes_str(
+            xa_md_bytes_loop(
                 [
                     5,
                     6,
@@ -11593,14 +11555,14 @@ xa_r5x_vp8_p4_shuf_data(Cmod) ->
     _Th6 = xa_cmod_emit_data([48, xa_r5v_lpf_consts_str([128, 127, 4, 3, 31, 16, 1, 64], nil)], _Th5),
     _Th7 = xa_cmod_emit_data([0, "Lr5vf_fl16"], _Th6),
     _Th8 = xa_cmod_emit_data(
-        [48, xa_r5x_bytes_str([4, 6, 6, 2, 37, 39, 39, 35, 69, 71, 71, 67, 101, 103, 103, 99], nil)],
+        [48, xa_md_bytes_loop([4, 6, 6, 2, 37, 39, 39, 35, 69, 71, 71, 67, 101, 103, 103, 99], nil)],
         _Th7
     ),
     _Th9 = xa_cmod_emit_data([0, "Lr5v_ntu_tab"], _Th8),
     xa_cmod_emit_data(
         [
             48,
-            xa_r5x_bytes_str(
+            xa_md_bytes_loop(
                 [
                     0,
                     0,

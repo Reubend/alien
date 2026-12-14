@@ -6,42 +6,28 @@
 ;;; Numeric local labels stay within the 2048-ID range reserved by `xa-x64-compile-media-leaf`.
 ;;; Every leaf preserves all SysV callee-saved GPRs, maintains 16-byte stack alignment, and runs vzeroupper on ymm use.
 
-;; Pack a list of byte integers into a raw byte string.
-(def- xa-r5x-bytes (bs acc)
-  (if (null bs) (bytes-concat (reverse acc))
-    (xa-r5x-bytes (cdr bs) (cons (bytes-byte (car bs)) acc))))
-
 ;; Emit raw x86-64 machine-code bytes onto an xa-asm accumulator.
 (def- xa-r5x-raw (acc bs)
-  (xa-asm acc (ascii (xa-r5x-bytes bs nil))))
-
-;; Compute optional REX prefix (0 if unneeded) for (reg, rm).
-(def- xa-r5x-rex (reg rm)
-  (let ((r (if (>= reg 8) 4 0)) (b (if (>= rm 8) 1 0)))
-    (if (and (= r 0) (= b 0)) 0 (+ 64 r b))))
-
-;; Compute reg-reg ModRM byte.
-(def- xa-r5x-mrm (reg rm)
-  (+ 192 (* (mod reg 8) 8) (mod rm 8)))
+  (xa-asm acc (ascii (xa-md-bytes-loop bs nil))))
 
 ;; Emit legacy `66 [REX] 0F opc dst, src` (reg-reg).
 (def xa-r5x-sse2 (acc opc dst src)
-  (let ((rex (xa-r5x-rex dst src)) (m (xa-r5x-mrm dst src)))
+  (let ((rex (xa-md-rex dst src)) (m (xa-md-modrm dst src)))
     (xa-r5x-raw acc (if (= rex 0) (list 102 15 opc m) (list 102 rex 15 opc m)))))
 
 ;; Emit legacy `66 [REX] 0F 38 opc dst, src` (SSSE3 reg-reg, e.g. pshufb=0, pabsw=29).
 (def- xa-r5x-sse38 (acc opc dst src)
-  (let ((rex (xa-r5x-rex dst src)) (m (xa-r5x-mrm dst src)))
+  (let ((rex (xa-md-rex dst src)) (m (xa-md-modrm dst src)))
     (xa-r5x-raw acc (if (= rex 0) (list 102 15 56 opc m) (list 102 rex 15 56 opc m)))))
 
 ;; Emit legacy `66 [REX.B] 0F opc /ext dst, imm8` (e.g. psrlw=113/2, psraw=113/4, psrad=114/4).
 (def- xa-r5x-sse-imm (acc opc ext dst imm)
-  (let ((rex (xa-r5x-rex 0 dst)) (m (xa-r5x-mrm ext dst)))
+  (let ((rex (xa-md-rex 0 dst)) (m (xa-md-modrm ext dst)))
     (xa-r5x-raw acc (if (= rex 0) (list 102 15 opc m imm) (list 102 rex 15 opc m imm)))))
 
 ;; Emit legacy `pfx [REX] 0F opc xmm/[base + disp8]` (base != rsp/rbp/r12/r13; disp=0 uses mod=0).
 (def- xa-r5x-xmm-mem (acc pfx opc xmm base disp)
-  (let* ((rex (xa-r5x-rex xmm base)) (m0 (+ (* (mod xmm 8) 8) (mod base 8))) (d (mod (+ disp 256) 256))
+  (let* ((rex (xa-md-rex xmm base)) (m0 (+ (* (mod xmm 8) 8) (mod base 8))) (d (mod (+ disp 256) 256))
          (m (if (= disp 0) m0 (+ 64 m0))) (tail (if (= disp 0) (list m) (list m d))))
     (xa-r5x-raw acc (if (= rex 0) (cons pfx (cons 15 (cons opc tail))) (cons pfx (cons rex (cons 15 (cons opc tail))))))))
 
@@ -59,7 +45,7 @@
 
 ;; Emit exact 16-bit store `mov [base + disp8], r16` (r < 8, base != rsp/rbp/r12/r13).
 (def- xa-r5x-st16 (acc base disp r)
-  (let* ((rex (xa-r5x-rex r base))
+  (let* ((rex (xa-md-rex r base))
          (m0 (+ (* (mod r 8) 8) (mod base 8)))
          (d (mod (+ disp 256) 256)))
     (if (= disp 0)
@@ -460,7 +446,7 @@
          (b-inv (if (>= rm 8) 0 32))
          (b1 (+ r-inv 64 b-inv mmmmm))
          (b2 (+ (* w 128) (* (- 15 vvvv) 8) (* l 4) 1))
-         (m (xa-r5x-mrm reg rm)))
+         (m (xa-md-modrm reg rm)))
     (xa-r5x-raw acc (if (< imm 0) (list 196 b1 b2 opc m) (list 196 b1 b2 opc m imm)))))
 
 ;; Store a list of 32-bit words to [rsp + off] using scratch GPR tmp and load into xmm.
@@ -2250,7 +2236,7 @@
       (movdqu-mx 4 (+ dst-off 96) 10) (movdqu-mx 4 (+ dst-off 112) 11))))
 
 ;; Pack two signed 16-bit constants (a, b) into one 32-bit word for pmaddwd splat.
-(def- xa-r5x-p16 (a b)
+(def xa-r5x-p16 (a b)
   (+ (mod (+ a 65536) 65536) (* (mod (+ b 65536) 65536) 65536)))
 
 ;; Compute one 4-col pmaddwd pair: dst = pmaddwd(pA, splat(cA)) + pmaddwd(pB, splat(cB)) (uses xmm14, xmm15).
@@ -2779,21 +2765,18 @@
   (if (>= r 8) acc
     (xa-r5x-lpf-vstore-mb (xa-asm (xa-r5x-movq-mx acc 1 0 r) (add-rr 1 2)) (+ r 1))))
 
-;; Convert a list of byte integers (0..255) into a packed byte string for static data emission.
-(def- xa-r5x-bytes-str (bs acc)
-  (if (null bs) (bytes-concat (reverse acc)) (xa-r5x-bytes-str (cdr bs) (cons (bytes-byte (car bs)) acc))))
 ;; Repeat byte `b` 16 times onto `acc` for static 128-bit SIMD constant tables.
 (def- xa-r5v-rep16 (b k acc) (if (>= k 16) acc (xa-r5v-rep16 b (+ k 1) (cons b acc))))
 ;; Build packed 128-bit-per-entry constant block from byte list `bs`.
 (def- xa-r5v-lpf-consts-str (bs acc)
-  (if (null bs) (xa-r5x-bytes-str (reverse acc) nil) (xa-r5v-lpf-consts-str (cdr bs) (xa-r5v-rep16 (car bs) 0 acc))))
+  (if (null bs) (xa-md-bytes-loop (reverse acc) nil) (xa-r5v-lpf-consts-str (cdr bs) (xa-r5v-rep16 (car bs) 0 acc))))
 
 ;; Emit 256-byte SSSE3 `pshufb` mask table `Lr5pf_shuf`, 128-byte `Lr5v_lpf_consts`, and 16-byte `Lr5vf_fl16` into static data.
 (def xa-r5x-vp8-p4-shuf-data (cmod)
   (->> cmod
     (xa-cmod-emit-data (list 50)) (xa-cmod-emit-data (list 0 "Lr5pf_shuf"))
     (xa-cmod-emit-data
-      (list 48 (xa-r5x-bytes-str
+      (list 48 (xa-md-bytes-loop
         '(5 6 7 8  5 6 7 8  5 6 7 8  5 6 7 8    128 128 128 128  128 128 128 128  128 128 128 128  128 128 128 128
           3 3 3 3  2 2 2 2  1 1 1 1  0 0 0 0    128 128 128 128  128 128 128 128  128 128 128 128  128 128 128 128
           4 5 6 7  3 4 5 6  2 3 4 5  1 2 3 4    128 128 128 128  128 128 128 128  128 128 128 128  128 128 128 128
@@ -2806,10 +2789,10 @@
     (xa-cmod-emit-data (list 0 "Lr5v_lpf_consts"))
     (xa-cmod-emit-data (list 48 (xa-r5v-lpf-consts-str '(128 127 4 3 31 16 1 64) nil)))
     (xa-cmod-emit-data (list 0 "Lr5vf_fl16"))
-    (xa-cmod-emit-data (list 48 (xa-r5x-bytes-str '(4 6 6 2 37 39 39 35 69 71 71 67 101 103 103 99) nil)))
+    (xa-cmod-emit-data (list 48 (xa-md-bytes-loop '(4 6 6 2 37 39 39 35 69 71 71 67 101 103 103 99) nil)))
     ;; Lr5v_ntu_tab: +0=shuf, +16=bitmask, +32=splat8(11), +48=splat16(4) for IDCT!
     (xa-cmod-emit-data (list 0 "Lr5v_ntu_tab"))
-    (xa-cmod-emit-data (list 48 (xa-r5x-bytes-str
+    (xa-cmod-emit-data (list 48 (xa-md-bytes-loop
       '(0 0 0 0 0 0 0 0 1 128 128 128 128 128 128 128  1 2 4 8 16 32 64 128 1 0 0 0 0 0 0 0
         11 11 11 11 11 11 11 11 11 11 11 11 11 11 11 11  4 0 4 0 4 0 4 0 4 0 4 0 4 0 4 0) nil)))))
 

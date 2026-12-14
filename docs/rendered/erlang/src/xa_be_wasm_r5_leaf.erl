@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 102 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 99 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xa_be_wasm_r5_media_leaf_rec/1, xa_be_wasm_fn_has_f64_loadx_p/3, xa_be_wasm_f64x2_match_dist/6, xa_be_wasm_emit_f64x2_dist_preloop/4, xa_be_wasm_fill64_rec/1, xa_be_wasm_bulk_rt_overrides/0, xa_be_wasm_r5_png_overrides/0, xa_be_wasm_relocal_freq/3, xa_be_wasm_hoist_blk_suf/1, xa_be_wasm_rslot2_body/2, xa_be_wasm_rslot3_body/3, xa_be_wasm_wslot2_body/2, xa_be_wasm_wslot3_body/3, xa_be_wasm_stub_peep_map_ext/2, xa_be_wasm_peep_rslot_pair/3, xa_be_wasm_peep_wslot_pair/3, xa_be_wasm_peep_wrap_ext/2, xa_be_wasm_pcp_eqz/3, xa_be_wasm_pcp_sink2/6, xa_be_wasm_br_prefer_inv_p/2, xa_be_wasm_emit_br_select/7, xa_be_wasm_scfg_inlif2_try/7, xa_be_wasm_scfg_emit_inlif2/6]).
 
@@ -51,14 +51,6 @@ xa_r5w_wrap(Src, Dst, Acc) ->
 % local
 xa_r5w_add32(Loc, Imm, Acc) ->
     xa_be_wasm_asm(Acc, lget(Loc), i32(Imm), op(106), lset(Loc)).
-
-%% Emit a list of n repeated valtype bytes onto acc.
-% local
-xa_r5w_rep(N, Vt, Acc) ->
-    case (N =< 0) of
-        true -> Acc;
-        false -> xa_r5w_rep(al_wrap((N - 1)), Vt, al_cons(Vt, Acc))
-    end.
 
 %% Emit exact 2-byte (bpp==2), 3-byte (bpp==3), or 4-byte (bpp==4) store of i32 local `vloc` to [dp=local 6].
 %% Params/locals: 6=dp, 7=rp, 8=pp, 9=rb, 10=bpp, 11=done, vloc=pixel i32.
@@ -548,9 +540,9 @@ xa_r5w_png_unfilter_rec() ->
     ),
     [
         "rt_r5_png_unfilter_hw",
-        xa_r5w_rep(5, 126, nil),
+        xa_air_opt_h_mkbs(5, 126, nil),
         [126],
-        xa_r5w_rep(8, 127, xa_r5w_rep(9, 123, xa_r5w_rep(7, 127, nil))),
+        xa_air_opt_h_mkbs(8, 127, xa_air_opt_h_mkbs(9, 123, xa_air_opt_h_mkbs(7, 127, nil))),
         Body
     ].
 
@@ -1078,16 +1070,11 @@ xa_r5w_vp8l_xform_rec() ->
     ),
     [
         "rt_r5_vp8l_xform_hw",
-        xa_r5w_rep(4, 126, nil),
+        xa_air_opt_h_mkbs(4, 126, nil),
         [126],
-        xa_r5w_rep(6, 127, xa_r5w_rep(7, 123, nil)),
+        xa_air_opt_h_mkbs(6, 127, xa_air_opt_h_mkbs(7, 123, nil)),
         Body
     ].
-
-%% Pack two signed 16-bit constants into one 32-bit word for i32x4.splat.
-% local
-xa_r5w_p16(A, B) ->
-    (al_mod((A + 65536), 65536) + (al_mod((B + 65536), 65536) * 65536)).
 
 %% Emit 8x8 i16 in-register transpose on v128 locals [base..base+7] using scratch [tmp..tmp+7].
 % local
@@ -1301,22 +1288,22 @@ xa_r5w_idct_half(HiP, Bias, Shift, Acc) ->
         xa_r5w_shuf(Shf),
         lset(37),
         lget(34),
-        i32(xa_r5w_p16(8192, 8192)),
+        i32(xa_r5x_p16(8192, 8192)),
         xa_obj_wasm_simd(17),
         xa_obj_wasm_simd(186),
         lset(30),
         lget(34),
-        i32(xa_r5w_p16(8192, -8192)),
+        i32(xa_r5x_p16(8192, -8192)),
         xa_obj_wasm_simd(17),
         xa_obj_wasm_simd(186),
         lset(31),
         lget(35),
-        i32(xa_r5w_p16(4433, -10704)),
+        i32(xa_r5x_p16(4433, -10704)),
         xa_obj_wasm_simd(17),
         xa_obj_wasm_simd(186),
         lset(32),
         lget(35),
-        i32(xa_r5w_p16(10703, 4433)),
+        i32(xa_r5x_p16(10703, 4433)),
         xa_obj_wasm_simd(17),
         xa_obj_wasm_simd(186),
         lset(33),
@@ -1348,13 +1335,13 @@ xa_r5w_idct_half(HiP, Bias, Shift, Acc) ->
         xa_obj_wasm_simd(17),
         xa_obj_wasm_simd(174),
         lset(29),
-        xa_r5w_dot4(36, xa_r5w_p16(-11363, 9633), 37, xa_r5w_p16(-6436, 2260)),
+        xa_r5w_dot4(36, xa_r5x_p16(-11363, 9633), 37, xa_r5x_p16(-6436, 2260)),
         lset(30),
-        xa_r5w_dot4(36, xa_r5w_p16(9633, 2261), 37, xa_r5w_p16(-11362, 6437)),
+        xa_r5w_dot4(36, xa_r5x_p16(9633, 2261), 37, xa_r5x_p16(-11362, 6437)),
         lset(31),
-        xa_r5w_dot4(36, xa_r5w_p16(-6436, -11362), 37, xa_r5w_p16(-2259, 9633)),
+        xa_r5w_dot4(36, xa_r5x_p16(-6436, -11362), 37, xa_r5x_p16(-2259, 9633)),
         lset(32),
-        xa_r5w_dot4(36, xa_r5w_p16(2260, 6437), 37, xa_r5w_p16(9633, 11363)),
+        xa_r5w_dot4(36, xa_r5x_p16(2260, 6437), 37, xa_r5x_p16(9633, 11363)),
         lset(33)
     ),
     xa_r5w_idct_st(
@@ -1509,9 +1496,9 @@ xa_r5w_idct8x8_rec() ->
     ),
     [
         "rt_r5_idct8x8_hw",
-        xa_r5w_rep(4, 126, nil),
+        xa_air_opt_h_mkbs(4, 126, nil),
         [126],
-        xa_r5w_rep(4, 127, xa_r5w_rep(2, 126, xa_r5w_rep(28, 123, nil))),
+        xa_air_opt_h_mkbs(4, 127, xa_air_opt_h_mkbs(2, 126, xa_air_opt_h_mkbs(28, 123, nil))),
         Body
     ].
 
@@ -1608,7 +1595,7 @@ xa_r5w_fdct_half(HiP, P2, Acc) ->
                 xa_be_wasm_asm(
                     A0,
                     lget(40),
-                    i32(xa_r5w_p16(1, 1)),
+                    i32(xa_r5x_p16(1, 1)),
                     xa_obj_wasm_simd(17),
                     xa_obj_wasm_simd(186),
                     i32(2),
@@ -1621,7 +1608,7 @@ xa_r5w_fdct_half(HiP, P2, Acc) ->
                 xa_be_wasm_asm(
                     A0,
                     lget(40),
-                    i32(xa_r5w_p16(1, 1)),
+                    i32(xa_r5x_p16(1, 1)),
                     xa_obj_wasm_simd(17),
                     xa_obj_wasm_simd(186),
                     i32(2),
@@ -1637,7 +1624,7 @@ xa_r5w_fdct_half(HiP, P2, Acc) ->
                 xa_be_wasm_asm(
                     A1,
                     lget(40),
-                    i32(xa_r5w_p16(1, -1)),
+                    i32(xa_r5x_p16(1, -1)),
                     xa_obj_wasm_simd(17),
                     xa_obj_wasm_simd(186),
                     i32(2),
@@ -1650,7 +1637,7 @@ xa_r5w_fdct_half(HiP, P2, Acc) ->
                 xa_be_wasm_asm(
                     A1,
                     lget(40),
-                    i32(xa_r5w_p16(1, -1)),
+                    i32(xa_r5x_p16(1, -1)),
                     xa_obj_wasm_simd(17),
                     xa_obj_wasm_simd(186),
                     i32(2),
@@ -1664,7 +1651,7 @@ xa_r5w_fdct_half(HiP, P2, Acc) ->
         xa_be_wasm_asm(
             A2,
             lget(41),
-            i32(xa_r5w_p16(4433, 10703)),
+            i32(xa_r5x_p16(4433, 10703)),
             xa_obj_wasm_simd(17),
             xa_obj_wasm_simd(186),
             i32(Bias),
@@ -1680,7 +1667,7 @@ xa_r5w_fdct_half(HiP, P2, Acc) ->
         xa_be_wasm_asm(
             A3,
             lget(41),
-            i32(xa_r5w_p16(-10704, 4433)),
+            i32(xa_r5x_p16(-10704, 4433)),
             xa_obj_wasm_simd(17),
             xa_obj_wasm_simd(186),
             i32(Bias),
@@ -1695,7 +1682,7 @@ xa_r5w_fdct_half(HiP, P2, Acc) ->
         7,
         xa_be_wasm_asm(
             A4,
-            xa_r5w_dot4(38, xa_r5w_p16(-11363, 9633), 39, xa_r5w_p16(-6436, 2260)),
+            xa_r5w_dot4(38, xa_r5x_p16(-11363, 9633), 39, xa_r5x_p16(-6436, 2260)),
             i32(Bias),
             xa_obj_wasm_simd(17),
             xa_obj_wasm_simd(174),
@@ -1708,7 +1695,7 @@ xa_r5w_fdct_half(HiP, P2, Acc) ->
         5,
         xa_be_wasm_asm(
             A5,
-            xa_r5w_dot4(38, xa_r5w_p16(9633, 2261), 39, xa_r5w_p16(-11362, 6437)),
+            xa_r5w_dot4(38, xa_r5x_p16(9633, 2261), 39, xa_r5x_p16(-11362, 6437)),
             i32(Bias),
             xa_obj_wasm_simd(17),
             xa_obj_wasm_simd(174),
@@ -1721,7 +1708,7 @@ xa_r5w_fdct_half(HiP, P2, Acc) ->
         3,
         xa_be_wasm_asm(
             A6,
-            xa_r5w_dot4(38, xa_r5w_p16(-6436, -11362), 39, xa_r5w_p16(-2259, 9633)),
+            xa_r5w_dot4(38, xa_r5x_p16(-6436, -11362), 39, xa_r5x_p16(-2259, 9633)),
             i32(Bias),
             xa_obj_wasm_simd(17),
             xa_obj_wasm_simd(174),
@@ -1734,7 +1721,7 @@ xa_r5w_fdct_half(HiP, P2, Acc) ->
         1,
         xa_be_wasm_asm(
             A7,
-            xa_r5w_dot4(38, xa_r5w_p16(2260, 6437), 39, xa_r5w_p16(9633, 11363)),
+            xa_r5w_dot4(38, xa_r5x_p16(2260, 6437), 39, xa_r5x_p16(9633, 11363)),
             i32(Bias),
             xa_obj_wasm_simd(17),
             xa_obj_wasm_simd(174),
@@ -1998,9 +1985,9 @@ xa_r5w_fdct8x8_rec() ->
     ),
     [
         "rt_r5_fdct8x8_hw",
-        xa_r5w_rep(6, 126, nil),
+        xa_air_opt_h_mkbs(6, 126, nil),
         [126],
-        xa_r5w_rep(11, 127, xa_r5w_rep(1, 126, xa_r5w_rep(25, 123, nil))),
+        xa_air_opt_h_mkbs(11, 127, xa_air_opt_h_mkbs(1, 126, xa_air_opt_h_mkbs(25, 123, nil))),
         Body
     ].
 
@@ -2700,9 +2687,9 @@ xa_r5w_vp8_lpf_rec() ->
     ),
     [
         "rt_r5_vp8_lpf_hw",
-        xa_r5w_rep(4, 126, nil),
+        xa_air_opt_h_mkbs(4, 126, nil),
         [126],
-        xa_r5w_rep(10, 127, xa_r5w_rep(20, 123, nil)),
+        xa_air_opt_h_mkbs(10, 127, xa_air_opt_h_mkbs(20, 123, nil)),
         Body
     ].
 
@@ -2735,7 +2722,7 @@ xa_be_wasm_blk_has_f64_loadx_p(Insts, I, N) ->
             Ds = xa_air_inst_dsts(Ins),
             case ((al_str(xa_air_inst_op(Ins)) =:= "l.loadx") andalso
                 (is_list(Ds) andalso Ds =/= []) andalso
-                (al_str(xa_air_v_dst_type(al_car(Ds))) =:= "f64")) of
+                (al_str(xa_air_v_param_type(al_car(Ds))) =:= "f64")) of
                 true -> true;
                 false -> xa_be_wasm_blk_has_f64_loadx_p(Insts, al_wrap((I + 1)), N)
             end
@@ -2782,7 +2769,7 @@ xa_be_wasm_f64x2_ld_p(Ins, IvNm, Bm, Tiv32) ->
     Ds = xa_air_inst_dsts(Ins),
     case ((Op =:= "l.loadx") andalso
         (is_list(Ds) andalso Ds =/= []) andalso
-        (al_str(xa_air_v_dst_type(al_car(Ds))) =:= "f64") andalso
+        (al_str(xa_air_v_param_type(al_car(Ds))) =:= "f64") andalso
         (xa_list_len(As) =:= 5) andalso
         (xa_air_v_op_tag(al_nth(1, As)) =:= var) andalso
         (xa_air_v_op_tag(al_nth(2, As)) =:= var) andalso
@@ -4513,14 +4500,6 @@ xa_be_wasm_hs_scan(Iv, I, N, Stk, DelM, InsM, Touched, Chg) ->
             end
     end.
 
-%% Flatten a list of single-instruction token lists onto reversed accumulator `acc`.
-% local
-xa_be_wasm_hs_emit_list(Insns, Acc) ->
-    case (Insns =:= nil orelse Insns =:= []) of
-        true -> Acc;
-        false -> xa_be_wasm_hs_emit_list(al_cdr(Insns), xa_rev_prepend(al_car(Insns), Acc))
-    end.
-
 %% Rebuild flat forward byte stream from `iv[i..n)` applying `del-m` deletions and `ins-m` post-`end` insertions.
 % local
 xa_be_wasm_hs_rebuild(Iv, I, N, DelM, InsM, Acc) ->
@@ -4534,7 +4513,7 @@ xa_be_wasm_hs_rebuild(Iv, I, N, DelM, InsM, Acc) ->
             Ex = maps:get(I, InsM, nil),
             A2 = case (Ex =:= nil orelse Ex =:= []) of
                 true -> A1;
-                false -> xa_be_wasm_hs_emit_list(Ex, A1)
+                false -> xa_air_rt_pal_concat_rev(Ex, A1)
             end,
             xa_be_wasm_hs_rebuild(Iv, al_wrap((I + 1)), N, DelM, InsM, A2)
     end.
@@ -4776,7 +4755,7 @@ xa_be_wasm_peep_rslot_pair(Ent, Rest, Acc) ->
                                     A1 = begin
                                         _Th1 = Acc,
                                         _Th2 = xa_obj_wasm_call(F012, _Th1),
-                                        _Th3 = xa_obj_wasm_pp_revcat(lists:reverse(al_nth(2, Mc3)), _Th2),
+                                        _Th3 = xa_obj_wasm_bs(lists:reverse(al_nth(2, Mc3)), _Th2),
                                         _Th4 = xa_obj_wasm_local_set(Lc, _Th3),
                                         _Th5 = xa_obj_wasm_local_set(Lb, _Th4),
                                         xa_obj_wasm_local_set(La, _Th5)
@@ -4786,7 +4765,7 @@ xa_be_wasm_peep_rslot_pair(Ent, Rest, Acc) ->
                                     A1_1 = begin
                                         _Th1_1 = Acc,
                                         _Th2_1 = xa_obj_wasm_call(al_nth(2, Ent), _Th1_1),
-                                        _Th3_1 = xa_obj_wasm_pp_revcat(lists:reverse(al_nth(2, Mb)), _Th2_1),
+                                        _Th3_1 = xa_obj_wasm_bs(lists:reverse(al_nth(2, Mb)), _Th2_1),
                                         _Th4_1 = xa_obj_wasm_local_set(Lb, _Th3_1),
                                         xa_obj_wasm_local_set(La, _Th4_1)
                                     end,
@@ -4833,13 +4812,13 @@ xa_be_wasm_peep_wslot_pair(Ent, Rest, Acc) ->
                     end,
                     case (not (Mc2 =:= nil orelse Mc2 =:= [])) of
                         true ->
-                            A1 = xa_obj_wasm_pp_revcat(lists:reverse(al_cdr(Mc2)), Acc),
-                            A2 = xa_obj_wasm_pp_revcat(lists:reverse(al_cdr(Cp)), A1),
-                            A3 = xa_obj_wasm_pp_revcat(lists:reverse(al_cdr(Cp2)), A2),
+                            A1 = xa_obj_wasm_bs(lists:reverse(al_cdr(Mc2)), Acc),
+                            A2 = xa_obj_wasm_bs(lists:reverse(al_cdr(Cp)), A1),
+                            A3 = xa_obj_wasm_bs(lists:reverse(al_cdr(Cp2)), A2),
                             al_cons(al_car(Mc2), xa_obj_wasm_call(F012, A3));
                         false ->
-                            A1_1 = xa_obj_wasm_pp_revcat(lists:reverse(al_cdr(Mc1)), Acc),
-                            A2_1 = xa_obj_wasm_pp_revcat(lists:reverse(al_cdr(Cp)), A1_1),
+                            A1_1 = xa_obj_wasm_bs(lists:reverse(al_cdr(Mc1)), Acc),
+                            A2_1 = xa_obj_wasm_bs(lists:reverse(al_cdr(Cp)), A1_1),
                             al_cons(al_car(Mc1), xa_obj_wasm_call(al_nth(2, Ent), A2_1))
                     end
             end
@@ -4897,7 +4876,7 @@ xa_be_wasm_pcp_eqz(Rest, Cstk, Acc) ->
                     true -> nil;
                     false ->
                         Reord = xa_append_fast(al_nth(1, Sp), al_cons(5, xa_append_fast(al_nth(0, Sp), al_cons(11, al_nth(2, Sp))))),
-                        al_cons([4 | al_cons(al_car(R1), Reord)], xa_be_wasm_pcp_emit_dbg(lists:reverse(D1), Acc))
+                        al_cons([4 | al_cons(al_car(R1), Reord)], xa_obj_wasm_bs(lists:reverse(D1), Acc))
                 end;
                 false -> case (Op1 =:= 13) of
                     true -> U1 = xa_obj_wasm_pp_uleb(R1, 0, 1),
@@ -4912,7 +4891,7 @@ xa_be_wasm_pcp_eqz(Rest, Cstk, Acc) ->
                             case (al_truthy(xa_be_wasm_cstk_void_p(Cstk, L1)) andalso
                                 al_truthy(xa_be_wasm_cstk_void_p(Cstk, L2))) of
                                 true ->
-                                    A1 = xa_be_wasm_pcp_emit_dbg(lists:reverse(al_cdr(Nx2)), Acc),
+                                    A1 = xa_obj_wasm_bs(lists:reverse(al_cdr(Nx2)), Acc),
                                     al_cons(al_cdr(U2), xa_obj_wasm_br(L1, xa_obj_wasm_br_if(L2, A1)));
                                 false -> nil
                             end;
@@ -4923,7 +4902,7 @@ xa_be_wasm_pcp_eqz(Rest, Cstk, Acc) ->
                         case ((not (Nx2_1 =:= nil orelse Nx2_1 =:= [])) andalso
                             (not al_pairp(al_car(al_car(Nx2_1)))) andalso
                             ((al_car(al_car(Nx2_1)) =:= 13) orelse (al_car(al_car(Nx2_1)) =:= 4))) of
-                            true -> al_cons(al_car(Nx2_1), xa_be_wasm_pcp_emit_dbg(lists:reverse(al_cdr(Nx2_1)), Acc));
+                            true -> al_cons(al_car(Nx2_1), xa_obj_wasm_bs(lists:reverse(al_cdr(Nx2_1)), Acc));
                             false -> nil
                         end;
                         false -> nil
@@ -4968,13 +4947,13 @@ xa_be_wasm_pcp_sink2(PRev, After, Np, Gcnt, StubM, Acc) ->
                                                         (al_nth(1, al_car(al_car(Nx4))) =:= 32) andalso
                                                         (al_nth(2, al_car(al_car(Nx4))) =:= X)) of
                                                         true ->
-                                                            A1 = xa_be_wasm_pcp_emit_dbg(lists:reverse(al_cdr(Nx1)), Acc),
-                                                            A2 = xa_be_wasm_pcp_emit_dbg(lists:reverse(al_cdr(Nx2)), A1),
-                                                            A3 = xa_be_wasm_pcp_emit_dbg(lists:reverse(al_cdr(Py)), A2),
-                                                            A4 = xa_be_wasm_pcp_emit_dbg(lists:reverse(al_cdr(Nx3)), A3),
-                                                            A5 = xa_be_wasm_pcp_emit_dbg(lists:reverse(al_cdr(Pz)), A4),
-                                                            A6 = xa_be_wasm_pcp_emit_dbg(lists:reverse(al_cdr(Nx4)), A5),
-                                                            al_cons(al_cdr(al_car(Nx4)), xa_be_wasm_pcp_emit_dbg(lists:reverse(PRev), A6));
+                                                            A1 = xa_obj_wasm_bs(lists:reverse(al_cdr(Nx1)), Acc),
+                                                            A2 = xa_obj_wasm_bs(lists:reverse(al_cdr(Nx2)), A1),
+                                                            A3 = xa_obj_wasm_bs(lists:reverse(al_cdr(Py)), A2),
+                                                            A4 = xa_obj_wasm_bs(lists:reverse(al_cdr(Nx3)), A3),
+                                                            A5 = xa_obj_wasm_bs(lists:reverse(al_cdr(Pz)), A4),
+                                                            A6 = xa_obj_wasm_bs(lists:reverse(al_cdr(Nx4)), A5),
+                                                            al_cons(al_cdr(al_car(Nx4)), xa_obj_wasm_bs(lists:reverse(PRev), A6));
                                                         false -> nil
                                                     end
                                             end
@@ -5193,13 +5172,6 @@ xa_be_wasm_scfg_emit_inlif2(Blks, Bi, Il, Fx, Mc, Acc) ->
 al_truthy(nil) -> false;
 al_truthy(false) -> false;
 al_truthy(_) -> true.
-
-al_mod(A, B) when is_integer(A), is_integer(B), B =/= 0 ->
-    M = A rem B,
-    case (M =/= 0) andalso ((M < 0) =/= (B < 0)) of
-        true -> M + B;
-        false -> M
-    end.
 
 al_wrap(X) when is_integer(X) ->
     ((X + (1 bsl 60)) band ((1 bsl 61) - 1)) - (1 bsl 60).

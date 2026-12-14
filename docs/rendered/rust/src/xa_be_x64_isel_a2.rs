@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 75 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 74 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -231,15 +231,6 @@ pub fn xa_be_x64_emit_store_wb(args: Val, loc_map: Val, vmap: Val, fr: Val, data
     let __th_18 = xa_be_x64_emit_cold(vec![0, lcall], __th_17);
     let __th_19 = xa_be_x64_emit_cold(vec![9, "rt_rem_slot"], __th_18);
     xa_be_x64_emit_cold(vec![7, lskip], __th_19)
-}
-
-/// Indexes the RA cold-safepoint save plan by linear instruction position.
-pub fn xa_be_x64_save_plan_map(plan: Val, m: Val) -> Val {
-    if plan.is_none() {
-        m
-    } else {
-        xa_be_x64_save_plan_map(tail(plan), map_put(m, head(head(plan)), tail(head(plan))))
-    }
 }
 
 /// Save pairs `((reg save-loc rk) ...)` the RA planned for the cold safepoint at linear position `ipos`, or nil.
@@ -512,7 +503,7 @@ pub fn xa_be_x64_try_fpx_alloca_call(insts: Val, i: Val, n: Val, bstart: Val, ai
                     (xa_be_x64_use_cnt(uses, xa_air_v_dst_name(head(dp))) == 1))) {
                     None
                 } else {
-                    let dl_ty = xa_air_v_dst_type(head(dl));
+                    let dl_ty = xa_air_v_param_type(head(dl));
                     let tb = nth(3, xa_be_x64_vec_info(dl_ty));
                     if (tb > 16) {
                         None
@@ -587,7 +578,7 @@ pub fn xa_be_x64_try_fpx_scratch_call(insts: Val, i: Val, n: Val, bstart: Val, a
             (xa_be_x64_use_cnt(al_at(ctx, 8), xa_air_v_dst_name(head(d1))) == 1))) {
             None
         } else {
-            let d2_ty = xa_air_v_dst_type(head(d2));
+            let d2_ty = xa_air_v_param_type(head(d2));
             let tb = nth(3, xa_be_x64_vec_info(d2_ty));
             if (tb > 16) {
                 None
@@ -1389,7 +1380,7 @@ pub fn xa_be_x64_split_recv_dsts(dsts: Val, loc_map: Val, vmap: Val, fr: Val, fi
     } else {
         let d = head(dsts);
         let dname = xa_air_v_dst_name(d);
-        let dty = xa_air_v_dst_type(d);
+        let dty = xa_air_v_param_type(d);
         let rk = xa_air_ra_rep_kind(xa_air_ra_norm_rep(dty));
         let fp_or_simd = (al_eq(rk, sym("fp")) || al_eq(rk, sym("simd")));
         let vid = xa_air_ra_vmap_get(vmap, dname);
@@ -1799,7 +1790,7 @@ pub fn xa_be_x64_emit_recv_c_ret(dsts: Val, loc_map: Val, vmap: Val, fr: Val, st
         st
     } else {
         let d0 = head(dsts);
-        let dty = xa_air_v_dst_type(d0);
+        let dty = xa_air_v_param_type(d0);
         let xloc = xa_be_x64_vreg_loc(xa_air_v_dst_name(d0), loc_map, vmap, fr);
         if ((dty == "f64") || (dty == "f32")) {
             xa_be_x64_store_xmm(xloc, 0, fr, st)

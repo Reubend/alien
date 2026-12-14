@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 267 fns, 0 structs | 2 effectful]
+// [Alien pure view (go) | 268 fns, 0 structs | 2 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1119,10 +1119,9 @@ func xaeT12SingletonMembers(ms any, acc any) any {
 	}
 }
 
-// Static type of one annotation for the T12 audits: a declared closed singleton union (`syms`), a nullable
-// wrapper (`opt`), a container element (`cont`/`pair`), a declared struct/ADT (`nom`), or nil.
-func xaeT12StaticTy(texpr any, smap any, tpset any, noms any) any {
-	et := xaeExpandType(texpr, smap, tpset, map[any]any{}, map[any]any{})
+// Static type of an already-expanded annotation for the T12 audits in O(N) without re-expanding nested containers.
+// local
+func xaeT12StaticTyExp(et any, noms any) any {
 	if alTruthy(xaeT12QuoteTypeP(et)) {
 		nm := xaeT12SingletonName(et)
 		if (nm == nil) {
@@ -1145,14 +1144,14 @@ func xaeT12StaticTy(texpr any, smap any, tpset any, noms any) any {
 				return alCons(alSym("syms"), ms)
 			}
 		} else if (alEqual(hd, "?") && pairp(alTail(et)) && (alTail(alTail(et)) == nil)) {
-			in := xaeT12StaticTy(alHead(alTail(et)), smap, tpset, noms)
+			in := xaeT12StaticTyExp(alHead(alTail(et)), noms)
 			if (in == nil) {
 				return nil
 			} else {
 				return alCons(alSym("opt"), in)
 			}
 		} else if ((alEqual(hd, "list") || alEqual(hd, "vec") || alEqual(hd, "pvec")) && pairp(alTail(et))) {
-			el := xaeT12StaticTy(alHead(alTail(et)), smap, tpset, noms)
+			el := xaeT12StaticTyExp(alHead(alTail(et)), noms)
 			if (el == nil) {
 				return nil
 			} else {
@@ -1162,8 +1161,8 @@ func xaeT12StaticTy(texpr any, smap any, tpset any, noms any) any {
 			pairp(alTail(et)) &&
 			pairp(alTail(alTail(et))) &&
 			(alTail(alTail(alTail(et))) == nil)) {
-			a := xaeT12StaticTy(alHead(alTail(et)), smap, tpset, noms)
-			b := xaeT12StaticTy(nth(2, et), smap, tpset, noms)
+			a := xaeT12StaticTyExp(alHead(alTail(et)), noms)
+			b := xaeT12StaticTyExp(nth(2, et), noms)
 			if ((a == nil) && (b == nil)) {
 				return nil
 			} else {
@@ -1177,6 +1176,11 @@ func xaeT12StaticTy(texpr any, smap any, tpset any, noms any) any {
 	} else {
 		return nil
 	}
+}
+
+// Static type of one annotation for the T12 audits, expanding aliases once at entry.
+func xaeT12StaticTy(texpr any, smap any, tpset any, noms any) any {
+	return xaeT12StaticTyExp(xaeExpandType(texpr, smap, tpset, map[any]any{}, map[any]any{}), noms)
 }
 
 // First declared struct or ADT member of a closed union, so narrowing a union away is not a back door into a

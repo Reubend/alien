@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 85 fns, 0 structs | 10 effectful]
+# [Alien pure view (python) | 83 fns, 0 structs | 10 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -97,13 +97,6 @@ def xa_acr_err(msg):
 def xa_acr_ok_p(r):
     return (pairp(r) and al_bool((not (head(r) is None))))
 
-# Extract parameter type strings from parsed Alien-S v2 parameter descriptors ((nm ty nil) ...).
-def xa_acr_param_types(params, acc):
-    if (params is None):
-        return reverse(acc)
-    else:
-        return xa_acr_param_types(tail(params), cons(nth(1, head(params)), acc))
-
 # True iff every element of a type-name list equals "val".
 def xa_acr_all_val_types_p(tys):
     if (tys is None):
@@ -137,17 +130,13 @@ def xa_acr_merge_map_keys(ks, src, dst):
 def xa_acr_merge_map(src, dst):
     return xa_acr_merge_map_keys(map_keys(src), src, dst)
 
-# Collect label names from stock AIR (data ...) records into a membership map.
-def xa_acr_collect_air_data_names(items, acc):
-    if (items is None):
-        return acc
-    else:
-        return xa_acr_collect_air_data_names(tail(items), xa_sb_put(nth(0, head(items)), True, acc))
-
 # Build the complete set of stock .data and AIR (data ...) labels to prevent collisions.
 # local
 def xa_acr_stock_data_names_from(items):
-    return xa_acr_collect_air_data_names(items, xa_air_m4b_collect_data_lbls(xa_air_m4b_rt_data_opts(None, None), {}))
+    return xa_o2_total_candset_loop(
+        items,
+        xa_air_m4b_collect_data_lbls(xa_air_m4b_rt_data_opts(None, None), {})
+    )
 
 # Index trusted stock symbols once and pass the same snapshot to validation and runtime lowering.
 # Returns (validation-result . stock-raw), so no caller can supply a competing stock symbol set.
@@ -250,7 +239,7 @@ def xa_acr_val_rt_forms(forms, exp_sigs, stock_rt, stock_data, data_rev, rforms_
                 params = nth(1, hdr)
                 rets = nth(2, hdr)
                 attrs = nth(3, hdr)
-                ptypes = xa_acr_param_types(params, None)
+                ptypes = xa_o2_collect_rhss(params, None)
                 arity = xa_list_len(ptypes)
                 aliases = xa_acr_collect_entry_aliases(attrs, None)
                 ehit = xa_sb_get(nm, exp_sigs)
@@ -517,7 +506,6 @@ def xa_acr_index_asm_roots(roots, acc):
         return xa_acr_index_asm_roots(tail(roots), xa_sb_put(head(head(roots)), head(roots), acc))
 
 # Check explicit native ABI argument types, including the exact count.
-# local
 def xa_acr_asm_args_match(args, types, table):
     if (args is None):
         return al_bool((types is None))
@@ -529,7 +517,6 @@ def xa_acr_asm_args_match(args, types, table):
         return None
 
 # AIR's built-in verifier does not enforce handwritten call.rt signatures.
-# local
 def xa_acr_asm_signature_ok(args, rets, table, roots_m):
     root = xa_sb_get_val(xa_air_v_callee_name(args), roots_m)
     return (
@@ -551,7 +538,7 @@ def xa_acr_check_asm_insts(is_, i, n, table, roots_m, pfx):
         ins = xa_air_v_inst_at(is_, i)
         op = xa_air_inst_op(ins)
         if (al_truthy(xa_air_v_any_call_op_p(op)) and
-            (not al_truthy(xa_acr_asm_signature_ok(xa_air_inst_args(ins), xa_acr_param_types(xa_air_inst_dsts(ins), None), table, roots_m)))):
+            (not al_truthy(xa_acr_asm_signature_ok(xa_air_inst_args(ins), xa_o2_collect_rhss(xa_air_inst_dsts(ins), None), table, roots_m)))):
             raise RuntimeError((pfx + (": ASM call signature mismatch: " + xa_air_v_callee_name(xa_air_inst_args(ins)))))
         else:
             return xa_acr_check_asm_insts(is_, al_wrap((i + 1)), n, table, roots_m, pfx)

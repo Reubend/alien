@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 238 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 237 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -2257,7 +2257,6 @@ def xa_air_l_build_mv_cand_set(defs, acc):
         return xa_air_l_build_mv_cand_set(tail(defs), (acc if (al_truthy(nth(5, d)) or al_truthy(nth(8, d))) else xa_sb_put(nth(0, d), True, acc)))
 
 # Last proper element of non-empty list `xs` without reversing.
-# local
 def xa_air_l_last_car(xs):
     if pairp(tail(xs)):
         return xa_air_l_last_car(tail(xs))
@@ -3702,13 +3701,6 @@ def xa_air_l_guard_ok_blk(pfx, bok0, st):
     else:
         return cons(bok0, st)
 
-# Mint a guard's failure block: the caller's next-member block for a union member, else a private trap block.
-def xa_air_l_guard_fail_blk(pfx, bfail, st):
-    if (bfail is None):
-        return xa_air_l_fresh_blk(pfx, st)
-    else:
-        return cons(bfail, st)
-
 # Close a guard emitted in trapping mode by raising `Type error` on the cold failure block and opening the
 # success block; a union member (non-nil `bfail`) leaves both blocks to the chain that owns them.
 def xa_air_l_finish_guard_blks(bok, btr, bfail, st):
@@ -3726,7 +3718,7 @@ def xa_air_l_finish_guard_blks(bok, btr, bfail, st):
 def xa_air_l_emit_tup_retguard(v, n, bok0, bfail, st):
     bl = xa_air_l_fresh_blk("tgl_", st)
     okr = xa_air_l_guard_ok_blk("tgok_", bok0, tail(bl))
-    trr = xa_air_l_guard_fail_blk("tgtr_", bfail, tail(okr))
+    trr = xa_air_l_guard_ok_blk("tgtr_", bfail, tail(okr))
     bok = head(okr)
     btr = head(trr)
     if (n is None):
@@ -3750,7 +3742,7 @@ def xa_air_l_emit_tup_retguard(v, n, bok0, bfail, st):
 def xa_air_l_emit_tvec_retguard(v, kind, n, bok0, bfail, st):
     bl = xa_air_l_fresh_blk("tvl_", st)
     okr = xa_air_l_guard_ok_blk("tvok_", bok0, tail(bl))
-    trr = xa_air_l_guard_fail_blk("tvtr_", bfail, tail(okr))
+    trr = xa_air_l_guard_ok_blk("tvtr_", bfail, tail(okr))
     bok = head(okr)
     btr = head(trr)
     kr = xa_air_l_emit1("tvk", "b1", "h.is", [[sym("imm-kind"), kind], [sym("var"), v]], tail(trr))
@@ -3771,7 +3763,7 @@ def xa_air_l_emit_adt_retguard(v, base, nvars, bok0, bfail, st):
     blo = xa_air_l_fresh_blk("aglo_", tail(bt))
     bhi = xa_air_l_fresh_blk("aghi_", tail(blo))
     okr = xa_air_l_guard_ok_blk("agok_", bok0, tail(bhi))
-    trr = xa_air_l_guard_fail_blk("agtr_", bfail, tail(okr))
+    trr = xa_air_l_guard_ok_blk("agtr_", bfail, tail(okr))
     bok = head(okr)
     btr = head(trr)
     st1 = xa_air_l_emit_plain_vec_guard_br(v, head(bl), btr, tail(trr))
@@ -3808,7 +3800,7 @@ def xa_air_l_emit_struct_retguard(v, gk, bok0, bfail, st):
     bl = xa_air_l_fresh_blk("sgl_", st)
     bt = xa_air_l_fresh_blk("sgt_", tail(bl))
     okr = xa_air_l_guard_ok_blk("sgok_", bok0, tail(bt))
-    trr = xa_air_l_guard_fail_blk("sgtr_", bfail, tail(okr))
+    trr = xa_air_l_guard_ok_blk("sgtr_", bfail, tail(okr))
     bok = head(okr)
     btr = head(trr)
     st1 = (
@@ -3886,7 +3878,7 @@ def xa_air_l_gk_symlit_p(gk):
 # is one member of a `(or ...)` union guard.
 def xa_air_l_emit_symlit_retguard(v, nm, bok0, bfail, st):
     okr = xa_air_l_guard_ok_blk("ylok_", bok0, st)
-    trr = xa_air_l_guard_fail_blk("yltr_", bfail, tail(okr))
+    trr = xa_air_l_guard_ok_blk("yltr_", bfail, tail(okr))
     bok = head(okr)
     btr = head(trr)
     sr = xa_air_l_emit_sym(nm, tail(trr))
@@ -3911,7 +3903,7 @@ def xa_air_l_gk_rec_p(gk):
 # guard and name the chain's blocks inside a `(or ...)` / `(opt ...)` guard.
 def xa_air_l_emit_rec_retguard(v, pname, bok0, bfail, st):
     okr = xa_air_l_guard_ok_blk("rcok_", bok0, st)
-    trr = xa_air_l_guard_fail_blk("rctr_", bfail, tail(okr))
+    trr = xa_air_l_guard_ok_blk("rctr_", bfail, tail(okr))
     bok = head(okr)
     btr = head(trr)
     cr = xa_air_l_emit1("rcc", "val", "call", [[sym("imm-sym"), pname], [sym("var"), v]], tail(trr))
@@ -4133,7 +4125,7 @@ def xa_air_l_emit_pvec_retguard(v, bok0, bfail, st):
     brv = xa_air_l_fresh_blk("pvrv_", tail(br))
     brvl = xa_air_l_fresh_blk("pvrvl_", tail(brv))
     okr = xa_air_l_guard_ok_blk("pvok_", bok0, tail(brvl))
-    trr = xa_air_l_guard_fail_blk("pvtr_", bfail, tail(okr))
+    trr = xa_air_l_guard_ok_blk("pvtr_", bfail, tail(okr))
     bok = head(okr)
     btr = head(trr)
     st1 = xa_air_l_emit_plain_vec_guard_br(v, head(bl), btr, tail(trr))

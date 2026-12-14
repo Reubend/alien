@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 123 fns, 0 structs | 2 effectful]
+// [Alien pure view (cpp) | 120 fns, 0 structs | 2 effectful]
 
 #include <any>
 #include <cstddef>
@@ -498,7 +498,6 @@ inline std::string al_read_file(const std::string&) { return {}; }
 [[nodiscard]] AlVal xa_dws_last_us(auto s, auto i);
 [[nodiscard]] AlVal xa_dws_rows_of(auto as, auto m, auto acc);
 [[nodiscard]] AlVal xa_dws_inl_fns(auto fs, auto as, auto m, auto inl_map, auto acc);
-[[nodiscard]] AlVal xa_dws_skip_below(auto as, auto lo);
 [[nodiscard]] AlVal xa_dws_fn_inl_segs(auto as, auto fhi, auto m, auto inl_map, auto acc);
 [[nodiscard]] AlVal xa_dws_inl_build_level(auto segs, auto depth, auto acc);
 [[nodiscard]] AlVal xa_dws_nth_or_nil(auto xs, auto n);
@@ -577,15 +576,6 @@ inline std::string al_read_file(const std::string&) { return {}; }
   }
 }
 
-/// Number of elements of the proper part of a list.
-[[nodiscard]] AlVal xa_dws_plen(auto xs, auto n) {
-  if (al_is_pair(xs)) {
-    return xa_dws_plen(al_tail(xs), al_fx_add(n, int64_t{1}));
-  } else {
-    return n;
-  }
-}
-
 /// Bucket key of a list form: `(head-name length signature)`, head-name "" for a non-symbol head, the signature
 /// summarizing its first four arguments (symbols by name, numbers, a marker for anything else), so the structurally
 /// equal forms the lookup needs share a key while unrelated forms of one shape (a deep `(fx+ (fx+ ...) v)` chain)
@@ -593,7 +583,7 @@ inline std::string al_read_file(const std::string&) { return {}; }
 [[nodiscard]] AlVal xa_dws_key(auto form) {
   return al_list(
     al_if(al_is_sym(al_head(form)), [&]() { return al_str(al_head(form)); }, [&]() { return ""; }),
-    xa_dws_plen(form, int64_t{0}),
+    xa_esq_plen(form, int64_t{0}),
     xa_dws_sig(al_tail(form), int64_t{4}, nullptr)
   );
 }
@@ -1051,19 +1041,6 @@ inline std::string al_read_file(const std::string&) { return {}; }
   }
 }
 
-/// Copy all key/value pairs from map `src` into map `dst`.
-[[nodiscard]] AlVal xa_dws_merge_map_loop(auto ks, auto src, auto dst) {
-  if (al_is_null(ks)) {
-    return dst;
-  } else {
-    return xa_dws_merge_map_loop(
-      al_tail(ks),
-      src,
-      al_put(dst, al_head(ks), al_get(src, al_head(ks)))
-    );
-  }
-}
-
 /// Merge map `src` into map `dst` (nil-safe).
 [[nodiscard]] AlVal xa_dws_merge_map(auto src, auto dst) {
   if ((!al_is_map(src)) || (al_len(src) == int64_t{0})) {
@@ -1073,7 +1050,7 @@ inline std::string al_read_file(const std::string&) { return {}; }
       return AlMap{};
     }
   } else {
-    return xa_dws_merge_map_loop(
+    return xa_air_r2m_merge_map(
       al_map_keys(src),
       src,
       al_if(al_is_map(dst), [&]() { return dst; }, [&]() { return AlMap{}; })
@@ -3044,7 +3021,7 @@ inline std::string al_read_file(const std::string&) { return {}; }
     const auto f = al_head(fs);
     const auto flo = al_at_c<0>(f);
     const auto fhi = al_at_c<1>(f);
-    const auto as1 = xa_dws_skip_below(as, flo);
+    const auto as1 = xa_macho_adv_ints(as, flo);
     const auto segs = xa_dws_fn_inl_segs(as1, fhi, m, inl_map, nullptr);
     const auto tree = xa_dws_inl_build_level(segs, int64_t{0}, nullptr);
     return xa_dws_inl_fns(
@@ -3054,15 +3031,6 @@ inline std::string al_read_file(const std::string&) { return {}; }
       inl_map,
       al_if(al_is_null(tree), [&]() { return acc; }, [&]() { return al_put(acc, flo, tree); })
     );
-  }
-}
-
-/// Skip addresses strictly below `lo`.
-[[nodiscard]] AlVal xa_dws_skip_below(auto as, auto lo) {
-  if (al_is_pair(as) && (al_head(as) < lo)) {
-    return xa_dws_skip_below(al_tail(as), lo);
-  } else {
-    return as;
   }
 }
 
@@ -3109,7 +3077,7 @@ inline std::string al_read_file(const std::string&) { return {}; }
       const auto gsegs = al_head(grp);
       const auto rest = al_tail(grp);
       const auto glo = al_at_c<0>(al_head(gsegs));
-      const auto ghi = al_at_c<1>(xa_dw_last(gsegs));
+      const auto ghi = al_at_c<1>(xa_word_ziv_last(gsegs));
       const auto kids = xa_dws_inl_build_kids(gsegs, al_fx_add(depth, int64_t{1}));
       const auto cpos = al_nth(int64_t{1}, frame);
       return xa_dws_inl_build_level(

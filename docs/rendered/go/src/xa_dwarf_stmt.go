@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 123 fns, 0 structs | 2 effectful]
+// [Alien pure view (go) | 120 fns, 0 structs | 2 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -244,15 +244,6 @@ func xaDwsInlMerge(instSrc any, callSrc any) any {
 	}
 }
 
-// Number of elements of the proper part of a list.
-func xaDwsPlen(xs any, n any) any {
-	if pairp(xs) {
-		return xaDwsPlen(alTail(xs), alWrap((n + 1)))
-	} else {
-		return n
-	}
-}
-
 // Bucket key of a list form: `(head-name length signature)`, head-name "" for a non-symbol head, the signature
 // summarizing its first four arguments (symbols by name, numbers, a marker for anything else), so the structurally
 // equal forms the lookup needs share a key while unrelated forms of one shape (a deep `(fx+ (fx+ ...) v)` chain)
@@ -260,7 +251,7 @@ func xaDwsPlen(xs any, n any) any {
 func xaDwsKey(form any) any {
 	return []any{
 		func() any { if symbolp(alHead(form)) { return alStr(alHead(form)) }; return "" }(),
-		xaDwsPlen(form, 0),
+		xaEsqPlen(form, 0),
 		xaDwsSig(alTail(form), 4, nil),
 	}
 }
@@ -677,15 +668,6 @@ func xaDwsDbgWorker(d any, baseId any) any {
 	}
 }
 
-// Copy all key/value pairs from map `src` into map `dst`.
-func xaDwsMergeMapLoop(ks any, src any, dst any) any {
-	if (ks == nil) {
-		return dst
-	} else {
-		return xaDwsMergeMapLoop(alTail(ks), src, alPut(dst, alHead(ks), alGet(src, alHead(ks))))
-	}
-}
-
 // Merge map `src` into map `dst` (nil-safe).
 func xaDwsMergeMap(src any, dst any) any {
 	if ((!mapp(src)) || (alLen(src) == 0)) {
@@ -695,7 +677,7 @@ func xaDwsMergeMap(src any, dst any) any {
 			return map[any]any{}
 		}
 	} else {
-		return xaDwsMergeMapLoop(
+		return xaAirR2mMergeMap(
 			mapKeys(src),
 			src,
 			func() any { if mapp(dst) { return dst }; return map[any]any{} }(),
@@ -2477,7 +2459,7 @@ func xaDwsInlFns(fs any, as any, m any, inlMap any, acc any) any {
 		f := alHead(fs)
 		flo := alAt(f, 0)
 		fhi := alAt(f, 1)
-		as1 := xaDwsSkipBelow(as, flo)
+		as1 := xaMachoAdvInts(as, flo)
 		segs := xaDwsFnInlSegs(as1, fhi, m, inlMap, nil)
 		tree := xaDwsInlBuildLevel(segs, 0, nil)
 		return xaDwsInlFns(
@@ -2487,15 +2469,6 @@ func xaDwsInlFns(fs any, as any, m any, inlMap any, acc any) any {
 			inlMap,
 			func() any { if (tree == nil) { return acc }; return alPut(acc, flo, tree) }(),
 		)
-	}
-}
-
-// Skip addresses strictly below `lo`.
-func xaDwsSkipBelow(as any, lo any) any {
-	if (pairp(as) && (alHead(as) < lo)) {
-		return xaDwsSkipBelow(alTail(as), lo)
-	} else {
-		return as
 	}
 }
 
@@ -2542,7 +2515,7 @@ func xaDwsInlBuildLevel(segs any, depth any, acc any) any {
 			gsegs := alHead(grp)
 			rest := alTail(grp)
 			glo := alAt(alHead(gsegs), 0)
-			ghi := alAt(xaDwLast(gsegs), 1)
+			ghi := alAt(xaWordZivLast(gsegs), 1)
 			kids := xaDwsInlBuildKids(gsegs, alWrap((depth + 1)))
 			cpos := nth(1, frame)
 			return xaDwsInlBuildLevel(

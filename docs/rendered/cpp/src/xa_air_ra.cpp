@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 276 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 271 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -600,13 +600,11 @@ template <typename A = AlVal>
 using XaAirRaCmp = std::function<bool(A, A)>;
 
 [[nodiscard]] AlVal xa_air_ra_tgt_idx_pools(auto pools, auto idx_m, auto acc);
-[[nodiscard]] AlVal xa_air_ra_tgt_idx_list(auto regs, auto idx_m, auto acc);
 [[nodiscard]] AlVal xa_air_ra_tgt_idx_mask(auto regs, auto idx_m, auto acc);
 [[nodiscard]] AlVal xa_air_ra_tgt_pool_masks(auto ipools, auto acc);
 [[nodiscard]] AlVal xa_air_ra_idx_list_mask(auto xs, auto acc);
 [[nodiscard]] AlVal xa_air_ra_norm_rep_slow(auto ty);
 [[nodiscard]] AlVal xa_air_ra_bridge_vregs_scan(auto vars, auto valtbl, auto vid, auto ok, auto reps, auto acc);
-[[nodiscard]] AlMap xa_air_ra_bridge_vmap_loop(auto vars, auto vid, AlMap vmap);
 [[nodiscard]] AlVal xa_air_ra_xc_inst_defs(auto insts, auto i, auto n, auto d);
 [[nodiscard]] AlVal xa_air_ra_xc_insts_out_p(auto insts, auto i, auto n, auto dv);
 [[nodiscard]] AlVal xa_air_ra_lx_partner_idxs(auto ps, auto loc_map, auto idx_m, auto acc);
@@ -1471,21 +1469,7 @@ template <typename A = AlVal>
     return xa_air_ra_tgt_idx_pools(
       al_tail(pools),
       idx_m,
-      al_cons(xa_air_ra_tgt_idx_list(al_head(pools), idx_m, nullptr), acc)
-    );
-  }
-}
-
-/// Register indices of a name list, in order.
-[[nodiscard]] AlVal xa_air_ra_tgt_idx_list(auto regs, auto idx_m, auto acc) {
-  if (al_is_null(regs)) {
-    return al_reverse(acc);
-  } else {
-    const auto i = al_get(idx_m, al_head(regs));
-    return xa_air_ra_tgt_idx_list(
-      al_tail(regs),
-      idx_m,
-      al_if(al_is_null(i), [&]() { return acc; }, [&]() { return al_cons(i, acc); })
+      al_cons(xa_air_wproof_lookup_fns(al_head(pools), idx_m, nullptr), acc)
     );
   }
 }
@@ -2139,7 +2123,7 @@ template <typename A = AlVal>
 [[nodiscard]] AlVal xa_air_ra_bridge_vregs_v(auto vars, auto valtbl) {
   const auto r = xa_air_ra_bridge_vregs_scan(vars, valtbl, int64_t{0}, true, nullptr, nullptr);
   return al_list(
-    al_if((al_truthy(al_at_c<0>(r)) && (!al_is_null(valtbl)) && (al_len(valtbl) == al_at_c<1>(r))), [&]() { return valtbl; }, [&]() { return xa_air_ra_bridge_vmap_loop(vars, int64_t{0}, {}); }),
+    al_if((al_truthy(al_at_c<0>(r)) && (!al_is_null(valtbl)) && (al_len(valtbl) == al_at_c<1>(r))), [&]() { return valtbl; }, [&]() { return xa_air_opt_build_rpo_num(vars, int64_t{0}, AlMap{}); }),
     xa_air_list_to_vec(al_reverse(al_at_c<2>(r))),
     xa_air_list_to_vec(al_reverse(al_at_c<3>(r)))
   );
@@ -2162,20 +2146,6 @@ template <typename A = AlVal>
       al_and(ok, [&]() -> AlVal { return (al_is_pair(ent) && al_eq(al_head(ent), vid)); }),
       al_cons(rep, reps),
       al_cons(std::vector<AlVal>{vid, nm, rep}, acc)
-    );
-  }
-}
-
-/// Name -> vreg id map of the ordered variables `vars` (a later duplicate name keeps the later id).
-// !unique: vmap: !map, -> !map
-[[nodiscard]] AlMap xa_air_ra_bridge_vmap_loop(auto vars, auto vid, AlMap vmap) {
-  if (al_is_null(vars)) {
-    return vmap;
-  } else {
-    return xa_air_ra_bridge_vmap_loop(
-      al_tail(vars),
-      al_fx_add(vid, int64_t{1}),
-      al_put(vmap, al_head(vars), vid)
     );
   }
 }
@@ -3302,20 +3272,6 @@ template <typename A = AlVal>
   return (al_string_find(hay, needle, int64_t{0}) >= int64_t{0});
 }
 
-/// True when all bytes of `s` from index `i` to `n` are ASCII digits `0..9`.
-[[nodiscard]] AlVal xa_air_ra_all_digits_p(auto s, auto i, auto n) {
-  if (i >= n) {
-    return true;
-  } else {
-    const auto c = al_at(s, i);
-    if ((c >= int64_t{48}) && (c <= int64_t{57})) {
-      return xa_air_ra_all_digits_p(s, al_fx_add(i, int64_t{1}), n);
-    } else {
-      return nullptr;
-    }
-  }
-}
-
 /// Fast negative filter for compiler-generated `<2..3 lowercase letters>_<digits>` block names (such as `lb_0`,
 /// `cth_1`, `cel_2`, `thn_0`, `els_1`, `ifj_3`, `and_2`, `or_3`, `entry`) that cannot contain slow/err/trap/oob/fail.
 [[nodiscard]] AlVal xa_air_ra_cold_name_p(auto nm) {
@@ -3326,11 +3282,11 @@ template <typename A = AlVal>
     return nullptr;
   } else if ((n >= int64_t{4}) &&
     (al_at_c<2>(nm) == int64_t{95}) &&
-    al_truthy(xa_air_ra_all_digits_p(nm, int64_t{3}, n))) {
+    al_truthy(xa_air_rt_s_digits_p(nm, int64_t{3}, n))) {
     return nullptr;
   } else if ((n >= int64_t{5}) &&
     (al_at_c<3>(nm) == int64_t{95}) &&
-    al_truthy(xa_air_ra_all_digits_p(nm, int64_t{4}, n)) &&
+    al_truthy(xa_air_rt_s_digits_p(nm, int64_t{4}, n)) &&
     al_truthy([&]() -> AlVal {
       const auto c0 = al_at_c<0>(nm);
       return ((!(c0 == int64_t{101})) &&
@@ -4085,19 +4041,6 @@ template <typename A = AlVal>
   }
 }
 
-/// Adds block `b` to the predecessor list of each successor in `ss` (`preds`: index -> list, one entry per edge).
-[[nodiscard]] AlVal xa_air_ra_xc_add_preds(auto ss, auto b, auto preds) {
-  if (al_is_null(ss)) {
-    return preds;
-  } else {
-    return xa_air_ra_xc_add_preds(
-      al_tail(ss),
-      b,
-      al_put(preds, al_head(ss), al_cons(b, al_get(preds, al_head(ss))))
-    );
-  }
-}
-
 /// `(preds . degs)` of the successor vector `sv` from index i: predecessor lists and out-degrees by block index.
 [[nodiscard]] AlVal xa_air_ra_xc_preds(auto sv, auto i, auto n, auto preds, auto degs) {
   if (i >= n) {
@@ -4107,7 +4050,7 @@ template <typename A = AlVal>
       sv,
       al_fx_add(i, int64_t{1}),
       n,
-      xa_air_ra_xc_add_preds(al_vec_ref(sv, i), i, preds),
+      xa_air_sroa_gx_feed(al_vec_ref(sv, i), i, preds),
       al_put(degs, i, xa_list_len(al_vec_ref(sv, i)))
     );
   }
@@ -4274,15 +4217,6 @@ template <typename A = AlVal>
   }
 }
 
-/// Adds the names of the (name type) entries `ps` (block parameters or instruction destinations) to the set `d`.
-[[nodiscard]] AlVal xa_air_ra_xc_name_set(auto ps, auto d) {
-  if (al_is_null(ps)) {
-    return d;
-  } else {
-    return xa_air_ra_xc_name_set(al_tail(ps), al_put(d, xa_air_v_param_name(al_head(ps)), true));
-  }
-}
-
 /// The set `d` plus every name defined in the `done` blocks of [i, n): the values the exit region computes itself.
 [[nodiscard]] AlVal xa_air_ra_xc_region_defs(auto blocks, auto i, auto n, auto done, auto d) {
   if (i >= n) {
@@ -4300,7 +4234,7 @@ template <typename A = AlVal>
         insts,
         int64_t{0},
         xa_air_v_ninsts(insts),
-        xa_air_ra_xc_name_set(xa_air_blk_params(al_vec_ref(blocks, i)), d)
+        xa_be_leaf_nnz_pmap(xa_air_blk_params(al_vec_ref(blocks, i)), d)
       )
     );
   }
@@ -4315,7 +4249,7 @@ template <typename A = AlVal>
       insts,
       al_fx_add(i, int64_t{1}),
       n,
-      xa_air_ra_xc_name_set(xa_air_inst_dsts(xa_air_v_inst_at(insts, i)), d)
+      xa_be_leaf_nnz_pmap(xa_air_inst_dsts(xa_air_v_inst_at(insts, i)), d)
     );
   }
 }
@@ -4828,7 +4762,7 @@ template <typename A = AlVal>
         idx_m
       );
     }
-  } else if (al_truthy(xa_air_ra_memq_int(al_head(q), seen))) {
+  } else if (al_truthy(xa_air_l_dual_has_ix_p(al_head(q), seen))) {
     return xa_air_ra_chain_walk(
       al_tail(q),
       nq,
@@ -5454,9 +5388,9 @@ template <typename A = AlVal>
       sorted_ivs,
       al_at_c<0>(st),
       al_at_c<5>(cx),
-      xa_air_list_to_vec(xa_air_ra_lx_nils(n, nullptr))
+      xa_air_list_to_vec(xa_air_w13b_n_nils(n, nullptr))
     );
-    const auto hk = xa_air_ra_lx_refill_split(
+    const auto hk = xa_air_opt_loop_split(
       xa_air_ra_lx_refill_tag(spills, wm, nullptr),
       int64_t{256},
       nullptr

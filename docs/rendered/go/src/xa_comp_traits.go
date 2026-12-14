@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 258 fns, 0 structs | 3 effectful]
+// [Alien pure view (go) | 251 fns, 0 structs | 3 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -463,7 +463,7 @@ func xaTrUnstructList(xs any, tvs any, acc any) any {
 	if (xs == nil) {
 		return reverse(acc)
 	} else if (pairp(xs) == nil) {
-		return xaTrRevOnto(acc, xs)
+		return xaObjWasmBs(acc, xs)
 	} else {
 		return xaTrUnstructList(alTail(xs), tvs, alCons(xaTrUnstruct(alHead(xs), tvs), acc))
 	}
@@ -505,7 +505,7 @@ func xaTrTyComp1(ty any) any {
 	} else if (alTruthy(xaRecTypeP(ty)) && (alTail(ty) == nil)) {
 		return xaTrZenc(stringDowncase(alStr(alHead(ty))))
 	} else if (pairp(ty) &&
-		alTruthy(xaProperListP(ty)) &&
+		alTruthy(xaAsmProperListP(ty)) &&
 		symbolp(alHead(ty)) &&
 		(!(alHead(ty) == nil)) &&
 		pairp(alTail(ty))) {
@@ -807,22 +807,11 @@ func xaTrNormEffs(has any, raw any) any {
 	}
 }
 
-// Tests membership of one effect name inside a normalized clause.
-func xaTrEffMemberP(e any, xs any) any {
-	if (xs == nil) {
-		return nil
-	} else if alEqual(e, alHead(xs)) {
-		return true
-	} else {
-		return xaTrEffMemberP(e, alTail(xs))
-	}
-}
-
 // Tests that every effect of the first clause appears in the second.
 func xaTrEffSubsetP(as any, bs any) any {
 	if (as == nil) {
 		return true
-	} else if alTruthy(xaTrEffMemberP(alHead(as), bs)) {
+	} else if alTruthy(xaAirDualStrMemP(alHead(as), bs)) {
 		return xaTrEffSubsetP(alTail(as), bs)
 	} else {
 		return nil
@@ -838,7 +827,7 @@ func xaTrEffSameP(as any, bs any) any {
 // the name a contract gives the return value: carried onto an impl, an `ensures` clause would read the argument.
 func xaTrParseParam(p any, mdisp any, tdisp any) any {
 	if (pairp(p) &&
-		alTruthy(xaProperListP(p)) &&
+		alTruthy(xaAsmProperListP(p)) &&
 		symbolp(alHead(p)) &&
 		pairp(alTail(p)) &&
 		(alTail(alTail(p)) == nil)) {
@@ -958,7 +947,7 @@ func xaTrChkContracts(cs any, mdisp any, tdisp any) any {
 		return true
 	} else if (pairp(cs) &&
 		pairp(alHead(cs)) &&
-		alTruthy(xaProperListP(alHead(cs))) &&
+		alTruthy(xaAsmProperListP(alHead(cs))) &&
 		symbolp(alHead(alHead(cs))) &&
 		pairp(alTail(alHead(cs))) &&
 		alTruthy(xaStrIn(stringDowncase(alStr(alHead(alHead(cs)))), "requires", "ensures", "decreases"))) {
@@ -974,7 +963,7 @@ func xaTrChkContracts(cs any, mdisp any, tdisp any) any {
 func xaTrParseMethod(m any, tdisp any, tp any) any {
 	_sh := func() any {
 		if (pairp(m) &&
-			alTruthy(xaProperListP(m)) &&
+			alTruthy(xaAsmProperListP(m)) &&
 			symbolp(alHead(m)) &&
 			(!(alHead(m) == nil)) &&
 			pairp(alTail(m))) {
@@ -1030,7 +1019,7 @@ func xaTrDmethodP(m any) any {
 		pairp(m),
 		func() any {
 			return alAnd(
-				xaProperListP(m),
+				xaAsmProperListP(m),
 				func() any {
 					return alAnd(
 						symbolp(alHead(m)),
@@ -1176,7 +1165,7 @@ func xaTrSplitSuper(xs any, disp any) any {
 	} else {
 		_p := func() any { if pairp(alTail(xs)) { return true }; return func() any { panic(alCat("Trait error: trait ", alCat(disp, " declares :super with no supertrait"))) }() }()
 		spec := nth(1, xs)
-		_s := func() any { if (pairp(spec) && alTruthy(xaProperListP(spec))) { return true }; return func() any { panic(alCat("Trait error: trait ", alCat(disp, " has a malformed :super clause"))) }() }()
+		_s := func() any { if (pairp(spec) && alTruthy(xaAsmProperListP(spec))) { return true }; return func() any { panic(alCat("Trait error: trait ", alCat(disp, " has a malformed :super clause"))) }() }()
 		entries := func() any { if symbolp(alHead(spec)) { return []any{spec} }; return spec }()
 		return alCons(entries, alTail(alTail(xs)))
 	}
@@ -1188,7 +1177,7 @@ func xaTrSplitSuper(xs any, disp any) any {
 func xaTrSuperName(e any, disp any, tp any, low any, ctx any) any {
 	_sh := func() any {
 		if (pairp(e) &&
-			alTruthy(xaProperListP(e)) &&
+			alTruthy(xaAsmProperListP(e)) &&
 			symbolp(alHead(e)) &&
 			(!(alHead(e) == nil)) &&
 			pairp(alTail(e)) &&
@@ -1205,7 +1194,7 @@ func xaTrSuperName(e any, disp any, tp any, low any, ctx any) any {
 	_tv := func() any { if alEqual(stringDowncase(alStr(nth(1, e))), tp) { return true }; return func() any { panic(alCat("Trait error: supertrait ", alCat(sdisp, alCat(" of trait ", alCat(disp, alCat(" must be applied to the type parameter ", tp)))))) }() }()
 	_self := func() any { if alEqual(slow, low) { return func() any { panic(alCat("Trait error: trait ", alCat(disp, " is its own supertrait"))) }() }; return true }()
 	_k := func() any { if alTruthy(xaSbHasP(alCat("t:", slow), ctx)) { return true }; return func() any { panic(alCat("Trait error: unknown supertrait ", alCat(sdisp, alCat(" of trait ", disp)))) }() }()
-	_cy := func() any { if alTruthy(xaTrEffMemberP(low, xaTrAllSupers(slow, ctx))) { return func() any { panic(alCat("Trait error: supertrait cycle between ", alCat(disp, alCat(" and ", sdisp)))) }() }; return true }()
+	_cy := func() any { if alTruthy(xaAirDualStrMemP(low, xaTrAllSupers(slow, ctx))) { return func() any { panic(alCat("Trait error: supertrait cycle between ", alCat(disp, alCat(" and ", sdisp)))) }() }; return true }()
 	return slow
 }
 
@@ -1221,7 +1210,7 @@ func xaTrSuperNames(es any, disp any, tp any, low any, ctx any, acc any) any {
 			tp,
 			low,
 			ctx,
-			func() any { if alTruthy(xaTrEffMemberP(s, acc)) { return acc }; return alCons(s, acc) }(),
+			func() any { if alTruthy(xaAirDualStrMemP(s, acc)) { return acc }; return alCons(s, acc) }(),
 		)
 	}
 }
@@ -1283,9 +1272,9 @@ func xaTrAddTrait(f any, ctx any) any {
 func xaTrAddTrait1(f any, ctx any) any {
 	hdr := func() any { if pairp(alTail(f)) { return nth(1, f) }; return nil }()
 	_sh := func() any {
-		if (alTruthy(xaProperListP(f)) &&
+		if (alTruthy(xaAsmProperListP(f)) &&
 			pairp(hdr) &&
-			alTruthy(xaProperListP(hdr)) &&
+			alTruthy(xaAsmProperListP(hdr)) &&
 			symbolp(alHead(hdr))) {
 			return true
 		} else {
@@ -1510,7 +1499,7 @@ func xaTrChkParams(ips any, tps any, tp any, tysym any, mdisp any, tdisp any, ty
 	} else {
 		ip := alHead(ips)
 		want := xaTrSubstTp(alTail(alHead(tps)), tp, tysym)
-		_sh := func() any { if (pairp(ip) && alTruthy(xaProperListP(ip)) && symbolp(alHead(ip)) && pairp(alTail(ip))) { return true }; return func() any { panic(alCat("Impl error: method ", alCat(mdisp, alCat(" of trait ", alCat(tdisp, alCat(" for ", alCat(tydisp, " requires typed parameters"))))))) }() }()
+		_sh := func() any { if (pairp(ip) && alTruthy(xaAsmProperListP(ip)) && symbolp(alHead(ip)) && pairp(alTail(ip))) { return true }; return func() any { panic(alCat("Impl error: method ", alCat(mdisp, alCat(" of trait ", alCat(tdisp, alCat(" for ", alCat(tydisp, " requires typed parameters"))))))) }() }()
 		_ty := func() any { if alEqual(xaTrTyKey(xaTrExpTy(nth(1, ip), tvs, ctx)), xaTrTyKey(want)) { return true }; return func() any { panic(alCat("Impl error: parameter ", alCat(alStr(alHead(ip)), alCat(" of method ", alCat(mdisp, alCat(" of trait ", alCat(tdisp, alCat(" for ", alCat(tydisp, alCat(" must have type ", xaTrTyShow(want))))))))))) }() }()
 		return xaTrChkParams(alTail(ips), alTail(tps), tp, tysym, mdisp, tdisp, tydisp, (i + 1), ctx, tvs)
 	}
@@ -1537,7 +1526,7 @@ func xaTrLowerMethod(d any, trec any, tlow any, tdisp any, tycomp any, tydisp an
 	_sh := func() any {
 		if (pairp(d) &&
 			symbolp(alHead(d)) &&
-			alTruthy(xaProperListP(d)) &&
+			alTruthy(xaAsmProperListP(d)) &&
 			alTruthy(xaStrIn(stringDowncase(alStr(alHead(d))), "def", "defun", "def-", "defun-local")) &&
 			pairp(alTail(d)) &&
 			symbolp(nth(1, d)) &&
@@ -1600,15 +1589,6 @@ func xaTrCtrBinds(tps any, ips any, acc any) any {
 			alTail(ips),
 			func() any { if ((in == nil) || (tn == nil) || alEqual(tn, stringDowncase(alStr(in))) || alEqual(tn, "result")) { return acc }; return alCons([]any{alSym(tn), in}, acc) }(),
 		)
-	}
-}
-
-// Pushes the reversed prefix back onto a list tail, rebuilding a list in source order.
-func xaTrRevOnto(acc any, tail any) any {
-	if (acc == nil) {
-		return tail
-	} else {
-		return xaTrRevOnto(alTail(acc), alCons(alHead(acc), tail))
 	}
 }
 
@@ -1780,7 +1760,7 @@ func xaTrDmList(xs any, tp any, tysym any, acc any) any {
 	if (xs == nil) {
 		return reverse(acc)
 	} else if (pairp(xs) == nil) {
-		return xaTrRevOnto(acc, xs)
+		return xaObjWasmBs(acc, xs)
 	} else {
 		return xaTrDmList(alTail(xs), tp, tysym, alCons(xaTrDmExpr(alHead(xs), tp, tysym), acc))
 	}
@@ -1843,7 +1823,7 @@ func xaTrDmBinders(ps any, tp any, tysym any, acc any) any {
 	if (ps == nil) {
 		return reverse(acc)
 	} else if (pairp(ps) == nil) {
-		return xaTrRevOnto(acc, ps)
+		return xaObjWasmBs(acc, ps)
 	} else {
 		return xaTrDmBinders(alTail(ps), tp, tysym, alCons(xaTrDmBinder(alHead(ps), tp, tysym), acc))
 	}
@@ -1874,7 +1854,7 @@ func xaTrDefaultCaps(effs any) any {
 	} else if (alTail(effs) == nil) {
 		return alSym(alHead(effs))
 	} else {
-		return xaTrSyms(effs, nil)
+		return xaMacStrsToSyms(effs, nil)
 	}
 }
 
@@ -1990,9 +1970,9 @@ func xaTrImplNotes(ctx any) any {
 func xaTrLowerImpl(f any, ctx any) any {
 	hdr := func() any { if pairp(alTail(f)) { return nth(1, f) }; return nil }()
 	_sh := func() any {
-		if (alTruthy(xaProperListP(f)) &&
+		if (alTruthy(xaAsmProperListP(f)) &&
 			pairp(hdr) &&
-			alTruthy(xaProperListP(hdr)) &&
+			alTruthy(xaAsmProperListP(hdr)) &&
 			symbolp(alHead(hdr)) &&
 			pairp(alTail(hdr)) &&
 			(alTail(alTail(hdr)) == nil)) {
@@ -2058,7 +2038,7 @@ func xaTrPimplTps(xs any, disp any, seen any, acc any) any {
 		s := func() any {
 			if (symbolp(p) && (!(p == nil))) {
 				return p
-			} else if (pairp(p) && alTruthy(xaProperListP(p)) && symbolp(alHead(p)) && (!(alHead(p) == nil))) {
+			} else if (pairp(p) && alTruthy(xaAsmProperListP(p)) && symbolp(alHead(p)) && (!(alHead(p) == nil))) {
 				return alHead(p)
 			} else {
 				panic(alCat("Impl error: malformed type parameter list of impl of trait ", disp))
@@ -2088,7 +2068,7 @@ func xaTrPimplHps(tps any, acc any) any {
 		p := alHead(tps)
 		return xaTrPimplHps(
 			alTail(tps),
-			alCons(func() any { if (alTail(p) == nil) { return alSym(alHead(p)) }; return alCons(alSym(alHead(p)), xaTrSyms(alTail(p), nil)) }(), acc),
+			alCons(func() any { if (alTail(p) == nil) { return alSym(alHead(p)) }; return alCons(alSym(alHead(p)), xaMacStrsToSyms(alTail(p), nil)) }(), acc),
 		)
 	}
 }
@@ -2104,7 +2084,7 @@ func xaTrTargNames(xs any, tps any, seen any, acc any) any {
 		return nil
 	} else {
 		nm := stringDowncase(alStr(alHead(xs)))
-		if ((xaTrCpMemberP(nm, tps) == nil) || alTruthy(xaSbHasP(nm, seen))) {
+		if ((xaAirH2lFpPairNameP(nm, tps) == nil) || alTruthy(xaSbHasP(nm, seen))) {
 			return nil
 		} else {
 			return xaTrTargNames(alTail(xs), tps, xaAvlPut(nm, true, seen), alCons(nm, acc))
@@ -2129,8 +2109,8 @@ func xaTrLowerPimpl(f any, ctx any) any {
 	tpsraw := nth(1, f)
 	hdr := nth(2, f)
 	_sh := func() any {
-		if (alTruthy(xaProperListP(f)) &&
-			alTruthy(xaProperListP(hdr)) &&
+		if (alTruthy(xaAsmProperListP(f)) &&
+			alTruthy(xaAsmProperListP(hdr)) &&
 			symbolp(alHead(hdr)) &&
 			pairp(alTail(hdr)) &&
 			(alTail(alTail(hdr)) == nil)) {
@@ -2155,7 +2135,7 @@ func xaTrLowerPimpl(f any, ctx any) any {
 	tydisp := xaTrTyShow(tysym)
 	_tc := func() any {
 		if (pairp(tysym) &&
-			alTruthy(xaProperListP(tysym)) &&
+			alTruthy(xaAsmProperListP(tysym)) &&
 			symbolp(alHead(tysym)) &&
 			(!(alHead(tysym) == nil)) &&
 			pairp(alTail(tysym))) {
@@ -2211,7 +2191,7 @@ func xaTrCparamListP(ps any) any {
 
 // Tests whether a `def` header declares at least one trait-constrained type parameter.
 func xaTrCparamHdrP(hdr any) any {
-	if (pairp(hdr) && alTruthy(xaProperListP(hdr))) {
+	if (pairp(hdr) && alTruthy(xaAsmProperListP(hdr))) {
 		return xaTrCparamListP(alTail(hdr))
 	} else {
 		return nil
@@ -2588,7 +2568,7 @@ func xaTrSuperOkP(slow any, rec any, ctx any) any {
 // promise the `Eq a` the supertrait's impl demands, so no `Eq (list a)` exists for every `a`.
 func xaTrPsuperOkP(slow any, ty any, cps any, ctx any) any {
 	ident := xaTrTyIdent(ty)
-	head := func() any { if (pairp(ty) && alTruthy(xaProperListP(ty))) { return xaTrTyHead(ty) }; return nil }()
+	head := func() any { if (pairp(ty) && alTruthy(xaAsmProperListP(ty))) { return xaTrTyHead(ty) }; return nil }()
 	hit := func() any { if (head == nil) { return nil }; return xaAvlGet(alCat("p:", xaTrK2(slow, head)), ctx) }()
 	if (alTruthy(ident) && alTruthy(xaSbHasP(alCat("i:", xaTrK2(slow, ident)), ctx))) {
 		return true
@@ -2617,31 +2597,9 @@ func xaTrEntailArgs(stps any, targs any, cps any, ctx any) any {
 // supertrait closure of those bounds included.
 func xaTrEntailOne(need any, a any, cps any, ctx any) any {
 	nm := func() any { if (symbolp(a) && (!(a == nil))) { return stringDowncase(alStr(a)) }; return nil }()
-	hit := func() any { if (nm == nil) { return nil }; return xaTrCpAssoc(nm, cps) }()
+	hit := func() any { if (nm == nil) { return nil }; return xaUpdAssocGet(nm, cps) }()
 	have := func() any { if (hit == nil) { return nil }; return xaTrLowList(xaTrCloseBounds(alTail(hit), ctx), nil) }()
-	return xaTrTraitsCoverP(xaTrLowList(need, nil), have)
-}
-
-// The `(name . bounds)` entry one type parameter has in a constraint list, or nil when it is not there.
-func xaTrCpAssoc(nm any, cps any) any {
-	if (cps == nil) {
-		return nil
-	} else if alEqual(nm, alHead(alHead(cps))) {
-		return alHead(cps)
-	} else {
-		return xaTrCpAssoc(nm, alTail(cps))
-	}
-}
-
-// Tests that every lowercase trait name of `need` occurs in `have`.
-func xaTrTraitsCoverP(need any, have any) any {
-	if (need == nil) {
-		return true
-	} else if alTruthy(xaTrEffMemberP(alHead(need), have)) {
-		return xaTrTraitsCoverP(alTail(need), have)
-	} else {
-		return nil
-	}
+	return xaTrEffSubsetP(xaTrLowList(need, nil), have)
 }
 
 // Checks the supertrait obligation of every impl the unit lowered, concrete and parameterized alike. It runs
@@ -2936,7 +2894,7 @@ func xaTrValidParamsP(ps any) any {
 	} else if (pairp(ps) == nil) {
 		return nil
 	} else if (pairp(alHead(ps)) &&
-		alTruthy(xaProperListP(alHead(ps))) &&
+		alTruthy(xaAsmProperListP(alHead(ps))) &&
 		alEqual(xaListLen(alHead(ps)), 2) &&
 		alTruthy(xaTrMetaStrP(alHead(alHead(ps))))) {
 		return xaTrValidParamsP(alTail(ps))
@@ -2966,26 +2924,11 @@ func xaTrValidCtrsP(cs any) any {
 	} else if (pairp(cs) == nil) {
 		return nil
 	} else if (pairp(alHead(cs)) &&
-		alTruthy(xaProperListP(alHead(cs))) &&
+		alTruthy(xaAsmProperListP(alHead(cs))) &&
 		symbolp(alHead(alHead(cs))) &&
 		pairp(alTail(alHead(cs))) &&
 		alTruthy(xaStrIn(stringDowncase(alStr(alHead(alHead(cs)))), "requires", "ensures", "decreases"))) {
 		return xaTrValidCtrsP(alTail(cs))
-	} else {
-		return nil
-	}
-}
-
-// Validates the optional supertrait slot of a seeded `__xa_trait_meta` record: a proper list of non-empty
-// trait names. It mirrors `xal-xif-trait-supers-p` in `tools/xa_xao_linker.aln` exactly, so both ends of the
-// XIF1 interface accept the same records.
-func xaTrValidSupersP(ss any) any {
-	if (ss == nil) {
-		return true
-	} else if (pairp(ss) == nil) {
-		return nil
-	} else if alTruthy(xaTrMetaStrP(alHead(ss))) {
-		return xaTrValidSupersP(alTail(ss))
 	} else {
 		return nil
 	}
@@ -2998,7 +2941,7 @@ func xaTrValidMethodsP(ms any) any {
 	} else if (pairp(ms) == nil) {
 		return nil
 	} else if (pairp(alHead(ms)) &&
-		alTruthy(xaProperListP(alHead(ms))) &&
+		alTruthy(xaAsmProperListP(alHead(ms))) &&
 		(alEqual(xaListLen(alHead(ms)), 4) ||
 			(alEqual(xaListLen(alHead(ms)), 5) &&
 				pairp(nth(4, alHead(ms))) &&
@@ -3020,7 +2963,7 @@ func xaTrValidImplMethodsP(ms any) any {
 	} else if (pairp(ms) == nil) {
 		return nil
 	} else if (pairp(alHead(ms)) &&
-		alTruthy(xaProperListP(alHead(ms))) &&
+		alTruthy(xaAsmProperListP(alHead(ms))) &&
 		alEqual(xaListLen(alHead(ms)), 2) &&
 		alTruthy(xaTrMetaStrP(nth(0, alHead(ms)))) &&
 		alTruthy(xaTrMetaStrP(nth(1, alHead(ms))))) {
@@ -3039,7 +2982,7 @@ func xaTrValidMetaP(m any) any {
 		return xaTrmpValidMetaP(m)
 	} else if alEqual(h, "__xa_trait_meta") {
 		return alAnd(
-			xaProperListP(m),
+			xaAsmProperListP(m),
 			func() any {
 				return alAnd(
 					(xaListLen(m) >= 5),
@@ -3060,7 +3003,7 @@ func xaTrValidMetaP(m any) any {
 															pairp(nth(4, m)),
 															func() any {
 																return alAnd(
-																	xaProperListP(nth(4, m)),
+																	xaAsmProperListP(nth(4, m)),
 																	func() any {
 																		return alAnd(
 																			xaTrValidMethodsP(nth(4, m)),
@@ -3068,7 +3011,7 @@ func xaTrValidMetaP(m any) any {
 																				return alOr(
 																					alEqual(xaListLen(m), 5),
 																					func() any {
-																						return alAnd(xaProperListP(nth(5, m)), func() any { return xaTrValidSupersP(nth(5, m)) })
+																						return alAnd(xaAsmProperListP(nth(5, m)), func() any { return xaTrValidEffsP(nth(5, m)) })
 																					},
 																				)
 																			},
@@ -3091,7 +3034,7 @@ func xaTrValidMetaP(m any) any {
 		)
 	} else if alEqual(h, "__xa_impl_meta") {
 		return alAnd(
-			xaProperListP(m),
+			xaAsmProperListP(m),
 			func() any {
 				return alAnd(
 					(xaListLen(m) >= 4),
@@ -3109,7 +3052,7 @@ func xaTrValidMetaP(m any) any {
 													pairp(nth(3, m)),
 													func() any {
 														return alAnd(
-															xaProperListP(nth(3, m)),
+															xaAsmProperListP(nth(3, m)),
 															func() any {
 																return alAnd(
 																	xaTrValidImplMethodsP(nth(3, m)),
@@ -3338,7 +3281,7 @@ func xaTgxLinkableP(nm any, f any, privmap any) any {
 	hdr := nth(1, f)
 	ps := nth(2, f)
 	return alAnd(
-		xaProperListP(ps),
+		xaAsmProperListP(ps),
 		func() any {
 			return alAnd(
 				(xaRestMarkerIdx(ps, 0) < 0),
@@ -3353,15 +3296,6 @@ func xaTgxLinkableP(nm any, f any, privmap any) any {
 			)
 		},
 	)
-}
-
-// Adds every name of a list to an AVL set.
-func xaTgxUnion(ks any, set any) any {
-	if (ks == nil) {
-		return set
-	} else {
-		return xaTgxUnion(alTail(ks), xaAvlPut(alHead(ks), true, set))
-	}
 }
 
 // Names of the public constrained generics of a unit, the roots of everything it publishes.
@@ -3392,8 +3326,8 @@ func xaTgxPlanRoots(roots any, dtab any, privmap any, ts any, fs any, bad any) a
 			alTail(roots),
 			dtab,
 			privmap,
-			func() any { if (nk == nil) { return xaTgxUnion(xaAvlKeysStk([]any{alHead(c)}, nil), ts) }; return ts }(),
-			func() any { if (nk == nil) { return xaTgxUnion(fks, fs) }; return fs }(),
+			func() any { if (nk == nil) { return xaStrListToAvl(xaAvlKeysStk([]any{alHead(c)}, nil), ts) }; return ts }(),
+			func() any { if (nk == nil) { return xaStrListToAvl(fks, fs) }; return fs }(),
 			func() any { if (nk == nil) { return bad }; return alCons(alCons(alHead(roots), nk), bad) }(),
 		)
 	}
@@ -3570,7 +3504,7 @@ func xaTgxMaybeP(forms any) any {
 			return true
 		} else if alTruthy(xaTrxuMaybeFormP(hn, alHead(forms))) {
 			return true
-		} else if (alEqual(hn, "module") && alTruthy(xaProperListP(alHead(forms)))) {
+		} else if (alEqual(hn, "module") && alTruthy(xaAsmProperListP(alHead(forms)))) {
 			return xaTgxMaybeP(xaAppendFast(alTail(alTail(alHead(forms))), alTail(forms)))
 		} else {
 			return xaTgxMaybeP(alTail(forms))
@@ -3676,7 +3610,7 @@ func xaTgxPickItems(items any, acc any) any {
 		m := func() any { if (alTruthy(xaXifItemKindP(it, "xif-meta")) && pairp(alTail(it))) { return nth(1, it) }; return nil }()
 		return xaTgxPickItems(
 			alTail(items),
-			func() any { if (alTruthy(xaTgxMetaP(m)) || alTruthy(xaTrxuTdefHeadP(xaTrxuHead(m)))) { return alCons(m, acc) }; return acc }(),
+			func() any { if (alTruthy(xaTgxMetaP(m)) || alTruthy(xaTrxuTdefHeadP(xaMpatHn(m)))) { return alCons(m, acc) }; return acc }(),
 		)
 	}
 }
@@ -3741,7 +3675,7 @@ func xaTgxValidNoneP(m any) any {
 		pairp(m),
 		func() any {
 			return alAnd(
-				xaProperListP(m),
+				xaAsmProperListP(m),
 				func() any {
 					return alAnd(
 						alEqual(xaListLen(m), 3),
@@ -3964,26 +3898,15 @@ func xaTgxValidTpP(x any) any {
 				pairp(x),
 				func() any {
 					return alAnd(
-						xaProperListP(x),
+						xaAsmProperListP(x),
 						func() any {
-							return alAnd(pairp(alTail(x)), func() any { return xaTgxAllSymsP(x) })
+							return alAnd(pairp(alTail(x)), func() any { return xaMtpSymsP(x) })
 						},
 					)
 				},
 			)
 		},
 	)
-}
-
-// Tests whether a proper list holds only non-nil symbols.
-func xaTgxAllSymsP(xs any) any {
-	if (xs == nil) {
-		return true
-	} else if (symbolp(alHead(xs)) && (!(alHead(xs) == nil))) {
-		return xaTgxAllSymsP(alTail(xs))
-	} else {
-		return nil
-	}
 }
 
 // Tests every entry of a generic header tail with `xa-tgx-valid-tp-p`.
@@ -4014,7 +3937,7 @@ func xaTgxValidDefP(f any, nm any) any {
 		pairp(f),
 		func() any {
 			return alAnd(
-				xaProperListP(f),
+				xaAsmProperListP(f),
 				func() any {
 					return alAnd(
 						(xaListLen(f) >= 4),
@@ -4032,7 +3955,7 @@ func xaTgxValidDefP(f any, nm any) any {
 														pairp(nth(1, f)),
 														func() any {
 															return alAnd(
-																xaProperListP(nth(1, f)),
+																xaAsmProperListP(nth(1, f)),
 																func() any {
 																	return alAnd(
 																		symbolp(alHead(nth(1, f))),
@@ -4049,7 +3972,12 @@ func xaTgxValidDefP(f any, nm any) any {
 																									return alAnd(
 																										xaTrCparamHdrP(nth(1, f)),
 																										func() any {
-																											return alAnd(xaProperListP(nth(2, f)), func() any { return xaTgxHasBodyP(alTail(alTail(alTail(f)))) })
+																											return alAnd(
+																												xaAsmProperListP(nth(2, f)),
+																												func() any {
+																													return xaTgxHasBodyP(alTail(alTail(alTail(f))))
+																												},
+																											)
 																										},
 																									)
 																								},
@@ -4101,7 +4029,7 @@ func xaTgxValidLinksP(ls any, mod any) any {
 			pairp(e),
 			func() any {
 				return alAnd(
-					xaProperListP(e),
+					xaAsmProperListP(e),
 					func() any {
 						return alAnd(
 							alEqual(xaListLen(e), 6),
@@ -4189,7 +4117,7 @@ func xaTgxCapSpecP(x any) any {
 			return alAnd(
 				pairp(x),
 				func() any {
-					return alAnd(xaProperListP(x), func() any { return xaTgxAllBangP(x) })
+					return alAnd(xaAsmProperListP(x), func() any { return xaTgxAllBangP(x) })
 				},
 			)
 		},
@@ -4212,7 +4140,7 @@ func xaTgxValidStubP(st any, nm any, ar any) any {
 		pairp(st),
 		func() any {
 			return alAnd(
-				xaProperListP(st),
+				xaAsmProperListP(st),
 				func() any {
 					return alAnd(
 						symbolp(alHead(st)),
@@ -4236,7 +4164,7 @@ func xaTgxValidStubP(st any, nm any, ar any) any {
 																		pairp(hdr),
 																		func() any {
 																			return alAnd(
-																				xaProperListP(hdr),
+																				xaAsmProperListP(hdr),
 																				func() any {
 																					return alAnd(
 																						symbolp(alHead(hdr)),
@@ -4247,7 +4175,7 @@ func xaTgxValidStubP(st any, nm any, ar any) any {
 																									return alAnd(
 																										alEqual(stringDowncase(alStr(alHead(hdr))), nm),
 																										func() any {
-																											return xaTgxAllSymsP(alTail(hdr))
+																											return xaMtpSymsP(alTail(hdr))
 																										},
 																									)
 																								},
@@ -4263,7 +4191,7 @@ func xaTgxValidStubP(st any, nm any, ar any) any {
 														}(),
 														func() any {
 															return alAnd(
-																xaProperListP(nth(2, st)),
+																xaAsmProperListP(nth(2, st)),
 																func() any {
 																	return ((xaRestMarkerIdx(nth(2, st), 0) < 0) && alEqual(xaXifParamCount(nth(2, st), 0), ar))
 																},
@@ -4291,7 +4219,7 @@ func xaTgxValidMetaP(m any) any {
 		pairp(m),
 		func() any {
 			return alAnd(
-				xaProperListP(m),
+				xaAsmProperListP(m),
 				func() any {
 					return alAnd(
 						alEqual(xaListLen(m), 6),
@@ -4386,7 +4314,10 @@ func xaTgxChkStubsLoop(defs any, used any, ctx any, acc any) any {
 // The check-copy stub of one imported template from its Pass B signature record `g`.
 func xaTgxChkStub(nm any, g any, ctx any) any {
 	ab := xaTrmpChkTps(nm, g, xaAvlPut(" ?abs", true, xaTrAbsTps(nth(10, g), nth(8, g), nil)), ctx)
-	hps := xaAppendFast(xaTrSyms(nth(10, g), nil), xaAppendFast(alTail(ab), xaTrEffSyms(nth(11, g), nil)))
+	hps := xaAppendFast(
+		xaMacStrsToSyms(nth(10, g), nil),
+		xaAppendFast(alTail(ab), xaTrEffSyms(nth(11, g), nil)),
+	)
 	nhdr := alCons(alSym(xaTrChkName(nm)), hps)
 	body := []any{[]any{alSym("error"), "unreachable: cross-unit template check stub"}}
 	tail := func() any { if alTruthy(nth(5, g)) { return alCons(nth(6, g), body) }; return body }()

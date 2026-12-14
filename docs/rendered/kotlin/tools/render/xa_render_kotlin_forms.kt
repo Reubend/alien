@@ -169,67 +169,143 @@ private fun xarKtEmitMvlet(vars: Any?, prod: Any?, body: Any?, lvl: Long, env: A
     }
 }
 
+// Tail-recursively render arbitrarily deep nested Kotlin `if`/`when` statements in O(1) stack and O(N) time.
+private fun xarKtIfcondLoop(work: Any?, mode: String, env: Any?, stbl: Any?, acc: Any?): String {
+    if (work == null) {
+        return bytesConcat(reverse(acc))
+    } else {
+        val fr = work.first
+        val rem = work.second
+        val tag = fr[0]
+        when {
+            tag == "raw" -> {
+                return xarKtIfcondLoop(rem, mode, env, stbl, Pair(fr[1], acc))
+            }
+            tag == "stmts" -> {
+                return xarKtIfcondLoop(
+                    rem,
+                    mode,
+                    env,
+                    stbl,
+                    Pair(xarKtRenderStmts(fr[1], mode, fr[2], env, stbl, null), acc)
+                )
+            }
+            tag == "stmt" -> {
+                val e = fr[1]
+                val lvl = fr[2]
+                val ip = xarIfParts(e)
+                when {
+                    ip != null -> {
+                        return xarKtIfcondLoop(
+                            Pair(listOf("if-chain", ip[0], ip[1], ip[2], lvl, true), rem),
+                            mode,
+                            env,
+                            stbl,
+                            acc
+                        )
+                    }
+                    (pairp(e) && symbolp(e.first) && e.first == "cond") -> {
+                        val pad = xarKtIndent(lvl)
+                        return xarKtIfcondLoop(
+                            Pair(listOf("cond-br", e.second, lvl + 1L, null), Pair(listOf("raw", pad + "}\n"), rem)),
+                            mode,
+                            env,
+                            stbl,
+                            Pair(pad + "when {\n", acc)
+                        )
+                    }
+                    else -> {
+                        return xarKtIfcondLoop(
+                            rem,
+                            mode,
+                            env,
+                            stbl,
+                            Pair(xarKtRenderStmts(listOf(e), mode, lvl, env, stbl, null), acc)
+                        )
+                    }
+                }
+            }
+            tag == "if-chain" -> {
+                val tst = fr[1]
+                val thn = fr[2]
+                val els = fr[3]
+                val lvl = fr[4]
+                val isFirst = fr[5]
+                val pad = xarKtIndent(lvl)
+                val cstr = xarIndentCont(xarKtStripOuterParens(xarKtRenderCond(tst, env, stbl)), pad)
+                val hdr = pad + (if (isFirst != null) "if (" else "} else if (") + cstr + ") {\n"
+                val eip = xarIfParts(els)
+                val after = run {
+                    when {
+                        eip != null -> {
+                            Pair(listOf("if-chain", eip[0], eip[1], eip[2], lvl, null), rem)
+                        }
+                        (els == null && mode == "void") -> {
+                            Pair(listOf("raw", pad + "}\n"), rem)
+                        }
+                        else -> {
+                            Pair(listOf("raw", pad + "} else {\n"), Pair(listOf("stmt", els, lvl + 1L), Pair(listOf("raw", pad + "}\n"), rem)))
+                        }
+                    }
+                }
+                return xarKtIfcondLoop(Pair(listOf("stmt", thn, lvl + 1L), after), mode, env, stbl, Pair(hdr, acc))
+            }
+            else -> {
+                val clauses = fr[1]
+                val lvl = fr[2]
+                val hasDef = fr[3]
+                if (!pairp(clauses)) {
+                    val acc2 = run {
+                        if (hasDef != null || mode == "void") {
+                            acc
+                        } else {
+                            val pad = xarKtIndent(lvl)
+                            Pair(pad + "else -> {\n" + xarKtEmitPass(mode, lvl + 1L) + pad + "}\n", acc)
+                        }
+                    }
+                    return xarKtIfcondLoop(rem, mode, env, stbl, acc2)
+                } else {
+                    val cl = clauses.first
+                    val crem = clauses.second
+                    if (!pairp(cl)) {
+                        return xarKtIfcondLoop(Pair(listOf("cond-br", crem, lvl, hasDef), rem), mode, env, stbl, acc)
+                    } else {
+                        val tst = cl.first
+                        val body = if (cl.second == null) listOf(tst) else cl.second
+                        val isElse = ((tst == true && xarEnvRmap(env)["t"] == null) ||
+                            (pairp(tst) && tst.first == "quote" && cadr(tst) == true))
+                        val pad = xarKtIndent(lvl)
+                        val lhs = if (isElse != null) "else" else xarIndentCont(xarKtRenderCond(tst, env, stbl), pad)
+                        val nextBr = listOf("cond-br", if (isElse != null) null else crem, lvl, (hasDef != null || isElse != null))
+                        return xarKtIfcondLoop(
+                            xarIfcondPushBody(body, lvl + 1L, Pair(listOf("raw", pad + "}\n"), Pair(nextBr, rem))),
+                            mode,
+                            env,
+                            stbl,
+                            Pair(pad + lhs + " -> {\n", acc)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 // Render nested `(if ...)` trees as flat Kotlin `if (...) { ... } else if (...) { ... } else { ... }` chains.
 private fun xarKtRenderIfChain(tst: Any?, thn: Any?, els: Any?, mode: String, lvl: Long, env: Any?, stbl: Any?, isFirst: Boolean, acc: Any?): String {
-    val pad = xarKtIndent(lvl)
-    val cstr = xarIndentCont(xarKtStripOuterParens(xarKtRenderCond(tst, env, stbl)), pad)
-    val hdr = pad + (if (isFirst) "if (" else "} else if (") + cstr + ") {\n"
-    val thnS = xarKtRenderStmts(listOf(thn), mode, lvl + 1L, env, stbl, null)
-    val acc1 = Pair(thnS, Pair(hdr, acc))
-    when {
-        (pairp(els) && symbolp(els.first) && els.first == "if" && xarProperListLen(els.second) >= 2L) -> {
-            val ea = els.second
-            val et = ea.first
-            val eth = cadr(ea)
-            val eel = if (pairp(cddr(ea))) cddr(ea).first else null
-            return xarKtRenderIfChain(et, eth, eel, mode, lvl, env, stbl, null, acc1)
-        }
-        (els == null && mode == "void") -> {
-            return bytesConcat(reverse(Pair(pad + "}\n", acc1)))
-        }
-        else -> {
-            val elsS = xarKtRenderStmts(listOf(els), mode, lvl + 1L, env, stbl, null)
-            return bytesConcat(reverse(Pair(pad + "}\n", Pair(elsS, Pair(pad + "} else {\n", acc1)))))
-        }
-    }
+    return xarKtIfcondLoop(listOf(listOf("if-chain", tst, thn, els, lvl, isFirst)), mode, env, stbl, acc)
 }
 
-// Emit Kotlin `when { ... }` branches for `(cond ...)` clauses.
-private fun xarKtRenderCondBranches(clauses: Any?, mode: String, lvl: Long, env: Any?, stbl: Any?, hasDef: Boolean, acc: Any?): String {
-    if (!pairp(clauses)) {
-        val pad = xarKtIndent(lvl)
-        val acc2 = if (hasDef || mode == "void") acc else Pair(pad + "else -> {\n" + xarKtEmitPass(mode, lvl + 1L) + pad + "}\n", acc)
-        return bytesConcat(reverse(acc2))
-    } else {
-        val cl = clauses.first
-        val rem = clauses.second
-        if (!pairp(cl)) {
-            return xarKtRenderCondBranches(rem, mode, lvl, env, stbl, hasDef, acc)
-        } else {
-            val tst = cl.first
-            val body = if (cl.second == null) listOf(tst) else cl.second
-            val isElse = ((tst == true && xarEnvRmap(env)["t"] == null) ||
-                (pairp(tst) && tst.first == "quote" && cadr(tst) == true))
-            val pad = xarKtIndent(lvl)
-            val lhs = if (isElse != null) "else" else xarIndentCont(xarKtRenderCond(tst, env, stbl), pad)
-            val bstr = xarKtRenderStmts(body, mode, lvl + 1L, env, stbl, null)
-            return xarKtRenderCondBranches(
-                if (isElse != null) null else rem,
-                mode,
-                lvl,
-                env,
-                stbl,
-                (hasDef || isElse != null),
-                Pair(pad + lhs + " -> {\n" + bstr + pad + "}\n", acc)
-            )
-        }
-    }
-}
-
-// Render `(cond ...)` as an idiomatic Kotlin `when { ... }` block.
+// Render `(cond ...)` as an idiomatic Kotlin `when { ... }` block in O(1) stack and O(N) time.
 private fun xarKtRenderCondStmt(clauses: Any?, mode: String, lvl: Long, env: Any?, stbl: Any?): String {
     val pad = xarKtIndent(lvl)
-    return pad + "when {\n" + xarKtRenderCondBranches(clauses, mode, lvl + 1L, env, stbl, null, null) + pad + "}\n"
+    return xarKtIfcondLoop(
+        listOf(listOf("cond-br", clauses, lvl + 1L, null), listOf("raw", pad + "}\n")),
+        mode,
+        env,
+        stbl,
+        listOf(pad + "when {\n")
+    )
 }
 
 // Render a list of `(case ...)` datum keys as comma-separated Kotlin `when` branch keys.

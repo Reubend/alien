@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 73 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 72 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -436,7 +436,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xa_gtyp_apcv_bi_slow(auto hn, auto args_orig, auto arg_vals, auto env, auto state, auto dyn, auto argc);
 [[nodiscard]] AlVal xa_gtyp_never_nil_all_p(auto ms);
 [[nodiscard]] AlVal xa_gtyp_join_cond_arms(auto arms, auto tacc, auto exhaustive, auto env, auto kstk, auto state, auto dyn);
-[[nodiscard]] AlVal xa_gtyp_last_elt(auto xs);
 [[nodiscard]] AlVal xa_gtyp_push_clause_tails(auto cls, auto rem);
 [[nodiscard]] AlVal xa_gtyp_try_atom_val(auto e, auto lex);
 
@@ -2902,7 +2901,7 @@ template <typename A = AlVal, typename B = AlVal>
   } else {
     const auto e = al_head(stk);
     const auto rem = al_tail(stk);
-    if (al_is_pair(e) && al_is_sym(al_head(e)) && al_truthy(xa_proper_list_p(e))) {
+    if (al_is_pair(e) && al_is_sym(al_head(e)) && al_truthy(xa_asm_proper_list_p(e))) {
       const auto hn = al_str(al_head(e));
       const auto args = al_tail(e);
       if (al_equal(hn, "lambda")) {
@@ -2919,7 +2918,7 @@ template <typename A = AlVal, typename B = AlVal>
             return nullptr;
           }
         }();
-        return xa_gtyp_tail_lambda_p(al_if(al_is_pair(body), [&]() { return al_cons(xa_gtyp_last_elt(body), rem); }, [&]() { return rem; }));
+        return xa_gtyp_tail_lambda_p(al_if(al_is_pair(body), [&]() { return al_cons(xa_word_ziv_last(body), rem); }, [&]() { return rem; }));
       } else if (al_equal(hn, "cond") || al_equal(hn, "case")) {
         return xa_gtyp_tail_lambda_p(
           xa_gtyp_push_clause_tails(
@@ -2940,7 +2939,7 @@ template <typename A = AlVal, typename B = AlVal>
       } else if (al_equal(hn, "or")) {
         return xa_gtyp_tail_lambda_p(xa_rev_prepend(args, rem));
       } else if (al_equal(hn, "and")) {
-        return xa_gtyp_tail_lambda_p(al_if(al_is_pair(args), [&]() { return al_cons(xa_gtyp_last_elt(args), rem); }, [&]() { return rem; }));
+        return xa_gtyp_tail_lambda_p(al_if(al_is_pair(args), [&]() { return al_cons(xa_word_ziv_last(args), rem); }, [&]() { return rem; }));
       } else {
         return xa_gtyp_tail_lambda_p(rem);
       }
@@ -2950,25 +2949,16 @@ template <typename A = AlVal, typename B = AlVal>
   }
 }
 
-/// Returns the last element of a non-empty proper list.
-[[nodiscard]] AlVal xa_gtyp_last_elt(auto xs) {
-  if (al_is_null(al_tail(xs))) {
-    return al_head(xs);
-  } else {
-    return xa_gtyp_last_elt(al_tail(xs));
-  }
-}
-
 /// Pushes the final body expression of every well-formed `cond`/`case` clause onto worklist `rem`.
 [[nodiscard]] AlVal xa_gtyp_push_clause_tails(auto cls, auto rem) {
   if (al_is_null(al_is_pair(cls))) {
     return rem;
   } else if (al_is_pair(al_head(cls)) &&
-    al_truthy(xa_proper_list_p(al_head(cls))) &&
+    al_truthy(xa_asm_proper_list_p(al_head(cls))) &&
     al_is_pair(al_tail(al_head(cls)))) {
     return xa_gtyp_push_clause_tails(
       al_tail(cls),
-      al_cons(xa_gtyp_last_elt(al_tail(al_head(cls))), rem)
+      al_cons(xa_word_ziv_last(al_tail(al_head(cls))), rem)
     );
   } else {
     return xa_gtyp_push_clause_tails(al_tail(cls), rem);

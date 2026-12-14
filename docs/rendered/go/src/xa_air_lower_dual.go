@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 245 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 241 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -209,7 +209,6 @@ func xaAirLCwCondDefaultP(tst any, vm any, fnSigs any) any {
 }
 
 // Filter caller list `ks` to names present in `dm` so non-`dm` callers recorded by `xa-air-l-cwh-walk-ext` never enter `xa-air-l-cw-fix-loop`.
-// local
 func xaAirLCwhOnlyDm(ks any, dm any, acc any) any {
 	if (ks == nil) {
 		return acc
@@ -422,16 +421,6 @@ func xaAirLCwhAffSeed(ks any, callers any, dm any, wl any, seen map[any]any) any
 	}
 }
 
-// Reset return kinds of affected `dm` names `xs` to `'bot`.
-// local
-func xaAirLCwhResetRk(xs any, rk any) any {
-	if (xs == nil) {
-		return rk
-	} else {
-		return xaAirLCwhResetRk(alTail(xs), xaSbPut(alHead(xs), alSym("bot"), rk))
-	}
-}
-
 // Mark every `ext-dm` name in `ks` inside `dirty` and prepend unseen ones to `ord`.
 // local
 func xaAirLCwhMarkExt(ks any, extDm any, dirty any, ord any) any {
@@ -597,7 +586,7 @@ func xaAirLCwhPassInc(defs any, sqs any, ir any, ext any, cands any, fnSigs any,
 			}
 			return xaAirLCwScanLogged2(defs, sqs, dm, extDm, logs0, alTail(er), sctx, map[any]any{})
 		} else {
-			rkSeed := xaAirLCwhResetRk(affList, rk0)
+			rkSeed := xaAirLCwBotKinds(affList, rk0)
 			ctx0 := []any{
 				cands,
 				fnSigs,
@@ -920,7 +909,7 @@ func xaAirLDualShadowScan(stk any) any {
 			alTruthy(xaAirLDualPatternsOpP(func() any { if pairp(alTail(e)) { return alTail(alTail(e)) }; return nil }()))) {
 			return true
 		} else {
-			return xaAirLDualShadowScan(xaAirLDualPushAll(e, alTail(stk)))
+			return xaAirLDualShadowScan(xaAirLRccPushAll(e, alTail(stk)))
 		}
 	}
 }
@@ -954,15 +943,6 @@ func xaAirLDualPatternsOpP(cls any) any {
 		return true
 	} else {
 		return xaAirLDualPatternsOpP(alTail(cls))
-	}
-}
-
-// Worklist `stk` plus the elements of the (possibly improper) list `xs`.
-func xaAirLDualPushAll(xs any, stk any) any {
-	if pairp(xs) {
-		return xaAirLDualPushAll(alTail(xs), alCons(alHead(xs), stk))
-	} else {
-		return stk
 	}
 }
 
@@ -1490,7 +1470,7 @@ func xaAirLDualNamesIn(stk any, dm any, seen any, ks any) any {
 	if (stk == nil) {
 		return ks
 	} else if pairp(alHead(stk)) {
-		return xaAirLDualNamesIn(xaAirLDualPushAll(alHead(stk), alTail(stk)), dm, seen, ks)
+		return xaAirLDualNamesIn(xaAirLRccPushAll(alHead(stk), alTail(stk)), dm, seen, ks)
 	} else if (symbolp(alHead(stk)) && (!(alHead(stk) == nil))) {
 		n := alStr(alHead(stk))
 		return xaAirLDualNamesIn(
@@ -1666,7 +1646,7 @@ func xaAirLDualTailargs(stk any, n any, dn any, acc any) any {
 			return xaAirLDualTailargs(rem, n, dn, acc)
 		} else if alEqual(h, "if") {
 			return xaAirLDualTailargs(
-				xaAirLDualPushAll(func() any { if pairp(args) { return alTail(args) }; return nil }(), rem),
+				xaAirLRccPushAll(func() any { if pairp(args) { return alTail(args) }; return nil }(), rem),
 				n,
 				dn,
 				acc,
@@ -1949,7 +1929,7 @@ func xaAirLDualTails(e any, bn any, bd any, dn any) any {
 			xaAirLDualBindNames(nth(1, e), bd),
 		)
 	} else if (alEqual(bn, "and") || alEqual(bn, "or")) {
-		return xaAirLDualItems(alTail(e), bd, nil)
+		return xaAirLCwTselfSeqAll(alTail(e), bd, nil)
 	} else if alEqual(bn, "->>") {
 		if (!pairp(alTail(e))) {
 			return alSym("bad")
@@ -1986,15 +1966,6 @@ func xaAirLDualLast(forms any, bd any) any {
 		return []any{alCons(alHead(reverse(forms)), bd)}
 	} else {
 		return alSym("bad")
-	}
-}
-
-// Items for every form of `xs` (each operand of `and`/`or` may be its value).
-func xaAirLDualItems(xs any, bd any, acc any) any {
-	if pairp(xs) {
-		return xaAirLDualItems(alTail(xs), bd, alCons(alCons(alHead(xs), bd), acc))
-	} else {
-		return acc
 	}
 }
 
@@ -2054,7 +2025,7 @@ func xaAirLDualOcc(stk any, n any, acc any) any {
 	if (stk == nil) {
 		return acc
 	} else if pairp(alHead(stk)) {
-		return xaAirLDualOcc(xaAirLDualPushAll(alHead(stk), alTail(stk)), n, acc)
+		return xaAirLDualOcc(xaAirLRccPushAll(alHead(stk), alTail(stk)), n, acc)
 	} else if alTruthy(xaAirLDualSymIsP(alHead(stk), n)) {
 		return xaAirLDualOcc(alTail(stk), n, alWrap((acc + 1)))
 	} else {
@@ -2073,7 +2044,7 @@ func xaAirLDualSafe(stk any, n any, dn any, acc any) any {
 		e := alHead(stk)
 		hd := func() any { if (symbolp(alHead(e)) && (!(alHead(e) == nil))) { return alStr(alHead(e)) }; return nil }()
 		k := func() any { if (stringp(hd) && (!(alTruthy(xaSbHasP(hd, dn)))) && (xaAirLRccF64OpClass(xaBiName(hd), nil) > 0)) { return xaAirLDualOccArgs(alTail(e), n, 0) }; return 0 }()
-		return xaAirLDualSafe(xaAirLDualPushAll(e, alTail(stk)), n, dn, alWrap((acc + k)))
+		return xaAirLDualSafe(xaAirLRccPushAll(e, alTail(stk)), n, dn, alWrap((acc + k)))
 	}
 }
 
@@ -2113,7 +2084,7 @@ func xaAirLDualTailc(stk any, n any, acc any) any {
 			)
 		} else if alEqual(h, "if") {
 			return xaAirLDualTailc(
-				xaAirLDualPushAll(func() any { if pairp(args) { return alTail(args) }; return nil }(), rem),
+				xaAirLRccPushAll(func() any { if pairp(args) { return alTail(args) }; return nil }(), rem),
 				n,
 				acc,
 			)
@@ -2143,7 +2114,7 @@ func xaAirLDualTailc(stk any, n any, acc any) any {
 				acc,
 			)
 		} else if (alEqual(h, "and") || alEqual(h, "or")) {
-			return xaAirLDualTailc(xaAirLDualPushAll(args, rem), n, acc)
+			return xaAirLDualTailc(xaAirLRccPushAll(args, rem), n, acc)
 		} else if (alEqual(h, "->>") && pairp(args) && (alTail(args) == nil)) {
 			return xaAirLDualTailc(alCons(alHead(args), rem), n, acc)
 		} else {
@@ -3188,7 +3159,7 @@ func xaAirW13bDstsMatchP(dsts any, crets any) any {
 		return true
 	} else if ((dsts == nil) || (crets == nil)) {
 		return nil
-	} else if alEqual(alStr(xaAirVDstType(alHead(dsts))), alStr(alHead(crets))) {
+	} else if alEqual(alStr(xaAirVParamType(alHead(dsts))), alStr(alHead(crets))) {
 		return xaAirW13bDstsMatchP(alTail(dsts), alTail(crets))
 	} else {
 		return nil
@@ -3455,7 +3426,7 @@ func xaAirW13bProvenI64Insts(insts any, i any, n any, acc any) any {
 			insts,
 			alWrap((i + 1)),
 			n,
-			func() any { if (alTruthy(ok) && pairp(dsts) && alEqual(alStr(xaAirVDstType(alHead(dsts))), "i64")) { return alPut(acc, xaAirVDstName(alHead(dsts)), true) }; return acc }(),
+			func() any { if (alTruthy(ok) && pairp(dsts) && alEqual(alStr(xaAirVParamType(alHead(dsts))), "i64")) { return alPut(acc, xaAirVDstName(alHead(dsts)), true) }; return acc }(),
 		)
 	}
 }
@@ -3702,15 +3673,6 @@ func xaAirW13bSubstOps(ops any, sub any, acc any) any {
 		} else {
 			return xaAirW13bSubstOps(alTail(ops), sub, alCons(op, acc))
 		}
-	}
-}
-
-// Build a name set of promoted parameters from index map `pm` (`idx -> pnm`).
-func xaAirW13bPromoNameSet(ks any, pm any, acc any) any {
-	if (ks == nil) {
-		return acc
-	} else {
-		return xaAirW13bPromoNameSet(alTail(ks), pm, alPut(acc, alGet(pm, alHead(ks)), true))
 	}
 }
 
@@ -4163,7 +4125,7 @@ func xaAirW13bRwFns(funcs any, v2m any, rmvm any, abiM any, acc any) any {
 		v2e := xaAirW13bMget(v2m, nm)
 		rmve := xaAirW13bMget(rmvm, nm)
 		blks := xaAirFnBlocks(fn)
-		pset := func() any { if ((!(v2e == nil)) && (!(alEq(v2e, true)))) { return xaAirW13bPromoNameSet(mapKeys(v2e), v2e, map[any]any{}) }; return map[any]any{} }()
+		pset := func() any { if ((!(v2e == nil)) && (!(alEq(v2e, true)))) { return xaObjWasmPpAliasedSrcs(mapKeys(v2e), v2e, map[any]any{}) }; return map[any]any{} }()
 		sub := func() any { if (alLen(pset) == 0) { return map[any]any{} }; return xaAirW13bCollectUnboxSub(blks, 0, alLen(blks), pset, map[any]any{}) }()
 		nblks := xaAirW13bRwBlks(blks, 0, alLen(blks), pset, sub, v2e, v2m, abiM, xaAirFnValtbl(fn), 0, nil)
 		nparams := func() any { if ((!(v2e == nil)) && (!(alEq(v2e, true)))) { return xaAirW13bRewriteParams(xaAirFnParams(fn), 0, v2e, nil) }; return xaAirFnParams(fn) }()
@@ -4224,7 +4186,6 @@ func xaAirW13bPromoteMod(funcs any, dataKinds any) any {
 }
 
 // SSA variable name of operand `o`, or nil.
-// local
 func xaAirVsumVar(o any) any {
 	if (pairp(o) && alEq(xaAirVOpTag(o), alSym("var"))) {
 		return xaAirVOpArg1(o)
@@ -4234,7 +4195,6 @@ func xaAirVsumVar(o any) any {
 }
 
 // Integer immediate value of operand `o` (non-f64), or nil.
-// local
 func xaAirVsumImm(o any) any {
 	if (pairp(o) &&
 		alEq(xaAirVOpTag(o), alSym("imm-i")) &&
@@ -4706,7 +4666,6 @@ func xaAirVsumCloneInsts(is []any, i int64, n int64, pfx any, valtbl any, sm any
 }
 
 // Parameter substitution map binding header `params` to `eargs`.
-// local
 func xaAirVsumBindMap(params any, eargs any, sm any) any {
 	if ((params == nil) || (eargs == nil)) {
 		return sm
@@ -5300,7 +5259,6 @@ func xaAirR2uCheckBody(bids any, hbid int64, blocks any, predsM any, lset any, i
 	}
 }
 
-// local
 func xaAirR2uHasExtP(ps any, lset any) any {
 	if (ps == nil) {
 		return nil
@@ -5312,7 +5270,6 @@ func xaAirR2uHasExtP(ps any, lset any) any {
 }
 
 // True when no block outside `lset` uses any SSA variable in `defset`.
-// local
 func xaAirR2uNoEscBargs(ops any, defset any) any {
 	if (ops == nil) {
 		return true

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 138 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 129 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -87,14 +87,6 @@ def xa_r4w_add32(loc, imm, acc):
 # local
 def xa_r4w_loop_dec(loc, step, acc):
     return xa_be_wasm_asm(acc, lget(loc), i32(step), op(107), ltee(loc), i32(0), op(74), xa_obj_wasm_br_if(0))
-
-# Emit a list of `n` repeated valtype bytes onto `acc`.
-# local
-def xa_r4w_rep(n, vt, acc):
-    if (n <= 0):
-        return acc
-    else:
-        return xa_r4w_rep(al_wrap((n - 1)), vt, cons(vt, acc))
 
 # Emit one 16B/iter SIMD128 byte-op loop for `rt_r4_byte_op_hw` (locals: 6=dp, 7=ap, 8=bp, 9=rem, 11=va, 12=vb, 13=vone).
 # local
@@ -187,7 +179,7 @@ def xa_r4w_byte_op_rec():
     )
     return [
         "rt_r4_byte_op_hw",
-        xa_r4w_rep(6, 126, None),
+        xa_air_opt_h_mkbs(6, 126, None),
         [126],
         [127, 127, 127, 127, 127, 123, 123, 123],
         body
@@ -269,7 +261,7 @@ def xa_r4w_swizzle4_rec():
     )
     return [
         "rt_r4_swizzle4_hw",
-        xa_r4w_rep(5, 126, None),
+        xa_air_opt_h_mkbs(5, 126, None),
         [126],
         [127, 127, 127, 127, 127, 127, 127, 123, 123],
         body
@@ -454,9 +446,9 @@ def xa_r4w_deinterleave_rec():
     )
     return [
         "rt_r4_deinterleave_hw",
-        xa_r4w_rep(6, 126, None),
+        xa_air_opt_h_mkbs(6, 126, None),
         [126],
-        xa_r4w_rep(8, 127, xa_r4w_rep(8, 123, None)),
+        xa_air_opt_h_mkbs(8, 127, xa_air_opt_h_mkbs(8, 123, None)),
         body
     ]
 
@@ -639,9 +631,9 @@ def xa_r4w_interleave_rec():
     )
     return [
         "rt_r4_interleave_hw",
-        xa_r4w_rep(6, 126, None),
+        xa_air_opt_h_mkbs(6, 126, None),
         [126],
-        xa_r4w_rep(8, 127, xa_r4w_rep(8, 123, None)),
+        xa_air_opt_h_mkbs(8, 127, xa_air_opt_h_mkbs(8, 123, None)),
         body
     ]
 
@@ -904,9 +896,9 @@ def xa_r4w_macc_u8_rec():
     )
     return [
         "rt_r4_macc_u8_hw",
-        xa_r4w_rep(5, 126, None),
+        xa_air_opt_h_mkbs(5, 126, None),
         [126],
-        xa_r4w_rep(13, 127, xa_r4w_rep(11, 123, None)),
+        xa_air_opt_h_mkbs(13, 127, xa_air_opt_h_mkbs(11, 123, None)),
         body
     ]
 
@@ -1060,9 +1052,9 @@ def xa_r4w_resample_h_rec():
     )
     return [
         "rt_r4_resample_h_hw",
-        xa_r4w_rep(6, 126, None),
+        xa_air_opt_h_mkbs(6, 126, None),
         [126],
-        xa_r4w_rep(11, 127, xa_r4w_rep(3, 126, xa_r4w_rep(4, 123, None))),
+        xa_air_opt_h_mkbs(11, 127, xa_air_opt_h_mkbs(3, 126, xa_air_opt_h_mkbs(4, 123, None))),
         body
     ]
 
@@ -1220,9 +1212,9 @@ def xa_r4w_resample_v16_rec():
     )
     return [
         "rt_r4_resample_v16_hw",
-        xa_r4w_rep(6, 126, None),
+        xa_air_opt_h_mkbs(6, 126, None),
         [126],
-        xa_r4w_rep(13, 127, xa_r4w_rep(3, 126, xa_r4w_rep(4, 123, None))),
+        xa_air_opt_h_mkbs(13, 127, xa_air_opt_h_mkbs(3, 126, xa_air_opt_h_mkbs(4, 123, None))),
         body
     ]
 
@@ -1302,7 +1294,7 @@ def xa_be_wasm_gd_adt_cmp_br_p(blk, op, lhs, imm, ok, err, uc):
         return None
     else:
         i0 = xa_air_v_inst_at(xa_air_blk_insts(blk), 0)
-        c = xa_be_wasm_gd_dst(i0)
+        c = xa_air_sroa_dst1(i0)
         a0 = xa_air_inst_args(i0)
         tm = xa_air_blk_term(blk)
         ta = (
@@ -1355,7 +1347,7 @@ def xa_be_wasm_gd_adt_cmp_br_p(blk, op, lhs, imm, ok, err, uc):
 # Return dst name when `ins` is a single-use `(= (d val) (h.const (i k)))`, else nil.
 # local
 def xa_be_wasm_gd_hconst_i(ins, k, uc):
-    hd = xa_be_wasm_gd_dst(ins)
+    hd = xa_air_sroa_dst1(ins)
     ha = xa_air_inst_args(ins)
     if (al_truthy(hd) and
         al_equal(uc.get(hd), 1) and
@@ -1383,9 +1375,9 @@ def xa_be_wasm_gd_adt_rt_br_p(blk, rnm, a0, a1, k_imm, ok, err, uc):
         i0 = xa_air_v_inst_at(is_, off)
         i1 = xa_air_v_inst_at(is_, al_wrap((off + 1)))
         i2 = xa_air_v_inst_at(is_, al_wrap((off + 2)))
-        r = xa_be_wasm_gd_dst(i0)
-        w = xa_be_wasm_gd_dst(i1)
-        c = xa_be_wasm_gd_dst(i2)
+        r = xa_air_sroa_dst1(i0)
+        w = xa_air_sroa_dst1(i1)
+        c = xa_air_sroa_dst1(i2)
         g0 = xa_air_inst_args(i0)
         g1 = xa_air_inst_args(i1)
         g2 = xa_air_inst_args(i2)
@@ -1508,9 +1500,9 @@ def xa_be_wasm_gd_adt_hi_ok_p(b14, tv, hi_w, ok, err, bmap, uc):
         n1 = xa_air_v_inst_at(is_, off)
         n2 = xa_air_v_inst_at(is_, al_wrap((off + 1)))
         n3 = xa_air_v_inst_at(is_, al_wrap((off + 2)))
-        w14 = xa_be_wasm_gd_dst(n1)
-        t14 = xa_be_wasm_gd_dst(n2)
-        c14 = xa_be_wasm_gd_dst(n3)
+        w14 = xa_air_sroa_dst1(n1)
+        t14 = xa_air_sroa_dst1(n2)
+        c14 = xa_air_sroa_dst1(n3)
         a1 = xa_air_inst_args(n1)
         a2 = xa_air_inst_args(n2)
         a3 = xa_air_inst_args(n3)
@@ -1707,7 +1699,7 @@ def xa_be_wasm_gd_adt_a13_ok_p(b_a13, cse_ct, tv, tb, ta, ct0, lo_w, hi_w, ok, e
                                         else None
                                     )
                             )(xa_air_inst_args(k1))
-                    )(xa_be_wasm_gd_dst(k1))
+                    )(xa_air_sroa_dst1(k1))
             )(xa_air_v_inst_at(is_, (0 if al_truthy(sunk) else 1)))
         )
         if (al_truthy(bc_ok) and
@@ -1753,7 +1745,7 @@ def xa_be_wasm_gd_adt_slow_ok_p(b_big, b_j, bj_nm, tv, tb, ta, ct0, lo_w, hi_w, 
     else:
         cse_ct = al_equal(uc.get(ct0), 4)
         j0 = xa_air_v_inst_at(xa_air_blk_insts(b_big), 0)
-        j0d = xa_be_wasm_gd_dst(j0)
+        j0d = xa_air_sroa_dst1(j0)
         ja0 = xa_air_inst_args(j0)
         tm1 = xa_air_blk_term(b_big)
         tm1_op = ("" if (tm1 is None) else str(xa_air_term_op(tm1)))
@@ -1910,7 +1902,7 @@ def xa_be_wasm_dm_load_jump(blk, uc):
         return None
     else:
         i0 = xa_air_v_inst_at(xa_air_blk_insts(blk), 0)
-        dn = xa_be_wasm_gd_dst(i0)
+        dn = xa_air_sroa_dst1(i0)
         a0 = xa_air_inst_args(i0)
         tm = xa_air_blk_term(blk)
         ta = (
@@ -1947,7 +1939,7 @@ def xa_be_wasm_dm_rt_jump(blk, uc):
         return None
     else:
         i0 = xa_air_v_inst_at(is_, (1 if al_truthy(h1) else 0))
-        dn = xa_be_wasm_gd_dst(i0)
+        dn = xa_air_sroa_dst1(i0)
         a0 = xa_air_inst_args(i0)
         tm = xa_air_blk_term(blk)
         ta = (
@@ -1992,7 +1984,7 @@ def xa_be_wasm_dm_eq_br(blk, lhs, imm, uc):
         return None
     else:
         i0 = xa_air_v_inst_at(xa_air_blk_insts(blk), 0)
-        c = xa_be_wasm_gd_dst(i0)
+        c = xa_air_sroa_dst1(i0)
         a0 = xa_air_inst_args(i0)
         tm = xa_air_blk_term(blk)
         ta = (
@@ -2030,8 +2022,8 @@ def xa_be_wasm_gd_match2_check(is_, ni, ta, entry, bmap, uc, in_cnt):
     else:
         i0 = xa_air_v_inst_at(is_, al_wrap((ni - 2)))
         i1 = xa_air_v_inst_at(is_, al_wrap((ni - 1)))
-        lb = xa_be_wasm_gd_dst(i0)
-        c0 = xa_be_wasm_gd_dst(i1)
+        lb = xa_air_sroa_dst1(i0)
+        c0 = xa_air_sroa_dst1(i1)
         a0 = xa_air_inst_args(i0)
         a1 = xa_air_inst_args(i1)
         rt0_nm = nth(1, nth(1, ta))
@@ -2078,8 +2070,8 @@ def xa_be_wasm_gd_match2_check(is_, ni, ta, entry, bmap, uc, in_cnt):
             tta = xa_air_term_args(xa_air_blk_term(bt))
             t0 = xa_air_v_inst_at(tis, 0)
             t1 = xa_air_v_inst_at(tis, 1)
-            eb = xa_be_wasm_gd_dst(t0)
-            ce0 = xa_be_wasm_gd_dst(t1)
+            eb = xa_air_sroa_dst1(t0)
+            ce0 = xa_air_sroa_dst1(t1)
             ta0 = xa_air_inst_args(t0)
             ta1 = xa_air_inst_args(t1)
             bt_ok = (
@@ -2257,7 +2249,7 @@ def xa_be_wasm_dm_scan_insts(insts, i, n, icm, hdrm, subm, s104m, vbitsm, usarm,
     else:
         ins = xa_air_v_inst_at(insts, i)
         op = str(xa_air_inst_op(ins))
-        dn = xa_be_wasm_gd_dst(ins)
+        dn = xa_air_sroa_dst1(ins)
         a = xa_air_inst_args(ins)
         icm1 = (
             map_put(icm, dn, xa_air_v_op_arg1(head(a)))
@@ -2369,12 +2361,12 @@ def xa_be_wasm_dm_veclen_arms_p(b104, braw, v, hv, j, uc):
         q0 = xa_air_v_inst_at(is2, 0)
         q1 = xa_air_v_inst_at(is2, 1)
         q2 = xa_air_v_inst_at(is2, 2)
-        d0 = xa_be_wasm_gd_dst(p0)
-        d1 = xa_be_wasm_gd_dst(p1)
-        d2 = xa_be_wasm_gd_dst(p2)
-        e0 = xa_be_wasm_gd_dst(q0)
-        e1 = xa_be_wasm_gd_dst(q1)
-        e2 = xa_be_wasm_gd_dst(q2)
+        d0 = xa_air_sroa_dst1(p0)
+        d1 = xa_air_sroa_dst1(p1)
+        d2 = xa_air_sroa_dst1(p2)
+        e0 = xa_air_sroa_dst1(q0)
+        e1 = xa_air_sroa_dst1(q1)
+        e2 = xa_air_sroa_dst1(q2)
         t1a = (
             xa_air_term_args(tm1)
             if ((not (tm1 is None)) and al_equal(str(xa_air_term_op(tm1)), "jump"))
@@ -2591,7 +2583,7 @@ def xa_be_wasm_dm_sbpush_raw_p(sis, r_end, raw_op, xv, xc, uc, vbitsm, usarm, fi
         )
     elif al_num_eq(r_end, 1):
         i0 = xa_air_v_inst_at(sis, 0)
-        rv = xa_be_wasm_gd_dst(i0)
+        rv = xa_air_sroa_dst1(i0)
         a0 = xa_air_inst_args(i0)
         return (
             (
@@ -2632,8 +2624,8 @@ def xa_be_wasm_dm_sbpush_raw_p(sis, r_end, raw_op, xv, xc, uc, vbitsm, usarm, fi
     elif al_num_eq(r_end, 2):
         i0 = xa_air_v_inst_at(sis, 0)
         i1 = xa_air_v_inst_at(sis, 1)
-        xw = xa_be_wasm_gd_dst(i0)
-        rv = xa_be_wasm_gd_dst(i1)
+        xw = xa_air_sroa_dst1(i0)
+        rv = xa_air_sroa_dst1(i1)
         a0 = xa_air_inst_args(i0)
         a1 = xa_air_inst_args(i1)
         return (
@@ -2752,7 +2744,7 @@ def xa_be_wasm_dm_sbpush_store_p(bst, sb, xv, nr, endr, k, j, ex, uc, icm, vbits
                     lambda aa:
                         (
                             al_wrap((sni - 3))
-                            if (al_equal(xa_be_wasm_gd_dst(ai), n1) and
+                            if (al_equal(xa_air_sroa_dst1(ai), n1) and
                                 al_equal(uc.get(n1), 1) and
                                 al_equal(str(xa_air_inst_op(ai)), "l.add") and
                                 al_num_eq(xa_list_len(aa), 2) and
@@ -2789,7 +2781,7 @@ def xa_be_wasm_dm_sbpush_store_p(bst, sb, xv, nr, endr, k, j, ex, uc, icm, vbits
                 return al_equal((xa_air_v_op_arg1(vop) & mask), (xc & mask))
             elif (si >= 1):
                 ti = xa_air_v_inst_at(sis, al_wrap((si - 1)))
-                tr = xa_be_wasm_gd_dst(ti)
+                tr = xa_air_sroa_dst1(ti)
                 ta = xa_air_inst_args(ti)
                 return (
                     (
@@ -2844,9 +2836,9 @@ def xa_be_wasm_dm_sbpush_own(bw, bc_nm, sb, uc, vbitsm):
         wsub = xa_air_v_inst_at(wis, o)
         wcall = xa_air_v_inst_at(wis, al_wrap((o + 1)))
         wne = xa_air_v_inst_at(wis, al_wrap((o + 2)))
-        dsub = xa_be_wasm_gd_dst(wsub)
-        dcall = xa_be_wasm_gd_dst(wcall)
-        dne = xa_be_wasm_gd_dst(wne)
+        dsub = xa_air_sroa_dst1(wsub)
+        dcall = xa_air_sroa_dst1(wcall)
+        dne = xa_air_sroa_dst1(wne)
         asub = xa_air_inst_args(wsub)
         acall = xa_air_inst_args(wcall)
         ane = xa_air_inst_args(wne)
@@ -2882,7 +2874,7 @@ def xa_be_wasm_dm_sbpush_own(bw, bc_nm, sb, uc, vbitsm):
                         if al_truthy(d0)
                         else None
                     )
-            )(xa_be_wasm_gd_dst(w0), xa_air_inst_args(w0))
+            )(xa_air_sroa_dst1(w0), xa_air_inst_args(w0))
             if al_num_eq(wni, 4)
             else (
                 al_eq(xa_air_v_op_tag(nth(0, asub)), sym("var")) and
@@ -2956,8 +2948,8 @@ def xa_be_wasm_dm_sbpush_body(bw_nm, bc_nm, k, sb, xv, j, ex, bmap, uc, icm, vbi
         cis = xa_air_blk_insts(bc)
         c0 = xa_air_v_inst_at(cis, 0)
         c1 = xa_air_v_inst_at(cis, 1)
-        nr = xa_be_wasm_gd_dst(c0)
-        cap = xa_be_wasm_gd_dst(c1)
+        nr = xa_air_sroa_dst1(c0)
+        cap = xa_air_sroa_dst1(c1)
         a0 = xa_air_inst_args(c0)
         a1 = xa_air_inst_args(c1)
         ctm = xa_air_blk_term(bc)
@@ -3049,7 +3041,7 @@ def xa_be_wasm_dm_sbpush_body(bw_nm, bc_nm, k, sb, xv, j, ex, bmap, uc, icm, vbi
                                     else None
                                 )
                         )(xa_air_inst_args(c2))
-                )(xa_be_wasm_gd_dst(c2))
+                )(xa_air_sroa_dst1(c2))
         )(xa_air_v_inst_at(cis, 2)) if al_num_eq(k, 1) else (
             lambda c2:
                 (
@@ -3084,8 +3076,8 @@ def xa_be_wasm_dm_sbpush_body(bw_nm, bc_nm, k, sb, xv, j, ex, bmap, uc, icm, vbi
                                                         )
                                                 )(xa_air_inst_args(c3))
                                         )(xa_air_inst_args(c2))
-                                )(xa_be_wasm_gd_dst(c3))
-                        )(xa_be_wasm_gd_dst(c2))
+                                )(xa_air_sroa_dst1(c3))
+                        )(xa_air_sroa_dst1(c2))
                 )(xa_air_v_inst_at(cis, 3))
         )(xa_air_v_inst_at(cis, 2))))
         if ((not (cap_res is None)) and
@@ -3097,8 +3089,8 @@ def xa_be_wasm_dm_sbpush_body(bw_nm, bc_nm, k, sb, xv, j, ex, bmap, uc, icm, vbi
 # True when `i0`/`i1` are `sv = l.tc.load sandbox; cv = l.ne sv 2` with `cv == cn` and single uses.
 # local
 def xa_be_wasm_dm_sandbox_pair_p(i0, i1, cn, uc):
-    sv = xa_be_wasm_gd_dst(i0)
-    cv = xa_be_wasm_gd_dst(i1)
+    sv = xa_air_sroa_dst1(i0)
+    cv = xa_air_sroa_dst1(i1)
     a0 = xa_air_inst_args(i0)
     a1 = xa_air_inst_args(i1)
     return (
@@ -3221,7 +3213,7 @@ def xa_be_wasm_dm_match_sbpush(insts, ni, cn, t1, f1, bmap, uc, icm, vbitsm, usa
                                         )
                                 )(bmap.get(t1))
                         )(xa_air_inst_args(i0))
-                )(xa_be_wasm_gd_dst(i0))
+                )(xa_air_sroa_dst1(i0))
         )(xa_air_v_inst_at(insts, al_wrap((ni - 1)))))):
         pwfb = bmap.get(t1)
         pta = xa_air_term_args(xa_air_blk_term(pwfb))
@@ -3261,8 +3253,8 @@ def xa_be_wasm_dm_bounds_blk_p(bt, v, k, j, bmap, uc):
         bis = xa_air_blk_insts(bt)
         b0 = xa_air_v_inst_at(bis, 0)
         b1 = xa_air_v_inst_at(bis, 1)
-        lr = xa_be_wasm_gd_dst(b0)
-        bc = xa_be_wasm_gd_dst(b1)
+        lr = xa_air_sroa_dst1(b0)
+        bc = xa_air_sroa_dst1(b1)
         a0 = xa_air_inst_args(b0)
         a1 = xa_air_inst_args(b1)
         op1 = str(xa_air_inst_op(b1))
@@ -3425,9 +3417,9 @@ def xa_be_wasm_dm_match_tag5_vec(v, bsub_nm, bc_nm, bmap, uc, icm):
         i0 = xa_air_v_inst_at(is_, 0)
         i1 = xa_air_v_inst_at(is_, 1)
         i2 = xa_air_v_inst_at(is_, 2)
-        hv = xa_be_wasm_gd_dst(i0)
-        sv = xa_be_wasm_gd_dst(i1)
-        c1 = xa_be_wasm_gd_dst(i2)
+        hv = xa_air_sroa_dst1(i0)
+        sv = xa_air_sroa_dst1(i1)
+        c1 = xa_air_sroa_dst1(i2)
         a0 = xa_air_inst_args(i0)
         a1 = xa_air_inst_args(i1)
         a2 = xa_air_inst_args(i2)
@@ -3572,7 +3564,7 @@ def xa_be_wasm_dm_match_tag5_vec(v, bsub_nm, bc_nm, bmap, uc, icm):
 # local
 def xa_be_wasm_dm_trim_cn(insts, ni, cn, uc):
     if ((ni >= 1) and
-        al_equal(xa_be_wasm_gd_dst(xa_air_v_inst_at(insts, al_wrap((ni - 1)))), cn) and
+        al_equal(xa_air_sroa_dst1(xa_air_v_inst_at(insts, al_wrap((ni - 1)))), cn) and
         al_equal(uc.get(cn), 1)):
         return al_wrap((ni - 1))
     else:
@@ -3781,9 +3773,9 @@ def xa_be_wasm_dm_pass2(blks, bi, nb, entry, bmap, uc, in_cnt, vt, nid, acc):
                                                                             )(xa_air_inst_args(i2))
                                                                     )(xa_air_inst_args(i1))
                                                             )(xa_air_inst_args(i0))
-                                                    )(xa_be_wasm_gd_dst(i2))
-                                            )(xa_be_wasm_gd_dst(i1))
-                                    )(xa_be_wasm_gd_dst(i0))
+                                                    )(xa_air_sroa_dst1(i2))
+                                            )(xa_air_sroa_dst1(i1))
+                                    )(xa_air_sroa_dst1(i0))
                             )(xa_air_v_inst_at(insts, al_wrap((ni - 1))))
                     )(xa_air_v_inst_at(insts, al_wrap((ni - 2))))
             )(xa_air_v_inst_at(insts, al_wrap((ni - 3))))
@@ -3949,8 +3941,8 @@ def xa_be_wasm_lh_match_vpair(insts, ii, n, bi, is_body, iv_nm, defs, hpm, inv_m
             oop1 = nth(2, a1)
             v128_ok = (
                 (
-                    xa_be_wasm_v128_ty_p(xa_air_v_dst_type(head(xa_air_inst_dsts(ins1))))
-                    if al_truthy(xa_be_wasm_v128_ty_p(xa_air_v_dst_type(head(xa_air_inst_dsts(ins0)))))
+                    xa_be_wasm_v128_ty_p(xa_air_v_param_type(head(xa_air_inst_dsts(ins1))))
+                    if al_truthy(xa_be_wasm_v128_ty_p(xa_air_v_param_type(head(xa_air_inst_dsts(ins0)))))
                     else None
                 )
                 if al_equal(op0, "v.load")
@@ -4038,7 +4030,7 @@ def xa_be_wasm_lh_commit_v(cks, cands, iv_sym, lim_op, step, le_p, skip, vp_skip
             (hi <= 2147483647) and
             ((hi - lo) <= 4096) and
             (hi > lo)):
-            return xa_be_wasm_lh_commit_v(tail(cks), cands, iv_sym, lim_op, step, le_p, xa_be_wasm_lh_mark_skip(nth(5, e), skip), xa_be_wasm_lh_mark_skip(nth(7, e), vp_skip), cons([nth(0, e), iv_sym, lim_op, nth(1, e), nth(2, e), step, lo, hi, le_p], hacc))
+            return xa_be_wasm_lh_commit_v(tail(cks), cands, iv_sym, lim_op, step, le_p, xa_obj_x64_str_set(nth(5, e), skip), xa_obj_x64_str_set(nth(7, e), vp_skip), cons([nth(0, e), iv_sym, lim_op, nth(1, e), nth(2, e), step, lo, hi, le_p], hacc))
         else:
             return xa_be_wasm_lh_commit_v(tail(cks), cands, iv_sym, lim_op, step, le_p, skip, vp_skip, hacc)
 
@@ -4078,14 +4070,6 @@ def xa_be_wasm_lh_plan_loop(blks, lh, le, body_bi, bidx, all_hs, iv_sym, iv_nm, 
             return [skip, vp_skip, lhoist, map_put(ghoist, lh, [nth(2, cm2), nth(0, cm2), nth(1, cm2)])]
     else:
         return [skip, vp_skip, lhoist, ghoist]
-
-# Merge all keys `ks` from map `src` into map `dst` (with value `t`).
-def xa_be_wasm_lh_merge_map(ks, src, dst):
-    if (ks is None):
-        return dst
-    else:
-        k = head(ks)
-        return xa_be_wasm_lh_merge_map(tail(ks), src, (dst if (src.get(k) is None) else map_put(dst, k, True)))
 
 # Emit non-trapping `oob_lo | oob_hi` check for one entry in `hlst` (`tb` holds precomputed `iv_max`).
 # local
@@ -4279,12 +4263,12 @@ def xa_be_wasm_scfg_emit_guarded_loop(blks, bi, le, lend, nlbl, stgts, inlif, is
     ls_if = cons(cons(sym("guard"), bi), ls1)
     a_if = xa_obj_wasm_if(64, head(gr))
     sk0 = (lambda s: ({} if (s is None) else s))(fx.get("mchk-skip"))
-    sk_fast = xa_be_wasm_lh_merge_map(map_keys(fskip), fskip, sk0)
+    sk_fast = xa_be_wasm_map_inter(map_keys(fskip), fskip, sk0)
     vp0 = (
         lambda sp:
             (lambda v: ({} if (v is None) else v))((None if (sp is None) else sp.get("vp-skip")))
     )(fx.get("mchk-span"))
-    vp_fast = xa_be_wasm_lh_merge_map(map_keys(fvp), fvp, vp0)
+    vp_fast = xa_be_wasm_map_inter(map_keys(fvp), fvp, vp0)
     can_b32 = (
         al_bool((fx.get("b32-map") is None)) and
         (al_bool((not (fx.get("tb32a") is None))) and pairp(hlst))
@@ -4397,14 +4381,6 @@ def xa_be_wasm_pcp_next(xs, drev):
     else:
         return cons(xs, drev)
 
-# Prepend reversed debug markers `drev` onto reversed output accumulator `acc`.
-# local
-def xa_be_wasm_pcp_emit_dbg(drev, acc):
-    if (drev is None):
-        return acc
-    else:
-        return xa_be_wasm_pcp_emit_dbg(tail(drev), cons(head(drev), acc))
-
 # Match post-coloring `if 64; end` -> `drop` or `if 64; br L; end` -> `br_if (L - 1)` / `drop`, preserving `(dbg src)`.
 # local
 def xa_be_wasm_pcp_if(rest, acc):
@@ -4419,13 +4395,13 @@ def xa_be_wasm_pcp_if(rest, acc):
             yr = tail(head(nx1))
             d1 = tail(nx1)
             if ((not pairp(y)) and al_num_eq(y, 11)):
-                return cons(yr, xa_be_wasm_pcp_emit_dbg(reverse(d1), cons(26, acc)))
+                return cons(yr, xa_obj_wasm_bs(reverse(d1), cons(26, acc)))
             elif ((not pairp(y)) and al_num_eq(y, 12)):
                 ul = xa_obj_wasm_pp_uleb(yr, 0, 1)
                 lvl = head(ul)
                 nx2 = xa_be_wasm_pcp_next(tail(ul), d1)
                 if ((not (nx2 is None)) and (not pairp(head(head(nx2)))) and al_num_eq(head(head(nx2)), 11)):
-                    a1 = xa_be_wasm_pcp_emit_dbg(reverse(tail(nx2)), acc)
+                    a1 = xa_obj_wasm_bs(reverse(tail(nx2)), acc)
                     return cons(
                         tail(head(nx2)),
                         (cons(26, a1) if al_num_eq(lvl, 0) else xa_obj_wasm_br_if(al_wrap((lvl - 1)), a1))
@@ -4455,23 +4431,23 @@ def xa_be_wasm_pcp_pass(xs, acc, changed):
                     al_eq(head(y), sym("loc")) and
                     al_num_eq(nth(1, y), 33) and
                     al_num_eq(nth(2, y), v)):
-                    return xa_be_wasm_pcp_pass(yr, xa_be_wasm_pcp_emit_dbg(reverse(dr), acc), True)
+                    return xa_be_wasm_pcp_pass(yr, xa_obj_wasm_bs(reverse(dr), acc), True)
                 elif (al_num_eq(op, 32) and
                     pairp(y) and
                     al_eq(head(y), sym("loc")) and
                     al_num_eq(nth(1, y), 34) and
                     al_num_eq(nth(2, y), v)):
-                    return xa_be_wasm_pcp_pass(yr, xa_be_wasm_pcp_emit_dbg(reverse(dr), cons(x, acc)), True)
+                    return xa_be_wasm_pcp_pass(yr, xa_obj_wasm_bs(reverse(dr), cons(x, acc)), True)
                 elif (al_num_eq(op, 32) and (not pairp(y)) and numberp(y) and al_num_eq(y, 26)):
-                    return xa_be_wasm_pcp_pass(yr, xa_be_wasm_pcp_emit_dbg(reverse(dr), acc), True)
+                    return xa_be_wasm_pcp_pass(yr, xa_obj_wasm_bs(reverse(dr), acc), True)
                 elif (al_num_eq(op, 33) and
                     pairp(y) and
                     al_eq(head(y), sym("loc")) and
                     al_num_eq(nth(1, y), 32) and
                     al_num_eq(nth(2, y), v)):
-                    return xa_be_wasm_pcp_pass(yr, cons([sym("loc"), 34, v], xa_be_wasm_pcp_emit_dbg(reverse(dr), acc)), True)
+                    return xa_be_wasm_pcp_pass(yr, cons([sym("loc"), 34, v], xa_obj_wasm_bs(reverse(dr), acc)), True)
                 elif (al_num_eq(op, 34) and (not pairp(y)) and numberp(y) and al_num_eq(y, 26)):
-                    return xa_be_wasm_pcp_pass(yr, xa_be_wasm_pcp_emit_dbg(reverse(dr), cons([sym("loc"), 33, v], acc)), True)
+                    return xa_be_wasm_pcp_pass(yr, xa_obj_wasm_bs(reverse(dr), cons([sym("loc"), 33, v], acc)), True)
                 else:
                     return xa_be_wasm_pcp_pass(tail(xs), cons(x, acc), changed)
             else:
@@ -4617,7 +4593,7 @@ def xa_be_wasm_peep_pop1_repl(acc, n, repl, dbgs):
     elif (n > 1):
         return xa_be_wasm_peep_pop1_repl(tail(acc), al_wrap((n - 1)), repl, dbgs)
     else:
-        return xa_be_wasm_pcp_emit_dbg(dbgs, xa_be_wasm_pcp_emit_dbg(repl, tail(acc)))
+        return xa_obj_wasm_bs(dbgs, xa_obj_wasm_bs(repl, tail(acc)))
 
 # Invert preceding `i32.eqz`, comparison, or `i64.const 0; i64.ne` on `br_if 0; br L; end` inside `block 64`.
 def xa_be_wasm_peep_brif0_br(rest, cstk, prev_op, acc):
@@ -4640,17 +4616,17 @@ def xa_be_wasm_peep_brif0_br(rest, cstk, prev_op, acc):
             if (not (pairp(r2) and (not pairp(head(r2))) and al_num_eq(head(r2), 11))):
                 return None
             elif al_num_eq(lvl, 0):
-                return cons(r2, xa_be_wasm_pcp_emit_dbg(reverse(tail(sk2)), cons(26, acc)))
+                return cons(r2, xa_obj_wasm_bs(reverse(tail(sk2)), cons(26, acc)))
             elif al_eq(prev_op, sym("eqz")):
                 a1 = xa_be_wasm_peep_pop1_repl(acc, 1, None, None)
-                return cons(r2, xa_obj_wasm_br_if(lvl, xa_be_wasm_pcp_emit_dbg(reverse(tail(sk2)), a1)))
+                return cons(r2, xa_obj_wasm_br_if(lvl, xa_obj_wasm_bs(reverse(tail(sk2)), a1)))
             elif (pairp(prev_op) and al_eq(head(prev_op), sym("inv"))):
                 inv = xa_obj_wasm_pp_inv_cmp(tail(prev_op))
                 a1 = xa_be_wasm_peep_pop1_repl(acc, 1, [inv], None)
-                return cons(r2, xa_obj_wasm_br_if(lvl, xa_be_wasm_pcp_emit_dbg(reverse(tail(sk2)), a1)))
+                return cons(r2, xa_obj_wasm_br_if(lvl, xa_obj_wasm_bs(reverse(tail(sk2)), a1)))
             elif al_eq(prev_op, sym("i64ne0")):
                 a1 = xa_be_wasm_peep_pop1_repl(acc, 3, [80], None)
-                return cons(r2, xa_obj_wasm_br_if(lvl, xa_be_wasm_pcp_emit_dbg(reverse(tail(sk2)), a1)))
+                return cons(r2, xa_obj_wasm_br_if(lvl, xa_obj_wasm_bs(reverse(tail(sk2)), a1)))
             else:
                 return None
 
@@ -5037,7 +5013,7 @@ def xa_be_wasm_vlh_sar_inst(ins, aff, sarm):
     args = xa_air_inst_args(ins)
     if (not (pairp(ds) and
         (tail(ds) is None) and
-        al_truthy(xa_be_wasm_vlh_i64_ty_p(xa_air_v_dst_type(head(ds)))) and
+        al_truthy(xa_be_wasm_vlh_i64_ty_p(xa_air_v_param_type(head(ds)))) and
         pairp(args) and
         pairp(tail(args)))):
         return sarm
@@ -5189,51 +5165,9 @@ def xa_be_wasm_vlh_chk_back(args, iv_pi, iv_nm, hps, aff, hpm):
             if ((not (ap is None)) and
                 al_equal(head(ap), iv_nm) and
                 al_truthy(xa_be_wasm_vlh_step_p(tail(ap)))):
-                return cons(tail(ap), xa_be_wasm_vlh_keep_inv(hps, args, hpm))
+                return cons(tail(ap), xa_be_wasm_lh_keep_inv(hps, args, hpm))
             else:
                 return None
-
-# Keep only header params in `inv` passed unchanged on the back-edge.
-# local
-def xa_be_wasm_vlh_keep_inv(hps, args, inv):
-    if ((hps is None) or (args is None)):
-        return inv
-    else:
-        pn = str(xa_air_v_dst_name(head(hps)))
-        a = head(args)
-        same = (al_eq(xa_air_v_op_tag(a), sym("var")) and al_equal(str(xa_air_v_op_arg1(a)), pn))
-        return xa_be_wasm_vlh_keep_inv(tail(hps), tail(args), (inv if al_truthy(same) else map_put(inv, pn, None)))
-
-# Find instruction defining `nm` in `insts` (0..n-1), or nil.
-# local
-def xa_be_wasm_vlh_find_def(insts, ii, n, nm):
-    if (ii >= n):
-        return None
-    else:
-        ins = xa_air_v_inst_at(insts, ii)
-        ds = xa_air_inst_dsts(ins)
-        if (pairp(ds) and al_equal(str(xa_air_v_dst_name(head(ds))), nm)):
-            return ins
-        else:
-            return xa_be_wasm_vlh_find_def(insts, al_wrap((ii + 1)), n, nm)
-
-# Find index of header parameter named `nm` in `ps`, or -1.
-# local
-def xa_be_wasm_vlh_param_idx(ps, nm, i):
-    if (ps is None):
-        return -1
-    elif al_equal(str(xa_air_v_dst_name(head(ps))), nm):
-        return i
-    else:
-        return xa_be_wasm_vlh_param_idx(tail(ps), nm, al_wrap((i + 1)))
-
-# Build header parameter name map `pn -> t`.
-# local
-def xa_be_wasm_vlh_hpm(ps, m):
-    if (ps is None):
-        return m
-    else:
-        return xa_be_wasm_vlh_hpm(tail(ps), map_put(m, str(xa_air_v_dst_name(head(ps))), True))
 
 # Normalize `inm` through `aff` with scale 1, returning `(root . delta)`.
 # local
@@ -5254,17 +5188,9 @@ def xa_be_wasm_vlh_commit(cks, cands, iv_sym, lim_op, step, incl_p, skip, specs)
         lo = nth(3, e)
         hi = nth(4, e)
         if ((hi > lo) and ((hi - lo) <= 4096) and (lo >= -2147483648) and (hi <= 2147483647)):
-            return xa_be_wasm_vlh_commit(tail(cks), cands, iv_sym, lim_op, step, incl_p, xa_be_wasm_vlh_add_keys(nth(5, e), skip), cons([nth(0, e), iv_sym, lim_op, nth(1, e), nth(2, e), step, lo, hi, incl_p], specs))
+            return xa_be_wasm_vlh_commit(tail(cks), cands, iv_sym, lim_op, step, incl_p, xa_obj_x64_str_set(nth(5, e), skip), cons([nth(0, e), iv_sym, lim_op, nth(1, e), nth(2, e), step, lo, hi, incl_p], specs))
         else:
             return xa_be_wasm_vlh_commit(tail(cks), cands, iv_sym, lim_op, step, incl_p, skip, specs)
-
-# Add instruction keys `ks` into skip map `m`.
-# local
-def xa_be_wasm_vlh_add_keys(ks, m):
-    if (ks is None):
-        return m
-    else:
-        return xa_be_wasm_vlh_add_keys(tail(ks), map_put(m, head(ks), True))
 
 # Analyze one clean 2-block SIMD loop `(lh, lh+1)` for 2-version hoisted bounds checks, returning `(cons skip specs)` or nil.
 # local
@@ -5302,7 +5228,7 @@ def xa_be_wasm_vlh_one_loop(blks, lh, le, stgts, bidx, ng, valtbl, aff, sarm):
                 binsts = xa_air_blk_insts(bb)
                 ca = nth(0, targs)
                 cins = (
-                    xa_be_wasm_vlh_find_def(hinsts, 0, xa_air_v_ninsts(hinsts), str(xa_air_v_op_arg1(ca)))
+                    xa_be_wasm_lh_find_def(hinsts, 0, xa_air_v_ninsts(hinsts), str(xa_air_v_op_arg1(ca)))
                     if al_eq(xa_air_v_op_tag(ca), sym("var"))
                     else None
                 )
@@ -5328,8 +5254,8 @@ def xa_be_wasm_vlh_one_loop(blks, lh, le, stgts, bidx, ng, valtbl, aff, sarm):
                     )
                     hps = xa_air_blk_params(hb)
                     iv_nm = (head(iv_ap) if ((not (iv_ap is None)) and al_num_eq(tail(iv_ap), 0)) else None)
-                    iv_pi = (-1 if (iv_nm is None) else xa_be_wasm_vlh_param_idx(hps, iv_nm, 0))
-                    iv_ok = (xa_be_wasm_vlh_i64_ty_p(xa_air_v_dst_type(nth(iv_pi, hps))) if (iv_pi >= 0) else None)
+                    iv_pi = (-1 if (iv_nm is None) else xa_be_wasm_lh_param_idx(hps, iv_nm, 0))
+                    iv_ok = (xa_be_wasm_vlh_i64_ty_p(xa_air_v_param_type(nth(iv_pi, hps))) if (iv_pi >= 0) else None)
                     p1 = (
                         cons(None, None)
                         if (not al_truthy(iv_ok))
@@ -5344,7 +5270,7 @@ def xa_be_wasm_vlh_one_loop(blks, lh, le, stgts, bidx, ng, valtbl, aff, sarm):
                         return None
                     else:
                         defs = tail(p2)
-                        hpm = xa_be_wasm_vlh_hpm(hps, {})
+                        hpm = xa_be_wasm_lh_add_params(hps, {})
                         ber = xa_be_wasm_vlh_chk_back(xa_air_v_op_arg2(head(xa_air_term_args(btm))), iv_pi, iv_nm, hps, aff, hpm)
                         if (ber is None):
                             return None
@@ -5397,14 +5323,6 @@ def xa_be_wasm_vlh_all(hs, blks, lend, stgts, bidx, ng, valtbl, aff, sarm, acc):
         r = xa_be_wasm_vlh_one_loop(blks, lh, lend.get(lh), stgts, bidx, ng, valtbl, aff, sarm)
         return xa_be_wasm_vlh_all(tail(hs), blks, lend, stgts, bidx, ng, valtbl, aff, sarm, (acc if (r is None) else map_put(acc, lh, r)))
 
-# Map block name strings to block indices `0..nb-1` for SIMD loop hoisting.
-# local
-def xa_be_wasm_vlh_bidx(blks, bi, nb, m):
-    if (bi >= nb):
-        return m
-    else:
-        return xa_be_wasm_vlh_bidx(blks, al_wrap((bi + 1)), nb, map_put(m, str(xa_air_blk_name(xa_air_v_blk_at(blks, bi))), bi))
-
 # Build map `lh -> (skip-map . check-specs)` of hoistable 2-block SIMD loops for structured CFG `scfg`.
 def xa_be_wasm_vlh_plan(blks, nb, scfg, ng, valtbl, aff):
     if (scfg is None):
@@ -5415,7 +5333,7 @@ def xa_be_wasm_vlh_plan(blks, nb, scfg, ng, valtbl, aff):
             return {}
         else:
             sarm = xa_be_wasm_vlh_sar_blks(blks, 0, nb, aff, {})
-            return xa_be_wasm_vlh_all(map_keys(lend), blks, lend, nth(3, scfg), xa_be_wasm_vlh_bidx(blks, 0, nb, {}), ng, valtbl, aff, sarm, {})
+            return xa_be_wasm_vlh_all(map_keys(lend), blks, lend, nth(3, scfg), xa_be_wasm_lh_bidx(blks, 0, nb, {}), ng, valtbl, aff, sarm, {})
 
 # Apply `(x >> sh) * sc` on i64 top-of-stack for SIMD hoisted bounds check.
 # local
@@ -5589,7 +5507,7 @@ def xa_be_wasm_vlh_merge_skip(ks, extra, base_skip):
 def xa_be_wasm_emit_vmem(ins, bi, ii, store_p, fx, mc, acc):
     args = xa_air_inst_args(ins)
     dsts = xa_air_inst_dsts(ins)
-    _vi = xa_be_wasm_vinfo((xa_be_wasm_vop_ty(nth(3, args), fx) if al_truthy(store_p) else xa_air_v_dst_type(head(dsts))))
+    _vi = xa_be_wasm_vinfo((xa_be_wasm_vop_ty(nth(3, args), fx) if al_truthy(store_p) else xa_air_v_param_type(head(dsts))))
     skip = fx.get("mchk-skip")
     unck = (
         al_bool((not (skip is None))) and

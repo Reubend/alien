@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 40 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 38 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_be_leaf_gm_nops/1, xa_be_leaf_gm_unpack/2, xa_be_leaf_gm_unpack1/3, xa_be_leaf_gm_up/2, xa_be_leaf_gm_zeros_p/3, xa_be_leaf_gm_x64_fill_p/3, xa_be_leaf_gm_w/2, xa_be_leaf_gm_nopw_p/3, xa_be_leaf_gm_a64_fill_p/3, xa_be_leaf_gm_bounds/5, xa_be_leaf_gm_end/4, xa_be_leaf_gm_first_fill/4, xa_be_leaf_gm_goff/2, xa_be_leaf_gm_tier/3, xa_be_leaf_gm_body/2, xa_be_leaf_gm_record/6, xa_be_leaf_gm_records/7, xa_be_leaf_gm_sort/1, xa_be_leaf_gm_sort_loop/2, xa_be_leaf_gm_ins/3, xa_be_leaf_gm_exports/3, xa_be_leaf_gm_minus/3, xa_be_leaf_gm_in_p/2, xa_be_leaf_gm_encode/1, xa_be_leaf_gm_enc_recs/3, xa_be_leaf_gm_enc_strs/2, xa_be_leaf_gm_payload/4, xa_obj_b_leaf_unw/1, xa_be_leaf_gm_set/3, xa_be_leaf_gm_nils/2, xa_obj_leaf_twin_td/2, xa_obj_leaf_short_catch_p/1, xa_obj_leaf_twin_mode/1, xa_obj_leaf_apple_emit/2, xa_obj_leaf_twin_bytes_p/1, xa_obj_leaf_manifest/1, xa_obj_leaf_mf_q/1, xa_obj_leaf_mf_syms/2, xa_obj_leaf_mf_strs/2, xa_obj_leaf_mf_rels/2]).
+-export([xa_be_leaf_gm_nops/1, xa_be_leaf_gm_unpack/2, xa_be_leaf_gm_up/2, xa_be_leaf_gm_zeros_p/3, xa_be_leaf_gm_x64_fill_p/3, xa_be_leaf_gm_w/2, xa_be_leaf_gm_nopw_p/3, xa_be_leaf_gm_a64_fill_p/3, xa_be_leaf_gm_bounds/5, xa_be_leaf_gm_end/4, xa_be_leaf_gm_first_fill/4, xa_be_leaf_gm_goff/2, xa_be_leaf_gm_tier/3, xa_be_leaf_gm_record/6, xa_be_leaf_gm_records/7, xa_be_leaf_gm_sort/1, xa_be_leaf_gm_sort_loop/2, xa_be_leaf_gm_ins/3, xa_be_leaf_gm_exports/3, xa_be_leaf_gm_minus/3, xa_be_leaf_gm_in_p/2, xa_be_leaf_gm_encode/1, xa_be_leaf_gm_enc_recs/3, xa_be_leaf_gm_enc_strs/2, xa_be_leaf_gm_payload/4, xa_obj_b_leaf_unw/1, xa_be_leaf_gm_set/3, xa_be_leaf_gm_nils/2, xa_obj_leaf_twin_td/2, xa_obj_leaf_short_catch_p/1, xa_obj_leaf_twin_mode/1, xa_obj_leaf_apple_emit/2, xa_obj_leaf_twin_bytes_p/1, xa_obj_leaf_manifest/1, xa_obj_leaf_mf_q/1, xa_obj_leaf_mf_syms/2, xa_obj_leaf_mf_strs/2, xa_obj_leaf_mf_rels/2]).
 
 %% Bytes of the x86-64 `xa-push-nops-raw` fill of length n as a string (packed entries: count in bits 56..63, bytes
 %% little-endian below).
@@ -14,15 +14,8 @@ xa_be_leaf_gm_unpack(Pks, Acc) ->
         false ->
             xa_be_leaf_gm_unpack(
                 al_cdr(Pks),
-                xa_be_leaf_gm_unpack1((al_car(Pks) band 72057594037927935), (al_car(Pks) bsr 56), Acc)
+                xa_obj_unpack_pk((al_car(Pks) band 72057594037927935), (al_car(Pks) bsr 56), Acc)
             )
-    end.
-
-%% Push the low cnt bytes of v (little-endian) onto reversed acc.
-xa_be_leaf_gm_unpack1(V, Cnt, Acc) ->
-    case (Cnt =< 0) of
-        true -> Acc;
-        false -> xa_be_leaf_gm_unpack1((V bsr 8), al_wrap((Cnt - 1)), al_cons((V band 255), Acc))
     end.
 
 %% Round p up to a multiple of a.
@@ -137,22 +130,12 @@ xa_be_leaf_gm_goff(Globals, Nm) ->
 %% Tier of export c-sym from the final code: 0 when no `xa_lf_fast_<c-sym>` body exists, 2 when its body binds the
 %% bailout label, else 1.
 xa_be_leaf_gm_tier(Bodies, CSym, Isa) ->
-    B = xa_be_leaf_gm_body(Bodies, CSym),
+    B = xa_air_opt_bw_head_group(Bodies, CSym),
     case (B =:= nil orelse B =:= []) of
         true -> 0;
         false -> case al_truthy(xa_be_leaf_md_has_lbl_p(al_cdr(B), Isa, xa_be_leaf_bail_lbl(CSym))) of
             true -> 2;
             false -> 1
-        end
-    end.
-
-%% The `(c-sym . insts)` entry of bodies for c-sym, or nil.
-xa_be_leaf_gm_body(Bodies, CSym) ->
-    case (Bodies =:= nil orelse Bodies =:= []) of
-        true -> nil;
-        false -> case (al_car(al_car(Bodies)) =:= CSym) of
-            true -> al_car(Bodies);
-            false -> xa_be_leaf_gm_body(al_cdr(Bodies), CSym)
         end
     end.
 

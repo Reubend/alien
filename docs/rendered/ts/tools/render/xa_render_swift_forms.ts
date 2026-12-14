@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 88 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 89 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -198,76 +198,99 @@ function xarSwEmitMvlet(vars: unknown, prod: unknown, body: unknown, lvl: bigint
   }
 }
 
+/** Tail-recursively render arbitrarily deep nested Swift `if`/`cond` statements in O(1) stack and O(N) time. */
+// local
+function xarSwIfcondLoop(work: unknown, mode: string, env: unknown, stbl: unknown, acc: unknown): string {
+  if ((work === null)) {
+    return bytesConcat(reverse(acc));
+  } else {
+    const fr = head(work);
+    const rem = tail(work);
+    const tag = al_at(fr, 0n);
+    if (al_eq(tag, sym("raw"))) {
+      return xarSwIfcondLoop(rem, mode, env, stbl, cons(al_at(fr, 1n), acc));
+    } else if (al_eq(tag, sym("stmts"))) {
+      return xarSwIfcondLoop(rem, mode, env, stbl, cons(xarSwRenderStmts(al_at(fr, 1n), mode, al_at(fr, 2n), env, stbl, null), acc));
+    } else if (al_eq(tag, sym("stmt"))) {
+      const e = al_at(fr, 1n);
+      const lvl = al_at(fr, 2n);
+      const ip = xarIfParts(e);
+      if ((!(ip === null))) {
+        return xarSwIfcondLoop(cons([sym("if-chain"), al_at(ip, 0n), al_at(ip, 1n), al_at(ip, 2n), lvl, true], rem), mode, env, stbl, acc);
+      } else if ((pairp(e) && symbolp(head(e)) && al_eq(head(e), sym("cond")))) {
+        return xarSwIfcondLoop(cons([sym("cond-chain"), tail(e), lvl, true], rem), mode, env, stbl, acc);
+      } else {
+        return xarSwIfcondLoop(rem, mode, env, stbl, cons(xarSwRenderStmts([e], mode, lvl, env, stbl, null), acc));
+      }
+    } else if (al_eq(tag, sym("if-chain"))) {
+      const tst = al_at(fr, 1n);
+      const thn = al_at(fr, 2n);
+      const els = al_at(fr, 3n);
+      const lvl = al_at(fr, 4n);
+      const isFirst = al_at(fr, 5n);
+      const pad = xarSwIndent(lvl);
+      const cstr = xarIndentCont(xarSwRenderCond(tst, env, stbl), pad);
+      const hdr = (pad + (al_truthy(isFirst) ? "if " : "} else if ") + cstr + " {\n");
+      const eip = xarIfParts(els);
+      const after = ((!(eip === null)) ? cons([sym("if-chain"), al_at(eip, 0n), al_at(eip, 1n), al_at(eip, 2n), lvl, null], rem) : (((els === null) && al_equal(mode, "void")) ? cons([sym("raw"), (pad + "}\n")], rem) : cons(
+        [sym("raw"), (pad + "} else {\n")],
+        cons([sym("stmt"), els, al_wrap((lvl + 1n))], cons([sym("raw"), (pad + "}\n")], rem))
+      )));
+      return xarSwIfcondLoop(cons([sym("stmt"), thn, al_wrap((lvl + 1n))], after), mode, env, stbl, cons(hdr, acc));
+    } else {
+      const clauses = al_at(fr, 1n);
+      const lvl = al_at(fr, 2n);
+      const isFirst = al_at(fr, 3n);
+      if ((!pairp(clauses))) {
+        const tail_2 = ((!(al_equal(mode, "void"))) ? (() => {
+          const pad = xarSwIndent(lvl);
+          if (al_truthy(isFirst)) {
+            return xarSwEmitPass(mode, lvl);
+          } else {
+            return (pad + "} else {\n" + xarSwEmitPass(mode, al_wrap((lvl + 1n))) + pad + "}\n");
+          }
+        })() : (al_truthy(isFirst) ? "" : (xarSwIndent(lvl) + "}\n")));
+        return xarSwIfcondLoop(rem, mode, env, stbl, ((al_len(tail_2) === 0n) ? acc : cons(tail_2, acc)));
+      } else {
+        const cl = head(clauses);
+        const crem = tail(clauses);
+        if ((!pairp(cl))) {
+          return xarSwIfcondLoop(cons([sym("cond-chain"), crem, lvl, isFirst], rem), mode, env, stbl, acc);
+        } else {
+          const tst = head(cl);
+          const body = ((tail(cl) === null) ? [tst] : tail(cl));
+          const isElse = (
+            (al_eq(tst, true) && al_bool(((xarEnvRmap(env).get("t") ?? null) === null))) ||
+            (pairp(tst) && (al_eq(head(tst), sym("quote")) && al_eq(head(tail(tst)), true)))
+          );
+          const pad = xarSwIndent(lvl);
+          if (al_truthy(isElse)) {
+            if (al_truthy(isFirst)) {
+              return xarSwIfcondLoop(xarIfcondPushBody(body, lvl, rem), mode, env, stbl, acc);
+            } else {
+              return xarSwIfcondLoop(xarIfcondPushBody(body, al_wrap((lvl + 1n)), cons([sym("raw"), (pad + "}\n")], rem)), mode, env, stbl, cons((pad + "} else {\n"), acc));
+            }
+          } else {
+            const cstr = xarIndentCont(xarSwRenderCond(tst, env, stbl), pad);
+            const hdr = (pad + (al_truthy(isFirst) ? "if " : "} else if ") + cstr + " {\n");
+            return xarSwIfcondLoop(xarIfcondPushBody(body, al_wrap((lvl + 1n)), cons([sym("cond-chain"), crem, lvl, null], rem)), mode, env, stbl, cons(hdr, acc));
+          }
+        }
+      }
+    }
+  }
+}
+
 /** Render nested `(if ...)` trees as flat Swift `if` / `else if` / `else` chains. */
 // local
 function xarSwRenderIfChain(tst: unknown, thn: unknown, els: unknown, mode: string, lvl: bigint, env: unknown, stbl: unknown, isFirst: boolean, acc: unknown): string {
-  const pad = xarSwIndent(lvl);
-  const cstr = xarIndentCont(xarSwRenderCond(tst, env, stbl), pad);
-  const hdr = (pad + (al_truthy(isFirst) ? "if " : "} else if ") + cstr + " {\n");
-  const thnS = xarSwRenderStmts([thn], mode, al_wrap((lvl + 1n)), env, stbl, null);
-  const acc1 = cons(thnS, cons(hdr, acc));
-  if ((pairp(els) &&
-    symbolp(head(els)) &&
-    al_eq(head(els), sym("if")) &&
-    (xarProperListLen(tail(els)) >= 2n))) {
-    const ea = tail(els);
-    const et = head(ea);
-    const eth = head(tail(ea));
-    const eel = (pairp(tail(tail(ea))) ? head(tail(tail(ea))) : null);
-    return xarSwRenderIfChain(et, eth, eel, mode, lvl, env, stbl, null, acc1);
-  } else if (((els === null) && al_equal(mode, "void"))) {
-    return bytesConcat(reverse(cons((pad + "}\n"), acc1)));
-  } else {
-    const elsS = xarSwRenderStmts([els], mode, al_wrap((lvl + 1n)), env, stbl, null);
-    return bytesConcat(reverse(cons((pad + "}\n"), cons(elsS, cons((pad + "} else {\n"), acc1)))));
-  }
+  return xarSwIfcondLoop([[sym("if-chain"), tst, thn, els, lvl, isFirst]], mode, env, stbl, acc);
 }
 
 /** Render `(cond ...)` clauses as Swift `if` / `else if` / `else` statements. */
 // local
 function xarSwRenderCondChain(clauses: unknown, mode: string, lvl: bigint, env: unknown, stbl: unknown, isFirst: boolean, acc: unknown): string {
-  if ((!pairp(clauses))) {
-    if ((!(al_equal(mode, "void")))) {
-      const pad = xarSwIndent(lvl);
-      const tail_2 = (
-        al_truthy(isFirst)
-          ? xarSwEmitPass(mode, lvl)
-          : (pad + "} else {\n" + xarSwEmitPass(mode, al_wrap((lvl + 1n))) + pad + "}\n")
-      );
-      return bytesConcat(reverse(cons(tail_2, acc)));
-    } else if (al_truthy(isFirst)) {
-      return bytesConcat(reverse(acc));
-    } else {
-      return bytesConcat(reverse(cons((xarSwIndent(lvl) + "}\n"), acc)));
-    }
-  } else {
-    const cl = head(clauses);
-    const rem = tail(clauses);
-    if ((!pairp(cl))) {
-      return xarSwRenderCondChain(rem, mode, lvl, env, stbl, isFirst, acc);
-    } else {
-      const tst = head(cl);
-      const body = ((tail(cl) === null) ? [tst] : tail(cl));
-      const isElse = (
-        (al_eq(tst, true) && al_bool(((xarEnvRmap(env).get("t") ?? null) === null))) ||
-        (pairp(tst) && (al_eq(head(tst), sym("quote")) && al_eq(head(tail(tst)), true)))
-      );
-      const pad = xarSwIndent(lvl);
-      if (al_truthy(isElse)) {
-        if (al_truthy(isFirst)) {
-          return bytesConcat(reverse(cons(xarSwRenderStmts(body, mode, lvl, env, stbl, null), acc)));
-        } else {
-          const bstr = xarSwRenderStmts(body, mode, al_wrap((lvl + 1n)), env, stbl, null);
-          return bytesConcat(reverse(cons((pad + "}\n"), cons(bstr, cons((pad + "} else {\n"), acc)))));
-        }
-      } else {
-        const cstr = xarIndentCont(xarSwRenderCond(tst, env, stbl), pad);
-        const hdr = (pad + (al_truthy(isFirst) ? "if " : "} else if ") + cstr + " {\n");
-        const bstr = xarSwRenderStmts(body, mode, al_wrap((lvl + 1n)), env, stbl, null);
-        return xarSwRenderCondChain(rem, mode, lvl, env, stbl, null, cons(bstr, cons(hdr, acc)));
-      }
-    }
-  }
+  return xarSwIfcondLoop([[sym("cond-chain"), clauses, lvl, isFirst]], mode, env, stbl, acc);
 }
 
 /** Render a list of `(case ...)` datum keys as comma-separated Swift `case` literals. */

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 121 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 114 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -41,13 +41,6 @@ def xa_trxu_tdef_name(tlow, m):
 def xa_trxu_tdef_name_p(nm):
     return (stringp(nm) and (al_bool((al_len(nm) > 11)) and al_equal(al_sub(nm, 0, 11), "__xat_tdef_")))
 
-# Lowercase head of a metadata form, or "" for anything else.
-def xa_trxu_head(m):
-    if (pairp(m) and symbolp(head(m)) and (not (head(m) is None))):
-        return string_downcase(str(head(m)))
-    else:
-        return ""
-
 # Tests whether a head names a parameterized-impl transport record or its refusal.
 def xa_trxu_pimpl_head_p(h):
     return xa_str_in(h, "__xa_pimpl_meta", "__xa_pimpl_none")
@@ -67,11 +60,11 @@ def xa_trxu_seed_vfields(f, tlow, ctx):
     tps = xa_nth_safe(5, f)
     if ((pairp(vs) is None) or
         (pairp(raws) is None) or
-        (xa_proper_list_p(tps) is None) or
+        (xa_asm_proper_list_p(tps) is None) or
         (xa_trxu_strs_p(tps) is None)):
         return ctx
     else:
-        return xa_trxu_note_vfields(tlow, xa_trxu_meta_vdecls(vs, raws, None), xa_trxu_lows(tps, None), ctx)
+        return xa_trxu_note_vfields(tlow, xa_trxu_meta_vdecls(vs, raws, None), xa_tr_low_list(tps, None), ctx)
 
 # `vf:<variant>` field records of rebuilt sibling variant declarations `(C (field T) ...)`.
 def xa_trxu_note_vfields(tlow, vds, tvs, ctx):
@@ -85,13 +78,6 @@ def xa_trxu_note_vfields(tlow, vds, tvs, ctx):
             tail(head(vds)),
             ctx
         ))
-
-# Lowercased copies of the strings `xs`.
-def xa_trxu_lows(xs, acc):
-    if (xs is None):
-        return reverse(acc)
-    else:
-        return xa_trxu_lows(tail(xs), cons(string_downcase(head(xs)), acc))
 
 # Variant declarations `(C (field T) ...)` rebuilt from a data meta's descriptors `("c" tag (field ...) ...)` and raw
 # variants `("c" T ...)`, pairing them by name; a variant whose field names and types disagree in count is skipped.
@@ -110,10 +96,10 @@ def xa_trxu_meta_vdecls(vs, raws, acc):
                                 (
                                     (
                                         al_equal(xa_list_len(xa_nth_safe(2, v)), xa_list_len(tail(r)))
-                                        if al_truthy(xa_proper_list_p(tail(r)))
+                                        if al_truthy(xa_asm_proper_list_p(tail(r)))
                                         else None
                                     )
-                                    if al_truthy(xa_proper_list_p(xa_nth_safe(2, v)))
+                                    if al_truthy(xa_asm_proper_list_p(xa_nth_safe(2, v)))
                                     else None
                                 )
                                 if al_equal(head(v), head(r))
@@ -149,7 +135,7 @@ def xa_trxu_zip_fields(ns, ts, acc):
 
 # Tests whether a metadata form is any Wave-T18E transport record.
 def xa_trxu_meta_p(m):
-    h = xa_trxu_head(m)
+    h = xa_mpat_hn(m)
     return al_or(xa_trxu_pimpl_head_p(h), lambda: xa_trxu_tdef_head_p(h))
 
 # Lowercase names of the traits a unit declares at its top level (module flattening already ran).
@@ -158,7 +144,7 @@ def xa_trxu_own_traits(forms, acc):
         return reverse(acc)
     elif (pairp(head(forms)) and
         symbolp(head(head(forms))) and
-        al_equal(xa_trxu_head(head(forms)), "trait") and
+        al_equal(xa_mpat_hn(head(forms)), "trait") and
         pairp(tail(head(forms))) and
         pairp(nth(1, head(forms))) and
         symbolp(head(nth(1, head(forms)))) and
@@ -211,7 +197,7 @@ def xa_trxu_tdef_methods(recs, tlow, trec, defs, infos):
 def xa_trxu_tdef_def(nm, tlow, trec, mrec):
     tps = xa_trmp_trec_tps(trec)
     eps = xa_tref_trec_eps(trec)
-    vs = xa_append_fast(xa_tr_syms(tps, None), xa_tref_sym_list(eps, None))
+    vs = xa_append_fast(xa_mac_strs_to_syms(tps, None), xa_mac_strs_to_syms(eps, None))
     hdr = (
         [string_to_symbol(nm), [string_to_symbol(head(tps)), string_to_symbol(tlow)]]
         if ((tail(tps) is None) and (eps is None))
@@ -345,17 +331,10 @@ def xa_trxu_roots_closure(defs, dtab, work, fs):
         r = xa_tgx_classify(xa_tgx_def_syms(head(defs)), "", dtab, work, fs)
         return xa_trxu_roots_closure(tail(defs), dtab, head(r), tail(r))
 
-# Pushes the parameter, signature and body parts of each definition onto a walk stack.
-def xa_trxu_defs_stk(defs, acc):
-    if (defs is None):
-        return acc
-    else:
-        return xa_trxu_defs_stk(tail(defs), cons(tail(tail(head(defs))), acc))
-
 # Link list of a group of templates: one entry per ordinary unit function any of their bodies names.
 def xa_trxu_group_links(defs, dtab, privmap):
     return xa_tgx_links(
-        xa_avl_keys_stk([xa_tgx_syms(xa_trxu_defs_stk(defs, None), None)], None),
+        xa_avl_keys_stk([xa_tgx_syms(xa_std_undeco_rev(defs, None), None)], None),
         "",
         dtab,
         privmap,
@@ -367,7 +346,7 @@ def xa_trxu_group_frees(defs, dtab, acc):
     if (defs is None):
         return xa_avl_keys_stk([acc], None)
     else:
-        return xa_trxu_group_frees(tail(defs), dtab, xa_tgx_union(xa_tgx_frees(head(defs), dtab), acc))
+        return xa_trxu_group_frees(tail(defs), dtab, xa_str_list_to_avl(xa_tgx_frees(head(defs), dtab), acc))
 
 # Plans the parameterized impls of a unit: `(records templates functions)`, the transport (or refusal) records and
 # the template and function sets grown by the closures of the published ones.
@@ -386,7 +365,7 @@ def xa_trxu_plan_pimpls(pis, stab, dtab, privmap, ctx, ts, fs, acc):
             fks = xa_avl_keys_stk([tail(c)], None)
             nk = xa_tgx_first_unlinkable(fks, dtab, privmap)
             own = xa_avl_get(("io:" + head(names)), ctx)
-            return xa_trxu_plan_pimpls(tail(pis), stab, dtab, privmap, ctx, (xa_tgx_union(xa_avl_keys_stk([head(c)], None), ts) if (nk is None) else ts), (xa_tgx_union(fks, fs) if (nk is None) else fs), cons(
+            return xa_trxu_plan_pimpls(tail(pis), stab, dtab, privmap, ctx, (xa_str_list_to_avl(xa_avl_keys_stk([head(c)], None), ts) if (nk is None) else ts), (xa_str_list_to_avl(fks, fs) if (nk is None) else fs), cons(
                 ([sym("__xa_pimpl_none"), nth(0, pi), nth(1, pi), "its target types have no transportable shape"] if (xa_trxu_pimpl_shape_ok_p(nth(1, pi), nth(2, pi), nth(3, pi)) is None) else ([
                     sym("__xa_pimpl_meta"),
                     nth(0, pi),
@@ -420,7 +399,7 @@ def xa_trxu_plan_tdefs(tds, stab, dtab, privmap, ts, fs, acc):
             fks = xa_avl_keys_stk([tail(c)], None)
             nk = xa_tgx_first_unlinkable(fks, dtab, privmap)
             own = xa_tr_name_mod(nth(0, td))
-            return xa_trxu_plan_tdefs(tail(tds), stab, dtab, privmap, (xa_tgx_union(xa_avl_keys_stk([head(c)], None), ts) if (nk is None) else ts), (xa_tgx_union(fks, fs) if (nk is None) else fs), cons(
+            return xa_trxu_plan_tdefs(tail(tds), stab, dtab, privmap, (xa_str_list_to_avl(xa_avl_keys_stk([head(c)], None), ts) if (nk is None) else ts), (xa_str_list_to_avl(fks, fs) if (nk is None) else fs), cons(
                 (
                     [
                         sym("__xa_tdef_meta"),
@@ -454,7 +433,7 @@ def xa_trxu_plan_xu(forms, dtab, privmap, ctx, ts, fs):
 # or for a refusal `tdn:<trait>|<method>` -> reason, read by `xa-trxu-inherit-x`.
 def xa_trxu_seed_tdef(f, ctx):
     k = xa_tr_k2(nth(1, f), nth(2, f))
-    if al_equal(xa_trxu_head(f), "__xa_tdef_meta"):
+    if al_equal(xa_mpat_hn(f), "__xa_tdef_meta"):
         return xa_avl_put(("td:" + k), [xa_trxu_tdef_name(nth(1, f), nth(2, f)), nth(3, f)], ctx)
     else:
         return xa_avl_put(("tdn:" + k), nth(3, f), ctx)
@@ -506,7 +485,7 @@ def xa_trxu_norm_recs(recs, acc):
         return reverse(acc)
     else:
         r = head(recs)
-        h = xa_trxu_head(r)
+        h = xa_mpat_hn(r)
         return xa_trxu_norm_recs(tail(recs), (xa_trxu_norm_defs(nth(6, r), nth(7, r), nth(8, r), acc) if al_equal(h, "__xa_pimpl_meta") else (cons(
             [sym("__xa_tgen_meta"), xa_tgx_def_name(nth(4, r)), True, nth(4, r), nth(5, r), nth(6, r)],
             acc
@@ -528,7 +507,7 @@ def xa_trxu_seed_b(recs, ctx):
         return ctx
     else:
         r = head(recs)
-        h = xa_trxu_head(r)
+        h = xa_mpat_hn(r)
         return xa_trxu_seed_b(tail(recs), (xa_trxu_owners(nth(6, r), nth(5, r), xa_trxu_seed_pimpl(r, ctx)) if al_equal(h, "__xa_pimpl_meta") else (xa_avl_put(("pn:" + xa_tr_k2(nth(1, r), nth(2, r))), nth(3, r), ctx) if al_equal(h, "__xa_pimpl_none") else (xa_avl_put(("io:" + xa_tgx_def_name(nth(4, r))), nth(3, r), ctx) if (al_equal(h, "__xa_tdef_meta") and (al_len(nth(3, r)) > 0)) else ctx))))
 
 # Records the owning module of each template of a group (none for a top-level impl).
@@ -603,7 +582,7 @@ def xa_trxu_seed_pp(tlow, r, ctx):
 def xa_trxu_find_old_pimpl(tlow, chead, ifm):
     if ((chead is None) or (pairp(ifm) is None)):
         return None
-    elif (al_equal(xa_trxu_head(head(ifm)), "__xa_impl_meta") and
+    elif (al_equal(xa_mpat_hn(head(ifm)), "__xa_impl_meta") and
         al_equal(xa_list_len(head(ifm)), 5) and
         al_equal(nth(1, head(ifm)), tlow) and
         al_equal(nth(2, head(ifm)), chead)):
@@ -627,7 +606,7 @@ def xa_trxu_seed_pp_old(tlow, r, ctx):
         (vs is None) or
         (xa_trxu_sym_list_p(tail(ty)) is None) or
         (al_equal(xa_list_len(vs), xa_list_len(ivars)) is None) or
-        (xa_trmp_all_in_p(xa_trxu_ivar_names(ivars, None), vs) is None) or
+        (xa_trmp_all_in_p(xa_tr_binder_syms(ivars, None), vs) is None) or
         (al_equal(xa_trmp_patterns_comp(pats, None), nth(2, r)) is None)):
         raise RuntimeError(("Impl error: malformed parameterized impl record of trait " + tlow))
     else:
@@ -712,7 +691,7 @@ def xa_trxu_ivars_p(es, seen):
     elif (pairp(es) is None):
         return None
     elif (pairp(head(es)) and
-        al_truthy(xa_proper_list_p(head(es))) and
+        al_truthy(xa_asm_proper_list_p(head(es))) and
         al_truthy(xa_trxu_strs_p(head(es))) and
         al_truthy(xa_trxu_meth_p(head(head(es)))) and
         al_truthy(xa_trxu_tnames_p(tail(head(es)))) and
@@ -735,7 +714,11 @@ def xa_trxu_strs_p(xs):
 
 # Validates the target slot: a non-empty proper list of type expressions.
 def xa_trxu_targets_p(ts):
-    return ((xa_trmp_tgx_tyx_p([ts]) if al_truthy(xa_proper_list_p(ts)) else None) if pairp(ts) else None)
+    return (
+        (xa_trmp_tgx_tyx_p([ts]) if al_truthy(xa_asm_proper_list_p(ts)) else None)
+        if pairp(ts)
+        else None
+    )
 
 # Validates one parameterized-impl method template: a proper definition whose header names a template of this
 # impl (`__xat_bimpl_<trait>_<comp>_<m>`) over valid generic parameters, with proper parameters and a body.
@@ -753,7 +736,7 @@ def xa_trxu_bdef_p(f, pfx):
                                             (
                                                 (
                                                     (
-                                                        (xa_tgx_has_body_p(tail(tail(tail(f)))) if al_truthy(xa_proper_list_p(nth(2, f))) else None)
+                                                        (xa_tgx_has_body_p(tail(tail(tail(f)))) if al_truthy(xa_asm_proper_list_p(nth(2, f))) else None)
                                                         if al_truthy(xa_tgx_valid_tps_p(tail(nth(1, f))))
                                                         else None
                                                     )
@@ -780,7 +763,7 @@ def xa_trxu_bdef_p(f, pfx):
                                         if symbolp(head(nth(1, f)))
                                         else None
                                     )
-                                    if al_truthy(xa_proper_list_p(nth(1, f)))
+                                    if al_truthy(xa_asm_proper_list_p(nth(1, f)))
                                     else None
                                 )
                                 if pairp(nth(1, f))
@@ -798,7 +781,7 @@ def xa_trxu_bdef_p(f, pfx):
                 if (xa_list_len(f) >= 4)
                 else None
             )
-            if al_truthy(xa_proper_list_p(f))
+            if al_truthy(xa_asm_proper_list_p(f))
             else None
         )
         if pairp(f)
@@ -825,7 +808,7 @@ def xa_trxu_links_p(ls, own):
     elif (pairp(ls) is None):
         return None
     elif (pairp(head(ls)) and
-        al_truthy(xa_proper_list_p(head(ls))) and
+        al_truthy(xa_asm_proper_list_p(head(ls))) and
         al_equal(xa_list_len(head(ls)), 6) and
         al_truthy(xa_tgx_valid_name_p(nth(0, head(ls)))) and
         al_truthy(xa_tgx_valid_links_p([head(ls)], xa_tr_name_mod(nth(0, head(ls))))) and
@@ -841,7 +824,7 @@ def xa_trxu_links_p(ls, own):
 # (whose head spelling it also checks: this reader folds symbol case), and its `xal-xu-unit` ties each record to
 # the unit that publishes the trait or impl.
 def xa_trxu_valid_meta_p(m):
-    h = xa_trxu_head(m)
+    h = xa_mpat_hn(m)
     return (
         (
             ((
@@ -861,7 +844,7 @@ def xa_trxu_valid_meta_p(m):
                                                 if pairp(nth(6, m))
                                                 else None
                                             )
-                                            if al_equal(xa_trxu_targets_comp(nth(3, m), xa_trxu_ivar_names(nth(4, m), None), None), nth(2, m))
+                                            if al_equal(xa_trxu_targets_comp(nth(3, m), xa_tr_binder_syms(nth(4, m), None), None), nth(2, m))
                                             else None
                                         )
                                         if al_truthy(xa_trxu_ivars_in_p(nth(4, m), nth(3, m)))
@@ -873,7 +856,7 @@ def xa_trxu_valid_meta_p(m):
                                 if al_truthy(xa_trxu_ivars_p(nth(4, m), None))
                                 else None
                             )
-                            if al_truthy(xa_proper_list_p(nth(4, m)))
+                            if al_truthy(xa_asm_proper_list_p(nth(4, m)))
                             else None
                         )
                         if al_truthy(xa_trxu_targets_p(nth(3, m)))
@@ -924,7 +907,7 @@ def xa_trxu_valid_meta_p(m):
             if al_truthy(xa_trxu_tname_p(nth(1, m)))
             else None
         )
-        if al_truthy(xa_proper_list_p(m))
+        if al_truthy(xa_asm_proper_list_p(m))
         else None
     )
 
@@ -972,7 +955,7 @@ def xa_trxu_inh_walk(fs, forms, ifm, acc):
 def xa_trxu_find_trait_meta(tlow, ifm):
     if (pairp(ifm) is None):
         return None
-    elif (al_truthy(xa_str_in(xa_trxu_head(head(ifm)), "__xa_trait_meta", "__xa_trait_meta2")) and
+    elif (al_truthy(xa_str_in(xa_mpat_hn(head(ifm)), "__xa_trait_meta", "__xa_trait_meta2")) and
         al_equal(nth(1, head(ifm)), tlow)):
         return head(ifm)
     else:
@@ -982,7 +965,7 @@ def xa_trxu_find_trait_meta(tlow, ifm):
 def xa_trxu_tdef_methods_of(tlow, ifm, acc):
     if (pairp(ifm) is None):
         return acc
-    elif (al_equal(xa_trxu_head(head(ifm)), "__xa_tdef_meta") and al_equal(nth(1, head(ifm)), tlow)):
+    elif (al_equal(xa_mpat_hn(head(ifm)), "__xa_tdef_meta") and al_equal(nth(1, head(ifm)), tlow)):
         return xa_trxu_tdef_methods_of(tlow, tail(ifm), cons(nth(2, head(ifm)), acc))
     else:
         return xa_trxu_tdef_methods_of(tlow, tail(ifm), acc)
@@ -996,9 +979,9 @@ def xa_trxu_xinh_stubs(f, h, tlow, ifm):
     if (dms is None):
         return None
     else:
-        mp = al_equal(xa_trxu_head(tm), "__xa_trait_meta2")
+        mp = al_equal(xa_mpat_hn(tm), "__xa_trait_meta2")
         tps = (nth(3, tm) if al_truthy(mp) else [nth(3, tm)])
-        env = xa_trmp_zip_avl(xa_tr_low_list(tps, None), tail(h), None)
+        env = xa_tr_bind_ty_args(xa_tr_low_list(tps, None), tail(h), None)
         body = tail(tail(f))
         bm = xa_trmp_iface_binds(head(xa_trmp_split_assocs(body, None, None)), None)
         comp = (xa_trmp_tuple_comp(tail(h), None) if al_truthy(mp) else xa_tr_zenc(xa_tr_tyname(nth(1, h))))
@@ -1112,7 +1095,7 @@ def xa_trxu_metas_inh(metas, forms, ifm, acc):
 
 # One record of `xa-trxu-metas-inh`.
 def xa_trxu_meta_inh(m, forms, ifm):
-    h = xa_trxu_head(m)
+    h = xa_mpat_hn(m)
     conc = (
         (al_equal(h, "__xa_impl_meta") and al_equal(xa_list_len(m), 4)) or
         (al_equal(h, "__xa_impl_meta2") and al_bool((nth(4, m) is None)))
@@ -1242,7 +1225,7 @@ def xa_trxu_reach(work, rmap, seen):
         return seen
     else:
         h = xa_avl_get(head(work), rmap)
-        return xa_trxu_reach(xa_trxu_push_new((None if (h is None) else tail(h)), seen, tail(work)), rmap, xa_trxu_add_all((None if (h is None) else tail(h)), seen))
+        return xa_trxu_reach(xa_trxu_push_new((None if (h is None) else tail(h)), seen, tail(work)), rmap, xa_str_list_to_avl((None if (h is None) else tail(h)), seen))
 
 # Pushes the names of a list not yet in `seen` onto a worklist.
 def xa_trxu_push_new(xs, seen, work):
@@ -1252,13 +1235,6 @@ def xa_trxu_push_new(xs, seen, work):
         return xa_trxu_push_new(tail(xs), seen, work)
     else:
         return xa_trxu_push_new(tail(xs), seen, cons(head(xs), work))
-
-# Adds every name of a list to a set.
-def xa_trxu_add_all(xs, set_2):
-    if (xs is None):
-        return set_2
-    else:
-        return xa_trxu_add_all(tail(xs), xa_avl_put(head(xs), True, set_2))
 
 # Assigns the group identity of every recursive generated function not yet assigned.
 def xa_trxu_group_loop(gen, rmap, all, tbl):
@@ -1306,7 +1282,7 @@ def xa_trxu_group_put(mem, tbl):
 # which is quadratic in the group size; trait instances form small groups.
 def xa_trxu_order(mem):
     km = xa_trxu_order_keys(mem, mem, None)
-    return xa_trxu_order_vals(xa_avl_keys_stk([km], None), km, None)
+    return xa_trmp_env_vals(xa_avl_keys_stk([km], None), km, None)
 
 # AVL map from each member's sort key to its entry.
 def xa_trxu_order_keys(ms, all, acc):
@@ -1319,13 +1295,6 @@ def xa_trxu_order_keys(ms, all, acc):
             e,
             acc
         ))
-
-# Entries of an AVL map in key order.
-def xa_trxu_order_vals(ks, mp, acc):
-    if (ks is None):
-        return reverse(acc)
-    else:
-        return xa_trxu_order_vals(tail(ks), mp, cons(tail(xa_avl_get(head(ks), mp)), acc))
 
 # A text with every whole-token occurrence of each member's name replaced by `rep`.
 def xa_trxu_anon(s, ms, rep):
@@ -1397,13 +1366,6 @@ def xa_trxu_tnames_p(xs):
     else:
         return None
 
-# Variable names of a validated impl variable slot.
-def xa_trxu_ivar_names(es, acc):
-    if (pairp(es) is None):
-        return reverse(acc)
-    else:
-        return xa_trxu_ivar_names(tail(es), cons(head(head(es)), acc))
-
 # Tests whether every impl variable of a slot occurs in the targets.
 def xa_trxu_ivars_in_p(es, ts):
     if (pairp(es) is None):
@@ -1433,7 +1395,7 @@ def xa_trxu_targets_comp(ts, ivs, acc):
 # Tests whether a parameterized impl can be transported: its targets mangle to its own component under
 # `xa-trxu-targets-comp` (an exotic target such as a record type is refused instead).
 def xa_trxu_pimpl_shape_ok_p(comp, targets, ivars):
-    return al_equal(xa_trxu_targets_comp(targets, xa_tr_low_list(xa_trmp_cars(ivars, None), None), None), comp)
+    return al_equal(xa_trxu_targets_comp(targets, xa_tr_low_list(xa_tr_binder_syms(ivars, None), None), None), comp)
 
 # Drops the Wave-T18E records of traits a module keeps private, exactly as `xa-xif-pub-trait-metas` drops their
 # trait and impl records (the linker ties every such record to a published trait or impl record), keeping every
@@ -1514,7 +1476,7 @@ def xa_trxu_seed_sig(nm, stub0, ifm, ctx):
 # `(params ret-or-nil tpset ret)` of a stub with a declared return, the `f:` record shape; nil otherwise.
 def xa_trxu_stub_sig(stub, hdr):
     sig = (xa_split_defun_sig(tail(tail(tail(stub)))) if pairp(tail(tail(stub))) else None)
-    tpset = (xa_str_list_to_avl(xa_trxu_hdr_names(tail(hdr), None), None) if pairp(hdr) else None)
+    tpset = (xa_str_list_to_avl(xa_fev_sym_names(tail(hdr), None), None) if pairp(hdr) else None)
     ret = (nth(1, sig) if (al_truthy(sig) and al_truthy(nth(0, sig))) else None)
     if (ret is None):
         return None
@@ -1529,14 +1491,6 @@ def xa_trxu_plain_hdr_p(xs):
         return xa_trxu_plain_hdr_p(tail(xs))
     else:
         return None
-
-# Lowercase names of a plain header's type and effect parameters: a result mentioning either stays open, so it is
-# instantiated from the call's argument types or left unknown, never recorded with a free `!e`.
-def xa_trxu_hdr_names(xs, acc):
-    if (xs is None):
-        return reverse(acc)
-    else:
-        return xa_trxu_hdr_names(tail(xs), cons(string_downcase(str(head(xs))), acc))
 
 # `xa-tr-call-ty` fallback for a name no local definition, constructor or accessor answers: a sibling function's
 # recorded result (instantiated at the call's argument types when generic), else the builtin's type.

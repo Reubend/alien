@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 126 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 123 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_be_wasm_push_cmp/6, xa_be_wasm_push_br_cond/5, xa_be_wasm_emit_tree/5, xa_be_wasm_diet_stub_specs/0, xa_be_wasm_slot_fidx_map/5, xa_be_wasm_diet_stub_body/2, xa_be_wasm_divrem_norm/4, xa_be_wasm_divrem_diet/5, xa_be_wasm_emit_loadx_diet/4, xa_be_wasm_fcmp_diet/4, xa_be_wasm_emit_storex_diet/4, xa_be_wasm_w256_fn/2, xa_be_wasm_vpair_plan/7, xa_be_wasm_emit_vpair/7, xa_be_wasm_nloops/4, xa_be_wasm_emit_nloop_br/5, xa_be_wasm_emit_nloop_back/5, xa_be_wasm_gd_scan_blks/5, xa_be_wasm_gd_dst/1, xa_be_wasm_gd_tag_tail/2, xa_be_wasm_gd_err_str/1, xa_be_wasm_gd_prefix_rev/4, xa_be_wasm_gd_keep_tail/7, xa_be_wasm_gd_fresh/4, xa_be_wasm_diet_guards_mod/3, xa_be_wasm_verify_bin_opts/2, xa_be_wasm_v_max_slots/1, xa_be_wasm_v_avail_bytes/1, xa_be_wasm_verify_ir_mod/3, xa_be_wasm_adj_peers/3, xa_be_wasm_adj_set/3, xa_be_wasm_build_adj/3, xa_be_wasm_used_colors/3, xa_be_wasm_first_free_color/2, xa_be_wasm_color_loop/5, xa_be_wasm_ssync_owners/3, xa_be_wasm_ssync_kill_clob/4]).
+-export([xa_be_wasm_push_cmp/6, xa_be_wasm_push_br_cond/5, xa_be_wasm_emit_tree/5, xa_be_wasm_diet_stub_specs/0, xa_be_wasm_slot_fidx_map/5, xa_be_wasm_diet_stub_body/2, xa_be_wasm_divrem_norm/4, xa_be_wasm_divrem_diet/5, xa_be_wasm_emit_loadx_diet/4, xa_be_wasm_fcmp_diet/4, xa_be_wasm_emit_storex_diet/4, xa_be_wasm_w256_fn/2, xa_be_wasm_vpair_plan/7, xa_be_wasm_emit_vpair/7, xa_be_wasm_nloops/4, xa_be_wasm_emit_nloop_br/5, xa_be_wasm_emit_nloop_back/5, xa_be_wasm_gd_scan_blks/5, xa_be_wasm_gd_tag_tail/2, xa_be_wasm_gd_err_str/1, xa_be_wasm_gd_prefix_rev/4, xa_be_wasm_gd_keep_tail/7, xa_be_wasm_gd_fresh/4, xa_be_wasm_diet_guards_mod/3, xa_be_wasm_verify_bin_opts/2, xa_be_wasm_v_max_slots/1, xa_be_wasm_v_avail_bytes/1, xa_be_wasm_verify_ir_mod/3, xa_be_wasm_adj_peers/3, xa_be_wasm_adj_set/3, xa_be_wasm_build_adj/3, xa_be_wasm_used_colors/3, xa_be_wasm_first_free_color/2, xa_be_wasm_color_loop/5, xa_be_wasm_ssync_owners/3, xa_be_wasm_ssync_kill_clob/4]).
 
 %% Push a pure unary op expression onto the Wasm stack; returns `(list acc mc valtype)`.
 % local
@@ -12,7 +12,7 @@ xa_be_wasm_push_unary(Ins, Op, Fx, Mc, Acc) ->
         false -> al_nth(1, Args)
     end,
     D = al_car(xa_air_inst_dsts(Ins)),
-    Dt = xa_be_wasm_tyname(xa_air_v_dst_type(D)),
+    Dt = xa_be_wasm_tyname(xa_air_v_param_type(D)),
     Sty = xa_be_wasm_opty(Src, Fx),
     xa_be_wasm_str_case(
         Op,
@@ -245,7 +245,7 @@ xa_be_wasm_push_br_cond(CondOp, InvertP, Fx, Mc, Acc) ->
         false -> al_str(xa_air_inst_op(Tr))
     end,
     case ((Top =:= "l.not") andalso
-        (xa_be_wasm_tyname(xa_air_v_dst_type(al_car(xa_air_inst_dsts(Tr)))) =:= "b1")) of
+        (xa_be_wasm_tyname(xa_air_v_param_type(al_car(xa_air_inst_dsts(Tr)))) =:= "b1")) of
         true -> xa_be_wasm_push_br_cond(al_car(xa_air_inst_args(Tr)), (not al_truthy(InvertP)), Fx, Mc, Acc);
         false -> case ((Top =:= "l.eq") orelse
             (Top =:= "l.ne") orelse
@@ -272,7 +272,7 @@ xa_be_wasm_emit_tree(Ins, Want, Fx, Mc, Acc) ->
     Args = xa_air_inst_args(Ins),
     D = al_car(xa_air_inst_dsts(Ins)),
     Dn = xa_air_v_dst_name(D),
-    Dt = xa_be_wasm_tyname(xa_air_v_dst_type(D)),
+    Dt = xa_be_wasm_tyname(xa_air_v_param_type(D)),
     Res = xa_be_wasm_str_case(
         Op,
         ("l.add")(xa_be_wasm_push_alu(Ins, 124, 106, Fx, Mc, Acc)),
@@ -914,7 +914,7 @@ xa_be_wasm_divrem_norm(Unsigned, Dt, Zm, Acc) ->
 xa_be_wasm_divrem_diet(Ins, Kind, Fx, Mc, Acc) ->
     Args = xa_air_inst_args(Ins),
     D = al_car(xa_air_inst_dsts(Ins)),
-    Dt = xa_be_wasm_tyname(xa_air_v_dst_type(D)),
+    Dt = xa_be_wasm_tyname(xa_air_v_param_type(D)),
     Zm = xa_be_wasm_zmask(Dt),
     Unsigned = ((Kind =:= "udiv") orelse (Kind =:= "urem")),
     Bop = al_nth(1, Args),
@@ -983,7 +983,7 @@ xa_be_wasm_emit_loadx_diet(Ins, Fx, Mc, Acc) ->
     Dsk = xa_be_wasm_slot_of(Dn, Fx),
     A0 = xa_be_wasm_slot_pre(Dsk, Fx, Acc),
     Mty = case (Ty =:= nil orelse Ty =:= []) of
-        true -> xa_be_wasm_tyname(xa_air_v_dst_type(D));
+        true -> xa_be_wasm_tyname(xa_air_v_param_type(D));
         false -> Ty
     end,
     Scale = al_nth(2, Rest),
@@ -1255,7 +1255,7 @@ xa_be_wasm_w256_inst_ok_p(Ins, Valtbl, Mc) ->
     end,
     Dty = case (D0 =:= nil orelse D0 =:= []) of
         true -> nil;
-        false -> xa_air_v_dst_type(D0)
+        false -> xa_air_v_param_type(D0)
     end,
     HasW = case xa_be_a64_v_wide_ty_p(Dty) of
         AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
@@ -1347,7 +1347,7 @@ xa_be_wasm_vpair_blk_add16(Insts, I, N, Lvt, M) ->
             M1 = case ((Op =:= "l.add") andalso
                 (is_list(Ds) andalso Ds =/= []) andalso
                 al_null(al_cdr(Ds)) andalso
-                (xa_be_wasm_tyname(xa_air_v_dst_type(al_car(Ds))) =:= "i64") andalso
+                (xa_be_wasm_tyname(xa_air_v_param_type(al_car(Ds))) =:= "i64") andalso
                 (is_list(Args) andalso Args =/= []) andalso
                 al_pairp(al_cdr(Args))) of
                 true ->
@@ -1398,9 +1398,9 @@ xa_be_wasm_vpair_match_p(Ins0, Ins1, Add16, Valtbl) ->
             true ->
                 case al_truthy(xa_be_wasm_vpair_off16_p(al_nth(2, A0), al_nth(2, A1), Add16)) of
                     true ->
-                        case al_truthy(xa_be_wasm_v128_ty_p(xa_air_v_dst_type(D0))) of
+                        case al_truthy(xa_be_wasm_v128_ty_p(xa_air_v_param_type(D0))) of
                             true ->
-                                case al_truthy(xa_be_wasm_v128_ty_p(xa_air_v_dst_type(D1))) of
+                                case al_truthy(xa_be_wasm_v128_ty_p(xa_air_v_param_type(D1))) of
                                     true ->
                                         (not (xa_air_v_dst_name(D0) =:= xa_air_v_dst_name(D1)));
                                     false -> nil
@@ -1764,14 +1764,6 @@ xa_be_wasm_gd_scan_blks(Blks, Bi, Nb, Bmap, Uc) ->
             xa_be_wasm_gd_scan_blks(Blks, al_wrap((Bi + 1)), Nb, al_put(Bmap, xa_air_blk_name(B), B), Uc2)
     end.
 
-%% Return single destination var name of instruction `ins`, or nil.
-xa_be_wasm_gd_dst(Ins) ->
-    Ds = xa_air_inst_dsts(Ins),
-    case ((is_list(Ds) andalso Ds =/= []) andalso al_null(al_cdr(Ds))) of
-        true -> xa_air_v_dst_name(al_car(Ds));
-        false -> nil
-    end.
-
 %% True when `dm[dlbl]` is the canonical `"Runtime type error\n"` string.
 % local
 xa_be_wasm_gd_is_rtype_err_p(Dlbl, Dm) ->
@@ -1791,9 +1783,9 @@ xa_be_wasm_gd_tag_tail(Insts, Ni) ->
             I0 = xa_air_v_inst_at(Insts, al_wrap((Ni - 3))),
             I1 = xa_air_v_inst_at(Insts, al_wrap((Ni - 2))),
             I2 = xa_air_v_inst_at(Insts, al_wrap((Ni - 1))),
-            Bv = xa_be_wasm_gd_dst(I0),
-            Av = xa_be_wasm_gd_dst(I1),
-            Cv = xa_be_wasm_gd_dst(I2),
+            Bv = xa_air_sroa_dst1(I0),
+            Av = xa_air_sroa_dst1(I1),
+            Cv = xa_air_sroa_dst1(I2),
             A0 = xa_air_inst_args(I0),
             A1 = xa_air_inst_args(I1),
             A2 = xa_air_inst_args(I2),
@@ -1833,7 +1825,7 @@ xa_be_wasm_gd_err_str(Eb) ->
                 (al_str(xa_air_term_op(Tm)) =:= "trap")) of
                 true ->
                     I0 = xa_air_v_inst_at(Is, 0),
-                    Dn = xa_be_wasm_gd_dst(I0),
+                    Dn = xa_air_sroa_dst1(I0),
                     A0 = xa_air_inst_args(I0),
                     Ta = xa_air_term_args(Tm),
                     case (al_truthy(Dn) andalso
@@ -1897,9 +1889,9 @@ xa_be_wasm_gd_match_sub104(BSub, V, Err, Bmap, Uc) ->
             I0 = xa_air_v_inst_at(Is, 0),
             I1 = xa_air_v_inst_at(Is, 1),
             I2 = xa_air_v_inst_at(Is, 2),
-            Hv = xa_be_wasm_gd_dst(I0),
-            Sv = xa_be_wasm_gd_dst(I1),
-            C1 = xa_be_wasm_gd_dst(I2),
+            Hv = xa_air_sroa_dst1(I0),
+            Sv = xa_air_sroa_dst1(I1),
+            C1 = xa_air_sroa_dst1(I2),
             A0 = xa_air_inst_args(I0),
             A1 = xa_air_inst_args(I1),
             A2 = xa_air_inst_args(I2),
@@ -1955,7 +1947,7 @@ xa_be_wasm_gd_match_sub104(BSub, V, Err, Bmap, Uc) ->
                                 (not al_null(xa_air_blk_term(B120)))) of
                                 true ->
                                     J0 = xa_air_v_inst_at(xa_air_blk_insts(B120), 0),
-                                    C2 = xa_be_wasm_gd_dst(J0),
+                                    C2 = xa_air_sroa_dst1(J0),
                                     Ja = xa_air_inst_args(J0),
                                     Jtm = xa_air_blk_term(B120),
                                     Jop = al_str(xa_air_term_op(Jtm)),
@@ -2010,7 +2002,7 @@ xa_be_wasm_gd_match_sub104(BSub, V, Err, Bmap, Uc) ->
                                                     (al_str(xa_air_term_op(xa_air_blk_term(B152))) =:= "br")) of
                                                     true ->
                                                         K0 = xa_air_v_inst_at(xa_air_blk_insts(B152), 0),
-                                                        C3 = xa_be_wasm_gd_dst(K0),
+                                                        C3 = xa_air_sroa_dst1(K0),
                                                         Ka = xa_air_inst_args(K0),
                                                         Kta = xa_air_term_args(xa_air_blk_term(B152)),
                                                         case (al_truthy(C3) andalso
@@ -2062,7 +2054,7 @@ xa_be_wasm_gd_match_struct(BLen, V, Err, Bmap, Uc) ->
             Tm = xa_air_blk_term(BLen),
             I0 = xa_air_v_inst_at(Is, 0),
             A0 = xa_air_inst_args(I0),
-            Lv = xa_be_wasm_gd_dst(I0),
+            Lv = xa_air_sroa_dst1(I0),
             Ta = case ((not (Tm =:= nil orelse Tm =:= [])) andalso (al_str(xa_air_term_op(Tm)) =:= "br")) of
                 true -> xa_air_term_args(Tm);
                 false -> nil
@@ -2086,8 +2078,8 @@ xa_be_wasm_gd_match_struct(BLen, V, Err, Bmap, Uc) ->
                         true ->
                             I1 = xa_air_v_inst_at(Is, 1),
                             I2 = xa_air_v_inst_at(Is, 2),
-                            Lfx = xa_be_wasm_gd_dst(I1),
-                            Cl = xa_be_wasm_gd_dst(I2),
+                            Lfx = xa_air_sroa_dst1(I1),
+                            Cl = xa_air_sroa_dst1(I2),
                             A1 = xa_air_inst_args(I1),
                             A2 = xa_air_inst_args(I2),
                             case (al_truthy(Lfx) andalso
@@ -2116,7 +2108,7 @@ xa_be_wasm_gd_match_struct(BLen, V, Err, Bmap, Uc) ->
                             end;
                         false ->
                             I1_1 = xa_air_v_inst_at(Is, 1),
-                            Cl_1 = xa_be_wasm_gd_dst(I1_1),
+                            Cl_1 = xa_air_sroa_dst1(I1_1),
                             A1_1 = xa_air_inst_args(I1_1),
                             Rl = case (xa_list_len(A1_1) =:= 2) of
                                 true -> xa_air_v_op_arg1(al_nth(1, A1_1));
@@ -2156,11 +2148,11 @@ xa_be_wasm_gd_match_struct(BLen, V, Err, Bmap, Uc) ->
                             T2 = xa_air_v_inst_at(Tis, 2),
                             T3 = xa_air_v_inst_at(Tis, 3),
                             T4 = xa_air_v_inst_at(Tis, 4),
-                            Tv = xa_be_wasm_gd_dst(T0),
-                            Sv = xa_be_wasm_gd_dst(T1),
-                            Tb = xa_be_wasm_gd_dst(T2),
-                            Sb = xa_be_wasm_gd_dst(T3),
-                            Ct = xa_be_wasm_gd_dst(T4),
+                            Tv = xa_air_sroa_dst1(T0),
+                            Sv = xa_air_sroa_dst1(T1),
+                            Tb = xa_air_sroa_dst1(T2),
+                            Sb = xa_air_sroa_dst1(T3),
+                            Ct = xa_air_sroa_dst1(T4),
                             case (al_truthy(Tv) andalso
                                 al_truthy(Sv) andalso
                                 al_truthy(Tb) andalso
@@ -2218,7 +2210,7 @@ xa_be_wasm_gd_match_adt(BLen, V, Err, Bmap, Uc) ->
             Tm = xa_air_blk_term(BLen),
             I0 = xa_air_v_inst_at(Is, 0),
             A0 = xa_air_inst_args(I0),
-            Lv = xa_be_wasm_gd_dst(I0),
+            Lv = xa_air_sroa_dst1(I0),
             Ta = case ((not (Tm =:= nil orelse Tm =:= [])) andalso (al_str(xa_air_term_op(Tm)) =:= "br")) of
                 true -> xa_air_term_args(Tm);
                 false -> nil
@@ -2248,8 +2240,8 @@ xa_be_wasm_gd_match_adt(BLen, V, Err, Bmap, Uc) ->
                 false -> case (Ni =:= 3) of
                     true -> I1 = xa_air_v_inst_at(Is, 1),
                     I2 = xa_air_v_inst_at(Is, 2),
-                    Lfx = xa_be_wasm_gd_dst(I1),
-                    Cl = xa_be_wasm_gd_dst(I2),
+                    Lfx = xa_air_sroa_dst1(I1),
+                    Cl = xa_air_sroa_dst1(I2),
                     A1 = xa_air_inst_args(I1),
                     A2 = xa_air_inst_args(I2),
                     case (al_truthy(Lfx) andalso
@@ -2287,7 +2279,7 @@ end);
                         false -> nil
                     end;
                     false -> I1_1 = xa_air_v_inst_at(Is, 1),
-                    Cl_1 = xa_be_wasm_gd_dst(I1_1),
+                    Cl_1 = xa_air_sroa_dst1(I1_1),
                     A1_1 = xa_air_inst_args(I1_1),
                     case (al_truthy(Cl_1) andalso
                         (LvU >= 1) andalso
@@ -2325,10 +2317,10 @@ end);
                             T1 = xa_air_v_inst_at(Tis, 1),
                             T2 = xa_air_v_inst_at(Tis, 2),
                             T3 = xa_air_v_inst_at(Tis, 3),
-                            Tv = xa_be_wasm_gd_dst(T0),
-                            Tb = xa_be_wasm_gd_dst(T1),
-                            TaV = xa_be_wasm_gd_dst(T2),
-                            Ct0 = xa_be_wasm_gd_dst(T3),
+                            Tv = xa_air_sroa_dst1(T0),
+                            Tb = xa_air_sroa_dst1(T1),
+                            TaV = xa_air_sroa_dst1(T2),
+                            Ct0 = xa_air_sroa_dst1(T3),
                             CseCt = case al_truthy(Ct0) of true -> (maps:get(Ct0, Uc, nil) =:= 4); false -> nil end,
                             Lb1Ct = case al_truthy(Ct0) of true -> (maps:get(Ct0, Uc, nil) =:= 1); false -> nil end,
                             Blo = case (al_truthy(Tv) andalso
@@ -2369,7 +2361,7 @@ end);
                                 (al_str(xa_air_term_op(xa_air_blk_term(Blo))) =:= "br")) of
                                 true ->
                                     Lo0 = xa_air_v_inst_at(xa_air_blk_insts(Blo), 0),
-                                    Clo = xa_be_wasm_gd_dst(Lo0),
+                                    Clo = xa_air_sroa_dst1(Lo0),
                                     Lota = xa_air_term_args(xa_air_blk_term(Blo)),
                                     LoW = xa_air_v_op_arg1(al_nth(1, xa_air_inst_args(Lo0))),
                                     LoFa = case (xa_list_len(Lota) =:= 3) of
@@ -2406,7 +2398,7 @@ end);
                                         (al_str(xa_air_term_op(xa_air_blk_term(Bhi))) =:= "br")) of
                                         true ->
                                             Hi0 = xa_air_v_inst_at(xa_air_blk_insts(Bhi), 0),
-                                            Chi = xa_be_wasm_gd_dst(Hi0),
+                                            Chi = xa_air_sroa_dst1(Hi0),
                                             Hita = xa_air_term_args(xa_air_blk_term(Bhi)),
                                             HiW = xa_air_v_op_arg1(al_nth(1, xa_air_inst_args(Hi0))),
                                             HiFa = case (xa_list_len(Hita) =:= 3) of
@@ -2586,7 +2578,7 @@ xa_be_wasm_gd_alloc_insts(Insts, I, N, Uc, Acc) ->
             I0 = xa_air_v_inst_at(Insts, I),
             Op0 = al_str(xa_air_inst_op(I0)),
             P = case (Op0 =:= "l.alloc") of
-                true -> xa_be_wasm_gd_dst(I0);
+                true -> xa_air_sroa_dst1(I0);
                 false -> nil
             end,
             A0 = case (P =:= nil orelse P =:= []) of
@@ -3082,7 +3074,7 @@ xa_be_wasm_gd_match_chk_sub(BSub, V, Err, Uc) ->
             end,
             Rfd = case (Rf =:= nil orelse Rf =:= []) of
                 true -> V;
-                false -> xa_be_wasm_gd_dst(Rf)
+                false -> xa_air_sroa_dst1(Rf)
             end,
             RfOk = case (Rf =:= nil orelse Rf =:= []) of
                 AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
@@ -3100,9 +3092,9 @@ xa_be_wasm_gd_match_chk_sub(BSub, V, Err, Uc) ->
             I0 = xa_air_v_inst_at(Is, O),
             I1 = xa_air_v_inst_at(Is, al_wrap((O + 1))),
             I2 = xa_air_v_inst_at(Is, al_wrap((O + 2))),
-            Hv = xa_be_wasm_gd_dst(I0),
-            Sv = xa_be_wasm_gd_dst(I1),
-            C1 = xa_be_wasm_gd_dst(I2),
+            Hv = xa_air_sroa_dst1(I0),
+            Sv = xa_air_sroa_dst1(I1),
+            C1 = xa_air_sroa_dst1(I2),
             A0 = xa_air_inst_args(I0),
             A1 = xa_air_inst_args(I1),
             A2 = xa_air_inst_args(I2),
@@ -3180,7 +3172,7 @@ xa_be_wasm_gd_collect_hconsts(Insts, I, End, Cm) ->
         true -> Cm;
         false ->
             Ins = xa_air_v_inst_at(Insts, I),
-            Dn = xa_be_wasm_gd_dst(Ins),
+            Dn = xa_air_sroa_dst1(Ins),
             A = xa_air_inst_args(Ins),
             K = case (al_truthy(Dn) andalso
                 (al_str(xa_air_inst_op(Ins)) =:= "h.const") andalso
@@ -3243,7 +3235,7 @@ xa_be_wasm_gd_const_ret_key(B) ->
                 false -> xa_air_inst_args(Last)
             end,
             Rnm = case ((not (Last =:= nil orelse Last =:= [])) andalso
-                (xa_be_wasm_gd_dst(Last) =:= Rv) andalso
+                (xa_air_sroa_dst1(Last) =:= Rv) andalso
                 (al_str(xa_air_inst_op(Last)) =:= "call.rt") andalso
                 (is_list(La) andalso La =/= []) andalso
                 (xa_air_v_op_tag(al_car(La)) =:= 'imm-sym')) of
@@ -3416,9 +3408,9 @@ xa_be_wasm_gd_match_map_raw(Insts, Ni, Tm, Bmap, Uc, Blks, Nb) ->
             I0 = xa_air_v_inst_at(Insts, al_wrap((Ni - 3))),
             I1 = xa_air_v_inst_at(Insts, al_wrap((Ni - 2))),
             I2 = xa_air_v_inst_at(Insts, al_wrap((Ni - 1))),
-            R0 = xa_be_wasm_gd_dst(I0),
-            R1 = xa_be_wasm_gd_dst(I1),
-            R2 = xa_be_wasm_gd_dst(I2),
+            R0 = xa_air_sroa_dst1(I0),
+            R1 = xa_air_sroa_dst1(I1),
+            R2 = xa_air_sroa_dst1(I2),
             A0 = xa_air_inst_args(I0),
             A1 = xa_air_inst_args(I1),
             A2 = xa_air_inst_args(I2),
@@ -3478,7 +3470,7 @@ xa_be_wasm_gd_match_map_raw(Insts, Ni, Tm, Bmap, Uc, Blks, Nb) ->
                                 true -> xa_air_v_callee_name(xa_air_inst_args(Sc));
                                 false -> nil
                             end,
-                            Sdst = xa_be_wasm_gd_dst(Sc),
+                            Sdst = xa_air_sroa_dst1(Sc),
                             Eni = xa_air_v_ninsts(xa_air_blk_insts(Eb)),
                             ENilP = case ((Eni =:= 0) andalso
                                 (xa_list_len(Eops) =:= 1) andalso
@@ -3487,7 +3479,7 @@ xa_be_wasm_gd_match_map_raw(Insts, Ni, Tm, Bmap, Uc, Blks, Nb) ->
                                 false -> case ((Eni =:= 1) andalso (xa_list_len(Eops) =:= 1) andalso (xa_air_v_op_tag(al_car(Eops)) =:= var)) of
                                     true -> Ei0 = xa_air_v_inst_at(xa_air_blk_insts(Eb), 0),
                                     ((al_str(xa_air_inst_op(Ei0)) =:= "h.const") andalso
-                                        (xa_be_wasm_gd_dst(Ei0) =:= xa_air_v_op_arg1(al_car(Eops))) andalso
+                                        (xa_air_sroa_dst1(Ei0) =:= xa_air_v_op_arg1(al_car(Eops))) andalso
                                         (xa_air_v_op_tag(al_car(xa_air_inst_args(Ei0))) =:= 'imm-nil'));
                                     false -> nil
                                 end
@@ -3536,10 +3528,10 @@ xa_be_wasm_gd_sget_blks(Fn, Blks) ->
                     I0 = xa_air_v_inst_at(Insts, 0),
                     I1 = xa_air_v_inst_at(Insts, 1),
                     I2 = xa_air_v_inst_at(Insts, 2),
-                    Svar = xa_be_wasm_gd_dst(I0),
+                    Svar = xa_air_sroa_dst1(I0),
                     A1 = xa_air_inst_args(I1),
                     A2 = xa_air_inst_args(I2),
-                    Fv = xa_be_wasm_gd_dst(I2),
+                    Fv = xa_air_sroa_dst1(I2),
                     Ok0 = case al_truthy(Svar) of
                         true ->
                             case al_truthy(Fv) of
@@ -3734,15 +3726,6 @@ xa_be_wasm_v_sec_rank(Id) ->
                 end
             end
         end
-    end.
-
-%% Read integer counter `k` from binary-verifier state map `st` (defaulting to 0).
-% local
-xa_be_wasm_v_sget(St, K) ->
-    V = maps:get(K, St, nil),
-    case (V =:= nil orelse V =:= []) of
-        true -> 0;
-        false -> V
     end.
 
 %% True when Wasm options map `wo` enables flag `k`.
@@ -4008,14 +3991,6 @@ xa_be_wasm_v_skip_name(Bv, Pos, End) ->
             end
     end.
 
-%% Collect bytes `bv[pos..end)` into a forward byte list for injective export-name deduplication.
-% local
-xa_be_wasm_v_slice_bs(Bv, Pos, End, Acc) ->
-    case (Pos >= End) of
-        true -> lists:reverse(Acc);
-        false -> xa_be_wasm_v_slice_bs(Bv, al_wrap((Pos + 1)), End, al_cons(al_at(Bv, Pos), Acc))
-    end.
-
 %% Verify a Custom section (`id == 0`) name framing and `--wasm-strip` `"name"` omission.
 % local
 xa_be_wasm_v_custom(Bv, P0, P1, Wo) ->
@@ -4061,7 +4036,7 @@ xa_be_wasm_v_imports(Bv, Pos, End, Rem, St, Wo) ->
                             true -> "truncated import descriptor";
                             false -> Kind = al_at(Bv, P2),
                             P3 = al_wrap((P2 + 1)),
-                            Ntypes = xa_be_wasm_v_sget(St, "ntypes"),
+                            Ntypes = xa_air_ipa_get_cnt(St, "ntypes"),
                             case (Kind =:= 0) of
                                 true -> Tr = xa_be_wasm_v_uleb(Bv, P3, End, 0, 0),
                                 case is_list(Tr) of
@@ -4073,7 +4048,7 @@ xa_be_wasm_v_imports(Bv, Pos, End, Rem, St, Wo) ->
                                             al_cdr(Tr),
                                             End,
                                             al_wrap((Rem - 1)),
-                                            al_put(St, "nimp-fn", al_wrap((xa_be_wasm_v_sget(St, "nimp-fn") + 1))),
+                                            al_put(St, "nimp-fn", al_wrap((xa_air_ipa_get_cnt(St, "nimp-fn") + 1))),
                                             Wo
                                         )
                                     end
@@ -4092,14 +4067,14 @@ xa_be_wasm_v_imports(Bv, Pos, End, Rem, St, Wo) ->
                                                         al_cdr(Lr),
                                                         End,
                                                         al_wrap((Rem - 1)),
-                                                        al_put(St, "nimp-tab", al_wrap((xa_be_wasm_v_sget(St, "nimp-tab") + 1))),
+                                                        al_put(St, "nimp-tab", al_wrap((xa_air_ipa_get_cnt(St, "nimp-tab") + 1))),
                                                         Wo
                                                     )
                                             end
                                         end
                                     end;
                                     false -> case (Kind =:= 2) of
-                                        true -> case (xa_be_wasm_v_sget(St, "nmem") > 0) of
+                                        true -> case (xa_air_ipa_get_cnt(St, "nmem") > 0) of
                                             true -> "multiple linear memories declared/imported";
                                             false ->
                                                 Lr_1 = xa_be_wasm_v_limits(Bv, P3, End, true, 65536),
@@ -4128,7 +4103,7 @@ xa_be_wasm_v_imports(Bv, Pos, End, Rem, St, Wo) ->
                                                             al_wrap((P3 + 2)),
                                                             End,
                                                             al_wrap((Rem - 1)),
-                                                            al_put(St, "nimp-glob", al_wrap((xa_be_wasm_v_sget(St, "nimp-glob") + 1))),
+                                                            al_put(St, "nimp-glob", al_wrap((xa_air_ipa_get_cnt(St, "nimp-glob") + 1))),
                                                             Wo
                                                         )
                                                     end
@@ -4151,7 +4126,7 @@ xa_be_wasm_v_imports(Bv, Pos, End, Rem, St, Wo) ->
                                                                         al_cdr(Tr_1),
                                                                         End,
                                                                         al_wrap((Rem - 1)),
-                                                                        al_put(St, "ntag", al_wrap((xa_be_wasm_v_sget(St, "ntag") + 1))),
+                                                                        al_put(St, "ntag", al_wrap((xa_air_ipa_get_cnt(St, "ntag") + 1))),
                                                                         Wo
                                                                     )
                                                                 end
@@ -4254,7 +4229,7 @@ xa_be_wasm_v_const_expr(Bv, Pos, End, St, Wo) ->
                                     true -> R_1 = xa_be_wasm_v_uleb(Bv, P1, End, 0, 0),
                                     case is_list(R_1) of
                                         true -> R_1;
-                                        false -> case (al_car(R_1) >= xa_be_wasm_v_sget(St, "nimp-glob")) of
+                                        false -> case (al_car(R_1) >= xa_air_ipa_get_cnt(St, "nimp-glob")) of
                                             true -> "const expr global.get out of imported-global bounds";
                                             false -> xa_be_wasm_v_const_expr(Bv, al_cdr(R_1), End, St, Wo)
                                         end
@@ -4266,7 +4241,7 @@ xa_be_wasm_v_const_expr(Bv, Pos, End, St, Wo) ->
                                         end;
                                         false -> case (Op =:= 210) of
                                             true -> R_2 = xa_be_wasm_v_uleb(Bv, P1, End, 0, 0),
-                                            Nf = al_wrap((xa_be_wasm_v_sget(St, "nimp-fn") + xa_be_wasm_v_sget(St, "nfunc"))),
+                                            Nf = al_wrap((xa_air_ipa_get_cnt(St, "nimp-fn") + xa_air_ipa_get_cnt(St, "nfunc"))),
                                             case is_list(R_2) of
                                                 true -> R_2;
                                                 false -> case (al_car(R_2) >= Nf) of
@@ -4339,7 +4314,7 @@ xa_be_wasm_v_exports(Bv, Pos, End, Rem, St, Seen) ->
                         true -> "Export name overruns section";
                         false -> case (Ne >= End) of
                             true -> "truncated Export descriptor";
-                            false -> Nk = format_sexp(xa_be_wasm_v_slice_bs(Bv, Ns, Ne, nil)),
+                            false -> Nk = format_sexp(xa_air_w13b_vec_to_list(Bv, Ns, Ne, nil)),
                             Kind = al_at(Bv, Ne),
                             Ir = xa_be_wasm_v_uleb(Bv, al_wrap((Ne + 1)), End, 0, 0),
                             case (not al_null(maps:get(Nk, Seen, nil))) of
@@ -4348,15 +4323,15 @@ xa_be_wasm_v_exports(Bv, Pos, End, Rem, St, Seen) ->
                                     true -> ("Export index: " ++ Ir);
                                     false -> Idx = al_car(Ir),
                                     Lim = case (Kind =:= 0) of
-                                        true -> al_wrap((xa_be_wasm_v_sget(St, "nimp-fn") + xa_be_wasm_v_sget(St, "nfunc")));
+                                        true -> al_wrap((xa_air_ipa_get_cnt(St, "nimp-fn") + xa_air_ipa_get_cnt(St, "nfunc")));
                                         false -> case (Kind =:= 1) of
-                                            true -> al_wrap((xa_be_wasm_v_sget(St, "nimp-tab") + xa_be_wasm_v_sget(St, "ntab")));
+                                            true -> al_wrap((xa_air_ipa_get_cnt(St, "nimp-tab") + xa_air_ipa_get_cnt(St, "ntab")));
                                             false -> case (Kind =:= 2) of
-                                                true -> xa_be_wasm_v_sget(St, "nmem");
+                                                true -> xa_air_ipa_get_cnt(St, "nmem");
                                                 false -> case (Kind =:= 3) of
-                                                    true -> al_wrap((xa_be_wasm_v_sget(St, "nimp-glob") + xa_be_wasm_v_sget(St, "nglob")));
+                                                    true -> al_wrap((xa_air_ipa_get_cnt(St, "nimp-glob") + xa_air_ipa_get_cnt(St, "nglob")));
                                                     false -> case (Kind =:= 4) of
-                                                        true -> xa_be_wasm_v_sget(St, "ntag");
+                                                        true -> xa_air_ipa_get_cnt(St, "ntag");
                                                         false -> -1
                                                     end
                                                 end
@@ -4401,7 +4376,7 @@ xa_be_wasm_v_elems(Bv, Pos, End, Rem, St) ->
             true -> nil;
             false -> "trailing bytes in Element section"
         end;
-        false -> case (al_wrap((xa_be_wasm_v_sget(St, "nimp-tab") + xa_be_wasm_v_sget(St, "ntab"))) =< 0) of
+        false -> case (al_wrap((xa_air_ipa_get_cnt(St, "nimp-tab") + xa_air_ipa_get_cnt(St, "ntab"))) =< 0) of
             true -> "Element segment present without table";
             false -> Fr = xa_be_wasm_v_uleb(Bv, Pos, End, 0, 0),
             case is_list(Fr) of
@@ -4424,7 +4399,7 @@ xa_be_wasm_v_elems(Bv, Pos, End, Rem, St) ->
                                             al_cdr(Nr),
                                             End,
                                             al_car(Nr),
-                                            al_wrap((xa_be_wasm_v_sget(St, "nimp-fn") + xa_be_wasm_v_sget(St, "nfunc")))
+                                            al_wrap((xa_air_ipa_get_cnt(St, "nimp-fn") + xa_air_ipa_get_cnt(St, "nfunc")))
                                         ),
                                         case is_list(P2) of
                                             true -> P2;
@@ -4504,7 +4479,7 @@ xa_be_wasm_v_inst_simd(Bv, Pos, End, St, Wo) ->
                 false ->
                     Sub = al_car(Sr),
                     P = al_cdr(Sr),
-                    Nmem = xa_be_wasm_v_sget(St, "nmem"),
+                    Nmem = xa_air_ipa_get_cnt(St, "nmem"),
                     case ((Sub =< 11) orelse (Sub =:= 92) orelse (Sub =:= 93)) of
                         true -> case (Nmem =< 0) of
                             true -> "SIMD memory op without linear memory";
@@ -4577,7 +4552,7 @@ xa_be_wasm_v_inst_fc(Bv, Pos, End, St) ->
         false ->
             Sub = al_car(Sr),
             P = al_cdr(Sr),
-            Nmem = xa_be_wasm_v_sget(St, "nmem"),
+            Nmem = xa_air_ipa_get_cnt(St, "nmem"),
             case (Sub =< 7) of
                 true -> P;
                 false -> case (Sub =:= 8) of
@@ -4639,7 +4614,7 @@ xa_be_wasm_v_blocktype(Bv, Pos, End, St, Wo) ->
                     false -> Sr = xa_be_wasm_v_sleb32(Bv, Pos, End, 0, 0),
                     case is_list(Sr) of
                         true -> ("blocktype: " ++ Sr);
-                        false -> case ((al_car(Sr) < 0) orelse (al_car(Sr) >= xa_be_wasm_v_sget(St, "ntypes"))) of
+                        false -> case ((al_car(Sr) < 0) orelse (al_car(Sr) >= xa_air_ipa_get_cnt(St, "ntypes"))) of
                             true -> "blocktype type index out of bounds";
                             false -> al_cdr(Sr)
                         end
@@ -4651,11 +4626,11 @@ xa_be_wasm_v_blocktype(Bv, Pos, End, St, Wo) ->
 %% Decode and verify one non-structural Wasm instruction at `bv[pos..end)` with opcode `op`; returns next offset or error string.
 % local
 xa_be_wasm_v_inst_step(Op, Bv, P1, End, Depth, St, Wo) ->
-    Nf = al_wrap((xa_be_wasm_v_sget(St, "nimp-fn") + xa_be_wasm_v_sget(St, "nfunc"))),
-    Ntab = al_wrap((xa_be_wasm_v_sget(St, "nimp-tab") + xa_be_wasm_v_sget(St, "ntab"))),
-    Nglob = al_wrap((xa_be_wasm_v_sget(St, "nimp-glob") + xa_be_wasm_v_sget(St, "nglob"))),
-    Ntypes = xa_be_wasm_v_sget(St, "ntypes"),
-    Ntag = xa_be_wasm_v_sget(St, "ntag"),
+    Nf = al_wrap((xa_air_ipa_get_cnt(St, "nimp-fn") + xa_air_ipa_get_cnt(St, "nfunc"))),
+    Ntab = al_wrap((xa_air_ipa_get_cnt(St, "nimp-tab") + xa_air_ipa_get_cnt(St, "ntab"))),
+    Nglob = al_wrap((xa_air_ipa_get_cnt(St, "nimp-glob") + xa_air_ipa_get_cnt(St, "nglob"))),
+    Ntypes = xa_air_ipa_get_cnt(St, "ntypes"),
+    Ntag = xa_air_ipa_get_cnt(St, "ntag"),
     case ((Op =< 1) orelse
         (Op =:= 15) orelse
         (Op =:= 26) orelse
@@ -4759,7 +4734,7 @@ xa_be_wasm_v_inst_step(Op, Bv, P1, End, Depth, St, Wo) ->
                                                 end
                                             end;
                                             false -> case ((Op >= 40) andalso (Op =< 62)) of
-                                                true -> case (xa_be_wasm_v_sget(St, "nmem") =< 0) of
+                                                true -> case (xa_air_ipa_get_cnt(St, "nmem") =< 0) of
                                                     true -> "memory load/store without linear memory";
                                                     false ->
                                                         R1_1 = xa_be_wasm_v_uleb(Bv, P1, End, 0, 0),
@@ -4774,7 +4749,7 @@ xa_be_wasm_v_inst_step(Op, Bv, P1, End, Depth, St, Wo) ->
                                                         end
                                                 end;
                                                 false -> case ((Op =:= 63) orelse (Op =:= 64)) of
-                                                    true -> case (xa_be_wasm_v_sget(St, "nmem") =< 0) of
+                                                    true -> case (xa_air_ipa_get_cnt(St, "nmem") =< 0) of
                                                         true -> "memory.size/grow without linear memory";
                                                         false -> case ((P1 >= End) orelse (not (al_at(Bv, P1) =:= 0))) of
                                                             true -> "invalid memory.size/grow index";
@@ -4864,7 +4839,7 @@ xa_be_wasm_v_code_insts(Bv, Pos, End, Depth, St, Wo) ->
                                 false -> R = xa_be_wasm_v_uleb(Bv, P1, End, 0, 0),
                                 case is_list(R) of
                                     true -> R;
-                                    false -> case (al_car(R) >= xa_be_wasm_v_sget(St, "ntag")) of
+                                    false -> case (al_car(R) >= xa_air_ipa_get_cnt(St, "ntag")) of
                                         true -> "catch tag index out of bounds";
                                         false -> xa_be_wasm_v_code_insts(Bv, al_cdr(R), End, Depth, St, Wo)
                                     end
@@ -4956,7 +4931,7 @@ xa_be_wasm_v_code_bodies(Bv, Pos, End, Rem, Idx, St, Wo) ->
 xa_be_wasm_v_memory(Bv, Pos, End, St, Wo) ->
     case al_truthy(xa_be_wasm_v_wo(Wo, "import-memory")) of
         true -> "Memory section emitted under --wasm-import-memory";
-        false -> case (xa_be_wasm_v_sget(St, "nmem") > 0) of
+        false -> case (xa_air_ipa_get_cnt(St, "nmem") > 0) of
             true -> "Memory section present alongside imported linear memory";
             false -> Cr = xa_be_wasm_v_uleb(Bv, Pos, End, 0, 0),
             case is_list(Cr) of
@@ -5057,7 +5032,7 @@ xa_be_wasm_v_sec_body(Id, Bv, P0, P1, St, Wo) ->
                     case is_list(R_2) of
                         true -> ("Function section: " ++ R_2);
                         false ->
-                            E_2 = xa_be_wasm_v_func_sec(Bv, al_cdr(R_2), P1, al_car(R_2), xa_be_wasm_v_sget(St, "ntypes")),
+                            E_2 = xa_be_wasm_v_func_sec(Bv, al_cdr(R_2), P1, al_car(R_2), xa_air_ipa_get_cnt(St, "ntypes")),
                             case (E_2 =:= nil orelse E_2 =:= []) of
                                 true -> al_put(St, "nfunc", al_car(R_2));
                                 false -> E_2
@@ -5081,9 +5056,9 @@ xa_be_wasm_v_sec_body(Id, Bv, P0, P1, St, Wo) ->
                                 case is_list(R_4) of
                                     true -> ("Tag section: " ++ R_4);
                                     false ->
-                                        E_4 = xa_be_wasm_v_tags(Bv, al_cdr(R_4), P1, al_car(R_4), xa_be_wasm_v_sget(St, "ntypes"), Wo),
+                                        E_4 = xa_be_wasm_v_tags(Bv, al_cdr(R_4), P1, al_car(R_4), xa_air_ipa_get_cnt(St, "ntypes"), Wo),
                                         case (E_4 =:= nil orelse E_4 =:= []) of
-                                            true -> al_put(St, "ntag", al_wrap((xa_be_wasm_v_sget(St, "ntag") + al_car(R_4))));
+                                            true -> al_put(St, "ntag", al_wrap((xa_air_ipa_get_cnt(St, "ntag") + al_car(R_4))));
                                             false -> E_4
                                         end
                                 end;
@@ -5111,7 +5086,7 @@ xa_be_wasm_v_sec_body(Id, Bv, P0, P1, St, Wo) ->
                                         end;
                                         false -> case (Id =:= 8) of
                                             true -> R_7 = xa_be_wasm_v_uleb(Bv, P0, P1, 0, 0),
-                                            Nf = al_wrap((xa_be_wasm_v_sget(St, "nimp-fn") + xa_be_wasm_v_sget(St, "nfunc"))),
+                                            Nf = al_wrap((xa_air_ipa_get_cnt(St, "nimp-fn") + xa_air_ipa_get_cnt(St, "nfunc"))),
                                             case is_list(R_7) of
                                                 true -> ("Start section: " ++ R_7);
                                                 false -> case (not (al_cdr(R_7) =:= P1)) of
@@ -5160,9 +5135,9 @@ xa_be_wasm_v_sec_body(Id, Bv, P0, P1, St, Wo) ->
                                                                 true -> ("Data section: " ++ R_11);
                                                                 false -> case ((not (Ndcnt =:= nil orelse Ndcnt =:= [])) andalso (not (al_car(R_11) =:= Ndcnt))) of
                                                                     true -> "DataCount section count != Data section count";
-                                                                    false -> Nmem = xa_be_wasm_v_sget(St, "nmem"),
+                                                                    false -> Nmem = xa_air_ipa_get_cnt(St, "nmem"),
                                                                     Mb = case (Nmem > 0) of
-                                                                        true -> (xa_be_wasm_v_sget(St, "min-pages") * 65536);
+                                                                        true -> (xa_air_ipa_get_cnt(St, "min-pages") * 65536);
                                                                         false -> -1
                                                                     end,
                                                                     E_9 = xa_be_wasm_v_datas(Bv, al_cdr(R_11), P1, al_car(R_11), Mb, 0),
@@ -5193,15 +5168,15 @@ xa_be_wasm_v_sec_body(Id, Bv, P0, P1, St, Wo) ->
 xa_be_wasm_v_secs(Bv, Pos, N, PrevRk, St, Wo) ->
     case (Pos =:= N) of
         true ->
-            Nfunc = xa_be_wasm_v_sget(St, "nfunc"),
-            Ncode = xa_be_wasm_v_sget(St, "ncode"),
+            Nfunc = xa_air_ipa_get_cnt(St, "nfunc"),
+            Ncode = xa_air_ipa_get_cnt(St, "ncode"),
             Ndcnt = maps:get("ndcnt", St, nil),
-            Ndata = xa_be_wasm_v_sget(St, "ndata"),
+            Ndata = xa_air_ipa_get_cnt(St, "ndata"),
             case (not (Nfunc =:= Ncode)) of
                 true -> ("Function section count (" ++ (al_str(Nfunc) ++ (") != Code section count (" ++ (al_str(Ncode) ++ ")"))));
                 false -> case ((not (Ndcnt =:= nil orelse Ndcnt =:= [])) andalso (not (Ndcnt =:= Ndata))) of
                     true -> "DataCount section count != Data section count";
-                    false -> case (al_truthy(xa_be_wasm_v_wo(Wo, "import-memory")) andalso (xa_be_wasm_v_sget(St, "nmem") =< 0)) of
+                    false -> case (al_truthy(xa_be_wasm_v_wo(Wo, "import-memory")) andalso (xa_air_ipa_get_cnt(St, "nmem") =< 0)) of
                         true -> "--wasm-import-memory enabled but no imported linear memory found";
                         false -> nil
                     end

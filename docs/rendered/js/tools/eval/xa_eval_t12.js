@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 267 fns, 0 structs | 2 effectful]
+// [Alien pure view (js) | 268 fns, 0 structs | 2 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1144,12 +1144,9 @@ function xaeT12SingletonMembers(ms, acc) {
   }
 }
 
-/**
- * Static type of one annotation for the T12 audits: a declared closed singleton union (`syms`), a nullable
- * wrapper (`opt`), a container element (`cont`/`pair`), a declared struct/ADT (`nom`), or nil.
- */
-function xaeT12StaticTy(texpr, smap, tpset, noms) {
-  const et = xaeExpandType(texpr, smap, tpset, new Map(), new Map());
+/** Static type of an already-expanded annotation for the T12 audits in O(N) without re-expanding nested containers. */
+// local
+function xaeT12StaticTyExp(et, noms) {
   if (al_truthy(xaeT12QuoteTypeP(et))) {
     const nm = xaeT12SingletonName(et);
     if ((nm === null)) {
@@ -1172,14 +1169,14 @@ function xaeT12StaticTy(texpr, smap, tpset, noms) {
         return cons(sym("syms"), ms);
       }
     } else if ((al_equal(hd, "?") && pairp(tail(et)) && (tail(tail(et)) === null))) {
-      const in_ = xaeT12StaticTy(head(tail(et)), smap, tpset, noms);
+      const in_ = xaeT12StaticTyExp(head(tail(et)), noms);
       if ((in_ === null)) {
         return null;
       } else {
         return cons(sym("opt"), in_);
       }
     } else if (((al_equal(hd, "list") || al_equal(hd, "vec") || al_equal(hd, "pvec")) && pairp(tail(et)))) {
-      const el = xaeT12StaticTy(head(tail(et)), smap, tpset, noms);
+      const el = xaeT12StaticTyExp(head(tail(et)), noms);
       if ((el === null)) {
         return null;
       } else {
@@ -1189,8 +1186,8 @@ function xaeT12StaticTy(texpr, smap, tpset, noms) {
       pairp(tail(et)) &&
       pairp(tail(tail(et))) &&
       (tail(tail(tail(et))) === null))) {
-      const a = xaeT12StaticTy(head(tail(et)), smap, tpset, noms);
-      const b = xaeT12StaticTy(nth(2n, et), smap, tpset, noms);
+      const a = xaeT12StaticTyExp(head(tail(et)), noms);
+      const b = xaeT12StaticTyExp(nth(2n, et), noms);
       if (((a === null) && (b === null))) {
         return null;
       } else {
@@ -1204,6 +1201,11 @@ function xaeT12StaticTy(texpr, smap, tpset, noms) {
   } else {
     return null;
   }
+}
+
+/** Static type of one annotation for the T12 audits, expanding aliases once at entry. */
+function xaeT12StaticTy(texpr, smap, tpset, noms) {
+  return xaeT12StaticTyExp(xaeExpandType(texpr, smap, tpset, new Map(), new Map()), noms);
 }
 
 /**

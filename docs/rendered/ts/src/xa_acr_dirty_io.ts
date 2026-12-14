@@ -1,33 +1,13 @@
-// [Alien pure view (ts) | 23 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 21 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
 const sym = (s: string): symbol => Symbol.for(s); // an Alien symbol: interned by name, so === / switch compare symbols by name
 
-/** Tail-recursively reverse-prepend elements of rxs onto acc. */
-// local
-function xaAcrDioRevPrepend(rxs: unknown, acc: unknown): unknown {
-  if ((rxs === null)) {
-    return acc;
-  } else {
-    return xaAcrDioRevPrepend(tail(rxs), cons(head(rxs), acc));
-  }
-}
-
-/** Tail-recursively fold a list of form groups into a single reversed accumulator. */
-// local
-function xaAcrDioConcatRev(groups: unknown, acc: unknown): unknown {
-  if ((groups === null)) {
-    return acc;
-  } else {
-    return xaAcrDioConcatRev(tail(groups), xaAcrDioRevPrepend(head(groups), acc));
-  }
-}
-
 /** Flatten a list of Alien-S v2 form groups preserving declaration order. */
 // local
 function xaAcrDioConcat(groups: unknown): unknown {
-  return reverse(xaAcrDioConcatRev(groups, null));
+  return reverse(xaAirRtW2pConcatRev(groups, null));
 }
 
 /** Emit forward normalized .data IR for dirty I/O pool state and first-class builtin closures. */

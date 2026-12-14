@@ -1,24 +1,6 @@
-% [Alien pure view (erlang) | 56 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 54 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_air_rt_w1n_u64_bytes/3, xa_air_rt_w1n_u64s_bytes/2, xa_air_rt_w1n_ryu_bsp_list/0, xa_air_rt_w1n_ryu_binv_list/0, xa_air_rt_w1n_ryu_csp_list/0, xa_air_rt_w1n_ryu_cinv_list/0, xa_air_rt_w1n_p5_list_loop/3, xa_air_rt_w1n_ryu_hot/5, xa_air_rt_w1n_p5div_list/4, xa_air_rt_w1n_f64_pow10_list/0, xa_air_rt_w1n_pow10_u64_list/0, xa_air_rt_w1n_i100_strs_rev/2, xa_air_rt_w1n_data/0, xa_air_rt_w1n_parse_fixnum_fast_routine/0, xa_air_rt_w1n_scan_dec_exp_routine/0, xa_air_rt_w1n_swar8_binds/2, xa_air_rt_w1n_dlen8/1, xa_air_rt_w1n_put_d8/3, xa_air_rt_w1n_ryu_format_routines/0, xa_air_rt_w1n_ryu_emit_fast_routines/0, xa_air_rt_w1n_ryu_emit_long_routines/0, xa_air_rt_w1n_f64_binop/4, xa_air_rt_w1n_f64_binops/0, xa_air_rt_w1n_store_d8_stmt/4, xa_air_rt_w1n_store_d4_stmt/3, xa_air_rt_w1n_fmt_u64_d8_routine/0, xa_air_rt_w1n_fmt_u64_long_routine/0, xa_air_rt_w1n_fmt_u64_d16_routine/0, xa_air_rt_w1n_fmt_u64_d20_routine/0, xa_air_rt_w1n_fmt_d16_slow_routine/0, xa_air_rt_w1n_fmt_d20_slow_routine/0, xa_air_rt_w1n_f64v_red_routines/0, xa_air_rt_w1n_f64v_blas_routines/0, xa_air_rt_w1n_f64_ops/0, xa_air_rt_w1n_routines/0]).
-
-%% Stage-0 tail-recursive helper extracting fixed-width little-endian bytes from an integer.
-xa_air_rt_w1n_u64_bytes(V, K, Acc) ->
-    case (K =< 0) of
-        true -> lists:reverse(Acc);
-        false ->
-            Q = al_div(V, 256),
-            xa_air_rt_w1n_u64_bytes(Q, (K - 1), al_cons((V - (Q * 256)), Acc))
-    end.
-
-%% Flattens a list of 64-bit unsigned table entries into contiguous little-endian raw bytes.
-xa_air_rt_w1n_u64s_bytes(Xs, Acc) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> lists:reverse(Acc);
-        false ->
-            Bs = xa_air_rt_w1n_u64_bytes(al_car(Xs), 8, nil),
-            xa_air_rt_w1n_u64s_bytes(al_cdr(Xs), xa_rev_prepend(Bs, Acc))
-    end.
+-export([xa_air_rt_w1n_ryu_bsp_list/0, xa_air_rt_w1n_ryu_binv_list/0, xa_air_rt_w1n_ryu_csp_list/0, xa_air_rt_w1n_ryu_cinv_list/0, xa_air_rt_w1n_p5_list_loop/3, xa_air_rt_w1n_ryu_hot/5, xa_air_rt_w1n_p5div_list/4, xa_air_rt_w1n_f64_pow10_list/0, xa_air_rt_w1n_pow10_u64_list/0, xa_air_rt_w1n_i100_strs_rev/2, xa_air_rt_w1n_data/0, xa_air_rt_w1n_parse_fixnum_fast_routine/0, xa_air_rt_w1n_scan_dec_exp_routine/0, xa_air_rt_w1n_swar8_binds/2, xa_air_rt_w1n_dlen8/1, xa_air_rt_w1n_put_d8/3, xa_air_rt_w1n_ryu_format_routines/0, xa_air_rt_w1n_ryu_emit_fast_routines/0, xa_air_rt_w1n_ryu_emit_long_routines/0, xa_air_rt_w1n_f64_binop/4, xa_air_rt_w1n_f64_binops/0, xa_air_rt_w1n_store_d8_stmt/4, xa_air_rt_w1n_store_d4_stmt/3, xa_air_rt_w1n_fmt_u64_d8_routine/0, xa_air_rt_w1n_fmt_u64_long_routine/0, xa_air_rt_w1n_fmt_u64_d16_routine/0, xa_air_rt_w1n_fmt_u64_d20_routine/0, xa_air_rt_w1n_fmt_d16_slow_routine/0, xa_air_rt_w1n_fmt_d20_slow_routine/0, xa_air_rt_w1n_f64v_red_routines/0, xa_air_rt_w1n_f64v_blas_routines/0, xa_air_rt_w1n_f64_ops/0, xa_air_rt_w1n_routines/0]).
 
 %% Returns the Ryu compressed 128-bit positive power-of-5 base table (26 u64 words) for f64 formatting.
 xa_air_rt_w1n_ryu_bsp_list() ->
@@ -299,31 +281,31 @@ xa_air_rt_w1n_data() ->
             "00010203040506070809101112131415161718192021222324252627282930313233343536373839404142434445464748495051525354555657585960616263646566676869707172737475767778798081828384858687888990919293949596979899"
         ],
         [data, "rt_d_w1n_i100_strs", "raw", xa_air_rt_w1n_i100_strs_rev(99, nil)],
-        [data, "rt_d_f64_pow10", "raw", xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_f64_pow10_list(), nil)],
+        [data, "rt_d_f64_pow10", "raw", xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_f64_pow10_list(), nil)],
         [
             data,
             "rt_d_w1n_ryu_hot_pos",
             "raw",
-            xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_ryu_hot(0, 1, 1, nil, nil), nil)
+            xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_ryu_hot(0, 1, 1, nil, nil), nil)
         ],
         [
             data,
             "rt_d_w1n_ryu_hot_inv",
             "raw",
-            xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_ryu_hot(0, 1, 1, true, nil), nil)
+            xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_ryu_hot(0, 1, 1, true, nil), nil)
         ],
-        [data, "rt_d_ryu_pow10_u64", "raw", xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_pow10_u64_list(), nil)],
+        [data, "rt_d_ryu_pow10_u64", "raw", xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_pow10_u64_list(), nil)],
         [
             data,
             "rt_d_w1n_p5div",
             "raw",
-            xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_p5div_list(0, 1, 1, nil), nil)
+            xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_p5div_list(0, 1, 1, nil), nil)
         ],
-        [data, "rt_d_ryu_p5", "raw", xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_p5_list_loop(26, 1, nil), nil)],
-        [data, "rt_d_ryu_bsp", "raw", xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_ryu_bsp_list(), nil)],
-        [data, "rt_d_ryu_binv", "raw", xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_ryu_binv_list(), nil)],
-        [data, "rt_d_ryu_csp", "raw", xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_ryu_csp_list(), nil)],
-        [data, "rt_d_ryu_cinv", "raw", xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_ryu_cinv_list(), nil)]
+        [data, "rt_d_ryu_p5", "raw", xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_p5_list_loop(26, 1, nil), nil)],
+        [data, "rt_d_ryu_bsp", "raw", xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_ryu_bsp_list(), nil)],
+        [data, "rt_d_ryu_binv", "raw", xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_ryu_binv_list(), nil)],
+        [data, "rt_d_ryu_csp", "raw", xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_ryu_csp_list(), nil)],
+        [data, "rt_d_ryu_cinv", "raw", xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_ryu_cinv_list(), nil)]
     ].
 
 %% Scan a bounded byte span once (with 8-byte SWAR chunks for long fixnums). A non-fixnum result encodes the first digit's offset and the minus flag.
@@ -5065,10 +5047,4 @@ al_mod(A, B) when is_integer(A), is_integer(B), B =/= 0 ->
 
 al_cons(H, nil) -> [H];
 al_cons(H, T) -> [H | T].
-
-al_car([H | _]) -> H;
-al_car(_) -> nil.
-
-al_cdr([_ | T]) -> T;
-al_cdr(_) -> nil.
 

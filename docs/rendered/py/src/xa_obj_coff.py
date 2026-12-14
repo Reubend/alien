@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 145 fns, 0 structs | 2 effectful]
+# [Alien pure view (python) | 144 fns, 0 structs | 2 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -95,8 +95,8 @@ def xa_obj_coff_push_payload_patched(payload, patch_m, acc):
 def xa_obj_coff_push_name8(s, acc):
     n = al_len(s)
     k = (8 if (n > 8) else n)
-    a1 = xa_obj_elf_push_str_loop(s, 0, k, acc)
-    return xa_obj_elf_push_zeros(al_wrap((8 - k)), a1)
+    a1 = xa_obj_unpack_str(s, 0, k, acc)
+    return xa_gcd_zeros(al_wrap((8 - k)), a1)
 
 # Intern symbol name into COFF string table if len > 8, returning (inline-p off str-rev str-off).
 def xa_obj_coff_intern_str(name, str_rev, str_off):
@@ -104,7 +104,7 @@ def xa_obj_coff_intern_str(name, str_rev, str_off):
         return [True, 0, str_rev, str_off]
     else:
         n = al_len(name)
-        s1 = cons(0, xa_obj_elf_push_str_loop(name, 0, n, str_rev))
+        s1 = cons(0, xa_obj_unpack_str(name, 0, n, str_rev))
         return [None, str_off, s1, al_wrap((str_off + al_wrap((n + 1))))]
 
 # Push one 18-byte COFF symbol table entry onto reversed byte accumulator.
@@ -139,7 +139,7 @@ def xa_obj_coff_push_aux_sec(sec_len, nrelocs, sec_num, acc):
     __th_4 = xa_obj_elf_push_u16(0, __th_3)
     __th_5 = xa_obj_elf_push_u32(0, __th_4)
     __th_6 = xa_obj_elf_push_u16(sec_num, __th_5)
-    return xa_obj_elf_push_zeros(4, __th_6)
+    return xa_gcd_zeros(4, __th_6)
 
 # Push one 10-byte COFF relocation entry (VirtualAddress:u32, SymbolTableIndex:u32, Type:u16).
 def xa_obj_coff_push_reloc(vaddr, sym_idx, rtype, acc):
@@ -720,12 +720,12 @@ def xa_obj_coff_emit_with_dsecs(bundle, dsecs):
                                                                                                                                                             )(xa_obj_coff_push_dw_bodies(dsecs, dw_lays, __th_19))
                                                                                                                                                     )(xa_obj_coff_push_reloc_tbl(prelocs, np_rels, __th_18))
                                                                                                                                             )(xa_obj_elf_push_bytes_list(pdata_bytes, __th_17))
-                                                                                                                                    )(xa_obj_elf_push_zeros(pad_pdata, __th_16))
+                                                                                                                                    )(xa_gcd_zeros(pad_pdata, __th_16))
                                                                                                                             )(xa_obj_elf_push_bytes_list(xdata_bytes, __th_15))
-                                                                                                                    )(xa_obj_elf_push_zeros(pad_xdata, __th_14))
+                                                                                                                    )(xa_gcd_zeros(pad_xdata, __th_14))
                                                                                                             )(xa_obj_coff_push_reloc_tbl(drelocs, nd_rels, __th_13))
                                                                                                     )(xa_obj_coff_push_payload_patched(data_payload, dpatch_m, __th_12))
-                                                                                            )(xa_obj_elf_push_zeros(pad_data, __th_11))
+                                                                                            )(xa_gcd_zeros(pad_data, __th_11))
                                                                                     )(xa_obj_coff_push_reloc_tbl(trelocs, nt_rels, __th_10))
                                                                             )(xa_obj_coff_push_payload_patched(text_payload, tpatch_m, __th_9))
                                                                     )(xa_obj_coff_push_dw_shdrs(dw_shnames, dw_lays, __th_8))
@@ -1038,7 +1038,7 @@ def xa_obj_coff_push_dw_bodies(dsecs, lays, acc):
         ds = head(dsecs)
         l = head(lays)
         __th_1 = acc
-        __th_2 = xa_obj_elf_push_zeros(nth(4, l), __th_1)
+        __th_2 = xa_gcd_zeros(nth(4, l), __th_1)
         __th_3 = xa_obj_coff_push_payload_patched(nth(1, ds), nth(2, ds), __th_2)
         __th_4 = xa_obj_coff_push_reloc_tbl(nth(3, ds), nth(3, l), __th_3)
         return xa_obj_coff_push_dw_bodies(tail(dsecs), tail(lays), __th_4)
@@ -2186,13 +2186,6 @@ def xa_be_leaf_ut_dag_eval(insts, i, n, seen, rx, xlo, xhi, fdef, p_al, ivm):
             else:
                 return None
 
-# local
-def xa_be_leaf_ut_mark_set(ks, m):
-    if (ks is None):
-        return m
-    else:
-        return xa_be_leaf_ut_mark_set(tail(ks), map_put(m, head(ks), True))
-
 # Rule 6a: scan `l.select` pairs in block `insts[i..n-1]` for window-clamped linear DAGs.
 # local
 def xa_be_leaf_ut_try_clamp_arm(c2, wt2, s1_var, insts, n, bdef, fdef, p_al, uc, aok):
@@ -2238,7 +2231,7 @@ def xa_be_leaf_ut_try_clamp_ev(b2, c1, wt1, ev_op, insts, n, bdef, fdef, p_al, u
                     iuc = xa_be_leaf_ut_dag_iuc(ord, bdef, seen, map_put({}, ev, 1))
                     if (al_truthy(xa_be_leaf_ut_dag_closed_p(ord, uc, iuc)) and
                         al_truthy(xa_be_leaf_ut_dag_eval(insts, 0, n, seen, rx, lo, hi, fdef, p_al, {}))):
-                        return xa_be_leaf_ut_mark_set(ord, aok)
+                        return xa_obj_x64_str_set(ord, aok)
                     else:
                         return aok
 
@@ -2888,7 +2881,6 @@ def xa_be_leaf_ut_rw_blks(ord, idx, blks, body_bid, nfps, al_insts, sc_m, b01_m,
                 )
                 return xa_be_leaf_ut_rw_blks(tail(ord), al_wrap((idx + 1)), blks, body_bid, nfps, None, nth(1, r), nth(2, r), nth(3, r), nth(4, r), aok, cons(nb, acc))
 
-# local
 def xa_be_leaf_ut_al_map(aliases, m):
     if (aliases is None):
         return m
@@ -2946,7 +2938,6 @@ def xa_be_leaf_untag_air(fn, params, ret_ty):
                     return None
 
 # Build parameter-name set `pm` (`name -> t`) for an untagged `i64` leaf.
-# local
 def xa_be_leaf_nnz_pmap(fps, m):
     if (fps is None):
         return m
@@ -2964,7 +2955,6 @@ def xa_be_leaf_nnz_all_ps_p(fps, nn):
         return None
 
 # True when every root name in `rks` belongs to entry parameter map `pm` (rejects non-param `select`/`fxxor`/imm leaves).
-# local
 def xa_be_leaf_nnz_roots_in_pm_p(rks, pm):
     if (rks is None):
         return True

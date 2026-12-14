@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 256 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 252 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -91,15 +91,7 @@ pub fn xa_be_leaf_iv_floor8(x: Val) -> Val {
 
 /// Smallest 2^k - 1 >= max(a, b) for non-negative a, b (`bit_ceil_mask`).
 pub fn xa_be_leaf_iv_bcm(a: Val, b: Val) -> Val {
-    xa_be_leaf_iv_bcm_loop(xa_be_leaf_iv_max(a, b), 0)
-}
-
-pub fn xa_be_leaf_iv_bcm_loop(m: Val, acc: Val) -> Val {
-    if (m <= acc) {
-        acc
-    } else {
-        xa_be_leaf_iv_bcm_loop(m, ((acc * 2) + 1))
-    }
+    xa_air_opt_kb_cover_loop(xa_be_leaf_iv_max(a, b), 0)
 }
 
 /// Put every `key value` pair of the flat list kvs into map m.
@@ -607,26 +599,22 @@ pub fn xa_be_leaf_iv_xfer(op: Val, a: Val, b: Val, oa: Val, ob: Val, sty: Val) -
     } else if ((op == "l.ctz") || (op == "l.clz")) {
         if (!((sty == "i64") && vecp(a))) {
             xa_be_leaf_iv_top()
+        } else if ((xa_be_leaf_iv_ulo(a) == 0) && (xa_be_leaf_iv_uhi(a) == 0)) {
+            xa_be_leaf_iv_const(64)
+        } else if ((xa_be_leaf_iv_ulo(a) >= 1) || (xa_be_leaf_iv_hi(a) < 0)) {
+            xa_be_leaf_iv_norm(0, 63, 0, 63, None)
         } else {
-            if ((xa_be_leaf_iv_ulo(a) == 0) && (xa_be_leaf_iv_uhi(a) == 0)) {
-                xa_be_leaf_iv_const(64)
-            } else if ((xa_be_leaf_iv_ulo(a) >= 1) || (xa_be_leaf_iv_hi(a) < 0)) {
-                xa_be_leaf_iv_norm(0, 63, 0, 63, None)
-            } else {
-                xa_be_leaf_iv_norm(0, 64, 0, 64, None)
-            }
+            xa_be_leaf_iv_norm(0, 64, 0, 64, None)
         }
     } else if (op == "l.popcnt") {
         if (!((sty == "i64") && vecp(a))) {
             xa_be_leaf_iv_top()
+        } else if ((xa_be_leaf_iv_ulo(a) == 0) && (xa_be_leaf_iv_uhi(a) == 0)) {
+            xa_be_leaf_iv_const(0)
+        } else if ((xa_be_leaf_iv_ulo(a) >= 1) || (xa_be_leaf_iv_hi(a) < 0)) {
+            xa_be_leaf_iv_norm(1, 64, 1, 64, None)
         } else {
-            if ((xa_be_leaf_iv_ulo(a) == 0) && (xa_be_leaf_iv_uhi(a) == 0)) {
-                xa_be_leaf_iv_const(0)
-            } else if ((xa_be_leaf_iv_ulo(a) >= 1) || (xa_be_leaf_iv_hi(a) < 0)) {
-                xa_be_leaf_iv_norm(1, 64, 1, 64, None)
-            } else {
-                xa_be_leaf_iv_norm(0, 64, 0, 64, None)
-            }
+            xa_be_leaf_iv_norm(0, 64, 0, 64, None)
         }
     } else if (op == "l.zext") {
         let w = xa_be_leaf_iv_width(sty);
@@ -883,7 +871,7 @@ pub fn xa_be_leaf_iv_cfg_blks(blks: Val, b: Val, nb: Val, bi: Val, c: Val) -> Va
         let blk = xa_air_v_blk_at(blks, b);
         let bps = xa_air_blk_params(blk);
         let ty1 = xa_be_leaf_iv_cfg_bp_tys(bps, c.get("ty"), HashMap::new(), (b == 0));
-        let pb1 = xa_be_leaf_iv_cfg_pblks(bps, b, c.get("pblk"));
+        let pb1 = xa_air_opt_jt_params_put(bps, b, c.get("pblk"));
         let ii = if al_eq(ty1, sym("fail")) {
             sym("fail")
         } else {
@@ -900,15 +888,6 @@ pub fn xa_be_leaf_iv_cfg_blks(blks: Val, b: Val, nb: Val, bi: Val, c: Val) -> Va
         } else {
             xa_be_leaf_iv_cfg_blks(blks, al_wrap((b + 1)), nb, bi, map_put(map_put(map_put(map_put(map_put(c, "ins", head(ii)), "ty", tail(ii)), "pblk", pb1), "succ", head(e)), "pred", tail(e)))
         }
-    }
-}
-
-/// Record `param-name -> defining block index` for every block parameter (including block 0 and spliced headers).
-pub fn xa_be_leaf_iv_cfg_pblks(ps: Val, b: Val, m: Val) -> Val {
-    if ps.is_none() {
-        m
-    } else {
-        xa_be_leaf_iv_cfg_pblks(tail(ps), b, map_put(m, xa_air_v_param_name(head(ps)), b))
     }
 }
 
@@ -945,7 +924,7 @@ pub fn xa_be_leaf_iv_cfg_dsts(ds: Val, b: Val, ins: Val, im: Val, ty: Val) -> Va
     } else if (xa_air_v_dst_name(head(ds)).is_none() || ty.contains_key(xa_air_v_dst_name(head(ds)))) {
         sym("fail")
     } else {
-        xa_be_leaf_iv_cfg_dsts(tail(ds), b, ins, map_put(im, xa_air_v_dst_name(head(ds)), cons(b, ins)), map_put(ty, xa_air_v_dst_name(head(ds)), xa_air_v_dst_type(head(ds)).to_string()))
+        xa_be_leaf_iv_cfg_dsts(tail(ds), b, ins, map_put(im, xa_air_v_dst_name(head(ds)), cons(b, ins)), map_put(ty, xa_air_v_dst_name(head(ds)), xa_air_v_param_type(head(ds)).to_string()))
     }
 }
 
@@ -1556,7 +1535,7 @@ pub fn xa_be_leaf_iv_inst_eval(st: Val, env: Val, ins: Val) -> Val {
     let op = xa_air_inst_op(ins).to_string();
     let ds = xa_air_inst_dsts(ins);
     let d0 = (if pairp(ds) { xa_air_v_dst_name(head(ds)) } else { None });
-    let dty = (if pairp(ds) { xa_air_v_dst_type(head(ds)).to_string() } else { "" });
+    let dty = (if pairp(ds) { xa_air_v_param_type(head(ds)).to_string() } else { "" });
     let as_ = xa_be_leaf_iv_vargs(ins);
     let oa = (if pairp(as_) { head(as_) } else { None });
     let ob = (if (pairp(as_) && pairp(tail(as_))) { nth(1, as_) } else { None });
@@ -1902,7 +1881,7 @@ pub fn xa_be_leaf_iv_gm_shq(cfg: Val, sop: Val, qop: Val, sub_p: Val) -> Val {
 /// True when instruction `i` has exactly one destination and its type is `i64`.
 pub fn xa_be_leaf_iv_gm_i64_dst_p(i: Val) -> Val {
     let ds = xa_air_inst_dsts(i);
-    (pairp(ds) && (tail(ds).is_none() && (xa_air_v_dst_type(head(ds)).to_string() == "i64")))
+    (pairp(ds) && (tail(ds).is_none() && (xa_air_v_param_type(head(ds)).to_string() == "i64")))
 }
 
 /// True when SSA name q computes exact `floor(x / d)` for every u64 word x <= xhi by either the simple
@@ -2055,7 +2034,7 @@ pub fn xa_be_leaf_iv_ssrc(cfg: Val, nm: Val, fuel: Val) -> Val {
             k
         } else {
             let ps = xa_air_blk_params(xa_air_v_blk_at(cfg.get("blks"), b));
-            let j = xa_be_leaf_iv_pidx_name(ps, k, 0);
+            let j = xa_be_leaf_iv_pidx(ps, k, 0);
             let src = if al_truthy(&(j)) {
                 xa_be_leaf_iv_single_edge_var(xa_be_leaf_iv_preds(cfg, b), j, None)
             } else {
@@ -2067,16 +2046,6 @@ pub fn xa_be_leaf_iv_ssrc(cfg: Val, nm: Val, fuel: Val) -> Val {
                 k
             }
         }
-    }
-}
-
-pub fn xa_be_leaf_iv_pidx_name(ps: Val, nm: Val, j: Val) -> Val {
-    if ps.is_none() {
-        None
-    } else if (xa_air_v_param_name(head(ps)) == nm) {
-        j
-    } else {
-        xa_be_leaf_iv_pidx_name(tail(ps), nm, al_wrap((j + 1)))
     }
 }
 
@@ -3202,15 +3171,6 @@ pub fn xa_be_leaf_iv_qstep_one(cfg: Val, idom: Val, h: Val, pass: Val, lb: Val, 
     }
 }
 
-/// Lockstep step of header parameter q across all backedges: returns `('imm . c)`, `('var . k)`, or `('latches . pairs)`, or nil.
-pub fn xa_be_leaf_iv_qstep_expand(lbs: Val, sp: Val, acc: Val) -> Val {
-    if lbs.is_none() {
-        acc
-    } else {
-        xa_be_leaf_iv_qstep_expand(tail(lbs), sp, cons(cons(head(lbs), sp), acc))
-    }
-}
-
 pub fn xa_be_leaf_iv_qstep(cfg: Val, idom: Val, h: Val, pass: Val, backs: Val, j: Val, qk: Val, valp: Val, prev: Val, prev_lbs: Val) -> Val {
     if backs.is_none() {
         prev
@@ -3229,7 +3189,7 @@ pub fn xa_be_leaf_iv_qstep(cfg: Val, idom: Val, h: Val, pass: Val, backs: Val, j
             xa_be_leaf_iv_qstep(cfg, idom, h, pass, tail(backs), j, qk, valp, cons(sym("latches"), cons(p1, tail(prev))), None)
         } else {
             let p0 = (if al_eq(head(st), sym("latch")) { tail(st) } else { cons(lb, st) });
-            xa_be_leaf_iv_qstep(cfg, idom, h, pass, tail(backs), j, qk, valp, cons(sym("latches"), cons(p0, xa_be_leaf_iv_qstep_expand(prev_lbs, prev, None))), None)
+            xa_be_leaf_iv_qstep(cfg, idom, h, pass, tail(backs), j, qk, valp, cons(sym("latches"), cons(p0, xa_air_opt_kd_add_ref_aliases(prev_lbs, prev, None))), None)
         }
     }
 }

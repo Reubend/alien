@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 216 fns, 0 structs | 3 effectful]
+# [Alien pure view (python) | 211 fns, 0 structs | 3 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -89,15 +89,6 @@ def xa_be_x64_sv_init_loop(funcs, fn_lbl_map, sv_m, deps):
         else:
             return xa_be_x64_sv_init_loop(tail(funcs), fn_lbl_map, sv_m, deps)
 
-# Check whether every tailcall dependency label in `ds` remains present in `sv-m`.
-def xa_be_x64_sv_deps_ok_p(ds, sv_m):
-    if (ds is None):
-        return True
-    elif (not (head(ds) in sv_m)):
-        return None
-    else:
-        return xa_be_x64_sv_deps_ok_p(tail(ds), sv_m)
-
 # One pruning pass of greatest-fixpoint single-value analysis over `deps`, returning `(list sv-m1 next-deps changed-p)`.
 def xa_be_x64_sv_prune_pass(deps, sv_m, keep, chg):
     if (deps is None):
@@ -107,7 +98,7 @@ def xa_be_x64_sv_prune_pass(deps, sv_m, keep, chg):
         flbl = head(ent)
         if (not (flbl in sv_m)):
             return xa_be_x64_sv_prune_pass(tail(deps), sv_m, keep, chg)
-        elif al_truthy(xa_be_x64_sv_deps_ok_p(tail(ent), sv_m)):
+        elif al_truthy(xa_air_pwf_ro_cs_in_p(tail(ent), sv_m)):
             return xa_be_x64_sv_prune_pass(tail(deps), sv_m, cons(ent, keep), chg)
         else:
             return xa_be_x64_sv_prune_pass(tail(deps), map_del(sv_m, flbl), keep, True)
@@ -409,16 +400,6 @@ def xa_be_x64_mk_nhr_ctx(funcs, target):
         else:
             return cons(nhr, xa_air_ra_target_x64_for_nhr(target))
 
-# True when every callee name in `deps` equals `self-nm` (for single-function self-only no-heap-regs checks).
-# local
-def xa_be_x64_nhr_all_self_p(deps, self_nm):
-    if (deps is None):
-        return True
-    elif al_equal(head(deps), self_nm):
-        return xa_be_x64_nhr_all_self_p(tail(deps), self_nm)
-    else:
-        return None
-
 # Single-function no-heap-regs check for callers without module-wide facts: succeeds on leaf, RT-nhr-only,
 # or purely self-recursive functions.
 def xa_be_x64_fn_local_nhr_p(air_fn):
@@ -429,7 +410,7 @@ def xa_be_x64_fn_local_nhr_p(air_fn):
     elif al_eq(deps, True):
         return True
     else:
-        return xa_be_x64_nhr_all_self_p(deps, xa_air_fn_name(air_fn))
+        return xa_be_x64_jrf_all_p(deps, xa_air_fn_name(air_fn))
 
 # Initial IPRA state `(vec leaf-m name-m lbl-m callee-m)` (no-tc no-heap-regs leaves; callee name and label -> mask;
 # leaves called from inside the module), or nil.
@@ -543,7 +524,7 @@ def xa_be_x64_ipra_int_args_p(args, valtbl):
 def xa_be_x64_ipra_int_dsts_p(ds):
     if (ds is None):
         return True
-    elif al_truthy(xa_be_x64_ipra_int_ty_p(xa_air_v_dst_type(head(ds)))):
+    elif al_truthy(xa_be_x64_ipra_int_ty_p(xa_air_v_param_type(head(ds)))):
         return xa_be_x64_ipra_int_dsts_p(tail(ds))
     else:
         return None
@@ -661,24 +642,6 @@ def xa_be_x64_ipra_mask_names(regs, mask, acc):
     else:
         return xa_be_x64_ipra_mask_names(tail(regs), mask, cons(xa_be_x64_ipra_gpr_name(head(regs)), acc))
 
-# Mask of the first `n` SysV integer argument registers (rdi rsi rdx rcx r8 r9), written by the call setup.
-def xa_be_x64_ipra_arg_mask(n):
-    __xar_case_k = n
-    if al_equal(__xar_case_k, 0):
-        return 0
-    elif al_equal(__xar_case_k, 1):
-        return 128
-    elif al_equal(__xar_case_k, 2):
-        return 192
-    elif al_equal(__xar_case_k, 3):
-        return 196
-    elif al_equal(__xar_case_k, 4):
-        return 198
-    elif al_equal(__xar_case_k, 5):
-        return 454
-    else:
-        return 966
-
 # Narrow the MIR clobbers of every eligible raw leaf call (see xa-be-x64-ipra-site-mask) in `mir` (the
 # xa-be-x64-build-mir-nogc result). MIR block i and instruction j mirror AIR block i, instruction j.
 def xa_be_x64_ipra_apply(mir, air_fn, ipra_m):
@@ -747,7 +710,7 @@ def xa_be_x64_ipra_site_mask(ins, mi, ipra_m, valtbl):
         al_truthy(xa_be_x64_ipra_int_args_p(tail(args), valtbl)) and
         al_truthy(xa_be_x64_ipra_int_dsts_p(xa_air_inst_dsts(ins))) and
         al_truthy(xa_be_x64_leaf_call_p(str(xa_air_inst_op(ins)), callee, xa_air_inst_attrs(ins), ipra_m))):
-        return (ipra_m.get(callee) | (1 | xa_be_x64_ipra_arg_mask(xa_list_len(tail(args)))))
+        return (ipra_m.get(callee) | (1 | xa_be_x64_ccw_entry_mask(xa_list_len(tail(args)))))
     else:
         return -1
 
@@ -1112,7 +1075,7 @@ def xa_be_x64_r1w_blk_guard(blk, blocks, blkidx, pm0, ucm, vmap, loc_map):
                     pairp(pds) and
                     (tail(pds) is None) and
                     al_equal(xa_air_v_dst_name(head(pds)), mname) and
-                    al_equal(str(xa_air_v_dst_type(head(pds))), "i64"))
+                    al_equal(str(xa_air_v_param_type(head(pds))), "i64"))
                 else None
             )
             if (xname is None):
@@ -1184,14 +1147,6 @@ def xa_be_x64_r1w_all_guards(blocks, b, nb, blkidx, pm0, ucm, vmap, loc_map, acc
     else:
         return xa_be_x64_r1w_all_guards(blocks, al_wrap((b + 1)), nb, blkidx, pm0, ucm, vmap, loc_map, cons(xa_be_x64_r1w_blk_guard(al_vec_ref(blocks, b), blocks, blkidx, pm0, ucm, vmap, loc_map), acc))
 
-# Insert all keys in list `ks` into map `m`.
-# local
-def xa_be_x64_r1w_put_all(ks, m):
-    if (ks is None):
-        return m
-    else:
-        return xa_be_x64_r1w_put_all(tail(ks), map_put(m, head(ks), True))
-
 # Intersect map `m1` (whose keys are `ks`) with map `m2`.
 # local
 def xa_be_x64_r1w_map_inter(ks, m1, m2, acc):
@@ -1209,7 +1164,7 @@ def xa_be_x64_r1w_edge_guards(src, dst, g_in, guards):
     gb = ({} if (gb0 is None) else gb0)
     gd = al_vec_ref(guards, src)
     if ((not (gd is None)) and al_num_eq(dst, head(gd))):
-        return xa_be_x64_r1w_put_all(tail(gd), gb)
+        return xa_obj_x64_str_set(tail(gd), gb)
     else:
         return gb
 
@@ -1484,7 +1439,7 @@ def xa_be_x64_r1w_seed_mv_vals(ds, idx, ok_val):
         return ok_val
     else:
         d = head(ds)
-        if al_equal(str(xa_air_v_dst_type(d)), "val"):
+        if al_equal(str(xa_air_v_param_type(d)), "val"):
             return xa_be_x64_r1w_seed_mv_vals(tail(ds), al_wrap((idx + 1)), map_put(ok_val, xa_air_v_dst_name(d), True))
         else:
             return ok_val
@@ -1560,7 +1515,7 @@ def xa_be_x64_r1w_vk1_seed_insts(insts, j, n, vmap, loc_map, ipra_m, ok_val, ok_
         op = str(xa_air_inst_op(ins))
         as_ = xa_air_inst_args(ins)
         d0 = (xa_air_v_dst_name(head(ds)) if pairp(ds) else None)
-        dt = (str(xa_air_v_dst_type(head(ds))) if pairp(ds) else "")
+        dt = (str(xa_air_v_param_type(head(ds))) if pairp(ds) else "")
         ov1 = (xa_be_x64_r1w_seed_mv_vals(ds, 0, ok_val) if (pairp(ds) and
             pairp(tail(ds)) and
             al_truthy(xa_be_x64_r1w_mv_call_vk1_p(op, as_, xa_air_inst_attrs(ins), ipra_m))) else (map_put(ok_val, d0, True) if ((not (d0 is None)) and
@@ -1633,7 +1588,7 @@ def xa_be_x64_r1w_vk1_insts(insts, j, n, gb, vmap, loc_map, raw_regs, tm0, dec_m
         op = str(xa_air_inst_op(ins))
         as_ = xa_air_inst_args(ins)
         d0 = (xa_air_v_dst_name(head(ds)) if pairp(ds) else None)
-        dt = (str(xa_air_v_dst_type(head(ds))) if pairp(ds) else "")
+        dt = (str(xa_air_v_param_type(head(ds))) if pairp(ds) else "")
         ov1 = (ok_val if ((d0 is None) or (not al_equal(dt, "val")) or (not (d0 in ok_val))) else (ok_val if (al_equal(op, "h.const") or
             al_equal(op, "call") or
             al_equal(op, "call.u") or
@@ -1920,7 +1875,7 @@ def xa_be_x64_r1w_pt_insts(insts, j, n, vtm, tm):
         op = str(xa_air_inst_op(ins))
         as_ = xa_air_inst_args(ins)
         d0 = (xa_air_v_dst_name(head(ds)) if pairp(ds) else None)
-        dty = (str(xa_air_v_dst_type(head(ds))) if pairp(ds) else "")
+        dty = (str(xa_air_v_param_type(head(ds))) if pairp(ds) else "")
         vtaint_p = (
             (
                 (al_or(
@@ -2158,14 +2113,6 @@ def xa_be_x64_compile_fn_ra_sv_td_ipra(air_l_fn0, fn_lbl_map, data_map, cmod, fa
         else (fn_lbl_map.get(sym("xa-fpx-preconditions")) if al_truthy(fn_lbl_map) else None)
     )
     return xa_be_x64_compile_fn_legalized(xa_be_x64_legalize_fpx(air_l_fn0, p, al_bool((not (rt is None)))), fn_lbl_map, data_map, cmod, fast_ra_p, check_p, target0, sv_m, td, nogc_fns, nhr_ctx, ipra_m)
-
-# Merge `nhr` function set keys into `nogc` map so every callee in a GFP `nhr` map is also known `nogc`.
-# local
-def xa_be_x64_nhr_union_nogc(ks, acc):
-    if (ks is None):
-        return acc
-    else:
-        return xa_be_x64_nhr_union_nogc(tail(ks), map_put(acc, head(ks), True))
 
 # True when x86-64 MIR op `op` reads or writes the thread context (`gs:` / pinned-`r15` TC slot, `rd/wrgsbase`).
 # local
@@ -2559,7 +2506,7 @@ def xa_be_x64_compile_fn_legalized_b(air_l_fn0, fn_lbl_map, data_map, cmod, fast
         )
         r15b_p = (xa_be_x64_r15b_cand_p(air_l_fn0, target1, td, cmod, data_map) if al_truthy(r15b_ok) else None)
         target = (xa_be_x64_r15b_target(target1) if al_truthy(r15b_p) else target1)
-        eff_nogc = (nogc_fns if (not al_truthy(is_nhr)) else ((nhr_tag if al_truthy(xa_cmod_map_p(nhr_tag)) else map_put({}, fn0_name, True)) if (nogc_fns is None) else (xa_be_x64_nhr_union_nogc(map_keys(nhr_tag), nogc_fns) if al_truthy(xa_cmod_map_p(nhr_tag)) else (nogc_fns if (fn0_name in nogc_fns) else map_put(nogc_fns, fn0_name, True)))))
+        eff_nogc = (nogc_fns if (not al_truthy(is_nhr)) else ((nhr_tag if al_truthy(xa_cmod_map_p(nhr_tag)) else map_put({}, fn0_name, True)) if (nogc_fns is None) else (xa_obj_x64_str_set(map_keys(nhr_tag), nogc_fns) if al_truthy(xa_cmod_map_p(nhr_tag)) else (nogc_fns if (fn0_name in nogc_fns) else map_put(nogc_fns, fn0_name, True)))))
         rm = xa_be_x64_ra_remat_ipra(air_l_fn0, fast_ra_p, check_p, target, eff_nogc, ipra_m, fn_lbl_map)
         air_l_fn = nth(0, rm)
         mir_res = nth(1, rm)
@@ -3807,7 +3754,6 @@ def xa_be_x64_r4_fast_guard_latch(gid: int, b: int, blks, blkidx, pred_cnt):
             else:
                 return None
 
-# local
 def xa_be_x64_r3_drop_id(ord, mv: int, acc):
     if (ord is None):
         return reverse(acc)

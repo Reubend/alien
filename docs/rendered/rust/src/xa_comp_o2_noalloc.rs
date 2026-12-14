@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 168 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 163 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -14,7 +14,6 @@ macro_rules! alien_truthy_always { ($($t:ty),+) => { $(impl AlienTruthy for $t {
 alien_truthy_always!(i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, f32, f64, char, str, String);
 fn al_truthy<T: AlienTruthy + ?Sized>(x: &T) -> bool { x.is_alien_truthy() }
 fn al_or<T: AlienTruthy>(a: T, b: impl FnOnce() -> T) -> T { if a.is_alien_truthy() { a } else { b() } } // first non-nil operand
-fn al_vec_ref<T: Clone>(v: impl AsRef<[T]>, i: i64) -> T { let s = v.as_ref(); let k = if i < 0 { (s.len() as i64) + i } else { i }; s[k as usize].clone() }
 fn al_div(a: i64, b: i64) -> i64 { let q = a / b; if a % b != 0 && ((a < 0) != (b < 0)) { q - 1 } else { q } } // floored
 fn al_mod(a: i64, b: i64) -> i64 { let m = a % b; if m != 0 && ((m < 0) != (b < 0)) { m + b } else { m } } // floored
 fn al_wrap(x: i64) -> i64 { (x << 3) >> 3 } // fixnum ops wrap at 61 bits
@@ -244,7 +243,7 @@ pub fn xa_o2_noalloc_body_loop(stk: Val, funs: Val, curset: Val, hasraw: Val) ->
                     } else {
                         let bnds = head(args);
                         let s1 = xa_push_let_rhss(bnds, shad, rem);
-                        let nshad = xa_sym_set_add_list(xa_o2_let_bnd_names(bnds, None), shad);
+                        let nshad = xa_sym_set_add_list(xa_cap_let_names(bnds, None), shad);
                         xa_o2_noalloc_body_loop(xa_push_exprs_with(nshad, s1, tail(args)), funs, curset, hasraw)
                     }
                 } else if (hn == "let*") {
@@ -412,7 +411,7 @@ pub fn xa_o2_total_seed_cands_with(names: Val, funs: Val, fncaps: Val, globs: Va
             let frec = xa_sb_get_val(fn_, funs);
             let params = nth(2, frec);
             let body = nth(3, frec);
-            if xa_proper_list_p(body).is_none() {
+            if xa_asm_proper_list_p(body).is_none() {
                 xa_o2_total_seed_cands_with(tail(names), funs, fncaps, globs, tfn, ftypes, stypes, mres_tbl, acc)
             } else {
                 let mhit = xa_sb_get_val(fn_, mres_tbl);
@@ -962,15 +961,6 @@ pub fn xa_o2_bce_narrow_cmp_eq(isfx: Val, e1: Val, e2: Val, benv: Val, funs: Val
     }
 }
 
-/// Pushes sub-conditions tagged with truth polarity `wt` onto the BCE branch-refinement worklist.
-pub fn xa_o2_bce_narrow_push(xs: Val, wt: Val, wl: Val) -> Val {
-    if xs.is_none() {
-        wl
-    } else {
-        xa_o2_bce_narrow_push(tail(xs), wt, cons(cons(head(xs), wt), wl))
-    }
-}
-
 /// Explicit-stack path-refiner propagating `and`/`or`/`not`, container predicates, and integer comparisons into `benv`.
 pub fn xa_o2_bce_narrow_loop(wl: Val, benv: Val, funs: Val, mset: Val) -> Val {
     if wl.is_none() {
@@ -987,9 +977,9 @@ pub fn xa_o2_bce_narrow_loop(wl: Val, benv: Val, funs: Val, mset: Val) -> Val {
             let args = tail(e);
             let shad = xa_o2_bce_env_shad(benv);
             if (al_truthy(&(wt)) && (hn == "and")) {
-                xa_o2_bce_narrow_loop(xa_o2_bce_narrow_push(reverse(args), true, rem), benv, funs, mset)
+                xa_o2_bce_narrow_loop(xa_air_opt_kd_add_ref_aliases(reverse(args), true, rem), benv, funs, mset)
             } else if (wt.is_none() && (hn == "or")) {
-                xa_o2_bce_narrow_loop(xa_o2_bce_narrow_push(reverse(args), None, rem), benv, funs, mset)
+                xa_o2_bce_narrow_loop(xa_air_opt_kd_add_ref_aliases(reverse(args), None, rem), benv, funs, mset)
             } else if (((hn == "not") || (hn == "null")) &&
                 pairp(args) &&
                 tail(args).is_none() &&
@@ -1675,15 +1665,6 @@ pub fn xa_o2_bce_record_call(hn: Val, args: Val, curfn: Val, mode: Val, benv: Va
     }
 }
 
-/// Pushes expressions paired with `(benv pshad)` onto the BCE call-site scanner stack.
-pub fn xa_o2_bce_push_list(xs: Val, benv: Val, pshad: Val, stk: Val) -> Val {
-    if xs.is_none() {
-        stk
-    } else {
-        xa_o2_bce_push_list(tail(xs), benv, pshad, cons(vec![head(xs), benv, pshad], stk))
-    }
-}
-
 /// Pushes `and`/`or` operands onto the BCE stack, refining `benv` across short-circuiting left-to-right conditions.
 pub fn xa_o2_bce_push_andor(args: Val, isand: Val, benv: Val, pshad: Val, funs: Val, mset: Val, stk: Val) -> Val {
     if args.is_none() {
@@ -1717,7 +1698,7 @@ pub fn xa_o2_bce_push_cond(cls: Val, benv: Val, pshad: Val, funs: Val, globs: Va
             } else {
                 xa_o2_bce_narrow(tst, None, benv, funs, mset)
             };
-            let s1 = xa_o2_bce_push_list(cbody, tbenv, pshad, stk);
+            let s1 = xa_pure_push_items(cbody, tbenv, pshad, stk);
             let s2 = (if al_truthy(&(isdef)) { s1 } else { cons(vec![tst, benv, pshad], s1) });
             xa_o2_bce_push_cond(tail(cls), nbenv, pshad, funs, globs, mset, s2)
         }
@@ -1730,7 +1711,7 @@ pub fn xa_o2_bce_push_case(cls: Val, benv: Val, pshad: Val, stk: Val) -> Val {
         stk
     } else {
         let cl = head(cls);
-        let s1 = (if pairp(cl) { xa_o2_bce_push_list(tail(cl), benv, pshad, stk) } else { stk });
+        let s1 = (if pairp(cl) { xa_pure_push_items(tail(cl), benv, pshad, stk) } else { stk });
         xa_o2_bce_push_case(tail(cls), benv, pshad, s1)
     }
 }
@@ -1738,7 +1719,7 @@ pub fn xa_o2_bce_push_case(cls: Val, benv: Val, pshad: Val, stk: Val) -> Val {
 /// Sequentially pushes `let*` RHSs, shadowing and propagating BCE facts into each subsequent binding and body.
 pub fn xa_o2_bce_push_letstar(bnds: Val, lbody: Val, benv: Val, pshad: Val, tstate: Val, funs: Val, mset: Val, stk: Val) -> Val {
     if bnds.is_none() {
-        xa_o2_bce_push_list(lbody, benv, pshad, stk)
+        xa_pure_push_items(lbody, benv, pshad, stk)
     } else {
         let b0 = head(bnds);
         if (pairp(b0).is_none() || pairp(tail(b0)).is_none() || symbolp(xa_mac_bnd_var(b0)).is_none()) {
@@ -1850,7 +1831,7 @@ pub fn xa_o2_bce_scan_loop(stk: Val, curfn: Val, mode: Val, tstate: Val, funs: V
                         xa_o2_bce_scan_loop(rem, curfn, mode, tstate, funs, globs, mset, finfo, tbl)
                     } else {
                         let bnds = head(args);
-                        let bnames = xa_o2_let_bnd_names(bnds, None);
+                        let bnames = xa_cap_let_names(bnds, None);
                         let b1 = xa_o2_bce_shadow_names_benv(bnames, mset, benv);
                         let nb0 = xa_o2_bce_bind_let_facts(bnds, bnds, benv, b1, tstate, funs, mset);
                         let nb = xa_o2_bce_purge_targets_benv(bnames, nb0);
@@ -1866,7 +1847,7 @@ pub fn xa_o2_bce_scan_loop(stk: Val, curfn: Val, mode: Val, tstate: Val, funs: V
                 } else if __xar_case_k == sym("mv-let") {
                     if (pairp(args).is_none() ||
                         pairp(tail(args)).is_none() ||
-                        xa_proper_list_p(head(args)).is_none() ||
+                        xa_asm_proper_list_p(head(args)).is_none() ||
                         xa_o2_sc_all_syms_p(head(args)).is_none()) {
                         xa_o2_bce_scan_loop(rem, curfn, mode, tstate, funs, globs, mset, finfo, tbl)
                     } else {
@@ -1880,7 +1861,7 @@ pub fn xa_o2_bce_scan_loop(stk: Val, curfn: Val, mode: Val, tstate: Val, funs: V
                     }
                 } else if __xar_case_k == sym("lambda") {
                     if (pairp(args).is_none() ||
-                        xa_proper_list_p(head(args)).is_none() ||
+                        xa_asm_proper_list_p(head(args)).is_none() ||
                         xa_o2_sc_all_syms_p(head(args)).is_none()) {
                         xa_o2_bce_scan_loop(rem, curfn, mode, tstate, funs, globs, mset, finfo, tbl)
                     } else {
@@ -2003,17 +1984,6 @@ pub fn xa_o2_bce_seed_ge0(pnames: Val, ptypes: Val, mset: Val, seen: Val, acc: V
     }
 }
 
-/// Returns `t` if any entry in a BCE `ge0` flag list is `1` (candidate non-negative parameter).
-pub fn xa_o2_bce_any_ge0_p(flags: Val) -> Val {
-    if flags.is_none() {
-        None
-    } else if (head(flags) == 1) {
-        true
-    } else {
-        xa_o2_bce_any_ge0_p(tail(flags))
-    }
-}
-
 /// True for a parameter type that may hold a vector (untyped, an indexed container, or a length-indexed vector).
 pub fn xa_o2_bce_vec_typ_p(pt: Val) -> Val {
     if (pt == 0) {
@@ -2106,7 +2076,7 @@ pub fn xa_o2_bce_caller_info(curfn: Val, tstate: Val, funs: Val) -> Val {
     if (frec.is_none() || fth.is_none()) {
         None
     } else {
-        cons(xa_param_names_list(nth(2, frec), None), head(fth))
+        cons(xa_be_leaf_sp_ty_list(nth(2, frec), None), head(fth))
     }
 }
 
@@ -2309,14 +2279,14 @@ pub fn xa_o2_bce_init_cands_with(names: Val, mod_: Val, hasexps: Val, expset: Va
                 let mhit = xa_sb_get_val(fn_, mres_tbl);
                 let mres = (if (!mhit.is_none()) { mhit } else { xa_analyze_fn_body_with(params, body) });
                 let mset = nth(2, mres);
-                let pnames = xa_param_names_list(params, None);
+                let pnames = xa_be_leaf_sp_ty_list(params, None);
                 let fthit = xa_sb_get_val(fn_, ftypes);
                 let ptypes = (if fthit.is_none() { None } else { head(fthit) });
                 let le0 = xa_o2_bce_seed_lelen(pnames, ptypes, 0, pnames, ptypes, mset, None, None);
                 let ge0 = xa_o2_bce_seed_ge0(pnames, ptypes, mset, None, None);
                 let eq0 = xa_o2_bce_seed_eql(pnames, ptypes, mset);
                 let lk0 = xa_o2_bce_seed_lenk(pnames, ptypes, 0, pnames, mset, None);
-                if (le0.is_none() && xa_o2_bce_any_ge0_p(ge0).is_none() && eq0.is_none() && lk0.is_none()) {
+                if (le0.is_none() && xa_typ_has_one_p(ge0).is_none() && eq0.is_none() && lk0.is_none()) {
                     xa_o2_bce_init_cands_with(tail(names), mod_, hasexps, expset, tfn, funs, ftypes, mres_tbl, finfo, tbl)
                 } else {
                     let shad0 = xa_sym_set_add_list(params, None);
@@ -2394,7 +2364,7 @@ pub fn xa_o2_bce_scan_defuns_with(names: Val, mode: Val, funs: Val, globs: Val, 
             let mset = (if (!fi.is_none()) { nth(2, fi) } else { (if (!((xa_sb_get_val(fn_, mres_tbl)).is_none())) { nth(2, xa_sb_get_val(fn_, mres_tbl)) } else { nth(2, xa_analyze_fn_body_with(params, body)) }) });
             let benv0 = xa_o2_bce_fn_benv0(fn_, funs, ftypes, tbl, finfo);
             let tstate = vec![fn_, ftypes, stypes, mset, sym("sound"), funs];
-            let ntbl = xa_o2_bce_scan_loop(xa_o2_bce_push_list(body, benv0, None, None), fn_, mode, tstate, funs, globs, mset, finfo, tbl);
+            let ntbl = xa_o2_bce_scan_loop(xa_pure_push_items(body, benv0, None, None), fn_, mode, tstate, funs, globs, mset, finfo, tbl);
             xa_o2_bce_scan_defuns_with(tail(names), mode, funs, globs, ftypes, stypes, finfo, mres_tbl, ntbl)
         }
     }
@@ -2409,7 +2379,7 @@ pub fn xa_o2_bce_run_pass_with(names: Val, tops: Val, mode: Val, funs: Val, glob
         let tmset = xa_typ_scan_mset_loop(tops, None);
         let benv0 = xa_o2_bce_env_mk(None, None, None, None, None, None);
         let tstate = vec!["", ftypes, stypes, tmset, sym("sound"), funs];
-        xa_o2_bce_scan_loop(xa_o2_bce_push_list(tops, benv0, None, None), "", mode, tstate, funs, globs, tmset, finfo, t1)
+        xa_o2_bce_scan_loop(xa_pure_push_items(tops, benv0, None, None), "", mode, tstate, funs, globs, tmset, finfo, t1)
     }
 }
 
@@ -2704,9 +2674,9 @@ pub fn xa_o2_lintbl_fbip(mod_: Val, names: Val, funs: Val, tops: Val, hasexps: V
             let t2 = if (tops.is_none() || (xa_o2_body_mentions_tbl_loop(tops, t1)).is_none()) {
                 t1
             } else {
-                xa_o2_vlin_scan_loop(xa_o2_rlin_push3(tops, None, None, None), "", mod_, t1)
+                xa_o2_vlin_scan_loop(xa_pure_push_items(tops, None, None, None), "", mod_, t1)
             };
-            xa_o2_vlin_finalize(names, funs, t2, None)
+            xa_o2_lin_finalize(names, funs, t2, None)
         }
     };
     let mtbl = if mcand.is_none() {
@@ -2717,9 +2687,9 @@ pub fn xa_o2_lintbl_fbip(mod_: Val, names: Val, funs: Val, tops: Val, hasexps: V
             let t2 = if (tops.is_none() || (xa_o2_body_mentions_tbl_loop(tops, t1)).is_none()) {
                 t1
             } else {
-                xa_o2_mlin_scan_loop(xa_o2_rlin_push3(tops, None, None, None), "", mod_, t1)
+                xa_o2_mlin_scan_loop(xa_pure_push_items(tops, None, None, None), "", mod_, t1)
             };
-            xa_o2_mlin_finalize(names, funs, t2, None)
+            xa_o2_lin_finalize(names, funs, t2, None)
         }
     };
     let rtbl = if rcand.is_none() {
@@ -2730,9 +2700,9 @@ pub fn xa_o2_lintbl_fbip(mod_: Val, names: Val, funs: Val, tops: Val, hasexps: V
             let t2 = if (tops.is_none() || (xa_o2_body_mentions_tbl_loop(tops, t1)).is_none()) {
                 t1
             } else {
-                xa_o2_rlin_scan_loop(xa_o2_rlin_push3(tops, None, None, None), "", mod_, t1)
+                xa_o2_rlin_scan_loop(xa_pure_push_items(tops, None, None, None), "", mod_, t1)
             };
-            xa_o2_vlin_finalize(names, funs, t2, None)
+            xa_o2_lin_finalize(names, funs, t2, None)
         }
     };
     vec![ctbl, vtbl, mtbl, rtbl]
@@ -2766,7 +2736,7 @@ pub fn xa_o2_compute_lintbl_mres(mod_: Val, reuse: Val, noalloc0: Val, totaltbl0
     let tops = xa_cmod_xcmtops(mod_);
     let exps = xa_cmod_xcmexports(mod_);
     let hasexps = exps.is_none().is_none();
-    let expset = xa_fp_build_exp_set(exps, None);
+    let expset = xa_str_list_to_avl(exps, None);
     let par_p = (xa_cmod_sandbox_p(mod_).is_none() && (xa_list_len(names) >= 32));
     let rv = if al_truthy(&(par_p)) {
         pmap_vec(
@@ -2878,15 +2848,6 @@ pub fn xa_ast_exceeds_depth_p(x: Val, lim: Val) -> Val {
     }
 }
 
-/// Pushes element pairs of two equal-length vectors onto the AST equality worklist.
-pub fn xa_ast_equal_push_vec(a: Val, b: Val, i: Val, stk: Val) -> Val {
-    if (i < 0) {
-        stk
-    } else {
-        xa_ast_equal_push_vec(a, b, al_wrap((i - 1)), cons(cons(al_vec_ref(a, i), al_vec_ref(b, i)), stk))
-    }
-}
-
 /// Explicit-stack structural equality step for arbitrarily deep ASTs, avoiding runtime `equal`'s 512-level cap.
 pub fn xa_ast_equal_step(a: Val, b: Val, stk: Val) -> Val {
     if al_eq(a, b) {
@@ -2938,7 +2899,7 @@ pub fn xa_ast_equal_step(a: Val, b: Val, stk: Val) -> Val {
         if (!(na == b.len())) {
             None
         } else {
-            let nstk = xa_ast_equal_push_vec(a, b, al_wrap((na - 1)), stk);
+            let nstk = xa_std_push_elems(a, b, al_wrap((na - 1)), stk);
             if nstk.is_none() {
                 true
             } else {
@@ -3115,7 +3076,7 @@ pub fn xa_o2_split_names_loop(names: Val, remk: Val, q: Val, r: Val, acc: Val) -
         reverse(acc)
     } else {
         let sz = al_wrap((q + (if (r > 0) { 1 } else { 0 })));
-        let sp = xa_take_drop(names, sz, None);
+        let sp = xa_be_a64_par_take_drop(names, sz, None);
         xa_o2_split_names_loop(tail(sp), al_wrap((remk - 1)), q, (if (r > 0) { al_wrap((r - 1)) } else { 0 }), cons(head(sp), acc))
     }
 }
@@ -3350,17 +3311,6 @@ pub fn xa_o2_transform_mod_mres_opts(mod0: Val, mres0: Val, skip_gchk: Val) -> V
     vec![mod2, rwchg, mres1]
 }
 
-/// Linear string membership test used when querying FBIP linear-ownership parameter lists.
-pub fn xa_o2_str_in_list_p(s: String, xs: XaCompAnaStrList) -> bool {
-    if xs.is_none() {
-        None
-    } else if (s == head(xs)) {
-        true
-    } else {
-        xa_o2_str_in_list_p(s, tail(xs))
-    }
-}
-
 /// Queries whether a function parameter is certified for FBIP in-place HAMT map updates in `lintbl` (never a `&`
 /// borrow parameter, whose caller still owns the map).
 pub fn xa_o2_param_mlin_p(fname: Val, pname: Val, mod_: Val) -> Val {
@@ -3370,7 +3320,7 @@ pub fn xa_o2_param_mlin_p(fname: Val, pname: Val, mod_: Val) -> Val {
     } else {
         let hit = xa_sb_get_val(fname, mtbl);
         if (!hit.is_none()) {
-            if al_truthy(&(xa_o2_str_in_list_p(pname, hit))) {
+            if al_truthy(&(xa_str_in_list_p(pname, hit))) {
                 (xa_o2_param_borrow_p(fname, pname, mod_)).is_none()
             } else {
                 None
@@ -3390,7 +3340,7 @@ pub fn xa_o2_param_rlin_p(fname: Val, pname: Val, mod_: Val) -> Val {
     } else {
         let hit = xa_sb_get_val(fname, rtbl);
         if (!hit.is_none()) {
-            if al_truthy(&(xa_o2_str_in_list_p(pname, hit))) {
+            if al_truthy(&(xa_str_in_list_p(pname, hit))) {
                 (xa_o2_param_borrow_p(fname, pname, mod_)).is_none()
             } else {
                 None
@@ -3519,7 +3469,7 @@ pub fn xa_o2_pre_let_bnds_ok_p(bnds: Val) -> Val {
     } else {
         let b = head(bnds);
         if (pairp(b) &&
-            al_truthy(&(xa_proper_list_p(b))) &&
+            al_truthy(&(xa_asm_proper_list_p(b))) &&
             symbolp(head(b)) &&
             pairp(tail(b)) &&
             tail(tail(b)).is_none()) {
@@ -3547,7 +3497,7 @@ pub fn xa_o2_pre_push_cond(cls: Val, lex: Val, funs: Val, globs: Val, stk: Val) 
         stk
     } else {
         let cl = head(cls);
-        if (pairp(cl).is_none() || xa_proper_list_p(cl).is_none()) {
+        if (pairp(cl).is_none() || xa_asm_proper_list_p(cl).is_none()) {
             panic!("{}", "Malformed cond clause");
         } else {
             let tst = head(cl);
@@ -3575,7 +3525,7 @@ pub fn xa_o2_pre_push_case(cls: Val, lex: Val, stk: Val) -> Val {
         stk
     } else {
         let cl = head(cls);
-        if (pairp(cl).is_none() || xa_proper_list_p(cl).is_none()) {
+        if (pairp(cl).is_none() || xa_asm_proper_list_p(cl).is_none()) {
             panic!("{}", "Malformed case clause");
         } else {
             let s1 = xa_push_exprs_with(lex, stk, tail(cl));
@@ -3723,7 +3673,7 @@ pub fn xa_o2_pre_loop(stk: Val, funs: Val, globs: Val, cspec: Val, intop: Val) -
                     } else {
                         let bnds = head(args);
                         let s1 = xa_push_let_rhss(bnds, lex, rem);
-                        let nlex = xa_sym_set_add_list(xa_o2_let_bnd_names(bnds, None), lex);
+                        let nlex = xa_sym_set_add_list(xa_cap_let_names(bnds, None), lex);
                         xa_o2_pre_loop(xa_push_exprs_with(nlex, s1, tail(args)), funs, globs, cspec, intop)
                     }
                 } else if __xar_case_k == sym("let*") {
@@ -3733,7 +3683,7 @@ pub fn xa_o2_pre_loop(stk: Val, funs: Val, globs: Val, cspec: Val, intop: Val) -
                         xa_o2_pre_loop(xa_o2_pre_push_letstar(head(args), tail(args), lex, rem), funs, globs, cspec, intop)
                     }
                 } else if __xar_case_k == sym("mv-let") {
-                    if ((argc < 2) || xa_proper_list_p(head(args)).is_none()) {
+                    if ((argc < 2) || xa_asm_proper_list_p(head(args)).is_none()) {
                         panic!("{}", "Malformed mv-let form");
                     } else {
                         let _idok = xa_pure_id_chk(head(args));
@@ -3742,7 +3692,7 @@ pub fn xa_o2_pre_loop(stk: Val, funs: Val, globs: Val, cspec: Val, intop: Val) -
                         xa_o2_pre_loop(cons(cons(nth(1, args), lex), xa_push_exprs_with(nlex, rem, tail(tail(args)))), funs, globs, cspec, intop)
                     }
                 } else if __xar_case_k == sym("lambda") {
-                    if ((argc < 1) || xa_proper_list_p(head(args)).is_none()) {
+                    if ((argc < 1) || xa_asm_proper_list_p(head(args)).is_none()) {
                         panic!("{}", "Malformed lambda form");
                     } else if (xa_list_len(head(args)) > 1030) {
                         panic!("{}", "Too many function parameters (max 1030)");
@@ -3873,9 +3823,9 @@ pub fn xa_o2_pre_check_defuns_with(names: Val, funs: Val, globs: Val, cspec: Val
                 xa_o2_pre_check_defuns_with(tail(names), funs, globs, cspec, mres_tbl)
             } else if (xa_list_len(params) > 1030) {
                 panic!("{}", "Too many function parameters (max 1030)");
-            } else if (xa_proper_list_p(params).is_none() ||
+            } else if (xa_asm_proper_list_p(params).is_none() ||
                 xa_o2_sc_all_syms_p(params).is_none() ||
-                xa_proper_list_p(body).is_none()) {
+                xa_asm_proper_list_p(body).is_none()) {
                 panic!("{}", concat("Malformed defun form: ", fn_));
             } else {
                 let mhit = xa_sb_get_val(fn_, mres_tbl);

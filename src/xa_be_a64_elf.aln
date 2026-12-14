@@ -143,12 +143,6 @@
       (xa-be-a64-peep-fix-lout (cdr pref-lout) dbit rd2bit
         (cons (fxor (fxand m (fxxor 536870911 dbit)) rd2bit) acc)))))
 
-;; Prepend reversed prefix list `rev-pref` onto `tail`.
-(def xa-be-a64-peep-rev-prepend (rev-pref tail)
-  (if (null rev-pref)
-    tail
-    (xa-be-a64-peep-rev-prepend (cdr rev-pref) (cons (car rev-pref) tail))))
-
 ;; Zero-alloc read-only check whether a candidate `(mov-rr rd2 d)` exists within `fuel` steps before a barrier.
 (def xa-be-a64-peep-has-retgt-mov-p (d out fuel)
   (if (or (null out) (fx<= fuel 0))
@@ -175,7 +169,7 @@
                     (fx= (fxand clive dbit) 0)
                     (xa-be-a64-peep-pref-no-touch-p pref-out (xa-be-a64-peep-gbit rd2) bl-use trap-live call-use-m))
              (let* ((rd2bit (xa-be-a64-peep-gbit rd2))
-                    (nout (xa-be-a64-peep-rev-prepend pref-out (cdr out)))
+                    (nout (xa-obj-wasm-bs pref-out (cdr out)))
                     (nlout (xa-be-a64-peep-fix-lout pref-lout dbit rd2bit (cdr lout))))
                (list rd2 nout nlout))
              nil)))
@@ -265,7 +259,7 @@
          ((xa-be-a64-peep-flag-sink-p op) t)
          ((or (eq op 'bcond) (eq op 'bcond-far))
           (if (and (xa-be-a64-peep-c-free-cc-p (nth 1 ins))
-                   (or (not (xa-be-a64-peep-local-lbl-p (nth 2 ins)))
+                   (or (not (xa-be-x64-peep-local-lbl-p (nth 2 ins)))
                        (and (not (null flag-m)) (has flag-m (nth 2 ins)))))
             (xa-be-a64-peep-c-free-readers-p (cdr rest) flag-m ft-fdead (fx- fuel 1))
             nil))
@@ -283,12 +277,12 @@
          ((eq op 'b) (and (not (null flag-m)) (has flag-m (nth 1 ins))))
          ((or (eq op 'cbz) (eq op 'cbnz) (eq op 'cbz-far) (eq op 'cbnz-far))
           (if (and (not (null flag-m))
-                   (or (not (xa-be-a64-peep-local-lbl-p (nth 2 ins))) (has flag-m (nth 2 ins))))
+                   (or (not (xa-be-x64-peep-local-lbl-p (nth 2 ins))) (has flag-m (nth 2 ins))))
             (xa-be-a64-peep-c-free-readers-p (cdr rest) flag-m ft-fdead (fx- fuel 1))
             nil))
          ((or (eq op 'tbz) (eq op 'tbnz) (eq op 'tbz-far) (eq op 'tbnz-far))
           (if (and (not (null flag-m))
-                   (or (not (xa-be-a64-peep-local-lbl-p (nth 3 ins))) (has flag-m (nth 3 ins))))
+                   (or (not (xa-be-x64-peep-local-lbl-p (nth 3 ins))) (has flag-m (nth 3 ins))))
             (xa-be-a64-peep-c-free-readers-p (cdr rest) flag-m ft-fdead (fx- fuel 1))
             nil))
          ((or (eq op 'b-far) (eq op 'br) (eq op 'lbl)) nil)
@@ -708,7 +702,7 @@
                     (equal (nth 1 o0) d) (not (equal b d)) (fx< b 31)
                     (fx= (fxand (car lout) (xa-be-a64-peep-gbit d)) 0)
                     (if (null tail-out) ft-fdead (xa-be-a64-peep-flags-dead-blk-p tail-out flag-m 16))
-                    (or (not (xa-be-a64-peep-local-lbl-p tgt)) (has flag-m tgt)))
+                    (or (not (xa-be-x64-peep-local-lbl-p tgt)) (has flag-m tgt)))
              (let ((cop (case (car sk) (lsl 'cmp-r-lsl) (lsr 'cmp-r-lsr) (else 'cmp-r-asr))))
                (list 'shcmp (list cop b rn (cdr sk)) (list 'bcond sw tgt) tail-out tail-lout (car (cdr lout))))
              nil)))
@@ -774,7 +768,7 @@
                           (let ((after-o3 (cdr (cdr tail-out)))
                                 (tgt (nth 2 o3)))
                             (and (if (null after-o3) ft-fdead (xa-be-a64-peep-flags-dead-blk-p after-o3 flag-m 16))
-                                 (or (not (xa-be-a64-peep-local-lbl-p tgt)) (has flag-m tgt)))))))
+                                 (or (not (xa-be-x64-peep-local-lbl-p tgt)) (has flag-m tgt)))))))
               (let* ((dst (nth 1 o1))
                      (o2 (car tail-out))
                      (lo2 (fxshr (nth 3 o1) k))
@@ -946,7 +940,7 @@
     bad
     (let* ((l (car ks))
            (b (get lbl-m l))
-           (bad1 (if (or (has seen b) (not (xa-be-a64-peep-local-lbl-p l)))
+           (bad1 (if (or (has seen b) (not (xa-be-x64-peep-local-lbl-p l)))
                    (put bad b t)
                    bad)))
       (xa-be-a64-peep-sink-bad-lbls (cdr ks) lbl-m (put seen b t) bad1))))
@@ -1011,7 +1005,7 @@
            (succs (nth 4 blk))
            (ft-p (nth 6 blk))
            (tgt (if (and ft-p (fx< bid max-bid) (pairp succs) (null (cdr succs))) (car succs) nil))
-           (tbid (if (and (xa-be-a64-peep-local-lbl-p tgt) (equal (get ref-cnt tgt) 1)) (get lbl-m tgt) nil)))
+           (tbid (if (and (xa-be-x64-peep-local-lbl-p tgt) (equal (get ref-cnt tgt) 1)) (get lbl-m tgt) nil)))
       (if (and (not (null tbid)) (not (fx= tbid bid))
                (not (has fall-m tbid)) (not (has splice-m tbid))
                (pairp rins) (pairp (cdr rins)))
@@ -1106,7 +1100,7 @@
       (case op
         (lbl
          (let* ((l (nth 1 ins))
-                (bm1 (if (not (xa-be-a64-peep-local-lbl-p l)) (put bad-m l t) bad-m)))
+                (bm1 (if (not (xa-be-x64-peep-local-lbl-p l)) (put bad-m l t) bad-m)))
            (if cur-nonlbl
              (let ((nbid (fx+ bid 1)))
                (xa-be-a64-mv-split r1 nbid (list ins) nil (put lbl-m l nbid) bm1
@@ -1265,7 +1259,7 @@
       (case op
         (lbl
          (let* ((l (cadr ins))
-                (bm1 (if (not (xa-be-a64-peep-local-lbl-p l)) (put bad-m l t) bad-m)))
+                (bm1 (if (not (xa-be-x64-peep-local-lbl-p l)) (put bad-m l t) bad-m)))
            (if cur-nonlbl
              (let ((nbid (fx+ bid 1)))
                (xa-be-a64-mv-split-rev r1 nbid (list ins) nil (put lbl-m l nbid) bm1
@@ -1544,8 +1538,8 @@
            (rest (cdr xs))
            (exit-lbl (xa-be-a64-peep-br-tgt ins)))
       (cond
-        ((and (xa-be-a64-peep-local-lbl-p exit-lbl) (pairp rest)
-              (eq (car (car rest)) 'lbl) (xa-be-a64-peep-local-lbl-p (nth 1 (car rest)))
+        ((and (xa-be-x64-peep-local-lbl-p exit-lbl) (pairp rest)
+              (eq (car (car rest)) 'lbl) (xa-be-x64-peep-local-lbl-p (nth 1 (car rest)))
               (not (xa-be-a64-peep-leading-lbl-p rest exit-lbl)))
          (let ((back (xa-be-a64-peep-invert-br ins (nth 1 (car rest)))))
            (if (null back) nil (list rev-test back exit-lbl rest))))
@@ -1565,7 +1559,7 @@
          (cons rev-body rest))
         ;; Do not lay out a loop across alignment, inline data, or another function entry.
         ((or (eq op 'align8) (eq op 'align16) (eq op 'align32) (eq op 'zeros) (eq op 'u64-lbl) (eq op 'addr)
-             (eq op 'u32) (eq op 'u64) (and (eq op 'lbl) (not (xa-be-a64-peep-local-lbl-p (nth 1 ins)))))
+             (eq op 'u32) (eq op 'u64) (and (eq op 'lbl) (not (xa-be-x64-peep-local-lbl-p (nth 1 ins)))))
          nil)
         (t (xa-be-a64-peep-loop-latch rest hdr exit-lbl (fx- fuel 1) (cons ins rev-body)))))))
 
@@ -1577,7 +1571,7 @@
            (rest (cdr xs)))
       (if (and (eq (car ins) 'lbl)
                (let ((hdr (cadr ins)))
-                 (and (xa-be-a64-peep-local-lbl-p hdr)
+                 (and (xa-be-x64-peep-local-lbl-p hdr)
                       (let ((test (xa-be-a64-peep-loop-test rest 2 nil)))
                         (and (not (null test))
                              (not (equal hdr (nth 2 test)))
@@ -1592,7 +1586,7 @@
     (let* ((ins (car xs))
            (rest (cdr xs))
            (hdr (if (eq (car ins) 'lbl) (cadr ins) nil))
-           (test (if (xa-be-a64-peep-local-lbl-p hdr) (xa-be-a64-peep-loop-test rest 2 nil) nil))
+           (test (if (xa-be-x64-peep-local-lbl-p hdr) (xa-be-a64-peep-loop-test rest 2 nil) nil))
            (exit-lbl (if (null test) nil (nth 2 test)))
            (latch (if (or (null test) (equal hdr exit-lbl)) nil
                     (xa-be-a64-peep-loop-latch (nth 3 test) hdr exit-lbl 96 nil))))
@@ -1664,7 +1658,7 @@
                 (nst (cond
                        ((null after-st) nil)
                        ((eq after-st 'lbl-ok) 'lbl-ok)
-                       ((or (not (xa-be-a64-peep-local-lbl-p l)) (has fwd-refs l)) 'lbl-ok)
+                       ((or (not (xa-be-x64-peep-local-lbl-p l)) (has fwd-refs l)) 'lbl-ok)
                        (t 'lbl-bad))))
            (xa-be-a64-ddb-all-reach-p rest nst fwd-refs)))
         (br t)
@@ -1724,7 +1718,7 @@
     acc
     (let ((blk (xa-air-v-blk-at blks i)))
       (xa-be-a64-bp-lbl-map blks (fx+ i 1) n blk-lbl-map
-        (if (pairp (xa-air-blk-params blk)) (put acc (xa-be-a64-block-label blk-lbl-map i) t) acc)))))
+        (if (pairp (xa-air-blk-params blk)) (put acc (xa-be-x64-block-label blk-lbl-map i) t) acc)))))
 
 ;; True when `r1` (tail after a local `(lbl L)`) begins with a threadable label/branch hitting a label in `bp-lbls`.
 (def- xa-be-a64-bp-next-hits-p (r1 bp-lbls)
@@ -1832,12 +1826,6 @@
 ;; Initialize a streaming per-function packed AArch64 assembler state `(pos gtbl acc rels widx sdefs)`.
 (def xa-be-a64-stream-new (start-pos seed-gtbl)
   (list start-pos (if (null seed-gtbl) (map) seed-gtbl) nil nil 0 nil))
-
-;; Append `n` AArch64 `NOP` words (`0xd503201f`) for executable alignment padding in packed chunks.
-(def xa-be-a64-push-nop-words (n acc)
-  (if (fx<= n 0)
-    acc
-    (xa-be-a64-push-nop-words (fx- n 1) (cons (xa-pk-u32 3573751839) acc))))
 
 ;; Collect string labels defined inside a single function so inter-function branches can be identified.
 (def xa-be-a64-fn-collect-str-lbls (forms tbl)
@@ -2153,12 +2141,12 @@
          (let* ((pad (xa-be-a64-align-pad pos (cond ((eq op 'align32) 32) ((eq op 'align16) 16) (t 8))))
                 (nw (fxshr pad 2)))
            (xa-be-a64-fn-encode-loop-env (cdr forms) (fx+ pos pad) fenv
-             (xa-be-a64-push-nop-words nw acc) rels (fx+ widx nw) ven-gtbl)))
+             (xa-be-a64-push-nops-enc nw acc) rels (fx+ widx nw) ven-gtbl)))
         (zeros
          (let* ((cnt (cadr form))
                 (nw (if (fx> cnt 0) (fxshr (xa-be-a64-align-up cnt 4) 2) 0)))
            (xa-be-a64-fn-encode-loop-env (cdr forms) (fx+ pos (fxshl nw 2)) fenv
-             (xa-be-a64-push-nop-words nw acc) rels (fx+ widx nw) ven-gtbl)))
+             (xa-be-a64-push-nops-enc nw acc) rels (fx+ widx nw) ven-gtbl)))
         (adr-lbl
          (let* ((albl (nth 2 form))
                 (arel (if (numberp albl)
@@ -2277,7 +2265,7 @@
     (reverse acc)
     (let ((f (car forms)))
       (cond
-        ((and (pairp f) (eq (car f) 'adr-ldr-x) (xa-qs-lbl-in-p (nth 2 f) qsl))
+        ((and (pairp f) (eq (car f) 'adr-ldr-x) (xa-air-dual-str-mem-p (nth 2 f) qsl))
          (xa-be-a64-qs-guard-lbls-loop (cdr forms) qsl (cons f (cons (list 'qs-chk (nth 2 f)) acc))))
         ((and (pairp f) (not (eq (car f) 'lbl)) (xa-qs-ins-has-p (cdr f) qsl))
          (error (cat "xa-be-a64-qs-guard-fn-ir: unguarded static quote op: " (str (car f)))))
@@ -2323,7 +2311,7 @@
          (cpad (xa-be-a64-align-pad cpos0 32))
          (nw (/ cpad 4))
          (cpos (+ cpos0 cpad))
-         (acc1 (xa-be-a64-push-nop-words nw acc0))
+         (acc1 (xa-be-a64-push-nops-enc nw acc0))
          (pvec (i64-vec-from-list (reverse acc1)))
          (rels (reverse (nth 3 sst)))
          (sdefs (reverse (nth 5 sst))))
@@ -2577,7 +2565,7 @@
 
 ;; True when `lh` is a single-pred local loop header referenced solely by one unconditional `(b lh)` back-edge.
 (def- xa-be-a64-rot-hdr-ok-p (lh all-refs b-refs)
-  (and (xa-be-a64-peep-local-lbl-p lh)
+  (and (xa-be-x64-peep-local-lbl-p lh)
        (has all-refs lh) (fx= (get all-refs lh) 1)
        (has b-refs lh) (fx= (get b-refs lh) 1)))
 
@@ -2668,7 +2656,7 @@
     (if (fx= (map-len (cdr rc)) 0) ir (xa-be-a64-rot-apply (car rc) (cdr rc) nil))))
 
 ;; True when ARMv8 condition `cc` depends only on Z and/or N flags (exact for `tst` vs `and + cmp #0`).
-(def- xa-be-a64-pp-zn-cc-p (cc)
+(def xa-be-a64-pp-zn-cc-p (cc)
   (or (equal cc "eq") (equal cc "e") (equal cc "ne") (equal cc "mi") (equal cc "pl")))
 
 ;; Try folding `(and-bm/and-bm0/and-r d ...); (cmp-i d 0); <Z/N consumer>` using exact global liveness and `flag-m`.

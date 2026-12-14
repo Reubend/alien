@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 65 fns, 0 structs | 38 effectful]
+% [Alien pure view (erlang) | 66 fns, 0 structs | 38 effectful]
 % effects: sys-exec=23
 -module(alien_mod).
 -export([xal_parse_cli/2, xalj_hex_nibble/1, xalj_json_esc_char/1, xalj_cont_at_p/5, xalj_utf8_len/3, xalj_json_esc_loop/5, xal_json_esc_loop/4, xal_json_str/1, xal_json_bool/1, xal_print_build_json/1, xal_print_build_text/1, xal_st_name_escape/0, xal_st_hex_ok_p/1, xal_st_cache_checks_1/0, xal_st_cache_dir_checks/1, xal_st_refused_dir_check/1, xal_st_alias_expect_hit/7, xal_st_alias_expect_ok/6, xal_st_cli_alias_reject/8, xal_st_cache_alias_checks/1, xal_st_mk_entries/3, xal_st_cache_entry_checks/1, xal_st_moved_plan_check/1, xal_st_bad_comp_script/0, xal_st_unsigned_p/1, xal_st_compiler_output_check/1, xal_st_cache_checks/0, xal_st_a64_xao6_and_parse/0, xal_st_a64_link_and_relocs/0, xal_st_a64_veneer_and_guards/0, xal_st_a64_fwd_veneer_and_guards/0, xal_st_init_freeze_top_order/0, xal_st_check_btbl_elf/6, xal_st_btbl_short_clo_guards/1, xal_st_btbl_and_xao7/0, xal_st_reloc_slice_bias/0, xal_st_btbl_framing/0, xal_st_xao7_hostile_decode/0, xal_st_a64_tests/0, xal_st_xif_write_units/4, xal_st_xif_backends/7, xal_st_xif_build_on/7, xal_st_xif_build/5, xal_st_which_in/2, xal_st_which_local/1, xal_st_which/1, xal_st_find_qemu/0, xal_st_xif_resolution/1, xal_st_xif_t9c_cross_unit/1, xal_st_xif_adt_bases/2, xal_st_r16_malformed/0, xal_st_r18_alias_chain_loop/4, xal_st_r18_alias_chain/2, xal_st_r16_xao_checks/2, xal_run_self_test_all/1]).
@@ -2776,43 +2776,129 @@ xal_st_xao7_hostile_decode() ->
         ]
     ),
     Csyms = xal_coff_ext_syms_loop(Cobj, 20, 2, 56, 72, 0, nil),
-    case al_null(begin
-        {values, _O, E} = xal_decode_xao2_safe(BadExpTrunc),
+    BadXao7Oob = bytes_concat(
+        [
+            "XAO7",
+            xal_zeros(4),
+            bytes_u32(1),
+            xal_zeros(44),
+            bytes_u32(16),
+            xal_zeros(28),
+            bytes_u32(4294967295)
+        ]
+    ),
+    BadXao8Oob = bytes_concat(
+        [
+            "XAO8",
+            xal_zeros(4),
+            bytes_u32(1),
+            xal_zeros(44),
+            bytes_u32(16),
+            xal_zeros(36),
+            bytes_u32(4294967295)
+        ]
+    ),
+    X7Err = begin
+        {values, _O, E} = xal_decode_xao2_safe(BadXao7Oob),
         E
+    end,
+    X8Err = begin
+        {values, _O_1, E_1} = xal_decode_xao2_safe(BadXao8Oob),
+        E_1
+    end,
+    MbRec = bytes_concat([bytes_u32(1), bytes_byte(15), bytes_byte(1), xal_bytes_of([0, 0]), xal_zeros(8)]),
+    MbNlists = xal_repeat_chunk(MbRec, 512, nil),
+    MbStr = (bytes_byte(0) ++ xal_repeat_chunk("AAAAAAAA", 256, nil)),
+    MbLc = bytes_concat(
+        [
+            bytes_u32(2),
+            bytes_u32(24),
+            bytes_u32(56),
+            bytes_u32(512),
+            bytes_u32(al_wrap((56 + al_len(MbNlists)))),
+            bytes_u32(al_len(MbStr))
+        ]
+    ),
+    MbSyms = xal_macho_ext_syms(bytes_concat([Mh, MbLc, MbNlists, MbStr])),
+    CbRec = bytes_concat([bytes_u32(0), bytes_u32(4), bytes_u32(0), xal_bytes_of([1, 0, 0, 0, 2, 0])]),
+    CbSymsBin = xal_repeat_chunk(CbRec, 512, nil),
+    CbStr = (bytes_u32(2052) ++ xal_repeat_chunk("BBBBBBBB", 256, nil)),
+    CbObj = bytes_concat(
+        [
+            xal_bytes_of([100, 134, 1, 0]),
+            xal_zeros(4),
+            bytes_u32(20),
+            bytes_u32(512),
+            xal_zeros(4),
+            CbSymsBin,
+            CbStr
+        ]
+    ),
+    CbSyms = xal_coff_ext_syms_loop(CbObj, 20, 512, al_wrap((20 + al_len(CbSymsBin))), al_len(CbObj), 0, nil),
+    MoNlists = xal_st_make_macho_overlap_nlists(1, 257, nil),
+    MoLc = bytes_concat(
+        [
+            bytes_u32(2),
+            bytes_u32(24),
+            bytes_u32(56),
+            bytes_u32(256),
+            bytes_u32(al_wrap((56 + al_len(MoNlists)))),
+            bytes_u32(al_len(MbStr))
+        ]
+    ),
+    MoSyms = xal_macho_ext_syms(bytes_concat([Mh, MoLc, MoNlists, MbStr])),
+    case al_null(begin
+        {values, _O_2, E_2} = xal_decode_xao2_safe(BadExpTrunc),
+        E_2
     end) of
         true -> "Hostile truncated XAO7 exports accepted";
         false -> case al_null(begin
-            {values, _O_1, E_1} = xal_decode_xao2_safe(BadExpClo),
-            E_1
+            {values, _O_3, E_3} = xal_decode_xao2_safe(BadExpClo),
+            E_3
         end) of
             true -> "Hostile OOB XAO7 export closure accepted";
             false -> case al_null(begin
-                {values, _O_2, E_2} = xal_decode_xao2_safe(BadExpCstr),
-                E_2
+                {values, _O_4, E_4} = xal_decode_xao2_safe(BadExpCstr),
+                E_4
             end) of
                 true -> "Hostile OOB XAO7 export cstring accepted";
                 false -> case al_null(begin
-                    {values, _O_3, E_3} = xal_decode_xao2_safe(BadRelLoc),
-                    E_3
+                    {values, _O_5, E_5} = xal_decode_xao2_safe(BadRelLoc),
+                    E_5
                 end) of
                     true -> "Hostile OOB XAO7 local reloc target accepted";
                     false -> case al_null(begin
-                        {values, _O_4, E_4} = xal_decode_xao2_safe(BadRelExt),
-                        E_4
+                        {values, _O_6, E_6} = xal_decode_xao2_safe(BadRelExt),
+                        E_6
                     end) of
                         true -> "Hostile OOB XAO7 ext reloc index accepted";
                         false -> case al_null(begin
-                            {values, _O_5, E_5} = xal_decode_xao2_safe(BadCrelOff),
-                            E_5
+                            {values, _O_7, E_7} = xal_decode_xao2_safe(BadCrelOff),
+                            E_7
                         end) of
                             true -> "Hostile OOB XAO7 crel patch site accepted";
-                            false -> case (not (xal_list_len(Msyms) =:= 512)) of
-                                true -> "Mach-O ext sym sort/dedup count mismatch";
-                                false -> case (not (al_car(Msyms) =:= "_s1")) of
-                                    true -> "Mach-O ext sym sort order mismatch";
-                                    false -> case (not (Csyms =:= ["_ok_long_sym"])) of
-                                        true -> "COFF ext-syms failed strtab boundary/header-offset check";
-                                        false -> nil
+                            false -> case (not (is_list(X7Err) andalso (string_find(X7Err, "payload length mismatch", 0) >= 0))) of
+                                true -> ("Hostile XAO7 OOB rel_syms gave wrong error: " ++ al_str(X7Err));
+                                false -> case (not (is_list(X8Err) andalso (string_find(X8Err, "payload length mismatch", 0) >= 0))) of
+                                    true -> ("Hostile XAO8 OOB rel_syms gave wrong error: " ++ al_str(X8Err));
+                                    false -> case (not ((xal_list_len(MbSyms) =:= 1) andalso (al_len(al_car(MbSyms)) =:= 2048))) of
+                                        true -> "Mach-O duplicate strx symtab bomb did not deduplicate to 1 symbol";
+                                        false -> case (not ((xal_list_len(CbSyms) =:= 1) andalso (al_len(al_car(CbSyms)) =:= 2048))) of
+                                            true -> "COFF duplicate strtab-offset symtab bomb did not deduplicate to 1 symbol";
+                                            false -> case (xal_list_len(MoSyms) > 48) of
+                                                true -> "Mach-O overlapping-suffix symtab bomb exceeded O(N) byte cap";
+                                                false -> case (not (xal_list_len(Msyms) =:= 512)) of
+                                                    true -> "Mach-O ext sym sort/dedup count mismatch";
+                                                    false -> case (not (al_car(Msyms) =:= "_s1")) of
+                                                        true -> "Mach-O ext sym sort order mismatch";
+                                                        false -> case (not (Csyms =:= ["_ok_long_sym"])) of
+                                                            true -> "COFF ext-syms failed strtab boundary/header-offset check";
+                                                            false -> nil
+                                                        end
+                                                    end
+                                                end
+                                            end
+                                        end
                                     end
                                 end
                             end
@@ -2821,6 +2907,17 @@ xal_st_xao7_hostile_decode() ->
                 end
             end
         end
+    end.
+
+%% Build Mach-O nlist_64 records with distinct strx offsets k..lim-1 for overlapping-suffix OOM-cap testing.
+% local
+% -spec xal_st_make_macho_overlap_nlists(integer(), integer(), xal_strlist()) -> string().
+xal_st_make_macho_overlap_nlists(K, Lim, Acc) ->
+    case (K >= Lim) of
+        true -> bytes_concat(lists:reverse(Acc));
+        false ->
+            Rec = bytes_concat([bytes_u32(K), bytes_byte(15), bytes_byte(1), xal_bytes_of([0, 0]), xal_zeros(8)]),
+            xal_st_make_macho_overlap_nlists(al_wrap((K + 1)), Lim, al_cons(Rec, Acc))
     end.
 
 %% Run all AArch64, init-freeze-top, and XAO7/BTBL linker self-test suites in sequence.

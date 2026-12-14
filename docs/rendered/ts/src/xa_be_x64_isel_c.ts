@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 45 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 44 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -95,17 +95,6 @@ export function xaBeX64WideTysP(ts: unknown): unknown {
   }
 }
 
-/** Whether any (name type) destination has a 256-bit vector type. */
-export function xaBeX64WideDstsP(ds: unknown): unknown {
-  if ((!pairp(ds))) {
-    return null;
-  } else if (al_truthy(xaBeX64WideTyP(xaAirVDstType(head(ds))))) {
-    return true;
-  } else {
-    return xaBeX64WideDstsP(tail(ds));
-  }
-}
-
 /** Whether an AIR-L instruction op transfers values through the call ABI (arguments in registers or gs:[512..]). */
 export function xaBeX64CallOpP(opstr: unknown): unknown {
   return (
@@ -173,7 +162,7 @@ export function xaBeX64WideAbiInsts(insts: unknown, i: unknown, n: unknown, valt
     const ins = xaAirVInstAt(insts, i);
     const opstr = al_str(xaAirInstOp(ins));
     if ((al_truthy(xaBeX64CallOpP(opstr)) &&
-      (al_truthy(xaBeX64WideDstsP(xaAirInstDsts(ins))) ||
+      (al_truthy(xaBeX64WideParamsP(xaAirInstDsts(ins))) ||
         al_truthy(xaBeX64WideOpsP(xaAirInstArgs(ins), valtbl))))) {
       return ("a " + (opstr + " argument or result"));
     } else {
@@ -187,7 +176,7 @@ export function xaBeX64Cas64P(ins: unknown): unknown {
   const args = xaAirInstArgs(ins);
   const dsts = xaAirInstDsts(ins);
   const hasTy = (pairp(args) && al_eq(xaAirVOpTag(head(args)), sym("imm-type")));
-  const mty = (al_truthy(hasTy) ? al_str(xaAirVOpArg1(head(args))) : (pairp(dsts) ? al_str(xaAirVDstType(head(dsts))) : "i64"));
+  const mty = (al_truthy(hasTy) ? al_str(xaAirVOpArg1(head(args))) : (pairp(dsts) ? al_str(xaAirVParamType(head(dsts))) : "i64"));
   return al_bool((!(al_equal(mty, "b1") ||
     al_equal(mty, "i8") ||
     al_equal(mty, "i16") ||
@@ -279,7 +268,7 @@ export function xaBeX64LowerInstOp(ins: unknown, ipos: unknown, airFn: unknown, 
   const valtbl = xaAirFnValtbl(airFn);
   const hasD0 = pairp(dsts);
   const d0 = (al_truthy(hasD0) ? head(dsts) : null);
-  const d0Ty = (al_truthy(hasD0) ? xaAirVDstType(d0) : "val");
+  const d0Ty = (al_truthy(hasD0) ? xaAirVParamType(d0) : "val");
   const d0Xloc = (al_truthy(hasD0) ? xaBeX64VregLoc(xaAirVDstName(d0), locMap, vmap, fr) : null);
   if ((c0 === 99n)) {
     return xaBeX64LowerInstOpC(

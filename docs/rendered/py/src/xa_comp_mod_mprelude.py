@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 196 fns, 0 structs | 34 effectful]
+# [Alien pure view (python) | 192 fns, 0 structs | 34 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -86,7 +86,7 @@ def xa_xao_collect_priv_rmap(forms, uid, rmap):
         f = head(forms)
         fn = (
             xa_def_hdr_name(nth(1, f))
-            if (pairp(f) and al_truthy(xa_proper_list_p(f)) and symbolp(head(f)) and (xa_list_len(f) >= 4))
+            if (pairp(f) and al_truthy(xa_asm_proper_list_p(f)) and symbolp(head(f)) and (xa_list_len(f) >= 4))
             else None
         )
         if (not (fn is None)):
@@ -310,14 +310,7 @@ def xa_xao_arw_co(val, kstk):
 
 # Prepend a proper list prefix onto an arbitrary (possibly dotted) tail.
 def xa_xao_append_dotted(xs, tl):
-    return xa_xao_rev_dotted(reverse(xs), tl)
-
-# Tail-recursive helper reversing a prefix onto a possibly improper tail.
-def xa_xao_rev_dotted(rxs, acc):
-    if (rxs is None):
-        return acc
-    else:
-        return xa_xao_rev_dotted(tail(rxs), cons(head(rxs), acc))
+    return xa_obj_wasm_bs(reverse(xs), tl)
 
 # Alpha-rename a sequence of expressions under a unit's mangling map and lexical scope.
 def xa_xao_arw_exprs(exprs, rmap, lex, acc):
@@ -396,7 +389,7 @@ def xa_xao_collect_pub_rmap(forms, uid, rmap):
         f = head(forms)
         fn = (
             xa_def_hdr_name(nth(1, f))
-            if (pairp(f) and al_truthy(xa_proper_list_p(f)) and symbolp(head(f)) and (xa_list_len(f) >= 4))
+            if (pairp(f) and al_truthy(xa_asm_proper_list_p(f)) and symbolp(head(f)) and (xa_list_len(f) >= 4))
             else None
         )
         if (not (fn is None)):
@@ -437,7 +430,7 @@ def xa_xao_split_unit_macs(forms, mod_exps, priv_macs, exp_macs, other_forms):
     else:
         f = head(forms)
         if (al_truthy(xa_umac_form_is_defmacro_p(f)) and
-            al_truthy(xa_proper_list_p(f)) and
+            al_truthy(xa_asm_proper_list_p(f)) and
             (xa_list_len(f) >= 4) and
             symbolp(nth(1, f))):
             if al_truthy(xa_xao_mac_exported_p(f, mod_exps)):
@@ -555,7 +548,7 @@ def xa_xao_index_unit_helpers(forms, uid, rmap, hmap, tmap, priv_raw, pub_raw):
         return [hmap, tmap, cons(priv_raw, pub_raw)]
     else:
         f = head(forms)
-        if (pairp(f) and al_truthy(xa_proper_list_p(f)) and symbolp(head(f)) and pairp(tail(f))):
+        if (pairp(f) and al_truthy(xa_asm_proper_list_p(f)) and symbolp(head(f)) and pairp(tail(f))):
             hn = string_downcase(str(head(f)))
             if ((al_equal(hn, "def") or
                     al_equal(hn, "defun") or
@@ -622,7 +615,7 @@ def xa_xao_collect_unit_macs(forms, uid, mod_exps, rmap, mset, macs_acc):
     else:
         f = head(forms)
         if al_truthy(xa_umac_form_is_defmacro_p(f)):
-            if ((xa_proper_list_p(f) is None) or (xa_list_len(f) < 4) or (symbolp(nth(1, f)) is None)):
+            if ((xa_asm_proper_list_p(f) is None) or (xa_list_len(f) < 4) or (symbolp(nth(1, f)) is None)):
                 raise RuntimeError("Malformed defmacro: expected (defmacro name (params...) body...)")
             else:
                 mnm = string_downcase(str(nth(1, f)))
@@ -722,7 +715,7 @@ def xa_xao_collect_unit_priv_macs(forms, uid, mod_exps, rmap, acc):
     else:
         f = head(forms)
         if (al_truthy(xa_umac_form_is_defmacro_p(f)) and
-            al_truthy(xa_proper_list_p(f)) and
+            al_truthy(xa_asm_proper_list_p(f)) and
             (xa_list_len(f) >= 4) and
             symbolp(nth(1, f)) and
             (xa_xao_mac_exported_p(f, mod_exps) is None)):
@@ -911,7 +904,7 @@ def xa_xao_pass1b_wave(uinfos, pub_rmap0, hmap, tmap, pub_raw, pending, force_2,
                     if (sib_h is None)
                     else (
                         lambda pal:
-                            xa_append_fast(xa_xao_strip_tags(sib_h, None), xa_xao_strip_alias_defs(pal, None))
+                            xa_append_fast(xa_air_opt_par_strip_idx(sib_h, None), xa_xao_strip_alias_defs(pal, None))
                     )(tail(xa_xao_collect_pub_aliases(sib_h, pub_raw, None, None)))
                 )
                 um = xa_xao_expand_priv_mod_macs_with(um0, mod_exps, sib_forms)
@@ -1098,7 +1091,7 @@ def xa_xao_seed_mac_syms(tmacs, hmap, tmap, acc):
         mf = tail(head(tmacs))
         body = tail(tail(tail(mf)))
         mlex = xa_umac_bind_ps_avl(nth(2, mf), None)
-        bsyms = xa_umac_scan_eval_syms(xa_umac_push_lex_list(body, mlex, None), None)
+        bsyms = xa_umac_scan_eval_syms(xa_ffi_push_env_exprs(body, mlex, None), None)
         all_s = xa_umac_all_syms_loop([body], None)
         acc0 = xa_umac_tag_val_syms(bsyms, acc)
         acc1 = xa_xao_filter_tagged_data_syms(all_s, hmap, acc0)
@@ -1125,7 +1118,7 @@ def xa_xao_tagged_extra_syms(hf, hmap):
         al_equal(hhd, "defun-local")):
         sig = xa_split_defun_sig(tail(tail(tail(hf))))
         hlex = xa_umac_bind_ps_avl(nth(2, hf), None)
-        ts1 = xa_umac_param_type_syms(nth(2, hf), None)
+        ts1 = xa_umac_struct_field_type_syms(nth(2, hf), None)
         ts2 = (xa_umac_ret_type_syms(nth(1, sig), ts1) if al_truthy(head(sig)) else ts1)
         rstk0 = xa_umac_param_ref_evals(nth(2, hf), hlex, None)
         rstk = (xa_umac_ret_ref_evals(nth(1, sig), hlex, rstk0) if al_truthy(head(sig)) else rstk0)
@@ -1278,7 +1271,7 @@ def xa_xao_reach_all_ext(todo, hmap, tmap, mmap, vseen, tseen, mseen, facc, ext,
                             hsyms0 = (
                                 None
                                 if al_truthy(already)
-                                else xa_umac_tag_val_syms(xa_umac_scan_eval_syms(xa_umac_push_lex_list(hbody, hlex, None), None), None)
+                                else xa_umac_tag_val_syms(xa_umac_scan_eval_syms(xa_ffi_push_env_exprs(hbody, hlex, None), None), None)
                             )
                             hsyms = (None if al_truthy(already) else xa_rev_prepend(xa_xao_tagged_extra_syms(hf, hmap), hsyms0))
                             return xa_xao_reach_all_ext(xa_rev_prepend(hsyms, rem), hmap, tmap, mmap, vseen1, tseen, mseen, facc1, ext, rmap)
@@ -1313,13 +1306,6 @@ def xa_xao_pick_top_calls(forms, mgset, acc):
         else:
             return xa_xao_pick_top_calls(tail(forms), mgset, acc)
 
-# Strip leading unit-id tags from `(uid . form)` pairs.
-def xa_xao_strip_tags(tforms, acc):
-    if (tforms is None):
-        return reverse(acc)
-    else:
-        return xa_xao_strip_tags(tail(tforms), cons(tail(head(tforms)), acc))
-
 # Validate and collect exported `defmacro` forms produced by expanding macro-generating calls in a unit.
 def xa_xao_pick_gen_macs(forms, uid, mod_exps, rmap, mset, acc):
     if (forms is None):
@@ -1327,7 +1313,7 @@ def xa_xao_pick_gen_macs(forms, uid, mod_exps, rmap, mset, acc):
     else:
         f = head(forms)
         if al_truthy(xa_umac_form_is_defmacro_p(f)):
-            if ((xa_proper_list_p(f) is None) or (xa_list_len(f) < 4) or (symbolp(nth(1, f)) is None)):
+            if ((xa_asm_proper_list_p(f) is None) or (xa_list_len(f) < 4) or (symbolp(nth(1, f)) is None)):
                 raise RuntimeError("Malformed defmacro: expected (defmacro name (params...) body...)")
             else:
                 mnm = string_downcase(str(nth(1, f)))
@@ -1610,7 +1596,7 @@ def xa_xao_macro_prelude_with_types(units, outer_types, outer_mods):
             alr = xa_xao_collect_mg_aliases(tmacs0, mgset, priv_raw, pub_raw)
             al_todo = head(alr)
             mg_aliases = tail(alr)
-            base_forms = xa_append_fast(xa_xao_strip_tags(helpers0, None), xa_xao_strip_tags(tmacs0, None))
+            base_forms = xa_append_fast(xa_air_opt_par_strip_idx(helpers0, None), xa_air_opt_par_strip_idx(tmacs0, None))
             mset0 = xa_xao_mac_names_set(tmacs0, None)
             extra_tmacs = xa_xao_harvest_macgen_units(uinfos, mgset, base_forms, mset0, rmaps, mset0, None)
             tmacs1 = (tmacs0 if (extra_tmacs is None) else xa_append_fast(tmacs0, reverse(extra_tmacs)))
@@ -1712,7 +1698,7 @@ def xa_xao_unit_fn_names(forms, acc):
         return acc
     else:
         f = head(forms)
-        if (pairp(f) and al_truthy(xa_proper_list_p(f)) and symbolp(head(f)) and pairp(tail(f))):
+        if (pairp(f) and al_truthy(xa_asm_proper_list_p(f)) and symbolp(head(f)) and pairp(tail(f))):
             hn = string_downcase(str(head(f)))
             if ((al_equal(hn, "def") or
                     al_equal(hn, "defun") or
@@ -1761,7 +1747,7 @@ def xa_xao_extract_other_prelude(pitems, uid_str, ufn_names, acc):
         return reverse(acc)
     else:
         it = head(pitems)
-        if (pairp(it) and al_truthy(xa_proper_list_p(it)) and symbolp(head(it))):
+        if (pairp(it) and al_truthy(xa_asm_proper_list_p(it)) and symbolp(head(it))):
             tag = string_downcase(str(head(it)))
             if (al_equal(tag, "xao-pre-item") and al_equal(xa_list_len(it), 3)):
                 form = nth(2, it)
@@ -2568,16 +2554,6 @@ def xa_air_ptw_mask_fns(fns, acc, origs):
         else:
             return xa_air_ptw_mask_fns(tail(fns), cons(fn, acc), origs)
 
-# Restore the original untouched function records for every function masked by `xa-air-ptw-mask-fns`.
-# local
-def xa_air_ptw_unmask_fns(fns, origs, acc):
-    if (fns is None):
-        return reverse(acc)
-    else:
-        fn = head(fns)
-        orig = origs.get(xa_air_fn_name(fn))
-        return xa_air_ptw_unmask_fns(tail(fns), origs, cons((fn if (orig is None) else orig), acc))
-
 # Guarded entry to `xa-air-ptw-mod-pass` that keeps non-legacy ABI (`raw-f64-v2`/`raw-mv`), W13-C `wproof-body`
 # twins, and TC-free/instrumented functions untouched so synthesized `ptw_go` tailcalls never violate ABI or wproof rules.
 def xa_air_ptw_mod_pass_safe(fns, mod_data):
@@ -2586,7 +2562,7 @@ def xa_air_ptw_mod_pass_safe(fns, mod_data):
     if al_num_eq(al_len(origs), 0):
         return xa_air_ptw_mod_pass(fns, mod_data)
     else:
-        return xa_air_ptw_unmask_fns(xa_air_ptw_mod_pass(head(mr), mod_data), origs, None)
+        return xa_air_wproof_merge_final(xa_air_ptw_mod_pass(head(mr), mod_data), origs, None)
 
 # Run fused AIR-H opt -> H-to-L -> AIR-L opt across functions with configurable LPT parallel thresholds.
 def xa_air_opt_hl_fns_opts(fns0, data_kinds0, mod_data, min_n: int, min_w: int):
@@ -3227,20 +3203,12 @@ def xa_dump_air_a64_s_mir_to(s_forms, out_path):
     _ = write_file(out_path, src)
     return "OK"
 
-# Push every element of `xs` onto `stk` without reversing (order-independent reachability walk).
-# local
-def xa_air_shake_push_all(xs, stk):
-    if pairp(xs):
-        return xa_air_shake_push_all(tail(xs), cons(head(xs), stk))
-    else:
-        return stk
-
 # Push `case` clause bodies onto `stk`, skipping datum keys.
 # local
 def xa_air_shake_push_case(cls, stk):
     if pairp(cls):
         cl = head(cls)
-        return xa_air_shake_push_case(tail(cls), (xa_air_shake_push_all(tail(cl), stk) if pairp(cl) else stk))
+        return xa_air_shake_push_case(tail(cls), (xa_air_l_rcc_push_all(tail(cl), stk) if pairp(cl) else stk))
     else:
         return stk
 
@@ -3249,7 +3217,7 @@ def xa_air_shake_push_case(cls, stk):
 def xa_air_shake_push_cond(cls, stk):
     if pairp(cls):
         cl = head(cls)
-        return xa_air_shake_push_cond(tail(cls), (xa_air_shake_push_all(cl, stk) if pairp(cl) else stk))
+        return xa_air_shake_push_cond(tail(cls), (xa_air_l_rcc_push_all(cl, stk) if pairp(cl) else stk))
     else:
         return stk
 
@@ -3288,7 +3256,7 @@ def xa_air_shake_scan_u(stk, work, funs, vis: dict[Any, Any], seen: dict[Any, An
             hd = head(expr)
             args = tail(expr)
             if (not symbolp(hd)):
-                return xa_air_shake_scan_u(xa_air_shake_push_all(expr, rem), work, funs, vis, seen, stop_at)
+                return xa_air_shake_scan_u(xa_air_l_rcc_push_all(expr, rem), work, funs, vis, seen, stop_at)
             elif (al_eq(hd, sym("quote")) or al_eq(hd, sym("__xa_vec_lit"))):
                 return xa_air_shake_scan_u(rem, work, funs, vis, seen, stop_at)
             elif (al_eq(hd, sym("__xa_ffi_cb")) and pairp(args) and stringp(head(args))):
@@ -3302,15 +3270,15 @@ def xa_air_shake_scan_u(stk, work, funs, vis: dict[Any, Any], seen: dict[Any, An
             elif al_eq(hd, sym("case")):
                 return xa_air_shake_scan_u(cons(head(args), xa_air_shake_push_case(tail(args), rem)), work, funs, vis, seen, stop_at)
             elif (al_eq(hd, sym("let")) or al_eq(hd, sym("let*"))):
-                return xa_air_shake_scan_u(xa_air_shake_push_all(tail(args), xa_air_shake_push_let_rhss(head(args), rem)), work, funs, vis, seen, stop_at)
+                return xa_air_shake_scan_u(xa_air_l_rcc_push_all(tail(args), xa_air_shake_push_let_rhss(head(args), rem)), work, funs, vis, seen, stop_at)
             elif al_eq(hd, sym("mv-let")):
-                return xa_air_shake_scan_u(xa_air_shake_push_all(tail(args), rem), work, funs, vis, seen, stop_at)
+                return xa_air_shake_scan_u(xa_air_l_rcc_push_all(tail(args), rem), work, funs, vis, seen, stop_at)
             elif al_eq(hd, sym("lambda")):
-                return xa_air_shake_scan_u(xa_air_shake_push_all(nth(4, xa_parse_lambda_hdr(args)), rem), work, funs, vis, seen, stop_at)
+                return xa_air_shake_scan_u(xa_air_l_rcc_push_all(nth(4, xa_parse_lambda_hdr(args)), rem), work, funs, vis, seen, stop_at)
             elif al_eq(hd, sym("cond")):
                 return xa_air_shake_scan_u(xa_air_shake_push_cond(args, rem), work, funs, vis, seen, stop_at)
             else:
-                s1 = xa_air_shake_push_all(args, rem)
+                s1 = xa_air_l_rcc_push_all(args, rem)
                 if ((hd is None) or (hd in seen)):
                     return xa_air_shake_scan_u(s1, work, funs, vis, seen, stop_at)
                 else:

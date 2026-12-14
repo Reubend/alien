@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 127 fns, 0 structs | 11 effectful]
+// [Alien pure view (ts) | 122 fns, 0 structs | 11 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m: any, k: any, v: any): any { const out = new Map(m); out.set(k, v); return out; }
@@ -113,16 +113,6 @@ export function xaPushNops(n: unknown, acc: unknown): unknown {
     return acc;
   } else {
     return xaPushNops(al_wrap((n - 1n)), cons(xaPk1(144n), acc));
-  }
-}
-
-/** Relocate a worker chunk's label definitions by adding `chunk-vbase` into the global assembler label table. */
-export function xaParShiftDefs(sdefs: unknown, chunkVbase: unknown, gtbl: unknown): unknown {
-  if ((sdefs === null)) {
-    return gtbl;
-  } else {
-    const d = head(sdefs);
-    return xaParShiftDefs(tail(sdefs), chunkVbase, xaLblPut(head(d), al_wrap((chunkVbase + tail(d))), gtbl));
   }
 }
 
@@ -371,7 +361,7 @@ export function xaParMergeChunksRange(resVec: unknown, idx: unknown, endIdx: unk
     const rels = nth(3n, cres);
     const sdefs = nth(4n, cres);
     const cvbase = al_wrap((vbase + pos));
-    const gtbl1 = xaParShiftDefs(sdefs, cvbase, gtbl);
+    const gtbl1 = xaRtBssBindLabels(sdefs, cvbase, gtbl);
     const acc1 = (
       al_truthy(keepVecP)
         ? ((plen === 0n) ? acc : cons([pvec, plen, rels, cvbase], acc))
@@ -589,7 +579,7 @@ export function xaJitAlnQtag(qv: unknown): unknown {
 }
 
 /**
- * Push the elements of a quoted list spine and its tail onto `stk`, stopping like `xa-qpair-split` at a cell headed
+ * Push the elements of a quoted list spine and its tail onto `stk`, stopping like `xa-be-a64-q-list-split` at a cell headed
  * by a literal tag (the init builder decodes that tail as a vector or map literal).
  */
 export function xaJitAlnQspine(xs: unknown, stk: unknown): unknown {
@@ -1200,15 +1190,6 @@ export function xaJitAlnDiagChunk(defs: unknown, fnSigs: unknown, cbt: unknown, 
   }
 }
 
-/** Add every key of the `call.rt` target set `m` to `acc`. */
-export function xaJitAlnNeedUnion(ks: unknown, m: unknown, acc: unknown): unknown {
-  if ((ks === null)) {
-    return acc;
-  } else {
-    return xaJitAlnNeedUnion(tail(ks), m, mapPut(acc, head(ks), true));
-  }
-}
-
 /**
  * `xa-jit-aln-whole-p` over the per-slice evidence `rs` of `xa-jit-aln-diag-chunk`: t on an FFI call, on data the init
  * could reject, or when the slices' `call.rt` targets are not all bound in `symalist`.
@@ -1225,7 +1206,7 @@ export function xaJitAlnDiagWholeP(rs: unknown, symalist: unknown, need: unknown
   } else if ((!al_truthy(tail(head(rs))))) {
     return true;
   } else {
-    return xaJitAlnDiagWholeP(tail(rs), symalist, xaJitAlnNeedUnion(mapKeys(head(head(rs))), head(head(rs)), need));
+    return xaJitAlnDiagWholeP(tail(rs), symalist, xaBeWasmVlhMergeSkip(mapKeys(head(head(rs))), head(head(rs)), need));
   }
 }
 
@@ -1382,17 +1363,6 @@ export function xaJitAlnOverlap(uforms: unknown, embed: unknown, symalist: unkno
   }
 }
 
-/** Proper-list length >= 0, or -1 if improper (shared by direct host macro walker and module resolver). */
-export function xaUmacFwLen(xs: unknown, acc: unknown): unknown {
-  if ((xs === null)) {
-    return acc;
-  } else if (pairp(xs)) {
-    return xaUmacFwLen(tail(xs), al_wrap((acc + 1n)));
-  } else {
-    return -1n;
-  }
-}
-
 /** Bind one parameter spec `p` into lexical map `lex` (mirror of `__xam_bind_one`). */
 export function xaUmacFwBindOne(p: unknown, lex: unknown): unknown {
   const s = (pairp(p) ? head(p) : p);
@@ -1440,10 +1410,10 @@ function xaUmacFwPatLexL(stk: unknown, lex: unknown): unknown {
         return xaUmacFwPatLexL(rem, lex);
       } else if ((symbolp(hd) && al_equal(stringDowncase(al_str(hd)), "record"))) {
         return null;
-      } else if ((symbolp(hd) && al_equal(al_str(hd), ":") && (xaUmacFwLen(p, 0n) === 3n))) {
+      } else if ((symbolp(hd) && al_equal(al_str(hd), ":") && (xaFfiListLenLoop(p, 0n) === 3n))) {
         return xaUmacFwPatLexL(cons(nth(1n, p), rem), lex);
       } else {
-        return xaUmacFwPatLexL(xaModPushAny(tail(p), rem), lex);
+        return xaUmacFwPatLexL(xaFfiPushAny(tail(p), rem), lex);
       }
     } else {
       return xaUmacFwPatLexL(rem, lex);
@@ -1492,8 +1462,7 @@ function xaUmacFmrPop(n: unknown, vs: unknown, acc: unknown): unknown {
 }
 
 /** Queue reversed expressions `rxs` under scope `sc` onto module-resolution worklist `wk`. */
-// local
-function xaUmacFmrXr(rxs: unknown, sc: unknown, wk: unknown): unknown {
+export function xaUmacFmrXr(rxs: unknown, sc: unknown, wk: unknown): unknown {
   if ((rxs === null)) {
     return wk;
   } else {
@@ -1534,11 +1503,11 @@ function xaUmacFmrBn(bs: unknown, osc: unknown, isstar: unknown, nsc: unknown, r
   if ((bs === null)) {
     return xaRevPrepend(
       racc,
-      cons([2n, nb, null], xaUmacFmrXs(tail(tail(x)), nsc, cons([2n, xaUmacFwLen(x, 0n), null], wk)))
+      cons([2n, nb, null], xaUmacFmrXs(tail(tail(x)), nsc, cons([2n, xaFfiListLenLoop(x, 0n), null], wk)))
     );
   } else {
     const b = head(bs);
-    if ((pairp(b) && (xaUmacFwLen(b, 0n) === 2n))) {
+    if ((pairp(b) && (xaFfiListLenLoop(b, 0n) === 2n))) {
       return xaUmacFmrBn(tail(bs), osc, isstar, xaUmacFwBindOne(head(b), nsc), cons(
         [2n, 2n, null],
         cons([0n, nth(1n, b), (al_truthy(isstar) ? nsc : osc)], cons([1n, head(b)], racc))
@@ -1556,12 +1525,12 @@ function xaUmacFmrClr(rcls: unknown, sc: unknown, mode: unknown, wk: unknown): u
     return wk;
   } else {
     const cl = head(rcls);
-    if ((xaUmacFwLen(cl, 0n) < 1n)) {
+    if ((xaFfiListLenLoop(cl, 0n) < 1n)) {
       return xaUmacFmrClr(tail(rcls), sc, mode, cons([1n, cl], wk));
     } else if ((mode === 0n)) {
       return xaUmacFmrClr(tail(rcls), sc, mode, cons([5n, cl, sc], wk));
     } else if ((mode === 1n)) {
-      return xaUmacFmrClr(tail(rcls), sc, mode, cons([1n, head(cl)], xaUmacFmrXs(tail(cl), sc, cons([2n, xaUmacFwLen(cl, 0n), null], wk))));
+      return xaUmacFmrClr(tail(rcls), sc, mode, cons([1n, head(cl)], xaUmacFmrXs(tail(cl), sc, cons([2n, xaFfiListLenLoop(cl, 0n), null], wk))));
     } else if (((mode === 3n) &&
       pairp(head(cl)) &&
       symbolp(head(head(cl))) &&
@@ -1574,7 +1543,7 @@ function xaUmacFmrClr(rcls: unknown, sc: unknown, mode: unknown, wk: unknown): u
           [0n, nth(1n, head(cl)), sc],
           cons(
             [1n, tail(tail(head(cl)))],
-            cons([4n], cons([4n], xaUmacFmrXs(tail(cl), sc, cons([2n, xaUmacFwLen(cl, 0n), null], wk))))
+            cons([4n], cons([4n], xaUmacFmrXs(tail(cl), sc, cons([2n, xaFfiListLenLoop(cl, 0n), null], wk))))
           )
         )
       ));
@@ -1583,7 +1552,7 @@ function xaUmacFmrClr(rcls: unknown, sc: unknown, mode: unknown, wk: unknown): u
       if ((nsc === null)) {
         return null;
       } else {
-        return xaUmacFmrClr(tail(rcls), sc, mode, cons([1n, head(cl)], xaUmacFmrXs(tail(cl), nsc, cons([2n, xaUmacFwLen(cl, 0n), null], wk))));
+        return xaUmacFmrClr(tail(rcls), sc, mode, cons([1n, head(cl)], xaUmacFmrXs(tail(cl), nsc, cons([2n, xaFfiListLenLoop(cl, 0n), null], wk))));
       }
     }
   }
@@ -1606,7 +1575,7 @@ function xaUmacFmrSbn(bs: unknown, osc: unknown, nsc: unknown, racc: unknown, nb
     );
   } else {
     const b = head(bs);
-    if ((pairp(b) && (xaUmacFwLen(b, 0n) === 2n))) {
+    if ((pairp(b) && (xaFfiListLenLoop(b, 0n) === 2n))) {
       return xaUmacFmrSbn(tail(bs), osc, xaUmacFwBindOne(head(b), nsc), cons([2n, 2n, null], cons([0n, nth(1n, b), nsc], cons([1n, head(b)], racc))), al_wrap((nb + 1n)), rest, isif, lenx, wk);
     } else {
       return xaUmacFmrSbn(tail(bs), osc, xaUmacFwBindOne(b, nsc), cons([1n, b], racc), al_wrap((nb + 1n)), rest, isif, lenx, wk);
@@ -1617,13 +1586,13 @@ function xaUmacFmrSbn(bs: unknown, osc: unknown, nsc: unknown, racc: unknown, nb
 /** Queue `if-some`/`when-some` onto the module-output resolution stack. */
 // local
 function xaUmacFmrSome(x: unknown, isif: unknown, sc: unknown, wk: unknown): unknown {
-  const lx = xaUmacFwLen(x, 0n);
+  const lx = xaFfiListLenLoop(x, 0n);
   if (((lx < 3n) || (pairp(nth(1n, x)) === null))) {
     return cons([1n, x], wk);
   } else {
     const sp = nth(1n, x);
     const rest = tail(tail(x));
-    if ((symbolp(head(sp)) && (xaUmacFwLen(sp, 0n) === 2n))) {
+    if ((symbolp(head(sp)) && (xaFfiListLenLoop(sp, 0n) === 2n))) {
       const bsc = xaUmacFwBindOne(head(sp), sc);
       return cons(
         [1n, head(x)],
@@ -1642,7 +1611,7 @@ function xaUmacFmrSome(x: unknown, isif: unknown, sc: unknown, wk: unknown): unk
           )
         )
       );
-    } else if ((xaUmacFwLen(sp, 0n) >= 0n)) {
+    } else if ((xaFfiListLenLoop(sp, 0n) >= 0n)) {
       return xaUmacFmrSbn(sp, sc, sc, [[1n, head(x)]], 0n, rest, isif, lx, wk);
     } else {
       return cons([1n, x], wk);
@@ -1653,7 +1622,7 @@ function xaUmacFmrSome(x: unknown, isif: unknown, sc: unknown, wk: unknown): unk
 /** Queue `if-match`/`when-match` onto the module-output resolution stack; returns `nil` on `record` patterns. */
 // local
 function xaUmacFmrIfm(x: unknown, isif: unknown, sc: unknown, wk: unknown): unknown {
-  const lx = xaUmacFwLen(x, 0n);
+  const lx = xaFfiListLenLoop(x, 0n);
   if ((lx < 4n)) {
     return cons([1n, x], wk);
   } else {
@@ -1709,45 +1678,45 @@ function xaUmacFmrForm(x: unknown, hn: unknown, sc: unknown, wk: unknown): unkno
     ((stringFind(hn, "__xa_", 0n) === 0n) && (stringFind(hn, "meta", 0n) >= 0n)))) {
     return cons([1n, x], wk);
   } else if (al_equal(hn, "quasiquote")) {
-    if ((xaUmacFwLen(x, 0n) === 2n)) {
+    if ((xaFfiListLenLoop(x, 0n) === 2n)) {
       return cons([1n, head(x)], cons([3n, nth(1n, x), 0n, sc], cons([2n, 2n, null], wk)));
     } else {
       return cons([1n, x], wk);
     }
   } else if ((al_equal(hn, "let") || al_equal(hn, "let*") || al_equal(hn, "par-let"))) {
-    if (((xaUmacFwLen(x, 0n) < 2n) || (xaUmacFwLen(nth(1n, x), 0n) < 0n))) {
+    if (((xaFfiListLenLoop(x, 0n) < 2n) || (xaFfiListLenLoop(nth(1n, x), 0n) < 0n))) {
       return cons([1n, x], wk);
     } else {
       return xaUmacFmrBn(nth(1n, x), sc, al_equal(hn, "let*"), sc, [[1n, head(x)]], 0n, x, wk);
     }
   } else if (al_equal(hn, "lambda")) {
-    if ((xaUmacFwLen(x, 0n) < 2n)) {
+    if ((xaFfiListLenLoop(x, 0n) < 2n)) {
       return cons([1n, x], wk);
     } else {
       const ps = nth(1n, x);
       const psc = xaUmacFwBindPs(ps, sc);
       const aft = tail(tail(x));
       const hasr = (pairp(aft) && (symbolp(head(aft)) && (al_equal(al_str(head(aft)), "->") && pairp(tail(aft)))));
-      const tl = xaUmacFmrXs((al_truthy(hasr) ? tail(tail(aft)) : aft), psc, cons([2n, xaUmacFwLen(x, 0n), null], wk));
+      const tl = xaUmacFmrXs((al_truthy(hasr) ? tail(tail(aft)) : aft), psc, cons([2n, xaFfiListLenLoop(x, 0n), null], wk));
       const tl2 = (al_truthy(hasr) ? cons([1n, head(aft)], cons([1n, nth(1n, aft)], tl)) : tl);
       return cons(
         [1n, head(x)],
         (
-          (xaUmacFwLen(ps, 0n) < 0n)
+          (xaFfiListLenLoop(ps, 0n) < 0n)
             ? cons([1n, ps], tl2)
-            : xaUmacFmrPr(reverse(ps), psc, cons([2n, xaUmacFwLen(ps, 0n), null], tl2))
+            : xaUmacFmrPr(reverse(ps), psc, cons([2n, xaFfiListLenLoop(ps, 0n), null], tl2))
         )
       );
     }
   } else if ((al_equal(hn, "bind") || al_equal(hn, "mv-let"))) {
-    if ((xaUmacFwLen(x, 0n) >= 3n)) {
+    if ((xaFfiListLenLoop(x, 0n) >= 3n)) {
       return cons(
         [1n, head(x)],
         cons(
           [1n, nth(1n, x)],
           cons(
             [0n, nth(2n, x), sc],
-            xaUmacFmrXs(tail(tail(tail(x))), xaUmacFwBindPs(nth(1n, x), sc), cons([2n, xaUmacFwLen(x, 0n), null], wk))
+            xaUmacFmrXs(tail(tail(tail(x))), xaUmacFwBindPs(nth(1n, x), sc), cons([2n, xaFfiListLenLoop(x, 0n), null], wk))
           )
         )
       );
@@ -1764,15 +1733,15 @@ function xaUmacFmrForm(x: unknown, hn: unknown, sc: unknown, wk: unknown): unkno
     al_equal(hn, "defun-local"))) {
     return null;
   } else if (al_equal(hn, "cond")) {
-    const w1 = xaUmacFmrClr(reverse(tail(x)), sc, 0n, cons([2n, xaUmacFwLen(x, 0n), null], wk));
+    const w1 = xaUmacFmrClr(reverse(tail(x)), sc, 0n, cons([2n, xaFfiListLenLoop(x, 0n), null], wk));
     if ((w1 === null)) {
       return null;
     } else {
       return cons([1n, head(x)], w1);
     }
   } else if ((al_equal(hn, "case") || al_equal(hn, "match"))) {
-    if ((xaUmacFwLen(x, 0n) >= 2n)) {
-      const w1 = xaUmacFmrClr(reverse(tail(tail(x))), sc, (al_equal(hn, "case") ? 1n : 2n), cons([2n, xaUmacFwLen(x, 0n), null], wk));
+    if ((xaFfiListLenLoop(x, 0n) >= 2n)) {
+      const w1 = xaUmacFmrClr(reverse(tail(tail(x))), sc, (al_equal(hn, "case") ? 1n : 2n), cons([2n, xaFfiListLenLoop(x, 0n), null], wk));
       if ((w1 === null)) {
         return null;
       } else {
@@ -1782,7 +1751,7 @@ function xaUmacFmrForm(x: unknown, hn: unknown, sc: unknown, wk: unknown): unkno
       return cons([1n, x], wk);
     }
   } else if (al_equal(hn, "recv-match")) {
-    const w1 = xaUmacFmrClr(reverse(tail(x)), sc, 3n, cons([2n, xaUmacFwLen(x, 0n), null], wk));
+    const w1 = xaUmacFmrClr(reverse(tail(x)), sc, 3n, cons([2n, xaFfiListLenLoop(x, 0n), null], wk));
     if ((w1 === null)) {
       return null;
     } else {
@@ -1840,7 +1809,7 @@ function xaUmacFmrRun(wk: unknown, vs: unknown, mm: unknown): unknown {
             })()
         );
         return xaUmacFmrRun(rem, cons(res, vs), mm);
-      } else if (((pairp(x) === null) || (xaUmacFwLen(x, 0n) < 0n))) {
+      } else if (((pairp(x) === null) || (xaFfiListLenLoop(x, 0n) < 0n))) {
         return xaUmacFmrRun(rem, cons(x, vs), mm);
       } else if (((head(x) === null) || (symbolp(head(x)) === null))) {
         return xaUmacFmrRun(cons([5n, x, sc], rem), vs, mm);
@@ -1883,11 +1852,11 @@ function xaUmacFmrRun(wk: unknown, vs: unknown, mm: unknown): unknown {
     } else if ((k === 4n)) {
       return xaUmacFmrRun(rem, cons(cons(head(tail(vs)), head(vs)), tail(tail(vs))), mm);
     } else if ((k === 5n)) {
-      return xaUmacFmrRun(xaUmacFmrXs(nth(1n, it), nth(2n, it), cons([2n, xaUmacFwLen(nth(1n, it), 0n), null], rem)), vs, mm);
+      return xaUmacFmrRun(xaUmacFmrXs(nth(1n, it), nth(2n, it), cons([2n, xaFfiListLenLoop(nth(1n, it), 0n), null], rem)), vs, mm);
     } else {
       return xaUmacFmrRun(cons(
         [1n, head(nth(1n, it))],
-        xaUmacFmrXs(tail(nth(1n, it)), nth(2n, it), cons([2n, xaUmacFwLen(nth(1n, it), 0n), null], rem))
+        xaUmacFmrXs(tail(nth(1n, it)), nth(2n, it), cons([2n, xaFfiListLenLoop(nth(1n, it), 0n), null], rem))
       ), vs, mm);
     }
   }
@@ -1941,16 +1910,6 @@ function xaFevSafeNth(i: unknown, xs: unknown, fuel: unknown, mem: unknown): unk
   }
 }
 
-/** Prepend reversed proper lists `rev-lists` onto `tail` in order. */
-// local
-function xaFevAppendRev(revLists: unknown, tail_2: unknown): unknown {
-  if ((revLists === null)) {
-    return tail_2;
-  } else {
-    return xaFevAppendRev(tail(revLists), xaAppendFast(head(revLists), tail_2));
-  }
-}
-
 /**
  * Tail-recursive safe `append` charging fuel and allocation bytes per copied element and requiring EVERY argument
  * (including the last) to be a proper list; returns `(list t val rem-fuel rem-mem)` or `nil`.
@@ -1958,7 +1917,7 @@ function xaFevAppendRev(revLists: unknown, tail_2: unknown): unknown {
 // local
 function xaFevSafeAppendLoop(args: unknown, revLists: unknown, fuel: unknown, mem: unknown): unknown {
   if ((args === null)) {
-    return [true, xaFevAppendRev(revLists, null), fuel, mem];
+    return [true, xaAirRtW1dConcatRev(revLists, null), fuel, mem];
   } else {
     const pl = xaFevPlenLim(head(args), 0n, fuel);
     if ((pl < 0n)) {
@@ -1969,7 +1928,7 @@ function xaFevSafeAppendLoop(args: unknown, revLists: unknown, fuel: unknown, me
         if ((f1 <= 0n)) {
           return null;
         } else {
-          return [true, xaFevAppendRev(revLists, head(args)), f1, mem];
+          return [true, xaAirRtW1dConcatRev(revLists, head(args)), f1, mem];
         }
       } else {
         const m1 = al_wrap((mem - al_wrap((pl * 32n))));
@@ -2837,15 +2796,6 @@ export function xaFevApplyBi(hn: unknown, args: unknown, fuel: unknown, mem: unk
   }
 }
 
-/** Insert a list of gensym name strings into map `am`. */
-export function xaUmacFwIdsPut(ids: unknown, am: unknown): unknown {
-  if ((ids === null)) {
-    return am;
-  } else {
-    return xaUmacFwIdsPut(tail(ids), mapPut(am, head(ids), true));
-  }
-}
-
 /** Add `__mg_<id>_*` symbol `x` to `am` when valid (generic `>=` handles bignum ids safely). */
 // local
 function xaUmacFwMgAdd(x: unknown, am: unknown): unknown {
@@ -3037,7 +2987,7 @@ export function xaUmacFchkOutL(stk: unknown, args: unknown, mid: unknown, am: un
         } else {
           const am2 = (
             numberp(am)
-              ? xaUmacFwIdsPut(((al_at(ctx, 4n)).get(hn) ?? null), xaUmacFwMgc(args, null, new Map()))
+              ? xaObjX64StrSet(((al_at(ctx, 4n)).get(hn) ?? null), xaUmacFwMgc(args, null, new Map()))
               : am
           );
           if (am2.has(s)) {

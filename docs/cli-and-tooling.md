@@ -638,7 +638,7 @@ Across all CLI modes, `--json` emits a single-line JSON object containing:
 
 ## 4. Runtime Flags & Telemetry of Compiled Binaries
 
-Standalone ELF64 executables produced by Alien (for programs that do not define their own [`xa_cli_main`](../src/xa_comp_mod_mir.aln#L1376)) accept the following runtime flags directly:
+Standalone ELF64 executables produced by Alien (for programs that do not define their own [`xa_cli_main`](../src/xa_comp_mod_mir.aln#L1370)) accept the following runtime flags directly:
 
 - **`--call <fn>`:**
   - **Value / Range:** Exported function name

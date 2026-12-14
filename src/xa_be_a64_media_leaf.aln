@@ -5,11 +5,11 @@
 ;;;   rt_r4_macc_u8_hw, rt_r4_resample_h_hw, rt_r4_resample_v16_hw.
 
 ;; Encode a 3-register ARMv8 instruction word `(base | rm<<16 | rn<<5 | rd)` as `(raw-u32 w)`.
-(def- xa-r4a-r3 (base rd rn rm)
+(def xa-r4a-r3 (base rd rn rm)
   (list 'raw-u32 (fxor base (fxor (fxshl rm 16) (fxor (fxshl rn 5) rd)))))
 
 ;; Encode a 2-register ARMv8 instruction word `(base | rn<<5 | rd)` as `(raw-u32 w)`.
-(def- xa-r4a-r2 (base rd rn)
+(def xa-r4a-r2 (base rd rn)
   (list 'raw-u32 (fxor base (fxor (fxshl rn 5) rd))))
 
 ;; Emit one NEON 16B/iter byte-op loop onto reversed accumulator `acc` (x1=dst, x2=a, x3=b, x4=cnt16).
@@ -664,7 +664,7 @@
               ((and (fx< (fx+ j 1) n) (eq (car (vec-ref v (fx+ j 1))) 'b))
                (list (nth 1 sb) (nth 2 sb) (cadr (vec-ref v (fx+ j 1)))))
               ((and (fx< (fx+ j 2) n) (eq (car (vec-ref v (fx+ j 1))) 'bl)
-                    (xa-be-a64-ab-trap-p (cadr (vec-ref v (fx+ j 1))))
+                    (xa-be-a64-compact-exit-trap-p (cadr (vec-ref v (fx+ j 1))))
                     (eq (car (vec-ref v (fx+ j 2))) 'brk))
                (list (nth 1 sb) (nth 2 sb) nil))
               (t nil))))))))
@@ -778,7 +778,7 @@
                                      (equal (nth 1 nx) 16))
                                 (let* ((p2 (fx+ i 2))
                                        (e2 (if (fx< (fx+ p2 130) n) (fx+ p2 130) n)))
-                                  (xa-be-a64-pp-dead-after-p 16 (xa-be-a64-lh-vec-tail v p2 e2 nil)
+                                  (xa-be-a64-pp-dead-after-p 16 (xa-air-opt-lv-vec-to-list v p2 e2 nil)
                                     lbl-m lin-m call-use-m single-ret-p single-ret-p raw-mv-p 128))))))))
       (if hit
         (let* ((base (nth 2 ins)) (disp (nth 3 ins))
@@ -803,32 +803,24 @@
      r)
     (t (xa-be-a64-sb-find-free (fx+ r 1) busy-m tail lbl-m lin-m call-use-m single-ret-p raw-mv-p))))
 
-;; Last element of a non-empty list `xs`.
-(def- xa-be-a64-sb-last (xs)
-  (if (null (cdr xs)) (car xs) (xa-be-a64-sb-last (cdr xs))))
-
-;; Mark all subsequent run indices `ps` into `drop-m` pointing to hoisted reg `xt`.
-(def- xa-be-a64-sb-mark-drops (ps xt drop-m)
-  (if (null ps) drop-m (xa-be-a64-sb-mark-drops (cdr ps) xt (put drop-m (car ps) xt))))
-
 ;; Assign free caller-saved GPRs `x0..x15` to collected segment runs, returning `(list first-m drop-m seg-used)`.
 (def- xa-be-a64-sb-assign (runs v n seg-s jcnt jsrc lbl-m lin-m call-use-m single-ret-p raw-mv-p seg-used first-m drop-m)
   (if (null runs)
     (list first-m drop-m seg-used)
     (let* ((run (car runs)) (base (car run)) (ps (cdr run))
-           (p0 (car ps)) (pL (xa-be-a64-sb-last ps)))
+           (p0 (car ps)) (pL (xa-word-ziv-last ps)))
       (if (not (xa-be-a64-sb-base-inv-p v p0 pL n p0 jcnt jsrc lbl-m lin-m base))
         (xa-be-a64-sb-assign (cdr runs) v n seg-s jcnt jsrc lbl-m lin-m call-use-m single-ret-p raw-mv-p seg-used first-m drop-m)
         (let* ((busy (fxor seg-used (xa-be-a64-sb-busy v p0 (fx+ pL 1) n p0 jcnt jsrc lbl-m lin-m 0)))
                (p2 (fx+ pL 2))
                (e2 (if (fx< (fx+ p2 36) n) (fx+ p2 36) n))
-               (tail (if (fx< p2 n) (xa-be-a64-lh-vec-tail v p2 e2 nil) nil))
+               (tail (if (fx< p2 n) (xa-air-opt-lv-vec-to-list v p2 e2 nil) nil))
                (xt (xa-be-a64-sb-find-free 0 busy tail lbl-m lin-m call-use-m single-ret-p raw-mv-p)))
           (if (fx< xt 0)
             (xa-be-a64-sb-assign (cdr runs) v n seg-s jcnt jsrc lbl-m lin-m call-use-m single-ret-p raw-mv-p seg-used first-m drop-m)
             (xa-be-a64-sb-assign (cdr runs) v n seg-s jcnt jsrc lbl-m lin-m call-use-m single-ret-p raw-mv-p
               (fxor seg-used (fxshl 1 xt)) (put first-m p0 xt)
-              (xa-be-a64-sb-mark-drops (cdr ps) xt drop-m))))))))
+              (xa-air-sroa-clo-alias-ps (cdr ps) xt drop-m))))))))
 
 ;; Find end index of the maximal barrier-free segment starting at `seg-s`, crossing only unreferenced or cold-diamond labels.
 (def- xa-be-a64-sb-seg-end (v i seg-s n jcnt jsrc lbl-m lin-m)

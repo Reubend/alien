@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 102 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 100 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -1497,16 +1497,6 @@ pub fn xa_gtyp_rdeps_loop(ns: Val, deps: Val, rdeps: HashMap<Val, Val>) -> HashM
     }
 }
 
-/// Marks the exact names to retain after touring the full dependency graph.
-// !unique: acc: !map, -> !map
-pub fn xa_gtyp_name_set_exact(names: Val, acc: HashMap<Val, Val>) -> HashMap<Val, Val> {
-    if names.is_none() {
-        acc
-    } else {
-        xa_gtyp_name_set_exact(tail(names), map_put(acc, head(names), true))
-    }
-}
-
 /// Explicit-stack DFS in the original edge order, yielding only vertices with an inference step.
 // !unique: seen: !map
 pub fn xa_gtyp_topo_loop(todo: Val, stk: Val, deps: Val, seen: HashMap<Val, Val>, active: Val, acc: Val) -> Val {
@@ -1688,7 +1678,7 @@ pub fn xa_gtyp_build_mono(ks: Val, gidx: Val, tpidx: Val, efidx: Val, alltp: Val
         if ((al_truthy(&(tpidx)) && tpidx.contains_key(fn_)) ||
             (al_truthy(&(efidx)) && efidx.contains_key(fn_))) {
             xa_gtyp_build_mono(tail(ks), gidx, tpidx, efidx, alltp, st0, acc)
-        } else if (rawret.is_none() && al_truthy(&(xa_gtyp_all_nil_p(rawps)))) {
+        } else if (rawret.is_none() && al_truthy(&(xa_air_opt_kd_all_nil_p(rawps)))) {
             xa_gtyp_build_mono(tail(ks), gidx, tpidx, efidx, alltp, st0, map_put(acc, fn_, vec![xa_list_len(rawps), rawps, None, None, None, true]))
         } else if ((!alltp.is_none()) &&
             (!((head(xa_gtyp_fresh_tmap_loop(vec![rawps, rawret], alltp, None, 0, st0))).is_none()))) {
@@ -1822,11 +1812,7 @@ pub fn xa_gtyp_infer_mod(names: Val, eligible: Val, funs: Val, ft2: Val, st0: Va
     let deps = head(cg);
     let selfs = tail(cg);
     let full = ((!wlim.is_none()) || (!(nset.len() == nn)));
-    let active = if al_eq(eligible.len(), nn) {
-        None
-    } else {
-        xa_gtyp_name_set_exact(eligible, HashMap::new())
-    };
+    let active = (if al_eq(eligible.len(), nn) { None } else { xa_air_opt_lca_to_set(eligible, HashMap::new()) });
     let inames = xa_gtyp_topo_loop(names, None, deps, HashMap::new(), active, None);
     let r1 = xa_gtyp_infer_round(inames, funs, ft2, st0, has_gen, msets, selfs, head(f1), wlim, tail(f1), None, true, deps, 0, HashMap::new(), HashMap::new());
     let gr1 = nth(0, r1);
@@ -2696,10 +2682,10 @@ pub fn xa_strict_check_raw_type_loop(stk: Val, st0: Val, ctx: Val, what: Val) ->
                 let args = tail(t0);
                 let fps = (if pairp(args) { head(args) } else { None });
                 let fret = (if (pairp(args) && pairp(tail(args))) { nth(1, args) } else { None });
-                let s1 = (if al_truthy(&(xa_proper_list_p(fps))) { xa_rev_prepend(fps, rem) } else { rem });
+                let s1 = (if al_truthy(&(xa_asm_proper_list_p(fps))) { xa_rev_prepend(fps, rem) } else { rem });
                 xa_strict_check_raw_type_loop(cons(fret, s1), st0, ctx, what)
             } else {
-                xa_strict_check_raw_type_loop(if al_truthy(&(xa_proper_list_p(tail(t0)))) {
+                xa_strict_check_raw_type_loop(if al_truthy(&(xa_asm_proper_list_p(tail(t0)))) {
                     xa_rev_prepend(tail(t0), rem)
                 } else {
                     cons(tail(t0), rem)
@@ -2710,17 +2696,6 @@ pub fn xa_strict_check_raw_type_loop(stk: Val, st0: Val, ctx: Val, what: Val) ->
         } else {
             xa_strict_check_raw_type_loop(rem, st0, ctx, what)
         }
-    }
-}
-
-/// Pushes post-expansion `let`/`let*` initializer expressions onto the `--strict-types` body walk stack without
-/// rejecting compiler-synthesized `__xa_*` bindings.
-pub fn xa_strict_push_let_bnds(bnds: Val, rem: Val) -> Val {
-    if pairp(bnds).is_none() {
-        rem
-    } else {
-        let b = head(bnds);
-        xa_strict_push_let_bnds(tail(bnds), (if (pairp(b) && pairp(tail(b))) { cons(nth(1, b), rem) } else { rem }))
     }
 }
 
@@ -2783,7 +2758,7 @@ pub fn xa_strict_check_body_loop(stk: Val, st0: Val, fn_: Val) -> Val {
                     let _bk = xa_strict_check_typed_binders(head(args), st0, fn_, "bind variable");
                     xa_strict_check_body_loop(cons(nth(1, args), xa_rev_prepend(tail(tail(args)), rem)), st0, fn_)
                 } else if (((hn == "let") || (hn == "let*")) && pairp(args)) {
-                    xa_strict_check_body_loop(xa_rev_prepend(tail(args), xa_strict_push_let_bnds(head(args), rem)), st0, fn_)
+                    xa_strict_check_body_loop(xa_rev_prepend(tail(args), xa_mod_push_param_types(head(args), rem)), st0, fn_)
                 } else if ((hn == "case") && pairp(args)) {
                     xa_strict_check_body_loop(cons(head(args), xa_strict_push_case_cls(tail(args), rem)), st0, fn_)
                 } else if (hn == "cond") {
@@ -3234,7 +3209,7 @@ pub fn xa_infer_types_mod_core(mod_: Val, do_chk: Val, do_f64abi: Val, defer: Va
                 } else {
                     {
                         let tmset = xa_typ_scan_mset_loop(tops, None);
-                        xa_typ_chk_loop(xa_typ_chk_push_all0(tops, None, None), vec!["<top>", ftc, st0, tmset, None, funs])
+                        xa_typ_chk_loop(xa_air_rt_s_src_edges(tops, None, None), vec!["<top>", ftc, st0, tmset, None, funs])
                     }
                 };
                 if (al_truthy(&(oktop)) && al_truthy(&(run_gtyp))) {

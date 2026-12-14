@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 94 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 92 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -209,7 +209,7 @@ func xaQqMkCons(a any, b any) any {
 		alEq(alHead(b), alSym("quote")) &&
 		pairp(alTail(b)) &&
 		(alTail(alTail(b)) == nil) &&
-		alTruthy(xaProperListP(nth(1, b)))) {
+		alTruthy(xaAsmProperListP(nth(1, b)))) {
 		return []any{alSym("__xa_b_append"), []any{alSym("__xa_b_list"), a}, b}
 	} else {
 		return []any{alSym("__xa_b_cons"), a, b}
@@ -264,7 +264,7 @@ func xaQqEval(form any, depth any, kstk any) any {
 		hd := alHead(form)
 		tl := alTail(form)
 		if (symbolp(hd) && alEqual(stringDowncase(alStr(hd)), "__xa_vec_lit")) {
-			if (xaProperListP(tl) == nil) {
+			if (xaAsmProperListP(tl) == nil) {
 				panic("Malformed vector literal")
 			} else {
 				return xaQqVecEval(tl, depth, alCons([]any{4, nil}, kstk))
@@ -874,7 +874,7 @@ func xaMacBodyBinders(stk any, acc any) any {
 						return acc
 					}
 				}()
-				return xaMacBodyBinders(xaModPushAny(e, rem), nacc)
+				return xaMacBodyBinders(xaFfiPushAny(e, rem), nacc)
 			}
 		}
 	}
@@ -1202,17 +1202,6 @@ func xaChkBadOpHeadOpts(s any, allowStash any) any {
 	}
 }
 
-// Pushes all elements (including any improper dotted tail) of a list onto an explicit validation worklist.
-func xaChkPushList(xs any, acc any) any {
-	if (xs == nil) {
-		return acc
-	} else if pairp(xs) {
-		return xaChkPushList(alTail(xs), alCons(alHead(xs), acc))
-	} else {
-		return alCons(xs, acc)
-	}
-}
-
 // Pushes expressions tagged with top-level flag onto the internal-op preflight validation stack.
 func xaChkPushExprs(xs any, istop any, acc any) any {
 	if (xs == nil) {
@@ -1265,11 +1254,11 @@ func xaChkDeclLoop(dstk any) any {
 		} else if alTruthy(xaSymTypeQuoteP(d)) {
 			return xaChkDeclLoop(rem)
 		} else if (pairp(d) && symbolp(alHead(d)) && alEqual(alStr(alHead(d)), "__xa_vec_lit")) {
-			return xaChkDeclLoop(xaChkPushList(alTail(d), rem))
+			return xaChkDeclLoop(xaFfiPushAny(alTail(d), rem))
 		} else if vecp(d) {
 			return xaChkDeclLoop(xaAppendFast(xaQqVecToList(d, (alLen(d) - 1), nil), rem))
 		} else if pairp(d) {
-			return xaChkDeclLoop(xaChkPushList(d, rem))
+			return xaChkDeclLoop(xaFfiPushAny(d, rem))
 		} else {
 			return xaChkDeclLoop(rem)
 		}
@@ -1298,7 +1287,7 @@ func xaChkLetBnds(bnds any, acc any) any {
 					vn := alHead(v)
 					if symbolp(vn) {
 						_vok := func() any { if alTruthy(xaChkBadBindP(alStr(vn), true)) { return func() any { panic(alCat("Forbidden internal compiler op in user code: ", alStr(vn))) }() }; return true }()
-						return xaChkDeclLoop(xaChkPushList(alTail(v), nil))
+						return xaChkDeclLoop(xaFfiPushAny(alTail(v), nil))
 					} else {
 						return xaChkDeclLoop([]any{v})
 					}
@@ -1371,10 +1360,10 @@ func xaChkPatLoop(pstk any) any {
 				} else if alTruthy(xaChkBadBindP(hn, nil)) {
 					panic(alCat("Forbidden internal compiler op in user code: ", alStr(hd)))
 				} else {
-					return xaChkPatLoop(xaChkPushList(alTail(p), rem))
+					return xaChkPatLoop(xaFfiPushAny(alTail(p), rem))
 				}
 			} else {
-				return xaChkPatLoop(xaChkPushList(p, rem))
+				return xaChkPatLoop(xaFfiPushAny(p, rem))
 			}
 		}
 	}
@@ -1464,7 +1453,7 @@ func xaChkParamListP(ps any) any {
 		p := alHead(ps)
 		if symbolp(p) {
 			return xaChkParamListP(alTail(ps))
-		} else if (pairp(p) && symbolp(alHead(p)) && alTruthy(xaProperListP(p)) && pairp(alTail(p))) {
+		} else if (pairp(p) && symbolp(alHead(p)) && alTruthy(xaAsmProperListP(p)) && pairp(alTail(p))) {
 			return xaChkParamListP(alTail(ps))
 		} else {
 			return nil
@@ -1541,7 +1530,7 @@ func xaChkRestTail(rest any) any {
 			return true
 		}
 	} else if (pairp(alHead(rest)) &&
-		alTruthy(xaProperListP(alHead(rest))) &&
+		alTruthy(xaAsmProperListP(alHead(rest))) &&
 		symbolp(alHead(alHead(rest))) &&
 		pairp(alTail(alHead(rest))) &&
 		(alTail(alTail(alHead(rest))) == nil)) {
@@ -1933,7 +1922,7 @@ func xaChkShapeFormB(hn any, args any, n any) any {
 			return xaChkShapeParams(nth(1, args))
 		} else if ((n >= 3) &&
 			pairp(alHead(args)) &&
-			alTruthy(xaProperListP(alHead(args))) &&
+			alTruthy(xaAsmProperListP(alHead(args))) &&
 			symbolp(alHead(alHead(args))) &&
 			((alHead(alHead(args)) == nil) == nil)) {
 			hi := xaParseFnHdr(alHead(args), "Function error")
@@ -2099,17 +2088,6 @@ func xaChkInternalForm(hd any, hn any, args any, istop any, rem any, allowStash 
 	}
 }
 
-// Pushes each element of a quasiquoted vector's element list onto a `(expr . depth)` worklist.
-func xaChkPushQqList(xs any, d any, stk any) any {
-	if (xs == nil) {
-		return stk
-	} else if pairp(xs) {
-		return xaChkPushQqList(alTail(xs), d, alCons(alCons(alHead(xs), d), stk))
-	} else {
-		return alCons(alCons(xs, d), stk)
-	}
-}
-
 // Extracts depth-0 `,` and `,@` unquoted expressions from a `quasiquote` template onto the top-level-tagged
 // check stack.
 func xaChkPushQqUnq(stk any, out any) any {
@@ -2126,7 +2104,7 @@ func xaChkPushQqUnq(stk any, out any) any {
 			hd := alHead(e)
 			tl := alTail(e)
 			if (symbolp(hd) && alEqual(stringDowncase(alStr(hd)), "__xa_vec_lit")) {
-				return xaChkPushQqUnq(xaChkPushQqList(tl, d, rem), out)
+				return xaChkPushQqUnq(xaFfiPushEnvExprs(tl, d, rem), out)
 			} else if (symbolp(hd) &&
 				(alEqual(stringDowncase(alStr(hd)), "unquote") ||
 					alEqual(stringDowncase(alStr(hd)), "unquote-splicing")) &&
@@ -2164,7 +2142,7 @@ func xaChkPushQqUnqRaw(stk any, out any) any {
 			hd := alHead(e)
 			tl := alTail(e)
 			if (symbolp(hd) && alEqual(stringDowncase(alStr(hd)), "__xa_vec_lit")) {
-				return xaChkPushQqUnqRaw(xaChkPushQqList(tl, d, rem), out)
+				return xaChkPushQqUnqRaw(xaFfiPushEnvExprs(tl, d, rem), out)
 			} else if (symbolp(hd) &&
 				(alEqual(stringDowncase(alStr(hd)), "unquote") ||
 					alEqual(stringDowncase(alStr(hd)), "unquote-splicing")) &&
@@ -2323,14 +2301,14 @@ func xaChkInternalFormB(hd any, hn any, args any, istop any, rem any, allowStash
 			alEqual(hn, "struct") ||
 			alEqual(hn, "data") ||
 			alEqual(hn, "type"))) {
-		_dok := xaChkDeclLoop(xaChkPushList(xaNtDeclArgs(hn, args), nil))
+		_dok := xaChkDeclLoop(xaFfiPushAny(xaNtDeclArgs(hn, args), nil))
 		return xaCheckInternalLoop(rem, allowStash)
 	} else if (alTruthy(istop) && alEqual(hn, "export")) {
 		return xaCheckInternalLoop(xaChkSymsOrExprs(args, nil, rem), allowStash)
 	} else if (alTruthy(istop) && (alEqual(hn, "extern-c") || alEqual(hn, "export-c"))) {
-		_dok := xaChkDeclLoop(xaChkPushList(args, nil))
+		_dok := xaChkDeclLoop(xaFfiPushAny(args, nil))
 		return xaCheckInternalLoop(rem, allowStash)
-	} else if (alTruthy(istop) && alEqual(hn, "module") && pairp(args) && alTruthy(xaProperListP(args))) {
+	} else if (alTruthy(istop) && alEqual(hn, "module") && pairp(args) && alTruthy(xaAsmProperListP(args))) {
 		return xaCheckInternalLoop(
 			alCons(alCons(alHead(args), nil), xaChkPushExprs(alTail(args), true, rem)),
 			allowStash,
@@ -2481,7 +2459,7 @@ func xaChkIntSymsLoop(stk any, allowStash any) any {
 // Post-module/macro guard ensuring expanded code introduces no forbidden `__xa_*` references
 // (optionally allowing host stash ops in trusted evaluator builds).
 func xaCheckNoInternalSymsOnlyOpts(forms any, allowStash any) any {
-	return xaChkIntSymsLoop(xaChkPushList(forms, nil), allowStash)
+	return xaChkIntSymsLoop(xaFfiPushAny(forms, nil), allowStash)
 }
 
 // Post-module/macro guard ensuring expanded code introduces no forbidden user-facing `__xa_*` symbol references.

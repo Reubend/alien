@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 141 fns, 0 structs | 8 effectful]
+# [Alien pure view (python) | 138 fns, 0 structs | 8 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -817,7 +817,6 @@ def xa_be_a64_collect_udata_lbls(udata, m):
             return xa_be_a64_collect_udata_lbls(tail(udata), m)
 
 # True when AArch64 runtime `.data` label `nm` must be retained for `live-lbls`.
-# local
 def xa_be_a64_rt_data_keep_lbl_p(nm, live_lbls):
     return al_or(
         xa_sb_has_p(nm, live_lbls),
@@ -914,19 +913,12 @@ def xa_be_a64_standalone_jit_stubs_live(alts, fns, ref_m, seen, acc):
         seen1 = (xa_sb_put(orig, True, seen) if al_truthy(emit_p) else seen)
         return xa_be_a64_standalone_jit_stubs_live(tail(alts), fns, ref_m, seen1, next)
 
-# Insert a chunk's string symbol definitions into a defined-label lookup set.
-def xa_be_a64_collect_sdefs_into(sdefs, tbl):
-    if (sdefs is None):
-        return tbl
-    else:
-        return xa_be_a64_collect_sdefs_into(tail(sdefs), map_put(tbl, head(head(sdefs)), True))
-
 # Gather all string symbol definitions across a list of packed code chunks.
 def xa_be_a64_collect_chunks_lbls(chunks, tbl):
     if (chunks is None):
         return tbl
     else:
-        return xa_be_a64_collect_chunks_lbls(tail(chunks), xa_be_a64_collect_sdefs_into(nth(3, head(chunks)), tbl))
+        return xa_be_a64_collect_chunks_lbls(tail(chunks), xa_air_opt_sb_add_ps(nth(3, head(chunks)), tbl))
 
 # Route original ABI entries to retained standalone alternatives using O(1) membership map `names-m` and `ref-m`.
 # local
@@ -987,16 +979,7 @@ def xa_be_a64_unused_jit_cli_stubs_live_m(names_m, ref_m):
     alts = xa_append_fast(xa_air_rt_standalone_jit_alts(), xa_air_rt_zero_stub_alts())
     return xa_be_a64_standalone_jit_stubs_live_m(alts, names_m, ref_m, {}, s2)
 
-# Filter label list `ks` to those registered in builtin closure table `bclo-tbl`.
-# local
-def xa_be_a64_bclo_filter(ks, bclo_tbl, acc):
-    if (ks is None):
-        return acc
-    else:
-        return xa_be_a64_bclo_filter(tail(ks), bclo_tbl, (cons(head(ks), acc) if al_truthy(xa_sb_has_p(head(ks), bclo_tbl)) else acc))
-
 # Insert each builtin closure's target function label from `bclo-refs` via `bclo-tbl` into label map `m`.
-# local
 def xa_be_a64_add_bclo_flbls(bclo_refs, bclo_tbl, m):
     if (bclo_refs is None):
         return m
@@ -1011,7 +994,7 @@ def xa_be_a64_finish_elf_from_user_opts(u_chunks, top_chunks, cmod0c, uses_jit_p
     rt_mod = (None if al_truthy(raw_p) else head(rt_pr))
     rt_fn_lbl_map = (nth(3, rt_pr) if al_truthy(raw_p) else tail(rt_pr))
     rt_mod_data = (head(rt_pr) if al_truthy(raw_p) else xa_air_mod_data(rt_mod))
-    rt_dm = xa_be_a64_build_data_map_loop(rt_mod_data, {})
+    rt_dm = xa_be_x64_build_data_map_loop(rt_mod_data, {})
     cmod0p = xa_air_preintern_data_loop(rt_mod_data, cmod0c)
     rt_res = (
         xa_be_a64_compile_full_rt_packed(nth(1, rt_pr), nth(2, rt_pr), rt_fn_lbl_map, rt_dm, cmod0p)
@@ -1048,7 +1031,7 @@ def xa_be_a64_finish_elf_from_user_opts(u_chunks, top_chunks, cmod0c, uses_jit_p
                 )(xa_be_a64_collect_chunks_rel_lbls(top_chunks, __th_1))
         )(xa_be_a64_collect_chunks_rel_lbls(u_chunks, {}))
     )
-    bclo_refs_f = (map_keys(bclo_tbl) if al_truthy(uses_jit_p) else (xa_be_a64_merge_bclos(bclo_refs0, xa_be_a64_merge_bclos(xa_be_a64_bclo_filter(map_keys(rt_refs0), bclo_tbl, None), xa_air_rt_bclo_refs_from_fn_lists(None, rt_mod_data, modf, bclo_tbl))) if al_truthy(raw_p) else xa_be_a64_merge_bclos(xa_be_a64_merge_bclos(bclo_refs0, xa_air_rt_collect_bclo_refs(rt_mod, cmod0c)), xa_air_rt_collect_bclo_refs(None, modf))))
+    bclo_refs_f = (map_keys(bclo_tbl) if al_truthy(uses_jit_p) else (xa_be_a64_merge_bclos(bclo_refs0, xa_be_a64_merge_bclos(xa_air_l_cwh_only_dm(map_keys(rt_refs0), bclo_tbl, None), xa_air_rt_bclo_refs_from_fn_lists(None, rt_mod_data, modf, bclo_tbl))) if al_truthy(raw_p) else xa_be_a64_merge_bclos(xa_be_a64_merge_bclos(bclo_refs0, xa_air_rt_collect_bclo_refs(rt_mod, cmod0c)), xa_air_rt_collect_bclo_refs(None, modf))))
     rt_refs = (None if al_truthy(uses_jit_p) else xa_be_a64_add_bclo_flbls(bclo_refs_f, bclo_tbl, rt_refs0))
     shani_p = (uses_jit_p if al_truthy(uses_jit_p) else xa_sb_has_p("rt_sha256_blocks_shani", rt_refs))
     crc32c_p = (uses_jit_p if al_truthy(uses_jit_p) else xa_sb_has_p("rt_crc32c_hw", rt_refs))
@@ -1128,7 +1111,7 @@ def xa_be_a64_finish_elf_from_user_opts(u_chunks, top_chunks, cmod0c, uses_jit_p
                                         lambda __th_3:
                                             xa_be_a64_collect_lbls_into(rt_data0, __th_3)
                                     )(xa_be_a64_collect_chunks_lbls(rt_chunks, __th_2))
-                            )(xa_be_a64_collect_sdefs_into(nth(3, pfx_chunk), __th_1))
+                            )(xa_air_opt_sb_add_ps(nth(3, pfx_chunk), __th_1))
                     )(map_put({}, "xa_bss_base", True)))
         )(xa_be_a64_rt_data_for_opts(bclo_refs_f, None))
         if al_truthy(uses_jit_p)
@@ -1358,7 +1341,7 @@ def xa_be_a64_build_elf_from_cmod_tgt(cmod0, prof):
         hmod0 = (raise_err(tail(lr)) if al_truthy(xa_air_err_p(lr)) else tail(lr))
         hmod = xa_obj_add_fn_attr_mod(hmod0, "tgt-a64")
         mod_data = xa_air_mod_data(hmod)
-        data_map = xa_be_a64_build_data_map_loop(mod_data, {})
+        data_map = xa_be_x64_build_data_map_loop(mod_data, {})
         o0_p = al_eq(prof, sym("o0"))
         prof_real = (None if al_truthy(o0_p) else prof)
         no_inl = (
@@ -1465,14 +1448,6 @@ def xa_be_a64_compile_elf_eval(forms):
         ),
         xa_be_a64_cli_dotprod_p()
     ), None)
-
-# Build a fast lookup map from host runtime symbol names to absolute 64-bit addresses for JIT linking.
-def xa_be_a64_jit_ext_tbl(symalist, tbl):
-    if (symalist is None):
-        return tbl
-    else:
-        ent = head(symalist)
-        return xa_be_a64_jit_ext_tbl(tail(symalist), map_put(tbl, head(ent), tail(ent)))
 
 # Look up an external host runtime symbol address in `ext-tbl`, erroring if unresolved.
 def xa_be_a64_jit_lookup_ext(sym_2, ext_tbl):
@@ -1607,7 +1582,7 @@ def xa_be_a64_data_quote(kind, lbl, payload, cm):
     if (al_equal(kind, "vec") or
         (al_equal(kind, "f64") and
             f64p(payload) and
-            (xa_be_a64_float_special_bits(f64_to_str(payload)) is None))):
+            (xa_be_x64_float_special_bits(f64_to_str(payload)) is None))):
         hit = xa_cmod_quote_lbl_get(lbl, payload, cm)
         if (hit is None):
             return xa_cmod_add_quote_lbl(lbl, payload, xa_be_a64_norm_qval(payload), cm)
@@ -1623,7 +1598,7 @@ def xa_be_a64_compile_jit_from_cmod(cmod0, symalist, jitvbase):
     lr = xa_air_l_lower_mod_cmod_opts(cmod0, top_fn, ["jit", True, None])
     hmod = (raise_err(tail(lr)) if al_truthy(xa_air_err_p(lr)) else tail(lr))
     mod_data = xa_air_mod_data(hmod)
-    data_map = xa_be_a64_build_data_map_loop(mod_data, {})
+    data_map = xa_be_x64_build_data_map_loop(mod_data, {})
     sb = xa_cmod_sandbox_p(cmod0)
     lmod = (xa_air_opt_verify_hmod(True, hmod) if al_truthy(sb) else xa_air_opt_compile_hmod(None, hmod))
     lfuncs = xa_air_mod_funcs(lmod)
@@ -1652,9 +1627,9 @@ def xa_be_a64_compile_jit_from_cmod(cmod0, symalist, jitvbase):
     ipr = xa_be_a64_init_program_ir_as("xa_init_program", None, cmod0c, top_fn, fn_lbl_map)
     modf = head(ipr)
     init_ir = tail(ipr)
-    code_forms = reverse(xa_be_a64_flatten_irs(top_irs, xa_rev_prepend(init_ir, xa_be_a64_flatten_irs(u_irs, None))))
+    code_forms = reverse(xa_air_rt_pal_concat_rev(top_irs, xa_rev_prepend(init_ir, xa_air_rt_pal_concat_rev(u_irs, None))))
     udata = xa_be_a64_x86data_to_a64_loop(xa_build_user_data(modf), None)
-    ext_tbl = xa_be_a64_jit_ext_tbl(symalist, {})
+    ext_tbl = xa_o2_fwd_alist_to_map(symalist, {})
     return xa_be_a64_emit_jit(code_forms, udata, ext_tbl, jitvbase)
 
 # Compile raw Alien AST forms (with macro/std expansion and type inference) into an in-process AArch64 JIT image.

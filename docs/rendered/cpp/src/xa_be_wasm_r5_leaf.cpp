@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 102 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 99 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -207,16 +207,6 @@ template <typename F1, typename F2> inline auto al_if(bool c, F1&& a, F2&& b) {
   }
 }
 inline int64_t al_fx_wrap(uint64_t u) { return static_cast<int64_t>(u << 3) >> 3; }
-template <typename A, typename B> inline auto al_mod(const A& a, const B& b) {
-  using DA = std::decay_t<A>; using DB = std::decay_t<B>;
-  if constexpr (std::is_integral_v<DA> && !std::is_same_v<DA, bool> && std::is_integral_v<DB> && !std::is_same_v<DB, bool>) {
-    const int64_t x = static_cast<int64_t>(a), y = static_cast<int64_t>(b);
-    if (y == 0) throw std::runtime_error("modulo by zero");
-    if (x == (-9223372036854775807LL - 1) && y == -1) return int64_t{0};
-    const int64_t m = x % y;
-    return (m != 0 && ((m < 0) != (y < 0))) ? (m + y) : m;
-  } else { (void)a; (void)b; return AlVal{}; }
-}
 template <typename A, typename B> inline auto al_fx_add(const A& a, const B& b) {
   using DA = std::decay_t<A>; using DB = std::decay_t<B>;
   if constexpr (std::is_integral_v<DA> && !std::is_same_v<DA, bool> && std::is_integral_v<DB> && !std::is_same_v<DB, bool>) {
@@ -452,16 +442,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
 // local
 [[nodiscard]] AlVal xa_r5w_add32(auto loc, auto imm, auto acc) {
   return xa_be_wasm_asm(acc, lget(loc), i32(imm), op(int64_t{106}), lset(loc));
-}
-
-/// Emit a list of n repeated valtype bytes onto acc.
-// local
-[[nodiscard]] AlVal xa_r5w_rep(auto n, auto vt, auto acc) {
-  if (n <= int64_t{0}) {
-    return acc;
-  } else {
-    return xa_r5w_rep(al_fx_sub(n, int64_t{1}), vt, al_cons(vt, acc));
-  }
 }
 
 /// Emit exact 2-byte (bpp==2), 3-byte (bpp==3), or 4-byte (bpp==4) store of i32 local `vloc` to [dp=local 6].
@@ -954,12 +934,16 @@ template <typename C> inline auto al_reverse(const C& xs) {
   );
   return al_list(
     "rt_r5_png_unfilter_hw",
-    xa_r5w_rep(int64_t{5}, int64_t{126}, nullptr),
+    xa_air_opt_h_mkbs(int64_t{5}, int64_t{126}, nullptr),
     al_list(int64_t{126}),
-    xa_r5w_rep(
+    xa_air_opt_h_mkbs(
       int64_t{8},
       int64_t{127},
-      xa_r5w_rep(int64_t{9}, int64_t{123}, xa_r5w_rep(int64_t{7}, int64_t{127}, nullptr))
+      xa_air_opt_h_mkbs(
+        int64_t{9},
+        int64_t{123},
+        xa_air_opt_h_mkbs(int64_t{7}, int64_t{127}, nullptr)
+      )
     ),
     body
   );
@@ -1509,17 +1493,15 @@ template <typename C> inline auto al_reverse(const C& xs) {
   );
   return al_list(
     "rt_r5_vp8l_xform_hw",
-    xa_r5w_rep(int64_t{4}, int64_t{126}, nullptr),
+    xa_air_opt_h_mkbs(int64_t{4}, int64_t{126}, nullptr),
     al_list(int64_t{126}),
-    xa_r5w_rep(int64_t{6}, int64_t{127}, xa_r5w_rep(int64_t{7}, int64_t{123}, nullptr)),
+    xa_air_opt_h_mkbs(
+      int64_t{6},
+      int64_t{127},
+      xa_air_opt_h_mkbs(int64_t{7}, int64_t{123}, nullptr)
+    ),
     body
   );
-}
-
-/// Pack two signed 16-bit constants into one 32-bit word for i32x4.splat.
-// local
-[[nodiscard]] AlVal xa_r5w_p16(auto a, auto b) {
-  return (al_mod((a + int64_t{65536}), int64_t{65536}) + (al_mod((b + int64_t{65536}), int64_t{65536}) * int64_t{65536}));
 }
 
 /// Emit 8x8 i16 in-register transpose on v128 locals [base..base+7] using scratch [tmp..tmp+7].
@@ -1875,22 +1857,22 @@ template <typename C> inline auto al_reverse(const C& xs) {
     xa_r5w_shuf(shf),
     lset(int64_t{37}),
     lget(int64_t{34}),
-    i32(xa_r5w_p16(int64_t{8192}, int64_t{8192})),
+    i32(xa_r5x_p16(int64_t{8192}, int64_t{8192})),
     xa_obj_wasm_simd(int64_t{17}),
     xa_obj_wasm_simd(int64_t{186}),
     lset(int64_t{30}),
     lget(int64_t{34}),
-    i32(xa_r5w_p16(int64_t{8192}, int64_t{-8192})),
+    i32(xa_r5x_p16(int64_t{8192}, int64_t{-8192})),
     xa_obj_wasm_simd(int64_t{17}),
     xa_obj_wasm_simd(int64_t{186}),
     lset(int64_t{31}),
     lget(int64_t{35}),
-    i32(xa_r5w_p16(int64_t{4433}, int64_t{-10704})),
+    i32(xa_r5x_p16(int64_t{4433}, int64_t{-10704})),
     xa_obj_wasm_simd(int64_t{17}),
     xa_obj_wasm_simd(int64_t{186}),
     lset(int64_t{32}),
     lget(int64_t{35}),
-    i32(xa_r5w_p16(int64_t{10703}, int64_t{4433})),
+    i32(xa_r5x_p16(int64_t{10703}, int64_t{4433})),
     xa_obj_wasm_simd(int64_t{17}),
     xa_obj_wasm_simd(int64_t{186}),
     lset(int64_t{33}),
@@ -1924,30 +1906,30 @@ template <typename C> inline auto al_reverse(const C& xs) {
     lset(int64_t{29}),
     xa_r5w_dot4(
       int64_t{36},
-      xa_r5w_p16(int64_t{-11363}, int64_t{9633}),
+      xa_r5x_p16(int64_t{-11363}, int64_t{9633}),
       int64_t{37},
-      xa_r5w_p16(int64_t{-6436}, int64_t{2260})
+      xa_r5x_p16(int64_t{-6436}, int64_t{2260})
     ),
     lset(int64_t{30}),
     xa_r5w_dot4(
       int64_t{36},
-      xa_r5w_p16(int64_t{9633}, int64_t{2261}),
+      xa_r5x_p16(int64_t{9633}, int64_t{2261}),
       int64_t{37},
-      xa_r5w_p16(int64_t{-11362}, int64_t{6437})
+      xa_r5x_p16(int64_t{-11362}, int64_t{6437})
     ),
     lset(int64_t{31}),
     xa_r5w_dot4(
       int64_t{36},
-      xa_r5w_p16(int64_t{-6436}, int64_t{-11362}),
+      xa_r5x_p16(int64_t{-6436}, int64_t{-11362}),
       int64_t{37},
-      xa_r5w_p16(int64_t{-2259}, int64_t{9633})
+      xa_r5x_p16(int64_t{-2259}, int64_t{9633})
     ),
     lset(int64_t{32}),
     xa_r5w_dot4(
       int64_t{36},
-      xa_r5w_p16(int64_t{2260}, int64_t{6437}),
+      xa_r5x_p16(int64_t{2260}, int64_t{6437}),
       int64_t{37},
-      xa_r5w_p16(int64_t{9633}, int64_t{11363})
+      xa_r5x_p16(int64_t{9633}, int64_t{11363})
     ),
     lset(int64_t{33})
   );
@@ -2123,12 +2105,16 @@ template <typename C> inline auto al_reverse(const C& xs) {
   );
   return al_list(
     "rt_r5_idct8x8_hw",
-    xa_r5w_rep(int64_t{4}, int64_t{126}, nullptr),
+    xa_air_opt_h_mkbs(int64_t{4}, int64_t{126}, nullptr),
     al_list(int64_t{126}),
-    xa_r5w_rep(
+    xa_air_opt_h_mkbs(
       int64_t{4},
       int64_t{127},
-      xa_r5w_rep(int64_t{2}, int64_t{126}, xa_r5w_rep(int64_t{28}, int64_t{123}, nullptr))
+      xa_air_opt_h_mkbs(
+        int64_t{2},
+        int64_t{126},
+        xa_air_opt_h_mkbs(int64_t{28}, int64_t{123}, nullptr)
+      )
     ),
     body
   );
@@ -2267,7 +2253,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
         return xa_be_wasm_asm(
           a0,
           lget(int64_t{40}),
-          i32(xa_r5w_p16(int64_t{1}, int64_t{1})),
+          i32(xa_r5x_p16(int64_t{1}, int64_t{1})),
           xa_obj_wasm_simd(int64_t{17}),
           xa_obj_wasm_simd(int64_t{186}),
           i32(int64_t{2}),
@@ -2280,7 +2266,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
         return xa_be_wasm_asm(
           a0,
           lget(int64_t{40}),
-          i32(xa_r5w_p16(int64_t{1}, int64_t{1})),
+          i32(xa_r5x_p16(int64_t{1}, int64_t{1})),
           xa_obj_wasm_simd(int64_t{17}),
           xa_obj_wasm_simd(int64_t{186}),
           i32(int64_t{2}),
@@ -2297,7 +2283,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
         return xa_be_wasm_asm(
           a1,
           lget(int64_t{40}),
-          i32(xa_r5w_p16(int64_t{1}, int64_t{-1})),
+          i32(xa_r5x_p16(int64_t{1}, int64_t{-1})),
           xa_obj_wasm_simd(int64_t{17}),
           xa_obj_wasm_simd(int64_t{186}),
           i32(int64_t{2}),
@@ -2310,7 +2296,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
         return xa_be_wasm_asm(
           a1,
           lget(int64_t{40}),
-          i32(xa_r5w_p16(int64_t{1}, int64_t{-1})),
+          i32(xa_r5x_p16(int64_t{1}, int64_t{-1})),
           xa_obj_wasm_simd(int64_t{17}),
           xa_obj_wasm_simd(int64_t{186}),
           i32(int64_t{2}),
@@ -2325,7 +2311,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
     xa_be_wasm_asm(
       a2,
       lget(int64_t{41}),
-      i32(xa_r5w_p16(int64_t{4433}, int64_t{10703})),
+      i32(xa_r5x_p16(int64_t{4433}, int64_t{10703})),
       xa_obj_wasm_simd(int64_t{17}),
       xa_obj_wasm_simd(int64_t{186}),
       i32(bias),
@@ -2341,7 +2327,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
     xa_be_wasm_asm(
       a3,
       lget(int64_t{41}),
-      i32(xa_r5w_p16(int64_t{-10704}, int64_t{4433})),
+      i32(xa_r5x_p16(int64_t{-10704}, int64_t{4433})),
       xa_obj_wasm_simd(int64_t{17}),
       xa_obj_wasm_simd(int64_t{186}),
       i32(bias),
@@ -2358,9 +2344,9 @@ template <typename C> inline auto al_reverse(const C& xs) {
       a4,
       xa_r5w_dot4(
         int64_t{38},
-        xa_r5w_p16(int64_t{-11363}, int64_t{9633}),
+        xa_r5x_p16(int64_t{-11363}, int64_t{9633}),
         int64_t{39},
-        xa_r5w_p16(int64_t{-6436}, int64_t{2260})
+        xa_r5x_p16(int64_t{-6436}, int64_t{2260})
       ),
       i32(bias),
       xa_obj_wasm_simd(int64_t{17}),
@@ -2376,9 +2362,9 @@ template <typename C> inline auto al_reverse(const C& xs) {
       a5,
       xa_r5w_dot4(
         int64_t{38},
-        xa_r5w_p16(int64_t{9633}, int64_t{2261}),
+        xa_r5x_p16(int64_t{9633}, int64_t{2261}),
         int64_t{39},
-        xa_r5w_p16(int64_t{-11362}, int64_t{6437})
+        xa_r5x_p16(int64_t{-11362}, int64_t{6437})
       ),
       i32(bias),
       xa_obj_wasm_simd(int64_t{17}),
@@ -2394,9 +2380,9 @@ template <typename C> inline auto al_reverse(const C& xs) {
       a6,
       xa_r5w_dot4(
         int64_t{38},
-        xa_r5w_p16(int64_t{-6436}, int64_t{-11362}),
+        xa_r5x_p16(int64_t{-6436}, int64_t{-11362}),
         int64_t{39},
-        xa_r5w_p16(int64_t{-2259}, int64_t{9633})
+        xa_r5x_p16(int64_t{-2259}, int64_t{9633})
       ),
       i32(bias),
       xa_obj_wasm_simd(int64_t{17}),
@@ -2412,9 +2398,9 @@ template <typename C> inline auto al_reverse(const C& xs) {
       a7,
       xa_r5w_dot4(
         int64_t{38},
-        xa_r5w_p16(int64_t{2260}, int64_t{6437}),
+        xa_r5x_p16(int64_t{2260}, int64_t{6437}),
         int64_t{39},
-        xa_r5w_p16(int64_t{9633}, int64_t{11363})
+        xa_r5x_p16(int64_t{9633}, int64_t{11363})
       ),
       i32(bias),
       xa_obj_wasm_simd(int64_t{17}),
@@ -2682,12 +2668,16 @@ template <typename C> inline auto al_reverse(const C& xs) {
   );
   return al_list(
     "rt_r5_fdct8x8_hw",
-    xa_r5w_rep(int64_t{6}, int64_t{126}, nullptr),
+    xa_air_opt_h_mkbs(int64_t{6}, int64_t{126}, nullptr),
     al_list(int64_t{126}),
-    xa_r5w_rep(
+    xa_air_opt_h_mkbs(
       int64_t{11},
       int64_t{127},
-      xa_r5w_rep(int64_t{1}, int64_t{126}, xa_r5w_rep(int64_t{25}, int64_t{123}, nullptr))
+      xa_air_opt_h_mkbs(
+        int64_t{1},
+        int64_t{126},
+        xa_air_opt_h_mkbs(int64_t{25}, int64_t{123}, nullptr)
+      )
     ),
     body
   );
@@ -3539,9 +3529,13 @@ template <typename C> inline auto al_reverse(const C& xs) {
   );
   return al_list(
     "rt_r5_vp8_lpf_hw",
-    xa_r5w_rep(int64_t{4}, int64_t{126}, nullptr),
+    xa_air_opt_h_mkbs(int64_t{4}, int64_t{126}, nullptr),
     al_list(int64_t{126}),
-    xa_r5w_rep(int64_t{10}, int64_t{127}, xa_r5w_rep(int64_t{20}, int64_t{123}, nullptr)),
+    xa_air_opt_h_mkbs(
+      int64_t{10},
+      int64_t{127},
+      xa_air_opt_h_mkbs(int64_t{20}, int64_t{123}, nullptr)
+    ),
     body
   );
 }
@@ -3573,7 +3567,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
     const auto ds = xa_air_inst_dsts(ins);
     if (al_equal(al_str(xa_air_inst_op(ins)), "l.loadx") &&
       al_is_pair(ds) &&
-      al_equal(al_str(xa_air_v_dst_type(al_head(ds))), "f64")) {
+      al_equal(al_str(xa_air_v_param_type(al_head(ds))), "f64")) {
       return true;
     } else {
       return xa_be_wasm_blk_has_f64_loadx_p(insts, al_fx_add(i, int64_t{1}), n);
@@ -3625,7 +3619,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
   const auto ds = xa_air_inst_dsts(ins);
   if (al_equal(op, "l.loadx") &&
     al_is_pair(ds) &&
-    al_equal(al_str(xa_air_v_dst_type(al_head(ds))), "f64") &&
+    al_equal(al_str(xa_air_v_param_type(al_head(ds))), "f64") &&
     (xa_list_len(as) == int64_t{5}) &&
     al_eq(xa_air_v_op_tag(al_nth(int64_t{1}, as)), al_sym("var")) &&
     al_eq(xa_air_v_op_tag(al_nth(int64_t{2}, as)), al_sym("var")) &&
@@ -6276,16 +6270,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// Flatten a list of single-instruction token lists onto reversed accumulator `acc`.
-// local
-[[nodiscard]] AlVal xa_be_wasm_hs_emit_list(auto insns, auto acc) {
-  if (al_is_null(insns)) {
-    return acc;
-  } else {
-    return xa_be_wasm_hs_emit_list(al_tail(insns), xa_rev_prepend(al_head(insns), acc));
-  }
-}
-
 /// Rebuild flat forward byte stream from `iv[i..n)` applying `del-m` deletions and `ins-m` post-`end` insertions.
 // local
 [[nodiscard]] AlVal xa_be_wasm_hs_rebuild(auto iv, auto i, auto n, auto del_m, auto ins_m, auto acc) {
@@ -6294,7 +6278,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
   } else {
     const auto a1 = al_if((!(al_is_null(al_get(del_m, i)))), [&]() { return acc; }, [&]() { return xa_rev_prepend(al_vec_ref(iv, i), acc); });
     const auto ex = al_get(ins_m, i);
-    const auto a2 = al_if(al_is_null(ex), [&]() { return a1; }, [&]() { return xa_be_wasm_hs_emit_list(ex, a1); });
+    const auto a2 = al_if(al_is_null(ex), [&]() { return a1; }, [&]() { return xa_air_rt_pal_concat_rev(ex, a1); });
     return xa_be_wasm_hs_rebuild(iv, al_fx_add(i, int64_t{1}), n, del_m, ins_m, a2);
   }
 }
@@ -6546,7 +6530,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
           const auto a1 = [&]() -> AlVal {
             [[maybe_unused]] const auto _x_th_1 = acc;
             [[maybe_unused]] const auto _x_th_2 = xa_obj_wasm_call(f012, _x_th_1);
-            [[maybe_unused]] const auto _x_th_3 = xa_obj_wasm_pp_revcat(al_reverse(al_nth(int64_t{2}, mc3)), _x_th_2);
+            [[maybe_unused]] const auto _x_th_3 = xa_obj_wasm_bs(al_reverse(al_nth(int64_t{2}, mc3)), _x_th_2);
             [[maybe_unused]] const auto _x_th_4 = xa_obj_wasm_local_set(lc, _x_th_3);
             [[maybe_unused]] const auto _x_th_5 = xa_obj_wasm_local_set(lb, _x_th_4);
             return xa_obj_wasm_local_set(la, _x_th_5);
@@ -6556,7 +6540,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
           const auto a1 = [&]() -> AlVal {
             [[maybe_unused]] const auto _x_th_1 = acc;
             [[maybe_unused]] const auto _x_th_2 = xa_obj_wasm_call(al_nth(int64_t{2}, ent), _x_th_1);
-            [[maybe_unused]] const auto _x_th_3 = xa_obj_wasm_pp_revcat(al_reverse(al_nth(int64_t{2}, mb)), _x_th_2);
+            [[maybe_unused]] const auto _x_th_3 = xa_obj_wasm_bs(al_reverse(al_nth(int64_t{2}, mb)), _x_th_2);
             [[maybe_unused]] const auto _x_th_4 = xa_obj_wasm_local_set(lb, _x_th_3);
             return xa_obj_wasm_local_set(la, _x_th_4);
           }();
@@ -6599,13 +6583,13 @@ template <typename C> inline auto al_reverse(const C& xs) {
       }();
       const auto mc2 = al_if(al_is_null(cp2), [&]() { return nullptr; }, [&]() { return xa_be_wasm_match_call_fi(al_head(cp2), f2, al_tail(sk2)); });
       if (!al_is_null(mc2)) {
-        const auto a1 = xa_obj_wasm_pp_revcat(al_reverse(al_tail(mc2)), acc);
-        const auto a2 = xa_obj_wasm_pp_revcat(al_reverse(al_tail(cp)), a1);
-        const auto a3 = xa_obj_wasm_pp_revcat(al_reverse(al_tail(cp2)), a2);
+        const auto a1 = xa_obj_wasm_bs(al_reverse(al_tail(mc2)), acc);
+        const auto a2 = xa_obj_wasm_bs(al_reverse(al_tail(cp)), a1);
+        const auto a3 = xa_obj_wasm_bs(al_reverse(al_tail(cp2)), a2);
         return al_cons(al_head(mc2), xa_obj_wasm_call(f012, a3));
       } else {
-        const auto a1 = xa_obj_wasm_pp_revcat(al_reverse(al_tail(mc1)), acc);
-        const auto a2 = xa_obj_wasm_pp_revcat(al_reverse(al_tail(cp)), a1);
+        const auto a1 = xa_obj_wasm_bs(al_reverse(al_tail(mc1)), acc);
+        const auto a2 = xa_obj_wasm_bs(al_reverse(al_tail(cp)), a1);
         return al_cons(al_head(mc1), xa_obj_wasm_call(al_nth(int64_t{2}, ent), a2));
       }
     }
@@ -6667,7 +6651,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
           al_nth(int64_t{1}, sp),
           al_cons(int64_t{5}, xa_append_fast(al_nth(int64_t{0}, sp), al_cons(int64_t{11}, al_nth(int64_t{2}, sp))))
         );
-        return al_cons(al_cons(int64_t{4}, al_cons(al_head(r1), reord)), xa_be_wasm_pcp_emit_dbg(al_reverse(d1), acc));
+        return al_cons(al_cons(int64_t{4}, al_cons(al_head(r1), reord)), xa_obj_wasm_bs(al_reverse(d1), acc));
       }
     } else if (op1 == int64_t{13}) {
       const auto u1 = xa_obj_wasm_pp_uleb(r1, int64_t{0}, int64_t{1});
@@ -6679,7 +6663,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
         const auto u2 = xa_obj_wasm_pp_uleb(al_tail(al_head(nx2)), int64_t{0}, int64_t{1});
         const auto l2 = al_head(u2);
         if (al_truthy(xa_be_wasm_cstk_void_p(cstk, l1)) && al_truthy(xa_be_wasm_cstk_void_p(cstk, l2))) {
-          const auto a1 = xa_be_wasm_pcp_emit_dbg(al_reverse(al_tail(nx2)), acc);
+          const auto a1 = xa_obj_wasm_bs(al_reverse(al_tail(nx2)), acc);
           return al_cons(al_tail(u2), xa_obj_wasm_br(l1, xa_obj_wasm_br_if(l2, a1)));
         } else {
           return nullptr;
@@ -6692,7 +6676,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       if ((!al_is_null(nx2)) &&
         (!al_is_pair(al_head(al_head(nx2)))) &&
         ((al_head(al_head(nx2)) == int64_t{13}) || (al_head(al_head(nx2)) == int64_t{4}))) {
-        return al_cons(al_head(nx2), xa_be_wasm_pcp_emit_dbg(al_reverse(al_tail(nx2)), acc));
+        return al_cons(al_head(nx2), xa_obj_wasm_bs(al_reverse(al_tail(nx2)), acc));
       } else {
         return nullptr;
       }
@@ -6737,13 +6721,13 @@ template <typename C> inline auto al_reverse(const C& xs) {
                 al_eq(al_head(al_head(al_head(nx4))), al_sym("loc")) &&
                 (al_nth(int64_t{1}, al_head(al_head(nx4))) == int64_t{32}) &&
                 (al_nth(int64_t{2}, al_head(al_head(nx4))) == x)) {
-                const auto a1 = xa_be_wasm_pcp_emit_dbg(al_reverse(al_tail(nx1)), acc);
-                const auto a2 = xa_be_wasm_pcp_emit_dbg(al_reverse(al_tail(nx2)), a1);
-                const auto a3 = xa_be_wasm_pcp_emit_dbg(al_reverse(al_tail(py)), a2);
-                const auto a4 = xa_be_wasm_pcp_emit_dbg(al_reverse(al_tail(nx3)), a3);
-                const auto a5 = xa_be_wasm_pcp_emit_dbg(al_reverse(al_tail(pz)), a4);
-                const auto a6 = xa_be_wasm_pcp_emit_dbg(al_reverse(al_tail(nx4)), a5);
-                return al_cons(al_tail(al_head(nx4)), xa_be_wasm_pcp_emit_dbg(al_reverse(p_rev), a6));
+                const auto a1 = xa_obj_wasm_bs(al_reverse(al_tail(nx1)), acc);
+                const auto a2 = xa_obj_wasm_bs(al_reverse(al_tail(nx2)), a1);
+                const auto a3 = xa_obj_wasm_bs(al_reverse(al_tail(py)), a2);
+                const auto a4 = xa_obj_wasm_bs(al_reverse(al_tail(nx3)), a3);
+                const auto a5 = xa_obj_wasm_bs(al_reverse(al_tail(pz)), a4);
+                const auto a6 = xa_obj_wasm_bs(al_reverse(al_tail(nx4)), a5);
+                return al_cons(al_tail(al_head(nx4)), xa_obj_wasm_bs(al_reverse(p_rev), a6));
               } else {
                 return nullptr;
               }

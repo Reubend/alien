@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 145 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 142 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -210,16 +210,6 @@ func xaAirH2lSubstOp(opnd any, subst any) any {
 	}
 }
 
-// Copy the checked prefix only after finding a changed operand.
-// local
-func xaAirH2lSubstPrefix(ops any, stop any, acc any) any {
-	if alEq(ops, stop) {
-		return acc
-	} else {
-		return xaAirH2lSubstPrefix(alTail(ops), stop, alCons(alHead(ops), acc))
-	}
-}
-
 // Rewrite the suffix once the first alias is found.
 // local
 func xaAirH2lSubstTail(ops any, subst any, acc any) any {
@@ -240,7 +230,7 @@ func xaAirH2lSubstScan(ops any, orig any, subst any) any {
 		if alEq(next, alHead(ops)) {
 			return xaAirH2lSubstScan(alTail(ops), orig, subst)
 		} else {
-			return xaAirH2lSubstTail(alTail(ops), subst, alCons(next, xaAirH2lSubstPrefix(orig, ops, nil)))
+			return xaAirH2lSubstTail(alTail(ops), subst, alCons(next, xaX64CompactTcPrefix(orig, ops, nil)))
 		}
 	}
 }
@@ -2279,23 +2269,12 @@ func xaAirH2lShortStrConst(opnd any, valtbl any, blocks any, dkmap any) any {
 			inst := xaAirVInstAt(xaAirBlkInsts(xaAirVBlkAt(blocks, nth(3, ve))), nth(4, ve))
 			iargs := xaAirInstArgs(inst)
 			s := func() any { if (pairp(iargs) && alEq(xaAirVOpTag(alHead(iargs)), alSym("imm-data"))) { return xaSbGetVal(alCat("$s:", alStr(xaAirVOpArg1(alHead(iargs)))), dkmap) }; return nil }()
-			if (stringp(s) && alTruthy(xaAirH2lAsciiP(s, 0, alLen(s)))) {
+			if (stringp(s) && alTruthy(xaAirLSymcaseAsciiP(s, 0, alLen(s)))) {
 				return s
 			} else {
 				return nil
 			}
 		}
-	}
-}
-
-// True when every byte of `s` from index `i` is 7-bit ASCII.
-func xaAirH2lAsciiP(s any, i any, n any) any {
-	if (i >= n) {
-		return true
-	} else if (alAt(s, i) >= 128) {
-		return nil
-	} else {
-		return xaAirH2lAsciiP(s, alWrap((i + 1)), n)
 	}
 }
 
@@ -4062,7 +4041,7 @@ func xaAirH2lGetorCallee(args any, dsts any, attrs any, valtbl any, blocks any, 
 		(xaListLen(args) == 4) &&
 		pairp(dsts) &&
 		(alTail(dsts) == nil) &&
-		((xaAirVDstType(alHead(dsts)) == nil) || alEqual(xaAirVDstType(alHead(dsts)), "val")) &&
+		((xaAirVParamType(alHead(dsts)) == nil) || alEqual(xaAirVParamType(alHead(dsts)), "val")) &&
 		alEq(xaAirVOpTag(nth(1, args)), alSym("var")) &&
 		alEq(xaAirVOpTag(nth(2, args)), alSym("var")) &&
 		alEq(xaAirVOpTag(nth(3, args)), alSym("var")) &&
@@ -4465,7 +4444,7 @@ func xaAirH2lEmitF64ToInt(rtn any, xOp any, kf any, dst any, st any) any {
 		[]any{[]any{alSym("var"), alHead(shr)}, []any{alSym("imm-i"), 3}},
 		alTail(shr),
 	)
-	st1 := xaAirH2lWordGuard(
+	st1 := xaAirH2lGuard(
 		"l.eq",
 		[]any{[]any{alSym("var"), alHead(bkr)}, []any{alSym("var"), alHead(ir)}},
 		sblk,
@@ -4889,7 +4868,6 @@ func xaAirH2lPhiBlksNumP(blocks any, b any, nb any, bname any, pos any, valtbl a
 }
 
 // Return 0-based index of parameter `vn` in `bparams`, or -1 if absent.
-// local
 func xaAirH2lBparamPos(bparams any, vn any, i any) any {
 	if (bparams == nil) {
 		return -1
@@ -5465,7 +5443,7 @@ func xaAirH2lInstH(ins any, op0 any, op any, dsts any, origArgs any, args any, f
 		} else if alEq(xaAirVOpTag(a0), alSym("var")) {
 			return st0
 		} else {
-			d0ty := func() any { if pairp(dsts) { return xaAirVDstType(alHead(dsts)) }; return nil }()
+			d0ty := func() any { if pairp(dsts) { return xaAirVParamType(alHead(dsts)) }; return nil }()
 			ty := func() any { if (d0ty == nil) { return "val" }; return d0ty }()
 			if alEqual(ty, "i64") {
 				return xaAirH2lEmitFacts(dsts, "l.add", []any{a0, []any{alSym("imm-i"), 0}}, facts, attrs, st0)
@@ -7034,7 +7012,7 @@ func xaAirH2lLowerArithOrRt(ins any, op any, dsts any, origArgs any, args any, f
 func xaAirH2lInstSlow(ins any, op any, dsts any, origArgs any, args any, facts any, src any, attrs any, valtbl any, blocks any, st0 any) any {
 	kmap := xaAirH2lStKmap(st0)
 	dst := func() any { if pairp(dsts) { return nth(0, alHead(dsts)) }; return nil }()
-	d0ty := func() any { if pairp(dsts) { return xaAirVDstType(alHead(dsts)) }; return nil }()
+	d0ty := func() any { if pairp(dsts) { return xaAirVParamType(alHead(dsts)) }; return nil }()
 	hasA0 := pairp(args)
 	hasA1 := alAnd(hasA0, func() any { return pairp(alTail(args)) })
 	ak0 := func() any { if (attrs == nil) { return nil }; return alTail(xaAirVGetAttr(attrs, "k0")) }()
@@ -7270,18 +7248,6 @@ func xaAirH2lVsAction(dsts any, vs any) any {
 	}
 }
 
-// True when operand list `args` references SSA variable `vn`.
-// local
-func xaAirH2lArgsHasVarP(args any, vn any) any {
-	if (args == nil) {
-		return nil
-	} else if (alEq(xaAirVOpTag(alHead(args)), alSym("var")) && alEqual(xaAirVOpArg1(alHead(args)), vn)) {
-		return true
-	} else {
-		return xaAirH2lArgsHasVarP(alTail(args), vn)
-	}
-}
-
 // True when `insts[j..lim)` reaches an `h.fx.*` instruction consuming `dst` after only pure non-trapping `h.const`/`copy` ops.
 // local
 func xaAirH2lFxNextP(insts any, j any, lim any, dst any) any {
@@ -7300,7 +7266,7 @@ func xaAirH2lFxNextP(insts any, j any, lim any, dst any) any {
 				alEqual(nop, "h.fx.shr") ||
 				alEqual(nop, "h.fx.div") ||
 				alEqual(nop, "h.fx.mod")) &&
-			alTruthy(xaAirH2lArgsHasVarP(xaAirInstArgs(ni), dst))) {
+			alTruthy(xaAirW13bFlatOpsHasVarP(xaAirInstArgs(ni), dst))) {
 			return true
 		} else {
 			return nil

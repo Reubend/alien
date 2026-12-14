@@ -464,9 +464,9 @@ func xaNteExpr(e any, cx any) any {
 			return alCons(alHead(e), alCons(alHead(xaNteList([]any{nth(1, e)}, cx, nil)), xaNteCaseCls(alTail(alTail(e)), cx, nil)))
 		} else if alEqual(hn, "cond") {
 			return alCons(alHead(e), xaNteCondCls(alTail(e), cx, nil))
-		} else if (alEqual(hn, "let") && pairp(alTail(e)) && alTruthy(xaProperListP(nth(1, e)))) {
+		} else if (alEqual(hn, "let") && pairp(alTail(e)) && alTruthy(xaAsmProperListP(nth(1, e)))) {
 			return xaNteLet(e, cx)
-		} else if (alEqual(hn, "let*") && pairp(alTail(e)) && alTruthy(xaProperListP(nth(1, e)))) {
+		} else if (alEqual(hn, "let*") && pairp(alTail(e)) && alTruthy(xaAsmProperListP(nth(1, e)))) {
 			r := xaNteLetstarBinds(nth(1, e), cx, nil)
 			return alCons(alHead(e), alCons(alHead(r), xaNteList(alTail(alTail(e)), alTail(r), nil)))
 		} else if (alTruthy(xaStrIn(hn, "lambda", "fn-lambda")) && pairp(alTail(e))) {
@@ -494,7 +494,7 @@ func xaNteCaseCls(cls any, cx any, acc any) any {
 		return reverse(acc)
 	} else if (pairp(cls) == nil) {
 		return xaRevPrepend(acc, cls)
-	} else if (pairp(alHead(cls)) && alTruthy(xaProperListP(alHead(cls)))) {
+	} else if (pairp(alHead(cls)) && alTruthy(xaAsmProperListP(alHead(cls)))) {
 		return xaNteCaseCls(
 			alTail(cls),
 			cx,
@@ -511,7 +511,7 @@ func xaNteCondCls(cls any, cx any, acc any) any {
 		return reverse(acc)
 	} else if (pairp(cls) == nil) {
 		return xaRevPrepend(acc, cls)
-	} else if (pairp(alHead(cls)) && alTruthy(xaProperListP(alHead(cls)))) {
+	} else if (pairp(alHead(cls)) && alTruthy(xaAsmProperListP(alHead(cls)))) {
 		return xaNteCondCls(alTail(cls), cx, alCons(xaNteList(alHead(cls), cx, nil), acc))
 	} else {
 		return xaNteCondCls(alTail(cls), cx, alCons(alHead(cls), acc))
@@ -539,7 +539,7 @@ func xaNteForgetEnv(ns any, env any) any {
 func xaNteLetstarBinds(bs any, cx any, acc any) any {
 	if (pairp(bs) == nil) {
 		return alCons(xaRevPrepend(acc, bs), cx)
-	} else if (pairp(alHead(bs)) && alTruthy(xaProperListP(alHead(bs)))) {
+	} else if (pairp(alHead(bs)) && alTruthy(xaAsmProperListP(alHead(bs)))) {
 		b := alCons(alHead(alHead(bs)), xaNteList(alTail(alHead(bs)), cx, nil))
 		nenv := xaNteLetEnv([]any{b}, nth(4, cx), cx)
 		nshad := xaNteBindNames([]any{b}, nth(6, cx))
@@ -567,7 +567,7 @@ func xaNteLet(e any, cx any) any {
 func xaNteLetBinds(bs any, cx any, acc any) any {
 	if (bs == nil) {
 		return reverse(acc)
-	} else if (pairp(alHead(bs)) && alTruthy(xaProperListP(alHead(bs)))) {
+	} else if (pairp(alHead(bs)) && alTruthy(xaAsmProperListP(alHead(bs)))) {
 		return xaNteLetBinds(
 			alTail(bs),
 			cx,
@@ -719,7 +719,7 @@ func xaNteSyms(cur any, stk any, acc any) any {
 			return xaNteSyms(alTail(cur), stk, acc)
 		} else if (symbolp(alHead(e)) && alEqual(alStr(alHead(e)), "quote")) {
 			return xaNteSyms(alTail(cur), stk, acc)
-		} else if alTruthy(xaProperListP(e)) {
+		} else if alTruthy(xaAsmProperListP(e)) {
 			return xaNteSyms(
 				e,
 				func() any { if (alTail(cur) == nil) { return stk }; return alCons(alTail(cur), stk) }(),
@@ -855,7 +855,7 @@ func xaNteCastLeftP(cur any, stk any) any {
 			return xaNteCastLeftP(alTail(cur), stk)
 		} else if (alTruthy(hs) && alTruthy(xaNtCastHeadP(hs))) {
 			return true
-		} else if alTruthy(xaProperListP(e)) {
+		} else if alTruthy(xaAsmProperListP(e)) {
 			return xaNteCastLeftP(
 				e,
 				func() any { if (alTail(cur) == nil) { return stk }; return alCons(alTail(cur), stk) }(),
@@ -934,7 +934,7 @@ func xaNteValidMetaP(m any) any {
 		pairp(m),
 		func() any {
 			return alAnd(
-				xaProperListP(m),
+				xaAsmProperListP(m),
 				func() any {
 					return alAnd(
 						alEqual(xaListLen(m), 7),
@@ -949,7 +949,7 @@ func xaNteValidMetaP(m any) any {
 												(nth(2, m) >= 0),
 												func() any {
 													return alAnd(
-														xaProperListP(nth(3, m)),
+														xaAsmProperListP(nth(3, m)),
 														func() any {
 															return alAnd(
 																alEqual(xaListLen(nth(3, m)), nth(2, m)),
@@ -964,7 +964,7 @@ func xaNteValidMetaP(m any) any {
 																						return alAnd(
 																							pairp(nth(4, m)),
 																							func() any {
-																								return alAnd(xaProperListP(nth(4, m)), func() any { return symbolp(alHead(nth(4, m))) })
+																								return alAnd(xaAsmProperListP(nth(4, m)), func() any { return symbolp(alHead(nth(4, m))) })
 																							},
 																						)
 																					},
@@ -979,7 +979,7 @@ func xaNteValidMetaP(m any) any {
 																									return alAnd(
 																										xaNteLcNameP(nth(5, m)),
 																										func() any {
-																											return alAnd(xaProperListP(nth(6, m)), func() any { return xaNteCleanP([]any{nth(6, m)}) })
+																											return alAnd(xaAsmProperListP(nth(6, m)), func() any { return xaNteCleanP([]any{nth(6, m)}) })
 																										},
 																									)
 																								},

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 248 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 247 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -469,7 +469,6 @@ inline std::string al_format_sexp(const AlVal&) { return {}; }
 [[nodiscard]] AlVal xa_air_rt_s_split_last(auto xs, auto acc);
 [[nodiscard]] AlVal xa_air_rt_s_binds_sym_p(auto bs, auto v);
 [[nodiscard]] AlVal xa_air_rt_s_tag_form(auto xs, int64_t keep, auto acc);
-[[nodiscard]] AlVal xa_air_rt_s_push_tagged_rev(auto rxs, auto rest);
 [[nodiscard]] AlVal xa_air_rt_s_push_binds_rev(auto rbs, auto rest);
 [[nodiscard]] AlVal xa_air_rt_s_subst_stk_loop(auto work, auto vals, auto v, auto k);
 [[nodiscard]] AlVal xa_air_rt_s_pop_n(auto vals, int64_t n, auto acc);
@@ -1826,7 +1825,7 @@ inline std::string al_format_sexp(const AlVal&) { return {}; }
   if (!al_is_null(span)) {
     const auto w = al_nth(int64_t{3}, span);
     if (w < int64_t{8}) {
-      return (xa_air_opt_pow2_val((int64_t{8} * w), int64_t{1}) - int64_t{1});
+      return (xa_air_h2l_pow2_val_loop((int64_t{8} * w), int64_t{1}) - int64_t{1});
     } else {
       return nullptr;
     }
@@ -1834,7 +1833,7 @@ inline std::string al_format_sexp(const AlVal&) { return {}; }
     const auto k = al_nth(int64_t{2}, e);
     const auto n = al_if(al_is_int(k), [&]() { return al_mod((al_mod(k, int64_t{64}) + int64_t{64}), int64_t{64}); }, [&]() { return int64_t{0}; });
     if (n > int64_t{0}) {
-      return (xa_air_opt_pow2_val((int64_t{64} - n), int64_t{1}) - int64_t{1});
+      return (xa_air_h2l_pow2_val_loop((int64_t{64} - n), int64_t{1}) - int64_t{1});
     } else {
       return nullptr;
     }
@@ -1904,7 +1903,7 @@ inline std::string al_format_sexp(const AlVal&) { return {}; }
     } else if (al_eq(op, al_sym("shl-k"))) {
       const auto a = al_head(vals);
       const auto k = al_nth(int64_t{1}, al_head(work));
-      const auto hi = al_if(al_is_null(a), [&]() { return nullptr; }, [&]() { return (a * xa_air_opt_pow2_val(k, int64_t{1})); });
+      const auto hi = al_if(al_is_null(a), [&]() { return nullptr; }, [&]() { return (a * xa_air_h2l_pow2_val_loop(k, int64_t{1})); });
       return xa_air_rt_s_upper_loop(
         rest,
         al_cons(al_if(((!al_is_null(hi)) && (hi <= int64_t{9223372036854775807LL})), [&]() { return hi; }, [&]() { return nullptr; }), al_tail(vals)),
@@ -1985,7 +1984,7 @@ inline std::string al_format_sexp(const AlVal&) { return {}; }
         return nullptr;
       } else {
         const auto c = (int64_t{0} - d);
-        const auto stride = xa_air_opt_pow2_val(k, int64_t{1});
+        const auto stride = xa_air_h2l_pow2_val_loop(k, int64_t{1});
         const auto m = (c * stride);
         if (al_truthy(xa_air_rt_s_small_p(m))) {
           return m;
@@ -2556,7 +2555,7 @@ inline std::string al_format_sexp(const AlVal&) { return {}; }
 [[nodiscard]] AlVal xa_air_rt_s_shift_expr(auto op, auto a, auto b) {
   const auto n = al_if(al_is_int(b), [&]() { return al_mod((al_mod(b, int64_t{64}) + int64_t{64}), int64_t{64}); }, [&]() { return b; });
   if (al_eq(op, al_sym("shl")) && al_is_int(a) && al_is_int(n)) {
-    const auto u = al_mod((al_mod((a * xa_air_opt_pow2_val(n, int64_t{1})), al_big_int("18446744073709551616")) + al_big_int("18446744073709551616")), al_big_int("18446744073709551616"));
+    const auto u = al_mod((al_mod((a * xa_air_h2l_pow2_val_loop(n, int64_t{1})), al_big_int("18446744073709551616")) + al_big_int("18446744073709551616")), al_big_int("18446744073709551616"));
     return xa_air_opt_i64_wrap(u);
   } else {
     return al_list(op, a, n);
@@ -2684,7 +2683,7 @@ inline std::string al_format_sexp(const AlVal&) { return {}; }
   } else if (!(al_is_null(xa_air_rt_s_read_span(e, env)))) {
     const auto rw = al_nth(int64_t{3}, xa_air_rt_s_read_span(e, env));
     return ((rw < int64_t{8}) &&
-      ((xa_air_opt_pow2_val((int64_t{8} * rw), int64_t{1}) - int64_t{1}) <= vmax));
+      ((xa_air_h2l_pow2_val_loop((int64_t{8} * rw), int64_t{1}) - int64_t{1}) <= vmax));
   } else {
     const auto l = xa_air_rt_s_lin(e, env, fs);
     const auto hi = al_if(al_truthy(xa_air_rt_s_nonneg_p(fs, l)), [&]() { return xa_air_rt_s_upper(e, env, fs); }, [&]() { return nullptr; });
@@ -2732,10 +2731,10 @@ inline std::string al_format_sexp(const AlVal&) { return {}; }
       (!(al_is_f64(al_nth(int64_t{2}, e))))) {
       const auto n = al_mod((al_mod(al_nth(int64_t{2}, e), int64_t{64}) + int64_t{64}), int64_t{64});
       if ((n > int64_t{0}) &&
-        ((xa_air_opt_pow2_val((int64_t{64} - n), int64_t{1}) - int64_t{1}) <= vmax)) {
+        ((xa_air_h2l_pow2_val_loop((int64_t{64} - n), int64_t{1}) - int64_t{1}) <= vmax)) {
         return xa_air_rt_s_val_range_loop(rest, env, al_fx_sub(fuel, int64_t{1}));
       } else if ((n > int64_t{0}) && (n <= int64_t{30})) {
-        const auto hi = (((vmax + int64_t{1}) * xa_air_opt_pow2_val(n, int64_t{1})) - int64_t{1});
+        const auto hi = (((vmax + int64_t{1}) * xa_air_h2l_pow2_val_loop(n, int64_t{1})) - int64_t{1});
         return xa_air_rt_s_val_range_loop(
           al_cons(al_list(
             al_nth(int64_t{1}, e),
@@ -4419,7 +4418,6 @@ inline std::string al_format_sexp(const AlVal&) { return {}; }
 }
 
 /// Splits non-empty list `xs` into `(prefix . last)` (tail-recursive for Stage-0).
-// local
 [[nodiscard]] AlVal xa_air_rt_s_split_last(auto xs, auto acc) {
   if (al_is_null(al_tail(xs))) {
     return al_cons(al_reverse(acc), al_head(xs));
@@ -4601,7 +4599,7 @@ inline std::string al_format_sexp(const AlVal&) { return {}; }
 /// Pushes `('lit . elem)` for the first `keep` items of `xs` and `('down . elem)` for the remaining expression items.
 // local
 [[nodiscard]] AlVal xa_air_rt_s_push_form(auto xs, int64_t keep, auto rest) {
-  return xa_air_rt_s_push_tagged_rev(al_reverse(xa_air_rt_s_tag_form(xs, keep, nullptr)), rest);
+  return xa_obj_wasm_bs(al_reverse(xa_air_rt_s_tag_form(xs, keep, nullptr)), rest);
 }
 
 /// Tags the first `keep` elements of `xs` as `'lit` (non-expression positions) and the rest as `'down` (expressions).
@@ -4615,16 +4613,6 @@ inline std::string al_format_sexp(const AlVal&) { return {}; }
       al_fx_sub(keep, int64_t{1}),
       al_cons(al_cons(((keep > int64_t{0}) ? al_sym("lit") : al_sym("down")), al_head(xs)), acc)
     );
-  }
-}
-
-/// Pushes pre-tagged reversed worklist items onto `rest` (above their `'up` frame).
-// local
-[[nodiscard]] AlVal xa_air_rt_s_push_tagged_rev(auto rxs, auto rest) {
-  if (al_is_null(rxs)) {
-    return rest;
-  } else {
-    return xa_air_rt_s_push_tagged_rev(al_tail(rxs), al_cons(al_head(rxs), rest));
   }
 }
 
@@ -4665,7 +4653,7 @@ inline std::string al_format_sexp(const AlVal&) { return {}; }
 /// Expression-position-only substitution of `v -> k` inside a statement list (skips quotes, binders, and name slots).
 // local
 [[nodiscard]] AlVal xa_air_rt_s_subst_sym_stk(auto stmts, auto v, auto k) {
-  const auto w0 = xa_air_rt_s_push_tagged_rev(
+  const auto w0 = xa_obj_wasm_bs(
     al_reverse(xa_air_rt_s_tag_form(stmts, int64_t{0}, nullptr)),
     al_list(al_cons(al_sym("up"), xa_list_len(stmts)))
   );
@@ -4755,7 +4743,7 @@ inline std::string al_format_sexp(const AlVal&) { return {}; }
   if (b >= n) {
     return al_reverse(out);
   } else {
-    const auto mb = xa_air_rt_s_gf2_pow(xa_air_opt_pow2_val(b, int64_t{1}), c, n);
+    const auto mb = xa_air_rt_s_gf2_pow(xa_air_h2l_pow2_val_loop(b, int64_t{1}), c, n);
     const auto term = [&]() -> AlVal {
       if (mb == int64_t{0}) {
         return nullptr;

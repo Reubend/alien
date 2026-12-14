@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 195 fns, 0 structs | 8 effectful]
+// [Alien pure view (rust) | 185 fns, 0 structs | 8 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -371,16 +371,6 @@ fn xa_fs_norm_segs(segs: Val, acc: Val) -> Val {
     }
 }
 
-/// Find the last `/` index in `s`, or `-1` if absent.
-// local
-fn xa_fs_last_slash(s: Val, i: Val, last: Val) -> Val {
-    if (i >= s.len()) {
-        last
-    } else {
-        xa_fs_last_slash(s, al_wrap((i + 1)), (if (al_at(s, i) == 47) { i } else { last }))
-    }
-}
-
 /// Try to resolve symlink target of `p` via `sys-readlink` up to `fuel` hops, returning normalized path.
 // local
 // !caps: (!fs-ro !try)
@@ -401,7 +391,7 @@ fn xa_fs_resolve_link(p: Val, fuel: Val) -> Val {
                 tgt
             } else {
                 {
-                    let sl = xa_fs_last_slash(p, 0, -1);
+                    let sl = xa_obj_last_slash_loop(p, 0, -1);
                     concat(if (sl <= 0) {
                         "/"
                     } else {
@@ -421,7 +411,7 @@ fn xa_fs_resolve_link(p: Val, fuel: Val) -> Val {
 fn xa_fs_canon_path(p: Val, cwd: Val) -> Val {
     let abs_2 = (if ((p.len() > 0) && (al_at(p, 0) == 47)) { p } else { concat(cwd, concat("/", p)) });
     let norm = xa_fs_norm_segs(xa_fs_split_byte(abs_2, 47, true), None);
-    let sl = xa_fs_last_slash(norm, 0, -1);
+    let sl = xa_obj_last_slash_loop(norm, 0, -1);
     let dir = if (sl <= 0) {
         "/"
     } else {
@@ -503,16 +493,6 @@ fn xa_fs_qdef_append_args(args: Val, acc: Val) -> Val {
     }
 }
 
-/// Push `(name . (depth . vis))` worklist entries in reverse so they pop in exact argument order.
-// local
-fn xa_fs_qdef_push_work(names: Val, depth: Val, vis: Val, stk: Val) -> Val {
-    if names.is_none() {
-        stk
-    } else {
-        xa_fs_qdef_push_work(tail(names), depth, vis, cons(vec![head(names), depth, vis], stk))
-    }
-}
-
 /// Resolve `--quoted-def` names via closed 2-shape syntactic extraction (depth <= 16, expanded forms <= 4096).
 // local
 fn xa_fs_extract_qdefs_loop(stk: Val, dm: Val, dups: Val, cnt: Val, acc: Val) -> Val {
@@ -565,7 +545,7 @@ fn xa_fs_extract_qdefs_loop(stk: Val, dm: Val, dups: Val, cnt: Val, acc: Val) ->
                 if (ncnt > 4096) {
                     panic!("{}", "freestanding: --quoted-def expansion budget exceeded (4096)");
                 } else {
-                    xa_fs_extract_qdefs_loop(xa_fs_qdef_push_work(reverse(subs), al_wrap((depth + 1)), map_put(vis, nm, true), rest), dm, dups, ncnt, acc)
+                    xa_fs_extract_qdefs_loop(xa_pure_push_items(reverse(subs), al_wrap((depth + 1)), map_put(vis, nm, true), rest), dm, dups, ncnt, acc)
                 }
             } else {
                 panic!("{}", concat("freestanding: --quoted-def ", concat(nm, " uses disallowed non-syntactic body")));
@@ -578,7 +558,7 @@ fn xa_fs_extract_qdefs_loop(stk: Val, dm: Val, dups: Val, cnt: Val, acc: Val) ->
 // local
 fn xa_fs_extract_qdefs(all_forms: Val, qnames: Val) -> Val {
     let ix = xa_fs_index_defs(all_forms, HashMap::new(), HashMap::new());
-    let stk = xa_fs_qdef_push_work(reverse(qnames), 0, HashMap::new(), None);
+    let stk = xa_pure_push_items(reverse(qnames), 0, HashMap::new(), None);
     xa_fs_extract_qdefs_loop(stk, head(ix), tail(ix), 0, None)
 }
 
@@ -1169,16 +1149,6 @@ fn xa_fs_x64_isr_epi_restores(rev_prev: Val, seen_pop: Val, seen_mov: Val, rm: V
     }
 }
 
-/// Build set of saved byte offsets from `saved-m` (`reg -> off`) for ISR body save-slot write protection.
-// local
-fn xa_fs_saved_off_set(ks: Val, saved_m: Val, acc: Val) -> Val {
-    if ks.is_none() {
-        acc
-    } else {
-        xa_fs_saved_off_set(tail(ks), saved_m, map_put(acc, saved_m.get(head(ks)), true))
-    }
-}
-
 /// True when x86-64 instruction `ins` writes memory through `rbp` (reg 5) at offset `off` in `soff-m` (or indexed `rbp`).
 // local
 fn xa_fs_x64_clobbers_slot_p(ins: Val, soff_m: Val) -> Val {
@@ -1342,7 +1312,7 @@ fn xa_fs_audit_x64_mir(irs: Val, leaves: Val, call_m: Val, allow_priv: Val, allo
         let pro = (if al_truthy(&(isr_p)) { xa_fs_x64_isr_pro(ir, 0, HashMap::new(), 0) } else { None });
         let saved_m = (if al_truthy(&(isr_p)) { nth(1, pro) } else { HashMap::new() });
         let soff_m = if al_truthy(&(isr_p)) {
-            xa_fs_saved_off_set(map_keys(saved_m), saved_m, HashMap::new())
+            xa_obj_wasm_pp_aliased_srcs(map_keys(saved_m), saved_m, HashMap::new())
         } else {
             HashMap::new()
         };
@@ -1435,17 +1405,6 @@ fn xa_fs_a64_priv_ok_p(ins: Val) -> Val {
     }
 }
 
-/// Collect local label definitions `(lbl L)` inside one AArch64 leaf IR list.
-// local
-fn xa_fs_a64_local_lbls(xs: Val, m: Val) -> Val {
-    if xs.is_none() {
-        m
-    } else {
-        let ins = head(xs);
-        xa_fs_a64_local_lbls(tail(xs), (if (pairp(ins) && al_eq(head(ins), sym("lbl"))) { map_put(m, nth(1, ins), true) } else { m }))
-    }
-}
-
 /// Return list of GPR register numbers touched by AArch64 instruction `ins` (excluding immediates/labels/FP regs).
 // local
 fn xa_fs_a64_gpr_ops(ins: Val) -> Val {
@@ -1485,18 +1444,6 @@ fn xa_fs_a64_def_gprs(ins: Val) -> Val {
         vec![nth(2, ins)]
     } else {
         vec![nth(1, ins)]
-    }
-}
-
-/// True when any integer in `rs` equals `target-r`.
-// local
-fn xa_fs_int_in_p(rs: Val, target_r: Val) -> Val {
-    if rs.is_none() {
-        None
-    } else if (head(rs) == target_r) {
-        true
-    } else {
-        xa_fs_int_in_p(tail(rs), target_r)
     }
 }
 
@@ -1726,12 +1673,12 @@ fn xa_fs_audit_a64_fn_loop(xs: Val, fn_nm: Val, loc_m: Val, call_m: Val, isr_p: 
             panic!("{}", concat("freestanding MIR audit: privileged AArch64 op ", concat(op.to_string(), concat(" requires --allow-priv-isa in ", fn_nm))))
         } } else { panic!("{}", concat("freestanding MIR audit: disallowed AArch64 opcode ", concat(op.to_string(), concat(" in ", fn_nm)))) }) }) });
         let gops = xa_fs_a64_gpr_ops(ins);
-        let _x28 = if al_truthy(&(xa_fs_int_in_p(gops, 28))) {
+        let _x28 = if al_truthy(&(xa_tgt_impl_has_p(gops, 28))) {
             panic!("{}", concat("freestanding MIR audit: TC register x28 forbidden in ", fn_nm))
         } else {
             true
         };
-        let _x18 = if (al_truthy(&(isr_p)) && al_truthy(&(xa_fs_int_in_p(gops, 18)))) {
+        let _x18 = if (al_truthy(&(isr_p)) && al_truthy(&(xa_tgt_impl_has_p(gops, 18)))) {
             panic!("{}", concat("freestanding MIR audit: x18 forbidden in (attrs isr) leaf ", fn_nm))
         } else {
             true
@@ -1820,11 +1767,11 @@ fn xa_fs_audit_a64_mir(irs: Val, leaves: Val, call_m: Val, allow_priv: Val, allo
         } else {
             panic!("{}", concat("freestanding MIR audit: AArch64 leaf entry label mismatch for ", fn_nm))
         };
-        let loc_m = xa_fs_a64_local_lbls(ir, HashMap::new());
+        let loc_m = xa_obj_a64_label_set(ir, HashMap::new());
         let pro = (if al_truthy(&(isr_p)) { xa_fs_a64_isr_pro(ir, HashMap::new(), 0) } else { None });
         let saved_m = (if al_truthy(&(isr_p)) { head(pro) } else { HashMap::new() });
         let soff_m = if al_truthy(&(isr_p)) {
-            xa_fs_saved_off_set(map_keys(saved_m), saved_m, HashMap::new())
+            xa_obj_wasm_pp_aliased_srcs(map_keys(saved_m), saved_m, HashMap::new())
         } else {
             HashMap::new()
         };
@@ -2363,28 +2310,13 @@ fn xa_fs_x64_merge_dup_rets(xs: Val, dup_m: Val, prev_term: Val, acc: Val) -> Va
     }
 }
 
-/// Find the maximum integer local label in `xs` (so synthetic labels for fallthrough return-stub merging never collide).
-// local
-fn xa_fs_x64_max_lbl(xs: Val, mx: Val) -> Val {
-    if xs.is_none() {
-        mx
-    } else {
-        let ins = head(xs);
-        xa_fs_x64_max_lbl(tail(xs), if ((head(ins) == 0) && numberp(nth(1, ins)) && (nth(1, ins) > mx)) {
-            nth(1, ins)
-        } else {
-            mx
-        })
-    }
-}
-
 /// Find the maximum integer local label across all x86-64 leaf IR lists in `irs`.
 // local
 fn xa_fs_x64_max_lbl_all(irs: Val, mx: Val) -> Val {
     if irs.is_none() {
         mx
     } else {
-        xa_fs_x64_max_lbl_all(tail(irs), xa_fs_x64_max_lbl(head(irs), mx))
+        xa_fs_x64_max_lbl_all(tail(irs), xa_be_x64_sp_max_lbl(head(irs), mx))
     }
 }
 
@@ -3441,217 +3373,211 @@ fn xa_fs_build_elf(is_x64: Val, code_bytes: Val, layout: Val, oob_off: Val, leaf
     )
 }
 
-/// True when string `s` appears in string list `xs`.
-// local
-fn xa_fs_str_in_p(s: Val, xs: Val) -> Val {
-    if xs.is_none() {
-        None
-    } else if (s == head(xs)) {
-        true
-    } else {
-        xa_fs_str_in_p(s, tail(xs))
-    }
-}
-
 /// True when `s` is a C99 or C++20 reserved keyword.
 // local
 fn xa_fs_c_keyword_p(s: Val) -> Val {
-    xa_fs_str_in_p(s, vec![
-        "alignas",
-        "alignof",
-        "and",
-        "and_eq",
-        "asm",
-        "auto",
-        "bitand",
-        "bitor",
-        "bool",
-        "break",
-        "case",
-        "catch",
-        "char",
-        "char8_t",
-        "char16_t",
-        "char32_t",
-        "class",
-        "compl",
-        "concept",
-        "const",
-        "consteval",
-        "constexpr",
-        "constinit",
-        "const_cast",
-        "continue",
-        "co_await",
-        "co_return",
-        "co_yield",
-        "decltype",
-        "default",
-        "delete",
-        "do",
-        "double",
-        "dynamic_cast",
-        "else",
-        "enum",
-        "explicit",
-        "export",
-        "extern",
-        "false",
-        "float",
-        "for",
-        "friend",
-        "goto",
-        "if",
-        "inline",
-        "int",
-        "long",
-        "mutable",
-        "namespace",
-        "new",
-        "noexcept",
-        "not",
-        "not_eq",
-        "nullptr",
-        "operator",
-        "or",
-        "or_eq",
-        "private",
-        "protected",
-        "public",
-        "register",
-        "reinterpret_cast",
-        "requires",
-        "restrict",
-        "return",
-        "short",
-        "signed",
-        "sizeof",
-        "static",
-        "static_assert",
-        "static_cast",
-        "struct",
-        "switch",
-        "template",
-        "this",
-        "thread_local",
-        "throw",
-        "true",
-        "try",
-        "typedef",
-        "typeid",
-        "typename",
-        "union",
-        "unsigned",
-        "using",
-        "virtual",
-        "void",
-        "volatile",
-        "wchar_t",
-        "while",
-        "xor",
-        "xor_eq",
-        "typeof",
-        "typeof_unqual",
-        "_Bool",
-        "_Complex",
-        "_Imaginary"
-    ])
+    xa_air_dual_str_mem_p(
+        s,
+        vec![
+            "alignas",
+            "alignof",
+            "and",
+            "and_eq",
+            "asm",
+            "auto",
+            "bitand",
+            "bitor",
+            "bool",
+            "break",
+            "case",
+            "catch",
+            "char",
+            "char8_t",
+            "char16_t",
+            "char32_t",
+            "class",
+            "compl",
+            "concept",
+            "const",
+            "consteval",
+            "constexpr",
+            "constinit",
+            "const_cast",
+            "continue",
+            "co_await",
+            "co_return",
+            "co_yield",
+            "decltype",
+            "default",
+            "delete",
+            "do",
+            "double",
+            "dynamic_cast",
+            "else",
+            "enum",
+            "explicit",
+            "export",
+            "extern",
+            "false",
+            "float",
+            "for",
+            "friend",
+            "goto",
+            "if",
+            "inline",
+            "int",
+            "long",
+            "mutable",
+            "namespace",
+            "new",
+            "noexcept",
+            "not",
+            "not_eq",
+            "nullptr",
+            "operator",
+            "or",
+            "or_eq",
+            "private",
+            "protected",
+            "public",
+            "register",
+            "reinterpret_cast",
+            "requires",
+            "restrict",
+            "return",
+            "short",
+            "signed",
+            "sizeof",
+            "static",
+            "static_assert",
+            "static_cast",
+            "struct",
+            "switch",
+            "template",
+            "this",
+            "thread_local",
+            "throw",
+            "true",
+            "try",
+            "typedef",
+            "typeid",
+            "typename",
+            "union",
+            "unsigned",
+            "using",
+            "virtual",
+            "void",
+            "volatile",
+            "wchar_t",
+            "while",
+            "xor",
+            "xor_eq",
+            "typeof",
+            "typeof_unqual",
+            "_Bool",
+            "_Complex",
+            "_Imaginary"
+        ]
+    )
 }
 
 /// True when `s` collides with a standard `<stdint.h>` typedef or macro name.
 // local
 fn xa_fs_stdint_ident_p(s: Val) -> Val {
-    xa_fs_str_in_p(s, vec![
-        "int8_t",
-        "int16_t",
-        "int32_t",
-        "int64_t",
-        "uint8_t",
-        "uint16_t",
-        "uint32_t",
-        "uint64_t",
-        "intptr_t",
-        "uintptr_t",
-        "intmax_t",
-        "uintmax_t",
-        "int_least8_t",
-        "int_least16_t",
-        "int_least32_t",
-        "int_least64_t",
-        "uint_least8_t",
-        "uint_least16_t",
-        "uint_least32_t",
-        "uint_least64_t",
-        "int_fast8_t",
-        "int_fast16_t",
-        "int_fast32_t",
-        "int_fast64_t",
-        "uint_fast8_t",
-        "uint_fast16_t",
-        "uint_fast32_t",
-        "uint_fast64_t",
-        "INT8_MIN",
-        "INT16_MIN",
-        "INT32_MIN",
-        "INT64_MIN",
-        "INT8_MAX",
-        "INT16_MAX",
-        "INT32_MAX",
-        "INT64_MAX",
-        "UINT8_MAX",
-        "UINT16_MAX",
-        "UINT32_MAX",
-        "UINT64_MAX",
-        "INT_LEAST8_MIN",
-        "INT_LEAST16_MIN",
-        "INT_LEAST32_MIN",
-        "INT_LEAST64_MIN",
-        "INT_LEAST8_MAX",
-        "INT_LEAST16_MAX",
-        "INT_LEAST32_MAX",
-        "INT_LEAST64_MAX",
-        "UINT_LEAST8_MAX",
-        "UINT_LEAST16_MAX",
-        "UINT_LEAST32_MAX",
-        "UINT_LEAST64_MAX",
-        "INT_FAST8_MIN",
-        "INT_FAST16_MIN",
-        "INT_FAST32_MIN",
-        "INT_FAST64_MIN",
-        "INT_FAST8_MAX",
-        "INT_FAST16_MAX",
-        "INT_FAST32_MAX",
-        "INT_FAST64_MAX",
-        "UINT_FAST8_MAX",
-        "UINT_FAST16_MAX",
-        "UINT_FAST32_MAX",
-        "UINT_FAST64_MAX",
-        "INTPTR_MIN",
-        "INTPTR_MAX",
-        "UINTPTR_MAX",
-        "INTMAX_MIN",
-        "INTMAX_MAX",
-        "UINTMAX_MAX",
-        "PTRDIFF_MIN",
-        "PTRDIFF_MAX",
-        "SIZE_MAX",
-        "WCHAR_MIN",
-        "WCHAR_MAX",
-        "WINT_MIN",
-        "WINT_MAX",
-        "SIG_ATOMIC_MIN",
-        "SIG_ATOMIC_MAX",
-        "INT8_C",
-        "INT16_C",
-        "INT32_C",
-        "INT64_C",
-        "UINT8_C",
-        "UINT16_C",
-        "UINT32_C",
-        "UINT64_C",
-        "INTMAX_C",
-        "UINTMAX_C"
-    ])
+    xa_air_dual_str_mem_p(
+        s,
+        vec![
+            "int8_t",
+            "int16_t",
+            "int32_t",
+            "int64_t",
+            "uint8_t",
+            "uint16_t",
+            "uint32_t",
+            "uint64_t",
+            "intptr_t",
+            "uintptr_t",
+            "intmax_t",
+            "uintmax_t",
+            "int_least8_t",
+            "int_least16_t",
+            "int_least32_t",
+            "int_least64_t",
+            "uint_least8_t",
+            "uint_least16_t",
+            "uint_least32_t",
+            "uint_least64_t",
+            "int_fast8_t",
+            "int_fast16_t",
+            "int_fast32_t",
+            "int_fast64_t",
+            "uint_fast8_t",
+            "uint_fast16_t",
+            "uint_fast32_t",
+            "uint_fast64_t",
+            "INT8_MIN",
+            "INT16_MIN",
+            "INT32_MIN",
+            "INT64_MIN",
+            "INT8_MAX",
+            "INT16_MAX",
+            "INT32_MAX",
+            "INT64_MAX",
+            "UINT8_MAX",
+            "UINT16_MAX",
+            "UINT32_MAX",
+            "UINT64_MAX",
+            "INT_LEAST8_MIN",
+            "INT_LEAST16_MIN",
+            "INT_LEAST32_MIN",
+            "INT_LEAST64_MIN",
+            "INT_LEAST8_MAX",
+            "INT_LEAST16_MAX",
+            "INT_LEAST32_MAX",
+            "INT_LEAST64_MAX",
+            "UINT_LEAST8_MAX",
+            "UINT_LEAST16_MAX",
+            "UINT_LEAST32_MAX",
+            "UINT_LEAST64_MAX",
+            "INT_FAST8_MIN",
+            "INT_FAST16_MIN",
+            "INT_FAST32_MIN",
+            "INT_FAST64_MIN",
+            "INT_FAST8_MAX",
+            "INT_FAST16_MAX",
+            "INT_FAST32_MAX",
+            "INT_FAST64_MAX",
+            "UINT_FAST8_MAX",
+            "UINT_FAST16_MAX",
+            "UINT_FAST32_MAX",
+            "UINT_FAST64_MAX",
+            "INTPTR_MIN",
+            "INTPTR_MAX",
+            "UINTPTR_MAX",
+            "INTMAX_MIN",
+            "INTMAX_MAX",
+            "UINTMAX_MAX",
+            "PTRDIFF_MIN",
+            "PTRDIFF_MAX",
+            "SIZE_MAX",
+            "WCHAR_MIN",
+            "WCHAR_MAX",
+            "WINT_MIN",
+            "WINT_MAX",
+            "SIG_ATOMIC_MIN",
+            "SIG_ATOMIC_MAX",
+            "INT8_C",
+            "INT16_C",
+            "INT32_C",
+            "INT64_C",
+            "UINT8_C",
+            "UINT16_C",
+            "UINT32_C",
+            "UINT64_C",
+            "INTMAX_C",
+            "UINTMAX_C"
+        ]
+    )
 }
 
 /// Convert ASCII lowercase letters in `s` to uppercase for case-insensitive macro/header collision checks.
@@ -3718,7 +3644,7 @@ fn xa_fs_guard_tok_loop(s: Val, i: Val, n: Val, prev_us: Val, acc: Val) -> Val {
 /// Derive header include guard `ALIEN_S_<GUARD>_H` from header output path `hdr-path`.
 // local
 fn xa_fs_header_guard(hdr_path: Val) -> Val {
-    let sl = xa_fs_last_slash(hdr_path, 0, -1);
+    let sl = xa_obj_last_slash_loop(hdr_path, 0, -1);
     let base = if (sl < 0) {
         hdr_path
     } else {
@@ -4143,7 +4069,7 @@ fn xa_fs_build_mir(isa: Val, prepped: Val, leaves: Val, lfuncs: Val) -> Val {
         bytes_concat(
             vec![
                 "(xa-air-mir-dump \"x64-alien-s\" nil nil\n(\n",
-                xa_fs_mir_x64_entries(prepped, leaves, xa_fs_build_leaf_set(leaves, HashMap::new()), None),
+                xa_fs_mir_x64_entries(prepped, leaves, xa_air_sroa_defs_dsts(leaves, HashMap::new()), None),
                 "))\n"
             ]
         )
@@ -4194,19 +4120,9 @@ fn xa_fs_stage_files(outputs: Val, ts: Val, idx: Val, staged: Val) -> Val {
         if (vecp(r) && al_eq(r[0], sym("ok"))) {
             xa_fs_stage_files(tail(outputs), ts, al_wrap((idx + 1)), cons(cons(tmp, dst), staged))
         } else {
-            xa_fs_cleanup_tmps(cons(tmp, xa_fs_fst_list(staged, None)));
+            xa_fs_cleanup_tmps(cons(tmp, xa_ffi_cstr_saved_regs(staged, None)));
             panic!("{}", concat("freestanding: failed staging output ", concat(dst, concat(": ", (if vecp(r) { r[1] } else { r }).to_string()))));
         }
-    }
-}
-
-/// Extract list of `car`s from a list of pairs.
-// local
-fn xa_fs_fst_list(ps: Val, acc: Val) -> Val {
-    if ps.is_none() {
-        acc
-    } else {
-        xa_fs_fst_list(tail(ps), cons(head(head(ps)), acc))
     }
 }
 
@@ -4228,7 +4144,7 @@ fn xa_fs_publish_staged(staged: Val) -> Val {
         if (vecp(r) && al_eq(r[0], sym("ok"))) {
             xa_fs_publish_staged(tail(staged))
         } else {
-            xa_fs_cleanup_tmps(xa_fs_fst_list(staged, None));
+            xa_fs_cleanup_tmps(xa_ffi_cstr_saved_regs(staged, None));
             panic!("{}", concat("freestanding: failed publishing output ", concat(dst, concat(": ", (if vecp(r) { r[1] } else { r }).to_string()))));
         }
     }
@@ -4254,16 +4170,6 @@ fn xa_fs_build_call_set(leaves: Val, is_x64: Val, m: Val) -> Val {
         map_put(m, "rt_prim_oob", true)
     } else {
         xa_fs_build_call_set(tail(leaves), is_x64, map_put(m, nth(0, head(leaves)), true))
-    }
-}
-
-/// Build set of raw leaf names in the module.
-// local
-fn xa_fs_build_leaf_set(leaves: Val, m: Val) -> Val {
-    if leaves.is_none() {
-        m
-    } else {
-        xa_fs_build_leaf_set(tail(leaves), map_put(m, nth(0, head(leaves)), true))
     }
 }
 
@@ -4408,22 +4314,12 @@ fn xa_fs_compile_backend(lmod: Val, leaves: Val, priv_m: Val, cfg: Val) -> Val {
     } else {
         xa_fs_a64_prep_leaves(raw_irs, None)
     };
-    let audit_irs = xa_fs_cdr_list(prepped, None);
+    let audit_irs = xa_air_opt_par_strip_idx(prepped, None);
     let _ma = xa_fs_audit_mir(audit_irs, leaves, isa, call_m, allow_priv, allow_fp, ext_trap_p);
     let has_oob = xa_fs_any_oob_p(prepped, is_x64);
     let lay_res = xa_fs_layout_leaves(prepped, leaves, isa, leaf_align, priv_m, 0, 0, None, None);
     let enc = xa_fs_encode_authoritative(nth(0, lay_res), nth(2, lay_res), isa, leaf_align, has_oob, trap_mode, trap_sym);
     vec![prepped, has_oob, nth(1, lay_res), enc]
-}
-
-/// Extract list of `cdr`s from a list of pairs in order.
-// local
-fn xa_fs_cdr_list(ps: Val, acc: Val) -> Val {
-    if ps.is_none() {
-        reverse(acc)
-    } else {
-        xa_fs_cdr_list(tail(ps), cons(tail(head(ps)), acc))
-    }
 }
 
 /// Assemble all requested output `(path . bytes)` pairs before any file is written.
@@ -4645,7 +4541,7 @@ fn xa_fs_hl_pre_defs(iv: Val, i: Val, n: Val, m: Val) -> Val {
         let args = xa_air_inst_args(ins);
         let k = if ((op == "l.add") &&
                 pairp(dsts) &&
-                (xa_air_v_dst_type(head(dsts)).to_string() == "i64") &&
+                (xa_air_v_param_type(head(dsts)).to_string() == "i64") &&
                 pairp(args) &&
                 pairp(tail(args)) &&
                 (nth(1, args) == vec![sym("imm-i"), 0]) &&
@@ -4920,7 +4816,7 @@ fn xa_fs_hl_drop_dups(iv: Val, i: Val, n: Val, km: Val, acc: Val, subst: Val) ->
         let args = xa_air_inst_args(ins);
         let k = if ((op == "l.add") &&
                 pairp(dsts) &&
-                (xa_air_v_dst_type(head(dsts)).to_string() == "i64") &&
+                (xa_air_v_param_type(head(dsts)).to_string() == "i64") &&
                 pairp(args) &&
                 pairp(tail(args)) &&
                 (nth(1, args) == vec![sym("imm-i"), 0]) &&
@@ -5168,7 +5064,7 @@ pub fn xa_fs_compile_cli(av: Val) -> Val {
     } else {
         panic!("{}", concat("freestanding AIR verify failed: ", xa_air_drv_join_errs(nth(1, vr), "")))
     };
-    let priv_m = xa_fs_audit_lmod(lmod, isa, xa_fs_build_leaf_set(leaves, HashMap::new()), allow_priv, allow_fp);
+    let priv_m = xa_fs_audit_lmod(lmod, isa, xa_air_sroa_defs_dsts(leaves, HashMap::new()), allow_priv, allow_fp);
     let be = xa_fs_compile_backend(lmod, leaves, priv_m, cfg);
     let outs = xa_fs_build_outputs(cfg, structs, leaves, xa_air_mod_funcs(lmod), nth(0, be), nth(1, be), nth(2, be), nth(3, be));
     let staged = xa_fs_stage_files(outs, (&xa_xif_sha256_hex(sys_random_bytes(16))[0..16] /* approximate: byte-string sub, panics off a UTF-8 boundary */), 0, None);

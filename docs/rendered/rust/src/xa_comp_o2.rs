@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 162 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 158 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -17,16 +17,6 @@ alien_truthy_always!(i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, us
 fn al_truthy<T: AlienTruthy + ?Sized>(x: &T) -> bool { x.is_alien_truthy() }
 fn al_or<T: AlienTruthy>(a: T, b: impl FnOnce() -> T) -> T { if a.is_alien_truthy() { a } else { b() } } // first non-nil operand
 fn al_wrap(x: i64) -> i64 { (x << 3) >> 3 } // fixnum ops wrap at 61 bits
-
-/// Pushes `case` clause bodies onto the lexical-aware variable-use stack while skipping datum keys.
-pub fn xa_euv_push_case(cls: Val, stk: Val) -> Val {
-    if cls.is_none() {
-        stk
-    } else {
-        let cl = head(cls);
-        xa_euv_push_case(tail(cls), xa_rev_prepend(tail(cl), stk))
-    }
-}
 
 /// Checks whether a variable name appears in a binder symbol list (`mv-let`/`lambda`) so shadowing stops search.
 pub fn xa_euv_sym_in_list_p(syms: Val, vname: Val) -> Val {
@@ -116,7 +106,7 @@ pub fn xa_euv_loop(stk: Val, vname: Val) -> Val {
                         xa_euv_loop(xa_rev_prepend(tail(args), rem), vname)
                     }
                 } else if (hn == "case") {
-                    xa_euv_loop(cons(head(args), xa_euv_push_case(tail(args), rem)), vname)
+                    xa_euv_loop(cons(head(args), xa_ref_scan_push_case(tail(args), rem)), vname)
                 } else if (hn == "cond") {
                     xa_euv_loop(xa_leaf_cond_push(args, rem), vname)
                 } else if (hn == "__xa_setq") {
@@ -268,7 +258,7 @@ pub fn xa_o2_inline_shadow_idx(bnds: Val, fname: Val, i: i64) -> Val {
 pub fn xa_o2_inline_ast_shadow(seq: Val, args: Val, rem: Val, fname: Val, funs: Val, nn: Val, selfcnt: Val, ucnt: Val) -> Val {
     let bnds = head(args);
     let sp = if al_truthy(&(seq)) {
-        xa_take_drop(bnds, al_wrap((xa_o2_inline_shadow_idx(bnds, fname, 0) + 1)), None)
+        xa_be_a64_par_take_drop(bnds, al_wrap((xa_o2_inline_shadow_idx(bnds, fname, 0) + 1)), None)
     } else {
         cons(bnds, None)
     };
@@ -654,7 +644,7 @@ pub fn xa_o2_sc_form(hn: Val, args: Val, shads: Val, in_lam: Val, kstk: Val, sln
             None
         } else {
             let bnds = head(args);
-            let nshads = xa_o2_sc_add_list(xa_o2_let_bnd_names(bnds, None), shads);
+            let nshads = xa_o2_sc_add_list(xa_cap_let_names(bnds, None), shads);
             xa_o2_sc_seq(xa_o2_collect_rhss(bnds, None), cons(0, 1), shads, in_lam, None, None, cons(vec![5, tail(args), nshads, in_lam], kstk), slname, sn, in_, jn)
         }
     } else if (hn == "let*") {
@@ -941,7 +931,7 @@ pub fn xa_o2_srw_cont(val: Val, kstk: Val, slname: Val, s: Val, i: Val, j: Val) 
                 let fshads = if al_truthy(&(isstar)) {
                     nshads
                 } else {
-                    xa_o2_sc_add_list(xa_o2_let_bnd_names(rbnds, None), cshads)
+                    xa_o2_sc_add_list(xa_cap_let_names(rbnds, None), cshads)
                 };
                 xa_o2_srw_list(body, fshads, cons(vec![1, vec![hd, rbnds]], rem), slname, s, i, j)
             } else {
@@ -1372,7 +1362,7 @@ pub fn xa_o2_bshad_loop(stk: Val, acc: Val) -> Val {
                 } else if (hn == "cond") {
                     xa_o2_bshad_loop(xa_leaf_cond_push(args, rem), acc)
                 } else if (hn == "case") {
-                    xa_o2_bshad_loop(cons(head(args), xa_euv_push_case(tail(args), rem)), acc)
+                    xa_o2_bshad_loop(cons(head(args), xa_ref_scan_push_case(tail(args), rem)), acc)
                 } else {
                     xa_o2_bshad_loop(xa_rev_prepend(args, rem), acc)
                 }
@@ -1628,7 +1618,7 @@ pub fn xa_o2_simplify_case(hd: Val, keye: Val, cls: Val, shad: Val) -> Val {
             if hit.is_none() {
                 cons(hd, cons(keye, cls))
             } else {
-                xa_o2_wrap_body_exprs(tail(hit))
+                xa_mac_mk_progn(tail(hit))
             }
         }
     }
@@ -1690,36 +1680,16 @@ pub fn xa_o2_simplify_call_core(hd: Val, args: Val, shad: Val) -> Val {
     }
 }
 
-/// Zips variable names and value expressions into `let` binding pairs for `(mv-let vars (values ...) ...)` lowering.
-pub fn xa_o2_zip_bnds(vars: Val, exprs: Val, acc: Val) -> Val {
-    if vars.is_none() {
-        reverse(acc)
-    } else {
-        xa_o2_zip_bnds(tail(vars), tail(exprs), cons(vec![head(vars), head(exprs)], acc))
-    }
-}
-
 /// Lowers `(mv-let (v1 ... vn) (values e1 ... en) body...)` with matching arity directly into a plain `let`.
 pub fn xa_o2_simplify_mvlet(vars: Val, prod: Val, body: Val) -> Val {
     if (pairp(prod) && symbolp(head(prod)) && (head(prod).to_string() == "values")) {
         if (xa_list_len(vars) == xa_list_len(tail(prod))) {
-            cons(sym("let"), cons(xa_o2_zip_bnds(vars, tail(prod), None), body))
+            cons(sym("let"), cons(xa_air_l_ap_binds(vars, tail(prod), None), body))
         } else {
             cons(sym("mv-let"), cons(vars, cons(prod, body)))
         }
     } else {
         cons(sym("mv-let"), cons(vars, cons(prod, body)))
-    }
-}
-
-/// Wraps a list of body forms into `nil`, the lone expression, or `(progn ...)`.
-pub fn xa_o2_wrap_body_exprs(xs: Val) -> Val {
-    if xs.is_none() {
-        None
-    } else if tail(xs).is_none() {
-        head(xs)
-    } else {
-        cons(sym("progn"), xs)
     }
 }
 
@@ -1950,7 +1920,7 @@ pub fn xa_o2_sf_cond_exprs(cls: Val, lex: Val, funs: Val, globs: Val, acc: Val) 
         None
     } else {
         let cl = head(cls);
-        if (pairp(cl).is_none() || xa_proper_list_p(cl).is_none() || pairp(tail(cl)).is_none()) {
+        if (pairp(cl).is_none() || xa_asm_proper_list_p(cl).is_none() || pairp(tail(cl)).is_none()) {
             None
         } else {
             let tst = head(cl);
@@ -1976,7 +1946,7 @@ pub fn xa_o2_sf_eval(expr: Val, sfenv: Val, lex: Val, tenv: Val, kstk: Val, sfct
         let nm = expr.to_string();
         let mset = nth(3, nth(1, sfctx));
         xa_o2_sf_cont((if (xa_sb_has_p(nm, mset)).is_none() { xa_o2_bce_avl_true(nm, sfenv) } else { None }), kstk, sfctx)
-    } else if (pairp(expr).is_none() || xa_proper_list_p(expr).is_none() || symbolp(head(expr)).is_none()) {
+    } else if (pairp(expr).is_none() || xa_asm_proper_list_p(expr).is_none() || symbolp(head(expr)).is_none()) {
         xa_o2_sf_cont(None, kstk, sfctx)
     } else {
         let hn = head(expr).to_string();
@@ -2063,7 +2033,7 @@ pub fn xa_o2_sf_eval(expr: Val, sfenv: Val, lex: Val, tenv: Val, kstk: Val, sfct
             if (pairp(args).is_none() ||
                 pairp(tail(args)).is_none() ||
                 pairp(tail(tail(args))).is_none() ||
-                xa_proper_list_p(head(args)).is_none() ||
+                xa_asm_proper_list_p(head(args)).is_none() ||
                 xa_o2_sc_all_syms_p(head(args)).is_none()) {
                 xa_o2_sf_cont(None, kstk, sfctx)
             } else {
@@ -2327,7 +2297,7 @@ pub fn xa_o2_tf_push_cond(cls: Val, lex: Val, tenv: Val, sfenv: Val, funs: Val, 
         cons(true, stk)
     } else {
         let cl = head(cls);
-        if (pairp(cl).is_none() || xa_proper_list_p(cl).is_none()) {
+        if (pairp(cl).is_none() || xa_asm_proper_list_p(cl).is_none()) {
             None
         } else {
             let s1 = if al_truthy(&(xa_o2_tf_cond_kw_p(head(cl), lex, funs, globs))) {
@@ -2346,7 +2316,7 @@ pub fn xa_o2_tf_push_case(cls: Val, lex: Val, tenv: Val, sfenv: Val, stk: Val) -
         cons(true, stk)
     } else {
         let cl = head(cls);
-        if (pairp(cl).is_none() || xa_proper_list_p(cl).is_none()) {
+        if (pairp(cl).is_none() || xa_asm_proper_list_p(cl).is_none()) {
             None
         } else {
             xa_o2_tf_push_case(tail(cls), lex, tenv, sfenv, xa_o2_tf_push_xs(tail(cl), lex, tenv, sfenv, stk))
@@ -2361,7 +2331,7 @@ pub fn xa_o2_tf_bind_let(bnds: Val, allb: Val, olex: Val, otenv: Val, osf: Val, 
     } else {
         let b0 = head(bnds);
         if (pairp(b0).is_none() ||
-            xa_proper_list_p(b0).is_none() ||
+            xa_asm_proper_list_p(b0).is_none() ||
             pairp(tail(b0)).is_none() ||
             (!tail(tail(b0)).is_none()) ||
             symbolp(xa_mac_bnd_var(b0)).is_none()) {
@@ -2390,7 +2360,7 @@ pub fn xa_o2_tf_push_letstar(bnds: Val, body: Val, lex: Val, tenv: Val, sfenv: V
     } else {
         let b0 = head(bnds);
         if (pairp(b0).is_none() ||
-            xa_proper_list_p(b0).is_none() ||
+            xa_asm_proper_list_p(b0).is_none() ||
             pairp(tail(b0)).is_none() ||
             (!tail(tail(b0)).is_none()) ||
             symbolp(xa_mac_bnd_var(b0)).is_none()) {
@@ -2430,7 +2400,7 @@ pub fn xa_o2_tf_loop(stk: Val, totalset: Val, tstate: Val, funs: Val, ftypes: Va
             } else {
                 None
             }
-        } else if (pairp(expr).is_none() || xa_proper_list_p(expr).is_none() || symbolp(head(expr)).is_none()) {
+        } else if (pairp(expr).is_none() || xa_asm_proper_list_p(expr).is_none() || symbolp(head(expr)).is_none()) {
             None
         } else {
             let hn = head(expr).to_string();
@@ -2469,7 +2439,7 @@ pub fn xa_o2_tf_loop(stk: Val, totalset: Val, tstate: Val, funs: Val, ftypes: Va
                     }
                 }
             } else if (hn == "let") {
-                if (pairp(args).is_none() || xa_proper_list_p(head(args)).is_none()) {
+                if (pairp(args).is_none() || xa_asm_proper_list_p(head(args)).is_none()) {
                     None
                 } else {
                     let lr = xa_o2_tf_bind_let(head(args), head(args), lex, tenv, sfenv, lex, tenv, sfenv, tstate, mset, totalset, globs, rem);
@@ -2480,7 +2450,7 @@ pub fn xa_o2_tf_loop(stk: Val, totalset: Val, tstate: Val, funs: Val, ftypes: Va
                     }
                 }
             } else if (hn == "let*") {
-                if (pairp(args).is_none() || xa_proper_list_p(head(args)).is_none()) {
+                if (pairp(args).is_none() || xa_asm_proper_list_p(head(args)).is_none()) {
                     None
                 } else {
                     let lr = xa_o2_tf_push_letstar(head(args), tail(args), lex, tenv, sfenv, tstate, mset, totalset, globs, rem);
@@ -2493,7 +2463,7 @@ pub fn xa_o2_tf_loop(stk: Val, totalset: Val, tstate: Val, funs: Val, ftypes: Va
             } else if (hn == "mv-let") {
                 if (pairp(args).is_none() ||
                     pairp(tail(args)).is_none() ||
-                    xa_proper_list_p(head(args)).is_none() ||
+                    xa_asm_proper_list_p(head(args)).is_none() ||
                     xa_o2_sc_all_syms_p(head(args)).is_none()) {
                     None
                 } else {
@@ -2898,7 +2868,7 @@ pub fn xa_o2_cse_occurs_loop(stk: Val, rhs: Val, watched: Val) -> Val {
                     xa_o2_cse_occurs_loop(rem, rhs, watched)
                 } else if (hn == "let") {
                     let bnds = head(args);
-                    let nshad = xa_sym_set_add_list(xa_o2_let_bnd_names(bnds, None), shad);
+                    let nshad = xa_sym_set_add_list(xa_cap_let_names(bnds, None), shad);
                     let s1 = xa_push_let_rhss(bnds, shad, rem);
                     let s2 = if al_truthy(&(xa_o2_cse_any_shad_p(watched, nshad))) {
                         s1
@@ -3070,7 +3040,7 @@ pub fn xa_o2_cse_rw_cont(val: Val, kstk: Val, rhs: Val, repl: Val, watched: Val)
                 let fshad = if al_truthy(&(isstar)) {
                     nshad
                 } else {
-                    xa_sym_set_add_list(xa_o2_let_bnd_names(rbnds, None), cshad)
+                    xa_sym_set_add_list(xa_cap_let_names(rbnds, None), cshad)
                 };
                 if al_truthy(&(xa_o2_cse_any_shad_p(watched, fshad))) {
                     xa_o2_cse_rw_cont(cons(hd, cons(rbnds, body)), rem, rhs, repl, watched)
@@ -3672,15 +3642,6 @@ pub fn xa_o2_bnd_names_has_p(bnds: Val, nm: Val) -> Val {
     }
 }
 
-/// Extracts bound variable symbols from a `let`/`let*` binding list (handling typed binders via `xa-mac-bnd-var`).
-pub fn xa_o2_let_bnd_names(bnds: Val, acc: Val) -> Val {
-    if bnds.is_none() {
-        reverse(acc)
-    } else {
-        xa_o2_let_bnd_names(tail(bnds), cons(xa_mac_bnd_var(head(bnds)), acc))
-    }
-}
-
 /// Attempts `-O2` copy/constant propagation for a single parallel `let` binding, respecting shadowing and mutation.
 pub fn xa_o2_try_copy_prop_let(vname: Val, rhs: Val, allb: Val, idx: Val, body: Val, mset: Val, globs: Val, tshad: Val, lex: Val) -> Val {
     if ((!((xa_sb_has_p(vname, mset)).is_none())) ||
@@ -3770,7 +3731,10 @@ pub fn xa_o2_try_sink_slice(vname: Val, rhs: Val, scope: Val, mset: Val, globs: 
 
 /// Lowercase constructor name of a parameterized impl's target `(C a ...)`, or nil when the target is not one.
 pub fn xa_tr_bimpl_chead(ty: Val) -> Val {
-    if (pairp(ty) && al_truthy(&(xa_proper_list_p(ty))) && symbolp(head(ty)) && (!head(ty).is_none())) {
+    if (pairp(ty) &&
+        al_truthy(&(xa_asm_proper_list_p(ty))) &&
+        symbolp(head(ty)) &&
+        (!head(ty).is_none())) {
         string_downcase(head(ty).to_string())
     } else {
         None

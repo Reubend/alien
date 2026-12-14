@@ -106,22 +106,16 @@
 ;;; Stage-0 Pure Helpers
 ;;; ----------------------------------------------------------------------------
 
-;; Stage-0 tail-recursive reverse-prepend helper used to flatten Wave 2 Parallel routine lists.
-(def xa-air-rt-w2p-rev-prepend (rxs acc)
-  (if (null rxs)
-    acc
-    (xa-air-rt-w2p-rev-prepend (cdr rxs) (cons (car rxs) acc))))
-
 ;; Stage-0 tail-recursive list append preserving element order without stack growth.
 (def xa-air-rt-w2p-append (xs ys)
-  (xa-air-rt-w2p-rev-prepend (reverse xs) ys))
+  (xa-obj-wasm-bs (reverse xs) ys))
 
 ;; Tail-recursively folds a list of routine groups into a single reversed accumulator.
 (def xa-air-rt-w2p-concat-rev (groups acc)
   (if (null groups)
     acc
     (xa-air-rt-w2p-concat-rev (cdr groups)
-      (xa-air-rt-w2p-rev-prepend (car groups) acc))))
+      (xa-obj-wasm-bs (car groups) acc))))
 
 ;; Flattens Wave 2 Parallel routine-group lists in declaration order.
 (def xa-air-rt-w2p-concat (groups)

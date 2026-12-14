@@ -1111,10 +1111,6 @@
     rdeps
     (xa-gtyp-rdeps-loop (cdr ns) deps (xa-gtyp-add-callers (get deps (car ns)) (car ns) rdeps))))
 
-;; Marks the exact names to retain after touring the full dependency graph.
-(def xa-gtyp-name-set-exact (names (acc !map)) -> !map
-  (if (null names) acc (xa-gtyp-name-set-exact (cdr names) (put acc (car names) t))))
-
 ;; Explicit-stack DFS in the original edge order, yielding only vertices with an inference step.
 (def xa-gtyp-topo-loop (todo stk deps (seen !map) active acc)
   (cond
@@ -1266,7 +1262,7 @@
       (cond
         ((or (and tpidx (has tpidx fn)) (and efidx (has efidx fn)))
          (xa-gtyp-build-mono (cdr ks) gidx tpidx efidx alltp st0 acc))
-        ((and (null rawret) (xa-gtyp-all-nil-p rawps))
+        ((and (null rawret) (xa-air-opt-kd-all-nil-p rawps))
          (xa-gtyp-build-mono (cdr ks) gidx tpidx efidx alltp st0
            (put acc fn (vec (xa-list-len rawps) rawps nil nil nil t))))
         ((and (not (null alltp))
@@ -1356,7 +1352,7 @@
          (deps (car cg))
          (selfs (cdr cg))
          (full (or (not (null wlim)) (not (fx= (map-len nset) nn))))
-         (active (if (eq (len eligible) nn) nil (xa-gtyp-name-set-exact eligible (map))))
+         (active (if (eq (len eligible) nn) nil (xa-air-opt-lca-to-set eligible (map))))
          (inames (xa-gtyp-topo-loop names nil deps (map) active nil))
          (r1 (xa-gtyp-infer-round inames funs ft2 st0 has-gen msets selfs (car f1) wlim (cdr f1) nil t deps 0 (map) (map)))
          (gr1 (nth 0 r1))
@@ -1927,25 +1923,16 @@
               (let* ((args (cdr t0))
                      (fps (if (pairp args) (car args) nil))
                      (fret (if (and (pairp args) (pairp (cdr args))) (nth 1 args) nil))
-                     (s1 (if (xa-proper-list-p fps) (xa-rev-prepend fps rem) rem)))
+                     (s1 (if (xa-asm-proper-list-p fps) (xa-rev-prepend fps rem) rem)))
                 (xa-strict-check-raw-type-loop (cons fret s1) st0 ctx what)))
              (t
               ;; A dotted tail (`(i64 . str)`, `(values . str)`) is no type list; type validation rejects it cleanly.
               (xa-strict-check-raw-type-loop
-                (if (xa-proper-list-p (cdr t0)) (xa-rev-prepend (cdr t0) rem) (cons (cdr t0) rem))
+                (if (xa-asm-proper-list-p (cdr t0)) (xa-rev-prepend (cdr t0) rem) (cons (cdr t0) rem))
                 st0 ctx what)))))
         ((pairp t0)
          (xa-strict-check-raw-type-loop (cons (car t0) (cons (cdr t0) rem)) st0 ctx what))
         (t (xa-strict-check-raw-type-loop rem st0 ctx what))))))
-
-;; Pushes post-expansion `let`/`let*` initializer expressions onto the `--strict-types` body walk stack without
-;; rejecting compiler-synthesized `__xa_*` bindings.
-(def xa-strict-push-let-bnds (bnds rem)
-  (if (null (pairp bnds))
-    rem
-    (let ((b (car bnds)))
-      (xa-strict-push-let-bnds (cdr bnds)
-        (if (and (pairp b) (pairp (cdr b))) (cons (nth 1 b) rem) rem)))))
 
 ;; Pushes `case` clause bodies (skipping key datums like `quote`) onto the `--strict-types` body walk stack.
 (def xa-strict-push-case-cls (cls rem)
@@ -1992,7 +1979,7 @@
                  (let ((_bk (xa-strict-check-typed-binders (car args) st0 fn "bind variable")))
                    (xa-strict-check-body-loop (cons (nth 1 args) (xa-rev-prepend (cdr (cdr args)) rem)) st0 fn)))
                 ((and (or (equal hn "let") (equal hn "let*")) (pairp args))
-                 (xa-strict-check-body-loop (xa-rev-prepend (cdr args) (xa-strict-push-let-bnds (car args) rem)) st0 fn))
+                 (xa-strict-check-body-loop (xa-rev-prepend (cdr args) (xa-mod-push-param-types (car args) rem)) st0 fn))
                 ((and (equal hn "case") (pairp args))
                  (xa-strict-check-body-loop (cons (car args) (xa-strict-push-case-cls (cdr args) rem)) st0 fn))
                 ((equal hn "cond")
@@ -2243,7 +2230,7 @@
                            (oktop (if (null tops)
                                     t
                                     (let ((tmset (xa-typ-scan-mset-loop tops nil)))
-                                      (xa-typ-chk-loop (xa-typ-chk-push-all0 tops nil nil) (list "<top>" ftc st0 tmset nil funs))))))
+                                      (xa-typ-chk-loop (xa-air-rt-s-src-edges tops nil nil) (list "<top>" ftc st0 tmset nil funs))))))
                       (if (and oktop run-gtyp)
                         (xa-typ-gtyp-run-or-defer defer names funs tops ftc stg0 msets (xa-gtyp-work-lim mod))
                         (cons oktop nil)))

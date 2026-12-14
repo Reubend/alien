@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 216 fns, 0 structs | 3 effectful]
+// [Alien pure view (rust) | 211 fns, 0 structs | 3 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -80,17 +80,6 @@ pub fn xa_be_x64_sv_init_loop(funcs: Val, fn_lbl_map: Val, sv_m: Val, deps: Val)
     }
 }
 
-/// Check whether every tailcall dependency label in `ds` remains present in `sv-m`.
-pub fn xa_be_x64_sv_deps_ok_p(ds: Val, sv_m: Val) -> Val {
-    if ds.is_none() {
-        true
-    } else if (!sv_m.contains_key(head(ds))) {
-        None
-    } else {
-        xa_be_x64_sv_deps_ok_p(tail(ds), sv_m)
-    }
-}
-
 /// One pruning pass of greatest-fixpoint single-value analysis over `deps`, returning `(list sv-m1 next-deps changed-p)`.
 pub fn xa_be_x64_sv_prune_pass(deps: Val, sv_m: Val, keep: Val, chg: Val) -> Val {
     if deps.is_none() {
@@ -100,7 +89,7 @@ pub fn xa_be_x64_sv_prune_pass(deps: Val, sv_m: Val, keep: Val, chg: Val) -> Val
         let flbl = head(ent);
         if (!sv_m.contains_key(flbl)) {
             xa_be_x64_sv_prune_pass(tail(deps), sv_m, keep, chg)
-        } else if al_truthy(&(xa_be_x64_sv_deps_ok_p(tail(ent), sv_m))) {
+        } else if al_truthy(&(xa_air_pwf_ro_cs_in_p(tail(ent), sv_m))) {
             xa_be_x64_sv_prune_pass(tail(deps), sv_m, cons(ent, keep), chg)
         } else {
             xa_be_x64_sv_prune_pass(tail(deps), map_del(sv_m, flbl), keep, true)
@@ -417,18 +406,6 @@ pub fn xa_be_x64_mk_nhr_ctx(funcs: Val, target: Val) -> Val {
     }
 }
 
-/// True when every callee name in `deps` equals `self-nm` (for single-function self-only no-heap-regs checks).
-// local
-fn xa_be_x64_nhr_all_self_p(deps: Val, self_nm: Val) -> Val {
-    if deps.is_none() {
-        true
-    } else if (head(deps) == self_nm) {
-        xa_be_x64_nhr_all_self_p(tail(deps), self_nm)
-    } else {
-        None
-    }
-}
-
 /// Single-function no-heap-regs check for callers without module-wide facts: succeeds on leaf, RT-nhr-only,
 /// or purely self-recursive functions.
 pub fn xa_be_x64_fn_local_nhr_p(air_fn: Val) -> Val {
@@ -439,7 +416,7 @@ pub fn xa_be_x64_fn_local_nhr_p(air_fn: Val) -> Val {
     } else if al_eq(deps, true) {
         true
     } else {
-        xa_be_x64_nhr_all_self_p(deps, xa_air_fn_name(air_fn))
+        xa_be_x64_jrf_all_p(deps, xa_air_fn_name(air_fn))
     }
 }
 
@@ -568,7 +545,7 @@ pub fn xa_be_x64_ipra_int_args_p(args: Val, valtbl: Val) -> Val {
 pub fn xa_be_x64_ipra_int_dsts_p(ds: Val) -> Val {
     if ds.is_none() {
         true
-    } else if al_truthy(&(xa_be_x64_ipra_int_ty_p(xa_air_v_dst_type(head(ds))))) {
+    } else if al_truthy(&(xa_be_x64_ipra_int_ty_p(xa_air_v_param_type(head(ds))))) {
         xa_be_x64_ipra_int_dsts_p(tail(ds))
     } else {
         None
@@ -722,33 +699,6 @@ pub fn xa_be_x64_ipra_mask_names(regs: Val, mask: Val, acc: Val) -> Val {
     }
 }
 
-/// Mask of the first `n` SysV integer argument registers (rdi rsi rdx rcx r8 r9), written by the call setup.
-pub fn xa_be_x64_ipra_arg_mask(n: Val) -> Val {
-    match n {
-        0 => {
-            0
-        }
-        1 => {
-            128
-        }
-        2 => {
-            192
-        }
-        3 => {
-            196
-        }
-        4 => {
-            198
-        }
-        5 => {
-            454
-        }
-        _ => {
-            966
-        }
-    }
-}
-
 /// Narrow the MIR clobbers of every eligible raw leaf call (see xa-be-x64-ipra-site-mask) in `mir` (the
 /// xa-be-x64-build-mir-nogc result). MIR block i and instruction j mirror AIR block i, instruction j.
 pub fn xa_be_x64_ipra_apply(mir: Val, air_fn: Val, ipra_m: Val) -> Val {
@@ -823,7 +773,7 @@ pub fn xa_be_x64_ipra_site_mask(ins: Val, mi: Val, ipra_m: Val, valtbl: Val) -> 
         al_truthy(&(xa_be_x64_ipra_int_args_p(tail(args), valtbl))) &&
         al_truthy(&(xa_be_x64_ipra_int_dsts_p(xa_air_inst_dsts(ins)))) &&
         al_truthy(&(xa_be_x64_leaf_call_p(xa_air_inst_op(ins).to_string(), callee, xa_air_inst_attrs(ins), ipra_m)))) {
-        (ipra_m.get(callee) | (1 | xa_be_x64_ipra_arg_mask(xa_list_len(tail(args)))))
+        (ipra_m.get(callee) | (1 | xa_be_x64_ccw_entry_mask(xa_list_len(tail(args)))))
     } else {
         -1
     }
@@ -1216,7 +1166,7 @@ fn xa_be_x64_r1w_blk_guard(blk: Val, blocks: Val, blkidx: Val, pm0: Val, ucm: Va
                     pairp(pds) &&
                     tail(pds).is_none() &&
                     (xa_air_v_dst_name(head(pds)) == mname) &&
-                    (xa_air_v_dst_type(head(pds)).to_string() == "i64")) {
+                    (xa_air_v_param_type(head(pds)).to_string() == "i64")) {
                 xa_be_x64_r1w_var_imm_eq(xa_air_inst_args(prev_ins), 7)
             } else {
                 None
@@ -1300,16 +1250,6 @@ fn xa_be_x64_r1w_all_guards(blocks: Val, b: Val, nb: Val, blkidx: Val, pm0: Val,
     }
 }
 
-/// Insert all keys in list `ks` into map `m`.
-// local
-fn xa_be_x64_r1w_put_all(ks: Val, m: Val) -> Val {
-    if ks.is_none() {
-        m
-    } else {
-        xa_be_x64_r1w_put_all(tail(ks), map_put(m, head(ks), true))
-    }
-}
-
 /// Intersect map `m1` (whose keys are `ks`) with map `m2`.
 // local
 fn xa_be_x64_r1w_map_inter(ks: Val, m1: Val, m2: Val, acc: Val) -> Val {
@@ -1329,7 +1269,7 @@ fn xa_be_x64_r1w_edge_guards(src: Val, dst: Val, g_in: Val, guards: Val) -> Val 
     let gb = (if gb0.is_none() { HashMap::new() } else { gb0 });
     let gd = al_vec_ref(guards, src);
     if ((!gd.is_none()) && (dst == head(gd))) {
-        xa_be_x64_r1w_put_all(tail(gd), gb)
+        xa_obj_x64_str_set(tail(gd), gb)
     } else {
         gb
     }
@@ -1642,7 +1582,7 @@ fn xa_be_x64_r1w_seed_mv_vals(ds: Val, idx: Val, ok_val: Val) -> Val {
         ok_val
     } else {
         let d = head(ds);
-        if (xa_air_v_dst_type(d).to_string() == "val") {
+        if (xa_air_v_param_type(d).to_string() == "val") {
             xa_be_x64_r1w_seed_mv_vals(tail(ds), al_wrap((idx + 1)), map_put(ok_val, xa_air_v_dst_name(d), true))
         } else {
             ok_val
@@ -1718,7 +1658,7 @@ fn xa_be_x64_r1w_vk1_seed_insts(insts: Val, j: Val, n: Val, vmap: Val, loc_map: 
         let op = xa_air_inst_op(ins).to_string();
         let as_ = xa_air_inst_args(ins);
         let d0 = (if pairp(ds) { xa_air_v_dst_name(head(ds)) } else { None });
-        let dt = (if pairp(ds) { xa_air_v_dst_type(head(ds)).to_string() } else { "" });
+        let dt = (if pairp(ds) { xa_air_v_param_type(head(ds)).to_string() } else { "" });
         let ov1 = (if (pairp(ds) &&
             pairp(tail(ds)) &&
             al_truthy(&(xa_be_x64_r1w_mv_call_vk1_p(op, as_, xa_air_inst_attrs(ins), ipra_m)))) { xa_be_x64_r1w_seed_mv_vals(ds, 0, ok_val) } else { (if ((!d0.is_none()) &&
@@ -1797,7 +1737,7 @@ fn xa_be_x64_r1w_vk1_insts(insts: Val, j: Val, n: Val, gb: Val, vmap: Val, loc_m
         let op = xa_air_inst_op(ins).to_string();
         let as_ = xa_air_inst_args(ins);
         let d0 = (if pairp(ds) { xa_air_v_dst_name(head(ds)) } else { None });
-        let dt = (if pairp(ds) { xa_air_v_dst_type(head(ds)).to_string() } else { "" });
+        let dt = (if pairp(ds) { xa_air_v_param_type(head(ds)).to_string() } else { "" });
         let ov1 = (if (d0.is_none() || (!(dt == "val")) || (!ok_val.contains_key(d0))) { ok_val } else { (if ((op == "h.const") ||
             (op == "call") ||
             (op == "call.u") ||
@@ -2120,7 +2060,7 @@ pub fn xa_be_x64_r1w_pt_insts(insts: Val, j: Val, n: Val, vtm: Val, tm: Val) -> 
         let op = xa_air_inst_op(ins).to_string();
         let as_ = xa_air_inst_args(ins);
         let d0 = (if pairp(ds) { xa_air_v_dst_name(head(ds)) } else { None });
-        let dty = (if pairp(ds) { xa_air_v_dst_type(head(ds)).to_string() } else { "" });
+        let dty = (if pairp(ds) { xa_air_v_param_type(head(ds)).to_string() } else { "" });
         let vtaint_p = if (!d0.is_none()) {
             if (dty == "val") {
                 (if ((op == "l.select") && (xa_list_len(as_) >= 3)) { al_or(
@@ -2397,16 +2337,6 @@ pub fn xa_be_x64_compile_fn_ra_sv_td_ipra(air_l_fn0: Val, fn_lbl_map: Val, data_
         (if al_truthy(&(fn_lbl_map)) { fn_lbl_map.get(sym("xa-fpx-preconditions")) } else { None })
     };
     xa_be_x64_compile_fn_legalized(xa_be_x64_legalize_fpx(air_l_fn0, p, (!rt.is_none())), fn_lbl_map, data_map, cmod, fast_ra_p, check_p, target0, sv_m, td, nogc_fns, nhr_ctx, ipra_m)
-}
-
-/// Merge `nhr` function set keys into `nogc` map so every callee in a GFP `nhr` map is also known `nogc`.
-// local
-fn xa_be_x64_nhr_union_nogc(ks: Val, acc: Val) -> Val {
-    if ks.is_none() {
-        acc
-    } else {
-        xa_be_x64_nhr_union_nogc(tail(ks), map_put(acc, head(ks), true))
-    }
 }
 
 /// True when x86-64 MIR op `op` reads or writes the thread context (`gs:` / pinned-`r15` TC slot, `rd/wrgsbase`).
@@ -2819,7 +2749,7 @@ fn xa_be_x64_compile_fn_legalized_b(air_l_fn0: Val, fn_lbl_map: Val, data_map: V
             nhr_tag
         } else {
             map_put(HashMap::new(), fn0_name, true)
-        } } else { (if al_truthy(&(xa_cmod_map_p(nhr_tag))) { xa_be_x64_nhr_union_nogc(map_keys(nhr_tag), nogc_fns) } else { (if nogc_fns.contains_key(fn0_name) { nogc_fns } else { map_put(nogc_fns, fn0_name, true) }) }) }) });
+        } } else { (if al_truthy(&(xa_cmod_map_p(nhr_tag))) { xa_obj_x64_str_set(map_keys(nhr_tag), nogc_fns) } else { (if nogc_fns.contains_key(fn0_name) { nogc_fns } else { map_put(nogc_fns, fn0_name, true) }) }) }) });
         let rm = xa_be_x64_ra_remat_ipra(air_l_fn0, fast_ra_p, check_p, target, eff_nogc, ipra_m, fn_lbl_map);
         let air_l_fn = nth(0, rm);
         let mir_res = nth(1, rm);
@@ -4274,8 +4204,7 @@ fn xa_be_x64_r4_fast_guard_latch(gid: i64, b: i64, blks: Val, blkidx: Val, pred_
     }
 }
 
-// local
-fn xa_be_x64_r3_drop_id(ord: Val, mv: i64, acc: Val) -> Val {
+pub fn xa_be_x64_r3_drop_id(ord: Val, mv: i64, acc: Val) -> Val {
     if ord.is_none() {
         reverse(acc)
     } else if (head(ord) == mv) {

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 130 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 129 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -472,7 +472,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xa_be_leaf_nojt_arms(auto bs, auto i, auto valtbl, auto a64_p, auto acc);
 [[nodiscard]] AlVal xa_be_leaf_nojt_bmap(auto bs, auto i, auto m);
 [[nodiscard]] AlVal xa_be_leaf_nojt_succs(auto tm);
-[[nodiscard]] AlVal xa_be_leaf_nojt_names(auto refs, auto acc);
 [[nodiscard]] AlVal xa_be_leaf_nojt_reach_p(auto bs, auto bmap, auto work, auto seen, auto target);
 [[nodiscard]] AlVal xa_be_leaf_nojt_max_arms();
 [[nodiscard]] AlVal xa_be_leaf_tag_seg(auto xs, auto old, auto ops, auto tag);
@@ -615,15 +614,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   if (al_is_null(tm)) {
     return nullptr;
   } else {
-    return xa_be_leaf_nojt_names(xa_be_leaf_iv_term_refs(tm), nullptr);
-  }
-}
-
-[[nodiscard]] AlVal xa_be_leaf_nojt_names(auto refs, auto acc) {
-  if (al_is_null(refs)) {
-    return acc;
-  } else {
-    return xa_be_leaf_nojt_names(al_tail(refs), al_cons(al_nth(int64_t{1}, al_head(refs)), acc));
+    return xa_air_ipa_fwd_names(xa_be_leaf_iv_term_refs(tm), nullptr);
   }
 }
 

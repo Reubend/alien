@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 231 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 227 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -348,17 +348,6 @@ pub fn xa_air_ipa_inc1(ks: Val, inc: Val, entry: Val, acc: Val) -> Val {
     }
 }
 
-/// Index of parameter `nm` in `ps`, or -1.
-pub fn xa_air_ipa_param_idx(ps: Val, nm: Val, j: i64) -> Val {
-    if ps.is_none() {
-        -1
-    } else if (xa_air_v_param_name(head(ps)) == nm) {
-        j
-    } else {
-        xa_air_ipa_param_idx(tail(ps), nm, al_wrap((j + 1)))
-    }
-}
-
 /// Defining instruction of variable `nm` under value table `vt` (nil for a parameter or an unknown name).
 pub fn xa_air_ipa_def_inst(nm: Val, vt: Val, blocks: Val) -> Val {
     let ve = vt.get(nm);
@@ -386,7 +375,7 @@ pub fn xa_air_ipa_resolve(op: Val, vt: Val, blocks: Val, inc1: Val, fuel: i64) -
         if (dop == "param") {
             let blk = al_vec_ref(blocks, nth(3, ve));
             let args = inc1.get(xa_air_blk_name(blk));
-            let j = (if args.is_none() { -1 } else { xa_air_ipa_param_idx(xa_air_blk_params(blk), nm, 0) });
+            let j = (if args.is_none() { -1 } else { xa_air_opt_sf_param_pos(xa_air_blk_params(blk), nm, 0) });
             if ((j < 0) || (j >= xa_list_len(args))) {
                 op
             } else {
@@ -1171,15 +1160,6 @@ pub fn xa_air_ipa_clone_join(blk: Val, role: Val, tys: Val, vt: Val, taken: Val)
     )
 }
 
-/// Map of the blocks of `xs` (`(b ...)` records) by block index.
-pub fn xa_air_ipa_by_blk(xs: Val, acc: Val) -> Val {
-    if xs.is_none() {
-        acc
-    } else {
-        xa_air_ipa_by_blk(tail(xs), map_put(acc, nth(0, head(xs)), head(xs)))
-    }
-}
-
 /// Rewrites every block of `fn` from `b` for its clone: sites (`sm`), return joins (`joins`) and forwarding tail calls
 /// (`fwm`, retargeted through `names`). Returns the block list (reversed in `acc`).
 pub fn xa_air_ipa_clone_blks(blocks: Val, b: i64, nb: i64, fn_: Val, sp: Val, lc: Val, sm: Val, fwm: Val, names: Val, tys: Val, taken: Val, acc: Val) -> Val {
@@ -1218,7 +1198,7 @@ pub fn xa_air_ipa_clone_blks(blocks: Val, b: i64, nb: i64, fn_: Val, sp: Val, lc
 pub fn xa_air_ipa_ret_clone(fn_: Val, new_name: Val, sp: Val, lc: Val, names: Val, caller_attrs: Val) -> Val {
     let blocks = xa_air_fn_blocks(fn_);
     let tys = xa_air_ipa_spec_rets(sp);
-    let nblks = xa_air_ipa_clone_blks(blocks, 0, blocks.len(), fn_, sp, lc, xa_air_ipa_by_blk(nth(0, lc), HashMap::new()), xa_air_ipa_by_blk(nth(1, lc), HashMap::new()), names, tys, HashMap::new(), None);
+    let nblks = xa_air_ipa_clone_blks(blocks, 0, blocks.len(), fn_, sp, lc, xa_obj_x64_sym_map(nth(0, lc), HashMap::new()), xa_obj_x64_sym_map(nth(1, lc), HashMap::new()), names, tys, HashMap::new(), None);
     let nattrs = xa_air_ipa_clone_attrs(xa_air_fn_attrs(fn_), caller_attrs, xa_air_ipa_origin_name(fn_));
     xa_air_opt_rebuild_fn(
         xa_air_mk_fn(
@@ -1988,10 +1968,10 @@ pub fn xa_air_sroa_tt_imm(op: Val) -> Val {
 /// Value of operand `op` during a thread walk: its binding in `env` (an operand, `(cst imm)` for a skipped `h.const`, or
 /// 'true / 'false for a decided test), then the `h.const` immediate `cvm` records for a variable, else the operand.
 pub fn xa_air_sroa_tt_val(op: Val, env: Val, cvm: Val) -> Val {
-    let nm = xa_air_sroa_vname(op);
+    let nm = xa_ffi_cstr_op_var(op);
     let v0 = (if ((!nm.is_none()) && env.contains_key(nm)) { env.get(nm) } else { op });
     let v = (if (pairp(v0) && al_eq(head(v0), sym("cst"))) { nth(1, v0) } else { v0 });
-    let vn = (if symbolp(v) { None } else { xa_air_sroa_vname(v) });
+    let vn = (if symbolp(v) { None } else { xa_ffi_cstr_op_var(v) });
     if ((!vn.is_none()) && cvm.contains_key(vn)) {
         cvm.get(vn)
     } else {
@@ -2051,7 +2031,7 @@ pub fn xa_air_sroa_tt_args(args: Val, env: Val, acc: Val) -> Val {
         reverse(acc)
     } else {
         let a = head(args);
-        let nm = xa_air_sroa_vname(a);
+        let nm = xa_ffi_cstr_op_var(a);
         let v = (if ((!nm.is_none()) && env.contains_key(nm)) { env.get(nm) } else { a });
         xa_air_sroa_tt_args(tail(args), env, cons((if (symbolp(v) || al_eq(head(v), sym("cst"))) { a } else { v }), acc))
     }
@@ -2075,15 +2055,6 @@ pub fn xa_air_sroa_tt_next(term: Val, env: Val) -> Val {
     }
 }
 
-/// Binds block parameters to the walk values of their edge arguments.
-pub fn xa_air_sroa_tt_bind(ps: Val, args: Val, env: Val) -> Val {
-    if (ps.is_none() || args.is_none()) {
-        env
-    } else {
-        xa_air_sroa_tt_bind(tail(ps), tail(args), map_put(env, xa_air_v_param_name(head(ps)), head(args)))
-    }
-}
-
 /// Follows the edge into block `name` carrying `args` (`cx` = `(blocks blkidx inc badt cvm)`). The first block (the
 /// join) may have any number of predecessors; each later one is skipped only when the previous block is its sole
 /// predecessor and it holds nothing but constants and tests. Returns `(target targs decided region)` for the first block
@@ -2104,7 +2075,7 @@ pub fn xa_air_sroa_tt_walk(name: Val, args: Val, env: Val, cx: Val, steps: i64, 
     } else {
         let single = (if al_truthy(&(first)) { first } else { (xa_list_len((nth(2, cx)).get(name)) == 1) });
         let insts = xa_air_blk_insts(blk);
-        let env1 = xa_air_sroa_tt_bind(xa_air_blk_params(blk), args, env);
+        let env1 = xa_air_r2j_bind_params(xa_air_blk_params(blk), args, env);
         let env2 = if al_truthy(&(single)) {
             xa_air_sroa_tt_insts(insts, 0, insts.len(), env1, nth(4, cx))
         } else {
@@ -2337,7 +2308,7 @@ pub fn xa_air_sroa_f1_params(ps: Val, args: Val, j: i64, bname: Val, acc: Val) -
         let a = head(args);
         let ok = (
             (if (pairp(tail(p)) && pairp(tail(tail(p)))) { nth(2, p) } else { None }).is_none() &&
-            ((!xa_air_sroa_vname(a).is_none()) && (!(xa_air_sroa_vname(a) == xa_air_v_param_name(p))))
+            ((!xa_ffi_cstr_op_var(a).is_none()) && (!(xa_ffi_cstr_op_var(a) == xa_air_v_param_name(p))))
         );
         xa_air_sroa_f1_params(tail(ps), tail(args), al_wrap((j + 1)), bname, if al_truthy(&(ok)) {
             cons(
@@ -2373,7 +2344,7 @@ pub fn xa_air_sroa_f1_plan(blocks: Val, b: i64, nb: i64, inc: Val, badt: Val, ac
 /// Final operand of the substitution chain from `op` (at most `fuel` steps), or nil when the chain does not end within
 /// them (a cycle).
 pub fn xa_air_sroa_f1_final(op: Val, subst: Val, fuel: i64) -> Val {
-    let nm = xa_air_sroa_vname(op);
+    let nm = xa_ffi_cstr_op_var(op);
     let rep = (if nm.is_none() { None } else { subst.get(nm) });
     if rep.is_none() {
         op
@@ -3076,8 +3047,7 @@ fn xa_air_opt_ll_clone_blks(cblocks: Vec<Val>, b: i64, nb: i64, vren: Val, bren:
 }
 
 /// Copies instructions `insts[i..end)` into a fresh vector.
-// local
-fn xa_air_opt_ll_vec_slice(insts: Vec<Val>, i: i64, end: i64, acc: Val) -> Val {
+pub fn xa_air_opt_ll_vec_slice(insts: Vec<Val>, i: i64, end: i64, acc: Val) -> Val {
     if (i >= end) {
         xa_air_list_to_vec(reverse(acc))
     } else {
@@ -3202,7 +3172,7 @@ fn xa_air_opt_ll_find_inst(insts: Vec<Val>, i: i64, n: i64, b: i64, caller_nm: V
                 al_truthy(&(xa_air_opt_ll_eff_ok_p(cfn, ceff))) &&
                 (al_wrap((nb + al_wrap((cblks.len() + 1)))) <= max_nb) &&
                 al_truthy(&(xa_air_opt_h_inline_dsts_match_p(ds, xa_air_fn_rets(cfn)))) &&
-                al_truthy(&(xa_air_opt_ll_params_ok_p(vec![vec![xa_air_v_dst_name(head(ds)), xa_air_v_dst_type(head(ds)), xa_air_inst_facts(ins)]]))) &&
+                al_truthy(&(xa_air_opt_ll_params_ok_p(vec![vec![xa_air_v_dst_name(head(ds)), xa_air_v_param_type(head(ds)), xa_air_inst_facts(ins)]]))) &&
                 al_truthy(&(xa_air_opt_ll_args_ok_p(tail(as_), xa_air_fn_params(cfn), valtbl, blocks))) &&
                 al_truthy(&(xa_air_r19ll_rets_cover_p(cfn, cblks, tail(as_), valtbl, blocks, xa_air_inst_facts(ins))))) {
                 vec![sym("call"), b, i, cfn, tail(cent)]
@@ -3239,7 +3209,7 @@ pub fn xa_air_opt_ll_splice_blks(blocks: Vec<Val>, i: i64, nb: i64, b: i64, new_
     if (i >= nb) {
         xa_air_list_to_vec(reverse(acc))
     } else if (i == b) {
-        xa_air_opt_ll_splice_blks(blocks, al_wrap((i + 1)), nb, b, new_b, extra, xa_air_opt_bw_rev_onto(extra, cons(new_b, acc)))
+        xa_air_opt_ll_splice_blks(blocks, al_wrap((i + 1)), nb, b, new_b, extra, xa_obj_wasm_bs(extra, cons(new_b, acc)))
     } else {
         xa_air_opt_ll_splice_blks(blocks, al_wrap((i + 1)), nb, b, new_b, extra, cons(al_vec_ref(blocks, i), acc))
     }
@@ -3283,9 +3253,9 @@ pub fn xa_air_opt_ll_apply_pub(fn_: Val, hit: Val) -> Val {
         let d0 = head(xa_air_inst_dsts(ins));
         let dfacts = xa_air_inst_facts(ins);
         let pdef = if dfacts.is_none() {
-            vec![xa_air_v_dst_name(d0), xa_air_v_dst_type(d0)]
+            vec![xa_air_v_dst_name(d0), xa_air_v_param_type(d0)]
         } else {
-            vec![xa_air_v_dst_name(d0), xa_air_v_dst_type(d0), dfacts]
+            vec![xa_air_v_dst_name(d0), xa_air_v_param_type(d0), dfacts]
         };
         let pa = xa_air_opt_ll_prep_args(tail(xa_air_inst_args(ins)), xa_air_fn_params(cfn), pfx, 0, csrc, None, None);
         let pre0 = xa_air_opt_ll_vec_slice(insts, 0, k, None);
@@ -3427,7 +3397,7 @@ fn xa_air_opt_l_guard_def_p(ins: Val, name: Val, op: Val, ty: Val) -> Val {
             (
                 (xa_air_v_dst_name(head(ds)) == name) &&
                 (
-                    (xa_air_v_dst_type(head(ds)) == ty) &&
+                    (xa_air_v_param_type(head(ds)) == ty) &&
                     (
                         (xa_air_inst_op(ins) == op) &&
                         (xa_air_inst_facts(ins).is_none() && xa_air_inst_attrs(ins).is_none())
@@ -3500,7 +3470,7 @@ fn xa_air_opt_l_pair_first_rewrite(b: Val, p: Val, pi: Val, pn: Val, pa: Val, n:
         }))) {
         let src = xa_air_term_src(st);
         let si1 = vec![nil_test];
-        let pi1 = xa_air_list_to_vec(reverse(xa_air_opt_vec_to_rev_list(si, 0, sn, xa_air_opt_vec_to_rev_list(pi, 0, al_wrap((pn - 1)), None))));
+        let pi1 = xa_air_list_to_vec(reverse(xa_air_l_small_vec_push(si, 0, sn, xa_air_l_small_vec_push(pi, 0, al_wrap((pn - 1)), None))));
         let pt1 = xa_air_mk_term("br", vec![head(sa), nth(1, sa), nth(2, pa)], src, None);
         let st1 = xa_air_mk_term("br", vec![head(pa), nth(1, pa), err], src, None);
         let p1 = xa_air_mk_blk(b, xa_air_blk_name(p), xa_air_blk_params(p), pi1, pt1, xa_air_blk_attrs(p));
@@ -4243,8 +4213,7 @@ fn xa_air_opt_sb_collect_defs(bids: Val, blocks: Vec<Val>, acc: Val) -> Val {
 }
 
 /// Adds param/dst names in `ps` to set `acc`.
-// local
-fn xa_air_opt_sb_add_ps(ps: Val, acc: Val) -> Val {
+pub fn xa_air_opt_sb_add_ps(ps: Val, acc: Val) -> Val {
     if ps.is_none() {
         acc
     } else {
@@ -4687,7 +4656,7 @@ fn xa_air_opt_sb_pick_hot(j: i64, p0: Val, b_rng: i64, b_chk: i64, chkm: Val, rn
     let fref = nth(3, lm);
     let bval = nth(4, lm);
     let sbids = (if (b_rng >= 0) { vec![j, b_rng, b_chk, b_load] } else { vec![j, b_chk, b_load] });
-    let spine_m = xa_air_opt_sb_list_set(sbids, HashMap::new());
+    let spine_m = xa_obj_x64_str_set(sbids, HashMap::new());
     let def_set = xa_air_opt_sb_collect_defs(sbids, blocks, HashMap::new());
     let rf = xa_air_opt_sb_arm_ok(fref, j, p0, bval, def_set, blocks, blkidx);
     let rt = if (!rf.is_none()) {
@@ -4701,16 +4670,6 @@ fn xa_air_opt_sb_pick_hot(j: i64, p0: Val, b_rng: i64, b_chk: i64, chkm: Val, rn
         vec![j, p0, s_nm, rng_info, b_load, k_val, true, tref, rt, bval, spine_m]
     } else {
         None
-    }
-}
-
-/// Builds a membership map from integer list `xs`.
-// local
-fn xa_air_opt_sb_list_set(xs: Val, acc: Val) -> Val {
-    if xs.is_none() {
-        acc
-    } else {
-        xa_air_opt_sb_list_set(tail(xs), map_put(acc, head(xs), true))
     }
 }
 
@@ -4975,8 +4934,7 @@ fn xa_air_opt_sb_mk_bypass(ed: Val, idx: i64, plan: Val, pfx: Val) -> Val {
 }
 
 /// True when operand list `eas` references `vn`.
-// local
-fn xa_air_opt_sb_hot_args_uses_p(eas: Val, vn: Val) -> Val {
+pub fn xa_air_opt_sb_hot_args_uses_p(eas: Val, vn: Val) -> Val {
     if eas.is_none() {
         None
     } else if (al_truthy(&(xa_air_opt_licm_var_p(head(eas)))) && (nth(1, head(eas)) == vn)) {
@@ -5076,7 +5034,7 @@ fn xa_air_opt_sb_emit_blks(blocks: Vec<Val>, b: i64, nb: i64, redir_m: Val, blks
             xa_air_blk_attrs(blk)
         );
         let extra = blks_m.get(b);
-        let acc1 = (if extra.is_none() { cons(nblk, acc) } else { xa_air_opt_bw_rev_onto(extra, cons(nblk, acc)) });
+        let acc1 = (if extra.is_none() { cons(nblk, acc) } else { xa_obj_wasm_bs(extra, cons(nblk, acc)) });
         xa_air_opt_sb_emit_blks(blocks, al_wrap((b + 1)), nb, redir_m, blks_m, acc1)
     }
 }

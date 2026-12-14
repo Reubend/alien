@@ -265,18 +265,11 @@
              (set! wi (+ wi 8))))
         '(fence)))))
 
-;; Stage-0 tail-recursive membership test used when constructing static 256-byte lookup tables.
-(def xa-air-rt-w1d-in-list-p (x xs)
-  (cond
-    ((null xs) nil)
-    ((equal x (car xs)) t)
-    (t (xa-air-rt-w1d-in-list-p x (cdr xs)))))
-
 ;; Builds a 256-byte 0/1 classification LUT (whitespace or S-exp delimiters) in reverse countdown order.
 (def xa-air-rt-w1d-lut256-rev (i vals acc)
   (if (< i 0)
     acc
-    (let ((v (if (xa-air-rt-w1d-in-list-p i vals) 1 0)))
+    (let ((v (if (xa-air-dual-str-mem-p i vals) 1 0)))
       (xa-air-rt-w1d-lut256-rev (- i 1) vals (cons v acc)))))
 
 ;; Builds 32-byte splat rows (one per byte value, in the order of the reversed list `rvals`) for the AVX2 byte
@@ -1212,7 +1205,7 @@
       (error "xa-air-rt-w1d: a shared x86-64 kernel name matches no routine or several"))
     (let ((f (car forms)))
       (xa-air-rt-w1d-share-x64-arms names (cdr forms)
-        (cons (if (xa-air-rt-w1d-in-list-p (nth 1 f) names) (xa-air-rt-w1d-add-a64-arm f) f) acc)))))
+        (cons (if (xa-air-dual-str-mem-p (nth 1 f) names) (xa-air-rt-w1d-add-a64-arm f) f) acc)))))
 
 ;; Number of routine forms in `forms` named `name`.
 (def xa-air-rt-w1d-name-count (forms name n)

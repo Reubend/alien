@@ -2258,7 +2258,11 @@ pub fn xal_decode_xao2(raw: String) -> Val {
         let l_cr = al_wrap((al_at(pv, 12) - al_at(pv, 11)));
         let ute_raw = bytes_u32_at(raw, al_wrap((hdr - 4)));
         let ute = (if (ute_raw == 4294967295) { None } else { ute_raw });
-        let nsyms = xal_count_syms_bin(raw, al_at(pv, 12), al_at(pv, 13), 0);
+        let nsyms = if (al_at(pv, last) == n) {
+            xal_count_syms_bin(raw, al_at(pv, 12), al_at(pv, 13), 0)
+        } else {
+            -1
+        };
         let sec_lens = vec![l_tb, l_gb, l_mb, l_cb];
         if (!((flags & -32) == 0)) {
             panic!("{}", "Malformed XAO7 flags");
@@ -3325,10 +3329,11 @@ fn xal_macho_find_symtab(bs: String, off: i64, rem: i64, n: i64) -> Val {
     }
 }
 
-/// Extract all external defined (`N_SECT | N_EXT`, non-stab, non-private-ext) symbol names from a Mach-O 64-bit symtab.
+/// Extract all external defined (`N_SECT | N_EXT`, non-stab, non-private-ext) symbol names from a Mach-O 64-bit symtab,
+/// deduplicating `strx` offsets and bounding total extracted bytes to O(N) so hostile overlapping strtab bombs cannot OOM.
 // local
-fn xal_macho_collect_ext_syms(bs: String, symoff: i64, i: i64, nsyms: i64, stroff: i64, strlim: i64, n: i64, acc: XalStrList) -> XalStrList {
-    if (i >= nsyms) {
+fn xal_macho_collect_ext_syms(bs: String, symoff: i64, i: i64, nsyms: i64, stroff: i64, strlim: i64, n: i64, seen: HashMap<i64, bool>, rem: i64, acc: XalStrList) -> XalStrList {
+    if ((i >= nsyms) || (rem <= 0)) {
         acc
     } else {
         let eoff = al_wrap((symoff + al_wrap((i * 16))));
@@ -3337,14 +3342,21 @@ fn xal_macho_collect_ext_syms(bs: String, symoff: i64, i: i64, nsyms: i64, strof
         } else {
             let strx = xal_u32_le(bs, eoff);
             let ntype = al_at(bs, al_wrap((eoff + 4)));
-            if ((ntype == 15) && (strx > 0) && (al_wrap((stroff + strx)) < strlim)) {
+            if ((ntype == 15) &&
+                (strx > 0) &&
+                (!seen.contains_key(strx)) &&
+                (al_wrap((stroff + strx)) < strlim)) {
                 let s0 = al_wrap((stroff + strx));
                 let nul = bytes_find_byte_in(bs, s0, strlim, 0);
                 let s1 = (if (nul >= s0) { nul } else { strlim });
-                let nm = (&bs[s0..s1] /* approximate: byte-string sub, panics off a UTF-8 boundary */);
-                xal_macho_collect_ext_syms(bs, symoff, al_wrap((i + 1)), nsyms, stroff, strlim, n, (if (nm.len() > 0) { cons(nm, acc) } else { acc }))
+                let slen = al_wrap((s1 - s0));
+                if ((slen <= 0) || (slen > rem)) {
+                    xal_macho_collect_ext_syms(bs, symoff, al_wrap((i + 1)), nsyms, stroff, strlim, n, map_put(seen, strx, true), (if (slen > rem) { 0 } else { rem }), acc)
+                } else {
+                    xal_macho_collect_ext_syms(bs, symoff, al_wrap((i + 1)), nsyms, stroff, strlim, n, map_put(seen, strx, true), al_wrap((rem - slen)), cons((&bs[s0..s1] /* approximate: byte-string sub, panics off a UTF-8 boundary */), acc))
+                }
             } else {
-                xal_macho_collect_ext_syms(bs, symoff, al_wrap((i + 1)), nsyms, stroff, strlim, n, acc)
+                xal_macho_collect_ext_syms(bs, symoff, al_wrap((i + 1)), nsyms, stroff, strlim, n, seen, rem, acc)
             }
         }
     }
@@ -3388,7 +3400,7 @@ fn xal_macho_ext_syms(bs: String) -> XalStrList {
                 }
             }
         };
-        xal_dedup_sorted_strs(xal_sort_str_list(xal_macho_collect_ext_syms(bs, al_at(st, 0), 0, al_at(st, 1), stroff, strlim, n, None)), None, None)
+        xal_dedup_sorted_strs(xal_sort_str_list(xal_macho_collect_ext_syms(bs, al_at(st, 0), 0, al_at(st, 1), stroff, strlim, n, HashMap::new(), al_wrap((al_wrap((n * 2)) + 65536)), None)), None, None)
     }
 }
 

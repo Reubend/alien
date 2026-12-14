@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 34 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 33 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -158,13 +158,6 @@ template <> struct std::hash<AlVal> {
   }
 };
 
-struct AlPair {
-  AlVal head;
-  AlVal tail;
-  template <typename A, typename B>
-  operator std::pair<A, B>() const { return {static_cast<A>(head), static_cast<B>(tail)}; }
-};
-
 inline AlSym al_sym(std::string s) { return AlSym{std::move(s)}; }
 template <typename... Args> inline AlVal sexp(Args&&...) { return {}; }
 template <typename T> using al_list_decay_t = std::conditional_t<std::is_same_v<std::decay_t<T>, const char*>, std::string, std::decay_t<T>>;
@@ -184,17 +177,6 @@ template <typename T> inline bool al_is_null(const T& x) {
   else if constexpr (requires { x.has_value(); }) return !x.has_value();
   else if constexpr (std::is_pointer_v<std::remove_cv_t<std::remove_reference_t<T>>>) return x == nullptr;
   else { (void)x; return false; }
-}
-template <typename H, typename T> inline auto al_cons(H&& h, const T& t) {
-  using DT = std::decay_t<T>;
-  if constexpr (requires { t.begin(); t.end(); t.size(); typename DT::value_type; requires !std::is_same_v<DT, std::string>; }) {
-    using E = typename DT::value_type;
-    if constexpr (std::is_constructible_v<E, H>) {
-      DT r; r.reserve(t.size() + 1); r.push_back(E(std::forward<H>(h))); r.insert(r.end(), t.begin(), t.end()); return r;
-    } else if constexpr (requires { h.has_value(); *h; requires std::is_constructible_v<E, decltype(*h)>; }) {
-      DT r; r.reserve(t.size() + 1); r.push_back(h.has_value() ? E(*h) : E{}); r.insert(r.end(), t.begin(), t.end()); return r;
-    } else { return AlPair{AlVal(std::forward<H>(h)), AlVal(t)}; }
-  } else { return AlPair{AlVal(std::forward<H>(h)), AlVal(t)}; }
 }
 template <typename C> inline auto al_head(const C& xs) {
   using D = std::decay_t<C>;
@@ -224,15 +206,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   else return AlVal(xs);
 }
 
-/// Stage-0 tail-recursive reverse-prepend helper for assembling Wave 2 Sandbox routine lists.
-[[nodiscard]] AlVal xa_air_rt_w2s_rev_prepend(auto xs, auto acc) {
-  if (al_is_null(xs)) {
-    return acc;
-  } else {
-    return xa_air_rt_w2s_rev_prepend(al_tail(xs), al_cons(al_head(xs), acc));
-  }
-}
-
 /// Tail-recursively flattens reversed routine-group lists while preserving routine order.
 [[nodiscard]] AlVal xa_air_rt_w2s_concat_rev(auto rev_lists, auto acc) {
   if (al_is_null(rev_lists)) {
@@ -240,7 +213,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
   } else {
     return xa_air_rt_w2s_concat_rev(
       al_tail(rev_lists),
-      xa_air_rt_w2s_rev_prepend(al_reverse(al_head(rev_lists)), acc)
+      xa_obj_wasm_bs(al_reverse(al_head(rev_lists)), acc)
     );
   }
 }

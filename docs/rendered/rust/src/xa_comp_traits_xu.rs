@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 121 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 114 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -32,15 +32,6 @@ pub fn xa_trxu_tdef_name_p(nm: Val) -> Val {
     )
 }
 
-/// Lowercase head of a metadata form, or "" for anything else.
-pub fn xa_trxu_head(m: Val) -> Val {
-    if (pairp(m) && symbolp(head(m)) && (!head(m).is_none())) {
-        string_downcase(head(m).to_string())
-    } else {
-        ""
-    }
-}
-
 /// Tests whether a head names a parameterized-impl transport record or its refusal.
 pub fn xa_trxu_pimpl_head_p(h: Val) -> Val {
     xa_str_in(h, "__xa_pimpl_meta", "__xa_pimpl_none")
@@ -62,11 +53,11 @@ pub fn xa_trxu_seed_vfields(f: Val, tlow: Val, ctx: Val) -> Val {
     let tps = xa_nth_safe(5, f);
     if (pairp(vs).is_none() ||
         pairp(raws).is_none() ||
-        xa_proper_list_p(tps).is_none() ||
+        xa_asm_proper_list_p(tps).is_none() ||
         xa_trxu_strs_p(tps).is_none()) {
         ctx
     } else {
-        xa_trxu_note_vfields(tlow, xa_trxu_meta_vdecls(vs, raws, None), xa_trxu_lows(tps, None), ctx)
+        xa_trxu_note_vfields(tlow, xa_trxu_meta_vdecls(vs, raws, None), xa_tr_low_list(tps, None), ctx)
     }
 }
 
@@ -85,15 +76,6 @@ pub fn xa_trxu_note_vfields(tlow: Val, vds: Val, tvs: Val, ctx: Val) -> Val {
     }
 }
 
-/// Lowercased copies of the strings `xs`.
-pub fn xa_trxu_lows(xs: Val, acc: Val) -> Val {
-    if xs.is_none() {
-        reverse(acc)
-    } else {
-        xa_trxu_lows(tail(xs), cons(string_downcase(head(xs)), acc))
-    }
-}
-
 /// Variant declarations `(C (field T) ...)` rebuilt from a data meta's descriptors `("c" tag (field ...) ...)` and raw
 /// variants `("c" T ...)`, pairing them by name; a variant whose field names and types disagree in count is skipped.
 pub fn xa_trxu_meta_vdecls(vs: Val, raws: Val, acc: Val) -> Val {
@@ -108,8 +90,8 @@ pub fn xa_trxu_meta_vdecls(vs: Val, raws: Val, acc: Val) -> Val {
                     if pairp(r) {
                         if stringp(head(r)) {
                             if (head(v) == head(r)) {
-                                if al_truthy(&(xa_proper_list_p(xa_nth_safe(2, v)))) {
-                                    if al_truthy(&(xa_proper_list_p(tail(r)))) {
+                                if al_truthy(&(xa_asm_proper_list_p(xa_nth_safe(2, v)))) {
+                                    if al_truthy(&(xa_asm_proper_list_p(tail(r)))) {
                                         (xa_list_len(xa_nth_safe(2, v)) == xa_list_len(tail(r)))
                                     } else {
                                         None
@@ -154,7 +136,7 @@ pub fn xa_trxu_zip_fields(ns: Val, ts: Val, acc: Val) -> Val {
 
 /// Tests whether a metadata form is any Wave-T18E transport record.
 pub fn xa_trxu_meta_p(m: Val) -> Val {
-    let h = xa_trxu_head(m);
+    let h = xa_mpat_hn(m);
     al_or(xa_trxu_pimpl_head_p(h), || xa_trxu_tdef_head_p(h))
 }
 
@@ -164,7 +146,7 @@ pub fn xa_trxu_own_traits(forms: Val, acc: Val) -> Val {
         reverse(acc)
     } else if (pairp(head(forms)) &&
         symbolp(head(head(forms))) &&
-        (xa_trxu_head(head(forms)) == "trait") &&
+        (xa_mpat_hn(head(forms)) == "trait") &&
         pairp(tail(head(forms))) &&
         pairp(nth(1, head(forms))) &&
         symbolp(head(nth(1, head(forms)))) &&
@@ -226,7 +208,7 @@ pub fn xa_trxu_tdef_methods(recs: Val, tlow: Val, trec: Val, defs: Val, infos: V
 pub fn xa_trxu_tdef_def(nm: Val, tlow: Val, trec: Val, mrec: Val) -> Val {
     let tps = xa_trmp_trec_tps(trec);
     let eps = xa_tref_trec_eps(trec);
-    let vs = xa_append_fast(xa_tr_syms(tps, None), xa_tref_sym_list(eps, None));
+    let vs = xa_append_fast(xa_mac_strs_to_syms(tps, None), xa_mac_strs_to_syms(eps, None));
     let hdr = if (tail(tps).is_none() && eps.is_none()) {
         vec![string_to_symbol(nm), vec![string_to_symbol(head(tps)), string_to_symbol(tlow)]]
     } else {
@@ -390,19 +372,10 @@ pub fn xa_trxu_roots_closure(defs: Val, dtab: Val, work: Val, fs: Val) -> Val {
     }
 }
 
-/// Pushes the parameter, signature and body parts of each definition onto a walk stack.
-pub fn xa_trxu_defs_stk(defs: Val, acc: Val) -> Val {
-    if defs.is_none() {
-        acc
-    } else {
-        xa_trxu_defs_stk(tail(defs), cons(tail(tail(head(defs))), acc))
-    }
-}
-
 /// Link list of a group of templates: one entry per ordinary unit function any of their bodies names.
 pub fn xa_trxu_group_links(defs: Val, dtab: Val, privmap: Val) -> Val {
     xa_tgx_links(
-        xa_avl_keys_stk(vec![xa_tgx_syms(xa_trxu_defs_stk(defs, None), None)], None),
+        xa_avl_keys_stk(vec![xa_tgx_syms(xa_std_undeco_rev(defs, None), None)], None),
         "",
         dtab,
         privmap,
@@ -415,7 +388,7 @@ pub fn xa_trxu_group_frees(defs: Val, dtab: Val, acc: Val) -> Val {
     if defs.is_none() {
         xa_avl_keys_stk(vec![acc], None)
     } else {
-        xa_trxu_group_frees(tail(defs), dtab, xa_tgx_union(xa_tgx_frees(head(defs), dtab), acc))
+        xa_trxu_group_frees(tail(defs), dtab, xa_str_list_to_avl(xa_tgx_frees(head(defs), dtab), acc))
     }
 }
 
@@ -440,7 +413,7 @@ pub fn xa_trxu_plan_pimpls(pis: Val, stab: Val, dtab: Val, privmap: Val, ctx: Va
             let fks = xa_avl_keys_stk(vec![tail(c)], None);
             let nk = xa_tgx_first_unlinkable(fks, dtab, privmap);
             let own = xa_avl_get(concat("io:", head(names)), ctx);
-            xa_trxu_plan_pimpls(tail(pis), stab, dtab, privmap, ctx, (if nk.is_none() { xa_tgx_union(xa_avl_keys_stk(vec![head(c)], None), ts) } else { ts }), (if nk.is_none() { xa_tgx_union(fks, fs) } else { fs }), cons(
+            xa_trxu_plan_pimpls(tail(pis), stab, dtab, privmap, ctx, (if nk.is_none() { xa_str_list_to_avl(xa_avl_keys_stk(vec![head(c)], None), ts) } else { ts }), (if nk.is_none() { xa_str_list_to_avl(fks, fs) } else { fs }), cons(
                 (if (xa_trxu_pimpl_shape_ok_p(nth(1, pi), nth(2, pi), nth(3, pi))).is_none() { vec![sym("__xa_pimpl_none"), nth(0, pi), nth(1, pi), "its target types have no transportable shape"] } else { (if nk.is_none() { vec![
                     sym("__xa_pimpl_meta"),
                     nth(0, pi),
@@ -478,7 +451,7 @@ pub fn xa_trxu_plan_tdefs(tds: Val, stab: Val, dtab: Val, privmap: Val, ts: Val,
             let fks = xa_avl_keys_stk(vec![tail(c)], None);
             let nk = xa_tgx_first_unlinkable(fks, dtab, privmap);
             let own = xa_tr_name_mod(nth(0, td));
-            xa_trxu_plan_tdefs(tail(tds), stab, dtab, privmap, (if nk.is_none() { xa_tgx_union(xa_avl_keys_stk(vec![head(c)], None), ts) } else { ts }), (if nk.is_none() { xa_tgx_union(fks, fs) } else { fs }), cons(
+            xa_trxu_plan_tdefs(tail(tds), stab, dtab, privmap, (if nk.is_none() { xa_str_list_to_avl(xa_avl_keys_stk(vec![head(c)], None), ts) } else { ts }), (if nk.is_none() { xa_str_list_to_avl(fks, fs) } else { fs }), cons(
                 if nk.is_none() {
                     vec![
                         sym("__xa_tdef_meta"),
@@ -521,7 +494,7 @@ pub fn xa_trxu_plan_xu(forms: Val, dtab: Val, privmap: Val, ctx: Val, ts: Val, f
 /// or for a refusal `tdn:<trait>|<method>` -> reason, read by `xa-trxu-inherit-x`.
 pub fn xa_trxu_seed_tdef(f: Val, ctx: Val) -> Val {
     let k = xa_tr_k2(nth(1, f), nth(2, f));
-    if (xa_trxu_head(f) == "__xa_tdef_meta") {
+    if (xa_mpat_hn(f) == "__xa_tdef_meta") {
         xa_avl_put(concat("td:", k), vec![xa_trxu_tdef_name(nth(1, f), nth(2, f)), nth(3, f)], ctx)
     } else {
         xa_avl_put(concat("tdn:", k), nth(3, f), ctx)
@@ -581,7 +554,7 @@ pub fn xa_trxu_norm_recs(recs: Val, acc: Val) -> Val {
         reverse(acc)
     } else {
         let r = head(recs);
-        let h = xa_trxu_head(r);
+        let h = xa_mpat_hn(r);
         xa_trxu_norm_recs(tail(recs), (if (h == "__xa_pimpl_meta") { xa_trxu_norm_defs(nth(6, r), nth(7, r), nth(8, r), acc) } else { (if (h == "__xa_tdef_meta") { cons(
             vec![sym("__xa_tgen_meta"), xa_tgx_def_name(nth(4, r)), true, nth(4, r), nth(5, r), nth(6, r)],
             acc
@@ -607,7 +580,7 @@ pub fn xa_trxu_seed_b(recs: Val, ctx: Val) -> Val {
         ctx
     } else {
         let r = head(recs);
-        let h = xa_trxu_head(r);
+        let h = xa_mpat_hn(r);
         xa_trxu_seed_b(tail(recs), (if (h == "__xa_pimpl_meta") { xa_trxu_owners(nth(6, r), nth(5, r), xa_trxu_seed_pimpl(r, ctx)) } else { (if (h == "__xa_pimpl_none") { xa_avl_put(concat("pn:", xa_tr_k2(nth(1, r), nth(2, r))), nth(3, r), ctx) } else { (if ((h == "__xa_tdef_meta") && ((nth(3, r)).len() > 0)) { xa_avl_put(concat("io:", xa_tgx_def_name(nth(4, r))), nth(3, r), ctx) } else { ctx }) }) }))
     }
 }
@@ -694,7 +667,7 @@ pub fn xa_trxu_seed_pp(tlow: Val, r: Val, ctx: Val) -> Val {
 pub fn xa_trxu_find_old_pimpl(tlow: Val, chead: Val, ifm: Val) -> Val {
     if (chead.is_none() || pairp(ifm).is_none()) {
         None
-    } else if ((xa_trxu_head(head(ifm)) == "__xa_impl_meta") &&
+    } else if ((xa_mpat_hn(head(ifm)) == "__xa_impl_meta") &&
         (xa_list_len(head(ifm)) == 5) &&
         (nth(1, head(ifm)) == tlow) &&
         (nth(2, head(ifm)) == chead)) {
@@ -720,7 +693,7 @@ pub fn xa_trxu_seed_pp_old(tlow: Val, r: Val, ctx: Val) -> Val {
         vs.is_none() ||
         xa_trxu_sym_list_p(tail(ty)).is_none() ||
         (xa_list_len(vs) == xa_list_len(ivars)).is_none() ||
-        (xa_trmp_all_in_p(xa_trxu_ivar_names(ivars, None), vs)).is_none() ||
+        (xa_trmp_all_in_p(xa_tr_binder_syms(ivars, None), vs)).is_none() ||
         (xa_trmp_patterns_comp(pats, None) == nth(2, r)).is_none()) {
         panic!("{}", concat("Impl error: malformed parameterized impl record of trait ", tlow));
     } else {
@@ -824,7 +797,7 @@ pub fn xa_trxu_ivars_p(es: Val, seen: Val) -> Val {
     } else if pairp(es).is_none() {
         None
     } else if (pairp(head(es)) &&
-        al_truthy(&(xa_proper_list_p(head(es)))) &&
+        al_truthy(&(xa_asm_proper_list_p(head(es)))) &&
         al_truthy(&(xa_trxu_strs_p(head(es)))) &&
         al_truthy(&(xa_trxu_meth_p(head(head(es))))) &&
         al_truthy(&(xa_trxu_tnames_p(tail(head(es))))) &&
@@ -852,7 +825,7 @@ pub fn xa_trxu_strs_p(xs: Val) -> Val {
 /// Validates the target slot: a non-empty proper list of type expressions.
 pub fn xa_trxu_targets_p(ts: Val) -> Val {
     if pairp(ts) {
-        (if al_truthy(&(xa_proper_list_p(ts))) { xa_trmp_tgx_tyx_p(vec![ts]) } else { None })
+        (if al_truthy(&(xa_asm_proper_list_p(ts))) { xa_trmp_tgx_tyx_p(vec![ts]) } else { None })
     } else {
         None
     }
@@ -862,13 +835,13 @@ pub fn xa_trxu_targets_p(ts: Val) -> Val {
 /// impl (`__xat_bimpl_<trait>_<comp>_<m>`) over valid generic parameters, with proper parameters and a body.
 pub fn xa_trxu_bdef_p(f: Val, pfx: Val) -> Val {
     if pairp(f) {
-        if al_truthy(&(xa_proper_list_p(f))) {
+        if al_truthy(&(xa_asm_proper_list_p(f))) {
             if (xa_list_len(f) >= 4) {
                 if symbolp(head(f)) {
                     if (!head(f).is_none()) {
                         if al_truthy(&(xa_str_in(string_downcase(head(f).to_string()), "def", "def-", "defun", "defun-local"))) {
                             if pairp(nth(1, f)) {
-                                if al_truthy(&(xa_proper_list_p(nth(1, f)))) {
+                                if al_truthy(&(xa_asm_proper_list_p(nth(1, f)))) {
                                     if symbolp(head(nth(1, f))) {
                                         if (!((head(nth(1, f))).is_none())) {
                                             if al_truthy(&({
@@ -885,7 +858,7 @@ pub fn xa_trxu_bdef_p(f: Val, pfx: Val) -> Val {
                                                 })) {
                                                 if pairp(tail(nth(1, f))) {
                                                     if al_truthy(&(xa_tgx_valid_tps_p(tail(nth(1, f))))) {
-                                                        if al_truthy(&(xa_proper_list_p(nth(2, f)))) {
+                                                        if al_truthy(&(xa_asm_proper_list_p(nth(2, f)))) {
                                                             xa_tgx_has_body_p(tail(tail(tail(f))))
                                                         } else {
                                                             None
@@ -953,7 +926,7 @@ pub fn xa_trxu_links_p(ls: Val, own: Val) -> Val {
     } else if pairp(ls).is_none() {
         None
     } else if (pairp(head(ls)) &&
-        al_truthy(&(xa_proper_list_p(head(ls)))) &&
+        al_truthy(&(xa_asm_proper_list_p(head(ls)))) &&
         (xa_list_len(head(ls)) == 6) &&
         al_truthy(&(xa_tgx_valid_name_p(nth(0, head(ls))))) &&
         al_truthy(&(xa_tgx_valid_links_p(vec![head(ls)], xa_tr_name_mod(nth(0, head(ls)))))) &&
@@ -970,17 +943,17 @@ pub fn xa_trxu_links_p(ls: Val, own: Val) -> Val {
 /// (whose head spelling it also checks: this reader folds symbol case), and its `xal-xu-unit` ties each record to
 /// the unit that publishes the trait or impl.
 pub fn xa_trxu_valid_meta_p(m: Val) -> Val {
-    let h = xa_trxu_head(m);
-    if al_truthy(&(xa_proper_list_p(m))) {
+    let h = xa_mpat_hn(m);
+    if al_truthy(&(xa_asm_proper_list_p(m))) {
         if al_truthy(&(xa_trxu_tname_p(nth(1, m)))) {
             (if (h == "__xa_pimpl_meta") { if (xa_list_len(m) == 9) {
                 if al_truthy(&(xa_trxu_comp_p(nth(2, m)))) {
                     if al_truthy(&(xa_trxu_targets_p(nth(3, m)))) {
-                        if al_truthy(&(xa_proper_list_p(nth(4, m)))) {
+                        if al_truthy(&(xa_asm_proper_list_p(nth(4, m)))) {
                             if al_truthy(&(xa_trxu_ivars_p(nth(4, m), None))) {
                                 if al_truthy(&(xa_trxu_owner_p(nth(5, m)))) {
                                     if al_truthy(&(xa_trxu_ivars_in_p(nth(4, m), nth(3, m)))) {
-                                        if (xa_trxu_targets_comp(nth(3, m), xa_trxu_ivar_names(nth(4, m), None), None) == nth(2, m)) {
+                                        if (xa_trxu_targets_comp(nth(3, m), xa_tr_binder_syms(nth(4, m), None), None) == nth(2, m)) {
                                             if pairp(nth(6, m)) {
                                                 if al_truthy(&(xa_trxu_bdefs_p(nth(6, m), xa_tr_bimpl_name(nth(1, m), nth(2, m), ""), None))) {
                                                     if al_truthy(&(xa_trxu_links_p(nth(7, m), nth(5, m)))) {
@@ -1121,7 +1094,7 @@ pub fn xa_trxu_inh_walk(fs: Val, forms: Val, ifm: Val, acc: Val) -> Val {
 pub fn xa_trxu_find_trait_meta(tlow: Val, ifm: Val) -> Val {
     if pairp(ifm).is_none() {
         None
-    } else if (al_truthy(&(xa_str_in(xa_trxu_head(head(ifm)), "__xa_trait_meta", "__xa_trait_meta2"))) &&
+    } else if (al_truthy(&(xa_str_in(xa_mpat_hn(head(ifm)), "__xa_trait_meta", "__xa_trait_meta2"))) &&
         (nth(1, head(ifm)) == tlow)) {
         head(ifm)
     } else {
@@ -1133,7 +1106,7 @@ pub fn xa_trxu_find_trait_meta(tlow: Val, ifm: Val) -> Val {
 pub fn xa_trxu_tdef_methods_of(tlow: Val, ifm: Val, acc: Val) -> Val {
     if pairp(ifm).is_none() {
         acc
-    } else if ((xa_trxu_head(head(ifm)) == "__xa_tdef_meta") && (nth(1, head(ifm)) == tlow)) {
+    } else if ((xa_mpat_hn(head(ifm)) == "__xa_tdef_meta") && (nth(1, head(ifm)) == tlow)) {
         xa_trxu_tdef_methods_of(tlow, tail(ifm), cons(nth(2, head(ifm)), acc))
     } else {
         xa_trxu_tdef_methods_of(tlow, tail(ifm), acc)
@@ -1153,9 +1126,9 @@ pub fn xa_trxu_xinh_stubs(f: Val, h: Val, tlow: Val, ifm: Val) -> Val {
     if dms.is_none() {
         None
     } else {
-        let mp = (xa_trxu_head(tm) == "__xa_trait_meta2");
+        let mp = (xa_mpat_hn(tm) == "__xa_trait_meta2");
         let tps = (if al_truthy(&(mp)) { nth(3, tm) } else { vec![nth(3, tm)] });
-        let env = xa_trmp_zip_avl(xa_tr_low_list(tps, None), tail(h), None);
+        let env = xa_tr_bind_ty_args(xa_tr_low_list(tps, None), tail(h), None);
         let body = tail(tail(f));
         let bm = xa_trmp_iface_binds(head(xa_trmp_split_assocs(body, None, None)), None);
         let comp = if al_truthy(&(mp)) {
@@ -1295,7 +1268,7 @@ pub fn xa_trxu_metas_inh(metas: Val, forms: Val, ifm: Val, acc: Val) -> Val {
 
 /// One record of `xa-trxu-metas-inh`.
 pub fn xa_trxu_meta_inh(m: Val, forms: Val, ifm: Val) -> Val {
-    let h = xa_trxu_head(m);
+    let h = xa_mpat_hn(m);
     let conc = (
         ((h == "__xa_impl_meta") && (xa_list_len(m) == 4)) ||
         ((h == "__xa_impl_meta2") && (nth(4, m)).is_none())
@@ -1444,7 +1417,7 @@ pub fn xa_trxu_reach(work: Val, rmap: Val, seen: Val) -> Val {
         seen
     } else {
         let h = xa_avl_get(head(work), rmap);
-        xa_trxu_reach(xa_trxu_push_new((if h.is_none() { None } else { tail(h) }), seen, tail(work)), rmap, xa_trxu_add_all((if h.is_none() { None } else { tail(h) }), seen))
+        xa_trxu_reach(xa_trxu_push_new((if h.is_none() { None } else { tail(h) }), seen, tail(work)), rmap, xa_str_list_to_avl((if h.is_none() { None } else { tail(h) }), seen))
     }
 }
 
@@ -1456,15 +1429,6 @@ pub fn xa_trxu_push_new(xs: Val, seen: Val, work: Val) -> Val {
         xa_trxu_push_new(tail(xs), seen, work)
     } else {
         xa_trxu_push_new(tail(xs), seen, cons(head(xs), work))
-    }
-}
-
-/// Adds every name of a list to a set.
-pub fn xa_trxu_add_all(xs: Val, set_2: Val) -> Val {
-    if xs.is_none() {
-        set_2
-    } else {
-        xa_trxu_add_all(tail(xs), xa_avl_put(head(xs), true, set_2))
     }
 }
 
@@ -1522,7 +1486,7 @@ pub fn xa_trxu_group_put(mem: Val, tbl: Val) -> Val {
 /// which is quadratic in the group size; trait instances form small groups.
 pub fn xa_trxu_order(mem: Val) -> Val {
     let km = xa_trxu_order_keys(mem, mem, None);
-    xa_trxu_order_vals(xa_avl_keys_stk(vec![km], None), km, None)
+    xa_trmp_env_vals(xa_avl_keys_stk(vec![km], None), km, None)
 }
 
 /// AVL map from each member's sort key to its entry.
@@ -1536,15 +1500,6 @@ pub fn xa_trxu_order_keys(ms: Val, all: Val, acc: Val) -> Val {
             e,
             acc
         ))
-    }
-}
-
-/// Entries of an AVL map in key order.
-pub fn xa_trxu_order_vals(ks: Val, mp: Val, acc: Val) -> Val {
-    if ks.is_none() {
-        reverse(acc)
-    } else {
-        xa_trxu_order_vals(tail(ks), mp, cons(tail(xa_avl_get(head(ks), mp)), acc))
     }
 }
 
@@ -1629,15 +1584,6 @@ pub fn xa_trxu_tnames_p(xs: Val) -> Val {
     }
 }
 
-/// Variable names of a validated impl variable slot.
-pub fn xa_trxu_ivar_names(es: Val, acc: Val) -> Val {
-    if pairp(es).is_none() {
-        reverse(acc)
-    } else {
-        xa_trxu_ivar_names(tail(es), cons(head(head(es)), acc))
-    }
-}
-
 /// Tests whether every impl variable of a slot occurs in the targets.
 pub fn xa_trxu_ivars_in_p(es: Val, ts: Val) -> Val {
     if pairp(es).is_none() {
@@ -1672,7 +1618,7 @@ pub fn xa_trxu_targets_comp(ts: Val, ivs: Val, acc: Val) -> Val {
 /// Tests whether a parameterized impl can be transported: its targets mangle to its own component under
 /// `xa-trxu-targets-comp` (an exotic target such as a record type is refused instead).
 pub fn xa_trxu_pimpl_shape_ok_p(comp: Val, targets: Val, ivars: Val) -> Val {
-    (xa_trxu_targets_comp(targets, xa_tr_low_list(xa_trmp_cars(ivars, None), None), None) == comp)
+    (xa_trxu_targets_comp(targets, xa_tr_low_list(xa_tr_binder_syms(ivars, None), None), None) == comp)
 }
 
 /// Drops the Wave-T18E records of traits a module keeps private, exactly as `xa-xif-pub-trait-metas` drops their
@@ -1778,7 +1724,7 @@ pub fn xa_trxu_seed_sig(nm: Val, stub0: Val, ifm: Val, ctx: Val) -> Val {
 /// `(params ret-or-nil tpset ret)` of a stub with a declared return, the `f:` record shape; nil otherwise.
 pub fn xa_trxu_stub_sig(stub: Val, hdr: Val) -> Val {
     let sig = (if pairp(tail(tail(stub))) { xa_split_defun_sig(tail(tail(tail(stub)))) } else { None });
-    let tpset = (if pairp(hdr) { xa_str_list_to_avl(xa_trxu_hdr_names(tail(hdr), None), None) } else { None });
+    let tpset = (if pairp(hdr) { xa_str_list_to_avl(xa_fev_sym_names(tail(hdr), None), None) } else { None });
     let ret = (if (al_truthy(&(sig)) && al_truthy(&(nth(0, sig)))) { nth(1, sig) } else { None });
     if ret.is_none() {
         None
@@ -1795,16 +1741,6 @@ pub fn xa_trxu_plain_hdr_p(xs: Val) -> Val {
         xa_trxu_plain_hdr_p(tail(xs))
     } else {
         None
-    }
-}
-
-/// Lowercase names of a plain header's type and effect parameters: a result mentioning either stays open, so it is
-/// instantiated from the call's argument types or left unknown, never recorded with a free `!e`.
-pub fn xa_trxu_hdr_names(xs: Val, acc: Val) -> Val {
-    if xs.is_none() {
-        reverse(acc)
-    } else {
-        xa_trxu_hdr_names(tail(xs), cons(string_downcase(head(xs).to_string()), acc))
     }
 }
 

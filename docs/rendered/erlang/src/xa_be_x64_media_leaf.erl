@@ -1,19 +1,11 @@
-% [Alien pure view (erlang) | 88 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 85 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xa_x64_r4_media_leaf_ir/1, xa_rt_crc32c_fast_onto/1, xa_x64_crc32_ieee_ir/0, xa_r5x_vp8l_dec_onto/1, xa_r5x_jpeg_prog_ac_onto/1, xa_r5x_vp8_res_onto/1, xa_r5x_vp8_idct_onto/1, xa_r5x_vp8_row_res_onto/1, xa_r5x_jpeg_prog_dc_onto/1, xa_r5x_vp8_row_recon_onto/1, xa_r5x_jpeg_prog_safe_onto/1, xa_r5x_vp8_p0_row_onto/1, xa_r5x_vp8_lpf_plane_onto/1]).
-
-%% Pack a list of byte integers into a raw byte string.
-% local
-xa_r4x_bytes(Bs, Acc) ->
-    case (Bs =:= nil orelse Bs =:= []) of
-        true -> bytes_concat(lists:reverse(Acc));
-        false -> xa_r4x_bytes(al_cdr(Bs), al_cons(bytes_byte(al_car(Bs)), Acc))
-    end.
 
 %% Emit raw x86-64 machine-code bytes onto an `xa-asm` accumulator.
 % local
 xa_r4x_raw(Acc, Bs) ->
-    xa_asm(Acc, ascii(xa_r4x_bytes(Bs, nil))).
+    xa_asm(Acc, ascii(xa_md_bytes_loop(Bs, nil))).
 
 %% Store a list of 32-bit words to `[rsp + off]` using scratch GPR `tmp`.
 % local
@@ -34,32 +26,11 @@ xa_r4x_st32s(Acc, Tmp, Off, Ws) ->
 xa_r4x_ld128(Acc, Xmm, Tmp, Off, Ws) ->
     xa_asm(xa_r4x_st32s(Acc, Tmp, Off, Ws), movdqu_xm(Xmm, 4, Off)).
 
-%% Compute optional REX prefix (0 if unneeded) for (reg, rm).
-% local
-xa_r4x_rex(Reg, Rm) ->
-    R = case (Reg >= 8) of
-        true -> 4;
-        false -> 0
-    end,
-    B = case (Rm >= 8) of
-        true -> 1;
-        false -> 0
-    end,
-    case ((R == 0) andalso (B == 0)) of
-        true -> 0;
-        false -> ((64 + R) + B)
-    end.
-
-%% Compute reg-reg ModRM byte.
-% local
-xa_r4x_mrm(Reg, Rm) ->
-    ((192 + (al_mod(Reg, 8) * 8)) + al_mod(Rm, 8)).
-
 %% Emit legacy `66 [REX] 0F opc dst, src`.
 % local
 xa_r4x_sse2(Acc, Opc, Dst, Src) ->
-    Rex = xa_r4x_rex(Dst, Src),
-    M = xa_r4x_mrm(Dst, Src),
+    Rex = xa_md_rex(Dst, Src),
+    M = xa_md_modrm(Dst, Src),
     xa_r4x_raw(
         Acc,
         case (Rex == 0) of
@@ -71,8 +42,8 @@ xa_r4x_sse2(Acc, Opc, Dst, Src) ->
 %% Emit legacy `66 [REX] 0F 38 opc dst, src` (e.g. pshufb = 0).
 % local
 xa_r4x_sse38(Acc, Opc, Dst, Src) ->
-    Rex = xa_r4x_rex(Dst, Src),
-    M = xa_r4x_mrm(Dst, Src),
+    Rex = xa_md_rex(Dst, Src),
+    M = xa_md_modrm(Dst, Src),
     xa_r4x_raw(
         Acc,
         case (Rex == 0) of
@@ -84,8 +55,8 @@ xa_r4x_sse38(Acc, Opc, Dst, Src) ->
 %% Emit legacy `66 [REX.B] 0F opc /ext dst, imm8`.
 % local
 xa_r4x_sse_imm(Acc, Opc, Ext, Dst, Imm) ->
-    Rex = xa_r4x_rex(0, Dst),
-    M = xa_r4x_mrm(Ext, Dst),
+    Rex = xa_md_rex(0, Dst),
+    M = xa_md_modrm(Ext, Dst),
     xa_r4x_raw(
         Acc,
         case (Rex == 0) of
@@ -107,7 +78,7 @@ xa_r4x_vex(Acc, Mmmmm, W, L, Vvvv, Opc, Reg, Rm, Imm) ->
     end,
     B1 = (((RInv + 64) + BInv) + Mmmmm),
     B2 = ((((W * 128) + ((15 - Vvvv) * 8)) + (L * 4)) + 1),
-    M = xa_r4x_mrm(Reg, Rm),
+    M = xa_md_modrm(Reg, Rm),
     xa_r4x_raw(
         Acc,
         case (Imm < 0) of
@@ -175,7 +146,7 @@ xa_r4x_vmovq_xr(Acc, Xmm, R64) ->
 %% Emit legacy `movq [base], xmm` (`66 [REX] 0F D6`, base != rsp/rbp/r12/r13).
 % local
 xa_r4x_movq_mx(Acc, Base, Xmm) ->
-    Rex = xa_r4x_rex(Xmm, Base),
+    Rex = xa_md_rex(Xmm, Base),
     M = ((al_mod(Xmm, 8) * 8) + al_mod(Base, 8)),
     xa_r4x_raw(
         Acc,
@@ -1429,8 +1400,8 @@ xa_x64_r4_media_leaf_ir(Fname) ->
 %% Emit legacy `pclmulqdq dst, src, imm8` (`66 [REX] 0F 3A 44 ModRM imm8`).
 % local
 xa_crcx_pclmul(Acc, Dst, Src, Imm) ->
-    Rex = xa_r4x_rex(Dst, Src),
-    M = xa_r4x_mrm(Dst, Src),
+    Rex = xa_md_rex(Dst, Src),
+    M = xa_md_modrm(Dst, Src),
     xa_r4x_raw(
         Acc,
         case (Rex == 0) of

@@ -475,7 +475,7 @@
 ;; Seed the shared return map and tail dependencies with the original (not lowered) runtime form order.
 (def- xa-be-a64-rt-sv-init (rforms fn-lbl-map sv-m deps)
   (if (null rforms)
-    (xa-be-a64-sv-fixpoint deps sv-m)
+    (xa-be-x64-sv-fixpoint deps sv-m)
     (let* ((hdr (xa-air-rt-parse-routine-hdr (car rforms)))
            (nm (xa-be-a64-fn-lbl (car hdr) fn-lbl-map))
            (r (xa-be-a64-rt-sv-body (nth 4 hdr) nil nil fn-lbl-map)))
@@ -492,7 +492,7 @@
            (blks (xa-air-fn-blocks fn))
            (nm (xa-be-a64-fn-lbl (xa-air-fn-name fn) fn-lbl-map))
            (r (xa-be-a64-sv-scan-blks blks 0 (xa-air-v-nblks blks) fn-lbl-map nil))
-           (ok (and (car r) (xa-be-a64-sv-deps-ok-p (cdr r) sv-m))))
+           (ok (and (car r) (xa-air-pwf-ro-cs-in-p (cdr r) sv-m))))
       (and (equal (not (null ok)) (has sv-m nm))
            (xa-be-a64-rt-sv-matches-p (cdr fns) fn-lbl-map sv-m)))))
 
@@ -590,12 +590,6 @@
         (xa-be-a64-ast-sv-push-case (cdr cls) env (cons (cons (car (reverse (cdr cl))) env) stk))
         (xa-be-a64-ast-sv-push-case (cdr cls) env stk)))))
 
-;; Push every expression in `es` onto the AST single-value scan stack (used for `or`, where any arm may return).
-(def xa-be-a64-ast-sv-push-all (es env stk)
-  (if (null es)
-    stk
-    (xa-be-a64-ast-sv-push-all (cdr es) env (cons (cons (car es) env) stk))))
-
 ;; Iteratively scan tail AST expressions of one function to verify single-value return; returns `(cons ok-p dep-lbls)`.
 (def xa-be-a64-ast-sv-expr-loop (stk fn-sigs fn-lbl-map deps)
   (if (null stk)
@@ -634,7 +628,7 @@
                 (if (null args) rem (cons (cons (car (reverse args)) env) rem))
                 fn-sigs fn-lbl-map deps))
              ((equal hn "or")
-              (xa-be-a64-ast-sv-expr-loop (xa-be-a64-ast-sv-push-all args env rem) fn-sigs fn-lbl-map deps))
+              (xa-be-a64-ast-sv-expr-loop (xa-air-opt-kd-add-ref-aliases args env rem) fn-sigs fn-lbl-map deps))
              ((equal hn "if")
               (if (null (cdr args))
                 (xa-be-a64-ast-sv-expr-loop rem fn-sigs fn-lbl-map deps)
@@ -712,7 +706,7 @@
   (let ((ir (xa-be-a64-ast-sv-init defs fn-sigs fn-lbl-map (map) nil)))
     (if (null (cdr ir))
       (car ir)
-      (xa-be-a64-sv-fixpoint (cdr ir) (car ir)))))
+      (xa-be-x64-sv-fixpoint (cdr ir) (car ir)))))
 
 ;; Partition top-level AST definitions into parallel tasks with disjoint label-id and data-id ranges
 ;; for the fused AST -> AIR-H -> AIR-L -> AArch64 packed pipeline (`prof` and `sv-m` ride along).
@@ -867,7 +861,7 @@
   (let ((vres (if verify-p (xa-air-verify-mod-opts air-l-mod allow-priv-p) (list t nil))))
     (if (null (nth 0 vres))
       (xa-air-err (cat "AIR module verification failed: " (xa-be-a64-join-errs (nth 1 vres))))
-      (let ((dm (xa-be-a64-build-data-map-loop (xa-air-mod-data air-l-mod) (map))))
+      (let ((dm (xa-be-x64-build-data-map-loop (xa-air-mod-data air-l-mod) (map))))
         (xa-be-a64-compile-mod-par (xa-air-mod-funcs air-l-mod) fn-lbl-map dm cmod fast-ra-p check-p)))))
 
 ;; Verify and sequentially compile an AIR-L module to AArch64 IR lists with explicit privilege/check flags.
@@ -875,7 +869,7 @@
   (let ((vres (if verify-p (xa-air-verify-mod-opts air-l-mod allow-priv-p) (list t nil))))
     (if (null (nth 0 vres))
       (xa-air-err (cat "AIR module verification failed: " (xa-be-a64-join-errs (nth 1 vres))))
-      (let ((dm (xa-be-a64-build-data-map-loop (xa-air-mod-data air-l-mod) (map))))
+      (let ((dm (xa-be-x64-build-data-map-loop (xa-air-mod-data air-l-mod) (map))))
         (xa-be-a64-compile-mod-loop-opts (xa-air-mod-funcs air-l-mod) fn-lbl-map dm cmod fast-ra-p check-p nil)))))
 
 ;; Verify and compile an AIR-L module with checks enabled and configurable privileged-op permission.

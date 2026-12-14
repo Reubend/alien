@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 85 fns, 0 structs | 10 effectful]
+// [Alien pure view (rust) | 83 fns, 0 structs | 10 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -92,15 +92,6 @@ pub fn xa_acr_ok_p(r: Val) -> Val {
     (pairp(r) && (!head(r).is_none()))
 }
 
-/// Extract parameter type strings from parsed Alien-S v2 parameter descriptors ((nm ty nil) ...).
-pub fn xa_acr_param_types(params: Val, acc: Val) -> Val {
-    if params.is_none() {
-        reverse(acc)
-    } else {
-        xa_acr_param_types(tail(params), cons(nth(1, head(params)), acc))
-    }
-}
-
 /// True iff every element of a type-name list equals "val".
 pub fn xa_acr_all_val_types_p(tys: Val) -> Val {
     if tys.is_none() {
@@ -142,19 +133,13 @@ pub fn xa_acr_merge_map(src: Val, dst: Val) -> Val {
     xa_acr_merge_map_keys(map_keys(src), src, dst)
 }
 
-/// Collect label names from stock AIR (data ...) records into a membership map.
-pub fn xa_acr_collect_air_data_names(items: Val, acc: Val) -> Val {
-    if items.is_none() {
-        acc
-    } else {
-        xa_acr_collect_air_data_names(tail(items), xa_sb_put(nth(0, head(items)), true, acc))
-    }
-}
-
 /// Build the complete set of stock .data and AIR (data ...) labels to prevent collisions.
 // local
 fn xa_acr_stock_data_names_from(items: Val) -> Val {
-    xa_acr_collect_air_data_names(items, xa_air_m4b_collect_data_lbls(xa_air_m4b_rt_data_opts(None, None), HashMap::new()))
+    xa_o2_total_candset_loop(
+        items,
+        xa_air_m4b_collect_data_lbls(xa_air_m4b_rt_data_opts(None, None), HashMap::new())
+    )
 }
 
 /// Index trusted stock symbols once and pass the same snapshot to validation and runtime lowering.
@@ -274,7 +259,7 @@ pub fn xa_acr_val_rt_forms(forms: Val, exp_sigs: Val, stock_rt: Val, stock_data:
                 let params = nth(1, hdr);
                 let rets = nth(2, hdr);
                 let attrs = nth(3, hdr);
-                let ptypes = xa_acr_param_types(params, None);
+                let ptypes = xa_o2_collect_rhss(params, None);
                 let arity = xa_list_len(ptypes);
                 let aliases = xa_acr_collect_entry_aliases(attrs, None);
                 let ehit = xa_sb_get(nm, exp_sigs);
@@ -589,8 +574,7 @@ pub fn xa_acr_index_asm_roots(roots: Val, acc: Val) -> Val {
 }
 
 /// Check explicit native ABI argument types, including the exact count.
-// local
-fn xa_acr_asm_args_match(args: Val, types: Val, table: Val) -> Val {
+pub fn xa_acr_asm_args_match(args: Val, types: Val, table: Val) -> Val {
     if args.is_none() {
         types.is_none()
     } else if types.is_none() {
@@ -603,8 +587,7 @@ fn xa_acr_asm_args_match(args: Val, types: Val, table: Val) -> Val {
 }
 
 /// AIR's built-in verifier does not enforce handwritten call.rt signatures.
-// local
-fn xa_acr_asm_signature_ok(args: Val, rets: Val, table: Val, roots_m: Val) -> Val {
+pub fn xa_acr_asm_signature_ok(args: Val, rets: Val, table: Val, roots_m: Val) -> Val {
     let root = xa_sb_get_val(xa_air_v_callee_name(args), roots_m);
     if root.is_none() {
         true
@@ -626,7 +609,7 @@ fn xa_acr_check_asm_insts(is: Val, i: Val, n: Val, table: Val, roots_m: Val, pfx
         let ins = xa_air_v_inst_at(is, i);
         let op = xa_air_inst_op(ins);
         if (al_truthy(&(xa_air_v_any_call_op_p(op))) &&
-            (!(al_truthy(&(xa_acr_asm_signature_ok(xa_air_inst_args(ins), xa_acr_param_types(xa_air_inst_dsts(ins), None), table, roots_m)))))) {
+            (!(al_truthy(&(xa_acr_asm_signature_ok(xa_air_inst_args(ins), xa_o2_collect_rhss(xa_air_inst_dsts(ins), None), table, roots_m)))))) {
             panic!("{}", concat(pfx, concat(": ASM call signature mismatch: ", xa_air_v_callee_name(xa_air_inst_args(ins)))));
         } else {
             xa_acr_check_asm_insts(is, al_wrap((i + 1)), n, table, roots_m, pfx)

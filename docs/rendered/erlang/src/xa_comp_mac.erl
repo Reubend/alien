@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 195 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 192 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([make_xa_cmod/27, xa_cmod_with_v/2, xa_cmod_xcmcode/1, xa_cmod_xcmcold/1, xa_cmod_xcmid/1, xa_cmod_xcmfuns/1, xa_cmod_xcmfunord/1, xa_cmod_xcmglobs/1, xa_cmod_xcmglobord/1, xa_cmod_xcmtops/1, xa_cmod_xcmlams/1, xa_cmod_xcmsyms/1, xa_cmod_xcmsymord/1, xa_cmod_xcmstrs/1, xa_cmod_xcmstrord/1, xa_cmod_xcmbigs/1, xa_cmod_xcmbigord/1, xa_cmod_xcmquos/1, xa_cmod_xcmdata/1, xa_cmod_xcminline/1, xa_cmod_xcmlocals/1, xa_cmod_xcmexports/1, xa_cmod_xcmfixparams/1, xa_cmod_xcmprof/1, xa_cmod_xcmobjpfx/1, xa_cmod_xcmpure/1, xa_cmod_xcmo2/1, xa_cmod_o2_p/1, xa_cmod_opt_size_p/1, xa_cmod_lintbl/1, xa_cmod_typtbl/1, xa_cmod_cflags/1, xa_cmod_contracts_p/1, xa_cmod_caps/1, xa_cmod_sandbox_p/1, xa_cmod_trace_fn/1, xa_trace_std_helper_p/1, xa_trace_matches_p/2, xa_nth_safe/2, xa_check_strict_notc_conflict/1, xa_cmod_retguard/1, xa_cmod_extra/1, xa_cmod_set_o2/2, xa_cmod_set_lintbl/2, xa_cmod_set_typtbl/2, xa_cmod_set_cflags/2, xa_cmod_set_extra/2, xa_cmod_utbl/1, xa_cmod_set_utbl/2, xa_cmod_fncaps/1, xa_cmod_set_fncaps/2, xa_cmod_ffi/1, xa_cmod_set_ffi/2, make_xa_fnctx/14, xa_fnctx_xfcfn/1, xa_fnctx_xfcbodylbl/1, xa_fnctx_xfcenv/1, xa_fnctx_xfcparlocs/1, xa_fnctx_xfcslot/1, xa_fnctx_xfcmaxslot/1, xa_fnctx_xfcboxed/1, xa_fnctx_xfccapt/1, xa_fnctx_xfcparams/1, xa_fnctx_xfcmut/1, xa_fnctx_xfcleaf/1, xa_fnctx_xfcfreeregs/1, xa_fnctx_xfcinlinedepth/1, xa_fnctx_xfcfix/1, xa_upd_assoc_get/2, xa_upd_parse_kvs/3, xa_upd_build_args/4, xa_cmod_fields_alist/0, xa_fnctx_fields_alist/0, xa_cmod_new/0, xa_cmod_next_id/1, xa_cmod_label/2, xa_cmod_emit/2, xa_cmod_emit_data/2, xa_cmod_intern_sym/2, xa_cmod_intern_str/2, xa_cmod_intern_big/2, xa_cmod_add_quote/2, xa_fixnum_fits/1, xa_builtin_info_a/1, xa_builtin_info_b/1, xa_builtin_info_c/1, xa_builtin_info_e/1, xa_builtin_info_fx/1, xa_builtin_info_f64/1, xa_builtin_info_f32/1, xa_builtin_info_ffi/1, xa_builtin_info_f/1, xa_builtin_info_fd/1, xa_builtin_info_m/1, xa_builtin_info_n/1, xa_builtin_info_p/1, xa_builtin_info_r/1, xa_builtin_info_st/1, xa_builtin_info_sy/1, xa_builtin_info_sl/1, xa_builtin_info_s/1, xa_builtin_info_v/1, xa_builtin_info_i32/1, xa_builtin_info_i/1, xa_builtin_info_u8/1, xa_builtin_info_u/1, xa_builtin_info_under/1, xa_builtin_info/1, xa_builtin_arity_range/2, xa_arity_error/3, xa_arity_check/3, xa_type_fbip_base_p/1, xa_type_is_unique_p/1, xa_type_unique_base/1, xa_builtin_type_ctor_p/1, xa_numeric_type_name_p/1, xa_builtin_type_name_p/1, xa_num_prim_name_p/1, xa_prim_type_name_p/1, xa_tdecl_any_p/2, xa_prim_type_name_in_p/3, xa_split_mod_prefix_loop/3, xa_split_mod_prefix/1, xa_str_list_to_avl/2, xa_proper_list_p/1, xa_parse_tparams_ord_loop/5, xa_hdr_effparams_only/2, xa_decl_name_bad_p/1, xa_parse_type_hdr/2, xa_tr_cnames_ok_p/1, xa_tr_hdr_param_sym/2, xa_hdr_kw_class/1, xa_parse_fn_tparams_loop/6, xa_parse_fn_hdr/2, xa_fn_eff_list_syntax_p/1, xa_eff_token_name/1, xa_fn_eff_syntax_p/1, xa_parse_fn_type_eff_list/6, xa_parse_fn_type_eff/3, xa_mac_assoc_arity/3, xa_lookup_tdecl_info/3, xa_or_nonnil_args/2, xa_or_nil_members_as_type/2, xa_all_tparams_has_p/3, xa_tparam_shadowed_p/3, xa_all_tparams_type_p/3, xa_push_targs_tag/3, xa_ret_mentions_result_loop/1, xa_ret_mentions_result_p/1, xa_eff_list_targ_p/1, xa_is_type_expr_loop/6, xa_norm_type_validate_loop/5, xa_norm_type_validate_core/7, xa_norm_type_validate_app/9, xa_norm_type_validate_rec/9, xa_norm_type_val_in/5, xa_norm_opt_type_in/5, xa_norm_or_desc_p/1, xa_norm_or_trivial_p/1, xa_norm_desc_member_p/2, xa_norm_or_add/2, xa_norm_or_add_list/2, xa_norm_or_fin/2, xa_norm_or_members/6, xa_norm_or_type_in/5, xa_norm_own_tparam_p/2, xa_norm_type_in/5, xa_norm_sym_type/1, xa_typ_name/1, xa_typ_desc_name/1, xa_typ_name_join/2, xa_typ_is_struct_p/1, xa_typ_is_opt_p/1, xa_typ_opt_inner/1, xa_typ_is_tup_p/1, xa_typ_num_widen_ok_p/2, xa_typ_compat_core_p/2, xa_typ_compat_p/2, xa_typ_struct_rec/2, xa_typ_data_rec/2, xa_typ_struct_nf/2, xa_typ_all_f64_fields_loop/2, xa_typ_all_f64_fields_p/1, xa_typ_stypes_generic_p/2, xa_typ_struct_generic_p/2, xa_typ_struct_all_f64_p/2, xa_typ_all_i64_fields_loop/2, xa_typ_all_i64_fields_p/1, xa_typ_struct_all_i64_p/2, xa_typ_builtin_ret_fix/2, xa_typ_builtin_ret_bool/2, xa_typ_builtin_ret_str/2, xa_typ_builtin_ret/2]).
+-export([make_xa_cmod/27, xa_cmod_with_v/2, xa_cmod_xcmcode/1, xa_cmod_xcmcold/1, xa_cmod_xcmid/1, xa_cmod_xcmfuns/1, xa_cmod_xcmfunord/1, xa_cmod_xcmglobs/1, xa_cmod_xcmglobord/1, xa_cmod_xcmtops/1, xa_cmod_xcmlams/1, xa_cmod_xcmsyms/1, xa_cmod_xcmsymord/1, xa_cmod_xcmstrs/1, xa_cmod_xcmstrord/1, xa_cmod_xcmbigs/1, xa_cmod_xcmbigord/1, xa_cmod_xcmquos/1, xa_cmod_xcmdata/1, xa_cmod_xcminline/1, xa_cmod_xcmlocals/1, xa_cmod_xcmexports/1, xa_cmod_xcmfixparams/1, xa_cmod_xcmprof/1, xa_cmod_xcmobjpfx/1, xa_cmod_xcmpure/1, xa_cmod_xcmo2/1, xa_cmod_o2_p/1, xa_cmod_opt_size_p/1, xa_cmod_lintbl/1, xa_cmod_typtbl/1, xa_cmod_cflags/1, xa_cmod_contracts_p/1, xa_cmod_caps/1, xa_cmod_sandbox_p/1, xa_cmod_trace_fn/1, xa_trace_std_helper_p/1, xa_trace_matches_p/2, xa_nth_safe/2, xa_check_strict_notc_conflict/1, xa_cmod_retguard/1, xa_cmod_extra/1, xa_cmod_set_o2/2, xa_cmod_set_lintbl/2, xa_cmod_set_typtbl/2, xa_cmod_set_cflags/2, xa_cmod_set_extra/2, xa_cmod_utbl/1, xa_cmod_set_utbl/2, xa_cmod_fncaps/1, xa_cmod_set_fncaps/2, xa_cmod_ffi/1, xa_cmod_set_ffi/2, make_xa_fnctx/14, xa_fnctx_xfcfn/1, xa_fnctx_xfcbodylbl/1, xa_fnctx_xfcenv/1, xa_fnctx_xfcparlocs/1, xa_fnctx_xfcslot/1, xa_fnctx_xfcmaxslot/1, xa_fnctx_xfcboxed/1, xa_fnctx_xfccapt/1, xa_fnctx_xfcparams/1, xa_fnctx_xfcmut/1, xa_fnctx_xfcleaf/1, xa_fnctx_xfcfreeregs/1, xa_fnctx_xfcinlinedepth/1, xa_fnctx_xfcfix/1, xa_upd_assoc_get/2, xa_upd_parse_kvs/3, xa_upd_build_args/4, xa_cmod_fields_alist/0, xa_fnctx_fields_alist/0, xa_cmod_new/0, xa_cmod_next_id/1, xa_cmod_label/2, xa_cmod_emit/2, xa_cmod_emit_data/2, xa_cmod_intern_sym/2, xa_cmod_intern_str/2, xa_cmod_intern_big/2, xa_cmod_add_quote/2, xa_fixnum_fits/1, xa_builtin_info_a/1, xa_builtin_info_b/1, xa_builtin_info_c/1, xa_builtin_info_e/1, xa_builtin_info_fx/1, xa_builtin_info_f64/1, xa_builtin_info_f32/1, xa_builtin_info_ffi/1, xa_builtin_info_f/1, xa_builtin_info_fd/1, xa_builtin_info_m/1, xa_builtin_info_n/1, xa_builtin_info_p/1, xa_builtin_info_r/1, xa_builtin_info_st/1, xa_builtin_info_sy/1, xa_builtin_info_sl/1, xa_builtin_info_s/1, xa_builtin_info_v/1, xa_builtin_info_i32/1, xa_builtin_info_i/1, xa_builtin_info_u8/1, xa_builtin_info_u/1, xa_builtin_info_under/1, xa_builtin_info/1, xa_builtin_arity_range/2, xa_arity_error/3, xa_arity_check/3, xa_type_fbip_base_p/1, xa_type_is_unique_p/1, xa_type_unique_base/1, xa_builtin_type_ctor_p/1, xa_numeric_type_name_p/1, xa_builtin_type_name_p/1, xa_num_prim_name_p/1, xa_prim_type_name_p/1, xa_tdecl_any_p/2, xa_prim_type_name_in_p/3, xa_split_mod_prefix_loop/3, xa_split_mod_prefix/1, xa_str_list_to_avl/2, xa_parse_tparams_ord_loop/5, xa_hdr_effparams_only/2, xa_decl_name_bad_p/1, xa_parse_type_hdr/2, xa_tr_cnames_ok_p/1, xa_tr_hdr_param_sym/2, xa_hdr_kw_class/1, xa_parse_fn_tparams_loop/6, xa_parse_fn_hdr/2, xa_fn_eff_list_syntax_p/1, xa_eff_token_name/1, xa_fn_eff_syntax_p/1, xa_parse_fn_type_eff_list/6, xa_parse_fn_type_eff/3, xa_mac_assoc_arity/3, xa_lookup_tdecl_info/3, xa_or_nonnil_args/2, xa_or_nil_members_as_type/2, xa_all_tparams_has_p/3, xa_tparam_shadowed_p/3, xa_all_tparams_type_p/3, xa_ret_mentions_result_loop/1, xa_ret_mentions_result_p/1, xa_eff_list_targ_p/1, xa_is_type_expr_loop/6, xa_norm_type_validate_loop/5, xa_norm_type_validate_core/7, xa_norm_type_validate_app/9, xa_norm_type_validate_rec/9, xa_norm_type_val_in/5, xa_norm_opt_type_in/5, xa_norm_or_desc_p/1, xa_norm_or_trivial_p/1, xa_norm_or_add/2, xa_norm_or_add_list/2, xa_norm_or_fin/2, xa_norm_or_members/6, xa_norm_or_type_in/5, xa_norm_own_tparam_p/2, xa_norm_type_in/5, xa_norm_sym_type/1, xa_typ_name/1, xa_typ_desc_name/1, xa_typ_name_join/2, xa_typ_is_struct_p/1, xa_typ_is_opt_p/1, xa_typ_opt_inner/1, xa_typ_is_tup_p/1, xa_typ_num_widen_ok_p/2, xa_typ_compat_core_p/2, xa_typ_compat_p/2, xa_typ_struct_rec/2, xa_typ_data_rec/2, xa_typ_struct_nf/2, xa_typ_all_f64_fields_loop/2, xa_typ_all_f64_fields_p/1, xa_typ_stypes_generic_p/2, xa_typ_struct_generic_p/2, xa_typ_struct_all_f64_p/2, xa_typ_all_i64_fields_loop/2, xa_typ_all_i64_fields_p/1, xa_typ_struct_all_i64_p/2, xa_typ_builtin_ret_fix/2, xa_typ_builtin_ret_bool/2, xa_typ_builtin_ret_str/2, xa_typ_builtin_ret/2]).
 -export_type([xa_comp_ana_str_list/0, xa_comp_ana_str_pair/0, xa_comp_ana_pair_list/2]).
 
 %% List of strings used in compiler-analysis symbol and binding passes.
@@ -2474,7 +2474,7 @@ xa_type_unique_base(Typ) ->
                 false -> error("Uniqueness annotation ! only supported on vec/map/i64-vec/f64-vec/f32-vec/i32-vec/u8-vec")
             end;
             false -> case ((is_list(Typ) andalso Typ =/= []) andalso is_atom(al_car(Typ))) of
-                true -> case al_null(xa_proper_list_p(Typ)) of
+                true -> case al_null(xa_asm_proper_list_p(Typ)) of
                     true -> error(("Type error: invalid unique parameterized type " ++ al_str(Typ)));
                     false ->
                         S_1 = al_str(al_car(Typ)),
@@ -2616,16 +2616,6 @@ xa_str_list_to_avl(Xs, Acc) ->
         false -> xa_str_list_to_avl(al_cdr(Xs), xa_avl_put(al_car(Xs), true, Acc))
     end.
 
-%% Tail-recursively checks that a list is nil-terminated (rejecting improper dotted lists).
-xa_proper_list_p(Xs) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> true;
-        false -> case (is_list(Xs) andalso Xs =/= []) of
-            true -> xa_proper_list_p(al_cdr(Xs));
-            false -> nil
-        end
-    end.
-
 %% Validates the parameters of a `struct`/`data`/`type` header in declaration order, accepting generic type
 %% parameters and `!e` effect parameters (kept with their `!` prefix) while rejecting `/`-qualified names,
 %% builtin type names, concrete capabilities such as `!io` as binders, and duplicates in either namespace.
@@ -2727,7 +2717,7 @@ end)));
         false -> case is_atom(Hdr) of
             true -> [string:lowercase(al_str(Hdr)), 0, nil, nil];
             false -> case ((is_list(Hdr) andalso Hdr =/= []) andalso
-                al_truthy(xa_proper_list_p(Hdr)) andalso
+                al_truthy(xa_asm_proper_list_p(Hdr)) andalso
                 is_atom(al_car(Hdr))) of
                 true -> Nstr = string:lowercase(al_str(al_car(Hdr))),
                 case al_null(al_pairp(al_cdr(Hdr))) of
@@ -2761,7 +2751,7 @@ xa_tr_cnames_ok_p(Xs) ->
 xa_tr_hdr_param_sym(P, Nstr) ->
     case al_null((is_list(P) andalso P =/= [])) of
         true -> P;
-        false -> case (al_truthy(xa_proper_list_p(P)) andalso
+        false -> case (al_truthy(xa_asm_proper_list_p(P)) andalso
             is_atom(al_car(P)) andalso
             al_null(al_null(al_car(P))) andalso
             al_null(xa_sym_bang_p(al_car(P))) andalso
@@ -2853,7 +2843,7 @@ xa_parse_fn_hdr(Hdr, Errpfx) ->
     case is_atom(Hdr) of
         true -> [string:lowercase(al_str(Hdr)), 0, nil, nil];
         false -> case ((is_list(Hdr) andalso Hdr =/= []) andalso
-            al_truthy(xa_proper_list_p(Hdr)) andalso
+            al_truthy(xa_asm_proper_list_p(Hdr)) andalso
             is_atom(al_car(Hdr))) of
             true -> Nstr = string:lowercase(al_str(al_car(Hdr))),
             case al_null(al_pairp(al_cdr(Hdr))) of
@@ -2951,7 +2941,7 @@ xa_fn_eff_syntax_p(Eff) ->
                     end;
                 false -> nil
             end;
-            false -> case ((is_list(Eff) andalso Eff =/= []) andalso al_truthy(xa_proper_list_p(Eff))) of
+            false -> case ((is_list(Eff) andalso Eff =/= []) andalso al_truthy(xa_asm_proper_list_p(Eff))) of
                 true -> xa_fn_eff_list_syntax_p(Eff);
                 false -> nil
             end
@@ -3032,7 +3022,7 @@ xa_parse_fn_type_eff(Eff, Effset, CheckScope) ->
                         end
                     end
             end;
-            false -> case ((is_list(Eff) andalso Eff =/= []) andalso al_truthy(xa_proper_list_p(Eff))) of
+            false -> case ((is_list(Eff) andalso Eff =/= []) andalso al_truthy(xa_asm_proper_list_p(Eff))) of
                 true -> xa_parse_fn_type_eff_list(Eff, Effset, CheckScope, 0, nil, nil);
                 false -> error(("Type error: invalid fn effect specifier " ++ al_str(Eff)))
             end
@@ -3137,13 +3127,6 @@ xa_all_tparams_type_p(Low, Stbl, Isstypes) ->
         false -> nil
     end.
 
-%% Pushes type arguments onto an explicit validation worklist tagged with `intarg` context.
-xa_push_targs_tag(Xs, Tag, Stk) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> Stk;
-        false -> xa_push_targs_tag(al_cdr(Xs), Tag, al_cons(al_cons(al_car(Xs), Tag), Stk))
-    end.
-
 %% Explicit-stack walk checking whether an expression contains an unquoted reference to `result`.
 xa_ret_mentions_result_loop(Stk) ->
     case (Stk =:= nil orelse Stk =:= []) of
@@ -3178,7 +3161,7 @@ xa_ret_mentions_result_p(Expr) ->
 xa_eff_list_targ_p(Expr) ->
     case (is_list(Expr) andalso Expr =/= []) of
         true ->
-            case al_truthy(xa_proper_list_p(Expr)) of
+            case al_truthy(xa_asm_proper_list_p(Expr)) of
                 true ->
                     case is_atom(al_car(Expr)) of true -> xa_fn_eff_list_syntax_p(Expr); false -> nil end;
                 false -> nil
@@ -3246,7 +3229,7 @@ xa_is_type_expr_loop(Stk, Stbl, Isstypes, Tpset, AllowAlltp, Strict) ->
                             end
                         end;
                         false -> case ((is_list(Expr) andalso Expr =/= []) andalso
-                            al_truthy(xa_proper_list_p(Expr)) andalso
+                            al_truthy(xa_asm_proper_list_p(Expr)) andalso
                             is_atom(al_car(Expr))) of
                             true -> S_1 = string:lowercase(al_str(al_car(Expr))),
                             Args = al_cdr(Expr),
@@ -3257,7 +3240,7 @@ xa_is_type_expr_loop(Stk, Stbl, Isstypes, Tpset, AllowAlltp, Strict) ->
                                     true -> nil;
                                     false ->
                                         xa_is_type_expr_loop(
-                                            xa_push_targs_tag(lists:reverse(xa_rec_raw_field_types(Expr)), true, Rem),
+                                            xa_air_opt_kd_add_ref_aliases(lists:reverse(xa_rec_raw_field_types(Expr)), true, Rem),
                                             Stbl,
                                             Isstypes,
                                             Tpset,
@@ -3276,7 +3259,7 @@ xa_is_type_expr_loop(Stk, Stbl, Isstypes, Tpset, AllowAlltp, Strict) ->
                                             true -> case (al_nth(1, Td_1) =:= Argc) of
                                                 true ->
                                                     xa_is_type_expr_loop(
-                                                        xa_push_targs_tag(lists:reverse(Args), true, Rem),
+                                                        xa_air_opt_kd_add_ref_aliases(lists:reverse(Args), true, Rem),
                                                         Stbl,
                                                         Isstypes,
                                                         Tpset,
@@ -3308,7 +3291,7 @@ xa_is_type_expr_loop(Stk, Stbl, Isstypes, Tpset, AllowAlltp, Strict) ->
                                                     true -> case ((Intarg =:= nil orelse Intarg =:= []) andalso (Argc =:= 1)) of
                                                         true ->
                                                             xa_is_type_expr_loop(
-                                                                xa_push_targs_tag(lists:reverse(Args), true, Rem),
+                                                                xa_air_opt_kd_add_ref_aliases(lists:reverse(Args), true, Rem),
                                                                 Stbl,
                                                                 Isstypes,
                                                                 Tpset,
@@ -3321,7 +3304,7 @@ xa_is_type_expr_loop(Stk, Stbl, Isstypes, Tpset, AllowAlltp, Strict) ->
                                                         true -> case ((Intarg =:= nil orelse Intarg =:= []) andalso (Argc =:= 2)) of
                                                             true ->
                                                                 xa_is_type_expr_loop(
-                                                                    xa_push_targs_tag(lists:reverse(Args), true, Rem),
+                                                                    xa_air_opt_kd_add_ref_aliases(lists:reverse(Args), true, Rem),
                                                                     Stbl,
                                                                     Isstypes,
                                                                     Tpset,
@@ -3345,7 +3328,7 @@ xa_is_type_expr_loop(Stk, Stbl, Isstypes, Tpset, AllowAlltp, Strict) ->
                                                                     true -> case (Argc =:= 1) of
                                                                         true ->
                                                                             xa_is_type_expr_loop(
-                                                                                xa_push_targs_tag(lists:reverse(Args), true, Rem),
+                                                                                xa_air_opt_kd_add_ref_aliases(lists:reverse(Args), true, Rem),
                                                                                 Stbl,
                                                                                 Isstypes,
                                                                                 Tpset,
@@ -3359,7 +3342,7 @@ xa_is_type_expr_loop(Stk, Stbl, Isstypes, Tpset, AllowAlltp, Strict) ->
                                                                         case ((Argc >= 2) andalso (is_list(Nn) andalso Nn =/= [])) of
                                                                             true ->
                                                                                 xa_is_type_expr_loop(
-                                                                                    xa_push_targs_tag(lists:reverse(Nn), true, Rem),
+                                                                                    xa_air_opt_kd_add_ref_aliases(lists:reverse(Nn), true, Rem),
                                                                                     Stbl,
                                                                                     Isstypes,
                                                                                     Tpset,
@@ -3372,7 +3355,7 @@ xa_is_type_expr_loop(Stk, Stbl, Isstypes, Tpset, AllowAlltp, Strict) ->
                                                                             true -> case (Argc =:= 2) of
                                                                                 true ->
                                                                                     xa_is_type_expr_loop(
-                                                                                        xa_push_targs_tag(lists:reverse(Args), true, Rem),
+                                                                                        xa_air_opt_kd_add_ref_aliases(lists:reverse(Args), true, Rem),
                                                                                         Stbl,
                                                                                         Isstypes,
                                                                                         Tpset,
@@ -3385,7 +3368,7 @@ xa_is_type_expr_loop(Stk, Stbl, Isstypes, Tpset, AllowAlltp, Strict) ->
                                                                                 true -> case (Argc >= 1) of
                                                                                     true ->
                                                                                         xa_is_type_expr_loop(
-                                                                                            xa_push_targs_tag(lists:reverse(Args), true, Rem),
+                                                                                            xa_air_opt_kd_add_ref_aliases(lists:reverse(Args), true, Rem),
                                                                                             Stbl,
                                                                                             Isstypes,
                                                                                             Tpset,
@@ -3395,9 +3378,13 @@ xa_is_type_expr_loop(Stk, Stbl, Isstypes, Tpset, AllowAlltp, Strict) ->
                                                                                     false -> nil
                                                                                 end;
                                                                                 false -> case (((Argc =:= 2) orelse ((Argc =:= 3) andalso al_truthy(xa_fn_eff_syntax_p(al_nth(2, Args))))) andalso
-                                                                                    al_truthy(xa_proper_list_p(al_car(Args)))) of
+                                                                                    al_truthy(xa_asm_proper_list_p(al_car(Args)))) of
                                                                                     true -> xa_is_type_expr_loop(
-                                                                                        xa_push_targs_tag(lists:reverse(al_car(Args)), true, al_cons(al_cons(al_nth(1, Args), true), Rem)),
+                                                                                        xa_air_opt_kd_add_ref_aliases(
+                                                                                            lists:reverse(al_car(Args)),
+                                                                                            true,
+                                                                                            al_cons(al_cons(al_nth(1, Args), true), Rem)
+                                                                                        ),
                                                                                         Stbl,
                                                                                         Isstypes,
                                                                                         Tpset,
@@ -3416,7 +3403,7 @@ xa_is_type_expr_loop(Stk, Stbl, Isstypes, Tpset, AllowAlltp, Strict) ->
                                                                 case al_truthy(Aar) of true -> (Aar =:= Argc); false -> nil end
                                                             end) of
                                                                 true -> xa_is_type_expr_loop(
-                                                                    xa_push_targs_tag(lists:reverse(Args), true, Rem),
+                                                                    xa_air_opt_kd_add_ref_aliases(lists:reverse(Args), true, Rem),
                                                                     Stbl,
                                                                     Isstypes,
                                                                     Tpset,
@@ -3545,7 +3532,7 @@ end ++ ", got 0"))))));
                             end
                         end;
                         false -> case ((is_list(Expr) andalso Expr =/= []) andalso
-                            al_truthy(xa_proper_list_p(Expr)) andalso
+                            al_truthy(xa_asm_proper_list_p(Expr)) andalso
                             is_atom(al_car(Expr))) of
                             true -> xa_norm_type_validate_app(Expr, Intarg, Rem, Stbl, Isstypes, Tpset, AllowAlltp, Partial, Pending);
                             false -> error(("Type error: invalid type expression " ++ al_str(Expr)))
@@ -3624,7 +3611,7 @@ end);
                                             true -> error("Type error: uniqueness annotation ! is only allowed at top level");
                                             false -> _Ub = xa_type_unique_base(Expr),
                                             xa_norm_type_validate_core(
-                                                xa_push_targs_tag(lists:reverse(Args), true, Rem),
+                                                xa_air_opt_kd_add_ref_aliases(lists:reverse(Args), true, Rem),
                                                 Stbl,
                                                 Isstypes,
                                                 Tpset,
@@ -3644,7 +3631,7 @@ end);
 end ++ al_str(Got)))))));
                                             false ->
                                                 xa_norm_type_validate_core(
-                                                    xa_push_targs_tag(lists:reverse(Args), true, Rem),
+                                                    xa_air_opt_kd_add_ref_aliases(lists:reverse(Args), true, Rem),
                                                     Stbl,
                                                     Isstypes,
                                                     Tpset,
@@ -3669,7 +3656,7 @@ end ++ al_str(Got)))))));
                                                         true -> error(("Type error: Type " ++ (Hs ++ (" expects 1 type argument, got " ++ al_str(Got)))));
                                                         false ->
                                                             xa_norm_type_validate_core(
-                                                                xa_push_targs_tag(lists:reverse(Args), true, Rem),
+                                                                xa_air_opt_kd_add_ref_aliases(lists:reverse(Args), true, Rem),
                                                                 Stbl,
                                                                 Isstypes,
                                                                 Tpset,
@@ -3685,7 +3672,7 @@ end ++ al_str(Got)))))));
                                                             false -> case (Nn =:= nil orelse Nn =:= []) of
                                                                 true -> error("Type error: union type or cannot contain only nil");
                                                                 false -> xa_norm_type_validate_core(
-                                                                    xa_push_targs_tag(lists:reverse(Nn), true, Rem),
+                                                                    xa_air_opt_kd_add_ref_aliases(lists:reverse(Nn), true, Rem),
                                                                     Stbl,
                                                                     Isstypes,
                                                                     Tpset,
@@ -3700,7 +3687,7 @@ end ++ al_str(Got)))))));
                                                                 true -> error(("Type error: Type " ++ (Hs ++ (" expects 2 type arguments, got " ++ al_str(Got)))));
                                                                 false ->
                                                                     xa_norm_type_validate_core(
-                                                                        xa_push_targs_tag(lists:reverse(Args), true, Rem),
+                                                                        xa_air_opt_kd_add_ref_aliases(lists:reverse(Args), true, Rem),
                                                                         Stbl,
                                                                         Isstypes,
                                                                         Tpset,
@@ -3715,7 +3702,7 @@ end ++ al_str(Got)))))));
                                                                     false -> case (al_truthy(Intarg) andalso (not (Intarg =:= fnret))) of
                                                                         true -> error(("Type error: (values ...) is only allowed as a return type, got " ++ format_sexp(Expr)));
                                                                         false -> xa_norm_type_validate_core(
-                                                                            xa_push_targs_tag(lists:reverse(Args), true, Rem),
+                                                                            xa_air_opt_kd_add_ref_aliases(lists:reverse(Args), true, Rem),
                                                                             Stbl,
                                                                             Isstypes,
                                                                             Tpset,
@@ -3730,7 +3717,7 @@ end ++ al_str(Got)))))));
                                                                         true -> error("Type error: tuple expects at least 1 type argument");
                                                                         false ->
                                                                             xa_norm_type_validate_core(
-                                                                                xa_push_targs_tag(lists:reverse(Args), true, Rem),
+                                                                                xa_air_opt_kd_add_ref_aliases(lists:reverse(Args), true, Rem),
                                                                                 Stbl,
                                                                                 Isstypes,
                                                                                 Tpset,
@@ -3740,7 +3727,8 @@ end ++ al_str(Got)))))));
                                                                             )
                                                                     end;
                                                                     false -> case (Hs =:= "fn") of
-                                                                        true -> case (((not (Got =:= 2)) andalso (not (Got =:= 3))) orelse al_null(xa_proper_list_p(al_car(Args)))) of
+                                                                        true -> case (((not (Got =:= 2)) andalso (not (Got =:= 3))) orelse
+                                                                            al_null(xa_asm_proper_list_p(al_car(Args)))) of
                                                                             true -> error("Type error: invalid fn type specifier");
                                                                             false ->
                                                                                 _Eff = case (Got =:= 3) of
@@ -3748,7 +3736,11 @@ end ++ al_str(Got)))))));
                                                                                     false -> nil
                                                                                 end,
                                                                                 xa_norm_type_validate_core(
-                                                                                    xa_push_targs_tag(lists:reverse(al_car(Args)), true, al_cons(al_cons(al_nth(1, Args), fnret), Rem)),
+                                                                                    xa_air_opt_kd_add_ref_aliases(
+                                                                                        lists:reverse(al_car(Args)),
+                                                                                        true,
+                                                                                        al_cons(al_cons(al_nth(1, Args), fnret), Rem)
+                                                                                    ),
                                                                                     Stbl,
                                                                                     Isstypes,
                                                                                     Tpset,
@@ -3776,7 +3768,7 @@ end ++ al_str(Got)))))));
 end ++ al_str(Got)))))));
                                                         false ->
                                                             xa_norm_type_validate_core(
-                                                                xa_push_targs_tag(lists:reverse(Args), true, Rem),
+                                                                xa_air_opt_kd_add_ref_aliases(lists:reverse(Args), true, Rem),
                                                                 Stbl,
                                                                 Isstypes,
                                                                 Tpset,
@@ -3789,7 +3781,7 @@ end ++ al_str(Got)))))));
                                                         true -> error(("Type error: Type " ++ (Hs ++ (" expects 0 type arguments, got " ++ al_str(Got)))));
                                                         false -> case al_truthy(Partial) of
                                                             true -> xa_norm_type_validate_core(
-                                                                xa_push_targs_tag(lists:reverse(Args), true, Rem),
+                                                                xa_air_opt_kd_add_ref_aliases(lists:reverse(Args), true, Rem),
                                                                 Stbl,
                                                                 Isstypes,
                                                                 Tpset,
@@ -3810,7 +3802,7 @@ end ++ al_str(Got)))))));
 end ++ al_str(Got)))))));
                                                     false ->
                                                         xa_norm_type_validate_core(
-                                                            xa_push_targs_tag(lists:reverse(Args), true, Rem),
+                                                            xa_air_opt_kd_add_ref_aliases(lists:reverse(Args), true, Rem),
                                                             Stbl,
                                                             Isstypes,
                                                             Tpset,
@@ -3850,7 +3842,7 @@ xa_norm_type_validate_rec(Expr, Intarg, Rem, Stbl, Isstypes, Tpset, AllowAlltp, 
             al_null(case al_truthy(AllowAlltp) of true -> xa_all_tparams_has_p(Rv, Stbl, Isstypes); false -> nil end)) of
             true -> error(("Type error: row variable " ++ (Rv ++ " is not declared in the header")));
             false -> xa_norm_type_validate_core(
-                xa_push_targs_tag(lists:reverse(xa_rec_raw_field_types(Expr)), true, Rem),
+                xa_air_opt_kd_add_ref_aliases(lists:reverse(xa_rec_raw_field_types(Expr)), true, Rem),
                 Stbl,
                 Isstypes,
                 Tpset,
@@ -3906,16 +3898,6 @@ xa_norm_or_desc_p(C) ->
 xa_norm_or_trivial_p(C) ->
     ((C =:= 0) orelse (C =:= "any") orelse (C =:= "bool")).
 
-%% Tail-recursive membership test deduplicating normalized union members by structural equality.
-xa_norm_desc_member_p(C, Xs) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> nil;
-        false -> case (al_car(Xs) =:= C) of
-            true -> true;
-            false -> xa_norm_desc_member_p(C, al_cdr(Xs))
-        end
-    end.
-
 %% Prepends one normalized member to a union accumulator `(reversed-members . nullable-flag)`, flattening
 %% nested `(or ...)` / `(opt ...)` descriptors, hoisting `"opt:<inner>"` nullability, and skipping duplicates.
 xa_norm_or_add(C, Acc) ->
@@ -3925,7 +3907,7 @@ xa_norm_or_add(C, Acc) ->
             true -> xa_norm_or_add(al_cdr(C), al_cons(al_car(Acc), true));
             false -> case (is_list(C) andalso al_truthy(xa_typ_is_opt_p(C))) of
                 true -> xa_norm_or_add(xa_typ_opt_inner(C), al_cons(al_car(Acc), true));
-                false -> case al_truthy(xa_norm_desc_member_p(C, al_car(Acc))) of
+                false -> case al_truthy(xa_air_h2l_bce_mem_p(C, al_car(Acc))) of
                     true -> Acc;
                     false -> al_cons(al_cons(C, al_car(Acc)), al_cdr(Acc))
                 end

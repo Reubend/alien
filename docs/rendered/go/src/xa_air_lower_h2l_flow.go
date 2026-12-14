@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 232 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 226 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -454,14 +454,9 @@ func xaAirH2lMpKind(k any) any {
 	}
 }
 
-// True for the members of the integer family (`fix`, `bigint`, `int`).
-func xaAirH2lMpIntFamP(k any) any {
-	return (alEqual(k, "fix") || alEqual(k, "bigint") || alEqual(k, "int"))
-}
-
 // True for the members of the numeric family (`fix`, `bigint`, `int`, `f64`, `number`).
 func xaAirH2lMpNumFamP(k any) any {
-	return alOr(xaAirH2lMpIntFamP(k), func() any { return (alEqual(k, "f64") || alEqual(k, "number")) })
+	return alOr(xaAirLIntKindP(k), func() any { return (alEqual(k, "f64") || alEqual(k, "number")) })
 }
 
 // True for the members of the list family (`pair`, `nil`, `list`).
@@ -529,7 +524,7 @@ func xaAirH2lMpMeet(acc any, k any) any {
 		return "list"
 	} else if (alTruthy(xaAirH2lMpVecFamP(acc)) && alTruthy(xaAirH2lMpVecFamP(k))) {
 		return "vec"
-	} else if (alTruthy(xaAirH2lMpIntFamP(acc)) && alTruthy(xaAirH2lMpIntFamP(k))) {
+	} else if (alTruthy(xaAirLIntKindP(acc)) && alTruthy(xaAirLIntKindP(k))) {
 		return "int"
 	} else if (alTruthy(xaAirH2lMpNumFamP(acc)) && alTruthy(xaAirH2lMpNumFamP(k))) {
 		return "number"
@@ -649,13 +644,13 @@ func xaAirH2lIsF64ConsumerOpP(op any, args any, dsts any, attrs any, valtbl any)
 		pairp(dsts) &&
 		(alTail(dsts) == nil) &&
 		alEqual(xaAirVOpType(nth(0, args), valtbl), "val") &&
-		alEqual(xaAirVDstType(alHead(dsts)), "f64")) {
+		alEqual(xaAirVParamType(alHead(dsts)), "f64")) {
 		return alSym("unbox")
 	} else if (alEqual(op, "call.rt") &&
 		pairp(dsts) &&
 		(alTail(dsts) == nil) &&
 		alTruthy(func() any {
-			d0ty := xaAirVDstType(alHead(dsts))
+			d0ty := xaAirVParamType(alHead(dsts))
 			return ((d0ty == nil) || alEqual(d0ty, "val"))
 		}()) &&
 		pairp(args) &&
@@ -715,7 +710,7 @@ func xaAirH2lIsF64BoxCandP(op any, args any, origArgs any, dsts any, attrs any, 
 	if (!(pairp(dsts) && (alTail(dsts) == nil))) {
 		return nil
 	} else {
-		d0ty := xaAirVDstType(alHead(dsts))
+		d0ty := xaAirVParamType(alHead(dsts))
 		if (alEqual(op, "h.f64.box") &&
 			(xaListLen(args) == 1) &&
 			alEqual(xaAirVOpType(nth(0, args), valtbl), "f64") &&
@@ -1620,7 +1615,7 @@ func xaAirH2lFpErReach(stk any, blocks any, bidx any, er any, seen any) any {
 func xaAirH2lFpEvs(b any, mat any, r1 any) any {
 	ms := xaSbGetVal(b, mat)
 	rv := xaSbGetVal(b, r1)
-	if ((rv == nil) || alTruthy(xaAirH2lFpNameInP(rv, ms))) {
+	if ((rv == nil) || alTruthy(xaAirDualStrMemP(rv, ms))) {
 		return ms
 	} else {
 		return alCons(rv, ms)
@@ -1931,7 +1926,7 @@ func xaAirH2lFpRdepsPairs(prs any, ncap any, rb any, acc any) any {
 	if (prs == nil) {
 		return acc
 	} else if (alTruthy(xaSbHasP(alTail(alHead(prs)), ncap)) &&
-		(!(alTruthy(xaAirH2lFpNameInP(alTail(alHead(prs)), rb))))) {
+		(!(alTruthy(xaAirDualStrMemP(alTail(alHead(prs)), rb))))) {
 		return xaAirH2lFpRdepsPairs(
 			alTail(prs),
 			ncap,
@@ -1955,7 +1950,7 @@ func xaAirH2lFpAlGet(al any, x any, y any) any {
 // Add origin set `os` to the symmetric may-alias fact of `x` and `y`; returns `(al . changed)`.
 func xaAirH2lFpAlAdd(al any, x any, y any, os any) any {
 	old := xaAirH2lFpAlGet(al, x, y)
-	nw := xaAirH2lFpSetAdd(
+	nw := xaAirLRccNameSet(
 		mapKeys(os),
 		func() any { if (old == nil) { return map[any]any{} }; return old }(),
 	)
@@ -2141,7 +2136,7 @@ func xaAirH2lFpCandBlkPs(ps any, b any, inEr any, cands any, dmap any, ercs any)
 // their box.
 func xaAirH2lFpEvBad(us any, mat any, r1 any, blocks any, nb any, blkidx any, bpm any, er any, subst any, cands any, pdef any, bad any) any {
 	es := xaAirH2lFpEdges(blocks, 0, nb, subst, nil)
-	ncap := xaAirH2lFpSetAdd(mapKeys(pdef), xaAirH2lFpSetAdd(mapKeys(cands), map[any]any{}))
+	ncap := xaAirLRccNameSet(mapKeys(pdef), xaAirLRccNameSet(mapKeys(cands), map[any]any{}))
 	cb := xaAirH2lFpCandBlks(
 		blocks,
 		0,
@@ -2180,17 +2175,6 @@ func xaAirH2lFpEvBad(us any, mat any, r1 any, blocks any, nb any, blkidx any, bp
 		er,
 		alCons(bad, map[any]any{}),
 	)
-}
-
-// True when name `p` occurs in list `xs`.
-func xaAirH2lFpNameInP(p any, xs any) any {
-	if (xs == nil) {
-		return nil
-	} else if alEqual(p, alHead(xs)) {
-		return true
-	} else {
-		return xaAirH2lFpNameInP(p, alTail(xs))
-	}
 }
 
 // Scan every block for candidate uses, returning `(bad deps rets mat r1)`: `rets` holds the candidates a single-value
@@ -2258,16 +2242,7 @@ func xaAirH2lFpMatCands(ks any, mat any, acc any) any {
 	if (ks == nil) {
 		return acc
 	} else {
-		return xaAirH2lFpMatCands(alTail(ks), mat, xaAirH2lFpSetAdd(xaSbGetVal(alHead(ks), mat), acc))
-	}
-}
-
-// Add the names of a list to a set.
-func xaAirH2lFpSetAdd(xs any, acc any) any {
-	if (xs == nil) {
-		return acc
-	} else {
-		return xaAirH2lFpSetAdd(alTail(xs), xaSbPut(alHead(xs), true, acc))
+		return xaAirH2lFpMatCands(alTail(ks), mat, xaAirLRccNameSet(xaSbGetVal(alHead(ks), mat), acc))
 	}
 }
 
@@ -2403,7 +2378,7 @@ func xaAirH2lFpSelect(blocks any, nb any, blkidx any, escan any, kmap any, subst
 		deps := nth(1, r)
 		mat := nth(3, r)
 		r1 := nth(4, r)
-		us := mapKeys(xaAirH2lFpSetAdd(mapKeys(r1), xaAirH2lFpSetAdd(mapKeys(mat), map[any]any{})))
+		us := mapKeys(xaAirLRccNameSet(mapKeys(r1), xaAirLRccNameSet(mapKeys(mat), map[any]any{})))
 		bm := func() any { if (us == nil) { return alCons(nth(0, r), map[any]any{}) }; return xaAirH2lFpEvBad(us, mat, r1, blocks, nb, blkidx, bpm, er, subst, cands, pdef, nth(0, r)) }()
 		keep := xaAirH2lFpPruneFix(deps, xaAirH2lFpKeep(mapKeys(cands), alHead(bm), deps, map[any]any{}))
 		names := mapKeys(keep)
@@ -2906,7 +2881,7 @@ func xaAirH2lVsDesc(op any, ins any, subst any, valtbl any, blocks any) any {
 	} else {
 		args := xaAirInstArgs(ins)
 		dsts := xaAirInstDsts(ins)
-		if ((!pairp(dsts)) || pairp(alTail(dsts)) || (!(alEqual(xaAirVDstType(alHead(dsts)), "val")))) {
+		if ((!pairp(dsts)) || pairp(alTail(dsts)) || (!(alEqual(xaAirVParamType(alHead(dsts)), "val")))) {
 			return nil
 		} else if alEqual(op, "h.vec.len") {
 			r := func() any { if pairp(args) { return xaAirH2lVsRoot(alHead(args), subst) }; return nil }()
@@ -3244,7 +3219,7 @@ func xaAirH2lVsCmpTruth(op any, ins any, valtbl any, blocks any, lenof any, ml a
 		(!(xaListLen(args) == 2)) ||
 		(!pairp(dsts)) ||
 		pairp(alTail(dsts)) ||
-		(!(alEqual(xaAirVDstType(alHead(dsts)), "b1")))) {
+		(!(alEqual(xaAirVParamType(alHead(dsts)), "b1")))) {
 		return nil
 	} else {
 		a := nth(0, args)
@@ -3371,7 +3346,7 @@ func xaAirH2lVsDynVecRoot(ins any, subst any) any {
 	op := func() any { if stringp(op0) { return op0 }; return alStr(op0) }()
 	args := xaAirInstArgs(ins)
 	dsts := xaAirInstDsts(ins)
-	if ((!pairp(dsts)) || pairp(alTail(dsts)) || (!(alEqual(xaAirVDstType(alHead(dsts)), "val")))) {
+	if ((!pairp(dsts)) || pairp(alTail(dsts)) || (!(alEqual(xaAirVParamType(alHead(dsts)), "val")))) {
 		return nil
 	} else if (alEqual(op, "h.vec.ref") && pairp(args)) {
 		return xaAirH2lVsRoot(alHead(args), subst)
@@ -3408,7 +3383,7 @@ func xaAirH2lVsVloadSlot(ins any, subst any) any {
 	if (alEqual(op, "l.load") &&
 		pairp(dsts) &&
 		(alTail(dsts) == nil) &&
-		alEqual(xaAirVDstType(alHead(dsts)), "val") &&
+		alEqual(xaAirVParamType(alHead(dsts)), "val") &&
 		(xaListLen(args) == 3) &&
 		alEq(xaAirVOpTag(nth(0, args)), alSym("imm-type")) &&
 		alEqual(alStr(xaAirVOpArg1(nth(0, args))), "val") &&
@@ -4893,7 +4868,7 @@ func xaAirH2lBceKindProvenP(k any, ins any, valtbl any, blocks any) any {
 	kf := []any{"kind", k}
 	if (vn == nil) {
 		return nil
-	} else if alTruthy(xaAirH2lBceMemFactP(kf, xaAirVValFacts(vn, valtbl))) {
+	} else if alTruthy(xaAirH2lBceMemP(kf, xaAirVValFacts(vn, valtbl))) {
 		return true
 	} else {
 		d := xaAirH2lVsDefInst(vn, valtbl, blocks)
@@ -4913,26 +4888,6 @@ func xaAirH2lBceKindProvenP(k any, ins any, valtbl any, blocks any) any {
 				)
 			},
 		)
-	}
-}
-
-// Member test of a fact in a fact list (`equal`).
-func xaAirH2lBceMemFactP(f any, fs any) any {
-	if (fs == nil) {
-		return nil
-	} else if alEqual(alHead(fs), f) {
-		return true
-	} else {
-		return xaAirH2lBceMemFactP(f, alTail(fs))
-	}
-}
-
-// Add every key of `bad` to the name set `deny`.
-func xaAirH2lBceDenyAdd(ks any, deny any) any {
-	if (ks == nil) {
-		return deny
-	} else {
-		return xaAirH2lBceDenyAdd(alTail(ks), xaSbPut(alHead(ks), true, deny))
 	}
 }
 
@@ -4989,7 +4944,7 @@ func xaAirH2lVsTwinSeed(efs any, ps any, ml any, plain any) any {
 		isP104 := alAnd(
 			pairp(as),
 			func() any {
-				return alAnd(xaAirWproofAtomMemP("tag5", as), func() any { return xaAirWproofAtomMemP("sub:104", as) })
+				return alAnd(xaAirH2lBceMemP("tag5", as), func() any { return xaAirH2lBceMemP("sub:104", as) })
 			},
 		)
 		k := func() any { if alTruthy(isP104) { return xaAirWproofVecCount(as) }; return nil }()
@@ -5112,7 +5067,7 @@ func xaAirH2lVsFixWalk(rpo any, blocks any, idom any, predsM any, subst any, val
 			valtbl,
 			dataMap,
 			cseOk,
-			xaAirH2lBceDenyAdd(mapKeys(bad), deny),
+			xaAirLRccNameSet(mapKeys(bad), deny),
 			alWrap((round + 1)),
 			twSeed,
 		)
@@ -5559,15 +5514,6 @@ func xaAirH2lVsWith(vs any, i any, v any) any {
 	}
 }
 
-// Add each skipped read's `result -> reused result` pair to the refine/check substitution map.
-func xaAirH2lVsMergeSubst(ks any, cse any, subst any) any {
-	if (ks == nil) {
-		return subst
-	} else {
-		return xaAirH2lVsMergeSubst(alTail(ks), cse, xaSbPut(alHead(ks), xaSbGetVal(alHead(ks), cse), subst))
-	}
-}
-
 // Finish lowering block `b`: remember its published headers for the blocks it dominates.
 func xaAirH2lVsLeave(b any, st any) any {
 	vs := xaAirH2lStVs(st)
@@ -5639,7 +5585,7 @@ func xaAirH2lFnCore(fn any, fnBase any, dataMap any) any {
 	hasF64 := nth(4, sr)
 	hasClaim := alOr(nth(5, sr), func() any { return (!(xaAirWproofTbl(dataMap) == nil)) })
 	vsr := func() any { if (alTruthy(hasReg) || (alLen(alTail(escan)) > 0)) { return nil }; return xaAirH2lVsAnalyze(fn, alHead(sr), valtbl, dataMap, nth(2, meta)) }()
-	subst0 := func() any { if (vsr == nil) { return alHead(sr) }; return xaAirH2lVsMergeSubst(mapKeys(alHead(vsr)), alHead(vsr), alHead(sr)) }()
+	subst0 := func() any { if (vsr == nil) { return alHead(sr) }; return xaAirH2lMergeMaps(mapKeys(alHead(vsr)), alHead(vsr), alHead(sr)) }()
 	em0 := map[any]any{}
 	finfo := func() any {
 		if (nth(2, sr) == nil) {

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 168 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 163 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -87,7 +87,6 @@ func alAt(v any, i int64) any {
 		return nil
 	}
 }
-func alVecRef(v any, i int64) any { return alAt(v, i) }
 func alLen(v any) int64 {
 	switch x := v.(type) {
 	case string:
@@ -400,7 +399,7 @@ func xaO2NoallocBodyLoop(stk any, funs any, curset any, hasraw any) any {
 					} else {
 						bnds := alHead(args)
 						s1 := xaPushLetRhss(bnds, shad, rem)
-						nshad := xaSymSetAddList(xaO2LetBndNames(bnds, nil), shad)
+						nshad := xaSymSetAddList(xaCapLetNames(bnds, nil), shad)
 						return xaO2NoallocBodyLoop(xaPushExprsWith(nshad, s1, alTail(args)), funs, curset, hasraw)
 					}
 				} else if alEqual(hn, "let*") {
@@ -583,7 +582,7 @@ func xaO2TotalSeedCandsWith(names any, funs any, fncaps any, globs any, tfn any,
 			frec := xaSbGetVal(fn, funs)
 			params := nth(2, frec)
 			body := nth(3, frec)
-			if (xaProperListP(body) == nil) {
+			if (xaAsmProperListP(body) == nil) {
 				return xaO2TotalSeedCandsWith(alTail(names), funs, fncaps, globs, tfn, ftypes, stypes, mresTbl, acc)
 			} else {
 				mhit := xaSbGetVal(fn, mresTbl)
@@ -1229,15 +1228,6 @@ func xaO2BceNarrowCmpEq(isfx any, e1 any, e2 any, benv any, funs any, mset any) 
 	}
 }
 
-// Pushes sub-conditions tagged with truth polarity `wt` onto the BCE branch-refinement worklist.
-func xaO2BceNarrowPush(xs any, wt any, wl any) any {
-	if (xs == nil) {
-		return wl
-	} else {
-		return xaO2BceNarrowPush(alTail(xs), wt, alCons(alCons(alHead(xs), wt), wl))
-	}
-}
-
 // Explicit-stack path-refiner propagating `and`/`or`/`not`, container predicates, and integer comparisons into `benv`.
 func xaO2BceNarrowLoop(wl any, benv any, funs any, mset any) any {
 	if (wl == nil) {
@@ -1254,9 +1244,9 @@ func xaO2BceNarrowLoop(wl any, benv any, funs any, mset any) any {
 			args := alTail(e)
 			shad := xaO2BceEnvShad(benv)
 			if (alTruthy(wt) && alEqual(hn, "and")) {
-				return xaO2BceNarrowLoop(xaO2BceNarrowPush(reverse(args), true, rem), benv, funs, mset)
+				return xaO2BceNarrowLoop(xaAirOptKdAddRefAliases(reverse(args), true, rem), benv, funs, mset)
 			} else if ((wt == nil) && alEqual(hn, "or")) {
-				return xaO2BceNarrowLoop(xaO2BceNarrowPush(reverse(args), nil, rem), benv, funs, mset)
+				return xaO2BceNarrowLoop(xaAirOptKdAddRefAliases(reverse(args), nil, rem), benv, funs, mset)
 			} else if ((alEqual(hn, "not") || alEqual(hn, "null")) &&
 				pairp(args) &&
 				(alTail(args) == nil) &&
@@ -2039,15 +2029,6 @@ func xaO2BceRecordCall(hn any, args any, curfn any, mode any, benv any, pshad an
 	}
 }
 
-// Pushes expressions paired with `(benv pshad)` onto the BCE call-site scanner stack.
-func xaO2BcePushList(xs any, benv any, pshad any, stk any) any {
-	if (xs == nil) {
-		return stk
-	} else {
-		return xaO2BcePushList(alTail(xs), benv, pshad, alCons([]any{alHead(xs), benv, pshad}, stk))
-	}
-}
-
 // Pushes `and`/`or` operands onto the BCE stack, refining `benv` across short-circuiting left-to-right conditions.
 func xaO2BcePushAndor(args any, isand any, benv any, pshad any, funs any, mset any, stk any) any {
 	if (args == nil) {
@@ -2084,7 +2065,7 @@ func xaO2BcePushCond(cls any, benv any, pshad any, funs any, globs any, mset any
 			isdef := xaO2TfCondKwP(tst, xaO2BceEnvShad(benv), funs, globs)
 			tbenv := func() any { if alTruthy(isdef) { return benv }; return xaO2BceNarrow(tst, true, benv, funs, mset) }()
 			nbenv := func() any { if (alTruthy(isdef) || alTruthy(xaCondIsDefaultP(tst, xaAvlGet("t", xaO2BceEnvShad(benv))))) { return benv }; return xaO2BceNarrow(tst, nil, benv, funs, mset) }()
-			s1 := xaO2BcePushList(cbody, tbenv, pshad, stk)
+			s1 := xaPurePushItems(cbody, tbenv, pshad, stk)
 			s2 := func() any { if alTruthy(isdef) { return s1 }; return alCons([]any{tst, benv, pshad}, s1) }()
 			return xaO2BcePushCond(alTail(cls), nbenv, pshad, funs, globs, mset, s2)
 		}
@@ -2097,7 +2078,7 @@ func xaO2BcePushCase(cls any, benv any, pshad any, stk any) any {
 		return stk
 	} else {
 		cl := alHead(cls)
-		s1 := func() any { if pairp(cl) { return xaO2BcePushList(alTail(cl), benv, pshad, stk) }; return stk }()
+		s1 := func() any { if pairp(cl) { return xaPurePushItems(alTail(cl), benv, pshad, stk) }; return stk }()
 		return xaO2BcePushCase(alTail(cls), benv, pshad, s1)
 	}
 }
@@ -2105,7 +2086,7 @@ func xaO2BcePushCase(cls any, benv any, pshad any, stk any) any {
 // Sequentially pushes `let*` RHSs, shadowing and propagating BCE facts into each subsequent binding and body.
 func xaO2BcePushLetstar(bnds any, lbody any, benv any, pshad any, tstate any, funs any, mset any, stk any) any {
 	if (bnds == nil) {
-		return xaO2BcePushList(lbody, benv, pshad, stk)
+		return xaPurePushItems(lbody, benv, pshad, stk)
 	} else {
 		b0 := alHead(bnds)
 		if ((pairp(b0) == nil) || (pairp(alTail(b0)) == nil) || (symbolp(xaMacBndVar(b0)) == nil)) {
@@ -2268,7 +2249,7 @@ func xaO2BceScanLoop(stk any, curfn any, mode any, tstate any, funs any, globs a
 						return xaO2BceScanLoop(rem, curfn, mode, tstate, funs, globs, mset, finfo, tbl)
 					} else {
 						bnds := alHead(args)
-						bnames := xaO2LetBndNames(bnds, nil)
+						bnames := xaCapLetNames(bnds, nil)
 						b1 := xaO2BceShadowNamesBenv(bnames, mset, benv)
 						nb0 := xaO2BceBindLetFacts(bnds, bnds, benv, b1, tstate, funs, mset)
 						nb := xaO2BcePurgeTargetsBenv(bnames, nb0)
@@ -2304,7 +2285,7 @@ func xaO2BceScanLoop(stk any, curfn any, mode any, tstate any, funs any, globs a
 				case alSym("mv-let"):
 					if ((pairp(args) == nil) ||
 						(pairp(alTail(args)) == nil) ||
-						(xaProperListP(alHead(args)) == nil) ||
+						(xaAsmProperListP(alHead(args)) == nil) ||
 						(xaO2ScAllSymsP(alHead(args)) == nil)) {
 						return xaO2BceScanLoop(rem, curfn, mode, tstate, funs, globs, mset, finfo, tbl)
 					} else {
@@ -2315,7 +2296,7 @@ func xaO2BceScanLoop(stk any, curfn any, mode any, tstate any, funs any, globs a
 					}
 				case alSym("lambda"):
 					if ((pairp(args) == nil) ||
-						(xaProperListP(alHead(args)) == nil) ||
+						(xaAsmProperListP(alHead(args)) == nil) ||
 						(xaO2ScAllSymsP(alHead(args)) == nil)) {
 						return xaO2BceScanLoop(rem, curfn, mode, tstate, funs, globs, mset, finfo, tbl)
 					} else {
@@ -2499,17 +2480,6 @@ func xaO2BceSeedGe0(pnames any, ptypes any, mset any, seen any, acc any) any {
 	}
 }
 
-// Returns `t` if any entry in a BCE `ge0` flag list is `1` (candidate non-negative parameter).
-func xaO2BceAnyGe0P(flags any) any {
-	if (flags == nil) {
-		return nil
-	} else if alEqual(alHead(flags), 1) {
-		return true
-	} else {
-		return xaO2BceAnyGe0P(alTail(flags))
-	}
-}
-
 // True for a parameter type that may hold a vector (untyped, an indexed container, or a length-indexed vector).
 func xaO2BceVecTypP(pt any) any {
 	return alOr(
@@ -2663,7 +2633,7 @@ func xaO2BceCallerInfo(curfn any, tstate any, funs any) any {
 	if ((frec == nil) || (fth == nil)) {
 		return nil
 	} else {
-		return alCons(xaParamNamesList(nth(2, frec), nil), alHead(fth))
+		return alCons(xaBeLeafSpTyList(nth(2, frec), nil), alHead(fth))
 	}
 }
 
@@ -2928,14 +2898,14 @@ func xaO2BceInitCandsWith(names any, mod any, hasexps any, expset any, tfn any, 
 				mhit := xaSbGetVal(fn, mresTbl)
 				mres := func() any { if (!(mhit == nil)) { return mhit }; return xaAnalyzeFnBodyWith(params, body) }()
 				mset := nth(2, mres)
-				pnames := xaParamNamesList(params, nil)
+				pnames := xaBeLeafSpTyList(params, nil)
 				fthit := xaSbGetVal(fn, ftypes)
 				ptypes := func() any { if (fthit == nil) { return nil }; return alHead(fthit) }()
 				le0 := xaO2BceSeedLelen(pnames, ptypes, 0, pnames, ptypes, mset, nil, nil)
 				ge0 := xaO2BceSeedGe0(pnames, ptypes, mset, nil, nil)
 				eq0 := xaO2BceSeedEql(pnames, ptypes, mset)
 				lk0 := xaO2BceSeedLenk(pnames, ptypes, 0, pnames, mset, nil)
-				if ((le0 == nil) && (xaO2BceAnyGe0P(ge0) == nil) && (eq0 == nil) && (lk0 == nil)) {
+				if ((le0 == nil) && (xaTypHasOneP(ge0) == nil) && (eq0 == nil) && (lk0 == nil)) {
 					return xaO2BceInitCandsWith(
 						alTail(names),
 						mod,
@@ -3048,7 +3018,7 @@ func xaO2BceScanDefunsWith(names any, mode any, funs any, globs any, ftypes any,
 			benv0 := xaO2BceFnBenv0(fn, funs, ftypes, tbl, finfo)
 			tstate := []any{fn, ftypes, stypes, mset, alSym("sound"), funs}
 			ntbl := xaO2BceScanLoop(
-				xaO2BcePushList(body, benv0, nil, nil),
+				xaPurePushItems(body, benv0, nil, nil),
 				fn,
 				mode,
 				tstate,
@@ -3073,7 +3043,7 @@ func xaO2BceRunPassWith(names any, tops any, mode any, funs any, globs any, ftyp
 		benv0 := xaO2BceEnvMk(nil, nil, nil, nil, nil, nil)
 		tstate := []any{"", ftypes, stypes, tmset, alSym("sound"), funs}
 		return xaO2BceScanLoop(
-			xaO2BcePushList(tops, benv0, nil, nil),
+			xaPurePushItems(tops, benv0, nil, nil),
 			"",
 			mode,
 			tstate,
@@ -3481,8 +3451,8 @@ func xaO2LintblFbip(mod any, names any, funs any, tops any, hasexps any, expset 
 			return nil
 		} else {
 			t1 := xaO2VlinScanDefuns(scanNames, mod, vcand)
-			t2 := func() any { if ((tops == nil) || (xaO2BodyMentionsTblLoop(tops, t1) == nil)) { return t1 }; return xaO2VlinScanLoop(xaO2RlinPush3(tops, nil, nil, nil), "", mod, t1) }()
-			return xaO2VlinFinalize(names, funs, t2, nil)
+			t2 := func() any { if ((tops == nil) || (xaO2BodyMentionsTblLoop(tops, t1) == nil)) { return t1 }; return xaO2VlinScanLoop(xaPurePushItems(tops, nil, nil, nil), "", mod, t1) }()
+			return xaO2LinFinalize(names, funs, t2, nil)
 		}
 	}()
 	mtbl := func() any {
@@ -3490,8 +3460,8 @@ func xaO2LintblFbip(mod any, names any, funs any, tops any, hasexps any, expset 
 			return nil
 		} else {
 			t1 := xaO2MlinScanDefuns(scanNames, mod, mcand)
-			t2 := func() any { if ((tops == nil) || (xaO2BodyMentionsTblLoop(tops, t1) == nil)) { return t1 }; return xaO2MlinScanLoop(xaO2RlinPush3(tops, nil, nil, nil), "", mod, t1) }()
-			return xaO2MlinFinalize(names, funs, t2, nil)
+			t2 := func() any { if ((tops == nil) || (xaO2BodyMentionsTblLoop(tops, t1) == nil)) { return t1 }; return xaO2MlinScanLoop(xaPurePushItems(tops, nil, nil, nil), "", mod, t1) }()
+			return xaO2LinFinalize(names, funs, t2, nil)
 		}
 	}()
 	rtbl := func() any {
@@ -3499,8 +3469,8 @@ func xaO2LintblFbip(mod any, names any, funs any, tops any, hasexps any, expset 
 			return nil
 		} else {
 			t1 := xaO2RlinScanDefuns(scanNames, mod, rcand)
-			t2 := func() any { if ((tops == nil) || (xaO2BodyMentionsTblLoop(tops, t1) == nil)) { return t1 }; return xaO2RlinScanLoop(xaO2RlinPush3(tops, nil, nil, nil), "", mod, t1) }()
-			return xaO2VlinFinalize(names, funs, t2, nil)
+			t2 := func() any { if ((tops == nil) || (xaO2BodyMentionsTblLoop(tops, t1) == nil)) { return t1 }; return xaO2RlinScanLoop(xaPurePushItems(tops, nil, nil, nil), "", mod, t1) }()
+			return xaO2LinFinalize(names, funs, t2, nil)
 		}
 	}()
 	return []any{ctbl, vtbl, mtbl, rtbl}
@@ -3543,7 +3513,7 @@ func xaO2ComputeLintblMres(mod any, reuse any, noalloc0 any, totaltbl0 any, fsee
 	tops := xaCmodXcmtops(mod)
 	exps := xaCmodXcmexports(mod)
 	hasexps := ((exps == nil) == nil)
-	expset := xaFpBuildExpSet(exps, nil)
+	expset := xaStrListToAvl(exps, nil)
 	parP := ((xaCmodSandboxP(mod) == nil) && (xaListLen(names) >= 32))
 	rv := func() any {
 		if alTruthy(parP) {
@@ -3665,15 +3635,6 @@ func xaAstExceedsDepthP(x any, lim any) any {
 	}
 }
 
-// Pushes element pairs of two equal-length vectors onto the AST equality worklist.
-func xaAstEqualPushVec(a any, b any, i any, stk any) any {
-	if (i < 0) {
-		return stk
-	} else {
-		return xaAstEqualPushVec(a, b, alWrap((i - 1)), alCons(alCons(alVecRef(a, i), alVecRef(b, i)), stk))
-	}
-}
-
 // Explicit-stack structural equality step for arbitrarily deep ASTs, avoiding runtime `equal`'s 512-level cap.
 func xaAstEqualStep(a any, b any, stk any) any {
 	if alEq(a, b) {
@@ -3725,7 +3686,7 @@ func xaAstEqualStep(a any, b any, stk any) any {
 		if (!(na == alLen(b))) {
 			return nil
 		} else {
-			nstk := xaAstEqualPushVec(a, b, alWrap((na - 1)), stk)
+			nstk := xaStdPushElems(a, b, alWrap((na - 1)), stk)
 			if (nstk == nil) {
 				return true
 			} else {
@@ -3946,7 +3907,7 @@ func xaO2SplitNamesLoop(names any, remk any, q any, r any, acc any) any {
 		return reverse(acc)
 	} else {
 		sz := alWrap((q + func() any { if (r > 0) { return 1 }; return 0 }()))
-		sp := xaTakeDrop(names, sz, nil)
+		sp := xaBeA64ParTakeDrop(names, sz, nil)
 		return xaO2SplitNamesLoop(
 			alTail(sp),
 			alWrap((remk - 1)),
@@ -4239,17 +4200,6 @@ func xaO2TransformModMresOpts(mod0 any, mres0 any, skipGchk any) any {
 	return []any{mod2, rwchg, mres1}
 }
 
-// Linear string membership test used when querying FBIP linear-ownership parameter lists.
-func xaO2StrInListP(s string, xs XaCompAnaStrList) bool {
-	if (xs == nil) {
-		return nil
-	} else if alEqual(s, alHead(xs)) {
-		return true
-	} else {
-		return xaO2StrInListP(s, alTail(xs))
-	}
-}
-
 // Queries whether a function parameter is certified for FBIP in-place HAMT map updates in `lintbl` (never a `&`
 // borrow parameter, whose caller still owns the map).
 func xaO2ParamMlinP(fname any, pname any, mod any) any {
@@ -4262,7 +4212,7 @@ func xaO2ParamMlinP(fname any, pname any, mod any) any {
 			(!(hit == nil)),
 			func() any {
 				return alAnd(
-					xaO2StrInListP(pname, hit),
+					xaStrInListP(pname, hit),
 					func() any {
 						return (xaO2ParamBorrowP(fname, pname, mod) == nil)
 					},
@@ -4284,7 +4234,7 @@ func xaO2ParamRlinP(fname any, pname any, mod any) any {
 			(!(hit == nil)),
 			func() any {
 				return alAnd(
-					xaO2StrInListP(pname, hit),
+					xaStrInListP(pname, hit),
 					func() any {
 						return (xaO2ParamBorrowP(fname, pname, mod) == nil)
 					},
@@ -4416,7 +4366,7 @@ func xaO2PreLetBndsOkP(bnds any) any {
 	} else {
 		b := alHead(bnds)
 		if (pairp(b) &&
-			alTruthy(xaProperListP(b)) &&
+			alTruthy(xaAsmProperListP(b)) &&
 			symbolp(alHead(b)) &&
 			pairp(alTail(b)) &&
 			(alTail(alTail(b)) == nil)) {
@@ -4444,7 +4394,7 @@ func xaO2PrePushCond(cls any, lex any, funs any, globs any, stk any) any {
 		return stk
 	} else {
 		cl := alHead(cls)
-		if ((pairp(cl) == nil) || (xaProperListP(cl) == nil)) {
+		if ((pairp(cl) == nil) || (xaAsmProperListP(cl) == nil)) {
 			panic("Malformed cond clause")
 		} else {
 			tst := alHead(cl)
@@ -4474,7 +4424,7 @@ func xaO2PrePushCase(cls any, lex any, stk any) any {
 		return stk
 	} else {
 		cl := alHead(cls)
-		if ((pairp(cl) == nil) || (xaProperListP(cl) == nil)) {
+		if ((pairp(cl) == nil) || (xaAsmProperListP(cl) == nil)) {
 			panic("Malformed case clause")
 		} else {
 			s1 := xaPushExprsWith(lex, stk, alTail(cl))
@@ -4613,7 +4563,7 @@ func xaO2PreLoop(stk any, funs any, globs any, cspec any, intop any) any {
 					} else {
 						bnds := alHead(args)
 						s1 := xaPushLetRhss(bnds, lex, rem)
-						nlex := xaSymSetAddList(xaO2LetBndNames(bnds, nil), lex)
+						nlex := xaSymSetAddList(xaCapLetNames(bnds, nil), lex)
 						return xaO2PreLoop(xaPushExprsWith(nlex, s1, alTail(args)), funs, globs, cspec, intop)
 					}
 				case alSym("let*"):
@@ -4623,7 +4573,7 @@ func xaO2PreLoop(stk any, funs any, globs any, cspec any, intop any) any {
 						return xaO2PreLoop(xaO2PrePushLetstar(alHead(args), alTail(args), lex, rem), funs, globs, cspec, intop)
 					}
 				case alSym("mv-let"):
-					if ((argc < 2) || (xaProperListP(alHead(args)) == nil)) {
+					if ((argc < 2) || (xaAsmProperListP(alHead(args)) == nil)) {
 						panic("Malformed mv-let form")
 					} else {
 						_idok := xaPureIdChk(alHead(args))
@@ -4638,7 +4588,7 @@ func xaO2PreLoop(stk any, funs any, globs any, cspec any, intop any) any {
 						)
 					}
 				case alSym("lambda"):
-					if ((argc < 1) || (xaProperListP(alHead(args)) == nil)) {
+					if ((argc < 1) || (xaAsmProperListP(alHead(args)) == nil)) {
 						panic("Malformed lambda form")
 					} else if (xaListLen(alHead(args)) > 1030) {
 						panic("Too many function parameters (max 1030)")
@@ -4777,9 +4727,9 @@ func xaO2PreCheckDefunsWith(names any, funs any, globs any, cspec any, mresTbl a
 				return xaO2PreCheckDefunsWith(alTail(names), funs, globs, cspec, mresTbl)
 			} else if (xaListLen(params) > 1030) {
 				panic("Too many function parameters (max 1030)")
-			} else if ((xaProperListP(params) == nil) ||
+			} else if ((xaAsmProperListP(params) == nil) ||
 				(xaO2ScAllSymsP(params) == nil) ||
-				(xaProperListP(body) == nil)) {
+				(xaAsmProperListP(body) == nil)) {
 				panic(alCat("Malformed defun form: ", fn))
 			} else {
 				mhit := xaSbGetVal(fn, mresTbl)

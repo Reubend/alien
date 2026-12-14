@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 123 fns, 0 structs | 2 effectful]
+// [Alien pure view (rust) | 120 fns, 0 structs | 2 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -90,15 +90,6 @@ pub fn xa_dws_inl_merge(inst_src: Val, call_src: Val) -> Val {
     }
 }
 
-/// Number of elements of the proper part of a list.
-pub fn xa_dws_plen(xs: Val, n: Val) -> Val {
-    if pairp(xs) {
-        xa_dws_plen(tail(xs), al_wrap((n + 1)))
-    } else {
-        n
-    }
-}
-
 /// Bucket key of a list form: `(head-name length signature)`, head-name "" for a non-symbol head, the signature
 /// summarizing its first four arguments (symbols by name, numbers, a marker for anything else), so the structurally
 /// equal forms the lookup needs share a key while unrelated forms of one shape (a deep `(fx+ (fx+ ...) v)` chain)
@@ -106,7 +97,7 @@ pub fn xa_dws_plen(xs: Val, n: Val) -> Val {
 pub fn xa_dws_key(form: Val) -> Val {
     vec![
         (if symbolp(head(form)) { symbol_to_string(head(form)) } else { "" }),
-        xa_dws_plen(form, 0),
+        xa_esq_plen(form, 0),
         xa_dws_sig(tail(form), 4, None)
     ]
 }
@@ -483,15 +474,6 @@ pub fn xa_dws_dbg_worker(d: Val, base_id: Val) -> Val {
     }
 }
 
-/// Copy all key/value pairs from map `src` into map `dst`.
-pub fn xa_dws_merge_map_loop(ks: Val, src: Val, dst: Val) -> Val {
-    if ks.is_none() {
-        dst
-    } else {
-        xa_dws_merge_map_loop(tail(ks), src, map_put(dst, head(ks), src.get(head(ks))))
-    }
-}
-
 /// Merge map `src` into map `dst` (nil-safe).
 pub fn xa_dws_merge_map(src: Val, dst: Val) -> Val {
     if ((!mapp(src)) || (src.len() == 0)) {
@@ -501,7 +483,7 @@ pub fn xa_dws_merge_map(src: Val, dst: Val) -> Val {
             HashMap::new()
         }
     } else {
-        xa_dws_merge_map_loop(map_keys(src), src, (if mapp(dst) { dst } else { HashMap::new() }))
+        xa_air_r2m_merge_map(map_keys(src), src, (if mapp(dst) { dst } else { HashMap::new() }))
     }
 }
 
@@ -2169,19 +2151,10 @@ pub fn xa_dws_inl_fns(fs: Val, as_: Val, m: Val, inl_map: Val, acc: Val) -> Val 
         let f = head(fs);
         let flo = al_at(f, 0);
         let fhi = al_at(f, 1);
-        let as1 = xa_dws_skip_below(as_, flo);
+        let as1 = xa_macho_adv_ints(as_, flo);
         let segs = xa_dws_fn_inl_segs(as1, fhi, m, inl_map, None);
         let tree = xa_dws_inl_build_level(segs, 0, None);
         xa_dws_inl_fns(tail(fs), as1, m, inl_map, (if tree.is_none() { acc } else { map_put(acc, flo, tree) }))
-    }
-}
-
-/// Skip addresses strictly below `lo`.
-pub fn xa_dws_skip_below(as_: Val, lo: Val) -> Val {
-    if (pairp(as_) && (head(as_) < lo)) {
-        xa_dws_skip_below(tail(as_), lo)
-    } else {
-        as_
     }
 }
 
@@ -2222,7 +2195,7 @@ pub fn xa_dws_inl_build_level(segs: Val, depth: Val, acc: Val) -> Val {
             let gsegs = head(grp);
             let rest = tail(grp);
             let glo = al_at(head(gsegs), 0);
-            let ghi = al_at(xa_dw_last(gsegs), 1);
+            let ghi = al_at(xa_word_ziv_last(gsegs), 1);
             let kids = xa_dws_inl_build_kids(gsegs, al_wrap((depth + 1)));
             let cpos = nth(1, frame);
             xa_dws_inl_build_level(rest, depth, if (glo < ghi) {

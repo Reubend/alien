@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 94 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 92 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -71,7 +71,7 @@ pub fn xa_qq_mk_cons(a: Val, b: Val) -> Val {
         al_eq(head(b), sym("quote")) &&
         pairp(tail(b)) &&
         tail(tail(b)).is_none() &&
-        al_truthy(&(xa_proper_list_p(nth(1, b))))) {
+        al_truthy(&(xa_asm_proper_list_p(nth(1, b))))) {
         vec![sym("__xa_b_append"), vec![sym("__xa_b_list"), a], b]
     } else {
         vec![sym("__xa_b_cons"), a, b]
@@ -130,7 +130,7 @@ pub fn xa_qq_eval(form: Val, depth: Val, kstk: Val) -> Val {
         let hd = head(form);
         let tl = tail(form);
         if (symbolp(hd) && (string_downcase(hd.to_string()) == "__xa_vec_lit")) {
-            if xa_proper_list_p(tl).is_none() {
+            if xa_asm_proper_list_p(tl).is_none() {
                 panic!("{}", "Malformed vector literal");
             } else {
                 xa_qq_vec_eval(tl, depth, cons(vec![4, None], kstk))
@@ -699,7 +699,7 @@ pub fn xa_mac_body_binders(stk: Val, acc: Val) -> Val {
                     (hn == "for") ||
                     (hn == "dotimes") ||
                     (hn == "dolist")) { xa_mac_pat_syms_avl(vec![head(args)], acc) } else { (if (hn == "match") { xa_mac_cls_pat_syms_avl(tail(args), acc) } else { (if (hn == "recv-match") { xa_mac_cls_pat_syms_avl(args, acc) } else { acc }) }) }) }) }) }) }) });
-                xa_mac_body_binders(xa_mod_push_any(e, rem), nacc)
+                xa_mac_body_binders(xa_ffi_push_any(e, rem), nacc)
             }
         }
     }
@@ -1038,17 +1038,6 @@ pub fn xa_chk_bad_op_head_opts(s: Val, allow_stash: Val) -> Val {
     }
 }
 
-/// Pushes all elements (including any improper dotted tail) of a list onto an explicit validation worklist.
-pub fn xa_chk_push_list(xs: Val, acc: Val) -> Val {
-    if xs.is_none() {
-        acc
-    } else if pairp(xs) {
-        xa_chk_push_list(tail(xs), cons(head(xs), acc))
-    } else {
-        cons(xs, acc)
-    }
-}
-
 /// Pushes expressions tagged with top-level flag onto the internal-op preflight validation stack.
 pub fn xa_chk_push_exprs(xs: Val, istop: Val, acc: Val) -> Val {
     if xs.is_none() {
@@ -1101,11 +1090,11 @@ pub fn xa_chk_decl_loop(dstk: Val) -> Val {
         } else if al_truthy(&(xa_sym_type_quote_p(d))) {
             xa_chk_decl_loop(rem)
         } else if (pairp(d) && symbolp(head(d)) && (head(d).to_string() == "__xa_vec_lit")) {
-            xa_chk_decl_loop(xa_chk_push_list(tail(d), rem))
+            xa_chk_decl_loop(xa_ffi_push_any(tail(d), rem))
         } else if vecp(d) {
             xa_chk_decl_loop(xa_append_fast(xa_qq_vec_to_list(d, (d.len() - 1), None), rem))
         } else if pairp(d) {
-            xa_chk_decl_loop(xa_chk_push_list(d, rem))
+            xa_chk_decl_loop(xa_ffi_push_any(d, rem))
         } else {
             xa_chk_decl_loop(rem)
         }
@@ -1135,7 +1124,7 @@ pub fn xa_chk_let_bnds(bnds: Val, acc: Val) -> Val {
                     } else {
                         true
                     };
-                    xa_chk_decl_loop(xa_chk_push_list(tail(v), None))
+                    xa_chk_decl_loop(xa_ffi_push_any(tail(v), None))
                 } else {
                     xa_chk_decl_loop(vec![v])
                 }
@@ -1209,10 +1198,10 @@ pub fn xa_chk_pat_loop(pstk: Val) -> Val {
                 } else if al_truthy(&(xa_chk_bad_bind_p(hn, None))) {
                     panic!("{}", concat("Forbidden internal compiler op in user code: ", hd.to_string()));
                 } else {
-                    xa_chk_pat_loop(xa_chk_push_list(tail(p), rem))
+                    xa_chk_pat_loop(xa_ffi_push_any(tail(p), rem))
                 }
             } else {
-                xa_chk_pat_loop(xa_chk_push_list(p, rem))
+                xa_chk_pat_loop(xa_ffi_push_any(p, rem))
             }
         }
     }
@@ -1303,7 +1292,7 @@ pub fn xa_chk_param_list_p(ps: Val) -> Val {
         let p = head(ps);
         if symbolp(p) {
             xa_chk_param_list_p(tail(ps))
-        } else if (pairp(p) && symbolp(head(p)) && al_truthy(&(xa_proper_list_p(p))) && pairp(tail(p))) {
+        } else if (pairp(p) && symbolp(head(p)) && al_truthy(&(xa_asm_proper_list_p(p))) && pairp(tail(p))) {
             xa_chk_param_list_p(tail(ps))
         } else {
             None
@@ -1380,7 +1369,7 @@ pub fn xa_chk_rest_tail(rest: Val) -> Val {
             true
         }
     } else if (pairp(head(rest)) &&
-        al_truthy(&(xa_proper_list_p(head(rest)))) &&
+        al_truthy(&(xa_asm_proper_list_p(head(rest)))) &&
         symbolp(head(head(rest))) &&
         pairp(tail(head(rest))) &&
         tail(tail(head(rest))).is_none()) {
@@ -1752,7 +1741,7 @@ pub fn xa_chk_shape_form_b(hn: Val, args: Val, n: Val) -> Val {
             xa_chk_shape_params(nth(1, args))
         } else if ((n >= 3) &&
             pairp(head(args)) &&
-            al_truthy(&(xa_proper_list_p(head(args)))) &&
+            al_truthy(&(xa_asm_proper_list_p(head(args)))) &&
             symbolp(head(head(args))) &&
             head(head(args)).is_none().is_none()) {
             let hi = xa_parse_fn_hdr(head(args), "Function error");
@@ -1918,17 +1907,6 @@ pub fn xa_chk_internal_form(hd: Val, hn: Val, args: Val, istop: Val, rem: Val, a
     }
 }
 
-/// Pushes each element of a quasiquoted vector's element list onto a `(expr . depth)` worklist.
-pub fn xa_chk_push_qq_list(xs: Val, d: Val, stk: Val) -> Val {
-    if xs.is_none() {
-        stk
-    } else if pairp(xs) {
-        xa_chk_push_qq_list(tail(xs), d, cons(cons(head(xs), d), stk))
-    } else {
-        cons(cons(xs, d), stk)
-    }
-}
-
 /// Extracts depth-0 `,` and `,@` unquoted expressions from a `quasiquote` template onto the top-level-tagged
 /// check stack.
 pub fn xa_chk_push_qq_unq(stk: Val, out: Val) -> Val {
@@ -1945,7 +1923,7 @@ pub fn xa_chk_push_qq_unq(stk: Val, out: Val) -> Val {
             let hd = head(e);
             let tl = tail(e);
             if (symbolp(hd) && (string_downcase(hd.to_string()) == "__xa_vec_lit")) {
-                xa_chk_push_qq_unq(xa_chk_push_qq_list(tl, d, rem), out)
+                xa_chk_push_qq_unq(xa_ffi_push_env_exprs(tl, d, rem), out)
             } else if (symbolp(hd) &&
                 ((string_downcase(hd.to_string()) == "unquote") ||
                     (string_downcase(hd.to_string()) == "unquote-splicing")) &&
@@ -1983,7 +1961,7 @@ pub fn xa_chk_push_qq_unq_raw(stk: Val, out: Val) -> Val {
             let hd = head(e);
             let tl = tail(e);
             if (symbolp(hd) && (string_downcase(hd.to_string()) == "__xa_vec_lit")) {
-                xa_chk_push_qq_unq_raw(xa_chk_push_qq_list(tl, d, rem), out)
+                xa_chk_push_qq_unq_raw(xa_ffi_push_env_exprs(tl, d, rem), out)
             } else if (symbolp(hd) &&
                 ((string_downcase(hd.to_string()) == "unquote") ||
                     (string_downcase(hd.to_string()) == "unquote-splicing")) &&
@@ -2139,14 +2117,17 @@ pub fn xa_chk_internal_form_b(hd: Val, hn: Val, args: Val, istop: Val, rem: Val,
         }
     } else if (al_truthy(&(istop)) &&
         ((hn == "defstruct") || (hn == "struct") || (hn == "data") || (hn == "type"))) {
-        let _dok = xa_chk_decl_loop(xa_chk_push_list(xa_nt_decl_args(hn, args), None));
+        let _dok = xa_chk_decl_loop(xa_ffi_push_any(xa_nt_decl_args(hn, args), None));
         xa_check_internal_loop(rem, allow_stash)
     } else if (al_truthy(&(istop)) && (hn == "export")) {
         xa_check_internal_loop(xa_chk_syms_or_exprs(args, None, rem), allow_stash)
     } else if (al_truthy(&(istop)) && ((hn == "extern-c") || (hn == "export-c"))) {
-        let _dok = xa_chk_decl_loop(xa_chk_push_list(args, None));
+        let _dok = xa_chk_decl_loop(xa_ffi_push_any(args, None));
         xa_check_internal_loop(rem, allow_stash)
-    } else if (al_truthy(&(istop)) && (hn == "module") && pairp(args) && al_truthy(&(xa_proper_list_p(args)))) {
+    } else if (al_truthy(&(istop)) &&
+        (hn == "module") &&
+        pairp(args) &&
+        al_truthy(&(xa_asm_proper_list_p(args)))) {
         xa_check_internal_loop(cons(cons(head(args), None), xa_chk_push_exprs(tail(args), true, rem)), allow_stash)
     } else {
         xa_check_internal_loop(xa_chk_push_proper_exprs(args, None, rem), allow_stash)
@@ -2291,7 +2272,7 @@ pub fn xa_chk_int_syms_loop(stk: Val, allow_stash: Val) -> Val {
 /// Post-module/macro guard ensuring expanded code introduces no forbidden `__xa_*` references
 /// (optionally allowing host stash ops in trusted evaluator builds).
 pub fn xa_check_no_internal_syms_only_opts(forms: Val, allow_stash: Val) -> Val {
-    xa_chk_int_syms_loop(xa_chk_push_list(forms, None), allow_stash)
+    xa_chk_int_syms_loop(xa_ffi_push_any(forms, None), allow_stash)
 }
 
 /// Post-module/macro guard ensuring expanded code introduces no forbidden user-facing `__xa_*` symbol references.

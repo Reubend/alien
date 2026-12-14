@@ -1893,7 +1893,7 @@ fun xaBeX64WideInstBadP(ins: Any?, valtbl: Any?, vmap: Any?, locMap: Any?): Any?
     val opstr = xaAirInstOp(ins).toString()
     val args = xaAirInstArgs(ins)
     val ds = xaAirInstDsts(ins)
-    val d0Ty = if (pairp(ds)) xaAirVDstType(ds.first) else null
+    val d0Ty = if (pairp(ds)) xaAirVParamType(ds.first) else null
     val hasTy = (pairp(args) && xaAirVOpTag(args.first) == "imm-type")
     val rem = if (hasTy != null) args.second else args
     when {
@@ -2485,7 +2485,7 @@ fun xaBeX64VsfCand(ins: Any?, valtbl: Any?): Any? {
     if (!((op == "l.add" || op == "l.sub") &&
         pairp(dsts) &&
         dsts.second == null &&
-        xaAirVDstType(dsts.first).toString() == "i64" &&
+        xaAirVParamType(dsts.first).toString() == "i64" &&
         pairp(a) &&
         pairp(a.second) &&
         a.second.second == null)) {
@@ -3560,7 +3560,7 @@ fun xaBeX64LowerIsa(ins: Any?, dsts: Any?, args: Any?, locMap: Any?, vmap: Any?,
 }
 
 // Concatenate a list of raw byte integers into a binary string for `(ascii ...)`.
-private fun xaMdBytesLoop(bs: Any?, acc: Any?): Any? {
+fun xaMdBytesLoop(bs: Any?, acc: Any?): Any? {
     if (bs == null) {
         return bytesConcat(reverse(acc))
     } else {
@@ -3593,7 +3593,7 @@ private fun xaMdLoadYmm256(acc: Any?, ymm: Any?, tmp: Any?, off: Any?, ws: Any?)
 }
 
 // Compute optional REX prefix (0 when unnecessary) for two register indices (reg, rm).
-private fun xaMdRex(reg: Any?, rm: Any?): Any? {
+fun xaMdRex(reg: Any?, rm: Any?): Any? {
     val r = if (reg >= 8L) 4L else 0L
     val b = if (rm >= 8L) 1L else 0L
     if (r == 0L && b == 0L) {
@@ -3604,7 +3604,7 @@ private fun xaMdRex(reg: Any?, rm: Any?): Any? {
 }
 
 // Compute register-to-register ModRM byte (`11 reg[2:0] rm[2:0]`).
-private fun xaMdModrm(reg: Any?, rm: Any?): Any? {
+fun xaMdModrm(reg: Any?, rm: Any?): Any? {
     return 192L + ((reg % 8L) * 8L) + (rm % 8L)
 }
 
@@ -4085,7 +4085,7 @@ fun xaBeX64Sha1HwIr(lbl: Any?, lLp: Any?, lRet: Any?): Any? {
 // Materialize the exact fallback as a normal ABI call, not an instruction-selection side effect.
 private fun xaBeX64FpxCold(ins: Any?, ds: Any?, ptr: Any?, raw: Any?, ret: Any?): Any? {
     val op = xaAirInstOp(ins)
-    val ty = xaAirVDstType(ds.first)
+    val ty = xaAirVParamType(ds.first)
     val packed = xaAirVVecTypeP(ty)
     val nm = xaAirFpxSoftHelper(
         op,
@@ -4130,7 +4130,7 @@ private fun xaBeX64FpxSplit(ins: Any?, marker: Any?, fn: Any?, n: Any?, blk: Any
     val qp = xaBeX64FpxFresh("w13qp_", q.second, fn)
     val n1 = qp.second
     val ds = xaAirInstDsts(ins)
-    val ty = xaAirVDstType(ds.first)
+    val ty = xaAirVParamType(ds.first)
     val ha = listOf(listOf(hv.first, ty))
     val ca = listOf(listOf(cv.first, ty))
     val src = xaAirInstSrc(ins)
@@ -4252,7 +4252,7 @@ private fun xaBeX64FpxLanes(ins: Any?, fn: Any?, lane: Any?, ety: Any?, nb: Any?
 // is taken after every lane is fused, so its address never lives across a lane's software fallback call.
 private fun xaBeX64FpxScalarize(ins: Any?, fn: Any?, n: Any?): Any? {
     val ds = xaAirInstDsts(ins)
-    val ty = xaAirVDstType(ds.first)
+    val ty = xaAirVParamType(ds.first)
     val ety = (nth(1L, ty)).toString()
     val p = xaBeX64FpxFresh("w13p_", n, fn)
     val v = listOf("var", p.first)
@@ -4375,7 +4375,7 @@ private fun xaBeX64FpxDefs(bs: Any?, b: Any?, i: Any?, defs: Any?, mask: Any?): 
 
 // Is this SSA operand the result of the canonical AVX2/FMA flag read?
 private fun xaBeX64FpxAvxReadP(a: Any?, defs: Any?): Any? {
-    val v = xaBeX64FpxVar(a)
+    val v = xaAirPwfVar(a)
     if (v == null) {
         return null
     } else {
@@ -4392,7 +4392,7 @@ private fun xaBeX64FpxAvxReadP(a: Any?, defs: Any?): Any? {
 // Return the proven edge's position in a branch, allowing either operand order in the zero comparison.
 private fun xaBeX64FpxGuardEdge(tm: Any?, defs: Any?): Any? {
     val a = xaAirTermArgs(tm)
-    val v = xaBeX64FpxVar(a.first)
+    val v = xaAirPwfVar(a.first)
     if (v == null || !(xaAirTermOp(tm) == "br")) {
         return null
     } else {
@@ -4523,7 +4523,7 @@ private fun xaBeX64FpxAvx2SeedP(ins: Any?): Any? {
         run {
             val ds = xaAirInstDsts(ins)
             val `as` = xaAirInstArgs(ins)
-            ((pairp(ds) && xaBeX64FpxVecBytes(xaAirVDstType(ds.first)) == 32L) ||
+            ((pairp(ds) && xaBeX64FpxVecBytes(xaAirVParamType(ds.first)) == 32L) ||
                 (pairp(`as`) &&
                     xaAirVOpTag(`as`.first) == "imm-type" &&
                     xaBeX64FpxVecBytes(xaAirVOpArg1(`as`.first)) == 32L))
@@ -4928,7 +4928,7 @@ fun xaBeX64LowerFmaOp(ins: Any?, opstr: Any?, ctx: Any?, st: Any?): Any? {
     return xaBeX64EmitHwFmaEx(
         null,
         opstr == "l.fmsub",
-        xaAirVDstType(d0).toString(),
+        xaAirVParamType(d0).toString(),
         d0Xloc,
         args.first,
         nth(1L, args),

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 56 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 54 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -20,22 +20,6 @@ def al_div(a, b):  # integers: floored division; floats: IEEE 754 division; mixi
             return float("-inf") if ((a < 0.0) != (str(b) == "-0.0")) else float("inf")
         return a / b
     raise TypeError("Cannot mix integer and float operands")
-
-# Stage-0 tail-recursive helper extracting fixed-width little-endian bytes from an integer.
-def xa_air_rt_w1n_u64_bytes(v, k, acc):
-    if (k <= 0):
-        return reverse(acc)
-    else:
-        q = al_div(v, 256)
-        return xa_air_rt_w1n_u64_bytes(q, (k - 1), cons((v - (q * 256)), acc))
-
-# Flattens a list of 64-bit unsigned table entries into contiguous little-endian raw bytes.
-def xa_air_rt_w1n_u64s_bytes(xs, acc):
-    if (xs is None):
-        return reverse(acc)
-    else:
-        bs = xa_air_rt_w1n_u64_bytes(head(xs), 8, None)
-        return xa_air_rt_w1n_u64s_bytes(tail(xs), xa_rev_prepend(bs, acc))
 
 # Returns the Ryu compressed 128-bit positive power-of-5 base table (26 u64 words) for f64 formatting.
 def xa_air_rt_w1n_ryu_bsp_list():
@@ -292,42 +276,42 @@ def xa_air_rt_w1n_data():
             sym("data"),
             "rt_d_f64_pow10",
             "raw",
-            xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_f64_pow10_list(), None)
+            xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_f64_pow10_list(), None)
         ],
         [
             sym("data"),
             "rt_d_w1n_ryu_hot_pos",
             "raw",
-            xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_ryu_hot(0, 1, 1, None, None), None)
+            xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_ryu_hot(0, 1, 1, None, None), None)
         ],
         [
             sym("data"),
             "rt_d_w1n_ryu_hot_inv",
             "raw",
-            xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_ryu_hot(0, 1, 1, True, None), None)
+            xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_ryu_hot(0, 1, 1, True, None), None)
         ],
         [
             sym("data"),
             "rt_d_ryu_pow10_u64",
             "raw",
-            xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_pow10_u64_list(), None)
+            xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_pow10_u64_list(), None)
         ],
         [
             sym("data"),
             "rt_d_w1n_p5div",
             "raw",
-            xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_p5div_list(0, 1, 1, None), None)
+            xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_p5div_list(0, 1, 1, None), None)
         ],
         [
             sym("data"),
             "rt_d_ryu_p5",
             "raw",
-            xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_p5_list_loop(26, 1, None), None)
+            xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_p5_list_loop(26, 1, None), None)
         ],
-        [sym("data"), "rt_d_ryu_bsp", "raw", xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_ryu_bsp_list(), None)],
-        [sym("data"), "rt_d_ryu_binv", "raw", xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_ryu_binv_list(), None)],
-        [sym("data"), "rt_d_ryu_csp", "raw", xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_ryu_csp_list(), None)],
-        [sym("data"), "rt_d_ryu_cinv", "raw", xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_ryu_cinv_list(), None)]
+        [sym("data"), "rt_d_ryu_bsp", "raw", xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_ryu_bsp_list(), None)],
+        [sym("data"), "rt_d_ryu_binv", "raw", xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_ryu_binv_list(), None)],
+        [sym("data"), "rt_d_ryu_csp", "raw", xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_ryu_csp_list(), None)],
+        [sym("data"), "rt_d_ryu_cinv", "raw", xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_ryu_cinv_list(), None)]
     ]
 
 # Scan a bounded byte span once (with 8-byte SWAR chunks for long fixnums). A non-fixnum result encodes the first digit's offset and the minus flag.

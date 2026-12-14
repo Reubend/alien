@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 141 fns, 0 structs | 8 effectful]
+// [Alien pure view (rust) | 138 fns, 0 structs | 8 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -782,8 +782,7 @@ fn xa_be_a64_collect_udata_lbls(udata: Val, m: Val) -> Val {
 }
 
 /// True when AArch64 runtime `.data` label `nm` must be retained for `live-lbls`.
-// local
-fn xa_be_a64_rt_data_keep_lbl_p(nm: Val, live_lbls: Val) -> Val {
+pub fn xa_be_a64_rt_data_keep_lbl_p(nm: Val, live_lbls: Val) -> Val {
     al_or(
         xa_sb_has_p(nm, live_lbls),
         || al_or(
@@ -900,21 +899,12 @@ fn xa_be_a64_standalone_jit_stubs_live(alts: Val, fns: Val, ref_m: Val, seen: Va
     }
 }
 
-/// Insert a chunk's string symbol definitions into a defined-label lookup set.
-pub fn xa_be_a64_collect_sdefs_into(sdefs: Val, tbl: Val) -> Val {
-    if sdefs.is_none() {
-        tbl
-    } else {
-        xa_be_a64_collect_sdefs_into(tail(sdefs), map_put(tbl, head(head(sdefs)), true))
-    }
-}
-
 /// Gather all string symbol definitions across a list of packed code chunks.
 pub fn xa_be_a64_collect_chunks_lbls(chunks: Val, tbl: Val) -> Val {
     if chunks.is_none() {
         tbl
     } else {
-        xa_be_a64_collect_chunks_lbls(tail(chunks), xa_be_a64_collect_sdefs_into(nth(3, head(chunks)), tbl))
+        xa_be_a64_collect_chunks_lbls(tail(chunks), xa_air_opt_sb_add_ps(nth(3, head(chunks)), tbl))
     }
 }
 
@@ -984,19 +974,8 @@ fn xa_be_a64_unused_jit_cli_stubs_live_m(names_m: Val, ref_m: Val) -> Val {
     xa_be_a64_standalone_jit_stubs_live_m(alts, names_m, ref_m, HashMap::new(), s2)
 }
 
-/// Filter label list `ks` to those registered in builtin closure table `bclo-tbl`.
-// local
-fn xa_be_a64_bclo_filter(ks: Val, bclo_tbl: Val, acc: Val) -> Val {
-    if ks.is_none() {
-        acc
-    } else {
-        xa_be_a64_bclo_filter(tail(ks), bclo_tbl, (if al_truthy(&(xa_sb_has_p(head(ks), bclo_tbl))) { cons(head(ks), acc) } else { acc }))
-    }
-}
-
 /// Insert each builtin closure's target function label from `bclo-refs` via `bclo-tbl` into label map `m`.
-// local
-fn xa_be_a64_add_bclo_flbls(bclo_refs: Val, bclo_tbl: Val, m: Val) -> Val {
+pub fn xa_be_a64_add_bclo_flbls(bclo_refs: Val, bclo_tbl: Val, m: Val) -> Val {
     if bclo_refs.is_none() {
         m
     } else {
@@ -1012,7 +991,7 @@ pub fn xa_be_a64_finish_elf_from_user_opts(u_chunks: Val, top_chunks: Val, cmod0
     let rt_mod = (if al_truthy(&(raw_p)) { None } else { head(rt_pr) });
     let rt_fn_lbl_map = (if al_truthy(&(raw_p)) { nth(3, rt_pr) } else { tail(rt_pr) });
     let rt_mod_data = (if al_truthy(&(raw_p)) { head(rt_pr) } else { xa_air_mod_data(rt_mod) });
-    let rt_dm = xa_be_a64_build_data_map_loop(rt_mod_data, HashMap::new());
+    let rt_dm = xa_be_x64_build_data_map_loop(rt_mod_data, HashMap::new());
     let cmod0p = xa_air_preintern_data_loop(rt_mod_data, cmod0c);
     let rt_res = if al_truthy(&(raw_p)) {
         xa_be_a64_compile_full_rt_packed(nth(1, rt_pr), nth(2, rt_pr), rt_fn_lbl_map, rt_dm, cmod0p)
@@ -1043,7 +1022,7 @@ pub fn xa_be_a64_finish_elf_from_user_opts(u_chunks: Val, top_chunks: Val, cmod0
             xa_be_a64_collect_udata_lbls(udata, __th_4)
         }
     };
-    let bclo_refs_f = (if al_truthy(&(uses_jit_p)) { map_keys(bclo_tbl) } else { (if al_truthy(&(raw_p)) { xa_be_a64_merge_bclos(bclo_refs0, xa_be_a64_merge_bclos(xa_be_a64_bclo_filter(map_keys(rt_refs0), bclo_tbl, None), xa_air_rt_bclo_refs_from_fn_lists(None, rt_mod_data, modf, bclo_tbl))) } else { xa_be_a64_merge_bclos(xa_be_a64_merge_bclos(bclo_refs0, xa_air_rt_collect_bclo_refs(rt_mod, cmod0c)), xa_air_rt_collect_bclo_refs(None, modf)) }) });
+    let bclo_refs_f = (if al_truthy(&(uses_jit_p)) { map_keys(bclo_tbl) } else { (if al_truthy(&(raw_p)) { xa_be_a64_merge_bclos(bclo_refs0, xa_be_a64_merge_bclos(xa_air_l_cwh_only_dm(map_keys(rt_refs0), bclo_tbl, None), xa_air_rt_bclo_refs_from_fn_lists(None, rt_mod_data, modf, bclo_tbl))) } else { xa_be_a64_merge_bclos(xa_be_a64_merge_bclos(bclo_refs0, xa_air_rt_collect_bclo_refs(rt_mod, cmod0c)), xa_air_rt_collect_bclo_refs(None, modf)) }) });
     let rt_refs = if al_truthy(&(uses_jit_p)) {
         None
     } else {
@@ -1119,7 +1098,7 @@ pub fn xa_be_a64_finish_elf_from_user_opts(u_chunks: Val, top_chunks: Val, cmod0
             let rt_data0 = xa_be_a64_rt_data_for_opts(bclo_refs_f, None);
             let def_lbls = {
                 let __th_1 = map_put(HashMap::new(), "xa_bss_base", true);
-                let __th_2 = xa_be_a64_collect_sdefs_into(nth(3, pfx_chunk), __th_1);
+                let __th_2 = xa_air_opt_sb_add_ps(nth(3, pfx_chunk), __th_1);
                 let __th_3 = xa_be_a64_collect_chunks_lbls(rt_chunks, __th_2);
                 xa_be_a64_collect_lbls_into(rt_data0, __th_3)
             };
@@ -1367,7 +1346,7 @@ pub fn xa_be_a64_build_elf_from_cmod_tgt(cmod0: Val, prof: Val) -> Val {
         let hmod0 = (if al_truthy(&(xa_air_err_p(lr))) { panic!("{}", tail(lr)) } else { tail(lr) });
         let hmod = xa_obj_add_fn_attr_mod(hmod0, "tgt-a64");
         let mod_data = xa_air_mod_data(hmod);
-        let data_map = xa_be_a64_build_data_map_loop(mod_data, HashMap::new());
+        let data_map = xa_be_x64_build_data_map_loop(mod_data, HashMap::new());
         let o0_p = al_eq(prof, sym("o0"));
         let prof_real = (if al_truthy(&(o0_p)) { None } else { prof });
         let no_inl = if al_truthy(&(o0_p)) {
@@ -1475,16 +1454,6 @@ pub fn xa_be_a64_compile_elf_eval(forms: Val) -> Val {
         ),
         xa_be_a64_cli_dotprod_p()
     ), None)
-}
-
-/// Build a fast lookup map from host runtime symbol names to absolute 64-bit addresses for JIT linking.
-pub fn xa_be_a64_jit_ext_tbl(symalist: Val, tbl: Val) -> Val {
-    if symalist.is_none() {
-        tbl
-    } else {
-        let ent = head(symalist);
-        xa_be_a64_jit_ext_tbl(tail(symalist), map_put(tbl, head(ent), tail(ent)))
-    }
 }
 
 /// Look up an external host runtime symbol address in `ext-tbl`, erroring if unresolved.
@@ -1633,7 +1602,7 @@ pub fn xa_be_a64_data_quote(kind: Val, lbl: Val, payload: Val, cm: Val) -> Val {
     if ((kind == "vec") ||
         ((kind == "f64") &&
             f64p(payload) &&
-            xa_be_a64_float_special_bits(f64_to_str(payload)).is_none())) {
+            xa_be_x64_float_special_bits(f64_to_str(payload)).is_none())) {
         let hit = xa_cmod_quote_lbl_get(lbl, payload, cm);
         if hit.is_none() {
             xa_cmod_add_quote_lbl(lbl, payload, xa_be_a64_norm_qval(payload), cm)
@@ -1652,7 +1621,7 @@ pub fn xa_be_a64_compile_jit_from_cmod(cmod0: Val, symalist: Val, jitvbase: Val)
     let lr = xa_air_l_lower_mod_cmod_opts(cmod0, top_fn, vec!["jit", true, None]);
     let hmod = (if al_truthy(&(xa_air_err_p(lr))) { panic!("{}", tail(lr)) } else { tail(lr) });
     let mod_data = xa_air_mod_data(hmod);
-    let data_map = xa_be_a64_build_data_map_loop(mod_data, HashMap::new());
+    let data_map = xa_be_x64_build_data_map_loop(mod_data, HashMap::new());
     let sb = xa_cmod_sandbox_p(cmod0);
     let lmod = if al_truthy(&(sb)) {
         xa_air_opt_verify_hmod(true, hmod)
@@ -1685,9 +1654,9 @@ pub fn xa_be_a64_compile_jit_from_cmod(cmod0: Val, symalist: Val, jitvbase: Val)
     let ipr = xa_be_a64_init_program_ir_as("xa_init_program", None, cmod0c, top_fn, fn_lbl_map);
     let modf = head(ipr);
     let init_ir = tail(ipr);
-    let code_forms = reverse(xa_be_a64_flatten_irs(top_irs, xa_rev_prepend(init_ir, xa_be_a64_flatten_irs(u_irs, None))));
+    let code_forms = reverse(xa_air_rt_pal_concat_rev(top_irs, xa_rev_prepend(init_ir, xa_air_rt_pal_concat_rev(u_irs, None))));
     let udata = xa_be_a64_x86data_to_a64_loop(xa_build_user_data(modf), None);
-    let ext_tbl = xa_be_a64_jit_ext_tbl(symalist, HashMap::new());
+    let ext_tbl = xa_o2_fwd_alist_to_map(symalist, HashMap::new());
     xa_be_a64_emit_jit(code_forms, udata, ext_tbl, jitvbase)
 }
 

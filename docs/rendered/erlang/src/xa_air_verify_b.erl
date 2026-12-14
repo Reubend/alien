@@ -516,7 +516,7 @@ xa_air_v_add_arena_dsts(Dsts, Ad, Avals, Killed) ->
         false ->
             D = al_car(Dsts),
             Nm = xa_air_v_dst_name(D),
-            Ty = xa_air_v_dst_type(D),
+            Ty = xa_air_v_param_type(D),
             K2 = xa_air_v_set_del(Nm, Killed),
             A2 = case ((Ad > 0) andalso al_truthy(xa_air_v_type_is_p(Ty, "val"))) of
                 true -> xa_sb_put(Nm, Ad, Avals);
@@ -1191,7 +1191,7 @@ xa_air_v_inst_defines_heap_ptr_p(Inst, Hptrs) ->
         true -> nil;
         false -> case ((Opstr =:= "l.addr") orelse (Opstr =:= "l.alloc") orelse (Opstr =:= "l.alloc.fill")) of
             true -> true;
-            false -> case al_truthy(xa_air_v_type_is_p(xa_air_v_dst_type(al_car(Dsts)), "ptr")) of
+            false -> case al_truthy(xa_air_v_type_is_p(xa_air_v_param_type(al_car(Dsts)), "ptr")) of
                 true -> xa_air_v_args_any_in_map_p(xa_air_inst_args(Inst), Hptrs);
                 false -> nil
             end

@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 189 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 186 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -376,7 +376,7 @@ function xaBeX64DdbSeedBits(ks, sb, lo, hi) {
   }
 }
 
-/** xa-be-x64-ddb-unreferenced-p over the referenced set of xa-be-x64-ddb-index-bs (`sb` for `lo..hi`, else `refs`). */
+/** Check none of `candidates` occur in the referenced set of xa-be-x64-ddb-index-bs (`sb` for `lo..hi`, else `refs`). */
 function xaBeX64DdbUnreferencedBsP(candidates, refs, sb, lo, hi) {
   if ((candidates === null)) {
     return null;
@@ -391,18 +391,6 @@ function xaBeX64DdbUnreferencedBsP(candidates, refs, sb, lo, hi) {
     return true;
   } else {
     return xaBeX64DdbUnreferencedBsP(tail(candidates), refs, sb, lo, hi);
-  }
-}
-
-/** If every candidate is referenced, no local block can trigger dead-block reachability. */
-// local
-function xaBeX64DdbUnreferencedP(candidates, refs) {
-  if ((candidates === null)) {
-    return null;
-  } else if ((!refs.has(head(candidates)))) {
-    return true;
-  } else {
-    return xaBeX64DdbUnreferencedP(tail(candidates), refs);
   }
 }
 
@@ -577,7 +565,7 @@ function xaBeX64DropDeadBlks(ir, ref0) {
       al_truthy((
         al_truthy(bsP)
           ? xaBeX64DdbUnreferencedBsP(nth(2n, idx), nth(0n, idx), nth(4n, idx), lo, hi)
-          : xaBeX64DdbUnreferencedP(nth(2n, idx), nth(0n, idx))
+          : xaAirR2uHasExtP(nth(2n, idx), nth(0n, idx))
       ))))) {
       return ir1;
     } else {
@@ -2066,7 +2054,7 @@ function xaBeX64LeaCse(xs, ref, lm, acc) {
         (!(b === 4n)) &&
         (!(b === 5n)) &&
         al_truthy((() => {
-          const h = xaBeX64PeepAlGet(d, lm);
+          const h = xaAirRaAlistGetInt(d, lm);
           return (pairp(h) && (al_bool((head(h) === b)) && al_equal(tail(h), disp)));
         })()))) {
         return xaBeX64LeaCse(r1, ref, lm, acc);
@@ -2358,15 +2346,6 @@ function xaBeX64RotLastBack(xs, h, coldFirst, i, calls, best) {
   }
 }
 
-/** Split `xs` after `n` elements, returning `(cons reversed-prefix suffix)`. */
-function xaBeX64RotSplit(xs, n, acc) {
-  if (((n <= 0n) || (xs === null))) {
-    return cons(acc, xs);
-  } else {
-    return xaBeX64RotSplit(tail(xs), al_wrap((n - 1n)), cons(head(xs), acc));
-  }
-}
-
 /** True when the last emitted instruction `(car acc)` can fall through into what follows it. */
 function xaBeX64RotFallsP(acc) {
   if ((acc === null)) {
@@ -2421,7 +2400,7 @@ function xaBeX64RotateLoops(xs, ref, coldFirst, acc) {
       const cc = nth(1n, hdr);
       const eLbl = nth(2n, hdr);
       const b1 = nth(3n, hdr);
-      const sp = xaBeX64RotSplit(nth(4n, hdr), nth(0n, lb), null);
+      const sp = xaAirLCwTake(nth(4n, hdr), nth(0n, lb), null);
       const tail_2 = tail(tail(sp));
       const acc1 = (al_truthy(xaBeX64RotFallsP(acc)) ? cons([7n, h], acc) : acc);
       const acc2 = cons([0n, b1], cons([51n], acc1));
@@ -3466,7 +3445,7 @@ function xaBeX64FcsRewriteDup(xs, dupM, saveM, acc) {
     return reverse(acc);
   } else if ((!(xaBeX64FcsEpiTail(xs, saveM, 0n) === null))) {
     const et = xaBeX64FcsEpiTail(xs, saveM, 0n);
-    return xaBeX64FcsRewriteDup(et, dupM, saveM, xaBeX64FcsPushUntil(xs, et, acc));
+    return xaBeX64FcsRewriteDup(et, dupM, saveM, xaGcdNewData(xs, et, acc));
   } else {
     const sr = xaBeX64FcsSubstIns(head(xs), dupM);
     if ((head(sr) === null)) {
@@ -3474,16 +3453,6 @@ function xaBeX64FcsRewriteDup(xs, dupM, saveM, acc) {
     } else {
       return xaBeX64FcsRewriteDup(tail(xs), dupM, saveM, cons(tail(sr), acc));
     }
-  }
-}
-
-/** Push elements of `xs` onto `acc` until `eq` to `stop`. */
-// local
-function xaBeX64FcsPushUntil(xs, stop, acc) {
-  if (((xs === null) || al_eq(xs, stop))) {
-    return acc;
-  } else {
-    return xaBeX64FcsPushUntil(tail(xs), stop, cons(head(xs), acc));
   }
 }
 
@@ -5009,7 +4978,6 @@ function xaBeX64LvLocalSlots(irList, safeSlotMin) {
 }
 
 /** True when `r` is one of the 8 SysV caller-saved scratch GPRs (`rax, rcx, rdx, rsi, rdi, r8, r9, r10`). */
-// local
 function xaBeX64LvCallerGprP(r) {
   return (
     al_bool((r === 0n)) ||

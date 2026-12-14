@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 167 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 164 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -669,26 +669,6 @@ func xaBeX64ShLocs(moves any, acc any) any {
 	}
 }
 
-// True when any key in `ks` is in `m`.
-func xaBeX64ShAnyKeyP(ks any, m any) any {
-	if (ks == nil) {
-		return nil
-	} else if alHas(m, alHead(ks)) {
-		return true
-	} else {
-		return xaBeX64ShAnyKeyP(alTail(ks), m)
-	}
-}
-
-// Add every key in `ks` to `m`.
-func xaBeX64ShPutKeys(ks any, m any) any {
-	if (ks == nil) {
-		return m
-	} else {
-		return xaBeX64ShPutKeys(alTail(ks), alPut(m, alHead(ks), true))
-	}
-}
-
 // Map each local label to its instruction index.
 // local
 // !unique: m: !map
@@ -927,7 +907,7 @@ func xaBeX64ShCollect(iv any, i any, n any, lblPos any, callArityM any, safeMin 
 				((fm & xaBeX64ShMovesWmask(alHead(sb), 0)) == 0) &&
 				alTruthy(xaBeX64ShMovesSafeP(alHead(sb), safeMin)) &&
 				(!(alTruthy(xaBeX64ShGuardHazardP(iv, alWrap((i - 1)), alHead(sb), hasSeteP)))) &&
-				(!(alTruthy(xaBeX64ShAnyKeyP(ks, touched)))) &&
+				(!(alTruthy(xaAirSroaAnyInP(ks, touched)))) &&
 				alTruthy(xaBeX64ShMovesDeadP(alHead(sb), iv, n, lblPos, alWrap((i + 1)), callArityM, gcLo))) {
 				return xaBeX64ShCollect(
 					iv,
@@ -938,7 +918,7 @@ func xaBeX64ShCollect(iv any, i any, n any, lblPos any, callArityM any, safeMin 
 					safeMin,
 					gcLo,
 					hasSeteP,
-					xaBeX64ShPutKeys(ks, touched),
+					xaObjX64StrSet(ks, touched),
 					alCons([]any{alWrap((i - 1)), i, alHead(sb), alTail(sb)}, acc),
 				)
 			} else {
@@ -1319,7 +1299,7 @@ func xaBeX64SteadyPrescan(xs any, prev any, stubs any, jccs any, flags any) any 
 	if (xs == nil) {
 		if (pairp(jccs) &&
 			pairp(stubs) &&
-			alTruthy(xaBeX64ShAnyKeyP(jccs, xaBeX64ShPutKeys(stubs, map[any]any{})))) {
+			alTruthy(xaAirSroaAnyInP(jccs, xaObjX64StrSet(stubs, map[any]any{})))) {
 			return (flags | 1)
 		} else {
 			return flags
@@ -1420,7 +1400,7 @@ func xaBeX64SteadyPeep(ir any, fr any, hasFpGetP any, callArityM any, safeMin an
 }
 
 // Runtime helpers `xa-be-x64-rt-tailcall` may tail-jump to: single-value allocators whose only failure, out of
-// memory, is a fatal exit (mirroring `xa-be-a64-tco-rt-ok-p`). Raising helpers (`rt_b_vec_ref`, `rt_add2`, ...)
+// memory, is a fatal exit (shared with AArch64 TCO). Raising helpers (`rt_b_vec_ref`, `rt_add2`, ...)
 // stay calls so runtime backtraces preserve the calling frame.
 func xaBeX64TcoRtOkP(lbl any) any {
 	return (stringp(lbl) &&
@@ -2062,7 +2042,7 @@ func xaBeX64NzcDiffP(ins any, v any, k any, vFixP any) any {
 	bV := (alEq(xaAirVOpTag(b), alSym("var")) && alEqual(xaAirVOpArg1(b), v))
 	aK := (alEq(xaAirVOpTag(a), alSym("imm-i")) && (xaAirVOpArg1(a) == k))
 	bK := (alEq(xaAirVOpTag(b), alSym("imm-i")) && (xaAirVOpArg1(b) == k))
-	if (!(alEqual(alStr(xaAirVDstType(alHead(xaAirInstDsts(ins)))), "i64"))) {
+	if (!(alEqual(alStr(xaAirVParamType(alHead(xaAirInstDsts(ins)))), "i64"))) {
 		return nil
 	} else if alEqual(op, "l.xor") {
 		return alOr(
@@ -2125,7 +2105,7 @@ func xaBeX64NzcScan(insts any, i any, n any, v any, k any, vFixP any, nzs any, r
 			return xaBeX64NzcScan(insts, alWrap((i + 1)), n, v, k, vFixP, nzs, res)
 		} else if (alEqual(alStr(xaAirInstOp(ins)), "l.ctz") &&
 			alEq(xaAirVOpTag(a), alSym("var")) &&
-			alEqual(alStr(xaAirVDstType(d)), "i64") &&
+			alEqual(alStr(xaAirVParamType(d)), "i64") &&
 			alHas(nzs, xaAirVOpArg1(a))) {
 			return xaBeX64NzcScan(insts, alWrap((i + 1)), n, v, k, vFixP, nzs, alPut(res, xaAirVDstName(d), true))
 		} else if alTruthy(xaBeX64NzcDiffP(ins, v, k, vFixP)) {
@@ -2403,7 +2383,7 @@ func xaBeX64RmwAt(insts any, i any, n any, ctx any, m any) any {
 	ds := xaAirInstDsts(ld)
 	if (!(pairp(ds) &&
 		(alTail(ds) == nil) &&
-		alEqual(alStr(xaAirVDstType(alHead(ds))), "i64") &&
+		alEqual(alStr(xaAirVParamType(alHead(ds))), "i64") &&
 		alTruthy(xaBeX64RmwMemP(ld, "l.load", nil, nil)))) {
 		return m
 	} else {
@@ -2414,7 +2394,7 @@ func xaBeX64RmwAt(insts any, i any, n any, ctx any, m any) any {
 		k := func() any { if alEqual(xaBeX64UseCnt(alAt(ctx, 8), w), 1) { return xaBeX64RmwFindOp(insts, alWrap((i + 1)), n, w, 8) }; return -1 }()
 		a := func() any { if (k >= 0) { return xaAirVInstAt(insts, k) }; return nil }()
 		ads := func() any { if (a == nil) { return nil }; return xaAirInstDsts(a) }()
-		nw := func() any { if (pairp(ads) && (alTail(ads) == nil) && alEqual(alStr(xaAirVDstType(alHead(ads))), "i64")) { return xaAirVDstName(alHead(ads)) }; return nil }()
+		nw := func() any { if (pairp(ads) && (alTail(ads) == nil) && alEqual(alStr(xaAirVParamType(alHead(ads))), "i64")) { return xaAirVDstName(alHead(ads)) }; return nil }()
 		s := func() any { if ((!(nw == nil)) && (alWrap((k + 1)) < n)) { return xaAirVInstAt(insts, alWrap((k + 1))) }; return nil }()
 		sv := func() any { if (s == nil) { return nil }; return nth(3, xaAirInstArgs(s)) }()
 		bg := xaBeX64RmwGpr(nth(1, args), ctx)
@@ -2643,7 +2623,7 @@ func xaBeX64EmitFnBodySvTd(airLFn any, raRes any, locMap any, vmap any, fr any, 
 		useCntM,
 		bjoinM,
 		xaBeX64FtAlignM(alHead(layout), blks, bmap, alTail(layout)),
-		xaBeX64SavePlanMap(xaAirRaResSavePlan(raRes), map[any]any{}),
+		xaBeLeafUtAlMap(xaAirRaResSavePlan(raRes), map[any]any{}),
 		jtblBlkM,
 		td,
 		xaBeX64NzCtzMap(airLFn),
@@ -2726,7 +2706,7 @@ func xaBeX64EmitFnBodySvTd(airLFn any, raRes any, locMap any, vmap any, fr any, 
 			(stringp(fnLbl) && (alLen(fnLbl) >= 3) && alTruthy(stringEqAt(fnLbl, 0, "rt_")))) {
 			return irClean0
 		} else {
-			noEhDbg := ((dbgM == nil) && (!(alTruthy(xaBeX64FnHasHandlerP(blks, 0, xaAirVNblks(blks))))))
+			noEhDbg := ((dbgM == nil) && (!(alTruthy(xaAirRaBlocksHaveHandlerP(blks, 0, xaAirVNblks(blks))))))
 			rets := xaAirFnRets(airLFn)
 			sr0 := alAnd(
 				(!alTruthy(mvRetP)),
@@ -3685,17 +3665,6 @@ func xaBeX64PpHbmPickReg(cands any, sm any, um int64) int64 {
 }
 
 // local
-func xaBeX64PpHbmPickCm(cands any, cm any, bcm int64) int64 {
-	if (cands == nil) {
-		return -1
-	} else if (alHas(cm, alHead(cands)) && ((bcm & alWrap(alShl(1, alHead(cands)))) == 0)) {
-		return alHead(cands)
-	} else {
-		return xaBeX64PpHbmPickCm(alTail(cands), cm, bcm)
-	}
-}
-
-// local
 func xaBeX64PpHbmRw(xs any, kreg int64, kv any, cval any, lblToBid any, liveInM any, retMask int64, acc any) any {
 	if (xs == nil) {
 		return reverse(acc)
@@ -4095,7 +4064,7 @@ func xaBeX64PpHoistBtMask(ir any, noMvRetP any) any {
 						kv := func() any { if (bk == nil) { return nil }; return alHead(bk) }()
 						bc := func() any { if (bk == nil) { return 0 }; return alTail(bk) }()
 						fr := func() any { if (kv == nil) { return -1 }; return xaBeX64PpHbmPickReg([]any{14, 15, 3, 12, 13}, sm, nth(0, sc)) }()
-						cr := func() any { if ((fr < 0) && (!(kv == nil)) && (bc >= 5) && (alWrap((2 * bc)) > nth(3, sc))) { return xaBeX64PpHbmPickCm([]any{3, 14, 15, 12, 13, 0, 1, 2, 8, 9, 10}, cm, nth(2, sc)) }; return -1 }()
+						cr := func() any { if ((fr < 0) && (!(kv == nil)) && (bc >= 5) && (alWrap((2 * bc)) > nth(3, sc))) { return xaBeX64PpHbmPickReg([]any{3, 14, 15, 12, 13, 0, 1, 2, 8, 9, 10}, cm, nth(2, sc)) }; return -1 }()
 						kreg := func() any { if (fr >= 0) { return fr }; return cr }()
 						cval := func() any { if ((fr < 0) && (cr >= 0)) { return alGet(cm, cr) }; return nil }()
 						if (kreg < 0) {

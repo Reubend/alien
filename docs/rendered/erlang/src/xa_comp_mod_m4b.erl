@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 219 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 208 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_qs_min_cells/0, xa_qs_prefault_p/1, xa_qs_cells_loop/2, xa_qs_static_p/1, xa_qs_new_lbls/4, xa_qs_lbl_in_p/2, xa_qs_ins_has_p/2, xa_qs_rewrite_ir/3, xa_qs_word_bytes/1, xa_qs_images_loop/3, xa_qs_static_quos/2, xa_qs_qid_set/2, xa_qs_eager_quos/3, xa_qs_src_items/2, xa_qs_data/6, xa_qs_fix_field_ir/4, xa_qs_routines_ir/0, xa_qs_fix_ir/1, xa_qs_prefault_ir/0, xa_air_m4b_compile_init_program_qs/3, xa_air_m4b_user_data_qs/2, xa_air_m4b_compile_init_program/3, xa_air_m4b_init_program_core/5, xa_air_m4b_bclo_target_fns/3, xa_air_m4b_merge_bclos_loop/3, xa_air_m4b_merge_bclos/2, xa_air_m4b_static_rt_roots/0, xa_air_m4b_static_rt_roots_compact/1, xa_air_m4b_generic_cli_roots/0, xa_air_m4b_exports_all_zero_p/1, xa_air_m4b_exports_has_repl_step_p/1, xa_air_m4b_tramp_mask_from_kept/4, xa_air_m4b_export_p/2, xa_air_m4b_main_export_p/1, xa_air_m4b_daemon_export_p/1, xa_air_m4b_extra_roots_opts/4, xa_air_m4b_nonjit_stubs_ir/1, xa_air_m4b_jit_err_i64_stubs/2, xa_air_m4b_jit_compat_ir/0, xa_air_m4b_dedup_refs_loop/3, xa_air_m4b_par_fused_chunk_loop_meta/18, xa_air_m4b_par_fused_chunk_loop_ex/17, xa_air_m4b_par_fused_chunk_loop/16, xa_air_m4b_no_inline_p/2, xa_air_m4b_inline_candidates/5, xa_air_m4b_inline_plan/1, xa_air_m4b_inline_private/4, xa_air_m4b_inline_safe_insts/5, xa_air_m4b_inline_returning_block/6, xa_air_m4b_inline_results/4, xa_air_m4b_inline_result_ops/2, xa_air_m4b_inline_callee_blocks/10, xa_air_m4b_inline_air_candidates/6, xa_air_m4b_inline_call_candidate/3, xa_air_m4b_inline_block/11, xa_air_m4b_inline_clones/4, xa_air_m4b_inline_post_params/3, xa_air_m4b_inline_blocks/6, xa_air_m4b_inline_air_one/3, xa_air_m4b_inline_air_fns/4, xa_air_expr_weight_loop/3, xa_air_def_weight/1, xa_air_hfn_blks_weight/4, xa_air_hfn_weight/1, xa_air_m4b_count_fns_insts/2, xa_air_wmerge_desc/3, xa_air_wmerge_pass_desc/2, xa_air_wruns_desc/3, xa_air_wmsort_runs_desc/1, xa_air_wsort_desc/1, xa_air_weight_defs_loop/2, xa_air_weight_hfns_loop/2, xa_air_lpt_collect/5, xa_air_lpt_strip_loads/2, xa_air_lpt_partition/2, xa_air_choose_nchunks/2, xa_air_m4b_lower_defs_par/4, xa_air_mk_lower_tasks/6, xa_air_m4b_inline_live_name/4, xa_air_m4b_inline_live_insts/5, xa_air_m4b_inline_live_blocks/5, xa_air_m4b_inline_live_fns/3, xa_air_m4b_inline_shake_fns/5, xa_air_m4b_inline_keep_ord/3, xa_air_m4b_worker_cmod/2, xa_air_m4b_par_fused_chunk/1, xa_air_m4b_f64_clean/2, xa_air_m4b_rmv_any_p/1, xa_air_m4b_any_raw_mv_p/1, xa_air_m4b_o1_has_rmv_p/1, xa_air_m4b_o1_unbox_rmv_fns_allow/3, xa_air_m4b_o1_unbox_rmv_fns/2, xa_air_m4b_o1_inline_plan/1, xa_air_m4b_o1_leaf_cands/5, xa_air_m4b_name_set/2, xa_air_m4b_f64_clean_changed/4, xa_air_m4b_filter_defs/3, xa_air_m4b_o1_par_prep/7, xa_air_m4b_o1_chunk_opt/3, xa_air_m4b_scan_sexp_bclos/4, xa_air_m4b_collect_blks_bclos/5, xa_air_m4b_filter_bclos/3, xa_air_m4b_base_nm/1, xa_air_m4b_mod_local_ok_p/1, xa_air_m4b_blks_has_cycle_p/2, xa_air_m4b_opt_l_fn_pre/1, xa_air_m4b_opt_l_fn_post_ro/2, xa_air_m4b_opt_l_fn/1]).
+-export([xa_qs_min_cells/0, xa_qs_prefault_p/1, xa_qs_cells_loop/2, xa_qs_static_p/1, xa_qs_new_lbls/4, xa_qs_ins_has_p/2, xa_qs_rewrite_ir/3, xa_qs_word_bytes/1, xa_qs_images_loop/3, xa_qs_static_quos/2, xa_qs_qid_set/2, xa_qs_eager_quos/3, xa_qs_src_items/2, xa_qs_data/6, xa_qs_fix_field_ir/4, xa_qs_routines_ir/0, xa_qs_fix_ir/1, xa_qs_prefault_ir/0, xa_air_m4b_compile_init_program_qs/3, xa_air_m4b_user_data_qs/2, xa_air_m4b_compile_init_program/3, xa_air_m4b_init_program_core/5, xa_air_m4b_bclo_target_fns/3, xa_air_m4b_merge_bclos_loop/3, xa_air_m4b_merge_bclos/2, xa_air_m4b_static_rt_roots/0, xa_air_m4b_static_rt_roots_compact/1, xa_air_m4b_generic_cli_roots/0, xa_air_m4b_exports_all_zero_p/1, xa_air_m4b_exports_has_repl_step_p/1, xa_air_m4b_tramp_mask_from_kept/4, xa_air_m4b_export_p/2, xa_air_m4b_main_export_p/1, xa_air_m4b_daemon_export_p/1, xa_air_m4b_extra_roots_opts/4, xa_air_m4b_nonjit_stubs_ir/1, xa_air_m4b_jit_err_i64_stubs/2, xa_air_m4b_jit_compat_ir/0, xa_air_m4b_dedup_refs_loop/3, xa_air_m4b_par_fused_chunk_loop_meta/18, xa_air_m4b_par_fused_chunk_loop_ex/17, xa_air_m4b_par_fused_chunk_loop/16, xa_air_m4b_no_inline_p/2, xa_air_m4b_inline_candidates/5, xa_air_m4b_inline_plan/1, xa_air_m4b_inline_private/4, xa_air_m4b_inline_safe_insts/5, xa_air_m4b_inline_returning_block/6, xa_air_m4b_inline_results/4, xa_air_m4b_inline_result_ops/2, xa_air_m4b_inline_callee_blocks/10, xa_air_m4b_inline_air_candidates/6, xa_air_m4b_inline_call_candidate/3, xa_air_m4b_inline_block/11, xa_air_m4b_inline_clones/4, xa_air_m4b_inline_post_params/3, xa_air_m4b_inline_blocks/6, xa_air_m4b_inline_air_one/3, xa_air_m4b_inline_air_fns/4, xa_air_expr_weight_loop/3, xa_air_def_weight/1, xa_air_hfn_blks_weight/4, xa_air_hfn_weight/1, xa_air_m4b_count_fns_insts/2, xa_air_wmerge_desc/3, xa_air_wmerge_pass_desc/2, xa_air_wruns_desc/3, xa_air_wmsort_runs_desc/1, xa_air_wsort_desc/1, xa_air_weight_defs_loop/2, xa_air_weight_hfns_loop/2, xa_air_lpt_collect/5, xa_air_lpt_partition/2, xa_air_choose_nchunks/2, xa_air_m4b_lower_defs_par/4, xa_air_mk_lower_tasks/6, xa_air_m4b_inline_live_name/4, xa_air_m4b_inline_live_insts/5, xa_air_m4b_inline_live_blocks/5, xa_air_m4b_inline_live_fns/3, xa_air_m4b_inline_shake_fns/5, xa_air_m4b_inline_keep_ord/3, xa_air_m4b_worker_cmod/2, xa_air_m4b_par_fused_chunk/1, xa_air_m4b_f64_clean/2, xa_air_m4b_rmv_any_p/1, xa_air_m4b_any_raw_mv_p/1, xa_air_m4b_o1_has_rmv_p/1, xa_air_m4b_o1_unbox_rmv_fns_allow/3, xa_air_m4b_o1_unbox_rmv_fns/2, xa_air_m4b_o1_inline_plan/1, xa_air_m4b_o1_leaf_cands/5, xa_air_m4b_f64_clean_changed/4, xa_air_m4b_filter_defs/3, xa_air_m4b_o1_par_prep/7, xa_air_m4b_o1_chunk_opt/3, xa_air_m4b_scan_sexp_bclos/4, xa_air_m4b_collect_blks_bclos/5, xa_air_m4b_filter_bclos/3, xa_air_m4b_base_nm/1, xa_air_m4b_blks_has_cycle_p/2, xa_air_m4b_opt_l_fn_pre/1, xa_air_m4b_opt_l_fn_post_ro/2, xa_air_m4b_opt_l_fn/1]).
 
 %% Smallest cons-cell count shipped as a global-DAG static image; 16 packs medium quoted lists off the startup heap.
 xa_qs_min_cells() ->
@@ -98,21 +98,11 @@ xa_qs_new_lbls(Qs, Old, Mod, Acc) ->
             )
     end.
 
-%% True when slot label `s` appears in `lbls`.
-xa_qs_lbl_in_p(S, Lbls) ->
-    case (Lbls =:= nil orelse Lbls =:= []) of
-        true -> nil;
-        false -> case (S =:= al_car(Lbls)) of
-            true -> true;
-            false -> xa_qs_lbl_in_p(S, al_cdr(Lbls))
-        end
-    end.
-
 %% True when an instruction's operand list `ops` references any static quote slot in `lbls`.
 xa_qs_ins_has_p(Ops, Lbls) ->
     case (not (is_list(Ops) andalso Ops =/= [])) of
         true -> nil;
-        false -> case (is_list(al_car(Ops)) andalso al_truthy(xa_qs_lbl_in_p(al_car(Ops), Lbls))) of
+        false -> case (is_list(al_car(Ops)) andalso al_truthy(xa_air_dual_str_mem_p(al_car(Ops), Lbls))) of
             true -> true;
             false -> xa_qs_ins_has_p(al_cdr(Ops), Lbls)
         end
@@ -186,14 +176,6 @@ xa_qs_word_bytes(W) ->
             Lo = al_mod(W, 4294967296),
             Hi = al_mod(al_div((W - Lo), 4294967296), 4294967296),
             bytes_concat([bytes_u32(Lo), bytes_u32(Hi)])
-    end.
-
-%% Append packed 8-byte little-endian `[car-w LE32][cdr-w LE32]` onto reversed chunk list `acc`.
-% local
-xa_qs_push_cell(CarW, CdrW, Acc) ->
-    case (CdrW < 268435456) of
-        true -> al_cons(bytes_u64((CarW bor al_wrap((CdrW bsl 32)))), Acc);
-        false -> [bytes_u32(CdrW) | al_cons(bytes_u32(CarW), Acc)]
     end.
 
 %% Fused in-place `!map`/`!vec` bottom-up DAG hash-conser for static quotes using unique `(vec)` sentinel `mark`
@@ -295,7 +277,7 @@ xa_qs_hc_u(Sq, RootsRev, Qid, Stk, WStk, Mark, SrcM, HcF, HcS, Misc, BytesRev, N
                                 false -> al_put(HcS, K, Ncells)
                             end,
                             Misc,
-                            xa_qs_push_cell(CarW, CdrW, BytesRev),
+                            xa_be_wasm_qs_push_cell(CarW, CdrW, BytesRev),
                             al_wrap((Ncells + 1))
                         )
                 end;
@@ -456,30 +438,6 @@ xa_qs_eager_quos(Rquos, SqM, Acc) ->
         end
     end.
 
-%% Prepend wide-fixnum 8-byte data slots onto reversed data accumulator `acc`.
-% local
-xa_qs_wide_items(Ws, Acc) ->
-    case (Ws =:= nil orelse Ws =:= []) of
-        true -> Acc;
-        false ->
-            W = al_car(Ws),
-            xa_qs_wide_items(al_cdr(Ws), [[48, xa_qs_word_bytes(al_cdr(W))] | al_cons([0, al_car(W)], Acc)])
-    end.
-
-%% Prepend `(root-byte-off+1, &xq_<qid>)` pairs for each static quote onto reversed data accumulator `acc`.
-% local
-xa_qs_root_items(Roots, Mod, Acc) ->
-    case (Roots =:= nil orelse Roots =:= []) of
-        true -> Acc;
-        false ->
-            R = al_car(Roots),
-            xa_qs_root_items(
-                al_cdr(Roots),
-                Mod,
-                [[47, xa_obj_sym("xq_", al_car(R), Mod)] | al_cons([46, al_wrap((al_wrap((al_cdr(R) * 24)) + 1))], Acc)]
-            )
-    end.
-
 %% Prepend the source table entries (labels in index order) onto `acc`.
 xa_qs_src_items(Lbls, Acc) ->
     case (Lbls =:= nil orelse Lbls =:= []) of
@@ -502,11 +460,11 @@ xa_qs_data(Roots, WideRev, Srcs, PackedBytes, Ncells, Mod) ->
         [0, "xa_qs_state"],
         [50]
     ],
-    _Th2 = xa_qs_wide_items(lists:reverse(WideRev), _Th1),
+    _Th2 = xa_be_wasm_qs_wide_items(lists:reverse(WideRev), _Th1),
     _Th3 = al_cons([0, "xa_qs_src"], _Th2),
     _Th4 = xa_qs_src_items(Srcs, _Th3),
     _Th5 = al_cons([0, "xa_qs_roots"], _Th4),
-    _Th6 = xa_qs_root_items(Roots, Mod, _Th5),
+    _Th6 = xa_be_wasm_qs_root_items(Roots, Mod, _Th5),
     _Th7 = al_cons([0, "xqp_all"], _Th6),
     _Th8 = al_cons([48, PackedBytes], _Th7),
     _Th9 = al_cons([51], _Th8),
@@ -1591,15 +1549,8 @@ xa_air_m4b_union_sets(A, B) ->
         true -> B;
         false -> case (B =:= nil orelse B =:= []) of
             true -> A;
-            false -> xa_air_m4b_union_keys(maps:keys(B), A)
+            false -> xa_obj_x64_str_set(maps:keys(B), A)
         end
-    end.
-
-% local
-xa_air_m4b_union_keys(Ks, Acc) ->
-    case (Ks =:= nil orelse Ks =:= []) of
-        true -> Acc;
-        false -> xa_air_m4b_union_keys(al_cdr(Ks), al_put(Acc, al_car(Ks), true))
     end.
 
 %% Merge chunk-local `nhr-ctx` with precomputed whole-PTW `nhr-m` (`nil` or map).
@@ -1830,7 +1781,7 @@ xa_air_m4b_inline_thin_cands(Names, Funs, Counts, Utbl, Privs, Acc) ->
 xa_air_m4b_inline_plan(Cmod) ->
     Locals = xa_cmod_xcmlocals(Cmod),
     Names = xa_cmod_xcmfunord(Cmod),
-    Exports = xa_build_name_set(xa_cmod_xcmexports(Cmod), nil),
+    Exports = xa_air_l_rcc_name_set(xa_cmod_xcmexports(Cmod), nil),
     Private = xa_air_m4b_inline_private(Names, Locals, Exports, nil),
     Funs = xa_cmod_xcmfuns(Cmod),
     Utbl = xa_cmod_utbl(Cmod),
@@ -1840,7 +1791,7 @@ xa_air_m4b_inline_plan(Cmod) ->
         Funs,
         Counts,
         Utbl,
-        xa_build_name_set(Private, nil),
+        xa_air_l_rcc_name_set(Private, nil),
         case (Private =:= nil orelse Private =:= []) of
             true -> #{};
             false -> xa_air_m4b_inline_candidates(Private, Funs, Counts, Utbl, #{})
@@ -1953,7 +1904,7 @@ xa_air_m4b_inline_returning_block(Blk, Sigs, Nrets, Rets, Used, Next) ->
                 end
             ),
             Insts = xa_air_blk_insts(Blk),
-            Ni = xa_air_list_to_vec(lists:reverse(al_cons(C, xa_air_opt_vec_to_rev_list(Insts, 0, al_len(Insts), nil)))),
+            Ni = xa_air_list_to_vec(lists:reverse(al_cons(C, xa_air_l_small_vec_push(Insts, 0, al_len(Insts), nil)))),
             Ret = xa_air_mk_term("ret", xa_air_m4b_inline_result_ops(Dsts, nil), xa_air_term_src(Term), nil),
             al_cons(xa_air_mk_blk(
     xa_air_blk_id(Blk),
@@ -2412,7 +2363,7 @@ xa_air_m4b_inline_post_params(Dsts, Facts, Acc) ->
             xa_air_m4b_inline_post_params(
                 al_cdr(Dsts),
                 Facts,
-                al_cons([xa_air_v_dst_name(D), xa_air_v_dst_type(D), Facts], Acc)
+                al_cons([xa_air_v_dst_name(D), xa_air_v_param_type(D), Facts], Acc)
             )
     end.
 
@@ -2594,28 +2545,6 @@ xa_air_m4b_mj_scan(Blocks, B, Nb, Cnt, Region) ->
             )
     end.
 
-%% True when every fact of `pfs` (a block parameter's facts) is `equal` to one of `afs` (its argument's facts).
-% local
-xa_air_m4b_mj_facts_in_p(Pfs, Afs) ->
-    case (Pfs =:= nil orelse Pfs =:= []) of
-        true -> true;
-        false -> case al_truthy(xa_air_m4b_mj_mem_p(al_car(Pfs), Afs)) of
-            true -> xa_air_m4b_mj_facts_in_p(al_cdr(Pfs), Afs);
-            false -> nil
-        end
-    end.
-
-%% True when `x` is `equal` to an element of `xs`.
-% local
-xa_air_m4b_mj_mem_p(X, Xs) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> nil;
-        false -> case (X =:= al_car(Xs)) of
-            true -> true;
-            false -> xa_air_m4b_mj_mem_p(X, al_cdr(Xs))
-        end
-    end.
-
 %% Facts value `nm` is known to carry: its value-table facts, plus the kind an `h.check` defining it proves (the check
 %% traps otherwise), which AIR-H facts only record later.
 % local
@@ -2660,10 +2589,7 @@ xa_air_m4b_mj_bind(Ps, Args, Vt, Blocks, Subst) ->
             true -> nil;
             false -> case (not (xa_air_v_op_tag(A) =:= var)) of
                 true -> nil;
-                false -> case (not al_truthy(xa_air_m4b_mj_facts_in_p(
-                    al_nth(2, al_car(Ps)),
-                    xa_air_m4b_mj_arg_facts(xa_air_v_op_arg1(A), Vt, Blocks)
-                ))) of
+                false -> case (not al_truthy(xa_tr_eff_subset_p(al_nth(2, al_car(Ps)), xa_air_m4b_mj_arg_facts(xa_air_v_op_arg1(A), Vt, Blocks)))) of
                     true -> nil;
                     false -> xa_air_m4b_mj_bind(al_cdr(Ps), al_cdr(Args), Vt, Blocks, al_put(Subst, al_nth(0, al_car(Ps)), A))
                 end
@@ -2738,7 +2664,7 @@ xa_air_m4b_mj_chain(Self, InstsRev, Term, Blocks, Blkidx, Entry, Cnt, Vt, Absorb
         false ->
             xa_air_m4b_mj_chain(
                 Self,
-                xa_air_opt_vec_to_rev_list(xa_air_blk_insts(C), 0, al_len(xa_air_blk_insts(C)), InstsRev),
+                xa_air_l_small_vec_push(xa_air_blk_insts(C), 0, al_len(xa_air_blk_insts(C)), InstsRev),
                 xa_air_blk_term(C),
                 Blocks,
                 Blkidx,
@@ -2764,7 +2690,7 @@ xa_air_m4b_mj_loop(Rpo, Blocks, Blkidx, Entry, Cnt, Vt, Out, Absorbed, Subst) ->
             Insts = xa_air_blk_insts(Blk),
             R = xa_air_m4b_mj_chain(
                 xa_air_blk_name(Blk),
-                xa_air_opt_vec_to_rev_list(Insts, 0, al_len(Insts), nil),
+                xa_air_l_small_vec_push(Insts, 0, al_len(Insts), nil),
                 xa_air_blk_term(Blk),
                 Blocks,
                 Blkidx,
@@ -3066,13 +2992,6 @@ xa_air_lpt_collect(Loads, Bmap, I, K, Acc) ->
             end
     end.
 
-%% Strip total-load keys from sorted LPT buckets to produce the final chunk list (heaviest chunk first).
-xa_air_lpt_strip_loads(Wbuckets, Acc) ->
-    case (Wbuckets =:= nil orelse Wbuckets =:= []) of
-        true -> lists:reverse(Acc);
-        false -> xa_air_lpt_strip_loads(al_cdr(Wbuckets), al_cons(al_cdr(al_car(Wbuckets)), Acc))
-    end.
-
 %% Scan `!i64-vec` `loads[i..k)` for the lightest bucket, update `loads` and `!map` `bmap` in place, and continue `xa-air-lpt-assign-u`.
 % local
 % !unique: Loads: !i64-vec, Bmap: !map
@@ -3128,7 +3047,7 @@ xa_air_lpt_partition(Witems, Nchunks) ->
             Bmap = #{},
             Res = xa_air_lpt_assign_u(Sorted, Loads, Bmap, K),
             RawB = xa_air_lpt_collect(al_car(Res), al_cdr(Res), 0, K, nil),
-            xa_air_lpt_strip_loads(xa_air_wsort_desc(RawB), nil)
+            xa_air_opt_par_strip_idx(xa_air_wsort_desc(RawB), nil)
     end.
 
 %% Choose deterministic user chunk count: compiler-scale unified-JIT builds use 64 chunks so each chunk stays
@@ -4132,7 +4051,7 @@ xa_air_m4b_o1_has_rmv_p(Cmod) ->
     case al_truthy(xa_air_w13b_mode_on_p(Cmod)) of
         true ->
             begin
-                Exports = xa_build_name_set(xa_cmod_xcmexports(Cmod), nil),
+                Exports = xa_air_l_rcc_name_set(xa_cmod_xcmexports(Cmod), nil),
                 Priv = xa_air_m4b_inline_private(xa_cmod_xcmfunord(Cmod), xa_cmod_xcmlocals(Cmod), Exports, nil),
                 xa_air_m4b_priv_has_values_p(Priv, xa_cmod_xcmfuns(Cmod))
             end;
@@ -4300,7 +4219,7 @@ xa_air_m4b_rmv_unique_chain_p(Op, Vt, Blocks, Inc1, UseCnt, Fuel) ->
                         Args = maps:get(xa_air_blk_name(Blk), Inc1, nil),
                         J = case (Args =:= nil orelse Args =:= []) of
                             true -> -1;
-                            false -> xa_air_ipa_param_idx(xa_air_blk_params(Blk), Nm, 0)
+                            false -> xa_air_opt_sf_param_pos(xa_air_blk_params(Blk), Nm, 0)
                         end,
                         case ((J < 0) orelse (J >= xa_list_len(Args))) of
                             true -> nil;
@@ -4649,20 +4568,12 @@ xa_air_m4b_rmv_fix(Names, Tkeys, Lcs, Tedges, Specs, Fuel) ->
     Sp1 = xa_air_m4b_rmv_resolve_loop(Names, Lcs, Specs, Fuel),
     xa_air_m4b_rmv_demote_loop(Tkeys, Tedges, Sp1, Fuel).
 
-%% Identity map `nm -> nm` for in-place `_rmv` rewrites.
-% local
-xa_air_m4b_id_map(Names, Acc) ->
-    case (Names =:= nil orelse Names =:= []) of
-        true -> Acc;
-        false -> xa_air_m4b_id_map(al_cdr(Names), al_put(Acc, al_car(Names), al_car(Names)))
-    end.
-
 %% Rewrite one surviving `_rmv` worker in place to return raw `f64` lanes for its unboxed slots.
 % local
 xa_air_m4b_rmv_rewrite_callee(Fn, Sp, Lc, Names, Dk) ->
     Blks = xa_air_fn_blocks(Fn),
-    Sm = xa_air_ipa_by_blk(al_nth(0, Lc), #{}),
-    Fwm = xa_air_ipa_by_blk(al_nth(1, Lc), #{}),
+    Sm = xa_obj_x64_sym_map(al_nth(0, Lc), #{}),
+    Fwm = xa_obj_x64_sym_map(al_nth(1, Lc), #{}),
     Tys = xa_air_ipa_spec_rets(Sp),
     Nblks = xa_air_ipa_clone_blks(Blks, 0, al_len(Blks), Fn, Sp, Lc, Sm, Fwm, Names, Tys, #{}, nil),
     Eff = (begin
@@ -4876,7 +4787,15 @@ xa_air_m4b_o1_unbox_rmv_fns_allow(Fns, DataKinds, Allow) ->
                     ),
                     case (al_len(Specs) =:= 0) of
                         true -> Fns0;
-                        false -> xa_air_m4b_rmv_rw_fns(Fns0, Specs, Lcs, xa_air_m4b_id_map(maps:keys(Specs), #{}), DataKinds, nil)
+                        false ->
+                            xa_air_m4b_rmv_rw_fns(
+                                Fns0,
+                                Specs,
+                                Lcs,
+                                xa_air_sroa_seed_alias(maps:keys(Specs), #{}),
+                                DataKinds,
+                                nil
+                            )
                     end
             end,
             xa_air_w13b_promote_mod(Fns1, DataKinds)
@@ -4937,8 +4856,8 @@ xa_air_m4b_o1_leaf_ast_loop(Names, Funs, Utbl, Privs, Acc) ->
 %% Build the `-O1` tiny leaf inline plan without any whole-module call-count scan.
 xa_air_m4b_o1_inline_plan(Cmod) ->
     Names = xa_cmod_xcmfunord(Cmod),
-    Exports = xa_build_name_set(xa_cmod_xcmexports(Cmod), nil),
-    Privs = xa_build_name_set(xa_air_m4b_inline_private(Names, xa_cmod_xcmlocals(Cmod), Exports, nil), nil),
+    Exports = xa_air_l_rcc_name_set(xa_cmod_xcmexports(Cmod), nil),
+    Privs = xa_air_l_rcc_name_set(xa_air_m4b_inline_private(Names, xa_cmod_xcmlocals(Cmod), Exports, nil), nil),
     case (Names =:= nil orelse Names =:= []) of
         true -> #{};
         false -> xa_air_m4b_o1_leaf_ast_loop(Names, xa_cmod_xcmfuns(Cmod), xa_cmod_utbl(Cmod), Privs, #{})
@@ -5149,13 +5068,6 @@ xa_air_m4b_o1_leaf_cands(Names, Cands, Plan, All, Micro) ->
                     false -> Micro
                 end
             )
-    end.
-
-%% Build a name -> t set from list `names`.
-xa_air_m4b_name_set(Names, Acc) ->
-    case (Names =:= nil orelse Names =:= []) of
-        true -> Acc;
-        false -> xa_air_m4b_name_set(al_cdr(Names), al_put(Acc, al_car(Names), true))
     end.
 
 %% Run `xa-air-m4b-f64-clean` with `kinds` on every function in `fns` whose identity changed during inlining.
@@ -5442,7 +5354,7 @@ xa_air_m4b_o1_chunk_opt(Hfuncs, O1Ctx, DataKinds) ->
             P1 = xa_air_m4b_thin_pass(
                 Hfuncs,
                 Leaves,
-                xa_air_m4b_name_set(maps:keys(Leaves), #{}),
+                xa_obj_x64_str_set(maps:keys(Leaves), #{}),
                 true,
                 Room,
                 nil,
@@ -5454,7 +5366,7 @@ xa_air_m4b_o1_chunk_opt(Hfuncs, O1Ctx, DataKinds) ->
                     xa_air_m4b_thin_pass(
                         al_nth(0, P1),
                         Micro,
-                        xa_air_m4b_name_set(maps:keys(Micro), #{}),
+                        xa_obj_x64_str_set(maps:keys(Micro), #{}),
                         nil,
                         al_nth(1, P1),
                         al_nth(2, P1),
@@ -5654,16 +5566,6 @@ xa_air_m4b_base_nm(Nm) ->
         false -> Nm
     end.
 
-%% True when `fn` is an eligible non-entry, non-FFI `mod-local` candidate for closed-world KD/`hrel` seeding.
-xa_air_m4b_mod_local_ok_p(Fn) ->
-    A = xa_air_fn_attrs(Fn),
-    case al_truthy(xa_air_v_has_attr_p(A, "mod-local")) of
-        true ->
-            ((not al_truthy(xa_air_v_has_attr_p(A, "entry"))) andalso
-                (not al_truthy(xa_air_v_has_attr_p(A, "ffi-export"))));
-        false -> nil
-    end.
-
 %% Capture minimal `(nm fn-params b0-params)` metadata for post-wave `hrel` hit validation when `fn` is eligible.
 % local
 xa_air_m4b_hrel_meta_push(Fn, KdCtx, Meta) ->
@@ -5678,7 +5580,7 @@ xa_air_m4b_hrel_meta_push(Fn, KdCtx, Meta) ->
         al_truthy(xa_air_opt_loop_enabled_p(Fn)) andalso
         ((KdCtx =:= nil orelse KdCtx =:= []) orelse
             ((not maps:is_key(Nm, al_car(KdCtx))) andalso (not maps:is_key(Bnm, al_car(KdCtx))))) andalso
-        (al_truthy(xa_air_m4b_mod_local_ok_p(Fn)) orelse (not (Nm =:= Bnm)))) of
+        (al_truthy(xa_air_opt_kd_mod_local_ok_p(Fn)) orelse (not (Nm =:= Bnm)))) of
         true -> al_cons([Nm, xa_air_fn_params(Fn), xa_air_blk_params(al_at(Blks, 0))], Meta);
         false -> Meta
     end.

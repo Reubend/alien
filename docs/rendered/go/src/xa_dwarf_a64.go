@@ -558,9 +558,9 @@ func xaDwaCsMark(evs any, p any, acc any) any {
 	if (evs == nil) {
 		return reverse(alCons(alCons(p, xaDwcPk(4, 21, 0)), acc))
 	} else if (alHead(alHead(evs)) == p) {
-		return xaDwcRevOnto(alCons(alCons(p, xaDwcPk(4, 21, 0)), acc), alTail(evs))
+		return xaObjWasmBs(alCons(alCons(p, xaDwcPk(4, 21, 0)), acc), alTail(evs))
 	} else if (alHead(alHead(evs)) > p) {
-		return xaDwcRevOnto(alCons(alCons(p, xaDwcPk(4, 21, 0)), acc), evs)
+		return xaObjWasmBs(alCons(alCons(p, xaDwcPk(4, 21, 0)), acc), evs)
 	} else {
 		return xaDwaCsMark(alTail(evs), p, alCons(alHead(evs), acc))
 	}

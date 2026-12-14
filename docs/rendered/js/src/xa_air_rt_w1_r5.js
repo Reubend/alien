@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 61 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 60 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -13,15 +13,6 @@ function al_div(a, b) { // integers (BigInt): floored division (rounds toward -i
   throw new TypeError("Cannot mix integer and float operands");
 }
 const al_wrap = (x) => BigInt.asIntN(61, x); // fixnum ops wrap at 61 bits (BigInt operand required)
-
-/** Append 4 little-endian bytes of unsigned 32-bit word w onto reversed accumulator acc. */
-// local
-function xaAirRtW1r5PushU32(w, acc) {
-  return cons(
-    ((w >> 24n) & 255n),
-    cons(((w >> 16n) & 255n), cons(((w >> 8n) & 255n), cons((w & 255n), acc)))
-  );
-}
 
 /** Map natural 8x8 index (0..63) to JPEG zigzag index (0..63) for the read-only FDCT table. */
 // local
@@ -67,7 +58,7 @@ function xaAirRtW1r5QrecipLoop(q, acc) {
     return xaAirRtW1r5N2zLoop(0n, acc);
   } else {
     const r = ((q === 0n) ? 0n : al_div(al_wrap((16777215n + q)), q));
-    return xaAirRtW1r5QrecipLoop(al_wrap((q + 1n)), xaAirRtW1r5PushU32(r, acc));
+    return xaAirRtW1r5QrecipLoop(al_wrap((q + 1n)), xaMachoPushU32(r, acc));
   }
 }
 

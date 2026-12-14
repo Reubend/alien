@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 169 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 164 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_mpat_hn/1, xa_mpat_rec_p/1, xa_mpat_ty_p/1, xa_mpat_many/1, xa_mpat_mark/2, xa_mpat_rec_items/2, xa_mpat_bad_field/1, xa_mpat_tnil_p/1, xa_mpat_tnil_err/3, xa_mpat_parse_dflt/2, xa_mpat_parse_field/1, xa_mpat_parse_fields/3, xa_mpat_parse_rec/1, xa_mpat_parse_ty/1, xa_mpat_field_subs/2, xa_mpat_has_dflt_p/1, xa_mpat_kids/1, xa_mpat_push_kids/3, xa_mpat_validate_loop/2, xa_mpat_chk_var_binders/2, xa_mpat_has_loop/2, xa_mpat_rich_p/1, xa_mpat_has_rec_p/1, xa_mpat_view_eval/3, xa_mpat_view_list/4, xa_mpat_view_cont/3, xa_mpat_view_scls/3, xa_mpat_binders/3, xa_mpat_field_item/2, xa_mpat_field_items/3, xa_mpat_decompose/1, xa_mpat_recompose/2, xa_mpat_cross_one/3, xa_mpat_cross/3, xa_mpat_recompose_all/3, xa_mpat_alts_eval/2, xa_mpat_alts_cont/2, xa_mpat_untestable/1, xa_mpat_fix_test/1, xa_mpat_tt_prim/2, xa_mpat_wilds/2, xa_mpat_tt_variants/5, xa_mpat_tt_nominal/4, xa_mpat_tt_name/4, xa_mpat_refine_form_p/1, xa_mpat_tt_rec_start/5, xa_mpat_tt_rec_next/4, xa_mpat_tt_rec_done/1, xa_mpat_count_expr/2, xa_mpat_tt_eval/5, xa_mpat_tt_cont/4, xa_mpat_type_test/4, xa_mpat_wild_p/1, xa_mpat_fsdx/5, xa_mpat_pc_slots/9, xa_mpat_vref_reads/4, xa_mpat_var_sds/7, xa_mpat_rev_items/2, xa_mpat_pc_nominal/8, xa_mpat_nom_in_stbl_p/2, xa_mpat_rawt_nonnil_loop/3, xa_mpat_rawt_nonnil_p/2, xa_mpat_rejects_nil_p/3, xa_mpat_srt_fields_loop/2, xa_mpat_srt_rec/1, xa_mpat_field_hkind/4, xa_mpat_pc_fields/11, xa_mpat_pc_record/8, xa_mpat_pc_field/6, xa_mpat_pc_pat/6, xa_mpat_pc_loop/6, xa_mpat_pc_dflts/5, xa_mpat_probe/4, xa_mpat_fold/3, xa_mpat_out_of/2, xa_mpat_outs_for/4, xa_mpat_succ/2, xa_mpat_fail/1, xa_mpat_alt_codes/7, xa_mpat_gensyms/3, xa_mpat_chain_alts/4, xa_mpat_msrc/3, xa_mpat_member_equal_p/2, xa_mpat_site_binds/5, xa_mpat_pk_slots/4, xa_mpat_syms_in/2, xa_mpat_needed_binds/3, xa_mpat_let_star_/2, xa_mpat_simple_arm/8, xa_mpat_trivial_fail_p/1, xa_mpat_count_tests/2, xa_mpat_small_expr_loop/3, xa_mpat_small_expr_p/2, xa_mpat_direct_rec_arm/6, xa_mpat_mv_wrap/9, xa_mpat_rich_arm/7, xa_mpat_mv_arm/9, xa_mpat_irref_p/3, xa_mpat_all_irref_p/3, xa_mpat_sum_atom/1, xa_mpat_sum_nominal/4, xa_mpat_sum_eval/4, xa_mpat_sum_cont/4, xa_mpat_summary/3, xa_mpat_sum_data/1, xa_mpat_sum_data_loop/2, xa_mpat_sum_datas/2, xa_mpat_data_scls/4, xa_mpat_missing_vars/5, xa_mpat_vnames/2, xa_mpat_adt_info/5, xa_mpat_syn_p/1, xa_mpat_top_data/2, xa_mpat_top_alts/3, xa_mpat_scan_scls/6, xa_mpat_scan_alts/7, xa_mpat_match_kind/2, xa_mpat_desyn_clauses/2, xa_mpat_rich_loop/9, xa_mpat_priors/4, xa_mpat_typed_arm/11, xa_mpat_typed_loop/11, xa_mpat_count_rec_fields/5, xa_mpat_run_key_stats/5, xa_mpat_select_hoist/5, xa_mpat_alloc_fcache/6, xa_mpat_chunk_arms/7, xa_mpat_flush_run/4, xa_mpat_compile_rec_run/8, xa_mpat_compile_chunks/8, xa_mpat_summaries/4, xa_mpat_mexh_arms/5, xa_mpat_syn_split/1, xa_mpat_expand_match/5, xa_mpat_validate_all/2, xa_mpat_bform_name_p/1, xa_mpat_var_ok_p/1, xa_mpat_bnd_ok_p/1, xa_mpat_bnds_ok_p/1, xa_mpat_some_bnds/2, xa_mpat_bnd_as/2, xa_mpat_some_binds/3, xa_mpat_some_chain/5, xa_mpat_if_some/5, xa_mpat_binding_form/3, xa_mpat_pslots_p/1, xa_mpat_push_items/2, xa_mpat_pslot_item/3, xa_mpat_pslots_loop/3, xa_mpat_pslots/1, xa_mpat_pslots_full/1, xa_mpat_pfill_item/3, xa_mpat_pfill_items/4, xa_mpat_pfill_eval/4, xa_mpat_pfill_cont/4, xa_mpat_pfill/2, xa_mpat_pfill_full/2, xa_mpat_dflt_exprs/1, xa_mpat_dflt_exprs_loop/2, xa_mpat_ref_mark_slots/3, xa_mpat_names_refined_p/2, xa_mpat_ref_mark_eval/3, xa_mpat_ref_mark_cont/3, xa_mpat_ref_unsentinel/1, xa_mpat_ref_mark_cls/3, xa_mpat_ref_mark/2, xa_mpat_alias_defs/3, xa_mpat_ref_closure/3, xa_mpat_ref_closure_step/3]).
+-export([xa_mpat_hn/1, xa_mpat_rec_p/1, xa_mpat_ty_p/1, xa_mpat_many/1, xa_mpat_mark/2, xa_mpat_rec_items/2, xa_mpat_bad_field/1, xa_mpat_tnil_p/1, xa_mpat_tnil_err/3, xa_mpat_parse_dflt/2, xa_mpat_parse_field/1, xa_mpat_parse_fields/3, xa_mpat_parse_rec/1, xa_mpat_parse_ty/1, xa_mpat_field_subs/2, xa_mpat_has_dflt_p/1, xa_mpat_kids/1, xa_mpat_validate_loop/2, xa_mpat_chk_var_binders/2, xa_mpat_has_loop/2, xa_mpat_rich_p/1, xa_mpat_has_rec_p/1, xa_mpat_view_eval/3, xa_mpat_view_list/4, xa_mpat_view_cont/3, xa_mpat_view_scls/3, xa_mpat_binders/3, xa_mpat_field_item/2, xa_mpat_field_items/3, xa_mpat_decompose/1, xa_mpat_recompose/2, xa_mpat_cross_one/3, xa_mpat_cross/3, xa_mpat_recompose_all/3, xa_mpat_alts_eval/2, xa_mpat_alts_cont/2, xa_mpat_untestable/1, xa_mpat_fix_test/1, xa_mpat_tt_prim/2, xa_mpat_tt_variants/5, xa_mpat_tt_nominal/4, xa_mpat_tt_name/4, xa_mpat_refine_form_p/1, xa_mpat_tt_rec_start/5, xa_mpat_tt_rec_next/4, xa_mpat_tt_rec_done/1, xa_mpat_count_expr/2, xa_mpat_tt_eval/5, xa_mpat_tt_cont/4, xa_mpat_type_test/4, xa_mpat_wild_p/1, xa_mpat_fsdx/5, xa_mpat_pc_slots/9, xa_mpat_vref_reads/4, xa_mpat_var_sds/7, xa_mpat_pc_nominal/8, xa_mpat_nom_in_stbl_p/2, xa_mpat_rawt_nonnil_loop/3, xa_mpat_rawt_nonnil_p/2, xa_mpat_rejects_nil_p/3, xa_mpat_srt_fields_loop/2, xa_mpat_srt_rec/1, xa_mpat_field_hkind/4, xa_mpat_pc_fields/11, xa_mpat_pc_record/8, xa_mpat_pc_field/6, xa_mpat_pc_pat/6, xa_mpat_pc_loop/6, xa_mpat_pc_dflts/5, xa_mpat_probe/4, xa_mpat_fold/3, xa_mpat_out_of/2, xa_mpat_outs_for/4, xa_mpat_succ/2, xa_mpat_fail/1, xa_mpat_alt_codes/7, xa_mpat_gensyms/3, xa_mpat_chain_alts/4, xa_mpat_msrc/3, xa_mpat_site_binds/5, xa_mpat_pk_slots/4, xa_mpat_syms_in/2, xa_mpat_needed_binds/3, xa_mpat_let_star_/2, xa_mpat_simple_arm/8, xa_mpat_trivial_fail_p/1, xa_mpat_count_tests/2, xa_mpat_small_expr_loop/3, xa_mpat_small_expr_p/2, xa_mpat_direct_rec_arm/6, xa_mpat_mv_wrap/9, xa_mpat_rich_arm/7, xa_mpat_mv_arm/9, xa_mpat_irref_p/3, xa_mpat_all_irref_p/3, xa_mpat_sum_atom/1, xa_mpat_sum_nominal/4, xa_mpat_sum_eval/4, xa_mpat_sum_cont/4, xa_mpat_summary/3, xa_mpat_sum_data/1, xa_mpat_sum_data_loop/2, xa_mpat_sum_datas/2, xa_mpat_data_scls/4, xa_mpat_missing_vars/5, xa_mpat_adt_info/5, xa_mpat_syn_p/1, xa_mpat_top_data/2, xa_mpat_top_alts/3, xa_mpat_scan_scls/6, xa_mpat_scan_alts/7, xa_mpat_match_kind/2, xa_mpat_desyn_clauses/2, xa_mpat_rich_loop/9, xa_mpat_priors/4, xa_mpat_typed_arm/11, xa_mpat_typed_loop/11, xa_mpat_count_rec_fields/5, xa_mpat_run_key_stats/5, xa_mpat_select_hoist/5, xa_mpat_alloc_fcache/6, xa_mpat_chunk_arms/7, xa_mpat_flush_run/4, xa_mpat_compile_rec_run/8, xa_mpat_compile_chunks/8, xa_mpat_summaries/4, xa_mpat_mexh_arms/5, xa_mpat_syn_split/1, xa_mpat_expand_match/5, xa_mpat_validate_all/2, xa_mpat_bform_name_p/1, xa_mpat_var_ok_p/1, xa_mpat_bnd_ok_p/1, xa_mpat_bnds_ok_p/1, xa_mpat_some_bnds/2, xa_mpat_bnd_as/2, xa_mpat_some_binds/3, xa_mpat_some_chain/5, xa_mpat_if_some/5, xa_mpat_binding_form/3, xa_mpat_pslots_p/1, xa_mpat_push_items/2, xa_mpat_pslot_item/3, xa_mpat_pslots_loop/3, xa_mpat_pslots/1, xa_mpat_pslots_full/1, xa_mpat_pfill_item/3, xa_mpat_pfill_items/4, xa_mpat_pfill_eval/4, xa_mpat_pfill_cont/4, xa_mpat_pfill/2, xa_mpat_pfill_full/2, xa_mpat_dflt_exprs/1, xa_mpat_dflt_exprs_loop/2, xa_mpat_ref_mark_slots/3, xa_mpat_names_refined_p/2, xa_mpat_ref_mark_eval/3, xa_mpat_ref_mark_cont/3, xa_mpat_ref_unsentinel/1, xa_mpat_ref_mark_cls/3, xa_mpat_ref_mark/2, xa_mpat_alias_defs/3, xa_mpat_ref_closure/3, xa_mpat_ref_closure_step/3]).
 
 %% Lowercased head name of a compound pattern, or "" for an atom or a non-symbol head.
 xa_mpat_hn(P) ->
@@ -83,7 +83,7 @@ xa_mpat_parse_dflt(It, Kstr) ->
 %% Parses one record pattern field into `(key mode sub dflt [pun])` with mode "req", "opt" or "dflt"; a pun's
 %% sub-pattern is the binder named after the key, flagged so validation can reject a pun naming a variant.
 xa_mpat_parse_field(It) ->
-    case (al_null((is_list(It) andalso It =/= [])) orelse al_null(xa_proper_list_p(It))) of
+    case (al_null((is_list(It) andalso It =/= [])) orelse al_null(xa_asm_proper_list_p(It))) of
         true -> xa_mpat_bad_field(It);
         false ->
             K = al_car(It),
@@ -131,7 +131,7 @@ xa_mpat_parse_rec(P) ->
 
 %% Validates a type pattern `(: p T)` and returns `(p . T)`.
 xa_mpat_parse_ty(P) ->
-    case (al_truthy(xa_proper_list_p(P)) andalso (xa_list_len(P) =:= 3)) of
+    case (al_truthy(xa_asm_proper_list_p(P)) andalso (xa_list_len(P) =:= 3)) of
         true -> al_cons(al_nth(1, P), al_nth(2, P));
         false -> error(("Match error: type pattern expects (: pattern type), got " ++ format_sexp(P)))
     end.
@@ -163,19 +163,12 @@ xa_mpat_kids(P) ->
             true -> xa_mpat_field_subs(al_car(xa_mpat_parse_rec(P)), nil);
             false -> case (Hn =:= ":") of
                 true -> [al_car(xa_mpat_parse_ty(P))];
-                false -> case al_truthy(xa_proper_list_p(al_cdr(P))) of
+                false -> case al_truthy(xa_asm_proper_list_p(al_cdr(P))) of
                     true -> al_cdr(P);
                     false -> nil
                 end
             end
         end
-    end.
-
-%% Pushes `(kid . flag)` frames so the first kid is processed first.
-xa_mpat_push_kids(Rks, Flag, Rem) ->
-    case (Rks =:= nil orelse Rks =:= []) of
-        true -> Rem;
-        false -> xa_mpat_push_kids(al_cdr(Rks), Flag, al_cons(al_cons(al_car(Rks), Flag), Rem))
     end.
 
 %% Validates every record and type pattern inside a pattern: shapes, keys, defaults only on binders and never
@@ -195,13 +188,19 @@ xa_mpat_validate_loop(Stk, Stbl) ->
                     true -> error("Match error: record pattern defaults are not allowed inside an or pattern");
                     false ->
                         xa_mpat_validate_loop(
-                            xa_mpat_push_kids(lists:reverse(xa_mpat_field_subs(Fs, nil)), Inor, Rem),
+                            xa_air_opt_kd_add_ref_aliases(lists:reverse(xa_mpat_field_subs(Fs, nil)), Inor, Rem),
                             Stbl
                         )
                 end;
                 false -> case (Hn =:= "or") of
-                    true -> xa_mpat_validate_loop(xa_mpat_push_kids(lists:reverse(xa_mpat_kids(P)), true, Rem), Stbl);
-                    false -> xa_mpat_validate_loop(xa_mpat_push_kids(lists:reverse(xa_mpat_kids(P)), Inor, Rem), Stbl)
+                    true -> xa_mpat_validate_loop(
+                        xa_air_opt_kd_add_ref_aliases(lists:reverse(xa_mpat_kids(P)), true, Rem),
+                        Stbl
+                    );
+                    false -> xa_mpat_validate_loop(
+                        xa_air_opt_kd_add_ref_aliases(lists:reverse(xa_mpat_kids(P)), Inor, Rem),
+                        Stbl
+                    )
                 end
             end
     end.
@@ -255,7 +254,7 @@ xa_mpat_has_loop(Stk, WantRec) ->
                     end;
                     false -> case ((Hn =:= "") orelse (Hn =:= "quote") orelse (Hn =:= "__xa_vec_lit")) of
                         true -> xa_mpat_has_loop(Rem, WantRec);
-                        false -> case al_truthy(xa_proper_list_p(al_cdr(P))) of
+                        false -> case al_truthy(xa_asm_proper_list_p(al_cdr(P))) of
                             true -> xa_mpat_has_loop(xa_rev_prepend(al_cdr(P), Rem), WantRec);
                             false -> xa_mpat_has_loop(Rem, WantRec)
                         end
@@ -280,7 +279,7 @@ xa_mpat_view_eval(P, Mode, Kstk) ->
     case ((Hn =:= "") orelse
         (Hn =:= "quote") orelse
         (Hn =:= "__xa_vec_lit") orelse
-        al_null(xa_proper_list_p(P))) of
+        al_null(xa_asm_proper_list_p(P))) of
         true -> xa_mpat_view_cont(P, Mode, Kstk);
         false -> case ((Mode =:= "mat") andalso ((Hn =:= "record") orelse (Hn =:= ":"))) of
             true -> xa_mpat_view_cont([quote, '__xa_rich'], Mode, Kstk);
@@ -424,7 +423,7 @@ xa_mpat_alts_eval(P, Kstk) ->
     case ((Hn =:= "") orelse
         (Hn =:= "quote") orelse
         (Hn =:= "__xa_vec_lit") orelse
-        al_null(xa_proper_list_p(P))) of
+        al_null(xa_asm_proper_list_p(P))) of
         true -> xa_mpat_alts_cont([P], Kstk);
         false -> case (Hn =:= "or") of
             true -> case al_null(al_cdr(P)) of
@@ -545,13 +544,6 @@ xa_mpat_tt_prim(Nm, V) ->
         end
     end.
 
-%% A list of `n` wildcard patterns.
-xa_mpat_wilds(N, Acc) ->
-    case (N =< 0) of
-        true -> Acc;
-        false -> xa_mpat_wilds((N - 1), al_cons('_', Acc))
-    end.
-
 %% Disjunction of the header tests of every variant of a data type record `drec` over symbol `v`.
 xa_mpat_tt_variants(Vmeta, V, Stbl, Gid, Acc) ->
     case (Vmeta =:= nil orelse Vmeta =:= []) of
@@ -563,7 +555,7 @@ xa_mpat_tt_variants(Vmeta, V, Stbl, Gid, Acc) ->
             Tr = xa_mac_pt_eval(
                 case (Nf =:= 0) of
                     true -> Vs;
-                    false -> al_cons(Vs, xa_mpat_wilds(Nf, nil))
+                    false -> al_cons(Vs, xa_mac_mat_mk_wilds(Nf, nil))
                 end,
                 V,
                 true,
@@ -586,7 +578,7 @@ xa_mpat_tt_nominal(Nm, V, Stbl, Gid) ->
             is_atom(al_car(al_cdr(Shit))) andalso
             is_number(al_cdr(al_cdr(Shit)))) of
             true -> xa_mac_pt_eval(
-                al_cons(al_sym(Nm), xa_mpat_wilds(al_cdr(al_cdr(Shit)), nil)),
+                al_cons(al_sym(Nm), xa_mac_mat_mk_wilds(al_cdr(al_cdr(Shit)), nil)),
                 V,
                 nil,
                 nil,
@@ -616,7 +608,7 @@ xa_mpat_tt_name(Rt, V, Stbl, Gid) ->
 
 %% True for an inline refinement spec `(Base binder pred ...)` over a builtin base.
 xa_mpat_refine_form_p(Rt) ->
-    case al_truthy(xa_proper_list_p(Rt)) of
+    case al_truthy(xa_asm_proper_list_p(Rt)) of
         true ->
             case (xa_list_len(Rt) >= 3) of
                 true ->
@@ -925,13 +917,6 @@ xa_mpat_var_sds(N, I, Vs, Nsdx, Vname, Stbl, Acc) ->
             )
     end.
 
-%% Reverses kid items so the first kid is processed first.
-xa_mpat_rev_items(Stk0, Stk) ->
-    case (Stk0 =:= nil orelse Stk0 =:= []) of
-        true -> Stk;
-        false -> xa_mpat_rev_items(al_cdr(Stk0), al_cons(al_car(Stk0), Stk))
-    end.
-
 %% Compiles a struct or variant pattern: header test, then one temporary per non-wildcard field. The fields read a
 %% value narrowed by a marker naming the variant (or the struct) and the priors `apri` of a top-level position, so the
 %% checker decides its admissibility as it does a typed match's variant or struct arm (a vector forging the header, a
@@ -957,7 +942,7 @@ xa_mpat_pc_nominal(P, V, Sdx, Apri, Rem, Steps, Gid, Ctx) ->
             _E = xa_mac_pt_eval(P, V, true, nil, Stbl, Gid),
             [Rem, Steps, Gid];
         false ->
-            Hr = xa_mac_pt_eval(al_cons(al_car(P), xa_mpat_wilds(Nf, nil)), V, true, nil, Stbl, Gid),
+            Hr = xa_mac_pt_eval(al_cons(al_car(P), xa_mac_mat_mk_wilds(Nf, nil)), V, true, nil, Stbl, Gid),
             Steps1 = case (al_car(Hr) =:= true) of
                 true -> Steps;
                 false -> al_cons([true, al_car(Hr)], Steps)
@@ -984,7 +969,7 @@ xa_mpat_pc_nominal(P, V, Sdx, Apri, Rem, Steps, Gid, Ctx) ->
                     )
             end,
             R = xa_mpat_pc_slots(Args, 1, V, Sdx, Rds, Sds, nil, Steps1, al_cdr(Gp)),
-            [xa_mpat_rev_items(al_nth(0, R), Rem), al_nth(1, R), al_nth(2, R)]
+            [xa_obj_wasm_bs(al_nth(0, R), Rem), al_nth(1, R), al_nth(2, R)]
     end.
 
 %% True when `nm` (lowercased) names a declared struct or ADT nominal in `stbl`.
@@ -1046,7 +1031,7 @@ xa_mpat_rawt_nonnil_loop(Stk, Stbl, Tps) ->
                         false -> nil
                     end;
                     false -> case ((is_list(Rt) andalso Rt =/= []) andalso
-                        al_truthy(xa_proper_list_p(Rt)) andalso
+                        al_truthy(xa_asm_proper_list_p(Rt)) andalso
                         is_atom(al_car(Rt)) andalso
                         (not al_null(al_car(Rt)))) of
                         true -> Hs = string:lowercase(al_str(al_car(Rt))),
@@ -1153,7 +1138,7 @@ xa_mpat_rejects_nil_p(P, AllowAdt, Stbl) ->
                             false -> case (Hn =:= "list") of
                                 true -> al_pairp(al_cdr(P));
                                 false -> case (Hn =:= ":") of
-                                    true -> case (al_truthy(xa_proper_list_p(P)) andalso (xa_list_len(P) =:= 3)) of
+                                    true -> case (al_truthy(xa_asm_proper_list_p(P)) andalso (xa_list_len(P) =:= 3)) of
                                         true ->
                                             case al_truthy(xa_mpat_rawt_nonnil_p(al_nth(2, P), Stbl)) of
                                                 true -> true;
@@ -1186,7 +1171,7 @@ xa_mpat_srt_fields_loop(Items, Acc) ->
                     false -> nil
                 end;
                 false -> It = al_car(Items),
-                case ((is_list(It) andalso It =/= []) andalso al_truthy(xa_proper_list_p(It))) of
+                case ((is_list(It) andalso It =/= []) andalso al_truthy(xa_asm_proper_list_p(It))) of
                     true ->
                         Kstr = xa_rec_kw_name(al_car(It)),
                         N = xa_list_len(It),
@@ -1208,7 +1193,7 @@ xa_mpat_srt_fields_loop(Items, Acc) ->
 
 %% Parses `srt` when it is a `(record ...)` / `(!record ...)` / `(&record ...)` type into `(ok . fields)`, else nil.
 xa_mpat_srt_rec(Srt) ->
-    case (al_truthy(xa_rec_type_p(Srt)) andalso al_truthy(xa_proper_list_p(Srt))) of
+    case (al_truthy(xa_rec_type_p(Srt)) andalso al_truthy(xa_asm_proper_list_p(Srt))) of
         true ->
             Fs = xa_mpat_srt_fields_loop(al_cdr(Srt), nil),
             case ((not (Fs =:= nil orelse Fs =:= [])) orelse
@@ -1230,7 +1215,7 @@ xa_mpat_field_hkind(F, Closed, Top, Ctx) ->
         false -> nil
     end,
     Rf = case ((is_list(Rinfo) andalso Rinfo =/= []) andalso (not al_null(al_cdr(Rinfo)))) of
-        true -> xa_rec_field_of(al_cdr(Rinfo), Kstr);
+        true -> xa_air_opt_bw_head_group(al_cdr(Rinfo), Kstr);
         false -> nil
     end,
     Fnn = case (not (Rf =:= nil orelse Rf =:= [])) of
@@ -1350,7 +1335,7 @@ xa_mpat_pc_record(P, V, Sdx, Top, Rem, Steps, Gid, Ctx) ->
         true -> al_cons([2, V, al_nth(2, Fr), lists:reverse(al_nth(1, Fr))], Rem);
         false -> Rem
     end,
-    [xa_mpat_rev_items(lists:reverse(al_nth(0, Fr)), Tail), Steps1, al_nth(3, Fr)].
+    [xa_obj_wasm_bs(lists:reverse(al_nth(0, Fr)), Tail), Steps1, al_nth(3, Fr)].
 
 %% Compiles one record field probe: reuses cached reads, skips redundant `map-has` when sound, and defers `&open`
 %% defaulted field probes to Phase 2 so failing arms never touch them.
@@ -1484,7 +1469,7 @@ xa_mpat_pc_pat(It, Rem, Steps, Outs, Gid, Ctx) ->
                                     al_cons([true, ['__xa_b_pairp', V]], Steps),
                                     Gid
                                 ),
-                                [xa_mpat_rev_items(al_nth(0, R), Rem), al_nth(1, R), Outs, al_nth(2, R)]
+                                [xa_obj_wasm_bs(al_nth(0, R), Rem), al_nth(1, R), Outs, al_nth(2, R)]
                         end;
                         false -> case (Hn =:= "vec") of
                             true -> K = xa_list_len(al_cdr(P)),
@@ -1500,7 +1485,7 @@ xa_mpat_pc_pat(It, Rem, Steps, Outs, Gid, Ctx) ->
                                 al_cons([true, Tst], Steps),
                                 Gid
                             ),
-                            [xa_mpat_rev_items(al_nth(0, R_1), Rem), al_nth(1, R_1), Outs, al_nth(2, R_1)];
+                            [xa_obj_wasm_bs(al_nth(0, R_1), Rem), al_nth(1, R_1), Outs, al_nth(2, R_1)];
                             false -> case (Hn =:= "record") of
                                 true -> R_2 = xa_mpat_pc_record(P, V, Sdx, Top, Rem, Steps, Gid, Ctx),
                                 [al_nth(0, R_2), al_nth(1, R_2), Outs, al_nth(2, R_2)];
@@ -1758,21 +1743,11 @@ xa_mpat_msrc(Sdxl, I, Acc) ->
             xa_mpat_msrc(
                 al_cdr(Sdxl),
                 I,
-                case al_truthy(xa_mpat_member_equal_p(D, Acc)) of
+                case al_truthy(xa_air_dual_str_mem_p(D, Acc)) of
                     true -> Acc;
                     false -> al_cons(D, Acc)
                 end
             )
-    end.
-
-%% True when `x` is `equal` to an element of `xs`.
-xa_mpat_member_equal_p(X, Xs) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> nil;
-        false -> case (X =:= al_car(Xs)) of
-            true -> true;
-            false -> xa_mpat_member_equal_p(X, al_cdr(Xs))
-        end
     end.
 
 %% Binder bindings at the arm site: each binder reads its slot through an `__xa_msrc` typing marker.
@@ -2074,7 +2049,7 @@ xa_mpat_sum_eval(P, AllowAdt, Stbl, Kstk) ->
                 true -> xa_mpat_sum_cont(xa_mpat_sum_atom(P), AllowAdt, Stbl, Kstk);
                 false -> case (Hn =:= "__xa_vec_lit") of
                     true -> xa_mpat_sum_cont(["lit", "vec"], AllowAdt, Stbl, Kstk);
-                    false -> case al_null(xa_proper_list_p(P)) of
+                    false -> case al_null(xa_asm_proper_list_p(P)) of
                         true -> xa_mpat_sum_cont(["other"], AllowAdt, Stbl, Kstk);
                         false -> case (Hn =:= "list") of
                             true -> xa_mpat_sum_cont(
@@ -2192,7 +2167,7 @@ xa_mpat_sum_datas(Sums, Acc) ->
             D = xa_mpat_sum_data(al_car(Sums)),
             xa_mpat_sum_datas(
                 al_cdr(Sums),
-                case ((D =:= nil orelse D =:= []) orelse al_truthy(xa_mpat_member_equal_p(D, Acc))) of
+                case ((D =:= nil orelse D =:= []) orelse al_truthy(xa_air_dual_str_mem_p(D, Acc))) of
                     true -> Acc;
                     false -> al_cons(D, Acc)
                 end
@@ -2242,13 +2217,6 @@ xa_mpat_missing_vars(Vmeta, Drec, Dscls, Stbl, Acc) ->
             )
     end.
 
-%% Variant names of a data type record.
-xa_mpat_vnames(Vmeta, Acc) ->
-    case (Vmeta =:= nil orelse Vmeta =:= []) of
-        true -> lists:reverse(Acc);
-        false -> xa_mpat_vnames(al_cdr(Vmeta), al_cons(al_car(al_car(Vmeta)), Acc))
-    end.
-
 %% Per data type of the arms: `(data (variants ...) (uncovered-by-variant-arms ...))`.
 xa_mpat_adt_info(Datas, Mscls, Sums, Stbl, Acc) ->
     case (Datas =:= nil orelse Datas =:= []) of
@@ -2266,7 +2234,7 @@ xa_mpat_adt_info(Datas, Mscls, Sums, Stbl, Acc) ->
                 Mscls,
                 Sums,
                 Stbl,
-                al_cons([D, xa_mpat_vnames(Vmeta, nil), xa_mpat_missing_vars(Vmeta, Drec, Dscls, Stbl, nil)], Acc)
+                al_cons([D, xa_air_wproof_term_idxs(Vmeta, nil), xa_mpat_missing_vars(Vmeta, Drec, Dscls, Stbl, nil)], Acc)
             )
     end.
 
@@ -2302,7 +2270,8 @@ xa_mpat_top_data(P, Stbl) ->
 xa_mpat_top_alts(Stk, Acc, N) ->
     case ((Stk =:= nil orelse Stk =:= []) orelse (N > 4096)) of
         true -> lists:reverse(Acc);
-        false -> case ((xa_mpat_hn(al_car(Stk)) =:= "or") andalso al_truthy(xa_proper_list_p(al_cdr(al_car(Stk))))) of
+        false -> case ((xa_mpat_hn(al_car(Stk)) =:= "or") andalso
+            al_truthy(xa_asm_proper_list_p(al_cdr(al_car(Stk))))) of
             true -> xa_mpat_top_alts(xa_append_fast(al_cdr(al_car(Stk)), al_cdr(Stk)), Acc, (N + 1));
             false -> xa_mpat_top_alts(al_cdr(Stk), al_cons(al_car(Stk), Acc), (N + 1))
         end
@@ -2351,7 +2320,7 @@ xa_mpat_scan_alts(Scls, Stbl, Rich, Top, Nilp, Datas, Alts) ->
                         ((P =:= nil orelse P =:= []) orelse
                             (is_atom(P) andalso (string:lowercase(al_str(P)) =:= "nil")))
                 end,
-                case ((D =:= nil orelse D =:= []) orelse al_truthy(xa_mpat_member_equal_p(D, Datas))) of
+                case ((D =:= nil orelse D =:= []) orelse al_truthy(xa_air_dual_str_mem_p(D, Datas))) of
                     true -> Datas;
                     false -> al_cons(D, Datas)
                 end,
@@ -2857,7 +2826,7 @@ xa_mpat_var_ok_p(X) ->
 xa_mpat_bnd_ok_p(B) ->
     case (is_list(B) andalso B =/= []) of
         true ->
-            case al_truthy(xa_proper_list_p(B)) of
+            case al_truthy(xa_asm_proper_list_p(B)) of
                 true ->
                     case (xa_list_len(B) =:= 2) of
                         true ->
@@ -2866,7 +2835,7 @@ xa_mpat_bnd_ok_p(B) ->
                                 _ ->
                                     case al_pairp(al_car(B)) of
                                         true ->
-                                            case al_truthy(xa_proper_list_p(al_car(B))) of
+                                            case al_truthy(xa_asm_proper_list_p(al_car(B))) of
                                                 true ->
                                                     case (xa_list_len(al_car(B)) =:= 2) of
                                                         true ->
@@ -3031,7 +3000,7 @@ xa_mpat_push_items(Ritems, Rem) ->
 %% Slot of one record field item: a default `("D" e)` (also pushing its binder sub-pattern in full mode), a pun
 %% `("B" sym)` in full mode, or nil after pushing the field's sub-pattern; returns `(slot . stk)`.
 xa_mpat_pslot_item(It, Rem, Full) ->
-    case al_null(xa_proper_list_p(It)) of
+    case al_null(xa_asm_proper_list_p(It)) of
         true -> al_cons(nil, Rem);
         false -> case (xa_list_len(It) =:= 4) of
             true -> al_cons(["D", al_nth(3, It)], case al_truthy(Full) of
@@ -3078,7 +3047,7 @@ xa_mpat_pslots_loop(Stk, Acc, Full) ->
                         false -> case ((Hn =:= "") orelse
                             (Hn =:= "quote") orelse
                             (Hn =:= "__xa_vec_lit") orelse
-                            al_null(xa_proper_list_p(P))) of
+                            al_null(xa_asm_proper_list_p(P))) of
                             true -> xa_mpat_pslots_loop(Rem, Acc, Full);
                             false -> case (Hn =:= ":") of
                                 true -> case (xa_list_len(P) =:= 3) of
@@ -3092,7 +3061,7 @@ xa_mpat_pslots_loop(Stk, Acc, Full) ->
                                 end;
                                 false -> case (Hn =:= "record") of
                                     true -> xa_mpat_pslots_loop(xa_mpat_push_items(lists:reverse(al_cdr(P)), Rem), Acc, Full);
-                                    false -> xa_mpat_pslots_loop(xa_mpat_push_kids(lists:reverse(al_cdr(P)), "p", Rem), Acc, Full)
+                                    false -> xa_mpat_pslots_loop(xa_air_opt_kd_add_ref_aliases(lists:reverse(al_cdr(P)), "p", Rem), Acc, Full)
                                 end
                             end
                         end
@@ -3111,7 +3080,7 @@ xa_mpat_pslots_full(P) ->
 %% Rebuilds a record field item, taking a new default (and its binder sub-pattern in full mode) or a pun slot in full
 %% mode from `vals`, or rebuilding its sub-pattern; returns `(item . vals)`.
 xa_mpat_pfill_item(It, Vals, Full) ->
-    case al_null(xa_proper_list_p(It)) of
+    case al_null(xa_asm_proper_list_p(It)) of
         true -> al_cons(It, Vals);
         false -> case (xa_list_len(It) =:= 4) of
             true -> case al_truthy(Full) of
@@ -3152,7 +3121,7 @@ xa_mpat_pfill_eval(P, Vals, Kstk, Full) ->
         false -> case ((Hn =:= "") orelse
             (Hn =:= "quote") orelse
             (Hn =:= "__xa_vec_lit") orelse
-            al_null(xa_proper_list_p(P))) of
+            al_null(xa_asm_proper_list_p(P))) of
             true -> xa_mpat_pfill_cont(P, Vals, Kstk, Full);
             false -> case (Hn =:= ":") of
                 true -> case (xa_list_len(P) =:= 3) of
@@ -3257,7 +3226,9 @@ xa_mpat_ref_mark_eval(E, Rtab, Kstk) ->
         true -> xa_mpat_ref_mark_cont(E, Rtab, Kstk);
         false -> case (xa_mpat_hn(E) =:= "quote") of
             true -> xa_mpat_ref_mark_cont(E, Rtab, Kstk);
-            false -> case ((xa_mpat_hn(E) =:= "match") andalso al_pairp(al_cdr(E)) andalso al_truthy(xa_proper_list_p(E))) of
+            false -> case ((xa_mpat_hn(E) =:= "match") andalso
+                al_pairp(al_cdr(E)) andalso
+                al_truthy(xa_asm_proper_list_p(E))) of
                 true -> xa_mpat_ref_mark_eval(
                     ['__xa_mrm_match' | al_cons(al_nth(1, E), xa_mpat_ref_mark_cls(al_cdr(al_cdr(E)), Rtab, nil))],
                     Rtab,
@@ -3265,7 +3236,7 @@ xa_mpat_ref_mark_eval(E, Rtab, Kstk) ->
                 );
                 false -> case (al_truthy(xa_str_in(xa_mpat_hn(E), "if-match", "when-match")) andalso
                     al_pairp(al_cdr(E)) andalso
-                    al_truthy(xa_proper_list_p(E))) of
+                    al_truthy(xa_asm_proper_list_p(E))) of
                     true -> P = al_nth(1, E),
                     xa_mpat_ref_mark_eval(
                         [case (xa_mpat_hn(E) =:= "if-match") of
@@ -3357,7 +3328,7 @@ xa_mpat_alias_defs(Stk, Acc, N) ->
                 );
                 false -> case ((is_list(F) andalso F =/= []) andalso
                     (xa_mpat_hn(F) =:= "module") andalso
-                    al_truthy(xa_proper_list_p(F))) of
+                    al_truthy(xa_asm_proper_list_p(F))) of
                     true -> xa_mpat_alias_defs(xa_append_fast(al_cdr(F), al_cdr(Stk)), Acc, (N + 1));
                     false -> xa_mpat_alias_defs(al_cdr(Stk), Acc, (N + 1))
                 end

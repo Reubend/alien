@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 153 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 151 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -3413,7 +3413,7 @@ pub fn xa_air_l_uniq_form_step(hn: Val, args: Val, sh: Val, env: Val, st: Val) -
         }
     } else if (hn == "progn") {
         if (argc >= 1) {
-            vec![cons(xa_air_l_uniq_last(args), sh)]
+            vec![cons(xa_air_l_last_car(args), sh)]
         } else {
             None
         }
@@ -3467,9 +3467,9 @@ pub fn xa_air_l_uniq_cond_arms(cls: Val, sh: Val, env: Val, st: Val, acc: Val) -
         pairp(tail(head(cls))))) {
         None
     } else if pairp(tail(cls)) {
-        xa_air_l_uniq_cond_arms(tail(cls), sh, env, st, cons(cons(xa_air_l_uniq_last(tail(head(cls))), sh), acc))
+        xa_air_l_uniq_cond_arms(tail(cls), sh, env, st, cons(cons(xa_air_l_last_car(tail(head(cls))), sh), acc))
     } else if al_truthy(&(xa_air_l_uniq_catch_all_p(head(head(cls)), sh, env, st))) {
-        cons(cons(xa_air_l_uniq_last(tail(head(cls))), sh), acc)
+        cons(cons(xa_air_l_last_car(tail(head(cls))), sh), acc)
     } else {
         None
     }
@@ -3501,9 +3501,9 @@ pub fn xa_air_l_uniq_case_arms(cls: Val, sh: Val, acc: Val) -> Val {
         pairp(tail(head(cls))))) {
         None
     } else if pairp(tail(cls)) {
-        xa_air_l_uniq_case_arms(tail(cls), sh, cons(cons(xa_air_l_uniq_last(tail(head(cls))), sh), acc))
+        xa_air_l_uniq_case_arms(tail(cls), sh, cons(cons(xa_air_l_last_car(tail(head(cls))), sh), acc))
     } else if al_truthy(&(xa_air_l_is_case_default_p(head(head(cls))))) {
-        cons(cons(xa_air_l_uniq_last(tail(head(cls))), sh), acc)
+        cons(cons(xa_air_l_last_car(tail(head(cls))), sh), acc)
     } else {
         None
     }
@@ -3516,7 +3516,7 @@ pub fn xa_air_l_uniq_let_arm(args: Val, sh: Val, st: Val) -> Val {
         if al_eq(sh2, sym("bad")) {
             None
         } else {
-            vec![cons(xa_air_l_uniq_last(tail(args)), sh2)]
+            vec![cons(xa_air_l_last_car(tail(args)), sh2)]
         }
     } else {
         None
@@ -3534,7 +3534,7 @@ pub fn xa_air_l_uniq_mvlet_arm(args: Val, sh: Val) -> Val {
         if al_eq(sh2, sym("bad")) {
             None
         } else {
-            vec![cons(xa_air_l_uniq_last(tail(tail(args))), sh2)]
+            vec![cons(xa_air_l_last_car(tail(tail(args))), sh2)]
         }
     } else {
         None
@@ -3586,15 +3586,6 @@ pub fn xa_air_l_uniq_init_kind(rhs: Val) -> Val {
         nth(1, rhs)
     } else {
         ""
-    }
-}
-
-/// Last element of a non-empty proper list.
-pub fn xa_air_l_uniq_last(xs: Val) -> Val {
-    if pairp(tail(xs)) {
-        xa_air_l_uniq_last(tail(xs))
-    } else {
-        head(xs)
     }
 }
 
@@ -4809,15 +4800,6 @@ pub fn xa_air_l_symcase_emit_phf(nm: Val, ln: Val, subj: Val, sym_spec: Val, ab_
     xa_air_l_symcase_emit_slot_blks(sblks, subj, miss_b, st3)
 }
 
-/// Wrap each `(key . arm-idx)` pair into a singleton sorted run for bottom-up tail-recursive merge sort.
-pub fn xa_air_l_case_fx_runs(xs: Val, acc: Val) -> Val {
-    if xs.is_none() {
-        reverse(acc)
-    } else {
-        xa_air_l_case_fx_runs(tail(xs), cons(vec![head(xs)], acc))
-    }
-}
-
 /// Merge two sorted lists of `(key . arm-idx)` pairs by ascending fixnum key.
 pub fn xa_air_l_case_fx_merge(a: Val, b: Val, acc: Val) -> Val {
     if a.is_none() {
@@ -4940,7 +4922,7 @@ pub fn xa_air_l_case_fx_emit(int_b: Val, subj: Val, bits_opt: Val, fx_spec: Val,
         );
         xa_air_l_close_blk(sw_term, tail(kr))
     } else {
-        let sorted = xa_air_l_case_fx_sort_loop(xa_air_l_case_fx_runs(fx_items, None));
+        let sorted = xa_air_l_case_fx_sort_loop(xa_macho_wrap_runs(fx_items, None));
         let arr = xa_air_list_to_vec(sorted);
         xa_air_l_case_fx_emit_bst(vec![vec![int_b, 0, fx_cnt, true]], arr, head(kr), ab_map, def_b, tail(kr))
     }

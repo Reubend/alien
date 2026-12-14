@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 238 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 237 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -2848,8 +2848,7 @@ export function xaAirLBuildMvCandSet(defs: unknown, acc: unknown): unknown {
 }
 
 /** Last proper element of non-empty list `xs` without reversing. */
-// local
-function xaAirLLastCar(xs: unknown): unknown {
+export function xaAirLLastCar(xs: unknown): unknown {
   if (pairp(tail(xs))) {
     return xaAirLLastCar(tail(xs));
   } else {
@@ -4448,15 +4447,6 @@ export function xaAirLGuardOkBlk(pfx: unknown, bok0: unknown, st: unknown): unkn
   }
 }
 
-/** Mint a guard's failure block: the caller's next-member block for a union member, else a private trap block. */
-export function xaAirLGuardFailBlk(pfx: unknown, bfail: unknown, st: unknown): unknown {
-  if ((bfail === null)) {
-    return xaAirLFreshBlk(pfx, st);
-  } else {
-    return cons(bfail, st);
-  }
-}
-
 /**
  * Close a guard emitted in trapping mode by raising `Type error` on the cold failure block and opening the
  * success block; a union member (non-nil `bfail`) leaves both blocks to the chain that owns them.
@@ -4480,7 +4470,7 @@ export function xaAirLFinishGuardBlks(bok: unknown, btr: unknown, bfail: unknown
 export function xaAirLEmitTupRetguard(v: unknown, n: unknown, bok0: unknown, bfail: unknown, st: unknown): unknown {
   const bl = xaAirLFreshBlk("tgl_", st);
   const okr = xaAirLGuardOkBlk("tgok_", bok0, tail(bl));
-  const trr = xaAirLGuardFailBlk("tgtr_", bfail, tail(okr));
+  const trr = xaAirLGuardOkBlk("tgtr_", bfail, tail(okr));
   const bok = head(okr);
   const btr = head(trr);
   if ((n === null)) {
@@ -4508,7 +4498,7 @@ export function xaAirLEmitTupRetguard(v: unknown, n: unknown, bok0: unknown, bfa
 export function xaAirLEmitTvecRetguard(v: unknown, kind: unknown, n: unknown, bok0: unknown, bfail: unknown, st: unknown): unknown {
   const bl = xaAirLFreshBlk("tvl_", st);
   const okr = xaAirLGuardOkBlk("tvok_", bok0, tail(bl));
-  const trr = xaAirLGuardFailBlk("tvtr_", bfail, tail(okr));
+  const trr = xaAirLGuardOkBlk("tvtr_", bfail, tail(okr));
   const bok = head(okr);
   const btr = head(trr);
   const kr = xaAirLEmit1("tvk", "b1", "h.is", [[sym("imm-kind"), kind], [sym("var"), v]], tail(trr));
@@ -4532,7 +4522,7 @@ export function xaAirLEmitAdtRetguard(v: unknown, base: unknown, nvars: unknown,
   const blo = xaAirLFreshBlk("aglo_", tail(bt));
   const bhi = xaAirLFreshBlk("aghi_", tail(blo));
   const okr = xaAirLGuardOkBlk("agok_", bok0, tail(bhi));
-  const trr = xaAirLGuardFailBlk("agtr_", bfail, tail(okr));
+  const trr = xaAirLGuardOkBlk("agtr_", bfail, tail(okr));
   const bok = head(okr);
   const btr = head(trr);
   const st1 = xaAirLEmitPlainVecGuardBr(v, head(bl), btr, tail(trr));
@@ -4572,7 +4562,7 @@ export function xaAirLEmitStructRetguard(v: unknown, gk: unknown, bok0: unknown,
   const bl = xaAirLFreshBlk("sgl_", st);
   const bt = xaAirLFreshBlk("sgt_", tail(bl));
   const okr = xaAirLGuardOkBlk("sgok_", bok0, tail(bt));
-  const trr = xaAirLGuardFailBlk("sgtr_", bfail, tail(okr));
+  const trr = xaAirLGuardOkBlk("sgtr_", bfail, tail(okr));
   const bok = head(okr);
   const btr = head(trr);
   const st1 = (
@@ -4658,7 +4648,7 @@ export function xaAirLGkSymlitP(gk: unknown): unknown {
  */
 export function xaAirLEmitSymlitRetguard(v: unknown, nm: unknown, bok0: unknown, bfail: unknown, st: unknown): unknown {
   const okr = xaAirLGuardOkBlk("ylok_", bok0, st);
-  const trr = xaAirLGuardFailBlk("yltr_", bfail, tail(okr));
+  const trr = xaAirLGuardOkBlk("yltr_", bfail, tail(okr));
   const bok = head(okr);
   const btr = head(trr);
   const sr = xaAirLEmitSym(nm, tail(trr));
@@ -4689,7 +4679,7 @@ export function xaAirLGkRecP(gk: unknown): unknown {
  */
 export function xaAirLEmitRecRetguard(v: unknown, pname: unknown, bok0: unknown, bfail: unknown, st: unknown): unknown {
   const okr = xaAirLGuardOkBlk("rcok_", bok0, st);
-  const trr = xaAirLGuardFailBlk("rctr_", bfail, tail(okr));
+  const trr = xaAirLGuardOkBlk("rctr_", bfail, tail(okr));
   const bok = head(okr);
   const btr = head(trr);
   const cr = xaAirLEmit1("rcc", "val", "call", [[sym("imm-sym"), pname], [sym("var"), v]], tail(trr));
@@ -4954,7 +4944,7 @@ export function xaAirLEmitPvecRetguard(v: unknown, bok0: unknown, bfail: unknown
   const brv = xaAirLFreshBlk("pvrv_", tail(br));
   const brvl = xaAirLFreshBlk("pvrvl_", tail(brv));
   const okr = xaAirLGuardOkBlk("pvok_", bok0, tail(brvl));
-  const trr = xaAirLGuardFailBlk("pvtr_", bfail, tail(okr));
+  const trr = xaAirLGuardOkBlk("pvtr_", bfail, tail(okr));
   const bok = head(okr);
   const btr = head(trr);
   const st1 = xaAirLEmitPlainVecGuardBr(v, head(bl), btr, tail(trr));

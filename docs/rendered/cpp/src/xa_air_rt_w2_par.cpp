@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 48 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 47 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -258,18 +258,9 @@ template <typename C> inline auto al_reverse(const C& xs) {
   else return AlVal(xs);
 }
 
-/// Stage-0 tail-recursive reverse-prepend helper used to flatten Wave 2 Parallel routine lists.
-[[nodiscard]] AlVal xa_air_rt_w2p_rev_prepend(auto rxs, auto acc) {
-  if (al_is_null(rxs)) {
-    return acc;
-  } else {
-    return xa_air_rt_w2p_rev_prepend(al_tail(rxs), al_cons(al_head(rxs), acc));
-  }
-}
-
 /// Stage-0 tail-recursive list append preserving element order without stack growth.
 [[nodiscard]] AlVal xa_air_rt_w2p_append(auto xs, auto ys) {
-  return xa_air_rt_w2p_rev_prepend(al_reverse(xs), ys);
+  return xa_obj_wasm_bs(al_reverse(xs), ys);
 }
 
 /// Tail-recursively folds a list of routine groups into a single reversed accumulator.
@@ -277,10 +268,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
   if (al_is_null(groups)) {
     return acc;
   } else {
-    return xa_air_rt_w2p_concat_rev(
-      al_tail(groups),
-      xa_air_rt_w2p_rev_prepend(al_head(groups), acc)
-    );
+    return xa_air_rt_w2p_concat_rev(al_tail(groups), xa_obj_wasm_bs(al_head(groups), acc));
   }
 }
 

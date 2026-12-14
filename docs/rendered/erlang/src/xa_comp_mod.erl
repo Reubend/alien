@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 141 fns, 0 structs | 5 effectful]
+% [Alien pure view (erlang) | 134 fns, 0 structs | 5 effectful]
 -module(alien_mod).
--export([xa_json_esc_str/1, xa_trace_fresh_params/3, xa_trace_param_bnds/3, xa_trace_retcnt_defs/4, xa_trace_retcounts/1, xa_cli_val_flag_p/1, xa_cli_no_typecheck_loop/1, xa_cli_no_typecheck_direct_p/0, xa_cli_no_typecheck_p/0, xa_cli_strict_types_loop/1, xa_cli_strict_types_direct_p/0, xa_cli_strict_types_p/0, xa_cflags_with_tc/3, xa_cflags_tc_core/6, xa_cflags_keep11/2, xa_cmod_no_typecheck_p/1, xa_cmod_strict_types_p/1, xa_mt_opts_mk/6, xa_cmod_mt_opts/1, xa_cmod_target_desc/1, xa_cmod_out_obj_p/1, xa_cmod_lib_mode_p/1, xa_cmod_lib_prefix/1, xa_mt_opts_with_strict_c_abi/2, xa_mt_opts_mk_cli/7, xa_cmod_strict_c_abi_p/1, xa_cflags_with_mt/2, xa_cmod_acr_preempt_p/1, xa_cmod_with_acr_preempt/1, xa_trace_cache_retcounts/1, xa_trace_retcnt/4, xa_trace_result_names/3, xa_wrap_trace_body/5, xa_maybe_trace_fn/4, xa_obj_sym/3, xa_is_local_fn_p/2, xa_fn_lbl_of/3, xa_clo_lbl_of/3, xa_ctx_alloc_slot/1, xa_ctx_alloc_slots/2, xa_ctx_restore_slot/2, xa_cg_int_into/3, xa_cg_int_fix_into/3, xa_cg_int/2, xa_cg_str_into/3, xa_cg_str/2, xa_cg_sym_lit_into/3, xa_cg_sym_lit/2, xa_init_syms_buf/3, xa_init_bigs_buf/3, xa_init_qenv_lbl/3, xa_init_preintern_qelems/5, xa_init_preintern_qmap/5, xa_init_preintern_qvec/5, xa_init_preintern_qlist/5, xa_init_preintern_qval/5, xa_init_preintern_quotes/6, xa_init_emit_str_buf/4, xa_init_qval_atom_p/1, xa_init_emit_qmap_buf/4, xa_init_emit_qvec_loop_buf/5, xa_init_emit_qvec_buf/4, xa_init_emit_qvec_heap_buf/5, xa_init_emit_qvec_heap_loop_buf/6, xa_init_emit_qlist_cons_buf/5, xa_init_emit_qlist_buf/4, xa_init_emit_qval_dst/5, xa_init_emit_qval_buf/4, xa_init_par_quotes_loop/5, xa_init_par_quote_chunk/1, xa_init_split_wquos/6, xa_init_mk_qtasks/5, xa_init_merge_qchunks/7, xa_init_stream_seq_quotes/5, xa_init_stream_par_quotes/8, xa_init_build_qval/3, xa_init_build_qmap/3, xa_init_build_qvec_loop/4, xa_init_build_qvec/3, xa_init_build_qvec_heap/4, xa_init_build_qvec_heap_loop/5, xa_init_build_qvec0_in/2, xa_qpair_split/2, xa_init_qlist_cons_loop/4, xa_init_build_qlist_spine/3, xa_init_quotes_loop/3, xa_emit_init_topcode/4, xa_emit_data_globs/3, xa_emit_data_bigslots/3, xa_emit_data_quoslots/3, xa_emit_data_symslots/3, xa_emit_data_symstrs/3, xa_emit_data_bigstrs/3, xa_emit_data_strs/3, xa_emit_data_fnclos/3, xa_build_name_set/2, xa_filter_export_names/3, xa_export_names_for/1, xa_export_uniq_p/2, xa_host_export_filter/3, xa_host_export_names_for/1, xa_jit_export_uniq_loop/2, xa_check_jit_export_uniq/1, xa_emit_data_exports_body/3, xa_emit_exports_term_onto/1, xa_emit_exports_btbl_term_onto/1, xa_parse_uint_until/6, xa_skip_digits/3, xa_skip_chunk_pfx/3, xa_parse_lam_btbl_fid/2, xa_emit_data_lam_btbl_loop/3, xa_emit_data_prof_loop/3, xa_emit_data_prof_table/2, xa_air_pool_qwords/2, xa_air_pool_qwords_find/2, xa_air_pool_qwords_copy/3, xa_air_pool_raw_data_loop/4, xa_air_pool_raw_data_aliases/3, xa_air_pool_raw_data/1, xa_build_user_data_opts/3, xa_emit_data_btbl/2, xa_build_user_data/1, xa_build_user_data_pooled/1, xa_filter_xcmdata_live/2, xa_build_user_data_shaken_fns/4, xa_build_user_data_shaken/2, xa_peephole_for_mod/2, xa_take_drop/3, xa_par_reset_code/1, xa_par_collect_str_defs/3, xa_par_stream_fn/3, xa_par_add_event_defs/3]).
+-export([xa_json_esc_str/1, xa_trace_fresh_params/3, xa_trace_retcounts/1, xa_cli_val_flag_p/1, xa_cli_no_typecheck_loop/1, xa_cli_no_typecheck_direct_p/0, xa_cli_no_typecheck_p/0, xa_cli_strict_types_loop/1, xa_cli_strict_types_direct_p/0, xa_cli_strict_types_p/0, xa_cflags_with_tc/3, xa_cflags_tc_core/6, xa_cflags_keep11/2, xa_cmod_no_typecheck_p/1, xa_cmod_strict_types_p/1, xa_mt_opts_mk/6, xa_cmod_mt_opts/1, xa_cmod_target_desc/1, xa_cmod_out_obj_p/1, xa_cmod_lib_mode_p/1, xa_cmod_lib_prefix/1, xa_mt_opts_with_strict_c_abi/2, xa_mt_opts_mk_cli/7, xa_cmod_strict_c_abi_p/1, xa_cflags_with_mt/2, xa_cmod_acr_preempt_p/1, xa_cmod_with_acr_preempt/1, xa_trace_cache_retcounts/1, xa_trace_retcnt/4, xa_trace_result_names/3, xa_wrap_trace_body/5, xa_maybe_trace_fn/4, xa_obj_sym/3, xa_is_local_fn_p/2, xa_fn_lbl_of/3, xa_clo_lbl_of/3, xa_ctx_alloc_slot/1, xa_ctx_alloc_slots/2, xa_ctx_restore_slot/2, xa_cg_int_into/3, xa_cg_int_fix_into/3, xa_cg_int/2, xa_cg_str_into/3, xa_cg_str/2, xa_cg_sym_lit_into/3, xa_cg_sym_lit/2, xa_init_syms_buf/3, xa_init_bigs_buf/3, xa_init_qenv_lbl/3, xa_init_preintern_qelems/5, xa_init_preintern_qmap/5, xa_init_preintern_qvec/5, xa_init_preintern_qlist/5, xa_init_preintern_qval/5, xa_init_preintern_quotes/6, xa_init_emit_str_buf/4, xa_init_qval_atom_p/1, xa_init_emit_qmap_buf/4, xa_init_emit_qvec_loop_buf/5, xa_init_emit_qvec_buf/4, xa_init_emit_qvec_heap_buf/5, xa_init_emit_qvec_heap_loop_buf/6, xa_init_emit_qlist_cons_buf/5, xa_init_emit_qlist_buf/4, xa_init_emit_qval_dst/5, xa_init_emit_qval_buf/4, xa_init_par_quotes_loop/5, xa_init_par_quote_chunk/1, xa_init_split_wquos/6, xa_init_merge_qchunks/7, xa_init_stream_seq_quotes/5, xa_init_mk_qtasks/5, xa_init_stream_par_quotes/8, xa_init_build_qval/3, xa_init_build_qmap/3, xa_init_build_qvec_loop/4, xa_init_build_qvec/3, xa_init_build_qvec_heap/4, xa_init_build_qvec_heap_loop/5, xa_init_build_qvec0_in/2, xa_init_qlist_cons_loop/4, xa_init_build_qlist_spine/3, xa_init_quotes_loop/3, xa_emit_init_topcode/4, xa_emit_data_globs/3, xa_emit_data_bigslots/3, xa_emit_data_quoslots/3, xa_emit_data_symslots/3, xa_emit_data_symstrs/3, xa_emit_data_bigstrs/3, xa_emit_data_strs/3, xa_emit_data_fnclos/3, xa_filter_export_names/3, xa_export_names_for/1, xa_host_export_filter/3, xa_host_export_names_for/1, xa_jit_export_uniq_loop/2, xa_check_jit_export_uniq/1, xa_emit_data_exports_body/3, xa_emit_exports_term_onto/1, xa_emit_exports_btbl_term_onto/1, xa_parse_uint_until/6, xa_skip_digits/3, xa_skip_chunk_pfx/3, xa_parse_lam_btbl_fid/2, xa_emit_data_lam_btbl_loop/3, xa_emit_data_prof_loop/3, xa_emit_data_prof_table/2, xa_air_pool_qwords/2, xa_air_pool_qwords_find/2, xa_air_pool_raw_data_loop/4, xa_air_pool_raw_data_aliases/3, xa_air_pool_raw_data/1, xa_build_user_data_opts/3, xa_emit_data_btbl/2, xa_build_user_data/1, xa_build_user_data_pooled/1, xa_filter_xcmdata_live/2, xa_build_user_data_shaken_fns/4, xa_build_user_data_shaken/2, xa_peephole_for_mod/2, xa_par_reset_code/1, xa_par_collect_str_defs/3, xa_par_stream_fn/3, xa_par_add_event_defs/3]).
 -export_type([xa_comp_str_list/0, xa_comp_str_pair/0, xa_comp_u64_map/0, xa_comp_alist/2, xa_comp_str_alist/1, xa_comp_fx_alist/1, xa_comp_pred/1]).
 
 %% List of strings used across compiler-driver symbol, export, and path tables.
@@ -35,55 +35,11 @@ xa_trace_fresh_params(Params, Idx, Acc) ->
         false -> xa_trace_fresh_params(al_cdr(Params), (Idx + 1), al_cons(al_sym(("__xa_tr_p" ++ al_str(Idx))), Acc))
     end.
 
-%% Build `((orig-param __xa_tr_pN) ...)` `let` bindings restoring user parameter names inside a traced wrapper body.
-xa_trace_param_bnds(Params, Tparams, Acc) ->
-    case (Params =:= nil orelse Params =:= []) of
-        true -> lists:reverse(Acc);
-        false ->
-            xa_trace_param_bnds(
-                al_cdr(Params),
-                al_cdr(Tparams),
-                al_cons([al_car(Params), al_car(Tparams)], Acc)
-            )
-    end.
-
-%% Reuse AIR's return-arity analysis on the uninstrumented functions. A
-%% dynamic tail call reserves all result slots so its caller can still bind
-%% any of the values, including the nils supplied for unavailable slots.
-xa_trace_retcnt_defs(Names, Funs, Declarations, Acc) ->
-    case (Names =:= nil orelse Names =:= []) of
-        true -> Acc;
-        false ->
-            Name = al_car(Names),
-            Fn = xa_sb_get_val(Name, Funs),
-            Body = al_nth(3, Fn),
-            ExternP = (Body =:= nil orelse Body =:= []),
-            Params = xa_param_names_list(al_nth(2, Fn), nil),
-            ScalarP = (xa_sb_get_val(Name, Declarations) =:= 1),
-            Arity = case (al_truthy(ExternP) andalso (not al_truthy(ScalarP))) of
-                true -> -1;
-                false -> 1
-            end,
-            Item = [
-                Name,
-                nil,
-                Arity,
-                0,
-                Body,
-                nil,
-                nil,
-                nil,
-                case ExternP of AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1; _ -> ScalarP end,
-                Params
-            ],
-            xa_trace_retcnt_defs(al_cdr(Names), Funs, Declarations, al_cons(Item, Acc))
-    end.
-
 %% Run AIR's return-arity fixed-point analysis across the module so `--trace` wrappers preserve multi-value returns.
 xa_trace_retcounts(Mod) ->
     Funs = xa_cmod_xcmfuns(Mod),
     Declarations = xa_nth_safe(5, xa_cmod_cflags(Mod)),
-    Defs = xa_trace_retcnt_defs(
+    Defs = xa_contract_retcnt_defs(
         case (Funs =:= nil orelse Funs =:= []) of
             true -> nil;
             false -> maps:keys(Funs)
@@ -512,7 +468,7 @@ xa_trace_retcnt(Name, Params, Body, Mod) ->
                 true -> xa_trace_retcounts(Mod);
                 false -> Cached
             end,
-            xa_air_l_retcnt_capacity(xa_air_l_infer_fn_retcnt(Body, xa_param_names_list(Params, nil), Counts))
+            xa_air_l_retcnt_capacity(xa_air_l_infer_fn_retcnt(Body, xa_be_leaf_sp_ty_list(Params, nil), Counts))
     end.
 
 %% Generate synthetic `__xa_tr_rN` local variable names to capture all return lanes of a traced function.
@@ -524,7 +480,7 @@ xa_trace_result_names(N, Idx, Acc) ->
 
 %% Rewrite a function body into a `--trace` wrapper that times execution and logs JSON `TRACE {...}` to stderr while preserving MV returns.
 xa_wrap_trace_body(Fname, Params, Tparams, Body, Retcnt) ->
-    Pbnds = xa_trace_param_bnds(Params, Tparams, nil),
+    Pbnds = xa_air_l_ap_binds(Params, Tparams, nil),
     BodyExpr = case (Pbnds =:= nil orelse Pbnds =:= []) of
         true -> case (Body =:= nil orelse Body =:= []) of
             true -> nil;
@@ -783,7 +739,7 @@ xa_init_preintern_qvec(Elems, Slot, Maxs, W, Mod) ->
 
 %% Pre-intern a quoted list spine (tail first, then elements right-to-left) matching `xa-init-build-qlist-spine` exactly.
 xa_init_preintern_qlist(Qv, Slot, Maxs, W, Mod) ->
-    Sp = xa_qpair_split(Qv, nil),
+    Sp = xa_be_a64_q_list_split(Qv, nil),
     Revs = al_car(Sp),
     Tail = al_cdr(Sp),
     Slot1 = al_wrap((Slot + 1)),
@@ -963,7 +919,7 @@ xa_init_emit_qlist_cons_buf(Revs, Toff, Slot1, Qenv, Acc) ->
 
 %% Emit a quoted list spine into rax as pre-normalized numeric IR without `xa-cmod` or `xa-fnctx` allocations.
 xa_init_emit_qlist_buf(Qv, Slot, Qenv, Acc) ->
-    Sp = xa_qpair_split(Qv, nil),
+    Sp = xa_be_a64_q_list_split(Qv, nil),
     Revs = al_car(Sp),
     Tail = al_cdr(Sp),
     Toff = xa_slot_off(Slot),
@@ -1098,13 +1054,6 @@ end);
         end
     end.
 
-%% Build a vector of parallel quote-worker tasks from partitioned quote chunks.
-xa_init_mk_qtasks(Chunks, Slot, O2p, Qenv, Acc) ->
-    case (Chunks =:= nil orelse Chunks =:= []) of
-        true -> xa_air_list_to_vec(lists:reverse(Acc));
-        false -> xa_init_mk_qtasks(al_cdr(Chunks), Slot, O2p, Qenv, al_cons([al_car(Chunks), Slot, O2p, Qenv], Acc))
-    end.
-
 %% Append packed quote chunks onto streaming assembler state `sst` in exact order without unpacking into cons cells.
 xa_init_merge_qchunks(ResVec, Idx, N, Vbase, Pos, Gtbl, Acc) ->
     case (Idx >= N) of
@@ -1134,6 +1083,13 @@ xa_init_stream_seq_quotes(Quos, Slot, Qenv, Vbase, Sst) ->
             Ir = lists:reverse(al_cons([17, Qlbl, 0], A1)),
             Nsst = xa_stream_add_fn_ir_norm(Ir, al_car(Sst), Vbase, al_nth(1, Sst), al_nth(2, Sst)),
             xa_init_stream_seq_quotes(al_cdr(Quos), Slot, Qenv, Vbase, Nsst)
+    end.
+
+%% Build a vector of parallel worker tasks from partitioned chunks and three shared context args.
+xa_init_mk_qtasks(Chunks, Slot, O2p, Qenv, Acc) ->
+    case (Chunks =:= nil orelse Chunks =:= []) of
+        true -> xa_air_list_to_vec(lists:reverse(Acc));
+        false -> xa_init_mk_qtasks(al_cdr(Chunks), Slot, O2p, Qenv, al_cons([al_car(Chunks), Slot, O2p, Qenv], Acc))
     end.
 
 %% Compile pre-interned weighted quotes in parallel chunks when total weight justifies thread-pool dispatch, else sequentially.
@@ -1267,17 +1223,6 @@ xa_init_build_qvec_heap_loop(Elems, I, Voff, Ctx, Mod) ->
 xa_init_build_qvec0_in(Ctx, Mod) ->
     al_cons(Ctx, xa_emit(Mod, mov_ri(7, 0), mov_ri(6, 0), call("rt_b_vec"))).
 
-%% Iteratively split a quoted list spine into reversed elements and final tail, stopping before embedded `__xa_vec_lit`/`__xa_map_lit`.
-xa_qpair_split(Xs, Acc) ->
-    case al_null((is_list(Xs) andalso Xs =/= [])) of
-        true -> al_cons(Acc, Xs);
-        false -> case (is_atom(al_car(Xs)) andalso
-            ((al_str(al_car(Xs)) =:= "__xa_vec_lit") orelse (al_str(al_car(Xs)) =:= "__xa_map_lit"))) of
-            true -> al_cons(Acc, Xs);
-            false -> xa_qpair_split(al_cdr(Xs), al_cons(al_car(Xs), Acc))
-        end
-    end.
-
 %% Build a quoted list spine right-to-left from reversed elements using `rt_b_cons` against a spilled tail slot.
 xa_init_qlist_cons_loop(Revs, Stail, Ctx, Mod) ->
     case (Revs =:= nil orelse Revs =:= []) of
@@ -1299,7 +1244,7 @@ xa_init_qlist_cons_loop(Revs, Stail, Ctx, Mod) ->
 
 %% Emit iterative startup code constructing a quoted proper or dotted list without deep recursion.
 xa_init_build_qlist_spine(Qv, Ctx, Mod) ->
-    Sp = xa_qpair_split(Qv, nil),
+    Sp = xa_be_a64_q_list_split(Qv, nil),
     Revs = al_car(Sp),
     Tail = al_cdr(Sp),
     Saved = xa_fnctx_xfcslot(Ctx),
@@ -1454,13 +1399,6 @@ xa_emit_data_fnclos(Names, Mod, Acc) ->
             xa_emit_data_fnclos(al_cdr(Names), Mod, _Th3)
     end.
 
-%% Convert a list of exported function names into an AVL string set for O(log n) filtering.
-xa_build_name_set(Names, Tbl) ->
-    case (Names =:= nil orelse Names =:= []) of
-        true -> Tbl;
-        false -> xa_build_name_set(al_cdr(Names), xa_sb_put(al_car(Names), true, Tbl))
-    end.
-
 %% Filter the module's function order down to names present in the explicit `(export ...)` set.
 xa_filter_export_names(Names, Eset, Acc) ->
     case (Names =:= nil orelse Names =:= []) of
@@ -1479,26 +1417,13 @@ xa_filter_export_names(Names, Eset, Acc) ->
 xa_export_names_for(Mod) ->
     Exps = xa_cmod_xcmexports(Mod),
     Names = case al_null((Exps =:= nil orelse Exps =:= [])) of
-        true -> xa_filter_export_names(xa_cmod_xcmfunord(Mod), xa_build_name_set(Exps, nil), nil);
+        true -> xa_filter_export_names(xa_cmod_xcmfunord(Mod), xa_air_l_rcc_name_set(Exps, nil), nil);
         false -> xa_shake_collect_pub(xa_cmod_xcmfunord(Mod), xa_cmod_xcmlocals(Mod), nil)
     end,
     Tgx = xa_tgx_marked(Mod),
     case (Tgx =:= nil orelse Tgx =:= []) of
         true -> Names;
-        false -> xa_tgx_drop_names(Names, xa_tgx_union(Tgx, nil), nil)
-    end.
-
-%% True when exported function `nm` declares a unique (`!`) parameter in the module's uniqueness table `utbl`.
-xa_export_uniq_p(Nm, Utbl) ->
-    Uhit = xa_uq_utbl_get(Nm, Utbl),
-    case (not (Uhit =:= nil orelse Uhit =:= [])) of
-        true ->
-            case (not al_null(al_cdr(Uhit))) of
-                true ->
-                    xa_uq_any_nonnull_p(al_car(al_cdr(Uhit)));
-                false -> nil
-            end;
-        false -> nil
+        false -> xa_tgx_drop_names(Names, xa_str_list_to_avl(Tgx, nil), nil)
     end.
 
 %% Drop imported-module functions (qualified `mod/name`) that take unique parameters: they are library kit
@@ -1509,7 +1434,7 @@ xa_host_export_filter(Names, Utbl, Acc) ->
         true -> lists:reverse(Acc);
         false ->
             Nm = al_car(Names),
-            case ((xa_mod_last_slash(Nm, 0, -1) >= 0) andalso al_truthy(xa_export_uniq_p(Nm, Utbl))) of
+            case ((xa_mod_last_slash(Nm, 0, -1) >= 0) andalso al_truthy(xa_uq_fn_has_uparam_p(Nm, Utbl))) of
                 true -> xa_host_export_filter(al_cdr(Names), Utbl, Acc);
                 false -> xa_host_export_filter(al_cdr(Names), Utbl, al_cons(Nm, Acc))
             end
@@ -1724,13 +1649,6 @@ xa_air_pool_qwords_find(Words, Bucket) ->
         end
     end.
 
-%% Move one already-validated literal run onto the reversed output.
-xa_air_pool_qwords_copy(Xs, End, Acc) ->
-    case (Xs =:= End) of
-        true -> Acc;
-        false -> xa_air_pool_qwords_copy(al_cdr(Xs), End, al_cons(al_car(Xs), Acc))
-    end.
-
 %% Pool large backend-generated numeric constants, leaving addresses, strings, boxed data and mutable globals alone.
 %% Both native backends emit an align8/xb*_dr_ label/qword run for an address of an immutable raw data literal.
 xa_air_pool_raw_data_loop(Xs, Table, Aliases, Acc) ->
@@ -1765,7 +1683,7 @@ xa_air_pool_raw_data_loop(Xs, Table, Aliases, Acc) ->
                                         Rest,
                                         al_put(Table, Key, al_cons(al_cons(Words, Nm), Bucket)),
                                         Aliases,
-                                        xa_air_pool_qwords_copy(Body, Rest, Acc1)
+                                        xa_x64_compact_tc_prefix(Body, Rest, Acc1)
                                     );
                                 false ->
                                     xa_air_pool_raw_data_loop(
@@ -1775,7 +1693,7 @@ xa_air_pool_raw_data_loop(Xs, Table, Aliases, Acc) ->
                                         al_cons(F, Acc)
                                     )
                             end;
-                        false -> xa_air_pool_raw_data_loop(Rest, Table, Aliases, xa_air_pool_qwords_copy(Body, Rest, Acc1))
+                        false -> xa_air_pool_raw_data_loop(Rest, Table, Aliases, xa_x64_compact_tc_prefix(Body, Rest, Acc1))
                     end;
                 false -> xa_air_pool_raw_data_loop(al_cdr(Xs), Table, Aliases, al_cons(F, Acc))
             end
@@ -2091,13 +2009,6 @@ xa_peephole_for_mod(Insts, Mod) ->
     case al_truthy(xa_cmod_o2_p(Mod)) of
         true -> xa_peephole_o2(Insts);
         false -> xa_peephole(Insts)
-    end.
-
-%% Split a list into its first `k` elements and remaining tail for parallel chunk partitioning.
-xa_take_drop(Xs, K, Acc) ->
-    case ((K =< 0) orelse (Xs =:= nil orelse Xs =:= [])) of
-        true -> al_cons(lists:reverse(Acc), Xs);
-        false -> xa_take_drop(al_cdr(Xs), (K - 1), al_cons(al_car(Xs), Acc))
     end.
 
 %% Fast-clear the module's code buffer (`car`) without rebuilding the outer `cmod` tuple during parallel chunk compilation.

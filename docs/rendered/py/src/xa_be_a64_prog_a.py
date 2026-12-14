@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 63 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 62 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -47,13 +47,6 @@ def xa_be_a64_x86data_to_a64_loop(xs, acc):
         op = (head(f) if pairp(f) else None)
         nf = ((lambda __xar_k: ([sym("lbl"), nth(1, f)] if al_equal(__xar_k, 0) else ([sym("u64"), nth(1, f)] if al_equal(__xar_k, 46) else ([sym("addr"), nth(1, f)] if al_equal(__xar_k, 47) else ([sym("bytes"), nth(1, f)] if al_equal(__xar_k, 48) else ([sym("zeros"), nth(1, f)] if al_equal(__xar_k, 49) else ([sym("align8")] if al_equal(__xar_k, 50) else ([sym("align16")] if al_equal(__xar_k, 51) else raise_err(("Unsupported x86 data opcode for A64: " + str(op)))))))))))(op) if numberp(op) else f)
         return xa_be_a64_x86data_to_a64_loop(tail(xs), cons(nf, acc))
-
-# Concatenate a list of IR instruction lists in reverse accumulator order.
-def xa_be_a64_flatten_irs(irs, acc):
-    if (irs is None):
-        return acc
-    else:
-        return xa_be_a64_flatten_irs(tail(irs), xa_rev_prepend(head(irs), acc))
 
 # Build static AArch64 data forms for an Alien heap-formatted string object (header + len + bytes + 8B pad).
 def xa_be_a64_rt_str_data(lbl, s):
@@ -112,52 +105,55 @@ def xa_be_a64_rt_bclo_data_loop(refs, bclo_tbl, seen, acc):
 # Emit static runtime error messages, CLI flag strings, and benchmark/GC-stats formatting labels.
 def xa_be_a64_rt_data_strs():
     return reverse(
-        xa_be_a64_flatten_irs([
-            xa_be_a64_rt_str_data("a64_d_msg_bad_try", "xa-try expects a 0-arg function\n"),
-            xa_be_a64_rt_str_data("a64_d_msg_sb_try", "xa-try is not available inside a sandbox"),
-            xa_be_a64_rt_str_data("a64_d_msg_bad_ret", "return-val outside catch-return\n"),
-            xa_be_a64_rt_packed_cstr_data("a64_fl_sbworker", "--sandbox-worker"),
-            xa_be_a64_rt_packed_cstr_data("a64_fl_gcsize", "--gc-size"),
-            xa_be_a64_rt_packed_cstr_data("a64_fl_gcthresh", "--gc-thresh"),
-            xa_be_a64_rt_packed_cstr_data("a64_fl_call", "--call"),
-            xa_be_a64_rt_packed_cstr_data("a64_fl_arg", "--arg"),
-            xa_be_a64_rt_packed_cstr_data("a64_fl_intarg", "--int-arg"),
-            xa_be_a64_rt_packed_cstr_data("a64_fl_args", "--args"),
-            xa_be_a64_rt_packed_cstr_data("a64_fl_filearg", "--file-arg"),
-            xa_be_a64_rt_packed_cstr_data("a64_fl_filearg2", "--file-arg2"),
-            xa_be_a64_rt_packed_cstr_data("a64_fl_alnfilearg", "--aln-file-arg"),
-            xa_be_a64_rt_packed_cstr_data("a64_fl_alnmanifest", "--aln-manifest"),
-            xa_be_a64_rt_packed_cstr_data("a64_fl_out", "--out"),
-            xa_be_a64_rt_packed_cstr_data("a64_fl_outelf", "--out-elf"),
-            xa_be_a64_rt_packed_cstr_data("a64_fl_outelfhex", "--out-elf-hex"),
-            xa_be_a64_rt_packed_cstr_data("a64_fl_jitaln", "--jit-aln"),
-            xa_be_a64_rt_packed_cstr_data("a64_fl_bench", "--bench"),
-            xa_be_a64_rt_packed_cstr_data("a64_fl_gcstats", "--gc-stats"),
-            xa_be_a64_rt_packed_cstr_data("a64_fl_raw", "--raw"),
-            xa_be_a64_rt_packed_cstr_data("a64_fl_fmtprog", "--format-program"),
-            xa_be_a64_rt_packed_cstr_data("a64_fl_profile", "--profile"),
-            xa_be_a64_rt_packed_cstr_data("a64_fl_profjson", "--profile-json"),
-            xa_be_a64_rt_packed_cstr_data("a64_fl_compd", "--compile-daemon"),
-            xa_be_a64_rt_packed_cstr_data("a64_fl_rinit", "--repl-init"),
-            xa_be_a64_rt_packed_cstr_data("a64_fl_rstep", "--repl-step"),
-            xa_be_a64_rt_packed_cstr_data("a64_fl_rreply", "--repl-reply"),
-            xa_be_a64_rt_packed_cstr_data("a64_fl_tsep", "--turn-sep"),
-            xa_be_a64_rt_packed_cstr_data("a64_fl_sfile", "--script-file"),
-            xa_be_a64_rt_packed_cstr_data("a64_fl_dashdash", "--"),
-            xa_be_a64_rt_packed_cstr_data("a64_cstr_xa_cli_main", "xa-cli-main"),
-            xa_be_a64_rt_packed_cstr_data("a64_msg_bench_pfx", "BENCH_MS="),
-            xa_be_a64_rt_packed_cstr_data("a64_msg_gccoll_pfx", "GC_COLLECTIONS="),
-            xa_be_a64_rt_packed_cstr_data("a64_msg_gc_minor", " MINOR="),
-            xa_be_a64_rt_packed_cstr_data("a64_msg_gc_major", " MAJOR="),
-            xa_be_a64_rt_packed_cstr_data("a64_msg_gc_alloc", " ALLOC_BYTES="),
-            xa_be_a64_rt_packed_cstr_data("a64_msg_gc_live", " LIVE_BYTES="),
-            xa_be_a64_rt_packed_cstr_data("a64_msg_gc_wswept", " WEAK_SWEPT="),
-            xa_be_a64_rt_packed_cstr_data("a64_msg_dot", "."),
-            xa_be_a64_rt_packed_cstr_data("a64_msg_nl", "\n"),
-            xa_be_a64_rt_packed_cstr_data("a64_msg_bad_call", "Unknown --call function\n"),
-            xa_be_a64_rt_packed_cstr_data("a64_msg_init_oom", "Out of memory: cannot map the GC heap (try a smaller --gc-size)\n"),
-            xa_be_a64_rt_packed_cstr_data("a64_msg_bad_cli", "Invalid CLI option\n")
-        ], None)
+        xa_air_rt_pal_concat_rev(
+            [
+                xa_be_a64_rt_str_data("a64_d_msg_bad_try", "xa-try expects a 0-arg function\n"),
+                xa_be_a64_rt_str_data("a64_d_msg_sb_try", "xa-try is not available inside a sandbox"),
+                xa_be_a64_rt_str_data("a64_d_msg_bad_ret", "return-val outside catch-return\n"),
+                xa_be_a64_rt_packed_cstr_data("a64_fl_sbworker", "--sandbox-worker"),
+                xa_be_a64_rt_packed_cstr_data("a64_fl_gcsize", "--gc-size"),
+                xa_be_a64_rt_packed_cstr_data("a64_fl_gcthresh", "--gc-thresh"),
+                xa_be_a64_rt_packed_cstr_data("a64_fl_call", "--call"),
+                xa_be_a64_rt_packed_cstr_data("a64_fl_arg", "--arg"),
+                xa_be_a64_rt_packed_cstr_data("a64_fl_intarg", "--int-arg"),
+                xa_be_a64_rt_packed_cstr_data("a64_fl_args", "--args"),
+                xa_be_a64_rt_packed_cstr_data("a64_fl_filearg", "--file-arg"),
+                xa_be_a64_rt_packed_cstr_data("a64_fl_filearg2", "--file-arg2"),
+                xa_be_a64_rt_packed_cstr_data("a64_fl_alnfilearg", "--aln-file-arg"),
+                xa_be_a64_rt_packed_cstr_data("a64_fl_alnmanifest", "--aln-manifest"),
+                xa_be_a64_rt_packed_cstr_data("a64_fl_out", "--out"),
+                xa_be_a64_rt_packed_cstr_data("a64_fl_outelf", "--out-elf"),
+                xa_be_a64_rt_packed_cstr_data("a64_fl_outelfhex", "--out-elf-hex"),
+                xa_be_a64_rt_packed_cstr_data("a64_fl_jitaln", "--jit-aln"),
+                xa_be_a64_rt_packed_cstr_data("a64_fl_bench", "--bench"),
+                xa_be_a64_rt_packed_cstr_data("a64_fl_gcstats", "--gc-stats"),
+                xa_be_a64_rt_packed_cstr_data("a64_fl_raw", "--raw"),
+                xa_be_a64_rt_packed_cstr_data("a64_fl_fmtprog", "--format-program"),
+                xa_be_a64_rt_packed_cstr_data("a64_fl_profile", "--profile"),
+                xa_be_a64_rt_packed_cstr_data("a64_fl_profjson", "--profile-json"),
+                xa_be_a64_rt_packed_cstr_data("a64_fl_compd", "--compile-daemon"),
+                xa_be_a64_rt_packed_cstr_data("a64_fl_rinit", "--repl-init"),
+                xa_be_a64_rt_packed_cstr_data("a64_fl_rstep", "--repl-step"),
+                xa_be_a64_rt_packed_cstr_data("a64_fl_rreply", "--repl-reply"),
+                xa_be_a64_rt_packed_cstr_data("a64_fl_tsep", "--turn-sep"),
+                xa_be_a64_rt_packed_cstr_data("a64_fl_sfile", "--script-file"),
+                xa_be_a64_rt_packed_cstr_data("a64_fl_dashdash", "--"),
+                xa_be_a64_rt_packed_cstr_data("a64_cstr_xa_cli_main", "xa-cli-main"),
+                xa_be_a64_rt_packed_cstr_data("a64_msg_bench_pfx", "BENCH_MS="),
+                xa_be_a64_rt_packed_cstr_data("a64_msg_gccoll_pfx", "GC_COLLECTIONS="),
+                xa_be_a64_rt_packed_cstr_data("a64_msg_gc_minor", " MINOR="),
+                xa_be_a64_rt_packed_cstr_data("a64_msg_gc_major", " MAJOR="),
+                xa_be_a64_rt_packed_cstr_data("a64_msg_gc_alloc", " ALLOC_BYTES="),
+                xa_be_a64_rt_packed_cstr_data("a64_msg_gc_live", " LIVE_BYTES="),
+                xa_be_a64_rt_packed_cstr_data("a64_msg_gc_wswept", " WEAK_SWEPT="),
+                xa_be_a64_rt_packed_cstr_data("a64_msg_dot", "."),
+                xa_be_a64_rt_packed_cstr_data("a64_msg_nl", "\n"),
+                xa_be_a64_rt_packed_cstr_data("a64_msg_bad_call", "Unknown --call function\n"),
+                xa_be_a64_rt_packed_cstr_data("a64_msg_init_oom", "Out of memory: cannot map the GC heap (try a smaller --gc-size)\n"),
+                xa_be_a64_rt_packed_cstr_data("a64_msg_bad_cli", "Invalid CLI option\n")
+            ],
+            None
+        )
     )
 
 # Pack a list of 32-bit unsigned words into little-endian raw bytes (tail-recursive helper).

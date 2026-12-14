@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 40 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 38 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -175,17 +175,8 @@ func xaBeLeafGmUnpack(pks any, acc any) any {
 	} else {
 		return xaBeLeafGmUnpack(
 			alTail(pks),
-			xaBeLeafGmUnpack1((alHead(pks) & 72057594037927935), alShr(alHead(pks), 56), acc),
+			xaObjUnpackPk((alHead(pks) & 72057594037927935), alShr(alHead(pks), 56), acc),
 		)
-	}
-}
-
-// Push the low cnt bytes of v (little-endian) onto reversed acc.
-func xaBeLeafGmUnpack1(v any, cnt any, acc any) any {
-	if (cnt <= 0) {
-		return acc
-	} else {
-		return xaBeLeafGmUnpack1(alShr(v, 8), alWrap((cnt - 1)), alCons((v & 255), acc))
 	}
 }
 
@@ -306,24 +297,13 @@ func xaBeLeafGmGoff(globals any, nm any) any {
 // Tier of export c-sym from the final code: 0 when no `xa_lf_fast_<c-sym>` body exists, 2 when its body binds the
 // bailout label, else 1.
 func xaBeLeafGmTier(bodies any, cSym any, isa any) any {
-	b := xaBeLeafGmBody(bodies, cSym)
+	b := xaAirOptBwHeadGroup(bodies, cSym)
 	if (b == nil) {
 		return 0
 	} else if alTruthy(xaBeLeafMdHasLblP(alTail(b), isa, xaBeLeafBailLbl(cSym))) {
 		return 2
 	} else {
 		return 1
-	}
-}
-
-// The `(c-sym . insts)` entry of bodies for c-sym, or nil.
-func xaBeLeafGmBody(bodies any, cSym any) any {
-	if (bodies == nil) {
-		return nil
-	} else if alEqual(alHead(alHead(bodies)), cSym) {
-		return alHead(bodies)
-	} else {
-		return xaBeLeafGmBody(alTail(bodies), cSym)
 	}
 }
 

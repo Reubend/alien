@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 132 fns, 0 structs | 1 effectful]
+// [Alien pure view (cpp) | 124 fns, 0 structs | 1 effectful]
 
 #include <any>
 #include <cstddef>
@@ -661,7 +661,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
           return al_and(
             al_is_null(al_tail(dsts)),
             [&]() -> AlVal {
-              return xa_acr_p_val_type_p(xa_air_v_dst_type(al_head(dsts)));
+              return xa_acr_p_val_type_p(xa_air_v_param_type(al_head(dsts)));
             }
           );
         }
@@ -1241,16 +1241,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// Push all elements of vector v onto an explicit iterative scan stack.
-// local
-[[nodiscard]] AlVal xa_acr_p_push_vec(auto v, auto i, auto n, auto stk) {
-  if (i >= n) {
-    return stk;
-  } else {
-    return xa_acr_p_push_vec(v, al_fx_add(i, int64_t{1}), n, al_cons(al_at(v, i), stk));
-  }
-}
-
 /// Iteratively audit arbitrary S-expression data/quotes for forbidden rt_b_* or rt_clo_* symbols.
 // local
 [[nodiscard]] AlVal xa_acr_p_audit_sexp_stk(auto stk, auto where) {
@@ -1275,7 +1265,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     } else if (al_is_pair(x)) {
       return xa_acr_p_audit_sexp_stk(al_cons(al_head(x), al_cons(al_tail(x), rest)), where);
     } else if (al_is_vec(x)) {
-      return xa_acr_p_audit_sexp_stk(xa_acr_p_push_vec(x, int64_t{0}, al_len(x), rest), where);
+      return xa_acr_p_audit_sexp_stk(xa_air_rt_push_vec_elems(x, int64_t{0}, al_len(x), rest), where);
     } else {
       return xa_acr_p_audit_sexp_stk(rest, where);
     }
@@ -2304,22 +2294,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   );
 }
 
-/// Build the proc-chunk task vector (group user-fns preempt-p poll-inst), one task per group in order.
-// local
-[[nodiscard]] AlVal xa_acr_p_mk_proc_tasks(auto groups, auto user_fns, auto preempt_p, auto poll_inst, auto acc) {
-  if (al_is_null(groups)) {
-    return xa_air_list_to_vec(al_reverse(acc));
-  } else {
-    return xa_acr_p_mk_proc_tasks(
-      al_tail(groups),
-      user_fns,
-      preempt_p,
-      poll_inst,
-      al_cons(al_list(al_head(groups), user_fns, preempt_p, poll_inst), acc)
-    );
-  }
-}
-
 /// Concatenate proc-chunk results in group order and sum their function, rewrite and poll counts.
 // local
 [[nodiscard]] AlVal xa_acr_p_merge_proc(auto res_vec, auto i, auto n, auto acc_rev, auto n_fns, auto n_rw, auto n_polls) {
@@ -2354,7 +2328,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       int64_t{0}
     );
   } else {
-    const auto tasks = xa_acr_p_mk_proc_tasks(
+    const auto tasks = xa_init_mk_qtasks(
       xa_acr_pg_fn_groups(fns, xa_acr_pg_ntasks()),
       user_fns,
       preempt_p,
@@ -2386,23 +2360,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     al_nth(int64_t{4}, task),
     nullptr
   );
-}
-
-/// Build the verify-chunk task vector (group mod-attrs fn-map data-map allow-priv-p) in group order.
-// local
-[[nodiscard]] AlVal xa_acr_mk_verify_tasks(auto groups, auto mod_attrs, auto fn_map, auto data_map, auto allow_priv_p, auto acc) {
-  if (al_is_null(groups)) {
-    return xa_air_list_to_vec(al_reverse(acc));
-  } else {
-    return xa_acr_mk_verify_tasks(
-      al_tail(groups),
-      mod_attrs,
-      fn_map,
-      data_map,
-      allow_priv_p,
-      al_cons(al_list(al_head(groups), mod_attrs, fn_map, data_map, allow_priv_p), acc)
-    );
-  }
 }
 
 /// Stack the reversed per-group accumulators onto acc in group order, as the sequential loop would.
@@ -2440,7 +2397,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     const auto fm_res = xa_air_v_build_fn_map(funcs, AlMap{}, al_tail(dm_res));
     const auto fn_map = xa_air_v_attach_eff_caps(funcs, al_head(fm_res), mod_priv_p);
     const auto e1b = xa_air_v_check_all_entry_aliases(funcs, fn_map, AlMap{}, al_tail(fm_res));
-    const auto tasks = xa_acr_mk_verify_tasks(
+    const auto tasks = xa_air_ptw_mk_tasks(
       xa_acr_pg_fn_groups(funcs, xa_acr_pg_ntasks()),
       mod_attrs,
       fn_map,
@@ -2547,16 +2504,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// Total size weight of one function group.
-// local
-[[nodiscard]] AlVal xa_acr_fr_group_weight(auto fns, auto acc) {
-  if (al_is_null(fns)) {
-    return acc;
-  } else {
-    return xa_acr_fr_group_weight(al_tail(fns), al_fx_add(acc, xa_air_hfn_weight(al_head(fns))));
-  }
-}
-
 /// Push (weight . (canonical-index . task)) for every group of one chunk; returns (next-index . acc).
 // local
 [[nodiscard]] AlVal xa_acr_fr_push_groups(auto groups, auto dk, auto ctx, auto idx, auto acc) {
@@ -2568,7 +2515,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       dk,
       ctx,
       al_fx_add(idx, int64_t{1}),
-      al_cons(al_cons(xa_acr_fr_group_weight(al_head(groups), int64_t{0}), al_cons(idx, al_cons(al_head(groups), al_cons(dk, ctx)))), acc)
+      al_cons(al_cons(xa_air_m4b_count_fns_insts(al_head(groups), int64_t{0}), al_cons(idx, al_cons(al_head(groups), al_cons(dk, ctx)))), acc)
     );
   }
 }
@@ -2695,22 +2642,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// Add the builtin-closure labels of one group (in first-use order) to the running first-use set.
-// local
-[[nodiscard]] AlVal xa_acr_fr_merge_refs(auto refs, auto seen, auto acc) {
-  if (al_is_null(refs)) {
-    return al_cons(seen, acc);
-  } else if (al_truthy(xa_sb_has_p(al_head(refs), seen))) {
-    return xa_acr_fr_merge_refs(al_tail(refs), seen, acc);
-  } else {
-    return xa_acr_fr_merge_refs(
-      al_tail(refs),
-      xa_sb_put(al_head(refs), true, seen),
-      al_cons(al_head(refs), acc)
-    );
-  }
-}
-
 /// Fold group results in canonical order: (rewritten-fns n-fns n-rw n-polls jit-p bclo-seen bclo-acc-rev).
 // local
 [[nodiscard]] AlVal xa_acr_fr_fold(auto rm, auto i, auto n, auto acc_rev, auto n_fns, auto n_rw, auto n_polls, auto jit_p, auto seen, auto bacc) {
@@ -2718,7 +2649,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     return al_list(al_reverse(acc_rev), n_fns, n_rw, n_polls, jit_p, seen, bacc);
   } else {
     const auto r = xa_sb_get_val(i, rm);
-    const auto mr = xa_acr_fr_merge_refs(al_nth(int64_t{5}, r), seen, bacc);
+    const auto mr = xa_air_rt_merge_bclo_list(al_nth(int64_t{5}, r), seen, bacc);
     return xa_acr_fr_fold(
       rm,
       al_fx_add(i, int64_t{1}),
@@ -3698,16 +3629,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// Mark every target in succs as having at least one incoming CFG edge.
-// local
-[[nodiscard]] AlVal xa_acr_cfg_mark_succs(auto succs, auto has_in) {
-  if (al_is_null(succs)) {
-    return has_in;
-  } else {
-    return xa_acr_cfg_mark_succs(al_tail(succs), xa_sb_put(al_head(succs), true, has_in));
-  }
-}
-
 /// Build set of blocks with at least one incoming edge (including fallthrough from poll blocks).
 // local
 [[nodiscard]] AlVal xa_acr_cfg_collect_indeg(auto raw_vec, auto succs_v, auto i, auto nb, auto has_in) {
@@ -3716,7 +3637,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   } else {
     const auto rb = al_at(raw_vec, i);
     const auto poll_p = al_nth(int64_t{2}, rb);
-    const auto has1 = xa_acr_cfg_mark_succs(al_at(succs_v, i), has_in);
+    const auto has1 = xa_air_l_rcc_name_set(al_at(succs_v, i), has_in);
     const auto has2 = al_if((al_truthy(poll_p) && (al_fx_add(i, int64_t{1}) < nb)), [&]() { return xa_sb_put(al_fx_add(i, int64_t{1}), true, has1); }, [&]() { return has1; });
     return xa_acr_cfg_collect_indeg(raw_vec, succs_v, al_fx_add(i, int64_t{1}), nb, has2);
   }
@@ -3744,19 +3665,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// Add every string operand of one instruction to refs. A string always names a label; a number in a non-label
-/// op is a register or an immediate that the encoder never resolves as a label.
-// local
-[[nodiscard]] AlVal xa_acr_cfg_add_str_operands(auto ops, auto refs) {
-  if (al_is_null(ops)) {
-    return refs;
-  } else if (al_is_str(al_head(ops))) {
-    return xa_acr_cfg_add_str_operands(al_tail(ops), xa_sb_put(al_head(ops), true, refs));
-  } else {
-    return xa_acr_cfg_add_str_operands(al_tail(ops), refs);
-  }
-}
-
 /// Collect address-taken labels over every instruction, dead blocks included: the label operand of each non-branch
 /// label op (call 9, lea/load/store-rip 15-17, quad-label 47) plus any string operand of other non-label ops. A
 /// catch frame's handler lea makes its landing pad enterable by runtime unwind. Branch targets (ops 5-8) are CFG
@@ -3779,20 +3687,8 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     } else if ((op == int64_t{9}) || (op == int64_t{17}) || (op == int64_t{47})) {
       return xa_acr_cfg_addr_refs(al_tail(xs), xa_sb_put(al_nth(int64_t{1}, ins), true, refs));
     } else {
-      return xa_acr_cfg_addr_refs(al_tail(xs), xa_acr_cfg_add_str_operands(al_tail(ins), refs));
+      return xa_acr_cfg_addr_refs(al_tail(xs), xa_air_lean_str_ops(al_tail(ins), refs));
     }
-  }
-}
-
-/// True iff any label in lbls is in the address-taken label set refs.
-// local
-[[nodiscard]] AlVal xa_acr_cfg_lbls_in_refs_p(auto lbls, auto refs) {
-  if (al_is_null(lbls)) {
-    return nullptr;
-  } else if (al_truthy(xa_sb_has_p(al_head(lbls), refs))) {
-    return true;
-  } else {
-    return xa_acr_cfg_lbls_in_refs_p(al_tail(lbls), refs);
   }
 }
 
@@ -3808,7 +3704,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     const auto lbls = al_nth(int64_t{6}, al_at(raw_vec, i));
     if ((i == int64_t{0}) ||
       al_truthy(xa_acr_cfg_lbls_global_p(lbls, apfx, dpfx)) ||
-      al_truthy(xa_acr_cfg_lbls_in_refs_p(lbls, refs))) {
+      al_truthy(xa_air_h2l_fp_any_in_p(lbls, refs))) {
       return xa_acr_cfg_collect_roots(
         raw_vec,
         al_fx_add(i, int64_t{1}),

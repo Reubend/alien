@@ -139,13 +139,9 @@
      k)
     (t nil)))
 
-;; True for the members of the integer family (`fix`, `bigint`, `int`).
-(def xa-air-h2l-mp-int-fam-p (k)
-  (or (equal k "fix") (equal k "bigint") (equal k "int")))
-
 ;; True for the members of the numeric family (`fix`, `bigint`, `int`, `f64`, `number`).
 (def xa-air-h2l-mp-num-fam-p (k)
-  (or (xa-air-h2l-mp-int-fam-p k) (equal k "f64") (equal k "number")))
+  (or (xa-air-l-int-kind-p k) (equal k "f64") (equal k "number")))
 
 ;; True for the members of the list family (`pair`, `nil`, `list`).
 (def xa-air-h2l-mp-list-fam-p (k)
@@ -184,7 +180,7 @@
     ((equal acc k) acc)
     ((and (xa-air-h2l-mp-list-fam-p acc) (xa-air-h2l-mp-list-fam-p k)) "list")
     ((and (xa-air-h2l-mp-vec-fam-p acc) (xa-air-h2l-mp-vec-fam-p k)) "vec")
-    ((and (xa-air-h2l-mp-int-fam-p acc) (xa-air-h2l-mp-int-fam-p k)) "int")
+    ((and (xa-air-l-int-kind-p acc) (xa-air-l-int-kind-p k)) "int")
     ((and (xa-air-h2l-mp-num-fam-p acc) (xa-air-h2l-mp-num-fam-p k)) "number")
     (t 'none)))
 
@@ -256,10 +252,10 @@
     ((and (equal op "h.f64.unbox") (fx= (xa-list-len args) 1)
           (pairp dsts) (null (cdr dsts))
           (equal (xa-air-v-op-type (nth 0 args) valtbl) "val")
-          (equal (xa-air-v-dst-type (car dsts)) "f64"))
+          (equal (xa-air-v-param-type (car dsts)) "f64"))
      'unbox)
     ((and (equal op "call.rt") (pairp dsts) (null (cdr dsts))
-          (let ((d0ty (xa-air-v-dst-type (car dsts))))
+          (let ((d0ty (xa-air-v-param-type (car dsts))))
             (or (null d0ty) (equal d0ty "val")))
           (pairp args) (eq (xa-air-v-op-tag (nth 0 args)) 'imm-sym))
      (let ((cname (str (xa-air-v-op-arg1 (nth 0 args))))
@@ -309,7 +305,7 @@
 (def xa-air-h2l-is-f64-box-cand-p (op args orig-args dsts attrs valtbl blocks kmap)
   (if (not (and (pairp dsts) (null (cdr dsts))))
     nil
-    (let ((d0ty (xa-air-v-dst-type (car dsts))))
+    (let ((d0ty (xa-air-v-param-type (car dsts))))
       (cond
         ((and (equal op "h.f64.box") (fx= (xa-list-len args) 1)
               (equal (xa-air-v-op-type (nth 0 args) valtbl) "f64")
@@ -787,7 +783,7 @@
 (def xa-air-h2l-fp-evs (b mat r1)
   (let ((ms (xa-sb-get-val b mat))
         (rv (xa-sb-get-val b r1)))
-    (if (or (null rv) (xa-air-h2l-fp-name-in-p rv ms)) ms (cons rv ms))))
+    (if (or (null rv) (xa-air-dual-str-mem-p rv ms)) ms (cons rv ms))))
 
 ;; Box events of every block of `bs`, prepended to `acc`.
 (def xa-air-h2l-fp-evs-of (bs mat r1 acc)
@@ -934,7 +930,7 @@
 (def xa-air-h2l-fp-rdeps-pairs (prs ncap rb acc)
   (cond
     ((null prs) acc)
-    ((and (xa-sb-has-p (cdr (car prs)) ncap) (not (xa-air-h2l-fp-name-in-p (cdr (car prs)) rb)))
+    ((and (xa-sb-has-p (cdr (car prs)) ncap) (not (xa-air-dual-str-mem-p (cdr (car prs)) rb)))
      (xa-air-h2l-fp-rdeps-pairs (cdr prs) ncap rb
        (xa-sb-put (car (car prs)) (cons (cdr (car prs)) (xa-sb-get-val (car (car prs)) acc)) acc)))
     (t (xa-air-h2l-fp-rdeps-pairs (cdr prs) ncap rb acc))))
@@ -946,7 +942,7 @@
 ;; Add origin set `os` to the symmetric may-alias fact of `x` and `y`; returns `(al . changed)`.
 (def xa-air-h2l-fp-al-add (al x y os)
   (let* ((old (xa-air-h2l-fp-al-get al x y))
-         (nw (xa-air-h2l-fp-set-add (map-keys os) (if (null old) (map) old))))
+         (nw (xa-air-l-rcc-name-set (map-keys os) (if (null old) (map) old))))
     (if (and (not (null old)) (fx= (map-len nw) (map-len old)))
       (cons al nil)
       (let ((al1 (xa-sb-put x (xa-sb-put y nw (xa-sb-get-val x al)) al)))
@@ -1043,19 +1039,12 @@
 ;; their box.
 (def xa-air-h2l-fp-ev-bad (us mat r1 blocks nb blkidx bpm er subst cands pdef bad)
   (let* ((es (xa-air-h2l-fp-edges blocks 0 nb subst nil))
-         (ncap (xa-air-h2l-fp-set-add (map-keys pdef) (xa-air-h2l-fp-set-add (map-keys cands) (map))))
+         (ncap (xa-air-l-rcc-name-set (map-keys pdef) (xa-air-l-rcc-name-set (map-keys cands) (map))))
          (cb (xa-air-h2l-fp-cand-blks blocks 0 nb cands er (xa-air-h2l-merge-maps (map-keys pdef) pdef (map)) (map)))
          (anc (xa-air-h2l-fp-anc-map (xa-air-h2l-fp-evs-of us mat r1 nil) (xa-air-h2l-fp-rdeps es bpm er cands ncap mat (map))
                 (map)))
          (al (xa-air-h2l-fp-al-fix es bpm er cands ncap (car cb) blkidx (nth 2 (xa-air-opt-blks-pri blocks blkidx)) (map))))
     (xa-air-h2l-fp-mat-bad us mat r1 anc al cands (cdr cb) blocks blkidx er (cons bad (map)))))
-
-;; True when name `p` occurs in list `xs`.
-(def xa-air-h2l-fp-name-in-p (p xs)
-  (cond
-    ((null xs) nil)
-    ((equal p (car xs)) t)
-    (t (xa-air-h2l-fp-name-in-p p (cdr xs)))))
 
 ;; Scan every block for candidate uses, returning `(bad deps rets mat r1)`: `rets` holds the candidates a single-value
 ;; `ret` returns, `r1` maps each such block to the candidate it returns, and `mat` maps each final-region (`er`) block
@@ -1089,11 +1078,7 @@
 (def xa-air-h2l-fp-mat-cands (ks mat acc)
   (if (null ks)
     acc
-    (xa-air-h2l-fp-mat-cands (cdr ks) mat (xa-air-h2l-fp-set-add (xa-sb-get-val (car ks) mat) acc))))
-
-;; Add the names of a list to a set.
-(def xa-air-h2l-fp-set-add (xs acc)
-  (if (null xs) acc (xa-air-h2l-fp-set-add (cdr xs) (xa-sb-put (car xs) t acc))))
+    (xa-air-h2l-fp-mat-cands (cdr ks) mat (xa-air-l-rcc-name-set (xa-sb-get-val (car ks) mat) acc))))
 
 ;; Candidates that are neither bad nor (transitively) passed to a dropped candidate parameter.
 (def xa-air-h2l-fp-keep (names bad deps acc)
@@ -1166,7 +1151,7 @@
              (deps (nth 1 r))
              (mat (nth 3 r))
              (r1 (nth 4 r))
-             (us (map-keys (xa-air-h2l-fp-set-add (map-keys r1) (xa-air-h2l-fp-set-add (map-keys mat) (map)))))
+             (us (map-keys (xa-air-l-rcc-name-set (map-keys r1) (xa-air-l-rcc-name-set (map-keys mat) (map)))))
              (bm (if (null us)
                    (cons (nth 0 r) (map))
                    (xa-air-h2l-fp-ev-bad us mat r1 blocks nb blkidx bpm er subst cands pdef (nth 0 r))))
@@ -1470,7 +1455,7 @@
     (let ((args (xa-air-inst-args ins))
           (dsts (xa-air-inst-dsts ins)))
       (cond
-        ((or (not (pairp dsts)) (pairp (cdr dsts)) (not (equal (xa-air-v-dst-type (car dsts)) "val"))) nil)
+        ((or (not (pairp dsts)) (pairp (cdr dsts)) (not (equal (xa-air-v-param-type (car dsts)) "val"))) nil)
         ((equal op "h.vec.len")
          (let ((r (if (pairp args) (xa-air-h2l-vs-root (car args) subst) nil)))
            (if (null r) nil (list "L" r nil))))
@@ -1661,7 +1646,7 @@
          (args (xa-air-inst-args ins))
          (dsts (xa-air-inst-dsts ins)))
     (if (or (null rel) (not (fx= (xa-list-len args) 2)) (not (pairp dsts)) (pairp (cdr dsts))
-            (not (equal (xa-air-v-dst-type (car dsts)) "b1")))
+            (not (equal (xa-air-v-param-type (car dsts)) "b1")))
       nil
       (let* ((a (nth 0 args))
              (b (nth 1 args))
@@ -1741,7 +1726,7 @@
          (args (xa-air-inst-args ins))
          (dsts (xa-air-inst-dsts ins)))
     (cond
-      ((or (not (pairp dsts)) (pairp (cdr dsts)) (not (equal (xa-air-v-dst-type (car dsts)) "val"))) nil)
+      ((or (not (pairp dsts)) (pairp (cdr dsts)) (not (equal (xa-air-v-param-type (car dsts)) "val"))) nil)
       ((and (equal op "h.vec.ref") (pairp args)) (xa-air-h2l-vs-root (car args) subst))
       ((and (equal op "call.rt") (fx= (xa-list-len args) 3) (eq (xa-air-v-op-tag (car args)) 'imm-sym)
             (equal (str (xa-air-v-op-arg1 (car args))) "rt_b_at"))
@@ -1765,7 +1750,7 @@
          (op (if (stringp op0) op0 (str op0)))
          (dsts (xa-air-inst-dsts ins))
          (args (xa-air-inst-args ins)))
-    (if (and (equal op "l.load") (pairp dsts) (null (cdr dsts)) (equal (xa-air-v-dst-type (car dsts)) "val")
+    (if (and (equal op "l.load") (pairp dsts) (null (cdr dsts)) (equal (xa-air-v-param-type (car dsts)) "val")
              (fx= (xa-list-len args) 3)
              (eq (xa-air-v-op-tag (nth 0 args)) 'imm-type) (equal (str (xa-air-v-op-arg1 (nth 0 args))) "val")
              (eq (xa-air-v-op-tag (nth 1 args)) 'var)
@@ -2527,23 +2512,12 @@
          (kf (list "kind" k)))
     (cond
       ((null vn) nil)
-      ((xa-air-h2l-bce-mem-fact-p kf (xa-air-v-val-facts vn valtbl)) t)
+      ((xa-air-h2l-bce-mem-p kf (xa-air-v-val-facts vn valtbl)) t)
       (t (let ((d (xa-air-h2l-vs-def-inst vn valtbl blocks)))
            (and (not (null d)) (equal (str (xa-air-inst-op d)) "h.refine")
                 (let ((ra (xa-air-inst-args d)))
                   (and (fx= (xa-list-len ra) 2) (eq (xa-air-v-op-tag (nth 1 ra)) 'imm-fact)
                        (equal (xa-air-v-op-arg1 (nth 1 ra)) kf)))))))))
-
-;; Member test of a fact in a fact list (`equal`).
-(def xa-air-h2l-bce-mem-fact-p (f fs)
-  (cond
-    ((null fs) nil)
-    ((equal (car fs) f) t)
-    (t (xa-air-h2l-bce-mem-fact-p f (cdr fs)))))
-
-;; Add every key of `bad` to the name set `deny`.
-(def xa-air-h2l-bce-deny-add (ks deny)
-  (if (null ks) deny (xa-air-h2l-bce-deny-add (cdr ks) (xa-sb-put (car ks) t deny))))
 
 ;; True when block `x`, which `d` (the immediate dominator of `b`) dominates, is dominated by `b`: `b` then lies on the
 ;; `idom` chain from `x` below `d`, so the walk stops at `d` instead of climbing to the entry (bounded by `n` steps).
@@ -2575,7 +2549,7 @@
            (p (if (and (numberp idx) (fx>= idx 0) (fx< idx (xa-list-len ps))) (nth idx ps) nil))
            (pn (if (null p) nil (xa-air-v-param-name p)))
            (as (if (and (stringp pn) (xa-air-wproof-shape-p cn)) (cdr (cdr cn)) nil))
-           (is-p104 (and (pairp as) (xa-air-wproof-atom-mem-p "tag5" as) (xa-air-wproof-atom-mem-p "sub:104" as)))
+           (is-p104 (and (pairp as) (xa-air-h2l-bce-mem-p "tag5" as) (xa-air-h2l-bce-mem-p "sub:104" as)))
            (k (if is-p104 (xa-air-wproof-vec-count as) nil)))
       (xa-air-h2l-vs-twin-seed (cdr efs) ps
         (if (null k) ml (xa-air-h2l-vs-set-exact pn "vec" k (xa-air-h2l-vs-raise pn k ml)))
@@ -2615,7 +2589,7 @@
       ((fx= (map-len bad) 0) (car w))
       ((fx>= round 8) (xa-air-h2l-vs-fix-walk rpo blocks idom preds-m subst valtbl data-map cse-ok t round tw-seed))
       (t (xa-air-h2l-vs-fix-walk rpo blocks idom preds-m subst valtbl data-map cse-ok
-           (xa-air-h2l-bce-deny-add (map-keys bad) deny) (fx+ round 1) tw-seed)))))
+           (xa-air-l-rcc-name-set (map-keys bad) deny) (fx+ round 1) tw-seed)))))
 
 ;; Vector shape facts of a region-free AIR-H function: `(cse . vs)` where `cse` maps each skipped read's result to the
 ;; reused one (merged into the substitution map) and `vs` is the 9-slot H->L state vector
@@ -2845,12 +2819,6 @@
     (if (fx= i 6) v (vec-ref vs 6)) (if (fx= i 7) v (vec-ref vs 7)) (if (fx= i 8) v (vec-ref vs 8))
     (if (fx= i 9) v (vec-ref vs 9)) (if (fx= i 10) v (vec-ref vs 10))))
 
-;; Add each skipped read's `result -> reused result` pair to the refine/check substitution map.
-(def xa-air-h2l-vs-merge-subst (ks cse subst)
-  (if (null ks)
-    subst
-    (xa-air-h2l-vs-merge-subst (cdr ks) cse (xa-sb-put (car ks) (xa-sb-get-val (car ks) cse) subst))))
-
 ;; Finish lowering block `b`: remember its published headers for the blocks it dominates.
 (def xa-air-h2l-vs-leave (b st)
   (let ((vs (xa-air-h2l-st-vs st)))
@@ -2885,7 +2853,7 @@
          (vsr (if (or has-reg (fx> (map-len (cdr escan)) 0))
                 nil
                 (xa-air-h2l-vs-analyze fn (car sr) valtbl data-map (nth 2 meta))))
-         (subst0 (if (null vsr) (car sr) (xa-air-h2l-vs-merge-subst (map-keys (car vsr)) (car vsr) (car sr))))
+         (subst0 (if (null vsr) (car sr) (xa-air-h2l-merge-maps (map-keys (car vsr)) (car vsr) (car sr))))
          (em0 (map))
          (finfo (if (null (nth 2 sr))
                   (list em0 nil em0)

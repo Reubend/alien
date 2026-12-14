@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 222 fns, 0 structs | 1 effectful]
+// [Alien pure view (js) | 224 fns, 0 structs | 1 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -353,6 +353,47 @@ function xaeT15ParseRecord(texpr) {
   return [closed, fields, rvar, isb];
 }
 
+/** Checks record nesting depth on an already-expanded type expression against the 16-level cap. */
+// local
+/** @param {bigint} depth @returns {boolean} */
+function xaeT15ChkRecDepthExp(et, smap, tpset, depth) {
+  if ((depth > 16n)) {
+    return xaeRaise("Type error: record type nests deeper than 16 levels");
+  } else if (al_truthy(xaeT15RecordFormP(et))) {
+    if ((depth >= 16n)) {
+      return xaeRaise("Type error: record type nests deeper than 16 levels");
+    } else {
+      return xaeT15ChkRecFieldsDepth(al_at(xaeT15ParseRecord(et), 1n), smap, tpset, al_wrap((depth + 1n)));
+    }
+  } else if (al_truthy(xaeT12RefineP(et, smap, tpset))) {
+    return xaeT15ChkRecDepthExp(head(et), smap, tpset, depth);
+  } else if (al_truthy(xaeT12QuoteTypeP(et))) {
+    return true;
+  } else if ((pairp(et) &&
+    al_truthy(xaeCaseProperP(et)) &&
+    symbolp(head(et)) &&
+    (!(head(et) === null)) &&
+    al_truthy((() => {
+      const hs = stringDowncase(al_str(head(et)));
+      return (al_equal(hs, "fn") || al_equal(hs, "function"));
+    })()))) {
+    if ((pairp(tail(et)) && pairp(tail(tail(et))))) {
+      if ((pairp(head(tail(et))) && al_truthy(xaeCaseProperP(head(tail(et)))))) {
+        xaeT15ChkListDepth(head(tail(et)), smap, tpset, depth);
+      } else {
+        true;
+      }
+      return xaeT15ChkRecDepthExp(nth(2n, et), smap, tpset, depth);
+    } else {
+      return true;
+    }
+  } else if ((pairp(et) && al_truthy(xaeCaseProperP(et)))) {
+    return xaeT15ChkListDepth(tail(et), smap, tpset, depth);
+  } else {
+    return true;
+  }
+}
+
 /** Checks record nesting depth (including through expanded aliases) against the 16-level cap. */
 // local
 /** @param {bigint} depth @returns {boolean} */
@@ -360,41 +401,7 @@ function xaeT15ChkRecDepth(texpr, smap, tpset, depth) {
   if ((depth > 16n)) {
     return xaeRaise("Type error: record type nests deeper than 16 levels");
   } else {
-    const et = xaeExpandType(texpr, smap, tpset, new Map(), new Map());
-    if (al_truthy(xaeT15RecordFormP(et))) {
-      if ((depth >= 16n)) {
-        return xaeRaise("Type error: record type nests deeper than 16 levels");
-      } else {
-        const rec = xaeT15ParseRecord(et);
-        return xaeT15ChkRecFieldsDepth(al_at(rec, 1n), smap, tpset, al_wrap((depth + 1n)));
-      }
-    } else if (al_truthy(xaeT12RefineP(et, smap, tpset))) {
-      return xaeT15ChkRecDepth(head(et), smap, tpset, depth);
-    } else if (al_truthy(xaeT12QuoteTypeP(et))) {
-      return true;
-    } else if ((pairp(et) &&
-      al_truthy(xaeCaseProperP(et)) &&
-      symbolp(head(et)) &&
-      (!(head(et) === null)) &&
-      al_truthy((() => {
-        const hs = stringDowncase(al_str(head(et)));
-        return (al_equal(hs, "fn") || al_equal(hs, "function"));
-      })()))) {
-      if ((pairp(tail(et)) && pairp(tail(tail(et))))) {
-        if ((pairp(head(tail(et))) && al_truthy(xaeCaseProperP(head(tail(et)))))) {
-          xaeT15ChkListDepth(head(tail(et)), smap, tpset, depth);
-        } else {
-          true;
-        }
-        return xaeT15ChkRecDepth(nth(2n, et), smap, tpset, depth);
-      } else {
-        return true;
-      }
-    } else if ((pairp(et) && al_truthy(xaeCaseProperP(et)))) {
-      return xaeT15ChkListDepth(tail(et), smap, tpset, depth);
-    } else {
-      return true;
-    }
+    return xaeT15ChkRecDepthExp(xaeExpandType(texpr, smap, tpset, new Map(), new Map()), smap, tpset, depth);
   }
 }
 
@@ -405,7 +412,7 @@ function xaeT15ChkRecFieldsDepth(fields, smap, tpset, depth) {
   if ((fields === null)) {
     return true;
   } else {
-    xaeT15ChkRecDepth(al_at(head(fields), 2n), smap, tpset, depth);
+    xaeT15ChkRecDepthExp(al_at(head(fields), 2n), smap, tpset, depth);
     return xaeT15ChkRecFieldsDepth(tail(fields), smap, tpset, depth);
   }
 }
@@ -417,7 +424,7 @@ function xaeT15ChkListDepth(xs, smap, tpset, depth) {
   if ((xs === null)) {
     return true;
   } else {
-    xaeT15ChkRecDepth(head(xs), smap, tpset, depth);
+    xaeT15ChkRecDepthExp(head(xs), smap, tpset, depth);
     return xaeT15ChkListDepth(tail(xs), smap, tpset, depth);
   }
 }
@@ -2610,58 +2617,71 @@ function xaeT15RecAuditImplItems(items, ctx) {
   }
 }
 
-/**
- * Converts a surface type expression into a lightweight static record/map/scalar descriptor.
- * Records become `#(rec closed fields-map rowvar rigidp)`; maps become `#(map k v)`; unknown/any is `'any`.
- */
+/** Converts an already-expanded type expression into a lightweight static record/map/scalar descriptor in O(N). */
+// local
+function xaeT15StaticTyExp(et, smap, tpset) {
+  if ((et === null)) {
+    return sym("any");
+  } else if (al_truthy(xaeT15RecordFormP(et))) {
+    const r = xaeT15ParseRecord(et);
+    return [
+      sym("rec"),
+      al_at(r, 0n),
+      xaeT15FieldsToMap(al_at(r, 1n), smap, tpset, new Map()),
+      al_at(r, 2n),
+      true
+    ];
+  } else if ((pairp(et) && symbolp(head(et)) && (!(head(et) === null)))) {
+    const hs = xaeUnbangTypeStr(head(et));
+    if (al_truthy(xaeT12RefineP(et, smap, tpset))) {
+      return xaeT15StaticTyExp(head(et), smap, tpset);
+    } else if ((al_equal(hs, "map") && (xaeProperListLenLoop(tail(et), 0n) === 2n))) {
+      return [
+        sym("map"),
+        xaeT15StaticTyExp(head(tail(et)), smap, tpset),
+        xaeT15StaticTyExp(nth(2n, et), smap, tpset)
+      ];
+    } else if ((al_equal(hs, "list") || al_equal(hs, "vec") || al_equal(hs, "pvec"))) {
+      return [sym("cont"), hs, (pairp(tail(et)) ? xaeT15StaticTyExp(head(tail(et)), smap, tpset) : sym("any"))];
+    } else if (al_equal(hs, "?")) {
+      return [sym("opt"), (pairp(tail(et)) ? xaeT15StaticTyExp(head(tail(et)), smap, tpset) : sym("any"))];
+    } else if ((al_equal(hs, "fn") || al_equal(hs, "function"))) {
+      return [
+        sym("fn"),
+        (al_bool((xaeProperListLenLoop(tail(et), 0n) === 3n)) && al_bool((!(nth(3n, et) === null))))
+      ];
+    } else {
+      return sym("any");
+    }
+  } else if (symbolp(et)) {
+    const s = stringDowncase(al_str(et));
+    if (al_equal(s, "map")) {
+      return sym("bare-map");
+    } else if (al_equal(s, "any")) {
+      return sym("any");
+    } else if ((al_equal(s, "i64") ||
+      al_equal(s, "int") ||
+      al_equal(s, "f64") ||
+      al_equal(s, "num") ||
+      al_equal(s, "str") ||
+      al_equal(s, "bool") ||
+      al_equal(s, "sym"))) {
+      return s;
+    } else {
+      return sym("any");
+    }
+  } else {
+    return sym("any");
+  }
+}
+
+/** Converts a surface type expression into a lightweight static record/map/scalar descriptor, expanding aliases once. */
 // local
 function xaeT15StaticTy(texpr, smap, tpset) {
   if ((texpr === null)) {
     return sym("any");
   } else {
-    const et = xaeExpandType(texpr, smap, tpset, new Map(), new Map());
-    if (al_truthy(xaeT15RecordFormP(et))) {
-      const r = xaeT15ParseRecord(et);
-      const fmap = xaeT15FieldsToMap(al_at(r, 1n), smap, tpset, new Map());
-      return [sym("rec"), al_at(r, 0n), fmap, al_at(r, 2n), true];
-    } else if ((pairp(et) && symbolp(head(et)) && (!(head(et) === null)))) {
-      const hs = xaeUnbangTypeStr(head(et));
-      if (al_truthy(xaeT12RefineP(et, smap, tpset))) {
-        return xaeT15StaticTy(head(et), smap, tpset);
-      } else if ((al_equal(hs, "map") && (xaeProperListLenLoop(tail(et), 0n) === 2n))) {
-        return [sym("map"), xaeT15StaticTy(head(tail(et)), smap, tpset), xaeT15StaticTy(nth(2n, et), smap, tpset)];
-      } else if ((al_equal(hs, "list") || al_equal(hs, "vec") || al_equal(hs, "pvec"))) {
-        return [sym("cont"), hs, (pairp(tail(et)) ? xaeT15StaticTy(head(tail(et)), smap, tpset) : sym("any"))];
-      } else if (al_equal(hs, "?")) {
-        return [sym("opt"), (pairp(tail(et)) ? xaeT15StaticTy(head(tail(et)), smap, tpset) : sym("any"))];
-      } else if ((al_equal(hs, "fn") || al_equal(hs, "function"))) {
-        return [
-          sym("fn"),
-          (al_bool((xaeProperListLenLoop(tail(et), 0n) === 3n)) && al_bool((!(nth(3n, et) === null))))
-        ];
-      } else {
-        return sym("any");
-      }
-    } else if (symbolp(et)) {
-      const s = stringDowncase(al_str(et));
-      if (al_equal(s, "map")) {
-        return sym("bare-map");
-      } else if (al_equal(s, "any")) {
-        return sym("any");
-      } else if ((al_equal(s, "i64") ||
-        al_equal(s, "int") ||
-        al_equal(s, "f64") ||
-        al_equal(s, "num") ||
-        al_equal(s, "str") ||
-        al_equal(s, "bool") ||
-        al_equal(s, "sym"))) {
-        return s;
-      } else {
-        return sym("any");
-      }
-    } else {
-      return sym("any");
-    }
+    return xaeT15StaticTyExp(xaeExpandType(texpr, smap, tpset, new Map(), new Map()), smap, tpset);
   }
 }
 
@@ -2672,7 +2692,7 @@ function xaeT15FieldsToMap(fields, smap, tpset, acc) {
     return acc;
   } else {
     const f = head(fields);
-    return xaeT15FieldsToMap(tail(fields), smap, tpset, mapPut(acc, al_at(f, 0n), [al_at(f, 1n), xaeT15StaticTy(al_at(f, 2n), smap, tpset)]));
+    return xaeT15FieldsToMap(tail(fields), smap, tpset, mapPut(acc, al_at(f, 0n), [al_at(f, 1n), xaeT15StaticTyExp(al_at(f, 2n), smap, tpset)]));
   }
 }
 

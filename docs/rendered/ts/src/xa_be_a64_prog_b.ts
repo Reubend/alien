@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 141 fns, 0 structs | 8 effectful]
+// [Alien pure view (ts) | 138 fns, 0 structs | 8 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -835,8 +835,7 @@ function xaBeA64CollectUdataLbls(udata: unknown, m: unknown): unknown {
 }
 
 /** True when AArch64 runtime `.data` label `nm` must be retained for `live-lbls`. */
-// local
-function xaBeA64RtDataKeepLblP(nm: unknown, liveLbls: unknown): unknown {
+export function xaBeA64RtDataKeepLblP(nm: unknown, liveLbls: unknown): unknown {
   return al_or(
     xaSbHasP(nm, liveLbls),
     () => al_or(
@@ -944,21 +943,12 @@ function xaBeA64StandaloneJitStubsLive(alts: unknown, fns: unknown, refM: unknow
   }
 }
 
-/** Insert a chunk's string symbol definitions into a defined-label lookup set. */
-export function xaBeA64CollectSdefsInto(sdefs: unknown, tbl: unknown): unknown {
-  if ((sdefs === null)) {
-    return tbl;
-  } else {
-    return xaBeA64CollectSdefsInto(tail(sdefs), mapPut(tbl, head(head(sdefs)), true));
-  }
-}
-
 /** Gather all string symbol definitions across a list of packed code chunks. */
 export function xaBeA64CollectChunksLbls(chunks: unknown, tbl: unknown): unknown {
   if ((chunks === null)) {
     return tbl;
   } else {
-    return xaBeA64CollectChunksLbls(tail(chunks), xaBeA64CollectSdefsInto(nth(3n, head(chunks)), tbl));
+    return xaBeA64CollectChunksLbls(tail(chunks), xaAirOptSbAddPs(nth(3n, head(chunks)), tbl));
   }
 }
 
@@ -1020,19 +1010,8 @@ function xaBeA64UnusedJitCliStubsLiveM(namesM: unknown, refM: unknown): unknown 
   return xaBeA64StandaloneJitStubsLiveM(alts, namesM, refM, new Map(), s2);
 }
 
-/** Filter label list `ks` to those registered in builtin closure table `bclo-tbl`. */
-// local
-function xaBeA64BcloFilter(ks: unknown, bcloTbl: unknown, acc: unknown): unknown {
-  if ((ks === null)) {
-    return acc;
-  } else {
-    return xaBeA64BcloFilter(tail(ks), bcloTbl, (al_truthy(xaSbHasP(head(ks), bcloTbl)) ? cons(head(ks), acc) : acc));
-  }
-}
-
 /** Insert each builtin closure's target function label from `bclo-refs` via `bclo-tbl` into label map `m`. */
-// local
-function xaBeA64AddBcloFlbls(bcloRefs: unknown, bcloTbl: unknown, m: unknown): unknown {
+export function xaBeA64AddBcloFlbls(bcloRefs: unknown, bcloTbl: unknown, m: unknown): unknown {
   if ((bcloRefs === null)) {
     return m;
   } else {
@@ -1048,7 +1027,7 @@ export function xaBeA64FinishElfFromUserOpts(uChunks: unknown, topChunks: unknow
   const rtMod = (al_truthy(rawP) ? null : head(rtPr));
   const rtFnLblMap = (al_truthy(rawP) ? nth(3n, rtPr) : tail(rtPr));
   const rtModData = (al_truthy(rawP) ? head(rtPr) : xaAirModData(rtMod));
-  const rtDm = xaBeA64BuildDataMapLoop(rtModData, new Map());
+  const rtDm = xaBeX64BuildDataMapLoop(rtModData, new Map());
   const cmod0p = xaAirPreinternDataLoop(rtModData, cmod0c);
   const rtRes = (
     al_truthy(rawP)
@@ -1079,7 +1058,7 @@ export function xaBeA64FinishElfFromUserOpts(uChunks: unknown, topChunks: unknow
         return xaBeA64CollectUdataLbls(udata, __th_4);
       })()
   );
-  const bcloRefsF = (al_truthy(usesJitP) ? mapKeys(bcloTbl) : (al_truthy(rawP) ? xaBeA64MergeBclos(bcloRefs0, xaBeA64MergeBclos(xaBeA64BcloFilter(mapKeys(rtRefs0), bcloTbl, null), xaAirRtBcloRefsFromFnLists(null, rtModData, modf, bcloTbl))) : xaBeA64MergeBclos(xaBeA64MergeBclos(bcloRefs0, xaAirRtCollectBcloRefs(rtMod, cmod0c)), xaAirRtCollectBcloRefs(null, modf))));
+  const bcloRefsF = (al_truthy(usesJitP) ? mapKeys(bcloTbl) : (al_truthy(rawP) ? xaBeA64MergeBclos(bcloRefs0, xaBeA64MergeBclos(xaAirLCwhOnlyDm(mapKeys(rtRefs0), bcloTbl, null), xaAirRtBcloRefsFromFnLists(null, rtModData, modf, bcloTbl))) : xaBeA64MergeBclos(xaBeA64MergeBclos(bcloRefs0, xaAirRtCollectBcloRefs(rtMod, cmod0c)), xaAirRtCollectBcloRefs(null, modf))));
   const rtRefs = (al_truthy(usesJitP) ? null : xaBeA64AddBcloFlbls(bcloRefsF, bcloTbl, rtRefs0));
   const shaniP = (al_truthy(usesJitP) ? usesJitP : xaSbHasP("rt_sha256_blocks_shani", rtRefs));
   const crc32cP = (al_truthy(usesJitP) ? usesJitP : xaSbHasP("rt_crc32c_hw", rtRefs));
@@ -1148,7 +1127,7 @@ export function xaBeA64FinishElfFromUserOpts(uChunks: unknown, topChunks: unknow
         const rtData0 = xaBeA64RtDataForOpts(bcloRefsF, null);
         const defLbls = (() => {
           const __th_1 = mapPut(new Map(), "xa_bss_base", true);
-          const __th_2 = xaBeA64CollectSdefsInto(nth(3n, pfxChunk), __th_1);
+          const __th_2 = xaAirOptSbAddPs(nth(3n, pfxChunk), __th_1);
           const __th_3 = xaBeA64CollectChunksLbls(rtChunks, __th_2);
           return xaBeA64CollectLblsInto(rtData0, __th_3);
         })();
@@ -1376,7 +1355,7 @@ export function xaBeA64BuildElfFromCmodTgt(cmod0: unknown, prof: unknown): unkno
     const hmod0 = (al_truthy(xaAirErrP(lr)) ? (() => { throw new Error(tail(lr)); })() : tail(lr));
     const hmod = xaObjAddFnAttrMod(hmod0, "tgt-a64");
     const modData = xaAirModData(hmod);
-    const dataMap = xaBeA64BuildDataMapLoop(modData, new Map());
+    const dataMap = xaBeX64BuildDataMapLoop(modData, new Map());
     const o0P = al_eq(prof, sym("o0"));
     const profReal = (al_truthy(o0P) ? null : prof);
     const noInl = (
@@ -1450,16 +1429,6 @@ export function xaBeA64CompileElfEval(forms: unknown): unknown {
     ),
     xaBeA64CliDotprodP()
   ), null);
-}
-
-/** Build a fast lookup map from host runtime symbol names to absolute 64-bit addresses for JIT linking. */
-export function xaBeA64JitExtTbl(symalist: unknown, tbl: unknown): unknown {
-  if ((symalist === null)) {
-    return tbl;
-  } else {
-    const ent = head(symalist);
-    return xaBeA64JitExtTbl(tail(symalist), mapPut(tbl, head(ent), tail(ent)));
-  }
 }
 
 /** Look up an external host runtime symbol address in `ext-tbl`, erroring if unresolved. */
@@ -1611,7 +1580,7 @@ export function xaBeA64DataQuote(kind: unknown, lbl: unknown, payload: unknown, 
   if ((al_equal(kind, "vec") ||
     (al_equal(kind, "f64") &&
       f64p(payload) &&
-      (xaBeA64FloatSpecialBits(f64ToStr(payload)) === null)))) {
+      (xaBeX64FloatSpecialBits(f64ToStr(payload)) === null)))) {
     const hit = xaCmodQuoteLblGet(lbl, payload, cm);
     if ((hit === null)) {
       return xaCmodAddQuoteLbl(lbl, payload, xaBeA64NormQval(payload), cm);
@@ -1630,7 +1599,7 @@ export function xaBeA64CompileJitFromCmod(cmod0: unknown, symalist: unknown, jit
   const lr = xaAirLLowerModCmodOpts(cmod0, topFn, ["jit", true, null]);
   const hmod = (al_truthy(xaAirErrP(lr)) ? (() => { throw new Error(tail(lr)); })() : tail(lr));
   const modData = xaAirModData(hmod);
-  const dataMap = xaBeA64BuildDataMapLoop(modData, new Map());
+  const dataMap = xaBeX64BuildDataMapLoop(modData, new Map());
   const sb = xaCmodSandboxP(cmod0);
   const lmod = (al_truthy(sb) ? xaAirOptVerifyHmod(true, hmod) : xaAirOptCompileHmod(null, hmod));
   const lfuncs = xaAirModFuncs(lmod);
@@ -1653,9 +1622,9 @@ export function xaBeA64CompileJitFromCmod(cmod0: unknown, symalist: unknown, jit
   const ipr = xaBeA64InitProgramIrAs("xa_init_program", null, cmod0c, topFn, fnLblMap);
   const modf = head(ipr);
   const initIr = tail(ipr);
-  const codeForms = reverse(xaBeA64FlattenIrs(topIrs, xaRevPrepend(initIr, xaBeA64FlattenIrs(uIrs, null))));
+  const codeForms = reverse(xaAirRtPalConcatRev(topIrs, xaRevPrepend(initIr, xaAirRtPalConcatRev(uIrs, null))));
   const udata = xaBeA64X86dataToA64Loop(xaBuildUserData(modf), null);
-  const extTbl = xaBeA64JitExtTbl(symalist, new Map());
+  const extTbl = xaO2FwdAlistToMap(symalist, new Map());
   return xaBeA64EmitJit(codeForms, udata, extTbl, jitvbase);
 }
 

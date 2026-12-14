@@ -13,7 +13,7 @@ xa_ref_len_idx_p(X) ->
                 _ ->
                     case (is_list(X) andalso X =/= []) of
                         true ->
-                            case al_truthy(xa_proper_list_p(X)) of
+                            case al_truthy(xa_asm_proper_list_p(X)) of
                                 true ->
                                     case is_atom(al_car(X)) of
                                         true ->
@@ -37,7 +37,7 @@ xa_ref_len_idx_p(X) ->
 %% other type, including a head the unit declares itself.
 xa_ref_ctr_parts(Rawt, Tnames) ->
     case ((is_list(Rawt) andalso Rawt =/= []) andalso
-        al_truthy(xa_proper_list_p(Rawt)) andalso
+        al_truthy(xa_asm_proper_list_p(Rawt)) andalso
         is_atom(al_car(Rawt)) andalso
         (not al_null(al_car(Rawt)))) of
         true ->
@@ -86,7 +86,7 @@ xa_ref_talias_target_p(Tgt, Tnames) ->
                         _ ->
                             case (is_list(Tgt) andalso Tgt =/= []) of
                                 true ->
-                                    case al_truthy(xa_proper_list_p(Tgt)) of
+                                    case al_truthy(xa_asm_proper_list_p(Tgt)) of
                                         true ->
                                             case (xa_list_len(Tgt) =:= 2) of true -> xa_rec_sym_is_p(al_car(Tgt), "?"); false -> nil end;
                                         false -> nil
@@ -103,7 +103,7 @@ xa_ref_ctr_alias_entry(F, Tnames, Acc) ->
     case ((is_list(F) andalso F =/= []) andalso
         is_atom(al_car(F)) andalso
         (xa_ref_low(al_car(F)) =:= "type") andalso
-        al_truthy(xa_proper_list_p(F)) andalso
+        al_truthy(xa_asm_proper_list_p(F)) andalso
         (xa_list_len(F) =:= 3) andalso
         is_atom(al_nth(1, F)) andalso
         (not al_null(al_nth(1, F))) andalso
@@ -388,7 +388,7 @@ xa_ref_ctr_scan_loop(Stk, N) ->
                     [al_cons(al_nth(2, Parts), true) | al_cons(al_cons(al_nth(1, Parts), true), Rem)],
                     (N + 1)
                 );
-                false -> case al_null(case (is_list(X) andalso X =/= []) of true -> xa_proper_list_p(X); false -> nil end) of
+                false -> case al_null(case (is_list(X) andalso X =/= []) of true -> xa_asm_proper_list_p(X); false -> nil end) of
                     true -> xa_ref_ctr_scan_loop(Rem, (N + 1));
                     false -> case ((xa_list_len(X) =:= 2) andalso al_truthy(xa_rec_sym_is_p(al_car(X), "?"))) of
                         true -> xa_ref_ctr_scan_loop(al_cons(al_cons(al_nth(1, X), Inel), Rem), (N + 1));
@@ -409,7 +409,7 @@ xa_ref_ctr_scan_rec(Items, Stk) ->
     case al_null((is_list(Items) andalso Items =/= [])) of
         true -> Stk;
         false -> case (al_pairp(al_car(Items)) andalso
-            al_truthy(xa_proper_list_p(al_car(Items))) andalso
+            al_truthy(xa_asm_proper_list_p(al_car(Items))) andalso
             (xa_list_len(al_car(Items)) >= 2)) of
             true -> xa_ref_ctr_scan_rec(al_cdr(Items), al_cons([al_car(lists:reverse(al_car(Items)))], Stk));
             false -> xa_ref_ctr_scan_rec(al_cdr(Items), Stk)
@@ -618,7 +618,7 @@ xa_ref_wr_recv(C) ->
         is_atom(al_car(C)) andalso
         (xa_ref_low(al_car(C)) =:= "progn") andalso
         al_pairp(al_cdr(C)) andalso
-        al_truthy(xa_proper_list_p(C))) of
+        al_truthy(xa_asm_proper_list_p(C))) of
         true -> xa_ref_wr_recv(al_car(lists:reverse(C)));
         false -> C
     end.
@@ -672,7 +672,7 @@ xa_ref_wr_env_shadow(Stk, Env) ->
                 true -> xa_ref_wr_env_shadow(al_cdr(Stk), Env);
                 false -> case (Hn =:= "record") of
                     true -> xa_ref_wr_env_shadow(xa_ref_fv_push_rec_items(al_cdr(P), al_cdr(Stk)), Env);
-                    false -> case ((Hn =:= ":") andalso al_truthy(xa_proper_list_p(P)) andalso (xa_list_len(P) =:= 3)) of
+                    false -> case ((Hn =:= ":") andalso al_truthy(xa_asm_proper_list_p(P)) andalso (xa_list_len(P) =:= 3)) of
                         true -> xa_ref_wr_env_shadow(al_cons(al_nth(1, P), al_cdr(Stk)), Env);
                         false -> xa_ref_wr_env_shadow([al_car(P) | al_cons(al_cdr(P), al_cdr(Stk))], Env)
                     end
@@ -702,7 +702,7 @@ xa_ref_wr_let_items(Bs, Env, Acc) ->
         false -> case al_null((is_list(Bs) andalso Bs =/= [])) of
             true -> xa_rev_prepend(Acc, [al_cons(tail, Bs)]);
             false -> case (al_pairp(al_car(Bs)) andalso
-                al_truthy(xa_proper_list_p(al_car(Bs))) andalso
+                al_truthy(xa_asm_proper_list_p(al_car(Bs))) andalso
                 (xa_list_len(al_car(Bs)) =:= 2)) of
                 true -> xa_ref_wr_let_items(
                     al_cdr(Bs),
@@ -722,7 +722,7 @@ xa_ref_wr_letstar_items(Bs, Env, Acc) ->
         false -> case al_null((is_list(Bs) andalso Bs =/= [])) of
             true -> al_cons(xa_rev_prepend(Acc, [al_cons(tail, Bs)]), Env);
             false -> case (al_pairp(al_car(Bs)) andalso
-                al_truthy(xa_proper_list_p(al_car(Bs))) andalso
+                al_truthy(xa_asm_proper_list_p(al_car(Bs))) andalso
                 (xa_list_len(al_car(Bs)) =:= 2)) of
                 true -> xa_ref_wr_letstar_items(
                     al_cdr(Bs),
@@ -745,7 +745,7 @@ xa_ref_wr_clause_items(Cls, Env, PatP, Acc) ->
         true -> lists:reverse(Acc);
         false -> case al_null((is_list(Cls) andalso Cls =/= [])) of
             true -> xa_rev_prepend(Acc, [al_cons(tail, Cls)]);
-            false -> case (al_pairp(al_car(Cls)) andalso al_truthy(xa_proper_list_p(al_car(Cls)))) of
+            false -> case (al_pairp(al_car(Cls)) andalso al_truthy(xa_asm_proper_list_p(al_car(Cls)))) of
                 true -> Cenv = case al_truthy(PatP) of
                     true -> xa_ref_wr_env_shadow([al_car(al_car(Cls))], Env);
                     false -> Env
@@ -827,7 +827,7 @@ xa_ref_wr_plan_some(X, Hs, Env) ->
     end,
     case ((is_list(Bs0) andalso Bs0 =/= []) andalso
         is_atom(al_car(Bs0)) andalso
-        al_truthy(xa_proper_list_p(Bs0)) andalso
+        al_truthy(xa_asm_proper_list_p(Bs0)) andalso
         (xa_list_len(Bs0) =:= 2)) of
         true -> Benv = xa_ref_wr_env_add(Env, xa_ref_wr_let_bnd(Bs0, Env)),
         [al_cons(r, al_car(X)) | al_cons([s, [al_cons(r, al_car(Bs0)), [e, al_nth(1, Bs0), Env]]], xa_append_fast(xa_ref_wr_items(ThenEs, Benv, nil), xa_ref_wr_items(ElseEs, Env, nil)))];
@@ -867,7 +867,7 @@ xa_ref_wr_plan(X, Env) ->
         true -> xa_ref_low(al_car(X));
         false -> ""
     end,
-    case al_null(xa_proper_list_p(X)) of
+    case al_null(xa_asm_proper_list_p(X)) of
         true -> xa_ref_wr_items(X, Env, nil);
         false -> case al_truthy(xa_str_in(Hs, "quote", "quasiquote")) of
             true -> nil;
@@ -1091,7 +1091,7 @@ xa_ref_wr_pat_rec_items(Its, Env, Acc) ->
         true -> lists:reverse(Acc);
         false -> case al_null((is_list(Its) andalso Its =/= [])) of
             true -> xa_rev_prepend(Acc, [al_cons(tail, Its)]);
-            false -> case (al_null(al_pairp(al_car(Its))) orelse al_null(xa_proper_list_p(al_car(Its)))) of
+            false -> case (al_null(al_pairp(al_car(Its))) orelse al_null(xa_asm_proper_list_p(al_car(Its)))) of
                 true -> xa_ref_wr_pat_rec_items(al_cdr(Its), Env, al_cons(al_cons(r, al_car(Its)), Acc));
                 false -> It = al_car(Its),
                 N = xa_list_len(It),
@@ -1129,7 +1129,7 @@ xa_ref_wr_pat(P, Env, Cx, Kstk) ->
                     Cx,
                     al_cons([s, al_cons(al_cons(r, al_car(P)), xa_ref_wr_pat_rec_items(al_cdr(P), Env, nil)), nil, nil, nil], Kstk)
                 );
-                false -> case ((Hn =:= ":") andalso al_truthy(xa_proper_list_p(P)) andalso (xa_list_len(P) =:= 3)) of
+                false -> case ((Hn =:= ":") andalso al_truthy(xa_asm_proper_list_p(P)) andalso (xa_list_len(P) =:= 3)) of
                     true -> xa_ref_wr_step(
                         Cx,
                         al_cons([s, [al_cons(r, al_car(P)), [p, al_nth(1, P), Env], al_cons(r, al_nth(2, P))], nil, nil, nil], Kstk)
@@ -1272,7 +1272,7 @@ xa_ref_mark_err(Nm) ->
 xa_ref_chk_level(Lv, Nm) ->
     case al_null(case (is_list(Lv) andalso Lv =/= []) of
         true ->
-            case al_truthy(xa_proper_list_p(Lv)) of
+            case al_truthy(xa_asm_proper_list_p(Lv)) of
                 true ->
                     case (xa_list_len(Lv) >= 2) of
                         true ->
@@ -1310,7 +1310,7 @@ xa_ref_chk_levels(Lvs, Nm) ->
 xa_ref_chk_mark(Nm, Mark) ->
     case al_null(case (is_list(Mark) andalso Mark =/= []) of
         true ->
-            case al_truthy(xa_proper_list_p(Mark)) of
+            case al_truthy(xa_asm_proper_list_p(Mark)) of
                 true ->
                     case al_pairp(al_cdr(Mark)) of true -> xa_ref_mark_clean_p([Mark], 0); false -> nil end;
                 false -> nil
@@ -1365,7 +1365,7 @@ xa_ref_chk_type_mark(Stk, Nm, N) ->
                     true -> xa_ref_mark_err(Nm);
                     false -> case (is_atom(X) orelse al_truthy(xa_ref_len_idx_p(X))) of
                         true -> xa_ref_chk_type_mark(Rem, Nm, (N + 1));
-                        false -> case al_null(case (is_list(X) andalso X =/= []) of true -> xa_proper_list_p(X); false -> nil end) of
+                        false -> case al_null(case (is_list(X) andalso X =/= []) of true -> xa_asm_proper_list_p(X); false -> nil end) of
                             true -> xa_ref_mark_err(Nm);
                             false -> case (not al_null(xa_ref_ctr_parts(X, nil))) of
                                 true -> case (al_car(xa_ref_ctr_parts(X, nil)) =:= "uniq") of
@@ -1395,7 +1395,7 @@ xa_ref_chk_type_mark(Stk, Nm, N) ->
 xa_ref_mark_shape_p(Mark) ->
     case (is_list(Mark) andalso Mark =/= []) of
         true ->
-            case al_truthy(xa_proper_list_p(Mark)) of
+            case al_truthy(xa_asm_proper_list_p(Mark)) of
                 true ->
                     case is_atom(al_car(Mark)) of
                         true ->
@@ -1422,7 +1422,7 @@ xa_ref_foreign_raw(Ifm, At, Ct) ->
             case ((is_list(M) andalso M =/= []) andalso
                 is_atom(al_car(M)) andalso
                 (xa_ref_low(al_car(M)) =:= "__xa_type_meta") andalso
-                al_truthy(xa_proper_list_p(M)) andalso
+                al_truthy(xa_asm_proper_list_p(M)) andalso
                 (xa_list_len(M) >= 5) andalso
                 is_list(al_nth(1, M))) of
                 true ->
@@ -1645,10 +1645,10 @@ xa_ref_build_tabs(Forms, Ft, Ftn) ->
     _Self = xa_ref_chk_no_self(
         al_nth(2, Col),
         Rtab0,
-        xa_ref_set_union(Cks, xa_ref_set_union(xa_avl_keys_stk([Rset], nil), Rtab0))
+        xa_str_list_to_avl(Cks, xa_str_list_to_avl(xa_avl_keys_stk([Rset], nil), Rtab0))
     ),
     _Rself = xa_ref_chk_rec_self(Forms, xa_ref_ctr_rec_set(Cks, Ctab0, Rset, Ratab, Tnames), Tnames),
-    _Cself = xa_ref_chk_ctr_self(Forms, Ctab0, xa_ref_set_union(Cks, Rset), Tnames),
+    _Cself = xa_ref_chk_ctr_self(Forms, Ctab0, xa_str_list_to_avl(Cks, Rset), Tnames),
     Rtab1 = xa_ref_lower_lams(xa_append_fast(al_nth(2, Col), xa_avl_keys_stk([Lt], nil)), Rtab0, Tnames, Rtab0),
     Ctabl = case (Ctab =:= nil orelse Ctab =:= []) of
         true -> nil;
@@ -1779,7 +1779,7 @@ xa_ref_chk_ctr_self(Forms, Ctab, Ban, Tn) ->
         false -> case (al_pairp(al_car(Forms)) andalso
             is_atom(al_car(al_car(Forms))) andalso
             (xa_ref_low2(al_car(al_car(Forms))) =:= "type") andalso
-            al_truthy(xa_proper_list_p(al_car(Forms))) andalso
+            al_truthy(xa_asm_proper_list_p(al_car(Forms))) andalso
             (xa_list_len(al_car(Forms)) =:= 3) andalso
             is_atom(al_nth(1, al_car(Forms))) andalso
             al_pairp(al_nth(2, al_car(Forms))) andalso
@@ -1802,7 +1802,7 @@ xa_ref_fv_chk_type_forms(Forms, Tnames) ->
         false -> case (al_pairp(al_car(Forms)) andalso
             is_atom(al_car(al_car(Forms))) andalso
             (xa_ref_low(al_car(al_car(Forms))) =:= "type") andalso
-            al_truthy(xa_proper_list_p(al_car(Forms))) andalso
+            al_truthy(xa_asm_proper_list_p(al_car(Forms))) andalso
             (xa_list_len(al_car(Forms)) =:= 3) andalso
             al_pairp(al_nth(2, al_car(Forms))) andalso
             (not (xa_ref_spec_kind(al_nth(2, al_car(Forms)), Tnames, nil) =:= 2))) of
@@ -1824,7 +1824,7 @@ xa_ref_fv_chk_type(Stk, Tnames, Ctx, N) ->
         false ->
             X = al_car(Stk),
             Rem = al_cdr(Stk),
-            case al_null(case (is_list(X) andalso X =/= []) of true -> xa_proper_list_p(X); false -> nil end) of
+            case al_null(case (is_list(X) andalso X =/= []) of true -> xa_asm_proper_list_p(X); false -> nil end) of
                 true -> xa_ref_fv_chk_type(Rem, Tnames, Ctx, (N + 1));
                 false -> case (not al_null(xa_ref_ctr_parts(X, Tnames))) of
                     true -> xa_ref_fv_chk_type(xa_append_fast(al_cdr(X), Rem), Tnames, Ctx, (N + 1));
@@ -1932,7 +1932,7 @@ xa_ref_export_loop(Forms, Rtab, Tnames, Acc) ->
             case ((is_list(F) andalso F =/= []) andalso
                 is_atom(al_car(F)) andalso
                 (xa_ref_low(al_car(F)) =:= "type") andalso
-                al_truthy(xa_proper_list_p(F)) andalso
+                al_truthy(xa_asm_proper_list_p(F)) andalso
                 (xa_list_len(F) =:= 3)) of
                 true ->
                     Nm = string:lowercase(al_nth(0, xa_parse_type_hdr(al_nth(1, F), "Type error"))),

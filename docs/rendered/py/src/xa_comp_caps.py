@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 173 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 170 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -99,20 +99,10 @@ def xa_fncap_add_cap(c, acc):
             return acc
         else:
             return cons(c, acc)
-    elif al_truthy(xa_fncap_cap_member_p(c, acc)):
+    elif al_truthy(xa_air_h2l_bce_mem_p(c, acc)):
         return acc
     else:
         return cons(c, acc)
-
-# Structural membership test for a non-string capability item, so an instantiated call-site effect
-# variable `("euv" e)` merges into an effect union without tripping the string-only fast path.
-def xa_fncap_cap_member_p(c, xs):
-    if (xs is None):
-        return None
-    elif al_equal(head(xs), c):
-        return True
-    else:
-        return xa_fncap_cap_member_p(c, tail(xs))
 
 # Unions two deduplicated string lists used during per-function capability and escape scanning.
 def xa_fncap_union_caps(cs, acc):
@@ -482,18 +472,18 @@ def xa_fncap_st_uniq(st):
 # Parses a raw parameter type as an explicit effect-annotated `(fn (A ...) R eff)` (unwrapping `(? ...)`), returning `("eff" mask evars)` or `nil`.
 def xa_fncap_rawt_fn_eff(rawt):
     if (pairp(rawt) and
-        al_truthy(xa_proper_list_p(rawt)) and
+        al_truthy(xa_asm_proper_list_p(rawt)) and
         symbolp(head(rawt)) and
         al_equal(string_downcase(str(head(rawt))), "?") and
         al_equal(xa_list_len(tail(rawt)), 1)):
         return xa_fncap_rawt_fn_eff(nth(1, rawt))
     elif (pairp(rawt) and
-        al_truthy(xa_proper_list_p(rawt)) and
+        al_truthy(xa_asm_proper_list_p(rawt)) and
         symbolp(head(rawt)) and
         al_equal(string_downcase(str(head(rawt))), "or")):
         return xa_fncap_rawt_or_fn_eff(tail(rawt))
     elif (pairp(rawt) and
-        al_truthy(xa_proper_list_p(rawt)) and
+        al_truthy(xa_asm_proper_list_p(rawt)) and
         symbolp(head(rawt)) and
         al_equal(string_downcase(str(head(rawt))), "fn") and
         al_equal(xa_list_len(tail(rawt)), 3)):
@@ -508,7 +498,7 @@ def xa_fncap_rawt_may_be_fn_p(rawt):
         return None
     elif symbolp(rawt):
         return xa_str_in(string_downcase(str(rawt)), "any", "fn", "function")
-    elif (pairp(rawt) and al_truthy(xa_proper_list_p(rawt)) and symbolp(head(rawt))):
+    elif (pairp(rawt) and al_truthy(xa_asm_proper_list_p(rawt)) and symbolp(head(rawt))):
         hs = string_downcase(str(head(rawt)))
         if al_truthy(xa_str_in(hs, "fn", "function")):
             return True
@@ -599,7 +589,7 @@ def xa_fncap_stub_params_ok_p(ps):
     else:
         p = head(ps)
         if (pairp(p) and
-            al_truthy(xa_proper_list_p(p)) and
+            al_truthy(xa_asm_proper_list_p(p)) and
             al_equal(xa_list_len(p), 2) and
             symbolp(head(p)) and
             (not al_equal(string_downcase(str(head(p))), "error")) and
@@ -630,7 +620,7 @@ def xa_fncap_pure_err_lam_p(val, bnd, funs):
                                                                 al_equal(xa_list_len(body), 2) and
                                                                 (symbolp(head(body)) and (al_equal(str(head(body)), "error") and stringp(nth(1, body))))
                                                             )
-                                                            if al_truthy(xa_proper_list_p(body))
+                                                            if al_truthy(xa_asm_proper_list_p(body))
                                                             else None
                                                         )
                                                         if pairp(body)
@@ -661,7 +651,7 @@ def xa_fncap_pure_err_lam_p(val, bnd, funs):
                 if al_equal(xa_list_len(val), 5)
                 else None
             )
-            if al_truthy(xa_proper_list_p(val))
+            if al_truthy(xa_asm_proper_list_p(val))
             else None
         )
         if pairp(val)
@@ -708,7 +698,7 @@ def xa_fncap_rawt_arg_eff(rawt):
     direct = xa_fncap_rawt_fn_eff(rawt)
     if (not (direct is None)):
         return direct
-    elif ((pairp(rawt) is None) or (xa_proper_list_p(rawt) is None) or (symbolp(head(rawt)) is None)):
+    elif ((pairp(rawt) is None) or (xa_asm_proper_list_p(rawt) is None) or (symbolp(head(rawt)) is None)):
         return None
     else:
         hs = string_downcase(str(head(rawt)))
@@ -779,15 +769,6 @@ def xa_fncap_callee_eff_params(callee, stypes):
             return None
         else:
             return xa_fncap_eff_params_loop(head(ghit), 0, xa_sb_get_val((" ?fneffdecl:" + callee), stypes), None)
-
-# Returns the `("eff" mask evars)` spec for positional index `idx` from an `eps` alist, or `nil`.
-def xa_fncap_eff_param_at(idx, eps):
-    if (eps is None):
-        return None
-    elif al_equal(head(head(eps)), idx):
-        return tail(head(eps))
-    else:
-        return xa_fncap_eff_param_at(idx, tail(eps))
 
 # Checks whether `bnd` binds `nm` to an unshadowed effect-annotated parameter `("eff" mask evars)`, returning it or `nil`.
 # A `"cont"` container binding is deliberately NOT returned here: projecting a callback out of a container
@@ -871,7 +852,7 @@ def xa_fncap_rawt_calls_eff_p(stk):
                 return xa_fncap_rawt_calls_eff_p(rem)
             else:
                 return None
-        elif ((pairp(x) is None) or (xa_proper_list_p(x) is None) or (symbolp(head(x)) is None)):
+        elif ((pairp(x) is None) or (xa_asm_proper_list_p(x) is None) or (symbolp(head(x)) is None)):
             return None
         else:
             hs = string_downcase(str(head(x)))
@@ -922,12 +903,12 @@ def xa_fncap_rawt_nom_evars(stk, acc):
         if symbolp(x):
             ev = xa_eff_token_name(x)
             return xa_fncap_rawt_nom_evars(rem, (xa_fncap_add_cap(ev, acc) if stringp(ev) else acc))
-        elif ((pairp(x) is None) or (xa_proper_list_p(x) is None)):
+        elif ((pairp(x) is None) or (xa_asm_proper_list_p(x) is None)):
             return xa_fncap_rawt_nom_evars(rem, acc)
         elif (symbolp(head(x)) and al_equal(string_downcase(str(head(x))), "fn")):
             ps = xa_nth_safe(1, x)
             r1 = cons(xa_nth_safe(2, x), rem)
-            return xa_fncap_rawt_nom_evars((xa_rev_prepend(ps, r1) if al_truthy(xa_proper_list_p(ps)) else r1), acc)
+            return xa_fncap_rawt_nom_evars((xa_rev_prepend(ps, r1) if al_truthy(xa_asm_proper_list_p(ps)) else r1), acc)
         elif al_truthy(xa_eff_list_targ_p(x)):
             return xa_fncap_rawt_nom_evars(xa_rev_prepend(x, rem), acc)
         else:
@@ -966,7 +947,7 @@ def xa_fncap_eff_tracked_p(e, bnd, stypes, depth):
             )
         )
     elif ((pairp(e) is None) or
-        (xa_proper_list_p(e) is None) or
+        (xa_asm_proper_list_p(e) is None) or
         (symbolp(head(e)) is None) or
         (pairp(tail(e)) is None)):
         return None
@@ -1311,7 +1292,7 @@ def xa_fncap_expand_eff_args(args, idx, eps, bnd, aacc, eacc, nidx):
         return cons(reverse(aacc), eacc)
     else:
         a = head(args)
-        pe = xa_fncap_eff_param_at(idx, eps)
+        pe = xa_air_l_bce_assoc(idx, eps)
         sp = (None if (pe is None) else xa_fncap_cont_split(a, bnd))
         if (not (sp is None)):
             es = head(sp)
@@ -1327,7 +1308,7 @@ def xa_fncap_scan_eff_args_loop(callee, args, idx, eps, bnd, funs, stypes, notc,
         return cons(st, sr)
     else:
         a = head(args)
-        pe = xa_fncap_eff_param_at(idx, eps)
+        pe = xa_air_l_bce_assoc(idx, eps)
         if (pe is None):
             return xa_fncap_scan_eff_args_loop(callee, tail(args), (idx + 1), eps, bnd, funs, stypes, notc, st, cons(cons(a, bnd), sr))
         else:
@@ -1385,7 +1366,7 @@ def xa_fncap_scan_eff_args_loop(callee, args, idx, eps, bnd, funs, stypes, notc,
 def xa_fncap_cont_kind(a, bnd):
     if ((pairp(a) is None) or
         (symbolp(head(a)) is None) or
-        (xa_proper_list_p(a) is None) or
+        (xa_asm_proper_list_p(a) is None) or
         (pairp(tail(a)) is None) or
         (not (xa_sb_has_p(str(head(a)), bnd) is None))):
         return 0
@@ -1493,7 +1474,7 @@ def xa_fncap_scan_ho_cb(bn, cbt, args, bnd, rem, funs, st, effctx):
     nrest = xa_list_len(rest)
     abnd = xa_fncap_noret(bnd, effctx)
     npos = (nrest if al_equal(bn, "funcall") else ((nrest - 1) if (al_equal(bn, "apply") and (nrest > 0)) else 0))
-    td = xa_take_drop(rest, npos, None)
+    td = xa_be_a64_par_take_drop(rest, npos, None)
     pr = xa_fncap_scan_eff_args(tn, head(td), 0, eps, abnd, funs, nth(0, effctx), xa_nth_safe(3, effctx), xa_fncap_st_callee(st, tn), xa_push_exprs_with(abnd, rem, tail(td)))
     st1 = (head(pr) if al_equal(bn, "funcall") else xa_fncap_dyn_eff_params(tn, eps, npos, head(pr)))
     st2 = (xa_fncap_st_ind(st1) if al_truthy(xa_fncap_fn_nom_evars_p(tn, nth(0, effctx))) else st1)
@@ -1764,7 +1745,9 @@ def xa_fncap_direct_push_letstar(bnds, body, nm, in_lam, stk):
 def xa_fncap_direct_push_cond(cls, in_lam, stk):
     if (cls is None):
         return stk
-    elif ((pairp(cls) is None) or (pairp(head(cls)) is None) or (xa_proper_list_p(head(cls)) is None)):
+    elif ((pairp(cls) is None) or
+        (pairp(head(cls)) is None) or
+        (xa_asm_proper_list_p(head(cls)) is None)):
         return sym("bad")
     else:
         return xa_fncap_direct_push_cond(tail(cls), in_lam, xa_push_exprs_with(in_lam, stk, head(cls)))
@@ -1773,7 +1756,9 @@ def xa_fncap_direct_push_cond(cls, in_lam, stk):
 def xa_fncap_direct_push_case(cls, in_lam, stk):
     if (cls is None):
         return stk
-    elif ((pairp(cls) is None) or (pairp(head(cls)) is None) or (xa_proper_list_p(head(cls)) is None)):
+    elif ((pairp(cls) is None) or
+        (pairp(head(cls)) is None) or
+        (xa_asm_proper_list_p(head(cls)) is None)):
         return sym("bad")
     else:
         return xa_fncap_direct_push_case(tail(cls), in_lam, xa_push_exprs_with(in_lam, stk, tail(head(cls))))
@@ -1795,7 +1780,7 @@ def xa_fncap_var_direct_loop(stk, nm):
                 return xa_fncap_var_direct_loop(rem, nm)
         elif (pairp(expr) is None):
             return xa_fncap_var_direct_loop(rem, nm)
-        elif (xa_proper_list_p(expr) is None):
+        elif (xa_asm_proper_list_p(expr) is None):
             return None
         else:
             hd = head(expr)
@@ -1829,7 +1814,7 @@ def xa_fncap_var_direct_loop(stk, nm):
                     if ((pairp(args) is None) or
                         (pairp(tail(args)) is None) or
                         (pairp(tail(tail(args))) is None) or
-                        (xa_proper_list_p(head(args)) is None)):
+                        (xa_asm_proper_list_p(head(args)) is None)):
                         return None
                     else:
                         sh = xa_fncap_sym_in_list_p(nm, xa_pure_param_names(head(args), None))
@@ -2020,7 +2005,7 @@ def xa_fncap_push_if_ret(args, bnd, stk, effctx):
 # Component types of a declared `(values T0 T1 ...)` return type, or `nil` for any other return type.
 def xa_fncap_values_comps(rawret):
     if (pairp(rawret) and
-        al_truthy(xa_proper_list_p(rawret)) and
+        al_truthy(xa_asm_proper_list_p(rawret)) and
         symbolp(head(rawret)) and
         al_equal(string_downcase(str(head(rawret))), "values")):
         return tail(rawret)
@@ -3054,7 +3039,7 @@ def xa_fncap_check_escfns(fn, hasdyn, istop, escfns, funs, info, globs, has_ee):
         efn = head(escfns)
         if ((not al_equal(xa_fncap_fn_mask(efn, info, globs), 0)) or
             al_truthy(xa_fncap_unknown_ext_p(efn, funs, info, globs))):
-            if ((istop is None) and (hasdyn is None) and (xa_trdyn_thunk_fn_p(efn) is None)):
+            if ((istop is None) and (hasdyn is None) and (xa_air_v_dyn_thunk_p(efn) is None)):
                 raise RuntimeError(("Capability error in " + (fn + (": effectful function " + (efn + " cannot escape as first-class value without !dyn")))))
             else:
                 return xa_fncap_check_escfns(fn, hasdyn, istop, tail(escfns), funs, info, globs, True)
@@ -3223,15 +3208,6 @@ def xa_fncap_param_idx_map(pnames, idx, acc):
     else:
         return xa_fncap_param_idx_map(tail(pnames), (idx + 1), xa_avl_put(str(head(pnames)), idx, acc))
 
-# Checks whether an integer parameter index is already recorded in `xs`.
-def xa_fncap_int_in_list_p(x, xs):
-    if (xs is None):
-        return None
-    elif al_equal(x, head(xs)):
-        return True
-    else:
-        return xa_fncap_int_in_list_p(x, tail(xs))
-
 # Walks a function body to verify all dynamic calls target unshadowed parameters of the function directly,
 # returning the list of invoked parameter indices or `'bad` if any other indirect call occurs.
 def xa_fncap_param_ind_loop(stk, pmap, pset, funs, info, globs, stypes, pidxs):
@@ -3259,7 +3235,7 @@ def xa_fncap_param_ind_loop(stk, pmap, pset, funs, info, globs, stypes, pidxs):
                     else:
                         bnds = head(args)
                         s1 = xa_fncap_push_let_rhss(bnds, sh, rem)
-                        nsh = xa_sym_set_add_list(xa_o2_let_bnd_names(bnds, None), sh)
+                        nsh = xa_sym_set_add_list(xa_cap_let_names(bnds, None), sh)
                         return xa_fncap_param_ind_loop(xa_push_exprs_with(nsh, s1, tail(args)), pmap, pset, funs, info, globs, stypes, pidxs)
                 elif al_equal(__xar_case_k, sym("let*")):
                     if ((pairp(args) is None) or (pairp(tail(args)) is None)):
@@ -3307,7 +3283,7 @@ def xa_fncap_param_ind_loop(stk, pmap, pset, funs, info, globs, stypes, pidxs):
                         return sym("bad")
                     elif (not (xa_avl_get(hn, pmap) is None)):
                         pidx = tail(xa_avl_get(hn, pmap))
-                        np = (pidxs if al_truthy(xa_fncap_int_in_list_p(pidx, pidxs)) else cons(pidx, pidxs))
+                        np = (pidxs if al_truthy(xa_air_dual_str_mem_p(pidx, pidxs)) else cons(pidx, pidxs))
                         return xa_fncap_param_ind_loop(xa_push_exprs_with(sh, rem, args), pmap, pset, funs, info, globs, stypes, np)
                     elif (not (xa_sb_get_val(hn, funs) is None)):
                         frec = xa_sb_get_val(hn, funs)
@@ -3333,7 +3309,7 @@ def xa_fncap_param_ind_loop(stk, pmap, pset, funs, info, globs, stypes, pidxs):
                                     ph = xa_avl_get(tn, pmap)
                                     if (not (ph is None)):
                                         pidx = tail(ph)
-                                        np = (pidxs if al_truthy(xa_fncap_int_in_list_p(pidx, pidxs)) else cons(pidx, pidxs))
+                                        np = (pidxs if al_truthy(xa_air_dual_str_mem_p(pidx, pidxs)) else cons(pidx, pidxs))
                                         return xa_fncap_param_ind_loop(s1, pmap, pset, funs, info, globs, stypes, np)
                                     elif (al_truthy(xa_sb_has_p(tn, funs)) and
                                         (xa_fncap_unknown_ext_p(tn, funs, info, globs) is None) and

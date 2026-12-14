@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 219 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 208 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -104,22 +104,11 @@ pub fn xa_qs_new_lbls(qs: Val, old: Val, mod_: Val, acc: Val) -> Val {
     }
 }
 
-/// True when slot label `s` appears in `lbls`.
-pub fn xa_qs_lbl_in_p(s: Val, lbls: Val) -> Val {
-    if lbls.is_none() {
-        None
-    } else if (s == head(lbls)) {
-        true
-    } else {
-        xa_qs_lbl_in_p(s, tail(lbls))
-    }
-}
-
 /// True when an instruction's operand list `ops` references any static quote slot in `lbls`.
 pub fn xa_qs_ins_has_p(ops: Val, lbls: Val) -> Val {
     if (!pairp(ops)) {
         None
-    } else if (stringp(head(ops)) && al_truthy(&(xa_qs_lbl_in_p(head(ops), lbls)))) {
+    } else if (stringp(head(ops)) && al_truthy(&(xa_air_dual_str_mem_p(head(ops), lbls)))) {
         true
     } else {
         xa_qs_ins_has_p(tail(ops), lbls)
@@ -193,16 +182,6 @@ pub fn xa_qs_word_bytes(w: Val) -> Val {
     }
 }
 
-/// Append packed 8-byte little-endian `[car-w LE32][cdr-w LE32]` onto reversed chunk list `acc`.
-// local
-fn xa_qs_push_cell(car_w: Val, cdr_w: Val, acc: Val) -> Val {
-    if (cdr_w < 268435456) {
-        cons(bytes_u64((car_w | al_wrap((cdr_w << 32)))), acc)
-    } else {
-        cons(bytes_u32(cdr_w), cons(bytes_u32(car_w), acc))
-    }
-}
-
 /// Fused in-place `!map`/`!vec` bottom-up DAG hash-conser for static quotes using unique `(vec)` sentinel `mark`
 /// (collision-free since `xa-qs-static-p` rejects vectors), eliminating per-pair vector/HAMT copies and tag conses.
 // local
@@ -254,7 +233,7 @@ fn xa_qs_hc_u(sq: Val, roots_rev: Val, qid: Val, stk: Val, w_stk: Val, mark: Val
                 } else {
                     None
                 };
-                xa_qs_hc_u(sq, roots_rev, qid, rem, cons((al_wrap((ncells << 3)) | 1), w2), mark, src_m, (if al_truthy(&(fast_p)) { map_put(hc_f, k, ncells) } else { hc_f }), (if al_truthy(&(fast_p)) { hc_s } else { map_put(hc_s, k, ncells) }), misc, xa_qs_push_cell(car_w, cdr_w, bytes_rev), al_wrap((ncells + 1)))
+                xa_qs_hc_u(sq, roots_rev, qid, rem, cons((al_wrap((ncells << 3)) | 1), w2), mark, src_m, (if al_truthy(&(fast_p)) { map_put(hc_f, k, ncells) } else { hc_f }), (if al_truthy(&(fast_p)) { hc_s } else { map_put(hc_s, k, ncells) }), misc, xa_be_wasm_qs_push_cell(car_w, cdr_w, bytes_rev), al_wrap((ncells + 1)))
             }
         } else if pairp(top) {
             xa_qs_hc_u(sq, roots_rev, qid, cons(head(top), cons(tail(top), cons(mark, rem))), w_stk, mark, src_m, hc_f, hc_s, misc, bytes_rev, ncells)
@@ -349,31 +328,6 @@ pub fn xa_qs_eager_quos(rquos: Val, sq_m: Val, acc: Val) -> Val {
     }
 }
 
-/// Prepend wide-fixnum 8-byte data slots onto reversed data accumulator `acc`.
-// local
-fn xa_qs_wide_items(ws: Val, acc: Val) -> Val {
-    if ws.is_none() {
-        acc
-    } else {
-        let w = head(ws);
-        xa_qs_wide_items(tail(ws), cons(vec![48, xa_qs_word_bytes(tail(w))], cons(vec![0, head(w)], acc)))
-    }
-}
-
-/// Prepend `(root-byte-off+1, &xq_<qid>)` pairs for each static quote onto reversed data accumulator `acc`.
-// local
-fn xa_qs_root_items(roots: Val, mod_: Val, acc: Val) -> Val {
-    if roots.is_none() {
-        acc
-    } else {
-        let r = head(roots);
-        xa_qs_root_items(tail(roots), mod_, cons(
-            vec![47, xa_obj_sym("xq_", head(r), mod_)],
-            cons(vec![46, al_wrap((al_wrap((tail(r) * 24)) + 1))], acc)
-        ))
-    }
-}
-
 /// Prepend the source table entries (labels in index order) onto `acc`.
 pub fn xa_qs_src_items(lbls: Val, acc: Val) -> Val {
     if lbls.is_none() {
@@ -399,11 +353,11 @@ pub fn xa_qs_data(roots: Val, wide_rev: Val, srcs: Val, packed_bytes: Val, ncell
                 vec![0, "xa_qs_state"],
                 vec![50]
             ];
-            let __th_2 = xa_qs_wide_items(reverse(wide_rev), __th_1);
+            let __th_2 = xa_be_wasm_qs_wide_items(reverse(wide_rev), __th_1);
             let __th_3 = cons(vec![0, "xa_qs_src"], __th_2);
             let __th_4 = xa_qs_src_items(srcs, __th_3);
             let __th_5 = cons(vec![0, "xa_qs_roots"], __th_4);
-            let __th_6 = xa_qs_root_items(roots, mod_, __th_5);
+            let __th_6 = xa_be_wasm_qs_root_items(roots, mod_, __th_5);
             let __th_7 = cons(vec![0, "xqp_all"], __th_6);
             let __th_8 = cons(vec![48, packed_bytes], __th_7);
             let __th_9 = cons(vec![51], __th_8);
@@ -1422,16 +1376,7 @@ fn xa_air_m4b_union_sets(a: Val, b: Val) -> Val {
     } else if b.is_none() {
         a
     } else {
-        xa_air_m4b_union_keys(map_keys(b), a)
-    }
-}
-
-// local
-fn xa_air_m4b_union_keys(ks: Val, acc: Val) -> Val {
-    if ks.is_none() {
-        acc
-    } else {
-        xa_air_m4b_union_keys(tail(ks), map_put(acc, head(ks), true))
+        xa_obj_x64_str_set(map_keys(b), a)
     }
 }
 
@@ -1561,12 +1506,12 @@ fn xa_air_m4b_inline_thin_cands(names: Val, funs: Val, counts: Val, utbl: Val, p
 pub fn xa_air_m4b_inline_plan(cmod: Val) -> Val {
     let locals = xa_cmod_xcmlocals(cmod);
     let names = xa_cmod_xcmfunord(cmod);
-    let exports = xa_build_name_set(xa_cmod_xcmexports(cmod), None);
+    let exports = xa_air_l_rcc_name_set(xa_cmod_xcmexports(cmod), None);
     let private = xa_air_m4b_inline_private(names, locals, exports, None);
     let funs = xa_cmod_xcmfuns(cmod);
     let utbl = xa_cmod_utbl(cmod);
     let counts = xa_o2_cc_defuns(names, funs, xa_o2_cc_scan(xa_cmod_xcmtops(cmod), "", funs, HashMap::new()));
-    xa_air_m4b_inline_thin_cands(names, funs, counts, utbl, xa_build_name_set(private, None), if private.is_none() {
+    xa_air_m4b_inline_thin_cands(names, funs, counts, utbl, xa_air_l_rcc_name_set(private, None), if private.is_none() {
         HashMap::new()
     } else {
         xa_air_m4b_inline_candidates(private, funs, counts, utbl, HashMap::new())
@@ -1671,7 +1616,7 @@ pub fn xa_air_m4b_inline_returning_block(blk: Val, sigs: Val, nrets: Val, rets: 
             (if (nrets > 1) { vec![vec!["mv-exact", true]] } else { None })
         );
         let insts = xa_air_blk_insts(blk);
-        let ni = xa_air_list_to_vec(reverse(cons(c, xa_air_opt_vec_to_rev_list(insts, 0, insts.len(), None))));
+        let ni = xa_air_list_to_vec(reverse(cons(c, xa_air_l_small_vec_push(insts, 0, insts.len(), None))));
         let ret = xa_air_mk_term("ret", xa_air_m4b_inline_result_ops(dsts, None), xa_air_term_src(term), None);
         cons(
             xa_air_mk_blk(
@@ -2013,7 +1958,7 @@ pub fn xa_air_m4b_inline_post_params(dsts: Val, facts: Val, acc: Val) -> Val {
         reverse(acc)
     } else {
         let d = head(dsts);
-        xa_air_m4b_inline_post_params(tail(dsts), facts, cons(vec![xa_air_v_dst_name(d), xa_air_v_dst_type(d), facts], acc))
+        xa_air_m4b_inline_post_params(tail(dsts), facts, cons(vec![xa_air_v_dst_name(d), xa_air_v_param_type(d), facts], acc))
     }
 }
 
@@ -2152,30 +2097,6 @@ fn xa_air_m4b_mj_scan(blocks: Val, b: Val, nb: Val, cnt: Val, region: Val) -> Va
     }
 }
 
-/// True when every fact of `pfs` (a block parameter's facts) is `equal` to one of `afs` (its argument's facts).
-// local
-fn xa_air_m4b_mj_facts_in_p(pfs: Val, afs: Val) -> Val {
-    if pfs.is_none() {
-        true
-    } else if al_truthy(&(xa_air_m4b_mj_mem_p(head(pfs), afs))) {
-        xa_air_m4b_mj_facts_in_p(tail(pfs), afs)
-    } else {
-        None
-    }
-}
-
-/// True when `x` is `equal` to an element of `xs`.
-// local
-fn xa_air_m4b_mj_mem_p(x: Val, xs: Val) -> Val {
-    if xs.is_none() {
-        None
-    } else if (x == head(xs)) {
-        true
-    } else {
-        xa_air_m4b_mj_mem_p(x, tail(xs))
-    }
-}
-
 /// Facts value `nm` is known to carry: its value-table facts, plus the kind an `h.check` defining it proves (the check
 /// traps otherwise), which AIR-H facts only record later.
 // local
@@ -2214,7 +2135,7 @@ fn xa_air_m4b_mj_bind(ps: Val, args: Val, vt: Val, blocks: Val, subst: Val) -> V
         None
     } else if (!(al_eq(xa_air_v_op_tag(a), sym("var")))) {
         None
-    } else if (!(al_truthy(&(xa_air_m4b_mj_facts_in_p(nth(2, head(ps)), xa_air_m4b_mj_arg_facts(xa_air_v_op_arg1(a), vt, blocks)))))) {
+    } else if (!(al_truthy(&(xa_tr_eff_subset_p(nth(2, head(ps)), xa_air_m4b_mj_arg_facts(xa_air_v_op_arg1(a), vt, blocks)))))) {
         None
     } else {
         xa_air_m4b_mj_bind(tail(ps), tail(args), vt, blocks, map_put(subst, nth(0, head(ps)), a))
@@ -2273,7 +2194,7 @@ fn xa_air_m4b_mj_chain(self_: Val, insts_rev: Val, term: Val, blocks: Val, blkid
     if s2.is_none() {
         vec![insts_rev, term, absorbed, subst]
     } else {
-        xa_air_m4b_mj_chain(self_, xa_air_opt_vec_to_rev_list(xa_air_blk_insts(c), 0, xa_air_blk_insts(c).len(), insts_rev), xa_air_blk_term(c), blocks, blkidx, entry, cnt, vt, map_put(absorbed, ci, true), s2, al_wrap((fuel - 1)))
+        xa_air_m4b_mj_chain(self_, xa_air_l_small_vec_push(xa_air_blk_insts(c), 0, xa_air_blk_insts(c).len(), insts_rev), xa_air_blk_term(c), blocks, blkidx, entry, cnt, vt, map_put(absorbed, ci, true), s2, al_wrap((fuel - 1)))
     }
 }
 
@@ -2289,7 +2210,7 @@ fn xa_air_m4b_mj_loop(rpo: Val, blocks: Val, blkidx: Val, entry: Val, cnt: Val, 
         let b = head(rpo);
         let blk = al_vec_ref(blocks, b);
         let insts = xa_air_blk_insts(blk);
-        let r = xa_air_m4b_mj_chain(xa_air_blk_name(blk), xa_air_opt_vec_to_rev_list(insts, 0, insts.len(), None), xa_air_blk_term(blk), blocks, blkidx, entry, cnt, vt, absorbed, subst, 64);
+        let r = xa_air_m4b_mj_chain(xa_air_blk_name(blk), xa_air_l_small_vec_push(insts, 0, insts.len(), None), xa_air_blk_term(blk), blocks, blkidx, entry, cnt, vt, absorbed, subst, 64);
         xa_air_m4b_mj_loop(tail(rpo), blocks, blkidx, entry, cnt, vt, if al_eq(nth(1, r), xa_air_blk_term(blk)) {
             out
         } else {
@@ -2530,15 +2451,6 @@ pub fn xa_air_lpt_collect(loads: Val, bmap: Val, i: Val, k: Val, acc: Val) -> Va
     }
 }
 
-/// Strip total-load keys from sorted LPT buckets to produce the final chunk list (heaviest chunk first).
-pub fn xa_air_lpt_strip_loads(wbuckets: Val, acc: Val) -> Val {
-    if wbuckets.is_none() {
-        reverse(acc)
-    } else {
-        xa_air_lpt_strip_loads(tail(wbuckets), cons(tail(head(wbuckets)), acc))
-    }
-}
-
 /// Scan `!i64-vec` `loads[i..k)` for the lightest bucket, update `loads` and `!map` `bmap` in place, and continue `xa-air-lpt-assign-u`.
 // local
 // !unique: loads: !i64-vec, bmap: !map
@@ -2583,7 +2495,7 @@ pub fn xa_air_lpt_partition(witems: Val, nchunks: Val) -> Val {
         let bmap: HashMap<Val, Val> = HashMap::new(); // !unique
         let res = xa_air_lpt_assign_u(sorted, loads, bmap, k);
         let raw_b = xa_air_lpt_collect(head(res), tail(res), 0, k, None);
-        xa_air_lpt_strip_loads(xa_air_wsort_desc(raw_b), None)
+        xa_air_opt_par_strip_idx(xa_air_wsort_desc(raw_b), None)
     }
 }
 
@@ -3423,7 +3335,7 @@ fn xa_air_m4b_priv_has_values_p(names: Val, funs: Val) -> Val {
 pub fn xa_air_m4b_o1_has_rmv_p(cmod: Val) -> Val {
     if al_truthy(&(xa_air_w13b_mode_on_p(cmod))) {
         {
-            let exports = xa_build_name_set(xa_cmod_xcmexports(cmod), None);
+            let exports = xa_air_l_rcc_name_set(xa_cmod_xcmexports(cmod), None);
             let priv_ = xa_air_m4b_inline_private(xa_cmod_xcmfunord(cmod), xa_cmod_xcmlocals(cmod), exports, None);
             xa_air_m4b_priv_has_values_p(priv_, xa_cmod_xcmfuns(cmod))
         }
@@ -3575,7 +3487,7 @@ fn xa_air_m4b_rmv_unique_chain_p(op: Val, vt: Val, blocks: Val, inc1: Val, use_c
             if (dop == "param") {
                 let blk = al_vec_ref(blocks, nth(3, ve));
                 let args = inc1.get(xa_air_blk_name(blk));
-                let j = (if args.is_none() { -1 } else { xa_air_ipa_param_idx(xa_air_blk_params(blk), nm, 0) });
+                let j = (if args.is_none() { -1 } else { xa_air_opt_sf_param_pos(xa_air_blk_params(blk), nm, 0) });
                 if ((j < 0) || (j >= xa_list_len(args))) {
                     None
                 } else {
@@ -3853,22 +3765,12 @@ fn xa_air_m4b_rmv_fix(names: Val, tkeys: Val, lcs: Val, tedges: Val, specs: Val,
     xa_air_m4b_rmv_demote_loop(tkeys, tedges, sp1, fuel)
 }
 
-/// Identity map `nm -> nm` for in-place `_rmv` rewrites.
-// local
-fn xa_air_m4b_id_map(names: Val, acc: Val) -> Val {
-    if names.is_none() {
-        acc
-    } else {
-        xa_air_m4b_id_map(tail(names), map_put(acc, head(names), head(names)))
-    }
-}
-
 /// Rewrite one surviving `_rmv` worker in place to return raw `f64` lanes for its unboxed slots.
 // local
 fn xa_air_m4b_rmv_rewrite_callee(fn_: Val, sp: Val, lc: Val, names: Val, dk: Val) -> Val {
     let blks = xa_air_fn_blocks(fn_);
-    let sm = xa_air_ipa_by_blk(nth(0, lc), HashMap::new());
-    let fwm = xa_air_ipa_by_blk(nth(1, lc), HashMap::new());
+    let sm = xa_obj_x64_sym_map(nth(0, lc), HashMap::new());
+    let fwm = xa_obj_x64_sym_map(nth(1, lc), HashMap::new());
     let tys = xa_air_ipa_spec_rets(sp);
     let nblks = xa_air_ipa_clone_blks(blks, 0, blks.len(), fn_, sp, lc, sm, fwm, names, tys, HashMap::new(), None);
     let eff = ({
@@ -4049,7 +3951,7 @@ pub fn xa_air_m4b_o1_unbox_rmv_fns_allow(fns: Val, data_kinds: Val, allow: Val) 
                 if (specs.len() == 0) {
                     fns0
                 } else {
-                    xa_air_m4b_rmv_rw_fns(fns0, specs, lcs, xa_air_m4b_id_map(map_keys(specs), HashMap::new()), data_kinds, None)
+                    xa_air_m4b_rmv_rw_fns(fns0, specs, lcs, xa_air_sroa_seed_alias(map_keys(specs), HashMap::new()), data_kinds, None)
                 }
             }
         };
@@ -4097,8 +3999,11 @@ fn xa_air_m4b_o1_leaf_ast_loop(names: Val, funs: Val, utbl: Val, privs: Val, acc
 /// Build the `-O1` tiny leaf inline plan without any whole-module call-count scan.
 pub fn xa_air_m4b_o1_inline_plan(cmod: Val) -> Val {
     let names = xa_cmod_xcmfunord(cmod);
-    let exports = xa_build_name_set(xa_cmod_xcmexports(cmod), None);
-    let privs = xa_build_name_set(xa_air_m4b_inline_private(names, xa_cmod_xcmlocals(cmod), exports, None), None);
+    let exports = xa_air_l_rcc_name_set(xa_cmod_xcmexports(cmod), None);
+    let privs = xa_air_l_rcc_name_set(
+        xa_air_m4b_inline_private(names, xa_cmod_xcmlocals(cmod), exports, None),
+        None
+    );
     if names.is_none() {
         HashMap::new()
     } else {
@@ -4290,15 +4195,6 @@ pub fn xa_air_m4b_o1_leaf_cands(names: Val, cands: Val, plan: Val, all: Val, mic
         };
         let mic_p = (if al_truthy(&(ok)) { (ni <= 6) } else { None });
         xa_air_m4b_o1_leaf_cands(tail(names), cands, plan, (if al_truthy(&(ok)) { map_put(all, nm, fn_) } else { all }), (if al_truthy(&(mic_p)) { map_put(micro, nm, fn_) } else { micro }))
-    }
-}
-
-/// Build a name -> t set from list `names`.
-pub fn xa_air_m4b_name_set(names: Val, acc: Val) -> Val {
-    if names.is_none() {
-        acc
-    } else {
-        xa_air_m4b_name_set(tail(names), map_put(acc, head(names), true))
     }
 }
 
@@ -4535,7 +4431,7 @@ pub fn xa_air_m4b_o1_chunk_opt(hfuncs: Val, o1_ctx: Val, data_kinds: Val) -> Val
             let p1 = xa_air_m4b_thin_pass(
                 hfuncs,
                 leaves,
-                xa_air_m4b_name_set(map_keys(leaves), HashMap::new()),
+                xa_obj_x64_str_set(map_keys(leaves), HashMap::new()),
                 true,
                 room,
                 None,
@@ -4547,7 +4443,7 @@ pub fn xa_air_m4b_o1_chunk_opt(hfuncs: Val, o1_ctx: Val, data_kinds: Val) -> Val
                 xa_air_m4b_thin_pass(
                     nth(0, p1),
                     micro,
-                    xa_air_m4b_name_set(map_keys(micro), HashMap::new()),
+                    xa_obj_x64_str_set(map_keys(micro), HashMap::new()),
                     None,
                     nth(1, p1),
                     nth(2, p1),
@@ -4729,19 +4625,6 @@ pub fn xa_air_m4b_base_nm(nm: Val) -> Val {
     }
 }
 
-/// True when `fn` is an eligible non-entry, non-FFI `mod-local` candidate for closed-world KD/`hrel` seeding.
-pub fn xa_air_m4b_mod_local_ok_p(fn_: Val) -> Val {
-    let a = xa_air_fn_attrs(fn_);
-    if al_truthy(&(xa_air_v_has_attr_p(a, "mod-local"))) {
-        (
-            (!(al_truthy(&(xa_air_v_has_attr_p(a, "entry"))))) &&
-            (!(al_truthy(&(xa_air_v_has_attr_p(a, "ffi-export")))))
-        )
-    } else {
-        None
-    }
-}
-
 /// Capture minimal `(nm fn-params b0-params)` metadata for post-wave `hrel` hit validation when `fn` is eligible.
 // local
 fn xa_air_m4b_hrel_meta_push(fn_: Val, kd_ctx: Val, meta: Val) -> Val {
@@ -4752,7 +4635,7 @@ fn xa_air_m4b_hrel_meta_push(fn_: Val, kd_ctx: Val, meta: Val) -> Val {
     if ((nb > 0) &&
         al_truthy(&(xa_air_opt_loop_enabled_p(fn_))) &&
         (kd_ctx.is_none() || ((!head(kd_ctx).contains_key(nm)) && (!head(kd_ctx).contains_key(bnm)))) &&
-        (al_truthy(&(xa_air_m4b_mod_local_ok_p(fn_))) || (!(nm == bnm)))) {
+        (al_truthy(&(xa_air_opt_kd_mod_local_ok_p(fn_))) || (!(nm == bnm)))) {
         cons(vec![nm, xa_air_fn_params(fn_), xa_air_blk_params(blks[0])], meta)
     } else {
         meta

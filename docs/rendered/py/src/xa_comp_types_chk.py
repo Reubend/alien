@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 102 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 100 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1325,14 +1325,6 @@ def xa_gtyp_rdeps_loop(ns, deps, rdeps: dict[Any, Any]) -> dict[Any, Any]:
     else:
         return xa_gtyp_rdeps_loop(tail(ns), deps, xa_gtyp_add_callers(deps.get(head(ns)), head(ns), rdeps))
 
-# Marks the exact names to retain after touring the full dependency graph.
-# !unique: acc: !map, -> !map
-def xa_gtyp_name_set_exact(names, acc: dict[Any, Any]) -> dict[Any, Any]:
-    if (names is None):
-        return acc
-    else:
-        return xa_gtyp_name_set_exact(tail(names), map_put(acc, head(names), True))
-
 # Explicit-stack DFS in the original edge order, yielding only vertices with an inference step.
 # !unique: seen: !map
 def xa_gtyp_topo_loop(todo, stk, deps, seen: dict[Any, Any], active, acc):
@@ -1488,7 +1480,7 @@ def xa_gtyp_build_mono(ks, gidx, tpidx, efidx, alltp, st0, acc):
         rawret = tail(ghit)
         if ((al_truthy(tpidx) and (fn in tpidx)) or (al_truthy(efidx) and (fn in efidx))):
             return xa_gtyp_build_mono(tail(ks), gidx, tpidx, efidx, alltp, st0, acc)
-        elif ((rawret is None) and al_truthy(xa_gtyp_all_nil_p(rawps))):
+        elif ((rawret is None) and al_truthy(xa_air_opt_kd_all_nil_p(rawps))):
             return xa_gtyp_build_mono(tail(ks), gidx, tpidx, efidx, alltp, st0, map_put(acc, fn, [xa_list_len(rawps), rawps, None, None, None, True]))
         elif ((not (alltp is None)) and
             (not (head(xa_gtyp_fresh_tmap_loop([rawps, rawret], alltp, None, 0, st0)) is None))):
@@ -1604,7 +1596,7 @@ def xa_gtyp_infer_mod(names, eligible, funs, ft2, st0, has_gen, msets, wlim, f1)
     deps = head(cg)
     selfs = tail(cg)
     full = (al_bool((not (wlim is None))) or al_bool((not al_num_eq(al_len(nset), nn))))
-    active = (None if al_eq(al_len(eligible), nn) else xa_gtyp_name_set_exact(eligible, {}))
+    active = (None if al_eq(al_len(eligible), nn) else xa_air_opt_lca_to_set(eligible, {}))
     inames = xa_gtyp_topo_loop(names, None, deps, {}, active, None)
     r1 = xa_gtyp_infer_round(inames, funs, ft2, st0, has_gen, msets, selfs, head(f1), wlim, tail(f1), None, True, deps, 0, {}, {})
     gr1 = nth(0, r1)
@@ -2367,27 +2359,18 @@ def xa_strict_check_raw_type_loop(stk, st0, ctx, what):
                 args = tail(t0)
                 fps = (head(args) if pairp(args) else None)
                 fret = (nth(1, args) if (pairp(args) and pairp(tail(args))) else None)
-                s1 = (xa_rev_prepend(fps, rem) if al_truthy(xa_proper_list_p(fps)) else rem)
+                s1 = (xa_rev_prepend(fps, rem) if al_truthy(xa_asm_proper_list_p(fps)) else rem)
                 return xa_strict_check_raw_type_loop(cons(fret, s1), st0, ctx, what)
             else:
                 return xa_strict_check_raw_type_loop((
                     xa_rev_prepend(tail(t0), rem)
-                    if al_truthy(xa_proper_list_p(tail(t0)))
+                    if al_truthy(xa_asm_proper_list_p(tail(t0)))
                     else cons(tail(t0), rem)
                 ), st0, ctx, what)
         elif pairp(t0):
             return xa_strict_check_raw_type_loop(cons(head(t0), cons(tail(t0), rem)), st0, ctx, what)
         else:
             return xa_strict_check_raw_type_loop(rem, st0, ctx, what)
-
-# Pushes post-expansion `let`/`let*` initializer expressions onto the `--strict-types` body walk stack without
-# rejecting compiler-synthesized `__xa_*` bindings.
-def xa_strict_push_let_bnds(bnds, rem):
-    if (pairp(bnds) is None):
-        return rem
-    else:
-        b = head(bnds)
-        return xa_strict_push_let_bnds(tail(bnds), (cons(nth(1, b), rem) if (pairp(b) and pairp(tail(b))) else rem))
 
 # Pushes `case` clause bodies (skipping key datums like `quote`) onto the `--strict-types` body walk stack.
 def xa_strict_push_case_cls(cls, rem):
@@ -2444,7 +2427,7 @@ def xa_strict_check_body_loop(stk, st0, fn):
                     _bk = xa_strict_check_typed_binders(head(args), st0, fn, "bind variable")
                     return xa_strict_check_body_loop(cons(nth(1, args), xa_rev_prepend(tail(tail(args)), rem)), st0, fn)
                 elif ((al_equal(hn, "let") or al_equal(hn, "let*")) and pairp(args)):
-                    return xa_strict_check_body_loop(xa_rev_prepend(tail(args), xa_strict_push_let_bnds(head(args), rem)), st0, fn)
+                    return xa_strict_check_body_loop(xa_rev_prepend(tail(args), xa_mod_push_param_types(head(args), rem)), st0, fn)
                 elif (al_equal(hn, "case") and pairp(args)):
                     return xa_strict_check_body_loop(cons(head(args), xa_strict_push_case_cls(tail(args), rem)), st0, fn)
                 elif al_equal(hn, "cond"):
@@ -2847,7 +2830,7 @@ def xa_infer_types_mod_core(mod, do_chk, do_f64abi, defer):
                             if (tops is None)
                             else (
                                 lambda tmset:
-                                    xa_typ_chk_loop(xa_typ_chk_push_all0(tops, None, None), ["<top>", ftc, st0, tmset, None, funs])
+                                    xa_typ_chk_loop(xa_air_rt_s_src_edges(tops, None, None), ["<top>", ftc, st0, tmset, None, funs])
                             )(xa_typ_scan_mset_loop(tops, None))
                         ))
             )(xa_cmod_xcmtops(mod))

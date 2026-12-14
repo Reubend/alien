@@ -1607,7 +1607,7 @@ def xa_be_x64_wide_inst_bad_p(ins, valtbl, vmap, loc_map):
     opstr = str(xa_air_inst_op(ins))
     args = xa_air_inst_args(ins)
     ds = xa_air_inst_dsts(ins)
-    d0_ty = (xa_air_v_dst_type(head(ds)) if pairp(ds) else None)
+    d0_ty = (xa_air_v_param_type(head(ds)) if pairp(ds) else None)
     has_ty = (pairp(args) and al_eq(xa_air_v_op_tag(head(args)), sym("imm-type")))
     rem = (tail(args) if al_truthy(has_ty) else args)
     if (not ((al_len(opstr) > 2) and al_num_eq(al_at(opstr, 0), 118) and al_num_eq(al_at(opstr, 1), 46))):
@@ -2088,7 +2088,7 @@ def xa_be_x64_vsf_cand(ins, valtbl):
     if (not ((al_equal(op, "l.add") or al_equal(op, "l.sub")) and
         pairp(dsts) and
         (tail(dsts) is None) and
-        al_equal(str(xa_air_v_dst_type(head(dsts))), "i64") and
+        al_equal(str(xa_air_v_param_type(head(dsts))), "i64") and
         pairp(a) and
         pairp(tail(a)) and
         (tail(tail(a)) is None))):
@@ -2825,7 +2825,6 @@ def xa_be_x64_lower_isa(ins, dsts, args, loc_map, vmap, fr, data_map, st):
         raise RuntimeError(("xa_be_x64: unsupported or wrong-arch l.isa kind: " + kind))
 
 # Concatenate a list of raw byte integers into a binary string for `(ascii ...)`.
-# local
 def xa_md_bytes_loop(bs, acc):
     if (bs is None):
         return bytes_concat(reverse(acc))
@@ -2856,7 +2855,6 @@ def xa_md_load_ymm256(acc, ymm, tmp, off, ws):
     return xa_asm(xa_md_store_u32s(acc, tmp, off, ws), vmovdqu_ym(ymm, 4, off))
 
 # Compute optional REX prefix (0 when unnecessary) for two register indices (reg, rm).
-# local
 def xa_md_rex(reg, rm):
     r = (4 if (reg >= 8) else 0)
     b = (1 if (rm >= 8) else 0)
@@ -2866,7 +2864,6 @@ def xa_md_rex(reg, rm):
         return (64 + r + b)
 
 # Compute register-to-register ModRM byte (`11 reg[2:0] rm[2:0]`).
-# local
 def xa_md_modrm(reg, rm):
     return (192 + ((reg % 8) * 8) + (rm % 8))
 
@@ -3269,7 +3266,7 @@ def xa_be_x64_sha1_hw_ir(lbl, l_lp, l_ret):
 # local
 def xa_be_x64_fpx_cold(ins, ds, ptr, raw, ret):
     op = xa_air_inst_op(ins)
-    ty = xa_air_v_dst_type(head(ds))
+    ty = xa_air_v_param_type(head(ds))
     packed = xa_air_v_vec_type_p(ty)
     nm = xa_air_fpx_soft_helper(
         op,
@@ -3313,7 +3310,7 @@ def xa_be_x64_fpx_split(ins, marker, fn, n, blk, rev, out, feature):
     qp = xa_be_x64_fpx_fresh("w13qp_", tail(q), fn)
     n1 = tail(qp)
     ds = xa_air_inst_dsts(ins)
-    ty = xa_air_v_dst_type(head(ds))
+    ty = xa_air_v_param_type(head(ds))
     ha = [[head(hv), ty]]
     ca = [[head(cv), ty]]
     src = xa_air_inst_src(ins)
@@ -3399,7 +3396,7 @@ def xa_be_x64_fpx_lanes(ins, fn, lane, ety, nb, p, n, rev, stores):
 # local
 def xa_be_x64_fpx_scalarize(ins, fn, n):
     ds = xa_air_inst_dsts(ins)
-    ty = xa_air_v_dst_type(head(ds))
+    ty = xa_air_v_param_type(head(ds))
     ety = str(nth(1, ty))
     p = xa_be_x64_fpx_fresh("w13p_", n, fn)
     v = [sym("var"), head(p)]
@@ -3470,7 +3467,7 @@ def xa_be_x64_fpx_defs(bs, b, i, defs, mask):
 # Is this SSA operand the result of the canonical AVX2/FMA flag read?
 # local
 def xa_be_x64_fpx_avx_read_p(a, defs):
-    v = xa_be_x64_fpx_var(a)
+    v = xa_air_pwf_var(a)
     if (v is None):
         return None
     else:
@@ -3492,7 +3489,7 @@ def xa_be_x64_fpx_avx_read_p(a, defs):
 # local
 def xa_be_x64_fpx_guard_edge(tm, defs):
     a = xa_air_term_args(tm)
-    v = xa_be_x64_fpx_var(head(a))
+    v = xa_air_pwf_var(head(a))
     if ((v is None) or (not al_equal(xa_air_term_op(tm), "br"))):
         return None
     else:
@@ -3603,7 +3600,7 @@ def xa_be_x64_fpx_avx2_seed_p(ins):
                     (
                         lambda ds, as_:
                             (
-                                (pairp(ds) and al_bool(al_num_eq(xa_be_x64_fpx_vec_bytes(xa_air_v_dst_type(head(ds))), 32))) or
+                                (pairp(ds) and al_bool(al_num_eq(xa_be_x64_fpx_vec_bytes(xa_air_v_param_type(head(ds))), 32))) or
                                 (
                                     pairp(as_) and
                                     (
@@ -4015,7 +4012,7 @@ def xa_be_x64_lower_fma_op(ins, opstr, ctx, st):
     return xa_be_x64_emit_hw_fma_ex(
         None,
         al_equal(opstr, "l.fmsub"),
-        str(xa_air_v_dst_type(d0)),
+        str(xa_air_v_param_type(d0)),
         d0_xloc,
         head(args),
         nth(1, args),

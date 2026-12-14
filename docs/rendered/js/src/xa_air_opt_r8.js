@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 26 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 25 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -41,19 +41,6 @@ function al_vec_ref(v, i) { // negative i counts from the end; out of range is a
 }
 const al_wrap = (x) => BigInt.asIntN(61, x); // fixnum ops wrap at 61 bits (BigInt operand required)
 
-/** True when `k` is in integer list `ks`. */
-// local
-/** @param {bigint} k @returns {boolean} */
-function xaAirR22MemI(ks, k) {
-  if ((ks === null)) {
-    return null;
-  } else if ((head(ks) === k)) {
-    return true;
-  } else {
-    return xaAirR22MemI(tail(ks), k);
-  }
-}
-
 /** Seed `s61-m` with every `i64` param whose `(range lo hi)` fact lies inside signed 61-bit `[-2^60, 2^60-1]`. */
 // local
 function xaAirR22SeedS61Ps(ps, m) {
@@ -91,7 +78,7 @@ function xaAirR22S61Iv(iv, i, n, vt, m) {
         ? (
           (tail(ds) === null)
             ? (
-              al_equal(al_str(xaAirVDstType(head(ds))), "i64")
+              al_equal(al_str(xaAirVParamType(head(ds))), "i64")
                 ? (
                   (xaListLen(as) === 2n)
                     ? al_or(
@@ -363,7 +350,7 @@ function xaAirR22EdgeSt(b, blks, bi, predsM, defM, vt, irefM, outM, idom) {
           const neOld = (ne0.get(x) ?? null);
           const ne1 = (
             (((al_equal(cop, "l.eq") && (!al_truthy(isT))) || (al_equal(cop, "l.ne") && al_truthy(isT))) &&
-              (!(al_truthy(xaAirR22MemI(neOld, k)))) &&
+              (!(al_truthy(xaAirR17spMemI(neOld, k)))) &&
               (xaListLen(neOld) < 8n))
               ? mapPut(ne0, x, cons(k, neOld))
               : ne0
@@ -399,7 +386,7 @@ function xaAirR22FoldIv(iv, i, n, vt, defM, hrefM, s61M, eqM, neM, nnM, ldM, stM
     const plain = (al_bool((xaAirInstAttrs(ins) === null)) && al_bool((xaAirInstFacts(ins) === null)));
     const oneD = (al_truthy(plain) ? (pairp(ds) && al_bool((tail(ds) === null))) : null);
     const dnm = (al_truthy(oneD) ? xaAirVDstName(head(ds)) : "");
-    const dty = (al_truthy(oneD) ? al_str(xaAirVDstType(head(ds))) : "");
+    const dty = (al_truthy(oneD) ? al_str(xaAirVParamType(head(ds))) : "");
     if ((al_truthy(plain) &&
       al_equal(op, "l.store") &&
       (xaListLen(as) === 4n) &&
@@ -486,8 +473,8 @@ function xaAirR22FoldIv(iv, i, n, vt, defM, hrefM, s61M, eqM, neM, nnM, ldM, stM
       const isEq = al_equal(op, "l.eq");
       const foldV = (((eqM.has(x) && ((eqM.get(x) ?? null) === k)) ||
         (al_truthy(subOk) && eqM.has(x0) && ((eqM.get(x0) ?? null) === 0n))) ? (al_truthy(isEq) ? sym("b1-t") : sym("b1-f")) : ((eqM.has(x) ||
-        al_truthy(xaAirR22MemI((neM.get(x) ?? null), k)) ||
-        (al_truthy(subOk) && (eqM.has(x0) || al_truthy(xaAirR22MemI((neM.get(x0) ?? null), 0n))))) ? (al_truthy(isEq) ? sym("b1-f") : sym("b1-t")) : null));
+        al_truthy(xaAirR17spMemI((neM.get(x) ?? null), k)) ||
+        (al_truthy(subOk) && (eqM.has(x0) || al_truthy(xaAirR17spMemI((neM.get(x0) ?? null), 0n))))) ? (al_truthy(isEq) ? sym("b1-f") : sym("b1-t")) : null));
       if ((!(foldV === null))) {
         const ni = xaAirMkInst(
           ds,
@@ -769,7 +756,7 @@ function xaAirR22ZaEq0Var(ins, cnm, vt) {
     pairp(ds) &&
     (tail(ds) === null) &&
     al_equal(xaAirVDstName(head(ds)), cnm) &&
-    al_equal(al_str(xaAirVDstType(head(ds))), "b1") &&
+    al_equal(al_str(xaAirVParamType(head(ds))), "b1") &&
     (xaListLen(as) === 2n) &&
     al_eq(xaAirVOpTag(nth(0n, as)), sym("var")) &&
     al_equal(al_str(xaAirVOpType(nth(0n, as), vt)), "i64") &&
@@ -1049,13 +1036,14 @@ function xaAirOptR22Fn(fn) {
           if ((!(al_truthy(nth(2n, r))))) {
             return fn;
           } else {
-            const b1 = (
+            const __th_1 = (
               (al_len(nth(1n, r)) === 0n)
                 ? nth(0n, r)
                 : xaAirOptApplySubstBlks(nth(0n, r), 0n, nb, nth(1n, r), null)
             );
-            const nf = xaAirOptRebuildFn(fn, b1);
-            return xaAirOptLCfgDce(xaAirOptLFnCore(nf));
+            const __th_2 = xaAirOptRebuildFn(fn, __th_1);
+            const __th_3 = xaAirOptLFnCore(__th_2);
+            return xaAirOptLCfgDce(__th_3);
           }
         }
       })()

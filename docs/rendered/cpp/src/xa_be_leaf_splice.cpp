@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 70 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 68 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -437,7 +437,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xa_be_leaf_sp_has_calls_blks(auto blks, auto b, auto nb);
 [[nodiscard]] AlVal xa_be_leaf_sp_has_calls_is(auto is, auto i, auto n);
 [[nodiscard]] AlVal xa_be_leaf_sp_has_ret_blks(auto blks, auto b, auto nb);
-[[nodiscard]] AlVal xa_be_leaf_sp_param_tys(auto ps, auto m);
 [[nodiscard]] AlVal xa_be_leaf_sp_blk_tys(auto blks, auto b, auto nb, auto m);
 [[nodiscard]] AlVal xa_be_leaf_sp_inst_tys(auto is, auto i, auto n, auto m);
 [[nodiscard]] AlVal xa_be_leaf_sp_dst_tys(auto ds, auto m);
@@ -574,20 +573,9 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 
 /// Build `ssa-name -> air-type-string` map for AIR function fn (params, block params, and instruction dsts).
 [[nodiscard]] AlVal xa_be_leaf_sp_val_tys(auto fn) {
-  const auto m0 = xa_be_leaf_sp_param_tys(xa_air_fn_params(fn), AlMap{});
+  const auto m0 = xa_be_leaf_iv_cfg_ptys(xa_air_fn_params(fn), AlMap{});
   const auto blks = xa_air_fn_blocks(fn);
   return xa_be_leaf_sp_blk_tys(blks, int64_t{0}, xa_air_v_nblks(blks), m0);
-}
-
-[[nodiscard]] AlVal xa_be_leaf_sp_param_tys(auto ps, auto m) {
-  if (al_is_null(ps)) {
-    return m;
-  } else {
-    return xa_be_leaf_sp_param_tys(
-      al_tail(ps),
-      al_put(m, xa_air_v_param_name(al_head(ps)), al_str(xa_air_v_param_type(al_head(ps))))
-    );
-  }
 }
 
 [[nodiscard]] AlVal xa_be_leaf_sp_blk_tys(auto blks, auto b, auto nb, auto m) {
@@ -595,7 +583,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     return m;
   } else {
     const auto blk = xa_air_v_blk_at(blks, b);
-    const auto m1 = xa_be_leaf_sp_param_tys(xa_air_blk_params(blk), m);
+    const auto m1 = xa_be_leaf_iv_cfg_ptys(xa_air_blk_params(blk), m);
     const auto is = xa_air_blk_insts(blk);
     return xa_be_leaf_sp_blk_tys(
       blks,
@@ -625,7 +613,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   } else {
     return xa_be_leaf_sp_dst_tys(
       al_tail(ds),
-      al_put(m, xa_air_v_dst_name(al_head(ds)), al_str(xa_air_v_dst_type(al_head(ds))))
+      al_put(m, xa_air_v_dst_name(al_head(ds)), al_str(xa_air_v_param_type(al_head(ds))))
     );
   }
 }
@@ -674,25 +662,13 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-[[nodiscard]] AlVal xa_be_leaf_sp_dsts_match_rets_p(auto ds, auto rs) {
-  if (al_is_null(ds) && al_is_null(rs)) {
-    return true;
-  } else if (al_is_null(ds) || al_is_null(rs)) {
-    return nullptr;
-  } else if (al_equal(al_str(xa_air_v_dst_type(al_head(ds))), al_str(al_head(rs)))) {
-    return xa_be_leaf_sp_dsts_match_rets_p(al_tail(ds), al_tail(rs));
-  } else {
-    return nullptr;
-  }
-}
-
 [[nodiscard]] AlVal xa_be_leaf_sp_dsts_params(auto ds, auto acc) {
   if (al_is_null(ds)) {
     return al_reverse(acc);
   } else {
     return xa_be_leaf_sp_dsts_params(
       al_tail(ds),
-      al_cons(al_list(xa_air_v_dst_name(al_head(ds)), xa_air_v_dst_type(al_head(ds)), nullptr), acc)
+      al_cons(al_list(xa_air_v_dst_name(al_head(ds)), xa_air_v_param_type(al_head(ds)), nullptr), acc)
     );
   }
 }
@@ -724,7 +700,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   if (al_truthy(cfn) &&
     al_is_pair(ds) &&
     al_truthy(xa_be_leaf_sp_callee_ok_p(cfn, rc, re)) &&
-    al_truthy(xa_be_leaf_sp_dsts_match_rets_p(ds, xa_air_fn_rets(cfn))) &&
+    al_truthy(xa_air_w13b_dsts_match_p(ds, xa_air_fn_rets(cfn))) &&
     al_truthy(xa_be_leaf_sp_args_match_p(al_tail(as), xa_air_fn_params(cfn), vt))) {
     return cn;
   } else {
@@ -1378,7 +1354,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     return xa_be_leaf_sp_ren_dsts(
       al_tail(ds),
       pfx,
-      al_cons(al_list(al_cat(pfx, xa_air_v_dst_name(al_head(ds))), xa_air_v_dst_type(al_head(ds))), acc)
+      al_cons(al_list(al_cat(pfx, xa_air_v_dst_name(al_head(ds))), xa_air_v_param_type(al_head(ds))), acc)
     );
   }
 }
@@ -1974,7 +1950,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     if (al_is_null(rec) ||
       (!(al_truthy(xa_be_leaf_sp_insts_eq_p(xa_air_blk_insts(cb), pre)))) ||
       (!al_is_pair(ds)) ||
-      (!(al_truthy(xa_be_leaf_sp_dsts_match_rets_p(ds, xa_air_fn_rets(al_nth(int64_t{1}, rec)))))) ||
+      (!(al_truthy(xa_air_w13b_dsts_match_p(ds, xa_air_fn_rets(al_nth(int64_t{1}, rec)))))) ||
       (!(al_equal(xa_be_leaf_sp_callee_name(as), al_str(xa_air_fn_name(al_nth(int64_t{1}, rec)))))) ||
       (!(al_equal(al_tail(as), al_nth(int64_t{3}, rec)))) ||
       al_is_null(al_nth(int64_t{4}, rec))) {

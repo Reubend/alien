@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 129 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 128 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1075,7 +1075,7 @@ function xaBeX64SwitchMaskedLoop(insts, i, nm, span) {
       const args = xaAirInstArgs(ins);
       const a1 = ((pairp(args) && pairp(tail(args))) ? nth(1n, args) : null);
       const m = ((pairp(a1) && al_eq(xaAirVOpTag(a1), sym("imm-i"))) ? xaAirVOpArg1(a1) : null);
-      const dty = al_str(xaAirVDstType(head(dsts)));
+      const dty = al_str(xaAirVParamType(head(dsts)));
       const lim = ((al_equal(dty, "i64") || al_equal(dty, "i32") || al_equal(dty, "i16")) ? span : (al_equal(dty, "i8") ? ((span < 128n) ? span : 128n) : 0n));
       return (
         al_equal(al_str(xaAirInstOp(ins)), "l.and") &&
@@ -1654,7 +1654,7 @@ function xaBeX64AndTagInfo(prevIns, lastIns, useCntM) {
     (!(pairp(pdsts) &&
       (tail(pdsts) === null) &&
       al_equal(xaAirVDstName(head(pdsts)), head(tk)) &&
-      al_truthy(xaBeX64W64P(al_str(xaAirVDstType(head(pdsts))))))))) {
+      al_truthy(xaBeX64W64P(al_str(xaAirVParamType(head(pdsts))))))))) {
     return null;
   } else {
     const k = tail(tk);
@@ -1714,7 +1714,7 @@ function xaBeX64AndTestInfo(prevIns, lastIns, useCntM, locMap, vmap, fr) {
       if ((!(pairp(pdsts) &&
         (tail(pdsts) === null) &&
         al_equal(xaAirVDstName(head(pdsts)), tname) &&
-        al_truthy(xaBeX64W64P(al_str(xaAirVDstType(head(pdsts)))))))) {
+        al_truthy(xaBeX64W64P(al_str(xaAirVParamType(head(pdsts)))))))) {
         return null;
       } else {
         const pargs = xaAirInstArgs(prevIns);
@@ -2079,17 +2079,6 @@ function xaBeX64LowerFusedBr(bid, lastIns, term, nextBid, airFn, ctx, st) {
   }
 }
 
-/** Return true if any block in `blks` carries the `"handler"` attribute (local `xa-try` catch landing pad). */
-function xaBeX64FnHasHandlerP(blks, i, n) {
-  if ((i >= n)) {
-    return null;
-  } else if (al_truthy(xaAirVHasAttrP(xaAirBlkAttrs(xaAirVBlkAt(blks, i)), "handler"))) {
-    return true;
-  } else {
-    return xaBeX64FnHasHandlerP(blks, al_wrap((i + 1n)), n);
-  }
-}
-
 /**
  * Nil-fill counted GC spill slots `s .. lim - 1` inside a cold noreturn `(trap user ...)` block after staging
  * its `argv` so `xa-gcd-run` kills those slots locally instead of nil-filling them in the hot function prologue.
@@ -2405,7 +2394,7 @@ function xaBeX64LowerTermTrap(args, airFn, locMap, vmap, fr, dataMap, st) {
         (xaBeX64FrNTot(fr) <= 50n) &&
         al_truthy((() => {
           const fblks = xaAirFnBlocks(airFn);
-          return al_bool((!(al_truthy(xaBeX64FnHasHandlerP(fblks, 0n, xaAirVNblks(fblks))))));
+          return al_bool((!(al_truthy(xaAirRaBlocksHaveHandlerP(fblks, 0n, xaAirVNblks(fblks))))));
         })()))
         ? xaBeX64EmitNilGcRange(xaListLen(xaBeX64FrSavedRoots(fr)), xaBeX64FrStageStart(fr), st1)
         : st1
@@ -2494,14 +2483,14 @@ function xaBeX64FusibleLoadExtKind(ins0, ins1, useCntM) {
       } else {
         const ld0 = head(d0s);
         const vname = xaAirVDstName(ld0);
-        const dty0 = al_str(xaAirVDstType(ld0));
+        const dty0 = al_str(xaAirVParamType(ld0));
         const args0 = xaAirInstArgs(ins0);
         const hasTy0 = (pairp(args0) && al_eq(xaAirVOpTag(head(args0)), sym("imm-type")));
         const mty0 = (al_truthy(hasTy0) ? al_str(xaAirVOpArg1(head(args0))) : dty0);
         const args1 = xaAirInstArgs(ins1);
         const hasTy1 = (pairp(args1) && al_eq(xaAirVOpTag(head(args1)), sym("imm-type")));
         const src1 = (al_truthy(hasTy1) ? nth(1n, args1) : head(args1));
-        const dty1 = al_str(xaAirVDstType(head(d1s)));
+        const dty1 = al_str(xaAirVParamType(head(d1s)));
         if ((al_equal(xaBeX64UseCnt(useCntM, vname), 1n) &&
           al_eq(xaAirVOpTag(src1), sym("var")) &&
           al_equal(xaAirVOpArg1(src1), vname) &&
@@ -2649,7 +2638,7 @@ function xaBeX64TryShlAddMem(insts, i, n, airFn, ctx, st, ins0, shlP) {
   if ((al_truthy(shlP) &&
     pairp(d0s) &&
     (tail(d0s) === null) &&
-    al_truthy(xaBeX64W64P(al_str(xaAirVDstType(head(d0s))))))) {
+    al_truthy(xaBeX64W64P(al_str(xaAirVParamType(head(d0s))))))) {
     const sname = xaAirVDstName(head(d0s));
     const a0s = xaAirInstArgs(ins0);
     const opIdx = nth(0n, a0s);
@@ -2671,7 +2660,7 @@ function xaBeX64TryShlAddMem(insts, i, n, airFn, ctx, st, ins0, shlP) {
       if ((!((al_equal(op1, "l.add") || al_equal(op1, "l.ptr.add")) &&
         pairp(d1s) &&
         (tail(d1s) === null) &&
-        al_truthy(xaBeX64W64P(al_str(xaAirVDstType(head(d1s)))))))) {
+        al_truthy(xaBeX64W64P(al_str(xaAirVParamType(head(d1s)))))))) {
         return null;
       } else {
         const a1s = xaAirInstArgs(ins1);
@@ -2712,7 +2701,7 @@ function xaBeX64TryShlAddMem(insts, i, n, airFn, ctx, st, ins0, shlP) {
   } else if (((!al_truthy(shlP)) &&
     pairp(d0s) &&
     (tail(d0s) === null) &&
-    al_truthy(xaBeX64W64P(al_str(xaAirVDstType(head(d0s))))))) {
+    al_truthy(xaBeX64W64P(al_str(xaAirVParamType(head(d0s))))))) {
     const pname = xaAirVDstName(head(d0s));
     const a0s = xaAirInstArgs(ins0);
     const g0 = xaBeX64SelOpGpr(nth(0n, a0s), locMap, vmap, fr);
@@ -2769,7 +2758,7 @@ function xaBeX64TrySibMemTail(insts, mIdx, n, pname, bg, ig, k, airFn, ctx, st) 
   } else if ((al_equal(op, "l.load") || al_equal(op, "l.load.imm"))) {
     const dsts = xaAirInstDsts(ins);
     const d0 = head(dsts);
-    const dty = al_str(xaAirVDstType(d0));
+    const dty = al_str(xaAirVParamType(d0));
     const mty = (al_truthy(hasTy) ? al_str(xaAirVOpArg1(head(args))) : dty);
     if ((((k === 3n) || (k === 0n)) && al_truthy(xaBeX64W64P(mty)) && al_truthy(xaBeX64W64P(dty)))) {
       const dx = xaBeX64VregLoc(xaAirVDstName(d0), locMap, vmap, fr);
@@ -2931,8 +2920,8 @@ function xaBeX64TryMulMulh(ins0, ins1, ctx, st) {
       (tail(d0s) === null) &&
       pairp(d1s) &&
       (tail(d1s) === null) &&
-      al_truthy(xaBeX64W64P(al_str(xaAirVDstType(head(d0s))))) &&
-      al_truthy(xaBeX64W64P(al_str(xaAirVDstType(head(d1s)))))))) {
+      al_truthy(xaBeX64W64P(al_str(xaAirVParamType(head(d0s))))) &&
+      al_truthy(xaBeX64W64P(al_str(xaAirVParamType(head(d1s)))))))) {
       return null;
     } else {
       const a0s = xaAirInstArgs(ins0);
@@ -3086,7 +3075,7 @@ function xaBeX64LowerBlkInsts(insts, i, n, bstart, airFn, ctx, st0) {
       const zd0 = head(xaAirInstDsts(ins1));
       const zextP = al_eq(lek, sym("zext"));
       const zd0Xloc = xaBeX64VregLoc(xaAirVDstName(zd0), al_at(ctx, 2n), al_at(ctx, 3n), al_at(ctx, 4n));
-      const dty0 = xaAirVDstType(head(xaAirInstDsts(ins)));
+      const dty0 = xaAirVParamType(head(xaAirInstDsts(ins)));
       const st1 = (
         al_equal(opstr, "l.loadx")
           ? xaBeX64EmitLoadxEx(
@@ -3211,14 +3200,14 @@ function xaBeX64TryVloadWiden(ins0, ins1, ctx, st) {
       al_eq(xaAirVOpTag(src1), sym("var")) &&
       al_equal(xaAirVOpArg1(src1), xaAirVDstName(head(d0s))) &&
       al_equal(xaBeX64UseCnt(al_at(ctx, 8n), xaAirVDstName(head(d0s))), 1n) &&
-      (xaBeX64VBytes(xaAirVDstType(head(d0s))) === 16n) &&
-      (xaBeX64VBytes(xaAirVDstType(head(d1s))) === 32n)))) {
+      (xaBeX64VBytes(xaAirVParamType(head(d0s))) === 16n) &&
+      (xaBeX64VBytes(xaAirVParamType(head(d1s))) === 32n)))) {
       return null;
     } else {
       const locMap = al_at(ctx, 2n);
       const vmap = al_at(ctx, 3n);
       const fr = al_at(ctx, 4n);
-      const opc = (al_equal(nth(0n, xaBeX64VecInfo(xaAirVDstType(head(d1s)))), "f64") ? 134n : 171n);
+      const opc = (al_equal(nth(0n, xaBeX64VecInfo(xaAirVParamType(head(d1s)))), "f64") ? 134n : 171n);
       const dx = xaBeX64OpXmmId(xaBeX64VregLoc(xaAirVDstName(head(d1s)), locMap, vmap, fr));
       const ad = (
         (dx < 0n)
@@ -3997,7 +3986,7 @@ function xaBeX64ChkOneInstExt(ins, op, idx, errs) {
     case 235n:
     case 236n:
     {
-      if ((al_truthy(xaProperListP(ins)) &&
+      if ((al_truthy(xaAsmProperListP(ins)) &&
         (xaListLen(ins) === 2n) &&
         al_truthy(xaBeX64ChkRegP(nth(1n, ins))))) {
         return errs;
@@ -4017,7 +4006,7 @@ function xaBeX64ChkOneInstExt(ins, op, idx, errs) {
     case 243n:
     case 244n:
     {
-      if ((al_truthy(xaProperListP(ins)) && (xaListLen(ins) === 1n))) {
+      if ((al_truthy(xaAsmProperListP(ins)) && (xaListLen(ins) === 1n))) {
         return errs;
       } else {
         return cons(("unexpected operand on 0-arg ISA op at #" + al_str(idx)), errs);
@@ -4036,7 +4025,7 @@ function xaBeX64ChkOneInstExt(ins, op, idx, errs) {
     case 225n:
     case 226n:
     {
-      if ((al_truthy(xaProperListP(ins)) &&
+      if ((al_truthy(xaAsmProperListP(ins)) &&
         (xaListLen(ins) === (() => {
           switch (op) {
             case 215n:
@@ -4103,7 +4092,7 @@ function xaBeX64ChkOneInstExt(ins, op, idx, errs) {
     }
     case 261n:
     {
-      if ((al_truthy(xaProperListP(ins)) &&
+      if ((al_truthy(xaAsmProperListP(ins)) &&
         (xaListLen(ins) === 4n) &&
         (!(f64p(nth(1n, ins)))) &&
         al_truthy(xaBeX64ChkRegP(nth(1n, ins))) &&
@@ -5116,7 +5105,7 @@ function xaBeX64UpWalk(xs, smin, ks, sm, acc) {
         const off = nth(2n, ins);
         return (
           (al_bool((off === -8n)) || (al_bool((off < -8n)) && al_bool((off >= smin)))) &&
-          al_equal(xaBeX64PeepAlGet(off, ks), nth(3n, ins))
+          al_equal(xaAirRaAlistGetInt(off, ks), nth(3n, ins))
         );
       })()))) {
       return xaBeX64UpWalk(r1, smin, ks, sm, acc);
@@ -5127,12 +5116,12 @@ function xaBeX64UpWalk(xs, smin, ks, sm, acc) {
       (nth(3n, ins) >= smin) &&
       (!(nth(1n, ins) === 4n)) &&
       (!(nth(1n, ins) === 5n)) &&
-      (((!(ks === null)) && numberp(xaBeX64PeepAlGet(nth(3n, ins), ks))) ||
-        ((!(sm === null)) && (!(xaBeX64PeepAlGet(nth(3n, ins), sm) === null)))))) {
+      (((!(ks === null)) && numberp(xaAirRaAlistGetInt(nth(3n, ins), ks))) ||
+        ((!(sm === null)) && (!(xaAirRaAlistGetInt(nth(3n, ins), sm) === null)))))) {
       const d = nth(1n, ins);
       const off = nth(3n, ins);
-      const kv = ((ks === null) ? null : xaBeX64PeepAlGet(off, ks));
-      const sr = (numberp(kv) ? null : xaBeX64PeepAlGet(off, sm));
+      const kv = ((ks === null) ? null : xaAirRaAlistGetInt(off, ks));
+      const sr = (numberp(kv) ? null : xaAirRaAlistGetInt(off, sm));
       if (numberp(kv)) {
         return xaBeX64UpWalk(r1, smin, ks, ((sm === null) ? null : xaBeX64PeepAlDelSlotReg(d, sm, null)), cons([4n, d, kv], acc));
       } else if ((sr === d)) {

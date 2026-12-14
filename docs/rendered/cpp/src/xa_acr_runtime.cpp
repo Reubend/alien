@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 54 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 52 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -315,30 +315,10 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<char>(b & 255)); }
 inline std::string al_bytes_u32(int64_t) { return std::string(4, '\0'); }
 
-/// Tail-recursively reverse-prepend elements of rxs onto acc.
-// local
-[[nodiscard]] AlVal xa_acr_rt_rev_prepend(auto rxs, auto acc) {
-  if (al_is_null(rxs)) {
-    return acc;
-  } else {
-    return xa_acr_rt_rev_prepend(al_tail(rxs), al_cons(al_head(rxs), acc));
-  }
-}
-
-/// Tail-recursively fold a list of form groups into a single reversed accumulator.
-// local
-[[nodiscard]] AlVal xa_acr_rt_concat_rev(auto groups, auto acc) {
-  if (al_is_null(groups)) {
-    return acc;
-  } else {
-    return xa_acr_rt_concat_rev(al_tail(groups), xa_acr_rt_rev_prepend(al_head(groups), acc));
-  }
-}
-
 /// Flatten a list of Alien-S v2 form groups preserving declaration order.
 // local
 [[nodiscard]] AlVal xa_acr_rt_concat(auto groups) {
-  return al_reverse(xa_acr_rt_concat_rev(groups, nullptr));
+  return al_reverse(xa_air_rt_w2p_concat_rev(groups, nullptr));
 }
 
 /// Emit scheduler configuration, allocator state, and the pooled TC globals.

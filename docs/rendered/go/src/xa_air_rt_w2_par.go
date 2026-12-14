@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 48 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 47 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -60,18 +60,9 @@ func alCons(h, t any) AlPair { return AlPair{Head: h, Tail: t} }
 func alHead(x any) any { return x.(AlPair).Head }
 func alTail(x any) any { return x.(AlPair).Tail }
 
-// Stage-0 tail-recursive reverse-prepend helper used to flatten Wave 2 Parallel routine lists.
-func xaAirRtW2pRevPrepend(rxs any, acc any) any {
-	if (rxs == nil) {
-		return acc
-	} else {
-		return xaAirRtW2pRevPrepend(alTail(rxs), alCons(alHead(rxs), acc))
-	}
-}
-
 // Stage-0 tail-recursive list append preserving element order without stack growth.
 func xaAirRtW2pAppend(xs any, ys any) any {
-	return xaAirRtW2pRevPrepend(reverse(xs), ys)
+	return xaObjWasmBs(reverse(xs), ys)
 }
 
 // Tail-recursively folds a list of routine groups into a single reversed accumulator.
@@ -79,7 +70,7 @@ func xaAirRtW2pConcatRev(groups any, acc any) any {
 	if (groups == nil) {
 		return acc
 	} else {
-		return xaAirRtW2pConcatRev(alTail(groups), xaAirRtW2pRevPrepend(alHead(groups), acc))
+		return xaAirRtW2pConcatRev(alTail(groups), xaObjWasmBs(alHead(groups), acc))
 	}
 }
 

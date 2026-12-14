@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 69 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 70 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -182,86 +182,122 @@ def xar_go_emit_mvlet(vars, prod, body, lvl, env, stbl):
         )
         return (env2, (pad + string_join(nms, ", ") + op + rhs + "\n"))
 
+# Tail-recursively render arbitrarily deep nested Go `if`/`cond` statements in O(1) stack and O(N) time.
+# local
+def xar_go_ifcond_loop(work, mode, stbl, multi_ret, acc) -> str:
+    if (work is None):
+        return bytes_concat(reverse(acc))
+    else:
+        fr = head(work)
+        rem = tail(work)
+        tag = al_at(fr, 0)
+        if al_eq(tag, sym("raw")):
+            return xar_go_ifcond_loop(rem, mode, stbl, multi_ret, cons(al_at(fr, 1), acc))
+        elif al_eq(tag, sym("stmts")):
+            return xar_go_ifcond_loop(rem, mode, stbl, multi_ret, cons(
+                xar_go_render_stmts(al_at(fr, 1), mode, al_at(fr, 2), al_at(fr, 3), stbl, multi_ret, None),
+                acc
+            ))
+        elif al_eq(tag, sym("stmt")):
+            e = al_at(fr, 1)
+            lvl = al_at(fr, 2)
+            env = al_at(fr, 3)
+            ip = xar_if_parts(e)
+            if (not (ip is None)):
+                return xar_go_ifcond_loop(cons([sym("if-chain"), al_at(ip, 0), al_at(ip, 1), al_at(ip, 2), lvl, True, env], rem), mode, stbl, multi_ret, acc)
+            elif (pairp(e) and symbolp(head(e)) and al_eq(head(e), sym("cond"))):
+                return xar_go_ifcond_loop(cons([sym("cond-chain"), tail(e), lvl, True, env], rem), mode, stbl, multi_ret, acc)
+            else:
+                return xar_go_ifcond_loop(rem, mode, stbl, multi_ret, cons(xar_go_render_stmts([e], mode, lvl, env, stbl, multi_ret, None), acc))
+        elif al_eq(tag, sym("if-chain")):
+            tst = al_at(fr, 1)
+            thn = al_at(fr, 2)
+            els = al_at(fr, 3)
+            lvl = al_at(fr, 4)
+            is_first = al_at(fr, 5)
+            env = al_at(fr, 6)
+            pad = xar_go_indent(lvl)
+            cstr = xar_indent_cont(xar_go_render_cond(tst, env, stbl), pad)
+            hdr = (pad + ("if " if al_truthy(is_first) else "} else if ") + cstr + " {\n")
+            eip = xar_if_parts(els)
+            after = (cons([sym("if-chain"), al_at(eip, 0), al_at(eip, 1), al_at(eip, 2), lvl, None, env], rem) if (not (eip is None)) else (cons([sym("raw"), (pad + "}\n")], rem) if ((els is None) and al_equal(mode, "void")) else (cons(
+                [
+                    sym("raw"),
+                    (pad + "} else {\n" + xar_go_emit_nil_fallback(mode, al_wrap((lvl + 1)), multi_ret) + pad + "}\n")
+                ],
+                rem
+            ) if ((els is None) and al_equal(mode, "ret-typed")) else cons(
+                [sym("raw"), (pad + "} else {\n")],
+                cons([sym("stmt"), els, al_wrap((lvl + 1)), env], cons([sym("raw"), (pad + "}\n")], rem))
+            ))))
+            return xar_go_ifcond_loop(cons([sym("stmt"), thn, al_wrap((lvl + 1)), env], after), mode, stbl, multi_ret, cons(hdr, acc))
+        else:
+            clauses = al_at(fr, 1)
+            lvl = al_at(fr, 2)
+            is_first = al_at(fr, 3)
+            env = al_at(fr, 4)
+            if (not pairp(clauses)):
+                tail_2 = ((
+                    lambda pad:
+                        (
+                            xar_go_emit_nil_fallback(mode, lvl, multi_ret)
+                            if al_truthy(is_first)
+                            else (pad + "} else {\n" + xar_go_emit_nil_fallback(mode, al_wrap((lvl + 1)), multi_ret) + pad + "}\n")
+                        )
+                )(xar_go_indent(lvl)) if (not al_equal(mode, "void")) else ("" if al_truthy(is_first) else (xar_go_indent(lvl) + "}\n")))
+                return xar_go_ifcond_loop(rem, mode, stbl, multi_ret, (acc if al_num_eq(al_len(tail_2), 0) else cons(tail_2, acc)))
+            else:
+                cl = head(clauses)
+                crem = tail(clauses)
+                if (not pairp(cl)):
+                    return xar_go_ifcond_loop(cons([sym("cond-chain"), crem, lvl, is_first, env], rem), mode, stbl, multi_ret, acc)
+                else:
+                    tst = head(cl)
+                    no_body = al_bool((tail(cl) is None))
+                    body = ([tst] if al_truthy(no_body) else tail(cl))
+                    is_else = (
+                        (al_eq(tst, True) and al_bool((xar_env_rmap(env).get("t") is None))) or
+                        (pairp(tst) and (al_eq(head(tst), sym("quote")) and al_eq(head(tail(tst)), True)))
+                    )
+                    pad = xar_go_indent(lvl)
+                    bfr = (
+                        [
+                            sym("stmt"),
+                            head(body),
+                            (lvl if (al_truthy(is_else) and al_truthy(is_first)) else al_wrap((lvl + 1))),
+                            env
+                        ]
+                        if (pairp(body) and (tail(body) is None))
+                        else [
+                            sym("stmts"),
+                            body,
+                            (lvl if (al_truthy(is_else) and al_truthy(is_first)) else al_wrap((lvl + 1))),
+                            env
+                        ]
+                    )
+                    if al_truthy(is_else):
+                        if al_truthy(is_first):
+                            return xar_go_ifcond_loop(cons(bfr, rem), mode, stbl, multi_ret, acc)
+                        else:
+                            return xar_go_ifcond_loop(cons(bfr, cons([sym("raw"), (pad + "}\n")], rem)), mode, stbl, multi_ret, cons((pad + "} else {\n"), acc))
+                    elif al_truthy(no_body):
+                        cv, env2 = xar_go_env_alloc(sym("__xar_cond"), env)
+                        tstr = xar_indent_cont(xar_go_render_expr(tst, env, stbl), pad)
+                        hdr = (pad + ("if " if al_truthy(is_first) else "} else if ") + cv + " := " + tstr + "; alTruthy(" + cv + ") {\n")
+                        bstr = xar_go_emit_ret_str(cv, mode, al_wrap((lvl + 1)), multi_ret)
+                        return xar_go_ifcond_loop(cons([sym("cond-chain"), crem, lvl, None, env2], rem), mode, stbl, multi_ret, cons(bstr, cons(hdr, acc)))
+                    else:
+                        cstr = xar_indent_cont(xar_go_render_cond(tst, env, stbl), pad)
+                        hdr = (pad + ("if " if al_truthy(is_first) else "} else if ") + cstr + " {\n")
+                        return xar_go_ifcond_loop(cons(bfr, cons([sym("cond-chain"), crem, lvl, None, env], rem)), mode, stbl, multi_ret, cons(hdr, acc))
+
 # Render nested `(if ...)` trees as flat Go `if` / `else if` / `else` chains, omitting empty `else` blocks in void mode.
 def xar_go_render_if_chain(tst, thn, els, mode, lvl, env, stbl, is_first, multi_ret, acc):
-    pad = xar_go_indent(lvl)
-    cstr = xar_indent_cont(xar_go_render_cond(tst, env, stbl), pad)
-    hdr = (pad + ("if " if al_truthy(is_first) else "} else if ") + cstr + " {\n")
-    thn_s = xar_go_render_stmts([thn], mode, al_wrap((lvl + 1)), env, stbl, multi_ret, None)
-    acc1 = cons(thn_s, cons(hdr, acc))
-    if (pairp(els) and
-        symbolp(head(els)) and
-        al_eq(head(els), sym("if")) and
-        (xar_proper_list_len(tail(els)) >= 2)):
-        ea = tail(els)
-        et = head(ea)
-        eth = head(tail(ea))
-        eel = (head(tail(tail(ea))) if pairp(tail(tail(ea))) else None)
-        return xar_go_render_if_chain(et, eth, eel, mode, lvl, env, stbl, None, multi_ret, acc1)
-    elif ((els is None) and al_equal(mode, "void")):
-        return bytes_concat(reverse(cons((pad + "}\n"), acc1)))
-    elif ((els is None) and al_equal(mode, "ret-typed")):
-        ehdr = (pad + "} else {\n")
-        return bytes_concat(
-            reverse(
-                cons(
-                    (pad + "}\n"),
-                    cons(xar_go_emit_nil_fallback(mode, al_wrap((lvl + 1)), multi_ret), cons(ehdr, acc1))
-                )
-            )
-        )
-    else:
-        ehdr = (pad + "} else {\n")
-        els_s = xar_go_render_stmts([els], mode, al_wrap((lvl + 1)), env, stbl, multi_ret, None)
-        return bytes_concat(reverse(cons((pad + "}\n"), cons(els_s, cons(ehdr, acc1)))))
+    return xar_go_ifcond_loop([[sym("if-chain"), tst, thn, els, lvl, is_first, env]], mode, stbl, multi_ret, acc)
 
 # Render `(cond ...)` clauses as Go `if` / `else if` / `else` statements, preserving single-eval test-only clauses.
 def xar_go_render_cond_chain(clauses, mode, lvl, env, stbl, is_first, multi_ret, acc):
-    if (not pairp(clauses)):
-        if (not al_equal(mode, "void")):
-            pad = xar_go_indent(lvl)
-            tail_2 = (
-                xar_go_emit_nil_fallback(mode, lvl, multi_ret)
-                if al_truthy(is_first)
-                else (pad + "} else {\n" + xar_go_emit_nil_fallback(mode, al_wrap((lvl + 1)), multi_ret) + pad + "}\n")
-            )
-            return bytes_concat(reverse(cons(tail_2, acc)))
-        elif al_truthy(is_first):
-            return bytes_concat(reverse(acc))
-        else:
-            return bytes_concat(reverse(cons((xar_go_indent(lvl) + "}\n"), acc)))
-    else:
-        cl = head(clauses)
-        rem = tail(clauses)
-        if (not pairp(cl)):
-            return xar_go_render_cond_chain(rem, mode, lvl, env, stbl, is_first, multi_ret, acc)
-        else:
-            tst = head(cl)
-            no_body = al_bool((tail(cl) is None))
-            body = ([tst] if al_truthy(no_body) else tail(cl))
-            is_else = (
-                (al_eq(tst, True) and al_bool((xar_env_rmap(env).get("t") is None))) or
-                (pairp(tst) and (al_eq(head(tst), sym("quote")) and al_eq(head(tail(tst)), True)))
-            )
-            pad = xar_go_indent(lvl)
-            if al_truthy(is_else):
-                if al_truthy(is_first):
-                    return bytes_concat(reverse(cons(xar_go_render_stmts(body, mode, lvl, env, stbl, multi_ret, None), acc)))
-                else:
-                    hdr = (pad + "} else {\n")
-                    bstr = xar_go_render_stmts(body, mode, al_wrap((lvl + 1)), env, stbl, multi_ret, None)
-                    return bytes_concat(reverse(cons((pad + "}\n"), cons(bstr, cons(hdr, acc)))))
-            elif al_truthy(no_body):
-                cv, env2 = xar_go_env_alloc(sym("__xar_cond"), env)
-                tstr = xar_indent_cont(xar_go_render_expr(tst, env, stbl), pad)
-                hdr = (pad + ("if " if al_truthy(is_first) else "} else if ") + cv + " := " + tstr + "; alTruthy(" + cv + ") {\n")
-                bstr = xar_go_emit_ret_str(cv, mode, al_wrap((lvl + 1)), multi_ret)
-                return xar_go_render_cond_chain(rem, mode, lvl, env2, stbl, None, multi_ret, cons(bstr, cons(hdr, acc)))
-            else:
-                cstr = xar_indent_cont(xar_go_render_cond(tst, env, stbl), pad)
-                hdr = (pad + ("if " if al_truthy(is_first) else "} else if ") + cstr + " {\n")
-                bstr = xar_go_render_stmts(body, mode, al_wrap((lvl + 1)), env, stbl, multi_ret, None)
-                return xar_go_render_cond_chain(rem, mode, lvl, env, stbl, None, multi_ret, cons(bstr, cons(hdr, acc)))
+    return xar_go_ifcond_loop([[sym("cond-chain"), clauses, lvl, is_first, env]], mode, stbl, multi_ret, acc)
 
 # Render a list of `(case ...)` datum keys as comma-separated Go `case` literal expressions.
 def xar_go_switch_keys_list(ks, acc):

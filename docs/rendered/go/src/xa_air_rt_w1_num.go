@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 56 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 54 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -26,32 +26,10 @@ func alEq(a, b any) (eq bool) {
 func alDiv(a, b int64) int64 { q := a / b; if a%b != 0 && (a < 0) != (b < 0) { return q - 1 }; return q } // floored
 func alMod(a, b int64) int64 { m := a % b; if m != 0 && (m < 0) != (b < 0) { return m + b }; return m } // floored
 func alCons(h, t any) AlPair { return AlPair{Head: h, Tail: t} }
-func alHead(x any) any { return x.(AlPair).Head }
-func alTail(x any) any { return x.(AlPair).Tail }
 func alList(xs ...any) []any { return xs }
 func alBigInt(s string) any { panic("Alien integer literal " + s + " exceeds the Go view's 64-bit range") }
 func alQuasiquote(x any) any { return x }
 func alUnquote(x any) any { return x }
-
-// Stage-0 tail-recursive helper extracting fixed-width little-endian bytes from an integer.
-func xaAirRtW1nU64Bytes(v any, k any, acc any) any {
-	if (k <= 0) {
-		return reverse(acc)
-	} else {
-		q := alDiv(v, 256)
-		return xaAirRtW1nU64Bytes(q, (k - 1), alCons((v - (q * 256)), acc))
-	}
-}
-
-// Flattens a list of 64-bit unsigned table entries into contiguous little-endian raw bytes.
-func xaAirRtW1nU64sBytes(xs any, acc any) any {
-	if (xs == nil) {
-		return reverse(acc)
-	} else {
-		bs := xaAirRtW1nU64Bytes(alHead(xs), 8, nil)
-		return xaAirRtW1nU64sBytes(alTail(xs), xaRevPrepend(bs, acc))
-	}
-}
 
 // Returns the Ryu compressed 128-bit positive power-of-5 base table (26 u64 words) for f64 formatting.
 func xaAirRtW1nRyuBspList() any {
@@ -329,42 +307,42 @@ func xaAirRtW1nData() any {
 			alSym("data"),
 			"rt_d_f64_pow10",
 			"raw",
-			xaAirRtW1nU64sBytes(xaAirRtW1nF64Pow10List(), nil),
+			xaAirRtPalU64sBytes(xaAirRtW1nF64Pow10List(), nil),
 		},
 		[]any{
 			alSym("data"),
 			"rt_d_w1n_ryu_hot_pos",
 			"raw",
-			xaAirRtW1nU64sBytes(xaAirRtW1nRyuHot(0, 1, 1, nil, nil), nil),
+			xaAirRtPalU64sBytes(xaAirRtW1nRyuHot(0, 1, 1, nil, nil), nil),
 		},
 		[]any{
 			alSym("data"),
 			"rt_d_w1n_ryu_hot_inv",
 			"raw",
-			xaAirRtW1nU64sBytes(xaAirRtW1nRyuHot(0, 1, 1, true, nil), nil),
+			xaAirRtPalU64sBytes(xaAirRtW1nRyuHot(0, 1, 1, true, nil), nil),
 		},
 		[]any{
 			alSym("data"),
 			"rt_d_ryu_pow10_u64",
 			"raw",
-			xaAirRtW1nU64sBytes(xaAirRtW1nPow10U64List(), nil),
+			xaAirRtPalU64sBytes(xaAirRtW1nPow10U64List(), nil),
 		},
 		[]any{
 			alSym("data"),
 			"rt_d_w1n_p5div",
 			"raw",
-			xaAirRtW1nU64sBytes(xaAirRtW1nP5divList(0, 1, 1, nil), nil),
+			xaAirRtPalU64sBytes(xaAirRtW1nP5divList(0, 1, 1, nil), nil),
 		},
 		[]any{
 			alSym("data"),
 			"rt_d_ryu_p5",
 			"raw",
-			xaAirRtW1nU64sBytes(xaAirRtW1nP5ListLoop(26, 1, nil), nil),
+			xaAirRtPalU64sBytes(xaAirRtW1nP5ListLoop(26, 1, nil), nil),
 		},
-		[]any{alSym("data"), "rt_d_ryu_bsp", "raw", xaAirRtW1nU64sBytes(xaAirRtW1nRyuBspList(), nil)},
-		[]any{alSym("data"), "rt_d_ryu_binv", "raw", xaAirRtW1nU64sBytes(xaAirRtW1nRyuBinvList(), nil)},
-		[]any{alSym("data"), "rt_d_ryu_csp", "raw", xaAirRtW1nU64sBytes(xaAirRtW1nRyuCspList(), nil)},
-		[]any{alSym("data"), "rt_d_ryu_cinv", "raw", xaAirRtW1nU64sBytes(xaAirRtW1nRyuCinvList(), nil)},
+		[]any{alSym("data"), "rt_d_ryu_bsp", "raw", xaAirRtPalU64sBytes(xaAirRtW1nRyuBspList(), nil)},
+		[]any{alSym("data"), "rt_d_ryu_binv", "raw", xaAirRtPalU64sBytes(xaAirRtW1nRyuBinvList(), nil)},
+		[]any{alSym("data"), "rt_d_ryu_csp", "raw", xaAirRtPalU64sBytes(xaAirRtW1nRyuCspList(), nil)},
+		[]any{alSym("data"), "rt_d_ryu_cinv", "raw", xaAirRtPalU64sBytes(xaAirRtW1nRyuCinvList(), nil)},
 	}
 }
 

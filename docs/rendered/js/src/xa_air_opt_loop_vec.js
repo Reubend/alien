@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 189 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 187 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -160,16 +160,6 @@ function xaAirOptLvMemI64P(x, xs) {
   }
 }
 
-/** Replaces element at index `idx` of list `xs` with `val`. */
-/** @param {bigint} idx @param {bigint} k */
-function xaAirOptLvSetNth(xs, idx, val, k, acc) {
-  if ((xs === null)) {
-    return reverse(acc);
-  } else {
-    return xaAirOptLvSetNth(tail(xs), idx, val, al_wrap((k + 1n)), cons(((k === idx) ? val : head(xs)), acc));
-  }
-}
-
 /** True when `op` is a pure integer/unsigned/float comparison producing `b1`. */
 function xaAirOptLvCmpOpP(op) {
   return (
@@ -257,8 +247,8 @@ function xaAirOptLvMkVhdr(lp, iv, fx, limV, extraPs, vbodyName, exitRefFn, taken
   const vn = xaAirOptLoopFreshBlk(al_vec_ref(lp, 5n), "_vec", 0n, al_vec_ref(fx, 1n), taken);
   const r = xaAirOptLoopNameVals(hps, fx, new Map(), mapPut(taken, vn, true));
   const vps = xaAirOptLoopRenParams(hps, head(r), null);
-  const hvars = xaAirOptLoopParamVars(vps, null);
-  const evars = xaAirOptLoopParamVars(extraPs, null);
+  const hvars = xaAirSroaParamVars(vps, null);
+  const evars = xaAirSroaParamVars(extraPs, null);
   const ms0 = xaAirOptLoopMs(tail(r));
   const ivop = nth(al_vec_ref(iv, 0n), hvars);
   const xv = (
@@ -802,7 +792,7 @@ function xaAirOptLvEmitBeq(fn, fx, lp, iv, spec) {
     const vbNm = xaAirOptLoopFreshBlk(al_vec_ref(lp, 5n), "_vb", 0n, al_vec_ref(fx, 1n), al_vec_ref(tail(all), 1n));
     const vh = xaAirOptLvMkVhdr(lp, iv, fx, al_vec_ref(pr, 1n), null, vbNm, null, mapPut(al_vec_ref(tail(all), 1n), vbNm, true));
     const vbody = xaAirOptLvBeqBody(vbNm, nth(1n, vh), nth(2n, vh), nth(4n, vh), head(msrc), head(vt), iv, spec, fx, nth(5n, vh));
-    const dps = xaAirOptLoopParamVars(al_vec_ref(dk, 1n), null);
+    const dps = xaAirSroaParamVars(al_vec_ref(dk, 1n), null);
     const dterm = xaAirMkTerm(
       "br",
       [head(all), [sym("blk-ref"), nth(1n, vh), dps], [sym("blk-ref"), al_vec_ref(lp, 5n), dps]],
@@ -864,8 +854,8 @@ function xaAirOptLvBeqBody(vbNm, vhNm, hvars, xv, msrc, vt, iv, spec, fx, taken)
       : xaAirOptLoopEmit(tail(pc), "lv_as", "i64", "l.add", [av, head(pc)], fx)
   );
   const in_ = xaAirOptLvStepIv(xv, iv, 16n, tail(an), fx);
-  const args1 = xaAirOptLvSetNth(hvars, al_vec_ref(iv, 0n), head(in_), 0n, null);
-  const args2 = xaAirOptLvSetNth(args1, aidx, head(an), 0n, null);
+  const args1 = xaAirOptLFmmPut(hvars, al_vec_ref(iv, 0n), head(in_), 0n, null);
+  const args2 = xaAirOptLFmmPut(args1, aidx, head(an), 0n, null);
   return xaAirMkBlk(
     -1n,
     vbNm,
@@ -1247,7 +1237,7 @@ function xaAirOptLvEmitI64Red(fn, fx, lp, iv, spec) {
     );
     const vh = xaAirOptLvMkVhdr(lp, iv, fx, al_vec_ref(pr, 1n), eps, vbNm, veNm, tk1);
     const vbody = xaAirOptLvI64RedBody(vbNm, nth(1n, vh), nth(2n, vh), nth(3n, vh), nth(4n, vh), head(msrc), head(vb), iv, spec, fx, nth(5n, vh));
-    const dps = xaAirOptLoopParamVars(al_vec_ref(dk, 1n), null);
+    const dps = xaAirSroaParamVars(al_vec_ref(dk, 1n), null);
     const vexit = xaAirOptLvI64RedExit(veNm, lp, nth(2n, vh), nth(3n, vh), dps, iv, spec, fx, tail(vbody));
     const initE = (al_truthy(chk61) ? [head(vid), head(vz)] : [head(vid)]);
     const dterm = xaAirMkTerm(
@@ -1305,7 +1295,7 @@ function xaAirOptLvI64RedBody(vbNm, vhNm, hvars, evars, xv, msrc, vbias, iv, spe
       : cons(null, tail(va2))
   );
   const in_ = xaAirOptLvStepIv(xv, iv, 2n, tail(vo2), fx);
-  const args1 = xaAirOptLvSetNth(hvars, al_vec_ref(iv, 0n), head(in_), 0n, null);
+  const args1 = xaAirOptLFmmPut(hvars, al_vec_ref(iv, 0n), head(in_), 0n, null);
   const eargs = (al_truthy(al_vec_ref(spec, 4n)) ? [head(va2), head(vo2)] : [head(va2)]);
   const blk = xaAirMkBlk(
     -1n,
@@ -1323,7 +1313,7 @@ function xaAirOptLvI64RedExit(veNm, lp, hvars, evars, dps, iv, spec, fx, taken) 
   const hps = xaAirBlkParams(al_vec_ref(al_vec_ref(fx, 0n), al_vec_ref(lp, 0n)));
   const r = xaAirOptLoopNameVals(hps, fx, new Map(), taken);
   const eps0 = xaAirOptLoopRenParams(hps, head(r), null);
-  const hvs = xaAirOptLoopParamVars(eps0, null);
+  const hvs = xaAirSroaParamVars(eps0, null);
   const vaN = xaAirOptLicmFresh("lv_ea", "_", 0n, al_vec_ref(fx, 2n), tail(r));
   const tk1 = mapPut(tail(r), vaN, true);
   const voN = (
@@ -1368,7 +1358,7 @@ function xaAirOptLvI64RedExit(veNm, lp, hvars, evars, dps, iv, spec, fx, taken) 
       })()
       : xaAirOptLoopEmit(tail(rd), "lv_ac", "i64", rop, [av, head(rd)], fx)
   );
-  const remArgs = xaAirOptLvSetNth(hvs, aidx, head(comb), 0n, null);
+  const remArgs = xaAirOptLFmmPut(hvs, aidx, head(comb), 0n, null);
   if ((!(al_truthy(al_vec_ref(spec, 4n))))) {
     return xaAirMkBlk(
       -1n,
@@ -2288,7 +2278,7 @@ function xaAirOptLvExprVecs(expr) {
   } else if (al_eq(head(expr), sym("fused"))) {
     return xaAirOptLvFusedBases(nth(2n, expr), null);
   } else if (al_eq(head(expr), sym("mmt"))) {
-    return xaAirOptLvMmtBases(xaAirOptLvMmtLeaves(nth(1n, expr), sym("vec"), null), null);
+    return xaAirIpaFwdNames(xaAirOptLvMmtLeaves(nth(1n, expr), sym("vec"), null), null);
   } else {
     const l0 = nth(2n, expr);
     const l1 = nth(3n, expr);
@@ -2296,15 +2286,6 @@ function xaAirOptLvExprVecs(expr) {
       (al_eq(head(l0), sym("vec")) ? [nth(1n, l0)] : null),
       (al_eq(head(l1), sym("vec")) ? [nth(1n, l1)] : null)
     );
-  }
-}
-
-/** Base operands of `('vec base)` leaves vs (in reverse leaf order), prepended to acc so the result is in leaf order. */
-function xaAirOptLvMmtBases(vs, acc) {
-  if ((vs === null)) {
-    return acc;
-  } else {
-    return xaAirOptLvMmtBases(tail(vs), cons(nth(1n, head(vs)), acc));
   }
 }
 
@@ -2500,7 +2481,7 @@ function xaAirOptLvMapOvfExit(veNm, lp, dps, ovfKind, fx, taken) {
   const hps = xaAirBlkParams(al_vec_ref(al_vec_ref(fx, 0n), al_vec_ref(lp, 0n)));
   const r = xaAirOptLoopNameVals(hps, fx, new Map(), taken);
   const eps0 = xaAirOptLoopRenParams(hps, head(r), null);
-  const hvs = xaAirOptLoopParamVars(eps0, null);
+  const hvs = xaAirSroaParamVars(eps0, null);
   const voN = xaAirOptLicmFresh("lv_eo", "_", 0n, al_vec_ref(fx, 2n), tail(r));
   const epx = [[voN, [sym("vec"), "i32", 4n]]];
   const ms0 = xaAirOptLoopMs(mapPut(tail(r), voN, true));
@@ -2701,9 +2682,9 @@ function xaAirOptLvEmitMapDual(fn, fx, lp, iv, spec, dk, pr, mdst, msrcs, conds,
     );
     const all = xaAirOptLoopAll(nth(1n, scv), tail(l4), fx);
     const nm = xaAirOptLvUDualNames(lp, fx, al_vec_ref(tail(all), 1n));
-    const dps = xaAirOptLoopParamVars(al_vec_ref(dk, 1n), null);
+    const dps = xaAirSroaParamVars(al_vec_ref(dk, 1n), null);
     const pwfIdx = al_vec_ref(spec, 6n);
-    const vhArgs = ((pwfIdx >= 0n) ? xaAirOptLvSetNth(dps, pwfIdx, [sym("imm-i"), 1n], 0n, null) : dps);
+    const vhArgs = ((pwfIdx >= 0n) ? xaAirOptLFmmPut(dps, pwfIdx, [sym("imm-i"), 1n], 0n, null) : dps);
     const arm2 = xaAirOptLvMapArm(fx, lp, iv, spec, al_vec_ref(spec, 3n), al_vec_ref(pr, 1n), nth(0n, scv), mdst, msrcs, al_vec_ref(nm, 3n), al_vec_ref(nm, 5n), null, vhArgs, al_vec_ref(nm, 7n));
     const arm4 = xaAirOptLvMapArm(fx, lp, iv, spec, wide, head(l4), nth(0n, scv), mdst, msrcs, al_vec_ref(nm, 2n), al_vec_ref(nm, 4n), al_vec_ref(nm, 6n), vhArgs, nth(4n, arm2));
     const sel = xaAirOptLvAvx2Sel(al_vec_ref(nm, 1n), al_vec_ref(nm, 2n), al_vec_ref(nm, 3n), nth(4n, arm4), fx);
@@ -2799,9 +2780,9 @@ function xaAirOptLvEmitMapW2(fn, fx, lp, iv, spec, dk, pr, mdst, msrcs, conds, m
     const tk2 = ((!(ovfK === null)) ? mapPut(tk1, voNm, true) : tk1);
     const vh = xaAirOptLvMkVhdr(lp, iv, fx, al_vec_ref(pr, 1n), eps, vbNm, veNm, tk2);
     const vbodyR = xaAirOptLvMapBody(vbNm, nth(1n, vh), nth(2n, vh), nth(3n, vh), nth(4n, vh), mdst, msrcs, vsc, head(vb), ovfK, iv, spec, vty, fx, nth(5n, vh));
-    const dps = xaAirOptLoopParamVars(al_vec_ref(dk, 1n), null);
+    const dps = xaAirSroaParamVars(al_vec_ref(dk, 1n), null);
     const pwfIdx = al_vec_ref(spec, 6n);
-    const vhArgs0 = ((pwfIdx >= 0n) ? xaAirOptLvSetNth(dps, pwfIdx, [sym("imm-i"), 1n], 0n, null) : dps);
+    const vhArgs0 = ((pwfIdx >= 0n) ? xaAirOptLFmmPut(dps, pwfIdx, [sym("imm-i"), 1n], 0n, null) : dps);
     const vhArgs = ((!(ovfK === null)) ? append(vhArgs0, [head(vz)]) : vhArgs0);
     const dterm = xaAirMkTerm(
       "br",
@@ -3001,7 +2982,7 @@ function xaAirOptLvMapBody(vbNm, vhNm, hvars, evars, xv, mdst, msrcs, vsc, v32k,
       : cons(null, ms1)
   );
   const in_ = xaAirOptLvStepIv(xv, iv, lanes, tail(vo2), fx);
-  const args1 = xaAirOptLvSetNth(hvars, al_vec_ref(iv, 0n), head(in_), 0n, null);
+  const args1 = xaAirOptLFmmPut(hvars, al_vec_ref(iv, 0n), head(in_), 0n, null);
   const args2 = ((!(ovfK === null)) ? append(args1, [head(vo2)]) : args1);
   const blk = xaAirMkBlk(
     -1n,
@@ -3182,7 +3163,7 @@ function xaAirOptLvEmitI32Sumdot(fn, fx, lp, iv, spec) {
     );
     const vh = xaAirOptLvMkVhdr(lp, iv, fx, al_vec_ref(pr, 1n), eps, vbNm, veNm, tk2);
     const vbody = xaAirOptLvI32SdBody(vbNm, nth(1n, vh), nth(2n, vh), nth(3n, vh), nth(4n, vh), head(msa), head(msb), cons(head(vb), head(vg)), iv, dotP, fx, nth(5n, vh));
-    const dps = xaAirOptLoopParamVars(al_vec_ref(dk, 1n), null);
+    const dps = xaAirSroaParamVars(al_vec_ref(dk, 1n), null);
     const vexit = xaAirOptLvI32SdExit(veNm, lp, dps, spec, fx, tail(vbody));
     const initE = (al_truthy(dotP) ? [head(vz), head(vz), head(vz)] : [head(vz), head(vz)]);
     const dterm = xaAirMkTerm(
@@ -3236,7 +3217,7 @@ function xaAirOptLvI32SdBody(vbNm, vhNm, hvars, evars, xv, msa, msb, vk, iv, dot
       })()
   );
   const in_ = xaAirOptLvStepIv(xv, iv, 4n, nth(1n, step), fx);
-  const args1 = xaAirOptLvSetNth(hvars, al_vec_ref(iv, 0n), head(in_), 0n, null);
+  const args1 = xaAirOptLFmmPut(hvars, al_vec_ref(iv, 0n), head(in_), 0n, null);
   const blk = xaAirMkBlk(
     -1n,
     vbNm,
@@ -3267,7 +3248,7 @@ function xaAirOptLvI32SdExit(veNm, lp, dps, spec, fx, taken) {
   const hps = xaAirBlkParams(al_vec_ref(al_vec_ref(fx, 0n), al_vec_ref(lp, 0n)));
   const r = xaAirOptLoopNameVals(hps, fx, new Map(), taken);
   const eps0 = xaAirOptLoopRenParams(hps, head(r), null);
-  const hvs = xaAirOptLoopParamVars(eps0, null);
+  const hvs = xaAirSroaParamVars(eps0, null);
   const vaN = xaAirOptLicmFresh("lv_ea", "_", 0n, al_vec_ref(fx, 2n), tail(r));
   const voN = xaAirOptLicmFresh("lv_eo", "_", 0n, al_vec_ref(fx, 2n), mapPut(tail(r), vaN, true));
   const vrN = (
@@ -3292,7 +3273,7 @@ function xaAirOptLvI32SdExit(veNm, lp, dps, spec, fx, taken) {
   const aidx = al_vec_ref(spec, 3n);
   const av = nth(aidx, hvs);
   const comb = xaAirOptLvAddAcc(head(sm), av, al_vec_ref(spec, 4n), tail(sm), fx);
-  const remArgs = xaAirOptLvSetNth(hvs, aidx, head(comb), 0n, null);
+  const remArgs = xaAirOptLFmmPut(hvs, aidx, head(comb), 0n, null);
   const oo = xaAirOptLvRed4I32([sym("var"), voN], "l.or", tail(comb), fx);
   const om = xaAirOptLoopEmit(
     tail(oo),
@@ -3638,7 +3619,7 @@ function xaAirOptLvEmitIntMm(fn, fx, lp, iv, spec) {
     return null;
   } else {
     const cl = xaAirOptLvChkLen(head(msrc), 3n, al_vec_ref(pr, 3n), tail(msrc), fx);
-    const dps = xaAirOptLoopParamVars(al_vec_ref(dk, 1n), null);
+    const dps = xaAirSroaParamVars(al_vec_ref(dk, 1n), null);
     const va0 = (
       al_truthy(i32P)
         ? xaAirOptLoopEmit(
@@ -3745,7 +3726,7 @@ function xaAirOptLvIntMmBody(vbNm, vhNm, hvars, evars, xv, msrc, vbias, iv, spec
       : cons(null, tail(va2))
   );
   const in_ = xaAirOptLvStepIv(xv, iv, lanes, tail(vo2), fx);
-  const args1 = xaAirOptLvSetNth(hvars, al_vec_ref(iv, 0n), head(in_), 0n, null);
+  const args1 = xaAirOptLFmmPut(hvars, al_vec_ref(iv, 0n), head(in_), 0n, null);
   const eargs = (al_truthy(al_vec_ref(spec, 5n)) ? [head(va2), head(vo2)] : [head(va2)]);
   const blk = xaAirMkBlk(
     -1n,
@@ -3772,7 +3753,7 @@ function xaAirOptLvIntMmExit(veNm, lp, dps, spec, vty, fx, taken) {
   const hps = xaAirBlkParams(al_vec_ref(al_vec_ref(fx, 0n), al_vec_ref(lp, 0n)));
   const r = xaAirOptLoopNameVals(hps, fx, new Map(), taken);
   const eps0 = xaAirOptLoopRenParams(hps, head(r), null);
-  const hvs = xaAirOptLoopParamVars(eps0, null);
+  const hvs = xaAirSroaParamVars(eps0, null);
   const vaN = xaAirOptLicmFresh("lv_ea", "_", 0n, al_vec_ref(fx, 2n), tail(r));
   const tk1 = mapPut(tail(r), vaN, true);
   const voN = (al_truthy(chk61) ? xaAirOptLicmFresh("lv_eo", "_", 0n, al_vec_ref(fx, 2n), tk1) : null);
@@ -3825,7 +3806,7 @@ function xaAirOptLvIntMmExit(veNm, lp, dps, spec, vty, fx, taken) {
       })()
       : xaAirOptLvScImm(minP, head(rd), av, tail(rd), fx)
   );
-  const remArgs = xaAirOptLvSetNth(hvs, aidx, head(comb), 0n, null);
+  const remArgs = xaAirOptLFmmPut(hvs, aidx, head(comb), 0n, null);
   if ((!al_truthy(chk61))) {
     return xaAirMkBlk(
       -1n,
@@ -4468,7 +4449,6 @@ function xaAirOptLvFmmInits(items, dps, f32P, vty, fx, vinits, conds, ms) {
 }
 
 /** Allocate fresh `(name vty)` params for `items`: `(eps . taken)`. */
-// local
 function xaAirOptLvFmmEps(items, vty, fx, taken, acc) {
   if ((items === null)) {
     return cons(reverse(acc), taken);
@@ -4524,7 +4504,7 @@ function xaAirOptLvEmitFltMm(fn, fx, lp, iv, spec) {
   if ((sr === null)) {
     return null;
   } else {
-    const dps = xaAirOptLoopParamVars(al_vec_ref(dk, 1n), null);
+    const dps = xaAirSroaParamVars(al_vec_ref(dk, 1n), null);
     const prep = xaAirOptLvFmmInits(items, dps, f32P, vty, fx, null, nth(1n, sr), nth(2n, sr));
     const all = xaAirOptLoopAll(nth(1n, prep), nth(2n, prep), fx);
     const tk0 = al_vec_ref(tail(all), 1n);
@@ -4598,7 +4578,7 @@ function xaAirOptLvFltMmBody(vbNm, vhNm, hvars, evars, xv, smap, iv, spec, vty, 
   const off = xaAirOptLvByteOff(xv, iv, sc, 11n, ms0, fx);
   const st = xaAirOptLvFmmSteps(al_vec_ref(spec, 1n), evars, smap, head(off), vty, tail(off), fx, null);
   const in_ = xaAirOptLvStepIv(xv, iv, al_vec_ref(spec, 3n), tail(st), fx);
-  const args1 = xaAirOptLvSetNth(hvars, al_vec_ref(iv, 0n), head(in_), 0n, null);
+  const args1 = xaAirOptLFmmPut(hvars, al_vec_ref(iv, 0n), head(in_), 0n, null);
   const blk = xaAirMkBlk(
     -1n,
     vbNm,
@@ -4649,7 +4629,7 @@ function xaAirOptLvFmmExAll(items, evars, f32P, hvs, rfs, ms, fx) {
         })()
         : r1
     );
-    return xaAirOptLvFmmExAll(tail(items), tail(evars), f32P, xaAirOptLvSetNth(hvs, aidx, head(rf), 0n, null), cons(head(rf), rfs), tail(rf), fx);
+    return xaAirOptLvFmmExAll(tail(items), tail(evars), f32P, xaAirOptLFmmPut(hvs, aidx, head(rf), 0n, null), cons(head(rf), rfs), tail(rf), fx);
   }
 }
 
@@ -4672,7 +4652,7 @@ function xaAirOptLvFmmUpdCs(cprs, hvs0, hvs1, nl, ms, fx) {
     );
     const eq = xaAirOptLoopEmit(tail(b1), "lv_ce", "b1", "l.eq", [head(b0), head(b1)], fx);
     const sv = xaAirOptLoopEmit(tail(eq), "lv_cs", "val", "l.select", [head(eq), nth(ci, hvs0), nl], fx);
-    return xaAirOptLvFmmUpdCs(tail(cprs), hvs0, xaAirOptLvSetNth(hvs1, ci, head(sv), 0n, null), nl, tail(sv), fx);
+    return xaAirOptLvFmmUpdCs(tail(cprs), hvs0, xaAirOptLFmmPut(hvs1, ci, head(sv), 0n, null), nl, tail(sv), fx);
   }
 }
 
@@ -4684,9 +4664,9 @@ function xaAirOptLvFltMmExit(veNm, lp, dps, spec, vty, fx, taken) {
   const hps = xaAirBlkParams(al_vec_ref(al_vec_ref(fx, 0n), al_vec_ref(lp, 0n)));
   const r = xaAirOptLoopNameVals(hps, fx, new Map(), taken);
   const eps0 = xaAirOptLoopRenParams(hps, head(r), null);
-  const hvs = xaAirOptLoopParamVars(eps0, null);
+  const hvs = xaAirSroaParamVars(eps0, null);
   const epr = xaAirOptLvFmmEps(items, vty, fx, tail(r), null);
-  const ex = xaAirOptLvFmmExAll(items, xaAirOptLoopParamVars(head(epr), null), f32P, hvs, null, xaAirOptLoopMs(tail(epr)), fx);
+  const ex = xaAirOptLvFmmExAll(items, xaAirSroaParamVars(head(epr), null), f32P, hvs, null, xaAirOptLoopMs(tail(epr)), fx);
   const cnil = (
     pairp(cprs)
       ? xaAirOptLoopEmit(nth(2n, ex), "lv_nl", "val", "h.const", [[sym("imm-nil")]], fx)
@@ -5069,7 +5049,7 @@ function xaAirOptLvMmtBody(vbNm, vhNm, hvars, xv, mdst, msrcs, vscs, iv, spec, v
     vbNm,
     null,
     xaAirListToVec(reverse(al_vec_ref(tail(in_), 0n))),
-    xaAirOptLoopJump([sym("blk-ref"), vhNm, xaAirOptLvSetNth(hvars, al_vec_ref(iv, 0n), head(in_), 0n, null)]),
+    xaAirOptLoopJump([sym("blk-ref"), vhNm, xaAirOptLFmmPut(hvars, al_vec_ref(iv, 0n), head(in_), 0n, null)]),
     null
   );
   return cons(blk, al_vec_ref(tail(in_), 1n));
@@ -5091,9 +5071,9 @@ function xaAirOptLvEmitMmtBuild(fn, fx, lp, iv, spec, dk, pr, mdst, msrcs, conds
     const vbNm = xaAirOptLoopFreshBlk(al_vec_ref(lp, 5n), "_vb", 0n, al_vec_ref(fx, 1n), tk0);
     const vh = xaAirOptLvMkVhdr(lp, iv, fx, al_vec_ref(pr, 1n), null, vbNm, null, mapPut(tk0, vbNm, true));
     const vbody = xaAirOptLvMmtBody(vbNm, nth(1n, vh), nth(2n, vh), nth(4n, vh), mdst, msrcs, nth(0n, bp), iv, spec, vty, fx, nth(5n, vh));
-    const dps = xaAirOptLoopParamVars(al_vec_ref(dk, 1n), null);
+    const dps = xaAirSroaParamVars(al_vec_ref(dk, 1n), null);
     const pwfIdx = al_vec_ref(spec, 6n);
-    const vhArgs = ((pwfIdx >= 0n) ? xaAirOptLvSetNth(dps, pwfIdx, [sym("imm-i"), 1n], 0n, null) : dps);
+    const vhArgs = ((pwfIdx >= 0n) ? xaAirOptLFmmPut(dps, pwfIdx, [sym("imm-i"), 1n], 0n, null) : dps);
     const dterm = xaAirMkTerm(
       "br",
       [head(all), [sym("blk-ref"), nth(1n, vh), vhArgs], [sym("blk-ref"), al_vec_ref(lp, 5n), dps]],
@@ -5402,7 +5382,7 @@ function xaAirS3CollectInsts(insts, i, n, defM) {
     const ins = al_vec_ref(insts, i);
     const ds = xaAirInstDsts(ins);
     return xaAirS3CollectInsts(insts, al_wrap((i + 1n)), n, (
-      (pairp(ds) && (tail(ds) === null) && al_equal(al_str(xaAirVDstType(head(ds))), "i64"))
+      (pairp(ds) && (tail(ds) === null) && al_equal(al_str(xaAirVParamType(head(ds))), "i64"))
         ? mapPut(defM, xaAirVDstName(head(ds)), ins)
         : defM
     ));
@@ -5438,7 +5418,7 @@ function xaAirS3UwInsts(insts, i, n, uwM, valtbl) {
   } else {
     const ins = al_vec_ref(insts, i);
     const ds = xaAirInstDsts(ins);
-    if ((pairp(ds) && (tail(ds) === null) && al_equal(al_str(xaAirVDstType(head(ds))), "i64"))) {
+    if ((pairp(ds) && (tail(ds) === null) && al_equal(al_str(xaAirVParamType(head(ds))), "i64"))) {
       const d0 = xaAirVDstName(head(ds));
       const nw = xaAirS3InstUw(al_str(xaAirInstOp(ins)), xaAirInstArgs(ins), uwM, valtbl);
       const cur = (uwM.get(d0) ?? null);
@@ -5679,10 +5659,10 @@ function xaAirOptLvFrScan(wl, lds, scs, hasLd, nops) {
     const tg = (pairp(nd) ? head(nd) : null);
     if (al_eq(tg, sym("ld"))) {
       const lk = cons(nth(1n, nd), nth(2n, nd));
-      return xaAirOptLvFrScan(tail(wl), (al_truthy(xaAirOptLvMemOpP(lk, lds)) ? lds : cons(lk, lds)), scs, true, nops);
+      return xaAirOptLvFrScan(tail(wl), (al_truthy(xaAirDualStrMemP(lk, lds)) ? lds : cons(lk, lds)), scs, true, nops);
     } else if (al_eq(tg, sym("sc"))) {
       const s = nth(1n, nd);
-      return xaAirOptLvFrScan(tail(wl), lds, (al_truthy(xaAirOptLvMemOpP(s, scs)) ? scs : cons(s, scs)), hasLd, nops);
+      return xaAirOptLvFrScan(tail(wl), lds, (al_truthy(xaAirDualStrMemP(s, scs)) ? scs : cons(s, scs)), hasLd, nops);
     } else if (al_eq(tg, sym("un"))) {
       return xaAirOptLvFrScan(cons(nth(2n, nd), tail(wl)), lds, scs, hasLd, al_wrap((nops + 1n)));
     } else if (al_eq(tg, sym("bin"))) {

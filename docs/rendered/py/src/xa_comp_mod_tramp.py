@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 83 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 81 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1870,13 +1870,6 @@ def xa_air_m4b_tramp_try_ir_c(acc):
         jmp("rt_fatal_str")
     )
 
-# Drop the first n elements of list xs (tail-recursive).
-def xa_air_m4b_drop_n(n, xs):
-    if ((n <= 0) or (xs is None)):
-        return xs
-    else:
-        return xa_air_m4b_drop_n((n - 1), tail(xs))
-
 # Patch forward numeric M4b try/unwind IR for tc-r15: push 15 (18 15) becomes push-i 7 (20 7); r15 save/reload is dropped.
 # The 14-instruction realigned arena-unwind call of rt_unwind_return (push rdi; push r9; ...; pop rdi) becomes a call
 # to rt_m4b_ur_arena_r15, an rbp-framed helper whose Win64 SEH record can describe its dynamic stack alignment.
@@ -1892,7 +1885,7 @@ def xa_air_m4b_patch_r15_try_loop(ir, acc):
             al_equal(head(tail(ir)), [18, 9]) and
             al_equal(nth(8, ir), [9, "rt_arena_unwind_to"]) and
             al_equal(nth(13, ir), [19, 7])):
-            return xa_air_m4b_patch_r15_try_loop(xa_air_m4b_drop_n(14, ir), cons([9, "rt_m4b_ur_arena_r15"], acc))
+            return xa_air_m4b_patch_r15_try_loop(xa_gtyp_drop_n(14, ir), cons([9, "rt_m4b_ur_arena_r15"], acc))
         elif (al_equal(ins, [71, 392, 15]) or al_equal(ins, [2, 15, 5, -32])):
             return xa_air_m4b_patch_r15_try_loop(tail(ir), acc)
         else:
@@ -2537,14 +2530,6 @@ def xa_air_m4b_trampoline_ir_opts(cli_main_p):
 def xa_air_m4b_trampoline_ir():
     return xa_air_m4b_trampoline_ir_opts(None)
 
-# Concatenate a list of raw byte integers into a binary string for `(ascii ...)`.
-# local
-def xa_rt_bmi2_bytes(bs, acc):
-    if (bs is None):
-        return bytes_concat(reverse(acc))
-    else:
-        return xa_rt_bmi2_bytes(tail(bs), cons(bytes_byte(head(bs)), acc))
-
 # Environment key whose value `1` makes `rt_ffi_bmi2_probe` pick the portable LEB128/ZigZag path (14 bytes).
 def xa_rt_bmi2_env_key():
     return "ALIEN_NO_BMI2="
@@ -2630,8 +2615,8 @@ def xa_rt_ffi_bmi2_probe_onto(acc):
 # Emit `rt_ffi_leb128_dec_bmi2` part A: frameless 1-byte single fast path + bulk ZigZag array PEXT loop.
 # local
 def xa_rt_ffi_bmi2_dec_arr_onto(acc):
-    pext_rax_r11 = xa_rt_bmi2_bytes([196, 194, 250, 245, 195], None)
-    pext_rax_rbx = xa_rt_bmi2_bytes([196, 226, 250, 245, 195], None)
+    pext_rax_r11 = xa_md_bytes_loop([196, 194, 250, 245, 195], None)
+    pext_rax_rbx = xa_md_bytes_loop([196, 226, 250, 245, 195], None)
     return xa_asm(
         acc,
         label("rt_ffi_leb128_dec_bmi2"),
@@ -2757,8 +2742,8 @@ def xa_rt_ffi_bmi2_dec_arr_onto(acc):
 # Emit `rt_ffi_leb128_dec_bmi2` part B: multi-byte single scalar PEXT decoder (-1 unsigned, -2 zigzag) + exit.
 # local
 def xa_rt_ffi_bmi2_dec_one_onto(acc):
-    pext_rax_r11 = xa_rt_bmi2_bytes([196, 194, 250, 245, 195], None)
-    pext_rax_rbx = xa_rt_bmi2_bytes([196, 226, 250, 245, 195], None)
+    pext_rax_r11 = xa_md_bytes_loop([196, 194, 250, 245, 195], None)
+    pext_rax_rbx = xa_md_bytes_loop([196, 226, 250, 245, 195], None)
     return xa_asm(
         acc,
         label(".Lbd_one"),

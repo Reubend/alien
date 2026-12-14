@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 202 fns, 0 structs | 22 effectful]
+# [Alien pure view (python) | 194 fns, 0 structs | 22 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -261,24 +261,17 @@ def xa_obj_rt_roots_for_opts(cmod, lib_p, has_ffi_p, exact_ffi_p, f64_p, ir_refs
 # Build the set of legitimate external symbols of a relocatable object: every libc/libSystem symbol the runtime
 # imports (PAL call-ext targets) plus the user's extern-c C symbols.
 def xa_obj_allowed_exts(exts):
-    m0 = xa_obj_str_set_loop(xa_air_rt_pal_import_names(), {})
-    return xa_obj_str_set_loop(xa_obj_extern_c_syms(exts, None), m0)
+    m0 = xa_obj_x64_str_set(xa_air_rt_pal_import_names(), {})
+    return xa_obj_x64_str_set(xa_obj_extern_c_syms(exts, None), m0)
 
 # Target-aware xa-obj-allowed-exts: Windows objects also import the Win32 PAL symbols (kernel32 and friends) and the
 # GetLastError/SetLastError pair the Win64 entry wrappers call to preserve the caller's last-error value.
 def xa_obj_allowed_exts_td(exts, td):
     m = xa_obj_allowed_exts(exts)
     if ((not (td is None)) and al_truthy(xa_air_rt_target_windows_p(td))):
-        return xa_obj_str_set_loop(cons("GetLastError", cons("SetLastError", xa_air_rt_pal_win_import_names())), m)
+        return xa_obj_x64_str_set(cons("GetLastError", cons("SetLastError", xa_air_rt_pal_win_import_names())), m)
     else:
         return m
-
-# Insert every string of xs into map m as a key mapped to t.
-def xa_obj_str_set_loop(xs, m):
-    if (xs is None):
-        return m
-    else:
-        return xa_obj_str_set_loop(tail(xs), map_put(m, head(xs), True))
 
 # Collect the C symbols of extern-c declarations.
 def xa_obj_extern_c_syms(exts, acc):
@@ -338,13 +331,6 @@ def xa_obj_a64_check_dup_labels(forms, watch, seen):
                 return xa_obj_a64_check_dup_labels(tail(forms), watch, map_put(seen, lbl, True))
         else:
             return xa_obj_a64_check_dup_labels(tail(forms), watch, seen)
-
-# Insert the car of every (label . offset) pair (relocated .bss buffers) into map m as a key mapped to t.
-def xa_obj_pair_key_set(pairs, m):
-    if (pairs is None):
-        return m
-    else:
-        return xa_obj_pair_key_set(tail(pairs), map_put(m, head(head(pairs)), True))
 
 # Index every `(lbl NAME)` of an AArch64 code/data form list into map m.
 def xa_obj_a64_label_set(forms, m):
@@ -1159,14 +1145,6 @@ def xa_obj_x64_sdefs_check_dup(sdefs, watch, seen):
         else:
             return xa_obj_x64_sdefs_check_dup(tail(sdefs), watch, seen)
 
-# Insert all labels defined in template `sdefs` (`(lbl . off)`) into defined-label map `m`.
-# local
-def xa_obj_x64_sdefs_add_defs(sdefs, m):
-    if (sdefs is None):
-        return m
-    else:
-        return xa_obj_x64_sdefs_add_defs(tail(sdefs), map_put(m, head(head(sdefs)), True))
-
 # Emit compact forwarding stubs using O(1) kept-name membership map `kept-m`.
 # local
 def xa_obj_x64_compact_stubs_live_m(alts, kept_m, ref_m, seen, acc):
@@ -1347,15 +1325,6 @@ def xa_obj_x64_compile_rt_hybrid(tgt_desc, u_refs0, extra_roots, link_mode, bclo
     tmpl_bclos = xa_air_rt_bclo_refs_from_fn_lists(rt_bclo_lists, rt_mod_data, cmod0, bclo_tbl)
     bclo_refs1 = xa_air_m4b_merge_bclos(bclo_refs0, xa_air_m4b_merge_bclos(tmpl_bclos, live_bclos))
     return [head(rr), tail(rr), bclo_refs1, kept_m, rt_pos, rt_sdefs, rt_cacc, live_fns]
-
-# Insert each builtin closure's target function label from `bclo-refs` via `bclo-tbl` into label map `m`.
-# local
-def xa_obj_add_bclo_flbls(bclo_refs, bclo_tbl, m):
-    if (bclo_refs is None):
-        return m
-    else:
-        ent = xa_sb_get_val(head(bclo_refs), bclo_tbl)
-        return xa_obj_add_bclo_flbls(tail(bclo_refs), bclo_tbl, (xa_sb_put(head(ent), True, m) if pairp(ent) else m))
 
 # Build shaken x86-64 object trampolines (omitting dead GC, tail-guard, call_clo_vec, try/unwind, clone, sandbox, HW leaves).
 # local
@@ -1572,7 +1541,7 @@ def xa_obj_finish_x64_tmpl(cmod0, top_fn, lib_p, lib_pfx, exps, exts, tgt_desc, 
                                                         lambda __th_7:
                                                             (
                                                                 lambda __th_8:
-                                                                    xa_obj_add_bclo_flbls(bclo_refs, bclo_tbl, __th_8)
+                                                                    xa_be_a64_add_bclo_flbls(bclo_refs, bclo_tbl, __th_8)
                                                             )(xa_obj_x64_irs_collect_ref_lbls(u_irs, __th_7))
                                                     )(xa_obj_x64_irs_collect_ref_lbls(rt_irs, __th_6))
                                             )(xa_obj_x64_collect_ref_lbls(init_ir, __th_5))
@@ -1610,7 +1579,10 @@ def xa_obj_finish_x64_tmpl(cmod0, top_fn, lib_p, lib_pfx, exps, exts, tgt_desc, 
     rt_split = xa_rt_bss_split(xa_append_fast(rt_base, rt_pal), 0, 49)
     rt_bss_labels = tail(tail(rt_split))
     ndata = xa_norm_insts(xa_append_fast(head(rt_split), udata))
-    watch = xa_obj_str_set_loop((xa_obj_life_names_opt(lib_pfx, eb_p) if al_truthy(lib_p) else ["main"]), xa_obj_str_set_loop(xa_obj_export_c_syms(exps, None), {}))
+    watch = xa_obj_x64_str_set(
+        (xa_obj_life_names_opt(lib_pfx, eb_p) if al_truthy(lib_p) else ["main"]),
+        xa_obj_x64_str_set(xa_obj_export_c_syms(exps, None), {})
+    )
     _dup = xa_obj_x64_sdefs_check_dup(rt_sdefs, watch, xa_obj_x64_check_dup_labels(ndata, watch, xa_obj_x64_check_dup_labels(ncode, watch, {})))
     def_m = (
         lambda __th_1:
@@ -1618,10 +1590,7 @@ def xa_obj_finish_x64_tmpl(cmod0, top_fn, lib_p, lib_pfx, exps, exts, tgt_desc, 
                 lambda __th_2:
                     (
                         lambda __th_3:
-                            (
-                                lambda __th_4:
-                                    xa_obj_x64_sdefs_add_defs(rt_sdefs, __th_4)
-                            )(xa_obj_x64_collect_defs(ndata, __th_3))
+                            (lambda __th_4: xa_air_opt_sb_add_ps(rt_sdefs, __th_4))(xa_obj_x64_collect_defs(ndata, __th_3))
                     )(xa_obj_x64_collect_defs(ncode, __th_2))
             )(xa_rt_bss_bind_labels(rt_bss_labels, 0, __th_1))
     )(map_put({}, "xa_bss_base", True))
@@ -1629,7 +1598,7 @@ def xa_obj_finish_x64_tmpl(cmod0, top_fn, lib_p, lib_pfx, exps, exts, tgt_desc, 
     ext_syms0 = xa_obj_x64_collect_exts(ncode, def_m, {}, None)
     ext_syms = xa_append_fast(
         ext_syms0,
-        xa_obj_x64_cacc_collect_exts(reverse(rt_cacc), def_m, xa_obj_str_set_loop(ext_syms0, {}), None)
+        xa_obj_x64_cacc_collect_exts(reverse(rt_cacc), def_m, xa_obj_x64_str_set(ext_syms0, {}), None)
     )
     _xchk = xa_obj_check_exts(ext_syms, xa_obj_allowed_exts_td(exts, tgt_desc))
     exp_csyms = xa_obj_export_c_syms(exps, None)
@@ -1839,7 +1808,7 @@ def xa_obj_finish_x64(cmod0, lmod, top_fn, fn_lbl_map, data_map, lib_p, lib_pfx,
                                                                     lambda __th_7:
                                                                         (
                                                                             lambda __th_8:
-                                                                                xa_obj_add_bclo_flbls(bclo_refs, bclo_tbl, __th_8)
+                                                                                xa_be_a64_add_bclo_flbls(bclo_refs, bclo_tbl, __th_8)
                                                                         )(xa_obj_x64_irs_collect_ref_lbls(u_irs, __th_7))
                                                                 )(xa_obj_x64_irs_collect_ref_lbls(rt_irs, __th_6))
                                                         )(xa_obj_x64_collect_ref_lbls(init_ir, __th_5))
@@ -1873,7 +1842,7 @@ def xa_obj_finish_x64(cmod0, lmod, top_fn, fn_lbl_map, data_map, lib_p, lib_pfx,
                                                                 lambda __th_7:
                                                                     (
                                                                         lambda __th_8:
-                                                                            xa_obj_add_bclo_flbls(bclo_refs, bclo_tbl, __th_8)
+                                                                            xa_be_a64_add_bclo_flbls(bclo_refs, bclo_tbl, __th_8)
                                                                     )(xa_obj_x64_irs_collect_ref_lbls(u_irs, __th_7))
                                                             )(xa_obj_x64_irs_collect_ref_lbls(rt_irs, __th_6))
                                                     )(xa_obj_x64_collect_ref_lbls(init_ir, __th_5))
@@ -1926,7 +1895,10 @@ def xa_obj_finish_x64(cmod0, lmod, top_fn, fn_lbl_map, data_map, lib_p, lib_pfx,
             rt_split = xa_rt_bss_split(xa_append_fast(xa_append_fast(rt_base, rt_pal), udata), 0, 49)
             rt_bss_labels = tail(tail(rt_split))
             ndata = xa_norm_insts(head(rt_split))
-            watch = xa_obj_str_set_loop((xa_obj_life_names_opt(lib_pfx, eb_p) if al_truthy(lib_p) else ["main"]), xa_obj_str_set_loop(xa_obj_export_c_syms(exps, None), {}))
+            watch = xa_obj_x64_str_set(
+                (xa_obj_life_names_opt(lib_pfx, eb_p) if al_truthy(lib_p) else ["main"]),
+                xa_obj_x64_str_set(xa_obj_export_c_syms(exps, None), {})
+            )
             _dup = xa_obj_x64_check_dup_labels(ndata, watch, xa_obj_x64_check_dup_labels(ncode, watch, {}))
             def_m = (
                 lambda __th_1:
@@ -2052,23 +2024,6 @@ def xa_obj_a64_par_rt_chunk(task):
     rr = xa_obj_a64_compile_fns(fns, rt_lbl_map, rt_dm, cmodw, xa_air_ra_target_a64(), None)
     return [tail(rr), head(rr)]
 
-# Build vector of fused AArch64 runtime worker tasks from round-robin buckets `bmap`.
-# local
-def xa_obj_a64_build_rt_tasks(bmap, k, nworkers, id0, id_step, tgt_desc, sigs, rt_lbl_map, rt_dm, cmodw, acc):
-    if (k >= nworkers):
-        return xa_air_list_to_vec(reverse(acc))
-    else:
-        task = [
-            (id0 + ((k + 1) * id_step)),
-            reverse(xa_sb_get_val(k, bmap)),
-            tgt_desc,
-            sigs,
-            rt_lbl_map,
-            rt_dm,
-            cmodw
-        ]
-        return xa_obj_a64_build_rt_tasks(bmap, al_wrap((k + 1)), nworkers, id0, id_step, tgt_desc, sigs, rt_lbl_map, rt_dm, cmodw, cons(task, acc))
-
 # Merge parallel AArch64 runtime IR chunks and cmod intern pools in deterministic worker order.
 # local
 def xa_obj_a64_merge_rt_res(res_vec, idx, n, cmod, new_id, irs_acc, syms, symord, strs, strord, bigs, bigord, quos, data):
@@ -2094,7 +2049,19 @@ def xa_obj_a64_compile_rt_rforms(rforms, tgt_desc, sigs, rt_lbl_map, rt_dm, cmod
         id0 = xa_cmod_xcmid(cmod)
         id_step = 10000000
         bmap = xa_air_rr_deal_loop(rforms, 0, nworkers, {})
-        tasks = xa_obj_a64_build_rt_tasks(bmap, 0, nworkers, id0, id_step, tgt_desc, sigs, rt_lbl_map, rt_dm, cmod, None)
+        tasks = xa_air_rr_build_chunks_loop(
+            bmap,
+            0,
+            nworkers,
+            id0,
+            id_step,
+            tgt_desc,
+            sigs,
+            rt_lbl_map,
+            rt_dm,
+            cmod,
+            None
+        )
         res_vec = pmap_vec(xa_obj_a64_par_rt_chunk, tasks)
         new_id = (id0 + ((nworkers + 1) * id_step))
         return xa_obj_a64_merge_rt_res(res_vec, 0, nworkers, cmod, new_id, None, xa_cmod_xcmsyms(cmod), xa_cmod_xcmsymord(cmod), xa_cmod_xcmstrs(cmod), xa_cmod_xcmstrord(cmod), xa_cmod_xcmbigs(cmod), xa_cmod_xcmbigord(cmod), xa_cmod_xcmquos(cmod), xa_cmod_xcmdata(cmod))
@@ -2126,14 +2093,6 @@ def xa_obj_a64_compact_stubs_live_m(alts, names_m, ref_m, seen, acc):
         next = (cons([sym("lbl"), orig], cons([sym("b"), alt], acc)) if al_truthy(emit_p) else acc)
         seen1 = (xa_sb_put(orig, True, seen) if al_truthy(emit_p) else seen)
         return xa_obj_a64_compact_stubs_live_m(tail(alts), names_m, ref_m, seen1, next)
-
-# Filter label list `ks` to those registered in `bclo-tbl`.
-# local
-def xa_obj_a64_bclo_filter(ks, bclo_tbl, acc):
-    if (ks is None):
-        return acc
-    else:
-        return xa_obj_a64_bclo_filter(tail(ks), bclo_tbl, (cons(head(ks), acc) if al_truthy(xa_sb_has_p(head(ks), bclo_tbl)) else acc))
 
 # Compile AArch64 user/runtime IR and validate label/extern invariants, returning (code data bss-sz gdefs bss-lbls)
 # so `lmod`, `cmod`, `u-irs`, and `rt-irs` become unreachable before object assembly and serialization.
@@ -2245,7 +2204,7 @@ def xa_obj_a64_build_ir(cmod0, lmod, top_fn, fn_lbl_map, data_map, lib_p, lib_pf
         rt_sigs = nth(2, raw)
         rt_lbl_map = nth(3, raw)
         rt_names_m = xa_air_rt_rform_names_map(rt_rforms0, {})
-        rt_dm = xa_be_a64_build_data_map_loop(rt_mod_data, {})
+        rt_dm = xa_be_x64_build_data_map_loop(rt_mod_data, {})
         cmod2p = xa_air_preintern_data_loop(rt_mod_data, cmod2)
         pswap = xa_obj_a64_apple_pthread_swap_rforms((apple_p if al_truthy(apple_p) else xa_tgt_android_p(tgt_desc)), rt_rforms0, rt_names_m)
         rr = xa_obj_a64_compile_rt_rforms(head(pswap), tgt_desc, rt_sigs, rt_lbl_map, rt_dm, cmod2p, ra_tgt)
@@ -2265,7 +2224,7 @@ def xa_obj_a64_build_ir(cmod0, lmod, top_fn, fn_lbl_map, data_map, lib_p, lib_pf
             else xa_be_a64_merge_bclos(
                 bclo_refs0,
                 xa_be_a64_merge_bclos(
-                    xa_obj_a64_bclo_filter(map_keys(t_refs), bclo_tbl, None),
+                    xa_air_l_cwh_only_dm(map_keys(t_refs), bclo_tbl, None),
                     xa_air_rt_bclo_refs_from_fn_lists(None, rt_mod_data, modf, bclo_tbl)
                 )
             )
@@ -2283,7 +2242,7 @@ def xa_obj_a64_build_ir(cmod0, lmod, top_fn, fn_lbl_map, data_map, lib_p, lib_pf
                                         lambda __th_4:
                                             (
                                                 lambda __th_5:
-                                                    xa_obj_add_bclo_flbls(bclo_refs, bclo_tbl, __th_5)
+                                                    xa_be_a64_add_bclo_flbls(bclo_refs, bclo_tbl, __th_5)
                                             )(xa_obj_a64_collect_ref_lbls(init_ir, __th_4))
                                     )(xa_obj_a64_collect_ref_lbls(cb_ir, __th_3))
                             )(xa_obj_a64_collect_ref_lbls(exp_ir, __th_2))
@@ -2354,9 +2313,9 @@ def xa_obj_a64_build_ir(cmod0, lmod, top_fn, fn_lbl_map, data_map, lib_p, lib_pf
             if al_truthy(lib_p)
             else cons("main", exp_csyms)
         )
-        watch = xa_obj_str_set_loop(gdefs, {})
+        watch = xa_obj_x64_str_set(gdefs, {})
         _dup = xa_obj_a64_check_dup_labels(data_all, watch, xa_obj_a64_check_dup_labels(code_all, watch, {}))
-        _xcol = xa_obj_check_extern_collisions(exts, xa_obj_a64_label_set(data_all, xa_obj_a64_label_set(code_all, xa_obj_pair_key_set(tail(tail(rt_split)), {}))))
+        _xcol = xa_obj_check_extern_collisions(exts, xa_obj_a64_label_set(data_all, xa_obj_a64_label_set(code_all, xa_air_opt_sb_add_ps(tail(tail(rt_split)), {}))))
         return [code_all, data_all, head(tail(rt_split)), gdefs, tail(tail(rt_split)), xa_cmod_xcmdbg(modf)]
 
 # Assemble an AArch64 ObjBundle from lowered IR in its own frame so `code-all`/`data-all` die before serialization.
@@ -3409,13 +3368,6 @@ def xa_umac_scratch_shake(mod, uforms, stdforms):
 def xa_mpm_reject(why):
     raise RuntimeError(("NOT_PRIVATE_MODULE: " + why))
 
-# Lowercase head name of a list form, or "" for anything that is not a pair headed by a non-nil symbol.
-def xa_mpm_head(f):
-    if (pairp(f) and symbolp(head(f)) and (not (head(f) is None))):
-        return string_downcase(str(head(f)))
-    else:
-        return ""
-
 # Split a module body into `(headers . rest)`: `(import ...)` / `(export ...)` clauses and every other form, both in
 # source order; a nested `(module ...)` is rejected.
 def xa_mpm_split_body(body, hdrs, rest):
@@ -3425,7 +3377,7 @@ def xa_mpm_split_body(body, hdrs, rest):
         return xa_mpm_reject("module body is not a proper list")
     else:
         f = head(body)
-        hn = xa_mpm_head(f)
+        hn = xa_mpat_hn(f)
         if al_equal(hn, "module"):
             return xa_mpm_reject("nested (module ...) form")
         elif (al_equal(hn, "import") or al_equal(hn, "export")):
@@ -3439,7 +3391,7 @@ def xa_mpm_macro_names(forms, acc):
         return acc
     else:
         f = head(forms)
-        if (al_equal(xa_mpm_head(f), "defmacro") and
+        if (al_equal(xa_mpat_hn(f), "defmacro") and
             pairp(tail(f)) and
             symbolp(nth(1, f)) and
             (not (nth(1, f) is None))):
@@ -3469,8 +3421,8 @@ def xa_mpm_chk_headers(hdrs, mset):
         return True
     else:
         f = head(hdrs)
-        hn = xa_mpm_head(f)
-        if (xa_proper_list_p(f) is None):
+        hn = xa_mpat_hn(f)
+        if (xa_asm_proper_list_p(f) is None):
             return xa_mpm_reject(("malformed (" + (hn + " ...) clause")))
         elif al_equal(hn, "export"):
             _c = xa_mpm_chk_export_syms(tail(f), mset)
@@ -3486,7 +3438,7 @@ def xa_mpm_export_set(hdrs, acc):
         return acc
     else:
         f = head(hdrs)
-        if al_equal(xa_mpm_head(f), "export"):
+        if al_equal(xa_mpat_hn(f), "export"):
             return xa_mpm_export_set(tail(hdrs), xa_mpm_put_syms(tail(f), acc))
         else:
             return xa_mpm_export_set(tail(hdrs), acc)
@@ -3524,7 +3476,7 @@ def xa_mpm_chk_no_decls(forms):
     if (forms is None):
         return True
     else:
-        hn = xa_mpm_head(head(forms))
+        hn = xa_mpat_hn(head(forms))
         if (al_equal(hn, "module") or al_equal(hn, "import") or al_equal(hn, "export")):
             return xa_mpm_reject(("macro expansion emitted (" + (hn + " ...)")))
         else:
@@ -3701,7 +3653,7 @@ def xa_mpm_unwrap(what, r):
 
 # Validate one module form's shape (proper list, valid module name); `what` names it in the rejection.
 def xa_mpm_chk_mod_shape(f, what):
-    if ((not al_equal(xa_mpm_head(f), "module")) or (xa_proper_list_p(f) is None)):
+    if ((not al_equal(xa_mpat_hn(f), "module")) or (xa_asm_proper_list_p(f) is None)):
         return xa_mpm_reject((what + " must be a (module ...) form"))
     elif ((pairp(tail(f)) is None) or
         (symbolp(nth(1, f)) is None) or
@@ -3734,13 +3686,6 @@ def xa_mpm_butlast(xs, acc):
     else:
         return xa_mpm_butlast(tail(xs), cons(head(xs), acc))
 
-# Last element of a non-empty proper list.
-def xa_mpm_last(xs):
-    if (tail(xs) is None):
-        return head(xs)
-    else:
-        return xa_mpm_last(tail(xs))
-
 # Expand only the private `defmacro`s of the last module of `(dep_1 ... dep_k target)` while keeping its
 # `(module M (import ...) (export ...) ...)` wrapper, so a library module can be pre-expanded and cached
 # independently of its importers. The `dep_i` are macro-free modules the target may import; every import must
@@ -3749,14 +3694,14 @@ def xa_mpm_last(xs):
 # standard flatten-then-expand frontend over the whole program up to gensym numbering. Returns only the target text.
 # !caps: (!try !jit)
 def xa_expand_module_private_macros_source(forms0):
-    if ((pairp(forms0) is None) or (xa_proper_list_p(forms0) is None)):
+    if ((pairp(forms0) is None) or (xa_asm_proper_list_p(forms0) is None)):
         return xa_mpm_reject("input must be a non-empty list of (module ...) forms ending in exactly one target module")
     else:
         _d = xa_mpm_chk_deps(forms0)
-        _t = xa_mpm_chk_mod_shape(xa_mpm_last(forms0), "target")
+        _t = xa_mpm_chk_mod_shape(xa_word_ziv_last(forms0), "target")
         forms = xa_mpm_unwrap("reader", xa_try((lambda : xa_norm_vec_lits(forms0))))
         deps = xa_mpm_butlast(forms, None)
-        mf = xa_mpm_last(forms)
+        mf = xa_word_ziv_last(forms)
         mname = nth(1, mf)
         sp = xa_mpm_split_body(tail(tail(mf)), None, None)
         hdrs = head(sp)

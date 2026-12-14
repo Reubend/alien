@@ -288,17 +288,6 @@
            (a1 (cons (nth 1 mi) acc)))
       (xa-be-x64-sh-locs (cdr moves) (if (null (nth 2 mi)) a1 (cons (nth 2 mi) a1))))))
 
-;; True when any key in `ks` is in `m`.
-(def xa-be-x64-sh-any-key-p (ks m)
-  (cond
-    ((null ks) nil)
-    ((has m (car ks)) t)
-    (t (xa-be-x64-sh-any-key-p (cdr ks) m))))
-
-;; Add every key in `ks` to `m`.
-(def xa-be-x64-sh-put-keys (ks m)
-  (if (null ks) m (xa-be-x64-sh-put-keys (cdr ks) (put m (car ks) t))))
-
 ;; Map each local label to its instruction index.
 (def- xa-be-x64-sh-lbl-pos (iv i n (m !map)) -> map
   (if (fx>= i n)
@@ -424,10 +413,10 @@
                    (fx= (fxand fm (xa-be-x64-sh-moves-wmask (car sb) 0)) 0)
                    (xa-be-x64-sh-moves-safe-p (car sb) safe-min)
                    (not (xa-be-x64-sh-guard-hazard-p iv (fx- i 1) (car sb) has-sete-p))
-                   (not (xa-be-x64-sh-any-key-p ks touched))
+                   (not (xa-air-sroa-any-in-p ks touched))
                    (xa-be-x64-sh-moves-dead-p (car sb) iv n lbl-pos (fx+ i 1) call-arity-m gc-lo))
             (xa-be-x64-sh-collect iv (fx+ i 1) n lbl-pos call-arity-m safe-min gc-lo has-sete-p
-              (xa-be-x64-sh-put-keys ks touched)
+              (xa-obj-x64-str-set ks touched)
               (cons (list (fx- i 1) i (car sb) (cdr sb)) acc))
             (xa-be-x64-sh-collect iv (fx+ i 1) n lbl-pos call-arity-m safe-min gc-lo has-sete-p touched acc)))
         (xa-be-x64-sh-collect iv (fx+ i 1) n lbl-pos call-arity-m safe-min gc-lo has-sete-p touched acc)))))
@@ -638,7 +627,7 @@
 ;; `lea`) or catch-frame push (tail-call conversion declined).
 (def xa-be-x64-steady-prescan (xs prev stubs jccs flags)
   (if (null xs)
-    (if (and (pairp jccs) (pairp stubs) (xa-be-x64-sh-any-key-p jccs (xa-be-x64-sh-put-keys stubs (map))))
+    (if (and (pairp jccs) (pairp stubs) (xa-air-sroa-any-in-p jccs (xa-obj-x64-str-set stubs (map))))
       (fxor flags 1)
       flags)
     (let* ((ins (car xs))
@@ -700,7 +689,7 @@
         ir1))))
 
 ;; Runtime helpers `xa-be-x64-rt-tailcall` may tail-jump to: single-value allocators whose only failure, out of
-;; memory, is a fatal exit (mirroring `xa-be-a64-tco-rt-ok-p`). Raising helpers (`rt_b_vec_ref`, `rt_add2`, ...)
+;; memory, is a fatal exit (shared with AArch64 TCO). Raising helpers (`rt_b_vec_ref`, `rt_add2`, ...)
 ;; stay calls so runtime backtraces preserve the calling frame.
 (def xa-be-x64-tco-rt-ok-p (lbl)
   (and (stringp lbl) (or (equal lbl "rt_alloc") (equal lbl "rt_alloc_slow") (equal lbl "rt_b_cons"))))
@@ -1053,7 +1042,7 @@
          (a-k (and (eq (xa-air-v-op-tag a) 'imm-i) (= (xa-air-v-op-arg1 a) k)))
          (b-k (and (eq (xa-air-v-op-tag b) 'imm-i) (= (xa-air-v-op-arg1 b) k))))
     (cond
-      ((not (equal (str (xa-air-v-dst-type (car (xa-air-inst-dsts ins)))) "i64")) nil)
+      ((not (equal (str (xa-air-v-param-type (car (xa-air-inst-dsts ins)))) "i64")) nil)
       ((equal op "l.xor") (or (and a-v b-k) (and b-v a-k)))
       ((equal op "l.sub") (and a-v b-k))
       ((equal op "l.add") (or (and a-v (eq (xa-air-v-op-tag b) 'imm-i) (= (+ (xa-air-v-op-arg1 b) k) 0))
@@ -1075,7 +1064,7 @@
       (cond
         ((null d) (xa-be-x64-nzc-scan insts (fx+ i 1) n v k v-fix-p nzs res))
         ((and (equal (str (xa-air-inst-op ins)) "l.ctz") (eq (xa-air-v-op-tag a) 'var)
-              (equal (str (xa-air-v-dst-type d)) "i64") (has nzs (xa-air-v-op-arg1 a)))
+              (equal (str (xa-air-v-param-type d)) "i64") (has nzs (xa-air-v-op-arg1 a)))
          (xa-be-x64-nzc-scan insts (fx+ i 1) n v k v-fix-p nzs (put res (xa-air-v-dst-name d) t)))
         ((xa-be-x64-nzc-diff-p ins v k v-fix-p)
          (xa-be-x64-nzc-scan insts (fx+ i 1) n v k v-fix-p (put nzs (xa-air-v-dst-name d) t) res))
@@ -1204,7 +1193,7 @@
 (def- xa-be-x64-rmw-at (insts i n ctx m)
   (let* ((ld (xa-air-v-inst-at insts i))
          (ds (xa-air-inst-dsts ld)))
-    (if (not (and (pairp ds) (null (cdr ds)) (equal (str (xa-air-v-dst-type (car ds))) "i64")
+    (if (not (and (pairp ds) (null (cdr ds)) (equal (str (xa-air-v-param-type (car ds))) "i64")
                   (xa-be-x64-rmw-mem-p ld "l.load" nil nil)))
       m
       (let* ((w (xa-air-v-dst-name (car ds)))
@@ -1214,7 +1203,7 @@
              (k (if (equal (xa-be-x64-use-cnt (at ctx 8) w) 1) (xa-be-x64-rmw-find-op insts (fx+ i 1) n w 8) -1))
              (a (if (fx>= k 0) (xa-air-v-inst-at insts k) nil))
              (ads (if (null a) nil (xa-air-inst-dsts a)))
-             (nw (if (and (pairp ads) (null (cdr ads)) (equal (str (xa-air-v-dst-type (car ads))) "i64"))
+             (nw (if (and (pairp ads) (null (cdr ads)) (equal (str (xa-air-v-param-type (car ads))) "i64"))
                    (xa-air-v-dst-name (car ads)) nil))
              (s (if (and (not (null nw)) (fx< (fx+ k 1) n)) (xa-air-v-inst-at insts (fx+ k 1)) nil))
              (sv (if (null s) nil (nth 3 (xa-air-inst-args s))))
@@ -1335,7 +1324,7 @@
          (layout (xa-air-opt-loop-layout emit-ord blks bmap nil nil))
          (ctx0 (vec fn-lbl-map data-map loc-map vmap fr ra-res blk-lbl-map bmap use-cnt-m bjoin-m
                  (xa-be-x64-ft-align-m (car layout) blks bmap (cdr layout))
-                 (xa-be-x64-save-plan-map (xa-air-ra-res-save-plan ra-res) (map))
+                 (xa-be-leaf-ut-al-map (xa-air-ra-res-save-plan ra-res) (map))
                  jtbl-blk-m td (xa-be-x64-nz-ctz-map air-l-fn) nil))
          (ctx (vec-set ctx0 15 (xa-be-x64-rmw-map air-l-fn ctx0)))
          (st0 (list nil nil (xa-dws-x64-reset cmod2)))
@@ -1378,7 +1367,7 @@
                            (xa-air-v-has-attr-p (xa-air-fn-attrs air-l-fn) "ffi-export")
                            (and (stringp fn-lbl) (fx>= (len fn-lbl) 3) (string-eq-at fn-lbl 0 "rt_")))
                      ir-clean0
-                     (let* ((no-eh-dbg (and (null dbg-m) (not (xa-be-x64-fn-has-handler-p blks 0 (xa-air-v-nblks blks)))))
+                     (let* ((no-eh-dbg (and (null dbg-m) (not (xa-air-ra-blocks-have-handler-p blks 0 (xa-air-v-nblks blks)))))
                             (rets (xa-air-fn-rets air-l-fn))
                             (sr0 (and (not mv-ret-p) (fx<= (xa-list-len rets) 1)
                                       (xa-air-v-has-attr-p (xa-air-fn-attrs air-l-fn) "sv-nomv")))
@@ -1833,11 +1822,6 @@
         ((and (has sm (car cands)) (fx= (fxand um (fxshl 1 (car cands))) 0)) (car cands))
         (t (xa-be-x64-pp-hbm-pick-reg (cdr cands) sm um))))
 
-(def- xa-be-x64-pp-hbm-pick-cm (cands cm (bcm i64)) -> i64
-  (cond ((null cands) -1)
-        ((and (has cm (car cands)) (fx= (fxand bcm (fxshl 1 (car cands))) 0)) (car cands))
-        (t (xa-be-x64-pp-hbm-pick-cm (cdr cands) cm bcm))))
-
 (def- xa-be-x64-pp-hbm-rw (xs (kreg i64) kv cval lbl-to-bid live-in-m (ret-mask i64) acc)
   (if (null xs) (reverse acc)
     (let* ((ins (car xs)) (op (car ins)) (r1 (cdr xs)))
@@ -1997,7 +1981,7 @@
                                    (kv (if (null bk) nil (car bk))) (bc (if (null bk) 0 (cdr bk)))
                                    (fr (if (null kv) -1 (xa-be-x64-pp-hbm-pick-reg '(14 15 3 12 13) sm (nth 0 sc))))
                                    (cr (if (and (fx< fr 0) (not (null kv)) (fx>= bc 5) (fx> (fx* 2 bc) (nth 3 sc)))
-                                         (xa-be-x64-pp-hbm-pick-cm '(3 14 15 12 13 0 1 2 8 9 10) cm (nth 2 sc)) -1))
+                                         (xa-be-x64-pp-hbm-pick-reg '(3 14 15 12 13 0 1 2 8 9 10) cm (nth 2 sc)) -1))
                                    (kreg (if (fx>= fr 0) fr cr))
                                    (cval (if (and (fx< fr 0) (fx>= cr 0)) (get cm cr) nil)))
                               (if (fx< kreg 0)
@@ -2316,8 +2300,10 @@
 
 (def- xa-be-x64-pp-abl-rw (xs back-m (prev-op i64) (chg i64) (has-s i64) acc)
   (if (null xs)
-    (if (fx= chg 0) nil
-      (if (fx= has-s 0) (reverse acc) (xa-be-x64-pp-abl-widen-rev acc nil)))
+    (cond
+      ((fx= chg 0) nil)
+      ((fx= has-s 0) (reverse acc))
+      (t (xa-be-x64-pp-abl-widen-rev acc nil)))
     (let* ((ins (car xs)) (op (car ins))
            (hs1 (if (or (fx= op 6) (fx= op 8)) 1 has-s)))
       (cond

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 238 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 237 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -2827,7 +2827,6 @@ func xaAirLBuildMvCandSet(defs any, acc any) any {
 }
 
 // Last proper element of non-empty list `xs` without reversing.
-// local
 func xaAirLLastCar(xs any) any {
 	if pairp(alTail(xs)) {
 		return xaAirLLastCar(alTail(xs))
@@ -4577,15 +4576,6 @@ func xaAirLGuardOkBlk(pfx any, bok0 any, st any) any {
 	}
 }
 
-// Mint a guard's failure block: the caller's next-member block for a union member, else a private trap block.
-func xaAirLGuardFailBlk(pfx any, bfail any, st any) any {
-	if (bfail == nil) {
-		return xaAirLFreshBlk(pfx, st)
-	} else {
-		return alCons(bfail, st)
-	}
-}
-
 // Close a guard emitted in trapping mode by raising `Type error` on the cold failure block and opening the
 // success block; a union member (non-nil `bfail`) leaves both blocks to the chain that owns them.
 func xaAirLFinishGuardBlks(bok any, btr any, bfail any, st any) any {
@@ -4605,7 +4595,7 @@ func xaAirLFinishGuardBlks(bok any, btr any, bfail any, st any) any {
 func xaAirLEmitTupRetguard(v any, n any, bok0 any, bfail any, st any) any {
 	bl := xaAirLFreshBlk("tgl_", st)
 	okr := xaAirLGuardOkBlk("tgok_", bok0, alTail(bl))
-	trr := xaAirLGuardFailBlk("tgtr_", bfail, alTail(okr))
+	trr := xaAirLGuardOkBlk("tgtr_", bfail, alTail(okr))
 	bok := alHead(okr)
 	btr := alHead(trr)
 	if (n == nil) {
@@ -4653,7 +4643,7 @@ func xaAirLEmitTupRetguard(v any, n any, bok0 any, bfail any, st any) any {
 func xaAirLEmitTvecRetguard(v any, kind any, n any, bok0 any, bfail any, st any) any {
 	bl := xaAirLFreshBlk("tvl_", st)
 	okr := xaAirLGuardOkBlk("tvok_", bok0, alTail(bl))
-	trr := xaAirLGuardFailBlk("tvtr_", bfail, alTail(okr))
+	trr := xaAirLGuardOkBlk("tvtr_", bfail, alTail(okr))
 	bok := alHead(okr)
 	btr := alHead(trr)
 	kr := xaAirLEmit1(
@@ -4703,7 +4693,7 @@ func xaAirLEmitAdtRetguard(v any, base any, nvars any, bok0 any, bfail any, st a
 	blo := xaAirLFreshBlk("aglo_", alTail(bt))
 	bhi := xaAirLFreshBlk("aghi_", alTail(blo))
 	okr := xaAirLGuardOkBlk("agok_", bok0, alTail(bhi))
-	trr := xaAirLGuardFailBlk("agtr_", bfail, alTail(okr))
+	trr := xaAirLGuardOkBlk("agtr_", bfail, alTail(okr))
 	bok := alHead(okr)
 	btr := alHead(trr)
 	st1 := xaAirLEmitPlainVecGuardBr(v, alHead(bl), btr, alTail(trr))
@@ -4805,7 +4795,7 @@ func xaAirLEmitStructRetguard(v any, gk any, bok0 any, bfail any, st any) any {
 	bl := xaAirLFreshBlk("sgl_", st)
 	bt := xaAirLFreshBlk("sgt_", alTail(bl))
 	okr := xaAirLGuardOkBlk("sgok_", bok0, alTail(bt))
-	trr := xaAirLGuardFailBlk("sgtr_", bfail, alTail(okr))
+	trr := xaAirLGuardOkBlk("sgtr_", bfail, alTail(okr))
 	bok := alHead(okr)
 	btr := alHead(trr)
 	st1 := func() any {
@@ -4947,7 +4937,7 @@ func xaAirLGkSymlitP(gk any) any {
 // is one member of a `(or ...)` union guard.
 func xaAirLEmitSymlitRetguard(v any, nm any, bok0 any, bfail any, st any) any {
 	okr := xaAirLGuardOkBlk("ylok_", bok0, st)
-	trr := xaAirLGuardFailBlk("yltr_", bfail, alTail(okr))
+	trr := xaAirLGuardOkBlk("yltr_", bfail, alTail(okr))
 	bok := alHead(okr)
 	btr := alHead(trr)
 	sr := xaAirLEmitSym(nm, alTail(trr))
@@ -4979,7 +4969,7 @@ func xaAirLGkRecP(gk any) any {
 // guard and name the chain's blocks inside a `(or ...)` / `(opt ...)` guard.
 func xaAirLEmitRecRetguard(v any, pname any, bok0 any, bfail any, st any) any {
 	okr := xaAirLGuardOkBlk("rcok_", bok0, st)
-	trr := xaAirLGuardFailBlk("rctr_", bfail, alTail(okr))
+	trr := xaAirLGuardOkBlk("rctr_", bfail, alTail(okr))
 	bok := alHead(okr)
 	btr := alHead(trr)
 	cr := xaAirLEmit1(
@@ -5256,7 +5246,7 @@ func xaAirLEmitPvecRetguard(v any, bok0 any, bfail any, st any) any {
 	brv := xaAirLFreshBlk("pvrv_", alTail(br))
 	brvl := xaAirLFreshBlk("pvrvl_", alTail(brv))
 	okr := xaAirLGuardOkBlk("pvok_", bok0, alTail(brvl))
-	trr := xaAirLGuardFailBlk("pvtr_", bfail, alTail(okr))
+	trr := xaAirLGuardOkBlk("pvtr_", bfail, alTail(okr))
 	bok := alHead(okr)
 	btr := alHead(trr)
 	st1 := xaAirLEmitPlainVecGuardBr(v, alHead(bl), btr, alTail(trr))

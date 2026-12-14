@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 243 fns, 0 structs | 32 effectful]
+# [Alien pure view (python) | 238 fns, 0 structs | 32 effectful]
 # effects: sys-exec=2, xa-jit-call=1, io=5
 from __future__ import annotations
 # Alien semantics helpers used below
@@ -491,7 +491,7 @@ def xa_compile_xao_air_x64_core_fmt(forms0, objid, extalist, forcehooks, ifitems
         else xa_infer_types_mod(mod1f)
     )
     mod1ty = xa_xao_eta_wrap_effpoly_mod(mod1ty0)
-    local_set = xa_build_name_set(xa_cmod_xcmfunord(mod1ty), None)
+    local_set = xa_air_l_rcc_name_set(xa_cmod_xcmfunord(mod1ty), None)
     extalist1 = xa_xao_gen_ref_externs(gen_refs, local_set, extalist)
     alias_metas = xa_append_fast(ifm, xa_ta_own_metas(mforms, ifm))
     mv_ret_map = xa_xao_a64_mv_ret_map(xa_tgx_ext_items(ifitems), alias_metas, {})
@@ -921,7 +921,7 @@ def xa_trm_hdr_bare_tail(ps, acc):
 # Rebuild a `def` header without its trait constraints, so a walker that only needs `(name a b !e)` reads the
 # same shape whether or not the source constrained the parameters.
 def xa_trm_hdr_bare(hdr):
-    if (pairp(hdr) and symbolp(head(hdr)) and al_truthy(xa_proper_list_p(hdr))):
+    if (pairp(hdr) and symbolp(head(hdr)) and al_truthy(xa_asm_proper_list_p(hdr))):
         return cons(head(hdr), xa_trm_hdr_bare_tail(tail(hdr), None))
     else:
         return hdr
@@ -973,16 +973,12 @@ def xa_trm_impl_method_forms(f):
     else:
         return None
 
-# Test whether a trait body entry is the Wave-T11 `:super` keyword introducing a supertrait specification.
-def xa_trm_super_kw_p(x):
-    return (symbolp(x) and (al_bool((not (x is None))) and al_equal(string_downcase(str(x)), ":super")))
-
 # Trait body entries with every `:super <spec>` pair removed, so method collection never reads a supertrait
 # specification as a method signature.
 def xa_trm_trait_members(ms, acc):
     if (pairp(ms) is None):
         return reverse(acc)
-    elif al_truthy(xa_trm_super_kw_p(head(ms))):
+    elif al_truthy(xa_tr_super_kw_p(head(ms))):
         return xa_trm_trait_members((tail(tail(ms)) if pairp(tail(ms)) else None), acc)
     else:
         return xa_trm_trait_members(tail(ms), cons(head(ms), acc))
@@ -992,7 +988,7 @@ def xa_trm_trait_members(ms, acc):
 def xa_trm_trait_super_names(ms, acc):
     if (pairp(ms) is None):
         return acc
-    elif al_truthy(xa_trm_super_kw_p(head(ms))):
+    elif al_truthy(xa_tr_super_kw_p(head(ms))):
         sp = (nth(1, ms) if pairp(tail(ms)) else None)
         return xa_trm_trait_super_names((tail(tail(ms)) if pairp(tail(ms)) else None), xa_trmp_super_spec_names(sp, acc))
     else:
@@ -1062,7 +1058,7 @@ def xa_trm_impl_head(f):
 def xa_trm_lower_method(m, trait, type_):
     if (pairp(m) and
         symbolp(head(m)) and
-        al_truthy(xa_proper_list_p(m)) and
+        al_truthy(xa_asm_proper_list_p(m)) and
         pairp(tail(m)) and
         pairp(tail(tail(m))) and
         al_truthy(xa_trm_def_head_p(string_downcase(str(head(m)))))):
@@ -1164,18 +1160,9 @@ def xa_trm_keep_impls(mod):
 def xa_xif_head_in_p(f, names):
     if (pairp(f) and symbolp(head(f))):
         hn = string_downcase(str(head(f)))
-        return xa_xif_name_in_p(hn, names)
+        return xa_air_dual_str_mem_p(hn, names)
     else:
         return None
-
-# Linear membership test for a lowercased string in a list of head names.
-def xa_xif_name_in_p(hn, names):
-    if (names is None):
-        return None
-    elif al_equal(hn, head(names)):
-        return True
-    else:
-        return xa_xif_name_in_p(hn, tail(names))
 
 # Filter a list of top-level forms down to those whose head symbol appears in `names`.
 def xa_xif_pick(forms, names, acc):
@@ -1280,7 +1267,7 @@ def xa_xif_len_index_p(x):
                     if symbolp(head(x))
                     else None
                 )
-                if al_truthy(xa_proper_list_p(x))
+                if al_truthy(xa_asm_proper_list_p(x))
                 else None
             )
             if pairp(x)
@@ -1313,7 +1300,7 @@ def xa_xif_lenvec_ret_p(rawret):
                 if pairp(tail(rawret))
                 else None
             )
-            if al_truthy(xa_proper_list_p(rawret))
+            if al_truthy(xa_asm_proper_list_p(rawret))
             else None
         )
         if pairp(rawret)
@@ -1330,7 +1317,7 @@ def xa_xif_lenvec_ret_p(rawret):
 # such a return (`((f64-vec (+ N 1)) (pred result))`) still strips to `(f64-vec (+ N 1))`.
 def xa_xif_strip_ret_ref(rawret, fntpset):
     if (pairp(rawret) and
-        al_truthy(xa_proper_list_p(rawret)) and
+        al_truthy(xa_asm_proper_list_p(rawret)) and
         pairp(tail(rawret)) and
         (tail(tail(rawret)) is None) and
         pairp(nth(1, rawret)) and
@@ -1527,7 +1514,7 @@ def xa_xif_canon_vlin_rec(items, acc):
         return xa_append_fast(reverse(acc), items)
     else:
         it = head(items)
-        if (((pairp(tail(it)) if al_truthy(xa_proper_list_p(it)) else None) if pairp(it) else None) is None):
+        if (((pairp(tail(it)) if al_truthy(xa_asm_proper_list_p(it)) else None) if pairp(it) else None) is None):
             return xa_xif_canon_vlin_rec(tail(items), cons(it, acc))
         elif pairp(tail(tail(it))):
             fty = nth(2, it)
@@ -1549,7 +1536,7 @@ def xa_xif_canon_vlin_dyn(items, acc):
     if (pairp(items) is None):
         return reverse(acc)
     elif (pairp(head(items)) and
-        al_truthy(xa_proper_list_p(head(items))) and
+        al_truthy(xa_asm_proper_list_p(head(items))) and
         al_equal(xa_list_len(head(items)), 3) and
         symbolp(head(head(items))) and
         al_equal(str(head(head(items))), "=")):
@@ -1562,7 +1549,7 @@ def xa_xif_canon_vlin_raw(ty):
     if ((
         (
             (symbolp(head(ty)) and al_bool((not (head(ty) is None))))
-            if al_truthy(xa_proper_list_p(ty))
+            if al_truthy(xa_asm_proper_list_p(ty))
             else None
         )
         if pairp(ty)
@@ -1585,7 +1572,7 @@ def xa_xif_canon_vlin_raw(ty):
         elif (al_equal(hs, "fn") and pairp(tail(ty)) and pairp(tail(tail(ty)))):
             ps = (
                 xa_xif_canon_vlin_list(nth(1, ty), None)
-                if al_truthy(xa_proper_list_p(nth(1, ty)))
+                if al_truthy(xa_asm_proper_list_p(nth(1, ty)))
                 else nth(1, ty)
             )
             rt = xa_xif_canon_vlin_raw1(nth(2, ty))
@@ -1799,8 +1786,12 @@ def xa_xif_sig_lines_t21(defs, stypes, isgen, seen, acc, t21p):
 # tail, the only shape `xa-xif-sig-line` can stub without walking a dotted list or a bare-symbol parameter list.
 def xa_xif_def_shape_ok_p(f):
     return (
-        ((xa_proper_list_p(nth(2, f)) if pairp(tail(tail(f))) else None) if pairp(tail(f)) else None)
-        if al_truthy(xa_proper_list_p(f))
+        (
+            (xa_asm_proper_list_p(nth(2, f)) if pairp(tail(tail(f))) else None)
+            if pairp(tail(f))
+            else None
+        )
+        if al_truthy(xa_asm_proper_list_p(f))
         else None
     )
 
@@ -2481,7 +2472,7 @@ def xa_xif_scan_unit(forms, objid, items, ifm, privmap, mod):
     linked = tail(xr)
     xforms = xa_tgx_globalize(
         xa_mod_localize_priv_defs(head(xr), privmap, None),
-        xa_tgx_union(nth(1, linked), None),
+        xa_str_list_to_avl(nth(1, linked), None),
         None
     )
     _rsv = (True if al_equal(objid, "std_") else xa_xao_chk_reserved_defs(xforms))
@@ -3347,34 +3338,13 @@ def xa_xif_sha_k():
 def xa_xif_rotr(x, n):
     return ((x >> (n & 63)) | al_wrap(((x & al_wrap((al_wrap((1 << (n & 63))) - 1))) << (al_wrap((32 - n)) & 63))))
 
-# Message bytes of string `s` (positions `i..`) consed in reverse onto `acc`.
-def xa_xif_sha_bytes(s, i, n, acc):
-    if (i >= n):
-        return acc
-    else:
-        return xa_xif_sha_bytes(s, al_wrap((i + 1)), n, cons(al_at(s, i), acc))
-
-# `k` zero bytes consed onto `acc`.
-def xa_xif_sha_zeros(k, acc):
-    if (k <= 0):
-        return acc
-    else:
-        return xa_xif_sha_zeros(al_wrap((k - 1)), cons(0, acc))
-
-# Big-endian bytes of the 64-bit bit length `bits`, the last `k` of them consed onto `acc` (low byte first).
-def xa_xif_sha_len(bits, k, acc):
-    if (k <= 0):
-        return acc
-    else:
-        return xa_xif_sha_len((bits >> 8), al_wrap((k - 1)), cons((bits & 255), acc))
-
 # Padded message of `s` as a byte vector (a multiple of 64 bytes).
 def xa_xif_sha_pad(s):
     n = al_len(s)
-    r0 = cons(128, xa_xif_sha_bytes(s, 0, n, None))
+    r0 = cons(128, xa_obj_unpack_str(s, 0, n, None))
     z = (al_wrap((56 - (al_wrap((n + 1)) % 64))) & 63)
-    r1 = xa_xif_sha_zeros(z, r0)
-    return xa_air_list_to_vec(xa_rev_prepend(r1, xa_xif_sha_len(al_wrap((n * 8)), 8, None)))
+    r1 = xa_gcd_zeros(z, r0)
+    return xa_air_list_to_vec(xa_rev_prepend(r1, xa_obj_unpack_pk(al_wrap((n * 8)), 8, None)))
 
 # Message schedule word `t` of the block at byte offset `off`, from the reversed list `ws` of words `0..t-1`.
 def xa_xif_sha_w(m, off, t, ws):
@@ -3682,7 +3652,7 @@ def xa_xif_abi_entry_valid_p(m):
                 if stringp(nth(1, m))
                 else None
             )
-            if al_truthy(xa_proper_list_p(m))
+            if al_truthy(xa_asm_proper_list_p(m))
             else None
         )
         if al_truthy(xa_xif_abi_entry_p(m))
@@ -3792,7 +3762,7 @@ def xa_xao_mod_body_exp_mac_p(body, exps):
     else:
         f = head(body)
         if al_truthy(xa_umac_form_is_defmacro_p(f)):
-            if ((xa_proper_list_p(f) is None) or (xa_list_len(f) < 4) or (symbolp(nth(1, f)) is None)):
+            if ((xa_asm_proper_list_p(f) is None) or (xa_list_len(f) < 4) or (symbolp(nth(1, f)) is None)):
                 return True
             else:
                 mnm = string_downcase(str(nth(1, f)))
@@ -3861,7 +3831,7 @@ def xa_xao_collect_pub_defs(forms, acc):
             return xa_avl_keys_stk([acc], None)
     else:
         f = head(forms)
-        if (pairp(f) and al_truthy(xa_proper_list_p(f)) and symbolp(head(f)) and pairp(tail(f))):
+        if (pairp(f) and al_truthy(xa_asm_proper_list_p(f)) and symbolp(head(f)) and pairp(tail(f))):
             hn = string_downcase(str(head(f)))
             if ((al_equal(hn, "def") or al_equal(hn, "defun")) and (not (xa_def_hdr_name(nth(1, f)) is None))):
                 return xa_xao_collect_pub_defs(tail(forms), xa_avl_put(string_downcase(str(xa_def_hdr_name(nth(1, f)))), True, acc))
@@ -3951,7 +3921,7 @@ def xa_xao_collect_helpers_ext_refs(helpers, hmap, tmap, mmap, acc):
         hbody = (nth(4, xa_split_defun_sig(tail(tail(tail(hf))))) if al_truthy(is_def) else None)
         hlex = (xa_umac_bind_ps_avl(nth(2, hf), None) if al_truthy(is_def) else None)
         hsyms0 = (
-            xa_umac_tag_val_syms(xa_umac_scan_eval_syms(xa_umac_push_lex_list(hbody, hlex, None), None), None)
+            xa_umac_tag_val_syms(xa_umac_scan_eval_syms(xa_ffi_push_env_exprs(hbody, hlex, None), None), None)
             if al_truthy(is_def)
             else None
         )

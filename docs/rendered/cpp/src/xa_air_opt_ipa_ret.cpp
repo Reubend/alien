@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 231 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 227 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -499,7 +499,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
 [[nodiscard]] AlVal xa_air_opt_sb_add_ps(auto ps, auto acc);
 [[nodiscard]] AlVal xa_air_opt_sb_add_is(std::vector<AlVal> insts, int64_t i, int64_t n, auto acc);
 [[nodiscard]] AlVal xa_air_opt_sb_pick_hot(int64_t j, auto p0, int64_t b_rng, int64_t b_chk, auto chkm, auto rng_info, std::vector<AlVal> blocks, auto blkidx);
-[[nodiscard]] AlVal xa_air_opt_sb_list_set(auto xs, auto acc);
 [[nodiscard]] AlVal xa_air_opt_sb_arm_ok(auto hot_ref, int64_t j, auto p0, auto bval, auto def_set, std::vector<AlVal> blocks, auto blkidx);
 [[nodiscard]] AlVal xa_air_opt_sb_hot_args_ok_p(auto eas, auto p0, auto bval, auto def_set);
 [[nodiscard]] AlVal xa_air_opt_sb_edge_match(int64_t b, int64_t slot, auto ref, auto plan, std::vector<AlVal> blocks, auto blkidx, auto preds_m, auto idom, auto def_m, auto valtbl);
@@ -956,17 +955,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// Index of parameter `nm` in `ps`, or -1.
-[[nodiscard]] AlVal xa_air_ipa_param_idx(auto ps, auto nm, int64_t j) {
-  if (al_is_null(ps)) {
-    return int64_t{-1};
-  } else if (al_equal(xa_air_v_param_name(al_head(ps)), nm)) {
-    return j;
-  } else {
-    return xa_air_ipa_param_idx(al_tail(ps), nm, al_fx_add(j, int64_t{1}));
-  }
-}
-
 /// Defining instruction of variable `nm` under value table `vt` (nil for a parameter or an unknown name).
 [[nodiscard]] AlVal xa_air_ipa_def_inst(auto nm, auto vt, auto blocks) {
   const auto ve = al_get(vt, nm);
@@ -997,7 +985,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
     if (al_equal(dop, "param")) {
       const auto blk = al_vec_ref(blocks, al_nth(int64_t{3}, ve));
       const auto args = al_get(inc1, xa_air_blk_name(blk));
-      const auto j = al_if(al_is_null(args), [&]() { return int64_t{-1}; }, [&]() { return xa_air_ipa_param_idx(xa_air_blk_params(blk), nm, int64_t{0}); });
+      const auto j = al_if(al_is_null(args), [&]() { return int64_t{-1}; }, [&]() { return xa_air_opt_sf_param_pos(xa_air_blk_params(blk), nm, int64_t{0}); });
       if ((j < int64_t{0}) || (j >= xa_list_len(args))) {
         return op;
       } else {
@@ -1977,18 +1965,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   ), al_nth(int64_t{2}, jp));
 }
 
-/// Map of the blocks of `xs` (`(b ...)` records) by block index.
-[[nodiscard]] AlVal xa_air_ipa_by_blk(auto xs, auto acc) {
-  if (al_is_null(xs)) {
-    return acc;
-  } else {
-    return xa_air_ipa_by_blk(
-      al_tail(xs),
-      al_put(acc, al_nth(int64_t{0}, al_head(xs)), al_head(xs))
-    );
-  }
-}
-
 /// Rewrites every block of `fn` from `b` for its clone: sites (`sm`), return joins (`joins`) and forwarding tail calls
 /// (`fwm`, retargeted through `names`). Returns the block list (reversed in `acc`).
 [[nodiscard]] AlVal xa_air_ipa_clone_blks(auto blocks, int64_t b, int64_t nb, auto fn, auto sp, auto lc, auto sm, auto fwm, auto names, auto tys, auto taken, auto acc) {
@@ -2052,8 +2028,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
     fn,
     sp,
     lc,
-    xa_air_ipa_by_blk(al_nth(int64_t{0}, lc), AlMap{}),
-    xa_air_ipa_by_blk(al_nth(int64_t{1}, lc), AlMap{}),
+    xa_obj_x64_sym_map(al_nth(int64_t{0}, lc), AlMap{}),
+    xa_obj_x64_sym_map(al_nth(int64_t{1}, lc), AlMap{}),
     names,
     tys,
     AlMap{},
@@ -3230,10 +3206,10 @@ template <typename C> inline auto al_reverse(const C& xs) {
 /// Value of operand `op` during a thread walk: its binding in `env` (an operand, `(cst imm)` for a skipped `h.const`, or
 /// 'true / 'false for a decided test), then the `h.const` immediate `cvm` records for a variable, else the operand.
 [[nodiscard]] AlVal xa_air_sroa_tt_val(auto op, auto env, auto cvm) {
-  const auto nm = xa_air_sroa_vname(op);
+  const auto nm = xa_ffi_cstr_op_var(op);
   const auto v0 = al_if(((!al_is_null(nm)) && al_has(env, nm)), [&]() { return al_get(env, nm); }, [&]() { return op; });
   const auto v = al_if((al_is_pair(v0) && al_eq(al_head(v0), al_sym("cst"))), [&]() { return al_nth(int64_t{1}, v0); }, [&]() { return v0; });
-  const auto vn = al_if(al_is_sym(v), [&]() { return nullptr; }, [&]() { return xa_air_sroa_vname(v); });
+  const auto vn = al_if(al_is_sym(v), [&]() { return nullptr; }, [&]() { return xa_ffi_cstr_op_var(v); });
   if ((!al_is_null(vn)) && al_has(cvm, vn)) {
     return al_get(cvm, vn);
   } else {
@@ -3318,7 +3294,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
     return al_reverse(acc);
   } else {
     const auto a = al_head(args);
-    const auto nm = xa_air_sroa_vname(a);
+    const auto nm = xa_ffi_cstr_op_var(a);
     const auto v = al_if(((!al_is_null(nm)) && al_has(env, nm)), [&]() { return al_get(env, nm); }, [&]() { return a; });
     return xa_air_sroa_tt_args(
       al_tail(args),
@@ -3356,19 +3332,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// Binds block parameters to the walk values of their edge arguments.
-[[nodiscard]] AlVal xa_air_sroa_tt_bind(auto ps, auto args, auto env) {
-  if (al_is_null(ps) || al_is_null(args)) {
-    return env;
-  } else {
-    return xa_air_sroa_tt_bind(
-      al_tail(ps),
-      al_tail(args),
-      al_put(env, xa_air_v_param_name(al_head(ps)), al_head(args))
-    );
-  }
-}
-
 /// Follows the edge into block `name` carrying `args` (`cx` = `(blocks blkidx inc badt cvm)`). The first block (the
 /// join) may have any number of predecessors; each later one is skipped only when the previous block is its sole
 /// predecessor and it holds nothing but constants and tests. Returns `(target targs decided region)` for the first block
@@ -3394,7 +3357,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       }
     );
     const auto insts = xa_air_blk_insts(blk);
-    const auto env1 = xa_air_sroa_tt_bind(xa_air_blk_params(blk), args, env);
+    const auto env1 = xa_air_r2j_bind_params(xa_air_blk_params(blk), args, env);
     const auto env2 = al_if(al_truthy(single), [&]() { return xa_air_sroa_tt_insts(insts, int64_t{0}, al_len(insts), env1, al_nth(int64_t{4}, cx)); }, [&]() { return nullptr; });
     const auto nx = al_if(al_is_null(env2), [&]() { return nullptr; }, [&]() { return xa_air_sroa_tt_next(xa_air_blk_term(blk), env2); });
     if (!al_is_null(nx)) {
@@ -3671,8 +3634,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
     const auto p = al_head(ps);
     const auto a = al_head(args);
     const auto ok = (al_is_null(al_if((al_is_pair(al_tail(p)) && al_is_pair(al_tail(al_tail(p)))), [&]() { return al_nth(int64_t{2}, p); }, [&]() { return nullptr; })) &&
-      (!al_is_null(xa_air_sroa_vname(a))) &&
-      (!(al_equal(xa_air_sroa_vname(a), xa_air_v_param_name(p)))));
+      (!al_is_null(xa_ffi_cstr_op_var(a))) &&
+      (!(al_equal(xa_ffi_cstr_op_var(a), xa_air_v_param_name(p)))));
     return xa_air_sroa_f1_params(
       al_tail(ps),
       al_tail(args),
@@ -3715,7 +3678,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
 /// Final operand of the substitution chain from `op` (at most `fuel` steps), or nil when the chain does not end within
 /// them (a cycle).
 [[nodiscard]] AlVal xa_air_sroa_f1_final(auto op, auto subst, int64_t fuel) {
-  const auto nm = xa_air_sroa_vname(op);
+  const auto nm = xa_ffi_cstr_op_var(op);
   const auto rep = al_if(al_is_null(nm), [&]() { return nullptr; }, [&]() { return al_get(subst, nm); });
   if (al_is_null(rep)) {
     return op;
@@ -4604,7 +4567,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
 }
 
 /// Copies instructions `insts[i..end)` into a fresh vector.
-// local
 [[nodiscard]] AlVal xa_air_opt_ll_vec_slice(std::vector<AlVal> insts, int64_t i, int64_t end, auto acc) {
   if (i >= end) {
     return xa_air_list_to_vec(al_reverse(acc));
@@ -4752,7 +4714,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
           al_list(
             al_list(
               xa_air_v_dst_name(al_head(ds)),
-              xa_air_v_dst_type(al_head(ds)),
+              xa_air_v_param_type(al_head(ds)),
               xa_air_inst_facts(ins)
             )
           )
@@ -4858,7 +4820,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       b,
       new_b,
       extra,
-      xa_air_opt_bw_rev_onto(extra, al_cons(new_b, acc))
+      xa_obj_wasm_bs(extra, al_cons(new_b, acc))
     );
   } else {
     return xa_air_opt_ll_splice_blks(
@@ -4932,7 +4894,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
     const auto csrc = xa_air_inst_src(ins);
     const auto d0 = al_head(xa_air_inst_dsts(ins));
     const auto dfacts = xa_air_inst_facts(ins);
-    const auto pdef = al_if(al_is_null(dfacts), [&]() { return al_list(xa_air_v_dst_name(d0), xa_air_v_dst_type(d0)); }, [&]() { return al_list(xa_air_v_dst_name(d0), xa_air_v_dst_type(d0), dfacts); });
+    const auto pdef = al_if(al_is_null(dfacts), [&]() { return al_list(xa_air_v_dst_name(d0), xa_air_v_param_type(d0)); }, [&]() { return al_list(xa_air_v_dst_name(d0), xa_air_v_param_type(d0), dfacts); });
     const auto pa = xa_air_opt_ll_prep_args(
       al_tail(xa_air_inst_args(ins)),
       xa_air_fn_params(cfn),
@@ -5115,7 +5077,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
   return (al_is_pair(ds) &&
     al_is_null(al_tail(ds)) &&
     al_equal(xa_air_v_dst_name(al_head(ds)), name) &&
-    al_equal(xa_air_v_dst_type(al_head(ds)), ty) &&
+    al_equal(xa_air_v_param_type(al_head(ds)), ty) &&
     al_equal(xa_air_inst_op(ins), op) &&
     al_is_null(xa_air_inst_facts(ins)) &&
     al_is_null(xa_air_inst_attrs(ins)));
@@ -5182,11 +5144,11 @@ template <typename C> inline auto al_reverse(const C& xs) {
     const auto src = xa_air_term_src(st);
     const auto si1 = std::vector<AlVal>{nil_test};
     const auto pi1 = xa_air_list_to_vec(
-      al_reverse(xa_air_opt_vec_to_rev_list(
+      al_reverse(xa_air_l_small_vec_push(
         si,
         int64_t{0},
         sn,
-        xa_air_opt_vec_to_rev_list(pi, int64_t{0}, al_fx_sub(pn, int64_t{1}), nullptr)
+        xa_air_l_small_vec_push(pi, int64_t{0}, al_fx_sub(pn, int64_t{1}), nullptr)
       ))
     );
     const auto pt1 = xa_air_mk_term(
@@ -6144,7 +6106,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
 }
 
 /// Adds param/dst names in `ps` to set `acc`.
-// local
 [[nodiscard]] AlVal xa_air_opt_sb_add_ps(auto ps, auto acc) {
   if (al_is_null(ps)) {
     return acc;
@@ -6680,7 +6641,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
   const auto fref = al_nth(int64_t{3}, lm);
   const auto bval = al_nth(int64_t{4}, lm);
   const auto sbids = al_if((b_rng >= int64_t{0}), [&]() { return al_list(j, b_rng, b_chk, b_load); }, [&]() { return al_list(j, b_chk, b_load); });
-  const auto spine_m = xa_air_opt_sb_list_set(sbids, AlMap{});
+  const auto spine_m = xa_obj_x64_str_set(sbids, AlMap{});
   const auto def_set = xa_air_opt_sb_collect_defs(sbids, blocks, AlMap{});
   const auto rf = xa_air_opt_sb_arm_ok(fref, j, p0, bval, def_set, blocks, blkidx);
   const auto rt = al_if((!al_is_null(rf)), [&]() { return nullptr; }, [&]() { return xa_air_opt_sb_arm_ok(tref, j, p0, bval, def_set, blocks, blkidx); });
@@ -6702,16 +6663,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
     return std::vector<AlVal>{j, p0, s_nm, rng_info, b_load, k_val, true, tref, rt, bval, spine_m};
   } else {
     return nullptr;
-  }
-}
-
-/// Builds a membership map from integer list `xs`.
-// local
-[[nodiscard]] AlVal xa_air_opt_sb_list_set(auto xs, auto acc) {
-  if (al_is_null(xs)) {
-    return acc;
-  } else {
-    return xa_air_opt_sb_list_set(al_tail(xs), al_put(acc, al_head(xs), true));
   }
 }
 
@@ -7129,7 +7080,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
 }
 
 /// True when operand list `eas` references `vn`.
-// local
 [[nodiscard]] AlVal xa_air_opt_sb_hot_args_uses_p(auto eas, auto vn) {
   if (al_is_null(eas)) {
     return nullptr;
@@ -7242,7 +7192,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       xa_air_blk_attrs(blk)
     );
     const auto extra = al_get(blks_m, b);
-    const auto acc1 = al_if(al_is_null(extra), [&]() { return al_cons(nblk, acc); }, [&]() { return xa_air_opt_bw_rev_onto(extra, al_cons(nblk, acc)); });
+    const auto acc1 = al_if(al_is_null(extra), [&]() { return al_cons(nblk, acc); }, [&]() { return xa_obj_wasm_bs(extra, al_cons(nblk, acc)); });
     return xa_air_opt_sb_emit_blks(blocks, al_fx_add(b, int64_t{1}), nb, redir_m, blks_m, acc1);
   }
 }

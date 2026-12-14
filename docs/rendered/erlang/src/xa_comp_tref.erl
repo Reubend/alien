@@ -1,13 +1,6 @@
-% [Alien pure view (erlang) | 157 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 149 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_tref_cat_all/2, xa_tref_pure_tok_p/1, xa_tref_evar_name/1, xa_tref_efftok_p/1, xa_tref_efflist_p/1, xa_tref_efflist_p1/1, xa_tref_effarg_p/1, xa_tref_split_args/1, xa_tref_split_args_loop/2, xa_tref_str_lt/2, xa_tref_str_lt_loop/5, xa_tref_ins/3, xa_tref_norm/2, xa_tref_norm_loop/3, xa_tref_union/2, xa_tref_set_eq_p/2, xa_tref_render/1, xa_tref_show/1, xa_tref_var_ok_p/3, xa_tref_var_word/1, xa_tref_hdr_eps/4, xa_tref_hdr_types/2, xa_tref_hdr_evars/2, xa_tref_eff_ok_p/2, xa_tref_chk_clause/4, xa_tref_chk_sig_vars/4, xa_tref_occ_loop/3, xa_tref_strs_p/1, xa_tref_cov_head_p/1, xa_tref_occ_fn/3, xa_tref_occ_push/3, xa_tref_occ_seed/2, xa_tref_ptys/2, xa_tref_variances/4, xa_tref_chk_trait/3, xa_tref_chk_recs/3, xa_tref_trec_eff/1, xa_tref_trec_eps/1, xa_tref_trec_vars/1, xa_tref_trec_with_eff/2, xa_tref_subst/2, xa_tref_subst_elems/3, xa_tref_pure_sym_p/1, xa_tref_drop_pure_clause/2, xa_tref_subst1/2, xa_tref_mentions_p/2, xa_tref_mentions_p1/2, xa_tref_subst_ps/3, xa_tref_put_nth/4, xa_tref_sigma_recs/3, xa_tref_sig_tail/2, xa_tref_mk_sigma/3, xa_tref_impl_raw_hdr/1, xa_tref_strip_app/1, xa_tref_impl_effargs/1, xa_tref_where_kw_p/1, xa_tref_pimpl_split/5, xa_tref_effarg_set/5, xa_tref_chk_set_vars/6, xa_tref_effarg_sets/6, xa_tref_pad/3, xa_tref_wcons/5, xa_tref_wc_sets/5, xa_tref_first_undeclared/2, xa_tref_determined_p/2, xa_tref_in_sets_p/2, xa_tref_chk_determined/3, xa_tref_chk_shorthand/3, xa_tref_chk_short_1/4, xa_tref_merge_ivars/3, xa_tref_unary_traits/3, xa_tref_impl_eff/8, xa_tref_pimpl_hps/3, xa_tref_sym_list/2, xa_tref_reg/7, xa_tref_inst_effs/4, xa_tref_pimpl_effs/5, xa_tref_norm_sets/3, xa_tref_det_sigma/6, xa_tref_det_union/6, xa_tref_inst_effs1/4, xa_tref_union_at/4, xa_tref_subst_tys/3, xa_tref_bang_names/2, xa_tref_undet/3, xa_tref_spec_effenv/5, xa_tref_det_only/3, xa_tref_chk_econs/5, xa_tref_chk_positions/8, xa_tref_hdr_econs/4, xa_tref_spec_parts/2, xa_tref_subst_body/2, xa_tref_subst_params/3, xa_tref_subst_body_elems/3, xa_tref_subst_body1/2, xa_tref_subst_bnds/3, xa_tref_take/3, xa_tref_scope_sets/4, xa_tref_ty_keys/2, xa_tref_find_econ/3, xa_tref_stub/10, xa_tref_wrap_charge/2, xa_tref_gen_charge/4, xa_tref_gen_sigma/5, xa_tref_pos_map/3, xa_tref_keep_mapped/4, xa_tref_stub_fn/7, xa_tref_open_syms/3, xa_tref_sym_names/2, xa_tref_evar_syms/2, xa_tref_meta2_trait_slot/1, xa_tref_meta_wcons/2, xa_tref_meta_tyargs/2, xa_tref_meta_sets/2, xa_tref_meta2_impl_slot/1, xa_tref_pimpl_split_raw/3, xa_tref_pimpl_tparams/1, xa_tref_xif_t18_p/1, xa_tref_meta_eff_p/1, xa_tref_eff_kw_p/1, xa_tref_meta_ep_p/1, xa_tref_meta_eps_p/2, xa_tref_meta_vars_p/2, xa_tref_valid_trait_slot_p/1, xa_tref_valid_meth_effs_p/2, xa_tref_set_ok_p/2, xa_tref_meta_earg_p/2, xa_tref_meta_eargs_p/2, xa_tref_meta_wcon_p/3, xa_tref_meta_tyarg_p/2, xa_tref_meta_wcon_args_p/4, xa_tref_meta_det_p/2, xa_tref_meta_named_p/2, xa_tref_meta_arg_names_p/2, xa_tref_valid_impl_slot_p/2, xa_tref_meta_wcons_p/3, xa_tref_any_in_p/2, xa_tref_ivars_clean_p/1, xa_tref_unpub_set/1, xa_tref_unpub_sets/2, xa_tref_unpub_wcon/1, xa_tref_unpub_wcon_loop/4, xa_tref_unpub_wcons/2, xa_tref_seed_impl/6, xa_tref_read_type/1, xa_tref_chk_items_t18/3, xa_tref_super_effs/5, xa_tref_chk_super_args/3, xa_tref_eff_ok_all_p/2, xa_tref_with_super_effs/2, xa_tref_inv_mapped/4, xa_tref_seffs_mention_p/2, xa_tref_mentions_name_p/2, xa_tref_trec_seffs/1, xa_tref_super_scope/5, xa_tref_assoc_str/2, xa_tref_effarg_sets_s/3]).
-
-%% Concatenates a list of strings onto `acc`, for diagnostics with many parts.
-xa_tref_cat_all(Xs, Acc) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> Acc;
-        false -> xa_tref_cat_all(al_cdr(Xs), (Acc ++ al_car(Xs)))
-    end.
+-export([xa_tref_pure_tok_p/1, xa_tref_evar_name/1, xa_tref_efftok_p/1, xa_tref_efflist_p/1, xa_tref_efflist_p1/1, xa_tref_effarg_p/1, xa_tref_split_args/1, xa_tref_split_args_loop/2, xa_tref_str_lt/2, xa_tref_str_lt_loop/5, xa_tref_ins/3, xa_tref_norm/2, xa_tref_norm_loop/3, xa_tref_union/2, xa_tref_set_eq_p/2, xa_tref_show/1, xa_tref_var_ok_p/3, xa_tref_var_word/1, xa_tref_hdr_eps/4, xa_tref_hdr_types/2, xa_tref_hdr_evars/2, xa_tref_eff_ok_p/2, xa_tref_chk_clause/4, xa_tref_chk_sig_vars/4, xa_tref_occ_loop/3, xa_tref_strs_p/1, xa_tref_cov_head_p/1, xa_tref_occ_fn/3, xa_tref_occ_seed/2, xa_tref_variances/4, xa_tref_chk_trait/3, xa_tref_chk_recs/3, xa_tref_trec_eff/1, xa_tref_trec_eps/1, xa_tref_trec_vars/1, xa_tref_trec_with_eff/2, xa_tref_subst/2, xa_tref_subst_elems/3, xa_tref_pure_sym_p/1, xa_tref_drop_pure_clause/2, xa_tref_subst1/2, xa_tref_mentions_p/2, xa_tref_mentions_p1/2, xa_tref_subst_ps/3, xa_tref_put_nth/4, xa_tref_sigma_recs/3, xa_tref_sig_tail/2, xa_tref_mk_sigma/3, xa_tref_impl_raw_hdr/1, xa_tref_strip_app/1, xa_tref_impl_effargs/1, xa_tref_where_kw_p/1, xa_tref_pimpl_split/5, xa_tref_effarg_set/5, xa_tref_chk_set_vars/6, xa_tref_effarg_sets/6, xa_tref_pad/3, xa_tref_wcons/5, xa_tref_wc_sets/5, xa_tref_first_undeclared/2, xa_tref_determined_p/2, xa_tref_in_sets_p/2, xa_tref_chk_determined/3, xa_tref_chk_shorthand/3, xa_tref_chk_short_1/4, xa_tref_merge_ivars/3, xa_tref_unary_traits/3, xa_tref_impl_eff/8, xa_tref_pimpl_hps/3, xa_tref_reg/7, xa_tref_inst_effs/4, xa_tref_pimpl_effs/5, xa_tref_norm_sets/3, xa_tref_det_sigma/6, xa_tref_det_union/6, xa_tref_inst_effs1/4, xa_tref_union_at/4, xa_tref_subst_tys/3, xa_tref_bang_names/2, xa_tref_undet/3, xa_tref_spec_effenv/5, xa_tref_det_only/3, xa_tref_chk_econs/5, xa_tref_chk_positions/8, xa_tref_hdr_econs/4, xa_tref_spec_parts/2, xa_tref_subst_body/2, xa_tref_subst_params/3, xa_tref_subst_body_elems/3, xa_tref_subst_body1/2, xa_tref_subst_bnds/3, xa_tref_scope_sets/4, xa_tref_find_econ/3, xa_tref_stub/10, xa_tref_wrap_charge/2, xa_tref_gen_charge/4, xa_tref_gen_sigma/5, xa_tref_pos_map/3, xa_tref_keep_mapped/4, xa_tref_stub_fn/7, xa_tref_open_syms/3, xa_tref_sym_names/2, xa_tref_evar_syms/2, xa_tref_meta2_trait_slot/1, xa_tref_meta_wcons/2, xa_tref_meta_tyargs/2, xa_tref_meta_sets/2, xa_tref_meta2_impl_slot/1, xa_tref_pimpl_split_raw/3, xa_tref_pimpl_tparams/1, xa_tref_xif_t18_p/1, xa_tref_meta_eff_p/1, xa_tref_eff_kw_p/1, xa_tref_meta_ep_p/1, xa_tref_meta_eps_p/2, xa_tref_meta_vars_p/2, xa_tref_valid_trait_slot_p/1, xa_tref_valid_meth_effs_p/2, xa_tref_set_ok_p/2, xa_tref_meta_earg_p/2, xa_tref_meta_eargs_p/2, xa_tref_meta_wcon_p/3, xa_tref_meta_tyarg_p/2, xa_tref_meta_wcon_args_p/4, xa_tref_meta_det_p/2, xa_tref_meta_named_p/2, xa_tref_meta_arg_names_p/2, xa_tref_valid_impl_slot_p/2, xa_tref_meta_wcons_p/3, xa_tref_any_in_p/2, xa_tref_ivars_clean_p/1, xa_tref_unpub_set/1, xa_tref_unpub_sets/2, xa_tref_unpub_wcon/1, xa_tref_unpub_wcon_loop/4, xa_tref_unpub_wcons/2, xa_tref_seed_impl/6, xa_tref_read_type/1, xa_tref_chk_items_t18/3, xa_tref_super_effs/5, xa_tref_chk_super_args/3, xa_tref_eff_ok_all_p/2, xa_tref_with_super_effs/2, xa_tref_inv_mapped/4, xa_tref_seffs_mention_p/2, xa_tref_mentions_name_p/2, xa_tref_trec_seffs/1, xa_tref_super_scope/5, xa_tref_effarg_sets_s/3]).
 
 %% Tests whether a lowercase effect token is the explicit empty effect set, which the effect normal form drops.
 xa_tref_pure_tok_p(E) ->
@@ -69,7 +62,7 @@ xa_tref_effarg_p(X) ->
     case is_atom(X) of
         true -> xa_tref_efftok_p(X);
         false -> case (is_list(X) andalso X =/= []) of
-            true -> case al_truthy(xa_proper_list_p(X)) of true -> xa_tref_efflist_p(X); false -> nil end;
+            true -> case al_truthy(xa_asm_proper_list_p(X)) of true -> xa_tref_efflist_p(X); false -> nil end;
             false -> nil
         end
     end.
@@ -108,11 +101,11 @@ xa_tref_str_lt_loop(A, B, I, Na, Nb) ->
 %% Inserts one string into a sorted, duplicate-free list.
 xa_tref_ins(S, Xs, Acc) ->
     case (Xs =:= nil orelse Xs =:= []) of
-        true -> xa_tr_rev_onto(Acc, [S]);
+        true -> xa_obj_wasm_bs(Acc, [S]);
         false -> case (S =:= al_car(Xs)) of
-            true -> xa_tr_rev_onto(Acc, Xs);
+            true -> xa_obj_wasm_bs(Acc, Xs);
             false -> case al_truthy(xa_tref_str_lt(S, al_car(Xs))) of
-                true -> xa_tr_rev_onto(Acc, al_cons(S, Xs));
+                true -> xa_obj_wasm_bs(Acc, al_cons(S, Xs));
                 false -> xa_tref_ins(S, al_cdr(Xs), al_cons(al_car(Xs), Acc))
             end
         end
@@ -165,16 +158,6 @@ xa_tref_union(As, Bs) ->
 %% Tests whether two normal-form sets are equal.
 xa_tref_set_eq_p(As, Bs) ->
     (format_sexp(As) =:= format_sexp(Bs)).
-
-%% The clause a definition or `fn` type takes for a normal-form set: `!pure`, one capability symbol, or a list.
-xa_tref_render(Set) ->
-    case (Set =:= nil orelse Set =:= []) of
-        true -> '!pure';
-        false -> case al_null(al_cdr(Set)) of
-            true -> al_sym(al_car(Set));
-            false -> xa_tr_syms(Set, nil)
-        end
-    end.
 
 %% Display text of a normal-form set for diagnostics: `!pure`, `!fs` or `(!fs !io)`.
 xa_tref_show(Set) ->
@@ -342,10 +325,10 @@ xa_tref_occ_loop(Stk, Eps, Acc) ->
                             (al_truthy(xa_tref_cov_head_p(al_car(Ty))) orelse
                                 al_truthy(xa_tref_strs_p(Ty)) orelse
                                 al_truthy(xa_tref_efflist_p(Ty)))) of
-                            true -> xa_tref_occ_loop(xa_tref_occ_push(Ty, Pol, Rem), Eps, Acc);
+                            true -> xa_tref_occ_loop(xa_ffi_push_env_exprs(Ty, Pol, Rem), Eps, Acc);
                             false -> case (is_list(Ty) andalso Ty =/= []) of
                                 true -> xa_tref_occ_loop(
-                                    xa_tref_occ_push(al_cdr(Ty), Pol, xa_tref_occ_push(al_cdr(Ty), (not al_truthy(Pol)), Rem)),
+                                    xa_ffi_push_env_exprs(al_cdr(Ty), Pol, xa_ffi_push_env_exprs(al_cdr(Ty), (not al_truthy(Pol)), Rem)),
                                     Eps,
                                     Acc
                                 );
@@ -398,24 +381,14 @@ xa_tref_cov_head_p(H) ->
 xa_tref_occ_fn(Ty, Pol, Rem) ->
     Args = al_nth(1, Ty),
     Tail = al_cdr(al_cdr(Ty)),
-    xa_tref_occ_push(
-        case al_truthy(xa_proper_list_p(Args)) of
+    xa_ffi_push_env_exprs(
+        case al_truthy(xa_asm_proper_list_p(Args)) of
             true -> Args;
             false -> [Args]
         end,
         (not al_truthy(Pol)),
-        xa_tref_occ_push(Tail, Pol, Rem)
+        xa_ffi_push_env_exprs(Tail, Pol, Rem)
     ).
-
-%% Pushes every element of a list at one polarity.
-xa_tref_occ_push(Xs, Pol, Rem) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> Rem;
-        false -> case (is_list(Xs) andalso Xs =/= []) of
-            true -> xa_tref_occ_push(al_cdr(Xs), Pol, al_cons(al_cons(al_car(Xs), Pol), Rem));
-            false -> al_cons(al_cons(Xs, Pol), Rem)
-        end
-    end.
 
 %% Seeds the polarity walk with each method: its clause and result positive, its parameters negative.
 xa_tref_occ_seed(Recs, Acc) ->
@@ -425,15 +398,8 @@ xa_tref_occ_seed(Recs, Acc) ->
             R = al_car(Recs),
             xa_tref_occ_seed(
                 al_cdr(Recs),
-                [al_cons(al_nth(4, R), true) | al_cons(al_cons(al_nth(3, R), true), xa_tref_occ_push(xa_tref_ptys(al_nth(2, R), nil), nil, Acc))]
+                [al_cons(al_nth(4, R), true) | al_cons(al_cons(al_nth(3, R), true), xa_ffi_push_env_exprs(xa_trmp_pair_tys(al_nth(2, R), nil), nil, Acc))]
             )
-    end.
-
-%% Declared types of a parsed parameter list `((name . type) ...)`.
-xa_tref_ptys(Ps, Acc) ->
-    case al_null((is_list(Ps) andalso Ps =/= [])) of
-        true -> lists:reverse(Acc);
-        false -> xa_tref_ptys(al_cdr(Ps), al_cons(al_cdr(al_car(Ps)), Acc))
     end.
 
 %% Variance strings of each effect parameter from the polarity table, failing on a parameter no method uses.
@@ -477,7 +443,7 @@ xa_tref_chk_recs(Recs, Eps, Tdisp) ->
         false ->
             R = al_car(Recs),
             _C = xa_tref_chk_clause(al_nth(4, R), Eps, al_nth(1, R), Tdisp),
-            _S = xa_tref_chk_sig_vars([xa_tref_ptys(al_nth(2, R), nil), al_nth(3, R)], Eps, al_nth(1, R), Tdisp),
+            _S = xa_tref_chk_sig_vars([xa_trmp_pair_tys(al_nth(2, R), nil), al_nth(3, R)], Eps, al_nth(1, R), Tdisp),
             xa_tref_chk_recs(al_cdr(Recs), Eps, Tdisp)
     end.
 
@@ -525,7 +491,7 @@ xa_tref_subst(X, Sigma) ->
             false -> case is_atom(X) of
                 true -> H = xa_avl_get(string:lowercase(al_str(X)), Sigma),
                 case (al_truthy(H) andalso al_truthy(xa_sym_bang_p(X))) of
-                    true -> xa_tref_render(al_cdr(H));
+                    true -> xa_tr_stub_caps(al_cdr(H));
                     false -> X
                 end;
                 false -> case (is_list(X) andalso X =/= []) of
@@ -533,10 +499,10 @@ xa_tref_subst(X, Sigma) ->
                         (not al_null(al_car(X))) andalso
                         (string:lowercase(al_str(al_car(X))) =:= "quote")) of
                         true -> X;
-                        false -> case (al_truthy(xa_proper_list_p(X)) andalso
+                        false -> case (al_truthy(xa_asm_proper_list_p(X)) andalso
                             al_truthy(xa_tref_efflist_p(X)) andalso
                             al_truthy(xa_tref_mentions_p(X, Sigma))) of
-                            true -> xa_tref_render(xa_tref_norm(X, Sigma));
+                            true -> xa_tr_stub_caps(xa_tref_norm(X, Sigma));
                             false -> case (is_atom(al_car(X)) andalso
                                 (not al_null(al_car(X))) andalso
                                 (string:lowercase(al_str(al_car(X))) =:= "lambda")) of
@@ -556,7 +522,7 @@ xa_tref_subst(X, Sigma) ->
 xa_tref_subst_elems(Xs, Sigma, Acc) ->
     case (is_list(Xs) andalso Xs =/= []) of
         true -> xa_tref_subst_elems(al_cdr(Xs), Sigma, al_cons(xa_tref_subst1(al_car(Xs), Sigma), Acc));
-        false -> xa_tr_rev_onto(Acc, Xs)
+        false -> xa_obj_wasm_bs(Acc, Xs)
     end.
 
 %% Tests whether a datum is the `!pure` symbol, which a definition or lambda clause may not spell out.
@@ -568,13 +534,13 @@ xa_tref_pure_sym_p(X) ->
 %% Removes a `!pure` clause written right after `-> R` in a lambda form (left there by substituting a pure set).
 xa_tref_drop_pure_clause(Xs, Acc) ->
     case al_null((is_list(Xs) andalso Xs =/= [])) of
-        true -> xa_tr_rev_onto(Acc, Xs);
+        true -> xa_obj_wasm_bs(Acc, Xs);
         false -> case (is_atom(al_car(Xs)) andalso
             (al_str(al_car(Xs)) =:= "->") andalso
             al_pairp(al_cdr(Xs)) andalso
             al_pairp(al_cdr(al_cdr(Xs))) andalso
             al_truthy(xa_tref_pure_sym_p(al_nth(2, Xs)))) of
-            true -> xa_tr_rev_onto(Acc, [al_car(Xs) | al_cons(al_nth(1, Xs), al_cdr(al_cdr(al_cdr(Xs))))]);
+            true -> xa_obj_wasm_bs(Acc, [al_car(Xs) | al_cons(al_nth(1, Xs), al_cdr(al_cdr(al_cdr(Xs))))]);
             false -> xa_tref_drop_pure_clause(al_cdr(Xs), al_cons(al_car(Xs), Acc))
         end
     end.
@@ -621,7 +587,7 @@ xa_tref_put_nth(Xs, I, V, Acc) ->
     case al_null((is_list(Xs) andalso Xs =/= [])) of
         true -> lists:reverse(Acc);
         false -> case (I =:= 0) of
-            true -> xa_tr_rev_onto(Acc, al_cons(V, al_cdr(Xs)));
+            true -> xa_obj_wasm_bs(Acc, al_cons(V, al_cdr(Xs)));
             false -> xa_tref_put_nth(al_cdr(Xs), (I - 1), V, al_cons(al_car(Xs), Acc))
         end
     end.
@@ -657,7 +623,7 @@ xa_tref_sig_tail(Tl, Sigma) ->
             end,
             Rest = case (Set =:= nil orelse Set =:= []) of
                 true -> al_nth(4, Sig);
-                false -> al_cons(xa_tref_render(Set), al_nth(4, Sig))
+                false -> al_cons(xa_tr_stub_caps(Set), al_nth(4, Sig))
             end,
             al_cons(xa_tref_subst(al_car(Tl), Sigma), case al_truthy(al_car(Sig)) of
     true -> ['->' | al_cons(xa_tref_subst(al_nth(1, Sig), Sigma), Rest)];
@@ -925,20 +891,13 @@ xa_tref_pimpl_hps(Hps, Ieps, Wcs) ->
     xa_append_fast(
         Hps,
         xa_append_fast(
-            xa_tref_sym_list(Ieps, nil),
+            xa_mac_strs_to_syms(Ieps, nil),
             case (is_list(Wcs) andalso Wcs =/= []) of
                 true -> al_cons(':where', Wcs);
                 false -> nil
             end
         )
     ).
-
-%% Symbols of a list of strings.
-xa_tref_sym_list(Xs, Acc) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> lists:reverse(Acc);
-        false -> xa_tref_sym_list(al_cdr(Xs), al_cons(al_sym(al_car(Xs)), Acc))
-    end.
 
 %% Registers one impl's effect record: `ie:<trait>|<ident>` -> sets for a concrete impl, `pe:<trait>|<comp>` ->
 %% `(ieps sets wcons)` for a parameterized one; an impl of a trait without effect parameters records nothing.
@@ -1172,7 +1131,7 @@ xa_tref_chk_positions(Teps, Vars, Inst, Sets, Det, Tdisp, Tys, Fname) ->
                     Fname
                 );
             false ->
-                error(xa_tref_cat_all(
+                error(xa_ffi_join_strs(
     [
         "Type error: impl ",
         Tdisp,
@@ -1229,16 +1188,16 @@ xa_tref_subst_body(X, Sigma) ->
             true -> X;
             false -> case (al_truthy(xa_trdyn_head_p(X, "pack-dyn")) andalso
                 al_pairp(al_cdr(X)) andalso
-                al_truthy(xa_proper_list_p(X))) of
+                al_truthy(xa_asm_proper_list_p(X))) of
                 true -> [al_car(X) | al_cons(xa_tref_subst(al_nth(1, X), Sigma), xa_tref_subst_body_elems(al_cdr(al_cdr(X)), Sigma, nil))];
                 false -> case (al_truthy(xa_trdyn_head_p(X, "lambda")) andalso
                     al_pairp(al_cdr(X)) andalso
-                    al_truthy(xa_proper_list_p(X))) of
+                    al_truthy(xa_asm_proper_list_p(X))) of
                     true -> Body = al_nth(4, xa_parse_lambda_hdr(al_cdr(X))),
                     Nh = (xa_list_len(X) - xa_list_len(Body)),
                     xa_tref_drop_pure_clause(
                         xa_append_fast(
-                            xa_tref_subst(xa_tref_take(X, Nh, nil), Sigma),
+                            xa_tref_subst(xa_list_head_n_acc(X, Nh, nil), Sigma),
                             xa_tref_subst_body_elems(Body, Sigma, nil)
                         ),
                         nil
@@ -1247,11 +1206,11 @@ xa_tref_subst_body(X, Sigma) ->
                             al_truthy(xa_trdyn_head_p(X, "let*")) orelse
                             al_truthy(xa_trdyn_head_p(X, "par-let"))) andalso
                         al_pairp(al_cdr(X)) andalso
-                        al_truthy(xa_proper_list_p(al_nth(1, X)))) of
+                        al_truthy(xa_asm_proper_list_p(al_nth(1, X)))) of
                         true -> [al_car(X) | al_cons(xa_tref_subst_bnds(al_nth(1, X), Sigma, nil), xa_tref_subst_body_elems(al_cdr(al_cdr(X)), Sigma, nil))];
                         false -> case ((al_truthy(xa_trdyn_head_p(X, "bind")) orelse al_truthy(xa_trdyn_head_p(X, "mv-let"))) andalso
                             al_pairp(al_cdr(X)) andalso
-                            al_truthy(xa_proper_list_p(al_nth(1, X)))) of
+                            al_truthy(xa_asm_proper_list_p(al_nth(1, X)))) of
                             true -> [al_car(X) | al_cons(xa_tref_subst_params(al_nth(1, X), Sigma, nil), xa_tref_subst_body_elems(al_cdr(al_cdr(X)), Sigma, nil))];
                             false -> xa_tref_subst_body_elems(X, Sigma, nil)
                         end
@@ -1311,13 +1270,6 @@ xa_tref_subst_bnds(Bs, Sigma, Acc) ->
             )
     end.
 
-%% The first `n` elements of a list.
-xa_tref_take(Xs, N, Acc) ->
-    case ((N =< 0) orelse al_null((is_list(Xs) andalso Xs =/= []))) of
-        true -> lists:reverse(Acc);
-        false -> xa_tref_take(al_cdr(Xs), (N - 1), al_cons(al_car(Xs), Acc))
-    end.
-
 %% Effect sets the in-scope constraint of the current template gives an effect-parameterized trait at a tuple
 %% (rule 14), or `'none` when no constraint of the template matches it.
 xa_tref_scope_sets(Tlow, Tuple, Tps, Ctx) ->
@@ -1325,7 +1277,7 @@ xa_tref_scope_sets(Tlow, Tuple, Tps, Ctx) ->
     case (G =:= nil orelse G =:= []) of
         true -> none;
         false ->
-            Keys = xa_tref_ty_keys(Tuple, nil),
+            Keys = xa_trmp_keys(Tuple, nil),
             Econs = xa_nth_safe(14, al_cdr(G)),
             R = xa_tref_find_econ(Tlow, Keys, Econs),
             case (R =:= none) of
@@ -1334,19 +1286,12 @@ xa_tref_scope_sets(Tlow, Tuple, Tps, Ctx) ->
             end
     end.
 
-%% Structural keys of a type list.
-xa_tref_ty_keys(Tys, Acc) ->
-    case al_null((is_list(Tys) andalso Tys =/= [])) of
-        true -> lists:reverse(Acc);
-        false -> xa_tref_ty_keys(al_cdr(Tys), al_cons(xa_tr_ty_key(al_car(Tys)), Acc))
-    end.
-
 %% Sets of the first constraint of a list naming `tlow` at the type keys `keys`, or `'none`.
 xa_tref_find_econ(Tlow, Keys, Econs) ->
     case (Econs =:= nil orelse Econs =:= []) of
         true -> none;
         false -> case ((al_car(al_car(Econs)) =:= Tlow) andalso
-            (Keys =:= xa_tref_ty_keys(al_nth(1, al_car(Econs)), nil))) of
+            (Keys =:= xa_trmp_keys(al_nth(1, al_car(Econs)), nil))) of
             true -> al_nth(2, al_car(Econs));
             false -> xa_tref_find_econ(Tlow, Keys, al_cdr(Econs))
         end
@@ -1387,7 +1332,7 @@ xa_tref_wrap_charge(Effs, Form) ->
     case (Effs =:= nil orelse Effs =:= []) of
         true -> Form;
         false ->
-            Fty = [fn, nil, i64, xa_tref_render(Effs)],
+            Fty = [fn, nil, i64, xa_tr_stub_caps(Effs)],
             Lam = [lambda, nil, '->', i64, [error, "unreachable effect charge"]],
             [
                 progn,
@@ -1505,7 +1450,7 @@ xa_tref_stub_fn(Tlow, M, Ptys, Rty, Effs, Tps, St) ->
             Body = [[error, ("unreachable trait method stub " ++ M)]],
             Tail = case (Effs =:= nil orelse Effs =:= []) of
                 true -> Body;
-                false -> al_cons(xa_tref_render(Effs), Body)
+                false -> al_cons(xa_tr_stub_caps(Effs), Body)
             end,
             F = ['defun-local' | [Hdr | [xa_tr_stub_params(Ptys, 0, nil) | ['->' | al_cons(Rty, Tail)]]]],
             S0 = xa_avl_put(Key, Name, al_nth(0, St)),
@@ -1702,7 +1647,7 @@ xa_tref_valid_trait_slot_p(M) ->
             S = al_nth(8, M),
             case (is_list(S) andalso S =/= []) of
                 true ->
-                    case al_truthy(xa_proper_list_p(S)) of
+                    case al_truthy(xa_asm_proper_list_p(S)) of
                         true ->
                             case (xa_list_len(S) =:= 3) of
                                 true ->
@@ -1761,7 +1706,7 @@ xa_tref_set_ok_p(Xs, Eps) ->
 xa_tref_meta_earg_p(E, Eps) ->
     case is_list(E) of
         true -> xa_str_in_list_p(E, Eps);
-        false -> case al_truthy(xa_proper_list_p(E)) of
+        false -> case al_truthy(xa_asm_proper_list_p(E)) of
             true ->
                 case al_truthy(xa_tref_set_ok_p(E, Eps)) of
                     true ->
@@ -1793,7 +1738,7 @@ xa_tref_meta_eargs_p(Es, Eps) ->
 xa_tref_meta_wcon_p(C, Eps, Ivs) ->
     case (is_list(C) andalso C =/= []) of
         true ->
-            case al_truthy(xa_proper_list_p(C)) of
+            case al_truthy(xa_asm_proper_list_p(C)) of
                 true ->
                     case al_truthy(xa_trmp_meta_name_p(al_car(C))) of
                         true ->
@@ -1889,13 +1834,13 @@ xa_tref_valid_impl_slot_p(M, Ivs) ->
             S = al_nth(6, M),
             case (is_list(S) andalso S =/= []) of
                 true ->
-                    case al_truthy(xa_proper_list_p(S)) of
+                    case al_truthy(xa_asm_proper_list_p(S)) of
                         true ->
                             case (xa_list_len(S) =:= 4) of
                                 true ->
                                     case al_truthy(xa_tref_eff_kw_p(al_car(S))) of
                                         true ->
-                                            case al_truthy(xa_proper_list_p(al_nth(1, S))) of
+                                            case al_truthy(xa_asm_proper_list_p(al_nth(1, S))) of
                                                 true ->
                                                     case al_truthy(xa_tref_meta_eps_p(al_nth(1, S), nil)) of
                                                         true ->
@@ -1903,11 +1848,11 @@ xa_tref_valid_impl_slot_p(M, Ivs) ->
                                                                 true ->
                                                                     case (al_pairp(al_nth(1, S)) orelse al_pairp(al_nth(2, S))) of
                                                                         true ->
-                                                                            case al_truthy(xa_proper_list_p(al_nth(2, S))) of
+                                                                            case al_truthy(xa_asm_proper_list_p(al_nth(2, S))) of
                                                                                 true ->
                                                                                     case al_truthy(xa_tref_meta_eargs_p(al_nth(2, S), al_nth(1, S))) of
                                                                                         true ->
-                                                                                            case al_truthy(xa_proper_list_p(al_nth(3, S))) of
+                                                                                            case al_truthy(xa_asm_proper_list_p(al_nth(3, S))) of
                                                                                                 true ->
                                                                                                     case al_truthy(xa_tref_meta_wcons_p(al_nth(3, S), al_nth(1, S), Ivs)) of
                                                                                                         true ->
@@ -2095,7 +2040,7 @@ xa_tref_super_effs(Es, Eps, Disp, Ctx, Acc) ->
                 Srec = xa_trmp_trec(Slow, Ctx),
                 _N = case (xa_list_len(Effs) > xa_list_len(xa_tref_trec_eps(Srec))) of
                     true ->
-                        error(xa_tref_cat_all(
+                        error(xa_ffi_join_strs(
     [
         "Trait error: supertrait ",
         Slow,
@@ -2200,7 +2145,7 @@ xa_tref_super_scope(Tlow, Keys, Econs, All, Ctx) ->
             Trec = xa_trmp_trec(al_car(W), Ctx),
             Hit = case (Trec =:= nil orelse Trec =:= []) of
                 true -> nil;
-                false -> xa_tref_assoc_str(Tlow, xa_tref_trec_seffs(Trec))
+                false -> xa_air_h2l_trap_find(Tlow, xa_tref_trec_seffs(Trec))
             end,
             Srec = case al_truthy(Hit) of
                 true -> xa_trmp_trec(Tlow, Ctx);
@@ -2208,7 +2153,7 @@ xa_tref_super_scope(Tlow, Keys, Econs, All, Ctx) ->
             end,
             Ok = case al_truthy(Hit) of
                 true ->
-                    case al_truthy(Srec) of true -> (Keys =:= xa_tref_ty_keys(al_nth(1, W), nil)); false -> nil end;
+                    case al_truthy(Srec) of true -> (Keys =:= xa_trmp_keys(al_nth(1, W), nil)); false -> nil end;
                 false -> nil
             end,
             case al_truthy(Ok) of
@@ -2221,16 +2166,6 @@ xa_tref_super_scope(Tlow, Keys, Econs, All, Ctx) ->
                     );
                 false -> xa_tref_super_scope(Tlow, Keys, al_cdr(Econs), All, Ctx)
             end
-    end.
-
-%% `(name . data)` entry of an alist keyed by strings, or nil.
-xa_tref_assoc_str(K, Xs) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> nil;
-        false -> case (al_car(al_car(Xs)) =:= K) of
-            true -> al_car(Xs);
-            false -> xa_tref_assoc_str(K, al_cdr(Xs))
-        end
     end.
 
 %% Normal-form sets of raw effect arguments under `sigma`.

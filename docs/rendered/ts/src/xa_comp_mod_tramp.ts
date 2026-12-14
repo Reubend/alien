@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 83 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 81 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1921,15 +1921,6 @@ export function xaAirM4bTrampTryIrC(acc: unknown): unknown {
   );
 }
 
-/** Drop the first n elements of list xs (tail-recursive). */
-export function xaAirM4bDropN(n: unknown, xs: unknown): unknown {
-  if (((n <= 0n) || (xs === null))) {
-    return xs;
-  } else {
-    return xaAirM4bDropN((n - 1n), tail(xs));
-  }
-}
-
 /**
  * Patch forward numeric M4b try/unwind IR for tc-r15: push 15 (18 15) becomes push-i 7 (20 7); r15 save/reload is dropped.
  * The 14-instruction realigned arena-unwind call of rt_unwind_return (push rdi; push r9; ...; pop rdi) becomes a call
@@ -1947,7 +1938,7 @@ export function xaAirM4bPatchR15TryLoop(ir: unknown, acc: unknown): unknown {
       al_equal(head(tail(ir)), [18n, 9n]) &&
       al_equal(nth(8n, ir), [9n, "rt_arena_unwind_to"]) &&
       al_equal(nth(13n, ir), [19n, 7n]))) {
-      return xaAirM4bPatchR15TryLoop(xaAirM4bDropN(14n, ir), cons([9n, "rt_m4b_ur_arena_r15"], acc));
+      return xaAirM4bPatchR15TryLoop(xaGtypDropN(14n, ir), cons([9n, "rt_m4b_ur_arena_r15"], acc));
     } else if ((al_equal(ins, [71n, 392n, 15n]) || al_equal(ins, [2n, 15n, 5n, -32n]))) {
       return xaAirM4bPatchR15TryLoop(tail(ir), acc);
     } else {
@@ -2627,16 +2618,6 @@ export function xaAirM4bTrampolineIr(): unknown {
   return xaAirM4bTrampolineIrOpts(null);
 }
 
-/** Concatenate a list of raw byte integers into a binary string for `(ascii ...)`. */
-// local
-function xaRtBmi2Bytes(bs: unknown, acc: unknown): unknown {
-  if ((bs === null)) {
-    return bytesConcat(reverse(acc));
-  } else {
-    return xaRtBmi2Bytes(tail(bs), cons(bytesByte(head(bs)), acc));
-  }
-}
-
 /** Environment key whose value `1` makes `rt_ffi_bmi2_probe` pick the portable LEB128/ZigZag path (14 bytes). */
 export function xaRtBmi2EnvKey(): unknown {
   return "ALIEN_NO_BMI2=";
@@ -2727,8 +2708,8 @@ function xaRtFfiBmi2ProbeOnto(acc: unknown): unknown {
 /** Emit `rt_ffi_leb128_dec_bmi2` part A: frameless 1-byte single fast path + bulk ZigZag array PEXT loop. */
 // local
 function xaRtFfiBmi2DecArrOnto(acc: unknown): unknown {
-  const pextRaxR11 = xaRtBmi2Bytes([196n, 194n, 250n, 245n, 195n], null);
-  const pextRaxRbx = xaRtBmi2Bytes([196n, 226n, 250n, 245n, 195n], null);
+  const pextRaxR11 = xaMdBytesLoop([196n, 194n, 250n, 245n, 195n], null);
+  const pextRaxRbx = xaMdBytesLoop([196n, 226n, 250n, 245n, 195n], null);
   return xaAsm(
     acc,
     label("rt_ffi_leb128_dec_bmi2"),
@@ -2855,8 +2836,8 @@ function xaRtFfiBmi2DecArrOnto(acc: unknown): unknown {
 /** Emit `rt_ffi_leb128_dec_bmi2` part B: multi-byte single scalar PEXT decoder (-1 unsigned, -2 zigzag) + exit. */
 // local
 function xaRtFfiBmi2DecOneOnto(acc: unknown): unknown {
-  const pextRaxR11 = xaRtBmi2Bytes([196n, 194n, 250n, 245n, 195n], null);
-  const pextRaxRbx = xaRtBmi2Bytes([196n, 226n, 250n, 245n, 195n], null);
+  const pextRaxR11 = xaMdBytesLoop([196n, 194n, 250n, 245n, 195n], null);
+  const pextRaxRbx = xaMdBytesLoop([196n, 226n, 250n, 245n, 195n], null);
   return xaAsm(
     acc,
     label(".Lbd_one"),

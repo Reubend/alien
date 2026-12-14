@@ -859,7 +859,6 @@ func xaAirRtRefsUseParP(refs any) any {
 }
 
 // True when any `(orig . alt)` edge in `alts` targets routine `tgt`.
-// local
 func xaAirRtAltsHasTargetP(alts any, tgt any) any {
 	if (alts == nil) {
 		return nil

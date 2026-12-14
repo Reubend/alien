@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 167 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 164 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_be_x64_sh_mov_info/1, xa_be_x64_sh_stub/5, xa_be_x64_sh_overlap_p/3, xa_be_x64_sh_slot_touch/3, xa_be_x64_sh_pause_exit_p/2, xa_be_x64_sh_exit_ok_p/3, xa_be_x64_sh_path_body/3, xa_be_x64_sh_moves_dead_p/7, xa_be_x64_sh_gc_lo/2, xa_be_x64_sh_find_push/3, xa_be_x64_sh_hdr_written_p/3, xa_be_x64_sh_flag_src_mask/1, xa_be_x64_sh_hot_arm_p/2, xa_be_x64_sh_cc_class/1, xa_be_x64_sh_moves_wmask/2, xa_be_x64_sh_locs/2, xa_be_x64_sh_any_key_p/2, xa_be_x64_sh_put_keys/2, xa_be_x64_sh_has_sete_p/3, xa_be_x64_sh_moves_reg_store_p/1, xa_be_x64_sh_moves_read_reg_p/1, xa_be_x64_sh_reg_killed_p/4, xa_be_x64_sh_srcs_killed_p/4, xa_be_x64_sh_guard_hazard_p/4, xa_be_x64_sh_first_lbl/3, xa_be_x64_sh_collect/10, xa_be_x64_sh_apply/6, xa_be_x64_sh_maps/3, xa_be_x64_sh_moves_safe_p/2, xa_be_x64_sh_stub_list_p/2, xa_be_x64_stub_hoist/4, xa_be_x64_stub_hoist_run/3, xa_be_x64_jrf_fact/3, xa_be_x64_jrf_all_p/2, xa_be_x64_jrf_rw/5, xa_be_x64_jrf_run_lbls/3, xa_be_x64_jrf_term_p/1, xa_be_x64_jrf_label_facts/3, xa_be_x64_jrf_any_bad_p/1, xa_be_x64_join_reload_fwd/1, xa_be_x64_rtc_ins3_p/4, xa_be_x64_rtc_mv_clear_p/1, xa_be_x64_rtc_epi/3, xa_be_x64_steady_prescan/5, xa_be_x64_sh_rbp_escape_p/1, xa_be_x64_steady_peep/6, xa_be_x64_tco_rt_ok_p/1, xa_be_x64_rt_tailcall_any_p/1, xa_be_x64_rt_tailcall/2, xa_be_x64_gs_grow_p/1, xa_be_x64_gs_pushes/4, xa_be_x64_gs_clobber_ok_p/4, xa_be_x64_gs_local_clobber/6, xa_be_x64_gs_rebuild/5, xa_be_x64_gs_precheck/1, xa_be_x64_gs_has_push_p/1, xa_be_x64_gs_push_rbp_p/1, xa_be_x64_gs_fast_guard_p/3, xa_be_x64_gs_skip_lbls/3, xa_be_x64_guard_sink/2, xa_be_x64_gs_traps_only_p/1, xa_be_x64_fgs_trap_frame_p/1, xa_be_x64_gs_sink_list/3, xa_be_x64_guard_sink_cfg/1, xa_be_x64_nz_ctz_map/1, xa_be_x64_nz_ctz_p/2, xa_be_x64_rmw_map/2, xa_be_x64_rmw_alu_p/1, xa_be_x64_rmw_entry/2, xa_be_x64_rmw_near_p/5, xa_be_x64_emit_rmw/3, xa_be_x64_pred_sets/5, xa_be_x64_pred_add/3, xa_be_x64_ft_align_m/4, xa_be_x64_ft_align_loop/4, xa_be_x64_emit_fn_body_sv_td/20, xa_be_x64_gcd_split/6, xa_be_x64_gcd_skip_nils/3, xa_be_x64_gcd_noreturn_lbl_p/1, xa_be_x64_gcd_mark_traps/3, xa_be_x64_gcd_has_hot_plan_p/2, xa_be_x64_gcd_hot_blks/11, xa_be_x64_gcd_has_back_p/3, xa_be_x64_gcd_seed_back/5, xa_be_x64_gcd_succ_in_loop_p/3, xa_be_x64_gcd_loop_sweep/6, xa_be_x64_gcd_loop_fix/5, xa_be_x64_gcd_max_loop_plan/5, xa_be_x64_gcd_safe_floor/5, xa_be_x64_gcd_filter_plan/4, xa_be_x64_gcd/5, xa_be_x64_gcd_cold_idx/3, xa_be_x64_gcd_set_count/4, xa_be_x64_crf_self_nogc_ok_p/4, xa_be_x64_pp_hoist_bt_mask/2, xa_be_x64_pp_demote_movsxd_rx32/2, xa_be_x64_pp_thread_cmp_jmp/1, xa_be_x64_pp_align_back_loops/1]).
+-export([xa_be_x64_sh_mov_info/1, xa_be_x64_sh_stub/5, xa_be_x64_sh_overlap_p/3, xa_be_x64_sh_slot_touch/3, xa_be_x64_sh_pause_exit_p/2, xa_be_x64_sh_exit_ok_p/3, xa_be_x64_sh_path_body/3, xa_be_x64_sh_moves_dead_p/7, xa_be_x64_sh_gc_lo/2, xa_be_x64_sh_find_push/3, xa_be_x64_sh_hdr_written_p/3, xa_be_x64_sh_flag_src_mask/1, xa_be_x64_sh_hot_arm_p/2, xa_be_x64_sh_cc_class/1, xa_be_x64_sh_moves_wmask/2, xa_be_x64_sh_locs/2, xa_be_x64_sh_has_sete_p/3, xa_be_x64_sh_moves_reg_store_p/1, xa_be_x64_sh_moves_read_reg_p/1, xa_be_x64_sh_reg_killed_p/4, xa_be_x64_sh_srcs_killed_p/4, xa_be_x64_sh_guard_hazard_p/4, xa_be_x64_sh_first_lbl/3, xa_be_x64_sh_collect/10, xa_be_x64_sh_apply/6, xa_be_x64_sh_maps/3, xa_be_x64_sh_moves_safe_p/2, xa_be_x64_sh_stub_list_p/2, xa_be_x64_stub_hoist/4, xa_be_x64_stub_hoist_run/3, xa_be_x64_jrf_fact/3, xa_be_x64_jrf_all_p/2, xa_be_x64_jrf_rw/5, xa_be_x64_jrf_run_lbls/3, xa_be_x64_jrf_term_p/1, xa_be_x64_jrf_label_facts/3, xa_be_x64_jrf_any_bad_p/1, xa_be_x64_join_reload_fwd/1, xa_be_x64_rtc_ins3_p/4, xa_be_x64_rtc_mv_clear_p/1, xa_be_x64_rtc_epi/3, xa_be_x64_steady_prescan/5, xa_be_x64_sh_rbp_escape_p/1, xa_be_x64_steady_peep/6, xa_be_x64_tco_rt_ok_p/1, xa_be_x64_rt_tailcall_any_p/1, xa_be_x64_rt_tailcall/2, xa_be_x64_gs_grow_p/1, xa_be_x64_gs_pushes/4, xa_be_x64_gs_clobber_ok_p/4, xa_be_x64_gs_local_clobber/6, xa_be_x64_gs_rebuild/5, xa_be_x64_gs_precheck/1, xa_be_x64_gs_has_push_p/1, xa_be_x64_gs_push_rbp_p/1, xa_be_x64_gs_fast_guard_p/3, xa_be_x64_gs_skip_lbls/3, xa_be_x64_guard_sink/2, xa_be_x64_gs_traps_only_p/1, xa_be_x64_fgs_trap_frame_p/1, xa_be_x64_gs_sink_list/3, xa_be_x64_guard_sink_cfg/1, xa_be_x64_nz_ctz_map/1, xa_be_x64_nz_ctz_p/2, xa_be_x64_rmw_map/2, xa_be_x64_rmw_alu_p/1, xa_be_x64_rmw_entry/2, xa_be_x64_rmw_near_p/5, xa_be_x64_emit_rmw/3, xa_be_x64_pred_sets/5, xa_be_x64_pred_add/3, xa_be_x64_ft_align_m/4, xa_be_x64_ft_align_loop/4, xa_be_x64_emit_fn_body_sv_td/20, xa_be_x64_gcd_split/6, xa_be_x64_gcd_skip_nils/3, xa_be_x64_gcd_noreturn_lbl_p/1, xa_be_x64_gcd_mark_traps/3, xa_be_x64_gcd_has_hot_plan_p/2, xa_be_x64_gcd_hot_blks/11, xa_be_x64_gcd_has_back_p/3, xa_be_x64_gcd_seed_back/5, xa_be_x64_gcd_succ_in_loop_p/3, xa_be_x64_gcd_loop_sweep/6, xa_be_x64_gcd_loop_fix/5, xa_be_x64_gcd_max_loop_plan/5, xa_be_x64_gcd_safe_floor/5, xa_be_x64_gcd_filter_plan/4, xa_be_x64_gcd/5, xa_be_x64_gcd_cold_idx/3, xa_be_x64_gcd_set_count/4, xa_be_x64_crf_self_nogc_ok_p/4, xa_be_x64_pp_hoist_bt_mask/2, xa_be_x64_pp_demote_movsxd_rx32/2, xa_be_x64_pp_thread_cmp_jmp/1, xa_be_x64_pp_align_back_loops/1]).
 
 %% Classify a hoistable stub move as `(list kind dst read-key)`: kind 'reg (GPR destination) or 'slot (8-byte
 %% `[rbp + off]` destination below the GC count header), read-key the GPR id or slot offset it reads (nil for an
@@ -469,23 +469,6 @@ xa_be_x64_sh_locs(Moves, Acc) ->
             )
     end.
 
-%% True when any key in `ks` is in `m`.
-xa_be_x64_sh_any_key_p(Ks, M) ->
-    case (Ks =:= nil orelse Ks =:= []) of
-        true -> nil;
-        false -> case maps:is_key(al_car(Ks), M) of
-            true -> true;
-            false -> xa_be_x64_sh_any_key_p(al_cdr(Ks), M)
-        end
-    end.
-
-%% Add every key in `ks` to `m`.
-xa_be_x64_sh_put_keys(Ks, M) ->
-    case (Ks =:= nil orelse Ks =:= []) of
-        true -> M;
-        false -> xa_be_x64_sh_put_keys(al_cdr(Ks), al_put(M, al_car(Ks), true))
-    end.
-
 %% Map each local label to its instruction index.
 % local
 % !unique: M: !map
@@ -748,7 +731,7 @@ xa_be_x64_sh_collect(Iv, I, N, LblPos, CallArityM, SafeMin, GcLo, HasSeteP, Touc
                         ((Fm band xa_be_x64_sh_moves_wmask(al_car(Sb), 0)) =:= 0) andalso
                         al_truthy(xa_be_x64_sh_moves_safe_p(al_car(Sb), SafeMin)) andalso
                         (not al_truthy(xa_be_x64_sh_guard_hazard_p(Iv, al_wrap((I - 1)), al_car(Sb), HasSeteP))) andalso
-                        (not al_truthy(xa_be_x64_sh_any_key_p(Ks, Touched))) andalso
+                        (not al_truthy(xa_air_sroa_any_in_p(Ks, Touched))) andalso
                         al_truthy(xa_be_x64_sh_moves_dead_p(al_car(Sb), Iv, N, LblPos, al_wrap((I + 1)), CallArityM, GcLo))) of
                         true ->
                             xa_be_x64_sh_collect(
@@ -760,7 +743,7 @@ xa_be_x64_sh_collect(Iv, I, N, LblPos, CallArityM, SafeMin, GcLo, HasSeteP, Touc
                                 SafeMin,
                                 GcLo,
                                 HasSeteP,
-                                xa_be_x64_sh_put_keys(Ks, Touched),
+                                xa_obj_x64_str_set(Ks, Touched),
                                 al_cons([al_wrap((I - 1)), I, al_car(Sb), al_cdr(Sb)], Acc)
                             );
                         false ->
@@ -1140,7 +1123,7 @@ xa_be_x64_steady_prescan(Xs, Prev, Stubs, Jccs, Flags) ->
         true ->
             case ((is_list(Jccs) andalso Jccs =/= []) andalso
                 (is_list(Stubs) andalso Stubs =/= []) andalso
-                al_truthy(xa_be_x64_sh_any_key_p(Jccs, xa_be_x64_sh_put_keys(Stubs, #{})))) of
+                al_truthy(xa_air_sroa_any_in_p(Jccs, xa_obj_x64_str_set(Stubs, #{})))) of
                 true -> (Flags bor 1);
                 false -> Flags
             end;
@@ -1242,7 +1225,7 @@ xa_be_x64_steady_peep(Ir, Fr, HasFpGetP, CallArityM, SafeMin, CmodOut) ->
     end.
 
 %% Runtime helpers `xa-be-x64-rt-tailcall` may tail-jump to: single-value allocators whose only failure, out of
-%% memory, is a fatal exit (mirroring `xa-be-a64-tco-rt-ok-p`). Raising helpers (`rt_b_vec_ref`, `rt_add2`, ...)
+%% memory, is a fatal exit (shared with AArch64 TCO). Raising helpers (`rt_b_vec_ref`, `rt_add2`, ...)
 %% stay calls so runtime backtraces preserve the calling frame.
 xa_be_x64_tco_rt_ok_p(Lbl) ->
     (is_list(Lbl) andalso
@@ -1875,7 +1858,7 @@ xa_be_x64_nzc_diff_p(Ins, V, K, VFixP) ->
     BV = ((xa_air_v_op_tag(B) =:= var) andalso (xa_air_v_op_arg1(B) =:= V)),
     AK = ((xa_air_v_op_tag(A) =:= 'imm-i') andalso (xa_air_v_op_arg1(A) == K)),
     BK = ((xa_air_v_op_tag(B) =:= 'imm-i') andalso (xa_air_v_op_arg1(B) == K)),
-    case (not (al_str(xa_air_v_dst_type(al_car(xa_air_inst_dsts(Ins)))) =:= "i64")) of
+    case (not (al_str(xa_air_v_param_type(al_car(xa_air_inst_dsts(Ins)))) =:= "i64")) of
         true -> nil;
         false -> case (Op =:= "l.xor") of
             true -> case case al_truthy(AV) of true -> BK; false -> nil end of
@@ -1941,7 +1924,7 @@ xa_be_x64_nzc_scan(Insts, I, N, V, K, VFixP, Nzs, Res) ->
                 true -> xa_be_x64_nzc_scan(Insts, al_wrap((I + 1)), N, V, K, VFixP, Nzs, Res);
                 false -> case ((al_str(xa_air_inst_op(Ins)) =:= "l.ctz") andalso
                     (xa_air_v_op_tag(A) =:= var) andalso
-                    (al_str(xa_air_v_dst_type(D)) =:= "i64") andalso
+                    (al_str(xa_air_v_param_type(D)) =:= "i64") andalso
                     maps:is_key(xa_air_v_op_arg1(A), Nzs)) of
                     true -> xa_be_x64_nzc_scan(
                         Insts,
@@ -2254,7 +2237,7 @@ xa_be_x64_rmw_at(Insts, I, N, Ctx, M) ->
     Ds = xa_air_inst_dsts(Ld),
     case (not ((is_list(Ds) andalso Ds =/= []) andalso
         al_null(al_cdr(Ds)) andalso
-        (al_str(xa_air_v_dst_type(al_car(Ds))) =:= "i64") andalso
+        (al_str(xa_air_v_param_type(al_car(Ds))) =:= "i64") andalso
         al_truthy(xa_be_x64_rmw_mem_p(Ld, "l.load", nil, nil)))) of
         true -> M;
         false ->
@@ -2276,7 +2259,7 @@ xa_be_x64_rmw_at(Insts, I, N, Ctx, M) ->
             end,
             Nw = case ((is_list(Ads) andalso Ads =/= []) andalso
                 al_null(al_cdr(Ads)) andalso
-                (al_str(xa_air_v_dst_type(al_car(Ads))) =:= "i64")) of
+                (al_str(xa_air_v_param_type(al_car(Ads))) =:= "i64")) of
                 true -> xa_air_v_dst_name(al_car(Ads));
                 false -> nil
             end,
@@ -2536,7 +2519,7 @@ xa_be_x64_emit_fn_body_sv_td(AirLFn, RaRes, LocMap, Vmap, Fr, FnLblMap, DataMap,
         UseCntM,
         BjoinM,
         xa_be_x64_ft_align_m(al_car(Layout), Blks, Bmap, al_cdr(Layout)),
-        xa_be_x64_save_plan_map(xa_air_ra_res_save_plan(RaRes), #{}),
+        xa_be_leaf_ut_al_map(xa_air_ra_res_save_plan(RaRes), #{}),
         JtblBlkM,
         Td,
         xa_be_x64_nz_ctz_map(AirLFn),
@@ -2642,7 +2625,7 @@ end, al_nth(1, ColdFirst), true);
         true -> IrClean0;
         false ->
             NoEhDbg = ((DbgM =:= nil orelse DbgM =:= []) andalso
-                (not al_truthy(xa_be_x64_fn_has_handler_p(Blks, 0, xa_air_v_nblks(Blks))))),
+                (not al_truthy(xa_air_ra_blocks_have_handler_p(Blks, 0, xa_air_v_nblks(Blks))))),
             Rets = xa_air_fn_rets(AirLFn),
             Sr0 = case (not al_truthy(MvRetP)) of
                 true ->
@@ -3627,18 +3610,6 @@ xa_be_x64_pp_hbm_pick_reg(Cands, Sm, Um) ->
     end.
 
 % local
-% -spec xa_be_x64_pp_hbm_pick_cm(any(), any(), integer()) -> integer().
-xa_be_x64_pp_hbm_pick_cm(Cands, Cm, Bcm) ->
-    case (Cands =:= nil orelse Cands =:= []) of
-        true -> -1;
-        false -> case (maps:is_key(al_car(Cands), Cm) andalso
-            ((Bcm band al_wrap((1 bsl (al_car(Cands) band 63)))) =:= 0)) of
-            true -> al_car(Cands);
-            false -> xa_be_x64_pp_hbm_pick_cm(al_cdr(Cands), Cm, Bcm)
-        end
-    end.
-
-% local
 % -spec xa_be_x64_pp_hbm_rw(any(), integer(), any(), any(), any(), any(), integer(), any()) -> any().
 xa_be_x64_pp_hbm_rw(Xs, Kreg, Kv, Cval, LblToBid, LiveInM, RetMask, Acc) ->
     case (Xs =:= nil orelse Xs =:= []) of
@@ -4072,7 +4043,7 @@ xa_be_x64_pp_hoist_bt_mask(Ir, NoMvRetP) ->
                                         (not (Kv =:= nil orelse Kv =:= [])) andalso
                                         (Bc >= 5) andalso
                                         (al_wrap((2 * Bc)) > al_nth(3, Sc))) of
-                                        true -> xa_be_x64_pp_hbm_pick_cm([3, 14, 15, 12, 13, 0, 1, 2, 8, 9, 10], Cm, al_nth(2, Sc));
+                                        true -> xa_be_x64_pp_hbm_pick_reg([3, 14, 15, 12, 13, 0, 1, 2, 8, 9, 10], Cm, al_nth(2, Sc));
                                         false -> -1
                                     end,
                                     Kreg = case (Fr >= 0) of
@@ -4930,11 +4901,10 @@ xa_be_x64_pp_abl_rw(Xs, BackM, PrevOp, Chg, HasS, Acc) ->
         true ->
             case (Chg =:= 0) of
                 true -> nil;
-                false ->
-                    case (HasS =:= 0) of
-                        true -> lists:reverse(Acc);
-                        false -> xa_be_x64_pp_abl_widen_rev(Acc, nil)
-                    end
+                false -> case (HasS =:= 0) of
+                    true -> lists:reverse(Acc);
+                    false -> xa_be_x64_pp_abl_widen_rev(Acc, nil)
+                end
             end;
         false ->
             Ins = al_car(Xs),

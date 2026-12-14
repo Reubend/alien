@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 16 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 15 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -17,21 +17,6 @@ function al_mod(a: any, b: any): any { // integer floored modulo: result has the
   if (b === 0n) throw new Error("division by zero");
   const m = a % b;
   return (m !== 0n && (m < 0n) !== (b < 0n)) ? m + b : m;
-}
-
-/** RFC 7693 Section 2.6 BLAKE2b IV[0..7] as (low32 high32) halves (Stage-0 stays in 61-bit fixnums). */
-// local
-function xaAirRtW1dB2bIvHalves(): unknown {
-  return [
-    [4089235720n, 1779033703n],
-    [2227873595n, 3144134277n],
-    [4271175723n, 1013904242n],
-    [1595750129n, 2773480762n],
-    [2917565137n, 1359893119n],
-    [725511199n, 2600822924n],
-    [4215389547n, 528734635n],
-    [327033209n, 1541459225n]
-  ];
 }
 
 /** Serialize a list of (low32 high32) 64-bit word pairs into little-endian bytes for static .rodata. */
@@ -65,7 +50,7 @@ function xaAirRtW1dB2bU64Bytes(hs: unknown, acc: unknown): unknown {
 /** Static BLAKE2b and Argon2 data: 64-byte little-endian IV table and parameter validation error messages. */
 export function xaAirRtW1dBlake2bData(): unknown {
   return [
-    [sym("data"), "rt_d_blake2b_iv", "raw", xaAirRtW1dB2bU64Bytes(xaAirRtW1dB2bIvHalves(), null)],
+    [sym("data"), "rt_d_blake2b_iv", "raw", xaAirRtW1dB2bU64Bytes(xaAirRtW1dSha512IvHalves(), null)],
     [
       sym("data"),
       "rt_d_blake2b_bad",

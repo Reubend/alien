@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 162 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 158 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -693,7 +693,7 @@ export function xaMacNormTopElse(pat: unknown): unknown {
 
 /** Splits a `match` clause `(pat [:when guard] body...)` into `(pat has-guard guard body)` and validates its shape. */
 export function xaMacSplitMatchClause(cl: unknown): unknown {
-  if (((pairp(cl) === null) || (xaMacProperListP(cl) === null))) {
+  if (((pairp(cl) === null) || (xaAsmProperListP(cl) === null))) {
     throw new Error("Match error: invalid match clause");
   } else {
     const pat = xaMacNormTopElse(head(cl));
@@ -843,7 +843,7 @@ export function xaMacCheckOrAltsLoop(alts: unknown, ref: unknown, allowAdt: unkn
 
 /** Validates one `or`-pattern is a non-empty proper list whose alternatives all bind identical variables. */
 export function xaMacCheckOneOr(args: unknown, allowAdt: unknown, stbl: unknown): unknown {
-  if (((xaMacProperListP(args) === null) || (args === null))) {
+  if (((xaAsmProperListP(args) === null) || (args === null))) {
     throw new Error("Match error: invalid or-pattern");
   } else {
     const ref = xaMacPatFlatVarsLoop([head(args)], allowAdt, stbl, null);
@@ -1159,17 +1159,6 @@ export function xaMacSplitAllClauses(clauses: unknown, acc: unknown): unknown {
   }
 }
 
-/** Tail-recursive proper-list predicate used across `match` and ADT pattern validation. */
-export function xaMacProperListP(xs: unknown): unknown {
-  if ((xs === null)) {
-    return true;
-  } else if (pairp(xs)) {
-    return xaMacProperListP(tail(xs));
-  } else {
-    return null;
-  }
-}
-
 /** Explicit-stack scan finding whether a top-level pattern (including `or` branches) names an ADT variant. */
 export function xaMacAdtDetectPat(stk: unknown, stbl: unknown): unknown {
   if ((stk === null)) {
@@ -1180,7 +1169,7 @@ export function xaMacAdtDetectPat(stk: unknown, stbl: unknown): unknown {
     if ((pairp(pat) && symbolp(head(pat)))) {
       const hn = stringDowncase(al_str(head(pat)));
       if (al_equal(hn, "or")) {
-        return xaMacAdtDetectPat(xaAppendFast((al_truthy(xaMacProperListP(tail(pat))) ? tail(pat) : null), rem), stbl);
+        return xaMacAdtDetectPat(xaAppendFast((al_truthy(xaAsmProperListP(tail(pat))) ? tail(pat) : null), rem), stbl);
       } else {
         const vhit = xaAvlGet(("__data_var:" + hn), stbl);
         if ((vhit === null)) {
@@ -1238,7 +1227,7 @@ export function xaMacHasAnyAdtPat(stk: unknown, stbl: unknown): unknown {
       } else if ((!(xaSbHasP(("__data_var:" + hn), stbl) === null))) {
         return true;
       } else {
-        return xaMacHasAnyAdtPat(xaAppendFast((al_truthy(xaMacProperListP(tail(pat))) ? tail(pat) : null), rem), stbl);
+        return xaMacHasAnyAdtPat(xaAppendFast((al_truthy(xaAsmProperListP(tail(pat))) ? tail(pat) : null), rem), stbl);
       }
     } else if (symbolp(pat)) {
       const sn = stringDowncase(al_str(pat));
@@ -1501,7 +1490,7 @@ export function xaMacMatResolve(rt: unknown, stbl: unknown): unknown {
         return cons(d, null);
       }
     }
-  } else if ((pairp(rt) && symbolp(head(rt)) && (!(head(rt) === null)) && al_truthy(xaProperListP(rt)))) {
+  } else if ((pairp(rt) && symbolp(head(rt)) && (!(head(rt) === null)) && al_truthy(xaAsmProperListP(rt)))) {
     const d = xaSbGetVal(("__data_type:" + stringDowncase(al_str(head(rt)))), stbl);
     if ((d === null)) {
       return null;
@@ -1545,7 +1534,7 @@ export function xaMacMatTargFor(s: unknown, rt: unknown, tps: unknown, targs: un
 export function xaMacMatSubstEval(rt: unknown, tps: unknown, targs: unknown, kstk: unknown): unknown {
   if ((symbolp(rt) && (!(rt === null)))) {
     return xaMacMatSubstCont(xaMacMatTargFor(stringDowncase(al_str(rt)), rt, tps, targs), tps, targs, kstk);
-  } else if ((pairp(rt) && pairp(tail(rt)) && al_truthy(xaProperListP(rt)))) {
+  } else if ((pairp(rt) && pairp(tail(rt)) && al_truthy(xaAsmProperListP(rt)))) {
     return xaMacMatSubstEval(head(tail(rt)), tps, targs, cons([head(rt), null, tail(tail(rt))], kstk));
   } else {
     return xaMacMatSubstCont(rt, tps, targs, kstk);
@@ -1660,17 +1649,8 @@ export function xaMacAdtUngVrows(scls: unknown, vn: unknown, acc: unknown): unkn
       return xaMacAdtUngVrows(tail(scls), vn, acc);
     } else {
       const subs = xaMacAdtCollectSubs([scl], vn, null);
-      return xaMacAdtUngVrows(tail(scls), vn, xaMacAdtUngSubsRows(subs, acc));
+      return xaMacAdtUngVrows(tail(scls), vn, xaFfiCstrUcLbls(subs, acc));
     }
-  }
-}
-
-/** Extracts field-pattern lists from collected unguarded variant sub-clauses into pattern-matrix rows. */
-export function xaMacAdtUngSubsRows(subs: unknown, acc: unknown): unknown {
-  if ((subs === null)) {
-    return acc;
-  } else {
-    return xaMacAdtUngSubsRows(tail(subs), cons(nth(0n, head(subs)), acc));
   }
 }
 
@@ -1745,7 +1725,7 @@ export function xaMacAdtOrCheck2(stk: unknown, tname: unknown, stbl: unknown, ha
     } else if ((pairp(p) && symbolp(head(p)))) {
       const hn = stringDowncase(al_str(head(p)));
       const fargs = tail(p);
-      if ((xaMacProperListP(fargs) === null)) {
+      if ((xaAsmProperListP(fargs) === null)) {
         throw new Error("Match error: invalid pattern list in data match");
       } else if (al_equal(hn, "or")) {
         if ((fargs === null)) {
@@ -1836,7 +1816,7 @@ export function xaMacAdtValidateScls(scls: unknown, tname: unknown, stbl: unknow
     } else if ((pairp(pat) && symbolp(head(pat)))) {
       const hn = stringDowncase(al_str(head(pat)));
       const fargs = tail(pat);
-      if ((xaMacProperListP(fargs) === null)) {
+      if ((xaAsmProperListP(fargs) === null)) {
         throw new Error("Match error: invalid pattern list in data match");
       } else if (al_equal(hn, "or")) {
         if ((fargs === null)) {
@@ -2101,22 +2081,13 @@ export function xaMacAdtSubOrVals(rfpats: unknown, vsym: unknown, succVals: unkn
   }
 }
 
-/** Strips the temporary `__xa_flds` wrapper symbol from distributed ADT field-list disjuncts. */
-export function xaMacAdtSubDisjArgs(fdisjs: unknown, acc: unknown): unknown {
-  if ((fdisjs === null)) {
-    return reverse(acc);
-  } else {
-    return xaMacAdtSubDisjArgs(tail(fdisjs), cons(tail(head(fdisjs)), acc));
-  }
-}
-
 /** Lowers one ADT variant sub-clause, routing variable-bearing field `or`-patterns through `xa-mac-or-bind-once`. */
 export function xaMacAdtSubOne(fargs: unknown, hasg: unknown, guard: unknown, body: unknown, vsym: unknown, stbl: unknown, gid: unknown, nextAcc: unknown): unknown {
   if ((xaMacAdtFieldsHasOrVarsP(fargs, stbl) === null)) {
     return xaMacAdtSubOneFlat(fargs, hasg, guard, body, vsym, stbl, gid, nextAcc);
   } else {
     const fpat = cons(sym("__xa_flds"), fargs);
-    const fdisjs = xaMacAdtSubDisjArgs(xaMacPatDistOrs([fpat], null, 0n), null);
+    const fdisjs = xaAirOptParStripIdx(xaMacPatDistOrs([fpat], null, 0n), null);
     const vnames = reverse(xaMacAvlValsStk([xaMacPatFlatVarsLoop(fargs, true, stbl, null)], null));
     return xaMacOrBindOnce(fdisjs, vsym, true, vnames, hasg, guard, body, nextAcc, stbl, gid, true);
   }
@@ -2274,7 +2245,7 @@ export function xaMacPatDupLoop(stk: unknown, seen: unknown, alts: unknown, allo
           return xaMacPatDupLoop(rem, seen, alts, allowAdt, stbl, brcnt, orsteps, nsteps);
         } else {
           const hn = stringDowncase(al_str(hd));
-          if ((xaProperListP(tail(p)) === null)) {
+          if ((xaAsmProperListP(tail(p)) === null)) {
             throw new Error((al_equal(hn, "or") ? "match: invalid or pattern" : "match: invalid pattern list"));
           } else if (al_equal(hn, "quote")) {
             if ((pairp(tail(p)) && (tail(tail(p)) === null))) {
@@ -2643,7 +2614,7 @@ export function xaMacParseRecvRaw(clauses: unknown, seenAfter: unknown, pcls: un
     throw new Error("Malformed recv-match: improper argument list");
   } else {
     const cl = head(clauses);
-    if (((pairp(cl) === null) || (xaProperListP(cl) === null))) {
+    if (((pairp(cl) === null) || (xaAsmProperListP(cl) === null))) {
       throw new Error("recv-match: invalid clause");
     } else if (al_truthy(seenAfter)) {
       throw new Error("recv-match: :after clause must be last");
@@ -2884,21 +2855,12 @@ export function xaMacRecvAccCapbnds(caps: unknown, acc: unknown): unknown {
   }
 }
 
-/** Zips pattern variable symbols and capture temps into `((v1 cap1) ...)` let-bindings. */
-export function xaMacRecvZipBnds(pvars: unknown, caps: unknown, acc: unknown): unknown {
-  if ((pvars === null)) {
-    return reverse(acc);
-  } else {
-    return xaMacRecvZipBnds(tail(pvars), tail(caps), cons([head(pvars), head(caps)], acc));
-  }
-}
-
 /** Wraps a clause body in a `let` rebinding pattern variables from their capture temporaries. */
 export function xaMacRecvRebindBody(pvars: unknown, caps: unknown, bexpr: unknown): unknown {
   if ((pvars === null)) {
     return bexpr;
   } else {
-    return [sym("let"), xaMacRecvZipBnds(pvars, caps, null), bexpr];
+    return [sym("let"), xaAirLApBinds(pvars, caps, null), bexpr];
   }
 }
 
@@ -3207,7 +3169,7 @@ export function xaMacParValidateBnds(bnds: unknown, stbl: unknown): unknown {
   } else {
     const b = head(bnds);
     if (((pairp(b) === null) ||
-      (xaProperListP(b) === null) ||
+      (xaAsmProperListP(b) === null) ||
       (pairp(tail(b)) === null) ||
       (!(tail(tail(b)) === null)))) {
       throw new Error("par-let: expected bindings and body");
@@ -3259,9 +3221,9 @@ export function xaMacParBuildExtracts(lhss: unknown, gsym: unknown, idx: unknown
 /** Explicit-stack macro rewriter lowering `par-let` into parallel thunk execution via `__xa_par_run`. */
 export function xaMacRwParLet(args: unknown, kstk: unknown, stbl: unknown, gid: unknown): unknown {
   if (((pairp(args) === null) ||
-    (xaProperListP(args) === null) ||
+    (xaAsmProperListP(args) === null) ||
     (pairp(tail(args)) === null) ||
-    (xaProperListP(head(args)) === null))) {
+    (xaAsmProperListP(head(args)) === null))) {
     throw new Error("par-let: expected bindings and body");
   } else {
     const bnds = head(args);
@@ -3278,7 +3240,7 @@ export function xaMacRwParLet(args: unknown, kstk: unknown, stbl: unknown, gid: 
 
 /** Explicit-stack macro rewriter validating 1-arg `(future e)` and lowering it to `(__xa_future (lambda () e))`. */
 export function xaMacRwFuture(args: unknown, kstk: unknown, stbl: unknown, gid: unknown): unknown {
-  if (((pairp(args) === null) || (xaProperListP(args) === null) || (!(tail(args) === null)))) {
+  if (((pairp(args) === null) || (xaAsmProperListP(args) === null) || (!(tail(args) === null)))) {
     throw new Error("future expects 1 argument");
   } else {
     return xaMacRwEval(head(args), cons([10n], kstk), stbl, gid);
@@ -3383,7 +3345,7 @@ export function xaMacThreadBuild(steps: unknown, tsym: unknown, acc: unknown): u
 
 /** Expands `->>` thread-last pipelines with sandbox size checks and recursively expands the result. */
 export function xaMacRwThread(args: unknown, kstk: unknown, stbl: unknown, gid: unknown): unknown {
-  if (((pairp(args) === null) || (xaProperListP(args) === null))) {
+  if (((pairp(args) === null) || (xaAsmProperListP(args) === null))) {
     throw new Error("Syntax error: ->> requires at least 1 argument");
   } else {
     const _chk = xaChkShapeThreadSteps(tail(args));

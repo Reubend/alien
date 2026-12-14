@@ -55,12 +55,6 @@
          (hi (fxand (fxshr v 32) 4294967295)))
     (xa-macho-push-u32 hi (xa-macho-push-u32 lo acc))))
 
-;; Push `cnt` zero bytes onto a reversed byte accumulator.
-(def xa-macho-push-zeros (cnt acc)
-  (if (fx<= cnt 0)
-    acc
-    (xa-macho-push-zeros (fx- cnt 1) (cons 0 acc))))
-
 ;; Push ASCII characters of string `s` onto a reversed byte accumulator starting at index `i`.
 (def xa-macho-push-str-loop (s i n acc)
   (if (fx>= i n)
@@ -72,17 +66,13 @@
   (let* ((n (len s))
          (take (if (fx> n width) width n))
          (a1 (xa-macho-push-str-loop s 0 take acc)))
-    (xa-macho-push-zeros (fx- width take) a1)))
+    (xa-gcd-zeros (fx- width take) a1)))
 
 ;; Convert a vector of byte integers into a plain list of byte integers.
 (def xa-macho-vec-to-list-loop (v i n acc)
   (if (fx>= i n)
     (reverse acc)
     (xa-macho-vec-to-list-loop v (fx+ i 1) n (cons (fxand (vec-ref v i) 255) acc))))
-
-;; Close a reversed block of small byte strings into one string pushed onto the reversed done list (no-op when empty).
-(def xa-macho-close-blk (blk done)
-  (if (null blk) done (cons (bytes-concat (reverse blk)) done)))
 
 ;; Join a reversed list of finished chunk strings into one flat string ("" when empty).
 (def xa-macho-join-done (done)
@@ -92,8 +82,8 @@
 ;; so the transient garbage stays bounded and only flat strings stay live (avoids OOM on multi-MB sections).
 (def xa-macho-blist-str-loop (bs blk nblk done)
   (cond
-    ((null bs) (xa-macho-join-done (xa-macho-close-blk blk done)))
-    ((fx>= nblk 1024) (xa-macho-blist-str-loop bs nil 0 (xa-macho-close-blk blk done)))
+    ((null bs) (xa-macho-join-done (xa-obj-elf-close-blk blk done)))
+    ((fx>= nblk 1024) (xa-macho-blist-str-loop bs nil 0 (xa-obj-elf-close-blk blk done)))
     ((and (not (null (cdr bs))) (not (null (cddr bs))) (not (null (cdr (cddr bs)))))
      (let ((w (fxor (fxand (car bs) 255)
                 (fxor (fxshl (fxand (cadr bs) 255) 8)
@@ -113,7 +103,7 @@
 
 ;; Return a string of n zero bytes (n is a small alignment pad).
 (def xa-macho-zeros-str (n)
-  (xa-macho-blist-str-loop (xa-macho-push-zeros n nil) nil 0 nil))
+  (xa-macho-blist-str-loop (xa-gcd-zeros n nil) nil 0 nil))
 
 ;; Return the 8-byte little-endian encoding of a 64-bit value (two's complement for negative addends).
 (def xa-macho-u64-str (v)
@@ -456,7 +446,7 @@
     ((or (null rem-tr) (fx< (car (car rem-tr)) pos))
      (list rem-tr has-eq n-trel rblk rnblk rdone))
     ((fx>= rnblk 512)
-     (xa-macho-drain-trels-ge rem-tr pos has-eq n-trel nil 0 (xa-macho-close-blk rblk rdone)))
+     (xa-macho-drain-trels-ge rem-tr pos has-eq n-trel nil 0 (xa-obj-elf-close-blk rblk rdone)))
     (t
      (let* ((r (car rem-tr))
             (ra (car r))
@@ -476,7 +466,7 @@
   (if (fx< pos 0)
     (let* ((dr (xa-macho-drain-trels-ge rem-tr -1 nil n-trel rblk rnblk rdone))
            (nt1 (nth 2 dr))
-           (trel-str (xa-macho-join-done (xa-macho-close-blk (nth 3 dr) (nth 5 dr))))
+           (trel-str (xa-macho-join-done (xa-obj-elf-close-blk (nth 3 dr) (nth 5 dr))))
            (text-str2 (if (fx= next-end end)
                         s
                         (bytes-concat (xa-macho-close-tblk (cons (sub s 0 next-end) tblk) tdone)))))
@@ -509,7 +499,7 @@
                            (tblk0 (if (fx>= tnblk 1024) nil tblk))
                            (tnblk0 (if (fx>= tnblk 1024) 0 tnblk))
                            (tblk1 (cons (bytes-u32 w0) (cons (sub s (fx+ pos 4) next-end) tblk0)))
-                           (rdone2 (if (fx>= rnblk1 512) (xa-macho-close-blk rblk1 rdone1) rdone1))
+                           (rdone2 (if (fx>= rnblk1 512) (xa-obj-elf-close-blk rblk1 rdone1) rdone1))
                            (rblk0 (if (fx>= rnblk1 512) nil rblk1))
                            (rnblk0 (if (fx>= rnblk1 512) 0 rnblk1))
                            (rblk2 (cons (bytes-u32 (fxand w1 4294967295))
@@ -814,8 +804,8 @@
 ;; Encode Mach-O relocation_info (r_address . r_word1) pairs as a flat string in bounded 512-entry blocks.
 (def xa-macho-relocs-str-loop (rels blk nblk done)
   (cond
-    ((null rels) (xa-macho-join-done (xa-macho-close-blk blk done)))
-    ((fx>= nblk 512) (xa-macho-relocs-str-loop rels nil 0 (xa-macho-close-blk blk done)))
+    ((null rels) (xa-macho-join-done (xa-obj-elf-close-blk blk done)))
+    ((fx>= nblk 512) (xa-macho-relocs-str-loop rels nil 0 (xa-obj-elf-close-blk blk done)))
     (t (let ((r (car rels)))
          (xa-macho-relocs-str-loop (cdr rels)
            (cons (bytes-u32 (fxand (cdr r) 4294967295)) (cons (bytes-u32 (fxand (car r) 4294967295)) blk))
@@ -824,8 +814,8 @@
 ;; Encode nlist_64 records (n_strx n_type n_sect n_desc n_value) as a flat string in bounded 512-entry blocks.
 (def xa-macho-nlists-str-loop (nlists blk nblk done)
   (cond
-    ((null nlists) (xa-macho-join-done (xa-macho-close-blk blk done)))
-    ((fx>= nblk 512) (xa-macho-nlists-str-loop nlists nil 0 (xa-macho-close-blk blk done)))
+    ((null nlists) (xa-macho-join-done (xa-obj-elf-close-blk blk done)))
+    ((fx>= nblk 512) (xa-macho-nlists-str-loop nlists nil 0 (xa-obj-elf-close-blk blk done)))
     (t (let* ((nl (car nlists))
               (ndesc (nth 3 nl)))
          (xa-macho-nlists-str-loop (cdr nlists)
@@ -893,8 +883,8 @@
                (xa-macho-push-u32 n-extdef)   ;; nextdefsym
                (xa-macho-push-u32 after-glob) ;; iundefsym
                (xa-macho-push-u32 n-undef)    ;; nundefsym
-               (xa-macho-push-zeros 48))))    ;; remaining 12 u32 fields = 0
-    (xa-macho-blist-str-loop (reverse (xa-macho-push-zeros 8 a5)) nil 0 nil)))
+               (xa-gcd-zeros 48))))    ;; remaining 12 u32 fields = 0
+    (xa-macho-blist-str-loop (reverse (xa-gcd-zeros 8 a5)) nil 0 nil)))
 
 ;; Emit a standard Mach-O 64-bit ARM64 relocatable object (MH_OBJECT) with MH_SUBSECTIONS_VIA_SYMBOLS from an ObjBundle
 ;; as one flat byte string (sections are packed into bounded string blocks, never one cons cell per output byte).

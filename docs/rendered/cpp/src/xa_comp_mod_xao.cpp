@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 172 fns, 0 structs | 19 effectful]
+// [Alien pure view (cpp) | 169 fns, 0 structs | 19 effectful]
 // effects: sys-exec=1
 
 #include <any>
@@ -1798,22 +1798,13 @@ template <typename V = AlVal>
   }
 }
 
-/// Strip the temporary 29-bit sort-key wrapper after sorting AArch64 relocations.
-[[nodiscard]] AlVal xa_xao6_untag_rel_pairs(auto tagged, auto acc) {
-  if (al_is_null(tagged)) {
-    return al_reverse(acc);
-  } else {
-    return xa_xao6_untag_rel_pairs(al_tail(tagged), al_cons(al_tail(al_head(tagged)), acc));
-  }
-}
-
 /// Sort AArch64 relocations by their 29-bit byte offset and pack them into `XAO7` binary format.
 [[nodiscard]] AlVal xa_xao6_pack_rel_pairs_a64(auto rps) {
   if (al_is_null(rps)) {
     return "";
   } else {
     return xa_xao6_pack_rel_pairs_loop(
-      xa_xao6_untag_rel_pairs(
+      xa_air_opt_par_strip_idx(
         xa_xao6_sort_by_car_fx(xa_xao6_tag_off29(rps, nullptr)),
         nullptr
       ),
@@ -1999,16 +1990,6 @@ template <typename V = AlVal>
   return ((!al_is_null(hit)) && al_equal(al_tail(hit), int64_t{1}));
 }
 
-/// Build a lookup map from every `.cdata` label to its local byte offset for compact `XAO7` `btbl` packing.
-[[nodiscard]] AlVal xa_xao7_build_cdata_map(auto defs, auto mp) {
-  if (al_is_null(defs)) {
-    return mp;
-  } else {
-    const auto d = al_head(defs);
-    return xa_xao7_build_cdata_map(al_tail(defs), al_put(mp, al_head(d), al_tail(d)));
-  }
-}
-
 /// Pack one `BTBL` symbol field as a direct `.cdata` offset when local (rejecting out-of-bounds local defs), else as an external symbol name.
 [[nodiscard]] AlVal xa_xao7_pack_btbl_field(auto sym, auto cmap, auto clen, auto need, auto acc) {
   const auto off = al_get(cmap, sym);
@@ -2142,7 +2123,7 @@ template <typename V = AlVal>
   const auto srev2 = al_nth(int64_t{2}, ir2);
   const auto rs_bin = al_if(al_is_null(srev2), [&]() { return ""; }, [&]() { return xa_xao6_pack_syms_loop(al_reverse(srev2), nullptr); });
   const auto ex_bin = al_if(al_is_null(expnames), [&]() { return ""; }, [&]() { return xa_xao6_pack_exports_loop(expnames, mod, lm4, xclo_map, nullptr); });
-  const auto cmap = xa_xao7_build_cdata_map(cdefs, AlMap{});
+  const auto cmap = xa_o2_fwd_alist_to_map(cdefs, AlMap{});
   const auto bt_acc0 = xa_xao7_pack_btbl_funs(xa_cmod_xcmfunord(mod), mod, cmap, al_len(cb), nullptr);
   const auto bt_acc1 = xa_xao7_pack_btbl_lams(xa_cmod_xcmdata(mod), mod, cmap, al_len(cb), bt_acc0);
   const auto bt_bin = al_if(al_is_null(bt_acc1), [&]() { return ""; }, [&]() { return al_bytes_concat(al_reverse(bt_acc1)); });
@@ -2401,11 +2382,11 @@ template <typename V = AlVal>
       } else if (al_equal(hn, "let") || al_equal(hn, "par-let")) {
         if (al_is_null(al_is_pair(args)) ||
           al_is_null(al_is_pair(al_tail(args))) ||
-          al_is_null(xa_proper_list_p(al_head(args)))) {
+          al_is_null(xa_asm_proper_list_p(al_head(args)))) {
           return xa_xao_eta_cont(expr, funs, globs, stypes, kstk);
         } else {
           const auto bnds = al_head(args);
-          const auto bnames = xa_o2_let_bnd_names(bnds, nullptr);
+          const auto bnames = xa_cap_let_names(bnds, nullptr);
           const auto nshad = xa_sym_set_add_list(bnames, shad);
           if (al_is_null(bnds)) {
             return xa_xao_eta_eval(
@@ -2445,7 +2426,7 @@ template <typename V = AlVal>
       } else if (al_equal(hn, "let*")) {
         if (al_is_null(al_is_pair(args)) ||
           al_is_null(al_is_pair(al_tail(args))) ||
-          al_is_null(xa_proper_list_p(al_head(args)))) {
+          al_is_null(xa_asm_proper_list_p(al_head(args)))) {
           return xa_xao_eta_cont(expr, funs, globs, stypes, kstk);
         } else {
           const auto bnds = al_head(args);
@@ -2491,7 +2472,7 @@ template <typename V = AlVal>
           return xa_xao_eta_cont(expr, funs, globs, stypes, kstk);
         } else {
           const auto bvars = al_head(args);
-          const auto bnames = al_if(al_truthy(xa_proper_list_p(bvars)), [&]() { return xa_xao_mv_bnd_names(bvars, nullptr); }, [&]() { return nullptr; });
+          const auto bnames = al_if(al_truthy(xa_asm_proper_list_p(bvars)), [&]() { return xa_xao_mv_bnd_names(bvars, nullptr); }, [&]() { return nullptr; });
           const auto nshad = xa_sym_set_add_list(bnames, shad);
           return xa_xao_eta_eval(
             al_nth(int64_t{1}, args),
@@ -2603,7 +2584,7 @@ template <typename V = AlVal>
     return xa_xao_eta_cont(al_cons(al_sym("cond"), al_reverse(done)), funs, globs, stypes, kstk);
   } else {
     const auto cl = al_head(cls);
-    if (al_is_pair(cl) && al_truthy(xa_proper_list_p(cl))) {
+    if (al_is_pair(cl) && al_truthy(xa_asm_proper_list_p(cl))) {
       return xa_xao_eta_eval(
         al_head(cl),
         shad,
@@ -2697,7 +2678,7 @@ template <typename V = AlVal>
       const auto evalshad = [&]() -> AlVal {
         if (al_truthy(isstar)) {
           return xa_sym_set_add_list(
-            xa_o2_let_bnd_names(al_list(al_list(al_nth(int64_t{3}, fr), nullptr)), nullptr),
+            xa_cap_let_names(al_list(al_list(al_nth(int64_t{3}, fr), nullptr)), nullptr),
             al_nth(int64_t{5}, fr)
           );
         } else {
@@ -3124,7 +3105,7 @@ template <typename V = AlVal>
 /// Returns the compound length AST of a direct length-indexed vector type, or nil when atomic or not a vector type.
 [[nodiscard]] AlVal xa_xao_t21_direct_vlin_len(auto ty) {
   if (al_is_pair(ty) &&
-    al_truthy(xa_proper_list_p(ty)) &&
+    al_truthy(xa_asm_proper_list_p(ty)) &&
     al_is_sym(al_head(ty)) &&
     (!al_is_null(al_head(ty)))) {
     const auto hs = al_string_downcase(al_str(al_head(ty)));
@@ -3180,7 +3161,7 @@ template <typename V = AlVal>
   if (al_is_null(al_is_pair(items))) {
     return stk;
   } else if (al_is_pair(al_head(items)) &&
-    al_truthy(xa_proper_list_p(al_head(items))) &&
+    al_truthy(xa_asm_proper_list_p(al_head(items))) &&
     al_equal(xa_list_len(al_head(items)), int64_t{3}) &&
     al_is_sym(al_head(al_head(items))) &&
     al_equal(al_str(al_head(al_head(items))), "=")) {
@@ -3217,7 +3198,7 @@ template <typename V = AlVal>
         rem,
         al_or(found, [&]() -> AlVal { return xa_xao_t21_desc_str_p(x); })
       );
-    } else if (al_is_null(al_and(al_is_pair(x), [&]() -> AlVal { return xa_proper_list_p(x); }))) {
+    } else if (al_is_null(al_and(al_is_pair(x), [&]() -> AlVal { return xa_asm_proper_list_p(x); }))) {
       return xa_xao_t21_types_chk(rem, found);
     } else if (al_is_null((al_is_sym(al_head(x)) && (!al_is_null(al_head(x)))))) {
       return xa_xao_t21_types_chk(xa_append_fast(x, rem), found);
@@ -3244,7 +3225,7 @@ template <typename V = AlVal>
       } else if (al_equal(hs, "fn") && al_is_pair(al_tail(x)) && al_is_pair(al_tail(al_tail(x)))) {
         const auto rem1 = al_cons(al_nth(int64_t{2}, x), rem);
         return xa_xao_t21_types_chk(
-          al_if(al_truthy(xa_proper_list_p(al_nth(int64_t{1}, x))), [&]() { return xa_append_fast(al_nth(int64_t{1}, x), rem1); }, [&]() { return rem1; }),
+          al_if(al_truthy(xa_asm_proper_list_p(al_nth(int64_t{1}, x))), [&]() { return xa_append_fast(al_nth(int64_t{1}, x), rem1); }, [&]() { return rem1; }),
           found
         );
       } else if (al_equal(hs, "dyn") && al_is_pair(al_tail(x)) && al_is_pair(al_nth(int64_t{1}, x))) {
@@ -3919,7 +3900,7 @@ template <typename Tk = AlVal, typename Tv = AlVal>
   const auto mres0 = al_if(al_truthy(o2), [&]() { return xa_o2_mres_build(xa_cmod_xcmfunord(mod1f), xa_cmod_xcmfuns(mod1f), nullptr); }, [&]() { return nullptr; });
   const auto mod1ty0 = al_if(al_truthy(o2), [&]() { return xa_air_prep_cmod_canon_tail(mod1f, mres0, true); }, [&]() { return xa_infer_types_mod(mod1f); });
   const auto mod1ty = xa_xao_eta_wrap_effpoly_mod(mod1ty0);
-  const auto local_set = xa_build_name_set(xa_cmod_xcmfunord(mod1ty), nullptr);
+  const auto local_set = xa_air_l_rcc_name_set(xa_cmod_xcmfunord(mod1ty), nullptr);
   const auto extalist1 = xa_xao_gen_ref_externs(gen_refs, local_set, extalist);
   const auto alias_metas = xa_append_fast(ifm, xa_ta_own_metas(mforms, ifm));
   const auto mv_ret_map = xa_xao_a64_mv_ret_map(xa_tgx_ext_items(ifitems), alias_metas, AlMap{});
@@ -3946,7 +3927,7 @@ template <typename Tk = AlVal, typename Tv = AlVal>
   const auto mod_data = xa_air_mod_data(hmod);
   const auto fn_lbl_map_loc = xa_air_build_fn_lbl_map(mod1ty, top_fn);
   const auto fn_lbl_map0 = xa_xao_a64_overlay_map(al_map_keys(fn_lbl_map_loc), fn_lbl_map_loc, fn_lbl_map_ext);
-  const auto data_map = xa_be_a64_build_data_map_loop(mod_data, AlMap{});
+  const auto data_map = xa_be_x64_build_data_map_loop(mod_data, AlMap{});
   const auto lmod = xa_air_opt_compile_hmod(nullptr, hmod);
   const auto verify_ir = xa_cli_verify_ir_p();
   [[maybe_unused]] const auto _verify = al_if(al_truthy(verify_ir), [&]() { return xa_air_m4b_require_verified(xa_air_verify_mod_ext_opts(lmod, nullptr, ext_sigs)); }, [&]() { return true; });
@@ -4011,9 +3992,9 @@ template <typename Tk = AlVal, typename Tv = AlVal>
     init_ir,
     xa_rev_prepend(
       hook_ir,
-      xa_be_a64_flatten_irs(
+      xa_air_rt_pal_concat_rev(
         t_irs,
-        al_cons(al_list(al_sym("lbl"), bt_end_lbl), xa_be_a64_flatten_irs(u_irs, nullptr))
+        al_cons(al_list(al_sym("lbl"), bt_end_lbl), xa_air_rt_pal_concat_rev(u_irs, nullptr))
       )
     )
   ));
@@ -4119,7 +4100,7 @@ template <typename Tk = AlVal, typename Tv = AlVal>
   }();
   const auto rt_irs = al_nth(int64_t{0}, rt_pl);
   const auto cmod1 = xa_be_a64_cmod_reset_code(al_nth(int64_t{1}, rt_pl));
-  const auto rt_code = al_reverse(xa_be_a64_flatten_irs(rt_irs, xa_rev_prepend(xa_be_a64_trampoline_ir(), nullptr)));
+  const auto rt_code = al_reverse(xa_air_rt_pal_concat_rev(rt_irs, xa_rev_prepend(xa_be_a64_trampoline_ir(), nullptr)));
   const auto bclo_refs = al_map_keys(xa_air_rt_bclo_table());
   const auto extra_c = xa_be_a64_x86data_to_a64_loop(
     al_reverse(xa_rev_prepend(
@@ -4445,16 +4426,6 @@ template <typename Tk = AlVal, typename Tv = AlVal>
   }
 }
 
-/// Scan a vector's elements onto the explicit non-finite `f64` check worklist.
-// local
-[[nodiscard]] AlVal xa_mc_push_vec(auto v, auto i, auto n, auto stk) {
-  if (i >= n) {
-    return stk;
-  } else {
-    return xa_mc_push_vec(v, al_fx_add(i, int64_t{1}), n, al_cons(al_vec_ref(v, i), stk));
-  }
-}
-
 /// Return true if `stk` contains any non-finite `f64` (`+Inf`, `-Inf`, `NaN`) that `xa-std-format-sexp` cannot round-trip.
 // local
 [[nodiscard]] AlVal xa_mc_nonfinite_f64_p(auto stk) {
@@ -4472,7 +4443,7 @@ template <typename Tk = AlVal, typename Tv = AlVal>
     } else if (al_is_pair(x)) {
       return xa_mc_nonfinite_f64_p(al_cons(al_head(x), al_cons(al_tail(x), rem)));
     } else if (al_is_vec(x)) {
-      return xa_mc_nonfinite_f64_p(xa_mc_push_vec(x, int64_t{0}, al_len(x), rem));
+      return xa_mc_nonfinite_f64_p(xa_air_l_small_vec_push(x, int64_t{0}, al_len(x), rem));
     } else {
       return xa_mc_nonfinite_f64_p(rem);
     }

@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 39 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 38 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -98,8 +98,7 @@ export function xaAirRtPalConcat(groups: unknown): unknown {
 }
 
 /** Extract k little-endian bytes from an unsigned 64-bit integer for static table emission. */
-// local
-function xaAirRtPalU64Bytes(v: unknown, k: unknown, acc: unknown): unknown {
+export function xaAirRtPalU64Bytes(v: unknown, k: unknown, acc: unknown): unknown {
   if ((k <= 0n)) {
     return reverse(acc);
   } else {
@@ -109,8 +108,7 @@ function xaAirRtPalU64Bytes(v: unknown, k: unknown, acc: unknown): unknown {
 }
 
 /** Flatten a list of 64-bit unsigned words into contiguous little-endian raw bytes. */
-// local
-function xaAirRtPalU64sBytes(xs: unknown, acc: unknown): unknown {
+export function xaAirRtPalU64sBytes(xs: unknown, acc: unknown): unknown {
   if ((xs === null)) {
     return reverse(acc);
   } else {
@@ -225,24 +223,13 @@ export function xaAirRtPalExtNamesLoop(stk: unknown, acc: unknown): unknown {
       const hd = al_str(head(f));
       const extP = (al_bool((al_len(hd) >= 8n)) && (al_equal(al_sub(hd, 0n, 8n), "call-ext") && pairp(tail(f))));
       const nm = ((!al_truthy(extP)) ? null : (stringp(nth(1n, f)) ? nth(1n, f) : ((pairp(tail(tail(f))) && stringp(nth(2n, f))) ? nth(2n, f) : null)));
-      const acc2 = ((stringp(nm) && (xaAirRtPalStrInP(nm, acc) === null)) ? cons(nm, acc) : acc);
+      const acc2 = ((stringp(nm) && (xaAirDualStrMemP(nm, acc) === null)) ? cons(nm, acc) : acc);
       return xaAirRtPalExtNamesLoop(xaRevPrepend(tail(f), rest), acc2);
     } else if (pairp(f)) {
       return xaAirRtPalExtNamesLoop(xaRevPrepend(f, rest), acc);
     } else {
       return xaAirRtPalExtNamesLoop(rest, acc);
     }
-  }
-}
-
-/** Test whether string s occurs in the string list xs. */
-export function xaAirRtPalStrInP(s: unknown, xs: unknown): unknown {
-  if ((xs === null)) {
-    return null;
-  } else if (al_equal(s, head(xs))) {
-    return true;
-  } else {
-    return xaAirRtPalStrInP(s, tail(xs));
   }
 }
 

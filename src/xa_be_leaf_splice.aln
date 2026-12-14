@@ -63,16 +63,14 @@
 
 ;; Build `ssa-name -> air-type-string` map for AIR function fn (params, block params, and instruction dsts).
 (def xa-be-leaf-sp-val-tys (fn)
-  (let* ((m0 (xa-be-leaf-sp-param-tys (xa-air-fn-params fn) (map)))
+  (let* ((m0 (xa-be-leaf-iv-cfg-ptys (xa-air-fn-params fn) (map)))
          (blks (xa-air-fn-blocks fn)))
     (xa-be-leaf-sp-blk-tys blks 0 (xa-air-v-nblks blks) m0)))
-(def xa-be-leaf-sp-param-tys (ps m)
-  (if (null ps) m (xa-be-leaf-sp-param-tys (cdr ps) (put m (xa-air-v-param-name (car ps)) (str (xa-air-v-param-type (car ps)))))))
 (def xa-be-leaf-sp-blk-tys (blks b nb m)
   (if (fx>= b nb)
     m
     (let* ((blk (xa-air-v-blk-at blks b))
-           (m1 (xa-be-leaf-sp-param-tys (xa-air-blk-params blk) m))
+           (m1 (xa-be-leaf-iv-cfg-ptys (xa-air-blk-params blk) m))
            (is (xa-air-blk-insts blk)))
       (xa-be-leaf-sp-blk-tys blks (fx+ b 1) nb (xa-be-leaf-sp-inst-tys is 0 (xa-air-v-ninsts is) m1)))))
 (def xa-be-leaf-sp-inst-tys (is i n m)
@@ -80,7 +78,7 @@
     m
     (xa-be-leaf-sp-inst-tys is (fx+ i 1) n (xa-be-leaf-sp-dst-tys (xa-air-inst-dsts (xa-air-v-inst-at is i)) m))))
 (def xa-be-leaf-sp-dst-tys (ds m)
-  (if (null ds) m (xa-be-leaf-sp-dst-tys (cdr ds) (put m (xa-air-v-dst-name (car ds)) (str (xa-air-v-dst-type (car ds)))))))
+  (if (null ds) m (xa-be-leaf-sp-dst-tys (cdr ds) (put m (xa-air-v-dst-name (car ds)) (str (xa-air-v-param-type (car ds)))))))
 
 ;; AIR type string of operand o under val-type map vt, or "" when untyped/unsupported.
 (def xa-be-leaf-sp-op-ty (o vt)
@@ -109,15 +107,9 @@
 ;; single or multi-value return, non-privileged, non-variadic, non-entry, non-empty blocks whose entry params match).
 (def xa-be-leaf-sp-ty-list (rs acc)
   (if (null rs) (reverse acc) (xa-be-leaf-sp-ty-list (cdr rs) (cons (str (car rs)) acc))))
-(def xa-be-leaf-sp-dsts-match-rets-p (ds rs)
-  (cond
-    ((and (null ds) (null rs)) t)
-    ((or (null ds) (null rs)) nil)
-    ((equal (str (xa-air-v-dst-type (car ds))) (str (car rs))) (xa-be-leaf-sp-dsts-match-rets-p (cdr ds) (cdr rs)))
-    (t nil)))
 (def xa-be-leaf-sp-dsts-params (ds acc)
   (if (null ds) (reverse acc)
-    (xa-be-leaf-sp-dsts-params (cdr ds) (cons (list (xa-air-v-dst-name (car ds)) (xa-air-v-dst-type (car ds)) nil) acc))))
+    (xa-be-leaf-sp-dsts-params (cdr ds) (cons (list (xa-air-v-dst-name (car ds)) (xa-air-v-param-type (car ds)) nil) acc))))
 (def xa-be-leaf-sp-callee-ok-p (callee root-caps root-eff)
   (let* ((at (xa-air-fn-attrs callee))
          (cc (xa-be-leaf-sp-mask (xa-air-fn-caps callee)))
@@ -143,7 +135,7 @@
          (cfn (if (and cn (has fm cn)) (get fm cn) nil)))
     (if (and cfn (pairp ds)
              (xa-be-leaf-sp-callee-ok-p cfn rc re)
-             (xa-be-leaf-sp-dsts-match-rets-p ds (xa-air-fn-rets cfn))
+             (xa-air-w13b-dsts-match-p ds (xa-air-fn-rets cfn))
              (xa-be-leaf-sp-args-match-p (cdr as) (xa-air-fn-params cfn) vt))
       cn
       nil)))
@@ -355,7 +347,7 @@
 ;; Rename instruction destinations with prefix pfx.
 (def xa-be-leaf-sp-ren-dsts (ds pfx acc)
   (if (null ds) (reverse acc)
-    (xa-be-leaf-sp-ren-dsts (cdr ds) pfx (cons (list (cat pfx (xa-air-v-dst-name (car ds))) (xa-air-v-dst-type (car ds))) acc))))
+    (xa-be-leaf-sp-ren-dsts (cdr ds) pfx (cons (list (cat pfx (xa-air-v-dst-name (car ds))) (xa-air-v-param-type (car ds))) acc))))
 
 ;; Rename instructions of a callee block with prefix pfx, stripping instruction facts to nil (preserving attrs).
 (def xa-be-leaf-sp-ren-insts (is i n pfx acc)
@@ -612,7 +604,7 @@
              (rec (if (and (has rmap cn) (not (has urecs cn))) (get rmap cn) nil)))
         (if (or (null rec) (not (xa-be-leaf-sp-insts-eq-p (xa-air-blk-insts cb) pre))
                 (not (pairp ds))
-                (not (xa-be-leaf-sp-dsts-match-rets-p ds (xa-air-fn-rets (nth 1 rec))))
+                (not (xa-air-w13b-dsts-match-p ds (xa-air-fn-rets (nth 1 rec))))
                 (not (equal (xa-be-leaf-sp-callee-name as) (str (xa-air-fn-name (nth 1 rec)))))
                 (not (equal (cdr as) (nth 3 rec)))
                 (null (nth 4 rec)))

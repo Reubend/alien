@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 64 fns, 0 structs | 12 effectful]
+// [Alien pure view (ts) | 59 fns, 0 structs | 12 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -49,31 +49,6 @@ function xaAcrA64StartsWithP(s: unknown, pfx: unknown): unknown {
   return (stringp(s) ? stringEqAt(s, 0n, pfx) : null);
 }
 
-/** Verify lowered SSA argument types match the exact expected native ABI parameter types. */
-// local
-function xaAcrA64AsmArgsMatch(args: unknown, types: unknown, table: unknown): unknown {
-  if ((args === null)) {
-    return al_bool((types === null));
-  } else if ((types === null)) {
-    return null;
-  } else if (al_equal(xaAirVOpType(head(args), table), head(types))) {
-    return xaAcrA64AsmArgsMatch(tail(args), tail(types), table);
-  } else {
-    return null;
-  }
-}
-
-/** Check a lowered call or tailcall against the indexed handwritten ASM root signature map. */
-// local
-function xaAcrA64AsmSigOk(args: unknown, rets: unknown, table: unknown, rootsM: unknown): unknown {
-  const root = xaSbGetVal(xaAirVCalleeName(args), rootsM);
-  return (
-    (root === null)
-      ? true
-      : (al_equal(nth(2n, root), rets) ? xaAcrA64AsmArgsMatch(tail(args), nth(1n, root), table) : null)
-  );
-}
-
 /** Walk all instructions in one AIR-L block and fail closed on any ASM root signature mismatch. */
 // local
 function xaAcrA64CheckAsmInsts(is: unknown, i: unknown, n: unknown, table: unknown, rootsM: unknown): unknown {
@@ -83,7 +58,7 @@ function xaAcrA64CheckAsmInsts(is: unknown, i: unknown, n: unknown, table: unkno
     const ins = xaAirVInstAt(is, i);
     const op = xaAirInstOp(ins);
     if ((al_truthy(xaAirVAnyCallOpP(op)) &&
-      (!(al_truthy(xaAcrA64AsmSigOk(xaAirInstArgs(ins), xaAcrParamTypes(xaAirInstDsts(ins), null), table, rootsM)))))) {
+      (!(al_truthy(xaAcrAsmSignatureOk(xaAirInstArgs(ins), xaO2CollectRhss(xaAirInstDsts(ins), null), table, rootsM)))))) {
       throw new Error(("acr-compile-a64: ASM call signature mismatch: " + xaAirVCalleeName(xaAirInstArgs(ins))));
     } else {
       return xaAcrA64CheckAsmInsts(is, al_wrap((i + 1n)), n, table, rootsM);
@@ -103,7 +78,7 @@ function xaAcrA64CheckAsmBlocks(bs: unknown, i: unknown, n: unknown, table: unkn
     const op = xaAirTermOp(term);
     xaAcrA64CheckAsmInsts(is, 0n, xaAirVNinsts(is), table, rootsM);
     if (((al_equal(op, "tailcall.rt") || al_equal(op, "tailcall") || al_equal(op, "tailcall.u")) &&
-      (!(al_truthy(xaAcrA64AsmSigOk(xaAirTermArgs(term), rets, table, rootsM)))))) {
+      (!(al_truthy(xaAcrAsmSignatureOk(xaAirTermArgs(term), rets, table, rootsM)))))) {
       throw new Error(("acr-compile-a64: ASM tailcall signature mismatch: " + xaAirVCalleeName(xaAirTermArgs(term))));
     } else {
       return xaAcrA64CheckAsmBlocks(bs, al_wrap((i + 1n)), n, table, rets, rootsM);
@@ -162,7 +137,7 @@ function xaAcrA64StripSvcApple(ir: unknown, acc: unknown): unknown {
   if ((ir === null)) {
     return reverse(acc);
   } else if (al_equal(head(ir), [sym("lbl"), "rt_acr_madvise"])) {
-    return xaAcrA64StripSvcApple(xaAcrA64SkipToRet(tail(ir)), xaRevPrepend(
+    return xaAcrA64StripSvcApple(xaAcrA64DropToRet(tail(ir)), xaRevPrepend(
       [
         [sym("lbl"), "rt_acr_madvise"],
         [sym("stp-pre"), 29n, 30n, 31n, -2n],
@@ -176,25 +151,13 @@ function xaAcrA64StripSvcApple(ir: unknown, acc: unknown): unknown {
       acc
     ));
   } else if (al_equal(head(ir), [sym("lbl"), "rt_acr_sys_mremap"])) {
-    return xaAcrA64StripSvcApple(xaAcrA64SkipToRet(tail(ir)), cons([sym("ret")], cons([sym("movn"), 0n, 21n, 0n], cons([sym("lbl"), "rt_acr_sys_mremap"], acc))));
+    return xaAcrA64StripSvcApple(xaAcrA64DropToRet(tail(ir)), cons([sym("ret")], cons([sym("movn"), 0n, 21n, 0n], cons([sym("lbl"), "rt_acr_sys_mremap"], acc))));
   } else if ((al_equal(head(ir), [sym("movz"), 8n, 94n, 0n]) &&
     pairp(tail(ir)) &&
     al_equal(head(tail(ir)), [sym("svc"), 0n]))) {
     return xaAcrA64StripSvcApple(tail(tail(ir)), cons([sym("bl"), "_exit"], acc));
   } else {
     return xaAcrA64StripSvcApple(tail(ir), cons(head(ir), acc));
-  }
-}
-
-/** Skip instructions up to and including the next (ret) instruction. */
-// local
-function xaAcrA64SkipToRet(ir: unknown): unknown {
-  if ((ir === null)) {
-    return null;
-  } else if (al_equal(head(ir), [sym("ret")])) {
-    return tail(ir);
-  } else {
-    return xaAcrA64SkipToRet(tail(ir));
   }
 }
 
@@ -713,7 +676,7 @@ function xaAcrA64CfgResolve(rawVec: unknown, i: unknown, nb: unknown, lblMap: un
 }
 
 /**
- * True iff an AArch64 label is function-local: a number or a ".L" string (as xa-be-a64-peep-local-lbl-p);
+ * True iff an AArch64 label is function-local: a number or a ".L" string (as xa-be-x64-peep-local-lbl-p);
  * any other string label is global and can be entered from outside the function.
  */
 // local
@@ -739,18 +702,6 @@ function xaAcrA64LblsGlobalP(lbls: unknown): unknown {
   }
 }
 
-/** True iff any label in lbls is in the address-taken label set refs. */
-// local
-function xaAcrA64LblsInRefsP(lbls: unknown, refs: unknown): unknown {
-  if ((lbls === null)) {
-    return null;
-  } else if (al_truthy(xaSbHasP(head(lbls), refs))) {
-    return true;
-  } else {
-    return xaAcrA64LblsInRefsP(tail(lbls), refs);
-  }
-}
-
 /**
  * Collect the poll-free entry roots: block 0, every block with a global entry label, and every block with an
  * address-taken label, regardless of incoming edges (an edge from a dead block or a polled path never shields a
@@ -762,9 +713,7 @@ function xaAcrA64CollectRoots(rawVec: unknown, i: unknown, nb: unknown, refs: un
     return reverse(acc);
   } else {
     const lbls = nth(6n, al_at(rawVec, i));
-    if (((i === 0n) ||
-      al_truthy(xaAcrA64LblsGlobalP(lbls)) ||
-      al_truthy(xaAcrA64LblsInRefsP(lbls, refs)))) {
+    if (((i === 0n) || al_truthy(xaAcrA64LblsGlobalP(lbls)) || al_truthy(xaAirH2lFpAnyInP(lbls, refs)))) {
       return xaAcrA64CollectRoots(rawVec, al_wrap((i + 1n)), nb, refs, cons(i, acc));
     } else {
       return xaAcrA64CollectRoots(rawVec, al_wrap((i + 1n)), nb, refs, acc);
@@ -1185,13 +1134,13 @@ export function xaAcrCompileUserFormsA64(forms: unknown, o2P: unknown, preemptP:
       const rtFnLblMap = tail(rtPr);
       const bcloRefs3 = xaBeA64MergeBclos(bcloRefs2, xaAirRtCollectBcloRefs(rtMod, cmod0c));
       const rtModData = xaAirModData(rtMod);
-      const rtDm = xaBeA64BuildDataMapLoop(rtModData, new Map());
+      const rtDm = xaBeX64BuildDataMapLoop(rtModData, new Map());
       const cmod0r = xaAirPreinternDataLoop(rtModData, cmod0c);
       const rtRes = xaBeA64CompileModPackedPar(xaAirModFuncs(rtMod), rtFnLblMap, rtDm, cmod0r, null, null);
       const rtPl = (al_truthy(xaAirErrP(rtRes)) ? (() => { throw new Error(tail(rtRes)); })() : tail(rtRes));
       const rtChunks = nth(0n, rtPl);
       const cmod1 = xaBeA64CmodResetCode(nth(1n, rtPl));
-      const optDm = xaBeA64BuildDataMapLoop(optData, new Map());
+      const optDm = xaBeX64BuildDataMapLoop(optData, new Map());
       const cmod1p = xaAirPreinternDataLoop(optData, cmod1);
       const optRes = xaBeA64CompileModPackedPar(optFns, mergedLbls, optDm, cmod1p, null, null);
       const optPl = (al_truthy(xaAirErrP(optRes)) ? (() => { throw new Error(tail(optRes)); })() : tail(optRes));
@@ -1322,7 +1271,7 @@ function xaAcrA64LowerAndVerifyOpt(man: unknown, optData: unknown, optRforms: un
       : null
   );
   const allFns = xaAirLFixEffectsOpts(xaAppendFast(optFns0, palFns), true);
-  const optFns = xaAcrA64TakeN(allFns, xaListLen(optFns0), null);
+  const optFns = xaXaoTakeN(allFns, xaListLen(optFns0), null);
   const _asmOk = xaAcrA64CheckAsmCalls(optFns, xaAcrManAsmRoots(man));
   const vdata = (
     al_truthy(xaAirRtTargetPalSysP(td))
@@ -1342,16 +1291,6 @@ function xaAcrA64LowerAndVerifyOpt(man: unknown, optData: unknown, optRforms: un
     throw new Error(("acr-compile-a64: optional AIR verification failed: " + xaBeA64JoinErrs(nth(1n, ver))));
   } else {
     return cons(optFns, xaAirMkMod(xaAcrManName(man), optData, optFns, ["privileged"]));
-  }
-}
-
-/** Return the first n elements of xs tail-recursively. */
-// local
-function xaAcrA64TakeN(xs: unknown, n: unknown, acc: unknown): unknown {
-  if (((n <= 0n) || (xs === null))) {
-    return reverse(acc);
-  } else {
-    return xaAcrA64TakeN(tail(xs), al_wrap((n - 1n)), cons(head(xs), acc));
   }
 }
 
@@ -1522,14 +1461,14 @@ export function xaAcrCompileA64ObjTdFpc(forms: unknown, td: unknown, o2P: unknow
       const rtFnLblMap = xaAcrLibRtLbls(libP1, mergedLbls, tail(rtPr));
       const bcloRefs3 = xaBeA64MergeBclos(bcloRefs2, xaAirRtCollectBcloRefs(rtMod, cmod0c));
       const rtModData = xaAirModData(rtMod);
-      const rtDm = xaBeA64BuildDataMapLoop(rtModData, new Map());
+      const rtDm = xaBeX64BuildDataMapLoop(rtModData, new Map());
       const cmod0r = xaAirPreinternDataLoop(rtModData, cmod0c);
       const pswap = xaObjA64ApplePthreadSwap(pthreadP, xaAirModFuncs(rtMod));
       const rtFns = head(pswap);
       const rr = xaObjA64CompileFns(rtFns, rtFnLblMap, rtDm, cmod0r, raTgt, null);
       const cmod1 = head(rr);
       const rtIrs = tail(rr);
-      const optDm = xaBeA64BuildDataMapLoop(optData, new Map());
+      const optDm = xaBeX64BuildDataMapLoop(optData, new Map());
       const cmod1p = xaAirPreinternDataLoop(optData, cmod1);
       const or1 = xaObjA64CompileFns(optFns, mergedLbls, optDm, cmod1p, raTgt, null);
       const cmod2 = head(or1);
@@ -1596,7 +1535,7 @@ export function xaAcrCompileA64ObjTdFpc(forms: unknown, td: unknown, o2P: unknow
       ];
       const bundle = xaBeA64EmitObjBundle(codeAll, dataAll, head(tail(rtSplit)), gdefs, null, td1, opts);
       const acrExts = xaAirRtPalExtNamesLoop(optRforms0, ["madvise", "_exit"]);
-      const _xchk = xaObjCheckExts(xaObjBExts(bundle), xaObjStrSetLoop(acrExts, xaObjAllowedExtsTd(exts, td1)));
+      const _xchk = xaObjCheckExts(xaObjBExts(bundle), xaObjX64StrSet(acrExts, xaObjAllowedExtsTd(exts, td1)));
       return cons((al_truthy(appleP) ? xaObjMachoEmit(bundle) : xaObjElfEmit(bundle)), ffi);
     }
   }

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 134 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 132 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -203,13 +203,6 @@ def xa_be_a64_peep_fix_lout(pref_lout, dbit, rd2bit, acc):
         m = head(pref_lout)
         return xa_be_a64_peep_fix_lout(tail(pref_lout), dbit, rd2bit, cons(((m & (536870911 ^ dbit)) | rd2bit), acc))
 
-# Prepend reversed prefix list `rev-pref` onto `tail`.
-def xa_be_a64_peep_rev_prepend(rev_pref, tail_2):
-    if (rev_pref is None):
-        return tail_2
-    else:
-        return xa_be_a64_peep_rev_prepend(tail(rev_pref), cons(head(rev_pref), tail_2))
-
 # Zero-alloc read-only check whether a candidate `(mov-rr rd2 d)` exists within `fuel` steps before a barrier.
 def xa_be_a64_peep_has_retgt_mov_p(d, out, fuel):
     if ((out is None) or (fuel <= 0)):
@@ -241,7 +234,7 @@ def xa_be_a64_peep_find_retgt_mov(d, dbit, out, lout, bl_use, trap_live, call_us
                 al_num_eq((clive & dbit), 0) and
                 al_truthy(xa_be_a64_peep_pref_no_touch_p(pref_out, xa_be_a64_peep_gbit(rd2), bl_use, trap_live, call_use_m))):
                 rd2bit = xa_be_a64_peep_gbit(rd2)
-                nout = xa_be_a64_peep_rev_prepend(pref_out, tail(out))
+                nout = xa_obj_wasm_bs(pref_out, tail(out))
                 nlout = xa_be_a64_peep_fix_lout(pref_lout, dbit, rd2bit, tail(lout))
                 return [rd2, nout, nlout]
             else:
@@ -338,7 +331,7 @@ def xa_be_a64_peep_c_free_readers_p(rest, flag_m, ft_fdead, fuel):
             return True
         elif (al_eq(op, sym("bcond")) or al_eq(op, sym("bcond-far"))):
             if (al_truthy(xa_be_a64_peep_c_free_cc_p(nth(1, ins))) and
-                ((not al_truthy(xa_be_a64_peep_local_lbl_p(nth(2, ins)))) or
+                ((not al_truthy(xa_be_x64_peep_local_lbl_p(nth(2, ins)))) or
                     ((not (flag_m is None)) and (nth(2, ins) in flag_m)))):
                 return xa_be_a64_peep_c_free_readers_p(tail(rest), flag_m, ft_fdead, al_wrap((fuel - 1)))
             else:
@@ -367,7 +360,7 @@ def xa_be_a64_peep_c_free_readers_p(rest, flag_m, ft_fdead, fuel):
             al_eq(op, sym("cbz-far")) or
             al_eq(op, sym("cbnz-far"))):
             if ((not (flag_m is None)) and
-                ((not al_truthy(xa_be_a64_peep_local_lbl_p(nth(2, ins)))) or (nth(2, ins) in flag_m))):
+                ((not al_truthy(xa_be_x64_peep_local_lbl_p(nth(2, ins)))) or (nth(2, ins) in flag_m))):
                 return xa_be_a64_peep_c_free_readers_p(tail(rest), flag_m, ft_fdead, al_wrap((fuel - 1)))
             else:
                 return None
@@ -376,7 +369,7 @@ def xa_be_a64_peep_c_free_readers_p(rest, flag_m, ft_fdead, fuel):
             al_eq(op, sym("tbz-far")) or
             al_eq(op, sym("tbnz-far"))):
             if ((not (flag_m is None)) and
-                ((not al_truthy(xa_be_a64_peep_local_lbl_p(nth(3, ins)))) or (nth(3, ins) in flag_m))):
+                ((not al_truthy(xa_be_x64_peep_local_lbl_p(nth(3, ins)))) or (nth(3, ins) in flag_m))):
                 return xa_be_a64_peep_c_free_readers_p(tail(rest), flag_m, ft_fdead, al_wrap((fuel - 1)))
             else:
                 return None
@@ -1021,7 +1014,7 @@ def xa_be_a64_peep_bwd_fuse3(ins, out, lout, flag_m, ft_fdead):
                 (b < 31) and
                 al_num_eq((head(lout) & xa_be_a64_peep_gbit(d)), 0) and
                 al_truthy((ft_fdead if (tail_out is None) else xa_be_a64_peep_flags_dead_blk_p(tail_out, flag_m, 16))) and
-                ((not al_truthy(xa_be_a64_peep_local_lbl_p(tgt))) or (tgt in flag_m))):
+                ((not al_truthy(xa_be_x64_peep_local_lbl_p(tgt))) or (tgt in flag_m))):
                 cop = (lambda __xar_k: (sym("cmp-r-lsl") if al_equal(__xar_k, sym("lsl")) else (sym("cmp-r-lsr") if al_equal(__xar_k, sym("lsr")) else sym("cmp-r-asr"))))(head(sk))
                 return [
                     sym("shcmp"),
@@ -1140,7 +1133,7 @@ def xa_be_a64_peep_bwd_fuse3(ins, out, lout, flag_m, ft_fdead):
                                                                                                 (
                                                                                                     lambda after_o3, tgt:
                                                                                                         (
-                                                                                                            (al_bool((not al_truthy(xa_be_a64_peep_local_lbl_p(tgt)))) or al_bool((tgt in flag_m)))
+                                                                                                            (al_bool((not al_truthy(xa_be_x64_peep_local_lbl_p(tgt)))) or al_bool((tgt in flag_m)))
                                                                                                             if al_truthy((ft_fdead if (after_o3 is None) else xa_be_a64_peep_flags_dead_blk_p(after_o3, flag_m, 16)))
                                                                                                             else None
                                                                                                         )
@@ -1384,7 +1377,7 @@ def xa_be_a64_peep_sink_bad_lbls(ks, lbl_m, seen, bad):
         b = lbl_m.get(l)
         bad1 = (
             map_put(bad, b, True)
-            if ((b in seen) or (not al_truthy(xa_be_a64_peep_local_lbl_p(l))))
+            if ((b in seen) or (not al_truthy(xa_be_x64_peep_local_lbl_p(l))))
             else bad
         )
         return xa_be_a64_peep_sink_bad_lbls(tail(ks), lbl_m, map_put(seen, b, True), bad1)
@@ -1463,7 +1456,7 @@ def xa_be_a64_peep_sink_collect(rev_blks, max_bid, lbl_m, lin_m, ref_cnt, fall_m
         )
         tbid = (
             lbl_m.get(tgt)
-            if (al_truthy(xa_be_a64_peep_local_lbl_p(tgt)) and al_equal(ref_cnt.get(tgt), 1))
+            if (al_truthy(xa_be_x64_peep_local_lbl_p(tgt)) and al_equal(ref_cnt.get(tgt), 1))
             else None
         )
         if ((not (tbid is None)) and
@@ -1604,7 +1597,7 @@ def xa_be_a64_mv_split(xs, bid, cur_rev, cur_nonlbl, lbl_m, bad_m, acc):
         __xar_case_k = op
         if al_equal(__xar_case_k, sym("lbl")):
             l = nth(1, ins)
-            bm1 = (map_put(bad_m, l, True) if (not al_truthy(xa_be_a64_peep_local_lbl_p(l))) else bad_m)
+            bm1 = (map_put(bad_m, l, True) if (not al_truthy(xa_be_x64_peep_local_lbl_p(l))) else bad_m)
             if al_truthy(cur_nonlbl):
                 nbid = al_wrap((bid + 1))
                 return xa_be_a64_mv_split(r1, nbid, [ins], None, map_put(lbl_m, l, nbid), bm1, cons([bid, reverse(cur_rev), None, True, sym("normal")], acc))
@@ -1789,7 +1782,7 @@ def xa_be_a64_mv_split_rev(xs, bid, cur_rev, cur_nonlbl, lbl_m, bad_m, acc):
         __xar_case_k = op
         if al_equal(__xar_case_k, sym("lbl")):
             l = head(tail(ins))
-            bm1 = (map_put(bad_m, l, True) if (not al_truthy(xa_be_a64_peep_local_lbl_p(l))) else bad_m)
+            bm1 = (map_put(bad_m, l, True) if (not al_truthy(xa_be_x64_peep_local_lbl_p(l))) else bad_m)
             if al_truthy(cur_nonlbl):
                 nbid = al_wrap((bid + 1))
                 return xa_be_a64_mv_split_rev(r1, nbid, [ins], None, map_put(lbl_m, l, nbid), bm1, cons([bid, cur_rev, None, True, sym("normal")], acc))
@@ -2109,10 +2102,10 @@ def xa_be_a64_peep_loop_test(xs, fuel, rev_test):
         ins = head(xs)
         rest = tail(xs)
         exit_lbl = xa_be_a64_peep_br_tgt(ins)
-        if (al_truthy(xa_be_a64_peep_local_lbl_p(exit_lbl)) and
+        if (al_truthy(xa_be_x64_peep_local_lbl_p(exit_lbl)) and
             pairp(rest) and
             al_eq(head(head(rest)), sym("lbl")) and
-            al_truthy(xa_be_a64_peep_local_lbl_p(nth(1, head(rest)))) and
+            al_truthy(xa_be_x64_peep_local_lbl_p(nth(1, head(rest)))) and
             (not al_truthy(xa_be_a64_peep_leading_lbl_p(rest, exit_lbl)))):
             back = xa_be_a64_peep_invert_br(ins, nth(1, head(rest)))
             if (back is None):
@@ -2144,7 +2137,7 @@ def xa_be_a64_peep_loop_latch(xs, hdr, exit_lbl, fuel, rev_body):
             al_eq(op, sym("addr")) or
             al_eq(op, sym("u32")) or
             al_eq(op, sym("u64")) or
-            (al_eq(op, sym("lbl")) and (not al_truthy(xa_be_a64_peep_local_lbl_p(nth(1, ins)))))):
+            (al_eq(op, sym("lbl")) and (not al_truthy(xa_be_x64_peep_local_lbl_p(nth(1, ins)))))):
             return None
         else:
             return xa_be_a64_peep_loop_latch(rest, hdr, exit_lbl, al_wrap((fuel - 1)), cons(ins, rev_body))
@@ -2171,7 +2164,7 @@ def xa_be_a64_peep_has_rot_loop_p(xs):
                                     )
                                 )
                         )(xa_be_a64_peep_loop_test(rest, 2, None))
-                        if al_truthy(xa_be_a64_peep_local_lbl_p(hdr))
+                        if al_truthy(xa_be_x64_peep_local_lbl_p(hdr))
                         else None
                     )
             )(head(tail(ins))))):
@@ -2190,7 +2183,7 @@ def xa_be_a64_peep_rotate_loops_go(xs, acc):
         hdr = (head(tail(ins)) if al_eq(head(ins), sym("lbl")) else None)
         test = (
             xa_be_a64_peep_loop_test(rest, 2, None)
-            if al_truthy(xa_be_a64_peep_local_lbl_p(hdr))
+            if al_truthy(xa_be_x64_peep_local_lbl_p(hdr))
             else None
         )
         exit_lbl = (None if (test is None) else nth(2, test))
@@ -2279,7 +2272,7 @@ def xa_be_a64_ddb_all_reach_p(xs, after_st, fwd_refs):
         __xar_case_k = op
         if al_equal(__xar_case_k, sym("lbl")):
             l = head(tail(ins))
-            nst = (None if (after_st is None) else (sym("lbl-ok") if al_eq(after_st, sym("lbl-ok")) else (sym("lbl-ok") if ((not al_truthy(xa_be_a64_peep_local_lbl_p(l))) or (l in fwd_refs)) else sym("lbl-bad"))))
+            nst = (None if (after_st is None) else (sym("lbl-ok") if al_eq(after_st, sym("lbl-ok")) else (sym("lbl-ok") if ((not al_truthy(xa_be_x64_peep_local_lbl_p(l))) or (l in fwd_refs)) else sym("lbl-bad"))))
             return xa_be_a64_ddb_all_reach_p(rest, nst, fwd_refs)
         elif al_equal(__xar_case_k, sym("br")):
             return True
@@ -2349,7 +2342,7 @@ def xa_be_a64_bp_lbl_map(blks, i, n, blk_lbl_map, acc):
     else:
         blk = xa_air_v_blk_at(blks, i)
         return xa_be_a64_bp_lbl_map(blks, al_wrap((i + 1)), n, blk_lbl_map, (
-            map_put(acc, xa_be_a64_block_label(blk_lbl_map, i), True)
+            map_put(acc, xa_be_x64_block_label(blk_lbl_map, i), True)
             if pairp(xa_air_blk_params(blk))
             else acc
         ))
@@ -2540,13 +2533,6 @@ def xa_be_a64_peephole_core_sv_bp(ir_list, safe_slot_min, has_jtbl_p, call_use_m
 # Initialize a streaming per-function packed AArch64 assembler state `(pos gtbl acc rels widx sdefs)`.
 def xa_be_a64_stream_new(start_pos, seed_gtbl):
     return [start_pos, ({} if (seed_gtbl is None) else seed_gtbl), None, None, 0, None]
-
-# Append `n` AArch64 `NOP` words (`0xd503201f`) for executable alignment padding in packed chunks.
-def xa_be_a64_push_nop_words(n, acc):
-    if (n <= 0):
-        return acc
-    else:
-        return xa_be_a64_push_nop_words(al_wrap((n - 1)), cons(xa_pk_u32(3573751839), acc))
 
 # Collect string labels defined inside a single function so inter-function branches can be identified.
 def xa_be_a64_fn_collect_str_lbls(forms, tbl):
@@ -2897,11 +2883,11 @@ def xa_be_a64_fn_encode_loop_env(forms, pos, fenv, acc, rels, widx, ven_gtbl):
                 (32 if al_eq(op, sym("align32")) else (16 if al_eq(op, sym("align16")) else 8))
             )
             nw = (pad >> 2)
-            return xa_be_a64_fn_encode_loop_env(tail(forms), al_wrap((pos + pad)), fenv, xa_be_a64_push_nop_words(nw, acc), rels, al_wrap((widx + nw)), ven_gtbl)
+            return xa_be_a64_fn_encode_loop_env(tail(forms), al_wrap((pos + pad)), fenv, xa_be_a64_push_nops_enc(nw, acc), rels, al_wrap((widx + nw)), ven_gtbl)
         elif al_equal(__xar_case_k, sym("zeros")):
             cnt = head(tail(form))
             nw = ((xa_be_a64_align_up(cnt, 4) >> 2) if (cnt > 0) else 0)
-            return xa_be_a64_fn_encode_loop_env(tail(forms), al_wrap((pos + al_wrap((nw << 2)))), fenv, xa_be_a64_push_nop_words(nw, acc), rels, al_wrap((widx + nw)), ven_gtbl)
+            return xa_be_a64_fn_encode_loop_env(tail(forms), al_wrap((pos + al_wrap((nw << 2)))), fenv, xa_be_a64_push_nops_enc(nw, acc), rels, al_wrap((widx + nw)), ven_gtbl)
         elif al_equal(__xar_case_k, sym("adr-lbl")):
             albl = nth(2, form)
             arel = (
@@ -3011,7 +2997,9 @@ def xa_be_a64_qs_guard_lbls_loop(forms, qsl, acc):
         return reverse(acc)
     else:
         f = head(forms)
-        if (pairp(f) and al_eq(head(f), sym("adr-ldr-x")) and al_truthy(xa_qs_lbl_in_p(nth(2, f), qsl))):
+        if (pairp(f) and
+            al_eq(head(f), sym("adr-ldr-x")) and
+            al_truthy(xa_air_dual_str_mem_p(nth(2, f), qsl))):
             return xa_be_a64_qs_guard_lbls_loop(tail(forms), qsl, cons(f, cons([sym("qs-chk"), nth(2, f)], acc)))
         elif (pairp(f) and (not al_eq(head(f), sym("lbl"))) and al_truthy(xa_qs_ins_has_p(tail(f), qsl))):
             raise RuntimeError(("xa-be-a64-qs-guard-fn-ir: unguarded static quote op: " + str(head(f))))
@@ -3063,7 +3051,7 @@ def xa_be_a64_stream_finish_chunk(sst):
     cpad = xa_be_a64_align_pad(cpos0, 32)
     nw = al_div(cpad, 4)
     cpos = (cpos0 + cpad)
-    acc1 = xa_be_a64_push_nop_words(nw, acc0)
+    acc1 = xa_be_a64_push_nops_enc(nw, acc0)
     pvec = list(reverse(acc1))
     rels = reverse(nth(3, sst))
     sdefs = reverse(nth(5, sst))
@@ -3344,7 +3332,7 @@ def xa_be_a64_rot_hdr_ok_p(lh, all_refs, b_refs):
                 (al_bool((lh in b_refs)) and al_bool(al_num_eq(b_refs.get(lh), 1)))
             )
         )
-        if al_truthy(xa_be_a64_peep_local_lbl_p(lh))
+        if al_truthy(xa_be_x64_peep_local_lbl_p(lh))
         else None
     )
 
@@ -3477,7 +3465,6 @@ def xa_be_a64_rot_run(ir):
         return xa_be_a64_rot_apply(head(rc), tail(rc), None)
 
 # True when ARMv8 condition `cc` depends only on Z and/or N flags (exact for `tst` vs `and + cmp #0`).
-# local
 def xa_be_a64_pp_zn_cc_p(cc):
     return (
         al_equal(cc, "eq") or

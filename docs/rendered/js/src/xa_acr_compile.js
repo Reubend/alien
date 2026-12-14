@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 72 fns, 0 structs | 10 effectful]
+// [Alien pure view (js) | 70 fns, 0 structs | 10 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -56,31 +56,6 @@ function al_mod(a, b) { // integer floored modulo: result has the sign of b
 }
 const al_wrap = (x) => BigInt.asIntN(61, x); // fixnum ops wrap at 61 bits (BigInt operand required)
 
-/** Verify lowered SSA argument types match the exact expected native ABI parameter types. */
-// local
-function xaAcrCAsmArgsMatch(args, types, table) {
-  if ((args === null)) {
-    return al_bool((types === null));
-  } else if ((types === null)) {
-    return null;
-  } else if (al_equal(xaAirVOpType(head(args), table), head(types))) {
-    return xaAcrCAsmArgsMatch(tail(args), tail(types), table);
-  } else {
-    return null;
-  }
-}
-
-/** Check a lowered call or tailcall against the indexed handwritten ASM root signature map. */
-// local
-function xaAcrCAsmSigOk(args, rets, table, rootsM) {
-  const root = xaSbGetVal(xaAirVCalleeName(args), rootsM);
-  return (
-    (root === null)
-      ? true
-      : (al_equal(nth(2n, root), rets) ? xaAcrCAsmArgsMatch(tail(args), nth(1n, root), table) : null)
-  );
-}
-
 /** Walk all instructions in one AIR-L block and fail closed on any ASM root signature mismatch. */
 // local
 function xaAcrCCheckAsmInsts(is, i, n, table, rootsM) {
@@ -90,7 +65,7 @@ function xaAcrCCheckAsmInsts(is, i, n, table, rootsM) {
     const ins = xaAirVInstAt(is, i);
     const op = xaAirInstOp(ins);
     if ((al_truthy(xaAirVAnyCallOpP(op)) &&
-      (!(al_truthy(xaAcrCAsmSigOk(xaAirInstArgs(ins), xaAcrParamTypes(xaAirInstDsts(ins), null), table, rootsM)))))) {
+      (!(al_truthy(xaAcrAsmSignatureOk(xaAirInstArgs(ins), xaO2CollectRhss(xaAirInstDsts(ins), null), table, rootsM)))))) {
       throw new Error(("acr-compile: ASM call signature mismatch: " + xaAirVCalleeName(xaAirInstArgs(ins))));
     } else {
       return xaAcrCCheckAsmInsts(is, al_wrap((i + 1n)), n, table, rootsM);
@@ -110,7 +85,7 @@ function xaAcrCCheckAsmBlocks(bs, i, n, table, rets, rootsM) {
     const op = xaAirTermOp(term);
     xaAcrCCheckAsmInsts(is, 0n, xaAirVNinsts(is), table, rootsM);
     if (((al_equal(op, "tailcall.rt") || al_equal(op, "tailcall") || al_equal(op, "tailcall.u")) &&
-      (!(al_truthy(xaAcrCAsmSigOk(xaAirTermArgs(term), rets, table, rootsM)))))) {
+      (!(al_truthy(xaAcrAsmSignatureOk(xaAirTermArgs(term), rets, table, rootsM)))))) {
       throw new Error(("acr-compile: ASM tailcall signature mismatch: " + xaAirVCalleeName(xaAirTermArgs(term))));
     } else {
       return xaAcrCCheckAsmBlocks(bs, al_wrap((i + 1n)), n, table, rets, rootsM);
@@ -2875,9 +2850,9 @@ function xaAcrCompileX64ObjTdFpc(forms, td, o2P, preemptP, libP, libPfx, nursery
       );
       const ncode = xaNormInsts(codeAll);
       const ndata = xaNormInsts(xaAppendFast(head(rtSplit), xaAppendFast(acrData, udata)));
-      const watch = xaObjStrSetLoop(
+      const watch = xaObjX64StrSet(
         (al_truthy(libP) ? xaFfiLifecycleNamesForTgt(pfx, td1) : ["main"]),
-        xaObjStrSetLoop(xaObjExportCSyms(exps, null), new Map())
+        xaObjX64StrSet(xaObjExportCSyms(exps, null), new Map())
       );
       const _dup = xaObjX64CheckDupLabels(ndata, watch, xaObjX64CheckDupLabels(ncode, watch, new Map()));
       const defM = (() => {
@@ -2889,7 +2864,7 @@ function xaAcrCompileX64ObjTdFpc(forms, td, o2P, preemptP, libP, libPfx, nursery
       const _xcol = xaObjCheckExternCollisions(exts, defM);
       const extSyms = xaObjX64CollectExts(ncode, defM, new Map(), null);
       const acrExts = xaAirRtPalExtNamesLoop(optRforms0, null);
-      const _xchk = xaObjCheckExts(extSyms, xaObjStrSetLoop(acrExts, xaObjAllowedExtsTd(exts, td1)));
+      const _xchk = xaObjCheckExts(extSyms, xaObjX64StrSet(acrExts, xaObjAllowedExtsTd(exts, td1)));
       const expCsyms = xaObjExportCSyms(exps, null);
       const gdefs = (
         al_truthy(libP)

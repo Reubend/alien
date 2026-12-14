@@ -49,7 +49,7 @@
         ((and (pairp d) (equal (car d) "?")) (xa-mty-members-loop (cons (nth 1 d) (cons "nil" rem)) subst acc))
         ((and (pairp d) (equal (car d) "or") (pairp (nth 1 d))) (xa-mty-members-loop (xa-append-fast (nth 1 d) rem) subst acc))
         ((and (pairp d) (equal (car d) "u")) (xa-mty-members-loop (cons (nth 1 d) (cons (nth 2 d) rem)) subst acc))
-        ((xa-gtyp-or-member-p d acc) (xa-mty-members-loop rem subst acc))
+        ((xa-air-h2l-bce-mem-p d acc) (xa-mty-members-loop rem subst acc))
         (t (xa-mty-members-loop rem subst (cons d acc)))))))
 
 ;; Members of type `t0`.
@@ -198,11 +198,7 @@
 (def xa-mty-atoms (ms i st0 acc)
   (if (null ms)
     (reverse acc)
-    (xa-mty-atoms (cdr ms) (+ i 1) st0 (xa-mty-atoms-of (xa-mty-classes (car ms) st0) i acc))))
-
-;; Prepends one member's atoms.
-(def xa-mty-atoms-of (cs i acc)
-  (if (null cs) acc (xa-mty-atoms-of (cdr cs) i (cons (cons i (car cs)) acc))))
+    (xa-mty-atoms (cdr ms) (+ i 1) st0 (xa-air-rt-qval-push-elems (xa-mty-classes (car ms) st0) i acc))))
 
 ;; True when an atom list holds an `"ANY"` atom.
 (def xa-mty-has-any-p (atoms)
@@ -249,10 +245,10 @@
       (cond
         ((and (> n 0) (null d)) t)
         ((and (pairp d) (xa-str-in (car d) "g" "h" "m") (pairp (cdr d)) (pairp (cdr (cdr d))))
-         (if (or (xa-mpat-member-equal-p nil (nth 2 d)) (xa-mpat-member-equal-p "__het__" (nth 2 d))) t
+         (if (or (xa-air-dual-str-mem-p nil (nth 2 d)) (xa-air-dual-str-mem-p "__het__" (nth 2 d))) t
            (xa-mty-holes-p (xa-append-fast (nth 2 d) rem) subst (+ n 1))))
         ((and (pairp d) (equal (car d) "fn"))
-         (if (or (xa-mpat-member-equal-p nil (nth 1 d)) (null (nth 2 d))) t
+         (if (or (xa-air-dual-str-mem-p nil (nth 1 d)) (null (nth 2 d))) t
            (xa-mty-holes-p (cons (nth 2 d) (xa-append-fast (nth 1 d) rem)) subst (+ n 1))))
         ((xa-gtyp-vn-p d)
          (if (or (null (xa-gtyp-deref (nth 2 d) subst)) (equal (nth 2 d) "__het__")) t
@@ -382,7 +378,7 @@
   (cond
     ((xa-gtrec-f-open fv) nil)
     ((null fs) nil)
-    ((and (nth 1 (car fs)) (null (xa-gtrec-field (xa-gtrec-f-fields fv) (car (car fs))))) t)
+    ((and (nth 1 (car fs)) (null (xa-air-opt-bw-head-group (xa-gtrec-f-fields fv) (car (car fs))))) t)
     (t (xa-mty-lacks-req-p (cdr fs) fv))))
 
 ;; True when some key of `as` and `bs` has two different singleton symbol types.
@@ -390,7 +386,7 @@
   (if (null as)
     nil
     (let* ((f (car as))
-           (g (xa-gtrec-field bs (car f)))
+           (g (xa-air-opt-bw-head-group bs (car f)))
            (x (xa-gtyp-deref (nth 2 f) subst))
            (y (if (null g) nil (xa-gtyp-deref (nth 2 g) subst))))
       (if (and (xa-sym-lit-p x) (xa-sym-lit-p y) (not (equal x y))) t (xa-mty-sing-clash-p (cdr as) bs subst)))))
@@ -471,7 +467,7 @@
   (if (null fs)
     nil
     (let* ((pf (car fs))
-           (rf (xa-gtrec-field (xa-gtrec-f-fields fv) (car pf)))
+           (rf (xa-air-opt-bw-head-group (xa-gtrec-f-fields fv) (car pf)))
            (sub (nth 2 pf))
            (ft (if (null rf) nil (xa-gtyp-deref (nth 2 rf) (nth 0 cx)))))
       (cond
@@ -592,7 +588,7 @@
     t
     (let* ((pf (car fs))
            (mode (nth 1 pf))
-           (rf (xa-gtrec-field (xa-gtrec-f-fields fv) (car pf)))
+           (rf (xa-air-opt-bw-head-group (xa-gtrec-f-fields fv) (car pf)))
            (ok (cond
                  ((null rf)
                   (or (equal mode "dflt")
@@ -728,7 +724,7 @@
     ((null m) nil)
     ((and (pairp m) (equal (car m) "g") (xa-gtrec-name-p (nth 1 m)))
      (let* ((fv (xa-gtrec-flat m (nth 0 cx)))
-            (rf (xa-gtrec-field (xa-gtrec-f-fields fv) k)))
+            (rf (xa-air-opt-bw-head-group (xa-gtrec-f-fields fv) k)))
        (cond ((not (null rf)) (nth 2 rf)) ((xa-gtrec-f-open fv) (list "tp" "__xa_open_key")) (t 'none))))
     ((and (pairp m) (xa-str-in (car m) "g" "m") (equal (nth 1 m) "map") (pairp (cdr (nth 2 m))))
      (if (equal (xa-gtyp-deref (nth 1 (nth 2 m)) (nth 0 cx)) "__het__") nil (nth 1 (nth 2 m))))
@@ -967,7 +963,7 @@
     t
     (let* ((pf (car fs))
            (fv (xa-gtrec-flat r (nth 0 cx)))
-           (rf (xa-gtrec-field (xa-gtrec-f-fields fv) (car pf))))
+           (rf (xa-air-opt-bw-head-group (xa-gtrec-f-fields fv) (car pf))))
       (cond
         ((and (null rf) (null (xa-gtrec-f-open fv)))
          (xa-mty-err cx (cat "record pattern key " (cat (car pf) (cat " is not a key of " (xa-mty-fmt r cx))))))
@@ -989,7 +985,7 @@
   (if (null fs)
     t
     (let* ((pf (car fs))
-           (rf (xa-gtrec-field (xa-gtrec-f-fields (xa-gtrec-flat r (nth 0 cx))) (car pf))))
+           (rf (xa-air-opt-bw-head-group (xa-gtrec-f-fields (xa-gtrec-flat r (nth 0 cx))) (car pf))))
       (if (and (not (null rf)) (nth 1 rf) (not (equal (nth 1 pf) "req")))
         (xa-mty-err cx (cat "key " (cat (car pf) (cat " is required in " (cat (xa-mty-fmt r cx) "; drop :opt")))))
         (xa-mty-chk-rec-opt-only (cdr fs) r cx)))))
@@ -1033,7 +1029,7 @@
      (let* ((a (car res))
             (cls (cdr a))
             (miss (if (xa-mty-pfx-p cls "D:") (xa-mty-info-missing (xa-mty-nom (nth (car a) ms)) info) 'all)))
-       (if (and (not (eq miss 'all)) (null (xa-mpat-member-equal-p (sub cls 2 (len cls)) miss)))
+       (if (and (not (eq miss 'all)) (null (xa-air-dual-str-mem-p (sub cls 2 (len cls)) miss)))
          (xa-mty-chk-exhaust (cdr res) atoms ms st info cx)
          (xa-mty-err cx (cat "non-exhaustive match on " (cat (xa-mty-fmt st cx) (cat ": missing " (xa-mty-atom-disp a ms cx))))))))))
 
@@ -1105,7 +1101,7 @@
       t
       (let* ((st (xa-gtyp-deref (cdr hit) (car dyn)))
              (ms (xa-mty-members st (car dyn))))
-        (if (null (xa-mpat-member-equal-p "__unk__" ms))
+        (if (null (xa-air-dual-str-mem-p "__unk__" ms))
           t
           (let* ((cx (xa-mty-cx state dyn))
                  (atoms (xa-mty-atoms ms 0 (nth 1 cx) nil)))
@@ -1159,7 +1155,7 @@
             t
             (let* ((st (xa-gtyp-deref (cdr hit) (car dyn)))
                    (ms (xa-mty-members st (car dyn))))
-              (if (null (xa-mpat-member-equal-p "__unk__" ms))
+              (if (null (xa-air-dual-str-mem-p "__unk__" ms))
                 t
                 (let* ((cx (xa-mty-cx state dyn))
                        (atoms (xa-mty-atoms ms 0 (nth 1 cx) nil)))
@@ -1181,24 +1177,17 @@
     (reverse acc)
     (let ((a (car atoms)))
       (xa-mty-res-idx (cdr atoms) ms tms cx
-        (if (and (null (xa-mpat-member-equal-p (car a) acc)) (xa-mty-tms-may-p tms (nth (car a) ms) (cdr a) cx))
+        (if (and (null (xa-air-dual-str-mem-p (car a) acc)) (xa-mty-tms-may-p tms (nth (car a) ms) (cdr a) cx))
           (cons (car a) acc)
           acc)))))
 
 ;; Join of candidate types; a `nil` candidate makes the join of the others optional (`str` + `nil` = `(? str)`)
 ;; rather than leaving it to the gradual join.
 (def xa-mty-join-all (ts dflt dyn)
-  (if (xa-mpat-member-equal-p "nil" ts)
-    (let ((r (xa-mty-join-raw (xa-mty-drop-nil ts nil) "nil" dyn)))
+  (if (xa-air-dual-str-mem-p "nil" ts)
+    (let ((r (xa-mty-join-raw (xa-gtyp-drop-nil-loop ts nil) "nil" dyn)))
       (cons (if (equal (car r) "nil") "nil" (xa-gtyp-mk-opt (car r))) (cdr r)))
     (xa-mty-join-raw ts dflt dyn)))
-
-;; Candidates other than `nil`.
-(def xa-mty-drop-nil (ts acc)
-  (cond
-    ((null ts) (reverse acc))
-    ((equal (car ts) "nil") (xa-mty-drop-nil (cdr ts) acc))
-    (t (xa-mty-drop-nil (cdr ts) (cons (car ts) acc)))))
 
 ;; Joins a list of types into one `(type . dyn)`; an empty list yields `dflt`. The gradual join stands only when it
 ;; keeps every candidate's precision; a lossy one (`xa-mty-join-lossy-p`) gives way to the closed union of the
@@ -1209,7 +1198,7 @@
   (cond
     ((null ts) (cons dflt dyn))
     ((null (cdr ts)) (cons (car ts) dyn))
-    ((xa-mty-any-cand-p ts (car dyn)) (xa-mty-join-fold ts dyn nil))
+    ((xa-gtyp-any-nil-p ts (car dyn)) (xa-mty-join-fold ts dyn nil))
     (t (let ((r (xa-mty-join-fold ts dyn t)))
          (if (xa-mty-join-lossy-p (car r) ts (car (cdr r))) (cons (xa-gtyp-mk-or ts) dyn) r)))))
 
@@ -1234,17 +1223,10 @@
 ;; `vec` is the inferred `(vec OrderId 2)` the bare member never promised).
 (def xa-mty-join-lossy-p (r ts subst)
   (cond
-    ((xa-mty-any-cand-p ts subst) nil)
+    ((xa-gtyp-any-nil-p ts subst) nil)
     ((null (xa-gtyp-deref r subst)) t)
     ((null (xa-mty-loose-p r subst)) nil)
     (t (not (xa-mty-all-same-p ts (xa-gtyp-resolve-eval r subst nil) subst)))))
-
-;; True when some candidate of `ts` is `any` (their closed union is `any` too).
-(def xa-mty-any-cand-p (ts subst)
-  (cond
-    ((null ts) nil)
-    ((null (xa-gtyp-deref (car ts) subst)) t)
-    (t (xa-mty-any-cand-p (cdr ts) subst))))
 
 ;; True when every candidate of `ts` resolves to the resolved type `rr`.
 (def xa-mty-all-same-p (ts rr subst)
@@ -1428,7 +1410,7 @@
     ((equal m "__unk__") (if (equal mode "opt") (xa-gtyp-mk-opt "__unk__") "__unk__"))
     ((and (pairp m) (equal (car m) "g") (xa-gtrec-name-p (nth 1 m)))
      (let* ((fv (xa-gtrec-flat m (nth 0 cx)))
-            (rf (xa-gtrec-field (xa-gtrec-f-fields fv) k)))
+            (rf (xa-air-opt-bw-head-group (xa-gtrec-f-fields fv) k)))
        (cond
          ((null rf) (cond ((xa-gtrec-f-open fv) (xa-mty-open-field m k cx)) ((equal mode "opt") "nil") (t 'none)))
          ((and (equal mode "opt") (null (nth 1 rf))) (xa-gtyp-mk-opt (nth 2 rf)))
@@ -1498,7 +1480,7 @@
   (if (null atoms)
     (reverse acc)
     (let ((i (car (car atoms))))
-      (if (xa-mpat-member-equal-p i seen)
+      (if (xa-air-dual-str-mem-p i seen)
         (xa-mty-field-cands (cdr atoms) ms k mode cx seen acc)
         (let ((ft (xa-mty-member-field (nth i ms) k mode cx)))
           (xa-mty-field-cands (cdr atoms) ms k mode cx (cons i seen) (if (eq ft 'none) acc (cons ft acc))))))))

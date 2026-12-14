@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 127 fns, 0 structs | 11 effectful]
+# [Alien pure view (python) | 122 fns, 0 structs | 11 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -89,14 +89,6 @@ def xa_push_nops(n, acc):
         return acc
     else:
         return xa_push_nops(al_wrap((n - 1)), cons(xa_pk1(144), acc))
-
-# Relocate a worker chunk's label definitions by adding `chunk-vbase` into the global assembler label table.
-def xa_par_shift_defs(sdefs, chunk_vbase, gtbl):
-    if (sdefs is None):
-        return gtbl
-    else:
-        d = head(sdefs)
-        return xa_par_shift_defs(tail(sdefs), chunk_vbase, xa_lbl_put(head(d), al_wrap((chunk_vbase + tail(d))), gtbl))
 
 # Unpack a worker's packed `i64-vec` and shift its relocations by `chunk-vbase` back into the master code accumulator.
 def xa_par_unpack_pvec(pvec, idx, plen, last, rels, chunk_vbase, acc):
@@ -300,7 +292,7 @@ def xa_par_merge_chunks_range(res_vec, idx, end_idx, mod1b, vbase, pos, gtbl, ac
         rels = nth(3, cres)
         sdefs = nth(4, cres)
         cvbase = al_wrap((vbase + pos))
-        gtbl1 = xa_par_shift_defs(sdefs, cvbase, gtbl)
+        gtbl1 = xa_rt_bss_bind_labels(sdefs, cvbase, gtbl)
         acc1 = (
             (acc if al_num_eq(plen, 0) else cons([pvec, plen, rels, cvbase], acc))
             if al_truthy(keep_vec_p)
@@ -473,7 +465,7 @@ def xa_jit_aln_qtag(qv):
     else:
         return None
 
-# Push the elements of a quoted list spine and its tail onto `stk`, stopping like `xa-qpair-split` at a cell headed
+# Push the elements of a quoted list spine and its tail onto `stk`, stopping like `xa-be-a64-q-list-split` at a cell headed
 # by a literal tag (the init builder decodes that tail as a vector or map literal).
 def xa_jit_aln_qspine(xs, stk):
     if (not pairp(xs)):
@@ -956,13 +948,6 @@ def xa_jit_aln_diag_chunk(defs, fn_sigs, cbt, pure_clo, top_fn):
         else:
             return cons(xa_jit_aln_scan_fns(head(tail(lr)), {}), xa_jit_aln_data_ok_p(tail(tail(lr))))
 
-# Add every key of the `call.rt` target set `m` to `acc`.
-def xa_jit_aln_need_union(ks, m, acc):
-    if (ks is None):
-        return acc
-    else:
-        return xa_jit_aln_need_union(tail(ks), m, map_put(acc, head(ks), True))
-
 # `xa-jit-aln-whole-p` over the per-slice evidence `rs` of `xa-jit-aln-diag-chunk`: t on an FFI call, on data the init
 # could reject, or when the slices' `call.rt` targets are not all bound in `symalist`.
 def xa_jit_aln_diag_whole_p(rs, symalist, need):
@@ -976,7 +961,7 @@ def xa_jit_aln_diag_whole_p(rs, symalist, need):
     elif (not al_truthy(tail(head(rs)))):
         return True
     else:
-        return xa_jit_aln_diag_whole_p(tail(rs), symalist, xa_jit_aln_need_union(map_keys(head(head(rs))), head(head(rs)), need))
+        return xa_jit_aln_diag_whole_p(tail(rs), symalist, xa_be_wasm_vlh_merge_skip(map_keys(head(head(rs))), head(head(rs)), need))
 
 # Parallel `xa-jit-aln-diag` of the overlapped demand compile: the whole-program AIR scan of `full` (closed-world
 # analysis and resolved signatures, raising its diagnostics), then its definitions lowered as four LPT-balanced slices
@@ -1090,15 +1075,6 @@ def xa_jit_aln_overlap(uforms, embed, symalist, jitvbase, entry, pm):
         else:
             return tail(r)
 
-# Proper-list length >= 0, or -1 if improper (shared by direct host macro walker and module resolver).
-def xa_umac_fw_len(xs, acc):
-    if (xs is None):
-        return acc
-    elif pairp(xs):
-        return xa_umac_fw_len(tail(xs), al_wrap((acc + 1)))
-    else:
-        return -1
-
 # Bind one parameter spec `p` into lexical map `lex` (mirror of `__xam_bind_one`).
 def xa_umac_fw_bind_one(p, lex):
     s = (head(p) if pairp(p) else p)
@@ -1141,10 +1117,10 @@ def xa_umac_fw_pat_lex_l(stk, lex):
                 return xa_umac_fw_pat_lex_l(rem, lex)
             elif (symbolp(hd) and al_equal(string_downcase(str(hd)), "record")):
                 return None
-            elif (symbolp(hd) and al_equal(str(hd), ":") and al_num_eq(xa_umac_fw_len(p, 0), 3)):
+            elif (symbolp(hd) and al_equal(str(hd), ":") and al_num_eq(xa_ffi_list_len_loop(p, 0), 3)):
                 return xa_umac_fw_pat_lex_l(cons(nth(1, p), rem), lex)
             else:
-                return xa_umac_fw_pat_lex_l(xa_mod_push_any(tail(p), rem), lex)
+                return xa_umac_fw_pat_lex_l(xa_ffi_push_any(tail(p), rem), lex)
         else:
             return xa_umac_fw_pat_lex_l(rem, lex)
 
@@ -1182,7 +1158,6 @@ def xa_umac_fmr_pop(n, vs, acc):
         return xa_umac_fmr_pop(al_wrap((n - 1)), tail(vs), cons(head(vs), acc))
 
 # Queue reversed expressions `rxs` under scope `sc` onto module-resolution worklist `wk`.
-# local
 def xa_umac_fmr_xr(rxs, sc, wk):
     if (rxs is None):
         return wk
@@ -1219,11 +1194,14 @@ def xa_umac_fmr_bn(bs, osc, isstar, nsc, racc, nb, x, wk):
     if (bs is None):
         return xa_rev_prepend(
             racc,
-            cons([2, nb, None], xa_umac_fmr_xs(tail(tail(x)), nsc, cons([2, xa_umac_fw_len(x, 0), None], wk)))
+            cons(
+                [2, nb, None],
+                xa_umac_fmr_xs(tail(tail(x)), nsc, cons([2, xa_ffi_list_len_loop(x, 0), None], wk))
+            )
         )
     else:
         b = head(bs)
-        if (pairp(b) and al_num_eq(xa_umac_fw_len(b, 0), 2)):
+        if (pairp(b) and al_num_eq(xa_ffi_list_len_loop(b, 0), 2)):
             return xa_umac_fmr_bn(tail(bs), osc, isstar, xa_umac_fw_bind_one(head(b), nsc), cons(
                 [2, 2, None],
                 cons([0, nth(1, b), (nsc if al_truthy(isstar) else osc)], cons([1, head(b)], racc))
@@ -1238,12 +1216,12 @@ def xa_umac_fmr_clr(rcls, sc, mode, wk):
         return wk
     else:
         cl = head(rcls)
-        if (xa_umac_fw_len(cl, 0) < 1):
+        if (xa_ffi_list_len_loop(cl, 0) < 1):
             return xa_umac_fmr_clr(tail(rcls), sc, mode, cons([1, cl], wk))
         elif al_num_eq(mode, 0):
             return xa_umac_fmr_clr(tail(rcls), sc, mode, cons([5, cl, sc], wk))
         elif al_num_eq(mode, 1):
-            return xa_umac_fmr_clr(tail(rcls), sc, mode, cons([1, head(cl)], xa_umac_fmr_xs(tail(cl), sc, cons([2, xa_umac_fw_len(cl, 0), None], wk))))
+            return xa_umac_fmr_clr(tail(rcls), sc, mode, cons([1, head(cl)], xa_umac_fmr_xs(tail(cl), sc, cons([2, xa_ffi_list_len_loop(cl, 0), None], wk))))
         elif (al_num_eq(mode, 3) and
             pairp(head(cl)) and
             symbolp(head(head(cl))) and
@@ -1256,7 +1234,7 @@ def xa_umac_fmr_clr(rcls, sc, mode, wk):
                     [0, nth(1, head(cl)), sc],
                     cons(
                         [1, tail(tail(head(cl)))],
-                        cons([4], cons([4], xa_umac_fmr_xs(tail(cl), sc, cons([2, xa_umac_fw_len(cl, 0), None], wk))))
+                        cons([4], cons([4], xa_umac_fmr_xs(tail(cl), sc, cons([2, xa_ffi_list_len_loop(cl, 0), None], wk))))
                     )
                 )
             ))
@@ -1265,7 +1243,7 @@ def xa_umac_fmr_clr(rcls, sc, mode, wk):
             if (nsc is None):
                 return None
             else:
-                return xa_umac_fmr_clr(tail(rcls), sc, mode, cons([1, head(cl)], xa_umac_fmr_xs(tail(cl), nsc, cons([2, xa_umac_fw_len(cl, 0), None], wk))))
+                return xa_umac_fmr_clr(tail(rcls), sc, mode, cons([1, head(cl)], xa_umac_fmr_xs(tail(cl), nsc, cons([2, xa_ffi_list_len_loop(cl, 0), None], wk))))
 
 # Queue `if-some`/`when-some` sequential bindings and branches for module-output resolution.
 # local
@@ -1284,7 +1262,7 @@ def xa_umac_fmr_sbn(bs, osc, nsc, racc, nb, rest, isif, lenx, wk):
         )
     else:
         b = head(bs)
-        if (pairp(b) and al_num_eq(xa_umac_fw_len(b, 0), 2)):
+        if (pairp(b) and al_num_eq(xa_ffi_list_len_loop(b, 0), 2)):
             return xa_umac_fmr_sbn(tail(bs), osc, xa_umac_fw_bind_one(head(b), nsc), cons([2, 2, None], cons([0, nth(1, b), nsc], cons([1, head(b)], racc))), al_wrap((nb + 1)), rest, isif, lenx, wk)
         else:
             return xa_umac_fmr_sbn(tail(bs), osc, xa_umac_fw_bind_one(b, nsc), cons([1, b], racc), al_wrap((nb + 1)), rest, isif, lenx, wk)
@@ -1292,13 +1270,13 @@ def xa_umac_fmr_sbn(bs, osc, nsc, racc, nb, rest, isif, lenx, wk):
 # Queue `if-some`/`when-some` onto the module-output resolution stack.
 # local
 def xa_umac_fmr_some(x, isif, sc, wk):
-    lx = xa_umac_fw_len(x, 0)
+    lx = xa_ffi_list_len_loop(x, 0)
     if ((lx < 3) or (pairp(nth(1, x)) is None)):
         return cons([1, x], wk)
     else:
         sp = nth(1, x)
         rest = tail(tail(x))
-        if (symbolp(head(sp)) and al_num_eq(xa_umac_fw_len(sp, 0), 2)):
+        if (symbolp(head(sp)) and al_num_eq(xa_ffi_list_len_loop(sp, 0), 2)):
             bsc = xa_umac_fw_bind_one(head(sp), sc)
             return cons(
                 [1, head(x)],
@@ -1317,7 +1295,7 @@ def xa_umac_fmr_some(x, isif, sc, wk):
                     )
                 )
             )
-        elif (xa_umac_fw_len(sp, 0) >= 0):
+        elif (xa_ffi_list_len_loop(sp, 0) >= 0):
             return xa_umac_fmr_sbn(sp, sc, sc, [[1, head(x)]], 0, rest, isif, lx, wk)
         else:
             return cons([1, x], wk)
@@ -1325,7 +1303,7 @@ def xa_umac_fmr_some(x, isif, sc, wk):
 # Queue `if-match`/`when-match` onto the module-output resolution stack; returns `nil` on `record` patterns.
 # local
 def xa_umac_fmr_ifm(x, isif, sc, wk):
-    lx = xa_umac_fw_len(x, 0)
+    lx = xa_ffi_list_len_loop(x, 0)
     if (lx < 4):
         return cons([1, x], wk)
     else:
@@ -1378,42 +1356,42 @@ def xa_umac_fmr_form(x, hn, sc, wk):
         (al_num_eq(string_find(hn, "__xa_", 0), 0) and (string_find(hn, "meta", 0) >= 0))):
         return cons([1, x], wk)
     elif al_equal(hn, "quasiquote"):
-        if al_num_eq(xa_umac_fw_len(x, 0), 2):
+        if al_num_eq(xa_ffi_list_len_loop(x, 0), 2):
             return cons([1, head(x)], cons([3, nth(1, x), 0, sc], cons([2, 2, None], wk)))
         else:
             return cons([1, x], wk)
     elif (al_equal(hn, "let") or al_equal(hn, "let*") or al_equal(hn, "par-let")):
-        if ((xa_umac_fw_len(x, 0) < 2) or (xa_umac_fw_len(nth(1, x), 0) < 0)):
+        if ((xa_ffi_list_len_loop(x, 0) < 2) or (xa_ffi_list_len_loop(nth(1, x), 0) < 0)):
             return cons([1, x], wk)
         else:
             return xa_umac_fmr_bn(nth(1, x), sc, al_equal(hn, "let*"), sc, [[1, head(x)]], 0, x, wk)
     elif al_equal(hn, "lambda"):
-        if (xa_umac_fw_len(x, 0) < 2):
+        if (xa_ffi_list_len_loop(x, 0) < 2):
             return cons([1, x], wk)
         else:
             ps = nth(1, x)
             psc = xa_umac_fw_bind_ps(ps, sc)
             aft = tail(tail(x))
             hasr = (pairp(aft) and (symbolp(head(aft)) and (al_equal(str(head(aft)), "->") and pairp(tail(aft)))))
-            tl = xa_umac_fmr_xs((tail(tail(aft)) if al_truthy(hasr) else aft), psc, cons([2, xa_umac_fw_len(x, 0), None], wk))
+            tl = xa_umac_fmr_xs((tail(tail(aft)) if al_truthy(hasr) else aft), psc, cons([2, xa_ffi_list_len_loop(x, 0), None], wk))
             tl2 = (cons([1, head(aft)], cons([1, nth(1, aft)], tl)) if al_truthy(hasr) else tl)
             return cons(
                 [1, head(x)],
                 (
                     cons([1, ps], tl2)
-                    if (xa_umac_fw_len(ps, 0) < 0)
-                    else xa_umac_fmr_pr(reverse(ps), psc, cons([2, xa_umac_fw_len(ps, 0), None], tl2))
+                    if (xa_ffi_list_len_loop(ps, 0) < 0)
+                    else xa_umac_fmr_pr(reverse(ps), psc, cons([2, xa_ffi_list_len_loop(ps, 0), None], tl2))
                 )
             )
     elif (al_equal(hn, "bind") or al_equal(hn, "mv-let")):
-        if (xa_umac_fw_len(x, 0) >= 3):
+        if (xa_ffi_list_len_loop(x, 0) >= 3):
             return cons(
                 [1, head(x)],
                 cons(
                     [1, nth(1, x)],
                     cons(
                         [0, nth(2, x), sc],
-                        xa_umac_fmr_xs(tail(tail(tail(x))), xa_umac_fw_bind_ps(nth(1, x), sc), cons([2, xa_umac_fw_len(x, 0), None], wk))
+                        xa_umac_fmr_xs(tail(tail(tail(x))), xa_umac_fw_bind_ps(nth(1, x), sc), cons([2, xa_ffi_list_len_loop(x, 0), None], wk))
                     )
                 )
             )
@@ -1429,14 +1407,14 @@ def xa_umac_fmr_form(x, hn, sc, wk):
         al_equal(hn, "defun-local")):
         return None
     elif al_equal(hn, "cond"):
-        w1 = xa_umac_fmr_clr(reverse(tail(x)), sc, 0, cons([2, xa_umac_fw_len(x, 0), None], wk))
+        w1 = xa_umac_fmr_clr(reverse(tail(x)), sc, 0, cons([2, xa_ffi_list_len_loop(x, 0), None], wk))
         if (w1 is None):
             return None
         else:
             return cons([1, head(x)], w1)
     elif (al_equal(hn, "case") or al_equal(hn, "match")):
-        if (xa_umac_fw_len(x, 0) >= 2):
-            w1 = xa_umac_fmr_clr(reverse(tail(tail(x))), sc, (1 if al_equal(hn, "case") else 2), cons([2, xa_umac_fw_len(x, 0), None], wk))
+        if (xa_ffi_list_len_loop(x, 0) >= 2):
+            w1 = xa_umac_fmr_clr(reverse(tail(tail(x))), sc, (1 if al_equal(hn, "case") else 2), cons([2, xa_ffi_list_len_loop(x, 0), None], wk))
             if (w1 is None):
                 return None
             else:
@@ -1444,7 +1422,7 @@ def xa_umac_fmr_form(x, hn, sc, wk):
         else:
             return cons([1, x], wk)
     elif al_equal(hn, "recv-match"):
-        w1 = xa_umac_fmr_clr(reverse(tail(x)), sc, 3, cons([2, xa_umac_fw_len(x, 0), None], wk))
+        w1 = xa_umac_fmr_clr(reverse(tail(x)), sc, 3, cons([2, xa_ffi_list_len_loop(x, 0), None], wk))
         if (w1 is None):
             return None
         else:
@@ -1490,7 +1468,7 @@ def xa_umac_fmr_run(wk, vs, mm):
                     )(string_downcase(str(x)))
                 )
                 return xa_umac_fmr_run(rem, cons(res, vs), mm)
-            elif ((pairp(x) is None) or (xa_umac_fw_len(x, 0) < 0)):
+            elif ((pairp(x) is None) or (xa_ffi_list_len_loop(x, 0) < 0)):
                 return xa_umac_fmr_run(rem, cons(x, vs), mm)
             elif ((head(x) is None) or (symbolp(head(x)) is None)):
                 return xa_umac_fmr_run(cons([5, x, sc], rem), vs, mm)
@@ -1529,11 +1507,11 @@ def xa_umac_fmr_run(wk, vs, mm):
         elif al_num_eq(k, 4):
             return xa_umac_fmr_run(rem, cons(cons(head(tail(vs)), head(vs)), tail(tail(vs))), mm)
         elif al_num_eq(k, 5):
-            return xa_umac_fmr_run(xa_umac_fmr_xs(nth(1, it), nth(2, it), cons([2, xa_umac_fw_len(nth(1, it), 0), None], rem)), vs, mm)
+            return xa_umac_fmr_run(xa_umac_fmr_xs(nth(1, it), nth(2, it), cons([2, xa_ffi_list_len_loop(nth(1, it), 0), None], rem)), vs, mm)
         else:
             return xa_umac_fmr_run(cons(
                 [1, head(nth(1, it))],
-                xa_umac_fmr_xs(tail(nth(1, it)), nth(2, it), cons([2, xa_umac_fw_len(nth(1, it), 0), None], rem))
+                xa_umac_fmr_xs(tail(nth(1, it)), nth(2, it), cons([2, xa_ffi_list_len_loop(nth(1, it), 0), None], rem))
             ), vs, mm)
 
 # Resolve free module-local names in macro output `ex` when a module macro expands inside its own module;
@@ -1574,20 +1552,12 @@ def xa_fev_safe_nth(i, xs, fuel, mem):
     else:
         return xa_fev_safe_nth(al_wrap((i - 1)), tail(xs), al_wrap((fuel - 1)), mem)
 
-# Prepend reversed proper lists `rev-lists` onto `tail` in order.
-# local
-def xa_fev_append_rev(rev_lists, tail_2):
-    if (rev_lists is None):
-        return tail_2
-    else:
-        return xa_fev_append_rev(tail(rev_lists), xa_append_fast(head(rev_lists), tail_2))
-
 # Tail-recursive safe `append` charging fuel and allocation bytes per copied element and requiring EVERY argument
 # (including the last) to be a proper list; returns `(list t val rem-fuel rem-mem)` or `nil`.
 # local
 def xa_fev_safe_append_loop(args, rev_lists, fuel, mem):
     if (args is None):
-        return [True, xa_fev_append_rev(rev_lists, None), fuel, mem]
+        return [True, xa_air_rt_w1d_concat_rev(rev_lists, None), fuel, mem]
     else:
         pl = xa_fev_plen_lim(head(args), 0, fuel)
         if (pl < 0):
@@ -1598,7 +1568,7 @@ def xa_fev_safe_append_loop(args, rev_lists, fuel, mem):
                 if (f1 <= 0):
                     return None
                 else:
-                    return [True, xa_fev_append_rev(rev_lists, head(args)), f1, mem]
+                    return [True, xa_air_rt_w1d_concat_rev(rev_lists, head(args)), f1, mem]
             else:
                 m1 = al_wrap((mem - al_wrap((pl * 32))))
                 if ((f1 <= 0) or (m1 <= 0)):
@@ -2342,13 +2312,6 @@ def xa_fev_apply_bi(hn, args, fuel, mem):
         else:
             return xa_fev_bi_str(hn, args, n, f1, mem)
 
-# Insert a list of gensym name strings into map `am`.
-def xa_umac_fw_ids_put(ids, am):
-    if (ids is None):
-        return am
-    else:
-        return xa_umac_fw_ids_put(tail(ids), map_put(am, head(ids), True))
-
 # Add `__mg_<id>_*` symbol `x` to `am` when valid (generic `>=` handles bignum ids safely).
 # local
 def xa_umac_fw_mg_add(x, am):
@@ -2515,7 +2478,7 @@ def xa_umac_fchk_out_l(stk, args, mid, am, hn, ctx, gm, bud):
                     return xa_umac_fchk_out_l(rem, args, mid, am, hn, ctx, map_put(gm, s, mid), b1)
                 else:
                     am2 = (
-                        xa_umac_fw_ids_put((al_at(ctx, 4)).get(hn), xa_umac_fw_mgc(args, None, {}))
+                        xa_obj_x64_str_set((al_at(ctx, 4)).get(hn), xa_umac_fw_mgc(args, None, {}))
                         if numberp(am)
                         else am
                     )

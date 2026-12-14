@@ -753,11 +753,11 @@ def xa_dwl_a64_fp_mem_ops(w, x16o, x17o, load_p):
 # Insert integer `x` into ascending deduplicated list `xs`.
 def xa_dwl_slot_add(xs, x, acc):
     if (xs is None):
-        return xa_dwc_rev_onto(acc, [x])
+        return xa_obj_wasm_bs(acc, [x])
     elif al_num_eq(head(xs), x):
-        return xa_dwc_rev_onto(acc, xs)
+        return xa_obj_wasm_bs(acc, xs)
     elif (head(xs) > x):
-        return xa_dwc_rev_onto(acc, cons(x, xs))
+        return xa_obj_wasm_bs(acc, cons(x, xs))
     else:
         return xa_dwl_slot_add(tail(xs), x, cons(head(xs), acc))
 
@@ -2190,7 +2190,7 @@ def xa_dwl_cu_all(fs, funs, ftypes, img, vb, fn_locals_map, var_starts, jts, a64
         f = head(fs)
         flo = al_at(f, 0)
         fhi = al_at(f, 1)
-        jts1 = xa_dws_skip_below(jts, flo)
+        jts1 = xa_macho_adv_ints(jts, flo)
         rec = (
             xa_sb_get_val(al_at(f, 2), funs)
             if ((not (funs is None)) and

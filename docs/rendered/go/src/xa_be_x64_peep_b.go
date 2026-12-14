@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 175 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 172 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -255,7 +255,7 @@ func xaBeX64PeepArm1112(ins any, op any, r1 any, refM any, safeSlotMin any, hasJ
 		cm1 := func() any { if (copyM == nil) { return nil }; return xaBeX64PeepAlDelCopy(d, copyM, nil) }()
 		am1 := func() any { if (andM == nil) { return nil }; return xaBeX64PeepAlDelAnd(d, andM, nil) }()
 		sm1 := xaBeX64PeepAlXferSlotReg(d, copyM, slotM)
-		km1 := func() any { if (constM == nil) { return nil }; return xaBeX64PeepAlDelConst(d, constM, nil) }()
+		km1 := func() any { if (constM == nil) { return nil }; return xaBeX64PeepAlDelSlotOff(d, constM, nil) }()
 		return xaBeX64PeepRunEx(
 			r1,
 			refM,
@@ -2176,7 +2176,7 @@ func xaBeX64PromoteOneSpill(ir any) any {
 					return ir
 				} else {
 					sm := xaBeX64FcsSaveMaps(saves, map[any]any{}, map[any]any{})
-					usedOffs := xaBeX64SpMergeKeys(mapKeys(alTail(scan)), alTail(sm))
+					usedOffs := xaObjX64StrSet(mapKeys(alTail(scan)), alTail(sm))
 					saveOff := xaBeX64SpFreeSaveSlot([]any{-16, -24, -32, -40, -48}, usedOffs, alWrap((-8 - alTail(nhrInfo))))
 					if (saveOff == nil) {
 						return ir
@@ -2208,18 +2208,7 @@ func xaBeX64PromoteOneSpill(ir any) any {
 	}
 }
 
-// Insert every key of list `ks` into map `m` with value `t`.
-// local
-func xaBeX64SpMergeKeys(ks any, m any) any {
-	if (ks == nil) {
-		return m
-	} else {
-		return xaBeX64SpMergeKeys(alTail(ks), alPut(m, alHead(ks), true))
-	}
-}
-
 // Maximum numeric local label in `xs` (used to mint guaranteed-fresh local labels without `cmod`).
-// local
 func xaBeX64SpMaxLbl(xs any, cur any) any {
 	if (xs == nil) {
 		return cur
@@ -4637,24 +4626,12 @@ func xaBeX64AvxAccsCleanP(accs any, rmasks any, accM any) any {
 	}
 }
 
-// Look up affine delta of IV register `r` in alist `ivs`, or nil.
-// local
-func xaBeX64AvxIvDelta(r any, ivs any) any {
-	if (ivs == nil) {
-		return nil
-	} else if (alHead(alHead(ivs)) == r) {
-		return alTail(alHead(ivs))
-	} else {
-		return xaBeX64AvxIvDelta(r, alTail(ivs))
-	}
-}
-
 // Build a 4-lane `(iv-vec r o0 o1 o2 o3)` tuple from `u` (`1`, `2`, or `4`) affine nodes of IV `r`, or nil.
 // local
 func xaBeX64AvxMakeIvKey(ts any, u any, affs any, ivs any) any {
 	a0 := alVecRef(affs, nth(0, ts))
 	r := func() any { if (a0 == nil) { return nil }; return nth(0, a0) }()
-	d := func() any { if (r == nil) { return nil }; return xaBeX64AvxIvDelta(r, ivs) }()
+	d := func() any { if (r == nil) { return nil }; return xaAirRaAlistGetInt(r, ivs) }()
 	if (d == nil) {
 		return nil
 	} else {
@@ -5854,7 +5831,7 @@ func xaBeX64LfAnalyze(origRev any, acc any, entryLive any, exitLive any, refCnt 
 // Validate arity, register bounds, and imm8/lane bounds for 256-bit AVX2 integer & VEX.128 vmovq MIR opcodes 249..260.
 func xaBeX64ChkAvx2IntOk(op any, ins any) any {
 	return alAnd(
-		xaProperListP(ins),
+		xaAsmProperListP(ins),
 		func() any {
 			return alAnd(
 				(xaListLen(ins) == func() any {
@@ -6092,16 +6069,6 @@ func xaBeX64StSlotsDeadP(ws any, after any, irAll any, lh any, rawHi int64) any 
 	}
 }
 
-// Copy length-`n` vector `v` into a fresh `vec`.
-// local
-func xaBeX64AvxCopyVec(v any, i any, n any, acc any) any {
-	if (i >= n) {
-		return xaAirListToVec(reverse(acc))
-	} else {
-		return xaBeX64AvxCopyVec(v, alWrap((i + 1)), n, alCons(alVecRef(v, i), acc))
-	}
-}
-
 // Symbolically execute one body instruction for Mode 5; state `s` = `(vec env st def-m use-m base tagged loads mid-env senv wslots)`.
 // local
 func xaBeX64StSymStep(ins any, s any, cnt any) any {
@@ -6216,7 +6183,7 @@ func xaBeX64StSymStep(ins any, s any, cnt any) any {
 					nth(1, bsp),
 					isT,
 					alCons(alCons((nth(1, isp) + xaBeX64AvxImm4(ins)), alHead(n)), lds),
-					func() any { if (nl == 4) { return xaBeX64AvxCopyVec(env, 0, 16, nil) }; return menv }(),
+					func() any { if (nl == 4) { return xaAirOptLSlSliceInsts(env, 0, 16, nil) }; return menv }(),
 					senv,
 					wsl,
 				}

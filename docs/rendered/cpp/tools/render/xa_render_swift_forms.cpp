@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 88 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 89 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -680,80 +680,198 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
   }
 }
 
+/// Tail-recursively render arbitrarily deep nested Swift `if`/`cond` statements in O(1) stack and O(N) time.
+// local
+[[nodiscard]] std::string xar_sw_ifcond_loop(auto work, std::string mode, auto env, auto stbl, auto acc) {
+  if (al_is_null(work)) {
+    return al_bytes_concat(al_reverse(acc));
+  } else {
+    const auto fr = al_head(work);
+    const auto rem = al_tail(work);
+    const auto tag = al_at_c<0>(fr);
+    if (al_eq(tag, al_sym("raw"))) {
+      return xar_sw_ifcond_loop(rem, mode, env, stbl, al_cons(al_at_c<1>(fr), acc));
+    } else if (al_eq(tag, al_sym("stmts"))) {
+      return xar_sw_ifcond_loop(
+        rem,
+        mode,
+        env,
+        stbl,
+        al_cons(xar_sw_render_stmts(al_at_c<1>(fr), mode, al_at_c<2>(fr), env, stbl, nullptr), acc)
+      );
+    } else if (al_eq(tag, al_sym("stmt"))) {
+      const auto e = al_at_c<1>(fr);
+      const auto lvl = al_at_c<2>(fr);
+      const auto ip = xar_if_parts(e);
+      if (!al_is_null(ip)) {
+        return xar_sw_ifcond_loop(
+          al_cons(std::vector<AlVal>{
+            al_sym("if-chain"),
+            al_at_c<0>(ip),
+            al_at_c<1>(ip),
+            al_at_c<2>(ip),
+            lvl,
+            true,
+          }, rem),
+          mode,
+          env,
+          stbl,
+          acc
+        );
+      } else if (al_is_pair(e) && al_is_sym(al_head(e)) && al_eq(al_head(e), al_sym("cond"))) {
+        return xar_sw_ifcond_loop(
+          al_cons(std::vector<AlVal>{al_sym("cond-chain"), al_tail(e), lvl, true}, rem),
+          mode,
+          env,
+          stbl,
+          acc
+        );
+      } else {
+        return xar_sw_ifcond_loop(
+          rem,
+          mode,
+          env,
+          stbl,
+          al_cons(xar_sw_render_stmts(al_list(e), mode, lvl, env, stbl, nullptr), acc)
+        );
+      }
+    } else if (al_eq(tag, al_sym("if-chain"))) {
+      const auto tst = al_at_c<1>(fr);
+      const auto thn = al_at_c<2>(fr);
+      const auto els = al_at_c<3>(fr);
+      const auto lvl = al_at_c<4>(fr);
+      const auto is_first = al_at_c<5>(fr);
+      const auto pad = xar_sw_indent(lvl);
+      const auto cstr = xar_indent_cont(xar_sw_render_cond(tst, env, stbl), pad);
+      const auto hdr = al_cat(pad, (al_truthy(is_first) ? "if " : "} else if "), cstr, " {\n");
+      const auto eip = xar_if_parts(els);
+      const auto after = [&]() -> AlVal {
+        if (!al_is_null(eip)) {
+          return al_cons(std::vector<AlVal>{
+            al_sym("if-chain"),
+            al_at_c<0>(eip),
+            al_at_c<1>(eip),
+            al_at_c<2>(eip),
+            lvl,
+            nullptr,
+          }, rem);
+        } else if (al_is_null(els) && al_equal(mode, "void")) {
+          return al_cons(std::vector<AlVal>{al_sym("raw"), al_cat(pad, "}\n")}, rem);
+        } else {
+          return al_cons(std::vector<AlVal>{al_sym("raw"), al_cat(pad, "} else {\n")}, al_cons(std::vector<AlVal>{al_sym("stmt"), els, al_fx_add(lvl, int64_t{1})}, al_cons(std::vector<AlVal>{al_sym("raw"), al_cat(pad, "}\n")}, rem)));
+        }
+      }();
+      return xar_sw_ifcond_loop(
+        al_cons(std::vector<AlVal>{al_sym("stmt"), thn, al_fx_add(lvl, int64_t{1})}, after),
+        mode,
+        env,
+        stbl,
+        al_cons(hdr, acc)
+      );
+    } else {
+      const auto clauses = al_at_c<1>(fr);
+      const auto lvl = al_at_c<2>(fr);
+      const auto is_first = al_at_c<3>(fr);
+      if (!al_is_pair(clauses)) {
+        const auto tail = [&]() -> AlVal {
+          if (!(al_equal(mode, "void"))) {
+            const auto pad = xar_sw_indent(lvl);
+            if (al_truthy(is_first)) {
+              return xar_sw_emit_pass(mode, lvl);
+            } else {
+              return al_cat(pad, "} else {\n", xar_sw_emit_pass(mode, al_fx_add(lvl, int64_t{1})), pad, "}\n");
+            }
+          } else if (al_truthy(is_first)) {
+            return "";
+          } else {
+            return al_cat(xar_sw_indent(lvl), "}\n");
+          }
+        }();
+        return xar_sw_ifcond_loop(
+          rem,
+          mode,
+          env,
+          stbl,
+          al_if((al_len(tail) == int64_t{0}), [&]() { return acc; }, [&]() { return al_cons(tail, acc); })
+        );
+      } else {
+        const auto cl = al_head(clauses);
+        const auto crem = al_tail(clauses);
+        if (!al_is_pair(cl)) {
+          return xar_sw_ifcond_loop(
+            al_cons(std::vector<AlVal>{al_sym("cond-chain"), crem, lvl, is_first}, rem),
+            mode,
+            env,
+            stbl,
+            acc
+          );
+        } else {
+          const auto tst = al_head(cl);
+          const auto body = al_if(al_is_null(al_tail(cl)), [&]() { return al_list(tst); }, [&]() { return al_tail(cl); });
+          const auto is_else = ((al_eq(tst, true) && al_is_null(al_get(xar_env_rmap(env), "t"))) ||
+            (al_is_pair(tst) &&
+              al_eq(al_head(tst), al_sym("quote")) &&
+              al_eq(al_head(al_tail(tst)), true)));
+          const auto pad = xar_sw_indent(lvl);
+          if (al_truthy(is_else)) {
+            if (al_truthy(is_first)) {
+              return xar_sw_ifcond_loop(xar_ifcond_push_body(body, lvl, rem), mode, env, stbl, acc);
+            } else {
+              return xar_sw_ifcond_loop(
+                xar_ifcond_push_body(
+                  body,
+                  al_fx_add(lvl, int64_t{1}),
+                  al_cons(std::vector<AlVal>{al_sym("raw"), al_cat(pad, "}\n")}, rem)
+                ),
+                mode,
+                env,
+                stbl,
+                al_cons(al_cat(pad, "} else {\n"), acc)
+              );
+            }
+          } else {
+            const auto cstr = xar_indent_cont(xar_sw_render_cond(tst, env, stbl), pad);
+            const auto hdr = al_cat(pad, (al_truthy(is_first) ? "if " : "} else if "), cstr, " {\n");
+            return xar_sw_ifcond_loop(
+              xar_ifcond_push_body(
+                body,
+                al_fx_add(lvl, int64_t{1}),
+                al_cons(std::vector<AlVal>{al_sym("cond-chain"), crem, lvl, nullptr}, rem)
+              ),
+              mode,
+              env,
+              stbl,
+              al_cons(hdr, acc)
+            );
+          }
+        }
+      }
+    }
+  }
+}
+
 /// Render nested `(if ...)` trees as flat Swift `if` / `else if` / `else` chains.
 // local
 [[nodiscard]] std::string xar_sw_render_if_chain(auto tst, auto thn, auto els, std::string mode, int64_t lvl, auto env, auto stbl, bool is_first, auto acc) {
-  const auto pad = xar_sw_indent(lvl);
-  const auto cstr = xar_indent_cont(xar_sw_render_cond(tst, env, stbl), pad);
-  const auto hdr = al_cat(pad, (is_first ? "if " : "} else if "), cstr, " {\n");
-  const auto thn_s = xar_sw_render_stmts(al_list(thn), mode, al_fx_add(lvl, int64_t{1}), env, stbl, nullptr);
-  const auto acc1 = al_cons(thn_s, al_cons(hdr, acc));
-  if (al_is_pair(els) &&
-    al_is_sym(al_head(els)) &&
-    al_eq(al_head(els), al_sym("if")) &&
-    (xar_proper_list_len(al_tail(els)) >= int64_t{2})) {
-    const auto ea = al_tail(els);
-    const auto et = al_head(ea);
-    const auto eth = al_head(al_tail(ea));
-    const auto eel = al_if(al_is_pair(al_tail(al_tail(ea))), [&]() { return al_head(al_tail(al_tail(ea))); }, [&]() { return nullptr; });
-    return xar_sw_render_if_chain(et, eth, eel, mode, lvl, env, stbl, false, acc1);
-  } else if (al_is_null(els) && al_equal(mode, "void")) {
-    return al_bytes_concat(al_reverse(al_cons(al_cat(pad, "}\n"), acc1)));
-  } else {
-    const auto els_s = xar_sw_render_stmts(al_list(els), mode, al_fx_add(lvl, int64_t{1}), env, stbl, nullptr);
-    return al_bytes_concat(al_reverse(al_cons(al_cat(pad, "}\n"), al_cons(els_s, al_cons(al_cat(pad, "} else {\n"), acc1)))));
-  }
+  return xar_sw_ifcond_loop(
+    al_list(std::vector<AlVal>{al_sym("if-chain"), tst, thn, els, lvl, is_first}),
+    mode,
+    env,
+    stbl,
+    acc
+  );
 }
 
 /// Render `(cond ...)` clauses as Swift `if` / `else if` / `else` statements.
 // local
 [[nodiscard]] std::string xar_sw_render_cond_chain(auto clauses, std::string mode, int64_t lvl, auto env, auto stbl, bool is_first, auto acc) {
-  if (!al_is_pair(clauses)) {
-    if (!(al_equal(mode, "void"))) {
-      const auto pad = xar_sw_indent(lvl);
-      const auto tail = al_if(is_first, [&]() { return xar_sw_emit_pass(mode, lvl); }, [&]() { return al_cat(pad, "} else {\n", xar_sw_emit_pass(mode, al_fx_add(lvl, int64_t{1})), pad, "}\n"); });
-      return al_bytes_concat(al_reverse(al_cons(tail, acc)));
-    } else if (is_first) {
-      return al_bytes_concat(al_reverse(acc));
-    } else {
-      return al_bytes_concat(al_reverse(al_cons(al_cat(xar_sw_indent(lvl), "}\n"), acc)));
-    }
-  } else {
-    const auto cl = al_head(clauses);
-    const auto rem = al_tail(clauses);
-    if (!al_is_pair(cl)) {
-      return xar_sw_render_cond_chain(rem, mode, lvl, env, stbl, is_first, acc);
-    } else {
-      const auto tst = al_head(cl);
-      const auto body = al_if(al_is_null(al_tail(cl)), [&]() { return al_list(tst); }, [&]() { return al_tail(cl); });
-      const auto is_else = ((al_eq(tst, true) && al_is_null(al_get(xar_env_rmap(env), "t"))) ||
-        (al_is_pair(tst) &&
-          al_eq(al_head(tst), al_sym("quote")) &&
-          al_eq(al_head(al_tail(tst)), true)));
-      const auto pad = xar_sw_indent(lvl);
-      if (al_truthy(is_else)) {
-        if (is_first) {
-          return al_bytes_concat(al_reverse(al_cons(xar_sw_render_stmts(body, mode, lvl, env, stbl, nullptr), acc)));
-        } else {
-          const auto bstr = xar_sw_render_stmts(body, mode, al_fx_add(lvl, int64_t{1}), env, stbl, nullptr);
-          return al_bytes_concat(al_reverse(al_cons(al_cat(pad, "}\n"), al_cons(bstr, al_cons(al_cat(pad, "} else {\n"), acc)))));
-        }
-      } else {
-        const auto cstr = xar_indent_cont(xar_sw_render_cond(tst, env, stbl), pad);
-        const auto hdr = al_cat(pad, (is_first ? "if " : "} else if "), cstr, " {\n");
-        const auto bstr = xar_sw_render_stmts(body, mode, al_fx_add(lvl, int64_t{1}), env, stbl, nullptr);
-        return xar_sw_render_cond_chain(
-          rem,
-          mode,
-          lvl,
-          env,
-          stbl,
-          false,
-          al_cons(bstr, al_cons(hdr, acc))
-        );
-      }
-    }
-  }
+  return xar_sw_ifcond_loop(
+    al_list(std::vector<AlVal>{al_sym("cond-chain"), clauses, lvl, is_first}),
+    mode,
+    env,
+    stbl,
+    acc
+  );
 }
 
 /// Render a list of `(case ...)` datum keys as comma-separated Swift `case` literals.

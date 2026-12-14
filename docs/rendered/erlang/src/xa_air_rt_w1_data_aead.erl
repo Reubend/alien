@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 78 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 77 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_air_rt_w1d_aead_data/0, xa_air_rt_w1d_keccak_data/0, xa_air_rt_w1d_aes_bp_sbox/4, xa_air_rt_w1d_aes_sr/1, xa_air_rt_w1d_aes_isr/1, xa_air_rt_w1d_aes_rr1/1, xa_air_rt_w1d_aes_rr2/1, xa_air_rt_w1d_kk_rc_halves/0, xa_air_rt_w1d_kk_u32_rev/2, xa_air_rt_w1d_kk_rc_bytes/2, xa_air_rt_w1d_kk_rho/0, xa_air_rt_w1d_kk_v/2, xa_air_rt_w1d_kk_rotl/2, xa_air_rt_w1d_kk_loads/2, xa_air_rt_w1d_kk_stores/2, xa_air_rt_w1d_kk_theta/3, xa_air_rt_w1d_kk_rhopi/3, xa_air_rt_w1d_kk_chi/2, xa_air_rt_w1d_keccak_f1600_routine/0, xa_air_rt_w1d_keccak_routines/0, xa_air_rt_w1d_pq_mldsa_zetas/0, xa_air_rt_w1d_pq_mlkem_zetas/0, xa_air_rt_w1d_pq_i32_bytes/2, xa_air_rt_w1d_pq_aux4/5, xa_air_rt_w1d_pq_zs/3, xa_air_rt_w1d_pq_aux_tbl/5, xa_air_rt_w1d_pq_aux_vals/0, xa_air_rt_w1d_pq_mul_zetas/3, xa_air_rt_w1d_pq_data/0, xa_air_rt_w1d_pq_ntt_routines/0, xa_air_rt_w1d_sha512_k_halves/0, xa_air_rt_w1d_sha512_iv_halves/0, xa_air_rt_w1d_sha384_iv_halves/0, xa_air_rt_w1d_sha512_data/0, xa_air_rt_w1d_rotr64/2, xa_air_rt_w1d_sha512_w/2, xa_air_rt_w1d_sha512_round_form/3, xa_air_rt_w1d_sha512_rounds/4, xa_air_rt_w1d_sha512_block_routine/0, xa_air_rt_w1d_sha512_routines/0, xa_air_rt_w1d_ecc_data/0, xa_air_rt_w1d_ecc_routines/0, xa_air_rt_w1d_aead_nonx64_stubs/0, xa_air_rt_w1d_aead_a64_stubs/0, xa_air_rt_w1d_aead_routines/0]).
+-export([xa_air_rt_w1d_aead_data/0, xa_air_rt_w1d_keccak_data/0, xa_air_rt_w1d_aes_bp_sbox/4, xa_air_rt_w1d_aes_sr/1, xa_air_rt_w1d_aes_isr/1, xa_air_rt_w1d_aes_rr1/1, xa_air_rt_w1d_aes_rr2/1, xa_air_rt_w1d_kk_rc_halves/0, xa_air_rt_w1d_kk_rc_bytes/2, xa_air_rt_w1d_kk_rho/0, xa_air_rt_w1d_kk_v/2, xa_air_rt_w1d_kk_rotl/2, xa_air_rt_w1d_kk_loads/2, xa_air_rt_w1d_kk_stores/2, xa_air_rt_w1d_kk_theta/3, xa_air_rt_w1d_kk_rhopi/3, xa_air_rt_w1d_kk_chi/2, xa_air_rt_w1d_keccak_f1600_routine/0, xa_air_rt_w1d_keccak_routines/0, xa_air_rt_w1d_pq_mldsa_zetas/0, xa_air_rt_w1d_pq_mlkem_zetas/0, xa_air_rt_w1d_pq_i32_bytes/2, xa_air_rt_w1d_pq_aux4/5, xa_air_rt_w1d_pq_zs/3, xa_air_rt_w1d_pq_aux_tbl/5, xa_air_rt_w1d_pq_aux_vals/0, xa_air_rt_w1d_pq_mul_zetas/3, xa_air_rt_w1d_pq_data/0, xa_air_rt_w1d_pq_ntt_routines/0, xa_air_rt_w1d_sha512_k_halves/0, xa_air_rt_w1d_sha512_iv_halves/0, xa_air_rt_w1d_sha384_iv_halves/0, xa_air_rt_w1d_sha512_data/0, xa_air_rt_w1d_rotr64/2, xa_air_rt_w1d_sha512_w/2, xa_air_rt_w1d_sha512_round_form/3, xa_air_rt_w1d_sha512_rounds/4, xa_air_rt_w1d_sha512_block_routine/0, xa_air_rt_w1d_sha512_routines/0, xa_air_rt_w1d_ecc_data/0, xa_air_rt_w1d_ecc_routines/0, xa_air_rt_w1d_aead_nonx64_stubs/0, xa_air_rt_w1d_aead_a64_stubs/0, xa_air_rt_w1d_aead_routines/0]).
 
 %% Data definitions for AEAD, Keccak and SHA-512: lazy CPUID flag words, public AES Rcon, Keccak iota constants,
 %% SHA-512 round constants and initial values, and error strings.
@@ -2169,10 +2169,6 @@ xa_air_rt_w1d_kk_rc_halves() ->
         [2147516424, 2147483648]
     ].
 
-%% Append the 4 little-endian bytes of the 32-bit word w to the reversed byte list acc.
-xa_air_rt_w1d_kk_u32_rev(W, Acc) ->
-    [((W bsr 24) band 255) | [((W bsr 16) band 255) | [((W bsr 8) band 255) | al_cons((W band 255), Acc)]]].
-
 %% Flatten (low high) round-constant halves into the little-endian byte list of the `rt_d_keccak_rc` table.
 xa_air_rt_w1d_kk_rc_bytes(Hs, Acc) ->
     case (Hs =:= nil orelse Hs =:= []) of
@@ -2180,7 +2176,7 @@ xa_air_rt_w1d_kk_rc_bytes(Hs, Acc) ->
         false ->
             xa_air_rt_w1d_kk_rc_bytes(
                 al_cdr(Hs),
-                xa_air_rt_w1d_kk_u32_rev(al_nth(1, al_car(Hs)), xa_air_rt_w1d_kk_u32_rev(al_car(al_car(Hs)), Acc))
+                xa_macho_push_u32(al_nth(1, al_car(Hs)), xa_macho_push_u32(al_car(al_car(Hs)), Acc))
             )
     end.
 
@@ -3341,7 +3337,7 @@ xa_air_rt_w1d_pq_i32_bytes(Xs, Acc) ->
         false ->
             xa_air_rt_w1d_pq_i32_bytes(
                 al_cdr(Xs),
-                xa_air_rt_w1d_kk_u32_rev(
+                xa_macho_push_u32(
                     case (al_car(Xs) < 0) of
                         true -> (al_car(Xs) + 4294967296);
                         false -> al_car(Xs)

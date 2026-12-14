@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 130 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 120 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -39,10 +39,6 @@ function al_at(v: any, i: any): any { // at: string -> byte code; negative i cou
 function al_len(v: any): any { // len: nil -> 0n, strings are byte strings (UTF-8 byte count), vectors by element count (BigInt)
   if (v === null) return 0n;
   return BigInt(typeof v === "string" ? al_bytes(v).length : (v instanceof Map ? v.size : v.length));
-}
-function al_sub(s: any, i: any, j: any): any { // sub: byte-string slice. APPROXIMATE: a cut inside a multi-byte character decodes to U+FFFD (JS strings cannot hold raw bytes)
-  if (typeof s !== "string") return s.slice(al_idx(i), al_idx(j));
-  return new TextDecoder().decode(al_bytes(s).slice(al_idx(i), al_idx(j)));
 }
 function al_vec_ref(v: any, i: any): any { // negative i counts from the end; out of range is an error
   const k = i < 0 ? v.length + al_idx(i) : al_idx(i);
@@ -151,52 +147,9 @@ export function xaBeA64InListP<A>(x: A, xs: readonly A[]): boolean {
   }
 }
 
-/** Tail-recursive helper concatenating diagnostic entries with "; " separators. */
-export function xaBeA64JoinErrsLoop(errs: unknown, acc: unknown): unknown {
-  if ((errs === null)) {
-    return acc;
-  } else if (pairp(errs)) {
-    const s = (stringp(head(errs)) ? head(errs) : formatSexp(head(errs)));
-    return xaBeA64JoinErrsLoop(tail(errs), (al_equal(acc, "") ? s : xaCat3(acc, "; ", s)));
-  } else {
-    if (stringp(errs)) {
-      return errs;
-    } else {
-      return formatSexp(errs);
-    }
-  }
-}
-
 /** Format a list of verifier or IR-checker error values into a single message string. */
 export function xaBeA64JoinErrs(errs: unknown): unknown {
-  return xaBeA64JoinErrsLoop(errs, "");
-}
-
-/** Decode an ASCII hex character ('0'-'9', 'a'-'f', 'A'-'F') to 0..15, or -1. */
-export function xaBeA64HexDigit(cc: bigint): bigint {
-  if (((cc >= 48n) && (cc <= 57n))) {
-    return al_wrap((cc - 48n));
-  } else if (((cc >= 97n) && (cc <= 102n))) {
-    return al_wrap((10n + al_wrap((cc - 97n))));
-  } else if (((cc >= 65n) && (cc <= 70n))) {
-    return al_wrap((10n + al_wrap((cc - 65n))));
-  } else {
-    return -1n;
-  }
-}
-
-/** Tail-recursively parse hexadecimal digits into an unsigned integer accumulator. */
-export function xaBeA64ParseHexLoop(s: unknown, i: unknown, n: unknown, acc: unknown): unknown {
-  if ((i >= n)) {
-    return acc;
-  } else {
-    const d = xaBeA64HexDigit(al_at(s, i));
-    if ((d < 0n)) {
-      return acc;
-    } else {
-      return xaBeA64ParseHexLoop(s, al_wrap((i + 1n)), n, ((acc * 16n) + d));
-    }
-  }
+  return xaBeX64JoinErrsLoop(errs, "");
 }
 
 /** Reinterpret an unsigned 64-bit value above INT64_MAX as a signed two's-complement i64. */
@@ -210,30 +163,7 @@ export function xaBeA64U64ToI64(u: unknown): unknown {
 
 /** Parse a "0x..." float bit-pattern literal into a signed 64-bit integer. */
 export function xaBeA64ParseHexI64(s: unknown): unknown {
-  return xaBeA64U64ToI64(xaBeA64ParseHexLoop(s, 2n, al_len(s), 0n));
-}
-
-/** Map symbolic IEEE-754 special literals (+inf, -inf, nan) to their signed 64-bit encodings. */
-export function xaBeA64FloatSpecialBits(s: unknown): unknown {
-  const low = stringDowncase(s);
-  if ((al_equal(low, "inf") || al_equal(low, "+inf"))) {
-    return 9218868437227405312n;
-  } else if (al_equal(low, "-inf")) {
-    return -4503599627370496n;
-  } else if (al_equal(low, "nan")) {
-    return 9221120237041090560n;
-  } else {
-    return null;
-  }
-}
-
-/** Push vector elements in reverse index order onto the quote-normalizer work stack. */
-export function xaBeA64NormQvalPushVec(v: unknown, i: unknown, n: unknown, stk: unknown): unknown {
-  if ((i < 0n)) {
-    return stk;
-  } else {
-    return xaBeA64NormQvalPushVec(v, al_wrap((i - 1n)), n, cons([sym("eval"), al_vec_ref(v, i)], stk));
-  }
+  return xaBeA64U64ToI64(xaBeX64ParseHexLoop(s, 2n, al_len(s), 0n));
 }
 
 /** Convert a compile-time map literal into an association list for quote initialization. */
@@ -268,7 +198,7 @@ export function xaBeA64NormQvalLoop(stk: unknown, valstk: unknown): unknown {
         return xaBeA64NormQvalLoop(cons([sym("eval"), alist], cons([sym("mkmap")], rem)), valstk);
       } else if (vecp(x)) {
         const n = al_len(x);
-        return xaBeA64NormQvalLoop(xaBeA64NormQvalPushVec(x, al_wrap((n - 1n)), n, cons([sym("mkvec"), n], rem)), valstk);
+        return xaBeA64NormQvalLoop(xaBeX64NormQvalPushVec(x, al_wrap((n - 1n)), n, cons([sym("mkvec"), n], rem)), valstk);
       } else if (pairp(x)) {
         return xaBeA64NormQvalLoop(cons([sym("eval"), head(x)], cons([sym("eval"), tail(x)], cons([sym("mkcons")], rem))), valstk);
       } else {
@@ -309,33 +239,6 @@ export function xaBeA64FnLbl(fname: unknown, fnLblMap: unknown): unknown {
     return ("xfn_" + fname);
   } else {
     return nth(0n, h);
-  }
-}
-
-/**
- * Resolve a function or __xa_b_ builtin name to its static closure label, keeping
- * builtin closures protected from user function-map overrides.
- */
-export function xaBeA64CloLbl(fname: unknown, fnLblMap: unknown): unknown {
-  if (((al_len(fname) >= 7n) && al_equal(al_sub(fname, 0n, 7n), "__xa_b_"))) {
-    const bi = xaBuiltinInfo(al_sub(fname, 7n, al_len(fname)));
-    if ((!(bi === null))) {
-      return nth(2n, bi);
-    } else {
-      return null;
-    }
-  } else {
-    const h = ((fnLblMap === null) ? null : (fnLblMap.get(fname) ?? null));
-    if ((!(h === null))) {
-      return nth(1n, h);
-    } else {
-      const bi = xaBuiltinInfo(fname);
-      if ((!(bi === null))) {
-        return nth(2n, bi);
-      } else {
-        return ("xclo_" + fname);
-      }
-    }
   }
 }
 
@@ -2642,22 +2545,13 @@ export function xaBeA64FxCtzShift(w: unknown, r: unknown): unknown {
   }
 }
 
-/** Fast fixnum bit-length counter for all-ones positive fixnum `(1<<k)-1`. */
-export function xaBeA64FxOnesLen(w: unknown, acc: unknown): unknown {
-  if ((w === 0n)) {
-    return acc;
-  } else {
-    return xaBeA64FxOnesLen((w >> 1n), al_wrap((acc + 1n)));
-  }
-}
-
 /** Fast N=1 bitmask encoder for positive 32-bit integers (`0 < u < 2^32`) using pure fixnum ops. */
 export function xaBeA64EncodeBmU32(u: unknown): unknown {
   const p = xaBeA64FxCtzShift(u, 0n);
   const r = head(p);
   const s = tail(p);
   if (((s & al_wrap((s + 1n))) === 0n)) {
-    return [1n, (al_wrap((64n - r)) & 63n), al_wrap((xaBeA64FxOnesLen(s, 0n) - 1n))];
+    return [1n, (al_wrap((64n - r)) & 63n), al_wrap((xaGcdHibit(s, 0n) - 1n))];
   } else {
     return null;
   }
@@ -2670,7 +2564,7 @@ export function xaBeA64EncodeBmNeg32(val: unknown): unknown {
   const r0 = head(p);
   const s0 = tail(p);
   if (((s0 & al_wrap((s0 + 1n))) === 0n)) {
-    const k0 = xaBeA64FxOnesLen(s0, 0n);
+    const k0 = xaGcdHibit(s0, 0n);
     const k = al_wrap((64n - k0));
     const r = (al_wrap((r0 + k0)) & 63n);
     return [1n, (al_wrap((64n - r)) & 63n), al_wrap((k - 1n))];
@@ -3301,8 +3195,7 @@ export function xaBeA64AlignPad(pos: unknown, align: unknown): unknown {
 }
 
 /** Push `n` AArch64 `nop` (`0xd503201f`) 4-byte chunks onto `acc` (in reverse order). */
-// local
-function xaBeA64PushNopsEnc(n: unknown, acc: unknown): unknown {
+export function xaBeA64PushNopsEnc(n: unknown, acc: unknown): unknown {
   if ((n <= 0n)) {
     return acc;
   } else {
@@ -3764,25 +3657,6 @@ export function xaBeA64ObjOpt(opts: unknown, key: unknown, default_: unknown): u
   }
 }
 
-/** Build a name -> t membership map from a list of external symbol name strings. */
-export function xaBeA64ObjExtSet(exts: unknown, m: unknown): unknown {
-  if ((exts === null)) {
-    return m;
-  } else {
-    return xaBeA64ObjExtSet(tail(exts), mapPut(m, head(exts), true));
-  }
-}
-
-/** Build a name -> offset map for extra .bss labels supplied via opts. */
-export function xaBeA64ObjBssMap(pairs: unknown, m: unknown): unknown {
-  if ((pairs === null)) {
-    return m;
-  } else {
-    const p = head(pairs);
-    return xaBeA64ObjBssMap(tail(pairs), mapPut(m, head(p), tail(p)));
-  }
-}
-
 /** Classify a symbolic relocation target into its section/binding kind (text, data, bss, or ext). */
 export function xaBeA64ObjSymKind(name: unknown, textLbls: unknown, dataLbls: unknown, bssLbls: unknown, extSet: unknown): unknown {
   if (((!(textLbls === null)) && textLbls.has(name))) {
@@ -4090,16 +3964,6 @@ export function xaBeA64ObjEncodeData(forms: unknown, pos: unknown, textLbls: unk
   }
 }
 
-/** Build a map of static quote IDs from `(qid . datum)` list `sq` for O(1) filtering. */
-// local
-function xaBeA64QsQidSet(sq: unknown, m: unknown): unknown {
-  if ((sq === null)) {
-    return m;
-  } else {
-    return xaBeA64QsQidSet(tail(sq), mapPut(m, head(head(sq)), true));
-  }
-}
-
 /**
  * Append one field unpack of AArch64 `xa_qs_fix` onto reversed IR `acc`: load u32 `[x7+src-off]`,
  * decode tag 1 (DAG cell), 2 (source slot deref), 4 (static string), or sign-extended small fixnum / nil (7),
@@ -4347,7 +4211,7 @@ export function xaBeA64InitProgramQs(cmod: unknown, sq: unknown, topFn: unknown,
   const qmod1 = al_at(st1, 0n);
   const ncells = al_at(st1, 10n);
   const packed = bytesConcat(reverse(al_at(st1, 9n)));
-  const eager = xaQsEagerQuos(reverse(xaCmodXcmquos(qmod1)), xaBeA64QsQidSet(sq, new Map()), null);
+  const eager = xaQsEagerQuos(reverse(xaCmodXcmquos(qmod1)), xaAirOptSbAddPs(sq, new Map()), null);
   const ipr = xaBeA64InitProgramCore("xa_init_program", true, qmod1, eager, topFn, fnLblMap);
   const mod1 = head(ipr);
   const qsData = xaQsData(al_at(ir, 0n), al_at(st1, 5n), reverse(al_at(st1, 2n)), packed, ncells, mod1);
@@ -4372,8 +4236,8 @@ export function xaBeA64EmitObjBundle(codeForms0: unknown, dataForms0: unknown, b
   const extraBss0 = xaBeA64ObjOpt(opts, sym("bss-lbls"), null);
   const extraBss = ((ubssSz > 0n) ? xaBeA64QsShiftBssPairs(tail(tail(dsplit)), ubssBase, extraBss0) : extraBss0);
   const bssPairs = cons(cons("xa_bss_base", 0n), extraBss);
-  const bssLbls = xaBeA64ObjBssMap(bssPairs, new Map());
-  const extSet0 = xaBeA64ObjExtSet(extSyms, new Map());
+  const bssLbls = xaO2FwdAlistToMap(bssPairs, new Map());
+  const extSet0 = xaObjX64StrSet(extSyms, new Map());
   const appleP = ((!(tgtDesc === null)) ? xaTgtAppleP(tgtDesc) : null);
   const cres = xaBeA64ObjEncodeCode(wcode, 0n, textLbls, dataLbls, bssLbls, extSet0, appleP, null, null, extSyms);
   const textBytes = nth(0n, cres);

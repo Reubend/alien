@@ -47,7 +47,7 @@
 ;; Type arguments a scrutinee type supplies to its own declared type parameters: `(Box i64)` at owner `box`
 ;; yields `(i64)`, a bare `Box` or an unrelated type yields nil, leaving every parameter unbound.
 (def xa-tr-ty-args (ty owner)
-  (if (and (pairp ty) (xa-proper-list-p ty) (symbolp (car ty))
+  (if (and (pairp ty) (xa-asm-proper-list-p ty) (symbolp (car ty))
         (equal (string-downcase (str (car ty))) owner))
     (cdr ty)
     nil))
@@ -70,7 +70,7 @@
 
 ;; Lowercase name of the variable a constant-index vector read targets, or nil for any other expression.
 (def xa-tr-vecref-var (e)
-  (if (and (pairp e) (symbolp (car e)) (xa-proper-list-p e)
+  (if (and (pairp e) (symbolp (car e)) (xa-asm-proper-list-p e)
         (xa-tr-vecref-head-p (string-downcase (str (car e))))
         (pairp (cdr e)) (symbolp (nth 1 e)) (not (null (nth 1 e)))
         (pairp (cdr (cdr e))) (numberp (nth 2 e)) (null (f64p (nth 2 e))))
@@ -88,7 +88,7 @@
 
 ;; Extends a `case` arm's environment with the single ADT tag it selects, under a key no source name can take.
 (def xa-tr-case-arm-env (sv keys env)
-  (if (and sv (pairp keys) (xa-proper-list-p keys) (numberp (car keys)) (null (f64p (car keys)))
+  (if (and sv (pairp keys) (xa-asm-proper-list-p keys) (numberp (car keys)) (null (f64p (car keys)))
         (null (cdr keys)))
     (xa-avl-put (cat " ?tag:" sv) (car keys) env)
     env))
@@ -253,7 +253,7 @@
 ;; Element type of a `(list T)`, `(vec T)`, `(vec T N)` or `(pvec T)` container, used to see through `car` and
 ;; every constant-index element read. A fixed-size `(vec T N)` carries the same element type as `(vec T)`.
 (def xa-tr-elem-ty (ty)
-  (if (and (pairp ty) (xa-proper-list-p ty) (symbolp (car ty))
+  (if (and (pairp ty) (xa-asm-proper-list-p ty) (symbolp (car ty))
         (xa-str-in (string-downcase (str (car ty))) "list" "vec" "pvec")
         (or (equal (xa-list-len ty) 2)
           (and (equal (xa-list-len ty) 3) (equal (string-downcase (str (car ty))) "vec"))))
@@ -263,14 +263,14 @@
 ;; Component types of a positionally typed container: the two sides of a `(pair A B)` or the slots of a
 ;; `(tuple T0 T1 ...)`. nil for every other type expression, element containers included.
 (def xa-tr-slot-tys (ty)
-  (if (and (pairp ty) (xa-proper-list-p ty) (symbolp (car ty)) (not (null (car ty)))
+  (if (and (pairp ty) (xa-asm-proper-list-p ty) (symbolp (car ty)) (not (null (car ty)))
         (xa-str-in (string-downcase (str (car ty))) "pair" "tuple") (pairp (cdr ty)))
     (cdr ty)
     nil))
 
 ;; The two component types of a `(pair A B)`, nil for anything else: the shape `car` and `cdr` take apart.
 (def xa-tr-pair-tys (ty)
-  (if (and (pairp ty) (xa-proper-list-p ty) (symbolp (car ty)) (not (null (car ty)))
+  (if (and (pairp ty) (xa-asm-proper-list-p ty) (symbolp (car ty)) (not (null (car ty)))
         (equal (string-downcase (str (car ty))) "pair") (equal (xa-list-len ty) 3))
     (cdr ty)
     nil))
@@ -377,13 +377,13 @@
 (def xa-tr-map-val-ty (ty tps ctx)
   (let ((et (cond
               ((null ty) nil)
-              ((and (pairp ty) (xa-proper-list-p ty) (symbolp (car ty)) (equal (xa-list-len ty) 3)
+              ((and (pairp ty) (xa-asm-proper-list-p ty) (symbolp (car ty)) (equal (xa-list-len ty) 3)
                     (xa-str-in (string-downcase (str (car ty))) "map" "!map" "&map"))
                ty)
               ((null (xa-avl-get " ?ta" ctx)) nil)
               (t (let ((tvs (if (null tps) nil (xa-avl-keys-stk (list tps) nil))))
                    (xa-tr-exp-ty ty tvs ctx))))))
-    (if (and (pairp et) (xa-proper-list-p et) (symbolp (car et)) (equal (xa-list-len et) 3)
+    (if (and (pairp et) (xa-asm-proper-list-p et) (symbolp (car et)) (equal (xa-list-len et) 3)
              (xa-str-in (string-downcase (str (car et))) "map" "!map" "&map"))
       (xa-trat-fix-ty (nth 2 et) tps ctx)
       nil)))
@@ -407,7 +407,7 @@
 (def xa-tr-rec-read-ty (is-or tys args tps ctx)
   (let* ((rty (if (pairp tys) (xa-tr-rec-ty (car tys) tps ctx) nil))
          (k (if (null rty) nil (xa-tr-rec-key (xa-nth-safe 1 args) (xa-nth-safe 1 tys))))
-         (f (if (null k) nil (xa-rec-field-of (xa-rec-p-fields (xa-rec-parse rty)) k))))
+         (f (if (null k) nil (xa-air-opt-bw-head-group (xa-rec-p-fields (xa-rec-parse rty)) k))))
     (if (null f)
       (if (null rty) (xa-tr-map-read-ty is-or tys args tps ctx) nil)
       (let* ((ft (xa-trat-fix-ty (nth 2 f) tps ctx))
@@ -558,7 +558,7 @@
 
 ;; Resolution of one trait obligation through the parameterized impl of the type's own constructor.
 (def xa-tr-has-pimpl-p (tlow ty ctx d)
-  (let* ((head (if (and (pairp ty) (xa-proper-list-p ty)) (xa-tr-ty-head ty) nil))
+  (let* ((head (if (and (pairp ty) (xa-asm-proper-list-p ty)) (xa-tr-ty-head ty) nil))
          (pr (if (null head) nil (xa-avl-get (cat "p:" (xa-tr-k2 tlow head)) ctx))))
     (if (null pr)
       nil
@@ -614,23 +614,12 @@
     tyenv
     (xa-tr-bind-cps (cdr cps) (cdr tys) (xa-avl-put (car (car cps)) (car tys) tyenv))))
 
-;; Tests whether one type parameter carries a trait constraint on this generic.
-(def xa-tr-cp-member-p (nm cps)
-  (cond
-    ((null cps) nil)
-    ((equal nm (car (car cps))) t)
-    (t (xa-tr-cp-member-p nm (cdr cps)))))
-
 ;; Keeps the unconstrained type parameters of a generic, which survive into the specialized header.
 (def xa-tr-free-tps (alltp cps acc)
   (cond
     ((null alltp) (reverse acc))
-    ((xa-tr-cp-member-p (car alltp) cps) (xa-tr-free-tps (cdr alltp) cps acc))
+    ((xa-air-h2l-fp-pair-name-p (car alltp) cps) (xa-tr-free-tps (cdr alltp) cps acc))
     (t (xa-tr-free-tps (cdr alltp) cps (cons (car alltp) acc)))))
-
-;; Converts a list of type-parameter names back into header symbols.
-(def xa-tr-syms (xs acc)
-  (if (null xs) (reverse acc) (xa-tr-syms (cdr xs) (cons (sym (car xs)) acc))))
 
 ;; Converts effect-parameter names back into `!e` header symbols, so a specialization re-declares every effect
 ;; parameter its inherited capability spec still mentions.
@@ -695,7 +684,7 @@
 ;; Tests whether a template type variable carries a given trait among its declared bounds (abstract mode only).
 (def xa-tr-tv-bound-p (nm tlow tps)
   (let ((h (xa-avl-get nm tps)))
-    (and (not (null h)) (pairp (cdr h)) (xa-tr-eff-member-p tlow (cdr h)))))
+    (and (not (null h)) (pairp (cdr h)) (xa-air-dual-str-mem-p tlow (cdr h)))))
 
 ;; Rewrites the declared type of one `(name T)` / `(name . T)` binder under a specialization's substitution.
 (def xa-tr-subst-binder (v sub)
@@ -707,7 +696,7 @@
 
 ;; Rewrites the declared types of a proper binder list (lambda parameters, `bind` binders) under a substitution.
 (def xa-tr-subst-plist (ps sub)
-  (if (and sub (pairp ps) (xa-proper-list-p ps)) (xa-tr-subst-params ps sub nil) ps))
+  (if (and sub (pairp ps) (xa-asm-proper-list-p ps)) (xa-tr-subst-params ps sub nil) ps))
 
 ;; Rewrites a list of argument expressions, returning `(arguments types state)`.
 (def xa-tr-rw-args (xs env tps ctx st acc tacc)
@@ -816,7 +805,7 @@
   (cond
     ((null effs) '!pure)
     ((null (cdr effs)) (sym (car effs)))
-    (t (xa-tr-syms effs nil))))
+    (t (xa-mac-strs-to-syms effs nil))))
 
 ;; Stands in for a trait method call on a template type variable inside the template's abstract check copy:
 ;;   (let ((__xat_a0 arg0) ...)
@@ -897,7 +886,7 @@
 ;; Inside a template's abstract check copy the call becomes a typed stub instead, once the bounds of the
 ;; template's own type variables are shown to cover the impl's element constraints.
 (def xa-tr-rw-bmethod (hn args tps ctx st tlow tdisp tp mrec dty rty)
-  (let* ((head (if (and (pairp dty) (xa-proper-list-p dty)) (xa-tr-ty-head dty) nil))
+  (let* ((head (if (and (pairp dty) (xa-asm-proper-list-p dty)) (xa-tr-ty-head dty) nil))
          (pr (if (null head) nil (xa-avl-get (cat "p:" (xa-tr-k2 tlow head)) ctx)))
          (_im (cond
                 (pr t)
@@ -955,7 +944,7 @@
 ;; constructor must carry a parameterized impl of the trait. The impl's own element constraints are enforced
 ;; when an instance is built, at the concrete types the caller supplies there.
 (def xa-tr-chk-abs-traits (traits ty ctx)
-  (let ((h (if (and (pairp ty) (xa-proper-list-p ty)) (xa-tr-ty-head ty) nil)))
+  (let ((h (if (and (pairp ty) (xa-asm-proper-list-p ty)) (xa-tr-ty-head ty) nil)))
     (if (null h)
       (error (cat "Type error: type " (cat (xa-tr-ty-show ty)
         " cannot instantiate a trait-constrained type parameter")))
@@ -1049,7 +1038,7 @@
                 ((and (pairp pty) (symbolp (car pty)) (equal (string-downcase (str (car pty))) "values")) pty)
                 ((null (xa-avl-get " ?ta" ctx)) pty)
                 (t (xa-tr-exp-ty pty (if (null tps) nil (xa-avl-keys-stk (list tps) nil)) ctx)))))
-      (if (and (pairp et) (xa-proper-list-p et) (symbolp (car et)) (equal (string-downcase (str (car et))) "values"))
+      (if (and (pairp et) (xa-asm-proper-list-p et) (symbolp (car et)) (equal (string-downcase (str (car et))) "values"))
         (cdr et)
         (list et)))))
 
@@ -1076,7 +1065,7 @@
     (let* ((bnds (xa-tr-subst-plist (car args) (xa-tr-sub-of tps)))
            (rp (xa-tr-rw-expr (nth 1 args) env (xa-trmp-want-put tps (xa-trmp-values-want bnds)) ctx st))
            (ptys (xa-tr-values-tys (nth 1 rp) tps ctx))
-           (benv (if (xa-proper-list-p bnds) (xa-tr-bind-params-env bnds ptys env) (xa-tr-pat-env (list bnds) env)))
+           (benv (if (xa-asm-proper-list-p bnds) (xa-tr-bind-params-env bnds ptys env) (xa-tr-pat-env (list bnds) env)))
            (r (xa-tr-rw-body (cdr (cdr args)) benv tps ctx (nth 2 rp) nil)))
       (list (cons hd (cons bnds (cons (nth 0 rp) (nth 0 r)))) (nth 1 r) (nth 2 r)))))
 
@@ -1134,7 +1123,7 @@
 (def xa-tr-mty-clip (spec ity)
   (cond
     ((null (and (symbolp (nth 1 spec)) (equal (string-downcase (str (nth 1 spec))) "any"))) (nth 1 spec))
-    ((and (equal (xa-mpat-hn ity) "?") (xa-mpat-member-equal-p (list "nil") (nth 2 spec))) (nth 1 ity))
+    ((and (equal (xa-mpat-hn ity) "?") (xa-air-dual-str-mem-p (list "nil") (nth 2 spec))) (nth 1 ity))
     (t ity)))
 
 ;; Raw type of field `k` (mode "req" / "opt" / "dflt") of a raw record or map type, else nil.
@@ -1291,7 +1280,7 @@
   (if (null ss)
     acc
     (xa-tr-push-supers (cdr ss) ctx
-      (if (xa-tr-eff-member-p (car ss) (xa-tr-low-list acc nil))
+      (if (xa-air-dual-str-mem-p (car ss) (xa-tr-low-list acc nil))
         acc
         (cons (xa-tr-trait-disp (car ss) ctx) acc)))))
 
@@ -1441,7 +1430,7 @@
 ;; mentions `result` or starts with a comparison or type predicate (the shapes `xa-split-ret-refinement-tp` reads as
 ;; refinements) yields its predicate; any other spec yields `(spec . nil)`.
 (def xa-tr-split-ret (rawret)
-  (if (and (pairp rawret) (xa-proper-list-p rawret) (pairp (cdr rawret)) (null (cdr (cdr rawret)))
+  (if (and (pairp rawret) (xa-asm-proper-list-p rawret) (pairp (cdr rawret)) (null (cdr (cdr rawret)))
         (pairp (nth 1 rawret)) (symbolp (car rawret)) (not (null (car rawret)))
         (null (xa-str-in (string-downcase (str (car rawret))) "values" "fn" "struct" "?" "tuple" "record" "!record"))
         (or (xa-ret-mentions-result-p (nth 1 rawret)) (xa-ret-pred-head-p (nth 1 rawret))))
@@ -1454,7 +1443,7 @@
   (if (null (pairp ps))
     (list (reverse acc) st)
     (let ((p (car ps)))
-      (if (and (pairp p) (xa-proper-list-p p) (pairp (cdr p)) (pairp (cdr (cdr p))))
+      (if (and (pairp p) (xa-asm-proper-list-p p) (pairp (cdr p)) (pairp (cdr (cdr p))))
         (let ((r (xa-tr-rw-expr (nth 2 p) env tps ctx st)))
           (xa-tr-rw-prefs (cdr ps) env tps ctx (nth 2 r)
             (cons (cons (car p) (cons (nth 1 p) (cons (nth 0 r) (cdr (cdr (cdr p)))))) acc)))
@@ -1509,7 +1498,7 @@
          (rest (if (null benv) (xa-tr-free-tps (nth 10 g) cps nil) (xa-trdyn-marked-vars (nth 10 g) benv nil)))
          (effenv (xa-tref-spec-effenv (xa-nth-safe 14 g) (xa-tref-bang-names (nth 11 g) nil) tyenv fnlow ctx))
          (gp (xa-tref-spec-parts g effenv))
-         (hps (xa-append-fast (xa-tr-syms rest nil) (xa-tr-eff-syms (xa-tref-undet (nth 11 g) effenv nil) nil)))
+         (hps (xa-append-fast (xa-mac-strs-to-syms rest nil) (xa-tr-eff-syms (xa-tref-undet (nth 11 g) effenv nil) nil)))
          (nps (xa-tr-subst-params (nth 0 gp) tyenv nil))
          (nhdr (if (null hps) (sym (nth 1 it)) (cons (sym (nth 1 it)) hps)))
          (spl (if (nth 3 g) (xa-tr-split-ret (nth 1 gp)) (cons nil nil)))
@@ -1552,7 +1541,7 @@
          (alltp (nth 10 g))
          (ab (xa-trmp-chk-tps fnlow g (xa-avl-put " ?abs" t (xa-tr-abs-tps alltp (nth 8 g) nil)) ctx))
          (tps (car ab))
-         (hps (xa-append-fast (xa-tr-syms alltp nil) (xa-append-fast (cdr ab) (xa-tr-eff-syms (nth 11 g) nil))))
+         (hps (xa-append-fast (xa-mac-strs-to-syms alltp nil) (xa-append-fast (cdr ab) (xa-tr-eff-syms (nth 11 g) nil))))
          (nhdr (cons (sym (xa-tr-chk-name fnlow)) hps))
          (ps (xa-trmp-fix-params (nth 2 g) tps ctx nil))
          (ret0 (xa-trat-fix-ty (nth 4 g) tps ctx))
@@ -2115,12 +2104,6 @@
     acc
     (xa-nvl-push-vec-elems v (- i 1) mode (cons (cons mode (vec-ref v i)) acc))))
 
-;; Collects proper list spine elements in reverse order for `xa-nvl-pk3` worklist pushing.
-(def xa-nvl-rev-kids (x acc)
-  (if (pairp x)
-    (xa-nvl-rev-kids (cdr x) (cons (car x) acc))
-    acc))
-
 ;; push the kids of list x (first kid ends on top); kid 0 gets visit kind ma, kid 1 mb, the rest mc
 (def xa-nvl-pk3 (rev i ma mb mc stk)
   (if (null rev)
@@ -2190,7 +2173,7 @@
                       (cons (cons kind dtl) (cons (cons 7 (cons n x)) stk))
                       (cons (cons 2 (list n nil x)) stk))))
          (xa-nvl-loop
-           (xa-nvl-pk3 (xa-nvl-rev-kids x nil) (- n 1) kind kind kind stk1)
+           (xa-nvl-pk3 (xa-air-l-rcc-push-all x nil) (- n 1) kind kind kind stk1)
            vals)))
       ((and (or (equal hn "unquote") (equal hn "unquote-splicing"))
             (pairp tl) (null (cdr tl)))
@@ -2221,7 +2204,7 @@
                    (cons (cons (nth 2 md) tl) (cons (cons 7 (cons n x)) stk))
                    (cons (cons 2 (list n tl x)) stk))))
       (xa-nvl-loop
-        (xa-nvl-pk3 (xa-nvl-rev-kids x nil) (- n 1) (car md) (nth 1 md) (nth 2 md) stk1)
+        (xa-nvl-pk3 (xa-air-l-rcc-push-all x nil) (- n 1) (car md) (nth 1 md) (nth 2 md) stk1)
         vals))))
 
 ;; Dispatches literal normalization on pairs, raw vectors (to `__xa_vec_lit`), f64 atoms, and pass-through atoms.
@@ -2314,17 +2297,6 @@
          (fxor flags 1)
          (xa-fe-case-keys-has-vec (cdr cls) flags))))))
 
-;; Checks `match`/`recv-match` patterns for raw vector/f64 literals to set frontend bit 1.
-(def xa-fe-match-pats-has-vec (cls flags)
-  (cond
-    ((not (equal (fxand flags 1) 0)) flags)
-    ((null (pairp cls)) flags)
-    (t
-     (let ((cl (car cls)))
-       (if (and (pairp cl) (xa-nvl-has-vec (list (car cl))))
-         (fxor flags 1)
-         (xa-fe-match-pats-has-vec (cdr cls) flags))))))
-
 ;; Validates `let`/`let*` binding names and type annotations against forbidden internal ops while pushing
 ;; binding RHS expressions onto the frontend scan stack.
 (def xa-chk-let-bnds-raw (bnds acc)
@@ -2347,10 +2319,10 @@
                          (let ((_vok (if (xa-chk-bad-bind-p (str vn) t)
                                        (error (cat "Forbidden internal compiler op in user code: " (str vn)))
                                        t)))
-                           (xa-chk-decl-loop (xa-chk-push-list (cdr v) nil)))
+                           (xa-chk-decl-loop (xa-ffi-push-any (cdr v) nil)))
                          (xa-chk-decl-loop (list v)))))
                     (t t))))
-           (xa-chk-let-bnds-raw (cdr bnds) (xa-chk-push-list (cdr b) acc)))
+           (xa-chk-let-bnds-raw (cdr bnds) (xa-ffi-push-any (cdr b) acc)))
          (let ((_ok (if (and (symbolp b) (xa-chk-bad-bind-p (str b) t))
                       (error (cat "Forbidden internal compiler op in user code: " (str b)))
                       t)))
@@ -2364,7 +2336,7 @@
     (t
      (let ((cl (car cls)))
        (if (pairp cl)
-         (xa-chk-cond-cls-raw (cdr cls) (xa-chk-push-list cl acc))
+         (xa-chk-cond-cls-raw (cdr cls) (xa-ffi-push-any cl acc))
          (xa-chk-cond-cls-raw (cdr cls) (cons cl acc)))))))
 
 ;; Pushes `case` clause body expressions (skipping literal key datums) onto the frontend scan stack for `xa-fe-scan-expr`.
@@ -2375,7 +2347,7 @@
     (t
      (let ((cl (car cls)))
        (if (pairp cl)
-         (xa-chk-case-cls-raw (cdr cls) (xa-chk-push-list (cdr cl) acc))
+         (xa-chk-case-cls-raw (cdr cls) (xa-ffi-push-any (cdr cl) acc))
          (xa-chk-case-cls-raw (cdr cls) (cons cl acc)))))))
 
 ;; Explicit-stack expression validator and feature-flag scanner for non-top-level forms; checks special-form
@@ -2402,7 +2374,7 @@
                 (let ((n (xa-chk-plen args 0)))
                   (if (or (fx< n 2) (fx> n 3))
                     (if (fx< n 0) (error "Malformed if: improper argument list") (error "Malformed if"))
-                    (xa-fe-scan-expr (xa-chk-push-list args rem) flags))))
+                    (xa-fe-scan-expr (xa-ffi-push-any args rem) flags))))
                (let
                 (let ((n (xa-chk-plen args 0)))
                   (cond
@@ -2414,7 +2386,7 @@
                             (_dp (xa-chk-dup-let-bnds bnds nil "let"))
                             (f1 (xa-fe-flag-set flags 4 (xa-mac-bnds-typed-p bnds)))
                             (f2 (xa-fe-flag-set f1 1 (and (fx= (fxand f1 1) 0) (xa-nvl-has-vec bnds)))))
-                       (xa-fe-scan-expr (xa-chk-push-list (cdr args) (xa-chk-let-bnds-raw bnds rem)) f2))))))
+                       (xa-fe-scan-expr (xa-ffi-push-any (cdr args) (xa-chk-let-bnds-raw bnds rem)) f2))))))
                (let*
                 (let ((n (xa-chk-plen args 0)))
                   (cond
@@ -2425,7 +2397,7 @@
                             (_sh (xa-chk-shape-let-bnds bnds "let*"))
                             (f1 (xa-fe-flag-set flags 4 (xa-mac-bnds-typed-p bnds)))
                             (f2 (xa-fe-flag-set f1 1 (and (fx= (fxand f1 1) 0) (xa-nvl-has-vec bnds)))))
-                       (xa-fe-scan-expr (xa-chk-push-list (cdr args) (xa-chk-let-bnds-raw bnds rem)) f2))))))
+                       (xa-fe-scan-expr (xa-ffi-push-any (cdr args) (xa-chk-let-bnds-raw bnds rem)) f2))))))
                (cond
                 (if (fx< (xa-chk-plen args 0) 0)
                   (error "Malformed cond: improper argument list")
@@ -2452,7 +2424,7 @@
                ((and or progn values catch-return)
                 (if (fx< (xa-chk-plen args 0) 0)
                   (error (cat "Malformed " (cat (str hd) ": improper argument list")))
-                  (xa-fe-scan-expr (xa-chk-push-list args rem) flags)))
+                  (xa-fe-scan-expr (xa-ffi-push-any args rem) flags)))
                (->>
                 (let ((n (xa-chk-plen args 0)))
                   (cond
@@ -2460,7 +2432,7 @@
                     ((fx< n 1) (error "Syntax error: ->> requires at least 1 argument"))
                     (t
                      (let ((_sh (xa-chk-shape-thread-steps (cdr args))))
-                       (xa-fe-scan-expr (xa-chk-push-list args rem) (xa-fe-flag-set flags 4 t)))))))
+                       (xa-fe-scan-expr (xa-ffi-push-any args rem) (xa-fe-flag-set flags 4 t)))))))
                ((quasiquote defmacro defvar setq while module import
                  defstruct struct data type export defun defun-local def def-
                  par-let match recv-match lambda mv-let bind
@@ -2506,14 +2478,14 @@
              (f2 (xa-fe-flag-set f1 1 (and (equal (fxand f1 1) 0) (xa-nvl-has-vec (list (nth 1 args) (nth 1 sig))))))
              (fntps (if isgen (xa-str-list-to-avl (nth 2 (xa-parse-fn-hdr (car args) "Function error")) nil) nil))
              (sp (if (and (car sig) (pairp (nth 1 sig))) (xa-split-ret-refinement-tp (nth 1 sig) nil nil fntps) (cons nil nil)))
-             (s1 (xa-chk-push-list (nth 4 sig) nil))
+             (s1 (xa-ffi-push-any (nth 4 sig) nil))
              (s2 (if (null (cdr sp)) s1 (cons (cdr sp) s1))))
         (xa-fe-scan-loop rem (xa-fe-scan-expr s2 f2)))
       (let ((f1 (if (and (not (null fn)) (pairp (cdr args)) (pairp (cdr (cdr args))))
                   (let ((sig (xa-split-defun-sig (cdr (cdr args)))))
                     (xa-fe-flag-set f0 4 (or (nth 2 sig) (xa-mac-params-need-p (nth 1 args)) (xa-mac-ret-needs-p (car sig) (nth 1 sig)))))
                   f0)))
-        (xa-fe-scan-loop rem (xa-fe-scan-expr (xa-chk-push-list args nil) f1))))))
+        (xa-fe-scan-loop rem (xa-fe-scan-expr (xa-ffi-push-any args nil) f1))))))
 
 ;; Fused single-pass dispatcher combining internal-op checks, `--pure` bans, module nesting checks, and pass-need flags.
 (def xa-fe-scan-form-b (hd hn args istop rem flags)
@@ -2560,12 +2532,12 @@
     ((equal hn "import")
      (if (null istop)
        (error "Module error: (import ...) is only allowed at top level or inside (module ...)")
-       (let* ((_ok (xa-chk-decl-loop (xa-chk-push-list args nil)))
+       (let* ((_ok (xa-chk-decl-loop (xa-ffi-push-any args nil)))
               (f1 (xa-fe-flag-set flags 2 t))
               (f2 (xa-fe-flag-set f1 1 (and (equal (fxand f1 1) 0) (xa-nvl-has-vec args)))))
          (xa-fe-scan-loop rem f2))))
     ((and istop (or (equal hn "defstruct") (equal hn "struct") (equal hn "data") (equal hn "type")))
-     (let* ((_dok (xa-chk-decl-loop (xa-chk-push-list (xa-nt-decl-args hn args) nil)))
+     (let* ((_dok (xa-chk-decl-loop (xa-ffi-push-any (xa-nt-decl-args hn args) nil)))
             (f1 (xa-fe-flag-set flags 4 t))
             (f2 (xa-fe-flag-set f1 1 (and (equal (fxand f1 1) 0) (xa-nvl-has-vec args)))))
        (xa-fe-scan-loop rem f2)))
@@ -2584,7 +2556,7 @@
      (let ((f1 (xa-fe-flag-set flags 1 (and (equal (fxand flags 1) 0) (xa-nvl-has-vec args)))))
        (xa-fe-scan-loop (xa-chk-syms-or-exprs args nil rem) f1)))
     ((and istop (or (equal hn "extern-c") (equal hn "export-c")))
-     (let ((_dok (xa-chk-decl-loop (xa-chk-push-list args nil))))
+     (let ((_dok (xa-chk-decl-loop (xa-ffi-push-any args nil))))
        (xa-fe-scan-loop rem flags)))
     ((and istop (or (equal hn "defun") (equal hn "defun-local") (equal hn "def") (equal hn "def-")))
      (xa-fe-scan-defun hn args rem flags))
@@ -2604,13 +2576,13 @@
     ((equal hn "match")
      (let ((f1 (xa-fe-flag-set flags 4 t)))
        (if (pairp args)
-         (let ((f2 (xa-fe-match-pats-has-vec (cdr args) f1)))
+         (let ((f2 (xa-fe-case-keys-has-vec (cdr args) f1)))
            (xa-fe-scan-loop (cons (cons (car args) nil) (xa-chk-match-cls (cdr args) rem)) f2))
          (xa-fe-scan-loop (xa-chk-push-exprs args nil rem) f1))))
     ((equal hn "recv-match")
      (->> t
        (xa-fe-flag-set flags 4)
-       (xa-fe-match-pats-has-vec args)
+       (xa-fe-case-keys-has-vec args)
        (xa-fe-scan-loop (xa-chk-recv-cls args rem))))
     ((equal hn "lambda")
      (if (pairp args)
@@ -2753,7 +2725,7 @@
 ;; `xa-ref-needs-p` sees refinement syntax: a `defun`-only unit, or one whose modules a user-macro expansion already
 ;; flattened into `defun`s, skipped `xa-ref-desugar` and failed "Type i64 expects 0 type arguments" on valid specs.
 (def xa-prep-forms-opts (forms0 embed allow-stash)
-  (let* ((proper-top (and (pairp forms0) (pairp (cdr forms0)) (not (symbolp (car forms0))) (xa-proper-list-p forms0)))
+  (let* ((proper-top (and (pairp forms0) (pairp (cdr forms0)) (not (symbolp (car forms0))) (xa-asm-proper-list-p forms0)))
          (sr (if proper-top
                (xa-fe-scan-rev-forms (reverse forms0) (if allow-stash 16 0) (if allow-stash 16 0) nil)
                nil))

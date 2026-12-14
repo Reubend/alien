@@ -2490,7 +2490,7 @@ fun xaAirOptLDpInsts(insts: List<Any?>, i: Long, n: Long, st: Any?, gsubst: Any?
         val dsts = xaAirInstDsts(ins)
         val one = (pairp(dsts) && dsts.second == null)
         val d0 = if (one != null) xaAirVDstName(dsts.first) else null
-        val dty0 = if (one != null) xaAirVDstType(dsts.first) else ""
+        val dty0 = if (one != null) xaAirVParamType(dsts.first) else ""
         val dty = if (stringp(dty0)) dty0 else dty0.toString()
         val op0 = xaAirInstOp(ins)
         val op = if (stringp(op0)) op0 else op0.toString()
@@ -3864,7 +3864,7 @@ private fun xaAirLvFsScanBody(insts: List<Any?>, i: Long, n: Long, ivBits: Any?,
             return null
         } else {
             val dn = xaAirVDstName(ds.first)
-            val dt = xaAirVDstType(ds.first).toString()
+            val dt = xaAirVParamType(ds.first).toString()
             when {
                 i == (n - 1L) -> {
                     if (op == "l.fcmp" &&
@@ -4839,7 +4839,7 @@ fun xaAirOptLCbrCandidate(blk: Any?): Any? {
                         if (xaAirInstOp(i0).toString() == "l.val.bits" &&
                             pairp(d0s) &&
                             d0s.second == null &&
-                            xaAirVDstType(d0s.first).toString() == "i64" &&
+                            xaAirVParamType(d0s.first).toString() == "i64" &&
                             xaAirInstArgs(i0) == listOf(listOf("var", p)) &&
                             pairp(d1s) &&
                             d1s.second == null &&
@@ -5747,7 +5747,7 @@ private fun xaAirOptSfVfix60P(q: Any?, blocks: Any?, nb: Any?, valtbl: Any?, ins
 }
 
 // Returns the 0-based parameter slot index of `q` in `ps`, or -1 when absent.
-private fun xaAirOptSfParamPos(ps: Any?, q: Any?, j: Long): Any? {
+fun xaAirOptSfParamPos(ps: Any?, q: Any?, j: Long): Any? {
     when {
         ps == null -> {
             return -1L
@@ -5926,7 +5926,7 @@ private fun xaAirOptSfInsts(insts: List<Any?>, i: Long, n: Long, valtbl: Any?, u
         val facts = xaAirInstFacts(ins)
         val one = (pairp(dsts) && dsts.second == null)
         val d0 = if (one != null) xaAirVDstName(dsts.first) else null
-        val dty = if (one != null) xaAirVDstType(dsts.first).toString() else ""
+        val dty = if (one != null) xaAirVParamType(dsts.first).toString() else ""
         val shl0 = shlM
         val fp = if (one != null && dty == "i64") xaAirOptSfTrackFit61(d0, op, args, valtbl, fit61M, fit60M, ltM, ge0M) else Pair(fit61M, fit60M)
         val fit1 = fp.first
@@ -6826,7 +6826,7 @@ private fun xaAirIpaChainUniqP(op: Any?, vt: Any?, blocks: Any?, inc1: Any?, uc:
                 dop == "param" -> {
                     val blk = blocks[(nth(3L, ve)).toInt()]
                     val args = inc1[xaAirBlkName(blk)]
-                    val j = if (args == null) -1L else xaAirIpaParamIdx(xaAirBlkParams(blk), nm, 0L)
+                    val j = if (args == null) -1L else xaAirOptSfParamPos(xaAirBlkParams(blk), nm, 0L)
                     if (j < 0L || j >= xaListLen(args)) {
                         return null
                     } else {

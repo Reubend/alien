@@ -223,7 +223,7 @@ def xa_vecn_int_lit_p(n):
 # returning `(kind elem-raw raw-N)` with the length argument still unvalidated, else `nil`. `raw-N` is an
 # integer literal or, since Wave-T12, a symbolic length parameter name.
 def xa_vecn_parse(typ):
-    if ((pairp(typ) is None) or (symbolp(head(typ)) is None) or (xa_proper_list_p(typ) is None)):
+    if ((pairp(typ) is None) or (symbolp(head(typ)) is None) or (xa_asm_proper_list_p(typ) is None)):
         return None
     else:
         raw = string_downcase(str(head(typ)))
@@ -269,7 +269,7 @@ def xa_vecn_roles_push(typ, rem):
             return rem1
         else:
             return cons(cons(nth(1, pr), None), rem1)
-    elif ((xa_proper_list_p(typ) if pairp(typ) else None) is None):
+    elif ((xa_asm_proper_list_p(typ) if pairp(typ) else None) is None):
         return rem
     elif al_truthy(xa_rec_type_p(typ)):
         return xa_rec_roles_push(tail(typ), rem)
@@ -312,7 +312,7 @@ def xa_vecn_roles_loop(stk, tpset, lens, vals):
                 return xa_vecn_roles_loop(rem, tpset, lens, xa_avl_put(s, True, vals))
             else:
                 return xa_vecn_roles_loop(rem, tpset, lens, vals)
-        elif (pairp(typ) and al_truthy(xa_proper_list_p(typ))):
+        elif (pairp(typ) and al_truthy(xa_asm_proper_list_p(typ))):
             return xa_vecn_roles_loop(xa_vecn_roles_push(typ, rem), tpset, lens, vals)
         else:
             return xa_vecn_roles_loop(rem, tpset, lens, vals)
@@ -330,7 +330,7 @@ def xa_vecn_roles_clash(names, vals):
 def xa_vecn_sig_param_types(ps, acc):
     if (ps is None):
         return acc
-    elif (pairp(head(ps)) and al_truthy(xa_proper_list_p(head(ps))) and (xa_list_len(head(ps)) >= 2)):
+    elif (pairp(head(ps)) and al_truthy(xa_asm_proper_list_p(head(ps))) and (xa_list_len(head(ps)) >= 2)):
         return xa_vecn_sig_param_types(tail(ps), cons(cons(nth(1, head(ps)), None), acc))
     else:
         return xa_vecn_sig_param_types(tail(ps), acc)
@@ -500,7 +500,7 @@ def xa_gtyp_unify_vn(t1, t2, rem, subst, n):
             al_equal(head(t2), "g") and
             al_equal(nth(1, t2), "tuple") and
             al_equal(xa_list_len(nth(2, t2)), xa_vecn_deref_len(nth(3, t1), subst))):
-            return xa_gtyp_unify_loop_n(xa_gtyp_push_one_to_all(nth(2, t1), nth(2, t2), rem), subst, n)
+            return xa_gtyp_unify_loop_n(xa_trdyn_push_ms(nth(2, t1), nth(2, t2), rem), subst, n)
         else:
             return cons(None, subst)
     elif (al_equal(nth(1, t2), "vec") is None):
@@ -511,13 +511,17 @@ def xa_gtyp_unify_vn(t1, t2, rem, subst, n):
         pairp(xa_nth_safe(2, t1))):
         lr = xa_vecn_unify_len(xa_list_len(xa_nth_safe(2, t1)), nth(3, t2), subst)
         if al_truthy(head(lr)):
-            return xa_gtyp_unify_loop_n(xa_gtyp_push_all_to_one(xa_nth_safe(2, t1), nth(2, t2), rem), tail(lr), n)
+            return xa_gtyp_unify_loop_n(
+                xa_air_opt_kd_add_ref_aliases(xa_nth_safe(2, t1), nth(2, t2), rem),
+                tail(lr),
+                n
+            )
         else:
             return cons(None, subst)
     elif (pairp(t1) and al_equal(head(t1), "g") and al_equal(nth(1, t1), "tuple")):
         lr = xa_vecn_unify_len(xa_list_len(nth(2, t1)), nth(3, t2), subst)
         if al_truthy(head(lr)):
-            return xa_gtyp_unify_loop_n(xa_gtyp_push_all_to_one(nth(2, t1), nth(2, t2), rem), tail(lr), n)
+            return xa_gtyp_unify_loop_n(xa_air_opt_kd_add_ref_aliases(nth(2, t1), nth(2, t2), rem), tail(lr), n)
         else:
             return cons(None, subst)
     elif (pairp(t1) and

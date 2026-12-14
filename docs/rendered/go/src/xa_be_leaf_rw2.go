@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 226 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 225 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -3052,18 +3052,8 @@ func xaBeLeafRwR5u64aJpredsOkP(ref any, rs any, okm any, cm any, st any) any {
 func xaBeLeafRwR5u64aCpredsOkP(ref any, cs any, okm any) any {
 	if (cs == nil) {
 		return true
-	} else if alTruthy(xaBeLeafRwR5u64aPredsOkP(xaBeLeafRwRefsTo(ref, alHead(cs)), okm)) {
+	} else if alTruthy(xaBeLeafRwR5u64aSsInP(xaBeLeafRwRefsTo(ref, alHead(cs)), okm)) {
 		return xaBeLeafRwR5u64aCpredsOkP(ref, alTail(cs), okm)
-	} else {
-		return nil
-	}
-}
-
-func xaBeLeafRwR5u64aPredsOkP(rs any, okm any) any {
-	if (rs == nil) {
-		return true
-	} else if alHas(okm, nth(0, alHead(rs))) {
-		return xaBeLeafRwR5u64aPredsOkP(alTail(rs), okm)
 	} else {
 		return nil
 	}

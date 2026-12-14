@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 45 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 44 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1387,7 +1387,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 // local
 [[nodiscard]] AlVal xa_be_a64_rt_sv_init(auto rforms, auto fn_lbl_map, auto sv_m, auto deps) {
   if (al_is_null(rforms)) {
-    return xa_be_a64_sv_fixpoint(deps, sv_m);
+    return xa_be_x64_sv_fixpoint(deps, sv_m);
   } else {
     const auto hdr = xa_air_rt_parse_routine_hdr(al_head(rforms));
     const auto nm = xa_be_a64_fn_lbl(al_head(hdr), fn_lbl_map);
@@ -1415,7 +1415,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     const auto blks = xa_air_fn_blocks(fn);
     const auto nm = xa_be_a64_fn_lbl(xa_air_fn_name(fn), fn_lbl_map);
     const auto r = xa_be_a64_sv_scan_blks(blks, int64_t{0}, xa_air_v_nblks(blks), fn_lbl_map, nullptr);
-    const auto ok = al_and(al_head(r), [&]() -> AlVal { return xa_be_a64_sv_deps_ok_p(al_tail(r), sv_m); });
+    const auto ok = al_and(al_head(r), [&]() -> AlVal { return xa_air_pwf_ro_cs_in_p(al_tail(r), sv_m); });
     return al_and(
       al_equal((!al_is_null(ok)), al_has(sv_m, nm)),
       [&]() -> AlVal {
@@ -1695,15 +1695,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// Push every expression in `es` onto the AST single-value scan stack (used for `or`, where any arm may return).
-[[nodiscard]] AlVal xa_be_a64_ast_sv_push_all(auto es, auto env, auto stk) {
-  if (al_is_null(es)) {
-    return stk;
-  } else {
-    return xa_be_a64_ast_sv_push_all(al_tail(es), env, al_cons(al_cons(al_head(es), env), stk));
-  }
-}
-
 /// Iteratively scan tail AST expressions of one function to verify single-value return; returns `(cons ok-p dep-lbls)`.
 [[nodiscard]] AlVal xa_be_a64_ast_sv_expr_loop(auto stk, auto fn_sigs, auto fn_lbl_map, auto deps) {
   if (al_is_null(stk)) {
@@ -1757,7 +1748,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         );
       } else if (al_equal(hn, "or")) {
         return xa_be_a64_ast_sv_expr_loop(
-          xa_be_a64_ast_sv_push_all(args, env, rem),
+          xa_air_opt_kd_add_ref_aliases(args, env, rem),
           fn_sigs,
           fn_lbl_map,
           deps
@@ -1911,7 +1902,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   if (al_is_null(al_tail(ir))) {
     return al_head(ir);
   } else {
-    return xa_be_a64_sv_fixpoint(al_tail(ir), al_head(ir));
+    return xa_be_x64_sv_fixpoint(al_tail(ir), al_head(ir));
   }
 }
 
@@ -2182,7 +2173,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   if (al_is_null(al_nth(int64_t{0}, vres))) {
     return xa_air_err(al_cat("AIR module verification failed: ", xa_be_a64_join_errs(al_nth(int64_t{1}, vres))));
   } else {
-    const auto dm = xa_be_a64_build_data_map_loop(xa_air_mod_data(air_l_mod), AlMap{});
+    const auto dm = xa_be_x64_build_data_map_loop(xa_air_mod_data(air_l_mod), AlMap{});
     return xa_be_a64_compile_mod_par(
       xa_air_mod_funcs(air_l_mod),
       fn_lbl_map,
@@ -2200,7 +2191,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   if (al_is_null(al_nth(int64_t{0}, vres))) {
     return xa_air_err(al_cat("AIR module verification failed: ", xa_be_a64_join_errs(al_nth(int64_t{1}, vres))));
   } else {
-    const auto dm = xa_be_a64_build_data_map_loop(xa_air_mod_data(air_l_mod), AlMap{});
+    const auto dm = xa_be_x64_build_data_map_loop(xa_air_mod_data(air_l_mod), AlMap{});
     return xa_be_a64_compile_mod_loop_opts(
       xa_air_mod_funcs(air_l_mod),
       fn_lbl_map,

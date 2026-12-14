@@ -105,7 +105,7 @@
 ;; rt_acr_* routine can fill.
 (def- xa-acr-p-val-dsts-p (dsts)
   (or (null dsts)
-      (and (pairp dsts) (null (cdr dsts)) (xa-acr-p-val-type-p (xa-air-v-dst-type (car dsts))))))
+      (and (pairp dsts) (null (cdr dsts)) (xa-acr-p-val-type-p (xa-air-v-param-type (car dsts))))))
 
 ;; Return t iff a function return list rets is exactly one `val`.
 (def- xa-acr-p-val-rets-p (rets)
@@ -471,12 +471,6 @@
 ;;; 2. S-Expression / Data / bclo-refs Audit Helpers
 ;;; ============================================================================
 
-;; Push all elements of vector v onto an explicit iterative scan stack.
-(def- xa-acr-p-push-vec (v i n stk)
-  (if (fx>= i n)
-    stk
-    (xa-acr-p-push-vec v (fx+ i 1) n (cons (at v i) stk))))
-
 ;; Iteratively audit arbitrary S-expression data/quotes for forbidden rt_b_* or rt_clo_* symbols.
 (def- xa-acr-p-audit-sexp-stk (stk where)
   (if (null stk)
@@ -496,7 +490,7 @@
         ((pairp x)
          (xa-acr-p-audit-sexp-stk (cons (car x) (cons (cdr x) rest)) where))
         ((vecp x)
-         (xa-acr-p-audit-sexp-stk (xa-acr-p-push-vec x 0 (len x) rest) where))
+         (xa-acr-p-audit-sexp-stk (xa-air-rt-push-vec-elems x 0 (len x) rest) where))
         (t (xa-acr-p-audit-sexp-stk rest where))))))
 
 ;; Audit bclo-refs0 for forbidden closures and drop the 7 stock actor rt_clo_* entries.
@@ -1044,13 +1038,6 @@
 (def- xa-acr-p-proc-chunk (task)
   (xa-acr-p-proc-fns (nth 0 task) (nth 1 task) (nth 2 task) (nth 3 task) nil 0 0 0))
 
-;; Build the proc-chunk task vector (group user-fns preempt-p poll-inst), one task per group in order.
-(def- xa-acr-p-mk-proc-tasks (groups user-fns preempt-p poll-inst acc)
-  (if (null groups)
-    (xa-air-list-to-vec (reverse acc))
-    (xa-acr-p-mk-proc-tasks (cdr groups) user-fns preempt-p poll-inst
-      (cons (list (car groups) user-fns preempt-p poll-inst) acc))))
-
 ;; Concatenate proc-chunk results in group order and sum their function, rewrite and poll counts.
 (def- xa-acr-p-merge-proc (res-vec i n acc-rev n-fns n-rw n-polls)
   (if (fx>= i n)
@@ -1063,7 +1050,7 @@
 (def- xa-acr-p-proc-fns-par (fns user-fns preempt-p poll-inst)
   (if (not (xa-acr-pg-p fns))
     (xa-acr-p-proc-fns fns user-fns preempt-p poll-inst nil 0 0 0)
-    (let* ((tasks (xa-acr-p-mk-proc-tasks (xa-acr-pg-fn-groups fns (xa-acr-pg-ntasks)) user-fns preempt-p poll-inst nil))
+    (let* ((tasks (xa-init-mk-qtasks (xa-acr-pg-fn-groups fns (xa-acr-pg-ntasks)) user-fns preempt-p poll-inst nil))
            (res-vec (pmap-vec xa-acr-p-proc-chunk tasks)))
       (xa-acr-p-merge-proc res-vec 0 (vec-len res-vec) nil 0 0 0))))
 
@@ -1071,13 +1058,6 @@
 ;; the reversed diagnostic accumulator xa-air-v-verify-funcs-loop builds.
 (def- xa-acr-verify-chunk (task)
   (xa-air-v-verify-funcs-loop (nth 0 task) (nth 1 task) (nth 2 task) (nth 3 task) (nth 4 task) nil))
-
-;; Build the verify-chunk task vector (group mod-attrs fn-map data-map allow-priv-p) in group order.
-(def- xa-acr-mk-verify-tasks (groups mod-attrs fn-map data-map allow-priv-p acc)
-  (if (null groups)
-    (xa-air-list-to-vec (reverse acc))
-    (xa-acr-mk-verify-tasks (cdr groups) mod-attrs fn-map data-map allow-priv-p
-      (cons (list (car groups) mod-attrs fn-map data-map allow-priv-p) acc))))
 
 ;; Stack the reversed per-group accumulators onto acc in group order, as the sequential loop would.
 (def- xa-acr-verify-merge (res-vec i n acc)
@@ -1101,7 +1081,7 @@
              (fm-res (xa-air-v-build-fn-map funcs (map) (cdr dm-res)))
              (fn-map (xa-air-v-attach-eff-caps funcs (car fm-res) mod-priv-p))
              (e1b (xa-air-v-check-all-entry-aliases funcs fn-map (map) (cdr fm-res)))
-             (tasks (xa-acr-mk-verify-tasks (xa-acr-pg-fn-groups funcs (xa-acr-pg-ntasks))
+             (tasks (xa-air-ptw-mk-tasks (xa-acr-pg-fn-groups funcs (xa-acr-pg-ntasks))
                       mod-attrs fn-map data-map allow-priv-p nil))
              (res-vec (pmap-vec xa-acr-verify-chunk tasks))
              (errs (reverse (xa-acr-verify-merge res-vec 0 (vec-len res-vec) e1b))))
@@ -1176,18 +1156,12 @@
     (reverse acc-rev)
     (xa-acr-fr-all-data (cdr chunks) (xa-rev-prepend (nth 1 (car chunks)) acc-rev))))
 
-;; Total size weight of one function group.
-(def- xa-acr-fr-group-weight (fns acc)
-  (if (null fns)
-    acc
-    (xa-acr-fr-group-weight (cdr fns) (fx+ acc (xa-air-hfn-weight (car fns))))))
-
 ;; Push (weight . (canonical-index . task)) for every group of one chunk; returns (next-index . acc).
 (def- xa-acr-fr-push-groups (groups dk ctx idx acc)
   (if (null groups)
     (cons idx acc)
     (xa-acr-fr-push-groups (cdr groups) dk ctx (fx+ idx 1)
-      (cons (cons (xa-acr-fr-group-weight (car groups) 0) (cons idx (cons (car groups) (cons dk ctx)))) acc))))
+      (cons (cons (xa-air-m4b-count-fns-insts (car groups) 0) (cons idx (cons (car groups) (cons dk ctx)))) acc))))
 
 ;; Build the weighted fused-pass tasks of all chunks in canonical (chunk, group) order.
 (def- xa-acr-fr-mk-tasks (chunks cap ctx idx acc)
@@ -1243,19 +1217,12 @@
     m
     (xa-acr-fr-index-res res-vec (fx+ p 1) (cdr idxs) (xa-sb-put (car idxs) (at res-vec p) m))))
 
-;; Add the builtin-closure labels of one group (in first-use order) to the running first-use set.
-(def- xa-acr-fr-merge-refs (refs seen acc)
-  (cond
-    ((null refs) (cons seen acc))
-    ((xa-sb-has-p (car refs) seen) (xa-acr-fr-merge-refs (cdr refs) seen acc))
-    (t (xa-acr-fr-merge-refs (cdr refs) (xa-sb-put (car refs) t seen) (cons (car refs) acc)))))
-
 ;; Fold group results in canonical order: (rewritten-fns n-fns n-rw n-polls jit-p bclo-seen bclo-acc-rev).
 (def- xa-acr-fr-fold (rm i n acc-rev n-fns n-rw n-polls jit-p seen bacc)
   (if (fx>= i n)
     (list (reverse acc-rev) n-fns n-rw n-polls jit-p seen bacc)
     (let* ((r (xa-sb-get-val i rm))
-           (mr (xa-acr-fr-merge-refs (nth 5 r) seen bacc)))
+           (mr (xa-air-rt-merge-bclo-list (nth 5 r) seen bacc)))
       (xa-acr-fr-fold rm (fx+ i 1) n (xa-rev-prepend (nth 0 r) acc-rev)
         (fx+ n-fns (nth 1 r)) (fx+ n-rw (nth 2 r)) (fx+ n-polls (nth 3 r)) (or jit-p (nth 4 r))
         (car mr) (cdr mr)))))
@@ -1701,19 +1668,13 @@
       (xa-acr-cfg-resolve raw-vec (fx+ i 1) nb lbl-map jtbl-map fn-name apfx dpfx
         (cons icnt ic-acc) (cons (car res) sc-acc) (cons (cdr res) ex-acc)))))
 
-;; Mark every target in succs as having at least one incoming CFG edge.
-(def- xa-acr-cfg-mark-succs (succs has-in)
-  (if (null succs)
-    has-in
-    (xa-acr-cfg-mark-succs (cdr succs) (xa-sb-put (car succs) t has-in))))
-
 ;; Build set of blocks with at least one incoming edge (including fallthrough from poll blocks).
 (def- xa-acr-cfg-collect-indeg (raw-vec succs-v i nb has-in)
   (if (fx>= i nb)
     has-in
     (let* ((rb (at raw-vec i))
            (poll-p (nth 2 rb))
-           (has1 (xa-acr-cfg-mark-succs (at succs-v i) has-in))
+           (has1 (xa-air-l-rcc-name-set (at succs-v i) has-in))
            (has2 (if (and poll-p (fx< (fx+ i 1) nb))
                    (xa-sb-put (fx+ i 1) t has1)
                    has1)))
@@ -1735,14 +1696,6 @@
      t)
     (t (xa-acr-cfg-lbls-global-p (cdr lbls) apfx dpfx))))
 
-;; Add every string operand of one instruction to refs. A string always names a label; a number in a non-label
-;; op is a register or an immediate that the encoder never resolves as a label.
-(def- xa-acr-cfg-add-str-operands (ops refs)
-  (cond
-    ((null ops) refs)
-    ((stringp (car ops)) (xa-acr-cfg-add-str-operands (cdr ops) (xa-sb-put (car ops) t refs)))
-    (t (xa-acr-cfg-add-str-operands (cdr ops) refs))))
-
 ;; Collect address-taken labels over every instruction, dead blocks included: the label operand of each non-branch
 ;; label op (call 9, lea/load/store-rip 15-17, quad-label 47) plus any string operand of other non-label ops. A
 ;; catch frame's handler lea makes its landing pad enterable by runtime unwind. Branch targets (ops 5-8) are CFG
@@ -1759,14 +1712,7 @@
          (xa-acr-cfg-addr-refs (cdr xs) (xa-sb-put (nth 2 ins) t refs)))
         ((or (fx= op 9) (fx= op 17) (fx= op 47))
          (xa-acr-cfg-addr-refs (cdr xs) (xa-sb-put (nth 1 ins) t refs)))
-        (t (xa-acr-cfg-addr-refs (cdr xs) (xa-acr-cfg-add-str-operands (cdr ins) refs)))))))
-
-;; True iff any label in lbls is in the address-taken label set refs.
-(def- xa-acr-cfg-lbls-in-refs-p (lbls refs)
-  (cond
-    ((null lbls) nil)
-    ((xa-sb-has-p (car lbls) refs) t)
-    (t (xa-acr-cfg-lbls-in-refs-p (cdr lbls) refs))))
+        (t (xa-acr-cfg-addr-refs (cdr xs) (xa-air-lean-str-ops (cdr ins) refs)))))))
 
 ;; Collect the poll-free entry roots: block 0, every block with a global entry label, and every block with an
 ;; address-taken label, regardless of incoming edges. An edge from a dead block or a polled path never shields a
@@ -1776,7 +1722,7 @@
   (if (fx>= i nb)
     (reverse acc)
     (let ((lbls (nth 6 (at raw-vec i))))
-      (if (or (fx= i 0) (xa-acr-cfg-lbls-global-p lbls apfx dpfx) (xa-acr-cfg-lbls-in-refs-p lbls refs))
+      (if (or (fx= i 0) (xa-acr-cfg-lbls-global-p lbls apfx dpfx) (xa-air-h2l-fp-any-in-p lbls refs))
         (xa-acr-cfg-collect-roots raw-vec (fx+ i 1) nb refs apfx dpfx (cons i acc))
         (xa-acr-cfg-collect-roots raw-vec (fx+ i 1) nb refs apfx dpfx acc)))))
 

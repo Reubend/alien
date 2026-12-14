@@ -434,10 +434,6 @@
         (xa-be-x64-rcs-assign (cdr cs-list) interf (fxor used-t (fxshl 1 t-reg))
           (put remap-m cs t-reg) (put drop-off-m off cs))))))
 
-;; Lookup remapped GPR id for `r` in `remap-m`, returning `r` when unmapped.
-(def xa-be-x64-rcs-r (r remap-m)
-  (let ((h (get remap-m r))) (if (null h) r h)))
-
 ;; Substitute all GPR operands of `ins` according to `remap-m` (returns `'drop` on self-move `(1 r r)`).
 (def xa-be-x64-rcs-subst-ins (ins remap-m)
   (let ((op (car ins)))
@@ -449,61 +445,61 @@
         215 216 217 218 219 220 221 222 223 224 225 226 262 264 265)
        ins)
       (1
-       (let ((d (xa-be-x64-rcs-r (nth 1 ins) remap-m))
-             (s (xa-be-x64-rcs-r (nth 2 ins) remap-m)))
+       (let ((d (xa-air-ra-chk-cls (nth 1 ins) remap-m))
+             (s (xa-air-ra-chk-cls (nth 2 ins) remap-m)))
          (if (fx= d s) 'drop (list 1 d s))))
       ((18 19 57 58 59 60 61 62 63 64 65 66 238 67 138 207 141)
-       (list op (xa-be-x64-rcs-r (nth 1 ins) remap-m)))
+       (list op (xa-air-ra-chk-cls (nth 1 ins) remap-m)))
       ((4 10 11 12 13 15 16 31 32 33 34 35 36 70 80 84 93 132 137 183)
-       (list op (xa-be-x64-rcs-r (nth 1 ins) remap-m) (nth 2 ins)))
+       (list op (xa-air-ra-chk-cls (nth 1 ins) remap-m) (nth 2 ins)))
       ((17 71 79 92)
-       (list op (nth 1 ins) (xa-be-x64-rcs-r (nth 2 ins) remap-m)))
+       (list op (nth 1 ins) (xa-air-ra-chk-cls (nth 2 ins) remap-m)))
       ((22 23 24 25 26 27 28 263 29 30 37 56 69 78 189 139 163)
-       (list op (xa-be-x64-rcs-r (nth 1 ins) remap-m) (xa-be-x64-rcs-r (nth 2 ins) remap-m)))
+       (list op (xa-air-ra-chk-cls (nth 1 ins) remap-m) (xa-air-ra-chk-cls (nth 2 ins) remap-m)))
       ((2 14 38 77 135 143 245 261)
-       (list op (xa-be-x64-rcs-r (nth 1 ins) remap-m) (xa-be-x64-rcs-r (nth 2 ins) remap-m) (nth 3 ins)))
+       (list op (xa-air-ra-chk-cls (nth 1 ins) remap-m) (xa-air-ra-chk-cls (nth 2 ins) remap-m) (nth 3 ins)))
       ((3 39 72 73 74 136 144)
-       (list op (xa-be-x64-rcs-r (nth 1 ins) remap-m) (nth 2 ins) (xa-be-x64-rcs-r (nth 3 ins) remap-m)))
+       (list op (xa-air-ra-chk-cls (nth 1 ins) remap-m) (nth 2 ins) (xa-air-ra-chk-cls (nth 3 ins) remap-m)))
       (142
-       (list 142 (xa-be-x64-rcs-r (nth 1 ins) remap-m) (nth 2 ins) (nth 3 ins)))
+       (list 142 (xa-air-ra-chk-cls (nth 1 ins) remap-m) (nth 2 ins) (nth 3 ins)))
       (76
-       (list 76 (nth 1 ins) (xa-be-x64-rcs-r (nth 2 ins) remap-m) (xa-be-x64-rcs-r (nth 3 ins) remap-m)))
+       (list 76 (nth 1 ins) (xa-air-ra-chk-cls (nth 2 ins) remap-m) (xa-air-ra-chk-cls (nth 3 ins) remap-m)))
       (140
-       (list 140 (nth 1 ins) (xa-be-x64-rcs-r (nth 2 ins) remap-m)))
+       (list 140 (nth 1 ins) (xa-air-ra-chk-cls (nth 2 ins) remap-m)))
       (145
-       (list 145 (nth 1 ins) (xa-be-x64-rcs-r (nth 2 ins) remap-m) (xa-be-x64-rcs-r (nth 3 ins) remap-m)))
+       (list 145 (nth 1 ins) (xa-air-ra-chk-cls (nth 2 ins) remap-m) (xa-air-ra-chk-cls (nth 3 ins) remap-m)))
       (148
-       (list 148 (xa-be-x64-rcs-r (nth 1 ins) remap-m) (xa-be-x64-rcs-r (nth 2 ins) remap-m)
-         (xa-be-x64-rcs-r (nth 3 ins) remap-m) (nth 4 ins) (nth 5 ins)))
+       (list 148 (xa-air-ra-chk-cls (nth 1 ins) remap-m) (xa-air-ra-chk-cls (nth 2 ins) remap-m)
+         (xa-air-ra-chk-cls (nth 3 ins) remap-m) (nth 4 ins) (nth 5 ins)))
       ((40 42 44 187 120 246 247)
        (let ((t4 (cdr (cdr (cdr (cdr ins))))))
          (if (pairp t4)
-           (list op (xa-be-x64-rcs-r (nth 1 ins) remap-m) (xa-be-x64-rcs-r (nth 2 ins) remap-m)
-             (xa-be-x64-rcs-r (nth 3 ins) remap-m) (car t4))
-           (list op (xa-be-x64-rcs-r (nth 1 ins) remap-m) (xa-be-x64-rcs-r (nth 2 ins) remap-m)
-             (xa-be-x64-rcs-r (nth 3 ins) remap-m)))))
+           (list op (xa-air-ra-chk-cls (nth 1 ins) remap-m) (xa-air-ra-chk-cls (nth 2 ins) remap-m)
+             (xa-air-ra-chk-cls (nth 3 ins) remap-m) (car t4))
+           (list op (xa-air-ra-chk-cls (nth 1 ins) remap-m) (xa-air-ra-chk-cls (nth 2 ins) remap-m)
+             (xa-air-ra-chk-cls (nth 3 ins) remap-m)))))
       ((41 43 45 188 248)
        (let ((t4 (cdr (cdr (cdr (cdr ins))))))
          (if (pairp t4)
-           (list op (xa-be-x64-rcs-r (nth 1 ins) remap-m) (xa-be-x64-rcs-r (nth 2 ins) remap-m)
-             (xa-be-x64-rcs-r (nth 3 ins) remap-m) (car t4))
-           (list op (xa-be-x64-rcs-r (nth 1 ins) remap-m) (xa-be-x64-rcs-r (nth 2 ins) remap-m)
-             (xa-be-x64-rcs-r (nth 3 ins) remap-m)))))
+           (list op (xa-air-ra-chk-cls (nth 1 ins) remap-m) (xa-air-ra-chk-cls (nth 2 ins) remap-m)
+             (xa-air-ra-chk-cls (nth 3 ins) remap-m) (car t4))
+           (list op (xa-air-ra-chk-cls (nth 1 ins) remap-m) (xa-air-ra-chk-cls (nth 2 ins) remap-m)
+             (xa-air-ra-chk-cls (nth 3 ins) remap-m)))))
       ((81 95 97 106 111 114 121 126 127 134 171)
-       (list op (nth 1 ins) (xa-be-x64-rcs-r (nth 2 ins) remap-m) (nth 3 ins)))
+       (list op (nth 1 ins) (xa-air-ra-chk-cls (nth 2 ins) remap-m) (nth 3 ins)))
       ((196 197)
-       (list op (nth 1 ins) (xa-be-x64-rcs-r (nth 2 ins) remap-m) (xa-be-x64-rcs-r (nth 3 ins) remap-m) (nth 4 ins) (nth 5 ins)))
+       (list op (nth 1 ins) (xa-air-ra-chk-cls (nth 2 ins) remap-m) (xa-air-ra-chk-cls (nth 3 ins) remap-m) (nth 4 ins) (nth 5 ins)))
       (210
-       (list op (nth 1 ins) (xa-be-x64-rcs-r (nth 2 ins) remap-m) (xa-be-x64-rcs-r (nth 3 ins) remap-m) (nth 4 ins) (nth 5 ins)
+       (list op (nth 1 ins) (xa-air-ra-chk-cls (nth 2 ins) remap-m) (xa-air-ra-chk-cls (nth 3 ins) remap-m) (nth 4 ins) (nth 5 ins)
          (nth 6 ins)))
       (211
-       (list op (xa-be-x64-rcs-r (nth 1 ins) remap-m) (xa-be-x64-rcs-r (nth 2 ins) remap-m) (nth 3 ins) (nth 4 ins) (nth 5 ins)
+       (list op (xa-air-ra-chk-cls (nth 1 ins) remap-m) (xa-air-ra-chk-cls (nth 2 ins) remap-m) (nth 3 ins) (nth 4 ins) (nth 5 ins)
          (nth 6 ins)))
       ((96 98 107 115 122 128 151)
-       (list op (xa-be-x64-rcs-r (nth 1 ins) remap-m) (nth 2 ins) (nth 3 ins)))
+       (list op (xa-air-ra-chk-cls (nth 1 ins) remap-m) (nth 2 ins) (nth 3 ins)))
       (190
-       (list 190 (xa-be-x64-rcs-r (nth 1 ins) remap-m) (xa-be-x64-rcs-r (nth 2 ins) remap-m)
-         (xa-be-x64-rcs-r (nth 3 ins) remap-m) (nth 4 ins) (nth 5 ins)))
+       (list 190 (xa-air-ra-chk-cls (nth 1 ins) remap-m) (xa-air-ra-chk-cls (nth 2 ins) remap-m)
+         (xa-air-ra-chk-cls (nth 3 ins) remap-m) (nth 4 ins) (nth 5 ins)))
       (else ins))))
 
 ;; Rewrite IR applying `remap-m` and dropping saves/restores for slots in `drop-off-m`.
@@ -711,11 +707,6 @@
 (def xa-be-x64-sw-cs-reg-p (r)
   (or (fx= r 3) (fx= r 12) (fx= r 13) (fx= r 14) (fx= r 15)))
 
-;; True when `r` is a caller-saved GPR (`rax,rcx,rdx,rsi,rdi,r8,r9,r10`, never `rsp`/`rbp`/`r11`/`r12`/`r13`) safe as
-;; a sunk entry-copy source (none has low 3 bits == 4, so SIB substitution is always legal).
-(def xa-be-x64-sw-caller-src-p (r)
-  (or (fx= r 0) (fx= r 1) (fx= r 2) (fx= r 6) (fx= r 7) (fx= r 8) (fx= r 9) (fx= r 10)))
-
 ;; Verify every callee-saved GPR in `{3, 12, 13, 14, 15}` read by `rmask` has an active entry copy in `cs-copy-m`.
 (def xa-be-x64-sw-cs-reads-ok-p (rmask cs-copy-m)
   (and (or (fx= (fxand rmask 8) 0) (has cs-copy-m 3)) (or (fx= (fxand rmask 4096) 0) (has cs-copy-m 12))
@@ -881,11 +872,11 @@
              (xa-be-x64-sw-prefix-cands (cdr xs) cs-copy-m forbid-wm written
                (put (if (null cand-m) (map) cand-m) tgt t))
              cand-m)))
-        ((and (fx= op 1) (xa-be-x64-sw-cs-reg-p (nth 1 ins)) (xa-be-x64-sw-caller-src-p (nth 2 ins))
+        ((and (fx= op 1) (xa-be-x64-sw-cs-reg-p (nth 1 ins)) (xa-be-x64-lv-caller-gpr-p (nth 2 ins))
               (not (has cs-copy-m (nth 1 ins))) (fx= (fxand written (fxshl 1 (nth 2 ins))) 0))
          (xa-be-x64-sw-prefix-cands (cdr xs) (put cs-copy-m (nth 1 ins) (nth 2 ins))
            (fxor forbid-wm (fxshl 1 (nth 2 ins))) written cand-m))
-        ((and (fx= op 3) (fx= (nth 1 ins) 5) (fx< (nth 2 ins) -8) (xa-be-x64-sw-caller-src-p (nth 3 ins))
+        ((and (fx= op 3) (fx= (nth 1 ins) 5) (fx< (nth 2 ins) -8) (xa-be-x64-lv-caller-gpr-p (nth 3 ins))
               (fx= (fxand written (fxshl 1 (nth 3 ins))) 0))
          (xa-be-x64-sw-prefix-cands (cdr xs) cs-copy-m (fxor forbid-wm (fxshl 1 (nth 3 ins))) written cand-m))
         (t
@@ -996,11 +987,11 @@
                   (let* ((pfx1 (cons (list 'sw-br (nth 1 ins) lex built) pfx-acc))
                          (nbest (if (xa-be-x64-peep-flags-dead-next-p r1 nil 16) (list pfx1 r1 (reverse sunk-movs)) best)))
                     (xa-be-x64-sw-scan-prefix r1 clean-exits cs-copy-m sunk-movs forbid-wm written allow-et pfx1 nbest))))))))
-        ((and (fx= op 1) (xa-be-x64-sw-cs-reg-p (nth 1 ins)) (xa-be-x64-sw-caller-src-p (nth 2 ins))
+        ((and (fx= op 1) (xa-be-x64-sw-cs-reg-p (nth 1 ins)) (xa-be-x64-lv-caller-gpr-p (nth 2 ins))
               (not (has cs-copy-m (nth 1 ins))) (fx= (fxand written (fxshl 1 (nth 2 ins))) 0))
          (xa-be-x64-sw-scan-prefix r1 clean-exits (put cs-copy-m (nth 1 ins) (nth 2 ins))
            (cons ins sunk-movs) (fxor forbid-wm (fxshl 1 (nth 2 ins))) written allow-et pfx-acc best))
-        ((and (fx= op 3) (fx= (nth 1 ins) 5) (fx< (nth 2 ins) -8) (xa-be-x64-sw-caller-src-p (nth 3 ins))
+        ((and (fx= op 3) (fx= (nth 1 ins) 5) (fx< (nth 2 ins) -8) (xa-be-x64-lv-caller-gpr-p (nth 3 ins))
               (fx= (fxand written (fxshl 1 (nth 3 ins))) 0))
          (xa-be-x64-sw-scan-prefix r1 clean-exits cs-copy-m (cons ins sunk-movs)
            (fxor forbid-wm (fxshl 1 (nth 3 ins))) written allow-et pfx-acc best))
@@ -1041,10 +1032,6 @@
       (if (and (fx>= gi 0) (eq (get vp-m gi) t) (not (has seen ar)))
         (xa-be-x64-sw-save-args (cdr ks) cs-map vp-m (put seen ar t) (cons ar acc))
         nil))))
-
-;; Compute the 16-bit register bitmask for a list of hardware GPR ids.
-(def xa-be-x64-sw-args-mask (rs m)
-  (if (null rs) m (xa-be-x64-sw-args-mask (cdr rs) (fxor m (fxshl 1 (car rs))))))
 
 ;; Extract the first `push-i N` (`op 20`) header value from prologue `pro`, or -1.
 (def xa-be-x64-sw-pro-hdr (pro)
@@ -1197,13 +1184,13 @@
            (ph (xa-be-x64-sw-pro-hdr pro)))
       ;; Require no extra entry-param spills outside `sa` and matching running-count bit (1024).
       (if (and (fx> ka 0)
-               (fx= (fxand spill-m (fxxor 65535 (xa-be-x64-sw-args-mask sa 0))) 0)
+               (fx= (fxand spill-m (fxxor 65535 (xa-air-ra-idx-list-mask sa 0))) 0)
                (or (and (fx= ka nt) (fx= ph nt)) (and (fx< ka nt) (fx>= ph 0) (fx< ph nt))))
         sa nil))
     nil))
 
 ;; Drop redundant `(150 224 0)` clears from a mini-frame fast return whose SV callee already zeroed `gs:[224]`.
-(def- xa-be-x64-sw-drop-mvclr (xs acc)
+(def xa-be-x64-sw-drop-mvclr (xs acc)
   (cond ((null xs) (reverse acc)) ((equal (car xs) '(150 224 0)) (xa-be-x64-sw-drop-mvclr (cdr xs) acc)) (t (xa-be-x64-sw-drop-mvclr (cdr xs) (cons (car xs) acc)))))
 
 ;; Materialize hoisted prefix `sw-br`/`sw-trap` entries into frameless `.Lsw_` exit stubs and deduplicated `.Lswp_`
@@ -1246,7 +1233,7 @@
                                            (not (xa-be-x64-fn-has-mv-call-loop blks 0 (xa-air-v-nblks blks) use-cnt-m)))
                                          (not (xa-be-x64-ir-reads-mv-p rem))))
                         (fc (if (pairp save-args)
-                              (xa-be-x64-sw-parse-fast-call rem (nth 3 built) cs-copy-m sv-m no-mv-rx-p (xa-be-x64-sw-args-mask save-args 0))
+                              (xa-be-x64-sw-parse-fast-call rem (nth 3 built) cs-copy-m sv-m no-mv-rx-p (xa-air-ra-idx-list-mask save-args 0))
                               nil)))
                    (if (not (null fc))
                      (let* ((k-args (xa-list-len save-args))
@@ -1283,7 +1270,7 @@
   (if (null xs)
     (list cs-m (reverse sunk) forbid-wm xs)
     (let* ((ins (car xs)) (op (car ins)))
-      (if (and (fx= op 1) (xa-be-x64-sw-cs-reg-p (nth 1 ins)) (xa-be-x64-sw-caller-src-p (nth 2 ins))
+      (if (and (fx= op 1) (xa-be-x64-sw-cs-reg-p (nth 1 ins)) (xa-be-x64-lv-caller-gpr-p (nth 2 ins))
                (not (has cs-m (nth 1 ins))) (fx= (fxand forbid-wm (fxshl 1 (nth 2 ins))) 0))
         (xa-be-x64-sw-rl-peel-cs (cdr xs) (put cs-m (nth 1 ins) (nth 2 ins)) (cons ins sunk)
           (fxor forbid-wm (fxshl 1 (nth 2 ins))))
@@ -1720,16 +1707,6 @@
                (reverse (if (fx> ns 0) (cons (list 12 4 ns) a1) a1))))))
         (t (xa-be-x64-ccw-unroll-gcd-pro (cdr xs) n-tot extra (cons ins acc)))))))
 
-;; Collect all label definitions `(0 lbl)` in `xs` into map `m`.
-(def xa-be-x64-ccw-collect-lbls (xs m)
-  (if (null xs) m
-    (let ((ins (car xs)))
-      (xa-be-x64-ccw-collect-lbls (cdr xs) (if (fx= (car ins) 0) (put m (nth 1 ins) t) m)))))
-
-;; Build a lookup map of callee-saved GPR ids present in `cs-offs`.
-(def xa-be-x64-ccw-cs-set (cs-offs m)
-  (if (null cs-offs) m (xa-be-x64-ccw-cs-set (cdr cs-offs) (put m (car (car cs-offs)) t))))
-
 ;; Peel leading `(1 cs arg)` entry-parameter copies from `hot-body`, returning `(cons entry-copy-m rest)`.
 (def xa-be-x64-ccw-peel-entry-copies (xs cs-set copy-m)
   (if (null xs) (cons copy-m xs)
@@ -1929,14 +1906,14 @@
                (cons (list op (get hc-lbl-m (nth 1 ins))) acc)))
             ((and (fx= op 3) (fx= (nth 1 ins) 5) (has raw-remap (nth 2 ins)))
              (let ((hr (get raw-remap (nth 2 ins)))
-                   (sr (xa-be-x64-rcs-r (nth 3 ins) cs-remap)))
+                   (sr (xa-air-ra-chk-cls (nth 3 ins) cs-remap)))
                (xa-be-x64-ccw-rw-hot (cdr xs) cs-offs cs-remap raw-remap hc-lbl-m lv-l2b lv-in
                  (if (fx= hr sr) acc (cons (list 1 hr sr) acc)))))
             ((and (fx= op 142) (fx= (nth 1 ins) 5) (has raw-remap (nth 2 ins)))
              (xa-be-x64-ccw-rw-hot (cdr xs) cs-offs cs-remap raw-remap hc-lbl-m lv-l2b lv-in
                (cons (list 4 (get raw-remap (nth 2 ins)) (nth 3 ins)) acc)))
             ((and (fx= op 2) (fx= (nth 2 ins) 5) (has raw-remap (nth 3 ins)))
-             (let ((dr (xa-be-x64-rcs-r (nth 1 ins) cs-remap))
+             (let ((dr (xa-air-ra-chk-cls (nth 1 ins) cs-remap))
                    (hr (get raw-remap (nth 3 ins))))
                (if (and (fx= dr 11) (pairp (cdr xs)) (fx= (car (car (cdr xs))) 10) (fx= (nth 1 (car (cdr xs))) 11)
                         (xa-be-x64-ccw-r11-dead-p (cdr (cdr xs)) lv-l2b lv-in 16))
@@ -2197,11 +2174,11 @@
                        (extra-gc-ok (and (not (null pro-use))
                                          (or (not unroll-p)
                                              (xa-be-x64-ccw-cold-gcs-ok-p cold-ir gc-floor (fx- -8 (fx* 8 k-cs)) (map) 0 0))))
-                       (cs-set (xa-be-x64-ccw-cs-set cs-offs (map)))
+                       (cs-set (xa-air-opt-sb-add-ps cs-offs (map)))
                        (ec (xa-be-x64-ccw-peel-entry-copies hot-body cs-set (map)))
                        (entry-copy-m (car ec)) (hot-after-ec (cdr ec))
-                       (hot-lbls (xa-be-x64-ccw-collect-lbls hot-body (map)))
-                       (cold-lbls (xa-be-x64-ccw-collect-lbls cold-ir (map)))
+                       (hot-lbls (xa-be-x64-ovf-collect-defs hot-body (map)))
+                       (cold-lbls (xa-be-x64-ovf-collect-defs cold-ir (map)))
                        (hs (if extra-gc-ok (xa-be-x64-ccw-scan-hot hot-after-ec cs-offs gc-floor cold-lbls hot-lbls 0 (map) (map)) nil)))
                   (if (or (null hs) (fx= (map-len (nth 2 hs)) 0))
                     (cons ir cmod)
@@ -2250,15 +2227,11 @@
 
 ;;; ---- Compact push/pop / sub-rsp frame for raw no-tc/noguard functions with zero spills ----
 
-;; True when GPR `r` is one of the five x86-64 callee-saved registers (rbx, r12..r15) in a `no-tc` function.
-(def- xa-be-x64-crf-cs-p (r)
-  (or (fx= r 3) (fx= r 12) (fx= r 13) (fx= r 14) (fx= r 15)))
-
 ;; Match consecutive prologue callee-saved stores `(3 5 off r)` (distinct cs regs, off < -8); returns `(saves . rest)`.
 (def- xa-be-x64-crf-match-saves (xs seen acc)
   (if (and (pairp xs) (pairp (car xs)) (fx= (car (car xs)) 3)
            (fx= (nth 1 (car xs)) 5) (fx< (nth 2 (car xs)) -8)
-           (xa-be-x64-crf-cs-p (nth 3 (car xs)))
+           (xa-be-x64-sw-cs-reg-p (nth 3 (car xs)))
            (not (has seen (nth 3 (car xs)))))
     (let ((off (nth 2 (car xs))) (r (nth 3 (car xs))))
       (xa-be-x64-crf-match-saves (cdr xs) (put seen r t) (cons (cons off r) acc)))
@@ -2361,7 +2334,7 @@
                    (else 2))))
       (cond
         ((fx= kind 2) 61448)
-        ((and (fx= kind 1) (numberp a) (xa-be-x64-crf-cs-p a))
+        ((and (fx= kind 1) (numberp a) (xa-be-x64-sw-cs-reg-p a))
          (xa-be-x64-crf-args-cs-mask (cdr args) op (fx+ p 1) (fxor mask (fxshl 1 a))))
         (t (xa-be-x64-crf-args-cs-mask (cdr args) op (fx+ p 1) mask))))))
 

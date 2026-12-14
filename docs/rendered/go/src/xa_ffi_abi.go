@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 201 fns, 0 structs | 1 effectful]
+// [Alien pure view (go) | 196 fns, 0 structs | 1 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -343,17 +343,6 @@ func xaFfiListLen(xs any) any {
 	return xaFfiListLenLoop(xs, 0)
 }
 
-// Test whether string `s` appears in string list `xs`.
-func xaFfiStrInP(s any, xs any) any {
-	if (xs == nil) {
-		return nil
-	} else if alEqual(s, alHead(xs)) {
-		return true
-	} else {
-		return xaFfiStrInP(s, alTail(xs))
-	}
-}
-
 // Normalize an FFI type token to its ABI spelling, including `int` as an alias for `i64`.
 func xaFfiTypeTok(x any) any {
 	ty := func() any {
@@ -527,7 +516,7 @@ func xaFfiParseParamsLoopOpts(ps any, seen any, acc any, ctx any, allowCfn any, 
 		} else {
 			pnm := alStr(alHead(p))
 			rawTy := nth(1, p)
-			if alTruthy(xaFfiStrInP(pnm, seen)) {
+			if alTruthy(xaAirDualStrMemP(pnm, seen)) {
 				panic(alCat("FFI error in ", alCat(ctx, alCat(": duplicate parameter name ", pnm))))
 			} else if alTruthy(xaFfiRawCFnFormP(rawTy)) {
 				if alTruthy(inCfn) {
@@ -573,7 +562,7 @@ func xaFfiParseParamsLoopOpts(ps any, seen any, acc any, ctx any, allowCfn any, 
 // `let`, `quote`, `lambda`, `setq`, `while`, `def`, `defmacro`, `match`, `fn`, ...): such a form is dispatched before
 // any call, so an extern-c binding of that name could never be called.
 func xaFfiSpecialFormNameP(low any) any {
-	return xaFfiStrInP(
+	return xaAirDualStrMemP(
 		low,
 		[]any{
 			"quote",
@@ -913,7 +902,7 @@ func xaFfiInternalPrefix(s any) any {
 
 // Test whether s is a core libc/libm/loader symbol that a library export must never interpose process-wide.
 func xaFfiLibcReservedP(s any) any {
-	return xaFfiStrInP(
+	return xaAirDualStrMemP(
 		s,
 		[]any{
 			"malloc",
@@ -1007,7 +996,7 @@ func xaFfiExportReservedWhy(s any, palImports any) any {
 		return "a reserved C identifier (leading _ and an uppercase letter)"
 	} else if ((alLen(s) >= 8) && alEqual(alSub(s, 0, 8), "pthread_")) {
 		return "the pthread namespace the runtime imports"
-	} else if alTruthy(xaFfiStrInP(s, palImports)) {
+	} else if alTruthy(xaAirDualStrMemP(s, palImports)) {
 		return "a libc/libSystem symbol the Alien runtime imports"
 	} else if alTruthy(xaFfiLibcReservedP(s)) {
 		return "a core libc/loader symbol (a global definition would interpose it)"
@@ -1116,7 +1105,7 @@ func xaFfiValidateExternsLoop(exts any, isa any, symPfx any, funs any, tbl any) 
 
 // Return true when object-CLI flag `a` consumes a following value argument after `--`.
 func xaFfiCliObjValFlagP(a any) any {
-	return xaFfiStrInP(
+	return xaAirDualStrMemP(
 		a,
 		[]any{
 			"--target",
@@ -1459,15 +1448,6 @@ func xaFfiCbDecode(e any) any {
 	}
 }
 
-// Push elements of proper list `xs` onto worklist `stk` in left-to-right evaluation order.
-func xaFfiPushListLtr(xs any, stk any) any {
-	if (xs == nil) {
-		return stk
-	} else {
-		return xaFfiPushListLtr(alTail(xs), alCons(alHead(xs), stk))
-	}
-}
-
 // Push every element (including an improper dotted tail) of `xs` onto worklist `stk`.
 func xaFfiPushAny(xs any, stk any) any {
 	if (xs == nil) {
@@ -1587,16 +1567,7 @@ func xaFfiAppendTail(xs any, tl any) any {
 	if (xs == nil) {
 		return tl
 	} else {
-		return xaFfiAppendTailLoop(reverse(xs), tl)
-	}
-}
-
-// Tail-recursively cons reversed elements `rxs` onto tail `acc`.
-func xaFfiAppendTailLoop(rxs any, acc any) any {
-	if (rxs == nil) {
-		return acc
-	} else {
-		return xaFfiAppendTailLoop(alTail(rxs), alCons(alHead(rxs), acc))
+		return xaObjWasmBs(reverse(xs), tl)
 	}
 }
 
@@ -1641,7 +1612,7 @@ func xaFfiCollectCbsLoop(stk any, seen any, idx any, acc any) any {
 
 // Push all elements (and any dotted tail) of `xs` onto `stk` so they pop in left-to-right order.
 func xaFfiPushAnyLtr(xs any, stk any) any {
-	return xaFfiPushListLtr(xaFfiPushAny(xs, nil), stk)
+	return xaObjWasmBs(xaFfiPushAny(xs, nil), stk)
 }
 
 // Collect expression roots from all compiled functions in `funord` followed by top-level forms `tops`.
@@ -1653,7 +1624,7 @@ func xaFfiCmodAllExprsLoop(names any, funs any, acc any) any {
 		if (hit == nil) {
 			return xaFfiCmodAllExprsLoop(alTail(names), funs, acc)
 		} else {
-			return xaFfiCmodAllExprsLoop(alTail(names), funs, xaFfiPushListLtr(nth(3, alTail(hit)), acc))
+			return xaFfiCmodAllExprsLoop(alTail(names), funs, xaObjWasmBs(nth(3, alTail(hit)), acc))
 		}
 	}
 }
@@ -1664,7 +1635,7 @@ func xaFfiCollectCallbacksFull(cmod any) any {
 		return alCons(nil, map[any]any{})
 	} else {
 		fexprs := xaFfiCmodAllExprsLoop(xaCmodXcmfunord(cmod), xaCmodXcmfuns(cmod), nil)
-		allRev := xaFfiPushListLtr(xaCmodXcmtops(cmod), fexprs)
+		allRev := xaObjWasmBs(xaCmodXcmtops(cmod), fexprs)
 		stk0 := reverse(allRev)
 		return xaFfiCollectCbsLoop(stk0, map[any]any{}, 0, nil)
 	}
@@ -2238,7 +2209,7 @@ func xaFfiTypeToC99(ty any) any {
 
 // Recognize C/C++ keywords, predefined tokens and names supplied by the header's standard includes.
 func xaFfiCKeywordP(s any) any {
-	return xaFfiStrInP(
+	return xaAirDualStrMemP(
 		s,
 		[]any{
 			"auto",
@@ -2360,7 +2331,7 @@ func xaFfiCStdintNameP(s any) any {
 	return alAnd(
 		p,
 		func() any {
-			return xaFfiStrInP(alSub(s, alLen(p), alLen(s)), []any{"8_t", "16_t", "32_t", "64_t"})
+			return xaAirDualStrMemP(alSub(s, alLen(p), alLen(s)), []any{"8_t", "16_t", "32_t", "64_t"})
 		},
 	)
 }
@@ -2489,23 +2460,13 @@ func xaFfiTypeToC99WithCb(ty any, cbMap any) any {
 	}
 }
 
-// Collect all callback typedef names recorded in `cb-map` into a set so parameter names never shadow typedefs.
-// local
-func xaFfiCbTypedefSetLoop(ks any, cbMap any, acc any) any {
-	if (ks == nil) {
-		return acc
-	} else {
-		return xaFfiCbTypedefSetLoop(alTail(ks), cbMap, alPut(acc, alGet(cbMap, alHead(ks)), true))
-	}
-}
-
 // Build a lookup set of emitted callback typedef names from `cb-map` (empty map when `cb-map` is nil).
 // local
 func xaFfiCbTypedefSet(cbMap any) any {
 	if (cbMap == nil) {
 		return map[any]any{}
 	} else {
-		return xaFfiCbTypedefSetLoop(mapKeys(cbMap), cbMap, map[any]any{})
+		return xaObjWasmPpAliasedSrcs(mapKeys(cbMap), cbMap, map[any]any{})
 	}
 }
 
@@ -3117,7 +3078,7 @@ func xaFfiModulemapNameValidP(modName any) any {
 	return alAnd(
 		xaFfiCIdentP(modName),
 		func() any {
-			return (!alTruthy(xaFfiStrInP(
+			return (!alTruthy(xaAirDualStrMemP(
 				modName,
 				[]any{
 					"module",
@@ -3253,7 +3214,6 @@ func xaFfiCstrFactsStrP(facts any) any {
 }
 
 // Extract SSA variable name from operand `o`, or nil.
-// local
 func xaFfiCstrOpVar(o any) any {
 	if (pairp(o) && alEq(alHead(o), alSym("var"))) {
 		return nth(1, o)
@@ -4172,18 +4132,7 @@ func xaFfiCstrFnFixAll(order any, summaries any, fnFm any, fuel any) any {
 	}
 }
 
-// Seed `fn-fm` with `t` for every function label in `order`.
-// local
-func xaFfiCstrInitFnFm(order any, m any) any {
-	if (order == nil) {
-		return m
-	} else {
-		return xaFfiCstrInitFnFm(alTail(order), alPut(m, alHead(order), true))
-	}
-}
-
 // Collect direct callee labels from call-site list `ucalls`.
-// local
 func xaFfiCstrUcLbls(ucalls any, acc any) any {
 	if (ucalls == nil) {
 		return acc
@@ -4299,7 +4248,7 @@ func xaFfiCstrAirClosureOk(flbl any, params any, retTy any, fnLblMap any, idx an
 			fnFm := xaFfiCstrFnFixAll(
 				order,
 				sums,
-				xaFfiCstrInitFnFm(order, map[any]any{}),
+				xaObjX64StrSet(order, map[any]any{}),
 				alWrap((xaListLen(order) + 2)),
 			)
 			if alTruthy(alGet(fnFm, flbl)) {

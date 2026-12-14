@@ -34,35 +34,11 @@
     (reverse acc)
     (xa-trace-fresh-params (cdr params) (+ idx 1) (cons (sym (cat "__xa_tr_p" (str idx))) acc))))
 
-;; Build `((orig-param __xa_tr_pN) ...)` `let` bindings restoring user parameter names inside a traced wrapper body.
-(def xa-trace-param-bnds (params tparams acc)
-  (if (null params)
-    (reverse acc)
-    (xa-trace-param-bnds (cdr params) (cdr tparams) (cons (list (car params) (car tparams)) acc))))
-
-;; Reuse AIR's return-arity analysis on the uninstrumented functions. A
-;; dynamic tail call reserves all result slots so its caller can still bind
-;; any of the values, including the nils supplied for unavailable slots.
-(def xa-trace-retcnt-defs (names funs declarations acc)
-  (if (null names)
-    acc
-    (let* ((name (car names))
-           (fn (xa-sb-get-val name funs))
-           (body (nth 3 fn))
-           (extern-p (null body))
-           (params (xa-param-names-list (nth 2 fn) nil))
-           ;; Compiled entries enforce scalar declarations. For result tuples,
-           ;; use the emitted body's arity so tracing preserves every lane.
-           (scalar-p (equal (xa-sb-get-val name declarations) 1))
-           (arity (if (and extern-p (not scalar-p)) -1 1))
-           (item (list name nil arity 0 body nil nil nil (or extern-p scalar-p) params)))
-      (xa-trace-retcnt-defs (cdr names) funs declarations (cons item acc)))))
-
 ;; Run AIR's return-arity fixed-point analysis across the module so `--trace` wrappers preserve multi-value returns.
 (def xa-trace-retcounts (mod)
   (let* ((funs (xa-cmod-xcmfuns mod))
          (declarations (xa-nth-safe 5 (xa-cmod-cflags mod)))
-         (defs (xa-trace-retcnt-defs (if (null funs) nil (map-keys funs)) funs declarations nil))
+         (defs (xa-contract-retcnt-defs (if (null funs) nil (map-keys funs)) funs declarations nil))
          (seed (xa-air-l-fnsigs-to-retmap-defs defs (map))))
     (xa-air-l-retcnt-fp-loop defs seed (fx+ (xa-list-len defs) 2))))
 
@@ -337,7 +313,7 @@
     (let* ((cached (xa-nth-safe 4 (xa-cmod-cflags mod)))
            (counts (if (null cached) (xa-trace-retcounts mod) cached)))
       (xa-air-l-retcnt-capacity
-        (xa-air-l-infer-fn-retcnt body (xa-param-names-list params nil) counts)))))
+        (xa-air-l-infer-fn-retcnt body (xa-be-leaf-sp-ty-list params nil) counts)))))
 
 ;; Generate synthetic `__xa_tr_rN` local variable names to capture all return lanes of a traced function.
 (def xa-trace-result-names (n idx acc)
@@ -347,7 +323,7 @@
 
 ;; Rewrite a function body into a `--trace` wrapper that times execution and logs JSON `TRACE {...}` to stderr while preserving MV returns.
 (def xa-wrap-trace-body (fname params tparams body retcnt)
-  (let* ((pbnds (xa-trace-param-bnds params tparams nil))
+  (let* ((pbnds (xa-air-l-ap-binds params tparams nil))
          (body-expr
            (cond
              ((null pbnds)
@@ -547,7 +523,7 @@
 
 ;; Pre-intern a quoted list spine (tail first, then elements right-to-left) matching `xa-init-build-qlist-spine` exactly.
 (def xa-init-preintern-qlist (qv slot maxs w mod)
-  (let* ((sp (xa-qpair-split qv nil))
+  (let* ((sp (xa-be-a64-q-list-split qv nil))
          (revs (car sp))
          (tail (cdr sp))
          (slot1 (fx+ slot 1))
@@ -673,7 +649,7 @@
 
 ;; Emit a quoted list spine into rax as pre-normalized numeric IR without `xa-cmod` or `xa-fnctx` allocations.
 (def xa-init-emit-qlist-buf (qv slot qenv acc)
-  (let* ((sp (xa-qpair-split qv nil))
+  (let* ((sp (xa-be-a64-q-list-split qv nil))
          (revs (car sp))
          (tail (cdr sp))
          (toff (xa-slot-off slot))
@@ -767,12 +743,6 @@
          (xa-init-split-wquos (cdr wquos) (fx- remk 1) target (list ent) w (cons (reverse cur) acc))
          (xa-init-split-wquos (cdr wquos) remk target (cons ent cur) nw acc))))))
 
-;; Build a vector of parallel quote-worker tasks from partitioned quote chunks.
-(def xa-init-mk-qtasks (chunks slot o2p qenv acc)
-  (if (null chunks)
-    (xa-air-list-to-vec (reverse acc))
-    (xa-init-mk-qtasks (cdr chunks) slot o2p qenv (cons (list (car chunks) slot o2p qenv) acc))))
-
 ;; Append packed quote chunks onto streaming assembler state `sst` in exact order without unpacking into cons cells.
 (def xa-init-merge-qchunks (res-vec idx n vbase pos gtbl acc)
   (if (fx>= idx n)
@@ -796,6 +766,12 @@
            (ir (reverse (cons (list 17 qlbl 0) a1)))
            (nsst (xa-stream-add-fn-ir-norm ir (car sst) vbase (nth 1 sst) (nth 2 sst))))
       (xa-init-stream-seq-quotes (cdr quos) slot qenv vbase nsst))))
+
+;; Build a vector of parallel worker tasks from partitioned chunks and three shared context args.
+(def xa-init-mk-qtasks (chunks slot o2p qenv acc)
+  (if (null chunks)
+    (xa-air-list-to-vec (reverse acc))
+    (xa-init-mk-qtasks (cdr chunks) slot o2p qenv (cons (list (car chunks) slot o2p qenv) acc))))
 
 ;; Compile pre-interned weighted quotes in parallel chunks when total weight justifies thread-pool dispatch, else sequentially.
 (def xa-init-stream-par-quotes (wquos rquos totw slot o2p mod vbase sst)
@@ -901,16 +877,6 @@
       (mov-ri 6 0)
       (call "rt_b_vec"))))
 
-;; Iteratively split a quoted list spine into reversed elements and final tail, stopping before embedded `__xa_vec_lit`/`__xa_map_lit`.
-(def xa-qpair-split (xs acc)
-  (cond
-    ((null (pairp xs)) (cons acc xs))
-    ((and (symbolp (car xs))
-          (or (equal (str (car xs)) "__xa_vec_lit")
-              (equal (str (car xs)) "__xa_map_lit")))
-     (cons acc xs))
-    (t (xa-qpair-split (cdr xs) (cons (car xs) acc)))))
-
 ;; Build a quoted list spine right-to-left from reversed elements using `rt_b_cons` against a spilled tail slot.
 (def xa-init-qlist-cons-loop (revs stail ctx mod)
   (if (null revs)
@@ -928,7 +894,7 @@
 
 ;; Emit iterative startup code constructing a quoted proper or dotted list without deep recursion.
 (def xa-init-build-qlist-spine (qv ctx mod)
-  (let* ((sp (xa-qpair-split qv nil))
+  (let* ((sp (xa-be-a64-q-list-split qv nil))
          (revs (car sp))
          (tail (cdr sp))
          (saved (xa-fnctx-xfcslot ctx))
@@ -1071,10 +1037,6 @@
         (xa-rt-data-bclo clbl flbl arity)
         (xa-emit-data-fnclos (cdr names) mod)))))
 
-;; Convert a list of exported function names into an AVL string set for O(log n) filtering.
-(def xa-build-name-set (names tbl)
-  (if (null names) tbl (xa-build-name-set (cdr names) (xa-sb-put (car names) t tbl))))
-
 ;; Filter the module's function order down to names present in the explicit `(export ...)` set.
 (def xa-filter-export-names (names eset acc)
   (if (null names)
@@ -1090,15 +1052,10 @@
 (def xa-export-names-for (mod)
   (let* ((exps (xa-cmod-xcmexports mod))
          (names (if (null (null exps))
-                  (xa-filter-export-names (xa-cmod-xcmfunord mod) (xa-build-name-set exps nil) nil)
+                  (xa-filter-export-names (xa-cmod-xcmfunord mod) (xa-air-l-rcc-name-set exps nil) nil)
                   (xa-shake-collect-pub (xa-cmod-xcmfunord mod) (xa-cmod-xcmlocals mod) nil)))
          (tgx (xa-tgx-marked mod)))
-    (if (null tgx) names (xa-tgx-drop-names names (xa-tgx-union tgx nil) nil))))
-
-;; True when exported function `nm` declares a unique (`!`) parameter in the module's uniqueness table `utbl`.
-(def xa-export-uniq-p (nm utbl)
-  (let ((uhit (xa-uq-utbl-get nm utbl)))
-    (and (not (null uhit)) (not (null (cdr uhit))) (xa-uq-any-nonnull-p (car (cdr uhit))))))
+    (if (null tgx) names (xa-tgx-drop-names names (xa-str-list-to-avl tgx nil) nil))))
 
 ;; Drop imported-module functions (qualified `mod/name`) that take unique parameters: they are library kit
 ;; internals (for example `crypto_mlkem_ntt/ntt-at`) that other modules call, never host entry points, so the
@@ -1107,7 +1064,7 @@
   (if (null names)
     (reverse acc)
     (let ((nm (car names)))
-      (if (and (>= (xa-mod-last-slash nm 0 -1) 0) (xa-export-uniq-p nm utbl))
+      (if (and (>= (xa-mod-last-slash nm 0 -1) 0) (xa-uq-fn-has-uparam-p nm utbl))
         (xa-host-export-filter (cdr names) utbl acc)
         (xa-host-export-filter (cdr names) utbl (cons nm acc))))))
 
@@ -1267,12 +1224,6 @@
     ((equal words (caar bucket)) (cdar bucket))
     (t (xa-air-pool-qwords-find words (cdr bucket)))))
 
-;; Move one already-validated literal run onto the reversed output.
-(def xa-air-pool-qwords-copy (xs end acc)
-  (if (eq xs end)
-    acc
-    (xa-air-pool-qwords-copy (cdr xs) end (cons (car xs) acc))))
-
 ;; Pool large backend-generated numeric constants, leaving addresses, strings, boxed data and mutable globals alone.
 ;; Both native backends emit an align8/xb*_dr_ label/qword run for an address of an immutable raw data literal.
 (def xa-air-pool-raw-data-loop (xs table aliases acc)
@@ -1296,9 +1247,9 @@
                    (canon (xa-air-pool-qwords-find words bucket)))
               (if (null canon)
                 (xa-air-pool-raw-data-loop rest (put table key (cons (cons words nm) bucket)) aliases
-                  (xa-air-pool-qwords-copy body rest acc1))
+                  (xa-x64-compact-tc-prefix body rest acc1))
                 (xa-air-pool-raw-data-loop rest table (put aliases canon (cons lab (get aliases canon))) (cons f acc))))
-            (xa-air-pool-raw-data-loop rest table aliases (xa-air-pool-qwords-copy body rest acc1))))
+            (xa-air-pool-raw-data-loop rest table aliases (xa-x64-compact-tc-prefix body rest acc1))))
         (xa-air-pool-raw-data-loop (cdr xs) table aliases (cons f acc))))))
 
 ;; Bind every original relocation target at its canonical payload. Put aliases before the canonical label so the
@@ -1501,12 +1452,6 @@
 ;; Run either `-O2` or standard `-O1` IR peephole optimization on a function's instruction list.
 (def xa-peephole-for-mod (insts mod)
   (if (xa-cmod-o2-p mod) (xa-peephole-o2 insts) (xa-peephole insts)))
-
-;; Split a list into its first `k` elements and remaining tail for parallel chunk partitioning.
-(def xa-take-drop (xs k acc)
-  (if (or (<= k 0) (null xs))
-    (cons (reverse acc) xs)
-    (xa-take-drop (cdr xs) (- k 1) (cons (car xs) acc))))
 
 ;; Fast-clear the module's code buffer (`car`) without rebuilding the outer `cmod` tuple during parallel chunk compilation.
 (def xa-par-reset-code (mod)

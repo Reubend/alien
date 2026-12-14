@@ -279,7 +279,7 @@ def xa_air_v_add_arena_dsts(dsts, ad, avals, killed):
     else:
         d = head(dsts)
         nm = xa_air_v_dst_name(d)
-        ty = xa_air_v_dst_type(d)
+        ty = xa_air_v_param_type(d)
         k2 = xa_air_v_set_del(nm, killed)
         a2 = (xa_sb_put(nm, ad, avals) if ((ad > 0) and al_truthy(xa_air_v_type_is_p(ty, "val"))) else avals)
         return xa_air_v_add_arena_dsts(tail(dsts), ad, a2, k2)
@@ -612,7 +612,7 @@ def xa_air_v_inst_defines_heap_ptr_p(inst, hptrs):
         return None
     elif (al_equal(opstr, "l.addr") or al_equal(opstr, "l.alloc") or al_equal(opstr, "l.alloc.fill")):
         return True
-    elif al_truthy(xa_air_v_type_is_p(xa_air_v_dst_type(head(dsts)), "ptr")):
+    elif al_truthy(xa_air_v_type_is_p(xa_air_v_param_type(head(dsts)), "ptr")):
         return xa_air_v_args_any_in_map_p(xa_air_inst_args(inst), hptrs)
     else:
         return None

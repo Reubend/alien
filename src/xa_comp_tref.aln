@@ -14,10 +14,6 @@
 
 ;;; ---- effect tokens ---------------------------------------------------------
 
-;; Concatenates a list of strings onto `acc`, for diagnostics with many parts.
-(def xa-tref-cat-all (xs acc)
-  (if (null xs) acc (xa-tref-cat-all (cdr xs) (cat acc (car xs)))))
-
 ;; Tests whether a lowercase effect token is the explicit empty effect set, which the effect normal form drops.
 (def xa-tref-pure-tok-p (e)
   (equal e "!pure"))
@@ -57,7 +53,7 @@
 (def xa-tref-effarg-p (x)
   (cond
     ((symbolp x) (xa-tref-efftok-p x))
-    ((pairp x) (and (xa-proper-list-p x) (xa-tref-efflist-p x)))
+    ((pairp x) (and (xa-asm-proper-list-p x) (xa-tref-efflist-p x)))
     (t nil)))
 
 ;; Splits trailing effect arguments off an application's argument list, returning `(types . effect-args)`.
@@ -88,9 +84,9 @@
 ;; Inserts one string into a sorted, duplicate-free list.
 (def xa-tref-ins (s xs acc)
   (cond
-    ((null xs) (xa-tr-rev-onto acc (list s)))
-    ((equal s (car xs)) (xa-tr-rev-onto acc xs))
-    ((xa-tref-str-lt s (car xs)) (xa-tr-rev-onto acc (cons s xs)))
+    ((null xs) (xa-obj-wasm-bs acc (list s)))
+    ((equal s (car xs)) (xa-obj-wasm-bs acc xs))
+    ((xa-tref-str-lt s (car xs)) (xa-obj-wasm-bs acc (cons s xs)))
     (t (xa-tref-ins s (cdr xs) (cons (car xs) acc)))))
 
 ;; Normal form of a raw effect clause under the substitution `sigma` (an AVL from `"!e"` to a normal-form set):
@@ -125,13 +121,6 @@
 ;; Tests whether two normal-form sets are equal.
 (def xa-tref-set-eq-p (as bs)
   (equal (format-sexp as) (format-sexp bs)))
-
-;; The clause a definition or `fn` type takes for a normal-form set: `!pure`, one capability symbol, or a list.
-(def xa-tref-render (set)
-  (cond
-    ((null set) '!pure)
-    ((null (cdr set)) (sym (car set)))
-    (t (xa-tr-syms set nil))))
 
 ;; Display text of a normal-form set for diagnostics: `!pure`, `!fs` or `(!fs !io)`.
 (def xa-tref-show (set)
@@ -233,8 +222,8 @@
         ((and (pairp ty) (symbolp (car ty)) (equal (string-downcase (str (car ty))) "fn") (pairp (cdr ty)))
          (xa-tref-occ-loop (xa-tref-occ-fn ty pol rem) eps acc))
         ((and (pairp ty) (or (xa-tref-cov-head-p (car ty)) (xa-tref-strs-p ty) (xa-tref-efflist-p ty)))
-         (xa-tref-occ-loop (xa-tref-occ-push ty pol rem) eps acc))
-        ((pairp ty) (xa-tref-occ-loop (xa-tref-occ-push (cdr ty) pol (xa-tref-occ-push (cdr ty) (not pol) rem)) eps acc))
+         (xa-tref-occ-loop (xa-ffi-push-env-exprs ty pol rem) eps acc))
+        ((pairp ty) (xa-tref-occ-loop (xa-ffi-push-env-exprs (cdr ty) pol (xa-ffi-push-env-exprs (cdr ty) (not pol) rem)) eps acc))
         (t (xa-tref-occ-loop rem eps acc))))))
 
 ;; Tests whether a list holds only strings (a parsed method effect clause).
@@ -256,14 +245,7 @@
 (def xa-tref-occ-fn (ty pol rem)
   (let ((args (nth 1 ty))
         (tail (cdr (cdr ty))))
-    (xa-tref-occ-push (if (xa-proper-list-p args) args (list args)) (not pol) (xa-tref-occ-push tail pol rem))))
-
-;; Pushes every element of a list at one polarity.
-(def xa-tref-occ-push (xs pol rem)
-  (cond
-    ((null xs) rem)
-    ((pairp xs) (xa-tref-occ-push (cdr xs) pol (cons (cons (car xs) pol) rem)))
-    (t (cons (cons xs pol) rem))))
+    (xa-ffi-push-env-exprs (if (xa-asm-proper-list-p args) args (list args)) (not pol) (xa-ffi-push-env-exprs tail pol rem))))
 
 ;; Seeds the polarity walk with each method: its clause and result positive, its parameters negative.
 (def xa-tref-occ-seed (recs acc)
@@ -271,11 +253,7 @@
     acc
     (let ((r (car recs)))
       (xa-tref-occ-seed (cdr recs)
-        (cons (cons (nth 4 r) t) (cons (cons (nth 3 r) t) (xa-tref-occ-push (xa-tref-ptys (nth 2 r) nil) nil acc)))))))
-
-;; Declared types of a parsed parameter list `((name . type) ...)`.
-(def xa-tref-ptys (ps acc)
-  (if (null (pairp ps)) (reverse acc) (xa-tref-ptys (cdr ps) (cons (cdr (car ps)) acc))))
+        (cons (cons (nth 4 r) t) (cons (cons (nth 3 r) t) (xa-ffi-push-env-exprs (xa-trmp-pair-tys (nth 2 r) nil) nil acc)))))))
 
 ;; Variance strings of each effect parameter from the polarity table, failing on a parameter no method uses.
 (def xa-tref-variances (eps occ tdisp acc)
@@ -303,7 +281,7 @@
     t
     (let* ((r (car recs))
            (_c (xa-tref-chk-clause (nth 4 r) eps (nth 1 r) tdisp))
-           (_s (xa-tref-chk-sig-vars (list (xa-tref-ptys (nth 2 r) nil) (nth 3 r)) eps (nth 1 r) tdisp)))
+           (_s (xa-tref-chk-sig-vars (list (xa-trmp-pair-tys (nth 2 r) nil) (nth 3 r)) eps (nth 1 r) tdisp)))
       (xa-tref-chk-recs (cdr recs) eps tdisp))))
 
 ;; Effect slot `(eps variances)` of a trait record, or nil.
@@ -332,12 +310,12 @@
     ((null x) x)
     ((symbolp x)
      (let ((h (xa-avl-get (string-downcase (str x)) sigma)))
-       (if (and h (xa-sym-bang-p x)) (xa-tref-render (cdr h)) x)))
+       (if (and h (xa-sym-bang-p x)) (xa-tr-stub-caps (cdr h)) x)))
     ((pairp x)
      (cond
        ((and (symbolp (car x)) (not (null (car x))) (equal (string-downcase (str (car x))) "quote")) x)
-       ((and (xa-proper-list-p x) (xa-tref-efflist-p x) (xa-tref-mentions-p x sigma))
-        (xa-tref-render (xa-tref-norm x sigma)))
+       ((and (xa-asm-proper-list-p x) (xa-tref-efflist-p x) (xa-tref-mentions-p x sigma))
+        (xa-tr-stub-caps (xa-tref-norm x sigma)))
        ((and (symbolp (car x)) (not (null (car x))) (equal (string-downcase (str (car x))) "lambda"))
         (xa-tref-drop-pure-clause (xa-tref-subst-elems x sigma nil) nil))
        (t (xa-tref-subst-elems x sigma nil))))
@@ -348,7 +326,7 @@
 (def xa-tref-subst-elems (xs sigma acc)
   (if (pairp xs)
     (xa-tref-subst-elems (cdr xs) sigma (cons (xa-tref-subst1 (car xs) sigma) acc))
-    (xa-tr-rev-onto acc xs)))
+    (xa-obj-wasm-bs acc xs)))
 
 ;; Tests whether a datum is the `!pure` symbol, which a definition or lambda clause may not spell out.
 (def xa-tref-pure-sym-p (x)
@@ -357,10 +335,10 @@
 ;; Removes a `!pure` clause written right after `-> R` in a lambda form (left there by substituting a pure set).
 (def xa-tref-drop-pure-clause (xs acc)
   (cond
-    ((null (pairp xs)) (xa-tr-rev-onto acc xs))
+    ((null (pairp xs)) (xa-obj-wasm-bs acc xs))
     ((and (symbolp (car xs)) (equal (str (car xs)) "->") (pairp (cdr xs)) (pairp (cdr (cdr xs)))
        (xa-tref-pure-sym-p (nth 2 xs)))
-     (xa-tr-rev-onto acc (cons (car xs) (cons (nth 1 xs) (cdr (cdr (cdr xs)))))))
+     (xa-obj-wasm-bs acc (cons (car xs) (cons (nth 1 xs) (cdr (cdr (cdr xs)))))))
     (t (xa-tref-drop-pure-clause (cdr xs) (cons (car xs) acc)))))
 
 ;; Indirection keeping `xa-tref-subst` free of non-tail direct self-recursion.
@@ -389,7 +367,7 @@
 (def xa-tref-put-nth (xs i v acc)
   (cond
     ((null (pairp xs)) (reverse acc))
-    ((equal i 0) (xa-tr-rev-onto acc (cons v (cdr xs))))
+    ((equal i 0) (xa-obj-wasm-bs acc (cons v (cdr xs))))
     (t (xa-tref-put-nth (cdr xs) (- i 1) v (cons (car xs) acc)))))
 
 ;; Trait method records instantiated at one impl's effect substitution (rules 8 and 15): parameter and result
@@ -412,7 +390,7 @@
     tl
     (let* ((sig (xa-split-defun-sig (cdr tl)))
            (set (if (nth 2 sig) (xa-tref-norm (nth 3 sig) sigma) nil))
-           (rest (if (null set) (nth 4 sig) (cons (xa-tref-render set) (nth 4 sig)))))
+           (rest (if (null set) (nth 4 sig) (cons (xa-tr-stub-caps set) (nth 4 sig)))))
       (cons (xa-tref-subst (car tl) sigma)
         (if (car sig) (cons '-> (cons (xa-tref-subst (nth 1 sig) sigma) rest)) rest)))))
 
@@ -603,11 +581,7 @@
 ;; Header symbols a parameterized impl's templates take: its type parameters (shorthand bounds kept), its effect
 ;; parameters and its `:where` tail, so Pass B checks the constraints like any constrained generic.
 (def xa-tref-pimpl-hps (hps ieps wcs)
-  (xa-append-fast hps (xa-append-fast (xa-tref-sym-list ieps nil) (if (pairp wcs) (cons ':where wcs) nil))))
-
-;; Symbols of a list of strings.
-(def xa-tref-sym-list (xs acc)
-  (if (null xs) (reverse acc) (xa-tref-sym-list (cdr xs) (cons (sym (car xs)) acc))))
+  (xa-append-fast hps (xa-append-fast (xa-mac-strs-to-syms ieps nil) (if (pairp wcs) (cons ':where wcs) nil))))
 
 ;; Registers one impl's effect record: `ie:<trait>|<ident>` -> sets for a concrete impl, `pe:<trait>|<comp>` ->
 ;; `(ieps sets wcons)` for a parameterized one; an impl of a trait without effect parameters records nothing.
@@ -733,7 +707,7 @@
        (if (xa-tref-var-ok-p var eff req)
          (xa-tref-chk-positions (cdr teps) (if (pairp vars) (cdr vars) nil) (if (pairp inst) (cdr inst) nil) (cdr sets)
            det tdisp tys fname)
-         (error (xa-tref-cat-all (list "Type error: impl " tdisp " for "
+         (error (xa-ffi-join-strs (list "Type error: impl " tdisp " for "
                   (if (null (cdr tys)) (xa-tr-ty-show (car tys)) (xa-trmp-tuple-show tys)) " has effects " (xa-tref-show eff)
                   " incompatible with " (xa-tref-show req) " required by " fname " (" (xa-tref-var-word var)
                   " effect parameter " (car teps) ")") "")))))))
@@ -756,17 +730,17 @@
   (cond
     ((or (null sigma) (null (pairp x))) x)
     ((xa-trdyn-head-p x "quote") x)
-    ((and (xa-trdyn-head-p x "pack-dyn") (pairp (cdr x)) (xa-proper-list-p x))
+    ((and (xa-trdyn-head-p x "pack-dyn") (pairp (cdr x)) (xa-asm-proper-list-p x))
      (cons (car x) (cons (xa-tref-subst (nth 1 x) sigma) (xa-tref-subst-body-elems (cdr (cdr x)) sigma nil))))
-    ((and (xa-trdyn-head-p x "lambda") (pairp (cdr x)) (xa-proper-list-p x))
+    ((and (xa-trdyn-head-p x "lambda") (pairp (cdr x)) (xa-asm-proper-list-p x))
      (let* ((body (nth 4 (xa-parse-lambda-hdr (cdr x))))
             (nh (- (xa-list-len x) (xa-list-len body))))
        (xa-tref-drop-pure-clause
-         (xa-append-fast (xa-tref-subst (xa-tref-take x nh nil) sigma) (xa-tref-subst-body-elems body sigma nil)) nil)))
+         (xa-append-fast (xa-tref-subst (xa-list-head-n-acc x nh nil) sigma) (xa-tref-subst-body-elems body sigma nil)) nil)))
     ((and (or (xa-trdyn-head-p x "let") (xa-trdyn-head-p x "let*") (xa-trdyn-head-p x "par-let"))
-       (pairp (cdr x)) (xa-proper-list-p (nth 1 x)))
+       (pairp (cdr x)) (xa-asm-proper-list-p (nth 1 x)))
      (cons (car x) (cons (xa-tref-subst-bnds (nth 1 x) sigma nil) (xa-tref-subst-body-elems (cdr (cdr x)) sigma nil))))
-    ((and (or (xa-trdyn-head-p x "bind") (xa-trdyn-head-p x "mv-let")) (pairp (cdr x)) (xa-proper-list-p (nth 1 x)))
+    ((and (or (xa-trdyn-head-p x "bind") (xa-trdyn-head-p x "mv-let")) (pairp (cdr x)) (xa-asm-proper-list-p (nth 1 x)))
      (cons (car x) (cons (xa-tref-subst-params (nth 1 x) sigma nil) (xa-tref-subst-body-elems (cdr (cdr x)) sigma nil))))
     (t (xa-tref-subst-body-elems x sigma nil))))
 
@@ -803,30 +777,22 @@
                 b)
           acc)))))
 
-;; The first `n` elements of a list.
-(def xa-tref-take (xs n acc)
-  (if (or (<= n 0) (null (pairp xs))) (reverse acc) (xa-tref-take (cdr xs) (- n 1) (cons (car xs) acc))))
-
 ;; Effect sets the in-scope constraint of the current template gives an effect-parameterized trait at a tuple
 ;; (rule 14), or `'none` when no constraint of the template matches it.
 (def xa-tref-scope-sets (tlow tuple tps ctx)
   (let ((g (xa-avl-get (cat "g:" (xa-trmp-cur-fn tps)) ctx)))
     (if (null g)
       'none
-      (let* ((keys (xa-tref-ty-keys tuple nil))
+      (let* ((keys (xa-trmp-keys tuple nil))
              (econs (xa-nth-safe 14 (cdr g)))
              (r (xa-tref-find-econ tlow keys econs)))
         (if (eq r 'none) (xa-tref-super-scope tlow keys econs econs ctx) r)))))
-
-;; Structural keys of a type list.
-(def xa-tref-ty-keys (tys acc)
-  (if (null (pairp tys)) (reverse acc) (xa-tref-ty-keys (cdr tys) (cons (xa-tr-ty-key (car tys)) acc))))
 
 ;; Sets of the first constraint of a list naming `tlow` at the type keys `keys`, or `'none`.
 (def xa-tref-find-econ (tlow keys econs)
   (cond
     ((null econs) 'none)
-    ((and (equal (car (car econs)) tlow) (equal keys (xa-tref-ty-keys (nth 1 (car econs)) nil))) (nth 2 (car econs)))
+    ((and (equal (car (car econs)) tlow) (equal keys (xa-trmp-keys (nth 1 (car econs)) nil))) (nth 2 (car econs)))
     (t (xa-tref-find-econ tlow keys (cdr econs)))))
 
 ;; Stub of a trait call on an open tuple inside a check copy (rule 14), with the method's effects and signature
@@ -850,7 +816,7 @@
 (def xa-tref-wrap-charge (effs form)
   (if (null effs)
     form
-    (let ((fty (list 'fn nil 'i64 (xa-tref-render effs)))
+    (let ((fty (list 'fn nil 'i64 (xa-tr-stub-caps effs)))
           (lam (list 'lambda nil '-> 'i64 (list 'error "unreachable effect charge"))))
       (list 'progn (list 'let (list (list '__xat_stub (list '__xa_uniq nil lam (list 'quote fty)))) (list 'funcall '__xat_stub))
         form))))
@@ -904,7 +870,7 @@
              (evs (xa-tref-evar-syms (list ptys rty effs) nil))
              (hdr (if (and (null tvs) (null evs)) (sym name) (cons (sym name) (xa-append-fast tvs evs))))
              (body (list (list 'error (cat "unreachable trait method stub " m))))
-             (tail (if (null effs) body (cons (xa-tref-render effs) body)))
+             (tail (if (null effs) body (cons (xa-tr-stub-caps effs) body)))
              (f (cons 'defun-local (cons hdr (cons (xa-tr-stub-params ptys 0 nil) (cons '-> (cons rty tail))))))
              (s0 (xa-avl-put key name (nth 0 st))))
         (cons name (list (xa-avl-put " ?dynths" (cons f (if (null old) nil (cdr old))) s0) (nth 1 st) (nth 2 st)))))))
@@ -1030,7 +996,7 @@
   (if (equal (xa-list-len m) 8)
     (xa-tref-valid-meth-effs-p (nth 4 m) nil)
     (let ((s (nth 8 m)))
-      (and (pairp s) (xa-proper-list-p s) (equal (xa-list-len s) 3) (xa-tref-eff-kw-p (car s))
+      (and (pairp s) (xa-asm-proper-list-p s) (equal (xa-list-len s) 3) (xa-tref-eff-kw-p (car s))
         (pairp (nth 1 s)) (xa-tref-meta-eps-p (nth 1 s) nil) (xa-tref-meta-vars-p (nth 2 s) (nth 1 s))
         (xa-tref-valid-meth-effs-p (nth 4 m) (nth 1 s))))))
 
@@ -1054,7 +1020,7 @@
 (def xa-tref-meta-earg-p (e eps)
   (cond
     ((stringp e) (xa-str-in-list-p e eps))
-    (t (and (xa-proper-list-p e) (xa-tref-set-ok-p e eps) (null (xa-str-in-list-p "!pure" e)) (xa-tref-set-eq-p e (xa-tref-norm e nil))))))
+    (t (and (xa-asm-proper-list-p e) (xa-tref-set-ok-p e eps) (null (xa-str-in-list-p "!pure" e)) (xa-tref-set-eq-p e (xa-tref-norm e nil))))))
 
 ;; Tests whether every published effect argument of a list is well formed.
 (def xa-tref-meta-eargs-p (es eps)
@@ -1066,7 +1032,7 @@
 
 ;; Tests whether one published constraint names a trait, then type-variable strings of slot 4, then effect args.
 (def xa-tref-meta-wcon-p (c eps ivs)
-  (and (pairp c) (xa-proper-list-p c) (xa-trmp-meta-name-p (car c)) (pairp (cdr c)) (xa-tref-meta-tyarg-p (nth 1 c) ivs)
+  (and (pairp c) (xa-asm-proper-list-p c) (xa-trmp-meta-name-p (car c)) (pairp (cdr c)) (xa-tref-meta-tyarg-p (nth 1 c) ivs)
     (xa-tref-meta-wcon-args-p (cdr c) eps ivs nil)))
 
 ;; Tests whether a published constraint type argument is a slot-4 type variable name or a printed compound type
@@ -1110,11 +1076,11 @@
   (if (equal (xa-list-len m) 6)
     t
     (let ((s (nth 6 m)))
-      (and (pairp s) (xa-proper-list-p s) (equal (xa-list-len s) 4) (xa-tref-eff-kw-p (car s))
-        (xa-proper-list-p (nth 1 s)) (xa-tref-meta-eps-p (nth 1 s) nil) (null (xa-tref-any-in-p (nth 1 s) ivs))
+      (and (pairp s) (xa-asm-proper-list-p s) (equal (xa-list-len s) 4) (xa-tref-eff-kw-p (car s))
+        (xa-asm-proper-list-p (nth 1 s)) (xa-tref-meta-eps-p (nth 1 s) nil) (null (xa-tref-any-in-p (nth 1 s) ivs))
         (or (pairp (nth 1 s)) (pairp (nth 2 s)))
-        (xa-proper-list-p (nth 2 s)) (xa-tref-meta-eargs-p (nth 2 s) (nth 1 s))
-        (xa-proper-list-p (nth 3 s)) (xa-tref-meta-wcons-p (nth 3 s) (nth 1 s) ivs)
+        (xa-asm-proper-list-p (nth 2 s)) (xa-tref-meta-eargs-p (nth 2 s) (nth 1 s))
+        (xa-asm-proper-list-p (nth 3 s)) (xa-tref-meta-wcons-p (nth 3 s) (nth 1 s) ivs)
         (xa-tref-meta-det-p (nth 1 s) (nth 3 s))))))
 
 ;; Tests whether every published constraint of a list is well formed.
@@ -1209,7 +1175,7 @@
          (let* ((slow (string-downcase (str (car e))))
                 (srec (xa-trmp-trec slow ctx))
                 (_n (if (> (xa-list-len effs) (xa-list-len (xa-tref-trec-eps srec)))
-                      (error (xa-tref-cat-all (list "Trait error: supertrait " slow " of trait " (string-downcase disp)
+                      (error (xa-ffi-join-strs (list "Trait error: supertrait " slow " of trait " (string-downcase disp)
                                " gives more effect arguments than trait " slow " declares") ""))
                       t))
                 (_v (xa-tref-chk-super-args effs eps disp)))
@@ -1269,20 +1235,13 @@
     'none
     (let* ((w (car econs))
            (trec (xa-trmp-trec (car w) ctx))
-           (hit (if (null trec) nil (xa-tref-assoc-str tlow (xa-tref-trec-seffs trec))))
+           (hit (if (null trec) nil (xa-air-h2l-trap-find tlow (xa-tref-trec-seffs trec))))
            (srec (if hit (xa-trmp-trec tlow ctx) nil))
-           (ok (and hit srec (equal keys (xa-tref-ty-keys (nth 1 w) nil)))))
+           (ok (and hit srec (equal keys (xa-trmp-keys (nth 1 w) nil)))))
       (if ok
         (let ((sigma (xa-tref-mk-sigma (xa-tref-trec-eps trec) (nth 2 w) nil)))
           (xa-tref-pad (xa-tref-effarg-sets-s (cdr hit) sigma nil) (xa-list-len (xa-tref-trec-eps srec)) nil))
         (xa-tref-super-scope tlow keys (cdr econs) all ctx)))))
-
-;; `(name . data)` entry of an alist keyed by strings, or nil.
-(def xa-tref-assoc-str (k xs)
-  (cond
-    ((null xs) nil)
-    ((equal (car (car xs)) k) (car xs))
-    (t (xa-tref-assoc-str k (cdr xs)))))
 
 ;; Normal-form sets of raw effect arguments under `sigma`.
 (def xa-tref-effarg-sets-s (es sigma acc)

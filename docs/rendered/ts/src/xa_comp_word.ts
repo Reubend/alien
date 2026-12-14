@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 183 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 177 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1597,15 +1597,6 @@ export function xaAirH2lWordEmitMulhi(aOp: unknown, bOp: unknown, aFix: unknown,
   return xaAirH2lEmitDst(dst, "val", "l.fix.word", [[sym("var"), head(mr)]], [["tag0", true]], tail(mr));
 }
 
-/** Continue in a fresh block when the `b1` comparison `cmp` holds, else branch to `fail`. */
-export function xaAirH2lWordGuard(cmp: unknown, args: unknown, fail: unknown, src: unknown, st: unknown): unknown {
-  const test = xaAirH2lEmitFresh("b1", cmp, args, st);
-  const next = xaAirH2lFreshBlk(tail(test));
-  const __th_1 = tail(next);
-  const __th_2 = xaAirH2lCloseBlk(xaAirH2lBrTerm(head(test), head(next), null, fail, null, src), __th_1);
-  return xaAirH2lOpenBlk(head(next), null, null, __th_2);
-}
-
 /**
  * In-place ownership guard of the inline FBIP fast paths for a tagged heap object `v-op` (a string builder; the
  * packed-vector setters emit the same probe): `rt_w1d_vec_writable` on its base address, the nursery or current
@@ -1623,7 +1614,7 @@ export function xaAirH2lWordOwnerGuard(vOp: unknown, fail: unknown, src: unknown
     [[sym("imm-sym"), "rt_w1d_vec_writable"], [sym("var"), head(obj)]],
     tail(obj)
   );
-  return xaAirH2lWordGuard("l.ne", [[sym("var"), head(own)], [sym("imm-i"), 0n]], fail, src, tail(own));
+  return xaAirH2lGuard("l.ne", [[sym("var"), head(own)], [sym("imm-i"), 0n]], fail, src, tail(own));
 }
 
 /**
@@ -1680,7 +1671,7 @@ export function xaAirH2lWordEmitPush(args: unknown, k: unknown, kf: unknown, flo
     [[sym("imm-type"), "i64"], [sym("imm-sym"), "sandbox"]],
     tail(xr)
   );
-  const s0 = xaAirH2lWordGuard("l.ne", [[sym("var"), head(sbm)], [sym("imm-i"), 2n]], fail, src, tail(sbm));
+  const s0 = xaAirH2lGuard("l.ne", [[sym("var"), head(sbm)], [sym("imm-i"), 2n]], fail, src, tail(sbm));
   const s1 = (al_truthy(ksb) ? s0 : xaAirH2lEmitSubtagGuard(sbOp, 208n, fail, src, s0));
   const s3 = xaAirH2lWordOwnerGuard(sbOp, fail, src, s1);
   const nr = xaAirH2lEmitFresh("i64", "l.load", [[sym("imm-type"), "i64"], sbOp, [sym("imm-i"), 3n]], s3);
@@ -1691,7 +1682,7 @@ export function xaAirH2lWordEmitPush(args: unknown, k: unknown, kf: unknown, flo
     [[sym("var"), head(nr)], [sym("imm-i"), ((k === 7n) ? 8n : k)]],
     tail(capr)
   );
-  const s4 = xaAirH2lWordGuard("l.ule", [[sym("var"), head(endr)], [sym("var"), head(capr)]], fail, src, tail(endr));
+  const s4 = xaAirH2lGuard("l.ule", [[sym("var"), head(endr)], [sym("var"), head(capr)]], fail, src, tail(endr));
   const rw = (
     (!(u64v === null))
       ? cons([sym("var"), u64v], s4)
@@ -1875,10 +1866,10 @@ export function xaAirH2lWordStrGuards(sOp: unknown, idxOp: unknown, knownStr: un
 export function xaAirH2lWordFixCheck(ty: unknown, raw: unknown, sh: unknown, sblk: unknown, src: unknown, st: unknown): unknown {
   if (al_equal(ty, "i64s")) {
     const back = xaAirH2lEmitFresh("i64", "l.sar", [[sym("var"), sh], [sym("imm-i"), 3n]], st);
-    return xaAirH2lWordGuard("l.eq", [[sym("var"), head(back)], [sym("var"), raw]], sblk, src, tail(back));
+    return xaAirH2lGuard("l.eq", [[sym("var"), head(back)], [sym("var"), raw]], sblk, src, tail(back));
   } else if (al_equal(ty, "u64")) {
     const top = xaAirH2lEmitFresh("i64", "l.shr", [[sym("var"), raw], [sym("imm-i"), 60n]], st);
-    return xaAirH2lWordGuard("l.eq", [[sym("var"), head(top)], [sym("imm-i"), 0n]], sblk, src, tail(top));
+    return xaAirH2lGuard("l.eq", [[sym("var"), head(top)], [sym("imm-i"), 0n]], sblk, src, tail(top));
   } else {
     return st;
   }
@@ -2244,12 +2235,12 @@ export function xaAirH2lWordB2fP(cname: unknown, args: unknown, valtbl: unknown)
  */
 export function xaAirH2lWordB2fBig(xOp: unknown, w: unknown, sblk: unknown, src: unknown, st: unknown): unknown {
   const tg = xaAirH2lEmitFresh("i64", "l.and", [[sym("var"), w], [sym("imm-i"), 7n]], st);
-  const st1 = xaAirH2lWordGuard("l.eq", [[sym("var"), head(tg)], [sym("imm-i"), 6n]], sblk, src, tail(tg));
+  const st1 = xaAirH2lGuard("l.eq", [[sym("var"), head(tg)], [sym("imm-i"), 6n]], sblk, src, tail(tg));
   const nl = xaAirH2lEmitFresh("i64", "l.load", [[sym("imm-type"), "i64"], xOp, [sym("imm-i"), 10n]], st1);
-  const st2 = xaAirH2lWordGuard("l.eq", [[sym("var"), head(nl)], [sym("imm-i"), 2n]], sblk, src, tail(nl));
+  const st2 = xaAirH2lGuard("l.eq", [[sym("var"), head(nl)], [sym("imm-i"), 2n]], sblk, src, tail(nl));
   const sg = xaAirH2lEmitFresh("i64", "l.load", [[sym("imm-type"), "i64"], xOp, [sym("imm-i"), 2n]], st2);
   const sh = xaAirH2lEmitFresh("i64", "l.shr", [[sym("var"), head(sg)], [sym("imm-i"), 63n]], tail(sg));
-  const st3 = xaAirH2lWordGuard("l.eq", [[sym("var"), head(sh)], [sym("imm-i"), 0n]], sblk, src, tail(sh));
+  const st3 = xaAirH2lGuard("l.eq", [[sym("var"), head(sh)], [sym("imm-i"), 0n]], sblk, src, tail(sh));
   const lr = xaAirH2lEmitFresh("i64", "l.load", [[sym("imm-type"), "i64"], xOp, [sym("imm-i"), 18n]], st3);
   return xaAirH2lEmitFresh("f64", "l.bitcast", [[sym("imm-type"), "f64"], [sym("var"), head(lr)]], tail(lr));
 }
@@ -2283,7 +2274,7 @@ export function xaAirH2lWordEmitB2f(xOp: unknown, kf: unknown, dst: unknown, fac
           return xaAirH2lEmitFresh("i64", "l.or", [[sym("var"), head(tg)], [sym("var"), head(sg)]], tail(tg));
         })()
     );
-    const st1 = xaAirH2lWordGuard("l.eq", [[sym("var"), head(tr)], [sym("imm-i"), 0n]], bblk, src, tail(tr));
+    const st1 = xaAirH2lGuard("l.eq", [[sym("var"), head(tr)], [sym("imm-i"), 0n]], bblk, src, tail(tr));
     const rr = xaAirH2lEmitFresh("i64", "l.sar", [[sym("var"), head(wr)], [sym("imm-i"), 3n]], st1);
     const fr = xaAirH2lEmitFresh("f64", "l.bitcast", [[sym("imm-type"), "f64"], [sym("var"), head(rr)]], tail(rr));
     const st2 = xaAirH2lCloseBlk(xaAirH2lJumpTerm(jblk, [head(fr)], src), tail(fr));
@@ -2347,7 +2338,7 @@ export function xaAirH2lWordEmitBitop(cname: unknown, xOp: unknown, kf: unknown,
     const jblk = head(brj);
     const wr = xaAirH2lEmitFresh("i64", "l.val.bits", [xOp], tail(brj));
     const tg = xaAirH2lEmitFresh("i64", "l.and", [[sym("var"), head(wr)], [sym("imm-i"), 7n]], tail(wr));
-    const st1 = xaAirH2lWordGuard("l.eq", [[sym("var"), head(tg)], [sym("imm-i"), 0n]], sblk, src, tail(tg));
+    const st1 = xaAirH2lGuard("l.eq", [[sym("var"), head(tg)], [sym("imm-i"), 0n]], sblk, src, tail(tg));
     const ur = xaAirH2lEmitFresh("i64", "l.sar", [[sym("var"), head(wr)], [sym("imm-i"), 3n]], st1);
     const br = xaAirH2lEmitFresh("i64", lop, [[sym("var"), head(ur)]], tail(ur));
     const sr = xaAirH2lEmitFresh("i64", "l.shl", [[sym("var"), head(br)], [sym("imm-i"), 3n]], tail(br));
@@ -2668,7 +2659,7 @@ export function xaAirH2lWordEmitU8set(width: unknown, args: unknown, knownV: unk
     [[sym("imm-type"), "i64"], [sym("imm-sym"), "sandbox"]],
     tail(join)
   );
-  const s0 = xaAirH2lWordGuard("l.ne", [[sym("var"), head(sbm)], [sym("imm-i"), 2n]], fail, src, tail(sbm));
+  const s0 = xaAirH2lGuard("l.ne", [[sym("var"), head(sbm)], [sym("imm-i"), 2n]], fail, src, tail(sbm));
   const s1 = (al_truthy(knownV) ? s0 : xaAirH2lEmitSubtagGuard(v, 248n, fail, src, s0));
   const s3 = xaAirH2lWordOwnerGuard(v, fail, src, s1);
   const s4 = ((al_truthy(hasCk) || al_truthy(knownI)) ? s3 : xaAirH2lEmitFixGuard(idx, fail, src, s3));
@@ -2677,16 +2668,28 @@ export function xaAirH2lWordEmitU8set(width: unknown, args: unknown, knownV: unk
     al_truthy(hasCk)
       ? cons(
         null,
-        xaAirH2lWordGuard("l.ult", [[sym("imm-i"), (constK + (width - 1n))], [sym("var"), head(lenr)]], fail, src, tail(lenr))
+        xaAirH2lGuard(
+          "l.ult",
+          [[sym("imm-i"), (constK + (width - 1n))], [sym("var"), head(lenr)]],
+          fail,
+          src,
+          tail(lenr)
+        )
       )
       : (() => {
         const iw = xaAirH2lEmitFresh("i64", "l.val.bits", [idx], tail(lenr));
         const ui = xaAirH2lEmitFresh("i64", "l.sar", [[sym("var"), head(iw)], [sym("imm-i"), 3n]], tail(iw));
-        const sb1 = xaAirH2lWordGuard("l.ule", [[sym("imm-i"), (width - 1n)], [sym("var"), head(lenr)]], fail, src, tail(ui));
+        const sb1 = xaAirH2lGuard(
+          "l.ule",
+          [[sym("imm-i"), (width - 1n)], [sym("var"), head(lenr)]],
+          fail,
+          src,
+          tail(ui)
+        );
         const lim = xaAirH2lEmitFresh("i64", "l.sub", [[sym("var"), head(lenr)], [sym("imm-i"), (width - 1n)]], sb1);
         return cons(
           [sym("var"), head(ui)],
-          xaAirH2lWordGuard("l.ult", [[sym("var"), head(ui)], [sym("var"), head(lim)]], fail, src, tail(lim))
+          xaAirH2lGuard("l.ult", [[sym("var"), head(ui)], [sym("var"), head(lim)]], fail, src, tail(lim))
         );
       })()
   );
@@ -3269,16 +3272,7 @@ export function xaWordU64PeelAddIs(insts: unknown, i: unknown, n: unknown, sfx: 
   if ((i >= n)) {
     return vmap;
   } else {
-    return xaWordU64PeelAddIs(insts, al_wrap((i + 1n)), n, sfx, xaWordU64PeelAddDs(xaAirInstDsts(al_vec_ref(insts, i)), sfx, vmap));
-  }
-}
-
-/** Add renamed destinations `ds` to `vmap`. */
-export function xaWordU64PeelAddDs(ds: unknown, sfx: unknown, vmap: unknown): unknown {
-  if ((ds === null)) {
-    return vmap;
-  } else {
-    return xaWordU64PeelAddDs(tail(ds), sfx, xaSbPut(nth(0n, head(ds)), (nth(0n, head(ds)) + sfx), vmap));
+    return xaWordU64PeelAddIs(insts, al_wrap((i + 1n)), n, sfx, xaWordU64PeelAddPs(xaAirInstDsts(al_vec_ref(insts, i)), sfx, vmap));
   }
 }
 
@@ -3364,15 +3358,6 @@ export function xaWordU64PeelPs(ps: unknown, vmap: unknown, acc: unknown): unkno
   }
 }
 
-/** Convert an instruction vector `v[i..n-1]` into a plain list for `xa-air-l-build-blks-loop`. */
-export function xaWordU64VecToList(v: unknown, i: unknown, n: unknown, acc: unknown): unknown {
-  if ((i >= n)) {
-    return reverse(acc);
-  } else {
-    return xaWordU64VecToList(v, al_wrap((i + 1n)), n, cons(al_vec_ref(v, i), acc));
-  }
-}
-
 /** Clone instruction vector `insts[i..n-1]` through `bmap` and `vmap`, returning an instruction list. */
 export function xaWordU64PeelIs(insts: unknown, i: unknown, n: unknown, bmap: unknown, vmap: unknown, acc: unknown): unknown {
   if ((i >= n)) {
@@ -3397,17 +3382,6 @@ export function xaWordU64PeelDs(ds: unknown, vmap: unknown, acc: unknown): unkno
   }
 }
 
-/** Drop `"loop-header"` from an attribute list when peeling block 0 into an entry preheader. */
-export function xaWordU64DropLh(attrs: unknown, acc: unknown): unknown {
-  if ((attrs === null)) {
-    return reverse(acc);
-  } else if (al_equal(al_str(head(attrs)), "loop-header")) {
-    return xaWordU64DropLh(tail(attrs), acc);
-  } else {
-    return xaWordU64DropLh(tail(attrs), cons(head(attrs), acc));
-  }
-}
-
 /** Rewrite blocks `b..nb-1` for iteration 0 (redirecting `e-name` edges to cloned loop header), returning raw block list. */
 export function xaWordU64PeelOrig(blocks: unknown, b: unknown, nb: unknown, bmap: unknown, eName: unknown, acc: unknown): unknown {
   if ((b >= nb)) {
@@ -3427,14 +3401,14 @@ export function xaWordU64PeelOrig(blocks: unknown, b: unknown, nb: unknown, bmap
     );
     const ats = (
       al_equal(xaAirBlkName(blk), eName)
-        ? xaWordU64DropLh(xaAirBlkAttrs(blk), null)
+        ? xaAirOptLoopNoLh(xaAirBlkAttrs(blk), null)
         : xaAirBlkAttrs(blk)
     );
     return xaWordU64PeelOrig(blocks, al_wrap((b + 1n)), nb, bmap, eName, cons(
       [
         xaAirBlkName(blk),
         xaAirBlkParams(blk),
-        xaWordU64VecToList(xaAirBlkInsts(blk), 0n, al_len(xaAirBlkInsts(blk)), null),
+        xaAirW13bVecToList(xaAirBlkInsts(blk), 0n, al_len(xaAirBlkInsts(blk)), null),
         ntm,
         ats
       ],
@@ -3536,7 +3510,7 @@ export function xaWordU64PeelEntry(fn: unknown, dkmap: unknown): unknown {
               [
                 xaAirBlkName(b0),
                 xaAirBlkParams(b0),
-                xaWordU64VecToList(xaAirBlkInsts(b0), 0n, al_len(xaAirBlkInsts(b0)), null),
+                xaAirW13bVecToList(xaAirBlkInsts(b0), 0n, al_len(xaAirBlkInsts(b0)), null),
                 xaAirBlkTerm(b0),
                 xaAirBlkAttrs(b0)
               ],
@@ -3575,7 +3549,7 @@ export function xaWordU64ProdKind(ins: unknown, subst: unknown, kmap: unknown, v
     pairp(dsts) &&
     (tail(dsts) === null) &&
     al_truthy((() => {
-      const ty = xaAirVDstType(head(dsts));
+      const ty = xaAirVParamType(head(dsts));
       return (al_bool((ty === null)) || al_equal(ty, "val"));
     })()) &&
     (xaAirVGetAttr(xaAirInstAttrs(ins), "cap") === null)))) {
@@ -4135,7 +4109,7 @@ export function xaWordU64ScanElideIs(insts: unknown, i: unknown, n: unknown, b: 
  */
 export function xaWordU64EvBad(us: unknown, mat: unknown, r1: unknown, blocks: unknown, nb: unknown, blkidx: unknown, bpm: unknown, er: unknown, subst: unknown, cands: unknown, pdef: unknown, bad: unknown): unknown {
   const es = xaAirH2lFpEdges(blocks, 0n, nb, subst, null);
-  const ncap = xaAirH2lFpSetAdd(mapKeys(pdef), xaAirH2lFpSetAdd(mapKeys(cands), new Map()));
+  const ncap = xaAirLRccNameSet(mapKeys(pdef), xaAirLRccNameSet(mapKeys(cands), new Map()));
   const cb = xaAirH2lFpCandBlks(
     blocks,
     0n,
@@ -4196,7 +4170,7 @@ export function xaWordU64Init(blocks: unknown, nb: unknown, blkidx: unknown, esc
           const ur = xaWordU64ScanPuses(blocks, 0n, nb, subst, valtbl, uc1, kmap, bpm, er, new Map(), new Map(), new Map(), new Map(), new Map());
           const mat = nth(3n, ur);
           const r1 = nth(4n, ur);
-          const us = mapKeys(xaAirH2lFpSetAdd(mapKeys(r1), xaAirH2lFpSetAdd(mapKeys(mat), new Map())));
+          const us = mapKeys(xaAirLRccNameSet(mapKeys(r1), xaAirLRccNameSet(mapKeys(mat), new Map())));
           const bm = (
             (us === null)
               ? cons(nth(0n, ur), new Map())
@@ -4691,29 +4665,6 @@ function xaWordLAddcKey(addP: unknown, a0: unknown, a1: unknown): unknown {
   }
 }
 
-/** True when `vn` is referenced by any instruction operand in `insts[i..hi)`. */
-// local
-function xaWordLVarUsedInP(insts: readonly unknown[], i: bigint, hi: bigint, vn: unknown): unknown {
-  if ((i >= hi)) {
-    return null;
-  } else if (al_truthy(xaWordLOpsHasVarP(xaAirInstArgs(al_vec_ref(insts, i)), vn))) {
-    return true;
-  } else {
-    return xaWordLVarUsedInP(insts, al_wrap((i + 1n)), hi, vn);
-  }
-}
-
-/** True when operand list `ops` contains `(var vn)`. */
-export function xaWordLOpsHasVarP(ops: unknown, vn: unknown): unknown {
-  if ((ops === null)) {
-    return null;
-  } else if ((al_eq(xaAirVOpTag(head(ops)), sym("var")) && al_equal(xaAirVOpArg1(head(ops)), vn))) {
-    return true;
-  } else {
-    return xaWordLOpsHasVarP(tail(ops), vn);
-  }
-}
-
 /** Zero-alloc scan: true when block vector contains any `l.add.c` or `l.sub.c` instruction. */
 // local
 function xaWordLHasAddcInstsP(insts: readonly unknown[], i: bigint, n: bigint): unknown {
@@ -4760,7 +4711,7 @@ function xaWordLCseAddcScan(insts: readonly unknown[], i: bigint, n: bigint, add
     if (((al_equal(op, "l.add") || al_equal(op, "l.sub")) &&
       pairp(dsts) &&
       (tail(dsts) === null) &&
-      al_equal(al_str(xaAirVDstType(head(dsts))), "i64") &&
+      al_equal(al_str(xaAirVParamType(head(dsts))), "i64") &&
       (xaAirInstFacts(ins) === null) &&
       (xaListLen(args) === 2n))) {
       const dn = xaAirVDstName(head(dsts));
@@ -4777,7 +4728,7 @@ function xaWordLCseAddcScan(insts: readonly unknown[], i: bigint, n: bigint, add
       pairp(dsts) &&
       pairp(tail(dsts)) &&
       (tail(tail(dsts)) === null) &&
-      al_equal(al_str(xaAirVDstType(nth(0n, dsts))), "i64") &&
+      al_equal(al_str(xaAirVParamType(nth(0n, dsts))), "i64") &&
       (xaListLen(args) === 2n))) {
       const s2 = xaAirVDstName(nth(0n, dsts));
       const k = xaWordLAddcKey(al_equal(op, "l.add.c"), nth(0n, args), nth(1n, args));
@@ -4788,7 +4739,7 @@ function xaWordLCseAddcScan(insts: readonly unknown[], i: bigint, n: bigint, add
         const j = head(prev);
         const s1 = tail(prev);
         const add1 = mapDel(addM, k);
-        if ((!(al_truthy(xaWordLVarUsedInP(insts, al_wrap((j + 1n)), i, s1))))) {
+        if ((!(al_truthy(xaAirOptLFabsInstsHasP(insts, al_wrap((j + 1n)), i, s1))))) {
           return xaWordLCseAddcScan(insts, al_wrap((i + 1n)), n, add1, mapPut(availM, k, s2), mapPut(dropM, j, true), replM, mapPut(subst, s1, [sym("var"), s2]), true);
         } else {
           const moved = xaAirMkInst(

@@ -84,13 +84,7 @@
 
 ;; Prepend the raw bytes of a string (length-prefixed as a wasm `name`) onto a reversed accumulator.
 (def xa-obj-wasm-name (s acc)
-  (xa-obj-wasm-str-bytes s 0 (len s) (xa-obj-wasm-uleb (len s) acc)))
-
-;; Prepend the bytes of `s[i..n)` onto a reversed accumulator.
-(def xa-obj-wasm-str-bytes (s i n acc)
-  (if (fx>= i n)
-    acc
-    (xa-obj-wasm-str-bytes s (fx+ i 1) n (cons (char-code-at s i) acc))))
+  (xa-obj-unpack-str s 0 (len s) (xa-obj-wasm-uleb (len s) acc)))
 
 ;; Return the length of a list without Stage-0 recursion.
 (def xa-obj-wasm-len (xs) (xa-obj-wasm-len-loop xs 0))
@@ -327,11 +321,7 @@
 
 ;; Encode a list of unsigned indices (length-prefixed).
 (def xa-obj-wasm-idx-vec (xs acc)
-  (xa-obj-wasm-idx-loop xs (xa-obj-wasm-uleb (xa-obj-wasm-len xs) acc)))
-
-;; Encode each index of an index vector.
-(def xa-obj-wasm-idx-loop (xs acc)
-  (if (null xs) acc (xa-obj-wasm-idx-loop (cdr xs) (xa-obj-wasm-uleb (car xs) acc))))
+  (xa-obj-wasm-br-table-loop xs (xa-obj-wasm-uleb (xa-obj-wasm-len xs) acc)))
 
 ;; Encode active element segments for table 0 (flags 0, i32.const offset).
 (def xa-obj-wasm-enc-elems (es acc)
@@ -479,7 +469,7 @@
     acc
     (let ((c (car cs)))
       (xa-obj-wasm-enc-customs (cdr cs)
-        (xa-obj-wasm-section 0 (xa-obj-wasm-str-bytes (nth 1 c) 0 (len (nth 1 c)) (xa-obj-wasm-name (nth 0 c) nil)) t acc)))))
+        (xa-obj-wasm-section 0 (xa-obj-unpack-str (nth 1 c) 0 (len (nth 1 c)) (xa-obj-wasm-name (nth 0 c) nil)) t acc)))))
 
 ;; Encode exception tag entries (attribute 0 = exception, function type index).
 (def xa-obj-wasm-enc-tags (ts acc)
@@ -605,7 +595,7 @@
 (def xa-obj-wasm-pp-inv-top-loop (acc ds)
   (if (and (pairp acc) (xa-obj-wasm-pp-dbg-p (car acc)))
     (xa-obj-wasm-pp-inv-top-loop (cdr acc) (cons (car acc) ds))
-    (xa-obj-wasm-pp-revcat ds (cons (xa-obj-wasm-pp-inv-cmp (car acc)) (cdr acc)))))
+    (xa-obj-wasm-bs ds (cons (xa-obj-wasm-pp-inv-cmp (car acc)) (cdr acc)))))
 
 ;; Drop the top non-debug opcode on reversed accumulator `acc`, preserving leading `(dbg src)` markers.
 (def xa-obj-wasm-pp-drop-top (acc) (xa-obj-wasm-pp-drop-top-loop acc nil))
@@ -614,7 +604,7 @@
 (def xa-obj-wasm-pp-drop-top-loop (acc ds)
   (if (and (pairp acc) (xa-obj-wasm-pp-dbg-p (car acc)))
     (xa-obj-wasm-pp-drop-top-loop (cdr acc) (cons (car acc) ds))
-    (xa-obj-wasm-pp-revcat ds (cdr acc))))
+    (xa-obj-wasm-bs ds (cdr acc))))
 
 ;; Scan local reads and writes, trap branches, and the last opcode before rewriting a forward body.
 (def xa-obj-wasm-pp-scan (xs gets writes ntbr last)
@@ -764,7 +754,7 @@
               (if (and (fx= (car g) pend) (pairp r2) (not (pairp (car r2))))
                 (let ((sw (xa-obj-wasm-pp-swap-binop (car r2))))
                   (if (fx>= sw 0)
-                    (list (cdr r2) sw (xa-obj-wasm-pp-revcat (reverse (cdr sk2)) (cdr p)))
+                    (list (cdr r2) sw (xa-obj-wasm-bs (reverse (cdr sk2)) (cdr p)))
                     nil))
                 nil))
             nil))))))
@@ -783,7 +773,7 @@
        (if (not (null spg))
          (let ((sw (nth 1 spg)))
            (xa-obj-wasm-pp-rw (nth 0 spg) lp d w -1 (if (fx>= (xa-obj-wasm-pp-inv-cmp sw) 0) 1 0) cs
-             (cons sw (xa-obj-wasm-pp-revcat (reverse (nth 2 spg)) acc))))
+             (cons sw (xa-obj-wasm-bs (reverse (nth 2 spg)) acc))))
          (let ((op (car xs)))
            (cond
              ((fx= op 32)
@@ -881,7 +871,7 @@
          (xa-obj-wasm-pp-fix (cdr rev) remap lmap out)
          (let* ((v (nth 2 x))
                 (n (if (eq (car x) 'loc) (let ((l (get lmap v))) (if (null l) v l)) (get remap v))))
-           (xa-obj-wasm-pp-fix (cdr rev) remap lmap (cons (nth 1 x) (xa-obj-wasm-pp-revcat (xa-obj-wasm-uleb n nil) out)))))))
+           (xa-obj-wasm-pp-fix (cdr rev) remap lmap (cons (nth 1 x) (xa-obj-wasm-bs (xa-obj-wasm-uleb n nil) out)))))))
     (t (xa-obj-wasm-pp-fix (cdr rev) remap lmap (cons (car rev) out)))))
 
 ;; Convert `(tail-len . src)` markers recorded from end-of-body into exact forward `(rel-off . src)` offsets.
@@ -905,13 +895,9 @@
                 (ub (xa-obj-wasm-uleb n nil))
                 (tlen1 (fx+ tlen (fx+ 1 (xa-obj-wasm-len ub))))
                 (luse1 (if is-loc (put luse n (cons (list (nth 1 x) tlen1 tlen) (get luse n))) luse)))
-           (xa-obj-wasm-pp-fix-dbg (cdr rev) remap lmap (cons (nth 1 x) (xa-obj-wasm-pp-revcat ub out))
+           (xa-obj-wasm-pp-fix-dbg (cdr rev) remap lmap (cons (nth 1 x) (xa-obj-wasm-bs ub out))
              tlen1 ds luse1)))))
     (t (xa-obj-wasm-pp-fix-dbg (cdr rev) remap lmap (cons (car rev) out) (fx+ tlen 1) ds luse))))
-
-;; Prepend the reverse of xs onto acc.
-(def xa-obj-wasm-pp-revcat (xs acc)
-  (if (null xs) acc (xa-obj-wasm-pp-revcat (cdr xs) (cons (car xs) acc))))
 
 ;; Map function index -> call targets of post-processed funcs (typeidx locals body-rev targets) starting at nimp.
 (def xa-obj-wasm-pp-callmap (fs i m)
@@ -985,15 +971,11 @@
 ;; Merge two sorted hot-entry lists preserving `(neg-cnt, old-idx)` order.
 (def xa-obj-wasm-pp-hot-merge (a b acc)
   (cond
-    ((null a) (xa-obj-wasm-pp-revcat b acc))
-    ((null b) (xa-obj-wasm-pp-revcat a acc))
+    ((null a) (xa-obj-wasm-bs b acc))
+    ((null b) (xa-obj-wasm-bs a acc))
     ((xa-obj-wasm-pp-hot-lt (car a) (car b))
      (xa-obj-wasm-pp-hot-merge (cdr a) b (cons (car a) acc)))
     (t (xa-obj-wasm-pp-hot-merge a (cdr b) (cons (car b) acc)))))
-
-;; Wrap each entry as a 1-element sorted run for tail-recursive bottom-up merge sort.
-(def xa-obj-wasm-pp-hot-runs (es acc)
-  (if (null es) acc (xa-obj-wasm-pp-hot-runs (cdr es) (cons (list (car es)) acc))))
 
 ;; Merge adjacent sorted run pairs in one tail-recursive pass.
 (def xa-obj-wasm-pp-hot-pass (runs acc)
@@ -1012,7 +994,7 @@
 
 ;; Deterministic tail-recursive merge sort of `(neg-cnt . (old-idx . fn-rec))` by `(neg-cnt, old-idx)` ascending.
 (def xa-obj-wasm-pp-sort-hot (es)
-  (xa-obj-wasm-pp-hot-fold (xa-obj-wasm-pp-hot-runs es nil)))
+  (xa-obj-wasm-pp-hot-fold (xa-obj-elf-singletons es nil)))
 
 ;; Drop every defined function that the roots (exported, table and start function indices) cannot reach. Returns
 ;; (funcs . remap): encoder funcs plus the old -> new function index map (imports keep their indices). When more

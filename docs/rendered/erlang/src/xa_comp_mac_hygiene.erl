@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 175 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 170 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_mod_alpha_p/1, xa_mod_rest_p/1, xa_mod_valid_seg_loop/3, xa_mod_valid_seg_p/1, xa_mod_valid_name_loop/5, xa_mod_valid_name_p/1, xa_mod_last_slash/3, xa_mod_has_forms_p/1, xa_mod_check_no_slash_sym/2, xa_mod_trait_decl_name/2, xa_mod_trait_def_entry_p/1, xa_mod_trait_method_names/3, xa_mod_add_trait_defs/2, xa_mod_trait_exp_map/3, xa_mod_add_trait_exports/3, xa_mod_add_struct_defs/3, xa_mod_add_data_var_defs/3, xa_mod_add_data_vars/5, xa_mod_add_exports_loop/3, xa_mod_prescan_types/2, xa_mod_chk_type_name/2, xa_mod_sym_list_len/2, xa_mod_try_type_hdr/1, xa_mod_prescan_types_safe/2, xa_mod_prescan_exp_syms/2, xa_mod_prescan_mod_exports/2, xa_mod_filter_exp_types/4, xa_mod_prescan_mod_exptyps/2, xa_mod_scan_imp_opts/4, xa_mod_put_imp_tdecls/5, xa_mod_scan_imp_decls/3, xa_mod_scan_body/8, xa_mod_verify_exports/4, xa_mod_macro_names/2, xa_mod_collect_loop/7, xa_mod_parse_only_list/4, xa_mod_parse_imp_opts/6, xa_mod_bind_unqual_keys/7, xa_mod_avl_union/2, xa_mod_parse_deferred_imp_opts/4, xa_mod_process_import/7, xa_mod_is_exported_type_p/3, xa_mod_exported_type_arity/3, xa_mod_is_nullary_adt_p/2, xa_mod_is_adt_ctor_p/3, xa_mod_rw_sym/4, xa_mod_rw_type_list/4, xa_mod_rw_type_eval/4, xa_mod_rw_dyn_spec/3, xa_mod_rw_type_cont/4, xa_mod_rw_type/3, xa_mod_rw_type_lex/4, xa_mod_ctr_type_p/2, xa_mod_ctr_spec_p/3, xa_mod_spec_leaf_p/4, xa_mod_rw_rec_items/5, xa_mod_rspec_shape_p/1, xa_mod_rw_rtype/4, xa_mod_rspec_kind/3, xa_mod_merge_arities/3, xa_mod_field_lex/1, xa_mod_rw_field_tail/2, xa_mtp_rtype/5, xa_mtp_hole_items/6, xa_mtp_rec_items/6, xa_mod_wrap_type_p/1, xa_mod_rw_wrap_types/5, xa_mtp_wrap_types/6, xa_mtp_no_hole_tail_p/1, xa_mod_pat_eval/5, xa_mod_pat_rich/4, xa_mod_pat_rich_slots/5, xa_mod_rw_bform/5, xa_list_head_n/2, xa_list_head_n_acc/3, xa_mod_rw_some_spec/3, xa_mod_rw_some_ents/4, xa_mod_pat_list/4, xa_mod_pat_cont/4, xa_mod_rw_bnd_pair/4, xa_mod_rw_expr_list/4, xa_mod_lex_add_bnds/2, xa_mod_bnds_pair_list_p/1, xa_mod_proper_list_p/1, xa_mod_all_proper_pairs_p/1, xa_mfl_consume_p/1, xa_mfl_derive_p/1, xa_mfl_lookup_p/1, xa_mfl_memq/2, xa_mfl_name_in_p/2, xa_mfl_names_in_p/2, xa_mfl_quote_form_p/1, xa_mfl_definer_quote_p/1, xa_mfl_sub/4, xa_mfl_list/4, xa_mfl_call_form_p/1, xa_mfl_any_quote_p/1, xa_mfl_lookup_args_in/5, xa_mfl_lookup_args/4, xa_mfl_list_args/3, xa_mfl_qq_loop/4, xa_mfl_clauses/4, xa_mfl_body_clauses/4, xa_mfl_let_bnds/3, xa_mfl_call/7, xa_mfl_expr/4, xa_mfl_body_loop/3, xa_mfl_specs/2, xa_mfl_has_macro_p/1, xa_mfl_pass/3, xa_mfl_grow/2, xa_mfl_nodes/2, xa_mfl_fix/2, xa_mfl_module/1, xa_mtp_hole_p/1, xa_mtp_hole/3, xa_mtp_opaque/3, xa_mtp_sym/3, xa_mtp_bind/2, xa_mtp_rev_onto/2, xa_mtp_sub/5, xa_mtp_list_loop/6, xa_mtp_list/5, xa_mtp_params_ok/1, xa_mtp_type_sym/3, xa_mtp_type_eval/5, xa_mtp_type_cont/5, xa_mtp_type/4, xa_mtp_params_scope/2, xa_mtp_params_loop/6, xa_mtp_params/5, xa_mtp_lambda/5, xa_mtp_def_hdr_ok/1, xa_mtp_syms_p/1, xa_mtp_mentions_result_p/1, xa_mtp_ret_refined_p/3, xa_mtp_type_call_p/3, xa_mtp_ret/5, xa_mtp_contracts_body/6, xa_mtp_def/5, xa_mtp_tparam_names/2, xa_mtp_bnds_ok/1, xa_mtp_bnds_loop/8, xa_mtp_let/5, xa_mtp_bind_form/5, xa_mtp_cond_cls/6, xa_mtp_case_cls/6, xa_mtp_pat_has_hole/1, xa_mtp_pat_syms/2, xa_mtp_match_cls/7, xa_mtp_call_head/3, xa_mtp_some_form/6, xa_mtp_ifmatch_form/6, xa_mtp_expr_tp/5, xa_mtp_expr/4, xa_mtp_def_names/2, xa_mod_tpl_root/3, xa_mod_rw_qq_vec/5, xa_mod_rw_qq_eval/5, xa_mod_rw_qq_cont/4, xa_mod_rw_csym/4, xa_mod_rw_expr_eval/4, xa_mod_rw_expr_cond/4, xa_mod_rw_expr_casecls/4, xa_mod_rw_expr_matchcls/5, xa_mod_rw_expr_cont/4, xa_mod_rw_expr/3, xa_mod_rw_exprs/3, xa_mod_rw_exprs_loop/4, xa_mod_param_lex_loop/2, xa_mod_rw_params_loop/4, xa_mod_rw_param_spec/3, xa_mod_rw_params/3, xa_mod_rw_contracts_body/4, xa_mod_rw_exprs_rev/4]).
+-export([xa_mod_alpha_p/1, xa_mod_rest_p/1, xa_mod_valid_seg_loop/3, xa_mod_valid_seg_p/1, xa_mod_valid_name_loop/5, xa_mod_valid_name_p/1, xa_mod_last_slash/3, xa_mod_has_forms_p/1, xa_mod_check_no_slash_sym/2, xa_mod_trait_decl_name/2, xa_mod_trait_def_entry_p/1, xa_mod_trait_method_names/3, xa_mod_trait_exp_map/3, xa_mod_add_trait_exports/3, xa_mod_add_struct_defs/3, xa_mod_add_data_var_defs/3, xa_mod_add_data_vars/5, xa_mod_add_exports_loop/3, xa_mod_prescan_types/2, xa_mod_chk_type_name/2, xa_mod_sym_list_len/2, xa_mod_try_type_hdr/1, xa_mod_prescan_types_safe/2, xa_mod_prescan_exp_syms/2, xa_mod_prescan_mod_exports/2, xa_mod_filter_exp_types/4, xa_mod_prescan_mod_exptyps/2, xa_mod_scan_imp_opts/4, xa_mod_put_imp_tdecls/5, xa_mod_scan_imp_decls/3, xa_mod_scan_body/8, xa_mod_verify_exports/4, xa_mod_macro_names/2, xa_mod_collect_loop/7, xa_mod_parse_only_list/4, xa_mod_parse_imp_opts/6, xa_mod_bind_unqual_keys/7, xa_mod_parse_deferred_imp_opts/4, xa_mod_process_import/7, xa_mod_is_exported_type_p/3, xa_mod_exported_type_arity/3, xa_mod_is_nullary_adt_p/2, xa_mod_is_adt_ctor_p/3, xa_mod_rw_sym/4, xa_mod_rw_type_list/4, xa_mod_rw_type_eval/4, xa_mod_rw_dyn_spec/3, xa_mod_rw_type_cont/4, xa_mod_rw_type/3, xa_mod_rw_type_lex/4, xa_mod_ctr_type_p/2, xa_mod_ctr_spec_p/3, xa_mod_spec_leaf_p/4, xa_mod_rw_rec_items/5, xa_mod_rspec_shape_p/1, xa_mod_rw_rtype/4, xa_mod_rspec_kind/3, xa_mod_merge_arities/3, xa_mod_field_lex/1, xa_mod_rw_field_tail/2, xa_mtp_rtype/5, xa_mtp_hole_items/6, xa_mtp_rec_items/6, xa_mod_wrap_type_p/1, xa_mod_rw_wrap_types/5, xa_mtp_wrap_types/6, xa_mtp_no_hole_tail_p/1, xa_mod_pat_eval/5, xa_mod_pat_rich/4, xa_mod_pat_rich_slots/5, xa_mod_rw_bform/5, xa_list_head_n/2, xa_list_head_n_acc/3, xa_mod_rw_some_spec/3, xa_mod_rw_some_ents/4, xa_mod_pat_list/4, xa_mod_pat_cont/4, xa_mod_rw_bnd_pair/4, xa_mod_rw_expr_list/4, xa_mod_lex_add_bnds/2, xa_mod_bnds_pair_list_p/1, xa_mod_proper_list_p/1, xa_mod_all_proper_pairs_p/1, xa_mfl_consume_p/1, xa_mfl_derive_p/1, xa_mfl_lookup_p/1, xa_mfl_memq/2, xa_mfl_name_in_p/2, xa_mfl_names_in_p/2, xa_mfl_quote_form_p/1, xa_mfl_definer_quote_p/1, xa_mfl_sub/4, xa_mfl_list/4, xa_mfl_call_form_p/1, xa_mfl_any_quote_p/1, xa_mfl_lookup_args_in/5, xa_mfl_lookup_args/4, xa_mfl_list_args/3, xa_mfl_qq_loop/4, xa_mfl_clauses/4, xa_mfl_body_clauses/4, xa_mfl_let_bnds/3, xa_mfl_call/7, xa_mfl_expr/4, xa_mfl_body_loop/3, xa_mfl_specs/2, xa_mfl_has_macro_p/1, xa_mfl_pass/3, xa_mfl_grow/2, xa_mfl_nodes/2, xa_mfl_fix/2, xa_mfl_module/1, xa_mtp_hole_p/1, xa_mtp_hole/3, xa_mtp_opaque/3, xa_mtp_sym/3, xa_mtp_bind/2, xa_mtp_sub/5, xa_mtp_list_loop/6, xa_mtp_list/5, xa_mtp_params_ok/1, xa_mtp_type_sym/3, xa_mtp_type_eval/5, xa_mtp_type_cont/5, xa_mtp_type/4, xa_mtp_params_scope/2, xa_mtp_params_loop/6, xa_mtp_params/5, xa_mtp_lambda/5, xa_mtp_def_hdr_ok/1, xa_mtp_syms_p/1, xa_mtp_mentions_result_p/1, xa_mtp_ret_refined_p/3, xa_mtp_type_call_p/3, xa_mtp_ret/5, xa_mtp_contracts_body/6, xa_mtp_def/5, xa_mtp_bnds_ok/1, xa_mtp_bnds_loop/8, xa_mtp_let/5, xa_mtp_bind_form/5, xa_mtp_cond_cls/6, xa_mtp_case_cls/6, xa_mtp_pat_has_hole/1, xa_mtp_pat_syms/2, xa_mtp_match_cls/7, xa_mtp_call_head/3, xa_mtp_some_form/6, xa_mtp_ifmatch_form/6, xa_mtp_expr_tp/5, xa_mtp_expr/4, xa_mtp_def_names/2, xa_mod_tpl_root/3, xa_mod_rw_qq_vec/5, xa_mod_rw_qq_eval/5, xa_mod_rw_qq_cont/4, xa_mod_rw_csym/4, xa_mod_rw_expr_eval/4, xa_mod_rw_expr_cond/4, xa_mod_rw_expr_casecls/4, xa_mod_rw_expr_matchcls/5, xa_mod_rw_expr_cont/4, xa_mod_rw_expr/3, xa_mod_rw_exprs/3, xa_mod_rw_exprs_loop/4, xa_mod_param_lex_loop/2, xa_mod_rw_params_loop/4, xa_mod_rw_param_spec/3, xa_mod_rw_params/3, xa_mod_rw_contracts_body/4]).
 
 %% Tests whether an ASCII byte is a valid leading character for a module name segment (`A-Z`, `a-z`, `_`).
 xa_mod_alpha_p(C) ->
@@ -199,14 +199,6 @@ xa_mod_trait_method_names(Ms, Mname, Acc) ->
                 end
             )
         end
-    end.
-
-%% Registers a module trait and its methods in the module definition table, so they are qualified, exported,
-%% kept private and imported exactly as the module's functions and types are.
-xa_mod_add_trait_defs(Names, Defmap) ->
-    case (Names =:= nil orelse Names =:= []) of
-        true -> Defmap;
-        false -> xa_mod_add_trait_defs(al_cdr(Names), xa_avl_put(al_car(Names), true, Defmap))
     end.
 
 %% Maps each trait a module declares to its method names, so `(export Ord)` exports the trait's methods with it.
@@ -450,7 +442,7 @@ xa_mod_prescan_mod_exptyps(Forms, Acc) ->
                 (string:lowercase(al_str(al_car(F))) =:= "module") andalso
                 al_pairp(al_cdr(F)) andalso
                 is_atom(al_nth(1, F)) andalso
-                al_truthy(xa_proper_list_p(F))) of
+                al_truthy(xa_asm_proper_list_p(F))) of
                 true ->
                     Mname = string:lowercase(al_str(al_nth(1, F))),
                     case (al_truthy(xa_mod_valid_name_p(Mname)) andalso al_null(xa_avl_get(Mname, Acc))) of
@@ -482,7 +474,7 @@ xa_mod_scan_imp_opts(Opts, Hasas, Hasonly, Onlyset) ->
                             false -> [true, nil, nil]
                         end;
                         false -> case (Ks =:= ":only") of
-                            true -> case (al_pairp(al_cdr(Opts)) andalso al_truthy(xa_proper_list_p(al_nth(1, Opts)))) of
+                            true -> case (al_pairp(al_cdr(Opts)) andalso al_truthy(xa_asm_proper_list_p(al_nth(1, Opts)))) of
                                 true ->
                                     xa_mod_scan_imp_opts(
                                         al_cdr(al_cdr(Opts)),
@@ -520,7 +512,7 @@ xa_mod_put_imp_tdecls(Ks, Typmap, Hasonly, Onlyset, Stbl) ->
 
 %% Updates a module body's field-type declaration table when an unqualified `(import mod ...)` brings types in scope.
 xa_mod_scan_imp_decls(Impform, ModExptyps, Decls) ->
-    case (al_truthy(xa_proper_list_p(Impform)) andalso
+    case (al_truthy(xa_asm_proper_list_p(Impform)) andalso
         al_pairp(al_cdr(Impform)) andalso
         is_atom(al_nth(1, Impform))) of
         true ->
@@ -566,7 +558,7 @@ xa_mod_scan_body(Body, Mname, Exps, Defmap, Typmap, Adtset, FieldDecls, ModExpty
                                 ModExptyps
                             );
                             false -> case (Hn =:= "export") of
-                                true -> case al_null(xa_proper_list_p(F)) of
+                                true -> case al_null(xa_asm_proper_list_p(F)) of
                                     true -> error(("Module error: invalid export form in module " ++ Mname));
                                     false ->
                                         xa_mod_scan_body(
@@ -621,7 +613,7 @@ xa_mod_scan_body(Body, Mname, Exps, Defmap, Typmap, Adtset, FieldDecls, ModExpty
                                                         false -> true
                                                     end,
                                                     _Bchk = xa_mod_chk_type_name(Sname, Mname),
-                                                    _Pchk = case al_truthy(xa_proper_list_p(F)) of
+                                                    _Pchk = case al_truthy(xa_asm_proper_list_p(F)) of
                                                         true -> true;
                                                         false -> error("Struct error: malformed struct form")
                                                     end,
@@ -672,7 +664,7 @@ xa_mod_scan_body(Body, Mname, Exps, Defmap, Typmap, Adtset, FieldDecls, ModExpty
                                                         )
                                                 end;
                                                 false -> case (Hn =:= "type") of
-                                                    true -> case (al_null(xa_proper_list_p(F)) orelse (not (xa_list_len(F) =:= 3))) of
+                                                    true -> case (al_null(xa_asm_proper_list_p(F)) orelse (not (xa_list_len(F) =:= 3))) of
                                                         true -> error("Type error: expected (type Name Target)");
                                                         false ->
                                                             Hinfo_2 = xa_parse_type_hdr(al_nth(1, F), "Type error"),
@@ -698,7 +690,7 @@ xa_mod_scan_body(Body, Mname, Exps, Defmap, Typmap, Adtset, FieldDecls, ModExpty
                                                             al_cdr(Body),
                                                             Mname,
                                                             Exps,
-                                                            xa_mod_add_trait_defs(
+                                                            xa_str_list_to_avl(
                                                                 al_cons(xa_mod_trait_decl_name(F, Mname), xa_mod_trait_method_names(al_cdr(al_cdr(F)), Mname, nil)),
                                                                 Defmap
                                                             ),
@@ -759,7 +751,7 @@ xa_mod_collect_loop(Forms, Modmap, Topdefs, Toptypes, Topadt, GlobalDecls, ModEx
                 true ->
                     Hn = string:lowercase(al_str(al_car(F))),
                     case (Hn =:= "module") of
-                        true -> case (al_null(xa_proper_list_p(F)) orelse
+                        true -> case (al_null(xa_asm_proper_list_p(F)) orelse
                             al_null(al_pairp(al_cdr(F))) orelse
                             al_null(is_atom(al_nth(1, F)))) of
                             true -> error("Module error: expected (module name ...)");
@@ -851,7 +843,7 @@ xa_mod_collect_loop(Forms, Modmap, Topdefs, Toptypes, Topadt, GlobalDecls, ModEx
                                             ModExptyps
                                         );
                                         false -> case (Hn =:= "type") of
-                                            true -> case (al_null(xa_proper_list_p(F)) orelse (not (xa_list_len(F) =:= 3))) of
+                                            true -> case (al_null(xa_asm_proper_list_p(F)) orelse (not (xa_list_len(F) =:= 3))) of
                                                 true -> error("Type error: expected (type Name Target)");
                                                 false ->
                                                     Hinfo_2 = xa_parse_type_hdr(al_nth(1, F), "Type error"),
@@ -919,7 +911,7 @@ xa_mod_parse_imp_opts(Opts, Tname, Expmap, Alias, Onlyset, Hasonly) ->
                         false -> case (Ks =:= ":only") of
                             true -> case (al_truthy(Hasonly) orelse
                                 al_null(al_pairp(al_cdr(Opts))) orelse
-                                al_null(xa_proper_list_p(al_nth(1, Opts)))) of
+                                al_null(xa_asm_proper_list_p(al_nth(1, Opts)))) of
                                 true -> error(("Module error: invalid :only option in import of " ++ Tname));
                                 false ->
                                     Os = xa_mod_parse_only_list(al_nth(1, Opts), Tname, Expmap, nil),
@@ -971,13 +963,6 @@ xa_mod_bind_unqual_keys(Keys, Tname, Curmod, Localdefs, Unqual, Macset, Partial)
             end
     end.
 
-%% Copies all keys from an AVL set `ks` into `dst` (used to union repeated `:as` `:only` import sets).
-xa_mod_avl_union(Ks, Dst) ->
-    case (Ks =:= nil orelse Ks =:= []) of
-        true -> Dst;
-        false -> xa_mod_avl_union(al_cdr(Ks), xa_avl_put(al_car(Ks), true, Dst))
-    end.
-
 %% Parses `:as <alias>` and `:only (...)` options on a deferred Phase-1 sibling `(import ...)` without validating export membership yet.
 xa_mod_parse_deferred_imp_opts(Opts, Tname, Alias, Hasonly) ->
     case (Opts =:= nil orelse Opts =:= []) of
@@ -1003,7 +988,7 @@ xa_mod_parse_deferred_imp_opts(Opts, Tname, Alias, Hasonly) ->
                         false -> case (Ks =:= ":only") of
                             true -> case (al_truthy(Hasonly) orelse
                                 al_null(al_pairp(al_cdr(Opts))) orelse
-                                al_null(xa_proper_list_p(al_nth(1, Opts)))) of
+                                al_null(xa_asm_proper_list_p(al_nth(1, Opts)))) of
                                 true -> error(("Module error: invalid :only option in import of " ++ Tname));
                                 false -> xa_mod_parse_deferred_imp_opts(al_cdr(al_cdr(Opts)), Tname, Alias, true)
                             end;
@@ -1016,7 +1001,7 @@ xa_mod_parse_deferred_imp_opts(Opts, Tname, Alias, Hasonly) ->
 %% Processes one `(import mod [:as alias] [:only ...])` form, validating module existence and updating
 %% alias/unqualified maps.
 xa_mod_process_import(Impform, Curmod, Localdefs, Unqual, Aliases, Modmap, Partial) ->
-    case (al_null(xa_proper_list_p(Impform)) orelse
+    case (al_null(xa_asm_proper_list_p(Impform)) orelse
         al_null(al_pairp(al_cdr(Impform))) orelse
         al_null(is_atom(al_nth(1, Impform)))) of
         true -> error("Module error: invalid import declaration");
@@ -1069,7 +1054,7 @@ xa_mod_process_import(Impform, Curmod, Localdefs, Unqual, Aliases, Modmap, Parti
                                 false ->
                                     Mqallowed = case (Aprev_1 =:= nil orelse Aprev_1 =:= []) of
                                         true -> Qallowed;
-                                        false -> xa_mod_avl_union(xa_avl_keys_stk([al_nth(1, al_cdr(Aprev_1))], nil), Qallowed)
+                                        false -> xa_str_list_to_avl(xa_avl_keys_stk([al_nth(1, al_cdr(Aprev_1))], nil), Qallowed)
                                     end,
                                     Naliases = xa_avl_put(Apfx_1, [Tname, Mqallowed, Expmap], Aliases),
                                     case (Alias_1 =:= nil orelse Alias_1 =:= []) of
@@ -1252,7 +1237,7 @@ xa_mod_rw_type_eval(Texpr, Tpset, Env, Kstk) ->
                 Env,
                 Kstk
             );
-            false -> case ((is_list(Texpr) andalso Texpr =/= []) andalso al_truthy(xa_proper_list_p(Texpr))) of
+            false -> case ((is_list(Texpr) andalso Texpr =/= []) andalso al_truthy(xa_asm_proper_list_p(Texpr))) of
                 true -> xa_mod_rw_type_list(Texpr, Tpset, Env, Kstk);
                 false -> xa_mod_rw_type_cont(Texpr, Tpset, Env, Kstk)
             end
@@ -1265,7 +1250,7 @@ xa_mod_rw_dyn_spec(Spec, Tpset, Env) ->
     case is_atom(Spec) of
         true -> xa_mod_rw_sym(Spec, nil, nil, Env);
         false -> case ((is_list(Spec) andalso Spec =/= []) andalso
-            al_truthy(xa_proper_list_p(Spec)) andalso
+            al_truthy(xa_asm_proper_list_p(Spec)) andalso
             is_atom(al_car(Spec))) of
             true -> al_cons(xa_mod_rw_sym(al_car(Spec), nil, nil, Env), xa_mod_rw_type_all(al_cdr(Spec), Tpset, Env, nil));
             false -> Spec
@@ -1358,7 +1343,7 @@ xa_mod_rw_rec_items(Items, Tpset, Env, Lex, Acc) ->
         true -> xa_rev_prepend(Acc, Items);
         false ->
             A = al_car(Items),
-            N = case ((is_list(A) andalso A =/= []) andalso al_truthy(xa_proper_list_p(A))) of
+            N = case ((is_list(A) andalso A =/= []) andalso al_truthy(xa_asm_proper_list_p(A))) of
                 true -> xa_list_len(A);
                 false -> 0
             end,
@@ -1394,7 +1379,7 @@ xa_mod_rspec_shape_p(Texpr) ->
                                 true ->
                                     case al_pairp(al_cdr(al_cdr(Texpr))) of
                                         true ->
-                                            case al_truthy(xa_proper_list_p(Texpr)) of
+                                            case al_truthy(xa_asm_proper_list_p(Texpr)) of
                                                 true ->
                                                     xa_ref_preds_shape_p(al_cdr(al_cdr(Texpr)));
                                                 false -> nil
@@ -1489,14 +1474,14 @@ xa_mod_rw_field_tail(Sp, Env) ->
 %% `(,ty (i64 p (pos-p p)))` called a top-level `pos-p` at the use site.
 xa_mtp_rtype(Texpr, Tpset, Mlex, Env, Sc) ->
     case ((is_list(Texpr) andalso Texpr =/= []) andalso
-        al_truthy(xa_proper_list_p(Texpr)) andalso
+        al_truthy(xa_asm_proper_list_p(Texpr)) andalso
         al_truthy(xa_mtp_hole_p(al_car(Texpr))) andalso
         al_truthy(xa_mtp_no_hole_tail_p(al_cdr(Texpr)))) of
         true -> al_cons(xa_mtp_hole(al_car(Texpr), Mlex, Env), xa_mtp_hole_items(al_cdr(Texpr), Tpset, Mlex, Env, Sc, nil));
         false -> case (al_truthy(xa_mod_wrap_type_p(Texpr)) andalso al_truthy(xa_mtp_no_hole_tail_p(al_cdr(Texpr)))) of
             true -> al_cons(al_car(Texpr), xa_mtp_wrap_types(al_cdr(Texpr), Tpset, Mlex, Env, Sc, nil));
             false -> case (al_truthy(xa_rec_type_p(Texpr)) andalso
-                al_truthy(xa_proper_list_p(Texpr)) andalso
+                al_truthy(xa_asm_proper_list_p(Texpr)) andalso
                 al_truthy(xa_mtp_no_hole_tail_p(al_cdr(Texpr)))) of
                 true -> al_cons(al_car(Texpr), xa_mtp_rec_items(al_cdr(Texpr), Tpset, Mlex, Env, Sc, nil));
                 false -> case (al_truthy(xa_mod_ctr_type_p(Texpr, Env)) andalso
@@ -1526,7 +1511,7 @@ xa_mtp_hole_items(Items, Tpset, Mlex, Env, Sc, Acc) ->
                 Env,
                 Sc,
                 al_cons(case ((is_list(A) andalso A =/= []) andalso
-                    al_truthy(xa_proper_list_p(A)) andalso
+                    al_truthy(xa_asm_proper_list_p(A)) andalso
                     (not al_null(xa_rec_kw_name(al_car(A))))) of
                     true -> al_car(xa_mtp_rec_items([A], Tpset, Mlex, Env, Sc, nil));
                     false -> xa_mtp_rtype(A, Tpset, Mlex, Env, Sc)
@@ -1544,7 +1529,7 @@ xa_mtp_rec_items(Items, Tpset, Mlex, Env, Sc, Acc) ->
             A = al_car(Items),
             N = case ((is_list(A) andalso A =/= []) andalso
                 al_null(xa_mtp_hole_p(A)) andalso
-                al_truthy(xa_proper_list_p(A))) of
+                al_truthy(xa_asm_proper_list_p(A))) of
                 true -> xa_list_len(A);
                 false -> 0
             end,
@@ -1573,7 +1558,7 @@ xa_mtp_rec_items(Items, Tpset, Mlex, Env, Sc, Acc) ->
 xa_mod_wrap_type_p(Texpr) ->
     case (is_list(Texpr) andalso Texpr =/= []) of
         true ->
-            case al_truthy(xa_proper_list_p(Texpr)) of
+            case al_truthy(xa_asm_proper_list_p(Texpr)) of
                 true ->
                     case al_pairp(al_cdr(Texpr)) of
                         true ->
@@ -1670,7 +1655,7 @@ xa_mod_pat_eval(Pat, Headp, Env, Pvars, Kstk) ->
                             Hn = string:lowercase(al_str(Hd)),
                             case ((Hn =:= "quote") orelse (Hn =:= "__xa_vec_lit")) of
                                 true -> xa_mod_pat_cont(Pat, Pvars, Env, Kstk);
-                                false -> case al_null(xa_proper_list_p(al_cdr(Pat))) of
+                                false -> case al_null(xa_asm_proper_list_p(al_cdr(Pat))) of
                                     true -> error(case (Hn =:= "or") of
     true -> "match: invalid or pattern";
     false -> "match: invalid pattern list"
@@ -2132,7 +2117,7 @@ xa_mfl_qq_loop(Stk, Fl, Fv, Acc) ->
                     Hd = al_car(Q),
                     Tl = al_cdr(Q),
                     case (is_atom(Hd) andalso (string:lowercase(al_str(Hd)) =:= "__xa_vec_lit")) of
-                        true -> xa_mfl_qq_loop(xa_chk_push_qq_list(Tl, Depth, Rem), Fl, Fv, Acc);
+                        true -> xa_mfl_qq_loop(xa_ffi_push_env_exprs(Tl, Depth, Rem), Fl, Fv, Acc);
                         false -> case (is_atom(Hd) andalso
                             ((string:lowercase(al_str(Hd)) =:= "unquote") orelse
                                 (string:lowercase(al_str(Hd)) =:= "unquote-splicing")) andalso
@@ -2523,13 +2508,6 @@ xa_mtp_bind(X, Sc) ->
         false -> Sc
     end.
 
-%% Reverses accumulated prefix elements onto a dotted or unquoted tail during template list rewriting.
-xa_mtp_rev_onto(Acc, Tail) ->
-    case (Acc =:= nil orelse Acc =:= []) of
-        true -> Tail;
-        false -> xa_mtp_rev_onto(al_cdr(Acc), al_cons(al_car(Acc), Tail))
-    end.
-
 %% Thin dispatch helper invoking `xa-mtp-expr-tp` on a template subform with the active type-parameter set.
 xa_mtp_sub(F, Sc, Mlex, Env, Tpset) ->
     xa_mtp_expr_tp(F, Sc, Mlex, Env, Tpset).
@@ -2539,9 +2517,9 @@ xa_mtp_list_loop(Xs, Sc, Mlex, Env, Tpset, Acc) ->
     case (Xs =:= nil orelse Xs =:= []) of
         true -> lists:reverse(Acc);
         false -> case al_null((is_list(Xs) andalso Xs =/= [])) of
-            true -> xa_mtp_rev_onto(Acc, Xs);
+            true -> xa_obj_wasm_bs(Acc, Xs);
             false -> case al_truthy(xa_mtp_hole_p(Xs)) of
-                true -> xa_mtp_rev_onto(Acc, xa_mtp_hole(Xs, Mlex, Env));
+                true -> xa_obj_wasm_bs(Acc, xa_mtp_hole(Xs, Mlex, Env));
                 false -> xa_mtp_list_loop(
                     al_cdr(Xs),
                     Sc,
@@ -2573,7 +2551,7 @@ xa_mtp_params_ok(Ps) ->
                     ((is_list(P) andalso P =/= []) andalso
                         (is_atom(al_car(P)) orelse al_truthy(xa_mtp_hole_p(al_car(P)))) andalso
                         al_pairp(al_cdr(P)) andalso
-                        al_truthy(xa_proper_list_p(P)) andalso
+                        al_truthy(xa_asm_proper_list_p(P)) andalso
                         (xa_list_len(P) =< 3))) of
                     true -> xa_mtp_params_ok(al_cdr(Ps));
                     false -> nil
@@ -2623,9 +2601,9 @@ xa_mtp_type_cont(Val, Tpset, Mlex, Env, Kstk) ->
             case (Todo =:= nil orelse Todo =:= []) of
                 true -> xa_mtp_type_cont(lists:reverse(Ndone), Tpset, Mlex, Env, Rem);
                 false -> case al_truthy(xa_mtp_hole_p(Todo)) of
-                    true -> xa_mtp_type_cont(xa_mtp_rev_onto(Ndone, xa_mtp_hole(Todo, Mlex, Env)), Tpset, Mlex, Env, Rem);
+                    true -> xa_mtp_type_cont(xa_obj_wasm_bs(Ndone, xa_mtp_hole(Todo, Mlex, Env)), Tpset, Mlex, Env, Rem);
                     false -> case al_null((is_list(Todo) andalso Todo =/= [])) of
-                        true -> xa_mtp_type_cont(xa_mtp_rev_onto(Ndone, Todo), Tpset, Mlex, Env, Rem);
+                        true -> xa_mtp_type_cont(xa_obj_wasm_bs(Ndone, Todo), Tpset, Mlex, Env, Rem);
                         false -> xa_mtp_type_eval(al_car(Todo), Tpset, Mlex, Env, al_cons([0, Ndone, al_cdr(Todo)], Rem))
                     end
                 end
@@ -2649,9 +2627,9 @@ xa_mtp_params_loop(Ps, Sc, Mlex, Env, Tpset, Acc) ->
     case (Ps =:= nil orelse Ps =:= []) of
         true -> lists:reverse(Acc);
         false -> case al_null((is_list(Ps) andalso Ps =/= [])) of
-            true -> xa_mtp_rev_onto(Acc, Ps);
+            true -> xa_obj_wasm_bs(Acc, Ps);
             false -> case al_truthy(xa_mtp_hole_p(Ps)) of
-                true -> xa_mtp_rev_onto(Acc, xa_mtp_hole(Ps, Mlex, Env));
+                true -> xa_obj_wasm_bs(Acc, xa_mtp_hole(Ps, Mlex, Env));
                 false -> P = al_car(Ps),
                 xa_mtp_params_loop(
                     al_cdr(Ps),
@@ -2710,7 +2688,7 @@ xa_mtp_def_hdr_ok(Hdr) ->
         false -> case al_truthy(xa_mtp_hole_p(Hdr)) of
             true -> true;
             false -> case ((is_list(Hdr) andalso Hdr =/= []) andalso
-                al_truthy(xa_proper_list_p(Hdr)) andalso
+                al_truthy(xa_asm_proper_list_p(Hdr)) andalso
                 al_pairp(al_cdr(Hdr)) andalso
                 ((is_atom(al_car(Hdr)) andalso (not al_null(al_car(Hdr)))) orelse
                     al_truthy(xa_mtp_hole_p(al_car(Hdr))))) of
@@ -2865,7 +2843,7 @@ xa_mtp_type_call_p(P0, Env, Tpset) ->
 xa_mtp_ret(Rawret, Sc, Mlex, Env, Tpset) ->
     Two = case (is_list(Rawret) andalso Rawret =/= []) of
         true ->
-            case al_truthy(xa_proper_list_p(Rawret)) of
+            case al_truthy(xa_asm_proper_list_p(Rawret)) of
                 true ->
                     (al_pairp(al_cdr(Rawret)) andalso al_null(al_cdr(al_cdr(Rawret))));
                 false -> nil
@@ -2890,9 +2868,9 @@ xa_mtp_contracts_body(Xs, Sc, Mlex, Env, Tpset, Acc) ->
     case (Xs =:= nil orelse Xs =:= []) of
         true -> lists:reverse(Acc);
         false -> case al_null((is_list(Xs) andalso Xs =/= [])) of
-            true -> xa_mtp_rev_onto(Acc, Xs);
+            true -> xa_obj_wasm_bs(Acc, Xs);
             false -> case al_truthy(xa_mtp_hole_p(Xs)) of
-                true -> xa_mtp_rev_onto(Acc, xa_mtp_hole(Xs, Mlex, Env));
+                true -> xa_obj_wasm_bs(Acc, xa_mtp_hole(Xs, Mlex, Env));
                 false -> F = al_car(Xs),
                 case al_truthy(xa_mtp_hole_p(F)) of
                     true -> xa_mtp_contracts_body(al_cdr(Xs), Sc, Mlex, Env, Tpset, al_cons(xa_mtp_hole(F, Mlex, Env), Acc));
@@ -2965,7 +2943,7 @@ xa_mtp_def(F, Sc, Mlex, Env, Tpset) ->
         true ->
             Genp = ((is_list(Hdr) andalso Hdr =/= []) andalso al_null(xa_mtp_hole_p(Hdr))),
             Tpset1 = case al_truthy(Genp) of
-                true -> xa_str_list_to_avl(xa_mtp_tparam_names(al_cdr(Hdr), nil), Tpset);
+                true -> xa_str_list_to_avl(xa_fev_sym_names(al_cdr(Hdr), nil), Tpset);
                 false -> Tpset
             end,
             Pr = xa_mtp_params(al_nth(2, F), Sc, Mlex, Env, Tpset1),
@@ -2996,13 +2974,6 @@ end)]];
         false -> xa_mtp_opaque(F, Mlex, Env)
     end.
 
-%% Lowercase names of a template def's generic type parameter symbols.
-xa_mtp_tparam_names(Tps, Acc) ->
-    case (Tps =:= nil orelse Tps =:= []) of
-        true -> lists:reverse(Acc);
-        false -> xa_mtp_tparam_names(al_cdr(Tps), al_cons(string:lowercase(al_str(al_car(Tps))), Acc))
-    end.
-
 %% Validates that a template `let`/`let*`/`par-let` binding list has recognizable binder shapes before
 %% scope-aware rewriting.
 xa_mtp_bnds_ok(Bnds) ->
@@ -3014,7 +2985,7 @@ xa_mtp_bnds_ok(Bnds) ->
             case ((is_atom(B) andalso (not (B =:= nil orelse B =:= []))) orelse
                 al_truthy(xa_mtp_hole_p(B)) orelse
                 ((is_list(B) andalso B =/= []) andalso
-                    al_truthy(xa_proper_list_p(B)) andalso
+                    al_truthy(xa_asm_proper_list_p(B)) andalso
                     al_pairp(al_cdr(B)) andalso
                     al_null(al_cdr(al_cdr(B))) andalso
                     (is_atom(al_car(B)) orelse
@@ -3131,9 +3102,9 @@ xa_mtp_cond_cls(Cls, Sc, Mlex, Env, Tpset, Acc) ->
     case (Cls =:= nil orelse Cls =:= []) of
         true -> lists:reverse(Acc);
         false -> case al_null((is_list(Cls) andalso Cls =/= [])) of
-            true -> xa_mtp_rev_onto(Acc, Cls);
+            true -> xa_obj_wasm_bs(Acc, Cls);
             false -> case al_truthy(xa_mtp_hole_p(Cls)) of
-                true -> xa_mtp_rev_onto(Acc, xa_mtp_hole(Cls, Mlex, Env));
+                true -> xa_obj_wasm_bs(Acc, xa_mtp_hole(Cls, Mlex, Env));
                 false -> Cl = al_car(Cls),
                 xa_mtp_cond_cls(
                     al_cdr(Cls),
@@ -3155,9 +3126,9 @@ xa_mtp_case_cls(Cls, Sc, Mlex, Env, Tpset, Acc) ->
     case (Cls =:= nil orelse Cls =:= []) of
         true -> lists:reverse(Acc);
         false -> case al_null((is_list(Cls) andalso Cls =/= [])) of
-            true -> xa_mtp_rev_onto(Acc, Cls);
+            true -> xa_obj_wasm_bs(Acc, Cls);
             false -> case al_truthy(xa_mtp_hole_p(Cls)) of
-                true -> xa_mtp_rev_onto(Acc, xa_mtp_hole(Cls, Mlex, Env));
+                true -> xa_obj_wasm_bs(Acc, xa_mtp_hole(Cls, Mlex, Env));
                 false -> Cl = al_car(Cls),
                 xa_mtp_case_cls(
                     al_cdr(Cls),
@@ -3242,9 +3213,9 @@ xa_mtp_match_cls(Cls, Isrecv, Sc, Mlex, Env, Tpset, Acc) ->
     case (Cls =:= nil orelse Cls =:= []) of
         true -> lists:reverse(Acc);
         false -> case al_null((is_list(Cls) andalso Cls =/= [])) of
-            true -> xa_mtp_rev_onto(Acc, Cls);
+            true -> xa_obj_wasm_bs(Acc, Cls);
             false -> case al_truthy(xa_mtp_hole_p(Cls)) of
-                true -> xa_mtp_rev_onto(Acc, xa_mtp_hole(Cls, Mlex, Env));
+                true -> xa_obj_wasm_bs(Acc, xa_mtp_hole(Cls, Mlex, Env));
                 false -> Cl = al_car(Cls),
                 xa_mtp_match_cls(
                     al_cdr(Cls),
@@ -3300,7 +3271,7 @@ xa_mtp_some_form(F, IsIf, Sc, Mlex, Env, Tpset) ->
                 true -> [al_car(F) | al_cons(xa_mtp_hole(Spec, Mlex, Env), xa_mtp_list(Rest, Sc, Mlex, Env, Tpset))];
                 false -> case ((is_list(Spec) andalso Spec =/= []) andalso
                     (is_atom(al_car(Spec)) orelse al_truthy(xa_mtp_hole_p(al_car(Spec)))) andalso
-                    al_truthy(xa_proper_list_p(Spec)) andalso
+                    al_truthy(xa_asm_proper_list_p(Spec)) andalso
                     (xa_list_len(Spec) =:= 2)) of
                     true -> Br = xa_mtp_bnds_loop([Spec], Sc, true, Sc, Mlex, Env, Tpset, nil),
                     Nspec = al_car(al_car(Br)),
@@ -3352,7 +3323,7 @@ xa_mtp_expr_tp(F, Sc, Mlex, Env, Tpset) ->
         end;
         false -> case al_truthy(xa_mtp_hole_p(F)) of
             true -> xa_mtp_hole(F, Mlex, Env);
-            false -> case al_null(xa_proper_list_p(F)) of
+            false -> case al_null(xa_asm_proper_list_p(F)) of
                 true -> xa_mtp_opaque(F, Mlex, Env);
                 false -> case al_null(is_atom(al_car(F))) of
                     true -> xa_mtp_list(F, Sc, Mlex, Env, Tpset);
@@ -3996,18 +3967,11 @@ xa_mod_rw_contracts_body(Xs, Lex, Env, Acc) ->
                                 Env,
                                 al_cons(al_cons(al_car(F), xa_mod_rw_exprs(al_cdr(F), Lex, Env)), Acc)
                             );
-                            false -> xa_mod_rw_exprs_rev(Xs, Lex, Env, Acc)
+                            false -> xa_mod_rw_exprs_loop(Xs, Lex, Env, Acc)
                         end
                     end;
-                false -> xa_mod_rw_exprs_rev(Xs, Lex, Env, Acc)
+                false -> xa_mod_rw_exprs_loop(Xs, Lex, Env, Acc)
             end
-    end.
-
-%% Tail-recursively qualifies remaining body forms onto an existing reversed accumulator.
-xa_mod_rw_exprs_rev(Xs, Lex, Env, Acc) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> lists:reverse(Acc);
-        false -> xa_mod_rw_exprs_rev(al_cdr(Xs), Lex, Env, al_cons(xa_mod_rw_expr(al_car(Xs), Lex, Env), Acc))
     end.
 
 %% Alien semantics helpers

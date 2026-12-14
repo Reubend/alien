@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 208 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 203 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_mod_all_types_env/1, xa_mod_collect_typs_unqual/4, xa_mod_type_arity/2, xa_mod_rw_ret_sig/3, xa_mod_ret_result_p/4, xa_mod_result_tn/1, xa_mod_rw_struct_fields/4, xa_mod_rw_data_vars/6, xa_mod_rw_top_hdr/2, xa_mod_env_with_tpset/2, xa_mod_rw_hdr_tnames/3, xa_mod_rw_hdr_tcon/2, xa_mod_rw_hdr_tcons/3, xa_mod_rw_where_cons/4, xa_mod_rw_type_all/4, xa_mod_rw_def_hdr_cons/2, xa_mod_rw_def_form/2, xa_mod_put_tdecls/3, xa_mod_mac_param_lex/2, xa_mod_env_mt/1, xa_mfl_copyset/3, xa_mod_rw_def_copy/2, xa_mod_rw_defmacro_form/2, xa_mod_rw_trait_name/2, xa_mod_rw_method_name/3, xa_mod_tp_set/2, xa_mod_rw_trait_ctrs/4, xa_mod_rw_trait_msig/3, xa_mod_rw_trait_method/5, xa_mod_rw_trait_methods/6, xa_mod_rw_super_spec/2, xa_mod_rw_super_list/3, xa_mod_rw_super_entry/2, xa_mod_rw_trait_form/2, xa_mod_rw_impl_method/4, xa_mod_rw_impl_methods/5, xa_mod_rw_assoc_decl/4, xa_mod_rw_assoc_bind/2, xa_mod_rw_impl_form/2, xa_mod_rw_cimpl_form/2, xa_mod_rw_pimpl_form/2, xa_mod_pimpl_tp_set/2, xa_mod_rw_pimpl_tps/3, xa_mod_rw_top_list_u/6, xa_mod_priv_keys_loop/4, xa_mod_build_privmap_loop/3, xa_mod_ac_inc/2, xa_mod_ac_inc_list/2, xa_mod_ac_consume/2, xa_mod_struct_field_keys/3, xa_mod_struct_gen_keys/2, xa_mod_data_field_keys/3, xa_mod_data_var_keys/2, xa_mod_data_gen_keys/2, xa_mod_put_exp_keys/3, xa_mod_build_authcounts/3, xa_mod_imp_only_set/2, xa_mod_imp_unqual_opts/3, xa_mod_imp_add_types/6, xa_mod_imp_types_step/3, xa_mod_top_decl_defs/4, xa_mod_valid_str_list_p/1, xa_mod_valid_typ_list_p/1, xa_mod_valid_meta_p/1, xa_mod_avl_from_strs/3, xa_mod_avl_from_typs/2, xa_mod_ifm_mods/2, xa_mod_seed_exptyps/3, xa_mod_exported_typ_pairs/4, xa_mod_exported_nullaries/4, xa_mod_exported_macs/3, xa_mod_mrec_to_meta/2, xa_mod_extract_metas_loop/4, xa_mod_unit_iface/2, xa_mod_localize_priv_defs/3, xa_mod_filter_pub_defs/4, xa_mod_any_key_prefix_p/3, xa_mod_any_vmeta_pub_p/3, xa_mod_filter_pub_metas/6, xa_mod_ifm_types/2, xa_expand_modules_if_ext/2, xa_expand_modules_if_opt/3, xa_expand_modules_if/2, xa_expand_modules_with_mods_ext/5, xa_expand_modules_with_mods_opt/4, xa_expand_modules/1, xa_mod_push_param_preds/2, xa_mod_push_clause_bodies/2, xa_mod_push_any/2, xa_mod_push_pairs/2, xa_mod_chk_expr_slow/3, xa_mod_chk_expr_loop/1, xa_mod_chk_modbody/2, xa_mod_chk_top_push/2, xa_mod_chk_nested_modimp/1, xa_mod_priv_of_fn/1, xa_mod_chk_priv_quote/3, xa_mod_push_param_types/2, xa_mod_push_let_lhs_types/2, xa_mod_chk_priv_loop_ex/4, xa_mod_chk_export_priv/2, xa_mod_chk_defun_priv_in_ex/4, xa_mod_find_privmeta/5, xa_mod_chk_mtop_inner_def/1, xa_mod_decl_names/2, xa_mod_trait_members/2, xa_mod_impl_members/2, xa_mod_chk_names_own/2, xa_mod_chk_mtop_members/2, xa_mod_xam_mangled_p/1, xa_mod_own_of_def/3, xa_tr_impl_helper_p/1, xa_mod_enforce_loop/6, xa_mod_enforce_privs_opts/2, xa_mod_chk_gen_collisions/2, xa_mod_gen_own_all/3, xa_mod_gen_own_rev/3, xa_mod_gen_head/1, xa_mod_gen_units/2, xa_mod_gen_hdr_str/1, xa_mod_gen_scan/5, xa_mod_gen_note_all/7, xa_mod_gen_note/7, xa_mod_gen_scope/1, xa_mod_gen_decl_names/3, xa_mod_gen_sfields/3, xa_mod_gen_sure_type_p/3, xa_mod_gen_builtin_type_p/1, xa_mod_gen_decls/2, xa_mod_chk_decl_members/3, xa_mod_chk_variant_members/2, xa_mod_chk_no_slash_names/1, xa_mod_gen_sure_fields/1, xa_mod_gen_sym_in_p/2, xa_mod_gen_variant_names/2, xa_mod_gen_same_p/3, xa_mod_gen_canon/5, xa_mod_gen_pins/3, xa_mod_gen_pin_strs/2, xa_mod_gen_pin_walk/2, xa_mod_gen_pin_rec/3, xa_mod_gen_pin_vec/4, xa_mod_gen_pin_clauses/3, xa_mod_chk_privs_pre/1, xa_mod_enforce_privs/1, xa_def_hdr_name/1, xa_ta_has_alias_p/2, xa_ta_collect_sd_loop/2, xa_ta_sd_mark_nt/3, xa_ta_valid_tparams_p/2, xa_ta_valid_meta_p/1, xa_ta_seed_metas/3, xa_ta_collect_aliases/4, xa_ta_tpset_submap/2, xa_ta_bind_submap/3, xa_ta_exp_eval/7, xa_ta_exp_eval_at/7, xa_ta_exp_cont/5, xa_ta_type_lim/1, xa_ta_total_lim/1, xa_ta_chk_size/2, xa_ta_rw_type/5, xa_ta_unwrap_nt/3, xa_ta_unwrap_nt_list/4, xa_ta_check_target/3, xa_ta_validate_all/8, xa_ta_rw_expr_list/6, xa_ta_rw_expr_clauses/7, xa_ta_rw_some_spec/5, xa_ta_rw_some_inits/6, xa_ta_rw_some_ents/6, xa_ta_rw_pat/5, xa_ta_rw_pslots/6, xa_ta_rw_bnd_lhs/5, xa_ta_rw_bnds_plain_p/1, xa_ta_rw_need_expr/4, xa_ta_rw_need_let/4, xa_ta_rw_expr_eval/6, xa_ta_rw_expr_cont/6, xa_ta_rw_params/6, xa_ta_rw_ret/5, xa_ta_rw_struct_fields/6, xa_ta_rw_data_vars/8, xa_ta_put_decls/4, xa_ta_rw_top_loop/6, xa_expand_type_aliases_if/2, xa_expand_type_aliases_lim/3, xa_ta_expand_lim_d/3, xa_ta_chk_foreign_refined/2, xa_ta_mark_refined_metas/3, xa_ta_own_metas/2, xa_ta_own_metas_d/2, xa_ta_xif_expand_if/2, xa_ta_xif_expand_d/2, xa_expand_macros_body/2, xa_expand_macros_pre_b/2, xa_expand_macros_post_b/2, xa_expand_macros_lim/2, xa_expand_macros/1, xa_cmod_xcmqlbls/1, xa_cmod_xcmdbg/1, xa_cmod_qlbl_find/2, xa_cmod_quote_lbl_get/3, xa_cmod_add_quote_lbl/4, xa_cmod_prereg_quote/4, xa_cmod_prereg_quote_item/2, xa_cmod_prereg_quote_keys/3, xa_cmod_prereg_quote_dm/2]).
+-export([xa_mod_all_types_env/1, xa_mod_collect_typs_unqual/4, xa_mod_type_arity/2, xa_mod_rw_ret_sig/3, xa_mod_ret_result_p/4, xa_mod_result_tn/1, xa_mod_rw_struct_fields/4, xa_mod_rw_data_vars/6, xa_mod_rw_top_hdr/2, xa_mod_env_with_tpset/2, xa_mod_rw_hdr_tnames/3, xa_mod_rw_hdr_tcon/2, xa_mod_rw_hdr_tcons/3, xa_mod_rw_where_cons/4, xa_mod_rw_type_all/4, xa_mod_rw_def_hdr_cons/2, xa_mod_rw_def_form/2, xa_mod_put_tdecls/3, xa_mod_mac_param_lex/2, xa_mod_env_mt/1, xa_mfl_copyset/3, xa_mod_rw_def_copy/2, xa_mod_rw_defmacro_form/2, xa_mod_rw_trait_name/2, xa_mod_rw_method_name/3, xa_mod_tp_set/2, xa_mod_rw_trait_ctrs/4, xa_mod_rw_trait_msig/3, xa_mod_rw_trait_method/5, xa_mod_rw_trait_methods/6, xa_mod_rw_super_spec/2, xa_mod_rw_super_list/3, xa_mod_rw_super_entry/2, xa_mod_rw_trait_form/2, xa_mod_rw_impl_method/4, xa_mod_rw_impl_methods/5, xa_mod_rw_assoc_decl/4, xa_mod_rw_assoc_bind/2, xa_mod_rw_impl_form/2, xa_mod_rw_cimpl_form/2, xa_mod_rw_pimpl_form/2, xa_mod_pimpl_tp_set/2, xa_mod_rw_top_list_u/6, xa_mod_priv_keys_loop/4, xa_mod_build_privmap_loop/3, xa_mod_ac_inc/2, xa_mod_ac_inc_list/2, xa_mod_ac_consume/2, xa_mod_struct_field_keys/3, xa_mod_struct_gen_keys/2, xa_mod_data_field_keys/3, xa_mod_data_var_keys/2, xa_mod_data_gen_keys/2, xa_mod_put_exp_keys/3, xa_mod_build_authcounts/3, xa_mod_imp_only_set/2, xa_mod_imp_unqual_opts/3, xa_mod_imp_add_types/6, xa_mod_imp_types_step/3, xa_mod_top_decl_defs/4, xa_mod_valid_str_list_p/1, xa_mod_valid_typ_list_p/1, xa_mod_valid_meta_p/1, xa_mod_avl_from_strs/3, xa_mod_avl_from_typs/2, xa_mod_ifm_mods/2, xa_mod_seed_exptyps/3, xa_mod_exported_typ_pairs/4, xa_mod_exported_nullaries/4, xa_mod_exported_macs/3, xa_mod_mrec_to_meta/2, xa_mod_extract_metas_loop/4, xa_mod_unit_iface/2, xa_mod_localize_priv_defs/3, xa_mod_filter_pub_defs/4, xa_mod_any_key_prefix_p/3, xa_mod_any_vmeta_pub_p/3, xa_mod_filter_pub_metas/6, xa_mod_ifm_types/2, xa_expand_modules_if_ext/2, xa_expand_modules_if_opt/3, xa_expand_modules_if/2, xa_expand_modules_with_mods_ext/5, xa_expand_modules_with_mods_opt/4, xa_expand_modules/1, xa_mod_push_param_preds/2, xa_mod_push_clause_bodies/2, xa_mod_push_pairs/2, xa_mod_chk_expr_slow/3, xa_mod_chk_expr_loop/1, xa_mod_chk_modbody/2, xa_mod_chk_top_push/2, xa_mod_chk_nested_modimp/1, xa_mod_priv_of_fn/1, xa_mod_chk_priv_quote/3, xa_mod_push_param_types/2, xa_mod_push_let_lhs_types/2, xa_mod_chk_priv_loop_ex/4, xa_mod_chk_export_priv/2, xa_mod_chk_defun_priv_in_ex/4, xa_mod_find_privmeta/5, xa_mod_chk_mtop_inner_def/1, xa_mod_decl_names/2, xa_mod_trait_members/2, xa_mod_impl_members/2, xa_mod_chk_names_own/2, xa_mod_chk_mtop_members/2, xa_mod_xam_mangled_p/1, xa_mod_own_of_def/3, xa_tr_impl_helper_p/1, xa_mod_enforce_loop/6, xa_mod_enforce_privs_opts/2, xa_mod_chk_gen_collisions/2, xa_mod_gen_own_all/3, xa_mod_gen_own_rev/3, xa_mod_gen_head/1, xa_mod_gen_units/2, xa_mod_gen_hdr_str/1, xa_mod_gen_scan/5, xa_mod_gen_note_all/7, xa_mod_gen_note/7, xa_mod_gen_scope/1, xa_mod_gen_decl_names/3, xa_mod_gen_sfields/3, xa_mod_gen_sure_type_p/3, xa_mod_gen_builtin_type_p/1, xa_mod_gen_decls/2, xa_mod_chk_decl_members/3, xa_mod_chk_variant_members/2, xa_mod_chk_no_slash_names/1, xa_mod_gen_sure_fields/1, xa_mod_gen_sym_in_p/2, xa_mod_gen_variant_names/2, xa_mod_gen_same_p/3, xa_mod_gen_canon/5, xa_mod_gen_pins/3, xa_mod_gen_pin_strs/2, xa_mod_gen_pin_walk/2, xa_mod_gen_pin_rec/3, xa_mod_gen_pin_vec/4, xa_mod_chk_privs_pre/1, xa_mod_enforce_privs/1, xa_def_hdr_name/1, xa_ta_has_alias_p/2, xa_ta_collect_sd_loop/2, xa_ta_sd_mark_nt/3, xa_ta_valid_tparams_p/2, xa_ta_valid_meta_p/1, xa_ta_seed_metas/3, xa_ta_collect_aliases/4, xa_ta_tpset_submap/2, xa_ta_bind_submap/3, xa_ta_exp_eval/7, xa_ta_exp_eval_at/7, xa_ta_exp_cont/5, xa_ta_type_lim/1, xa_ta_total_lim/1, xa_ta_chk_size/2, xa_ta_rw_type/5, xa_ta_unwrap_nt/3, xa_ta_unwrap_nt_list/4, xa_ta_check_target/3, xa_ta_validate_all/8, xa_ta_rw_expr_list/6, xa_ta_rw_expr_clauses/7, xa_ta_rw_some_spec/5, xa_ta_rw_some_inits/6, xa_ta_rw_some_ents/6, xa_ta_rw_pat/5, xa_ta_rw_pslots/6, xa_ta_rw_bnd_lhs/5, xa_ta_rw_bnds_plain_p/1, xa_ta_rw_need_expr/4, xa_ta_rw_need_let/4, xa_ta_rw_expr_eval/6, xa_ta_rw_expr_cont/6, xa_ta_rw_params/6, xa_ta_rw_ret/5, xa_ta_rw_data_vars/8, xa_ta_put_decls/4, xa_ta_rw_top_loop/6, xa_expand_type_aliases_if/2, xa_expand_type_aliases_lim/3, xa_ta_expand_lim_d/3, xa_ta_chk_foreign_refined/2, xa_ta_mark_refined_metas/3, xa_ta_own_metas/2, xa_ta_own_metas_d/2, xa_ta_xif_expand_if/2, xa_ta_xif_expand_d/2, xa_expand_macros_body/2, xa_expand_macros_pre_b/2, xa_expand_macros_post_b/2, xa_expand_macros_lim/2, xa_expand_macros/1, xa_cmod_xcmqlbls/1, xa_cmod_xcmdbg/1, xa_cmod_quote_lbl_get/3, xa_cmod_add_quote_lbl/4, xa_cmod_prereg_quote/4, xa_cmod_prereg_quote_item/2, xa_cmod_prereg_quote_keys/3, xa_cmod_prereg_quote_dm/2]).
 
 %% Merges local module type arities with unqualified imported exported types into one lookup map.
 xa_mod_all_types_env(Env) ->
@@ -74,7 +74,7 @@ xa_mod_rw_ret_sig(Rawret, Lex, Env) ->
     Typmap = xa_mod_all_types_env(Env),
     Fntps = xa_nth_safe(11, Env),
     case ((is_list(Rawret) andalso Rawret =/= []) andalso
-        al_truthy(xa_proper_list_p(Rawret)) andalso
+        al_truthy(xa_asm_proper_list_p(Rawret)) andalso
         al_pairp(al_cdr(Rawret)) andalso
         al_null(al_cdr(al_cdr(Rawret)))) of
         true ->
@@ -263,7 +263,7 @@ xa_mod_rw_hdr_tnames(Ts, Env, Acc) ->
 %% Resolves the trait constraints of one header type parameter, leaving a plain or malformed one untouched.
 xa_mod_rw_hdr_tcon(P, Env) ->
     case ((is_list(P) andalso P =/= []) andalso
-        al_truthy(xa_proper_list_p(P)) andalso
+        al_truthy(xa_asm_proper_list_p(P)) andalso
         is_atom(al_car(P)) andalso
         al_pairp(al_cdr(P))) of
         true -> al_cons(al_car(P), xa_mod_rw_hdr_tnames(al_cdr(P), Env, nil));
@@ -305,7 +305,7 @@ xa_mod_rw_where_cons(Cs, Tpset, Env, Acc) ->
                 al_cons(case al_truthy(xa_trmp_eq_con_p(C)) of
                     true -> al_cons(al_car(C), xa_mod_rw_type_all(al_cdr(C), Tpset, Env, nil));
                     false -> case ((is_list(C) andalso C =/= []) andalso
-                        al_truthy(xa_proper_list_p(C)) andalso
+                        al_truthy(xa_asm_proper_list_p(C)) andalso
                         is_atom(al_car(C)) andalso
                         (not al_null(al_car(C)))) of
                         true -> al_cons(xa_mod_rw_sym(al_car(C), nil, nil, Env), xa_mod_rw_type_all(al_cdr(C), Tpset, Env, nil));
@@ -325,7 +325,7 @@ xa_mod_rw_type_all(Ts, Tpset, Env, Acc) ->
 %% Resolves the trait constraints of a definition header before it is qualified.
 xa_mod_rw_def_hdr_cons(Hdr, Env) ->
     case ((is_list(Hdr) andalso Hdr =/= []) andalso
-        al_truthy(xa_proper_list_p(Hdr)) andalso
+        al_truthy(xa_asm_proper_list_p(Hdr)) andalso
         is_atom(al_car(Hdr))) of
         true -> al_cons(al_car(Hdr), xa_mod_rw_hdr_tcons(al_cdr(Hdr), Env, nil));
         false -> Hdr
@@ -487,7 +487,9 @@ xa_mod_rw_def_copy(F, Env) ->
 
 %% Qualifies a `defmacro` name and rewrites its body in macro-time hygiene mode (`xa-mod-env-mt`).
 xa_mod_rw_defmacro_form(F, Env) ->
-    case (al_null(xa_proper_list_p(F)) orelse (xa_list_len(F) < 4) orelse al_null(is_atom(al_nth(1, F)))) of
+    case (al_null(xa_asm_proper_list_p(F)) orelse
+        (xa_list_len(F) < 4) orelse
+        al_null(is_atom(al_nth(1, F)))) of
         true -> error("Malformed defmacro: expected (defmacro name (params...) body...)");
         false ->
             Curmod = al_nth(0, Env),
@@ -505,7 +507,7 @@ xa_mod_rw_defmacro_form(F, Env) ->
                 true -> Env;
                 false -> xa_mod_env_mt(Env)
             end,
-            Nbody = xa_mod_rw_exprs_rev(al_cdr(al_cdr(al_cdr(F))), Lex0, Env2, nil),
+            Nbody = xa_mod_rw_exprs_loop(al_cdr(al_cdr(al_cdr(F))), Lex0, Env2, nil),
             [defmacro | [Nfnm | al_cons(Ps, Nbody)]]
     end.
 
@@ -559,7 +561,7 @@ xa_mod_rw_trait_ctrs(Cs, Lex, Env, Acc) ->
             C = al_car(Cs),
             case ((is_list(C) andalso C =/= []) andalso
                 is_atom(al_car(C)) andalso
-                al_truthy(xa_proper_list_p(C))) of
+                al_truthy(xa_asm_proper_list_p(C))) of
                 true ->
                     Elex = case (string:lowercase(al_str(al_car(C))) =:= "ensures") of
                         true -> xa_avl_put("result", true, Lex);
@@ -624,7 +626,7 @@ xa_mod_rw_trait_method(M, Curmod, Tpset, Env, Tdisp) ->
                         true ->
                             case (not al_null(al_car(M))) of
                                 true ->
-                                    case al_truthy(xa_proper_list_p(M)) of true -> al_pairp(al_cdr(M)); false -> nil end;
+                                    case al_truthy(xa_asm_proper_list_p(M)) of true -> al_pairp(al_cdr(M)); false -> nil end;
                                 false -> nil
                             end;
                         false -> nil
@@ -684,7 +686,7 @@ xa_mod_rw_trait_methods(Ms, Curmod, Tpset, Env, Tdisp, Acc) ->
 %% whether the spec's first element is the trait name or a nested entry; a malformed spec is left for the
 %% trait validator to report.
 xa_mod_rw_super_spec(Spec, Env) ->
-    case al_null(case (is_list(Spec) andalso Spec =/= []) of true -> xa_proper_list_p(Spec); false -> nil end) of
+    case al_null(case (is_list(Spec) andalso Spec =/= []) of true -> xa_asm_proper_list_p(Spec); false -> nil end) of
         true -> Spec;
         false -> case is_atom(al_car(Spec)) of
             true -> xa_mod_rw_super_entry(Spec, Env);
@@ -706,7 +708,7 @@ xa_mod_rw_super_list(Es, Env, Acc) ->
 %% own type parameter stays exactly as written.
 xa_mod_rw_super_entry(E, Env) ->
     case ((is_list(E) andalso E =/= []) andalso
-        al_truthy(xa_proper_list_p(E)) andalso
+        al_truthy(xa_asm_proper_list_p(E)) andalso
         is_atom(al_car(E)) andalso
         (not al_null(al_car(E)))) of
         true -> al_cons(xa_mod_rw_sym(al_car(E), nil, nil, Env), al_cdr(E));
@@ -722,9 +724,9 @@ xa_mod_rw_trait_form(F, Env) ->
         true -> al_nth(1, F);
         false -> nil
     end,
-    _Sh = case (al_truthy(xa_proper_list_p(F)) andalso
+    _Sh = case (al_truthy(xa_asm_proper_list_p(F)) andalso
         (is_list(Hdr) andalso Hdr =/= []) andalso
-        al_truthy(xa_proper_list_p(Hdr)) andalso
+        al_truthy(xa_asm_proper_list_p(Hdr)) andalso
         is_atom(al_car(Hdr))) of
         true -> true;
         false -> error("Trait error: expected (trait (Name a) (method ((x a) ...) -> R) ...)")
@@ -742,7 +744,7 @@ xa_mod_rw_impl_method(D, Curmod, Env, Tdisp) ->
         true ->
             case is_atom(al_car(D)) of
                 true ->
-                    case al_truthy(xa_proper_list_p(D)) of
+                    case al_truthy(xa_asm_proper_list_p(D)) of
                         true ->
                             case al_truthy(xa_str_in(string:lowercase(al_str(al_car(D))), "def", "defun", "def-", "defun-local")) of
                                 true ->
@@ -802,7 +804,7 @@ xa_mod_rw_impl_methods(Ds, Curmod, Env, Tdisp, Acc) ->
 %% Qualifies a trait's `(:type Name Bound ...)` entry inside a module: the name becomes the member `m/Name` (the
 %% spelling the module's type scope resolves `Name` to) and each bound resolves as a trait.
 xa_mod_rw_assoc_decl(E, Curmod, Env, Tdisp) ->
-    case (al_truthy(xa_proper_list_p(E)) andalso
+    case (al_truthy(xa_asm_proper_list_p(E)) andalso
         al_pairp(al_cdr(E)) andalso
         is_atom(al_nth(1, E)) andalso
         (not al_null(al_nth(1, E)))) of
@@ -813,7 +815,7 @@ xa_mod_rw_assoc_decl(E, Curmod, Env, Tdisp) ->
 %% Qualifies an impl's `(:type Name T)` binding: the name resolves as a type-scope member, `T` as a type (the
 %% impl's own type parameters are already in the environment's type-parameter scope).
 xa_mod_rw_assoc_bind(E, Env) ->
-    case (al_truthy(xa_proper_list_p(E)) andalso
+    case (al_truthy(xa_asm_proper_list_p(E)) andalso
         (xa_list_len(E) =:= 3) andalso
         is_atom(al_nth(1, E)) andalso
         (not al_null(al_nth(1, E)))) of
@@ -845,9 +847,9 @@ xa_mod_rw_cimpl_form(F, Env) ->
         true -> al_nth(1, F);
         false -> nil
     end,
-    _Sh = case (al_truthy(xa_proper_list_p(F)) andalso
+    _Sh = case (al_truthy(xa_asm_proper_list_p(F)) andalso
         (is_list(Hdr) andalso Hdr =/= []) andalso
-        al_truthy(xa_proper_list_p(Hdr)) andalso
+        al_truthy(xa_asm_proper_list_p(Hdr)) andalso
         is_atom(al_car(Hdr)) andalso
         al_pairp(al_cdr(Hdr))) of
         true -> true;
@@ -868,9 +870,9 @@ xa_mod_rw_pimpl_form(F, Env) ->
     Curmod = al_nth(0, Env),
     Tpsraw = al_nth(1, F),
     Hdr = al_nth(2, F),
-    _Sh = case (al_truthy(xa_proper_list_p(F)) andalso
-        al_truthy(xa_proper_list_p(Tpsraw)) andalso
-        al_truthy(xa_proper_list_p(Hdr)) andalso
+    _Sh = case (al_truthy(xa_asm_proper_list_p(F)) andalso
+        al_truthy(xa_asm_proper_list_p(Tpsraw)) andalso
+        al_truthy(xa_asm_proper_list_p(Hdr)) andalso
         is_atom(al_car(Hdr)) andalso
         al_pairp(al_cdr(Hdr))) of
         true -> true;
@@ -879,7 +881,7 @@ xa_mod_rw_pimpl_form(F, Env) ->
     Tpset = xa_mod_pimpl_tp_set(Tpsraw, xa_nth_safe(11, Env)),
     Env1 = xa_mod_env_with_tpset(Env, Tpset),
     Tdisp = string:lowercase(al_str(al_car(Hdr))),
-    Ntps = xa_mod_rw_pimpl_tps(Tpsraw, Env, nil),
+    Ntps = xa_mod_rw_hdr_tcons(Tpsraw, Env, nil),
     Ntr = xa_mod_rw_sym(al_car(Hdr), nil, nil, Env),
     Ntys = xa_mod_rw_type_all(al_cdr(Hdr), Tpset, Env1, nil),
     Nds = xa_mod_rw_impl_methods(al_cdr(al_cdr(al_cdr(F))), Curmod, Env1, Tdisp, nil),
@@ -904,29 +906,6 @@ xa_mod_pimpl_tp_set(Ps, Acc) ->
                     end
                 end
             )
-    end.
-
-%% Resolves the trait names constraining each type parameter of a parameterized impl through the module's
-%% scope (and the `:where` constraints after a keyword, as in a generic header), leaving a bare or malformed
-%% parameter for the trait validator to report.
-xa_mod_rw_pimpl_tps(Ps, Env, Acc) ->
-    case (Ps =:= nil orelse Ps =:= []) of
-        true -> lists:reverse(Acc);
-        false -> case (not (is_list(Ps) andalso Ps =/= [])) of
-            true -> xa_rev_prepend(Acc, Ps);
-            false -> case al_truthy(xa_trmp_kw_p(al_car(Ps))) of
-                true -> xa_rev_prepend(
-                    Acc,
-                    al_cons(al_car(Ps), xa_mod_rw_where_cons(
-                        al_cdr(Ps),
-                        xa_mod_pimpl_tp_set(lists:reverse(Acc), xa_nth_safe(11, Env)),
-                        Env,
-                        nil
-                    ))
-                );
-                false -> xa_mod_rw_pimpl_tps(al_cdr(Ps), Env, al_cons(xa_mod_rw_hdr_tcon(al_car(Ps), Env), Acc))
-            end
-        end
     end.
 
 %% Explicit-stack Pass 2 of module expansion returning `(rewritten-forms . top-unqual)`: flattens `module` bodies,
@@ -1051,7 +1030,7 @@ xa_mod_rw_top_list_u(GlobalDecls, Partial, Forms, Env, Stk, Acc) ->
                                                 );
                                                 false -> case ((Hn =:= "struct") orelse (Hn =:= "defstruct")) of
                                                     true -> Hinfo = xa_parse_type_hdr(al_nth(1, F), "Struct error"),
-                                                    _Pchk = case al_truthy(xa_proper_list_p(F)) of
+                                                    _Pchk = case al_truthy(xa_asm_proper_list_p(F)) of
                                                         true -> true;
                                                         false -> error("Struct error: malformed struct form")
                                                     end,
@@ -1099,7 +1078,7 @@ xa_mod_rw_top_list_u(GlobalDecls, Partial, Forms, Env, Stk, Acc) ->
                                                             al_cons([data | al_cons(Nhdr_1, Nvs)], Acc)
                                                         );
                                                         false -> case (Hn =:= "type") of
-                                                            true -> case (al_null(xa_proper_list_p(F)) orelse (not (xa_list_len(F) =:= 3))) of
+                                                            true -> case (al_null(xa_asm_proper_list_p(F)) orelse (not (xa_list_len(F) =:= 3))) of
                                                                 true -> error("Type error: expected (type Name Target)");
                                                                 false ->
                                                                     Hinfo_2 = xa_parse_type_hdr(al_nth(1, F), "Type error"),
@@ -1366,7 +1345,7 @@ xa_mod_imp_unqual_opts(Opts, Hasonly, Onlyset) ->
                 false -> case (Ks =:= ":only") of
                     true -> case (al_truthy(Hasonly) orelse
                         al_null(al_pairp(al_cdr(Opts))) orelse
-                        al_null(xa_proper_list_p(al_nth(1, Opts)))) of
+                        al_null(xa_asm_proper_list_p(al_nth(1, Opts)))) of
                         true -> nil;
                         false ->
                             Os = xa_mod_imp_only_set(al_nth(1, Opts), nil),
@@ -1409,7 +1388,7 @@ xa_mod_imp_add_types(Ks, Expmap, Typmap, Hasonly, Onlyset, Stbl) ->
 
 %% Extends `stbl` with exported type declarations brought into scope by an unqualified top-level `(import ...)`.
 xa_mod_imp_types_step(Impform, Modmap, Stbl) ->
-    case (al_null(xa_proper_list_p(Impform)) orelse
+    case (al_null(xa_asm_proper_list_p(Impform)) orelse
         al_null(al_pairp(al_cdr(Impform))) orelse
         al_null(is_atom(al_nth(1, Impform)))) of
         true -> Stbl;
@@ -1457,10 +1436,10 @@ xa_mod_top_decl_defs(Forms, Modmap, Stbl, Defs) ->
                                 true,
                                 xa_avl_put(("make-" ++ Sname), true, xa_avl_put((Sname ++ "-p"), true, Defs))
                             ),
-                            D1 = case al_truthy(xa_proper_list_p(F)) of
+                            D1 = case al_truthy(xa_asm_proper_list_p(F)) of
                                 true ->
                                     Fields = xa_mac_struct_fields_in_with(F, Stbl, xa_str_list_to_avl(al_nth(2, Hinfo), nil)),
-                                    case al_truthy(xa_proper_list_p(Fields)) of
+                                    case al_truthy(xa_asm_proper_list_p(Fields)) of
                                         true -> xa_mod_add_struct_defs(Sname, Fields, D0);
                                         false -> D0
                                     end;
@@ -1534,7 +1513,7 @@ xa_mod_valid_typ_list_p(Xs) ->
 xa_mod_valid_meta_p(M) ->
     case (is_list(M) andalso M =/= []) of
         true ->
-            case al_truthy(xa_proper_list_p(M)) of
+            case al_truthy(xa_asm_proper_list_p(M)) of
                 true ->
                     case (xa_list_len(M) =:= 6) of
                         true ->
@@ -2017,16 +1996,6 @@ xa_mod_push_clause_bodies(Cls, Stk) ->
             xa_mod_push_clause_bodies(al_cdr(Cls), Ns)
     end.
 
-%% Pushes all elements (including improper tails) of a list onto a module-validation stack.
-xa_mod_push_any(Xs, Stk) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> Stk;
-        false -> case (is_list(Xs) andalso Xs =/= []) of
-            true -> xa_mod_push_any(al_cdr(Xs), al_cons(al_car(Xs), Stk));
-            false -> al_cons(Xs, Stk)
-        end
-    end.
-
 %% Pushes only compound `pairp` elements of a list onto a module-validation stack, skipping atoms inline.
 xa_mod_push_pairs(Xs, Stk) ->
     case (is_list(Xs) andalso Xs =/= []) of
@@ -2313,7 +2282,7 @@ xa_mod_chk_priv_loop_ex(Stk, Privmap, Ownmod, ChkTypesP) ->
                                         false -> true
                                     end,
                                     xa_mod_chk_priv_loop_ex(
-                                        xa_rev_prepend_safe(al_cdr(Args), xa_push_mc_rhss_safe(al_car(Args), Rem)),
+                                        xa_ffi_push_any(al_cdr(Args), xa_push_mc_rhss_safe(al_car(Args), Rem)),
                                         Privmap,
                                         Ownmod,
                                         ChkTypesP
@@ -2330,14 +2299,14 @@ xa_mod_chk_priv_loop_ex(Stk, Privmap, Ownmod, ChkTypesP) ->
                                                 xa_mod_chk_priv_quote(Ts1, Privmap, Ownmod);
                                             false -> true
                                         end,
-                                        xa_mod_chk_priv_loop_ex(xa_rev_prepend_safe(al_nth(4, Lh), Rem), Privmap, Ownmod, ChkTypesP);
+                                        xa_mod_chk_priv_loop_ex(xa_ffi_push_any(al_nth(4, Lh), Rem), Privmap, Ownmod, ChkTypesP);
                                         false -> case ((Hn =:= "mv-let") orelse (Hn =:= "bind")) of
                                             true -> _Tok_2 = case (al_truthy(ChkTypesP) andalso (is_list(Args) andalso Args =/= [])) of
                                                 true -> xa_mod_chk_priv_quote(xa_mod_push_param_types(al_car(Args), nil), Privmap, Ownmod);
                                                 false -> true
                                             end,
                                             xa_mod_chk_priv_loop_ex(
-                                                al_cons(al_nth(1, Args), xa_rev_prepend_safe(al_cdr(al_cdr(Args)), Rem)),
+                                                al_cons(al_nth(1, Args), xa_ffi_push_any(al_cdr(al_cdr(Args)), Rem)),
                                                 Privmap,
                                                 Ownmod,
                                                 ChkTypesP
@@ -2353,7 +2322,7 @@ xa_mod_chk_priv_loop_ex(Stk, Privmap, Ownmod, ChkTypesP) ->
                                                     true -> xa_mod_chk_priv_loop_ex([al_car(Args) | al_cons(al_nth(1, Args), Rem)], Privmap, Ownmod, ChkTypesP);
                                                     false -> case (Hn =:= "__xa_uniq") of
                                                         true -> xa_mod_chk_priv_uniq(Args, Rem, Privmap, Ownmod, ChkTypesP);
-                                                        false -> xa_mod_chk_priv_loop_ex(al_cons(Hd, xa_rev_prepend_safe(Args, Rem)), Privmap, Ownmod, ChkTypesP)
+                                                        false -> xa_mod_chk_priv_loop_ex(al_cons(Hd, xa_ffi_push_any(Args, Rem)), Privmap, Ownmod, ChkTypesP)
                                                     end
                                                 end
                                             end
@@ -2361,7 +2330,7 @@ xa_mod_chk_priv_loop_ex(Stk, Privmap, Ownmod, ChkTypesP) ->
                                     end
                                 end
                             end;
-                        false -> xa_mod_chk_priv_loop_ex(al_cons(Hd, xa_rev_prepend_safe(Args, Rem)), Privmap, Ownmod, ChkTypesP)
+                        false -> xa_mod_chk_priv_loop_ex(al_cons(Hd, xa_ffi_push_any(Args, Rem)), Privmap, Ownmod, ChkTypesP)
                     end
                 end
             end
@@ -2412,7 +2381,7 @@ xa_mod_chk_defun_priv_in_ex(F, Privmap, Ownmod, ChkTypesP) ->
         true -> al_cons(al_cdr(Sp), S0);
         false -> S0
     end,
-    S2 = xa_rev_prepend_safe(al_nth(4, Sig), S1),
+    S2 = xa_ffi_push_any(al_nth(4, Sig), S1),
     xa_mod_chk_priv_loop_ex(S2, Privmap, Ownmod, ChkTypesP).
 
 %% Scans expanded forms for `__xa_mod_priv_meta` and `__xa_mod_top` markers to recover `privmap` and `authcounts`.
@@ -2854,7 +2823,7 @@ xa_mod_gen_units(Stk, Acc) ->
             Hn = xa_mod_gen_head(F),
             case ((Hn =:= "__xa_mod_top") andalso al_pairp(al_cdr(al_cdr(F)))) of
                 true -> xa_mod_gen_units(al_cons(al_cons(al_nth(1, F), al_nth(2, F)), al_cdr(Stk)), Acc);
-                false -> case ((Hn =:= "progn") andalso al_truthy(xa_proper_list_p(F))) of
+                false -> case ((Hn =:= "progn") andalso al_truthy(xa_asm_proper_list_p(F))) of
                     true -> xa_mod_gen_units(xa_mod_gen_own_all(al_car(U), al_cdr(F), al_cdr(Stk)), Acc);
                     false -> xa_mod_gen_units(al_cdr(Stk), al_cons(U, Acc))
                 end
@@ -3011,7 +2980,7 @@ xa_mod_gen_sure_type_p(X, Hdr, Decls) ->
     case (is_list(X) andalso X =/= []) of
         true -> case is_atom(al_car(X)) of
             true ->
-                case (not al_null(al_car(X))) of true -> xa_proper_list_p(X); false -> nil end;
+                case (not al_null(al_car(X))) of true -> xa_asm_proper_list_p(X); false -> nil end;
             false -> nil
         end;
         false -> case (is_atom(X) andalso (not (X =:= nil orelse X =:= []))) of
@@ -3377,7 +3346,7 @@ xa_mod_gen_pin_walk(Stk, Acc) ->
                             );
                             false -> case ((Hn =:= "case") andalso al_pairp(al_cdr(X))) of
                                 true -> xa_mod_gen_pin_walk(
-                                    al_cons(al_cons(al_nth(1, X), D), xa_mod_gen_pin_clauses(al_cdr(al_cdr(X)), D, Rem)),
+                                    al_cons(al_cons(al_nth(1, X), D), xa_mod_gen_pin_rec(al_cdr(al_cdr(X)), D, Rem)),
                                     Acc
                                 );
                                 false -> case al_truthy(xa_str_in(Hn, "record", "!record")) of
@@ -3417,20 +3386,6 @@ xa_mod_gen_pin_vec(V, I, N, Rem) ->
     case (I >= N) of
         true -> Rem;
         false -> xa_mod_gen_pin_vec(V, (I + 1), N, al_cons(al_cons(al_at(V, I), true), Rem))
-    end.
-
-%% Pushes the `case` clauses `cls` onto `rem` for `xa-mod-gen-pin-walk`: each clause's keys as data, its body as `d`.
-xa_mod_gen_pin_clauses(Cls, D, Rem) ->
-    case (not (is_list(Cls) andalso Cls =/= [])) of
-        true -> al_cons(al_cons(Cls, D), Rem);
-        false -> case al_pairp(al_car(Cls)) of
-            true -> xa_mod_gen_pin_clauses(
-                al_cdr(Cls),
-                D,
-                [al_cons(al_car(al_car(Cls)), true) | al_cons(al_cons(al_cdr(al_car(Cls)), D), Rem)]
-            );
-            false -> xa_mod_gen_pin_clauses(al_cdr(Cls), D, al_cons(al_cons(al_car(Cls), D), Rem))
-        end
     end.
 
 %% Non-stripping pre-pass checking module privacy and `authcounts` before alias expansion or between macro waves.
@@ -3578,7 +3533,7 @@ xa_ta_valid_tparams_p(Tps, Seen) ->
 xa_ta_valid_meta_p(M) ->
     case (is_list(M) andalso M =/= []) of
         true ->
-            case al_truthy(xa_proper_list_p(M)) of
+            case al_truthy(xa_asm_proper_list_p(M)) of
                 true ->
                     case ((xa_list_len(M) =:= 5) orelse
                         ((xa_list_len(M) =:= 6) andalso
@@ -3679,7 +3634,7 @@ xa_ta_collect_aliases(Forms, Sdmap, Tamap, Order) ->
                 is_atom(al_car(F)) andalso
                 (string:lowercase(al_str(al_car(F))) =:= "type")) of
                 true ->
-                    case (al_null(xa_proper_list_p(F)) orelse (not (xa_list_len(F) =:= 3))) of
+                    case (al_null(xa_asm_proper_list_p(F)) orelse (not (xa_list_len(F) =:= 3))) of
                         true -> error("Type error: expected (type Name Target)");
                         false ->
                             Hinfo = xa_parse_type_hdr(al_nth(1, F), "Type error"),
@@ -3773,7 +3728,7 @@ end)))));
                     end
             end;
             false -> case ((is_list(Texpr) andalso Texpr =/= []) andalso
-                al_truthy(xa_proper_list_p(Texpr)) andalso
+                al_truthy(xa_asm_proper_list_p(Texpr)) andalso
                 is_atom(al_car(Texpr))) of
                 true -> Hd = al_car(Texpr),
                 Hs = string:lowercase(al_str(Hd)),
@@ -3782,7 +3737,7 @@ end)))));
                     true -> xa_ta_exp_cont(Texpr, Sdmap, Tamap, Kstk, Steps);
                     false -> case (Hs =:= "fn") of
                         true -> Alen = xa_list_len(Args),
-                        case (((Alen =:= 2) orelse (Alen =:= 3)) andalso al_truthy(xa_proper_list_p(al_car(Args)))) of
+                        case (((Alen =:= 2) orelse (Alen =:= 3)) andalso al_truthy(xa_asm_proper_list_p(al_car(Args)))) of
                             true ->
                                 Fps = al_car(Args),
                                 Fret = al_nth(1, Args),
@@ -4571,7 +4526,7 @@ xa_ta_rw_params(Ps, Submap, Sdmap, Tamap, Tlim, Acc) ->
 %% application the alias arity check rejects instead of expanding to `(i64 'foo)`.
 xa_ta_rw_ret(Rawret, Submap, Sdmap, Tamap, Tlim) ->
     case ((is_list(Rawret) andalso Rawret =/= []) andalso
-        al_truthy(xa_proper_list_p(Rawret)) andalso
+        al_truthy(xa_asm_proper_list_p(Rawret)) andalso
         al_pairp(al_cdr(Rawret)) andalso
         al_null(al_cdr(al_cdr(Rawret))) andalso
         al_pairp(al_nth(1, Rawret)) andalso
@@ -4643,36 +4598,6 @@ xa_ta_rw_ret(Rawret, Submap, Sdmap, Tamap, Tlim) ->
         false -> xa_ta_rw_type(Rawret, Submap, Sdmap, Tamap, Tlim)
     end.
 
-%% Expands type aliases across `struct`/`defstruct` or ADT variant field type annotations and, as `xa-ta-rw-params` does
-%% for a parameter, inside a `(field T pred)` invariant, whose nested `(lambda ((a Pos)) ...)` otherwise reached the
-%% generated constructor and accessor contracts with `Pos` unexpanded ("got struct:pos" under `--check-contracts`).
-%% Extra spec elements and an improper tail stay verbatim so `xa-mac-validate-fields` still rejects them after this pass.
-xa_ta_rw_struct_fields(Fields, Submap, Sdmap, Tamap, Tlim, Acc) ->
-    case (Fields =:= nil orelse Fields =:= []) of
-        true -> lists:reverse(Acc);
-        false -> case (not (is_list(Fields) andalso Fields =/= [])) of
-            true -> xa_rev_prepend(Acc, Fields);
-            false -> Sp = al_car(Fields),
-            case ((is_list(Sp) andalso Sp =/= []) andalso al_pairp(al_cdr(Sp))) of
-                true ->
-                    Nt = xa_ta_rw_type(al_nth(1, Sp), Submap, Sdmap, Tamap, Tlim),
-                    Tl = al_cdr(al_cdr(Sp)),
-                    xa_ta_rw_struct_fields(
-                        al_cdr(Fields),
-                        Submap,
-                        Sdmap,
-                        Tamap,
-                        Tlim,
-                        al_cons(case (is_list(Tl) andalso Tl =/= []) of
-                            true -> [al_car(Sp) | [Nt | al_cons(xa_ta_rw_expr_eval(al_car(Tl), Submap, Sdmap, Tamap, Tlim, nil), al_cdr(Tl))]];
-                            false -> [al_car(Sp) | al_cons(Nt, Tl)]
-                        end, Acc)
-                    );
-                false -> xa_ta_rw_struct_fields(al_cdr(Fields), Submap, Sdmap, Tamap, Tlim, al_cons(Sp, Acc))
-            end
-        end
-    end.
-
 %% Expands type aliases across all variant field lists of a `data` declaration, auto-promoting bare 0-arity
 %% declared/alias/builtin/type-param fields first (an improper variant or field tail is kept verbatim).
 xa_ta_rw_data_vars(Vars, Declstbl, Tpset, Submap, Sdmap, Tamap, Tlim, Acc) ->
@@ -4692,7 +4617,7 @@ xa_ta_rw_data_vars(Vars, Declstbl, Tpset, Submap, Sdmap, Tamap, Tlim, Acc) ->
                         Sdmap,
                         Tamap,
                         Tlim,
-                        al_cons(al_cons(al_car(V), xa_ta_rw_struct_fields(Fspecs, Submap, Sdmap, Tamap, Tlim, nil)), Acc)
+                        al_cons(al_cons(al_car(V), xa_ta_rw_params(Fspecs, Submap, Sdmap, Tamap, Tlim, nil)), Acc)
                     );
                 false -> xa_ta_rw_data_vars(al_cdr(Vars), Declstbl, Tpset, Submap, Sdmap, Tamap, Tlim, al_cons(V, Acc))
             end
@@ -4753,7 +4678,7 @@ xa_ta_rw_top_loop(Forms, Sdmap, Declstbl, Tamap, Tlim, Acc) ->
                                     Sub0 = xa_ta_tpset_submap(Tps, nil),
                                     Fields0 = xa_mac_struct_fields_in_with(F, Declstbl, Tpset),
                                     Fields = xa_mac_rewrite_fields_type_promote(Fields0, Declstbl, Tpset, nil),
-                                    Nfields = xa_ta_rw_struct_fields(Fields, Sub0, Sdmap, Tamap, Tlim, nil),
+                                    Nfields = xa_ta_rw_params(Fields, Sub0, Sdmap, Tamap, Tlim, nil),
                                     xa_ta_rw_top_loop(
                                         al_cdr(Forms),
                                         Sdmap,
@@ -4882,7 +4807,7 @@ xa_ta_mark_refined_metas(Metas, Names, Acc) ->
                 al_cdr(Metas),
                 Names,
                 al_cons(case ((is_list(M) andalso M =/= []) andalso
-                    al_truthy(xa_proper_list_p(M)) andalso
+                    al_truthy(xa_asm_proper_list_p(M)) andalso
                     (xa_list_len(M) =:= 5) andalso
                     is_list(al_nth(1, M)) andalso
                     (not al_null(xa_sb_get_val(string:lowercase(al_nth(1, M)), Names)))) of
@@ -5011,23 +4936,13 @@ xa_cmod_xcmqlbls(Item) ->
 xa_cmod_xcmdbg(Item) ->
     al_at(al_cdr(al_cdr(al_cdr(Item))), 23).
 
-%% Finds the quote id recorded for the data entry whose payload object is `payload` (identity, not contents).
-xa_cmod_qlbl_find(Ents, Payload) ->
-    case (Ents =:= nil orelse Ents =:= []) of
-        true -> nil;
-        false -> case (al_car(al_car(Ents)) =:= Payload) of
-            true -> al_cdr(al_car(Ents));
-            false -> xa_cmod_qlbl_find(al_cdr(Ents), Payload)
-        end
-    end.
-
 %% Quote id already registered for `vec` data label `lbl` with this payload, or nil; matching the payload object too
 %% keeps two data namespaces that reuse one label name inside a module apart.
 xa_cmod_quote_lbl_get(Lbl, Payload, Mod) ->
     Tbl = xa_cmod_xcmqlbls(Mod),
     case (Tbl =:= nil orelse Tbl =:= []) of
         true -> nil;
-        false -> xa_cmod_qlbl_find(xa_sb_get_val(al_str(Lbl), Tbl), Payload)
+        false -> xa_obj_wasm_spec_get(xa_sb_get_val(al_str(Lbl), Tbl), Payload)
     end.
 
 %% Registers normalized datum `qval` of `vec` data label `lbl` once per module, returning `(quote-id . mod)`: inlined

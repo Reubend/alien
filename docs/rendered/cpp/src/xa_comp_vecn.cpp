@@ -634,7 +634,7 @@ inline std::string al_string_downcase(std::string s) {
 [[nodiscard]] AlVal xa_vecn_parse(auto typ) {
   if (al_is_null(al_is_pair(typ)) ||
     al_is_null(al_is_sym(al_head(typ))) ||
-    al_is_null(xa_proper_list_p(typ))) {
+    al_is_null(xa_asm_proper_list_p(typ))) {
     return nullptr;
   } else {
     const auto raw = al_string_downcase(al_str(al_head(typ)));
@@ -687,7 +687,7 @@ inline std::string al_string_downcase(std::string s) {
     } else {
       return al_cons(al_cons(al_nth(int64_t{1}, pr), nullptr), rem1);
     }
-  } else if (al_is_null(al_and(al_is_pair(typ), [&]() -> AlVal { return xa_proper_list_p(typ); }))) {
+  } else if (al_is_null(al_and(al_is_pair(typ), [&]() -> AlVal { return xa_asm_proper_list_p(typ); }))) {
     return rem;
   } else if (al_truthy(xa_rec_type_p(typ))) {
     return xa_rec_roles_push(al_tail(typ), rem);
@@ -746,7 +746,7 @@ inline std::string al_string_downcase(std::string s) {
       } else {
         return xa_vecn_roles_loop(rem, tpset, lens, vals);
       }
-    } else if (al_is_pair(typ) && al_truthy(xa_proper_list_p(typ))) {
+    } else if (al_is_pair(typ) && al_truthy(xa_asm_proper_list_p(typ))) {
       return xa_vecn_roles_loop(xa_vecn_roles_push(typ, rem), tpset, lens, vals);
     } else {
       return xa_vecn_roles_loop(rem, tpset, lens, vals);
@@ -770,7 +770,7 @@ inline std::string al_string_downcase(std::string s) {
   if (al_is_null(ps)) {
     return acc;
   } else if (al_is_pair(al_head(ps)) &&
-    al_truthy(xa_proper_list_p(al_head(ps))) &&
+    al_truthy(xa_asm_proper_list_p(al_head(ps))) &&
     (xa_list_len(al_head(ps)) >= int64_t{2})) {
     return xa_vecn_sig_param_types(
       al_tail(ps),
@@ -993,7 +993,7 @@ inline std::string al_string_downcase(std::string s) {
       al_equal(al_nth(int64_t{1}, t2), "tuple") &&
       al_equal(xa_list_len(al_nth(int64_t{2}, t2)), xa_vecn_deref_len(al_nth(int64_t{3}, t1), subst))) {
       return xa_gtyp_unify_loop_n(
-        xa_gtyp_push_one_to_all(al_nth(int64_t{2}, t1), al_nth(int64_t{2}, t2), rem),
+        xa_trdyn_push_ms(al_nth(int64_t{2}, t1), al_nth(int64_t{2}, t2), rem),
         subst,
         n
       );
@@ -1013,7 +1013,7 @@ inline std::string al_string_downcase(std::string s) {
     );
     if (al_truthy(al_head(lr))) {
       return xa_gtyp_unify_loop_n(
-        xa_gtyp_push_all_to_one(xa_nth_safe(int64_t{2}, t1), al_nth(int64_t{2}, t2), rem),
+        xa_air_opt_kd_add_ref_aliases(xa_nth_safe(int64_t{2}, t1), al_nth(int64_t{2}, t2), rem),
         al_tail(lr),
         n
       );
@@ -1024,7 +1024,7 @@ inline std::string al_string_downcase(std::string s) {
     const auto lr = xa_vecn_unify_len(xa_list_len(al_nth(int64_t{2}, t1)), al_nth(int64_t{3}, t2), subst);
     if (al_truthy(al_head(lr))) {
       return xa_gtyp_unify_loop_n(
-        xa_gtyp_push_all_to_one(al_nth(int64_t{2}, t1), al_nth(int64_t{2}, t2), rem),
+        xa_air_opt_kd_add_ref_aliases(al_nth(int64_t{2}, t1), al_nth(int64_t{2}, t2), rem),
         al_tail(lr),
         n
       );

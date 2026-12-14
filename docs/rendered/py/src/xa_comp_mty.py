@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 151 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 148 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -102,7 +102,7 @@ def xa_mty_members_loop(stk, subst, acc):
             return xa_mty_members_loop(xa_append_fast(nth(1, d), rem), subst, acc)
         elif (pairp(d) and al_equal(head(d), "u")):
             return xa_mty_members_loop(cons(nth(1, d), cons(nth(2, d), rem)), subst, acc)
-        elif al_truthy(xa_gtyp_or_member_p(d, acc)):
+        elif al_truthy(xa_air_h2l_bce_mem_p(d, acc)):
             return xa_mty_members_loop(rem, subst, acc)
         else:
             return xa_mty_members_loop(rem, subst, cons(d, acc))
@@ -321,14 +321,7 @@ def xa_mty_atoms(ms, i, st0, acc):
     if (ms is None):
         return reverse(acc)
     else:
-        return xa_mty_atoms(tail(ms), (i + 1), st0, xa_mty_atoms_of(xa_mty_classes(head(ms), st0), i, acc))
-
-# Prepends one member's atoms.
-def xa_mty_atoms_of(cs, i, acc):
-    if (cs is None):
-        return acc
-    else:
-        return xa_mty_atoms_of(tail(cs), i, cons(cons(i, head(cs)), acc))
+        return xa_mty_atoms(tail(ms), (i + 1), st0, xa_air_rt_qval_push_elems(xa_mty_classes(head(ms), st0), i, acc))
 
 # True when an atom list holds an `"ANY"` atom.
 def xa_mty_has_any_p(atoms):
@@ -381,13 +374,13 @@ def xa_mty_holes_p(stk, subst, n):
             al_truthy(xa_str_in(head(d), "g", "h", "m")) and
             pairp(tail(d)) and
             pairp(tail(tail(d)))):
-            if (al_truthy(xa_mpat_member_equal_p(None, nth(2, d))) or
-                al_truthy(xa_mpat_member_equal_p("__het__", nth(2, d)))):
+            if (al_truthy(xa_air_dual_str_mem_p(None, nth(2, d))) or
+                al_truthy(xa_air_dual_str_mem_p("__het__", nth(2, d)))):
                 return True
             else:
                 return xa_mty_holes_p(xa_append_fast(nth(2, d), rem), subst, (n + 1))
         elif (pairp(d) and al_equal(head(d), "fn")):
-            if (al_truthy(xa_mpat_member_equal_p(None, nth(1, d))) or (nth(2, d) is None)):
+            if (al_truthy(xa_air_dual_str_mem_p(None, nth(1, d))) or (nth(2, d) is None)):
                 return True
             else:
                 return xa_mty_holes_p(cons(nth(2, d), xa_append_fast(nth(1, d), rem)), subst, (n + 1))
@@ -591,7 +584,7 @@ def xa_mty_lacks_req_p(fs, fv):
     elif (fs is None):
         return None
     elif (al_truthy(nth(1, head(fs))) and
-        (xa_gtrec_field(xa_gtrec_f_fields(fv), head(head(fs))) is None)):
+        (xa_air_opt_bw_head_group(xa_gtrec_f_fields(fv), head(head(fs))) is None)):
         return True
     else:
         return xa_mty_lacks_req_p(tail(fs), fv)
@@ -602,7 +595,7 @@ def xa_mty_sing_clash_p(as_, bs, subst):
         return None
     else:
         f = head(as_)
-        g = xa_gtrec_field(bs, head(f))
+        g = xa_air_opt_bw_head_group(bs, head(f))
         x = xa_gtyp_deref(nth(2, f), subst)
         y = (None if (g is None) else xa_gtyp_deref(nth(2, g), subst))
         if (al_truthy(xa_sym_lit_p(x)) and al_truthy(xa_sym_lit_p(y)) and (not al_equal(x, y))):
@@ -727,7 +720,7 @@ def xa_mty_pat_key_clash_p(fs, fv, cx):
         return None
     else:
         pf = head(fs)
-        rf = xa_gtrec_field(xa_gtrec_f_fields(fv), head(pf))
+        rf = xa_air_opt_bw_head_group(xa_gtrec_f_fields(fv), head(pf))
         sub = nth(2, pf)
         ft = (None if (rf is None) else xa_gtyp_deref(nth(2, rf), nth(0, cx)))
         if ((rf is None) and (xa_gtrec_f_open(fv) is None) and al_equal(nth(1, pf), "req")):
@@ -912,7 +905,7 @@ def xa_mty_rec_fields_ok_p(fs, fv, cx):
     else:
         pf = head(fs)
         mode = nth(1, pf)
-        rf = xa_gtrec_field(xa_gtrec_f_fields(fv), head(pf))
+        rf = xa_air_opt_bw_head_group(xa_gtrec_f_fields(fv), head(pf))
         ok = ((
             al_equal(mode, "dflt") or
             (
@@ -1089,7 +1082,7 @@ def xa_mty_key_type(m, k, cx):
         return None
     elif (pairp(m) and al_equal(head(m), "g") and al_truthy(xa_gtrec_name_p(nth(1, m)))):
         fv = xa_gtrec_flat(m, nth(0, cx))
-        rf = xa_gtrec_field(xa_gtrec_f_fields(fv), k)
+        rf = xa_air_opt_bw_head_group(xa_gtrec_f_fields(fv), k)
         if (not (rf is None)):
             return nth(2, rf)
         elif al_truthy(xa_gtrec_f_open(fv)):
@@ -1444,7 +1437,7 @@ def xa_mty_chk_rec_single(fs, r, cx):
     else:
         pf = head(fs)
         fv = xa_gtrec_flat(r, nth(0, cx))
-        rf = xa_gtrec_field(xa_gtrec_f_fields(fv), head(pf))
+        rf = xa_air_opt_bw_head_group(xa_gtrec_f_fields(fv), head(pf))
         if ((rf is None) and (xa_gtrec_f_open(fv) is None)):
             return xa_mty_err(cx, ("record pattern key " + (head(pf) + (" is not a key of " + xa_mty_fmt(r, cx)))))
         elif ((not (rf is None)) and al_truthy(nth(1, rf)) and (not al_equal(nth(1, pf), "req"))):
@@ -1471,7 +1464,7 @@ def xa_mty_chk_rec_opt_only(fs, r, cx):
         return True
     else:
         pf = head(fs)
-        rf = xa_gtrec_field(xa_gtrec_f_fields(xa_gtrec_flat(r, nth(0, cx))), head(pf))
+        rf = xa_air_opt_bw_head_group(xa_gtrec_f_fields(xa_gtrec_flat(r, nth(0, cx))), head(pf))
         if ((not (rf is None)) and al_truthy(nth(1, rf)) and (not al_equal(nth(1, pf), "req"))):
             return xa_mty_err(cx, ("key " + (head(pf) + (" is required in " + (xa_mty_fmt(r, cx) + "; drop :opt")))))
         else:
@@ -1529,7 +1522,7 @@ def xa_mty_chk_exhaust(res, atoms, ms, st, info, cx):
             else sym("all")
         )
         if ((not al_eq(miss, sym("all"))) and
-            (xa_mpat_member_equal_p(al_sub(cls, 2, al_len(cls)), miss) is None)):
+            (xa_air_dual_str_mem_p(al_sub(cls, 2, al_len(cls)), miss) is None)):
             return xa_mty_chk_exhaust(tail(res), atoms, ms, st, info, cx)
         else:
             return xa_mty_err(cx, ("non-exhaustive match on " + (xa_mty_fmt(st, cx) + (": missing " + xa_mty_atom_disp(a, ms, cx)))))
@@ -1612,7 +1605,7 @@ def xa_mty_chk_legacy_unk_nom(vnm, sum_2, pat, env, state, dyn):
     else:
         st = xa_gtyp_deref(tail(hit), head(dyn))
         ms = xa_mty_members(st, head(dyn))
-        if (xa_mpat_member_equal_p("__unk__", ms) is None):
+        if (xa_air_dual_str_mem_p("__unk__", ms) is None):
             return True
         else:
             cx = xa_mty_cx(state, dyn)
@@ -1687,7 +1680,7 @@ def xa_mty_chk_legacy_case(scrut, cls, env, state, dyn):
             else:
                 st = xa_gtyp_deref(tail(hit), head(dyn))
                 ms = xa_mty_members(st, head(dyn))
-                if (xa_mpat_member_equal_p("__unk__", ms) is None):
+                if (xa_air_dual_str_mem_p("__unk__", ms) is None):
                     return True
                 else:
                     cx = xa_mty_cx(state, dyn)
@@ -1710,7 +1703,7 @@ def xa_mty_res_idx(atoms, ms, tms, cx, acc):
         a = head(atoms)
         return xa_mty_res_idx(tail(atoms), ms, tms, cx, (
             cons(head(a), acc)
-            if ((xa_mpat_member_equal_p(head(a), acc) is None) and
+            if ((xa_air_dual_str_mem_p(head(a), acc) is None) and
                 al_truthy(xa_mty_tms_may_p(tms, nth(head(a), ms), tail(a), cx)))
             else acc
         ))
@@ -1718,20 +1711,11 @@ def xa_mty_res_idx(atoms, ms, tms, cx, acc):
 # Join of candidate types; a `nil` candidate makes the join of the others optional (`str` + `nil` = `(? str)`)
 # rather than leaving it to the gradual join.
 def xa_mty_join_all(ts, dflt, dyn):
-    if al_truthy(xa_mpat_member_equal_p("nil", ts)):
-        r = xa_mty_join_raw(xa_mty_drop_nil(ts, None), "nil", dyn)
+    if al_truthy(xa_air_dual_str_mem_p("nil", ts)):
+        r = xa_mty_join_raw(xa_gtyp_drop_nil_loop(ts, None), "nil", dyn)
         return cons(("nil" if al_equal(head(r), "nil") else xa_gtyp_mk_opt(head(r))), tail(r))
     else:
         return xa_mty_join_raw(ts, dflt, dyn)
-
-# Candidates other than `nil`.
-def xa_mty_drop_nil(ts, acc):
-    if (ts is None):
-        return reverse(acc)
-    elif al_equal(head(ts), "nil"):
-        return xa_mty_drop_nil(tail(ts), acc)
-    else:
-        return xa_mty_drop_nil(tail(ts), cons(head(ts), acc))
 
 # Joins a list of types into one `(type . dyn)`; an empty list yields `dflt`. The gradual join stands only when it
 # keeps every candidate's precision; a lossy one (`xa-mty-join-lossy-p`) gives way to the closed union of the
@@ -1743,7 +1727,7 @@ def xa_mty_join_raw(ts, dflt, dyn):
         return cons(dflt, dyn)
     elif (tail(ts) is None):
         return cons(head(ts), dyn)
-    elif al_truthy(xa_mty_any_cand_p(ts, head(dyn))):
+    elif al_truthy(xa_gtyp_any_nil_p(ts, head(dyn))):
         return xa_mty_join_fold(ts, dyn, None)
     else:
         r = xa_mty_join_fold(ts, dyn, True)
@@ -1776,7 +1760,7 @@ def xa_mty_join_fold(ts, dyn, bail_p):
 # `(record (:d i64))` is `(record (:d any))`, `(vec i64)` with a bare `vec` is `any`, `(vec OrderId 2)` with a bare
 # `vec` is the inferred `(vec OrderId 2)` the bare member never promised).
 def xa_mty_join_lossy_p(r, ts, subst):
-    if al_truthy(xa_mty_any_cand_p(ts, subst)):
+    if al_truthy(xa_gtyp_any_nil_p(ts, subst)):
         return None
     elif (xa_gtyp_deref(r, subst) is None):
         return True
@@ -1784,15 +1768,6 @@ def xa_mty_join_lossy_p(r, ts, subst):
         return None
     else:
         return al_bool((not al_truthy(xa_mty_all_same_p(ts, xa_gtyp_resolve_eval(r, subst, None), subst))))
-
-# True when some candidate of `ts` is `any` (their closed union is `any` too).
-def xa_mty_any_cand_p(ts, subst):
-    if (ts is None):
-        return None
-    elif (xa_gtyp_deref(head(ts), subst) is None):
-        return True
-    else:
-        return xa_mty_any_cand_p(tail(ts), subst)
 
 # True when every candidate of `ts` resolves to the resolved type `rr`.
 def xa_mty_all_same_p(ts, rr, subst):
@@ -2022,7 +1997,7 @@ def xa_mty_member_field(m, k, mode, cx):
             return "__unk__"
     elif (pairp(m) and al_equal(head(m), "g") and al_truthy(xa_gtrec_name_p(nth(1, m)))):
         fv = xa_gtrec_flat(m, nth(0, cx))
-        rf = xa_gtrec_field(xa_gtrec_f_fields(fv), k)
+        rf = xa_air_opt_bw_head_group(xa_gtrec_f_fields(fv), k)
         if (rf is None):
             if al_truthy(xa_gtrec_f_open(fv)):
                 return xa_mty_open_field(m, k, cx)
@@ -2116,7 +2091,7 @@ def xa_mty_field_cands(atoms, ms, k, mode, cx, seen, acc):
         return reverse(acc)
     else:
         i = head(head(atoms))
-        if al_truthy(xa_mpat_member_equal_p(i, seen)):
+        if al_truthy(xa_air_dual_str_mem_p(i, seen)):
             return xa_mty_field_cands(tail(atoms), ms, k, mode, cx, seen, acc)
         else:
             ft = xa_mty_member_field(nth(i, ms), k, mode, cx)

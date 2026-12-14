@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 40 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 39 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -338,27 +338,18 @@ function xaGtypChkApplyUnkCallee(hn, arg_vals, args_orig, env, state, dyn) {
       return (al_bool((ft0 === null)) || (al_equal(ft0, "fn") || al_equal(xaGtypTpRefKind(ft0), "fn")));
     })()))) {
     const lo = (pairp(args_orig) ? head(reverse(args_orig)) : null);
-    const n = (xaListLen(arg_vals) + ((pairp(lo) && al_truthy(xaProperListP(lo))) ? xaListLen(lo) : 1n));
+    const n = (xaListLen(arg_vals) + ((pairp(lo) && al_truthy(xaAsmProperListP(lo))) ? xaListLen(lo) : 1n));
     return xaGtypChkApplyClaims(
       hn,
       tail(arg_vals),
       (pairp(args_orig) ? tail(args_orig) : null),
-      xaGtypAnyParams(n, null),
+      xaMacMkNils(n, null),
       env,
       state,
       dyn
     );
   } else {
     return dyn;
-  }
-}
-
-/** `n` parameters of unknown type (`any`), as a parameter type list. */
-function xaGtypAnyParams(n, acc) {
-  if ((n <= 0n)) {
-    return acc;
-  } else {
-    return xaGtypAnyParams((n - 1n), cons(null, acc));
   }
 }
 
@@ -562,7 +553,7 @@ function xaGtypJaP(tp) {
 function xaGtypJaAddNil(acc) {
   if ((al_eq(acc, sym("ea")) || al_eq(acc, sym("any")) || al_eq(acc, sym("over")))) {
     return acc;
-  } else if (al_truthy(xaGtypOrMemberP("nil", head(acc)))) {
+  } else if (al_truthy(xaAirH2lBceMemP("nil", head(acc)))) {
     return acc;
   } else {
     return cons(cons("nil", head(acc)), tail(acc));
@@ -596,7 +587,7 @@ function xaGtypJaAdd(m, acc) {
     return xaGtypJaAdd(nth(1n, m), xaGtypJaAddNil(acc));
   } else if ((pairp(m) && al_equal(head(m), "or"))) {
     return xaGtypJaAddList(nth(1n, m), acc);
-  } else if (al_truthy(xaGtypOrMemberP(m, head(acc)))) {
+  } else if (al_truthy(xaAirH2lBceMemP(m, head(acc)))) {
     return acc;
   } else if (al_equal(m, "nil")) {
     return cons(cons("nil", head(acc)), tail(acc));
@@ -662,7 +653,6 @@ function xaGtypSexpN(stk, n, lim) {
 }
 
 /** Drops `"nil"` entries from a member list tail-recursively. */
-// local
 function xaGtypDropNilLoop(ms, acc) {
   if ((ms === null)) {
     return reverse(acc);

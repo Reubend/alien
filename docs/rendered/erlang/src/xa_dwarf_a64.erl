@@ -549,9 +549,9 @@ xa_dwa_cs_mark(Evs, P, Acc) ->
     case (Evs =:= nil orelse Evs =:= []) of
         true -> lists:reverse(al_cons(al_cons(P, xa_dwc_pk(4, 21, 0)), Acc));
         false -> case (al_car(al_car(Evs)) =:= P) of
-            true -> xa_dwc_rev_onto(al_cons(al_cons(P, xa_dwc_pk(4, 21, 0)), Acc), al_cdr(Evs));
+            true -> xa_obj_wasm_bs(al_cons(al_cons(P, xa_dwc_pk(4, 21, 0)), Acc), al_cdr(Evs));
             false -> case (al_car(al_car(Evs)) > P) of
-                true -> xa_dwc_rev_onto(al_cons(al_cons(P, xa_dwc_pk(4, 21, 0)), Acc), Evs);
+                true -> xa_obj_wasm_bs(al_cons(al_cons(P, xa_dwc_pk(4, 21, 0)), Acc), Evs);
                 false -> xa_dwa_cs_mark(al_cdr(Evs), P, al_cons(al_car(Evs), Acc))
             end
         end

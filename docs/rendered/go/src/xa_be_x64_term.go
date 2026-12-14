@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 129 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 128 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1311,7 +1311,7 @@ func xaBeX64SwitchMaskedLoop(insts any, i any, nm any, span any) any {
 			args := xaAirInstArgs(ins)
 			a1 := func() any { if (pairp(args) && pairp(alTail(args))) { return nth(1, args) }; return nil }()
 			m := func() any { if (pairp(a1) && alEq(xaAirVOpTag(a1), alSym("imm-i"))) { return xaAirVOpArg1(a1) }; return nil }()
-			dty := alStr(xaAirVDstType(alHead(dsts)))
+			dty := alStr(xaAirVParamType(alHead(dsts)))
 			lim := func() any {
 				if (alEqual(dty, "i64") || alEqual(dty, "i32") || alEqual(dty, "i16")) {
 					return span
@@ -1907,7 +1907,7 @@ func xaBeX64AndTagInfo(prevIns any, lastIns any, useCntM any) any {
 		(!(pairp(pdsts) &&
 			(alTail(pdsts) == nil) &&
 			alEqual(xaAirVDstName(alHead(pdsts)), alHead(tk)) &&
-			alTruthy(xaBeX64W64P(alStr(xaAirVDstType(alHead(pdsts)))))))) {
+			alTruthy(xaBeX64W64P(alStr(xaAirVParamType(alHead(pdsts)))))))) {
 		return nil
 	} else {
 		k := alTail(tk)
@@ -1979,7 +1979,7 @@ func xaBeX64AndTestInfo(prevIns any, lastIns any, useCntM any, locMap any, vmap 
 			if (!(pairp(pdsts) &&
 				(alTail(pdsts) == nil) &&
 				alEqual(xaAirVDstName(alHead(pdsts)), tname) &&
-				alTruthy(xaBeX64W64P(alStr(xaAirVDstType(alHead(pdsts))))))) {
+				alTruthy(xaBeX64W64P(alStr(xaAirVParamType(alHead(pdsts))))))) {
 				return nil
 			} else {
 				pargs := xaAirInstArgs(prevIns)
@@ -2361,17 +2361,6 @@ func xaBeX64LowerFusedBr(bid any, lastIns any, term any, nextBid any, airFn any,
 	}
 }
 
-// Return true if any block in `blks` carries the `"handler"` attribute (local `xa-try` catch landing pad).
-func xaBeX64FnHasHandlerP(blks any, i any, n any) any {
-	if (i >= n) {
-		return nil
-	} else if alTruthy(xaAirVHasAttrP(xaAirBlkAttrs(xaAirVBlkAt(blks, i)), "handler")) {
-		return true
-	} else {
-		return xaBeX64FnHasHandlerP(blks, alWrap((i + 1)), n)
-	}
-}
-
 // Nil-fill counted GC spill slots `s .. lim - 1` inside a cold noreturn `(trap user ...)` block after staging
 // its `argv` so `xa-gcd-run` kills those slots locally instead of nil-filling them in the hot function prologue.
 func xaBeX64EmitNilGcRange(s any, lim any, st any) any {
@@ -2672,7 +2661,7 @@ func xaBeX64LowerTermTrap(args any, airFn any, locMap any, vmap any, fr any, dat
 				(xaBeX64FrNTot(fr) <= 50) &&
 				alTruthy(func() any {
 					fblks := xaAirFnBlocks(airFn)
-					return (!(alTruthy(xaBeX64FnHasHandlerP(fblks, 0, xaAirVNblks(fblks)))))
+					return (!(alTruthy(xaAirRaBlocksHaveHandlerP(fblks, 0, xaAirVNblks(fblks)))))
 				}())) {
 				return xaBeX64EmitNilGcRange(xaListLen(xaBeX64FrSavedRoots(fr)), xaBeX64FrStageStart(fr), st1)
 			} else {
@@ -2784,14 +2773,14 @@ func xaBeX64FusibleLoadExtKind(ins0 any, ins1 any, useCntM any) any {
 			} else {
 				ld0 := alHead(d0s)
 				vname := xaAirVDstName(ld0)
-				dty0 := alStr(xaAirVDstType(ld0))
+				dty0 := alStr(xaAirVParamType(ld0))
 				args0 := xaAirInstArgs(ins0)
 				hasTy0 := (pairp(args0) && alEq(xaAirVOpTag(alHead(args0)), alSym("imm-type")))
 				mty0 := func() any { if alTruthy(hasTy0) { return alStr(xaAirVOpArg1(alHead(args0))) }; return dty0 }()
 				args1 := xaAirInstArgs(ins1)
 				hasTy1 := (pairp(args1) && alEq(xaAirVOpTag(alHead(args1)), alSym("imm-type")))
 				src1 := func() any { if alTruthy(hasTy1) { return nth(1, args1) }; return alHead(args1) }()
-				dty1 := alStr(xaAirVDstType(alHead(d1s)))
+				dty1 := alStr(xaAirVParamType(alHead(d1s)))
 				if (alEqual(xaBeX64UseCnt(useCntM, vname), 1) &&
 					alEq(xaAirVOpTag(src1), alSym("var")) &&
 					alEqual(xaAirVOpArg1(src1), vname) &&
@@ -2923,7 +2912,7 @@ func xaBeX64TryShlAddMem(insts any, i any, n any, airFn any, ctx any, st any, in
 	if (alTruthy(shlP) &&
 		pairp(d0s) &&
 		(alTail(d0s) == nil) &&
-		alTruthy(xaBeX64W64P(alStr(xaAirVDstType(alHead(d0s)))))) {
+		alTruthy(xaBeX64W64P(alStr(xaAirVParamType(alHead(d0s)))))) {
 		sname := xaAirVDstName(alHead(d0s))
 		a0s := xaAirInstArgs(ins0)
 		opIdx := nth(0, a0s)
@@ -2945,7 +2934,7 @@ func xaBeX64TryShlAddMem(insts any, i any, n any, airFn any, ctx any, st any, in
 			if (!((alEqual(op1, "l.add") || alEqual(op1, "l.ptr.add")) &&
 				pairp(d1s) &&
 				(alTail(d1s) == nil) &&
-				alTruthy(xaBeX64W64P(alStr(xaAirVDstType(alHead(d1s))))))) {
+				alTruthy(xaBeX64W64P(alStr(xaAirVParamType(alHead(d1s))))))) {
 				return nil
 			} else {
 				a1s := xaAirInstArgs(ins1)
@@ -2993,7 +2982,7 @@ func xaBeX64TryShlAddMem(insts any, i any, n any, airFn any, ctx any, st any, in
 	} else if ((!alTruthy(shlP)) &&
 		pairp(d0s) &&
 		(alTail(d0s) == nil) &&
-		alTruthy(xaBeX64W64P(alStr(xaAirVDstType(alHead(d0s)))))) {
+		alTruthy(xaBeX64W64P(alStr(xaAirVParamType(alHead(d0s)))))) {
 		pname := xaAirVDstName(alHead(d0s))
 		a0s := xaAirInstArgs(ins0)
 		g0 := xaBeX64SelOpGpr(nth(0, a0s), locMap, vmap, fr)
@@ -3050,7 +3039,7 @@ func xaBeX64TrySibMemTail(insts any, mIdx any, n any, pname any, bg any, ig any,
 	} else if (alEqual(op, "l.load") || alEqual(op, "l.load.imm")) {
 		dsts := xaAirInstDsts(ins)
 		d0 := alHead(dsts)
-		dty := alStr(xaAirVDstType(d0))
+		dty := alStr(xaAirVParamType(d0))
 		mty := func() any { if alTruthy(hasTy) { return alStr(xaAirVOpArg1(alHead(args))) }; return dty }()
 		if (((k == 3) || (k == 0)) && alTruthy(xaBeX64W64P(mty)) && alTruthy(xaBeX64W64P(dty))) {
 			dx := xaBeX64VregLoc(xaAirVDstName(d0), locMap, vmap, fr)
@@ -3229,8 +3218,8 @@ func xaBeX64TryMulMulh(ins0 any, ins1 any, ctx any, st any) any {
 			(alTail(d0s) == nil) &&
 			pairp(d1s) &&
 			(alTail(d1s) == nil) &&
-			alTruthy(xaBeX64W64P(alStr(xaAirVDstType(alHead(d0s))))) &&
-			alTruthy(xaBeX64W64P(alStr(xaAirVDstType(alHead(d1s))))))) {
+			alTruthy(xaBeX64W64P(alStr(xaAirVParamType(alHead(d0s))))) &&
+			alTruthy(xaBeX64W64P(alStr(xaAirVParamType(alHead(d1s))))))) {
 			return nil
 		} else {
 			a0s := xaAirInstArgs(ins0)
@@ -3366,7 +3355,7 @@ func xaBeX64LowerBlkInsts(insts any, i any, n any, bstart any, airFn any, ctx an
 			zd0 := alHead(xaAirInstDsts(ins1))
 			zextP := alEq(lek, alSym("zext"))
 			zd0Xloc := xaBeX64VregLoc(xaAirVDstName(zd0), alAt(ctx, 2), alAt(ctx, 3), alAt(ctx, 4))
-			dty0 := xaAirVDstType(alHead(xaAirInstDsts(ins)))
+			dty0 := xaAirVParamType(alHead(xaAirInstDsts(ins)))
 			st1 := func() any {
 				if alEqual(opstr, "l.loadx") {
 					return xaBeX64EmitLoadxEx(
@@ -3492,14 +3481,14 @@ func xaBeX64TryVloadWiden(ins0 any, ins1 any, ctx any, st any) any {
 			alEq(xaAirVOpTag(src1), alSym("var")) &&
 			alEqual(xaAirVOpArg1(src1), xaAirVDstName(alHead(d0s))) &&
 			alEqual(xaBeX64UseCnt(alAt(ctx, 8), xaAirVDstName(alHead(d0s))), 1) &&
-			(xaBeX64VBytes(xaAirVDstType(alHead(d0s))) == 16) &&
-			(xaBeX64VBytes(xaAirVDstType(alHead(d1s))) == 32))) {
+			(xaBeX64VBytes(xaAirVParamType(alHead(d0s))) == 16) &&
+			(xaBeX64VBytes(xaAirVParamType(alHead(d1s))) == 32))) {
 			return nil
 		} else {
 			locMap := alAt(ctx, 2)
 			vmap := alAt(ctx, 3)
 			fr := alAt(ctx, 4)
-			opc := func() any { if alEqual(nth(0, xaBeX64VecInfo(xaAirVDstType(alHead(d1s)))), "f64") { return 134 }; return 171 }()
+			opc := func() any { if alEqual(nth(0, xaBeX64VecInfo(xaAirVParamType(alHead(d1s)))), "f64") { return 134 }; return 171 }()
 			dx := xaBeX64OpXmmId(xaBeX64VregLoc(xaAirVDstName(alHead(d1s)), locMap, vmap, fr))
 			ad := func() any { if (dx < 0) { return nil }; return xaBeX64VAddr(nth(0, rem0), nth(1, rem0), alTail(alTail(rem0)), locMap, vmap, fr, st) }()
 			if (ad == nil) {
@@ -4236,19 +4225,21 @@ func xaBeX64ChkOneInstExt(ins any, op any, idx any, errs any) any {
 			return alCons(alCat("invalid reg operand at #", alStr(idx)), errs)
 		}
 	case 235, 236:
-		if (alTruthy(xaProperListP(ins)) && (xaListLen(ins) == 2) && alTruthy(xaBeX64ChkRegP(nth(1, ins)))) {
+		if (alTruthy(xaAsmProperListP(ins)) &&
+			(xaListLen(ins) == 2) &&
+			alTruthy(xaBeX64ChkRegP(nth(1, ins)))) {
 			return errs
 		} else {
 			return alCons(alCat("invalid rdrand/rdseed operand at #", alStr(idx)), errs)
 		}
 	case 227, 228, 229, 230, 231, 232, 233, 234, 237, 243, 244:
-		if (alTruthy(xaProperListP(ins)) && (xaListLen(ins) == 1)) {
+		if (alTruthy(xaAsmProperListP(ins)) && (xaListLen(ins) == 1)) {
 			return errs
 		} else {
 			return alCons(alCat("unexpected operand on 0-arg ISA op at #", alStr(idx)), errs)
 		}
 	case 215, 216, 217, 218, 219, 220, 221, 222, 223, 224, 225, 226:
-		if (alTruthy(xaProperListP(ins)) &&
+		if (alTruthy(xaAsmProperListP(ins)) &&
 			(xaListLen(ins) == func() any {
 				__xar_case_k_2 := op
 				switch __xar_case_k_2 {
@@ -4291,7 +4282,7 @@ func xaBeX64ChkOneInstExt(ins any, op any, idx any, errs any) any {
 			return alCons(alCat("invalid xxi imm8 operand at #", alStr(idx)), errs)
 		}
 	case 261:
-		if (alTruthy(xaProperListP(ins)) &&
+		if (alTruthy(xaAsmProperListP(ins)) &&
 			(xaListLen(ins) == 4) &&
 			(!(f64p(nth(1, ins)))) &&
 			alTruthy(xaBeX64ChkRegP(nth(1, ins))) &&
@@ -5031,7 +5022,7 @@ func xaBeX64UpWalk(xs any, smin any, ks any, sm any, acc any) any {
 			alTruthy(func() any {
 				off := nth(2, ins)
 				return (((off == -8) || ((off < -8) && (off >= smin))) &&
-					alEqual(xaBeX64PeepAlGet(off, ks), nth(3, ins)))
+					alEqual(xaAirRaAlistGetInt(off, ks), nth(3, ins)))
 			}())) {
 			return xaBeX64UpWalk(r1, smin, ks, sm, acc)
 		} else if ((smin < 0) &&
@@ -5041,12 +5032,12 @@ func xaBeX64UpWalk(xs any, smin any, ks any, sm any, acc any) any {
 			(nth(3, ins) >= smin) &&
 			(!(nth(1, ins) == 4)) &&
 			(!(nth(1, ins) == 5)) &&
-			(((!(ks == nil)) && numberp(xaBeX64PeepAlGet(nth(3, ins), ks))) ||
-				((!(sm == nil)) && (!(xaBeX64PeepAlGet(nth(3, ins), sm) == nil))))) {
+			(((!(ks == nil)) && numberp(xaAirRaAlistGetInt(nth(3, ins), ks))) ||
+				((!(sm == nil)) && (!(xaAirRaAlistGetInt(nth(3, ins), sm) == nil))))) {
 			d := nth(1, ins)
 			off := nth(3, ins)
-			kv := func() any { if (ks == nil) { return nil }; return xaBeX64PeepAlGet(off, ks) }()
-			sr := func() any { if numberp(kv) { return nil }; return xaBeX64PeepAlGet(off, sm) }()
+			kv := func() any { if (ks == nil) { return nil }; return xaAirRaAlistGetInt(off, ks) }()
+			sr := func() any { if numberp(kv) { return nil }; return xaAirRaAlistGetInt(off, sm) }()
 			if numberp(kv) {
 				return xaBeX64UpWalk(
 					r1,

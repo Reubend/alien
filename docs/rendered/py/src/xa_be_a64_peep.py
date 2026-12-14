@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 227 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 217 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -61,7 +61,7 @@ def xa_be_a64_fmov_imm8(bits):
 
 # Decode the raw IEEE-754 bit pattern of an `imm-f` AIR operand payload (special names, `#x` hex, or decimal).
 def xa_be_a64_imm_f_bits(a1):
-    spbits = xa_be_a64_float_special_bits(a1)
+    spbits = xa_be_x64_float_special_bits(a1)
     if (not (spbits is None)):
         return spbits
     elif al_truthy(xa_air_hex_imm_p(a1)):
@@ -284,20 +284,11 @@ def xa_be_a64_nhr_init(funcs, candidates, edges):
 # name map or nil when no function qualifies.
 def xa_be_a64_compute_nhr_fns(funcs):
     init = xa_be_a64_nhr_init(funcs, {}, None)
-    m = xa_be_a64_sv_fixpoint(tail(init), head(init))
+    m = xa_be_x64_sv_fixpoint(tail(init), head(init))
     if al_num_eq(al_len(m), 0):
         return None
     else:
         return m
-
-# True when every callee in `deps` is `self-nm` (self-recursion is the only call-graph edge a local check can close).
-def xa_be_a64_nhr_all_self_p(deps, self_nm):
-    if (deps is None):
-        return True
-    elif al_equal(head(deps), self_nm):
-        return xa_be_a64_nhr_all_self_p(tail(deps), self_nm)
-    else:
-        return None
 
 # Single-function NHR check used without module facts: leaf, NHR-runtime-only, or purely self-recursive functions.
 def xa_be_a64_fn_local_nhr_p(air_fn):
@@ -307,7 +298,7 @@ def xa_be_a64_fn_local_nhr_p(air_fn):
     elif al_eq(deps, True):
         return True
     else:
-        return xa_be_a64_nhr_all_self_p(deps, xa_air_fn_name(air_fn))
+        return xa_be_x64_jrf_all_p(deps, xa_air_fn_name(air_fn))
 
 # Resolve the NHR callee map for compiling `air-fn`: nil when disabled (fast RA, sandbox), a module map as given, or for
 # `'local` the singleton self map when the function passes the local check.
@@ -490,14 +481,6 @@ def xa_be_a64_peep_to_alus(op):
     else:
         return None
 
-# True when ARMv8 condition `cc` depends strictly on Z and/or N flags (never C or V), exact for `adds`/`subs` vs `cmp #0`.
-# local
-def xa_be_a64_peep_zn_cc_p(cc):
-    return (
-        al_equal(cc, "eq") or
-        (al_equal(cc, "e") or (al_equal(cc, "ne") or (al_equal(cc, "mi") or al_equal(cc, "pl"))))
-    )
-
 # Try folding `(add/sub d rn x); (cmp-i d 0); <Z/N-only cset/csel/csinc/csinv/csneg or b.mi/b.pl>` into `adds`/`subs`.
 # local
 def xa_be_a64_peep_fold_alus(ins, ins1, rest, flag_m):
@@ -531,7 +514,7 @@ def xa_be_a64_peep_fold_alus(ins, ins1, rest, flag_m):
                 al_eq(op2, sym("csinc")) or
                 al_eq(op2, sym("csinv")) or
                 al_eq(op2, sym("csneg"))) and
-            al_truthy(xa_be_a64_peep_zn_cc_p((nth(2, ins2) if al_eq(op2, sym("cset")) else nth(4, ins2)))) and
+            al_truthy(xa_be_a64_pp_zn_cc_p((nth(2, ins2) if al_eq(op2, sym("cset")) else nth(4, ins2)))) and
             al_truthy(xa_be_a64_peep_flags_dead_next_p(tail(rest), flag_m, 16))):
             return cons(cons(sop, tail(ins)), rest)
         else:
@@ -665,7 +648,7 @@ def xa_be_a64_peep_post_loop_ex(xs, ref_m, flag_m, back_m, x16_ok_p, copy_m, acc
         ins1 = (head(rest) if pairp(rest) else None)
         if (al_eq(op, sym("lbl")) and
             (not (ref_m is None)) and
-            al_truthy(xa_be_a64_peep_local_lbl_p(head(tail(ins)))) and
+            al_truthy(xa_be_x64_peep_local_lbl_p(head(tail(ins)))) and
             (not (head(tail(ins)) in ref_m))):
             return xa_be_a64_peep_post_loop_ex(rest, ref_m, flag_m, back_m, x16_ok_p, copy_m, acc, True)
         elif (al_eq(op, sym("mov-rr")) and al_equal(nth(1, ins), nth(2, ins))):
@@ -680,7 +663,7 @@ def xa_be_a64_peep_post_loop_ex(xs, ref_m, flag_m, back_m, x16_ok_p, copy_m, acc
                         (al_bool((not (c1 is None))) and al_bool(al_num_eq(c1, nth(2, ins)))) or
                         (al_bool((not (c2 is None))) and al_bool(al_num_eq(c2, nth(1, ins))))
                     )
-            )(xa_be_a64_peep_al_get(nth(1, ins), copy_m), xa_be_a64_peep_al_get(nth(2, ins), copy_m)))):
+            )(xa_air_ra_alist_get_int(nth(1, ins), copy_m), xa_air_ra_alist_get_int(nth(2, ins), copy_m)))):
             return xa_be_a64_peep_post_loop_ex(rest, ref_m, flag_m, back_m, x16_ok_p, copy_m, acc, True)
         elif (al_eq(op, sym("mov-rr")) and pairp(ins1) and al_truthy(xa_be_a64_peep_dead_mov_p(ins, ins1))):
             return xa_be_a64_peep_post_loop_ex(rest, ref_m, flag_m, back_m, x16_ok_p, copy_m, acc, True)
@@ -1215,9 +1198,9 @@ def xa_be_a64_hc_count_insts(insts: list[Any], i: int, n: int, valtbl, cnt_m, ks
         i64_ok = (
             pairp(dsts) and
             (
-                al_equal(str(xa_air_v_dst_type(head(dsts))), "i64") or
+                al_equal(str(xa_air_v_param_type(head(dsts))), "i64") or
                 (
-                    al_equal(str(xa_air_v_dst_type(head(dsts))), "b1") and
+                    al_equal(str(xa_air_v_param_type(head(dsts))), "b1") and
                     (
                         pairp(args) and
                         (
@@ -1261,23 +1244,11 @@ def xa_be_a64_hc_count_blks(bids, bm, valtbl, cnt_m, ks):
         return xa_be_a64_hc_count_blks(tail(bids), bm, valtbl, head(r), tail(r))
 
 # local
-def xa_be_a64_hc_pick_best(ks, cnt_m, taken, best_k, best_w: int):
-    if (ks is None):
-        return best_k
-    else:
-        k = head(ks)
-        w = cnt_m.get(k)
-        if ((not (k in taken)) and (w > best_w)):
-            return xa_be_a64_hc_pick_best(tail(ks), cnt_m, taken, k, w)
-        else:
-            return xa_be_a64_hc_pick_best(tail(ks), cnt_m, taken, best_k, best_w)
-
-# local
 def xa_be_a64_hc_pick_n(ks, cnt_m, valtbl, rem: int, id: int, km, ins_acc):
     if (rem <= 0):
         return [km, reverse(ins_acc), id]
     else:
-        bk = xa_be_a64_hc_pick_best(ks, cnt_m, km, None, 3)
+        bk = xa_air_opt_lh_pick_best(ks, cnt_m, km, None, 3)
         if (bk is None):
             return [km, reverse(ins_acc), id]
         else:
@@ -1301,9 +1272,9 @@ def xa_be_a64_hc_rw_insts(insts: list[Any], i: int, n: int, valtbl, km, acc, chg
         i64_ok = (
             pairp(dsts) and
             (
-                al_equal(str(xa_air_v_dst_type(head(dsts))), "i64") or
+                al_equal(str(xa_air_v_param_type(head(dsts))), "i64") or
                 (
-                    al_equal(str(xa_air_v_dst_type(head(dsts))), "b1") and
+                    al_equal(str(xa_air_v_param_type(head(dsts))), "b1") and
                     (
                         pairp(args) and
                         (
@@ -1846,7 +1817,7 @@ def xa_be_a64_ev_reg_op_p(op):
 # (xa-be-a64-ev-same-op, from the first AIR-owned emitted instruction, 8 ahead at most; register moves, branches and
 # labels, which a pass may create or retarget, are left to the fill), unmatched ones nil.
 def xa_be_a64_ev_sw_prefix(v, os, ev, evo):
-    pp = xa_be_a64_ev_push_at(v, 0, al_len(v))
+    pp = xa_be_a64_csp_ev_push(v, 0, al_len(v))
     b0 = xa_be_a64_ev_first_owned(evo, 0, al_len(evo))
     if ((pp <= 4) or (b0 < 0) or al_truthy(xa_be_a64_ev_exit_in_p(v, 4, pp))):
         return os
@@ -1862,15 +1833,6 @@ def xa_be_a64_ev_exit_in_p(v, i, e):
         return True
     else:
         return xa_be_a64_ev_exit_in_p(v, al_wrap((i + 1)), e)
-
-# Index of the first frame push `(stp-pre 29 30 31 -2)` of v[i, n), or -1.
-def xa_be_a64_ev_push_at(v, i, n):
-    if (i >= n):
-        return -1
-    elif al_equal(al_at(v, i), [sym("stp-pre"), 29, 30, 31, -2]):
-        return i
-    else:
-        return xa_be_a64_ev_push_at(v, al_wrap((i + 1)), n)
 
 # Index of the first AIR-owned entry of evo[i, n), or -1.
 def xa_be_a64_ev_first_owned(evo, i, n):
@@ -1966,19 +1928,11 @@ def xa_be_a64_ev_key(o, pos):
     elif (al_at(o, 0) < 0):
         return 1099511627776
     else:
-        return al_wrap(((1099511627776 if al_truthy(al_at(o, 2)) else 0) + al_wrap((al_wrap((al_wrap((xa_be_a64_ev_pos_of(pos, al_at(o, 0)) + 1)) * 65536)) + al_wrap((al_at(o, 1) + 1))))))
+        return al_wrap(((1099511627776 if al_truthy(al_at(o, 2)) else 0) + al_wrap((al_wrap((al_wrap((xa_air_ipa_get_cnt(pos, al_at(o, 0)) + 1)) * 65536)) + al_wrap((al_at(o, 1) + 1))))))
 
 # Hot order key of the position of owner `o` (xa-be-a64-ev-key of its main owner).
 def xa_be_a64_ev_hot_key(o, pos):
-    return al_wrap((al_wrap((al_wrap((xa_be_a64_ev_pos_of(pos, al_at(o, 0)) + 1)) * 65536)) + al_wrap((al_at(o, 1) + 1))))
-
-# Emitted position of block `bid` in the position map `pos` (0 when absent).
-def xa_be_a64_ev_pos_of(pos, bid):
-    p = pos.get(bid)
-    if (p is None):
-        return 0
-    else:
-        return p
+    return al_wrap((al_wrap((al_wrap((xa_air_ipa_get_cnt(pos, al_at(o, 0)) + 1)) * 65536)) + al_wrap((al_at(o, 1) + 1))))
 
 # Backward fill of unmatched owners over the reversed owners `rv` and instructions `ri`: each nil takes the owner of
 # the next matched instruction (`nx`), unless a label or unconditional terminator sits between them or the unmatched
@@ -2253,12 +2207,12 @@ def xa_be_a64_ev_reown(ov, j, o, nw):
     else:
         return xa_be_a64_ev_reown(map_put(ov, j, nw), al_wrap((j - 1)), o, nw)
 
-# Map `block label -> bid` of the blocks of the emitted order `ord` (labels `lm`, xa-be-a64-block-label).
+# Map `block label -> bid` of the blocks of the emitted order `ord` (labels `lm`, xa-be-x64-block-label).
 def xa_be_a64_ev_blk_lbls(lm, ord, m):
     if (ord is None):
         return m
     else:
-        return xa_be_a64_ev_blk_lbls(lm, tail(ord), map_put(m, xa_be_a64_block_label(lm, head(ord)), head(ord)))
+        return xa_be_a64_ev_blk_lbls(lm, tail(ord), map_put(m, xa_be_x64_block_label(lm, head(ord)), head(ord)))
 
 # Owners `os` of the final instructions `ir` with every block label forced to the first instruction of its AIR block
 # (a pass may rebuild a label object, but its name keeps the block), on `acc`.
@@ -2347,7 +2301,7 @@ def xa_be_a64_ev_mark_dups(ir, os):
 # Index of the frame push of a shrink-wrapped prefix (the first `stp x29, x30, [sp, #-16]!` past the entry stack check
 # that no label precedes: the prefix falls into it), or -1 (a push at the entry, or only trap-stub pushes).
 def xa_be_a64_ev_sw_push(iv):
-    p = xa_be_a64_ev_push_at(iv, 0, al_len(iv))
+    p = xa_be_a64_csp_ev_push(iv, 0, al_len(iv))
     if al_truthy(xa_be_a64_ev_sw_join_p(iv, p, al_len(iv))):
         return p
     else:
@@ -2627,7 +2581,7 @@ def xa_be_a64_ev_dup_overlay(iv, bv, dv, j, n, acc, pp):
             if (not al_equal(b0, b1))
             else None
         )
-        return xa_be_a64_ev_dup_overlay(iv, bv, dv, e, n, xa_be_a64_ev_push_range((dv if al_truthy(ok) else bv), j, e, acc), pp)
+        return xa_be_a64_ev_dup_overlay(iv, bv, dv, e, n, xa_air_rt_push_vec_elems((dv if al_truthy(ok) else bv), j, e, acc), pp)
 
 # Final owners `ov` from index `j` with every duplicate run whose code is no copy of the start of its position's main
 # range (xa-be-a64-ev-copy-like-p against the final tiling) given to the code before it (`pv`: the last owner that is no
@@ -2650,9 +2604,9 @@ def xa_be_a64_ev_dup_check(iv, ov, j, n, acc):
         )
         pv = (sym("pro") if (acc is None) else ([-1, -1, None, 0] if al_truthy(xa_be_a64_ev_dup_p(head(acc))) else head(acc)))
         return xa_be_a64_ev_dup_check(iv, ov, e, n, (
-            xa_be_a64_ev_push_range(ov, j, e, acc)
+            xa_air_rt_push_vec_elems(ov, j, e, acc)
             if al_truthy(ok)
-            else xa_be_a64_ev_reps(al_wrap((e - j)), pv, acc)
+            else xa_air_opt_h_mkbs(al_wrap((e - j)), pv, acc)
         ))
 
 # First index of ov[j, n) owned by `o` (`equal`), or -1.
@@ -2680,8 +2634,8 @@ def xa_be_a64_ev_final_owners(v, ir, os, pos):
     dv = xa_air_list_to_vec(xa_be_a64_ev_dup_ext(ir, xa_be_a64_ev_mark_dups(ir, os), os, None, None))
     bv = xa_air_list_to_vec(
         xa_append_fast(
-            xa_be_a64_ev_nils(re, None),
-            xa_be_a64_ev_cold_lbl(xa_be_a64_ev_drop(ir, re), xa_be_a64_ev_mono(xa_be_a64_ev_drop(f1l, re), pos, sym("pro"), None, {}, None), sym("pro"), None)
+            xa_air_w13b_n_nils(re, None),
+            xa_be_a64_ev_cold_lbl(xa_obj_bss_drop(ir, re), xa_be_a64_ev_mono(xa_obj_bss_drop(f1l, re), pos, sym("pro"), None, {}, None), sym("pro"), None)
         )
     )
     body = xa_be_a64_ev_dup_overlay(v, bv, dv, re, n, None, -1)
@@ -2692,8 +2646,8 @@ def xa_be_a64_ev_final_owners(v, ir, os, pos):
             xa_append_fast(
                 xa_be_a64_ev_mono(xa_be_a64_ev_prefix_dups(v, f1, xa_air_list_to_vec(os1), 0, pp, xa_be_a64_ev_hot_keys(v, f1, re, n, {}), xa_be_a64_ev_hot_blks(body, 0, al_len(body), {}), {}, None), pos, sym("pro"), None, {}, None),
                 xa_append_fast(
-                    xa_be_a64_ev_reps(al_wrap((re - pp)), [-1, -1, None, 0], None),
-                    reverse(xa_be_a64_ev_push_range(body, 0, al_len(body), None))
+                    xa_air_opt_h_mkbs(al_wrap((re - pp)), [-1, -1, None, 0], None),
+                    reverse(xa_air_rt_push_vec_elems(body, 0, al_len(body), None))
                 )
             )
         )
@@ -2922,7 +2876,7 @@ def xa_be_a64_ev_fix_cold_owners(v, ov, j, n, cset, bmap, acc):
                 if ((not al_truthy(ok)) and vecp(no) and (al_at(no, 0) >= 0))
                 else cset
             )
-            return xa_be_a64_ev_fix_cold_owners(v, ov, e, n, cset1, bmap, xa_be_a64_ev_reps(al_wrap((e - j)), no, acc))
+            return xa_be_a64_ev_fix_cold_owners(v, ov, e, n, cset1, bmap, xa_air_opt_h_mkbs(al_wrap((e - j)), no, acc))
 
 # Pre-fill owners `mv` (a vector, as a list) with every unowned instruction of the shrink-wrapped prefix v[0, pp) but
 # labels, register moves and branches owned like its structural twin in the body v[re, n)
@@ -2991,27 +2945,6 @@ def xa_be_a64_ev_twin_ops_p(a, b, eq_p):
     else:
         return None
 
-# `xs` without its first `k` elements.
-def xa_be_a64_ev_drop(xs, k):
-    if ((k <= 0) or (xs is None)):
-        return xs
-    else:
-        return xa_be_a64_ev_drop(tail(xs), al_wrap((k - 1)))
-
-# `k` nils on `acc`.
-def xa_be_a64_ev_nils(k, acc):
-    if (k <= 0):
-        return acc
-    else:
-        return xa_be_a64_ev_nils(al_wrap((k - 1)), cons(None, acc))
-
-# `k` copies of `x` on `acc`.
-def xa_be_a64_ev_reps(k, x, acc):
-    if (k <= 0):
-        return acc
-    else:
-        return xa_be_a64_ev_reps(al_wrap((k - 1)), x, cons(x, acc))
-
 # Set of the hot position keys of the owners ov[j, n) of computing instructions (no label, branch or register move:
 # the glue a pass attaches to a position is no copy of its code).
 def xa_be_a64_ev_hot_keys(iv, ov, j, n, m):
@@ -3077,13 +3010,6 @@ def xa_be_a64_ev_same_run(dv, j, n, o):
     else:
         return xa_be_a64_ev_same_run(dv, al_wrap((j + 1)), n, o)
 
-# `acc` with v[s, e) pushed in order.
-def xa_be_a64_ev_push_range(v, s, e, acc):
-    if (s >= e):
-        return acc
-    else:
-        return xa_be_a64_ev_push_range(v, al_wrap((s + 1)), e, cons(al_at(v, s), acc))
-
 # True when the last instruction of ov[0, j] with an owner (an unowned label skipped) is owned by the prologue (`pro`,
 # nil, or its cold code `(-1 ...)`): code a shrink-wrapped prefix reaches stays in the prologue's code.
 def xa_be_a64_ev_pro_before_p(iv, ov, j):
@@ -3121,13 +3047,6 @@ def xa_be_a64_ev_runs(ov, kv, j, n, s, acc):
         return xa_be_a64_ev_runs(ov, kv, al_wrap((j + 1)), n, s, acc)
     else:
         return xa_be_a64_ev_runs(ov, kv, al_wrap((j + 1)), n, j, cons([al_at(ov, s), s, j], acc))
-
-# Map `bid -> emitted position` of the block order `ord` from position `i`.
-def xa_be_a64_ev_pos_map(ord, i, m):
-    if (ord is None):
-        return m
-    else:
-        return xa_be_a64_ev_pos_map(tail(ord), al_wrap((i + 1)), map_put(m, head(ord), i))
 
 # AIR instruction `idx` of block `bid` of `air-fn` (its terminator when `idx` is the instruction count), or nil.
 def xa_be_a64_ev_air_ins(air_fn, bid, idx):
@@ -3509,7 +3428,7 @@ def xa_be_a64_ev_anchor(v, h, hs, loc, afn, bind):
     if (j0a >= 0):
         return j0a
     elif al_truthy(code_p):
-        pp = xa_be_a64_ev_push_at(v, s, e)
+        pp = xa_be_a64_csp_ev_push(v, s, e)
         if (pp > s):
             return xa_be_a64_ev_spill_def(v, s, pp)
         else:
@@ -3825,7 +3744,7 @@ def xa_be_a64_ev_defs_loop(hr, hs, v, afn, bound, acc, bind, claimed, pass_):
         )
         op = ("" if (ins is None) else xa_be_a64_op_str(xa_air_inst_op(ins)))
         d0 = (head(dsts) if pairp(dsts) else None)
-        fp_p = (member(str(xa_air_v_dst_type(d0)), ["f64", "f32"]) if (not (d0 is None)) else None)
+        fp_p = (member(str(xa_air_v_param_type(d0)), ["f64", "f32"]) if (not (d0 is None)) else None)
         rloc = ("" if (d0 is None) else xa_be_a64_ev_ra_reg(bind, xa_air_v_dst_name(d0)))
         fpv = (
             xa_be_a64_ev_fused_prev(afn, hs, bind, o, v)
@@ -3836,7 +3755,7 @@ def xa_be_a64_ev_defs_loop(hr, hs, v, afn, bound, acc, bind, claimed, pass_):
             else -1
         )
         j0 = (-1 if ((d0 is None) or al_truthy(xa_be_a64_ev_call_op_p(op))) else (fpv if ((not al_truthy(xa_be_a64_ev_loc_p(bind, xa_air_v_dst_name(d0)))) and
-            (al_num_eq(pass_, 1) or al_equal(str(xa_air_v_dst_type(d0)), "b1"))) else (-1 if (al_equal(str(xa_air_v_dst_type(d0)), "b1") and (nth(1, head(hr)) >= nth(2, head(hr)))) else (-1 if (al_num_eq(pass_, 0) and
+            (al_num_eq(pass_, 1) or al_equal(str(xa_air_v_param_type(d0)), "b1"))) else (-1 if (al_equal(str(xa_air_v_param_type(d0)), "b1") and (nth(1, head(hr)) >= nth(2, head(hr)))) else (-1 if (al_num_eq(pass_, 0) and
             al_truthy(xa_be_a64_ev_fused_next_p(afn, hs, bind, o, rloc, v, head(hr)))) else (lambda ja: (ja if (ja >= 0) else fpv))(xa_be_a64_ev_anchor(v, head(hr), hs, rloc, afn, bind))))))
         alias_p = (
             al_bool((not (d0 is None))) and
@@ -3959,7 +3878,7 @@ def xa_be_a64_ev_mv_defs(h, v, dsts, hc, bind, i, g, f, acc, claimed):
     else:
         cj = head(hc)
         d = head(dsts)
-        fp_p = member(str(xa_air_v_dst_type(d)), ["f64", "f32"])
+        fp_p = member(str(xa_air_v_param_type(d)), ["f64", "f32"])
         k = (f if al_truthy(fp_p) else g)
         abi = (("d" if al_truthy(fp_p) else "x") + str(k))
         rloc = xa_be_a64_ev_ra_reg(bind, xa_air_v_dst_name(d))
@@ -4097,7 +4016,7 @@ def xa_be_a64_ev_fused_next_p(afn, hs, bind, o, rloc, v, h):
                             if (not al_truthy(xa_be_a64_ev_call_op_p(xa_be_a64_op_str(xa_air_inst_op(nx)))))
                             else None
                         )
-                        if (not al_equal(str(xa_air_v_dst_type(head(ds))), "b1"))
+                        if (not al_equal(str(xa_air_v_param_type(head(ds))), "b1"))
                         else None
                     )
                     if (xa_be_a64_ev_copy_src(nx) is None)
@@ -4187,7 +4106,7 @@ def xa_be_a64_csp_bind_ev(ir_list, bind, xcmdata):
     n = al_len(v)
     sp = xa_be_a64_ev_split(al_at(bind, 5), -1, -1, None, None, None, None)
     ev = xa_air_list_to_vec(head(sp))
-    pos = xa_be_a64_ev_pos_map(al_at(bind, 3), 0, {})
+    pos = xa_be_leaf_iv_rpo_pos(al_at(bind, 3), 0, {})
     evo = xa_air_list_to_vec(tail(sp))
     own0 = xa_be_a64_ev_sw_prefix(v, al_at(bind, 10), ev, evo)
     bl_m = xa_be_a64_ev_blk_lbls(al_at(bind, 9), al_at(bind, 3), {})

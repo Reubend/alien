@@ -78,7 +78,7 @@
   (if (null (pairp es))
     (reverse acc)
     (let* ((e (car es))
-           (_sh (if (and (xa-proper-list-p e) (pairp (cdr e)) (symbolp (nth 1 e)) (not (null (nth 1 e)))
+           (_sh (if (and (xa-asm-proper-list-p e) (pairp (cdr e)) (symbolp (nth 1 e)) (not (null (nth 1 e)))
                       (null (xa-trmp-kw-p (nth 1 e))) (null (xa-decl-name-bad-p (nth 1 e))))
                   t
                   (error (cat "Trait error: malformed associated type declaration " (cat (format-sexp e)
@@ -97,7 +97,7 @@
   (if (null (pairp assocs))
     acc
     (let* ((a (car assocs))
-           (rep (if (null binds) (cons (sym (nth 1 a)) (xa-tr-syms tps nil)) (xa-trat-bind-of (car a) binds))))
+           (rep (if (null binds) (cons (sym (nth 1 a)) (xa-mac-strs-to-syms tps nil)) (xa-trat-bind-of (car a) binds))))
       (xa-trat-bare-env (cdr assocs) tps binds (if (null rep) acc (xa-avl-put (car a) rep acc))))))
 
 ;; Bound type of one associated type in an impl's `((name . type) ...)` bindings, or nil.
@@ -123,7 +123,7 @@
 (def xa-trat-bare-list (xs env acc)
   (cond
     ((null xs) (reverse acc))
-    ((null (pairp xs)) (xa-tr-rev-onto acc (xa-trat-bare-ty1 xs env)))
+    ((null (pairp xs)) (xa-obj-wasm-bs acc (xa-trat-bare-ty1 xs env)))
     (t (xa-trat-bare-list (cdr xs) env (cons (xa-trat-bare-ty1 (car xs) env) acc)))))
 
 ;; Indirection keeping `xa-trat-bare-ty` free of non-tail direct self-recursion.
@@ -146,7 +146,7 @@
 ;; Rewrites one method entry: `(def m params -> R body ...)` (default or impl method) or `(m params -> R ...)`.
 (def xa-trat-bare-entry (m env)
   (cond
-    ((null (and (pairp m) (xa-proper-list-p m) (symbolp (car m)) (pairp (cdr m)))) m)
+    ((null (and (pairp m) (xa-asm-proper-list-p m) (symbolp (car m)) (pairp (cdr m)))) m)
     ((and (xa-str-in (xa-tr-base-name (string-downcase (str (car m)))) "def" "defun") (pairp (cdr (cdr m))))
      (cons (car m) (cons (nth 1 m) (xa-trat-bare-sig (cdr (cdr m)) env t))))
     (t (cons (car m) (xa-trat-bare-sig (cdr m) env nil)))))
@@ -155,7 +155,7 @@
 ;; annotation walker; without it the rest (effects and contracts) is kept.
 (def xa-trat-bare-sig (xs env body)
   (let* ((ps (car xs))
-         (nps (if (xa-proper-list-p ps) (xa-tr-dm-binders ps nil (xa-avl-put " ?bare" env nil) nil) ps))
+         (nps (if (xa-asm-proper-list-p ps) (xa-tr-dm-binders ps nil (xa-avl-put " ?bare" env nil) nil) ps))
          (rest (cdr xs)))
     (if (and (pairp rest) (symbolp (car rest)) (equal (str (car rest)) "->") (pairp (cdr rest)))
       (cons nps (cons (car rest) (cons (xa-trat-bare-ty (nth 1 rest) env)
@@ -178,7 +178,7 @@
   (if (null (pairp es))
     (xa-trat-chk-all-bound (xa-trmp-trec-assocs trec) acc tdisp tydisp)
     (let* ((e (car es))
-           (_sh (if (and (xa-proper-list-p e) (equal (xa-list-len e) 3) (symbolp (nth 1 e)) (not (null (nth 1 e))))
+           (_sh (if (and (xa-asm-proper-list-p e) (equal (xa-list-len e) 3) (symbolp (nth 1 e)) (not (null (nth 1 e))))
                   t
                   (error (cat "Impl error: malformed associated type binding " (cat (format-sexp e)
                     (cat " in impl of trait " (cat tdisp (cat " for " tydisp))))))))
@@ -224,7 +224,7 @@
       (cond
         ((or (null x) (numberp x) (stringp x)) (xa-trat-chk-bind-loop rem whole adisp ivs ctx))
         ((symbolp x) (let ((_s (xa-trat-chk-bind-sym x whole adisp ivs ctx))) (xa-trat-chk-bind-loop rem whole adisp ivs ctx)))
-        ((null (and (pairp x) (xa-proper-list-p x) (symbolp (car x)) (not (null (car x)))))
+        ((null (and (pairp x) (xa-asm-proper-list-p x) (symbolp (car x)) (not (null (car x)))))
          (xa-trat-undeclared whole (format-sexp x)))
         (t (xa-trat-chk-bind-loop (xa-append-fast (xa-trat-bind-kids x whole adisp ivs ctx) rem) whole adisp ivs ctx))))))
 
@@ -245,7 +245,7 @@
             (xa-trat-undeclared whole (nth 2 pr)))
            ((equal (nth 0 pr) "vec") (list (nth 1 pr)))
            (t nil))))
-      ((and (equal h "fn") (pairp (cdr x)) (xa-proper-list-p (nth 1 x)))
+      ((and (equal h "fn") (pairp (cdr x)) (xa-asm-proper-list-p (nth 1 x)))
        (xa-append-fast (nth 1 x) (xa-trat-fn-tail (cdr (cdr x)))))
       ((xa-trat-refined-alias-p h ctx)
        (error (cat "Type error: associated type " (cat adisp (cat " cannot be bound to the refined alias " (cat (str (car x)) "; bind its base type"))))))
@@ -270,11 +270,7 @@
          (_k (if (null (xa-trmp-trec tlow ctx))
                (error (cat "Type error: unknown trait " (cat tlow " in a dyn type")))
                t)))
-    (xa-trat-dyn-eff-kids (nth 1 p) (xa-trat-dyn-val-kids (nth 2 p) nil))))
-
-;; Collects the value types of `(name . type)` associated-type bindings inside a `(dyn ...)` spec.
-(def xa-trat-dyn-val-kids (bs acc)
-  (if (null bs) acc (xa-trat-dyn-val-kids (cdr bs) (cons (cdr (car bs)) acc))))
+    (xa-trat-dyn-eff-kids (nth 1 p) (xa-air-ra-liv-ec-srcs (nth 2 p) nil))))
 
 ;; Flattens `(dyn ...)` effect arguments (bare `!cap` or `(!cap1 !cap2)`) onto `acc` for symbol validation.
 (def xa-trat-dyn-eff-kids (es acc)
@@ -288,7 +284,7 @@
 (def xa-trat-fn-tail (xs)
   (cond
     ((null (pairp xs)) nil)
-    ((and (pairp (cdr xs)) (pairp (nth 1 xs)) (xa-proper-list-p (nth 1 xs)) (symbolp (car (nth 1 xs)))
+    ((and (pairp (cdr xs)) (pairp (nth 1 xs)) (xa-asm-proper-list-p (nth 1 xs)) (symbolp (car (nth 1 xs)))
        (xa-sym-bang-p (car (nth 1 xs))))
      (cons (car xs) (xa-append-fast (nth 1 xs) (cdr (cdr xs)))))
     (t xs)))
@@ -320,7 +316,7 @@
          (hdr (nth 1 f))
          (tps (if (pairp hdr) (xa-str-list-to-avl (xa-tr-hdr-tvs (cdr hdr) nil) nil) nil))
          (b (if (pairp (cdr (cdr f))) (nth 2 f) nil))
-         (ref (and (pairp b) (xa-proper-list-p b) (equal (xa-list-len b) 3) (symbolp (nth 1 b)) (pairp (nth 2 b)))))
+         (ref (and (pairp b) (xa-asm-proper-list-p b) (equal (xa-list-len b) 3) (symbolp (nth 1 b)) (pairp (nth 2 b)))))
     (xa-avl-put (cat "tyar:" low)
       (or ref (xa-trat-refined-alias-p low ctx) (xa-trat-ty-has-ref-p (list b) tps nil ctx))
       (xa-avl-put (cat "tya:" low) disp ctx))))
@@ -367,7 +363,7 @@
 (def xa-trat-norm-list (xs ctx self bud path acc)
   (cond
     ((null xs) (cons (reverse acc) bud))
-    ((null (pairp xs)) (cons (xa-tr-rev-onto acc xs) bud))
+    ((null (pairp xs)) (cons (xa-obj-wasm-bs acc xs) bud))
     (t
      (let ((r (xa-trat-norm1 (car xs) ctx self bud path)))
        (xa-trat-norm-list (cdr xs) ctx self (cdr r) path (cons (car r) acc))))))
@@ -469,7 +465,7 @@
 (def xa-trat-skolem-list (xs tps ctx acc)
   (cond
     ((null xs) (reverse acc))
-    ((null (pairp xs)) (xa-tr-rev-onto acc xs))
+    ((null (pairp xs)) (xa-obj-wasm-bs acc xs))
     (t (xa-trat-skolem-list (cdr xs) tps ctx (cons (xa-trat-skolemize1 (car xs) tps ctx) acc)))))
 
 ;; Indirection keeping `xa-trat-skolemize` free of non-tail direct self-recursion.
@@ -533,13 +529,9 @@
          (fixed (and eh (xa-trat-eq-lookup (xa-tr-ty-key p) (cdr eh))))
          (nm (xa-trat-skolem-name p))
          (bs (xa-trat-assoc-bounds (string-downcase (str (car p))) ctx)))
-    (if (or fixed (xa-str-in-list-p nm (xa-trat-sym-names hs nil)))
+    (if (or fixed (xa-str-in-list-p nm (xa-fev-sym-names hs nil)))
       (xa-trat-add-skolems (cdr projs) tps ctx hs)
       (xa-trat-add-skolems (cdr projs) (xa-avl-put nm bs tps) ctx (cons (sym nm) hs)))))
-
-;; Lowercase names of a symbol list.
-(def xa-trat-sym-names (xs acc)
-  (if (null xs) (reverse acc) (xa-trat-sym-names (cdr xs) (cons (string-downcase (str (car xs))) acc))))
 
 ;; Declared bounds of an associated type (lowercase trait names), from its owning trait's record.
 (def xa-trat-assoc-bounds (alow ctx)
@@ -583,7 +575,7 @@
            (if (and (null (and tps (xa-sb-has-p low tps))) (xa-trat-refined-alias-p low ctx))
              t
              (xa-trat-ty-has-ref-p rem tps tnames ctx))))
-        ((null (and (pairp x) (xa-proper-list-p x) (symbolp (car x)) (not (null (car x)))))
+        ((null (and (pairp x) (xa-asm-proper-list-p x) (symbolp (car x)) (not (null (car x)))))
          (xa-trat-ty-has-ref-p rem tps tnames ctx))
         (t
          (let ((h (string-downcase (str (car x)))))
@@ -593,7 +585,7 @@
              ((and (null (and tps (xa-sb-has-p h tps))) (xa-trat-refined-alias-p h ctx)) t)
              ((xa-rec-type-p x)
               (xa-trat-ty-has-ref-p (xa-trat-rec-ref-kids (cdr x) rem) tps tnames ctx))
-             ((and (equal h "fn") (pairp (cdr x)) (xa-proper-list-p (nth 1 x)))
+             ((and (equal h "fn") (pairp (cdr x)) (xa-asm-proper-list-p (nth 1 x)))
               (xa-trat-ty-has-ref-p (xa-append-fast (nth 1 x) (xa-append-fast (xa-trat-fn-tail (cdr (cdr x))) rem))
                 tps tnames ctx))
              (t (xa-trat-ty-has-ref-p (xa-append-fast (cdr x) rem) tps tnames ctx)))))))))
@@ -606,14 +598,14 @@
     (let ((f (car forms)))
       (cond
         ((and (pairp f) (symbolp (car f)) (equal (string-downcase (str (car f))) "type")
-           (xa-proper-list-p f) (equal (xa-list-len f) 3))
+           (xa-asm-proper-list-p f) (equal (xa-list-len f) 3))
          (let ((disp (xa-tr-hdr-disp (nth 1 f))))
            (if (null disp)
              (xa-trat-ref-collect (cdr forms) acc ctx)
              (let ((tps (if (pairp (nth 1 f)) (xa-str-list-to-avl (xa-tr-hdr-tvs (cdr (nth 1 f)) nil) nil) nil)))
                (xa-trat-ref-collect (cdr forms) (cons (list (string-downcase disp) tps (nth 2 f)) acc) ctx)))))
         ((and (pairp f) (symbolp (car f)) (equal (string-downcase (str (car f))) "__xa_type_meta")
-           (xa-proper-list-p f) (>= (xa-list-len f) 5) (stringp (nth 1 f)))
+           (xa-asm-proper-list-p f) (>= (xa-list-len f) 5) (stringp (nth 1 f)))
          (let* ((low (string-downcase (nth 1 f)))
                 (tps (xa-str-list-to-avl (xa-tr-meta-tps (nth 3 f) nil) nil))
                 (ctx1 (if (and (equal (xa-list-len f) 6) (not (null (nth 5 f)))) (xa-avl-put (cat "tyar:" low) t ctx) ctx)))
@@ -750,7 +742,7 @@
 
 ;; One definition of `xa-trat-iface-strip`.
 (def xa-trat-strip-def (f atset)
-  (if (null (and (pairp f) (pairp (cdr f)) (pairp (cdr (cdr f))) (xa-proper-list-p (nth 2 f))))
+  (if (null (and (pairp f) (pairp (cdr f)) (pairp (cdr (cdr f))) (xa-asm-proper-list-p (nth 2 f))))
     f
     (let* ((ps (xa-trat-strip-params (nth 2 f) atset nil))
            (rest (cdr (cdr (cdr f))))
@@ -774,20 +766,12 @@
 
 ;;; ---- validating meta2 records -------------------------------------------------------------
 
-;; Tests whether a list is a proper list of non-empty strings.
-(def xa-trmp-strs-p (xs)
-  (cond
-    ((null xs) t)
-    ((null (pairp xs)) nil)
-    ((xa-tr-meta-str-p (car xs)) (xa-trmp-strs-p (cdr xs)))
-    (t nil)))
-
 ;; Validates the method tuples of a meta2 trait record.
 (def xa-trmp-valid-methods2-p (ms)
   (cond
     ((null ms) t)
     ((null (pairp ms)) nil)
-    ((and (pairp (car ms)) (xa-proper-list-p (car ms)) (equal (xa-list-len (car ms)) 5)
+    ((and (pairp (car ms)) (xa-asm-proper-list-p (car ms)) (equal (xa-list-len (car ms)) 5)
        (xa-tr-meta-str-p (nth 0 (car ms))) (xa-tr-valid-params-p (nth 1 (car ms))) (not (null (nth 2 (car ms))))
        (xa-tr-valid-effs-p (nth 3 (car ms))) (xa-tr-valid-ctrs-p (nth 4 (car ms))))
      (xa-trmp-valid-methods2-p (cdr ms)))
@@ -798,7 +782,7 @@
   (cond
     ((null sm) t)
     ((null (pairp sm)) nil)
-    ((and (pairp (car sm)) (xa-proper-list-p (car sm)) (xa-tr-meta-str-p (car (car sm))) (pairp (cdr (car sm)))
+    ((and (pairp (car sm)) (xa-asm-proper-list-p (car sm)) (xa-tr-meta-str-p (car (car sm))) (pairp (cdr (car sm)))
        (xa-trmp-idxs-p (cdr (car sm)) n))
      (xa-trmp-valid-smaps-p (cdr sm) n))
     (t nil)))
@@ -815,19 +799,19 @@
   (cond
     ((null as) t)
     ((null (pairp as)) nil)
-    ((and (pairp (car as)) (xa-proper-list-p (car as)) (equal (xa-list-len (car as)) 2) (xa-tr-meta-str-p (car (car as)))
-       (xa-trmp-strs-p (nth 1 (car as))))
+    ((and (pairp (car as)) (xa-asm-proper-list-p (car as)) (equal (xa-list-len (car as)) 2) (xa-tr-meta-str-p (car (car as)))
+       (xa-tr-valid-effs-p (nth 1 (car as))))
      (xa-trmp-valid-assocs-p (cdr as)))
     (t nil)))
 
 ;; Validates a `__xa_trait_meta2` record (mirrored by `xal-xif-valid-meta2-p` in the linker).
 (def xa-trmp-valid-trait2-p (m)
-  (and (xa-proper-list-p m) (xa-str-in (str (xa-list-len m)) "8" "9") (xa-tref-valid-trait-slot-p m)
+  (and (xa-asm-proper-list-p m) (xa-str-in (str (xa-list-len m)) "8" "9") (xa-tref-valid-trait-slot-p m)
     (xa-trmp-meta-name-p (nth 1 m)) (xa-tr-meta-str-p (nth 2 m))
-    (pairp (nth 3 m)) (xa-trmp-strs-p (nth 3 m)) (xa-trmp-fresh-p (xa-trmp-lows-of (nth 3 m) nil) nil)
+    (pairp (nth 3 m)) (xa-tr-valid-effs-p (nth 3 m)) (xa-trmp-fresh-p (xa-trmp-lows-of (nth 3 m) nil) nil)
     (pairp (nth 4 m)) (xa-trmp-valid-methods2-p (nth 4 m))
     (xa-trmp-valid-smaps-p (nth 5 m) (xa-list-len (nth 3 m))) (null (xa-trmp-self-super-p (nth 5 m) (nth 1 m)))
-    (xa-trmp-valid-assocs-p (nth 6 m)) (xa-trmp-strs-p (nth 7 m))))
+    (xa-trmp-valid-assocs-p (nth 6 m)) (xa-tr-valid-effs-p (nth 7 m))))
 
 ;; A published template header's `:where` tail: the keyword is `:where` and at least one constraint follows,
 ;; each a proper list `(Trait T ...)` or `(= (Assoc T ...) T)` of type expressions (symbols and proper lists).
@@ -838,7 +822,7 @@
 (def xa-trmp-tgx-cons-p (cs)
   (cond
     ((null cs) t)
-    ((and (pairp cs) (pairp (car cs)) (xa-proper-list-p (car cs)) (symbolp (car (car cs))) (not (null (car (car cs))))
+    ((and (pairp cs) (pairp (car cs)) (xa-asm-proper-list-p (car cs)) (symbolp (car (car cs))) (not (null (car (car cs))))
        (pairp (cdr (car cs))) (xa-trmp-tgx-tyx-p (list (cdr (car cs)))))
      (xa-trmp-tgx-cons-p (cdr cs)))
     (t nil)))
@@ -851,7 +835,7 @@
     ((null (car stk)) (xa-trmp-tgx-tyx-p (cdr stk)))
     ((symbolp (car stk)) (xa-trmp-tgx-tyx-p (cdr stk)))
     ((and (numberp (car stk)) (null (f64p (car stk))) (>= (car stk) 0)) (xa-trmp-tgx-tyx-p (cdr stk)))
-    ((and (pairp (car stk)) (xa-proper-list-p (car stk))) (xa-trmp-tgx-tyx-p (xa-append-fast (car stk) (cdr stk))))
+    ((and (pairp (car stk)) (xa-asm-proper-list-p (car stk))) (xa-trmp-tgx-tyx-p (xa-append-fast (car stk) (cdr stk))))
     (t nil)))
 
 ;; A published trait name: a non-empty string that is neither space-led (reserved) nor a keyword.
@@ -885,7 +869,7 @@
     ((and (symbolp (car ps)) (not (null (car ps))))
      (let ((v (string-downcase (str (car ps)))))
        (and (xa-str-in-list-p v ivs) (null (xa-sb-has-p v seen)) (xa-trmp-valid-pats-p (cdr ps) ivs (xa-avl-put v t seen) anchored))))
-    ((and (pairp (car ps)) (xa-proper-list-p (car ps)) (symbolp (car (car ps))) (pairp (cdr (car ps))))
+    ((and (pairp (car ps)) (xa-asm-proper-list-p (car ps)) (symbolp (car (car ps))) (pairp (cdr (car ps))))
      (let ((vs (xa-tr-lows (cdr (car ps)) nil)))
        (and (equal (xa-list-len vs) (xa-list-len (cdr (car ps)))) (xa-trmp-all-in-p vs ivs) (xa-trmp-fresh-p vs seen)
          (xa-trmp-valid-pats-p (cdr ps) ivs (xa-str-list-to-avl vs seen) t))))
@@ -901,19 +885,19 @@
 ;; Validates a `__xa_impl_meta2` record: arity-free patterns that are linear and anchored, method pairs,
 ;; variable constraint lists and binding pairs.
 (def xa-trmp-valid-impl2-p (m)
-  (and (xa-proper-list-p m) (xa-str-in (str (xa-list-len m)) "6" "7") (xa-trmp-meta-name-p (nth 1 m)) (pairp (nth 2 m))
-    (xa-proper-list-p (nth 2 m)) (xa-proper-list-p (nth 4 m)) (xa-trmp-valid-ivars-p (nth 4 m)) (xa-tref-ivars-clean-p (nth 4 m))
+  (and (xa-asm-proper-list-p m) (xa-str-in (str (xa-list-len m)) "6" "7") (xa-trmp-meta-name-p (nth 1 m)) (pairp (nth 2 m))
+    (xa-asm-proper-list-p (nth 2 m)) (xa-asm-proper-list-p (nth 4 m)) (xa-trmp-valid-ivars-p (nth 4 m)) (xa-tref-ivars-clean-p (nth 4 m))
     (xa-tref-valid-impl-slot-p m (xa-trmp-ivar-names (nth 4 m) nil))
     (xa-trmp-valid-pats-p (nth 2 m) (xa-trmp-ivar-names (nth 4 m) nil) nil nil)
     (xa-trmp-ivars-used-p (xa-trmp-ivar-names (nth 4 m) nil) (nth 2 m))
-    (xa-proper-list-p (nth 3 m)) (xa-tr-valid-impl-methods-p (nth 3 m))
+    (xa-asm-proper-list-p (nth 3 m)) (xa-tr-valid-impl-methods-p (nth 3 m))
     (xa-trmp-valid-binds-p (nth 5 m))))
 
 ;; Validates `(("<var>" "<trait>" ...) ...)`.
 (def xa-trmp-valid-ivars-p (es)
   (cond
     ((null es) t)
-    ((and (pairp (car es)) (xa-trmp-strs-p (car es))) (xa-trmp-valid-ivars-p (cdr es)))
+    ((and (pairp (car es)) (xa-tr-valid-effs-p (car es))) (xa-trmp-valid-ivars-p (cdr es)))
     (t nil)))
 
 ;; Variable names of a validated variable list.
@@ -925,7 +909,7 @@
   (cond
     ((null bs) t)
     ((null (pairp bs)) nil)
-    ((and (pairp (car bs)) (xa-proper-list-p (car bs)) (equal (xa-list-len (car bs)) 2) (xa-tr-meta-str-p (car (car bs)))
+    ((and (pairp (car bs)) (xa-asm-proper-list-p (car bs)) (equal (xa-list-len (car bs)) 2) (xa-tr-meta-str-p (car (car bs)))
        (not (null (nth 1 (car bs)))))
      (xa-trmp-valid-binds-p (cdr bs)))
     (t nil)))
@@ -936,7 +920,7 @@
     (cond
       ((equal h "__xa_trait_meta2") (xa-trmp-valid-trait2-p m))
       ((equal h "__xa_impl_meta2") (xa-trmp-valid-impl2-p m))
-      ((equal h "__xa_xif_feat") (and (xa-proper-list-p m) (equal (xa-list-len m) 2) (xa-str-in (nth 1 m) "t15" "t18" "t21")))
+      ((equal h "__xa_xif_feat") (and (xa-asm-proper-list-p m) (equal (xa-list-len m) 2) (xa-str-in (nth 1 m) "t15" "t18" "t21")))
       (t nil))))
 
 ;; Orders interface records so every trait record (and every other declaration) is seeded before any impl
@@ -973,7 +957,7 @@
   (if (null (pairp ds))
     (reverse acc)
     (let* ((d (car ds))
-           (nm (if (and (pairp d) (symbolp (car d)) (xa-proper-list-p d) (pairp (cdr d)) (pairp (cdr (cdr d)))
+           (nm (if (and (pairp d) (symbolp (car d)) (xa-asm-proper-list-p d) (pairp (cdr d)) (pairp (cdr (cdr d)))
                      (xa-trm-def-head-p (string-downcase (str (car d)))))
                  (xa-def-hdr-name (nth 1 d))
                  nil)))

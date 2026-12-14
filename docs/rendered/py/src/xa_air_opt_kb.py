@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 217 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 214 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -61,7 +61,7 @@ def xa_air_opt_kb_pow2(k: int):
     if (k <= 59):
         return al_wrap((1 << (k & 63)))
     else:
-        return (576460752303423488 * xa_air_opt_pow2_val(al_wrap((k - 59)), 1))
+        return (576460752303423488 * xa_air_h2l_pow2_val_loop(al_wrap((k - 59)), 1))
 
 # Signed two's complement view of an exact integer reduced modulo 2^64.
 def xa_air_opt_kb_wrap(n):
@@ -773,10 +773,6 @@ def xa_air_opt_kb_int_op_p(opstr):
         lambda: (al_equal(opstr, "l.load") or (al_equal(opstr, "l.zext") or al_equal(opstr, "l.sext")))
     )
 
-# True for an AIR operand that is the immediate `(imm-i c)`.
-def xa_air_opt_kb_imm_p(op, c):
-    return (al_eq(xa_air_v_op_tag(op), sym("imm-i")) and al_equal(xa_air_v_op_arg1(op), c))
-
 # True when ins already is the strength-reduction constant form `(l.add (imm-i c) (imm-i 0))`.
 def xa_air_opt_kb_const_form_p(ins, c):
     args = xa_air_inst_args(ins)
@@ -784,8 +780,8 @@ def xa_air_opt_kb_const_form_p(ins, c):
         (
             (
                 (
-                    xa_air_opt_kb_imm_p(nth(1, args), 0)
-                    if al_truthy(xa_air_opt_kb_imm_p(head(args), c))
+                    xa_air_opt_licm_sink_imm_is_p(nth(1, args), 0)
+                    if al_truthy(xa_air_opt_licm_sink_imm_is_p(head(args), c))
                     else None
                 )
                 if pairp(tail(args))
@@ -869,7 +865,7 @@ def xa_air_opt_kb_step_l(ins, opstr, valtbl, av_m, fold_m, slen_m, spec_m, cand)
         return None
     else:
         dn = xa_air_v_dst_name(head(dsts))
-        dty = str(xa_air_v_dst_type(head(dsts)))
+        dty = str(xa_air_v_param_type(head(dsts)))
         if al_equal(dty, "b1"):
             if (pairp(args) and pairp(tail(args)) and al_truthy(xa_air_opt_l_cmp_op_p(opstr))):
                 tv = xa_air_opt_kb_cmp(opstr, xa_air_opt_kb_word(head(args), av_m, valtbl), xa_air_opt_kb_word(nth(1, args), av_m, valtbl))
@@ -1021,13 +1017,6 @@ def xa_air_opt_kb_join_heads(edges, acc):
     else:
         return xa_air_opt_kb_join_heads(tail(edges), xa_air_opt_kb_join(acc, head(head(edges))))
 
-# Each edge argument list without its head element.
-def xa_air_opt_kb_tails(edges, acc):
-    if (edges is None):
-        return reverse(acc)
-    else:
-        return xa_air_opt_kb_tails(tail(edges), cons(tail(head(edges)), acc))
-
 # Extract `(lo . hi)` from a `(range lo hi)` fact on a parameter, or nil.
 def xa_air_opt_kb_param_rng(fs):
     if (fs is None):
@@ -1067,7 +1056,7 @@ def xa_air_opt_kb_params(params, edges, av_m):
                     else [None, 0, -8, None, None]
                 )
         )(xa_air_opt_kb_param_rng(fs)) if (al_equal(str(xa_air_v_param_type(p)), "val") and al_truthy(xa_air_v_has_fact_p(fs, "fix"))) else None))
-        return xa_air_opt_kb_params(tail(params), (None if (edges is None) else xa_air_opt_kb_tails(edges, None)), (av_m if (av is None) else map_put(av_m, xa_air_v_param_name(p), av)))
+        return xa_air_opt_kb_params(tail(params), (None if (edges is None) else xa_air_opt_par_strip_idx(edges, None)), (av_m if (av is None) else map_put(av_m, xa_air_v_param_name(p), av)))
 
 # Marks every target of a terminator operand (`blk-ref` or `sw-arm`) at or before RPO rank r as a back-edge
 # target in back-m.
@@ -1381,7 +1370,7 @@ def xa_air_opt_kb_rw_insts(insts: list[Any], i: int, n: int, ctx, tmp, acc, chg)
         ) if (not (tv is None)) else ((
             lambda av:
                 (None if (av is None) else xa_air_opt_kb_rw_int(ins, dn, av, ctx, tmp, acc))
-        )(head(ctx).get(dn)) if (al_equal(str(xa_air_v_dst_type(head(dsts))), "i64") and
+        )(head(ctx).get(dn)) if (al_equal(str(xa_air_v_param_type(head(dsts))), "i64") and
             al_truthy(xa_air_opt_kb_int_op_p(opstr))) else None)))
         if (r is None):
             return xa_air_opt_kb_rw_insts(insts, al_wrap((i + 1)), n, ctx, tmp, cons(ins, acc), chg)
@@ -1463,21 +1452,13 @@ def xa_air_opt_kb_near_ins(insts: list[Any], i: int, op):
     else:
         return cons(j, al_vec_ref(insts, j))
 
-# Opcode string of instruction ins.
-def xa_air_opt_kb_op_of(ins):
-    op = xa_air_inst_op(ins)
-    if stringp(op):
-        return op
-    else:
-        return str(op)
-
 # True when the link insts[i] reads a value computed just before it by another link, directly or through an
 # `l.val.bits` of an `l.fix.word` (each definition within three instructions of its use, as the lowering emits
 # chains). Chains spread further apart are still folded when another reason brings the function to the walk.
 def xa_air_opt_kb_chain_p(insts: list[Any], i: int, args):
     x = (head(args) if al_eq(xa_air_v_op_tag(head(args)), sym("var")) else nth(1, args))
     d = xa_air_opt_kb_near_ins(insts, i, x)
-    op = ("" if (d is None) else xa_air_opt_kb_op_of(tail(d)))
+    op = ("" if (d is None) else xa_air_bsw_op(tail(d)))
     d2 = (
         xa_air_opt_kb_near_ins(insts, head(d), head(xa_air_inst_args(tail(d))))
         if al_equal(op, "l.val.bits")
@@ -1485,13 +1466,13 @@ def xa_air_opt_kb_chain_p(insts: list[Any], i: int, args):
     )
     d3 = (
         xa_air_opt_kb_near_ins(insts, head(d2), head(xa_air_inst_args(tail(d2))))
-        if (pairp(d2) and al_equal(xa_air_opt_kb_op_of(tail(d2)), "l.fix.word"))
+        if (pairp(d2) and al_equal(xa_air_bsw_op(tail(d2)), "l.fix.word"))
         else d
     )
     return (
         al_or(
-            xa_air_opt_kb_link_shape_p(xa_air_opt_kb_op_of(tail(d3)), xa_air_inst_args(tail(d3))),
-            lambda: al_equal(xa_air_opt_kb_op_of(tail(d3)), "l.mul")
+            xa_air_opt_kb_link_shape_p(xa_air_bsw_op(tail(d3)), xa_air_inst_args(tail(d3))),
+            lambda: al_equal(xa_air_bsw_op(tail(d3)), "l.mul")
         )
         if pairp(d3)
         else None
@@ -1607,7 +1588,7 @@ def xa_air_opt_kb_tag_test_p(insts: list[Any], i: int, v):
     return (
         pairp(d) and
         (
-            al_equal(xa_air_opt_kb_op_of(tail(d)), "l.and") and
+            al_equal(xa_air_bsw_op(tail(d)), "l.and") and
             (
                 al_eq(xa_air_v_op_tag(b), sym("imm-i")) and
                 (
@@ -2109,14 +2090,14 @@ def xa_air_opt_ci64_inst_ok_p(ins, valtbl):
                             (
                                 (
                                     True
-                                    if al_equal(str(xa_air_v_dst_type(head(dsts))), "i64")
+                                    if al_equal(str(xa_air_v_param_type(head(dsts))), "i64")
                                     else (
                                         (
                                             xa_air_opt_l_dp_i64_op_p(nth(1, args), valtbl)
                                             if al_truthy(xa_air_opt_l_dp_i64_op_p(head(args), valtbl))
                                             else None
                                         )
-                                        if al_equal(str(xa_air_v_dst_type(head(dsts))), "b1")
+                                        if al_equal(str(xa_air_v_param_type(head(dsts))), "b1")
                                         else None
                                     )
                                 )
@@ -2312,7 +2293,6 @@ def xa_air_opt_ci64_has2_p(insts: list[Any], i: int, n: int, seen: int) -> bool:
         return xa_air_opt_ci64_has2_p(insts, al_wrap((i + 1)), n, s1)
 
 # Copies unchanged blocks `0..end-1` in reverse onto `acc` on the first edited block in `xa-air-opt-ci64-blks`.
-# local
 def xa_air_opt_ci64_blk_pfx(blocks: list[Any], i: int, end: int, acc):
     if (i >= end):
         return acc
@@ -2528,7 +2508,6 @@ def xa_air_opt_us_dom_set(blocks: list[Any], b: int, nb: int, s: int, idom, reg_
         return xa_air_opt_us_dom_set(blocks, al_wrap((b + 1)), nb, s, idom, reg_m)
 
 # True when any block parameter carries refinement facts.
-# local
 def xa_air_opt_us_params_facts_p(ps):
     if (ps is None):
         return None
@@ -2741,7 +2720,7 @@ def xa_air_opt_l_unswitch_fn(fn):
                 gname = (pfx + "guard")
                 cnm = (pfx + "c")
                 gparams = xa_air_opt_us_pfx_defs(xa_air_blk_params(sblk), (pfx + "p_"), None)
-                gargs = xa_air_opt_licm_param_vars(gparams, None)
+                gargs = xa_air_sroa_param_vars(gparams, None)
                 rm = xa_air_opt_us_ren_maps(blocks, 0, nb, reg_m, pfx, {}, {})
                 bren = head(rm)
                 vren = tail(rm)
@@ -2893,7 +2872,7 @@ def xa_air_opt_kb_f64_const_of(ins, opstr):
     if (al_equal(opstr, "l.bitcast") and
         pairp(ds) and
         (tail(ds) is None) and
-        al_equal(str(xa_air_v_dst_type(head(ds))), "f64") and
+        al_equal(str(xa_air_v_param_type(head(ds))), "f64") and
         pairp(args) and
         pairp(tail(args)) and
         (tail(tail(args)) is None) and
@@ -3029,7 +3008,7 @@ def xa_air_opt_kb_f64_rw_bin(ins, opstr, d, a, b, cm, valtbl, tmp, acc, lp):
 def xa_air_opt_kb_f64_rw(ins, cm, valtbl, tmp, acc, lp):
     ds = xa_air_inst_dsts(ins)
     dn = (xa_air_v_dst_name(head(ds)) if (pairp(ds) and (tail(ds) is None)) else None)
-    dty = ("" if (dn is None) else str(xa_air_v_dst_type(head(ds))))
+    dty = ("" if (dn is None) else str(xa_air_v_param_type(head(ds))))
     op = xa_air_inst_op(ins)
     opstr = (op if stringp(op) else str(op))
     args = xa_air_inst_args(ins)
@@ -3782,7 +3761,7 @@ def xa_air_cs_scan_blk(iv: list[Any], i: int, b: int, db: int, blocks: list[Any]
             else None
         )
         d0 = (xa_air_v_dst_name(head(dsts)) if al_truthy(one) else None)
-        dty = (str(xa_air_v_dst_type(head(dsts))) if al_truthy(one) else "")
+        dty = (str(xa_air_v_param_type(head(dsts))) if al_truthy(one) else "")
         bm = (ub_m.get(d0) if (al_truthy(one) and (not (d0 in frefs))) else None)
         uks = (map_keys(bm) if ((not (bm is None)) and (al_len(bm) > 0)) else None)
         tgt = (xa_air_cs_lca_list(tail(uks), head(uks), idom, rpo_pos) if pairp(uks) else None)

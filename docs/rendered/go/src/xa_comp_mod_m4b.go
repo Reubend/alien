@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 219 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 208 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -265,22 +265,11 @@ func xaQsNewLbls(qs any, old any, mod any, acc any) any {
 	}
 }
 
-// True when slot label `s` appears in `lbls`.
-func xaQsLblInP(s any, lbls any) any {
-	if (lbls == nil) {
-		return nil
-	} else if alEqual(s, alHead(lbls)) {
-		return true
-	} else {
-		return xaQsLblInP(s, alTail(lbls))
-	}
-}
-
 // True when an instruction's operand list `ops` references any static quote slot in `lbls`.
 func xaQsInsHasP(ops any, lbls any) any {
 	if (!pairp(ops)) {
 		return nil
-	} else if (stringp(alHead(ops)) && alTruthy(xaQsLblInP(alHead(ops), lbls))) {
+	} else if (stringp(alHead(ops)) && alTruthy(xaAirDualStrMemP(alHead(ops), lbls))) {
 		return true
 	} else {
 		return xaQsInsHasP(alTail(ops), lbls)
@@ -355,16 +344,6 @@ func xaQsWordBytes(w any) any {
 		lo := alMod(w, 4294967296)
 		hi := alMod(alDiv((w - lo), 4294967296), 4294967296)
 		return bytesConcat([]any{bytesU32(lo), bytesU32(hi)})
-	}
-}
-
-// Append packed 8-byte little-endian `[car-w LE32][cdr-w LE32]` onto reversed chunk list `acc`.
-// local
-func xaQsPushCell(carW any, cdrW any, acc any) any {
-	if (cdrW < 268435456) {
-		return alCons(bytesU64((carW | alWrap(alShl(cdrW, 32)))), acc)
-	} else {
-		return alCons(bytesU32(cdrW), alCons(bytesU32(carW), acc))
 	}
 }
 
@@ -448,7 +427,7 @@ func xaQsHcU(sq any, rootsRev any, qid any, stk any, wStk any, mark any, srcM ma
 					func() any { if alTruthy(fastP) { return alPut(hcF, k, ncells) }; return hcF }(),
 					func() any { if alTruthy(fastP) { return hcS }; return alPut(hcS, k, ncells) }(),
 					misc,
-					xaQsPushCell(carW, cdrW, bytesRev),
+					xaBeWasmQsPushCell(carW, cdrW, bytesRev),
 					alWrap((ncells + 1)),
 				)
 			}
@@ -594,35 +573,6 @@ func xaQsEagerQuos(rquos any, sqM any, acc any) any {
 	}
 }
 
-// Prepend wide-fixnum 8-byte data slots onto reversed data accumulator `acc`.
-// local
-func xaQsWideItems(ws any, acc any) any {
-	if (ws == nil) {
-		return acc
-	} else {
-		w := alHead(ws)
-		return xaQsWideItems(
-			alTail(ws),
-			alCons([]any{48, xaQsWordBytes(alTail(w))}, alCons([]any{0, alHead(w)}, acc)),
-		)
-	}
-}
-
-// Prepend `(root-byte-off+1, &xq_<qid>)` pairs for each static quote onto reversed data accumulator `acc`.
-// local
-func xaQsRootItems(roots any, mod any, acc any) any {
-	if (roots == nil) {
-		return acc
-	} else {
-		r := alHead(roots)
-		return xaQsRootItems(
-			alTail(roots),
-			mod,
-			alCons([]any{47, xaObjSym("xq_", alHead(r), mod)}, alCons([]any{46, alWrap((alWrap((alTail(r) * 24)) + 1))}, acc)),
-		)
-	}
-}
-
 // Prepend the source table entries (labels in index order) onto `acc`.
 func xaQsSrcItems(lbls any, acc any) any {
 	if (lbls == nil) {
@@ -648,11 +598,11 @@ func xaQsData(roots any, wideRev any, srcs any, packedBytes any, ncells any, mod
 				[]any{0, "xa_qs_state"},
 				[]any{50},
 			}
-			__th_2 := xaQsWideItems(reverse(wideRev), __th_1)
+			__th_2 := xaBeWasmQsWideItems(reverse(wideRev), __th_1)
 			__th_3 := alCons([]any{0, "xa_qs_src"}, __th_2)
 			__th_4 := xaQsSrcItems(srcs, __th_3)
 			__th_5 := alCons([]any{0, "xa_qs_roots"}, __th_4)
-			__th_6 := xaQsRootItems(roots, mod, __th_5)
+			__th_6 := xaBeWasmQsRootItems(roots, mod, __th_5)
 			__th_7 := alCons([]any{0, "xqp_all"}, __th_6)
 			__th_8 := alCons([]any{48, packedBytes}, __th_7)
 			__th_9 := alCons([]any{51}, __th_8)
@@ -1700,16 +1650,7 @@ func xaAirM4bUnionSets(a any, b any) any {
 	} else if (b == nil) {
 		return a
 	} else {
-		return xaAirM4bUnionKeys(mapKeys(b), a)
-	}
-}
-
-// local
-func xaAirM4bUnionKeys(ks any, acc any) any {
-	if (ks == nil) {
-		return acc
-	} else {
-		return xaAirM4bUnionKeys(alTail(ks), alPut(acc, alHead(ks), true))
+		return xaObjX64StrSet(mapKeys(b), a)
 	}
 }
 
@@ -1932,7 +1873,7 @@ func xaAirM4bInlineThinCands(names any, funs any, counts any, utbl any, privs an
 func xaAirM4bInlinePlan(cmod any) any {
 	locals := xaCmodXcmlocals(cmod)
 	names := xaCmodXcmfunord(cmod)
-	exports := xaBuildNameSet(xaCmodXcmexports(cmod), nil)
+	exports := xaAirLRccNameSet(xaCmodXcmexports(cmod), nil)
 	private := xaAirM4bInlinePrivate(names, locals, exports, nil)
 	funs := xaCmodXcmfuns(cmod)
 	utbl := xaCmodUtbl(cmod)
@@ -1942,7 +1883,7 @@ func xaAirM4bInlinePlan(cmod any) any {
 		funs,
 		counts,
 		utbl,
-		xaBuildNameSet(private, nil),
+		xaAirLRccNameSet(private, nil),
 		func() any { if (private == nil) { return map[any]any{} }; return xaAirM4bInlineCandidates(private, funs, counts, utbl, map[any]any{}) }(),
 	)
 }
@@ -2046,7 +1987,7 @@ func xaAirM4bInlineReturningBlock(blk any, sigs any, nrets any, rets any, used a
 			func() any { if (nrets > 1) { return []any{[]any{"mv-exact", true}} }; return nil }(),
 		)
 		insts := xaAirBlkInsts(blk)
-		ni := xaAirListToVec(reverse(alCons(c, xaAirOptVecToRevList(insts, 0, alLen(insts), nil))))
+		ni := xaAirListToVec(reverse(alCons(c, xaAirLSmallVecPush(insts, 0, alLen(insts), nil))))
 		ret := xaAirMkTerm("ret", xaAirM4bInlineResultOps(dsts, nil), xaAirTermSrc(term), nil)
 		return alCons(xaAirMkBlk(xaAirBlkId(blk), xaAirBlkName(blk), xaAirBlkParams(blk), ni, ret, xaAirBlkAttrs(blk)), alTail(fr))
 	} else {
@@ -2458,7 +2399,7 @@ func xaAirM4bInlinePostParams(dsts any, facts any, acc any) any {
 		return xaAirM4bInlinePostParams(
 			alTail(dsts),
 			facts,
-			alCons([]any{xaAirVDstName(d), xaAirVDstType(d), facts}, acc),
+			alCons([]any{xaAirVDstName(d), xaAirVParamType(d), facts}, acc),
 		)
 	}
 }
@@ -2637,30 +2578,6 @@ func xaAirM4bMjScan(blocks any, b any, nb any, cnt any, region any) any {
 	}
 }
 
-// True when every fact of `pfs` (a block parameter's facts) is `equal` to one of `afs` (its argument's facts).
-// local
-func xaAirM4bMjFactsInP(pfs any, afs any) any {
-	if (pfs == nil) {
-		return true
-	} else if alTruthy(xaAirM4bMjMemP(alHead(pfs), afs)) {
-		return xaAirM4bMjFactsInP(alTail(pfs), afs)
-	} else {
-		return nil
-	}
-}
-
-// True when `x` is `equal` to an element of `xs`.
-// local
-func xaAirM4bMjMemP(x any, xs any) any {
-	if (xs == nil) {
-		return nil
-	} else if alEqual(x, alHead(xs)) {
-		return true
-	} else {
-		return xaAirM4bMjMemP(x, alTail(xs))
-	}
-}
-
 // Facts value `nm` is known to carry: its value-table facts, plus the kind an `h.check` defining it proves (the check
 // traps otherwise), which AIR-H facts only record later.
 // local
@@ -2691,7 +2608,7 @@ func xaAirM4bMjBind(ps any, args any, vt any, blocks any, subst any) any {
 		return nil
 	} else if (!(alEq(xaAirVOpTag(a), alSym("var")))) {
 		return nil
-	} else if (!(alTruthy(xaAirM4bMjFactsInP(nth(2, alHead(ps)), xaAirM4bMjArgFacts(xaAirVOpArg1(a), vt, blocks))))) {
+	} else if (!(alTruthy(xaTrEffSubsetP(nth(2, alHead(ps)), xaAirM4bMjArgFacts(xaAirVOpArg1(a), vt, blocks))))) {
 		return nil
 	} else {
 		return xaAirM4bMjBind(alTail(ps), alTail(args), vt, blocks, alPut(subst, nth(0, alHead(ps)), a))
@@ -2742,7 +2659,7 @@ func xaAirM4bMjChain(self any, instsRev any, term any, blocks any, blkidx any, e
 	} else {
 		return xaAirM4bMjChain(
 			self,
-			xaAirOptVecToRevList(xaAirBlkInsts(c), 0, alLen(xaAirBlkInsts(c)), instsRev),
+			xaAirLSmallVecPush(xaAirBlkInsts(c), 0, alLen(xaAirBlkInsts(c)), instsRev),
 			xaAirBlkTerm(c),
 			blocks,
 			blkidx,
@@ -2770,7 +2687,7 @@ func xaAirM4bMjLoop(rpo any, blocks any, blkidx any, entry any, cnt any, vt any,
 		insts := xaAirBlkInsts(blk)
 		r := xaAirM4bMjChain(
 			xaAirBlkName(blk),
-			xaAirOptVecToRevList(insts, 0, alLen(insts), nil),
+			xaAirLSmallVecPush(insts, 0, alLen(insts), nil),
 			xaAirBlkTerm(blk),
 			blocks,
 			blkidx,
@@ -3075,15 +2992,6 @@ func xaAirLptCollect(loads any, bmap any, i any, k any, acc any) any {
 	}
 }
 
-// Strip total-load keys from sorted LPT buckets to produce the final chunk list (heaviest chunk first).
-func xaAirLptStripLoads(wbuckets any, acc any) any {
-	if (wbuckets == nil) {
-		return reverse(acc)
-	} else {
-		return xaAirLptStripLoads(alTail(wbuckets), alCons(alTail(alHead(wbuckets)), acc))
-	}
-}
-
 // Scan `!i64-vec` `loads[i..k)` for the lightest bucket, update `loads` and `!map` `bmap` in place, and continue `xa-air-lpt-assign-u`.
 // local
 // !unique: loads: !i64-vec, bmap: !map
@@ -3133,7 +3041,7 @@ func xaAirLptPartition(witems any, nchunks any) any {
 		var bmap map[any]any = map[any]any{} // !unique
 		res := xaAirLptAssignU(sorted, loads, bmap, k)
 		rawB := xaAirLptCollect(alHead(res), alTail(res), 0, k, nil)
-		return xaAirLptStripLoads(xaAirWsortDesc(rawB), nil)
+		return xaAirOptParStripIdx(xaAirWsortDesc(rawB), nil)
 	}
 }
 
@@ -4078,7 +3986,7 @@ func xaAirM4bO1HasRmvP(cmod any) any {
 		xaAirW13bModeOnP(cmod),
 		func() any {
 			return func() any {
-				exports := xaBuildNameSet(xaCmodXcmexports(cmod), nil)
+				exports := xaAirLRccNameSet(xaCmodXcmexports(cmod), nil)
 				priv := xaAirM4bInlinePrivate(xaCmodXcmfunord(cmod), xaCmodXcmlocals(cmod), exports, nil)
 				return xaAirM4bPrivHasValuesP(priv, xaCmodXcmfuns(cmod))
 			}()
@@ -4244,7 +4152,7 @@ func xaAirM4bRmvUniqueChainP(op any, vt any, blocks any, inc1 any, useCnt any, f
 			if alEqual(dop, "param") {
 				blk := alVecRef(blocks, nth(3, ve))
 				args := alGet(inc1, xaAirBlkName(blk))
-				j := func() any { if (args == nil) { return -1 }; return xaAirIpaParamIdx(xaAirBlkParams(blk), nm, 0) }()
+				j := func() any { if (args == nil) { return -1 }; return xaAirOptSfParamPos(xaAirBlkParams(blk), nm, 0) }()
 				if ((j < 0) || (j >= xaListLen(args))) {
 					return nil
 				} else {
@@ -4567,22 +4475,12 @@ func xaAirM4bRmvFix(names any, tkeys any, lcs any, tedges any, specs any, fuel a
 	return xaAirM4bRmvDemoteLoop(tkeys, tedges, sp1, fuel)
 }
 
-// Identity map `nm -> nm` for in-place `_rmv` rewrites.
-// local
-func xaAirM4bIdMap(names any, acc any) any {
-	if (names == nil) {
-		return acc
-	} else {
-		return xaAirM4bIdMap(alTail(names), alPut(acc, alHead(names), alHead(names)))
-	}
-}
-
 // Rewrite one surviving `_rmv` worker in place to return raw `f64` lanes for its unboxed slots.
 // local
 func xaAirM4bRmvRewriteCallee(fn any, sp any, lc any, names any, dk any) any {
 	blks := xaAirFnBlocks(fn)
-	sm := xaAirIpaByBlk(nth(0, lc), map[any]any{})
-	fwm := xaAirIpaByBlk(nth(1, lc), map[any]any{})
+	sm := xaObjX64SymMap(nth(0, lc), map[any]any{})
+	fwm := xaObjX64SymMap(nth(1, lc), map[any]any{})
 	tys := xaAirIpaSpecRets(sp)
 	nblks := xaAirIpaCloneBlks(blks, 0, alLen(blks), fn, sp, lc, sm, fwm, names, tys, map[any]any{}, nil)
 	eff := (func() any {
@@ -4800,7 +4698,14 @@ func xaAirM4bO1UnboxRmvFnsAllow(fns any, dataKinds any, allow any) any {
 				if (alLen(specs) == 0) {
 					return fns0
 				} else {
-					return xaAirM4bRmvRwFns(fns0, specs, lcs, xaAirM4bIdMap(mapKeys(specs), map[any]any{}), dataKinds, nil)
+					return xaAirM4bRmvRwFns(
+						fns0,
+						specs,
+						lcs,
+						xaAirSroaSeedAlias(mapKeys(specs), map[any]any{}),
+						dataKinds,
+						nil,
+					)
 				}
 			}
 		}()
@@ -4852,8 +4757,8 @@ func xaAirM4bO1LeafAstLoop(names any, funs any, utbl any, privs any, acc any) an
 // Build the `-O1` tiny leaf inline plan without any whole-module call-count scan.
 func xaAirM4bO1InlinePlan(cmod any) any {
 	names := xaCmodXcmfunord(cmod)
-	exports := xaBuildNameSet(xaCmodXcmexports(cmod), nil)
-	privs := xaBuildNameSet(xaAirM4bInlinePrivate(names, xaCmodXcmlocals(cmod), exports, nil), nil)
+	exports := xaAirLRccNameSet(xaCmodXcmexports(cmod), nil)
+	privs := xaAirLRccNameSet(xaAirM4bInlinePrivate(names, xaCmodXcmlocals(cmod), exports, nil), nil)
 	if (names == nil) {
 		return map[any]any{}
 	} else {
@@ -5059,15 +4964,6 @@ func xaAirM4bO1LeafCands(names any, cands any, plan any, all any, micro any) any
 			func() any { if alTruthy(ok) { return alPut(all, nm, fn) }; return all }(),
 			func() any { if alTruthy(micP) { return alPut(micro, nm, fn) }; return micro }(),
 		)
-	}
-}
-
-// Build a name -> t set from list `names`.
-func xaAirM4bNameSet(names any, acc any) any {
-	if (names == nil) {
-		return acc
-	} else {
-		return xaAirM4bNameSet(alTail(names), alPut(acc, alHead(names), true))
 	}
 }
 
@@ -5334,7 +5230,7 @@ func xaAirM4bO1ChunkOpt(hfuncs any, o1Ctx any, dataKinds any) any {
 			p1 := xaAirM4bThinPass(
 				hfuncs,
 				leaves,
-				xaAirM4bNameSet(mapKeys(leaves), map[any]any{}),
+				xaObjX64StrSet(mapKeys(leaves), map[any]any{}),
 				true,
 				room,
 				nil,
@@ -5347,7 +5243,7 @@ func xaAirM4bO1ChunkOpt(hfuncs any, o1Ctx any, dataKinds any) any {
 					return xaAirM4bThinPass(
 						nth(0, p1),
 						micro,
-						xaAirM4bNameSet(mapKeys(micro), map[any]any{}),
+						xaObjX64StrSet(mapKeys(micro), map[any]any{}),
 						nil,
 						nth(1, p1),
 						nth(2, p1),
@@ -5543,17 +5439,6 @@ func xaAirM4bBaseNm(nm any) any {
 	}
 }
 
-// True when `fn` is an eligible non-entry, non-FFI `mod-local` candidate for closed-world KD/`hrel` seeding.
-func xaAirM4bModLocalOkP(fn any) any {
-	a := xaAirFnAttrs(fn)
-	return alAnd(
-		xaAirVHasAttrP(a, "mod-local"),
-		func() any {
-			return ((!(alTruthy(xaAirVHasAttrP(a, "entry")))) && (!(alTruthy(xaAirVHasAttrP(a, "ffi-export")))))
-		},
-	)
-}
-
 // Capture minimal `(nm fn-params b0-params)` metadata for post-wave `hrel` hit validation when `fn` is eligible.
 // local
 func xaAirM4bHrelMetaPush(fn any, kdCtx any, meta any) any {
@@ -5564,7 +5449,7 @@ func xaAirM4bHrelMetaPush(fn any, kdCtx any, meta any) any {
 	if ((nb > 0) &&
 		alTruthy(xaAirOptLoopEnabledP(fn)) &&
 		((kdCtx == nil) || ((!(alHas(alHead(kdCtx), nm))) && (!(alHas(alHead(kdCtx), bnm))))) &&
-		(alTruthy(xaAirM4bModLocalOkP(fn)) || (!(alEqual(nm, bnm))))) {
+		(alTruthy(xaAirOptKdModLocalOkP(fn)) || (!(alEqual(nm, bnm))))) {
 		return alCons([]any{nm, xaAirFnParams(fn), xaAirBlkParams(alVecRef(blks, 0))}, meta)
 	} else {
 		return meta

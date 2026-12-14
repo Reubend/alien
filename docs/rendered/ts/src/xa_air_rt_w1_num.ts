@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 56 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 54 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -19,26 +19,6 @@ function al_mod(a: any, b: any): any { // integer floored modulo: result has the
   if (b === 0n) throw new Error("division by zero");
   const m = a % b;
   return (m !== 0n && (m < 0n) !== (b < 0n)) ? m + b : m;
-}
-
-/** Stage-0 tail-recursive helper extracting fixed-width little-endian bytes from an integer. */
-export function xaAirRtW1nU64Bytes(v: unknown, k: unknown, acc: unknown): unknown {
-  if ((k <= 0n)) {
-    return reverse(acc);
-  } else {
-    const q = al_div(v, 256n);
-    return xaAirRtW1nU64Bytes(q, (k - 1n), cons((v - (q * 256n)), acc));
-  }
-}
-
-/** Flattens a list of 64-bit unsigned table entries into contiguous little-endian raw bytes. */
-export function xaAirRtW1nU64sBytes(xs: unknown, acc: unknown): unknown {
-  if ((xs === null)) {
-    return reverse(acc);
-  } else {
-    const bs = xaAirRtW1nU64Bytes(head(xs), 8n, null);
-    return xaAirRtW1nU64sBytes(tail(xs), xaRevPrepend(bs, acc));
-  }
 }
 
 /** Returns the Ryu compressed 128-bit positive power-of-5 base table (26 u64 words) for f64 formatting. */
@@ -316,31 +296,31 @@ export function xaAirRtW1nData(): unknown {
       "00010203040506070809101112131415161718192021222324252627282930313233343536373839404142434445464748495051525354555657585960616263646566676869707172737475767778798081828384858687888990919293949596979899"
     ],
     [sym("data"), "rt_d_w1n_i100_strs", "raw", xaAirRtW1nI100StrsRev(99n, null)],
-    [sym("data"), "rt_d_f64_pow10", "raw", xaAirRtW1nU64sBytes(xaAirRtW1nF64Pow10List(), null)],
+    [sym("data"), "rt_d_f64_pow10", "raw", xaAirRtPalU64sBytes(xaAirRtW1nF64Pow10List(), null)],
     [
       sym("data"),
       "rt_d_w1n_ryu_hot_pos",
       "raw",
-      xaAirRtW1nU64sBytes(xaAirRtW1nRyuHot(0n, 1n, 1n, null, null), null)
+      xaAirRtPalU64sBytes(xaAirRtW1nRyuHot(0n, 1n, 1n, null, null), null)
     ],
     [
       sym("data"),
       "rt_d_w1n_ryu_hot_inv",
       "raw",
-      xaAirRtW1nU64sBytes(xaAirRtW1nRyuHot(0n, 1n, 1n, true, null), null)
+      xaAirRtPalU64sBytes(xaAirRtW1nRyuHot(0n, 1n, 1n, true, null), null)
     ],
-    [sym("data"), "rt_d_ryu_pow10_u64", "raw", xaAirRtW1nU64sBytes(xaAirRtW1nPow10U64List(), null)],
+    [sym("data"), "rt_d_ryu_pow10_u64", "raw", xaAirRtPalU64sBytes(xaAirRtW1nPow10U64List(), null)],
     [
       sym("data"),
       "rt_d_w1n_p5div",
       "raw",
-      xaAirRtW1nU64sBytes(xaAirRtW1nP5divList(0n, 1n, 1n, null), null)
+      xaAirRtPalU64sBytes(xaAirRtW1nP5divList(0n, 1n, 1n, null), null)
     ],
-    [sym("data"), "rt_d_ryu_p5", "raw", xaAirRtW1nU64sBytes(xaAirRtW1nP5ListLoop(26n, 1n, null), null)],
-    [sym("data"), "rt_d_ryu_bsp", "raw", xaAirRtW1nU64sBytes(xaAirRtW1nRyuBspList(), null)],
-    [sym("data"), "rt_d_ryu_binv", "raw", xaAirRtW1nU64sBytes(xaAirRtW1nRyuBinvList(), null)],
-    [sym("data"), "rt_d_ryu_csp", "raw", xaAirRtW1nU64sBytes(xaAirRtW1nRyuCspList(), null)],
-    [sym("data"), "rt_d_ryu_cinv", "raw", xaAirRtW1nU64sBytes(xaAirRtW1nRyuCinvList(), null)]
+    [sym("data"), "rt_d_ryu_p5", "raw", xaAirRtPalU64sBytes(xaAirRtW1nP5ListLoop(26n, 1n, null), null)],
+    [sym("data"), "rt_d_ryu_bsp", "raw", xaAirRtPalU64sBytes(xaAirRtW1nRyuBspList(), null)],
+    [sym("data"), "rt_d_ryu_binv", "raw", xaAirRtPalU64sBytes(xaAirRtW1nRyuBinvList(), null)],
+    [sym("data"), "rt_d_ryu_csp", "raw", xaAirRtPalU64sBytes(xaAirRtW1nRyuCspList(), null)],
+    [sym("data"), "rt_d_ryu_cinv", "raw", xaAirRtPalU64sBytes(xaAirRtW1nRyuCinvList(), null)]
   ];
 }
 

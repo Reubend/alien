@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 141 fns, 0 structs | 5 effectful]
+// [Alien pure view (go) | 134 fns, 0 structs | 5 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -11,8 +11,6 @@ type AlPair struct {
 
 func alSym(s string) AlSym { return AlSym(s) }
 func alTruthy(x any) bool { return x != nil && x != false } // only nil is false (0, "", [] are true)
-func alAnd(a any, b func() any) any { if alTruthy(a) { return b() }; return nil }
-func alOr(a any, b func() any) any { if alTruthy(a) { return a }; return b() }
 func alEq(a, b any) (eq bool) {
 	switch a.(type) {
 	case []any, map[any]any:
@@ -200,54 +198,11 @@ func xaTraceFreshParams(params any, idx any, acc any) any {
 	}
 }
 
-// Build `((orig-param __xa_tr_pN) ...)` `let` bindings restoring user parameter names inside a traced wrapper body.
-func xaTraceParamBnds(params any, tparams any, acc any) any {
-	if (params == nil) {
-		return reverse(acc)
-	} else {
-		return xaTraceParamBnds(
-			alTail(params),
-			alTail(tparams),
-			alCons([]any{alHead(params), alHead(tparams)}, acc),
-		)
-	}
-}
-
-// Reuse AIR's return-arity analysis on the uninstrumented functions. A
-// dynamic tail call reserves all result slots so its caller can still bind
-// any of the values, including the nils supplied for unavailable slots.
-func xaTraceRetcntDefs(names any, funs any, declarations any, acc any) any {
-	if (names == nil) {
-		return acc
-	} else {
-		name := alHead(names)
-		fn := xaSbGetVal(name, funs)
-		body := nth(3, fn)
-		externP := (body == nil)
-		params := xaParamNamesList(nth(2, fn), nil)
-		scalarP := alEqual(xaSbGetVal(name, declarations), 1)
-		arity := func() any { if (alTruthy(externP) && (!alTruthy(scalarP))) { return -1 }; return 1 }()
-		item := []any{
-			name,
-			nil,
-			arity,
-			0,
-			body,
-			nil,
-			nil,
-			nil,
-			alOr(externP, func() any { return scalarP }),
-			params,
-		}
-		return xaTraceRetcntDefs(alTail(names), funs, declarations, alCons(item, acc))
-	}
-}
-
 // Run AIR's return-arity fixed-point analysis across the module so `--trace` wrappers preserve multi-value returns.
 func xaTraceRetcounts(mod any) any {
 	funs := xaCmodXcmfuns(mod)
 	declarations := xaNthSafe(5, xaCmodCflags(mod))
-	defs := xaTraceRetcntDefs(
+	defs := xaContractRetcntDefs(
 		func() any { if (funs == nil) { return nil }; return mapKeys(funs) }(),
 		funs,
 		declarations,
@@ -689,7 +644,7 @@ func xaTraceRetcnt(name any, params any, body any, mod any) any {
 	} else {
 		cached := xaNthSafe(4, xaCmodCflags(mod))
 		counts := func() any { if (cached == nil) { return xaTraceRetcounts(mod) }; return cached }()
-		return xaAirLRetcntCapacity(xaAirLInferFnRetcnt(body, xaParamNamesList(params, nil), counts))
+		return xaAirLRetcntCapacity(xaAirLInferFnRetcnt(body, xaBeLeafSpTyList(params, nil), counts))
 	}
 }
 
@@ -704,7 +659,7 @@ func xaTraceResultNames(n any, idx any, acc any) any {
 
 // Rewrite a function body into a `--trace` wrapper that times execution and logs JSON `TRACE {...}` to stderr while preserving MV returns.
 func xaWrapTraceBody(fname any, params any, tparams any, body any, retcnt any) any {
-	pbnds := xaTraceParamBnds(params, tparams, nil)
+	pbnds := xaAirLApBinds(params, tparams, nil)
 	bodyExpr := func() any {
 		if (pbnds == nil) {
 			if (body == nil) {
@@ -982,7 +937,7 @@ func xaInitPreinternQvec(elems any, slot any, maxs any, w any, mod any) any {
 
 // Pre-intern a quoted list spine (tail first, then elements right-to-left) matching `xa-init-build-qlist-spine` exactly.
 func xaInitPreinternQlist(qv any, slot any, maxs any, w any, mod any) any {
-	sp := xaQpairSplit(qv, nil)
+	sp := xaBeA64QListSplit(qv, nil)
 	revs := alHead(sp)
 	tail := alTail(sp)
 	slot1 := alWrap((slot + 1))
@@ -1151,7 +1106,7 @@ func xaInitEmitQlistConsBuf(revs any, toff any, slot1 any, qenv any, acc any) an
 
 // Emit a quoted list spine into rax as pre-normalized numeric IR without `xa-cmod` or `xa-fnctx` allocations.
 func xaInitEmitQlistBuf(qv any, slot any, qenv any, acc any) any {
-	sp := xaQpairSplit(qv, nil)
+	sp := xaBeA64QListSplit(qv, nil)
 	revs := alHead(sp)
 	tail := alTail(sp)
 	toff := xaSlotOff(slot)
@@ -1286,21 +1241,6 @@ func xaInitSplitWquos(wquos any, remk any, target any, cur any, curw any, acc an
 	}
 }
 
-// Build a vector of parallel quote-worker tasks from partitioned quote chunks.
-func xaInitMkQtasks(chunks any, slot any, o2p any, qenv any, acc any) any {
-	if (chunks == nil) {
-		return xaAirListToVec(reverse(acc))
-	} else {
-		return xaInitMkQtasks(
-			alTail(chunks),
-			slot,
-			o2p,
-			qenv,
-			alCons([]any{alHead(chunks), slot, o2p, qenv}, acc),
-		)
-	}
-}
-
 // Append packed quote chunks onto streaming assembler state `sst` in exact order without unpacking into cons cells.
 func xaInitMergeQchunks(resVec any, idx any, n any, vbase any, pos any, gtbl any, acc any) any {
 	if (idx >= n) {
@@ -1328,6 +1268,21 @@ func xaInitStreamSeqQuotes(quos any, slot any, qenv any, vbase any, sst any) any
 		ir := reverse(alCons([]any{17, qlbl, 0}, a1))
 		nsst := xaStreamAddFnIrNorm(ir, alHead(sst), vbase, nth(1, sst), nth(2, sst))
 		return xaInitStreamSeqQuotes(alTail(quos), slot, qenv, vbase, nsst)
+	}
+}
+
+// Build a vector of parallel worker tasks from partitioned chunks and three shared context args.
+func xaInitMkQtasks(chunks any, slot any, o2p any, qenv any, acc any) any {
+	if (chunks == nil) {
+		return xaAirListToVec(reverse(acc))
+	} else {
+		return xaInitMkQtasks(
+			alTail(chunks),
+			slot,
+			o2p,
+			qenv,
+			alCons([]any{alHead(chunks), slot, o2p, qenv}, acc),
+		)
 	}
 }
 
@@ -1462,18 +1417,6 @@ func xaInitBuildQvec0In(ctx any, mod any) any {
 	return alCons(ctx, xaEmit(mod, movRi(7, 0), movRi(6, 0), call("rt_b_vec")))
 }
 
-// Iteratively split a quoted list spine into reversed elements and final tail, stopping before embedded `__xa_vec_lit`/`__xa_map_lit`.
-func xaQpairSplit(xs any, acc any) any {
-	if (pairp(xs) == nil) {
-		return alCons(acc, xs)
-	} else if (symbolp(alHead(xs)) &&
-		(alEqual(alStr(alHead(xs)), "__xa_vec_lit") || alEqual(alStr(alHead(xs)), "__xa_map_lit"))) {
-		return alCons(acc, xs)
-	} else {
-		return xaQpairSplit(alTail(xs), alCons(alHead(xs), acc))
-	}
-}
-
 // Build a quoted list spine right-to-left from reversed elements using `rt_b_cons` against a spilled tail slot.
 func xaInitQlistConsLoop(revs any, stail any, ctx any, mod any) any {
 	if (revs == nil) {
@@ -1496,7 +1439,7 @@ func xaInitQlistConsLoop(revs any, stail any, ctx any, mod any) any {
 
 // Emit iterative startup code constructing a quoted proper or dotted list without deep recursion.
 func xaInitBuildQlistSpine(qv any, ctx any, mod any) any {
-	sp := xaQpairSplit(qv, nil)
+	sp := xaBeA64QListSplit(qv, nil)
 	revs := alHead(sp)
 	tail := alTail(sp)
 	saved := xaFnctxXfcslot(ctx)
@@ -1663,15 +1606,6 @@ func xaEmitDataFnclos(names any, mod any, acc any) any {
 	}
 }
 
-// Convert a list of exported function names into an AVL string set for O(log n) filtering.
-func xaBuildNameSet(names any, tbl any) any {
-	if (names == nil) {
-		return tbl
-	} else {
-		return xaBuildNameSet(alTail(names), xaSbPut(alHead(names), true, tbl))
-	}
-}
-
 // Filter the module's function order down to names present in the explicit `(export ...)` set.
 func xaFilterExportNames(names any, eset any, acc any) any {
 	if (names == nil) {
@@ -1691,24 +1625,13 @@ func xaFilterExportNames(names any, eset any, acc any) any {
 // template instances, never names a host or sandbox may resolve.
 func xaExportNamesFor(mod any) any {
 	exps := xaCmodXcmexports(mod)
-	names := func() any { if ((exps == nil) == nil) { return xaFilterExportNames(xaCmodXcmfunord(mod), xaBuildNameSet(exps, nil), nil) }; return xaShakeCollectPub(xaCmodXcmfunord(mod), xaCmodXcmlocals(mod), nil) }()
+	names := func() any { if ((exps == nil) == nil) { return xaFilterExportNames(xaCmodXcmfunord(mod), xaAirLRccNameSet(exps, nil), nil) }; return xaShakeCollectPub(xaCmodXcmfunord(mod), xaCmodXcmlocals(mod), nil) }()
 	tgx := xaTgxMarked(mod)
 	if (tgx == nil) {
 		return names
 	} else {
-		return xaTgxDropNames(names, xaTgxUnion(tgx, nil), nil)
+		return xaTgxDropNames(names, xaStrListToAvl(tgx, nil), nil)
 	}
-}
-
-// True when exported function `nm` declares a unique (`!`) parameter in the module's uniqueness table `utbl`.
-func xaExportUniqP(nm any, utbl any) any {
-	uhit := xaUqUtblGet(nm, utbl)
-	return alAnd(
-		(!(uhit == nil)),
-		func() any {
-			return alAnd((!(alTail(uhit) == nil)), func() any { return xaUqAnyNonnullP(alHead(alTail(uhit))) })
-		},
-	)
 }
 
 // Drop imported-module functions (qualified `mod/name`) that take unique parameters: they are library kit
@@ -1719,7 +1642,7 @@ func xaHostExportFilter(names any, utbl any, acc any) any {
 		return reverse(acc)
 	} else {
 		nm := alHead(names)
-		if ((xaModLastSlash(nm, 0, -1) >= 0) && alTruthy(xaExportUniqP(nm, utbl))) {
+		if ((xaModLastSlash(nm, 0, -1) >= 0) && alTruthy(xaUqFnHasUparamP(nm, utbl))) {
 			return xaHostExportFilter(alTail(names), utbl, acc)
 		} else {
 			return xaHostExportFilter(alTail(names), utbl, alCons(nm, acc))
@@ -1952,15 +1875,6 @@ func xaAirPoolQwordsFind(words any, bucket any) any {
 	}
 }
 
-// Move one already-validated literal run onto the reversed output.
-func xaAirPoolQwordsCopy(xs any, end any, acc any) any {
-	if alEq(xs, end) {
-		return acc
-	} else {
-		return xaAirPoolQwordsCopy(alTail(xs), end, alCons(alHead(xs), acc))
-	}
-}
-
 // Pool large backend-generated numeric constants, leaving addresses, strings, boxed data and mutable globals alone.
 // Both native backends emit an align8/xb*_dr_ label/qword run for an address of an immutable raw data literal.
 func xaAirPoolRawDataLoop(xs any, table any, aliases any, acc any) any {
@@ -1988,7 +1902,7 @@ func xaAirPoolRawDataLoop(xs any, table any, aliases any, acc any) any {
 						rest,
 						alPut(table, key, alCons(alCons(words, nm), bucket)),
 						aliases,
-						xaAirPoolQwordsCopy(body, rest, acc1),
+						xaX64CompactTcPrefix(body, rest, acc1),
 					)
 				} else {
 					return xaAirPoolRawDataLoop(
@@ -1999,7 +1913,7 @@ func xaAirPoolRawDataLoop(xs any, table any, aliases any, acc any) any {
 					)
 				}
 			} else {
-				return xaAirPoolRawDataLoop(rest, table, aliases, xaAirPoolQwordsCopy(body, rest, acc1))
+				return xaAirPoolRawDataLoop(rest, table, aliases, xaX64CompactTcPrefix(body, rest, acc1))
 			}
 		} else {
 			return xaAirPoolRawDataLoop(alTail(xs), table, aliases, alCons(f, acc))
@@ -2288,15 +2202,6 @@ func xaPeepholeForMod(insts any, mod any) any {
 		return xaPeepholeO2(insts)
 	} else {
 		return xaPeephole(insts)
-	}
-}
-
-// Split a list into its first `k` elements and remaining tail for parallel chunk partitioning.
-func xaTakeDrop(xs any, k any, acc any) any {
-	if ((k <= 0) || (xs == nil)) {
-		return alCons(reverse(acc), xs)
-	} else {
-		return xaTakeDrop(alTail(xs), (k - 1), alCons(alHead(xs), acc))
 	}
 }
 

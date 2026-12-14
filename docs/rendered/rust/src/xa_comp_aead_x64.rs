@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 279 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 276 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -16,20 +16,10 @@ fn al_truthy<T: AlienTruthy + ?Sized>(x: &T) -> bool { x.is_alien_truthy() }
 fn al_div(a: i64, b: i64) -> i64 { let q = a / b; if a % b != 0 && ((a < 0) != (b < 0)) { q - 1 } else { q } } // floored
 fn al_mod(a: i64, b: i64) -> i64 { let m = a % b; if m != 0 && ((m < 0) != (b < 0)) { m + b } else { m } } // floored
 
-/// Concatenate a list of raw byte integers into a binary string for `(ascii ...)`.
-// local
-fn xa_aead_bytes_loop(bs: Val, acc: Val) -> Val {
-    if bs.is_none() {
-        bytes_concat(reverse(acc))
-    } else {
-        xa_aead_bytes_loop(tail(bs), cons(bytes_byte(head(bs)), acc))
-    }
-}
-
 /// Emit raw x86-64 instruction bytes onto an xa-asm accumulator.
 // local
 fn xa_aead_emit_bytes(acc: Val, bs: Val) -> Val {
-    xa_asm(acc, ascii(xa_aead_bytes_loop(bs, None)))
+    xa_asm(acc, ascii(xa_md_bytes_loop(bs, None)))
 }
 
 /// Store a list of 32-bit little-endian words to `[rsp + off]` using scratch GPR `tmp`.
@@ -48,45 +38,27 @@ fn xa_aead_load_xmm128(acc: Val, xmm: Val, tmp: Val, off: Val, ws: Val) -> Val {
     xa_asm(xa_aead_store_u32s(acc, tmp, off, ws), movdqu_xm(xmm, 4, off))
 }
 
-/// Compute optional REX prefix (0 when unnecessary) for two register indices (reg, rm).
-// local
-fn xa_aead_rex(reg: Val, rm: Val) -> Val {
-    let r = (if (reg >= 8) { 4 } else { 0 });
-    let b = (if (rm >= 8) { 1 } else { 0 });
-    if ((r == 0) && (b == 0)) {
-        0
-    } else {
-        (64 + r + b)
-    }
-}
-
-/// Compute register-to-register ModRM byte (`11 reg[2:0] rm[2:0]`).
-// local
-fn xa_aead_modrm(reg: Val, rm: Val) -> Val {
-    (192 + (al_mod(reg, 8) * 8) + al_mod(rm, 8))
-}
-
 /// Emit `66 [REX] 0F opc2 ModRM` (e.g., pand=0xDB, por=0xEB).
 // local
 fn xa_aead_sse2(acc: Val, opc2: Val, dst: Val, src: Val) -> Val {
-    let rex = xa_aead_rex(dst, src);
-    let m = xa_aead_modrm(dst, src);
+    let rex = xa_md_rex(dst, src);
+    let m = xa_md_modrm(dst, src);
     xa_aead_emit_bytes(acc, (if (rex == 0) { vec![102, 15, opc2, m] } else { vec![102, rex, 15, opc2, m] }))
 }
 
 /// Emit `66 [REX] 0F 38 opc3 ModRM` (aesenc=0xDC, aesenclast=0xDD).
 // local
 fn xa_aead_sse38(acc: Val, opc3: Val, dst: Val, src: Val) -> Val {
-    let rex = xa_aead_rex(dst, src);
-    let m = xa_aead_modrm(dst, src);
+    let rex = xa_md_rex(dst, src);
+    let m = xa_md_modrm(dst, src);
     xa_aead_emit_bytes(acc, (if (rex == 0) { vec![102, 15, 56, opc3, m] } else { vec![102, rex, 15, 56, opc3, m] }))
 }
 
 /// Emit `66 [REX] 0F 3A opc3 ModRM imm8` (aeskeygenassist=0xDF, pclmulqdq=0x44).
 // local
 fn xa_aead_sse3a_imm(acc: Val, opc3: Val, dst: Val, src: Val, imm: Val) -> Val {
-    let rex = xa_aead_rex(dst, src);
-    let m = xa_aead_modrm(dst, src);
+    let rex = xa_md_rex(dst, src);
+    let m = xa_md_modrm(dst, src);
     xa_aead_emit_bytes(acc, if (rex == 0) {
         vec![102, 15, 58, opc3, m, imm]
     } else {
@@ -97,8 +69,8 @@ fn xa_aead_sse3a_imm(acc: Val, opc3: Val, dst: Val, src: Val, imm: Val) -> Val {
 /// Emit `66 [REX.B] 0F opc /ext dst, imm8` (pslldq/psrldq/psllq/psrlq/psrad).
 // local
 fn xa_aead_sse_shift(acc: Val, opc: Val, ext: Val, dst: Val, imm: Val) -> Val {
-    let rex = xa_aead_rex(0, dst);
-    let m = xa_aead_modrm(ext, dst);
+    let rex = xa_md_rex(0, dst);
+    let m = xa_md_modrm(ext, dst);
     xa_aead_emit_bytes(acc, (if (rex == 0) { vec![102, 15, opc, m, imm] } else { vec![102, rex, 15, opc, m, imm] }))
 }
 
@@ -109,7 +81,7 @@ fn xa_aead_vex256(acc: Val, mmmmm: Val, vvvv: Val, opc: Val, reg: Val, rm: Val, 
     let b_inv = (if (rm >= 8) { 0 } else { 32 });
     let b1 = (r_inv + 64 + b_inv + mmmmm);
     let b2 = (((15 - vvvv) * 8) + 5);
-    let m = xa_aead_modrm(reg, rm);
+    let m = xa_md_modrm(reg, rm);
     xa_aead_emit_bytes(acc, (if (imm < 0) { vec![196, b1, b2, opc, m] } else { vec![196, b1, b2, opc, m, imm] }))
 }
 
@@ -302,7 +274,7 @@ fn xa_aead_adc_ri8(acc: Val, r: Val, imm: Val) -> Val {
 fn xa_aead_vx(acc: Val, l: Val, pp: Val, mm: Val, v: Val, opc: Val, reg: Val, rm: Val, imm: Val) -> Val {
     let b1 = ((if (reg >= 8) { 0 } else { 128 }) + 64 + (if (rm >= 8) { 0 } else { 32 }) + mm);
     let b2 = (((15 - v) * 8) + (l * 4) + pp);
-    let m = xa_aead_modrm(reg, rm);
+    let m = xa_md_modrm(reg, rm);
     xa_aead_emit_bytes(acc, (if (imm < 0) { vec![196, b1, b2, opc, m] } else { vec![196, b1, b2, opc, m, imm] }))
 }
 
@@ -382,8 +354,7 @@ fn xa_aead_vprold(acc: Val, dst: Val, src: Val, imm: Val) -> Val {
 /// EVEX prefix bytes (62 P0 P1 P2, unmasked, no broadcast) for vector length `ll` (0 xmm, 1 ymm, 2 zmm), `pp`, map
 /// `mm`, W bit `w`, second source `v` and ModRM.reg `reg` (registers 0..31); `rm` is a register, or a base GPR when
 /// `mem` (EVEX.X stays set).
-// local
-fn xa_aead_evp(ll: Val, pp: Val, mm: Val, w: Val, v: Val, reg: Val, rm: Val, mem: Val) -> Val {
+pub fn xa_aead_evp(ll: Val, pp: Val, mm: Val, w: Val, v: Val, reg: Val, rm: Val, mem: Val) -> Val {
     vec![
         98,
         ((if ((reg & 8) == 0) { 128 } else { 0 }) + (if (al_truthy(&(mem)) || (rm < 16)) { 64 } else { 0 }) + (if ((rm & 8) == 0) { 32 } else { 0 }) + (if (reg < 16) { 16 } else { 0 }) + mm),
@@ -397,7 +368,7 @@ fn xa_aead_evp(ll: Val, pp: Val, mm: Val, w: Val, v: Val, reg: Val, rm: Val, mem
 fn xa_aead_ev(acc: Val, ll: Val, pp: Val, mm: Val, w: Val, v: Val, opc: Val, reg: Val, rm: Val, imm: Val) -> Val {
     xa_aead_emit_bytes(acc, append(
         xa_aead_evp(ll, pp, mm, w, v, reg, rm, None),
-        cons(opc, cons(xa_aead_modrm(reg, rm), (if (imm < 0) { None } else { vec![imm] })))
+        cons(opc, cons(xa_md_modrm(reg, rm), (if (imm < 0) { None } else { vec![imm] })))
     ))
 }
 
@@ -449,7 +420,7 @@ fn xa_aead_mulx(acc: Val, hi: Val, lo: Val, src: Val) -> Val {
         ((if (hi >= 8) { 0 } else { 128 }) + 64 + (if (src >= 8) { 0 } else { 32 }) + 2),
         (128 + ((15 - lo) * 8) + 3),
         246,
-        xa_aead_modrm(hi, src)
+        xa_md_modrm(hi, src)
     ])
 }
 
@@ -1031,8 +1002,7 @@ fn xa_aead_yghash8(acc: Val, c0: Val, c1: Val, c2: Val, c3: Val) -> Val {
 }
 
 /// Move up to `k` instructions from the forward list `xs` onto the reverse accumulator `acc`; returns (acc . rest).
-// local
-fn xa_aead_push_n(acc: Val, xs: Val, k: Val) -> Val {
+pub fn xa_aead_push_n(acc: Val, xs: Val, k: Val) -> Val {
     if ((k == 0) || xs.is_none()) {
         cons(acc, xs)
     } else {
@@ -1784,7 +1754,7 @@ fn xa_rt_aead_gcm_onto(acc: Val, nr: Val, name: Val, p: Val) -> Val {
         mov_rm(1, 8, 40),
         mov_rm(7, 8, 48),
         xor_rr(0, 0),
-        ascii(xa_aead_bytes_loop(vec![243, 170], None)),
+        ascii(xa_md_bytes_loop(vec![243, 170], None)),
         xor_rr(0, 0),
         jmp(concat(p, "_exit")),
         label(concat(p, "_store_tag")),
@@ -2218,7 +2188,7 @@ fn xa_aead_rorx(acc: Val, dst: Val, src: Val, imm: Val) -> Val {
         ((if (dst >= 8) { 0 } else { 128 }) + 64 + (if (src >= 8) { 0 } else { 32 }) + 3),
         251,
         240,
-        xa_aead_modrm(dst, src),
+        xa_md_modrm(dst, src),
         imm
     ])
 }
@@ -2231,7 +2201,7 @@ fn xa_aead_andn(acc: Val, dst: Val, a: Val, b: Val) -> Val {
         ((if (dst >= 8) { 0 } else { 128 }) + 64 + (if (b >= 8) { 0 } else { 32 }) + 2),
         (128 + ((15 - a) * 8)),
         242,
-        xa_aead_modrm(dst, b)
+        xa_md_modrm(dst, b)
     ])
 }
 
@@ -2339,8 +2309,7 @@ fn xa_aead_interleave(acc: Val, r: Val, v: Val) -> Val {
 }
 
 /// State register names after one round: (h a b c d e f g).
-// local
-fn xa_aead_sha512_rot(sv: Val) -> Val {
+pub fn xa_aead_sha512_rot(sv: Val) -> Val {
     vec![nth(7, sv), nth(0, sv), nth(1, sv), nth(2, sv), nth(3, sv), nth(4, sv), nth(5, sv), nth(6, sv)]
 }
 
@@ -2557,8 +2526,7 @@ fn xa_pq_bcast(acc: Val, y: Val, k: Val) -> Val {
 }
 
 /// Keccak rho rotation offset of lane i = x + 5y.
-// local
-fn xa_pq_kk_rho(i: Val) -> Val {
+pub fn xa_pq_kk_rho(i: Val) -> Val {
     nth(
         i,
         vec![0, 1, 62, 28, 27, 36, 44, 6, 55, 20, 3, 10, 43, 25, 39, 41, 45, 15, 21, 8, 18, 2, 61, 56, 14]
@@ -3423,7 +3391,7 @@ fn xa_ecc_adx(acc: Val, pfx: Val, dst: Val, src: Val) -> Val {
         15,
         56,
         246,
-        xa_aead_modrm(dst, src)
+        xa_md_modrm(dst, src)
     ])
 }
 
@@ -3440,7 +3408,7 @@ fn xa_ecc_cmovc(acc: Val, dst: Val, src: Val) -> Val {
         (72 + (if (dst >= 8) { 4 } else { 0 }) + (if (src >= 8) { 1 } else { 0 })),
         15,
         66,
-        xa_aead_modrm(dst, src)
+        xa_md_modrm(dst, src)
     ])
 }
 
@@ -3693,7 +3661,7 @@ fn xa_ecc_vmovq(acc: Val, xmm: Val, gpr: Val) -> Val {
         ((if (xmm >= 8) { 0 } else { 128 }) + 64 + (if (gpr >= 8) { 0 } else { 32 }) + 1),
         249,
         110,
-        xa_aead_modrm(xmm, gpr)
+        xa_md_modrm(xmm, gpr)
     ])
 }
 

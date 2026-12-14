@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 69 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 70 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m: any, k: any, v: any): any { const out = new Map(m); out.set(k, v); return out; }
@@ -206,93 +206,123 @@ export function xarGoEmitMvlet(vars: unknown, prod: unknown, body: unknown, lvl:
   }
 }
 
+/** Tail-recursively render arbitrarily deep nested Go `if`/`cond` statements in O(1) stack and O(N) time. */
+// local
+function xarGoIfcondLoop(work: unknown, mode: unknown, stbl: unknown, multiRet: unknown, acc: unknown): string {
+  if ((work === null)) {
+    return bytesConcat(reverse(acc));
+  } else {
+    const fr = head(work);
+    const rem = tail(work);
+    const tag = al_at(fr, 0n);
+    if (al_eq(tag, sym("raw"))) {
+      return xarGoIfcondLoop(rem, mode, stbl, multiRet, cons(al_at(fr, 1n), acc));
+    } else if (al_eq(tag, sym("stmts"))) {
+      return xarGoIfcondLoop(rem, mode, stbl, multiRet, cons(xarGoRenderStmts(al_at(fr, 1n), mode, al_at(fr, 2n), al_at(fr, 3n), stbl, multiRet, null), acc));
+    } else if (al_eq(tag, sym("stmt"))) {
+      const e = al_at(fr, 1n);
+      const lvl = al_at(fr, 2n);
+      const env = al_at(fr, 3n);
+      const ip = xarIfParts(e);
+      if ((!(ip === null))) {
+        return xarGoIfcondLoop(cons([sym("if-chain"), al_at(ip, 0n), al_at(ip, 1n), al_at(ip, 2n), lvl, true, env], rem), mode, stbl, multiRet, acc);
+      } else if ((pairp(e) && symbolp(head(e)) && al_eq(head(e), sym("cond")))) {
+        return xarGoIfcondLoop(cons([sym("cond-chain"), tail(e), lvl, true, env], rem), mode, stbl, multiRet, acc);
+      } else {
+        return xarGoIfcondLoop(rem, mode, stbl, multiRet, cons(xarGoRenderStmts([e], mode, lvl, env, stbl, multiRet, null), acc));
+      }
+    } else if (al_eq(tag, sym("if-chain"))) {
+      const tst = al_at(fr, 1n);
+      const thn = al_at(fr, 2n);
+      const els = al_at(fr, 3n);
+      const lvl = al_at(fr, 4n);
+      const isFirst = al_at(fr, 5n);
+      const env = al_at(fr, 6n);
+      const pad = xarGoIndent(lvl);
+      const cstr = xarIndentCont(xarGoRenderCond(tst, env, stbl), pad);
+      const hdr = (pad + (al_truthy(isFirst) ? "if " : "} else if ") + cstr + " {\n");
+      const eip = xarIfParts(els);
+      const after = ((!(eip === null)) ? cons([sym("if-chain"), al_at(eip, 0n), al_at(eip, 1n), al_at(eip, 2n), lvl, null, env], rem) : (((els === null) && al_equal(mode, "void")) ? cons([sym("raw"), (pad + "}\n")], rem) : (((els === null) && al_equal(mode, "ret-typed")) ? cons(
+        [
+          sym("raw"),
+          (pad + "} else {\n" + xarGoEmitNilFallback(mode, al_wrap((lvl + 1n)), multiRet) + pad + "}\n")
+        ],
+        rem
+      ) : cons(
+        [sym("raw"), (pad + "} else {\n")],
+        cons([sym("stmt"), els, al_wrap((lvl + 1n)), env], cons([sym("raw"), (pad + "}\n")], rem))
+      ))));
+      return xarGoIfcondLoop(cons([sym("stmt"), thn, al_wrap((lvl + 1n)), env], after), mode, stbl, multiRet, cons(hdr, acc));
+    } else {
+      const clauses = al_at(fr, 1n);
+      const lvl = al_at(fr, 2n);
+      const isFirst = al_at(fr, 3n);
+      const env = al_at(fr, 4n);
+      if ((!pairp(clauses))) {
+        const tail_2 = ((!(al_equal(mode, "void"))) ? (() => {
+          const pad = xarGoIndent(lvl);
+          if (al_truthy(isFirst)) {
+            return xarGoEmitNilFallback(mode, lvl, multiRet);
+          } else {
+            return (pad + "} else {\n" + xarGoEmitNilFallback(mode, al_wrap((lvl + 1n)), multiRet) + pad + "}\n");
+          }
+        })() : (al_truthy(isFirst) ? "" : (xarGoIndent(lvl) + "}\n")));
+        return xarGoIfcondLoop(rem, mode, stbl, multiRet, ((al_len(tail_2) === 0n) ? acc : cons(tail_2, acc)));
+      } else {
+        const cl = head(clauses);
+        const crem = tail(clauses);
+        if ((!pairp(cl))) {
+          return xarGoIfcondLoop(cons([sym("cond-chain"), crem, lvl, isFirst, env], rem), mode, stbl, multiRet, acc);
+        } else {
+          const tst = head(cl);
+          const noBody = al_bool((tail(cl) === null));
+          const body = (al_truthy(noBody) ? [tst] : tail(cl));
+          const isElse = (
+            (al_eq(tst, true) && al_bool(((xarEnvRmap(env).get("t") ?? null) === null))) ||
+            (pairp(tst) && (al_eq(head(tst), sym("quote")) && al_eq(head(tail(tst)), true)))
+          );
+          const pad = xarGoIndent(lvl);
+          const bfr = (
+            (pairp(body) && (tail(body) === null))
+              ? [
+                sym("stmt"),
+                head(body),
+                ((al_truthy(isElse) && al_truthy(isFirst)) ? lvl : al_wrap((lvl + 1n))),
+                env
+              ]
+              : [sym("stmts"), body, ((al_truthy(isElse) && al_truthy(isFirst)) ? lvl : al_wrap((lvl + 1n))), env]
+          );
+          if (al_truthy(isElse)) {
+            if (al_truthy(isFirst)) {
+              return xarGoIfcondLoop(cons(bfr, rem), mode, stbl, multiRet, acc);
+            } else {
+              return xarGoIfcondLoop(cons(bfr, cons([sym("raw"), (pad + "}\n")], rem)), mode, stbl, multiRet, cons((pad + "} else {\n"), acc));
+            }
+          } else if (al_truthy(noBody)) {
+            const [cv, env2] = xarGoEnvAlloc(sym("__xar_cond"), env);
+            const tstr = xarIndentCont(xarGoRenderExpr(tst, env, stbl), pad);
+            const hdr = (pad + (al_truthy(isFirst) ? "if " : "} else if ") + cv + " := " + tstr + "; alTruthy(" + cv + ") {\n");
+            const bstr = xarGoEmitRetStr(cv, mode, al_wrap((lvl + 1n)), multiRet);
+            return xarGoIfcondLoop(cons([sym("cond-chain"), crem, lvl, null, env2], rem), mode, stbl, multiRet, cons(bstr, cons(hdr, acc)));
+          } else {
+            const cstr = xarIndentCont(xarGoRenderCond(tst, env, stbl), pad);
+            const hdr = (pad + (al_truthy(isFirst) ? "if " : "} else if ") + cstr + " {\n");
+            return xarGoIfcondLoop(cons(bfr, cons([sym("cond-chain"), crem, lvl, null, env], rem)), mode, stbl, multiRet, cons(hdr, acc));
+          }
+        }
+      }
+    }
+  }
+}
+
 /** Render nested `(if ...)` trees as flat Go `if` / `else if` / `else` chains, omitting empty `else` blocks in void mode. */
 export function xarGoRenderIfChain(tst: unknown, thn: unknown, els: unknown, mode: unknown, lvl: unknown, env: unknown, stbl: unknown, isFirst: unknown, multiRet: unknown, acc: unknown): unknown {
-  const pad = xarGoIndent(lvl);
-  const cstr = xarIndentCont(xarGoRenderCond(tst, env, stbl), pad);
-  const hdr = (pad + (al_truthy(isFirst) ? "if " : "} else if ") + cstr + " {\n");
-  const thnS = xarGoRenderStmts([thn], mode, al_wrap((lvl + 1n)), env, stbl, multiRet, null);
-  const acc1 = cons(thnS, cons(hdr, acc));
-  if ((pairp(els) &&
-    symbolp(head(els)) &&
-    al_eq(head(els), sym("if")) &&
-    (xarProperListLen(tail(els)) >= 2n))) {
-    const ea = tail(els);
-    const et = head(ea);
-    const eth = head(tail(ea));
-    const eel = (pairp(tail(tail(ea))) ? head(tail(tail(ea))) : null);
-    return xarGoRenderIfChain(et, eth, eel, mode, lvl, env, stbl, null, multiRet, acc1);
-  } else if (((els === null) && al_equal(mode, "void"))) {
-    return bytesConcat(reverse(cons((pad + "}\n"), acc1)));
-  } else if (((els === null) && al_equal(mode, "ret-typed"))) {
-    const ehdr = (pad + "} else {\n");
-    return bytesConcat(
-      reverse(
-        cons(
-          (pad + "}\n"),
-          cons(xarGoEmitNilFallback(mode, al_wrap((lvl + 1n)), multiRet), cons(ehdr, acc1))
-        )
-      )
-    );
-  } else {
-    const ehdr = (pad + "} else {\n");
-    const elsS = xarGoRenderStmts([els], mode, al_wrap((lvl + 1n)), env, stbl, multiRet, null);
-    return bytesConcat(reverse(cons((pad + "}\n"), cons(elsS, cons(ehdr, acc1)))));
-  }
+  return xarGoIfcondLoop([[sym("if-chain"), tst, thn, els, lvl, isFirst, env]], mode, stbl, multiRet, acc);
 }
 
 /** Render `(cond ...)` clauses as Go `if` / `else if` / `else` statements, preserving single-eval test-only clauses. */
 export function xarGoRenderCondChain(clauses: unknown, mode: unknown, lvl: unknown, env: unknown, stbl: unknown, isFirst: unknown, multiRet: unknown, acc: unknown): unknown {
-  if ((!pairp(clauses))) {
-    if ((!(al_equal(mode, "void")))) {
-      const pad = xarGoIndent(lvl);
-      const tail_2 = (
-        al_truthy(isFirst)
-          ? xarGoEmitNilFallback(mode, lvl, multiRet)
-          : (pad + "} else {\n" + xarGoEmitNilFallback(mode, al_wrap((lvl + 1n)), multiRet) + pad + "}\n")
-      );
-      return bytesConcat(reverse(cons(tail_2, acc)));
-    } else if (al_truthy(isFirst)) {
-      return bytesConcat(reverse(acc));
-    } else {
-      return bytesConcat(reverse(cons((xarGoIndent(lvl) + "}\n"), acc)));
-    }
-  } else {
-    const cl = head(clauses);
-    const rem = tail(clauses);
-    if ((!pairp(cl))) {
-      return xarGoRenderCondChain(rem, mode, lvl, env, stbl, isFirst, multiRet, acc);
-    } else {
-      const tst = head(cl);
-      const noBody = al_bool((tail(cl) === null));
-      const body = (al_truthy(noBody) ? [tst] : tail(cl));
-      const isElse = (
-        (al_eq(tst, true) && al_bool(((xarEnvRmap(env).get("t") ?? null) === null))) ||
-        (pairp(tst) && (al_eq(head(tst), sym("quote")) && al_eq(head(tail(tst)), true)))
-      );
-      const pad = xarGoIndent(lvl);
-      if (al_truthy(isElse)) {
-        if (al_truthy(isFirst)) {
-          return bytesConcat(reverse(cons(xarGoRenderStmts(body, mode, lvl, env, stbl, multiRet, null), acc)));
-        } else {
-          const hdr = (pad + "} else {\n");
-          const bstr = xarGoRenderStmts(body, mode, al_wrap((lvl + 1n)), env, stbl, multiRet, null);
-          return bytesConcat(reverse(cons((pad + "}\n"), cons(bstr, cons(hdr, acc)))));
-        }
-      } else if (al_truthy(noBody)) {
-        const [cv, env2] = xarGoEnvAlloc(sym("__xar_cond"), env);
-        const tstr = xarIndentCont(xarGoRenderExpr(tst, env, stbl), pad);
-        const hdr = (pad + (al_truthy(isFirst) ? "if " : "} else if ") + cv + " := " + tstr + "; alTruthy(" + cv + ") {\n");
-        const bstr = xarGoEmitRetStr(cv, mode, al_wrap((lvl + 1n)), multiRet);
-        return xarGoRenderCondChain(rem, mode, lvl, env2, stbl, null, multiRet, cons(bstr, cons(hdr, acc)));
-      } else {
-        const cstr = xarIndentCont(xarGoRenderCond(tst, env, stbl), pad);
-        const hdr = (pad + (al_truthy(isFirst) ? "if " : "} else if ") + cstr + " {\n");
-        const bstr = xarGoRenderStmts(body, mode, al_wrap((lvl + 1n)), env, stbl, multiRet, null);
-        return xarGoRenderCondChain(rem, mode, lvl, env, stbl, null, multiRet, cons(bstr, cons(hdr, acc)));
-      }
-    }
-  }
+  return xarGoIfcondLoop([[sym("cond-chain"), clauses, lvl, isFirst, env]], mode, stbl, multiRet, acc);
 }
 
 /** Render a list of `(case ...)` datum keys as comma-separated Go `case` literal expressions. */

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 26 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 25 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -33,16 +33,6 @@ def al_len(v):  # len: nil -> 0, strings are byte strings (UTF-8 length), vector
     return 0 if v is None else (len(v.encode("utf-8", "surrogateescape")) if isinstance(v, str) else len(v))
 def al_vec_ref(v, i): return v[i]  # negative i counts from the end; out of range is an error
 def al_wrap(x): return ((x + (1 << 60)) & ((1 << 61) - 1)) - (1 << 60)  # fixnum ops wrap at 61 bits
-
-# True when `k` is in integer list `ks`.
-# local
-def xa_air_r22_mem_i(ks, k: int) -> bool:
-    if (ks is None):
-        return None
-    elif al_num_eq(head(ks), k):
-        return True
-    else:
-        return xa_air_r22_mem_i(tail(ks), k)
 
 # Seed `s61-m` with every `i64` param whose `(range lo hi)` fact lies inside signed 61-bit `[-2^60, 2^60-1]`.
 # local
@@ -111,7 +101,7 @@ def xa_air_r22_s61_iv(iv: list[Any], i: int, n: int, vt, m):
                         if al_num_eq(xa_list_len(as_), 2)
                         else None
                     )
-                    if al_equal(str(xa_air_v_dst_type(head(ds))), "i64")
+                    if al_equal(str(xa_air_v_param_type(head(ds))), "i64")
                     else None
                 )
                 if (tail(ds) is None)
@@ -325,7 +315,7 @@ def xa_air_r22_edge_st(b: int, blks: list[Any], bi, preds_m, def_m, vt, iref_m, 
                         map_put(ne0, x, cons(k, ne_old))
                         if (((al_equal(cop, "l.eq") and (not al_truthy(is_t))) or
                                 (al_equal(cop, "l.ne") and al_truthy(is_t))) and
-                            (not al_truthy(xa_air_r22_mem_i(ne_old, k))) and
+                            (not al_truthy(xa_air_r17sp_mem_i(ne_old, k))) and
                             (xa_list_len(ne_old) < 8))
                         else ne0
                     )
@@ -354,7 +344,7 @@ def xa_air_r22_fold_iv(iv: list[Any], i: int, n: int, vt, def_m, href_m, s61_m, 
         plain = (al_bool((xa_air_inst_attrs(ins) is None)) and al_bool((xa_air_inst_facts(ins) is None)))
         one_d = ((pairp(ds) and al_bool((tail(ds) is None))) if al_truthy(plain) else None)
         dnm = (xa_air_v_dst_name(head(ds)) if al_truthy(one_d) else "")
-        dty = (str(xa_air_v_dst_type(head(ds))) if al_truthy(one_d) else "")
+        dty = (str(xa_air_v_param_type(head(ds))) if al_truthy(one_d) else "")
         if (al_truthy(plain) and
             al_equal(op, "l.store") and
             al_num_eq(xa_list_len(as_), 4) and
@@ -439,8 +429,8 @@ def xa_air_r22_fold_iv(iv: list[Any], i: int, n: int, vt, def_m, href_m, s61_m, 
             is_eq = al_equal(op, "l.eq")
             fold_v = ((sym("b1-t") if al_truthy(is_eq) else sym("b1-f")) if (((x in eq_m) and al_num_eq(eq_m.get(x), k)) or
                 (al_truthy(sub_ok) and (x0 in eq_m) and al_num_eq(eq_m.get(x0), 0))) else ((sym("b1-f") if al_truthy(is_eq) else sym("b1-t")) if ((x in eq_m) or
-                al_truthy(xa_air_r22_mem_i(ne_m.get(x), k)) or
-                (al_truthy(sub_ok) and ((x0 in eq_m) or al_truthy(xa_air_r22_mem_i(ne_m.get(x0), 0))))) else None))
+                al_truthy(xa_air_r17sp_mem_i(ne_m.get(x), k)) or
+                (al_truthy(sub_ok) and ((x0 in eq_m) or al_truthy(xa_air_r17sp_mem_i(ne_m.get(x0), 0))))) else None))
             if (not (fold_v is None)):
                 ni = xa_air_mk_inst(
                     ds,
@@ -705,7 +695,7 @@ def xa_air_r22_za_eq0_var(ins, cnm: str, vt) -> str:
         pairp(ds) and
         (tail(ds) is None) and
         al_equal(xa_air_v_dst_name(head(ds)), cnm) and
-        al_equal(str(xa_air_v_dst_type(head(ds))), "b1") and
+        al_equal(str(xa_air_v_param_type(head(ds))), "b1") and
         al_num_eq(xa_list_len(as_), 2) and
         al_eq(xa_air_v_op_tag(nth(0, as_)), sym("var")) and
         al_equal(str(xa_air_v_op_type(nth(0, as_), vt)), "i64") and
@@ -976,8 +966,11 @@ def xa_air_opt_r22_fn(fn):
                                                                                                                                 fn
                                                                                                                                 if (not al_truthy(nth(2, r)))
                                                                                                                                 else (
-                                                                                                                                    lambda b1:
-                                                                                                                                        (lambda nf: xa_air_opt_l_cfg_dce(xa_air_opt_l_fn_core(nf)))(xa_air_opt_rebuild_fn(fn, b1))
+                                                                                                                                    lambda __th_1:
+                                                                                                                                        (
+                                                                                                                                            lambda __th_2:
+                                                                                                                                                (lambda __th_3: xa_air_opt_l_cfg_dce(__th_3))(xa_air_opt_l_fn_core(__th_2))
+                                                                                                                                        )(xa_air_opt_rebuild_fn(fn, __th_1))
                                                                                                                                 )((
                                                                                                                                         nth(0, r)
                                                                                                                                         if al_num_eq(al_len(nth(1, r)), 0)

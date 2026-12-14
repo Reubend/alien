@@ -443,9 +443,9 @@ func xaDwaCsMark(_ evs: Any?, _ p: Any?, _ acc: Any?) -> Any? {
     if evs == nil {
         return reverse(((p, xaDwcPk(4, 21, 0)), acc))
     } else if evs.0.0 == p {
-        return xaDwcRevOnto(((p, xaDwcPk(4, 21, 0)), acc), evs.1)
+        return xaObjWasmBs(((p, xaDwcPk(4, 21, 0)), acc), evs.1)
     } else if evs.0.0 > p {
-        return xaDwcRevOnto(((p, xaDwcPk(4, 21, 0)), acc), evs)
+        return xaObjWasmBs(((p, xaDwcPk(4, 21, 0)), acc), evs)
     } else {
         return xaDwaCsMark(evs.1, p, (evs.0, acc))
     }

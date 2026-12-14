@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 106 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 102 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -60,44 +60,16 @@ func alCons(h, t any) AlPair { return AlPair{Head: h, Tail: t} }
 func alHead(x any) any { return x.(AlPair).Head }
 func alTail(x any) any { return x.(AlPair).Tail }
 
-// Pack a list of byte integers into a raw byte string.
-// local
-func xaR5xBytes(bs any, acc any) any {
-	if (bs == nil) {
-		return bytesConcat(reverse(acc))
-	} else {
-		return xaR5xBytes(alTail(bs), alCons(bytesByte(alHead(bs)), acc))
-	}
-}
-
 // Emit raw x86-64 machine-code bytes onto an xa-asm accumulator.
 // local
 func xaR5xRaw(acc any, bs any) any {
-	return xaAsm(acc, ascii(xaR5xBytes(bs, nil)))
-}
-
-// Compute optional REX prefix (0 if unneeded) for (reg, rm).
-// local
-func xaR5xRex(reg any, rm any) any {
-	r := func() any { if (reg >= 8) { return 4 }; return 0 }()
-	b := func() any { if (rm >= 8) { return 1 }; return 0 }()
-	if ((r == 0) && (b == 0)) {
-		return 0
-	} else {
-		return (64 + r + b)
-	}
-}
-
-// Compute reg-reg ModRM byte.
-// local
-func xaR5xMrm(reg any, rm any) any {
-	return (192 + (alMod(reg, 8) * 8) + alMod(rm, 8))
+	return xaAsm(acc, ascii(xaMdBytesLoop(bs, nil)))
 }
 
 // Emit legacy `66 [REX] 0F opc dst, src` (reg-reg).
 func xaR5xSse2(acc any, opc any, dst any, src any) any {
-	rex := xaR5xRex(dst, src)
-	m := xaR5xMrm(dst, src)
+	rex := xaMdRex(dst, src)
+	m := xaMdModrm(dst, src)
 	return xaR5xRaw(
 		acc,
 		func() any { if (rex == 0) { return []any{102, 15, opc, m} }; return []any{102, rex, 15, opc, m} }(),
@@ -107,8 +79,8 @@ func xaR5xSse2(acc any, opc any, dst any, src any) any {
 // Emit legacy `66 [REX] 0F 38 opc dst, src` (SSSE3 reg-reg, e.g. pshufb=0, pabsw=29).
 // local
 func xaR5xSse38(acc any, opc any, dst any, src any) any {
-	rex := xaR5xRex(dst, src)
-	m := xaR5xMrm(dst, src)
+	rex := xaMdRex(dst, src)
+	m := xaMdModrm(dst, src)
 	return xaR5xRaw(
 		acc,
 		func() any { if (rex == 0) { return []any{102, 15, 56, opc, m} }; return []any{102, rex, 15, 56, opc, m} }(),
@@ -118,8 +90,8 @@ func xaR5xSse38(acc any, opc any, dst any, src any) any {
 // Emit legacy `66 [REX.B] 0F opc /ext dst, imm8` (e.g. psrlw=113/2, psraw=113/4, psrad=114/4).
 // local
 func xaR5xSseImm(acc any, opc any, ext any, dst any, imm any) any {
-	rex := xaR5xRex(0, dst)
-	m := xaR5xMrm(ext, dst)
+	rex := xaMdRex(0, dst)
+	m := xaMdModrm(ext, dst)
 	return xaR5xRaw(
 		acc,
 		func() any { if (rex == 0) { return []any{102, 15, opc, m, imm} }; return []any{102, rex, 15, opc, m, imm} }(),
@@ -129,7 +101,7 @@ func xaR5xSseImm(acc any, opc any, ext any, dst any, imm any) any {
 // Emit legacy `pfx [REX] 0F opc xmm/[base + disp8]` (base != rsp/rbp/r12/r13; disp=0 uses mod=0).
 // local
 func xaR5xXmmMem(acc any, pfx any, opc any, xmm any, base any, disp any) any {
-	rex := xaR5xRex(xmm, base)
+	rex := xaMdRex(xmm, base)
 	m0 := ((alMod(xmm, 8) * 8) + alMod(base, 8))
 	d := alMod((disp + 256), 256)
 	m := func() any { if (disp == 0) { return m0 }; return (64 + m0) }()
@@ -166,7 +138,7 @@ func xaR5xMovqMx(acc any, base any, disp any, xmm any) any {
 // Emit exact 16-bit store `mov [base + disp8], r16` (r < 8, base != rsp/rbp/r12/r13).
 // local
 func xaR5xSt16(acc any, base any, disp any, r any) any {
-	rex := xaR5xRex(r, base)
+	rex := xaMdRex(r, base)
 	m0 := ((alMod(r, 8) * 8) + alMod(base, 8))
 	d := alMod((disp + 256), 256)
 	if (disp == 0) {
@@ -2584,7 +2556,7 @@ func xaR5xVex(acc any, mmmmm any, w any, l any, vvvv any, opc any, reg any, rm a
 	bInv := func() any { if (rm >= 8) { return 0 }; return 32 }()
 	b1 := (rInv + 64 + bInv + mmmmm)
 	b2 := ((w * 128) + ((15 - vvvv) * 8) + (l * 4) + 1)
-	m := xaR5xMrm(reg, rm)
+	m := xaMdModrm(reg, rm)
 	return xaR5xRaw(
 		acc,
 		func() any { if (imm < 0) { return []any{196, b1, b2, opc, m} }; return []any{196, b1, b2, opc, m, imm} }(),
@@ -9252,7 +9224,6 @@ func xaR5xTr8x8I16(acc any, srcOff any, dstOff any) any {
 }
 
 // Pack two signed 16-bit constants (a, b) into one 32-bit word for pmaddwd splat.
-// local
 func xaR5xP16(a any, b any) any {
 	return (alMod((a + 65536), 65536) + (alMod((b + 65536), 65536) * 65536))
 }
@@ -11205,16 +11176,6 @@ func xaR5xLpfVstoreMb(acc any, r any) any {
 	}
 }
 
-// Convert a list of byte integers (0..255) into a packed byte string for static data emission.
-// local
-func xaR5xBytesStr(bs any, acc any) any {
-	if (bs == nil) {
-		return bytesConcat(reverse(acc))
-	} else {
-		return xaR5xBytesStr(alTail(bs), alCons(bytesByte(alHead(bs)), acc))
-	}
-}
-
 // Repeat byte `b` 16 times onto `acc` for static 128-bit SIMD constant tables.
 // local
 func xaR5vRep16(b any, k any, acc any) any {
@@ -11229,7 +11190,7 @@ func xaR5vRep16(b any, k any, acc any) any {
 // local
 func xaR5vLpfConstsStr(bs any, acc any) any {
 	if (bs == nil) {
-		return xaR5xBytesStr(reverse(acc), nil)
+		return xaMdBytesLoop(reverse(acc), nil)
 	} else {
 		return xaR5vLpfConstsStr(alTail(bs), xaR5vRep16(alHead(bs), 0, acc))
 	}
@@ -11243,7 +11204,7 @@ func xaR5xVp8P4ShufData(cmod any) any {
 	__th_4 := xaCmodEmitData(
 		[]any{
 			48,
-			xaR5xBytesStr(
+			xaMdBytesLoop(
 				[]any{
 					5,
 					6,
@@ -11513,7 +11474,7 @@ func xaR5xVp8P4ShufData(cmod any) any {
 	__th_8 := xaCmodEmitData(
 		[]any{
 			48,
-			xaR5xBytesStr([]any{4, 6, 6, 2, 37, 39, 39, 35, 69, 71, 71, 67, 101, 103, 103, 99}, nil),
+			xaMdBytesLoop([]any{4, 6, 6, 2, 37, 39, 39, 35, 69, 71, 71, 67, 101, 103, 103, 99}, nil),
 		},
 		__th_7,
 	)
@@ -11521,7 +11482,7 @@ func xaR5xVp8P4ShufData(cmod any) any {
 	return xaCmodEmitData(
 		[]any{
 			48,
-			xaR5xBytesStr(
+			xaMdBytesLoop(
 				[]any{
 					0,
 					0,

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 64 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 63 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 from typing import Annotated
 # Alien semantics helpers used below
@@ -500,21 +500,12 @@ def xa_air_rt_w1d_sha256_block_routine():
         ]
     ]
 
-# Stage-0 tail-recursive membership test used when constructing static 256-byte lookup tables.
-def xa_air_rt_w1d_in_list_p(x, xs):
-    if (xs is None):
-        return None
-    elif al_equal(x, head(xs)):
-        return True
-    else:
-        return xa_air_rt_w1d_in_list_p(x, tail(xs))
-
 # Builds a 256-byte 0/1 classification LUT (whitespace or S-exp delimiters) in reverse countdown order.
 def xa_air_rt_w1d_lut256_rev(i, vals, acc):
     if (i < 0):
         return acc
     else:
-        v = (1 if al_truthy(xa_air_rt_w1d_in_list_p(i, vals)) else 0)
+        v = (1 if al_truthy(xa_air_dual_str_mem_p(i, vals)) else 0)
         return xa_air_rt_w1d_lut256_rev((i - 1), vals, cons(v, acc))
 
 # Builds 32-byte splat rows (one per byte value, in the order of the reversed list `rvals`) for the AVX2 byte
@@ -3012,7 +3003,7 @@ def xa_air_rt_w1d_share_x64_arms(names, forms, acc):
     else:
         f = head(forms)
         return xa_air_rt_w1d_share_x64_arms(names, tail(forms), cons(
-            (xa_air_rt_w1d_add_a64_arm(f) if al_truthy(xa_air_rt_w1d_in_list_p(nth(1, f), names)) else f),
+            (xa_air_rt_w1d_add_a64_arm(f) if al_truthy(xa_air_dual_str_mem_p(nth(1, f), names)) else f),
             acc
         ))
 

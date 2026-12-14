@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 172 fns, 0 structs | 19 effectful]
+// [Alien pure view (rust) | 169 fns, 0 structs | 19 effectful]
 // effects: sys-exec=1
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
@@ -1045,21 +1045,12 @@ pub fn xa_xao6_tag_off29(rps: Val, acc: Val) -> Val {
     }
 }
 
-/// Strip the temporary 29-bit sort-key wrapper after sorting AArch64 relocations.
-pub fn xa_xao6_untag_rel_pairs(tagged: Val, acc: Val) -> Val {
-    if tagged.is_none() {
-        reverse(acc)
-    } else {
-        xa_xao6_untag_rel_pairs(tail(tagged), cons(tail(head(tagged)), acc))
-    }
-}
-
 /// Sort AArch64 relocations by their 29-bit byte offset and pack them into `XAO7` binary format.
 pub fn xa_xao6_pack_rel_pairs_a64(rps: Val) -> Val {
     if rps.is_none() {
         ""
     } else {
-        xa_xao6_pack_rel_pairs_loop(xa_xao6_untag_rel_pairs(xa_xao6_sort_by_car_fx(xa_xao6_tag_off29(rps, None)), None), None)
+        xa_xao6_pack_rel_pairs_loop(xa_air_opt_par_strip_idx(xa_xao6_sort_by_car_fx(xa_xao6_tag_off29(rps, None)), None), None)
     }
 }
 
@@ -1210,16 +1201,6 @@ pub fn xa_xao6_glob_flag_p(mod_: Val, key: Val) -> Val {
     ((!hit.is_none()) && (tail(hit) == 1))
 }
 
-/// Build a lookup map from every `.cdata` label to its local byte offset for compact `XAO7` `btbl` packing.
-pub fn xa_xao7_build_cdata_map(defs: Val, mp: Val) -> Val {
-    if defs.is_none() {
-        mp
-    } else {
-        let d = head(defs);
-        xa_xao7_build_cdata_map(tail(defs), map_put(mp, head(d), tail(d)))
-    }
-}
-
 /// Pack one `BTBL` symbol field as a direct `.cdata` offset when local (rejecting out-of-bounds local defs), else as an external symbol name.
 pub fn xa_xao7_pack_btbl_field(sym_2: Val, cmap: Val, clen: Val, need: Val, acc: Val) -> Val {
     let off = cmap.get(sym_2);
@@ -1323,7 +1304,7 @@ pub fn xa_xao7_format(objid: Val, initsym: Val, is_rt: Val, tres: Val, gres: Val
     } else {
         xa_xao6_pack_exports_loop(expnames, mod_, lm4, xclo_map, None)
     };
-    let cmap = xa_xao7_build_cdata_map(cdefs, HashMap::new());
+    let cmap = xa_o2_fwd_alist_to_map(cdefs, HashMap::new());
     let bt_acc0 = xa_xao7_pack_btbl_funs(xa_cmod_xcmfunord(mod_), mod_, cmap, cb.len(), None);
     let bt_acc1 = xa_xao7_pack_btbl_lams(xa_cmod_xcmdata(mod_), mod_, cmap, cb.len(), bt_acc0);
     let bt_bin = (if bt_acc1.is_none() { "" } else { bytes_concat(reverse(bt_acc1)) });
@@ -1557,11 +1538,13 @@ pub fn xa_xao_eta_eval(expr: Val, shad: Val, funs: Val, globs: Val, stypes: Val,
             if ((hn == "quote") || (hn == "__xa_vec_lit")) {
                 xa_xao_eta_cont(expr, funs, globs, stypes, kstk)
             } else if ((hn == "let") || (hn == "par-let")) {
-                if (pairp(args).is_none() || pairp(tail(args)).is_none() || xa_proper_list_p(head(args)).is_none()) {
+                if (pairp(args).is_none() ||
+                    pairp(tail(args)).is_none() ||
+                    xa_asm_proper_list_p(head(args)).is_none()) {
                     xa_xao_eta_cont(expr, funs, globs, stypes, kstk)
                 } else {
                     let bnds = head(args);
-                    let bnames = xa_o2_let_bnd_names(bnds, None);
+                    let bnames = xa_cap_let_names(bnds, None);
                     let nshad = xa_sym_set_add_list(bnames, shad);
                     if bnds.is_none() {
                         xa_xao_eta_eval(head(tail(args)), nshad, funs, globs, stypes, cons(vec![2, hd, None, nshad, None, tail(tail(args))], kstk))
@@ -1575,7 +1558,9 @@ pub fn xa_xao_eta_eval(expr: Val, shad: Val, funs: Val, globs: Val, stypes: Val,
                     }
                 }
             } else if (hn == "let*") {
-                if (pairp(args).is_none() || pairp(tail(args)).is_none() || xa_proper_list_p(head(args)).is_none()) {
+                if (pairp(args).is_none() ||
+                    pairp(tail(args)).is_none() ||
+                    xa_asm_proper_list_p(head(args)).is_none()) {
                     xa_xao_eta_cont(expr, funs, globs, stypes, kstk)
                 } else {
                     let bnds = head(args);
@@ -1595,7 +1580,11 @@ pub fn xa_xao_eta_eval(expr: Val, shad: Val, funs: Val, globs: Val, stypes: Val,
                     xa_xao_eta_cont(expr, funs, globs, stypes, kstk)
                 } else {
                     let bvars = head(args);
-                    let bnames = (if al_truthy(&(xa_proper_list_p(bvars))) { xa_xao_mv_bnd_names(bvars, None) } else { None });
+                    let bnames = if al_truthy(&(xa_asm_proper_list_p(bvars))) {
+                        xa_xao_mv_bnd_names(bvars, None)
+                    } else {
+                        None
+                    };
                     let nshad = xa_sym_set_add_list(bnames, shad);
                     xa_xao_eta_eval(nth(1, args), shad, funs, globs, stypes, cons(vec![3, hd, bvars, nshad, tail(tail(args))], kstk))
                 }
@@ -1693,7 +1682,7 @@ pub fn xa_xao_eta_cond_start(cls: Val, shad: Val, done: Val, funs: Val, globs: V
         xa_xao_eta_cont(cons(sym("cond"), reverse(done)), funs, globs, stypes, kstk)
     } else {
         let cl = head(cls);
-        if (pairp(cl) && al_truthy(&(xa_proper_list_p(cl)))) {
+        if (pairp(cl) && al_truthy(&(xa_asm_proper_list_p(cl)))) {
             xa_xao_eta_eval(head(cl), shad, funs, globs, stypes, cons(vec![5, shad, done, tail(cls), None, tail(cl)], kstk))
         } else {
             xa_xao_eta_cond_start(tail(cls), shad, cons(cl, done), funs, globs, stypes, kstk)
@@ -1738,7 +1727,7 @@ pub fn xa_xao_eta_cont(val: Val, funs: Val, globs: Val, stypes: Val, kstk: Val) 
             let btodo = nth(4, fr);
             let isstar = nth(8, fr);
             let evalshad = if al_truthy(&(isstar)) {
-                xa_sym_set_add_list(xa_o2_let_bnd_names(vec![vec![nth(3, fr), None]], None), nth(5, fr))
+                xa_sym_set_add_list(xa_cap_let_names(vec![vec![nth(3, fr), None]], None), nth(5, fr))
             } else {
                 nth(5, fr)
             };
@@ -2023,7 +2012,10 @@ pub fn xa_xao_t21_rec_head_p(hs: Val) -> Val {
 
 /// Returns the compound length AST of a direct length-indexed vector type, or nil when atomic or not a vector type.
 pub fn xa_xao_t21_direct_vlin_len(ty: Val) -> Val {
-    if (pairp(ty) && al_truthy(&(xa_proper_list_p(ty))) && symbolp(head(ty)) && (!head(ty).is_none())) {
+    if (pairp(ty) &&
+        al_truthy(&(xa_asm_proper_list_p(ty))) &&
+        symbolp(head(ty)) &&
+        (!head(ty).is_none())) {
         let hs = string_downcase(head(ty).to_string());
         if (al_truthy(&(xa_xao_t21_vec_head_p(hs))) && (xa_list_len(ty) == 3) && pairp(nth(2, ty))) {
             nth(2, ty)
@@ -2062,7 +2054,7 @@ pub fn xa_xao_t21_dyn_push(items: Val, stk: Val) -> Val {
     if pairp(items).is_none() {
         stk
     } else if (pairp(head(items)) &&
-        al_truthy(&(xa_proper_list_p(head(items)))) &&
+        al_truthy(&(xa_asm_proper_list_p(head(items)))) &&
         (xa_list_len(head(items)) == 3) &&
         symbolp(head(head(items))) &&
         (head(head(items)).to_string() == "=")) {
@@ -2096,7 +2088,7 @@ pub fn xa_xao_t21_types_chk(stk: Val, found: Val) -> Val {
         let rem = tail(stk);
         if stringp(x) {
             xa_xao_t21_types_chk(rem, (if al_truthy(&(found)) { found } else { xa_xao_t21_desc_str_p(x) }))
-        } else if (if pairp(x) { xa_proper_list_p(x) } else { None }).is_none() {
+        } else if (if pairp(x) { xa_asm_proper_list_p(x) } else { None }).is_none() {
             xa_xao_t21_types_chk(rem, found)
         } else if (symbolp(head(x)) && (!head(x).is_none())).is_none() {
             xa_xao_t21_types_chk(xa_append_fast(x, rem), found)
@@ -2122,7 +2114,11 @@ pub fn xa_xao_t21_types_chk(stk: Val, found: Val) -> Val {
                 xa_xao_t21_types_chk(xa_xao_t21_rec_fields_push(tail(x), rem), found)
             } else if ((hs == "fn") && pairp(tail(x)) && pairp(tail(tail(x)))) {
                 let rem1 = cons(nth(2, x), rem);
-                xa_xao_t21_types_chk((if al_truthy(&(xa_proper_list_p(nth(1, x)))) { xa_append_fast(nth(1, x), rem1) } else { rem1 }), found)
+                xa_xao_t21_types_chk(if al_truthy(&(xa_asm_proper_list_p(nth(1, x)))) {
+                    xa_append_fast(nth(1, x), rem1)
+                } else {
+                    rem1
+                }, found)
             } else if ((hs == "dyn") && pairp(tail(x)) && pairp(nth(1, x))) {
                 xa_xao_t21_types_chk(xa_xao_t21_dyn_push(tail(nth(1, x)), rem), found)
             } else {
@@ -2712,7 +2708,7 @@ pub fn xa_compile_xao_a64_core_fmt(forms0: Val, objid: Val, extalist: Val, force
         xa_infer_types_mod(mod1f)
     };
     let mod1ty = xa_xao_eta_wrap_effpoly_mod(mod1ty0);
-    let local_set = xa_build_name_set(xa_cmod_xcmfunord(mod1ty), None);
+    let local_set = xa_air_l_rcc_name_set(xa_cmod_xcmfunord(mod1ty), None);
     let extalist1 = xa_xao_gen_ref_externs(gen_refs, local_set, extalist);
     let alias_metas = xa_append_fast(ifm, xa_ta_own_metas(mforms, ifm));
     let mv_ret_map = xa_xao_a64_mv_ret_map(xa_tgx_ext_items(ifitems), alias_metas, HashMap::new());
@@ -2724,7 +2720,7 @@ pub fn xa_compile_xao_a64_core_fmt(forms0: Val, objid: Val, extalist: Val, force
     let mod_data = xa_air_mod_data(hmod);
     let fn_lbl_map_loc = xa_air_build_fn_lbl_map(mod1ty, top_fn);
     let fn_lbl_map0 = xa_xao_a64_overlay_map(map_keys(fn_lbl_map_loc), fn_lbl_map_loc, fn_lbl_map_ext);
-    let data_map = xa_be_a64_build_data_map_loop(mod_data, HashMap::new());
+    let data_map = xa_be_x64_build_data_map_loop(mod_data, HashMap::new());
     let lmod = xa_air_opt_compile_hmod(None, hmod);
     let verify_ir = xa_cli_verify_ir_p();
     let _verify = if al_truthy(&(verify_ir)) {
@@ -2766,7 +2762,10 @@ pub fn xa_compile_xao_a64_core_fmt(forms0: Val, objid: Val, extalist: Val, force
             init_ir,
             xa_rev_prepend(
                 hook_ir,
-                xa_be_a64_flatten_irs(t_irs, cons(vec![sym("lbl"), bt_end_lbl], xa_be_a64_flatten_irs(u_irs, None)))
+                xa_air_rt_pal_concat_rev(
+                    t_irs,
+                    cons(vec![sym("lbl"), bt_end_lbl], xa_air_rt_pal_concat_rev(u_irs, None))
+                )
             )
         )
     );
@@ -2827,7 +2826,7 @@ pub fn xa_compile_rt_xao_a64_fmt(xao7_p: Val) -> Val {
     let rt_pl = (if al_truthy(&(xa_air_err_p(rt_res))) { panic!("{}", tail(rt_res)) } else { tail(rt_res) });
     let rt_irs = nth(0, rt_pl);
     let cmod1 = xa_be_a64_cmod_reset_code(nth(1, rt_pl));
-    let rt_code = reverse(xa_be_a64_flatten_irs(rt_irs, xa_rev_prepend(xa_be_a64_trampoline_ir(), None)));
+    let rt_code = reverse(xa_air_rt_pal_concat_rev(rt_irs, xa_rev_prepend(xa_be_a64_trampoline_ir(), None)));
     let bclo_refs = map_keys(xa_air_rt_bclo_table());
     let extra_c = xa_be_a64_x86data_to_a64_loop(
         reverse(
@@ -3126,16 +3125,6 @@ pub fn xa_modcache_write(mc_dir: Val, path: Val, key: Val, payload: Val) -> Val 
     }
 }
 
-/// Scan a vector's elements onto the explicit non-finite `f64` check worklist.
-// local
-fn xa_mc_push_vec(v: Val, i: Val, n: Val, stk: Val) -> Val {
-    if (i >= n) {
-        stk
-    } else {
-        xa_mc_push_vec(v, al_wrap((i + 1)), n, cons(al_vec_ref(v, i), stk))
-    }
-}
-
 /// Return true if `stk` contains any non-finite `f64` (`+Inf`, `-Inf`, `NaN`) that `xa-std-format-sexp` cannot round-trip.
 // local
 fn xa_mc_nonfinite_f64_p(stk: Val) -> Val {
@@ -3153,7 +3142,7 @@ fn xa_mc_nonfinite_f64_p(stk: Val) -> Val {
         } else if pairp(x) {
             xa_mc_nonfinite_f64_p(cons(head(x), cons(tail(x), rem)))
         } else if vecp(x) {
-            xa_mc_nonfinite_f64_p(xa_mc_push_vec(x, 0, x.len(), rem))
+            xa_mc_nonfinite_f64_p(xa_air_l_small_vec_push(x, 0, x.len(), rem))
         } else {
             xa_mc_nonfinite_f64_p(rem)
         }

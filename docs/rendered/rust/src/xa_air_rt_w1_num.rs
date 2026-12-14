@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 56 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 54 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -15,26 +15,6 @@ alien_truthy_always!(i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, us
 fn al_truthy<T: AlienTruthy + ?Sized>(x: &T) -> bool { x.is_alien_truthy() }
 fn al_div(a: i64, b: i64) -> i64 { let q = a / b; if a % b != 0 && ((a < 0) != (b < 0)) { q - 1 } else { q } } // floored
 fn al_mod(a: i64, b: i64) -> i64 { let m = a % b; if m != 0 && ((m < 0) != (b < 0)) { m + b } else { m } } // floored
-
-/// Stage-0 tail-recursive helper extracting fixed-width little-endian bytes from an integer.
-pub fn xa_air_rt_w1n_u64_bytes(v: Val, k: Val, acc: Val) -> Val {
-    if (k <= 0) {
-        reverse(acc)
-    } else {
-        let q = al_div(v, 256);
-        xa_air_rt_w1n_u64_bytes(q, (k - 1), cons((v - (q * 256)), acc))
-    }
-}
-
-/// Flattens a list of 64-bit unsigned table entries into contiguous little-endian raw bytes.
-pub fn xa_air_rt_w1n_u64s_bytes(xs: Val, acc: Val) -> Val {
-    if xs.is_none() {
-        reverse(acc)
-    } else {
-        let bs = xa_air_rt_w1n_u64_bytes(head(xs), 8, None);
-        xa_air_rt_w1n_u64s_bytes(tail(xs), xa_rev_prepend(bs, acc))
-    }
-}
 
 /// Returns the Ryu compressed 128-bit positive power-of-5 base table (26 u64 words) for f64 formatting.
 pub fn xa_air_rt_w1n_ryu_bsp_list() -> Val {
@@ -305,61 +285,61 @@ pub fn xa_air_rt_w1n_data() -> Val {
             sym("data"),
             "rt_d_f64_pow10",
             "raw",
-            xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_f64_pow10_list(), None)
+            xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_f64_pow10_list(), None)
         ],
         vec![
             sym("data"),
             "rt_d_w1n_ryu_hot_pos",
             "raw",
-            xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_ryu_hot(0, 1, 1, None, None), None)
+            xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_ryu_hot(0, 1, 1, None, None), None)
         ],
         vec![
             sym("data"),
             "rt_d_w1n_ryu_hot_inv",
             "raw",
-            xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_ryu_hot(0, 1, 1, true, None), None)
+            xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_ryu_hot(0, 1, 1, true, None), None)
         ],
         vec![
             sym("data"),
             "rt_d_ryu_pow10_u64",
             "raw",
-            xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_pow10_u64_list(), None)
+            xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_pow10_u64_list(), None)
         ],
         vec![
             sym("data"),
             "rt_d_w1n_p5div",
             "raw",
-            xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_p5div_list(0, 1, 1, None), None)
+            xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_p5div_list(0, 1, 1, None), None)
         ],
         vec![
             sym("data"),
             "rt_d_ryu_p5",
             "raw",
-            xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_p5_list_loop(26, 1, None), None)
+            xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_p5_list_loop(26, 1, None), None)
         ],
         vec![
             sym("data"),
             "rt_d_ryu_bsp",
             "raw",
-            xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_ryu_bsp_list(), None)
+            xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_ryu_bsp_list(), None)
         ],
         vec![
             sym("data"),
             "rt_d_ryu_binv",
             "raw",
-            xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_ryu_binv_list(), None)
+            xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_ryu_binv_list(), None)
         ],
         vec![
             sym("data"),
             "rt_d_ryu_csp",
             "raw",
-            xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_ryu_csp_list(), None)
+            xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_ryu_csp_list(), None)
         ],
         vec![
             sym("data"),
             "rt_d_ryu_cinv",
             "raw",
-            xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_ryu_cinv_list(), None)
+            xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_ryu_cinv_list(), None)
         ]
     ]
 }

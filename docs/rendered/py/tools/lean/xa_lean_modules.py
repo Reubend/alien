@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 174 fns, 0 structs | 1 effectful]
+# [Alien pure view (python) | 170 fns, 0 structs | 1 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -475,53 +475,13 @@ def xal_in_join_ty(a, b):
     else:
         return None
 
-# Joins the static types of a list of alternatives.
-def xal_in_join_list(es, env, acc):
-    if (not pairp(es)):
+# Joins a list of already-computed static types for an arithmetic operator result.
+# local
+def xal_in_join_tys(tys, acc):
+    if (not pairp(tys)):
         return acc
     else:
-        return xal_in_join_list(tail(es), env, xal_in_join_ty(acc, xal_in_ty_of(head(es), env)))
-
-# Static type of the last expression of a body, the value a `let`, `progn` or clause produces.
-def xal_in_last_ty(es, env):
-    if (not pairp(es)):
-        return None
-    elif (not pairp(tail(es))):
-        return xal_in_ty_of(head(es), env)
-    else:
-        return xal_in_last_ty(tail(es), env)
-
-# Static types of the bodies of `cond`, `case` or `match` clauses, joined.
-def xal_in_clauses_ty(cls, env, skip, acc):
-    if (not pairp(cls)):
-        return acc
-    else:
-        cl = head(cls)
-        return xal_in_clauses_ty(tail(cls), env, skip, (
-            xal_in_join_ty(acc, xal_in_last_ty((tail(cl) if al_truthy(skip) else cl), env))
-            if (pairp(cl) and al_truthy(xal_proper_list_p(cl)))
-            else acc
-        ))
-
-# Extends the variable-type environment with one `let`/`let*` binding list.
-def xal_in_bind_env(binds, env, cur, seq_p):
-    if (not pairp(binds)):
-        return cur
-    else:
-        b = head(binds)
-        if (not (pairp(b) and al_num_eq(xal_proper_list_len(b), 2))):
-            return xal_in_bind_env(tail(binds), env, cur, seq_p)
-        else:
-            lp = xal_let_lhs_parts(head(b))
-            return xal_in_bind_env(tail(binds), env, (
-                cur
-                if (lp is None)
-                else xal_in_env_put(cur, al_at(lp, 0), (
-                    al_at(lp, 2)
-                    if al_truthy(al_at(lp, 1))
-                    else xal_in_ty_of(head(tail(b)), (cur if al_truthy(seq_p) else env))
-                ))
-            ), seq_p)
+        return xal_in_join_tys(tail(tys), xal_in_join_ty(acc, head(tys)))
 
 # Records one variable's static type (nil clears a shadowed outer binding).
 def xal_in_env_put(env, nm, ty):
@@ -587,144 +547,47 @@ def xal_in_bind_pat_list(xs, env, vmap):
     else:
         return xal_in_bind_pat_list(tail(xs), xal_in_bind_pat_fields(head(xs), env, vmap), vmap)
 
-# Static types of a `match`/`recv-match` arm body list, joined, with pattern binders bound.
-def xal_in_match_ty(cls, sty, env, acc):
-    if (not pairp(cls)):
-        return acc
-    else:
-        cl = head(cls)
-        if (not (pairp(cl) and al_truthy(xal_proper_list_p(cl)))):
-            return xal_in_match_ty(tail(cls), sty, env, acc)
-        else:
-            sr = xal_split_match_clause(cl)
-            if (al_at(sr, 0) is None):
-                return xal_in_match_ty(tail(cls), sty, env, acc)
-            else:
-                return xal_in_match_ty(tail(cls), sty, env, xal_in_join_ty(acc, xal_in_last_ty(al_at(sr, 4), xal_in_bind_pat(al_at(sr, 1), sty, env))))
-
-# Binds the targets of a `bind`/`mv-let` to the component types of a direct `(values ...)` producer.
-def xal_in_bind_mv(vars, prod, env):
-    vs = xal_mv_binder_syms(vars, None)
-    if (pairp(prod) and
-        al_truthy(xaln_tag_p(prod, sym("values"))) and
-        al_truthy(xal_proper_list_p(prod))):
-        return xal_in_bind_mv_loop(vs, tail(prod), env)
-    else:
-        return xal_in_env_clear(env, vs)
-
-# Binds each `bind` target to the static type of the matching `(values ...)` component.
-def xal_in_bind_mv_loop(vs, es, env):
+# Binds each `bind`/`mv-let` target to the corresponding precomputed component type.
+# local
+def xal_in_bind_mv_tys(vs, tys, env):
     if (vs is None):
         return env
     else:
-        return xal_in_bind_mv_loop(tail(vs), (tail(es) if pairp(es) else None), xal_in_env_put(env, head(vs), (xal_in_ty_of(head(es), env) if pairp(es) else None)))
+        return xal_in_bind_mv_tys(tail(vs), (tail(tys) if pairp(tys) else None), xal_in_env_put(env, head(vs), (head(tys) if pairp(tys) else None)))
 
-# Static type of an applied lambda `((lambda (p ...) body) arg ...)`, with its parameters bound to the
-# argument types so a value passed into an untyped lambda keeps its type.
-def xal_in_lambda_app_ty(hd, args, env):
-    if (not (al_truthy(xal_proper_list_p(hd)) and
-        (xal_proper_list_len(hd) >= 3) and
-        al_truthy(xal_proper_list_p(head(tail(hd)))))):
-        return None
-    else:
-        return xal_in_last_ty(tail(tail(hd)), xal_in_lambda_env(head(tail(hd)), args, env))
-
-# Binds an applied lambda's parameters to the static types of the arguments at the call.
-def xal_in_lambda_env(ps, args, env):
+# Binds an applied lambda's parameters to precomputed argument types.
+# local
+def xal_in_lambda_env_tys(ps, atys, env):
     if (not pairp(ps)):
         return env
     else:
         p = head(ps)
         nm = (head(p) if pairp(p) else p)
         dty = (head(tail(p)) if (pairp(p) and (xal_proper_list_len(p) >= 2)) else None)
-        aty = (xal_in_ty_of(head(args), env) if pairp(args) else None)
-        return xal_in_lambda_env(tail(ps), (tail(args) if pairp(args) else None), xal_in_env_put(env, nm, (aty if (dty is None) else dty)))
+        aty = (head(atys) if pairp(atys) else None)
+        return xal_in_lambda_env_tys(tail(ps), (tail(atys) if pairp(atys) else None), xal_in_env_put(env, nm, (aty if (dty is None) else dty)))
 
-# Static type of an expression: tracked variables, callee results, struct and variant field reads, element
-# reads, arithmetic joins and every control-flow merge.  nil means "not tracked", never "safe to wrap".
-def xal_in_ty_of(e, env):
-    if numberp(e):
-        return None
-    elif (symbolp(e) and (not (e is None)) and (not al_eq(e, True))):
-        return al_map_get_or(al_at(env, 0), e, None)
-    elif (not (pairp(e) and al_truthy(xal_proper_list_p(e)))):
-        return None
-    elif (pairp(head(e)) and al_eq(head(head(e)), sym("lambda"))):
-        return xal_in_lambda_app_ty(head(e), tail(e), env)
-    elif (not (symbolp(head(e)) and (not (head(e) is None)))):
-        return None
-    elif (head(e) in al_at(env, 0)):
+# Reports the first argument carrying a rejected tag using precomputed argument types.
+# local
+def xal_in_bad_arg_tys(args, atys, want_num_only):
+    if ((not pairp(args)) or (not pairp(atys))):
         return None
     else:
-        hd = head(e)
-        args = tail(e)
-        n = xal_proper_list_len(tail(e))
-        if (al_eq(hd, sym("quote")) or al_eq(hd, sym("quasiquote"))):
-            return None
-        elif (al_eq(hd, sym("if")) and (n >= 3)):
-            return xal_in_join_ty(xal_in_ty_of(nth(2, e), env), xal_in_ty_of(nth(3, e), env))
-        elif (al_eq(hd, sym("if")) and al_num_eq(n, 2)):
-            return xal_in_ty_of(nth(2, e), env)
-        elif al_eq(hd, sym("progn")):
-            return xal_in_last_ty(args, env)
-        elif ((al_eq(hd, sym("let")) or al_eq(hd, sym("let*")) or al_eq(hd, sym("par-let"))) and
-            (n >= 1) and
-            al_truthy(xal_proper_list_p(head(args)))):
-            return xal_in_last_ty(tail(args), xal_in_bind_env(head(args), env, env, al_bool((not al_eq(hd, sym("let"))))))
-        elif al_eq(hd, sym("cond")):
-            return xal_in_clauses_ty(args, env, True, None)
-        elif (al_eq(hd, sym("case")) and (n >= 1)):
-            return xal_in_clauses_ty(tail(args), env, True, None)
-        elif ((al_eq(hd, sym("match")) or al_eq(hd, sym("recv-match"))) and (n >= 1)):
-            return xal_in_match_ty(tail(args), xal_in_ty_of(head(args), env), env, None)
-        elif ((al_eq(hd, sym("bind")) or al_eq(hd, sym("mv-let"))) and
-            (n >= 2) and
-            al_truthy(xal_proper_list_p(head(args)))):
-            return xal_in_last_ty(tail(tail(args)), xal_in_bind_mv(head(args), nth(1, args), env))
-        elif (al_eq(hd, sym("with-arena")) and (n >= 1)):
-            return xal_in_last_ty(args, env)
-        elif (al_eq(hd, sym("catch-return")) and (n >= 1)):
-            return xal_in_last_ty(args, env)
-        elif al_truthy(xal_in_arith_head_p(hd)):
-            return xal_in_join_list(args, env, None)
-        elif (al_truthy(xal_in_elem_read_p(hd)) and (n >= 1)):
-            return xal_in_elem_ty(xal_in_ty_of((nth(2, e) if al_eq(hd, sym("nth")) else head(args)), env))
-        elif (hd in al_at(env, 3)):
-            rec = (al_at(env, 3)).get(hd)
-            if al_eq(al_at(rec, 0), sym("get")):
-                return al_at(rec, 3)
-            elif al_eq(al_at(rec, 0), sym("make")):
-                return al_at(rec, 1)
-            else:
-                return None
-        elif (hd in al_at(env, 1)):
-            return (al_at(env, 1)).get(hd)
-        else:
-            return None
-
-# The static tag of an expression: the only two tags this pass acts on.
-def xal_in_tag(e, env):
-    return xal_in_tag_of_type(xal_in_ty_of(e, env))
-
-# Reports the first argument carrying a rejected tag, or nil when every argument is acceptable.
-def xal_in_bad_arg(args, env, want_num_only):
-    if (not pairp(args)):
-        return None
-    else:
-        tg = xal_in_tag(head(args), env)
+        tg = xal_in_tag_of_type(head(atys))
         if (al_eq(tg, sym("num")) or ((not al_truthy(want_num_only)) and al_eq(tg, sym("intx")))):
             return cons(tg, head(args))
         else:
-            return xal_in_bad_arg(tail(args), env, want_num_only)
+            return xal_in_bad_arg_tys(tail(args), tail(atys), want_num_only)
 
 # Rejects an operator application whose operand is statically `int` (fx ops) or `num` (all arithmetic).
-def xal_in_check_op(hd, args, env, where):
+# local
+def xal_in_check_op_tys(hd, args, atys, where):
     is_fx = xal_in_fx_op_p(hd)
     is_ar = xal_in_arith_op_p(hd)
     if (not (al_truthy(is_fx) or al_truthy(is_ar))):
         return cons(True, None)
     else:
-        bad = xal_in_bad_arg(args, env, al_bool((not al_truthy(is_fx))))
+        bad = xal_in_bad_arg_tys(args, atys, al_bool((not al_truthy(is_fx))))
         if (bad is None):
             return cons(True, None)
         elif al_eq(head(bad), sym("intx")):
@@ -738,10 +601,10 @@ def xal_in_check_op(hd, args, env, where):
                 ("Type error: operator " + str(hd) + " applied to the num value " + format_sexp(tail(bad)) + " in " + where + ": arithmetic over num is unmodelled float arithmetic")
             )
 
-# Rejects an `int` or `num` value flowing into a position the runtime range-checks as `i64`: narrowing is
-# never free, so it fails closed instead of extracting an unchecked boundary.
-def xal_in_check_narrow(ty, e, env, where, what):
-    tg = xal_in_tag(e, env)
+# Rejects an `int` or `num` value flowing into a position the runtime range-checks as `i64` or `f64`.
+# local
+def xal_in_check_narrow_ty(ty, e, ety, where, what):
+    tg = xal_in_tag_of_type(ety)
     if ((tg is None) or (not (al_truthy(xal_i64_type_p(ty)) or al_truthy(xal_f64_type_p(ty))))):
         return cons(True, None)
     else:
@@ -750,38 +613,59 @@ def xal_in_check_narrow(ty, e, env, where, what):
             ("Type error: " + ("exact integer " if al_eq(tg, sym("intx")) else "num value ") + format_sexp(e) + " flows into the " + xal_unbang_type_str(ty) + " " + what + " in " + where + ": narrowing needs a proved 61-bit fixnum range")
         )
 
-# Checks every argument of a call against the callee's declared parameter types.
-def xal_in_check_args(args, ptypes, env, where, callee):
+# Checks every argument of a call against the callee's declared parameter types using precomputed types.
+# local
+def xal_in_check_args_tys(args, atys, ptypes, where, callee):
     if ((not pairp(args)) or (not pairp(ptypes))):
         return cons(True, None)
     else:
         return xal_let_ok(
-            (r(xal_in_check_narrow(head(ptypes), head(args), env, where, ("parameter of " + callee))))(),
-            xal_in_check_args(tail(args), tail(ptypes), env, where, callee)
+            (r(xal_in_check_narrow_ty(head(ptypes), head(args), al_list_head_or(atys, None), where, ("parameter of " + callee))))(),
+            xal_in_check_args_tys(tail(args), (tail(atys) if pairp(atys) else None), tail(ptypes), where, callee)
         )
 
-# Checks the element arguments of a packed-vector operation, whose values the runtime range-checks.
-def xal_in_check_packed(args, env, where, op):
+# Checks the element arguments of a packed-vector operation using precomputed types.
+# local
+def xal_in_check_packed_tys(args, atys, where, op):
     if (not pairp(args)):
         return cons(True, None)
     else:
-        tg = xal_in_tag(head(args), env)
+        tg = xal_in_tag_of_type(al_list_head_or(atys, None))
         if (tg is None):
-            return xal_in_check_packed(tail(args), env, where, op)
+            return xal_in_check_packed_tys(tail(args), (tail(atys) if pairp(atys) else None), where, op)
         else:
             return cons(
                 None,
                 ("Type error: " + ("exact integer " if al_eq(tg, sym("intx")) else "num value ") + format_sexp(head(args)) + " passed to " + str(op) + " in " + where + ": a packed vector element needs a proved 61-bit fixnum range")
             )
 
+# Checks a list of expressions once each and collects their static types in order.
+# local
+def xal_in_check_list_tys(es, env, where, acc):
+    if (not pairp(es)):
+        return cons(True, reverse(acc))
+    else:
+        return xal_let_ok(
+            (ty(xal_in_check_expr(head(es), env, where)))(),
+            xal_in_check_list_tys(tail(es), env, where, cons(ty, acc))
+        )
+
+# Checks a sequence of expressions once each and returns the static type of the last expression.
+# local
+def xal_in_check_list_last(es, env, where, last_ty):
+    if (not pairp(es)):
+        return cons(True, last_ty)
+    else:
+        return xal_let_ok(
+            (ty(xal_in_check_expr(head(es), env, where)))(),
+            xal_in_check_list_last(tail(es), env, where, ty)
+        )
+
 # Threads the audit across a list of expressions, stopping at the first rejection.
 def xal_in_check_list(es, env, where):
-    if (not pairp(es)):
-        return cons(True, None)
-    else:
-        return xal_let_ok((r(xal_in_check_expr(head(es), env, where)))(), xal_in_check_list(tail(es), env, where))
+    return xal_in_check_list_last(es, env, where, None)
 
-# Checks one `let`/`let*` binding list and returns the extended environment.
+# Checks one `let`/`let*` binding list in a single pass and returns the extended environment.
 def xal_in_check_binds(binds, env, cur, seq_p, where):
     if (not pairp(binds)):
         return cons(True, cur)
@@ -793,10 +677,10 @@ def xal_in_check_binds(binds, env, cur, seq_p, where):
             ev = (cur if al_truthy(seq_p) else env)
             lp = xal_let_lhs_parts(head(b))
             return xal_let_ok(
-                (r(xal_in_check_expr(head(tail(b)), ev, where)))(
+                (rty(xal_in_check_expr(head(tail(b)), ev, where)))(
                     _n(
                         (
-                            xal_in_check_narrow(al_at(lp, 2), head(tail(b)), ev, where, "binder")
+                            xal_in_check_narrow_ty(al_at(lp, 2), head(tail(b)), rty, where, "binder")
                             if ((not (lp is None)) and al_truthy(al_at(lp, 1)))
                             else cons(True, None)
                         )
@@ -805,41 +689,56 @@ def xal_in_check_binds(binds, env, cur, seq_p, where):
                 xal_in_check_binds(tail(binds), env, (
                     cur
                     if (lp is None)
-                    else xal_in_env_put(cur, al_at(lp, 0), (al_at(lp, 2) if al_truthy(al_at(lp, 1)) else xal_in_ty_of(head(tail(b)), ev)))
+                    else xal_in_env_put(cur, al_at(lp, 0), (al_at(lp, 2) if al_truthy(al_at(lp, 1)) else rty))
                 ), seq_p, where)
             )
 
-# Audits every arm of a `match`/`recv-match` with its pattern binders bound.
-def xal_in_check_match(cls, sty, env, where):
+# Audits every arm of a `match`/`recv-match` once and returns the joined arm result type.
+def xal_in_check_match(cls, sty, env, where, acc):
     if (not pairp(cls)):
-        return cons(True, None)
+        return cons(True, acc)
     else:
         cl = head(cls)
         if (not (pairp(cl) and al_truthy(xal_proper_list_p(cl)))):
-            return xal_in_check_match(tail(cls), sty, env, where)
+            return xal_in_check_match(tail(cls), sty, env, where, acc)
         else:
             sr = xal_split_match_clause(cl)
             if (al_at(sr, 0) is None):
-                return xal_in_check_match(tail(cls), sty, env, where)
+                return xal_in_check_match(tail(cls), sty, env, where, acc)
             else:
                 env2 = xal_in_bind_pat(al_at(sr, 1), sty, env)
                 return xal_let_ok(
-                    (rg((xal_in_check_expr(al_at(sr, 3), env2, where) if al_truthy(al_at(sr, 2)) else cons(True, None))))(rb(xal_in_check_list(al_at(sr, 4), env2, where))),
-                    xal_in_check_match(tail(cls), sty, env, where)
+                    (rg((xal_in_check_expr(al_at(sr, 3), env2, where) if al_truthy(al_at(sr, 2)) else cons(True, None))))(bty(xal_in_check_list_last(al_at(sr, 4), env2, where, None))),
+                    xal_in_check_match(tail(cls), sty, env, where, xal_in_join_ty(acc, bty))
                 )
 
-# Audits `case` clause bodies only: a clause head holds literal keys, never an applied operator.
-def xal_in_check_case(cls, env, where):
+# Audits `case` clause bodies once and returns the joined result type.
+def xal_in_check_case(cls, env, where, acc):
     if (not pairp(cls)):
-        return cons(True, None)
+        return cons(True, acc)
     else:
         cl = head(cls)
         if (not (pairp(cl) and al_truthy(xal_proper_list_p(cl)))):
-            return xal_in_check_case(tail(cls), env, where)
+            return xal_in_check_case(tail(cls), env, where, acc)
         else:
             return xal_let_ok(
-                (rb(xal_in_check_list(tail(cl), env, where)))(),
-                xal_in_check_case(tail(cls), env, where)
+                (bty(xal_in_check_list_last(tail(cl), env, where, None)))(),
+                xal_in_check_case(tail(cls), env, where, xal_in_join_ty(acc, bty))
+            )
+
+# Audits `cond` clauses once and returns the joined clause body result type.
+# local
+def xal_in_check_cond(cls, env, where, acc):
+    if (not pairp(cls)):
+        return cons(True, acc)
+    else:
+        cl = head(cls)
+        if (not (pairp(cl) and al_truthy(xal_proper_list_p(cl)))):
+            return xal_in_check_cond(tail(cls), env, where, acc)
+        else:
+            return xal_let_ok(
+                (_t(xal_in_check_expr(head(cl), env, where)))(bty(xal_in_check_list_last(tail(cl), env, where, None))),
+                xal_in_check_cond(tail(cls), env, where, xal_in_join_ty(acc, bty))
             )
 
 # Collects the binder names of a parameter list so they shadow any outer binding.
@@ -875,14 +774,44 @@ def xal_in_fixnump_test_p(e, env) -> bool:
         else None
     )
 
-# Recursively audits one expression for every Wave-T11 fail-closed rule.
+# Computes the static result type of a verified operator/call application from its precomputed argument types.
+# local
+def xal_in_call_res_ty(hd, atys, env):
+    if al_truthy(xal_in_arith_head_p(hd)):
+        return xal_in_join_tys(atys, None)
+    elif (al_truthy(xal_in_elem_read_p(hd)) and pairp(atys)):
+        return xal_in_elem_ty((al_list_head_or(tail(atys), None) if al_eq(hd, sym("nth")) else head(atys)))
+    elif (hd in al_at(env, 3)):
+        rec = (al_at(env, 3)).get(hd)
+        if al_eq(al_at(rec, 0), sym("get")):
+            return al_at(rec, 3)
+        elif al_eq(al_at(rec, 0), sym("make")):
+            return al_at(rec, 1)
+        else:
+            return None
+    elif (hd in al_at(env, 1)):
+        return (al_at(env, 1)).get(hd)
+    else:
+        return None
+
+# Single-pass O(N) Wave-T11 audit over one expression, returning `(t . static-type)` or `(nil . err-msg)`.
 def xal_in_check_expr(e, env, where):
-    if (not (pairp(e) and al_truthy(xal_proper_list_p(e)))):
+    if numberp(e):
+        return cons(True, None)
+    elif (symbolp(e) and (not (e is None)) and (not al_eq(e, True))):
+        return cons(True, al_map_get_or(al_at(env, 0), e, None))
+    elif (not (pairp(e) and al_truthy(xal_proper_list_p(e)))):
         return cons(True, None)
     elif (pairp(head(e)) and al_eq(head(head(e)), sym("lambda"))):
         return xal_let_ok(
-            (ra(xal_in_check_list(tail(e), env, where)))(),
-            xal_in_check_list(tail(tail(head(e))), xal_in_lambda_env(head(tail(head(e))), tail(e), env), where)
+            (atys(xal_in_check_list_tys(tail(e), env, where, None)))(),
+            (
+                xal_in_check_list_last(tail(tail(head(e))), xal_in_lambda_env_tys(head(tail(head(e))), atys, env), where, None)
+                if (al_truthy(xal_proper_list_p(head(e))) and
+                    (xal_proper_list_len(head(e)) >= 3) and
+                    al_truthy(xal_proper_list_p(head(tail(head(e))))))
+                else xal_in_check_list_last(tail(tail(head(e))), env, where, None)
+            )
         )
     else:
         hd = head(e)
@@ -895,83 +824,110 @@ def xal_in_check_expr(e, env, where):
             al_truthy(xal_proper_list_p(head(args)))):
             return xal_let_ok(
                 (env2(xal_in_check_binds(head(args), env, env, al_bool((not al_eq(hd, sym("let")))), where)))(),
-                xal_in_check_list(tail(args), env2, where)
+                xal_in_check_list_last(tail(args), env2, where, None)
             )
         elif (al_eq(hd, sym("lambda")) and (n >= 1) and al_truthy(xal_proper_list_p(head(args)))):
-            return xal_in_check_list(tail(args), xal_in_env_params(head(args), xal_in_env_clear(env, xal_in_param_syms(head(args), None))), where)
-        elif (al_eq(hd, sym("if")) and (n >= 2) and al_truthy(xal_in_fixnump_test_p(head(args), env))):
             return xal_let_ok(
-                (rc(xal_in_check_expr(head(args), env, where)))(rt(xal_in_check_expr(nth(1, args), xal_in_env_put(env, head(tail(head(args))), sym("i64")), where))),
-                xal_in_check_list(tail(tail(args)), env, where)
+                (_b(xal_in_check_list(tail(args), xal_in_env_params(head(args), xal_in_env_clear(env, xal_in_param_syms(head(args), None))), where)))(),
+                cons(True, None)
             )
+        elif (al_eq(hd, sym("if")) and (n >= 2)):
+            tenv = (
+                xal_in_env_put(env, head(tail(head(args))), sym("i64"))
+                if al_truthy(xal_in_fixnump_test_p(head(args), env))
+                else env
+            )
+            return xal_let_ok(
+                (_c(xal_in_check_expr(head(args), env, where)))(
+                    tty(xal_in_check_expr(nth(1, args), tenv, where)),
+                    ety((xal_in_check_expr(nth(2, args), env, where) if (n >= 3) else cons(True, None)))
+                ),
+                cons(True, (xal_in_join_ty(tty, ety) if (n >= 3) else tty))
+            )
+        elif (al_eq(hd, sym("progn")) or
+            ((al_eq(hd, sym("with-arena")) or al_eq(hd, sym("catch-return"))) and (n >= 1))):
+            return xal_in_check_list_last(args, env, where, None)
+        elif al_eq(hd, sym("cond")):
+            return xal_in_check_cond(args, env, where, None)
         elif ((al_eq(hd, sym("match")) or al_eq(hd, sym("recv-match"))) and (n >= 1)):
             return xal_let_ok(
-                (rs(xal_in_check_expr(head(args), env, where)))(
-                    rn(
+                (sty(xal_in_check_expr(head(args), env, where)))(
+                    _rn(
                         (
                             cons(True, None)
                             if al_truthy(xal_in_pats_all_var_p(tail(args)))
-                            else xal_in_check_no_num(head(args), env, where, "match")
+                            else xal_in_check_no_num_ty(head(args), sty, where, "match")
                         )
                     )
                 ),
-                xal_in_check_match(tail(args), xal_in_ty_of(head(args), env), env, where)
+                xal_in_check_match(tail(args), sty, env, where, None)
             )
         elif (al_eq(hd, sym("case")) and (n >= 1)):
             return xal_let_ok(
-                (rs(xal_in_check_expr(head(args), env, where)))(rn(xal_in_check_no_num(head(args), env, where, "case"))),
-                xal_in_check_case(tail(args), env, where)
+                (sty(xal_in_check_expr(head(args), env, where)))(_rn(xal_in_check_no_num_ty(head(args), sty, where, "case"))),
+                xal_in_check_case(tail(args), env, where, None)
             )
         elif ((al_eq(hd, sym("bind")) or al_eq(hd, sym("mv-let"))) and
             (n >= 2) and
             al_truthy(xal_proper_list_p(head(args)))):
-            return xal_let_ok(
-                (rp(xal_in_check_expr(nth(1, args), env, where)))(),
-                xal_in_check_list(tail(tail(args)), xal_in_bind_mv(head(args), nth(1, args), env), where)
-            )
+            prod = nth(1, args)
+            vs = xal_mv_binder_syms(head(args), None)
+            if (pairp(prod) and
+                al_truthy(xaln_tag_p(prod, sym("values"))) and
+                al_truthy(xal_proper_list_p(prod))):
+                return xal_let_ok(
+                    (vtys(xal_in_check_list_tys(tail(prod), env, where, None)))(),
+                    xal_in_check_list_last(tail(tail(args)), xal_in_bind_mv_tys(vs, vtys, env), where, None)
+                )
+            else:
+                return xal_let_ok(
+                    (_p(xal_in_check_expr(prod, env, where)))(),
+                    xal_in_check_list_last(tail(tail(args)), xal_in_env_clear(env, vs), where, None)
+                )
         elif (not (symbolp(hd) and (not (hd is None)) and (not al_eq(hd, True)))):
-            return xal_in_check_list(e, env, where)
+            return xal_let_ok((_a(xal_in_check_list(e, env, where)))(), cons(True, None))
         elif (hd in al_at(env, 0)):
-            return xal_in_check_list(args, env, where)
+            return xal_let_ok((_a(xal_in_check_list(args, env, where)))(), cons(True, None))
         else:
             return xal_let_ok(
-                (ro(xal_in_check_op(hd, args, env, where)))(
-                    rp(
+                (atys(xal_in_check_list_tys(args, env, where, None)))(
+                    _ro(xal_in_check_op_tys(hd, args, atys, where)),
+                    _rp(
                         (
-                            xal_in_check_packed(tail(args), env, where, hd)
+                            xal_in_check_packed_tys(tail(args), (tail(atys) if pairp(atys) else None), where, hd)
                             if al_truthy(xal_in_packed_op_p(hd))
                             else cons(True, None)
                         )
                     ),
-                    rc(
+                    _rc(
                         (
-                            xal_in_check_args(args, (al_at(env, 4)).get(hd), env, where, str(hd))
+                            xal_in_check_args_tys(args, atys, (al_at(env, 4)).get(hd), where, str(hd))
                             if (hd in al_at(env, 4))
                             else cons(True, None)
                         )
                     ),
-                    rs(
+                    _rs(
                         (
-                            xal_in_check_sop((al_at(env, 3)).get(hd), args, env, where, hd)
+                            xal_in_check_sop_tys((al_at(env, 3)).get(hd), args, atys, where, hd)
                             if (hd in al_at(env, 3))
                             else cons(True, None)
                         )
                     ),
-                    rv(
+                    _rv(
                         (
-                            xal_in_check_args(args, al_at((al_at(env, 2)).get(hd), 3), env, where, str(hd))
+                            xal_in_check_args_tys(args, atys, al_at((al_at(env, 2)).get(hd), 3), where, str(hd))
                             if (hd in al_at(env, 2))
                             else cons(True, None)
                         )
                     )
                 ),
-                xal_in_check_list(args, env, where)
+                cons(True, xal_in_call_res_ty(hd, atys, env))
             )
 
-# Rejects dispatching on a `num` scrutinee: a literal key is compared with the runtime's `equal`, which
-# parts company with the model on a float value.
-def xal_in_check_no_num(e, env, where, what):
-    if (not al_eq(xal_in_tag(e, env), sym("num"))):
+# Rejects dispatching on a `num` scrutinee using its precomputed static type.
+# local
+def xal_in_check_no_num_ty(e, sty, where, what):
+    if (not al_eq(xal_in_tag_of_type(sty), sym("num"))):
         return cons(True, None)
     else:
         return cons(
@@ -997,13 +953,14 @@ def xal_in_pats_all_var_p(cls):
             else None
         )
 
-# Checks a struct constructor or `-with-` updater argument against the declared field type.
-def xal_in_check_sop(rec, args, env, where, op):
+# Checks a struct constructor or `-with-` updater argument against the declared field type using precomputed types.
+# local
+def xal_in_check_sop_tys(rec, args, atys, where, op):
     if al_eq(al_at(rec, 0), sym("make")):
-        return xal_in_check_args(args, al_at(rec, 3), env, where, str(op))
+        return xal_in_check_args_tys(args, atys, al_at(rec, 3), where, str(op))
     elif al_eq(al_at(rec, 0), sym("set")):
         if (pairp(args) and pairp(tail(args))):
-            return xal_in_check_narrow(al_at(rec, 3), nth(1, args), env, where, ("field of " + str(op)))
+            return xal_in_check_narrow_ty(al_at(rec, 3), nth(1, args), al_list_head_or((tail(atys) if pairp(atys) else None), None), where, ("field of " + str(op)))
         else:
             return cons(True, None)
     else:
@@ -1039,12 +996,12 @@ def xal_in_check_defuns(defuns, env):
         env1 = xal_in_env_params(xal_in_zip_params(al_at(d, 1), al_at(d, 3), None), env)
         env2 = xal_in_env_put(env1, sym("result"), ret)
         return xal_let_ok(
-            (rb(xal_in_check_list(al_at(d, 2), env1, nm)))(
+            (bty(xal_in_check_list_last(al_at(d, 2), env1, nm, None)))(
                 rr(
                     (
                         cons(True, None)
                         if (ret is None)
-                        else xal_in_check_narrow(ret, xal_in_body_expr(al_at(d, 2)), env1, nm, "return")
+                        else xal_in_check_narrow_ty(ret, xal_in_body_expr(al_at(d, 2)), bty, nm, "return")
                     )
                 ),
                 rq(xal_in_check_list(al_at(d, 6), env2, nm)),

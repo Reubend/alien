@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 256 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 250 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m: any, k: any, v: any): any { const out = new Map(m); out.set(k, v); return out; }
@@ -313,17 +313,6 @@ export function xaAirRaParcopyFindReady(rem: unknown, counts: unknown, prevRev: 
   }
 }
 
-/** True when some pending copy of `rem` reads location `d`. */
-export function xaAirRaParcopyReadP(rem: unknown, d: unknown): unknown {
-  if ((rem === null)) {
-    return null;
-  } else if (al_equal(tail(head(rem)), d)) {
-    return true;
-  } else {
-    return xaAirRaParcopyReadP(tail(rem), d);
-  }
-}
-
 /**
  * xa-air-ra-parcopy-find-ready for a short pending list `all`: a copy is ready when no pending copy reads its
  * destination (a zero source count), found by scanning instead of building the count map; same pick and order.
@@ -333,7 +322,7 @@ export function xaAirRaParcopyFindReadyL(rem: unknown, all: unknown, prevRev: un
     return null;
   } else {
     const p = head(rem);
-    if (al_truthy(xaAirRaParcopyReadP(all, head(p)))) {
+    if (al_truthy(xaAirRtAltsHasTargetP(all, head(p)))) {
       return xaAirRaParcopyFindReadyL(tail(rem), all, cons(p, prevRev));
     } else {
       return cons(p, xaRevPrepend(prevRev, tail(rem)));
@@ -2446,17 +2435,8 @@ function xaAirRaLsLoopU(sortedIvs: unknown, cx: unknown, locMap: unknown, active
 function xaAirRaLsRun(sortedIvs: unknown, cx: unknown, target: unknown, wst: unknown): unknown {
   const n = al_len(xaAirRaTgtRegNames(target));
   const ordIvs = xaAirRaPrioSameStart(sortedIvs, null);
-  const st = xaAirRaLsLoopU(ordIvs, cx, new Map(), xaAirListToVec(xaAirRaLxNils(n, null)), null, wst, 0n, new Array(al_idx(n)).fill(-1n));
+  const st = xaAirRaLsLoopU(ordIvs, cx, new Map(), xaAirListToVec(xaAirW13bNNils(n, null)), null, wst, 0n, new Array(al_idx(n)).fill(-1n));
   return xaAirRaLxRefillSpills(ordIvs, cx, st);
-}
-
-/** A list of `n` nils. */
-export function xaAirRaLxNils(n: unknown, acc: unknown): unknown {
-  if ((n <= 0n)) {
-    return acc;
-  } else {
-    return xaAirRaLxNils(al_wrap((n - 1n)), cons(null, acc));
-  }
 }
 
 /** Collects the set of all physical registers actually assigned to at least one vreg. */
@@ -2790,15 +2770,6 @@ export function xaAirRaAeMarkEcs(ecs: unknown, pend: unknown, live: unknown): un
   }
 }
 
-/** Pushes `(succ . pend)` worklist entries for every successor of a block that still has pending candidates. */
-export function xaAirRaAePushSuccs(succs: unknown, pend: unknown, wl: unknown): unknown {
-  if ((succs === null)) {
-    return wl;
-  } else {
-    return xaAirRaAePushSuccs(tail(succs), pend, cons(cons(head(succs), pend), wl));
-  }
-}
-
 /** Returns the keys `ks` of a pending set that were not yet propagated through a block entry (`seen-b` may be nil). */
 export function xaAirRaAeUnseen(ks: unknown, seenB: unknown, acc: unknown): unknown {
   if ((ks === null)) {
@@ -2844,7 +2815,11 @@ export function xaAirRaAePassLoop(blks: unknown, wl: unknown, seen: unknown, liv
       const sc = xaAirRaAeMscan(minsts, 0n, al_len(minsts), p0, live, al_wrap((steps + 1n)));
       const ec = xaAirRaAeMarkEcs(al_vec_ref(blk, 6n), al_vec_ref(sc, 0n), al_vec_ref(sc, 1n));
       const pend = al_vec_ref(ec, 0n);
-      return xaAirRaAePassLoop(blks, ((al_len(pend) === 0n) ? tail(wl) : xaAirRaAePushSuccs(al_vec_ref(blk, 5n), pend, tail(wl))), seen1, al_vec_ref(ec, 1n), ncand, al_vec_ref(sc, 2n), budget);
+      return xaAirRaAePassLoop(blks, (
+        (al_len(pend) === 0n)
+          ? tail(wl)
+          : xaAirOptKdAddRefAliases(al_vec_ref(blk, 5n), pend, tail(wl))
+      ), seen1, al_vec_ref(ec, 1n), ncand, al_vec_ref(sc, 2n), budget);
     }
   }
 }
@@ -2905,33 +2880,13 @@ export function xaAirRaAePostSuccs(blk: unknown, inCstk: unknown, i0: unknown): 
   }
 }
 
-/** Adds every vreg in `vids` not in `excl` to live map `m`. */
-export function xaAirRaAeAddLiveVids(vids: unknown, excl: unknown, m: unknown): unknown {
-  if ((vids === null)) {
-    return m;
-  } else if (excl.has(head(vids))) {
-    return xaAirRaAeAddLiveVids(tail(vids), excl, m);
-  } else {
-    return xaAirRaAeAddLiveVids(tail(vids), excl, mapPut(m, head(vids), true));
-  }
-}
-
-/** Adds edge-copy source vregs from `pairs` into live map `m`. */
-export function xaAirRaAeAddEcPairs(pairs: unknown, m: unknown): unknown {
-  if ((pairs === null)) {
-    return m;
-  } else {
-    return xaAirRaAeAddEcPairs(tail(pairs), mapPut(m, tail(head(pairs)), true));
-  }
-}
-
 /** Adds outgoing edge-copy sources for edges targeting any block in `ps-m` into live map `m`. */
 export function xaAirRaAeAddEcs(ecs: unknown, psM: unknown, m: unknown): unknown {
   if ((ecs === null)) {
     return m;
   } else {
     const e = head(ecs);
-    return xaAirRaAeAddEcs(tail(ecs), psM, (psM.has(nth(0n, e)) ? xaAirRaAeAddEcPairs(nth(1n, e), m) : m));
+    return xaAirRaAeAddEcs(tail(ecs), psM, (psM.has(nth(0n, e)) ? xaAirSroaMarkBad(nth(1n, e), m) : m));
   }
 }
 
@@ -2944,7 +2899,7 @@ export function xaAirRaAeSuccsLiveOut(succs: unknown, blks: unknown, nblks: unkn
     if (((s >= 0n) && (s < nblks) && (s < al_len(liveIn)))) {
       const lin = al_vec_ref(liveIn, s);
       const pm = xaAirRaWlSetLoop(al_vec_ref(al_vec_ref(blks, s), 3n), new Map());
-      return xaAirRaAeSuccsLiveOut(tail(succs), blks, nblks, liveIn, xaAirRaAeAddLiveVids(lin, pm, m));
+      return xaAirRaAeSuccsLiveOut(tail(succs), blks, nblks, liveIn, xaAirOptLicmOptionalLoop(lin, pm, m));
     } else {
       return xaAirRaAeSuccsLiveOut(tail(succs), blks, nblks, liveIn, m);
     }
@@ -2959,7 +2914,7 @@ export function xaAirRaAeBwdScan(minsts: unknown, i: unknown, stop: unknown, liv
     const mi = al_vec_ref(minsts, i);
     const __th_1 = live;
     const __th_2 = xaAirRaChkLiveKill(al_vec_ref(mi, 2n), __th_1);
-    const __th_3 = xaAirRaChkLiveGen(al_vec_ref(mi, 1n), __th_2);
+    const __th_3 = xaAirRaOpndsAddDefs(al_vec_ref(mi, 1n), __th_2);
     return xaAirRaAeBwdScan(minsts, al_wrap((i - 1n)), stop, __th_3);
   }
 }
@@ -2980,7 +2935,7 @@ export function xaAirRaAeExactLiveLocs(blks: unknown, bid: unknown, iAe: unknown
   const liveAfter = xaAirRaAeBwdScan(minsts, al_wrap((n - 1n)), i0, lo1);
   const dset = (
     ((iAe >= 0n) && (iAe < n))
-      ? xaAirRaChkLiveGen(al_vec_ref(al_vec_ref(minsts, iAe), 2n), new Map())
+      ? xaAirRaOpndsAddDefs(al_vec_ref(al_vec_ref(minsts, iAe), 2n), new Map())
       : new Map()
   );
   return xaAirRaChkAeLiveLocs(mapKeys(liveAfter), dset, locMap, vrepM, new Map());
@@ -3050,7 +3005,7 @@ export function xaAirRaAeLivePass(blks: unknown, aeBid: unknown, aeBs: unknown, 
     if ((ps === null)) {
       return [al_vec_ref(ec, 1n), al_vec_ref(sc, 2n)];
     } else {
-      return xaAirRaAePassLoop(blks, xaAirRaAePushSuccs(ps, pend, null), new Map(), al_vec_ref(ec, 1n), al_len(cands), al_vec_ref(sc, 2n), budget);
+      return xaAirRaAePassLoop(blks, xaAirOptKdAddRefAliases(ps, pend, null), new Map(), al_vec_ref(ec, 1n), al_len(cands), al_vec_ref(sc, 2n), budget);
     }
   }
 }
@@ -3073,15 +3028,6 @@ export function xaAirRaAeSpanCands(ivs: unknown, aePos: unknown, locMap: unknown
     } else {
       return xaAirRaAeSpanCands(tail(ivs), aePos, locMap, cands, locs);
     }
-  }
-}
-
-/** Maps the live candidate vids `ks` to the set of their locations. */
-export function xaAirRaAeLiveLocs(ks: unknown, locs: unknown, acc: unknown): unknown {
-  if ((ks === null)) {
-    return acc;
-  } else {
-    return xaAirRaAeLiveLocs(tail(ks), locs, mapPut(acc, (locs.get(head(ks)) ?? null), true));
   }
 }
 
@@ -3115,7 +3061,7 @@ export function xaAirRaBuildScrubPlanFastCs(aeList: unknown, blks: unknown, ordR
         ? null
         : xaAirRaAeLivePass(blks, aeBid, head((blkSpans.get(aeBid) ?? null)), aePos, cands, cstkIn, steps, budget)
     );
-    const liveLocs = ((!(pass === null)) ? xaAirRaAeLiveLocs(mapKeys(al_vec_ref(pass, 0n)), al_vec_ref(cl, 1n), new Map()) : ((al_len(cands) === 0n) ? new Map() : xaAirRaLiveAcrossAeLocs(ivs, aePos, locMap, new Map())));
+    const liveLocs = ((!(pass === null)) ? xaObjWasmPpAliasedSrcs(mapKeys(al_vec_ref(pass, 0n)), al_vec_ref(cl, 1n), new Map()) : ((al_len(cands) === 0n) ? new Map() : xaAirRaLiveAcrossAeLocs(ivs, aePos, locMap, new Map())));
     const steps1 = ((!(pass === null)) ? al_vec_ref(pass, 1n) : (((aeBid === null) || (al_len(cands) === 0n)) ? steps : al_wrap((budget + 1n))));
     const scrubLocs = xaAirRaScrubLocsForAe(ivs, closingRid, resVids, liveLocs, locMap, target, new Map(), null);
     return xaAirRaBuildScrubPlanFastCs(tail(aeList), blks, ((ord1 === null) ? ordRem : ord1), blkSpans, ivs, locMap, target, cstkIn, steps1, budget, cons([aePos, scrubLocs], acc));

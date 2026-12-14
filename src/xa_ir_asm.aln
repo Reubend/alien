@@ -1264,7 +1264,7 @@
           (2
            (cond
              ((and (fx= op1 3) (fx= (car (cdr prev)) 5) (fx= (car (cdr (cdr ins))) 5) (fx= (car (cdr (cdr prev))) (car (cdr (cdr (cdr ins))))))
-              (xa-peep-fold-storeload (car (cdr (cdr (cdr prev)))) (car (cdr ins)) acc))
+              (xa-peep-fold-pp (car (cdr (cdr (cdr prev)))) (car (cdr ins)) acc))
              ((and (fx= op1 2)
                 (fx= (car (cdr prev)) (car (cdr ins)))
                 (fx= (car (cdr (cdr prev))) (car (cdr (cdr ins))))
@@ -1322,10 +1322,6 @@
 ;; Fold push src; pop dst into nothing (same reg) or mov-rr dst, src during O1 peephole.
 (def xa-peep-fold-pp (src dst acc)
   (if (fx= src dst) acc (xa-peep-emit (list 1 dst src) acc)))
-
-;; Forward a value stored to [rbp+off] directly into an immediate reload from the same stack slot.
-(def xa-peep-fold-storeload (sreg dreg acc)
-  (if (fx= sreg dreg) acc (xa-peep-emit (list 1 dreg sreg) acc)))
 
 ;; Detect flag-preserving no-op IR instructions (self-moves, shifts by 0) to drop anywhere. `add/sub/or/xor r, 0`
 ;; are NOT listed: they rewrite ZF/SF/PF/CF/OF, so they may only be elided when the next real instruction kills EFLAGS.
@@ -1663,7 +1659,7 @@
                    (xa-peep-o2-emit-copy3 prev ins acc rem)))
                 ((fx= op1 14) (xa-peep-o2-fold-lea prev ins 2 acc rem))
                 ((and (fx= op1 3) (fx= (car (cdr prev)) 5) (fx= (car (cdr (cdr ins))) 5) (fx= (car (cdr (cdr prev))) (car (cdr (cdr (cdr ins))))))
-                 (xa-peep-o2-fold-storeload (car (cdr (cdr (cdr prev)))) (car (cdr ins)) acc rem))
+                 (xa-peep-o2-fold-pp (car (cdr (cdr (cdr prev)))) (car (cdr ins)) acc rem))
                 ((and (fx= op1 2)
                    (fx= (car (cdr (cdr ins))) 5)
                    (fx= (car (cdr prev)) (car (cdr ins)))
@@ -1909,10 +1905,6 @@
 ;; Fold push src; pop dst into nothing or mov-rr dst, src during O2 peephole.
 (def xa-peep-o2-fold-pp (src dst acc rem)
   (if (fx= src dst) acc (xa-peep-o2-emit (list 1 dst src) acc rem)))
-
-;; Forward a stored rbp stack value directly into a subsequent reload during O2 peephole.
-(def xa-peep-o2-fold-storeload (sreg dreg acc rem)
-  (if (fx= sreg dreg) acc (xa-peep-o2-emit (list 1 dreg sreg) acc rem)))
 
 ;; Combine dead-code elimination, jump threading and folding. Return (insts . t) on change, else nil.
 (def- xa-peep-o2-loop (xs acc ftbl dead chg)

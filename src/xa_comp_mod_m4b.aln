@@ -63,18 +63,11 @@
           (cons (xa-obj-sym "xq_" (car ent) mod) acc)
           acc)))))
 
-;; True when slot label `s` appears in `lbls`.
-(def xa-qs-lbl-in-p (s lbls)
-  (cond
-    ((null lbls) nil)
-    ((equal s (car lbls)) t)
-    (t (xa-qs-lbl-in-p s (cdr lbls)))))
-
 ;; True when an instruction's operand list `ops` references any static quote slot in `lbls`.
 (def xa-qs-ins-has-p (ops lbls)
   (cond
     ((not (pairp ops)) nil)
-    ((and (stringp (car ops)) (xa-qs-lbl-in-p (car ops) lbls)) t)
+    ((and (stringp (car ops)) (xa-air-dual-str-mem-p (car ops) lbls)) t)
     (t (xa-qs-ins-has-p (cdr ops) lbls))))
 
 ;; Rewrite one function's final IR so every instruction touching a static quote slot first runs `call xa_qs_chk`,
@@ -122,12 +115,6 @@
            (hi (mod (/ (- w lo) 4294967296) 4294967296)))
       (bytes-concat (list (bytes-u32 lo) (bytes-u32 hi))))))
 
-;; Append packed 8-byte little-endian `[car-w LE32][cdr-w LE32]` onto reversed chunk list `acc`.
-(def- xa-qs-push-cell (car-w cdr-w acc)
-  (if (fx< cdr-w 268435456)
-    (cons (bytes-u64 (fxor car-w (fxshl cdr-w 32))) acc)
-    (cons (bytes-u32 cdr-w) (cons (bytes-u32 car-w) acc))))
-
 ;; Fused in-place `!map`/`!vec` bottom-up DAG hash-conser for static quotes using unique `(vec)` sentinel `mark`
 ;; (collision-free since `xa-qs-static-p` rejects vectors), eliminating per-pair vector/HAMT copies and tag conses.
 (def- xa-qs-hc-u (sq roots-rev qid stk w-stk mark (src-m !map) (hc-f !map) (hc-s !map) (misc !vec) bytes-rev (ncells i64))
@@ -154,7 +141,7 @@
              (let ((_chk (if (fx>= ncells 536870912) (error "xa-qs-intern-pair: DAG cell index overflow") nil)))
                (xa-qs-hc-u sq roots-rev qid rem (cons (fxor (fxshl ncells 3) 1) w2) mark src-m
                  (if fast-p (put hc-f k ncells) hc-f) (if fast-p hc-s (put hc-s k ncells)) misc
-                 (xa-qs-push-cell car-w cdr-w bytes-rev) (fx+ ncells 1))))))
+                 (xa-be-wasm-qs-push-cell car-w cdr-w bytes-rev) (fx+ ncells 1))))))
         ((pairp top)
          (xa-qs-hc-u sq roots-rev qid (cons (car top) (cons (cdr top) (cons mark rem))) w-stk mark src-m hc-f hc-s misc bytes-rev ncells))
         ((null top)
@@ -208,21 +195,6 @@
     ((has sq-m (car (car rquos))) (xa-qs-eager-quos (cdr rquos) sq-m acc))
     (t (xa-qs-eager-quos (cdr rquos) sq-m (cons (car rquos) acc)))))
 
-;; Prepend wide-fixnum 8-byte data slots onto reversed data accumulator `acc`.
-(def- xa-qs-wide-items (ws acc)
-  (if (null ws)
-    acc
-    (let ((w (car ws)))
-      (xa-qs-wide-items (cdr ws) (cons (list 48 (xa-qs-word-bytes (cdr w))) (cons (list 0 (car w)) acc))))))
-
-;; Prepend `(root-byte-off+1, &xq_<qid>)` pairs for each static quote onto reversed data accumulator `acc`.
-(def- xa-qs-root-items (roots mod acc)
-  (if (null roots)
-    acc
-    (let ((r (car roots)))
-      (xa-qs-root-items (cdr roots) mod
-        (cons (list 47 (xa-obj-sym "xq_" (car r) mod)) (cons (list 46 (fx+ (fx* (cdr r) 24) 1)) acc))))))
-
 ;; Prepend the source table entries (labels in index order) onto `acc`.
 (def xa-qs-src-items (lbls acc)
   (if (null lbls)
@@ -236,11 +208,11 @@
     (reverse
       (->> (list (list 46 bss-bytes) (list 46 (xa-list-len roots)) (list 46 ncells)
                  (list 46 0) (list 46 0) (list 46 0) (list 0 "xa_qs_state") (list 50))
-        (xa-qs-wide-items (reverse wide-rev))
+        (xa-be-wasm-qs-wide-items (reverse wide-rev))
         (cons (list 0 "xa_qs_src"))
         (xa-qs-src-items srcs)
         (cons (list 0 "xa_qs_roots"))
-        (xa-qs-root-items roots mod)
+        (xa-be-wasm-qs-root-items roots mod)
         (cons (list 0 "xqp_all"))
         (cons (list 48 packed-bytes))
         (cons (list 51))
@@ -870,10 +842,7 @@
   (cond
     ((null a) b)
     ((null b) a)
-    (t (xa-air-m4b-union-keys (map-keys b) a))))
-
-(def- xa-air-m4b-union-keys (ks acc)
-  (if (null ks) acc (xa-air-m4b-union-keys (cdr ks) (put acc (car ks) t))))
+    (t (xa-obj-x64-str-set (map-keys b) a))))
 
 ;; Merge chunk-local `nhr-ctx` with precomputed whole-PTW `nhr-m` (`nil` or map).
 (def- xa-air-m4b-merge-nhr-ctx (nhr-ctx ptw-nhr target)
@@ -956,12 +925,12 @@
 (def xa-air-m4b-inline-plan (cmod)
   (let* ((locals (xa-cmod-xcmlocals cmod))
          (names (xa-cmod-xcmfunord cmod))
-         (exports (xa-build-name-set (xa-cmod-xcmexports cmod) nil))
+         (exports (xa-air-l-rcc-name-set (xa-cmod-xcmexports cmod) nil))
          (private (xa-air-m4b-inline-private names locals exports nil))
          (funs (xa-cmod-xcmfuns cmod))
          (utbl (xa-cmod-utbl cmod))
          (counts (xa-o2-cc-defuns names funs (xa-o2-cc-scan (xa-cmod-xcmtops cmod) "" funs (map)))))
-    (xa-air-m4b-inline-thin-cands names funs counts utbl (xa-build-name-set private nil)
+    (xa-air-m4b-inline-thin-cands names funs counts utbl (xa-air-l-rcc-name-set private nil)
       (if (null private) (map) (xa-air-m4b-inline-candidates private funs counts utbl (map))))))
 
 ;; Collect only private definitions which are not named in an explicit export list.
@@ -1015,7 +984,7 @@
               (c (xa-air-mk-inst dsts "call" args (xa-air-m4b-inline-call-facts sig nrets tret) (xa-air-term-src term)
                    (if (fx> nrets 1) (list (list "mv-exact" t)) nil)))
               (insts (xa-air-blk-insts blk))
-              (ni (xa-air-list-to-vec (reverse (cons c (xa-air-opt-vec-to-rev-list insts 0 (len insts) nil)))))
+              (ni (xa-air-list-to-vec (reverse (cons c (xa-air-l-small-vec-push insts 0 (len insts) nil)))))
               (ret (xa-air-mk-term "ret" (xa-air-m4b-inline-result-ops dsts nil) (xa-air-term-src term) nil)))
          (cons (xa-air-mk-blk (xa-air-blk-id blk) (xa-air-blk-name blk) (xa-air-blk-params blk)
                  ni ret (xa-air-blk-attrs blk)) (cdr fr))))
@@ -1211,7 +1180,7 @@
   (if (null dsts) (reverse acc)
     (let ((d (car dsts)))
       (xa-air-m4b-inline-post-params (cdr dsts) facts
-        (cons (list (xa-air-v-dst-name d) (xa-air-v-dst-type d) facts) acc)))))
+        (cons (list (xa-air-v-dst-name d) (xa-air-v-param-type d) facts) acc)))))
 
 ;; Walk only original blocks and preserve the original function when no call was changed.
 (def xa-air-m4b-inline-blocks (blocks i n caller candidates ctx)
@@ -1288,20 +1257,6 @@
       (xa-air-m4b-mj-scan blocks (fx+ b 1) nb (if (null term) cnt (xa-air-m4b-mj-count (xa-air-term-args term) cnt))
         (or region (xa-air-m4b-mj-region-p insts 0 (vec-len insts)))))))
 
-;; True when every fact of `pfs` (a block parameter's facts) is `equal` to one of `afs` (its argument's facts).
-(def- xa-air-m4b-mj-facts-in-p (pfs afs)
-  (cond
-    ((null pfs) t)
-    ((xa-air-m4b-mj-mem-p (car pfs) afs) (xa-air-m4b-mj-facts-in-p (cdr pfs) afs))
-    (t nil)))
-
-;; True when `x` is `equal` to an element of `xs`.
-(def- xa-air-m4b-mj-mem-p (x xs)
-  (cond
-    ((null xs) nil)
-    ((equal x (car xs)) t)
-    (t (xa-air-m4b-mj-mem-p x (cdr xs)))))
-
 ;; Facts value `nm` is known to carry: its value-table facts, plus the kind an `h.check` defining it proves (the check
 ;; traps otherwise), which AIR-H facts only record later.
 (def- xa-air-m4b-mj-arg-facts (nm vt blocks)
@@ -1326,7 +1281,7 @@
       ((and (null ps) (null args)) subst)
       ((or (null ps) (null args)) nil)
       ((not (eq (xa-air-v-op-tag a) 'var)) nil)
-      ((not (xa-air-m4b-mj-facts-in-p (nth 2 (car ps)) (xa-air-m4b-mj-arg-facts (xa-air-v-op-arg1 a) vt blocks))) nil)
+      ((not (xa-tr-eff-subset-p (nth 2 (car ps)) (xa-air-m4b-mj-arg-facts (xa-air-v-op-arg1 a) vt blocks))) nil)
       (t (xa-air-m4b-mj-bind (cdr ps) (cdr args) vt blocks (put subst (nth 0 (car ps)) a))))))
 
 ;; Index of the block that terminator `term` of block `self` may absorb: the target of an unconditional `jump` that no
@@ -1352,7 +1307,7 @@
          (s2 (if (null c) nil (xa-air-m4b-mj-bind (xa-air-blk-params c) (nth 2 (car (xa-air-term-args term))) vt blocks subst))))
     (if (null s2)
       (list insts-rev term absorbed subst)
-      (xa-air-m4b-mj-chain self (xa-air-opt-vec-to-rev-list (xa-air-blk-insts c) 0 (vec-len (xa-air-blk-insts c)) insts-rev)
+      (xa-air-m4b-mj-chain self (xa-air-l-small-vec-push (xa-air-blk-insts c) 0 (vec-len (xa-air-blk-insts c)) insts-rev)
         (xa-air-blk-term c) blocks blkidx entry cnt vt (put absorbed ci t) s2 (fx- fuel 1)))))
 
 ;; Visit the blocks of `rpo` in order, each absorbing its chain (absorbed blocks are skipped; a block's only
@@ -1365,7 +1320,7 @@
      (let* ((b (car rpo))
             (blk (vec-ref blocks b))
             (insts (xa-air-blk-insts blk))
-            (r (xa-air-m4b-mj-chain (xa-air-blk-name blk) (xa-air-opt-vec-to-rev-list insts 0 (vec-len insts) nil)
+            (r (xa-air-m4b-mj-chain (xa-air-blk-name blk) (xa-air-l-small-vec-push insts 0 (vec-len insts) nil)
                  (xa-air-blk-term blk) blocks blkidx entry cnt vt absorbed subst 64)))
        (xa-air-m4b-mj-loop (cdr rpo) blocks blkidx entry cnt vt
          (if (eq (nth 1 r) (xa-air-blk-term blk))
@@ -1523,12 +1478,6 @@
         (xa-air-lpt-collect loads bmap (fx+ i 1) k acc)
         (xa-air-lpt-collect loads bmap (fx+ i 1) k (cons (cons (i64-vec-ref loads i) (reverse rev)) acc))))))
 
-;; Strip total-load keys from sorted LPT buckets to produce the final chunk list (heaviest chunk first).
-(def xa-air-lpt-strip-loads (wbuckets acc)
-  (if (null wbuckets)
-    (reverse acc)
-    (xa-air-lpt-strip-loads (cdr wbuckets) (cons (cdr (car wbuckets)) acc))))
-
 ;; Scan `!i64-vec` `loads[i..k)` for the lightest bucket, update `loads` and `!map` `bmap` in place, and continue `xa-air-lpt-assign-u`.
 (def- xa-air-lpt-scan-u (witems (loads !i64-vec) (bmap !map) (i i64) (k i64) (bi i64) (bv i64))
   (if (fx>= i k)
@@ -1560,7 +1509,7 @@
            ((bmap !map) (map))
            (res (xa-air-lpt-assign-u sorted loads bmap k))
            (raw-b (xa-air-lpt-collect (car res) (cdr res) 0 k nil)))
-      (xa-air-lpt-strip-loads (xa-air-wsort-desc raw-b) nil))))
+      (xa-air-opt-par-strip-idx (xa-air-wsort-desc raw-b) nil))))
 
 ;; Choose deterministic user chunk count: compiler-scale unified-JIT builds use 64 chunks so each chunk stays
 ;; L3-resident inside the 16 MiB worker nursery and avoids wave-tail stragglers; all non-JIT builds keep exact layout.
@@ -1996,7 +1945,7 @@
 ;; Fast AST check for whether `-O1` `cmod` can produce any closed-world `_rmv` workers.
 (def xa-air-m4b-o1-has-rmv-p (cmod)
   (and (xa-air-w13b-mode-on-p cmod)
-       (let* ((exports (xa-build-name-set (xa-cmod-xcmexports cmod) nil))
+       (let* ((exports (xa-air-l-rcc-name-set (xa-cmod-xcmexports cmod) nil))
               (priv (xa-air-m4b-inline-private (xa-cmod-xcmfunord cmod) (xa-cmod-xcmlocals cmod) exports nil)))
          (xa-air-m4b-priv-has-values-p priv (xa-cmod-xcmfuns cmod)))))
 
@@ -2082,7 +2031,7 @@
             ((equal dop "param")
              (let* ((blk (vec-ref blocks (nth 3 ve)))
                     (args (get inc1 (xa-air-blk-name blk)))
-                    (j (if (null args) -1 (xa-air-ipa-param-idx (xa-air-blk-params blk) nm 0))))
+                    (j (if (null args) -1 (xa-air-opt-sf-param-pos (xa-air-blk-params blk) nm 0))))
                (if (or (fx< j 0) (fx>= j (xa-list-len args)))
                  nil
                  (xa-air-m4b-rmv-unique-chain-p (nth j args) vt blocks inc1 use-cnt (fx- fuel 1)))))
@@ -2255,15 +2204,11 @@
   (let ((sp1 (xa-air-m4b-rmv-resolve-loop names lcs specs fuel)))
     (xa-air-m4b-rmv-demote-loop tkeys tedges sp1 fuel)))
 
-;; Identity map `nm -> nm` for in-place `_rmv` rewrites.
-(def- xa-air-m4b-id-map (names acc)
-  (if (null names) acc (xa-air-m4b-id-map (cdr names) (put acc (car names) (car names)))))
-
 ;; Rewrite one surviving `_rmv` worker in place to return raw `f64` lanes for its unboxed slots.
 (def- xa-air-m4b-rmv-rewrite-callee (fn sp lc names dk)
   (let* ((blks (xa-air-fn-blocks fn))
-         (sm (xa-air-ipa-by-blk (nth 0 lc) (map)))
-         (fwm (xa-air-ipa-by-blk (nth 1 lc) (map)))
+         (sm (xa-obj-x64-sym-map (nth 0 lc) (map)))
+         (fwm (xa-obj-x64-sym-map (nth 1 lc) (map)))
          (tys (xa-air-ipa-spec-rets sp))
          (nblks (xa-air-ipa-clone-blks blks 0 (vec-len blks) fn sp lc sm fwm names tys (map) nil))
          (eff (fxor (let ((e (xa-air-fn-effects fn))) (if (numberp e) e 0)) (xa-air-eff-bit "trap")))
@@ -2365,7 +2310,7 @@
                                  (fx+ (map-len lcs) 4))))
                    (if (fx= (map-len specs) 0)
                      fns0
-                     (xa-air-m4b-rmv-rw-fns fns0 specs lcs (xa-air-m4b-id-map (map-keys specs) (map)) data-kinds nil))))))
+                     (xa-air-m4b-rmv-rw-fns fns0 specs lcs (xa-air-sroa-seed-alias (map-keys specs) (map)) data-kinds nil))))))
         (xa-air-w13b-promote-mod fns1 data-kinds)))))
 
 ;; Run closed-world in-place `_rmv` `f64` slot unboxing followed by `xa-air-w13b-promote-mod` (`raw-mv` + `(attr abi ...)`).
@@ -2400,8 +2345,8 @@
 ;; Build the `-O1` tiny leaf inline plan without any whole-module call-count scan.
 (def xa-air-m4b-o1-inline-plan (cmod)
   (let* ((names (xa-cmod-xcmfunord cmod))
-         (exports (xa-build-name-set (xa-cmod-xcmexports cmod) nil))
-         (privs (xa-build-name-set (xa-air-m4b-inline-private names (xa-cmod-xcmlocals cmod) exports nil) nil)))
+         (exports (xa-air-l-rcc-name-set (xa-cmod-xcmexports cmod) nil))
+         (privs (xa-air-l-rcc-name-set (xa-air-m4b-inline-private names (xa-cmod-xcmlocals cmod) exports nil) nil)))
     (if (null names) (map) (xa-air-m4b-o1-leaf-ast-loop names (xa-cmod-xcmfuns cmod) (xa-cmod-utbl cmod) privs (map)))))
 
 ;; True when every instruction in `insts` is strictly trap-free (never traps at runtime, so `-O1` backtraces never drop
@@ -2489,10 +2434,6 @@
       (xa-air-m4b-o1-leaf-cands (cdr names) cands plan
         (if ok (put all nm fn) all)
         (if mic-p (put micro nm fn) micro)))))
-
-;; Build a name -> t set from list `names`.
-(def xa-air-m4b-name-set (names acc)
-  (if (null names) acc (xa-air-m4b-name-set (cdr names) (put acc (car names) t))))
 
 ;; Run `xa-air-m4b-f64-clean` with `kinds` on every function in `fns` whose identity changed during inlining.
 (def xa-air-m4b-f64-clean-changed (orig cur kinds acc)
@@ -2626,9 +2567,9 @@
          (h1 (if (fx= (map-len leaves) 0)
                hfuncs
                (let* ((room (fx/ (fx* 15 (fx+ (xa-air-m4b-fns-insts hfuncs 0) 200)) 1000))
-                      (p1 (xa-air-m4b-thin-pass hfuncs leaves (xa-air-m4b-name-set (map-keys leaves) (map)) t room nil nil))
+                      (p1 (xa-air-m4b-thin-pass hfuncs leaves (xa-obj-x64-str-set (map-keys leaves) (map)) t room nil nil))
                       (p2 (if (fx= (map-len micro) 0) p1
-                            (xa-air-m4b-thin-pass (nth 0 p1) micro (xa-air-m4b-name-set (map-keys micro) (map))
+                            (xa-air-m4b-thin-pass (nth 0 p1) micro (xa-obj-x64-str-set (map-keys micro) (map))
                               nil (nth 1 p1) (nth 2 p1) nil))))
                  (if (nth 2 p2) (xa-air-m4b-f64-clean-changed hfuncs (nth 0 p2) data-kinds nil) hfuncs)))))
     (if rmv-p (xa-air-m4b-o1-unbox-rmv-fns-allow h1 data-kinds rmv-allow) h1)))
@@ -2731,11 +2672,6 @@
   (let ((n (len nm)))
     (if (and (fx> n 5) (string-eq-at nm (fx- n 5) "__pwf")) (substring nm 0 (fx- n 5)) nm)))
 
-;; True when `fn` is an eligible non-entry, non-FFI `mod-local` candidate for closed-world KD/`hrel` seeding.
-(def xa-air-m4b-mod-local-ok-p (fn)
-  (let ((a (xa-air-fn-attrs fn)))
-    (and (xa-air-v-has-attr-p a "mod-local") (not (xa-air-v-has-attr-p a "entry")) (not (xa-air-v-has-attr-p a "ffi-export")))))
-
 ;; Capture minimal `(nm fn-params b0-params)` metadata for post-wave `hrel` hit validation when `fn` is eligible.
 (def- xa-air-m4b-hrel-meta-push (fn kd-ctx meta)
   (let* ((nm (str (xa-air-fn-name fn)))
@@ -2744,7 +2680,7 @@
          (nb (if (vecp blks) (vec-len blks) 0)))
     (if (and (fx> nb 0) (xa-air-opt-loop-enabled-p fn)
              (or (null kd-ctx) (and (not (has (car kd-ctx) nm)) (not (has (car kd-ctx) bnm))))
-             (or (xa-air-m4b-mod-local-ok-p fn) (not (equal nm bnm))))
+             (or (xa-air-opt-kd-mod-local-ok-p fn) (not (equal nm bnm))))
       (cons (list nm (xa-air-fn-params fn) (xa-air-blk-params (vec-ref blks 0))) meta)
       meta)))
 

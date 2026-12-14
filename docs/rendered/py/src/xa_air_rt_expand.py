@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 248 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 247 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -984,14 +984,14 @@ def xa_air_rt_s_upper_atom(e, env, fs):
     if (not (span is None)):
         w = nth(3, span)
         if (w < 8):
-            return (xa_air_opt_pow2_val((8 * w), 1) - 1)
+            return (xa_air_h2l_pow2_val_loop((8 * w), 1) - 1)
         else:
             return None
     elif (al_truthy(xa_air_rt_s_form_p(e, 3)) and al_eq(head(e), sym("shr"))):
         k = nth(2, e)
         n = ((((k % 64) + 64) % 64) if numberp(k) else 0)
         if (n > 0):
-            return (xa_air_opt_pow2_val((64 - n), 1) - 1)
+            return (xa_air_h2l_pow2_val_loop((64 - n), 1) - 1)
         else:
             return None
     else:
@@ -1045,7 +1045,7 @@ def xa_air_rt_s_upper_loop(work, vals, env, fs):
         elif al_eq(op, sym("shl-k")):
             a = head(vals)
             k = nth(1, head(work))
-            hi = (None if (a is None) else (a * xa_air_opt_pow2_val(k, 1)))
+            hi = (None if (a is None) else (a * xa_air_h2l_pow2_val_loop(k, 1)))
             return xa_air_rt_s_upper_loop(rest, cons((hi if ((not (hi is None)) and (hi <= 9223372036854775807)) else None), tail(vals)), env, fs)
         else:
             return xa_air_rt_s_upper_loop(rest, cons(xa_air_rt_s_upper_merge(op, head(vals), nth(1, vals)), tail(tail(vals))), env, fs)
@@ -1104,7 +1104,7 @@ def xa_air_rt_s_sar_margin(fs, lb, sar_atom, k):
                 return None
             else:
                 c = (0 - d)
-                stride = xa_air_opt_pow2_val(k, 1)
+                stride = xa_air_h2l_pow2_val_loop(k, 1)
                 m = (c * stride)
                 if al_truthy(xa_air_rt_s_small_p(m)):
                     return m
@@ -1506,7 +1506,7 @@ def xa_air_rt_s_shift_p(op):
 def xa_air_rt_s_shift_expr(op, a, b):
     n = ((((b % 64) + 64) % 64) if numberp(b) else b)
     if (al_eq(op, sym("shl")) and numberp(a) and numberp(n)):
-        u = ((((a * xa_air_opt_pow2_val(n, 1)) % 18446744073709551616) + 18446744073709551616) % 18446744073709551616)
+        u = ((((a * xa_air_h2l_pow2_val_loop(n, 1)) % 18446744073709551616) + 18446744073709551616) % 18446744073709551616)
         return xa_air_opt_i64_wrap(u)
     else:
         return [op, a, n]
@@ -1603,7 +1603,7 @@ def xa_air_rt_s_val_atom_in_range_p(e, vmax, env, fs):
         return (al_bool((e >= 0)) and al_bool((e <= vmax)))
     elif (not (xa_air_rt_s_read_span(e, env) is None)):
         rw = nth(3, xa_air_rt_s_read_span(e, env))
-        return (al_bool((rw < 8)) and al_bool(((xa_air_opt_pow2_val((8 * rw), 1) - 1) <= vmax)))
+        return (al_bool((rw < 8)) and al_bool(((xa_air_h2l_pow2_val_loop((8 * rw), 1) - 1) <= vmax)))
     else:
         l = xa_air_rt_s_lin(e, env, fs)
         hi = (xa_air_rt_s_upper(e, env, fs) if al_truthy(xa_air_rt_s_nonneg_p(fs, l)) else None)
@@ -1639,10 +1639,10 @@ def xa_air_rt_s_val_range_loop(stk, env, fuel):
             numberp(nth(2, e)) and
             (not f64p(nth(2, e)))):
             n = (((nth(2, e) % 64) + 64) % 64)
-            if ((n > 0) and ((xa_air_opt_pow2_val((64 - n), 1) - 1) <= vmax)):
+            if ((n > 0) and ((xa_air_h2l_pow2_val_loop((64 - n), 1) - 1) <= vmax)):
                 return xa_air_rt_s_val_range_loop(rest, env, al_wrap((fuel - 1)))
             elif ((n > 0) and (n <= 30)):
-                hi = (((vmax + 1) * xa_air_opt_pow2_val(n, 1)) - 1)
+                hi = (((vmax + 1) * xa_air_h2l_pow2_val_loop(n, 1)) - 1)
                 return xa_air_rt_s_val_range_loop(cons([nth(1, e), (9223372036854775807 if (hi > 9223372036854775807) else hi), fs], rest), env, al_wrap((fuel - 1)))
             else:
                 return None
@@ -2697,7 +2697,6 @@ def xa_air_rt_s_hoist_and_invert(stmt, src_c, env, fs, assigned, depth):
         return [sym("let"), reverse(tail(tail(r))), w1]
 
 # Splits non-empty list `xs` into `(prefix . last)` (tail-recursive for Stage-0).
-# local
 def xa_air_rt_s_split_last(xs, acc):
     if (tail(xs) is None):
         return cons(reverse(acc), head(xs))
@@ -2858,7 +2857,7 @@ def xa_air_rt_s_subst_keep_n(hd):
 # Pushes `('lit . elem)` for the first `keep` items of `xs` and `('down . elem)` for the remaining expression items.
 # local
 def xa_air_rt_s_push_form(xs, keep: int, rest):
-    return xa_air_rt_s_push_tagged_rev(reverse(xa_air_rt_s_tag_form(xs, keep, None)), rest)
+    return xa_obj_wasm_bs(reverse(xa_air_rt_s_tag_form(xs, keep, None)), rest)
 
 # Tags the first `keep` elements of `xs` as `'lit` (non-expression positions) and the rest as `'down` (expressions).
 # local
@@ -2867,14 +2866,6 @@ def xa_air_rt_s_tag_form(xs, keep: int, acc):
         return reverse(acc)
     else:
         return xa_air_rt_s_tag_form(tail(xs), al_wrap((keep - 1)), cons(cons((sym("lit") if (keep > 0) else sym("down")), head(xs)), acc))
-
-# Pushes pre-tagged reversed worklist items onto `rest` (above their `'up` frame).
-# local
-def xa_air_rt_s_push_tagged_rev(rxs, rest):
-    if (rxs is None):
-        return rest
-    else:
-        return xa_air_rt_s_push_tagged_rev(tail(rxs), cons(head(rxs), rest))
 
 # Pushes `let`/`let*` bindings `(name [ty] init)` so `name`/`ty` stay `'lit` and `init` substitutes as `'down`.
 # local
@@ -2900,7 +2891,7 @@ def xa_air_rt_s_push_binds_rev(rbs, rest):
 # Expression-position-only substitution of `v -> k` inside a statement list (skips quotes, binders, and name slots).
 # local
 def xa_air_rt_s_subst_sym_stk(stmts, v, k):
-    w0 = xa_air_rt_s_push_tagged_rev(reverse(xa_air_rt_s_tag_form(stmts, 0, None)), [cons(sym("up"), xa_list_len(stmts))])
+    w0 = xa_obj_wasm_bs(reverse(xa_air_rt_s_tag_form(stmts, 0, None)), [cons(sym("up"), xa_list_len(stmts))])
     return xa_air_rt_s_subst_stk_loop(w0, None, v, k)
 
 # Stack machine for `xa-air-rt-s-subst-sym-stk`: `work` entries are `('down . node)`, `('lit . node)`, or `('up . n)`.
@@ -2958,7 +2949,7 @@ def xa_air_rt_s_gf2_terms(acc, c, b: int, n: int, out):
     if (b >= n):
         return reverse(out)
     else:
-        mb = xa_air_rt_s_gf2_pow(xa_air_opt_pow2_val(b, 1), c, n)
+        mb = xa_air_rt_s_gf2_pow(xa_air_h2l_pow2_val_loop(b, 1), c, n)
         term = (
             None
             if al_num_eq(mb, 0)

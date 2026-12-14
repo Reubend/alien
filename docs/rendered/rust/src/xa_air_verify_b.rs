@@ -305,7 +305,7 @@ pub fn xa_air_v_add_arena_dsts(dsts: Val, ad: Val, avals: Val, killed: Val) -> V
     } else {
         let d = head(dsts);
         let nm = xa_air_v_dst_name(d);
-        let ty = xa_air_v_dst_type(d);
+        let ty = xa_air_v_param_type(d);
         let k2 = xa_air_v_set_del(nm, killed);
         let a2 = if ((ad > 0) && al_truthy(&(xa_air_v_type_is_p(ty, "val")))) {
             xa_sb_put(nm, ad, avals)
@@ -704,7 +704,7 @@ pub fn xa_air_v_inst_defines_heap_ptr_p(inst: Val, hptrs: Val) -> Val {
         None
     } else if ((opstr == "l.addr") || (opstr == "l.alloc") || (opstr == "l.alloc.fill")) {
         true
-    } else if al_truthy(&(xa_air_v_type_is_p(xa_air_v_dst_type(head(dsts)), "ptr"))) {
+    } else if al_truthy(&(xa_air_v_type_is_p(xa_air_v_param_type(head(dsts)), "ptr"))) {
         xa_air_v_args_any_in_map_p(xa_air_inst_args(inst), hptrs)
     } else {
         None

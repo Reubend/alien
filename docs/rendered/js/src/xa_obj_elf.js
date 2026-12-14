@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 135 fns, 0 structs | 1 effectful]
+// [Alien pure view (js) | 133 fns, 0 structs | 1 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -351,27 +351,9 @@ function xaObjElfPushU64(v, acc) {
   }
 }
 
-/** Emit n zero bytes onto reversed byte accumulator. */
-function xaObjElfPushZeros(n, acc) {
-  if ((n <= 0n)) {
-    return acc;
-  } else {
-    return xaObjElfPushZeros(al_wrap((n - 1n)), cons(0n, acc));
-  }
-}
-
-/** Push ASCII/raw bytes of string s onto reversed byte accumulator, optionally followed by a NUL terminator. */
-function xaObjElfPushStrLoop(s, i, n, acc) {
-  if ((i >= n)) {
-    return acc;
-  } else {
-    return xaObjElfPushStrLoop(s, al_wrap((i + 1n)), n, cons(al_at(s, i), acc));
-  }
-}
-
 /** Push string bytes with a trailing NUL byte onto reversed byte accumulator. */
 function xaObjElfPushCstr(s, acc) {
-  return cons(0n, xaObjElfPushStrLoop(s, 0n, al_len(s), acc));
+  return cons(0n, xaObjUnpackStr(s, 0n, al_len(s), acc));
 }
 
 /** Close a reversed block of small byte strings into one string pushed onto the reversed done list (no-op when empty). */
@@ -706,7 +688,7 @@ function xaObjElfPushEhdr(eMachine, shoff, shnum, shstrndx, acc) {
   const __th_7 = cons(1n, __th_6);
   const __th_8 = cons(1n, __th_7);
   const __th_9 = cons(0n, __th_8);
-  const __th_10 = xaObjElfPushZeros(8n, __th_9);
+  const __th_10 = xaGcdZeros(8n, __th_9);
   const __th_11 = xaObjElfPushU16(1n, __th_10);
   const __th_12 = xaObjElfPushU16(eMachine, __th_11);
   const __th_13 = xaObjElfPushU32(1n, __th_12);
@@ -905,7 +887,6 @@ function xaObjHasBssGlobalP(gdefs) {
 }
 
 /** Drop the first `n` elements of list `xs`. */
-// local
 function xaObjBssDrop(xs, n) {
   if (((n <= 0n) || (xs === null))) {
     return xs;
@@ -1636,7 +1617,6 @@ function xaFfiCstrParsePrologue(xs) {
 }
 
 /** Extract just the register numbers from `saved-pairs` `((reg . off) ...)`. */
-// local
 function xaFfiCstrSavedRegs(pairs, acc) {
   if ((pairs === null)) {
     return acc;

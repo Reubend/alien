@@ -1,18 +1,6 @@
-% [Alien pure view (erlang) | 26 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 25 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xa_air_opt_r22_fn/1]).
-
-%% True when `k` is in integer list `ks`.
-% local
-% -spec xa_air_r22_mem_i(any(), integer()) -> boolean().
-xa_air_r22_mem_i(Ks, K) ->
-    case (Ks =:= nil orelse Ks =:= []) of
-        true -> nil;
-        false -> case (al_car(Ks) =:= K) of
-            true -> true;
-            false -> xa_air_r22_mem_i(al_cdr(Ks), K)
-        end
-    end.
 
 %% Seed `s61-m` with every `i64` param whose `(range lo hi)` fact lies inside signed 61-bit `[-2^60, 2^60-1]`.
 % local
@@ -51,7 +39,7 @@ xa_air_r22_s61_iv(Iv, I, N, Vt, M) ->
                 true ->
                     case al_null(al_cdr(Ds)) of
                         true ->
-                            case (al_str(xa_air_v_dst_type(al_car(Ds))) =:= "i64") of
+                            case (al_str(xa_air_v_param_type(al_car(Ds))) =:= "i64") of
                                 true ->
                                     case (xa_list_len(As) =:= 2) of
                                         true ->
@@ -347,7 +335,7 @@ xa_air_r22_edge_st(B, Blks, Bi, PredsM, DefM, Vt, IrefM, OutM, Idom) ->
                                     NeOld = maps:get(X, Ne0, nil),
                                     Ne1 = case ((((Cop =:= "l.eq") andalso (not al_truthy(IsT))) orelse
                                             ((Cop =:= "l.ne") andalso al_truthy(IsT))) andalso
-                                        (not al_truthy(xa_air_r22_mem_i(NeOld, K))) andalso
+                                        (not al_truthy(xa_air_r17sp_mem_i(NeOld, K))) andalso
                                         (xa_list_len(NeOld) < 8)) of
                                         true -> al_put(Ne0, X, al_cons(K, NeOld));
                                         false -> Ne0
@@ -400,7 +388,7 @@ xa_air_r22_fold_iv(Iv, I, N, Vt, DefM, HrefM, S61M, EqM, NeM, NnM, LdM, StM, Sub
                 false -> ""
             end,
             Dty = case al_truthy(OneD) of
-                true -> al_str(xa_air_v_dst_type(al_car(Ds)));
+                true -> al_str(xa_air_v_param_type(al_car(Ds)));
                 false -> ""
             end,
             case (al_truthy(Plain) andalso
@@ -583,9 +571,9 @@ xa_air_r22_fold_iv(Iv, I, N, Vt, DefM, HrefM, S61M, EqM, NeM, NnM, LdM, StM, Sub
                                 false -> 'b1-f'
                             end;
                             false -> case (maps:is_key(X, EqM) orelse
-                                al_truthy(xa_air_r22_mem_i(maps:get(X, NeM, nil), K)) orelse
+                                al_truthy(xa_air_r17sp_mem_i(maps:get(X, NeM, nil), K)) orelse
                                 (al_truthy(SubOk) andalso
-                                    (maps:is_key(X0, EqM) orelse al_truthy(xa_air_r22_mem_i(maps:get(X0, NeM, nil), 0))))) of
+                                    (maps:is_key(X0, EqM) orelse al_truthy(xa_air_r17sp_mem_i(maps:get(X0, NeM, nil), 0))))) of
                                 true -> case al_truthy(IsEq) of
                                     true -> 'b1-f';
                                     false -> 'b1-t'
@@ -1005,7 +993,7 @@ xa_air_r22_za_eq0_var(Ins, Cnm, Vt) ->
         (is_list(Ds) andalso Ds =/= []) andalso
         al_null(al_cdr(Ds)) andalso
         (xa_air_v_dst_name(al_car(Ds)) =:= Cnm) andalso
-        (al_str(xa_air_v_dst_type(al_car(Ds))) =:= "b1") andalso
+        (al_str(xa_air_v_param_type(al_car(Ds))) =:= "b1") andalso
         (xa_list_len(As) =:= 2) andalso
         (xa_air_v_op_tag(al_nth(0, As)) =:= var) andalso
         (al_str(xa_air_v_op_type(al_nth(0, As), Vt)) =:= "i64") andalso
@@ -1341,12 +1329,13 @@ xa_air_opt_r22_fn(Fn) ->
                     case (not al_truthy(al_nth(2, R))) of
                         true -> Fn;
                         false ->
-                            B1 = case (al_len(al_nth(1, R)) =:= 0) of
+                            _Th1 = case (al_len(al_nth(1, R)) =:= 0) of
                                 true -> al_nth(0, R);
                                 false -> xa_air_opt_apply_subst_blks(al_nth(0, R), 0, Nb, al_nth(1, R), nil)
                             end,
-                            Nf = xa_air_opt_rebuild_fn(Fn, B1),
-                            xa_air_opt_l_cfg_dce(xa_air_opt_l_fn_core(Nf))
+                            _Th2 = xa_air_opt_rebuild_fn(Fn, _Th1),
+                            _Th3 = xa_air_opt_l_fn_core(_Th2),
+                            xa_air_opt_l_cfg_dce(_Th3)
                     end
             end
     end,

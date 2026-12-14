@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 176 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 175 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -85,7 +85,7 @@ pub fn xa_trdyn_spec_parse(spec: Val) -> Val {
     if (symbolp(spec) && (!spec.is_none())) {
         vec![string_downcase(spec.to_string()), None, None]
     } else if (pairp(spec) &&
-        al_truthy(&(xa_proper_list_p(spec))) &&
+        al_truthy(&(xa_asm_proper_list_p(spec))) &&
         symbolp(head(spec)) &&
         (!head(spec).is_none())) {
         xa_trdyn_spec_args(tail(spec), string_downcase(head(spec).to_string()), None, None)
@@ -131,7 +131,7 @@ pub fn xa_trdyn_spec_args(xs: Val, tlow: Val, effs: Val, binds: Val) -> Val {
         vec![tlow, reverse(effs), reverse(binds)]
     } else if al_truthy(&(xa_trmp_eq_con_p(head(xs)))) {
         let c = head(xs);
-        if (al_truthy(&(xa_proper_list_p(c))) &&
+        if (al_truthy(&(xa_asm_proper_list_p(c))) &&
             (xa_list_len(c) == 3) &&
             pairp(nth(1, c)) &&
             (tail(nth(1, c))).is_none() &&
@@ -190,9 +190,9 @@ pub fn xa_trdyn_sort_binds(bs: Val, acc: Val) -> Val {
 /// Inserts one binding into a name-sorted list.
 pub fn xa_trdyn_ins_bind(b: Val, xs: Val, acc: Val) -> Val {
     if xs.is_none() {
-        xa_tr_rev_onto(acc, vec![b])
+        xa_obj_wasm_bs(acc, vec![b])
     } else if al_truthy(&(xa_tref_str_lt(head(b), head(head(xs))))) {
-        xa_tr_rev_onto(acc, cons(b, xs))
+        xa_obj_wasm_bs(acc, cons(b, xs))
     } else {
         xa_trdyn_ins_bind(b, tail(xs), cons(head(xs), acc))
     }
@@ -230,7 +230,7 @@ pub fn xa_trdyn_render_all(sets: Val, acc: Val) -> Val {
     if sets.is_none() {
         reverse(acc)
     } else {
-        xa_trdyn_render_all(tail(sets), cons(xa_tref_render(head(sets)), acc))
+        xa_trdyn_render_all(tail(sets), cons(xa_tr_stub_caps(head(sets)), acc))
     }
 }
 
@@ -248,7 +248,7 @@ pub fn xa_trdyn_order_loop(stk: Val, ctx: Val, seen: Val, acc: Val, n: Val) -> V
         xa_trdyn_order_loop(tail(stk), ctx, seen, acc, (n + 1))
     } else {
         let trec = xa_trmp_trec(head(stk), ctx);
-        xa_trdyn_order_loop(xa_append_fast(reverse(xa_trmp_smap_names(xa_trmp_trec_smaps(trec), None)), tail(stk)), ctx, xa_avl_put(head(stk), true, seen), xa_trdyn_push_ms(head(stk), (if trec.is_none() { None } else { nth(2, trec) }), acc), (n + 1))
+        xa_trdyn_order_loop(xa_append_fast(reverse(xa_tr_binder_syms(xa_trmp_trec_smaps(trec), None)), tail(stk)), ctx, xa_avl_put(head(stk), true, seen), xa_trdyn_push_ms(head(stk), (if trec.is_none() { None } else { nth(2, trec) }), acc), (n + 1))
     }
 }
 
@@ -377,7 +377,7 @@ pub fn xa_trdyn_method_why(r: Val, tp: Val, binds: Val, tlow: Val, ctx: Val) -> 
     if (pairp(ps) && (symbolp(p0) && ((!p0.is_none()) && (string_downcase(p0.to_string()) == tp)))).is_none() {
         concat("method ", concat(nth(1, r), " does not take Self as its first parameter"))
     } else if al_truthy(&(xa_trdyn_mentions_p(vec![
-        xa_trdyn_bind_tys(xa_tref_ptys(tail(ps), None), binds, tp, None),
+        xa_trdyn_bind_tys(xa_trmp_pair_tys(tail(ps), None), binds, tp, None),
         xa_trdyn_bind_ty(nth(3, r), binds, tp)
     ], tp))) {
         concat("method ", concat(nth(1, r), " mentions Self outside its receiver"))
@@ -440,7 +440,7 @@ pub fn xa_trdyn_unbound_assoc(order: Val, binds: Val, ctx: Val) -> Val {
         let tlow = head(head(order));
         let r = tail(head(order));
         let tp = head(xa_trmp_trec_tps(xa_trmp_trec(tlow, ctx)));
-        let hit = xa_trdyn_proj_in(vec![xa_tref_ptys(nth(2, r), None), nth(3, r)], tp, xa_trmp_trec_assocs(xa_trmp_trec(tlow, ctx)), binds);
+        let hit = xa_trdyn_proj_in(vec![xa_trmp_pair_tys(nth(2, r), None), nth(3, r)], tp, xa_trmp_trec_assocs(xa_trmp_trec(tlow, ctx)), binds);
         if al_truthy(&(hit)) {
             cons(hit, nth(1, r))
         } else {
@@ -517,7 +517,7 @@ pub fn xa_trdyn_tag_mode(xs: Val, mode: Val, acc: Val) -> Val {
 
 /// Prepends `(el . mode)` for every element of proper list `xs` (or car/cdr for dotted pair) onto `rem`.
 pub fn xa_trdyn_push_mode(xs: Val, mode: Val, rem: Val) -> Val {
-    if al_truthy(&(xa_proper_list_p(xs))) {
+    if al_truthy(&(xa_asm_proper_list_p(xs))) {
         xa_append_fast(xa_trdyn_tag_mode(xs, mode, None), rem)
     } else {
         cons(cons(head(xs), mode), cons(cons(tail(xs), mode), rem))
@@ -655,7 +655,7 @@ pub fn xa_trdyn_col_rec_items(its: Val, rem: Val) -> Val {
         rem
     } else {
         let it = head(its);
-        let r1 = if (!(pairp(it) && al_truthy(&(xa_proper_list_p(it))))) {
+        let r1 = if (!(pairp(it) && al_truthy(&(xa_asm_proper_list_p(it))))) {
             rem
         } else {
             {
@@ -792,7 +792,7 @@ pub fn xa_trdyn_collect_m(stk: Val, acc: Val, ctx: Val) -> Val {
             if (al_truthy(&(xa_trdyn_head_p(x, "quote"))) || al_truthy(&(xa_trdyn_head_p(x, "__xa_vec_lit")))) {
                 xa_trdyn_collect_m(rem, acc, ctx)
             } else if (al_truthy(&(xa_trdyn_head_p(x, ":"))) &&
-                al_truthy(&(xa_proper_list_p(x))) &&
+                al_truthy(&(xa_asm_proper_list_p(x))) &&
                 (xa_list_len(x) == 3)) {
                 xa_trdyn_collect_m(cons(cons(nth(1, x), sym("pat")), cons(cons(nth(2, x), sym("ty")), rem)), acc, ctx)
             } else if al_truthy(&(xa_trdyn_head_p(x, "record"))) {
@@ -876,7 +876,7 @@ pub fn xa_trdyn_qq_holes(x: Val, rest: Val) -> Val {
 /// Pushes the elements of a list onto a walk stack (a list's tail is never itself treated as a form, so
 /// `(f x dyn (g))` names no dyn type); a dotted tail is pushed as one item.
 pub fn xa_trdyn_push_elems(x: Val, rest: Val) -> Val {
-    if al_truthy(&(xa_proper_list_p(x))) {
+    if al_truthy(&(xa_asm_proper_list_p(x))) {
         xa_append_fast(x, rest)
     } else {
         cons(head(x), cons(tail(x), rest))
@@ -1032,9 +1032,9 @@ pub fn xa_trdyn_field_types(order: Val, selft: Val, binds: Val, ctx: Val, acc: V
 pub fn xa_trdyn_method_fty(ent: Val, selft: Val, binds: Val, ctx: Val, sigma: Val) -> Val {
     let r = tail(ent);
     let tp = head(xa_trmp_trec_tps(xa_trmp_trec(head(ent), ctx)));
-    let ps = xa_tref_subst(xa_trdyn_bind_tys(xa_tref_ptys(tail(nth(2, r)), None), binds, tp, None), sigma);
+    let ps = xa_tref_subst(xa_trdyn_bind_tys(xa_trmp_pair_tys(tail(nth(2, r)), None), binds, tp, None), sigma);
     let ret = xa_tref_subst(xa_trdyn_bind_ty(nth(3, r), binds, tp), sigma);
-    vec![sym("fn"), cons(selft, ps), ret, xa_tref_render(xa_tref_norm(nth(4, r), sigma))]
+    vec![sym("fn"), cons(selft, ps), ret, xa_tr_stub_caps(xa_tref_norm(nth(4, r), sigma))]
 }
 
 /// Rewrites `(dyn spec)` to its nominal type inside a pure type expression.
@@ -1181,7 +1181,7 @@ pub fn xa_trdyn_rw_pat(p: Val, ctx: Val) -> Val {
     } else if (al_truthy(&(xa_trdyn_head_p(p, "quote"))) || al_truthy(&(xa_trdyn_head_p(p, "__xa_vec_lit")))) {
         p
     } else if (al_truthy(&(xa_trdyn_head_p(p, ":"))) &&
-        al_truthy(&(xa_proper_list_p(p))) &&
+        al_truthy(&(xa_asm_proper_list_p(p))) &&
         (xa_list_len(p) == 3)) {
         vec![head(p), xa_trdyn_rw_pat1(nth(1, p), ctx), xa_trdyn_rw_ty1(nth(2, p), ctx)]
     } else if al_truthy(&(xa_trdyn_head_p(p, "record"))) {
@@ -1211,7 +1211,7 @@ pub fn xa_trdyn_rw_rec_items(its: Val, ctx: Val, acc: Val) -> Val {
         xa_rev_prepend(acc, its)
     } else {
         let it = head(its);
-        let nit = if (!(pairp(it) && al_truthy(&(xa_proper_list_p(it))))) {
+        let nit = if (!(pairp(it) && al_truthy(&(xa_asm_proper_list_p(it))))) {
             it
         } else {
             {
@@ -1748,7 +1748,7 @@ pub fn xa_trdyn_chk_pack_effs(teps: Val, vars: Val, eff: Val, req: Val, tdisp: V
         if al_truthy(&(xa_tref_var_ok_p(var, e, r))) {
             xa_trdyn_chk_pack_effs(tail(teps), (if pairp(vars) { tail(vars) } else { None }), (if pairp(eff) { tail(eff) } else { None }), (if pairp(req) { tail(req) } else { None }), tdisp, cshow, spec)
         } else {
-            panic!("{}", xa_tref_cat_all(
+            panic!("{}", xa_ffi_join_strs(
     vec![
         "Type error: pack-dyn: impl ",
         tdisp,
@@ -1783,7 +1783,7 @@ pub fn xa_trdyn_chk_pack_binds(binds: Val, tlow: Val, c: Val, tdisp: Val, cshow:
         if (al_truthy(&(hit)) && (xa_tr_ty_key(tail(hit)) == xa_tr_ty_key(want))) {
             xa_trdyn_chk_pack_binds(tail(binds), tlow, c, tdisp, cshow, spec, ctx)
         } else {
-            panic!("{}", xa_tref_cat_all(
+            panic!("{}", xa_ffi_join_strs(
     vec![
         "Type error: pack-dyn: impl ",
         tdisp,
@@ -1964,7 +1964,7 @@ pub fn xa_trdyn_erasable_p(c: Val, binds: Val, tlow: Val, tps: Val, ctx: Val) ->
         if binds.is_none() {
             if xa_tr_abs_p(tps).is_none() {
                 if pairp(c) {
-                    if al_truthy(&(xa_proper_list_p(c))) {
+                    if al_truthy(&(xa_asm_proper_list_p(c))) {
                         if al_truthy(&(xa_tr_ty_open_p(c, tps))) {
                             if (!xa_tr_ty_head(c).is_none()) {
                                 xa_trdyn_free_impls_p(cons(tlow, xa_tr_all_supers(tlow, ctx)), xa_tr_ty_head(c), ctx)
@@ -2043,7 +2043,9 @@ pub fn xa_trdyn_mark_p(x: Val) -> Val {
 
 /// The checker's view of a marked receiver: each `__xat_any` argument read as gradual `any` (identity otherwise).
 pub fn xa_trdyn_unmark(c: Val) -> Val {
-    if (pairp(c) && al_truthy(&(xa_proper_list_p(c))) && al_truthy(&(xa_trdyn_some_mark_p(tail(c))))) {
+    if (pairp(c) &&
+        al_truthy(&(xa_asm_proper_list_p(c))) &&
+        al_truthy(&(xa_trdyn_some_mark_p(tail(c))))) {
         cons(head(c), xa_trdyn_unmarks(tail(c), None))
     } else {
         c
@@ -2075,7 +2077,7 @@ pub fn xa_trdyn_unmarks(xs: Val, acc: Val) -> Val {
 /// any other receiver is returned unchanged.
 pub fn xa_trdyn_disp_ty(dty: Val, tlow: Val, tps: Val, ctx: Val) -> Val {
     let pr = if (pairp(dty) &&
-            al_truthy(&(xa_proper_list_p(dty))) &&
+            al_truthy(&(xa_asm_proper_list_p(dty))) &&
             xa_tr_abs_p(tps).is_none() &&
             al_truthy(&(xa_tr_ty_open_p(dty, tps))) &&
             (!xa_tr_ty_head(dty).is_none())) {
@@ -2660,24 +2662,12 @@ pub fn xa_trdyn_eq_chk(arg_vals: Val, state: Val, res: Val) -> Val {
     res
 }
 
-/// Tests whether an escaping function is a dyn thunk (Section 4.5): taken only by a pack, effect-tracked through
-/// the dyn type, so it needs no `!dyn`; an effectful one still sets the module's escape flag.
-pub fn xa_trdyn_thunk_fn_p(nm: Val) -> Val {
-    (
-        stringp(nm) &&
-        (
-            (nm.len() > 10) &&
-            ((&nm[0..10] /* approximate: byte-string sub, panics off a UTF-8 boundary */) == "__xat_dyn_")
-        )
-    )
-}
-
 /// Escaping functions minus the dyn thunks: a pack does not inherit its thunks' effects (each dyn call is
 /// charged them through the dyn type instead).
 pub fn xa_trdyn_drop_thunks(xs: Val, acc: Val) -> Val {
     if xs.is_none() {
         reverse(acc)
-    } else if al_truthy(&(xa_trdyn_thunk_fn_p(head(xs)))) {
+    } else if al_truthy(&(xa_air_v_dyn_thunk_p(head(xs)))) {
         xa_trdyn_drop_thunks(tail(xs), acc)
     } else {
         xa_trdyn_drop_thunks(tail(xs), cons(head(xs), acc))
@@ -2688,7 +2678,7 @@ pub fn xa_trdyn_drop_thunks(xs: Val, acc: Val) -> Val {
 pub fn xa_trdyn_keep_thunks(xs: Val, acc: Val) -> Val {
     if xs.is_none() {
         reverse(acc)
-    } else if al_truthy(&(xa_trdyn_thunk_fn_p(head(xs)))) {
+    } else if al_truthy(&(xa_air_v_dyn_thunk_p(head(xs)))) {
         xa_trdyn_keep_thunks(tail(xs), cons(head(xs), acc))
     } else {
         xa_trdyn_keep_thunks(tail(xs), acc)
@@ -2812,7 +2802,7 @@ pub fn xa_trdyn_canon_args(xs: Val, acc: Val) -> Val {
                 if n.is_none() {
                     sym("!pure")
                 } else {
-                    xa_tref_render(n)
+                    xa_tr_stub_caps(n)
                 }
             },
             acc

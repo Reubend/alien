@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 85 fns, 0 structs | 10 effectful]
+// [Alien pure view (ts) | 83 fns, 0 structs | 10 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -116,15 +116,6 @@ export function xaAcrOkP(r: unknown): unknown {
   return (pairp(r) && al_bool((!(head(r) === null))));
 }
 
-/** Extract parameter type strings from parsed Alien-S v2 parameter descriptors ((nm ty nil) ...). */
-export function xaAcrParamTypes(params: unknown, acc: unknown): unknown {
-  if ((params === null)) {
-    return reverse(acc);
-  } else {
-    return xaAcrParamTypes(tail(params), cons(nth(1n, head(params)), acc));
-  }
-}
-
 /** True iff every element of a type-name list equals "val". */
 export function xaAcrAllValTypesP(tys: unknown): unknown {
   if ((tys === null)) {
@@ -166,19 +157,10 @@ export function xaAcrMergeMap(src: unknown, dst: unknown): unknown {
   return xaAcrMergeMapKeys(mapKeys(src), src, dst);
 }
 
-/** Collect label names from stock AIR (data ...) records into a membership map. */
-export function xaAcrCollectAirDataNames(items: unknown, acc: unknown): unknown {
-  if ((items === null)) {
-    return acc;
-  } else {
-    return xaAcrCollectAirDataNames(tail(items), xaSbPut(nth(0n, head(items)), true, acc));
-  }
-}
-
 /** Build the complete set of stock .data and AIR (data ...) labels to prevent collisions. */
 // local
 function xaAcrStockDataNamesFrom(items: unknown): unknown {
-  return xaAcrCollectAirDataNames(items, xaAirM4bCollectDataLbls(xaAirM4bRtDataOpts(null, null), new Map()));
+  return xaO2TotalCandsetLoop(items, xaAirM4bCollectDataLbls(xaAirM4bRtDataOpts(null, null), new Map()));
 }
 
 /**
@@ -299,7 +281,7 @@ export function xaAcrValRtForms(forms: unknown, expSigs: unknown, stockRt: unkno
         const params = nth(1n, hdr);
         const rets = nth(2n, hdr);
         const attrs = nth(3n, hdr);
-        const ptypes = xaAcrParamTypes(params, null);
+        const ptypes = xaO2CollectRhss(params, null);
         const arity = xaListLen(ptypes);
         const aliases = xaAcrCollectEntryAliases(attrs, null);
         const ehit = xaSbGet(nm, expSigs);
@@ -614,8 +596,7 @@ export function xaAcrIndexAsmRoots(roots: unknown, acc: unknown): unknown {
 }
 
 /** Check explicit native ABI argument types, including the exact count. */
-// local
-function xaAcrAsmArgsMatch(args: unknown, types: unknown, table: unknown): unknown {
+export function xaAcrAsmArgsMatch(args: unknown, types: unknown, table: unknown): unknown {
   if ((args === null)) {
     return al_bool((types === null));
   } else if ((types === null)) {
@@ -628,8 +609,7 @@ function xaAcrAsmArgsMatch(args: unknown, types: unknown, table: unknown): unkno
 }
 
 /** AIR's built-in verifier does not enforce handwritten call.rt signatures. */
-// local
-function xaAcrAsmSignatureOk(args: unknown, rets: unknown, table: unknown, rootsM: unknown): unknown {
+export function xaAcrAsmSignatureOk(args: unknown, rets: unknown, table: unknown, rootsM: unknown): unknown {
   const root = xaSbGetVal(xaAirVCalleeName(args), rootsM);
   return (
     (root === null)
@@ -647,7 +627,7 @@ function xaAcrCheckAsmInsts(is: unknown, i: unknown, n: unknown, table: unknown,
     const ins = xaAirVInstAt(is, i);
     const op = xaAirInstOp(ins);
     if ((al_truthy(xaAirVAnyCallOpP(op)) &&
-      (!(al_truthy(xaAcrAsmSignatureOk(xaAirInstArgs(ins), xaAcrParamTypes(xaAirInstDsts(ins), null), table, rootsM)))))) {
+      (!(al_truthy(xaAcrAsmSignatureOk(xaAirInstArgs(ins), xaO2CollectRhss(xaAirInstDsts(ins), null), table, rootsM)))))) {
       throw new Error((pfx + (": ASM call signature mismatch: " + xaAirVCalleeName(xaAirInstArgs(ins)))));
     } else {
       return xaAcrCheckAsmInsts(is, al_wrap((i + 1n)), n, table, rootsM, pfx);

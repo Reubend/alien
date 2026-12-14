@@ -1756,10 +1756,6 @@
     (add-ri 7 2)
     (jmp "rt_fatal_str")))
 
-;; Drop the first n elements of list xs (tail-recursive).
-(def xa-air-m4b-drop-n (n xs)
-  (if (or (<= n 0) (null xs)) xs (xa-air-m4b-drop-n (- n 1) (cdr xs))))
-
 ;; Patch forward numeric M4b try/unwind IR for tc-r15: push 15 (18 15) becomes push-i 7 (20 7); r15 save/reload is dropped.
 ;; The 14-instruction realigned arena-unwind call of rt_unwind_return (push rdi; push r9; ...; pop rdi) becomes a call
 ;; to rt_m4b_ur_arena_r15, an rbp-framed helper whose Win64 SEH record can describe its dynamic stack alignment.
@@ -1772,7 +1768,7 @@
          (xa-air-m4b-patch-r15-try-loop (cdr ir) (cons (list 20 7) acc)))
         ((and (equal ins (list 18 7)) (pairp (cdr ir)) (equal (car (cdr ir)) (list 18 9))
               (equal (nth 8 ir) (list 9 "rt_arena_unwind_to")) (equal (nth 13 ir) (list 19 7)))
-         (xa-air-m4b-patch-r15-try-loop (xa-air-m4b-drop-n 14 ir) (cons (list 9 "rt_m4b_ur_arena_r15") acc)))
+         (xa-air-m4b-patch-r15-try-loop (xa-gtyp-drop-n 14 ir) (cons (list 9 "rt_m4b_ur_arena_r15") acc)))
         ((or (equal ins (list 71 392 15)) (equal ins (list 2 15 5 -32)))
          (xa-air-m4b-patch-r15-try-loop (cdr ir) acc))
         (t
@@ -2330,12 +2326,6 @@
 ;;; Emitted only on x86-64 SysV when LEB128/ZigZag FFI routines are shaken in (or in JIT mode).
 ;;; Pure instructions only (zero inline data in .text); respects ALIEN_NO_BMI2=1 for A/B testing.
 
-;; Concatenate a list of raw byte integers into a binary string for `(ascii ...)`.
-(def- xa-rt-bmi2-bytes (bs acc)
-  (if (null bs)
-    (bytes-concat (reverse acc))
-    (xa-rt-bmi2-bytes (cdr bs) (cons (bytes-byte (car bs)) acc))))
-
 ;; Environment key whose value `1` makes `rt_ffi_bmi2_probe` pick the portable LEB128/ZigZag path (14 bytes).
 (def xa-rt-bmi2-env-key () "ALIEN_NO_BMI2=")
 
@@ -2412,8 +2402,8 @@
 
 ;; Emit `rt_ffi_leb128_dec_bmi2` part A: frameless 1-byte single fast path + bulk ZigZag array PEXT loop.
 (def- xa-rt-ffi-bmi2-dec-arr-onto (acc)
-  (let ((pext-rax-r11 (xa-rt-bmi2-bytes '(196 194 250 245 195) nil))
-        (pext-rax-rbx (xa-rt-bmi2-bytes '(196 226 250 245 195) nil)))
+  (let ((pext-rax-r11 (xa-md-bytes-loop '(196 194 250 245 195) nil))
+        (pext-rax-rbx (xa-md-bytes-loop '(196 226 250 245 195) nil)))
     (xa-asm acc
       (label "rt_ffi_leb128_dec_bmi2")
       ;; Zero-push 1-byte fast path for single scalar decode (mode_cnt < 0).
@@ -2492,8 +2482,8 @@
 
 ;; Emit `rt_ffi_leb128_dec_bmi2` part B: multi-byte single scalar PEXT decoder (-1 unsigned, -2 zigzag) + exit.
 (def- xa-rt-ffi-bmi2-dec-one-onto (acc)
-  (let ((pext-rax-r11 (xa-rt-bmi2-bytes '(196 194 250 245 195) nil))
-        (pext-rax-rbx (xa-rt-bmi2-bytes '(196 226 250 245 195) nil)))
+  (let ((pext-rax-r11 (xa-md-bytes-loop '(196 194 250 245 195) nil))
+        (pext-rax-rbx (xa-md-bytes-loop '(196 226 250 245 195) nil)))
     (xa-asm acc
       (label ".Lbd_one")
       (mov-rr 0 2) (sub-rr 0 6)

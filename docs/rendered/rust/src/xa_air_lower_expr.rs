@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 157 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 156 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -3208,9 +3208,8 @@ pub fn xa_air_l_rcc_cur_rty(st: Val) -> Val {
 }
 
 /// Populate reserved SSA parameter-name set using in-place `!map` without allocating an unused identity env map.
-// local
 // !unique: used: !map, -> !map
-fn xa_air_l_seed_param_used(params: Val, used: HashMap<Val, Val>) -> HashMap<Val, Val> {
+pub fn xa_air_l_seed_param_used(params: Val, used: HashMap<Val, Val>) -> HashMap<Val, Val> {
     if params.is_none() {
         used
     } else {
@@ -3617,15 +3616,6 @@ pub fn xa_air_l_s1_own_copy(names: Val, olds: Val, news: Val, st: Val) -> Val {
     }
 }
 
-/// Environment with each name rebound to its new SSA value.
-pub fn xa_air_l_s1_rebind(names: Val, news: Val, env: Val) -> Val {
-    if (names.is_none() || news.is_none()) {
-        env
-    } else {
-        xa_air_l_s1_rebind(tail(names), tail(news), xa_sb_put(head(names), head(news), env))
-    }
-}
-
 /// Lower the `(__xa_self_hdr core)` marker: jump to a fresh `s1_*` header taking the unguarded parameters (raw `f64` ones
 /// unboxed, as `body_0` takes them), rebind those, record the guarded parameters' SSA values in the plan, and lower `core`
 /// in tail position there. Without an installed plan, outside a constant-stack tail position, or for a second marker,
@@ -3660,7 +3650,7 @@ pub fn xa_air_l_s1_open(x: Val, env: Val, in_tail: Val, want_mv: Val, kstk: Val,
         );
         let st3 = xa_air_l_s1_own_copy(ngn, ngv, head(bxr), xa_air_l_rcc_emit_boxes(head(pr), head(bxr), ngt, st2));
         let gvals = xa_air_l_s1_pick_set(vals, gm, None);
-        xa_air_l_eval(x, xa_air_l_s1_rebind(ngn, head(bxr), env), in_tail, want_mv, kstk, xa_air_l_st_set_self1(
+        xa_air_l_eval(x, xa_air_l_put_mut_params(ngn, head(bxr), env), in_tail, want_mv, kstk, xa_air_l_st_set_self1(
             st3,
             vec![sym("self1"), gm, nth(2, plan), nth(3, plan), nth(4, plan), head(br), gvals, None]
         ))
@@ -3703,7 +3693,7 @@ pub fn xa_air_l_s1_self_jump(vnames: Val, cvargs: Val, self_tgt: Val, st: Val) -
                 None,
                 None
             ),
-            xa_air_l_st_set_self1(st, xa_append_fast(xa_air_l_cw_first_n(plan, 7, None), vec![true]))
+            xa_air_l_st_set_self1(st, xa_append_fast(xa_air_l_symcase_take(plan, 7, None), vec![true]))
         )
     } else {
         xa_air_l_close_blk(

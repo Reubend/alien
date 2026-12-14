@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 180 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 178 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_nt_err/1, xa_nt_head_name/1, xa_nt_head_p/2, xa_nt_head_any_p/1, xa_nt_import_aliases/2, xa_nt_any_top_p/1, xa_nt_any_p/1, xa_nt_desugar_forms/1, xa_nt_nested_roots/2, xa_nt_case_bodies/2, xa_nt_head_cand/1, xa_nt_chk_nested/2, xa_nt_ds_list/3, xa_nt_ds_body/3, xa_nt_valid_sym_p/1, xa_nt_valid_binder_p/1, xa_nt_valid_type_ident_p/1, xa_nt_numeric_text_p/1, xa_nt_valid_type_sym_p/1, xa_nt_chk_tparams/2, xa_nt_chk_hdr/1, xa_nt_chk_base/1, xa_nt_chk_field/1, xa_nt_len_slot/1, xa_nt_chk_len_expr/2, xa_nt_chk_no_len_param/2, xa_nt_hdr_tparams/2, xa_nt_desugar_form/1, xa_nt_decl_args/2, xa_nt_unit/2, xa_nt_nested_err/0, xa_nt_marker_p/1, xa_nt_strip_marker/1, xa_nt_carrier_spec/1, xa_nt_carrier_p/1, xa_nt_chk_carrier/1, xa_nt_meta/1, xa_nt_meta_tparams/2, xa_nt_meta_form_p/1, xa_nt_collect_metas/2, xa_nt_step_name/2, xa_nt_mentions_p/2, xa_nt_plain_tps/2, xa_nt_fmt_path/2, xa_nt_resolve_chain/3, xa_nt_resolve_chain_next/5, xa_nt_code_rk/1, xa_nt_affine_raw_p/1, xa_nt_seed_reps/2, xa_nt_names/2, xa_nt_collect_bases/2, xa_nt_collect_all/3, xa_nt_collect_bodies/2, xa_nt_unwrap_top/1, xa_nt_meta_forms/2, xa_nt_seed_typmeta/2, xa_nt_scan_seed/2, xa_nt_imported_names/2, xa_nt_drop_names/3, xa_nt_helper_seed/3, xa_nt_helper_put/3, xa_nt_helper_names/2, xa_nt_defun_name/1, xa_nt_chk_helper_redefs/7, xa_nt_chk_helper_hits/2, xa_nt_helper_clash/2, xa_nt_genfn_count/2, xa_nt_rep/2, xa_nt_rep_test/3, xa_nt_raw_read/4, xa_nt_tpsyms/1, xa_nt_mk_fn/3, xa_nt_strip_nil/1, xa_nt_acc_fn/3, xa_nt_with_fn/3, xa_nt_pred_fn/3, xa_nt_expand_decl/3, xa_nt_code/2, xa_nt_code_of_raw/2, xa_nt_norm_code/2, xa_nt_code_p/1, xa_nt_code_name/1, xa_nt_code_cls/1, xa_nt_cast_head_p/1, xa_nt_cast_type/1, xa_nt_cast_code/3, xa_nt_fn_plain_tps/2, xa_nt_code_cls_of/1, xa_nt_member_cls/2, xa_nt_members/1, xa_nt_members_inner/1, xa_nt_overlap/4, xa_nt_cls_overlap_p/2, xa_nt_chk_pred_call/3, xa_nt_disp/1, xa_nt_pred_name/2, xa_nt_chk_pred_value/2, xa_nt_code_has_nt_p/1, xa_nt_list_has_nt_p/1, xa_nt_all_known_p/1, xa_nt_member_in_p/2, xa_nt_common_p/2, xa_nt_code_disp/1, xa_nt_disp_list/2, xa_nt_ident/1, xa_nt_known_p/1, xa_nt_chk_eq_call/3, xa_nt_eq_err/3, xa_nt_chk_case_mono/5, xa_nt_case_lit/1, xa_nt_lit_kind/1, xa_nt_lit_kind_list/1, xa_nt_coll_op_p/1, xa_nt_chk_coll_call/3, xa_nt_eq_op_p/1, xa_nt_refined_name_p/3, xa_nt_refined_claims/3, xa_nt_gref_var/3, xa_nt_gref_push_g/6, xa_nt_gref_push_pol/3, xa_nt_gref_pol/4, xa_nt_gref_pos/3, xa_nt_gref_neg/3, xa_nt_gref_bare_name_p/1, xa_nt_gref_bare_p/2, xa_nt_gref_leaf/4, xa_nt_gref_hole/4, xa_nt_gref_step/5, xa_nt_gref_zip_g/6, xa_nt_gref_rec_pairs/4, xa_nt_gref_unknown_fields/2, xa_nt_gref_seq/1, xa_nt_gref_elems/4, xa_nt_gref_app_p/2, xa_nt_gref_seq_pairs/3, xa_nt_gref_each/3, xa_nt_gref_to_each/3, xa_nt_gref_zip/3, xa_nt_gchk_refined/4, xa_nt_gchk_refined_in/4, xa_nt_gchk_refined_args/4, xa_nt_gchk_refined_unk/3, xa_nt_chk_sym_val/3, xa_nt_chk_mono_call/6, xa_nt_gmember_code/2, xa_nt_gcode/3, xa_nt_gcode_list/4, xa_nt_gchk_call/5, xa_nt_gchk_apply/4, xa_nt_gchk_refined_els/4, xa_nt_gchk_refined_all/4, xa_nt_geq_code/3, xa_nt_strip_struct_pfx/2, xa_nt_gcast_term/2, xa_nt_ntu_p/1, xa_nt_ntb_p/1, xa_nt_amp_of/1, xa_nt_rw_ref/4, xa_nt_bang_of/1, xa_nt_amp_base/1, xa_nt_head_ref/2, xa_nt_rw_type/2, xa_nt_rw_types/3, xa_nt_rw_params/3, xa_nt_rw_tail/2, xa_nt_rw_binds/3, xa_nt_typed_bind_p/1, xa_nt_rw_expr/2, xa_nt_rw_variants/3, xa_nt_rw_vfields/3, xa_nt_rw_list/3, xa_nt_rw_top_list/3, xa_nt_rw_top_variants/4, xa_nt_rw_forms/2, xa_nt_affine_acc_name/3, xa_nt_proj_step_p/3, xa_nt_proj_root/3, xa_nt_proj_call_p/3, xa_nt_unproj_args/4, xa_nt_mod_rw_prefixed/3]).
+-export([xa_nt_err/1, xa_nt_head_name/1, xa_nt_head_p/2, xa_nt_head_any_p/1, xa_nt_import_aliases/2, xa_nt_any_top_p/1, xa_nt_any_p/1, xa_nt_desugar_forms/1, xa_nt_nested_roots/2, xa_nt_case_bodies/2, xa_nt_head_cand/1, xa_nt_chk_nested/2, xa_nt_ds_list/3, xa_nt_ds_body/3, xa_nt_valid_sym_p/1, xa_nt_valid_binder_p/1, xa_nt_valid_type_ident_p/1, xa_nt_numeric_text_p/1, xa_nt_valid_type_sym_p/1, xa_nt_chk_tparams/2, xa_nt_chk_hdr/1, xa_nt_chk_base/1, xa_nt_chk_field/1, xa_nt_len_slot/1, xa_nt_chk_len_expr/2, xa_nt_chk_no_len_param/2, xa_nt_hdr_tparams/2, xa_nt_desugar_form/1, xa_nt_decl_args/2, xa_nt_unit/2, xa_nt_nested_err/0, xa_nt_marker_p/1, xa_nt_strip_marker/1, xa_nt_carrier_spec/1, xa_nt_carrier_p/1, xa_nt_chk_carrier/1, xa_nt_meta/1, xa_nt_meta_tparams/2, xa_nt_meta_form_p/1, xa_nt_collect_metas/2, xa_nt_step_name/2, xa_nt_mentions_p/2, xa_nt_plain_tps/2, xa_nt_fmt_path/2, xa_nt_resolve_chain/3, xa_nt_resolve_chain_next/5, xa_nt_code_rk/1, xa_nt_affine_raw_p/1, xa_nt_seed_reps/2, xa_nt_names/2, xa_nt_collect_bases/2, xa_nt_collect_all/3, xa_nt_collect_bodies/2, xa_nt_unwrap_top/1, xa_nt_meta_forms/2, xa_nt_seed_typmeta/2, xa_nt_scan_seed/2, xa_nt_imported_names/2, xa_nt_drop_names/3, xa_nt_helper_seed/3, xa_nt_helper_names/2, xa_nt_defun_name/1, xa_nt_chk_helper_redefs/7, xa_nt_chk_helper_hits/2, xa_nt_helper_clash/2, xa_nt_genfn_count/2, xa_nt_rep/2, xa_nt_rep_test/3, xa_nt_raw_read/4, xa_nt_tpsyms/1, xa_nt_mk_fn/3, xa_nt_strip_nil/1, xa_nt_acc_fn/3, xa_nt_with_fn/3, xa_nt_pred_fn/3, xa_nt_expand_decl/3, xa_nt_code/2, xa_nt_code_of_raw/2, xa_nt_norm_code/2, xa_nt_code_p/1, xa_nt_code_name/1, xa_nt_code_cls/1, xa_nt_cast_head_p/1, xa_nt_cast_type/1, xa_nt_cast_code/3, xa_nt_fn_plain_tps/2, xa_nt_code_cls_of/1, xa_nt_member_cls/2, xa_nt_members/1, xa_nt_members_inner/1, xa_nt_overlap/4, xa_nt_cls_overlap_p/2, xa_nt_chk_pred_call/3, xa_nt_disp/1, xa_nt_pred_name/2, xa_nt_chk_pred_value/2, xa_nt_code_has_nt_p/1, xa_nt_list_has_nt_p/1, xa_nt_all_known_p/1, xa_nt_member_in_p/2, xa_nt_common_p/2, xa_nt_code_disp/1, xa_nt_disp_list/2, xa_nt_ident/1, xa_nt_known_p/1, xa_nt_chk_eq_call/3, xa_nt_eq_err/3, xa_nt_chk_case_mono/5, xa_nt_case_lit/1, xa_nt_lit_kind/1, xa_nt_lit_kind_list/1, xa_nt_coll_op_p/1, xa_nt_chk_coll_call/3, xa_nt_eq_op_p/1, xa_nt_refined_name_p/3, xa_nt_refined_claims/3, xa_nt_gref_var/3, xa_nt_gref_push_g/6, xa_nt_gref_push_pol/3, xa_nt_gref_pol/4, xa_nt_gref_pos/3, xa_nt_gref_neg/3, xa_nt_gref_bare_name_p/1, xa_nt_gref_bare_p/2, xa_nt_gref_leaf/4, xa_nt_gref_hole/4, xa_nt_gref_step/5, xa_nt_gref_zip_g/6, xa_nt_gref_rec_pairs/4, xa_nt_gref_unknown_fields/2, xa_nt_gref_seq/1, xa_nt_gref_elems/4, xa_nt_gref_app_p/2, xa_nt_gref_seq_pairs/3, xa_nt_gref_to_each/3, xa_nt_gref_zip/3, xa_nt_gchk_refined/4, xa_nt_gchk_refined_in/4, xa_nt_gchk_refined_args/4, xa_nt_gchk_refined_unk/3, xa_nt_chk_sym_val/3, xa_nt_chk_mono_call/6, xa_nt_gmember_code/2, xa_nt_gcode/3, xa_nt_gcode_list/4, xa_nt_gchk_call/5, xa_nt_gchk_apply/4, xa_nt_gchk_refined_els/4, xa_nt_gchk_refined_all/4, xa_nt_geq_code/3, xa_nt_strip_struct_pfx/2, xa_nt_gcast_term/2, xa_nt_ntu_p/1, xa_nt_ntb_p/1, xa_nt_amp_of/1, xa_nt_rw_ref/4, xa_nt_bang_of/1, xa_nt_amp_base/1, xa_nt_head_ref/2, xa_nt_rw_type/2, xa_nt_rw_types/3, xa_nt_rw_params/3, xa_nt_rw_tail/2, xa_nt_rw_binds/3, xa_nt_typed_bind_p/1, xa_nt_rw_expr/2, xa_nt_rw_variants/3, xa_nt_rw_vfields/3, xa_nt_rw_list/3, xa_nt_rw_top_list/3, xa_nt_rw_top_variants/4, xa_nt_rw_forms/2, xa_nt_affine_acc_name/3, xa_nt_proj_step_p/3, xa_nt_proj_root/3, xa_nt_proj_call_p/3, xa_nt_unproj_args/4, xa_nt_mod_rw_prefixed/3]).
 
 %% Raises a newtype declaration diagnostic with the exact `Macro expansion error:` prefix the old macro produced.
 xa_nt_err(Msg) ->
@@ -110,11 +110,11 @@ xa_nt_nested_roots(Forms, Acc) ->
         true -> Acc;
         false -> case ((xa_nt_head_cand(al_car(Forms)) =:= "module") andalso
             al_pairp(al_cdr(al_car(Forms))) andalso
-            al_truthy(xa_proper_list_p(al_car(Forms)))) of
+            al_truthy(xa_asm_proper_list_p(al_car(Forms)))) of
             true -> xa_nt_nested_roots(xa_rev_prepend(al_cdr(al_cdr(al_car(Forms))), al_cdr(Forms)), Acc);
             false -> case al_truthy(xa_nt_head_any_p(xa_nt_head_cand(al_car(Forms)))) of
                 true -> xa_nt_nested_roots(al_cdr(Forms), Acc);
-                false -> case (al_pairp(al_car(Forms)) andalso al_truthy(xa_proper_list_p(al_car(Forms)))) of
+                false -> case (al_pairp(al_car(Forms)) andalso al_truthy(xa_asm_proper_list_p(al_car(Forms)))) of
                     true -> xa_nt_nested_roots(al_cdr(Forms), xa_rev_prepend(al_cdr(al_car(Forms)), Acc));
                     false -> xa_nt_nested_roots(al_cdr(Forms), Acc)
                 end
@@ -126,7 +126,7 @@ xa_nt_nested_roots(Forms, Acc) ->
 xa_nt_case_bodies(Cls, Stk) ->
     case al_null((is_list(Cls) andalso Cls =/= [])) of
         true -> Stk;
-        false -> case (al_pairp(al_car(Cls)) andalso al_truthy(xa_proper_list_p(al_car(Cls)))) of
+        false -> case (al_pairp(al_car(Cls)) andalso al_truthy(xa_asm_proper_list_p(al_car(Cls)))) of
             true -> xa_nt_case_bodies(al_cdr(Cls), xa_rev_prepend(al_cdr(al_car(Cls)), Stk));
             false -> xa_nt_case_bodies(al_cdr(Cls), Stk)
         end
@@ -166,13 +166,13 @@ xa_nt_chk_nested(Cur, Stk) ->
             end,
             case al_truthy(xa_str_in(Hn, "quote", "quasiquote")) of
                 true -> xa_nt_chk_nested(al_cdr(Cur), Stk);
-                false -> case ((Hn =:= "case") andalso al_pairp(al_cdr(E)) andalso al_truthy(xa_proper_list_p(E))) of
+                false -> case ((Hn =:= "case") andalso al_pairp(al_cdr(E)) andalso al_truthy(xa_asm_proper_list_p(E))) of
                     true -> xa_nt_chk_nested(al_cons(al_nth(1, E), xa_nt_case_bodies(al_cdr(al_cdr(E)), nil)), Stk2);
                     false -> case (al_truthy(xa_nt_head_any_p(Hn)) andalso
                         al_pairp(al_cdr(E)) andalso
                         al_pairp(al_cdr(al_cdr(E)))) of
                         true -> xa_nt_nested_err();
-                        false -> case al_truthy(xa_proper_list_p(E)) of
+                        false -> case al_truthy(xa_asm_proper_list_p(E)) of
                             true -> xa_nt_chk_nested(E, Stk2);
                             false -> xa_nt_chk_nested(al_cdr(Cur), Stk)
                         end
@@ -370,7 +370,7 @@ xa_nt_chk_hdr(Hdr) ->
             false -> xa_nt_err(("invalid type name " ++ format_sexp(Hdr)))
         end;
         false -> case ((is_list(Hdr) andalso Hdr =/= []) andalso
-            al_truthy(xa_proper_list_p(Hdr)) andalso
+            al_truthy(xa_asm_proper_list_p(Hdr)) andalso
             al_truthy(xa_nt_valid_type_ident_p(al_car(Hdr)))) of
             true -> case al_pairp(al_cdr(Hdr)) of
                 true -> xa_nt_chk_tparams(al_cdr(Hdr), [string:lowercase(al_str(al_car(Hdr)))]);
@@ -384,7 +384,7 @@ xa_nt_chk_hdr(Hdr) ->
 xa_nt_chk_base(Base) ->
     case (al_truthy(xa_nt_valid_type_sym_p(Base)) orelse
         ((is_list(Base) andalso Base =/= []) andalso
-            al_truthy(xa_proper_list_p(Base)) andalso
+            al_truthy(xa_asm_proper_list_p(Base)) andalso
             al_truthy(xa_nt_valid_type_sym_p(al_car(Base))) andalso
             al_pairp(al_cdr(Base)))) of
         true -> true;
@@ -454,7 +454,7 @@ xa_nt_chk_no_len_param(Stk, Tps) ->
                 true -> true;
                 false -> xa_nt_chk_len_expr([Ls], Tps)
             end,
-            case ((is_list(T0) andalso T0 =/= []) andalso al_truthy(xa_proper_list_p(T0))) of
+            case ((is_list(T0) andalso T0 =/= []) andalso al_truthy(xa_asm_proper_list_p(T0))) of
                 true -> xa_nt_chk_no_len_param(xa_rev_prepend(T0, al_cdr(Stk)), Tps);
                 false -> xa_nt_chk_no_len_param(al_cdr(Stk), Tps)
             end
@@ -472,7 +472,7 @@ xa_nt_hdr_tparams(Hdr, Acc) ->
 
 %% Validates one declaration and returns its carrier `(struct Hdr (field (__xa_ntbase Base)))`.
 xa_nt_desugar_form(F) ->
-    case al_null(case al_truthy(xa_proper_list_p(F)) of
+    case al_null(case al_truthy(xa_asm_proper_list_p(F)) of
         true ->
             (al_pairp(al_cdr(F)) andalso al_pairp(al_cdr(al_cdr(F))));
         false -> nil
@@ -654,7 +654,7 @@ xa_nt_mentions_p(Stk, Tps) ->
             (not al_null(al_car(Stk))) andalso
             al_truthy(member(string:lowercase(al_str(al_car(Stk))), Tps))) of
             true -> true;
-            false -> case (al_pairp(al_car(Stk)) andalso al_truthy(xa_proper_list_p(al_car(Stk)))) of
+            false -> case (al_pairp(al_car(Stk)) andalso al_truthy(xa_asm_proper_list_p(al_car(Stk)))) of
                 true -> xa_nt_mentions_p(xa_rev_prepend(al_car(Stk), al_cdr(Stk)), Tps);
                 false -> xa_nt_mentions_p(al_cdr(Stk), Tps)
             end
@@ -899,15 +899,8 @@ xa_nt_helper_seed(Ns, St, Hm) ->
             xa_nt_helper_seed(
                 al_cdr(Ns),
                 St,
-                xa_nt_helper_put(xa_nt_helper_names(al_car(Ns), St), al_car(Ns), Hm)
+                xa_air_l_scc_store_eff(xa_nt_helper_names(al_car(Ns), St), al_car(Ns), Hm)
             )
-    end.
-
-%% Adds helper names `hs` of newtype `n` to helper map `hm`.
-xa_nt_helper_put(Hs, N, Hm) ->
-    case (Hs =:= nil orelse Hs =:= []) of
-        true -> Hm;
-        false -> xa_nt_helper_put(al_cdr(Hs), N, xa_sb_put(al_car(Hs), N, Hm))
     end.
 
 %% Generated helper names of newtype `n` in emission order: `make-<n>`, `<n>-p` (not for an affine newtype),
@@ -1870,7 +1863,7 @@ xa_nt_gref_step(Da, Dk, Subst, St, Rem) ->
     false -> Da
 end, al_nth(1, Dk)), Rem);
             false -> case ((is_list(Da) andalso Da =/= []) andalso (al_car(Da) =:= "or")) of
-                true -> xa_nt_gref_each(al_nth(1, Da), Dk, Rem);
+                true -> xa_nt_gref_push_pol(al_nth(1, Da), Dk, Rem);
                 false -> case (al_car(Dk) =:= "or") of
                     true -> xa_nt_gref_to_each(Da, al_nth(1, Dk), Rem);
                     false -> case al_null((is_list(Da) andalso Da =/= [])) of
@@ -1931,7 +1924,7 @@ xa_nt_gref_rec_pairs(Da, Dk, Subst, Rem) ->
     Fa = xa_gtrec_flat(Da, Subst),
     Fk = xa_gtrec_flat(Dk, Subst),
     C = xa_gtrec_cmp(xa_gtrec_f_fields(Fa), xa_gtrec_f_fields(Fk), true, nil, nil, nil),
-    xa_gtrec_push_pairs(
+    xa_obj_wasm_bs(
         al_nth(1, C),
         case (al_truthy(al_nth(1, Fa)) andalso al_null(al_nth(2, Fa))) of
             true -> xa_nt_gref_unknown_fields(al_nth(3, C), Rem);
@@ -1977,7 +1970,7 @@ xa_nt_gref_elems(Da, Dk, Subst, Rem) ->
         false -> case (al_truthy(xa_nt_gref_app_p(Da, "list")) andalso al_truthy(xa_nt_gref_app_p(Dk, "pair"))) of
             true -> [al_cons(al_car(al_nth(2, Da)), al_car(al_nth(2, Dk))) | al_cons(al_cons(Da, xa_nth_safe(1, al_nth(2, Dk))), Rem)];
             false -> case (al_truthy(xa_gtrec_term_p(Da)) andalso al_truthy(xa_nt_gref_app_p(Dk, "map"))) of
-                true -> xa_nt_gref_each(
+                true -> xa_nt_gref_push_pol(
                     xa_gtrec_field_types(xa_gtrec_f_fields(xa_gtrec_flat(Da, Subst)), nil),
                     xa_nth_safe(1, al_nth(2, Dk)),
                     Rem
@@ -2007,7 +2000,7 @@ xa_nt_gref_seq_pairs(Sa, Sk, Rem) ->
     case ((Sa =:= nil orelse Sa =:= []) orelse (Sk =:= nil orelse Sk =:= [])) of
         true -> Rem;
         false -> case (al_car(Sk) =:= "hom") of
-            true -> xa_nt_gref_each(al_cdr(Sa), al_nth(1, Sk), Rem);
+            true -> xa_nt_gref_push_pol(al_cdr(Sa), al_nth(1, Sk), Rem);
             false -> case (al_car(Sa) =:= "hom") of
                 true -> xa_nt_gref_to_each(al_nth(1, Sa), al_cdr(Sk), Rem);
                 false -> case (xa_list_len(al_cdr(Sa)) =:= xa_list_len(al_cdr(Sk))) of
@@ -2016,13 +2009,6 @@ xa_nt_gref_seq_pairs(Sa, Sk, Rem) ->
                 end
             end
         end
-    end.
-
-%% Pushes `(a . k)` for every actual term `a` of `as` against expected term `k` onto `rem`.
-xa_nt_gref_each(As, K, Rem) ->
-    case al_null((is_list(As) andalso As =/= [])) of
-        true -> Rem;
-        false -> xa_nt_gref_each(al_cdr(As), K, al_cons(al_cons(al_car(As), K), Rem))
     end.
 
 %% Pushes `(a . k)` for actual term `a` against every expected term `k` of `ks` onto `rem`.
@@ -2356,7 +2342,7 @@ xa_nt_bang_of(B) ->
     case (is_atom(B) andalso (not (B =:= nil orelse B =:= []))) of
         true -> al_sym(("!" ++ al_str(B)));
         false -> case ((is_list(B) andalso B =/= []) andalso
-            al_truthy(xa_proper_list_p(B)) andalso
+            al_truthy(xa_asm_proper_list_p(B)) andalso
             is_atom(al_car(B)) andalso
             (not al_null(al_car(B)))) of
             true -> al_cons(al_sym(("!" ++ al_str(al_car(B)))), al_cdr(B));
@@ -2426,7 +2412,7 @@ xa_nt_rw_type(T0, Stbl) ->
                             Stbl
                         )
                 end;
-                false -> case ((is_list(T0) andalso T0 =/= []) andalso al_truthy(xa_proper_list_p(T0))) of
+                false -> case ((is_list(T0) andalso T0 =/= []) andalso al_truthy(xa_asm_proper_list_p(T0))) of
                     true -> R_1 = xa_nt_head_ref(al_car(T0), Stbl),
                     case (R_1 =:= nil orelse R_1 =:= []) of
                         true -> xa_nt_rw_types(T0, Stbl, nil);
@@ -2498,7 +2484,7 @@ xa_nt_rw_binds(Bs, Stbl, Acc) ->
                     al_cons(al_cons([al_car(Lhs) | al_cons(xa_nt_rw_type(al_nth(1, Lhs), Stbl), xa_nt_rw_list(al_cdr(al_cdr(Lhs)), Stbl, nil))], xa_nt_rw_list(al_cdr(B), Stbl, nil)), Acc)
                 );
                 false -> case (al_pairp(al_car(Bs)) andalso
-                    al_truthy(xa_proper_list_p(al_car(Bs))) andalso
+                    al_truthy(xa_asm_proper_list_p(al_car(Bs))) andalso
                     (xa_list_len(al_car(Bs)) =:= 3)) of
                     true -> B_1 = al_car(Bs),
                     xa_nt_rw_binds(
@@ -2519,13 +2505,13 @@ xa_nt_rw_binds(Bs, Stbl, Acc) ->
 xa_nt_typed_bind_p(B) ->
     case (is_list(B) andalso B =/= []) of
         true ->
-            case al_truthy(xa_proper_list_p(B)) of
+            case al_truthy(xa_asm_proper_list_p(B)) of
                 true ->
                     case (xa_list_len(B) =:= 2) of
                         true ->
                             case al_pairp(al_car(B)) of
                                 true ->
-                                    case al_truthy(xa_proper_list_p(al_car(B))) of
+                                    case al_truthy(xa_asm_proper_list_p(al_car(B))) of
                                         true ->
                                             ((xa_list_len(al_car(B)) >= 2) andalso
                                                 is_atom(al_car(al_car(B))) andalso
@@ -2554,7 +2540,7 @@ xa_nt_rw_expr(E, Stbl) ->
                 true -> [al_car(E) | [al_nth(1, E) | al_cons(xa_nt_rw_params(al_nth(2, E), Stbl, nil), xa_nt_rw_tail(al_cdr(al_cdr(al_cdr(E))), Stbl))]];
                 false -> case ((Hn =:= "lambda") andalso
                     al_pairp(al_cdr(E)) andalso
-                    al_truthy(xa_proper_list_p(al_nth(1, E)))) of
+                    al_truthy(xa_asm_proper_list_p(al_nth(1, E)))) of
                     true -> [al_car(E) | al_cons(xa_nt_rw_params(al_nth(1, E), Stbl, nil), xa_nt_rw_tail(al_cdr(al_cdr(E)), Stbl))];
                     false -> case (al_truthy(xa_str_in(Hn, "let", "let*", "par-let")) andalso al_pairp(al_cdr(E))) of
                         true -> [al_car(E) | al_cons(xa_nt_rw_binds(al_nth(1, E), Stbl, nil), xa_nt_rw_list(al_cdr(al_cdr(E)), Stbl, nil))];
@@ -2566,7 +2552,7 @@ xa_nt_rw_expr(E, Stbl) ->
                                 true -> [al_car(E) | al_cons(al_nth(1, E), xa_nt_rw_params(al_cdr(al_cdr(E)), Stbl, nil))];
                                 false -> case (al_truthy(xa_str_in(Hn, "data", "defdata")) andalso
                                     al_pairp(al_cdr(E)) andalso
-                                    al_truthy(xa_proper_list_p(E))) of
+                                    al_truthy(xa_asm_proper_list_p(E))) of
                                     true -> [al_car(E) | al_cons(al_nth(1, E), xa_nt_rw_variants(al_cdr(al_cdr(E)), Stbl, nil))];
                                     false -> xa_nt_rw_list(E, Stbl, nil)
                                 end
@@ -2582,7 +2568,7 @@ xa_nt_rw_expr(E, Stbl) ->
 xa_nt_rw_variants(Vs, Stbl, Acc) ->
     case (Vs =:= nil orelse Vs =:= []) of
         true -> lists:reverse(Acc);
-        false -> case (al_pairp(al_car(Vs)) andalso al_truthy(xa_proper_list_p(al_car(Vs)))) of
+        false -> case (al_pairp(al_car(Vs)) andalso al_truthy(xa_asm_proper_list_p(al_car(Vs)))) of
             true -> xa_nt_rw_variants(
                 al_cdr(Vs),
                 Stbl,
@@ -2626,14 +2612,14 @@ xa_nt_rw_top_list(Forms, Stbl, Acc) ->
             Hn = xa_nt_head_name(E),
             Ne = case (al_truthy(xa_str_in(Hn, "struct", "defstruct")) andalso
                 al_pairp(al_cdr(E)) andalso
-                al_truthy(xa_proper_list_p(E)) andalso
+                al_truthy(xa_asm_proper_list_p(E)) andalso
                 al_null(xa_nt_carrier_p(E))) of
                 true -> Tpset = xa_str_list_to_avl(al_nth(2, xa_parse_type_hdr(al_nth(1, E), "Struct error")), nil),
                 Fs = xa_mac_rewrite_fields_type_promote(xa_mac_struct_fields_in_with(E, Stbl, Tpset), Stbl, Tpset, nil),
                 [al_car(E) | al_cons(al_nth(1, E), xa_nt_rw_params(Fs, Stbl, nil))];
                 false -> case (al_truthy(xa_str_in(Hn, "data", "defdata")) andalso
                     al_pairp(al_cdr(E)) andalso
-                    al_truthy(xa_proper_list_p(E))) of
+                    al_truthy(xa_asm_proper_list_p(E))) of
                     true -> Tpset_1 = xa_str_list_to_avl(al_nth(2, xa_parse_type_hdr(al_nth(1, E), "Data error")), nil),
                     [al_car(E) | al_cons(al_nth(1, E), xa_nt_rw_top_variants(al_cdr(al_cdr(E)), Stbl, Tpset_1, nil))];
                     false -> xa_nt_rw_expr(E, Stbl)
@@ -2649,7 +2635,7 @@ xa_nt_rw_top_variants(Vs, Stbl, Tpset, Acc) ->
         true -> lists:reverse(Acc);
         false -> case al_null((is_list(Vs) andalso Vs =/= [])) of
             true -> xa_rev_prepend(Acc, Vs);
-            false -> case (al_pairp(al_car(Vs)) andalso al_truthy(xa_proper_list_p(al_car(Vs)))) of
+            false -> case (al_pairp(al_car(Vs)) andalso al_truthy(xa_asm_proper_list_p(al_car(Vs)))) of
                 true -> Fs = xa_mac_rewrite_fields_type_promote(al_cdr(al_car(Vs)), Stbl, Tpset, nil),
                 xa_nt_rw_top_variants(
                     al_cdr(Vs),

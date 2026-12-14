@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 78 fns, 0 structs | 6 effectful]
+// [Alien pure view (rust) | 76 fns, 0 structs | 6 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -201,7 +201,7 @@ pub fn xa_dwo_split_xdbg_bundle(bundle: Val) -> Val {
     if (tail(sp).len() == 0) {
         cons(bundle, tail(sp))
     } else {
-        cons(xa_dwo_set_nth(bundle, 12, head(sp), 0, None), tail(sp))
+        cons(xa_be_leaf_md_set_nth(bundle, 12, head(sp), 0, None), tail(sp))
     }
 }
 
@@ -902,23 +902,29 @@ pub fn xa_dwo_sections(b: Val, hs: Val, names: Val, dw: Val, frames: Val, frel: 
 /// header table and point the header at it.
 pub fn xa_dwo_assemble(ehdr: Val, secs0: Val) -> Val {
     let names = xa_dw_shstrtab(secs0, 0, None, None);
-    let secs1 = xa_dwo_set_nth(secs0, 8, xa_dw_set_data(nth(8, secs0), head(names)), 0, None);
+    let secs1 = xa_be_leaf_md_set_nth(secs0, 8, xa_dw_set_data(nth(8, secs0), head(names)), 0, None);
     let pl = xa_dw_place(secs1, 64, None, None);
     let data = nth(2, tail(pl));
     let bss = nth(3, tail(pl));
-    let secs2 = xa_dwo_set_nth(tail(pl), 3, xa_dw_sec(
-        al_at(bss, 0),
-        al_at(bss, 1),
-        al_at(bss, 2),
-        al_at(bss, 3),
-        al_wrap((al_at(data, 4) + al_at(data, 5))),
-        al_at(bss, 5),
-        al_at(bss, 6),
-        al_at(bss, 7),
-        al_at(bss, 8),
-        al_at(bss, 9),
+    let secs2 = xa_be_leaf_md_set_nth(
+        tail(pl),
+        3,
+        xa_dw_sec(
+            al_at(bss, 0),
+            al_at(bss, 1),
+            al_at(bss, 2),
+            al_at(bss, 3),
+            al_wrap((al_at(data, 4) + al_at(data, 5))),
+            al_at(bss, 5),
+            al_at(bss, 6),
+            al_at(bss, 7),
+            al_at(bss, 8),
+            al_at(bss, 9),
+            None
+        ),
+        0,
         None
-    ), 0, None);
+    );
     let endpos = al_wrap((64 + head(pl).len()));
     let pad = xa_dw_pad(endpos, 8);
     let shoff = al_wrap((endpos + pad.len()));
@@ -930,15 +936,6 @@ pub fn xa_dwo_assemble(ehdr: Val, secs0: Val) -> Val {
             xa_dw_shdrs(secs2, tail(names), None)
         ]
     )
-}
-
-/// List `xs` with element `n` replaced by `v`.
-pub fn xa_dwo_set_nth(xs: Val, n: Val, v: Val, i: Val, acc: Val) -> Val {
-    if xs.is_none() {
-        reverse(acc)
-    } else {
-        xa_dwo_set_nth(tail(xs), n, v, al_wrap((i + 1)), cons((if (i == n) { v } else { head(xs) }), acc))
-    }
 }
 
 /// ELF header bytes with e_shoff, e_shnum and e_shstrndx replaced (e_shentsize kept).
@@ -1438,15 +1435,6 @@ pub fn xa_dwo_m_shift_bss_syms(sym_list: Val, delta: Val, acc: Val) -> Val {
     }
 }
 
-/// Drop the first `k` elements of list `xs`.
-pub fn xa_dwo_m_drop(xs: Val, k: Val) -> Val {
-    if ((k <= 0) || xs.is_none()) {
-        xs
-    } else {
-        xa_dwo_m_drop(tail(xs), al_wrap((k - 1)))
-    }
-}
-
 /// Convert parsed `#(name n_type n_sect n_desc n_value)` records to `(name n_type n_sect n_desc n_value)` for
 /// `xa-macho-build-strtab`, applying local symbol renames from `rmap` without changing any index.
 pub fn xa_dwo_m_syms_to_list(syms: Val, i: Val, rmap: Val, acc: Val) -> Val {
@@ -1748,7 +1736,7 @@ pub fn xa_dwarf_obj_macho_add_ext(b: Val, dbg: Val, sym_info: Val, extra: Val) -
         let dw0 = xa_dwo_m_debug_sections(ufs, head(ex), tail(ex), al_at(disp, 1), xa_dw_filter_user(fs, None, None), append(al_at(disp, 3), vec!["<alien-runtime>"]), al_at(disp, 0), al_at(disp, 2), rel1);
         let n_anc = (if pairp(sym_info) { al_wrap((n_loc - xa_list_len(head(sym_info)))) } else { -1 });
         let rmap = if (pairp(sym_info) && (n_anc >= 0)) {
-            xa_dwo_m_rename_map(head(sym_info), xa_dwo_m_drop(syms, n_anc), n_anc, 0, xa_dwo_rec_map(fs, HashMap::new()), xa_dwo_m_sym_name_set(syms, HashMap::new()), HashMap::new())
+            xa_dwo_m_rename_map(head(sym_info), xa_obj_bss_drop(syms, n_anc), n_anc, 0, xa_dwo_rec_map(fs, HashMap::new()), xa_dwo_m_sym_name_set(syms, HashMap::new()), HashMap::new())
         } else {
             HashMap::new()
         };

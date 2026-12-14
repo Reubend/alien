@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 246 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 238 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -257,17 +257,6 @@ export function xaGtrecResolvedFix(t0: unknown): unknown {
   }
 }
 
-/** Field of key `k` in sorted fields, or nil. */
-export function xaGtrecField(fields: unknown, k: unknown): unknown {
-  if ((fields === null)) {
-    return null;
-  } else if (al_equal(head(head(fields)), k)) {
-    return head(fields);
-  } else {
-    return xaGtrecField(tail(fields), k);
-  }
-}
-
 /** Fields with the entry of key `k` replaced (or inserted) by `(k req tp)`. */
 export function xaGtrecFieldPut(fields: unknown, k: unknown, req: unknown, tp: unknown, pre: unknown): unknown {
   if ((fields === null)) {
@@ -399,15 +388,6 @@ export function xaGtrecAllOptP(fs: unknown): unknown {
   }
 }
 
-/** Pushes every `(actual . expected)` pair onto the unifier worklist. */
-export function xaGtrecPushPairs(ps: unknown, rem: unknown): unknown {
-  if ((ps === null)) {
-    return rem;
-  } else {
-    return xaGtrecPushPairs(tail(ps), cons(head(ps), rem));
-  }
-}
-
 /** True when unbound row variable `rv` occurs in the actual's field types or row. */
 export function xaGtrecRowOccursP(rv: unknown, fa: unknown, subst: unknown): unknown {
   return (
@@ -452,19 +432,19 @@ export function xaGtrecUnifyRr(fa: unknown, fe: unknown, rem: unknown, subst: un
   } else if (al_truthy(xaGtrecNegClaimP(extra, subst))) {
     return cons(null, subst);
   } else if ((erow === null)) {
-    return xaGtypUnifyLoopN(xaGtrecPushPairs(nth(1n, c), rem), subst, n);
+    return xaGtypUnifyLoopN(xaObjWasmBs(nth(1n, c), rem), subst, n);
   } else if (al_equal(head(erow), "uv")) {
     if (al_truthy(xaGtrecRowOccursP(erow, fa, subst))) {
       return cons(null, subst);
     } else {
       return xaGtypUnifyLoopN(
-        xaGtrecPushPairs(nth(1n, c), rem),
+        xaObjWasmBs(nth(1n, c), rem),
         xaAvlPut(xaGtypUvKey(nth(1n, erow)), xaGtrecMk(extra, nth(1n, fa), arow, nth(3n, fa)), subst),
         n
       );
     }
   } else if (((extra === null) && (!(arow === null)) && al_equal(xaGtypDeref(arow, subst), erow))) {
-    return xaGtypUnifyLoopN(xaGtrecPushPairs(nth(1n, c), rem), subst, n);
+    return xaGtypUnifyLoopN(xaObjWasmBs(nth(1n, c), rem), subst, n);
   } else {
     return cons(null, subst);
   }
@@ -613,7 +593,7 @@ export function xaGtrecClaimPairs(a: unknown, b: unknown, rem: unknown): unknown
       ? cons(cons(nth(2n, va), nth(2n, vb)), rem)
       : rem
   );
-  return xaGtrecPushPairs(nth(1n, c), rows);
+  return xaObjWasmBs(nth(1n, c), rows);
 }
 
 /**
@@ -635,7 +615,7 @@ export function xaGtrecInvEqPush(a: unknown, b: unknown, subst: unknown, rem: un
     (al_equal(ra, rb) ||
       (pairp(ra) && al_equal(head(ra), "uv")) ||
       (pairp(rb) && al_equal(head(rb), "uv"))))) {
-    return xaGtrecPushPairs(nth(1n, c), rem);
+    return xaObjWasmBs(nth(1n, c), rem);
   } else {
     return sym("fail");
   }
@@ -673,7 +653,7 @@ export function xaGtrecCastBadLoop(stk: unknown, subst: unknown, n: unknown): un
         (!(xaGtrecFRow(fv) === null)))) {
         return true;
       } else {
-        return xaGtrecCastBadLoop(xaGtrecPushInside(xaGtrecFieldTypes(xaGtrecFFields(fv), null), null, rem), subst, (n + 1n));
+        return xaGtrecCastBadLoop(xaNtGrefPushPol(xaGtrecFieldTypes(xaGtrecFFields(fv), null), null, rem), subst, (n + 1n));
       }
     } else if ((pairp(t0) && al_equal(head(t0), "?"))) {
       return xaGtrecCastBadLoop(cons(cons(nth(1n, t0), inside), rem), subst, (n + 1n));
@@ -684,9 +664,9 @@ export function xaGtrecCastBadLoop(stk: unknown, subst: unknown, n: unknown): un
     } else if ((pairp(t0) && al_equal(head(t0), "fn"))) {
       return xaGtrecCastBadLoop(cons(cons(nth(2n, t0), true), rem), subst, (n + 1n));
     } else if ((pairp(t0) && (al_equal(head(t0), "g") || al_equal(head(t0), "m") || al_equal(head(t0), "h")))) {
-      return xaGtrecCastBadLoop(xaGtrecPushInside((al_equal(head(t0), "h") ? xaGtypHetElems(t0) : nth(2n, t0)), true, rem), subst, (n + 1n));
+      return xaGtrecCastBadLoop(xaNtGrefPushPol((al_equal(head(t0), "h") ? xaGtypHetElems(t0) : nth(2n, t0)), true, rem), subst, (n + 1n));
     } else if ((pairp(t0) && (al_equal(head(t0), "or") || al_equal(head(t0), "values")))) {
-      return xaGtrecCastBadLoop(xaGtrecPushInside(nth(1n, t0), inside, rem), subst, (n + 1n));
+      return xaGtrecCastBadLoop(xaNtGrefPushPol(nth(1n, t0), inside, rem), subst, (n + 1n));
     } else {
       return xaGtrecCastBadLoop(rem, subst, (n + 1n));
     }
@@ -699,15 +679,6 @@ export function xaGtrecCastBadLoop(stk: unknown, subst: unknown, n: unknown): un
  */
 export function xaGtrecRowVarP(row: unknown): unknown {
   return (pairp(row) && (al_equal(head(row), "uv") || al_equal(head(row), "tp")));
-}
-
-/** Pushes each type of `xs` with the inside-container flag. */
-export function xaGtrecPushInside(xs: unknown, inside: unknown, rem: unknown): unknown {
-  if ((pairp(xs) === null)) {
-    return rem;
-  } else {
-    return xaGtrecPushInside(tail(xs), inside, cons(cons(head(xs), inside), rem));
-  }
 }
 
 /**
@@ -1011,7 +982,7 @@ export function xaGtrecErr(state: unknown, msg: unknown): unknown {
 
 /** `record has no key :k (declared keys: ...)`. */
 export function xaGtrecNoKey(state: unknown, k: unknown, fields: unknown): unknown {
-  return xaGtrecErr(state, ("record has no key " + (k + (" (declared keys: " + (xaRecJoinKeys(xaRecFieldKeys(fields, null), "") + ")")))));
+  return xaGtrecErr(state, ("record has no key " + (k + (" (declared keys: " + (xaRecJoinKeys(xaAirWproofTermIdxs(fields, null), "") + ")")))));
 }
 
 /** Value type of a field read: the field type, nullable when the key is optional. */
@@ -1063,7 +1034,7 @@ export function xaGtrecGetUnion(ks: unknown, fv: unknown, acc: unknown, state: u
   if ((ks === null)) {
     return cons((al_eq(acc, sym("none")) ? "nil" : acc), dyn);
   } else {
-    const f = xaGtrecField(xaGtrecFFields(fv), head(ks));
+    const f = xaAirOptBwHeadGroup(xaGtrecFFields(fv), head(ks));
     const tp = ((!(f === null)) ? xaGtrecReadType(f) : (al_truthy(xaGtrecFRigidP(fv)) ? xaGtrecNoKey(state, head(ks), xaGtrecFFields(fv)) : "nil"));
     const jr = (al_eq(acc, sym("none")) ? cons(tp, dyn) : xaGtypJoin2Strict(acc, tp, dyn, true));
     return xaGtrecGetUnion(tail(ks), fv, head(jr), state, tail(jr));
@@ -1076,7 +1047,7 @@ export function xaGtrecOpGet(fv: unknown, kt: unknown, state: unknown, dyn: unkn
   const ks = ((k === null) ? xaGtrecKeyUnion(kt, head(dyn)) : null);
   const fs = xaGtrecFFields(fv);
   if ((!(k === null))) {
-    const f = xaGtrecField(fs, k);
+    const f = xaAirOptBwHeadGroup(fs, k);
     if ((!(f === null))) {
       return cons(xaGtrecReadType(f), dyn);
     } else if (al_truthy(xaGtrecFRigidP(fv))) {
@@ -1140,14 +1111,14 @@ export function xaGtrecOpGetOr(fv: unknown, kt: unknown, dt: unknown, state: unk
     } else {
       return xaGtrecJoinAll(fs, dt, dyn, sp);
     }
-  } else if ((xaGtrecField(fs, k) === null)) {
+  } else if ((xaAirOptBwHeadGroup(fs, k) === null)) {
     if (al_truthy(xaGtrecFRigidP(fv))) {
       return xaGtrecNoKey(state, k, fs);
     } else {
       return cons(dt, dyn);
     }
   } else {
-    const f = xaGtrecField(fs, k);
+    const f = xaAirOptBwHeadGroup(fs, k);
     const ft = nth(2n, f);
     const fit = (al_equal(dd, "nil") ? dyn : xaGtrecFits(dt, ft, dyn));
     if (((nth(1n, f) === null) && al_truthy(xaGtypJaWashP(dt, ft, head(dyn))))) {
@@ -1174,7 +1145,7 @@ export function xaGtrecPutRigidKeys(ks: unknown, fv: unknown, vt: unknown, state
   if ((ks === null)) {
     return dyn;
   } else {
-    const f = xaGtrecField(xaGtrecFFields(fv), head(ks));
+    const f = xaAirOptBwHeadGroup(xaGtrecFFields(fv), head(ks));
     if ((f === null)) {
       return xaGtrecNoKey(state, head(ks), xaGtrecFFields(fv));
     } else {
@@ -1234,7 +1205,7 @@ export function xaGtrecOpPut(t0: unknown, fv: unknown, kt: unknown, vt: unknown,
 export function xaGtrecOpDel(t0: unknown, fv: unknown, kt: unknown, state: unknown, dyn: unknown): unknown {
   const k = xaGtrecKeyLit(kt, head(dyn));
   const fs = xaGtrecFFields(fv);
-  const f = ((k === null) ? null : xaGtrecField(fs, k));
+  const f = ((k === null) ? null : xaAirOptBwHeadGroup(fs, k));
   if (((k === null) && al_truthy(xaGtrecFRigidP(fv)))) {
     return xaGtrecErr(state, ("del on a record needs a declared key, got " + xaGtypFmtEval(kt, head(dyn), null)));
   } else if ((k === null)) {
@@ -1321,7 +1292,7 @@ export function xaGtrecMergeClosed(as: unknown, bs: unknown, dyn: unknown, acc: 
 export function xaGtrecOptInFieldsP(bs: unknown, as: unknown): unknown {
   if ((bs === null)) {
     return true;
-  } else if ((al_truthy(nth(1n, head(bs))) || (!(xaGtrecField(as, head(head(bs))) === null)))) {
+  } else if ((al_truthy(nth(1n, head(bs))) || (!(xaAirOptBwHeadGroup(as, head(head(bs))) === null)))) {
     return xaGtrecOptInFieldsP(tail(bs), as);
   } else {
     return null;
@@ -1471,7 +1442,7 @@ export function xaGtrecNarrowHas(cur: unknown, k: unknown, subst: unknown): unkn
     return null;
   } else {
     const fv = xaGtrecFlat(d, subst);
-    const f = xaGtrecField(xaGtrecFFields(fv), k);
+    const f = xaAirOptBwHeadGroup(xaGtrecFFields(fv), k);
     if (((f === null) || al_truthy(nth(1n, f)))) {
       return null;
     } else {
@@ -1771,7 +1742,7 @@ function xaAirPtwLocalPass(rpo: unknown, blocks: unknown, preds: unknown, deadf:
       const bps = xaAirBlkParams(blk);
       const st0 = (((b === 0n) && (es === null)) ? entrySt : ((b === 0n) ? tail(xaAirPtwJoinEdges(es, exits, bps, entrySt, new Map(), null, strictP, deadf)) : (() => {
         const jr = xaAirPtwJoinEdges(es, exits, bps, new Map(), new Map(), true, strictP, deadf);
-        return xaAirPtwMergeParams(mapKeys(tail(jr)), tail(jr), xaAirPtwKillParams(bps, head(jr)));
+        return xaAirR2mMergeMap(mapKeys(tail(jr)), tail(jr), xaAirPtwKillParams(bps, head(jr)));
       })()));
       const insts = xaAirBlkInsts(blk);
       const st1 = xaAirPtwLocalXfer(insts, 0n, xaAirVNinsts(insts), st0);
@@ -1957,7 +1928,7 @@ function xaAirBrsTakenInsts(insts: unknown, i: bigint, n: bigint, taken: unknown
     return taken;
   } else {
     const ds = xaAirInstDsts(xaAirVInstAt(insts, i));
-    return xaAirBrsTakenInsts(insts, al_wrap((i + 1n)), n, (pairp(ds) ? xaAirBrsTakenParams(ds, taken) : taken));
+    return xaAirBrsTakenInsts(insts, al_wrap((i + 1n)), n, (pairp(ds) ? xaAirPwfGcDefDsts(ds, taken) : taken));
   }
 }
 
@@ -1968,19 +1939,9 @@ function xaAirBrsTakenBlks(blocks: unknown, i: bigint, nb: bigint, taken: unknow
     return taken;
   } else {
     const blk = al_vec_ref(blocks, i);
-    const t1 = xaAirBrsTakenParams(xaAirBlkParams(blk), taken);
+    const t1 = xaAirPwfGcDefDsts(xaAirBlkParams(blk), taken);
     const insts = xaAirBlkInsts(blk);
     return xaAirBrsTakenBlks(blocks, al_wrap((i + 1n)), nb, xaAirBrsTakenInsts(insts, 0n, xaAirVNinsts(insts), t1));
-  }
-}
-
-/** Insert block parameter names into `taken`. */
-// local
-function xaAirBrsTakenParams(ps: unknown, taken: unknown): unknown {
-  if ((ps === null)) {
-    return taken;
-  } else {
-    return xaAirBrsTakenParams(tail(ps), mapPut(taken, xaAirVDstName(head(ps)), true));
   }
 }
 
@@ -2091,35 +2052,13 @@ function xaAirBrsCountInOps(ops: unknown, nm: unknown, acc: bigint): bigint {
   }
 }
 
-/** Accumulate total SSA variable use counts across operand list `ops` into `uses-m` (Stage-0 tail-only worklist). */
-// local
-function xaAirBrsAddUsesOps(ops: unknown, usesM: unknown): unknown {
-  if ((ops === null)) {
-    return usesM;
-  } else {
-    const a = head(ops);
-    const t0 = xaAirVOpTag(a);
-    if (al_eq(t0, sym("var"))) {
-      const nm = xaAirVOpArg1(a);
-      const c = (usesM.get(nm) ?? null);
-      return xaAirBrsAddUsesOps(tail(ops), mapPut(usesM, nm, ((c === null) ? 1n : al_wrap((c + 1n)))));
-    } else if (al_eq(t0, sym("blk-ref"))) {
-      return xaAirBrsAddUsesOps(xaAppendFast(nth(2n, a), tail(ops)), usesM);
-    } else if (al_eq(t0, sym("sw-arm"))) {
-      return xaAirBrsAddUsesOps(cons(nth(2n, a), tail(ops)), usesM);
-    } else {
-      return xaAirBrsAddUsesOps(tail(ops), usesM);
-    }
-  }
-}
-
 /** Accumulate SSA variable uses across instructions `insts[i..n-1]`. */
 // local
 function xaAirBrsAddUsesInsts(insts: unknown, i: bigint, n: bigint, usesM: unknown): unknown {
   if ((i >= n)) {
     return usesM;
   } else {
-    return xaAirBrsAddUsesInsts(insts, al_wrap((i + 1n)), n, xaAirBrsAddUsesOps(xaAirInstArgs(xaAirVInstAt(insts, i)), usesM));
+    return xaAirBrsAddUsesInsts(insts, al_wrap((i + 1n)), n, xaAirR2u64UcntOps(xaAirInstArgs(xaAirVInstAt(insts, i)), usesM));
   }
 }
 
@@ -2133,7 +2072,7 @@ function xaAirBrsCountUsesBlks(blocks: unknown, i: bigint, nb: bigint, usesM: un
     const insts = xaAirBlkInsts(blk);
     const u1 = xaAirBrsAddUsesInsts(insts, 0n, xaAirVNinsts(insts), usesM);
     const tm = xaAirBlkTerm(blk);
-    return xaAirBrsCountUsesBlks(blocks, al_wrap((i + 1n)), nb, ((tm === null) ? u1 : xaAirBrsAddUsesOps(xaAirTermArgs(tm), u1)));
+    return xaAirBrsCountUsesBlks(blocks, al_wrap((i + 1n)), nb, ((tm === null) ? u1 : xaAirR2u64UcntOps(xaAirTermArgs(tm), u1)));
   }
 }
 
@@ -2389,7 +2328,7 @@ function xaAirOptBrSelectLoop(fn: unknown, rem: bigint, anyChg: unknown): unknow
   } else {
     const bmap = xaAirBrsBlkMap(blocks, 0n, nb, new Map());
     const usesM = xaAirBrsCountUsesBlks(blocks, 0n, nb, new Map());
-    const taken = xaAirBrsTakenBlks(blocks, 0n, nb, xaAirBrsTakenParams(xaAirFnParams(fn), new Map()));
+    const taken = xaAirBrsTakenBlks(blocks, 0n, nb, xaAirPwfGcDefDsts(xaAirFnParams(fn), new Map()));
     const res = xaAirBrsRewriteBlks(blocks, 0n, nb, bmap, usesM, 0n, taken, null, null);
     if (al_truthy(head(res))) {
       return xaAirOptBrSelectLoop(xaAirOptLCfgDce(xaAirOptRebuildFn(fn, tail(res))), al_wrap((rem - 1n)), true);
@@ -2420,18 +2359,6 @@ export function xaAirS3FixnumP(x: unknown): unknown {
   );
 }
 
-/** Replace element `idx` of list `xs` with `val`. */
-// local
-function xaAirUsvSetNth(xs: unknown, idx: bigint, val: unknown, acc: unknown): unknown {
-  if ((xs === null)) {
-    return reverse(acc);
-  } else if ((idx === 0n)) {
-    return xaRevPrepend(acc, cons(val, tail(xs)));
-  } else {
-    return xaAirUsvSetNth(tail(xs), al_wrap((idx - 1n)), val, cons(head(xs), acc));
-  }
-}
-
 /** True when `nm` is a parameter of the function entry block (guaranteed to dominate every block including `eb`). */
 // local
 function xaAirUsvInParamsP(ps: unknown, nm: unknown): unknown {
@@ -2447,7 +2374,7 @@ function xaAirUsvInParamsP(ps: unknown, nm: unknown): unknown {
 /** Scan all cloned blocks `cblks` to verify raw-IV unboxing of `(ivp val (fix))` -> `(sar0 i64)` is 100% closed. */
 // local
 function xaAirUsvCheck(cblks: unknown, fh: unknown, pidx: bigint, ivp: unknown, ivx: unknown, sar0: unknown, c: bigint, valtbl: unknown, eps: unknown): unknown {
-  const fblk = xaAirOptLoopFindBlk(cblks, fh);
+  const fblk = xaAirOptLoopFindNamed(cblks, fh);
   const fi = ((fblk === null) ? null : xaAirBlkInsts(fblk));
   const cmpR = ((fi === null) ? null : xaAirUsvFindHdrCmp(fi, 0n, al_len(fi), ivx, valtbl, eps));
   const m0 = (
@@ -2679,7 +2606,7 @@ function xaAirUsvTermOkP(tm: unknown, fh: unknown, pidx: bigint, ivp: unknown, b
             al_eq(xaAirVOpTag(nth(pidx, jargs)), sym("var"))
               ? (
                 fm.has(xaAirVOpArg1(nth(pidx, jargs)))
-                  ? xaAirUsvOpsFreeP(xaAirUsvSetNth(jargs, pidx, [sym("imm-i"), 0n], null), ivp, bm, am, fm)
+                  ? xaAirUsvOpsFreeP(xaWordZivListSet(jargs, pidx, [sym("imm-i"), 0n], null), ivp, bm, am, fm)
                   : null
               )
               : null
@@ -2703,7 +2630,7 @@ function xaAirUsvRwBlks(cblks: unknown, fh: unknown, pidx: bigint, sar0: unknown
     const isH = al_equal(bn, fh);
     const ps = (
       al_truthy(isH)
-        ? xaAirUsvSetNth(xaAirBlkParams(blk), pidx, [sar0, "i64"], null)
+        ? xaWordZivListSet(xaAirBlkParams(blk), pidx, [sar0, "i64"], null)
         : xaAirBlkParams(blk)
     );
     const insts = xaAirBlkInsts(blk);
@@ -2728,7 +2655,7 @@ function xaAirUsvRwBlks(cblks: unknown, fh: unknown, pidx: bigint, sar0: unknown
           const fv = xaAirVOpArg1(nth(pidx, jargs));
           return xaAirMkTerm(
             "jump",
-            [[sym("blk-ref"), fh, xaAirUsvSetNth(jargs, pidx, [sym("var"), (fm.get(fv) ?? null)], null)]],
+            [[sym("blk-ref"), fh, xaWordZivListSet(jargs, pidx, [sym("var"), (fm.get(fv) ?? null)], null)]],
             xaAirTermSrc(tm),
             xaAirTermAttrs(tm)
           );
@@ -2860,7 +2787,7 @@ function xaAirUsvInferStride(backs: unknown, blocks: readonly unknown[], pidx: b
 // local
 function xaAirUsvBackStep(insts: readonly unknown[], fv: unknown, ivp: unknown): bigint {
   const n = al_len(insts);
-  const fi = xaAirUsvFindDef(insts, 0n, n, fv);
+  const fi = xaWordLFindDef(insts, 0n, n, fv);
   const fop = ((fi === null) ? "" : al_str(xaAirInstOp(fi)));
   const fas = ((fi === null) ? null : xaAirInstArgs(fi));
   if ((!(al_equal(fop, "l.fix.word") &&
@@ -2869,7 +2796,7 @@ function xaAirUsvBackStep(insts: readonly unknown[], fv: unknown, ivp: unknown):
     al_eq(xaAirVOpTag(head(fas)), sym("var"))))) {
     return -1n;
   } else {
-    const ai = xaAirUsvFindDef(insts, 0n, n, xaAirVOpArg1(head(fas)));
+    const ai = xaWordLFindDef(insts, 0n, n, xaAirVOpArg1(head(fas)));
     const aop = ((ai === null) ? "" : al_str(xaAirInstOp(ai)));
     const aas = ((ai === null) ? null : xaAirInstArgs(ai));
     if ((!(al_equal(aop, "l.add") &&
@@ -2879,7 +2806,7 @@ function xaAirUsvBackStep(insts: readonly unknown[], fv: unknown, ivp: unknown):
       al_truthy(xaAirS3FixnumP(xaAirVOpArg1(nth(1n, aas))))))) {
       return -1n;
     } else {
-      const bi = xaAirUsvFindDef(insts, 0n, n, xaAirVOpArg1(nth(0n, aas)));
+      const bi = xaWordLFindDef(insts, 0n, n, xaAirVOpArg1(nth(0n, aas)));
       const bop = ((bi === null) ? "" : al_str(xaAirInstOp(bi)));
       const bas = ((bi === null) ? null : xaAirInstArgs(bi));
       if ((al_equal(bop, "l.val.bits") &&
@@ -2891,21 +2818,6 @@ function xaAirUsvBackStep(insts: readonly unknown[], fv: unknown, ivp: unknown):
       } else {
         return -1n;
       }
-    }
-  }
-}
-
-// local
-function xaAirUsvFindDef(insts: readonly unknown[], i: bigint, n: bigint, nm: unknown): unknown {
-  if ((i >= n)) {
-    return null;
-  } else {
-    const ins = al_vec_ref(insts, i);
-    const ds = xaAirInstDsts(ins);
-    if ((pairp(ds) && (tail(ds) === null) && al_equal(xaAirVDstName(head(ds)), nm))) {
-      return ins;
-    } else {
-      return xaAirUsvFindDef(insts, al_wrap((i + 1n)), n, nm);
     }
   }
 }
@@ -2941,7 +2853,7 @@ function xaAirUsvLvMatchesP(blocks: readonly unknown[], b: bigint, nb: bigint, l
     return null;
   } else {
     const insts = xaAirBlkInsts(al_vec_ref(blocks, b));
-    const di = xaAirUsvFindDef(insts, 0n, al_len(insts), lv);
+    const di = xaWordLFindDef(insts, 0n, al_len(insts), lv);
     if ((di === null)) {
       return xaAirUsvLvMatchesP(blocks, al_wrap((b + 1n)), nb, lv, lspec);
     } else {
@@ -2974,7 +2886,7 @@ function xaAirUsvReqSet(einsts: readonly unknown[], n: bigint, wl: unknown, seen
       return xaAirUsvReqSet(einsts, n, tail(wl), seen, fuel);
     } else {
       const seen1 = mapPut(seen, v, true);
-      const ins = xaAirUsvFindDef(einsts, 0n, n, v);
+      const ins = xaWordLFindDef(einsts, 0n, n, v);
       const op = ((ins === null) ? "" : al_str(xaAirInstOp(ins)));
       const as = ((ins === null) ? null : xaAirInstArgs(ins));
       const wl1 = ((al_equal(op, "l.ne") &&
@@ -3115,7 +3027,7 @@ function xaAirUsvTryParams(blocks: readonly unknown[], h: bigint, nb: bigint, hn
     const p = head(ps);
     const ivp = xaAirVDstName(p);
     const isFix = (
-      al_equal(al_str(xaAirVDstType(p)), "val")
+      al_equal(al_str(xaAirVParamType(p)), "val")
         ? xaAirOptLicmTagP(xaAirVParamFacts(p), "fix")
         : null
     );
@@ -3176,7 +3088,12 @@ function xaAirUsvTryParams(blocks: readonly unknown[], h: bigint, nb: bigint, hn
               })()
           );
           const etm = xaAirBlkTerm(eblk);
-          const etas = xaAirUsvSetNth(xaAirTermArgs(etm), eargIdx, [sym("blk-ref"), hnm, xaAirUsvSetNth(edps, pidx, [sym("var"), b0U], null)], null);
+          const etas = xaWordZivListSet(
+            xaAirTermArgs(etm),
+            eargIdx,
+            [sym("blk-ref"), hnm, xaWordZivListSet(edps, pidx, [sym("var"), b0U], null)],
+            null
+          );
           const neblk = xaAirMkBlk(
             eb,
             xaAirBlkName(eblk),
@@ -3289,24 +3206,13 @@ export function xaAirSbbNoEscapeP(blocks: readonly unknown[], b: bigint, nb: big
 }
 
 // local
-function xaAirSbbBrefUsesAnyP(as: unknown, dset: unknown): unknown {
-  if ((as === null)) {
-    return null;
-  } else if ((al_eq(xaAirVOpTag(head(as)), sym("var")) && dset.has(xaAirVOpArg1(head(as))))) {
-    return true;
-  } else {
-    return xaAirSbbBrefUsesAnyP(tail(as), dset);
-  }
-}
-
-// local
 function xaAirSbbOpsUsesAnyP(as: unknown, dset: unknown): unknown {
   if ((as === null)) {
     return null;
   } else if ((al_eq(xaAirVOpTag(head(as)), sym("var")) && dset.has(xaAirVOpArg1(head(as))))) {
     return true;
   } else if ((al_eq(xaAirVOpTag(head(as)), sym("blk-ref")) &&
-    al_truthy(xaAirSbbBrefUsesAnyP(xaAirVOpArg2(head(as)), dset)))) {
+    al_truthy(xaAirOptShl3AnyWatchedFlatP(xaAirVOpArg2(head(as)), dset)))) {
     return true;
   } else if ((al_eq(xaAirVOpTag(head(as)), sym("sw-arm")) &&
     al_truthy((() => {
@@ -3314,7 +3220,7 @@ function xaAirSbbOpsUsesAnyP(as: unknown, dset: unknown): unknown {
       return (
         (!(al_eq(xaAirVOpTag(bref), sym("blk-ref"))))
           ? true
-          : xaAirSbbBrefUsesAnyP(xaAirVOpArg2(bref), dset)
+          : xaAirOptShl3AnyWatchedFlatP(xaAirVOpArg2(bref), dset)
       );
     })()))) {
     return true;
@@ -3650,7 +3556,7 @@ export function xaAirS3TryCmp(ins: unknown, op: unknown, ds: unknown, as: unknow
   if ((!(al_truthy(xaAirS3CmpOpP(op)) &&
     pairp(ds) &&
     (tail(ds) === null) &&
-    al_equal(al_str(xaAirVDstType(head(ds))), "b1") &&
+    al_equal(al_str(xaAirVParamType(head(ds))), "b1") &&
     pairp(as) &&
     pairp(tail(as)) &&
     (tail(tail(as)) === null)))) {
@@ -3785,7 +3691,11 @@ function xaAirBpObjlenInsts(insts: readonly unknown[], i: bigint, n: bigint, b: 
           pairp(ds)
             ? (
               (tail(ds) === null)
-                ? (al_equal(al_str(xaAirVDstType(head(ds))), "i64") ? xaAirOptLicmVecLenArgsP(as, valtbl) : null)
+                ? (
+                  al_equal(al_str(xaAirVParamType(head(ds))), "i64")
+                    ? xaAirOptLicmVecLenArgsP(as, valtbl)
+                    : null
+                )
                 : null
             )
             : null
@@ -4338,7 +4248,7 @@ function xaAirR1PropBlk(insts: readonly unknown[], i: bigint, n: bigint, swM: un
   } else {
     const ins = al_vec_ref(insts, i);
     const ds = xaAirInstDsts(ins);
-    if ((!(pairp(ds) && (tail(ds) === null) && al_equal(al_str(xaAirVDstType(head(ds))), "i64")))) {
+    if ((!(pairp(ds) && (tail(ds) === null) && al_equal(al_str(xaAirVParamType(head(ds))), "i64")))) {
       return xaAirR1PropBlk(insts, al_wrap((i + 1n)), n, swM, m8M, vt);
     } else {
       const dn = xaAirVDstName(head(ds));
@@ -4427,7 +4337,7 @@ function xaAirR1PropBpsOne(ps: unknown, pi: bigint, edges: unknown, swM: unknown
   } else {
     const p = head(ps);
     const pnm = xaAirVDstName(p);
-    const pty = al_str(xaAirVDstType(p));
+    const pty = al_str(xaAirVParamType(p));
     if ((!(al_equal(pty, "i64")))) {
       return xaAirR1PropBpsOne(tail(ps), al_wrap((pi + 1n)), edges, swM);
     } else {

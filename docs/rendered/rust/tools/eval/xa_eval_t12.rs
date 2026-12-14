@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 267 fns, 0 structs | 2 effectful]
+// [Alien pure view (rust) | 268 fns, 0 structs | 2 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1037,10 +1037,9 @@ pub fn xae_t12_singleton_members(ms: Val, acc: Val) -> Val {
     }
 }
 
-/// Static type of one annotation for the T12 audits: a declared closed singleton union (`syms`), a nullable
-/// wrapper (`opt`), a container element (`cont`/`pair`), a declared struct/ADT (`nom`), or nil.
-pub fn xae_t12_static_ty(texpr: Val, smap: Val, tpset: Val, noms: Val) -> Val {
-    let et = xae_expand_type(texpr, smap, tpset, HashMap::new(), HashMap::new());
+/// Static type of an already-expanded annotation for the T12 audits in O(N) without re-expanding nested containers.
+// local
+fn xae_t12_static_ty_exp(et: Val, noms: Val) -> Val {
     if al_truthy(&(xae_t12_quote_type_p(et))) {
         let nm = xae_t12_singleton_name(et);
         if nm.is_none() {
@@ -1063,22 +1062,22 @@ pub fn xae_t12_static_ty(texpr: Val, smap: Val, tpset: Val, noms: Val) -> Val {
                 cons(sym("syms"), ms)
             }
         } else if ((hd == "?") && pairp(tail(et)) && tail(tail(et)).is_none()) {
-            let in_ = xae_t12_static_ty(head(tail(et)), smap, tpset, noms);
+            let in_ = xae_t12_static_ty_exp(head(tail(et)), noms);
             if in_.is_none() {
                 None
             } else {
                 cons(sym("opt"), in_)
             }
         } else if (((hd == "list") || (hd == "vec") || (hd == "pvec")) && pairp(tail(et))) {
-            let el = xae_t12_static_ty(head(tail(et)), smap, tpset, noms);
+            let el = xae_t12_static_ty_exp(head(tail(et)), noms);
             if el.is_none() {
                 None
             } else {
                 cons(sym("cont"), el)
             }
         } else if ((hd == "pair") && pairp(tail(et)) && pairp(tail(tail(et))) && tail(tail(tail(et))).is_none()) {
-            let a = xae_t12_static_ty(head(tail(et)), smap, tpset, noms);
-            let b = xae_t12_static_ty(nth(2, et), smap, tpset, noms);
+            let a = xae_t12_static_ty_exp(head(tail(et)), noms);
+            let b = xae_t12_static_ty_exp(nth(2, et), noms);
             if (a.is_none() && b.is_none()) {
                 None
             } else {
@@ -1092,6 +1091,11 @@ pub fn xae_t12_static_ty(texpr: Val, smap: Val, tpset: Val, noms: Val) -> Val {
     } else {
         None
     }
+}
+
+/// Static type of one annotation for the T12 audits, expanding aliases once at entry.
+pub fn xae_t12_static_ty(texpr: Val, smap: Val, tpset: Val, noms: Val) -> Val {
+    xae_t12_static_ty_exp(xae_expand_type(texpr, smap, tpset, HashMap::new(), HashMap::new()), noms)
 }
 
 /// First declared struct or ADT member of a closed union, so narrowing a union away is not a back door into a

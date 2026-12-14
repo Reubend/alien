@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 167 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 164 fns, 0 structs | 0 effectful]
 # effects: pmap=2
 def al_vec_push(v, x):
     if not isinstance(v, list): raise TypeError("vec-push: expected vector")
@@ -84,13 +84,6 @@ def xa_fncap_init_cands(names, fncaps, funs, info, globs, stypes, acc):
                     else:
                         return xa_fncap_init_cands(tail(names), fncaps, funs, info, globs, stypes, xa_sb_put(fn, cons(True, pidxs), acc))
 
-# Pushes a list of expressions tagged with `(sh . all-lex)` onto the call-site verification stack.
-def xa_fncap_s_push(exprs, sh, all_lex, stk):
-    if (exprs is None):
-        return stk
-    else:
-        return xa_fncap_s_push(tail(exprs), sh, all_lex, cons([head(exprs), sh, all_lex], stk))
-
 # Pushes `let` RHS expressions onto the call-site verification stack.
 def xa_fncap_s_push_let_rhss(bnds, sh, all_lex, stk):
     if (bnds is None):
@@ -107,7 +100,7 @@ def xa_fncap_s_push_letstar(bnds, sh, all_lex, stk):
     else:
         b = head(bnds)
         s1 = (cons([nth(1, b), sh, all_lex], stk) if (pairp(b) and pairp(tail(b))) else stk)
-        bns = xa_o2_let_bnd_names([b], None)
+        bns = xa_cap_let_names([b], None)
         nsh = xa_sym_set_add_list(bns, sh)
         nlex = xa_sym_set_add_list(bns, all_lex)
         return xa_fncap_s_push_letstar(tail(bnds), nsh, nlex, s1)
@@ -118,17 +111,8 @@ def xa_fncap_s_push_cond(cls, sh, all_lex, stk):
         return stk
     else:
         cl = head(cls)
-        s1 = (xa_fncap_s_push(cl, sh, all_lex, stk) if pairp(cl) else stk)
+        s1 = (xa_pure_push_items(cl, sh, all_lex, stk) if pairp(cl) else stk)
         return xa_fncap_s_push_cond(tail(cls), sh, all_lex, s1)
-
-# Pushes `case` arm bodies onto the call-site verification stack.
-def xa_fncap_s_push_case(cls, sh, all_lex, stk):
-    if (cls is None):
-        return stk
-    else:
-        cl = head(cls)
-        s1 = (xa_fncap_s_push(tail(cl), sh, all_lex, stk) if pairp(cl) else stk)
-        return xa_fncap_s_push_case(tail(cls), sh, all_lex, s1)
 
 # Tests whether one argument passed to a candidate pure HO function is statically pure and indirection-free (a function
 # with effect-typed callback parameters never is: the candidate calls it with unchecked arguments).
@@ -228,7 +212,7 @@ def xa_fncap_verify_sites_loop(stk, cur_fn, cur_pmap, funs, info, globs, fncaps,
             hd = head(expr)
             args = tail(expr)
             if (symbolp(hd) is None):
-                return xa_fncap_verify_sites_loop(xa_fncap_s_push(expr, sh, all_lex, rem), cur_fn, cur_pmap, funs, info, globs, fncaps, stypes, cands)
+                return xa_fncap_verify_sites_loop(xa_pure_push_items(expr, sh, all_lex, rem), cur_fn, cur_pmap, funs, info, globs, fncaps, stypes, cands)
             else:
                 __xar_case_k = hd
                 if al_equal(__xar_case_k, sym("quote")):
@@ -239,10 +223,10 @@ def xa_fncap_verify_sites_loop(stk, cur_fn, cur_pmap, funs, info, globs, fncaps,
                     else:
                         bnds = head(args)
                         s1 = xa_fncap_s_push_let_rhss(bnds, sh, all_lex, rem)
-                        bns = xa_o2_let_bnd_names(bnds, None)
+                        bns = xa_cap_let_names(bnds, None)
                         nsh = xa_sym_set_add_list(bns, sh)
                         nlex = xa_sym_set_add_list(bns, all_lex)
-                        return xa_fncap_verify_sites_loop(xa_fncap_s_push(tail(args), nsh, nlex, s1), cur_fn, cur_pmap, funs, info, globs, fncaps, stypes, cands)
+                        return xa_fncap_verify_sites_loop(xa_pure_push_items(tail(args), nsh, nlex, s1), cur_fn, cur_pmap, funs, info, globs, fncaps, stypes, cands)
                 elif al_equal(__xar_case_k, sym("let*")):
                     if ((pairp(args) is None) or (pairp(tail(args)) is None)):
                         return xa_fncap_verify_sites_loop(rem, cur_fn, cur_pmap, funs, info, globs, fncaps, stypes, cands)
@@ -250,7 +234,7 @@ def xa_fncap_verify_sites_loop(stk, cur_fn, cur_pmap, funs, info, globs, fncaps,
                         lr = xa_fncap_s_push_letstar(head(args), sh, all_lex, rem)
                         nsh = head(head(lr))
                         nlex = tail(head(lr))
-                        return xa_fncap_verify_sites_loop(xa_fncap_s_push(tail(args), nsh, nlex, tail(lr)), cur_fn, cur_pmap, funs, info, globs, fncaps, stypes, cands)
+                        return xa_fncap_verify_sites_loop(xa_pure_push_items(tail(args), nsh, nlex, tail(lr)), cur_fn, cur_pmap, funs, info, globs, fncaps, stypes, cands)
                 elif al_equal(__xar_case_k, sym("mv-let")) or al_equal(__xar_case_k, sym("bind")):
                     if ((pairp(args) is None) or (pairp(tail(args)) is None) or (pairp(tail(tail(args))) is None)):
                         return xa_fncap_verify_sites_loop(rem, cur_fn, cur_pmap, funs, info, globs, fncaps, stypes, cands)
@@ -258,7 +242,7 @@ def xa_fncap_verify_sites_loop(stk, cur_fn, cur_pmap, funs, info, globs, fncaps,
                         pns = xa_pure_param_names(head(args), None)
                         nsh = xa_sym_set_add_list(pns, sh)
                         nlex = xa_sym_set_add_list(pns, all_lex)
-                        s1 = cons([nth(1, args), sh, all_lex], xa_fncap_s_push(tail(tail(args)), nsh, nlex, rem))
+                        s1 = cons([nth(1, args), sh, all_lex], xa_pure_push_items(tail(tail(args)), nsh, nlex, rem))
                         return xa_fncap_verify_sites_loop(s1, cur_fn, cur_pmap, funs, info, globs, fncaps, stypes, cands)
                 elif al_equal(__xar_case_k, sym("lambda")):
                     if (pairp(args) is None):
@@ -268,16 +252,16 @@ def xa_fncap_verify_sites_loop(stk, cur_fn, cur_pmap, funs, info, globs, fncaps,
                         pns = nth(1, lh)
                         nsh = xa_sym_set_add_list(pns, sh)
                         nlex = xa_sym_set_add_list(pns, all_lex)
-                        return xa_fncap_verify_sites_loop(xa_fncap_s_push(nth(4, lh), nsh, nlex, rem), cur_fn, cur_pmap, funs, info, globs, fncaps, stypes, cands)
+                        return xa_fncap_verify_sites_loop(xa_pure_push_items(nth(4, lh), nsh, nlex, rem), cur_fn, cur_pmap, funs, info, globs, fncaps, stypes, cands)
                 elif al_equal(__xar_case_k, sym("cond")):
                     return xa_fncap_verify_sites_loop(xa_fncap_s_push_cond(args, sh, all_lex, rem), cur_fn, cur_pmap, funs, info, globs, fncaps, stypes, cands)
                 elif al_equal(__xar_case_k, sym("case")):
                     if (pairp(args) is None):
                         return xa_fncap_verify_sites_loop(rem, cur_fn, cur_pmap, funs, info, globs, fncaps, stypes, cands)
                     else:
-                        return xa_fncap_verify_sites_loop(cons([head(args), sh, all_lex], xa_fncap_s_push_case(tail(args), sh, all_lex, rem)), cur_fn, cur_pmap, funs, info, globs, fncaps, stypes, cands)
+                        return xa_fncap_verify_sites_loop(cons([head(args), sh, all_lex], xa_o2_bce_push_case(tail(args), sh, all_lex, rem)), cur_fn, cur_pmap, funs, info, globs, fncaps, stypes, cands)
                 elif al_equal(__xar_case_k, sym("if")) or al_equal(__xar_case_k, sym("and")) or al_equal(__xar_case_k, sym("or")) or al_equal(__xar_case_k, sym("progn")) or al_equal(__xar_case_k, sym("catch-return")) or al_equal(__xar_case_k, sym("return-val")) or al_equal(__xar_case_k, sym("values")) or al_equal(__xar_case_k, sym("with-arena")):
-                    return xa_fncap_verify_sites_loop(xa_fncap_s_push(args, sh, all_lex, rem), cur_fn, cur_pmap, funs, info, globs, fncaps, stypes, cands)
+                    return xa_fncap_verify_sites_loop(xa_pure_push_items(args, sh, all_lex, rem), cur_fn, cur_pmap, funs, info, globs, fncaps, stypes, cands)
                 else:
                     hn = str(hd)
                     if al_equal(hn, "__xa_vec_lit"):
@@ -286,7 +270,7 @@ def xa_fncap_verify_sites_loop(stk, cur_fn, cur_pmap, funs, info, globs, fncaps,
                         s1 = (cons([nth(1, args), sh, all_lex], rem) if pairp(tail(args)) else rem)
                         return xa_fncap_verify_sites_loop(s1, cur_fn, cur_pmap, funs, info, globs, fncaps, stypes, cands)
                     elif al_equal(hn, "__xa_while"):
-                        return xa_fncap_verify_sites_loop(xa_fncap_s_push(args, sh, all_lex, rem), cur_fn, cur_pmap, funs, info, globs, fncaps, stypes, cands)
+                        return xa_fncap_verify_sites_loop(xa_pure_push_items(args, sh, all_lex, rem), cur_fn, cur_pmap, funs, info, globs, fncaps, stypes, cands)
                     elif ((xa_sb_has_p(hn, all_lex) is None) and (not (xa_sb_get_val(hn, cands) is None))):
                         ce = xa_sb_get_val(hn, cands)
                         frec = xa_sb_get_val(hn, funs)
@@ -300,9 +284,9 @@ def xa_fncap_verify_sites_loop(stk, cur_fn, cur_pmap, funs, info, globs, fncaps,
                             else None
                         )
                         cands1 = (cands if al_truthy(ok) else xa_sb_put(hn, None, cands))
-                        return xa_fncap_verify_sites_loop(xa_fncap_s_push(args, sh, all_lex, rem), cur_fn, cur_pmap, funs, info, globs, fncaps, stypes, cands1)
+                        return xa_fncap_verify_sites_loop(xa_pure_push_items(args, sh, all_lex, rem), cur_fn, cur_pmap, funs, info, globs, fncaps, stypes, cands1)
                     else:
-                        return xa_fncap_verify_sites_loop(xa_fncap_s_push(args, sh, all_lex, rem), cur_fn, cur_pmap, funs, info, globs, fncaps, stypes, cands)
+                        return xa_fncap_verify_sites_loop(xa_pure_push_items(args, sh, all_lex, rem), cur_fn, cur_pmap, funs, info, globs, fncaps, stypes, cands)
 
 # Runs call-site and escape verification for candidate pure HO functions across all module function bodies.
 def xa_fncap_verify_all_fns(names, funs, info, globs, fncaps, stypes, cands):
@@ -317,7 +301,7 @@ def xa_fncap_verify_all_fns(names, funs, info, globs, fncaps, stypes, cands):
             pnames = xa_pure_param_names(nth(2, frec), None)
             pmap = xa_fncap_param_idx_map(pnames, 0, None)
             plex = xa_sym_set_add_list(pnames, None)
-            cands1 = xa_fncap_verify_sites_loop(xa_fncap_s_push(nth(3, frec), None, plex, None), fn, pmap, funs, info, globs, fncaps, stypes, cands)
+            cands1 = xa_fncap_verify_sites_loop(xa_pure_push_items(nth(3, frec), None, plex, None), fn, pmap, funs, info, globs, fncaps, stypes, cands)
             return xa_fncap_verify_all_fns(tail(names), funs, info, globs, fncaps, stypes, cands1)
 
 # Computes verified pure-HO candidates for whole-program `has-ee` builds (functions whose only dynamic calls
@@ -326,7 +310,7 @@ def xa_fncap_safe_ind_info(names, funs, info, globs, fncaps, stypes, xcmtops):
     __th_1 = None
     __th_2 = xa_fncap_init_cands(names, fncaps, funs, info, globs, stypes, __th_1)
     __th_3 = xa_fncap_verify_all_fns(names, funs, info, globs, fncaps, stypes, __th_2)
-    return xa_fncap_verify_sites_loop(xa_fncap_s_push(xcmtops, None, None, None), None, None, funs, info, globs, fncaps, stypes, __th_3)
+    return xa_fncap_verify_sites_loop(xa_pure_push_items(xcmtops, None, None, None), None, None, funs, info, globs, fncaps, stypes, __th_3)
 
 # Pass 2 of capability enforcement: requires `!dyn` on any function making an UNACCOUNTED dynamic closure
 # call when `has-ee` is set. A call whose target the effect checker already charges (`'tracked`, a callback
@@ -2322,11 +2306,11 @@ def xa_rstl_strip_params(ps):
 # Fixed-parameter count a `(lambda ...)` literal declares before `&rest`, or `-1` when it is not variadic.
 def xa_rstl_lam_ridx(e):
     if (pairp(e) and
-        al_truthy(xa_proper_list_p(e)) and
+        al_truthy(xa_asm_proper_list_p(e)) and
         symbolp(head(e)) and
         al_equal(string_downcase(str(head(e))), "lambda") and
         pairp(tail(e)) and
-        al_truthy(xa_proper_list_p(nth(1, e)))):
+        al_truthy(xa_asm_proper_list_p(nth(1, e)))):
         return xa_rest_marker_idx(nth(1, e), 0)
     else:
         return -1
@@ -2362,7 +2346,7 @@ def xa_rstl_tail_proper_p(e, rmap):
         return True
     elif (pairp(e) is None):
         return None
-    elif (xa_proper_list_p(e) is None):
+    elif (xa_asm_proper_list_p(e) is None):
         return None
     elif (symbolp(head(e)) is None):
         return None
@@ -2371,7 +2355,7 @@ def xa_rstl_tail_proper_p(e, rmap):
         if al_equal(hn, "__xa_b_list"):
             return True
         elif al_equal(hn, "quote"):
-            return (xa_proper_list_p(nth(1, e)) if pairp(tail(e)) else None)
+            return (xa_asm_proper_list_p(nth(1, e)) if pairp(tail(e)) else None)
         elif al_equal(hn, "list"):
             return al_bool((xa_rstl_get("list", rmap) is None))
         else:
@@ -2566,7 +2550,7 @@ def xa_rstl_let(hd, bnds, body, rmap_init, rmap_body, star, kstk):
 # the initializer it wraps or `nil` when the expression is not such a wrapper.
 def xa_rstl_uniq_inner(e):
     if (pairp(e) and
-        al_truthy(xa_proper_list_p(e)) and
+        al_truthy(xa_asm_proper_list_p(e)) and
         symbolp(head(e)) and
         al_equal(str(head(e)), "__xa_uniq") and
         al_equal(xa_list_len(e), 4)):
@@ -2669,7 +2653,7 @@ def xa_rstl_expr(e, rmap, kstk):
             return xa_rstl_cont(e, kstk)
     elif (pairp(e) is None):
         return xa_rstl_cont(e, kstk)
-    elif (xa_proper_list_p(e) is None):
+    elif (xa_asm_proper_list_p(e) is None):
         return xa_rstl_cont(e, kstk)
     elif (xa_rstl_lam_ridx(head(e)) >= 0):
         return xa_rstl_callee(head(e), rmap, cons([8, tail(e), rmap, xa_rstl_lam_ridx(head(e)), None, head(e)], kstk))
@@ -2864,20 +2848,11 @@ def xa_rstl_has_rest_case(cls, stk):
         else:
             return xa_rstl_has_rest_loop(stk)
     elif pairp(head(cls)):
-        return xa_rstl_has_rest_case(tail(cls), xa_rstl_push_forms(tail(head(cls)), stk))
+        return xa_rstl_has_rest_case(tail(cls), xa_tgx_push_elems(tail(head(cls)), stk))
     elif al_eq(head(cls), sym("&rest")):
         return True
     else:
         return xa_rstl_has_rest_case(tail(cls), stk)
-
-# Pushes every form of a body list (and a dotted tail atom) onto the `xa-rstl-has-rest-loop` stack.
-def xa_rstl_push_forms(xs, stk):
-    if pairp(xs):
-        return xa_rstl_push_forms(tail(xs), cons(head(xs), stk))
-    elif (xs is None):
-        return stk
-    else:
-        return cons(xs, stk)
 
 # Walks one list spine for `xa-rstl-has-rest-loop`: an atom element or dotted tail is tested on the spot and
 # every nested list is pushed for the outer loop.
@@ -3100,7 +3075,7 @@ def xa_tr_bimpl_cons(xs, acc):
     else:
         e = (
             xa_tr_lows(head(xs), None)
-            if (pairp(head(xs)) and al_truthy(xa_proper_list_p(head(xs))))
+            if (pairp(head(xs)) and al_truthy(xa_asm_proper_list_p(head(xs))))
             else None
         )
         return xa_tr_bimpl_cons(tail(xs), (cons(e, acc) if (xa_list_len(e) >= 2) else acc))
@@ -3113,9 +3088,9 @@ def xa_tr_valid_impl_cons_p(cs):
     elif (pairp(cs) is None):
         return None
     elif (pairp(head(cs)) and
-        al_truthy(xa_proper_list_p(head(cs))) and
+        al_truthy(xa_asm_proper_list_p(head(cs))) and
         (xa_list_len(head(cs)) >= 2) and
-        al_truthy(xa_tr_valid_supers_p(head(cs)))):
+        al_truthy(xa_tr_valid_effs_p(head(cs)))):
         return xa_tr_valid_impl_cons_p(tail(cs))
     else:
         return None

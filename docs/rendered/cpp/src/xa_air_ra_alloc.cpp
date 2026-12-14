@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 256 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 250 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -548,7 +548,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xa_air_ra_lx_step_hints_u(auto iv, int64_t s, auto rs, auto cm, auto cands, auto cmask, auto rest_ivs, auto cx, auto loc_map, auto active, auto spills, auto wst, int64_t used, auto pm);
 [[nodiscard]] AlVal xa_air_ra_lx_step_rest_u(auto iv, int64_t s, auto rs, auto cm, auto cands, auto cmask, auto rest_ivs, auto cx, auto loc_map, auto active, auto spills, auto wst, int64_t used, auto pm);
 [[nodiscard]] AlVal xa_air_ra_ls_loop_u(auto sorted_ivs, auto cx, auto loc_map, auto active, auto spills, auto wst, int64_t used, auto pm);
-[[nodiscard]] AlVal xa_air_ra_lx_nils(auto n, auto acc);
 [[nodiscard]] AlVal xa_air_ra_ranges_keep_across(auto ps, auto rs, auto acc);
 [[nodiscard]] AlVal xa_air_ra_finalize_frame_and_res_used(auto mode, auto mfn, auto target, auto order, auto ivinfo, auto ivs, auto loc_map, auto gc_next, auto raw_next, auto raw_sizes, auto skip_parcopy_p, auto need_moves_p, auto used_mask);
 [[nodiscard]] AlVal xa_air_ra_finalize_frame_and_res_live(auto mode, auto mfn, auto target, auto order, auto ivinfo, auto ivs, auto loc_map, auto gc_next, auto raw_next, auto raw_sizes, auto skip_parcopy_p, auto need_moves_p, auto used_mask, auto live_in);
@@ -841,17 +840,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// True when some pending copy of `rem` reads location `d`.
-[[nodiscard]] AlVal xa_air_ra_parcopy_read_p(auto rem, auto d) {
-  if (al_is_null(rem)) {
-    return nullptr;
-  } else if (al_equal(al_tail(al_head(rem)), d)) {
-    return true;
-  } else {
-    return xa_air_ra_parcopy_read_p(al_tail(rem), d);
-  }
-}
-
 /// xa-air-ra-parcopy-find-ready for a short pending list `all`: a copy is ready when no pending copy reads its
 /// destination (a zero source count), found by scanning instead of building the count map; same pick and order.
 [[nodiscard]] AlVal xa_air_ra_parcopy_find_ready_l(auto rem, auto all, auto prev_rev) {
@@ -859,7 +847,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     return nullptr;
   } else {
     const auto p = al_head(rem);
-    if (al_truthy(xa_air_ra_parcopy_read_p(all, al_head(p)))) {
+    if (al_truthy(xa_air_rt_alts_has_target_p(all, al_head(p)))) {
       return xa_air_ra_parcopy_find_ready_l(al_tail(rem), all, al_cons(p, prev_rev));
     } else {
       return al_cons(p, xa_rev_prepend(prev_rev, al_tail(rem)));
@@ -3638,22 +3626,13 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     ord_ivs,
     cx,
     AlMap{},
-    xa_air_list_to_vec(xa_air_ra_lx_nils(n, nullptr)),
+    xa_air_list_to_vec(xa_air_w13b_n_nils(n, nullptr)),
     nullptr,
     wst,
     int64_t{0},
     al_i64_vec_make(n, int64_t{-1})
   );
   return xa_air_ra_lx_refill_spills(ord_ivs, cx, st);
-}
-
-/// A list of `n` nils.
-[[nodiscard]] AlVal xa_air_ra_lx_nils(auto n, auto acc) {
-  if (n <= int64_t{0}) {
-    return acc;
-  } else {
-    return xa_air_ra_lx_nils(al_fx_sub(n, int64_t{1}), al_cons(nullptr, acc));
-  }
 }
 
 /// Collects the set of all physical registers actually assigned to at least one vreg.
@@ -4127,19 +4106,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Pushes `(succ . pend)` worklist entries for every successor of a block that still has pending candidates.
-[[nodiscard]] AlVal xa_air_ra_ae_push_succs(auto succs, auto pend, auto wl) {
-  if (al_is_null(succs)) {
-    return wl;
-  } else {
-    return xa_air_ra_ae_push_succs(
-      al_tail(succs),
-      pend,
-      al_cons(al_cons(al_head(succs), pend), wl)
-    );
-  }
-}
-
 /// Returns the keys `ks` of a pending set that were not yet propagated through a block entry (`seen-b` may be nil).
 [[nodiscard]] AlVal xa_air_ra_ae_unseen(auto ks, auto seen_b, auto acc) {
   if (al_is_null(ks)) {
@@ -4203,7 +4169,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       const auto pend = al_at_c<0>(ec);
       return xa_air_ra_ae_pass_loop(
         blks,
-        al_if((al_len(pend) == int64_t{0}), [&]() { return al_tail(wl); }, [&]() { return xa_air_ra_ae_push_succs(al_at_c<5>(blk), pend, al_tail(wl)); }),
+        al_if((al_len(pend) == int64_t{0}), [&]() { return al_tail(wl); }, [&]() { return xa_air_opt_kd_add_ref_aliases(al_at_c<5>(blk), pend, al_tail(wl)); }),
         seen1,
         al_at_c<1>(ec),
         ncand,
@@ -4315,26 +4281,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Adds every vreg in `vids` not in `excl` to live map `m`.
-[[nodiscard]] AlVal xa_air_ra_ae_add_live_vids(auto vids, auto excl, auto m) {
-  if (al_is_null(vids)) {
-    return m;
-  } else if (al_has(excl, al_head(vids))) {
-    return xa_air_ra_ae_add_live_vids(al_tail(vids), excl, m);
-  } else {
-    return xa_air_ra_ae_add_live_vids(al_tail(vids), excl, al_put(m, al_head(vids), true));
-  }
-}
-
-/// Adds edge-copy source vregs from `pairs` into live map `m`.
-[[nodiscard]] AlVal xa_air_ra_ae_add_ec_pairs(auto pairs, auto m) {
-  if (al_is_null(pairs)) {
-    return m;
-  } else {
-    return xa_air_ra_ae_add_ec_pairs(al_tail(pairs), al_put(m, al_tail(al_head(pairs)), true));
-  }
-}
-
 /// Adds outgoing edge-copy sources for edges targeting any block in `ps-m` into live map `m`.
 [[nodiscard]] AlVal xa_air_ra_ae_add_ecs(auto ecs, auto ps_m, auto m) {
   if (al_is_null(ecs)) {
@@ -4344,7 +4290,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     return xa_air_ra_ae_add_ecs(
       al_tail(ecs),
       ps_m,
-      al_if(al_has(ps_m, al_nth(int64_t{0}, e)), [&]() { return xa_air_ra_ae_add_ec_pairs(al_nth(int64_t{1}, e), m); }, [&]() { return m; })
+      al_if(al_has(ps_m, al_nth(int64_t{0}, e)), [&]() { return xa_air_sroa_mark_bad(al_nth(int64_t{1}, e), m); }, [&]() { return m; })
     );
   }
 }
@@ -4363,7 +4309,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         blks,
         nblks,
         live_in,
-        xa_air_ra_ae_add_live_vids(lin, pm, m)
+        xa_air_opt_licm_optional_loop(lin, pm, m)
       );
     } else {
       return xa_air_ra_ae_succs_live_out(al_tail(succs), blks, nblks, live_in, m);
@@ -4379,7 +4325,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     const auto mi = al_vec_ref(minsts, i);
     [[maybe_unused]] const auto _x_th_1 = live;
     [[maybe_unused]] const auto _x_th_2 = xa_air_ra_chk_live_kill(al_at_c<2>(mi), _x_th_1);
-    [[maybe_unused]] const auto _x_th_3 = xa_air_ra_chk_live_gen(al_at_c<1>(mi), _x_th_2);
+    [[maybe_unused]] const auto _x_th_3 = xa_air_ra_opnds_add_defs(al_at_c<1>(mi), _x_th_2);
     return xa_air_ra_ae_bwd_scan(minsts, al_fx_sub(i, int64_t{1}), stop, _x_th_3);
   }
 }
@@ -4396,7 +4342,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   const auto lo0 = xa_air_ra_ae_succs_live_out(ps, blks, al_len(blks), live_in, AlMap{});
   const auto lo1 = xa_air_ra_ae_add_ecs(al_at_c<6>(blk), ps_m, lo0);
   const auto live_after = xa_air_ra_ae_bwd_scan(minsts, al_fx_sub(n, int64_t{1}), i0, lo1);
-  const auto dset = al_if(((i_ae >= int64_t{0}) && (i_ae < n)), [&]() { return xa_air_ra_chk_live_gen(al_at_c<2>(al_vec_ref(minsts, i_ae)), AlMap{}); }, [&]() { return AlMap{}; });
+  const auto dset = al_if(((i_ae >= int64_t{0}) && (i_ae < n)), [&]() { return xa_air_ra_opnds_add_defs(al_at_c<2>(al_vec_ref(minsts, i_ae)), AlMap{}); }, [&]() { return AlMap{}; });
   return xa_air_ra_chk_ae_live_locs(al_map_keys(live_after), dset, loc_map, vrep_m, AlMap{});
 }
 
@@ -4497,7 +4443,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     } else {
       return xa_air_ra_ae_pass_loop(
         blks,
-        xa_air_ra_ae_push_succs(ps, pend, nullptr),
+        xa_air_opt_kd_add_ref_aliases(ps, pend, nullptr),
         AlMap{},
         al_at_c<1>(ec),
         al_len(cands),
@@ -4532,15 +4478,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     } else {
       return xa_air_ra_ae_span_cands(al_tail(ivs), ae_pos, loc_map, cands, locs);
     }
-  }
-}
-
-/// Maps the live candidate vids `ks` to the set of their locations.
-[[nodiscard]] AlVal xa_air_ra_ae_live_locs(auto ks, auto locs, auto acc) {
-  if (al_is_null(ks)) {
-    return acc;
-  } else {
-    return xa_air_ra_ae_live_locs(al_tail(ks), locs, al_put(acc, al_get(locs, al_head(ks)), true));
   }
 }
 
@@ -4590,7 +4527,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     }();
     const auto live_locs = [&]() -> AlVal {
       if (!al_is_null(pass)) {
-        return xa_air_ra_ae_live_locs(al_map_keys(al_at_c<0>(pass)), al_at_c<1>(cl), AlMap{});
+        return xa_obj_wasm_pp_aliased_srcs(al_map_keys(al_at_c<0>(pass)), al_at_c<1>(cl), AlMap{});
       } else if (al_len(cands) == int64_t{0}) {
         return AlMap{};
       } else {

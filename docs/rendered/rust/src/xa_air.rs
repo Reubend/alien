@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 293 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 292 fns, 0 structs | 0 effectful]
 // effects: pmap=3
 // Alien `int` is an exact integer; this Rust view spells it i128 (AlienInt): int arithmetic is checked and
 // panics past the i128 range, and an integer literal outside it is a compile error.
@@ -1141,8 +1141,7 @@ pub fn xa_tgt_win64_abi_p(td: Val) -> Val {
 }
 
 /// Return true when target impl-chain list contains tag string.
-// local
-fn xa_tgt_impl_has_p(xs: Val, tag: Val) -> Val {
+pub fn xa_tgt_impl_has_p(xs: Val, tag: Val) -> Val {
     if xs.is_none() {
         None
     } else if (head(xs) == tag) {
@@ -2302,15 +2301,6 @@ pub fn xa_air_v_dst_name(d: Val) -> Val {
     }
 }
 
-/// Safely extracts the AIR type from a (name type) instruction destination.
-pub fn xa_air_v_dst_type(d: Val) -> Val {
-    if (pairp(d) && pairp(tail(d))) {
-        nth(1, d)
-    } else {
-        None
-    }
-}
-
 /// Safely extracts the leading tag symbol (var, imm-i, blk-ref, etc.) from a parsed operand.
 pub fn xa_air_v_op_tag(op: Val) -> Val {
     if pairp(op) {
@@ -2779,7 +2769,7 @@ pub fn xa_air_v_check_inst_typing_w13(inst: Val, valtbl: Val, fn_name: Val, blk_
     let args = xa_air_inst_args(inst);
     let dsts = xa_air_inst_dsts(inst);
     let src = xa_air_inst_src(inst);
-    let d0ty = (if (pairp(dsts) && tail(dsts).is_none()) { xa_air_v_dst_type(head(dsts)) } else { None });
+    let d0ty = (if (pairp(dsts) && tail(dsts).is_none()) { xa_air_v_param_type(head(dsts)) } else { None });
     let nargs = xa_list_len(args);
     let t0 = (if (nargs >= 1) { xa_air_v_op_type(nth(0, args), valtbl) } else { None });
     let t1 = (if (nargs >= 2) { xa_air_v_op_type(nth(1, args), valtbl) } else { None });
@@ -2918,7 +2908,7 @@ pub fn xa_air_v_count_mv_dsts(dsts: Val, gcnt: Val, fcnt: Val) -> Val {
     if dsts.is_none() {
         cons(gcnt, fcnt)
     } else {
-        let ty = xa_air_v_dst_type(head(dsts));
+        let ty = xa_air_v_param_type(head(dsts));
         if al_truthy(&(xa_air_v_fp_type_p(ty))) {
             xa_air_v_count_mv_dsts(tail(dsts), gcnt, al_wrap((fcnt + 1)))
         } else {
@@ -3600,7 +3590,7 @@ pub fn xa_air_rot_half(ins: Val, valtbl: Val) -> Val {
     if (((op == "l.shl") || (op == "l.shr")) &&
         pairp(ds) &&
         tail(ds).is_none() &&
-        al_truthy(&(xa_air_type_eq_p(xa_air_v_dst_type(head(ds)), "i64"))) &&
+        al_truthy(&(xa_air_type_eq_p(xa_air_v_param_type(head(ds)), "i64"))) &&
         pairp(args) &&
         pairp(tail(args)) &&
         tail(tail(args)).is_none() &&
@@ -3630,7 +3620,7 @@ pub fn xa_air_rot_comb(ins: Val, a: Val, b: Val) -> Val {
     if (((op == "l.or") || (op == "l.xor") || (op == "l.add")) &&
         pairp(ds) &&
         tail(ds).is_none() &&
-        al_truthy(&(xa_air_type_eq_p(xa_air_v_dst_type(head(ds)), "i64"))) &&
+        al_truthy(&(xa_air_type_eq_p(xa_air_v_param_type(head(ds)), "i64"))) &&
         pairp(args) &&
         pairp(tail(args)) &&
         tail(tail(args)).is_none() &&
@@ -4468,7 +4458,7 @@ fn xa_air_v_check_isa_dsts(dsts: Val, fn_name: Val, blk_name: Val, src: Val, err
     if dsts.is_none() {
         errs
     } else {
-        let ty = xa_air_v_dst_type(head(dsts));
+        let ty = xa_air_v_param_type(head(dsts));
         let e1 = if al_truthy(&(xa_air_v_type_is_p(ty, "i64"))) {
             errs
         } else {
@@ -4665,7 +4655,7 @@ fn xa_air_v_p1_col_all(fparams: Val, blocks: Val, b: i64, nb: i64, bparams: Val,
         }
     } else if pairp(dsts) {
         let d = head(dsts);
-        let is_p = xa_air_v_type_is_p(xa_air_v_dst_type(d), "ptr");
+        let is_p = xa_air_v_type_is_p(xa_air_v_param_type(d), "ptr");
         let nm = (if al_truthy(&(is_p)) { xa_air_v_dst_name(d) } else { None });
         if (al_truthy(&(is_p)) && (!pmap.contains_key(nm))) {
             xa_air_v_p1_col_all(None, blocks, b, nb, None, None, i, insts, ni, tail(dsts), valtbl, map_put(pmap, nm, nid), al_wrap((nid + 1)), true)
@@ -4730,7 +4720,7 @@ fn xa_air_v_p1_bs_add_ptrs(dsts: Val, bs: Val, pmap: Val, nw: i64) -> Val {
         bs
     } else {
         let d = head(dsts);
-        let bit = if al_truthy(&(xa_air_v_type_is_p(xa_air_v_dst_type(d), "ptr"))) {
+        let bit = if al_truthy(&(xa_air_v_type_is_p(xa_air_v_param_type(d), "ptr"))) {
             pmap.get(xa_air_v_dst_name(d))
         } else {
             None

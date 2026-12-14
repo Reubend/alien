@@ -179,7 +179,7 @@
         (op (str (xa-air-inst-op ins)))
         (args (xa-air-inst-args ins)))
     (and (pairp ds) (null (cdr ds)) (equal (xa-air-v-dst-name (car ds)) w)
-         (equal (str (xa-air-v-dst-type (car ds))) "i64")
+         (equal (str (xa-air-v-param-type (car ds))) "i64")
          (pairp args) (pairp (cdr args))
          (let ((a0 (car args)) (a1 (nth 1 args)))
            (cond
@@ -365,7 +365,7 @@
   (let* ((ins (vec-ref insts j))
          (ds (xa-air-inst-dsts ins))
          (op (str (xa-air-inst-op ins))))
-    (and (pairp ds) (equal (str (xa-air-v-dst-type (car ds))) "i64")
+    (and (pairp ds) (equal (str (xa-air-v-param-type (car ds))) "i64")
          (cond
            ((xa-air-l-r1w-eq2 op "l.mul" "l.mul.ovf") (not (xa-air-l-r1w-mul-ok-p insts j b fn preds)))
            ((xa-air-l-r1w-clears-p ins) nil)
@@ -2355,10 +2355,6 @@
           (xa-air-wproof-sl-add-twins (cdr ks) fm nm (put sl-m k t)
             (if (null fn) acc (cons (cons k (xa-air-wproof-fn-sites fn fm nm)) acc))))))))
 
-;; Build `(name -> t)` set of callers already present in site list `sl`.
-(def xa-air-wproof-sl-keys (sl (m !map)) -> !map
-  (if (null sl) m (xa-air-wproof-sl-keys (cdr sl) (put m (car (car sl)) t))))
-
 ;; Distribute `fns` across `nw` load-balanced buckets weighted by block count using uniquely owned `!i64-vec` / `!vec`;
 ;; `i < nw` scans for the lightest bucket `bi` with weight `bv`, `i = nw` assigns `(car fns)` to `bi` and advances.
 (def- xa-air-wproof-lpt-pack (fns (nw i64) (i i64) (bi i64) (bv i64) dk (loads !i64-vec) (bkts !vec))
@@ -2433,7 +2429,7 @@
   (let ((tsh (xa-air-wproof-tw-extra-shape (map-keys tw) tw sfs-m (map))))
     (if (fx= (map-len tsh) 0)
       sl
-      (xa-air-wproof-sl-add-sh-loop fns fm nm tsh (xa-air-wproof-sl-keys sl (map)) sl))))
+      (xa-air-wproof-sl-add-sh-loop fns fm nm tsh (xa-air-l-seed-param-used sl (map)) sl))))
 
 ;; True when SSA name `nm` starts with `"l_"` (may collide with H2L fresh names).
 (def- xa-air-h2l-l-pfx-p (nm) -> bool
@@ -2653,7 +2649,7 @@
       (t nil))))
 
 ;; Build canonical upper-bound key for `(l.ult x L)` when `L < 2^56` is guaranteed (`len-m` var or small const).
-(def- xa-air-r2-ult-key (lim len-m)
+(def xa-air-r2-ult-key (lim len-m)
   (cond
     ((and (eq (xa-air-v-op-tag lim) 'var) (has len-m (xa-air-v-op-arg1 lim)))
      (cat "v:" (xa-air-v-op-arg1 lim)))
@@ -2787,7 +2783,7 @@
     (let* ((ins (vec-ref insts i)) (op (str (xa-air-inst-op ins)))
            (ds (xa-air-inst-dsts ins)) (as (xa-air-inst-args ins))
            (one (and (pairp ds) (null (cdr ds))))
-           (dty (if one (str (xa-air-v-dst-type (car ds))) ""))
+           (dty (if one (str (xa-air-v-param-type (car ds))) ""))
            (ev (if (and one (equal dty "b1")) (xa-air-r2-eval-cmp op as rm um wm len-m def-m) -1)))
       (if (fx>= ev 0)
         (let ((nins (xa-air-mk-inst ds "l.eq"
@@ -2885,7 +2881,7 @@
 (def- xa-air-r2-ch-strip ((insts vec) (i i64) (n i64) kept hoisted)
   (if (fx>= i n) (cons (xa-air-list-to-vec (reverse kept)) (reverse hoisted))
     (let* ((ins (vec-ref insts i)) (as (xa-air-inst-args ins)) (ds (xa-air-inst-dsts ins))
-           (dty (if (and (pairp ds) (null (cdr ds))) (str (xa-air-v-dst-type (car ds))) "")))
+           (dty (if (and (pairp ds) (null (cdr ds))) (str (xa-air-v-param-type (car ds))) "")))
       (if (and (equal (str (xa-air-inst-op ins)) "l.trunc") (fx= (xa-list-len as) 2)
                (null (xa-air-inst-facts ins)) (null (xa-air-inst-attrs ins))
                (or (equal dty "i8") (equal dty "i16") (equal dty "i32"))

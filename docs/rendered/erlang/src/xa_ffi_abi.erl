@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 201 fns, 0 structs | 1 effectful]
+% [Alien pure view (erlang) | 196 fns, 0 structs | 1 effectful]
 -module(alien_mod).
--export([xa_ffi_mk_extern/4, xa_ffi_mk_export/4, xa_ffi_mk_export_err/5, xa_ffi_ext_alien_name/1, xa_ffi_ext_c_sym/1, xa_ffi_ext_params/1, xa_ffi_ext_ret/1, xa_ffi_exp_c_sym/1, xa_ffi_exp_alien_fn/1, xa_ffi_exp_params/1, xa_ffi_exp_ret/1, xa_ffi_exp_on_error/1, xa_ffi_c_ident_start_p/1, xa_ffi_c_ident_cont_p/1, xa_ffi_c_ident_loop/3, xa_ffi_c_ident_p/1, xa_ffi_internal_sym_prefix/2, xa_ffi_check_c_symbol_namespace/1, xa_ffi_lib_prefix_valid_p/1, xa_ffi_list_len_loop/2, xa_ffi_list_len/1, xa_ffi_str_in_p/2, xa_ffi_type_tok/1, xa_ffi_atomic_param_type_valid_p/1, xa_ffi_ret_type_valid_p/1, xa_ffi_c_fn_params/1, xa_ffi_c_fn_ret/1, xa_ffi_raw_c_fn_form_p/1, xa_ffi_type_is_fpr_p/1, xa_ffi_type_to_alien_norm/1, xa_ffi_raw_type_atom/1, xa_ffi_alien_type_compat_p/4, xa_ffi_parse_c_fn_type/2, xa_ffi_parse_params_loop_opts/6, xa_ffi_special_form_name_p/1, xa_ffi_parse_extern/1, xa_ffi_on_error_ret_valid_p/1, xa_ffi_on_error_in_range_p/2, xa_ffi_parse_export_on_error/3, xa_ffi_parse_export/1, xa_ffi_parse_callback/1, xa_ffi_check_abi_regs/3, xa_ffi_lifecycle_names_core/1, xa_ffi_eb_rt_roots/0, xa_ffi_tgt_has_eb_host_p/1, xa_ffi_lifecycle_names/1, xa_ffi_lifecycle_names_for_tgt/2, xa_ffi_norm_sym/2, xa_ffi_type_eq_p/2, xa_ffi_param_types_eq_p/2, xa_ffi_sigs_equal_p/4, xa_ffi_internal_prefix/1, xa_ffi_libc_reserved_p/1, xa_ffi_export_reserved_why/2, xa_ffi_lifecycle_reserved_loop/1, xa_ffi_lib_prefix_reserved_why/1, xa_ffi_seed_sym_map/4, xa_ffi_validate_externs_loop/5, xa_ffi_cli_obj_val_flag_p/1, xa_ffi_cli_strict_c_abi_after_dd_p/2, xa_ffi_cli_strict_c_abi_p/0, xa_ffi_strict_i64_narrow_p/3, xa_ffi_strict_i64_err/4, xa_ffi_check_exp_params_loop_opts/7, xa_ffi_optional_param_p/1, xa_ffi_fixed_target_p/3, xa_ffi_validate_exports_loop/10, xa_ffi_check_denied_caps_loop/3, xa_ffi_param_types_key_loop/2, xa_ffi_sig_type_key/2, xa_ffi_cb_sig_key/3, xa_ffi_cb_sanitize_fn/1, xa_ffi_head_is_p/2, xa_ffi_cb_names_loop/3, xa_ffi_cb_encode/1, xa_ffi_cb_canon_p/1, xa_ffi_split_loop/6, xa_ffi_split/2, xa_ffi_cb_zip_loop/3, xa_ffi_cb_decode/1, xa_ffi_push_list_ltr/2, xa_ffi_push_any/2, xa_ffi_cb_has_p/1, xa_ffi_cb_rw_expr/2, xa_ffi_cb_rw_bnds/3, xa_ffi_cb_rw_clauses/4, xa_ffi_cb_rw_list/3, xa_ffi_append_tail/2, xa_ffi_append_tail_loop/2, xa_ffi_cb_rewrite_body/1, xa_ffi_collect_cbs_loop/4, xa_ffi_push_any_ltr/2, xa_ffi_cmod_all_exprs_loop/3, xa_ffi_collect_callbacks_full/1, xa_ffi_cmod_cb_used_p/1, xa_ffi_collect_callbacks_forms/1, xa_ffi_collect_callback_map/1, xa_ffi_cb_params_2list/2, xa_ffi_cb_descs_frozen/2, xa_ffi_check_cb_params_loop_opts/6, xa_ffi_validate_callbacks_loop/7, xa_ffi_has_c_fn_param_p/1, xa_ffi_extern_params_map_loop/2, xa_ffi_first_class_extern_err/2, xa_ffi_cb_mismatch_err/5, xa_ffi_cb_cond_results/3, xa_ffi_cb_prove_loop/3, xa_ffi_check_ext_call_args/5, xa_ffi_cb_env_bind_loop/5, xa_ffi_cb_env_unbind_params/2, xa_ffi_push_env_exprs/3, xa_ffi_check_cb_target_local/2, xa_ffi_check_cb_calls_loop/2, xa_ffi_push_case_bodies/3, xa_ffi_list_len_ok_p/1, xa_ffi_cmod_env_items_loop/3, xa_ffi_cb_body_env/1, xa_ffi_check_callback_call_sites/3, xa_ffi_last_elem/1, xa_ffi_check_callbacks_early/1, xa_ffi_validate_mod/1, xa_ffi_collect_decls_loop/3, xa_ffi_collect_decls/1, xa_ffi_type_to_c99/1, xa_ffi_c_keyword_p/1, xa_ffi_c_stdint_name_p/1, xa_ffi_c_header_reserved_p/1, xa_ffi_sanitize_param_loop/4, xa_ffi_c_param_name/2, xa_ffi_c99_decl/2, xa_ffi_c99_dedup_param_k/3, xa_ffi_c99_dedup_param/3, xa_ffi_type_to_c99_with_cb/2, xa_ffi_c99_params_loop_cb/5, xa_ffi_next_cb_typedef/3, xa_ffi_collect_cb_typedefs_params/6, xa_ffi_collect_cb_typedefs_decls/6, xa_ffi_emit_exports_loop_cb_pfx/4, xa_ffi_join_strs/2, xa_ffi_header_export_names/2, xa_ffi_emit_header_for_tgt_opts/5, xa_ffi_emit_header_for_tgt/4, xa_ffi_emit_header_ext/3, xa_ffi_emit_header/2, xa_ffi_c_fn_ty_p/1, xa_ffi_param_ty_of/1, xa_ffi_type_size/1, xa_ffi_align_up/2, xa_ffi_classify_win64_at/4, xa_ffi_classify_win64_loop/3, xa_ffi_classify_indep8_loop/7, xa_ffi_classify_apple_a64_loop/7, xa_ffi_classify_args/3, xa_ffi_modulemap_path_safe_p/3, xa_ffi_modulemap_name_valid_p/1, xa_ffi_emit_modulemap/2, xa_ffi_collect_callbacks/1, xa_ffi_cstr_rt_map/1, xa_ffi_cstr_rt_fix_p/1, xa_ffi_cstr_rt_bail_p/1, xa_ffi_cstr_air_closure_ok/5]).
+-export([xa_ffi_mk_extern/4, xa_ffi_mk_export/4, xa_ffi_mk_export_err/5, xa_ffi_ext_alien_name/1, xa_ffi_ext_c_sym/1, xa_ffi_ext_params/1, xa_ffi_ext_ret/1, xa_ffi_exp_c_sym/1, xa_ffi_exp_alien_fn/1, xa_ffi_exp_params/1, xa_ffi_exp_ret/1, xa_ffi_exp_on_error/1, xa_ffi_c_ident_start_p/1, xa_ffi_c_ident_cont_p/1, xa_ffi_c_ident_loop/3, xa_ffi_c_ident_p/1, xa_ffi_internal_sym_prefix/2, xa_ffi_check_c_symbol_namespace/1, xa_ffi_lib_prefix_valid_p/1, xa_ffi_list_len_loop/2, xa_ffi_list_len/1, xa_ffi_type_tok/1, xa_ffi_atomic_param_type_valid_p/1, xa_ffi_ret_type_valid_p/1, xa_ffi_c_fn_params/1, xa_ffi_c_fn_ret/1, xa_ffi_raw_c_fn_form_p/1, xa_ffi_type_is_fpr_p/1, xa_ffi_type_to_alien_norm/1, xa_ffi_raw_type_atom/1, xa_ffi_alien_type_compat_p/4, xa_ffi_parse_c_fn_type/2, xa_ffi_parse_params_loop_opts/6, xa_ffi_special_form_name_p/1, xa_ffi_parse_extern/1, xa_ffi_on_error_ret_valid_p/1, xa_ffi_on_error_in_range_p/2, xa_ffi_parse_export_on_error/3, xa_ffi_parse_export/1, xa_ffi_parse_callback/1, xa_ffi_check_abi_regs/3, xa_ffi_lifecycle_names_core/1, xa_ffi_eb_rt_roots/0, xa_ffi_tgt_has_eb_host_p/1, xa_ffi_lifecycle_names/1, xa_ffi_lifecycle_names_for_tgt/2, xa_ffi_norm_sym/2, xa_ffi_type_eq_p/2, xa_ffi_param_types_eq_p/2, xa_ffi_sigs_equal_p/4, xa_ffi_internal_prefix/1, xa_ffi_libc_reserved_p/1, xa_ffi_export_reserved_why/2, xa_ffi_lifecycle_reserved_loop/1, xa_ffi_lib_prefix_reserved_why/1, xa_ffi_seed_sym_map/4, xa_ffi_validate_externs_loop/5, xa_ffi_cli_obj_val_flag_p/1, xa_ffi_cli_strict_c_abi_after_dd_p/2, xa_ffi_cli_strict_c_abi_p/0, xa_ffi_strict_i64_narrow_p/3, xa_ffi_strict_i64_err/4, xa_ffi_check_exp_params_loop_opts/7, xa_ffi_optional_param_p/1, xa_ffi_fixed_target_p/3, xa_ffi_validate_exports_loop/10, xa_ffi_check_denied_caps_loop/3, xa_ffi_param_types_key_loop/2, xa_ffi_sig_type_key/2, xa_ffi_cb_sig_key/3, xa_ffi_cb_sanitize_fn/1, xa_ffi_head_is_p/2, xa_ffi_cb_names_loop/3, xa_ffi_cb_encode/1, xa_ffi_cb_canon_p/1, xa_ffi_split_loop/6, xa_ffi_split/2, xa_ffi_cb_zip_loop/3, xa_ffi_cb_decode/1, xa_ffi_push_any/2, xa_ffi_cb_has_p/1, xa_ffi_cb_rw_expr/2, xa_ffi_cb_rw_bnds/3, xa_ffi_cb_rw_clauses/4, xa_ffi_cb_rw_list/3, xa_ffi_append_tail/2, xa_ffi_cb_rewrite_body/1, xa_ffi_collect_cbs_loop/4, xa_ffi_push_any_ltr/2, xa_ffi_cmod_all_exprs_loop/3, xa_ffi_collect_callbacks_full/1, xa_ffi_cmod_cb_used_p/1, xa_ffi_collect_callbacks_forms/1, xa_ffi_collect_callback_map/1, xa_ffi_cb_params_2list/2, xa_ffi_cb_descs_frozen/2, xa_ffi_check_cb_params_loop_opts/6, xa_ffi_validate_callbacks_loop/7, xa_ffi_has_c_fn_param_p/1, xa_ffi_extern_params_map_loop/2, xa_ffi_first_class_extern_err/2, xa_ffi_cb_mismatch_err/5, xa_ffi_cb_cond_results/3, xa_ffi_cb_prove_loop/3, xa_ffi_check_ext_call_args/5, xa_ffi_cb_env_bind_loop/5, xa_ffi_cb_env_unbind_params/2, xa_ffi_push_env_exprs/3, xa_ffi_check_cb_target_local/2, xa_ffi_check_cb_calls_loop/2, xa_ffi_push_case_bodies/3, xa_ffi_list_len_ok_p/1, xa_ffi_cmod_env_items_loop/3, xa_ffi_cb_body_env/1, xa_ffi_check_callback_call_sites/3, xa_ffi_last_elem/1, xa_ffi_check_callbacks_early/1, xa_ffi_validate_mod/1, xa_ffi_collect_decls_loop/3, xa_ffi_collect_decls/1, xa_ffi_type_to_c99/1, xa_ffi_c_keyword_p/1, xa_ffi_c_stdint_name_p/1, xa_ffi_c_header_reserved_p/1, xa_ffi_sanitize_param_loop/4, xa_ffi_c_param_name/2, xa_ffi_c99_decl/2, xa_ffi_c99_dedup_param_k/3, xa_ffi_c99_dedup_param/3, xa_ffi_type_to_c99_with_cb/2, xa_ffi_c99_params_loop_cb/5, xa_ffi_next_cb_typedef/3, xa_ffi_collect_cb_typedefs_params/6, xa_ffi_collect_cb_typedefs_decls/6, xa_ffi_emit_exports_loop_cb_pfx/4, xa_ffi_join_strs/2, xa_ffi_header_export_names/2, xa_ffi_emit_header_for_tgt_opts/5, xa_ffi_emit_header_for_tgt/4, xa_ffi_emit_header_ext/3, xa_ffi_emit_header/2, xa_ffi_c_fn_ty_p/1, xa_ffi_param_ty_of/1, xa_ffi_type_size/1, xa_ffi_align_up/2, xa_ffi_classify_win64_at/4, xa_ffi_classify_win64_loop/3, xa_ffi_classify_indep8_loop/7, xa_ffi_classify_apple_a64_loop/7, xa_ffi_classify_args/3, xa_ffi_modulemap_path_safe_p/3, xa_ffi_modulemap_name_valid_p/1, xa_ffi_emit_modulemap/2, xa_ffi_collect_callbacks/1, xa_ffi_cstr_rt_map/1, xa_ffi_cstr_rt_fix_p/1, xa_ffi_cstr_rt_bail_p/1, xa_ffi_cstr_op_var/1, xa_ffi_cstr_uc_lbls/2, xa_ffi_cstr_air_closure_ok/5]).
 
 %% Construct a normalized extern-c declaration record: (extern-c alien-name c-sym params-typed ret-type).
 xa_ffi_mk_extern(AlienName, CSym, ParamsTyped, RetType) ->
@@ -155,16 +155,6 @@ xa_ffi_list_len_loop(Xs, N) ->
 %% Return the length of proper list `xs`, or -1 if `xs` is improper.
 xa_ffi_list_len(Xs) ->
     xa_ffi_list_len_loop(Xs, 0).
-
-%% Test whether string `s` appears in string list `xs`.
-xa_ffi_str_in_p(S, Xs) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> nil;
-        false -> case (S =:= al_car(Xs)) of
-            true -> true;
-            false -> xa_ffi_str_in_p(S, al_cdr(Xs))
-        end
-    end.
 
 %% Normalize an FFI type token to its ABI spelling, including `int` as an alias for `i64`.
 xa_ffi_type_tok(X) ->
@@ -349,7 +339,7 @@ xa_ffi_parse_params_loop_opts(Ps, Seen, Acc, Ctx, AllowCfn, InCfn) ->
                 false ->
                     Pnm = al_str(al_car(P)),
                     RawTy = al_nth(1, P),
-                    case al_truthy(xa_ffi_str_in_p(Pnm, Seen)) of
+                    case al_truthy(xa_air_dual_str_mem_p(Pnm, Seen)) of
                         true -> error(("FFI error in " ++ (Ctx ++ (": duplicate parameter name " ++ Pnm))));
                         false -> case al_truthy(xa_ffi_raw_c_fn_form_p(RawTy)) of
                             true -> case al_truthy(InCfn) of
@@ -395,7 +385,7 @@ xa_ffi_parse_params_loop_opts(Ps, Seen, Acc, Ctx, AllowCfn, InCfn) ->
 %% `let`, `quote`, `lambda`, `setq`, `while`, `def`, `defmacro`, `match`, `fn`, ...): such a form is dispatched before
 %% any call, so an extern-c binding of that name could never be called.
 xa_ffi_special_form_name_p(Low) ->
-    xa_ffi_str_in_p(
+    xa_air_dual_str_mem_p(
         Low,
         [
             "quote",
@@ -753,7 +743,7 @@ xa_ffi_internal_prefix(S) ->
 
 %% Test whether s is a core libc/libm/loader symbol that a library export must never interpose process-wide.
 xa_ffi_libc_reserved_p(S) ->
-    xa_ffi_str_in_p(
+    xa_air_dual_str_mem_p(
         S,
         [
             "malloc",
@@ -849,7 +839,7 @@ xa_ffi_export_reserved_why(S, PalImports) ->
                 true -> "a reserved C identifier (leading _ and an uppercase letter)";
                 false -> case ((al_len(S) >= 8) andalso (al_sub(S, 0, 8) =:= "pthread_")) of
                     true -> "the pthread namespace the runtime imports";
-                    false -> case al_truthy(xa_ffi_str_in_p(S, PalImports)) of
+                    false -> case al_truthy(xa_air_dual_str_mem_p(S, PalImports)) of
                         true -> "a libc/libSystem symbol the Alien runtime imports";
                         false -> case al_truthy(xa_ffi_libc_reserved_p(S)) of
                             true -> "a core libc/loader symbol (a global definition would interpose it)";
@@ -957,7 +947,7 @@ xa_ffi_validate_externs_loop(Exts, Isa, SymPfx, Funs, Tbl) ->
 
 %% Return true when object-CLI flag `a` consumes a following value argument after `--`.
 xa_ffi_cli_obj_val_flag_p(A) ->
-    xa_ffi_str_in_p(
+    xa_air_dual_str_mem_p(
         A,
         [
             "--target",
@@ -1326,13 +1316,6 @@ xa_ffi_cb_decode(E) ->
             end
     end.
 
-%% Push elements of proper list `xs` onto worklist `stk` in left-to-right evaluation order.
-xa_ffi_push_list_ltr(Xs, Stk) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> Stk;
-        false -> xa_ffi_push_list_ltr(al_cdr(Xs), al_cons(al_car(Xs), Stk))
-    end.
-
 %% Push every element (including an improper dotted tail) of `xs` onto worklist `stk`.
 xa_ffi_push_any(Xs, Stk) ->
     case (Xs =:= nil orelse Xs =:= []) of
@@ -1460,14 +1443,7 @@ xa_ffi_cb_rw_list(Xs, Out, Afns) ->
 xa_ffi_append_tail(Xs, Tl) ->
     case (Xs =:= nil orelse Xs =:= []) of
         true -> Tl;
-        false -> xa_ffi_append_tail_loop(lists:reverse(Xs), Tl)
-    end.
-
-%% Tail-recursively cons reversed elements `rxs` onto tail `acc`.
-xa_ffi_append_tail_loop(Rxs, Acc) ->
-    case (Rxs =:= nil orelse Rxs =:= []) of
-        true -> Acc;
-        false -> xa_ffi_append_tail_loop(al_cdr(Rxs), al_cons(al_car(Rxs), Acc))
+        false -> xa_obj_wasm_bs(lists:reverse(Xs), Tl)
     end.
 
 %% Rewrite all raw `(ffi-callback ...)` forms in expression list `body`; returns `(new-body . target-fn-names)`.
@@ -1509,7 +1485,7 @@ xa_ffi_collect_cbs_loop(Stk, Seen, Idx, Acc) ->
 
 %% Push all elements (and any dotted tail) of `xs` onto `stk` so they pop in left-to-right order.
 xa_ffi_push_any_ltr(Xs, Stk) ->
-    xa_ffi_push_list_ltr(xa_ffi_push_any(Xs, nil), Stk).
+    xa_obj_wasm_bs(xa_ffi_push_any(Xs, nil), Stk).
 
 %% Collect expression roots from all compiled functions in `funord` followed by top-level forms `tops`.
 xa_ffi_cmod_all_exprs_loop(Names, Funs, Acc) ->
@@ -1519,7 +1495,7 @@ xa_ffi_cmod_all_exprs_loop(Names, Funs, Acc) ->
             Hit = xa_sb_get(al_car(Names), Funs),
             case (Hit =:= nil orelse Hit =:= []) of
                 true -> xa_ffi_cmod_all_exprs_loop(al_cdr(Names), Funs, Acc);
-                false -> xa_ffi_cmod_all_exprs_loop(al_cdr(Names), Funs, xa_ffi_push_list_ltr(al_nth(3, al_cdr(Hit)), Acc))
+                false -> xa_ffi_cmod_all_exprs_loop(al_cdr(Names), Funs, xa_obj_wasm_bs(al_nth(3, al_cdr(Hit)), Acc))
             end
     end.
 
@@ -1529,7 +1505,7 @@ xa_ffi_collect_callbacks_full(Cmod) ->
         true -> al_cons(nil, #{});
         false ->
             Fexprs = xa_ffi_cmod_all_exprs_loop(xa_cmod_xcmfunord(Cmod), xa_cmod_xcmfuns(Cmod), nil),
-            AllRev = xa_ffi_push_list_ltr(xa_cmod_xcmtops(Cmod), Fexprs),
+            AllRev = xa_obj_wasm_bs(xa_cmod_xcmtops(Cmod), Fexprs),
             Stk0 = lists:reverse(AllRev),
             xa_ffi_collect_cbs_loop(Stk0, #{}, 0, nil)
     end.
@@ -2197,7 +2173,7 @@ xa_ffi_type_to_c99(Ty) ->
 
 %% Recognize C/C++ keywords, predefined tokens and names supplied by the header's standard includes.
 xa_ffi_c_keyword_p(S) ->
-    xa_ffi_str_in_p(
+    xa_air_dual_str_mem_p(
         S,
         [
             "auto",
@@ -2314,7 +2290,7 @@ xa_ffi_c_stdint_name_p(S) ->
     P = xa_ffi_internal_sym_prefix(S, ["uint_fast", "int_fast", "uint_least", "int_least", "uint", "int"]),
     case al_truthy(P) of
         true ->
-            xa_ffi_str_in_p(al_sub(S, al_len(P), al_len(S)), ["8_t", "16_t", "32_t", "64_t"]);
+            xa_air_dual_str_mem_p(al_sub(S, al_len(P), al_len(S)), ["8_t", "16_t", "32_t", "64_t"]);
         false -> nil
     end.
 
@@ -2435,20 +2411,12 @@ xa_ffi_type_to_c99_with_cb(Ty, CbMap) ->
         false -> xa_ffi_type_to_c99(Ty)
     end.
 
-%% Collect all callback typedef names recorded in `cb-map` into a set so parameter names never shadow typedefs.
-% local
-xa_ffi_cb_typedef_set_loop(Ks, CbMap, Acc) ->
-    case (Ks =:= nil orelse Ks =:= []) of
-        true -> Acc;
-        false -> xa_ffi_cb_typedef_set_loop(al_cdr(Ks), CbMap, al_put(Acc, maps:get(al_car(Ks), CbMap, nil), true))
-    end.
-
 %% Build a lookup set of emitted callback typedef names from `cb-map` (empty map when `cb-map` is nil).
 % local
 xa_ffi_cb_typedef_set(CbMap) ->
     case (CbMap =:= nil orelse CbMap =:= []) of
         true -> #{};
-        false -> xa_ffi_cb_typedef_set_loop(maps:keys(CbMap), CbMap, #{})
+        false -> xa_obj_wasm_pp_aliased_srcs(maps:keys(CbMap), CbMap, #{})
     end.
 
 %% Format a typed FFI parameter list into a C99 parameter list string (emitting `"void"` when empty), resolving `c-fn` via `cb-map`.
@@ -3168,7 +3136,7 @@ xa_ffi_modulemap_path_safe_p(Path, I, N) ->
 xa_ffi_modulemap_name_valid_p(ModName) ->
     case al_truthy(xa_ffi_c_ident_p(ModName)) of
         true ->
-            (not al_truthy(xa_ffi_str_in_p(
+            (not al_truthy(xa_air_dual_str_mem_p(
     ModName,
     [
         "module",
@@ -3300,7 +3268,6 @@ xa_ffi_cstr_facts_str_p(Facts) ->
     end.
 
 %% Extract SSA variable name from operand `o`, or nil.
-% local
 xa_ffi_cstr_op_var(O) ->
     case ((is_list(O) andalso O =/= []) andalso (al_car(O) =:= var)) of
         true -> al_nth(1, O);
@@ -4308,16 +4275,7 @@ xa_ffi_cstr_fn_fix_all(Order, Summaries, FnFm, Fuel) ->
         end
     end.
 
-%% Seed `fn-fm` with `t` for every function label in `order`.
-% local
-xa_ffi_cstr_init_fn_fm(Order, M) ->
-    case (Order =:= nil orelse Order =:= []) of
-        true -> M;
-        false -> xa_ffi_cstr_init_fn_fm(al_cdr(Order), al_put(M, al_car(Order), true))
-    end.
-
 %% Collect direct callee labels from call-site list `ucalls`.
-% local
 xa_ffi_cstr_uc_lbls(Ucalls, Acc) ->
     case (Ucalls =:= nil orelse Ucalls =:= []) of
         true -> Acc;
@@ -4439,7 +4397,7 @@ xa_ffi_cstr_air_closure_ok(Flbl, Params, RetTy, FnLblMap, Idx) ->
                     false -> FnFm = xa_ffi_cstr_fn_fix_all(
                         Order,
                         Sums,
-                        xa_ffi_cstr_init_fn_fm(Order, #{}),
+                        xa_obj_x64_str_set(Order, #{}),
                         al_wrap((xa_list_len(Order) + 2))
                     ),
                     case al_truthy(maps:get(Flbl, FnFm, nil)) of

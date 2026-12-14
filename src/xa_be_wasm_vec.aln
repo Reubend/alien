@@ -10,7 +10,7 @@
 ;; Lower scalar fused add or c - a*b without an intermediate floating-point operation or width change.
 (def xa-be-wasm-emit-fma (ins sub-p fx mc acc)
   (let* ((d (car (xa-air-inst-dsts ins)))
-         (f32p (equal (xa-be-wasm-tyname (xa-air-v-dst-type d)) "f32"))
+         (f32p (equal (xa-be-wasm-tyname (xa-air-v-param-type d)) "f32"))
          (vt (if f32p 125 124))
          (r (xa-be-wasm-ops (xa-air-inst-args ins) (list vt vt vt) fx mc acc))
          (a (xa-obj-wasm-call (xa-be-wasm-fidx (xa-be-wasm-fma-helper f32p sub-p) (cdr r)) (car r))))
@@ -295,7 +295,7 @@
         (t (xa-be-wasm-split-data-blocks (cdr ins) al lbls (cons x body) nil acc))))))
 
 ;; True when any label in `lbls` is present in `ref`.
-(def- xa-be-wasm-blk-live-p (lbls ref)
+(def xa-be-wasm-blk-live-p (lbls ref)
   (cond
     ((null lbls) nil)
     ((not (null (get ref (car lbls)))) t)
@@ -317,13 +317,9 @@
       (xa-be-wasm-flatten-live-blks (cdr blks) ref
         (if (xa-be-wasm-blk-live-p (car b) ref) (xa-rev-prepend (nth 1 b) acc) acc)))))
 
-;; Insert every string in `xs` into label-set map `m`.
-(def- xa-be-wasm-put-lbls (xs m)
-  (if (null xs) m (xa-be-wasm-put-lbls (cdr xs) (put m (car xs) t))))
-
 ;; Add all data-label references of reachable function indices `ks` from `rmap` into `ref`.
 (def- xa-be-wasm-add-fidx-refs (ks rmap ref)
-  (if (null ks) ref (xa-be-wasm-add-fidx-refs (cdr ks) rmap (xa-be-wasm-put-lbls (get rmap (car ks)) ref))))
+  (if (null ks) ref (xa-be-wasm-add-fidx-refs (cdr ks) rmap (xa-obj-x64-str-set (get rmap (car ks)) ref))))
 
 ;; Compute least-fixpoint data reachability across `rt-blks`, `raw-blks`, `fnclos`, and `strs`.
 (def- xa-be-wasm-data-fix (mod funord strord rt-blks raw-blks ref)
@@ -378,7 +374,7 @@
          (seen-th2 (nth 0 tr))
          (ord-rev2 (nth 1 tr))
          (new-tgs (xa-be-wasm-unseen-tgs (nth 2 tr) seen1 nil))
-         (ref3 (xa-be-wasm-put-lbls (nth 3 tr) ref2)))
+         (ref3 (xa-obj-x64-str-set (nth 3 tr) ref2)))
     (if (or (pairp new-tgs) (fx> (map-len ref3) (map-len ref2)) (fx> (map-len seen-th2) (map-len seen-th)))
       (xa-be-wasm-joint-loop new-tgs seen1 seen-th2 ord-rev2 ref3 cmap rmap tmap mod funord strord rt-blks raw-blks mc3 oob-fidx)
       (list seen1 ref3 (nth 1 df) (nth 2 df) (reverse ord-rev2)))))
@@ -637,10 +633,6 @@
     (let ((f (car fns)))
       (xa-be-wasm-filter-air-fns (cdr fns) seen (if (null (get seen (xa-air-fn-name f))) acc (cons f acc))))))
 
-;; Collect callback Alien target names from `cbs` into root list `acc`.
-(def- xa-be-wasm-cb-targets (cbs acc)
-  (if (null cbs) acc (xa-be-wasm-cb-targets (cdr cbs) (cons (nth 1 (car cbs)) acc))))
-
 ;; Map every live AIR function name in `kept` to its function code label `flbl` via `fn-lbl-map`.
 (def- xa-obj-kept-flbls (kept flm m)
   (if (null kept)
@@ -658,7 +650,7 @@
          (fn-m (car idx))
          (ufn-set (cdr idx))
          (lbl-rev (xa-be-wasm-ufn-lbl-rev fn-lbl-map (map-keys fn-lbl-map) (map)))
-         (r0 (xa-be-wasm-cb-targets cbs (xa-be-wasm-exp-targets exps nil)))
+         (r0 (xa-air-ipa-fwd-names cbs (xa-be-wasm-exp-targets exps nil)))
          (r1 (if (and (stringp top-fn) (not (null (get ufn-set top-fn))))
                (cons top-fn r0) r0))
          (r2 (if lib-p
@@ -785,7 +777,7 @@
         (put m13 "has-big" t) m13))))
 
 ;; Push vector elements `0..i` of `v` onto worklist `wl`.
-(def- xa-be-wasm-caps-push-vec (v i wl)
+(def xa-be-wasm-caps-push-vec (v i wl)
   (if (fx< i 0) wl (xa-be-wasm-caps-push-vec v (fx- i 1) (cons (vec-ref v i) wl))))
 
 ;; Push map keys and values of `mp` onto worklist `wl`.
@@ -1098,7 +1090,7 @@
 (def- xa-be-wasm-pconst-bin (op ins args cm)
   (let* ((a (xa-be-wasm-pconst-of (nth 0 args) cm))
          (b (xa-be-wasm-pconst-of (nth 1 args) cm))
-         (dt (xa-be-wasm-tyname (xa-air-v-dst-type (car (xa-air-inst-dsts ins)))))
+         (dt (xa-be-wasm-tyname (xa-air-v-param-type (car (xa-air-inst-dsts ins)))))
          (cmp-p (or (equal op "l.eq") (equal op "l.ne") (equal op "l.lt")
                     (equal op "l.le") (equal op "l.gt") (equal op "l.ge"))))
     (cond
@@ -1168,7 +1160,7 @@
        (let* ((ty (xa-be-wasm-imm-type args))
               (src (if (null ty) (car args) (nth 1 args)))
               (v (xa-be-wasm-pconst-of src cm))
-              (dt (xa-be-wasm-tyname (xa-air-v-dst-type (car (xa-air-inst-dsts ins)))))
+              (dt (xa-be-wasm-tyname (xa-air-v-param-type (car (xa-air-inst-dsts ins)))))
               (sty (xa-be-wasm-pconst-opty src valtbl)))
          (cond
            ((not (numberp v)) nil)
@@ -1178,7 +1170,7 @@
            (t nil))))
       ((equal op "l.not")
        (let* ((d (car (xa-air-inst-dsts ins)))
-              (dt (xa-be-wasm-tyname (xa-air-v-dst-type d)))
+              (dt (xa-be-wasm-tyname (xa-air-v-param-type d)))
               (v (xa-be-wasm-pconst-of (car args) cm)))
          (if (and (equal dt "b1") (numberp v)) (if (= v 0) 1 0) nil)))
       ((equal op "l.select")
@@ -1186,7 +1178,7 @@
          (if (numberp c)
            (let ((v (xa-be-wasm-pconst-of (if (= c 0) (nth 2 args) (nth 1 args)) cm)))
              (if (numberp v)
-               (xa-be-wasm-pconst-wrap v (xa-be-wasm-tyname (xa-air-v-dst-type (car (xa-air-inst-dsts ins)))))
+               (xa-be-wasm-pconst-wrap v (xa-be-wasm-tyname (xa-air-v-param-type (car (xa-air-inst-dsts ins)))))
                nil))
            nil)))
       ((or (equal op "l.add") (equal op "l.sub") (equal op "l.and") (equal op "l.or") (equal op "l.xor")
@@ -1367,7 +1359,7 @@
            (ust1 (if (xa-be-wasm-tree-multieval-p op) (xa-be-wasm-tree-rec-uses avs bi ep0 ust0) ust0))
            (ep1 (if (xa-be-wasm-tree-barrier-p op) (fx+ ep0 1) ep0))
            (ds (xa-air-inst-dsts ins))
-           (dst1 (if (and (pairp ds) (null (cdr ds)) (xa-be-wasm-treeable-inst-p op (xa-air-v-dst-type (car ds)))
+           (dst1 (if (and (pairp ds) (null (cdr ds)) (xa-be-wasm-treeable-inst-p op (xa-air-v-param-type (car ds)))
                           (not (and (equal op "l.fix.word")
                                     (not (null (xa-air-v-get-attr (xa-air-inst-attrs ins) "tag0")))
                                     (not (xa-be-a64-attr-flag-p (xa-air-inst-attrs ins) "tag0")))))
@@ -1432,7 +1424,7 @@
                (args (xa-air-inst-args tr))
                (ds (xa-air-inst-dsts tr)))
           (if (and (or (equal op "l.shl") (equal op "l.shr"))
-                   (pairp ds) (equal (xa-be-wasm-tyname (xa-air-v-dst-type (car ds))) "i64")
+                   (pairp ds) (equal (xa-be-wasm-tyname (xa-air-v-param-type (car ds))) "i64")
                    (pairp args) (pairp (cdr args))
                    (eq (xa-air-v-op-tag (car args)) 'var)
                    (eq (xa-air-v-op-tag (nth 1 args)) 'imm-i)
@@ -1493,7 +1485,7 @@
 ;; Push a binary integer ALU expression onto the Wasm stack (peepholes `i64.rotl`, `i32.and` of `zext b1`, `& 0xffffffff`, `+ 0`, `- 0`).
 (def xa-be-wasm-push-alu (ins op64 op32 fx mc acc)
   (let* ((d (car (xa-air-inst-dsts ins)))
-         (dt (xa-be-wasm-tyname (xa-air-v-dst-type d)))
+         (dt (xa-be-wasm-tyname (xa-air-v-param-type d)))
          (b1p (equal dt "b1"))
          (args (xa-air-inst-args ins))
          (a0 (nth 0 args))
@@ -1531,7 +1523,7 @@
          (args (xa-air-inst-args ins))
          (v128-ok (if (equal op "v.load")
                     (and (pairp (xa-air-inst-dsts ins))
-                         (xa-be-wasm-v128-ty-p (xa-air-v-dst-type (car (xa-air-inst-dsts ins)))))
+                         (xa-be-wasm-v128-ty-p (xa-air-v-param-type (car (xa-air-inst-dsts ins)))))
                     (and (fx>= (xa-list-len args) 4) (xa-be-wasm-v128-ty-p (xa-air-v-op-type (nth 3 args) valtbl))))))
     (if (or (not v128-ok) (fx< (xa-list-len args) 3))
       nil
@@ -1909,7 +1901,7 @@
                           (xa-air-term-src (xa-air-blk-term blk)) nil))
                  (nblk (xa-air-mk-blk (xa-air-blk-id blk) (xa-air-blk-name blk) (xa-air-blk-params blk)
                          (xa-air-blk-insts blk) nterm (xa-air-blk-attrs blk)))
-                 (nb2 (xa-air-opt-l-fd-rebuild blks 0 nb (put (map) b0 nblk) nil)))
+                 (nb2 (xa-air-opt-h-merge-blks blks 0 nb (put (map) b0 nblk) nil)))
             (xa-air-opt-dce-fn (xa-air-opt-prune-unreachable (xa-air-opt-rebuild-fn-bi fn nb2 bi)))))))))
 
 ;; Peel linear entry fixnum guards off pure-scalar leaf `fn` into a guard-free tagged clone named `cnm`, or nil.
@@ -1943,7 +1935,7 @@
     (xa-air-list-to-vec (reverse acc))
     (let* ((b (car ord)) (blk (vec-ref blks b)) (is-e (fx= b body-bid))
            (bi (xa-air-blk-insts blk))
-           (ni (if is-e (xa-air-list-to-vec (xa-append-fast al-i (reverse (xa-air-opt-l-ic-push-vec bi 0 (vec-len bi) nil)))) bi))
+           (ni (if is-e (xa-air-list-to-vec (xa-append-fast al-i (reverse (xa-air-l-small-vec-push bi 0 (vec-len bi) nil)))) bi))
            (nb (xa-air-mk-blk idx (xa-air-blk-name blk) (if is-e fps nil) ni (xa-air-blk-term blk) (xa-air-blk-attrs blk))))
       (xa-be-wasm-peel-rebuild (cdr ord) (fx+ idx 1) blks body-bid fps nil (cons nb acc)))))
 

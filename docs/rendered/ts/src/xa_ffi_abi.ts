@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 201 fns, 0 structs | 1 effectful]
+// [Alien pure view (ts) | 196 fns, 0 structs | 1 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -220,17 +220,6 @@ export function xaFfiListLen(xs: unknown): unknown {
   return xaFfiListLenLoop(xs, 0n);
 }
 
-/** Test whether string `s` appears in string list `xs`. */
-export function xaFfiStrInP(s: unknown, xs: unknown): unknown {
-  if ((xs === null)) {
-    return null;
-  } else if (al_equal(s, head(xs))) {
-    return true;
-  } else {
-    return xaFfiStrInP(s, tail(xs));
-  }
-}
-
 /** Normalize an FFI type token to its ABI spelling, including `int` as an alias for `i64`. */
 export function xaFfiTypeTok(x: unknown): unknown {
   const ty = (symbolp(x) ? stringDowncase(al_str(x)) : (stringp(x) ? stringDowncase(x) : null));
@@ -438,7 +427,7 @@ export function xaFfiParseParamsLoopOpts(ps: unknown, seen: unknown, acc: unknow
     } else {
       const pnm = al_str(head(p));
       const rawTy = nth(1n, p);
-      if (al_truthy(xaFfiStrInP(pnm, seen))) {
+      if (al_truthy(xaAirDualStrMemP(pnm, seen))) {
         throw new Error(("FFI error in " + (ctx + (": duplicate parameter name " + pnm))));
       } else if (al_truthy(xaFfiRawCFnFormP(rawTy))) {
         if (al_truthy(inCfn)) {
@@ -472,50 +461,53 @@ export function xaFfiParseParamsLoopOpts(ps: unknown, seen: unknown, acc: unknow
  * any call, so an extern-c binding of that name could never be called.
  */
 export function xaFfiSpecialFormNameP(low: unknown): unknown {
-  return xaFfiStrInP(low, [
-    "quote",
-    "quasiquote",
-    "unquote",
-    "unquote-splicing",
-    "if",
-    "cond",
-    "case",
-    "match",
-    "recv-match",
-    "let",
-    "let*",
-    "par-let",
-    "mv-let",
-    "bind",
-    "lambda",
-    "fn",
-    "progn",
-    "and",
-    "or",
-    "def",
-    "def-",
-    "defun",
-    "defun-local",
-    "defmacro",
-    "struct",
-    "defstruct",
-    "data",
-    "module",
-    "import",
-    "export",
-    "setq",
-    "defvar",
-    "while",
-    "with-arena",
-    "catch-return",
-    "return-val",
-    "values",
-    "future",
-    "->>",
-    "extern-c",
-    "export-c",
-    "ffi-callback"
-  ]);
+  return xaAirDualStrMemP(
+    low,
+    [
+      "quote",
+      "quasiquote",
+      "unquote",
+      "unquote-splicing",
+      "if",
+      "cond",
+      "case",
+      "match",
+      "recv-match",
+      "let",
+      "let*",
+      "par-let",
+      "mv-let",
+      "bind",
+      "lambda",
+      "fn",
+      "progn",
+      "and",
+      "or",
+      "def",
+      "def-",
+      "defun",
+      "defun-local",
+      "defmacro",
+      "struct",
+      "defstruct",
+      "data",
+      "module",
+      "import",
+      "export",
+      "setq",
+      "defvar",
+      "while",
+      "with-arena",
+      "catch-return",
+      "return-val",
+      "values",
+      "future",
+      "->>",
+      "extern-c",
+      "export-c",
+      "ffi-callback"
+    ]
+  );
 }
 
 /** Parse and validate a top-level `(extern-c alien-name "c_sym" ((p0 ty0) ...) -> ret-ty)` form. */
@@ -818,83 +810,86 @@ export function xaFfiInternalPrefix(s: unknown): unknown {
 
 /** Test whether s is a core libc/libm/loader symbol that a library export must never interpose process-wide. */
 export function xaFfiLibcReservedP(s: unknown): unknown {
-  return xaFfiStrInP(s, [
-    "malloc",
-    "free",
-    "calloc",
-    "realloc",
-    "reallocarray",
-    "posix_memalign",
-    "aligned_alloc",
-    "memalign",
-    "valloc",
-    "pvalloc",
-    "malloc_usable_size",
-    "memcpy",
-    "memmove",
-    "memset",
-    "memcmp",
-    "memchr",
-    "strlen",
-    "strnlen",
-    "strcmp",
-    "strncmp",
-    "strcpy",
-    "strncpy",
-    "strcat",
-    "strdup",
-    "strndup",
-    "strchr",
-    "strrchr",
-    "strstr",
-    "abort",
-    "exit",
-    "_exit",
-    "_Exit",
-    "atexit",
-    "at_quick_exit",
-    "quick_exit",
-    "errno",
-    "environ",
-    "getauxval",
-    "dlopen",
-    "dlsym",
-    "dlclose",
-    "dlerror",
-    "dladdr",
-    "signal",
-    "sigaction",
-    "sigprocmask",
-    "raise",
-    "fork",
-    "vfork",
-    "execve",
-    "execvp",
-    "system",
-    "getpid",
-    "gettid",
-    "syscall",
-    "setjmp",
-    "longjmp",
-    "sigsetjmp",
-    "siglongjmp",
-    "printf",
-    "fprintf",
-    "sprintf",
-    "snprintf",
-    "puts",
-    "fputs",
-    "fwrite",
-    "fread",
-    "fflush",
-    "fopen",
-    "fclose",
-    "stdin",
-    "stdout",
-    "stderr",
-    "_init",
-    "_fini"
-  ]);
+  return xaAirDualStrMemP(
+    s,
+    [
+      "malloc",
+      "free",
+      "calloc",
+      "realloc",
+      "reallocarray",
+      "posix_memalign",
+      "aligned_alloc",
+      "memalign",
+      "valloc",
+      "pvalloc",
+      "malloc_usable_size",
+      "memcpy",
+      "memmove",
+      "memset",
+      "memcmp",
+      "memchr",
+      "strlen",
+      "strnlen",
+      "strcmp",
+      "strncmp",
+      "strcpy",
+      "strncpy",
+      "strcat",
+      "strdup",
+      "strndup",
+      "strchr",
+      "strrchr",
+      "strstr",
+      "abort",
+      "exit",
+      "_exit",
+      "_Exit",
+      "atexit",
+      "at_quick_exit",
+      "quick_exit",
+      "errno",
+      "environ",
+      "getauxval",
+      "dlopen",
+      "dlsym",
+      "dlclose",
+      "dlerror",
+      "dladdr",
+      "signal",
+      "sigaction",
+      "sigprocmask",
+      "raise",
+      "fork",
+      "vfork",
+      "execve",
+      "execvp",
+      "system",
+      "getpid",
+      "gettid",
+      "syscall",
+      "setjmp",
+      "longjmp",
+      "sigsetjmp",
+      "siglongjmp",
+      "printf",
+      "fprintf",
+      "sprintf",
+      "snprintf",
+      "puts",
+      "fputs",
+      "fwrite",
+      "fread",
+      "fflush",
+      "fopen",
+      "fclose",
+      "stdin",
+      "stdout",
+      "stderr",
+      "_init",
+      "_fini"
+    ]
+  );
 }
 
 /**
@@ -911,7 +906,7 @@ export function xaFfiExportReservedWhy(s: unknown, palImports: unknown): unknown
     return "a reserved C identifier (leading _ and an uppercase letter)";
   } else if (((al_len(s) >= 8n) && al_equal(al_sub(s, 0n, 8n), "pthread_"))) {
     return "the pthread namespace the runtime imports";
-  } else if (al_truthy(xaFfiStrInP(s, palImports))) {
+  } else if (al_truthy(xaAirDualStrMemP(s, palImports))) {
     return "a libc/libSystem symbol the Alien runtime imports";
   } else if (al_truthy(xaFfiLibcReservedP(s))) {
     return "a core libc/loader symbol (a global definition would interpose it)";
@@ -1015,26 +1010,29 @@ export function xaFfiValidateExternsLoop(exts: unknown, isa: unknown, symPfx: un
 
 /** Return true when object-CLI flag `a` consumes a following value argument after `--`. */
 export function xaFfiCliObjValFlagP(a: unknown): unknown {
-  return xaFfiStrInP(a, [
-    "--target",
-    "--out-obj",
-    "--gc-size",
-    "--lib-prefix",
-    "--emit-header",
-    "--emit-modulemap",
-    "--minos",
-    "--sdk-version",
-    "--caps",
-    "--file",
-    "--aln-manifest",
-    "--wasm-min-pages",
-    "--wasm-max-pages",
-    "--wasm-stack-size",
-    "--debug-comp-dir",
-    "--debug-src",
-    "--debug-rt",
-    "--debug-rt-root"
-  ]);
+  return xaAirDualStrMemP(
+    a,
+    [
+      "--target",
+      "--out-obj",
+      "--gc-size",
+      "--lib-prefix",
+      "--emit-header",
+      "--emit-modulemap",
+      "--minos",
+      "--sdk-version",
+      "--caps",
+      "--file",
+      "--aln-manifest",
+      "--wasm-min-pages",
+      "--wasm-max-pages",
+      "--wasm-stack-size",
+      "--debug-comp-dir",
+      "--debug-src",
+      "--debug-rt",
+      "--debug-rt-root"
+    ]
+  );
 }
 
 /** Scan compiler argv after `--` for `--strict-c-abi`, skipping values of value-taking object flags. */
@@ -1350,15 +1348,6 @@ export function xaFfiCbDecode(e: unknown): unknown {
   }
 }
 
-/** Push elements of proper list `xs` onto worklist `stk` in left-to-right evaluation order. */
-export function xaFfiPushListLtr(xs: unknown, stk: unknown): unknown {
-  if ((xs === null)) {
-    return stk;
-  } else {
-    return xaFfiPushListLtr(tail(xs), cons(head(xs), stk));
-  }
-}
-
 /** Push every element (including an improper dotted tail) of `xs` onto worklist `stk`. */
 export function xaFfiPushAny(xs: unknown, stk: unknown): unknown {
   if ((xs === null)) {
@@ -1480,16 +1469,7 @@ export function xaFfiAppendTail(xs: unknown, tl: unknown): unknown {
   if ((xs === null)) {
     return tl;
   } else {
-    return xaFfiAppendTailLoop(reverse(xs), tl);
-  }
-}
-
-/** Tail-recursively cons reversed elements `rxs` onto tail `acc`. */
-export function xaFfiAppendTailLoop(rxs: unknown, acc: unknown): unknown {
-  if ((rxs === null)) {
-    return acc;
-  } else {
-    return xaFfiAppendTailLoop(tail(rxs), cons(head(rxs), acc));
+    return xaObjWasmBs(reverse(xs), tl);
   }
 }
 
@@ -1534,7 +1514,7 @@ export function xaFfiCollectCbsLoop(stk: unknown, seen: unknown, idx: unknown, a
 
 /** Push all elements (and any dotted tail) of `xs` onto `stk` so they pop in left-to-right order. */
 export function xaFfiPushAnyLtr(xs: unknown, stk: unknown): unknown {
-  return xaFfiPushListLtr(xaFfiPushAny(xs, null), stk);
+  return xaObjWasmBs(xaFfiPushAny(xs, null), stk);
 }
 
 /** Collect expression roots from all compiled functions in `funord` followed by top-level forms `tops`. */
@@ -1546,7 +1526,7 @@ export function xaFfiCmodAllExprsLoop(names: unknown, funs: unknown, acc: unknow
     if ((hit === null)) {
       return xaFfiCmodAllExprsLoop(tail(names), funs, acc);
     } else {
-      return xaFfiCmodAllExprsLoop(tail(names), funs, xaFfiPushListLtr(nth(3n, tail(hit)), acc));
+      return xaFfiCmodAllExprsLoop(tail(names), funs, xaObjWasmBs(nth(3n, tail(hit)), acc));
     }
   }
 }
@@ -1557,7 +1537,7 @@ export function xaFfiCollectCallbacksFull(cmod: unknown): unknown {
     return cons(null, new Map());
   } else {
     const fexprs = xaFfiCmodAllExprsLoop(xaCmodXcmfunord(cmod), xaCmodXcmfuns(cmod), null);
-    const allRev = xaFfiPushListLtr(xaCmodXcmtops(cmod), fexprs);
+    const allRev = xaObjWasmBs(xaCmodXcmtops(cmod), fexprs);
     const stk0 = reverse(allRev);
     return xaFfiCollectCbsLoop(stk0, new Map(), 0n, null);
   }
@@ -2086,114 +2066,117 @@ export function xaFfiTypeToC99(ty: unknown): unknown {
 
 /** Recognize C/C++ keywords, predefined tokens and names supplied by the header's standard includes. */
 export function xaFfiCKeywordP(s: unknown): unknown {
-  return xaFfiStrInP(s, [
-    "auto",
-    "break",
-    "case",
-    "char",
-    "const",
-    "continue",
-    "default",
-    "do",
-    "double",
-    "else",
-    "enum",
-    "extern",
-    "float",
-    "for",
-    "goto",
-    "if",
-    "inline",
-    "int",
-    "long",
-    "register",
-    "restrict",
-    "return",
-    "short",
-    "signed",
-    "sizeof",
-    "static",
-    "struct",
-    "switch",
-    "typedef",
-    "union",
-    "unsigned",
-    "void",
-    "volatile",
-    "while",
-    "bool",
-    "true",
-    "false",
-    "class",
-    "namespace",
-    "template",
-    "typename",
-    "new",
-    "delete",
-    "operator",
-    "private",
-    "protected",
-    "public",
-    "virtual",
-    "this",
-    "try",
-    "catch",
-    "throw",
-    "using",
-    "nullptr",
-    "alignas",
-    "alignof",
-    "and",
-    "and_eq",
-    "asm",
-    "bitand",
-    "bitor",
-    "char8_t",
-    "char16_t",
-    "char32_t",
-    "compl",
-    "concept",
-    "consteval",
-    "constexpr",
-    "constinit",
-    "const_cast",
-    "co_await",
-    "co_return",
-    "co_yield",
-    "decltype",
-    "dynamic_cast",
-    "explicit",
-    "export",
-    "friend",
-    "mutable",
-    "noexcept",
-    "not",
-    "not_eq",
-    "or",
-    "or_eq",
-    "reinterpret_cast",
-    "requires",
-    "static_assert",
-    "static_cast",
-    "thread_local",
-    "typeid",
-    "wchar_t",
-    "xor",
-    "xor_eq",
-    "typeof",
-    "typeof_unqual",
-    "NULL",
-    "offsetof",
-    "max_align_t",
-    "ptrdiff_t",
-    "size_t",
-    "nullptr_t",
-    "intptr_t",
-    "uintptr_t",
-    "intmax_t",
-    "uintmax_t",
-    "rsize_t"
-  ]);
+  return xaAirDualStrMemP(
+    s,
+    [
+      "auto",
+      "break",
+      "case",
+      "char",
+      "const",
+      "continue",
+      "default",
+      "do",
+      "double",
+      "else",
+      "enum",
+      "extern",
+      "float",
+      "for",
+      "goto",
+      "if",
+      "inline",
+      "int",
+      "long",
+      "register",
+      "restrict",
+      "return",
+      "short",
+      "signed",
+      "sizeof",
+      "static",
+      "struct",
+      "switch",
+      "typedef",
+      "union",
+      "unsigned",
+      "void",
+      "volatile",
+      "while",
+      "bool",
+      "true",
+      "false",
+      "class",
+      "namespace",
+      "template",
+      "typename",
+      "new",
+      "delete",
+      "operator",
+      "private",
+      "protected",
+      "public",
+      "virtual",
+      "this",
+      "try",
+      "catch",
+      "throw",
+      "using",
+      "nullptr",
+      "alignas",
+      "alignof",
+      "and",
+      "and_eq",
+      "asm",
+      "bitand",
+      "bitor",
+      "char8_t",
+      "char16_t",
+      "char32_t",
+      "compl",
+      "concept",
+      "consteval",
+      "constexpr",
+      "constinit",
+      "const_cast",
+      "co_await",
+      "co_return",
+      "co_yield",
+      "decltype",
+      "dynamic_cast",
+      "explicit",
+      "export",
+      "friend",
+      "mutable",
+      "noexcept",
+      "not",
+      "not_eq",
+      "or",
+      "or_eq",
+      "reinterpret_cast",
+      "requires",
+      "static_assert",
+      "static_cast",
+      "thread_local",
+      "typeid",
+      "wchar_t",
+      "xor",
+      "xor_eq",
+      "typeof",
+      "typeof_unqual",
+      "NULL",
+      "offsetof",
+      "max_align_t",
+      "ptrdiff_t",
+      "size_t",
+      "nullptr_t",
+      "intptr_t",
+      "uintptr_t",
+      "intmax_t",
+      "uintmax_t",
+      "rsize_t"
+    ]
+  );
 }
 
 /** Recognize stdint typedef families without blocking unrelated private identifiers ending in `_t`. */
@@ -2201,7 +2184,7 @@ export function xaFfiCStdintNameP(s: unknown): unknown {
   const p = xaFfiInternalSymPrefix(s, ["uint_fast", "int_fast", "uint_least", "int_least", "uint", "int"]);
   return (
     al_truthy(p)
-      ? xaFfiStrInP(al_sub(s, al_len(p), al_len(s)), ["8_t", "16_t", "32_t", "64_t"])
+      ? xaAirDualStrMemP(al_sub(s, al_len(p), al_len(s)), ["8_t", "16_t", "32_t", "64_t"])
       : null
   );
 }
@@ -2325,23 +2308,13 @@ export function xaFfiTypeToC99WithCb(ty: unknown, cbMap: unknown): unknown {
   }
 }
 
-/** Collect all callback typedef names recorded in `cb-map` into a set so parameter names never shadow typedefs. */
-// local
-function xaFfiCbTypedefSetLoop(ks: unknown, cbMap: unknown, acc: unknown): unknown {
-  if ((ks === null)) {
-    return acc;
-  } else {
-    return xaFfiCbTypedefSetLoop(tail(ks), cbMap, mapPut(acc, (cbMap.get(head(ks)) ?? null), true));
-  }
-}
-
 /** Build a lookup set of emitted callback typedef names from `cb-map` (empty map when `cb-map` is nil). */
 // local
 function xaFfiCbTypedefSet(cbMap: unknown): unknown {
   if ((cbMap === null)) {
     return new Map();
   } else {
-    return xaFfiCbTypedefSetLoop(mapKeys(cbMap), cbMap, new Map());
+    return xaObjWasmPpAliasedSrcs(mapKeys(cbMap), cbMap, new Map());
   }
 }
 
@@ -2862,24 +2835,27 @@ export function xaFfiModulemapPathSafeP(path: unknown, i: unknown, n: unknown): 
 export function xaFfiModulemapNameValidP(modName: unknown): unknown {
   return (
     al_truthy(xaFfiCIdentP(modName))
-      ? al_bool((!(al_truthy(xaFfiStrInP(modName, [
-        "module",
-        "explicit",
-        "framework",
-        "extern",
-        "export",
-        "export_as",
-        "use",
-        "requires",
-        "header",
-        "umbrella",
-        "textual",
-        "private",
-        "exclude",
-        "link",
-        "config_macros",
-        "conflict"
-      ])))))
+      ? al_bool((!(al_truthy(xaAirDualStrMemP(
+        modName,
+        [
+          "module",
+          "explicit",
+          "framework",
+          "extern",
+          "export",
+          "export_as",
+          "use",
+          "requires",
+          "header",
+          "umbrella",
+          "textual",
+          "private",
+          "exclude",
+          "link",
+          "config_macros",
+          "conflict"
+        ]
+      )))))
       : null
   );
 }
@@ -2990,8 +2966,7 @@ function xaFfiCstrFactsStrP(facts: unknown): unknown {
 }
 
 /** Extract SSA variable name from operand `o`, or nil. */
-// local
-function xaFfiCstrOpVar(o: unknown): unknown {
+export function xaFfiCstrOpVar(o: unknown): unknown {
   if ((pairp(o) && al_eq(head(o), sym("var")))) {
     return nth(1n, o);
   } else {
@@ -3799,19 +3774,8 @@ function xaFfiCstrFnFixAll(order: unknown, summaries: unknown, fnFm: unknown, fu
   }
 }
 
-/** Seed `fn-fm` with `t` for every function label in `order`. */
-// local
-function xaFfiCstrInitFnFm(order: unknown, m: unknown): unknown {
-  if ((order === null)) {
-    return m;
-  } else {
-    return xaFfiCstrInitFnFm(tail(order), mapPut(m, head(order), true));
-  }
-}
-
 /** Collect direct callee labels from call-site list `ucalls`. */
-// local
-function xaFfiCstrUcLbls(ucalls: unknown, acc: unknown): unknown {
+export function xaFfiCstrUcLbls(ucalls: unknown, acc: unknown): unknown {
   if ((ucalls === null)) {
     return acc;
   } else {
@@ -3902,7 +3866,7 @@ export function xaFfiCstrAirClosureOk(flbl: unknown, params: unknown, retTy: unk
     } else if ((!al_truthy(xaFfiCstrRetFixP(retTy)))) {
       return [order, hasLit, rcalled];
     } else {
-      const fnFm = xaFfiCstrFnFixAll(order, sums, xaFfiCstrInitFnFm(order, new Map()), al_wrap((xaListLen(order) + 2n)));
+      const fnFm = xaFfiCstrFnFixAll(order, sums, xaObjX64StrSet(order, new Map()), al_wrap((xaListLen(order) + 2n)));
       if (al_truthy((fnFm.get(flbl) ?? null))) {
         return [order, hasLit, rcalled];
       } else {

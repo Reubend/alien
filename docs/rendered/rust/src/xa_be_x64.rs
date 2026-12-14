@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 180 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 179 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -1599,7 +1599,7 @@ pub fn xa_be_x64_op_shl3_p(op: Val, air_fn: Val) -> Val {
                             (
                                 (xa_air_v_dst_name(head(dds)) == xa_air_v_op_arg1(op)) &&
                                 (
-                                    (xa_air_v_dst_type(head(dds)).to_string() == "i64") &&
+                                    (xa_air_v_param_type(head(dds)).to_string() == "i64") &&
                                     (
                                         pairp(a) &&
                                         (
@@ -3648,7 +3648,7 @@ pub fn xa_be_x64_mir_v_tie_idx(opstr: Val, raw_args: Val, dsts: Val) -> Val {
         if (pairp(raw_args) &&
             al_eq(xa_air_v_op_tag(head(raw_args)), sym("var")) &&
             pairp(dsts) &&
-            (xa_air_type_bytes(xa_air_v_dst_type(head(dsts))) <= 16)) {
+            (xa_air_type_bytes(xa_air_v_param_type(head(dsts))) <= 16)) {
             0
         } else {
             None
@@ -3997,8 +3997,8 @@ fn xa_be_x64_mir_try_mul_mulh(ins0: Val, op0: Val, ins1: Val, vmap: Val) -> Val 
             tail(d0s).is_none() &&
             pairp(d1s) &&
             tail(d1s).is_none() &&
-            al_truthy(&(xa_be_x64_w64_p(xa_air_v_dst_type(head(d0s)).to_string()))) &&
-            al_truthy(&(xa_be_x64_w64_p(xa_air_v_dst_type(head(d1s)).to_string()))))) {
+            al_truthy(&(xa_be_x64_w64_p(xa_air_v_param_type(head(d0s)).to_string()))) &&
+            al_truthy(&(xa_be_x64_w64_p(xa_air_v_param_type(head(d1s)).to_string()))))) {
             None
         } else {
             let a0s = xa_air_inst_args(ins0);
@@ -4349,15 +4349,6 @@ fn xa_be_x64_fpx_feature(label: Val) -> Val {
     }
 }
 
-/// Recover the SSA name of an operand, without mistaking a symbolic immediate for a use.
-pub fn xa_be_x64_fpx_var(op: Val) -> Val {
-    if al_eq(xa_air_v_op_tag(op), sym("var")) {
-        xa_air_v_op_arg1(op)
-    } else {
-        None
-    }
-}
-
 /// Index the two permitted intermediates in separate passes, allowing shared casts and loads after CSE.
 // local
 fn xa_be_x64_fpx_chain(ins: Val, phase: Val, addrs: Val, acc: Val) -> Val {
@@ -4368,12 +4359,12 @@ fn xa_be_x64_fpx_chain(ins: Val, phase: Val, addrs: Val, acc: Val) -> Val {
     let one = (pairp(ds) && (tail(ds).is_none() && (pairp(args) && tail(args).is_none())));
     let feature = (if (phase == 0) { if (al_truthy(&(one)) &&
             (op == "l.sym.addr") &&
-            (xa_air_v_dst_type(d) == "i64") &&
+            (xa_air_v_param_type(d) == "i64") &&
             al_eq(xa_air_v_op_tag(head(args)), sym("imm-sym"))) {
         xa_be_x64_fpx_feature(xa_air_v_op_arg1(head(args)))
     } else {
         None
-    } } else { (if (al_truthy(&(one)) && (op == "l.i64.to.ptr") && (xa_air_v_dst_type(d) == "ptr")) { xa_sb_get_val(xa_be_x64_fpx_var(head(args)), addrs) } else { None }) });
+    } } else { (if (al_truthy(&(one)) && (op == "l.i64.to.ptr") && (xa_air_v_param_type(d) == "ptr")) { xa_sb_get_val(xa_air_pwf_var(head(args)), addrs) } else { None }) });
     if al_truthy(&(feature)) {
         xa_sb_put(xa_air_v_dst_name(d), feature, acc)
     } else {
@@ -4440,14 +4431,14 @@ fn xa_be_x64_fpx_fold_inst(ins: Val, addrs: Val, casts: Val) -> Val {
     let dn = (if pairp(ds) { xa_air_v_dst_name(head(ds)) } else { None });
     let addr = (if al_truthy(&(dn)) { xa_sb_get_val(dn, addrs) } else { None });
     let cast = (if al_truthy(&(dn)) { xa_sb_get_val(dn, casts) } else { None });
-    let base = xa_be_x64_fpx_var(nth(1, a));
+    let base = xa_air_pwf_var(nth(1, a));
     let load = if (op == "l.load") {
         if al_truthy(&(base)) {
             if (nth(0, a) == vec![sym("imm-type"), "i64"]) {
                 if (xa_list_len(a) == 3) {
                     if (nth(2, a) == vec![sym("imm-i"), 0]) {
                         if tail(ds).is_none() {
-                            (if (xa_air_v_dst_type(head(ds)) == "i64") { xa_sb_get_val(base, casts) } else { None })
+                            (if (xa_air_v_param_type(head(ds)) == "i64") { xa_sb_get_val(base, casts) } else { None })
                         } else {
                             None
                         }
@@ -4468,7 +4459,7 @@ fn xa_be_x64_fpx_fold_inst(ins: Val, addrs: Val, casts: Val) -> Val {
     };
     let _sym = (if al_truthy(&(addr)) { true } else { xa_be_x64_fpx_check_symbols(a) });
     let _use = if al_truthy(&(addrs)) {
-        xa_be_x64_fpx_check_uses(xa_air_v_inst_vars(ins), (if al_truthy(&(cast)) { xa_be_x64_fpx_var(head(a)) } else { (if al_truthy(&(load)) { base } else { None }) }), addrs, casts)
+        xa_be_x64_fpx_check_uses(xa_air_v_inst_vars(ins), (if al_truthy(&(cast)) { xa_air_pwf_var(head(a)) } else { (if al_truthy(&(load)) { base } else { None }) }), addrs, casts)
     } else {
         true
     };
@@ -4565,7 +4556,7 @@ pub fn xa_be_x64_fpx_width(ins: Val) -> Val {
     if (!(xa_air_inst_op(ins) == "v.fma")) {
         0
     } else {
-        let ty = xa_air_v_dst_type(head(xa_air_inst_dsts(ins)));
+        let ty = xa_air_v_param_type(head(xa_air_inst_dsts(ins)));
         if (al_truthy(&(xa_air_v_vec_type_p(ty))) && al_truthy(&(xa_air_v_float_type_p(nth(1, ty))))) {
             al_wrap(((if ((nth(1, ty)).to_string() == "f32") { 4 } else { 8 }) * nth(2, ty)))
         } else {
@@ -4609,7 +4600,7 @@ pub fn xa_be_x64_fpx_scratch(ins: Val, ds: Val, ptr: Val, raw: Val, ret: Val, nm
     let w = (op == "v.f16.widen");
     let f = (op == "v.fma");
     let size = (if al_truthy(&(w)) { 16 } else { (if al_truthy(&(f)) { 48 } else { 32 }) });
-    let ty = xa_air_v_dst_type(head(ds));
+    let ty = xa_air_v_param_type(head(ds));
     let stype = (if al_truthy(&(f)) { ty } else { (if al_truthy(&(w)) { vec![sym("vec"), "i16", 8] } else { vec![sym("vec"), "f32", 4] }) });
     let p = vec![sym("var"), ptr];
     let r = vec![sym("var"), raw];
@@ -4834,10 +4825,10 @@ pub fn xa_be_x64_try_addc_adc(insts: Val, i: Val, n: Val, ctx: Val, st: Val) -> 
                 tail(d2s).is_none() &&
                 pairp(d3s) &&
                 tail(d3s).is_none() &&
-                ((xa_air_v_dst_type(nth(0, d0s))).to_string() == "i64") &&
-                ((xa_air_v_dst_type(nth(0, d1s))).to_string() == "i64") &&
-                ((xa_air_v_dst_type(nth(0, d2s))).to_string() == "i64") &&
-                ((xa_air_v_dst_type(nth(0, d3s))).to_string() == "i64") &&
+                ((xa_air_v_param_type(nth(0, d0s))).to_string() == "i64") &&
+                ((xa_air_v_param_type(nth(0, d1s))).to_string() == "i64") &&
+                ((xa_air_v_param_type(nth(0, d2s))).to_string() == "i64") &&
+                ((xa_air_v_param_type(nth(0, d3s))).to_string() == "i64") &&
                 (xa_list_len(a0s) == 2) &&
                 (xa_list_len(a1s) == 2) &&
                 (xa_list_len(a2s) == 2) &&

@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 207 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 200 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m: any, k: any, v: any): any { const out = new Map(m); out.set(k, v); return out; }
@@ -122,15 +122,6 @@ export function xaAirOptPow2Exp(n: unknown): bigint {
     return -1n;
   } else {
     return xaAirOptPow2ExpLoop(n, 2n, 1n);
-  }
-}
-
-/** Computes 2^k via tail-recursive doubling for AIR-L constant left-shift folding. */
-export function xaAirOptPow2Val(k: bigint, acc: unknown): unknown {
-  if ((k <= 0n)) {
-    return acc;
-  } else {
-    return xaAirOptPow2Val(al_wrap((k - 1n)), (acc * 2n));
   }
 }
 
@@ -335,8 +326,7 @@ export function xaAirOptLcaWalk(l1: unknown, d1: bigint, l2: unknown, d2: bigint
 }
 
 /** Linear membership test for tiny LCA delta lists (<= 4 keys), avoiding map allocation on common if/else joins. */
-// local
-function xaAirOptLcaMemP(k: string, xs: unknown): boolean {
+export function xaAirOptLcaMemP(k: string, xs: unknown): boolean {
   if ((xs === null)) {
     return null;
   } else if (al_equal(head(xs), k)) {
@@ -347,9 +337,8 @@ function xaAirOptLcaMemP(k: string, xs: unknown): boolean {
 }
 
 /** Builds a `!map` membership set from `xs` in place when an LCA delta list exceeds the linear scan threshold. */
-// local
 /** @unique acc: !map, -> !map */
-function xaAirOptLcaToSet(xs: unknown, acc: ReadonlyMap<unknown, unknown>): ReadonlyMap<unknown, unknown> {
+export function xaAirOptLcaToSet(xs: unknown, acc: ReadonlyMap<unknown, unknown>): ReadonlyMap<unknown, unknown> {
   if ((xs === null)) {
     return acc;
   } else {
@@ -665,16 +654,6 @@ export function xaAirOptSubstOp(opnd: unknown, subst: unknown): unknown {
   }
 }
 
-/** Copies the known-unchanged prefix onto a reversed operand accumulator without looking up any substitutions. */
-// local
-function xaAirOptSubstOpsPrefixRev(ops: unknown, until: unknown, acc: unknown): unknown {
-  if (al_eq(ops, until)) {
-    return acc;
-  } else {
-    return xaAirOptSubstOpsPrefixRev(tail(ops), until, cons(head(ops), acc));
-  }
-}
-
 /** Reuses unchanged operands, copying the prefix only at the first replacement. */
 // local
 function xaAirOptSubstOpsIfChanged(ops: unknown, orig: unknown, subst: unknown): unknown {
@@ -686,7 +665,7 @@ function xaAirOptSubstOpsIfChanged(ops: unknown, orig: unknown, subst: unknown):
     if (al_eq(op, next)) {
       return xaAirOptSubstOpsIfChanged(tail(ops), orig, subst);
     } else {
-      return xaAirOptSubstOps(tail(ops), subst, cons(next, xaAirOptSubstOpsPrefixRev(orig, ops, null)));
+      return xaAirOptSubstOps(tail(ops), subst, cons(next, xaX64CompactTcPrefix(orig, ops, null)));
     }
   }
 }
@@ -1025,29 +1004,6 @@ export function xaAirOptRebuildFnBi(fn: unknown, blocks: unknown, blkidx: unknow
   }
 }
 
-/**
- * Fast RPO-only CFG helper (skips preds, in-edges, htargets, and idom)
- * Fast fixnum membership check over a short list of block IDs.
- */
-export function xaAirOptIntInListP(x: unknown, xs: unknown): unknown {
-  if ((xs === null)) {
-    return null;
-  } else if ((head(xs) === x)) {
-    return true;
-  } else {
-    return xaAirOptIntInListP(x, tail(xs));
-  }
-}
-
-/** Populates a hash set from a list of block IDs when a block exceeds the linear dedup threshold. */
-export function xaAirOptIntsToMap(xs: unknown, m: unknown): unknown {
-  if ((xs === null)) {
-    return m;
-  } else {
-    return xaAirOptIntsToMap(tail(xs), mapPut(m, head(xs), true));
-  }
-}
-
 /** Scans terminator or h.catch.enter operands for blk-ref and sw-arm targets, deduplicating in first-seen order. */
 export function xaAirOptBlkSuccsArgs(args: unknown, blkidx: unknown, acc: unknown, seen: unknown, cnt: unknown): unknown {
   if ((args === null)) {
@@ -1066,12 +1022,12 @@ export function xaAirOptBlkSuccsArgs(args: unknown, blkidx: unknown, acc: unknow
     if ((bid === null)) {
       return xaAirOptBlkSuccsArgs(tail(args), blkidx, acc, seen, cnt);
     } else if ((seen === null)) {
-      if (al_truthy(xaAirOptIntInListP(bid, acc))) {
+      if (al_truthy(xaAirLDualHasIxP(bid, acc))) {
         return xaAirOptBlkSuccsArgs(tail(args), blkidx, acc, null, cnt);
       } else {
         const nacc = cons(bid, acc);
         const ncnt = al_wrap((cnt + 1n));
-        const nseen = ((ncnt >= 8n) ? xaAirOptIntsToMap(nacc, new Map()) : null);
+        const nseen = ((ncnt >= 8n) ? xaObjX64StrSet(nacc, new Map()) : null);
         return xaAirOptBlkSuccsArgs(tail(args), blkidx, nacc, nseen, ncnt);
       }
     } else if (seen.has(bid)) {
@@ -1102,8 +1058,7 @@ export function xaAirOptBlkSuccsInsts(insts: unknown, i: unknown, n: unknown, bl
 }
 
 /** Checks whether any instruction in insts[i..n) is an h.case body-level dispatch. */
-// local
-function xaAirOptInstsHasHcaseP(insts: readonly unknown[], i: bigint, n: bigint): boolean {
+export function xaAirOptInstsHasHcaseP(insts: readonly unknown[], i: bigint, n: bigint): boolean {
   if ((i >= n)) {
     return null;
   } else {
@@ -1175,8 +1130,7 @@ export function xaAirOptEdgeFedParams(blocks: unknown, nb: unknown, bps: unknown
 }
 
 /** Block-name to index map over `blocks` from `b` to `nb`. */
-// local
-function xaAirOptEfpBidx(blocks: unknown, b: unknown, nb: unknown, acc: unknown): unknown {
+export function xaAirOptEfpBidx(blocks: unknown, b: unknown, nb: unknown, acc: unknown): unknown {
   if ((b >= nb)) {
     return acc;
   } else {
@@ -2209,30 +2163,15 @@ export function xaAirOptHFactsKnownTag(flist: unknown): unknown {
   }
 }
 
-/** Normalizes shorthand AIR-H kind aliases (str/sym/clo/struct) to canonical kind names. */
-export function xaAirOptHKindNorm(k: unknown): unknown {
-  if (al_equal(k, "str")) {
-    return "string";
-  } else if (al_equal(k, "sym")) {
-    return "symbol";
-  } else if (al_equal(k, "clo")) {
-    return "closure";
-  } else if (al_equal(k, "struct")) {
-    return "vec";
-  } else {
-    return k;
-  }
-}
-
 /** Checks whether a kind belongs to the vec family (vec, raw-f64-struct, or raw-i64-struct). */
 export function xaAirOptHVecSubkindP(k: unknown): unknown {
-  const kn = xaAirOptHKindNorm(k);
+  const kn = xaAirH2lNormKind(k);
   return (al_equal(kn, "vec") || (al_equal(kn, "raw-f64-struct") || al_equal(kn, "raw-i64-struct")));
 }
 
 /** Maps a normalized AIR-H kind name to its runtime 3-bit value tag, or -1 if union/unknown. */
 export function xaAirOptHKindTag(k: unknown): unknown {
-  const kn = xaAirOptHKindNorm(k);
+  const kn = xaAirH2lNormKind(k);
   if (al_equal(kn, "fix")) {
     return 0n;
   } else if (al_equal(kn, "nil")) {
@@ -2249,14 +2188,14 @@ export function xaAirOptHKindTag(k: unknown): unknown {
 
 /** Verifies that a kind name is recognized (concrete tag or number/list union) before claiming disjointness. */
 export function xaAirOptHKnownKindP(k: unknown): unknown {
-  const kn = xaAirOptHKindNorm(k);
+  const kn = xaAirH2lNormKind(k);
   return (al_equal(kn, "number") || (al_equal(kn, "list") || al_bool((xaAirOptHKindTag(kn) >= 0n))));
 }
 
 /** Tests whether a proven kind satisfies a target kind check, respecting vec/list/number subkinds. */
 export function xaAirOptHKindSatisfyP(kk: unknown, kind: unknown): unknown {
-  const k1 = xaAirOptHKindNorm(kk);
-  const k2 = xaAirOptHKindNorm(kind);
+  const k1 = xaAirH2lNormKind(kk);
+  const k2 = xaAirH2lNormKind(kind);
   if (al_equal(k1, k2)) {
     return true;
   } else if (al_equal(k2, "vec")) {
@@ -2272,7 +2211,7 @@ export function xaAirOptHKindSatisfyP(kk: unknown, kind: unknown): unknown {
 
 /** Tests whether a single proven fact ("fix", tag, or kind) entails a target kind check. */
 export function xaAirOptHFactSatisfyP(f: unknown, kind: unknown): unknown {
-  const k2 = xaAirOptHKindNorm(kind);
+  const k2 = xaAirH2lNormKind(kind);
   if (al_equal(f, "fix")) {
     return (al_equal(k2, "fix") || al_equal(k2, "number"));
   } else if ((pairp(f) && al_equal(head(f), "tag"))) {
@@ -2317,8 +2256,8 @@ export function xaAirOptHFactsSatisfyP(flist: unknown, kind: unknown): unknown {
  * so h.is can safely fold to false.
  */
 export function xaAirOptHKindDisjointP(kk: unknown, kind: unknown): unknown {
-  const k1 = xaAirOptHKindNorm(kk);
-  const k2 = xaAirOptHKindNorm(kind);
+  const k1 = xaAirH2lNormKind(kk);
+  const k2 = xaAirH2lNormKind(kind);
   if (((!al_truthy(xaAirOptHKnownKindP(k1))) || (!al_truthy(xaAirOptHKnownKindP(k2))))) {
     return null;
   } else if (al_equal(k1, k2)) {
@@ -2352,7 +2291,7 @@ export function xaAirOptHKindDisjointP(kk: unknown, kind: unknown): unknown {
 
 /** Tests whether a single fact rules out a queried kind while keeping generic tag-5 heap objects conservative. */
 export function xaAirOptHFactDisjointP(f: unknown, kind: unknown): unknown {
-  const k2 = xaAirOptHKindNorm(kind);
+  const k2 = xaAirH2lNormKind(kind);
   if (al_equal(f, "fix")) {
     return xaAirOptHKindDisjointP("fix", k2);
   } else if ((pairp(f) && al_equal(head(f), "kind"))) {
@@ -2754,16 +2693,6 @@ function xaAirPwfChainNext(s: unknown, blocks: unknown, blkidx: unknown, preds: 
   }
 }
 
-/** Map `h -> site` for all sites. */
-// local
-function xaAirPwfHsiteMap(sites: unknown, m: unknown): unknown {
-  if ((sites === null)) {
-    return m;
-  } else {
-    return xaAirPwfHsiteMap(tail(sites), mapPut(m, nth(0n, head(sites)), head(sites)));
-  }
-}
-
 /** Build edge maps `(next-m . prev-m)` over `sites` keyed by site `h`. */
 // local
 function xaAirPwfChainEdges(sites: unknown, blocks: unknown, blkidx: unknown, preds: unknown, irr: unknown, uses: unknown, hsite: unknown, nm: unknown, pm: unknown): unknown {
@@ -2877,7 +2806,7 @@ function xaAirPwfCloneInsts(insts: unknown, i: unknown, n: unknown, sub: unknown
       const fr = xaAirPwfFresh("pfc_", fl);
       const nw = head(fr);
       const ni = xaAirMkInst(
-        [[nw, xaAirVDstType(d0)]],
+        [[nw, xaAirVParamType(d0)]],
         xaAirInstOp(ins),
         nargs,
         nfs,
@@ -2983,7 +2912,7 @@ function xaAirPwfFuseLoop(sites: unknown, blocks: unknown, blkidx: unknown, pred
  * (slow path falls through the untouched original chain, marked `"pwf-cold"`). Returns `fn` unchanged if none match.
  */
 export function xaAirPwfFuseChains(fn: unknown, blocks: unknown, nb: unknown, blkidx: unknown, preds: unknown, irr: unknown, uses: unknown, sites: unknown): unknown {
-  const hsite = xaAirPwfHsiteMap(sites, new Map());
+  const hsite = xaObjX64SymMap(sites, new Map());
   const ep = xaAirPwfChainEdges(sites, blocks, blkidx, preds, irr, uses, hsite, new Map(), new Map());
   if ((al_len(head(ep)) === 0n)) {
     return fn;
@@ -3234,8 +3163,7 @@ function xaAirSbbStrbufP(v: unknown, valtbl: unknown): unknown {
   return xaAirSbbHasKindP(xaAirVValFacts(v, valtbl), "strbuf");
 }
 
-// local
-function xaAirSbbHasKindP(fs: unknown, k: unknown): unknown {
+export function xaAirSbbHasKindP(fs: unknown, k: unknown): unknown {
   if ((fs === null)) {
     return null;
   } else if ((pairp(head(fs)) &&
@@ -3340,18 +3268,6 @@ function xaAirSbbImmStrP(v: unknown, valtbl: unknown): unknown {
   return xaAirOptLicmStrKindP(xaAirVValFacts(v, valtbl));
 }
 
-/** True when instruction `ins` uses no variable in `forbid` (map `name -> t`). */
-// local
-function xaAirSbbUsesNoneP(as: unknown, forbid: unknown): unknown {
-  if ((as === null)) {
-    return true;
-  } else if ((al_eq(xaAirVOpTag(head(as)), sym("var")) && forbid.has(xaAirVOpArg1(head(as))))) {
-    return null;
-  } else {
-    return xaAirSbbUsesNoneP(tail(as), forbid);
-  }
-}
-
 /**
  * Parse fast-store block `fblk` matching `cap`: pure prep insts (never reading `sb`, `cap`'s defs `{ln, cp, nx, ok}`,
  * or `extra-forb`) + `(l.storex T sb ln 1 19 val)` + `ln1 = (l.add ln W)` + `(l.store i64 sb 3 ln1)` + `(jump J sb [(i 1)])`.
@@ -3393,7 +3309,7 @@ function xaAirSbbMatchFast(fblk: unknown, cap: unknown, blkidx: unknown, valtbl:
       al_equal(xaAirVOpArg1(nth(3n, sxa)), 1n) &&
       al_eq(xaAirVOpTag(nth(4n, sxa)), sym("imm-i")) &&
       al_equal(xaAirVOpArg1(nth(4n, sxa)), 19n) &&
-      al_truthy(xaAirSbbUsesNoneP([nth(5n, sxa)], forb)) &&
+      al_truthy(xaAirR2uNoEscBargs([nth(5n, sxa)], forb)) &&
       al_equal(al_str(xaAirInstOp(ad)), "l.add") &&
       pairp(add) &&
       (xaListLen(ada) === 2n) &&
@@ -3472,7 +3388,7 @@ function xaAirSbbPureSliceP(insts: readonly unknown[], i: bigint, n: bigint, for
       al_eq(xaAirVOpTag(nth(1n, as)), sym("var")) &&
       (!(al_truthy(xaAirOptLicmTagP(xaAirInstAttrs(ins), "volatile")))) &&
       al_truthy(xaAirSbbImmStrP(xaAirVOpArg1(nth(1n, as)), valtbl))) ? true : null));
-    if ((al_truthy(okOp) && al_truthy(xaAirSbbUsesNoneP(as, forbid)))) {
+    if ((al_truthy(okOp) && al_truthy(xaAirR2uNoEscBargs(as, forbid)))) {
       return xaAirSbbPureSliceP(insts, al_wrap((i + 1n)), n, forbid, valtbl);
     } else {
       return null;
@@ -3703,7 +3619,7 @@ function xaAirSbbCloneInsts(is: unknown, pfx: unknown, vm: unknown, valtbl: unkn
     const onm = (al_truthy(hasD) ? xaAirVDstName(head(ds)) : null);
     const nnm = (al_truthy(hasD) ? xaAirOptLoopFreshBlk((pfx + onm), "_", 0n, valtbl, taken) : null);
     const tk1 = (al_truthy(hasD) ? mapPut(taken, nnm, true) : taken);
-    const nds = (al_truthy(hasD) ? [[nnm, xaAirVDstType(head(ds))]] : ds);
+    const nds = (al_truthy(hasD) ? [[nnm, xaAirVParamType(head(ds))]] : ds);
     const nins = xaAirMkInst(
       nds,
       xaAirInstOp(ins),

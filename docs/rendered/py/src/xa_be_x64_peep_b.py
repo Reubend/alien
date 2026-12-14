@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 175 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 172 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -124,7 +124,7 @@ def xa_be_x64_peep_arm_11_12(ins, op, r1, ref_m, safe_slot_min, has_jtbl_p, copy
         cm1 = (None if (copy_m is None) else xa_be_x64_peep_al_del_copy(d, copy_m, None))
         am1 = (None if (and_m is None) else xa_be_x64_peep_al_del_and(d, and_m, None))
         sm1 = xa_be_x64_peep_al_xfer_slot_reg(d, copy_m, slot_m)
-        km1 = (None if (const_m is None) else xa_be_x64_peep_al_del_const(d, const_m, None))
+        km1 = (None if (const_m is None) else xa_be_x64_peep_al_del_slot_off(d, const_m, None))
         return xa_be_x64_peep_run_ex(
             r1,
             ref_m,
@@ -1725,7 +1725,7 @@ def xa_be_x64_promote_one_spill(ir):
                     return ir
                 else:
                     sm = xa_be_x64_fcs_save_maps(saves, {}, {})
-                    used_offs = xa_be_x64_sp_merge_keys(map_keys(tail(scan)), tail(sm))
+                    used_offs = xa_obj_x64_str_set(map_keys(tail(scan)), tail(sm))
                     save_off = xa_be_x64_sp_free_save_slot([-16, -24, -32, -40, -48], used_offs, al_wrap((-8 - tail(nhr_info))))
                     if (save_off is None):
                         return ir
@@ -1741,16 +1741,7 @@ def xa_be_x64_promote_one_spill(ir):
                             nb1 = xa_be_x64_sp_cleanup_reg(nb0, free_r, xa_be_x64_pp_lbl_tails(nb0, {}), None)
                             return xa_rev_prepend(npro_rev, nb1)
 
-# Insert every key of list `ks` into map `m` with value `t`.
-# local
-def xa_be_x64_sp_merge_keys(ks, m):
-    if (ks is None):
-        return m
-    else:
-        return xa_be_x64_sp_merge_keys(tail(ks), map_put(m, head(ks), True))
-
 # Maximum numeric local label in `xs` (used to mint guaranteed-fresh local labels without `cmod`).
-# local
 def xa_be_x64_sp_max_lbl(xs, cur):
     if (xs is None):
         return cur
@@ -3672,22 +3663,12 @@ def xa_be_x64_avx_accs_clean_p(accs, rmasks, acc_m):
     else:
         return xa_be_x64_avx_accs_clean_p(tail(accs), rmasks, acc_m)
 
-# Look up affine delta of IV register `r` in alist `ivs`, or nil.
-# local
-def xa_be_x64_avx_iv_delta(r, ivs):
-    if (ivs is None):
-        return None
-    elif al_num_eq(head(head(ivs)), r):
-        return tail(head(ivs))
-    else:
-        return xa_be_x64_avx_iv_delta(r, tail(ivs))
-
 # Build a 4-lane `(iv-vec r o0 o1 o2 o3)` tuple from `u` (`1`, `2`, or `4`) affine nodes of IV `r`, or nil.
 # local
 def xa_be_x64_avx_make_iv_key(ts, u, affs, ivs):
     a0 = al_vec_ref(affs, nth(0, ts))
     r = (None if (a0 is None) else nth(0, a0))
-    d = (None if (r is None) else xa_be_x64_avx_iv_delta(r, ivs))
+    d = (None if (r is None) else xa_air_ra_alist_get_int(r, ivs))
     if (d is None):
         return None
     else:
@@ -4592,7 +4573,7 @@ def xa_be_x64_chk_avx2_int_ok(op, ins):
             if al_num_eq(xa_list_len(ins), (lambda __xar_k: (3 if al_equal(__xar_k, 256) or al_equal(__xar_k, 259) or al_equal(__xar_k, 260) else (5 if al_equal(__xar_k, 257) else 4)))(op))
             else None
         )
-        if al_truthy(xa_proper_list_p(ins))
+        if al_truthy(xa_asm_proper_list_p(ins))
         else None
     )
 
@@ -4783,14 +4764,6 @@ def xa_be_x64_st_slots_dead_p(ws, after, ir_all, lh, raw_hi: int):
     else:
         return None
 
-# Copy length-`n` vector `v` into a fresh `vec`.
-# local
-def xa_be_x64_avx_copy_vec(v, i, n, acc):
-    if (i >= n):
-        return xa_air_list_to_vec(reverse(acc))
-    else:
-        return xa_be_x64_avx_copy_vec(v, al_wrap((i + 1)), n, cons(al_vec_ref(v, i), acc))
-
 # Symbolically execute one body instruction for Mode 5; state `s` = `(vec env st def-m use-m base tagged loads mid-env senv wslots)`.
 # local
 def xa_be_x64_st_sym_step(ins, s, cnt):
@@ -4902,7 +4875,7 @@ def xa_be_x64_st_sym_step(ins, s, cnt):
                     nth(1, bsp),
                     is_t,
                     cons(cons((nth(1, isp) + xa_be_x64_avx_imm4(ins)), head(n)), lds),
-                    (xa_be_x64_avx_copy_vec(env, 0, 16, None) if al_num_eq(nl, 4) else menv),
+                    (xa_air_opt_l_sl_slice_insts(env, 0, 16, None) if al_num_eq(nl, 4) else menv),
                     senv,
                     wsl
                 ]

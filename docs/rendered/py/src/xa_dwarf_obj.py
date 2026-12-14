@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 78 fns, 0 structs | 6 effectful]
+# [Alien pure view (python) | 76 fns, 0 structs | 6 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -207,7 +207,7 @@ def xa_dwo_split_xdbg_bundle(bundle):
     if al_num_eq(al_len(tail(sp)), 0):
         return cons(bundle, tail(sp))
     else:
-        return cons(xa_dwo_set_nth(bundle, 12, head(sp), 0, None), tail(sp))
+        return cons(xa_be_leaf_md_set_nth(bundle, 12, head(sp), 0, None), tail(sp))
 
 # Parameter DIEs with `DW_FORM_strp` and optional `.debug_loc` / `.debug_str` relocations (`elf-rel` true for
 # ELF64/COFF, nil for Mach-O 64): returns `#(bytes st1 rels1)`.
@@ -811,23 +811,29 @@ def xa_dwo_sections(b, hs, names, dw, frames, frel, eh, ehrel, symtab, a64):
 # header table and point the header at it.
 def xa_dwo_assemble(ehdr, secs0):
     names = xa_dw_shstrtab(secs0, 0, None, None)
-    secs1 = xa_dwo_set_nth(secs0, 8, xa_dw_set_data(nth(8, secs0), head(names)), 0, None)
+    secs1 = xa_be_leaf_md_set_nth(secs0, 8, xa_dw_set_data(nth(8, secs0), head(names)), 0, None)
     pl = xa_dw_place(secs1, 64, None, None)
     data = nth(2, tail(pl))
     bss = nth(3, tail(pl))
-    secs2 = xa_dwo_set_nth(tail(pl), 3, xa_dw_sec(
-        al_at(bss, 0),
-        al_at(bss, 1),
-        al_at(bss, 2),
-        al_at(bss, 3),
-        al_wrap((al_at(data, 4) + al_at(data, 5))),
-        al_at(bss, 5),
-        al_at(bss, 6),
-        al_at(bss, 7),
-        al_at(bss, 8),
-        al_at(bss, 9),
+    secs2 = xa_be_leaf_md_set_nth(
+        tail(pl),
+        3,
+        xa_dw_sec(
+            al_at(bss, 0),
+            al_at(bss, 1),
+            al_at(bss, 2),
+            al_at(bss, 3),
+            al_wrap((al_at(data, 4) + al_at(data, 5))),
+            al_at(bss, 5),
+            al_at(bss, 6),
+            al_at(bss, 7),
+            al_at(bss, 8),
+            al_at(bss, 9),
+            None
+        ),
+        0,
         None
-    ), 0, None)
+    )
     endpos = al_wrap((64 + al_len(head(pl))))
     pad = xa_dw_pad(endpos, 8)
     shoff = al_wrap((endpos + al_len(pad)))
@@ -839,13 +845,6 @@ def xa_dwo_assemble(ehdr, secs0):
             xa_dw_shdrs(secs2, tail(names), None)
         ]
     )
-
-# List `xs` with element `n` replaced by `v`.
-def xa_dwo_set_nth(xs, n, v, i, acc):
-    if (xs is None):
-        return reverse(acc)
-    else:
-        return xa_dwo_set_nth(tail(xs), n, v, al_wrap((i + 1)), cons((v if al_num_eq(i, n) else head(xs)), acc))
 
 # ELF header bytes with e_shoff, e_shnum and e_shstrndx replaced (e_shentsize kept).
 def xa_dw_patch_ehdr_n(h, shoff, shnum, shstrndx):
@@ -1279,13 +1278,6 @@ def xa_dwo_m_shift_bss_syms(sym_list, delta, acc):
             acc
         ))
 
-# Drop the first `k` elements of list `xs`.
-def xa_dwo_m_drop(xs, k):
-    if ((k <= 0) or (xs is None)):
-        return xs
-    else:
-        return xa_dwo_m_drop(tail(xs), al_wrap((k - 1)))
-
 # Convert parsed `#(name n_type n_sect n_desc n_value)` records to `(name n_type n_sect n_desc n_value)` for
 # `xa-macho-build-strtab`, applying local symbol renames from `rmap` without changing any index.
 def xa_dwo_m_syms_to_list(syms, i, rmap, acc):
@@ -1614,7 +1606,7 @@ def xa_dwarf_obj_macho_add_ext(b, dbg, sym_info, extra):
         dw0 = xa_dwo_m_debug_sections(ufs, head(ex), tail(ex), al_at(disp, 1), xa_dw_filter_user(fs, None, None), append(al_at(disp, 3), ["<alien-runtime>"]), al_at(disp, 0), al_at(disp, 2), rel1)
         n_anc = (al_wrap((n_loc - xa_list_len(head(sym_info)))) if pairp(sym_info) else -1)
         rmap = (
-            xa_dwo_m_rename_map(head(sym_info), xa_dwo_m_drop(syms, n_anc), n_anc, 0, xa_dwo_rec_map(fs, {}), xa_dwo_m_sym_name_set(syms, {}), {})
+            xa_dwo_m_rename_map(head(sym_info), xa_obj_bss_drop(syms, n_anc), n_anc, 0, xa_dwo_rec_map(fs, {}), xa_dwo_m_sym_name_set(syms, {}), {})
             if (pairp(sym_info) and (n_anc >= 0))
             else {}
         )

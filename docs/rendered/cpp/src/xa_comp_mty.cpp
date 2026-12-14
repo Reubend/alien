@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 151 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 148 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -403,7 +403,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xa_mty_nt_rt_member(auto m, auto st0);
 [[nodiscard]] AlVal xa_mty_rt_nom_loop(auto cs, auto nm);
 [[nodiscard]] AlVal xa_mty_nt_member_p(auto m, auto st0);
-[[nodiscard]] AlVal xa_mty_atoms_of(auto cs, auto i, auto acc);
 [[nodiscard]] AlVal xa_mty_holes_p(auto stk, auto subst, auto n);
 [[nodiscard]] AlVal xa_mty_field_types(auto fs, auto rem);
 [[nodiscard]] AlVal xa_mty_hdr_mems_p(auto ms, auto hk, auto st0);
@@ -450,11 +449,9 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xa_mty_chk_rec_opt_only(auto fs, auto r, auto cx);
 [[nodiscard]] AlVal xa_mty_nt_over_loop(auto ms, auto nm, auto cx);
 [[nodiscard]] AlVal xa_mty_cx(auto state, auto dyn);
-[[nodiscard]] AlVal xa_mty_drop_nil(auto ts, auto acc);
 [[nodiscard]] AlVal xa_mty_join_raw(auto ts, auto dflt, auto dyn);
 [[nodiscard]] AlVal xa_mty_join_fold(auto ts, auto dyn, auto bail_p);
 [[nodiscard]] AlVal xa_mty_join_lossy_p(auto r, auto ts, auto subst);
-[[nodiscard]] AlVal xa_mty_any_cand_p(auto ts, auto subst);
 [[nodiscard]] AlVal xa_mty_all_same_p(auto ts, auto rr, auto subst);
 [[nodiscard]] AlVal xa_mty_loose_p(auto t0, auto subst);
 [[nodiscard]] AlVal xa_mty_open_or_inf_p(auto stk, auto subst, auto n);
@@ -555,7 +552,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         subst,
         acc
       );
-    } else if (al_truthy(xa_gtyp_or_member_p(d, acc))) {
+    } else if (al_truthy(xa_air_h2l_bce_mem_p(d, acc))) {
       return xa_mty_members_loop(rem, subst, acc);
     } else {
       return xa_mty_members_loop(rem, subst, al_cons(d, acc));
@@ -827,17 +824,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       al_tail(ms),
       (i + int64_t{1}),
       st0,
-      xa_mty_atoms_of(xa_mty_classes(al_head(ms), st0), i, acc)
+      xa_air_rt_qval_push_elems(xa_mty_classes(al_head(ms), st0), i, acc)
     );
-  }
-}
-
-/// Prepends one member's atoms.
-[[nodiscard]] AlVal xa_mty_atoms_of(auto cs, auto i, auto acc) {
-  if (al_is_null(cs)) {
-    return acc;
-  } else {
-    return xa_mty_atoms_of(al_tail(cs), i, al_cons(al_cons(i, al_head(cs)), acc));
   }
 }
 
@@ -910,14 +898,14 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       al_truthy(xa_str_in(al_head(d), "g", "h", "m")) &&
       al_is_pair(al_tail(d)) &&
       al_is_pair(al_tail(al_tail(d)))) {
-      if (al_truthy(xa_mpat_member_equal_p(nullptr, al_nth(int64_t{2}, d))) ||
-        al_truthy(xa_mpat_member_equal_p("__het__", al_nth(int64_t{2}, d)))) {
+      if (al_truthy(xa_air_dual_str_mem_p(nullptr, al_nth(int64_t{2}, d))) ||
+        al_truthy(xa_air_dual_str_mem_p("__het__", al_nth(int64_t{2}, d)))) {
         return true;
       } else {
         return xa_mty_holes_p(xa_append_fast(al_nth(int64_t{2}, d), rem), subst, (n + int64_t{1}));
       }
     } else if (al_is_pair(d) && al_equal(al_head(d), "fn")) {
-      if (al_truthy(xa_mpat_member_equal_p(nullptr, al_nth(int64_t{1}, d))) ||
+      if (al_truthy(xa_air_dual_str_mem_p(nullptr, al_nth(int64_t{1}, d))) ||
         al_is_null(al_nth(int64_t{2}, d))) {
         return true;
       } else {
@@ -1202,7 +1190,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   } else if (al_is_null(fs)) {
     return nullptr;
   } else if (al_truthy(al_nth(int64_t{1}, al_head(fs))) &&
-    al_is_null(xa_gtrec_field(xa_gtrec_f_fields(fv), al_head(al_head(fs))))) {
+    al_is_null(xa_air_opt_bw_head_group(xa_gtrec_f_fields(fv), al_head(al_head(fs))))) {
     return true;
   } else {
     return xa_mty_lacks_req_p(al_tail(fs), fv);
@@ -1215,7 +1203,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     return nullptr;
   } else {
     const auto f = al_head(as);
-    const auto g = xa_gtrec_field(bs, al_head(f));
+    const auto g = xa_air_opt_bw_head_group(bs, al_head(f));
     const auto x = xa_gtyp_deref(al_nth(int64_t{2}, f), subst);
     const auto y = al_if(al_is_null(g), [&]() { return nullptr; }, [&]() { return xa_gtyp_deref(al_nth(int64_t{2}, g), subst); });
     if (al_truthy(xa_sym_lit_p(x)) && al_truthy(xa_sym_lit_p(y)) && (!(al_equal(x, y)))) {
@@ -1368,7 +1356,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     return nullptr;
   } else {
     const auto pf = al_head(fs);
-    const auto rf = xa_gtrec_field(xa_gtrec_f_fields(fv), al_head(pf));
+    const auto rf = xa_air_opt_bw_head_group(xa_gtrec_f_fields(fv), al_head(pf));
     const auto sub = al_nth(int64_t{2}, pf);
     const auto ft = al_if(al_is_null(rf), [&]() { return nullptr; }, [&]() { return xa_gtyp_deref(al_nth(int64_t{2}, rf), al_nth(int64_t{0}, cx)); });
     if (al_is_null(rf) &&
@@ -1617,7 +1605,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   } else {
     const auto pf = al_head(fs);
     const auto mode = al_nth(int64_t{1}, pf);
-    const auto rf = xa_gtrec_field(xa_gtrec_f_fields(fv), al_head(pf));
+    const auto rf = xa_air_opt_bw_head_group(xa_gtrec_f_fields(fv), al_head(pf));
     const auto ok = [&]() -> AlVal {
       if (al_is_null(rf)) {
         return (al_equal(mode, "dflt") ||
@@ -1866,7 +1854,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     al_equal(al_head(m), "g") &&
     al_truthy(xa_gtrec_name_p(al_nth(int64_t{1}, m)))) {
     const auto fv = xa_gtrec_flat(m, al_nth(int64_t{0}, cx));
-    const auto rf = xa_gtrec_field(xa_gtrec_f_fields(fv), k);
+    const auto rf = xa_air_opt_bw_head_group(xa_gtrec_f_fields(fv), k);
     if (!al_is_null(rf)) {
       return al_nth(int64_t{2}, rf);
     } else if (al_truthy(xa_gtrec_f_open(fv))) {
@@ -2348,7 +2336,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   } else {
     const auto pf = al_head(fs);
     const auto fv = xa_gtrec_flat(r, al_nth(int64_t{0}, cx));
-    const auto rf = xa_gtrec_field(xa_gtrec_f_fields(fv), al_head(pf));
+    const auto rf = xa_air_opt_bw_head_group(xa_gtrec_f_fields(fv), al_head(pf));
     if (al_is_null(rf) && al_is_null(xa_gtrec_f_open(fv))) {
       return xa_mty_err(
         cx,
@@ -2388,7 +2376,10 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     return true;
   } else {
     const auto pf = al_head(fs);
-    const auto rf = xa_gtrec_field(xa_gtrec_f_fields(xa_gtrec_flat(r, al_nth(int64_t{0}, cx))), al_head(pf));
+    const auto rf = xa_air_opt_bw_head_group(
+      xa_gtrec_f_fields(xa_gtrec_flat(r, al_nth(int64_t{0}, cx))),
+      al_head(pf)
+    );
     if ((!al_is_null(rf)) &&
       al_truthy(al_nth(int64_t{1}, rf)) &&
       (!(al_equal(al_nth(int64_t{1}, pf), "req")))) {
@@ -2469,7 +2460,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     const auto cls = al_tail(a);
     const auto miss = al_if(al_truthy(xa_mty_pfx_p(cls, "D:")), [&]() { return xa_mty_info_missing(xa_mty_nom(al_nth(al_head(a), ms)), info); }, [&]() { return al_sym("all"); });
     if ((!(al_eq(miss, al_sym("all")))) &&
-      al_is_null(xa_mpat_member_equal_p(al_sub(cls, int64_t{2}, al_len(cls)), miss))) {
+      al_is_null(xa_air_dual_str_mem_p(al_sub(cls, int64_t{2}, al_len(cls)), miss))) {
       return xa_mty_chk_exhaust(al_tail(res), atoms, ms, st, info, cx);
     } else {
       return xa_mty_err(
@@ -2572,7 +2563,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   } else {
     const auto st = xa_gtyp_deref(al_tail(hit), al_head(dyn));
     const auto ms = xa_mty_members(st, al_head(dyn));
-    if (al_is_null(xa_mpat_member_equal_p("__unk__", ms))) {
+    if (al_is_null(xa_air_dual_str_mem_p("__unk__", ms))) {
       return true;
     } else {
       const auto cx = xa_mty_cx(state, dyn);
@@ -2680,7 +2671,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       } else {
         const auto st = xa_gtyp_deref(al_tail(hit), al_head(dyn));
         const auto ms = xa_mty_members(st, al_head(dyn));
-        if (al_is_null(xa_mpat_member_equal_p("__unk__", ms))) {
+        if (al_is_null(xa_air_dual_str_mem_p("__unk__", ms))) {
           return true;
         } else {
           const auto cx = xa_mty_cx(state, dyn);
@@ -2713,7 +2704,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       tms,
       cx,
       [&]() -> AlVal {
-        if (al_is_null(xa_mpat_member_equal_p(al_head(a), acc)) &&
+        if (al_is_null(xa_air_dual_str_mem_p(al_head(a), acc)) &&
           al_truthy(xa_mty_tms_may_p(tms, al_nth(al_head(a), ms), al_tail(a), cx))) {
           return al_cons(al_head(a), acc);
         } else {
@@ -2727,22 +2718,11 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 /// Join of candidate types; a `nil` candidate makes the join of the others optional (`str` + `nil` = `(? str)`)
 /// rather than leaving it to the gradual join.
 [[nodiscard]] AlVal xa_mty_join_all(auto ts, auto dflt, auto dyn) {
-  if (al_truthy(xa_mpat_member_equal_p("nil", ts))) {
-    const auto r = xa_mty_join_raw(xa_mty_drop_nil(ts, nullptr), "nil", dyn);
+  if (al_truthy(xa_air_dual_str_mem_p("nil", ts))) {
+    const auto r = xa_mty_join_raw(xa_gtyp_drop_nil_loop(ts, nullptr), "nil", dyn);
     return al_cons(al_if(al_equal(al_head(r), "nil"), [&]() { return "nil"; }, [&]() { return xa_gtyp_mk_opt(al_head(r)); }), al_tail(r));
   } else {
     return xa_mty_join_raw(ts, dflt, dyn);
-  }
-}
-
-/// Candidates other than `nil`.
-[[nodiscard]] AlVal xa_mty_drop_nil(auto ts, auto acc) {
-  if (al_is_null(ts)) {
-    return al_reverse(acc);
-  } else if (al_equal(al_head(ts), "nil")) {
-    return xa_mty_drop_nil(al_tail(ts), acc);
-  } else {
-    return xa_mty_drop_nil(al_tail(ts), al_cons(al_head(ts), acc));
   }
 }
 
@@ -2756,7 +2736,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     return al_cons(dflt, dyn);
   } else if (al_is_null(al_tail(ts))) {
     return al_cons(al_head(ts), dyn);
-  } else if (al_truthy(xa_mty_any_cand_p(ts, al_head(dyn)))) {
+  } else if (al_truthy(xa_gtyp_any_nil_p(ts, al_head(dyn)))) {
     return xa_mty_join_fold(ts, dyn, nullptr);
   } else {
     const auto r = xa_mty_join_fold(ts, dyn, true);
@@ -2795,7 +2775,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 /// `(record (:d i64))` is `(record (:d any))`, `(vec i64)` with a bare `vec` is `any`, `(vec OrderId 2)` with a bare
 /// `vec` is the inferred `(vec OrderId 2)` the bare member never promised).
 [[nodiscard]] AlVal xa_mty_join_lossy_p(auto r, auto ts, auto subst) {
-  if (al_truthy(xa_mty_any_cand_p(ts, subst))) {
+  if (al_truthy(xa_gtyp_any_nil_p(ts, subst))) {
     return nullptr;
   } else if (al_is_null(xa_gtyp_deref(r, subst))) {
     return true;
@@ -2803,17 +2783,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     return nullptr;
   } else {
     return (!(al_truthy(xa_mty_all_same_p(ts, xa_gtyp_resolve_eval(r, subst, nullptr), subst))));
-  }
-}
-
-/// True when some candidate of `ts` is `any` (their closed union is `any` too).
-[[nodiscard]] AlVal xa_mty_any_cand_p(auto ts, auto subst) {
-  if (al_is_null(ts)) {
-    return nullptr;
-  } else if (al_is_null(xa_gtyp_deref(al_head(ts), subst))) {
-    return true;
-  } else {
-    return xa_mty_any_cand_p(al_tail(ts), subst);
   }
 }
 
@@ -3155,7 +3124,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     al_equal(al_head(m), "g") &&
     al_truthy(xa_gtrec_name_p(al_nth(int64_t{1}, m)))) {
     const auto fv = xa_gtrec_flat(m, al_nth(int64_t{0}, cx));
-    const auto rf = xa_gtrec_field(xa_gtrec_f_fields(fv), k);
+    const auto rf = xa_air_opt_bw_head_group(xa_gtrec_f_fields(fv), k);
     if (al_is_null(rf)) {
       if (al_truthy(xa_gtrec_f_open(fv))) {
         return xa_mty_open_field(m, k, cx);
@@ -3275,7 +3244,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     return al_reverse(acc);
   } else {
     const auto i = al_head(al_head(atoms));
-    if (al_truthy(xa_mpat_member_equal_p(i, seen))) {
+    if (al_truthy(xa_air_dual_str_mem_p(i, seen))) {
       return xa_mty_field_cands(al_tail(atoms), ms, k, mode, cx, seen, acc);
     } else {
       const auto ft = xa_mty_member_field(al_nth(i, ms), k, mode, cx);

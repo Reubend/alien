@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 157 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 149 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -14,15 +14,6 @@ macro_rules! alien_truthy_always { ($($t:ty),+) => { $(impl AlienTruthy for $t {
 alien_truthy_always!(i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, f32, f64, char, str, String);
 fn al_truthy<T: AlienTruthy + ?Sized>(x: &T) -> bool { x.is_alien_truthy() }
 fn al_or<T: AlienTruthy>(a: T, b: impl FnOnce() -> T) -> T { if a.is_alien_truthy() { a } else { b() } } // first non-nil operand
-
-/// Concatenates a list of strings onto `acc`, for diagnostics with many parts.
-pub fn xa_tref_cat_all(xs: Val, acc: Val) -> Val {
-    if xs.is_none() {
-        acc
-    } else {
-        xa_tref_cat_all(tail(xs), concat(acc, head(xs)))
-    }
-}
 
 /// Tests whether a lowercase effect token is the explicit empty effect set, which the effect normal form drops.
 pub fn xa_tref_pure_tok_p(e: Val) -> Val {
@@ -89,7 +80,7 @@ pub fn xa_tref_effarg_p(x: Val) -> Val {
     if symbolp(x) {
         xa_tref_efftok_p(x)
     } else if pairp(x) {
-        (if al_truthy(&(xa_proper_list_p(x))) { xa_tref_efflist_p(x) } else { None })
+        (if al_truthy(&(xa_asm_proper_list_p(x))) { xa_tref_efflist_p(x) } else { None })
     } else {
         None
     }
@@ -132,11 +123,11 @@ pub fn xa_tref_str_lt_loop(a: Val, b: Val, i: Val, na: Val, nb: Val) -> Val {
 /// Inserts one string into a sorted, duplicate-free list.
 pub fn xa_tref_ins(s: Val, xs: Val, acc: Val) -> Val {
     if xs.is_none() {
-        xa_tr_rev_onto(acc, vec![s])
+        xa_obj_wasm_bs(acc, vec![s])
     } else if (s == head(xs)) {
-        xa_tr_rev_onto(acc, xs)
+        xa_obj_wasm_bs(acc, xs)
     } else if al_truthy(&(xa_tref_str_lt(s, head(xs)))) {
-        xa_tr_rev_onto(acc, cons(s, xs))
+        xa_obj_wasm_bs(acc, cons(s, xs))
     } else {
         xa_tref_ins(s, tail(xs), cons(head(xs), acc))
     }
@@ -189,17 +180,6 @@ pub fn xa_tref_union(as_: Val, bs: Val) -> Val {
 /// Tests whether two normal-form sets are equal.
 pub fn xa_tref_set_eq_p(as_: Val, bs: Val) -> Val {
     (format_sexp(as_) == format_sexp(bs))
-}
-
-/// The clause a definition or `fn` type takes for a normal-form set: `!pure`, one capability symbol, or a list.
-pub fn xa_tref_render(set_2: Val) -> Val {
-    if set_2.is_none() {
-        sym("!pure")
-    } else if tail(set_2).is_none() {
-        string_to_symbol(head(set_2))
-    } else {
-        xa_tr_syms(set_2, None)
-    }
 }
 
 /// Display text of a normal-form set for diagnostics: `!pure`, `!fs` or `(!fs !io)`.
@@ -356,9 +336,9 @@ pub fn xa_tref_occ_loop(stk: Val, eps: Val, acc: Val) -> Val {
             (al_truthy(&(xa_tref_cov_head_p(head(ty)))) ||
                 al_truthy(&(xa_tref_strs_p(ty))) ||
                 al_truthy(&(xa_tref_efflist_p(ty))))) {
-            xa_tref_occ_loop(xa_tref_occ_push(ty, pol, rem), eps, acc)
+            xa_tref_occ_loop(xa_ffi_push_env_exprs(ty, pol, rem), eps, acc)
         } else if pairp(ty) {
-            xa_tref_occ_loop(xa_tref_occ_push(tail(ty), pol, xa_tref_occ_push(tail(ty), (!al_truthy(&(pol))), rem)), eps, acc)
+            xa_tref_occ_loop(xa_ffi_push_env_exprs(tail(ty), pol, xa_ffi_push_env_exprs(tail(ty), (!al_truthy(&(pol))), rem)), eps, acc)
         } else {
             xa_tref_occ_loop(rem, eps, acc)
         }
@@ -408,18 +388,11 @@ pub fn xa_tref_cov_head_p(h: Val) -> Val {
 pub fn xa_tref_occ_fn(ty: Val, pol: Val, rem: Val) -> Val {
     let args = nth(1, ty);
     let tail_2 = tail(tail(ty));
-    xa_tref_occ_push((if al_truthy(&(xa_proper_list_p(args))) { args } else { vec![args] }), (!al_truthy(&(pol))), xa_tref_occ_push(tail_2, pol, rem))
-}
-
-/// Pushes every element of a list at one polarity.
-pub fn xa_tref_occ_push(xs: Val, pol: Val, rem: Val) -> Val {
-    if xs.is_none() {
-        rem
-    } else if pairp(xs) {
-        xa_tref_occ_push(tail(xs), pol, cons(cons(head(xs), pol), rem))
-    } else {
-        cons(cons(xs, pol), rem)
-    }
+    xa_ffi_push_env_exprs(
+        (if al_truthy(&(xa_asm_proper_list_p(args))) { args } else { vec![args] }),
+        (!al_truthy(&(pol))),
+        xa_ffi_push_env_exprs(tail_2, pol, rem)
+    )
 }
 
 /// Seeds the polarity walk with each method: its clause and result positive, its parameters negative.
@@ -430,17 +403,8 @@ pub fn xa_tref_occ_seed(recs: Val, acc: Val) -> Val {
         let r = head(recs);
         xa_tref_occ_seed(tail(recs), cons(
             cons(nth(4, r), true),
-            cons(cons(nth(3, r), true), xa_tref_occ_push(xa_tref_ptys(nth(2, r), None), None, acc))
+            cons(cons(nth(3, r), true), xa_ffi_push_env_exprs(xa_trmp_pair_tys(nth(2, r), None), None, acc))
         ))
-    }
-}
-
-/// Declared types of a parsed parameter list `((name . type) ...)`.
-pub fn xa_tref_ptys(ps: Val, acc: Val) -> Val {
-    if pairp(ps).is_none() {
-        reverse(acc)
-    } else {
-        xa_tref_ptys(tail(ps), cons(tail(head(ps)), acc))
     }
 }
 
@@ -484,7 +448,7 @@ pub fn xa_tref_chk_recs(recs: Val, eps: Val, tdisp: Val) -> Val {
     } else {
         let r = head(recs);
         let _c = xa_tref_chk_clause(nth(4, r), eps, nth(1, r), tdisp);
-        let _s = xa_tref_chk_sig_vars(vec![xa_tref_ptys(nth(2, r), None), nth(3, r)], eps, nth(1, r), tdisp);
+        let _s = xa_tref_chk_sig_vars(vec![xa_trmp_pair_tys(nth(2, r), None), nth(3, r)], eps, nth(1, r), tdisp);
         xa_tref_chk_recs(tail(recs), eps, tdisp)
     }
 }
@@ -533,17 +497,17 @@ pub fn xa_tref_subst(x: Val, sigma: Val) -> Val {
     } else if symbolp(x) {
         let h = xa_avl_get(string_downcase(x.to_string()), sigma);
         if (al_truthy(&(h)) && al_truthy(&(xa_sym_bang_p(x)))) {
-            xa_tref_render(tail(h))
+            xa_tr_stub_caps(tail(h))
         } else {
             x
         }
     } else if pairp(x) {
         if (symbolp(head(x)) && (!head(x).is_none()) && (string_downcase(head(x).to_string()) == "quote")) {
             x
-        } else if (al_truthy(&(xa_proper_list_p(x))) &&
+        } else if (al_truthy(&(xa_asm_proper_list_p(x))) &&
             al_truthy(&(xa_tref_efflist_p(x))) &&
             al_truthy(&(xa_tref_mentions_p(x, sigma)))) {
-            xa_tref_render(xa_tref_norm(x, sigma))
+            xa_tr_stub_caps(xa_tref_norm(x, sigma))
         } else if (symbolp(head(x)) && (!head(x).is_none()) && (string_downcase(head(x).to_string()) == "lambda")) {
             xa_tref_drop_pure_clause(xa_tref_subst_elems(x, sigma, None), None)
         } else {
@@ -560,7 +524,7 @@ pub fn xa_tref_subst_elems(xs: Val, sigma: Val, acc: Val) -> Val {
     if pairp(xs) {
         xa_tref_subst_elems(tail(xs), sigma, cons(xa_tref_subst1(head(xs), sigma), acc))
     } else {
-        xa_tr_rev_onto(acc, xs)
+        xa_obj_wasm_bs(acc, xs)
     }
 }
 
@@ -572,13 +536,13 @@ pub fn xa_tref_pure_sym_p(x: Val) -> Val {
 /// Removes a `!pure` clause written right after `-> R` in a lambda form (left there by substituting a pure set).
 pub fn xa_tref_drop_pure_clause(xs: Val, acc: Val) -> Val {
     if pairp(xs).is_none() {
-        xa_tr_rev_onto(acc, xs)
+        xa_obj_wasm_bs(acc, xs)
     } else if (symbolp(head(xs)) &&
         (head(xs).to_string() == "->") &&
         pairp(tail(xs)) &&
         pairp(tail(tail(xs))) &&
         al_truthy(&(xa_tref_pure_sym_p(nth(2, xs))))) {
-        xa_tr_rev_onto(acc, cons(head(xs), cons(nth(1, xs), tail(tail(tail(xs))))))
+        xa_obj_wasm_bs(acc, cons(head(xs), cons(nth(1, xs), tail(tail(tail(xs))))))
     } else {
         xa_tref_drop_pure_clause(tail(xs), cons(head(xs), acc))
     }
@@ -621,7 +585,7 @@ pub fn xa_tref_put_nth(xs: Val, i: Val, v: Val, acc: Val) -> Val {
     if pairp(xs).is_none() {
         reverse(acc)
     } else if (i == 0) {
-        xa_tr_rev_onto(acc, cons(v, tail(xs)))
+        xa_obj_wasm_bs(acc, cons(v, tail(xs)))
     } else {
         xa_tref_put_nth(tail(xs), (i - 1), v, cons(head(xs), acc))
     }
@@ -655,7 +619,7 @@ pub fn xa_tref_sig_tail(tl: Val, sigma: Val) -> Val {
     } else {
         let sig = xa_split_defun_sig(tail(tl));
         let set_2 = (if al_truthy(&(nth(2, sig))) { xa_tref_norm(nth(3, sig), sigma) } else { None });
-        let rest = (if set_2.is_none() { nth(4, sig) } else { cons(xa_tref_render(set_2), nth(4, sig)) });
+        let rest = (if set_2.is_none() { nth(4, sig) } else { cons(xa_tr_stub_caps(set_2), nth(4, sig)) });
         cons(
             xa_tref_subst(head(tl), sigma),
             if al_truthy(&(head(sig))) {
@@ -926,19 +890,10 @@ pub fn xa_tref_pimpl_hps(hps: Val, ieps: Val, wcs: Val) -> Val {
     xa_append_fast(
         hps,
         xa_append_fast(
-            xa_tref_sym_list(ieps, None),
+            xa_mac_strs_to_syms(ieps, None),
             (if pairp(wcs) { cons(sym(":where"), wcs) } else { None })
         )
     )
-}
-
-/// Symbols of a list of strings.
-pub fn xa_tref_sym_list(xs: Val, acc: Val) -> Val {
-    if xs.is_none() {
-        reverse(acc)
-    } else {
-        xa_tref_sym_list(tail(xs), cons(string_to_symbol(head(xs)), acc))
-    }
 }
 
 /// Registers one impl's effect record: `ie:<trait>|<ident>` -> sets for a concrete impl, `pe:<trait>|<comp>` ->
@@ -1123,23 +1078,26 @@ pub fn xa_tref_chk_positions(teps: Val, vars: Val, inst: Val, sets: Val, det: Va
         if al_truthy(&(xa_tref_var_ok_p(var, eff, req))) {
             xa_tref_chk_positions(tail(teps), (if pairp(vars) { tail(vars) } else { None }), (if pairp(inst) { tail(inst) } else { None }), tail(sets), det, tdisp, tys, fname)
         } else {
-            panic!("{}", xa_tref_cat_all(vec![
-    "Type error: impl ",
-    tdisp,
-    " for ",
-    (if tail(tys).is_none() { xa_tr_ty_show(head(tys)) } else { xa_trmp_tuple_show(tys) }),
-    " has effects ",
-    xa_tref_show(eff),
-    " incompatible with ",
-    xa_tref_show(req),
-    " required by ",
-    fname,
-    " (",
-    xa_tref_var_word(var),
-    " effect parameter ",
-    head(teps),
-    ")"
-], ""));
+            panic!("{}", xa_ffi_join_strs(
+    vec![
+        "Type error: impl ",
+        tdisp,
+        " for ",
+        (if tail(tys).is_none() { xa_tr_ty_show(head(tys)) } else { xa_trmp_tuple_show(tys) }),
+        " has effects ",
+        xa_tref_show(eff),
+        " incompatible with ",
+        xa_tref_show(req),
+        " required by ",
+        fname,
+        " (",
+        xa_tref_var_word(var),
+        " effect parameter ",
+        head(teps),
+        ")"
+    ],
+    ""
+));
         }
     }
 }
@@ -1175,25 +1133,25 @@ pub fn xa_tref_subst_body(x: Val, sigma: Val) -> Val {
         x
     } else if (al_truthy(&(xa_trdyn_head_p(x, "pack-dyn"))) &&
         pairp(tail(x)) &&
-        al_truthy(&(xa_proper_list_p(x)))) {
+        al_truthy(&(xa_asm_proper_list_p(x)))) {
         cons(
             head(x),
             cons(xa_tref_subst(nth(1, x), sigma), xa_tref_subst_body_elems(tail(tail(x)), sigma, None))
         )
     } else if (al_truthy(&(xa_trdyn_head_p(x, "lambda"))) &&
         pairp(tail(x)) &&
-        al_truthy(&(xa_proper_list_p(x)))) {
+        al_truthy(&(xa_asm_proper_list_p(x)))) {
         let body = nth(4, xa_parse_lambda_hdr(tail(x)));
         let nh = (xa_list_len(x) - xa_list_len(body));
         xa_tref_drop_pure_clause(xa_append_fast(
-            xa_tref_subst(xa_tref_take(x, nh, None), sigma),
+            xa_tref_subst(xa_list_head_n_acc(x, nh, None), sigma),
             xa_tref_subst_body_elems(body, sigma, None)
         ), None)
     } else if ((al_truthy(&(xa_trdyn_head_p(x, "let"))) ||
             al_truthy(&(xa_trdyn_head_p(x, "let*"))) ||
             al_truthy(&(xa_trdyn_head_p(x, "par-let")))) &&
         pairp(tail(x)) &&
-        al_truthy(&(xa_proper_list_p(nth(1, x))))) {
+        al_truthy(&(xa_asm_proper_list_p(nth(1, x))))) {
         cons(
             head(x),
             cons(
@@ -1203,7 +1161,7 @@ pub fn xa_tref_subst_body(x: Val, sigma: Val) -> Val {
         )
     } else if ((al_truthy(&(xa_trdyn_head_p(x, "bind"))) || al_truthy(&(xa_trdyn_head_p(x, "mv-let")))) &&
         pairp(tail(x)) &&
-        al_truthy(&(xa_proper_list_p(nth(1, x))))) {
+        al_truthy(&(xa_asm_proper_list_p(nth(1, x))))) {
         cons(
             head(x),
             cons(
@@ -1274,15 +1232,6 @@ pub fn xa_tref_subst_bnds(bs: Val, sigma: Val, acc: Val) -> Val {
     }
 }
 
-/// The first `n` elements of a list.
-pub fn xa_tref_take(xs: Val, n: Val, acc: Val) -> Val {
-    if ((n <= 0) || pairp(xs).is_none()) {
-        reverse(acc)
-    } else {
-        xa_tref_take(tail(xs), (n - 1), cons(head(xs), acc))
-    }
-}
-
 /// Effect sets the in-scope constraint of the current template gives an effect-parameterized trait at a tuple
 /// (rule 14), or `'none` when no constraint of the template matches it.
 pub fn xa_tref_scope_sets(tlow: Val, tuple_2: Val, tps: Val, ctx: Val) -> Val {
@@ -1290,7 +1239,7 @@ pub fn xa_tref_scope_sets(tlow: Val, tuple_2: Val, tps: Val, ctx: Val) -> Val {
     if g.is_none() {
         sym("none")
     } else {
-        let keys = xa_tref_ty_keys(tuple_2, None);
+        let keys = xa_trmp_keys(tuple_2, None);
         let econs = xa_nth_safe(14, tail(g));
         let r = xa_tref_find_econ(tlow, keys, econs);
         if al_eq(r, sym("none")) {
@@ -1301,20 +1250,11 @@ pub fn xa_tref_scope_sets(tlow: Val, tuple_2: Val, tps: Val, ctx: Val) -> Val {
     }
 }
 
-/// Structural keys of a type list.
-pub fn xa_tref_ty_keys(tys: Val, acc: Val) -> Val {
-    if pairp(tys).is_none() {
-        reverse(acc)
-    } else {
-        xa_tref_ty_keys(tail(tys), cons(xa_tr_ty_key(head(tys)), acc))
-    }
-}
-
 /// Sets of the first constraint of a list naming `tlow` at the type keys `keys`, or `'none`.
 pub fn xa_tref_find_econ(tlow: Val, keys: Val, econs: Val) -> Val {
     if econs.is_none() {
         sym("none")
-    } else if ((head(head(econs)) == tlow) && (keys == xa_tref_ty_keys(nth(1, head(econs)), None))) {
+    } else if ((head(head(econs)) == tlow) && (keys == xa_trmp_keys(nth(1, head(econs)), None))) {
         nth(2, head(econs))
     } else {
         xa_tref_find_econ(tlow, keys, tail(econs))
@@ -1350,7 +1290,7 @@ pub fn xa_tref_wrap_charge(effs: Val, form: Val) -> Val {
     if effs.is_none() {
         form
     } else {
-        let fty = vec![sym("fn"), None, sym("i64"), xa_tref_render(effs)];
+        let fty = vec![sym("fn"), None, sym("i64"), xa_tr_stub_caps(effs)];
         let lam = vec![sym("lambda"), None, sym("->"), sym("i64"), vec![sym("error"), "unreachable effect charge"]];
         vec![
             sym("progn"),
@@ -1445,7 +1385,7 @@ pub fn xa_tref_stub_fn(tlow: Val, m: Val, ptys: Val, rty: Val, effs: Val, tps: V
             cons(string_to_symbol(name), xa_append_fast(tvs, evs))
         };
         let body = vec![vec![sym("error"), concat("unreachable trait method stub ", m)]];
-        let tail_2 = (if effs.is_none() { body } else { cons(xa_tref_render(effs), body) });
+        let tail_2 = (if effs.is_none() { body } else { cons(xa_tr_stub_caps(effs), body) });
         let f = cons(
             sym("defun-local"),
             cons(hdr, cons(xa_tr_stub_params(ptys, 0, None), cons(sym("->"), cons(rty, tail_2))))
@@ -1666,7 +1606,7 @@ pub fn xa_tref_valid_trait_slot_p(m: Val) -> Val {
     } else {
         let s = nth(8, m);
         if pairp(s) {
-            if al_truthy(&(xa_proper_list_p(s))) {
+            if al_truthy(&(xa_asm_proper_list_p(s))) {
                 if (xa_list_len(s) == 3) {
                     if al_truthy(&(xa_tref_eff_kw_p(head(s)))) {
                         if pairp(nth(1, s)) {
@@ -1729,7 +1669,7 @@ pub fn xa_tref_meta_earg_p(e: Val, eps: Val) -> Val {
     if stringp(e) {
         xa_str_in_list_p(e, eps)
     } else {
-        if al_truthy(&(xa_proper_list_p(e))) {
+        if al_truthy(&(xa_asm_proper_list_p(e))) {
             if al_truthy(&(xa_tref_set_ok_p(e, eps))) {
                 if (xa_str_in_list_p("!pure", e)).is_none() {
                     xa_tref_set_eq_p(e, xa_tref_norm(e, None))
@@ -1761,7 +1701,7 @@ pub fn xa_tref_meta_eargs_p(es: Val, eps: Val) -> Val {
 /// Tests whether one published constraint names a trait, then type-variable strings of slot 4, then effect args.
 pub fn xa_tref_meta_wcon_p(c: Val, eps: Val, ivs: Val) -> Val {
     if pairp(c) {
-        if al_truthy(&(xa_proper_list_p(c))) {
+        if al_truthy(&(xa_asm_proper_list_p(c))) {
             if al_truthy(&(xa_trmp_meta_name_p(head(c)))) {
                 if pairp(tail(c)) {
                     if al_truthy(&(xa_tref_meta_tyarg_p(nth(1, c), ivs))) {
@@ -1857,16 +1797,16 @@ pub fn xa_tref_valid_impl_slot_p(m: Val, ivs: Val) -> Val {
     } else {
         let s = nth(6, m);
         if pairp(s) {
-            if al_truthy(&(xa_proper_list_p(s))) {
+            if al_truthy(&(xa_asm_proper_list_p(s))) {
                 if (xa_list_len(s) == 4) {
                     if al_truthy(&(xa_tref_eff_kw_p(head(s)))) {
-                        if al_truthy(&(xa_proper_list_p(nth(1, s)))) {
+                        if al_truthy(&(xa_asm_proper_list_p(nth(1, s)))) {
                             if al_truthy(&(xa_tref_meta_eps_p(nth(1, s), None))) {
                                 if (xa_tref_any_in_p(nth(1, s), ivs)).is_none() {
                                     if (pairp(nth(1, s)) || pairp(nth(2, s))) {
-                                        if al_truthy(&(xa_proper_list_p(nth(2, s)))) {
+                                        if al_truthy(&(xa_asm_proper_list_p(nth(2, s)))) {
                                             if al_truthy(&(xa_tref_meta_eargs_p(nth(2, s), nth(1, s)))) {
-                                                if al_truthy(&(xa_proper_list_p(nth(3, s)))) {
+                                                if al_truthy(&(xa_asm_proper_list_p(nth(3, s)))) {
                                                     if al_truthy(&(xa_tref_meta_wcons_p(nth(3, s), nth(1, s), ivs))) {
                                                         xa_tref_meta_det_p(nth(1, s), nth(3, s))
                                                     } else {
@@ -2070,15 +2010,18 @@ pub fn xa_tref_super_effs(es: Val, eps: Val, disp: Val, ctx: Val, acc: Val) -> V
             let slow = string_downcase(head(e).to_string());
             let srec = xa_trmp_trec(slow, ctx);
             let _n = if (xa_list_len(effs) > xa_list_len(xa_tref_trec_eps(srec))) {
-                panic!("{}", xa_tref_cat_all(vec![
-                    "Trait error: supertrait ",
-                    slow,
-                    " of trait ",
-                    string_downcase(disp),
-                    " gives more effect arguments than trait ",
-                    slow,
-                    " declares"
-                ], ""))
+                panic!("{}", xa_ffi_join_strs(
+                    vec![
+                        "Trait error: supertrait ",
+                        slow,
+                        " of trait ",
+                        string_downcase(disp),
+                        " gives more effect arguments than trait ",
+                        slow,
+                        " declares"
+                    ],
+                    ""
+                ))
             } else {
                 true
             };
@@ -2173,10 +2116,10 @@ pub fn xa_tref_super_scope(tlow: Val, keys: Val, econs: Val, all: Val, ctx: Val)
     } else {
         let w = head(econs);
         let trec = xa_trmp_trec(head(w), ctx);
-        let hit = (if trec.is_none() { None } else { xa_tref_assoc_str(tlow, xa_tref_trec_seffs(trec)) });
+        let hit = (if trec.is_none() { None } else { xa_air_h2l_trap_find(tlow, xa_tref_trec_seffs(trec)) });
         let srec = (if al_truthy(&(hit)) { xa_trmp_trec(tlow, ctx) } else { None });
         let ok = if al_truthy(&(hit)) {
-            (if al_truthy(&(srec)) { (keys == xa_tref_ty_keys(nth(1, w), None)) } else { None })
+            (if al_truthy(&(srec)) { (keys == xa_trmp_keys(nth(1, w), None)) } else { None })
         } else {
             None
         };
@@ -2186,17 +2129,6 @@ pub fn xa_tref_super_scope(tlow: Val, keys: Val, econs: Val, all: Val, ctx: Val)
         } else {
             xa_tref_super_scope(tlow, keys, tail(econs), all, ctx)
         }
-    }
-}
-
-/// `(name . data)` entry of an alist keyed by strings, or nil.
-pub fn xa_tref_assoc_str(k: Val, xs: Val) -> Val {
-    if xs.is_none() {
-        None
-    } else if (head(head(xs)) == k) {
-        head(xs)
-    } else {
-        xa_tref_assoc_str(k, tail(xs))
     }
 }
 

@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 178 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 173 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_o2_sra_used_loop/2, xa_o2_sra_used_init/3, xa_o2_sra_fresh_sym/5, xa_o2_sra_mk_syms/8, xa_o2_rw_infer_typ/4, xa_o2_sra_all_typ_p/5, xa_o2_sra_tag_const_p/1, xa_o2_sra_rhs_spec/5, xa_o2_sra_valid_read_p/7, xa_o2_sra_push_check/5, xa_o2_sra_push_cond_chk/5, xa_o2_sra_push_case_chk/5, xa_o2_sra_letstar_chk/6, xa_o2_sra_check_loop/5, xa_o2_sra_repl_val/5, xa_o2_sra_rw_list/9, xa_o2_sra_rw_clauses/9, xa_o2_sra_rw_letstar/10, xa_o2_sra_rw_eval/9, xa_o2_sra_rw_cont/7, xa_o2_try_sra/11, xa_o2_rw_strict_fixnum_p/6, xa_o2_rw_elem_types_loop/5, xa_o2_rw_vec_elem_types/5, xa_o2_rw_bind_let_cvenv/8, xa_o2_rw_bind_let_tenv/5, xa_o2_rw_bind_let_sfenv/8, xa_o2_simplify_let_loop/12, xa_o2_simplify_letstar_loop/7, xa_o2_simplify_let_with/11, xa_o2_rw_list/9, xa_o2_rw_clauses/9, xa_o2_rw_let/10, xa_o2_rw_cond/10, xa_o2_rw_eval/9, xa_o2_rw_cont/5, xa_o2_ctor_param_idx/3, xa_o2_ctor_subst_eval/4, xa_o2_ctor_subst_list/4, xa_o2_ctor_subst_cont/4, xa_o2_quoted_sym_p/1, xa_o2_var_call1_p/3, xa_o2_vec_ref0_p/2, xa_o2_ctor_direct_elems_p/3, xa_o2_ctor_arg_match_p/8, xa_o2_ctor_args_ok_p/8, xa_o2_ctor_all_syms_unshad_p/2, xa_o2_ctor_syms_unshad_tenv_p/3, xa_o2_ctor_no_param_collide_p/2, xa_o2_ctor_body_hygienic_p/5, xa_o2_pred_tail_match_p/3, xa_o2_adt_acc_body_p/3, xa_o2_pred_body_p/3, xa_o2_ctor_local_immut_sym_p/3, xa_o2_ctor_ret_ok_p/9, xa_o2_ctor_field_proven_p/11, xa_o2_try_expand_ctor_call/7, xa_o2_rw_fixpt_pseed/10, xa_o2_rw_defuns_loop_mres/14, xa_o2_is_cdr_of_p/2, xa_o2_f64abi_bind_params/4, xa_o2_f64abi_st_raw_f64_nf/2, xa_o2_f64abi_raw_acc_fn_info/4, xa_o2_f64abi_expr_typ/6, xa_o2_f64abi_fixexpr_p/7, xa_o2_f64abi_gpr_arg_ok_p/8, xa_o2_f64abi_push_exprs/2, xa_o2_f64abi_all_f64_loop/8, xa_o2_f64abi_nonraw_vec_p/3, xa_o2_f64abi_is_f64_expr_p/8, xa_o2_f64abi_gpr_bi_p/10, xa_o2_f64abi_push_all/6, xa_o2_f64abi_push_seq/6, xa_o2_f64abi_push_andor/5, xa_o2_f64abi_push_cond/7, xa_o2_f64abi_bind_let/11, xa_o2_f64abi_bind_letstar/9, xa_o2_f64abi_push_call_args/9, xa_o2_f64abi_step_call_f64/11, xa_o2_f64abi_step_call_gpr/12, xa_o2_f64abi_body_loop/8, xa_o2_f64abi_fn_ok_p/6, xa_o2_f64abi_seed/5, xa_o2_f64abi_fixpt_step/9, xa_o2_f64abi_fixpt/6, xa_o2_attach_f64abi/1, xa_o2_mv_last_expr/1, xa_cond_is_default_p/2, xa_case_is_def_head_p/1, xa_o2_mv_push_cond/5, xa_o2_mv_push_case/6, xa_o2_single_ret_opaque_p/1, xa_o2_single_ret_call_target/6, xa_o2_single_ret_call/5, xa_o2_single_ret_push/4, xa_o2_single_ret_loop/3, xa_o2_function_single_ret_p/4, xa_air_opt_r1_dedup_phi_fn/1, xa_air_opt_r1_unbox_lh_fn/1, xa_air_opt_r1_ult_add_fn/1, xa_air_opt_r1_sink_br_fn/1, xa_air_opt_r1_untag_use_fn/1, xa_air_opt_r1_load2_win_fn/1]).
+-export([xa_o2_sra_used_loop/2, xa_o2_sra_used_init/3, xa_o2_sra_fresh_sym/5, xa_o2_sra_mk_syms/8, xa_o2_rw_infer_typ/4, xa_o2_sra_all_typ_p/5, xa_o2_sra_tag_const_p/1, xa_o2_sra_rhs_spec/5, xa_o2_sra_valid_read_p/7, xa_o2_sra_push_cond_chk/5, xa_o2_sra_push_case_chk/5, xa_o2_sra_letstar_chk/6, xa_o2_sra_check_loop/5, xa_o2_sra_repl_val/5, xa_o2_sra_rw_list/9, xa_o2_sra_rw_clauses/9, xa_o2_sra_rw_letstar/10, xa_o2_sra_rw_eval/9, xa_o2_sra_rw_cont/7, xa_o2_try_sra/11, xa_o2_rw_strict_fixnum_p/6, xa_o2_rw_elem_types_loop/5, xa_o2_rw_vec_elem_types/5, xa_o2_rw_bind_let_cvenv/8, xa_o2_rw_bind_let_tenv/5, xa_o2_rw_bind_let_sfenv/8, xa_o2_simplify_let_loop/12, xa_o2_simplify_letstar_loop/7, xa_o2_simplify_let_with/11, xa_o2_rw_list/9, xa_o2_rw_clauses/9, xa_o2_rw_let/10, xa_o2_rw_cond/10, xa_o2_rw_eval/9, xa_o2_rw_cont/5, xa_o2_ctor_param_idx/3, xa_o2_ctor_subst_eval/4, xa_o2_ctor_subst_list/4, xa_o2_ctor_subst_cont/4, xa_o2_quoted_sym_p/1, xa_o2_var_call1_p/3, xa_o2_vec_ref0_p/2, xa_o2_ctor_direct_elems_p/3, xa_o2_ctor_arg_match_p/8, xa_o2_ctor_args_ok_p/8, xa_o2_ctor_all_syms_unshad_p/2, xa_o2_ctor_syms_unshad_tenv_p/3, xa_o2_ctor_no_param_collide_p/2, xa_o2_ctor_body_hygienic_p/5, xa_o2_pred_tail_match_p/3, xa_o2_adt_acc_body_p/3, xa_o2_pred_body_p/3, xa_o2_ctor_local_immut_sym_p/3, xa_o2_ctor_ret_ok_p/9, xa_o2_ctor_field_proven_p/11, xa_o2_try_expand_ctor_call/7, xa_o2_rw_fixpt_pseed/10, xa_o2_rw_defuns_loop_mres/14, xa_o2_is_cdr_of_p/2, xa_o2_f64abi_bind_params/4, xa_o2_f64abi_st_raw_f64_nf/2, xa_o2_f64abi_raw_acc_fn_info/4, xa_o2_f64abi_expr_typ/6, xa_o2_f64abi_fixexpr_p/7, xa_o2_f64abi_gpr_arg_ok_p/8, xa_o2_f64abi_all_f64_loop/8, xa_o2_f64abi_nonraw_vec_p/3, xa_o2_f64abi_is_f64_expr_p/8, xa_o2_f64abi_gpr_bi_p/10, xa_o2_f64abi_push_all/6, xa_o2_f64abi_push_seq/6, xa_o2_f64abi_push_andor/5, xa_o2_f64abi_push_cond/7, xa_o2_f64abi_bind_let/11, xa_o2_f64abi_bind_letstar/9, xa_o2_f64abi_push_call_args/9, xa_o2_f64abi_step_call_f64/11, xa_o2_f64abi_step_call_gpr/12, xa_o2_f64abi_body_loop/8, xa_o2_f64abi_fn_ok_p/6, xa_o2_f64abi_seed/5, xa_o2_f64abi_fixpt_step/9, xa_o2_f64abi_fixpt/6, xa_o2_attach_f64abi/1, xa_cond_is_default_p/2, xa_case_is_def_head_p/1, xa_o2_mv_push_cond/5, xa_o2_mv_push_case/6, xa_o2_single_ret_opaque_p/1, xa_o2_single_ret_call_target/6, xa_o2_single_ret_call/5, xa_o2_single_ret_push/4, xa_o2_single_ret_loop/3, xa_o2_function_single_ret_p/4, xa_air_r1_drop_nth/4, xa_air_opt_r1_dedup_phi_fn/1, xa_air_opt_r1_unbox_lh_fn/1, xa_air_r1_ua_safe_blks/6, xa_air_opt_r1_ult_add_fn/1, xa_air_opt_r1_sink_br_fn/1, xa_air_opt_r1_untag_use_fn/1, xa_air_opt_r1_load2_win_fn/1]).
 
 %% Explicit-stack symbol collector gathering all existing names in scope so SRA temporaries never collide.
 xa_o2_sra_used_loop(Stk, Acc) ->
@@ -157,13 +157,6 @@ xa_o2_sra_valid_read_p(Kind, Minidx, N, ElemsOrCnt, Hn, Args, Argc) ->
         end
     end.
 
-%% Pushes expressions with `(imm-shad op-shad in-lam)` onto the `-O2` SRA non-escape verifier stack.
-xa_o2_sra_push_check(Es, Imm, Op, InLam, Stk) ->
-    case (Es =:= nil orelse Es =:= []) of
-        true -> Stk;
-        false -> xa_o2_sra_push_check(al_cdr(Es), Imm, Op, InLam, al_cons([al_car(Es), Imm, Op, InLam], Stk))
-    end.
-
 %% Queues all `cond` test and body expressions onto the SRA non-escape check stack.
 xa_o2_sra_push_cond_chk(Cls, Imm, Op, InLam, Stk) ->
     case (Cls =:= nil orelse Cls =:= []) of
@@ -171,7 +164,7 @@ xa_o2_sra_push_cond_chk(Cls, Imm, Op, InLam, Stk) ->
         false ->
             Cl = al_car(Cls),
             case (is_list(Cl) andalso Cl =/= []) of
-                true -> xa_o2_sra_push_cond_chk(al_cdr(Cls), Imm, Op, InLam, xa_o2_sra_push_check(Cl, Imm, Op, InLam, Stk));
+                true -> xa_o2_sra_push_cond_chk(al_cdr(Cls), Imm, Op, InLam, xa_o2_tf_push_xs(Cl, Imm, Op, InLam, Stk));
                 false -> xa_o2_sra_push_cond_chk(al_cdr(Cls), Imm, Op, InLam, Stk)
             end
     end.
@@ -189,7 +182,7 @@ xa_o2_sra_push_case_chk(Cls, Imm, Op, InLam, Stk) ->
                         Imm,
                         Op,
                         InLam,
-                        xa_o2_sra_push_check(al_cdr(Cl), Imm, Op, InLam, Stk)
+                        xa_o2_tf_push_xs(al_cdr(Cl), Imm, Op, InLam, Stk)
                     );
                 false -> xa_o2_sra_push_case_chk(al_cdr(Cls), Imm, Op, InLam, Stk)
             end
@@ -198,7 +191,7 @@ xa_o2_sra_push_case_chk(Cls, Imm, Op, InLam, Stk) ->
 %% Queues `let*` initializers and body with incrementally updated shadow sets for SRA non-escape checking.
 xa_o2_sra_letstar_chk(Bnds, Body, Imm, Op, InLam, Stk) ->
     case (Bnds =:= nil orelse Bnds =:= []) of
-        true -> al_cons(true, xa_o2_sra_push_check(Body, Imm, Op, InLam, Stk));
+        true -> al_cons(true, xa_o2_tf_push_xs(Body, Imm, Op, InLam, Stk));
         false ->
             B0 = al_car(Bnds),
             case (al_null((is_list(B0) andalso B0 =/= [])) orelse
@@ -242,7 +235,7 @@ xa_o2_sra_check_loop(Stk, Vname, Kind, Minidx, Nlen) ->
                     false -> Hd = al_car(Expr),
                     Args = al_cdr(Expr),
                     case al_null(is_atom(Hd)) of
-                        true -> xa_o2_sra_check_loop(xa_o2_sra_push_check(Expr, Imm, Op, InLam, Rem), Vname, Kind, Minidx, Nlen);
+                        true -> xa_o2_sra_check_loop(xa_o2_tf_push_xs(Expr, Imm, Op, InLam, Rem), Vname, Kind, Minidx, Nlen);
                         false ->
                             Hn = al_str(Hd),
                             case ((Hn =:= "quote") orelse (Hn =:= "__xa_vec_lit")) of
@@ -256,7 +249,7 @@ xa_o2_sra_check_loop(Stk, Vname, Kind, Minidx, Nlen) ->
                                                 Nimm = xa_sym_set_add_list(al_car(Args), Imm),
                                                 Nop = xa_sym_set_add_list(al_car(Args), Op),
                                                 xa_o2_sra_check_loop(
-                                                    xa_o2_sra_push_check(al_cdr(Args), Nimm, Nop, true, Rem),
+                                                    xa_o2_tf_push_xs(al_cdr(Args), Nimm, Nop, true, Rem),
                                                     Vname,
                                                     Kind,
                                                     Minidx,
@@ -270,12 +263,12 @@ xa_o2_sra_check_loop(Stk, Vname, Kind, Minidx, Nlen) ->
                                                 true -> nil;
                                                 false ->
                                                     Bnds = al_car(Args),
-                                                    Bnames = xa_o2_let_bnd_names(Bnds, nil),
+                                                    Bnames = xa_cap_let_names(Bnds, nil),
                                                     Nimm_1 = xa_sym_set_add_list(Bnames, Imm),
                                                     Nop_1 = xa_sym_set_add_list(Bnames, Op),
-                                                    S1 = xa_o2_sra_push_check(al_cdr(Args), Nimm_1, Nop_1, InLam, Rem),
+                                                    S1 = xa_o2_tf_push_xs(al_cdr(Args), Nimm_1, Nop_1, InLam, Rem),
                                                     xa_o2_sra_check_loop(
-                                                        xa_o2_sra_push_check(xa_o2_collect_rhss(Bnds, nil), Imm, Op, InLam, S1),
+                                                        xa_o2_tf_push_xs(xa_o2_collect_rhss(Bnds, nil), Imm, Op, InLam, S1),
                                                         Vname,
                                                         Kind,
                                                         Minidx,
@@ -301,7 +294,7 @@ xa_o2_sra_check_loop(Stk, Vname, Kind, Minidx, Nlen) ->
                                                         false ->
                                                             Nimm_2 = xa_sym_set_add_list(al_car(Args), Imm),
                                                             Nop_2 = xa_sym_set_add_list(al_car(Args), Op),
-                                                            S1_1 = xa_o2_sra_push_check(al_cdr(al_cdr(Args)), Nimm_2, Nop_2, InLam, Rem),
+                                                            S1_1 = xa_o2_tf_push_xs(al_cdr(al_cdr(Args)), Nimm_2, Nop_2, InLam, Rem),
                                                             xa_o2_sra_check_loop(al_cons([al_nth(1, Args), Imm, Op, InLam], S1_1), Vname, Kind, Minidx, Nlen)
                                                     end;
                                                     false -> case (Hn =:= "cond") of
@@ -325,13 +318,7 @@ xa_o2_sra_check_loop(Stk, Vname, Kind, Minidx, Nlen) ->
                                                                     true -> nil;
                                                                     false -> case ((al_str(al_car(Args)) =:= Vname) andalso al_null(xa_sb_has_p(Vname, Imm))) of
                                                                         true -> nil;
-                                                                        false -> xa_o2_sra_check_loop(
-                                                                            xa_o2_sra_push_check(al_cdr(Args), Imm, Op, InLam, Rem),
-                                                                            Vname,
-                                                                            Kind,
-                                                                            Minidx,
-                                                                            Nlen
-                                                                        )
+                                                                        false -> xa_o2_sra_check_loop(xa_o2_tf_push_xs(al_cdr(Args), Imm, Op, InLam, Rem), Vname, Kind, Minidx, Nlen)
                                                                     end
                                                                 end;
                                                                 false -> Argc = xa_list_len(Args),
@@ -340,13 +327,7 @@ xa_o2_sra_check_loop(Stk, Vname, Kind, Minidx, Nlen) ->
                                                                     (Hn =:= "if") andalso
                                                                     ((Argc =:= 2) orelse (Argc =:= 3)) andalso
                                                                     al_truthy(xa_o2_is_var_p(al_car(Args), Vname))) of
-                                                                    true -> xa_o2_sra_check_loop(
-                                                                        xa_o2_sra_push_check(al_cdr(Args), Imm, Op, InLam, Rem),
-                                                                        Vname,
-                                                                        Kind,
-                                                                        Minidx,
-                                                                        Nlen
-                                                                    );
+                                                                    true -> xa_o2_sra_check_loop(xa_o2_tf_push_xs(al_cdr(Args), Imm, Op, InLam, Rem), Vname, Kind, Minidx, Nlen);
                                                                     false -> case ((InLam =:= nil orelse InLam =:= []) andalso
                                                                         al_null(xa_sb_has_p(Vname, Imm)) andalso
                                                                         al_null(xa_o2_shadowed_p(Hn, Op)) andalso
@@ -354,7 +335,7 @@ xa_o2_sra_check_loop(Stk, Vname, Kind, Minidx, Nlen) ->
                                                                         al_truthy(xa_o2_is_var_p(al_car(Args), Vname)) andalso
                                                                         al_truthy(xa_o2_sra_valid_read_p(Kind, Minidx, Nlen, Nlen, Hn, Args, Argc))) of
                                                                         true -> xa_o2_sra_check_loop(Rem, Vname, Kind, Minidx, Nlen);
-                                                                        false -> xa_o2_sra_check_loop(xa_o2_sra_push_check(Args, Imm, Op, InLam, Rem), Vname, Kind, Minidx, Nlen)
+                                                                        false -> xa_o2_sra_check_loop(xa_o2_tf_push_xs(Args, Imm, Op, InLam, Rem), Vname, Kind, Minidx, Nlen)
                                                                     end
                                                                 end
                                                             end
@@ -660,7 +641,7 @@ xa_o2_sra_rw_cont(Val, Kstk, Vname, Kind, Minidx, Nlen, Syms) ->
                         case (Btodo =:= nil orelse Btodo =:= []) of
                             true ->
                                 Rbnds = lists:reverse(Ndone_1),
-                                Bnames = xa_o2_let_bnd_names(Rbnds, nil),
+                                Bnames = xa_cap_let_names(Rbnds, nil),
                                 Fimm = case al_truthy(Isstar) of
                                     true -> Nimm;
                                     false -> xa_sym_set_add_list(Bnames, Cimm)
@@ -767,13 +748,7 @@ xa_o2_try_sra(Vname, Rhs, Scope, Allb, Kept, Mset, Globs, RhsShad, BodyShad, Rhs
                     Minidx = al_nth(1, Sp),
                     Nlen = al_nth(2, Sp),
                     Elems = al_nth(3, Sp),
-                    case al_null(xa_o2_sra_check_loop(
-                        xa_o2_sra_push_check(Scope, nil, BodyShad, nil, nil),
-                        Vname,
-                        Kind,
-                        Minidx,
-                        Nlen
-                    )) of
+                    case al_null(xa_o2_sra_check_loop(xa_o2_tf_push_xs(Scope, nil, BodyShad, nil, nil), Vname, Kind, Minidx, Nlen)) of
                         true -> nil;
                         false ->
                             Used = xa_o2_sra_used_init(Scope, Allb, Kept),
@@ -907,7 +882,7 @@ xa_o2_simplify_let_loop(Bnds, Allb, Idx, Body, Mset, Globs, Shad, Bshad, Otenv, 
         true ->
             Rk = lists:reverse(Kept),
             case (Rk =:= nil orelse Rk =:= []) of
-                true -> xa_o2_wrap_body_exprs(Body);
+                true -> xa_mac_mk_progn(Body);
                 false -> ['let' | al_cons(Rk, Body)]
             end;
         false ->
@@ -1054,7 +1029,7 @@ xa_o2_simplify_letstar_loop(Rbnds, Renvs, Curbody, Kept, Mset, Globs, Ctxinfo) -
     case (Rbnds =:= nil orelse Rbnds =:= []) of
         true ->
             case (Kept =:= nil orelse Kept =:= []) of
-                true -> xa_o2_wrap_body_exprs(Curbody);
+                true -> xa_mac_mk_progn(Curbody);
                 false -> ['let*' | al_cons(Kept, Curbody)]
             end;
         false ->
@@ -1143,7 +1118,7 @@ xa_o2_simplify_let_with(Hd, Bnds, Rbnds, Renvs, Body, Mset, Globs, Shad, Otenv, 
     case (al_str(Hd) =:= "let*") of
         true -> xa_o2_simplify_letstar_loop(Rbnds, Renvs, Body, nil, Mset, Globs, Ctxinfo);
         false ->
-            Bshad = xa_sym_set_add_list(xa_o2_let_bnd_names(Bnds, nil), Shad),
+            Bshad = xa_sym_set_add_list(xa_cap_let_names(Bnds, nil), Shad),
             xa_o2_simplify_let_loop(Bnds, Bnds, 0, Body, Mset, Globs, Shad, Bshad, Otenv, Osf, Ctxinfo, nil)
     end.
 
@@ -1498,7 +1473,7 @@ xa_o2_rw_cont(Val, Kstk, Mset, Globs, Ctxinfo) ->
                         end,
                         Fshad = case al_truthy(Isstar) of
                             true -> Nshad;
-                            false -> xa_sym_set_add_list(xa_o2_let_bnd_names(Rbnds, nil), Cshad)
+                            false -> xa_sym_set_add_list(xa_cap_let_names(Rbnds, nil), Cshad)
                         end,
                         Ftenv = case al_truthy(Isstar) of
                             true -> Ntenv;
@@ -2586,13 +2561,6 @@ xa_o2_f64abi_gpr_arg_ok_p(Arg, Pt, Kenv, Tenv, Ftypes, Stypes, Funs, Fn) ->
         end
     end.
 
-%% Pushes a list of subexpressions onto the `$f64` ABI check worklist without native recursion.
-xa_o2_f64abi_push_exprs(Xs, Stk) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> Stk;
-        false -> xa_o2_f64abi_push_exprs(al_cdr(Xs), al_cons(al_car(Xs), Stk))
-    end.
-
 %% Explicit-stack verifier confirming every queued expression evaluates to an unboxed `f64` under `$f64` ABI rules.
 xa_o2_f64abi_all_f64_loop(Stk, Kenv, Tenv, Ftypes, Stypes, Funs, Fn, Curset) ->
     case (Stk =:= nil orelse Stk =:= []) of
@@ -2619,7 +2587,7 @@ xa_o2_f64abi_all_f64_loop(Stk, Kenv, Tenv, Ftypes, Stypes, Funs, Fn, Curset) ->
                             end;
                             false -> case ((Hn =:= "if") andalso (Argc =:= 3)) of
                                 true -> xa_o2_f64abi_all_f64_loop(
-                                    xa_o2_f64abi_push_exprs(al_cdr(Args), Rem),
+                                    xa_obj_wasm_bs(al_cdr(Args), Rem),
                                     Kenv,
                                     Tenv,
                                     Ftypes,
@@ -2637,16 +2605,7 @@ xa_o2_f64abi_all_f64_loop(Stk, Kenv, Tenv, Ftypes, Stypes, Funs, Fn, Curset) ->
                                         false -> nil
                                     end;
                                     false -> case ((Argc >= 2) andalso ((Hn =:= "+") orelse (Hn =:= "-") orelse (Hn =:= "*") orelse (Hn =:= "/"))) of
-                                        true -> xa_o2_f64abi_all_f64_loop(
-                                            xa_o2_f64abi_push_exprs(Args, Rem),
-                                            Kenv,
-                                            Tenv,
-                                            Ftypes,
-                                            Stypes,
-                                            Funs,
-                                            Fn,
-                                            Curset
-                                        );
+                                        true -> xa_o2_f64abi_all_f64_loop(xa_obj_wasm_bs(Args, Rem), Kenv, Tenv, Ftypes, Stypes, Funs, Fn, Curset);
                                         false -> case (((Argc =:= 1) andalso
                                                 ((Hn =:= "f64") orelse
                                                     (Hn =:= "f64sqrt") orelse
@@ -3479,14 +3438,6 @@ xa_o2_attach_f64abi(Mod) ->
             end
     end.
 
-%% --- -O2 Exact Multi-Value Producer Detector ---
-%% Returns the tail (result-producing) expression of a non-empty sequence for multi-value return analysis.
-xa_o2_mv_last_expr(Xs) ->
-    case al_null(al_cdr(Xs)) of
-        true -> al_car(Xs);
-        false -> xa_o2_mv_last_expr(al_cdr(Xs))
-    end.
-
 %% Recognizes an unshadowed `t` catch-all test in a `cond` clause.
 xa_cond_is_default_p(Test, ShadowT) ->
     ((Test =:= true) andalso (ShadowT =:= nil orelse ShadowT =:= [])).
@@ -3509,7 +3460,7 @@ xa_o2_mv_push_cond(Cls, Curfn, Depth, Shad, Stk) ->
             case (al_null((is_list(Cl) andalso Cl =/= [])) orelse al_null(al_pairp(al_cdr(Cl)))) of
                 true -> nil;
                 false ->
-                    Nstk = al_cons([xa_o2_mv_last_expr(al_cdr(Cl)), Curfn, Depth, Shad], Stk),
+                    Nstk = al_cons([xa_word_ziv_last(al_cdr(Cl)), Curfn, Depth, Shad], Stk),
                     case al_null(al_cdr(Cls)) of
                         true ->
                             case al_truthy(xa_cond_is_default_p(al_car(Cl), xa_avl_get("t", Shad))) of
@@ -3539,7 +3490,7 @@ xa_o2_mv_push_case(Cls, Hasdef, Curfn, Depth, Shad, Stk) ->
                         _ ->
                             xa_case_is_def_head_p(al_car(Cl))
                     end,
-                    Nstk = al_cons([xa_o2_mv_last_expr(al_cdr(Cl)), Curfn, Depth, Shad], Stk),
+                    Nstk = al_cons([xa_word_ziv_last(al_cdr(Cl)), Curfn, Depth, Shad], Stk),
                     xa_o2_mv_push_case(al_cdr(Cls), Isdef, Curfn, Depth, Shad, Nstk)
             end
     end.
@@ -3576,7 +3527,7 @@ xa_o2_single_ret_call_target(Hn, CheckArity, Argc, Stk, Seen, Tables) ->
                 false -> case (((CheckArity =:= nil orelse CheckArity =:= []) orelse (Argc =:= al_nth(1, Frec))) andalso
                     al_pairp(al_nth(3, Frec))) of
                     true -> xa_o2_single_ret_loop(
-                        al_cons([xa_o2_mv_last_expr(al_nth(3, Frec)), Hn, 0, xa_sym_set_add_list(al_nth(2, Frec), nil)], Stk),
+                        al_cons([xa_word_ziv_last(al_nth(3, Frec)), Hn, 0, xa_sym_set_add_list(al_nth(2, Frec), nil)], Stk),
                         xa_avl_put(Hn, true, Seen),
                         Tables
                     );
@@ -3680,18 +3631,14 @@ xa_o2_single_ret_loop(Stk, Seen, Tables) ->
                                                     false -> case ((Hn =:= "progn") orelse (Hn =:= "with-arena")) of
                                                         true -> case al_null((is_list(Args) andalso Args =/= [])) of
                                                             true -> xa_o2_single_ret_loop(Rem, Seen, Tables);
-                                                            false -> xa_o2_single_ret_loop(al_cons([xa_o2_mv_last_expr(Args), Curfn, 0, Shad], Rem), Seen, Tables)
+                                                            false -> xa_o2_single_ret_loop(al_cons([xa_word_ziv_last(Args), Curfn, 0, Shad], Rem), Seen, Tables)
                                                         end;
                                                         false -> case ((Hn =:= "let") orelse (Hn =:= "let*")) of
                                                             true -> case (al_null((is_list(Args) andalso Args =/= [])) orelse al_null(al_pairp(al_cdr(Args)))) of
                                                                 true -> nil;
                                                                 false ->
-                                                                    Nshad = xa_sym_set_add_list(xa_o2_let_bnd_names(al_car(Args), nil), Shad),
-                                                                    xa_o2_single_ret_loop(
-                                                                        al_cons([xa_o2_mv_last_expr(al_cdr(Args)), Curfn, 0, Nshad], Rem),
-                                                                        Seen,
-                                                                        Tables
-                                                                    )
+                                                                    Nshad = xa_sym_set_add_list(xa_cap_let_names(al_car(Args), nil), Shad),
+                                                                    xa_o2_single_ret_loop(al_cons([xa_word_ziv_last(al_cdr(Args)), Curfn, 0, Nshad], Rem), Seen, Tables)
                                                             end;
                                                             false -> case ((Hn =:= "mv-let") orelse (Hn =:= "bind")) of
                                                                 true -> case (al_null((is_list(Args) andalso Args =/= [])) orelse
@@ -3701,7 +3648,7 @@ xa_o2_single_ret_loop(Stk, Seen, Tables) ->
                                                                     false ->
                                                                         Nshad_1 = xa_sym_set_add_list(al_car(Args), Shad),
                                                                         xa_o2_single_ret_loop(
-                                                                            al_cons([xa_o2_mv_last_expr(al_cdr(al_cdr(Args))), Curfn, 0, Nshad_1], Rem),
+                                                                            al_cons([xa_word_ziv_last(al_cdr(al_cdr(Args))), Curfn, 0, Nshad_1], Rem),
                                                                             Seen,
                                                                             Tables
                                                                         )
@@ -3727,7 +3674,7 @@ xa_o2_single_ret_loop(Stk, Seen, Tables) ->
                                                                                 true -> nil;
                                                                                 false -> case al_null(al_cdr(Args)) of
                                                                                     true -> xa_o2_single_ret_loop(al_cons([al_car(Args), Curfn, 0, Shad], Rem), Seen, Tables);
-                                                                                    false -> Ls = xa_o2_mv_last_expr(al_cdr(Args)),
+                                                                                    false -> Ls = xa_word_ziv_last(al_cdr(Args)),
                                                                                     case is_atom(Ls) of
                                                                                         true -> Lhn = al_str(Ls),
                                                                                         case ((not al_null(xa_sb_has_p(Lhn, Shad))) orelse
@@ -3778,7 +3725,7 @@ xa_o2_function_single_ret_p(Callee, Funs, Globs, Retcnts) ->
             false -> case ((Frec =:= nil orelse Frec =:= []) orelse al_null(al_pairp(al_nth(3, Frec)))) of
                 true -> nil;
                 false -> xa_o2_single_ret_loop(
-                    [[xa_o2_mv_last_expr(al_nth(3, Frec)), Callee, 0, xa_sym_set_add_list(al_nth(2, Frec), nil)]],
+                    [[xa_word_ziv_last(al_nth(3, Frec)), Callee, 0, xa_sym_set_add_list(al_nth(2, Frec), nil)]],
                     xa_avl_put(Callee, true, nil),
                     [Funs, Globs, Retcnts]
                 )
@@ -3788,7 +3735,6 @@ xa_o2_function_single_ret_p(Callee, Funs, Globs, Retcnts) ->
 
 %% === Post-PWF R1-D: Derived block-param elimination (`xa-air-opt-r1-dedup-phi-fn`) & loop-header fixnum unboxing (`xa-air-opt-r1-unbox-lh-fn`) ===
 %% Drop element at index `drop-i` from list `xs`.
-% local
 % -spec xa_air_r1_drop_nth(any(), integer(), integer(), any()) -> any().
 xa_air_r1_drop_nth(Xs, I, DropI, Acc) ->
     case (Xs =:= nil orelse Xs =:= []) of
@@ -4036,18 +3982,18 @@ xa_air_r1_dedup_scan(Blocks, B, Nb, InM, DefM, Vt) ->
                             Pjn = xa_air_v_dst_name(Pj),
                             Pkn = xa_air_v_dst_name(Pk),
                             PinsL = case (al_car(Spec) =:= fixw) of
-                                true -> [xa_air_mk_inst([[Pjn, xa_air_v_dst_type(Pj)]], "l.fix.word", [[var, Pkn]], nil, nil, nil)];
+                                true -> [xa_air_mk_inst([[Pjn, xa_air_v_param_type(Pj)]], "l.fix.word", [[var, Pkn]], nil, nil, nil)];
                                 false -> case (al_car(Spec) =:= 'fw-and-shl3') of
                                     true -> T0 = xa_air_opt_loop_fresh_blk(("_r1ds_" ++ Pjn ++ "_"), "", J, Vt, #{}),
                                     T1 = xa_air_opt_loop_fresh_blk(("_r1da_" ++ Pjn ++ "_"), "", J, Vt, al_put(#{}, T0, true)),
                                     [
                                         xa_air_mk_inst([[T0, "i64"]], "l.shl", [[var, Pkn], ['imm-i', 3]], nil, nil, nil),
                                         xa_air_mk_inst([[T1, "i64"]], "l.and", [[var, T0], ['imm-i', al_nth(1, Spec)]], nil, nil, nil),
-                                        xa_air_mk_inst([[Pjn, xa_air_v_dst_type(Pj)]], "l.fix.word", [[var, T1]], nil, nil, nil)
+                                        xa_air_mk_inst([[Pjn, xa_air_v_param_type(Pj)]], "l.fix.word", [[var, T1]], nil, nil, nil)
                                     ];
                                     false -> [
                                         xa_air_mk_inst(
-                                            [[Pjn, xa_air_v_dst_type(Pj)]],
+                                            [[Pjn, xa_air_v_param_type(Pj)]],
                                             "l.shl",
                                             [[var, Pkn], ['imm-i', al_nth(1, Spec)]],
                                             nil,
@@ -4124,7 +4070,7 @@ xa_air_r1_lh_ops_ok_p(As, Pnm, Hnm, OkSlots) ->
                     true -> Br = xa_air_v_op_arg2(al_car(As)),
                     case (xa_air_v_op_tag(Br) =:= 'blk-ref') of
                         true ->
-                            case (not al_truthy(xa_air_sbb_bref_uses_any_p(xa_air_v_op_arg2(Br), al_put(#{}, Pnm, true)))) of
+                            case (not al_truthy(xa_air_opt_shl3_any_watched_flat_p(xa_air_v_op_arg2(Br), al_put(#{}, Pnm, true)))) of
                                 true ->
                                     xa_air_r1_lh_ops_ok_p(al_cdr(As), Pnm, Hnm, OkSlots);
                                 false -> nil
@@ -4635,7 +4581,7 @@ xa_air_r1_lh_fix_slots(Ps, Pi, Vt, M) ->
         false ->
             P = al_car(Ps),
             Pnm = xa_air_v_dst_name(P),
-            Pty = al_str(xa_air_v_dst_type(P)),
+            Pty = al_str(xa_air_v_param_type(P)),
             Pfs = xa_air_v_val_facts(Pnm, Vt),
             xa_air_r1_lh_fix_slots(
                 al_cdr(Ps),
@@ -5011,7 +4957,7 @@ xa_air_r1_sbr_scan(Blocks, Insts, I, B, Lm, Um, Idom, LhM, Vt, RawM, Nb, Taken, 
                                 true ->
                                     case al_truthy(xa_air_r1_no_val_args_p(xa_air_inst_args(Ins), Vt)) of
                                         true ->
-                                            (not al_truthy(xa_air_r3sd_ops_in_p(xa_air_inst_args(Ins), RawM)));
+                                            (not al_truthy(xa_air_opt_shl3_any_watched_flat_p(xa_air_inst_args(Ins), RawM)));
                                         false -> nil
                                     end;
                                 false -> nil
@@ -5133,7 +5079,7 @@ xa_air_r1_sbr_scan(Blocks, Insts, I, B, Lm, Um, Idom, LhM, Vt, RawM, Nb, Taken, 
                     T1 = al_car(al_cdr(Us_1)),
                     Dn2 = xa_air_opt_loop_fresh_blk(("_r1h_" ++ Dn ++ "_"), "", T1, Vt, Taken),
                     Ins2 = xa_air_mk_inst(
-                        [[Dn2, xa_air_v_dst_type(al_car(Ds))]],
+                        [[Dn2, xa_air_v_param_type(al_car(Ds))]],
                         Op,
                         xa_air_inst_args(Ins),
                         xa_air_inst_facts(Ins),
@@ -5527,7 +5473,6 @@ xa_air_r1_ua_insts_ok_p(Blocks, Nb, B, Insts, I, N, Tm, Dn, LenM, DefM) ->
     end.
 
 %% Mark all blocks strictly dominated by a single-pred true-arm of `(br (l.ult dn lim56) T F)`.
-% local
 % -spec xa_air_r1_ua_safe_blks(list(), integer(), integer(), integer(), any(), any()) -> any().
 xa_air_r1_ua_safe_blks(Blocks, B, Nb, Tb, Idom, Sm) ->
     case (B >= Nb) of
@@ -6079,7 +6024,7 @@ xa_air_r1_l2_match_ld2_at(Insts, Off, Pnm) ->
                 (is_list(D1) andalso D1 =/= []) andalso
                 al_null(al_cdr(D1)) andalso
                 (xa_list_len(A1) =:= 2) andalso
-                (al_str(xa_air_v_dst_type(al_car(D1))) =:= "i64") andalso
+                (al_str(xa_air_v_param_type(al_car(D1))) =:= "i64") andalso
                 (xa_air_v_op_tag(al_nth(1, A1)) =:= var) andalso
                 (xa_air_v_op_arg1(al_nth(1, A1)) =:= xa_air_v_dst_name(al_car(D0)))) of
                 true ->
@@ -6089,7 +6034,7 @@ xa_air_r1_l2_match_ld2_at(Insts, Off, Pnm) ->
                         xa_air_v_op_arg1(al_nth(3, A0)),
                         xa_air_v_op_arg1(al_nth(4, A0)),
                         xa_air_v_dst_name(al_car(D0)),
-                        xa_air_v_dst_type(al_car(D0)),
+                        xa_air_v_param_type(al_car(D0)),
                         Op1,
                         al_nth(0, A1),
                         xa_air_v_dst_name(al_car(D1)),
@@ -6126,7 +6071,7 @@ xa_air_r1_l2_match_b2(Blk, X, Ln) ->
     Insts = xa_air_blk_insts(Blk),
     Tm = xa_air_blk_term(Blk),
     case ((not (xa_list_len(Ps) =:= 1)) orelse
-        (not (al_str(xa_air_v_dst_type(al_car(Ps))) =:= "i64")) orelse
+        (not (al_str(xa_air_v_param_type(al_car(Ps))) =:= "i64")) orelse
         (not (al_len(Insts) =:= 4)) orelse
         (Tm =:= nil orelse Tm =:= []) orelse
         (not (al_str(xa_air_term_op(Tm)) =:= "br"))) of
@@ -6236,17 +6181,6 @@ xa_air_r1_vdb_blks(Blocks, B, Nb, M) ->
             )
     end.
 
-%% True when no predecessor in `ps` lies inside `dom-m` (rejects backedges from `b3`'s dominated subtree into `b2`/`b3`).
-% local
-xa_air_r1_l2_no_back_p(Ps, DomM) ->
-    case (Ps =:= nil orelse Ps =:= []) of
-        true -> true;
-        false -> case maps:is_key(al_car(Ps), DomM) of
-            true -> nil;
-            false -> xa_air_r1_l2_no_back_p(al_cdr(Ps), DomM)
-        end
-    end.
-
 %% True when block `blk` is neither a loop header, exception handler, nor abnormal instruction-edge target.
 % local
 xa_air_r1_l2_plain_blk_p(Blk, InstTgts) ->
@@ -6329,7 +6263,7 @@ xa_air_r1_l2_find(Blocks, B, Nb, Blkidx, Idom, PredsM, InstTgts, LenM, Vdb) ->
                         false -> nil
                     end,
                     M3 = case ((xa_list_len(B3ps) =:= 1) andalso
-                        (al_str(xa_air_v_dst_type(al_car(B3ps))) =:= "i64") andalso
+                        (al_str(xa_air_v_param_type(al_car(B3ps))) =:= "i64") andalso
                         (al_len(xa_air_blk_insts(B3)) >= 2)) of
                         true -> xa_air_r1_l2_match_b3(xa_air_blk_insts(B3), xa_air_v_dst_name(al_car(B3ps)));
                         false -> nil
@@ -6348,7 +6282,7 @@ xa_air_r1_l2_find(Blocks, B, Nb, Blkidx, Idom, PredsM, InstTgts, LenM, Vdb) ->
                             Ex1 = al_nth(8, Ml1),
                             Ex2 = al_nth(8, M3),
                             Mdb = maps:get(al_nth(1, Ml1), Vdb, nil),
-                            B3dom = xa_air_r1_dom_set(Blocks, 0, Nb, B3id, Idom, #{}),
+                            B3dom = xa_air_r1_ua_safe_blks(Blocks, 0, Nb, B3id, Idom, #{}),
                             B3tail = xa_air_r1_vec_slice(xa_air_blk_insts(B3), al_wrap((O3 + 2)), al_len(xa_air_blk_insts(B3)), nil),
                             B2f2 = case (F2id =:= nil orelse F2id =:= []) of
                                 true -> al_put(#{}, B2id, true);
@@ -6364,9 +6298,9 @@ xa_air_r1_l2_find(Blocks, B, Nb, Blkidx, Idom, PredsM, InstTgts, LenM, Vdb) ->
                                                         true ->
                                                             case al_truthy(xa_air_r1_dom_p(Mdb, B, Idom, Nb)) of
                                                                 true ->
-                                                                    case al_truthy(xa_air_r1_l2_no_back_p(maps:get(B2id, PredsM, nil), B3dom)) of
+                                                                    case al_truthy(xa_air_r2_no_frefs_p(maps:get(B2id, PredsM, nil), B3dom)) of
                                                                         true ->
-                                                                            case al_truthy(xa_air_r1_l2_no_back_p(maps:get(B3id, PredsM, nil), B3dom)) of
+                                                                            case al_truthy(xa_air_r2_no_frefs_p(maps:get(B3id, PredsM, nil), B3dom)) of
                                                                                 true ->
                                                                                     case ((S1 =:= 1) orelse (S1 =:= 2) orelse (S1 =:= 4) orelse (S1 =:= 8)) of
                                                                                         true ->
@@ -6374,12 +6308,12 @@ xa_air_r1_l2_find(Blocks, B, Nb, Blkidx, Idom, PredsM, InstTgts, LenM, Vdb) ->
                                                                                                 true ->
                                                                                                     case (D2 =< 255) of
                                                                                                         true ->
-                                                                                                            case (not al_truthy(xa_air_sbb_bref_uses_any_p(
+                                                                                                            case (not al_truthy(xa_air_opt_shl3_any_watched_flat_p(
                                                                                                                 xa_air_v_op_arg2(al_nth(2, Tas)),
                                                                                                                 al_put(#{}, xa_air_v_dst_name(al_car(Ld)), true)
                                                                                                             ))) of
                                                                                                                 true ->
-                                                                                                                    case (not al_truthy(xa_air_sbb_bref_uses_any_p(xa_air_v_op_arg2(al_nth(6, M2)), al_put(#{}, Ex1, true)))) of
+                                                                                                                    case (not al_truthy(xa_air_opt_shl3_any_watched_flat_p(xa_air_v_op_arg2(al_nth(6, M2)), al_put(#{}, Ex1, true)))) of
                                                                                                                         true ->
                                                                                                                             case al_truthy(xa_air_sbb_no_escape_p(
                                                                                                                                 Blocks,
@@ -6673,7 +6607,7 @@ end)),
 xa_air_r1_l2_subst_blk(Blk, Sm) ->
     Insts = xa_air_blk_insts(Blk),
     Tm = xa_air_blk_term(Blk),
-    Ni = xa_air_r1_l2_sub_insts(Insts, 0, al_len(Insts), Sm, nil),
+    Ni = xa_air_r2rl_sub_loop(Insts, 0, al_len(Insts), Sm, nil),
     Nt = case (Tm =:= nil orelse Tm =:= []) of
         true -> nil;
         false ->
@@ -6692,29 +6626,6 @@ xa_air_r1_l2_subst_blk(Blk, Sm) ->
         Nt,
         xa_air_blk_attrs(Blk)
     ).
-
-% local
-% -spec xa_air_r1_l2_sub_insts(list(), integer(), integer(), any(), any()) -> any().
-xa_air_r1_l2_sub_insts(Insts, I, N, Sm, Acc) ->
-    case (I >= N) of
-        true -> xa_air_list_to_vec(lists:reverse(Acc));
-        false ->
-            Ins = al_at(Insts, I),
-            xa_air_r1_l2_sub_insts(
-                Insts,
-                al_wrap((I + 1)),
-                N,
-                Sm,
-                al_cons(xa_air_mk_inst(
-                    xa_air_inst_dsts(Ins),
-                    xa_air_inst_op(Ins),
-                    xa_air_opt_subst_ops(xa_air_inst_args(Ins), Sm, nil),
-                    xa_air_inst_facts(Ins),
-                    xa_air_inst_src(Ins),
-                    xa_air_inst_attrs(Ins)
-                ), Acc)
-            )
-    end.
 
 % local
 % -spec xa_air_r1_l2_subst_all(list(), integer(), integer(), integer(), integer(), integer(), any(), any(), integer(), any(), any(), any(), any(), any()) -> any().

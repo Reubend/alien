@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 276 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 262 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -296,7 +296,7 @@ func xaRecMalformed(it any) any {
 
 // Parses one field item into `(key req rawT)`, rejecting malformed shapes and non-keyword keys.
 func xaRecParseField(it any) any {
-	if ((pairp(it) == nil) || (xaProperListP(it) == nil)) {
+	if ((pairp(it) == nil) || (xaAsmProperListP(it) == nil)) {
 		return xaRecMalformed(it)
 	} else {
 		n := xaListLen(it)
@@ -398,15 +398,6 @@ func xaRecChkDepth(depth any) any {
 	}
 }
 
-// Key names of a field list, in order.
-func xaRecFieldKeys(fields any, acc any) any {
-	if (fields == nil) {
-		return reverse(acc)
-	} else {
-		return xaRecFieldKeys(alTail(fields), alCons(alHead(alHead(fields)), acc))
-	}
-}
-
 // Joins key names with `", "` for diagnostics (`:host, :port`).
 func xaRecJoinKeys(ks any, acc any) any {
 	if (ks == nil) {
@@ -487,7 +478,7 @@ func xaRecCanon(typ any, tpctx any, depth any) any {
 		} else {
 			return []any{xaRecLowSym(alHead(typ)), xaRecLowSymOr(nth(2, pr))}
 		}
-	} else if (pairp(typ) && alTruthy(xaProperListP(typ))) {
+	} else if (pairp(typ) && alTruthy(xaAsmProperListP(typ))) {
 		return xaRecCanonList(typ, tpctx, depth, nil)
 	} else {
 		return typ
@@ -678,7 +669,7 @@ func xaRecLenNames(stk any, acc any) any {
 		pr := xaVecnParse(x)
 		nm := func() any { if (pr == nil) { return nil }; return xaVecnLenSymName(nth(2, pr)) }()
 		return xaRecLenNames(
-			xaRevPrependSafe(x, alTail(stk)),
+			xaFfiPushAny(x, alTail(stk)),
 			func() any { if (nm == nil) { return acc }; return xaAvlPut(nm, true, acc) }(),
 		)
 	}
@@ -881,7 +872,7 @@ func xaRecMonoGet(c any, k any) any {
 	if (xaTypRecCodeP(c) == nil) {
 		return 0
 	} else {
-		f := xaRecFieldOf(xaRecCodeFields(c), k)
+		f := xaAirOptBwHeadGroup(xaRecCodeFields(c), k)
 		if ((f == nil) || (nth(1, f) == nil)) {
 			return 0
 		} else {
@@ -892,17 +883,6 @@ func xaRecMonoGet(c any, k any) any {
 				return fc
 			}
 		}
-	}
-}
-
-// Field of key `k` in a parsed field list, or nil.
-func xaRecFieldOf(fields any, k any) any {
-	if (fields == nil) {
-		return nil
-	} else if alEqual(alHead(alHead(fields)), k) {
-		return alHead(fields)
-	} else {
-		return xaRecFieldOf(alTail(fields), k)
 	}
 }
 
@@ -938,7 +918,7 @@ func xaRecCodesPush(c any, stk any) any {
 	} else if (stringp(c) && (alLen(c) >= 8) && alTruthy(stringEqAt(c, 0, "opt:rec:"))) {
 		return alCons(alSub(c, 4, alLen(c)), stk)
 	} else if (pairp(c) && (alEq(alHead(c), alSym("or")) || alEq(alHead(c), alSym("or-inf")))) {
-		if alTruthy(xaProperListP(alTail(c))) {
+		if alTruthy(xaAsmProperListP(alTail(c))) {
 			return xaRecCodesPushList(alTail(c), stk)
 		} else {
 			return stk
@@ -1003,7 +983,7 @@ func xaRecSigCodes(names any, ft any, stk any) any {
 				if pairp(hit) {
 					return xaRecCodesPush(
 						alTail(hit),
-						func() any { if alTruthy(xaProperListP(alHead(hit))) { return xaRecCodesPushList(alHead(hit), stk) }; return stk }(),
+						func() any { if alTruthy(xaAsmProperListP(alHead(hit))) { return xaRecCodesPushList(alHead(hit), stk) }; return stk }(),
 					)
 				} else {
 					return stk
@@ -1192,19 +1172,12 @@ func xaRecRolesPush(items any, rem any) any {
 		} else {
 			return rem
 		}
-	} else if (pairp(alHead(items)) && alTruthy(xaProperListP(alHead(items))) && pairp(alTail(alHead(items)))) {
-		return xaRecRolesPush(alTail(items), alCons(alCons(xaRecListLast(alHead(items)), nil), rem))
+	} else if (pairp(alHead(items)) &&
+		alTruthy(xaAsmProperListP(alHead(items))) &&
+		pairp(alTail(alHead(items)))) {
+		return xaRecRolesPush(alTail(items), alCons(alCons(xaWordZivLast(alHead(items)), nil), rem))
 	} else {
 		return xaRecRolesPush(alTail(items), rem)
-	}
-}
-
-// Last element of a non-empty proper list.
-func xaRecListLast(xs any) any {
-	if (alTail(xs) == nil) {
-		return alHead(xs)
-	} else {
-		return xaRecListLast(alTail(xs))
 	}
 }
 
@@ -1296,16 +1269,7 @@ func xaRecChkDeclName(nm any) any {
 
 // Raw field types of a record form, in canonical order (used by the surface walkers).
 func xaRecRawFieldTypes(typ any) any {
-	return xaRecRawFieldTypesLoop(xaRecPFields(xaRecParse(typ)), nil)
-}
-
-// Worker of `xa-rec-raw-field-types`.
-func xaRecRawFieldTypesLoop(fields any, acc any) any {
-	if (fields == nil) {
-		return reverse(acc)
-	} else {
-		return xaRecRawFieldTypesLoop(alTail(fields), alCons(nth(2, alHead(fields)), acc))
-	}
+	return xaMpatFieldSubs(xaRecPFields(xaRecParse(typ)), nil)
 }
 
 // Interface spelling of a raw type: every record form inside it gets its fields sorted by key (row variable and
@@ -1325,7 +1289,9 @@ func xaRecSortRaw(typ any) any {
 				}
 			}(),
 		))
-	} else if (pairp(typ) && alTruthy(xaProperListP(typ)) && (!(alTruthy(xaRecSymIsP(alHead(typ), "quote"))))) {
+	} else if (pairp(typ) &&
+		alTruthy(xaAsmProperListP(typ)) &&
+		(!(alTruthy(xaRecSymIsP(alHead(typ), "quote"))))) {
 		return xaRecSortRawList(typ, nil)
 	} else {
 		return typ
@@ -1383,7 +1349,7 @@ func xaRecCollectAliases(forms any, acc any) any {
 		if (pairp(f) &&
 			symbolp(alHead(f)) &&
 			alEqual(stringDowncase(alStr(alHead(f))), "type") &&
-			alTruthy(xaProperListP(f)) &&
+			alTruthy(xaAsmProperListP(f)) &&
 			alEqual(xaListLen(f), 3)) {
 			return xaRecCollectAliases(alTail(forms), xaRecAliasEntry(nth(1, f), nth(2, f), acc))
 		} else {
@@ -1400,13 +1366,13 @@ func xaRecAliasEntry(hdr any, tgt any, acc any) any {
 		(alTruthy(xaRecTypeP(tgt)) || (symbolp(tgt) && (!(tgt == nil))))) {
 		return xaAvlPut(stringDowncase(alStr(hdr)), tgt, acc)
 	} else if (pairp(hdr) &&
-		alTruthy(xaProperListP(hdr)) &&
+		alTruthy(xaAsmProperListP(hdr)) &&
 		symbolp(alHead(hdr)) &&
 		(!(alHead(hdr) == nil)) &&
 		pairp(alTail(hdr)) &&
 		(alTruthy(xaRecTypeP(tgt)) ||
 			(symbolp(tgt) && (!(tgt == nil))) ||
-			(pairp(tgt) && alTruthy(xaProperListP(tgt))))) {
+			(pairp(tgt) && alTruthy(xaAsmProperListP(tgt))))) {
 		return xaAvlPut(
 			stringDowncase(alStr(alHead(hdr))),
 			[]any{" ?palias", xaRecHdrParams(alTail(hdr), nil), tgt},
@@ -1450,7 +1416,7 @@ func xaRecRefineTargetLoop(x any, ratab any, n any) any {
 		} else {
 			return xaRecRefineTargetLoop(e, ratab, (n + 1))
 		}
-	} else if (pairp(x) && alTruthy(xaProperListP(x)) && symbolp(alHead(x)) && (!(alHead(x) == nil))) {
+	} else if (pairp(x) && alTruthy(xaAsmProperListP(x)) && symbolp(alHead(x)) && (!(alHead(x) == nil))) {
 		return xaRecRefineTargetLoop(
 			xaRecPaliasApp(xaSbGetVal(stringDowncase(alStr(alHead(x))), ratab), alTail(x)),
 			ratab,
@@ -1470,18 +1436,9 @@ func xaRecPaliasP(e any) any {
 // entry or the arity differs.
 func xaRecPaliasApp(e any, args any) any {
 	if (alTruthy(xaRecPaliasP(e)) && alEqual(xaListLen(nth(1, e)), xaListLen(args))) {
-		return xaRecPsubst(nth(2, e), xaRecZipEnv(nth(1, e), args, nil))
+		return xaRecPsubst(nth(2, e), xaTaBindSubmap(nth(1, e), args, nil))
 	} else {
 		return nil
-	}
-}
-
-// Lookup table parameter name -> type argument.
-func xaRecZipEnv(ps any, args any, acc any) any {
-	if ((ps == nil) || (args == nil)) {
-		return acc
-	} else {
-		return xaRecZipEnv(alTail(ps), alTail(args), xaAvlPut(alHead(ps), alHead(args), acc))
 	}
 }
 
@@ -1493,7 +1450,7 @@ func xaRecPsubst(x any, env any) any {
 		(!(alEq(x, true))) &&
 		(!(xaSbHasP(stringDowncase(alStr(x)), env) == nil))) {
 		return xaSbGetVal(stringDowncase(alStr(x)), env)
-	} else if (pairp(x) && alTruthy(xaProperListP(x))) {
+	} else if (pairp(x) && alTruthy(xaAsmProperListP(x))) {
 		return xaRecPsubstList(x, env, nil)
 	} else {
 		return x
@@ -1543,7 +1500,7 @@ func xaRecStripRefItems(items any, tnames any, tpset any, acc any) any {
 	} else if alTruthy(xaRecSymIsP(alHead(items), "&open")) {
 		return xaRevPrepend(acc, items)
 	} else if (pairp(alHead(items)) &&
-		alTruthy(xaProperListP(alHead(items))) &&
+		alTruthy(xaAsmProperListP(alHead(items))) &&
 		alEqual(xaListLen(alHead(items)), 2)) {
 		return xaRecStripRefItems(
 			alTail(items),
@@ -1552,7 +1509,7 @@ func xaRecStripRefItems(items any, tnames any, tpset any, acc any) any {
 			alCons([]any{alHead(alHead(items)), xaRecStripRef(nth(1, alHead(items)), tnames, tpset)}, acc),
 		)
 	} else if (pairp(alHead(items)) &&
-		alTruthy(xaProperListP(alHead(items))) &&
+		alTruthy(xaAsmProperListP(alHead(items))) &&
 		alEqual(xaListLen(alHead(items)), 3)) {
 		return xaRecStripRefItems(
 			alTail(items),
@@ -1674,7 +1631,7 @@ func xaRecRefScanLoop(stk any, n any) any {
 		if alTruthy(xaRecTypeP(x)) {
 			return xaRecRefScanLoop(xaRecRefScanItems(alTail(x), alTail(stk)), (n + 1))
 		} else if (pairp(x) &&
-			alTruthy(xaProperListP(x)) &&
+			alTruthy(xaAsmProperListP(x)) &&
 			alEqual(xaListLen(x), 2) &&
 			alTruthy(xaRecSymIsP(alHead(x), "?"))) {
 			return xaRecRefScanLoop(alCons(nth(1, x), alTail(stk)), (n + 1))
@@ -1691,7 +1648,7 @@ func xaRecRefScanItems(items any, stk any) any {
 	if (pairp(items) == nil) {
 		return stk
 	} else if (pairp(alHead(items)) &&
-		alTruthy(xaProperListP(alHead(items))) &&
+		alTruthy(xaAsmProperListP(alHead(items))) &&
 		(xaListLen(alHead(items)) >= 2)) {
 		return xaRecRefScanItems(alTail(items), alCons(alHead(reverse(alHead(items))), stk))
 	} else {
@@ -1800,28 +1757,6 @@ func xaRecCwValOkP(vk any, fk any) any {
 	}
 }
 
-// Entry `(key . kind)` of key `k` in a literal kind's entry list, else nil.
-func xaRecCwEnt(k any, ents any) any {
-	if (ents == nil) {
-		return nil
-	} else if alEqual(alHead(alHead(ents)), k) {
-		return alHead(ents)
-	} else {
-		return xaRecCwEnt(k, alTail(ents))
-	}
-}
-
-// Field `(key req fkind)` of key `k` in a closed-world field list, else nil.
-func xaRecCwField(k any, fs any) any {
-	if (fs == nil) {
-		return nil
-	} else if alEqual(alHead(alHead(fs)), k) {
-		return alHead(fs)
-	} else {
-		return xaRecCwField(k, alTail(fs))
-	}
-}
-
 // True when the literal entries `ents` satisfy every field of `fs`: a required field present, and each present field's
 // value kind passing its guard.
 func xaRecCwLitFieldsOkP(fs any, ents any) any {
@@ -1829,7 +1764,7 @@ func xaRecCwLitFieldsOkP(fs any, ents any) any {
 		return true
 	} else {
 		f := alHead(fs)
-		hit := xaRecCwEnt(alHead(f), ents)
+		hit := xaAirH2lTrapFind(alHead(f), ents)
 		if (hit == nil) {
 			if alTruthy(nth(1, f)) {
 				return nil
@@ -1848,7 +1783,7 @@ func xaRecCwLitFieldsOkP(fs any, ents any) any {
 func xaRecCwLitKeysInP(ents any, fs any) any {
 	if (ents == nil) {
 		return true
-	} else if (xaRecCwField(alHead(alHead(ents)), fs) == nil) {
+	} else if (xaAirH2lTrapFind(alHead(alHead(ents)), fs) == nil) {
 		return nil
 	} else {
 		return xaRecCwLitKeysInP(alTail(ents), fs)
@@ -1959,7 +1894,7 @@ func xaRecCwLitKind(keys any, kinds any, ents any) any {
 			alTail(keys),
 			alTail(alTail(kinds)),
 			xaAppendFast(
-				xaRecCwDropEnt(alHead(keys), ents, nil),
+				xaBeA64CspEvXbDropAcc(alHead(keys), ents, nil),
 				[]any{alCons(alHead(keys), xaAirLCwK1(nth(1, kinds)))},
 			),
 		)
@@ -1976,7 +1911,7 @@ func xaRecCwPutKind(k any, bn any, ks any, ctx any) any {
 		return alSym("bot")
 	} else if (pairp(k0) && alEq(alHead(k0), alSym("m"))) {
 		tb := xaRecCwFieldsMemo(nth(1, k0), ctx)
-		f := xaRecCwField(k, alTail(tb))
+		f := xaAirH2lTrapFind(k, alTail(tb))
 		if (f == nil) {
 			if alTruthy(alHead(tb)) {
 				return k0
@@ -1989,20 +1924,9 @@ func xaRecCwPutKind(k any, bn any, ks any, ctx any) any {
 			return "map"
 		}
 	} else if (pairp(k0) && alEq(alHead(k0), alSym("l"))) {
-		return alCons(alSym("l"), xaAppendFast(xaRecCwDropEnt(k, alTail(k0), nil), []any{alCons(k, kv)}))
+		return alCons(alSym("l"), xaAppendFast(xaBeA64CspEvXbDropAcc(k, alTail(k0), nil), []any{alCons(k, kv)}))
 	} else {
 		return xaAirLCwBiKind(bn, 3, ks)
-	}
-}
-
-// Literal entries without key `k`.
-func xaRecCwDropEnt(k any, ents any, acc any) any {
-	if (ents == nil) {
-		return reverse(acc)
-	} else if alEqual(alHead(alHead(ents)), k) {
-		return xaRecCwDropEnt(k, alTail(ents), acc)
-	} else {
-		return xaRecCwDropEnt(k, alTail(ents), alCons(alHead(ents), acc))
 	}
 }
 
@@ -2013,7 +1937,7 @@ func xaRecCwGetKind(k any, bn any, ks any, ctx any) any {
 	if alEq(k0, alSym("bot")) {
 		return alSym("bot")
 	} else if (pairp(k0) && alEq(alHead(k0), alSym("m"))) {
-		f := xaRecCwField(k, alTail(xaRecCwFieldsMemo(nth(1, k0), ctx)))
+		f := xaAirH2lTrapFind(k, alTail(xaRecCwFieldsMemo(nth(1, k0), ctx)))
 		if ((f == nil) || alEq(nth(2, f), alSym("any")) || alEq(nth(2, f), alSym("none"))) {
 			return alSym("none")
 		} else if alTruthy(nth(1, f)) {
@@ -2022,7 +1946,7 @@ func xaRecCwGetKind(k any, bn any, ks any, ctx any) any {
 			return xaAirLCwJoin("nil", nth(2, f))
 		}
 	} else if (pairp(k0) && alEq(alHead(k0), alSym("l"))) {
-		e := xaRecCwEnt(k, alTail(k0))
+		e := xaAirH2lTrapFind(k, alTail(k0))
 		if (e == nil) {
 			return "nil"
 		} else {
@@ -2383,16 +2307,6 @@ func xaCwhAffBfs(wl any, csRem any, callers any, dm any, seen map[any]any, acc a
 	}
 }
 
-// Resets return kinds of affected defs `xs` to `'bot` while leaving all unaffected entries of `rk` intact.
-// local
-func xaCwhResetRk(xs any, rk any) any {
-	if (xs == nil) {
-		return rk
-	} else {
-		return xaCwhResetRk(alTail(xs), xaSbPut(alHead(xs), alSym("bot"), rk))
-	}
-}
-
 // Incremental closed-world walk under `hyps`: re-runs `xa-air-l-cw-fix` only on the backward-reachable affected subset
 // from `hyps` (reusing `base`'s converged return kinds, caller graph, memo caches, and logs for all unaffected defs).
 // local
@@ -2430,7 +2344,7 @@ func xaCwhPassInc(defs any, sqs any, ir any, cands any, fnSigs any, elig any, hy
 			}
 			return xaAirLCwScanLogged(defs, sqs, dm, logs0, sctx, map[any]any{})
 		} else {
-			rkSeed := xaCwhResetRk(affList, rk0)
+			rkSeed := xaAirLCwBotKinds(affList, rk0)
 			ctx0 := []any{
 				cands,
 				fnSigs,
@@ -2659,7 +2573,7 @@ func xaCwhMapFacts(ps any, hs any, acc any) any {
 				return nil
 			}
 		}()
-		addP := ((!(nf == nil)) && pairp(p) && pairp(alTail(p)) && (!(alTruthy(xaAirH2lBceMemFactP(nf, f0)))))
+		addP := ((!(nf == nil)) && pairp(p) && pairp(alTail(p)) && (!(alTruthy(xaAirH2lBceMemP(nf, f0)))))
 		return xaCwhMapFacts(
 			alTail(ps),
 			func() any { if pairp(hs) { return alTail(hs) }; return nil }(),
@@ -3108,7 +3022,6 @@ func xaAirPtwScanBlks(blocks any, b any, nb any, deadf any, fboxm any, callees a
 	}
 }
 
-// local
 func xaAirPtwHasLoopP(blocks any, b any, nb any) any {
 	if (b >= nb) {
 		return nil
@@ -3132,15 +3045,6 @@ func xaAirPtwSitesKind(sites any, k any) any {
 		} else {
 			return alSym("mix")
 		}
-	}
-}
-
-// local
-func xaAirPtwAllNames(fns any, acc any) any {
-	if (fns == nil) {
-		return acc
-	} else {
-		return xaAirPtwAllNames(alTail(fns), alPut(acc, xaAirFnName(alHead(fns)), true))
 	}
 }
 
@@ -3534,15 +3438,6 @@ func xaAirPtwKillParams(params any, st any) any {
 }
 
 // local
-func xaAirPtwMergeParams(ks any, pm any, st any) any {
-	if (ks == nil) {
-		return st
-	} else {
-		return xaAirPtwMergeParams(alTail(ks), pm, alPut(st, alHead(ks), alGet(pm, alHead(ks))))
-	}
-}
-
-// local
 func xaAirPtwWalkPass(rpo any, blocks any, preds any, deadf any, cands any, roFns any, retp any, exits any, entrySt any, strictP any, okP any, retK any, retSeen any) any {
 	if ((rpo == nil) || (!alTruthy(okP))) {
 		return []any{okP, exits, retK, retSeen}
@@ -3575,7 +3470,7 @@ func xaAirPtwWalkPass(rpo any, blocks any, preds any, deadf any, cands any, roFn
 					return alTail(xaAirPtwJoinEdges(es, exits, bps, entrySt, map[any]any{}, nil, strictP, deadf))
 				} else {
 					jr := xaAirPtwJoinEdges(es, exits, bps, map[any]any{}, map[any]any{}, true, strictP, deadf)
-					return xaAirPtwMergeParams(mapKeys(alTail(jr)), alTail(jr), xaAirPtwKillParams(bps, alHead(jr)))
+					return xaAirR2mMergeMap(mapKeys(alTail(jr)), alTail(jr), xaAirPtwKillParams(bps, alHead(jr)))
 				}
 			}()
 			insts := xaAirBlkInsts(blk)
@@ -3889,17 +3784,6 @@ func xaAirPtwCountVarOps(ops any, vnm any, n any) any {
 	}
 }
 
-// Return the integer use count of SSA name `vnm` in `uses`, or 0 when absent.
-// local
-func xaAirPtwUseCnt(uses any, vnm any) any {
-	c := alGet(uses, vnm)
-	if (c == nil) {
-		return 0
-	} else {
-		return c
-	}
-}
-
 // local
 func xaAirPtwExpandColdFbip(blk any, b any, sk any, bSt any, uses any) any {
 	insts := xaAirBlkInsts(blk)
@@ -3936,7 +3820,7 @@ func xaAirPtwExpandColdFbip(blk any, b any, sk any, bSt any, uses any) any {
 			(!(vnm == nil)) &&
 			(!(bSt == nil)) &&
 			alEq(xaAirPtwVk(alGet(bSt, vnm)), sk) &&
-			(xaAirPtwUseCnt(uses, dst) == xaAirPtwCountVarOps(jops, dst, 0)))) {
+			(xaAirIpaGetCnt(uses, dst) == xaAirPtwCountVarOps(jops, dst, 0)))) {
 			return nil
 		} else {
 			vOp := nth(1, args)
@@ -4368,9 +4252,9 @@ func xaAirPtwExpandColdFbox(blk any, b any, sk any, bSt any, uses any) any {
 		(vnm == nil) ||
 		(bSt == nil) ||
 		(!(alEq(xaAirPtwVk(alGet(bSt, vnm)), sk))) ||
-		(!(xaAirPtwUseCnt(uses, nth(7, m)) == 2)) ||
-		(!(xaAirPtwUseCnt(uses, nth(8, m)) == 1)) ||
-		(!(xaAirPtwUseCnt(uses, nth(4, m)) == xaAirPtwCountVarOps(nth(6, m), nth(4, m), 0)))) {
+		(!(xaAirIpaGetCnt(uses, nth(7, m)) == 2)) ||
+		(!(xaAirIpaGetCnt(uses, nth(8, m)) == 1)) ||
+		(!(xaAirIpaGetCnt(uses, nth(4, m)) == xaAirPtwCountVarOps(nth(6, m), nth(4, m), 0)))) {
 		return nil
 	} else {
 		isF64 := alEq(nth(0, m), alSym("f64"))
@@ -4803,7 +4687,7 @@ func xaAirPtwExpandColdU8w(blk any, b any, sk any, bSt any, uses any) any {
 			(!(vnm == nil)) &&
 			(!(bSt == nil)) &&
 			alEq(xaAirPtwVk(alGet(bSt, vnm)), alSym("u8")) &&
-			(xaAirPtwUseCnt(uses, dst) == xaAirPtwCountVarOps(jops, dst, 0)))) {
+			(xaAirIpaGetCnt(uses, dst) == xaAirPtwCountVarOps(jops, dst, 0)))) {
 			return nil
 		} else {
 			vOp := nth(1, args)
@@ -5427,15 +5311,6 @@ func xaAirPtwFreshParams(ps any, idx any, acc any) any {
 }
 
 // local
-func xaAirPtwParamVars(ps any, acc any) any {
-	if (ps == nil) {
-		return reverse(acc)
-	} else {
-		return xaAirPtwParamVars(alTail(ps), alCons([]any{alSym("var"), xaAirVParamName(alHead(ps))}, acc))
-	}
-}
-
-// local
 func xaAirPtwShiftBlks(blocks any, i any, nb any, off any, acc any) any {
 	if (i >= nb) {
 		return reverse(acc)
@@ -5466,7 +5341,7 @@ func xaAirPtwWrapOrig(rec any) any {
 	b0 := alVecRef(blocks, 0)
 	b0n := xaAirBlkName(b0)
 	wps := xaAirPtwFreshParams(xaAirBlkParams(b0), 0, nil)
-	wvs := xaAirPtwParamVars(wps, nil)
+	wvs := xaAirR16a4Pvars(wps, nil)
 	plist := alVecRef(rec, 1)
 	sub := xaAirPwfSubtag(alVecRef(rec, 3))
 	fbref := []any{alSym("blk-ref"), b0n, wvs}
@@ -5547,7 +5422,6 @@ func xaAirPtwApplyOne(t0 any) any {
 	}
 }
 
-// local
 func xaAirPtwMkTasks(fns any, twins any, conv any, roFns any, retp any, acc any) any {
 	if (fns == nil) {
 		return xaAirListToVec(reverse(acc))
@@ -5775,7 +5649,6 @@ func xaAirOptLFnsPreLoop(fns any, acc any) any {
 	}
 }
 
-// local
 func xaAirWproofLCheckPreIpa(fns any, acc any) any {
 	if (fns == nil) {
 		return reverse(acc)
@@ -5805,18 +5678,9 @@ func xaAirPtwPostParTask(t0 any) any {
 	return xaAirOptLFnPostRo(alHead(t0), alTail(t0))
 }
 
-// local
-func xaAirPtwPostMkTasks(fns any, roFns any, acc any) any {
-	if (fns == nil) {
-		return xaAirListToVec(reverse(acc))
-	} else {
-		return xaAirPtwPostMkTasks(alTail(fns), roFns, alCons(alCons(alHead(fns), roFns), acc))
-	}
-}
-
 func xaAirPtwPostFnsRo(fns any, roFns any, acc any) any {
 	if ((acc == nil) && (xaListLen(fns) >= 8)) {
-		return xaBeX64VecToList(pmapVec(xaAirPtwPostParTask, xaAirPtwPostMkTasks(fns, roFns, nil)))
+		return xaBeX64VecToList(pmapVec(xaAirPtwPostParTask, xaAirOptParMkTasks(fns, roFns, nil)))
 	} else if (fns == nil) {
 		return reverse(acc)
 	} else {
@@ -5876,7 +5740,7 @@ func xaAirOptLoopShortTripP(lim any, iv any, fx_2 any, c int64, mt int64) any {
 
 // Module-wide Proven-Writable Fast Twin pass on finalized AIR-L functions.
 func xaAirPtwModPass(fns any, modData any) any {
-	allNames := xaAirPtwAllNames(fns, map[any]any{})
+	allNames := xaBeWasmFnNameSet(fns, map[any]any{})
 	roFns := xaAirPtwCollectLeafs(fns, xaAirPwfRoFns(fns, map[any]any{}))
 	c0 := xaAirPtwCollect(fns, allNames, map[any]any{})
 	if (alLen(c0) == 0) {

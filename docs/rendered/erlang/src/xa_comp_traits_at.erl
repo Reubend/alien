@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 115 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 112 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_trat_skolem_pfx/0, xa_trat_proj_p/2, xa_trat_owner/2, xa_trat_add_names/3, xa_trat_bounds/5, xa_trat_collide/3, xa_trat_chk_name/6, xa_trat_parse_decls/7, xa_trat_bare_env/4, xa_trat_bind_of/2, xa_trat_bare_ty/2, xa_trat_bare_list/3, xa_trat_bare_ty1/2, xa_trat_expand_bare_ms/4, xa_trat_bare_ms_loop/3, xa_trat_bare_entry/2, xa_trat_bare_sig/3, xa_trat_find_decl/2, xa_trat_parse_bindings/7, xa_trat_chk_all_bound/4, xa_trat_refined_alias_p/2, xa_trat_chk_binding/4, xa_trat_undeclared/2, xa_trat_chk_bind_loop/5, xa_trat_bind_kids/5, xa_trat_bind_rec_kids/2, xa_trat_bind_dyn_kids/4, xa_trat_dyn_val_kids/2, xa_trat_dyn_eff_kids/2, xa_trat_fn_tail/1, xa_trat_chk_bind_sym/5, xa_trat_note_alias/3, xa_trat_budget_err/2, xa_trat_normalize/3, xa_trat_has_proj_p/2, xa_trat_has_proj_loop/2, xa_trat_norm/5, xa_trat_norm_list/6, xa_trat_norm1/5, xa_trat_norm_proj/5, xa_trat_lookup/5, xa_trat_must_bind/5, xa_trat_lookup_pp/4, xa_trat_bound_in/3, xa_trat_bind_of_base/2, xa_trat_fix_ty/3, xa_trat_skolemize/3, xa_trat_skolem_list/4, xa_trat_skolemize1/3, xa_trat_eq_lookup/2, xa_trat_skolem_name/1, xa_trat_skolem_args/2, xa_trat_collect_projs/5, xa_trat_add_skolems/4, xa_trat_add_skolems_1/4, xa_trat_sym_names/2, xa_trat_assoc_bounds/2, xa_trat_subst_sub/2, xa_trat_rec_ref_kids/2, xa_trat_ty_has_ref_p/4, xa_trat_ref_collect/3, xa_trat_ref_step/4, xa_trat_ref_fp/3, xa_trat_refined_seed_into/2, xa_trat_refined_seed/1, xa_trat_refined_put/2, xa_trat_mac_assoc_loop/3, xa_trat_mac_assoc_map/2, xa_trat_mod_assoc_types/2, xa_trat_mod_assoc_loop/3, xa_trat_chk_def_collisions/2, xa_trat_iface_names/2, xa_trat_iface_decl_names/2, xa_trat_iface_meta_names/2, xa_trat_iface_proj_p/2, xa_trat_iface_strip/3, xa_trat_strip_def/2, xa_trat_strip_params/3, xa_trmp_strs_p/1, xa_trmp_valid_methods2_p/1, xa_trmp_valid_smaps_p/2, xa_trmp_idxs_p/2, xa_trmp_valid_assocs_p/1, xa_trmp_valid_trait2_p/1, xa_trmp_tgx_where_p/2, xa_trmp_tgx_cons_p/1, xa_trmp_tgx_tyx_p/1, xa_trmp_meta_name_p/1, xa_trmp_lows_of/2, xa_trmp_self_super_p/2, xa_trmp_ivars_used_p/2, xa_trmp_valid_pats_p/4, xa_trmp_fresh_p/2, xa_trmp_valid_impl2_p/1, xa_trmp_valid_ivars_p/1, xa_trmp_ivar_names/2, xa_trmp_valid_binds_p/1, xa_trmp_valid_meta_p/1, xa_trmp_impls_last/3, xa_trmp_iface_mp_impl_p/1, xa_trmp_iface_lower_impl/1, xa_trmp_iface_lower_ms/4, xa_trmp_iface_impl_trigs/2, xa_trmp_trig_heads/2, xa_trmp_fnv/4, xa_trmp_gen_ident/1, xa_trmp_fmt_gen_idents/5, xa_trmp_gid_of/4, xa_trmp_trait_meta_head_p/1, xa_trmp_fmt_cap_gid/4, xa_trmp_gid_sigs/1, xa_trmp_cexp_gid/3, xa_trmp_gen_ident_put/5, xa_trmp_fn_body_rec/1, xa_trmp_unprefix/4]).
+-export([xa_trat_skolem_pfx/0, xa_trat_proj_p/2, xa_trat_owner/2, xa_trat_add_names/3, xa_trat_bounds/5, xa_trat_collide/3, xa_trat_chk_name/6, xa_trat_parse_decls/7, xa_trat_bare_env/4, xa_trat_bind_of/2, xa_trat_bare_ty/2, xa_trat_bare_list/3, xa_trat_bare_ty1/2, xa_trat_expand_bare_ms/4, xa_trat_bare_ms_loop/3, xa_trat_bare_entry/2, xa_trat_bare_sig/3, xa_trat_find_decl/2, xa_trat_parse_bindings/7, xa_trat_chk_all_bound/4, xa_trat_refined_alias_p/2, xa_trat_chk_binding/4, xa_trat_undeclared/2, xa_trat_chk_bind_loop/5, xa_trat_bind_kids/5, xa_trat_bind_rec_kids/2, xa_trat_bind_dyn_kids/4, xa_trat_dyn_eff_kids/2, xa_trat_fn_tail/1, xa_trat_chk_bind_sym/5, xa_trat_note_alias/3, xa_trat_budget_err/2, xa_trat_normalize/3, xa_trat_has_proj_p/2, xa_trat_has_proj_loop/2, xa_trat_norm/5, xa_trat_norm_list/6, xa_trat_norm1/5, xa_trat_norm_proj/5, xa_trat_lookup/5, xa_trat_must_bind/5, xa_trat_lookup_pp/4, xa_trat_bound_in/3, xa_trat_bind_of_base/2, xa_trat_fix_ty/3, xa_trat_skolemize/3, xa_trat_skolem_list/4, xa_trat_skolemize1/3, xa_trat_eq_lookup/2, xa_trat_skolem_name/1, xa_trat_skolem_args/2, xa_trat_collect_projs/5, xa_trat_add_skolems/4, xa_trat_add_skolems_1/4, xa_trat_assoc_bounds/2, xa_trat_subst_sub/2, xa_trat_rec_ref_kids/2, xa_trat_ty_has_ref_p/4, xa_trat_ref_collect/3, xa_trat_ref_step/4, xa_trat_ref_fp/3, xa_trat_refined_seed_into/2, xa_trat_refined_seed/1, xa_trat_refined_put/2, xa_trat_mac_assoc_loop/3, xa_trat_mac_assoc_map/2, xa_trat_mod_assoc_types/2, xa_trat_mod_assoc_loop/3, xa_trat_chk_def_collisions/2, xa_trat_iface_names/2, xa_trat_iface_decl_names/2, xa_trat_iface_meta_names/2, xa_trat_iface_proj_p/2, xa_trat_iface_strip/3, xa_trat_strip_def/2, xa_trat_strip_params/3, xa_trmp_valid_methods2_p/1, xa_trmp_valid_smaps_p/2, xa_trmp_idxs_p/2, xa_trmp_valid_assocs_p/1, xa_trmp_valid_trait2_p/1, xa_trmp_tgx_where_p/2, xa_trmp_tgx_cons_p/1, xa_trmp_tgx_tyx_p/1, xa_trmp_meta_name_p/1, xa_trmp_lows_of/2, xa_trmp_self_super_p/2, xa_trmp_ivars_used_p/2, xa_trmp_valid_pats_p/4, xa_trmp_fresh_p/2, xa_trmp_valid_impl2_p/1, xa_trmp_valid_ivars_p/1, xa_trmp_ivar_names/2, xa_trmp_valid_binds_p/1, xa_trmp_valid_meta_p/1, xa_trmp_impls_last/3, xa_trmp_iface_mp_impl_p/1, xa_trmp_iface_lower_impl/1, xa_trmp_iface_lower_ms/4, xa_trmp_iface_impl_trigs/2, xa_trmp_trig_heads/2, xa_trmp_fnv/4, xa_trmp_gen_ident/1, xa_trmp_fmt_gen_idents/5, xa_trmp_gid_of/4, xa_trmp_trait_meta_head_p/1, xa_trmp_fmt_cap_gid/4, xa_trmp_gid_sigs/1, xa_trmp_cexp_gid/3, xa_trmp_gen_ident_put/5, xa_trmp_fn_body_rec/1, xa_trmp_unprefix/4]).
 
 %% Prefix of every synthetic rigid parameter a projection over template variables becomes in a check copy.
 xa_trat_skolem_pfx() ->
@@ -104,7 +104,7 @@ xa_trat_parse_decls(Es, Disp, Tlow, Tps, Ctx, Seen, Acc) ->
         true -> lists:reverse(Acc);
         false ->
             E = al_car(Es),
-            _Sh = case (al_truthy(xa_proper_list_p(E)) andalso
+            _Sh = case (al_truthy(xa_asm_proper_list_p(E)) andalso
                 al_pairp(al_cdr(E)) andalso
                 is_atom(al_nth(1, E)) andalso
                 (not al_null(al_nth(1, E))) andalso
@@ -136,7 +136,7 @@ xa_trat_bare_env(Assocs, Tps, Binds, Acc) ->
         false ->
             A = al_car(Assocs),
             Rep = case (Binds =:= nil orelse Binds =:= []) of
-                true -> al_cons(al_sym(al_nth(1, A)), xa_tr_syms(Tps, nil));
+                true -> al_cons(al_sym(al_nth(1, A)), xa_mac_strs_to_syms(Tps, nil));
                 false -> xa_trat_bind_of(al_car(A), Binds)
             end,
             xa_trat_bare_env(
@@ -189,7 +189,7 @@ xa_trat_bare_list(Xs, Env, Acc) ->
     case (Xs =:= nil orelse Xs =:= []) of
         true -> lists:reverse(Acc);
         false -> case al_null((is_list(Xs) andalso Xs =/= [])) of
-            true -> xa_tr_rev_onto(Acc, xa_trat_bare_ty1(Xs, Env));
+            true -> xa_obj_wasm_bs(Acc, xa_trat_bare_ty1(Xs, Env));
             false -> xa_trat_bare_list(al_cdr(Xs), Env, al_cons(xa_trat_bare_ty1(al_car(Xs), Env), Acc))
         end
     end.
@@ -219,7 +219,7 @@ xa_trat_bare_ms_loop(Ms, Env, Acc) ->
 xa_trat_bare_entry(M, Env) ->
     case al_null(case (is_list(M) andalso M =/= []) of
         true ->
-            case al_truthy(xa_proper_list_p(M)) of
+            case al_truthy(xa_asm_proper_list_p(M)) of
                 true ->
                     (is_atom(al_car(M)) andalso al_pairp(al_cdr(M)));
                 false -> nil
@@ -238,7 +238,7 @@ xa_trat_bare_entry(M, Env) ->
 %% annotation walker; without it the rest (effects and contracts) is kept.
 xa_trat_bare_sig(Xs, Env, Body) ->
     Ps = al_car(Xs),
-    Nps = case al_truthy(xa_proper_list_p(Ps)) of
+    Nps = case al_truthy(xa_asm_proper_list_p(Ps)) of
         true -> xa_tr_dm_binders(Ps, nil, xa_avl_put(" ?bare", Env, nil), nil);
         false -> Ps
     end,
@@ -277,7 +277,7 @@ xa_trat_parse_bindings(Es, Trec, Tdisp, Tydisp, Ivs, Ctx, Acc) ->
         true -> xa_trat_chk_all_bound(xa_trmp_trec_assocs(Trec), Acc, Tdisp, Tydisp);
         false ->
             E = al_car(Es),
-            _Sh = case (al_truthy(xa_proper_list_p(E)) andalso
+            _Sh = case (al_truthy(xa_asm_proper_list_p(E)) andalso
                 (xa_list_len(E) =:= 3) andalso
                 is_atom(al_nth(1, E)) andalso
                 (not al_null(al_nth(1, E)))) of
@@ -345,7 +345,7 @@ xa_trat_chk_bind_loop(Stk, Whole, Adisp, Ivs, Ctx) ->
                     xa_trat_chk_bind_loop(Rem, Whole, Adisp, Ivs, Ctx);
                     false -> case al_null(case (is_list(X) andalso X =/= []) of
                         true ->
-                            case al_truthy(xa_proper_list_p(X)) of
+                            case al_truthy(xa_asm_proper_list_p(X)) of
                                 true ->
                                     (is_atom(al_car(X)) andalso (not al_null(al_car(X))));
                                 false -> nil
@@ -387,7 +387,7 @@ xa_trat_bind_kids(X, Whole, Adisp, Ivs, Ctx) ->
                                     false -> nil
                                 end
                             end;
-                            false -> case ((H =:= "fn") andalso al_pairp(al_cdr(X)) andalso al_truthy(xa_proper_list_p(al_nth(1, X)))) of
+                            false -> case ((H =:= "fn") andalso al_pairp(al_cdr(X)) andalso al_truthy(xa_asm_proper_list_p(al_nth(1, X)))) of
                                 true -> xa_append_fast(al_nth(1, X), xa_trat_fn_tail(al_cdr(al_cdr(X))));
                                 false -> case al_truthy(xa_trat_refined_alias_p(H, Ctx)) of
                                     true -> error(("Type error: associated type " ++ (Adisp ++ (" cannot be bound to the refined alias " ++ (al_str(al_car(X)) ++ "; bind its base type")))));
@@ -425,14 +425,7 @@ xa_trat_bind_dyn_kids(Spec, Whole, Adisp, Ctx) ->
         true -> error(("Type error: unknown trait " ++ (Tlow ++ " in a dyn type")));
         false -> true
     end,
-    xa_trat_dyn_eff_kids(al_nth(1, P), xa_trat_dyn_val_kids(al_nth(2, P), nil)).
-
-%% Collects the value types of `(name . type)` associated-type bindings inside a `(dyn ...)` spec.
-xa_trat_dyn_val_kids(Bs, Acc) ->
-    case (Bs =:= nil orelse Bs =:= []) of
-        true -> Acc;
-        false -> xa_trat_dyn_val_kids(al_cdr(Bs), al_cons(al_cdr(al_car(Bs)), Acc))
-    end.
+    xa_trat_dyn_eff_kids(al_nth(1, P), xa_air_ra_liv_ec_srcs(al_nth(2, P), nil)).
 
 %% Flattens `(dyn ...)` effect arguments (bare `!cap` or `(!cap1 !cap2)`) onto `acc` for symbol validation.
 xa_trat_dyn_eff_kids(Es, Acc) ->
@@ -451,7 +444,7 @@ xa_trat_fn_tail(Xs) ->
         true -> nil;
         false -> case (al_pairp(al_cdr(Xs)) andalso
             al_pairp(al_nth(1, Xs)) andalso
-            al_truthy(xa_proper_list_p(al_nth(1, Xs))) andalso
+            al_truthy(xa_asm_proper_list_p(al_nth(1, Xs))) andalso
             is_atom(al_car(al_nth(1, Xs))) andalso
             al_truthy(xa_sym_bang_p(al_car(al_nth(1, Xs))))) of
             true -> al_cons(al_car(Xs), xa_append_fast(al_nth(1, Xs), al_cdr(al_cdr(Xs))));
@@ -503,7 +496,7 @@ xa_trat_note_alias(F, Disp, Ctx) ->
     end,
     Ref = case (is_list(B) andalso B =/= []) of
         true ->
-            case al_truthy(xa_proper_list_p(B)) of
+            case al_truthy(xa_asm_proper_list_p(B)) of
                 true ->
                     ((xa_list_len(B) =:= 3) andalso is_atom(al_nth(1, B)) andalso al_pairp(al_nth(2, B)));
                 false -> nil
@@ -572,7 +565,7 @@ xa_trat_norm_list(Xs, Ctx, Self, Bud, Path, Acc) ->
     case (Xs =:= nil orelse Xs =:= []) of
         true -> al_cons(lists:reverse(Acc), Bud);
         false -> case al_null((is_list(Xs) andalso Xs =/= [])) of
-            true -> al_cons(xa_tr_rev_onto(Acc, Xs), Bud);
+            true -> al_cons(xa_obj_wasm_bs(Acc, Xs), Bud);
             false -> R = xa_trat_norm1(al_car(Xs), Ctx, Self, Bud, Path),
             xa_trat_norm_list(al_cdr(Xs), Ctx, Self, al_cdr(R), Path, al_cons(al_car(R), Acc))
         end
@@ -719,7 +712,7 @@ xa_trat_skolem_list(Xs, Tps, Ctx, Acc) ->
     case (Xs =:= nil orelse Xs =:= []) of
         true -> lists:reverse(Acc);
         false -> case al_null((is_list(Xs) andalso Xs =/= [])) of
-            true -> xa_tr_rev_onto(Acc, Xs);
+            true -> xa_obj_wasm_bs(Acc, Xs);
             false -> xa_trat_skolem_list(al_cdr(Xs), Tps, Ctx, al_cons(xa_trat_skolemize1(al_car(Xs), Tps, Ctx), Acc))
         end
     end.
@@ -832,16 +825,9 @@ xa_trat_add_skolems_1(Projs, Tps, Ctx, Hs) ->
     Fixed = case al_truthy(Eh) of true -> xa_trat_eq_lookup(xa_tr_ty_key(P), al_cdr(Eh)); false -> nil end,
     Nm = xa_trat_skolem_name(P),
     Bs = xa_trat_assoc_bounds(string:lowercase(al_str(al_car(P))), Ctx),
-    case (al_truthy(Fixed) orelse al_truthy(xa_str_in_list_p(Nm, xa_trat_sym_names(Hs, nil)))) of
+    case (al_truthy(Fixed) orelse al_truthy(xa_str_in_list_p(Nm, xa_fev_sym_names(Hs, nil)))) of
         true -> xa_trat_add_skolems(al_cdr(Projs), Tps, Ctx, Hs);
         false -> xa_trat_add_skolems(al_cdr(Projs), xa_avl_put(Nm, Bs, Tps), Ctx, al_cons(al_sym(Nm), Hs))
-    end.
-
-%% Lowercase names of a symbol list.
-xa_trat_sym_names(Xs, Acc) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> lists:reverse(Acc);
-        false -> xa_trat_sym_names(al_cdr(Xs), al_cons(string:lowercase(al_str(al_car(Xs))), Acc))
     end.
 
 %% Declared bounds of an associated type (lowercase trait names), from its owning trait's record.
@@ -910,7 +896,7 @@ xa_trat_ty_has_ref_p(Stk, Tps, Tnames, Ctx) ->
                     end;
                     false -> case al_null(case (is_list(X) andalso X =/= []) of
                         true ->
-                            case al_truthy(xa_proper_list_p(X)) of
+                            case al_truthy(xa_asm_proper_list_p(X)) of
                                 true ->
                                     (is_atom(al_car(X)) andalso (not al_null(al_car(X))));
                                 false -> nil
@@ -928,7 +914,7 @@ xa_trat_ty_has_ref_p(Stk, Tps, Tnames, Ctx) ->
                                     true -> true;
                                     false -> case al_truthy(xa_rec_type_p(X)) of
                                         true -> xa_trat_ty_has_ref_p(xa_trat_rec_ref_kids(al_cdr(X), Rem), Tps, Tnames, Ctx);
-                                        false -> case ((H =:= "fn") andalso al_pairp(al_cdr(X)) andalso al_truthy(xa_proper_list_p(al_nth(1, X)))) of
+                                        false -> case ((H =:= "fn") andalso al_pairp(al_cdr(X)) andalso al_truthy(xa_asm_proper_list_p(al_nth(1, X)))) of
                                             true -> xa_trat_ty_has_ref_p(
                                                 xa_append_fast(al_nth(1, X), xa_append_fast(xa_trat_fn_tail(al_cdr(al_cdr(X))), Rem)),
                                                 Tps,
@@ -956,7 +942,7 @@ xa_trat_ref_collect(Forms, Acc, Ctx) ->
             case ((is_list(F) andalso F =/= []) andalso
                 is_atom(al_car(F)) andalso
                 (string:lowercase(al_str(al_car(F))) =:= "type") andalso
-                al_truthy(xa_proper_list_p(F)) andalso
+                al_truthy(xa_asm_proper_list_p(F)) andalso
                 (xa_list_len(F) =:= 3)) of
                 true -> Disp = xa_tr_hdr_disp(al_nth(1, F)),
                 case (Disp =:= nil orelse Disp =:= []) of
@@ -971,7 +957,7 @@ xa_trat_ref_collect(Forms, Acc, Ctx) ->
                 false -> case ((is_list(F) andalso F =/= []) andalso
                     is_atom(al_car(F)) andalso
                     (string:lowercase(al_str(al_car(F))) =:= "__xa_type_meta") andalso
-                    al_truthy(xa_proper_list_p(F)) andalso
+                    al_truthy(xa_asm_proper_list_p(F)) andalso
                     (xa_list_len(F) >= 5) andalso
                     is_list(al_nth(1, F))) of
                     true -> Low = string:lowercase(al_nth(1, F)),
@@ -1199,7 +1185,7 @@ xa_trat_strip_def(F, Atset) ->
         true ->
             case al_pairp(al_cdr(F)) of
                 true ->
-                    case al_pairp(al_cdr(al_cdr(F))) of true -> xa_proper_list_p(al_nth(2, F)); false -> nil end;
+                    case al_pairp(al_cdr(al_cdr(F))) of true -> xa_asm_proper_list_p(al_nth(2, F)); false -> nil end;
                 false -> nil
             end;
         false -> nil
@@ -1237,19 +1223,6 @@ xa_trat_strip_params(Ps, Atset, Acc) ->
             )
     end.
 
-%% Tests whether a list is a proper list of non-empty strings.
-xa_trmp_strs_p(Xs) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> true;
-        false -> case al_null((is_list(Xs) andalso Xs =/= [])) of
-            true -> nil;
-            false -> case al_truthy(xa_tr_meta_str_p(al_car(Xs))) of
-                true -> xa_trmp_strs_p(al_cdr(Xs));
-                false -> nil
-            end
-        end
-    end.
-
 %% Validates the method tuples of a meta2 trait record.
 xa_trmp_valid_methods2_p(Ms) ->
     case (Ms =:= nil orelse Ms =:= []) of
@@ -1257,7 +1230,7 @@ xa_trmp_valid_methods2_p(Ms) ->
         false -> case al_null((is_list(Ms) andalso Ms =/= [])) of
             true -> nil;
             false -> case (al_pairp(al_car(Ms)) andalso
-                al_truthy(xa_proper_list_p(al_car(Ms))) andalso
+                al_truthy(xa_asm_proper_list_p(al_car(Ms))) andalso
                 (xa_list_len(al_car(Ms)) =:= 5) andalso
                 al_truthy(xa_tr_meta_str_p(al_nth(0, al_car(Ms)))) andalso
                 al_truthy(xa_tr_valid_params_p(al_nth(1, al_car(Ms)))) andalso
@@ -1277,7 +1250,7 @@ xa_trmp_valid_smaps_p(Sm, N) ->
         false -> case al_null((is_list(Sm) andalso Sm =/= [])) of
             true -> nil;
             false -> case (al_pairp(al_car(Sm)) andalso
-                al_truthy(xa_proper_list_p(al_car(Sm))) andalso
+                al_truthy(xa_asm_proper_list_p(al_car(Sm))) andalso
                 al_truthy(xa_tr_meta_str_p(al_car(al_car(Sm)))) andalso
                 al_pairp(al_cdr(al_car(Sm))) andalso
                 al_truthy(xa_trmp_idxs_p(al_cdr(al_car(Sm)), N))) of
@@ -1307,10 +1280,10 @@ xa_trmp_valid_assocs_p(As) ->
         false -> case al_null((is_list(As) andalso As =/= [])) of
             true -> nil;
             false -> case (al_pairp(al_car(As)) andalso
-                al_truthy(xa_proper_list_p(al_car(As))) andalso
+                al_truthy(xa_asm_proper_list_p(al_car(As))) andalso
                 (xa_list_len(al_car(As)) =:= 2) andalso
                 al_truthy(xa_tr_meta_str_p(al_car(al_car(As)))) andalso
-                al_truthy(xa_trmp_strs_p(al_nth(1, al_car(As))))) of
+                al_truthy(xa_tr_valid_effs_p(al_nth(1, al_car(As))))) of
                 true -> xa_trmp_valid_assocs_p(al_cdr(As));
                 false -> nil
             end
@@ -1319,7 +1292,7 @@ xa_trmp_valid_assocs_p(As) ->
 
 %% Validates a `__xa_trait_meta2` record (mirrored by `xal-xif-valid-meta2-p` in the linker).
 xa_trmp_valid_trait2_p(M) ->
-    case al_truthy(xa_proper_list_p(M)) of
+    case al_truthy(xa_asm_proper_list_p(M)) of
         true ->
             case al_truthy(xa_str_in(al_str(xa_list_len(M)), "8", "9")) of
                 true ->
@@ -1331,7 +1304,7 @@ xa_trmp_valid_trait2_p(M) ->
                                         true ->
                                             case al_pairp(al_nth(3, M)) of
                                                 true ->
-                                                    case al_truthy(xa_trmp_strs_p(al_nth(3, M))) of
+                                                    case al_truthy(xa_tr_valid_effs_p(al_nth(3, M))) of
                                                         true ->
                                                             case al_truthy(xa_trmp_fresh_p(xa_trmp_lows_of(al_nth(3, M), nil), nil)) of
                                                                 true ->
@@ -1345,7 +1318,7 @@ xa_trmp_valid_trait2_p(M) ->
                                                                                                 true ->
                                                                                                     case al_truthy(xa_trmp_valid_assocs_p(al_nth(6, M))) of
                                                                                                         true ->
-                                                                                                            xa_trmp_strs_p(al_nth(7, M));
+                                                                                                            xa_tr_valid_effs_p(al_nth(7, M));
                                                                                                         false -> nil
                                                                                                     end;
                                                                                                 false -> nil
@@ -1388,7 +1361,7 @@ xa_trmp_tgx_cons_p(Cs) ->
         true -> true;
         false -> case ((is_list(Cs) andalso Cs =/= []) andalso
             al_pairp(al_car(Cs)) andalso
-            al_truthy(xa_proper_list_p(al_car(Cs))) andalso
+            al_truthy(xa_asm_proper_list_p(al_car(Cs))) andalso
             is_atom(al_car(al_car(Cs))) andalso
             (not al_null(al_car(al_car(Cs)))) andalso
             al_pairp(al_cdr(al_car(Cs))) andalso
@@ -1409,7 +1382,7 @@ xa_trmp_tgx_tyx_p(Stk) ->
                 true -> xa_trmp_tgx_tyx_p(al_cdr(Stk));
                 false -> case (is_number(al_car(Stk)) andalso al_null(is_float(al_car(Stk))) andalso (al_car(Stk) >= 0)) of
                     true -> xa_trmp_tgx_tyx_p(al_cdr(Stk));
-                    false -> case (al_pairp(al_car(Stk)) andalso al_truthy(xa_proper_list_p(al_car(Stk)))) of
+                    false -> case (al_pairp(al_car(Stk)) andalso al_truthy(xa_asm_proper_list_p(al_car(Stk)))) of
                         true -> xa_trmp_tgx_tyx_p(xa_append_fast(al_car(Stk), al_cdr(Stk)));
                         false -> nil
                     end
@@ -1477,7 +1450,7 @@ xa_trmp_valid_pats_p(Ps, Ivs, Seen, Anchored) ->
                         false -> nil
                     end;
                     false -> case (al_pairp(al_car(Ps)) andalso
-                        al_truthy(xa_proper_list_p(al_car(Ps))) andalso
+                        al_truthy(xa_asm_proper_list_p(al_car(Ps))) andalso
                         is_atom(al_car(al_car(Ps))) andalso
                         al_pairp(al_cdr(al_car(Ps)))) of
                         true -> Vs = xa_tr_lows(al_cdr(al_car(Ps)), nil),
@@ -1514,7 +1487,7 @@ xa_trmp_fresh_p(Vs, Seen) ->
 %% Validates a `__xa_impl_meta2` record: arity-free patterns that are linear and anchored, method pairs,
 %% variable constraint lists and binding pairs.
 xa_trmp_valid_impl2_p(M) ->
-    case al_truthy(xa_proper_list_p(M)) of
+    case al_truthy(xa_asm_proper_list_p(M)) of
         true ->
             case al_truthy(xa_str_in(al_str(xa_list_len(M)), "6", "7")) of
                 true ->
@@ -1522,9 +1495,9 @@ xa_trmp_valid_impl2_p(M) ->
                         true ->
                             case al_pairp(al_nth(2, M)) of
                                 true ->
-                                    case al_truthy(xa_proper_list_p(al_nth(2, M))) of
+                                    case al_truthy(xa_asm_proper_list_p(al_nth(2, M))) of
                                         true ->
-                                            case al_truthy(xa_proper_list_p(al_nth(4, M))) of
+                                            case al_truthy(xa_asm_proper_list_p(al_nth(4, M))) of
                                                 true ->
                                                     case al_truthy(xa_trmp_valid_ivars_p(al_nth(4, M))) of
                                                         true ->
@@ -1536,7 +1509,7 @@ xa_trmp_valid_impl2_p(M) ->
                                                                                 true ->
                                                                                     case al_truthy(xa_trmp_ivars_used_p(xa_trmp_ivar_names(al_nth(4, M), nil), al_nth(2, M))) of
                                                                                         true ->
-                                                                                            case al_truthy(xa_proper_list_p(al_nth(3, M))) of
+                                                                                            case al_truthy(xa_asm_proper_list_p(al_nth(3, M))) of
                                                                                                 true ->
                                                                                                     case al_truthy(xa_tr_valid_impl_methods_p(al_nth(3, M))) of
                                                                                                         true ->
@@ -1572,7 +1545,7 @@ xa_trmp_valid_impl2_p(M) ->
 xa_trmp_valid_ivars_p(Es) ->
     case (Es =:= nil orelse Es =:= []) of
         true -> true;
-        false -> case (al_pairp(al_car(Es)) andalso al_truthy(xa_trmp_strs_p(al_car(Es)))) of
+        false -> case (al_pairp(al_car(Es)) andalso al_truthy(xa_tr_valid_effs_p(al_car(Es)))) of
             true -> xa_trmp_valid_ivars_p(al_cdr(Es));
             false -> nil
         end
@@ -1592,7 +1565,7 @@ xa_trmp_valid_binds_p(Bs) ->
         false -> case al_null((is_list(Bs) andalso Bs =/= [])) of
             true -> nil;
             false -> case (al_pairp(al_car(Bs)) andalso
-                al_truthy(xa_proper_list_p(al_car(Bs))) andalso
+                al_truthy(xa_asm_proper_list_p(al_car(Bs))) andalso
                 (xa_list_len(al_car(Bs)) =:= 2) andalso
                 al_truthy(xa_tr_meta_str_p(al_car(al_car(Bs)))) andalso
                 (not al_null(al_nth(1, al_car(Bs))))) of
@@ -1610,7 +1583,7 @@ xa_trmp_valid_meta_p(M) ->
         false -> case (H =:= "__xa_impl_meta2") of
             true -> xa_trmp_valid_impl2_p(M);
             false -> case (H =:= "__xa_xif_feat") of
-                true -> case al_truthy(xa_proper_list_p(M)) of
+                true -> case al_truthy(xa_asm_proper_list_p(M)) of
                     true ->
                         case (xa_list_len(M) =:= 2) of
                             true ->
@@ -1685,7 +1658,7 @@ xa_trmp_iface_lower_ms(Ds, Tlow, Comp, Acc) ->
             D = al_car(Ds),
             Nm = case ((is_list(D) andalso D =/= []) andalso
                 is_atom(al_car(D)) andalso
-                al_truthy(xa_proper_list_p(D)) andalso
+                al_truthy(xa_asm_proper_list_p(D)) andalso
                 al_pairp(al_cdr(D)) andalso
                 al_pairp(al_cdr(al_cdr(D))) andalso
                 al_truthy(xa_trm_def_head_p(string:lowercase(al_str(al_car(D)))))) of

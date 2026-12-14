@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 162 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 158 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -421,11 +421,9 @@ inline std::string al_string_downcase(std::string s) {
 [[nodiscard]] AlVal xa_mac_pb_compound_sym(auto hn, auto args, auto vs, auto rem, auto allow_adt, auto bnds, auto stbl, auto gid);
 [[nodiscard]] AlVal xa_mac_pat_plug_ctx(auto val, auto ctx);
 [[nodiscard]] AlVal xa_mac_pat_find_or_cont(auto val, auto ctx, auto stk);
-[[nodiscard]] AlVal xa_mac_proper_list_p(auto xs);
 [[nodiscard]] AlVal xa_mac_fn_tparam_p(auto s, auto stbl);
 [[nodiscard]] AlVal xa_mac_mat_targ_for(auto s, auto rt, auto tps, auto targs);
 [[nodiscard]] AlVal xa_mac_mat_subst_cont(auto val, auto tps, auto targs, auto kstk);
-[[nodiscard]] AlVal xa_mac_adt_ung_subs_rows(auto subs, auto acc);
 [[nodiscard]] AlVal xa_mac_adt_collect_subs(auto vcls, auto vname, auto acc);
 [[nodiscard]] AlVal xa_mac_adt_fields_eval(auto fargs, auto vsym, auto idx, auto stbl, auto gid, auto tests);
 [[nodiscard]] AlVal xa_mac_adt_sub_or_vals(auto rfpats, auto vsym, auto succ_vals, auto stbl, auto gid, auto acc);
@@ -1196,7 +1194,7 @@ inline std::string al_string_downcase(std::string s) {
 
 /// Splits a `match` clause `(pat [:when guard] body...)` into `(pat has-guard guard body)` and validates its shape.
 [[nodiscard]] AlVal xa_mac_split_match_clause(auto cl) {
-  if (al_is_null(al_is_pair(cl)) || al_is_null(xa_mac_proper_list_p(cl))) {
+  if (al_is_null(al_is_pair(cl)) || al_is_null(xa_asm_proper_list_p(cl))) {
     throw std::runtime_error(al_str("Match error: invalid match clause"));
   } else {
     const auto pat = xa_mac_norm_top_else(al_head(cl));
@@ -1353,7 +1351,7 @@ inline std::string al_string_downcase(std::string s) {
 
 /// Validates one `or`-pattern is a non-empty proper list whose alternatives all bind identical variables.
 [[nodiscard]] AlVal xa_mac_check_one_or(auto args, auto allow_adt, auto stbl) {
-  if (al_is_null(xa_mac_proper_list_p(args)) || al_is_null(args)) {
+  if (al_is_null(xa_asm_proper_list_p(args)) || al_is_null(args)) {
     throw std::runtime_error(al_str("Match error: invalid or-pattern"));
   } else {
     const auto ref = xa_mac_pat_flat_vars_loop(al_list(al_head(args)), allow_adt, stbl, nullptr);
@@ -1734,17 +1732,6 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Tail-recursive proper-list predicate used across `match` and ADT pattern validation.
-[[nodiscard]] AlVal xa_mac_proper_list_p(auto xs) {
-  if (al_is_null(xs)) {
-    return true;
-  } else if (al_is_pair(xs)) {
-    return xa_mac_proper_list_p(al_tail(xs));
-  } else {
-    return nullptr;
-  }
-}
-
 /// Explicit-stack scan finding whether a top-level pattern (including `or` branches) names an ADT variant.
 [[nodiscard]] AlVal xa_mac_adt_detect_pat(auto stk, auto stbl) {
   if (al_is_null(stk)) {
@@ -1757,7 +1744,7 @@ inline std::string al_string_downcase(std::string s) {
       if (al_equal(hn, "or")) {
         return xa_mac_adt_detect_pat(
           xa_append_fast(
-            al_if(al_truthy(xa_mac_proper_list_p(al_tail(pat))), [&]() { return al_tail(pat); }, [&]() { return nullptr; }),
+            al_if(al_truthy(xa_asm_proper_list_p(al_tail(pat))), [&]() { return al_tail(pat); }, [&]() { return nullptr; }),
             rem
           ),
           stbl
@@ -1821,7 +1808,7 @@ inline std::string al_string_downcase(std::string s) {
       } else {
         return xa_mac_has_any_adt_pat(
           xa_append_fast(
-            al_if(al_truthy(xa_mac_proper_list_p(al_tail(pat))), [&]() { return al_tail(pat); }, [&]() { return nullptr; }),
+            al_if(al_truthy(xa_asm_proper_list_p(al_tail(pat))), [&]() { return al_tail(pat); }, [&]() { return nullptr; }),
             rem
           ),
           stbl
@@ -2105,7 +2092,7 @@ inline std::string al_string_downcase(std::string s) {
   } else if (al_is_pair(rt) &&
     al_is_sym(al_head(rt)) &&
     (!al_is_null(al_head(rt))) &&
-    al_truthy(xa_proper_list_p(rt))) {
+    al_truthy(xa_asm_proper_list_p(rt))) {
     const auto d = xa_sb_get_val(al_cat("__data_type:", al_string_downcase(al_str(al_head(rt)))), stbl);
     if (al_is_null(d)) {
       return nullptr;
@@ -2155,7 +2142,7 @@ inline std::string al_string_downcase(std::string s) {
       targs,
       kstk
     );
-  } else if (al_is_pair(rt) && al_is_pair(al_tail(rt)) && al_truthy(xa_proper_list_p(rt))) {
+  } else if (al_is_pair(rt) && al_is_pair(al_tail(rt)) && al_truthy(xa_asm_proper_list_p(rt))) {
     return xa_mac_mat_subst_eval(
       al_head(al_tail(rt)),
       tps,
@@ -2316,17 +2303,8 @@ inline std::string al_string_downcase(std::string s) {
       return xa_mac_adt_ung_vrows(al_tail(scls), vn, acc);
     } else {
       const auto subs = xa_mac_adt_collect_subs(al_list(scl), vn, nullptr);
-      return xa_mac_adt_ung_vrows(al_tail(scls), vn, xa_mac_adt_ung_subs_rows(subs, acc));
+      return xa_mac_adt_ung_vrows(al_tail(scls), vn, xa_ffi_cstr_uc_lbls(subs, acc));
     }
-  }
-}
-
-/// Extracts field-pattern lists from collected unguarded variant sub-clauses into pattern-matrix rows.
-[[nodiscard]] AlVal xa_mac_adt_ung_subs_rows(auto subs, auto acc) {
-  if (al_is_null(subs)) {
-    return acc;
-  } else {
-    return xa_mac_adt_ung_subs_rows(al_tail(subs), al_cons(al_nth(int64_t{0}, al_head(subs)), acc));
   }
 }
 
@@ -2402,7 +2380,7 @@ inline std::string al_string_downcase(std::string s) {
     } else if (al_is_pair(p) && al_is_sym(al_head(p))) {
       const auto hn = al_string_downcase(al_str(al_head(p)));
       const auto fargs = al_tail(p);
-      if (al_is_null(xa_mac_proper_list_p(fargs))) {
+      if (al_is_null(xa_asm_proper_list_p(fargs))) {
         throw std::runtime_error(al_str("Match error: invalid pattern list in data match"));
       } else if (al_equal(hn, "or")) {
         if (al_is_null(fargs)) {
@@ -2497,7 +2475,7 @@ inline std::string al_string_downcase(std::string s) {
     } else if (al_is_pair(pat) && al_is_sym(al_head(pat))) {
       const auto hn = al_string_downcase(al_str(al_head(pat)));
       const auto fargs = al_tail(pat);
-      if (al_is_null(xa_mac_proper_list_p(fargs))) {
+      if (al_is_null(xa_asm_proper_list_p(fargs))) {
         throw std::runtime_error(al_str("Match error: invalid pattern list in data match"));
       } else if (al_equal(hn, "or")) {
         if (al_is_null(fargs)) {
@@ -2866,22 +2844,13 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Strips the temporary `__xa_flds` wrapper symbol from distributed ADT field-list disjuncts.
-[[nodiscard]] AlVal xa_mac_adt_sub_disj_args(auto fdisjs, auto acc) {
-  if (al_is_null(fdisjs)) {
-    return al_reverse(acc);
-  } else {
-    return xa_mac_adt_sub_disj_args(al_tail(fdisjs), al_cons(al_tail(al_head(fdisjs)), acc));
-  }
-}
-
 /// Lowers one ADT variant sub-clause, routing variable-bearing field `or`-patterns through `xa-mac-or-bind-once`.
 [[nodiscard]] AlVal xa_mac_adt_sub_one(auto fargs, auto hasg, auto guard, auto body, auto vsym, auto stbl, auto gid, auto next_acc) {
   if (al_is_null(xa_mac_adt_fields_has_or_vars_p(fargs, stbl))) {
     return xa_mac_adt_sub_one_flat(fargs, hasg, guard, body, vsym, stbl, gid, next_acc);
   } else {
     const auto fpat = al_cons(al_sym("__xa_flds"), fargs);
-    const auto fdisjs = xa_mac_adt_sub_disj_args(
+    const auto fdisjs = xa_air_opt_par_strip_idx(
       xa_mac_pat_dist_ors(al_list(fpat), nullptr, int64_t{0}),
       nullptr
     );
@@ -3118,7 +3087,7 @@ inline std::string al_string_downcase(std::string s) {
           return xa_mac_pat_dup_loop(rem, seen, alts, allow_adt, stbl, brcnt, orsteps, nsteps);
         } else {
           const auto hn = al_string_downcase(al_str(hd));
-          if (al_is_null(xa_proper_list_p(al_tail(p)))) {
+          if (al_is_null(xa_asm_proper_list_p(al_tail(p)))) {
             throw std::runtime_error(al_str((al_equal(hn, "or") ? "match: invalid or pattern" : "match: invalid pattern list")));
           } else if (al_equal(hn, "quote")) {
             if (al_is_pair(al_tail(p)) && al_is_null(al_tail(al_tail(p)))) {
@@ -3588,7 +3557,7 @@ inline std::string al_string_downcase(std::string s) {
     throw std::runtime_error(al_str("Malformed recv-match: improper argument list"));
   } else {
     const auto cl = al_head(clauses);
-    if (al_is_null(al_is_pair(cl)) || al_is_null(xa_proper_list_p(cl))) {
+    if (al_is_null(al_is_pair(cl)) || al_is_null(xa_asm_proper_list_p(cl))) {
       throw std::runtime_error(al_str("recv-match: invalid clause"));
     } else if (al_truthy(seen_after)) {
       throw std::runtime_error(al_str("recv-match: :after clause must be last"));
@@ -3903,25 +3872,12 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Zips pattern variable symbols and capture temps into `((v1 cap1) ...)` let-bindings.
-[[nodiscard]] AlVal xa_mac_recv_zip_bnds(auto pvars, auto caps, auto acc) {
-  if (al_is_null(pvars)) {
-    return al_reverse(acc);
-  } else {
-    return xa_mac_recv_zip_bnds(
-      al_tail(pvars),
-      al_tail(caps),
-      al_cons(al_list(al_head(pvars), al_head(caps)), acc)
-    );
-  }
-}
-
 /// Wraps a clause body in a `let` rebinding pattern variables from their capture temporaries.
 [[nodiscard]] AlVal xa_mac_recv_rebind_body(auto pvars, auto caps, auto bexpr) {
   if (al_is_null(pvars)) {
     return bexpr;
   } else {
-    return al_list(al_sym("let"), xa_mac_recv_zip_bnds(pvars, caps, nullptr), bexpr);
+    return al_list(al_sym("let"), xa_air_l_ap_binds(pvars, caps, nullptr), bexpr);
   }
 }
 
@@ -4319,7 +4275,7 @@ inline std::string al_string_downcase(std::string s) {
   } else {
     const auto b = al_head(bnds);
     if (al_is_null(al_is_pair(b)) ||
-      al_is_null(xa_proper_list_p(b)) ||
+      al_is_null(xa_asm_proper_list_p(b)) ||
       al_is_null(al_is_pair(al_tail(b))) ||
       (!al_is_null(al_tail(al_tail(b))))) {
       throw std::runtime_error(al_str("par-let: expected bindings and body"));
@@ -4400,9 +4356,9 @@ inline std::string al_string_downcase(std::string s) {
 /// Explicit-stack macro rewriter lowering `par-let` into parallel thunk execution via `__xa_par_run`.
 [[nodiscard]] AlVal xa_mac_rw_par_let(auto args, auto kstk, auto stbl, auto gid) {
   if (al_is_null(al_is_pair(args)) ||
-    al_is_null(xa_proper_list_p(args)) ||
+    al_is_null(xa_asm_proper_list_p(args)) ||
     al_is_null(al_is_pair(al_tail(args))) ||
-    al_is_null(xa_proper_list_p(al_head(args)))) {
+    al_is_null(xa_asm_proper_list_p(al_head(args)))) {
     throw std::runtime_error(al_str("par-let: expected bindings and body"));
   } else {
     const auto bnds = al_head(args);
@@ -4425,7 +4381,7 @@ inline std::string al_string_downcase(std::string s) {
 /// Explicit-stack macro rewriter validating 1-arg `(future e)` and lowering it to `(__xa_future (lambda () e))`.
 [[nodiscard]] AlVal xa_mac_rw_future(auto args, auto kstk, auto stbl, auto gid) {
   if (al_is_null(al_is_pair(args)) ||
-    al_is_null(xa_proper_list_p(args)) ||
+    al_is_null(xa_asm_proper_list_p(args)) ||
     (!al_is_null(al_tail(args)))) {
     throw std::runtime_error(al_str("future expects 1 argument"));
   } else {
@@ -4536,7 +4492,7 @@ inline std::string al_string_downcase(std::string s) {
 
 /// Expands `->>` thread-last pipelines with sandbox size checks and recursively expands the result.
 [[nodiscard]] AlVal xa_mac_rw_thread(auto args, auto kstk, auto stbl, auto gid) {
-  if (al_is_null(al_is_pair(args)) || al_is_null(xa_proper_list_p(args))) {
+  if (al_is_null(al_is_pair(args)) || al_is_null(xa_asm_proper_list_p(args))) {
     throw std::runtime_error(al_str("Syntax error: ->> requires at least 1 argument"));
   } else {
     [[maybe_unused]] const auto _chk = xa_chk_shape_thread_steps(al_tail(args));

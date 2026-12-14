@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 189 fns, 0 structs | 2 effectful]
+% [Alien pure view (erlang) | 185 fns, 0 structs | 2 effectful]
 -module(alien_mod).
--export([xa_obj_wasm_i32/0, xa_obj_wasm_i64/0, xa_obj_wasm_bs/2, xa_obj_wasm_uleb/2, xa_obj_wasm_uleb_loop/2, xa_obj_wasm_sleb/2, xa_obj_wasm_norm_i64/1, xa_obj_wasm_norm_i32/1, xa_obj_wasm_le/3, xa_obj_wasm_name/2, xa_obj_wasm_str_bytes/4, xa_obj_wasm_len/1, xa_obj_wasm_len_loop/2, xa_obj_wasm_op/2, xa_obj_wasm_op_u/3, xa_obj_wasm_i32_const/2, xa_obj_wasm_i64_const/2, xa_obj_wasm_f64_const_bits/2, xa_obj_wasm_f32_const_bits/2, xa_obj_wasm_local_get/2, xa_obj_wasm_local_set/2, xa_obj_wasm_local_tee/2, xa_obj_wasm_global_get/2, xa_obj_wasm_global_set/2, xa_obj_wasm_call/2, xa_obj_wasm_return_call/2, xa_obj_wasm_call_indirect/2, xa_obj_wasm_return_call_indirect/2, xa_obj_wasm_br/2, xa_obj_wasm_br_if/2, xa_obj_wasm_br_table/3, xa_obj_wasm_br_table_loop/2, xa_obj_wasm_block/2, xa_obj_wasm_loop/2, xa_obj_wasm_if/2, xa_obj_wasm_else/1, xa_obj_wasm_end/1, xa_obj_wasm_return/1, xa_obj_wasm_unreachable/1, xa_obj_wasm_drop/1, xa_obj_wasm_select/1, xa_obj_wasm_mem/4, xa_obj_wasm_memory_size/1, xa_obj_wasm_memory_grow/1, xa_obj_wasm_fc/2, xa_obj_wasm_simd/2, xa_obj_wasm_simd_lane/3, xa_obj_wasm_simd_bytes/3, xa_obj_wasm_memory_copy/1, xa_obj_wasm_memory_fill/1, xa_obj_wasm_try/2, xa_obj_wasm_catch/2, xa_obj_wasm_catch_all/1, xa_obj_wasm_throw/2, xa_obj_wasm_rethrow/2, xa_obj_wasm_spec_get/2, xa_obj_wasm_valtypes/2, xa_obj_wasm_enc_types/2, xa_obj_wasm_enc_imports/2, xa_obj_wasm_check_mem_limits/2, xa_obj_wasm_enc_mem_import/2, xa_obj_wasm_enc_funcsec/2, xa_obj_wasm_limits/3, xa_obj_wasm_enc_globals/2, xa_obj_wasm_check_exports/2, xa_obj_wasm_enc_exports/2, xa_obj_wasm_idx_vec/2, xa_obj_wasm_idx_loop/2, xa_obj_wasm_enc_elems/2, xa_obj_wasm_enc_datas/2, xa_obj_wasm_local_runs/4, xa_obj_wasm_enc_local_runs/2, xa_obj_wasm_enc_body/2, xa_obj_wasm_enc_code/2, xa_obj_wasm_code_spans_loop/3, xa_obj_wasm_code_spans/1, xa_obj_wasm_enc_fnames/3, xa_obj_wasm_named_count/2, xa_obj_wasm_section/4, xa_obj_wasm_emit/1, xa_obj_wasm_enc_customs/2, xa_obj_wasm_enc_tags/2, xa_obj_wasm_pp_shape/1, xa_obj_wasm_pp_uleb/3, xa_obj_wasm_pp_copy_leb/2, xa_obj_wasm_pp_copy_n/3, xa_obj_wasm_pp_copy_lebs/3, xa_obj_wasm_pp_copy_simd/3, xa_obj_wasm_pp_copy_prefixed/3, xa_obj_wasm_pp_copy_imm/3, xa_obj_wasm_pp_inc/2, xa_obj_wasm_pp_dbg_p/1, xa_obj_wasm_pp_skip_dbg/2, xa_obj_wasm_pp_inv_top/1, xa_obj_wasm_pp_inv_top_loop/2, xa_obj_wasm_pp_drop_top/1, xa_obj_wasm_pp_drop_top_loop/2, xa_obj_wasm_pp_scan/5, xa_obj_wasm_pp_copy_barrier_p/1, xa_obj_wasm_pp_copy_dst/1, xa_obj_wasm_pp_copies/7, xa_obj_wasm_pp_flush/2, xa_obj_wasm_pp_lop/3, xa_obj_wasm_pp_lbl/3, xa_obj_wasm_pp_brt/5, xa_obj_wasm_pp_inv_cmp/1, xa_obj_wasm_pp_inv_cmp_lo/1, xa_obj_wasm_pp_inv_cmp_hi/1, xa_obj_wasm_pp_swap_binop/1, xa_obj_wasm_pp_aliased_srcs/3, xa_obj_wasm_pp_simple_push/3, xa_obj_wasm_pp_match_spg/3, xa_obj_wasm_pp_rw/8, xa_obj_wasm_pp_rw_set/9, xa_obj_wasm_pp_rw_get/9, xa_obj_wasm_pp_rw_op/7, xa_obj_wasm_pp_noreturn_p/1, xa_obj_wasm_pp_body_rw/5, xa_obj_wasm_pp_split/3, xa_obj_wasm_pp_lassign/4, xa_obj_wasm_pp_fix/4, xa_obj_wasm_pp_dbg_offs/3, xa_obj_wasm_pp_fix_dbg/7, xa_obj_wasm_pp_revcat/2, xa_obj_wasm_pp_callmap/3, xa_obj_wasm_pp_reach/3, xa_obj_wasm_pp_imp_map/3, xa_obj_wasm_pp_renum/5, xa_obj_wasm_pp_keep/5, xa_obj_wasm_pp_add_calls/2, xa_obj_wasm_pp_call_counts/4, xa_obj_wasm_pp_hot_ents/5, xa_obj_wasm_pp_hot_renum/3, xa_obj_wasm_pp_hot_keep/3, xa_obj_wasm_pp_hot_lt/2, xa_obj_wasm_pp_hot_merge/3, xa_obj_wasm_pp_hot_runs/2, xa_obj_wasm_pp_hot_pass/2, xa_obj_wasm_pp_hot_fold/1, xa_obj_wasm_pp_sort_hot/1, xa_obj_wasm_pp_shake/3, xa_obj_wasm_pp_keep_dbg/7, xa_obj_wasm_pp_hot_keep_dbg/5, xa_obj_wasm_pp_shake_dbg/3, xa_obj_wasm_rec_dbg_vmap/6, xa_obj_wasm_dwarf_customs/11, xa_obj_wasm_pp_type_uses/3, xa_obj_wasm_pp_type_plan/6, xa_obj_wasm_pp_type_recs/4, xa_obj_wasm_pp_types/3, xa_obj_wasm_selftest_spec/0, xa_obj_wasm_selftest_bytes/0, xa_obj_wasm_selftest_cli/0]).
+-export([xa_obj_wasm_i32/0, xa_obj_wasm_i64/0, xa_obj_wasm_bs/2, xa_obj_wasm_uleb/2, xa_obj_wasm_uleb_loop/2, xa_obj_wasm_sleb/2, xa_obj_wasm_norm_i64/1, xa_obj_wasm_norm_i32/1, xa_obj_wasm_le/3, xa_obj_wasm_name/2, xa_obj_wasm_len/1, xa_obj_wasm_len_loop/2, xa_obj_wasm_op/2, xa_obj_wasm_op_u/3, xa_obj_wasm_i32_const/2, xa_obj_wasm_i64_const/2, xa_obj_wasm_f64_const_bits/2, xa_obj_wasm_f32_const_bits/2, xa_obj_wasm_local_get/2, xa_obj_wasm_local_set/2, xa_obj_wasm_local_tee/2, xa_obj_wasm_global_get/2, xa_obj_wasm_global_set/2, xa_obj_wasm_call/2, xa_obj_wasm_return_call/2, xa_obj_wasm_call_indirect/2, xa_obj_wasm_return_call_indirect/2, xa_obj_wasm_br/2, xa_obj_wasm_br_if/2, xa_obj_wasm_br_table/3, xa_obj_wasm_br_table_loop/2, xa_obj_wasm_block/2, xa_obj_wasm_loop/2, xa_obj_wasm_if/2, xa_obj_wasm_else/1, xa_obj_wasm_end/1, xa_obj_wasm_return/1, xa_obj_wasm_unreachable/1, xa_obj_wasm_drop/1, xa_obj_wasm_select/1, xa_obj_wasm_mem/4, xa_obj_wasm_memory_size/1, xa_obj_wasm_memory_grow/1, xa_obj_wasm_fc/2, xa_obj_wasm_simd/2, xa_obj_wasm_simd_lane/3, xa_obj_wasm_simd_bytes/3, xa_obj_wasm_memory_copy/1, xa_obj_wasm_memory_fill/1, xa_obj_wasm_try/2, xa_obj_wasm_catch/2, xa_obj_wasm_catch_all/1, xa_obj_wasm_throw/2, xa_obj_wasm_rethrow/2, xa_obj_wasm_spec_get/2, xa_obj_wasm_valtypes/2, xa_obj_wasm_enc_types/2, xa_obj_wasm_enc_imports/2, xa_obj_wasm_check_mem_limits/2, xa_obj_wasm_enc_mem_import/2, xa_obj_wasm_enc_funcsec/2, xa_obj_wasm_limits/3, xa_obj_wasm_enc_globals/2, xa_obj_wasm_check_exports/2, xa_obj_wasm_enc_exports/2, xa_obj_wasm_idx_vec/2, xa_obj_wasm_enc_elems/2, xa_obj_wasm_enc_datas/2, xa_obj_wasm_local_runs/4, xa_obj_wasm_enc_local_runs/2, xa_obj_wasm_enc_body/2, xa_obj_wasm_enc_code/2, xa_obj_wasm_code_spans_loop/3, xa_obj_wasm_code_spans/1, xa_obj_wasm_enc_fnames/3, xa_obj_wasm_named_count/2, xa_obj_wasm_section/4, xa_obj_wasm_emit/1, xa_obj_wasm_enc_customs/2, xa_obj_wasm_enc_tags/2, xa_obj_wasm_pp_shape/1, xa_obj_wasm_pp_uleb/3, xa_obj_wasm_pp_copy_leb/2, xa_obj_wasm_pp_copy_n/3, xa_obj_wasm_pp_copy_lebs/3, xa_obj_wasm_pp_copy_simd/3, xa_obj_wasm_pp_copy_prefixed/3, xa_obj_wasm_pp_copy_imm/3, xa_obj_wasm_pp_inc/2, xa_obj_wasm_pp_dbg_p/1, xa_obj_wasm_pp_skip_dbg/2, xa_obj_wasm_pp_inv_top/1, xa_obj_wasm_pp_inv_top_loop/2, xa_obj_wasm_pp_drop_top/1, xa_obj_wasm_pp_drop_top_loop/2, xa_obj_wasm_pp_scan/5, xa_obj_wasm_pp_copy_barrier_p/1, xa_obj_wasm_pp_copy_dst/1, xa_obj_wasm_pp_copies/7, xa_obj_wasm_pp_flush/2, xa_obj_wasm_pp_lop/3, xa_obj_wasm_pp_lbl/3, xa_obj_wasm_pp_brt/5, xa_obj_wasm_pp_inv_cmp/1, xa_obj_wasm_pp_inv_cmp_lo/1, xa_obj_wasm_pp_inv_cmp_hi/1, xa_obj_wasm_pp_swap_binop/1, xa_obj_wasm_pp_aliased_srcs/3, xa_obj_wasm_pp_simple_push/3, xa_obj_wasm_pp_match_spg/3, xa_obj_wasm_pp_rw/8, xa_obj_wasm_pp_rw_set/9, xa_obj_wasm_pp_rw_get/9, xa_obj_wasm_pp_rw_op/7, xa_obj_wasm_pp_noreturn_p/1, xa_obj_wasm_pp_body_rw/5, xa_obj_wasm_pp_split/3, xa_obj_wasm_pp_lassign/4, xa_obj_wasm_pp_fix/4, xa_obj_wasm_pp_dbg_offs/3, xa_obj_wasm_pp_fix_dbg/7, xa_obj_wasm_pp_callmap/3, xa_obj_wasm_pp_reach/3, xa_obj_wasm_pp_imp_map/3, xa_obj_wasm_pp_renum/5, xa_obj_wasm_pp_keep/5, xa_obj_wasm_pp_add_calls/2, xa_obj_wasm_pp_call_counts/4, xa_obj_wasm_pp_hot_ents/5, xa_obj_wasm_pp_hot_renum/3, xa_obj_wasm_pp_hot_keep/3, xa_obj_wasm_pp_hot_lt/2, xa_obj_wasm_pp_hot_merge/3, xa_obj_wasm_pp_hot_pass/2, xa_obj_wasm_pp_hot_fold/1, xa_obj_wasm_pp_sort_hot/1, xa_obj_wasm_pp_shake/3, xa_obj_wasm_pp_keep_dbg/7, xa_obj_wasm_pp_hot_keep_dbg/5, xa_obj_wasm_pp_shake_dbg/3, xa_obj_wasm_rec_dbg_vmap/6, xa_obj_wasm_dwarf_customs/11, xa_obj_wasm_pp_type_uses/3, xa_obj_wasm_pp_type_plan/6, xa_obj_wasm_pp_type_recs/4, xa_obj_wasm_pp_types/3, xa_obj_wasm_selftest_spec/0, xa_obj_wasm_selftest_bytes/0, xa_obj_wasm_selftest_cli/0]).
 
 %% Valtype byte for i32 values.
 xa_obj_wasm_i32() ->
@@ -73,14 +73,7 @@ xa_obj_wasm_le(V, N, Acc) ->
 
 %% Prepend the raw bytes of a string (length-prefixed as a wasm `name`) onto a reversed accumulator.
 xa_obj_wasm_name(S, Acc) ->
-    xa_obj_wasm_str_bytes(S, 0, al_len(S), xa_obj_wasm_uleb(al_len(S), Acc)).
-
-%% Prepend the bytes of `s[i..n)` onto a reversed accumulator.
-xa_obj_wasm_str_bytes(S, I, N, Acc) ->
-    case (I >= N) of
-        true -> Acc;
-        false -> xa_obj_wasm_str_bytes(S, al_wrap((I + 1)), N, al_cons(al_at(S, I), Acc))
-    end.
+    xa_obj_unpack_str(S, 0, al_len(S), xa_obj_wasm_uleb(al_len(S), Acc)).
 
 %% Return the length of a list without Stage-0 recursion.
 xa_obj_wasm_len(Xs) ->
@@ -391,14 +384,7 @@ xa_obj_wasm_enc_exports(Es, Acc) ->
 
 %% Encode a list of unsigned indices (length-prefixed).
 xa_obj_wasm_idx_vec(Xs, Acc) ->
-    xa_obj_wasm_idx_loop(Xs, xa_obj_wasm_uleb(xa_obj_wasm_len(Xs), Acc)).
-
-%% Encode each index of an index vector.
-xa_obj_wasm_idx_loop(Xs, Acc) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> Acc;
-        false -> xa_obj_wasm_idx_loop(al_cdr(Xs), xa_obj_wasm_uleb(al_car(Xs), Acc))
-    end.
+    xa_obj_wasm_br_table_loop(Xs, xa_obj_wasm_uleb(xa_obj_wasm_len(Xs), Acc)).
 
 %% Encode active element segments for table 0 (flags 0, i32.const offset).
 xa_obj_wasm_enc_elems(Es, Acc) ->
@@ -679,7 +665,7 @@ xa_obj_wasm_enc_customs(Cs, Acc) ->
                 al_cdr(Cs),
                 xa_obj_wasm_section(
                     0,
-                    xa_obj_wasm_str_bytes(al_nth(1, C), 0, al_len(al_nth(1, C)), xa_obj_wasm_name(al_nth(0, C), nil)),
+                    xa_obj_unpack_str(al_nth(1, C), 0, al_len(al_nth(1, C)), xa_obj_wasm_name(al_nth(0, C), nil)),
                     true,
                     Acc
                 )
@@ -891,7 +877,7 @@ xa_obj_wasm_pp_inv_top(Acc) ->
 xa_obj_wasm_pp_inv_top_loop(Acc, Ds) ->
     case ((is_list(Acc) andalso Acc =/= []) andalso al_truthy(xa_obj_wasm_pp_dbg_p(al_car(Acc)))) of
         true -> xa_obj_wasm_pp_inv_top_loop(al_cdr(Acc), al_cons(al_car(Acc), Ds));
-        false -> xa_obj_wasm_pp_revcat(Ds, al_cons(xa_obj_wasm_pp_inv_cmp(al_car(Acc)), al_cdr(Acc)))
+        false -> xa_obj_wasm_bs(Ds, al_cons(xa_obj_wasm_pp_inv_cmp(al_car(Acc)), al_cdr(Acc)))
     end.
 
 %% Drop the top non-debug opcode on reversed accumulator `acc`, preserving leading `(dbg src)` markers.
@@ -902,7 +888,7 @@ xa_obj_wasm_pp_drop_top(Acc) ->
 xa_obj_wasm_pp_drop_top_loop(Acc, Ds) ->
     case ((is_list(Acc) andalso Acc =/= []) andalso al_truthy(xa_obj_wasm_pp_dbg_p(al_car(Acc)))) of
         true -> xa_obj_wasm_pp_drop_top_loop(al_cdr(Acc), al_cons(al_car(Acc), Ds));
-        false -> xa_obj_wasm_pp_revcat(Ds, al_cdr(Acc))
+        false -> xa_obj_wasm_bs(Ds, al_cdr(Acc))
     end.
 
 %% Scan local reads and writes, trap branches, and the last opcode before rewriting a forward body.
@@ -1196,7 +1182,7 @@ xa_obj_wasm_pp_match_spg(Xs, Pend, Lp) ->
                                 true ->
                                     Sw = xa_obj_wasm_pp_swap_binop(al_car(R2)),
                                     case (Sw >= 0) of
-                                        true -> [al_cdr(R2), Sw, xa_obj_wasm_pp_revcat(lists:reverse(al_cdr(Sk2)), al_cdr(P))];
+                                        true -> [al_cdr(R2), Sw, xa_obj_wasm_bs(lists:reverse(al_cdr(Sk2)), al_cdr(P))];
                                         false -> nil
                                     end;
                                 false -> nil
@@ -1241,7 +1227,7 @@ xa_obj_wasm_pp_rw(Xs, Lp, D, W, Pend, Lc, Cs, Acc) ->
                             false -> 0
                         end,
                         Cs,
-                        al_cons(Sw, xa_obj_wasm_pp_revcat(lists:reverse(al_nth(2, Spg)), Acc))
+                        al_cons(Sw, xa_obj_wasm_bs(lists:reverse(al_nth(2, Spg)), Acc))
                     );
                 false ->
                     Op = al_car(Xs),
@@ -1503,7 +1489,7 @@ xa_obj_wasm_pp_fix(Rev, Remap, Lmap, Out) ->
                         al_cdr(Rev),
                         Remap,
                         Lmap,
-                        al_cons(al_nth(1, X), xa_obj_wasm_pp_revcat(xa_obj_wasm_uleb(N, nil), Out))
+                        al_cons(al_nth(1, X), xa_obj_wasm_bs(xa_obj_wasm_uleb(N, nil), Out))
                     )
             end;
             false -> xa_obj_wasm_pp_fix(al_cdr(Rev), Remap, Lmap, al_cons(al_car(Rev), Out))
@@ -1562,7 +1548,7 @@ xa_obj_wasm_pp_fix_dbg(Rev, Remap, Lmap, Out, Tlen, Ds, Luse) ->
                         al_cdr(Rev),
                         Remap,
                         Lmap,
-                        al_cons(al_nth(1, X), xa_obj_wasm_pp_revcat(Ub, Out)),
+                        al_cons(al_nth(1, X), xa_obj_wasm_bs(Ub, Out)),
                         Tlen1,
                         Ds,
                         Luse1
@@ -1578,13 +1564,6 @@ xa_obj_wasm_pp_fix_dbg(Rev, Remap, Lmap, Out, Tlen, Ds, Luse) ->
                 Luse
             )
         end
-    end.
-
-%% Prepend the reverse of xs onto acc.
-xa_obj_wasm_pp_revcat(Xs, Acc) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> Acc;
-        false -> xa_obj_wasm_pp_revcat(al_cdr(Xs), al_cons(al_car(Xs), Acc))
     end.
 
 %% Map function index -> call targets of post-processed funcs (typeidx locals body-rev targets) starting at nimp.
@@ -1721,21 +1700,14 @@ xa_obj_wasm_pp_hot_lt(A, B) ->
 %% Merge two sorted hot-entry lists preserving `(neg-cnt, old-idx)` order.
 xa_obj_wasm_pp_hot_merge(A, B, Acc) ->
     case (A =:= nil orelse A =:= []) of
-        true -> xa_obj_wasm_pp_revcat(B, Acc);
+        true -> xa_obj_wasm_bs(B, Acc);
         false -> case (B =:= nil orelse B =:= []) of
-            true -> xa_obj_wasm_pp_revcat(A, Acc);
+            true -> xa_obj_wasm_bs(A, Acc);
             false -> case al_truthy(xa_obj_wasm_pp_hot_lt(al_car(A), al_car(B))) of
                 true -> xa_obj_wasm_pp_hot_merge(al_cdr(A), B, al_cons(al_car(A), Acc));
                 false -> xa_obj_wasm_pp_hot_merge(A, al_cdr(B), al_cons(al_car(B), Acc))
             end
         end
-    end.
-
-%% Wrap each entry as a 1-element sorted run for tail-recursive bottom-up merge sort.
-xa_obj_wasm_pp_hot_runs(Es, Acc) ->
-    case (Es =:= nil orelse Es =:= []) of
-        true -> Acc;
-        false -> xa_obj_wasm_pp_hot_runs(al_cdr(Es), al_cons([al_car(Es)], Acc))
     end.
 
 %% Merge adjacent sorted run pairs in one tail-recursive pass.
@@ -1763,7 +1735,7 @@ xa_obj_wasm_pp_hot_fold(Runs) ->
 
 %% Deterministic tail-recursive merge sort of `(neg-cnt . (old-idx . fn-rec))` by `(neg-cnt, old-idx)` ascending.
 xa_obj_wasm_pp_sort_hot(Es) ->
-    xa_obj_wasm_pp_hot_fold(xa_obj_wasm_pp_hot_runs(Es, nil)).
+    xa_obj_wasm_pp_hot_fold(xa_obj_elf_singletons(Es, nil)).
 
 %% Drop every defined function that the roots (exported, table and start function indices) cannot reach. Returns
 %% (funcs . remap): encoder funcs plus the old -> new function index map (imports keep their indices). When more

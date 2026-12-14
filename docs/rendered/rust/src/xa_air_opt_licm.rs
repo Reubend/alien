@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 223 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 212 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -25,17 +25,6 @@ pub fn xa_air_opt_licm_opstr(op: Val) -> Val {
         op
     } else {
         op.to_string()
-    }
-}
-
-/// Linear string membership over a short constant list.
-pub fn xa_air_opt_licm_str_in_p(s: Val, xs: Val) -> Val {
-    if xs.is_none() {
-        None
-    } else if (s == head(xs)) {
-        true
-    } else {
-        xa_air_opt_licm_str_in_p(s, tail(xs))
     }
 }
 
@@ -190,7 +179,7 @@ pub fn xa_air_opt_licm_str_kind_p(facts: Val) -> Val {
 
 /// Classifies an opcode as 'pure, 'div (traps only on a zero divisor), 'load (may fault), 'tc-load or nil.
 pub fn xa_air_opt_licm_op_class(op: Val) -> Val {
-    if al_truthy(&(xa_air_opt_licm_str_in_p(op, xa_air_opt_licm_pure_ops()))) {
+    if al_truthy(&(xa_air_dual_str_mem_p(op, xa_air_opt_licm_pure_ops()))) {
         sym("pure")
     } else if ((op == "l.sdiv") || (op == "l.udiv") || (op == "l.srem") || (op == "l.urem")) {
         sym("div")
@@ -405,17 +394,6 @@ pub fn xa_air_opt_licm_headers(rpo: Val, hm: Val, acc: Val) -> Val {
     }
 }
 
-/// Pushes the reachable predecessors of a block onto a worklist.
-pub fn xa_air_opt_licm_push_preds(ps: Val, rn: Val, wl: Val) -> Val {
-    if ps.is_none() {
-        wl
-    } else if rn.contains_key(head(ps)) {
-        xa_air_opt_licm_push_preds(tail(ps), rn, cons(head(ps), wl))
-    } else {
-        xa_air_opt_licm_push_preds(tail(ps), rn, wl)
-    }
-}
-
 /// Grows a loop body backwards from its latches, stopping at blocks already in the body (the header first).
 pub fn xa_air_opt_licm_body_wl(wl: Val, body: Val, preds_m: Val, rn: Val) -> Val {
     if wl.is_none() {
@@ -424,7 +402,7 @@ pub fn xa_air_opt_licm_body_wl(wl: Val, body: Val, preds_m: Val, rn: Val) -> Val
         xa_air_opt_licm_body_wl(tail(wl), body, preds_m, rn)
     } else {
         let b = head(wl);
-        xa_air_opt_licm_body_wl(xa_air_opt_licm_push_preds(preds_m.get(b), rn, tail(wl)), map_put(body, b, true), preds_m, rn)
+        xa_air_opt_licm_body_wl(xa_air_sroa_bx_seeds(preds_m.get(b), rn, tail(wl)), map_put(body, b, true), preds_m, rn)
     }
 }
 
@@ -1140,22 +1118,10 @@ pub fn xa_air_opt_licm_pre_jump_p(pre: Val, blocks: Val) -> Val {
 fn xa_air_opt_licm_list_uses_p(xs: Val, vn: Val) -> Val {
     if xs.is_none() {
         None
-    } else if al_truthy(&(xa_air_opt_licm_args_use_p(xa_air_inst_args(head(xs)), vn))) {
+    } else if al_truthy(&(xa_air_opt_sb_hot_args_uses_p(xa_air_inst_args(head(xs)), vn))) {
         true
     } else {
         xa_air_opt_licm_list_uses_p(tail(xs), vn)
-    }
-}
-
-/// True when operand list `args` mentions SSA var `vn`.
-// local
-fn xa_air_opt_licm_args_use_p(args: Val, vn: Val) -> Val {
-    if args.is_none() {
-        None
-    } else if (al_truthy(&(xa_air_opt_licm_var_p(head(args)))) && (nth(1, head(args)) == vn)) {
-        true
-    } else {
-        xa_air_opt_licm_args_use_p(tail(args), vn)
     }
 }
 
@@ -1265,7 +1231,7 @@ pub fn xa_air_opt_licm_optional(kept: Val, want: Val, late: Val) -> Val {
     xa_air_opt_licm_optional_loop(map_keys(want), need, if (late.len() == 0) {
         HashMap::new()
     } else {
-        xa_air_opt_licm_name_set(map_keys(late), HashMap::new())
+        xa_obj_x64_str_set(map_keys(late), HashMap::new())
     })
 }
 
@@ -1301,7 +1267,7 @@ pub fn xa_air_opt_licm_commit(pre: Val, bids: Val, dd: Val, opt: Val, bm: Val, c
         gs
     } else {
         let names = xa_air_opt_licm_dst_names(us, groups, None);
-        let bm1 = xa_air_opt_licm_drop_blks(bids, bm, xa_air_opt_licm_name_set(names, HashMap::new()));
+        let bm1 = xa_air_opt_licm_drop_blks(bids, bm, xa_obj_x64_str_set(names, HashMap::new()));
         let merged = xa_air_opt_licm_merge_kept(us, groups, gs[4]);
         let cnt = al_wrap((gs[3] + xa_list_len(names)));
         if al_eq(pre, sym("entry")) {
@@ -1310,7 +1276,7 @@ pub fn xa_air_opt_licm_commit(pre: Val, bids: Val, dd: Val, opt: Val, bm: Val, c
             let pv = bm1.get(pre);
             vec![
                 map_put(bm1, pre, xa_air_opt_licm_append_pre(pv, al_vec_ref(cx[4], pre), us)),
-                xa_air_opt_licm_move_names(names, pre, gs[1]),
+                xa_air_sroa_clo_alias_ps(names, pre, gs[1]),
                 gs[2],
                 cnt,
                 merged,
@@ -1374,15 +1340,6 @@ pub fn xa_air_opt_licm_rename_params(params: Val, valtbl: Val, taken: Val, subst
     }
 }
 
-/// Variable operands passing each entry parameter unchanged (the new preheader's jump arguments).
-pub fn xa_air_opt_licm_param_vars(params: Val, acc: Val) -> Val {
-    if params.is_none() {
-        reverse(acc)
-    } else {
-        xa_air_opt_licm_param_vars(tail(params), cons(vec![sym("var"), nth(0, head(params))], acc))
-    }
-}
-
 /// Creates the entry preheader holding `kept`: the new block 0 takes the function parameters and jumps to the old
 /// entry, whose parameters (and every use of them) are renamed. Returns the new block list.
 pub fn xa_air_opt_licm_entry_pre(blks: Val, kept: Val, blkidx: Val, valtbl: Val) -> Val {
@@ -1402,7 +1359,7 @@ pub fn xa_air_opt_licm_entry_pre(blks: Val, kept: Val, blkidx: Val, valtbl: Val)
     let pname = xa_air_opt_licm_fresh_blk("licm_pre", 0, blkidx);
     let pterm = xa_air_mk_term(
         "jump",
-        vec![vec![sym("blk-ref"), xa_air_blk_name(old), xa_air_opt_licm_param_vars(params, None)]],
+        vec![vec![sym("blk-ref"), xa_air_blk_name(old), xa_air_sroa_param_vars(params, None)]],
         None,
         None
     );
@@ -1458,21 +1415,6 @@ pub fn xa_air_opt_licm_run(fn_: Val, blocks: Val, blkidx: Val, valtbl: Val) -> V
     }
 }
 
-/// Zero-alloc scan for `h.case` in one block's instruction vector.
-// local
-fn xa_air_opt_licm_insts_hcase_p(insts: Vec<Val>, i: i64, n: i64) -> bool {
-    if (i >= n) {
-        None
-    } else {
-        let op = xa_air_inst_op(al_vec_ref(insts, i));
-        if ((op == "h.case") || al_eq(op, sym("h.case"))) {
-            true
-        } else {
-            xa_air_opt_licm_insts_hcase_p(insts, al_wrap((i + 1)), n)
-        }
-    }
-}
-
 /// Zero-alloc scan for `h.case` across blocks `b..nb-1` (avoids allocating `iota` list in `xa-air-opt-licm-fn`).
 // local
 fn xa_air_opt_licm_blks_hcase_p(blocks: Vec<Val>, b: i64, nb: i64) -> bool {
@@ -1480,7 +1422,7 @@ fn xa_air_opt_licm_blks_hcase_p(blocks: Vec<Val>, b: i64, nb: i64) -> bool {
         None
     } else if al_truthy(&({
         let is = xa_air_blk_insts(al_vec_ref(blocks, b));
-        xa_air_opt_licm_insts_hcase_p(is, 0, is.len())
+        xa_air_opt_insts_has_hcase_p(is, 0, is.len())
     })) {
         true
     } else {
@@ -1564,24 +1506,6 @@ pub fn xa_air_opt_licm_dst_names(us: Val, groups: Val, acc: Val) -> Val {
     }
 }
 
-/// Name set of a list of names.
-pub fn xa_air_opt_licm_name_set(names: Val, m: Val) -> Val {
-    if names.is_none() {
-        m
-    } else {
-        xa_air_opt_licm_name_set(tail(names), map_put(m, head(names), true))
-    }
-}
-
-/// Points the def-block overrides of every name at the preheader `pre`.
-pub fn xa_air_opt_licm_move_names(names: Val, pre: Val, dm: Val) -> Val {
-    if names.is_none() {
-        dm
-    } else {
-        xa_air_opt_licm_move_names(tail(names), pre, map_put(dm, head(names), pre))
-    }
-}
-
 /// Adds the duplicates of every moved instruction of `us` to the function-wide merge map (duplicate -> `(var copy)`).
 pub fn xa_air_opt_licm_merge_kept(us: Val, groups: Val, merged: Val) -> Val {
     if us.is_none() {
@@ -1656,15 +1580,6 @@ pub fn xa_air_opt_licm_moved_p(ins: Val, hs: Val) -> Val {
     (pairp(dsts) && (tail(dsts).is_none() && hs.contains_key(nth(0, head(dsts)))))
 }
 
-/// Names of a destination or parameter list.
-pub fn xa_air_opt_licm_dst_list(dsts: Val, acc: Val) -> Val {
-    if dsts.is_none() {
-        acc
-    } else {
-        xa_air_opt_licm_dst_list(tail(dsts), cons(nth(0, head(dsts)), acc))
-    }
-}
-
 /// Forward scan of a block's staying instructions: names read before any definition in the block are added to
 /// `uses` (resolved through the merge map `msub`), destinations to `defs`. Returns `(uses defs)`.
 pub fn xa_air_opt_licm_lv_insts(insts: Val, i: i64, n: i64, hs: Val, msub: Val, uses: Val, defs: Val) -> Val {
@@ -1675,7 +1590,7 @@ pub fn xa_air_opt_licm_lv_insts(insts: Val, i: i64, n: i64, hs: Val, msub: Val, 
         if al_truthy(&(xa_air_opt_licm_moved_p(ins, hs))) {
             xa_air_opt_licm_lv_insts(insts, al_wrap((i + 1)), n, hs, msub, uses, defs)
         } else {
-            xa_air_opt_licm_lv_insts(insts, al_wrap((i + 1)), n, hs, msub, xa_air_opt_licm_lv_add_uses(xa_air_opt_licm_term_vars(xa_air_inst_args(ins), None), msub, uses, defs), xa_air_opt_licm_name_set(xa_air_opt_licm_dst_list(xa_air_inst_dsts(ins), None), defs))
+            xa_air_opt_licm_lv_insts(insts, al_wrap((i + 1)), n, hs, msub, xa_air_opt_licm_lv_add_uses(xa_air_opt_licm_term_vars(xa_air_inst_args(ins), None), msub, uses, defs), xa_obj_x64_str_set(xa_ffi_cstr_uc_lbls(xa_air_inst_dsts(ins), None), defs))
         }
     }
 }
@@ -1697,7 +1612,7 @@ pub fn xa_air_opt_licm_lv_blk(b: Val, bm: Val, blocks: Val, blkidx: Val, body: V
     let blk = al_vec_ref(blocks, b);
     let insts = bm.get(b);
     let term = xa_air_blk_term(blk);
-    let r = xa_air_opt_licm_lv_insts(insts, 0, insts.len(), hs, msub, HashMap::new(), xa_air_opt_licm_name_set(xa_air_opt_licm_dst_list(xa_air_blk_params(blk), None), HashMap::new()));
+    let r = xa_air_opt_licm_lv_insts(insts, 0, insts.len(), hs, msub, HashMap::new(), xa_obj_x64_str_set(xa_ffi_cstr_uc_lbls(xa_air_blk_params(blk), None), HashMap::new()));
     let uses = xa_air_opt_licm_lv_add_uses((if term.is_none() { None } else { xa_air_opt_licm_term_vars(xa_air_term_args(term), None) }), msub, nth(0, r), nth(1, r));
     let ss = xa_air_opt_blk_succs_opt(blk, blkidx, None);
     vec![
@@ -1864,7 +1779,7 @@ pub fn xa_air_opt_licm_pk_back(insts: Val, i: i64, hs: Val, msub: Val, valtbl: V
         xa_air_opt_licm_pk_back(insts, al_wrap((i - 1)), hs, msub, valtbl, if al_truthy(&(xa_air_opt_licm_moved_p(ins, hs))) {
             pk
         } else {
-            xa_air_opt_licm_pk_mark(xa_air_opt_licm_pk_add(xa_air_opt_licm_term_vars(xa_air_inst_args(ins), None), msub, valtbl, xa_air_opt_licm_pk_kill(xa_air_opt_licm_dst_list(xa_air_inst_dsts(ins), None), valtbl, pk)))
+            xa_air_opt_licm_pk_mark(xa_air_opt_licm_pk_add(xa_air_opt_licm_term_vars(xa_air_inst_args(ins), None), msub, valtbl, xa_air_opt_licm_pk_kill(xa_ffi_cstr_uc_lbls(xa_air_inst_dsts(ins), None), valtbl, pk)))
         })
     }
 }
@@ -2033,7 +1948,7 @@ pub fn xa_air_opt_licm_budget_measure(us: Val, groups: Val, subst: Val, opt: Val
     };
     let valtbl = cx[3];
     let msub = xa_air_opt_licm_merge_subst(subst, cx[8]);
-    let hs = xa_air_opt_licm_name_set(xa_air_opt_licm_dst_names(us0, groups, None), HashMap::new());
+    let hs = xa_obj_x64_str_set(xa_air_opt_licm_dst_names(us0, groups, None), HashMap::new());
     let pk = xa_air_opt_licm_pressure(bids, bm, cx[4], cx[9], cx[0], hs, msub, valtbl);
     let gpx = al_wrap((head(pk) - xa_air_opt_licm_gp_cap()));
     let fpx = al_wrap((tail(pk) - xa_air_opt_licm_fp_cap()));
@@ -2087,16 +2002,7 @@ pub fn xa_air_opt_licm_merge_subst(subst: Val, merged: Val) -> Val {
     if (subst.len() == 0) {
         merged
     } else {
-        xa_air_opt_licm_merge_subst_loop(map_keys(subst), subst, merged)
-    }
-}
-
-/// Tail-recursive key loop backing xa-air-opt-licm-merge-subst.
-pub fn xa_air_opt_licm_merge_subst_loop(ks: Val, subst: Val, m: Val) -> Val {
-    if ks.is_none() {
-        m
-    } else {
-        xa_air_opt_licm_merge_subst_loop(tail(ks), subst, map_put(m, head(ks), subst.get(head(ks))))
+        xa_air_r2m_merge_map(map_keys(subst), subst, merged)
     }
 }
 
@@ -2127,7 +2033,7 @@ pub fn xa_air_opt_licm_sink_box_at(insts: Vec<Val>, j: i64, n: i64) -> Val {
     let aa = (if ad.is_none() { None } else { xa_air_inst_args(a) });
     if (!((!ad.is_none()) &&
         (xa_air_opt_licm_opstr(xa_air_inst_op(a)) == "l.alloc") &&
-        (xa_air_v_dst_type(ad).to_string() == "ptr") &&
+        (xa_air_v_param_type(ad).to_string() == "ptr") &&
         xa_air_inst_facts(a).is_none() &&
         (xa_list_len(aa) == 2) &&
         al_truthy(&(xa_air_opt_licm_sink_imm_is_p(head(aa), 16))) &&
@@ -2149,7 +2055,7 @@ pub fn xa_air_opt_licm_sink_box_at(insts: Vec<Val>, j: i64, n: i64) -> Val {
             al_truthy(&(xa_air_opt_licm_sink_imm_is_p(nth(2, sa), 8))) &&
             (!td.is_none()) &&
             (xa_air_opt_licm_opstr(xa_air_inst_op(tg)) == "l.tag") &&
-            (xa_air_v_dst_type(td).to_string() == "val") &&
+            (xa_air_v_param_type(td).to_string() == "val") &&
             (xa_list_len(ta) == 2) &&
             al_truthy(&(xa_air_opt_licm_sink_var_is_p(head(ta), p))) &&
             al_truthy(&(xa_air_opt_licm_sink_imm_is_p(nth(1, ta), 5)))) {
@@ -2172,7 +2078,7 @@ pub fn xa_air_opt_licm_sink_bad_op_p(opstr: Val) -> Val {
 pub fn xa_air_opt_licm_sink_pdefs(dsts: Val, b: i64, pm: Val) -> Val {
     if (!pairp(dsts)) {
         pm
-    } else if (xa_air_v_dst_type(head(dsts)).to_string() == "ptr") {
+    } else if (xa_air_v_param_type(head(dsts)).to_string() == "ptr") {
         xa_air_opt_licm_sink_pdefs(tail(dsts), b, map_put(pm, xa_air_v_dst_name(head(dsts)), b))
     } else {
         xa_air_opt_licm_sink_pdefs(tail(dsts), b, pm)
@@ -2699,7 +2605,7 @@ pub fn xa_air_opt_licm_sink_unbox_of(ins: Val, xm: Val) -> Val {
     let args = (if ds.is_none() { None } else { xa_air_inst_args(ins) });
     let op = (if ds.is_none() { "" } else { xa_air_opt_licm_opstr(xa_air_inst_op(ins)) });
     if (((op == "l.load") || (op == "l.load.imm")) &&
-        (xa_air_v_dst_type(ds).to_string() == "f64") &&
+        (xa_air_v_param_type(ds).to_string() == "f64") &&
         (xa_list_len(args) == 3) &&
         al_eq(xa_air_v_op_tag(head(args)), sym("imm-type")) &&
         (xa_air_v_op_arg1(head(args)).to_string() == "f64") &&
@@ -2787,7 +2693,7 @@ pub fn xa_air_opt_licm_sink_clean_cands(cands: Val, um: Val, tm: Val, blocks: Ve
             xa_air_inst_args(al_vec_ref(xa_air_blk_insts(al_vec_ref(blocks, nth(2, c))), al_wrap((nth(3, c) + 1))))
         );
         xa_air_opt_licm_sink_clean_cands(tail(cands), um, tm, blocks, if (al_truthy(&(xa_air_opt_licm_sink_ptr_ok_p(c, um))) &&
-                (!(al_truthy(&(xa_air_pwf_gc_tainted_opnd_p(x, tm)))))) {
+                (!(al_truthy(&(xa_air_l_r1w_tainted_op_p(x, tm)))))) {
             cons(c, acc)
         } else {
             acc
@@ -2896,20 +2802,9 @@ pub fn xa_air_opt_licm_sink_fn(fn_: Val) -> Val {
     }
 }
 
-/// Function record named `fname` in a module's function list, or nil.
-pub fn xa_air_opt_licm_st_find_fn_loop(fns: Val, fname: Val) -> Val {
-    if fns.is_none() {
-        None
-    } else if (xa_air_fn_name(head(fns)) == fname) {
-        head(fns)
-    } else {
-        xa_air_opt_licm_st_find_fn_loop(tail(fns), fname)
-    }
-}
-
 /// Function record named `fname` in an AIR module, or nil.
 pub fn xa_air_opt_licm_st_find_fn(mod_: Val, fname: Val) -> Val {
-    xa_air_opt_licm_st_find_fn_loop(xa_air_mod_funcs(mod_), fname)
+    xa_air_rt_find_fn(xa_air_mod_funcs(mod_), fname)
 }
 
 /// True if every instruction in pure header `insts` is a single-dst trap-free scalar op safe to duplicate on entry.
@@ -2963,7 +2858,7 @@ fn xa_air_opt_l_hdr_clone_insts(insts: Val, i: Val, n: Val, dpfx: Val, sm: Val, 
         let nnm = concat(dpfx, i.to_string());
         let nargs = xa_air_opt_l_fd_subst_ops(xa_air_inst_args(ins), sm, None);
         let nins = xa_air_mk_inst(
-            vec![vec![nnm, xa_air_v_dst_type(d0)]],
+            vec![vec![nnm, xa_air_v_param_type(d0)]],
             xa_air_inst_op(ins),
             nargs,
             None,
@@ -3189,7 +3084,7 @@ pub fn xa_air_opt_l_sbpos_try_split_hdr(rpo: Val, blocks: Val, preds: Val, in_m:
                     let bps = xa_air_blk_params(blk);
                     let hp = xa_air_opt_l_sbpos_mk_pre_params(bps, hpfx, 0, None, None);
                     let pp = xa_air_opt_l_sbpos_mk_pre_params(bps, ppfx, 0, None, None);
-                    let sm0 = xa_air_opt_l_fd_subst_map(bps, tail(hp), HashMap::new());
+                    let sm0 = xa_air_r2j_bind_params(bps, tail(hp), HashMap::new());
                     let cl = xa_air_opt_l_hdr_clone_insts(insts, 0, ni, dpfx, sm0, None);
                     let c_pre = xa_air_opt_subst_op(c_op, tail(cl));
                     let ex_tm = xa_air_blk_term(al_vec_ref(blocks, b_ex));
@@ -3468,7 +3363,7 @@ fn xa_air_ni_scan_joins(blocks: Vec<Val>, b: i64, nb: i64, preds_m: Val, pred_cn
         let ps = xa_air_blk_params(blk);
         let pr = if (pairp(ps) &&
                 tail(ps).is_none() &&
-                (xa_air_v_dst_type(head(ps)).to_string() == "i64") &&
+                (xa_air_v_param_type(head(ps)).to_string() == "i64") &&
                 (pred_cnt.get(b) == 2)) {
             preds_m.get(b)
         } else {
@@ -3756,7 +3651,7 @@ fn xa_air_ni_fast_store_loop(insts: Vec<Val>, i: i64, n: i64, idx: Val, ak: Val,
                 }
             }
         } else if ((op == "l.sar") || (op == "l.trunc") || (op == "l.and") || (op == "l.val.bits")) {
-            if al_truthy(&(xa_air_ni_ops_has_var_p(as_, idx))) {
+            if al_truthy(&(xa_air_w13b_flat_ops_has_var_p(as_, idx))) {
                 None
             } else {
                 xa_air_ni_fast_store_loop(insts, al_wrap((i + 1)), n, idx, ak, found)
@@ -3764,17 +3659,6 @@ fn xa_air_ni_fast_store_loop(insts: Vec<Val>, i: i64, n: i64, idx: Val, ak: Val,
         } else {
             None
         }
-    }
-}
-
-// local
-fn xa_air_ni_ops_has_var_p(as_: Val, v: Val) -> Val {
-    if as_.is_none() {
-        None
-    } else if (al_eq(xa_air_v_op_tag(head(as_)), sym("var")) && (xa_air_v_op_arg1(head(as_)) == v)) {
-        true
-    } else {
-        xa_air_ni_ops_has_var_p(tail(as_), v)
     }
 }
 
@@ -4301,7 +4185,7 @@ fn xa_air_ni_has_cand_br_p(blocks: Vec<Val>, b: i64, nb: i64, blkidx: Val) -> bo
                                                                                         (
                                                                                             tail(jps).is_none() &&
                                                                                             (
-                                                                                                (xa_air_v_dst_type(head(jps)).to_string() == "i64") &&
+                                                                                                (xa_air_v_param_type(head(jps)).to_string() == "i64") &&
                                                                                                 (
                                                                                                     (xa_air_blk_insts(p1b).len() == 2) &&
                                                                                                     (

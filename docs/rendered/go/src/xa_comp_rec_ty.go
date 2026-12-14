@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 246 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 238 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -417,17 +417,6 @@ func xaGtrecResolvedFix(t0 any) any {
 	}
 }
 
-// Field of key `k` in sorted fields, or nil.
-func xaGtrecField(fields any, k any) any {
-	if (fields == nil) {
-		return nil
-	} else if alEqual(alHead(alHead(fields)), k) {
-		return alHead(fields)
-	} else {
-		return xaGtrecField(alTail(fields), k)
-	}
-}
-
 // Fields with the entry of key `k` replaced (or inserted) by `(k req tp)`.
 func xaGtrecFieldPut(fields any, k any, req any, tp any, pre any) any {
 	if (fields == nil) {
@@ -568,15 +557,6 @@ func xaGtrecAllOptP(fs any) any {
 	}
 }
 
-// Pushes every `(actual . expected)` pair onto the unifier worklist.
-func xaGtrecPushPairs(ps any, rem any) any {
-	if (ps == nil) {
-		return rem
-	} else {
-		return xaGtrecPushPairs(alTail(ps), alCons(alHead(ps), rem))
-	}
-}
-
 // True when unbound row variable `rv` occurs in the actual's field types or row.
 func xaGtrecRowOccursP(rv any, fa any, subst any) any {
 	return alAnd(
@@ -618,19 +598,19 @@ func xaGtrecUnifyRr(fa any, fe any, rem any, subst any, n any) any {
 	} else if alTruthy(xaGtrecNegClaimP(extra, subst)) {
 		return alCons(nil, subst)
 	} else if (erow == nil) {
-		return xaGtypUnifyLoopN(xaGtrecPushPairs(nth(1, c), rem), subst, n)
+		return xaGtypUnifyLoopN(xaObjWasmBs(nth(1, c), rem), subst, n)
 	} else if alEqual(alHead(erow), "uv") {
 		if alTruthy(xaGtrecRowOccursP(erow, fa, subst)) {
 			return alCons(nil, subst)
 		} else {
 			return xaGtypUnifyLoopN(
-				xaGtrecPushPairs(nth(1, c), rem),
+				xaObjWasmBs(nth(1, c), rem),
 				xaAvlPut(xaGtypUvKey(nth(1, erow)), xaGtrecMk(extra, nth(1, fa), arow, nth(3, fa)), subst),
 				n,
 			)
 		}
 	} else if ((extra == nil) && (!(arow == nil)) && alEqual(xaGtypDeref(arow, subst), erow)) {
-		return xaGtypUnifyLoopN(xaGtrecPushPairs(nth(1, c), rem), subst, n)
+		return xaGtypUnifyLoopN(xaObjWasmBs(nth(1, c), rem), subst, n)
 	} else {
 		return alCons(nil, subst)
 	}
@@ -774,7 +754,7 @@ func xaGtrecClaimPairs(a any, b any, rem any) any {
 	vb := xaGtrecView(b)
 	c := xaGtrecCmp(nth(0, va), nth(0, vb), true, nil, nil, nil)
 	rows := func() any { if ((!(nth(2, va) == nil)) && (!(nth(2, vb) == nil))) { return alCons(alCons(nth(2, va), nth(2, vb)), rem) }; return rem }()
-	return xaGtrecPushPairs(nth(1, c), rows)
+	return xaObjWasmBs(nth(1, c), rows)
 }
 
 // Invariant (`(pid ...)`) equality of two records: same keys, requiredness and openness, identical row, field
@@ -794,7 +774,7 @@ func xaGtrecInvEqPush(a any, b any, subst any, rem any) any {
 		(alEqual(ra, rb) ||
 			(pairp(ra) && alEqual(alHead(ra), "uv")) ||
 			(pairp(rb) && alEqual(alHead(rb), "uv")))) {
-		return xaGtrecPushPairs(nth(1, c), rem)
+		return xaObjWasmBs(nth(1, c), rem)
 	} else {
 		return alSym("fail")
 	}
@@ -831,7 +811,7 @@ func xaGtrecCastBadLoop(stk any, subst any, n any) any {
 				return true
 			} else {
 				return xaGtrecCastBadLoop(
-					xaGtrecPushInside(xaGtrecFieldTypes(xaGtrecFFields(fv), nil), nil, rem),
+					xaNtGrefPushPol(xaGtrecFieldTypes(xaGtrecFFields(fv), nil), nil, rem),
 					subst,
 					(n + 1),
 				)
@@ -847,7 +827,7 @@ func xaGtrecCastBadLoop(stk any, subst any, n any) any {
 		} else if (pairp(t0) &&
 			(alEqual(alHead(t0), "g") || alEqual(alHead(t0), "m") || alEqual(alHead(t0), "h"))) {
 			return xaGtrecCastBadLoop(
-				xaGtrecPushInside(
+				xaNtGrefPushPol(
 					func() any { if alEqual(alHead(t0), "h") { return xaGtypHetElems(t0) }; return nth(2, t0) }(),
 					true,
 					rem,
@@ -856,7 +836,7 @@ func xaGtrecCastBadLoop(stk any, subst any, n any) any {
 				(n + 1),
 			)
 		} else if (pairp(t0) && (alEqual(alHead(t0), "or") || alEqual(alHead(t0), "values"))) {
-			return xaGtrecCastBadLoop(xaGtrecPushInside(nth(1, t0), inside, rem), subst, (n + 1))
+			return xaGtrecCastBadLoop(xaNtGrefPushPol(nth(1, t0), inside, rem), subst, (n + 1))
 		} else {
 			return xaGtrecCastBadLoop(rem, subst, (n + 1))
 		}
@@ -867,15 +847,6 @@ func xaGtrecCastBadLoop(stk any, subst any, n any) any {
 // cast checks run after an unknown actual already bound open variables to `any`.
 func xaGtrecRowVarP(row any) any {
 	return (pairp(row) && (alEqual(alHead(row), "uv") || alEqual(alHead(row), "tp")))
-}
-
-// Pushes each type of `xs` with the inside-container flag.
-func xaGtrecPushInside(xs any, inside any, rem any) any {
-	if (pairp(xs) == nil) {
-		return rem
-	} else {
-		return xaGtrecPushInside(alTail(xs), inside, alCons(alCons(alHead(xs), inside), rem))
-	}
 }
 
 // True when no unknown value may be cast to `t2` even at a guarded boundary (a named row, or a record nested in
@@ -1219,7 +1190,7 @@ func xaGtrecErr(state any, msg any) any {
 func xaGtrecNoKey(state any, k any, fields any) any {
 	return xaGtrecErr(
 		state,
-		alCat("record has no key ", alCat(k, alCat(" (declared keys: ", alCat(xaRecJoinKeys(xaRecFieldKeys(fields, nil), ""), ")")))),
+		alCat("record has no key ", alCat(k, alCat(" (declared keys: ", alCat(xaRecJoinKeys(xaAirWproofTermIdxs(fields, nil), ""), ")")))),
 	)
 }
 
@@ -1270,7 +1241,7 @@ func xaGtrecGetUnion(ks any, fv any, acc any, state any, dyn any) any {
 	if (ks == nil) {
 		return alCons(func() any { if alEq(acc, alSym("none")) { return "nil" }; return acc }(), dyn)
 	} else {
-		f := xaGtrecField(xaGtrecFFields(fv), alHead(ks))
+		f := xaAirOptBwHeadGroup(xaGtrecFFields(fv), alHead(ks))
 		tp := func() any {
 			if (!(f == nil)) {
 				return xaGtrecReadType(f)
@@ -1291,7 +1262,7 @@ func xaGtrecOpGet(fv any, kt any, state any, dyn any) any {
 	ks := func() any { if (k == nil) { return xaGtrecKeyUnion(kt, alHead(dyn)) }; return nil }()
 	fs := xaGtrecFFields(fv)
 	if (!(k == nil)) {
-		f := xaGtrecField(fs, k)
+		f := xaAirOptBwHeadGroup(fs, k)
 		if (!(f == nil)) {
 			return alCons(xaGtrecReadType(f), dyn)
 		} else if alTruthy(xaGtrecFRigidP(fv)) {
@@ -1351,14 +1322,14 @@ func xaGtrecOpGetOr(fv any, kt any, dt any, state any, dyn any) any {
 		} else {
 			return xaGtrecJoinAll(fs, dt, dyn, sp)
 		}
-	} else if (xaGtrecField(fs, k) == nil) {
+	} else if (xaAirOptBwHeadGroup(fs, k) == nil) {
 		if alTruthy(xaGtrecFRigidP(fv)) {
 			return xaGtrecNoKey(state, k, fs)
 		} else {
 			return alCons(dt, dyn)
 		}
 	} else {
-		f := xaGtrecField(fs, k)
+		f := xaAirOptBwHeadGroup(fs, k)
 		ft := nth(2, f)
 		fit := func() any { if alEqual(dd, "nil") { return dyn }; return xaGtrecFits(dt, ft, dyn) }()
 		if ((nth(1, f) == nil) && alTruthy(xaGtypJaWashP(dt, ft, alHead(dyn)))) {
@@ -1391,7 +1362,7 @@ func xaGtrecPutRigidKeys(ks any, fv any, vt any, state any, dyn any) any {
 	if (ks == nil) {
 		return dyn
 	} else {
-		f := xaGtrecField(xaGtrecFFields(fv), alHead(ks))
+		f := xaAirOptBwHeadGroup(xaGtrecFFields(fv), alHead(ks))
 		if (f == nil) {
 			return xaGtrecNoKey(state, alHead(ks), xaGtrecFFields(fv))
 		} else {
@@ -1448,7 +1419,7 @@ func xaGtrecOpPut(t0 any, fv any, kt any, vt any, state any, dyn any) any {
 func xaGtrecOpDel(t0 any, fv any, kt any, state any, dyn any) any {
 	k := xaGtrecKeyLit(kt, alHead(dyn))
 	fs := xaGtrecFFields(fv)
-	f := func() any { if (k == nil) { return nil }; return xaGtrecField(fs, k) }()
+	f := func() any { if (k == nil) { return nil }; return xaAirOptBwHeadGroup(fs, k) }()
 	if ((k == nil) && alTruthy(xaGtrecFRigidP(fv))) {
 		return xaGtrecErr(
 			state,
@@ -1532,7 +1503,7 @@ func xaGtrecMergeClosed(as any, bs any, dyn any, acc any) any {
 func xaGtrecOptInFieldsP(bs any, as any) any {
 	if (bs == nil) {
 		return true
-	} else if (alTruthy(nth(1, alHead(bs))) || (!(xaGtrecField(as, alHead(alHead(bs))) == nil))) {
+	} else if (alTruthy(nth(1, alHead(bs))) || (!(xaAirOptBwHeadGroup(as, alHead(alHead(bs))) == nil))) {
 		return xaGtrecOptInFieldsP(alTail(bs), as)
 	} else {
 		return nil
@@ -1682,7 +1653,7 @@ func xaGtrecNarrowHas(cur any, k any, subst any) any {
 		return nil
 	} else {
 		fv := xaGtrecFlat(d, subst)
-		f := xaGtrecField(xaGtrecFFields(fv), k)
+		f := xaAirOptBwHeadGroup(xaGtrecFFields(fv), k)
 		if ((f == nil) || alTruthy(nth(1, f))) {
 			return nil
 		} else {
@@ -2015,7 +1986,7 @@ func xaAirPtwLocalPass(rpo any, blocks any, preds any, deadf any, exits any, ent
 					return alTail(xaAirPtwJoinEdges(es, exits, bps, entrySt, map[any]any{}, nil, strictP, deadf))
 				} else {
 					jr := xaAirPtwJoinEdges(es, exits, bps, map[any]any{}, map[any]any{}, true, strictP, deadf)
-					return xaAirPtwMergeParams(mapKeys(alTail(jr)), alTail(jr), xaAirPtwKillParams(bps, alHead(jr)))
+					return xaAirR2mMergeMap(mapKeys(alTail(jr)), alTail(jr), xaAirPtwKillParams(bps, alHead(jr)))
 				}
 			}()
 			insts := xaAirBlkInsts(blk)
@@ -2287,7 +2258,7 @@ func xaAirBrsTakenInsts(insts any, i int64, n int64, taken any) any {
 			insts,
 			alWrap((i + 1)),
 			n,
-			func() any { if pairp(ds) { return xaAirBrsTakenParams(ds, taken) }; return taken }(),
+			func() any { if pairp(ds) { return xaAirPwfGcDefDsts(ds, taken) }; return taken }(),
 		)
 	}
 }
@@ -2299,7 +2270,7 @@ func xaAirBrsTakenBlks(blocks any, i int64, nb int64, taken any) any {
 		return taken
 	} else {
 		blk := alVecRef(blocks, i)
-		t1 := xaAirBrsTakenParams(xaAirBlkParams(blk), taken)
+		t1 := xaAirPwfGcDefDsts(xaAirBlkParams(blk), taken)
 		insts := xaAirBlkInsts(blk)
 		return xaAirBrsTakenBlks(
 			blocks,
@@ -2307,16 +2278,6 @@ func xaAirBrsTakenBlks(blocks any, i int64, nb int64, taken any) any {
 			nb,
 			xaAirBrsTakenInsts(insts, 0, xaAirVNinsts(insts), t1),
 		)
-	}
-}
-
-// Insert block parameter names into `taken`.
-// local
-func xaAirBrsTakenParams(ps any, taken any) any {
-	if (ps == nil) {
-		return taken
-	} else {
-		return xaAirBrsTakenParams(alTail(ps), alPut(taken, xaAirVDstName(alHead(ps)), true))
 	}
 }
 
@@ -2435,31 +2396,6 @@ func xaAirBrsCountInOps(ops any, nm any, acc int64) int64 {
 	}
 }
 
-// Accumulate total SSA variable use counts across operand list `ops` into `uses-m` (Stage-0 tail-only worklist).
-// local
-func xaAirBrsAddUsesOps(ops any, usesM any) any {
-	if (ops == nil) {
-		return usesM
-	} else {
-		a := alHead(ops)
-		t0 := xaAirVOpTag(a)
-		if alEq(t0, alSym("var")) {
-			nm := xaAirVOpArg1(a)
-			c := alGet(usesM, nm)
-			return xaAirBrsAddUsesOps(
-				alTail(ops),
-				alPut(usesM, nm, func() any { if (c == nil) { return 1 }; return alWrap((c + 1)) }()),
-			)
-		} else if alEq(t0, alSym("blk-ref")) {
-			return xaAirBrsAddUsesOps(xaAppendFast(nth(2, a), alTail(ops)), usesM)
-		} else if alEq(t0, alSym("sw-arm")) {
-			return xaAirBrsAddUsesOps(alCons(nth(2, a), alTail(ops)), usesM)
-		} else {
-			return xaAirBrsAddUsesOps(alTail(ops), usesM)
-		}
-	}
-}
-
 // Accumulate SSA variable uses across instructions `insts[i..n-1]`.
 // local
 func xaAirBrsAddUsesInsts(insts any, i int64, n int64, usesM any) any {
@@ -2470,7 +2406,7 @@ func xaAirBrsAddUsesInsts(insts any, i int64, n int64, usesM any) any {
 			insts,
 			alWrap((i + 1)),
 			n,
-			xaAirBrsAddUsesOps(xaAirInstArgs(xaAirVInstAt(insts, i)), usesM),
+			xaAirR2u64UcntOps(xaAirInstArgs(xaAirVInstAt(insts, i)), usesM),
 		)
 	}
 }
@@ -2489,7 +2425,7 @@ func xaAirBrsCountUsesBlks(blocks any, i int64, nb int64, usesM any) any {
 			blocks,
 			alWrap((i + 1)),
 			nb,
-			func() any { if (tm == nil) { return u1 }; return xaAirBrsAddUsesOps(xaAirTermArgs(tm), u1) }(),
+			func() any { if (tm == nil) { return u1 }; return xaAirR2u64UcntOps(xaAirTermArgs(tm), u1) }(),
 		)
 	}
 }
@@ -2818,7 +2754,7 @@ func xaAirOptBrSelectLoop(fn any, rem int64, anyChg any) any {
 	} else {
 		bmap := xaAirBrsBlkMap(blocks, 0, nb, map[any]any{})
 		usesM := xaAirBrsCountUsesBlks(blocks, 0, nb, map[any]any{})
-		taken := xaAirBrsTakenBlks(blocks, 0, nb, xaAirBrsTakenParams(xaAirFnParams(fn), map[any]any{}))
+		taken := xaAirBrsTakenBlks(blocks, 0, nb, xaAirPwfGcDefDsts(xaAirFnParams(fn), map[any]any{}))
 		res := xaAirBrsRewriteBlks(blocks, 0, nb, bmap, usesM, 0, taken, nil, nil)
 		if alTruthy(alHead(res)) {
 			return xaAirOptBrSelectLoop(
@@ -2847,18 +2783,6 @@ func xaAirS3FixnumP(x any) any {
 	return (numberp(x) && (!f64p(x)) && (x >= -1152921504606846976) && (x <= 1152921504606846975))
 }
 
-// Replace element `idx` of list `xs` with `val`.
-// local
-func xaAirUsvSetNth(xs any, idx int64, val any, acc any) any {
-	if (xs == nil) {
-		return reverse(acc)
-	} else if (idx == 0) {
-		return xaRevPrepend(acc, alCons(val, alTail(xs)))
-	} else {
-		return xaAirUsvSetNth(alTail(xs), alWrap((idx - 1)), val, alCons(alHead(xs), acc))
-	}
-}
-
 // True when `nm` is a parameter of the function entry block (guaranteed to dominate every block including `eb`).
 // local
 func xaAirUsvInParamsP(ps any, nm any) any {
@@ -2874,7 +2798,7 @@ func xaAirUsvInParamsP(ps any, nm any) any {
 // Scan all cloned blocks `cblks` to verify raw-IV unboxing of `(ivp val (fix))` -> `(sar0 i64)` is 100% closed.
 // local
 func xaAirUsvCheck(cblks any, fh any, pidx int64, ivp any, ivx any, sar0 any, c int64, valtbl any, eps any) any {
-	fblk := xaAirOptLoopFindBlk(cblks, fh)
+	fblk := xaAirOptLoopFindNamed(cblks, fh)
 	fi := func() any { if (fblk == nil) { return nil }; return xaAirBlkInsts(fblk) }()
 	cmpR := func() any { if (fi == nil) { return nil }; return xaAirUsvFindHdrCmp(fi, 0, alLen(fi), ivx, valtbl, eps) }()
 	m0 := func() any {
@@ -3149,7 +3073,7 @@ func xaAirUsvTermOkP(tm any, fh any, pidx int64, ivp any, bm any, am any, fm any
 							return alAnd(
 								alHas(fm, xaAirVOpArg1(nth(pidx, jargs))),
 								func() any {
-									return xaAirUsvOpsFreeP(xaAirUsvSetNth(jargs, pidx, []any{alSym("imm-i"), 0}, nil), ivp, bm, am, fm)
+									return xaAirUsvOpsFreeP(xaWordZivListSet(jargs, pidx, []any{alSym("imm-i"), 0}, nil), ivp, bm, am, fm)
 								},
 							)
 						},
@@ -3171,7 +3095,7 @@ func xaAirUsvRwBlks(cblks any, fh any, pidx int64, sar0 any, cu int64, cid any, 
 		blk := alHead(cblks)
 		bn := xaAirBlkName(blk)
 		isH := alEqual(bn, fh)
-		ps := func() any { if alTruthy(isH) { return xaAirUsvSetNth(xaAirBlkParams(blk), pidx, []any{sar0, "i64"}, nil) }; return xaAirBlkParams(blk) }()
+		ps := func() any { if alTruthy(isH) { return xaWordZivListSet(xaAirBlkParams(blk), pidx, []any{sar0, "i64"}, nil) }; return xaAirBlkParams(blk) }()
 		insts := xaAirBlkInsts(blk)
 		ni := xaAirUsvRwInsts(insts, 0, alLen(insts), sar0, cu, cid, lmOp, sw, cmpOp, bm, am, fm, nil)
 		tm := xaAirBlkTerm(blk)
@@ -3194,7 +3118,7 @@ func xaAirUsvRwBlks(cblks any, fh any, pidx int64, sar0 any, cu int64, cid any, 
 						[]any{
 							alSym("blk-ref"),
 							fh,
-							xaAirUsvSetNth(jargs, pidx, []any{alSym("var"), alGet(fm, fv)}, nil),
+							xaWordZivListSet(jargs, pidx, []any{alSym("var"), alGet(fm, fv)}, nil),
 						},
 					},
 					xaAirTermSrc(tm),
@@ -3395,7 +3319,7 @@ func xaAirUsvInferStride(backs any, blocks []any, pidx int64, ivp any, c int64) 
 // local
 func xaAirUsvBackStep(insts []any, fv any, ivp any) int64 {
 	n := alLen(insts)
-	fi := xaAirUsvFindDef(insts, 0, n, fv)
+	fi := xaWordLFindDef(insts, 0, n, fv)
 	fop := func() any { if (fi == nil) { return "" }; return alStr(xaAirInstOp(fi)) }()
 	fas := func() any { if (fi == nil) { return nil }; return xaAirInstArgs(fi) }()
 	if (!(alEqual(fop, "l.fix.word") &&
@@ -3404,7 +3328,7 @@ func xaAirUsvBackStep(insts []any, fv any, ivp any) int64 {
 		alEq(xaAirVOpTag(alHead(fas)), alSym("var")))) {
 		return -1
 	} else {
-		ai := xaAirUsvFindDef(insts, 0, n, xaAirVOpArg1(alHead(fas)))
+		ai := xaWordLFindDef(insts, 0, n, xaAirVOpArg1(alHead(fas)))
 		aop := func() any { if (ai == nil) { return "" }; return alStr(xaAirInstOp(ai)) }()
 		aas := func() any { if (ai == nil) { return nil }; return xaAirInstArgs(ai) }()
 		if (!(alEqual(aop, "l.add") &&
@@ -3414,7 +3338,7 @@ func xaAirUsvBackStep(insts []any, fv any, ivp any) int64 {
 			alTruthy(xaAirS3FixnumP(xaAirVOpArg1(nth(1, aas)))))) {
 			return -1
 		} else {
-			bi := xaAirUsvFindDef(insts, 0, n, xaAirVOpArg1(nth(0, aas)))
+			bi := xaWordLFindDef(insts, 0, n, xaAirVOpArg1(nth(0, aas)))
 			bop := func() any { if (bi == nil) { return "" }; return alStr(xaAirInstOp(bi)) }()
 			bas := func() any { if (bi == nil) { return nil }; return xaAirInstArgs(bi) }()
 			if (alEqual(bop, "l.val.bits") &&
@@ -3426,21 +3350,6 @@ func xaAirUsvBackStep(insts []any, fv any, ivp any) int64 {
 			} else {
 				return -1
 			}
-		}
-	}
-}
-
-// local
-func xaAirUsvFindDef(insts []any, i int64, n int64, nm any) any {
-	if (i >= n) {
-		return nil
-	} else {
-		ins := alVecRef(insts, i)
-		ds := xaAirInstDsts(ins)
-		if (pairp(ds) && (alTail(ds) == nil) && alEqual(xaAirVDstName(alHead(ds)), nm)) {
-			return ins
-		} else {
-			return xaAirUsvFindDef(insts, alWrap((i + 1)), n, nm)
 		}
 	}
 }
@@ -3476,7 +3385,7 @@ func xaAirUsvLvMatchesP(blocks []any, b int64, nb int64, lv any, lspec any) any 
 		return nil
 	} else {
 		insts := xaAirBlkInsts(alVecRef(blocks, b))
-		di := xaAirUsvFindDef(insts, 0, alLen(insts), lv)
+		di := xaWordLFindDef(insts, 0, alLen(insts), lv)
 		if (di == nil) {
 			return xaAirUsvLvMatchesP(blocks, alWrap((b + 1)), nb, lv, lspec)
 		} else {
@@ -3502,7 +3411,7 @@ func xaAirUsvReqSet(einsts []any, n int64, wl any, seen any, fuel int64) any {
 			return xaAirUsvReqSet(einsts, n, alTail(wl), seen, fuel)
 		} else {
 			seen1 := alPut(seen, v, true)
-			ins := xaAirUsvFindDef(einsts, 0, n, v)
+			ins := xaWordLFindDef(einsts, 0, n, v)
 			op := func() any { if (ins == nil) { return "" }; return alStr(xaAirInstOp(ins)) }()
 			as := func() any { if (ins == nil) { return nil }; return xaAirInstArgs(ins) }()
 			wl1 := func() any {
@@ -3677,7 +3586,7 @@ func xaAirUsvTryParams(blocks []any, h int64, nb int64, hnm any, ps any, pidx in
 		p := alHead(ps)
 		ivp := xaAirVDstName(p)
 		isFix := alAnd(
-			alEqual(alStr(xaAirVDstType(p)), "val"),
+			alEqual(alStr(xaAirVParamType(p)), "val"),
 			func() any {
 				return xaAirOptLicmTagP(xaAirVParamFacts(p), "fix")
 			},
@@ -3773,10 +3682,10 @@ func xaAirUsvTryParams(blocks []any, h int64, nb int64, hnm any, ps any, pidx in
 						}
 					}()
 					etm := xaAirBlkTerm(eblk)
-					etas := xaAirUsvSetNth(
+					etas := xaWordZivListSet(
 						xaAirTermArgs(etm),
 						eargIdx,
-						[]any{alSym("blk-ref"), hnm, xaAirUsvSetNth(edps, pidx, []any{alSym("var"), b0U}, nil)},
+						[]any{alSym("blk-ref"), hnm, xaWordZivListSet(edps, pidx, []any{alSym("var"), b0U}, nil)},
 						nil,
 					)
 					neblk := xaAirMkBlk(
@@ -3912,24 +3821,13 @@ func xaAirSbbNoEscapeP(blocks []any, b int64, nb int64, bset any, dset any) any 
 }
 
 // local
-func xaAirSbbBrefUsesAnyP(as any, dset any) any {
-	if (as == nil) {
-		return nil
-	} else if (alEq(xaAirVOpTag(alHead(as)), alSym("var")) && alHas(dset, xaAirVOpArg1(alHead(as)))) {
-		return true
-	} else {
-		return xaAirSbbBrefUsesAnyP(alTail(as), dset)
-	}
-}
-
-// local
 func xaAirSbbOpsUsesAnyP(as any, dset any) any {
 	if (as == nil) {
 		return nil
 	} else if (alEq(xaAirVOpTag(alHead(as)), alSym("var")) && alHas(dset, xaAirVOpArg1(alHead(as)))) {
 		return true
 	} else if (alEq(xaAirVOpTag(alHead(as)), alSym("blk-ref")) &&
-		alTruthy(xaAirSbbBrefUsesAnyP(xaAirVOpArg2(alHead(as)), dset))) {
+		alTruthy(xaAirOptShl3AnyWatchedFlatP(xaAirVOpArg2(alHead(as)), dset))) {
 		return true
 	} else if (alEq(xaAirVOpTag(alHead(as)), alSym("sw-arm")) &&
 		alTruthy(func() any {
@@ -3937,7 +3835,7 @@ func xaAirSbbOpsUsesAnyP(as any, dset any) any {
 			return alOr(
 				(!(alEq(xaAirVOpTag(bref), alSym("blk-ref")))),
 				func() any {
-					return xaAirSbbBrefUsesAnyP(xaAirVOpArg2(bref), dset)
+					return xaAirOptShl3AnyWatchedFlatP(xaAirVOpArg2(bref), dset)
 				},
 			)
 		}())) {
@@ -4280,7 +4178,7 @@ func xaAirS3TryCmp(ins any, op any, ds any, as any, defM any, uwM any, valtbl an
 	if (!(alTruthy(xaAirS3CmpOpP(op)) &&
 		pairp(ds) &&
 		(alTail(ds) == nil) &&
-		alEqual(alStr(xaAirVDstType(alHead(ds))), "b1") &&
+		alEqual(alStr(xaAirVParamType(alHead(ds))), "b1") &&
 		pairp(as) &&
 		pairp(alTail(as)) &&
 		(alTail(alTail(as)) == nil))) {
@@ -4416,7 +4314,7 @@ func xaAirBpObjlenInsts(insts []any, i int64, n int64, b int64, valtbl any, m an
 							(alTail(ds) == nil),
 							func() any {
 								return alAnd(
-									alEqual(alStr(xaAirVDstType(alHead(ds))), "i64"),
+									alEqual(alStr(xaAirVParamType(alHead(ds))), "i64"),
 									func() any {
 										return xaAirOptLicmVecLenArgsP(as, valtbl)
 									},
@@ -5045,7 +4943,7 @@ func xaAirR1PropBlk(insts []any, i int64, n int64, swM any, m8M any, vt any) any
 	} else {
 		ins := alVecRef(insts, i)
 		ds := xaAirInstDsts(ins)
-		if (!(pairp(ds) && (alTail(ds) == nil) && alEqual(alStr(xaAirVDstType(alHead(ds))), "i64"))) {
+		if (!(pairp(ds) && (alTail(ds) == nil) && alEqual(alStr(xaAirVParamType(alHead(ds))), "i64"))) {
 			return xaAirR1PropBlk(insts, alWrap((i + 1)), n, swM, m8M, vt)
 		} else {
 			dn := xaAirVDstName(alHead(ds))
@@ -5150,7 +5048,7 @@ func xaAirR1PropBpsOne(ps any, pi int64, edges any, swM any) any {
 	} else {
 		p := alHead(ps)
 		pnm := xaAirVDstName(p)
-		pty := alStr(xaAirVDstType(p))
+		pty := alStr(xaAirVParamType(p))
 		if (!(alEqual(pty, "i64"))) {
 			return xaAirR1PropBpsOne(alTail(ps), alWrap((pi + 1)), edges, swM)
 		} else {

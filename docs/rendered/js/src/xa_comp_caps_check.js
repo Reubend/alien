@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 167 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 164 fns, 0 structs | 0 effectful]
 // effects: pmap=2
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -145,15 +145,6 @@ function xaFncapInitCands(names, fncaps, funs, info, globs, stypes, acc) {
   }
 }
 
-/** Pushes a list of expressions tagged with `(sh . all-lex)` onto the call-site verification stack. */
-function xaFncapSPush(exprs, sh, allLex, stk) {
-  if ((exprs === null)) {
-    return stk;
-  } else {
-    return xaFncapSPush(tail(exprs), sh, allLex, cons([head(exprs), sh, allLex], stk));
-  }
-}
-
 /** Pushes `let` RHS expressions onto the call-site verification stack. */
 function xaFncapSPushLetRhss(bnds, sh, allLex, stk) {
   if ((bnds === null)) {
@@ -172,7 +163,7 @@ function xaFncapSPushLetstar(bnds, sh, allLex, stk) {
   } else {
     const b = head(bnds);
     const s1 = ((pairp(b) && pairp(tail(b))) ? cons([nth(1n, b), sh, allLex], stk) : stk);
-    const bns = xaO2LetBndNames([b], null);
+    const bns = xaCapLetNames([b], null);
     const nsh = xaSymSetAddList(bns, sh);
     const nlex = xaSymSetAddList(bns, allLex);
     return xaFncapSPushLetstar(tail(bnds), nsh, nlex, s1);
@@ -185,19 +176,8 @@ function xaFncapSPushCond(cls, sh, allLex, stk) {
     return stk;
   } else {
     const cl = head(cls);
-    const s1 = (pairp(cl) ? xaFncapSPush(cl, sh, allLex, stk) : stk);
+    const s1 = (pairp(cl) ? xaPurePushItems(cl, sh, allLex, stk) : stk);
     return xaFncapSPushCond(tail(cls), sh, allLex, s1);
-  }
-}
-
-/** Pushes `case` arm bodies onto the call-site verification stack. */
-function xaFncapSPushCase(cls, sh, allLex, stk) {
-  if ((cls === null)) {
-    return stk;
-  } else {
-    const cl = head(cls);
-    const s1 = (pairp(cl) ? xaFncapSPush(tail(cl), sh, allLex, stk) : stk);
-    return xaFncapSPushCase(tail(cls), sh, allLex, s1);
   }
 }
 
@@ -307,7 +287,7 @@ function xaFncapVerifySitesLoop(stk, curFn, curPmap, funs, info, globs, fncaps, 
       const hd = head(expr);
       const args = tail(expr);
       if ((symbolp(hd) === null)) {
-        return xaFncapVerifySitesLoop(xaFncapSPush(expr, sh, allLex, rem), curFn, curPmap, funs, info, globs, fncaps, stypes, cands);
+        return xaFncapVerifySitesLoop(xaPurePushItems(expr, sh, allLex, rem), curFn, curPmap, funs, info, globs, fncaps, stypes, cands);
       } else {
         switch (hd) {
           case sym("quote"):
@@ -321,10 +301,10 @@ function xaFncapVerifySitesLoop(stk, curFn, curPmap, funs, info, globs, fncaps, 
             } else {
               const bnds = head(args);
               const s1 = xaFncapSPushLetRhss(bnds, sh, allLex, rem);
-              const bns = xaO2LetBndNames(bnds, null);
+              const bns = xaCapLetNames(bnds, null);
               const nsh = xaSymSetAddList(bns, sh);
               const nlex = xaSymSetAddList(bns, allLex);
-              return xaFncapVerifySitesLoop(xaFncapSPush(tail(args), nsh, nlex, s1), curFn, curPmap, funs, info, globs, fncaps, stypes, cands);
+              return xaFncapVerifySitesLoop(xaPurePushItems(tail(args), nsh, nlex, s1), curFn, curPmap, funs, info, globs, fncaps, stypes, cands);
             }
           }
           case sym("let*"):
@@ -335,7 +315,7 @@ function xaFncapVerifySitesLoop(stk, curFn, curPmap, funs, info, globs, fncaps, 
               const lr = xaFncapSPushLetstar(head(args), sh, allLex, rem);
               const nsh = head(head(lr));
               const nlex = tail(head(lr));
-              return xaFncapVerifySitesLoop(xaFncapSPush(tail(args), nsh, nlex, tail(lr)), curFn, curPmap, funs, info, globs, fncaps, stypes, cands);
+              return xaFncapVerifySitesLoop(xaPurePushItems(tail(args), nsh, nlex, tail(lr)), curFn, curPmap, funs, info, globs, fncaps, stypes, cands);
             }
           }
           case sym("mv-let"):
@@ -347,7 +327,7 @@ function xaFncapVerifySitesLoop(stk, curFn, curPmap, funs, info, globs, fncaps, 
               const pns = xaPureParamNames(head(args), null);
               const nsh = xaSymSetAddList(pns, sh);
               const nlex = xaSymSetAddList(pns, allLex);
-              const s1 = cons([nth(1n, args), sh, allLex], xaFncapSPush(tail(tail(args)), nsh, nlex, rem));
+              const s1 = cons([nth(1n, args), sh, allLex], xaPurePushItems(tail(tail(args)), nsh, nlex, rem));
               return xaFncapVerifySitesLoop(s1, curFn, curPmap, funs, info, globs, fncaps, stypes, cands);
             }
           }
@@ -360,7 +340,7 @@ function xaFncapVerifySitesLoop(stk, curFn, curPmap, funs, info, globs, fncaps, 
               const pns = nth(1n, lh);
               const nsh = xaSymSetAddList(pns, sh);
               const nlex = xaSymSetAddList(pns, allLex);
-              return xaFncapVerifySitesLoop(xaFncapSPush(nth(4n, lh), nsh, nlex, rem), curFn, curPmap, funs, info, globs, fncaps, stypes, cands);
+              return xaFncapVerifySitesLoop(xaPurePushItems(nth(4n, lh), nsh, nlex, rem), curFn, curPmap, funs, info, globs, fncaps, stypes, cands);
             }
           }
           case sym("cond"):
@@ -372,7 +352,7 @@ function xaFncapVerifySitesLoop(stk, curFn, curPmap, funs, info, globs, fncaps, 
             if ((pairp(args) === null)) {
               return xaFncapVerifySitesLoop(rem, curFn, curPmap, funs, info, globs, fncaps, stypes, cands);
             } else {
-              return xaFncapVerifySitesLoop(cons([head(args), sh, allLex], xaFncapSPushCase(tail(args), sh, allLex, rem)), curFn, curPmap, funs, info, globs, fncaps, stypes, cands);
+              return xaFncapVerifySitesLoop(cons([head(args), sh, allLex], xaO2BcePushCase(tail(args), sh, allLex, rem)), curFn, curPmap, funs, info, globs, fncaps, stypes, cands);
             }
           }
           case sym("if"):
@@ -384,7 +364,7 @@ function xaFncapVerifySitesLoop(stk, curFn, curPmap, funs, info, globs, fncaps, 
           case sym("values"):
           case sym("with-arena"):
           {
-            return xaFncapVerifySitesLoop(xaFncapSPush(args, sh, allLex, rem), curFn, curPmap, funs, info, globs, fncaps, stypes, cands);
+            return xaFncapVerifySitesLoop(xaPurePushItems(args, sh, allLex, rem), curFn, curPmap, funs, info, globs, fncaps, stypes, cands);
           }
           default:
           {
@@ -395,7 +375,7 @@ function xaFncapVerifySitesLoop(stk, curFn, curPmap, funs, info, globs, fncaps, 
               const s1 = (pairp(tail(args)) ? cons([nth(1n, args), sh, allLex], rem) : rem);
               return xaFncapVerifySitesLoop(s1, curFn, curPmap, funs, info, globs, fncaps, stypes, cands);
             } else if (al_equal(hn, "__xa_while")) {
-              return xaFncapVerifySitesLoop(xaFncapSPush(args, sh, allLex, rem), curFn, curPmap, funs, info, globs, fncaps, stypes, cands);
+              return xaFncapVerifySitesLoop(xaPurePushItems(args, sh, allLex, rem), curFn, curPmap, funs, info, globs, fncaps, stypes, cands);
             } else if (((xaSbHasP(hn, allLex) === null) && (!(xaSbGetVal(hn, cands) === null)))) {
               const ce = xaSbGetVal(hn, cands);
               const frec = xaSbGetVal(hn, funs);
@@ -409,9 +389,9 @@ function xaFncapVerifySitesLoop(stk, curFn, curPmap, funs, info, globs, fncaps, 
                   : null
               );
               const cands1 = (al_truthy(ok) ? cands : xaSbPut(hn, null, cands));
-              return xaFncapVerifySitesLoop(xaFncapSPush(args, sh, allLex, rem), curFn, curPmap, funs, info, globs, fncaps, stypes, cands1);
+              return xaFncapVerifySitesLoop(xaPurePushItems(args, sh, allLex, rem), curFn, curPmap, funs, info, globs, fncaps, stypes, cands1);
             } else {
-              return xaFncapVerifySitesLoop(xaFncapSPush(args, sh, allLex, rem), curFn, curPmap, funs, info, globs, fncaps, stypes, cands);
+              return xaFncapVerifySitesLoop(xaPurePushItems(args, sh, allLex, rem), curFn, curPmap, funs, info, globs, fncaps, stypes, cands);
             }
           }
         }
@@ -433,7 +413,7 @@ function xaFncapVerifyAllFns(names, funs, info, globs, fncaps, stypes, cands) {
       const pnames = xaPureParamNames(nth(2n, frec), null);
       const pmap = xaFncapParamIdxMap(pnames, 0n, null);
       const plex = xaSymSetAddList(pnames, null);
-      const cands1 = xaFncapVerifySitesLoop(xaFncapSPush(nth(3n, frec), null, plex, null), fn, pmap, funs, info, globs, fncaps, stypes, cands);
+      const cands1 = xaFncapVerifySitesLoop(xaPurePushItems(nth(3n, frec), null, plex, null), fn, pmap, funs, info, globs, fncaps, stypes, cands);
       return xaFncapVerifyAllFns(tail(names), funs, info, globs, fncaps, stypes, cands1);
     }
   }
@@ -447,7 +427,7 @@ function xaFncapSafeIndInfo(names, funs, info, globs, fncaps, stypes, xcmtops) {
   const __th_1 = null;
   const __th_2 = xaFncapInitCands(names, fncaps, funs, info, globs, stypes, __th_1);
   const __th_3 = xaFncapVerifyAllFns(names, funs, info, globs, fncaps, stypes, __th_2);
-  return xaFncapVerifySitesLoop(xaFncapSPush(xcmtops, null, null, null), null, null, funs, info, globs, fncaps, stypes, __th_3);
+  return xaFncapVerifySitesLoop(xaPurePushItems(xcmtops, null, null, null), null, null, funs, info, globs, fncaps, stypes, __th_3);
 }
 
 /**
@@ -2723,11 +2703,11 @@ function xaRstlStripParams(ps) {
 /** Fixed-parameter count a `(lambda ...)` literal declares before `&rest`, or `-1` when it is not variadic. */
 function xaRstlLamRidx(e) {
   if ((pairp(e) &&
-    al_truthy(xaProperListP(e)) &&
+    al_truthy(xaAsmProperListP(e)) &&
     symbolp(head(e)) &&
     al_equal(stringDowncase(al_str(head(e))), "lambda") &&
     pairp(tail(e)) &&
-    al_truthy(xaProperListP(nth(1n, e))))) {
+    al_truthy(xaAsmProperListP(nth(1n, e))))) {
     return xaRestMarkerIdx(nth(1n, e), 0n);
   } else {
     return -1n;
@@ -2775,7 +2755,7 @@ function xaRstlTailProperP(e, rmap) {
     return true;
   } else if ((pairp(e) === null)) {
     return null;
-  } else if ((xaProperListP(e) === null)) {
+  } else if ((xaAsmProperListP(e) === null)) {
     return null;
   } else if ((symbolp(head(e)) === null)) {
     return null;
@@ -2784,7 +2764,7 @@ function xaRstlTailProperP(e, rmap) {
     if (al_equal(hn, "__xa_b_list")) {
       return true;
     } else if (al_equal(hn, "quote")) {
-      return (pairp(tail(e)) ? xaProperListP(nth(1n, e)) : null);
+      return (pairp(tail(e)) ? xaAsmProperListP(nth(1n, e)) : null);
     } else if (al_equal(hn, "list")) {
       return al_bool((xaRstlGet("list", rmap) === null));
     } else {
@@ -3029,7 +3009,7 @@ function xaRstlLet(hd, bnds, body, rmapInit, rmapBody, star, kstk) {
  */
 function xaRstlUniqInner(e) {
   if ((pairp(e) &&
-    al_truthy(xaProperListP(e)) &&
+    al_truthy(xaAsmProperListP(e)) &&
     symbolp(head(e)) &&
     al_equal(al_str(head(e)), "__xa_uniq") &&
     al_equal(xaListLen(e), 4n))) {
@@ -3166,7 +3146,7 @@ function xaRstlExpr(e, rmap, kstk) {
     }
   } else if ((pairp(e) === null)) {
     return xaRstlCont(e, kstk);
-  } else if ((xaProperListP(e) === null)) {
+  } else if ((xaAsmProperListP(e) === null)) {
     return xaRstlCont(e, kstk);
   } else if ((xaRstlLamRidx(head(e)) >= 0n)) {
     return xaRstlCallee(head(e), rmap, cons([8n, tail(e), rmap, xaRstlLamRidx(head(e)), null, head(e)], kstk));
@@ -3396,22 +3376,11 @@ function xaRstlHasRestCase(cls, stk) {
       return xaRstlHasRestLoop(stk);
     }
   } else if (pairp(head(cls))) {
-    return xaRstlHasRestCase(tail(cls), xaRstlPushForms(tail(head(cls)), stk));
+    return xaRstlHasRestCase(tail(cls), xaTgxPushElems(tail(head(cls)), stk));
   } else if (al_eq(head(cls), sym("&rest"))) {
     return true;
   } else {
     return xaRstlHasRestCase(tail(cls), stk);
-  }
-}
-
-/** Pushes every form of a body list (and a dotted tail atom) onto the `xa-rstl-has-rest-loop` stack. */
-function xaRstlPushForms(xs, stk) {
-  if (pairp(xs)) {
-    return xaRstlPushForms(tail(xs), cons(head(xs), stk));
-  } else if ((xs === null)) {
-    return stk;
-  } else {
-    return cons(xs, stk);
   }
 }
 
@@ -3698,7 +3667,7 @@ function xaTrBimplCons(xs, acc) {
   if (((pairp(xs) === null) || al_truthy(xaTrefWhereKwP(head(xs))))) {
     return reverse(acc);
   } else {
-    const e = ((pairp(head(xs)) && al_truthy(xaProperListP(head(xs)))) ? xaTrLows(head(xs), null) : null);
+    const e = ((pairp(head(xs)) && al_truthy(xaAsmProperListP(head(xs)))) ? xaTrLows(head(xs), null) : null);
     return xaTrBimplCons(tail(xs), ((xaListLen(e) >= 2n) ? cons(e, acc) : acc));
   }
 }
@@ -3713,9 +3682,9 @@ function xaTrValidImplConsP(cs) {
   } else if ((pairp(cs) === null)) {
     return null;
   } else if ((pairp(head(cs)) &&
-    al_truthy(xaProperListP(head(cs))) &&
+    al_truthy(xaAsmProperListP(head(cs))) &&
     (xaListLen(head(cs)) >= 2n) &&
-    al_truthy(xaTrValidSupersP(head(cs))))) {
+    al_truthy(xaTrValidEffsP(head(cs))))) {
     return xaTrValidImplConsP(tail(cs));
   } else {
     return null;

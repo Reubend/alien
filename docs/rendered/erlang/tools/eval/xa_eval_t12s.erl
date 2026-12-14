@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 119 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 122 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xae_t12s_nm/1, xae_t12s_hd/1, xae_t12s_tag/1, xae_t12s_wrap/2, xae_t12s_uniq/2, xae_t12s_subset_p/2, xae_t12s_len_slot/2, xae_t12s_vn_sty/5, xae_t12s_ety_sty/3, xae_t12s_ety_app/4, xae_t12s_subst/2, xae_t12s_sub_map/3, xae_t12s_resolve/4, xae_t12s_resolve_all/4, xae_t12s_decl_sty/3, xae_t12s_fmt_list/2, xae_t12s_pure_eff_p/1, xae_t12s_fmt/1, xae_t12s_len_disp/1, xae_t12s_vn_disp/2, xae_t12s_syms_disp/1, xae_t12s_syms_join/2, xae_t12s_disp/1, xae_t12s_sym_bad/2, xae_t12s_join/2, xae_t12s_has_var_p/1, xae_t12s_len_msg/2, xae_t12s_vn_arg/3, xae_t12s_ret_bad/2, xae_t12s_variadic_p/1, xae_t12s_param_stys/4, xae_t12s_ret_texpr/1, xae_t12s_ret_sty/3, xae_t12s_ret_contract_p/1, xae_t12s_sig/2, xae_t12s_def_head_p/1, xae_t12s_def_name/1, xae_t12s_count_defs/2, xae_t12s_count_variants/2, xae_t12s_collect/4, xae_t12s_cx_fn/1, xae_t12s_cx_tps/1, xae_t12s_cx_sigs/1, xae_t12s_cx_smap/1, xae_t12s_cx_counts/1, xae_t12s_cx_effmap/1, xae_t12s_call_sig/4, xae_t12s_bi_p/3, xae_t12s_lit_list_len/3, xae_t12s_fromlist_kind/1, xae_t12s_make_kind/1, xae_t12s_keeplen_kind/1, xae_t12s_packed_sty/4, xae_t12s_call_binds/5, xae_t12s_call_ret/4, xae_t12s_join_all/4, xae_t12s_last/1, xae_t12s_sty_form/4, xae_t12s_uncond_p/2, xae_t12s_cond_sty/4, xae_t12s_sty/3, xae_t12s_drop_mentioned/2, xae_t12s_dead/1, xae_t12s_dead_p/1, xae_t12s_mentions_local_p/2, xae_t12s_narrow_eq/3, xae_t12s_cmp_head_p/1, xae_t12s_inert_test_p/3, xae_t12s_narrow/4, xae_t12s_narrow_fold/4, xae_t12s_bind_param/3, xae_t12s_bind_def_params/3, xae_t12s_bind_def_loop/3, xae_t12s_bind_params/3, xae_t12s_bnd_ty/3, xae_t12s_bnd_name/1, xae_t12s_let_env/4, xae_t12s_let_env_loop/5, xae_t12s_bind_all_syms/2, xae_t12s_fail/2, xae_t12s_chk_args/8, xae_t12s_chk_send/3, xae_t12s_chk_call/4, xae_t12s_chk_bnd/3, xae_t12s_chk_tail/4, xae_t12s_chk_cond_tails/4, xae_t12s_chk_ret_one/4, xae_t12s_vecn_parse/1, xae_t12s_len_arg_p/1, xae_t12s_roles_push_args/2, xae_t12s_rec_roles_push/2, xae_t12s_roles_push/2, xae_t12s_roles_loop/4, xae_t12s_sig_types/3, xae_t12s_chk_roles/4, xae_t12s_walk_list/3, xae_t12s_body/1, xae_t12s_walk_def/3, xae_t12s_walk_lambda/3, xae_t12s_walk_bnds/5, xae_t12s_walk_let/4, xae_t12s_walk_par_let/3, xae_t12s_par_env/3, xae_t12s_walk_bind/3, xae_t12s_walk_if/3, xae_t12s_walk_cond/3, xae_t12s_walk_sc/4, xae_t12s_walk_case/3, xae_t12s_walk_arms/4, xae_t12s_walk_match/4, xae_t12s_opaque_p/1, xae_t12s_walk_form/4, xae_t12s_walk/3, xae_t12s_program/2]).
 
@@ -138,18 +138,13 @@ xae_t12s_ety_app(Et, Hd, Smap, Tpset) ->
             false -> case ((Hd =:= "vec") andalso (N =:= 2)) of
                 true -> xae_t12s_vn_sty(
                     "vec",
-                    xae_t12s_fmt(al_car(Args)),
+                    al_cons(raw, al_car(Args)),
                     al_car(al_cdr(Args)),
                     Tpset,
                     xae_t12s_ety_sty(al_car(Args), Smap, Tpset)
                 );
                 false -> case ((Hd =:= "vec") andalso (N =:= 1)) of
-                    true -> al_vec([
-                        bare,
-                        ("(vec " ++ xae_t12s_fmt(al_car(Args)) ++ ")"),
-                        "vec",
-                        xae_t12s_ety_sty(al_car(Args), Smap, Tpset)
-                    ]);
+                    true -> al_vec([bare, al_cons(vec, al_car(Args)), "vec", xae_t12s_ety_sty(al_car(Args), Smap, Tpset)]);
                     false -> case (al_truthy(xae_typed_vec_head_p(Hd)) andalso (N =:= 1)) of
                         true -> xae_t12s_vn_sty(Hd, nil, al_car(Args), Tpset, nil);
                         false -> case ((Hd =:= "pid") andalso (N =:= 1)) of
@@ -254,18 +249,73 @@ xae_t12s_resolve_all(Xs, Smap, Tpset, Acc) ->
 xae_t12s_decl_sty(Texpr, Smap, Tpset) ->
     xae_t12s_ety_sty(Texpr, Smap, Tpset).
 
-%% Collect formatted type expressions in O(N) time for `xae-t12s-fmt-list`.
+%% Tail-recursively push reversed elements of XS onto STK with space separators for O(N) O(1)-stack formatting.
 % local
-xae_t12s_fmt_parts(Xs, Acc) ->
-    case (not (is_list(Xs) andalso Xs =/= [])) of
-        true -> lists:reverse(Acc);
-        false -> xae_t12s_fmt_parts(al_cdr(Xs), al_cons(xae_t12s_fmt(al_car(Xs)), Acc))
+xae_t12s_fmt_push_rev(Rxs, Stk) ->
+    case (not (is_list(Rxs) andalso Rxs =/= [])) of
+        true -> Stk;
+        false ->
+            S1 = al_cons(al_cons(1, al_car(Rxs)), Stk),
+            S2 = case al_pairp(al_cdr(Rxs)) of
+                true -> al_cons(al_cons(0, " "), S1);
+                false -> S1
+            end,
+            xae_t12s_fmt_push_rev(al_cdr(Rxs), S2)
+    end.
+
+%% Iterative O(N) chunk builder for `xae-t12s-fmt`: work items are `(0 . literal-str)` or `(1 . type-expr)`.
+% local
+% -spec xae_t12s_fmt_work(any(), any()) -> string().
+xae_t12s_fmt_work(Stk, Acc) ->
+    case (not (is_list(Stk) andalso Stk =/= [])) of
+        true -> bytes_concat(lists:reverse(Acc));
+        false ->
+            Item = al_car(Stk),
+            Rem = al_cdr(Stk),
+            case (al_car(Item) =:= 0) of
+                true -> xae_t12s_fmt_work(Rem, al_cons(al_cdr(Item), Acc));
+                false ->
+                    T0 = al_cdr(Item),
+                    case al_truthy(xae_t12_quote_type_p(T0)) of
+                        true -> xae_t12s_fmt_work(Rem, [string:lowercase(xae_format_sexp(al_car(al_cdr(T0)))) | al_cons("'", Acc)]);
+                        false -> case is_atom(T0) of
+                            true -> S = case (T0 =:= nil orelse T0 =:= []) of
+                                true -> "nil";
+                                false ->
+                                    D = string:lowercase(al_str(T0)),
+                                    case (D =:= "!pure") of
+                                        true -> "()";
+                                        false -> D
+                                    end
+                            end,
+                            xae_t12s_fmt_work(Rem, al_cons(S, Acc));
+                            false -> case (not ((is_list(T0) andalso T0 =/= []) andalso al_truthy(xae_case_proper_p(T0)))) of
+                                true -> xae_t12s_fmt_work(Rem, al_cons(string:lowercase(xae_format_sexp(T0)), Acc));
+                                false -> case ((xae_t12s_hd(T0) =:= "fn") andalso
+                                    (xae_proper_list_len_loop(T0, 0) =:= 4) andalso
+                                    al_truthy(xae_t12s_pure_eff_p(al_nth(3, T0)))) of
+                                    true -> xae_t12s_fmt_work(
+                                        xae_t12s_fmt_push_rev(
+                                            [al_nth(2, T0), al_car(al_cdr(T0)), al_car(T0)],
+                                            al_cons(al_cons(0, ")"), Rem)
+                                        ),
+                                        al_cons("(", Acc)
+                                    );
+                                    false -> xae_t12s_fmt_work(
+                                        xae_t12s_fmt_push_rev(lists:reverse(T0), al_cons(al_cons(0, ")"), Rem)),
+                                        al_cons("(", Acc)
+                                    )
+                                end
+                            end
+                        end
+                    end
+            end
     end.
 
 %% Space-separated display of a list of type expressions.
 % -spec xae_t12s_fmt_list(any(), string()) -> string().
 xae_t12s_fmt_list(Xs, Acc) ->
-    Joined = string_join(xae_t12s_fmt_parts(Xs, nil), " "),
+    Joined = xae_t12s_fmt_work(xae_t12s_fmt_push_rev(lists:reverse(Xs), nil), nil),
     case (Acc =:= "") of
         true -> Joined;
         false -> case (Joined =:= "") of
@@ -283,27 +333,25 @@ xae_t12s_pure_eff_p(X) ->
 %% argument and no effect clause on a pure `fn` type, so diagnostics read like the compiler's.
 % -spec xae_t12s_fmt(any()) -> string().
 xae_t12s_fmt(T0) ->
-    case al_truthy(xae_t12_quote_type_p(T0)) of
-        true -> ("'" ++ string:lowercase(xae_format_sexp(al_car(al_cdr(T0)))));
-        false -> case is_atom(T0) of
-            true -> case (T0 =:= nil orelse T0 =:= []) of
-                true -> "nil";
-                false ->
-                    S = string:lowercase(al_str(T0)),
-                    case (S =:= "!pure") of
-                        true -> "()";
-                        false -> S
-                    end
-            end;
-            false -> case (not ((is_list(T0) andalso T0 =/= []) andalso al_truthy(xae_case_proper_p(T0)))) of
-                true -> string:lowercase(xae_format_sexp(T0));
-                false -> case ((xae_t12s_hd(T0) =:= "fn") andalso
-                    (xae_proper_list_len_loop(T0, 0) =:= 4) andalso
-                    al_truthy(xae_t12s_pure_eff_p(al_nth(3, T0)))) of
-                    true -> ("(" ++ xae_t12s_fmt_list([al_car(T0), al_car(al_cdr(T0)), al_nth(2, T0)], "") ++ ")");
-                    false -> ("(" ++ xae_t12s_fmt_list(T0, "") ++ ")")
-                end
-            end
+    xae_t12s_fmt_work([al_cons(1, T0)], nil).
+
+%% Lazily format a `'bare` display slot (string or deferred `(vec . elem-ast)`).
+% local
+% -spec xae_t12s_bare_disp(any()) -> string().
+xae_t12s_bare_disp(D) ->
+    case is_list(D) of
+        true -> D;
+        false -> ("(vec " ++ xae_t12s_fmt(al_cdr(D)) ++ ")")
+    end.
+
+%% Lazily format a `'vn` element display slot (nil, string, or deferred `(raw . elem-ast)`).
+% local
+xae_t12s_vn_edisp(D) ->
+    case (D =:= nil orelse D =:= []) of
+        true -> nil;
+        false -> case is_list(D) of
+            true -> D;
+            false -> xae_t12s_fmt(al_cdr(D))
         end
     end.
 
@@ -321,9 +369,10 @@ xae_t12s_len_disp(L) ->
 %% Display of a length-indexed vector type with an explicit length slot.
 % -spec xae_t12s_vn_disp(any(), any()) -> string().
 xae_t12s_vn_disp(S, L) ->
-    case al_null(al_at(S, 2)) of
+    Ed = xae_t12s_vn_edisp(al_at(S, 2)),
+    case (Ed =:= nil orelse Ed =:= []) of
         true -> ("(" ++ al_at(S, 1) ++ " " ++ xae_t12s_len_disp(L) ++ ")");
-        false -> ("(" ++ al_at(S, 1) ++ " " ++ al_at(S, 2) ++ " " ++ xae_t12s_len_disp(L) ++ ")")
+        false -> ("(" ++ al_at(S, 1) ++ " " ++ Ed ++ " " ++ xae_t12s_len_disp(L) ++ ")")
     end.
 
 %% Display of a closed singleton member list: `'get` for one member, `(or 'get 'post)` for several.
@@ -361,7 +410,7 @@ xae_t12s_disp(S) ->
             false -> case (Tg =:= vn) of
                 true -> xae_t12s_vn_disp(S, al_at(S, 3));
                 false -> case (Tg =:= bare) of
-                    true -> al_at(S, 1);
+                    true -> xae_t12s_bare_disp(al_at(S, 1));
                     false -> case (Tg =:= pid) of
                         true -> ("(pid " ++ xae_t12s_disp(al_at(S, 1)) ++ ")");
                         false -> case (Tg =:= lst) of
@@ -396,17 +445,23 @@ xae_t12s_join(A, B) ->
         true -> nil;
         false -> case (A =:= B) of
             true -> A;
-            false -> case ((Ta =:= syms) andalso (Tb =:= syms)) of
-                true -> al_vec([syms, xae_t12s_uniq((al_at(A, 1) ++ al_at(B, 1)), nil)]);
-                false -> case ((Ta =:= syms) andalso (Tb =:= sym)) of
-                    true -> B;
-                    false -> case ((Ta =:= sym) andalso (Tb =:= syms)) of
-                        true -> A;
-                        false -> case ((Ta =:= nom) andalso (Tb =:= nom) andalso (al_at(A, 1) =:= al_at(B, 1))) of
-                            true -> al_vec([nom, al_at(A, 1), xae_t12e_union(al_at(A, 2), al_at(B, 2))]);
-                            false -> case ((Ta =:= fnref) andalso (Tb =:= fnref)) of
-                                true -> al_vec([fnref, xae_t12e_union(al_at(A, 1), al_at(B, 1))]);
-                                false -> nil
+            false -> case ((Ta =:= bare) andalso
+                (Tb =:= bare) andalso
+                (al_at(A, 2) =:= al_at(B, 2)) andalso
+                (xae_t12s_bare_disp(al_at(A, 1)) =:= xae_t12s_bare_disp(al_at(B, 1)))) of
+                true -> A;
+                false -> case ((Ta =:= syms) andalso (Tb =:= syms)) of
+                    true -> al_vec([syms, xae_t12s_uniq((al_at(A, 1) ++ al_at(B, 1)), nil)]);
+                    false -> case ((Ta =:= syms) andalso (Tb =:= sym)) of
+                        true -> B;
+                        false -> case ((Ta =:= sym) andalso (Tb =:= syms)) of
+                            true -> A;
+                            false -> case ((Ta =:= nom) andalso (Tb =:= nom) andalso (al_at(A, 1) =:= al_at(B, 1))) of
+                                true -> al_vec([nom, al_at(A, 1), xae_t12e_union(al_at(A, 2), al_at(B, 2))]);
+                                false -> case ((Ta =:= fnref) andalso (Tb =:= fnref)) of
+                                    true -> al_vec([fnref, xae_t12e_union(al_at(A, 1), al_at(B, 1))]);
+                                    false -> nil
+                                end
                             end
                         end
                     end
@@ -449,7 +504,7 @@ xae_t12s_vn_arg(P, S, Binds) ->
         true -> maps:get(Pl, Binds, nil);
         false -> Pl
     end
-) ++ ", got " ++ al_at(S, 1)), Binds};
+) ++ ", got " ++ xae_t12s_bare_disp(al_at(S, 1))), Binds};
         false -> case ((Tg =:= vn) andalso (al_at(S, 1) =:= al_at(P, 1))) of
             true -> Cur = case is_list(Pl) of
                 true -> maps:get(Pl, Binds, nil);
@@ -481,7 +536,7 @@ xae_t12s_ret_bad(R, S) ->
         false -> case (not (Tr =:= vn)) of
             true -> nil;
             false -> case ((Ts =:= bare) andalso (al_at(S, 2) =:= al_at(R, 1))) of
-                true -> ("expected " ++ xae_t12s_disp(R) ++ ", got " ++ al_at(S, 1));
+                true -> ("expected " ++ xae_t12s_disp(R) ++ ", got " ++ xae_t12s_bare_disp(al_at(S, 1)));
                 false -> case ((Ts =:= vn) andalso (al_at(S, 1) =:= al_at(R, 1)) andalso (not (al_at(S, 3) =:= al_at(R, 3)))) of
                     true -> ("expected " ++ xae_t12s_disp(R) ++ ", got " ++ xae_t12s_disp(S));
                     false -> nil

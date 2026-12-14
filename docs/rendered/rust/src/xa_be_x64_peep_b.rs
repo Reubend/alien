@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 175 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 172 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
@@ -106,7 +106,7 @@ pub fn xa_be_x64_peep_arm_11_12(ins: Val, op: Val, r1: Val, ref_m: Val, safe_slo
         let cm1 = (if copy_m.is_none() { None } else { xa_be_x64_peep_al_del_copy(d, copy_m, None) });
         let am1 = (if and_m.is_none() { None } else { xa_be_x64_peep_al_del_and(d, and_m, None) });
         let sm1 = xa_be_x64_peep_al_xfer_slot_reg(d, copy_m, slot_m);
-        let km1 = (if const_m.is_none() { None } else { xa_be_x64_peep_al_del_const(d, const_m, None) });
+        let km1 = (if const_m.is_none() { None } else { xa_be_x64_peep_al_del_slot_off(d, const_m, None) });
         xa_be_x64_peep_run_ex(
             r1,
             ref_m,
@@ -1833,7 +1833,7 @@ fn xa_be_x64_promote_one_spill(ir: Val) -> Val {
                     ir
                 } else {
                     let sm = xa_be_x64_fcs_save_maps(saves, HashMap::new(), HashMap::new());
-                    let used_offs = xa_be_x64_sp_merge_keys(map_keys(tail(scan)), tail(sm));
+                    let used_offs = xa_obj_x64_str_set(map_keys(tail(scan)), tail(sm));
                     let save_off = xa_be_x64_sp_free_save_slot(vec![-16, -24, -32, -40, -48], used_offs, al_wrap((-8 - tail(nhr_info))));
                     if save_off.is_none() {
                         ir
@@ -1856,19 +1856,8 @@ fn xa_be_x64_promote_one_spill(ir: Val) -> Val {
     }
 }
 
-/// Insert every key of list `ks` into map `m` with value `t`.
-// local
-fn xa_be_x64_sp_merge_keys(ks: Val, m: Val) -> Val {
-    if ks.is_none() {
-        m
-    } else {
-        xa_be_x64_sp_merge_keys(tail(ks), map_put(m, head(ks), true))
-    }
-}
-
 /// Maximum numeric local label in `xs` (used to mint guaranteed-fresh local labels without `cmod`).
-// local
-fn xa_be_x64_sp_max_lbl(xs: Val, cur: Val) -> Val {
+pub fn xa_be_x64_sp_max_lbl(xs: Val, cur: Val) -> Val {
     if xs.is_none() {
         cur
     } else {
@@ -4015,24 +4004,12 @@ fn xa_be_x64_avx_accs_clean_p(accs: Val, rmasks: Val, acc_m: Val) -> Val {
     }
 }
 
-/// Look up affine delta of IV register `r` in alist `ivs`, or nil.
-// local
-fn xa_be_x64_avx_iv_delta(r: Val, ivs: Val) -> Val {
-    if ivs.is_none() {
-        None
-    } else if (head(head(ivs)) == r) {
-        tail(head(ivs))
-    } else {
-        xa_be_x64_avx_iv_delta(r, tail(ivs))
-    }
-}
-
 /// Build a 4-lane `(iv-vec r o0 o1 o2 o3)` tuple from `u` (`1`, `2`, or `4`) affine nodes of IV `r`, or nil.
 // local
 fn xa_be_x64_avx_make_iv_key(ts: Val, u: Val, affs: Val, ivs: Val) -> Val {
     let a0 = al_vec_ref(affs, nth(0, ts));
     let r = (if a0.is_none() { None } else { nth(0, a0) });
-    let d = (if r.is_none() { None } else { xa_be_x64_avx_iv_delta(r, ivs) });
+    let d = (if r.is_none() { None } else { xa_air_ra_alist_get_int(r, ivs) });
     if d.is_none() {
         None
     } else {
@@ -5029,7 +5006,7 @@ pub fn xa_be_x64_lf_analyze(orig_rev: Val, acc: Val, entry_live: Val, exit_live:
 
 /// Validate arity, register bounds, and imm8/lane bounds for 256-bit AVX2 integer & VEX.128 vmovq MIR opcodes 249..260.
 pub fn xa_be_x64_chk_avx2_int_ok(op: Val, ins: Val) -> Val {
-    if al_truthy(&(xa_proper_list_p(ins))) {
+    if al_truthy(&(xa_asm_proper_list_p(ins))) {
         if (xa_list_len(ins) == {
                 match op {
                     256 | 259 | 260 => {
@@ -5280,16 +5257,6 @@ fn xa_be_x64_st_slots_dead_p(ws: Val, after: Val, ir_all: Val, lh: Val, raw_hi: 
     }
 }
 
-/// Copy length-`n` vector `v` into a fresh `vec`.
-// local
-fn xa_be_x64_avx_copy_vec(v: Val, i: Val, n: Val, acc: Val) -> Val {
-    if (i >= n) {
-        xa_air_list_to_vec(reverse(acc))
-    } else {
-        xa_be_x64_avx_copy_vec(v, al_wrap((i + 1)), n, cons(al_vec_ref(v, i), acc))
-    }
-}
-
 /// Symbolically execute one body instruction for Mode 5; state `s` = `(vec env st def-m use-m base tagged loads mid-env senv wslots)`.
 // local
 fn xa_be_x64_st_sym_step(ins: Val, s: Val, cnt: Val) -> Val {
@@ -5404,7 +5371,7 @@ fn xa_be_x64_st_sym_step(ins: Val, s: Val, cnt: Val) -> Val {
                     nth(1, bsp),
                     is_t,
                     cons(cons((nth(1, isp) + xa_be_x64_avx_imm4(ins)), head(n)), lds),
-                    (if (nl == 4) { xa_be_x64_avx_copy_vec(env, 0, 16, None) } else { menv }),
+                    (if (nl == 4) { xa_air_opt_l_sl_slice_insts(env, 0, 16, None) } else { menv }),
                     senv,
                     wsl
                 ]

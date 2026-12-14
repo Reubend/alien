@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 270 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 265 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1097,22 +1097,11 @@ pub fn xa_air_wproof_solve_at(d: Val, r: Val, i: Val, pos: Val) -> Val {
     }
 }
 
-/// Member test of a canonical `(I . canon)` fact in `fs`.
-pub fn xa_air_wproof_fact_mem_p(f: Val, fs: Val) -> Val {
-    if fs.is_none() {
-        None
-    } else if (head(fs) == f) {
-        true
-    } else {
-        xa_air_wproof_fact_mem_p(f, tail(fs))
-    }
-}
-
 /// Facts of `a` that `b` also holds, in `a`'s order.
 pub fn xa_air_wproof_facts_and(a: Val, b: Val, acc: Val) -> Val {
     if a.is_none() {
         reverse(acc)
-    } else if al_truthy(&(xa_air_wproof_fact_mem_p(head(a), b))) {
+    } else if al_truthy(&(xa_air_h2l_bce_mem_p(head(a), b))) {
         xa_air_wproof_facts_and(tail(a), b, cons(head(a), acc))
     } else {
         xa_air_wproof_facts_and(tail(a), b, acc)
@@ -1123,7 +1112,7 @@ pub fn xa_air_wproof_facts_and(a: Val, b: Val, acc: Val) -> Val {
 pub fn xa_air_wproof_facts_sub_p(need: Val, have: Val) -> Val {
     if need.is_none() {
         true
-    } else if al_truthy(&(xa_air_wproof_fact_mem_p(head(need), have))) {
+    } else if al_truthy(&(xa_air_h2l_bce_mem_p(head(need), have))) {
         xa_air_wproof_facts_sub_p(tail(need), have)
     } else {
         None
@@ -1134,7 +1123,7 @@ pub fn xa_air_wproof_facts_sub_p(need: Val, have: Val) -> Val {
 pub fn xa_air_wproof_facts_union(fs: Val, xs: Val) -> Val {
     if (xs.is_none() || (xa_list_len(fs) >= 16)) {
         fs
-    } else if al_truthy(&(xa_air_wproof_fact_mem_p(head(xs), fs))) {
+    } else if al_truthy(&(xa_air_h2l_bce_mem_p(head(xs), fs))) {
         xa_air_wproof_facts_union(fs, tail(xs))
     } else {
         xa_air_wproof_facts_union(xa_append_fast(fs, vec![head(xs)]), tail(xs))
@@ -1158,11 +1147,7 @@ pub fn xa_air_wproof_solve_rel(d: Val, rs: Val, i: Val, pos: Val, acc: Val) -> V
         acc
     } else {
         let f = (if stringp(head(rs)) { xa_air_wproof_solve_at(d, head(rs), i, pos) } else { None });
-        xa_air_wproof_solve_rel(d, tail(rs), al_wrap((i + 1)), pos, if (f.is_none() || al_truthy(&(xa_air_wproof_fact_mem_p(f, acc)))) {
-            acc
-        } else {
-            cons(f, acc)
-        })
+        xa_air_wproof_solve_rel(d, tail(rs), al_wrap((i + 1)), pos, (if (f.is_none() || al_truthy(&(xa_air_h2l_bce_mem_p(f, acc)))) { acc } else { cons(f, acc) }))
     }
 }
 
@@ -2058,11 +2043,7 @@ pub fn xa_air_wproof_w3_facts(gefs: Val, cps: Val, roots: Val, pos: Val, acc: Va
             xa_air_wproof_lin_canon(cons(head(tail(gf)), tail(tail(gf))), ren)
         };
         let f = (if (al_truthy(&(sh)) && numberp(i)) { cons(i, tail(gf)) } else { (if (pairp(cn) && al_truthy(&(xa_air_wproof_term_idx_free_p(tail(cn), i)))) { cons(i, cn) } else { None }) });
-        xa_air_wproof_w3_facts(tail(gefs), cps, roots, pos, if (f.is_none() || al_truthy(&(xa_air_wproof_fact_mem_p(f, acc)))) {
-            acc
-        } else {
-            cons(f, acc)
-        })
+        xa_air_wproof_w3_facts(tail(gefs), cps, roots, pos, (if (f.is_none() || al_truthy(&(xa_air_h2l_bce_mem_p(f, acc)))) { acc } else { cons(f, acc) }))
     }
 }
 
@@ -2186,7 +2167,7 @@ pub fn xa_air_wproof_wits(efs: Val, w12: Val, acc: Val) -> Val {
         xa_air_wproof_wits(tail(efs), w12, cons(
             vec![
                 head(head(efs)),
-                (if al_truthy(&(xa_air_wproof_fact_mem_p(head(efs), w12))) { "w12" } else { "w3" }),
+                (if al_truthy(&(xa_air_h2l_bce_mem_p(head(efs), w12))) { "w12" } else { "w3" }),
                 tail(head(efs))
             ],
             acc
@@ -2308,20 +2289,11 @@ pub fn xa_air_wproof_map_targets(ks: Val, m: Val, acc: Val) -> Val {
 
 /// Least set of live twins: those a checked body enters, then those a live twin's body enters, until stable.
 pub fn xa_air_wproof_live(base_ks: Val, sm: Val, live: Val) -> Val {
-    let nl = xa_air_wproof_targets(xa_air_wproof_live_bodies(map_keys(live), None), sm, xa_air_wproof_targets(base_ks, sm, HashMap::new()));
+    let nl = xa_air_wproof_targets(xa_obj_wasm_bs(map_keys(live), None), sm, xa_air_wproof_targets(base_ks, sm, HashMap::new()));
     if (nl.len() == live.len()) {
         live
     } else {
         xa_air_wproof_live(base_ks, sm, nl)
-    }
-}
-
-/// Twin names of `ks` as body keys.
-pub fn xa_air_wproof_live_bodies(ks: Val, acc: Val) -> Val {
-    if ks.is_none() {
-        acc
-    } else {
-        xa_air_wproof_live_bodies(tail(ks), cons(head(ks), acc))
     }
 }
 
@@ -2466,7 +2438,7 @@ fn xa_air_wproof_w3_rounds_inc(sl: Val, sl_m: Val, fm: Val, dk: Val, tw: Val, k:
     if (k <= 0) {
         cons(tw, sl1)
     } else {
-        let sl_m1 = xa_air_wproof_sl_keys(sl1, HashMap::new());
+        let sl_m1 = xa_air_l_seed_param_used(sl1, HashMap::new());
         let em = xa_air_wproof_w3_cands(sl1, fm, tw, HashMap::new(), nm);
         let ntw = (if (em.len() == 0) { tw } else { xa_air_wproof_pick_twins(map_keys(em), em, fm, dk, tw) });
         if (ntw.len() == tw.len()) {
@@ -2518,7 +2490,7 @@ fn xa_air_wproof_certify_core(fns: Val, data_kinds: Val, keep_fin: Val) -> Val {
                 let rest = xa_air_wproof_unfinalized(fns, fin_m1, None);
                 let fin_m2 = (if rest.is_none() { fin_m1 } else { xa_air_wproof_final_h_map(rest, data_kinds, fin_m1) });
                 let fns1 = xa_air_wproof_merge_final(fns, fin_m2, None);
-                let wr = xa_air_wproof_w3_rounds_inc(sl_w, xa_air_wproof_sl_keys(sl_w, HashMap::new()), fin_m2, data_kinds, tw0, 4, nm);
+                let wr = xa_air_wproof_w3_rounds_inc(sl_w, xa_air_l_seed_param_used(sl_w, HashMap::new()), fin_m2, data_kinds, tw0, 4, nm);
                 let tw = head(wr);
                 let sl = xa_air_wproof_sl_add_extra_shape(fns1, fin_m2, nm, tw, sfs_m, tail(wr));
                 let sm = xa_air_wproof_all_sites(sl, fin_m2, tw, HashMap::new());
@@ -3032,17 +3004,6 @@ pub fn xa_air_wproof_seed_cert(pn: Val, f: Val, ml: Val) -> Val {
     }
 }
 
-/// Value paired with `k` in the association list `al`, else nil.
-pub fn xa_air_wproof_assoc(k: Val, al: Val) -> Val {
-    if al.is_none() {
-        None
-    } else if (head(head(al)) == k) {
-        tail(head(al))
-    } else {
-        xa_air_wproof_assoc(k, tail(al))
-    }
-}
-
 /// Record `len(p) >= len(q) + c` (`c >= 1`) under ` lin+:q` for the offset-aware bound of xa-air-wproof-lin-add-off.
 pub fn xa_air_wproof_lin_put_off(p: Val, q: Val, c: Val, ml: Val) -> Val {
     if (p.is_none() || q.is_none() || (p == q) || (!al_truthy(&(xa_air_lin_ok_p(c)))) || (c < 1)) {
@@ -3050,7 +3011,7 @@ pub fn xa_air_wproof_lin_put_off(p: Val, q: Val, c: Val, ml: Val) -> Val {
     } else {
         let k = concat(" lin+:", q);
         let cur = xa_sb_get_val(k, ml);
-        let old = xa_air_wproof_assoc(p, cur);
+        let old = xa_air_l_bce_assoc(p, cur);
         if ((numberp(old) && (old >= c)) || (xa_list_len(cur) >= 16)) {
             ml
         } else {
@@ -3395,16 +3356,16 @@ pub fn xa_air_wproof_l_vec_p(fi: Val, x: Val, b: Val, steps: Val) -> Val {
 pub fn xa_air_wproof_l_vec_kind_p(fi: Val, x: Val) -> Val {
     let fs = xa_air_v_val_facts(x, fi[2]);
     al_or(
-        xa_air_h2l_bce_mem_fact_p(vec!["kind", "vec"], fs),
+        xa_air_h2l_bce_mem_p(vec!["kind", "vec"], fs),
         || al_or(
-            xa_air_h2l_bce_mem_fact_p(vec!["kind", "f64-vec"], fs),
+            xa_air_h2l_bce_mem_p(vec!["kind", "f64-vec"], fs),
             || al_or(
-                xa_air_h2l_bce_mem_fact_p(vec!["kind", "i64-vec"], fs),
+                xa_air_h2l_bce_mem_p(vec!["kind", "i64-vec"], fs),
                 || al_or(
-                    xa_air_h2l_bce_mem_fact_p(vec!["kind", "f32-vec"], fs),
+                    xa_air_h2l_bce_mem_p(vec!["kind", "f32-vec"], fs),
                     || al_or(
-                        xa_air_h2l_bce_mem_fact_p(vec!["kind", "i32-vec"], fs),
-                        || xa_air_h2l_bce_mem_fact_p(vec!["kind", "u8-vec"], fs)
+                        xa_air_h2l_bce_mem_p(vec!["kind", "i32-vec"], fs),
+                        || xa_air_h2l_bce_mem_p(vec!["kind", "u8-vec"], fs)
                     )
                 )
             )
@@ -4023,7 +3984,7 @@ pub fn xa_air_wproof_l_site_ok_p(fi: Val, b: Val, i: Val, args: Val, cl: Val, in
     let wits = (if (pairp(cl) && pairp(tail(cl)) && pairp(nth(2, cl))) { tail(nth(2, cl)) } else { None });
     let need = xa_air_wproof_wit_facts(wits, None);
     let fn_ = fi[0];
-    if (need.is_none() || al_truthy(&(xa_air_wproof_fact_mem_p(sym("bad"), need)))) {
+    if (need.is_none() || al_truthy(&(xa_air_h2l_bce_mem_p(sym("bad"), need)))) {
         None
     } else {
         let w12 = xa_air_wproof_site_facts(fi, b, i, args, ins, true);
@@ -4944,7 +4905,7 @@ pub fn xa_air_wproof_store_atoms(fi: Val, insts: Val, i: Val, n: Val, x: Val, ac
             let sv = xa_air_wproof_sym_of(fi, nth(3, args));
             let at = (if (numberp(iv) && al_eq(xa_air_v_op_tag(nth(3, args)), sym("imm-i"))) { xa_air_wproof_w_atom(o, "i", iv.to_string()) } else { (if stringp(sv) { xa_air_wproof_w_atom(o, "s", sv) } else { None }) });
             xa_air_wproof_store_atoms(fi, insts, al_wrap((i + 1)), n, x, (if at.is_none() { kept } else { cons(at, kept) }))
-        } else if al_truthy(&(xa_air_wproof_uses_p(args, x))) {
+        } else if al_truthy(&(xa_air_w13b_flat_ops_has_var_p(args, x))) {
             None
         } else {
             xa_air_wproof_store_atoms(fi, insts, al_wrap((i + 1)), n, x, acc)
@@ -4963,21 +4924,10 @@ pub fn xa_air_wproof_drop_pfx(as_: Val, pfx: Val, acc: Val) -> Val {
     }
 }
 
-/// True when an operand of `args` is the variable `x`.
-pub fn xa_air_wproof_uses_p(args: Val, x: Val) -> Val {
-    if args.is_none() {
-        None
-    } else if (al_eq(xa_air_v_op_tag(head(args)), sym("var")) && (xa_air_v_op_arg1(head(args)) == x)) {
-        true
-    } else {
-        xa_air_wproof_uses_p(tail(args), x)
-    }
-}
-
 /// Element count `k` of a plain vector whose atoms `as` hold subtag 104 and the count word `w:3:i:k`, else nil.
 pub fn xa_air_wproof_vec_count(as_: Val) -> Val {
     let c = xa_air_wproof_atom_tail(as_, "w:3:i:");
-    let n = if (stringp(c) && al_truthy(&(xa_air_wproof_atom_mem_p("sub:104", as_)))) {
+    let n = if (stringp(c) && al_truthy(&(xa_air_h2l_bce_mem_p("sub:104", as_)))) {
         string_to_number(c)
     } else {
         None
@@ -5000,22 +4950,11 @@ pub fn xa_air_wproof_atom_tail(as_: Val, pfx: Val) -> Val {
     }
 }
 
-/// Member test of atom `a` in `as`.
-pub fn xa_air_wproof_atom_mem_p(a: Val, as_: Val) -> Val {
-    if as_.is_none() {
-        None
-    } else if (head(as_) == a) {
-        true
-    } else {
-        xa_air_wproof_atom_mem_p(a, tail(as_))
-    }
-}
-
 /// True when every atom of `as` is in `bs`.
 pub fn xa_air_wproof_atoms_sub_p(as_: Val, bs: Val) -> Val {
     if as_.is_none() {
         true
-    } else if al_truthy(&(xa_air_wproof_atom_mem_p(head(as_), bs))) {
+    } else if al_truthy(&(xa_air_h2l_bce_mem_p(head(as_), bs))) {
         xa_air_wproof_atoms_sub_p(tail(as_), bs)
     } else {
         None
@@ -5026,7 +4965,7 @@ pub fn xa_air_wproof_atoms_sub_p(as_: Val, bs: Val) -> Val {
 pub fn xa_air_wproof_atoms_union(acc: Val, as_: Val) -> Val {
     if as_.is_none() {
         acc
-    } else if al_truthy(&(xa_air_wproof_atom_mem_p(head(as_), acc))) {
+    } else if al_truthy(&(xa_air_h2l_bce_mem_p(head(as_), acc))) {
         xa_air_wproof_atoms_union(acc, tail(as_))
     } else {
         xa_air_wproof_atoms_union(xa_append_fast(acc, vec![head(as_)]), tail(as_))

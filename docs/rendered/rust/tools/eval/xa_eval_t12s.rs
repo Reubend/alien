@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 119 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 122 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -166,14 +166,9 @@ pub fn xae_t12s_ety_app(et: Val, hd: Val, smap: Val, tpset: Val) -> Val {
             vec![sym("syms"), xae_t12s_uniq(ms, None)]
         }
     } else if ((hd == "vec") && (n == 2)) {
-        xae_t12s_vn_sty("vec", xae_t12s_fmt(head(args)), head(tail(args)), tpset, xae_t12s_ety_sty(head(args), smap, tpset))
+        xae_t12s_vn_sty("vec", cons(sym("raw"), head(args)), head(tail(args)), tpset, xae_t12s_ety_sty(head(args), smap, tpset))
     } else if ((hd == "vec") && (n == 1)) {
-        vec![
-            sym("bare"),
-            concat("(vec ", xae_t12s_fmt(head(args)), ")"),
-            "vec",
-            xae_t12s_ety_sty(head(args), smap, tpset)
-        ]
+        vec![sym("bare"), cons(sym("vec"), head(args)), "vec", xae_t12s_ety_sty(head(args), smap, tpset)]
     } else if (al_truthy(&(xae_typed_vec_head_p(hd))) && (n == 1)) {
         xae_t12s_vn_sty(hd, None, head(args), tpset, None)
     } else if ((hd == "pid") && (n == 1)) {
@@ -265,19 +260,62 @@ pub fn xae_t12s_decl_sty(texpr: Val, smap: Val, tpset: Val) -> Val {
     xae_t12s_ety_sty(texpr, smap, tpset)
 }
 
-/// Collect formatted type expressions in O(N) time for `xae-t12s-fmt-list`.
+/// Tail-recursively push reversed elements of XS onto STK with space separators for O(N) O(1)-stack formatting.
 // local
-fn xae_t12s_fmt_parts(xs: Val, acc: Val) -> Val {
-    if (!pairp(xs)) {
-        reverse(acc)
+fn xae_t12s_fmt_push_rev(rxs: Val, stk: Val) -> Val {
+    if (!pairp(rxs)) {
+        stk
     } else {
-        xae_t12s_fmt_parts(tail(xs), cons(xae_t12s_fmt(head(xs)), acc))
+        let s1 = cons(cons(1, head(rxs)), stk);
+        let s2 = (if pairp(tail(rxs)) { cons(cons(0, " "), s1) } else { s1 });
+        xae_t12s_fmt_push_rev(tail(rxs), s2)
+    }
+}
+
+/// Iterative O(N) chunk builder for `xae-t12s-fmt`: work items are `(0 . literal-str)` or `(1 . type-expr)`.
+// local
+fn xae_t12s_fmt_work(stk: Val, acc: Val) -> String {
+    if (!pairp(stk)) {
+        bytes_concat(reverse(acc))
+    } else {
+        let item = head(stk);
+        let rem = tail(stk);
+        if (head(item) == 0) {
+            xae_t12s_fmt_work(rem, cons(tail(item), acc))
+        } else {
+            let t0 = tail(item);
+            if al_truthy(&(xae_t12_quote_type_p(t0))) {
+                xae_t12s_fmt_work(rem, cons(string_downcase(xae_format_sexp(head(tail(t0)))), cons("'", acc)))
+            } else if symbolp(t0) {
+                let s = if t0.is_none() {
+                    "nil"
+                } else {
+                    {
+                        let d = string_downcase(t0.to_string());
+                        if (d == "!pure") {
+                            "()"
+                        } else {
+                            d
+                        }
+                    }
+                };
+                xae_t12s_fmt_work(rem, cons(s, acc))
+            } else if (!(pairp(t0) && al_truthy(&(xae_case_proper_p(t0))))) {
+                xae_t12s_fmt_work(rem, cons(string_downcase(xae_format_sexp(t0)), acc))
+            } else if ((xae_t12s_hd(t0) == "fn") &&
+                (xae_proper_list_len_loop(t0, 0) == 4) &&
+                al_truthy(&(xae_t12s_pure_eff_p(nth(3, t0))))) {
+                xae_t12s_fmt_work(xae_t12s_fmt_push_rev(vec![nth(2, t0), head(tail(t0)), head(t0)], cons(cons(0, ")"), rem)), cons("(", acc))
+            } else {
+                xae_t12s_fmt_work(xae_t12s_fmt_push_rev(reverse(t0), cons(cons(0, ")"), rem)), cons("(", acc))
+            }
+        }
     }
 }
 
 /// Space-separated display of a list of type expressions.
 pub fn xae_t12s_fmt_list(xs: Val, acc: String) -> String {
-    let joined = string_join(xae_t12s_fmt_parts(xs, None), " ");
+    let joined = xae_t12s_fmt_work(xae_t12s_fmt_push_rev(reverse(xs), None), None);
     if (acc == "") {
         joined
     } else if (joined == "") {
@@ -295,27 +333,28 @@ pub fn xae_t12s_pure_eff_p(x: Val) -> bool {
 /// Compiler-style display of a type expression: lowercase names, `'s` singletons, `()` for a `!pure` effect
 /// argument and no effect clause on a pure `fn` type, so diagnostics read like the compiler's.
 pub fn xae_t12s_fmt(t0: Val) -> String {
-    if al_truthy(&(xae_t12_quote_type_p(t0))) {
-        concat("'", string_downcase(xae_format_sexp(head(tail(t0)))))
-    } else if symbolp(t0) {
-        if t0.is_none() {
-            "nil"
-        } else {
-            let s = string_downcase(t0.to_string());
-            if (s == "!pure") {
-                "()"
-            } else {
-                s
-            }
-        }
-    } else if (!(pairp(t0) && al_truthy(&(xae_case_proper_p(t0))))) {
-        string_downcase(xae_format_sexp(t0))
-    } else if ((xae_t12s_hd(t0) == "fn") &&
-        (xae_proper_list_len_loop(t0, 0) == 4) &&
-        al_truthy(&(xae_t12s_pure_eff_p(nth(3, t0))))) {
-        concat("(", xae_t12s_fmt_list(vec![head(t0), head(tail(t0)), nth(2, t0)], ""), ")")
+    xae_t12s_fmt_work(vec![cons(1, t0)], None)
+}
+
+/// Lazily format a `'bare` display slot (string or deferred `(vec . elem-ast)`).
+// local
+fn xae_t12s_bare_disp(d: Val) -> String {
+    if stringp(d) {
+        d
     } else {
-        concat("(", xae_t12s_fmt_list(t0, ""), ")")
+        concat("(vec ", xae_t12s_fmt(tail(d)), ")")
+    }
+}
+
+/// Lazily format a `'vn` element display slot (nil, string, or deferred `(raw . elem-ast)`).
+// local
+fn xae_t12s_vn_edisp(d: Val) -> Val {
+    if d.is_none() {
+        None
+    } else if stringp(d) {
+        d
+    } else {
+        xae_t12s_fmt(tail(d))
     }
 }
 
@@ -332,10 +371,11 @@ pub fn xae_t12s_len_disp(l: Val) -> String {
 
 /// Display of a length-indexed vector type with an explicit length slot.
 pub fn xae_t12s_vn_disp(s: Val, l: Val) -> String {
-    if (al_at(s, 2)).is_none() {
+    let ed = xae_t12s_vn_edisp(al_at(s, 2));
+    if ed.is_none() {
         concat("(", al_at(s, 1), " ", xae_t12s_len_disp(l), ")")
     } else {
-        concat("(", al_at(s, 1), " ", al_at(s, 2), " ", xae_t12s_len_disp(l), ")")
+        concat("(", al_at(s, 1), " ", ed, " ", xae_t12s_len_disp(l), ")")
     }
 }
 
@@ -377,7 +417,7 @@ pub fn xae_t12s_disp(s: Val) -> String {
     } else if al_eq(tg, sym("vn")) {
         xae_t12s_vn_disp(s, al_at(s, 3))
     } else if al_eq(tg, sym("bare")) {
-        al_at(s, 1)
+        xae_t12s_bare_disp(al_at(s, 1))
     } else if al_eq(tg, sym("pid")) {
         concat("(pid ", xae_t12s_disp(al_at(s, 1)), ")")
     } else if al_eq(tg, sym("lst")) {
@@ -409,6 +449,11 @@ pub fn xae_t12s_join(a: Val, b: Val) -> Val {
     if (ta.is_none() || tb.is_none()) {
         None
     } else if (a == b) {
+        a
+    } else if (al_eq(ta, sym("bare")) &&
+        al_eq(tb, sym("bare")) &&
+        (al_at(a, 2) == al_at(b, 2)) &&
+        (xae_t12s_bare_disp(al_at(a, 1)) == xae_t12s_bare_disp(al_at(b, 1)))) {
         a
     } else if (al_eq(ta, sym("syms")) && al_eq(tb, sym("syms"))) {
         vec![sym("syms"), xae_t12s_uniq(append(al_at(a, 1), al_at(b, 1)), None)]
@@ -454,7 +499,7 @@ pub fn xae_t12s_vn_arg(p: Val, s: Val, binds: Val) -> Val {
     let tg = xae_t12s_tag(s);
     let pl = al_at(p, 3);
     if (al_eq(tg, sym("bare")) && (al_at(s, 2) == al_at(p, 1))) {
-        (concat("expected ", xae_t12s_vn_disp(p, (if stringp(pl) { binds.get(pl) } else { pl })), ", got ", al_at(s, 1)), binds)
+        (concat("expected ", xae_t12s_vn_disp(p, (if stringp(pl) { binds.get(pl) } else { pl })), ", got ", xae_t12s_bare_disp(al_at(s, 1))), binds)
     } else if (al_eq(tg, sym("vn")) && (al_at(s, 1) == al_at(p, 1))) {
         let cur = (if stringp(pl) { binds.get(pl) } else { pl });
         let sl = al_at(s, 3);
@@ -485,7 +530,7 @@ pub fn xae_t12s_ret_bad(r: Val, s: Val) -> Val {
     } else if (!(al_eq(tr, sym("vn")))) {
         None
     } else if (al_eq(ts, sym("bare")) && (al_at(s, 2) == al_at(r, 1))) {
-        concat("expected ", xae_t12s_disp(r), ", got ", al_at(s, 1))
+        concat("expected ", xae_t12s_disp(r), ", got ", xae_t12s_bare_disp(al_at(s, 1)))
     } else if (al_eq(ts, sym("vn")) && (al_at(s, 1) == al_at(r, 1)) && (!(al_at(s, 3) == al_at(r, 3)))) {
         concat("expected ", xae_t12s_disp(r), ", got ", xae_t12s_disp(s))
     } else {

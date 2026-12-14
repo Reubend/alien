@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 267 fns, 0 structs | 2 effectful]
+# [Alien pure view (python) | 268 fns, 0 structs | 2 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -926,10 +926,9 @@ def xae_t12_singleton_members(ms, acc):
         else:
             return xae_t12_singleton_members(tail(ms), cons(nm, acc))
 
-# Static type of one annotation for the T12 audits: a declared closed singleton union (`syms`), a nullable
-# wrapper (`opt`), a container element (`cont`/`pair`), a declared struct/ADT (`nom`), or nil.
-def xae_t12_static_ty(texpr, smap, tpset, noms):
-    et = xae_expand_type(texpr, smap, tpset, {}, {})
+# Static type of an already-expanded annotation for the T12 audits in O(N) without re-expanding nested containers.
+# local
+def xae_t12_static_ty_exp(et, noms):
     if al_truthy(xae_t12_quote_type_p(et)):
         nm = xae_t12_singleton_name(et)
         if (nm is None):
@@ -949,13 +948,13 @@ def xae_t12_static_ty(texpr, smap, tpset, noms):
             else:
                 return cons(sym("syms"), ms)
         elif (al_equal(hd, "?") and pairp(tail(et)) and (tail(tail(et)) is None)):
-            in_ = xae_t12_static_ty(head(tail(et)), smap, tpset, noms)
+            in_ = xae_t12_static_ty_exp(head(tail(et)), noms)
             if (in_ is None):
                 return None
             else:
                 return cons(sym("opt"), in_)
         elif ((al_equal(hd, "list") or al_equal(hd, "vec") or al_equal(hd, "pvec")) and pairp(tail(et))):
-            el = xae_t12_static_ty(head(tail(et)), smap, tpset, noms)
+            el = xae_t12_static_ty_exp(head(tail(et)), noms)
             if (el is None):
                 return None
             else:
@@ -964,8 +963,8 @@ def xae_t12_static_ty(texpr, smap, tpset, noms):
             pairp(tail(et)) and
             pairp(tail(tail(et))) and
             (tail(tail(tail(et))) is None)):
-            a = xae_t12_static_ty(head(tail(et)), smap, tpset, noms)
-            b = xae_t12_static_ty(nth(2, et), smap, tpset, noms)
+            a = xae_t12_static_ty_exp(head(tail(et)), noms)
+            b = xae_t12_static_ty_exp(nth(2, et), noms)
             if ((a is None) and (b is None)):
                 return None
             else:
@@ -976,6 +975,10 @@ def xae_t12_static_ty(texpr, smap, tpset, noms):
         return cons(sym("nom"), string_downcase(str(et)))
     else:
         return None
+
+# Static type of one annotation for the T12 audits, expanding aliases once at entry.
+def xae_t12_static_ty(texpr, smap, tpset, noms):
+    return xae_t12_static_ty_exp(xae_expand_type(texpr, smap, tpset, {}, {}), noms)
 
 # First declared struct or ADT member of a closed union, so narrowing a union away is not a back door into a
 # struct value: the store seal fires on `(or Pt1 Pt2)` exactly as it does on `Pt1`.

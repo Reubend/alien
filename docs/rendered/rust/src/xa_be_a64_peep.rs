@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 227 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 217 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -40,7 +40,7 @@ pub fn xa_be_a64_fmov_imm8(bits: Val) -> Val {
 
 /// Decode the raw IEEE-754 bit pattern of an `imm-f` AIR operand payload (special names, `#x` hex, or decimal).
 pub fn xa_be_a64_imm_f_bits(a1: Val) -> Val {
-    let spbits = xa_be_a64_float_special_bits(a1);
+    let spbits = xa_be_x64_float_special_bits(a1);
     if (!spbits.is_none()) {
         spbits
     } else if al_truthy(&(xa_air_hex_imm_p(a1))) {
@@ -273,22 +273,11 @@ pub fn xa_be_a64_nhr_init(funcs: Val, candidates: Val, edges: Val) -> Val {
 /// name map or nil when no function qualifies.
 pub fn xa_be_a64_compute_nhr_fns(funcs: Val) -> Val {
     let init = xa_be_a64_nhr_init(funcs, HashMap::new(), None);
-    let m = xa_be_a64_sv_fixpoint(tail(init), head(init));
+    let m = xa_be_x64_sv_fixpoint(tail(init), head(init));
     if (m.len() == 0) {
         None
     } else {
         m
-    }
-}
-
-/// True when every callee in `deps` is `self-nm` (self-recursion is the only call-graph edge a local check can close).
-pub fn xa_be_a64_nhr_all_self_p(deps: Val, self_nm: Val) -> Val {
-    if deps.is_none() {
-        true
-    } else if (head(deps) == self_nm) {
-        xa_be_a64_nhr_all_self_p(tail(deps), self_nm)
-    } else {
-        None
     }
 }
 
@@ -300,7 +289,7 @@ pub fn xa_be_a64_fn_local_nhr_p(air_fn: Val) -> Val {
     } else if al_eq(deps, true) {
         true
     } else {
-        xa_be_a64_nhr_all_self_p(deps, xa_air_fn_name(air_fn))
+        xa_be_x64_jrf_all_p(deps, xa_air_fn_name(air_fn))
     }
 }
 
@@ -522,12 +511,6 @@ fn xa_be_a64_peep_to_alus(op: Val) -> Val {
     }
 }
 
-/// True when ARMv8 condition `cc` depends strictly on Z and/or N flags (never C or V), exact for `adds`/`subs` vs `cmp #0`.
-// local
-fn xa_be_a64_peep_zn_cc_p(cc: Val) -> Val {
-    ((cc == "eq") || ((cc == "e") || ((cc == "ne") || ((cc == "mi") || (cc == "pl")))))
-}
-
 /// Try folding `(add/sub d rn x); (cmp-i d 0); <Z/N-only cset/csel/csinc/csinv/csneg or b.mi/b.pl>` into `adds`/`subs`.
 // local
 fn xa_be_a64_peep_fold_alus(ins: Val, ins1: Val, rest: Val, flag_m: Val) -> Val {
@@ -561,7 +544,7 @@ fn xa_be_a64_peep_fold_alus(ins: Val, ins1: Val, rest: Val, flag_m: Val) -> Val 
                 al_eq(op2, sym("csinc")) ||
                 al_eq(op2, sym("csinv")) ||
                 al_eq(op2, sym("csneg"))) &&
-            al_truthy(&(xa_be_a64_peep_zn_cc_p((if al_eq(op2, sym("cset")) { nth(2, ins2) } else { nth(4, ins2) })))) &&
+            al_truthy(&(xa_be_a64_pp_zn_cc_p((if al_eq(op2, sym("cset")) { nth(2, ins2) } else { nth(4, ins2) })))) &&
             al_truthy(&(xa_be_a64_peep_flags_dead_next_p(tail(rest), flag_m, 16)))) {
             cons(cons(sop, tail(ins)), rest)
         } else {
@@ -733,7 +716,7 @@ fn xa_be_a64_peep_post_loop_ex(xs: Val, ref_m: Val, flag_m: Val, back_m: Val, x1
         let ins1 = (if pairp(rest) { head(rest) } else { None });
         if (al_eq(op, sym("lbl")) &&
             (!ref_m.is_none()) &&
-            al_truthy(&(xa_be_a64_peep_local_lbl_p(head(tail(ins))))) &&
+            al_truthy(&(xa_be_x64_peep_local_lbl_p(head(tail(ins))))) &&
             (!ref_m.contains_key(head(tail(ins))))) {
             xa_be_a64_peep_post_loop_ex(rest, ref_m, flag_m, back_m, x16_ok_p, copy_m, acc, true)
         } else if (al_eq(op, sym("mov-rr")) && (nth(1, ins) == nth(2, ins))) {
@@ -743,8 +726,8 @@ fn xa_be_a64_peep_post_loop_ex(xs: Val, ref_m: Val, flag_m: Val, back_m: Val, x1
             (nth(2, ins) < 31) &&
             (!copy_m.is_none()) &&
             al_truthy(&({
-                let c1 = xa_be_a64_peep_al_get(nth(1, ins), copy_m);
-                let c2 = xa_be_a64_peep_al_get(nth(2, ins), copy_m);
+                let c1 = xa_air_ra_alist_get_int(nth(1, ins), copy_m);
+                let c2 = xa_air_ra_alist_get_int(nth(2, ins), copy_m);
                 (((!c1.is_none()) && (c1 == nth(2, ins))) || ((!c2.is_none()) && (c2 == nth(1, ins))))
             }))) {
             xa_be_a64_peep_post_loop_ex(rest, ref_m, flag_m, back_m, x16_ok_p, copy_m, acc, true)
@@ -1412,9 +1395,9 @@ fn xa_be_a64_hc_count_insts(insts: Vec<Val>, i: i64, n: i64, valtbl: Val, cnt_m:
         let i64_ok = (
             pairp(dsts) &&
             (
-                (xa_air_v_dst_type(head(dsts)).to_string() == "i64") ||
+                (xa_air_v_param_type(head(dsts)).to_string() == "i64") ||
                 (
-                    (xa_air_v_dst_type(head(dsts)).to_string() == "b1") &&
+                    (xa_air_v_param_type(head(dsts)).to_string() == "b1") &&
                     (
                         pairp(args) &&
                         (
@@ -1463,26 +1446,11 @@ fn xa_be_a64_hc_count_blks(bids: Val, bm: Val, valtbl: Val, cnt_m: Val, ks: Val)
 }
 
 // local
-fn xa_be_a64_hc_pick_best(ks: Val, cnt_m: Val, taken: Val, best_k: Val, best_w: i64) -> Val {
-    if ks.is_none() {
-        best_k
-    } else {
-        let k = head(ks);
-        let w = cnt_m.get(k);
-        if ((!taken.contains_key(k)) && (w > best_w)) {
-            xa_be_a64_hc_pick_best(tail(ks), cnt_m, taken, k, w)
-        } else {
-            xa_be_a64_hc_pick_best(tail(ks), cnt_m, taken, best_k, best_w)
-        }
-    }
-}
-
-// local
 fn xa_be_a64_hc_pick_n(ks: Val, cnt_m: Val, valtbl: Val, rem: i64, id: i64, km: Val, ins_acc: Val) -> Val {
     if (rem <= 0) {
         vec![km, reverse(ins_acc), id]
     } else {
-        let bk = xa_be_a64_hc_pick_best(ks, cnt_m, km, None, 3);
+        let bk = xa_air_opt_lh_pick_best(ks, cnt_m, km, None, 3);
         if bk.is_none() {
             vec![km, reverse(ins_acc), id]
         } else {
@@ -1517,9 +1485,9 @@ fn xa_be_a64_hc_rw_insts(insts: Vec<Val>, i: i64, n: i64, valtbl: Val, km: Val, 
         let i64_ok = (
             pairp(dsts) &&
             (
-                (xa_air_v_dst_type(head(dsts)).to_string() == "i64") ||
+                (xa_air_v_param_type(head(dsts)).to_string() == "i64") ||
                 (
-                    (xa_air_v_dst_type(head(dsts)).to_string() == "b1") &&
+                    (xa_air_v_param_type(head(dsts)).to_string() == "b1") &&
                     (
                         pairp(args) &&
                         (
@@ -2151,7 +2119,7 @@ pub fn xa_be_a64_ev_reg_op_p(op: Val) -> Val {
 /// (xa-be-a64-ev-same-op, from the first AIR-owned emitted instruction, 8 ahead at most; register moves, branches and
 /// labels, which a pass may create or retarget, are left to the fill), unmatched ones nil.
 pub fn xa_be_a64_ev_sw_prefix(v: Val, os: Val, ev: Val, evo: Val) -> Val {
-    let pp = xa_be_a64_ev_push_at(v, 0, v.len());
+    let pp = xa_be_a64_csp_ev_push(v, 0, v.len());
     let b0 = xa_be_a64_ev_first_owned(evo, 0, evo.len());
     if ((pp <= 4) || (b0 < 0) || al_truthy(&(xa_be_a64_ev_exit_in_p(v, 4, pp)))) {
         os
@@ -2169,17 +2137,6 @@ pub fn xa_be_a64_ev_exit_in_p(v: Val, i: Val, e: Val) -> Val {
         true
     } else {
         xa_be_a64_ev_exit_in_p(v, al_wrap((i + 1)), e)
-    }
-}
-
-/// Index of the first frame push `(stp-pre 29 30 31 -2)` of v[i, n), or -1.
-pub fn xa_be_a64_ev_push_at(v: Val, i: Val, n: Val) -> Val {
-    if (i >= n) {
-        -1
-    } else if (al_at(v, i) == vec![sym("stp-pre"), 29, 30, 31, -2]) {
-        i
-    } else {
-        xa_be_a64_ev_push_at(v, al_wrap((i + 1)), n)
     }
 }
 
@@ -2284,23 +2241,13 @@ pub fn xa_be_a64_ev_key(o: Val, pos: Val) -> Val {
     } else if (al_at(o, 0) < 0) {
         1099511627776
     } else {
-        al_wrap(((if al_truthy(&(al_at(o, 2))) { 1099511627776 } else { 0 }) + al_wrap((al_wrap((al_wrap((xa_be_a64_ev_pos_of(pos, al_at(o, 0)) + 1)) * 65536)) + al_wrap((al_at(o, 1) + 1))))))
+        al_wrap(((if al_truthy(&(al_at(o, 2))) { 1099511627776 } else { 0 }) + al_wrap((al_wrap((al_wrap((xa_air_ipa_get_cnt(pos, al_at(o, 0)) + 1)) * 65536)) + al_wrap((al_at(o, 1) + 1))))))
     }
 }
 
 /// Hot order key of the position of owner `o` (xa-be-a64-ev-key of its main owner).
 pub fn xa_be_a64_ev_hot_key(o: Val, pos: Val) -> Val {
-    al_wrap((al_wrap((al_wrap((xa_be_a64_ev_pos_of(pos, al_at(o, 0)) + 1)) * 65536)) + al_wrap((al_at(o, 1) + 1))))
-}
-
-/// Emitted position of block `bid` in the position map `pos` (0 when absent).
-pub fn xa_be_a64_ev_pos_of(pos: Val, bid: Val) -> Val {
-    let p = pos.get(bid);
-    if p.is_none() {
-        0
-    } else {
-        p
-    }
+    al_wrap((al_wrap((al_wrap((xa_air_ipa_get_cnt(pos, al_at(o, 0)) + 1)) * 65536)) + al_wrap((al_at(o, 1) + 1))))
 }
 
 /// Backward fill of unmatched owners over the reversed owners `rv` and instructions `ri`: each nil takes the owner of
@@ -2607,12 +2554,12 @@ pub fn xa_be_a64_ev_reown(ov: Val, j: Val, o: Val, nw: Val) -> Val {
     }
 }
 
-/// Map `block label -> bid` of the blocks of the emitted order `ord` (labels `lm`, xa-be-a64-block-label).
+/// Map `block label -> bid` of the blocks of the emitted order `ord` (labels `lm`, xa-be-x64-block-label).
 pub fn xa_be_a64_ev_blk_lbls(lm: Val, ord: Val, m: Val) -> Val {
     if ord.is_none() {
         m
     } else {
-        xa_be_a64_ev_blk_lbls(lm, tail(ord), map_put(m, xa_be_a64_block_label(lm, head(ord)), head(ord)))
+        xa_be_a64_ev_blk_lbls(lm, tail(ord), map_put(m, xa_be_x64_block_label(lm, head(ord)), head(ord)))
     }
 }
 
@@ -2708,7 +2655,7 @@ pub fn xa_be_a64_ev_mark_dups(ir: Val, os: Val) -> Val {
 /// Index of the frame push of a shrink-wrapped prefix (the first `stp x29, x30, [sp, #-16]!` past the entry stack check
 /// that no label precedes: the prefix falls into it), or -1 (a push at the entry, or only trap-stub pushes).
 pub fn xa_be_a64_ev_sw_push(iv: Val) -> Val {
-    let p = xa_be_a64_ev_push_at(iv, 0, iv.len());
+    let p = xa_be_a64_csp_ev_push(iv, 0, iv.len());
     if al_truthy(&(xa_be_a64_ev_sw_join_p(iv, p, iv.len()))) {
         p
     } else {
@@ -3040,7 +2987,7 @@ pub fn xa_be_a64_ev_dup_overlay(iv: Val, bv: Val, dv: Val, j: Val, n: Val, acc: 
         } else {
             None
         };
-        xa_be_a64_ev_dup_overlay(iv, bv, dv, e, n, xa_be_a64_ev_push_range((if al_truthy(&(ok)) { dv } else { bv }), j, e, acc), pp)
+        xa_be_a64_ev_dup_overlay(iv, bv, dv, e, n, xa_air_rt_push_vec_elems((if al_truthy(&(ok)) { dv } else { bv }), j, e, acc), pp)
     }
 }
 
@@ -3065,9 +3012,9 @@ pub fn xa_be_a64_ev_dup_check(iv: Val, ov: Val, j: Val, n: Val, acc: Val) -> Val
         };
         let pv = (if acc.is_none() { sym("pro") } else { (if al_truthy(&(xa_be_a64_ev_dup_p(head(acc)))) { vec![-1, -1, None, 0] } else { head(acc) }) });
         xa_be_a64_ev_dup_check(iv, ov, e, n, if al_truthy(&(ok)) {
-            xa_be_a64_ev_push_range(ov, j, e, acc)
+            xa_air_rt_push_vec_elems(ov, j, e, acc)
         } else {
-            xa_be_a64_ev_reps(al_wrap((e - j)), pv, acc)
+            xa_air_opt_h_mkbs(al_wrap((e - j)), pv, acc)
         })
     }
 }
@@ -3099,8 +3046,8 @@ pub fn xa_be_a64_ev_final_owners(v: Val, ir: Val, os: Val, pos: Val) -> Val {
     let dv = xa_air_list_to_vec(xa_be_a64_ev_dup_ext(ir, xa_be_a64_ev_mark_dups(ir, os), os, None, None));
     let bv = xa_air_list_to_vec(
         xa_append_fast(
-            xa_be_a64_ev_nils(re, None),
-            xa_be_a64_ev_cold_lbl(xa_be_a64_ev_drop(ir, re), xa_be_a64_ev_mono(xa_be_a64_ev_drop(f1l, re), pos, sym("pro"), None, HashMap::new(), None), sym("pro"), None)
+            xa_air_w13b_n_nils(re, None),
+            xa_be_a64_ev_cold_lbl(xa_obj_bss_drop(ir, re), xa_be_a64_ev_mono(xa_obj_bss_drop(f1l, re), pos, sym("pro"), None, HashMap::new(), None), sym("pro"), None)
         )
     );
     let body = xa_be_a64_ev_dup_overlay(v, bv, dv, re, n, None, -1);
@@ -3111,8 +3058,8 @@ pub fn xa_be_a64_ev_final_owners(v: Val, ir: Val, os: Val, pos: Val) -> Val {
             xa_append_fast(
                 xa_be_a64_ev_mono(xa_be_a64_ev_prefix_dups(v, f1, xa_air_list_to_vec(os1), 0, pp, xa_be_a64_ev_hot_keys(v, f1, re, n, HashMap::new()), xa_be_a64_ev_hot_blks(body, 0, body.len(), HashMap::new()), HashMap::new(), None), pos, sym("pro"), None, HashMap::new(), None),
                 xa_append_fast(
-                    xa_be_a64_ev_reps(al_wrap((re - pp)), vec![-1, -1, None, 0], None),
-                    reverse(xa_be_a64_ev_push_range(body, 0, body.len(), None))
+                    xa_air_opt_h_mkbs(al_wrap((re - pp)), vec![-1, -1, None, 0], None),
+                    reverse(xa_air_rt_push_vec_elems(body, 0, body.len(), None))
                 )
             )
         )
@@ -3354,7 +3301,7 @@ pub fn xa_be_a64_ev_fix_cold_owners(v: Val, ov: Val, j: Val, n: Val, cset: Val, 
             } else {
                 cset
             };
-            xa_be_a64_ev_fix_cold_owners(v, ov, e, n, cset1, bmap, xa_be_a64_ev_reps(al_wrap((e - j)), no, acc))
+            xa_be_a64_ev_fix_cold_owners(v, ov, e, n, cset1, bmap, xa_air_opt_h_mkbs(al_wrap((e - j)), no, acc))
         }
     }
 }
@@ -3436,33 +3383,6 @@ pub fn xa_be_a64_ev_twin_ops_p(a: Val, b: Val, eq_p: Val) -> Val {
     }
 }
 
-/// `xs` without its first `k` elements.
-pub fn xa_be_a64_ev_drop(xs: Val, k: Val) -> Val {
-    if ((k <= 0) || xs.is_none()) {
-        xs
-    } else {
-        xa_be_a64_ev_drop(tail(xs), al_wrap((k - 1)))
-    }
-}
-
-/// `k` nils on `acc`.
-pub fn xa_be_a64_ev_nils(k: Val, acc: Val) -> Val {
-    if (k <= 0) {
-        acc
-    } else {
-        xa_be_a64_ev_nils(al_wrap((k - 1)), cons(None, acc))
-    }
-}
-
-/// `k` copies of `x` on `acc`.
-pub fn xa_be_a64_ev_reps(k: Val, x: Val, acc: Val) -> Val {
-    if (k <= 0) {
-        acc
-    } else {
-        xa_be_a64_ev_reps(al_wrap((k - 1)), x, cons(x, acc))
-    }
-}
-
 /// Set of the hot position keys of the owners ov[j, n) of computing instructions (no label, branch or register move:
 /// the glue a pass attaches to a position is no copy of its code).
 pub fn xa_be_a64_ev_hot_keys(iv: Val, ov: Val, j: Val, n: Val, m: Val) -> Val {
@@ -3536,15 +3456,6 @@ pub fn xa_be_a64_ev_same_run(dv: Val, j: Val, n: Val, o: Val) -> Val {
     }
 }
 
-/// `acc` with v[s, e) pushed in order.
-pub fn xa_be_a64_ev_push_range(v: Val, s: Val, e: Val, acc: Val) -> Val {
-    if (s >= e) {
-        acc
-    } else {
-        xa_be_a64_ev_push_range(v, al_wrap((s + 1)), e, cons(al_at(v, s), acc))
-    }
-}
-
 /// True when the last instruction of ov[0, j] with an owner (an unowned label skipped) is owned by the prologue (`pro`,
 /// nil, or its cold code `(-1 ...)`): code a shrink-wrapped prefix reaches stays in the prologue's code.
 pub fn xa_be_a64_ev_pro_before_p(iv: Val, ov: Val, j: Val) -> Val {
@@ -3588,15 +3499,6 @@ pub fn xa_be_a64_ev_runs(ov: Val, kv: Val, j: Val, n: Val, s: Val, acc: Val) -> 
         xa_be_a64_ev_runs(ov, kv, al_wrap((j + 1)), n, s, acc)
     } else {
         xa_be_a64_ev_runs(ov, kv, al_wrap((j + 1)), n, j, cons(vec![al_at(ov, s), s, j], acc))
-    }
-}
-
-/// Map `bid -> emitted position` of the block order `ord` from position `i`.
-pub fn xa_be_a64_ev_pos_map(ord: Val, i: Val, m: Val) -> Val {
-    if ord.is_none() {
-        m
-    } else {
-        xa_be_a64_ev_pos_map(tail(ord), al_wrap((i + 1)), map_put(m, head(ord), i))
     }
 }
 
@@ -4028,7 +3930,7 @@ pub fn xa_be_a64_ev_anchor(v: Val, h: Val, hs: Val, loc: Val, afn: Val, bind: Va
     if (j0a >= 0) {
         j0a
     } else if al_truthy(&(code_p)) {
-        let pp = xa_be_a64_ev_push_at(v, s, e);
+        let pp = xa_be_a64_csp_ev_push(v, s, e);
         if (pp > s) {
             xa_be_a64_ev_spill_def(v, s, pp)
         } else {
@@ -4386,7 +4288,7 @@ pub fn xa_be_a64_ev_defs_loop(hr: Val, hs: Val, v: Val, afn: Val, bound: Val, ac
         let op = (if ins.is_none() { "" } else { xa_be_a64_op_str(xa_air_inst_op(ins)) });
         let d0 = (if pairp(dsts) { head(dsts) } else { None });
         let fp_p = if (!d0.is_none()) {
-            member(xa_air_v_dst_type(d0).to_string(), vec!["f64", "f32"])
+            member(xa_air_v_param_type(d0).to_string(), vec!["f64", "f32"])
         } else {
             None
         };
@@ -4400,7 +4302,7 @@ pub fn xa_be_a64_ev_defs_loop(hr: Val, hs: Val, v: Val, afn: Val, bound: Val, ac
             -1
         };
         let j0 = (if (d0.is_none() || al_truthy(&(xa_be_a64_ev_call_op_p(op)))) { -1 } else { (if ((!(al_truthy(&(xa_be_a64_ev_loc_p(bind, xa_air_v_dst_name(d0)))))) &&
-            ((pass == 1) || (xa_air_v_dst_type(d0).to_string() == "b1"))) { fpv } else { (if ((xa_air_v_dst_type(d0).to_string() == "b1") && (nth(1, head(hr)) >= nth(2, head(hr)))) { -1 } else { (if ((pass == 0) && al_truthy(&(xa_be_a64_ev_fused_next_p(afn, hs, bind, o, rloc, v, head(hr))))) { -1 } else { {
+            ((pass == 1) || (xa_air_v_param_type(d0).to_string() == "b1"))) { fpv } else { (if ((xa_air_v_param_type(d0).to_string() == "b1") && (nth(1, head(hr)) >= nth(2, head(hr)))) { -1 } else { (if ((pass == 0) && al_truthy(&(xa_be_a64_ev_fused_next_p(afn, hs, bind, o, rloc, v, head(hr))))) { -1 } else { {
             let ja = xa_be_a64_ev_anchor(v, head(hr), hs, rloc, afn, bind);
             if (ja >= 0) {
                 ja
@@ -4545,7 +4447,7 @@ pub fn xa_be_a64_ev_mv_defs(h: Val, v: Val, dsts: Val, hc: Val, bind: Val, i: Va
     } else {
         let cj = head(hc);
         let d = head(dsts);
-        let fp_p = member(xa_air_v_dst_type(d).to_string(), vec!["f64", "f32"]);
+        let fp_p = member(xa_air_v_param_type(d).to_string(), vec!["f64", "f32"]);
         let k = (if al_truthy(&(fp_p)) { f } else { g });
         let abi = concat((if al_truthy(&(fp_p)) { "d" } else { "x" }), k.to_string());
         let rloc = xa_be_a64_ev_ra_reg(bind, xa_air_v_dst_name(d));
@@ -4658,7 +4560,7 @@ pub fn xa_be_a64_ev_fused_next_p(afn: Val, hs: Val, bind: Val, o: Val, rloc: Val
         if (nth(1, r) >= nth(2, r)) {
             if pairp(ds) {
                 if xa_be_a64_ev_copy_src(nx).is_none() {
-                    if (!(xa_air_v_dst_type(head(ds)).to_string() == "b1")) {
+                    if (!(xa_air_v_param_type(head(ds)).to_string() == "b1")) {
                         if (!al_truthy(&(xa_be_a64_ev_call_op_p(xa_be_a64_op_str(xa_air_inst_op(nx)))))) {
                             if ((!(rn == "")) && (rn == rloc)) {
                                 true
@@ -4798,7 +4700,7 @@ pub fn xa_be_a64_csp_bind_ev(ir_list: Val, bind: Val, xcmdata: Val) -> Val {
     let n = v.len();
     let sp = xa_be_a64_ev_split(al_at(bind, 5), -1, -1, None, None, None, None);
     let ev = xa_air_list_to_vec(head(sp));
-    let pos = xa_be_a64_ev_pos_map(al_at(bind, 3), 0, HashMap::new());
+    let pos = xa_be_leaf_iv_rpo_pos(al_at(bind, 3), 0, HashMap::new());
     let evo = xa_air_list_to_vec(tail(sp));
     let own0 = xa_be_a64_ev_sw_prefix(v, al_at(bind, 10), ev, evo);
     let bl_m = xa_be_a64_ev_blk_lbls(al_at(bind, 9), al_at(bind, 3), HashMap::new());

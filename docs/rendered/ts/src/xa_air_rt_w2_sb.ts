@@ -1,24 +1,15 @@
-// [Alien pure view (ts) | 34 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 33 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
 const sym = (s: string): symbol => Symbol.for(s); // an Alien symbol: interned by name, so === / switch compare symbols by name
-
-/** Stage-0 tail-recursive reverse-prepend helper for assembling Wave 2 Sandbox routine lists. */
-export function xaAirRtW2sRevPrepend(xs: unknown, acc: unknown): unknown {
-  if ((xs === null)) {
-    return acc;
-  } else {
-    return xaAirRtW2sRevPrepend(tail(xs), cons(head(xs), acc));
-  }
-}
 
 /** Tail-recursively flattens reversed routine-group lists while preserving routine order. */
 export function xaAirRtW2sConcatRev(revLists: unknown, acc: unknown): unknown {
   if ((revLists === null)) {
     return acc;
   } else {
-    return xaAirRtW2sConcatRev(tail(revLists), xaAirRtW2sRevPrepend(reverse(head(revLists)), acc));
+    return xaAirRtW2sConcatRev(tail(revLists), xaObjWasmBs(reverse(head(revLists)), acc));
   }
 }
 

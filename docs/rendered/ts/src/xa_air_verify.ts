@@ -861,7 +861,7 @@ export function xaAirVLastArg(args: unknown): unknown {
 export function xaAirVAnyPtrDstP(dsts: unknown): unknown {
   if ((dsts === null)) {
     return null;
-  } else if (al_truthy(xaAirVTypeIsP(xaAirVDstType(head(dsts)), "ptr"))) {
+  } else if (al_truthy(xaAirVTypeIsP(xaAirVParamType(head(dsts)), "ptr"))) {
     return true;
   } else {
     return xaAirVAnyPtrDstP(tail(dsts));
@@ -932,7 +932,11 @@ export function xaAirVCheckTcOp(opstr: unknown, args: unknown, dsts: unknown, va
         al_equal(sname, "sandbox")
           ? (
             al_equal(opstr, "l.tc.load")
-              ? ((nrem === 1n) ? (pairp(dsts) ? xaAirVTypeIsP(xaAirVDstType(head(dsts)), "i64") : null) : null)
+              ? (
+                (nrem === 1n)
+                  ? (pairp(dsts) ? xaAirVTypeIsP(xaAirVParamType(head(dsts)), "i64") : null)
+                  : null
+              )
               : null
           )
           : null
@@ -957,7 +961,7 @@ export function xaAirVCheckTcOp(opstr: unknown, args: unknown, dsts: unknown, va
         const e2 = (
           pairp(dsts)
             ? (() => {
-              const dty = xaAirVDstType(head(dsts));
+              const dty = xaAirVParamType(head(dsts));
               const ea = (
                 ((!(al_truthy(xaAirVTypeIsP(dty, "ptr")))) &&
                   ((mty === null) || al_truthy(xaAirTypeEqP(dty, mty))))
@@ -1401,7 +1405,7 @@ export function xaAirVCheckCallSigRets(dsts: unknown, frets: unknown, idx: unkno
   } else if (((dsts === null) || (frets === null))) {
     return xaAirVPushErr(errs, fnName, blkName, src, xaCat4(opstr, " to ", cname, " return arity mismatch"));
   } else {
-    const dty = xaAirVDstType(head(dsts));
+    const dty = xaAirVParamType(head(dsts));
     const rty = head(frets);
     const e1 = (
       ((!(dty === null)) && (!(rty === null)) && al_truthy(xaAirTypeEqP(dty, rty)))
@@ -1800,7 +1804,7 @@ export function xaAirVCheckInstTypingMem(inst: unknown, valtbl: unknown, blocks:
   const dsts = xaAirInstDsts(inst);
   const src = xaAirInstSrc(inst);
   const ndsts = xaListLen(dsts);
-  const d0ty = (pairp(dsts) ? xaAirVDstType(head(dsts)) : null);
+  const d0ty = (pairp(dsts) ? xaAirVParamType(head(dsts)) : null);
   if ((al_equal(opstr, "l.load") ||
     al_equal(opstr, "l.load.imm") ||
     al_equal(opstr, "l.load.vol") ||
@@ -2128,7 +2132,7 @@ export function xaAirVCheckInstTypingConv(inst: unknown, valtbl: unknown, blocks
   const dsts = xaAirInstDsts(inst);
   const src = xaAirInstSrc(inst);
   const ndsts = xaListLen(dsts);
-  const d0ty = (pairp(dsts) ? xaAirVDstType(head(dsts)) : null);
+  const d0ty = (pairp(dsts) ? xaAirVParamType(head(dsts)) : null);
   if (al_equal(opstr, "l.bitcast")) {
     const hasTy = (pairp(args) && al_eq(xaAirVOpTag(head(args)), sym("imm-type")));
     const mty = (al_truthy(hasTy) ? xaAirVOpArg1(head(args)) : null);
@@ -2317,8 +2321,8 @@ export function xaAirVCheckInstTypingConv(inst: unknown, valtbl: unknown, blocks
     al_equal(opstr, "l.sub.c"))) {
     const e1 = (
       ((ndsts === 2n) &&
-        al_truthy(xaAirVTypeIsP(xaAirVDstType(nth(0n, dsts)), "i64")) &&
-        al_truthy(xaAirVTypeIsP(xaAirVDstType(nth(1n, dsts)), "b1")))
+        al_truthy(xaAirVTypeIsP(xaAirVParamType(nth(0n, dsts)), "i64")) &&
+        al_truthy(xaAirVTypeIsP(xaAirVParamType(nth(1n, dsts)), "b1")))
         ? errs
         : xaAirVPushErr(errs, fnName, blkName, src, (opstr + " must have dsts (i64 b1)"))
     );
@@ -2424,7 +2428,7 @@ export function xaAirVCheckInstTypingCmp(inst: unknown, valtbl: unknown, blocks:
   const dsts = xaAirInstDsts(inst);
   const src = xaAirInstSrc(inst);
   const ndsts = xaListLen(dsts);
-  const d0ty = (pairp(dsts) ? xaAirVDstType(head(dsts)) : null);
+  const d0ty = (pairp(dsts) ? xaAirVParamType(head(dsts)) : null);
   if ((al_equal(opstr, "l.eq") ||
     al_equal(opstr, "l.ne") ||
     al_equal(opstr, "l.lt") ||
@@ -2741,7 +2745,7 @@ export function xaAirVCheckInstTypingH(inst: unknown, valtbl: unknown, blocks: u
   const dsts = xaAirInstDsts(inst);
   const src = xaAirInstSrc(inst);
   const ndsts = xaListLen(dsts);
-  const d0ty = (pairp(dsts) ? xaAirVDstType(head(dsts)) : null);
+  const d0ty = (pairp(dsts) ? xaAirVParamType(head(dsts)) : null);
   if (al_equal(opstr, "h.refine")) {
     const a0 = (pairp(args) ? nth(0n, args) : null);
     const a1 = ((pairp(args) && pairp(tail(args))) ? nth(1n, args) : null);
@@ -2961,7 +2965,7 @@ export function xaAirVCheckInstTypingVecA(inst: unknown, valtbl: unknown, blocks
   const dsts = xaAirInstDsts(inst);
   const src = xaAirInstSrc(inst);
   const ndsts = xaListLen(dsts);
-  const d0ty = (pairp(dsts) ? xaAirVDstType(head(dsts)) : null);
+  const d0ty = (pairp(dsts) ? xaAirVParamType(head(dsts)) : null);
   if (al_equal(opstr, "v.load")) {
     const hasTy = (pairp(args) && al_eq(xaAirVOpTag(head(args)), sym("imm-type")));
     const mty = (al_truthy(hasTy) ? xaAirVOpArg1(head(args)) : null);
@@ -3139,7 +3143,7 @@ export function xaAirVCheckInstTypingVecB(inst: unknown, valtbl: unknown, blocks
   const dsts = xaAirInstDsts(inst);
   const src = xaAirInstSrc(inst);
   const ndsts = xaListLen(dsts);
-  const d0ty = (pairp(dsts) ? xaAirVDstType(head(dsts)) : null);
+  const d0ty = (pairp(dsts) ? xaAirVParamType(head(dsts)) : null);
   if (al_equal(opstr, "v.extract")) {
     const hasTy = (pairp(args) && al_eq(xaAirVOpTag(head(args)), sym("imm-type")));
     const mty = (al_truthy(hasTy) ? xaAirVOpArg1(head(args)) : null);
@@ -3298,7 +3302,7 @@ export function xaAirVCheckInstTypingMisc(inst: unknown, valtbl: unknown, blocks
   const dsts = xaAirInstDsts(inst);
   const src = xaAirInstSrc(inst);
   const ndsts = xaListLen(dsts);
-  const d0ty = (pairp(dsts) ? xaAirVDstType(head(dsts)) : null);
+  const d0ty = (pairp(dsts) ? xaAirVParamType(head(dsts)) : null);
   if (al_equal(opstr, "l.clo.self")) {
     if (((ndsts === 1n) && al_truthy(xaAirVTypeIsP(d0ty, "val")))) {
       return errs;
@@ -3451,7 +3455,7 @@ export function xaAirVCheckInstTypingSys(inst: unknown, valtbl: unknown, blocks:
   const dsts = xaAirInstDsts(inst);
   const src = xaAirInstSrc(inst);
   const ndsts = xaListLen(dsts);
-  const d0ty = (pairp(dsts) ? xaAirVDstType(head(dsts)) : null);
+  const d0ty = (pairp(dsts) ? xaAirVParamType(head(dsts)) : null);
   if (al_equal(opstr, "l.sys")) {
     const a0 = (pairp(args) ? nth(0n, args) : null);
     const e1 = (
@@ -3560,7 +3564,7 @@ export function xaAirVCheckInstTypingSys(inst: unknown, valtbl: unknown, blocks:
 export function xaAirVUniformDstsP(dsts: unknown, ty: unknown): unknown {
   if ((dsts === null)) {
     return true;
-  } else if (al_truthy(xaAirVTypeIsP(xaAirVDstType(head(dsts)), ty))) {
+  } else if (al_truthy(xaAirVTypeIsP(xaAirVParamType(head(dsts)), ty))) {
     return xaAirVUniformDstsP(tail(dsts), ty);
   } else {
     return null;
@@ -3908,7 +3912,7 @@ export function xaAirVExtraTypingP(op: unknown, args: unknown, dsts: unknown, va
                 ? (
                   (tail(dsts) === null)
                     ? (() => {
-                      const ty = xaAirVDstType(head(dsts));
+                      const ty = xaAirVParamType(head(dsts));
                       return al_or(xaAirVTypeIsP(ty, "b1"), () => xaAirVRawIntTypeP(ty));
                     })()
                     : null
@@ -4070,7 +4074,7 @@ export function xaAirVCheckExtCall(args: unknown, dsts: unknown, valtbl: unknown
       : xaAirVPushErr(e0, fnName, blkName, src, (opstr + " arg1 must be non-negative (i nfixed)"))
   );
   const e2 = ((pairp(dsts) && pairp(tail(dsts))) ? xaAirVPushErr(e1, fnName, blkName, src, (opstr + " supports at most 1 return value")) : (pairp(dsts) ? (() => {
-    const rty = xaAirVDstType(head(dsts));
+    const rty = xaAirVParamType(head(dsts));
     if ((al_truthy(xaAirVTypeIsP(rty, "i64")) ||
       al_truthy(xaAirVTypeIsP(rty, "ptr")) ||
       al_truthy(xaAirVTypeIsP(rty, "f64")) ||
@@ -4201,7 +4205,7 @@ export function xaAirVRegCheckDsts(dsts: unknown, b: unknown, i: unknown, valtbl
   } else {
     const d = head(dsts);
     const nm = xaAirVDstName(d);
-    const ty = xaAirVDstType(d);
+    const ty = xaAirVParamType(d);
     const e0 = (
       (!(al_truthy(xaSbHasP(nm, seenDefs))))
         ? errs

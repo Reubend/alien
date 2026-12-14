@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 78 fns, 0 structs | 6 effectful]
+// [Alien pure view (cpp) | 76 fns, 0 structs | 6 effectful]
 
 #include <any>
 #include <cstddef>
@@ -498,7 +498,6 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
 [[nodiscard]] AlVal xa_dwo_zero_loop(auto s, auto offs, auto m, auto pos, auto acc);
 [[nodiscard]] AlVal xa_dwo_rel_runs(auto fs);
 [[nodiscard]] AlVal xa_dwo_symtab_rest(auto st, auto syms, auto off, auto recs, auto spos, auto parts, auto names);
-[[nodiscard]] AlVal xa_dwo_set_nth(auto xs, auto n, auto v, auto i, auto acc);
 [[nodiscard]] AlVal xa_dw_patch_ehdr_n(auto h, auto shoff, auto shnum, auto shstrndx);
 [[nodiscard]] AlVal xa_dwo_add_checked(auto b, auto hs, auto dbg, auto a64, auto extra);
 [[nodiscard]] AlVal xa_dwo_m_leaf_d(auto b);
@@ -717,7 +716,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
   if (al_len(al_tail(sp)) == int64_t{0}) {
     return al_cons(bundle, al_tail(sp));
   } else {
-    return al_cons(xa_dwo_set_nth(bundle, int64_t{12}, al_head(sp), int64_t{0}, nullptr), al_tail(sp));
+    return al_cons(xa_be_leaf_md_set_nth(bundle, int64_t{12}, al_head(sp), int64_t{0}, nullptr), al_tail(sp));
   }
 }
 
@@ -1773,7 +1772,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
 /// header table and point the header at it.
 [[nodiscard]] AlVal xa_dwo_assemble(auto ehdr, auto secs0) {
   const auto names = xa_dw_shstrtab(secs0, int64_t{0}, nullptr, nullptr);
-  const auto secs1 = xa_dwo_set_nth(
+  const auto secs1 = xa_be_leaf_md_set_nth(
     secs0,
     int64_t{8},
     xa_dw_set_data(al_nth(int64_t{8}, secs0), al_head(names)),
@@ -1783,7 +1782,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
   const auto pl = xa_dw_place(secs1, int64_t{64}, nullptr, nullptr);
   const auto data = al_nth(int64_t{2}, al_tail(pl));
   const auto bss = al_nth(int64_t{3}, al_tail(pl));
-  const auto secs2 = xa_dwo_set_nth(
+  const auto secs2 = xa_be_leaf_md_set_nth(
     al_tail(pl),
     int64_t{3},
     xa_dw_sec(
@@ -1813,21 +1812,6 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
       xa_dw_shdrs(secs2, al_tail(names), nullptr)
     )
   );
-}
-
-/// List `xs` with element `n` replaced by `v`.
-[[nodiscard]] AlVal xa_dwo_set_nth(auto xs, auto n, auto v, auto i, auto acc) {
-  if (al_is_null(xs)) {
-    return al_reverse(acc);
-  } else {
-    return xa_dwo_set_nth(
-      al_tail(xs),
-      n,
-      v,
-      al_fx_add(i, int64_t{1}),
-      al_cons(al_if((i == n), [&]() { return v; }, [&]() { return al_head(xs); }), acc)
-    );
-  }
 }
 
 /// ELF header bytes with e_shoff, e_shnum and e_shstrndx replaced (e_shentsize kept).
@@ -2489,15 +2473,6 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
   }
 }
 
-/// Drop the first `k` elements of list `xs`.
-[[nodiscard]] AlVal xa_dwo_m_drop(auto xs, auto k) {
-  if ((k <= int64_t{0}) || al_is_null(xs)) {
-    return xs;
-  } else {
-    return xa_dwo_m_drop(al_tail(xs), al_fx_sub(k, int64_t{1}));
-  }
-}
-
 /// Convert parsed `#(name n_type n_sect n_desc n_value)` records to `(name n_type n_sect n_desc n_value)` for
 /// `xa-macho-build-strtab`, applying local symbol renames from `rmap` without changing any index.
 [[nodiscard]] AlVal xa_dwo_m_syms_to_list(auto syms, auto i, auto rmap, auto acc) {
@@ -2966,7 +2941,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
       if (al_is_pair(sym_info) && (n_anc >= int64_t{0})) {
         return xa_dwo_m_rename_map(
           al_head(sym_info),
-          xa_dwo_m_drop(syms, n_anc),
+          xa_obj_bss_drop(syms, n_anc),
           n_anc,
           int64_t{0},
           xa_dwo_rec_map(fs, AlMap{}),

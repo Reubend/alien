@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 175 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 172 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_be_x64_peep_arm_11_12/14, xa_be_x64_fn_has_jtbl_or_fp_p/5, xa_be_x64_blk_has_fp_get_p/3, xa_be_x64_peep_collect_data_lbls/3, xa_be_x64_collect_blk_arities/5, xa_be_x64_collect_fn_arities/5, xa_be_x64_parcopy_fpo/1, xa_be_x64_resolve_parcopy_fr/2, xa_be_x64_pp_ext_pass/1, xa_be_x64_framed_raw_opt/2, xa_be_x64_lv_fold_add_sib/4, xa_be_x64_lv_fold_shl_add/4, xa_be_x64_lv_fold_leasib/3, xa_be_x64_lv_shl_cmp_chain/9, xa_be_x64_peep_cold_clobs/3, xa_be_x64_peep_kill_mask/3, xa_be_x64_trap_call_only_p/1, xa_be_x64_peep_keep_call_trap/2, xa_be_x64_avx_v256_bin/4, xa_be_x64_avx_sc_bin/3, xa_be_x64_avx_v256_bcast/3, xa_be_x64_avx_v256_bcast_imm/4, xa_be_x64_avx_aff_half/1, xa_be_x64_avx_step2/5, xa_be_x64_avx_scale_y/3, xa_be_x64_avx_fn_ok_p/4, xa_be_x64_avx_match_latch/2, xa_be_x64_avx_aff_comb/3, xa_be_x64_avx_analyze/2, xa_be_x64_lf_count_refs/3, xa_be_x64_lf_analyze/5, xa_be_x64_chk_avx2_int_ok/2, xa_be_x64_st_analyze_x/9]).
+-export([xa_be_x64_peep_arm_11_12/14, xa_be_x64_fn_has_jtbl_or_fp_p/5, xa_be_x64_blk_has_fp_get_p/3, xa_be_x64_peep_collect_data_lbls/3, xa_be_x64_collect_blk_arities/5, xa_be_x64_collect_fn_arities/5, xa_be_x64_parcopy_fpo/1, xa_be_x64_resolve_parcopy_fr/2, xa_be_x64_pp_ext_pass/1, xa_be_x64_sp_max_lbl/2, xa_be_x64_framed_raw_opt/2, xa_be_x64_lv_fold_add_sib/4, xa_be_x64_lv_fold_shl_add/4, xa_be_x64_lv_fold_leasib/3, xa_be_x64_lv_shl_cmp_chain/9, xa_be_x64_peep_cold_clobs/3, xa_be_x64_peep_kill_mask/3, xa_be_x64_trap_call_only_p/1, xa_be_x64_peep_keep_call_trap/2, xa_be_x64_avx_v256_bin/4, xa_be_x64_avx_sc_bin/3, xa_be_x64_avx_v256_bcast/3, xa_be_x64_avx_v256_bcast_imm/4, xa_be_x64_avx_aff_half/1, xa_be_x64_avx_step2/5, xa_be_x64_avx_scale_y/3, xa_be_x64_avx_fn_ok_p/4, xa_be_x64_avx_match_latch/2, xa_be_x64_avx_aff_comb/3, xa_be_x64_avx_analyze/2, xa_be_x64_lf_count_refs/3, xa_be_x64_lf_analyze/5, xa_be_x64_chk_avx2_int_ok/2, xa_be_x64_st_analyze_x/9]).
 
 %% `(11 d k)` / `(12 d k)` add-ri/sub-ri arm.
 xa_be_x64_peep_arm_11_12(Ins, Op, R1, RefM, SafeSlotMin, HasJtblP, CopyM, AndM, SlotM, ConstM, LastFlags, BackM, EdgeCm, Acc) ->
@@ -112,7 +112,7 @@ xa_be_x64_peep_arm_11_12(Ins, Op, R1, RefM, SafeSlotMin, HasJtblP, CopyM, AndM, 
             Sm1 = xa_be_x64_peep_al_xfer_slot_reg(D, CopyM, SlotM),
             Km1 = case (ConstM =:= nil orelse ConstM =:= []) of
                 true -> nil;
-                false -> xa_be_x64_peep_al_del_const(D, ConstM, nil)
+                false -> xa_be_x64_peep_al_del_slot_off(D, ConstM, nil)
             end,
             xa_be_x64_peep_run_ex(
                 R1,
@@ -2189,7 +2189,7 @@ xa_be_x64_promote_one_spill(Ir) ->
                                 true -> Ir;
                                 false ->
                                     Sm = xa_be_x64_fcs_save_maps(Saves, #{}, #{}),
-                                    UsedOffs = xa_be_x64_sp_merge_keys(maps:keys(al_cdr(Scan)), al_cdr(Sm)),
+                                    UsedOffs = xa_obj_x64_str_set(maps:keys(al_cdr(Scan)), al_cdr(Sm)),
                                     SaveOff = xa_be_x64_sp_free_save_slot([-16, -24, -32, -40, -48], UsedOffs, al_wrap((-8 - al_cdr(NhrInfo)))),
                                     case (SaveOff =:= nil orelse SaveOff =:= []) of
                                         true -> Ir;
@@ -2220,16 +2220,7 @@ xa_be_x64_promote_one_spill(Ir) ->
             end
     end.
 
-%% Insert every key of list `ks` into map `m` with value `t`.
-% local
-xa_be_x64_sp_merge_keys(Ks, M) ->
-    case (Ks =:= nil orelse Ks =:= []) of
-        true -> M;
-        false -> xa_be_x64_sp_merge_keys(al_cdr(Ks), al_put(M, al_car(Ks), true))
-    end.
-
 %% Maximum numeric local label in `xs` (used to mint guaranteed-fresh local labels without `cmod`).
-% local
 xa_be_x64_sp_max_lbl(Xs, Cur) ->
     case (Xs =:= nil orelse Xs =:= []) of
         true -> Cur;
@@ -4646,17 +4637,6 @@ xa_be_x64_avx_accs_clean_p(Accs, Rmasks, AccM) ->
         end
     end.
 
-%% Look up affine delta of IV register `r` in alist `ivs`, or nil.
-% local
-xa_be_x64_avx_iv_delta(R, Ivs) ->
-    case (Ivs =:= nil orelse Ivs =:= []) of
-        true -> nil;
-        false -> case (al_car(al_car(Ivs)) =:= R) of
-            true -> al_cdr(al_car(Ivs));
-            false -> xa_be_x64_avx_iv_delta(R, al_cdr(Ivs))
-        end
-    end.
-
 %% Build a 4-lane `(iv-vec r o0 o1 o2 o3)` tuple from `u` (`1`, `2`, or `4`) affine nodes of IV `r`, or nil.
 % local
 xa_be_x64_avx_make_iv_key(Ts, U, Affs, Ivs) ->
@@ -4667,7 +4647,7 @@ xa_be_x64_avx_make_iv_key(Ts, U, Affs, Ivs) ->
     end,
     D = case (R =:= nil orelse R =:= []) of
         true -> nil;
-        false -> xa_be_x64_avx_iv_delta(R, Ivs)
+        false -> xa_air_ra_alist_get_int(R, Ivs)
     end,
     case (D =:= nil orelse D =:= []) of
         true -> nil;
@@ -5947,7 +5927,7 @@ end) bxor -1)),
 
 %% Validate arity, register bounds, and imm8/lane bounds for 256-bit AVX2 integer & VEX.128 vmovq MIR opcodes 249..260.
 xa_be_x64_chk_avx2_int_ok(Op, Ins) ->
-    case al_truthy(xa_proper_list_p(Ins)) of
+    case al_truthy(xa_asm_proper_list_p(Ins)) of
         true ->
             case (xa_list_len(Ins) =:= case Op of
                 AlCase_1 when AlCase_1 =:= 256; AlCase_1 =:= 259; AlCase_1 =:= 260 -> 3;
@@ -6174,14 +6154,6 @@ xa_be_x64_st_slots_dead_p(Ws, After, IrAll, Lh, RawHi) ->
         end
     end.
 
-%% Copy length-`n` vector `v` into a fresh `vec`.
-% local
-xa_be_x64_avx_copy_vec(V, I, N, Acc) ->
-    case (I >= N) of
-        true -> xa_air_list_to_vec(lists:reverse(Acc));
-        false -> xa_be_x64_avx_copy_vec(V, al_wrap((I + 1)), N, al_cons(al_at(V, I), Acc))
-    end.
-
 %% Symbolically execute one body instruction for Mode 5; state `s` = `(vec env st def-m use-m base tagged loads mid-env senv wslots)`.
 % local
 xa_be_x64_st_sym_step(Ins, S, Cnt) ->
@@ -6303,7 +6275,7 @@ xa_be_x64_st_sym_step(Ins, S, Cnt) ->
                                             IsT,
                                             al_cons(al_cons((al_nth(1, Isp) + xa_be_x64_avx_imm4(Ins)), al_car(N)), Lds),
                                             case (Nl =:= 4) of
-                                                true -> xa_be_x64_avx_copy_vec(Env, 0, 16, nil);
+                                                true -> xa_air_opt_l_sl_slice_insts(Env, 0, 16, nil);
                                                 false -> Menv
                                             end,
                                             Senv,

@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 191 fns, 0 structs | 7 effectful]
+// [Alien pure view (js) | 185 fns, 0 structs | 7 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -545,23 +545,14 @@ function xaDwScanSource(s, file, m) {
   const r = xaDwScanTop(s, start, n, null, -1n, null);
   const ents = reverse(al_at(r, 0n));
   const fofs = reverse(al_at(r, 2n));
-  const offs = append(xaDwEntsOffs(ents, null), xaDwFormsOffs(fofs, null));
+  const offs = append(xaAirOptParStripIdx(ents, null), xaAirWproofTermIdxs(fofs, null));
   const sorted = xaDwcDedup(xaDwcIsort(offs), -1n, null);
   const lm = xaDwOffLineMap(sorted, xaDwOffsLines(s, sorted, 0n, 1n, null), new Map());
   return [
-    xaDwLinesMap(xaDwEntsNames(ents, null), xaDwEntsLines(ents, lm, null), file, m),
+    xaDwLinesMap(xaAirWproofTermIdxs(ents, null), xaDwEntsLines(ents, lm, null), file, m),
     ((al_at(r, 1n) < 0n) ? -1n : (lm.get(al_at(r, 1n)) ?? null)),
     xaDwFormsLines(fofs, lm, null)
   ];
-}
-
-/** Offsets of `(offset . declaration-p)` forms, in order. */
-function xaDwFormsOffs(fofs, acc) {
-  if ((fofs === null)) {
-    return reverse(acc);
-  } else {
-    return xaDwFormsOffs(tail(fofs), cons(head(head(fofs)), acc));
-  }
 }
 
 /** `(line . declaration-p)` of each `(offset . declaration-p)` form, in order. */
@@ -570,24 +561,6 @@ function xaDwFormsLines(fofs, lm, acc) {
     return reverse(acc);
   } else {
     return xaDwFormsLines(tail(fofs), lm, cons(cons((lm.get(head(head(fofs))) ?? null), tail(head(fofs))), acc));
-  }
-}
-
-/** Offsets of scanner entries, in order. */
-function xaDwEntsOffs(ents, acc) {
-  if ((ents === null)) {
-    return reverse(acc);
-  } else {
-    return xaDwEntsOffs(tail(ents), cons(tail(head(ents)), acc));
-  }
-}
-
-/** Names of scanner entries, in order. */
-function xaDwEntsNames(ents, acc) {
-  if ((ents === null)) {
-    return reverse(acc);
-  } else {
-    return xaDwEntsNames(tail(ents), cons(head(head(ents)), acc));
   }
 }
 
@@ -1144,9 +1117,9 @@ function xaDwRtEntries(s, i, n, a64, acc) {
  */
 function xaDwScanRtSource(s, file, m, a64) {
   const ents = xaDwRtEntries(s, 0n, al_len(s), a64, null);
-  const offs = xaDwEntsOffs(ents, null);
+  const offs = xaAirOptParStripIdx(ents, null);
   const lm = xaDwOffLineMap(offs, xaDwOffsLines(s, offs, 0n, 1n, null), new Map());
-  return xaDwLinesMap(xaDwEntsNames(ents, null), xaDwEntsLines(ents, lm, null), file, m);
+  return xaDwLinesMap(xaAirWproofTermIdxs(ents, null), xaDwEntsLines(ents, lm, null), file, m);
 }
 
 /** Scan every readable runtime source of `paths` (file indices from 1) into one name -> `(file . line)` map for `a64`. */
@@ -1457,15 +1430,6 @@ function xaDwListItems(s, i, n, acc) {
   }
 }
 
-/** Build a map of generic type parameter names from `(Name a ...)` header items `cdr-items`. */
-function xaDwTparamsMap(items, m) {
-  if ((items === null)) {
-    return m;
-  } else {
-    return xaDwTparamsMap(tail(items), mapPut(m, head(head(items)), true));
-  }
-}
-
 /** Append untyped `(name . "val")` pairs for each `(sym . is-list-p)` item in `xs` onto `acc`. */
 function xaDwUntypedItems(xs, acc) {
   if ((xs === null)) {
@@ -1574,7 +1538,7 @@ function xaDwFormStructs(s, n, hd, he, pfx, tnames, aliases, acc) {
     const nm = xaDwReadDefName(s, he, n);
     const tpset = (
       al_truthy(isGen)
-        ? xaDwTparamsMap(tail(xaDwListItems(s, al_wrap((k + 1n)), n, null)), new Map())
+        ? xaAirOptSbAddPs(tail(xaDwListItems(s, al_wrap((k + 1n)), n, null)), new Map())
         : new Map()
     );
     const after = xaDwSkipDatum(s, k, n, 0n);
@@ -2682,17 +2646,8 @@ function xaDwFnSyms(fs, acc) {
     return xaDwFnSyms(tail(fs), (
       al_truthy(al_at(f, 3n))
         ? cons([al_at(f, 2n), al_at(f, 0n), al_wrap((al_at(f, 1n) - al_at(f, 0n)))], acc)
-        : xaDwLabelSyms(al_at(f, 7n), al_at(f, 0n), al_wrap((al_at(f, 1n) - al_at(f, 0n))), acc)
+        : xaPurePushItems(al_at(f, 7n), al_at(f, 0n), al_wrap((al_at(f, 1n) - al_at(f, 0n))), acc)
     ));
-  }
-}
-
-/** One symbol per label of a non-user function. */
-function xaDwLabelSyms(lbls, addr, size, acc) {
-  if ((lbls === null)) {
-    return acc;
-  } else {
-    return xaDwLabelSyms(tail(lbls), addr, size, cons([head(lbls), addr, size], acc));
   }
 }
 
@@ -2715,7 +2670,7 @@ function xaDwPatchEhdr(img, shoff, shnum, shstrndx) {
  */
 function xaDwAssemble(img, secs0) {
   const names = xaDwShstrtab(secs0, 0n, null, null);
-  const secs1 = append(xaDwButlast(secs0, null), [xaDwSetData(xaDwLast(secs0), head(names))]);
+  const secs1 = append(xaDwButlast(secs0, null), [xaDwSetData(xaWordZivLast(secs0), head(names))]);
   const pl = xaDwPlace(secs1, al_len(img), null, null);
   const endpos = al_wrap((al_len(img) + al_len(head(pl))));
   const pad = xaDwPad(endpos, 8n);
@@ -2730,15 +2685,6 @@ function xaDwButlast(xs, acc) {
     return reverse(acc);
   } else {
     return xaDwButlast(tail(xs), cons(head(xs), acc));
-  }
-}
-
-/** Last element of a non-empty list. */
-function xaDwLast(xs) {
-  if ((tail(xs) === null)) {
-    return head(xs);
-  } else {
-    return xaDwLast(tail(xs));
   }
 }
 
@@ -3103,20 +3049,24 @@ function xaDwEhCie(a64) {
   const n = al_wrap((4n + al_len(body)));
   const padded = xaDwcPad8(n, body);
   const total = al_wrap((n + al_wrap((al_len(padded) - al_len(body)))));
-  return xaDwcBytes(append(padded, xaDwcUint(al_wrap((total - 4n)), 4n, null)));
+  return xaDwcBytes(append(padded, xaObjUnpackPk(al_wrap((total - 4n)), 4n, null)));
 }
 
 /** One `.eh_frame` FDE (self-relative `cie-ptr`, 4-byte PC-relative `pc_begin` zeroed for RELA, 4-byte `flen`, aug len 0). */
 function xaDwEhFde(ciePtr, flen, ops) {
   const n = al_wrap((17n + al_len(ops)));
   const pad = (al_wrap((8n - (n & 7n))) & 7n);
-  const hdr = xaDwcUint(
+  const hdr = xaObjUnpackPk(
     0n,
     1n,
-    xaDwcUint(
+    xaObjUnpackPk(
       flen,
       4n,
-      xaDwcUint(0n, 4n, xaDwcUint(ciePtr, 4n, xaDwcUint(al_wrap((al_wrap((n + pad)) - 4n)), 4n, null)))
+      xaObjUnpackPk(
+        0n,
+        4n,
+        xaObjUnpackPk(ciePtr, 4n, xaObjUnpackPk(al_wrap((al_wrap((n + pad)) - 4n)), 4n, null))
+      )
     )
   );
   return xaDwcBytes(xaDwcPad8(n, append(ops, hdr)));

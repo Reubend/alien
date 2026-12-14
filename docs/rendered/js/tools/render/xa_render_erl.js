@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 143 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 145 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -2326,69 +2326,148 @@ function xarErlFmtBranch(cpad, head_2, bstr, blvl) {
   }
 }
 
-/** Render `(if ...)` as an Erlang `case <cond> of true -> ...; false -> ... end` so arbitrary expressions work in test position. */
-function xarErlRenderIf(tst, thn, els, env, stbl, lvl) {
-  const [cstr, u1] = xarErlCond(tst, env, stbl);
-  const env1 = xarErlEnvWithUsed(env, u1);
-  const blvl = al_wrap((lvl + 2n));
-  const pad = xarErlIndent(lvl);
-  const cpad = xarErlIndent(al_wrap((lvl + 1n)));
-  const [tstr, u2] = xarErlExpr(thn, env1, stbl, true, blvl);
-  const [estr, u3] = xarErlExpr(els, xarErlEnvWithUsed(env1, u2), stbl, true, blvl);
-  return [("case " + xarIndentCont(cstr, pad) + " of\n" + xarErlFmtBranch(cpad, "true", tstr, blvl) + ";\n" + xarErlFmtBranch(cpad, "false", estr, blvl) + "\n" + pad + "end"), u3];
+/** True when `(cond . cls)` is guaranteed to emit a multi-line `case ... of\n...\nend` expression. */
+// local
+/** @returns {boolean} */
+function xarErlCondMultilineP(cls, env) {
+  if ((!pairp(cls))) {
+    return null;
+  } else if ((!pairp(head(cls)))) {
+    return xarErlCondMultilineP(tail(cls), env);
+  } else {
+    const tst = head(head(cls));
+    return al_bool((!((al_eq(tst, true) && ((xarErlEnvRmap(env).get("t") ?? null) === null)) ||
+      (al_eq(tst, sym("else")) && ((xarErlEnvRmap(env).get("else") ?? null) === null)) ||
+      (pairp(tst) && al_eq(head(tst), sym("quote")) && al_eq(head(tail(tst)), true)))));
+  }
 }
 
-/** Tail-recursively lower `(cond ...)` clauses into O(N)-assembled nested Erlang `case` expressions. */
+/** Push an Erlang `if` branch (`true`/`false`), unpacking nested `if`/multiline `cond` in O(1) stack. */
 // local
-/** @param {bigint} lvl @param {XarStrlist} pfxs @param {XarStrlist} sfxs */
-function xarErlCondTail(clauses, env, stbl, lvl, pfxs, sfxs) {
-  if ((!pairp(clauses))) {
-    return [bytesConcat(xarErlRevAppend(pfxs, cons("nil", sfxs))), xarErlEnvUsed(env)];
+/** @param {string} cpad @param {string} head_2 @param {bigint} blvl */
+function xarErlPushIfBranch(cpad, head_2, expr, blvl, env, rest) {
+  const ip = xarIfParts(expr);
+  if ((!(ip === null))) {
+    return cons(
+      [sym("raw"), (cpad + head_2 + " ->\n" + xarErlIndent(blvl))],
+      cons([sym("if-node"), al_at(ip, 0n), al_at(ip, 1n), al_at(ip, 2n), blvl], rest)
+    );
+  } else if ((pairp(expr) &&
+    symbolp(head(expr)) &&
+    al_eq(head(expr), sym("cond")) &&
+    al_truthy(xarErlCondMultilineP(tail(expr), env)))) {
+    return cons(
+      [sym("raw"), (cpad + head_2 + " ->\n" + xarErlIndent(blvl))],
+      cons([sym("cond-node"), tail(expr), blvl], rest)
+    );
   } else {
-    const cl = head(clauses);
-    const rem = tail(clauses);
-    if ((!pairp(cl))) {
-      return xarErlCondTail(rem, env, stbl, lvl, pfxs, sfxs);
-    } else {
-      const test = head(cl);
-      const body = tail(cl);
-      if (((al_eq(test, true) && ((xarErlEnvRmap(env).get("t") ?? null) === null)) ||
-        (al_eq(test, sym("else")) && ((xarErlEnvRmap(env).get("else") ?? null) === null)) ||
-        (pairp(test) && al_eq(head(test), sym("quote")) && al_eq(head(tail(test)), true)))) {
-        if ((body === null)) {
-          return [bytesConcat(xarErlRevAppend(pfxs, cons("true", sfxs))), xarErlEnvUsed(env)];
+    return cons([sym("branch"), cpad, head_2, expr, blvl], rest);
+  }
+}
+
+/** Tail-recursively render arbitrarily deep nested Erlang `if`/`cond` expressions in O(1) stack and O(N) time. */
+// local
+function xarErlIfcondLoop(work, env, stbl, acc) {
+  if ((work === null)) {
+    return [bytesConcat(reverse(acc)), xarErlEnvUsed(env)];
+  } else {
+    const fr = head(work);
+    const rem = tail(work);
+    const tag = al_at(fr, 0n);
+    if (al_eq(tag, sym("raw"))) {
+      return xarErlIfcondLoop(rem, env, stbl, cons(al_at(fr, 1n), acc));
+    } else if (al_eq(tag, sym("branch"))) {
+      const [bstr, u1] = xarErlExpr(al_at(fr, 3n), env, stbl, true, al_at(fr, 4n));
+      return xarErlIfcondLoop(rem, xarErlEnvWithUsed(env, u1), stbl, cons(xarErlFmtBranch(al_at(fr, 1n), al_at(fr, 2n), bstr, al_at(fr, 4n)), acc));
+    } else if (al_eq(tag, sym("body"))) {
+      const es = al_at(fr, 1n);
+      const lvl = al_at(fr, 2n);
+      if ((pairp(es) && (tail(es) === null))) {
+        const e = head(es);
+        const ip = xarIfParts(e);
+        if ((!(ip === null))) {
+          return xarErlIfcondLoop(cons([sym("if-node"), al_at(ip, 0n), al_at(ip, 1n), al_at(ip, 2n), lvl], rem), env, stbl, acc);
+        } else if ((pairp(e) && symbolp(head(e)) && al_eq(head(e), sym("cond")))) {
+          return xarErlIfcondLoop(cons([sym("cond-node"), tail(e), lvl], rem), env, stbl, acc);
         } else {
-          const [bstr, u1] = xarErlRenderBody(body, env, stbl, true, lvl);
-          return [bytesConcat(xarErlRevAppend(pfxs, cons(bstr, sfxs))), u1];
+          const [bstr, u1] = xarErlRenderBody(es, env, stbl, true, lvl);
+          return xarErlIfcondLoop(rem, xarErlEnvWithUsed(env, u1), stbl, cons(bstr, acc));
         }
-      } else if ((body === null)) {
-        const [ts, u1] = xarErlExpr(test, env, stbl, null, 0n);
-        const [vnm, env1] = xarErlFreshTmp("AlCond", xarErlEnvWithUsed(env, u1));
-        const pad = xarErlIndent(lvl);
-        const cpad = xarErlIndent(al_wrap((lvl + 1n)));
-        return xarErlCondTail(rem, env1, stbl, al_wrap((lvl + 1n)), cons(
-          ("case " + ts + " of\n" + cpad + vnm + " when " + vnm + " =/= nil, " + vnm + " =/= false -> " + vnm + ";\n" + cpad + "_ -> "),
-          pfxs
-        ), cons(("\n" + pad + "end"), sfxs));
       } else {
-        const [cstr, u1] = xarErlCond(test, env, stbl);
-        const env1 = xarErlEnvWithUsed(env, u1);
-        const clvl = al_wrap((lvl + 1n));
-        const pad = xarErlIndent(lvl);
-        const cpad = xarErlIndent(al_wrap((lvl + 1n)));
-        const [bstr, u2] = xarErlRenderBody(body, env1, stbl, true, clvl);
-        return xarErlCondTail(rem, xarErlEnvWithUsed(env1, u2), stbl, clvl, cons(
-          ("case " + xarIndentCont(cstr, pad) + " of\n" + cpad + "true -> " + bstr + ";\n" + cpad + "false -> "),
-          pfxs
-        ), cons(("\n" + pad + "end"), sfxs));
+        const [bstr, u1] = xarErlRenderBody(es, env, stbl, true, lvl);
+        return xarErlIfcondLoop(rem, xarErlEnvWithUsed(env, u1), stbl, cons(bstr, acc));
+      }
+    } else if (al_eq(tag, sym("if-node"))) {
+      const tst = al_at(fr, 1n);
+      const thn = al_at(fr, 2n);
+      const els = al_at(fr, 3n);
+      const lvl = al_at(fr, 4n);
+      const [cstr, u1] = xarErlCond(tst, env, stbl);
+      const env1 = xarErlEnvWithUsed(env, u1);
+      const blvl = al_wrap((lvl + 2n));
+      const pad = xarErlIndent(lvl);
+      const cpad = xarErlIndent(al_wrap((lvl + 1n)));
+      const w1 = xarErlPushIfBranch(cpad, "false", els, blvl, env1, cons([sym("raw"), ("\n" + pad + "end")], rem));
+      const w2 = xarErlPushIfBranch(cpad, "true", thn, blvl, env1, cons([sym("raw"), ";\n"], w1));
+      return xarErlIfcondLoop(w2, env1, stbl, cons(("case " + xarIndentCont(cstr, pad) + " of\n"), acc));
+    } else {
+      const clauses = al_at(fr, 1n);
+      const lvl = al_at(fr, 2n);
+      if ((!pairp(clauses))) {
+        return xarErlIfcondLoop(rem, env, stbl, cons("nil", acc));
+      } else {
+        const cl = head(clauses);
+        const crem = tail(clauses);
+        if ((!pairp(cl))) {
+          return xarErlIfcondLoop(cons([sym("cond-node"), crem, lvl], rem), env, stbl, acc);
+        } else {
+          const test = head(cl);
+          const body = tail(cl);
+          if (((al_eq(test, true) && ((xarErlEnvRmap(env).get("t") ?? null) === null)) ||
+            (al_eq(test, sym("else")) && ((xarErlEnvRmap(env).get("else") ?? null) === null)) ||
+            (pairp(test) && al_eq(head(test), sym("quote")) && al_eq(head(tail(test)), true)))) {
+            if ((body === null)) {
+              return xarErlIfcondLoop(rem, env, stbl, cons("true", acc));
+            } else {
+              return xarErlIfcondLoop(cons([sym("body"), body, lvl], rem), env, stbl, acc);
+            }
+          } else if ((body === null)) {
+            const [ts, u1] = xarErlExpr(test, env, stbl, null, 0n);
+            const [vnm, env1] = xarErlFreshTmp("AlCond", xarErlEnvWithUsed(env, u1));
+            const pad = xarErlIndent(lvl);
+            const cpad = xarErlIndent(al_wrap((lvl + 1n)));
+            return xarErlIfcondLoop(cons([sym("cond-node"), crem, al_wrap((lvl + 1n))], cons([sym("raw"), ("\n" + pad + "end")], rem)), env1, stbl, cons(
+              ("case " + ts + " of\n" + cpad + vnm + " when " + vnm + " =/= nil, " + vnm + " =/= false -> " + vnm + ";\n" + cpad + "_ -> "),
+              acc
+            ));
+          } else {
+            const [cstr, u1] = xarErlCond(test, env, stbl);
+            const env1 = xarErlEnvWithUsed(env, u1);
+            const clvl = al_wrap((lvl + 1n));
+            const pad = xarErlIndent(lvl);
+            const cpad = xarErlIndent(al_wrap((lvl + 1n)));
+            return xarErlIfcondLoop(cons(
+              [sym("body"), body, clvl],
+              cons(
+                [sym("raw"), (";\n" + cpad + "false -> ")],
+                cons([sym("cond-node"), crem, clvl], cons([sym("raw"), ("\n" + pad + "end")], rem))
+              )
+            ), env1, stbl, cons(("case " + xarIndentCont(cstr, pad) + " of\n" + cpad + "true -> "), acc));
+          }
+        }
       }
     }
   }
 }
 
-/** Render `(cond ...)` clauses as nested Erlang `case` expressions, preserving single-eval test-only clauses and `t`/`else` defaults. */
+/** Render `(if ...)` as an Erlang `case <cond> of true -> ...; false -> ... end` in O(1) stack and O(N) time. */
+function xarErlRenderIf(tst, thn, els, env, stbl, lvl) {
+  return xarErlIfcondLoop([[sym("if-node"), tst, thn, els, lvl]], env, stbl, null);
+}
+
+/** Render `(cond ...)` clauses as nested Erlang `case` expressions in O(1) stack and O(N) time. */
 function xarErlRenderCondLoop(clauses, env, stbl, lvl) {
-  return xarErlCondTail(clauses, env, stbl, lvl, null, null);
+  return xarErlIfcondLoop([[sym("cond-node"), clauses, lvl]], env, stbl, null);
 }
 
 /** Format an Erlang delimited list or argument list (never emitting a trailing comma) aligned to indent LVL. */

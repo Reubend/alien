@@ -219,7 +219,7 @@ private fun xaBeX64ImmSeedInsts(insts: Any?, i: Long, n: Long, nmM: Any?): Any? 
         val m1 = run {
             if (pairp(ds) &&
                 ds.second == null &&
-                xaAirVDstType(ds.first).toString() == "val" &&
+                xaAirVParamType(ds.first).toString() == "val" &&
                 xaBeX64InstImmValP(ins) != null) {
                 (nmM + (xaAirVDstName(ds.first) to true))
             } else {

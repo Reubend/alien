@@ -51,12 +51,6 @@
 ;; True iff a validation result succeeded.
 (def xa-acr-ok-p (r) (and (pairp r) (not (null (car r)))))
 
-;; Extract parameter type strings from parsed Alien-S v2 parameter descriptors ((nm ty nil) ...).
-(def xa-acr-param-types (params acc)
-  (if (null params)
-    (reverse acc)
-    (xa-acr-param-types (cdr params) (cons (nth 1 (car params)) acc))))
-
 ;; True iff every element of a type-name list equals "val".
 (def xa-acr-all-val-types-p (tys)
   (cond
@@ -86,15 +80,9 @@
 (def xa-acr-merge-map (src dst)
   (xa-acr-merge-map-keys (map-keys src) src dst))
 
-;; Collect label names from stock AIR (data ...) records into a membership map.
-(def xa-acr-collect-air-data-names (items acc)
-  (if (null items)
-    acc
-    (xa-acr-collect-air-data-names (cdr items) (xa-sb-put (nth 0 (car items)) t acc))))
-
 ;; Build the complete set of stock .data and AIR (data ...) labels to prevent collisions.
 (def- xa-acr-stock-data-names-from (items)
-  (xa-acr-collect-air-data-names items
+  (xa-o2-total-candset-loop items
     (xa-air-m4b-collect-data-lbls (xa-air-m4b-rt-data-opts nil nil) (map))))
 
 ;; Index trusted stock symbols once and pass the same snapshot to validation and runtime lowering.
@@ -194,7 +182,7 @@
                     (params (nth 1 hdr))
                     (rets (nth 2 hdr))
                     (attrs (nth 3 hdr))
-                    (ptypes (xa-acr-param-types params nil))
+                    (ptypes (xa-o2-collect-rhss params nil))
                     (arity (xa-list-len ptypes))
                     (aliases (xa-acr-collect-entry-aliases attrs nil))
                     (ehit (xa-sb-get nm exp-sigs)))
@@ -438,7 +426,7 @@
     (xa-acr-index-asm-roots (cdr roots) (xa-sb-put (car (car roots)) (car roots) acc))))
 
 ;; Check explicit native ABI argument types, including the exact count.
-(def- xa-acr-asm-args-match (args types table)
+(def xa-acr-asm-args-match (args types table)
   (cond
     ((null args) (null types))
     ((null types) nil)
@@ -447,7 +435,7 @@
     (t nil)))
 
 ;; AIR's built-in verifier does not enforce handwritten call.rt signatures.
-(def- xa-acr-asm-signature-ok (args rets table roots-m)
+(def xa-acr-asm-signature-ok (args rets table roots-m)
   (let ((root (xa-sb-get-val (xa-air-v-callee-name args) roots-m)))
     (or (null root)
         (and (equal (nth 2 root) rets) (xa-acr-asm-args-match (cdr args) (nth 1 root) table)))))
@@ -459,7 +447,7 @@
     (let* ((ins (xa-air-v-inst-at is i)) (op (xa-air-inst-op ins)))
       (if (and (xa-air-v-any-call-op-p op)
                (not (xa-acr-asm-signature-ok (xa-air-inst-args ins)
-                      (xa-acr-param-types (xa-air-inst-dsts ins) nil) table roots-m)))
+                      (xa-o2-collect-rhss (xa-air-inst-dsts ins) nil) table roots-m)))
         (error (cat pfx (cat ": ASM call signature mismatch: " (xa-air-v-callee-name (xa-air-inst-args ins)))))
         (xa-acr-check-asm-insts is (fx+ i 1) n table roots-m pfx)))))
 

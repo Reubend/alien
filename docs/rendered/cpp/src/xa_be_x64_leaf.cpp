@@ -2710,7 +2710,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   const auto opstr = al_str(xa_air_inst_op(ins));
   const auto args = xa_air_inst_args(ins);
   const auto ds = xa_air_inst_dsts(ins);
-  const auto d0_ty = al_if(al_is_pair(ds), [&]() { return xa_air_v_dst_type(al_head(ds)); }, [&]() { return nullptr; });
+  const auto d0_ty = al_if(al_is_pair(ds), [&]() { return xa_air_v_param_type(al_head(ds)); }, [&]() { return nullptr; });
   const auto has_ty = (al_is_pair(args) && al_eq(xa_air_v_op_tag(al_head(args)), al_sym("imm-type")));
   const auto rem = al_if(al_truthy(has_ty), [&]() { return al_tail(args); }, [&]() { return args; });
   if (!((al_len(opstr) > int64_t{2}) &&
@@ -3320,7 +3320,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   if (!((al_equal(op, "l.add") || al_equal(op, "l.sub")) &&
     al_is_pair(dsts) &&
     al_is_null(al_tail(dsts)) &&
-    al_equal(al_str(xa_air_v_dst_type(al_head(dsts))), "i64") &&
+    al_equal(al_str(xa_air_v_param_type(al_head(dsts))), "i64") &&
     al_is_pair(a) &&
     al_is_pair(al_tail(a)) &&
     al_is_null(al_tail(al_tail(a))))) {
@@ -4510,7 +4510,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 }
 
 /// Concatenate a list of raw byte integers into a binary string for `(ascii ...)`.
-// local
 [[nodiscard]] AlVal xa_md_bytes_loop(auto bs, auto acc) {
   if (al_is_null(bs)) {
     return al_bytes_concat(al_reverse(acc));
@@ -4553,7 +4552,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 }
 
 /// Compute optional REX prefix (0 when unnecessary) for two register indices (reg, rm).
-// local
 [[nodiscard]] AlVal xa_md_rex(auto reg, auto rm) {
   const auto r = ((reg >= int64_t{8}) ? int64_t{4} : int64_t{0});
   const auto b = ((rm >= int64_t{8}) ? int64_t{1} : int64_t{0});
@@ -4565,7 +4563,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 }
 
 /// Compute register-to-register ModRM byte (`11 reg[2:0] rm[2:0]`).
-// local
 [[nodiscard]] AlVal xa_md_modrm(auto reg, auto rm) {
   return (int64_t{192} + (al_mod(reg, int64_t{8}) * int64_t{8}) + al_mod(rm, int64_t{8}));
 }
@@ -5248,7 +5245,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 // local
 [[nodiscard]] AlVal xa_be_x64_fpx_cold(auto ins, auto ds, auto ptr, auto raw, auto ret) {
   const auto op = xa_air_inst_op(ins);
-  const auto ty = xa_air_v_dst_type(al_head(ds));
+  const auto ty = xa_air_v_param_type(al_head(ds));
   const auto packed = xa_air_v_vec_type_p(ty);
   const auto nm = xa_air_fpx_soft_helper(
     op,
@@ -5306,7 +5303,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   const auto qp = xa_be_x64_fpx_fresh("w13qp_", al_tail(q), fn);
   const auto n1 = al_tail(qp);
   const auto ds = xa_air_inst_dsts(ins);
-  const auto ty = xa_air_v_dst_type(al_head(ds));
+  const auto ty = xa_air_v_param_type(al_head(ds));
   const auto ha = al_list(al_list(al_head(hv), ty));
   const auto ca = al_list(al_list(al_head(cv), ty));
   const auto src = xa_air_inst_src(ins);
@@ -5450,7 +5447,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 // local
 [[nodiscard]] AlVal xa_be_x64_fpx_scalarize(auto ins, auto fn, auto n) {
   const auto ds = xa_air_inst_dsts(ins);
-  const auto ty = xa_air_v_dst_type(al_head(ds));
+  const auto ty = xa_air_v_param_type(al_head(ds));
   const auto ety = al_str(al_nth(int64_t{1}, ty));
   const auto p = xa_be_x64_fpx_fresh("w13p_", n, fn);
   const auto v = al_list(al_sym("var"), al_head(p));
@@ -5596,7 +5593,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 /// Is this SSA operand the result of the canonical AVX2/FMA flag read?
 // local
 [[nodiscard]] AlVal xa_be_x64_fpx_avx_read_p(auto a, auto defs) {
-  const auto v = xa_be_x64_fpx_var(a);
+  const auto v = xa_air_pwf_var(a);
   if (al_is_null(v)) {
     return nullptr;
   } else {
@@ -5622,7 +5619,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 // local
 [[nodiscard]] AlVal xa_be_x64_fpx_guard_edge(auto tm, auto defs) {
   const auto a = xa_air_term_args(tm);
-  const auto v = xa_be_x64_fpx_var(al_head(a));
+  const auto v = xa_air_pwf_var(al_head(a));
   if (al_is_null(v) || (!(al_equal(xa_air_term_op(tm), "br")))) {
     return nullptr;
   } else {
@@ -5767,7 +5764,8 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
                   return [&]() -> AlVal {
                     const auto ds = xa_air_inst_dsts(ins);
                     const auto as = xa_air_inst_args(ins);
-                    return ((al_is_pair(ds) && (xa_be_x64_fpx_vec_bytes(xa_air_v_dst_type(al_head(ds))) == int64_t{32})) ||
+                    return ((al_is_pair(ds) &&
+                        (xa_be_x64_fpx_vec_bytes(xa_air_v_param_type(al_head(ds))) == int64_t{32})) ||
                       (al_is_pair(as) &&
                         al_eq(xa_air_v_op_tag(al_head(as)), al_sym("imm-type")) &&
                         (xa_be_x64_fpx_vec_bytes(xa_air_v_op_arg1(al_head(as))) == int64_t{32})));
@@ -6324,7 +6322,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   return xa_be_x64_emit_hw_fma_ex(
     nullptr,
     al_equal(opstr, "l.fmsub"),
-    al_str(xa_air_v_dst_type(d0)),
+    al_str(xa_air_v_param_type(d0)),
     d0_xloc,
     al_head(args),
     al_nth(int64_t{1}, args),

@@ -332,9 +332,9 @@ pub fn xa_nte_expr(e: Val, cx: Val) -> Val {
             )
         } else if (hn == "cond") {
             cons(head(e), xa_nte_cond_cls(tail(e), cx, None))
-        } else if ((hn == "let") && pairp(tail(e)) && al_truthy(&(xa_proper_list_p(nth(1, e))))) {
+        } else if ((hn == "let") && pairp(tail(e)) && al_truthy(&(xa_asm_proper_list_p(nth(1, e))))) {
             xa_nte_let(e, cx)
-        } else if ((hn == "let*") && pairp(tail(e)) && al_truthy(&(xa_proper_list_p(nth(1, e))))) {
+        } else if ((hn == "let*") && pairp(tail(e)) && al_truthy(&(xa_asm_proper_list_p(nth(1, e))))) {
             let r = xa_nte_letstar_binds(nth(1, e), cx, None);
             cons(head(e), cons(head(r), xa_nte_list(tail(tail(e)), tail(r), None)))
         } else if (al_truthy(&(xa_str_in(hn, "lambda", "fn-lambda"))) && pairp(tail(e))) {
@@ -375,7 +375,7 @@ pub fn xa_nte_case_cls(cls: Val, cx: Val, acc: Val) -> Val {
         reverse(acc)
     } else if pairp(cls).is_none() {
         xa_rev_prepend(acc, cls)
-    } else if (pairp(head(cls)) && al_truthy(&(xa_proper_list_p(head(cls))))) {
+    } else if (pairp(head(cls)) && al_truthy(&(xa_asm_proper_list_p(head(cls))))) {
         xa_nte_case_cls(tail(cls), cx, cons(cons(head(head(cls)), xa_nte_list(tail(head(cls)), cx, None)), acc))
     } else {
         xa_nte_case_cls(tail(cls), cx, cons(head(cls), acc))
@@ -388,7 +388,7 @@ pub fn xa_nte_cond_cls(cls: Val, cx: Val, acc: Val) -> Val {
         reverse(acc)
     } else if pairp(cls).is_none() {
         xa_rev_prepend(acc, cls)
-    } else if (pairp(head(cls)) && al_truthy(&(xa_proper_list_p(head(cls))))) {
+    } else if (pairp(head(cls)) && al_truthy(&(xa_asm_proper_list_p(head(cls))))) {
         xa_nte_cond_cls(tail(cls), cx, cons(xa_nte_list(head(cls), cx, None), acc))
     } else {
         xa_nte_cond_cls(tail(cls), cx, cons(head(cls), acc))
@@ -416,7 +416,7 @@ pub fn xa_nte_forget_env(ns: Val, env: Val) -> Val {
 pub fn xa_nte_letstar_binds(bs: Val, cx: Val, acc: Val) -> Val {
     if pairp(bs).is_none() {
         cons(xa_rev_prepend(acc, bs), cx)
-    } else if (pairp(head(bs)) && al_truthy(&(xa_proper_list_p(head(bs))))) {
+    } else if (pairp(head(bs)) && al_truthy(&(xa_asm_proper_list_p(head(bs))))) {
         let b = cons(head(head(bs)), xa_nte_list(tail(head(bs)), cx, None));
         let nenv = xa_nte_let_env(vec![b], nth(4, cx), cx);
         let nshad = xa_nte_bind_names(vec![b], nth(6, cx));
@@ -444,7 +444,7 @@ pub fn xa_nte_let(e: Val, cx: Val) -> Val {
 pub fn xa_nte_let_binds(bs: Val, cx: Val, acc: Val) -> Val {
     if bs.is_none() {
         reverse(acc)
-    } else if (pairp(head(bs)) && al_truthy(&(xa_proper_list_p(head(bs))))) {
+    } else if (pairp(head(bs)) && al_truthy(&(xa_asm_proper_list_p(head(bs))))) {
         xa_nte_let_binds(tail(bs), cx, cons(cons(head(head(bs)), xa_nte_list(tail(head(bs)), cx, None)), acc))
     } else {
         xa_nte_let_binds(tail(bs), cx, cons(head(bs), acc))
@@ -595,7 +595,7 @@ pub fn xa_nte_syms(cur: Val, stk: Val, acc: Val) -> Val {
             xa_nte_syms(tail(cur), stk, acc)
         } else if (symbolp(head(e)) && (head(e).to_string() == "quote")) {
             xa_nte_syms(tail(cur), stk, acc)
-        } else if al_truthy(&(xa_proper_list_p(e))) {
+        } else if al_truthy(&(xa_asm_proper_list_p(e))) {
             xa_nte_syms(e, (if tail(cur).is_none() { stk } else { cons(tail(cur), stk) }), acc)
         } else {
             xa_nte_syms(tail(cur), stk, acc)
@@ -733,7 +733,7 @@ pub fn xa_nte_cast_left_p(cur: Val, stk: Val) -> Val {
             xa_nte_cast_left_p(tail(cur), stk)
         } else if (al_truthy(&(hs)) && al_truthy(&(xa_nt_cast_head_p(hs)))) {
             true
-        } else if al_truthy(&(xa_proper_list_p(e))) {
+        } else if al_truthy(&(xa_asm_proper_list_p(e))) {
             xa_nte_cast_left_p(e, (if tail(cur).is_none() { stk } else { cons(tail(cur), stk) }))
         } else {
             xa_nte_cast_left_p(tail(cur), stk)
@@ -830,19 +830,19 @@ pub fn xa_nte_stage(mod1c: Val, mres0: Val, o2: Val, pre_done: Val, defer_gtyp: 
 /// Validates a seven-element `(__xa_newtype_meta name ntparams tparams base field preds)` record.
 pub fn xa_nte_valid_meta_p(m: Val) -> Val {
     if pairp(m) {
-        if al_truthy(&(xa_proper_list_p(m))) {
+        if al_truthy(&(xa_asm_proper_list_p(m))) {
             if (xa_list_len(m) == 7) {
                 if al_truthy(&(xa_nte_lc_name_p(nth(1, m)))) {
                     if numberp(nth(2, m)) {
                         if (nth(2, m) >= 0) {
-                            if al_truthy(&(xa_proper_list_p(nth(3, m)))) {
+                            if al_truthy(&(xa_asm_proper_list_p(nth(3, m)))) {
                                 if (xa_list_len(nth(3, m)) == nth(2, m)) {
                                     if al_truthy(&(xa_nte_lc_names_p(nth(3, m)))) {
                                         if al_truthy(&(if symbolp(nth(4, m)) {
                                                 true
                                             } else {
                                                 if pairp(nth(4, m)) {
-                                                    (if al_truthy(&(xa_proper_list_p(nth(4, m)))) { symbolp(head(nth(4, m))) } else { None })
+                                                    (if al_truthy(&(xa_asm_proper_list_p(nth(4, m)))) { symbolp(head(nth(4, m))) } else { None })
                                                 } else {
                                                     None
                                                 }
@@ -850,7 +850,11 @@ pub fn xa_nte_valid_meta_p(m: Val) -> Val {
                                             if (!((nth(4, m)).is_none())) {
                                                 if al_truthy(&(xa_nte_clean_p(vec![nth(4, m)]))) {
                                                     if al_truthy(&(xa_nte_lc_name_p(nth(5, m)))) {
-                                                        (if al_truthy(&(xa_proper_list_p(nth(6, m)))) { xa_nte_clean_p(vec![nth(6, m)]) } else { None })
+                                                        if al_truthy(&(xa_asm_proper_list_p(nth(6, m)))) {
+                                                            xa_nte_clean_p(vec![nth(6, m)])
+                                                        } else {
+                                                            None
+                                                        }
                                                     } else {
                                                         None
                                                     }

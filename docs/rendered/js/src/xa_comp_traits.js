@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 258 fns, 0 structs | 3 effectful]
+// [Alien pure view (js) | 251 fns, 0 structs | 3 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -399,7 +399,7 @@ function xaTrUnstructList(xs, tvs, acc) {
   if ((xs === null)) {
     return reverse(acc);
   } else if ((pairp(xs) === null)) {
-    return xaTrRevOnto(acc, xs);
+    return xaObjWasmBs(acc, xs);
   } else {
     return xaTrUnstructList(tail(xs), tvs, cons(xaTrUnstruct(head(xs), tvs), acc));
   }
@@ -445,7 +445,7 @@ function xaTrTyComp1(ty) {
   } else if ((al_truthy(xaRecTypeP(ty)) && (tail(ty) === null))) {
     return xaTrZenc(stringDowncase(al_str(head(ty))));
   } else if ((pairp(ty) &&
-    al_truthy(xaProperListP(ty)) &&
+    al_truthy(xaAsmProperListP(ty)) &&
     symbolp(head(ty)) &&
     (!(head(ty) === null)) &&
     pairp(tail(ty)))) {
@@ -752,22 +752,11 @@ function xaTrNormEffs(has, raw) {
   }
 }
 
-/** Tests membership of one effect name inside a normalized clause. */
-function xaTrEffMemberP(e, xs) {
-  if ((xs === null)) {
-    return null;
-  } else if (al_equal(e, head(xs))) {
-    return true;
-  } else {
-    return xaTrEffMemberP(e, tail(xs));
-  }
-}
-
 /** Tests that every effect of the first clause appears in the second. */
 function xaTrEffSubsetP(as, bs) {
   if ((as === null)) {
     return true;
-  } else if (al_truthy(xaTrEffMemberP(head(as), bs))) {
+  } else if (al_truthy(xaAirDualStrMemP(head(as), bs))) {
     return xaTrEffSubsetP(tail(as), bs);
   } else {
     return null;
@@ -785,7 +774,7 @@ function xaTrEffSameP(as, bs) {
  */
 function xaTrParseParam(p, mdisp, tdisp) {
   if ((pairp(p) &&
-    al_truthy(xaProperListP(p)) &&
+    al_truthy(xaAsmProperListP(p)) &&
     symbolp(head(p)) &&
     pairp(tail(p)) &&
     (tail(tail(p)) === null))) {
@@ -899,7 +888,7 @@ function xaTrChkContracts(cs, mdisp, tdisp) {
     return true;
   } else if ((pairp(cs) &&
     pairp(head(cs)) &&
-    al_truthy(xaProperListP(head(cs))) &&
+    al_truthy(xaAsmProperListP(head(cs))) &&
     symbolp(head(head(cs))) &&
     pairp(tail(head(cs))) &&
     al_truthy(xaStrIn(stringDowncase(al_str(head(head(cs)))), "requires", "ensures", "decreases")))) {
@@ -917,7 +906,7 @@ function xaTrChkContracts(cs, mdisp, tdisp) {
 function xaTrParseMethod(m, tdisp, tp) {
   const _sh = (
     (pairp(m) &&
-      al_truthy(xaProperListP(m)) &&
+      al_truthy(xaAsmProperListP(m)) &&
       symbolp(head(m)) &&
       (!(head(m) === null)) &&
       pairp(tail(m)))
@@ -967,7 +956,7 @@ function xaTrDmethodP(m) {
   return (
     pairp(m)
       ? (
-        al_truthy(xaProperListP(m))
+        al_truthy(xaAsmProperListP(m))
           ? (
             symbolp(head(m))
               ? (
@@ -1150,7 +1139,7 @@ function xaTrSplitSuper(xs, disp) {
     );
     const spec = nth(1n, xs);
     const _s = (
-      (pairp(spec) && al_truthy(xaProperListP(spec)))
+      (pairp(spec) && al_truthy(xaAsmProperListP(spec)))
         ? true
         : (() => { throw new Error(("Trait error: trait " + (disp + " has a malformed :super clause"))); })()
     );
@@ -1167,7 +1156,7 @@ function xaTrSplitSuper(xs, disp) {
 function xaTrSuperName(e, disp, tp, low, ctx) {
   const _sh = (
     (pairp(e) &&
-      al_truthy(xaProperListP(e)) &&
+      al_truthy(xaAsmProperListP(e)) &&
       symbolp(head(e)) &&
       (!(head(e) === null)) &&
       pairp(tail(e)) &&
@@ -1195,7 +1184,7 @@ function xaTrSuperName(e, disp, tp, low, ctx) {
       : (() => { throw new Error(("Trait error: unknown supertrait " + (sdisp + (" of trait " + disp)))); })()
   );
   const _cy = (
-    al_truthy(xaTrEffMemberP(low, xaTrAllSupers(slow, ctx)))
+    al_truthy(xaAirDualStrMemP(low, xaTrAllSupers(slow, ctx)))
       ? (() => { throw new Error(("Trait error: supertrait cycle between " + (disp + (" and " + sdisp)))); })()
       : true
   );
@@ -1208,7 +1197,7 @@ function xaTrSuperNames(es, disp, tp, low, ctx, acc) {
     return reverse(acc);
   } else {
     const s = xaTrSuperName(head(es), disp, tp, low, ctx);
-    return xaTrSuperNames(tail(es), disp, tp, low, ctx, (al_truthy(xaTrEffMemberP(s, acc)) ? acc : cons(s, acc)));
+    return xaTrSuperNames(tail(es), disp, tp, low, ctx, (al_truthy(xaAirDualStrMemP(s, acc)) ? acc : cons(s, acc)));
   }
 }
 
@@ -1267,9 +1256,9 @@ function xaTrAddTrait(f, ctx) {
 function xaTrAddTrait1(f, ctx) {
   const hdr = (pairp(tail(f)) ? nth(1n, f) : null);
   const _sh = (
-    (al_truthy(xaProperListP(f)) &&
+    (al_truthy(xaAsmProperListP(f)) &&
       pairp(hdr) &&
-      al_truthy(xaProperListP(hdr)) &&
+      al_truthy(xaAsmProperListP(hdr)) &&
       symbolp(head(hdr)))
       ? true
       : (() => { throw new Error("Trait error: expected (trait (Name a) (method ((x a) ...) -> R) ...)"); })()
@@ -1475,7 +1464,7 @@ function xaTrChkParams(ips, tps, tp, tysym, mdisp, tdisp, tydisp, i, ctx, tvs) {
     const ip = head(ips);
     const want = xaTrSubstTp(tail(head(tps)), tp, tysym);
     const _sh = (
-      (pairp(ip) && al_truthy(xaProperListP(ip)) && symbolp(head(ip)) && pairp(tail(ip)))
+      (pairp(ip) && al_truthy(xaAsmProperListP(ip)) && symbolp(head(ip)) && pairp(tail(ip)))
         ? true
         : (() => { throw new Error(("Impl error: method " + (mdisp + (" of trait " + (tdisp + (" for " + (tydisp + " requires typed parameters"))))))); })()
     );
@@ -1513,7 +1502,7 @@ function xaTrLowerMethod(d, trec, tlow, tdisp, tycomp, tydisp, tysym, hps, seen,
   const _sh = (
     (pairp(d) &&
       symbolp(head(d)) &&
-      al_truthy(xaProperListP(d)) &&
+      al_truthy(xaAsmProperListP(d)) &&
       al_truthy(xaStrIn(stringDowncase(al_str(head(d))), "def", "defun", "def-", "defun-local")) &&
       pairp(tail(d)) &&
       symbolp(nth(1n, d)) &&
@@ -1601,15 +1590,6 @@ function xaTrCtrBinds(tps, ips, acc) {
         ? acc
         : cons([stringToSymbol(tn), in_], acc)
     ));
-  }
-}
-
-/** Pushes the reversed prefix back onto a list tail, rebuilding a list in source order. */
-function xaTrRevOnto(acc, tail_2) {
-  if ((acc === null)) {
-    return tail_2;
-  } else {
-    return xaTrRevOnto(tail(acc), cons(head(acc), tail_2));
   }
 }
 
@@ -1777,7 +1757,7 @@ function xaTrDmList(xs, tp, tysym, acc) {
   if ((xs === null)) {
     return reverse(acc);
   } else if ((pairp(xs) === null)) {
-    return xaTrRevOnto(acc, xs);
+    return xaObjWasmBs(acc, xs);
   } else {
     return xaTrDmList(tail(xs), tp, tysym, cons(xaTrDmExpr(head(xs), tp, tysym), acc));
   }
@@ -1852,7 +1832,7 @@ function xaTrDmBinders(ps, tp, tysym, acc) {
   if ((ps === null)) {
     return reverse(acc);
   } else if ((pairp(ps) === null)) {
-    return xaTrRevOnto(acc, ps);
+    return xaObjWasmBs(acc, ps);
   } else {
     return xaTrDmBinders(tail(ps), tp, tysym, cons(xaTrDmBinder(head(ps), tp, tysym), acc));
   }
@@ -1888,7 +1868,7 @@ function xaTrDefaultCaps(effs) {
   } else if ((tail(effs) === null)) {
     return stringToSymbol(head(effs));
   } else {
-    return xaTrSyms(effs, null);
+    return xaMacStrsToSyms(effs, null);
   }
 }
 
@@ -1984,9 +1964,9 @@ function xaTrImplNotes(ctx) {
 function xaTrLowerImpl(f, ctx) {
   const hdr = (pairp(tail(f)) ? nth(1n, f) : null);
   const _sh = (
-    (al_truthy(xaProperListP(f)) &&
+    (al_truthy(xaAsmProperListP(f)) &&
       pairp(hdr) &&
-      al_truthy(xaProperListP(hdr)) &&
+      al_truthy(xaAsmProperListP(hdr)) &&
       symbolp(head(hdr)) &&
       pairp(tail(hdr)) &&
       (tail(tail(hdr)) === null))
@@ -2052,7 +2032,7 @@ function xaTrPimplTps(xs, disp, seen, acc) {
     throw new Error(("Impl error: malformed type parameter list of impl of trait " + disp));
   } else {
     const p = head(xs);
-    const s = ((symbolp(p) && (!(p === null))) ? p : ((pairp(p) && al_truthy(xaProperListP(p)) && symbolp(head(p)) && (!(head(p) === null))) ? head(p) : (() => { throw new Error(("Impl error: malformed type parameter list of impl of trait " + disp)); })()));
+    const s = ((symbolp(p) && (!(p === null))) ? p : ((pairp(p) && al_truthy(xaAsmProperListP(p)) && symbolp(head(p)) && (!(head(p) === null))) ? head(p) : (() => { throw new Error(("Impl error: malformed type parameter list of impl of trait " + disp)); })()));
     const nm = stringDowncase(al_str(s));
     const _v = (
       (al_truthy(xaPrimTypeNameP(nm)) ||
@@ -2077,7 +2057,7 @@ function xaTrPimplHps(tps, acc) {
       (
         (tail(p) === null)
           ? stringToSymbol(head(p))
-          : cons(stringToSymbol(head(p)), xaTrSyms(tail(p), null))
+          : cons(stringToSymbol(head(p)), xaMacStrsToSyms(tail(p), null))
       ),
       acc
     ));
@@ -2097,7 +2077,7 @@ function xaTrTargNames(xs, tps, seen, acc) {
     return null;
   } else {
     const nm = stringDowncase(al_str(head(xs)));
-    if (((xaTrCpMemberP(nm, tps) === null) || al_truthy(xaSbHasP(nm, seen)))) {
+    if (((xaAirH2lFpPairNameP(nm, tps) === null) || al_truthy(xaSbHasP(nm, seen)))) {
       return null;
     } else {
       return xaTrTargNames(tail(xs), tps, xaAvlPut(nm, true, seen), cons(nm, acc));
@@ -2124,8 +2104,8 @@ function xaTrLowerPimpl(f, ctx) {
   const tpsraw = nth(1n, f);
   const hdr = nth(2n, f);
   const _sh = (
-    (al_truthy(xaProperListP(f)) &&
-      al_truthy(xaProperListP(hdr)) &&
+    (al_truthy(xaAsmProperListP(f)) &&
+      al_truthy(xaAsmProperListP(hdr)) &&
       symbolp(head(hdr)) &&
       pairp(tail(hdr)) &&
       (tail(tail(hdr)) === null))
@@ -2152,7 +2132,7 @@ function xaTrLowerPimpl(f, ctx) {
   const tydisp = xaTrTyShow(tysym);
   const _tc = (
     (pairp(tysym) &&
-      al_truthy(xaProperListP(tysym)) &&
+      al_truthy(xaAsmProperListP(tysym)) &&
       symbolp(head(tysym)) &&
       (!(head(tysym) === null)) &&
       pairp(tail(tysym)))
@@ -2209,7 +2189,7 @@ function xaTrCparamListP(ps) {
 
 /** Tests whether a `def` header declares at least one trait-constrained type parameter. */
 function xaTrCparamHdrP(hdr) {
-  if ((pairp(hdr) && al_truthy(xaProperListP(hdr)))) {
+  if ((pairp(hdr) && al_truthy(xaAsmProperListP(hdr)))) {
     return xaTrCparamListP(tail(hdr));
   } else {
     return null;
@@ -2583,7 +2563,7 @@ function xaTrSuperOkP(slow, rec, ctx) {
  */
 function xaTrPsuperOkP(slow, ty, cps, ctx) {
   const ident = xaTrTyIdent(ty);
-  const head_2 = ((pairp(ty) && al_truthy(xaProperListP(ty))) ? xaTrTyHead(ty) : null);
+  const head_2 = ((pairp(ty) && al_truthy(xaAsmProperListP(ty))) ? xaTrTyHead(ty) : null);
   const hit = ((head_2 === null) ? null : xaAvlGet(("p:" + xaTrK2(slow, head_2)), ctx));
   if ((al_truthy(ident) && al_truthy(xaSbHasP(("i:" + xaTrK2(slow, ident)), ctx)))) {
     return true;
@@ -2616,31 +2596,9 @@ function xaTrEntailArgs(stps, targs, cps, ctx) {
  */
 function xaTrEntailOne(need, a, cps, ctx) {
   const nm = ((symbolp(a) && (!(a === null))) ? stringDowncase(al_str(a)) : null);
-  const hit = ((nm === null) ? null : xaTrCpAssoc(nm, cps));
+  const hit = ((nm === null) ? null : xaUpdAssocGet(nm, cps));
   const have = ((hit === null) ? null : xaTrLowList(xaTrCloseBounds(tail(hit), ctx), null));
-  return xaTrTraitsCoverP(xaTrLowList(need, null), have);
-}
-
-/** The `(name . bounds)` entry one type parameter has in a constraint list, or nil when it is not there. */
-function xaTrCpAssoc(nm, cps) {
-  if ((cps === null)) {
-    return null;
-  } else if (al_equal(nm, head(head(cps)))) {
-    return head(cps);
-  } else {
-    return xaTrCpAssoc(nm, tail(cps));
-  }
-}
-
-/** Tests that every lowercase trait name of `need` occurs in `have`. */
-function xaTrTraitsCoverP(need, have) {
-  if ((need === null)) {
-    return true;
-  } else if (al_truthy(xaTrEffMemberP(head(need), have))) {
-    return xaTrTraitsCoverP(tail(need), have);
-  } else {
-    return null;
-  }
+  return xaTrEffSubsetP(xaTrLowList(need, null), have);
 }
 
 /**
@@ -2925,7 +2883,7 @@ function xaTrValidParamsP(ps) {
   } else if ((pairp(ps) === null)) {
     return null;
   } else if ((pairp(head(ps)) &&
-    al_truthy(xaProperListP(head(ps))) &&
+    al_truthy(xaAsmProperListP(head(ps))) &&
     al_equal(xaListLen(head(ps)), 2n) &&
     al_truthy(xaTrMetaStrP(head(head(ps)))))) {
     return xaTrValidParamsP(tail(ps));
@@ -2957,28 +2915,11 @@ function xaTrValidCtrsP(cs) {
   } else if ((pairp(cs) === null)) {
     return null;
   } else if ((pairp(head(cs)) &&
-    al_truthy(xaProperListP(head(cs))) &&
+    al_truthy(xaAsmProperListP(head(cs))) &&
     symbolp(head(head(cs))) &&
     pairp(tail(head(cs))) &&
     al_truthy(xaStrIn(stringDowncase(al_str(head(head(cs)))), "requires", "ensures", "decreases")))) {
     return xaTrValidCtrsP(tail(cs));
-  } else {
-    return null;
-  }
-}
-
-/**
- * Validates the optional supertrait slot of a seeded `__xa_trait_meta` record: a proper list of non-empty
- * trait names. It mirrors `xal-xif-trait-supers-p` in `tools/xa_xao_linker.aln` exactly, so both ends of the
- * XIF1 interface accept the same records.
- */
-function xaTrValidSupersP(ss) {
-  if ((ss === null)) {
-    return true;
-  } else if ((pairp(ss) === null)) {
-    return null;
-  } else if (al_truthy(xaTrMetaStrP(head(ss)))) {
-    return xaTrValidSupersP(tail(ss));
   } else {
     return null;
   }
@@ -2991,7 +2932,7 @@ function xaTrValidMethodsP(ms) {
   } else if ((pairp(ms) === null)) {
     return null;
   } else if ((pairp(head(ms)) &&
-    al_truthy(xaProperListP(head(ms))) &&
+    al_truthy(xaAsmProperListP(head(ms))) &&
     (al_equal(xaListLen(head(ms)), 4n) ||
       (al_equal(xaListLen(head(ms)), 5n) &&
         pairp(nth(4n, head(ms))) &&
@@ -3013,7 +2954,7 @@ function xaTrValidImplMethodsP(ms) {
   } else if ((pairp(ms) === null)) {
     return null;
   } else if ((pairp(head(ms)) &&
-    al_truthy(xaProperListP(head(ms))) &&
+    al_truthy(xaAsmProperListP(head(ms))) &&
     al_equal(xaListLen(head(ms)), 2n) &&
     al_truthy(xaTrMetaStrP(nth(0n, head(ms)))) &&
     al_truthy(xaTrMetaStrP(nth(1n, head(ms)))))) {
@@ -3034,7 +2975,7 @@ function xaTrValidMetaP(m) {
     return xaTrmpValidMetaP(m);
   } else if (al_equal(h, "__xa_trait_meta")) {
     return (
-      al_truthy(xaProperListP(m))
+      al_truthy(xaAsmProperListP(m))
         ? (
           (xaListLen(m) >= 5n)
             ? (
@@ -3048,13 +2989,13 @@ function xaTrValidMetaP(m) {
                             ? (
                               pairp(nth(4n, m))
                                 ? (
-                                  al_truthy(xaProperListP(nth(4n, m)))
+                                  al_truthy(xaAsmProperListP(nth(4n, m)))
                                     ? (
                                       al_truthy(xaTrValidMethodsP(nth(4n, m)))
                                         ? (
                                           al_equal(xaListLen(m), 5n)
                                             ? true
-                                            : (al_truthy(xaProperListP(nth(5n, m))) ? xaTrValidSupersP(nth(5n, m)) : null)
+                                            : (al_truthy(xaAsmProperListP(nth(5n, m))) ? xaTrValidEffsP(nth(5n, m)) : null)
                                         )
                                         : null
                                     )
@@ -3076,7 +3017,7 @@ function xaTrValidMetaP(m) {
     );
   } else if (al_equal(h, "__xa_impl_meta")) {
     return (
-      al_truthy(xaProperListP(m))
+      al_truthy(xaAsmProperListP(m))
         ? (
           (xaListLen(m) >= 4n)
             ? (
@@ -3088,7 +3029,7 @@ function xaTrValidMetaP(m) {
                         ? (
                           pairp(nth(3n, m))
                             ? (
-                              al_truthy(xaProperListP(nth(3n, m)))
+                              al_truthy(xaAsmProperListP(nth(3n, m)))
                                 ? (
                                   al_truthy(xaTrValidImplMethodsP(nth(3n, m)))
                                     ? (al_equal(xaListLen(m), 4n) ? true : xaTrValidImplConsP(nth(4n, m)))
@@ -3306,7 +3247,7 @@ function xaTgxLinkableP(nm, f, privmap) {
   const hdr = nth(1n, f);
   const ps = nth(2n, f);
   return (
-    al_truthy(xaProperListP(ps))
+    al_truthy(xaAsmProperListP(ps))
       ? (
         (xaRestMarkerIdx(ps, 0n) < 0n)
           ? (
@@ -3318,15 +3259,6 @@ function xaTgxLinkableP(nm, f, privmap) {
       )
       : null
   );
-}
-
-/** Adds every name of a list to an AVL set. */
-function xaTgxUnion(ks, set_2) {
-  if ((ks === null)) {
-    return set_2;
-  } else {
-    return xaTgxUnion(tail(ks), xaAvlPut(head(ks), true, set_2));
-  }
 }
 
 /** Names of the public constrained generics of a unit, the roots of everything it publishes. */
@@ -3354,7 +3286,7 @@ function xaTgxPlanRoots(roots, dtab, privmap, ts, fs, bad) {
     const c = xaTgxClosure([head(roots)], dtab, null, null);
     const fks = xaAvlKeysStk([tail(c)], null);
     const nk = xaTgxFirstUnlinkable(fks, dtab, privmap);
-    return xaTgxPlanRoots(tail(roots), dtab, privmap, ((nk === null) ? xaTgxUnion(xaAvlKeysStk([head(c)], null), ts) : ts), ((nk === null) ? xaTgxUnion(fks, fs) : fs), ((nk === null) ? bad : cons(cons(head(roots), nk), bad)));
+    return xaTgxPlanRoots(tail(roots), dtab, privmap, ((nk === null) ? xaStrListToAvl(xaAvlKeysStk([head(c)], null), ts) : ts), ((nk === null) ? xaStrListToAvl(fks, fs) : fs), ((nk === null) ? bad : cons(cons(head(roots), nk), bad)));
   }
 }
 
@@ -3540,7 +3472,7 @@ function xaTgxMaybeP(forms) {
       return true;
     } else if (al_truthy(xaTrxuMaybeFormP(hn, head(forms)))) {
       return true;
-    } else if ((al_equal(hn, "module") && al_truthy(xaProperListP(head(forms))))) {
+    } else if ((al_equal(hn, "module") && al_truthy(xaAsmProperListP(head(forms))))) {
       return xaTgxMaybeP(xaAppendFast(tail(tail(head(forms))), tail(forms)));
     } else {
       return xaTgxMaybeP(tail(forms));
@@ -3653,7 +3585,7 @@ function xaTgxPickItems(items, acc) {
   } else {
     const it = head(items);
     const m = ((al_truthy(xaXifItemKindP(it, "xif-meta")) && pairp(tail(it))) ? nth(1n, it) : null);
-    return xaTgxPickItems(tail(items), ((al_truthy(xaTgxMetaP(m)) || al_truthy(xaTrxuTdefHeadP(xaTrxuHead(m)))) ? cons(m, acc) : acc));
+    return xaTgxPickItems(tail(items), ((al_truthy(xaTgxMetaP(m)) || al_truthy(xaTrxuTdefHeadP(xaMpatHn(m)))) ? cons(m, acc) : acc));
   }
 }
 
@@ -3713,7 +3645,7 @@ function xaTgxValidNoneP(m) {
   return (
     pairp(m)
       ? (
-        al_truthy(xaProperListP(m))
+        al_truthy(xaAsmProperListP(m))
           ? (
             al_equal(xaListLen(m), 3n)
               ? (
@@ -3938,21 +3870,10 @@ function xaTgxValidTpP(x) {
       ? true
       : (
         pairp(x)
-          ? (al_truthy(xaProperListP(x)) ? (pairp(tail(x)) ? xaTgxAllSymsP(x) : null) : null)
+          ? (al_truthy(xaAsmProperListP(x)) ? (pairp(tail(x)) ? xaMtpSymsP(x) : null) : null)
           : null
       )
   );
-}
-
-/** Tests whether a proper list holds only non-nil symbols. */
-function xaTgxAllSymsP(xs) {
-  if ((xs === null)) {
-    return true;
-  } else if ((symbolp(head(xs)) && (!(head(xs) === null)))) {
-    return xaTgxAllSymsP(tail(xs));
-  } else {
-    return null;
-  }
 }
 
 /** Tests every entry of a generic header tail with `xa-tgx-valid-tp-p`. */
@@ -3987,7 +3908,7 @@ function xaTgxValidDefP(f, nm) {
   return (
     pairp(f)
       ? (
-        al_truthy(xaProperListP(f))
+        al_truthy(xaAsmProperListP(f))
           ? (
             (xaListLen(f) >= 4n)
               ? (
@@ -3999,7 +3920,7 @@ function xaTgxValidDefP(f, nm) {
                           ? (
                             pairp(nth(1n, f))
                               ? (
-                                al_truthy(xaProperListP(nth(1n, f)))
+                                al_truthy(xaAsmProperListP(nth(1n, f)))
                                   ? (
                                     symbolp(head(nth(1n, f)))
                                       ? (
@@ -4010,7 +3931,7 @@ function xaTgxValidDefP(f, nm) {
                                                 al_truthy(xaTgxValidTpsP(tail(nth(1n, f))))
                                                   ? (
                                                     al_truthy(xaTrCparamHdrP(nth(1n, f)))
-                                                      ? (al_truthy(xaProperListP(nth(2n, f))) ? xaTgxHasBodyP(tail(tail(tail(f)))) : null)
+                                                      ? (al_truthy(xaAsmProperListP(nth(2n, f))) ? xaTgxHasBodyP(tail(tail(tail(f)))) : null)
                                                       : null
                                                   )
                                                   : null
@@ -4065,7 +3986,7 @@ function xaTgxValidLinksP(ls, mod) {
     return (
       pairp(e)
         ? (
-          al_truthy(xaProperListP(e))
+          al_truthy(xaAsmProperListP(e))
             ? (
               al_equal(xaListLen(e), 6n)
                 ? (
@@ -4138,7 +4059,7 @@ function xaTgxValidStubTailP(xs) {
 function xaTgxCapSpecP(x) {
   return al_or(
     xaSymBangP(x),
-    () => (pairp(x) ? (al_truthy(xaProperListP(x)) ? xaTgxAllBangP(x) : null) : null)
+    () => (pairp(x) ? (al_truthy(xaAsmProperListP(x)) ? xaTgxAllBangP(x) : null) : null)
   );
 }
 
@@ -4157,7 +4078,7 @@ function xaTgxValidStubP(st, nm, ar) {
   return (
     pairp(st)
       ? (
-        al_truthy(xaProperListP(st))
+        al_truthy(xaAsmProperListP(st))
           ? (
             symbolp(head(st))
               ? (
@@ -4175,12 +4096,12 @@ function xaTgxValidStubP(st, nm, ar) {
                                   : (
                                     pairp(hdr)
                                       ? (
-                                        al_truthy(xaProperListP(hdr))
+                                        al_truthy(xaAsmProperListP(hdr))
                                           ? (
                                             symbolp(head(hdr))
                                               ? (
                                                 (!(head(hdr) === null))
-                                                  ? (al_equal(stringDowncase(al_str(head(hdr))), nm) ? xaTgxAllSymsP(tail(hdr)) : null)
+                                                  ? (al_equal(stringDowncase(al_str(head(hdr))), nm) ? xaMtpSymsP(tail(hdr)) : null)
                                                   : null
                                               )
                                               : null
@@ -4192,7 +4113,7 @@ function xaTgxValidStubP(st, nm, ar) {
                               );
                             })())
                               ? (
-                                al_truthy(xaProperListP(nth(2n, st)))
+                                al_truthy(xaAsmProperListP(nth(2n, st)))
                                   ? (
                                     al_bool((xaRestMarkerIdx(nth(2n, st), 0n) < 0n)) &&
                                     al_equal(xaXifParamCount(nth(2n, st), 0n), ar)
@@ -4223,7 +4144,7 @@ function xaTgxValidMetaP(m) {
   return (
     pairp(m)
       ? (
-        al_truthy(xaProperListP(m))
+        al_truthy(xaAsmProperListP(m))
           ? (
             al_equal(xaListLen(m), 6n)
               ? (
@@ -4311,7 +4232,10 @@ function xaTgxChkStubsLoop(defs, used, ctx, acc) {
 /** The check-copy stub of one imported template from its Pass B signature record `g`. */
 function xaTgxChkStub(nm, g, ctx) {
   const ab = xaTrmpChkTps(nm, g, xaAvlPut(" ?abs", true, xaTrAbsTps(nth(10n, g), nth(8n, g), null)), ctx);
-  const hps = xaAppendFast(xaTrSyms(nth(10n, g), null), xaAppendFast(tail(ab), xaTrEffSyms(nth(11n, g), null)));
+  const hps = xaAppendFast(
+    xaMacStrsToSyms(nth(10n, g), null),
+    xaAppendFast(tail(ab), xaTrEffSyms(nth(11n, g), null))
+  );
   const nhdr = cons(stringToSymbol(xaTrChkName(nm)), hps);
   const body = [[sym("error"), "unreachable: cross-unit template check stub"]];
   const tail_2 = (al_truthy(nth(5n, g)) ? cons(nth(6n, g), body) : body);

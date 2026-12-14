@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 231 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 228 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -532,7 +532,6 @@ inline std::string al_string_downcase(std::string s) {
 [[nodiscard]] AlVal xa_air_l_cw_guards(auto d);
 [[nodiscard]] AlVal xa_air_l_cw_guards_loop(auto pg, auto sd, auto acc);
 [[nodiscard]] AlVal xa_air_l_cw_trues(auto xs, auto acc);
-[[nodiscard]] AlVal xa_air_l_cw_first_n(auto xs, auto n, auto acc);
 [[nodiscard]] AlVal xa_air_l_rcc_lam_tails(auto lams, auto fn_sigs, auto acc);
 [[nodiscard]] AlVal xa_air_l_rcc_add_callers(auto callees, auto caller, auto acc);
 [[nodiscard]] AlVal xa_air_l_rcc_cond_tails(auto cls, auto stk);
@@ -905,11 +904,6 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// True for a normalized union type `(cons 'or members)`: a value satisfying any member satisfies the union.
-[[nodiscard]] AlVal xa_air_l_ty_or_p(auto pt) {
-  return (al_is_pair(pt) && al_eq(al_head(pt), al_sym("or")));
-}
-
 /// True for a normalized nullable type `(cons 'opt inner)`.
 [[nodiscard]] AlVal xa_air_l_ty_opt_p(auto pt) {
   return (al_is_pair(pt) && al_eq(al_head(pt), al_sym("opt")));
@@ -936,7 +930,7 @@ inline std::string al_string_downcase(std::string s) {
 [[nodiscard]] AlVal xa_air_l_ty_flatten_loop(auto stk, auto nullable, auto acc) {
   if (al_is_null(stk)) {
     return al_cons(nullable, al_reverse(acc));
-  } else if (al_truthy(xa_air_l_ty_or_p(al_head(stk)))) {
+  } else if (al_truthy(xa_air_l_gk_or_p(al_head(stk)))) {
     const auto ms = al_tail(al_head(stk));
     if (al_truthy(xa_air_proper_list_p(ms))) {
       return xa_air_l_ty_flatten_loop(xa_append_fast(ms, al_tail(stk)), nullable, acc);
@@ -1027,7 +1021,7 @@ inline std::string al_string_downcase(std::string s) {
 [[nodiscard]] AlVal xa_air_l_cmod_struct_guard_expr(auto var_sym, auto pt, auto cmod) {
   if (al_is_str(pt)) {
     return xa_air_l_cmod_str_guard_expr(var_sym, pt, cmod);
-  } else if (al_truthy(xa_air_l_ty_or_p(pt)) || al_truthy(xa_air_l_ty_opt_p(pt))) {
+  } else if (al_truthy(xa_air_l_gk_or_p(pt)) || al_truthy(xa_air_l_ty_opt_p(pt))) {
     const auto fl = xa_air_l_ty_flatten(pt);
     const auto gs = xa_air_l_cmod_or_guard_loop(var_sym, al_tail(fl), cmod, nullptr);
     if (al_is_null(gs)) {
@@ -1428,7 +1422,7 @@ inline std::string al_string_downcase(std::string s) {
 /// Build a structured return-guard descriptor for a struct, `pvec`, `future`, `tup:<N>`, `opt:<inner>`, ADT,
 /// `(or ...)` union, or `(opt ...)` nullable return type.
 [[nodiscard]] AlVal xa_air_l_cmod_struct_ret_guard(auto pt, auto cmod) {
-  if (al_truthy(xa_air_l_ty_or_p(pt)) || al_truthy(xa_air_l_ty_opt_p(pt))) {
+  if (al_truthy(xa_air_l_gk_or_p(pt)) || al_truthy(xa_air_l_ty_opt_p(pt))) {
     const auto fl = xa_air_l_ty_flatten(pt);
     const auto ds = xa_air_l_cmod_or_ret_guard_loop(al_tail(fl), cmod, nullptr);
     if (al_is_null(ds)) {
@@ -1480,7 +1474,7 @@ inline std::string al_string_downcase(std::string s) {
     (al_len(rtype) >= int64_t{8}) &&
     al_equal(al_sub(rtype, int64_t{0}, int64_t{8}), "opt:rec:")) {
     return "opt:map";
-  } else if (al_truthy(xa_air_l_ty_or_p(rtype)) ||
+  } else if (al_truthy(xa_air_l_gk_or_p(rtype)) ||
     al_truthy(xa_air_l_ty_opt_p(rtype)) ||
     (al_is_str(rtype) &&
       (al_len(rtype) >= int64_t{5}) &&
@@ -1548,7 +1542,7 @@ inline std::string al_string_downcase(std::string s) {
     );
     const auto rename_p = al_and(guard_p, [&]() -> AlVal { return xa_air_l_cmod_any_reserved_param_p(oparams0); });
     const auto params0 = al_if(al_truthy(rename_p), [&]() { return xa_air_l_cmod_guard_fresh_params(oparams0, int64_t{0}, nullptr); }, [&]() { return oparams0; });
-    const auto body1 = al_if(al_truthy(rename_p), [&]() { return al_list(al_cons(al_sym("let"), al_cons(xa_trace_param_bnds(oparams0, params0, nullptr), obody1))); }, [&]() { return obody1; });
+    const auto body1 = al_if(al_truthy(rename_p), [&]() { return al_list(al_cons(al_sym("let"), al_cons(xa_air_l_ap_binds(oparams0, params0, nullptr), obody1))); }, [&]() { return obody1; });
     const auto traced_p = al_and((!al_is_null(tfn)), [&]() -> AlVal { return xa_trace_matches_p(tfn, fname); });
     const auto tr = al_if(al_truthy(traced_p), [&]() { return xa_maybe_trace_fn(fname, params0, body1, cmod); }, [&]() { return al_cons(params0, body1); });
     const auto use_params = al_head(tr);
@@ -1602,7 +1596,7 @@ inline std::string al_string_downcase(std::string s) {
             return nullptr;
           } else if ((al_equal(rtype, int64_t{0}) ||
               al_equal(rtype, "bool") ||
-              al_truthy(xa_air_l_ty_or_p(rtype)) ||
+              al_truthy(xa_air_l_gk_or_p(rtype)) ||
               al_truthy(xa_air_l_ty_opt_p(rtype))) &&
             al_equal(xa_cmod_declared_retcnt(fname, cmod), int64_t{1})) {
             return "any";
@@ -2727,15 +2721,6 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Drop `n` kinds from the kind stack.
-[[nodiscard]] AlVal xa_air_l_cw_drop(auto vs, auto n) {
-  if ((n <= int64_t{0}) || al_is_null(vs)) {
-    return vs;
-  } else {
-    return xa_air_l_cw_drop(al_tail(vs), al_fx_sub(n, int64_t{1}));
-  }
-}
-
 /// Pop `n` kinds and push their join.
 [[nodiscard]] AlVal xa_air_l_cw_pop_join(auto vs, auto n, auto acc) {
   if ((n <= int64_t{0}) || al_is_null(vs)) {
@@ -3027,7 +3012,7 @@ inline std::string al_string_downcase(std::string s) {
   } else {
     const auto step = al_head(steps);
     if (al_is_pair(step) && (!al_truthy(xa_air_proper_list_p(step)))) {
-      return xa_air_l_cw_run(ks, al_cons(al_sym("none"), xa_air_l_cw_drop(vs, int64_t{1})), ctx);
+      return xa_air_l_cw_run(ks, al_cons(al_sym("none"), xa_obj_bss_drop(vs, int64_t{1})), ctx);
     } else {
       const auto hd = al_if(al_is_pair(step), [&]() { return al_head(step); }, [&]() { return step; });
       const auto eargs = al_if(al_is_pair(step), [&]() { return al_tail(step); }, [&]() { return nullptr; });
@@ -3597,11 +3582,7 @@ inline std::string al_string_downcase(std::string s) {
       return xa_air_l_cw_run(rem, al_cons(xa_air_l_cw_nonnil(al_head(vs)), al_tail(vs)), ctx);
     } else if (al_eq(tag, al_sym("popn"))) {
       const auto d = al_tail(fr);
-      return xa_air_l_cw_run(
-        rem,
-        al_cons(al_head(al_tail(d)), xa_air_l_cw_drop(vs, al_head(d))),
-        ctx
-      );
+      return xa_air_l_cw_run(rem, al_cons(al_head(al_tail(d)), xa_obj_bss_drop(vs, al_head(d))), ctx);
     } else if (al_eq(tag, al_sym("join"))) {
       const auto pr = xa_air_l_cw_pop_join(vs, al_head(al_tail(fr)), al_sym("bot"));
       return xa_air_l_cw_run(rem, al_cons(al_head(pr), al_tail(pr)), ctx);
@@ -3618,7 +3599,7 @@ inline std::string al_string_downcase(std::string s) {
         );
       } else {
         const auto mk = xa_air_l_cw_bi_memo(bn, ctx);
-        return xa_air_l_cw_run(rem, al_cons(al_head(mk), xa_air_l_cw_drop(vs, n)), al_tail(mk));
+        return xa_air_l_cw_run(rem, al_cons(al_head(mk), xa_obj_bss_drop(vs, n)), al_tail(mk));
       }
     } else if (al_eq(tag, al_sym("bit"))) {
       if (al_truthy(xa_air_l_cw_bi_dep_p(al_nth(int64_t{1}, fr)))) {
@@ -3630,14 +3611,14 @@ inline std::string al_string_downcase(std::string s) {
             al_nth(int64_t{1}, fr),
             al_nth(int64_t{2}, fr),
             xa_air_l_cw_k1_all(xa_append_fast(al_head(pr), al_list(prev)), nullptr)
-          ), xa_air_l_cw_drop(al_tail(pr), int64_t{1})),
+          ), xa_obj_bss_drop(al_tail(pr), int64_t{1})),
           ctx
         );
       } else {
         const auto mk = xa_air_l_cw_bi_memo(al_nth(int64_t{1}, fr), ctx);
         return xa_air_l_cw_run(
           rem,
-          al_cons(al_head(mk), xa_air_l_cw_drop(vs, al_nth(int64_t{2}, fr))),
+          al_cons(al_head(mk), xa_obj_bss_drop(vs, al_nth(int64_t{2}, fr))),
           al_tail(mk)
         );
       }
@@ -3660,7 +3641,7 @@ inline std::string al_string_downcase(std::string s) {
       const auto prev = al_if(al_is_pair(al_tail(pr)), [&]() { return al_head(al_tail(pr)); }, [&]() { return al_sym("none"); });
       return xa_air_l_cw_run(
         rem,
-        al_cons(xa_air_l_cw_ret_kind(al_nth(int64_t{1}, fr), ctx), xa_air_l_cw_drop(al_tail(pr), int64_t{1})),
+        al_cons(xa_air_l_cw_ret_kind(al_nth(int64_t{1}, fr), ctx), xa_obj_bss_drop(al_tail(pr), int64_t{1})),
         xa_air_l_cw_note_call(
           al_nth(int64_t{1}, fr),
           xa_air_l_cw_record(
@@ -3696,7 +3677,7 @@ inline std::string al_string_downcase(std::string s) {
           } else {
             return al_sym("none");
           }
-        }(), xa_air_l_cw_drop(vs, int64_t{2})),
+        }(), xa_obj_bss_drop(vs, int64_t{2})),
         ctx
       );
     } else if (al_eq(tag, al_sym("letb"))) {
@@ -3832,7 +3813,10 @@ inline std::string al_string_downcase(std::string s) {
   } else {
     return xa_air_l_cw_strip_defs(
       al_tail(defs),
-      al_cons(xa_dws_def_keep(al_head(defs), xa_air_l_cw_first_n(al_head(defs), int64_t{12}, nullptr)), acc)
+      al_cons(xa_dws_def_keep(
+        al_head(defs),
+        xa_air_l_symcase_take(al_head(defs), int64_t{12}, nullptr)
+      ), acc)
     );
   }
 }
@@ -4436,15 +4420,6 @@ inline std::string al_string_downcase(std::string s) {
   );
 }
 
-/// First `n` elements of a list.
-[[nodiscard]] AlVal xa_air_l_cw_first_n(auto xs, auto n, auto acc) {
-  if (al_is_null(xs) || (n <= int64_t{0})) {
-    return al_reverse(acc);
-  } else {
-    return xa_air_l_cw_first_n(al_tail(xs), al_fx_sub(n, int64_t{1}), al_cons(al_head(xs), acc));
-  }
-}
-
 /// Append extra `kst` entries onto a 10..12-element def tail `(fbip-pn [kst])`.
 [[nodiscard]] AlVal xa_air_l_cw_append_kst(auto tail, auto extra) {
   if (al_is_null(extra)) {
@@ -4473,7 +4448,7 @@ inline std::string al_string_downcase(std::string s) {
       }
     );
     const auto pf = al_if(al_truthy(live), [&]() { return xa_sb_get_val(nm, al_at_c<2>(ctx)); }, [&]() { return nullptr; });
-    const auto d12 = xa_air_l_cw_first_n(d, int64_t{12}, nullptr);
+    const auto d12 = xa_air_l_symcase_take(d, int64_t{12}, nullptr);
     const auto rg_elide = al_and(
       al_is_null(al_nth(int64_t{5}, d)),
       [&]() -> AlVal {

@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 185 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 183 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_be_wasm_emit_fma/5, xa_be_wasm_emit_f16/5, xa_be_wasm_emit_vfma/4, xa_be_wasm_emit_vf16/5, xa_be_wasm_has_v128_local_p/1, xa_be_wasm_fn_has_sdot_p/3, xa_be_wasm_emit_vsdot/4, xa_be_wasm_mem_plan/4, xa_be_wasm_init_heap_pages/1, xa_be_wasm_env_import_p/2, xa_be_wasm_scan_rec_body/5, xa_be_wasm_scan_recs/6, xa_be_wasm_split_data_blocks/6, xa_be_wasm_flatten_live_blks/3, xa_be_wasm_dedup_loop/5, xa_be_wasm_layout_data_shaken/5, xa_obj_shake_user_lmod_pair/7, xa_be_wasm_shake_user_lmod/6, xa_be_wasm_analyze_caps/5, xa_be_wasm_gen_init_program_diet/3, xa_be_wasm_prune_fn/1, xa_be_wasm_build_trees/5, xa_be_wasm_tree_of/2, xa_be_wasm_push_alu/6, xa_be_wasm_lh_match_v128/12, xa_be_wasm_mcu_marshals_nogc_p/2, xa_be_wasm_exp_nogc_int_p/1, xa_be_wasm_exps_scalar_only_p/1, xa_be_wasm_fns_no_high_tc_p/1, xa_be_wasm_mcu_cand_p/7, xa_be_wasm_shadow_lo_mc/1, xa_be_wasm_shadow_soft_mc/1, xa_be_wasm_mcu_exp_params/4, xa_be_wasm_init_sync_memlim/2, xa_be_wasm_gen_export_mcu/7, xa_be_wasm_dtree_to_switch_fn/1, xa_be_wasm_g_leaf_err/0, xa_be_wasm_msg_i64ovf/0, xa_be_wasm_lasterr_append_vec/5, xa_be_wasm_last_error_body/1, xa_be_wasm_leaf_cold_body/1, xa_be_wasm_prep_leaf_mod/3, xa_be_wasm_index_wleaf_recs/2, xa_be_wasm_init_ffi_arena/2, xa_be_wasm_save_state/3, xa_be_wasm_build_rt_checked/10, xa_be_wasm_mc_nogrow/1, xa_be_wasm_nogrow_set/1]).
+-export([xa_be_wasm_emit_fma/5, xa_be_wasm_emit_f16/5, xa_be_wasm_emit_vfma/4, xa_be_wasm_emit_vf16/5, xa_be_wasm_has_v128_local_p/1, xa_be_wasm_fn_has_sdot_p/3, xa_be_wasm_emit_vsdot/4, xa_be_wasm_mem_plan/4, xa_be_wasm_init_heap_pages/1, xa_be_wasm_env_import_p/2, xa_be_wasm_scan_rec_body/5, xa_be_wasm_scan_recs/6, xa_be_wasm_split_data_blocks/6, xa_be_wasm_blk_live_p/2, xa_be_wasm_flatten_live_blks/3, xa_be_wasm_dedup_loop/5, xa_be_wasm_layout_data_shaken/5, xa_obj_shake_user_lmod_pair/7, xa_be_wasm_shake_user_lmod/6, xa_be_wasm_caps_push_vec/3, xa_be_wasm_analyze_caps/5, xa_be_wasm_gen_init_program_diet/3, xa_be_wasm_prune_fn/1, xa_be_wasm_build_trees/5, xa_be_wasm_tree_of/2, xa_be_wasm_push_alu/6, xa_be_wasm_lh_match_v128/12, xa_be_wasm_mcu_marshals_nogc_p/2, xa_be_wasm_exp_nogc_int_p/1, xa_be_wasm_exps_scalar_only_p/1, xa_be_wasm_fns_no_high_tc_p/1, xa_be_wasm_mcu_cand_p/7, xa_be_wasm_shadow_lo_mc/1, xa_be_wasm_shadow_soft_mc/1, xa_be_wasm_mcu_exp_params/4, xa_be_wasm_init_sync_memlim/2, xa_be_wasm_gen_export_mcu/7, xa_be_wasm_dtree_to_switch_fn/1, xa_be_wasm_g_leaf_err/0, xa_be_wasm_msg_i64ovf/0, xa_be_wasm_lasterr_append_vec/5, xa_be_wasm_last_error_body/1, xa_be_wasm_leaf_cold_body/1, xa_be_wasm_prep_leaf_mod/3, xa_be_wasm_index_wleaf_recs/2, xa_be_wasm_init_ffi_arena/2, xa_be_wasm_save_state/3, xa_be_wasm_build_rt_checked/10, xa_be_wasm_mc_nogrow/1, xa_be_wasm_nogrow_set/1]).
 
 %% Select the exact fused helper at the AIR precision; subtraction is a distinct operation, not a negation.
 % local
@@ -19,7 +19,7 @@ xa_be_wasm_fma_helper(F32p, SubP) ->
 %% Lower scalar fused add or c - a*b without an intermediate floating-point operation or width change.
 xa_be_wasm_emit_fma(Ins, SubP, Fx, Mc, Acc) ->
     D = al_car(xa_air_inst_dsts(Ins)),
-    F32p = (xa_be_wasm_tyname(xa_air_v_dst_type(D)) =:= "f32"),
+    F32p = (xa_be_wasm_tyname(xa_air_v_param_type(D)) =:= "f32"),
     Vt = case al_truthy(F32p) of
         true -> 125;
         false -> 124
@@ -504,7 +504,6 @@ end)
     end.
 
 %% True when any label in `lbls` is present in `ref`.
-% local
 xa_be_wasm_blk_live_p(Lbls, Ref) ->
     case (Lbls =:= nil orelse Lbls =:= []) of
         true -> nil;
@@ -546,25 +545,12 @@ xa_be_wasm_flatten_live_blks(Blks, Ref, Acc) ->
             )
     end.
 
-%% Insert every string in `xs` into label-set map `m`.
-% local
-xa_be_wasm_put_lbls(Xs, M) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> M;
-        false -> xa_be_wasm_put_lbls(al_cdr(Xs), al_put(M, al_car(Xs), true))
-    end.
-
 %% Add all data-label references of reachable function indices `ks` from `rmap` into `ref`.
 % local
 xa_be_wasm_add_fidx_refs(Ks, Rmap, Ref) ->
     case (Ks =:= nil orelse Ks =:= []) of
         true -> Ref;
-        false ->
-            xa_be_wasm_add_fidx_refs(
-                al_cdr(Ks),
-                Rmap,
-                xa_be_wasm_put_lbls(maps:get(al_car(Ks), Rmap, nil), Ref)
-            )
+        false -> xa_be_wasm_add_fidx_refs(al_cdr(Ks), Rmap, xa_obj_x64_str_set(maps:get(al_car(Ks), Rmap, nil), Ref))
     end.
 
 %% Compute least-fixpoint data reachability across `rt-blks`, `raw-blks`, `fnclos`, and `strs`.
@@ -659,7 +645,7 @@ xa_be_wasm_joint_loop(Roots, Seen, SeenTh, OrdRev, Ref, Cmap, Rmap, Tmap, Mod, F
     SeenTh2 = al_nth(0, Tr),
     OrdRev2 = al_nth(1, Tr),
     NewTgs = xa_be_wasm_unseen_tgs(al_nth(2, Tr), Seen1, nil),
-    Ref3 = xa_be_wasm_put_lbls(al_nth(3, Tr), Ref2),
+    Ref3 = xa_obj_x64_str_set(al_nth(3, Tr), Ref2),
     case ((is_list(NewTgs) andalso NewTgs =/= []) orelse
         (al_len(Ref3) > al_len(Ref2)) orelse
         (al_len(SeenTh2) > al_len(SeenTh))) of
@@ -1162,14 +1148,6 @@ xa_be_wasm_filter_air_fns(Fns, Seen, Acc) ->
             )
     end.
 
-%% Collect callback Alien target names from `cbs` into root list `acc`.
-% local
-xa_be_wasm_cb_targets(Cbs, Acc) ->
-    case (Cbs =:= nil orelse Cbs =:= []) of
-        true -> Acc;
-        false -> xa_be_wasm_cb_targets(al_cdr(Cbs), al_cons(al_nth(1, al_car(Cbs)), Acc))
-    end.
-
 %% Map every live AIR function name in `kept` to its function code label `flbl` via `fn-lbl-map`.
 % local
 xa_obj_kept_flbls(Kept, Flm, M) ->
@@ -1196,7 +1174,7 @@ xa_obj_shake_user_lmod_pair(Lmod, Cmod, TopFn, FnLblMap, LibP, Exps, Cbs) ->
     FnM = al_car(Idx),
     UfnSet = al_cdr(Idx),
     LblRev = xa_be_wasm_ufn_lbl_rev(FnLblMap, maps:keys(FnLblMap), #{}),
-    R0 = xa_be_wasm_cb_targets(Cbs, xa_be_wasm_exp_targets(Exps, nil)),
+    R0 = xa_air_ipa_fwd_names(Cbs, xa_be_wasm_exp_targets(Exps, nil)),
     R1 = case (is_list(TopFn) andalso (not al_null(maps:get(TopFn, UfnSet, nil)))) of
         true -> al_cons(TopFn, R0);
         false -> R0
@@ -1495,7 +1473,6 @@ xa_be_wasm_caps_rt_name(Nm, M) ->
     end.
 
 %% Push vector elements `0..i` of `v` onto worklist `wl`.
-% local
 xa_be_wasm_caps_push_vec(V, I, Wl) ->
     case (I < 0) of
         true -> Wl;
@@ -2075,7 +2052,7 @@ xa_be_wasm_pconst_of(Op, Cm) ->
 xa_be_wasm_pconst_bin(Op, Ins, Args, Cm) ->
     A = xa_be_wasm_pconst_of(al_nth(0, Args), Cm),
     B = xa_be_wasm_pconst_of(al_nth(1, Args), Cm),
-    Dt = xa_be_wasm_tyname(xa_air_v_dst_type(al_car(xa_air_inst_dsts(Ins)))),
+    Dt = xa_be_wasm_tyname(xa_air_v_param_type(al_car(xa_air_inst_dsts(Ins)))),
     CmpP = ((Op =:= "l.eq") orelse
         (Op =:= "l.ne") orelse
         (Op =:= "l.lt") orelse
@@ -2226,7 +2203,7 @@ xa_be_wasm_pconst_inst(Ins, Cm, Valtbl) ->
                             false -> al_nth(1, Args)
                         end,
                         V = xa_be_wasm_pconst_of(Src, Cm),
-                        Dt = xa_be_wasm_tyname(xa_air_v_dst_type(al_car(xa_air_inst_dsts(Ins)))),
+                        Dt = xa_be_wasm_tyname(xa_air_v_param_type(al_car(xa_air_inst_dsts(Ins)))),
                         Sty = xa_be_wasm_pconst_opty(Src, Valtbl),
                         case (not is_number(V)) of
                             true -> nil;
@@ -2246,7 +2223,7 @@ xa_be_wasm_pconst_inst(Ins, Cm, Valtbl) ->
                         end;
                         false -> case (Op =:= "l.not") of
                             true -> D = al_car(xa_air_inst_dsts(Ins)),
-                            Dt_1 = xa_be_wasm_tyname(xa_air_v_dst_type(D)),
+                            Dt_1 = xa_be_wasm_tyname(xa_air_v_param_type(D)),
                             V_1 = xa_be_wasm_pconst_of(al_car(Args), Cm),
                             case ((Dt_1 =:= "b1") andalso is_number(V_1)) of
                                 true ->
@@ -2268,7 +2245,7 @@ xa_be_wasm_pconst_inst(Ins, Cm, Valtbl) ->
                                             Cm
                                         ),
                                         case is_number(V_2) of
-                                            true -> xa_be_wasm_pconst_wrap(V_2, xa_be_wasm_tyname(xa_air_v_dst_type(al_car(xa_air_inst_dsts(Ins)))));
+                                            true -> xa_be_wasm_pconst_wrap(V_2, xa_be_wasm_tyname(xa_air_v_param_type(al_car(xa_air_inst_dsts(Ins)))));
                                             false -> nil
                                         end;
                                     false -> nil
@@ -2657,7 +2634,7 @@ xa_be_wasm_tree_scan_insts(Insts, I, N, Bi, Ep, Ust, Dst) ->
             Ds = xa_air_inst_dsts(Ins),
             Dst1 = case ((is_list(Ds) andalso Ds =/= []) andalso
                 al_null(al_cdr(Ds)) andalso
-                al_truthy(xa_be_wasm_treeable_inst_p(Op, xa_air_v_dst_type(al_car(Ds)))) andalso
+                al_truthy(xa_be_wasm_treeable_inst_p(Op, xa_air_v_param_type(al_car(Ds)))) andalso
                 (not ((Op =:= "l.fix.word") andalso
                     (not al_null(xa_air_v_get_attr(xa_air_inst_attrs(Ins), "tag0"))) andalso
                     (not al_truthy(xa_be_a64_attr_flag_p(xa_air_inst_attrs(Ins), "tag0")))))) of
@@ -2769,7 +2746,7 @@ xa_be_wasm_rot_half(Opnd, Fx) ->
                     Ds = xa_air_inst_dsts(Tr),
                     case (((Op =:= "l.shl") orelse (Op =:= "l.shr")) andalso
                         (is_list(Ds) andalso Ds =/= []) andalso
-                        (xa_be_wasm_tyname(xa_air_v_dst_type(al_car(Ds))) =:= "i64") andalso
+                        (xa_be_wasm_tyname(xa_air_v_param_type(al_car(Ds))) =:= "i64") andalso
                         (is_list(Args) andalso Args =/= []) andalso
                         al_pairp(al_cdr(Args)) andalso
                         (xa_air_v_op_tag(al_car(Args)) =:= var) andalso
@@ -2881,7 +2858,7 @@ xa_be_wasm_emit_b1_and_i32(Bs, FirstP, Fx, Mc, Acc) ->
 %% Push a binary integer ALU expression onto the Wasm stack (peepholes `i64.rotl`, `i32.and` of `zext b1`, `& 0xffffffff`, `+ 0`, `- 0`).
 xa_be_wasm_push_alu(Ins, Op64, Op32, Fx, Mc, Acc) ->
     D = al_car(xa_air_inst_dsts(Ins)),
-    Dt = xa_be_wasm_tyname(xa_air_v_dst_type(D)),
+    Dt = xa_be_wasm_tyname(xa_air_v_param_type(D)),
     B1p = (Dt =:= "b1"),
     Args = xa_air_inst_args(Ins),
     A0 = al_nth(0, Args),
@@ -2943,7 +2920,7 @@ xa_be_wasm_lh_match_v128(Ins, Ii, Bi, IsBody, IvNm, Defs, Hpm, InvMap, Valtbl, A
         true ->
             case al_pairp(xa_air_inst_dsts(Ins)) of
                 true ->
-                    xa_be_wasm_v128_ty_p(xa_air_v_dst_type(al_car(xa_air_inst_dsts(Ins))));
+                    xa_be_wasm_v128_ty_p(xa_air_v_param_type(al_car(xa_air_inst_dsts(Ins))));
                 false -> nil
             end;
         false ->
@@ -3799,7 +3776,7 @@ xa_be_wasm_dtree_to_switch_fn(Fn) ->
                         Nterm,
                         xa_air_blk_attrs(Blk)
                     ),
-                    Nb2 = xa_air_opt_l_fd_rebuild(Blks, 0, Nb, al_put(#{}, B0, Nblk), nil),
+                    Nb2 = xa_air_opt_h_merge_blks(Blks, 0, Nb, al_put(#{}, B0, Nblk), nil),
                     xa_air_opt_dce_fn(xa_air_opt_prune_unreachable(xa_air_opt_rebuild_fn_bi(Fn, Nb2, Bi)))
             end
     end.
@@ -3868,7 +3845,7 @@ xa_be_wasm_peel_rebuild(Ord, Idx, Blks, BodyBid, Fps, AlI, Acc) ->
             IsE = (B =:= BodyBid),
             Bi = xa_air_blk_insts(Blk),
             Ni = case al_truthy(IsE) of
-                true -> xa_air_list_to_vec(xa_append_fast(AlI, lists:reverse(xa_air_opt_l_ic_push_vec(Bi, 0, al_len(Bi), nil))));
+                true -> xa_air_list_to_vec(xa_append_fast(AlI, lists:reverse(xa_air_l_small_vec_push(Bi, 0, al_len(Bi), nil))));
                 false -> Bi
             end,
             Nb = xa_air_mk_blk(

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 141 fns, 0 structs | 8 effectful]
+// [Alien pure view (go) | 138 fns, 0 structs | 8 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1049,7 +1049,6 @@ func xaBeA64CollectUdataLbls(udata any, m any) any {
 }
 
 // True when AArch64 runtime `.data` label `nm` must be retained for `live-lbls`.
-// local
 func xaBeA64RtDataKeepLblP(nm any, liveLbls any) any {
 	return alOr(
 		xaSbHasP(nm, liveLbls),
@@ -1159,21 +1158,12 @@ func xaBeA64StandaloneJitStubsLive(alts any, fns any, refM any, seen any, acc an
 	}
 }
 
-// Insert a chunk's string symbol definitions into a defined-label lookup set.
-func xaBeA64CollectSdefsInto(sdefs any, tbl any) any {
-	if (sdefs == nil) {
-		return tbl
-	} else {
-		return xaBeA64CollectSdefsInto(alTail(sdefs), alPut(tbl, alHead(alHead(sdefs)), true))
-	}
-}
-
 // Gather all string symbol definitions across a list of packed code chunks.
 func xaBeA64CollectChunksLbls(chunks any, tbl any) any {
 	if (chunks == nil) {
 		return tbl
 	} else {
-		return xaBeA64CollectChunksLbls(alTail(chunks), xaBeA64CollectSdefsInto(nth(3, alHead(chunks)), tbl))
+		return xaBeA64CollectChunksLbls(alTail(chunks), xaAirOptSbAddPs(nth(3, alHead(chunks)), tbl))
 	}
 }
 
@@ -1240,22 +1230,7 @@ func xaBeA64UnusedJitCliStubsLiveM(namesM any, refM any) any {
 	return xaBeA64StandaloneJitStubsLiveM(alts, namesM, refM, map[any]any{}, s2)
 }
 
-// Filter label list `ks` to those registered in builtin closure table `bclo-tbl`.
-// local
-func xaBeA64BcloFilter(ks any, bcloTbl any, acc any) any {
-	if (ks == nil) {
-		return acc
-	} else {
-		return xaBeA64BcloFilter(
-			alTail(ks),
-			bcloTbl,
-			func() any { if alTruthy(xaSbHasP(alHead(ks), bcloTbl)) { return alCons(alHead(ks), acc) }; return acc }(),
-		)
-	}
-}
-
 // Insert each builtin closure's target function label from `bclo-refs` via `bclo-tbl` into label map `m`.
-// local
 func xaBeA64AddBcloFlbls(bcloRefs any, bcloTbl any, m any) any {
 	if (bcloRefs == nil) {
 		return m
@@ -1276,7 +1251,7 @@ func xaBeA64FinishElfFromUserOpts(uChunks any, topChunks any, cmod0c any, usesJi
 	rtMod := func() any { if alTruthy(rawP) { return nil }; return alHead(rtPr) }()
 	rtFnLblMap := func() any { if alTruthy(rawP) { return nth(3, rtPr) }; return alTail(rtPr) }()
 	rtModData := func() any { if alTruthy(rawP) { return alHead(rtPr) }; return xaAirModData(rtMod) }()
-	rtDm := xaBeA64BuildDataMapLoop(rtModData, map[any]any{})
+	rtDm := xaBeX64BuildDataMapLoop(rtModData, map[any]any{})
 	cmod0p := xaAirPreinternDataLoop(rtModData, cmod0c)
 	rtRes := func() any { if alTruthy(rawP) { return xaBeA64CompileFullRtPacked(nth(1, rtPr), nth(2, rtPr), rtFnLblMap, rtDm, cmod0p) }; return xaBeA64CompileModPackedPar(xaAirModFuncs(rtMod), rtFnLblMap, rtDm, cmod0p, nil, nil) }()
 	rtPl := func() any { if alTruthy(xaAirErrP(rtRes)) { return func() any { panic(alTail(rtRes)) }() }; return alTail(rtRes) }()
@@ -1306,7 +1281,7 @@ func xaBeA64FinishElfFromUserOpts(uChunks any, topChunks any, cmod0c any, usesJi
 			return xaBeA64MergeBclos(
 				bcloRefs0,
 				xaBeA64MergeBclos(
-					xaBeA64BcloFilter(mapKeys(rtRefs0), bcloTbl, nil),
+					xaAirLCwhOnlyDm(mapKeys(rtRefs0), bcloTbl, nil),
 					xaAirRtBcloRefsFromFnLists(nil, rtModData, modf, bcloTbl),
 				),
 			)
@@ -1420,7 +1395,7 @@ func xaBeA64FinishElfFromUserOpts(uChunks any, topChunks any, cmod0c any, usesJi
 			rtData0 := xaBeA64RtDataForOpts(bcloRefsF, nil)
 			defLbls := func() any {
 				__th_1 := alPut(map[any]any{}, "xa_bss_base", true)
-				__th_2 := xaBeA64CollectSdefsInto(nth(3, pfxChunk), __th_1)
+				__th_2 := xaAirOptSbAddPs(nth(3, pfxChunk), __th_1)
 				__th_3 := xaBeA64CollectChunksLbls(rtChunks, __th_2)
 				return xaBeA64CollectLblsInto(rtData0, __th_3)
 			}()
@@ -1664,7 +1639,7 @@ func xaBeA64BuildElfFromCmodTgt(cmod0 any, prof any) any {
 		hmod0 := func() any { if alTruthy(xaAirErrP(lr)) { return func() any { panic(alTail(lr)) }() }; return alTail(lr) }()
 		hmod := xaObjAddFnAttrMod(hmod0, "tgt-a64")
 		modData := xaAirModData(hmod)
-		dataMap := xaBeA64BuildDataMapLoop(modData, map[any]any{})
+		dataMap := xaBeX64BuildDataMapLoop(modData, map[any]any{})
 		o0P := alEq(prof, alSym("o0"))
 		profReal := func() any { if alTruthy(o0P) { return nil }; return prof }()
 		noInl := alOr(o0P, func() any { return ((!(profReal == nil)) || (!(xaCmodTraceFn(cmod0) == nil))) })
@@ -1760,16 +1735,6 @@ func xaBeA64CompileElfEval(forms any) any {
 		),
 		nil,
 	)
-}
-
-// Build a fast lookup map from host runtime symbol names to absolute 64-bit addresses for JIT linking.
-func xaBeA64JitExtTbl(symalist any, tbl any) any {
-	if (symalist == nil) {
-		return tbl
-	} else {
-		ent := alHead(symalist)
-		return xaBeA64JitExtTbl(alTail(symalist), alPut(tbl, alHead(ent), alTail(ent)))
-	}
 }
 
 // Look up an external host runtime symbol address in `ext-tbl`, erroring if unresolved.
@@ -1952,7 +1917,7 @@ func xaBeA64EmitJit(codeForms any, dataForms any, extTbl any, jitvbase any) any 
 // and every inlined `h.const` load the same `eq`-identical object; `pair`/`map` data get one per reference.
 func xaBeA64DataQuote(kind any, lbl any, payload any, cm any) any {
 	if (alEqual(kind, "vec") ||
-		(alEqual(kind, "f64") && f64p(payload) && (xaBeA64FloatSpecialBits(alStr(payload)) == nil))) {
+		(alEqual(kind, "f64") && f64p(payload) && (xaBeX64FloatSpecialBits(alStr(payload)) == nil))) {
 		hit := xaCmodQuoteLblGet(lbl, payload, cm)
 		if (hit == nil) {
 			return xaCmodAddQuoteLbl(lbl, payload, xaBeA64NormQval(payload), cm)
@@ -1971,7 +1936,7 @@ func xaBeA64CompileJitFromCmod(cmod0 any, symalist any, jitvbase any) any {
 	lr := xaAirLLowerModCmodOpts(cmod0, topFn, []any{"jit", true, nil})
 	hmod := func() any { if alTruthy(xaAirErrP(lr)) { return func() any { panic(alTail(lr)) }() }; return alTail(lr) }()
 	modData := xaAirModData(hmod)
-	dataMap := xaBeA64BuildDataMapLoop(modData, map[any]any{})
+	dataMap := xaBeX64BuildDataMapLoop(modData, map[any]any{})
 	sb := xaCmodSandboxP(cmod0)
 	lmod := func() any { if alTruthy(sb) { return xaAirOptVerifyHmod(true, hmod) }; return xaAirOptCompileHmod(nil, hmod) }()
 	lfuncs := xaAirModFuncs(lmod)
@@ -1998,9 +1963,9 @@ func xaBeA64CompileJitFromCmod(cmod0 any, symalist any, jitvbase any) any {
 	ipr := xaBeA64InitProgramIrAs("xa_init_program", nil, cmod0c, topFn, fnLblMap)
 	modf := alHead(ipr)
 	initIr := alTail(ipr)
-	codeForms := reverse(xaBeA64FlattenIrs(topIrs, xaRevPrepend(initIr, xaBeA64FlattenIrs(uIrs, nil))))
+	codeForms := reverse(xaAirRtPalConcatRev(topIrs, xaRevPrepend(initIr, xaAirRtPalConcatRev(uIrs, nil))))
 	udata := xaBeA64X86dataToA64Loop(xaBuildUserData(modf), nil)
-	extTbl := xaBeA64JitExtTbl(symalist, map[any]any{})
+	extTbl := xaO2FwdAlistToMap(symalist, map[any]any{})
 	return xaBeA64EmitJit(codeForms, udata, extTbl, jitvbase)
 }
 

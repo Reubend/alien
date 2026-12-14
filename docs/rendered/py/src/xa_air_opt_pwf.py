@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 275 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 254 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -101,10 +101,6 @@ def xa_air_pwf_var(op):
         return xa_air_v_op_arg1(op)
     else:
         return None
-
-# True when operand `op` is the immediate integer `k`.
-def xa_air_pwf_imm_p(op, k):
-    return (al_eq(xa_air_v_op_tag(op), sym("imm-i")) and al_equal(xa_air_v_op_arg1(op), k))
 
 # Strictly read-only pure/load op allowlist for `ro-fns` (zero stores, atomics, calls, allocs, or TC writes).
 def xa_air_pwf_ro_op_p(op):
@@ -372,11 +368,6 @@ def xa_air_pwf_safe_inst_p(ins):
     else:
         return xa_air_pwf_safe_op_p(op)
 
-# Increment the use count of SSA name `n` in map `m`.
-def xa_air_pwf_bump(m, n):
-    c = m.get(n)
-    return map_put(m, n, (1 if (c is None) else al_wrap((c + 1))))
-
 # Count every `var` use in an operand worklist `stk` into map `m` (nested block-reference arguments, switch arms
 # and any other list form included, so a count is never low).
 def xa_air_pwf_use_stk(stk, m):
@@ -387,7 +378,7 @@ def xa_air_pwf_use_stk(stk, m):
         if (not pairp(o)):
             return xa_air_pwf_use_stk(tail(stk), m)
         elif (al_eq(head(o), sym("var")) and pairp(tail(o))):
-            return xa_air_pwf_use_stk(tail(stk), xa_air_pwf_bump(m, nth(1, o)))
+            return xa_air_pwf_use_stk(tail(stk), xa_obj_wasm_pp_inc(m, nth(1, o)))
         else:
             return xa_air_pwf_use_stk(xa_append_fast(o, tail(stk)), m)
 
@@ -599,7 +590,8 @@ def xa_air_pwf_sb_check_p(blk, fname, defs):
     nargs = (None if (ne is None) else xa_air_inst_args(ne))
     ld = (
         xa_air_pwf_def_of(nth(0, nargs), "l.tc.load", defs)
-        if (al_num_eq(xa_list_len(nargs), 2) and al_truthy(xa_air_pwf_imm_p(nth(1, nargs), 2)))
+        if (al_num_eq(xa_list_len(nargs), 2) and
+            al_truthy(xa_air_opt_licm_sink_imm_is_p(nth(1, nargs), 2)))
         else None
     )
     largs = (None if (ld is None) else xa_air_inst_args(ld))
@@ -625,14 +617,15 @@ def xa_air_pwf_guard_p(blk, fname, v, which, want, defs):
     eargs = (None if (eq_ins is None) else xa_air_inst_args(eq_ins))
     and_ins = (
         xa_air_pwf_def_of(nth(0, eargs), "l.and", defs)
-        if (al_num_eq(xa_list_len(eargs), 2) and al_truthy(xa_air_pwf_imm_p(nth(1, eargs), want)))
+        if (al_num_eq(xa_list_len(eargs), 2) and
+            al_truthy(xa_air_opt_licm_sink_imm_is_p(nth(1, eargs), want)))
         else None
     )
     aargs = (None if (and_ins is None) else xa_air_inst_args(and_ins))
     src = (
         xa_air_pwf_def_of(nth(0, aargs), ("l.val.bits" if al_eq(which, sym("tag")) else "l.load"), defs)
         if (al_num_eq(xa_list_len(aargs), 2) and
-            al_truthy(xa_air_pwf_imm_p(nth(1, aargs), (7 if al_eq(which, sym("tag")) else 248))))
+            al_truthy(xa_air_opt_licm_sink_imm_is_p(nth(1, aargs), (7 if al_eq(which, sym("tag")) else 248))))
         else None
     )
     sargs = (None if (src is None) else xa_air_inst_args(src))
@@ -642,7 +635,11 @@ def xa_air_pwf_guard_p(blk, fname, v, which, want, defs):
         return al_equal(xa_air_pwf_var(nth(0, sargs)), v)
     else:
         return (
-            (xa_air_pwf_imm_p(nth(2, sargs), -5) if al_equal(xa_air_pwf_var(nth(1, sargs)), v) else None)
+            (
+                xa_air_opt_licm_sink_imm_is_p(nth(2, sargs), -5)
+                if al_equal(xa_air_pwf_var(nth(1, sargs)), v)
+                else None
+            )
             if al_num_eq(xa_list_len(sargs), 3)
             else None
         )
@@ -806,7 +803,7 @@ def xa_air_pwf_site(blocks, w, preds, defs, uses, blkidx):
                             (
                                 (
                                     al_equal(xa_air_pwf_var(nth(0, targs)), xa_air_pwf_dst(tst_ins))
-                                    if al_truthy(xa_air_pwf_imm_p(nth(1, targs2), 0))
+                                    if al_truthy(xa_air_opt_licm_sink_imm_is_p(nth(1, targs2), 0))
                                     else None
                                 )
                                 if al_equal(xa_air_pwf_var(nth(0, targs2)), xa_air_pwf_dst(own_ins))
@@ -834,7 +831,8 @@ def xa_air_pwf_site(blocks, w, preds, defs, uses, blkidx):
     sargs = (None if (sub_ins is None) else xa_air_inst_args(sub_ins))
     vb_ins = (
         xa_air_pwf_def_of(nth(0, sargs), "l.val.bits", defs)
-        if (al_num_eq(xa_list_len(sargs), 2) and al_truthy(xa_air_pwf_imm_p(nth(1, sargs), 5)))
+        if (al_num_eq(xa_list_len(sargs), 2) and
+            al_truthy(xa_air_opt_licm_sink_imm_is_p(nth(1, sargs), 5)))
         else None
     )
     v = (None if (vb_ins is None) else xa_air_pwf_var(head(xa_air_inst_args(vb_ins))))
@@ -1068,16 +1066,7 @@ def xa_air_pwf_cand_keys(sts, base, acc):
     if (sts is None):
         return acc
     else:
-        return xa_air_pwf_cand_keys(tail(sts), base, xa_air_pwf_cand_add(map_keys(head(sts)), base, acc))
-
-# Add the keys of `ks` missing from `base` to the set `acc`.
-def xa_air_pwf_cand_add(ks, base, acc):
-    if (ks is None):
-        return acc
-    elif (head(ks) in base):
-        return xa_air_pwf_cand_add(tail(ks), base, acc)
-    else:
-        return xa_air_pwf_cand_add(tail(ks), base, map_put(acc, head(ks), True))
+        return xa_air_pwf_cand_keys(tail(sts), base, xa_air_opt_licm_optional_loop(map_keys(head(sts)), base, acc))
 
 # Entry proofs of the non-barrier join `b` (in-edges `es`) and the flags it creates: `(st . fl)`. A value proven
 # identically on every edge keeps its proof; one proven or flagged on only some edges, and every container
@@ -1116,14 +1105,7 @@ def xa_air_pwf_def_blks(blocks, b, nb, m):
         return m
     else:
         blk = al_vec_ref(blocks, b)
-        return xa_air_pwf_def_blks(blocks, al_wrap((b + 1)), nb, xa_air_pwf_def_insts(xa_air_blk_insts(blk), 0, b, xa_air_pwf_def_params(xa_air_blk_params(blk), b, m)))
-
-# Map `m` with each parameter name of `ps` mapped to block `b`.
-def xa_air_pwf_def_params(ps, b, m):
-    if (ps is None):
-        return m
-    else:
-        return xa_air_pwf_def_params(tail(ps), b, map_put(m, xa_air_v_param_name(head(ps)), b))
+        return xa_air_pwf_def_blks(blocks, al_wrap((b + 1)), nb, xa_air_pwf_def_insts(xa_air_blk_insts(blk), 0, b, xa_air_opt_jt_params_put(xa_air_blk_params(blk), b, m)))
 
 # Map `m` with the destination of each instruction of `insts` (from index `i`) mapped to block `b`.
 def xa_air_pwf_def_insts(insts, i, b, m):
@@ -1138,14 +1120,7 @@ def xa_air_pwf_pred_blks(ks, preds, m):
     if (ks is None):
         return m
     else:
-        return xa_air_pwf_pred_blks(tail(ks), preds, map_put(m, head(ks), xa_air_pwf_edge_srcs(preds.get(head(ks)), None)))
-
-# Source blocks of the in-edges `es`, consed onto `acc`.
-def xa_air_pwf_edge_srcs(es, acc):
-    if (es is None):
-        return acc
-    else:
-        return xa_air_pwf_edge_srcs(tail(es), cons(nth(0, head(es)), acc))
+        return xa_air_pwf_pred_blks(tail(ks), preds, map_put(m, head(ks), xa_ffi_cstr_uc_lbls(preds.get(head(ks)), None)))
 
 # Dominance data of the second walk: `(def-blocks . idom)` over the reverse post-order `rr` (`(rpo . ranks)`).
 def xa_air_pwf_dom_info(rr, blocks, nb, preds):
@@ -1276,20 +1251,6 @@ def xa_air_pwf_avoid_p(wl, b, hs, ls, succ, seen):
         else:
             return xa_air_pwf_avoid_p(xa_rev_prepend(succ.get(x), tail(wl)), b, hs, ls, succ, map_put(seen, x, True))
 
-# Set of the check blocks H of the update sites `sites`.
-def xa_air_pwf_site_hs(sites, m):
-    if (sites is None):
-        return m
-    else:
-        return xa_air_pwf_site_hs(tail(sites), map_put(m, nth(0, head(sites)), True))
-
-# Set `m` of the elements of the list `xs`.
-def xa_air_pwf_set_of(xs, m):
-    if (xs is None):
-        return m
-    else:
-        return xa_air_pwf_set_of(tail(xs), map_put(m, head(xs), True))
-
 # True when some in-edge of `es` comes from a writable-versioning dispatch block (`lv-wdisp`).
 def xa_air_pwf_disp_in_p(es, blocks):
     if (es is None):
@@ -1326,7 +1287,7 @@ def xa_air_pwf_every_hdrs(rpo, blocks, preds, rn, hs, succ, acc):
                 al_truthy(xa_air_pwf_retreat_p(es, rb, rn)) and
                 (not al_truthy(xa_air_pwf_versioned_p(blk, es, blocks))) and
                 ((b in hs) or
-                    (not al_truthy(xa_air_pwf_avoid_p(succ.get(b), b, hs, xa_air_pwf_set_of(xa_air_pwf_latches(es, rb, rn, None), {}), succ, {})))))
+                    (not al_truthy(xa_air_pwf_avoid_p(succ.get(b), b, hs, xa_obj_x64_str_set(xa_air_pwf_latches(es, rb, rn, None), {}), succ, {})))))
             else acc
         ))
 
@@ -1373,13 +1334,6 @@ def xa_air_pwf_wsite(sites, m):
     else:
         return xa_air_pwf_wsite(tail(sites), map_put(m, nth(1, head(sites)), head(sites)))
 
-# Map from flag name to its record `(name block kind edge-args)`.
-def xa_air_pwf_flag_map(recs, m):
-    if (recs is None):
-        return m
-    else:
-        return xa_air_pwf_flag_map(tail(recs), map_put(m, nth(0, head(recs)), head(recs)))
-
 # Flag names the decisions test, consed onto `acc`.
 def xa_air_pwf_dec_flags(decs, acc):
     if (decs is None):
@@ -1417,21 +1371,12 @@ def xa_air_pwf_bflags(recs, need, m):
     else:
         return xa_air_pwf_bflags(tail(recs), need, m)
 
-# Value of key `k` in association list `al` as its `(k . v)` cell, else nil.
-def xa_air_pwf_assoc(k, al):
-    if (al is None):
-        return None
-    elif al_equal(head(head(al)), k):
-        return head(al)
-    else:
-        return xa_air_pwf_assoc(k, tail(al))
-
 # Flag arguments of the records `recs` on the edge `key` (0 when the edge was not recorded).
 def xa_air_pwf_rec_args(recs, key, acc):
     if (recs is None):
         return reverse(acc)
     else:
-        a = xa_air_pwf_assoc(key, nth(3, head(recs)))
+        a = xa_air_h2l_trap_find(key, nth(3, head(recs)))
         return xa_air_pwf_rec_args(tail(recs), key, cons(([sym("imm-i"), 0] if (a is None) else tail(a)), acc))
 
 # Block reference `ref` (arm `arm` of block `p`) with the flag arguments of its target appended.
@@ -1644,7 +1589,7 @@ def xa_air_pwf_assemble(bv, i, nb, hmap, extra, acc):
 # paths; walk 3 seeds walk 2's exits with the same flag-name memo so safe non-writing back-edges preserve `pwf_H`
 # instead of resetting it to 0 (any unsafe op still kills proofs to 0). Returns `(exits fl hdrs)`.
 def xa_air_pwf_walks(rr, blocks, preds, irr, wsite, fl0, sites, ro_fns):
-    ev = xa_air_pwf_every_hdrs(head(rr), blocks, preds, tail(rr), xa_air_pwf_site_hs(sites, {}), xa_air_pwf_succ_map(map_keys(preds), preds, {}), {})
+    ev = xa_air_pwf_every_hdrs(head(rr), blocks, preds, tail(rr), xa_air_sroa_defs_dsts(sites, {}), xa_air_pwf_succ_map(map_keys(preds), preds, {}), {})
     w1 = xa_air_pwf_walk(head(rr), blocks, preds, irr, tail(rr), wsite, {}, fl0, None, {}, ev, ro_fns)
     if al_num_eq(al_len(nth(2, w1)), 0):
         return w1
@@ -1721,9 +1666,9 @@ def xa_air_pwf_run(fn, blocks, nb, ro_fns):
         return fn_2
     else:
         fl = nth(1, wr)
-        fm = xa_air_pwf_flag_map(nth(1, fl), {})
+        fm = xa_obj_x64_sym_map(nth(1, fl), {})
         recs = xa_air_pwf_sanitize(nth(1, fl), fm, None)
-        need = xa_air_pwf_need(xa_air_pwf_dec_flags(decs, None), xa_air_pwf_flag_map(recs, {}), {})
+        need = xa_air_pwf_need(xa_air_pwf_dec_flags(decs, None), xa_obj_x64_sym_map(recs, {}), {})
         bv = xa_air_list_to_vec(xa_air_pwf_rw_blocks(blocks_2, 0, nb_2, blkidx, xa_air_pwf_bflags(recs, need, {}), nth(2, wr), None))
         sr = xa_air_pwf_rw_sites(decs, bv, uses, fl, {}, None, nb_2)
         fn1 = xa_air_opt_rebuild_fn(fn_2, xa_air_pwf_assemble(bv, 0, nb_2, nth(1, sr), nth(2, sr), None))
@@ -1815,14 +1760,7 @@ def xa_air_pwf_carry_map(blocks, b, nb, cm, dead):
         if al_num_eq(al_len(names), 0):
             return xa_air_pwf_carry_map(blocks, al_wrap((b + 1)), nb, cm, dead)
         else:
-            return xa_air_pwf_carry_map(blocks, al_wrap((b + 1)), nb, map_put(cm, xa_air_blk_name(blk), xa_air_pwf_carry_idx(xa_air_blk_params(blk), 0, names, {})), xa_air_pwf_carry_add(map_keys(names), dead))
-
-# Set `dead` with the names of `ns` added.
-def xa_air_pwf_carry_add(ns, dead):
-    if (ns is None):
-        return dead
-    else:
-        return xa_air_pwf_carry_add(tail(ns), map_put(dead, head(ns), True))
+            return xa_air_pwf_carry_map(blocks, al_wrap((b + 1)), nb, map_put(cm, xa_air_blk_name(blk), xa_air_pwf_carry_idx(xa_air_blk_params(blk), 0, names, {})), xa_obj_x64_str_set(map_keys(names), dead))
 
 # Set of the flag names that the `pwfc-` attributes of `attrs` name.
 def xa_air_pwf_carry_names(attrs, acc):
@@ -1886,8 +1824,8 @@ def xa_air_pwf_uncarry_test(insts, term, uses):
         al_equal(xa_air_pwf_op(last), "l.eq") and
         al_equal(uses.get(c), 1) and
         al_num_eq(xa_list_len(largs), 2) and
-        al_truthy(xa_air_pwf_imm_p(nth(0, largs), 0)) and
-        al_truthy(xa_air_pwf_imm_p(nth(1, largs), 0))):
+        al_truthy(xa_air_opt_licm_sink_imm_is_p(nth(0, largs), 0)) and
+        al_truthy(xa_air_opt_licm_sink_imm_is_p(nth(1, largs), 0))):
         return cons(xa_air_pwf_take(insts, 0, al_wrap((n - 1)), None, None), True)
     else:
         return cons(insts, None)
@@ -1995,16 +1933,7 @@ def xa_air_sbf_alias_ops(ins):
 
 # True when the SSA name `m` is a variable operand of `ops` (at any depth).
 def xa_air_sbf_names_p(m, ops):
-    return xa_air_sbf_in_p(m, xa_air_sbf_vars(ops, None))
-
-# True when `m` is an element of the list `xs`.
-def xa_air_sbf_in_p(m, xs):
-    if (xs is None):
-        return None
-    elif al_equal(head(xs), m):
-        return True
-    else:
-        return xa_air_sbf_in_p(m, tail(xs))
+    return xa_air_h2l_bce_mem_p(m, xa_air_sbf_vars(ops, None))
 
 # Key of parameter `j` of block `b` in the incoming-argument map.
 def xa_air_sbf_pkey(b, j):
@@ -2265,13 +2194,6 @@ def xa_air_sbf_unseen(xs, seen, acc):
     else:
         return xa_air_sbf_unseen(tail(xs), map_put(seen, head(xs), True), cons(head(xs), acc))
 
-# Set `seen` with the block indices of `xs` added.
-def xa_air_sbf_mark(xs, seen):
-    if (xs is None):
-        return seen
-    else:
-        return xa_air_sbf_mark(tail(xs), map_put(seen, head(xs), True))
-
 # True when a use of `us` is reachable along the blocks of worklist `wl` before the path enters block `db` (the
 # value's definition block, nil when unknown); `seen` holds the blocks already queued.
 def xa_air_sbf_reach_p(wl, db, us, succ, seen):
@@ -2285,7 +2207,7 @@ def xa_air_sbf_reach_p(wl, db, us, succ, seen):
             return True
         else:
             nx = xa_air_sbf_unseen(succ.get(x), seen, None)
-            return xa_air_sbf_reach_p(xa_append_fast(nx, tail(wl)), db, us, succ, xa_air_sbf_mark(nx, seen))
+            return xa_air_sbf_reach_p(xa_append_fast(nx, tail(wl)), db, us, succ, xa_obj_x64_str_set(nx, seen))
 
 # True when class member `m` may be used after the freeze site at instruction `si` of block `sb`: a later use in
 # that block (unless `m` is only defined there after the site), or a use reachable from the block's successors.
@@ -2299,7 +2221,7 @@ def xa_air_sbf_live_after_p(m, sb, si, defs, uses, succ):
         return True
     else:
         s0 = succ.get(sb)
-        return xa_air_sbf_reach_p(s0, db, us, succ, xa_air_sbf_mark(s0, {}))
+        return xa_air_sbf_reach_p(s0, db, us, succ, xa_obj_x64_str_set(s0, {}))
 
 # True when no member of `ms` escapes or is live after the freeze site at instruction `i` of block `b`.
 def xa_air_sbf_members_ok_p(ms, b, i, defs, uses, succ):
@@ -2817,14 +2739,7 @@ def xa_air_pwf_memo_plan(cands, oc, blocks: list[Any], blkidx, preds, mc, unsafe
         return acc
     else:
         r = xa_air_pwf_memo_cand(head(cands), oc.get(nth(0, head(cands))), oc, blocks, blkidx, preds, mc, unsafe, None)
-        return xa_air_pwf_memo_plan(tail(cands), oc, blocks, blkidx, preds, tail(r), unsafe, xa_air_pwf_memo_add(head(r), acc))
-
-# Adds the edges es to the plan acc, keyed by their block.
-def xa_air_pwf_memo_add(es, acc):
-    if (es is None):
-        return acc
-    else:
-        return xa_air_pwf_memo_add(tail(es), map_put(acc, head(head(es)), cons(head(es), acc.get(head(head(es))))))
+        return xa_air_pwf_memo_plan(tail(cands), oc, blocks, blkidx, preds, tail(r), unsafe, xa_air_pwf_memo_group(head(r), acc))
 
 # args with position k replaced by v (from position i).
 def xa_air_pwf_memo_set_nth(args, k: int, v, i: int, acc):
@@ -2913,35 +2828,15 @@ def xa_air_pwf_memo_apply(blocks: list[Any], b: int, nb: int, plan, valtbl, id: 
                 acc
             ))
 
-# Name set of the boxes of the candidates.
-def xa_air_pwf_memo_names(cands, acc):
-    if (cands is None):
-        return acc
-    else:
-        return xa_air_pwf_memo_names(tail(cands), map_put(acc, nth(0, head(cands)), True))
-
 # Blocks with the memo-nil edges of the candidates applied (see the section header), or blocks itself; no re-boxing
 # site may sit in a block of the set unsafe (xa-air-pwf-gc-unsafe).
 def xa_air_pwf_memo_run(blocks: list[Any], nb: int, cands, blkidx, valtbl, unsafe):
-    oc = xa_air_pwf_memo_occ(blocks, 0, nb, xa_air_pwf_memo_names(cands, {}), None)
+    oc = xa_air_pwf_memo_occ(blocks, 0, nb, xa_air_sroa_defs_dsts(cands, {}), None)
     plan = xa_air_pwf_memo_plan(cands, oc, blocks, blkidx, nth(0, xa_air_opt_blks_pri(blocks, blkidx)), {}, unsafe, {})
     if al_num_eq(al_len(plan), 0):
         return blocks
     else:
         return xa_air_pwf_memo_apply(blocks, 0, nb, plan, valtbl, 0, None)
-
-# True when an operand is a variable of the taint set tm (a raw value that may hold moving-GC pointer bits).
-def xa_air_pwf_gc_tainted_opnd_p(op, tm):
-    return (al_eq(xa_air_v_op_tag(op), sym("var")) and al_bool((xa_air_v_op_arg1(op) in tm)))
-
-# True when some operand of ops is tainted (xa-air-pwf-gc-tainted-opnd-p).
-def xa_air_pwf_gc_any_tainted_p(ops, tm):
-    if (ops is None):
-        return None
-    elif al_truthy(xa_air_pwf_gc_tainted_opnd_p(head(ops), tm)):
-        return True
-    else:
-        return xa_air_pwf_gc_any_tainted_p(tail(ops), tm)
 
 # True when a value of type ty is raw bits that a moving GC does not update: anything but `val` (rooted), `b1` and
 # `ptr` (which never crosses a block, rule P1).
@@ -2985,13 +2880,13 @@ def xa_air_pwf_gc_taints_p(ins, opstr, tm, np, valtbl):
             al_truthy(xa_air_pwf_gc_low_imm_p(nth(1, args))))):
         return None
     else:
-        return xa_air_pwf_gc_any_tainted_p(args, tm)
+        return xa_air_l_r1w_any_tainted_p(args, tm)
 
 # tm with every raw-typed destination of ds added.
 def xa_air_pwf_gc_taint_dsts(ds, tm):
     if (ds is None):
         return tm
-    elif al_truthy(xa_air_pwf_gc_raw_ty_p(xa_air_v_dst_type(head(ds)))):
+    elif al_truthy(xa_air_pwf_gc_raw_ty_p(xa_air_v_param_type(head(ds)))):
         return xa_air_pwf_gc_taint_dsts(tail(ds), map_put(tm, xa_air_v_dst_name(head(ds)), True))
     else:
         return xa_air_pwf_gc_taint_dsts(tail(ds), tm)
@@ -3015,7 +2910,7 @@ def xa_air_pwf_gc_taint_params(ps, args, tm):
     if ((ps is None) or (args is None)):
         return tm
     elif (al_truthy(xa_air_pwf_gc_raw_ty_p(xa_air_v_param_type(head(ps)))) and
-        al_truthy(xa_air_pwf_gc_tainted_opnd_p(head(args), tm))):
+        al_truthy(xa_air_l_r1w_tainted_op_p(head(args), tm))):
         return xa_air_pwf_gc_taint_params(tail(ps), tail(args), map_put(tm, xa_air_v_param_name(head(ps)), True))
     else:
         return xa_air_pwf_gc_taint_params(tail(ps), tail(args), tm)
@@ -3117,28 +3012,23 @@ def xa_air_pwf_gc_ubdb(insts: list[Any], i: int, n: int, term, tm, ub, db):
         ins = al_vec_ref(insts, i)
         return xa_air_pwf_gc_ubdb(insts, al_wrap((i + 1)), n, term, tm, xa_air_pwf_gc_exposed_ops(xa_air_inst_args(ins), tm, db, ub), xa_air_pwf_gc_def_dsts(xa_air_inst_dsts(ins), db))
 
-# The members of the set s that the set db does not hold, added to acc (keys ks of s).
-def xa_air_pwf_gc_minus(ks, db, acc):
-    if (ks is None):
-        return acc
-    elif (head(ks) in db):
-        return xa_air_pwf_gc_minus(tail(ks), db, acc)
-    else:
-        return xa_air_pwf_gc_minus(tail(ks), db, map_put(acc, head(ks), True))
-
 # Union of the live-in sets lin of the blocks of the successor list ss, added to acc.
 def xa_air_pwf_gc_out(ss, lin, acc):
     if (ss is None):
         return acc
     else:
         s = lin.get(head(ss))
-        return xa_air_pwf_gc_out(tail(ss), lin, (acc if (s is None) else xa_air_pwf_gc_minus(map_keys(s), {}, acc)))
+        return xa_air_pwf_gc_out(tail(ss), lin, (acc if (s is None) else xa_air_opt_licm_optional_loop(map_keys(s), {}, acc)))
 
 # Tainted values live at the top of block b, after its parameters: ub(b) and the values live out of b that b does
 # not define (ubdm: block -> `(ub . db)`, lin: block -> live-in set).
 def xa_air_pwf_gc_top(b: int, blocks: list[Any], blkidx, ubdm, lin):
     ud = ubdm.get(b)
-    return xa_air_pwf_gc_minus(map_keys(xa_air_pwf_gc_out(xa_air_opt_blk_succs_opt(al_vec_ref(blocks, b), blkidx, None), lin, {})), tail(ud), head(ud))
+    return xa_air_opt_licm_optional_loop(
+        map_keys(xa_air_pwf_gc_out(xa_air_opt_blk_succs_opt(al_vec_ref(blocks, b), blkidx, None), lin, {})),
+        tail(ud),
+        head(ud)
+    )
 
 # One backward liveness round over the block list ord; returns `(lin . changed)`. A block's live-in set is its top
 # set (xa-air-pwf-gc-top) without its own parameters; the sets only grow.
@@ -3148,19 +3038,16 @@ def xa_air_pwf_gc_live_round(ord, blocks: list[Any], blkidx, ubdm, lin, changed)
     else:
         b = head(ord)
         top = xa_air_pwf_gc_top(b, blocks, blkidx, ubdm, lin)
-        in_ = xa_air_pwf_gc_minus(map_keys(top), xa_air_pwf_gc_param_set(xa_air_blk_params(al_vec_ref(blocks, b)), {}), {})
+        in_ = xa_air_opt_licm_optional_loop(
+            map_keys(top),
+            xa_be_leaf_nnz_pmap(xa_air_blk_params(al_vec_ref(blocks, b)), {}),
+            {}
+        )
         old = lin.get(b)
         if (al_len(in_) > (0 if (old is None) else al_len(old))):
             return xa_air_pwf_gc_live_round(tail(ord), blocks, blkidx, ubdm, map_put(lin, b, in_), True)
         else:
             return xa_air_pwf_gc_live_round(tail(ord), blocks, blkidx, ubdm, lin, changed)
-
-# Set of the names of a parameter list, added to acc.
-def xa_air_pwf_gc_param_set(ps, acc):
-    if (ps is None):
-        return acc
-    else:
-        return xa_air_pwf_gc_param_set(tail(ps), map_put(acc, xa_air_v_param_name(head(ps)), True))
 
 # Fixpoint of xa-air-pwf-gc-live-round.
 def xa_air_pwf_gc_live_fix(ord, blocks: list[Any], blkidx, ubdm, lin):
@@ -3253,15 +3140,6 @@ def xa_air_opt_l_dp_bind_params(params, eargs, srng0, srng):
         s1 = ((map_del(srng, pn) if (pn in srng) else srng) if (r is None) else map_put(srng, pn, r))
         return xa_air_opt_l_dp_bind_params(tail(params), tail(eargs), srng0, s1)
 
-# Removes all block parameter names in `params` from interval map `srng`.
-# local
-def xa_air_opt_l_dp_strip_params(params, srng):
-    if (params is None):
-        return srng
-    else:
-        pn = xa_air_v_param_name(head(params))
-        return xa_air_opt_l_dp_strip_params(tail(params), (map_del(srng, pn) if (pn in srng) else srng))
-
 # Computes the interval hull of two `(lo . hi)` intervals (nil = unbounded endpoint or top).
 # local
 def xa_air_opt_l_dp_rng_hull(r1, r2):
@@ -3302,7 +3180,6 @@ def xa_air_opt_l_dp_srng_join(s1, s2):
         return xa_air_opt_l_dp_srng_join_loop(map_keys(s2), s2, s1, {})
 
 # Collects all backedge predecessors of `tid` (predecessors other than `from-b`).
-# local
 def xa_air_opt_l_dp_back_preds(ps, from_b, acc):
     if (ps is None):
         return acc
@@ -3317,7 +3194,7 @@ def xa_air_opt_l_dp_loop_blk_ok_p(blk):
     tm = xa_air_blk_term(blk)
     top = ("" if (tm is None) else str(xa_air_term_op(tm)))
     return (
-        xa_air_opt_l_dp_loop_insts_ok_p(xa_air_blk_insts(blk), 0, al_len(xa_air_blk_insts(blk)))
+        xa_air_opt_su_no_abn_insts_p(xa_air_blk_insts(blk), 0, al_len(xa_air_blk_insts(blk)))
         if (al_equal(top, "jump") or
             al_equal(top, "br") or
             al_equal(top, "ret") or
@@ -3325,18 +3202,6 @@ def xa_air_opt_l_dp_loop_blk_ok_p(blk):
             al_equal(top, "unreachable"))
         else None
     )
-
-# Scans instructions of one candidate loop block, rejecting `h.case` and `h.catch.enter`.
-# local
-def xa_air_opt_l_dp_loop_insts_ok_p(insts: list[Any], i: int, n: int):
-    if (i >= n):
-        return True
-    else:
-        op = str(xa_air_inst_op(al_vec_ref(insts, i)))
-        if (al_equal(op, "h.case") or al_equal(op, "h.catch.enter")):
-            return None
-        else:
-            return xa_air_opt_l_dp_loop_insts_ok_p(insts, al_wrap((i + 1)), n)
 
 # Backward BFS from backedge predecessors `wl` to collect a bounded natural loop body (<= 32 blocks) dominated by `tid`.
 # local
@@ -3560,7 +3425,7 @@ def xa_air_opt_l_dp_vfy_insts(insts: list[Any], i: int, n: int, srng, cmp_m, val
         attrs = xa_air_inst_attrs(ins)
         if (pairp(ds) and (tail(ds) is None) and (attrs is None)):
             d0 = xa_air_v_dst_name(head(ds))
-            dty = str(xa_air_v_dst_type(head(ds)))
+            dty = str(xa_air_v_param_type(head(ds)))
             op = str(xa_air_inst_op(ins))
             as_ = xa_air_inst_args(ins)
             sr1 = (xa_air_opt_l_dp_srng_inst(d0, op, as_, valtbl, srng) if al_equal(dty, "i64") else srng)
@@ -3654,7 +3519,7 @@ def xa_air_opt_l_dp_vfy_edge(bref, esrng, tid, params, cand_m, body_set, nest_m,
     else:
         sblk = al_vec_ref(blocks, s)
         es1 = (
-            xa_air_opt_l_dp_strip_params(xa_air_blk_params(sblk), esrng)
+            xa_air_opt_l_sbpos_del_params(xa_air_blk_params(sblk), esrng)
             if (s in nest_m)
             else xa_air_opt_l_dp_bind_params(xa_air_blk_params(sblk), xa_air_v_op_arg2(bref), esrng, esrng)
         )
@@ -3815,7 +3680,7 @@ def xa_air_opt_l_dp_loop_srng_rec(from_b, tid, cfg, srng, cmp_m, depth: int):
     hblk = al_vec_ref(blocks, tid)
     tname = xa_air_blk_name(hblk)
     params = xa_air_blk_params(hblk)
-    base = xa_air_opt_l_dp_strip_params(params, srng)
+    base = xa_air_opt_l_sbpos_del_params(params, srng)
     all_ps = preds_m.get(tid)
     bps = xa_air_opt_l_dp_back_preds(all_ps, from_b, None)
     pc = pred_cnt.get(tid)
@@ -3926,7 +3791,6 @@ def xa_air_l_tag_mod_locals(fns, cmod, tfn, cb_map):
     return xa_air_l_tag_mod_locals_loop(fns, locals, exports, expc_m, cb_set, tfn, None)
 
 # Mark any `imm-sym` (and its checked wproof partner, if a worker symbol) in operand worklist `stk` as escaped.
-# local
 def xa_air_opt_kd_mark_esc_ops(stk, esc_m):
     if (stk is None):
         return esc_m
@@ -3947,7 +3811,6 @@ def xa_air_opt_kd_mark_esc_ops(stk, esc_m):
             return xa_air_opt_kd_mark_esc_ops(r, esc_m)
 
 # Collect constant integer values defined locally in a caller block (respecting destination width and l.fix.word tag masking).
-# local
 def xa_air_opt_kd_caller_consts(insts: list[Any], i: int, n: int, cm):
     if (i >= n):
         return cm
@@ -3955,7 +3818,7 @@ def xa_air_opt_kd_caller_consts(insts: list[Any], i: int, n: int, cm):
         ins = al_vec_ref(insts, i)
         dsts = xa_air_inst_dsts(ins)
         dn = (xa_air_v_dst_name(head(dsts)) if (pairp(dsts) and (tail(dsts) is None)) else None)
-        dty = ("" if (dn is None) else str(xa_air_v_dst_type(head(dsts))))
+        dty = ("" if (dn is None) else str(xa_air_v_param_type(head(dsts))))
         op = str(xa_air_inst_op(ins))
         args = xa_air_inst_args(ins)
         tag0_p = xa_air_opt_kd_attr_true_p(xa_air_inst_attrs(ins), "tag0")
@@ -3988,7 +3851,6 @@ def xa_air_opt_kd_caller_consts(insts: list[Any], i: int, n: int, cm):
         return xa_air_opt_kd_caller_consts(insts, al_wrap((i + 1)), n, ncm)
 
 # Resolve call argument operands under `cm` into a list of intervals (nil per unknown slot).
-# local
 def xa_air_opt_kd_eval_cargs(args, cm, acc):
     if (args is None):
         return reverse(acc)
@@ -3999,7 +3861,6 @@ def xa_air_opt_kd_eval_cargs(args, cm, acc):
         return xa_air_opt_kd_eval_cargs(tail(args), cm, cons(r, acc))
 
 # Join two equal-length interval lists elementwise.
-# local
 def xa_air_opt_kd_join_tuples(a, b, acc):
     if ((a is None) or (b is None)):
         return reverse(acc)
@@ -4014,7 +3875,6 @@ def xa_air_opt_kd_join_tuples(a, b, acc):
         return xa_air_opt_kd_join_tuples(tail(a), tail(b), cons(j, acc))
 
 # Record one direct call's evaluated arg tuple `tup` into `seed-m` under `tgt`.
-# local
 def xa_air_opt_kd_add_one(tgt, tup, seed_m):
     if (not (tgt in seed_m)):
         return map_put(seed_m, tgt, tup)
@@ -4026,7 +3886,6 @@ def xa_air_opt_kd_add_one(tgt, tup, seed_m):
             return map_put(seed_m, tgt, sym("bad"))
 
 # Record one external direct call to `tgt` (and its checked wproof fallback partner, if `tgt` is a worker symbol).
-# local
 def xa_air_opt_kd_add_seed(tgt, tup, seed_m):
     sm1 = xa_air_opt_kd_add_one(tgt, tup, seed_m)
     pt = xa_air_wproof_partner(tgt)
@@ -4081,7 +3940,6 @@ def xa_air_opt_kd_scan_fns(fns, esc_m, seed_m):
         return xa_air_opt_kd_scan_fns(tail(fns), head(r), tail(r))
 
 # Tail-recursively mark any `(sym name)` or `(imm-sym name)` inside module `data` records as escaped.
-# local
 def xa_air_opt_kd_scan_data_stk(stk, esc_m):
     if (stk is None):
         return esc_m
@@ -4095,18 +3953,7 @@ def xa_air_opt_kd_scan_data_stk(stk, esc_m):
         else:
             return xa_air_opt_kd_scan_data_stk(cons(head(x), cons(tail(x), r)), esc_m)
 
-# True when `xs` holds at least one non-nil seed tuple element.
-# local
-def xa_air_opt_kd_has_nonnil_p(xs):
-    if (xs is None):
-        return None
-    elif (not (head(xs) is None)):
-        return True
-    else:
-        return xa_air_opt_kd_has_nonnil_p(tail(xs))
-
 # True when `fn` is an eligible non-entry, non-FFI `mod-local` candidate for KD seeding.
-# local
 def xa_air_opt_kd_mod_local_ok_p(fn):
     a = xa_air_fn_attrs(fn)
     return (
@@ -4170,7 +4017,7 @@ def xa_air_opt_kd_apply_one(fn, kd_ctx):
                         )(xa_air_opt_kd_fn_seeded(fn, tup))
                         if (pairp(tup) and
                             al_num_eq(xa_list_len(tup), xa_list_len(xa_air_fn_params(fn))) and
-                            al_truthy(xa_air_opt_kd_has_nonnil_p(tup)))
+                            al_truthy(xa_air_l_has_nonnil_p(tup)))
                         else fn
                     )
             )(tail(kd_ctx).get(nm))
@@ -4281,7 +4128,7 @@ def xa_air_ipa_lsub_insts(insts, i: int, n: int, valtbl, cands, st, nrel, chg):
         dsts = xa_air_inst_dsts(ins)
         one = (pairp(dsts) and al_bool((tail(dsts) is None)))
         d0 = (xa_air_v_dst_name(head(dsts)) if al_truthy(one) else None)
-        dty = (str(xa_air_v_dst_type(head(dsts))) if al_truthy(one) else "")
+        dty = (str(xa_air_v_param_type(head(dsts))) if al_truthy(one) else "")
         st1 = (st if (not al_truthy(one)) else ((
             lambda av:
                 (

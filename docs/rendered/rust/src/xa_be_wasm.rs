@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 228 fns, 0 structs | 1 effectful]
+// [Alien pure view (rust) | 224 fns, 0 structs | 1 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -250,15 +250,6 @@ pub fn xa_be_wasm_mg(m: Val, k: Val) -> Val {
     m.get(k)
 }
 
-/// Prepend every element of a forward list onto a reversed accumulator.
-pub fn xa_be_wasm_revcat(xs: Val, acc: Val) -> Val {
-    if xs.is_none() {
-        acc
-    } else {
-        xa_be_wasm_revcat(tail(xs), cons(head(xs), acc))
-    }
-}
-
 /// Expand a list of string keys into (equal v ...) tests for xa-be-wasm-str-case.
 // local
 fn xa_be_wasm_str_eqs(v: Val, ks: Val, acc: Val) -> Val {
@@ -330,7 +321,7 @@ fn xa_be_wasm_asm_steps(ops: Val, acc: Val) -> Val {
     if ops.is_none() {
         reverse(acc)
     } else {
-        xa_be_wasm_asm_steps(tail(ops), xa_be_wasm_revcat(xa_be_wasm_asm_step(head(ops)), acc))
+        xa_be_wasm_asm_steps(tail(ops), xa_obj_wasm_bs(xa_be_wasm_asm_step(head(ops)), acc))
     }
 }
 
@@ -342,7 +333,7 @@ pub fn xa_be_wasm_asm(acc: Val, ops: Val) -> Val {
 
 /// Append a reversed-accumulator fragment (newest first) onto another reversed accumulator.
 pub fn xa_be_wasm_acc_append(frag_rev: Val, acc: Val) -> Val {
-    xa_be_wasm_revcat(reverse(frag_rev), acc)
+    xa_obj_wasm_bs(reverse(frag_rev), acc)
 }
 
 /// Map an AIR type to its wasm valtype byte (126 i64 for val/int/ptr, 127 i32 for b1, 124 f64, 125 f32, 123 v128).
@@ -432,7 +423,7 @@ pub fn xa_be_wasm_resolve_body(rev: Val, amap: Val, thunks: Val, out: Val) -> Va
             } else {
                 xa_obj_wasm_i32_const(v, None)
             };
-            xa_be_wasm_resolve_body(tail(rev), amap, thunks, xa_be_wasm_revcat(bs, out))
+            xa_be_wasm_resolve_body(tail(rev), amap, thunks, xa_obj_wasm_bs(bs, out))
         } else if (pairp(x) && al_eq(head(x), sym("tslot"))) {
             let fnm = nth(1, x);
             let sl = (if thunks.is_none() { None } else { thunks.get(fnm) });
@@ -442,7 +433,7 @@ pub fn xa_be_wasm_resolve_body(rev: Val, amap: Val, thunks: Val, out: Val) -> Va
                 true
             };
             let bs = xa_obj_wasm_i64_const(sl, None);
-            xa_be_wasm_resolve_body(tail(rev), amap, thunks, xa_be_wasm_revcat(bs, out))
+            xa_be_wasm_resolve_body(tail(rev), amap, thunks, xa_obj_wasm_bs(bs, out))
         } else {
             xa_be_wasm_resolve_body(tail(rev), amap, thunks, cons(x, out))
         }
@@ -1376,15 +1367,6 @@ pub fn xa_be_wasm_filter_vals(names: Val, valtbl: Val, acc: Val) -> Val {
     }
 }
 
-/// Add a list of names to a set map.
-pub fn xa_be_wasm_set_add_list(names: Val, m: Val) -> Val {
-    if names.is_none() {
-        m
-    } else {
-        xa_be_wasm_set_add_list(tail(names), map_put(m, head(names), true))
-    }
-}
-
 /// Remove a list of names from a set map.
 pub fn xa_be_wasm_set_del_list(names: Val, m: Val) -> Val {
     if names.is_none() {
@@ -1396,7 +1378,7 @@ pub fn xa_be_wasm_set_del_list(names: Val, m: Val) -> Val {
 
 /// Union of set maps b into a.
 pub fn xa_be_wasm_set_union(a: Val, b: Val) -> Val {
-    xa_be_wasm_set_add_list(map_keys(b), a)
+    xa_obj_x64_str_set(map_keys(b), a)
 }
 
 /// Names of an instruction's destinations.
@@ -1408,19 +1390,10 @@ pub fn xa_be_wasm_dst_names(dsts: Val, acc: Val) -> Val {
     }
 }
 
-/// Names of a block's parameters.
-pub fn xa_be_wasm_param_names(ps: Val, acc: Val) -> Val {
-    if ps.is_none() {
-        reverse(acc)
-    } else {
-        xa_be_wasm_param_names(tail(ps), cons(xa_air_v_param_name(head(ps)), acc))
-    }
-}
-
 /// Compute (gen . kill) val sets of one block (gen = upward-exposed val uses).
 pub fn xa_be_wasm_blk_genkill(blk: Val, valtbl: Val) -> Val {
     let insts = xa_air_blk_insts(blk);
-    let kill0 = xa_be_wasm_set_add_list(xa_be_wasm_param_names(xa_air_blk_params(blk), None), HashMap::new());
+    let kill0 = xa_obj_x64_str_set(xa_be_x64_leaf_names(xa_air_blk_params(blk), None), HashMap::new());
     let r = xa_be_wasm_genkill_loop(insts, 0, xa_air_v_ninsts(insts), valtbl, HashMap::new(), kill0);
     let tm = xa_air_blk_term(blk);
     let tuses = if tm.is_none() {
@@ -1451,7 +1424,7 @@ pub fn xa_be_wasm_genkill_loop(insts: Val, i: Val, n: Val, valtbl: Val, gen: Val
         let ins = xa_air_v_inst_at(insts, i);
         let uses = xa_be_wasm_filter_vals(xa_be_wasm_ops_vars(xa_air_inst_args(ins), None), valtbl, None);
         let gen1 = xa_be_wasm_gen_add(uses, kill, gen);
-        let kill1 = xa_be_wasm_set_add_list(xa_be_wasm_dst_names(xa_air_inst_dsts(ins), None), kill);
+        let kill1 = xa_obj_x64_str_set(xa_be_wasm_dst_names(xa_air_inst_dsts(ins), None), kill);
         xa_be_wasm_genkill_loop(insts, al_wrap((i + 1)), n, valtbl, gen1, kill1)
     }
 }
@@ -1555,14 +1528,14 @@ pub fn xa_be_wasm_across_blk(insts: Val, i: Val, live: Val, valtbl: Val, bi: Val
         let after = xa_be_wasm_set_del_list(dn, live);
         let acc1 = if al_truthy(&(xa_be_wasm_safepoint_p(ins, ng))) {
             {
-                let xs = xa_be_wasm_set_add_list(xa_be_wasm_post_uses(ins, valtbl), after);
+                let xs = xa_obj_x64_str_set(xa_be_wasm_post_uses(ins, valtbl), after);
                 map_put(acc, al_wrap((al_wrap((bi * 100000)) + i)), map_keys(xs))
             }
         } else {
             acc
         };
         let uses = xa_be_wasm_filter_vals(xa_be_wasm_ops_vars(xa_air_inst_args(ins), None), valtbl, None);
-        let before = xa_be_wasm_set_add_list(uses, after);
+        let before = xa_obj_x64_str_set(uses, after);
         xa_be_wasm_across_blk(insts, al_wrap((i - 1)), before, valtbl, bi, ng, acc1)
     }
 }
@@ -1581,7 +1554,7 @@ pub fn xa_be_wasm_across_all(blks: Val, infos: Val, livein: Val, i: Val, n: Val,
         } else {
             xa_be_wasm_filter_vals(xa_be_wasm_ops_vars(xa_air_term_args(tm), None), valtbl, None)
         };
-        let live = xa_be_wasm_set_add_list(tuses, out);
+        let live = xa_obj_x64_str_set(tuses, out);
         let insts = xa_air_blk_insts(b);
         xa_be_wasm_across_all(blks, infos, livein, al_wrap((i + 1)), n, valtbl, ng, xa_be_wasm_across_blk(insts, al_wrap((xa_air_v_ninsts(insts) - 1)), live, valtbl, i, ng, acc))
     }
@@ -1778,7 +1751,7 @@ pub fn xa_be_wasm_ssync_step(ins: Val, k: Val, s: Val, across: Val, slots: Val) 
             xa_be_wasm_ssync_owners(xs, slots, HashMap::new())
         )
     };
-    let s1 = (if (op == "h.arena.exit") { xa_be_wasm_set_add_list(xs, HashMap::new()) } else { (if ((op == "l.alloc") && al_truthy(&(xa_be_wasm_alloc_imm_p(head(xa_air_inst_args(ins)))))) { s0 } else { xa_be_wasm_set_add_list(xs, s0) }) });
+    let s1 = (if (op == "h.arena.exit") { xa_obj_x64_str_set(xs, HashMap::new()) } else { (if ((op == "l.alloc") && al_truthy(&(xa_be_wasm_alloc_imm_p(head(xa_air_inst_args(ins)))))) { s0 } else { xa_obj_x64_str_set(xs, s0) }) });
     xa_be_wasm_set_del_list(xa_be_wasm_dst_names(xa_air_inst_dsts(ins), None), s1)
 }
 
@@ -3142,7 +3115,7 @@ pub fn xa_be_wasm_q_work(tasks: Val, fx: Val, mc: Val, acc: Val) -> Val {
         } else if (pairp(qv) && al_eq(head(qv), sym("__xa_map_lit"))) {
             xa_be_wasm_q_work(cons(vec![sym("visit"), al_wrap((d + 1)), tail(qv)], cons(vec![sym("map"), d, None], rest)), fx, mc, acc)
         } else if pairp(qv) {
-            let sp = xa_qpair_split(qv, None);
+            let sp = xa_be_a64_q_list_split(qv, None);
             xa_be_wasm_q_work(cons(vec![sym("visit"), d, tail(sp)], xa_be_wasm_q_pairs(reverse(head(sp)), d, rest)), fx, mc, acc)
         } else {
             let r = xa_be_wasm_q_atom(qv, mc);
@@ -3563,7 +3536,7 @@ pub fn xa_be_wasm_data_pass2(ins: Val, pos: Val, amap: Val, mc: Val, acc: Val) -
                 }
             }
         } else if (op == 48) {
-            xa_be_wasm_data_pass2(tail(ins), al_wrap((pos + (nth(1, x)).len())), amap, mc, xa_obj_wasm_str_bytes(nth(1, x), 0, (nth(1, x)).len(), acc))
+            xa_be_wasm_data_pass2(tail(ins), al_wrap((pos + (nth(1, x)).len())), amap, mc, xa_obj_unpack_str(nth(1, x), 0, (nth(1, x)).len(), acc))
         } else if (op == 49) {
             xa_be_wasm_data_pass2(tail(ins), al_wrap((pos + nth(1, x))), amap, mc, xa_be_wasm_repeat(0, nth(1, x), acc))
         } else if (op == 50) {
@@ -3892,15 +3865,6 @@ pub fn xa_be_wasm_exports_for(names: Val, idx: Val, acc: Val) -> Val {
         reverse(acc)
     } else {
         xa_be_wasm_exports_for(tail(names), al_wrap((idx + 1)), cons(vec![head(names), 0, idx], acc))
-    }
-}
-
-/// Record names of a record list.
-pub fn xa_be_wasm_rec_names(recs: Val, acc: Val) -> Val {
-    if recs.is_none() {
-        reverse(acc)
-    } else {
-        xa_be_wasm_rec_names(tail(recs), cons(nth(0, head(recs)), acc))
     }
 }
 
@@ -4233,7 +4197,7 @@ pub fn xa_be_wasm_compile_mod_opts_v(cmod: Val, lmod: Val, top_fn: Val, fn_lbl_m
             )
         )
     );
-    let gen_names = xa_be_wasm_rec_names(xa_append_fast(gens, helpers), None);
+    let gen_names = xa_air_opt_loop_ck_bids(xa_append_fast(gens, helpers), None);
     let exports0 = cons(vec!["memory", 2, 0], xa_be_wasm_exports_for(gen_names, al_wrap((gen_base + 2)), None));
     let exp_fidxs = xa_be_wasm_export_fidxs(exports0, None);
     let root_fidxs = if al_truthy(&(shake_p)) {

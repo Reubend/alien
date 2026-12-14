@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 61 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 60 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -17,11 +17,6 @@ def al_div(a, b):  # integers: floored division; floats: IEEE 754 division; mixi
         return a / b
     raise TypeError("Cannot mix integer and float operands")
 def al_wrap(x): return ((x + (1 << 60)) & ((1 << 61) - 1)) - (1 << 60)  # fixnum ops wrap at 61 bits
-
-# Append 4 little-endian bytes of unsigned 32-bit word w onto reversed accumulator acc.
-# local
-def xa_air_rt_w1r5_push_u32(w, acc):
-    return cons(((w >> 24) & 255), cons(((w >> 16) & 255), cons(((w >> 8) & 255), cons((w & 255), acc))))
 
 # Map natural 8x8 index (0..63) to JPEG zigzag index (0..63) for the read-only FDCT table.
 # local
@@ -59,7 +54,7 @@ def xa_air_rt_w1r5_qrecip_loop(q, acc):
         return xa_air_rt_w1r5_n2z_loop(0, acc)
     else:
         r = (0 if al_num_eq(q, 0) else al_div(al_wrap((16777215 + q)), q))
-        return xa_air_rt_w1r5_qrecip_loop(al_wrap((q + 1)), xa_air_rt_w1r5_push_u32(r, acc))
+        return xa_air_rt_w1r5_qrecip_loop(al_wrap((q + 1)), xa_macho_push_u32(r, acc))
 
 # Returns the 1088-byte read-only FDCT table (1024B 24-bit reciprocals + 64B nat->zz at offset 1024).
 def xa_air_rt_w1r5_qrecip_bytes():

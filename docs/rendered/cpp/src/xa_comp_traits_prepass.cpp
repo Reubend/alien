@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 165 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 159 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -471,7 +471,6 @@ inline std::string al_string_downcase(std::string s) {
 }
 
 [[nodiscard]] AlVal xa_scan_pre_add_syms(auto ps, auto lex);
-[[nodiscard]] AlVal xa_scan_pre_push_lex(auto xs, auto lex, auto stk);
 [[nodiscard]] AlVal xa_scan_pre_push_case(auto cls, auto lex, auto stk);
 [[nodiscard]] AlVal xa_scan_pre_push_cond(auto cls, auto lex, auto stk);
 [[nodiscard]] AlVal xa_scan_pre_ho_let(auto bnds, auto isstar, auto olex, auto clex, auto body, auto stk, auto best);
@@ -504,11 +503,9 @@ inline std::string al_string_downcase(std::string s) {
 [[nodiscard]] AlVal xa_scan_mc_case_cls(auto cls, auto outer, auto rem, auto mset, auto cset);
 [[nodiscard]] AlVal xa_scan_mc_setq(auto args, auto outer, auto rem, auto mset, auto cset);
 [[nodiscard]] AlVal xa_scan_mc_lam(auto args, auto outer, auto rem, auto mset, auto cset);
-[[nodiscard]] AlVal xa_add_names_to_set(auto names, auto set);
 [[nodiscard]] AlVal xa_scan_mc_let(auto args, auto outer, auto rem, auto mset, auto cset);
 [[nodiscard]] AlVal xa_scan_mc_letstar(auto args, auto outer, auto rem, auto mset, auto cset);
 [[nodiscard]] AlVal xa_scan_mc_cond(auto cls, auto outer, auto rem, auto mset, auto cset);
-[[nodiscard]] AlVal xa_param_names_list(auto params, auto acc);
 [[nodiscard]] AlVal xa_macro_scratch_caps_p(auto caps);
 [[nodiscard]] AlVal xa_cap_check_loop(auto stk, auto allowed, auto exts, auto funs, auto fnname);
 [[nodiscard]] AlVal xa_ref_scan_let(auto args, auto rem, auto funs, auto vis, auto work);
@@ -560,7 +557,7 @@ inline std::string al_string_downcase(std::string s) {
         al_equal(hs, "future")) {
         return true;
       } else {
-        return xa_raw_type_has_param_loop(xa_rev_prepend_safe(al_tail(x), rem));
+        return xa_raw_type_has_param_loop(xa_ffi_push_any(al_tail(x), rem));
       }
     } else if (al_is_pair(x)) {
       return xa_raw_type_has_param_loop(al_cons(al_head(x), al_cons(al_tail(x), rem)));
@@ -812,7 +809,7 @@ inline std::string al_string_downcase(std::string s) {
             return best;
           }
         }();
-        return xa_scan_pre_ho_loop(al_cons(al_cons(hd, lex), xa_scan_pre_push_lex(args, lex, rem)), nb);
+        return xa_scan_pre_ho_loop(al_cons(al_cons(hd, lex), xa_nt_gref_push_pol(args, lex, rem)), nb);
       } else {
         const auto hn = xa_bi_name(al_str(hd));
         if (al_equal(hn, "quote") || al_equal(hn, "__xa_vec_lit")) {
@@ -831,12 +828,12 @@ inline std::string al_string_downcase(std::string s) {
           al_equal(hn, "pmap-vec") ||
           al_equal(hn, "map-fold")) {
           return xa_scan_pre_ho_loop(
-            xa_scan_pre_push_lex(args, lex, rem),
+            xa_nt_gref_push_pol(args, lex, rem),
             al_if((best < int64_t{2}), [&]() { return int64_t{2}; }, [&]() { return best; })
           );
         } else if (!(al_is_null(xa_sb_has_p(al_str(hd), lex)))) {
           return xa_scan_pre_ho_loop(
-            xa_scan_pre_push_lex(args, lex, rem),
+            xa_nt_gref_push_pol(args, lex, rem),
             al_if((best < int64_t{2}), [&]() { return int64_t{2}; }, [&]() { return best; })
           );
         } else if (al_equal(hn, "lambda")) {
@@ -848,7 +845,7 @@ inline std::string al_string_downcase(std::string s) {
             } else {
               const auto nlex = xa_scan_pre_add_syms(al_nth(int64_t{1}, lh), lex);
               return xa_scan_pre_ho_loop(
-                xa_scan_pre_push_lex(al_nth(int64_t{4}, lh), nlex, rem),
+                xa_nt_gref_push_pol(al_nth(int64_t{4}, lh), nlex, rem),
                 al_if((best < int64_t{1}), [&]() { return int64_t{1}; }, [&]() { return best; })
               );
             }
@@ -880,7 +877,7 @@ inline std::string al_string_downcase(std::string s) {
           } else {
             const auto nlex = xa_scan_pre_add_syms(al_head(args), lex);
             return xa_scan_pre_ho_loop(
-              al_cons(al_cons(al_nth(int64_t{1}, args), lex), xa_scan_pre_push_lex(al_tail(al_tail(args)), nlex, rem)),
+              al_cons(al_cons(al_nth(int64_t{1}, args), lex), xa_nt_gref_push_pol(al_tail(al_tail(args)), nlex, rem)),
               best
             );
           }
@@ -900,7 +897,7 @@ inline std::string al_string_downcase(std::string s) {
           al_is_pair(al_tail(args)) &&
           al_is_null(al_tail(al_tail(args)))) {
           return xa_scan_pre_ho_loop(
-            xa_scan_pre_push_lex(args, lex, rem),
+            xa_nt_gref_push_pol(args, lex, rem),
             al_if((best < int64_t{1}), [&]() { return int64_t{1}; }, [&]() { return best; })
           );
         } else if (al_equal(hn, "__xa_uniq")) {
@@ -916,7 +913,7 @@ inline std::string al_string_downcase(std::string s) {
             return xa_scan_pre_ho_loop(rem, best);
           }
         } else {
-          return xa_scan_pre_ho_loop(xa_scan_pre_push_lex(args, lex, rem), best);
+          return xa_scan_pre_ho_loop(xa_nt_gref_push_pol(args, lex, rem), best);
         }
       }
     }
@@ -937,15 +934,6 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Pushes a list of expressions paired with `lex` onto the higher-order pre-scan stack.
-[[nodiscard]] AlVal xa_scan_pre_push_lex(auto xs, auto lex, auto stk) {
-  if (al_is_null(al_is_pair(xs))) {
-    return stk;
-  } else {
-    return xa_scan_pre_push_lex(al_tail(xs), lex, al_cons(al_cons(al_head(xs), lex), stk));
-  }
-}
-
 /// Pushes `case` clause bodies (skipping key datums) onto the higher-order pre-scan stack.
 [[nodiscard]] AlVal xa_scan_pre_push_case(auto cls, auto lex, auto stk) {
   if (al_is_null(al_is_pair(cls))) {
@@ -955,7 +943,7 @@ inline std::string al_string_downcase(std::string s) {
     return xa_scan_pre_push_case(
       al_tail(cls),
       lex,
-      al_if(al_is_pair(cl), [&]() { return xa_scan_pre_push_lex(al_tail(cl), lex, stk); }, [&]() { return stk; })
+      al_if(al_is_pair(cl), [&]() { return xa_nt_gref_push_pol(al_tail(cl), lex, stk); }, [&]() { return stk; })
     );
   }
 }
@@ -969,7 +957,7 @@ inline std::string al_string_downcase(std::string s) {
     return xa_scan_pre_push_cond(
       al_tail(cls),
       lex,
-      al_if(al_is_pair(cl), [&]() { return xa_scan_pre_push_lex(cl, lex, stk); }, [&]() { return stk; })
+      al_if(al_is_pair(cl), [&]() { return xa_nt_gref_push_pol(cl, lex, stk); }, [&]() { return stk; })
     );
   }
 }
@@ -977,7 +965,7 @@ inline std::string al_string_downcase(std::string s) {
 /// Pushes `let`/`let*` initializers and body onto the higher-order pre-scan stack with accurate local scoping.
 [[nodiscard]] AlVal xa_scan_pre_ho_let(auto bnds, auto isstar, auto olex, auto clex, auto body, auto stk, auto best) {
   if (al_is_null(al_is_pair(bnds))) {
-    return xa_scan_pre_ho_loop(xa_scan_pre_push_lex(body, clex, stk), best);
+    return xa_scan_pre_ho_loop(xa_nt_gref_push_pol(body, clex, stk), best);
   } else {
     const auto b = al_head(bnds);
     const auto vn = al_if(al_is_pair(b), [&]() { return xa_mac_bnd_var(b); }, [&]() { return nullptr; });
@@ -998,7 +986,7 @@ inline std::string al_string_downcase(std::string s) {
     const auto sig = xa_split_defun_sig(al_tail(al_tail(al_tail(f))));
     const auto lex0 = xa_scan_pre_add_syms(al_nth(int64_t{2}, f), nullptr);
     return xa_scan_pre_ho_loop(
-      xa_scan_pre_push_lex(al_nth(int64_t{4}, sig), lex0, nullptr),
+      xa_nt_gref_push_pol(al_nth(int64_t{4}, sig), lex0, nullptr),
       int64_t{0}
     );
   }
@@ -1594,7 +1582,7 @@ inline std::string al_string_downcase(std::string s) {
   } else {
     const auto p = al_head(ps);
     if (al_is_pair(p)) {
-      if (al_is_null(xa_proper_list_p(p)) ||
+      if (al_is_null(xa_asm_proper_list_p(p)) ||
         al_is_null(al_is_sym(al_head(p))) ||
         al_is_null(al_is_pair(al_tail(p)))) {
         throw std::runtime_error(al_str("Invalid parameter specification"));
@@ -1781,12 +1769,12 @@ inline std::string al_string_downcase(std::string s) {
   } else {
     const auto x = al_head(stk);
     const auto rem = al_tail(stk);
-    if (al_is_pair(x) && al_truthy(xa_proper_list_p(x)) && al_is_sym(al_head(x))) {
+    if (al_is_pair(x) && al_truthy(xa_asm_proper_list_p(x)) && al_is_sym(al_head(x))) {
       const auto hs = al_string_downcase(al_str(al_head(x)));
       const auto args = al_tail(x);
       if (al_equal(hs, "fn") &&
         al_equal(xa_list_len(args), int64_t{3}) &&
-        al_truthy(xa_proper_list_p(al_head(args)))) {
+        al_truthy(xa_asm_proper_list_p(al_head(args)))) {
         [[maybe_unused]] const auto _eok = xa_parse_fn_type_eff(al_nth(int64_t{2}, args), effset, true);
         return xa_validate_fn_type_effs(
           xa_rev_prepend(al_head(args), al_cons(al_nth(int64_t{1}, args), rem)),
@@ -1794,7 +1782,7 @@ inline std::string al_string_downcase(std::string s) {
         );
       } else if (al_equal(hs, "fn") &&
         al_equal(xa_list_len(args), int64_t{2}) &&
-        al_truthy(xa_proper_list_p(al_head(args)))) {
+        al_truthy(xa_asm_proper_list_p(al_head(args)))) {
         return xa_validate_fn_type_effs(
           xa_rev_prepend(al_head(args), al_cons(al_nth(int64_t{1}, args), rem)),
           effset
@@ -1995,7 +1983,7 @@ inline std::string al_string_downcase(std::string s) {
     const auto fn = xa_sb_get_val(name, funs);
     const auto body = al_nth(int64_t{3}, fn);
     const auto extern_p = al_is_null(body);
-    const auto params = xa_param_names_list(al_nth(int64_t{2}, fn), nullptr);
+    const auto params = xa_be_leaf_sp_ty_list(al_nth(int64_t{2}, fn), nullptr);
     const auto scalar_p = al_equal(xa_sb_get_val(name, declarations), int64_t{1});
     const auto arity = ((al_truthy(extern_p) && (!al_truthy(scalar_p))) ? int64_t{-1} : int64_t{1});
     const auto item = al_list(
@@ -2028,7 +2016,7 @@ inline std::string al_string_downcase(std::string s) {
       const auto params = al_nth(int64_t{2}, frec);
       const auto real_body = al_nth(int64_t{3}, frec);
       const auto decl = xa_sb_get_val(fname, declarations);
-      const auto inf_rc = xa_air_l_retcnt_capacity(xa_air_l_infer_fn_retcnt(real_body, xa_param_names_list(params, nullptr), counts));
+      const auto inf_rc = xa_air_l_retcnt_capacity(xa_air_l_infer_fn_retcnt(real_body, xa_be_leaf_sp_ty_list(params, nullptr), counts));
       const auto retcnt = [&]() -> AlVal {
         if (al_equal(decl, int64_t{1})) {
           return int64_t{1};
@@ -2181,17 +2169,6 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// True when list `xs` contains at least one non-nil element (e.g. a raw parameter type normalizing to `any`).
-[[nodiscard]] AlVal xa_list_has_nonnil_p(auto xs) {
-  if (al_is_null(xs)) {
-    return nullptr;
-  } else if (!al_is_null(al_head(xs))) {
-    return true;
-  } else {
-    return xa_list_has_nonnil_p(al_tail(xs));
-  }
-}
-
 /// Register a function after validating its name, parameters, contracts, and capabilities.
 [[nodiscard]] AlVal xa_scan_defun(auto f, auto isloc, auto rem, auto mod) {
   const auto hdr = al_nth(int64_t{1}, f);
@@ -2251,7 +2228,9 @@ inline std::string al_string_downcase(std::string s) {
   const auto rtype = al_if(al_truthy(al_head(sig)), [&]() { return xa_norm_type_val_in(rawret, stypes, true, fntpset, true); }, [&]() { return int64_t{0}; });
   [[maybe_unused]] const auto _lin = xa_vlin_check_signature(params, ptypes, rtype, rawptypes, rawret);
   [[maybe_unused]] const auto _effok = [&]() -> AlVal {
-    if (al_truthy(hastyp) || al_truthy(al_head(sig)) || al_truthy(xa_list_has_nonnil_p(rawptypes))) {
+    if (al_truthy(hastyp) ||
+      al_truthy(al_head(sig)) ||
+      al_truthy(xa_air_l_has_nonnil_p(rawptypes))) {
       return xa_validate_fn_type_effs(
         al_if(al_truthy(al_head(sig)), [&]() { return al_cons(rawret, rawptypes); }, [&]() { return rawptypes; }),
         fneffset
@@ -2674,18 +2653,9 @@ inline std::string al_string_downcase(std::string s) {
   const auto bnd = xa_sym_set_add_list(ps, nullptr);
   const auto fstk = xa_push_exprs_with(bnd, nullptr, body);
   const auto fres = xa_free_vars_loop(fstk, outer, nullptr, nullptr);
-  const auto ncset = xa_add_names_to_set(al_tail(fres), cset);
+  const auto ncset = xa_str_list_to_avl(al_tail(fres), cset);
   const auto nouter = xa_sym_set_add_list(ps, outer);
   return xa_scan_mutcap_loop(xa_push_exprs_with(nouter, rem, body), mset, ncset);
-}
-
-/// Inserts a list of variable-name strings into an AVL set.
-[[nodiscard]] AlVal xa_add_names_to_set(auto names, auto set) {
-  if (al_is_null(names)) {
-    return set;
-  } else {
-    return xa_add_names_to_set(al_tail(names), xa_avl_put(al_head(names), true, set));
-  }
 }
 
 /// Mutated/captured scan step for `let` tracking outer lexical scope across RHSs and body.
@@ -2783,15 +2753,6 @@ inline std::string al_string_downcase(std::string s) {
     } else {
       throw std::runtime_error(al_str("Pure error: TAG_CELL mutable closure box is not supported"));
     }
-  }
-}
-
-/// Converts a list of formal parameter symbols into an ordered list of parameter name strings.
-[[nodiscard]] AlVal xa_param_names_list(auto params, auto acc) {
-  if (al_is_null(params)) {
-    return al_reverse(acc);
-  } else {
-    return xa_param_names_list(al_tail(params), al_cons(al_str(al_head(params)), acc));
   }
 }
 
@@ -3862,15 +3823,6 @@ inline std::string al_string_downcase(std::string s) {
     al_equal(fn, "xa-std-f64-parse"));
 }
 
-/// Builds an AVL set of exported function names whose calling conventions must stay polymorphic.
-[[nodiscard]] AlVal xa_fp_build_exp_set(auto exps, auto set) {
-  if (al_is_null(exps)) {
-    return set;
-  } else {
-    return xa_fp_build_exp_set(al_tail(exps), xa_avl_put(al_head(exps), true, set));
-  }
-}
-
 /// Decides whether a function has closed call sites (local or unexported in whole-program build) eligible
 /// for fixparam inference.
 [[nodiscard]] AlVal xa_fp_can_seed_p(auto fn, auto mod, auto hasexps, auto expset) {
@@ -4029,7 +3981,7 @@ inline std::string al_string_downcase(std::string s) {
     if (!(al_equal(xa_list_len(args), al_nth(int64_t{1}, frec)))) {
       return xa_fp_mark_escape(hname, tbl);
     } else {
-      const auto pnames = xa_param_names_list(al_nth(int64_t{2}, frec), nullptr);
+      const auto pnames = xa_be_leaf_sp_ty_list(al_nth(int64_t{2}, frec), nullptr);
       const auto isself = al_equal(hname, curfn);
       const auto nflags = xa_fp_merge_args(args, pnames, al_nth(int64_t{2}, ent), isself, pfix, funs, nullptr);
       if (al_equal(al_head(ent), int64_t{1}) && al_equal(nflags, al_nth(int64_t{2}, ent))) {
@@ -4038,15 +3990,6 @@ inline std::string al_string_downcase(std::string s) {
         return xa_sb_put(hname, al_list(int64_t{1}, int64_t{0}, nflags), tbl);
       }
     }
-  }
-}
-
-/// Clears fixnum knowledge for newly bound local variables (`mv-let`/`lambda`) that shadow outer bindings.
-[[nodiscard]] AlVal xa_fp_shadow_syms(auto syms, auto pfix) {
-  if (al_is_null(syms)) {
-    return pfix;
-  } else {
-    return xa_fp_shadow_syms(al_tail(syms), xa_avl_put(al_str(al_head(syms)), nullptr, pfix));
   }
 }
 
@@ -4216,7 +4159,7 @@ inline std::string al_string_downcase(std::string s) {
   const auto prod = al_nth(int64_t{1}, args);
   const auto body = al_tail(al_tail(args));
   const auto s1 = al_cons(al_cons(prod, pfix), rem);
-  const auto npfix = xa_fp_shadow_syms(vars, pfix);
+  const auto npfix = xa_cc_mut_shadow_syms(vars, pfix);
   return xa_fp_scan_loop(xa_push_exprs_with(npfix, s1, body), curfn, mset, mod, tbl);
 }
 
@@ -4225,7 +4168,7 @@ inline std::string al_string_downcase(std::string s) {
   const auto lh = xa_parse_lambda_hdr(args);
   const auto ps = al_nth(int64_t{1}, lh);
   const auto body = al_nth(int64_t{4}, lh);
-  const auto npfix = xa_fp_shadow_syms(ps, pfix);
+  const auto npfix = xa_cc_mut_shadow_syms(ps, pfix);
   return xa_fp_scan_loop(xa_push_exprs_with(npfix, rem, body), curfn, mset, mod, tbl);
 }
 
@@ -4298,7 +4241,7 @@ inline std::string al_string_downcase(std::string s) {
 [[nodiscard]] AlVal xa_infer_fixparams_with(auto mod, auto mres_tbl) {
   const auto exps = xa_cmod_xcmexports(mod);
   const auto hasexps = al_is_null(al_is_null(exps));
-  const auto expset = xa_fp_build_exp_set(exps, nullptr);
+  const auto expset = xa_str_list_to_avl(exps, nullptr);
   const auto names = xa_cmod_xcmfunord(mod);
   const auto raw0 = xa_fp_seed_locals(names, mod, hasexps, expset, nullptr);
   if (al_is_null(raw0)) {

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 248 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 247 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1138,7 +1138,7 @@ pub fn xa_air_rt_s_upper_atom(e: Val, env: Val, fs: Val) -> Val {
     if (!span.is_none()) {
         let w = nth(3, span);
         if (w < 8) {
-            (xa_air_opt_pow2_val((8 * w), 1) - 1)
+            (xa_air_h2l_pow2_val_loop((8 * w), 1) - 1)
         } else {
             None
         }
@@ -1146,7 +1146,7 @@ pub fn xa_air_rt_s_upper_atom(e: Val, env: Val, fs: Val) -> Val {
         let k = nth(2, e);
         let n = (if numberp(k) { al_mod((al_mod(k, 64) + 64), 64) } else { 0 });
         if (n > 0) {
-            (xa_air_opt_pow2_val((64 - n), 1) - 1)
+            (xa_air_h2l_pow2_val_loop((64 - n), 1) - 1)
         } else {
             None
         }
@@ -1206,7 +1206,7 @@ pub fn xa_air_rt_s_upper_loop(work: Val, vals: Val, env: Val, fs: Val) -> Val {
         } else if al_eq(op, sym("shl-k")) {
             let a = head(vals);
             let k = nth(1, head(work));
-            let hi = (if a.is_none() { None } else { (a * xa_air_opt_pow2_val(k, 1)) });
+            let hi = (if a.is_none() { None } else { (a * xa_air_h2l_pow2_val_loop(k, 1)) });
             xa_air_rt_s_upper_loop(rest, cons((if ((!hi.is_none()) && (hi <= 9223372036854775807)) { hi } else { None }), tail(vals)), env, fs)
         } else {
             xa_air_rt_s_upper_loop(rest, cons(xa_air_rt_s_upper_merge(op, head(vals), nth(1, vals)), tail(tail(vals))), env, fs)
@@ -1277,7 +1277,7 @@ pub fn xa_air_rt_s_sar_margin(fs: Val, lb: Val, sar_atom: Val, k: Val) -> Val {
                 None
             } else {
                 let c = (0 - d);
-                let stride = xa_air_opt_pow2_val(k, 1);
+                let stride = xa_air_h2l_pow2_val_loop(k, 1);
                 let m = (c * stride);
                 if al_truthy(&(xa_air_rt_s_small_p(m))) {
                     m
@@ -1742,7 +1742,7 @@ pub fn xa_air_rt_s_shift_p(op: Val) -> Val {
 pub fn xa_air_rt_s_shift_expr(op: Val, a: Val, b: Val) -> Val {
     let n = (if numberp(b) { al_mod((al_mod(b, 64) + 64), 64) } else { b });
     if (al_eq(op, sym("shl")) && numberp(a) && numberp(n)) {
-        let u = al_mod((al_mod((a * xa_air_opt_pow2_val(n, 1)), 18446744073709551616i128) + 18446744073709551616i128), 18446744073709551616i128);
+        let u = al_mod((al_mod((a * xa_air_h2l_pow2_val_loop(n, 1)), 18446744073709551616i128) + 18446744073709551616i128), 18446744073709551616i128);
         xa_air_opt_i64_wrap(u)
     } else {
         vec![op, a, n]
@@ -1861,7 +1861,7 @@ pub fn xa_air_rt_s_val_atom_in_range_p(e: Val, vmax: Val, env: Val, fs: Val) -> 
         ((e >= 0) && (e <= vmax))
     } else if (!((xa_air_rt_s_read_span(e, env)).is_none())) {
         let rw = nth(3, xa_air_rt_s_read_span(e, env));
-        ((rw < 8) && ((xa_air_opt_pow2_val((8 * rw), 1) - 1) <= vmax))
+        ((rw < 8) && ((xa_air_h2l_pow2_val_loop((8 * rw), 1) - 1) <= vmax))
     } else {
         let l = xa_air_rt_s_lin(e, env, fs);
         let hi = (if al_truthy(&(xa_air_rt_s_nonneg_p(fs, l))) { xa_air_rt_s_upper(e, env, fs) } else { None });
@@ -1900,10 +1900,10 @@ pub fn xa_air_rt_s_val_range_loop(stk: Val, env: Val, fuel: Val) -> Val {
             numberp(nth(2, e)) &&
             (!(f64p(nth(2, e))))) {
             let n = al_mod((al_mod(nth(2, e), 64) + 64), 64);
-            if ((n > 0) && ((xa_air_opt_pow2_val((64 - n), 1) - 1) <= vmax)) {
+            if ((n > 0) && ((xa_air_h2l_pow2_val_loop((64 - n), 1) - 1) <= vmax)) {
                 xa_air_rt_s_val_range_loop(rest, env, al_wrap((fuel - 1)))
             } else if ((n > 0) && (n <= 30)) {
-                let hi = (((vmax + 1) * xa_air_opt_pow2_val(n, 1)) - 1);
+                let hi = (((vmax + 1) * xa_air_h2l_pow2_val_loop(n, 1)) - 1);
                 xa_air_rt_s_val_range_loop(cons(vec![nth(1, e), (if (hi > 9223372036854775807) { 9223372036854775807 } else { hi }), fs], rest), env, al_wrap((fuel - 1)))
             } else {
                 None
@@ -3077,8 +3077,7 @@ fn xa_air_rt_s_hoist_and_invert(stmt: Val, src_c: Val, env: Val, fs: Val, assign
 }
 
 /// Splits non-empty list `xs` into `(prefix . last)` (tail-recursive for Stage-0).
-// local
-fn xa_air_rt_s_split_last(xs: Val, acc: Val) -> Val {
+pub fn xa_air_rt_s_split_last(xs: Val, acc: Val) -> Val {
     if tail(xs).is_none() {
         cons(reverse(acc), head(xs))
     } else {
@@ -3248,7 +3247,7 @@ fn xa_air_rt_s_subst_keep_n(hd: Val) -> Val {
 /// Pushes `('lit . elem)` for the first `keep` items of `xs` and `('down . elem)` for the remaining expression items.
 // local
 fn xa_air_rt_s_push_form(xs: Val, keep: i64, rest: Val) -> Val {
-    xa_air_rt_s_push_tagged_rev(reverse(xa_air_rt_s_tag_form(xs, keep, None)), rest)
+    xa_obj_wasm_bs(reverse(xa_air_rt_s_tag_form(xs, keep, None)), rest)
 }
 
 /// Tags the first `keep` elements of `xs` as `'lit` (non-expression positions) and the rest as `'down` (expressions).
@@ -3258,16 +3257,6 @@ fn xa_air_rt_s_tag_form(xs: Val, keep: i64, acc: Val) -> Val {
         reverse(acc)
     } else {
         xa_air_rt_s_tag_form(tail(xs), al_wrap((keep - 1)), cons(cons((if (keep > 0) { sym("lit") } else { sym("down") }), head(xs)), acc))
-    }
-}
-
-/// Pushes pre-tagged reversed worklist items onto `rest` (above their `'up` frame).
-// local
-fn xa_air_rt_s_push_tagged_rev(rxs: Val, rest: Val) -> Val {
-    if rxs.is_none() {
-        rest
-    } else {
-        xa_air_rt_s_push_tagged_rev(tail(rxs), cons(head(rxs), rest))
     }
 }
 
@@ -3298,7 +3287,10 @@ fn xa_air_rt_s_push_binds_rev(rbs: Val, rest: Val) -> Val {
 /// Expression-position-only substitution of `v -> k` inside a statement list (skips quotes, binders, and name slots).
 // local
 fn xa_air_rt_s_subst_sym_stk(stmts: Val, v: Val, k: Val) -> Val {
-    let w0 = xa_air_rt_s_push_tagged_rev(reverse(xa_air_rt_s_tag_form(stmts, 0, None)), vec![cons(sym("up"), xa_list_len(stmts))]);
+    let w0 = xa_obj_wasm_bs(
+        reverse(xa_air_rt_s_tag_form(stmts, 0, None)),
+        vec![cons(sym("up"), xa_list_len(stmts))]
+    );
     xa_air_rt_s_subst_stk_loop(w0, None, v, k)
 }
 
@@ -3365,7 +3357,7 @@ fn xa_air_rt_s_gf2_terms(acc: Val, c: Val, b: i64, n: i64, out: Val) -> Val {
     if (b >= n) {
         reverse(out)
     } else {
-        let mb = xa_air_rt_s_gf2_pow(xa_air_opt_pow2_val(b, 1), c, n);
+        let mb = xa_air_rt_s_gf2_pow(xa_air_h2l_pow2_val_loop(b, 1), c, n);
         let term = if (mb == 0) {
             None
         } else {

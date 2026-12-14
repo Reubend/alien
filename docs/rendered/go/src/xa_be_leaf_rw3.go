@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 179 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 178 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -3215,18 +3215,8 @@ func xaBeLeafRwR5u64Guards(ref any, ws any, acc any) any {
 		return xaBeLeafRwR5u64Guards(
 			ref,
 			alTail(ws),
-			func() any { if (alTruthy(g) && (!(alTruthy(xaBeLeafRwR5u64GuardHasP(acc, nth(0, g)))))) { return alCons(g, acc) }; return acc }(),
+			func() any { if (alTruthy(g) && (!(alTruthy(xaAirAttrHasKeyP(acc, nth(0, g)))))) { return alCons(g, acc) }; return acc }(),
 		)
-	}
-}
-
-func xaBeLeafRwR5u64GuardHasP(gs any, hn any) any {
-	if (gs == nil) {
-		return nil
-	} else if alEqual(nth(0, alHead(gs)), hn) {
-		return true
-	} else {
-		return xaBeLeafRwR5u64GuardHasP(alTail(gs), hn)
 	}
 }
 

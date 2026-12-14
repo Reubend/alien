@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 234 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 229 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -154,15 +154,6 @@ function xaTrmpPick(xs, is, acc) {
   }
 }
 
-/** AVL substitution binding each name of `ns` to the element of `tys` in the same position. */
-function xaTrmpZipAvl(ns, tys, acc) {
-  if (((pairp(ns) === null) || (pairp(tys) === null))) {
-    return acc;
-  } else {
-    return xaTrmpZipAvl(tail(ns), tail(tys), xaAvlPut(head(ns), head(tys), acc));
-  }
-}
-
 /** Joins a list of strings with a separator. */
 function xaTrmpJoin(xs, sep, acc) {
   if ((pairp(xs) === null)) {
@@ -252,7 +243,7 @@ function xaTrmpTraitFormP(f) {
   return (
     pairp(hdr)
       ? (
-        al_truthy(xaProperListP(hdr))
+        al_truthy(xaAsmProperListP(hdr))
           ? (
             pairp(tail(hdr))
               ? (
@@ -324,7 +315,7 @@ function xaTrmpNonidentLoop(es, tp) {
 function xaTrmpSuperEntry(e, disp, low, tps, ctx) {
   const _sh = (
     (pairp(e) &&
-      al_truthy(xaProperListP(e)) &&
+      al_truthy(xaAsmProperListP(e)) &&
       symbolp(head(e)) &&
       (!(head(e) === null)) &&
       pairp(tail(e)))
@@ -349,7 +340,7 @@ function xaTrmpSuperEntry(e, disp, low, tps, ctx) {
   const _ar = (al_truthy(prov) ? true : xaTrmpChkArity(sdisp, xaTrmpTrecN(srec), xaListLen(targs)));
   const idx = xaTrmpSuperIdxs(targs, tps, sdisp, disp, null);
   const _cy = (
-    al_truthy(xaTrEffMemberP(low, xaTrmpSuperNamesClose([slow], ctx)))
+    al_truthy(xaAirDualStrMemP(low, xaTrmpSuperNamesClose([slow], ctx)))
       ? (() => { throw new Error(("Trait error: supertrait cycle between " + (disp + (" and " + sdisp)))); })()
       : true
   );
@@ -393,16 +384,7 @@ function xaTrmpSncLoop(work, ctx, seen, acc, n) {
     return xaTrmpSncLoop(tail(work), ctx, seen, acc, (n + 1n));
   } else {
     const r = xaTrmpTrec(head(work), ctx);
-    return xaTrmpSncLoop(xaAppendFast(tail(work), ((r === null) ? null : xaTrmpSmapNames(xaTrmpTrecSmaps(r), null))), ctx, xaAvlPut(head(work), true, seen), cons(head(work), acc), (n + 1n));
-  }
-}
-
-/** Supertrait names of a list of index-mapped entries. */
-function xaTrmpSmapNames(sm, acc) {
-  if ((pairp(sm) === null)) {
-    return reverse(acc);
-  } else {
-    return xaTrmpSmapNames(tail(sm), cons(head(head(sm)), acc));
+    return xaTrmpSncLoop(xaAppendFast(tail(work), ((r === null) ? null : xaTrBinderSyms(xaTrmpTrecSmaps(r), null))), ctx, xaAvlPut(head(work), true, seen), cons(head(work), acc), (n + 1n));
   }
 }
 
@@ -456,9 +438,9 @@ function xaTrmpSplitAssocs(xs, as, ms) {
 function xaTrmpAddTrait(f, ctx) {
   const hdr = nth(1n, f);
   const _sh = (
-    (al_truthy(xaProperListP(f)) &&
+    (al_truthy(xaAsmProperListP(f)) &&
       pairp(hdr) &&
-      al_truthy(xaProperListP(hdr)) &&
+      al_truthy(xaAsmProperListP(hdr)) &&
       symbolp(head(hdr)) &&
       (!(head(hdr) === null)))
       ? true
@@ -638,7 +620,7 @@ function xaTrmpPimplFormP(f) {
               ? (
                 pairp(nth(2n, f))
                   ? (
-                    al_truthy(xaProperListP(nth(2n, f)))
+                    al_truthy(xaAsmProperListP(nth(2n, f)))
                       ? (
                         symbolp(head(nth(2n, f))) &&
                         (
@@ -703,7 +685,7 @@ function xaTrmpChkRecTargetsLoop(tys, ivs, ctx) {
     return true;
   } else if ((al_truthy(xaRecTypeP(head(tys))) ||
     (((symbolp(head(tys)) && (!(head(tys) === null))) ||
-        (pairp(head(tys)) && al_truthy(xaProperListP(head(tys))) && symbolp(head(head(tys))))) &&
+        (pairp(head(tys)) && al_truthy(xaAsmProperListP(head(tys))) && symbolp(head(head(tys))))) &&
       al_truthy(xaRecTypeP(xaTrExpTy(head(tys), ivs, ctx)))))) {
     throw new Error("Impl error: a structural record type cannot be an impl target; wrap it in a struct");
   } else {
@@ -752,7 +734,7 @@ function xaTrmpParsePattern(ty, ivs, tdisp, tydisp, ctx) {
   } else if ((al_truthy(nm) && (al_truthy(xaTrPrimTypeP(nm)) || al_truthy(xaSbHasP(("ty:" + nm), ctx))))) {
     return [sym("c"), ty];
   } else if ((pairp(ty) &&
-    al_truthy(xaProperListP(ty)) &&
+    al_truthy(xaAsmProperListP(ty)) &&
     symbolp(head(ty)) &&
     (!(head(ty) === null)) &&
     pairp(tail(ty)) &&
@@ -802,7 +784,7 @@ function xaTrmpPatternVars(pats, acc) {
   } else if (al_eq(head(head(pats)), sym("v"))) {
     return xaTrmpPatternVars(tail(pats), cons(nth(1n, head(pats)), acc));
   } else if (al_eq(head(head(pats)), sym("k"))) {
-    return xaTrmpPatternVars(tail(pats), xaTrRevOnto(reverse(tail(tail(head(pats)))), acc));
+    return xaTrmpPatternVars(tail(pats), xaObjWasmBs(reverse(tail(tail(head(pats)))), acc));
   } else {
     return xaTrmpPatternVars(tail(pats), acc);
   }
@@ -918,22 +900,13 @@ function xaTrmpNoteIp(tlow, pats, tydisp, ctx) {
   return xaAvlPut(("ip:" + tlow), cons(cons(pats, tydisp), xaTrmpIpOf(tlow, ctx)), ctx);
 }
 
-/** Names of an impl's `((name trait ...) ...)` variable declarations. */
-function xaTrmpCars(xs, acc) {
-  if ((pairp(xs) === null)) {
-    return reverse(acc);
-  } else {
-    return xaTrmpCars(tail(xs), cons(head(head(xs)), acc));
-  }
-}
-
 /**
  * Substitution an impl of a Wave-T15 trait instantiates the trait's signatures with: every trait parameter
  * bound to its target type, plus the `" ?norm"` entry through which `xa-trmp-subst-mode` normalizes the
  * projections the substitution exposes (this impl's own bindings first, then every registered impl).
  */
 function xaTrmpImplEnv(tps, targets, tlow, pats, binds, ctx) {
-  return xaAvlPut(" ?norm", [ctx, tlow, pats, binds], xaTrmpZipAvl(tps, targets, null));
+  return xaAvlPut(" ?norm", [ctx, tlow, pats, binds], xaTrBindTyArgs(tps, targets, null));
 }
 
 /**
@@ -944,9 +917,9 @@ function xaTrmpLowerImpl(f, ctx) {
   const pimpl = xaTrmpPimplFormP(f);
   const hdr = xaTrmpImplHdr(f);
   const _sh = (
-    (al_truthy(xaProperListP(f)) &&
+    (al_truthy(xaAsmProperListP(f)) &&
       pairp(hdr) &&
-      al_truthy(xaProperListP(hdr)) &&
+      al_truthy(xaAsmProperListP(hdr)) &&
       symbolp(head(hdr)) &&
       (!(head(hdr) === null)) &&
       pairp(tail(hdr)))
@@ -967,7 +940,7 @@ function xaTrmpLowerImpl(f, ctx) {
   const ivars0 = (al_truthy(pimpl) ? xaTrPimplTps(head(psplit), tdisp, null, null) : null);
   const _ct = xaTrChkPimplTps(ivars0, tdisp, ctx);
   const _cs = xaTrefChkShorthand(ivars0, ("impl of trait " + tdisp), ctx);
-  const ivs = xaTrmpCars(ivars0, null);
+  const ivs = xaTrBinderSyms(ivars0, null);
   const tydisp = ((tail(targets) === null) ? xaTrTyShow(head(targets)) : xaTrmpTupleShow(targets));
   const ie = xaTrefImplEff(f, trec, tdisp, tydisp, pimpl, nth(1n, psplit), nth(2n, psplit), ctx);
   const ivars = xaTrefMergeIvars(ivars0, nth(3n, ie), null);
@@ -1218,7 +1191,7 @@ function xaTrmpEntailTy(need, ty, cps, ctx) {
   const nm = ((symbolp(ty) && (!(ty === null))) ? stringDowncase(al_str(ty)) : null);
   if ((ty === null)) {
     return null;
-  } else if ((al_truthy(nm) && al_truthy(xaTrCpAssoc(nm, cps)))) {
+  } else if ((al_truthy(nm) && al_truthy(xaUpdAssocGet(nm, cps)))) {
     return xaTrEntailOne(need, ty, cps, ctx);
   } else if (al_truthy(xaTrmpMentionsCpsP(ty, cps))) {
     return null;
@@ -1303,9 +1276,9 @@ function xaTrmpPatsMatch(pats, tys, env) {
     const p = head(pats);
     const ty = head(tys);
     const env1 = ((ty === null) ? sym("fail") : (al_eq(head(p), sym("v")) ? xaAvlPut(nth(1n, p), ty, env) : (al_eq(head(p), sym("c")) ? (al_equal(xaTrTyKey(nth(1n, p)), xaTrTyKey(ty)) ? env : sym("fail")) : ((pairp(ty) &&
-      al_truthy(xaProperListP(ty)) &&
+      al_truthy(xaAsmProperListP(ty)) &&
       al_equal(xaTrTyHead(ty), nth(1n, p)) &&
-      al_equal(xaListLen(tail(ty)), xaListLen(tail(tail(p))))) ? xaTrmpZipAvl(tail(tail(p)), tail(ty), env) : sym("fail")))));
+      al_equal(xaListLen(tail(ty)), xaListLen(tail(tail(p))))) ? xaTrBindTyArgs(tail(tail(p)), tail(ty), env) : sym("fail")))));
     if (al_eq(env1, sym("fail"))) {
       return sym("fail");
     } else {
@@ -1432,7 +1405,7 @@ function xaTrmpWantCtor(hn0, n, w0, ctx) {
     }
   } else if (al_truthy(xaStrIn(hn, "list", "vec"))) {
     if (al_truthy(xaStrIn(wh, "list", "vec", "pvec"))) {
-      return xaTrmpRepeat(head(wa), n, null);
+      return xaAirRtW1dRepRev(head(wa), n, null);
     } else if (al_equal(wh, "tuple")) {
       return wa;
     } else {
@@ -1461,15 +1434,6 @@ function xaTrmpWantCtor(hn0, n, w0, ctx) {
   }
 }
 
-/** `n` copies of one expected type. */
-function xaTrmpRepeat(x, n, acc) {
-  if ((n <= 0n)) {
-    return acc;
-  } else {
-    return xaTrmpRepeat(x, (n - 1n), cons(x, acc));
-  }
-}
-
 /** Expected types of a `(map k v ...)` literal's arguments: nothing for each key, `v` for each value. */
 function xaTrmpMapWants(v, n, i, acc) {
   if ((i >= n)) {
@@ -1489,7 +1453,7 @@ function xaTrmpWantFields(hn, w, ctx) {
     return null;
   } else {
     const tvs = head(tail(tail(h)));
-    const env = xaTrmpZipAvl(tvs, (pairp(w) ? tail(w) : null), null);
+    const env = xaTrBindTyArgs(tvs, (pairp(w) ? tail(w) : null), null);
     return xaTrmpWantHygList(tail(tail(tail(h))), env, xaStrListToAvl(tvs, null), null);
   }
 }
@@ -1689,15 +1653,15 @@ function xaTrmpMatchLoop(stk, tpset, env, ctx) {
       if (al_eq(prs, sym("fail"))) {
         return sym("fail");
       } else {
-        return xaTrmpMatchLoop(xaTrRevOnto(prs, rem), tpset, env, ctx);
+        return xaTrmpMatchLoop(xaObjWasmBs(prs, rem), tpset, env, ctx);
       }
     } else if ((pairp(pat) &&
       pairp(ty) &&
-      al_truthy(xaProperListP(pat)) &&
-      al_truthy(xaProperListP(ty)) &&
+      al_truthy(xaAsmProperListP(pat)) &&
+      al_truthy(xaAsmProperListP(ty)) &&
       al_equal(xaTrTyHead(pat), xaTrTyHead(ty)) &&
       al_equal(xaListLen(pat), xaListLen(ty)))) {
-      return xaTrmpMatchLoop(xaTrmpZipPairs(tail(pat), tail(ty), rem), tpset, env, ctx);
+      return xaTrmpMatchLoop(xaNtGrefZip(tail(pat), tail(ty), rem), tpset, env, ctx);
     } else {
       return sym("fail");
     }
@@ -1722,15 +1686,6 @@ function xaTrmpMatchSym(pat, ty, rem, tpset, env, ctx) {
     return xaTrmpMatchLoop(rem, tpset, env, ctx);
   } else {
     return sym("fail");
-  }
-}
-
-/** Pushes the position-wise `(pattern . type)` pairs of two argument lists onto the stack. */
-function xaTrmpZipPairs(ps, ts, rem) {
-  if (((pairp(ps) === null) || (pairp(ts) === null))) {
-    return rem;
-  } else {
-    return xaTrmpZipPairs(tail(ps), tail(ts), cons(cons(head(ps), head(ts)), rem));
   }
 }
 
@@ -1759,7 +1714,7 @@ function xaTrmpRecPairsLoop(pfs, tfs, strict, n, acc) {
   if ((pfs === null)) {
     return cons(n, reverse(acc));
   } else {
-    const f = xaRecFieldOf(tfs, head(head(pfs)));
+    const f = xaAirOptBwHeadGroup(tfs, head(head(pfs)));
     if ((!(f === null))) {
       return xaTrmpRecPairsLoop(tail(pfs), tfs, strict, (n + 1n), cons(cons(nth(2n, head(pfs)), nth(2n, f)), acc));
     } else if ((al_truthy(strict) && al_truthy(nth(1n, head(pfs))))) {
@@ -1835,7 +1790,7 @@ function xaTrmpScopeResolve(tlow, ttps, env, tps) {
   } else {
     const hits = xaTrmpScopeHits(tlow, ttps, env, tail(h), null);
     if ((pairp(hits) && (tail(hits) === null))) {
-      return xaTrmpZipAvl(ttps, tail(head(hits)), env);
+      return xaTrBindTyArgs(ttps, tail(head(hits)), env);
     } else {
       return env;
     }
@@ -1997,13 +1952,13 @@ function xaTrmpEntailedP1(tlow, tys, tps, ctx, d) {
  * constraints is entailed in turn at the type arguments it binds.
  */
 function xaTrmpEntailUnary(tlow, ty, tps, ctx, d) {
-  const head_2 = ((pairp(ty) && al_truthy(xaProperListP(ty))) ? xaTrTyHead(ty) : null);
+  const head_2 = ((pairp(ty) && al_truthy(xaAsmProperListP(ty))) ? xaTrTyHead(ty) : null);
   const pr = ((head_2 === null) ? null : xaAvlGet(("p:" + xaTrK2(tlow, head_2)), ctx));
   const pm = ((pr === null) ? xaTrmpMatchPimpl([ty], xaTrmpPpOf(tlow, ctx)) : null);
   if ((!(pr === null))) {
     return (
       al_equal(xaListLen(nth(1n, tail(pr))), xaListLen(tail(ty)))
-        ? xaTrmpEntailTcps(nth(0n, tail(pr)), xaTrmpZipAvl(nth(1n, tail(pr)), tail(ty), null), tps, ctx, d)
+        ? xaTrmpEntailTcps(nth(0n, tail(pr)), xaTrBindTyArgs(nth(1n, tail(pr)), tail(ty), null), tps, ctx, d)
         : null
     );
   } else if ((!(pm === null))) {
@@ -2299,7 +2254,7 @@ function xaTrmpWhereCons(cs, fname, alltp, ctx, un, mu, eqs) {
   } else {
     const c = head(cs);
     if (al_truthy(xaTrmpEqConP(c))) {
-      if ((al_truthy(xaProperListP(c)) &&
+      if ((al_truthy(xaAsmProperListP(c)) &&
         al_equal(xaListLen(c), 3n) &&
         al_truthy(xaTratProjP(nth(1n, c), ctx)))) {
         return xaTrmpWhereCons(tail(cs), fname, alltp, ctx, un, mu, cons(cons(nth(1n, c), nth(2n, c)), eqs));
@@ -2309,7 +2264,7 @@ function xaTrmpWhereCons(cs, fname, alltp, ctx, un, mu, eqs) {
     } else if (((
       pairp(c)
         ? (
-          al_truthy(xaProperListP(c))
+          al_truthy(xaAsmProperListP(c))
             ? (symbolp(head(c)) && (al_bool((!(head(c) === null))) && pairp(tail(c))))
             : null
         )
@@ -2379,7 +2334,7 @@ function xaTrmpMergeCps(alltp, cps0, un, mvars, acc) {
     return reverse(acc);
   } else {
     const v = head(alltp);
-    const h = xaTrCpAssoc(v, cps0);
+    const h = xaUpdAssocGet(v, cps0);
     const ts = xaAppendFast(((h === null) ? null : tail(h)), xaTrmpUnTraits(v, un, null));
     return xaTrmpMergeCps(tail(alltp), cps0, un, mvars, (
       (al_truthy(h) || pairp(ts) || al_truthy(xaStrInListP(v, mvars)))
@@ -2515,7 +2470,7 @@ function xaTrmpRwIfArgs(args, env, tps, ctx, st) {
 
 /** Expected type of a `bind` / `mv-let` producer: `(values T1 ...)` when every binder is typed, else nil. */
 function xaTrmpValuesWant(bnds) {
-  const ts = (al_truthy(xaProperListP(bnds)) ? xaTrmpPtys(bnds, null) : null);
+  const ts = (al_truthy(xaAsmProperListP(bnds)) ? xaTrmpPtys(bnds, null) : null);
   if ((pairp(ts) && (xaStrInListP("nil", xaTrmpNilMarks(ts, null)) === null))) {
     return cons(sym("values"), ts);
   } else {
@@ -3056,7 +3011,7 @@ function xaTrmpMeta2Impl(f, ctx) {
   const h = xaTrmpImplHdr(f);
   const tlow = stringDowncase(al_str(head(h)));
   const ivars = (al_truthy(pimpl) ? xaTrmpIfaceIvars(xaTrefPimplTparams(nth(1n, f)), null) : null);
-  const ivs = xaTrmpCars(ivars, null);
+  const ivs = xaTrBinderSyms(ivars, null);
   const pats = xaTrmpIfacePats(tail(h), ivs, null);
   const comp = (al_truthy(pimpl) ? xaTrmpIfacePcomp(pats, null) : xaTrmpTupleComp(tail(h), null));
   const body = (al_truthy(pimpl) ? tail(tail(tail(f))) : tail(tail(f)));
@@ -3168,7 +3123,7 @@ function xaTrmpFindTraitForm(tlow, fs) {
 function xaTrmpInhStubs(f, h, tf) {
   const tlow = stringDowncase(al_str(head(h)));
   const comp = xaTrmpTupleComp(tail(h), null);
-  const env0 = xaTrmpZipAvl(xaTrLows(xaTrefHdrTypes(tail(nth(1n, tf)), null), null), tail(h), null);
+  const env0 = xaTrBindTyArgs(xaTrLows(xaTrefHdrTypes(tail(nth(1n, tf)), null), null), tail(h), null);
   const env = xaTrmpBindEnv(xaTrmpIfaceBinds(head(xaTrmpSplitAssocs(tail(tail(f)), null, null)), null), env0);
   const have = xaTrmpIfaceMethods(tail(tail(f)), tlow, comp, null, null);
   const sg = xaTrxuImplSigma(f, xaTrefHdrEvars(tail(nth(1n, tf)), null));
@@ -3201,7 +3156,7 @@ function xaTrmpInhStubLoop(ms, have, tlow, comp, env, sg, acc) {
     const nm = (
       (pairp(d) &&
         symbolp(head(d)) &&
-        al_truthy(xaProperListP(d)) &&
+        al_truthy(xaAsmProperListP(d)) &&
         pairp(tail(d)) &&
         pairp(tail(tail(d))) &&
         al_truthy(xaTrmDefHeadP(stringDowncase(al_str(head(d))))))
@@ -3231,7 +3186,7 @@ function xaTrmpIfaceIvars(ps, acc) {
     return reverse(acc);
   } else if ((symbolp(head(ps)) && (!(head(ps) === null)))) {
     return xaTrmpIfaceIvars(tail(ps), cons([stringDowncase(al_str(head(ps)))], acc));
-  } else if ((pairp(head(ps)) && al_truthy(xaProperListP(head(ps))) && symbolp(head(head(ps))))) {
+  } else if ((pairp(head(ps)) && al_truthy(xaAsmProperListP(head(ps))) && symbolp(head(head(ps))))) {
     return xaTrmpIfaceIvars(tail(ps), cons(xaTrLows(head(ps), null), acc));
   } else {
     return xaTrmpIfaceIvars(tail(ps), acc);
@@ -3246,7 +3201,7 @@ function xaTrmpIfacePats(tys, ivs, acc) {
     const ty = head(tys);
     const nm = xaTrTyname(ty);
     return xaTrmpIfacePats(tail(tys), ivs, cons(
-      ((al_truthy(nm) && al_truthy(xaStrInListP(nm, ivs))) ? stringToSymbol(nm) : ((pairp(ty) && pairp(ivs) && symbolp(head(ty))) ? xaTrSyms(xaTrLows(ty, null), null) : xaTrTyKey(ty))),
+      ((al_truthy(nm) && al_truthy(xaStrInListP(nm, ivs))) ? stringToSymbol(nm) : ((pairp(ty) && pairp(ivs) && symbolp(head(ty))) ? xaMacStrsToSyms(xaTrLows(ty, null), null) : xaTrTyKey(ty))),
       acc
     ));
   }
@@ -3291,7 +3246,7 @@ function xaTrmpIfaceMethods(ds, tlow, comp, pimpl, acc) {
 function xaTrmpIfaceBinds(es, acc) {
   if ((es === null)) {
     return reverse(acc);
-  } else if ((al_truthy(xaProperListP(head(es))) &&
+  } else if ((al_truthy(xaAsmProperListP(head(es))) &&
     al_equal(xaListLen(head(es)), 3n) &&
     symbolp(nth(1n, head(es))))) {
     return xaTrmpIfaceBinds(tail(es), cons([stringDowncase(al_str(nth(1n, head(es)))), nth(2n, head(es))], acc));

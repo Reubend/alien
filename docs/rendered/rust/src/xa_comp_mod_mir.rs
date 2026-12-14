@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 177 fns, 0 structs | 10 effectful]
+// [Alien pure view (rust) | 172 fns, 0 structs | 10 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -13,7 +13,6 @@ impl<T: AlienTruthy + ?Sized> AlienTruthy for &T { fn is_alien_truthy(&self) -> 
 macro_rules! alien_truthy_always { ($($t:ty),+) => { $(impl AlienTruthy for $t { fn is_alien_truthy(&self) -> bool { true } })+ }; }
 alien_truthy_always!(i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, f32, f64, char, str, String);
 fn al_truthy<T: AlienTruthy + ?Sized>(x: &T) -> bool { x.is_alien_truthy() }
-fn al_or<T: AlienTruthy>(a: T, b: impl FnOnce() -> T) -> T { if a.is_alien_truthy() { a } else { b() } } // first non-nil operand
 fn al_vec_ref<T: Clone>(v: impl AsRef<[T]>, i: i64) -> T { let s = v.as_ref(); let k = if i < 0 { (s.len() as i64) + i } else { i }; s[k as usize].clone() }
 fn al_div(a: i64, b: i64) -> i64 { let q = a / b; if a % b != 0 && ((a < 0) != (b < 0)) { q - 1 } else { q } } // floored
 fn al_mod(a: i64, b: i64) -> i64 { let m = a % b; if m != 0 && ((m < 0) != (b < 0)) { m + b } else { m } } // floored
@@ -35,15 +34,6 @@ pub fn xa_air_lean_code_loop(funcs: Val, fn_lbl_map: Val, data_map: Val, cmod: V
             let opt = xa_peephole_for_mod(nth(0, payload), new_cmod);
             xa_air_lean_code_loop(tail(funcs), fn_lbl_map, data_map, new_cmod, cons(xa_norm_insts(opt), acc))
         }
-    }
-}
-
-/// Concatenate reversed per-function chunks into one forward instruction stream.
-pub fn xa_air_lean_concat_rev(chunks: Val, acc: Val) -> Val {
-    if chunks.is_none() {
-        acc
-    } else {
-        xa_air_lean_concat_rev(tail(chunks), xa_append_fast(head(chunks), acc))
     }
 }
 
@@ -100,7 +90,7 @@ pub fn xa_dump_air_lean_core(forms: Val, o2: Val) -> Val {
     let lfuncs = xa_air_mod_funcs(lmod);
     let fn_lbl_map = xa_air_reg_lifted_lams_loop(lfuncs, fn_lbl_map0, 0);
     let cmod0b = xa_air_emit_lam_clos(lfuncs, fn_lbl_map, top_fn, cmod0);
-    let code = xa_air_lean_concat_rev(xa_air_lean_code_loop(lfuncs, fn_lbl_map, data_map, cmod0b, None), None);
+    let code = xa_air_rt_w1d_concat_rev(xa_air_lean_code_loop(lfuncs, fn_lbl_map, data_map, cmod0b, None), None);
     let sets = xa_air_lean_label_sets(code, HashMap::new(), HashMap::new());
     let seed = xa_air_lean_seed_ext(map_keys(head(sets)), tail(sets), 71303168, None);
     let rel = xa_relax_code_chunk(code, xa_elf_code_off(), 4194304, seed);
@@ -808,7 +798,7 @@ pub fn xa_comp_tmpl_materialize_pieces(index: Val, starts: Val) -> Val {
 }
 
 /// Direct-streaming template label decoder inserting `(label -> vbase + pos + off)` straight into `gtbl`
-/// (preserving first-definition precedence identically to `xa-par-shift-defs`).
+/// (preserving first-definition precedence identically to `xa-rt-bss-bind-labels`).
 // local
 fn xa_comp_tmpl_defs_direct(lut: Val, s: Val, i: Val, end: Val, dict_2: Val, labels: Val, vbase: Val, pos: Val, gtbl: Val) -> Val {
     if ((i >= end) || (!(al_at(s, i) == 33))) {
@@ -1364,52 +1354,52 @@ fn xa_comp_rt_live_w1n(visited: Val, acc: Val, em: Val) -> Val {
         s0
     };
     let s2 = if visited.contains_key("rt_d_f64_pow10") {
-        xa_comp_rt_add_raw("rt_d_f64_pow10", xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_f64_pow10_list(), None), visited, head(s1), tail(s1))
+        xa_comp_rt_add_raw("rt_d_f64_pow10", xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_f64_pow10_list(), None), visited, head(s1), tail(s1))
     } else {
         s1
     };
     let s3 = if visited.contains_key("rt_d_w1n_ryu_hot_pos") {
-        xa_comp_rt_add_raw("rt_d_w1n_ryu_hot_pos", xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_ryu_hot(0, 1, 1, None, None), None), visited, head(s2), tail(s2))
+        xa_comp_rt_add_raw("rt_d_w1n_ryu_hot_pos", xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_ryu_hot(0, 1, 1, None, None), None), visited, head(s2), tail(s2))
     } else {
         s2
     };
     let s4 = if visited.contains_key("rt_d_w1n_ryu_hot_inv") {
-        xa_comp_rt_add_raw("rt_d_w1n_ryu_hot_inv", xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_ryu_hot(0, 1, 1, true, None), None), visited, head(s3), tail(s3))
+        xa_comp_rt_add_raw("rt_d_w1n_ryu_hot_inv", xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_ryu_hot(0, 1, 1, true, None), None), visited, head(s3), tail(s3))
     } else {
         s3
     };
     let s5 = if visited.contains_key("rt_d_ryu_pow10_u64") {
-        xa_comp_rt_add_raw("rt_d_ryu_pow10_u64", xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_pow10_u64_list(), None), visited, head(s4), tail(s4))
+        xa_comp_rt_add_raw("rt_d_ryu_pow10_u64", xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_pow10_u64_list(), None), visited, head(s4), tail(s4))
     } else {
         s4
     };
     let s6 = if visited.contains_key("rt_d_w1n_p5div") {
-        xa_comp_rt_add_raw("rt_d_w1n_p5div", xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_p5div_list(0, 1, 1, None), None), visited, head(s5), tail(s5))
+        xa_comp_rt_add_raw("rt_d_w1n_p5div", xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_p5div_list(0, 1, 1, None), None), visited, head(s5), tail(s5))
     } else {
         s5
     };
     let s7 = if visited.contains_key("rt_d_ryu_p5") {
-        xa_comp_rt_add_raw("rt_d_ryu_p5", xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_p5_list_loop(26, 1, None), None), visited, head(s6), tail(s6))
+        xa_comp_rt_add_raw("rt_d_ryu_p5", xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_p5_list_loop(26, 1, None), None), visited, head(s6), tail(s6))
     } else {
         s6
     };
     let s8 = if visited.contains_key("rt_d_ryu_bsp") {
-        xa_comp_rt_add_raw("rt_d_ryu_bsp", xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_ryu_bsp_list(), None), visited, head(s7), tail(s7))
+        xa_comp_rt_add_raw("rt_d_ryu_bsp", xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_ryu_bsp_list(), None), visited, head(s7), tail(s7))
     } else {
         s7
     };
     let s9 = if visited.contains_key("rt_d_ryu_binv") {
-        xa_comp_rt_add_raw("rt_d_ryu_binv", xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_ryu_binv_list(), None), visited, head(s8), tail(s8))
+        xa_comp_rt_add_raw("rt_d_ryu_binv", xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_ryu_binv_list(), None), visited, head(s8), tail(s8))
     } else {
         s8
     };
     let s10 = if visited.contains_key("rt_d_ryu_csp") {
-        xa_comp_rt_add_raw("rt_d_ryu_csp", xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_ryu_csp_list(), None), visited, head(s9), tail(s9))
+        xa_comp_rt_add_raw("rt_d_ryu_csp", xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_ryu_csp_list(), None), visited, head(s9), tail(s9))
     } else {
         s9
     };
     if visited.contains_key("rt_d_ryu_cinv") {
-        xa_comp_rt_add_raw("rt_d_ryu_cinv", xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_ryu_cinv_list(), None), visited, head(s10), tail(s10))
+        xa_comp_rt_add_raw("rt_d_ryu_cinv", xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_ryu_cinv_list(), None), visited, head(s10), tail(s10))
     } else {
         s10
     }
@@ -1983,7 +1973,7 @@ pub fn xa_air_split_chunks_loop(items: Val, k: Val, nworkers: Val, q: Val, r: Va
         xa_air_list_to_vec(reverse(acc))
     } else {
         let ck = (q + (if (k < r) { 1 } else { 0 }));
-        let pr = xa_take_drop(items, ck, None);
+        let pr = xa_be_a64_par_take_drop(items, ck, None);
         let task = vec![(id0 + ((k + 1) * id_step)), head(pr), a1, a2, a3, a4, a5];
         xa_air_split_chunks_loop(tail(pr), (k + 1), nworkers, q, r, id0, id_step, a1, a2, a3, a4, a5, cons(task, acc))
     }
@@ -2147,7 +2137,7 @@ pub fn xa_air_append_chunk_code(cres: Val, vbase: Val, sst: Val) -> Val {
     let rels = nth(3, cres);
     let sdefs = nth(4, cres);
     let cvbase = al_wrap((vbase + pos0a));
-    let gtbl1 = xa_par_shift_defs(sdefs, cvbase, nth(1, sst));
+    let gtbl1 = xa_rt_bss_bind_labels(sdefs, cvbase, nth(1, sst));
     let acc1 = (if (plen == 0) { acc0a } else { cons(vec![pvec, plen, rels, cvbase], acc0a) });
     vec![al_wrap((pos0a + cpos)), gtbl1, acc1]
 }
@@ -2685,25 +2675,6 @@ pub fn xa_air_m4b_collect_udata_lbls(udata: Val, m: Val) -> Val {
     }
 }
 
-/// True when runtime `.data` label `nm` must be retained for `live-lbls` (referenced, zero-file-byte BSS buffer,
-/// `rt_clo_*`, or `rt_jit_symtab`).
-// local
-fn xa_air_m4b_rt_data_keep_lbl_p(nm: Val, live_lbls: Val) -> Val {
-    al_or(
-        xa_sb_has_p(nm, live_lbls),
-        || al_or(
-            xa_rt_bss_buffer_p(nm),
-            || (
-                (nm == "rt_jit_symtab") ||
-                (
-                    (nm.len() >= 7) &&
-                    ((&nm[0..7] /* approximate: byte-string sub, panics off a UTF-8 boundary */) == "rt_clo_")
-                )
-            )
-        )
-    )
-}
-
 /// Merge an incoming alignment directive `it` onto `pend-align`, keeping the stricter alignment (`51` > `50`).
 // local
 fn xa_air_m4b_merge_align(pend_align: Val, it: Val) -> Val {
@@ -2749,7 +2720,7 @@ fn xa_air_m4b_shake_rt_data_loop(xs: Val, live_lbls: Val, pin: Val, keep: Val, p
                 xa_air_m4b_shake_rt_data_loop(tail(xs), live_lbls, sym("roots"), true, None, cons(it, acc_a))
             } else if (nm == "rt_cli_argc") {
                 xa_air_m4b_shake_rt_data_loop(tail(xs), live_lbls, sym("semi"), true, None, cons(it, acc_a))
-            } else if al_truthy(&(xa_air_m4b_rt_data_keep_lbl_p(nm, live_lbls))) {
+            } else if al_truthy(&(xa_be_a64_rt_data_keep_lbl_p(nm, live_lbls))) {
                 xa_air_m4b_shake_rt_data_loop(tail(xs), live_lbls, None, true, None, cons(it, acc_a))
             } else {
                 xa_air_m4b_shake_rt_data_loop(tail(xs), live_lbls, None, None, None, acc)
@@ -3893,16 +3864,6 @@ fn xa_m4b_reencode_rt_loop(rt_items: Val, index: Val, o2_p: Val, tbl: Val, ref_m
     }
 }
 
-/// Build kept runtime routine name set map from `rt-items` (`((nm st) ...)`).
-// local
-fn xa_m4b_rt_kept_map(rt_items: Val, m: Val) -> Val {
-    if rt_items.is_none() {
-        m
-    } else {
-        xa_m4b_rt_kept_map(tail(rt_items), map_put(m, nth(0, head(rt_items)), true))
-    }
-}
-
 /// Extract `(stub-name stub-va)` pairs for every top-level label in `ir` from `tbl1`.
 // local
 fn xa_m4b_collect_stub_vas(ir: Val, tbl1: Val, seen: Val, acc: Val) -> Val {
@@ -3951,7 +3912,7 @@ fn xa_m4b_pin_tramp_mask(cli_main_p: Val, tbl: Val) -> Val {
 /// and resolve against `tbl`, returning `((tramp-len tramp-sha256 stub-vas) . ref-m)`.
 // local
 fn xa_m4b_pin_stubs(cli_main_p: Val, rt_items: Val, tbl: Val, vbase: Val, ref_m: Val) -> Val {
-    let rt_kept = xa_m4b_rt_kept_map(rt_items, HashMap::new());
+    let rt_kept = xa_air_sroa_defs_dsts(rt_items, HashMap::new());
     let tramp_ir = xa_air_m4b_trampoline_ir_mask(xa_m4b_pin_tramp_mask(cli_main_p, tbl));
     let stub_ir = xa_air_m4b_nonjit_stubs_ir(rt_kept);
     let code0 = xa_elf_code_off();
@@ -3965,16 +3926,6 @@ fn xa_m4b_pin_stubs(cli_main_p: Val, rt_items: Val, tbl: Val, vbase: Val, ref_m:
     let s0 = xa_m4b_collect_stub_vas(tramp_ir, tbl1, HashMap::new(), None);
     let s1 = xa_m4b_collect_stub_vas(stub_ir, tbl1, HashMap::new(), None);
     cons(vec![al_wrap((nth(0, sst1) - code0)), xa_m4b_sha256_hex(bs), xa_append_fast(s0, s1)], ref_m1)
-}
-
-/// Convert `(lbl . off)` pairs from `xa-rt-bss-split` into `(lbl off)` lists for S-expression serialization.
-// local
-fn xa_m4b_bss_pairs_to_lists(ps: Val, acc: Val) -> Val {
-    if ps.is_none() {
-        reverse(acc)
-    } else {
-        xa_m4b_bss_pairs_to_lists(tail(ps), cons(vec![head(head(ps)), tail(head(ps))], acc))
-    }
 }
 
 /// Validate that `ps` is a proper list of `(id . str)` pairs with non-negative integer ids and string values.
@@ -4015,18 +3966,6 @@ fn xa_m4b_init_pairs_to_map(ps: Val, m: Val) -> Val {
     }
 }
 
-/// True when `ufns` contains a verified user function with label `flbl`.
-// local
-fn xa_m4b_ufn_has_p(ufns: Val, flbl: Val) -> Val {
-    if ufns.is_none() {
-        None
-    } else if (nth(0, head(ufns)) == flbl) {
-        true
-    } else {
-        xa_m4b_ufn_has_p(tail(ufns), flbl)
-    }
-}
-
 /// Regenerate `xa_init_program` bytes from validated `init-args` using the trusted init generator and resolve against `tbl`.
 /// Returns `((init-va init-len init-sha256) . ref-m)`.
 // local
@@ -4049,7 +3988,8 @@ fn xa_m4b_pin_init(init_args: Val, ufns: Val, o2_p: Val, tbl: Val, vbase: Val, r
             stringp(top_fn) &&
             (has_top.is_none() || al_eq(has_top, true)))) {
             panic!("{}", "invalid init-args header fields");
-        } else if (al_truthy(&(has_top)) && (!(al_truthy(&(xa_m4b_ufn_has_p(ufns, concat("xfn_", top_fn))))))) {
+        } else if (al_truthy(&(has_top)) &&
+            (!(al_truthy(&(xa_air_attr_has_key_p(ufns, concat("xfn_", top_fn))))))) {
             panic!("{}", concat("init-args top-fn is not a verified user function: ", top_fn));
         } else if (!(al_truthy(&(xa_m4b_init_pairs_ok_p(symord))) &&
             al_truthy(&(xa_m4b_init_pairs_ok_p(bigord))) &&
@@ -4132,7 +4072,7 @@ pub fn xa_m4b_verify_grounding(req: Val) -> Val {
     let rtdsz = head(tail(prd));
     let rt_fb_objs = reverse(xa_m4b_data_objs_walk(head(prd), 0, datavaddr, None, 0, None));
     let rt_bss_size = head(tail(rt_split));
-    let rt_bss_lbls = xa_m4b_bss_pairs_to_lists(tail(tail(rt_split)), None);
+    let rt_bss_lbls = xa_ffi_cb_params_2list(tail(tail(rt_split)), None);
     let rt_fb_bytes = xa_chunks_to_bytes(reverse(xa_pass2_raw_loop(head(rt_split), 0, datavaddr, tbl, None)));
     let rt_fb_sha = xa_m4b_sha256_hex(rt_fb_bytes);
     vec![

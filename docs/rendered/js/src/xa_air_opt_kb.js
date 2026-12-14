@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 217 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 214 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -82,7 +82,7 @@ function xaAirOptKbPow2(k) {
   if ((k <= 59n)) {
     return al_wrap((1n << (k & 63n)));
   } else {
-    return (576460752303423488n * xaAirOptPow2Val(al_wrap((k - 59n)), 1n));
+    return (576460752303423488n * xaAirH2lPow2ValLoop(al_wrap((k - 59n)), 1n));
   }
 }
 
@@ -957,11 +957,6 @@ function xaAirOptKbIntOpP(opstr) {
   );
 }
 
-/** True for an AIR operand that is the immediate `(imm-i c)`. */
-function xaAirOptKbImmP(op, c) {
-  return (al_eq(xaAirVOpTag(op), sym("imm-i")) && al_equal(xaAirVOpArg1(op), c));
-}
-
 /** True when ins already is the strength-reduction constant form `(l.add (imm-i c) (imm-i 0))`. */
 function xaAirOptKbConstFormP(ins, c) {
   const args = xaAirInstArgs(ins);
@@ -971,7 +966,11 @@ function xaAirOptKbConstFormP(ins, c) {
         pairp(args)
           ? (
             pairp(tail(args))
-              ? (al_truthy(xaAirOptKbImmP(head(args), c)) ? xaAirOptKbImmP(nth(1n, args), 0n) : null)
+              ? (
+                al_truthy(xaAirOptLicmSinkImmIsP(head(args), c))
+                  ? xaAirOptLicmSinkImmIsP(nth(1n, args), 0n)
+                  : null
+              )
               : null
           )
           : null
@@ -1059,7 +1058,7 @@ function xaAirOptKbStepL(ins, opstr, valtbl, avM, foldM, slenM, specM, cand) {
     return null;
   } else {
     const dn = xaAirVDstName(head(dsts));
-    const dty = al_str(xaAirVDstType(head(dsts)));
+    const dty = al_str(xaAirVParamType(head(dsts)));
     if (al_equal(dty, "b1")) {
       if ((pairp(args) && pairp(tail(args)) && al_truthy(xaAirOptLCmpOpP(opstr)))) {
         const tv = xaAirOptKbCmp(opstr, xaAirOptKbWord(head(args), avM, valtbl), xaAirOptKbWord(nth(1n, args), avM, valtbl));
@@ -1241,15 +1240,6 @@ function xaAirOptKbJoinHeads(edges, acc) {
   }
 }
 
-/** Each edge argument list without its head element. */
-function xaAirOptKbTails(edges, acc) {
-  if ((edges === null)) {
-    return reverse(acc);
-  } else {
-    return xaAirOptKbTails(tail(edges), cons(tail(head(edges)), acc));
-  }
-}
-
 /** Extract `(lo . hi)` from a `(range lo hi)` fact on a parameter, or nil. */
 function xaAirOptKbParamRng(fs) {
   if ((fs === null)) {
@@ -1292,7 +1282,7 @@ function xaAirOptKbParams(params, edges, avM) {
         return [null, 0n, -8n, null, null];
       }
     })() : null));
-    return xaAirOptKbParams(tail(params), ((edges === null) ? null : xaAirOptKbTails(edges, null)), ((av === null) ? avM : mapPut(avM, xaAirVParamName(p), av)));
+    return xaAirOptKbParams(tail(params), ((edges === null) ? null : xaAirOptParStripIdx(edges, null)), ((av === null) ? avM : mapPut(avM, xaAirVParamName(p), av)));
   }
 }
 
@@ -1650,7 +1640,7 @@ function xaAirOptKbRwInsts(insts, i, n, ctx, tmp, acc, chg) {
     const r = ((dn === null) ? null : ((!(tv === null)) ? cons(
       cons(xaAirOptLB1FoldInst(dsts, xaAirInstSrc(ins), xaAirInstAttrs(ins), al_eq(tv, sym("true"))), acc),
       tmp
-    ) : ((al_equal(al_str(xaAirVDstType(head(dsts))), "i64") && al_truthy(xaAirOptKbIntOpP(opstr))) ? (() => {
+    ) : ((al_equal(al_str(xaAirVParamType(head(dsts))), "i64") && al_truthy(xaAirOptKbIntOpP(opstr))) ? (() => {
       const av = (head(ctx).get(dn) ?? null);
       if ((av === null)) {
         return null;
@@ -1749,16 +1739,6 @@ function xaAirOptKbNearIns(insts, i, op) {
   }
 }
 
-/** Opcode string of instruction ins. */
-function xaAirOptKbOpOf(ins) {
-  const op = xaAirInstOp(ins);
-  if (stringp(op)) {
-    return op;
-  } else {
-    return al_str(op);
-  }
-}
-
 /**
  * True when the link insts[i] reads a value computed just before it by another link, directly or through an
  * `l.val.bits` of an `l.fix.word` (each definition within three instructions of its use, as the lowering emits
@@ -1768,22 +1748,22 @@ function xaAirOptKbOpOf(ins) {
 function xaAirOptKbChainP(insts, i, args) {
   const x = (al_eq(xaAirVOpTag(head(args)), sym("var")) ? head(args) : nth(1n, args));
   const d = xaAirOptKbNearIns(insts, i, x);
-  const op = ((d === null) ? "" : xaAirOptKbOpOf(tail(d)));
+  const op = ((d === null) ? "" : xaAirBswOp(tail(d)));
   const d2 = (
     al_equal(op, "l.val.bits")
       ? xaAirOptKbNearIns(insts, head(d), head(xaAirInstArgs(tail(d))))
       : null
   );
   const d3 = (
-    (pairp(d2) && al_equal(xaAirOptKbOpOf(tail(d2)), "l.fix.word"))
+    (pairp(d2) && al_equal(xaAirBswOp(tail(d2)), "l.fix.word"))
       ? xaAirOptKbNearIns(insts, head(d2), head(xaAirInstArgs(tail(d2))))
       : d
   );
   return (
     pairp(d3)
       ? al_or(
-        xaAirOptKbLinkShapeP(xaAirOptKbOpOf(tail(d3)), xaAirInstArgs(tail(d3))),
-        () => al_equal(xaAirOptKbOpOf(tail(d3)), "l.mul")
+        xaAirOptKbLinkShapeP(xaAirBswOp(tail(d3)), xaAirInstArgs(tail(d3))),
+        () => al_equal(xaAirBswOp(tail(d3)), "l.mul")
       )
       : null
   );
@@ -1913,7 +1893,7 @@ function xaAirOptKbTagTestP(insts, i, v) {
   return (
     pairp(d) &&
     (
-      al_equal(xaAirOptKbOpOf(tail(d)), "l.and") &&
+      al_equal(xaAirBswOp(tail(d)), "l.and") &&
       (
         al_eq(xaAirVOpTag(b), sym("imm-i")) &&
         (
@@ -2451,10 +2431,10 @@ function xaAirOptCi64InstOkP(ins, valtbl) {
                           ? (
                             (!(al_equal(op, "l.add") && al_equal(nth(1n, args), [sym("imm-i"), 0n])))
                               ? (
-                                al_equal(al_str(xaAirVDstType(head(dsts))), "i64")
+                                al_equal(al_str(xaAirVParamType(head(dsts))), "i64")
                                   ? true
                                   : (
-                                    al_equal(al_str(xaAirVDstType(head(dsts))), "b1")
+                                    al_equal(al_str(xaAirVParamType(head(dsts))), "b1")
                                       ? (
                                         al_truthy(xaAirOptLDpI64OpP(head(args), valtbl))
                                           ? xaAirOptLDpI64OpP(nth(1n, args), valtbl)
@@ -2675,7 +2655,6 @@ function xaAirOptCi64Has2P(insts, i, n, seen) {
 }
 
 /** Copies unchanged blocks `0..end-1` in reverse onto `acc` on the first edited block in `xa-air-opt-ci64-blks`. */
-// local
 /** @param {readonly unknown[]} blocks @param {bigint} i @param {bigint} end */
 function xaAirOptCi64BlkPfx(blocks, i, end, acc) {
   if ((i >= end)) {
@@ -2936,7 +2915,6 @@ function xaAirOptUsDomSet(blocks, b, nb, s, idom, regM) {
 }
 
 /** True when any block parameter carries refinement facts. */
-// local
 function xaAirOptUsParamsFactsP(ps) {
   if ((ps === null)) {
     return null;
@@ -3176,7 +3154,7 @@ function xaAirOptLUnswitchFn(fn) {
         const gname = (pfx + "guard");
         const cnm = (pfx + "c");
         const gparams = xaAirOptUsPfxDefs(xaAirBlkParams(sblk), (pfx + "p_"), null);
-        const gargs = xaAirOptLicmParamVars(gparams, null);
+        const gargs = xaAirSroaParamVars(gparams, null);
         const rm = xaAirOptUsRenMaps(blocks, 0n, nb, regM, pfx, new Map(), new Map());
         const bren = head(rm);
         const vren = tail(rm);
@@ -3373,7 +3351,7 @@ function xaAirOptKbF64ConstOf(ins, opstr) {
   if ((al_equal(opstr, "l.bitcast") &&
     pairp(ds) &&
     (tail(ds) === null) &&
-    al_equal(al_str(xaAirVDstType(head(ds))), "f64") &&
+    al_equal(al_str(xaAirVParamType(head(ds))), "f64") &&
     pairp(args) &&
     pairp(tail(args)) &&
     (tail(tail(args)) === null) &&
@@ -3506,7 +3484,7 @@ function xaAirOptKbF64RwBin(ins, opstr, d, a, b, cm, valtbl, tmp, acc, lp) {
 function xaAirOptKbF64Rw(ins, cm, valtbl, tmp, acc, lp) {
   const ds = xaAirInstDsts(ins);
   const dn = ((pairp(ds) && (tail(ds) === null)) ? xaAirVDstName(head(ds)) : null);
-  const dty = ((dn === null) ? "" : al_str(xaAirVDstType(head(ds))));
+  const dty = ((dn === null) ? "" : al_str(xaAirVParamType(head(ds))));
   const op = xaAirInstOp(ins);
   const opstr = (stringp(op) ? op : al_str(op));
   const args = xaAirInstArgs(ins);
@@ -4405,7 +4383,7 @@ function xaAirCsScanBlk(iv, i, b, db, blocks, valtbl, nomv, hasAexit, idom, rpoP
         : null
     );
     const d0 = (al_truthy(one) ? xaAirVDstName(head(dsts)) : null);
-    const dty = (al_truthy(one) ? al_str(xaAirVDstType(head(dsts))) : "");
+    const dty = (al_truthy(one) ? al_str(xaAirVParamType(head(dsts))) : "");
     const bm = ((al_truthy(one) && (!frefs.has(d0))) ? (ubM.get(d0) ?? null) : null);
     const uks = (((!(bm === null)) && (al_len(bm) > 0n)) ? mapKeys(bm) : null);
     const tgt = (pairp(uks) ? xaAirCsLcaList(tail(uks), head(uks), idom, rpoPos) : null);

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 165 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 159 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
@@ -831,16 +831,6 @@ pub fn xa_be_x64_rcs_assign(cs_list: Val, interf: Val, used_t: Val, remap_m: Val
     }
 }
 
-/// Lookup remapped GPR id for `r` in `remap-m`, returning `r` when unmapped.
-pub fn xa_be_x64_rcs_r(r: Val, remap_m: Val) -> Val {
-    let h = remap_m.get(r);
-    if h.is_none() {
-        r
-    } else {
-        h
-    }
-}
-
 /// Substitute all GPR operands of `ins` according to `remap-m` (returns `'drop` on self-move `(1 r r)`).
 pub fn xa_be_x64_rcs_subst_ins(ins: Val, remap_m: Val) -> Val {
     let op = head(ins);
@@ -849,8 +839,8 @@ pub fn xa_be_x64_rcs_subst_ins(ins: Val, remap_m: Val) -> Val {
             ins
         }
         1 => {
-            let d = xa_be_x64_rcs_r(nth(1, ins), remap_m);
-            let s = xa_be_x64_rcs_r(nth(2, ins), remap_m);
+            let d = xa_air_ra_chk_cls(nth(1, ins), remap_m);
+            let s = xa_air_ra_chk_cls(nth(2, ins), remap_m);
             if (d == s) {
                 sym("drop")
             } else {
@@ -858,41 +848,61 @@ pub fn xa_be_x64_rcs_subst_ins(ins: Val, remap_m: Val) -> Val {
             }
         }
         18 | 19 | 57 | 58 | 59 | 60 | 61 | 62 | 63 | 64 | 65 | 66 | 238 | 67 | 138 | 207 | 141 => {
-            vec![op, xa_be_x64_rcs_r(nth(1, ins), remap_m)]
+            vec![op, xa_air_ra_chk_cls(nth(1, ins), remap_m)]
         }
         4 | 10 | 11 | 12 | 13 | 15 | 16 | 31 | 32 | 33 | 34 | 35 | 36 | 70 | 80 | 84 | 93 | 132 | 137 | 183 => {
-            vec![op, xa_be_x64_rcs_r(nth(1, ins), remap_m), nth(2, ins)]
+            vec![op, xa_air_ra_chk_cls(nth(1, ins), remap_m), nth(2, ins)]
         }
         17 | 71 | 79 | 92 => {
-            vec![op, nth(1, ins), xa_be_x64_rcs_r(nth(2, ins), remap_m)]
+            vec![op, nth(1, ins), xa_air_ra_chk_cls(nth(2, ins), remap_m)]
         }
         22 | 23 | 24 | 25 | 26 | 27 | 28 | 263 | 29 | 30 | 37 | 56 | 69 | 78 | 189 | 139 | 163 => {
-            vec![op, xa_be_x64_rcs_r(nth(1, ins), remap_m), xa_be_x64_rcs_r(nth(2, ins), remap_m)]
+            vec![op, xa_air_ra_chk_cls(nth(1, ins), remap_m), xa_air_ra_chk_cls(nth(2, ins), remap_m)]
         }
         2 | 14 | 38 | 77 | 135 | 143 | 245 | 261 => {
-            vec![op, xa_be_x64_rcs_r(nth(1, ins), remap_m), xa_be_x64_rcs_r(nth(2, ins), remap_m), nth(3, ins)]
+            vec![
+                op,
+                xa_air_ra_chk_cls(nth(1, ins), remap_m),
+                xa_air_ra_chk_cls(nth(2, ins), remap_m),
+                nth(3, ins)
+            ]
         }
         3 | 39 | 72 | 73 | 74 | 136 | 144 => {
-            vec![op, xa_be_x64_rcs_r(nth(1, ins), remap_m), nth(2, ins), xa_be_x64_rcs_r(nth(3, ins), remap_m)]
+            vec![
+                op,
+                xa_air_ra_chk_cls(nth(1, ins), remap_m),
+                nth(2, ins),
+                xa_air_ra_chk_cls(nth(3, ins), remap_m)
+            ]
         }
         142 => {
-            vec![142, xa_be_x64_rcs_r(nth(1, ins), remap_m), nth(2, ins), nth(3, ins)]
+            vec![142, xa_air_ra_chk_cls(nth(1, ins), remap_m), nth(2, ins), nth(3, ins)]
         }
         76 => {
-            vec![76, nth(1, ins), xa_be_x64_rcs_r(nth(2, ins), remap_m), xa_be_x64_rcs_r(nth(3, ins), remap_m)]
+            vec![
+                76,
+                nth(1, ins),
+                xa_air_ra_chk_cls(nth(2, ins), remap_m),
+                xa_air_ra_chk_cls(nth(3, ins), remap_m)
+            ]
         }
         140 => {
-            vec![140, nth(1, ins), xa_be_x64_rcs_r(nth(2, ins), remap_m)]
+            vec![140, nth(1, ins), xa_air_ra_chk_cls(nth(2, ins), remap_m)]
         }
         145 => {
-            vec![145, nth(1, ins), xa_be_x64_rcs_r(nth(2, ins), remap_m), xa_be_x64_rcs_r(nth(3, ins), remap_m)]
+            vec![
+                145,
+                nth(1, ins),
+                xa_air_ra_chk_cls(nth(2, ins), remap_m),
+                xa_air_ra_chk_cls(nth(3, ins), remap_m)
+            ]
         }
         148 => {
             vec![
                 148,
-                xa_be_x64_rcs_r(nth(1, ins), remap_m),
-                xa_be_x64_rcs_r(nth(2, ins), remap_m),
-                xa_be_x64_rcs_r(nth(3, ins), remap_m),
+                xa_air_ra_chk_cls(nth(1, ins), remap_m),
+                xa_air_ra_chk_cls(nth(2, ins), remap_m),
+                xa_air_ra_chk_cls(nth(3, ins), remap_m),
                 nth(4, ins),
                 nth(5, ins)
             ]
@@ -902,17 +912,17 @@ pub fn xa_be_x64_rcs_subst_ins(ins: Val, remap_m: Val) -> Val {
             if pairp(t4) {
                 vec![
                     op,
-                    xa_be_x64_rcs_r(nth(1, ins), remap_m),
-                    xa_be_x64_rcs_r(nth(2, ins), remap_m),
-                    xa_be_x64_rcs_r(nth(3, ins), remap_m),
+                    xa_air_ra_chk_cls(nth(1, ins), remap_m),
+                    xa_air_ra_chk_cls(nth(2, ins), remap_m),
+                    xa_air_ra_chk_cls(nth(3, ins), remap_m),
                     head(t4)
                 ]
             } else {
                 vec![
                     op,
-                    xa_be_x64_rcs_r(nth(1, ins), remap_m),
-                    xa_be_x64_rcs_r(nth(2, ins), remap_m),
-                    xa_be_x64_rcs_r(nth(3, ins), remap_m)
+                    xa_air_ra_chk_cls(nth(1, ins), remap_m),
+                    xa_air_ra_chk_cls(nth(2, ins), remap_m),
+                    xa_air_ra_chk_cls(nth(3, ins), remap_m)
                 ]
             }
         }
@@ -921,29 +931,29 @@ pub fn xa_be_x64_rcs_subst_ins(ins: Val, remap_m: Val) -> Val {
             if pairp(t4) {
                 vec![
                     op,
-                    xa_be_x64_rcs_r(nth(1, ins), remap_m),
-                    xa_be_x64_rcs_r(nth(2, ins), remap_m),
-                    xa_be_x64_rcs_r(nth(3, ins), remap_m),
+                    xa_air_ra_chk_cls(nth(1, ins), remap_m),
+                    xa_air_ra_chk_cls(nth(2, ins), remap_m),
+                    xa_air_ra_chk_cls(nth(3, ins), remap_m),
                     head(t4)
                 ]
             } else {
                 vec![
                     op,
-                    xa_be_x64_rcs_r(nth(1, ins), remap_m),
-                    xa_be_x64_rcs_r(nth(2, ins), remap_m),
-                    xa_be_x64_rcs_r(nth(3, ins), remap_m)
+                    xa_air_ra_chk_cls(nth(1, ins), remap_m),
+                    xa_air_ra_chk_cls(nth(2, ins), remap_m),
+                    xa_air_ra_chk_cls(nth(3, ins), remap_m)
                 ]
             }
         }
         81 | 95 | 97 | 106 | 111 | 114 | 121 | 126 | 127 | 134 | 171 => {
-            vec![op, nth(1, ins), xa_be_x64_rcs_r(nth(2, ins), remap_m), nth(3, ins)]
+            vec![op, nth(1, ins), xa_air_ra_chk_cls(nth(2, ins), remap_m), nth(3, ins)]
         }
         196 | 197 => {
             vec![
                 op,
                 nth(1, ins),
-                xa_be_x64_rcs_r(nth(2, ins), remap_m),
-                xa_be_x64_rcs_r(nth(3, ins), remap_m),
+                xa_air_ra_chk_cls(nth(2, ins), remap_m),
+                xa_air_ra_chk_cls(nth(3, ins), remap_m),
                 nth(4, ins),
                 nth(5, ins)
             ]
@@ -952,8 +962,8 @@ pub fn xa_be_x64_rcs_subst_ins(ins: Val, remap_m: Val) -> Val {
             vec![
                 op,
                 nth(1, ins),
-                xa_be_x64_rcs_r(nth(2, ins), remap_m),
-                xa_be_x64_rcs_r(nth(3, ins), remap_m),
+                xa_air_ra_chk_cls(nth(2, ins), remap_m),
+                xa_air_ra_chk_cls(nth(3, ins), remap_m),
                 nth(4, ins),
                 nth(5, ins),
                 nth(6, ins)
@@ -962,8 +972,8 @@ pub fn xa_be_x64_rcs_subst_ins(ins: Val, remap_m: Val) -> Val {
         211 => {
             vec![
                 op,
-                xa_be_x64_rcs_r(nth(1, ins), remap_m),
-                xa_be_x64_rcs_r(nth(2, ins), remap_m),
+                xa_air_ra_chk_cls(nth(1, ins), remap_m),
+                xa_air_ra_chk_cls(nth(2, ins), remap_m),
                 nth(3, ins),
                 nth(4, ins),
                 nth(5, ins),
@@ -971,14 +981,14 @@ pub fn xa_be_x64_rcs_subst_ins(ins: Val, remap_m: Val) -> Val {
             ]
         }
         96 | 98 | 107 | 115 | 122 | 128 | 151 => {
-            vec![op, xa_be_x64_rcs_r(nth(1, ins), remap_m), nth(2, ins), nth(3, ins)]
+            vec![op, xa_air_ra_chk_cls(nth(1, ins), remap_m), nth(2, ins), nth(3, ins)]
         }
         190 => {
             vec![
                 190,
-                xa_be_x64_rcs_r(nth(1, ins), remap_m),
-                xa_be_x64_rcs_r(nth(2, ins), remap_m),
-                xa_be_x64_rcs_r(nth(3, ins), remap_m),
+                xa_air_ra_chk_cls(nth(1, ins), remap_m),
+                xa_air_ra_chk_cls(nth(2, ins), remap_m),
+                xa_air_ra_chk_cls(nth(3, ins), remap_m),
                 nth(4, ins),
                 nth(5, ins)
             ]
@@ -1376,15 +1386,6 @@ pub fn xa_be_x64_sw_cs_reg_p(r: Val) -> Val {
     ((r == 3) || ((r == 12) || ((r == 13) || ((r == 14) || (r == 15)))))
 }
 
-/// True when `r` is a caller-saved GPR (`rax,rcx,rdx,rsi,rdi,r8,r9,r10`, never `rsp`/`rbp`/`r11`/`r12`/`r13`) safe as
-/// a sunk entry-copy source (none has low 3 bits == 4, so SIB substitution is always legal).
-pub fn xa_be_x64_sw_caller_src_p(r: Val) -> Val {
-    (
-        (r == 0) ||
-        ((r == 1) || ((r == 2) || ((r == 6) || ((r == 7) || ((r == 8) || ((r == 9) || (r == 10)))))))
-    )
-}
-
 /// Verify every callee-saved GPR in `{3, 12, 13, 14, 15}` read by `rmask` has an active entry copy in `cs-copy-m`.
 pub fn xa_be_x64_sw_cs_reads_ok_p(rmask: Val, cs_copy_m: Val) -> Val {
     (
@@ -1645,14 +1646,14 @@ pub fn xa_be_x64_sw_prefix_cands(xs: Val, cs_copy_m: Val, forbid_wm: Val, writte
             }
         } else if ((op == 1) &&
             al_truthy(&(xa_be_x64_sw_cs_reg_p(nth(1, ins)))) &&
-            al_truthy(&(xa_be_x64_sw_caller_src_p(nth(2, ins)))) &&
+            al_truthy(&(xa_be_x64_lv_caller_gpr_p(nth(2, ins)))) &&
             (!(cs_copy_m.contains_key(nth(1, ins)))) &&
             ((written & al_wrap((1 << (nth(2, ins) & 63)))) == 0)) {
             xa_be_x64_sw_prefix_cands(tail(xs), map_put(cs_copy_m, nth(1, ins), nth(2, ins)), (forbid_wm | al_wrap((1 << (nth(2, ins) & 63)))), written, cand_m)
         } else if ((op == 3) &&
             (nth(1, ins) == 5) &&
             (nth(2, ins) < -8) &&
-            al_truthy(&(xa_be_x64_sw_caller_src_p(nth(3, ins)))) &&
+            al_truthy(&(xa_be_x64_lv_caller_gpr_p(nth(3, ins)))) &&
             ((written & al_wrap((1 << (nth(3, ins) & 63)))) == 0)) {
             xa_be_x64_sw_prefix_cands(tail(xs), cs_copy_m, (forbid_wm | al_wrap((1 << (nth(3, ins) & 63)))), written, cand_m)
         } else {
@@ -1831,14 +1832,14 @@ pub fn xa_be_x64_sw_scan_prefix(xs: Val, clean_exits: Val, cs_copy_m: Val, sunk_
             }
         } else if ((op == 1) &&
             al_truthy(&(xa_be_x64_sw_cs_reg_p(nth(1, ins)))) &&
-            al_truthy(&(xa_be_x64_sw_caller_src_p(nth(2, ins)))) &&
+            al_truthy(&(xa_be_x64_lv_caller_gpr_p(nth(2, ins)))) &&
             (!(cs_copy_m.contains_key(nth(1, ins)))) &&
             ((written & al_wrap((1 << (nth(2, ins) & 63)))) == 0)) {
             xa_be_x64_sw_scan_prefix(r1, clean_exits, map_put(cs_copy_m, nth(1, ins), nth(2, ins)), cons(ins, sunk_movs), (forbid_wm | al_wrap((1 << (nth(2, ins) & 63)))), written, allow_et, pfx_acc, best)
         } else if ((op == 3) &&
             (nth(1, ins) == 5) &&
             (nth(2, ins) < -8) &&
-            al_truthy(&(xa_be_x64_sw_caller_src_p(nth(3, ins)))) &&
+            al_truthy(&(xa_be_x64_lv_caller_gpr_p(nth(3, ins)))) &&
             ((written & al_wrap((1 << (nth(3, ins) & 63)))) == 0)) {
             xa_be_x64_sw_scan_prefix(r1, clean_exits, cs_copy_m, cons(ins, sunk_movs), (forbid_wm | al_wrap((1 << (nth(3, ins) & 63)))), written, allow_et, pfx_acc, best)
         } else {
@@ -1911,15 +1912,6 @@ pub fn xa_be_x64_sw_save_args(ks: Val, cs_map: Val, vp_m: Val, seen: Val, acc: V
         } else {
             None
         }
-    }
-}
-
-/// Compute the 16-bit register bitmask for a list of hardware GPR ids.
-pub fn xa_be_x64_sw_args_mask(rs: Val, m: Val) -> Val {
-    if rs.is_none() {
-        m
-    } else {
-        xa_be_x64_sw_args_mask(tail(rs), (m | al_wrap((1 << (head(rs) & 63)))))
     }
 }
 
@@ -2156,7 +2148,7 @@ pub fn xa_be_x64_sw_mini_save_args(cs_copy_m: Val, air_l_fn: Val, fr: Val, pro: 
         let nt = xa_be_x64_fr_n_tot(fr);
         let ph = xa_be_x64_sw_pro_hdr(pro);
         if ((ka > 0) &&
-            ((spill_m & (65535 ^ xa_be_x64_sw_args_mask(sa, 0))) == 0) &&
+            ((spill_m & (65535 ^ xa_air_ra_idx_list_mask(sa, 0))) == 0) &&
             (((ka == nt) && (ph == nt)) || ((ka < nt) && (ph >= 0) && (ph < nt)))) {
             sa
         } else {
@@ -2168,8 +2160,7 @@ pub fn xa_be_x64_sw_mini_save_args(cs_copy_m: Val, air_l_fn: Val, fr: Val, pro: 
 }
 
 /// Drop redundant `(150 224 0)` clears from a mini-frame fast return whose SV callee already zeroed `gs:[224]`.
-// local
-fn xa_be_x64_sw_drop_mvclr(xs: Val, acc: Val) -> Val {
+pub fn xa_be_x64_sw_drop_mvclr(xs: Val, acc: Val) -> Val {
     if xs.is_none() {
         reverse(acc)
     } else if (head(xs) == vec![150, 224, 0]) {
@@ -2238,7 +2229,7 @@ pub fn xa_be_x64_sw_rewrite_pfx(xs: Val, pro: Val, rem: Val, air_l_fn: Val, fr: 
                         None
                     };
                     let fc = if pairp(save_args) {
-                        xa_be_x64_sw_parse_fast_call(rem, nth(3, built), cs_copy_m, sv_m, no_mv_rx_p, xa_be_x64_sw_args_mask(save_args, 0))
+                        xa_be_x64_sw_parse_fast_call(rem, nth(3, built), cs_copy_m, sv_m, no_mv_rx_p, xa_air_ra_idx_list_mask(save_args, 0))
                     } else {
                         None
                     };
@@ -2319,7 +2310,7 @@ fn xa_be_x64_sw_rl_peel_cs(xs: Val, cs_m: Val, sunk: Val, forbid_wm: Val) -> Val
         let op = head(ins);
         if ((op == 1) &&
             al_truthy(&(xa_be_x64_sw_cs_reg_p(nth(1, ins)))) &&
-            al_truthy(&(xa_be_x64_sw_caller_src_p(nth(2, ins)))) &&
+            al_truthy(&(xa_be_x64_lv_caller_gpr_p(nth(2, ins)))) &&
             (!(cs_m.contains_key(nth(1, ins)))) &&
             ((forbid_wm & al_wrap((1 << (nth(2, ins) & 63)))) == 0)) {
             xa_be_x64_sw_rl_peel_cs(tail(xs), map_put(cs_m, nth(1, ins), nth(2, ins)), cons(ins, sunk), (forbid_wm | al_wrap((1 << (nth(2, ins) & 63)))))
@@ -3090,25 +3081,6 @@ fn xa_be_x64_ccw_unroll_gcd_pro(xs: Val, n_tot: Val, extra: Val, acc: Val) -> Va
     }
 }
 
-/// Collect all label definitions `(0 lbl)` in `xs` into map `m`.
-pub fn xa_be_x64_ccw_collect_lbls(xs: Val, m: Val) -> Val {
-    if xs.is_none() {
-        m
-    } else {
-        let ins = head(xs);
-        xa_be_x64_ccw_collect_lbls(tail(xs), (if (head(ins) == 0) { map_put(m, nth(1, ins), true) } else { m }))
-    }
-}
-
-/// Build a lookup map of callee-saved GPR ids present in `cs-offs`.
-pub fn xa_be_x64_ccw_cs_set(cs_offs: Val, m: Val) -> Val {
-    if cs_offs.is_none() {
-        m
-    } else {
-        xa_be_x64_ccw_cs_set(tail(cs_offs), map_put(m, head(head(cs_offs)), true))
-    }
-}
-
 /// Peel leading `(1 cs arg)` entry-parameter copies from `hot-body`, returning `(cons entry-copy-m rest)`.
 pub fn xa_be_x64_ccw_peel_entry_copies(xs: Val, cs_set: Val, copy_m: Val) -> Val {
     if xs.is_none() {
@@ -3443,12 +3415,12 @@ pub fn xa_be_x64_ccw_rw_hot(xs: Val, cs_offs: Val, cs_remap: Val, raw_remap: Val
                 xa_be_x64_ccw_rw_hot(tail(xs), cs_offs, cs_remap, raw_remap, hc_lbl_m, lv_l2b, lv_in, cons(vec![op, hc_lbl_m.get(nth(1, ins))], acc))
             } else if ((op == 3) && (nth(1, ins) == 5) && raw_remap.contains_key(nth(2, ins))) {
                 let hr = raw_remap.get(nth(2, ins));
-                let sr = xa_be_x64_rcs_r(nth(3, ins), cs_remap);
+                let sr = xa_air_ra_chk_cls(nth(3, ins), cs_remap);
                 xa_be_x64_ccw_rw_hot(tail(xs), cs_offs, cs_remap, raw_remap, hc_lbl_m, lv_l2b, lv_in, (if (hr == sr) { acc } else { cons(vec![1, hr, sr], acc) }))
             } else if ((op == 142) && (nth(1, ins) == 5) && raw_remap.contains_key(nth(2, ins))) {
                 xa_be_x64_ccw_rw_hot(tail(xs), cs_offs, cs_remap, raw_remap, hc_lbl_m, lv_l2b, lv_in, cons(vec![4, raw_remap.get(nth(2, ins)), nth(3, ins)], acc))
             } else if ((op == 2) && (nth(2, ins) == 5) && raw_remap.contains_key(nth(3, ins))) {
-                let dr = xa_be_x64_rcs_r(nth(1, ins), cs_remap);
+                let dr = xa_air_ra_chk_cls(nth(1, ins), cs_remap);
                 let hr = raw_remap.get(nth(3, ins));
                 if ((dr == 11) &&
                     pairp(tail(xs)) &&
@@ -3860,12 +3832,12 @@ pub fn xa_be_x64_cold_call_wrap(ir: Val, air_l_fn: Val, fr: Val, gcd_cold_m: Val
                     } else {
                         None
                     };
-                    let cs_set = xa_be_x64_ccw_cs_set(cs_offs, HashMap::new());
+                    let cs_set = xa_air_opt_sb_add_ps(cs_offs, HashMap::new());
                     let ec = xa_be_x64_ccw_peel_entry_copies(hot_body, cs_set, HashMap::new());
                     let entry_copy_m = head(ec);
                     let hot_after_ec = tail(ec);
-                    let hot_lbls = xa_be_x64_ccw_collect_lbls(hot_body, HashMap::new());
-                    let cold_lbls = xa_be_x64_ccw_collect_lbls(cold_ir, HashMap::new());
+                    let hot_lbls = xa_be_x64_ovf_collect_defs(hot_body, HashMap::new());
+                    let cold_lbls = xa_be_x64_ovf_collect_defs(cold_ir, HashMap::new());
                     let hs = if al_truthy(&(extra_gc_ok)) {
                         xa_be_x64_ccw_scan_hot(hot_after_ec, cs_offs, gc_floor, cold_lbls, hot_lbls, 0, HashMap::new(), HashMap::new())
                     } else {
@@ -3950,12 +3922,6 @@ pub fn xa_be_x64_cold_call_wrap(ir: Val, air_l_fn: Val, fr: Val, gcd_cold_m: Val
     }
 }
 
-/// True when GPR `r` is one of the five x86-64 callee-saved registers (rbx, r12..r15) in a `no-tc` function.
-// local
-fn xa_be_x64_crf_cs_p(r: Val) -> Val {
-    ((r == 3) || ((r == 12) || ((r == 13) || ((r == 14) || (r == 15)))))
-}
-
 /// Match consecutive prologue callee-saved stores `(3 5 off r)` (distinct cs regs, off < -8); returns `(saves . rest)`.
 // local
 fn xa_be_x64_crf_match_saves(xs: Val, seen: Val, acc: Val) -> Val {
@@ -3964,7 +3930,7 @@ fn xa_be_x64_crf_match_saves(xs: Val, seen: Val, acc: Val) -> Val {
         (head(head(xs)) == 3) &&
         (nth(1, head(xs)) == 5) &&
         (nth(2, head(xs)) < -8) &&
-        al_truthy(&(xa_be_x64_crf_cs_p(nth(3, head(xs))))) &&
+        al_truthy(&(xa_be_x64_sw_cs_reg_p(nth(3, head(xs))))) &&
         (!(seen.contains_key(nth(3, head(xs)))))) {
         let off = nth(2, head(xs));
         let r = nth(3, head(xs));
@@ -4247,7 +4213,7 @@ fn xa_be_x64_crf_args_cs_mask(args: Val, op: Val, p: Val, mask: Val) -> Val {
         };
         if (kind == 2) {
             61448
-        } else if ((kind == 1) && numberp(a) && al_truthy(&(xa_be_x64_crf_cs_p(a)))) {
+        } else if ((kind == 1) && numberp(a) && al_truthy(&(xa_be_x64_sw_cs_reg_p(a)))) {
             xa_be_x64_crf_args_cs_mask(tail(args), op, al_wrap((p + 1)), (mask | al_wrap((1 << (a & 63)))))
         } else {
             xa_be_x64_crf_args_cs_mask(tail(args), op, al_wrap((p + 1)), mask)

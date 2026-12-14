@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 191 fns, 0 structs | 7 effectful]
+% [Alien pure view (erlang) | 185 fns, 0 structs | 7 effectful]
 -module(alien_mod).
--export([xa_dw_u8/1, xa_dw_u16/1, xa_dw_u32/1, xa_dw_u64/1, xa_dw_cstr/1, xa_dw_uleb/1, xa_dw_sleb_rev/2, xa_dw_sleb/1, xa_dw_join/1, xa_dw_pad/2, xa_dw_zeros/1, xa_dw_zeros_loop/2, xa_dw_prefix_p/2, xa_dw_digits/2, xa_dw_digits_loop/4, xa_dw_skip_ws/3, xa_dw_skip_delim/4, xa_dw_skip_datum/4, xa_dw_unbar/4, xa_dw_read_sym/3, xa_dw_read_def_name/3, xa_dw_def_head_p/1, xa_dw_decl_head_p/1, xa_dw_struct_names/3, xa_dw_struct_fields/4, xa_dw_add_names/4, xa_dw_form_entries/7, xa_dw_data_names/4, xa_dw_variant_names/3, xa_dw_impl_entries/4, xa_dw_impl_methods/6, xa_dw_scan_module/5, xa_dw_scan_top/6, xa_dw_offs_lines/5, xa_dw_lines_map/4, xa_dw_scan_source/3, xa_dw_forms_offs/2, xa_dw_forms_lines/3, xa_dw_ents_offs/2, xa_dw_ents_names/2, xa_dw_ents_lines/3, xa_dw_off_line_map/3, xa_dw_fn_label_p/1, xa_dw_lbl_addr/1, xa_dw_code_labels/5, xa_dw_fid_names/3, xa_dw_chunk_split/1, xa_dw_lam_owners/2, xa_dw_lam_key/2, xa_dw_user_name/3, xa_dw_strip_lam/3, xa_dw_strip_twin/1, xa_dw_line_key/1, xa_dw_seed_kind/1, xa_dw_primary_label/2, xa_dw_str_less_p/3, xa_dw_rt_line/3, xa_dw_fn_records/4, xa_dw_user_fl/2, xa_dw_get2/3, xa_dw_rec_fid/1, xa_dw_known_fids/2, xa_dw_below/3, xa_dw_above/2, xa_dw_form_between/3, xa_dw_fallback_line/4, xa_dw_with_line/2, xa_dw_fill_pass/6, xa_dw_name_lines/2, xa_dw_fill_lines/2, xa_dw_scan_sources/1, xa_dw_scan_files/5, xa_dw_min_pos/2, xa_dw_rt_entries/5, xa_dw_scan_rt_source/4, xa_dw_scan_rt_sources/4, xa_dw_norm_path/1, xa_dw_norm_segs/4, xa_dw_norm_join/2, xa_dw_norm_all/2, xa_dw_resolve_maps/3, xa_dw_map_find/2, xa_dw_dir_prefix_p/2, xa_dw_map_path/2, xa_dw_map_all/3, xa_dw_rel_all/3, xa_dw_display/1, xa_dw_producer/0, xa_dw_lang/0, xa_dw_strtab_new/0, xa_dw_strtab_add/2, xa_dw_strtab_bytes/1, xa_dw_mod_pfx/3, xa_dw_resolve_alias/4, xa_dw_field_ty/3, xa_dw_builtin_ty_p/1, xa_dw_texpr_sym_p/4, xa_dw_all_field_ty_p/2, xa_dw_list_items/4, xa_dw_tparams_map/2, xa_dw_untyped_items/2, xa_dw_struct_field_specs/9, xa_dw_make_field_recs/4, xa_dw_data_struct_specs/7, xa_dw_form_structs/8, xa_dw_tdecl_form/6, xa_dw_tdecl_mod/5, xa_dw_tdecl_top/4, xa_dw_scan_structs_mod/7, xa_dw_scan_structs_top/6, xa_dw_read_texts/2, xa_dw_tdecl_texts/2, xa_dw_scan_structs_texts/4, xa_dw_dedup_structs/3, xa_dw_scan_structs/1, xa_dw_abbrev/0, xa_dw_one_base_type/7, xa_dw_base_types_st/5, xa_dw_struct_members/7, xa_dw_struct_types_st/9, xa_dw_collect_inl_callees_kids/3, xa_dw_collect_inl_callees/3, xa_dw_all_inl_callees/4, xa_dw_abstract_subs_st/9, xa_dw_param_ty/2, xa_dw_param_loc/1, xa_dw_param_dies/4, xa_dw_var_dies/4, xa_dw_inl_dies_kids/2, xa_dw_inl_dies/3, xa_dw_subprogram_die/2, xa_dw_inl_ranges/2, xa_dw_range_overlaps_p/3, xa_dw_filter_var_blocks/3, xa_dw_subprogram_die_kids/7, xa_dw_subprogram_dies/8, xa_dw_cu_info/7, xa_dw_runs/4, xa_dw_ranges/2, xa_dw_aranges/2, xa_dw_aranges_tuples/2, xa_dw_line_close/1, xa_dw_line_row_at/4, xa_dw_line_row/2, xa_dw_rows_from/2, xa_dw_stmt_rows/4, xa_dw_line_rows/4, xa_dw_line_files/2, xa_dw_line/3, xa_dw_debug_sections/8, xa_dw_sec/11, xa_dw_shstrtab/4, xa_dw_shdr/2, xa_dw_place/4, xa_dw_shdrs/3, xa_dw_symtab/5, xa_dw_fn_syms/2, xa_dw_label_syms/4, xa_dw_patch_ehdr/4, xa_dw_assemble/2, xa_dw_butlast/2, xa_dw_last/1, xa_dw_set_data/2, xa_dw_word_str/1, xa_dw_pvec_str/7, xa_dw_chunk_str/1, xa_dw_flatten/4, xa_dwarf_finish_elf/5, xa_dw_filter_user/3, xa_dw_cfi_funcs/3, xa_dw_x64_ffi_pro_p/4, xa_dw_x64_ffi_find_pro/4, xa_dw_x64_ffi_bit/1, xa_dw_x64_ffi_merge/2, xa_dw_x64_ffi_body/2, xa_dw_x64_ffi_emit_cm/4, xa_dw_x64_ffi_emit_rule/5, xa_dw_x64_ffi_edge/5, xa_dw_x64_ffi_sweep/13, xa_dw_x64_ffi_fix/7, xa_dw_x64_ffi_fn_ops/3, xa_dw_fn_ops/5, xa_dw_frames_loop/9, xa_dw_debug_frame/4, xa_dw_eh_cie/1, xa_dw_eh_fde/3, xa_dw_eh_frames_loop/8, xa_dw_eh_frame/3, xa_dw_elf_sections/4, xa_dwarf_elf_from_capture/3, xa_compile_air_m4b_elf_dbg/9]).
+-export([xa_dw_u8/1, xa_dw_u16/1, xa_dw_u32/1, xa_dw_u64/1, xa_dw_cstr/1, xa_dw_uleb/1, xa_dw_sleb_rev/2, xa_dw_sleb/1, xa_dw_join/1, xa_dw_pad/2, xa_dw_zeros/1, xa_dw_zeros_loop/2, xa_dw_prefix_p/2, xa_dw_digits/2, xa_dw_digits_loop/4, xa_dw_skip_ws/3, xa_dw_skip_delim/4, xa_dw_skip_datum/4, xa_dw_unbar/4, xa_dw_read_sym/3, xa_dw_read_def_name/3, xa_dw_def_head_p/1, xa_dw_decl_head_p/1, xa_dw_struct_names/3, xa_dw_struct_fields/4, xa_dw_add_names/4, xa_dw_form_entries/7, xa_dw_data_names/4, xa_dw_variant_names/3, xa_dw_impl_entries/4, xa_dw_impl_methods/6, xa_dw_scan_module/5, xa_dw_scan_top/6, xa_dw_offs_lines/5, xa_dw_lines_map/4, xa_dw_scan_source/3, xa_dw_forms_lines/3, xa_dw_ents_lines/3, xa_dw_off_line_map/3, xa_dw_fn_label_p/1, xa_dw_lbl_addr/1, xa_dw_code_labels/5, xa_dw_fid_names/3, xa_dw_chunk_split/1, xa_dw_lam_owners/2, xa_dw_lam_key/2, xa_dw_user_name/3, xa_dw_strip_lam/3, xa_dw_strip_twin/1, xa_dw_line_key/1, xa_dw_seed_kind/1, xa_dw_primary_label/2, xa_dw_str_less_p/3, xa_dw_rt_line/3, xa_dw_fn_records/4, xa_dw_user_fl/2, xa_dw_get2/3, xa_dw_rec_fid/1, xa_dw_known_fids/2, xa_dw_below/3, xa_dw_above/2, xa_dw_form_between/3, xa_dw_fallback_line/4, xa_dw_with_line/2, xa_dw_fill_pass/6, xa_dw_name_lines/2, xa_dw_fill_lines/2, xa_dw_scan_sources/1, xa_dw_scan_files/5, xa_dw_min_pos/2, xa_dw_rt_entries/5, xa_dw_scan_rt_source/4, xa_dw_scan_rt_sources/4, xa_dw_norm_path/1, xa_dw_norm_segs/4, xa_dw_norm_join/2, xa_dw_norm_all/2, xa_dw_resolve_maps/3, xa_dw_map_find/2, xa_dw_dir_prefix_p/2, xa_dw_map_path/2, xa_dw_map_all/3, xa_dw_rel_all/3, xa_dw_display/1, xa_dw_producer/0, xa_dw_lang/0, xa_dw_strtab_new/0, xa_dw_strtab_add/2, xa_dw_strtab_bytes/1, xa_dw_mod_pfx/3, xa_dw_resolve_alias/4, xa_dw_field_ty/3, xa_dw_builtin_ty_p/1, xa_dw_texpr_sym_p/4, xa_dw_all_field_ty_p/2, xa_dw_list_items/4, xa_dw_untyped_items/2, xa_dw_struct_field_specs/9, xa_dw_make_field_recs/4, xa_dw_data_struct_specs/7, xa_dw_form_structs/8, xa_dw_tdecl_form/6, xa_dw_tdecl_mod/5, xa_dw_tdecl_top/4, xa_dw_scan_structs_mod/7, xa_dw_scan_structs_top/6, xa_dw_read_texts/2, xa_dw_tdecl_texts/2, xa_dw_scan_structs_texts/4, xa_dw_dedup_structs/3, xa_dw_scan_structs/1, xa_dw_abbrev/0, xa_dw_one_base_type/7, xa_dw_base_types_st/5, xa_dw_struct_members/7, xa_dw_struct_types_st/9, xa_dw_collect_inl_callees_kids/3, xa_dw_collect_inl_callees/3, xa_dw_all_inl_callees/4, xa_dw_abstract_subs_st/9, xa_dw_param_ty/2, xa_dw_param_loc/1, xa_dw_param_dies/4, xa_dw_var_dies/4, xa_dw_inl_dies_kids/2, xa_dw_inl_dies/3, xa_dw_subprogram_die/2, xa_dw_inl_ranges/2, xa_dw_range_overlaps_p/3, xa_dw_filter_var_blocks/3, xa_dw_subprogram_die_kids/7, xa_dw_subprogram_dies/8, xa_dw_cu_info/7, xa_dw_runs/4, xa_dw_ranges/2, xa_dw_aranges/2, xa_dw_aranges_tuples/2, xa_dw_line_close/1, xa_dw_line_row_at/4, xa_dw_line_row/2, xa_dw_rows_from/2, xa_dw_stmt_rows/4, xa_dw_line_rows/4, xa_dw_line_files/2, xa_dw_line/3, xa_dw_debug_sections/8, xa_dw_sec/11, xa_dw_shstrtab/4, xa_dw_shdr/2, xa_dw_place/4, xa_dw_shdrs/3, xa_dw_symtab/5, xa_dw_fn_syms/2, xa_dw_patch_ehdr/4, xa_dw_assemble/2, xa_dw_butlast/2, xa_dw_set_data/2, xa_dw_word_str/1, xa_dw_pvec_str/7, xa_dw_chunk_str/1, xa_dw_flatten/4, xa_dwarf_finish_elf/5, xa_dw_filter_user/3, xa_dw_cfi_funcs/3, xa_dw_x64_ffi_pro_p/4, xa_dw_x64_ffi_find_pro/4, xa_dw_x64_ffi_bit/1, xa_dw_x64_ffi_merge/2, xa_dw_x64_ffi_body/2, xa_dw_x64_ffi_emit_cm/4, xa_dw_x64_ffi_emit_rule/5, xa_dw_x64_ffi_edge/5, xa_dw_x64_ffi_sweep/13, xa_dw_x64_ffi_fix/7, xa_dw_x64_ffi_fn_ops/3, xa_dw_fn_ops/5, xa_dw_frames_loop/9, xa_dw_debug_frame/4, xa_dw_eh_cie/1, xa_dw_eh_fde/3, xa_dw_eh_frames_loop/8, xa_dw_eh_frame/3, xa_dw_elf_sections/4, xa_dwarf_elf_from_capture/3, xa_compile_air_m4b_elf_dbg/9]).
 
 %% One-byte string.
 xa_dw_u8(V) ->
@@ -508,24 +508,17 @@ xa_dw_scan_source(S, File, M) ->
     R = xa_dw_scan_top(S, Start, N, nil, -1, nil),
     Ents = lists:reverse(al_at(R, 0)),
     Fofs = lists:reverse(al_at(R, 2)),
-    Offs = (xa_dw_ents_offs(Ents, nil) ++ xa_dw_forms_offs(Fofs, nil)),
+    Offs = (xa_air_opt_par_strip_idx(Ents, nil) ++ xa_air_wproof_term_idxs(Fofs, nil)),
     Sorted = xa_dwc_dedup(xa_dwc_isort(Offs), -1, nil),
     Lm = xa_dw_off_line_map(Sorted, xa_dw_offs_lines(S, Sorted, 0, 1, nil), #{}),
     al_vec([
-        xa_dw_lines_map(xa_dw_ents_names(Ents, nil), xa_dw_ents_lines(Ents, Lm, nil), File, M),
+        xa_dw_lines_map(xa_air_wproof_term_idxs(Ents, nil), xa_dw_ents_lines(Ents, Lm, nil), File, M),
         case (al_at(R, 1) < 0) of
             true -> -1;
             false -> maps:get(al_at(R, 1), Lm, nil)
         end,
         xa_dw_forms_lines(Fofs, Lm, nil)
     ]).
-
-%% Offsets of `(offset . declaration-p)` forms, in order.
-xa_dw_forms_offs(Fofs, Acc) ->
-    case (Fofs =:= nil orelse Fofs =:= []) of
-        true -> lists:reverse(Acc);
-        false -> xa_dw_forms_offs(al_cdr(Fofs), al_cons(al_car(al_car(Fofs)), Acc))
-    end.
 
 %% `(line . declaration-p)` of each `(offset . declaration-p)` form, in order.
 xa_dw_forms_lines(Fofs, Lm, Acc) ->
@@ -537,20 +530,6 @@ xa_dw_forms_lines(Fofs, Lm, Acc) ->
                 Lm,
                 al_cons(al_cons(maps:get(al_car(al_car(Fofs)), Lm, nil), al_cdr(al_car(Fofs))), Acc)
             )
-    end.
-
-%% Offsets of scanner entries, in order.
-xa_dw_ents_offs(Ents, Acc) ->
-    case (Ents =:= nil orelse Ents =:= []) of
-        true -> lists:reverse(Acc);
-        false -> xa_dw_ents_offs(al_cdr(Ents), al_cons(al_cdr(al_car(Ents)), Acc))
-    end.
-
-%% Names of scanner entries, in order.
-xa_dw_ents_names(Ents, Acc) ->
-    case (Ents =:= nil orelse Ents =:= []) of
-        true -> lists:reverse(Acc);
-        false -> xa_dw_ents_names(al_cdr(Ents), al_cons(al_car(al_car(Ents)), Acc))
     end.
 
 %% Lines of scanner entries, in order, through an offset -> line map.
@@ -1206,9 +1185,9 @@ end)),
 %% (a later definition of a name replaces an earlier one, as `xa-dw-lines-map` adds them).
 xa_dw_scan_rt_source(S, File, M, A64) ->
     Ents = xa_dw_rt_entries(S, 0, al_len(S), A64, nil),
-    Offs = xa_dw_ents_offs(Ents, nil),
+    Offs = xa_air_opt_par_strip_idx(Ents, nil),
     Lm = xa_dw_off_line_map(Offs, xa_dw_offs_lines(S, Offs, 0, 1, nil), #{}),
-    xa_dw_lines_map(xa_dw_ents_names(Ents, nil), xa_dw_ents_lines(Ents, Lm, nil), File, M).
+    xa_dw_lines_map(xa_air_wproof_term_idxs(Ents, nil), xa_dw_ents_lines(Ents, Lm, nil), File, M).
 
 %% Scan every readable runtime source of `paths` (file indices from 1) into one name -> `(file . line)` map for `a64`.
 % !caps: (!fs-ro !try)
@@ -1565,13 +1544,6 @@ xa_dw_list_items(S, I, N, Acc) ->
         end
     end.
 
-%% Build a map of generic type parameter names from `(Name a ...)` header items `cdr-items`.
-xa_dw_tparams_map(Items, M) ->
-    case (Items =:= nil orelse Items =:= []) of
-        true -> M;
-        false -> xa_dw_tparams_map(al_cdr(Items), al_put(M, al_car(al_car(Items)), true))
-    end.
-
 %% Append untyped `(name . "val")` pairs for each `(sym . is-list-p)` item in `xs` onto `acc`.
 xa_dw_untyped_items(Xs, Acc) ->
     case (Xs =:= nil orelse Xs =:= []) of
@@ -1732,7 +1704,7 @@ xa_dw_form_structs(S, N, Hd, He, Pfx, Tnames, Aliases, Acc) ->
         IsGen = ((K < N) andalso (al_at(S, K) =:= 40)),
         Nm = xa_dw_read_def_name(S, He, N),
         Tpset = case al_truthy(IsGen) of
-            true -> xa_dw_tparams_map(al_cdr(xa_dw_list_items(S, al_wrap((K + 1)), N, nil)), #{});
+            true -> xa_air_opt_sb_add_ps(al_cdr(xa_dw_list_items(S, al_wrap((K + 1)), N, nil)), #{});
             false -> #{}
         end,
         After = xa_dw_skip_datum(S, K, N, 0),
@@ -3096,16 +3068,9 @@ xa_dw_fn_syms(Fs, Acc) ->
                 al_cdr(Fs),
                 case al_truthy(al_at(F, 3)) of
                     true -> al_cons([al_at(F, 2), al_at(F, 0), al_wrap((al_at(F, 1) - al_at(F, 0)))], Acc);
-                    false -> xa_dw_label_syms(al_at(F, 7), al_at(F, 0), al_wrap((al_at(F, 1) - al_at(F, 0))), Acc)
+                    false -> xa_pure_push_items(al_at(F, 7), al_at(F, 0), al_wrap((al_at(F, 1) - al_at(F, 0))), Acc)
                 end
             )
-    end.
-
-%% One symbol per label of a non-user function.
-xa_dw_label_syms(Lbls, Addr, Size, Acc) ->
-    case (Lbls =:= nil orelse Lbls =:= []) of
-        true -> Acc;
-        false -> xa_dw_label_syms(al_cdr(Lbls), Addr, Size, al_cons([al_car(Lbls), Addr, Size], Acc))
     end.
 
 %% Patch the section-table fields of the ELF header of `img` (e_shoff, e_shentsize 64, e_shnum, e_shstrndx).
@@ -3126,7 +3091,7 @@ xa_dw_patch_ehdr(Img, Shoff, Shnum, Shstrndx) ->
 %% after it (8-aligned), and patch the ELF header to point at the table. The last section must be `.shstrtab`.
 xa_dw_assemble(Img, Secs0) ->
     Names = xa_dw_shstrtab(Secs0, 0, nil, nil),
-    Secs1 = (xa_dw_butlast(Secs0, nil) ++ [xa_dw_set_data(xa_dw_last(Secs0), al_car(Names))]),
+    Secs1 = (xa_dw_butlast(Secs0, nil) ++ [xa_dw_set_data(xa_word_ziv_last(Secs0), al_car(Names))]),
     Pl = xa_dw_place(Secs1, al_len(Img), nil, nil),
     Endpos = al_wrap((al_len(Img) + al_len(al_car(Pl)))),
     Pad = xa_dw_pad(Endpos, 8),
@@ -3139,13 +3104,6 @@ xa_dw_butlast(Xs, Acc) ->
     case ((Xs =:= nil orelse Xs =:= []) orelse al_null(al_cdr(Xs))) of
         true -> lists:reverse(Acc);
         false -> xa_dw_butlast(al_cdr(Xs), al_cons(al_car(Xs), Acc))
-    end.
-
-%% Last element of a non-empty list.
-xa_dw_last(Xs) ->
-    case al_null(al_cdr(Xs)) of
-        true -> al_car(Xs);
-        false -> xa_dw_last(al_cdr(Xs))
     end.
 
 %% Copy of a section record with new appended data.
@@ -3649,19 +3607,23 @@ end),
     N = al_wrap((4 + al_len(Body))),
     Padded = xa_dwc_pad8(N, Body),
     Total = al_wrap((N + al_wrap((al_len(Padded) - al_len(Body))))),
-    xa_dwc_bytes((Padded ++ xa_dwc_uint(al_wrap((Total - 4)), 4, nil))).
+    xa_dwc_bytes((Padded ++ xa_obj_unpack_pk(al_wrap((Total - 4)), 4, nil))).
 
 %% One `.eh_frame` FDE (self-relative `cie-ptr`, 4-byte PC-relative `pc_begin` zeroed for RELA, 4-byte `flen`, aug len 0).
 xa_dw_eh_fde(CiePtr, Flen, Ops) ->
     N = al_wrap((17 + al_len(Ops))),
     Pad = (al_wrap((8 - (N band 7))) band 7),
-    Hdr = xa_dwc_uint(
+    Hdr = xa_obj_unpack_pk(
         0,
         1,
-        xa_dwc_uint(
+        xa_obj_unpack_pk(
             Flen,
             4,
-            xa_dwc_uint(0, 4, xa_dwc_uint(CiePtr, 4, xa_dwc_uint(al_wrap((al_wrap((N + Pad)) - 4)), 4, nil)))
+            xa_obj_unpack_pk(
+                0,
+                4,
+                xa_obj_unpack_pk(CiePtr, 4, xa_obj_unpack_pk(al_wrap((al_wrap((N + Pad)) - 4)), 4, nil))
+            )
         )
     ),
     xa_dwc_bytes(xa_dwc_pad8(N, (Ops ++ Hdr))).

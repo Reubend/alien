@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 228 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 224 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -230,7 +230,7 @@ func xaTrPatEnv(stk any, env any) any {
 // yields `(i64)`, a bare `Box` or an unrelated type yields nil, leaving every parameter unbound.
 func xaTrTyArgs(ty any, owner any) any {
 	if (pairp(ty) &&
-		alTruthy(xaProperListP(ty)) &&
+		alTruthy(xaAsmProperListP(ty)) &&
 		symbolp(alHead(ty)) &&
 		alEqual(stringDowncase(alStr(alHead(ty))), owner)) {
 		return alTail(ty)
@@ -257,7 +257,7 @@ func xaTrVecrefHeadP(hn any) any {
 func xaTrVecrefVar(e any) any {
 	if (pairp(e) &&
 		symbolp(alHead(e)) &&
-		alTruthy(xaProperListP(e)) &&
+		alTruthy(xaAsmProperListP(e)) &&
 		alTruthy(xaTrVecrefHeadP(stringDowncase(alStr(alHead(e))))) &&
 		pairp(alTail(e)) &&
 		symbolp(nth(1, e)) &&
@@ -294,7 +294,7 @@ func xaTrCaseTagVar(e any) any {
 func xaTrCaseArmEnv(sv any, keys any, env any) any {
 	if (alTruthy(sv) &&
 		pairp(keys) &&
-		alTruthy(xaProperListP(keys)) &&
+		alTruthy(xaAsmProperListP(keys)) &&
 		numberp(alHead(keys)) &&
 		(f64p(alHead(keys)) == nil) &&
 		(alTail(keys) == nil)) {
@@ -564,7 +564,7 @@ func xaTrQuoteTy(args any) any {
 // every constant-index element read. A fixed-size `(vec T N)` carries the same element type as `(vec T)`.
 func xaTrElemTy(ty any) any {
 	if (pairp(ty) &&
-		alTruthy(xaProperListP(ty)) &&
+		alTruthy(xaAsmProperListP(ty)) &&
 		symbolp(alHead(ty)) &&
 		alTruthy(xaStrIn(stringDowncase(alStr(alHead(ty))), "list", "vec", "pvec")) &&
 		(alEqual(xaListLen(ty), 2) ||
@@ -579,7 +579,7 @@ func xaTrElemTy(ty any) any {
 // `(tuple T0 T1 ...)`. nil for every other type expression, element containers included.
 func xaTrSlotTys(ty any) any {
 	if (pairp(ty) &&
-		alTruthy(xaProperListP(ty)) &&
+		alTruthy(xaAsmProperListP(ty)) &&
 		symbolp(alHead(ty)) &&
 		(!(alHead(ty) == nil)) &&
 		alTruthy(xaStrIn(stringDowncase(alStr(alHead(ty))), "pair", "tuple")) &&
@@ -593,7 +593,7 @@ func xaTrSlotTys(ty any) any {
 // The two component types of a `(pair A B)`, nil for anything else: the shape `car` and `cdr` take apart.
 func xaTrPairTys(ty any) any {
 	if (pairp(ty) &&
-		alTruthy(xaProperListP(ty)) &&
+		alTruthy(xaAsmProperListP(ty)) &&
 		symbolp(alHead(ty)) &&
 		(!(alHead(ty) == nil)) &&
 		alEqual(stringDowncase(alStr(alHead(ty))), "pair") &&
@@ -817,7 +817,7 @@ func xaTrMapValTy(ty any, tps any, ctx any) any {
 		if (ty == nil) {
 			return nil
 		} else if (pairp(ty) &&
-			alTruthy(xaProperListP(ty)) &&
+			alTruthy(xaAsmProperListP(ty)) &&
 			symbolp(alHead(ty)) &&
 			alEqual(xaListLen(ty), 3) &&
 			alTruthy(xaStrIn(stringDowncase(alStr(alHead(ty))), "map", "!map", "&map"))) {
@@ -830,7 +830,7 @@ func xaTrMapValTy(ty any, tps any, ctx any) any {
 		}
 	}()
 	if (pairp(et) &&
-		alTruthy(xaProperListP(et)) &&
+		alTruthy(xaAsmProperListP(et)) &&
 		symbolp(alHead(et)) &&
 		alEqual(xaListLen(et), 3) &&
 		alTruthy(xaStrIn(stringDowncase(alStr(alHead(et))), "map", "!map", "&map"))) {
@@ -869,7 +869,7 @@ func xaTrMapReadTy(isOr any, tys any, args any, tps any, ctx any) any {
 func xaTrRecReadTy(isOr any, tys any, args any, tps any, ctx any) any {
 	rty := func() any { if pairp(tys) { return xaTrRecTy(alHead(tys), tps, ctx) }; return nil }()
 	k := func() any { if (rty == nil) { return nil }; return xaTrRecKey(xaNthSafe(1, args), xaNthSafe(1, tys)) }()
-	f := func() any { if (k == nil) { return nil }; return xaRecFieldOf(xaRecPFields(xaRecParse(rty)), k) }()
+	f := func() any { if (k == nil) { return nil }; return xaAirOptBwHeadGroup(xaRecPFields(xaRecParse(rty)), k) }()
 	if (f == nil) {
 		if (rty == nil) {
 			return xaTrMapReadTy(isOr, tys, args, tps, ctx)
@@ -1087,7 +1087,7 @@ func xaTrHasImplP(tlow any, ty any, ctx any, d any) any {
 
 // Resolution of one trait obligation through the parameterized impl of the type's own constructor.
 func xaTrHasPimplP(tlow any, ty any, ctx any, d any) any {
-	head := func() any { if (pairp(ty) && alTruthy(xaProperListP(ty))) { return xaTrTyHead(ty) }; return nil }()
+	head := func() any { if (pairp(ty) && alTruthy(xaAsmProperListP(ty))) { return xaTrTyHead(ty) }; return nil }()
 	pr := func() any { if (head == nil) { return nil }; return xaAvlGet(alCat("p:", xaTrK2(tlow, head)), ctx) }()
 	if (pr == nil) {
 		return nil
@@ -1173,34 +1173,14 @@ func xaTrBindCps(cps any, tys any, tyenv any) any {
 	}
 }
 
-// Tests whether one type parameter carries a trait constraint on this generic.
-func xaTrCpMemberP(nm any, cps any) any {
-	if (cps == nil) {
-		return nil
-	} else if alEqual(nm, alHead(alHead(cps))) {
-		return true
-	} else {
-		return xaTrCpMemberP(nm, alTail(cps))
-	}
-}
-
 // Keeps the unconstrained type parameters of a generic, which survive into the specialized header.
 func xaTrFreeTps(alltp any, cps any, acc any) any {
 	if (alltp == nil) {
 		return reverse(acc)
-	} else if alTruthy(xaTrCpMemberP(alHead(alltp), cps)) {
+	} else if alTruthy(xaAirH2lFpPairNameP(alHead(alltp), cps)) {
 		return xaTrFreeTps(alTail(alltp), cps, acc)
 	} else {
 		return xaTrFreeTps(alTail(alltp), cps, alCons(alHead(alltp), acc))
-	}
-}
-
-// Converts a list of type-parameter names back into header symbols.
-func xaTrSyms(xs any, acc any) any {
-	if (xs == nil) {
-		return reverse(acc)
-	} else {
-		return xaTrSyms(alTail(xs), alCons(alSym(alHead(xs)), acc))
 	}
 }
 
@@ -1288,7 +1268,7 @@ func xaTrTvBoundP(nm any, tlow any, tps any) any {
 	return alAnd(
 		(!(h == nil)),
 		func() any {
-			return alAnd(pairp(alTail(h)), func() any { return xaTrEffMemberP(tlow, alTail(h)) })
+			return alAnd(pairp(alTail(h)), func() any { return xaAirDualStrMemP(tlow, alTail(h)) })
 		},
 	)
 }
@@ -1308,7 +1288,7 @@ func xaTrSubstBinder(v any, sub any) any {
 
 // Rewrites the declared types of a proper binder list (lambda parameters, `bind` binders) under a substitution.
 func xaTrSubstPlist(ps any, sub any) any {
-	if (alTruthy(sub) && pairp(ps) && alTruthy(xaProperListP(ps))) {
+	if (alTruthy(sub) && pairp(ps) && alTruthy(xaAsmProperListP(ps))) {
 		return xaTrSubstParams(ps, sub, nil)
 	} else {
 		return ps
@@ -1540,7 +1520,7 @@ func xaTrStubCaps(effs any) any {
 	} else if (alTail(effs) == nil) {
 		return alSym(alHead(effs))
 	} else {
-		return xaTrSyms(effs, nil)
+		return xaMacStrsToSyms(effs, nil)
 	}
 }
 
@@ -1655,7 +1635,7 @@ func xaTrRwMethod1(hn any, args any, tys any, tps any, ctx any, st any) any {
 // Inside a template's abstract check copy the call becomes a typed stub instead, once the bounds of the
 // template's own type variables are shown to cover the impl's element constraints.
 func xaTrRwBmethod(hn any, args any, tps any, ctx any, st any, tlow any, tdisp any, tp any, mrec any, dty any, rty any) any {
-	head := func() any { if (pairp(dty) && alTruthy(xaProperListP(dty))) { return xaTrTyHead(dty) }; return nil }()
+	head := func() any { if (pairp(dty) && alTruthy(xaAsmProperListP(dty))) { return xaTrTyHead(dty) }; return nil }()
 	pr := func() any { if (head == nil) { return nil }; return xaAvlGet(alCat("p:", xaTrK2(tlow, head)), ctx) }()
 	_im := func() any {
 		if alTruthy(pr) {
@@ -1726,7 +1706,7 @@ func xaTrChkTvTraits(traits any, nm any, tps any) any {
 // constructor must carry a parameterized impl of the trait. The impl's own element constraints are enforced
 // when an instance is built, at the concrete types the caller supplies there.
 func xaTrChkAbsTraits(traits any, ty any, ctx any) any {
-	h := func() any { if (pairp(ty) && alTruthy(xaProperListP(ty))) { return xaTrTyHead(ty) }; return nil }()
+	h := func() any { if (pairp(ty) && alTruthy(xaAsmProperListP(ty))) { return xaTrTyHead(ty) }; return nil }()
 	if (h == nil) {
 		panic(alCat("Type error: type ", alCat(xaTrTyShow(ty), " cannot instantiate a trait-constrained type parameter")))
 	} else {
@@ -1863,7 +1843,7 @@ func xaTrValuesTys(pty any, tps any, ctx any) any {
 			}
 		}()
 		if (pairp(et) &&
-			alTruthy(xaProperListP(et)) &&
+			alTruthy(xaAsmProperListP(et)) &&
 			symbolp(alHead(et)) &&
 			alEqual(stringDowncase(alStr(alHead(et))), "values")) {
 			return alTail(et)
@@ -1908,7 +1888,7 @@ func xaTrRwBind(hd any, args any, e any, env any, tps any, ctx any, st any) any 
 		bnds := xaTrSubstPlist(alHead(args), xaTrSubOf(tps))
 		rp := xaTrRwExpr(nth(1, args), env, xaTrmpWantPut(tps, xaTrmpValuesWant(bnds)), ctx, st)
 		ptys := xaTrValuesTys(nth(1, rp), tps, ctx)
-		benv := func() any { if alTruthy(xaProperListP(bnds)) { return xaTrBindParamsEnv(bnds, ptys, env) }; return xaTrPatEnv([]any{bnds}, env) }()
+		benv := func() any { if alTruthy(xaAsmProperListP(bnds)) { return xaTrBindParamsEnv(bnds, ptys, env) }; return xaTrPatEnv([]any{bnds}, env) }()
 		r := xaTrRwBody(alTail(alTail(args)), benv, tps, ctx, nth(2, rp), nil)
 		return []any{alCons(hd, alCons(bnds, alCons(nth(0, rp), nth(0, r)))), nth(1, r), nth(2, r)}
 	}
@@ -2004,7 +1984,7 @@ func xaTrSdxApply(ops any, ty any) any {
 func xaTrMtyClip(spec any, ity any) any {
 	if ((symbolp(nth(1, spec)) && alEqual(stringDowncase(alStr(nth(1, spec))), "any")) == nil) {
 		return nth(1, spec)
-	} else if (alEqual(xaMpatHn(ity), "?") && alTruthy(xaMpatMemberEqualP([]any{"nil"}, nth(2, spec)))) {
+	} else if (alEqual(xaMpatHn(ity), "?") && alTruthy(xaAirDualStrMemP([]any{"nil"}, nth(2, spec)))) {
 		return nth(1, ity)
 	} else {
 		return ity
@@ -2241,7 +2221,7 @@ func xaTrPushSupers(ss any, ctx any, acc any) any {
 		return xaTrPushSupers(
 			alTail(ss),
 			ctx,
-			func() any { if alTruthy(xaTrEffMemberP(alHead(ss), xaTrLowList(acc, nil))) { return acc }; return alCons(xaTrTraitDisp(alHead(ss), ctx), acc) }(),
+			func() any { if alTruthy(xaAirDualStrMemP(alHead(ss), xaTrLowList(acc, nil))) { return acc }; return alCons(xaTrTraitDisp(alHead(ss), ctx), acc) }(),
 		)
 	}
 }
@@ -2503,7 +2483,7 @@ func xaTrChkCollisions(ks any, ctx any) any {
 // refinements) yields its predicate; any other spec yields `(spec . nil)`.
 func xaTrSplitRet(rawret any) any {
 	if (pairp(rawret) &&
-		alTruthy(xaProperListP(rawret)) &&
+		alTruthy(xaAsmProperListP(rawret)) &&
 		pairp(alTail(rawret)) &&
 		(alTail(alTail(rawret)) == nil) &&
 		pairp(nth(1, rawret)) &&
@@ -2533,7 +2513,7 @@ func xaTrRwPrefs(ps any, env any, tps any, ctx any, st any, acc any) any {
 		return []any{reverse(acc), st}
 	} else {
 		p := alHead(ps)
-		if (pairp(p) && alTruthy(xaProperListP(p)) && pairp(alTail(p)) && pairp(alTail(alTail(p)))) {
+		if (pairp(p) && alTruthy(xaAsmProperListP(p)) && pairp(alTail(p)) && pairp(alTail(alTail(p)))) {
 			r := xaTrRwExpr(nth(2, p), env, tps, ctx, st)
 			return xaTrRwPrefs(
 				alTail(ps),
@@ -2640,7 +2620,7 @@ func xaTrMakeSpec(it any, ctx any, st any) any {
 	rest := func() any { if (benv == nil) { return xaTrFreeTps(nth(10, g), cps, nil) }; return xaTrdynMarkedVars(nth(10, g), benv, nil) }()
 	effenv := xaTrefSpecEffenv(xaNthSafe(14, g), xaTrefBangNames(nth(11, g), nil), tyenv, fnlow, ctx)
 	gp := xaTrefSpecParts(g, effenv)
-	hps := xaAppendFast(xaTrSyms(rest, nil), xaTrEffSyms(xaTrefUndet(nth(11, g), effenv, nil), nil))
+	hps := xaAppendFast(xaMacStrsToSyms(rest, nil), xaTrEffSyms(xaTrefUndet(nth(11, g), effenv, nil), nil))
 	nps := xaTrSubstParams(nth(0, gp), tyenv, nil)
 	nhdr := func() any { if (hps == nil) { return alSym(nth(1, it)) }; return alCons(alSym(nth(1, it)), hps) }()
 	spl := func() any { if alTruthy(nth(3, g)) { return xaTrSplitRet(nth(1, gp)) }; return alCons(nil, nil) }()
@@ -2702,7 +2682,10 @@ func xaTrMakeChk(fnlow any, ctx any, st any) any {
 	alltp := nth(10, g)
 	ab := xaTrmpChkTps(fnlow, g, xaAvlPut(" ?abs", true, xaTrAbsTps(alltp, nth(8, g), nil)), ctx)
 	tps := alHead(ab)
-	hps := xaAppendFast(xaTrSyms(alltp, nil), xaAppendFast(alTail(ab), xaTrEffSyms(nth(11, g), nil)))
+	hps := xaAppendFast(
+		xaMacStrsToSyms(alltp, nil),
+		xaAppendFast(alTail(ab), xaTrEffSyms(nth(11, g), nil)),
+	)
 	nhdr := alCons(alSym(xaTrChkName(fnlow)), hps)
 	ps := xaTrmpFixParams(nth(2, g), tps, ctx, nil)
 	ret0 := xaTratFixTy(nth(4, g), tps, ctx)
@@ -3560,15 +3543,6 @@ func xaNvlPushVecElems(v any, i any, mode any, acc any) any {
 	}
 }
 
-// Collects proper list spine elements in reverse order for `xa-nvl-pk3` worklist pushing.
-func xaNvlRevKids(x any, acc any) any {
-	if pairp(x) {
-		return xaNvlRevKids(alTail(x), alCons(alHead(x), acc))
-	} else {
-		return acc
-	}
-}
-
 // push the kids of list x (first kid ends on top); kid 0 gets visit kind ma, kid 1 mb, the rest mc
 func xaNvlPk3(rev any, i any, ma any, mb any, mc any, stk any) any {
 	if (rev == nil) {
@@ -3680,7 +3654,7 @@ func xaNvlVisitQqPair(kind any, x any, stk any, vals any) any {
 		n := xaNvlListLen(x, 0)
 		dtl := xaNvlListTail(x)
 		stk1 := func() any { if (!(dtl == nil)) { return alCons(alCons(kind, dtl), alCons(alCons(7, alCons(n, x)), stk)) }; return alCons(alCons(2, []any{n, nil, x}), stk) }()
-		return xaNvlLoop(xaNvlPk3(xaNvlRevKids(x, nil), (n - 1), kind, kind, kind, stk1), vals)
+		return xaNvlLoop(xaNvlPk3(xaAirLRccPushAll(x, nil), (n - 1), kind, kind, kind, stk1), vals)
 	} else if ((alEqual(hn, "unquote") || alEqual(hn, "unquote-splicing")) &&
 		pairp(tl) &&
 		(alTail(tl) == nil)) {
@@ -3710,7 +3684,7 @@ func xaNvlVisitPair(kind any, x any, stk any, vals any) any {
 		md := xaNvlModes(kind, hn)
 		stk1 := func() any { if ((!(tl == nil)) && (alEqual(kind, 4) || (alEqual(kind, 6) && f64p(tl)))) { return alCons(alCons(nth(2, md), tl), alCons(alCons(7, alCons(n, x)), stk)) }; return alCons(alCons(2, []any{n, tl, x}), stk) }()
 		return xaNvlLoop(
-			xaNvlPk3(xaNvlRevKids(x, nil), (n - 1), alHead(md), nth(1, md), nth(2, md), stk1),
+			xaNvlPk3(xaAirLRccPushAll(x, nil), (n - 1), alHead(md), nth(1, md), nth(2, md), stk1),
 			vals,
 		)
 	}
@@ -3845,22 +3819,6 @@ func xaFeCaseKeysHasVec(cls any, flags any) any {
 	}
 }
 
-// Checks `match`/`recv-match` patterns for raw vector/f64 literals to set frontend bit 1.
-func xaFeMatchPatsHasVec(cls any, flags any) any {
-	if (!(alEqual((flags & 1), 0))) {
-		return flags
-	} else if (pairp(cls) == nil) {
-		return flags
-	} else {
-		cl := alHead(cls)
-		if (pairp(cl) && alTruthy(xaNvlHasVec([]any{alHead(cl)}))) {
-			return (flags | 1)
-		} else {
-			return xaFeMatchPatsHasVec(alTail(cls), flags)
-		}
-	}
-}
-
 // Validates `let`/`let*` binding names and type annotations against forbidden internal ops while pushing
 // binding RHS expressions onto the frontend scan stack.
 func xaChkLetBndsRaw(bnds any, acc any) any {
@@ -3883,7 +3841,7 @@ func xaChkLetBndsRaw(bnds any, acc any) any {
 					vn := alHead(v)
 					if symbolp(vn) {
 						_vok := func() any { if alTruthy(xaChkBadBindP(alStr(vn), true)) { return func() any { panic(alCat("Forbidden internal compiler op in user code: ", alStr(vn))) }() }; return true }()
-						return xaChkDeclLoop(xaChkPushList(alTail(v), nil))
+						return xaChkDeclLoop(xaFfiPushAny(alTail(v), nil))
 					} else {
 						return xaChkDeclLoop([]any{v})
 					}
@@ -3891,7 +3849,7 @@ func xaChkLetBndsRaw(bnds any, acc any) any {
 					return true
 				}
 			}()
-			return xaChkLetBndsRaw(alTail(bnds), xaChkPushList(alTail(b), acc))
+			return xaChkLetBndsRaw(alTail(bnds), xaFfiPushAny(alTail(b), acc))
 		} else {
 			_ok := func() any { if (symbolp(b) && alTruthy(xaChkBadBindP(alStr(b), true))) { return func() any { panic(alCat("Forbidden internal compiler op in user code: ", alStr(b))) }() }; return true }()
 			return xaChkLetBndsRaw(alTail(bnds), acc)
@@ -3908,7 +3866,7 @@ func xaChkCondClsRaw(cls any, acc any) any {
 	} else {
 		cl := alHead(cls)
 		if pairp(cl) {
-			return xaChkCondClsRaw(alTail(cls), xaChkPushList(cl, acc))
+			return xaChkCondClsRaw(alTail(cls), xaFfiPushAny(cl, acc))
 		} else {
 			return xaChkCondClsRaw(alTail(cls), alCons(cl, acc))
 		}
@@ -3924,7 +3882,7 @@ func xaChkCaseClsRaw(cls any, acc any) any {
 	} else {
 		cl := alHead(cls)
 		if pairp(cl) {
-			return xaChkCaseClsRaw(alTail(cls), xaChkPushList(alTail(cl), acc))
+			return xaChkCaseClsRaw(alTail(cls), xaFfiPushAny(alTail(cl), acc))
 		} else {
 			return xaChkCaseClsRaw(alTail(cls), alCons(cl, acc))
 		}
@@ -3963,7 +3921,7 @@ func xaFeScanExpr(stk any, flags any) any {
 							panic("Malformed if")
 						}
 					} else {
-						return xaFeScanExpr(xaChkPushList(args, rem), flags)
+						return xaFeScanExpr(xaFfiPushAny(args, rem), flags)
 					}
 				case alSym("let"):
 					n := xaChkPlen(args, 0)
@@ -3977,7 +3935,7 @@ func xaFeScanExpr(stk any, flags any) any {
 						_dp := xaChkDupLetBnds(bnds, nil, "let")
 						f1 := xaFeFlagSet(flags, 4, xaMacBndsTypedP(bnds))
 						f2 := xaFeFlagSet(f1, 1, alAnd(((f1 & 1) == 0), func() any { return xaNvlHasVec(bnds) }))
-						return xaFeScanExpr(xaChkPushList(alTail(args), xaChkLetBndsRaw(bnds, rem)), f2)
+						return xaFeScanExpr(xaFfiPushAny(alTail(args), xaChkLetBndsRaw(bnds, rem)), f2)
 					}
 				case alSym("let*"):
 					n := xaChkPlen(args, 0)
@@ -3990,7 +3948,7 @@ func xaFeScanExpr(stk any, flags any) any {
 						_sh := xaChkShapeLetBnds(bnds, "let*")
 						f1 := xaFeFlagSet(flags, 4, xaMacBndsTypedP(bnds))
 						f2 := xaFeFlagSet(f1, 1, alAnd(((f1 & 1) == 0), func() any { return xaNvlHasVec(bnds) }))
-						return xaFeScanExpr(xaChkPushList(alTail(args), xaChkLetBndsRaw(bnds, rem)), f2)
+						return xaFeScanExpr(xaFfiPushAny(alTail(args), xaChkLetBndsRaw(bnds, rem)), f2)
 					}
 				case alSym("cond"):
 					if (xaChkPlen(args, 0) < 0) {
@@ -4025,7 +3983,7 @@ func xaFeScanExpr(stk any, flags any) any {
 					if (xaChkPlen(args, 0) < 0) {
 						panic(alCat("Malformed ", alCat(alStr(hd), ": improper argument list")))
 					} else {
-						return xaFeScanExpr(xaChkPushList(args, rem), flags)
+						return xaFeScanExpr(xaFfiPushAny(args, rem), flags)
 					}
 				case alSym("->>"):
 					n := xaChkPlen(args, 0)
@@ -4035,7 +3993,7 @@ func xaFeScanExpr(stk any, flags any) any {
 						panic("Syntax error: ->> requires at least 1 argument")
 					} else {
 						_sh := xaChkShapeThreadSteps(alTail(args))
-						return xaFeScanExpr(xaChkPushList(args, rem), xaFeFlagSet(flags, 4, true))
+						return xaFeScanExpr(xaFfiPushAny(args, rem), xaFeFlagSet(flags, 4, true))
 					}
 				case alSym("quasiquote"), alSym("defmacro"), alSym("defvar"), alSym("setq"), alSym("while"), alSym("module"), alSym("import"), alSym("defstruct"), alSym("struct"), alSym("data"), alSym("type"), alSym("export"), alSym("defun"), alSym("defun-local"), alSym("def"), alSym("def-"), alSym("par-let"), alSym("match"), alSym("recv-match"), alSym("lambda"), alSym("mv-let"), alSym("bind"), alSym("future"), alSym("unquote"), alSym("unquote-splicing"), alSym("map"), alSym("with-arena"), alSym("return-val"):
 					return xaFeScanExpr(rem, xaFeScanForm(hd, alStr(hd), args, nil, nil, flags))
@@ -4110,7 +4068,7 @@ func xaFeScanDefun(hn any, args any, rem any, flags any) any {
 		)
 		fntps := func() any { if alTruthy(isgen) { return xaStrListToAvl(nth(2, xaParseFnHdr(alHead(args), "Function error")), nil) }; return nil }()
 		sp := func() any { if (alTruthy(alHead(sig)) && pairp(nth(1, sig))) { return xaSplitRetRefinementTp(nth(1, sig), nil, nil, fntps) }; return alCons(nil, nil) }()
-		s1 := xaChkPushList(nth(4, sig), nil)
+		s1 := xaFfiPushAny(nth(4, sig), nil)
 		s2 := func() any { if (alTail(sp) == nil) { return s1 }; return alCons(alTail(sp), s1) }()
 		return xaFeScanLoop(rem, xaFeScanExpr(s2, f2))
 	} else {
@@ -4136,7 +4094,7 @@ func xaFeScanDefun(hn any, args any, rem any, flags any) any {
 				return f0
 			}
 		}()
-		return xaFeScanLoop(rem, xaFeScanExpr(xaChkPushList(args, nil), f1))
+		return xaFeScanLoop(rem, xaFeScanExpr(xaFfiPushAny(args, nil), f1))
 	}
 }
 
@@ -4196,7 +4154,7 @@ func xaFeScanFormB(hd any, hn any, args any, istop any, rem any, flags any) any 
 		if (istop == nil) {
 			panic("Module error: (import ...) is only allowed at top level or inside (module ...)")
 		} else {
-			_ok := xaChkDeclLoop(xaChkPushList(args, nil))
+			_ok := xaChkDeclLoop(xaFfiPushAny(args, nil))
 			f1 := xaFeFlagSet(flags, 2, true)
 			f2 := xaFeFlagSet(f1, 1, alAnd(alEqual((f1 & 1), 0), func() any { return xaNvlHasVec(args) }))
 			return xaFeScanLoop(rem, f2)
@@ -4206,7 +4164,7 @@ func xaFeScanFormB(hd any, hn any, args any, istop any, rem any, flags any) any 
 			alEqual(hn, "struct") ||
 			alEqual(hn, "data") ||
 			alEqual(hn, "type"))) {
-		_dok := xaChkDeclLoop(xaChkPushList(xaNtDeclArgs(hn, args), nil))
+		_dok := xaChkDeclLoop(xaFfiPushAny(xaNtDeclArgs(hn, args), nil))
 		f1 := xaFeFlagSet(flags, 4, true)
 		f2 := xaFeFlagSet(f1, 1, alAnd(alEqual((f1 & 1), 0), func() any { return xaNvlHasVec(args) }))
 		return xaFeScanLoop(rem, f2)
@@ -4227,7 +4185,7 @@ func xaFeScanFormB(hd any, hn any, args any, istop any, rem any, flags any) any 
 		f1 := xaFeFlagSet(flags, 1, alAnd(alEqual((flags & 1), 0), func() any { return xaNvlHasVec(args) }))
 		return xaFeScanLoop(xaChkSymsOrExprs(args, nil, rem), f1)
 	} else if (alTruthy(istop) && (alEqual(hn, "extern-c") || alEqual(hn, "export-c"))) {
-		_dok := xaChkDeclLoop(xaChkPushList(args, nil))
+		_dok := xaChkDeclLoop(xaFfiPushAny(args, nil))
 		return xaFeScanLoop(rem, flags)
 	} else if (alTruthy(istop) &&
 		(alEqual(hn, "defun") ||
@@ -4259,7 +4217,7 @@ func xaFeScanFormB(hd any, hn any, args any, istop any, rem any, flags any) any 
 	} else if alEqual(hn, "match") {
 		f1 := xaFeFlagSet(flags, 4, true)
 		if pairp(args) {
-			f2 := xaFeMatchPatsHasVec(alTail(args), f1)
+			f2 := xaFeCaseKeysHasVec(alTail(args), f1)
 			return xaFeScanLoop(alCons(alCons(alHead(args), nil), xaChkMatchCls(alTail(args), rem)), f2)
 		} else {
 			return xaFeScanLoop(xaChkPushExprs(args, nil, rem), f1)
@@ -4267,7 +4225,7 @@ func xaFeScanFormB(hd any, hn any, args any, istop any, rem any, flags any) any 
 	} else if alEqual(hn, "recv-match") {
 		__th_1 := true
 		__th_2 := xaFeFlagSet(flags, 4, __th_1)
-		__th_3 := xaFeMatchPatsHasVec(args, __th_2)
+		__th_3 := xaFeCaseKeysHasVec(args, __th_2)
 		return xaFeScanLoop(xaChkRecvCls(args, rem), __th_3)
 	} else if alEqual(hn, "lambda") {
 		if pairp(args) {
@@ -4467,7 +4425,7 @@ func xaPrepFormsOpts(forms0 any, embed any, allowStash any) any {
 			return alAnd(
 				pairp(alTail(forms0)),
 				func() any {
-					return alAnd((!symbolp(alHead(forms0))), func() any { return xaProperListP(forms0) })
+					return alAnd((!symbolp(alHead(forms0))), func() any { return xaAsmProperListP(forms0) })
 				},
 			)
 		},

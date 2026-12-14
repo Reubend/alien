@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 104 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 101 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -295,17 +295,6 @@ func xaMacEvenLenP(xs any) any {
 	}
 }
 
-// Reverses elements of `xs` onto `acc`, tolerating improper dotted tails without crashing.
-func xaRevPrependSafe(xs any, acc any) any {
-	if (xs == nil) {
-		return acc
-	} else if pairp(xs) {
-		return xaRevPrependSafe(alTail(xs), alCons(alHead(xs), acc))
-	} else {
-		return alCons(xs, acc)
-	}
-}
-
 // Desugars alternating key/value pairs from `(map ...)` into shadow-proof nested `(__xa_b_map-put ...)` calls.
 func xaMacBuildMapPut(kvs any, acc any) any {
 	if ((kvs == nil) || (alTail(kvs) == nil)) {
@@ -341,19 +330,19 @@ func xaMacHasMatchStr(hn any, args any, rem any) any {
 		} else if alTruthy(xaMacBndsTypedP(alHead(args))) {
 			return true
 		} else {
-			return xaMacHasMatchLoop(xaRevPrependSafe(alTail(args), xaPushMcRhssSafe(alHead(args), rem)))
+			return xaMacHasMatchLoop(xaFfiPushAny(alTail(args), xaPushMcRhssSafe(alHead(args), rem)))
 		}
 	} else if alEqual(hn, "mv-let") {
 		if (pairp(args) == nil) {
 			return xaMacHasMatchLoop(rem)
 		} else {
-			return xaMacHasMatchLoop(xaRevPrependSafe(alTail(args), rem))
+			return xaMacHasMatchLoop(xaFfiPushAny(alTail(args), rem))
 		}
 	} else if alEqual(hn, "lambda") {
 		if (pairp(args) == nil) {
 			return xaMacHasMatchLoop(rem)
 		} else {
-			return xaMacHasMatchLoop(xaRevPrependSafe(nth(4, xaParseLambdaHdr(args)), rem))
+			return xaMacHasMatchLoop(xaFfiPushAny(nth(4, xaParseLambdaHdr(args)), rem))
 		}
 	} else if alEqual(hn, "case") {
 		if (pairp(args) == nil) {
@@ -370,7 +359,7 @@ func xaMacHasMatchStr(hn any, args any, rem any) any {
 			return xaMacHasMatchLoop(rem)
 		}
 	} else {
-		return xaMacHasMatchLoop(xaRevPrependSafe(args, rem))
+		return xaMacHasMatchLoop(xaFfiPushAny(args, rem))
 	}
 }
 
@@ -387,7 +376,7 @@ func xaMacHasMatchLoop(stk any) any {
 			hd := alHead(expr)
 			args := alTail(expr)
 			if (symbolp(hd) == nil) {
-				return xaMacHasMatchLoop(xaRevPrependSafe(expr, rem))
+				return xaMacHasMatchLoop(xaFfiPushAny(expr, rem))
 			} else if alTruthy(xaStrIn(alStr(hd), "if-some", "when-some", "if-match", "when-match")) {
 				return true
 			} else {
@@ -401,7 +390,7 @@ func xaMacHasMatchLoop(stk any) any {
 					if alTruthy(xaMacEvenLenP(args)) {
 						return true
 					} else {
-						return xaMacHasMatchLoop(xaRevPrependSafe(args, rem))
+						return xaMacHasMatchLoop(xaFfiPushAny(args, rem))
 					}
 				case alSym("let"), alSym("let*"):
 					if (pairp(args) == nil) {
@@ -409,19 +398,19 @@ func xaMacHasMatchLoop(stk any) any {
 					} else if alTruthy(xaMacBndsTypedP(alHead(args))) {
 						return true
 					} else {
-						return xaMacHasMatchLoop(xaRevPrependSafe(alTail(args), xaPushMcRhssSafe(alHead(args), rem)))
+						return xaMacHasMatchLoop(xaFfiPushAny(alTail(args), xaPushMcRhssSafe(alHead(args), rem)))
 					}
 				case alSym("mv-let"):
 					if (pairp(args) == nil) {
 						return xaMacHasMatchLoop(rem)
 					} else {
-						return xaMacHasMatchLoop(xaRevPrependSafe(alTail(args), rem))
+						return xaMacHasMatchLoop(xaFfiPushAny(alTail(args), rem))
 					}
 				case alSym("lambda"):
 					if (pairp(args) == nil) {
 						return xaMacHasMatchLoop(rem)
 					} else {
-						return xaMacHasMatchLoop(xaRevPrependSafe(nth(4, xaParseLambdaHdr(args)), rem))
+						return xaMacHasMatchLoop(xaFfiPushAny(nth(4, xaParseLambdaHdr(args)), rem))
 					}
 				case alSym("case"):
 					if (pairp(args) == nil) {
@@ -435,7 +424,7 @@ func xaMacHasMatchLoop(stk any) any {
 					raw := alStr(hd)
 					n := alLen(raw)
 					if ((n < 3) || (n > 16)) {
-						return xaMacHasMatchLoop(xaRevPrependSafe(args, rem))
+						return xaMacHasMatchLoop(xaFfiPushAny(args, rem))
 					} else {
 						__xar_case_k_2 := alAt(raw, 0)
 						switch __xar_case_k_2 {
@@ -445,10 +434,10 @@ func xaMacHasMatchLoop(stk any) any {
 							if alTruthy(xaStrHasUpperP(raw, 1, n)) {
 								return xaMacHasMatchStr(stringDowncase(raw), args, rem)
 							} else {
-								return xaMacHasMatchLoop(xaRevPrependSafe(args, rem))
+								return xaMacHasMatchLoop(xaFfiPushAny(args, rem))
 							}
 						default:
-							return xaMacHasMatchLoop(xaRevPrependSafe(args, rem))
+							return xaMacHasMatchLoop(xaFfiPushAny(args, rem))
 						}
 					}
 				}
@@ -605,7 +594,7 @@ func xaRetOrUnionShapeP(p0 any) any {
 							return alAnd(
 								alEqual(stringDowncase(alStr(alHead(p0))), "or"),
 								func() any {
-									return alAnd(xaProperListP(p0), func() any { return (xaListLen(alTail(p0)) >= 2) })
+									return alAnd(xaAsmProperListP(p0), func() any { return (xaListLen(alTail(p0)) >= 2) })
 								},
 							)
 						},
@@ -633,7 +622,7 @@ func xaRetOrTypeArgsLoop(stk any, ctx any) any {
 		} else if (symbolp(alHead(a)) == nil) {
 			return nil
 		} else if alTruthy(xaRetOrUnionShapeP(a)) {
-			return xaRetOrTypeArgsLoop(xaRevPrependSafe(alTail(a), rem), ctx)
+			return xaRetOrTypeArgsLoop(xaFfiPushAny(alTail(a), rem), ctx)
 		} else if alTruthy(xaSymTypeQuoteP(a)) {
 			return xaRetOrTypeArgsLoop(rem, ctx)
 		} else if alTruthy(xaRetPredHeadSymP(alHead(a))) {
@@ -702,7 +691,7 @@ func xaRetPredHeadP(p0 any) any {
 // always-true `'foo`, and `(i64 'foo)` compiled while every `lambda` return of that shape was rejected.
 func xaSplitRetRefinementTp(rawret any, stbl any, isstypes any, tpset any) any {
 	if (pairp(rawret) &&
-		alTruthy(xaProperListP(rawret)) &&
+		alTruthy(xaAsmProperListP(rawret)) &&
 		pairp(alTail(rawret)) &&
 		(alTail(alTail(rawret)) == nil)) {
 		t0 := alHead(rawret)
@@ -998,36 +987,16 @@ func xaCcBorrowReadP(e any) any {
 		(alTail(alTail(alTail(alTail(e)))) == nil))
 }
 
-// Tests whether parameter name `s` is already in a small provenance list `xs`.
-func xaCcStrMemP(s any, xs any) any {
-	if (xs == nil) {
-		return nil
-	} else if alEqual(s, alHead(xs)) {
-		return true
-	} else {
-		return xaCcStrMemP(s, alTail(xs))
-	}
-}
-
 // Unions two parameter-provenance string lists without duplicates.
 func xaCcPsetUnion(a any, b any) any {
 	if (a == nil) {
 		return b
 	} else if (b == nil) {
 		return a
-	} else if alTruthy(xaCcStrMemP(alHead(a), b)) {
+	} else if alTruthy(xaAirDualStrMemP(alHead(a), b)) {
 		return xaCcPsetUnion(alTail(a), b)
 	} else {
 		return xaCcPsetUnion(alTail(a), alCons(alHead(a), b))
-	}
-}
-
-// Marks every parameter name in provenance list `ps` as potentially mutated in AVL set `mut`.
-func xaCcMutMark(ps any, mut any) any {
-	if (ps == nil) {
-		return mut
-	} else {
-		return xaCcMutMark(alTail(ps), xaAvlPut(alHead(ps), true, mut))
 	}
 }
 
@@ -1061,7 +1030,7 @@ func xaCcMutMarkCall(pvals any, pu any, mut any) any {
 	if ((pvals == nil) || (pu == nil)) {
 		return mut
 	} else {
-		mut1 := func() any { if stringp(alHead(pu)) { return xaCcMutMark(alHead(pvals), mut) }; return mut }()
+		mut1 := func() any { if stringp(alHead(pu)) { return xaStrListToAvl(alHead(pvals), mut) }; return mut }()
 		return xaCcMutMarkCall(alTail(pvals), alTail(pu), mut1)
 	}
 }
@@ -1211,9 +1180,9 @@ func xaCcMutFinishCall(hn any, pvals any, env any, mut any, kstk any, state any)
 			tidx := func() any { if (tidx0 >= 0) { return tidx0 }; return xaUqRoUpdIdx(bhn, argc) }()
 			if (tidx >= 0) {
 				tp := nth(tidx, pvals)
-				return xaCcMutCont(tp, xaCcMutMark(tp, mut), kstk, state)
+				return xaCcMutCont(tp, xaStrListToAvl(tp, mut), kstk, state)
 			} else if (alEqual(bhn, "send") && alEqual(xaListLen(pvals), 2)) {
-				return xaCcMutCont(nil, xaCcMutMark(nth(1, pvals), mut), kstk, state)
+				return xaCcMutCont(nil, xaStrListToAvl(nth(1, pvals), mut), kstk, state)
 			} else {
 				return xaCcMutCont(nil, mut, kstk, state)
 			}
@@ -1686,7 +1655,7 @@ func xaChkNotValuesType(rawt any) any {
 func xaMacFieldTexprPIn(texpr any, stbl any, tpset any) any {
 	if alTruthy(xaIsTypeExprLoop([]any{alCons(texpr, nil)}, stbl, nil, tpset, nil, true)) {
 		return true
-	} else if (pairp(texpr) && alTruthy(xaProperListP(texpr)) && symbolp(alHead(texpr))) {
+	} else if (pairp(texpr) && alTruthy(xaAsmProperListP(texpr)) && symbolp(alHead(texpr))) {
 		return true
 	} else if symbolp(texpr) {
 		nm := stringDowncase(alStr(texpr))
@@ -1906,7 +1875,7 @@ func xaMacDataBuildVmetaIn(tname any, vars any, base any, idx any, acc any, racc
 		panic(alCat("Data error: too many variants (max 64) in ", tname))
 	} else {
 		v := alHead(vars)
-		if (!(symbolp(v) || (pairp(v) && alTruthy(xaProperListP(v)) && symbolp(alHead(v))))) {
+		if (!(symbolp(v) || (pairp(v) && alTruthy(xaAsmProperListP(v)) && symbolp(alHead(v))))) {
 			panic(alCat("Data error: invalid variant spec in ", tname))
 		} else {
 			vname := func() any { if symbolp(v) { return stringDowncase(alStr(v)) }; return stringDowncase(alStr(alHead(v))) }()
@@ -2131,7 +2100,7 @@ func xaMacCollectBodies(forms any, stbl any) any {
 			if alTruthy(xaNtCarrierP(f)) {
 				return xaMacCollectBodies(alTail(forms), stbl)
 			} else if (alEqual(hn, "defstruct") || alEqual(hn, "struct")) {
-				_pchk := func() any { if (alTruthy(xaProperListP(f)) && pairp(alTail(f))) { return true }; return func() any { panic("Struct error: malformed struct form") }() }()
+				_pchk := func() any { if (alTruthy(xaAsmProperListP(f)) && pairp(alTail(f))) { return true }; return func() any { panic("Struct error: malformed struct form") }() }()
 				hinfo := xaParseTypeHdr(nth(1, f), "Struct error")
 				nstr := nth(0, hinfo)
 				ntparams := nth(1, hinfo)

@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 173 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 170 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -128,24 +128,10 @@ export function xaFncapAddCap(c: unknown, acc: unknown): unknown {
     } else {
       return cons(c, acc);
     }
-  } else if (al_truthy(xaFncapCapMemberP(c, acc))) {
+  } else if (al_truthy(xaAirH2lBceMemP(c, acc))) {
     return acc;
   } else {
     return cons(c, acc);
-  }
-}
-
-/**
- * Structural membership test for a non-string capability item, so an instantiated call-site effect
- * variable `("euv" e)` merges into an effect union without tripping the string-only fast path.
- */
-export function xaFncapCapMemberP(c: unknown, xs: unknown): unknown {
-  if ((xs === null)) {
-    return null;
-  } else if (al_equal(head(xs), c)) {
-    return true;
-  } else {
-    return xaFncapCapMemberP(c, tail(xs));
   }
 }
 
@@ -575,18 +561,18 @@ export function xaFncapStUniq(st: unknown): unknown {
 /** Parses a raw parameter type as an explicit effect-annotated `(fn (A ...) R eff)` (unwrapping `(? ...)`), returning `("eff" mask evars)` or `nil`. */
 export function xaFncapRawtFnEff(rawt: unknown): unknown {
   if ((pairp(rawt) &&
-    al_truthy(xaProperListP(rawt)) &&
+    al_truthy(xaAsmProperListP(rawt)) &&
     symbolp(head(rawt)) &&
     al_equal(stringDowncase(al_str(head(rawt))), "?") &&
     al_equal(xaListLen(tail(rawt)), 1n))) {
     return xaFncapRawtFnEff(nth(1n, rawt));
   } else if ((pairp(rawt) &&
-    al_truthy(xaProperListP(rawt)) &&
+    al_truthy(xaAsmProperListP(rawt)) &&
     symbolp(head(rawt)) &&
     al_equal(stringDowncase(al_str(head(rawt))), "or"))) {
     return xaFncapRawtOrFnEff(tail(rawt));
   } else if ((pairp(rawt) &&
-    al_truthy(xaProperListP(rawt)) &&
+    al_truthy(xaAsmProperListP(rawt)) &&
     symbolp(head(rawt)) &&
     al_equal(stringDowncase(al_str(head(rawt))), "fn") &&
     al_equal(xaListLen(tail(rawt)), 3n))) {
@@ -605,7 +591,7 @@ export function xaFncapRawtMayBeFnP(rawt: unknown): unknown {
     return null;
   } else if (symbolp(rawt)) {
     return xaStrIn(stringDowncase(al_str(rawt)), "any", "fn", "function");
-  } else if ((pairp(rawt) && al_truthy(xaProperListP(rawt)) && symbolp(head(rawt)))) {
+  } else if ((pairp(rawt) && al_truthy(xaAsmProperListP(rawt)) && symbolp(head(rawt)))) {
     const hs = stringDowncase(al_str(head(rawt)));
     if (al_truthy(xaStrIn(hs, "fn", "function"))) {
       return true;
@@ -725,7 +711,7 @@ export function xaFncapStubParamsOkP(ps: unknown): unknown {
   } else {
     const p = head(ps);
     if ((pairp(p) &&
-      al_truthy(xaProperListP(p)) &&
+      al_truthy(xaAsmProperListP(p)) &&
       al_equal(xaListLen(p), 2n) &&
       symbolp(head(p)) &&
       (!(al_equal(stringDowncase(al_str(head(p))), "error"))) &&
@@ -746,7 +732,7 @@ export function xaFncapPureErrLamP(val: unknown, bnd: unknown, funs: unknown): u
   return (
     pairp(val)
       ? (
-        al_truthy(xaProperListP(val))
+        al_truthy(xaAsmProperListP(val))
           ? (
             al_equal(xaListLen(val), 5n)
               ? (
@@ -768,7 +754,7 @@ export function xaFncapPureErrLamP(val: unknown, bnd: unknown, funs: unknown): u
                                             return (
                                               pairp(body)
                                                 ? (
-                                                  al_truthy(xaProperListP(body))
+                                                  al_truthy(xaAsmProperListP(body))
                                                     ? (
                                                       al_equal(xaListLen(body), 2n) &&
                                                       (symbolp(head(body)) && (al_equal(al_str(head(body)), "error") && stringp(nth(1n, body))))
@@ -848,7 +834,7 @@ export function xaFncapRawtArgEff(rawt: unknown): unknown {
   const direct = xaFncapRawtFnEff(rawt);
   if ((!(direct === null))) {
     return direct;
-  } else if (((pairp(rawt) === null) || (xaProperListP(rawt) === null) || (symbolp(head(rawt)) === null))) {
+  } else if (((pairp(rawt) === null) || (xaAsmProperListP(rawt) === null) || (symbolp(head(rawt)) === null))) {
     return null;
   } else {
     const hs = stringDowncase(al_str(head(rawt)));
@@ -937,17 +923,6 @@ export function xaFncapCalleeEffParams(callee: unknown, stypes: unknown): unknow
     } else {
       return xaFncapEffParamsLoop(head(ghit), 0n, xaSbGetVal((" ?fneffdecl:" + callee), stypes), null);
     }
-  }
-}
-
-/** Returns the `("eff" mask evars)` spec for positional index `idx` from an `eps` alist, or `nil`. */
-export function xaFncapEffParamAt(idx: unknown, eps: unknown): unknown {
-  if ((eps === null)) {
-    return null;
-  } else if (al_equal(head(head(eps)), idx)) {
-    return tail(head(eps));
-  } else {
-    return xaFncapEffParamAt(idx, tail(eps));
   }
 }
 
@@ -1051,7 +1026,7 @@ export function xaFncapRawtCallsEffP(stk: unknown): unknown {
       } else {
         return null;
       }
-    } else if (((pairp(x) === null) || (xaProperListP(x) === null) || (symbolp(head(x)) === null))) {
+    } else if (((pairp(x) === null) || (xaAsmProperListP(x) === null) || (symbolp(head(x)) === null))) {
       return null;
     } else {
       const hs = stringDowncase(al_str(head(x)));
@@ -1110,12 +1085,12 @@ export function xaFncapRawtNomEvars(stk: unknown, acc: unknown): unknown {
     if (symbolp(x)) {
       const ev = xaEffTokenName(x);
       return xaFncapRawtNomEvars(rem, (stringp(ev) ? xaFncapAddCap(ev, acc) : acc));
-    } else if (((pairp(x) === null) || (xaProperListP(x) === null))) {
+    } else if (((pairp(x) === null) || (xaAsmProperListP(x) === null))) {
       return xaFncapRawtNomEvars(rem, acc);
     } else if ((symbolp(head(x)) && al_equal(stringDowncase(al_str(head(x))), "fn"))) {
       const ps = xaNthSafe(1n, x);
       const r1 = cons(xaNthSafe(2n, x), rem);
-      return xaFncapRawtNomEvars((al_truthy(xaProperListP(ps)) ? xaRevPrepend(ps, r1) : r1), acc);
+      return xaFncapRawtNomEvars((al_truthy(xaAsmProperListP(ps)) ? xaRevPrepend(ps, r1) : r1), acc);
     } else if (al_truthy(xaEffListTargP(x))) {
       return xaFncapRawtNomEvars(xaRevPrepend(x, rem), acc);
     } else {
@@ -1162,7 +1137,7 @@ export function xaFncapEffTrackedP(e: unknown, bnd: unknown, stypes: unknown, de
       )
     );
   } else if (((pairp(e) === null) ||
-    (xaProperListP(e) === null) ||
+    (xaAsmProperListP(e) === null) ||
     (symbolp(head(e)) === null) ||
     (pairp(tail(e)) === null))) {
     return null;
@@ -1591,7 +1566,7 @@ export function xaFncapExpandEffArgs(args: unknown, idx: unknown, eps: unknown, 
     return cons(reverse(aacc), eacc);
   } else {
     const a = head(args);
-    const pe = xaFncapEffParamAt(idx, eps);
+    const pe = xaAirLBceAssoc(idx, eps);
     const sp = ((pe === null) ? null : xaFncapContSplit(a, bnd));
     if ((!(sp === null))) {
       const es = head(sp);
@@ -1610,7 +1585,7 @@ export function xaFncapScanEffArgsLoop(callee: unknown, args: unknown, idx: unkn
     return cons(st, sr);
   } else {
     const a = head(args);
-    const pe = xaFncapEffParamAt(idx, eps);
+    const pe = xaAirLBceAssoc(idx, eps);
     if ((pe === null)) {
       return xaFncapScanEffArgsLoop(callee, tail(args), (idx + 1n), eps, bnd, funs, stypes, notc, st, cons(cons(a, bnd), sr));
     } else {
@@ -1676,7 +1651,7 @@ export function xaFncapScanEffArgsLoop(callee: unknown, args: unknown, idx: unkn
 export function xaFncapContKind(a: unknown, bnd: unknown): unknown {
   if (((pairp(a) === null) ||
     (symbolp(head(a)) === null) ||
-    (xaProperListP(a) === null) ||
+    (xaAsmProperListP(a) === null) ||
     (pairp(tail(a)) === null) ||
     (!(xaSbHasP(al_str(head(a)), bnd) === null)))) {
     return 0n;
@@ -1817,7 +1792,7 @@ export function xaFncapScanHoCb(bn: unknown, cbt: unknown, args: unknown, bnd: u
   const nrest = xaListLen(rest);
   const abnd = xaFncapNoret(bnd, effctx);
   const npos = (al_equal(bn, "funcall") ? nrest : ((al_equal(bn, "apply") && (nrest > 0n)) ? (nrest - 1n) : 0n));
-  const td = xaTakeDrop(rest, npos, null);
+  const td = xaBeA64ParTakeDrop(rest, npos, null);
   const pr = xaFncapScanEffArgs(tn, head(td), 0n, eps, abnd, funs, nth(0n, effctx), xaNthSafe(3n, effctx), xaFncapStCallee(st, tn), xaPushExprsWith(abnd, rem, tail(td)));
   const st1 = (al_equal(bn, "funcall") ? head(pr) : xaFncapDynEffParams(tn, eps, npos, head(pr)));
   const st2 = (al_truthy(xaFncapFnNomEvarsP(tn, nth(0n, effctx))) ? xaFncapStInd(st1) : st1);
@@ -2146,7 +2121,7 @@ export function xaFncapDirectPushLetstar(bnds: unknown, body: unknown, nm: unkno
 export function xaFncapDirectPushCond(cls: unknown, inLam: unknown, stk: unknown): unknown {
   if ((cls === null)) {
     return stk;
-  } else if (((pairp(cls) === null) || (pairp(head(cls)) === null) || (xaProperListP(head(cls)) === null))) {
+  } else if (((pairp(cls) === null) || (pairp(head(cls)) === null) || (xaAsmProperListP(head(cls)) === null))) {
     return sym("bad");
   } else {
     return xaFncapDirectPushCond(tail(cls), inLam, xaPushExprsWith(inLam, stk, head(cls)));
@@ -2157,7 +2132,7 @@ export function xaFncapDirectPushCond(cls: unknown, inLam: unknown, stk: unknown
 export function xaFncapDirectPushCase(cls: unknown, inLam: unknown, stk: unknown): unknown {
   if ((cls === null)) {
     return stk;
-  } else if (((pairp(cls) === null) || (pairp(head(cls)) === null) || (xaProperListP(head(cls)) === null))) {
+  } else if (((pairp(cls) === null) || (pairp(head(cls)) === null) || (xaAsmProperListP(head(cls)) === null))) {
     return sym("bad");
   } else {
     return xaFncapDirectPushCase(tail(cls), inLam, xaPushExprsWith(inLam, stk, tail(head(cls))));
@@ -2184,7 +2159,7 @@ export function xaFncapVarDirectLoop(stk: unknown, nm: unknown): unknown {
       }
     } else if ((pairp(expr) === null)) {
       return xaFncapVarDirectLoop(rem, nm);
-    } else if ((xaProperListP(expr) === null)) {
+    } else if ((xaAsmProperListP(expr) === null)) {
       return null;
     } else {
       const hd = head(expr);
@@ -2230,7 +2205,7 @@ export function xaFncapVarDirectLoop(stk: unknown, nm: unknown): unknown {
             if (((pairp(args) === null) ||
               (pairp(tail(args)) === null) ||
               (pairp(tail(tail(args))) === null) ||
-              (xaProperListP(head(args)) === null))) {
+              (xaAsmProperListP(head(args)) === null))) {
               return null;
             } else {
               const sh = xaFncapSymInListP(nm, xaPureParamNames(head(args), null));
@@ -2477,7 +2452,7 @@ export function xaFncapPushIfRet(args: unknown, bnd: unknown, stk: unknown, effc
 /** Component types of a declared `(values T0 T1 ...)` return type, or `nil` for any other return type. */
 export function xaFncapValuesComps(rawret: unknown): unknown {
   if ((pairp(rawret) &&
-    al_truthy(xaProperListP(rawret)) &&
+    al_truthy(xaAsmProperListP(rawret)) &&
     symbolp(head(rawret)) &&
     al_equal(stringDowncase(al_str(head(rawret))), "values"))) {
     return tail(rawret);
@@ -3730,7 +3705,7 @@ export function xaFncapCheckEscfns(fn: unknown, hasdyn: unknown, istop: unknown,
     const efn = head(escfns);
     if (((!(al_equal(xaFncapFnMask(efn, info, globs), 0n))) ||
       al_truthy(xaFncapUnknownExtP(efn, funs, info, globs)))) {
-      if (((istop === null) && (hasdyn === null) && (xaTrdynThunkFnP(efn) === null))) {
+      if (((istop === null) && (hasdyn === null) && (xaAirVDynThunkP(efn) === null))) {
         throw new Error(("Capability error in " + (fn + (": effectful function " + (efn + " cannot escape as first-class value without !dyn")))));
       } else {
         return xaFncapCheckEscfns(fn, hasdyn, istop, tail(escfns), funs, info, globs, true);
@@ -3936,17 +3911,6 @@ export function xaFncapParamIdxMap(pnames: unknown, idx: unknown, acc: unknown):
   }
 }
 
-/** Checks whether an integer parameter index is already recorded in `xs`. */
-export function xaFncapIntInListP(x: unknown, xs: unknown): unknown {
-  if ((xs === null)) {
-    return null;
-  } else if (al_equal(x, head(xs))) {
-    return true;
-  } else {
-    return xaFncapIntInListP(x, tail(xs));
-  }
-}
-
 /**
  * Walks a function body to verify all dynamic calls target unshadowed parameters of the function directly,
  * returning the list of invoked parameter indices or `'bad` if any other indirect call occurs.
@@ -3979,7 +3943,7 @@ export function xaFncapParamIndLoop(stk: unknown, pmap: unknown, pset: unknown, 
             } else {
               const bnds = head(args);
               const s1 = xaFncapPushLetRhss(bnds, sh, rem);
-              const nsh = xaSymSetAddList(xaO2LetBndNames(bnds, null), sh);
+              const nsh = xaSymSetAddList(xaCapLetNames(bnds, null), sh);
               return xaFncapParamIndLoop(xaPushExprsWith(nsh, s1, tail(args)), pmap, pset, funs, info, globs, stypes, pidxs);
             }
           }
@@ -4055,7 +4019,7 @@ export function xaFncapParamIndLoop(stk: unknown, pmap: unknown, pset: unknown, 
               return sym("bad");
             } else if ((!(xaAvlGet(hn, pmap) === null))) {
               const pidx = tail(xaAvlGet(hn, pmap));
-              const np = (al_truthy(xaFncapIntInListP(pidx, pidxs)) ? pidxs : cons(pidx, pidxs));
+              const np = (al_truthy(xaAirDualStrMemP(pidx, pidxs)) ? pidxs : cons(pidx, pidxs));
               return xaFncapParamIndLoop(xaPushExprsWith(sh, rem, args), pmap, pset, funs, info, globs, stypes, np);
             } else if ((!(xaSbGetVal(hn, funs) === null))) {
               const frec = xaSbGetVal(hn, funs);
@@ -4082,7 +4046,7 @@ export function xaFncapParamIndLoop(stk: unknown, pmap: unknown, pset: unknown, 
                     const ph = xaAvlGet(tn, pmap);
                     if ((!(ph === null))) {
                       const pidx = tail(ph);
-                      const np = (al_truthy(xaFncapIntInListP(pidx, pidxs)) ? pidxs : cons(pidx, pidxs));
+                      const np = (al_truthy(xaAirDualStrMemP(pidx, pidxs)) ? pidxs : cons(pidx, pidxs));
                       return xaFncapParamIndLoop(s1, pmap, pset, funs, info, globs, stypes, np);
                     } else if ((al_truthy(xaSbHasP(tn, funs)) &&
                       (xaFncapUnknownExtP(tn, funs, info, globs) === null) &&

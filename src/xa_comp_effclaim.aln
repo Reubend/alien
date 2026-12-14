@@ -184,14 +184,10 @@
            (let ((ft0 (xa-gtyp-deref (car arg_vals) (car dyn))))
              (or (null ft0) (equal ft0 "fn") (equal (xa-gtyp-tp-ref-kind ft0) "fn"))))
     (let* ((lo (if (pairp args_orig) (car (reverse args_orig)) nil))
-           (n (+ (xa-list-len arg_vals) (if (and (pairp lo) (xa-proper-list-p lo)) (xa-list-len lo) 1))))
-      (xa-gtyp-chk-apply-claims hn (cdr arg_vals) (if (pairp args_orig) (cdr args_orig) nil) (xa-gtyp-any-params n nil)
+           (n (+ (xa-list-len arg_vals) (if (and (pairp lo) (xa-asm-proper-list-p lo)) (xa-list-len lo) 1))))
+      (xa-gtyp-chk-apply-claims hn (cdr arg_vals) (if (pairp args_orig) (cdr args_orig) nil) (xa-mac-mk-nils n nil)
         env state dyn))
     dyn))
-
-;; `n` parameters of unknown type (`any`), as a parameter type list.
-(def xa-gtyp-any-params (n acc)
-  (if (<= n 0) acc (xa-gtyp-any-params (- n 1) (cons nil acc))))
 
 ;; Join of an explicit user-written `any` (`("ea")`) with the other branch's type: keeps the claiming side when it owes
 ;; a negative effect obligation (after message 18 and positive-claim checks in `xa-gtyp-join-any-keep`), else stays `("ea")`.
@@ -319,7 +315,7 @@
 (def- xa-gtyp-ja-add-nil (acc)
   (cond
     ((or (eq acc 'ea) (eq acc 'any) (eq acc 'over)) acc)
-    ((xa-gtyp-or-member-p "nil" (car acc)) acc)
+    ((xa-air-h2l-bce-mem-p "nil" (car acc)) acc)
     (t (cons (cons "nil" (car acc)) (cdr acc)))))
 
 ;; Adds one member to a join-synthesized `any` accumulator `(rev-members . non-nil-count)` capped at `xa-gtyp-or-lim`;
@@ -338,7 +334,7 @@
      (xa-gtyp-ja-add (nth 1 m) (xa-gtyp-ja-add-nil acc)))
     ((and (pairp m) (equal (car m) "or"))
      (xa-gtyp-ja-add-list (nth 1 m) acc))
-    ((xa-gtyp-or-member-p m (car acc)) acc)
+    ((xa-air-h2l-bce-mem-p m (car acc)) acc)
     ((equal m "nil") (cons (cons "nil" (car acc)) (cdr acc)))
     ((>= (cdr acc) (xa-gtyp-or-lim)) 'over)
     (t (cons (cons m (car acc)) (+ (cdr acc) 1)))))
@@ -377,7 +373,7 @@
     (t (xa-gtyp-sexp-n (cdr stk) n lim))))
 
 ;; Drops `"nil"` entries from a member list tail-recursively.
-(def- xa-gtyp-drop-nil-loop (ms acc)
+(def xa-gtyp-drop-nil-loop (ms acc)
   (cond
     ((null ms) (reverse acc))
     ((equal (car ms) "nil") (xa-gtyp-drop-nil-loop (cdr ms) acc))

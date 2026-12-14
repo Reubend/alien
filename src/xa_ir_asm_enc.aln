@@ -1478,7 +1478,7 @@
       (t nil))))
 
 ;; Copy just the prefix leading up to a rewrite. The unchanged tail can be shared with the original IR.
-(def- xa-x64-compact-tc-prefix (xs end acc)
+(def xa-x64-compact-tc-prefix (xs end acc)
   (if (eq xs end) acc (xa-x64-compact-tc-prefix (cdr xs) end (cons (car xs) acc))))
 
 ;; Replace immediate TC stores after existing producers, saving four bytes without new instructions or clobbers.
@@ -2311,12 +2311,6 @@
     acc
     (xa-obj-unpack-pk (fxshr val 8) (fx- cnt 1) (cons (fxand val 255) acc))))
 
-;; Push n zero bytes onto reversed byte list acc.
-(def xa-obj-unpack-zeros (n acc)
-  (if (fx<= n 0)
-    acc
-    (xa-obj-unpack-zeros (fx- n 1) (cons 0 acc))))
-
 ;; Push raw bytes of string s[i..lim) onto reversed byte list acc.
 (def xa-obj-unpack-str (s i lim acc)
   (if (fx>= i lim)
@@ -2331,7 +2325,7 @@
       (xa-obj-unpack-chunks-loop (cdr xs)
         (cond
           ((stringp ch) (xa-obj-unpack-str ch 0 (len ch) acc))
-          ((< ch 0) (xa-obj-unpack-zeros (- 0 ch) acc))
+          ((< ch 0) (xa-gcd-zeros (- 0 ch) acc))
           (t (xa-obj-unpack-pk ch (fxshr ch 56) acc)))))))
 
 ;; Grow zero padding geometrically so a large .zero form never allocates one cell per byte.

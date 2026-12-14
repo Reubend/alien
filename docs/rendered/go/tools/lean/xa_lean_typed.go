@@ -184,6 +184,13 @@ func alPut(m any, k, v any) any {
 	return m
 }
 func alHas(m any, k any) bool { if mp, ok := m.(map[any]any); ok { _, ok := mp[k]; return ok }; panic("map-has: expected map") }
+func alDel(m any, k any) map[any]any {
+	mp, ok := m.(map[any]any)
+	if !ok { panic("map-del: expected map") }
+	out := make(map[any]any, len(mp))
+	for mk, mv := range mp { if mk != k { out[mk] = mv } }
+	return out
+}
 func alNarrow[T any](x any) T {
 	var zero T
 	if x == nil { return zero }
@@ -4427,17 +4434,19 @@ func xalTypedExprCore(expr any, vt any, tsigs any, tenv any, propCtx any, expect
 		aop := xalTypedArithOp(hd)
 		fxop := xalFxBinIntFn(hd)
 		cop := xalTypedCmpOp(hd)
+		fxOk := (!(alGet(vt, 19) == nil))
+		vt_2 := func() any { if alTruthy(fxOk) { return alDel(vt, 19) }; return vt }()
 		vmap := xalTenvVmap(tenv)
 		sop := xalTenvSop(tenv)
 		smap := xalTenvSmap(tenv)
 		dmap := xalTenvDmap(tenv)
 		if (!(aop == nil)) {
 			if (alEqual(aop, "Int.fdiv") || alEqual(aop, "Int.fmod")) {
-				if ((!(len_2 == 2)) || (!(alTruthy(xalDivDivisorSafeP(nth(1, args), vt, nil))))) {
+				if ((!(len_2 == 2)) || (!(alTruthy(xalDivDivisorSafeP(nth(1, args), vt_2, nil))))) {
 					return nil
 				} else {
 					return xalLetOkNil(
-						(ir(xalIntArgsTyped(args, vt, tsigs, tenv, nil, nil)))(),
+						(ir(xalIntArgsTyped(args, vt_2, tsigs, tenv, nil, nil)))(),
 						alCons(xalIntArithKind(alHead(ir)), xalIntArithTerm(aop, alHead(ir), alTail(ir))),
 					)
 				}
@@ -4450,7 +4459,7 @@ func xalTypedExprCore(expr any, vt any, tsigs any, tenv any, propCtx any, expect
 					return nil
 				}
 			} else if (len_2 == 1) {
-				r := xalTypedExpr(alHead(args), vt, tsigs, tenv, nil, alSym("int"))
+				r := xalTypedExpr(alHead(args), vt_2, tsigs, tenv, nil, alSym("int"))
 				if ((r == nil) || (!(alTruthy(xalnTagP(r, alSym("int"))) || alTruthy(xalUtdIntP(alHead(r)))))) {
 					return nil
 				} else if alEqual(aop, "-") {
@@ -4460,50 +4469,53 @@ func xalTypedExprCore(expr any, vt any, tsigs any, tenv any, propCtx any, expect
 				}
 			} else {
 				return xalLetOkNil(
-					(ir(xalIntArgsTyped(args, vt, tsigs, tenv, nil, nil)))(),
+					(ir(xalIntArgsTyped(args, vt_2, tsigs, tenv, nil, nil)))(),
 					alCons(xalIntArithKind(alHead(ir)), xalIntArithTerm(aop, alHead(ir), alTail(ir))),
 				)
 			}
 		} else if (!(fxop == nil)) {
-			if (!(alTruthy(xalFix61ExprListP(args, vt)))) {
+			if ((!alTruthy(fxOk)) && (!(alTruthy(xalFix61ExprListP(args, vt_2))))) {
 				return nil
-			} else if (alEq(hd, alSym("fx-")) && (len_2 == 1)) {
-				r := xalTypedExpr(alHead(args), vt, tsigs, tenv, nil, alSym("int"))
-				if ((r == nil) || (!(alTruthy(xalnTagP(r, alSym("int")))))) {
-					return nil
-				} else {
-					return alCons(alSym("int"), alCat("(aFxSubInt 0 ", alTail(r), ")"))
-				}
-			} else if ((alEq(hd, alSym("fx+")) || alEq(hd, alSym("fx*"))) && (len_2 == 1)) {
-				r := xalTypedExpr(alHead(args), vt, tsigs, tenv, nil, alSym("int"))
-				if ((r == nil) || (!(alTruthy(xalnTagP(r, alSym("int")))))) {
-					return nil
-				} else {
-					return alCons(alSym("int"), alCat("(aFxWrap ", alTail(r), ")"))
-				}
-			} else if alTruthy(xalFxDivOpP(hd)) {
-				if ((!(len_2 == 2)) || (!(alTruthy(xalDivDivisorSafeP(nth(1, args), vt, true))))) {
-					return nil
-				} else {
+			} else {
+				vtFx := alPut(vt_2, 19, true)
+				if (alEq(hd, alSym("fx-")) && (len_2 == 1)) {
+					r := xalTypedExpr(alHead(args), vtFx, tsigs, tenv, nil, alSym("int"))
+					if ((r == nil) || (!(alTruthy(xalnTagP(r, alSym("int")))))) {
+						return nil
+					} else {
+						return alCons(alSym("int"), alCat("(aFxSubInt 0 ", alTail(r), ")"))
+					}
+				} else if ((alEq(hd, alSym("fx+")) || alEq(hd, alSym("fx*"))) && (len_2 == 1)) {
+					r := xalTypedExpr(alHead(args), vtFx, tsigs, tenv, nil, alSym("int"))
+					if ((r == nil) || (!(alTruthy(xalnTagP(r, alSym("int")))))) {
+						return nil
+					} else {
+						return alCons(alSym("int"), alCat("(aFxWrap ", alTail(r), ")"))
+					}
+				} else if alTruthy(xalFxDivOpP(hd)) {
+					if ((!(len_2 == 2)) || (!(alTruthy(xalDivDivisorSafeP(nth(1, args), vt_2, true))))) {
+						return nil
+					} else {
+						return xalLetOkNil(
+							(rs(xalTypedExprList(args, vtFx, tsigs, tenv, alSym("int"), nil)))(),
+							alCons(alSym("int"), xalFoldLeft(fxop, alTail(rs), alHead(rs))),
+						)
+					}
+				} else if alTruthy(func() any { if alTruthy(xalIntBinOnlyOpP(hd)) { return (len_2 == 2) }; return (len_2 >= 2) }()) {
 					return xalLetOkNil(
-						(rs(xalTypedExprList(args, vt, tsigs, tenv, alSym("int"), nil)))(),
+						(rs(xalTypedExprList(args, vtFx, tsigs, tenv, alSym("int"), nil)))(),
 						alCons(alSym("int"), xalFoldLeft(fxop, alTail(rs), alHead(rs))),
 					)
+				} else {
+					return nil
 				}
-			} else if alTruthy(func() any { if alTruthy(xalIntBinOnlyOpP(hd)) { return (len_2 == 2) }; return (len_2 >= 2) }()) {
-				return xalLetOkNil(
-					(rs(xalTypedExprList(args, vt, tsigs, tenv, alSym("int"), nil)))(),
-					alCons(alSym("int"), xalFoldLeft(fxop, alTail(rs), alHead(rs))),
-				)
-			} else {
-				return nil
 			}
 		} else if (!(cop == nil)) {
-			if ((!(len_2 == 2)) || (alTruthy(xalFxCmpOpP(hd)) && (!(alTruthy(xalFix61ExprListP(args, vt)))))) {
+			if ((!(len_2 == 2)) || (alTruthy(xalFxCmpOpP(hd)) && (!(alTruthy(xalFix61ExprListP(args, vt_2)))))) {
 				return nil
 			} else {
-				r0 := xalTypedExpr(nth(0, args), vt, tsigs, tenv, nil, nil)
-				r1 := xalTypedExpr(nth(1, args), vt, tsigs, tenv, nil, nil)
+				r0 := xalTypedExpr(nth(0, args), vt_2, tsigs, tenv, nil, nil)
+				r1 := xalTypedExpr(nth(1, args), vt_2, tsigs, tenv, nil, nil)
 				if ((!(r0 == nil)) &&
 					(!(r1 == nil)) &&
 					(alTruthy(xalIntOperandPairOkP(alHead(r0), alHead(r1), xalFxCmpOpP(hd))) ||
@@ -4521,9 +4533,9 @@ func xalTypedExprCore(expr any, vt any, tsigs any, tenv any, propCtx any, expect
 			if (!(len_2 == 2)) {
 				return nil
 			} else {
-				r0a := xalTypedExpr(nth(0, args), vt, tsigs, tenv, nil, nil)
-				r1 := func() any { if (!(r0a == nil)) { return xalTypedExpr(nth(1, args), vt, tsigs, tenv, nil, alHead(r0a)) }; return xalTypedExpr(nth(1, args), vt, tsigs, tenv, nil, nil) }()
-				r0 := func() any { if ((r0a == nil) && (!(r1 == nil))) { return xalTypedExpr(nth(0, args), vt, tsigs, tenv, nil, alHead(r1)) }; return r0a }()
+				r0a := xalTypedExpr(nth(0, args), vt_2, tsigs, tenv, nil, nil)
+				r1 := func() any { if (!(r0a == nil)) { return xalTypedExpr(nth(1, args), vt_2, tsigs, tenv, nil, alHead(r0a)) }; return xalTypedExpr(nth(1, args), vt_2, tsigs, tenv, nil, nil) }()
+				r0 := func() any { if ((r0a == nil) && (!(r1 == nil))) { return xalTypedExpr(nth(0, args), vt_2, tsigs, tenv, nil, alHead(r1)) }; return r0a }()
 				if ((!(r0 == nil)) &&
 					(!(r1 == nil)) &&
 					(alTruthy(xalT12SymCmpOkP(alHead(r0), alHead(r1))) ||
@@ -4538,7 +4550,7 @@ func xalTypedExprCore(expr any, vt any, tsigs any, tenv any, propCtx any, expect
 			if (!(len_2 == 1)) {
 				return nil
 			} else {
-				r := xalTypedExpr(alHead(args), vt, tsigs, tenv, nil, alSym("bool"))
+				r := xalTypedExpr(alHead(args), vt_2, tsigs, tenv, nil, alSym("bool"))
 				if alTruthy(xalBoolishP(r)) {
 					return alCons(alSym("bool"), alCat("(!", alTail(r), ")"))
 				} else {
@@ -4550,7 +4562,7 @@ func xalTypedExprCore(expr any, vt any, tsigs any, tenv any, propCtx any, expect
 				hd,
 				args,
 				len_2,
-				vt,
+				vt_2,
 				tsigs,
 				tenv,
 				propCtx,

@@ -326,13 +326,6 @@
     (and fb (xa-be-leaf-rw-cold-p fb)
          (or (xa-be-leaf-rw-bail-term-p (xa-be-leaf-rb-term fb)) (xa-be-leaf-rw-r8-body-ok-p ref fb)))))
 
-;; Filter R1 `br` candidates against precomputed `keep-w2` map `km`.
-(def xa-be-leaf-ub-r1-cands (bs km acc)
-  (cond
-    ((null bs) (reverse acc))
-    ((has km (car bs)) (xa-be-leaf-ub-r1-cands (cdr bs) km acc))
-    (t (xa-be-leaf-ub-r1-cands (cdr bs) km (cons (car bs) acc)))))
-
 ;; Non-entry blocks with non-empty params and pred-count == 1 (R10s single-predecessor param elimination candidates).
 (def xa-be-leaf-ub-sp-blks (ref)
   (xa-be-leaf-ub-sp-loop ref (cdr (get ref "order")) (xa-be-leaf-rw-pred-counts ref) nil))
@@ -351,7 +344,7 @@
   (let* ((s0 (xa-be-leaf-ub-warm (list (xa-be-leaf-rw-dirty (put (nth 0 s) "round" r)) (nth 1 s) nil (nth 3 s))))
          (km (xa-be-leaf-ub-keep-w2-map (nth 0 s0)))
          (s1 (xa-be-leaf-ub-try-each s0 r 'R1
-               (xa-be-leaf-ub-r1-cands (xa-be-leaf-ub-blks-by-top (nth 0 s0) (get (nth 0 s0) "order") "br") km nil)))
+               (xa-be-leaf-rw-unseen (xa-be-leaf-ub-blks-by-top (nth 0 s0) (get (nth 0 s0) "order") "br") km nil)))
          (has-sa (or (fx> (map-len (get (nth 0 s1) "bigs")) 0)
                      (pairp (xa-be-leaf-ub-insts-where (nth 0 s1) (get (nth 0 s1) "order") '("l.alloc") "ptr" nil))))
          (s1s (if has-sa (xa-be-leaf-ub-try-each s1 r 'R10s (xa-be-leaf-ub-sp-blks (nth 0 s1))) s1))

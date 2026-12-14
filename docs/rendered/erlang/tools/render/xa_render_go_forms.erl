@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 69 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 70 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xar_go_emit_ret_str/4, xar_go_emit_pass/3, xar_go_emit_let_line/5, xar_go_let_prep_loop/5, xar_go_emit_let_bnds/3, xar_go_letstar_emit_loop/5, xar_go_mvlet_bind_loop/5, xar_go_emit_mvlet/6, xar_go_render_if_chain/10, xar_go_render_cond_chain/8, xar_go_switch_keys_list/2, xar_go_render_switch_clauses/8, xar_go_render_case_stmt/7, xar_go_render_match_stmt/7, xar_go_render_recv_match_stmt/6, xar_go_render_stmts/7, xar_go_record_param_types/3, xar_go_fmt_params/4, xar_go_render_defun_env/4, xar_go_fmt_tparams_decl/2, xar_go_trait_name_in/4, xar_go_sig_params/6, xar_go_sig_args/3, xar_go_trait_methods/6, xar_go_render_trait_env/3, xar_go_default_ref/5, xar_go_defaults_name/2, xar_go_trait_defaults/7, xar_go_mod_fn_name_for/4, xar_go_mod_fn_name/4, xar_go_impl_methods/7, xar_go_any_params/3, xar_go_assert_args/6, xar_go_forwarder_clauses/9, xar_go_any_tparams_stbl/2, xar_go_common_ret_type/6, xar_go_trait_forwarders/8, xar_go_impl_ty_label/3, xar_go_render_impl_env/3, xar_go_impl_embeds/9, xar_go_impl_recv_in/4, xar_go_render_impl_bodies/4, xar_go_fmt_tparams_use/1, xar_go_prep_struct_fields/10, xar_go_struct_field_lines/3, xar_go_render_defstruct_env/3, xar_go_render_data_variants/9, xar_go_render_data_env/3, xar_go_render_type_alias_env/3, xar_go_render_import/2, xar_go_render_module_env/6, xar_go_render_top_form/7, xar_go_render_top_loop/8, xar_go_prelude_code/1, xar_go_render_prelude/1, xar_go_render_banner/2, xar_go_extract_param_tys/3, xar_go_prescan_data_variants/9, xar_go_prescan_extras/4, xar_render_go_program_full/4, xar_render_go_program_src/3, al_toplevel/0]).
 
@@ -191,101 +191,225 @@ xar_go_emit_mvlet(Vars, Prod, Body, Lvl, Env, Stbl) ->
             {values, Env2, (Pad ++ string_join(Nms, ", ") ++ Op ++ Rhs ++ "\n")}
     end.
 
-%% Render nested `(if ...)` trees as flat Go `if` / `else if` / `else` chains, omitting empty `else` blocks in void mode.
-xar_go_render_if_chain(Tst, Thn, Els, Mode, Lvl, Env, Stbl, IsFirst, MultiRet, Acc) ->
-    Pad = xar_go_indent(Lvl),
-    Cstr = xar_indent_cont(xar_go_render_cond(Tst, Env, Stbl), Pad),
-    Hdr = (Pad ++ case al_truthy(IsFirst) of
+%% Tail-recursively render arbitrarily deep nested Go `if`/`cond` statements in O(1) stack and O(N) time.
+% local
+% -spec xar_go_ifcond_loop(any(), any(), any(), any(), any()) -> string().
+xar_go_ifcond_loop(Work, Mode, Stbl, MultiRet, Acc) ->
+    case (Work =:= nil orelse Work =:= []) of
+        true -> bytes_concat(lists:reverse(Acc));
+        false ->
+            Fr = al_car(Work),
+            Rem = al_cdr(Work),
+            Tag = al_at(Fr, 0),
+            case (Tag =:= raw) of
+                true -> xar_go_ifcond_loop(Rem, Mode, Stbl, MultiRet, al_cons(al_at(Fr, 1), Acc));
+                false -> case (Tag =:= stmts) of
+                    true -> xar_go_ifcond_loop(
+                        Rem,
+                        Mode,
+                        Stbl,
+                        MultiRet,
+                        al_cons(xar_go_render_stmts(al_at(Fr, 1), Mode, al_at(Fr, 2), al_at(Fr, 3), Stbl, MultiRet, nil), Acc)
+                    );
+                    false -> case (Tag =:= stmt) of
+                        true -> E = al_at(Fr, 1),
+                        Lvl = al_at(Fr, 2),
+                        Env = al_at(Fr, 3),
+                        Ip = xar_if_parts(E),
+                        case (not (Ip =:= nil orelse Ip =:= [])) of
+                            true -> xar_go_ifcond_loop(
+                                al_cons(al_vec(['if-chain', al_at(Ip, 0), al_at(Ip, 1), al_at(Ip, 2), Lvl, true, Env]), Rem),
+                                Mode,
+                                Stbl,
+                                MultiRet,
+                                Acc
+                            );
+                            false -> case ((is_list(E) andalso E =/= []) andalso is_atom(al_car(E)) andalso (al_car(E) =:= 'cond')) of
+                                true -> xar_go_ifcond_loop(
+                                    al_cons(al_vec(['cond-chain', al_cdr(E), Lvl, true, Env]), Rem),
+                                    Mode,
+                                    Stbl,
+                                    MultiRet,
+                                    Acc
+                                );
+                                false -> xar_go_ifcond_loop(
+                                    Rem,
+                                    Mode,
+                                    Stbl,
+                                    MultiRet,
+                                    al_cons(xar_go_render_stmts([E], Mode, Lvl, Env, Stbl, MultiRet, nil), Acc)
+                                )
+                            end
+                        end;
+                        false -> case (Tag =:= 'if-chain') of
+                            true -> Tst = al_at(Fr, 1),
+                            Thn = al_at(Fr, 2),
+                            Els = al_at(Fr, 3),
+                            Lvl_1 = al_at(Fr, 4),
+                            IsFirst = al_at(Fr, 5),
+                            Env_1 = al_at(Fr, 6),
+                            Pad = xar_go_indent(Lvl_1),
+                            Cstr = xar_indent_cont(xar_go_render_cond(Tst, Env_1, Stbl), Pad),
+                            Hdr = (Pad ++ case al_truthy(IsFirst) of
     true -> "if ";
     false -> "} else if "
 end ++ Cstr ++ " {\n"),
-    ThnS = xar_go_render_stmts([Thn], Mode, al_wrap((Lvl + 1)), Env, Stbl, MultiRet, nil),
-    Acc1 = [ThnS | al_cons(Hdr, Acc)],
-    case ((is_list(Els) andalso Els =/= []) andalso
-        is_atom(al_car(Els)) andalso
-        (al_car(Els) =:= 'if') andalso
-        (xar_proper_list_len(al_cdr(Els)) >= 2)) of
-        true -> Ea = al_cdr(Els),
-        Et = al_car(Ea),
-        Eth = al_car(al_cdr(Ea)),
-        Eel = case al_pairp(al_cdr(al_cdr(Ea))) of
-            true -> al_car(al_cdr(al_cdr(Ea)));
-            false -> nil
-        end,
-        xar_go_render_if_chain(Et, Eth, Eel, Mode, Lvl, Env, Stbl, nil, MultiRet, Acc1);
-        false -> case ((Els =:= nil orelse Els =:= []) andalso (Mode =:= "void")) of
-            true -> bytes_concat(lists:reverse(al_cons((Pad ++ "}\n"), Acc1)));
-            false -> case ((Els =:= nil orelse Els =:= []) andalso (Mode =:= "ret-typed")) of
-                true -> Ehdr = (Pad ++ "} else {\n"),
-                bytes_concat(lists:reverse([(Pad ++ "}\n") | [xar_go_emit_nil_fallback(Mode, al_wrap((Lvl + 1)), MultiRet) | al_cons(Ehdr, Acc1)]]));
-                false -> Ehdr_1 = (Pad ++ "} else {\n"),
-                ElsS = xar_go_render_stmts([Els], Mode, al_wrap((Lvl + 1)), Env, Stbl, MultiRet, nil),
-                bytes_concat(lists:reverse([(Pad ++ "}\n") | [ElsS | al_cons(Ehdr_1, Acc1)]]))
-            end
-        end
-    end.
-
-%% Render `(cond ...)` clauses as Go `if` / `else if` / `else` statements, preserving single-eval test-only clauses.
-xar_go_render_cond_chain(Clauses, Mode, Lvl, Env, Stbl, IsFirst, MultiRet, Acc) ->
-    case (not (is_list(Clauses) andalso Clauses =/= [])) of
-        true ->
-            case (not (Mode =:= "void")) of
-                true -> Pad = xar_go_indent(Lvl),
-                Tail = case al_truthy(IsFirst) of
-                    true -> xar_go_emit_nil_fallback(Mode, Lvl, MultiRet);
-                    false -> (Pad ++ "} else {\n" ++ xar_go_emit_nil_fallback(Mode, al_wrap((Lvl + 1)), MultiRet) ++ Pad ++ "}\n")
-                end,
-                bytes_concat(lists:reverse(al_cons(Tail, Acc)));
-                false -> case al_truthy(IsFirst) of
-                    true -> bytes_concat(lists:reverse(Acc));
-                    false -> bytes_concat(lists:reverse(al_cons((xar_go_indent(Lvl) ++ "}\n"), Acc)))
-                end
-            end;
-        false ->
-            Cl = al_car(Clauses),
-            Rem = al_cdr(Clauses),
-            case (not (is_list(Cl) andalso Cl =/= [])) of
-                true -> xar_go_render_cond_chain(Rem, Mode, Lvl, Env, Stbl, IsFirst, MultiRet, Acc);
-                false ->
-                    Tst = al_car(Cl),
-                    NoBody = al_null(al_cdr(Cl)),
-                    Body = case al_truthy(NoBody) of
-                        true -> [Tst];
-                        false -> al_cdr(Cl)
-                    end,
-                    IsElse = (((Tst =:= true) andalso al_null(maps:get("t", xar_env_rmap(Env), nil))) orelse
-                        ((is_list(Tst) andalso Tst =/= []) andalso
-                            (al_car(Tst) =:= quote) andalso
-                            (al_car(al_cdr(Tst)) =:= true))),
-                    Pad_1 = xar_go_indent(Lvl),
-                    case al_truthy(IsElse) of
-                        true -> case al_truthy(IsFirst) of
-                            true -> bytes_concat(lists:reverse(al_cons(xar_go_render_stmts(Body, Mode, Lvl, Env, Stbl, MultiRet, nil), Acc)));
-                            false ->
-                                Hdr = (Pad_1 ++ "} else {\n"),
-                                Bstr = xar_go_render_stmts(Body, Mode, al_wrap((Lvl + 1)), Env, Stbl, MultiRet, nil),
-                                bytes_concat(lists:reverse([(Pad_1 ++ "}\n") | [Bstr | al_cons(Hdr, Acc)]]))
-                        end;
-                        false -> case al_truthy(NoBody) of
-                            true -> {values, Cv, Env2} = xar_go_env_alloc('__xar_cond', Env),
-                            Tstr = xar_indent_cont(xar_go_render_expr(Tst, Env, Stbl), Pad_1),
-                            Hdr_1 = (Pad_1 ++ case al_truthy(IsFirst) of
+                            Eip = xar_if_parts(Els),
+                            After = case (not (Eip =:= nil orelse Eip =:= [])) of
+                                true -> al_cons(al_vec(['if-chain', al_at(Eip, 0), al_at(Eip, 1), al_at(Eip, 2), Lvl_1, nil, Env_1]), Rem);
+                                false -> case ((Els =:= nil orelse Els =:= []) andalso (Mode =:= "void")) of
+                                    true -> al_cons(al_vec([raw, (Pad ++ "}\n")]), Rem);
+                                    false -> case ((Els =:= nil orelse Els =:= []) andalso (Mode =:= "ret-typed")) of
+                                        true -> al_cons(al_vec([
+    raw,
+    (Pad ++ "} else {\n" ++ xar_go_emit_nil_fallback(Mode, al_wrap((Lvl_1 + 1)), MultiRet) ++ Pad ++ "}\n")
+]), Rem);
+                                        false -> [al_vec([raw, (Pad ++ "} else {\n")]) | [al_vec([stmt, Els, al_wrap((Lvl_1 + 1)), Env_1]) | al_cons(al_vec([raw, (Pad ++ "}\n")]), Rem)]]
+                                    end
+                                end
+                            end,
+                            xar_go_ifcond_loop(
+                                al_cons(al_vec([stmt, Thn, al_wrap((Lvl_1 + 1)), Env_1]), After),
+                                Mode,
+                                Stbl,
+                                MultiRet,
+                                al_cons(Hdr, Acc)
+                            );
+                            false -> Clauses = al_at(Fr, 1),
+                            Lvl_2 = al_at(Fr, 2),
+                            IsFirst_1 = al_at(Fr, 3),
+                            Env_2 = al_at(Fr, 4),
+                            case (not (is_list(Clauses) andalso Clauses =/= [])) of
+                                true ->
+                                    Tail = case (not (Mode =:= "void")) of
+                                        true -> Pad_1 = xar_go_indent(Lvl_2),
+                                        case al_truthy(IsFirst_1) of
+                                            true -> xar_go_emit_nil_fallback(Mode, Lvl_2, MultiRet);
+                                            false -> (Pad_1 ++ "} else {\n" ++ xar_go_emit_nil_fallback(Mode, al_wrap((Lvl_2 + 1)), MultiRet) ++ Pad_1 ++ "}\n")
+                                        end;
+                                        false -> case al_truthy(IsFirst_1) of
+                                            true -> "";
+                                            false -> (xar_go_indent(Lvl_2) ++ "}\n")
+                                        end
+                                    end,
+                                    xar_go_ifcond_loop(
+                                        Rem,
+                                        Mode,
+                                        Stbl,
+                                        MultiRet,
+                                        case (al_len(Tail) =:= 0) of
+                                            true -> Acc;
+                                            false -> al_cons(Tail, Acc)
+                                        end
+                                    );
+                                false ->
+                                    Cl = al_car(Clauses),
+                                    Crem = al_cdr(Clauses),
+                                    case (not (is_list(Cl) andalso Cl =/= [])) of
+                                        true ->
+                                            xar_go_ifcond_loop(
+                                                al_cons(al_vec(['cond-chain', Crem, Lvl_2, IsFirst_1, Env_2]), Rem),
+                                                Mode,
+                                                Stbl,
+                                                MultiRet,
+                                                Acc
+                                            );
+                                        false ->
+                                            Tst_1 = al_car(Cl),
+                                            NoBody = al_null(al_cdr(Cl)),
+                                            Body = case al_truthy(NoBody) of
+                                                true -> [Tst_1];
+                                                false -> al_cdr(Cl)
+                                            end,
+                                            IsElse = (((Tst_1 =:= true) andalso al_null(maps:get("t", xar_env_rmap(Env_2), nil))) orelse
+                                                ((is_list(Tst_1) andalso Tst_1 =/= []) andalso
+                                                    (al_car(Tst_1) =:= quote) andalso
+                                                    (al_car(al_cdr(Tst_1)) =:= true))),
+                                            Pad_2 = xar_go_indent(Lvl_2),
+                                            Bfr = case ((is_list(Body) andalso Body =/= []) andalso al_null(al_cdr(Body))) of
+                                                true ->
+                                                    al_vec([
+                                                        stmt,
+                                                        al_car(Body),
+                                                        case (al_truthy(IsElse) andalso al_truthy(IsFirst_1)) of
+                                                            true -> Lvl_2;
+                                                            false -> al_wrap((Lvl_2 + 1))
+                                                        end,
+                                                        Env_2
+                                                    ]);
+                                                false ->
+                                                    al_vec([
+                                                        stmts,
+                                                        Body,
+                                                        case (al_truthy(IsElse) andalso al_truthy(IsFirst_1)) of
+                                                            true -> Lvl_2;
+                                                            false -> al_wrap((Lvl_2 + 1))
+                                                        end,
+                                                        Env_2
+                                                    ])
+                                            end,
+                                            case al_truthy(IsElse) of
+                                                true -> case al_truthy(IsFirst_1) of
+                                                    true -> xar_go_ifcond_loop(al_cons(Bfr, Rem), Mode, Stbl, MultiRet, Acc);
+                                                    false ->
+                                                        xar_go_ifcond_loop(
+                                                            [Bfr | al_cons(al_vec([raw, (Pad_2 ++ "}\n")]), Rem)],
+                                                            Mode,
+                                                            Stbl,
+                                                            MultiRet,
+                                                            al_cons((Pad_2 ++ "} else {\n"), Acc)
+                                                        )
+                                                end;
+                                                false -> case al_truthy(NoBody) of
+                                                    true -> {values, Cv, Env2} = xar_go_env_alloc('__xar_cond', Env_2),
+                                                    Tstr = xar_indent_cont(xar_go_render_expr(Tst_1, Env_2, Stbl), Pad_2),
+                                                    Hdr_1 = (Pad_2 ++ case al_truthy(IsFirst_1) of
     true -> "if ";
     false -> "} else if "
 end ++ Cv ++ " := " ++ Tstr ++ "; alTruthy(" ++ Cv ++ ") {\n"),
-                            Bstr_1 = xar_go_emit_ret_str(Cv, Mode, al_wrap((Lvl + 1)), MultiRet),
-                            xar_go_render_cond_chain(Rem, Mode, Lvl, Env2, Stbl, nil, MultiRet, [Bstr_1 | al_cons(Hdr_1, Acc)]);
-                            false -> Cstr = xar_indent_cont(xar_go_render_cond(Tst, Env, Stbl), Pad_1),
-                            Hdr_2 = (Pad_1 ++ case al_truthy(IsFirst) of
+                                                    Bstr = xar_go_emit_ret_str(Cv, Mode, al_wrap((Lvl_2 + 1)), MultiRet),
+                                                    xar_go_ifcond_loop(
+                                                        al_cons(al_vec(['cond-chain', Crem, Lvl_2, nil, Env2]), Rem),
+                                                        Mode,
+                                                        Stbl,
+                                                        MultiRet,
+                                                        [Bstr | al_cons(Hdr_1, Acc)]
+                                                    );
+                                                    false -> Cstr_1 = xar_indent_cont(xar_go_render_cond(Tst_1, Env_2, Stbl), Pad_2),
+                                                    Hdr_2 = (Pad_2 ++ case al_truthy(IsFirst_1) of
     true -> "if ";
     false -> "} else if "
-end ++ Cstr ++ " {\n"),
-                            Bstr_2 = xar_go_render_stmts(Body, Mode, al_wrap((Lvl + 1)), Env, Stbl, MultiRet, nil),
-                            xar_go_render_cond_chain(Rem, Mode, Lvl, Env, Stbl, nil, MultiRet, [Bstr_2 | al_cons(Hdr_2, Acc)])
+end ++ Cstr_1 ++ " {\n"),
+                                                    xar_go_ifcond_loop(
+                                                        [Bfr | al_cons(al_vec(['cond-chain', Crem, Lvl_2, nil, Env_2]), Rem)],
+                                                        Mode,
+                                                        Stbl,
+                                                        MultiRet,
+                                                        al_cons(Hdr_2, Acc)
+                                                    )
+                                                end
+                                            end
+                                    end
+                            end
                         end
                     end
+                end
             end
     end.
+
+%% Render nested `(if ...)` trees as flat Go `if` / `else if` / `else` chains, omitting empty `else` blocks in void mode.
+xar_go_render_if_chain(Tst, Thn, Els, Mode, Lvl, Env, Stbl, IsFirst, MultiRet, Acc) ->
+    xar_go_ifcond_loop(
+        [al_vec(['if-chain', Tst, Thn, Els, Lvl, IsFirst, Env])],
+        Mode,
+        Stbl,
+        MultiRet,
+        Acc
+    ).
+
+%% Render `(cond ...)` clauses as Go `if` / `else if` / `else` statements, preserving single-eval test-only clauses.
+xar_go_render_cond_chain(Clauses, Mode, Lvl, Env, Stbl, IsFirst, MultiRet, Acc) ->
+    xar_go_ifcond_loop([al_vec(['cond-chain', Clauses, Lvl, IsFirst, Env])], Mode, Stbl, MultiRet, Acc).
 
 %% Render a list of `(case ...)` datum keys as comma-separated Go `case` literal expressions.
 xar_go_switch_keys_list(Ks, Acc) ->

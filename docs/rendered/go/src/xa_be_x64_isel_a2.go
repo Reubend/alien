@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 75 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 74 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -149,15 +149,6 @@ func alCons(h, t any) AlPair { return AlPair{Head: h, Tail: t} }
 func alHead(x any) any { return x.(AlPair).Head }
 func alTail(x any) any { return x.(AlPair).Tail }
 func alGet(m any, k any) any { if mp, ok := m.(map[any]any); ok { return mp[k] }; panic("get: expected map[any]any") }
-func alPut(m any, k, v any) any {
-	if mp, ok := m.(map[any]any); ok {
-		out := make(map[any]any, len(mp)+1)
-		for mk, mv := range mp { out[mk] = mv }
-		out[k] = v
-		return out
-	}
-	return m
-}
 
 // Lower indexed `l.loadx` without forced zero-extension via `xa-be-x64-emit-loadx-ex`.
 func xaBeX64EmitLoadx(dstXloc any, args any, dty any, locMap any, vmap any, fr any, dataMap any, st any) any {
@@ -354,15 +345,6 @@ func xaBeX64EmitStoreWb(args any, locMap any, vmap any, fr any, dataMap any, st 
 	__th_18 := xaBeX64EmitCold([]any{0, lcall}, __th_17)
 	__th_19 := xaBeX64EmitCold([]any{9, "rt_rem_slot"}, __th_18)
 	return xaBeX64EmitCold([]any{7, lskip}, __th_19)
-}
-
-// Indexes the RA cold-safepoint save plan by linear instruction position.
-func xaBeX64SavePlanMap(plan any, m any) any {
-	if (plan == nil) {
-		return m
-	} else {
-		return xaBeX64SavePlanMap(alTail(plan), alPut(m, alHead(alHead(plan)), alTail(alHead(plan))))
-	}
 }
 
 // Save pairs `((reg save-loc rk) ...)` the RA planned for the cold safepoint at linear position `ipos`, or nil.
@@ -657,7 +639,7 @@ func xaBeX64TryFpxAllocaCall(insts any, i any, n any, bstart any, airFn any, ctx
 					alEqual(xaBeX64UseCnt(uses, xaAirVDstName(alHead(dp))), 1))) {
 					return nil
 				} else {
-					dlTy := xaAirVDstType(alHead(dl))
+					dlTy := xaAirVParamType(alHead(dl))
 					tb := nth(3, xaBeX64VecInfo(dlTy))
 					if (tb > 16) {
 						return nil
@@ -728,7 +710,7 @@ func xaBeX64TryFpxScratchCall(insts any, i any, n any, bstart any, airFn any, ct
 			alEqual(xaBeX64UseCnt(alAt(ctx, 8), xaAirVDstName(alHead(d1))), 1))) {
 			return nil
 		} else {
-			d2Ty := xaAirVDstType(alHead(d2))
+			d2Ty := xaAirVParamType(alHead(d2))
 			tb := nth(3, xaBeX64VecInfo(d2Ty))
 			if (tb > 16) {
 				return nil
@@ -1629,7 +1611,7 @@ func xaBeX64SplitRecvDsts(dsts any, locMap any, vmap any, fr any, fidx any, gprR
 	} else {
 		d := alHead(dsts)
 		dname := xaAirVDstName(d)
-		dty := xaAirVDstType(d)
+		dty := xaAirVParamType(d)
 		rk := xaAirRaRepKind(xaAirRaNormRep(dty))
 		fpOrSimd := (alEq(rk, alSym("fp")) || alEq(rk, alSym("simd")))
 		vid := xaAirRaVmapGet(vmap, dname)
@@ -2032,7 +2014,7 @@ func xaBeX64EmitRecvCRet(dsts any, locMap any, vmap any, fr any, st any) any {
 		return st
 	} else {
 		d0 := alHead(dsts)
-		dty := xaAirVDstType(d0)
+		dty := xaAirVParamType(d0)
 		xloc := xaBeX64VregLoc(xaAirVDstName(d0), locMap, vmap, fr)
 		if (alEqual(dty, "f64") || alEqual(dty, "f32")) {
 			return xaBeX64StoreXmm(xloc, 0, fr, st)

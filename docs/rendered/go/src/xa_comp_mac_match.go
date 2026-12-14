@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 162 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 158 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -835,7 +835,7 @@ func xaMacNormTopElse(pat any) any {
 
 // Splits a `match` clause `(pat [:when guard] body...)` into `(pat has-guard guard body)` and validates its shape.
 func xaMacSplitMatchClause(cl any) any {
-	if ((pairp(cl) == nil) || (xaMacProperListP(cl) == nil)) {
+	if ((pairp(cl) == nil) || (xaAsmProperListP(cl) == nil)) {
 		panic("Match error: invalid match clause")
 	} else {
 		pat := xaMacNormTopElse(alHead(cl))
@@ -987,7 +987,7 @@ func xaMacCheckOrAltsLoop(alts any, ref any, allowAdt any, stbl any) any {
 
 // Validates one `or`-pattern is a non-empty proper list whose alternatives all bind identical variables.
 func xaMacCheckOneOr(args any, allowAdt any, stbl any) any {
-	if ((xaMacProperListP(args) == nil) || (args == nil)) {
+	if ((xaAsmProperListP(args) == nil) || (args == nil)) {
 		panic("Match error: invalid or-pattern")
 	} else {
 		ref := xaMacPatFlatVarsLoop([]any{alHead(args)}, allowAdt, stbl, nil)
@@ -1313,17 +1313,6 @@ func xaMacSplitAllClauses(clauses any, acc any) any {
 	}
 }
 
-// Tail-recursive proper-list predicate used across `match` and ADT pattern validation.
-func xaMacProperListP(xs any) any {
-	if (xs == nil) {
-		return true
-	} else if pairp(xs) {
-		return xaMacProperListP(alTail(xs))
-	} else {
-		return nil
-	}
-}
-
 // Explicit-stack scan finding whether a top-level pattern (including `or` branches) names an ADT variant.
 func xaMacAdtDetectPat(stk any, stbl any) any {
 	if (stk == nil) {
@@ -1336,7 +1325,7 @@ func xaMacAdtDetectPat(stk any, stbl any) any {
 			if alEqual(hn, "or") {
 				return xaMacAdtDetectPat(
 					xaAppendFast(
-						func() any { if alTruthy(xaMacProperListP(alTail(pat))) { return alTail(pat) }; return nil }(),
+						func() any { if alTruthy(xaAsmProperListP(alTail(pat))) { return alTail(pat) }; return nil }(),
 						rem,
 					),
 					stbl,
@@ -1400,7 +1389,7 @@ func xaMacHasAnyAdtPat(stk any, stbl any) any {
 			} else {
 				return xaMacHasAnyAdtPat(
 					xaAppendFast(
-						func() any { if alTruthy(xaMacProperListP(alTail(pat))) { return alTail(pat) }; return nil }(),
+						func() any { if alTruthy(xaAsmProperListP(alTail(pat))) { return alTail(pat) }; return nil }(),
 						rem,
 					),
 					stbl,
@@ -1666,7 +1655,7 @@ func xaMacMatResolve(rt any, stbl any) any {
 				return alCons(d, nil)
 			}
 		}
-	} else if (pairp(rt) && symbolp(alHead(rt)) && (!(alHead(rt) == nil)) && alTruthy(xaProperListP(rt))) {
+	} else if (pairp(rt) && symbolp(alHead(rt)) && (!(alHead(rt) == nil)) && alTruthy(xaAsmProperListP(rt))) {
 		d := xaSbGetVal(alCat("__data_type:", stringDowncase(alStr(alHead(rt)))), stbl)
 		if (d == nil) {
 			return nil
@@ -1711,7 +1700,7 @@ func xaMacMatTargFor(s any, rt any, tps any, targs any) any {
 func xaMacMatSubstEval(rt any, tps any, targs any, kstk any) any {
 	if (symbolp(rt) && (!(rt == nil))) {
 		return xaMacMatSubstCont(xaMacMatTargFor(stringDowncase(alStr(rt)), rt, tps, targs), tps, targs, kstk)
-	} else if (pairp(rt) && pairp(alTail(rt)) && alTruthy(xaProperListP(rt))) {
+	} else if (pairp(rt) && pairp(alTail(rt)) && alTruthy(xaAsmProperListP(rt))) {
 		return xaMacMatSubstEval(
 			alHead(alTail(rt)),
 			tps,
@@ -1852,17 +1841,8 @@ func xaMacAdtUngVrows(scls any, vn any, acc any) any {
 			return xaMacAdtUngVrows(alTail(scls), vn, acc)
 		} else {
 			subs := xaMacAdtCollectSubs([]any{scl}, vn, nil)
-			return xaMacAdtUngVrows(alTail(scls), vn, xaMacAdtUngSubsRows(subs, acc))
+			return xaMacAdtUngVrows(alTail(scls), vn, xaFfiCstrUcLbls(subs, acc))
 		}
-	}
-}
-
-// Extracts field-pattern lists from collected unguarded variant sub-clauses into pattern-matrix rows.
-func xaMacAdtUngSubsRows(subs any, acc any) any {
-	if (subs == nil) {
-		return acc
-	} else {
-		return xaMacAdtUngSubsRows(alTail(subs), alCons(nth(0, alHead(subs)), acc))
 	}
 }
 
@@ -1931,7 +1911,7 @@ func xaMacAdtOrCheck2(stk any, tname any, stbl any, hasg any, preseen any, seen 
 		} else if (pairp(p) && symbolp(alHead(p))) {
 			hn := stringDowncase(alStr(alHead(p)))
 			fargs := alTail(p)
-			if (xaMacProperListP(fargs) == nil) {
+			if (xaAsmProperListP(fargs) == nil) {
 				panic("Match error: invalid pattern list in data match")
 			} else if alEqual(hn, "or") {
 				if (fargs == nil) {
@@ -2026,7 +2006,7 @@ func xaMacAdtValidateScls(scls any, tname any, stbl any, seen any, seenpats any,
 		} else if (pairp(pat) && symbolp(alHead(pat))) {
 			hn := stringDowncase(alStr(alHead(pat)))
 			fargs := alTail(pat)
-			if (xaMacProperListP(fargs) == nil) {
+			if (xaAsmProperListP(fargs) == nil) {
 				panic("Match error: invalid pattern list in data match")
 			} else if alEqual(hn, "or") {
 				if (fargs == nil) {
@@ -2299,22 +2279,13 @@ func xaMacAdtSubOrVals(rfpats any, vsym any, succVals any, stbl any, gid any, ac
 	}
 }
 
-// Strips the temporary `__xa_flds` wrapper symbol from distributed ADT field-list disjuncts.
-func xaMacAdtSubDisjArgs(fdisjs any, acc any) any {
-	if (fdisjs == nil) {
-		return reverse(acc)
-	} else {
-		return xaMacAdtSubDisjArgs(alTail(fdisjs), alCons(alTail(alHead(fdisjs)), acc))
-	}
-}
-
 // Lowers one ADT variant sub-clause, routing variable-bearing field `or`-patterns through `xa-mac-or-bind-once`.
 func xaMacAdtSubOne(fargs any, hasg any, guard any, body any, vsym any, stbl any, gid any, nextAcc any) any {
 	if (xaMacAdtFieldsHasOrVarsP(fargs, stbl) == nil) {
 		return xaMacAdtSubOneFlat(fargs, hasg, guard, body, vsym, stbl, gid, nextAcc)
 	} else {
 		fpat := alCons(alSym("__xa_flds"), fargs)
-		fdisjs := xaMacAdtSubDisjArgs(xaMacPatDistOrs([]any{fpat}, nil, 0), nil)
+		fdisjs := xaAirOptParStripIdx(xaMacPatDistOrs([]any{fpat}, nil, 0), nil)
 		vnames := reverse(xaMacAvlValsStk([]any{xaMacPatFlatVarsLoop(fargs, true, stbl, nil)}, nil))
 		return xaMacOrBindOnce(fdisjs, vsym, true, vnames, hasg, guard, body, nextAcc, stbl, gid, true)
 	}
@@ -2470,7 +2441,7 @@ func xaMacPatDupLoop(stk any, seen any, alts any, allowAdt any, stbl any, brcnt 
 					return xaMacPatDupLoop(rem, seen, alts, allowAdt, stbl, brcnt, orsteps, nsteps)
 				} else {
 					hn := stringDowncase(alStr(hd))
-					if (xaProperListP(alTail(p)) == nil) {
+					if (xaAsmProperListP(alTail(p)) == nil) {
 						panic(func() any { if alEqual(hn, "or") { return "match: invalid or pattern" }; return "match: invalid pattern list" }())
 					} else if alEqual(hn, "quote") {
 						if (pairp(alTail(p)) && (alTail(alTail(p)) == nil)) {
@@ -2884,7 +2855,7 @@ func xaMacParseRecvRaw(clauses any, seenAfter any, pcls any, afterSpec any) any 
 		panic("Malformed recv-match: improper argument list")
 	} else {
 		cl := alHead(clauses)
-		if ((pairp(cl) == nil) || (xaProperListP(cl) == nil)) {
+		if ((pairp(cl) == nil) || (xaAsmProperListP(cl) == nil)) {
 			panic("recv-match: invalid clause")
 		} else if alTruthy(seenAfter) {
 			panic("recv-match: :after clause must be last")
@@ -3166,21 +3137,12 @@ func xaMacRecvAccCapbnds(caps any, acc any) any {
 	}
 }
 
-// Zips pattern variable symbols and capture temps into `((v1 cap1) ...)` let-bindings.
-func xaMacRecvZipBnds(pvars any, caps any, acc any) any {
-	if (pvars == nil) {
-		return reverse(acc)
-	} else {
-		return xaMacRecvZipBnds(alTail(pvars), alTail(caps), alCons([]any{alHead(pvars), alHead(caps)}, acc))
-	}
-}
-
 // Wraps a clause body in a `let` rebinding pattern variables from their capture temporaries.
 func xaMacRecvRebindBody(pvars any, caps any, bexpr any) any {
 	if (pvars == nil) {
 		return bexpr
 	} else {
-		return []any{alSym("let"), xaMacRecvZipBnds(pvars, caps, nil), bexpr}
+		return []any{alSym("let"), xaAirLApBinds(pvars, caps, nil), bexpr}
 	}
 }
 
@@ -3528,7 +3490,7 @@ func xaMacParValidateBnds(bnds any, stbl any) any {
 	} else {
 		b := alHead(bnds)
 		if ((pairp(b) == nil) ||
-			(xaProperListP(b) == nil) ||
+			(xaAsmProperListP(b) == nil) ||
 			(pairp(alTail(b)) == nil) ||
 			(!(alTail(alTail(b)) == nil))) {
 			panic("par-let: expected bindings and body")
@@ -3581,9 +3543,9 @@ func xaMacParBuildExtracts(lhss any, gsym any, idx any, stbl any, acc any) any {
 // Explicit-stack macro rewriter lowering `par-let` into parallel thunk execution via `__xa_par_run`.
 func xaMacRwParLet(args any, kstk any, stbl any, gid any) any {
 	if ((pairp(args) == nil) ||
-		(xaProperListP(args) == nil) ||
+		(xaAsmProperListP(args) == nil) ||
 		(pairp(alTail(args)) == nil) ||
-		(xaProperListP(alHead(args)) == nil)) {
+		(xaAsmProperListP(alHead(args)) == nil)) {
 		panic("par-let: expected bindings and body")
 	} else {
 		bnds := alHead(args)
@@ -3605,7 +3567,7 @@ func xaMacRwParLet(args any, kstk any, stbl any, gid any) any {
 
 // Explicit-stack macro rewriter validating 1-arg `(future e)` and lowering it to `(__xa_future (lambda () e))`.
 func xaMacRwFuture(args any, kstk any, stbl any, gid any) any {
-	if ((pairp(args) == nil) || (xaProperListP(args) == nil) || (!(alTail(args) == nil))) {
+	if ((pairp(args) == nil) || (xaAsmProperListP(args) == nil) || (!(alTail(args) == nil))) {
 		panic("future expects 1 argument")
 	} else {
 		return xaMacRwEval(alHead(args), alCons([]any{10}, kstk), stbl, gid)
@@ -3714,7 +3676,7 @@ func xaMacThreadBuild(steps any, tsym any, acc any) any {
 
 // Expands `->>` thread-last pipelines with sandbox size checks and recursively expands the result.
 func xaMacRwThread(args any, kstk any, stbl any, gid any) any {
-	if ((pairp(args) == nil) || (xaProperListP(args) == nil)) {
+	if ((pairp(args) == nil) || (xaAsmProperListP(args) == nil)) {
 		panic("Syntax error: ->> requires at least 1 argument")
 	} else {
 		_chk := xaChkShapeThreadSteps(alTail(args))

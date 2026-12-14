@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 256 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 252 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -96,13 +96,7 @@ def xa_be_leaf_iv_floor8(x):
 
 # Smallest 2^k - 1 >= max(a, b) for non-negative a, b (`bit_ceil_mask`).
 def xa_be_leaf_iv_bcm(a, b):
-    return xa_be_leaf_iv_bcm_loop(xa_be_leaf_iv_max(a, b), 0)
-
-def xa_be_leaf_iv_bcm_loop(m, acc):
-    if (m <= acc):
-        return acc
-    else:
-        return xa_be_leaf_iv_bcm_loop(m, ((acc * 2) + 1))
+    return xa_air_opt_kb_cover_loop(xa_be_leaf_iv_max(a, b), 0)
 
 # Put every `key value` pair of the flat list kvs into map m.
 def xa_be_leaf_iv_puts(m, kvs):
@@ -522,23 +516,21 @@ def xa_be_leaf_iv_xfer(op, a, b, oa, ob, sty):
     elif (al_equal(op, "l.ctz") or al_equal(op, "l.clz")):
         if (not (al_equal(sty, "i64") and vecp(a))):
             return xa_be_leaf_iv_top()
+        elif (al_num_eq(xa_be_leaf_iv_ulo(a), 0) and al_num_eq(xa_be_leaf_iv_uhi(a), 0)):
+            return xa_be_leaf_iv_const(64)
+        elif ((xa_be_leaf_iv_ulo(a) >= 1) or (xa_be_leaf_iv_hi(a) < 0)):
+            return xa_be_leaf_iv_norm(0, 63, 0, 63, None)
         else:
-            if (al_num_eq(xa_be_leaf_iv_ulo(a), 0) and al_num_eq(xa_be_leaf_iv_uhi(a), 0)):
-                return xa_be_leaf_iv_const(64)
-            elif ((xa_be_leaf_iv_ulo(a) >= 1) or (xa_be_leaf_iv_hi(a) < 0)):
-                return xa_be_leaf_iv_norm(0, 63, 0, 63, None)
-            else:
-                return xa_be_leaf_iv_norm(0, 64, 0, 64, None)
+            return xa_be_leaf_iv_norm(0, 64, 0, 64, None)
     elif al_equal(op, "l.popcnt"):
         if (not (al_equal(sty, "i64") and vecp(a))):
             return xa_be_leaf_iv_top()
+        elif (al_num_eq(xa_be_leaf_iv_ulo(a), 0) and al_num_eq(xa_be_leaf_iv_uhi(a), 0)):
+            return xa_be_leaf_iv_const(0)
+        elif ((xa_be_leaf_iv_ulo(a) >= 1) or (xa_be_leaf_iv_hi(a) < 0)):
+            return xa_be_leaf_iv_norm(1, 64, 1, 64, None)
         else:
-            if (al_num_eq(xa_be_leaf_iv_ulo(a), 0) and al_num_eq(xa_be_leaf_iv_uhi(a), 0)):
-                return xa_be_leaf_iv_const(0)
-            elif ((xa_be_leaf_iv_ulo(a) >= 1) or (xa_be_leaf_iv_hi(a) < 0)):
-                return xa_be_leaf_iv_norm(1, 64, 1, 64, None)
-            else:
-                return xa_be_leaf_iv_norm(0, 64, 0, 64, None)
+            return xa_be_leaf_iv_norm(0, 64, 0, 64, None)
     elif al_equal(op, "l.zext"):
         w = xa_be_leaf_iv_width(sty)
         if (w is None):
@@ -755,7 +747,7 @@ def xa_be_leaf_iv_cfg_blks(blks, b, nb, bi, c):
         blk = xa_air_v_blk_at(blks, b)
         bps = xa_air_blk_params(blk)
         ty1 = xa_be_leaf_iv_cfg_bp_tys(bps, c.get("ty"), {}, al_bool(al_num_eq(b, 0)))
-        pb1 = xa_be_leaf_iv_cfg_pblks(bps, b, c.get("pblk"))
+        pb1 = xa_air_opt_jt_params_put(bps, b, c.get("pblk"))
         ii = (
             sym("fail")
             if al_eq(ty1, sym("fail"))
@@ -771,13 +763,6 @@ def xa_be_leaf_iv_cfg_blks(blks, b, nb, bi, c):
             return sym("fail")
         else:
             return xa_be_leaf_iv_cfg_blks(blks, al_wrap((b + 1)), nb, bi, map_put(map_put(map_put(map_put(map_put(c, "ins", head(ii)), "ty", tail(ii)), "pblk", pb1), "succ", head(e)), "pred", tail(e)))
-
-# Record `param-name -> defining block index` for every block parameter (including block 0 and spliced headers).
-def xa_be_leaf_iv_cfg_pblks(ps, b, m):
-    if (ps is None):
-        return m
-    else:
-        return xa_be_leaf_iv_cfg_pblks(tail(ps), b, map_put(m, xa_air_v_param_name(head(ps)), b))
 
 # Record block-parameter types (the entry block's parameters mirror the function parameters).
 def xa_be_leaf_iv_cfg_bp_tys(ps, ty, seen, entry_p):
@@ -807,7 +792,7 @@ def xa_be_leaf_iv_cfg_dsts(ds, b, ins, im, ty):
     elif ((xa_air_v_dst_name(head(ds)) is None) or (xa_air_v_dst_name(head(ds)) in ty)):
         return sym("fail")
     else:
-        return xa_be_leaf_iv_cfg_dsts(tail(ds), b, ins, map_put(im, xa_air_v_dst_name(head(ds)), cons(b, ins)), map_put(ty, xa_air_v_dst_name(head(ds)), str(xa_air_v_dst_type(head(ds)))))
+        return xa_be_leaf_iv_cfg_dsts(tail(ds), b, ins, map_put(im, xa_air_v_dst_name(head(ds)), cons(b, ins)), map_put(ty, xa_air_v_dst_name(head(ds)), str(xa_air_v_param_type(head(ds)))))
 
 # Record successor refs `(slot tgt args)` of b and predecessor refs `(b slot args)` of each target.
 def xa_be_leaf_iv_cfg_edges(refs, b, bi, sm, pm):
@@ -1309,7 +1294,7 @@ def xa_be_leaf_iv_inst_eval(st, env, ins):
     op = str(xa_air_inst_op(ins))
     ds = xa_air_inst_dsts(ins)
     d0 = (xa_air_v_dst_name(head(ds)) if pairp(ds) else None)
-    dty = (str(xa_air_v_dst_type(head(ds))) if pairp(ds) else "")
+    dty = (str(xa_air_v_param_type(head(ds))) if pairp(ds) else "")
     as_ = xa_be_leaf_iv_vargs(ins)
     oa = (head(as_) if pairp(as_) else None)
     ob = (nth(1, as_) if (pairp(as_) and pairp(tail(as_))) else None)
@@ -1615,7 +1600,7 @@ def xa_be_leaf_iv_gm_i64_dst_p(i):
     ds = xa_air_inst_dsts(i)
     return (
         pairp(ds) and
-        (al_bool((tail(ds) is None)) and al_equal(str(xa_air_v_dst_type(head(ds))), "i64"))
+        (al_bool((tail(ds) is None)) and al_equal(str(xa_air_v_param_type(head(ds))), "i64"))
     )
 
 # True when SSA name q computes exact `floor(x / d)` for every u64 word x <= xhi by either the simple
@@ -1758,20 +1743,12 @@ def xa_be_leaf_iv_ssrc(cfg, nm, fuel):
             return k
         else:
             ps = xa_air_blk_params(xa_air_v_blk_at(cfg.get("blks"), b))
-            j = xa_be_leaf_iv_pidx_name(ps, k, 0)
+            j = xa_be_leaf_iv_pidx(ps, k, 0)
             src = (xa_be_leaf_iv_single_edge_var(xa_be_leaf_iv_preds(cfg, b), j, None) if al_truthy(j) else None)
             if (al_truthy(src) and (not al_equal(src, k))):
                 return xa_be_leaf_iv_ssrc(cfg, src, al_wrap((fuel - 1)))
             else:
                 return k
-
-def xa_be_leaf_iv_pidx_name(ps, nm, j):
-    if (ps is None):
-        return None
-    elif al_equal(xa_air_v_param_name(head(ps)), nm):
-        return j
-    else:
-        return xa_be_leaf_iv_pidx_name(tail(ps), nm, al_wrap((j + 1)))
 
 def xa_be_leaf_iv_single_edge_var(pr, j, acc):
     if (pr is None):
@@ -2773,13 +2750,6 @@ def xa_be_leaf_iv_qstep_one(cfg, idom, h, pass_, lb, a, qk, valp):
     else:
         return None
 
-# Lockstep step of header parameter q across all backedges: returns `('imm . c)`, `('var . k)`, or `('latches . pairs)`, or nil.
-def xa_be_leaf_iv_qstep_expand(lbs, sp, acc):
-    if (lbs is None):
-        return acc
-    else:
-        return xa_be_leaf_iv_qstep_expand(tail(lbs), sp, cons(cons(head(lbs), sp), acc))
-
 def xa_be_leaf_iv_qstep(cfg, idom, h, pass_, backs, j, qk, valp, prev, prev_lbs):
     if (backs is None):
         return prev
@@ -2798,7 +2768,7 @@ def xa_be_leaf_iv_qstep(cfg, idom, h, pass_, backs, j, qk, valp, prev, prev_lbs)
             return xa_be_leaf_iv_qstep(cfg, idom, h, pass_, tail(backs), j, qk, valp, cons(sym("latches"), cons(p1, tail(prev))), None)
         else:
             p0 = (tail(st) if al_eq(head(st), sym("latch")) else cons(lb, st))
-            return xa_be_leaf_iv_qstep(cfg, idom, h, pass_, tail(backs), j, qk, valp, cons(sym("latches"), cons(p0, xa_be_leaf_iv_qstep_expand(prev_lbs, prev, None))), None)
+            return xa_be_leaf_iv_qstep(cfg, idom, h, pass_, tail(backs), j, qk, valp, cons(sym("latches"), cons(p0, xa_air_opt_kd_add_ref_aliases(prev_lbs, prev, None))), None)
 
 # Index of the header parameter whose congruence key is xk, or nil.
 def xa_be_leaf_iv_phi_idx(cfg, ps, xk, i):

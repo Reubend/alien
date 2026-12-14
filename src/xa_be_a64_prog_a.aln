@@ -36,12 +36,6 @@
                (t f))))
       (xa-be-a64-x86data-to-a64-loop (cdr xs) (cons nf acc)))))
 
-;; Concatenate a list of IR instruction lists in reverse accumulator order.
-(def xa-be-a64-flatten-irs (irs acc)
-  (if (null irs)
-    acc
-    (xa-be-a64-flatten-irs (cdr irs) (xa-rev-prepend (car irs) acc))))
-
 ;; Build static AArch64 data forms for an Alien heap-formatted string object (header + len + bytes + 8B pad).
 (def xa-be-a64-rt-str-data (lbl s)
   (let* ((n (len s))
@@ -96,7 +90,7 @@
 ;; Emit static runtime error messages, CLI flag strings, and benchmark/GC-stats formatting labels.
 (def xa-be-a64-rt-data-strs ()
   (reverse
-    (xa-be-a64-flatten-irs
+    (xa-air-rt-pal-concat-rev
       (list
         (xa-be-a64-rt-str-data "a64_d_msg_bad_try" "xa-try expects a 0-arg function\n")
         (xa-be-a64-rt-str-data "a64_d_msg_sb_try" "xa-try is not available inside a sandbox")

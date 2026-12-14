@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 102 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 99 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -83,14 +83,6 @@ def xa_r5w_wrap(src, dst, acc):
 # local
 def xa_r5w_add32(loc, imm, acc):
     return xa_be_wasm_asm(acc, lget(loc), i32(imm), op(106), lset(loc))
-
-# Emit a list of n repeated valtype bytes onto acc.
-# local
-def xa_r5w_rep(n, vt, acc):
-    if (n <= 0):
-        return acc
-    else:
-        return xa_r5w_rep(al_wrap((n - 1)), vt, cons(vt, acc))
 
 # Emit exact 2-byte (bpp==2), 3-byte (bpp==3), or 4-byte (bpp==4) store of i32 local `vloc` to [dp=local 6].
 # Params/locals: 6=dp, 7=rp, 8=pp, 9=rb, 10=bpp, 11=done, vloc=pixel i32.
@@ -580,9 +572,9 @@ def xa_r5w_png_unfilter_rec():
     )
     return [
         "rt_r5_png_unfilter_hw",
-        xa_r5w_rep(5, 126, None),
+        xa_air_opt_h_mkbs(5, 126, None),
         [126],
-        xa_r5w_rep(8, 127, xa_r5w_rep(9, 123, xa_r5w_rep(7, 127, None))),
+        xa_air_opt_h_mkbs(8, 127, xa_air_opt_h_mkbs(9, 123, xa_air_opt_h_mkbs(7, 127, None))),
         body
     ]
 
@@ -1110,16 +1102,11 @@ def xa_r5w_vp8l_xform_rec():
     )
     return [
         "rt_r5_vp8l_xform_hw",
-        xa_r5w_rep(4, 126, None),
+        xa_air_opt_h_mkbs(4, 126, None),
         [126],
-        xa_r5w_rep(6, 127, xa_r5w_rep(7, 123, None)),
+        xa_air_opt_h_mkbs(6, 127, xa_air_opt_h_mkbs(7, 123, None)),
         body
     ]
-
-# Pack two signed 16-bit constants into one 32-bit word for i32x4.splat.
-# local
-def xa_r5w_p16(a, b):
-    return (((a + 65536) % 65536) + (((b + 65536) % 65536) * 65536))
 
 # Emit 8x8 i16 in-register transpose on v128 locals [base..base+7] using scratch [tmp..tmp+7].
 # local
@@ -1332,22 +1319,22 @@ def xa_r5w_idct_half(hi_p, bias, shift, acc):
         xa_r5w_shuf(shf),
         lset(37),
         lget(34),
-        i32(xa_r5w_p16(8192, 8192)),
+        i32(xa_r5x_p16(8192, 8192)),
         xa_obj_wasm_simd(17),
         xa_obj_wasm_simd(186),
         lset(30),
         lget(34),
-        i32(xa_r5w_p16(8192, -8192)),
+        i32(xa_r5x_p16(8192, -8192)),
         xa_obj_wasm_simd(17),
         xa_obj_wasm_simd(186),
         lset(31),
         lget(35),
-        i32(xa_r5w_p16(4433, -10704)),
+        i32(xa_r5x_p16(4433, -10704)),
         xa_obj_wasm_simd(17),
         xa_obj_wasm_simd(186),
         lset(32),
         lget(35),
-        i32(xa_r5w_p16(10703, 4433)),
+        i32(xa_r5x_p16(10703, 4433)),
         xa_obj_wasm_simd(17),
         xa_obj_wasm_simd(186),
         lset(33),
@@ -1379,13 +1366,13 @@ def xa_r5w_idct_half(hi_p, bias, shift, acc):
         xa_obj_wasm_simd(17),
         xa_obj_wasm_simd(174),
         lset(29),
-        xa_r5w_dot4(36, xa_r5w_p16(-11363, 9633), 37, xa_r5w_p16(-6436, 2260)),
+        xa_r5w_dot4(36, xa_r5x_p16(-11363, 9633), 37, xa_r5x_p16(-6436, 2260)),
         lset(30),
-        xa_r5w_dot4(36, xa_r5w_p16(9633, 2261), 37, xa_r5w_p16(-11362, 6437)),
+        xa_r5w_dot4(36, xa_r5x_p16(9633, 2261), 37, xa_r5x_p16(-11362, 6437)),
         lset(31),
-        xa_r5w_dot4(36, xa_r5w_p16(-6436, -11362), 37, xa_r5w_p16(-2259, 9633)),
+        xa_r5w_dot4(36, xa_r5x_p16(-6436, -11362), 37, xa_r5x_p16(-2259, 9633)),
         lset(32),
-        xa_r5w_dot4(36, xa_r5w_p16(2260, 6437), 37, xa_r5w_p16(9633, 11363)),
+        xa_r5w_dot4(36, xa_r5x_p16(2260, 6437), 37, xa_r5x_p16(9633, 11363)),
         lset(33)
     )
     return xa_r5w_idct_st(hi_p, shift, 7, 26, 177, 33, xa_r5w_idct_st(hi_p, shift, 6, 28, 177, 32, xa_r5w_idct_st(hi_p, shift, 5, 29, 177, 31, xa_r5w_idct_st(hi_p, shift, 4, 27, 177, 30, xa_r5w_idct_st(hi_p, shift, 3, 27, 174, 30, xa_r5w_idct_st(hi_p, shift, 2, 29, 174, 31, xa_r5w_idct_st(hi_p, shift, 1, 28, 174, 32, xa_r5w_idct_st(hi_p, shift, 0, 26, 174, 33, a0))))))))
@@ -1479,9 +1466,9 @@ def xa_r5w_idct8x8_rec():
     )
     return [
         "rt_r5_idct8x8_hw",
-        xa_r5w_rep(4, 126, None),
+        xa_air_opt_h_mkbs(4, 126, None),
         [126],
-        xa_r5w_rep(4, 127, xa_r5w_rep(2, 126, xa_r5w_rep(28, 123, None))),
+        xa_air_opt_h_mkbs(4, 127, xa_air_opt_h_mkbs(2, 126, xa_air_opt_h_mkbs(28, 123, None))),
         body
     ]
 
@@ -1569,7 +1556,7 @@ def xa_r5w_fdct_half(hi_p, p2, acc):
         xa_be_wasm_asm(
             a0,
             lget(40),
-            i32(xa_r5w_p16(1, 1)),
+            i32(xa_r5x_p16(1, 1)),
             xa_obj_wasm_simd(17),
             xa_obj_wasm_simd(186),
             i32(2),
@@ -1582,7 +1569,7 @@ def xa_r5w_fdct_half(hi_p, p2, acc):
         else xa_be_wasm_asm(
             a0,
             lget(40),
-            i32(xa_r5w_p16(1, 1)),
+            i32(xa_r5x_p16(1, 1)),
             xa_obj_wasm_simd(17),
             xa_obj_wasm_simd(186),
             i32(2),
@@ -1593,7 +1580,7 @@ def xa_r5w_fdct_half(hi_p, p2, acc):
         xa_be_wasm_asm(
             a1,
             lget(40),
-            i32(xa_r5w_p16(1, -1)),
+            i32(xa_r5x_p16(1, -1)),
             xa_obj_wasm_simd(17),
             xa_obj_wasm_simd(186),
             i32(2),
@@ -1606,7 +1593,7 @@ def xa_r5w_fdct_half(hi_p, p2, acc):
         else xa_be_wasm_asm(
             a1,
             lget(40),
-            i32(xa_r5w_p16(1, -1)),
+            i32(xa_r5x_p16(1, -1)),
             xa_obj_wasm_simd(17),
             xa_obj_wasm_simd(186),
             i32(2),
@@ -1616,7 +1603,7 @@ def xa_r5w_fdct_half(hi_p, p2, acc):
     a3 = xa_r5w_fdct_st(hi_p, 2, xa_be_wasm_asm(
         a2,
         lget(41),
-        i32(xa_r5w_p16(4433, 10703)),
+        i32(xa_r5x_p16(4433, 10703)),
         xa_obj_wasm_simd(17),
         xa_obj_wasm_simd(186),
         i32(bias),
@@ -1628,7 +1615,7 @@ def xa_r5w_fdct_half(hi_p, p2, acc):
     a4 = xa_r5w_fdct_st(hi_p, 6, xa_be_wasm_asm(
         a3,
         lget(41),
-        i32(xa_r5w_p16(-10704, 4433)),
+        i32(xa_r5x_p16(-10704, 4433)),
         xa_obj_wasm_simd(17),
         xa_obj_wasm_simd(186),
         i32(bias),
@@ -1639,7 +1626,7 @@ def xa_r5w_fdct_half(hi_p, p2, acc):
     ))
     a5 = xa_r5w_fdct_st(hi_p, 7, xa_be_wasm_asm(
         a4,
-        xa_r5w_dot4(38, xa_r5w_p16(-11363, 9633), 39, xa_r5w_p16(-6436, 2260)),
+        xa_r5w_dot4(38, xa_r5x_p16(-11363, 9633), 39, xa_r5x_p16(-6436, 2260)),
         i32(bias),
         xa_obj_wasm_simd(17),
         xa_obj_wasm_simd(174),
@@ -1648,7 +1635,7 @@ def xa_r5w_fdct_half(hi_p, p2, acc):
     ))
     a6 = xa_r5w_fdct_st(hi_p, 5, xa_be_wasm_asm(
         a5,
-        xa_r5w_dot4(38, xa_r5w_p16(9633, 2261), 39, xa_r5w_p16(-11362, 6437)),
+        xa_r5w_dot4(38, xa_r5x_p16(9633, 2261), 39, xa_r5x_p16(-11362, 6437)),
         i32(bias),
         xa_obj_wasm_simd(17),
         xa_obj_wasm_simd(174),
@@ -1657,7 +1644,7 @@ def xa_r5w_fdct_half(hi_p, p2, acc):
     ))
     a7 = xa_r5w_fdct_st(hi_p, 3, xa_be_wasm_asm(
         a6,
-        xa_r5w_dot4(38, xa_r5w_p16(-6436, -11362), 39, xa_r5w_p16(-2259, 9633)),
+        xa_r5w_dot4(38, xa_r5x_p16(-6436, -11362), 39, xa_r5x_p16(-2259, 9633)),
         i32(bias),
         xa_obj_wasm_simd(17),
         xa_obj_wasm_simd(174),
@@ -1666,7 +1653,7 @@ def xa_r5w_fdct_half(hi_p, p2, acc):
     ))
     return xa_r5w_fdct_st(hi_p, 1, xa_be_wasm_asm(
         a7,
-        xa_r5w_dot4(38, xa_r5w_p16(2260, 6437), 39, xa_r5w_p16(9633, 11363)),
+        xa_r5w_dot4(38, xa_r5x_p16(2260, 6437), 39, xa_r5x_p16(9633, 11363)),
         i32(bias),
         xa_obj_wasm_simd(17),
         xa_obj_wasm_simd(174),
@@ -1921,9 +1908,9 @@ def xa_r5w_fdct8x8_rec():
     )
     return [
         "rt_r5_fdct8x8_hw",
-        xa_r5w_rep(6, 126, None),
+        xa_air_opt_h_mkbs(6, 126, None),
         [126],
-        xa_r5w_rep(11, 127, xa_r5w_rep(1, 126, xa_r5w_rep(25, 123, None))),
+        xa_air_opt_h_mkbs(11, 127, xa_air_opt_h_mkbs(1, 126, xa_air_opt_h_mkbs(25, 123, None))),
         body
     ]
 
@@ -2600,9 +2587,9 @@ def xa_r5w_vp8_lpf_rec():
     )
     return [
         "rt_r5_vp8_lpf_hw",
-        xa_r5w_rep(4, 126, None),
+        xa_air_opt_h_mkbs(4, 126, None),
         [126],
-        xa_r5w_rep(10, 127, xa_r5w_rep(20, 123, None)),
+        xa_air_opt_h_mkbs(10, 127, xa_air_opt_h_mkbs(20, 123, None)),
         body
     ]
 
@@ -2631,7 +2618,7 @@ def xa_be_wasm_blk_has_f64_loadx_p(insts, i, n):
         ds = xa_air_inst_dsts(ins)
         if (al_equal(str(xa_air_inst_op(ins)), "l.loadx") and
             pairp(ds) and
-            al_equal(str(xa_air_v_dst_type(head(ds))), "f64")):
+            al_equal(str(xa_air_v_param_type(head(ds))), "f64")):
             return True
         else:
             return xa_be_wasm_blk_has_f64_loadx_p(insts, al_wrap((i + 1)), n)
@@ -2686,7 +2673,7 @@ def xa_be_wasm_f64x2_ld_p(ins, iv_nm, bm, tiv32):
     ds = xa_air_inst_dsts(ins)
     if (al_equal(op, "l.loadx") and
         pairp(ds) and
-        al_equal(str(xa_air_v_dst_type(head(ds))), "f64") and
+        al_equal(str(xa_air_v_param_type(head(ds))), "f64") and
         al_num_eq(xa_list_len(as_), 5) and
         al_eq(xa_air_v_op_tag(nth(1, as_)), sym("var")) and
         al_eq(xa_air_v_op_tag(nth(2, as_)), sym("var")) and
@@ -4628,14 +4615,6 @@ def xa_be_wasm_hs_scan(iv, i, n, stk, del_m, ins_m, touched, chg):
         else:
             return xa_be_wasm_hs_scan(iv, al_wrap((i + 1)), n, stk, del_m, ins_m, touched, chg)
 
-# Flatten a list of single-instruction token lists onto reversed accumulator `acc`.
-# local
-def xa_be_wasm_hs_emit_list(insns, acc):
-    if (insns is None):
-        return acc
-    else:
-        return xa_be_wasm_hs_emit_list(tail(insns), xa_rev_prepend(head(insns), acc))
-
 # Rebuild flat forward byte stream from `iv[i..n)` applying `del-m` deletions and `ins-m` post-`end` insertions.
 # local
 def xa_be_wasm_hs_rebuild(iv, i, n, del_m, ins_m, acc):
@@ -4644,7 +4623,7 @@ def xa_be_wasm_hs_rebuild(iv, i, n, del_m, ins_m, acc):
     else:
         a1 = (acc if (not (del_m.get(i) is None)) else xa_rev_prepend(al_vec_ref(iv, i), acc))
         ex = ins_m.get(i)
-        a2 = (a1 if (ex is None) else xa_be_wasm_hs_emit_list(ex, a1))
+        a2 = (a1 if (ex is None) else xa_air_rt_pal_concat_rev(ex, a1))
         return xa_be_wasm_hs_rebuild(iv, al_wrap((i + 1)), n, del_m, ins_m, a2)
 
 # Run up to `fuel` passes of `block 64` & `if 64 .. else .. end` common-suffix `(push; local.set)` hoisting.
@@ -4848,7 +4827,7 @@ def xa_be_wasm_peep_rslot_pair(ent, rest, acc):
                                                 lambda __th_4:
                                                     (lambda __th_5: xa_obj_wasm_local_set(la, __th_5))(xa_obj_wasm_local_set(lb, __th_4))
                                             )(xa_obj_wasm_local_set(lc, __th_3))
-                                    )(xa_obj_wasm_pp_revcat(reverse(nth(2, mc3)), __th_2))
+                                    )(xa_obj_wasm_bs(reverse(nth(2, mc3)), __th_2))
                             )(xa_obj_wasm_call(f012, __th_1))
                     )(acc)
                     return cons(nth(1, mc3), a1)
@@ -4860,7 +4839,7 @@ def xa_be_wasm_peep_rslot_pair(ent, rest, acc):
                                     (
                                         lambda __th_3:
                                             (lambda __th_4: xa_obj_wasm_local_set(la, __th_4))(xa_obj_wasm_local_set(lb, __th_3))
-                                    )(xa_obj_wasm_pp_revcat(reverse(nth(2, mb)), __th_2))
+                                    )(xa_obj_wasm_bs(reverse(nth(2, mb)), __th_2))
                             )(xa_obj_wasm_call(nth(2, ent), __th_1))
                     )(acc)
                     return cons(nth(1, mb), a1)
@@ -4893,13 +4872,13 @@ def xa_be_wasm_peep_wslot_pair(ent, rest, acc):
             )
             mc2 = (None if (cp2 is None) else xa_be_wasm_match_call_fi(head(cp2), f2, tail(sk2)))
             if (not (mc2 is None)):
-                a1 = xa_obj_wasm_pp_revcat(reverse(tail(mc2)), acc)
-                a2 = xa_obj_wasm_pp_revcat(reverse(tail(cp)), a1)
-                a3 = xa_obj_wasm_pp_revcat(reverse(tail(cp2)), a2)
+                a1 = xa_obj_wasm_bs(reverse(tail(mc2)), acc)
+                a2 = xa_obj_wasm_bs(reverse(tail(cp)), a1)
+                a3 = xa_obj_wasm_bs(reverse(tail(cp2)), a2)
                 return cons(head(mc2), xa_obj_wasm_call(f012, a3))
             else:
-                a1 = xa_obj_wasm_pp_revcat(reverse(tail(mc1)), acc)
-                a2 = xa_obj_wasm_pp_revcat(reverse(tail(cp)), a1)
+                a1 = xa_obj_wasm_bs(reverse(tail(mc1)), acc)
+                a2 = xa_obj_wasm_bs(reverse(tail(cp)), a1)
                 return cons(head(mc1), xa_obj_wasm_call(nth(2, ent), a2))
 
 # Fold `i32.wrap_i64 (167); i64.extend_i32_s (172)` -> 1-byte `i64.extend32_s (196)`, preserving `(dbg src)`.
@@ -4956,7 +4935,7 @@ def xa_be_wasm_pcp_eqz(rest, cstk, acc):
                 return None
             else:
                 reord = xa_append_fast(nth(1, sp), cons(5, xa_append_fast(nth(0, sp), cons(11, nth(2, sp)))))
-                return cons(cons(4, cons(head(r1), reord)), xa_be_wasm_pcp_emit_dbg(reverse(d1), acc))
+                return cons(cons(4, cons(head(r1), reord)), xa_obj_wasm_bs(reverse(d1), acc))
         elif al_num_eq(op1, 13):
             u1 = xa_obj_wasm_pp_uleb(r1, 0, 1)
             l1 = head(u1)
@@ -4965,7 +4944,7 @@ def xa_be_wasm_pcp_eqz(rest, cstk, acc):
                 u2 = xa_obj_wasm_pp_uleb(tail(head(nx2)), 0, 1)
                 l2 = head(u2)
                 if (al_truthy(xa_be_wasm_cstk_void_p(cstk, l1)) and al_truthy(xa_be_wasm_cstk_void_p(cstk, l2))):
-                    a1 = xa_be_wasm_pcp_emit_dbg(reverse(tail(nx2)), acc)
+                    a1 = xa_obj_wasm_bs(reverse(tail(nx2)), acc)
                     return cons(tail(u2), xa_obj_wasm_br(l1, xa_obj_wasm_br_if(l2, a1)))
                 else:
                     return None
@@ -4976,7 +4955,7 @@ def xa_be_wasm_pcp_eqz(rest, cstk, acc):
             if ((not (nx2 is None)) and
                 (not pairp(head(head(nx2)))) and
                 (al_num_eq(head(head(nx2)), 13) or al_num_eq(head(head(nx2)), 4))):
-                return cons(head(nx2), xa_be_wasm_pcp_emit_dbg(reverse(tail(nx2)), acc))
+                return cons(head(nx2), xa_obj_wasm_bs(reverse(tail(nx2)), acc))
             else:
                 return None
         else:
@@ -5017,13 +4996,13 @@ def xa_be_wasm_pcp_sink2(p_rev, after, np, gcnt, stub_m, acc):
                                 al_eq(head(head(head(nx4))), sym("loc")) and
                                 al_num_eq(nth(1, head(head(nx4))), 32) and
                                 al_num_eq(nth(2, head(head(nx4))), x)):
-                                a1 = xa_be_wasm_pcp_emit_dbg(reverse(tail(nx1)), acc)
-                                a2 = xa_be_wasm_pcp_emit_dbg(reverse(tail(nx2)), a1)
-                                a3 = xa_be_wasm_pcp_emit_dbg(reverse(tail(py)), a2)
-                                a4 = xa_be_wasm_pcp_emit_dbg(reverse(tail(nx3)), a3)
-                                a5 = xa_be_wasm_pcp_emit_dbg(reverse(tail(pz)), a4)
-                                a6 = xa_be_wasm_pcp_emit_dbg(reverse(tail(nx4)), a5)
-                                return cons(tail(head(nx4)), xa_be_wasm_pcp_emit_dbg(reverse(p_rev), a6))
+                                a1 = xa_obj_wasm_bs(reverse(tail(nx1)), acc)
+                                a2 = xa_obj_wasm_bs(reverse(tail(nx2)), a1)
+                                a3 = xa_obj_wasm_bs(reverse(tail(py)), a2)
+                                a4 = xa_obj_wasm_bs(reverse(tail(nx3)), a3)
+                                a5 = xa_obj_wasm_bs(reverse(tail(pz)), a4)
+                                a6 = xa_obj_wasm_bs(reverse(tail(nx4)), a5)
+                                return cons(tail(head(nx4)), xa_obj_wasm_bs(reverse(p_rev), a6))
                             else:
                                 return None
 

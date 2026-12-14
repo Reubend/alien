@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 89 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 87 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_vlu_subst_work/2, xa_vlu_subst_work_n/3, xa_vlu_subst_terms/4, xa_vlu_deref_len/2, xa_vlu_fresh_len/4, xa_vlu_fresh_terms/5, xa_vlu_inst_poly_len/4, xa_vlu_inst_poly_terms/5, xa_vlu_len_has_uv_ge_p/3, xa_vlu_terms_uv_ge_p/2, xa_vlu_len_has_uv_in_p/2, xa_vlu_terms_uv_in_p/2, xa_vlu_push_vars/2, xa_vlu_tmap_names/2, xa_vlu_tmap_names_loop/3, xa_vlu_note_tmap_names/2, xa_vlu_uv_disp_name/2, xa_vlu_map_disp_terms/3, xa_vlu_fmt_slot/2, xa_vlu_fmt_len/2, xa_vlu_type_has_vn_p/2, xa_vlu_has_vn_loop/3, xa_vlu_widen_call_ret/2, xa_vlu_widen_vn_eval/3, xa_vlu_widen_vn_cont/3, xa_vlu_facts/1, xa_vlu_add_fact/2, xa_vlu_param_facts/2, xa_vlu_ret_facts/2, xa_vlu_ret_or_facts/2, xa_vlu_with_facts/3, xa_vlu_tx_open/1, xa_vlu_tx_restore/2, xa_vlu_tx_add/3, xa_vlu_tx_absorb_len/2, xa_vlu_tx_absorb_terms/2, xa_vlu_tx_absorb_slot/2, xa_vlu_tx_absorb_type/2, xa_vlu_tx_absorb_loop/4, xa_vlu_div_exact/2, xa_vlu_div_terms/3, xa_vlu_split_flex/3, xa_vlu_solve_one_var/5, xa_vlu_solve_pass/5, xa_vlu_solve_fix/3, xa_vlu_any_absorbed_p/2, xa_vlu_chk_rem/3, xa_vlu_or_has_vn_p/2, xa_vlu_abs_merge/2, xa_vlu_abs_merge_ks/2, xa_vlu_strip_branches/2, xa_vlu_or_some_probe/6, xa_vlu_or_some/4, xa_vlu_filter_branches/6, xa_vlu_pick_disj/9, xa_vlu_push_branch_states/7, xa_vlu_replay_pairs/2, xa_vlu_search_disjs/3, xa_vlu_tx_commit/1, xa_vlu_tx_trial_ok_p/1, xa_vlu_tx_raise/2, xa_vlu_tx_commit_or_raise/1, xa_vlu_chk_arg_pairs_tmap/6, xa_vlu_apply_unk_tail/4, xa_vlu_apply_vn/7, xa_vlu_unshadowed_bi_p/3, xa_vlu_len_bi_kind/1, xa_vlu_var_vec_len/4, xa_vlu_len_expr/4, xa_vlu_le_eval/7, xa_vlu_le_cont/7, xa_vlu_env_bind_len/7, xa_vlu_bi_p/2, xa_vlu_or_vec_info/4, xa_vlu_vec_info/2, xa_vlu_tuple_elem/2, xa_vlu_tuple_elem_loop/3, xa_vlu_mk_vec_res/4, xa_vlu_elem_unify_nom/6, xa_vlu_eval_append/3, xa_vlu_eval_push/4, xa_vlu_push_chk_elem/6, xa_vlu_chk_idx_arg/4, xa_vlu_eval_slice/7, xa_vlu_eval_bi/7, xa_vlu_tp_operands/4, xa_vlu_tp_neg_chk/4, xa_vlu_mono_vec_kind/1, xa_vlu_mono_chk_bi/5]).
+-export([xa_vlu_subst_work/2, xa_vlu_subst_work_n/3, xa_vlu_subst_terms/4, xa_vlu_deref_len/2, xa_vlu_fresh_len/4, xa_vlu_fresh_terms/5, xa_vlu_inst_poly_len/4, xa_vlu_inst_poly_terms/5, xa_vlu_len_has_uv_ge_p/3, xa_vlu_terms_uv_ge_p/2, xa_vlu_len_has_uv_in_p/2, xa_vlu_terms_uv_in_p/2, xa_vlu_tmap_names/2, xa_vlu_tmap_names_loop/3, xa_vlu_note_tmap_names/2, xa_vlu_uv_disp_name/2, xa_vlu_map_disp_terms/3, xa_vlu_fmt_slot/2, xa_vlu_fmt_len/2, xa_vlu_type_has_vn_p/2, xa_vlu_has_vn_loop/3, xa_vlu_widen_call_ret/2, xa_vlu_widen_vn_eval/3, xa_vlu_widen_vn_cont/3, xa_vlu_facts/1, xa_vlu_add_fact/2, xa_vlu_param_facts/2, xa_vlu_ret_facts/2, xa_vlu_ret_or_facts/2, xa_vlu_with_facts/3, xa_vlu_tx_open/1, xa_vlu_tx_restore/2, xa_vlu_tx_add/3, xa_vlu_tx_absorb_len/2, xa_vlu_tx_absorb_terms/2, xa_vlu_tx_absorb_slot/2, xa_vlu_tx_absorb_type/2, xa_vlu_tx_absorb_loop/4, xa_vlu_div_exact/2, xa_vlu_div_terms/3, xa_vlu_split_flex/3, xa_vlu_solve_one_var/5, xa_vlu_solve_pass/5, xa_vlu_solve_fix/3, xa_vlu_any_absorbed_p/2, xa_vlu_chk_rem/3, xa_vlu_or_has_vn_p/2, xa_vlu_abs_merge/2, xa_vlu_strip_branches/2, xa_vlu_or_some_probe/6, xa_vlu_or_some/4, xa_vlu_filter_branches/6, xa_vlu_pick_disj/9, xa_vlu_push_branch_states/7, xa_vlu_replay_pairs/2, xa_vlu_search_disjs/3, xa_vlu_tx_commit/1, xa_vlu_tx_trial_ok_p/1, xa_vlu_tx_raise/2, xa_vlu_tx_commit_or_raise/1, xa_vlu_chk_arg_pairs_tmap/6, xa_vlu_apply_unk_tail/4, xa_vlu_apply_vn/7, xa_vlu_unshadowed_bi_p/3, xa_vlu_len_bi_kind/1, xa_vlu_var_vec_len/4, xa_vlu_len_expr/4, xa_vlu_le_eval/7, xa_vlu_le_cont/7, xa_vlu_env_bind_len/7, xa_vlu_bi_p/2, xa_vlu_or_vec_info/4, xa_vlu_vec_info/2, xa_vlu_tuple_elem/2, xa_vlu_tuple_elem_loop/3, xa_vlu_mk_vec_res/4, xa_vlu_elem_unify_nom/6, xa_vlu_eval_append/3, xa_vlu_eval_push/4, xa_vlu_push_chk_elem/6, xa_vlu_chk_idx_arg/4, xa_vlu_eval_slice/7, xa_vlu_eval_bi/7, xa_vlu_tp_operands/4, xa_vlu_tp_neg_chk/4, xa_vlu_mono_vec_kind/1, xa_vlu_mono_chk_bi/5]).
 
 %% Expands a length slot under `subst` into a bounded work form `(list c0 terms)`
 %% for solving and canonicalization; returns `nil` on budget overflow or unknown `nil`.
@@ -169,13 +169,6 @@ xa_vlu_terms_uv_in_p(Ts, Uvset) ->
             true -> true;
             false -> xa_vlu_terms_uv_in_p(al_cdr(Ts), Uvset)
         end
-    end.
-
-%% Pushes every variable term of a `"lin"` alist onto an explicit traversal stack.
-xa_vlu_push_vars(Ts, Rem) ->
-    case (Ts =:= nil orelse Ts =:= []) of
-        true -> Rem;
-        false -> xa_vlu_push_vars(al_cdr(Ts), al_cons(al_car(al_car(Ts)), Rem))
     end.
 
 %% Records `uv-key -> param-name` entries from a call's `tmap` for C4/C5/C6 diagnostic spelling.
@@ -853,15 +846,8 @@ xa_vlu_abs_merge(Src, Dst) ->
         true -> Dst;
         false -> case (Dst =:= nil orelse Dst =:= []) of
             true -> Src;
-            false -> xa_vlu_abs_merge_ks(maps:keys(Src), Dst)
+            false -> xa_str_list_to_avl(maps:keys(Src), Dst)
         end
-    end.
-
-%% Worker of `xa-vlu-abs-merge`.
-xa_vlu_abs_merge_ks(Ks, Dst) ->
-    case (Ks =:= nil orelse Ks =:= []) of
-        true -> Dst;
-        false -> xa_vlu_abs_merge_ks(al_cdr(Ks), xa_avl_put(al_car(Ks), true, Dst))
     end.
 
 %% Strips probe substitutions from collected union branches, leaving `(eqs abs disjs t1 m)`.
@@ -1333,7 +1319,7 @@ xa_vlu_le_eval(Expr, Env, State, Subst, Depth, Nodes, Kstk) ->
                     end;
                     false -> case ((is_list(Expr) andalso Expr =/= []) andalso
                         is_atom(al_car(Expr)) andalso
-                        al_truthy(xa_proper_list_p(Expr))) of
+                        al_truthy(xa_asm_proper_list_p(Expr))) of
                         true -> RawHn = string:lowercase(al_str(al_car(Expr))),
                         Args = al_cdr(Expr),
                         Argc = xa_list_len(Args),

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 156 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 155 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -715,7 +715,7 @@ func xaBeLeafRwD0(ins any) any {
 func xaBeLeafRwDty(ins any) any {
 	ds := xaAirInstDsts(ins)
 	if pairp(ds) {
-		return alStr(xaAirVDstType(alHead(ds)))
+		return alStr(xaAirVParamType(alHead(ds)))
 	} else {
 		return ""
 	}
@@ -1196,7 +1196,7 @@ func xaBeLeafRwRmBlks(ref any, dead any) any {
 	} else {
 		dm := xaBeLeafRwSetAdd(map[any]any{}, dead)
 		return xaBeLeafRwRmBlksLog(
-			alPut(xaBeLeafRwDelBlks(ref, dead), "order", xaBeLeafRwOrderKeep(alGet(ref, "order"), dm, nil)),
+			alPut(xaBeLeafRwDelBlks(ref, dead), "order", xaBeLeafRwUnseen(alGet(ref, "order"), dm, nil)),
 			dead,
 		)
 	}
@@ -1207,16 +1207,6 @@ func xaBeLeafRwDelBlks(ref any, dead any) any {
 		return ref
 	} else {
 		return xaBeLeafRwDelBlks(xaBeLeafRwDelBlk(ref, alHead(dead)), alTail(dead))
-	}
-}
-
-func xaBeLeafRwOrderKeep(ord any, dm any, acc any) any {
-	if (ord == nil) {
-		return reverse(acc)
-	} else if alHas(dm, alHead(ord)) {
-		return xaBeLeafRwOrderKeep(alTail(ord), dm, acc)
-	} else {
-		return xaBeLeafRwOrderKeep(alTail(ord), dm, alCons(alHead(ord), acc))
 	}
 }
 

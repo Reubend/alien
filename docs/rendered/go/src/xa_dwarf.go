@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 191 fns, 0 structs | 7 effectful]
+// [Alien pure view (go) | 185 fns, 0 structs | 7 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -693,22 +693,13 @@ func xaDwScanSource(s any, file any, m any) any {
 	r := xaDwScanTop(s, start, n, nil, -1, nil)
 	ents := reverse(alAt(r, 0))
 	fofs := reverse(alAt(r, 2))
-	offs := append(xaDwEntsOffs(ents, nil), xaDwFormsOffs(fofs, nil))
+	offs := append(xaAirOptParStripIdx(ents, nil), xaAirWproofTermIdxs(fofs, nil))
 	sorted := xaDwcDedup(xaDwcIsort(offs), -1, nil)
 	lm := xaDwOffLineMap(sorted, xaDwOffsLines(s, sorted, 0, 1, nil), map[any]any{})
 	return []any{
-		xaDwLinesMap(xaDwEntsNames(ents, nil), xaDwEntsLines(ents, lm, nil), file, m),
+		xaDwLinesMap(xaAirWproofTermIdxs(ents, nil), xaDwEntsLines(ents, lm, nil), file, m),
 		func() any { if (alAt(r, 1) < 0) { return -1 }; return alGet(lm, alAt(r, 1)) }(),
 		xaDwFormsLines(fofs, lm, nil),
-	}
-}
-
-// Offsets of `(offset . declaration-p)` forms, in order.
-func xaDwFormsOffs(fofs any, acc any) any {
-	if (fofs == nil) {
-		return reverse(acc)
-	} else {
-		return xaDwFormsOffs(alTail(fofs), alCons(alHead(alHead(fofs)), acc))
 	}
 }
 
@@ -722,24 +713,6 @@ func xaDwFormsLines(fofs any, lm any, acc any) any {
 			lm,
 			alCons(alCons(alGet(lm, alHead(alHead(fofs))), alTail(alHead(fofs))), acc),
 		)
-	}
-}
-
-// Offsets of scanner entries, in order.
-func xaDwEntsOffs(ents any, acc any) any {
-	if (ents == nil) {
-		return reverse(acc)
-	} else {
-		return xaDwEntsOffs(alTail(ents), alCons(alTail(alHead(ents)), acc))
-	}
-}
-
-// Names of scanner entries, in order.
-func xaDwEntsNames(ents any, acc any) any {
-	if (ents == nil) {
-		return reverse(acc)
-	} else {
-		return xaDwEntsNames(alTail(ents), alCons(alHead(alHead(ents)), acc))
 	}
 }
 
@@ -1339,9 +1312,9 @@ func xaDwRtEntries(s any, i any, n any, a64 any, acc any) any {
 // (a later definition of a name replaces an earlier one, as `xa-dw-lines-map` adds them).
 func xaDwScanRtSource(s any, file any, m any, a64 any) any {
 	ents := xaDwRtEntries(s, 0, alLen(s), a64, nil)
-	offs := xaDwEntsOffs(ents, nil)
+	offs := xaAirOptParStripIdx(ents, nil)
 	lm := xaDwOffLineMap(offs, xaDwOffsLines(s, offs, 0, 1, nil), map[any]any{})
-	return xaDwLinesMap(xaDwEntsNames(ents, nil), xaDwEntsLines(ents, lm, nil), file, m)
+	return xaDwLinesMap(xaAirWproofTermIdxs(ents, nil), xaDwEntsLines(ents, lm, nil), file, m)
 }
 
 // Scan every readable runtime source of `paths` (file indices from 1) into one name -> `(file . line)` map for `a64`.
@@ -1677,15 +1650,6 @@ func xaDwListItems(s any, i any, n any, acc any) any {
 	}
 }
 
-// Build a map of generic type parameter names from `(Name a ...)` header items `cdr-items`.
-func xaDwTparamsMap(items any, m any) any {
-	if (items == nil) {
-		return m
-	} else {
-		return xaDwTparamsMap(alTail(items), alPut(m, alHead(alHead(items)), true))
-	}
-}
-
 // Append untyped `(name . "val")` pairs for each `(sym . is-list-p)` item in `xs` onto `acc`.
 func xaDwUntypedItems(xs any, acc any) any {
 	if (xs == nil) {
@@ -1842,7 +1806,7 @@ func xaDwFormStructs(s any, n any, hd any, he any, pfx any, tnames any, aliases 
 		k := xaDwSkipWs(s, he, n)
 		isGen := ((k < n) && (alAt(s, k) == 40))
 		nm := xaDwReadDefName(s, he, n)
-		tpset := func() any { if alTruthy(isGen) { return xaDwTparamsMap(alTail(xaDwListItems(s, alWrap((k + 1)), n, nil)), map[any]any{}) }; return map[any]any{} }()
+		tpset := func() any { if alTruthy(isGen) { return xaAirOptSbAddPs(alTail(xaDwListItems(s, alWrap((k + 1)), n, nil)), map[any]any{}) }; return map[any]any{} }()
 		after := xaDwSkipDatum(s, k, n, 0)
 		if (nm == nil) {
 			return acc
@@ -3074,17 +3038,8 @@ func xaDwFnSyms(fs any, acc any) any {
 		f := alHead(fs)
 		return xaDwFnSyms(
 			alTail(fs),
-			func() any { if alTruthy(alAt(f, 3)) { return alCons([]any{alAt(f, 2), alAt(f, 0), alWrap((alAt(f, 1) - alAt(f, 0)))}, acc) }; return xaDwLabelSyms(alAt(f, 7), alAt(f, 0), alWrap((alAt(f, 1) - alAt(f, 0))), acc) }(),
+			func() any { if alTruthy(alAt(f, 3)) { return alCons([]any{alAt(f, 2), alAt(f, 0), alWrap((alAt(f, 1) - alAt(f, 0)))}, acc) }; return xaPurePushItems(alAt(f, 7), alAt(f, 0), alWrap((alAt(f, 1) - alAt(f, 0))), acc) }(),
 		)
-	}
-}
-
-// One symbol per label of a non-user function.
-func xaDwLabelSyms(lbls any, addr any, size any, acc any) any {
-	if (lbls == nil) {
-		return acc
-	} else {
-		return xaDwLabelSyms(alTail(lbls), addr, size, alCons([]any{alHead(lbls), addr, size}, acc))
 	}
 }
 
@@ -3107,7 +3062,7 @@ func xaDwPatchEhdr(img any, shoff any, shnum any, shstrndx any) any {
 // after it (8-aligned), and patch the ELF header to point at the table. The last section must be `.shstrtab`.
 func xaDwAssemble(img any, secs0 any) any {
 	names := xaDwShstrtab(secs0, 0, nil, nil)
-	secs1 := append(xaDwButlast(secs0, nil), []any{xaDwSetData(xaDwLast(secs0), alHead(names))})
+	secs1 := append(xaDwButlast(secs0, nil), []any{xaDwSetData(xaWordZivLast(secs0), alHead(names))})
 	pl := xaDwPlace(secs1, alLen(img), nil, nil)
 	endpos := alWrap((alLen(img) + alLen(alHead(pl))))
 	pad := xaDwPad(endpos, 8)
@@ -3129,15 +3084,6 @@ func xaDwButlast(xs any, acc any) any {
 		return reverse(acc)
 	} else {
 		return xaDwButlast(alTail(xs), alCons(alHead(xs), acc))
-	}
-}
-
-// Last element of a non-empty list.
-func xaDwLast(xs any) any {
-	if (alTail(xs) == nil) {
-		return alHead(xs)
-	} else {
-		return xaDwLast(alTail(xs))
 	}
 }
 
@@ -3606,20 +3552,24 @@ func xaDwEhCie(a64 any) any {
 	n := alWrap((4 + alLen(body)))
 	padded := xaDwcPad8(n, body)
 	total := alWrap((n + alWrap((alLen(padded) - alLen(body)))))
-	return xaDwcBytes(append(padded, xaDwcUint(alWrap((total - 4)), 4, nil)))
+	return xaDwcBytes(append(padded, xaObjUnpackPk(alWrap((total - 4)), 4, nil)))
 }
 
 // One `.eh_frame` FDE (self-relative `cie-ptr`, 4-byte PC-relative `pc_begin` zeroed for RELA, 4-byte `flen`, aug len 0).
 func xaDwEhFde(ciePtr any, flen any, ops any) any {
 	n := alWrap((17 + alLen(ops)))
 	pad := (alWrap((8 - (n & 7))) & 7)
-	hdr := xaDwcUint(
+	hdr := xaObjUnpackPk(
 		0,
 		1,
-		xaDwcUint(
+		xaObjUnpackPk(
 			flen,
 			4,
-			xaDwcUint(0, 4, xaDwcUint(ciePtr, 4, xaDwcUint(alWrap((alWrap((n + pad)) - 4)), 4, nil))),
+			xaObjUnpackPk(
+				0,
+				4,
+				xaObjUnpackPk(ciePtr, 4, xaObjUnpackPk(alWrap((alWrap((n + pad)) - 4)), 4, nil)),
+			),
 		),
 	)
 	return xaDwcBytes(xaDwcPad8(n, append(ops, hdr)))

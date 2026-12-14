@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 216 fns, 0 structs | 3 effectful]
+% [Alien pure view (erlang) | 211 fns, 0 structs | 3 effectful]
 -module(alien_mod).
--export([xa_be_x64_sv_scan_blks/5, xa_be_x64_sv_init_loop/4, xa_be_x64_sv_deps_ok_p/2, xa_be_x64_sv_prune_pass/4, xa_be_x64_sv_fixpoint/2, xa_be_x64_compute_sv_lbls/2, xa_be_x64_compute_nogc_fns/1, xa_be_x64_rt_nhr_p/1, xa_be_x64_leaf_fns/2, xa_be_x64_leaf_call_p/4, xa_be_x64_compute_nhr_fns/1, xa_be_x64_mk_nhr_ctx/2, xa_be_x64_fn_local_nhr_p/1, xa_be_x64_ipra_init/2, xa_be_x64_ipra_callees/3, xa_be_x64_ipra_callees_blks/5, xa_be_x64_ipra_callees_insts/5, xa_cmod_map_p/1, xa_be_x64_ipra_leaf_set/3, xa_be_x64_ipra_int_ty_p/1, xa_be_x64_ipra_int_tys_p/1, xa_be_x64_ipra_int_params_p/1, xa_be_x64_ipra_int_args_p/2, xa_be_x64_ipra_int_dsts_p/1, xa_be_x64_ipra_record/3, xa_be_x64_ipra_own_lbls/2, xa_be_x64_ipra_put_lbls/3, xa_be_x64_ipra_tgt_mask/3, xa_be_x64_ipra_ins_mask/3, xa_be_x64_ipra_ir_mask/4, xa_be_x64_ipra_gpr_name/1, xa_be_x64_ipra_mask_names/3, xa_be_x64_ipra_arg_mask/1, xa_be_x64_ipra_apply/3, xa_be_x64_ipra_apply_blks/6, xa_be_x64_ipra_apply_insts/6, xa_be_x64_ipra_site_mask/4, xa_be_x64_compile_fn_with_facts_nhr/10, xa_be_x64_compile_fn_with_facts_ipra/11, xa_be_x64_compile_fn_with_tgt/7, xa_be_x64_map_or_nil/1, xa_be_x64_ra_remat_ipra/7, xa_be_x64_r1w_fix_params/2, xa_be_x64_r1w_pneed_insts/4, xa_be_x64_r1w_pneed_p/4, xa_be_x64_r1w_pt_insts/5, xa_be_x64_r1w_pt_params/4, xa_be_x64_r1w_pt_edges/4, xa_be_x64_r1w_pt_blks/6, xa_be_x64_r1w_pt_fix/5, xa_be_x64_r1w_param_ra_fn/6, xa_be_x64_ra_remat_core/7, xa_be_x64_compile_fn_ra_sv_td_nhr/11, xa_be_x64_fpx_label_map/1, xa_be_x64_compile_fn_ra_sv_td_ipra/12, xa_be_x64_compile_fn_legalized/12, xa_be_x64_final_ir_err/3, xa_be_x64_compile_fn_ra_sv_td/10, xa_be_x64_compile_fn_ra_sv/8, xa_be_x64_compile_fn_ra/7, xa_be_x64_compile_fn_opts/6, xa_be_x64_compile_fn/5, xa_be_x64_build_data_map_loop/2, xa_be_x64_data_quote/4, xa_be_x64_ipra_align/3, xa_be_x64_compile_mod_loop_tgt_sv/9, xa_be_x64_compile_mod_loop_opts/7, xa_be_x64_compile_mod_full_opts_ex/8, xa_be_x64_compile_mod_full_opts/7, xa_be_x64_compile_mod_opts/5, xa_be_x64_jit_lookup_ext/2, xa_be_x64_jit_rel32_safe_p/2, xa_be_x64_jit_collect_lbls/2, xa_be_x64_jit_collect_irs_lbls/2, xa_be_x64_jit_need_lbls/3, xa_be_x64_jit_need_irs/3, xa_be_x64_jit_ext_need/3, xa_be_x64_jit_norm_irs/2, xa_be_x64_jit_ext_target/2, xa_be_x64_cmod_reset_code/1, xa_be_x64_cmod_reset_hot/1, xa_be_x64_cmod_set_pure_o2/2, xa_be_x64_jit_free_ven_id/3, xa_be_x64_jit_add_veneer/5, xa_be_x64_jit_rw_branch/8, xa_be_x64_jit_rw_ins/6, xa_be_x64_jit_rw_loop/6, xa_be_x64_jit_rewrite_data/4, xa_be_x64_jit_stream_irs/6, xa_be_x64_emit_jit/6, xa_be_x64_jit_init_program_ir/3, xa_be_x64_jit_compile_irs_seq/11, xa_be_x64_jit_par_span/0, xa_be_x64_jit_par_cmod/2, xa_be_x64_jit_par_chunk/1, xa_be_x64_jit_par_tasks/12, xa_be_x64_jit_fn_weight_loop/4, xa_be_x64_jit_fn_weights/2, xa_be_x64_jit_par_next_j/4, xa_be_x64_jit_par_split/8, xa_be_x64_jit_sum/2, xa_be_x64_jit_par_merge_ord/6, xa_be_x64_jit_par_ren_lbl/2, xa_be_x64_jit_par_ren_hit_p/2, xa_be_x64_jit_par_ren_insts/3, xa_be_x64_jit_par_ren_irs/3, xa_be_x64_jit_par_merge/13, xa_be_x64_jit_par_compile_irs/8, xa_be_x64_jit_par_nchunks/1, xa_be_x64_jit_compile_irs/9, xa_be_x64_compile_jit_from_cmod/3, xa_be_x64_jit_frontend/1, xa_be_x64_compile_jit/3, xa_be_x64_compile_jit_sandbox/4, xa_be_x64_dedup_lea_r11/1, xa_be_x64_r11_dead_cfg_p/3, xa_be_x64_tc_ovf_lbl_tails/1, xa_be_x64_ir_has_op_p/2]).
+-export([xa_be_x64_sv_scan_blks/5, xa_be_x64_sv_init_loop/4, xa_be_x64_sv_prune_pass/4, xa_be_x64_sv_fixpoint/2, xa_be_x64_compute_sv_lbls/2, xa_be_x64_compute_nogc_fns/1, xa_be_x64_rt_nhr_p/1, xa_be_x64_leaf_fns/2, xa_be_x64_leaf_call_p/4, xa_be_x64_compute_nhr_fns/1, xa_be_x64_mk_nhr_ctx/2, xa_be_x64_fn_local_nhr_p/1, xa_be_x64_ipra_init/2, xa_be_x64_ipra_callees/3, xa_be_x64_ipra_callees_blks/5, xa_be_x64_ipra_callees_insts/5, xa_cmod_map_p/1, xa_be_x64_ipra_leaf_set/3, xa_be_x64_ipra_int_ty_p/1, xa_be_x64_ipra_int_tys_p/1, xa_be_x64_ipra_int_params_p/1, xa_be_x64_ipra_int_args_p/2, xa_be_x64_ipra_int_dsts_p/1, xa_be_x64_ipra_record/3, xa_be_x64_ipra_own_lbls/2, xa_be_x64_ipra_put_lbls/3, xa_be_x64_ipra_tgt_mask/3, xa_be_x64_ipra_ins_mask/3, xa_be_x64_ipra_ir_mask/4, xa_be_x64_ipra_gpr_name/1, xa_be_x64_ipra_mask_names/3, xa_be_x64_ipra_apply/3, xa_be_x64_ipra_apply_blks/6, xa_be_x64_ipra_apply_insts/6, xa_be_x64_ipra_site_mask/4, xa_be_x64_compile_fn_with_facts_nhr/10, xa_be_x64_compile_fn_with_facts_ipra/11, xa_be_x64_compile_fn_with_tgt/7, xa_be_x64_map_or_nil/1, xa_be_x64_ra_remat_ipra/7, xa_be_x64_r1w_fix_params/2, xa_be_x64_r1w_pneed_insts/4, xa_be_x64_r1w_pneed_p/4, xa_be_x64_r1w_pt_insts/5, xa_be_x64_r1w_pt_params/4, xa_be_x64_r1w_pt_edges/4, xa_be_x64_r1w_pt_blks/6, xa_be_x64_r1w_pt_fix/5, xa_be_x64_r1w_param_ra_fn/6, xa_be_x64_ra_remat_core/7, xa_be_x64_compile_fn_ra_sv_td_nhr/11, xa_be_x64_fpx_label_map/1, xa_be_x64_compile_fn_ra_sv_td_ipra/12, xa_be_x64_compile_fn_legalized/12, xa_be_x64_final_ir_err/3, xa_be_x64_compile_fn_ra_sv_td/10, xa_be_x64_compile_fn_ra_sv/8, xa_be_x64_compile_fn_ra/7, xa_be_x64_compile_fn_opts/6, xa_be_x64_compile_fn/5, xa_be_x64_build_data_map_loop/2, xa_be_x64_data_quote/4, xa_be_x64_ipra_align/3, xa_be_x64_compile_mod_loop_tgt_sv/9, xa_be_x64_compile_mod_loop_opts/7, xa_be_x64_compile_mod_full_opts_ex/8, xa_be_x64_compile_mod_full_opts/7, xa_be_x64_compile_mod_opts/5, xa_be_x64_jit_lookup_ext/2, xa_be_x64_jit_rel32_safe_p/2, xa_be_x64_jit_collect_lbls/2, xa_be_x64_jit_collect_irs_lbls/2, xa_be_x64_jit_need_lbls/3, xa_be_x64_jit_need_irs/3, xa_be_x64_jit_ext_need/3, xa_be_x64_jit_norm_irs/2, xa_be_x64_jit_ext_target/2, xa_be_x64_cmod_reset_code/1, xa_be_x64_cmod_reset_hot/1, xa_be_x64_cmod_set_pure_o2/2, xa_be_x64_jit_free_ven_id/3, xa_be_x64_jit_add_veneer/5, xa_be_x64_jit_rw_branch/8, xa_be_x64_jit_rw_ins/6, xa_be_x64_jit_rw_loop/6, xa_be_x64_jit_rewrite_data/4, xa_be_x64_jit_stream_irs/6, xa_be_x64_emit_jit/6, xa_be_x64_jit_init_program_ir/3, xa_be_x64_jit_compile_irs_seq/11, xa_be_x64_jit_par_span/0, xa_be_x64_jit_par_cmod/2, xa_be_x64_jit_par_chunk/1, xa_be_x64_jit_par_tasks/12, xa_be_x64_jit_fn_weight_loop/4, xa_be_x64_jit_fn_weights/2, xa_be_x64_jit_par_next_j/4, xa_be_x64_jit_par_split/8, xa_be_x64_jit_sum/2, xa_be_x64_jit_par_merge_ord/6, xa_be_x64_jit_par_ren_lbl/2, xa_be_x64_jit_par_ren_hit_p/2, xa_be_x64_jit_par_ren_insts/3, xa_be_x64_jit_par_ren_irs/3, xa_be_x64_jit_par_merge/13, xa_be_x64_jit_par_compile_irs/8, xa_be_x64_jit_par_nchunks/1, xa_be_x64_jit_compile_irs/9, xa_be_x64_compile_jit_from_cmod/3, xa_be_x64_jit_frontend/1, xa_be_x64_compile_jit/3, xa_be_x64_compile_jit_sandbox/4, xa_be_x64_dedup_lea_r11/1, xa_be_x64_r11_dead_cfg_p/3, xa_be_x64_tc_ovf_lbl_tails/1, xa_be_x64_r3_drop_id/3, xa_be_x64_ir_has_op_p/2]).
 
 %% Scan one AIR-L function's block terminators for single-value return eligibility, returning `(cons ok-p tail-dep-lbls)`.
 xa_be_x64_sv_scan_blks(Blks, I, N, FnLblMap, Deps) ->
@@ -72,16 +72,6 @@ xa_be_x64_sv_init_loop(Funcs, FnLblMap, SvM, Deps) ->
             end
     end.
 
-%% Check whether every tailcall dependency label in `ds` remains present in `sv-m`.
-xa_be_x64_sv_deps_ok_p(Ds, SvM) ->
-    case (Ds =:= nil orelse Ds =:= []) of
-        true -> true;
-        false -> case (not maps:is_key(al_car(Ds), SvM)) of
-            true -> nil;
-            false -> xa_be_x64_sv_deps_ok_p(al_cdr(Ds), SvM)
-        end
-    end.
-
 %% One pruning pass of greatest-fixpoint single-value analysis over `deps`, returning `(list sv-m1 next-deps changed-p)`.
 xa_be_x64_sv_prune_pass(Deps, SvM, Keep, Chg) ->
     case (Deps =:= nil orelse Deps =:= []) of
@@ -91,7 +81,7 @@ xa_be_x64_sv_prune_pass(Deps, SvM, Keep, Chg) ->
             Flbl = al_car(Ent),
             case (not maps:is_key(Flbl, SvM)) of
                 true -> xa_be_x64_sv_prune_pass(al_cdr(Deps), SvM, Keep, Chg);
-                false -> case al_truthy(xa_be_x64_sv_deps_ok_p(al_cdr(Ent), SvM)) of
+                false -> case al_truthy(xa_air_pwf_ro_cs_in_p(al_cdr(Ent), SvM)) of
                     true -> xa_be_x64_sv_prune_pass(al_cdr(Deps), SvM, al_cons(Ent, Keep), Chg);
                     false -> xa_be_x64_sv_prune_pass(al_cdr(Deps), maps:remove(Flbl, SvM), Keep, true)
                 end
@@ -445,17 +435,6 @@ xa_be_x64_mk_nhr_ctx(Funcs, Target) ->
             end
     end.
 
-%% True when every callee name in `deps` equals `self-nm` (for single-function self-only no-heap-regs checks).
-% local
-xa_be_x64_nhr_all_self_p(Deps, SelfNm) ->
-    case (Deps =:= nil orelse Deps =:= []) of
-        true -> true;
-        false -> case (al_car(Deps) =:= SelfNm) of
-            true -> xa_be_x64_nhr_all_self_p(al_cdr(Deps), SelfNm);
-            false -> nil
-        end
-    end.
-
 %% Single-function no-heap-regs check for callers without module-wide facts: succeeds on leaf, RT-nhr-only,
 %% or purely self-recursive functions.
 xa_be_x64_fn_local_nhr_p(AirFn) ->
@@ -465,7 +444,7 @@ xa_be_x64_fn_local_nhr_p(AirFn) ->
         true -> nil;
         false -> case (Deps =:= true) of
             true -> true;
-            false -> xa_be_x64_nhr_all_self_p(Deps, xa_air_fn_name(AirFn))
+            false -> xa_be_x64_jrf_all_p(Deps, xa_air_fn_name(AirFn))
         end
     end.
 
@@ -613,7 +592,7 @@ xa_be_x64_ipra_int_args_p(Args, Valtbl) ->
 xa_be_x64_ipra_int_dsts_p(Ds) ->
     case (Ds =:= nil orelse Ds =:= []) of
         true -> true;
-        false -> case al_truthy(xa_be_x64_ipra_int_ty_p(xa_air_v_dst_type(al_car(Ds)))) of
+        false -> case al_truthy(xa_be_x64_ipra_int_ty_p(xa_air_v_param_type(al_car(Ds)))) of
             true -> xa_be_x64_ipra_int_dsts_p(al_cdr(Ds));
             false -> nil
         end
@@ -728,18 +707,6 @@ xa_be_x64_ipra_mask_names(Regs, Mask, Acc) ->
         end
     end.
 
-%% Mask of the first `n` SysV integer argument registers (rdi rsi rdx rcx r8 r9), written by the call setup.
-xa_be_x64_ipra_arg_mask(N) ->
-    case N of
-        0 -> 0;
-        1 -> 128;
-        2 -> 192;
-        3 -> 196;
-        4 -> 198;
-        5 -> 454;
-        _ -> 966
-    end.
-
 %% Narrow the MIR clobbers of every eligible raw leaf call (see xa-be-x64-ipra-site-mask) in `mir` (the
 %% xa-be-x64-build-mir-nogc result). MIR block i and instruction j mirror AIR block i, instruction j.
 xa_be_x64_ipra_apply(Mir, AirFn, IpraM) ->
@@ -835,7 +802,7 @@ xa_be_x64_ipra_site_mask(Ins, Mi, IpraM, Valtbl) ->
         al_truthy(xa_be_x64_ipra_int_args_p(al_cdr(Args), Valtbl)) andalso
         al_truthy(xa_be_x64_ipra_int_dsts_p(xa_air_inst_dsts(Ins))) andalso
         al_truthy(xa_be_x64_leaf_call_p(al_str(xa_air_inst_op(Ins)), Callee, xa_air_inst_attrs(Ins), IpraM))) of
-        true -> (maps:get(Callee, IpraM, nil) bor (1 bor xa_be_x64_ipra_arg_mask(xa_list_len(al_cdr(Args)))));
+        true -> (maps:get(Callee, IpraM, nil) bor (1 bor xa_be_x64_ccw_entry_mask(xa_list_len(al_cdr(Args)))));
         false -> -1
     end.
 
@@ -1272,7 +1239,7 @@ xa_be_x64_r1w_blk_guard(Blk, Blocks, Blkidx, Pm0, Ucm, Vmap, LocMap) ->
                         (is_list(Pds) andalso Pds =/= []) andalso
                         al_null(al_cdr(Pds)) andalso
                         (xa_air_v_dst_name(al_car(Pds)) =:= Mname) andalso
-                        (al_str(xa_air_v_dst_type(al_car(Pds))) =:= "i64")) of
+                        (al_str(xa_air_v_param_type(al_car(Pds))) =:= "i64")) of
                         true -> xa_be_x64_r1w_var_imm_eq(xa_air_inst_args(PrevIns), 7);
                         false -> nil
                     end,
@@ -1368,14 +1335,6 @@ xa_be_x64_r1w_all_guards(Blocks, B, Nb, Blkidx, Pm0, Ucm, Vmap, LocMap, Acc) ->
             )
     end.
 
-%% Insert all keys in list `ks` into map `m`.
-% local
-xa_be_x64_r1w_put_all(Ks, M) ->
-    case (Ks =:= nil orelse Ks =:= []) of
-        true -> M;
-        false -> xa_be_x64_r1w_put_all(al_cdr(Ks), al_put(M, al_car(Ks), true))
-    end.
-
 %% Intersect map `m1` (whose keys are `ks`) with map `m2`.
 % local
 xa_be_x64_r1w_map_inter(Ks, M1, M2, Acc) ->
@@ -1397,7 +1356,7 @@ xa_be_x64_r1w_edge_guards(Src, Dst, GIn, Guards) ->
     end,
     Gd = al_at(Guards, Src),
     case ((not (Gd =:= nil orelse Gd =:= [])) andalso (Dst =:= al_car(Gd))) of
-        true -> xa_be_x64_r1w_put_all(al_cdr(Gd), Gb);
+        true -> xa_obj_x64_str_set(al_cdr(Gd), Gb);
         false -> Gb
     end.
 
@@ -1712,7 +1671,7 @@ xa_be_x64_r1w_seed_mv_vals(Ds, Idx, OkVal) ->
         true -> OkVal;
         false ->
             D = al_car(Ds),
-            case (al_str(xa_air_v_dst_type(D)) =:= "val") of
+            case (al_str(xa_air_v_param_type(D)) =:= "val") of
                 true ->
                     xa_be_x64_r1w_seed_mv_vals(
                         al_cdr(Ds),
@@ -1792,7 +1751,7 @@ xa_be_x64_r1w_vk1_seed_insts(Insts, J, N, Vmap, LocMap, IpraM, OkVal, OkI64) ->
                 false -> nil
             end,
             Dt = case (is_list(Ds) andalso Ds =/= []) of
-                true -> al_str(xa_air_v_dst_type(al_car(Ds)));
+                true -> al_str(xa_air_v_param_type(al_car(Ds)));
                 false -> ""
             end,
             Ov1 = case ((is_list(Ds) andalso Ds =/= []) andalso
@@ -1893,7 +1852,7 @@ xa_be_x64_r1w_vk1_insts(Insts, J, N, Gb, Vmap, LocMap, RawRegs, Tm0, DecM, OkVal
                 false -> nil
             end,
             Dt = case (is_list(Ds) andalso Ds =/= []) of
-                true -> al_str(xa_air_v_dst_type(al_car(Ds)));
+                true -> al_str(xa_air_v_param_type(al_car(Ds)));
                 false -> ""
             end,
             Ov1 = case ((D0 =:= nil orelse D0 =:= []) orelse (not (Dt =:= "val")) orelse (not maps:is_key(D0, OkVal))) of
@@ -2327,7 +2286,7 @@ xa_be_x64_r1w_pt_insts(Insts, J, N, Vtm, Tm) ->
                 false -> nil
             end,
             Dty = case (is_list(Ds) andalso Ds =/= []) of
-                true -> al_str(xa_air_v_dst_type(al_car(Ds)));
+                true -> al_str(xa_air_v_param_type(al_car(Ds)));
                 false -> ""
             end,
             VtaintP = case (not (D0 =:= nil orelse D0 =:= [])) of
@@ -2719,14 +2678,6 @@ xa_be_x64_compile_fn_ra_sv_td_ipra(AirLFn0, FnLblMap, DataMap, Cmod, FastRaP, Ch
         NhrCtx,
         IpraM
     ).
-
-%% Merge `nhr` function set keys into `nogc` map so every callee in a GFP `nhr` map is also known `nogc`.
-% local
-xa_be_x64_nhr_union_nogc(Ks, Acc) ->
-    case (Ks =:= nil orelse Ks =:= []) of
-        true -> Acc;
-        false -> xa_be_x64_nhr_union_nogc(al_cdr(Ks), al_put(Acc, al_car(Ks), true))
-    end.
 
 %% True when x86-64 MIR op `op` reads or writes the thread context (`gs:` / pinned-`r15` TC slot, `rd/wrgsbase`).
 % local
@@ -3189,7 +3140,7 @@ xa_be_x64_compile_fn_legalized_b(AirLFn0, FnLblMap, DataMap, Cmod, FastRaP, Chec
                         false -> al_put(#{}, Fn0Name, true)
                     end;
                     false -> case al_truthy(xa_cmod_map_p(NhrTag)) of
-                        true -> xa_be_x64_nhr_union_nogc(maps:keys(NhrTag), NogcFns);
+                        true -> xa_obj_x64_str_set(maps:keys(NhrTag), NogcFns);
                         false -> case maps:is_key(Fn0Name, NogcFns) of
                             true -> NogcFns;
                             false -> al_put(NogcFns, Fn0Name, true)
@@ -4910,7 +4861,6 @@ xa_be_x64_r4_fast_guard_latch(Gid, B, Blks, Blkidx, PredCnt) ->
             end
     end.
 
-% local
 % -spec xa_be_x64_r3_drop_id(any(), integer(), any()) -> any().
 xa_be_x64_r3_drop_id(Ord, Mv, Acc) ->
     case (Ord =:= nil orelse Ord =:= []) of

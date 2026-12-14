@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 79 fns, 0 structs | 36 effectful]
+# [Alien pure view (python) | 82 fns, 0 structs | 36 effectful]
 # effects: sys-exec=14
 from __future__ import annotations
 # Alien semantics helpers used below
@@ -4186,6 +4186,49 @@ def xar_st_render_malformed():
         ("malformed, dotted & compact bar-sym/ctrl-str round-trip clean across all 10 targets" if al_truthy(ok) else (fail if (al_len(fail) > 0) else "compact flat bar-symbol or ctrl-char string round-trip mismatch"))
     )
 
+# Build a D-deep nested form `open...open + leaf + close...close` in O(D) for deep-nesting renderer tests.
+# local
+def xar_st_nest_src(open: str, d: int, leaf: str, close: str, pfxs: XarStrlist, sfxs: XarStrlist) -> str:
+    if (d <= 0):
+        return bytes_concat(xar_chain_rev_append(pfxs, cons(leaf, sfxs)))
+    else:
+        return xar_st_nest_src(open, al_wrap((d - 1)), leaf, close, cons(open, pfxs), cons(close, sfxs))
+
+# Render SRC across every language in LANGS and verify each succeeds cleanly with non-empty output.
+# local
+def xar_st_deep_all_langs_ok(src: str, forms, langs: XarStrlist) -> bool:
+    if (langs is None):
+        return True
+    else:
+        out = xar_st_m_rs(src, forms, head(langs), None)
+        return (
+            (xar_st_deep_all_langs_ok(src, forms, tail(langs)) if (al_len(out) > 0) else None)
+            if stringp(out)
+            else None
+        )
+
+# Verify 4000-deep then-nested `if` and 1500-deep nested `cond` render in O(1) stack & O(N) time across all 9 backends.
+# local
+def xar_st_deep_ifcond_ok() -> bool:
+    langs = ["py", "js", "ts", "rust", "go", "cpp", "swift", "kotlin", "erl"]
+    s_if = ("(def f (x) " + xar_st_nest_src("(if x ", 4000, "1", " 0)", None, None) + ")\n")
+    s_cd = ("(def f (x) " + xar_st_nest_src("(cond (x ", 1500, "1", ") (t 0))", None, None) + ")\n")
+    p_if = xar_parse_lisp(s_if)
+    p_cd = xar_parse_lisp(s_cd)
+    return (
+        (
+            (
+                xar_st_deep_all_langs_ok(s_cd, tail(p_cd), langs)
+                if al_truthy(xar_st_deep_all_langs_ok(s_if, tail(p_if), langs))
+                else None
+            )
+            if al_truthy(head(p_cd))
+            else None
+        )
+        if al_truthy(head(p_if))
+        else None
+    )
+
 # Verify slash-containing trait/method names render cleanly across Py/TS/Rust/Go/C++20 and `xar-strip-blk-cmts` handles edge cases in O(N).
 # local
 def xar_st_slash_trait_and_strip_ok() -> bool:
@@ -4217,44 +4260,48 @@ def xar_st_slash_trait_and_strip_ok() -> bool:
                                     (
                                         (
                                             (
-                                                al_bool((not al_truthy(xar_str_contains_p(cpp, "s_star_::")))) and
-                                                al_bool((not al_truthy(xar_str_contains_p(cpp, "top_star_::"))))
+                                                (
+                                                    al_bool((not al_truthy(xar_str_contains_p(cpp, "s_star_::")))) and
+                                                    al_bool((not al_truthy(xar_str_contains_p(cpp, "top_star_::"))))
+                                                )
+                                                if al_truthy(xar_has_all(
+                                                    cpp,
+                                                    "struct BStarDivA;",
+                                                    "concept SStarDivA =",
+                                                    "struct BoxStarDivS;",
+                                                    "concept TopStarDivTr ="
+                                                ))
+                                                else None
                                             )
-                                            if al_truthy(xar_has_all(
-                                                cpp,
-                                                "struct BStarDivA;",
-                                                "concept SStarDivA =",
-                                                "struct BoxStarDivS;",
-                                                "concept TopStarDivTr ="
-                                            ))
+                                            if al_truthy(xar_has_all(go, "type M__SStarDivA[A any] interface {", "type TopStarDivTr[A any] interface {"))
                                             else None
                                         )
-                                        if al_truthy(xar_has_all(go, "type M__SStarDivA[A any] interface {", "type TopStarDivTr[A any] interface {"))
+                                        if (not al_truthy(xar_str_contains_p(rs, "crate::top_star_::")))
                                         else None
                                     )
-                                    if (not al_truthy(xar_str_contains_p(rs, "crate::top_star_::")))
+                                    if (not al_truthy(xar_str_contains_p(rs, "crate::s_star_::")))
                                     else None
                                 )
-                                if (not al_truthy(xar_str_contains_p(rs, "crate::s_star_::")))
+                                if al_truthy(xar_has_all(rs, "pub trait SStarDivA {", "pub trait TopStarDivTr {"))
                                 else None
                             )
-                            if al_truthy(xar_has_all(rs, "pub trait SStarDivA {", "pub trait TopStarDivTr {"))
+                            if (not al_truthy(xar_str_contains_p(ts, "topStar.TopStarDivTr")))
                             else None
                         )
-                        if (not al_truthy(xar_str_contains_p(ts, "topStar.TopStarDivTr")))
+                        if (not al_truthy(xar_str_contains_p(ts, "sStar.A")))
                         else None
                     )
-                    if (not al_truthy(xar_str_contains_p(ts, "sStar.A")))
+                    if al_truthy(xar_has_all(
+                        ts,
+                        "export interface SStarDivA<A = unknown> {",
+                        "export interface TopStarDivTr<A = unknown> {"
+                    ))
                     else None
                 )
-                if al_truthy(xar_has_all(
-                    ts,
-                    "export interface SStarDivA<A = unknown> {",
-                    "export interface TopStarDivTr<A = unknown> {"
-                ))
+                if al_truthy(xar_has_all(py, "class M__SStarDivA[A](Protocol):", "class TopStarDivTr[A](Protocol):"))
                 else None
             )
-            if al_truthy(xar_has_all(py, "class M__SStarDivA[A](Protocol):", "class TopStarDivTr[A](Protocol):"))
+            if al_truthy(xar_st_deep_ifcond_ok())
             else None
         )
         if al_truthy(st_ok)

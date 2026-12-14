@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 231 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 228 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -317,10 +317,6 @@ def xa_air_l_cmod_struct_guard_nonopt(var_sym, pt, cmod):
         else:
             return None
 
-# True for a normalized union type `(cons 'or members)`: a value satisfying any member satisfies the union.
-def xa_air_l_ty_or_p(pt):
-    return (pairp(pt) and al_eq(head(pt), sym("or")))
-
 # True for a normalized nullable type `(cons 'opt inner)`.
 def xa_air_l_ty_opt_p(pt):
     return (pairp(pt) and al_eq(head(pt), sym("opt")))
@@ -344,7 +340,7 @@ def xa_air_l_ty_opt_inner(pt):
 def xa_air_l_ty_flatten_loop(stk, nullable, acc):
     if (stk is None):
         return cons(nullable, reverse(acc))
-    elif al_truthy(xa_air_l_ty_or_p(head(stk))):
+    elif al_truthy(xa_air_l_gk_or_p(head(stk))):
         ms = tail(head(stk))
         if al_truthy(xa_air_proper_list_p(ms)):
             return xa_air_l_ty_flatten_loop(xa_append_fast(ms, tail(stk)), nullable, acc)
@@ -409,7 +405,7 @@ def xa_air_l_cmod_str_guard_expr(var_sym, pt, cmod):
 def xa_air_l_cmod_struct_guard_expr(var_sym, pt, cmod):
     if stringp(pt):
         return xa_air_l_cmod_str_guard_expr(var_sym, pt, cmod)
-    elif (al_truthy(xa_air_l_ty_or_p(pt)) or al_truthy(xa_air_l_ty_opt_p(pt))):
+    elif (al_truthy(xa_air_l_gk_or_p(pt)) or al_truthy(xa_air_l_ty_opt_p(pt))):
         fl = xa_air_l_ty_flatten(pt)
         gs = xa_air_l_cmod_or_guard_loop(var_sym, tail(fl), cmod, None)
         if (gs is None):
@@ -724,7 +720,7 @@ def xa_air_l_cmod_or_ret_guard_loop(ms, cmod, acc):
 # Build a structured return-guard descriptor for a struct, `pvec`, `future`, `tup:<N>`, `opt:<inner>`, ADT,
 # `(or ...)` union, or `(opt ...)` nullable return type.
 def xa_air_l_cmod_struct_ret_guard(pt, cmod):
-    if (al_truthy(xa_air_l_ty_or_p(pt)) or al_truthy(xa_air_l_ty_opt_p(pt))):
+    if (al_truthy(xa_air_l_gk_or_p(pt)) or al_truthy(xa_air_l_ty_opt_p(pt))):
         fl = xa_air_l_ty_flatten(pt)
         ds = xa_air_l_cmod_or_ret_guard_loop(tail(fl), cmod, None)
         if (ds is None):
@@ -764,7 +760,7 @@ def xa_air_l_cmod_guard_ret_type(fname, rtype, cmod):
         return "map"
     elif (stringp(rtype) and (al_len(rtype) >= 8) and al_equal(al_sub(rtype, 0, 8), "opt:rec:")):
         return "opt:map"
-    elif (al_truthy(xa_air_l_ty_or_p(rtype)) or
+    elif (al_truthy(xa_air_l_gk_or_p(rtype)) or
         al_truthy(xa_air_l_ty_opt_p(rtype)) or
         (stringp(rtype) and (al_len(rtype) >= 5) and al_equal(al_sub(rtype, 0, 4), "opt:"))):
         fl = xa_air_l_ty_flatten(rtype)
@@ -797,7 +793,7 @@ def xa_air_l_cmod_build_def(fname, frec, cmod, ftypes, fncaps, tfn):
         rename_p = (xa_air_l_cmod_any_reserved_param_p(oparams0) if al_truthy(guard_p) else None)
         params0 = (xa_air_l_cmod_guard_fresh_params(oparams0, 0, None) if al_truthy(rename_p) else oparams0)
         body1 = (
-            [cons(sym("let"), cons(xa_trace_param_bnds(oparams0, params0, None), obody1))]
+            [cons(sym("let"), cons(xa_air_l_ap_binds(oparams0, params0, None), obody1))]
             if al_truthy(rename_p)
             else obody1
         )
@@ -848,7 +844,7 @@ def xa_air_l_cmod_build_def(fname, frec, cmod, ftypes, fncaps, tfn):
                 pinfo = xa_air_l_finalize_params_loop(head(tail(pr)), tail(tail(pr)), 0, None, None, None)
                 rsym_str = (None if (not (sguard is None)) else (None if (al_equal(rtype, 1) and al_truthy(xa_air_l_cmod_raw_i64_ref_p(fname, obody1, cmod))) else ("any" if ((al_equal(rtype, 0) or
                         al_equal(rtype, "bool") or
-                        al_truthy(xa_air_l_ty_or_p(rtype)) or
+                        al_truthy(xa_air_l_gk_or_p(rtype)) or
                         al_truthy(xa_air_l_ty_opt_p(rtype))) and
                     al_equal(xa_cmod_declared_retcnt(fname, cmod), 1)) else xa_air_l_cmod_type_sym_name(rtype, None))))
                 has_ret = (al_bool((not (sguard is None))) or al_bool((not (rsym_str is None))))
@@ -1680,13 +1676,6 @@ def xa_air_l_cw_take(vs, n, acc):
     else:
         return xa_air_l_cw_take(tail(vs), al_wrap((n - 1)), cons(head(vs), acc))
 
-# Drop `n` kinds from the kind stack.
-def xa_air_l_cw_drop(vs, n):
-    if ((n <= 0) or (vs is None)):
-        return vs
-    else:
-        return xa_air_l_cw_drop(tail(vs), al_wrap((n - 1)))
-
 # Pop `n` kinds and push their join.
 def xa_air_l_cw_pop_join(vs, n, acc):
     if ((n <= 0) or (vs is None)):
@@ -1919,7 +1908,7 @@ def xa_air_l_cw_thread(steps, env, ks, vs, ctx):
     else:
         step = head(steps)
         if (pairp(step) and (not al_truthy(xa_air_proper_list_p(step)))):
-            return xa_air_l_cw_run(ks, cons(sym("none"), xa_air_l_cw_drop(vs, 1)), ctx)
+            return xa_air_l_cw_run(ks, cons(sym("none"), xa_obj_bss_drop(vs, 1)), ctx)
         else:
             hd = (head(step) if pairp(step) else step)
             eargs = (tail(step) if pairp(step) else None)
@@ -2253,7 +2242,7 @@ def xa_air_l_cw_run(ks, vs, ctx):
             return xa_air_l_cw_run(rem, cons(xa_air_l_cw_nonnil(head(vs)), tail(vs)), ctx)
         elif al_eq(tag, sym("popn")):
             d = tail(fr)
-            return xa_air_l_cw_run(rem, cons(head(tail(d)), xa_air_l_cw_drop(vs, head(d))), ctx)
+            return xa_air_l_cw_run(rem, cons(head(tail(d)), xa_obj_bss_drop(vs, head(d))), ctx)
         elif al_eq(tag, sym("join")):
             pr = xa_air_l_cw_pop_join(vs, head(tail(fr)), sym("bot"))
             return xa_air_l_cw_run(rem, cons(head(pr), tail(pr)), ctx)
@@ -2266,18 +2255,18 @@ def xa_air_l_cw_run(ks, vs, ctx):
                 return xa_air_l_cw_run(rem, cons(xa_air_l_cw_bi_kind(bn, n, xa_air_l_cw_k1_all(head(pr), None)), tail(pr)), ctx)
             else:
                 mk = xa_air_l_cw_bi_memo(bn, ctx)
-                return xa_air_l_cw_run(rem, cons(head(mk), xa_air_l_cw_drop(vs, n)), tail(mk))
+                return xa_air_l_cw_run(rem, cons(head(mk), xa_obj_bss_drop(vs, n)), tail(mk))
         elif al_eq(tag, sym("bit")):
             if al_truthy(xa_air_l_cw_bi_dep_p(nth(1, fr))):
                 pr = xa_air_l_cw_take(vs, al_wrap((nth(2, fr) - 1)), None)
                 prev = (head(tail(pr)) if pairp(tail(pr)) else sym("none"))
                 return xa_air_l_cw_run(rem, cons(
                     xa_air_l_cw_bi_kind(nth(1, fr), nth(2, fr), xa_air_l_cw_k1_all(xa_append_fast(head(pr), [prev]), None)),
-                    xa_air_l_cw_drop(tail(pr), 1)
+                    xa_obj_bss_drop(tail(pr), 1)
                 ), ctx)
             else:
                 mk = xa_air_l_cw_bi_memo(nth(1, fr), ctx)
-                return xa_air_l_cw_run(rem, cons(head(mk), xa_air_l_cw_drop(vs, nth(2, fr))), tail(mk))
+                return xa_air_l_cw_run(rem, cons(head(mk), xa_obj_bss_drop(vs, nth(2, fr))), tail(mk))
         elif al_eq(tag, sym("call")):
             d = tail(fr)
             nm = head(d)
@@ -2287,7 +2276,7 @@ def xa_air_l_cw_run(ks, vs, ctx):
         elif al_eq(tag, sym("callt")):
             pr = xa_air_l_cw_take(vs, al_wrap((nth(2, fr) - 1)), None)
             prev = (head(tail(pr)) if pairp(tail(pr)) else sym("none"))
-            return xa_air_l_cw_run(rem, cons(xa_air_l_cw_ret_kind(nth(1, fr), ctx), xa_air_l_cw_drop(tail(pr), 1)), xa_air_l_cw_note_call(nth(1, fr), xa_air_l_cw_record(nth(1, fr), xa_append_fast(head(pr), [prev]), ctx)))
+            return xa_air_l_cw_run(rem, cons(xa_air_l_cw_ret_kind(nth(1, fr), ctx), xa_obj_bss_drop(tail(pr), 1)), xa_air_l_cw_note_call(nth(1, fr), xa_air_l_cw_record(nth(1, fr), xa_append_fast(head(pr), [prev]), ctx)))
         elif al_eq(tag, sym("values")):
             pr = xa_air_l_cw_take(vs, nth(1, fr), None)
             return xa_air_l_cw_run(rem, cons(cons(sym("mv"), xa_air_l_cw_k1_all(head(pr), None)), tail(pr)), ctx)
@@ -2297,7 +2286,7 @@ def xa_air_l_cw_run(ks, vs, ctx):
             return xa_air_l_cw_run(rem, cons(
                 (sym("bot") if al_eq(obj, sym("bot")) else (sym("none") if (not (numberp(idx) and (not f64p(idx)) and al_truthy(xa_air_l_fixnum_fits(idx)) and (idx >= 1))) else ("f64" if (al_equal(obj, "raw-f64-struct") or
                     (al_truthy(xa_air_l_cw_st_p(obj)) and al_equal(xa_air_l_cw_st_base(obj), "raw-f64-struct"))) else sym("none")))),
-                xa_air_l_cw_drop(vs, 2)
+                xa_obj_bss_drop(vs, 2)
             ), ctx)
         elif al_eq(tag, sym("letb")):
             names = nth(1, fr)
@@ -2373,7 +2362,7 @@ def xa_air_l_cw_strip_defs(defs, acc):
     if (defs is None):
         return reverse(acc)
     else:
-        return xa_air_l_cw_strip_defs(tail(defs), cons(xa_dws_def_keep(head(defs), xa_air_l_cw_first_n(head(defs), 12, None)), acc))
+        return xa_air_l_cw_strip_defs(tail(defs), cons(xa_dws_def_keep(head(defs), xa_air_l_symcase_take(head(defs), 12, None)), acc))
 
 # Definitions whose call results are inferred from their bodies: neither the entry function nor return-guarded.
 # Maps each such name to `(def . setq-set)` (`sqs` lists the setq sets of `defs`).
@@ -2774,13 +2763,6 @@ def xa_air_l_cw_ret_proven_p(rg, rc, bk):
         else None
     )
 
-# First `n` elements of a list.
-def xa_air_l_cw_first_n(xs, n, acc):
-    if ((xs is None) or (n <= 0)):
-        return reverse(acc)
-    else:
-        return xa_air_l_cw_first_n(tail(xs), al_wrap((n - 1)), cons(head(xs), acc))
-
 # Append extra `kst` entries onto a 10..12-element def tail `(fbip-pn [kst])`.
 def xa_air_l_cw_append_kst(tail_2, extra):
     if (extra is None):
@@ -2806,7 +2788,7 @@ def xa_air_l_cw_rewrite_defs(defs, ctx, bks, cmod, tfn, acc):
             else None
         )
         pf = (xa_sb_get_val(nm, ctx[2]) if al_truthy(live) else None)
-        d12 = xa_air_l_cw_first_n(d, 12, None)
+        d12 = xa_air_l_symcase_take(d, 12, None)
         rg_elide = (
             (
                 xa_air_l_cw_ret_proven_p(nth(7, d), nth(2, d), xa_sb_get_val(nm, bks))

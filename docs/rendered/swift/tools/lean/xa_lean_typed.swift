@@ -3800,17 +3800,19 @@ func xalTypedExprCore(_ expr: Any?, _ vt: Any?, _ tsigs: Any?, _ tenv: Any?, _ p
         let aop = xalTypedArithOp(hd)
         let fxop = xalFxBinIntFn(hd)
         let cop = xalTypedCmpOp(hd)
+        let fxOk = vt[19] != nil
+        let vt_2 = (fxOk != nil ? vt.filter { $0.key != 19 } : vt)
         let vmap = xalTenvVmap(tenv)
         let sop = xalTenvSop(tenv)
         let smap = xalTenvSmap(tenv)
         let dmap = xalTenvDmap(tenv)
         if aop != nil {
             if (aop == "Int.fdiv" || aop == "Int.fmod") {
-                if (!(len == 2) || !((xalDivDivisorSafeP(nth(1, args), vt, nil)) != nil)) {
+                if (!(len == 2) || !((xalDivDivisorSafeP(nth(1, args), vt_2, nil)) != nil)) {
                     return nil
                 } else {
                     return xalLetOkNil(
-                        (ir(xalIntArgsTyped(args, vt, tsigs, tenv, nil, nil)))(),
+                        (ir(xalIntArgsTyped(args, vt_2, tsigs, tenv, nil, nil)))(),
                         (xalIntArithKind(ir.0), xalIntArithTerm(aop, ir.0, ir.1))
                     )
                 }
@@ -3823,7 +3825,7 @@ func xalTypedExprCore(_ expr: Any?, _ vt: Any?, _ tsigs: Any?, _ tenv: Any?, _ p
                     return nil
                 }
             } else if len == 1 {
-                let r = xalTypedExpr(args.0, vt, tsigs, tenv, nil, "int")
+                let r = xalTypedExpr(args.0, vt_2, tsigs, tenv, nil, "int")
                 if (r == nil || !((xalnTagP(r, "int")) != nil || xalUtdIntP(r.0) != nil)) {
                     return nil
                 } else if aop == "-" {
@@ -3833,50 +3835,53 @@ func xalTypedExprCore(_ expr: Any?, _ vt: Any?, _ tsigs: Any?, _ tenv: Any?, _ p
                 }
             } else {
                 return xalLetOkNil(
-                    (ir(xalIntArgsTyped(args, vt, tsigs, tenv, nil, nil)))(),
+                    (ir(xalIntArgsTyped(args, vt_2, tsigs, tenv, nil, nil)))(),
                     (xalIntArithKind(ir.0), xalIntArithTerm(aop, ir.0, ir.1))
                 )
             }
         } else if fxop != nil {
-            if !((xalFix61ExprListP(args, vt)) != nil) {
+            if (!(fxOk != nil) && !((xalFix61ExprListP(args, vt_2)) != nil)) {
                 return nil
-            } else if (hd == "fx-" && len == 1) {
-                let r = xalTypedExpr(args.0, vt, tsigs, tenv, nil, "int")
-                if (r == nil || !((xalnTagP(r, "int")) != nil)) {
-                    return nil
-                } else {
-                    return ("int", "(aFxSubInt 0 " + r.1 + ")")
-                }
-            } else if ((hd == "fx+" || hd == "fx*") && len == 1) {
-                let r = xalTypedExpr(args.0, vt, tsigs, tenv, nil, "int")
-                if (r == nil || !((xalnTagP(r, "int")) != nil)) {
-                    return nil
-                } else {
-                    return ("int", "(aFxWrap " + r.1 + ")")
-                }
-            } else if xalFxDivOpP(hd) != nil {
-                if (!(len == 2) || !((xalDivDivisorSafeP(nth(1, args), vt, true)) != nil)) {
-                    return nil
-                } else {
+            } else {
+                let vtFx = vt_2.merging([19: true]) { _, new in new }
+                if (hd == "fx-" && len == 1) {
+                    let r = xalTypedExpr(args.0, vtFx, tsigs, tenv, nil, "int")
+                    if (r == nil || !((xalnTagP(r, "int")) != nil)) {
+                        return nil
+                    } else {
+                        return ("int", "(aFxSubInt 0 " + r.1 + ")")
+                    }
+                } else if ((hd == "fx+" || hd == "fx*") && len == 1) {
+                    let r = xalTypedExpr(args.0, vtFx, tsigs, tenv, nil, "int")
+                    if (r == nil || !((xalnTagP(r, "int")) != nil)) {
+                        return nil
+                    } else {
+                        return ("int", "(aFxWrap " + r.1 + ")")
+                    }
+                } else if xalFxDivOpP(hd) != nil {
+                    if (!(len == 2) || !((xalDivDivisorSafeP(nth(1, args), vt_2, true)) != nil)) {
+                        return nil
+                    } else {
+                        return xalLetOkNil(
+                            (rs(xalTypedExprList(args, vtFx, tsigs, tenv, "int", nil)))(),
+                            ("int", xalFoldLeft(fxop, rs.1, rs.0))
+                        )
+                    }
+                } else if (xalIntBinOnlyOpP(hd) != nil ? len == 2 : len >= 2) {
                     return xalLetOkNil(
-                        (rs(xalTypedExprList(args, vt, tsigs, tenv, "int", nil)))(),
+                        (rs(xalTypedExprList(args, vtFx, tsigs, tenv, "int", nil)))(),
                         ("int", xalFoldLeft(fxop, rs.1, rs.0))
                     )
+                } else {
+                    return nil
                 }
-            } else if (xalIntBinOnlyOpP(hd) != nil ? len == 2 : len >= 2) {
-                return xalLetOkNil(
-                    (rs(xalTypedExprList(args, vt, tsigs, tenv, "int", nil)))(),
-                    ("int", xalFoldLeft(fxop, rs.1, rs.0))
-                )
-            } else {
-                return nil
             }
         } else if cop != nil {
-            if (!(len == 2) || (xalFxCmpOpP(hd) != nil && !((xalFix61ExprListP(args, vt)) != nil))) {
+            if (!(len == 2) || (xalFxCmpOpP(hd) != nil && !((xalFix61ExprListP(args, vt_2)) != nil))) {
                 return nil
             } else {
-                let r0 = xalTypedExpr(nth(0, args), vt, tsigs, tenv, nil, nil)
-                let r1 = xalTypedExpr(nth(1, args), vt, tsigs, tenv, nil, nil)
+                let r0 = xalTypedExpr(nth(0, args), vt_2, tsigs, tenv, nil, nil)
+                let r1 = xalTypedExpr(nth(1, args), vt_2, tsigs, tenv, nil, nil)
                 if (r0 != nil &&
                     r1 != nil &&
                     ((xalIntOperandPairOkP(r0.0, r1.0, xalFxCmpOpP(hd))) != nil ||
@@ -3894,9 +3899,9 @@ func xalTypedExprCore(_ expr: Any?, _ vt: Any?, _ tsigs: Any?, _ tenv: Any?, _ p
             if !(len == 2) {
                 return nil
             } else {
-                let r0a = xalTypedExpr(nth(0, args), vt, tsigs, tenv, nil, nil)
-                let r1 = (r0a != nil ? xalTypedExpr(nth(1, args), vt, tsigs, tenv, nil, r0a.0) : xalTypedExpr(nth(1, args), vt, tsigs, tenv, nil, nil))
-                let r0 = ((r0a == nil && r1 != nil) ? xalTypedExpr(nth(0, args), vt, tsigs, tenv, nil, r1.0) : r0a)
+                let r0a = xalTypedExpr(nth(0, args), vt_2, tsigs, tenv, nil, nil)
+                let r1 = (r0a != nil ? xalTypedExpr(nth(1, args), vt_2, tsigs, tenv, nil, r0a.0) : xalTypedExpr(nth(1, args), vt_2, tsigs, tenv, nil, nil))
+                let r0 = ((r0a == nil && r1 != nil) ? xalTypedExpr(nth(0, args), vt_2, tsigs, tenv, nil, r1.0) : r0a)
                 if (r0 != nil &&
                     r1 != nil &&
                     ((xalT12SymCmpOkP(r0.0, r1.0)) != nil ||
@@ -3911,7 +3916,7 @@ func xalTypedExprCore(_ expr: Any?, _ vt: Any?, _ tsigs: Any?, _ tenv: Any?, _ p
             if !(len == 1) {
                 return nil
             } else {
-                let r = xalTypedExpr(args.0, vt, tsigs, tenv, nil, "bool")
+                let r = xalTypedExpr(args.0, vt_2, tsigs, tenv, nil, "bool")
                 if xalBoolishP(r) != nil {
                     return ("bool", "(!" + r.1 + ")")
                 } else {
@@ -3923,7 +3928,7 @@ func xalTypedExprCore(_ expr: Any?, _ vt: Any?, _ tsigs: Any?, _ tenv: Any?, _ p
                 hd,
                 args,
                 len,
-                vt,
+                vt_2,
                 tsigs,
                 tenv,
                 propCtx,

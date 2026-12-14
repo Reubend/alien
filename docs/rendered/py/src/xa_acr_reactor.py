@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 36 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 34 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -29,25 +29,9 @@ def al_equal(a, b):  # equal: structural (bool != int, int != float, NaN != NaN,
     if hasattr(a, "__dataclass_fields__"): return True if all(al_equal(getattr(a, f), getattr(b, f)) is True for f in a.__dataclass_fields__) else None
     return True if (a is b or a == b) else None
 
-# Tail-recursively reverse-prepend elements of rxs onto acc.
-# local
-def xa_acr_reactor_rev_prepend(rxs, acc):
-    if (rxs is None):
-        return acc
-    else:
-        return xa_acr_reactor_rev_prepend(tail(rxs), cons(head(rxs), acc))
-
-# Tail-recursively fold a list of form groups into a single reversed accumulator.
-# local
-def xa_acr_reactor_concat_rev(groups, acc):
-    if (groups is None):
-        return acc
-    else:
-        return xa_acr_reactor_concat_rev(tail(groups), xa_acr_reactor_rev_prepend(head(groups), acc))
-
 # Flatten a list of Alien-S v2 form groups preserving declaration order.
 def xa_acr_reactor_concat(groups):
-    return reverse(xa_acr_reactor_concat_rev(groups, None))
+    return reverse(xa_air_rt_w2p_concat_rev(groups, None))
 
 # Append n cache lines (n * 8 zero quads) onto reversed static .data accumulator acc.
 # local
@@ -490,7 +474,6 @@ def xa_acr_reactor_x64_asm_ir_android():
     return xa_acr_x64_android_stub_loop(xa_acr_reactor_x64_asm_ir(), None)
 
 # Drop AArch64 ASM IR up to and including the next (ret).
-# local
 def xa_acr_a64_drop_to_ret(ir):
     if (ir is None):
         return None

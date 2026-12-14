@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 88 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 85 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -58,20 +58,10 @@ func alCons(h, t any) AlPair { return AlPair{Head: h, Tail: t} }
 func alHead(x any) any { return x.(AlPair).Head }
 func alTail(x any) any { return x.(AlPair).Tail }
 
-// Pack a list of byte integers into a raw byte string.
-// local
-func xaR4xBytes(bs any, acc any) any {
-	if (bs == nil) {
-		return bytesConcat(reverse(acc))
-	} else {
-		return xaR4xBytes(alTail(bs), alCons(bytesByte(alHead(bs)), acc))
-	}
-}
-
 // Emit raw x86-64 machine-code bytes onto an `xa-asm` accumulator.
 // local
 func xaR4xRaw(acc any, bs any) any {
-	return xaAsm(acc, ascii(xaR4xBytes(bs, nil)))
+	return xaAsm(acc, ascii(xaMdBytesLoop(bs, nil)))
 }
 
 // Store a list of 32-bit words to `[rsp + off]` using scratch GPR `tmp`.
@@ -90,29 +80,11 @@ func xaR4xLd128(acc any, xmm any, tmp any, off any, ws any) any {
 	return xaAsm(xaR4xSt32s(acc, tmp, off, ws), movdquXm(xmm, 4, off))
 }
 
-// Compute optional REX prefix (0 if unneeded) for (reg, rm).
-// local
-func xaR4xRex(reg any, rm any) any {
-	r := func() any { if (reg >= 8) { return 4 }; return 0 }()
-	b := func() any { if (rm >= 8) { return 1 }; return 0 }()
-	if ((r == 0) && (b == 0)) {
-		return 0
-	} else {
-		return (64 + r + b)
-	}
-}
-
-// Compute reg-reg ModRM byte.
-// local
-func xaR4xMrm(reg any, rm any) any {
-	return (192 + (alMod(reg, 8) * 8) + alMod(rm, 8))
-}
-
 // Emit legacy `66 [REX] 0F opc dst, src`.
 // local
 func xaR4xSse2(acc any, opc any, dst any, src any) any {
-	rex := xaR4xRex(dst, src)
-	m := xaR4xMrm(dst, src)
+	rex := xaMdRex(dst, src)
+	m := xaMdModrm(dst, src)
 	return xaR4xRaw(
 		acc,
 		func() any { if (rex == 0) { return []any{102, 15, opc, m} }; return []any{102, rex, 15, opc, m} }(),
@@ -122,8 +94,8 @@ func xaR4xSse2(acc any, opc any, dst any, src any) any {
 // Emit legacy `66 [REX] 0F 38 opc dst, src` (e.g. pshufb = 0).
 // local
 func xaR4xSse38(acc any, opc any, dst any, src any) any {
-	rex := xaR4xRex(dst, src)
-	m := xaR4xMrm(dst, src)
+	rex := xaMdRex(dst, src)
+	m := xaMdModrm(dst, src)
 	return xaR4xRaw(
 		acc,
 		func() any { if (rex == 0) { return []any{102, 15, 56, opc, m} }; return []any{102, rex, 15, 56, opc, m} }(),
@@ -133,8 +105,8 @@ func xaR4xSse38(acc any, opc any, dst any, src any) any {
 // Emit legacy `66 [REX.B] 0F opc /ext dst, imm8`.
 // local
 func xaR4xSseImm(acc any, opc any, ext any, dst any, imm any) any {
-	rex := xaR4xRex(0, dst)
-	m := xaR4xMrm(ext, dst)
+	rex := xaMdRex(0, dst)
+	m := xaMdModrm(ext, dst)
 	return xaR4xRaw(
 		acc,
 		func() any { if (rex == 0) { return []any{102, 15, opc, m, imm} }; return []any{102, rex, 15, opc, m, imm} }(),
@@ -148,7 +120,7 @@ func xaR4xVex(acc any, mmmmm any, w any, l any, vvvv any, opc any, reg any, rm a
 	bInv := func() any { if (rm >= 8) { return 0 }; return 32 }()
 	b1 := (rInv + 64 + bInv + mmmmm)
 	b2 := ((w * 128) + ((15 - vvvv) * 8) + (l * 4) + 1)
-	m := xaR4xMrm(reg, rm)
+	m := xaMdModrm(reg, rm)
 	return xaR4xRaw(
 		acc,
 		func() any { if (imm < 0) { return []any{196, b1, b2, opc, m} }; return []any{196, b1, b2, opc, m, imm} }(),
@@ -198,7 +170,7 @@ func xaR4xVmovqXr(acc any, xmm any, r64 any) any {
 // Emit legacy `movq [base], xmm` (`66 [REX] 0F D6`, base != rsp/rbp/r12/r13).
 // local
 func xaR4xMovqMx(acc any, base any, xmm any) any {
-	rex := xaR4xRex(xmm, base)
+	rex := xaMdRex(xmm, base)
 	m := ((alMod(xmm, 8) * 8) + alMod(base, 8))
 	return xaR4xRaw(
 		acc,
@@ -1423,8 +1395,8 @@ func xaX64R4MediaLeafIr(fname any) any {
 // Emit legacy `pclmulqdq dst, src, imm8` (`66 [REX] 0F 3A 44 ModRM imm8`).
 // local
 func xaCrcxPclmul(acc any, dst any, src any, imm any) any {
-	rex := xaR4xRex(dst, src)
-	m := xaR4xMrm(dst, src)
+	rex := xaMdRex(dst, src)
+	m := xaMdModrm(dst, src)
 	return xaR4xRaw(
 		acc,
 		func() any { if (rex == 0) { return []any{102, 15, 58, 68, m, imm} }; return []any{102, rex, 15, 58, 68, m, imm} }(),

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 127 fns, 0 structs | 11 effectful]
+// [Alien pure view (rust) | 122 fns, 0 structs | 11 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -66,16 +66,6 @@ pub fn xa_push_nops(n: Val, acc: Val) -> Val {
         acc
     } else {
         xa_push_nops(al_wrap((n - 1)), cons(xa_pk1(144), acc))
-    }
-}
-
-/// Relocate a worker chunk's label definitions by adding `chunk-vbase` into the global assembler label table.
-pub fn xa_par_shift_defs(sdefs: Val, chunk_vbase: Val, gtbl: Val) -> Val {
-    if sdefs.is_none() {
-        gtbl
-    } else {
-        let d = head(sdefs);
-        xa_par_shift_defs(tail(sdefs), chunk_vbase, xa_lbl_put(head(d), al_wrap((chunk_vbase + tail(d))), gtbl))
     }
 }
 
@@ -331,7 +321,7 @@ pub fn xa_par_merge_chunks_range(res_vec: Val, idx: Val, end_idx: Val, mod1b: Va
         let rels = nth(3, cres);
         let sdefs = nth(4, cres);
         let cvbase = al_wrap((vbase + pos));
-        let gtbl1 = xa_par_shift_defs(sdefs, cvbase, gtbl);
+        let gtbl1 = xa_rt_bss_bind_labels(sdefs, cvbase, gtbl);
         let acc1 = if al_truthy(&(keep_vec_p)) {
             (if (plen == 0) { acc } else { cons(vec![pvec, plen, rels, cvbase], acc) })
         } else {
@@ -534,7 +524,7 @@ pub fn xa_jit_aln_qtag(qv: Val) -> Val {
     }
 }
 
-/// Push the elements of a quoted list spine and its tail onto `stk`, stopping like `xa-qpair-split` at a cell headed
+/// Push the elements of a quoted list spine and its tail onto `stk`, stopping like `xa-be-a64-q-list-split` at a cell headed
 /// by a literal tag (the init builder decodes that tail as a vector or map literal).
 pub fn xa_jit_aln_qspine(xs: Val, stk: Val) -> Val {
     if (!pairp(xs)) {
@@ -1090,15 +1080,6 @@ pub fn xa_jit_aln_diag_chunk(defs: Val, fn_sigs: Val, cbt: Val, pure_clo: Val, t
     }
 }
 
-/// Add every key of the `call.rt` target set `m` to `acc`.
-pub fn xa_jit_aln_need_union(ks: Val, m: Val, acc: Val) -> Val {
-    if ks.is_none() {
-        acc
-    } else {
-        xa_jit_aln_need_union(tail(ks), m, map_put(acc, head(ks), true))
-    }
-}
-
 /// `xa-jit-aln-whole-p` over the per-slice evidence `rs` of `xa-jit-aln-diag-chunk`: t on an FFI call, on data the init
 /// could reject, or when the slices' `call.rt` targets are not all bound in `symalist`.
 pub fn xa_jit_aln_diag_whole_p(rs: Val, symalist: Val, need: Val) -> Val {
@@ -1113,7 +1094,7 @@ pub fn xa_jit_aln_diag_whole_p(rs: Val, symalist: Val, need: Val) -> Val {
     } else if (!al_truthy(&(tail(head(rs))))) {
         true
     } else {
-        xa_jit_aln_diag_whole_p(tail(rs), symalist, xa_jit_aln_need_union(map_keys(head(head(rs))), head(head(rs)), need))
+        xa_jit_aln_diag_whole_p(tail(rs), symalist, xa_be_wasm_vlh_merge_skip(map_keys(head(head(rs))), head(head(rs)), need))
     }
 }
 
@@ -1258,17 +1239,6 @@ pub fn xa_jit_aln_overlap(uforms: Val, embed: Val, symalist: Val, jitvbase: Val,
     }
 }
 
-/// Proper-list length >= 0, or -1 if improper (shared by direct host macro walker and module resolver).
-pub fn xa_umac_fw_len(xs: Val, acc: Val) -> Val {
-    if xs.is_none() {
-        acc
-    } else if pairp(xs) {
-        xa_umac_fw_len(tail(xs), al_wrap((acc + 1)))
-    } else {
-        -1
-    }
-}
-
 /// Bind one parameter spec `p` into lexical map `lex` (mirror of `__xam_bind_one`).
 pub fn xa_umac_fw_bind_one(p: Val, lex: Val) -> Val {
     let s = (if pairp(p) { head(p) } else { p });
@@ -1316,10 +1286,10 @@ fn xa_umac_fw_pat_lex_l(stk: Val, lex: Val) -> Val {
                 xa_umac_fw_pat_lex_l(rem, lex)
             } else if (symbolp(hd) && (string_downcase(hd.to_string()) == "record")) {
                 None
-            } else if (symbolp(hd) && (hd.to_string() == ":") && (xa_umac_fw_len(p, 0) == 3)) {
+            } else if (symbolp(hd) && (hd.to_string() == ":") && (xa_ffi_list_len_loop(p, 0) == 3)) {
                 xa_umac_fw_pat_lex_l(cons(nth(1, p), rem), lex)
             } else {
-                xa_umac_fw_pat_lex_l(xa_mod_push_any(tail(p), rem), lex)
+                xa_umac_fw_pat_lex_l(xa_ffi_push_any(tail(p), rem), lex)
             }
         } else {
             xa_umac_fw_pat_lex_l(rem, lex)
@@ -1368,8 +1338,7 @@ fn xa_umac_fmr_pop(n: Val, vs: Val, acc: Val) -> Val {
 }
 
 /// Queue reversed expressions `rxs` under scope `sc` onto module-resolution worklist `wk`.
-// local
-fn xa_umac_fmr_xr(rxs: Val, sc: Val, wk: Val) -> Val {
+pub fn xa_umac_fmr_xr(rxs: Val, sc: Val, wk: Val) -> Val {
     if rxs.is_none() {
         wk
     } else {
@@ -1415,12 +1384,12 @@ fn xa_umac_fmr_bn(bs: Val, osc: Val, isstar: Val, nsc: Val, racc: Val, nb: Val, 
             racc,
             cons(
                 vec![2, nb, None],
-                xa_umac_fmr_xs(tail(tail(x)), nsc, cons(vec![2, xa_umac_fw_len(x, 0), None], wk))
+                xa_umac_fmr_xs(tail(tail(x)), nsc, cons(vec![2, xa_ffi_list_len_loop(x, 0), None], wk))
             )
         )
     } else {
         let b = head(bs);
-        if (pairp(b) && (xa_umac_fw_len(b, 0) == 2)) {
+        if (pairp(b) && (xa_ffi_list_len_loop(b, 0) == 2)) {
             xa_umac_fmr_bn(tail(bs), osc, isstar, xa_umac_fw_bind_one(head(b), nsc), cons(
                 vec![2, 2, None],
                 cons(
@@ -1441,14 +1410,14 @@ fn xa_umac_fmr_clr(rcls: Val, sc: Val, mode: Val, wk: Val) -> Val {
         wk
     } else {
         let cl = head(rcls);
-        if (xa_umac_fw_len(cl, 0) < 1) {
+        if (xa_ffi_list_len_loop(cl, 0) < 1) {
             xa_umac_fmr_clr(tail(rcls), sc, mode, cons(vec![1, cl], wk))
         } else if (mode == 0) {
             xa_umac_fmr_clr(tail(rcls), sc, mode, cons(vec![5, cl, sc], wk))
         } else if (mode == 1) {
             xa_umac_fmr_clr(tail(rcls), sc, mode, cons(
                 vec![1, head(cl)],
-                xa_umac_fmr_xs(tail(cl), sc, cons(vec![2, xa_umac_fw_len(cl, 0), None], wk))
+                xa_umac_fmr_xs(tail(cl), sc, cons(vec![2, xa_ffi_list_len_loop(cl, 0), None], wk))
             ))
         } else if ((mode == 3) &&
             pairp(head(cl)) &&
@@ -1464,7 +1433,7 @@ fn xa_umac_fmr_clr(rcls: Val, sc: Val, mode: Val, wk: Val) -> Val {
                         vec![1, tail(tail(head(cl)))],
                         cons(
                             vec![4],
-                            cons(vec![4], xa_umac_fmr_xs(tail(cl), sc, cons(vec![2, xa_umac_fw_len(cl, 0), None], wk)))
+                            cons(vec![4], xa_umac_fmr_xs(tail(cl), sc, cons(vec![2, xa_ffi_list_len_loop(cl, 0), None], wk)))
                         )
                     )
                 )
@@ -1476,7 +1445,7 @@ fn xa_umac_fmr_clr(rcls: Val, sc: Val, mode: Val, wk: Val) -> Val {
             } else {
                 xa_umac_fmr_clr(tail(rcls), sc, mode, cons(
                     vec![1, head(cl)],
-                    xa_umac_fmr_xs(tail(cl), nsc, cons(vec![2, xa_umac_fw_len(cl, 0), None], wk))
+                    xa_umac_fmr_xs(tail(cl), nsc, cons(vec![2, xa_ffi_list_len_loop(cl, 0), None], wk))
                 ))
             }
         }
@@ -1500,7 +1469,7 @@ fn xa_umac_fmr_sbn(bs: Val, osc: Val, nsc: Val, racc: Val, nb: Val, rest: Val, i
         )
     } else {
         let b = head(bs);
-        if (pairp(b) && (xa_umac_fw_len(b, 0) == 2)) {
+        if (pairp(b) && (xa_ffi_list_len_loop(b, 0) == 2)) {
             xa_umac_fmr_sbn(tail(bs), osc, xa_umac_fw_bind_one(head(b), nsc), cons(vec![2, 2, None], cons(vec![0, nth(1, b), nsc], cons(vec![1, head(b)], racc))), al_wrap((nb + 1)), rest, isif, lenx, wk)
         } else {
             xa_umac_fmr_sbn(tail(bs), osc, xa_umac_fw_bind_one(b, nsc), cons(vec![1, b], racc), al_wrap((nb + 1)), rest, isif, lenx, wk)
@@ -1511,13 +1480,13 @@ fn xa_umac_fmr_sbn(bs: Val, osc: Val, nsc: Val, racc: Val, nb: Val, rest: Val, i
 /// Queue `if-some`/`when-some` onto the module-output resolution stack.
 // local
 fn xa_umac_fmr_some(x: Val, isif: Val, sc: Val, wk: Val) -> Val {
-    let lx = xa_umac_fw_len(x, 0);
+    let lx = xa_ffi_list_len_loop(x, 0);
     if ((lx < 3) || (pairp(nth(1, x))).is_none()) {
         cons(vec![1, x], wk)
     } else {
         let sp = nth(1, x);
         let rest = tail(tail(x));
-        if (symbolp(head(sp)) && (xa_umac_fw_len(sp, 0) == 2)) {
+        if (symbolp(head(sp)) && (xa_ffi_list_len_loop(sp, 0) == 2)) {
             let bsc = xa_umac_fw_bind_one(head(sp), sc);
             cons(
                 vec![1, head(x)],
@@ -1536,7 +1505,7 @@ fn xa_umac_fmr_some(x: Val, isif: Val, sc: Val, wk: Val) -> Val {
                     )
                 )
             )
-        } else if (xa_umac_fw_len(sp, 0) >= 0) {
+        } else if (xa_ffi_list_len_loop(sp, 0) >= 0) {
             xa_umac_fmr_sbn(sp, sc, sc, vec![vec![1, head(x)]], 0, rest, isif, lx, wk)
         } else {
             cons(vec![1, x], wk)
@@ -1547,7 +1516,7 @@ fn xa_umac_fmr_some(x: Val, isif: Val, sc: Val, wk: Val) -> Val {
 /// Queue `if-match`/`when-match` onto the module-output resolution stack; returns `nil` on `record` patterns.
 // local
 fn xa_umac_fmr_ifm(x: Val, isif: Val, sc: Val, wk: Val) -> Val {
-    let lx = xa_umac_fw_len(x, 0);
+    let lx = xa_ffi_list_len_loop(x, 0);
     if (lx < 4) {
         cons(vec![1, x], wk)
     } else {
@@ -1603,45 +1572,45 @@ fn xa_umac_fmr_form(x: Val, hn: Val, sc: Val, wk: Val) -> Val {
         ((string_find(hn, "__xa_", 0) == 0) && (string_find(hn, "meta", 0) >= 0))) {
         cons(vec![1, x], wk)
     } else if (hn == "quasiquote") {
-        if (xa_umac_fw_len(x, 0) == 2) {
+        if (xa_ffi_list_len_loop(x, 0) == 2) {
             cons(vec![1, head(x)], cons(vec![3, nth(1, x), 0, sc], cons(vec![2, 2, None], wk)))
         } else {
             cons(vec![1, x], wk)
         }
     } else if ((hn == "let") || (hn == "let*") || (hn == "par-let")) {
-        if ((xa_umac_fw_len(x, 0) < 2) || (xa_umac_fw_len(nth(1, x), 0) < 0)) {
+        if ((xa_ffi_list_len_loop(x, 0) < 2) || (xa_ffi_list_len_loop(nth(1, x), 0) < 0)) {
             cons(vec![1, x], wk)
         } else {
             xa_umac_fmr_bn(nth(1, x), sc, (hn == "let*"), sc, vec![vec![1, head(x)]], 0, x, wk)
         }
     } else if (hn == "lambda") {
-        if (xa_umac_fw_len(x, 0) < 2) {
+        if (xa_ffi_list_len_loop(x, 0) < 2) {
             cons(vec![1, x], wk)
         } else {
             let ps = nth(1, x);
             let psc = xa_umac_fw_bind_ps(ps, sc);
             let aft = tail(tail(x));
             let hasr = (pairp(aft) && (symbolp(head(aft)) && ((head(aft).to_string() == "->") && pairp(tail(aft)))));
-            let tl = xa_umac_fmr_xs((if al_truthy(&(hasr)) { tail(tail(aft)) } else { aft }), psc, cons(vec![2, xa_umac_fw_len(x, 0), None], wk));
+            let tl = xa_umac_fmr_xs((if al_truthy(&(hasr)) { tail(tail(aft)) } else { aft }), psc, cons(vec![2, xa_ffi_list_len_loop(x, 0), None], wk));
             let tl2 = (if al_truthy(&(hasr)) { cons(vec![1, head(aft)], cons(vec![1, nth(1, aft)], tl)) } else { tl });
             cons(
                 vec![1, head(x)],
-                if (xa_umac_fw_len(ps, 0) < 0) {
+                if (xa_ffi_list_len_loop(ps, 0) < 0) {
                     cons(vec![1, ps], tl2)
                 } else {
-                    xa_umac_fmr_pr(reverse(ps), psc, cons(vec![2, xa_umac_fw_len(ps, 0), None], tl2))
+                    xa_umac_fmr_pr(reverse(ps), psc, cons(vec![2, xa_ffi_list_len_loop(ps, 0), None], tl2))
                 }
             )
         }
     } else if ((hn == "bind") || (hn == "mv-let")) {
-        if (xa_umac_fw_len(x, 0) >= 3) {
+        if (xa_ffi_list_len_loop(x, 0) >= 3) {
             cons(
                 vec![1, head(x)],
                 cons(
                     vec![1, nth(1, x)],
                     cons(
                         vec![0, nth(2, x), sc],
-                        xa_umac_fmr_xs(tail(tail(tail(x))), xa_umac_fw_bind_ps(nth(1, x), sc), cons(vec![2, xa_umac_fw_len(x, 0), None], wk))
+                        xa_umac_fmr_xs(tail(tail(tail(x))), xa_umac_fw_bind_ps(nth(1, x), sc), cons(vec![2, xa_ffi_list_len_loop(x, 0), None], wk))
                     )
                 )
             )
@@ -1655,15 +1624,15 @@ fn xa_umac_fmr_form(x: Val, hn: Val, sc: Val, wk: Val) -> Val {
     } else if ((hn == "def") || (hn == "defun") || (hn == "def-") || (hn == "defun-local")) {
         None
     } else if (hn == "cond") {
-        let w1 = xa_umac_fmr_clr(reverse(tail(x)), sc, 0, cons(vec![2, xa_umac_fw_len(x, 0), None], wk));
+        let w1 = xa_umac_fmr_clr(reverse(tail(x)), sc, 0, cons(vec![2, xa_ffi_list_len_loop(x, 0), None], wk));
         if w1.is_none() {
             None
         } else {
             cons(vec![1, head(x)], w1)
         }
     } else if ((hn == "case") || (hn == "match")) {
-        if (xa_umac_fw_len(x, 0) >= 2) {
-            let w1 = xa_umac_fmr_clr(reverse(tail(tail(x))), sc, (if (hn == "case") { 1 } else { 2 }), cons(vec![2, xa_umac_fw_len(x, 0), None], wk));
+        if (xa_ffi_list_len_loop(x, 0) >= 2) {
+            let w1 = xa_umac_fmr_clr(reverse(tail(tail(x))), sc, (if (hn == "case") { 1 } else { 2 }), cons(vec![2, xa_ffi_list_len_loop(x, 0), None], wk));
             if w1.is_none() {
                 None
             } else {
@@ -1673,7 +1642,7 @@ fn xa_umac_fmr_form(x: Val, hn: Val, sc: Val, wk: Val) -> Val {
             cons(vec![1, x], wk)
         }
     } else if (hn == "recv-match") {
-        let w1 = xa_umac_fmr_clr(reverse(tail(x)), sc, 3, cons(vec![2, xa_umac_fw_len(x, 0), None], wk));
+        let w1 = xa_umac_fmr_clr(reverse(tail(x)), sc, 3, cons(vec![2, xa_ffi_list_len_loop(x, 0), None], wk));
         if w1.is_none() {
             None
         } else {
@@ -1731,7 +1700,7 @@ fn xa_umac_fmr_run(wk: Val, vs: Val, mm: Val) -> Val {
                     }
                 };
                 xa_umac_fmr_run(rem, cons(res, vs), mm)
-            } else if (pairp(x).is_none() || (xa_umac_fw_len(x, 0) < 0)) {
+            } else if (pairp(x).is_none() || (xa_ffi_list_len_loop(x, 0) < 0)) {
                 xa_umac_fmr_run(rem, cons(x, vs), mm)
             } else if (head(x).is_none() || symbolp(head(x)).is_none()) {
                 xa_umac_fmr_run(cons(vec![5, x, sc], rem), vs, mm)
@@ -1774,11 +1743,11 @@ fn xa_umac_fmr_run(wk: Val, vs: Val, mm: Val) -> Val {
         } else if (k == 4) {
             xa_umac_fmr_run(rem, cons(cons(head(tail(vs)), head(vs)), tail(tail(vs))), mm)
         } else if (k == 5) {
-            xa_umac_fmr_run(xa_umac_fmr_xs(nth(1, it), nth(2, it), cons(vec![2, xa_umac_fw_len(nth(1, it), 0), None], rem)), vs, mm)
+            xa_umac_fmr_run(xa_umac_fmr_xs(nth(1, it), nth(2, it), cons(vec![2, xa_ffi_list_len_loop(nth(1, it), 0), None], rem)), vs, mm)
         } else {
             xa_umac_fmr_run(cons(
                 vec![1, head(nth(1, it))],
-                xa_umac_fmr_xs(tail(nth(1, it)), nth(2, it), cons(vec![2, xa_umac_fw_len(nth(1, it), 0), None], rem))
+                xa_umac_fmr_xs(tail(nth(1, it)), nth(2, it), cons(vec![2, xa_ffi_list_len_loop(nth(1, it), 0), None], rem))
             ), vs, mm)
         }
     }
@@ -1830,22 +1799,12 @@ fn xa_fev_safe_nth(i: Val, xs: Val, fuel: Val, mem: Val) -> Val {
     }
 }
 
-/// Prepend reversed proper lists `rev-lists` onto `tail` in order.
-// local
-fn xa_fev_append_rev(rev_lists: Val, tail_2: Val) -> Val {
-    if rev_lists.is_none() {
-        tail_2
-    } else {
-        xa_fev_append_rev(tail(rev_lists), xa_append_fast(head(rev_lists), tail_2))
-    }
-}
-
 /// Tail-recursive safe `append` charging fuel and allocation bytes per copied element and requiring EVERY argument
 /// (including the last) to be a proper list; returns `(list t val rem-fuel rem-mem)` or `nil`.
 // local
 fn xa_fev_safe_append_loop(args: Val, rev_lists: Val, fuel: Val, mem: Val) -> Val {
     if args.is_none() {
-        vec![true, xa_fev_append_rev(rev_lists, None), fuel, mem]
+        vec![true, xa_air_rt_w1d_concat_rev(rev_lists, None), fuel, mem]
     } else {
         let pl = xa_fev_plen_lim(head(args), 0, fuel);
         if (pl < 0) {
@@ -1856,7 +1815,7 @@ fn xa_fev_safe_append_loop(args: Val, rev_lists: Val, fuel: Val, mem: Val) -> Va
                 if (f1 <= 0) {
                     None
                 } else {
-                    vec![true, xa_fev_append_rev(rev_lists, head(args)), f1, mem]
+                    vec![true, xa_air_rt_w1d_concat_rev(rev_lists, head(args)), f1, mem]
                 }
             } else {
                 let m1 = al_wrap((mem - al_wrap((pl * 32))));
@@ -2721,15 +2680,6 @@ pub fn xa_fev_apply_bi(hn: Val, args: Val, fuel: Val, mem: Val) -> Val {
     }
 }
 
-/// Insert a list of gensym name strings into map `am`.
-pub fn xa_umac_fw_ids_put(ids: Val, am: Val) -> Val {
-    if ids.is_none() {
-        am
-    } else {
-        xa_umac_fw_ids_put(tail(ids), map_put(am, head(ids), true))
-    }
-}
-
 /// Add `__mg_<id>_*` symbol `x` to `am` when valid (generic `>=` handles bignum ids safely).
 // local
 fn xa_umac_fw_mg_add(x: Val, am: Val) -> Val {
@@ -2911,7 +2861,7 @@ pub fn xa_umac_fchk_out_l(stk: Val, args: Val, mid: Val, am: Val, hn: Val, ctx: 
                     xa_umac_fchk_out_l(rem, args, mid, am, hn, ctx, map_put(gm, s, mid), b1)
                 } else {
                     let am2 = if numberp(am) {
-                        xa_umac_fw_ids_put((al_at(ctx, 4)).get(hn), xa_umac_fw_mgc(args, None, HashMap::new()))
+                        xa_obj_x64_str_set((al_at(ctx, 4)).get(hn), xa_umac_fw_mgc(args, None, HashMap::new()))
                     } else {
                         am
                     };

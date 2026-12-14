@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 245 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 241 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -90,7 +90,6 @@ function xaAirLCwCondDefaultP(tst, vm, fnSigs) {
 }
 
 /** Filter caller list `ks` to names present in `dm` so non-`dm` callers recorded by `xa-air-l-cwh-walk-ext` never enter `xa-air-l-cw-fix-loop`. */
-// local
 function xaAirLCwhOnlyDm(ks, dm, acc) {
   if ((ks === null)) {
     return acc;
@@ -258,16 +257,6 @@ function xaAirLCwhAffSeed(ks, callers, dm, wl, seen) {
   }
 }
 
-/** Reset return kinds of affected `dm` names `xs` to `'bot`. */
-// local
-function xaAirLCwhResetRk(xs, rk) {
-  if ((xs === null)) {
-    return rk;
-  } else {
-    return xaAirLCwhResetRk(tail(xs), xaSbPut(head(xs), sym("bot"), rk));
-  }
-}
-
 /** Mark every `ext-dm` name in `ks` inside `dirty` and prepend unseen ones to `ord`. */
 // local
 function xaAirLCwhMarkExt(ks, extDm, dirty, ord) {
@@ -432,7 +421,7 @@ function xaAirLCwhPassInc(defs, sqs, ir, ext, cands, fnSigs, elig, hyps, base) {
       ];
       return xaAirLCwScanLogged2(defs, sqs, dm, extDm, logs0, tail(er), sctx, new Map());
     } else {
-      const rkSeed = xaAirLCwhResetRk(affList, rk0);
+      const rkSeed = xaAirLCwBotKinds(affList, rk0);
       const ctx0 = [
         cands,
         fnSigs,
@@ -744,7 +733,7 @@ function xaAirLDualShadowScan(stk) {
       al_truthy(xaAirLDualPatternsOpP((pairp(tail(e)) ? tail(tail(e)) : null))))) {
       return true;
     } else {
-      return xaAirLDualShadowScan(xaAirLDualPushAll(e, tail(stk)));
+      return xaAirLDualShadowScan(xaAirLRccPushAll(e, tail(stk)));
     }
   }
 }
@@ -768,15 +757,6 @@ function xaAirLDualPatternsOpP(cls) {
     return true;
   } else {
     return xaAirLDualPatternsOpP(tail(cls));
-  }
-}
-
-/** Worklist `stk` plus the elements of the (possibly improper) list `xs`. */
-function xaAirLDualPushAll(xs, stk) {
-  if (pairp(xs)) {
-    return xaAirLDualPushAll(tail(xs), cons(head(xs), stk));
-  } else {
-    return stk;
   }
 }
 
@@ -1228,7 +1208,7 @@ function xaAirLDualNamesIn(stk, dm, seen, ks) {
   if ((stk === null)) {
     return ks;
   } else if (pairp(head(stk))) {
-    return xaAirLDualNamesIn(xaAirLDualPushAll(head(stk), tail(stk)), dm, seen, ks);
+    return xaAirLDualNamesIn(xaAirLRccPushAll(head(stk), tail(stk)), dm, seen, ks);
   } else if ((symbolp(head(stk)) && (!(head(stk) === null)))) {
     const n = symbolToString(head(stk));
     return xaAirLDualNamesIn(tail(stk), dm, seen, ((al_truthy(xaSbHasP(n, dm)) && (!(al_truthy(xaSbHasP(n, seen))))) ? cons(n, ks) : ks));
@@ -1372,7 +1352,7 @@ function xaAirLDualTailargs(stk, n, dn, acc) {
     if ((!pairp(e))) {
       return xaAirLDualTailargs(rem, n, dn, acc);
     } else if (al_equal(h, "if")) {
-      return xaAirLDualTailargs(xaAirLDualPushAll((pairp(args) ? tail(args) : null), rem), n, dn, acc);
+      return xaAirLDualTailargs(xaAirLRccPushAll((pairp(args) ? tail(args) : null), rem), n, dn, acc);
     } else if (al_equal(h, "cond")) {
       return xaAirLDualTailargs(xaAirLDualBodyLasts(args, rem), n, dn, acc);
     } else if (al_equal(h, "case")) {
@@ -1664,7 +1644,7 @@ function xaAirLDualTails(e, bn, bd, dn) {
   } else if ((al_equal(bn, "mv-let") || al_equal(bn, "bind"))) {
     return xaAirLDualLast(((xaListLen(e) >= 3n) ? tail(tail(tail(e))) : null), xaAirLDualBindNames(nth(1n, e), bd));
   } else if ((al_equal(bn, "and") || al_equal(bn, "or"))) {
-    return xaAirLDualItems(tail(e), bd, null);
+    return xaAirLCwTselfSeqAll(tail(e), bd, null);
   } else if (al_equal(bn, "->>")) {
     if ((!pairp(tail(e)))) {
       return sym("bad");
@@ -1696,15 +1676,6 @@ function xaAirLDualLast(forms, bd) {
     return [cons(head(reverse(forms)), bd)];
   } else {
     return sym("bad");
-  }
-}
-
-/** Items for every form of `xs` (each operand of `and`/`or` may be its value). */
-function xaAirLDualItems(xs, bd, acc) {
-  if (pairp(xs)) {
-    return xaAirLDualItems(tail(xs), bd, cons(cons(head(xs), bd), acc));
-  } else {
-    return acc;
   }
 }
 
@@ -1759,7 +1730,7 @@ function xaAirLDualOcc(stk, n, acc) {
   if ((stk === null)) {
     return acc;
   } else if (pairp(head(stk))) {
-    return xaAirLDualOcc(xaAirLDualPushAll(head(stk), tail(stk)), n, acc);
+    return xaAirLDualOcc(xaAirLRccPushAll(head(stk), tail(stk)), n, acc);
   } else if (al_truthy(xaAirLDualSymIsP(head(stk), n))) {
     return xaAirLDualOcc(tail(stk), n, al_wrap((acc + 1n)));
   } else {
@@ -1786,7 +1757,7 @@ function xaAirLDualSafe(stk, n, dn, acc) {
         ? xaAirLDualOccArgs(tail(e), n, 0n)
         : 0n
     );
-    return xaAirLDualSafe(xaAirLDualPushAll(e, tail(stk)), n, dn, al_wrap((acc + k)));
+    return xaAirLDualSafe(xaAirLRccPushAll(e, tail(stk)), n, dn, al_wrap((acc + k)));
   }
 }
 
@@ -1819,7 +1790,7 @@ function xaAirLDualTailc(stk, n, acc) {
     if ((!pairp(e))) {
       return xaAirLDualTailc(rem, n, (al_truthy(xaAirLDualSymIsP(e, n)) ? al_wrap((acc + 1n)) : acc));
     } else if (al_equal(h, "if")) {
-      return xaAirLDualTailc(xaAirLDualPushAll((pairp(args) ? tail(args) : null), rem), n, acc);
+      return xaAirLDualTailc(xaAirLRccPushAll((pairp(args) ? tail(args) : null), rem), n, acc);
     } else if (al_equal(h, "cond")) {
       return xaAirLDualTailc(xaAirLDualClauseLasts(args, rem), n, acc);
     } else if (al_equal(h, "case")) {
@@ -1831,7 +1802,7 @@ function xaAirLDualTailc(stk, n, acc) {
     } else if ((al_equal(h, "mv-let") || al_equal(h, "bind"))) {
       return xaAirLDualTailc(xaAirLDualPushLast(((pairp(args) && pairp(tail(args))) ? tail(tail(args)) : null), rem), n, acc);
     } else if ((al_equal(h, "and") || al_equal(h, "or"))) {
-      return xaAirLDualTailc(xaAirLDualPushAll(args, rem), n, acc);
+      return xaAirLDualTailc(xaAirLRccPushAll(args, rem), n, acc);
     } else if ((al_equal(h, "->>") && pairp(args) && (tail(args) === null))) {
       return xaAirLDualTailc(cons(head(args), rem), n, acc);
     } else {
@@ -2690,7 +2661,7 @@ function xaAirW13bDstsMatchP(dsts, crets) {
     return true;
   } else if (((dsts === null) || (crets === null))) {
     return null;
-  } else if (al_equal(al_str(xaAirVDstType(head(dsts))), al_str(head(crets)))) {
+  } else if (al_equal(al_str(xaAirVParamType(head(dsts))), al_str(head(crets)))) {
     return xaAirW13bDstsMatchP(tail(dsts), tail(crets));
   } else {
     return null;
@@ -2934,7 +2905,7 @@ function xaAirW13bProvenI64Insts(insts, i, n, acc) {
     const dsts = xaAirInstDsts(ins);
     const ok = al_or(xaAirW13bI64OpP(op), () => xaAirW13bFactsFixP(xaAirInstFacts(ins)));
     return xaAirW13bProvenI64Insts(insts, al_wrap((i + 1n)), n, (
-      (al_truthy(ok) && pairp(dsts) && al_equal(al_str(xaAirVDstType(head(dsts))), "i64"))
+      (al_truthy(ok) && pairp(dsts) && al_equal(al_str(xaAirVParamType(head(dsts))), "i64"))
         ? mapPut(acc, xaAirVDstName(head(dsts)), true)
         : acc
     ));
@@ -3153,15 +3124,6 @@ function xaAirW13bSubstOps(ops, sub, acc) {
     } else {
       return xaAirW13bSubstOps(tail(ops), sub, cons(op, acc));
     }
-  }
-}
-
-/** Build a name set of promoted parameters from index map `pm` (`idx -> pnm`). */
-function xaAirW13bPromoNameSet(ks, pm, acc) {
-  if ((ks === null)) {
-    return acc;
-  } else {
-    return xaAirW13bPromoNameSet(tail(ks), pm, mapPut(acc, (pm.get(head(ks)) ?? null), true));
   }
 }
 
@@ -3564,7 +3526,7 @@ function xaAirW13bRwFns(funcs, v2m, rmvm, abiM, acc) {
     const blks = xaAirFnBlocks(fn);
     const pset = (
       ((!(v2e === null)) && (!(al_eq(v2e, true))))
-        ? xaAirW13bPromoNameSet(mapKeys(v2e), v2e, new Map())
+        ? xaObjWasmPpAliasedSrcs(mapKeys(v2e), v2e, new Map())
         : new Map()
     );
     const sub = (
@@ -3621,7 +3583,6 @@ function xaAirW13bPromoteMod(funcs, dataKinds) {
 }
 
 /** SSA variable name of operand `o`, or nil. */
-// local
 function xaAirVsumVar(o) {
   if ((pairp(o) && al_eq(xaAirVOpTag(o), sym("var")))) {
     return xaAirVOpArg1(o);
@@ -3631,7 +3592,6 @@ function xaAirVsumVar(o) {
 }
 
 /** Integer immediate value of operand `o` (non-f64), or nil. */
-// local
 function xaAirVsumImm(o) {
   if ((pairp(o) &&
     al_eq(xaAirVOpTag(o), sym("imm-i")) &&
@@ -4030,7 +3990,6 @@ function xaAirVsumCloneInsts(is, i, n, pfx, valtbl, sm, acc) {
 }
 
 /** Parameter substitution map binding header `params` to `eargs`. */
-// local
 function xaAirVsumBindMap(params, eargs, sm) {
   if (((params === null) || (eargs === null))) {
     return sm;
@@ -4512,7 +4471,6 @@ function xaAirR2uCheckBody(bids, hbid, blocks, predsM, lset, instTgts, nins, nin
   }
 }
 
-// local
 function xaAirR2uHasExtP(ps, lset) {
   if ((ps === null)) {
     return null;
@@ -4524,7 +4482,6 @@ function xaAirR2uHasExtP(ps, lset) {
 }
 
 /** True when no block outside `lset` uses any SSA variable in `defset`. */
-// local
 function xaAirR2uNoEscBargs(ops, defset) {
   if ((ops === null)) {
     return true;

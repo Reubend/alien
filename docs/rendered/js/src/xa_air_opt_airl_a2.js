@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 211 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 203 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1454,7 +1454,7 @@ function xaAirOptLSbposDefAddsFixP(op, ins, fixV) {
                 ? (
                   (tail(args) === null)
                     ? (
-                      al_equal(al_str(xaAirVDstType(head(dsts))), "val")
+                      al_equal(al_str(xaAirVParamType(head(dsts))), "val")
                         ? (
                           al_eq(xaAirVOpTag(head(args)), sym("imm-i"))
                             ? xaAirLFixnumFits(xaAirVOpArg1(head(args)))
@@ -1490,7 +1490,7 @@ function xaAirOptLSbposDefAddsFixP(op, ins, fixV) {
                     ? (
                       pairp(tail(tail(args)))
                         ? (() => {
-                          const dty = xaAirVDstType(head(dsts));
+                          const dty = xaAirVParamType(head(dsts));
                           return (
                             al_equal(al_str(dty), "val")
                               ? (
@@ -1652,11 +1652,6 @@ function xaAirOptLSbposMapInterFold(m1, other) {
   }), new Map(), m1);
 }
 
-/** True when every key of the boolean fact map `m1` is in `m2`: one native unsorted merge, no sorted `map-keys`. */
-function xaAirOptLSbposSubP(m1, m2) {
-  return (al_eq(m1, m2) || al_bool((al_len(mapMerge(m2, m1)) === al_len(m2))));
-}
-
 /**
  * Computes the key intersection of two boolean fact maps (every value is `t`): an operand contained in the other is
  * the result as is; otherwise the smaller map's keys are folded.
@@ -1669,12 +1664,12 @@ function xaAirOptLSbposMapInter(m1, m2) {
   } else if (((n1 === 0n) || (n2 === 0n))) {
     return new Map();
   } else if ((n1 <= n2)) {
-    if (al_truthy(xaAirOptLSbposSubP(m1, m2))) {
+    if (al_truthy(xaAirVSetKeysSubP(m1, m2))) {
       return m1;
     } else {
       return xaAirOptLSbposMapInterFold(m1, m2);
     }
-  } else if (al_truthy(xaAirOptLSbposSubP(m2, m1))) {
+  } else if (al_truthy(xaAirVSetKeysSubP(m2, m1))) {
     return m2;
   } else {
     return xaAirOptLSbposMapInterFold(m2, m1);
@@ -1683,7 +1678,7 @@ function xaAirOptLSbposMapInter(m1, m2) {
 
 /** True when two boolean fact maps contain the exact same key set. */
 function xaAirOptLSbposMapEqP(m1, m2) {
-  return ((al_len(m1) === al_len(m2)) ? xaAirOptLSbposSubP(m1, m2) : null);
+  return ((al_len(m1) === al_len(m2)) ? xaAirVSetKeysSubP(m1, m2) : null);
 }
 
 /** Lattice meet of two dataflow states (`'top` is the identity element). */
@@ -2159,15 +2154,6 @@ function xaAirOptLSbposRwRpo(rpo, blocks, inM, info, foldedB1, blksM) {
   }
 }
 
-/** Builds a block-name -> block-index map across `blocks[i..n)`. */
-function xaAirOptLBuildBlkidx(blocks, i, n, acc) {
-  if ((i >= n)) {
-    return acc;
-  } else {
-    return xaAirOptLBuildBlkidx(blocks, al_wrap((i + 1n)), n, mapPut(acc, xaAirBlkName(al_vec_ref(blocks, i)), i));
-  }
-}
-
 /** Copies `blocks[0..nb)` into a list with `extra` appended. */
 function xaAirOptLAppendBlks(blocks, i, nb, extra, acc) {
   if ((i >= nb)) {
@@ -2639,18 +2625,6 @@ function xaAirOptLSbPosCore(blocks, blkidx, rrOpt, hasHnd, hasHcase) {
   }
 }
 
-/** Find 0-based parameter slot index of `pname` in `bparams`, or -1 if absent. */
-// local
-function xaAirOptLScParamPos(bparams, pname, j) {
-  if ((bparams === null)) {
-    return -1n;
-  } else if (al_equal(xaAirVParamName(head(bparams)), pname)) {
-    return j;
-  } else {
-    return xaAirOptLScParamPos(tail(bparams), pname, al_wrap((j + 1n)));
-  }
-}
-
 /** Push every incoming `'var` argument at slot `j` across `edges` onto `(wl . m)` when not yet visited. */
 // local
 function xaAirOptLScPushEdges(edges, j, wl, m) {
@@ -2694,11 +2668,7 @@ function xaAirOptLScMutWl(wl, m, valtbl, origBlocks, inEdgesM) {
     if (((!(ve === null)) && al_equal(al_str(nth(5n, ve)), "param"))) {
       const b = nth(3n, ve);
       const edges = (inEdgesM.get(b) ?? null);
-      const j = (
-        (edges === null)
-          ? -1n
-          : xaAirOptLScParamPos(xaAirBlkParams(al_vec_ref(origBlocks, b)), vn, 0n)
-      );
+      const j = ((edges === null) ? -1n : xaAirH2lBparamPos(xaAirBlkParams(al_vec_ref(origBlocks, b)), vn, 0n));
       const p2 = ((j >= 0n) ? xaAirOptLScPushEdges(edges, j, head(p1), tail(p1)) : p1);
       return xaAirOptLScMutWl(head(p2), tail(p2), valtbl, origBlocks, inEdgesM);
     } else {
@@ -3007,28 +2977,8 @@ function xaAirOptDpFastSub(one, op, dty, args, facts, attrs, valtbl, ptrM, addM0
 
 /**
  * ---- Shared Closed-World Candidate & Escape Scanner (AIR-H and AIR-L) ----
- * Mark any string/symbol name inside raw/closure data payload tree `stk` as escaped.
+ * Mark any `(sym name)` / `(imm-sym name)` / `(sym-addr name)` or closure/raw data payload name in `stk` as escaped.
  */
-// local
-function xaAirIpa2ScanNames(stk, escM) {
-  if ((stk === null)) {
-    return escM;
-  } else {
-    const x = head(stk);
-    const r = tail(stk);
-    if (stringp(x)) {
-      return xaAirIpa2ScanNames(r, mapPut(escM, x, true));
-    } else if ((symbolp(x) && (!(x === null)))) {
-      return xaAirIpa2ScanNames(r, mapPut(escM, al_str(x), true));
-    } else if (pairp(x)) {
-      return xaAirIpa2ScanNames(cons(head(x), cons(tail(x), r)), escM);
-    } else {
-      return xaAirIpa2ScanNames(r, escM);
-    }
-  }
-}
-
-/** Mark any `(sym name)` / `(imm-sym name)` / `(sym-addr name)` or closure/raw data payload name in `stk` as escaped. */
 function xaAirIpa2ScanData(stk, escM) {
   if ((stk === null)) {
     return escM;
@@ -3048,7 +2998,7 @@ function xaAirIpa2ScanData(stk, escM) {
         const k = al_str(nth(1n, x));
         return (al_equal(k, "closure") || al_equal(k, "raw"));
       })()))) {
-      return xaAirIpa2ScanData(r, xaAirIpa2ScanNames([nth(2n, x)], escM));
+      return xaAirIpa2ScanData(r, xaAirDbpMarkFacts([nth(2n, x)], escM));
     } else {
       return xaAirIpa2ScanData(cons(head(x), cons(tail(x), r)), escM);
     }
@@ -3469,21 +3419,6 @@ function xaAirIpaPlGfp(fns, rpos, cands, ppl, rpl, bpl, rem) {
   }
 }
 
-/** True when `fs` contains `(kind want)`. */
-// local
-function xaAirIpaPlHasKindP(fs, want) {
-  if ((fs === null)) {
-    return null;
-  } else if ((pairp(head(fs)) &&
-    al_equal(al_str(head(head(fs))), "kind") &&
-    pairp(tail(head(fs))) &&
-    al_equal(al_str(nth(1n, head(fs))), want))) {
-    return true;
-  } else {
-    return xaAirIpaPlHasKindP(tail(fs), want);
-  }
-}
-
 /** Add `(kind list)` fact to param list `ps` for indices marked in `src-m` under `key-pfx`. */
 // local
 /** @param {bigint} idx */
@@ -3497,8 +3432,8 @@ function xaAirIpaPlStampPs(ps, keyPfx, idx, srcM, acc, chg) {
     const addP = (
       al_bool((!((srcM.get(k) ?? null) === null))) &&
       (
-        al_bool((!(al_truthy(xaAirIpaPlHasKindP(fs, "list"))))) &&
-        al_bool((!(al_truthy(xaAirIpaPlHasKindP(fs, "pair")))))
+        al_bool((!(al_truthy(xaAirSbbHasKindP(fs, "list"))))) &&
+        al_bool((!(al_truthy(xaAirSbbHasKindP(fs, "pair")))))
       )
     );
     return xaAirIpaPlStampPs(tail(ps), keyPfx, al_wrap((idx + 1n)), srcM, cons(
@@ -3533,8 +3468,8 @@ function xaAirIpaPlRwInsts(insts, i, n, cands, rpl, lm, acc, chg) {
         ? (
           al_equal(op, "h.cdr") &&
           (
-            al_bool((!(al_truthy(xaAirIpaPlHasKindP(fs, "list"))))) &&
-            al_bool((!(al_truthy(xaAirIpaPlHasKindP(fs, "pair")))))
+            al_bool((!(al_truthy(xaAirSbbHasKindP(fs, "list"))))) &&
+            al_bool((!(al_truthy(xaAirSbbHasKindP(fs, "pair")))))
           )
         )
         : null
@@ -4942,7 +4877,6 @@ function xaAirIpaLrAddRng(fs, lo, hi) {
 }
 
 /** Remove existing `(range ...)` facts from `fs`. */
-// local
 function xaAirIpaLrDropRng(fs, acc) {
   if ((fs === null)) {
     return reverse(acc);
@@ -5105,19 +5039,10 @@ function xaAirIpaLrApplyOne(t0) {
 }
 
 // local
-function xaAirIpaLrApplyMk(fns, sh, acc) {
-  if ((fns === null)) {
-    return xaAirListToVec(reverse(acc));
-  } else {
-    return xaAirIpaLrApplyMk(tail(fns), sh, cons(cons(head(fns), sh), acc));
-  }
-}
-
-// local
 function xaAirIpaLrApplyFns(fns, pris, cands, plen, rlen, blen, prng, brng, rrng, relM, acc) {
   const sh = [pris, cands, plen, rlen, blen, prng, brng, rrng, relM];
   if (((acc === null) && (xaListLen(fns) >= 8n))) {
-    return xaBeX64VecToList(pmapVec(xaAirIpaLrApplyOne, xaAirIpaLrApplyMk(fns, sh, null)));
+    return xaBeX64VecToList(pmapVec(xaAirIpaLrApplyOne, xaAirOptParMkTasks(fns, sh, null)));
   } else if ((fns === null)) {
     return reverse(acc);
   } else {
@@ -5306,18 +5231,6 @@ function xaAirIpaSvnmX64Seed(fns, cleanM, depsAl) {
   }
 }
 
-/** True when every callee name in `ds` remains in `clean-m`. */
-// local
-function xaAirIpaSvnmX64AllP(ds, cleanM) {
-  if ((ds === null)) {
-    return true;
-  } else if ((!cleanM.has(head(ds)))) {
-    return null;
-  } else {
-    return xaAirIpaSvnmX64AllP(tail(ds), cleanM);
-  }
-}
-
 /** GFP prune of callee-clean functions that cannot leave a non-zero `gs:[224]` MV marker. */
 // local
 function xaAirIpaSvnmX64Prune(al, cleanM, keep, chg) {
@@ -5332,7 +5245,7 @@ function xaAirIpaSvnmX64Prune(al, cleanM, keep, chg) {
     const ds = tail(head(al));
     if ((!cleanM.has(nm))) {
       return xaAirIpaSvnmX64Prune(tail(al), cleanM, keep, chg);
-    } else if (al_truthy(xaAirIpaSvnmX64AllP(ds, cleanM))) {
+    } else if (al_truthy(xaAirPwfRoCsInP(ds, cleanM))) {
       return xaAirIpaSvnmX64Prune(tail(al), cleanM, cons(head(al), keep), chg);
     } else {
       return xaAirIpaSvnmX64Prune(tail(al), mapDel(cleanM, nm), keep, true);
@@ -5462,25 +5375,6 @@ function xaAirOptLScSrCascade(blks, blkidx, valtbl, rr, hasHnd, hasHcase, chg, r
   }
 }
 
-/** Marks vars in `ops` (edge args included) into map `m`. */
-function xaAirR2u64MarkOps(ops, m) {
-  if ((ops === null)) {
-    return m;
-  } else {
-    const op = head(ops);
-    const tg = xaAirVOpTag(op);
-    if (al_eq(tg, sym("var"))) {
-      return xaAirR2u64MarkOps(tail(ops), mapPut(m, xaAirVOpArg1(op), true));
-    } else if (al_eq(tg, sym("blk-ref"))) {
-      return xaAirR2u64MarkOps(xaAppendFast(nth(2n, op), tail(ops)), m);
-    } else if (al_eq(tg, sym("sw-arm"))) {
-      return xaAirR2u64MarkOps(cons(nth(2n, op), tail(ops)), m);
-    } else {
-      return xaAirR2u64MarkOps(tail(ops), m);
-    }
-  }
-}
-
 /** Collects vars consumed outside `(l.eq|l.ne X 0)` (car) and outside `(l.and X 7)` (cdr) across all blocks. */
 /** @param {readonly unknown[]} blocks @param {bigint} b @param {bigint} nb */
 function xaAirR2u64TqBlks(blocks, b, nb, zq, aq) {
@@ -5492,7 +5386,7 @@ function xaAirR2u64TqBlks(blocks, b, nb, zq, aq) {
     const tm = xaAirBlkTerm(blk);
     const r = xaAirR2u64TqIs(iv, 0n, al_len(iv), zq, aq);
     const ta = ((tm === null) ? null : xaAirTermArgs(tm));
-    return xaAirR2u64TqBlks(blocks, al_wrap((b + 1n)), nb, xaAirR2u64MarkOps(ta, head(r)), xaAirR2u64MarkOps(ta, tail(r)));
+    return xaAirR2u64TqBlks(blocks, al_wrap((b + 1n)), nb, xaAirDbpMarkOps(ta, head(r)), xaAirDbpMarkOps(ta, tail(r)));
   }
 }
 
@@ -5523,7 +5417,7 @@ function xaAirR2u64TqIs(iv, i, n, zq, aq) {
         )
         : null
     );
-    return xaAirR2u64TqIs(iv, al_wrap((i + 1n)), n, (al_truthy(zt) ? zq : xaAirR2u64MarkOps(as, zq)), (al_truthy(at) ? aq : xaAirR2u64MarkOps(as, aq)));
+    return xaAirR2u64TqIs(iv, al_wrap((i + 1n)), n, (al_truthy(zt) ? zq : xaAirDbpMarkOps(as, zq)), (al_truthy(at) ? aq : xaAirDbpMarkOps(as, aq)));
   }
 }
 
@@ -5866,7 +5760,6 @@ function xaAirR2u64FxopP(v, rmap, valtbl, hcM) {
 }
 
 /** Counts `(var x)` operand uses in `ops` (edge args and switch arms included) into `m`. */
-// local
 function xaAirR2u64UcntOps(ops, m) {
   if ((ops === null)) {
     return m;

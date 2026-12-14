@@ -299,30 +299,18 @@
          (r (xa-dw-scan-top s start n nil -1 nil))
          (ents (reverse (at r 0)))
          (fofs (reverse (at r 2)))
-         (offs (append (xa-dw-ents-offs ents nil) (xa-dw-forms-offs fofs nil)))
+         (offs (append (xa-air-opt-par-strip-idx ents nil) (xa-air-wproof-term-idxs fofs nil)))
          (sorted (xa-dwc-dedup (xa-dwc-isort offs) -1 nil))
          (lm (xa-dw-off-line-map sorted (xa-dw-offs-lines s sorted 0 1 nil) (map))))
-    (vec (xa-dw-lines-map (xa-dw-ents-names ents nil) (xa-dw-ents-lines ents lm nil) file m)
+    (vec (xa-dw-lines-map (xa-air-wproof-term-idxs ents nil) (xa-dw-ents-lines ents lm nil) file m)
          (if (fx< (at r 1) 0) -1 (get lm (at r 1)))
          (xa-dw-forms-lines fofs lm nil))))
-
-;; Offsets of `(offset . declaration-p)` forms, in order.
-(def xa-dw-forms-offs (fofs acc)
-  (if (null fofs) (reverse acc) (xa-dw-forms-offs (cdr fofs) (cons (car (car fofs)) acc))))
 
 ;; `(line . declaration-p)` of each `(offset . declaration-p)` form, in order.
 (def xa-dw-forms-lines (fofs lm acc)
   (if (null fofs)
     (reverse acc)
     (xa-dw-forms-lines (cdr fofs) lm (cons (cons (get lm (car (car fofs))) (cdr (car fofs))) acc))))
-
-;; Offsets of scanner entries, in order.
-(def xa-dw-ents-offs (ents acc)
-  (if (null ents) (reverse acc) (xa-dw-ents-offs (cdr ents) (cons (cdr (car ents)) acc))))
-
-;; Names of scanner entries, in order.
-(def xa-dw-ents-names (ents acc)
-  (if (null ents) (reverse acc) (xa-dw-ents-names (cdr ents) (cons (car (car ents)) acc))))
 
 ;; Lines of scanner entries, in order, through an offset -> line map.
 (def xa-dw-ents-lines (ents lm acc)
@@ -669,9 +657,9 @@
 ;; (a later definition of a name replaces an earlier one, as `xa-dw-lines-map` adds them).
 (def xa-dw-scan-rt-source (s file m a64)
   (let* ((ents (xa-dw-rt-entries s 0 (string-length s) a64 nil))
-         (offs (xa-dw-ents-offs ents nil))
+         (offs (xa-air-opt-par-strip-idx ents nil))
          (lm (xa-dw-off-line-map offs (xa-dw-offs-lines s offs 0 1 nil) (map))))
-    (xa-dw-lines-map (xa-dw-ents-names ents nil) (xa-dw-ents-lines ents lm nil) file m)))
+    (xa-dw-lines-map (xa-air-wproof-term-idxs ents nil) (xa-dw-ents-lines ents lm nil) file m)))
 
 ;; Scan every readable runtime source of `paths` (file indices from 1) into one name -> `(file . line)` map for `a64`.
 (def xa-dw-scan-rt-sources (paths file m a64) (!fs-ro !try)
@@ -879,10 +867,6 @@
        (let ((r (xa-dw-read-sym s j n)))
          (xa-dw-list-items s (xa-dw-skip-datum s j n 0) n (if (null r) acc (cons (cons (car r) nil) acc))))))))
 
-;; Build a map of generic type parameter names from `(Name a ...)` header items `cdr-items`.
-(def xa-dw-tparams-map (items m)
-  (if (null items) m (xa-dw-tparams-map (cdr items) (put m (car (car items)) t))))
-
 ;; Append untyped `(name . "val")` pairs for each `(sym . is-list-p)` item in `xs` onto `acc`.
 (def xa-dw-untyped-items (xs acc)
   (if (null xs) acc (xa-dw-untyped-items (cdr xs) (cons (cons (car (car xs)) "val") acc))))
@@ -958,7 +942,7 @@
      (let* ((k (xa-dw-skip-ws s he n))
             (is-gen (and (fx< k n) (fx= (char-code-at s k) 40)))
             (nm (xa-dw-read-def-name s he n))
-            (tpset (if is-gen (xa-dw-tparams-map (cdr (xa-dw-list-items s (fx+ k 1) n nil)) (map)) (map)))
+            (tpset (if is-gen (xa-air-opt-sb-add-ps (cdr (xa-dw-list-items s (fx+ k 1) n nil)) (map)) (map)))
             (after (xa-dw-skip-datum s k n 0)))
        (if (null nm)
          acc
@@ -1568,11 +1552,7 @@
       (xa-dw-fn-syms (cdr fs)
         (if (at f 3)
           (cons (list (at f 2) (at f 0) (fx- (at f 1) (at f 0))) acc)
-          (xa-dw-label-syms (at f 7) (at f 0) (fx- (at f 1) (at f 0)) acc))))))
-
-;; One symbol per label of a non-user function.
-(def xa-dw-label-syms (lbls addr size acc)
-  (if (null lbls) acc (xa-dw-label-syms (cdr lbls) addr size (cons (list (car lbls) addr size) acc))))
+          (xa-pure-push-items (at f 7) (at f 0) (fx- (at f 1) (at f 0)) acc))))))
 
 ;; Patch the section-table fields of the ELF header of `img` (e_shoff, e_shentsize 64, e_shnum, e_shstrndx).
 (def xa-dw-patch-ehdr (img shoff shnum shstrndx)
@@ -1584,7 +1564,7 @@
 (def xa-dw-assemble (img secs0)
   (let* ((names (xa-dw-shstrtab secs0 0 nil nil))
          (secs1 (append (xa-dw-butlast secs0 nil)
-                        (list (xa-dw-set-data (xa-dw-last secs0) (car names)))))
+                        (list (xa-dw-set-data (xa-word-ziv-last secs0) (car names)))))
          (pl (xa-dw-place secs1 (string-length img) nil nil))
          (endpos (fx+ (string-length img) (string-length (car pl))))
          (pad (xa-dw-pad endpos 8))
@@ -1595,10 +1575,6 @@
 ;; All but the last element of a list.
 (def xa-dw-butlast (xs acc)
   (if (or (null xs) (null (cdr xs))) (reverse acc) (xa-dw-butlast (cdr xs) (cons (car xs) acc))))
-
-;; Last element of a non-empty list.
-(def xa-dw-last (xs)
-  (if (null (cdr xs)) (car xs) (xa-dw-last (cdr xs))))
 
 ;; Copy of a section record with new appended data.
 (def xa-dw-set-data (s d)
@@ -1842,15 +1818,15 @@
          (n (fx+ 4 (length body)))
          (padded (xa-dwc-pad8 n body))
          (total (fx+ n (fx- (length padded) (length body)))))
-    (xa-dwc-bytes (append padded (xa-dwc-uint (fx- total 4) 4 nil)))))
+    (xa-dwc-bytes (append padded (xa-obj-unpack-pk (fx- total 4) 4 nil)))))
 
 ;; One `.eh_frame` FDE (self-relative `cie-ptr`, 4-byte PC-relative `pc_begin` zeroed for RELA, 4-byte `flen`, aug len 0).
 (def xa-dw-eh-fde (cie-ptr flen ops)
   (let* ((n (fx+ 17 (length ops)))
          (pad (fxand (fx- 8 (fxand n 7)) 7))
-         (hdr (xa-dwc-uint 0 1
-                (xa-dwc-uint flen 4
-                  (xa-dwc-uint 0 4 (xa-dwc-uint cie-ptr 4 (xa-dwc-uint (fx- (fx+ n pad) 4) 4 nil)))))))
+         (hdr (xa-obj-unpack-pk 0 1
+                (xa-obj-unpack-pk flen 4
+                  (xa-obj-unpack-pk 0 4 (xa-obj-unpack-pk cie-ptr 4 (xa-obj-unpack-pk (fx- (fx+ n pad) 4) 4 nil)))))))
     (xa-dwc-bytes (xa-dwc-pad8 n (append ops hdr)))))
 
 ;; Build `.eh_frame` FDEs using `xa-dw-fn-ops`: `#(fde-bytes count failed pc32-relocs)`.

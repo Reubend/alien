@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 189 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 186 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -498,7 +498,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xa_be_x64_fcs_match_saves(auto xs, auto seen, auto saves, auto acc);
 [[nodiscard]] AlVal xa_be_x64_fcs_find_cs(auto ks, auto cs_m, auto orig);
 [[nodiscard]] AlVal xa_be_x64_fcs_prune_dup(auto ks, auto dup_m, auto wmask, auto acc);
-[[nodiscard]] AlVal xa_be_x64_fcs_push_until(auto xs, auto stop, auto acc);
 [[nodiscard]] AlVal xa_be_x64_pp_const_ret_p(auto r, auto xs, int64_t fuel, auto single_ret_p);
 [[nodiscard]] AlVal xa_be_x64_pp_first_ow_p(auto a, auto xs, int64_t fuel);
 [[nodiscard]] AlVal xa_be_x64_lv_mark_bad_loop(auto cur, auto hi, auto bad_m);
@@ -974,7 +973,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// xa-be-x64-ddb-unreferenced-p over the referenced set of xa-be-x64-ddb-index-bs (`sb` for `lo..hi`, else `refs`).
+/// Check none of `candidates` occur in the referenced set of xa-be-x64-ddb-index-bs (`sb` for `lo..hi`, else `refs`).
 [[nodiscard]] AlVal xa_be_x64_ddb_unreferenced_bs_p(auto candidates, auto refs, auto sb, auto lo, auto hi) {
   if (al_is_null(candidates)) {
     return nullptr;
@@ -985,18 +984,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     return true;
   } else {
     return xa_be_x64_ddb_unreferenced_bs_p(al_tail(candidates), refs, sb, lo, hi);
-  }
-}
-
-/// If every candidate is referenced, no local block can trigger dead-block reachability.
-// local
-[[nodiscard]] AlVal xa_be_x64_ddb_unreferenced_p(auto candidates, auto refs) {
-  if (al_is_null(candidates)) {
-    return nullptr;
-  } else if (!(al_has(refs, al_head(candidates)))) {
-    return true;
-  } else {
-    return xa_be_x64_ddb_unreferenced_p(al_tail(candidates), refs);
   }
 }
 
@@ -1238,7 +1225,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
             hi
           );
         } else {
-          return xa_be_x64_ddb_unreferenced_p(al_nth(int64_t{2}, idx), al_nth(int64_t{0}, idx));
+          return xa_air_r2u_has_ext_p(al_nth(int64_t{2}, idx), al_nth(int64_t{0}, idx));
         }
       }()))) {
       return ir1;
@@ -3071,7 +3058,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         (!(b == int64_t{4})) &&
         (!(b == int64_t{5})) &&
         al_truthy([&]() -> AlVal {
-          const auto h = xa_be_x64_peep_al_get(d, lm);
+          const auto h = xa_air_ra_alist_get_int(d, lm);
           return (al_is_pair(h) && (al_head(h) == b) && al_equal(al_tail(h), disp));
         }())) {
         return xa_be_x64_lea_cse(r1, ref, lm, acc);
@@ -3389,15 +3376,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Split `xs` after `n` elements, returning `(cons reversed-prefix suffix)`.
-[[nodiscard]] AlVal xa_be_x64_rot_split(auto xs, auto n, auto acc) {
-  if ((n <= int64_t{0}) || al_is_null(xs)) {
-    return al_cons(acc, xs);
-  } else {
-    return xa_be_x64_rot_split(al_tail(xs), al_fx_sub(n, int64_t{1}), al_cons(al_head(xs), acc));
-  }
-}
-
 /// True when the last emitted instruction `(car acc)` can fall through into what follows it.
 [[nodiscard]] AlVal xa_be_x64_rot_falls_p(auto acc) {
   if (al_is_null(acc)) {
@@ -3467,7 +3445,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       const auto cc = al_nth(int64_t{1}, hdr);
       const auto e_lbl = al_nth(int64_t{2}, hdr);
       const auto b1 = al_nth(int64_t{3}, hdr);
-      const auto sp = xa_be_x64_rot_split(al_nth(int64_t{4}, hdr), al_nth(int64_t{0}, lb), nullptr);
+      const auto sp = xa_air_l_cw_take(al_nth(int64_t{4}, hdr), al_nth(int64_t{0}, lb), nullptr);
       const auto tail = al_tail(al_tail(sp));
       const auto acc1 = al_if(al_truthy(xa_be_x64_rot_falls_p(acc)), [&]() { return al_cons(al_list(int64_t{7}, h), acc); }, [&]() { return acc; });
       const auto acc2 = al_cons(al_list(int64_t{0}, b1), al_cons(al_list(int64_t{51}), acc1));
@@ -4716,7 +4694,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     return al_reverse(acc);
   } else if (!(al_is_null(xa_be_x64_fcs_epi_tail(xs, save_m, int64_t{0})))) {
     const auto et = xa_be_x64_fcs_epi_tail(xs, save_m, int64_t{0});
-    return xa_be_x64_fcs_rewrite_dup(et, dup_m, save_m, xa_be_x64_fcs_push_until(xs, et, acc));
+    return xa_be_x64_fcs_rewrite_dup(et, dup_m, save_m, xa_gcd_new_data(xs, et, acc));
   } else {
     const auto sr = xa_be_x64_fcs_subst_ins(al_head(xs), dup_m);
     if (al_is_null(al_head(sr))) {
@@ -4724,16 +4702,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     } else {
       return xa_be_x64_fcs_rewrite_dup(al_tail(xs), dup_m, save_m, al_cons(al_tail(sr), acc));
     }
-  }
-}
-
-/// Push elements of `xs` onto `acc` until `eq` to `stop`.
-// local
-[[nodiscard]] AlVal xa_be_x64_fcs_push_until(auto xs, auto stop, auto acc) {
-  if (al_is_null(xs) || al_eq(xs, stop)) {
-    return acc;
-  } else {
-    return xa_be_x64_fcs_push_until(al_tail(xs), stop, al_cons(al_head(xs), acc));
   }
 }
 
@@ -6598,7 +6566,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 }
 
 /// True when `r` is one of the 8 SysV caller-saved scratch GPRs (`rax, rcx, rdx, rsi, rdi, r8, r9, r10`).
-// local
 [[nodiscard]] AlVal xa_be_x64_lv_caller_gpr_p(auto r) {
   return ((r == int64_t{0}) ||
     (r == int64_t{1}) ||

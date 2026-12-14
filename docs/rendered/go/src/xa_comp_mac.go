@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 195 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 192 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -2398,7 +2398,7 @@ func xaTypeUniqueBase(typ any) any {
 			panic("Uniqueness annotation ! only supported on vec/map/i64-vec/f64-vec/f32-vec/i32-vec/u8-vec")
 		}
 	} else if (pairp(typ) && symbolp(alHead(typ))) {
-		if (xaProperListP(typ) == nil) {
+		if (xaAsmProperListP(typ) == nil) {
 			panic(alCat("Type error: invalid unique parameterized type ", alStr(typ)))
 		} else {
 			s := alStr(alHead(typ))
@@ -2582,17 +2582,6 @@ func xaStrListToAvl(xs any, acc any) any {
 	}
 }
 
-// Tail-recursively checks that a list is nil-terminated (rejecting improper dotted lists).
-func xaProperListP(xs any) any {
-	if (xs == nil) {
-		return true
-	} else if pairp(xs) {
-		return xaProperListP(alTail(xs))
-	} else {
-		return nil
-	}
-}
-
 // Validates the parameters of a `struct`/`data`/`type` header in declaration order, accepting generic type
 // parameters and `!e` effect parameters (kept with their `!` prefix) while rejecting `/`-qualified names,
 // builtin type names, concrete capabilities such as `!io` as binders, and duplicates in either namespace.
@@ -2677,7 +2666,7 @@ func xaParseTypeHdr(hdr any, errpfx any) any {
 		panic(alCat("Type error: invalid type name ", alStr(func() any { if pairp(hdr) { return alHead(hdr) }; return hdr }())))
 	} else if symbolp(hdr) {
 		return []any{stringDowncase(alStr(hdr)), 0, nil, nil}
-	} else if (pairp(hdr) && alTruthy(xaProperListP(hdr)) && symbolp(alHead(hdr))) {
+	} else if (pairp(hdr) && alTruthy(xaAsmProperListP(hdr)) && symbolp(alHead(hdr))) {
 		nstr := stringDowncase(alStr(alHead(hdr)))
 		if (pairp(alTail(hdr)) == nil) {
 			panic(alCat("Type error: generic ", alCat(nstr, " expects at least 1 type parameter")))
@@ -2708,7 +2697,7 @@ func xaTrCnamesOkP(xs any) any {
 func xaTrHdrParamSym(p any, nstr any) any {
 	if (pairp(p) == nil) {
 		return p
-	} else if (alTruthy(xaProperListP(p)) &&
+	} else if (alTruthy(xaAsmProperListP(p)) &&
 		symbolp(alHead(p)) &&
 		((alHead(p) == nil) == nil) &&
 		(xaSymBangP(alHead(p)) == nil) &&
@@ -2792,7 +2781,7 @@ func xaParseFnTparamsLoop(ps any, nstr any, seen_tp any, seen_eff any, tp_acc an
 func xaParseFnHdr(hdr any, errpfx any) any {
 	if symbolp(hdr) {
 		return []any{stringDowncase(alStr(hdr)), 0, nil, nil}
-	} else if (pairp(hdr) && alTruthy(xaProperListP(hdr)) && symbolp(alHead(hdr))) {
+	} else if (pairp(hdr) && alTruthy(xaAsmProperListP(hdr)) && symbolp(alHead(hdr))) {
 		nstr := stringDowncase(alStr(alHead(hdr)))
 		if (pairp(alTail(hdr)) == nil) {
 			panic(alCat("Type error: generic ", alCat(nstr, " expects at least 1 type parameter")))
@@ -2883,7 +2872,7 @@ func xaFnEffSyntaxP(eff any) any {
 				)
 			},
 		)
-	} else if (pairp(eff) && alTruthy(xaProperListP(eff))) {
+	} else if (pairp(eff) && alTruthy(xaAsmProperListP(eff))) {
 		return xaFnEffListSyntaxP(eff)
 	} else {
 		return nil
@@ -2951,7 +2940,7 @@ func xaParseFnTypeEff(eff any, effset any, checkScope any) any {
 				return []any{"eff", 0, []any{low}}
 			}
 		}
-	} else if (pairp(eff) && alTruthy(xaProperListP(eff))) {
+	} else if (pairp(eff) && alTruthy(xaAsmProperListP(eff))) {
 		return xaParseFnTypeEffList(eff, effset, checkScope, 0, nil, nil)
 	} else {
 		panic(alCat("Type error: invalid fn effect specifier ", alStr(eff)))
@@ -3067,15 +3056,6 @@ func xaAllTparamsTypeP(low any, stbl any, isstypes any) any {
 	)
 }
 
-// Pushes type arguments onto an explicit validation worklist tagged with `intarg` context.
-func xaPushTargsTag(xs any, tag any, stk any) any {
-	if (xs == nil) {
-		return stk
-	} else {
-		return xaPushTargsTag(alTail(xs), tag, alCons(alCons(alHead(xs), tag), stk))
-	}
-}
-
 // Explicit-stack walk checking whether an expression contains an unquoted reference to `result`.
 func xaRetMentionsResultLoop(stk any) any {
 	if (stk == nil) {
@@ -3116,7 +3096,7 @@ func xaEffListTargP(expr any) any {
 		pairp(expr),
 		func() any {
 			return alAnd(
-				xaProperListP(expr),
+				xaAsmProperListP(expr),
 				func() any {
 					return alAnd(symbolp(alHead(expr)), func() any { return xaFnEffListSyntaxP(expr) })
 				},
@@ -3196,7 +3176,7 @@ func xaIsTypeExprLoop(stk any, stbl any, isstypes any, tpset any, allow_alltp an
 					return xaIsTypeExprLoop(rem, stbl, isstypes, tpset, allow_alltp, strict)
 				}
 			}
-		} else if (pairp(expr) && alTruthy(xaProperListP(expr)) && symbolp(alHead(expr))) {
+		} else if (pairp(expr) && alTruthy(xaAsmProperListP(expr)) && symbolp(alHead(expr))) {
 			s := stringDowncase(alStr(alHead(expr)))
 			args := alTail(expr)
 			argc := xaListLen(args)
@@ -3206,7 +3186,7 @@ func xaIsTypeExprLoop(stk any, stbl any, isstypes any, tpset any, allow_alltp an
 					return nil
 				} else {
 					return xaIsTypeExprLoop(
-						xaPushTargsTag(reverse(xaRecRawFieldTypes(expr)), true, rem),
+						xaAirOptKdAddRefAliases(reverse(xaRecRawFieldTypes(expr)), true, rem),
 						stbl,
 						isstypes,
 						tpset,
@@ -3225,7 +3205,7 @@ func xaIsTypeExprLoop(stk any, stbl any, isstypes any, tpset any, allow_alltp an
 			} else if ((!(td == nil)) && (nth(1, td) > 0)) {
 				if alEqual(nth(1, td), argc) {
 					return xaIsTypeExprLoop(
-						xaPushTargsTag(reverse(args), true, rem),
+						xaAirOptKdAddRefAliases(reverse(args), true, rem),
 						stbl,
 						isstypes,
 						tpset,
@@ -3256,7 +3236,7 @@ func xaIsTypeExprLoop(stk any, stbl any, isstypes any, tpset any, allow_alltp an
 			} else if alEqual(s, "!vec") {
 				if ((intarg == nil) && alEqual(argc, 1)) {
 					return xaIsTypeExprLoop(
-						xaPushTargsTag(reverse(args), true, rem),
+						xaAirOptKdAddRefAliases(reverse(args), true, rem),
 						stbl,
 						isstypes,
 						tpset,
@@ -3269,7 +3249,7 @@ func xaIsTypeExprLoop(stk any, stbl any, isstypes any, tpset any, allow_alltp an
 			} else if alEqual(s, "!map") {
 				if ((intarg == nil) && alEqual(argc, 2)) {
 					return xaIsTypeExprLoop(
-						xaPushTargsTag(reverse(args), true, rem),
+						xaAirOptKdAddRefAliases(reverse(args), true, rem),
 						stbl,
 						isstypes,
 						tpset,
@@ -3294,7 +3274,7 @@ func xaIsTypeExprLoop(stk any, stbl any, isstypes any, tpset any, allow_alltp an
 					alEqual(s, "pid")) {
 					if alEqual(argc, 1) {
 						return xaIsTypeExprLoop(
-							xaPushTargsTag(reverse(args), true, rem),
+							xaAirOptKdAddRefAliases(reverse(args), true, rem),
 							stbl,
 							isstypes,
 							tpset,
@@ -3308,7 +3288,7 @@ func xaIsTypeExprLoop(stk any, stbl any, isstypes any, tpset any, allow_alltp an
 					nn := xaOrNonnilArgs(args, nil)
 					if ((argc >= 2) && pairp(nn)) {
 						return xaIsTypeExprLoop(
-							xaPushTargsTag(reverse(nn), true, rem),
+							xaAirOptKdAddRefAliases(reverse(nn), true, rem),
 							stbl,
 							isstypes,
 							tpset,
@@ -3321,7 +3301,7 @@ func xaIsTypeExprLoop(stk any, stbl any, isstypes any, tpset any, allow_alltp an
 				} else if (alEqual(s, "map") || alEqual(s, "pair")) {
 					if alEqual(argc, 2) {
 						return xaIsTypeExprLoop(
-							xaPushTargsTag(reverse(args), true, rem),
+							xaAirOptKdAddRefAliases(reverse(args), true, rem),
 							stbl,
 							isstypes,
 							tpset,
@@ -3334,7 +3314,7 @@ func xaIsTypeExprLoop(stk any, stbl any, isstypes any, tpset any, allow_alltp an
 				} else if (alEqual(s, "values") || alEqual(s, "tuple")) {
 					if (argc >= 1) {
 						return xaIsTypeExprLoop(
-							xaPushTargsTag(reverse(args), true, rem),
+							xaAirOptKdAddRefAliases(reverse(args), true, rem),
 							stbl,
 							isstypes,
 							tpset,
@@ -3345,9 +3325,9 @@ func xaIsTypeExprLoop(stk any, stbl any, isstypes any, tpset any, allow_alltp an
 						return nil
 					}
 				} else if ((alEqual(argc, 2) || (alEqual(argc, 3) && alTruthy(xaFnEffSyntaxP(nth(2, args))))) &&
-					alTruthy(xaProperListP(alHead(args)))) {
+					alTruthy(xaAsmProperListP(alHead(args)))) {
 					return xaIsTypeExprLoop(
-						xaPushTargsTag(reverse(alHead(args)), true, alCons(alCons(nth(1, args), true), rem)),
+						xaAirOptKdAddRefAliases(reverse(alHead(args)), true, alCons(alCons(nth(1, args), true), rem)),
 						stbl,
 						isstypes,
 						tpset,
@@ -3362,7 +3342,7 @@ func xaIsTypeExprLoop(stk any, stbl any, isstypes any, tpset any, allow_alltp an
 				return alAnd(aar, func() any { return alEqual(aar, argc) })
 			}()) {
 				return xaIsTypeExprLoop(
-					xaPushTargsTag(reverse(args), true, rem),
+					xaAirOptKdAddRefAliases(reverse(args), true, rem),
 					stbl,
 					isstypes,
 					tpset,
@@ -3467,7 +3447,7 @@ func xaNormTypeValidateCore(stk any, stbl any, isstypes any, tpset any, allow_al
 					return xaNormTypeValidateCore(rem, stbl, isstypes, tpset, allow_alltp, partial, pending)
 				}
 			}
-		} else if (pairp(expr) && alTruthy(xaProperListP(expr)) && symbolp(alHead(expr))) {
+		} else if (pairp(expr) && alTruthy(xaAsmProperListP(expr)) && symbolp(alHead(expr))) {
 			return xaNormTypeValidateApp(expr, intarg, rem, stbl, isstypes, tpset, allow_alltp, partial, pending)
 		} else {
 			panic(alCat("Type error: invalid type expression ", alStr(expr)))
@@ -3539,7 +3519,7 @@ func xaNormTypeValidateApp(expr any, intarg any, rem any, stbl any, isstypes any
 		} else {
 			_ub := xaTypeUniqueBase(expr)
 			return xaNormTypeValidateCore(
-				xaPushTargsTag(reverse(args), true, rem),
+				xaAirOptKdAddRefAliases(reverse(args), true, rem),
 				stbl,
 				isstypes,
 				tpset,
@@ -3554,7 +3534,7 @@ func xaNormTypeValidateApp(expr any, intarg any, rem any, stbl any, isstypes any
 			panic(alCat("Type error: Type ", alCat(hs, alCat(" expects ", alCat(alStr(want), alCat(func() any { if alEqual(want, 1) { return " type argument, got " }; return " type arguments, got " }(), alStr(got)))))))
 		} else {
 			return xaNormTypeValidateCore(
-				xaPushTargsTag(reverse(args), true, rem),
+				xaAirOptKdAddRefAliases(reverse(args), true, rem),
 				stbl,
 				isstypes,
 				tpset,
@@ -3580,7 +3560,7 @@ func xaNormTypeValidateApp(expr any, intarg any, rem any, stbl any, isstypes any
 				panic(alCat("Type error: Type ", alCat(hs, alCat(" expects 1 type argument, got ", alStr(got)))))
 			} else {
 				return xaNormTypeValidateCore(
-					xaPushTargsTag(reverse(args), true, rem),
+					xaAirOptKdAddRefAliases(reverse(args), true, rem),
 					stbl,
 					isstypes,
 					tpset,
@@ -3597,7 +3577,7 @@ func xaNormTypeValidateApp(expr any, intarg any, rem any, stbl any, isstypes any
 				panic("Type error: union type or cannot contain only nil")
 			} else {
 				return xaNormTypeValidateCore(
-					xaPushTargsTag(reverse(nn), true, rem),
+					xaAirOptKdAddRefAliases(reverse(nn), true, rem),
 					stbl,
 					isstypes,
 					tpset,
@@ -3611,7 +3591,7 @@ func xaNormTypeValidateApp(expr any, intarg any, rem any, stbl any, isstypes any
 				panic(alCat("Type error: Type ", alCat(hs, alCat(" expects 2 type arguments, got ", alStr(got)))))
 			} else {
 				return xaNormTypeValidateCore(
-					xaPushTargsTag(reverse(args), true, rem),
+					xaAirOptKdAddRefAliases(reverse(args), true, rem),
 					stbl,
 					isstypes,
 					tpset,
@@ -3627,7 +3607,7 @@ func xaNormTypeValidateApp(expr any, intarg any, rem any, stbl any, isstypes any
 				panic(alCat("Type error: (values ...) is only allowed as a return type, got ", formatSexp(expr)))
 			} else {
 				return xaNormTypeValidateCore(
-					xaPushTargsTag(reverse(args), true, rem),
+					xaAirOptKdAddRefAliases(reverse(args), true, rem),
 					stbl,
 					isstypes,
 					tpset,
@@ -3641,7 +3621,7 @@ func xaNormTypeValidateApp(expr any, intarg any, rem any, stbl any, isstypes any
 				panic("Type error: tuple expects at least 1 type argument")
 			} else {
 				return xaNormTypeValidateCore(
-					xaPushTargsTag(reverse(args), true, rem),
+					xaAirOptKdAddRefAliases(reverse(args), true, rem),
 					stbl,
 					isstypes,
 					tpset,
@@ -3651,12 +3631,16 @@ func xaNormTypeValidateApp(expr any, intarg any, rem any, stbl any, isstypes any
 				)
 			}
 		} else if alEqual(hs, "fn") {
-			if (((!(alEqual(got, 2))) && (!(alEqual(got, 3)))) || (xaProperListP(alHead(args)) == nil)) {
+			if (((!(alEqual(got, 2))) && (!(alEqual(got, 3)))) || (xaAsmProperListP(alHead(args)) == nil)) {
 				panic("Type error: invalid fn type specifier")
 			} else {
 				_eff := func() any { if alEqual(got, 3) { return xaParseFnTypeEff(nth(2, args), nil, nil) }; return nil }()
 				return xaNormTypeValidateCore(
-					xaPushTargsTag(reverse(alHead(args)), true, alCons(alCons(nth(1, args), alSym("fnret")), rem)),
+					xaAirOptKdAddRefAliases(
+						reverse(alHead(args)),
+						true,
+						alCons(alCons(nth(1, args), alSym("fnret")), rem),
+					),
 					stbl,
 					isstypes,
 					tpset,
@@ -3675,7 +3659,7 @@ func xaNormTypeValidateApp(expr any, intarg any, rem any, stbl any, isstypes any
 				panic(alCat("Type error: associated type ", alCat(hs, alCat(" expects ", alCat(alStr(aar), alCat(func() any { if alEqual(aar, 1) { return " type argument, got " }; return " type arguments, got " }(), alStr(got)))))))
 			} else {
 				return xaNormTypeValidateCore(
-					xaPushTargsTag(reverse(args), true, rem),
+					xaAirOptKdAddRefAliases(reverse(args), true, rem),
 					stbl,
 					isstypes,
 					tpset,
@@ -3688,7 +3672,7 @@ func xaNormTypeValidateApp(expr any, intarg any, rem any, stbl any, isstypes any
 			panic(alCat("Type error: Type ", alCat(hs, alCat(" expects 0 type arguments, got ", alStr(got)))))
 		} else if alTruthy(partial) {
 			return xaNormTypeValidateCore(
-				xaPushTargsTag(reverse(args), true, rem),
+				xaAirOptKdAddRefAliases(reverse(args), true, rem),
 				stbl,
 				isstypes,
 				tpset,
@@ -3705,7 +3689,7 @@ func xaNormTypeValidateApp(expr any, intarg any, rem any, stbl any, isstypes any
 			panic(alCat("Type error: Type ", alCat(hs, alCat(" expects ", alCat(alStr(want), alCat(func() any { if alEqual(want, 1) { return " type argument, got " }; return " type arguments, got " }(), alStr(got)))))))
 		} else {
 			return xaNormTypeValidateCore(
-				xaPushTargsTag(reverse(args), true, rem),
+				xaAirOptKdAddRefAliases(reverse(args), true, rem),
 				stbl,
 				isstypes,
 				tpset,
@@ -3733,7 +3717,7 @@ func xaNormTypeValidateRec(expr any, intarg any, rem any, stbl any, isstypes any
 		panic(alCat("Type error: row variable ", alCat(rv, " is not declared in the header")))
 	} else {
 		return xaNormTypeValidateCore(
-			xaPushTargsTag(reverse(xaRecRawFieldTypes(expr)), true, rem),
+			xaAirOptKdAddRefAliases(reverse(xaRecRawFieldTypes(expr)), true, rem),
 			stbl,
 			isstypes,
 			tpset,
@@ -3789,17 +3773,6 @@ func xaNormOrTrivialP(c any) any {
 	return (alEqual(c, 0) || alEqual(c, "any") || alEqual(c, "bool"))
 }
 
-// Tail-recursive membership test deduplicating normalized union members by structural equality.
-func xaNormDescMemberP(c any, xs any) any {
-	if (xs == nil) {
-		return nil
-	} else if alEqual(alHead(xs), c) {
-		return true
-	} else {
-		return xaNormDescMemberP(c, alTail(xs))
-	}
-}
-
 // Prepends one normalized member to a union accumulator `(reversed-members . nullable-flag)`, flattening
 // nested `(or ...)` / `(opt ...)` descriptors, hoisting `"opt:<inner>"` nullability, and skipping duplicates.
 func xaNormOrAdd(c any, acc any) any {
@@ -3809,7 +3782,7 @@ func xaNormOrAdd(c any, acc any) any {
 		return xaNormOrAdd(alTail(c), alCons(alHead(acc), true))
 	} else if (stringp(c) && alTruthy(xaTypIsOptP(c))) {
 		return xaNormOrAdd(xaTypOptInner(c), alCons(alHead(acc), true))
-	} else if alTruthy(xaNormDescMemberP(c, alHead(acc))) {
+	} else if alTruthy(xaAirH2lBceMemP(c, alHead(acc))) {
 		return acc
 	} else {
 		return alCons(alCons(c, alHead(acc)), alTail(acc))

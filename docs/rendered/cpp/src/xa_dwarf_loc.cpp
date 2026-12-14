@@ -1389,11 +1389,11 @@ inline std::string al_string_downcase(std::string s) {
 /// Insert integer `x` into ascending deduplicated list `xs`.
 [[nodiscard]] AlVal xa_dwl_slot_add(auto xs, auto x, auto acc) {
   if (al_is_null(xs)) {
-    return xa_dwc_rev_onto(acc, al_list(x));
+    return xa_obj_wasm_bs(acc, al_list(x));
   } else if (al_head(xs) == x) {
-    return xa_dwc_rev_onto(acc, xs);
+    return xa_obj_wasm_bs(acc, xs);
   } else if (al_head(xs) > x) {
-    return xa_dwc_rev_onto(acc, al_cons(x, xs));
+    return xa_obj_wasm_bs(acc, al_cons(x, xs));
   } else {
     return xa_dwl_slot_add(al_tail(xs), x, al_cons(al_head(xs), acc));
   }
@@ -3434,7 +3434,7 @@ inline std::string al_string_downcase(std::string s) {
     const auto f = al_head(fs);
     const auto flo = al_at_c<0>(f);
     const auto fhi = al_at_c<1>(f);
-    const auto jts1 = xa_dws_skip_below(jts, flo);
+    const auto jts1 = xa_macho_adv_ints(jts, flo);
     const auto rec = [&]() -> AlVal {
       if ((!al_is_null(funs)) &&
         al_truthy(al_at_c<3>(f)) &&

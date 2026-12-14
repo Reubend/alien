@@ -1023,7 +1023,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
   } else {
     const auto d = al_head(dsts);
     const auto nm = xa_air_v_dst_name(d);
-    const auto ty = xa_air_v_dst_type(d);
+    const auto ty = xa_air_v_param_type(d);
     const auto k2 = xa_air_v_set_del(nm, killed);
     const auto a2 = al_if(((ad > int64_t{0}) && al_truthy(xa_air_v_type_is_p(ty, "val"))), [&]() { return xa_sb_put(nm, ad, avals); }, [&]() { return avals; });
     return xa_air_v_add_arena_dsts(al_tail(dsts), ad, a2, k2);
@@ -1728,7 +1728,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
     return nullptr;
   } else if (al_equal(opstr, "l.addr") || al_equal(opstr, "l.alloc") || al_equal(opstr, "l.alloc.fill")) {
     return true;
-  } else if (al_truthy(xa_air_v_type_is_p(xa_air_v_dst_type(al_head(dsts)), "ptr"))) {
+  } else if (al_truthy(xa_air_v_type_is_p(xa_air_v_param_type(al_head(dsts)), "ptr"))) {
     return xa_air_v_args_any_in_map_p(xa_air_inst_args(inst), hptrs);
   } else {
     return nullptr;

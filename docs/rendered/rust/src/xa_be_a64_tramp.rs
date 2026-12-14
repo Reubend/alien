@@ -1,6 +1,4 @@
-// [Alien pure view (rust) | 45 fns, 0 structs | 0 effectful]
-fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
-fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
+// [Alien pure view (rust) | 44 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -652,7 +650,7 @@ fn xa_be_a64_rt_sv_body(xs: Val, next: Val, deps: Val, fn_lbl_map: Val) -> Val {
 // local
 fn xa_be_a64_rt_sv_init(rforms: Val, fn_lbl_map: Val, sv_m: Val, deps: Val) -> Val {
     if rforms.is_none() {
-        xa_be_a64_sv_fixpoint(deps, sv_m)
+        xa_be_x64_sv_fixpoint(deps, sv_m)
     } else {
         let hdr = xa_air_rt_parse_routine_hdr(head(rforms));
         let nm = xa_be_a64_fn_lbl(head(hdr), fn_lbl_map);
@@ -675,7 +673,7 @@ fn xa_be_a64_rt_sv_matches_p(fns: Val, fn_lbl_map: Val, sv_m: Val) -> Val {
         let blks = xa_air_fn_blocks(fn_);
         let nm = xa_be_a64_fn_lbl(xa_air_fn_name(fn_), fn_lbl_map);
         let r = xa_be_a64_sv_scan_blks(blks, 0, xa_air_v_nblks(blks), fn_lbl_map, None);
-        let ok = (if al_truthy(&(head(r))) { xa_be_a64_sv_deps_ok_p(tail(r), sv_m) } else { None });
+        let ok = (if al_truthy(&(head(r))) { xa_air_pwf_ro_cs_in_p(tail(r), sv_m) } else { None });
         if ((!ok.is_none()) == sv_m.contains_key(nm)) {
             xa_be_a64_rt_sv_matches_p(tail(fns), fn_lbl_map, sv_m)
         } else {
@@ -1073,15 +1071,6 @@ pub fn xa_be_a64_ast_sv_push_case(cls: Val, env: Val, stk: Val) -> Val {
     }
 }
 
-/// Push every expression in `es` onto the AST single-value scan stack (used for `or`, where any arm may return).
-pub fn xa_be_a64_ast_sv_push_all(es: Val, env: Val, stk: Val) -> Val {
-    if es.is_none() {
-        stk
-    } else {
-        xa_be_a64_ast_sv_push_all(tail(es), env, cons(cons(head(es), env), stk))
-    }
-}
-
 /// Iteratively scan tail AST expressions of one function to verify single-value return; returns `(cons ok-p dep-lbls)`.
 pub fn xa_be_a64_ast_sv_expr_loop(stk: Val, fn_sigs: Val, fn_lbl_map: Val, deps: Val) -> Val {
     if stk.is_none() {
@@ -1124,7 +1113,7 @@ pub fn xa_be_a64_ast_sv_expr_loop(stk: Val, fn_sigs: Val, fn_lbl_map: Val, deps:
             } else if ((hn == "progn") || (hn == "with-arena") || (hn == "and")) {
                 xa_be_a64_ast_sv_expr_loop((if args.is_none() { rem } else { cons(cons(head(reverse(args)), env), rem) }), fn_sigs, fn_lbl_map, deps)
             } else if (hn == "or") {
-                xa_be_a64_ast_sv_expr_loop(xa_be_a64_ast_sv_push_all(args, env, rem), fn_sigs, fn_lbl_map, deps)
+                xa_be_a64_ast_sv_expr_loop(xa_air_opt_kd_add_ref_aliases(args, env, rem), fn_sigs, fn_lbl_map, deps)
             } else if (hn == "if") {
                 if tail(args).is_none() {
                     xa_be_a64_ast_sv_expr_loop(rem, fn_sigs, fn_lbl_map, deps)
@@ -1233,7 +1222,7 @@ pub fn xa_be_a64_compute_ast_sv_lbls(defs: Val, fn_sigs: Val, fn_lbl_map: Val) -
     if tail(ir).is_none() {
         head(ir)
     } else {
-        xa_be_a64_sv_fixpoint(tail(ir), head(ir))
+        xa_be_x64_sv_fixpoint(tail(ir), head(ir))
     }
 }
 
@@ -1439,7 +1428,7 @@ pub fn xa_be_a64_compile_mod_par_opts(air_l_mod: Val, fn_lbl_map: Val, cmod: Val
     if (nth(0, vres)).is_none() {
         xa_air_err(concat("AIR module verification failed: ", xa_be_a64_join_errs(nth(1, vres))))
     } else {
-        let dm = xa_be_a64_build_data_map_loop(xa_air_mod_data(air_l_mod), HashMap::new());
+        let dm = xa_be_x64_build_data_map_loop(xa_air_mod_data(air_l_mod), HashMap::new());
         xa_be_a64_compile_mod_par(xa_air_mod_funcs(air_l_mod), fn_lbl_map, dm, cmod, fast_ra_p, check_p)
     }
 }
@@ -1454,7 +1443,7 @@ pub fn xa_be_a64_compile_mod_full_opts(air_l_mod: Val, fn_lbl_map: Val, cmod: Va
     if (nth(0, vres)).is_none() {
         xa_air_err(concat("AIR module verification failed: ", xa_be_a64_join_errs(nth(1, vres))))
     } else {
-        let dm = xa_be_a64_build_data_map_loop(xa_air_mod_data(air_l_mod), HashMap::new());
+        let dm = xa_be_x64_build_data_map_loop(xa_air_mod_data(air_l_mod), HashMap::new());
         xa_be_a64_compile_mod_loop_opts(
             xa_air_mod_funcs(air_l_mod),
             fn_lbl_map,

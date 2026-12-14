@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 219 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 208 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -152,22 +152,11 @@ function xaQsNewLbls(qs, old, mod, acc) {
   }
 }
 
-/** True when slot label `s` appears in `lbls`. */
-function xaQsLblInP(s, lbls) {
-  if ((lbls === null)) {
-    return null;
-  } else if (al_equal(s, head(lbls))) {
-    return true;
-  } else {
-    return xaQsLblInP(s, tail(lbls));
-  }
-}
-
 /** True when an instruction's operand list `ops` references any static quote slot in `lbls`. */
 function xaQsInsHasP(ops, lbls) {
   if ((!pairp(ops))) {
     return null;
-  } else if ((stringp(head(ops)) && al_truthy(xaQsLblInP(head(ops), lbls)))) {
+  } else if ((stringp(head(ops)) && al_truthy(xaAirDualStrMemP(head(ops), lbls)))) {
     return true;
   } else {
     return xaQsInsHasP(tail(ops), lbls);
@@ -236,16 +225,6 @@ function xaQsWordBytes(w) {
   }
 }
 
-/** Append packed 8-byte little-endian `[car-w LE32][cdr-w LE32]` onto reversed chunk list `acc`. */
-// local
-function xaQsPushCell(carW, cdrW, acc) {
-  if ((cdrW < 268435456n)) {
-    return cons(bytesU64((carW | al_wrap((cdrW << 32n)))), acc);
-  } else {
-    return cons(bytesU32(cdrW), cons(bytesU32(carW), acc));
-  }
-}
-
 /**
  * Fused in-place `!map`/`!vec` bottom-up DAG hash-conser for static quotes using unique `(vec)` sentinel `mark`
  * (collision-free since `xa-qs-static-p` rejects vectors), eliminating per-pair vector/HAMT copies and tag conses.
@@ -295,7 +274,7 @@ function xaQsHcU(sq, rootsRev, qid, stk, wStk, mark, srcM, hcF, hcS, misc, bytes
             ? (() => { throw new Error("xa-qs-intern-pair: DAG cell index overflow"); })()
             : null
         );
-        return xaQsHcU(sq, rootsRev, qid, rem, cons((al_wrap((ncells << 3n)) | 1n), w2), mark, srcM, (al_truthy(fastP) ? mapPut(hcF, k, ncells) : hcF), (al_truthy(fastP) ? hcS : mapPut(hcS, k, ncells)), misc, xaQsPushCell(carW, cdrW, bytesRev), al_wrap((ncells + 1n)));
+        return xaQsHcU(sq, rootsRev, qid, rem, cons((al_wrap((ncells << 3n)) | 1n), w2), mark, srcM, (al_truthy(fastP) ? mapPut(hcF, k, ncells) : hcF), (al_truthy(fastP) ? hcS : mapPut(hcS, k, ncells)), misc, xaBeWasmQsPushCell(carW, cdrW, bytesRev), al_wrap((ncells + 1n)));
       }
     } else if (pairp(top)) {
       return xaQsHcU(sq, rootsRev, qid, cons(head(top), cons(tail(top), cons(mark, rem))), wStk, mark, srcM, hcF, hcS, misc, bytesRev, ncells);
@@ -378,31 +357,6 @@ function xaQsEagerQuos(rquos, sqM, acc) {
   }
 }
 
-/** Prepend wide-fixnum 8-byte data slots onto reversed data accumulator `acc`. */
-// local
-function xaQsWideItems(ws, acc) {
-  if ((ws === null)) {
-    return acc;
-  } else {
-    const w = head(ws);
-    return xaQsWideItems(tail(ws), cons([48n, xaQsWordBytes(tail(w))], cons([0n, head(w)], acc)));
-  }
-}
-
-/** Prepend `(root-byte-off+1, &xq_<qid>)` pairs for each static quote onto reversed data accumulator `acc`. */
-// local
-function xaQsRootItems(roots, mod, acc) {
-  if ((roots === null)) {
-    return acc;
-  } else {
-    const r = head(roots);
-    return xaQsRootItems(tail(roots), mod, cons(
-      [47n, xaObjSym("xq_", head(r), mod)],
-      cons([46n, al_wrap((al_wrap((tail(r) * 24n)) + 1n))], acc)
-    ));
-  }
-}
-
 /** Prepend the source table entries (labels in index order) onto `acc`. */
 function xaQsSrcItems(lbls, acc) {
   if ((lbls === null)) {
@@ -430,11 +384,11 @@ function xaQsData(roots, wideRev, srcs, packedBytes, ncells, mod) {
         [0n, "xa_qs_state"],
         [50n]
       ];
-      const __th_2 = xaQsWideItems(reverse(wideRev), __th_1);
+      const __th_2 = xaBeWasmQsWideItems(reverse(wideRev), __th_1);
       const __th_3 = cons([0n, "xa_qs_src"], __th_2);
       const __th_4 = xaQsSrcItems(srcs, __th_3);
       const __th_5 = cons([0n, "xa_qs_roots"], __th_4);
-      const __th_6 = xaQsRootItems(roots, mod, __th_5);
+      const __th_6 = xaBeWasmQsRootItems(roots, mod, __th_5);
       const __th_7 = cons([0n, "xqp_all"], __th_6);
       const __th_8 = cons([48n, packedBytes], __th_7);
       const __th_9 = cons([51n], __th_8);
@@ -1389,16 +1343,7 @@ function xaAirM4bUnionSets(a, b) {
   } else if ((b === null)) {
     return a;
   } else {
-    return xaAirM4bUnionKeys(mapKeys(b), a);
-  }
-}
-
-// local
-function xaAirM4bUnionKeys(ks, acc) {
-  if ((ks === null)) {
-    return acc;
-  } else {
-    return xaAirM4bUnionKeys(tail(ks), mapPut(acc, head(ks), true));
+    return xaObjX64StrSet(mapKeys(b), a);
   }
 }
 
@@ -1537,12 +1482,12 @@ function xaAirM4bInlineThinCands(names, funs, counts, utbl, privs, acc) {
 function xaAirM4bInlinePlan(cmod) {
   const locals = xaCmodXcmlocals(cmod);
   const names = xaCmodXcmfunord(cmod);
-  const exports = xaBuildNameSet(xaCmodXcmexports(cmod), null);
+  const exports = xaAirLRccNameSet(xaCmodXcmexports(cmod), null);
   const private_ = xaAirM4bInlinePrivate(names, locals, exports, null);
   const funs = xaCmodXcmfuns(cmod);
   const utbl = xaCmodUtbl(cmod);
   const counts = xaO2CcDefuns(names, funs, xaO2CcScan(xaCmodXcmtops(cmod), "", funs, new Map()));
-  return xaAirM4bInlineThinCands(names, funs, counts, utbl, xaBuildNameSet(private_, null), (
+  return xaAirM4bInlineThinCands(names, funs, counts, utbl, xaAirLRccNameSet(private_, null), (
     (private_ === null)
       ? new Map()
       : xaAirM4bInlineCandidates(private_, funs, counts, utbl, new Map())
@@ -1644,7 +1589,7 @@ function xaAirM4bInlineReturningBlock(blk, sigs, nrets, rets, used, next) {
       ((nrets > 1n) ? [["mv-exact", true]] : null)
     );
     const insts = xaAirBlkInsts(blk);
-    const ni = xaAirListToVec(reverse(cons(c, xaAirOptVecToRevList(insts, 0n, al_len(insts), null))));
+    const ni = xaAirListToVec(reverse(cons(c, xaAirLSmallVecPush(insts, 0n, al_len(insts), null))));
     const ret = xaAirMkTerm("ret", xaAirM4bInlineResultOps(dsts, null), xaAirTermSrc(term), null);
     return cons(
       xaAirMkBlk(xaAirBlkId(blk), xaAirBlkName(blk), xaAirBlkParams(blk), ni, ret, xaAirBlkAttrs(blk)),
@@ -1986,7 +1931,7 @@ function xaAirM4bInlinePostParams(dsts, facts, acc) {
     return reverse(acc);
   } else {
     const d = head(dsts);
-    return xaAirM4bInlinePostParams(tail(dsts), facts, cons([xaAirVDstName(d), xaAirVDstType(d), facts], acc));
+    return xaAirM4bInlinePostParams(tail(dsts), facts, cons([xaAirVDstName(d), xaAirVParamType(d), facts], acc));
   }
 }
 
@@ -2136,30 +2081,6 @@ function xaAirM4bMjScan(blocks, b, nb, cnt, region) {
   }
 }
 
-/** True when every fact of `pfs` (a block parameter's facts) is `equal` to one of `afs` (its argument's facts). */
-// local
-function xaAirM4bMjFactsInP(pfs, afs) {
-  if ((pfs === null)) {
-    return true;
-  } else if (al_truthy(xaAirM4bMjMemP(head(pfs), afs))) {
-    return xaAirM4bMjFactsInP(tail(pfs), afs);
-  } else {
-    return null;
-  }
-}
-
-/** True when `x` is `equal` to an element of `xs`. */
-// local
-function xaAirM4bMjMemP(x, xs) {
-  if ((xs === null)) {
-    return null;
-  } else if (al_equal(x, head(xs))) {
-    return true;
-  } else {
-    return xaAirM4bMjMemP(x, tail(xs));
-  }
-}
-
 /**
  * Facts value `nm` is known to carry: its value-table facts, plus the kind an `h.check` defining it proves (the check
  * traps otherwise), which AIR-H facts only record later.
@@ -2198,7 +2119,7 @@ function xaAirM4bMjBind(ps, args, vt, blocks, subst) {
     return null;
   } else if ((!(al_eq(xaAirVOpTag(a), sym("var"))))) {
     return null;
-  } else if ((!(al_truthy(xaAirM4bMjFactsInP(nth(2n, head(ps)), xaAirM4bMjArgFacts(xaAirVOpArg1(a), vt, blocks)))))) {
+  } else if ((!(al_truthy(xaTrEffSubsetP(nth(2n, head(ps)), xaAirM4bMjArgFacts(xaAirVOpArg1(a), vt, blocks)))))) {
     return null;
   } else {
     return xaAirM4bMjBind(tail(ps), tail(args), vt, blocks, mapPut(subst, nth(0n, head(ps)), a));
@@ -2257,7 +2178,7 @@ function xaAirM4bMjChain(self, instsRev, term, blocks, blkidx, entry, cnt, vt, a
   if ((s2 === null)) {
     return [instsRev, term, absorbed, subst];
   } else {
-    return xaAirM4bMjChain(self, xaAirOptVecToRevList(xaAirBlkInsts(c), 0n, al_len(xaAirBlkInsts(c)), instsRev), xaAirBlkTerm(c), blocks, blkidx, entry, cnt, vt, mapPut(absorbed, ci, true), s2, al_wrap((fuel - 1n)));
+    return xaAirM4bMjChain(self, xaAirLSmallVecPush(xaAirBlkInsts(c), 0n, al_len(xaAirBlkInsts(c)), instsRev), xaAirBlkTerm(c), blocks, blkidx, entry, cnt, vt, mapPut(absorbed, ci, true), s2, al_wrap((fuel - 1n)));
   }
 }
 
@@ -2275,7 +2196,7 @@ function xaAirM4bMjLoop(rpo, blocks, blkidx, entry, cnt, vt, out, absorbed, subs
     const b = head(rpo);
     const blk = al_vec_ref(blocks, b);
     const insts = xaAirBlkInsts(blk);
-    const r = xaAirM4bMjChain(xaAirBlkName(blk), xaAirOptVecToRevList(insts, 0n, al_len(insts), null), xaAirBlkTerm(blk), blocks, blkidx, entry, cnt, vt, absorbed, subst, 64n);
+    const r = xaAirM4bMjChain(xaAirBlkName(blk), xaAirLSmallVecPush(insts, 0n, al_len(insts), null), xaAirBlkTerm(blk), blocks, blkidx, entry, cnt, vt, absorbed, subst, 64n);
     return xaAirM4bMjLoop(tail(rpo), blocks, blkidx, entry, cnt, vt, (
       al_eq(nth(1n, r), xaAirBlkTerm(blk))
         ? out
@@ -2519,15 +2440,6 @@ function xaAirLptCollect(loads, bmap, i, k, acc) {
   }
 }
 
-/** Strip total-load keys from sorted LPT buckets to produce the final chunk list (heaviest chunk first). */
-function xaAirLptStripLoads(wbuckets, acc) {
-  if ((wbuckets === null)) {
-    return reverse(acc);
-  } else {
-    return xaAirLptStripLoads(tail(wbuckets), cons(tail(head(wbuckets)), acc));
-  }
-}
-
 /** Scan `!i64-vec` `loads[i..k)` for the lightest bucket, update `loads` and `!map` `bmap` in place, and continue `xa-air-lpt-assign-u`. */
 // local
 /** @param {bigint[]} loads @param {ReadonlyMap<unknown, unknown>} bmap @param {bigint} i @param {bigint} k @param {bigint} bi @param {bigint} bv @unique loads: !i64-vec, bmap: !map */
@@ -2572,7 +2484,7 @@ function xaAirLptPartition(witems, nchunks) {
     const bmap = new Map(); // !unique
     const res = xaAirLptAssignU(sorted, loads, bmap, k);
     const rawB = xaAirLptCollect(head(res), tail(res), 0n, k, null);
-    return xaAirLptStripLoads(xaAirWsortDesc(rawB), null);
+    return xaAirOptParStripIdx(xaAirWsortDesc(rawB), null);
   }
 }
 
@@ -3413,7 +3325,7 @@ function xaAirM4bO1HasRmvP(cmod) {
   return (
     al_truthy(xaAirW13bModeOnP(cmod))
       ? (() => {
-        const exports = xaBuildNameSet(xaCmodXcmexports(cmod), null);
+        const exports = xaAirLRccNameSet(xaCmodXcmexports(cmod), null);
         const priv = xaAirM4bInlinePrivate(xaCmodXcmfunord(cmod), xaCmodXcmlocals(cmod), exports, null);
         return xaAirM4bPrivHasValuesP(priv, xaCmodXcmfuns(cmod));
       })()
@@ -3562,7 +3474,7 @@ function xaAirM4bRmvUniqueChainP(op, vt, blocks, inc1, useCnt, fuel) {
       if (al_equal(dop, "param")) {
         const blk = al_vec_ref(blocks, nth(3n, ve));
         const args = (inc1.get(xaAirBlkName(blk)) ?? null);
-        const j = ((args === null) ? -1n : xaAirIpaParamIdx(xaAirBlkParams(blk), nm, 0n));
+        const j = ((args === null) ? -1n : xaAirOptSfParamPos(xaAirBlkParams(blk), nm, 0n));
         if (((j < 0n) || (j >= xaListLen(args)))) {
           return null;
         } else {
@@ -3836,22 +3748,12 @@ function xaAirM4bRmvFix(names, tkeys, lcs, tedges, specs, fuel) {
   return xaAirM4bRmvDemoteLoop(tkeys, tedges, sp1, fuel);
 }
 
-/** Identity map `nm -> nm` for in-place `_rmv` rewrites. */
-// local
-function xaAirM4bIdMap(names, acc) {
-  if ((names === null)) {
-    return acc;
-  } else {
-    return xaAirM4bIdMap(tail(names), mapPut(acc, head(names), head(names)));
-  }
-}
-
 /** Rewrite one surviving `_rmv` worker in place to return raw `f64` lanes for its unboxed slots. */
 // local
 function xaAirM4bRmvRewriteCallee(fn, sp, lc, names, dk) {
   const blks = xaAirFnBlocks(fn);
-  const sm = xaAirIpaByBlk(nth(0n, lc), new Map());
-  const fwm = xaAirIpaByBlk(nth(1n, lc), new Map());
+  const sm = xaObjX64SymMap(nth(0n, lc), new Map());
+  const fwm = xaObjX64SymMap(nth(1n, lc), new Map());
   const tys = xaAirIpaSpecRets(sp);
   const nblks = xaAirIpaCloneBlks(blks, 0n, al_len(blks), fn, sp, lc, sm, fwm, names, tys, new Map(), null);
   const eff = ((() => {
@@ -4025,7 +3927,7 @@ function xaAirM4bO1UnboxRmvFnsAllow(fns, dataKinds, allow) {
           if ((al_len(specs) === 0n)) {
             return fns0;
           } else {
-            return xaAirM4bRmvRwFns(fns0, specs, lcs, xaAirM4bIdMap(mapKeys(specs), new Map()), dataKinds, null);
+            return xaAirM4bRmvRwFns(fns0, specs, lcs, xaAirSroaSeedAlias(mapKeys(specs), new Map()), dataKinds, null);
           }
         })()
     );
@@ -4075,8 +3977,8 @@ function xaAirM4bO1LeafAstLoop(names, funs, utbl, privs, acc) {
 /** Build the `-O1` tiny leaf inline plan without any whole-module call-count scan. */
 function xaAirM4bO1InlinePlan(cmod) {
   const names = xaCmodXcmfunord(cmod);
-  const exports = xaBuildNameSet(xaCmodXcmexports(cmod), null);
-  const privs = xaBuildNameSet(xaAirM4bInlinePrivate(names, xaCmodXcmlocals(cmod), exports, null), null);
+  const exports = xaAirLRccNameSet(xaCmodXcmexports(cmod), null);
+  const privs = xaAirLRccNameSet(xaAirM4bInlinePrivate(names, xaCmodXcmlocals(cmod), exports, null), null);
   if ((names === null)) {
     return new Map();
   } else {
@@ -4275,15 +4177,6 @@ function xaAirM4bO1LeafCands(names, cands, plan, all, micro) {
     );
     const micP = (al_truthy(ok) ? al_bool((ni <= 6n)) : null);
     return xaAirM4bO1LeafCands(tail(names), cands, plan, (al_truthy(ok) ? mapPut(all, nm, fn) : all), (al_truthy(micP) ? mapPut(micro, nm, fn) : micro));
-  }
-}
-
-/** Build a name -> t set from list `names`. */
-function xaAirM4bNameSet(names, acc) {
-  if ((names === null)) {
-    return acc;
-  } else {
-    return xaAirM4bNameSet(tail(names), mapPut(acc, head(names), true));
   }
 }
 
@@ -4511,22 +4404,14 @@ function xaAirM4bO1ChunkOpt(hfuncs, o1Ctx, dataKinds) {
       ? hfuncs
       : (() => {
         const room = al_wrap(al_div(al_wrap((15n * al_wrap((xaAirM4bFnsInsts(hfuncs, 0n) + 200n)))), 1000n));
-        const p1 = xaAirM4bThinPass(
-          hfuncs,
-          leaves,
-          xaAirM4bNameSet(mapKeys(leaves), new Map()),
-          true,
-          room,
-          null,
-          null
-        );
+        const p1 = xaAirM4bThinPass(hfuncs, leaves, xaObjX64StrSet(mapKeys(leaves), new Map()), true, room, null, null);
         const p2 = (
           (al_len(micro) === 0n)
             ? p1
             : xaAirM4bThinPass(
               nth(0n, p1),
               micro,
-              xaAirM4bNameSet(mapKeys(micro), new Map()),
+              xaObjX64StrSet(mapKeys(micro), new Map()),
               null,
               nth(1n, p1),
               nth(2n, p1),
@@ -4704,19 +4589,6 @@ function xaAirM4bBaseNm(nm) {
   }
 }
 
-/** True when `fn` is an eligible non-entry, non-FFI `mod-local` candidate for closed-world KD/`hrel` seeding. */
-function xaAirM4bModLocalOkP(fn) {
-  const a = xaAirFnAttrs(fn);
-  return (
-    al_truthy(xaAirVHasAttrP(a, "mod-local"))
-      ? (
-        al_bool((!(al_truthy(xaAirVHasAttrP(a, "entry"))))) &&
-        al_bool((!(al_truthy(xaAirVHasAttrP(a, "ffi-export")))))
-      )
-      : null
-  );
-}
-
 /** Capture minimal `(nm fn-params b0-params)` metadata for post-wave `hrel` hit validation when `fn` is eligible. */
 // local
 function xaAirM4bHrelMetaPush(fn, kdCtx, meta) {
@@ -4727,7 +4599,7 @@ function xaAirM4bHrelMetaPush(fn, kdCtx, meta) {
   if (((nb > 0n) &&
     al_truthy(xaAirOptLoopEnabledP(fn)) &&
     ((kdCtx === null) || ((!head(kdCtx).has(nm)) && (!head(kdCtx).has(bnm)))) &&
-    (al_truthy(xaAirM4bModLocalOkP(fn)) || (!(al_equal(nm, bnm)))))) {
+    (al_truthy(xaAirOptKdModLocalOkP(fn)) || (!(al_equal(nm, bnm)))))) {
     return cons([nm, xaAirFnParams(fn), xaAirBlkParams(al_vec_ref(blks, 0n))], meta);
   } else {
     return meta;

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 226 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 225 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -2393,16 +2393,8 @@ def xa_be_leaf_rw_r5u64a_jpreds_ok_p(ref, rs, okm, cm, st):
 def xa_be_leaf_rw_r5u64a_cpreds_ok_p(ref, cs, okm):
     if (cs is None):
         return True
-    elif al_truthy(xa_be_leaf_rw_r5u64a_preds_ok_p(xa_be_leaf_rw_refs_to(ref, head(cs)), okm)):
+    elif al_truthy(xa_be_leaf_rw_r5u64a_ss_in_p(xa_be_leaf_rw_refs_to(ref, head(cs)), okm)):
         return xa_be_leaf_rw_r5u64a_cpreds_ok_p(ref, tail(cs), okm)
-    else:
-        return None
-
-def xa_be_leaf_rw_r5u64a_preds_ok_p(rs, okm):
-    if (rs is None):
-        return True
-    elif (nth(0, head(rs)) in okm):
-        return xa_be_leaf_rw_r5u64a_preds_ok_p(tail(rs), okm)
     else:
         return None
 

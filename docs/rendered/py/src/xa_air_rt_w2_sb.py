@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 34 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 33 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -7,19 +7,12 @@ class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare sy
 _al_syms = {}
 def sym(s): return _al_syms.setdefault(s, _AlSym(s))
 
-# Stage-0 tail-recursive reverse-prepend helper for assembling Wave 2 Sandbox routine lists.
-def xa_air_rt_w2s_rev_prepend(xs, acc):
-    if (xs is None):
-        return acc
-    else:
-        return xa_air_rt_w2s_rev_prepend(tail(xs), cons(head(xs), acc))
-
 # Tail-recursively flattens reversed routine-group lists while preserving routine order.
 def xa_air_rt_w2s_concat_rev(rev_lists, acc):
     if (rev_lists is None):
         return acc
     else:
-        return xa_air_rt_w2s_concat_rev(tail(rev_lists), xa_air_rt_w2s_rev_prepend(reverse(head(rev_lists)), acc))
+        return xa_air_rt_w2s_concat_rev(tail(rev_lists), xa_obj_wasm_bs(reverse(head(rev_lists)), acc))
 
 # Concatenates a list of routine-form lists in order; each shard-local part aggregator uses it to splice
 # per-part `def-` helpers back into one bundle `equal` to the original single quoted list.

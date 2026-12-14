@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 102 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 100 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_gtyp_eval/5, xa_gtyp_cont/5, xa_gtyp_cont_at/5, xa_gtyp_chk_ret/5, xa_gtyp_chk_push_seq/4, xa_gtyp_chk_let_bnds/6, xa_gtyp_chk_test_only/4, xa_gtyp_chk_cond_cls/7, xa_gtyp_chk_push_tuple_elems/4, xa_gtyp_chk_case_cls/8, xa_gtyp_chk_push_any_list/3, xa_gtyp_chk_loop/3, xa_gtyp_fn_exp_p/2, xa_gtyp_chk_push_all/4, xa_gtyp_widened_p/1, xa_gtyp_alpha_eq_loop/3, xa_gtyp_stale_p/3, xa_gtyp_infer_round/16, xa_gtyp_infer_one/12, xa_gtyp_name_sym_set/3, xa_gtyp_name_set/2, xa_gtyp_infer_names/5, xa_gtyp_infer_names_idx/4, xa_gtyp_call_graph/6, xa_gtyp_add_callers/3, xa_gtyp_rdeps_loop/3, xa_gtyp_name_set_exact/2, xa_gtyp_topo_loop/6, xa_gtyp_widen_deps/4, xa_gtyp_infer_fix/18, xa_gtyp_list_has_pair_p/1, xa_gtyp_chk_defuns/9, xa_gtyp_chk_defuns_idx/14, xa_gtyp_index_all/7, xa_gtyp_build_mono/7, xa_gtyp_build_ft2_norm/6, xa_gtyp_check_mod_lim/7, xa_gtyp_infer_mod/9, xa_typ_chk_chunk_worker/1, xa_typ_chk_mk_tasks/6, xa_typ_chk_all_ok_p/3, xa_typ_chk_defuns_par/6, xa_typ_chk_defuns/5, xa_typ_st_has_only_ho_p/1, xa_typ_table_empty_p/1, xa_inline_type_guard_base/3, xa_inline_type_guard_core/3, xa_inline_or_guard/4, xa_inline_norm_lam_type/3, xa_inline_type_guard_stmt/5, xa_wrap_lam_param_guards/4, xa_wrap_lam_mv_ret_loop/6, xa_lam_rt_tail_guard_kind/1, xa_wrap_lam_single_ret_guard/4, xa_wrap_lam_ret_guard/5, xa_strip_la_list/4, xa_strip_la_clauses/4, xa_strip_la_eval/4, xa_strip_la_cont/4, xa_rw_need_loop/4, xa_rw_need_push/3, xa_rw_need_step/5, xa_strip_la_need_expr/4, xa_strip_la_defuns/3, xa_strip_let_ann_mod/1, xa_strict_check_raw_type_loop/4, xa_strict_push_let_bnds/2, xa_strict_push_case_cls/2, xa_strict_push_cond_cls/2, xa_strict_check_body_loop/3, xa_strict_check_typed_binders/4, xa_strict_check_fn_params/4, xa_strict_check_fields/3, xa_strict_check_data_vars/3, xa_strict_check_user_types/2, xa_strict_check_user_taliases/2, xa_strict_check_defuns/3, xa_strict_check_mod/1, xa_infer_types_mod_chk_subset/2, xa_infer_types_mod_opts/3, xa_typ_gtyp_run_or_defer/8, xa_infer_types_mod_core/4, xa_infer_types_mod/1, xa_xif_merge_extft_loop/2, xa_xif_merge_extft/2, xa_gtyp_check_mod_lim_sub/8]).
+-export([xa_gtyp_eval/5, xa_gtyp_cont/5, xa_gtyp_cont_at/5, xa_gtyp_chk_ret/5, xa_gtyp_chk_push_seq/4, xa_gtyp_chk_let_bnds/6, xa_gtyp_chk_test_only/4, xa_gtyp_chk_cond_cls/7, xa_gtyp_chk_push_tuple_elems/4, xa_gtyp_chk_case_cls/8, xa_gtyp_chk_push_any_list/3, xa_gtyp_chk_loop/3, xa_gtyp_fn_exp_p/2, xa_gtyp_chk_push_all/4, xa_gtyp_widened_p/1, xa_gtyp_alpha_eq_loop/3, xa_gtyp_stale_p/3, xa_gtyp_infer_round/16, xa_gtyp_infer_one/12, xa_gtyp_name_sym_set/3, xa_gtyp_name_set/2, xa_gtyp_infer_names/5, xa_gtyp_infer_names_idx/4, xa_gtyp_call_graph/6, xa_gtyp_add_callers/3, xa_gtyp_rdeps_loop/3, xa_gtyp_topo_loop/6, xa_gtyp_widen_deps/4, xa_gtyp_infer_fix/18, xa_gtyp_list_has_pair_p/1, xa_gtyp_chk_defuns/9, xa_gtyp_chk_defuns_idx/14, xa_gtyp_index_all/7, xa_gtyp_build_mono/7, xa_gtyp_build_ft2_norm/6, xa_gtyp_check_mod_lim/7, xa_gtyp_infer_mod/9, xa_typ_chk_chunk_worker/1, xa_typ_chk_mk_tasks/6, xa_typ_chk_all_ok_p/3, xa_typ_chk_defuns_par/6, xa_typ_chk_defuns/5, xa_typ_st_has_only_ho_p/1, xa_typ_table_empty_p/1, xa_inline_type_guard_base/3, xa_inline_type_guard_core/3, xa_inline_or_guard/4, xa_inline_norm_lam_type/3, xa_inline_type_guard_stmt/5, xa_wrap_lam_param_guards/4, xa_wrap_lam_mv_ret_loop/6, xa_lam_rt_tail_guard_kind/1, xa_wrap_lam_single_ret_guard/4, xa_wrap_lam_ret_guard/5, xa_strip_la_list/4, xa_strip_la_clauses/4, xa_strip_la_eval/4, xa_strip_la_cont/4, xa_rw_need_loop/4, xa_rw_need_push/3, xa_rw_need_step/5, xa_strip_la_need_expr/4, xa_strip_la_defuns/3, xa_strip_let_ann_mod/1, xa_strict_check_raw_type_loop/4, xa_strict_push_case_cls/2, xa_strict_push_cond_cls/2, xa_strict_check_body_loop/3, xa_strict_check_typed_binders/4, xa_strict_check_fn_params/4, xa_strict_check_fields/3, xa_strict_check_data_vars/3, xa_strict_check_user_types/2, xa_strict_check_user_taliases/2, xa_strict_check_defuns/3, xa_strict_check_mod/1, xa_infer_types_mod_chk_subset/2, xa_infer_types_mod_opts/3, xa_typ_gtyp_run_or_defer/8, xa_infer_types_mod_core/4, xa_infer_types_mod/1, xa_xif_merge_extft_loop/2, xa_xif_merge_extft/2, xa_gtyp_check_mod_lim_sub/8]).
 
 %% Explicit-stack generic type evaluator implementing bidirectional HM inference, flow-sensitive narrowing,
 %% `let*` generalization, `mv-let`/`values` destructuring, `case`/`cond` joins, and lambda inference.
@@ -2085,15 +2085,6 @@ xa_gtyp_rdeps_loop(Ns, Deps, Rdeps) ->
             )
     end.
 
-%% Marks the exact names to retain after touring the full dependency graph.
-% !unique: Acc: !map, -> !map
-% -spec xa_gtyp_name_set_exact(any(), map()) -> map().
-xa_gtyp_name_set_exact(Names, Acc) ->
-    case (Names =:= nil orelse Names =:= []) of
-        true -> Acc;
-        false -> xa_gtyp_name_set_exact(al_cdr(Names), al_put(Acc, al_car(Names), true))
-    end.
-
 %% Explicit-stack DFS in the original edge order, yielding only vertices with an inference step.
 % !unique: Seen: !map
 % -spec xa_gtyp_topo_loop(any(), any(), any(), map(), any(), any()) -> any().
@@ -2477,7 +2468,7 @@ xa_gtyp_build_mono(Ks, Gidx, Tpidx, Efidx, Alltp, St0, Acc) ->
             case ((al_truthy(Tpidx) andalso maps:is_key(Fn, Tpidx)) orelse
                 (al_truthy(Efidx) andalso maps:is_key(Fn, Efidx))) of
                 true -> xa_gtyp_build_mono(al_cdr(Ks), Gidx, Tpidx, Efidx, Alltp, St0, Acc);
-                false -> case ((Rawret =:= nil orelse Rawret =:= []) andalso al_truthy(xa_gtyp_all_nil_p(Rawps))) of
+                false -> case ((Rawret =:= nil orelse Rawret =:= []) andalso al_truthy(xa_air_opt_kd_all_nil_p(Rawps))) of
                     true -> xa_gtyp_build_mono(
                         al_cdr(Ks),
                         Gidx,
@@ -2657,7 +2648,7 @@ xa_gtyp_infer_mod(Names, Eligible, Funs, Ft2, St0, HasGen, Msets, Wlim, F1) ->
     Full = ((not (Wlim =:= nil orelse Wlim =:= [])) orelse (not (al_len(Nset) =:= Nn))),
     Active = case (al_len(Eligible) =:= Nn) of
         true -> nil;
-        false -> xa_gtyp_name_set_exact(Eligible, #{})
+        false -> xa_air_opt_lca_to_set(Eligible, #{})
     end,
     Inames = xa_gtyp_topo_loop(Names, nil, Deps, #{}, Active, nil),
     R1 = xa_gtyp_infer_round(
@@ -3670,13 +3661,13 @@ xa_strict_check_raw_type_loop(Stk, St0, Ctx, What) ->
                                             true -> al_nth(1, Args);
                                             false -> nil
                                         end,
-                                        S1 = case al_truthy(xa_proper_list_p(Fps)) of
+                                        S1 = case al_truthy(xa_asm_proper_list_p(Fps)) of
                                             true -> xa_rev_prepend(Fps, Rem);
                                             false -> Rem
                                         end,
                                         xa_strict_check_raw_type_loop(al_cons(Fret, S1), St0, Ctx, What);
                                         false -> xa_strict_check_raw_type_loop(
-                                            case al_truthy(xa_proper_list_p(al_cdr(T0))) of
+                                            case al_truthy(xa_asm_proper_list_p(al_cdr(T0))) of
                                                 true -> xa_rev_prepend(al_cdr(T0), Rem);
                                                 false -> al_cons(al_cdr(T0), Rem)
                                             end,
@@ -3695,22 +3686,6 @@ xa_strict_check_raw_type_loop(Stk, St0, Ctx, What) ->
                     end
                 end
             end
-    end.
-
-%% Pushes post-expansion `let`/`let*` initializer expressions onto the `--strict-types` body walk stack without
-%% rejecting compiler-synthesized `__xa_*` bindings.
-xa_strict_push_let_bnds(Bnds, Rem) ->
-    case al_null((is_list(Bnds) andalso Bnds =/= [])) of
-        true -> Rem;
-        false ->
-            B = al_car(Bnds),
-            xa_strict_push_let_bnds(
-                al_cdr(Bnds),
-                case ((is_list(B) andalso B =/= []) andalso al_pairp(al_cdr(B))) of
-                    true -> al_cons(al_nth(1, B), Rem);
-                    false -> Rem
-                end
-            )
     end.
 
 %% Pushes `case` clause bodies (skipping key datums like `quote`) onto the `--strict-types` body walk stack.
@@ -3786,7 +3761,7 @@ xa_strict_check_body_loop(Stk, St0, Fn) ->
                                             );
                                             false -> case (((Hn =:= "let") orelse (Hn =:= "let*")) andalso (is_list(Args) andalso Args =/= [])) of
                                                 true -> xa_strict_check_body_loop(
-                                                    xa_rev_prepend(al_cdr(Args), xa_strict_push_let_bnds(al_car(Args), Rem)),
+                                                    xa_rev_prepend(al_cdr(Args), xa_mod_push_param_types(al_car(Args), Rem)),
                                                     St0,
                                                     Fn
                                                 );
@@ -4269,7 +4244,7 @@ xa_infer_types_mod_core(Mod, DoChk, DoF64abi, Defer) ->
                             true -> true;
                             false ->
                                 Tmset = xa_typ_scan_mset_loop(Tops, nil),
-                                xa_typ_chk_loop(xa_typ_chk_push_all0(Tops, nil, nil), ["<top>", Ftc, St0, Tmset, nil, Funs_1])
+                                xa_typ_chk_loop(xa_air_rt_s_src_edges(Tops, nil, nil), ["<top>", Ftc, St0, Tmset, nil, Funs_1])
                         end,
                         case (al_truthy(Oktop) andalso al_truthy(RunGtyp)) of
                             true -> xa_typ_gtyp_run_or_defer(Defer, Names_1, Funs_1, Tops, Ftc, Stg0, Msets, xa_gtyp_work_lim(Mod));

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 63 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 62 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -486,15 +486,6 @@ inline std::string al_bytes_u32(int64_t) { return std::string(4, '\0'); }
   }
 }
 
-/// Concatenate a list of IR instruction lists in reverse accumulator order.
-[[nodiscard]] AlVal xa_be_a64_flatten_irs(auto irs, auto acc) {
-  if (al_is_null(irs)) {
-    return acc;
-  } else {
-    return xa_be_a64_flatten_irs(al_tail(irs), xa_rev_prepend(al_head(irs), acc));
-  }
-}
-
 /// Build static AArch64 data forms for an Alien heap-formatted string object (header + len + bytes + 8B pad).
 [[nodiscard]] AlVal xa_be_a64_rt_str_data(auto lbl, auto s) {
   const auto n = al_len(s);
@@ -563,7 +554,7 @@ inline std::string al_bytes_u32(int64_t) { return std::string(4, '\0'); }
 
 /// Emit static runtime error messages, CLI flag strings, and benchmark/GC-stats formatting labels.
 [[nodiscard]] AlVal xa_be_a64_rt_data_strs() {
-  return al_reverse(xa_be_a64_flatten_irs(
+  return al_reverse(xa_air_rt_pal_concat_rev(
     al_list(
       xa_be_a64_rt_str_data("a64_d_msg_bad_try", "xa-try expects a 0-arg function\n"),
       xa_be_a64_rt_str_data("a64_d_msg_sb_try", "xa-try is not available inside a sandbox"),

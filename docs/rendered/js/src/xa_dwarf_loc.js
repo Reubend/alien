@@ -876,11 +876,11 @@ function xaDwlA64FpMemOps(w, x16o, x17o, loadP) {
 /** Insert integer `x` into ascending deduplicated list `xs`. */
 function xaDwlSlotAdd(xs, x, acc) {
   if ((xs === null)) {
-    return xaDwcRevOnto(acc, [x]);
+    return xaObjWasmBs(acc, [x]);
   } else if ((head(xs) === x)) {
-    return xaDwcRevOnto(acc, xs);
+    return xaObjWasmBs(acc, xs);
   } else if ((head(xs) > x)) {
-    return xaDwcRevOnto(acc, cons(x, xs));
+    return xaObjWasmBs(acc, cons(x, xs));
   } else {
     return xaDwlSlotAdd(tail(xs), x, cons(head(xs), acc));
   }
@@ -2528,7 +2528,7 @@ function xaDwlCuAll(fs, funs, ftypes, img, vb, fnLocalsMap, varStarts, jts, a64,
     const f = head(fs);
     const flo = al_at(f, 0n);
     const fhi = al_at(f, 1n);
-    const jts1 = xaDwsSkipBelow(jts, flo);
+    const jts1 = xaMachoAdvInts(jts, flo);
     const rec = (
       ((!(funs === null)) &&
         al_truthy(al_at(f, 3n)) &&

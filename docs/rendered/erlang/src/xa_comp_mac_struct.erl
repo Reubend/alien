@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 104 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 101 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_str_has_upper_p/3, xa_mac_used_sym/2, xa_mac_used_list/3, xa_mac_used_names/2, xa_mac_gensym_pfx/2, xa_mac_gensym/1, xa_mac_bnds_typed_p/1, xa_mac_bnd_var/1, xa_mac_even_len_p/1, xa_rev_prepend_safe/2, xa_mac_build_map_put/2, xa_mac_has_match_str/3, xa_mac_has_match_loop/1, xa_defun_has_ret_p/1, xa_parse_lambda_hdr/1, xa_sym_bang_p/1, xa_defun_split_cap/1, xa_split_defun_sig/1, xa_ret_pred_head_sym_p/1, xa_ret_user_type_head_p/2, xa_ret_or_union_shape_p/1, xa_ret_or_type_args_loop/2, xa_ret_or_type_union_p/2, xa_ret_pred_head_ctx_p/2, xa_ret_pred_head_p/1, xa_split_ret_refinement_tp/4, xa_split_ret_refinement_in/3, xa_cap_name_valid_p/1, xa_fmt_cap_list_loop/2, xa_parse_one_cap_in/2, xa_parse_cap_list_in/4, xa_parse_fn_cap_spec_in/2, xa_split_defun_contracts/4, xa_wrap_ensures_loop/3, xa_wrap_requires_loop/3, xa_wrap_decreases_loop/3, xa_contract_result_names/3, xa_cc_copy_vec/2, xa_cc_copy_map/1, xa_cc_copy_tag_p/1, xa_cc_borrow_read_p/1, xa_cc_str_mem_p/2, xa_cc_pset_union/2, xa_cc_mut_mark/2, xa_cc_mut_init_env/3, xa_cc_mut_shadow_syms/2, xa_cc_mut_mark_call/3, xa_cc_mut_seq/5, xa_cc_mut_eval_let/7, xa_cc_mut_eval_letstar/6, xa_cc_mut_eval_cond/6, xa_cc_mut_eval_case/6, xa_cc_mut_eval_or/6, xa_cc_mut_finish_call/6, xa_cc_mut_eval/5, xa_cc_mut_cont/4, xa_cc_any_consumed_free_p/5, xa_cc_copy_bind/3, xa_cc_shared_binds/2, xa_cc_copy_binds_loop/8, xa_cc_copy_binds/7, xa_cc_copy_binds_u/7, xa_cc_any_free_p/3, xa_wrap_contracts_mv_uq/8, xa_mac_params_need_p/1, xa_mac_ret_needs_p/2, xa_mac_top_needs_p/1, xa_mac_field_name/1, xa_mac_field_type_in/3, xa_chk_not_values_type/1, xa_mac_field_texpr_p_in/3, xa_mac_struct_fields_in_with/3, xa_data_str_hash/4, xa_data_alloc_base_loop/3, xa_data_alloc_base_tag/2, xa_mac_struct_ftypes_in/4, xa_mac_struct_rawftypes/2, xa_mac_validate_fields/4, xa_mac_promotable_builtin_p/1, xa_mac_rewrite_fields_type_promote/4, xa_mac_data_build_vmeta_in/8, xa_mac_data_put_vars/5, xa_chk_user_type_name/2, xa_mac_shad_bi_p/1, xa_mac_mark_shad_bi/2, xa_mac_mark_field_shad/4, xa_mac_mark_data_shad/2, xa_mac_bi_sym/2, xa_mac_collect_hdrs/3, xa_mac_collect_bodies/2, xa_mac_collect_structs/2, xa_mac_struct_fnames/2, xa_mac_struct_mk_params/2, xa_mac_struct_update_fields/7, xa_mac_gen_hdr/2, xa_mac_gen_eff_syms/2, xa_mac_gen_caps/1, xa_mac_gen_defun/5, xa_mac_gen_defun_pure/5, xa_mac_struct_field_fns/12, xa_mac_expand_defstruct/3, xa_mac_data_field_fns/10, xa_mac_data_expand_vars/8, xa_mac_expand_data/3]).
+-export([xa_str_has_upper_p/3, xa_mac_used_sym/2, xa_mac_used_list/3, xa_mac_used_names/2, xa_mac_gensym_pfx/2, xa_mac_gensym/1, xa_mac_bnds_typed_p/1, xa_mac_bnd_var/1, xa_mac_even_len_p/1, xa_mac_build_map_put/2, xa_mac_has_match_str/3, xa_mac_has_match_loop/1, xa_defun_has_ret_p/1, xa_parse_lambda_hdr/1, xa_sym_bang_p/1, xa_defun_split_cap/1, xa_split_defun_sig/1, xa_ret_pred_head_sym_p/1, xa_ret_user_type_head_p/2, xa_ret_or_union_shape_p/1, xa_ret_or_type_args_loop/2, xa_ret_or_type_union_p/2, xa_ret_pred_head_ctx_p/2, xa_ret_pred_head_p/1, xa_split_ret_refinement_tp/4, xa_split_ret_refinement_in/3, xa_cap_name_valid_p/1, xa_fmt_cap_list_loop/2, xa_parse_one_cap_in/2, xa_parse_cap_list_in/4, xa_parse_fn_cap_spec_in/2, xa_split_defun_contracts/4, xa_wrap_ensures_loop/3, xa_wrap_requires_loop/3, xa_wrap_decreases_loop/3, xa_contract_result_names/3, xa_cc_copy_vec/2, xa_cc_copy_map/1, xa_cc_copy_tag_p/1, xa_cc_borrow_read_p/1, xa_cc_pset_union/2, xa_cc_mut_init_env/3, xa_cc_mut_shadow_syms/2, xa_cc_mut_mark_call/3, xa_cc_mut_seq/5, xa_cc_mut_eval_let/7, xa_cc_mut_eval_letstar/6, xa_cc_mut_eval_cond/6, xa_cc_mut_eval_case/6, xa_cc_mut_eval_or/6, xa_cc_mut_finish_call/6, xa_cc_mut_eval/5, xa_cc_mut_cont/4, xa_cc_any_consumed_free_p/5, xa_cc_copy_bind/3, xa_cc_shared_binds/2, xa_cc_copy_binds_loop/8, xa_cc_copy_binds/7, xa_cc_copy_binds_u/7, xa_cc_any_free_p/3, xa_wrap_contracts_mv_uq/8, xa_mac_params_need_p/1, xa_mac_ret_needs_p/2, xa_mac_top_needs_p/1, xa_mac_field_name/1, xa_mac_field_type_in/3, xa_chk_not_values_type/1, xa_mac_field_texpr_p_in/3, xa_mac_struct_fields_in_with/3, xa_data_str_hash/4, xa_data_alloc_base_loop/3, xa_data_alloc_base_tag/2, xa_mac_struct_ftypes_in/4, xa_mac_struct_rawftypes/2, xa_mac_validate_fields/4, xa_mac_promotable_builtin_p/1, xa_mac_rewrite_fields_type_promote/4, xa_mac_data_build_vmeta_in/8, xa_mac_data_put_vars/5, xa_chk_user_type_name/2, xa_mac_shad_bi_p/1, xa_mac_mark_shad_bi/2, xa_mac_mark_field_shad/4, xa_mac_mark_data_shad/2, xa_mac_bi_sym/2, xa_mac_collect_hdrs/3, xa_mac_collect_bodies/2, xa_mac_collect_structs/2, xa_mac_struct_fnames/2, xa_mac_struct_mk_params/2, xa_mac_struct_update_fields/7, xa_mac_gen_hdr/2, xa_mac_gen_eff_syms/2, xa_mac_gen_caps/1, xa_mac_gen_defun/5, xa_mac_gen_defun_pure/5, xa_mac_struct_field_fns/12, xa_mac_expand_defstruct/3, xa_mac_data_field_fns/10, xa_mac_data_expand_vars/8, xa_mac_expand_data/3]).
 
 %% Scans a string slice for any ASCII uppercase byte (`A`–`Z`) so frontend and macro scanners can skip
 %% `string-downcase` on already-lowercase identifiers.
@@ -138,16 +138,6 @@ xa_mac_even_len_p(Xs) ->
         end
     end.
 
-%% Reverses elements of `xs` onto `acc`, tolerating improper dotted tails without crashing.
-xa_rev_prepend_safe(Xs, Acc) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> Acc;
-        false -> case (is_list(Xs) andalso Xs =/= []) of
-            true -> xa_rev_prepend_safe(al_cdr(Xs), al_cons(al_car(Xs), Acc));
-            false -> al_cons(Xs, Acc)
-        end
-    end.
-
 %% Desugars alternating key/value pairs from `(map ...)` into shadow-proof nested `(__xa_b_map-put ...)` calls.
 xa_mac_build_map_put(Kvs, Acc) ->
     case ((Kvs =:= nil orelse Kvs =:= []) orelse al_null(al_cdr(Kvs))) of
@@ -177,18 +167,18 @@ xa_mac_has_match_str(Hn, Args, Rem) ->
                         true -> xa_mac_has_match_loop(Rem);
                         false -> case al_truthy(xa_mac_bnds_typed_p(al_car(Args))) of
                             true -> true;
-                            false -> xa_mac_has_match_loop(xa_rev_prepend_safe(al_cdr(Args), xa_push_mc_rhss_safe(al_car(Args), Rem)))
+                            false -> xa_mac_has_match_loop(xa_ffi_push_any(al_cdr(Args), xa_push_mc_rhss_safe(al_car(Args), Rem)))
                         end
                     end;
                     false -> case (Hn =:= "mv-let") of
                         true -> case al_null((is_list(Args) andalso Args =/= [])) of
                             true -> xa_mac_has_match_loop(Rem);
-                            false -> xa_mac_has_match_loop(xa_rev_prepend_safe(al_cdr(Args), Rem))
+                            false -> xa_mac_has_match_loop(xa_ffi_push_any(al_cdr(Args), Rem))
                         end;
                         false -> case (Hn =:= "lambda") of
                             true -> case al_null((is_list(Args) andalso Args =/= [])) of
                                 true -> xa_mac_has_match_loop(Rem);
-                                false -> xa_mac_has_match_loop(xa_rev_prepend_safe(al_nth(4, xa_parse_lambda_hdr(Args)), Rem))
+                                false -> xa_mac_has_match_loop(xa_ffi_push_any(al_nth(4, xa_parse_lambda_hdr(Args)), Rem))
                             end;
                             false -> case (Hn =:= "case") of
                                 true -> case al_null((is_list(Args) andalso Args =/= [])) of
@@ -202,7 +192,7 @@ xa_mac_has_match_str(Hn, Args, Rem) ->
                                             true -> xa_mac_has_match_loop(al_cons(al_nth(1, Args), Rem));
                                             false -> xa_mac_has_match_loop(Rem)
                                         end;
-                                        false -> xa_mac_has_match_loop(xa_rev_prepend_safe(Args, Rem))
+                                        false -> xa_mac_has_match_loop(xa_ffi_push_any(Args, Rem))
                                     end
                                 end
                             end
@@ -226,7 +216,7 @@ xa_mac_has_match_loop(Stk) ->
                     Hd = al_car(Expr),
                     Args = al_cdr(Expr),
                     case al_null(is_atom(Hd)) of
-                        true -> xa_mac_has_match_loop(xa_rev_prepend_safe(Expr, Rem));
+                        true -> xa_mac_has_match_loop(xa_ffi_push_any(Expr, Rem));
                         false -> case al_truthy(xa_str_in(al_str(Hd), "if-some", "when-some", "if-match", "when-match")) of
                             true -> true;
                             false -> case Hd of
@@ -234,22 +224,22 @@ xa_mac_has_match_loop(Stk) ->
                                 quote -> xa_mac_has_match_loop(Rem);
                                 map -> case al_truthy(xa_mac_even_len_p(Args)) of
                                     true -> true;
-                                    false -> xa_mac_has_match_loop(xa_rev_prepend_safe(Args, Rem))
+                                    false -> xa_mac_has_match_loop(xa_ffi_push_any(Args, Rem))
                                 end;
                                 AlCase_2 when AlCase_2 =:= 'let'; AlCase_2 =:= 'let*' -> case al_null((is_list(Args) andalso Args =/= [])) of
                                     true -> xa_mac_has_match_loop(Rem);
                                     false -> case al_truthy(xa_mac_bnds_typed_p(al_car(Args))) of
                                         true -> true;
-                                        false -> xa_mac_has_match_loop(xa_rev_prepend_safe(al_cdr(Args), xa_push_mc_rhss_safe(al_car(Args), Rem)))
+                                        false -> xa_mac_has_match_loop(xa_ffi_push_any(al_cdr(Args), xa_push_mc_rhss_safe(al_car(Args), Rem)))
                                     end
                                 end;
                                 'mv-let' -> case al_null((is_list(Args) andalso Args =/= [])) of
                                     true -> xa_mac_has_match_loop(Rem);
-                                    false -> xa_mac_has_match_loop(xa_rev_prepend_safe(al_cdr(Args), Rem))
+                                    false -> xa_mac_has_match_loop(xa_ffi_push_any(al_cdr(Args), Rem))
                                 end;
                                 lambda -> case al_null((is_list(Args) andalso Args =/= [])) of
                                     true -> xa_mac_has_match_loop(Rem);
-                                    false -> xa_mac_has_match_loop(xa_rev_prepend_safe(al_nth(4, xa_parse_lambda_hdr(Args)), Rem))
+                                    false -> xa_mac_has_match_loop(xa_ffi_push_any(al_nth(4, xa_parse_lambda_hdr(Args)), Rem))
                                 end;
                                 'case' -> case al_null((is_list(Args) andalso Args =/= [])) of
                                     true -> xa_mac_has_match_loop(Rem);
@@ -259,15 +249,15 @@ xa_mac_has_match_loop(Stk) ->
                                 _ -> Raw = al_str(Hd),
                                 N = al_len(Raw),
                                 case ((N < 3) orelse (N > 16)) of
-                                    true -> xa_mac_has_match_loop(xa_rev_prepend_safe(Args, Rem));
+                                    true -> xa_mac_has_match_loop(xa_ffi_push_any(Args, Rem));
                                     false ->
                                         case al_at(Raw, 0) of
                                             AlCase_3 when AlCase_3 =:= 95; AlCase_3 =:= 66; AlCase_3 =:= 67; AlCase_3 =:= 70; AlCase_3 =:= 76; AlCase_3 =:= 77; AlCase_3 =:= 80; AlCase_3 =:= 81; AlCase_3 =:= 82; AlCase_3 =:= 85 -> xa_mac_has_match_str(string:lowercase(Raw), Args, Rem);
                                             AlCase_4 when AlCase_4 =:= 98; AlCase_4 =:= 99; AlCase_4 =:= 102; AlCase_4 =:= 108; AlCase_4 =:= 109; AlCase_4 =:= 112; AlCase_4 =:= 113; AlCase_4 =:= 114; AlCase_4 =:= 117 -> case al_truthy(xa_str_has_upper_p(Raw, 1, N)) of
                                                 true -> xa_mac_has_match_str(string:lowercase(Raw), Args, Rem);
-                                                false -> xa_mac_has_match_loop(xa_rev_prepend_safe(Args, Rem))
+                                                false -> xa_mac_has_match_loop(xa_ffi_push_any(Args, Rem))
                                             end;
-                                            _ -> xa_mac_has_match_loop(xa_rev_prepend_safe(Args, Rem))
+                                            _ -> xa_mac_has_match_loop(xa_ffi_push_any(Args, Rem))
                                         end
                                 end
                             end
@@ -430,7 +420,11 @@ xa_ret_or_union_shape_p(P0) ->
                         true ->
                             case (string:lowercase(al_str(al_car(P0))) =:= "or") of
                                 true ->
-                                    case al_truthy(xa_proper_list_p(P0)) of true -> (xa_list_len(al_cdr(P0)) >= 2); false -> nil end;
+                                    case al_truthy(xa_asm_proper_list_p(P0)) of
+                                        true ->
+                                            (xa_list_len(al_cdr(P0)) >= 2);
+                                        false -> nil
+                                    end;
                                 false -> nil
                             end;
                         false -> nil
@@ -457,7 +451,7 @@ xa_ret_or_type_args_loop(Stk, Ctx) ->
                     false -> case al_null(is_atom(al_car(A))) of
                         true -> nil;
                         false -> case al_truthy(xa_ret_or_union_shape_p(A)) of
-                            true -> xa_ret_or_type_args_loop(xa_rev_prepend_safe(al_cdr(A), Rem), Ctx);
+                            true -> xa_ret_or_type_args_loop(xa_ffi_push_any(al_cdr(A), Rem), Ctx);
                             false -> case al_truthy(xa_sym_type_quote_p(A)) of
                                 true -> xa_ret_or_type_args_loop(Rem, Ctx);
                                 false -> case al_truthy(xa_ret_pred_head_sym_p(al_car(A))) of
@@ -534,7 +528,7 @@ xa_ret_pred_head_p(P0) ->
 %% always-true `'foo`, and `(i64 'foo)` compiled while every `lambda` return of that shape was rejected.
 xa_split_ret_refinement_tp(Rawret, Stbl, Isstypes, Tpset) ->
     case ((is_list(Rawret) andalso Rawret =/= []) andalso
-        al_truthy(xa_proper_list_p(Rawret)) andalso
+        al_truthy(xa_asm_proper_list_p(Rawret)) andalso
         al_pairp(al_cdr(Rawret)) andalso
         al_null(al_cdr(al_cdr(Rawret)))) of
         true ->
@@ -813,34 +807,17 @@ xa_cc_borrow_read_p(E) ->
         (al_nth(3, E) =:= 'cc-borrow') andalso
         al_null(al_cdr(al_cdr(al_cdr(al_cdr(E)))))).
 
-%% Tests whether parameter name `s` is already in a small provenance list `xs`.
-xa_cc_str_mem_p(S, Xs) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> nil;
-        false -> case (S =:= al_car(Xs)) of
-            true -> true;
-            false -> xa_cc_str_mem_p(S, al_cdr(Xs))
-        end
-    end.
-
 %% Unions two parameter-provenance string lists without duplicates.
 xa_cc_pset_union(A, B) ->
     case (A =:= nil orelse A =:= []) of
         true -> B;
         false -> case (B =:= nil orelse B =:= []) of
             true -> A;
-            false -> case al_truthy(xa_cc_str_mem_p(al_car(A), B)) of
+            false -> case al_truthy(xa_air_dual_str_mem_p(al_car(A), B)) of
                 true -> xa_cc_pset_union(al_cdr(A), B);
                 false -> xa_cc_pset_union(al_cdr(A), al_cons(al_car(A), B))
             end
         end
-    end.
-
-%% Marks every parameter name in provenance list `ps` as potentially mutated in AVL set `mut`.
-xa_cc_mut_mark(Ps, Mut) ->
-    case (Ps =:= nil orelse Ps =:= []) of
-        true -> Mut;
-        false -> xa_cc_mut_mark(al_cdr(Ps), xa_avl_put(al_car(Ps), true, Mut))
     end.
 
 %% Initializes provenance env mapping each `!T` parameter name to `(name)` and non-unique params to `nil`.
@@ -884,7 +861,7 @@ xa_cc_mut_mark_call(Pvals, Pu, Mut) ->
         true -> Mut;
         false ->
             Mut1 = case is_list(al_car(Pu)) of
-                true -> xa_cc_mut_mark(al_car(Pvals), Mut);
+                true -> xa_str_list_to_avl(al_car(Pvals), Mut);
                 false -> Mut
             end,
             xa_cc_mut_mark_call(al_cdr(Pvals), al_cdr(Pu), Mut1)
@@ -1009,9 +986,9 @@ xa_cc_mut_finish_call(Hn, Pvals, Env, Mut, Kstk, State) ->
                     end,
                     case (Tidx >= 0) of
                         true -> Tp = al_nth(Tidx, Pvals),
-                        xa_cc_mut_cont(Tp, xa_cc_mut_mark(Tp, Mut), Kstk, State);
+                        xa_cc_mut_cont(Tp, xa_str_list_to_avl(Tp, Mut), Kstk, State);
                         false -> case ((Bhn =:= "send") andalso (xa_list_len(Pvals) =:= 2)) of
-                            true -> xa_cc_mut_cont(nil, xa_cc_mut_mark(al_nth(1, Pvals), Mut), Kstk, State);
+                            true -> xa_cc_mut_cont(nil, xa_str_list_to_avl(al_nth(1, Pvals), Mut), Kstk, State);
                             false -> xa_cc_mut_cont(nil, Mut, Kstk, State)
                         end
                     end
@@ -1549,7 +1526,7 @@ xa_mac_field_texpr_p_in(Texpr, Stbl, Tpset) ->
     case al_truthy(xa_is_type_expr_loop([[Texpr]], Stbl, nil, Tpset, nil, true)) of
         true -> true;
         false -> case ((is_list(Texpr) andalso Texpr =/= []) andalso
-            al_truthy(xa_proper_list_p(Texpr)) andalso
+            al_truthy(xa_asm_proper_list_p(Texpr)) andalso
             is_atom(al_car(Texpr))) of
             true -> true;
             false -> case is_atom(Texpr) of
@@ -1771,7 +1748,7 @@ xa_mac_data_build_vmeta_in(Tname, Vars, Base, Idx, Acc, Racc, Stbl, Tpset) ->
                 false -> V = al_car(Vars),
                 case (not (is_atom(V) orelse
                     ((is_list(V) andalso V =/= []) andalso
-                        al_truthy(xa_proper_list_p(V)) andalso
+                        al_truthy(xa_asm_proper_list_p(V)) andalso
                         is_atom(al_car(V))))) of
                     true -> error(("Data error: invalid variant spec in " ++ Tname));
                     false ->
@@ -2028,7 +2005,7 @@ xa_mac_collect_bodies(Forms, Stbl) ->
                     case al_truthy(xa_nt_carrier_p(F)) of
                         true -> xa_mac_collect_bodies(al_cdr(Forms), Stbl);
                         false -> case ((Hn =:= "defstruct") orelse (Hn =:= "struct")) of
-                            true -> _Pchk = case (al_truthy(xa_proper_list_p(F)) andalso al_pairp(al_cdr(F))) of
+                            true -> _Pchk = case (al_truthy(xa_asm_proper_list_p(F)) andalso al_pairp(al_cdr(F))) of
                                 true -> true;
                                 false -> error("Struct error: malformed struct form")
                             end,

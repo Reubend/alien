@@ -3234,7 +3234,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
     const auto dsts = xa_air_inst_dsts(ins);
     const auto one = (al_is_pair(dsts) && al_is_null(al_tail(dsts)));
     const auto d0 = al_if(al_truthy(one), [&]() { return xa_air_v_dst_name(al_head(dsts)); }, [&]() { return nullptr; });
-    const auto dty0 = al_if(al_truthy(one), [&]() { return xa_air_v_dst_type(al_head(dsts)); }, [&]() { return ""; });
+    const auto dty0 = al_if(al_truthy(one), [&]() { return xa_air_v_param_type(al_head(dsts)); }, [&]() { return ""; });
     const auto dty = al_if(al_is_str(dty0), [&]() { return dty0; }, [&]() { return al_str(dty0); });
     const auto op0 = xa_air_inst_op(ins);
     const auto op = al_if(al_is_str(op0), [&]() { return op0; }, [&]() { return al_str(op0); });
@@ -5039,7 +5039,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       return nullptr;
     } else {
       const auto dn = xa_air_v_dst_name(al_head(ds));
-      const auto dt = al_str(xa_air_v_dst_type(al_head(ds)));
+      const auto dt = al_str(xa_air_v_param_type(al_head(ds)));
       if (i == al_fx_sub(n, int64_t{1})) {
         if (al_equal(op, "l.fcmp") &&
           (nlds >= int64_t{1}) &&
@@ -6280,7 +6280,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
           if (al_equal(al_str(xa_air_inst_op(i0)), "l.val.bits") &&
             al_is_pair(d0s) &&
             al_is_null(al_tail(d0s)) &&
-            al_equal(al_str(xa_air_v_dst_type(al_head(d0s))), "i64") &&
+            al_equal(al_str(xa_air_v_param_type(al_head(d0s))), "i64") &&
             al_equal(xa_air_inst_args(i0), al_list(al_list(al_sym("var"), p))) &&
             al_is_pair(d1s) &&
             al_is_null(al_tail(d1s)) &&
@@ -7450,7 +7450,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
 }
 
 /// Returns the 0-based parameter slot index of `q` in `ps`, or -1 when absent.
-// local
 [[nodiscard]] AlVal xa_air_opt_sf_param_pos(auto ps, auto q, int64_t j) {
   if (al_is_null(ps)) {
     return int64_t{-1};
@@ -7738,7 +7737,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
     const auto facts = xa_air_inst_facts(ins);
     const auto one = (al_is_pair(dsts) && al_is_null(al_tail(dsts)));
     const auto d0 = al_if(al_truthy(one), [&]() { return xa_air_v_dst_name(al_head(dsts)); }, [&]() { return nullptr; });
-    const auto dty = al_if(al_truthy(one), [&]() { return al_str(xa_air_v_dst_type(al_head(dsts))); }, [&]() { return ""; });
+    const auto dty = al_if(al_truthy(one), [&]() { return al_str(xa_air_v_param_type(al_head(dsts))); }, [&]() { return ""; });
     const auto shl0 = shl_m;
     const auto fp = al_if((al_truthy(one) && al_equal(dty, "i64")), [&]() { return xa_air_opt_sf_track_fit61(d0, op, args, valtbl, fit61_m, fit60_m, lt_m, ge0_m); }, [&]() { return al_cons(fit61_m, fit60_m); });
     const auto fit1 = al_head(fp);
@@ -8830,7 +8829,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
     } else if (al_equal(dop, "param")) {
       const auto blk = al_vec_ref(blocks, al_nth(int64_t{3}, ve));
       const auto args = al_get(inc1, xa_air_blk_name(blk));
-      const auto j = al_if(al_is_null(args), [&]() { return int64_t{-1}; }, [&]() { return xa_air_ipa_param_idx(xa_air_blk_params(blk), nm, int64_t{0}); });
+      const auto j = al_if(al_is_null(args), [&]() { return int64_t{-1}; }, [&]() { return xa_air_opt_sf_param_pos(xa_air_blk_params(blk), nm, int64_t{0}); });
       if ((j < int64_t{0}) || (j >= xa_list_len(args))) {
         return false;
       } else {

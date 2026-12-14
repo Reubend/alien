@@ -990,7 +990,7 @@
   (let* ((opstr (str (xa-air-inst-op ins)))
          (args (xa-air-inst-args ins))
          (ds (xa-air-inst-dsts ins))
-         (d0-ty (if (pairp ds) (xa-air-v-dst-type (car ds)) nil))
+         (d0-ty (if (pairp ds) (xa-air-v-param-type (car ds)) nil))
          (has-ty (and (pairp args) (eq (xa-air-v-op-tag (car args)) 'imm-type)))
          (rem (if has-ty (cdr args) args)))
     (cond
@@ -1306,7 +1306,7 @@
         (dsts (xa-air-inst-dsts ins))
         (a (xa-air-inst-args ins)))
     (if (not (and (or (equal op "l.add") (equal op "l.sub")) (pairp dsts) (null (cdr dsts))
-                  (equal (str (xa-air-v-dst-type (car dsts))) "i64") (pairp a) (pairp (cdr a)) (null (cdr (cdr a)))))
+                  (equal (str (xa-air-v-param-type (car dsts))) "i64") (pairp a) (pairp (cdr a)) (null (cdr (cdr a)))))
       nil
       (let* ((swap (and (equal op "l.add") (eq (xa-air-v-op-tag (car a)) 'imm-i)))
              (xo (if swap (nth 1 a) (car a)))
@@ -1939,7 +1939,7 @@
 ;;; routine compiles directly as a tree-shaken template record and works across ELF, .o, XAO, and ACR.
 
 ;; Concatenate a list of raw byte integers into a binary string for `(ascii ...)`.
-(def- xa-md-bytes-loop (bs acc)
+(def xa-md-bytes-loop (bs acc)
   (if (null bs)
     (bytes-concat (reverse acc))
     (xa-md-bytes-loop (cdr bs) (cons (bytes-byte (car bs)) acc))))
@@ -1963,13 +1963,13 @@
   (xa-asm (xa-md-store-u32s acc tmp off ws) (vmovdqu-ym ymm 4 off)))
 
 ;; Compute optional REX prefix (0 when unnecessary) for two register indices (reg, rm).
-(def- xa-md-rex (reg rm)
+(def xa-md-rex (reg rm)
   (let ((r (if (>= reg 8) 4 0))
         (b (if (>= rm 8) 1 0)))
     (if (and (= r 0) (= b 0)) 0 (+ 64 r b))))
 
 ;; Compute register-to-register ModRM byte (`11 reg[2:0] rm[2:0]`).
-(def- xa-md-modrm (reg rm)
+(def xa-md-modrm (reg rm)
   (+ 192 (* (mod reg 8) 8) (mod rm 8)))
 
 ;; Emit `66 [REX] 0F opc2 ModRM` (pand=0xDB, pmaddwd=0xF5, psadbw=0xF6).
@@ -2206,7 +2206,7 @@
 
 ;; Materialize the exact fallback as a normal ABI call, not an instruction-selection side effect.
 (def- xa-be-x64-fpx-cold (ins ds ptr raw ret)
-  (let* ((op (xa-air-inst-op ins)) (ty (xa-air-v-dst-type (car ds))) (packed (xa-air-v-vec-type-p ty))
+  (let* ((op (xa-air-inst-op ins)) (ty (xa-air-v-param-type (car ds))) (packed (xa-air-v-vec-type-p ty))
          (nm (xa-air-fpx-soft-helper op (if packed (str (nth 1 ty)) (str ty)) (if packed (nth 2 ty) 1)))
          (_ok (if nm t (error (cat "no x64 FP software helper for " op)))))
     (if packed (xa-be-x64-fpx-scratch ins ds ptr raw ret nm)
@@ -2226,7 +2226,7 @@
          (cv (xa-be-x64-fpx-fresh "w13cv_" (cdr hv) fn)) (p (xa-be-x64-fpx-fresh "w13p_" (cdr cv) fn))
          (raw (xa-be-x64-fpx-fresh "w13raw_" (cdr p) fn)) (g (xa-be-x64-fpx-fresh "w13g_" (cdr raw) fn))
          (q (xa-be-x64-fpx-fresh "w13q_" (cdr g) fn)) (qp (xa-be-x64-fpx-fresh "w13qp_" (cdr q) fn)) (n1 (cdr qp))
-         (ds (xa-air-inst-dsts ins)) (ty (xa-air-v-dst-type (car ds)))
+         (ds (xa-air-inst-dsts ins)) (ty (xa-air-v-param-type (car ds)))
          (ha (list (list (car hv) ty))) (ca (list (list (car cv) ty)))
          (src (xa-air-inst-src ins)) (attrs (xa-air-blk-attrs blk))
          (test (xa-air-mk-inst (list (list (car r) "b1")) "l.ne" (list (list 'var (car g)) '(imm-i 0)) nil nil nil))
@@ -2260,7 +2260,7 @@
 ;; Reserve a new stack slot per scalarized vector so the final reload can recover the original vector result. The slot
 ;; is taken after every lane is fused, so its address never lives across a lane's software fallback call.
 (def- xa-be-x64-fpx-scalarize (ins fn n)
-  (let* ((ds (xa-air-inst-dsts ins)) (ty (xa-air-v-dst-type (car ds))) (ety (str (nth 1 ty)))
+  (let* ((ds (xa-air-inst-dsts ins)) (ty (xa-air-v-param-type (car ds))) (ety (str (nth 1 ty)))
          (p (xa-be-x64-fpx-fresh "w13p_" n fn)) (v (list 'var (car p)))
          (alloc (xa-air-mk-inst (list (list (car p) "ptr")) "l.alloca" '((imm-i 16)) nil nil nil))
          (r (xa-be-x64-fpx-lanes ins fn 0 ety (if (equal ety "f32") 4 8) v (cdr p) nil nil))
@@ -2301,7 +2301,7 @@
 
 ;; Is this SSA operand the result of the canonical AVX2/FMA flag read?
 (def- xa-be-x64-fpx-avx-read-p (a defs)
-  (let ((v (xa-be-x64-fpx-var a)))
+  (let ((v (xa-air-pwf-var a)))
     (if (null v) nil
       (let ((in (xa-sb-get-val v defs)))
         (and in (equal (xa-air-inst-op in) "l.cpu.has")
@@ -2310,7 +2310,7 @@
 
 ;; Return the proven edge's position in a branch, allowing either operand order in the zero comparison.
 (def- xa-be-x64-fpx-guard-edge (tm defs)
-  (let* ((a (xa-air-term-args tm)) (v (xa-be-x64-fpx-var (car a))))
+  (let* ((a (xa-air-term-args tm)) (v (xa-air-pwf-var (car a))))
     (if (or (null v) (not (equal (xa-air-term-op tm) "br"))) nil
       (let* ((in (xa-sb-get-val v defs)) (op (if in (xa-air-inst-op in) nil)) (as (if in (xa-air-inst-args in) nil)))
         (cond
@@ -2368,7 +2368,7 @@
   (let ((op (xa-air-inst-op ins)))
     (and (stringp op) (fx>= (len op) 2) (fx= (char-code-at op 0) 118) (fx= (char-code-at op 1) 46)
          (let ((ds (xa-air-inst-dsts ins)) (as (xa-air-inst-args ins)))
-           (or (and (pairp ds) (fx= (xa-be-x64-fpx-vec-bytes (xa-air-v-dst-type (car ds))) 32))
+           (or (and (pairp ds) (fx= (xa-be-x64-fpx-vec-bytes (xa-air-v-param-type (car ds))) 32))
                (and (pairp as) (eq (xa-air-v-op-tag (car as)) 'imm-type)
                     (fx= (xa-be-x64-fpx-vec-bytes (xa-air-v-op-arg1 (car as))) 32)))))))
 
@@ -2584,7 +2584,7 @@
          (d0 (car (xa-air-inst-dsts ins)))
          (d0-xloc (xa-be-x64-vreg-loc (xa-air-v-dst-name d0) (at ctx 2) (at ctx 3) (at ctx 4))))
     (xa-be-x64-fpx-require ins "fma3")
-    (xa-be-x64-emit-hw-fma-ex nil (equal opstr "l.fmsub") (str (xa-air-v-dst-type d0))
+    (xa-be-x64-emit-hw-fma-ex nil (equal opstr "l.fmsub") (str (xa-air-v-param-type d0))
       d0-xloc (car args) (nth 1 args) (nth 2 args) (at ctx 2) (at ctx 3) (at ctx 4) (at ctx 1) st)))
 
 ;; Fail closed if a native op reaches isel without the backend's dispatch marker.

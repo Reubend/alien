@@ -2242,7 +2242,7 @@ function xaAirOptLDpInsts(insts, i, n, st, gsubst, valtbl, noTcP, blocks, shl3Ba
     const dsts = xaAirInstDsts(ins);
     const one = (pairp(dsts) && al_bool((tail(dsts) === null)));
     const d0 = (al_truthy(one) ? xaAirVDstName(head(dsts)) : null);
-    const dty0 = (al_truthy(one) ? xaAirVDstType(head(dsts)) : "");
+    const dty0 = (al_truthy(one) ? xaAirVParamType(head(dsts)) : "");
     const dty = (stringp(dty0) ? dty0 : al_str(dty0));
     const op0 = xaAirInstOp(ins);
     const op = (stringp(op0) ? op0 : al_str(op0));
@@ -3422,7 +3422,7 @@ function xaAirLvFsScanBody(insts, i, n, ivBits, bdefs, vt, hset, invs, invOrd, n
       return null;
     } else {
       const dn = xaAirVDstName(head(ds));
-      const dt = al_str(xaAirVDstType(head(ds)));
+      const dt = al_str(xaAirVParamType(head(ds)));
       if ((i === al_wrap((n - 1n)))) {
         if ((al_equal(op, "l.fcmp") &&
           (nlds >= 1n) &&
@@ -4365,7 +4365,7 @@ function xaAirOptLCbrCandidate(blk) {
           if ((al_equal(al_str(xaAirInstOp(i0)), "l.val.bits") &&
             pairp(d0s) &&
             (tail(d0s) === null) &&
-            al_equal(al_str(xaAirVDstType(head(d0s))), "i64") &&
+            al_equal(al_str(xaAirVParamType(head(d0s))), "i64") &&
             al_equal(xaAirInstArgs(i0), [[sym("var"), p]]) &&
             pairp(d1s) &&
             (tail(d1s) === null) &&
@@ -5337,7 +5337,6 @@ function xaAirOptSfVfix60P(q, blocks, nb, valtbl, instTgts, incM) {
 }
 
 /** Returns the 0-based parameter slot index of `q` in `ps`, or -1 when absent. */
-// local
 /** @param {bigint} j */
 function xaAirOptSfParamPos(ps, q, j) {
   if ((ps === null)) {
@@ -5556,7 +5555,7 @@ function xaAirOptSfInsts(insts, i, n, valtbl, usesM, sar3M, shlM, fit61M, fit60M
     const facts = xaAirInstFacts(ins);
     const one = (pairp(dsts) && al_bool((tail(dsts) === null)));
     const d0 = (al_truthy(one) ? xaAirVDstName(head(dsts)) : null);
-    const dty = (al_truthy(one) ? al_str(xaAirVDstType(head(dsts))) : "");
+    const dty = (al_truthy(one) ? al_str(xaAirVParamType(head(dsts))) : "");
     const shl0 = shlM;
     const fp = (
       (al_truthy(one) && al_equal(dty, "i64"))
@@ -6175,7 +6174,7 @@ function xaAirIpaChainUniqP(op, vt, blocks, inc1, uc, fuel) {
     } else if (al_equal(dop, "param")) {
       const blk = al_vec_ref(blocks, nth(3n, ve));
       const args = (inc1.get(xaAirBlkName(blk)) ?? null);
-      const j = ((args === null) ? -1n : xaAirIpaParamIdx(xaAirBlkParams(blk), nm, 0n));
+      const j = ((args === null) ? -1n : xaAirOptSfParamPos(xaAirBlkParams(blk), nm, 0n));
       if (((j < 0n) || (j >= xaListLen(args)))) {
         return null;
       } else {

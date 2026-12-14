@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 85 fns, 0 structs | 10 effectful]
+// [Alien pure view (go) | 83 fns, 0 structs | 10 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -166,15 +166,6 @@ func xaAcrOkP(r any) any {
 	return (pairp(r) && (!(alHead(r) == nil)))
 }
 
-// Extract parameter type strings from parsed Alien-S v2 parameter descriptors ((nm ty nil) ...).
-func xaAcrParamTypes(params any, acc any) any {
-	if (params == nil) {
-		return reverse(acc)
-	} else {
-		return xaAcrParamTypes(alTail(params), alCons(nth(1, alHead(params)), acc))
-	}
-}
-
 // True iff every element of a type-name list equals "val".
 func xaAcrAllValTypesP(tys any) any {
 	if (tys == nil) {
@@ -220,19 +211,10 @@ func xaAcrMergeMap(src any, dst any) any {
 	return xaAcrMergeMapKeys(mapKeys(src), src, dst)
 }
 
-// Collect label names from stock AIR (data ...) records into a membership map.
-func xaAcrCollectAirDataNames(items any, acc any) any {
-	if (items == nil) {
-		return acc
-	} else {
-		return xaAcrCollectAirDataNames(alTail(items), xaSbPut(nth(0, alHead(items)), true, acc))
-	}
-}
-
 // Build the complete set of stock .data and AIR (data ...) labels to prevent collisions.
 // local
 func xaAcrStockDataNamesFrom(items any) any {
-	return xaAcrCollectAirDataNames(
+	return xaO2TotalCandsetLoop(
 		items,
 		xaAirM4bCollectDataLbls(xaAirM4bRtDataOpts(nil, nil), map[any]any{}),
 	)
@@ -371,7 +353,7 @@ func xaAcrValRtForms(forms any, expSigs any, stockRt any, stockData any, dataRev
 				params := nth(1, hdr)
 				rets := nth(2, hdr)
 				attrs := nth(3, hdr)
-				ptypes := xaAcrParamTypes(params, nil)
+				ptypes := xaO2CollectRhss(params, nil)
 				arity := xaListLen(ptypes)
 				aliases := xaAcrCollectEntryAliases(attrs, nil)
 				ehit := xaSbGet(nm, expSigs)
@@ -725,7 +707,6 @@ func xaAcrIndexAsmRoots(roots any, acc any) any {
 }
 
 // Check explicit native ABI argument types, including the exact count.
-// local
 func xaAcrAsmArgsMatch(args any, types any, table any) any {
 	if (args == nil) {
 		return (types == nil)
@@ -739,7 +720,6 @@ func xaAcrAsmArgsMatch(args any, types any, table any) any {
 }
 
 // AIR's built-in verifier does not enforce handwritten call.rt signatures.
-// local
 func xaAcrAsmSignatureOk(args any, rets any, table any, rootsM any) any {
 	root := xaSbGetVal(xaAirVCalleeName(args), rootsM)
 	return alOr(
@@ -764,7 +744,7 @@ func xaAcrCheckAsmInsts(is any, i any, n any, table any, rootsM any, pfx any) an
 		ins := xaAirVInstAt(is, i)
 		op := xaAirInstOp(ins)
 		if (alTruthy(xaAirVAnyCallOpP(op)) &&
-			(!(alTruthy(xaAcrAsmSignatureOk(xaAirInstArgs(ins), xaAcrParamTypes(xaAirInstDsts(ins), nil), table, rootsM))))) {
+			(!(alTruthy(xaAcrAsmSignatureOk(xaAirInstArgs(ins), xaO2CollectRhss(xaAirInstDsts(ins), nil), table, rootsM))))) {
 			panic(alCat(pfx, alCat(": ASM call signature mismatch: ", xaAirVCalleeName(xaAirInstArgs(ins)))))
 		} else {
 			return xaAcrCheckAsmInsts(is, alWrap((i + 1)), n, table, rootsM, pfx)

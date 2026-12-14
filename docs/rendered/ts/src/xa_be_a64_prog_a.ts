@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 63 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 62 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -88,15 +88,6 @@ export function xaBeA64X86dataToA64Loop(xs: unknown, acc: unknown): unknown {
   }
 }
 
-/** Concatenate a list of IR instruction lists in reverse accumulator order. */
-export function xaBeA64FlattenIrs(irs: unknown, acc: unknown): unknown {
-  if ((irs === null)) {
-    return acc;
-  } else {
-    return xaBeA64FlattenIrs(tail(irs), xaRevPrepend(head(irs), acc));
-  }
-}
-
 /** Build static AArch64 data forms for an Alien heap-formatted string object (header + len + bytes + 8B pad). */
 export function xaBeA64RtStrData(lbl: unknown, s: unknown): unknown {
   const n = al_len(s);
@@ -152,52 +143,55 @@ export function xaBeA64RtBcloDataLoop(refs: unknown, bcloTbl: unknown, seen: unk
 /** Emit static runtime error messages, CLI flag strings, and benchmark/GC-stats formatting labels. */
 export function xaBeA64RtDataStrs(): unknown {
   return reverse(
-    xaBeA64FlattenIrs([
-      xaBeA64RtStrData("a64_d_msg_bad_try", "xa-try expects a 0-arg function\n"),
-      xaBeA64RtStrData("a64_d_msg_sb_try", "xa-try is not available inside a sandbox"),
-      xaBeA64RtStrData("a64_d_msg_bad_ret", "return-val outside catch-return\n"),
-      xaBeA64RtPackedCstrData("a64_fl_sbworker", "--sandbox-worker"),
-      xaBeA64RtPackedCstrData("a64_fl_gcsize", "--gc-size"),
-      xaBeA64RtPackedCstrData("a64_fl_gcthresh", "--gc-thresh"),
-      xaBeA64RtPackedCstrData("a64_fl_call", "--call"),
-      xaBeA64RtPackedCstrData("a64_fl_arg", "--arg"),
-      xaBeA64RtPackedCstrData("a64_fl_intarg", "--int-arg"),
-      xaBeA64RtPackedCstrData("a64_fl_args", "--args"),
-      xaBeA64RtPackedCstrData("a64_fl_filearg", "--file-arg"),
-      xaBeA64RtPackedCstrData("a64_fl_filearg2", "--file-arg2"),
-      xaBeA64RtPackedCstrData("a64_fl_alnfilearg", "--aln-file-arg"),
-      xaBeA64RtPackedCstrData("a64_fl_alnmanifest", "--aln-manifest"),
-      xaBeA64RtPackedCstrData("a64_fl_out", "--out"),
-      xaBeA64RtPackedCstrData("a64_fl_outelf", "--out-elf"),
-      xaBeA64RtPackedCstrData("a64_fl_outelfhex", "--out-elf-hex"),
-      xaBeA64RtPackedCstrData("a64_fl_jitaln", "--jit-aln"),
-      xaBeA64RtPackedCstrData("a64_fl_bench", "--bench"),
-      xaBeA64RtPackedCstrData("a64_fl_gcstats", "--gc-stats"),
-      xaBeA64RtPackedCstrData("a64_fl_raw", "--raw"),
-      xaBeA64RtPackedCstrData("a64_fl_fmtprog", "--format-program"),
-      xaBeA64RtPackedCstrData("a64_fl_profile", "--profile"),
-      xaBeA64RtPackedCstrData("a64_fl_profjson", "--profile-json"),
-      xaBeA64RtPackedCstrData("a64_fl_compd", "--compile-daemon"),
-      xaBeA64RtPackedCstrData("a64_fl_rinit", "--repl-init"),
-      xaBeA64RtPackedCstrData("a64_fl_rstep", "--repl-step"),
-      xaBeA64RtPackedCstrData("a64_fl_rreply", "--repl-reply"),
-      xaBeA64RtPackedCstrData("a64_fl_tsep", "--turn-sep"),
-      xaBeA64RtPackedCstrData("a64_fl_sfile", "--script-file"),
-      xaBeA64RtPackedCstrData("a64_fl_dashdash", "--"),
-      xaBeA64RtPackedCstrData("a64_cstr_xa_cli_main", "xa-cli-main"),
-      xaBeA64RtPackedCstrData("a64_msg_bench_pfx", "BENCH_MS="),
-      xaBeA64RtPackedCstrData("a64_msg_gccoll_pfx", "GC_COLLECTIONS="),
-      xaBeA64RtPackedCstrData("a64_msg_gc_minor", " MINOR="),
-      xaBeA64RtPackedCstrData("a64_msg_gc_major", " MAJOR="),
-      xaBeA64RtPackedCstrData("a64_msg_gc_alloc", " ALLOC_BYTES="),
-      xaBeA64RtPackedCstrData("a64_msg_gc_live", " LIVE_BYTES="),
-      xaBeA64RtPackedCstrData("a64_msg_gc_wswept", " WEAK_SWEPT="),
-      xaBeA64RtPackedCstrData("a64_msg_dot", "."),
-      xaBeA64RtPackedCstrData("a64_msg_nl", "\n"),
-      xaBeA64RtPackedCstrData("a64_msg_bad_call", "Unknown --call function\n"),
-      xaBeA64RtPackedCstrData("a64_msg_init_oom", "Out of memory: cannot map the GC heap (try a smaller --gc-size)\n"),
-      xaBeA64RtPackedCstrData("a64_msg_bad_cli", "Invalid CLI option\n")
-    ], null)
+    xaAirRtPalConcatRev(
+      [
+        xaBeA64RtStrData("a64_d_msg_bad_try", "xa-try expects a 0-arg function\n"),
+        xaBeA64RtStrData("a64_d_msg_sb_try", "xa-try is not available inside a sandbox"),
+        xaBeA64RtStrData("a64_d_msg_bad_ret", "return-val outside catch-return\n"),
+        xaBeA64RtPackedCstrData("a64_fl_sbworker", "--sandbox-worker"),
+        xaBeA64RtPackedCstrData("a64_fl_gcsize", "--gc-size"),
+        xaBeA64RtPackedCstrData("a64_fl_gcthresh", "--gc-thresh"),
+        xaBeA64RtPackedCstrData("a64_fl_call", "--call"),
+        xaBeA64RtPackedCstrData("a64_fl_arg", "--arg"),
+        xaBeA64RtPackedCstrData("a64_fl_intarg", "--int-arg"),
+        xaBeA64RtPackedCstrData("a64_fl_args", "--args"),
+        xaBeA64RtPackedCstrData("a64_fl_filearg", "--file-arg"),
+        xaBeA64RtPackedCstrData("a64_fl_filearg2", "--file-arg2"),
+        xaBeA64RtPackedCstrData("a64_fl_alnfilearg", "--aln-file-arg"),
+        xaBeA64RtPackedCstrData("a64_fl_alnmanifest", "--aln-manifest"),
+        xaBeA64RtPackedCstrData("a64_fl_out", "--out"),
+        xaBeA64RtPackedCstrData("a64_fl_outelf", "--out-elf"),
+        xaBeA64RtPackedCstrData("a64_fl_outelfhex", "--out-elf-hex"),
+        xaBeA64RtPackedCstrData("a64_fl_jitaln", "--jit-aln"),
+        xaBeA64RtPackedCstrData("a64_fl_bench", "--bench"),
+        xaBeA64RtPackedCstrData("a64_fl_gcstats", "--gc-stats"),
+        xaBeA64RtPackedCstrData("a64_fl_raw", "--raw"),
+        xaBeA64RtPackedCstrData("a64_fl_fmtprog", "--format-program"),
+        xaBeA64RtPackedCstrData("a64_fl_profile", "--profile"),
+        xaBeA64RtPackedCstrData("a64_fl_profjson", "--profile-json"),
+        xaBeA64RtPackedCstrData("a64_fl_compd", "--compile-daemon"),
+        xaBeA64RtPackedCstrData("a64_fl_rinit", "--repl-init"),
+        xaBeA64RtPackedCstrData("a64_fl_rstep", "--repl-step"),
+        xaBeA64RtPackedCstrData("a64_fl_rreply", "--repl-reply"),
+        xaBeA64RtPackedCstrData("a64_fl_tsep", "--turn-sep"),
+        xaBeA64RtPackedCstrData("a64_fl_sfile", "--script-file"),
+        xaBeA64RtPackedCstrData("a64_fl_dashdash", "--"),
+        xaBeA64RtPackedCstrData("a64_cstr_xa_cli_main", "xa-cli-main"),
+        xaBeA64RtPackedCstrData("a64_msg_bench_pfx", "BENCH_MS="),
+        xaBeA64RtPackedCstrData("a64_msg_gccoll_pfx", "GC_COLLECTIONS="),
+        xaBeA64RtPackedCstrData("a64_msg_gc_minor", " MINOR="),
+        xaBeA64RtPackedCstrData("a64_msg_gc_major", " MAJOR="),
+        xaBeA64RtPackedCstrData("a64_msg_gc_alloc", " ALLOC_BYTES="),
+        xaBeA64RtPackedCstrData("a64_msg_gc_live", " LIVE_BYTES="),
+        xaBeA64RtPackedCstrData("a64_msg_gc_wswept", " WEAK_SWEPT="),
+        xaBeA64RtPackedCstrData("a64_msg_dot", "."),
+        xaBeA64RtPackedCstrData("a64_msg_nl", "\n"),
+        xaBeA64RtPackedCstrData("a64_msg_bad_call", "Unknown --call function\n"),
+        xaBeA64RtPackedCstrData("a64_msg_init_oom", "Out of memory: cannot map the GC heap (try a smaller --gc-size)\n"),
+        xaBeA64RtPackedCstrData("a64_msg_bad_cli", "Invalid CLI option\n")
+      ],
+      null
+    )
   );
 }
 

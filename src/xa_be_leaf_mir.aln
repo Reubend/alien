@@ -445,13 +445,6 @@
   (let ((end (xa-be-leaf-a64-mem-store-end code j0 off 3)))
     (if (and (fx> end 0) (xa-be-a64-leaf-reg-dead-p code end 16 lbls bail)) end -1)))
 
-;; True when any register id in list `rs` is already present in map `m`.
-(def xa-be-leaf-any-in-map-p (rs m)
-  (cond
-    ((null rs) nil)
-    ((has m (car rs)) t)
-    (t (xa-be-leaf-any-in-map-p (cdr rs) m))))
-
 ;; Verify an x86-64 caller-stack access at index i (Section 3.5): returns 0 when code[i] does not touch [rbp + >=0]
 ;; (and does not illegally touch rsp/rbp), `(list unit-len disp written-gprs home-gpr)` when it is a verified read-only
 ;; caller-stack load unit (`raw-i32` mov-rm32+movsx-rr pair, spilled `raw-f64` r11 pair, spilled non-f64 unit with
@@ -642,7 +635,7 @@
                ((eq stk 'bad) 'fail)
                ((pairp stk)
                 (let ((ulen (nth 0 stk)) (disp (nth 1 stk)) (wgprs (nth 2 stk)) (hgpr (nth 3 stk)))
-                  (if (or tin (not ie-p) (has loaded disp) (xa-be-leaf-any-in-map-p wgprs lgprs))
+                  (if (or tin (not ie-p) (has loaded disp) (xa-air-sroa-any-in-p wgprs lgprs))
                     'fail
                     (xa-be-leaf-prefix-blk-ex ctx (fx+ i ulen) nil ie-p (put loaded disp t)
                       (if (null hgpr) lgprs (put lgprs hgpr t)) wl))))

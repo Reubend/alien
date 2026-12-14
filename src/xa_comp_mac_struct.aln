@@ -98,13 +98,6 @@
     ((null (pairp (cdr xs))) nil)
     (t (xa-mac-even-len-p (cdr (cdr xs))))))
 
-;; Reverses elements of `xs` onto `acc`, tolerating improper dotted tails without crashing.
-(def xa-rev-prepend-safe (xs acc)
-  (cond
-    ((null xs) acc)
-    ((pairp xs) (xa-rev-prepend-safe (cdr xs) (cons (car xs) acc)))
-    (t (cons xs acc))))
-
 ;; Desugars alternating key/value pairs from `(map ...)` into shadow-proof nested `(__xa_b_map-put ...)` calls.
 (def xa-mac-build-map-put (kvs acc)
   (if (or (null kvs) (null (cdr kvs)))
@@ -135,15 +128,15 @@
        ((null (pairp args)) (xa-mac-has-match-loop rem))
        ((xa-mac-bnds-typed-p (car args)) t)
        (t
-        (xa-mac-has-match-loop (xa-rev-prepend-safe (cdr args) (xa-push-mc-rhss-safe (car args) rem))))))
+        (xa-mac-has-match-loop (xa-ffi-push-any (cdr args) (xa-push-mc-rhss-safe (car args) rem))))))
     ((equal hn "mv-let")
      (if (null (pairp args))
        (xa-mac-has-match-loop rem)
-       (xa-mac-has-match-loop (xa-rev-prepend-safe (cdr args) rem))))
+       (xa-mac-has-match-loop (xa-ffi-push-any (cdr args) rem))))
     ((equal hn "lambda")
      (if (null (pairp args))
        (xa-mac-has-match-loop rem)
-       (xa-mac-has-match-loop (xa-rev-prepend-safe (nth 4 (xa-parse-lambda-hdr args)) rem))))
+       (xa-mac-has-match-loop (xa-ffi-push-any (nth 4 (xa-parse-lambda-hdr args)) rem))))
     ((equal hn "case")
      (if (null (pairp args))
        (xa-mac-has-match-loop rem)
@@ -154,7 +147,7 @@
      (if (and (pairp args) (pairp (cdr args)))
        (xa-mac-has-match-loop (cons (nth 1 args) rem))
        (xa-mac-has-match-loop rem)))
-    (t (xa-mac-has-match-loop (xa-rev-prepend-safe args rem)))))
+    (t (xa-mac-has-match-loop (xa-ffi-push-any args rem)))))
 
 ;; Fast-path scan detecting whether an AST contains sugar forms (`match`, `bind`, `->>`, quasiquote, typed `let`, etc.).
 (def xa-mac-has-match-loop (stk)
@@ -167,26 +160,26 @@
         (let* ((hd (car expr))
                (args (cdr expr)))
           (cond
-            ((null (symbolp hd)) (xa-mac-has-match-loop (xa-rev-prepend-safe expr rem)))
+            ((null (symbolp hd)) (xa-mac-has-match-loop (xa-ffi-push-any expr rem)))
             ((xa-str-in (str hd) "if-some" "when-some" "if-match" "when-match") t)
             (t (case hd
               ((match bind recv-match par-let future ->> quasiquote unquote unquote-splicing) t)
               (quote (xa-mac-has-match-loop rem))
-              (map (if (xa-mac-even-len-p args) t (xa-mac-has-match-loop (xa-rev-prepend-safe args rem))))
+              (map (if (xa-mac-even-len-p args) t (xa-mac-has-match-loop (xa-ffi-push-any args rem))))
               ((let let*)
                 (cond
                   ((null (pairp args)) (xa-mac-has-match-loop rem))
                   ((xa-mac-bnds-typed-p (car args)) t)
                   (t
-                   (xa-mac-has-match-loop (xa-rev-prepend-safe (cdr args) (xa-push-mc-rhss-safe (car args) rem))))))
+                   (xa-mac-has-match-loop (xa-ffi-push-any (cdr args) (xa-push-mc-rhss-safe (car args) rem))))))
               (mv-let
                (if (null (pairp args))
                  (xa-mac-has-match-loop rem)
-                 (xa-mac-has-match-loop (xa-rev-prepend-safe (cdr args) rem))))
+                 (xa-mac-has-match-loop (xa-ffi-push-any (cdr args) rem))))
               (lambda
                (if (null (pairp args))
                  (xa-mac-has-match-loop rem)
-                 (xa-mac-has-match-loop (xa-rev-prepend-safe (nth 4 (xa-parse-lambda-hdr args)) rem))))
+                 (xa-mac-has-match-loop (xa-ffi-push-any (nth 4 (xa-parse-lambda-hdr args)) rem))))
               (case
                (if (null (pairp args))
                  (xa-mac-has-match-loop rem)
@@ -196,15 +189,15 @@
                (let* ((raw (str hd))
                       (n (len raw)))
                  (if (or (fx< n 3) (fx> n 16))
-                   (xa-mac-has-match-loop (xa-rev-prepend-safe args rem))
+                   (xa-mac-has-match-loop (xa-ffi-push-any args rem))
                    (case (at raw 0)
                      ((95 66 67 70 76 77 80 81 82 85)
                       (xa-mac-has-match-str (string-downcase raw) args rem))
                      ((98 99 102 108 109 112 113 114 117)
                       (if (xa-str-has-upper-p raw 1 n)
                         (xa-mac-has-match-str (string-downcase raw) args rem)
-                        (xa-mac-has-match-loop (xa-rev-prepend-safe args rem))))
-                     (else (xa-mac-has-match-loop (xa-rev-prepend-safe args rem)))))))))))))))
+                        (xa-mac-has-match-loop (xa-ffi-push-any args rem))))
+                     (else (xa-mac-has-match-loop (xa-ffi-push-any args rem)))))))))))))))
 
 ;; Checks whether a `defun` signature tail begins with `-> <ret-type>` followed by body forms.
 (def xa-defun-has-ret-p (rest)
@@ -287,7 +280,7 @@
     (symbolp (car p0))
     (not (null (car p0)))
     (equal (string-downcase (str (car p0))) "or")
-    (xa-proper-list-p p0)
+    (xa-asm-proper-list-p p0)
     (>= (xa-list-len (cdr p0)) 2)))
 
 ;; Explicit-stack check that every pending `(or ...)` argument reads as a type rather than as a predicate call: a bare
@@ -303,7 +296,7 @@
         ((or (null a) (symbolp a)) (xa-ret-or-type-args-loop rem ctx))
         ((null (pairp a)) nil)
         ((null (symbolp (car a))) nil)
-        ((xa-ret-or-union-shape-p a) (xa-ret-or-type-args-loop (xa-rev-prepend-safe (cdr a) rem) ctx))
+        ((xa-ret-or-union-shape-p a) (xa-ret-or-type-args-loop (xa-ffi-push-any (cdr a) rem) ctx))
         ((xa-sym-type-quote-p a) (xa-ret-or-type-args-loop rem ctx))
         ((xa-ret-pred-head-sym-p (car a)) nil)
         ((or (xa-ret-user-type-head-p (car a) ctx)
@@ -336,7 +329,7 @@
 ;; always-true `'foo`, and `(i64 'foo)` compiled while every `lambda` return of that shape was rejected.
 (def xa-split-ret-refinement-tp (rawret stbl isstypes tpset)
   (if (and (pairp rawret)
-        (xa-proper-list-p rawret)
+        (xa-asm-proper-list-p rawret)
         (pairp (cdr rawret))
         (null (cdr (cdr rawret))))
     (let* ((t0 (car rawret))
@@ -523,26 +516,13 @@
   (and (pairp e) (eq (car e) '__xa_uniq) (pairp (cdr e)) (null (nth 1 e)) (pairp (cdr (cdr e))) (symbolp (nth 2 e))
        (pairp (cdr (cdr (cdr e)))) (eq (nth 3 e) 'cc-borrow) (null (cdr (cdr (cdr (cdr e)))))))
 
-;; Tests whether parameter name `s` is already in a small provenance list `xs`.
-(def xa-cc-str-mem-p (s xs)
-  (cond
-    ((null xs) nil)
-    ((equal s (car xs)) t)
-    (t (xa-cc-str-mem-p s (cdr xs)))))
-
 ;; Unions two parameter-provenance string lists without duplicates.
 (def xa-cc-pset-union (a b)
   (cond
     ((null a) b)
     ((null b) a)
-    ((xa-cc-str-mem-p (car a) b) (xa-cc-pset-union (cdr a) b))
+    ((xa-air-dual-str-mem-p (car a) b) (xa-cc-pset-union (cdr a) b))
     (t (xa-cc-pset-union (cdr a) (cons (car a) b)))))
-
-;; Marks every parameter name in provenance list `ps` as potentially mutated in AVL set `mut`.
-(def xa-cc-mut-mark (ps mut)
-  (if (null ps)
-    mut
-    (xa-cc-mut-mark (cdr ps) (xa-avl-put (car ps) t mut))))
 
 ;; Initializes provenance env mapping each `!T` parameter name to `(name)` and non-unique params to `nil`.
 (def xa-cc-mut-init-env (params pu env)
@@ -563,7 +543,7 @@
 (def xa-cc-mut-mark-call (pvals pu mut)
   (if (or (null pvals) (null pu))
     mut
-    (let ((mut1 (if (stringp (car pu)) (xa-cc-mut-mark (car pvals) mut) mut)))
+    (let ((mut1 (if (stringp (car pu)) (xa-str-list-to-avl (car pvals) mut) mut)))
       (xa-cc-mut-mark-call (cdr pvals) (cdr pu) mut1))))
 
 ;; Evaluates a sequence of forms in the contract mutation-provenance scan, forwarding only the final provenance.
@@ -642,9 +622,9 @@
             (cond
               ((>= tidx 0)
                (let ((tp (nth tidx pvals)))
-                 (xa-cc-mut-cont tp (xa-cc-mut-mark tp mut) kstk state)))
+                 (xa-cc-mut-cont tp (xa-str-list-to-avl tp mut) kstk state)))
               ((and (equal bhn "send") (equal (xa-list-len pvals) 2))
-               (xa-cc-mut-cont nil (xa-cc-mut-mark (nth 1 pvals) mut) kstk state))
+               (xa-cc-mut-cont nil (xa-str-list-to-avl (nth 1 pvals) mut) kstk state))
               (t (xa-cc-mut-cont nil mut kstk state)))))))))
 
 ;; Explicit-stack provenance evaluator tracking which `!T` parameters reach an FBIP updater or `!T` callee slot.
@@ -948,7 +928,7 @@
 (def xa-mac-field-texpr-p-in (texpr stbl tpset)
   (cond
     ((xa-is-type-expr-loop (list (cons texpr nil)) stbl nil tpset nil t) t)
-    ((and (pairp texpr) (xa-proper-list-p texpr) (symbolp (car texpr))) t)
+    ((and (pairp texpr) (xa-asm-proper-list-p texpr) (symbolp (car texpr))) t)
     ((symbolp texpr)
      (let ((nm (string-downcase (str texpr))))
        (cond
@@ -1094,7 +1074,7 @@
      (error (cat "Data error: too many variants (max 64) in " tname)))
     (t
      (let ((v (car vars)))
-       (if (not (or (symbolp v) (and (pairp v) (xa-proper-list-p v) (symbolp (car v)))))
+       (if (not (or (symbolp v) (and (pairp v) (xa-asm-proper-list-p v) (symbolp (car v)))))
          (error (cat "Data error: invalid variant spec in " tname))
          (let ((vname (if (symbolp v) (string-downcase (str v)) (string-downcase (str (car v))))))
            (if (xa-str-in vname "nil" "t" "_" "record" ":")
@@ -1249,7 +1229,7 @@
           (cond
             ((xa-nt-carrier-p f) (xa-mac-collect-bodies (cdr forms) stbl))
             ((or (equal hn "defstruct") (equal hn "struct"))
-             (let* ((_pchk (if (and (xa-proper-list-p f) (pairp (cdr f)))
+             (let* ((_pchk (if (and (xa-asm-proper-list-p f) (pairp (cdr f)))
                              t
                              (error "Struct error: malformed struct form")))
                     (hinfo (xa-parse-type-hdr (nth 1 f) "Struct error"))

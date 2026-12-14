@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 157 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 156 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_air_l_wide_call_form/2, xa_air_l_eval_call/6, xa_air_l_eval_call_literal/10, xa_air_l_eval_call_control/10, xa_air_l_eval_call_region/9, xa_air_l_eval_call_planned/10, xa_air_l_send_move_kind/3, xa_air_l_fbip_var_p/4, xa_air_l_nth_or_nil/2, xa_air_l_st_set_fbip_at/3, xa_air_l_uniq_key/2, xa_air_l_uniq_pend/3, xa_air_l_uniq_bind/3, xa_air_l_refine_own_copy/4, xa_air_l_uniq_sym_base/3, xa_air_l_uniq_fresh_base/2, xa_air_l_ro_upd_idx/2, xa_air_l_ro_upd_base/1, xa_air_l_uniq_upd_idx/2, xa_air_l_uniq_expr_base/3, xa_air_l_apply_vec_p/4, xa_air_l_uniq_call_base/2, xa_air_l_st_inherit_uret/2, xa_air_l_fbip_upd_lbl/4, xa_air_l_fbip_bind_map/3, xa_air_l_cmod_fbip_pnames_loop/5, xa_air_l_ap_sym/2, xa_air_l_ap_names/4, xa_air_l_ap_binds/3, xa_air_l_ap_tail_expr/2, xa_air_l_ap_elems/4, xa_air_l_ap_pairs/4, xa_air_l_ap_clause/4, xa_air_l_ap_clauses/6, xa_air_l_apply_dispatch/3, xa_air_l_apply_spread_p/3, xa_air_l_apply_spread_args/2, xa_air_l_fnsigs_retmap_keys/3, xa_air_l_fnsigs_to_retmap/1, xa_air_l_builtin_sym_p/1, xa_air_l_eval/6, xa_air_l_cont_term_pass_p/1, xa_air_l_emit_plain_vec_p/5, xa_air_l_emit_raw_struct_p/8, xa_air_l_cont/3, xa_air_l_params_add_nil_facts/2, xa_air_l_build_blks_loop/9, xa_air_l_seed_param_env/3, xa_air_l_has_nonnil_p/1, xa_air_l_emit_param_guards_loop/4, xa_air_l_params_have_facts_p/1, xa_air_l_copy_param_facts/3, xa_air_l_rcc_param_specs/3, xa_air_l_rcc_bp_specs/3, xa_air_l_rcc_box_names/4, xa_air_l_rcc_emit_boxes/4, xa_air_l_rcc_conv_args/4, xa_air_l_rcc_cur_rty/1, xa_air_l_lower_def/2, xa_air_l_def_fn_attrs/2, xa_air_l_lower_defs_loop/3, xa_air_l_s1_err_p/1, xa_air_l_s1_push_binds/2, xa_air_l_s1_pure_p/1, xa_air_l_s1_mentions_p/2, xa_air_l_s1_peel/2, xa_air_l_s1_wrap/2, xa_air_l_s1_mask/3, xa_air_l_s1_pick/3, xa_air_l_s1_names/2, xa_air_l_s1_col/3, xa_air_l_s1_plan/7, xa_air_l_s1_env_vals/3, xa_air_l_s1_specs/4, xa_air_l_s1_km_copy/3, xa_air_l_s1_own_copy/4, xa_air_l_s1_rebind/3, xa_air_l_s1_open/6, xa_air_l_s1_pick_set/3, xa_air_l_s1_verbatim_p/3, xa_air_l_s1_self_jump/4, xa_air_l_s1_mark_hdr/2, xa_air_l_s1_mark_loop/3, xa_air_l_op_local_eff/8, xa_air_l_scan_insts_eff/8, xa_air_l_scan_blks_eff/8, xa_air_l_term_succs/3, xa_air_l_catch_succs/5, xa_air_l_blk_succs/2, xa_air_l_has_back_edge_dfs/5, xa_air_l_has_back_edge_fast_p/2, xa_air_l_fn_local_info/3, xa_air_l_build_fn_map/2, xa_air_l_collect_local_infos/4, xa_air_l_build_leff_adj/3, xa_air_l_has_str_p/2, xa_air_l_tarjan_pop_scc/4, xa_air_l_scc_callees_eff/3, xa_air_l_scc_compute_eff/5, xa_air_l_scc_store_eff/3, xa_air_l_tarjan_dfs/9, xa_air_l_tarjan_outer/9, xa_air_l_apply_effs/3, xa_air_l_fix_effects_opts/2, xa_air_l_ext_marshal_one/3, xa_air_l_lower_ffi_cb/5, xa_air_l_seed_cb_tbl/3, xa_air_l_cb_data_tbl/1, xa_air_l_ext_marshal_args/5, xa_air_l_ext_emit_call/4, xa_air_l_ext_emit_cleanups/2, xa_air_l_ext_unmarshal_ret/3, xa_air_l_has_extern_c_sigs_loop/2, xa_air_l_has_extern_c_sigs_p/1, xa_air_l_cmod_add_externs/2, xa_air_lower_mod_forms_ext/5]).
+-export([xa_air_l_wide_call_form/2, xa_air_l_eval_call/6, xa_air_l_eval_call_literal/10, xa_air_l_eval_call_control/10, xa_air_l_eval_call_region/9, xa_air_l_eval_call_planned/10, xa_air_l_send_move_kind/3, xa_air_l_fbip_var_p/4, xa_air_l_nth_or_nil/2, xa_air_l_st_set_fbip_at/3, xa_air_l_uniq_key/2, xa_air_l_uniq_pend/3, xa_air_l_uniq_bind/3, xa_air_l_refine_own_copy/4, xa_air_l_uniq_sym_base/3, xa_air_l_uniq_fresh_base/2, xa_air_l_ro_upd_idx/2, xa_air_l_ro_upd_base/1, xa_air_l_uniq_upd_idx/2, xa_air_l_uniq_expr_base/3, xa_air_l_apply_vec_p/4, xa_air_l_uniq_call_base/2, xa_air_l_st_inherit_uret/2, xa_air_l_fbip_upd_lbl/4, xa_air_l_fbip_bind_map/3, xa_air_l_cmod_fbip_pnames_loop/5, xa_air_l_ap_sym/2, xa_air_l_ap_names/4, xa_air_l_ap_binds/3, xa_air_l_ap_tail_expr/2, xa_air_l_ap_elems/4, xa_air_l_ap_pairs/4, xa_air_l_ap_clause/4, xa_air_l_ap_clauses/6, xa_air_l_apply_dispatch/3, xa_air_l_apply_spread_p/3, xa_air_l_apply_spread_args/2, xa_air_l_fnsigs_retmap_keys/3, xa_air_l_fnsigs_to_retmap/1, xa_air_l_builtin_sym_p/1, xa_air_l_eval/6, xa_air_l_cont_term_pass_p/1, xa_air_l_emit_plain_vec_p/5, xa_air_l_emit_raw_struct_p/8, xa_air_l_cont/3, xa_air_l_params_add_nil_facts/2, xa_air_l_build_blks_loop/9, xa_air_l_seed_param_env/3, xa_air_l_has_nonnil_p/1, xa_air_l_emit_param_guards_loop/4, xa_air_l_params_have_facts_p/1, xa_air_l_copy_param_facts/3, xa_air_l_rcc_param_specs/3, xa_air_l_rcc_bp_specs/3, xa_air_l_rcc_box_names/4, xa_air_l_rcc_emit_boxes/4, xa_air_l_rcc_conv_args/4, xa_air_l_rcc_cur_rty/1, xa_air_l_seed_param_used/2, xa_air_l_lower_def/2, xa_air_l_def_fn_attrs/2, xa_air_l_lower_defs_loop/3, xa_air_l_s1_err_p/1, xa_air_l_s1_push_binds/2, xa_air_l_s1_pure_p/1, xa_air_l_s1_mentions_p/2, xa_air_l_s1_peel/2, xa_air_l_s1_wrap/2, xa_air_l_s1_mask/3, xa_air_l_s1_pick/3, xa_air_l_s1_names/2, xa_air_l_s1_col/3, xa_air_l_s1_plan/7, xa_air_l_s1_env_vals/3, xa_air_l_s1_specs/4, xa_air_l_s1_km_copy/3, xa_air_l_s1_own_copy/4, xa_air_l_s1_open/6, xa_air_l_s1_pick_set/3, xa_air_l_s1_verbatim_p/3, xa_air_l_s1_self_jump/4, xa_air_l_s1_mark_hdr/2, xa_air_l_s1_mark_loop/3, xa_air_l_op_local_eff/8, xa_air_l_scan_insts_eff/8, xa_air_l_scan_blks_eff/8, xa_air_l_term_succs/3, xa_air_l_catch_succs/5, xa_air_l_blk_succs/2, xa_air_l_has_back_edge_dfs/5, xa_air_l_has_back_edge_fast_p/2, xa_air_l_fn_local_info/3, xa_air_l_build_fn_map/2, xa_air_l_collect_local_infos/4, xa_air_l_build_leff_adj/3, xa_air_l_has_str_p/2, xa_air_l_tarjan_pop_scc/4, xa_air_l_scc_callees_eff/3, xa_air_l_scc_compute_eff/5, xa_air_l_scc_store_eff/3, xa_air_l_tarjan_dfs/9, xa_air_l_tarjan_outer/9, xa_air_l_apply_effs/3, xa_air_l_fix_effects_opts/2, xa_air_l_ext_marshal_one/3, xa_air_l_lower_ffi_cb/5, xa_air_l_seed_cb_tbl/3, xa_air_l_cb_data_tbl/1, xa_air_l_ext_marshal_args/5, xa_air_l_ext_emit_call/4, xa_air_l_ext_emit_cleanups/2, xa_air_l_ext_unmarshal_ret/3, xa_air_l_has_extern_c_sigs_loop/2, xa_air_l_has_extern_c_sigs_p/1, xa_air_l_cmod_add_externs/2, xa_air_lower_mod_forms_ext/5]).
 
 %% Rewrite a closure call with more than 1030 arguments (past the register + 1024-qword call ABI) into
 %% `(apply f (list a...))`, spelled with the shadow-proof `__xa_b_` builtin aliases.
@@ -3608,7 +3608,6 @@ xa_air_l_rcc_cur_rty(St) ->
     end.
 
 %% Populate reserved SSA parameter-name set using in-place `!map` without allocating an unused identity env map.
-% local
 % !unique: Used: !map, -> !map
 % -spec xa_air_l_seed_param_used(any(), map()) -> map().
 xa_air_l_seed_param_used(Params, Used) ->
@@ -4106,13 +4105,6 @@ xa_air_l_s1_own_copy(Names, Olds, News, St) ->
             )
     end.
 
-%% Environment with each name rebound to its new SSA value.
-xa_air_l_s1_rebind(Names, News, Env) ->
-    case ((Names =:= nil orelse Names =:= []) orelse (News =:= nil orelse News =:= [])) of
-        true -> Env;
-        false -> xa_air_l_s1_rebind(al_cdr(Names), al_cdr(News), xa_sb_put(al_car(Names), al_car(News), Env))
-    end.
-
 %% Lower the `(__xa_self_hdr core)` marker: jump to a fresh `s1_*` header taking the unguarded parameters (raw `f64` ones
 %% unboxed, as `body_0` takes them), rebind those, record the guarded parameters' SSA values in the plan, and lower `core`
 %% in tail position there. Without an installed plan, outside a constant-stack tail position, or for a second marker,
@@ -4157,7 +4149,7 @@ xa_air_l_s1_open(X, Env, InTail, WantMv, Kstk, St) ->
             Gvals = xa_air_l_s1_pick_set(Vals, Gm, nil),
             xa_air_l_eval(
                 X,
-                xa_air_l_s1_rebind(Ngn, al_car(Bxr), Env),
+                xa_air_l_put_mut_params(Ngn, al_car(Bxr), Env),
                 InTail,
                 WantMv,
                 Kstk,
@@ -4222,7 +4214,7 @@ xa_air_l_s1_self_jump(Vnames, Cvargs, SelfTgt, St) ->
                     nil,
                     nil
                 ),
-                xa_air_l_st_set_self1(St, xa_append_fast(xa_air_l_cw_first_n(Plan, 7, nil), [true]))
+                xa_air_l_st_set_self1(St, xa_append_fast(xa_air_l_symcase_take(Plan, 7, nil), [true]))
             );
         false ->
             xa_air_l_close_blk(

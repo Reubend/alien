@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 110 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 108 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -279,15 +279,6 @@ function xaAirRtTargetA64HwAeadP(target) {
   );
 }
 
-/** True when `target` (string or target descriptor) uses x86-64 SysV ABI for BMI2 LEB128 HW leaves. */
-function xaAirRtTargetX64SysvBmi2P(target) {
-  const ch = xaAirRtTargetChain(target);
-  return (
-    al_bool((!(xaAirRtInListP("x86-64", ch) === null))) &&
-    al_bool((xaAirRtInListP("windows", ch) === null))
-  );
-}
-
 /** Assembles merged runtime forms for a specific target, layering Win32 PAL overrides and non-x64 HW stubs. */
 function xaAirRtFullMergedFormsFor(target) {
   if (al_truthy(xaAirRtTargetWindowsP(target))) {
@@ -324,7 +315,7 @@ function xaAirRtFullMergedFormsFor(target) {
   } else {
     const f0 = xaAirRtFullMergedForms();
     const f1 = (al_truthy(xaAirRtTargetX64SysvP(target)) ? f0 : (al_truthy(xaAirRtTargetA64HwAeadP(target)) ? xaAppendFast(xaAppendFast(f0, xaAirRtW1dAeadA64Stubs()), xaAirRtW1dModexpNonx64Stubs()) : xaAppendFast(xaAppendFast(f0, xaAirRtW1dAeadNonx64Stubs()), xaAirRtW1dModexpNonx64Stubs())));
-    if (al_truthy(xaAirRtTargetX64SysvBmi2P(target))) {
+    if (al_truthy(xaAirRtTargetX64SysvP(target))) {
       return f1;
     } else {
       return xaAppendFast(f1, xaAirRtPalFfiBmi2Nonx64Stubs());
@@ -1557,7 +1548,6 @@ function xaAirRtQvalPushVec(v, i, slot, stk) {
 }
 
 /** Push every element of proper list `xs` onto quote-root worklist `stk` at `slot`. */
-// local
 function xaAirRtQvalPushElems(xs, slot, stk) {
   if ((xs === null)) {
     return stk;
@@ -1819,15 +1809,6 @@ function xaAirRtShakeRegAttrAliases(attrs, canon, aliasM) {
   }
 }
 
-/** Pushes a list of raw Alien-S v2 AST subforms onto the pre-lowering reachability scan stack. */
-function xaAirRtRawPushList(xs, stk) {
-  if ((xs === null)) {
-    return stk;
-  } else {
-    return xaAirRtRawPushList(tail(xs), cons(head(xs), stk));
-  }
-}
-
 /** Enqueues only initializer expressions from let/let* bindings during raw AST dependency scanning. */
 function xaAirRtRawPushLetInits(bs, stk) {
   if ((bs === null)) {
@@ -1879,13 +1860,13 @@ function xaAirRtRawScanBody(stk, target, bcloTbl, acc) {
       const acc_2 = xaAirRtRawFpxRefs(hd, target, acc);
       if (al_equal(hd, "impl")) {
         const branch = xaAirRtPickImpl(tail(form), target);
-        return xaAirRtRawScanBody(((branch === null) ? rem : xaAirRtRawPushList(branch, rem)), target, bcloTbl, acc_2);
+        return xaAirRtRawScanBody(((branch === null) ? rem : xaObjWasmBs(branch, rem)), target, bcloTbl, acc_2);
       } else if ((al_equal(hd, "let") || al_equal(hd, "let*"))) {
-        const stk1 = xaAirRtRawPushList(tail(tail(form)), rem);
+        const stk1 = xaObjWasmBs(tail(tail(form)), rem);
         const stk2 = xaAirRtRawPushLetInits(nth(1n, form), stk1);
         return xaAirRtRawScanBody(stk2, target, bcloTbl, acc_2);
       } else if (al_equal(hd, "let-mv")) {
-        const stk1 = xaAirRtRawPushList(tail(tail(tail(form))), rem);
+        const stk1 = xaObjWasmBs(tail(tail(tail(form))), rem);
         const stk2 = cons(nth(2n, form), stk1);
         return xaAirRtRawScanBody(stk2, target, bcloTbl, acc_2);
       } else if ((al_equal(hd, "call") ||
@@ -1893,17 +1874,17 @@ function xaAirRtRawScanBody(stk, target, bcloTbl, acc) {
         al_equal(hd, "call-rt") ||
         al_equal(hd, "tailcall"))) {
         const nm = xaAirRtLblStr(nth(1n, form));
-        const stk1 = xaAirRtRawPushList(tail(tail(form)), rem);
+        const stk1 = xaObjWasmBs(tail(tail(form)), rem);
         return xaAirRtRawScanBody(stk1, target, bcloTbl, (stringp(nm) ? cons(nm, acc_2) : acc_2));
       } else if ((al_equal(hd, "call-ext") ||
         al_equal(hd, "call-ext-raw") ||
         al_equal(hd, "call-ext-void") ||
         al_equal(hd, "call-ext-raw-void"))) {
-        return xaAirRtRawScanBody(xaAirRtRawPushList(tail(tail(tail(form))), rem), target, bcloTbl, acc_2);
+        return xaAirRtRawScanBody(xaObjWasmBs(tail(tail(tail(form))), rem), target, bcloTbl, acc_2);
       } else if ((al_equal(hd, "call-ext-ty") || al_equal(hd, "call-ext-raw-ty"))) {
-        return xaAirRtRawScanBody(xaAirRtRawPushList(tail(tail(tail(tail(form)))), rem), target, bcloTbl, acc_2);
+        return xaAirRtRawScanBody(xaObjWasmBs(tail(tail(tail(tail(form)))), rem), target, bcloTbl, acc_2);
       } else if ((al_equal(hd, "sys") || al_equal(hd, "sys-void"))) {
-        const stk1 = xaAirRtRawPushList(tail(tail(form)), rem);
+        const stk1 = xaObjWasmBs(tail(tail(form)), rem);
         if (al_truthy(xaAirRtTargetPalSysP(target))) {
           return xaAirRtRawScanBody(stk1, target, bcloTbl, cons(xaAirRtSysPalName(xaAirRtLblStr(nth(1n, form))), acc_2));
         } else {
@@ -1913,9 +1894,9 @@ function xaAirRtRawScanBody(stk, target, bcloTbl, acc) {
         const nm = xaAirRtLblStr(nth(1n, form));
         return xaAirRtRawScanBody(rem, target, bcloTbl, (stringp(nm) ? cons(nm, acc_2) : acc_2));
       } else if ((al_equal(hd, "call-clo") || al_equal(hd, "tailcall-clo"))) {
-        return xaAirRtRawScanBody(xaAirRtRawPushList(tail(form), rem), target, bcloTbl, cons("rt_call_clo", acc_2));
+        return xaAirRtRawScanBody(xaObjWasmBs(tail(form), rem), target, bcloTbl, cons("rt_call_clo", acc_2));
       } else if ((al_equal(hd, "sdiv") || al_equal(hd, "udiv") || al_equal(hd, "srem") || al_equal(hd, "urem"))) {
-        return xaAirRtRawScanBody(xaAirRtRawPushList(tail(form), rem), target, bcloTbl, cons("rt_div_zero", acc_2));
+        return xaAirRtRawScanBody(xaObjWasmBs(tail(form), rem), target, bcloTbl, cons("rt_div_zero", acc_2));
       } else if ((al_equal(hd, "xa-s-byte-at") ||
         al_equal(hd, "xa-s-load-u64") ||
         al_equal(hd, "xa-s-byte-put") ||
@@ -1925,26 +1906,26 @@ function xaAirRtRawScanBody(stk, target, bcloTbl, acc) {
         al_equal(hd, "xa-s-atomic-store") ||
         al_equal(hd, "xa-s-atomic-cas") ||
         al_equal(hd, "xa-s-atomic-xadd"))) {
-        return xaAirRtRawScanBody(xaAirRtRawPushList(tail(tail(form)), rem), target, bcloTbl, cons("rt_prim_oob", acc_2));
+        return xaAirRtRawScanBody(xaObjWasmBs(tail(tail(form)), rem), target, bcloTbl, cons("rt_prim_oob", acc_2));
       } else if ((al_equal(hd, "xa-s-load-w") || al_equal(hd, "xa-s-put-w"))) {
         const mode = xaAirRtKwStr(nth(3n, form));
         const w = nth(1n, form);
         const argsRem = tail(tail(tail(tail(form))));
-        return xaAirRtRawScanBody(xaAirRtRawPushList(argsRem, rem), target, bcloTbl, (
+        return xaAirRtRawScanBody(xaObjWasmBs(argsRem, rem), target, bcloTbl, (
           (al_equal(mode, "none") && (al_equal(hd, "xa-s-load-w") || (w === 8n)))
             ? acc_2
             : cons("rt_prim_oob", acc_2)
         ));
       } else if ((al_equal(hd, "xa-s-call-leaf") || al_equal(hd, "xa-s-call-leaf-sync"))) {
         const nm = xaAirRtLblStr(nth(1n, form));
-        return xaAirRtRawScanBody(xaAirRtRawPushList(tail(tail(form)), rem), target, bcloTbl, (stringp(nm) ? cons(nm, acc_2) : acc_2));
+        return xaAirRtRawScanBody(xaObjWasmBs(tail(tail(form)), rem), target, bcloTbl, (stringp(nm) ? cons(nm, acc_2) : acc_2));
       } else if (al_equal(hd, "f")) {
         return xaAirRtRawScanBody(rem, target, bcloTbl, acc_2);
       } else if (al_equal(hd, "trap")) {
         const kind = xaAirRtKwStr(nth(1n, form));
         return xaAirRtRawScanBody(rem, target, bcloTbl, cons((al_equal(kind, "user") ? "rt_b_error" : xaAirRtTrapLabel(kind)), acc_2));
       } else {
-        return xaAirRtRawScanBody(xaAirRtRawPushList(tail(form), rem), target, bcloTbl, acc_2);
+        return xaAirRtRawScanBody(xaObjWasmBs(tail(form), rem), target, bcloTbl, acc_2);
       }
     }
   }

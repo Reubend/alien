@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 222 fns, 0 structs | 1 effectful]
+// [Alien pure view (go) | 224 fns, 0 structs | 1 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -480,47 +480,58 @@ func xaeT15ParseRecord(texpr any) any {
 	return []any{closed, fields, rvar, isb}
 }
 
+// Checks record nesting depth on an already-expanded type expression against the 16-level cap.
+// local
+func xaeT15ChkRecDepthExp(et any, smap any, tpset any, depth int64) bool {
+	if (depth > 16) {
+		return xaeRaise("Type error: record type nests deeper than 16 levels")
+	} else if alTruthy(xaeT15RecordFormP(et)) {
+		if (depth >= 16) {
+			return xaeRaise("Type error: record type nests deeper than 16 levels")
+		} else {
+			return xaeT15ChkRecFieldsDepth(alAt(xaeT15ParseRecord(et), 1), smap, tpset, alWrap((depth + 1)))
+		}
+	} else if alTruthy(xaeT12RefineP(et, smap, tpset)) {
+		return xaeT15ChkRecDepthExp(alHead(et), smap, tpset, depth)
+	} else if alTruthy(xaeT12QuoteTypeP(et)) {
+		return true
+	} else if (pairp(et) &&
+		alTruthy(xaeCaseProperP(et)) &&
+		symbolp(alHead(et)) &&
+		(!(alHead(et) == nil)) &&
+		alTruthy(func() any {
+			hs := stringDowncase(alStr(alHead(et)))
+			return (alEqual(hs, "fn") || alEqual(hs, "function"))
+		}())) {
+		if (pairp(alTail(et)) && pairp(alTail(alTail(et)))) {
+			if (pairp(alHead(alTail(et))) && alTruthy(xaeCaseProperP(alHead(alTail(et))))) {
+				xaeT15ChkListDepth(alHead(alTail(et)), smap, tpset, depth)
+			} else {
+				_ = true
+			}
+			return xaeT15ChkRecDepthExp(nth(2, et), smap, tpset, depth)
+		} else {
+			return true
+		}
+	} else if (pairp(et) && alTruthy(xaeCaseProperP(et))) {
+		return xaeT15ChkListDepth(alTail(et), smap, tpset, depth)
+	} else {
+		return true
+	}
+}
+
 // Checks record nesting depth (including through expanded aliases) against the 16-level cap.
 // local
 func xaeT15ChkRecDepth(texpr any, smap any, tpset any, depth int64) bool {
 	if (depth > 16) {
 		return xaeRaise("Type error: record type nests deeper than 16 levels")
 	} else {
-		et := xaeExpandType(texpr, smap, tpset, map[any]any{}, map[any]any{})
-		if alTruthy(xaeT15RecordFormP(et)) {
-			if (depth >= 16) {
-				return xaeRaise("Type error: record type nests deeper than 16 levels")
-			} else {
-				rec := xaeT15ParseRecord(et)
-				return xaeT15ChkRecFieldsDepth(alAt(rec, 1), smap, tpset, alWrap((depth + 1)))
-			}
-		} else if alTruthy(xaeT12RefineP(et, smap, tpset)) {
-			return xaeT15ChkRecDepth(alHead(et), smap, tpset, depth)
-		} else if alTruthy(xaeT12QuoteTypeP(et)) {
-			return true
-		} else if (pairp(et) &&
-			alTruthy(xaeCaseProperP(et)) &&
-			symbolp(alHead(et)) &&
-			(!(alHead(et) == nil)) &&
-			alTruthy(func() any {
-				hs := stringDowncase(alStr(alHead(et)))
-				return (alEqual(hs, "fn") || alEqual(hs, "function"))
-			}())) {
-			if (pairp(alTail(et)) && pairp(alTail(alTail(et)))) {
-				if (pairp(alHead(alTail(et))) && alTruthy(xaeCaseProperP(alHead(alTail(et))))) {
-					xaeT15ChkListDepth(alHead(alTail(et)), smap, tpset, depth)
-				} else {
-					_ = true
-				}
-				return xaeT15ChkRecDepth(nth(2, et), smap, tpset, depth)
-			} else {
-				return true
-			}
-		} else if (pairp(et) && alTruthy(xaeCaseProperP(et))) {
-			return xaeT15ChkListDepth(alTail(et), smap, tpset, depth)
-		} else {
-			return true
-		}
+		return xaeT15ChkRecDepthExp(
+			xaeExpandType(texpr, smap, tpset, map[any]any{}, map[any]any{}),
+			smap,
+			tpset,
+			depth,
+		)
 	}
 }
 
@@ -530,7 +541,7 @@ func xaeT15ChkRecFieldsDepth(fields any, smap any, tpset any, depth int64) bool 
 	if (fields == nil) {
 		return true
 	} else {
-		xaeT15ChkRecDepth(alAt(alHead(fields), 2), smap, tpset, depth)
+		xaeT15ChkRecDepthExp(alAt(alHead(fields), 2), smap, tpset, depth)
 		return xaeT15ChkRecFieldsDepth(alTail(fields), smap, tpset, depth)
 	}
 }
@@ -541,7 +552,7 @@ func xaeT15ChkListDepth(xs any, smap any, tpset any, depth int64) bool {
 	if (xs == nil) {
 		return true
 	} else {
-		xaeT15ChkRecDepth(alHead(xs), smap, tpset, depth)
+		xaeT15ChkRecDepthExp(alHead(xs), smap, tpset, depth)
 		return xaeT15ChkListDepth(alTail(xs), smap, tpset, depth)
 	}
 }
@@ -2804,64 +2815,75 @@ func xaeT15RecAuditImplItems(items any, ctx any) bool {
 	}
 }
 
-// Converts a surface type expression into a lightweight static record/map/scalar descriptor.
-// Records become `#(rec closed fields-map rowvar rigidp)`; maps become `#(map k v)`; unknown/any is `'any`.
+// Converts an already-expanded type expression into a lightweight static record/map/scalar descriptor in O(N).
+// local
+func xaeT15StaticTyExp(et any, smap any, tpset any) any {
+	if (et == nil) {
+		return alSym("any")
+	} else if alTruthy(xaeT15RecordFormP(et)) {
+		r := xaeT15ParseRecord(et)
+		return []any{
+			alSym("rec"),
+			alAt(r, 0),
+			xaeT15FieldsToMap(alAt(r, 1), smap, tpset, map[any]any{}),
+			alAt(r, 2),
+			true,
+		}
+	} else if (pairp(et) && symbolp(alHead(et)) && (!(alHead(et) == nil))) {
+		hs := xaeUnbangTypeStr(alHead(et))
+		if alTruthy(xaeT12RefineP(et, smap, tpset)) {
+			return xaeT15StaticTyExp(alHead(et), smap, tpset)
+		} else if (alEqual(hs, "map") && (xaeProperListLenLoop(alTail(et), 0) == 2)) {
+			return []any{
+				alSym("map"),
+				xaeT15StaticTyExp(alHead(alTail(et)), smap, tpset),
+				xaeT15StaticTyExp(nth(2, et), smap, tpset),
+			}
+		} else if (alEqual(hs, "list") || alEqual(hs, "vec") || alEqual(hs, "pvec")) {
+			return []any{
+				alSym("cont"),
+				hs,
+				func() any { if pairp(alTail(et)) { return xaeT15StaticTyExp(alHead(alTail(et)), smap, tpset) }; return alSym("any") }(),
+			}
+		} else if alEqual(hs, "?") {
+			return []any{
+				alSym("opt"),
+				func() any { if pairp(alTail(et)) { return xaeT15StaticTyExp(alHead(alTail(et)), smap, tpset) }; return alSym("any") }(),
+			}
+		} else if (alEqual(hs, "fn") || alEqual(hs, "function")) {
+			return []any{alSym("fn"), ((xaeProperListLenLoop(alTail(et), 0) == 3) && (!(nth(3, et) == nil)))}
+		} else {
+			return alSym("any")
+		}
+	} else if symbolp(et) {
+		s := stringDowncase(alStr(et))
+		if alEqual(s, "map") {
+			return alSym("bare-map")
+		} else if alEqual(s, "any") {
+			return alSym("any")
+		} else if (alEqual(s, "i64") ||
+			alEqual(s, "int") ||
+			alEqual(s, "f64") ||
+			alEqual(s, "num") ||
+			alEqual(s, "str") ||
+			alEqual(s, "bool") ||
+			alEqual(s, "sym")) {
+			return s
+		} else {
+			return alSym("any")
+		}
+	} else {
+		return alSym("any")
+	}
+}
+
+// Converts a surface type expression into a lightweight static record/map/scalar descriptor, expanding aliases once.
 // local
 func xaeT15StaticTy(texpr any, smap any, tpset any) any {
 	if (texpr == nil) {
 		return alSym("any")
 	} else {
-		et := xaeExpandType(texpr, smap, tpset, map[any]any{}, map[any]any{})
-		if alTruthy(xaeT15RecordFormP(et)) {
-			r := xaeT15ParseRecord(et)
-			fmap := xaeT15FieldsToMap(alAt(r, 1), smap, tpset, map[any]any{})
-			return []any{alSym("rec"), alAt(r, 0), fmap, alAt(r, 2), true}
-		} else if (pairp(et) && symbolp(alHead(et)) && (!(alHead(et) == nil))) {
-			hs := xaeUnbangTypeStr(alHead(et))
-			if alTruthy(xaeT12RefineP(et, smap, tpset)) {
-				return xaeT15StaticTy(alHead(et), smap, tpset)
-			} else if (alEqual(hs, "map") && (xaeProperListLenLoop(alTail(et), 0) == 2)) {
-				return []any{
-					alSym("map"),
-					xaeT15StaticTy(alHead(alTail(et)), smap, tpset),
-					xaeT15StaticTy(nth(2, et), smap, tpset),
-				}
-			} else if (alEqual(hs, "list") || alEqual(hs, "vec") || alEqual(hs, "pvec")) {
-				return []any{
-					alSym("cont"),
-					hs,
-					func() any { if pairp(alTail(et)) { return xaeT15StaticTy(alHead(alTail(et)), smap, tpset) }; return alSym("any") }(),
-				}
-			} else if alEqual(hs, "?") {
-				return []any{
-					alSym("opt"),
-					func() any { if pairp(alTail(et)) { return xaeT15StaticTy(alHead(alTail(et)), smap, tpset) }; return alSym("any") }(),
-				}
-			} else if (alEqual(hs, "fn") || alEqual(hs, "function")) {
-				return []any{alSym("fn"), ((xaeProperListLenLoop(alTail(et), 0) == 3) && (!(nth(3, et) == nil)))}
-			} else {
-				return alSym("any")
-			}
-		} else if symbolp(et) {
-			s := stringDowncase(alStr(et))
-			if alEqual(s, "map") {
-				return alSym("bare-map")
-			} else if alEqual(s, "any") {
-				return alSym("any")
-			} else if (alEqual(s, "i64") ||
-				alEqual(s, "int") ||
-				alEqual(s, "f64") ||
-				alEqual(s, "num") ||
-				alEqual(s, "str") ||
-				alEqual(s, "bool") ||
-				alEqual(s, "sym")) {
-				return s
-			} else {
-				return alSym("any")
-			}
-		} else {
-			return alSym("any")
-		}
+		return xaeT15StaticTyExp(xaeExpandType(texpr, smap, tpset, map[any]any{}, map[any]any{}), smap, tpset)
 	}
 }
 
@@ -2876,7 +2898,7 @@ func xaeT15FieldsToMap(fields any, smap any, tpset any, acc any) any {
 			alTail(fields),
 			smap,
 			tpset,
-			alPut(acc, alAt(f, 0), []any{alAt(f, 1), xaeT15StaticTy(alAt(f, 2), smap, tpset)}),
+			alPut(acc, alAt(f, 0), []any{alAt(f, 1), xaeT15StaticTyExp(alAt(f, 2), smap, tpset)}),
 		)
 	}
 }

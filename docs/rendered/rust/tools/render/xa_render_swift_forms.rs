@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 88 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 89 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -168,76 +168,99 @@ fn xar_sw_emit_mvlet(vars: Val, prod: Val, body: Val, lvl: i64, env: Val, stbl: 
     }
 }
 
+/// Tail-recursively render arbitrarily deep nested Swift `if`/`cond` statements in O(1) stack and O(N) time.
+// local
+fn xar_sw_ifcond_loop(work: Val, mode: String, env: Val, stbl: Val, acc: Val) -> String {
+    if work.is_none() {
+        bytes_concat(reverse(acc))
+    } else {
+        let fr = head(work);
+        let rem = tail(work);
+        let tag = al_at(fr, 0);
+        if al_eq(tag, sym("raw")) {
+            xar_sw_ifcond_loop(rem, mode, env, stbl, cons(al_at(fr, 1), acc))
+        } else if al_eq(tag, sym("stmts")) {
+            xar_sw_ifcond_loop(rem, mode, env, stbl, cons(xar_sw_render_stmts(al_at(fr, 1), mode, al_at(fr, 2), env, stbl, None), acc))
+        } else if al_eq(tag, sym("stmt")) {
+            let e = al_at(fr, 1);
+            let lvl = al_at(fr, 2);
+            let ip = xar_if_parts(e);
+            if (!ip.is_none()) {
+                xar_sw_ifcond_loop(cons(vec![sym("if-chain"), al_at(ip, 0), al_at(ip, 1), al_at(ip, 2), lvl, true], rem), mode, env, stbl, acc)
+            } else if (pairp(e) && symbolp(head(e)) && al_eq(head(e), sym("cond"))) {
+                xar_sw_ifcond_loop(cons(vec![sym("cond-chain"), tail(e), lvl, true], rem), mode, env, stbl, acc)
+            } else {
+                xar_sw_ifcond_loop(rem, mode, env, stbl, cons(xar_sw_render_stmts(vec![e], mode, lvl, env, stbl, None), acc))
+            }
+        } else if al_eq(tag, sym("if-chain")) {
+            let tst = al_at(fr, 1);
+            let thn = al_at(fr, 2);
+            let els = al_at(fr, 3);
+            let lvl = al_at(fr, 4);
+            let is_first = al_at(fr, 5);
+            let pad = xar_sw_indent(lvl);
+            let cstr = xar_indent_cont(xar_sw_render_cond(tst, env, stbl), pad);
+            let hdr = concat(pad, (if al_truthy(&(is_first)) { "if " } else { "} else if " }), cstr, " {\n");
+            let eip = xar_if_parts(els);
+            let after = (if (!eip.is_none()) { cons(vec![sym("if-chain"), al_at(eip, 0), al_at(eip, 1), al_at(eip, 2), lvl, None], rem) } else { (if (els.is_none() && (mode == "void")) { cons(vec![sym("raw"), concat(pad, "}\n")], rem) } else { cons(
+                vec![sym("raw"), concat(pad, "} else {\n")],
+                cons(vec![sym("stmt"), els, al_wrap((lvl + 1))], cons(vec![sym("raw"), concat(pad, "}\n")], rem))
+            ) }) });
+            xar_sw_ifcond_loop(cons(vec![sym("stmt"), thn, al_wrap((lvl + 1))], after), mode, env, stbl, cons(hdr, acc))
+        } else {
+            let clauses = al_at(fr, 1);
+            let lvl = al_at(fr, 2);
+            let is_first = al_at(fr, 3);
+            if (!pairp(clauses)) {
+                let tail_2 = (if (!(mode == "void")) { {
+                    let pad = xar_sw_indent(lvl);
+                    if al_truthy(&(is_first)) {
+                        xar_sw_emit_pass(mode, lvl)
+                    } else {
+                        concat(pad, "} else {\n", xar_sw_emit_pass(mode, al_wrap((lvl + 1))), pad, "}\n")
+                    }
+                } } else { (if al_truthy(&(is_first)) { "" } else { concat(xar_sw_indent(lvl), "}\n") }) });
+                xar_sw_ifcond_loop(rem, mode, env, stbl, (if (tail_2.len() == 0) { acc } else { cons(tail_2, acc) }))
+            } else {
+                let cl = head(clauses);
+                let crem = tail(clauses);
+                if (!pairp(cl)) {
+                    xar_sw_ifcond_loop(cons(vec![sym("cond-chain"), crem, lvl, is_first], rem), mode, env, stbl, acc)
+                } else {
+                    let tst = head(cl);
+                    let body = (if tail(cl).is_none() { vec![tst] } else { tail(cl) });
+                    let is_else = (
+                        (al_eq(tst, true) && xar_env_rmap(env).get("t").is_none()) ||
+                        (pairp(tst) && (al_eq(head(tst), sym("quote")) && al_eq(head(tail(tst)), true)))
+                    );
+                    let pad = xar_sw_indent(lvl);
+                    if al_truthy(&(is_else)) {
+                        if al_truthy(&(is_first)) {
+                            xar_sw_ifcond_loop(xar_ifcond_push_body(body, lvl, rem), mode, env, stbl, acc)
+                        } else {
+                            xar_sw_ifcond_loop(xar_ifcond_push_body(body, al_wrap((lvl + 1)), cons(vec![sym("raw"), concat(pad, "}\n")], rem)), mode, env, stbl, cons(concat(pad, "} else {\n"), acc))
+                        }
+                    } else {
+                        let cstr = xar_indent_cont(xar_sw_render_cond(tst, env, stbl), pad);
+                        let hdr = concat(pad, (if al_truthy(&(is_first)) { "if " } else { "} else if " }), cstr, " {\n");
+                        xar_sw_ifcond_loop(xar_ifcond_push_body(body, al_wrap((lvl + 1)), cons(vec![sym("cond-chain"), crem, lvl, None], rem)), mode, env, stbl, cons(hdr, acc))
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// Render nested `(if ...)` trees as flat Swift `if` / `else if` / `else` chains.
 // local
 fn xar_sw_render_if_chain(tst: Val, thn: Val, els: Val, mode: String, lvl: i64, env: Val, stbl: Val, is_first: bool, acc: Val) -> String {
-    let pad = xar_sw_indent(lvl);
-    let cstr = xar_indent_cont(xar_sw_render_cond(tst, env, stbl), pad);
-    let hdr = concat(pad, (if al_truthy(&(is_first)) { "if " } else { "} else if " }), cstr, " {\n");
-    let thn_s = xar_sw_render_stmts(vec![thn], mode, al_wrap((lvl + 1)), env, stbl, None);
-    let acc1 = cons(thn_s, cons(hdr, acc));
-    if (pairp(els) &&
-        symbolp(head(els)) &&
-        al_eq(head(els), sym("if")) &&
-        (xar_proper_list_len(tail(els)) >= 2)) {
-        let ea = tail(els);
-        let et = head(ea);
-        let eth = head(tail(ea));
-        let eel = (if pairp(tail(tail(ea))) { head(tail(tail(ea))) } else { None });
-        xar_sw_render_if_chain(et, eth, eel, mode, lvl, env, stbl, None, acc1)
-    } else if (els.is_none() && (mode == "void")) {
-        bytes_concat(reverse(cons(concat(pad, "}\n"), acc1)))
-    } else {
-        let els_s = xar_sw_render_stmts(vec![els], mode, al_wrap((lvl + 1)), env, stbl, None);
-        bytes_concat(reverse(cons(concat(pad, "}\n"), cons(els_s, cons(concat(pad, "} else {\n"), acc1)))))
-    }
+    xar_sw_ifcond_loop(vec![vec![sym("if-chain"), tst, thn, els, lvl, is_first]], mode, env, stbl, acc)
 }
 
 /// Render `(cond ...)` clauses as Swift `if` / `else if` / `else` statements.
 // local
 fn xar_sw_render_cond_chain(clauses: Val, mode: String, lvl: i64, env: Val, stbl: Val, is_first: bool, acc: Val) -> String {
-    if (!pairp(clauses)) {
-        if (!(mode == "void")) {
-            let pad = xar_sw_indent(lvl);
-            let tail_2 = if al_truthy(&(is_first)) {
-                xar_sw_emit_pass(mode, lvl)
-            } else {
-                concat(pad, "} else {\n", xar_sw_emit_pass(mode, al_wrap((lvl + 1))), pad, "}\n")
-            };
-            bytes_concat(reverse(cons(tail_2, acc)))
-        } else if al_truthy(&(is_first)) {
-            bytes_concat(reverse(acc))
-        } else {
-            bytes_concat(reverse(cons(concat(xar_sw_indent(lvl), "}\n"), acc)))
-        }
-    } else {
-        let cl = head(clauses);
-        let rem = tail(clauses);
-        if (!pairp(cl)) {
-            xar_sw_render_cond_chain(rem, mode, lvl, env, stbl, is_first, acc)
-        } else {
-            let tst = head(cl);
-            let body = (if tail(cl).is_none() { vec![tst] } else { tail(cl) });
-            let is_else = (
-                (al_eq(tst, true) && xar_env_rmap(env).get("t").is_none()) ||
-                (pairp(tst) && (al_eq(head(tst), sym("quote")) && al_eq(head(tail(tst)), true)))
-            );
-            let pad = xar_sw_indent(lvl);
-            if al_truthy(&(is_else)) {
-                if al_truthy(&(is_first)) {
-                    bytes_concat(reverse(cons(xar_sw_render_stmts(body, mode, lvl, env, stbl, None), acc)))
-                } else {
-                    let bstr = xar_sw_render_stmts(body, mode, al_wrap((lvl + 1)), env, stbl, None);
-                    bytes_concat(reverse(cons(concat(pad, "}\n"), cons(bstr, cons(concat(pad, "} else {\n"), acc)))))
-                }
-            } else {
-                let cstr = xar_indent_cont(xar_sw_render_cond(tst, env, stbl), pad);
-                let hdr = concat(pad, (if al_truthy(&(is_first)) { "if " } else { "} else if " }), cstr, " {\n");
-                let bstr = xar_sw_render_stmts(body, mode, al_wrap((lvl + 1)), env, stbl, None);
-                xar_sw_render_cond_chain(rem, mode, lvl, env, stbl, None, cons(bstr, cons(hdr, acc)))
-            }
-        }
-    }
+    xar_sw_ifcond_loop(vec![vec![sym("cond-chain"), clauses, lvl, is_first]], mode, env, stbl, acc)
 }
 
 /// Render a list of `(case ...)` datum keys as comma-separated Swift `case` literals.

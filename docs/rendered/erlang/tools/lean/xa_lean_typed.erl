@@ -4477,17 +4477,22 @@ xal_typed_expr_core(Expr, Vt, Tsigs, Tenv, PropCtx, ExpectedK) ->
                                         Aop = xal_typed_arith_op(Hd),
                                         Fxop = xal_fx_bin_int_fn(Hd),
                                         Cop = xal_typed_cmp_op(Hd),
+                                        FxOk = (not al_null(maps:get(19, Vt, nil))),
+                                        Vt_1 = case al_truthy(FxOk) of
+                                            true -> maps:remove(19, Vt);
+                                            false -> Vt
+                                        end,
                                         Vmap_1 = xal_tenv_vmap(Tenv),
                                         Sop = xal_tenv_sop(Tenv),
                                         Smap = xal_tenv_smap(Tenv),
                                         Dmap = xal_tenv_dmap(Tenv),
                                         case (not (Aop =:= nil orelse Aop =:= [])) of
                                             true -> case ((Aop =:= "Int.fdiv") orelse (Aop =:= "Int.fmod")) of
-                                                true -> case ((not (Len =:= 2)) orelse (not al_truthy(xal_div_divisor_safe_p(al_nth(1, Args), Vt, nil)))) of
+                                                true -> case ((not (Len =:= 2)) orelse (not al_truthy(xal_div_divisor_safe_p(al_nth(1, Args), Vt_1, nil)))) of
                                                     true -> nil;
                                                     false ->
                                                         xal_let_ok_nil(
-                                                            (ir(xal_int_args_typed(Args, Vt, Tsigs, Tenv, nil, nil)))(),
+                                                            (ir(xal_int_args_typed(Args, Vt_1, Tsigs, Tenv, nil, nil)))(),
                                                             al_cons(xal_int_arith_kind(al_car(ir)), xal_int_arith_term(Aop, al_car(ir), al_cdr(ir)))
                                                         )
                                                 end;
@@ -4500,7 +4505,7 @@ xal_typed_expr_core(Expr, Vt, Tsigs, Tenv, PropCtx, ExpectedK) ->
                                                         end
                                                     end;
                                                     false -> case (Len =:= 1) of
-                                                        true -> R = xal_typed_expr(al_car(Args), Vt, Tsigs, Tenv, nil, int),
+                                                        true -> R = xal_typed_expr(al_car(Args), Vt_1, Tsigs, Tenv, nil, int),
                                                         case ((R =:= nil orelse R =:= []) orelse
                                                             (not (al_truthy(xaln_tag_p(R, int)) orelse al_truthy(xal_utd_int_p(al_car(R)))))) of
                                                             true -> nil;
@@ -4510,57 +4515,59 @@ xal_typed_expr_core(Expr, Vt, Tsigs, Tenv, PropCtx, ExpectedK) ->
                                                             end
                                                         end;
                                                         false -> xal_let_ok_nil(
-                                                            (ir(xal_int_args_typed(Args, Vt, Tsigs, Tenv, nil, nil)))(),
+                                                            (ir(xal_int_args_typed(Args, Vt_1, Tsigs, Tenv, nil, nil)))(),
                                                             al_cons(xal_int_arith_kind(al_car(ir)), xal_int_arith_term(Aop, al_car(ir), al_cdr(ir)))
                                                         )
                                                     end
                                                 end
                                             end;
                                             false -> case (not (Fxop =:= nil orelse Fxop =:= [])) of
-                                                true -> case (not al_truthy(xal_fix61_expr_list_p(Args, Vt))) of
+                                                true -> case ((not al_truthy(FxOk)) andalso (not al_truthy(xal_fix61_expr_list_p(Args, Vt_1)))) of
                                                     true -> nil;
-                                                    false -> case ((Hd =:= 'fx-') andalso (Len =:= 1)) of
-                                                        true -> R_1 = xal_typed_expr(al_car(Args), Vt, Tsigs, Tenv, nil, int),
-                                                        case ((R_1 =:= nil orelse R_1 =:= []) orelse (not al_truthy(xaln_tag_p(R_1, int)))) of
-                                                            true -> nil;
-                                                            false -> al_cons(int, ("(aFxSubInt 0 " ++ al_cdr(R_1) ++ ")"))
-                                                        end;
-                                                        false -> case (((Hd =:= 'fx+') orelse (Hd =:= 'fx*')) andalso (Len =:= 1)) of
-                                                            true -> R_2 = xal_typed_expr(al_car(Args), Vt, Tsigs, Tenv, nil, int),
-                                                            case ((R_2 =:= nil orelse R_2 =:= []) orelse (not al_truthy(xaln_tag_p(R_2, int)))) of
+                                                    false ->
+                                                        VtFx = al_put(Vt_1, 19, true),
+                                                        case ((Hd =:= 'fx-') andalso (Len =:= 1)) of
+                                                            true -> R_1 = xal_typed_expr(al_car(Args), VtFx, Tsigs, Tenv, nil, int),
+                                                            case ((R_1 =:= nil orelse R_1 =:= []) orelse (not al_truthy(xaln_tag_p(R_1, int)))) of
                                                                 true -> nil;
-                                                                false -> al_cons(int, ("(aFxWrap " ++ al_cdr(R_2) ++ ")"))
+                                                                false -> al_cons(int, ("(aFxSubInt 0 " ++ al_cdr(R_1) ++ ")"))
                                                             end;
-                                                            false -> case al_truthy(xal_fx_div_op_p(Hd)) of
-                                                                true -> case ((not (Len =:= 2)) orelse (not al_truthy(xal_div_divisor_safe_p(al_nth(1, Args), Vt, true)))) of
+                                                            false -> case (((Hd =:= 'fx+') orelse (Hd =:= 'fx*')) andalso (Len =:= 1)) of
+                                                                true -> R_2 = xal_typed_expr(al_car(Args), VtFx, Tsigs, Tenv, nil, int),
+                                                                case ((R_2 =:= nil orelse R_2 =:= []) orelse (not al_truthy(xaln_tag_p(R_2, int)))) of
                                                                     true -> nil;
-                                                                    false ->
-                                                                        xal_let_ok_nil(
-                                                                            (rs(xal_typed_expr_list(Args, Vt, Tsigs, Tenv, int, nil)))(),
-                                                                            al_cons(int, xal_fold_left(Fxop, al_cdr(rs), al_car(rs)))
-                                                                        )
+                                                                    false -> al_cons(int, ("(aFxWrap " ++ al_cdr(R_2) ++ ")"))
                                                                 end;
-                                                                false -> case al_truthy(case al_truthy(xal_int_bin_only_op_p(Hd)) of
-                                                                    true -> (Len =:= 2);
-                                                                    false -> (Len >= 2)
-                                                                end) of
-                                                                    true -> xal_let_ok_nil(
-                                                                        (rs(xal_typed_expr_list(Args, Vt, Tsigs, Tenv, int, nil)))(),
-                                                                        al_cons(int, xal_fold_left(Fxop, al_cdr(rs), al_car(rs)))
-                                                                    );
-                                                                    false -> nil
+                                                                false -> case al_truthy(xal_fx_div_op_p(Hd)) of
+                                                                    true -> case ((not (Len =:= 2)) orelse (not al_truthy(xal_div_divisor_safe_p(al_nth(1, Args), Vt_1, true)))) of
+                                                                        true -> nil;
+                                                                        false ->
+                                                                            xal_let_ok_nil(
+                                                                                (rs(xal_typed_expr_list(Args, VtFx, Tsigs, Tenv, int, nil)))(),
+                                                                                al_cons(int, xal_fold_left(Fxop, al_cdr(rs), al_car(rs)))
+                                                                            )
+                                                                    end;
+                                                                    false -> case al_truthy(case al_truthy(xal_int_bin_only_op_p(Hd)) of
+                                                                        true -> (Len =:= 2);
+                                                                        false -> (Len >= 2)
+                                                                    end) of
+                                                                        true -> xal_let_ok_nil(
+                                                                            (rs(xal_typed_expr_list(Args, VtFx, Tsigs, Tenv, int, nil)))(),
+                                                                            al_cons(int, xal_fold_left(Fxop, al_cdr(rs), al_car(rs)))
+                                                                        );
+                                                                        false -> nil
+                                                                    end
                                                                 end
                                                             end
                                                         end
-                                                    end
                                                 end;
                                                 false -> case (not (Cop =:= nil orelse Cop =:= [])) of
                                                     true -> case ((not (Len =:= 2)) orelse
-                                                        (al_truthy(xal_fx_cmp_op_p(Hd)) andalso (not al_truthy(xal_fix61_expr_list_p(Args, Vt))))) of
+                                                        (al_truthy(xal_fx_cmp_op_p(Hd)) andalso (not al_truthy(xal_fix61_expr_list_p(Args, Vt_1))))) of
                                                         true -> nil;
                                                         false ->
-                                                            R0 = xal_typed_expr(al_nth(0, Args), Vt, Tsigs, Tenv, nil, nil),
-                                                            R1 = xal_typed_expr(al_nth(1, Args), Vt, Tsigs, Tenv, nil, nil),
+                                                            R0 = xal_typed_expr(al_nth(0, Args), Vt_1, Tsigs, Tenv, nil, nil),
+                                                            R1 = xal_typed_expr(al_nth(1, Args), Vt_1, Tsigs, Tenv, nil, nil),
                                                             case ((not (R0 =:= nil orelse R0 =:= [])) andalso
                                                                 (not (R1 =:= nil orelse R1 =:= [])) andalso
                                                                 (al_truthy(xal_int_operand_pair_ok_p(al_car(R0), al_car(R1), xal_fx_cmp_op_p(Hd))) orelse
@@ -4587,13 +4594,13 @@ end);
                                                         true -> case (not (Len =:= 2)) of
                                                             true -> nil;
                                                             false ->
-                                                                R0a = xal_typed_expr(al_nth(0, Args), Vt, Tsigs, Tenv, nil, nil),
+                                                                R0a = xal_typed_expr(al_nth(0, Args), Vt_1, Tsigs, Tenv, nil, nil),
                                                                 R1_1 = case (not (R0a =:= nil orelse R0a =:= [])) of
-                                                                    true -> xal_typed_expr(al_nth(1, Args), Vt, Tsigs, Tenv, nil, al_car(R0a));
-                                                                    false -> xal_typed_expr(al_nth(1, Args), Vt, Tsigs, Tenv, nil, nil)
+                                                                    true -> xal_typed_expr(al_nth(1, Args), Vt_1, Tsigs, Tenv, nil, al_car(R0a));
+                                                                    false -> xal_typed_expr(al_nth(1, Args), Vt_1, Tsigs, Tenv, nil, nil)
                                                                 end,
                                                                 R0_1 = case ((R0a =:= nil orelse R0a =:= []) andalso (not (R1_1 =:= nil orelse R1_1 =:= []))) of
-                                                                    true -> xal_typed_expr(al_nth(0, Args), Vt, Tsigs, Tenv, nil, al_car(R1_1));
+                                                                    true -> xal_typed_expr(al_nth(0, Args), Vt_1, Tsigs, Tenv, nil, al_car(R1_1));
                                                                     false -> R0a
                                                                 end,
                                                                 case ((not (R0_1 =:= nil orelse R0_1 =:= [])) andalso
@@ -4614,7 +4621,7 @@ end);
                                                             true -> case (not (Len =:= 1)) of
                                                                 true -> nil;
                                                                 false ->
-                                                                    R_3 = xal_typed_expr(al_car(Args), Vt, Tsigs, Tenv, nil, bool),
+                                                                    R_3 = xal_typed_expr(al_car(Args), Vt_1, Tsigs, Tenv, nil, bool),
                                                                     case al_truthy(xal_boolish_p(R_3)) of
                                                                         true -> al_cons(bool, ("(!" ++ al_cdr(R_3) ++ ")"));
                                                                         false -> nil
@@ -4624,7 +4631,7 @@ end);
                                                                 Hd,
                                                                 Args,
                                                                 Len,
-                                                                Vt,
+                                                                Vt_1,
                                                                 Tsigs,
                                                                 Tenv,
                                                                 PropCtx,

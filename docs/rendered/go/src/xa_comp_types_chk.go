@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 102 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 100 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -2064,16 +2064,6 @@ func xaGtypRdepsLoop(ns any, deps any, rdeps map[any]any) map[any]any {
 	}
 }
 
-// Marks the exact names to retain after touring the full dependency graph.
-// !unique: acc: !map, -> !map
-func xaGtypNameSetExact(names any, acc map[any]any) map[any]any {
-	if (names == nil) {
-		return acc
-	} else {
-		return xaGtypNameSetExact(alTail(names), alPut(acc, alHead(names), true))
-	}
-}
-
 // Explicit-stack DFS in the original edge order, yielding only vertices with an inference step.
 // !unique: seen: !map
 func xaGtypTopoLoop(todo any, stk any, deps any, seen map[any]any, active any, acc any) any {
@@ -2405,7 +2395,7 @@ func xaGtypBuildMono(ks any, gidx any, tpidx any, efidx any, alltp any, st0 any,
 		rawret := alTail(ghit)
 		if ((alTruthy(tpidx) && alHas(tpidx, fn)) || (alTruthy(efidx) && alHas(efidx, fn))) {
 			return xaGtypBuildMono(alTail(ks), gidx, tpidx, efidx, alltp, st0, acc)
-		} else if ((rawret == nil) && alTruthy(xaGtypAllNilP(rawps))) {
+		} else if ((rawret == nil) && alTruthy(xaAirOptKdAllNilP(rawps))) {
 			return xaGtypBuildMono(
 				alTail(ks),
 				gidx,
@@ -2545,7 +2535,7 @@ func xaGtypInferMod(names any, eligible any, funs any, ft2 any, st0 any, hasGen 
 	deps := alHead(cg)
 	selfs := alTail(cg)
 	full := ((!(wlim == nil)) || (!(alLen(nset) == nn)))
-	active := func() any { if alEq(alLen(eligible), nn) { return nil }; return xaGtypNameSetExact(eligible, map[any]any{}) }()
+	active := func() any { if alEq(alLen(eligible), nn) { return nil }; return xaAirOptLcaToSet(eligible, map[any]any{}) }()
 	inames := xaGtypTopoLoop(names, nil, deps, map[any]any{}, active, nil)
 	r1 := xaGtypInferRound(
 		inames,
@@ -3551,11 +3541,11 @@ func xaStrictCheckRawTypeLoop(stk any, st0 any, ctx any, what any) any {
 				args := alTail(t0)
 				fps := func() any { if pairp(args) { return alHead(args) }; return nil }()
 				fret := func() any { if (pairp(args) && pairp(alTail(args))) { return nth(1, args) }; return nil }()
-				s1 := func() any { if alTruthy(xaProperListP(fps)) { return xaRevPrepend(fps, rem) }; return rem }()
+				s1 := func() any { if alTruthy(xaAsmProperListP(fps)) { return xaRevPrepend(fps, rem) }; return rem }()
 				return xaStrictCheckRawTypeLoop(alCons(fret, s1), st0, ctx, what)
 			} else {
 				return xaStrictCheckRawTypeLoop(
-					func() any { if alTruthy(xaProperListP(alTail(t0))) { return xaRevPrepend(alTail(t0), rem) }; return alCons(alTail(t0), rem) }(),
+					func() any { if alTruthy(xaAsmProperListP(alTail(t0))) { return xaRevPrepend(alTail(t0), rem) }; return alCons(alTail(t0), rem) }(),
 					st0,
 					ctx,
 					what,
@@ -3566,20 +3556,6 @@ func xaStrictCheckRawTypeLoop(stk any, st0 any, ctx any, what any) any {
 		} else {
 			return xaStrictCheckRawTypeLoop(rem, st0, ctx, what)
 		}
-	}
-}
-
-// Pushes post-expansion `let`/`let*` initializer expressions onto the `--strict-types` body walk stack without
-// rejecting compiler-synthesized `__xa_*` bindings.
-func xaStrictPushLetBnds(bnds any, rem any) any {
-	if (pairp(bnds) == nil) {
-		return rem
-	} else {
-		b := alHead(bnds)
-		return xaStrictPushLetBnds(
-			alTail(bnds),
-			func() any { if (pairp(b) && pairp(alTail(b))) { return alCons(nth(1, b), rem) }; return rem }(),
-		)
 	}
 }
 
@@ -3645,7 +3621,7 @@ func xaStrictCheckBodyLoop(stk any, st0 any, fn any) any {
 					return xaStrictCheckBodyLoop(alCons(nth(1, args), xaRevPrepend(alTail(alTail(args)), rem)), st0, fn)
 				} else if ((alEqual(hn, "let") || alEqual(hn, "let*")) && pairp(args)) {
 					return xaStrictCheckBodyLoop(
-						xaRevPrepend(alTail(args), xaStrictPushLetBnds(alHead(args), rem)),
+						xaRevPrepend(alTail(args), xaModPushParamTypes(alHead(args), rem)),
 						st0,
 						fn,
 					)
@@ -4126,7 +4102,7 @@ func xaInferTypesModCore(mod any, doChk any, doF64abi any, defer_ any) any {
 							return true
 						} else {
 							tmset := xaTypScanMsetLoop(tops, nil)
-							return xaTypChkLoop(xaTypChkPushAll0(tops, nil, nil), []any{"<top>", ftc, st0, tmset, nil, funs})
+							return xaTypChkLoop(xaAirRtSSrcEdges(tops, nil, nil), []any{"<top>", ftc, st0, tmset, nil, funs})
 						}
 					}()
 					if (alTruthy(oktop) && alTruthy(runGtyp)) {

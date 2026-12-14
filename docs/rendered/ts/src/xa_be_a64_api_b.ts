@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 147 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 141 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -245,7 +245,7 @@ export function xaBeA64SwDeadLbls(ks: unknown, hrefM: unknown, refM: unknown, fa
     const rc = (refM.get(l) ?? null);
     const eb = (cleanM.get(l) ?? null);
     return xaBeA64SwDeadLbls(tail(ks), hrefM, refM, fallM, cleanM, (
-      (al_truthy(xaBeA64PeepLocalLblP(l)) &&
+      (al_truthy(xaBeX64PeepLocalLblP(l)) &&
         (!fallM.has(l)) &&
         (!(eb === null)) &&
         (al_eq(nth(0n, eb), sym("ret")) ||
@@ -303,13 +303,13 @@ export function xaBeA64SwScanPureLoop(xs: unknown, hdr: unknown, k: unknown, int
     const op = head(ins);
     if ((al_eq(op, sym("b")) && al_equal(nth(1n, ins), hdr))) {
       return [reverse(cons(ins, acc)), intM, tgts];
-    } else if ((al_eq(op, sym("lbl")) && al_truthy(xaBeA64PeepLocalLblP(nth(1n, ins))))) {
+    } else if ((al_eq(op, sym("lbl")) && al_truthy(xaBeX64PeepLocalLblP(nth(1n, ins))))) {
       return xaBeA64SwScanPureLoop(tail(xs), hdr, al_wrap((k + 1n)), mapPut(intM, nth(1n, ins), true), tgts, cons(ins, acc));
     } else if ((!(xaBeA64SwBrInfo(ins) === null))) {
       const bi = xaBeA64SwBrInfo(ins);
       const rr = nth(1n, bi);
       const tgt = nth(2n, bi);
-      if (((!al_truthy(xaBeA64PeepLocalLblP(tgt))) ||
+      if (((!al_truthy(xaBeX64PeepLocalLblP(tgt))) ||
         ((rr >= 0n) && (!((al_wrap((1n << (rr & 63n))) & 536805376n) === 0n))))) {
         return null;
       } else {
@@ -482,7 +482,7 @@ export function xaBeA64SwEmitLoopFrs(ks: unknown, pro: unknown, lmap: unknown, a
 export function xaBeA64SwTryPureLoop(prePro: unknown, pro: unknown, rest: unknown, ex2M: unknown, x16Ok: unknown, x17Ok: unknown, cmod: unknown): unknown {
   if (((rest === null) ||
     (!(al_eq(head(head(rest)), sym("lbl")))) ||
-    (!(al_truthy(xaBeA64PeepLocalLblP(nth(1n, head(rest)))))) ||
+    (!(al_truthy(xaBeX64PeepLocalLblP(nth(1n, head(rest)))))) ||
     (xaListLen(pro) > 16n))) {
     return null;
   } else {
@@ -533,7 +533,7 @@ export function xaBeA64TcoFnOkP(xs: unknown, svM: unknown, hasCand: unknown): un
               ? (
                 (!al_truthy(xaBeA64PeepNoreturnTrapP(tgt)))
                   ? al_or(
-                    xaBeA64TcoRtOkP(tgt),
+                    xaBeX64TcoRtOkP(tgt),
                     () => (al_bool((!(svM === null))) && (al_bool((!(al_eq(svM, true)))) && al_bool(svM.has(tgt))))
                   )
                   : null
@@ -711,7 +711,7 @@ export function xaBeA64TcoCollectEpis(xs: unknown, m: unknown): unknown {
     return m;
   } else {
     const ins = head(xs);
-    if ((al_eq(head(ins), sym("lbl")) && al_truthy(xaBeA64PeepLocalLblP(nth(1n, ins))))) {
+    if ((al_eq(head(ins), sym("lbl")) && al_truthy(xaBeX64PeepLocalLblP(nth(1n, ins))))) {
       const ep = xaBeA64TcoMatchEpi(tail(xs), 0n, null, null, null);
       return xaBeA64TcoCollectEpis(tail(xs), ((ep === null) ? m : mapPut(m, nth(1n, ins), head(ep))));
     } else {
@@ -734,7 +734,7 @@ export function xaBeA64TcoRewrite(xs: unknown, svM: unknown, epiM: unknown, acc:
             ? (
               (!al_truthy(xaBeA64PeepNoreturnTrapP(tgt)))
                 ? al_or(
-                  xaBeA64TcoRtOkP(tgt),
+                  xaBeX64TcoRtOkP(tgt),
                   () => (al_bool((!(svM === null))) && (al_bool((!(al_eq(svM, true)))) && al_bool(svM.has(tgt))))
                 )
                 : null
@@ -752,19 +752,6 @@ export function xaBeA64TcoRewrite(xs: unknown, svM: unknown, epiM: unknown, acc:
       return xaBeA64TcoRewrite(tail(xs), svM, epiM, cons(ins, acc));
     }
   }
-}
-
-/**
- * Runtime helpers the sibling TCO may tail-jump to: single-value allocators (`xa-be-a64-peep-rt-sv-p`) whose only
- * failure, out of memory, is a fatal exit. Every other helper can raise a catchable error (`vec-ref` out of bounds,
- * `car` of a non-pair, a non-fixnum `+`), whose backtrace would lose the frame of the function that tail-jumped, the one
- * whose operation failed; x86-64 keeps that call a call, so both targets print the same frames.
- */
-export function xaBeA64TcoRtOkP(lbl: unknown): unknown {
-  return (
-    stringp(lbl) &&
-    (al_equal(lbl, "rt_alloc") || (al_equal(lbl, "rt_alloc_slow") || al_equal(lbl, "rt_b_cons")))
-  );
 }
 
 /**
@@ -958,7 +945,7 @@ export function xaBeA64CcswParseColdBlk(lbl: unknown, xs: unknown, seenBl: unkno
       } else {
         return null;
       }
-    } else if ((al_truthy(seenBl) && al_eq(op, sym("b")) && al_truthy(xaBeA64PeepLocalLblP(nth(1n, ins))))) {
+    } else if ((al_truthy(seenBl) && al_eq(op, sym("b")) && al_truthy(xaBeX64PeepLocalLblP(nth(1n, ins))))) {
       return [sym("cold"), lbl, setupRev, nth(1n, callee), reverse(postRev), ins, usesFp, r1, callee];
     } else if ((al_truthy(seenBl) &&
       al_equal(ins, [sym("mov-rr"), 31n, 29n]) &&
@@ -967,7 +954,7 @@ export function xaBeA64CcswParseColdBlk(lbl: unknown, xs: unknown, seenBl: unkno
       pairp(tail(r1)) &&
       (al_eq(head(nth(1n, r1)), sym("ret")) ||
         (al_eq(head(nth(1n, r1)), sym("b")) &&
-          (!(al_truthy(xaBeA64PeepLocalLblP(nth(1n, nth(1n, r1)))))))))) {
+          (!(al_truthy(xaBeX64PeepLocalLblP(nth(1n, nth(1n, r1)))))))))) {
       return [
         sym("cold"),
         lbl,
@@ -1013,7 +1000,7 @@ export function xaBeA64CcswParseColdBlk(lbl: unknown, xs: unknown, seenBl: unkno
       return null;
     } else if ((!al_truthy(xaBeA64RcsKnownOpP(op)))) {
       return null;
-    } else if ((al_eq(op, sym("adr-lbl")) && al_truthy(xaBeA64PeepLocalLblP(nth(2n, ins))))) {
+    } else if ((al_eq(op, sym("adr-lbl")) && al_truthy(xaBeX64PeepLocalLblP(nth(2n, ins))))) {
       return null;
     } else if ((al_truthy(seenBl) &&
       al_eq(op, sym("ldur-x")) &&
@@ -1088,7 +1075,7 @@ export function xaBeA64CcswMatchHotEpi(xs: unknown, nrest: unknown): unknown {
         const tm = nth(2n, xs);
         return (
           al_eq(head(tm), sym("ret")) ||
-          (al_eq(head(tm), sym("b")) && al_bool((!(al_truthy(xaBeA64PeepLocalLblP(nth(1n, tm)))))))
+          (al_eq(head(tm), sym("b")) && al_bool((!(al_truthy(xaBeX64PeepLocalLblP(nth(1n, tm)))))))
         );
       })()))) {
       return cons(nth(2n, xs), tail(tail(tail(xs))));
@@ -1117,9 +1104,9 @@ export function xaBeA64CcswPartition(xs: unknown, prevTerm: unknown, nCold: unkn
       al_eq(op, sym("stp-pre")) ||
       al_eq(op, sym("ldp-post")))) {
       return [null, null, 0n, null];
-    } else if ((al_eq(op, sym("adr-lbl")) && al_truthy(xaBeA64PeepLocalLblP(nth(2n, ins))))) {
+    } else if ((al_eq(op, sym("adr-lbl")) && al_truthy(xaBeX64PeepLocalLblP(nth(2n, ins))))) {
       return [null, null, 0n, null];
-    } else if ((al_truthy(prevTerm) && al_eq(op, sym("lbl")) && al_truthy(xaBeA64PeepLocalLblP(nth(1n, ins))))) {
+    } else if ((al_truthy(prevTerm) && al_eq(op, sym("lbl")) && al_truthy(xaBeX64PeepLocalLblP(nth(1n, ins))))) {
       const cb = xaBeA64CcswParseColdBlk(nth(1n, ins), r1, null, null, null, null, null, 0n);
       if ((!(cb === null))) {
         const isTrap = al_eq(nth(0n, cb), sym("trap"));
@@ -1237,7 +1224,7 @@ export function xaBeA64CcswEntryCopies(items: unknown, acc: unknown): unknown {
       (nth(1n, it) <= 25n) &&
       (nth(2n, it) >= 0n) &&
       (nth(2n, it) <= 7n) &&
-      (xaBeA64PeepAlGet(nth(1n, it), acc) === null))) {
+      (xaAirRaAlistGetInt(nth(1n, it), acc) === null))) {
       return xaBeA64CcswEntryCopies(tail(items), cons(cons(nth(1n, it), nth(2n, it)), acc));
     } else {
       return cons(reverse(acc), items);
@@ -1274,7 +1261,7 @@ function xaBeA64CcswAssignPrefs(csList: unknown, ecAl: unknown, restMask: unknow
     return cons(usedM, remapM);
   } else {
     const cs = head(csList);
-    const ec = xaBeA64PeepAlGet(cs, ecAl);
+    const ec = xaAirRaAlistGetInt(cs, ecAl);
     const ok = (
       al_bool((!(ec === null))) &&
       (al_bool((ec >= 1n)) && al_bool((((restMask | usedM) & al_wrap((1n << (ec & 63n)))) === 0n)))
@@ -1661,7 +1648,7 @@ export function xaBeA64ShrinkWrap(ir: unknown, fr: unknown, noguardP: unknown, h
             al_truthy(allowSplit)
               ? (
                 pairp(rest)
-                  ? (al_eq(head(head(rest)), sym("lbl")) ? xaBeA64PeepLocalLblP(head(tail(head(rest)))) : null)
+                  ? (al_eq(head(head(rest)), sym("lbl")) ? xaBeX64PeepLocalLblP(head(tail(head(rest)))) : null)
                   : null
               )
               : null
@@ -1793,11 +1780,11 @@ export function xaBeA64ShrinkWrap(ir: unknown, fr: unknown, noguardP: unknown, h
 /** Allocate one direct string alias label (`xjtb_*`) for an edge-copy-free jump-table target block. */
 export function xaBeA64JtblRegBref(bref0: unknown, airFn: unknown, ctx0: unknown, jmap: unknown, cmod: unknown): unknown {
   const bjoinM = al_at(ctx0, 9n);
-  const bref = ((bjoinM === null) ? bref0 : xaBeA64ResolveBref(bref0, bjoinM, 6n));
+  const bref = ((bjoinM === null) ? bref0 : xaBeX64ResolveBref(bref0, bjoinM, 6n));
   const dstBid = ((al_at(ctx0, 7n)).get(xaAirVOpArg1(bref)) ?? null);
   if (((dstBid === null) ||
     jmap.has(dstBid) ||
-    al_truthy(xaBeA64EdgeHasConstP(xaAirVOpArg2(bref))) ||
+    al_truthy(xaBeX64EdgeHasConstP(xaAirVOpArg2(bref))) ||
     pairp(xaBeA64BrefEdgeMovs(bref, airFn, ctx0)))) {
     return cons(jmap, cmod);
   } else {
@@ -1882,7 +1869,7 @@ export function xaBeA64EmitFnBodyEx(airLFn: unknown, raRes: unknown, locMap: unk
   const fattrs = xaAirFnAttrs(airLFn);
   const noguardP = xaAirVHasAttrP(fattrs, "noguard");
   const entryAliases = xaBeA64FnEntryAliases(fattrs, null);
-  const splanM = xaBeA64SavePlanMap(xaAirRaResSavePlan(raRes), new Map());
+  const splanM = xaBeLeafUtAlMap(xaAirRaResSavePlan(raRes), new Map());
   const ctx0 = [fnLblMap, dataMap, locMap, vmap, fr, raRes, blkLblMap, bmap, useCntM, bjoinM, splanM];
   const blks = xaAirFnBlocks(airLFn);
   const jres = (
@@ -1898,7 +1885,7 @@ export function xaBeA64EmitFnBodyEx(airLFn: unknown, raRes: unknown, locMap: unk
   );
   const epiR = ((epiHit === null) ? cons(null, cmod2) : xaCmodLabel(".Lepi_", cmod2));
   const epiInfo = ((epiHit === null) ? null : [head(epiHit), head(epiR), tail(epiHit)]);
-  const noTcP = xaBeA64FnNoTcP(airLFn);
+  const noTcP = xaBeX64FnNoTcP(airLFn);
   const ctx = [
     fnLblMap,
     dataMap,
@@ -2012,51 +1999,13 @@ export function xaBeA64SvInitLoop(funcs: unknown, fnLblMap: unknown, svM: unknow
   }
 }
 
-/** Check whether every tailcall dependency label in `ds` remains present in `sv-m`. */
-export function xaBeA64SvDepsOkP(ds: unknown, svM: unknown): unknown {
-  if ((ds === null)) {
-    return true;
-  } else if ((!svM.has(head(ds)))) {
-    return null;
-  } else {
-    return xaBeA64SvDepsOkP(tail(ds), svM);
-  }
-}
-
-/** One pruning pass of greatest-fixpoint single-value analysis over `deps`, returning `(list sv-m1 next-deps changed-p)`. */
-export function xaBeA64SvPrunePass(deps: unknown, svM: unknown, keep: unknown, chg: unknown): unknown {
-  if ((deps === null)) {
-    return [svM, keep, chg];
-  } else {
-    const ent = head(deps);
-    const flbl = head(ent);
-    if ((!svM.has(flbl))) {
-      return xaBeA64SvPrunePass(tail(deps), svM, keep, chg);
-    } else if (al_truthy(xaBeA64SvDepsOkP(tail(ent), svM))) {
-      return xaBeA64SvPrunePass(tail(deps), svM, cons(ent, keep), chg);
-    } else {
-      return xaBeA64SvPrunePass(tail(deps), mapDel(svM, flbl), keep, true);
-    }
-  }
-}
-
-/** Iterate single-value tailcall pruning to a fixed point. */
-export function xaBeA64SvFixpoint(deps: unknown, svM: unknown): unknown {
-  const pr = xaBeA64SvPrunePass(deps, svM, null, null);
-  if (al_truthy(nth(2n, pr))) {
-    return xaBeA64SvFixpoint(nth(1n, pr), nth(0n, pr));
-  } else {
-    return nth(0n, pr);
-  }
-}
-
 /** Compute the exact set of module function labels guaranteed to return with `[x28 + 224] == 0`. */
 export function xaBeA64ComputeSvLbls(funcs: unknown, fnLblMap: unknown): unknown {
   const ir = xaBeA64SvInitLoop(funcs, fnLblMap, new Map(), null);
   if ((tail(ir) === null)) {
     return head(ir);
   } else {
-    return xaBeA64SvFixpoint(tail(ir), head(ir));
+    return xaBeX64SvFixpoint(tail(ir), head(ir));
   }
 }
 
@@ -2126,7 +2075,7 @@ function xaBeA64ScmScan(xs: unknown, prevTerm: unknown, refM: unknown, nfM: unkn
       case sym("lbl"):
       {
         const l = head(tail(ins));
-        const nf1 = ((al_truthy(prevTerm) && al_truthy(xaBeA64PeepLocalLblP(l))) ? mapPut(nfM, l, true) : nfM);
+        const nf1 = ((al_truthy(prevTerm) && al_truthy(xaBeX64PeepLocalLblP(l))) ? mapPut(nfM, l, true) : nfM);
         return xaBeA64ScmScan(tail(xs), null, refM, nf1, hasCand);
       }
       case sym("b"):
@@ -2292,7 +2241,7 @@ function xaBeA64ScmMatch(xs: unknown, d: unknown, dbit: unknown, sbit: unknown, 
         const isBc = (al_eq(op, sym("bcond")) || al_eq(op, sym("bcond-far")));
         const tgt = (al_truthy(isTb) ? nth(3n, ins) : nth(2n, ins));
         if (((al_truthy(isBc) || (!(head(tail(ins)) === d))) &&
-          al_truthy(xaBeA64PeepLocalLblP(tgt)) &&
+          al_truthy(xaBeX64PeepLocalLblP(tgt)) &&
           al_equal((refM.get(tgt) ?? null), 1n) &&
           nfM.has(tgt) &&
           (!insM.has(tgt)) &&
@@ -2416,7 +2365,7 @@ function xaBeA64ScmQuickHitP(xs: unknown, d: unknown, dbit: unknown, sbit: unkno
         const tgt = (al_truthy(isTb) ? nth(3n, ins) : nth(2n, ins));
         return (
           al_truthy((al_truthy(isBc) ? isBc : al_bool((!(head(tail(ins)) === d)))))
-            ? (al_truthy(xaBeA64PeepLocalLblP(tgt)) ? xaBeA64ScmDeadFtP(tail(xs), dbit, 5n) : null)
+            ? (al_truthy(xaBeX64PeepLocalLblP(tgt)) ? xaBeA64ScmDeadFtP(tail(xs), dbit, 5n) : null)
             : null
         );
       }
@@ -2530,7 +2479,7 @@ function xaBeA64PeepDropDeadJmps(xs: unknown, refM: unknown, dead: unknown, acc:
     const op = head(ins);
     if (al_eq(op, sym("lbl"))) {
       const l = head(tail(ins));
-      if ((al_truthy(xaBeA64PeepLocalLblP(l)) && (!refM.has(l)))) {
+      if ((al_truthy(xaBeX64PeepLocalLblP(l)) && (!refM.has(l)))) {
         return xaBeA64PeepDropDeadJmps(tail(xs), refM, dead, acc);
       } else {
         return xaBeA64PeepDropDeadJmps(tail(xs), refM, null, cons(ins, acc));
@@ -2558,13 +2507,13 @@ function xaBeA64PeepBuildJmpOnly(xs: unknown, jmpM: unknown, hasFt: unknown): un
     const ins = head(xs);
     const r1 = tail(xs);
     const op = head(ins);
-    if ((al_eq(op, sym("lbl")) && al_truthy(xaBeA64PeepLocalLblP(head(tail(ins)))))) {
+    if ((al_eq(op, sym("lbl")) && al_truthy(xaBeX64PeepLocalLblP(head(tail(ins)))))) {
       const l = head(tail(ins));
       const tl = xaBeA64PeepFirstNonlblTail(r1);
       const nxt = ((tl === null) ? null : head(tl));
       if (((!(nxt === null)) &&
         al_eq(head(nxt), sym("b")) &&
-        al_truthy(xaBeA64PeepLocalLblP(head(tail(nxt)))) &&
+        al_truthy(xaBeX64PeepLocalLblP(head(tail(nxt)))) &&
         (!(al_equal(head(tail(nxt)), l))))) {
         return xaBeA64PeepBuildJmpOnly(r1, mapPut(jmpM, l, head(tail(nxt))), hasFt);
       } else {
@@ -3841,8 +3790,7 @@ function xaBeA64PostPeepLoop(xs: unknown, lblM: unknown, linM: unknown, flagM: u
 }
 
 /** True when `tgt` is a non-GC-walking immediate fatal exit trap (never scans `[x29, #-8]` or unwinds catch frames). */
-// local
-function xaBeA64CompactExitTrapP(tgt: unknown): unknown {
+export function xaBeA64CompactExitTrapP(tgt: unknown): unknown {
   return (
     stringp(tgt) &&
     (
@@ -4050,26 +3998,6 @@ function xaBeA64CompactRawFrame(ir: unknown, noTcP: unknown, noguardP: unknown, 
   }
 }
 
-/** True when no block in `blks` forwards multi-value returns via tailcall or `h.catch-ret`. */
-// local
-function xaBeA64NoMvFwdBlksP(blks: unknown, i: unknown, n: unknown): unknown {
-  if ((i >= n)) {
-    return true;
-  } else {
-    const tm = xaAirBlkTerm(xaAirVBlkAt(blks, i));
-    const top = ((tm === null) ? "" : al_str(xaAirTermOp(tm)));
-    if ((al_equal(top, "tailcall") ||
-      al_equal(top, "tailcall.u") ||
-      al_equal(top, "tailcall.rt") ||
-      al_equal(top, "tailcall.clo") ||
-      al_equal(top, "h.catch-ret"))) {
-      return null;
-    } else {
-      return xaBeA64NoMvFwdBlksP(blks, al_wrap((i + 1n)), n);
-    }
-  }
-}
-
 /** Narrow `ret` exit-live from `x0..x7` (`536346879`) to `x0` only (`536346625`) for single-return `no-tc` functions. */
 // local
 function xaBeA64PpFixRetLive(rblks: unknown, acc: unknown): unknown {
@@ -4271,7 +4199,7 @@ function xaBeA64FmlsSingleDst(ins: unknown, ety: unknown, uses: unknown): unknow
   const nm = xaAirVDstName(head(ds));
   if ((pairp(ds) &&
     (tail(ds) === null) &&
-    al_equal(xaAirVDstType(head(ds)), ety) &&
+    al_equal(xaAirVParamType(head(ds)), ety) &&
     al_equal((uses.get(nm) ?? null), 1n))) {
     return [sym("var"), nm];
   } else {
@@ -4321,7 +4249,7 @@ function xaBeA64FmlsGroup(is: unknown, i: unknown, vt: unknown, uses: unknown, t
   const f = al_vec_ref(is, al_wrap((i + 3n)));
   const st = al_vec_ref(is, al_wrap((i + 4n)));
   const sa = xaAirInstArgs(st);
-  const ety = xaAirVDstType(head(xaAirInstDsts(f)));
+  const ety = xaAirVParamType(head(xaAirInstDsts(f)));
   const n = (al_equal(ety, "f64") ? 2n : (al_equal(ety, "f32") ? 4n : 0n));
   const ty = [sym("vec"), ety, n];
   const hasSt = (
@@ -4432,8 +4360,8 @@ function xaBeA64FmlsWalk(bs: unknown, b: unknown, i: unknown, vt: unknown, uses:
 function xaBeA64FmlsReplace(is: unknown, i: unknown, r: unknown): unknown {
   return xaAirListToVec(
     xaRevPrepend(
-      xaAirOptVecToRevList(is, 0n, i, null),
-      xaAppendFast(tail(r), reverse(xaAirOptVecToRevList(is, al_wrap((i + head(r))), al_len(is), null)))
+      xaAirLSmallVecPush(is, 0n, i, null),
+      xaAppendFast(tail(r), reverse(xaAirLSmallVecPush(is, al_wrap((i + head(r))), al_len(is), null)))
     )
   );
 }
@@ -4555,7 +4483,7 @@ function xaBeA64CompileAirFnSvIpra(airLFn0: unknown, fnLblMap: unknown, dataMap:
     const noguardP = xaAirVHasAttrP(xaAirFnAttrs(airLFn), "noguard");
     const blks = xaAirFnBlocks(airLFn);
     const nblks = xaAirVNblks(blks);
-    const blRes = xaBeA64ReserveBlkLbls(nblks, cmod);
+    const blRes = xaBeX64ReserveBlkLbls(nblks, cmod);
     const blkLblMap = head(blRes);
     const cmod1 = tail(blRes);
     const locMap = al_or(xaAirRaResLocVec(raRes), () => xaAirRaResLocMap(raRes));
@@ -4633,7 +4561,7 @@ function xaBeA64CompileAirFnSvIpra(airLFn0: unknown, fnLblMap: unknown, dataMap:
       al_truthy(noTcP)
         ? (
           (!al_truthy(rawMvP))
-            ? ((xaListLen(xaAirFnRets(airLFn)) <= 1n) ? xaBeA64NoMvFwdBlksP(blks, 0n, nblks) : null)
+            ? ((xaListLen(xaAirFnRets(airLFn)) <= 1n) ? xaBeX64NoMvFwdBlksP(blks, 0n, nblks) : null)
             : null
         )
         : null
@@ -4746,16 +4674,6 @@ export function xaBeA64CompileFnWithTgt(airLFn: unknown, fnLblMap: unknown, data
 /** Compile one AIR-L function to peephole-optimized AArch64 IR using a fresh AArch64 RA target. */
 export function xaBeA64CompileFnOpts(airLFn: unknown, fnLblMap: unknown, dataMap: unknown, cmod: unknown, fastRaP: unknown, checkP: unknown): unknown {
   return xaBeA64CompileFnWithTgt(airLFn, fnLblMap, dataMap, cmod, fastRaP, checkP, xaAirRaTargetA64());
-}
-
-/** Build a lookup map from AIR module `(data name kind payload)` declarations. */
-export function xaBeA64BuildDataMapLoop(entries: unknown, dm: unknown): unknown {
-  if ((entries === null)) {
-    return dm;
-  } else {
-    const d = head(entries);
-    return xaBeA64BuildDataMapLoop(tail(entries), mapPut(dm, al_str(nth(0n, d)), [al_str(nth(1n, d)), nth(2n, d)]));
-  }
 }
 
 /** Compile a list of AIR-L functions sequentially with a hoisted RA target and optional module IPRA while threading `cmod`. */

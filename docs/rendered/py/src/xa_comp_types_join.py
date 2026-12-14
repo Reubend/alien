@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 149 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 146 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -584,7 +584,7 @@ def xa_gtyp_refine_adt_var(vnm, tagk, env0, state, dyn):
                     rawvars = nth(2, tm)
                     if ((idx >= 0) and (idx < xa_list_len(rawvars))):
                         rawfields = tail(nth(idx, rawvars))
-                        tmap = (xa_gtyp_bind_tmap(tparams, targs, None) if al_truthy(isgen) else None)
+                        tmap = (xa_ta_bind_submap(tparams, targs, None) if al_truthy(isgen) else None)
                         vfields = xa_gtyp_raw_list(rawfields, tmap, st0, None)
                         rt = (
                             (
@@ -913,7 +913,7 @@ def xa_gtyp_narrow_struct_type(base, cur, truth, strict, boxed, subst, st0):
             return xa_gtyp_narrow_struct_type(base, None, truth, strict, boxed, subst, st0)
     elif (pairp(inner) and al_equal(head(inner), "u")):
         ms = xa_gtyp_u_members([inner], None)
-        if al_truthy(xa_gtyp_u_unk_member_p(ms)):
+        if al_truthy(xa_air_opt_bw_any_nil_p(ms)):
             return None
         else:
             return xa_gtyp_narrow_or_sp(base, ms, isopt, truth, boxed, subst, st0)
@@ -1014,22 +1014,13 @@ def xa_gtyp_u_members(stk, acc):
     else:
         return xa_gtyp_u_members(tail(stk), cons(head(stk), acc))
 
-# True when a member list holds an unknown member (`any`), which would absorb a narrowed union into `any`.
-def xa_gtyp_u_unk_member_p(ms):
-    if (ms is None):
-        return None
-    elif (head(ms) is None):
-        return True
-    else:
-        return xa_gtyp_u_unk_member_p(tail(ms))
-
 # Narrows a fold's two-sided union `u` through 1-arg builtin predicate `bn` member by member, as a closed union narrows
 # (`xa-gtyp-narrow-or-pred`): a held `functionp` keeps `(fn (Port) i64)` rather than the bare `fn` that accepts every
 # argument, and a held test no member can pass leaves the branch dead (bottom). A union with an unknown member stays
 # as it is, so every use still checks it member by member.
 def xa_gtyp_narrow_u_pred(bn, u, isopt, truth, st0):
     ms = xa_gtyp_u_members([u], None)
-    if al_truthy(xa_gtyp_u_unk_member_p(ms)):
+    if al_truthy(xa_air_opt_bw_any_nil_p(ms)):
         return None
     elif (al_truthy(truth) and (xa_gtyp_or_filter_may(bn, ms, st0, None) is None)):
         return cons(True, "__err__")
@@ -1460,13 +1451,6 @@ def xa_gtyp_gen_pred_p(rhn, base, funs, st0):
         else:
             return None
 
-# Pushes every condition in `xs` paired with polarity `truth` onto narrowing worklist `stk`.
-def xa_gtyp_narrow_push(xs, truth, stk):
-    if (xs is None):
-        return stk
-    else:
-        return xa_gtyp_narrow_push(tail(xs), truth, cons(cons(head(xs), truth), stk))
-
 # Polarity-aware flow-sensitive type narrowing for `if`, `cond`, `and`, `or` handling nullable vars,
 # `(null x)`, `(not c)`, builtin type predicates, genuine `<struct>-p`/`<data>-p` predicates, and ADT tags.
 def xa_gtyp_narrow_env_loop(stk, env, state, dyn):
@@ -1497,12 +1481,12 @@ def xa_gtyp_narrow_env_loop(stk, env, state, dyn):
             __xar_case_k = hd
             if al_equal(__xar_case_k, sym("and")):
                 if al_truthy(truth):
-                    return xa_gtyp_narrow_env_loop(xa_gtyp_narrow_push(reverse(args), True, rem), env, state, dyn)
+                    return xa_gtyp_narrow_env_loop(xa_air_opt_kd_add_ref_aliases(reverse(args), True, rem), env, state, dyn)
                 else:
                     return xa_gtyp_narrow_env_loop(rem, env, state, dyn)
             elif al_equal(__xar_case_k, sym("or")):
                 if (truth is None):
-                    return xa_gtyp_narrow_env_loop(xa_gtyp_narrow_push(reverse(args), None, rem), env, state, dyn)
+                    return xa_gtyp_narrow_env_loop(xa_air_opt_kd_add_ref_aliases(reverse(args), None, rem), env, state, dyn)
                 elif (pairp(args) and (tail(args) is None)):
                     return xa_gtyp_narrow_env_loop(cons(cons(head(args), True), rem), env, state, dyn)
                 else:
@@ -1844,7 +1828,7 @@ def xa_gtyp_lit_ctor_expr_p(e, env, state):
                 (
                     (
                         lambda hs:
-                            (xa_gtyp_builtin_head_p(hs, env, state) if (al_equal(hs, "list") or al_equal(hs, "vec")) else (((xa_proper_list_p(nth(1, e)) if pairp(nth(1, e)) else None) if pairp(tail(e)) else None) if al_equal(hs, "quote") else (True if al_equal(hs, "__xa_vec_lit") else None)))
+                            (xa_gtyp_builtin_head_p(hs, env, state) if (al_equal(hs, "list") or al_equal(hs, "vec")) else (((xa_asm_proper_list_p(nth(1, e)) if pairp(nth(1, e)) else None) if pairp(tail(e)) else None) if al_equal(hs, "quote") else (True if al_equal(hs, "__xa_vec_lit") else None)))
                     )(string_downcase(str(head(e))))
                     if (not (head(e) is None))
                     else None
@@ -1852,7 +1836,7 @@ def xa_gtyp_lit_ctor_expr_p(e, env, state):
                 if symbolp(head(e))
                 else None
             )
-            if al_truthy(xa_proper_list_p(e))
+            if al_truthy(xa_asm_proper_list_p(e))
             else None
         )
         if pairp(e)
@@ -2481,12 +2465,12 @@ def xa_gtyp_lit_list_len(x, env, state):
         return None
     elif (symbolp(head(x)) and al_equal(str(head(x)), "quote") and al_equal(xa_list_len(tail(x)), 1)):
         q = nth(1, x)
-        if (pairp(q) and al_truthy(xa_proper_list_p(q))):
+        if (pairp(q) and al_truthy(xa_asm_proper_list_p(q))):
             return xa_list_len(q)
         else:
             return None
     elif (symbolp(head(x)) and
-        al_truthy(xa_proper_list_p(x)) and
+        al_truthy(xa_asm_proper_list_p(x)) and
         al_equal(xa_bi_name(str(head(x))), "list") and
         al_truthy(xa_gtyp_unshadowed_bi_p(str(head(x)), env, state))):
         return xa_list_len(tail(x))
@@ -2786,7 +2770,7 @@ def xa_gtyp_eval_vecset_struct(hn, tp, name, targs, idx, tidx, tval, state, dyn)
         al_truthy(xa_fixnum_fits(idx)) and
         (idx >= 1) and
         (idx <= xa_list_len(nth(2, tm)))):
-        tmap = xa_gtyp_bind_tmap(nth(1, tm), targs, None)
+        tmap = xa_ta_bind_submap(nth(1, tm), targs, None)
         expf = xa_gtyp_raw_eval(nth((idx - 1), nth(2, tm)), tmap, st0, None)
         if ((not (xa_gtyp_deref(expf, head(dyn1)) is None)) and (xa_gtyp_deref(tval, head(dyn1)) is None)):
             return cons(wide, dyn1)
@@ -2882,7 +2866,7 @@ def xa_gtyp_slot_strict_fit_p(stk, subst):
             elif (al_equal(nth(1, a), "tuple") and
                 al_equal(nth(1, b), "vec") and
                 al_equal(xa_list_len(nth(2, b)), 1)):
-                return xa_gtyp_slot_strict_fit_p(xa_gtyp_push_all_to_one(nth(2, a), head(nth(2, b)), rem), subst)
+                return xa_gtyp_slot_strict_fit_p(xa_air_opt_kd_add_ref_aliases(nth(2, a), head(nth(2, b)), rem), subst)
             elif (al_equal(nth(1, a), "pair") and
                 al_equal(xa_list_len(nth(2, a)), 2) and
                 al_equal(nth(1, b), "list") and
@@ -2912,7 +2896,7 @@ def xa_gtyp_fits_all_slots(ts, tval, dyn):
 # (`xa-gtyp-het-obl-collect`); nil when none owes a negative effect claim.
 def xa_gtyp_vecset_obl(t0, tval, subst):
     own = (xa_gtyp_het_own_obl(t0, subst) if (pairp(t0) and al_equal(head(t0), "h")) else (xa_gtyp_het_obl_collect(nth(2, t0), subst, None) if (pairp(t0) and al_equal(head(t0), "g") and al_equal(nth(1, t0), "tuple")) else xa_gtyp_het_obl_collect([t0], subst, None)))
-    return xa_gtyp_het_obl_union(own, xa_gtyp_het_obl_collect([tval], subst, None))
+    return xa_air_wproof_atoms_union(own, xa_gtyp_het_obl_collect([tval], subst, None))
 
 # Type of a `vec-set`/`put` that widens `t0` to the bare vector `wide`: an element-less heterogeneous vector owing
 # the obligations `xa-gtyp-vecset-obl` collects, so `(vec-set (vec 1 "a") 0 pure-g)` reads back no `any`.
@@ -3195,7 +3179,7 @@ def xa_gtyp_quote_add_hds(val, subst, hds, hn):
         d = (val if (subst is None) else xa_gtyp_deref(val, subst))
         if (d is None):
             return cons(sym("bad"), hn)
-        elif al_truthy(xa_gtyp_or_member_p(d, hds)):
+        elif al_truthy(xa_air_h2l_bce_mem_p(d, hds)):
             return cons(hds, hn)
         elif (hn >= xa_gtyp_or_lim()):
             return cons(sym("bad"), hn)
@@ -3281,7 +3265,7 @@ def xa_gtyp_quote_eval(qv, kstk, dyn):
             flat = xa_gtyp_quote_flat_list(qv, sym("init"), None, None)
             if (not al_eq(flat, sym("fallback"))):
                 return xa_gtyp_quote_cont(flat, kstk, dyn)
-            elif al_truthy(xa_proper_list_p(qv)):
+            elif al_truthy(xa_asm_proper_list_p(qv)):
                 return xa_gtyp_quote_eval(head(qv), cons([3, sym("init"), None, None, 0, tail(qv), None], kstk), dyn)
             else:
                 return xa_gtyp_quote_eval(head(qv), cons([1, tail(qv)], kstk), dyn)
@@ -3299,7 +3283,7 @@ def xa_gtyp_quote_add_hds_raw(val, subst, hds, hn):
         d = xa_gtyp_deref(val, subst)
         if (d is None):
             return cons(sym("bad"), hn)
-        elif al_truthy(xa_gtyp_or_member_p(d, hds)):
+        elif al_truthy(xa_air_h2l_bce_mem_p(d, hds)):
             return cons(hds, hn)
         elif (hn >= xa_gtyp_or_lim()):
             return cons(sym("bad"), hn)
@@ -3338,7 +3322,7 @@ def xa_gtyp_quote_cont_elem(fr, rem, val, dyn):
     if ((not (sval is None)) and al_equal(sval, acc)):
         hr = (
             cons(hds, hn)
-            if (al_eq(hds, sym("bad")) or al_truthy(xa_gtyp_or_member_p(val, hds)))
+            if (al_eq(hds, sym("bad")) or al_truthy(xa_air_h2l_bce_mem_p(val, hds)))
             else xa_gtyp_quote_add_hds_raw(val, head(dyn), hds, hn)
         )
         return xa_gtyp_quote_elem_next(acc, hasany, head(hr), tail(hr), todo, rem, dyn, nrm)
@@ -3429,18 +3413,13 @@ def xa_gtyp_quote_cont(val, kstk, dyn):
         else:
             return xa_gtyp_quote_cont(["g", "pair", [nth(1, fr), val]], rem, dyn)
 
-# Predicate returning `t` when every element in a raw parameter type list is `nil` (unannotated).
-def xa_gtyp_all_nil_p(xs):
-    if (xs is None):
-        return True
-    elif (not (head(xs) is None)):
-        return None
-    else:
-        return xa_gtyp_all_nil_p(tail(xs))
-
 # Tests whether a recorded `" ?gfn:"` raw signature has no declared parameter or return type annotations.
 def xa_gtyp_rawsig_untyped_p(ghit):
-    return (True if (ghit is None) else (xa_gtyp_all_nil_p(head(ghit)) if (tail(ghit) is None) else None))
+    return (
+        True
+        if (ghit is None)
+        else (xa_air_opt_kd_all_nil_p(head(ghit)) if (tail(ghit) is None) else None)
+    )
 
 # Erases a freshly allocated unification variable `("uv" gid)` to `nil` (`any`) when it remained unconstrained.
 def xa_gtyp_own_uv_or_nil(rt, gid):
@@ -3525,10 +3504,10 @@ def xa_gtyp_append_obl(ts, subst, acc):
         return acc
     else:
         d = xa_gtyp_deref(head(ts), subst)
-        return xa_gtyp_append_obl(tail(ts), subst, (xa_gtyp_het_obl_union(acc, xa_gtyp_het_own_obl(d, subst)) if (pairp(d) and al_equal(head(d), "h")) else (acc if (xa_gtyp_eff_claim_neg_p(d, subst) is None) else (xa_gtyp_het_obl_union(acc, [xa_gtyp_resolve_eval(head(nth(2, d)), subst, None)]) if (pairp(d) and
+        return xa_gtyp_append_obl(tail(ts), subst, (xa_air_wproof_atoms_union(acc, xa_gtyp_het_own_obl(d, subst)) if (pairp(d) and al_equal(head(d), "h")) else (acc if (xa_gtyp_eff_claim_neg_p(d, subst) is None) else (xa_air_wproof_atoms_union(acc, [xa_gtyp_resolve_eval(head(nth(2, d)), subst, None)]) if (pairp(d) and
             al_equal(head(d), "g") and
             al_equal(nth(1, d), "list") and
-            al_equal(xa_list_len(nth(2, d)), 1)) else xa_gtyp_het_obl_union(acc, [xa_gtyp_resolve_eval(d, subst, None)])))))
+            al_equal(xa_list_len(nth(2, d)), 1)) else xa_air_wproof_atoms_union(acc, [xa_gtyp_resolve_eval(d, subst, None)])))))
 
 def xa_gtyp_non_pair_loop(stk):
     if (stk is None):

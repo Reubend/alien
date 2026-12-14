@@ -511,9 +511,9 @@ export function xaDwaCsMark(evs: unknown, p: unknown, acc: unknown): unknown {
   if ((evs === null)) {
     return reverse(cons(cons(p, xaDwcPk(4n, 21n, 0n)), acc));
   } else if ((head(head(evs)) === p)) {
-    return xaDwcRevOnto(cons(cons(p, xaDwcPk(4n, 21n, 0n)), acc), tail(evs));
+    return xaObjWasmBs(cons(cons(p, xaDwcPk(4n, 21n, 0n)), acc), tail(evs));
   } else if ((head(head(evs)) > p)) {
-    return xaDwcRevOnto(cons(cons(p, xaDwcPk(4n, 21n, 0n)), acc), evs);
+    return xaObjWasmBs(cons(cons(p, xaDwcPk(4n, 21n, 0n)), acc), evs);
   } else {
     return xaDwaCsMark(tail(evs), p, cons(head(evs), acc));
   }

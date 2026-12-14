@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 142 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 136 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -162,17 +162,6 @@ func alPut(m any, k, v any) any {
 }
 func alHas(m any, k any) bool { if mp, ok := m.(map[any]any); ok { _, ok := mp[k]; return ok }; panic("map-has: expected map") }
 func alBigInt(s string) any { panic("Alien integer literal " + s + " exceeds the Go view's 64-bit range") }
-
-// Lookup integer key `k` in peephole alist `al`, returning its cdr or nil.
-func xaBeX64PeepAlGet(k any, al any) any {
-	if (al == nil) {
-		return nil
-	} else if (alHead(alHead(al)) == k) {
-		return alTail(alHead(al))
-	} else {
-		return xaBeX64PeepAlGet(k, alTail(al))
-	}
-}
 
 // Return true if GPR `r` appears as destination or source in register-copy alist `al`.
 func xaBeX64PeepAlHasCopyP(r any, al any) any {
@@ -636,7 +625,7 @@ func xaBeX64PeepCopyRoot(r any, copyM any, fuel any) any {
 	if ((copyM == nil) || (fuel <= 0)) {
 		return r
 	} else {
-		hit := xaBeX64PeepAlGet(r, copyM)
+		hit := xaAirRaAlistGetInt(r, copyM)
 		if (hit == nil) {
 			return r
 		} else {
@@ -852,7 +841,7 @@ func xaBeX64PeepConstSet(r any, v any, constM any) any {
 	if ((r == 4) || (r == 5)) {
 		return constM
 	} else {
-		return alCons(alCons(r, v), func() any { if (constM == nil) { return nil }; return xaBeX64PeepAlDelConst(r, constM, nil) }())
+		return alCons(alCons(r, v), func() any { if (constM == nil) { return nil }; return xaBeX64PeepAlDelSlotOff(r, constM, nil) }())
 	}
 }
 
@@ -872,7 +861,7 @@ func xaBeX64PeepStaticJcc(cc any, lastFlags any, constM any) any {
 	} else {
 		tag := alHead(lf)
 		if ((alEq(tag, alSym("test-rr")) && (nth(1, lf) == nth(2, lf))) || alEq(tag, alSym("logic"))) {
-			k := xaBeX64PeepAlGet(
+			k := xaAirRaAlistGetInt(
 				func() any { if alEq(tag, alSym("logic")) { return alTail(lf) }; return nth(1, lf) }(),
 				constM,
 			)
@@ -904,7 +893,7 @@ func xaBeX64PeepStaticJcc(cc any, lastFlags any, constM any) any {
 			}
 		} else if alEq(tag, alSym("cmp-ri")) {
 			imm := nth(2, lf)
-			k := xaBeX64PeepAlGet(nth(1, lf), constM)
+			k := xaAirRaAlistGetInt(nth(1, lf), constM)
 			if (alEq(k, alSym("nz")) && alEqual(imm, 0)) {
 				__xar_case_k := cc
 				switch __xar_case_k {
@@ -1271,7 +1260,7 @@ func xaBeX64PeepAlIsect(a1 any, a2 any, acc any) any {
 		return acc
 	} else {
 		p := alHead(a1)
-		hit := xaBeX64PeepAlGet(alHead(p), a2)
+		hit := xaAirRaAlistGetInt(alHead(p), a2)
 		if ((!(hit == nil)) && alEqual(hit, alTail(p))) {
 			return xaBeX64PeepAlIsect(alTail(a1), a2, alCons(p, acc))
 		} else {
@@ -1310,31 +1299,6 @@ func xaBeX64PeepRecordEdgeEx(tgt any, copyM any, slotM any, constM any, backM an
 	}
 }
 
-// Return true if key `r` is bound in constant-reg alist `al`.
-func xaBeX64PeepAlHasConstP(r any, al any) any {
-	if (al == nil) {
-		return nil
-	} else if (alHead(alHead(al)) == r) {
-		return true
-	} else {
-		return xaBeX64PeepAlHasConstP(r, alTail(al))
-	}
-}
-
-// Tail-recursively filter constant-reg binding `r` from `const-m`.
-func xaBeX64PeepAlDelConstLoop(r any, al any, acc any) any {
-	if (al == nil) {
-		return acc
-	} else {
-		p := alHead(al)
-		return xaBeX64PeepAlDelConstLoop(
-			r,
-			alTail(al),
-			func() any { if (alHead(p) == r) { return acc }; return alCons(p, acc) }(),
-		)
-	}
-}
-
 // Return a GPR in `const-m` (excluding `rsp`/`rbp`/`forbid`) already holding `imm`, or -1.
 // local
 func xaBeX64PeepFindConstReg(imm any, constM any, forbid any) any {
@@ -1354,34 +1318,6 @@ func xaBeX64PeepFindConstReg(imm any, constM any, forbid any) any {
 	}
 }
 
-// Swap condition code `cc` for reversed operand order (`cmp b, a` -> `cmp a, b`), or nil if unswappable.
-// local
-func xaBeX64PeepSwapCc(cc any) any {
-	if alEqual(cc, "e") {
-		return "e"
-	} else if alEqual(cc, "ne") {
-		return "ne"
-	} else if alEqual(cc, "l") {
-		return "g"
-	} else if alEqual(cc, "g") {
-		return "l"
-	} else if alEqual(cc, "le") {
-		return "ge"
-	} else if alEqual(cc, "ge") {
-		return "le"
-	} else if alEqual(cc, "b") {
-		return "a"
-	} else if alEqual(cc, "a") {
-		return "b"
-	} else if alEqual(cc, "be") {
-		return "ae"
-	} else if alEqual(cc, "ae") {
-		return "be"
-	} else {
-		return nil
-	}
-}
-
 // Rewrite swapped `(22 a b)` when `last-flags` is `('cmp-rr b a)` and next op is `setcc`/`jcc` with dead post-flags; else nil.
 // local
 func xaBeX64PeepTrySwapCmp(a any, b any, r1 any, refM any, lastFlags any) any {
@@ -1394,7 +1330,7 @@ func xaBeX64PeepTrySwapCmp(a any, b any, r1 any, refM any, lastFlags any) any {
 	} else {
 		nx := alHead(r1)
 		nop := alHead(nx)
-		scc := func() any { if ((nop == 140) || (nop == 5) || (nop == 6)) { return xaBeX64PeepSwapCc(nth(1, nx)) }; return nil }()
+		scc := func() any { if ((nop == 140) || (nop == 5) || (nop == 6)) { return xaBeX64SwapCc(nth(1, nx)) }; return nil }()
 		if (scc == nil) {
 			return nil
 		} else if ((nop == 140) && alTruthy(xaBeX64PeepFlagsDeadNextP(alTail(r1), alTail(refM), 8))) {
@@ -1406,15 +1342,6 @@ func xaBeX64PeepTrySwapCmp(a any, b any, r1 any, refM any, lastFlags any) any {
 		} else {
 			return nil
 		}
-	}
-}
-
-// Remove any constant-reg binding for `r` from `const-m` (zero-alloc when absent).
-func xaBeX64PeepAlDelConst(r any, al any, acc any) any {
-	if ((acc == nil) && (!(alTruthy(xaBeX64PeepAlHasConstP(r, al))))) {
-		return al
-	} else {
-		return xaBeX64PeepAlDelConstLoop(r, al, acc)
 	}
 }
 
@@ -1764,8 +1691,8 @@ func xaBeX64PeepRunExTail(ins any, op any, r1 any, refM any, safeSlotMin any, ha
 		off := nth(2, ins)
 		r := nth(3, ins)
 		if (!(base == 5)) {
-			rc := func() any { if (constM == nil) { return nil }; return xaBeX64PeepAlGet(r, constM) }()
-			km1 := func() any { if (constM == nil) { return nil }; return xaBeX64PeepAlDelConst(-1, constM, nil) }()
+			rc := func() any { if (constM == nil) { return nil }; return xaAirRaAlistGetInt(r, constM) }()
+			km1 := func() any { if (constM == nil) { return nil }; return xaBeX64PeepAlDelSlotOff(-1, constM, nil) }()
 			if (numberp(rc) && alTruthy(xaBeX64I32Fits(rc))) {
 				return xaBeX64PeepRunEx(
 					r1,
@@ -1798,7 +1725,7 @@ func xaBeX64PeepRunExTail(ins any, op any, r1 any, refM any, safeSlotMin any, ha
 				)
 			}
 		} else if ((off < 0) && (off >= safeSlotMin)) {
-			cached := func() any { if (slotM == nil) { return nil }; return xaBeX64PeepAlGet(off, slotM) }()
+			cached := func() any { if (slotM == nil) { return nil }; return xaAirRaAlistGetInt(off, slotM) }()
 			if ((!(cached == nil)) && (cached == r)) {
 				return xaBeX64PeepRunEx(
 					r1,
@@ -1851,7 +1778,7 @@ func xaBeX64PeepRunExTail(ins any, op any, r1 any, refM any, safeSlotMin any, ha
 	case 4:
 		r := alHead(alTail(ins))
 		imm := nth(2, ins)
-		curK := func() any { if (constM == nil) { return nil }; return xaBeX64PeepAlGet(r, constM) }()
+		curK := func() any { if (constM == nil) { return nil }; return xaAirRaAlistGetInt(r, constM) }()
 		cmovK := func() any {
 			if ((r == 11) &&
 				pairp(r1) &&
@@ -1905,7 +1832,7 @@ func xaBeX64PeepRunExTail(ins any, op any, r1 any, refM any, safeSlotMin any, ha
 			cm1 := func() any { if (copyM == nil) { return nil }; return xaBeX64PeepAlDelCopy(r, copyM, nil) }()
 			am1 := func() any { if (andM == nil) { return nil }; return xaBeX64PeepAlDelAnd(r, andM, nil) }()
 			sm1 := xaBeX64PeepAlXferSlotReg(r, copyM, slotM)
-			km0 := func() any { if (constM == nil) { return nil }; return xaBeX64PeepAlDelConst(r, constM, nil) }()
+			km0 := func() any { if (constM == nil) { return nil }; return xaBeX64PeepAlDelSlotOff(r, constM, nil) }()
 			km1 := func() any { if ((r == 4) || (r == 5)) { return km0 }; return alCons(alCons(r, imm), km0) }()
 			if (alEqual(imm, 0) && alTruthy(xaBeX64PeepFlagsDeadNextP(r1, alTail(refM), 8))) {
 				return xaBeX64PeepRunEx(
@@ -2117,7 +2044,7 @@ func xaBeX64PeepRunExTail(ins any, op any, r1 any, refM any, safeSlotMin any, ha
 	case 22:
 		a := alHead(alTail(ins))
 		b := nth(2, ins)
-		bc := func() any { if (constM == nil) { return nil }; return xaBeX64PeepAlGet(b, constM) }()
+		bc := func() any { if (constM == nil) { return nil }; return xaAirRaAlistGetInt(b, constM) }()
 		sw := func() any { if (numberp(bc) && alTruthy(xaBeX64I32Fits(bc))) { return nil }; return xaBeX64PeepTrySwapCmp(a, b, r1, refM, lastFlags) }()
 		if (numberp(bc) && alTruthy(xaBeX64I32Fits(bc))) {
 			return xaBeX64PeepRunEx(
@@ -2249,7 +2176,7 @@ func xaBeX64PeepRunExTail(ins any, op any, r1 any, refM any, safeSlotMin any, ha
 		cm1 := func() any { if (copyM == nil) { return nil }; return xaBeX64PeepAlDelCopy(r, copyM, nil) }()
 		am1 := func() any { if (andM == nil) { return nil }; return xaBeX64PeepAlDelAnd(r, andM, nil) }()
 		sm1 := xaBeX64PeepAlXferSlotReg(r, copyM, slotM)
-		km1 := func() any { if (constM == nil) { return nil }; return xaBeX64PeepAlDelConst(r, constM, nil) }()
+		km1 := func() any { if (constM == nil) { return nil }; return xaBeX64PeepAlDelSlotOff(r, constM, nil) }()
 		lf1 := xaBeX64PeepFlagsOnDef(lastFlags, r)
 		return xaBeX64PeepRunEx(
 			func() any { if alTruthy(fold) { return alTail(r1) }; return r1 }(),
@@ -2287,7 +2214,7 @@ func xaBeX64PeepRunExTail(ins any, op any, r1 any, refM any, safeSlotMin any, ha
 		cm1 := func() any { if (copyM == nil) { return nil }; return xaBeX64PeepAlDelCopy(d, copyM, nil) }()
 		am1 := func() any { if (andM == nil) { return nil }; return xaBeX64PeepAlDelAnd(d, andM, nil) }()
 		sm1 := func() any { if ((fls == nil) && ((nth(2, ins) == 5) || (nth(3, ins) == 5))) { return nil }; return xaBeX64PeepAlXferSlotReg(d, copyM, slotM) }()
-		km1 := func() any { if (constM == nil) { return nil }; return xaBeX64PeepAlDelConst(d, constM, nil) }()
+		km1 := func() any { if (constM == nil) { return nil }; return xaBeX64PeepAlDelSlotOff(d, constM, nil) }()
 		lf1 := xaBeX64PeepFlagsOnDef(lastFlags, d)
 		return xaBeX64PeepRunEx(
 			func() any { if (fls == nil) { return r1 }; return alTail(r1) }(),
@@ -2611,7 +2538,7 @@ func xaBeX64PeepArm145(ins any, r1 any, refM any, safeSlotMin any, hasJtblP any,
 			cm1 := func() any { if (copyM == nil) { return nil }; return xaBeX64PeepAlDelCopy(d, copyM, nil) }()
 			am1 := func() any { if (andM == nil) { return nil }; return xaBeX64PeepAlDelAnd(d, andM, nil) }()
 			sm1 := xaBeX64PeepAlXferSlotReg(d, copyM, slotM)
-			km1 := func() any { if (constM == nil) { return nil }; return xaBeX64PeepAlDelConst(d, constM, nil) }()
+			km1 := func() any { if (constM == nil) { return nil }; return xaBeX64PeepAlDelSlotOff(d, constM, nil) }()
 			lf1 := xaBeX64PeepFlagsOnDef(lastFlags, d)
 			return xaBeX64PeepRunEx(
 				alCons(nst, alTail(r1)),
@@ -2632,7 +2559,7 @@ func xaBeX64PeepArm145(ins any, r1 any, refM any, safeSlotMin any, hasJtblP any,
 		cm1 := func() any { if (copyM == nil) { return nil }; return xaBeX64PeepAlDelCopy(d, copyM, nil) }()
 		am1 := func() any { if (andM == nil) { return nil }; return xaBeX64PeepAlDelAnd(d, andM, nil) }()
 		sm1 := xaBeX64PeepAlXferSlotReg(d, copyM, slotM)
-		km1 := func() any { if (constM == nil) { return nil }; return xaBeX64PeepAlDelConst(d, constM, nil) }()
+		km1 := func() any { if (constM == nil) { return nil }; return xaBeX64PeepAlDelSlotOff(d, constM, nil) }()
 		lf1 := xaBeX64PeepFlagsOnDef(lastFlags, d)
 		return xaBeX64PeepRunEx(
 			r1,
@@ -2685,7 +2612,7 @@ func xaBeX64PeepArm189(ins any, r1 any, refM any, safeSlotMin any, hasJtblP any,
 		cm1 := func() any { if (copyM == nil) { return nil }; return xaBeX64PeepAlDelCopy(r, xaBeX64PeepAlDelCopy(d, copyM, nil), nil) }()
 		am1 := func() any { if (andM == nil) { return nil }; return xaBeX64PeepAlDelAnd(r, xaBeX64PeepAlDelAnd(d, andM, nil), nil) }()
 		sm1 := func() any { if (slotM == nil) { return nil }; return xaBeX64PeepAlDelSlotReg(r, xaBeX64PeepAlDelSlotReg(d, slotM, nil), nil) }()
-		km1 := func() any { if (constM == nil) { return nil }; return xaBeX64PeepAlDelConst(r, xaBeX64PeepAlDelConst(d, constM, nil), nil) }()
+		km1 := func() any { if (constM == nil) { return nil }; return xaBeX64PeepAlDelSlotOff(r, xaBeX64PeepAlDelSlotOff(d, constM, nil), nil) }()
 		return xaBeX64PeepRunEx(
 			coal,
 			refM,
@@ -2704,7 +2631,7 @@ func xaBeX64PeepArm189(ins any, r1 any, refM any, safeSlotMin any, hasJtblP any,
 		cm1 := func() any { if (copyM == nil) { return nil }; return xaBeX64PeepAlDelCopy(d, copyM, nil) }()
 		am1 := func() any { if (andM == nil) { return nil }; return xaBeX64PeepAlDelAnd(d, andM, nil) }()
 		sm1 := func() any { if (slotM == nil) { return nil }; return xaBeX64PeepAlDelSlotReg(d, slotM, nil) }()
-		km1 := func() any { if (constM == nil) { return nil }; return xaBeX64PeepAlDelConst(d, constM, nil) }()
+		km1 := func() any { if (constM == nil) { return nil }; return xaBeX64PeepAlDelSlotOff(d, constM, nil) }()
 		return xaBeX64PeepRunEx(
 			r1,
 			refM,
@@ -2845,7 +2772,7 @@ func xaBeX64PeepArm24(ins any, r1 any, refM any, safeSlotMin any, hasJtblP any, 
 	cm1 := func() any { if (copyM == nil) { return nil }; return xaBeX64PeepAlDelCopy(d, copyM, nil) }()
 	am1 := func() any { if (andM == nil) { return nil }; return xaBeX64PeepAlDelAnd(d, andM, nil) }()
 	sm1 := xaBeX64PeepAlXferSlotReg(d, copyM, slotM)
-	km1 := func() any { if (constM == nil) { return nil }; return xaBeX64PeepAlDelConst(d, constM, nil) }()
+	km1 := func() any { if (constM == nil) { return nil }; return xaBeX64PeepAlDelSlotOff(d, constM, nil) }()
 	return xaBeX64PeepRunEx(
 		r1,
 		refM,
@@ -2900,7 +2827,7 @@ func xaBeX64PeepArm143(ins any, r1 any, refM any, safeSlotMin any, hasJtblP any,
 	cm1 := func() any { if (copyM == nil) { return nil }; return xaBeX64PeepAlDelCopy(d, copyM, nil) }()
 	am1 := func() any { if (andM == nil) { return nil }; return xaBeX64PeepAlDelAnd(d, andM, nil) }()
 	sm1 := xaBeX64PeepAlXferSlotReg(d, copyM, slotM)
-	km1 := func() any { if (constM == nil) { return nil }; return xaBeX64PeepAlDelConst(d, constM, nil) }()
+	km1 := func() any { if (constM == nil) { return nil }; return xaBeX64PeepAlDelSlotOff(d, constM, nil) }()
 	lf1 := xaBeX64PeepFlagsOnDef(lastFlags, d)
 	return xaBeX64PeepRunEx(
 		func() any { if alTruthy(dropMask) { return alTail(r1) }; return r1 }(),
@@ -2942,7 +2869,7 @@ func xaBeX64PeepArm34(ins any, r1 any, refM any, safeSlotMin any, hasJtblP any, 
 		cm1 := func() any { if (copyM == nil) { return nil }; return xaBeX64PeepAlDelCopy(d, copyM, nil) }()
 		am1 := func() any { if (andM == nil) { return nil }; return xaBeX64PeepAlDelAnd(d, andM, nil) }()
 		sm1 := xaBeX64PeepAlXferSlotReg(d, copyM, slotM)
-		km1 := func() any { if (constM == nil) { return nil }; return xaBeX64PeepAlDelConst(d, constM, nil) }()
+		km1 := func() any { if (constM == nil) { return nil }; return xaBeX64PeepAlDelSlotOff(d, constM, nil) }()
 		return xaBeX64PeepRunEx(
 			r1,
 			refM,
@@ -2969,7 +2896,7 @@ func xaBeX64PeepRunExTailB(ins any, op any, r1 any, refM any, safeSlotMin any, h
 		cm1 := func() any { if (copyM == nil) { return nil }; return xaBeX64PeepAlDelCopy(d, copyM, nil) }()
 		am1 := func() any { if (andM == nil) { return nil }; return xaBeX64PeepAlDelAnd(d, andM, nil) }()
 		sm1 := xaBeX64PeepAlXferSlotReg(d, copyM, slotM)
-		km1 := func() any { if (constM == nil) { return nil }; return xaBeX64PeepAlDelConst(d, constM, nil) }()
+		km1 := func() any { if (constM == nil) { return nil }; return xaBeX64PeepAlDelSlotOff(d, constM, nil) }()
 		lf1 := xaBeX64PeepFlagsOnDef(lastFlags, d)
 		return xaBeX64PeepRunEx(
 			r1,
@@ -2990,7 +2917,7 @@ func xaBeX64PeepRunExTailB(ins any, op any, r1 any, refM any, safeSlotMin any, h
 		cm1 := func() any { if (copyM == nil) { return nil }; return xaBeX64PeepAlDelCopy(d, copyM, nil) }()
 		am1 := func() any { if (andM == nil) { return nil }; return xaBeX64PeepAlDelAnd(d, andM, nil) }()
 		sm1 := xaBeX64PeepAlXferSlotReg(d, copyM, slotM)
-		km1 := func() any { if (constM == nil) { return nil }; return xaBeX64PeepAlDelConst(d, constM, nil) }()
+		km1 := func() any { if (constM == nil) { return nil }; return xaBeX64PeepAlDelSlotOff(d, constM, nil) }()
 		lf0 := xaBeX64PeepFlagsOnDef(lastFlags, d)
 		if (pairp(r1) &&
 			(alHead(alHead(r1)) == 141) &&
@@ -3031,7 +2958,7 @@ func xaBeX64PeepRunExTailB(ins any, op any, r1 any, refM any, safeSlotMin any, h
 		off := alHead(alTail(ins))
 		imm := nth(2, ins)
 		if ((off == 224) && alEqual(imm, 0)) {
-			if (!(xaBeX64PeepAlGet(-1, constM) == nil)) {
+			if (!(xaAirRaAlistGetInt(-1, constM) == nil)) {
 				return xaBeX64PeepRunEx(
 					r1,
 					refM,
@@ -3063,7 +2990,7 @@ func xaBeX64PeepRunExTailB(ins any, op any, r1 any, refM any, safeSlotMin any, h
 				)
 			}
 		} else if ((off >= 217) && (off <= 231)) {
-			km1 := func() any { if (constM == nil) { return nil }; return xaBeX64PeepAlDelConst(-1, constM, nil) }()
+			km1 := func() any { if (constM == nil) { return nil }; return xaBeX64PeepAlDelSlotOff(-1, constM, nil) }()
 			return xaBeX64PeepRunEx(
 				r1,
 				refM,
@@ -3102,10 +3029,10 @@ func xaBeX64PeepRunExTailB(ins any, op any, r1 any, refM any, safeSlotMin any, h
 			(!(constM == nil)) &&
 			(!(pairp(acc) && (alHead(alHead(acc)) == 4) && alEqual(alHead(alTail(alHead(acc))), 11))) &&
 			alTruthy(func() any {
-				kv := xaBeX64PeepAlGet(11, constM)
+				kv := xaAirRaAlistGetInt(11, constM)
 				return (numberp(kv) && (!f64p(kv)) && (kv >= 2) && (kv <= 8))
 			}())) {
-			kv := xaBeX64PeepAlGet(11, constM)
+			kv := xaAirRaAlistGetInt(11, constM)
 			return xaBeX64PeepRunEx(
 				r1,
 				refM,
@@ -3120,8 +3047,8 @@ func xaBeX64PeepRunExTailB(ins any, op any, r1 any, refM any, safeSlotMin any, h
 				edgeCm,
 				alCons([]any{150, 216, kv}, acc),
 			)
-		} else if ((off == 224) && (!(constM == nil)) && alEqual(xaBeX64PeepAlGet(r, constM), 0)) {
-			km1 := func() any { if (!(xaBeX64PeepAlGet(-1, constM) == nil)) { return constM }; return alCons(alCons(-1, true), constM) }()
+		} else if ((off == 224) && (!(constM == nil)) && alEqual(xaAirRaAlistGetInt(r, constM), 0)) {
+			km1 := func() any { if (!(xaAirRaAlistGetInt(-1, constM) == nil)) { return constM }; return alCons(alCons(-1, true), constM) }()
 			return xaBeX64PeepRunEx(
 				r1,
 				refM,
@@ -3137,7 +3064,7 @@ func xaBeX64PeepRunExTailB(ins any, op any, r1 any, refM any, safeSlotMin any, h
 				alCons(ins, acc),
 			)
 		} else if ((off >= 217) && (off <= 231)) {
-			km1 := func() any { if (constM == nil) { return nil }; return xaBeX64PeepAlDelConst(-1, constM, nil) }()
+			km1 := func() any { if (constM == nil) { return nil }; return xaBeX64PeepAlDelSlotOff(-1, constM, nil) }()
 			return xaBeX64PeepRunEx(
 				r1,
 				refM,
@@ -3172,7 +3099,7 @@ func xaBeX64PeepRunExTailB(ins any, op any, r1 any, refM any, safeSlotMin any, h
 		cm1 := func() any { if (copyM == nil) { return nil }; return xaBeX64PeepAlDelCopy(11, copyM, nil) }()
 		am1 := func() any { if (andM == nil) { return nil }; return xaBeX64PeepAlDelAnd(11, andM, nil) }()
 		sm1 := xaBeX64PeepAlXferSlotReg(11, copyM, slotM)
-		km1 := func() any { if (constM == nil) { return nil }; return xaBeX64PeepAlDelConst(11, constM, nil) }()
+		km1 := func() any { if (constM == nil) { return nil }; return xaBeX64PeepAlDelSlotOff(11, constM, nil) }()
 		lf1 := xaBeX64PeepFlagsOnDef(lastFlags, 11)
 		return xaBeX64PeepRunEx(
 			r1,
@@ -3204,7 +3131,7 @@ func xaBeX64PeepRunExTailB(ins any, op any, r1 any, refM any, safeSlotMin any, h
 			alCons(ins, acc),
 		)
 	case 41, 43, 45, 188, 211, 248:
-		km1 := func() any { if (constM == nil) { return nil }; return xaBeX64PeepAlDelConst(-1, constM, nil) }()
+		km1 := func() any { if (constM == nil) { return nil }; return xaBeX64PeepAlDelSlotOff(-1, constM, nil) }()
 		if ((alHead(alTail(ins)) == 5) || (nth(2, ins) == 5)) {
 			return xaBeX64PeepRunEx(
 				r1,
@@ -3240,7 +3167,7 @@ func xaBeX64PeepRunExTailB(ins any, op any, r1 any, refM any, safeSlotMin any, h
 		base := alHead(alTail(ins))
 		off := nth(2, ins)
 		if (!(base == 5)) {
-			km1 := func() any { if (constM == nil) { return nil }; return xaBeX64PeepAlDelConst(-1, constM, nil) }()
+			km1 := func() any { if (constM == nil) { return nil }; return xaBeX64PeepAlDelSlotOff(-1, constM, nil) }()
 			return xaBeX64PeepRunEx(
 				r1,
 				refM,
@@ -3289,7 +3216,7 @@ func xaBeX64PeepRunExTailB(ins any, op any, r1 any, refM any, safeSlotMin any, h
 		}
 	case 39, 136, 144, 96, 98, 115:
 		if (!(alHead(alTail(ins)) == 5)) {
-			km1 := func() any { if (constM == nil) { return nil }; return xaBeX64PeepAlDelConst(-1, constM, nil) }()
+			km1 := func() any { if (constM == nil) { return nil }; return xaBeX64PeepAlDelSlotOff(-1, constM, nil) }()
 			return xaBeX64PeepRunEx(
 				r1,
 				refM,
@@ -3326,7 +3253,7 @@ func xaBeX64PeepRunExTailB(ins any, op any, r1 any, refM any, safeSlotMin any, h
 		am1 := func() any { if (andM == nil) { return nil }; return xaBeX64PeepAlDelAnd(d, andM, nil) }()
 		sm1 := xaBeX64PeepAlXferSlotReg(d, copyM, slotM)
 		zself := ((op == 27) && (d == nth(2, ins)))
-		km0 := func() any { if (constM == nil) { return nil }; return xaBeX64PeepAlDelConst(d, constM, nil) }()
+		km0 := func() any { if (constM == nil) { return nil }; return xaBeX64PeepAlDelSlotOff(d, constM, nil) }()
 		km1 := func() any { if (alTruthy(zself) && (!(d == 4)) && (!(d == 5))) { return alCons(alCons(d, 0), km0) }; return km0 }()
 		return xaBeX64PeepRunEx(
 			r1,
@@ -3380,7 +3307,7 @@ func xaBeX64PeepRunExTailB(ins any, op any, r1 any, refM any, safeSlotMin any, h
 		cm1 := func() any { if (copyM == nil) { return nil }; return xaBeX64PeepAlDelCopy(d, copyM, nil) }()
 		am1 := func() any { if (andM == nil) { return nil }; return xaBeX64PeepAlDelAnd(d, andM, nil) }()
 		sm1 := xaBeX64PeepAlXferSlotReg(d, copyM, slotM)
-		km1 := func() any { if (constM == nil) { return nil }; return xaBeX64PeepAlDelConst(d, constM, nil) }()
+		km1 := func() any { if (constM == nil) { return nil }; return xaBeX64PeepAlDelSlotOff(d, constM, nil) }()
 		lf1 := xaBeX64PeepFlagsOnDef(lastFlags, d)
 		return xaBeX64PeepRunEx(
 			r1,
@@ -3431,7 +3358,7 @@ func xaBeX64PeepRunExTailB(ins any, op any, r1 any, refM any, safeSlotMin any, h
 			cm1 := func() any { if (copyM == nil) { return nil }; return xaBeX64PeepAlDelCopy(d, copyM, nil) }()
 			am1 := func() any { if (andM == nil) { return nil }; return xaBeX64PeepAlDelAnd(d, andM, nil) }()
 			sm1 := xaBeX64PeepAlXferSlotReg(d, copyM, slotM)
-			km1 := func() any { if (constM == nil) { return nil }; return xaBeX64PeepAlDelConst(d, constM, nil) }()
+			km1 := func() any { if (constM == nil) { return nil }; return xaBeX64PeepAlDelSlotOff(d, constM, nil) }()
 			return xaBeX64PeepRunEx(
 				r1,
 				refM,
@@ -3499,7 +3426,7 @@ func xaBeX64PeepRunExTailB(ins any, op any, r1 any, refM any, safeSlotMin any, h
 		cm1 := func() any { if (copyM == nil) { return nil }; return xaBeX64PeepAlDelCopy(d, copyM, nil) }()
 		am1 := func() any { if (andM == nil) { return nil }; return xaBeX64PeepAlDelAnd(d, andM, nil) }()
 		sm1 := xaBeX64PeepAlXferSlotReg(d, copyM, slotM)
-		km0 := func() any { if (constM == nil) { return nil }; return xaBeX64PeepAlDelConst(d, constM, nil) }()
+		km0 := func() any { if (constM == nil) { return nil }; return xaBeX64PeepAlDelSlotOff(d, constM, nil) }()
 		km1 := func() any { if ((op == 163) && (d == nth(2, ins)) && (!(d == 4)) && (!(d == 5))) { return alCons(alCons(d, 0), km0) }; return km0 }()
 		return xaBeX64PeepRunEx(
 			r1,
@@ -3648,7 +3575,7 @@ func xaBeX64PeepArm0(ins any, r1 any, refM any, safeSlotMin any, hasJtblP any, c
 					(alHead(ps) >= safeSlotMin) &&
 					((!alTruthy(fallP)) ||
 						alTruthy(func() any {
-							h := xaBeX64PeepAlGet(alHead(ps), slotM)
+							h := xaAirRaAlistGetInt(alHead(ps), slotM)
 							return ((!(h == nil)) && (h == alTail(ps)))
 						}()))) {
 					return []any{ps}
@@ -3661,8 +3588,8 @@ func xaBeX64PeepArm0(ins any, r1 any, refM any, safeSlotMin any, hasJtblP any, c
 				if (pairp(pc) &&
 					((!alTruthy(fallP)) ||
 						alTruthy(func() any {
-							h1 := xaBeX64PeepAlGet(alHead(pc), copyM)
-							h2 := xaBeX64PeepAlGet(alTail(pc), copyM)
+							h1 := xaAirRaAlistGetInt(alHead(pc), copyM)
+							h2 := xaAirRaAlistGetInt(alTail(pc), copyM)
 							return (((!(h1 == nil)) && (h1 == alTail(pc))) || ((!(h2 == nil)) && (h2 == alHead(pc))))
 						}()))) {
 					return []any{pc}
@@ -3707,7 +3634,7 @@ func xaBeX64PeepArm0(ins any, r1 any, refM any, safeSlotMin any, hasJtblP any, c
 func xaBeX64PeepArm1(ins any, r1 any, refM any, safeSlotMin any, hasJtblP any, copyM any, andM any, slotM any, constM any, lastFlags any, backM any, edgeCm any, acc any) any {
 	d := alHead(alTail(ins))
 	s := nth(2, ins)
-	sc := func() any { if (constM == nil) { return nil }; return xaBeX64PeepAlGet(s, constM) }()
+	sc := func() any { if (constM == nil) { return nil }; return xaAirRaAlistGetInt(s, constM) }()
 	fcl := func() any { if (pairp(r1) && (!(d == 4)) && (!(d == 5)) && (!(d == s))) { return xaBeX64PeepFoldLeaLoad([]any{14, d, s, 0}, alHead(r1)) }; return nil }()
 	cs := func() any { if (fcl == nil) { return xaBeX64PeepTryCommSwap(d, s, r1, refM) }; return nil }()
 	if (d == s) {
@@ -3889,7 +3816,7 @@ func xaBeX64PeepArm1(ins any, r1 any, refM any, safeSlotMin any, hasJtblP any, c
 		ins1 := alHead(r1)
 		imm := nth(2, ins1)
 		r2 := alTail(r1)
-		curAnd := func() any { if (andM == nil) { return nil }; return xaBeX64PeepAlGet(d, andM) }()
+		curAnd := func() any { if (andM == nil) { return nil }; return xaAirRaAlistGetInt(d, andM) }()
 		nextCmpP := alAnd(
 			(!(curAnd == nil)),
 			func() any {
@@ -3934,7 +3861,7 @@ func xaBeX64PeepArm1(ins any, r1 any, refM any, safeSlotMin any, hasJtblP any, c
 			cm1 := func() any { if (copyM == nil) { return nil }; return xaBeX64PeepAlDelCopy(d, copyM, nil) }()
 			am1 := alCons(alCons(d, alCons(s, imm)), func() any { if (andM == nil) { return nil }; return xaBeX64PeepAlDelAnd(d, andM, nil) }())
 			sm1 := xaBeX64PeepAlXferSlotReg(d, copyM, slotM)
-			km1 := func() any { if (constM == nil) { return nil }; return xaBeX64PeepAlDelConst(d, constM, nil) }()
+			km1 := func() any { if (constM == nil) { return nil }; return xaBeX64PeepAlDelSlotOff(d, constM, nil) }()
 			return xaBeX64PeepRunEx(
 				r2,
 				refM,
@@ -3952,8 +3879,8 @@ func xaBeX64PeepArm1(ins any, r1 any, refM any, safeSlotMin any, hasJtblP any, c
 		}
 	} else if ((!(copyM == nil)) &&
 		alTruthy(func() any {
-			c1 := xaBeX64PeepAlGet(d, copyM)
-			c2 := xaBeX64PeepAlGet(s, copyM)
+			c1 := xaAirRaAlistGetInt(d, copyM)
+			c2 := xaAirRaAlistGetInt(s, copyM)
 			return (((!(c1 == nil)) && (c1 == s)) || ((!(c2 == nil)) && (c2 == d)))
 		}())) {
 		return xaBeX64PeepRunEx(
@@ -4125,7 +4052,7 @@ func xaBeX64PeepArm1(ins any, r1 any, refM any, safeSlotMin any, hasJtblP any, c
 		cm1 := func() any { if ((d == 4) || (d == 5) || (s == 4) || (s == 5)) { return cm0 }; return alCons(alCons(d, s), cm0) }()
 		am1 := func() any { if (andM == nil) { return nil }; return xaBeX64PeepAlDelAnd(d, andM, nil) }()
 		sm1 := xaBeX64PeepAlXferSlotReg(d, copyM, slotM)
-		km1 := func() any { if (constM == nil) { return nil }; return xaBeX64PeepAlDelConst(d, constM, nil) }()
+		km1 := func() any { if (constM == nil) { return nil }; return xaBeX64PeepAlDelSlotOff(d, constM, nil) }()
 		lf1 := xaBeX64PeepFlagsOnDef(lastFlags, d)
 		return xaBeX64PeepRunEx(
 			r1,
@@ -4150,7 +4077,7 @@ func xaBeX64PeepArm2(ins any, r1 any, refM any, safeSlotMin any, hasJtblP any, c
 	base := nth(2, ins)
 	off := nth(3, ins)
 	spP := ((base == 5) && (off < 0) && (off >= safeSlotMin))
-	cached := func() any { if (alTruthy(spP) && (!(slotM == nil))) { return xaBeX64PeepAlGet(off, slotM) }; return nil }()
+	cached := func() any { if (alTruthy(spP) && (!(slotM == nil))) { return xaAirRaAlistGetInt(off, slotM) }; return nil }()
 	if ((!(cached == nil)) && (cached == r)) {
 		return xaBeX64PeepRunEx(
 			r1,
@@ -4190,7 +4117,7 @@ func xaBeX64PeepArm2(ins any, r1 any, refM any, safeSlotMin any, hasJtblP any, c
 			func() any { if (alTruthy(spP) && (!(slotM == nil))) { return xaBeX64PeepAlDelSlotOff(off, slotM, nil) }; return slotM }(),
 		)
 		sm1 := func() any { if (alTruthy(spP) && (!(r == 5))) { return alCons(alCons(off, r), sm0) }; return sm0 }()
-		km1 := func() any { if (constM == nil) { return nil }; return xaBeX64PeepAlDelConst(r, constM, nil) }()
+		km1 := func() any { if (constM == nil) { return nil }; return xaBeX64PeepAlDelSlotOff(r, constM, nil) }()
 		lf1 := xaBeX64PeepFlagsOnDef(lastFlags, r)
 		return xaBeX64PeepRunEx(
 			r1,
@@ -4372,7 +4299,7 @@ func xaBeX64PeepArm14(ins any, r1 any, refM any, safeSlotMin any, hasJtblP any, 
 		am1 := func() any { if (andM == nil) { return nil }; return xaBeX64PeepAlDelAnd(r, andM, nil) }()
 		fpEsc := ((alHead(folded) == 148) && ((nth(2, folded) == 5) || (nth(3, folded) == 5)))
 		sm1 := func() any { if alTruthy(fpEsc) { return nil }; return xaBeX64PeepAlXferSlotReg(r, copyM, slotM) }()
-		km1 := func() any { if (constM == nil) { return nil }; return xaBeX64PeepAlDelConst(r, constM, nil) }()
+		km1 := func() any { if (constM == nil) { return nil }; return xaBeX64PeepAlDelSlotOff(r, constM, nil) }()
 		lf1 := xaBeX64PeepFlagsOnDef(lastFlags, r)
 		return xaBeX64PeepRunEx(
 			alTail(r1),
@@ -4567,7 +4494,7 @@ func xaBeX64PeepArm14(ins any, r1 any, refM any, safeSlotMin any, hasJtblP any, 
 		cm1 := func() any { if (copyM == nil) { return nil }; return xaBeX64PeepAlDelCopy(d, copyM, nil) }()
 		am1 := func() any { if (andM == nil) { return nil }; return xaBeX64PeepAlDelAnd(d, andM, nil) }()
 		sm1 := func() any { if ((nth(2, ins) == 5) && (nth(3, ins) < 0)) { return nil }; return xaBeX64PeepAlXferSlotReg(d, copyM, slotM) }()
-		km1 := func() any { if (constM == nil) { return nil }; return xaBeX64PeepAlDelConst(d, constM, nil) }()
+		km1 := func() any { if (constM == nil) { return nil }; return xaBeX64PeepAlDelSlotOff(d, constM, nil) }()
 		lf1 := xaBeX64PeepFlagsOnDef(lastFlags, d)
 		return xaBeX64PeepRunEx(
 			r1,
@@ -6405,21 +6332,12 @@ func xaBeX64HbRwHdr(xs any, lbl any, lblIn any, d int64, s int64, plen int64, ne
 	} else {
 		ins := alHead(xs)
 		if ((alHead(ins) == 0) && alEqual(nth(1, ins), lbl)) {
-			after := xaBeX64HbDropN(alTail(xs), alWrap((plen + 1)))
+			after := xaAirIpaDrop(alTail(xs), alWrap((plen + 1)))
 			hdr := xaAppendFast([]any{ins, []any{1, d, s}, []any{51}, []any{0, lblIn}}, newP)
 			return xaAppendFast(reverse(acc), xaAppendFast(hdr, after))
 		} else {
 			return xaBeX64HbRwHdr(alTail(xs), lbl, lblIn, d, s, plen, newP, alCons(ins, acc))
 		}
-	}
-}
-
-// local
-func xaBeX64HbDropN(xs any, n int64) any {
-	if ((n <= 0) || (xs == nil)) {
-		return xs
-	} else {
-		return xaBeX64HbDropN(alTail(xs), alWrap((n - 1)))
 	}
 }
 

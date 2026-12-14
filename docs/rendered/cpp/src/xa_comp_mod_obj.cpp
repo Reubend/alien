@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 202 fns, 0 structs | 22 effectful]
+// [Alien pure view (cpp) | 194 fns, 0 structs | 22 effectful]
 
 #include <any>
 #include <cstddef>
@@ -481,7 +481,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 
 [[nodiscard]] AlVal xa_air_prep_cmod_mt_stash(auto forms, auto caps_str, auto shk, auto o2, auto contracts, auto tc_mode, auto mt_opts, auto allow_stash);
 [[nodiscard]] AlVal xa_obj_rt_extra_roots_opts(auto lib_p, auto has_ffi_p, auto exact_ffi_p, auto bclo_flbls);
-[[nodiscard]] AlVal xa_obj_str_set_loop(auto xs, auto m);
 [[nodiscard]] AlVal xa_obj_extern_c_syms(auto exts, auto acc);
 [[nodiscard]] AlVal xa_obj_init_rt_roots_qs(auto cmod, auto f64_p, auto qs_p);
 [[nodiscard]] AlVal xa_obj_init_rt_roots_for(auto cmod, auto f64_p);
@@ -794,8 +793,8 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 /// Build the set of legitimate external symbols of a relocatable object: every libc/libSystem symbol the runtime
 /// imports (PAL call-ext targets) plus the user's extern-c C symbols.
 [[nodiscard]] AlVal xa_obj_allowed_exts(auto exts) {
-  const auto m0 = xa_obj_str_set_loop(xa_air_rt_pal_import_names(), AlMap{});
-  return xa_obj_str_set_loop(xa_obj_extern_c_syms(exts, nullptr), m0);
+  const auto m0 = xa_obj_x64_str_set(xa_air_rt_pal_import_names(), AlMap{});
+  return xa_obj_x64_str_set(xa_obj_extern_c_syms(exts, nullptr), m0);
 }
 
 /// Target-aware xa-obj-allowed-exts: Windows objects also import the Win32 PAL symbols (kernel32 and friends) and the
@@ -803,21 +802,12 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 [[nodiscard]] AlVal xa_obj_allowed_exts_td(auto exts, auto td) {
   const auto m = xa_obj_allowed_exts(exts);
   if ((!al_is_null(td)) && al_truthy(xa_air_rt_target_windows_p(td))) {
-    return xa_obj_str_set_loop(
+    return xa_obj_x64_str_set(
       al_cons("GetLastError", al_cons("SetLastError", xa_air_rt_pal_win_import_names())),
       m
     );
   } else {
     return m;
-  }
-}
-
-/// Insert every string of xs into map m as a key mapped to t.
-[[nodiscard]] AlVal xa_obj_str_set_loop(auto xs, auto m) {
-  if (al_is_null(xs)) {
-    return m;
-  } else {
-    return xa_obj_str_set_loop(al_tail(xs), al_put(m, al_head(xs), true));
   }
 }
 
@@ -891,15 +881,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     } else {
       return xa_obj_a64_check_dup_labels(al_tail(forms), watch, seen);
     }
-  }
-}
-
-/// Insert the car of every (label . offset) pair (relocated .bss buffers) into map m as a key mapped to t.
-[[nodiscard]] AlVal xa_obj_pair_key_set(auto pairs, auto m) {
-  if (al_is_null(pairs)) {
-    return m;
-  } else {
-    return xa_obj_pair_key_set(al_tail(pairs), al_put(m, al_head(al_head(pairs)), true));
   }
 }
 
@@ -2156,16 +2137,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// Insert all labels defined in template `sdefs` (`(lbl . off)`) into defined-label map `m`.
-// local
-[[nodiscard]] AlVal xa_obj_x64_sdefs_add_defs(auto sdefs, auto m) {
-  if (al_is_null(sdefs)) {
-    return m;
-  } else {
-    return xa_obj_x64_sdefs_add_defs(al_tail(sdefs), al_put(m, al_head(al_head(sdefs)), true));
-  }
-}
-
 /// Emit compact forwarding stubs using O(1) kept-name membership map `kept-m`.
 // local
 [[nodiscard]] AlVal xa_obj_x64_compact_stubs_live_m(auto alts, auto kept_m, auto ref_m, auto seen, auto acc) {
@@ -2424,21 +2395,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     rt_cacc,
     live_fns
   );
-}
-
-/// Insert each builtin closure's target function label from `bclo-refs` via `bclo-tbl` into label map `m`.
-// local
-[[nodiscard]] AlVal xa_obj_add_bclo_flbls(auto bclo_refs, auto bclo_tbl, auto m) {
-  if (al_is_null(bclo_refs)) {
-    return m;
-  } else {
-    const auto ent = xa_sb_get_val(al_head(bclo_refs), bclo_tbl);
-    return xa_obj_add_bclo_flbls(
-      al_tail(bclo_refs),
-      bclo_tbl,
-      al_if(al_is_pair(ent), [&]() { return xa_sb_put(al_head(ent), true, m); }, [&]() { return m; })
-    );
-  }
 }
 
 /// Build shaken x86-64 object trampolines (omitting dead GC, tail-guard, call_clo_vec, try/unwind, clone, sandbox, HW leaves).
@@ -2747,7 +2703,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     [[maybe_unused]] const auto _x_th_6 = xa_obj_x64_collect_ref_lbls(init_ir, _x_th_5);
     [[maybe_unused]] const auto _x_th_7 = xa_obj_x64_irs_collect_ref_lbls(rt_irs, _x_th_6);
     [[maybe_unused]] const auto _x_th_8 = xa_obj_x64_irs_collect_ref_lbls(u_irs, _x_th_7);
-    return xa_obj_add_bclo_flbls(bclo_refs, bclo_tbl, _x_th_8);
+    return xa_be_a64_add_bclo_flbls(bclo_refs, bclo_tbl, _x_th_8);
   }();
   const auto udata0 = xa_build_user_data_shaken_fns(modf, code_refs, kept_fns, kept_flbls);
   const auto udata = al_if(al_truthy(sa_p), [&]() { return xa_append_fast(udata0, xa_obj_x64_sa_anchor_data()); }, [&]() { return udata0; });
@@ -2793,9 +2749,9 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   const auto rt_split = xa_rt_bss_split(xa_append_fast(rt_base, rt_pal), int64_t{0}, int64_t{49});
   const auto rt_bss_labels = al_tail(al_tail(rt_split));
   const auto ndata = xa_norm_insts(xa_append_fast(al_head(rt_split), udata));
-  const auto watch = xa_obj_str_set_loop(
+  const auto watch = xa_obj_x64_str_set(
     al_if(al_truthy(lib_p), [&]() { return xa_obj_life_names_opt(lib_pfx, eb_p); }, [&]() { return al_list("main"); }),
-    xa_obj_str_set_loop(xa_obj_export_c_syms(exps, nullptr), AlMap{})
+    xa_obj_x64_str_set(xa_obj_export_c_syms(exps, nullptr), AlMap{})
   );
   [[maybe_unused]] const auto _dup = xa_obj_x64_sdefs_check_dup(
     rt_sdefs,
@@ -2811,7 +2767,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     [[maybe_unused]] const auto _x_th_2 = xa_rt_bss_bind_labels(rt_bss_labels, int64_t{0}, _x_th_1);
     [[maybe_unused]] const auto _x_th_3 = xa_obj_x64_collect_defs(ncode, _x_th_2);
     [[maybe_unused]] const auto _x_th_4 = xa_obj_x64_collect_defs(ndata, _x_th_3);
-    return xa_obj_x64_sdefs_add_defs(rt_sdefs, _x_th_4);
+    return xa_air_opt_sb_add_ps(rt_sdefs, _x_th_4);
   }();
   [[maybe_unused]] const auto _xcol = xa_obj_check_extern_collisions(exts, def_m);
   const auto ext_syms0 = xa_obj_x64_collect_exts(ncode, def_m, AlMap{}, nullptr);
@@ -2820,7 +2776,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     xa_obj_x64_cacc_collect_exts(
       al_reverse(rt_cacc),
       def_m,
-      xa_obj_str_set_loop(ext_syms0, AlMap{}),
+      xa_obj_x64_str_set(ext_syms0, AlMap{}),
       nullptr
     )
   );
@@ -3090,7 +3046,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
           [[maybe_unused]] const auto _x_th_6 = xa_obj_x64_collect_ref_lbls(init_ir, _x_th_5);
           [[maybe_unused]] const auto _x_th_7 = xa_obj_x64_irs_collect_ref_lbls(rt_irs, _x_th_6);
           [[maybe_unused]] const auto _x_th_8 = xa_obj_x64_irs_collect_ref_lbls(u_irs, _x_th_7);
-          return xa_obj_add_bclo_flbls(bclo_refs, bclo_tbl, _x_th_8);
+          return xa_be_a64_add_bclo_flbls(bclo_refs, bclo_tbl, _x_th_8);
         } else {
           return nullptr;
         }
@@ -3106,7 +3062,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         [[maybe_unused]] const auto _x_th_6 = xa_obj_x64_collect_ref_lbls(init_ir, _x_th_5);
         [[maybe_unused]] const auto _x_th_7 = xa_obj_x64_irs_collect_ref_lbls(rt_irs, _x_th_6);
         [[maybe_unused]] const auto _x_th_8 = xa_obj_x64_irs_collect_ref_lbls(u_irs, _x_th_7);
-        return xa_obj_add_bclo_flbls(bclo_refs, bclo_tbl, _x_th_8);
+        return xa_be_a64_add_bclo_flbls(bclo_refs, bclo_tbl, _x_th_8);
       }();
       const auto rt_fns = xa_air_mod_funcs(rt_mod);
       const auto tramp_base = xa_obj_x64_tramps_shaken(
@@ -3149,9 +3105,9 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       );
       const auto rt_bss_labels = al_tail(al_tail(rt_split));
       const auto ndata = xa_norm_insts(al_head(rt_split));
-      const auto watch = xa_obj_str_set_loop(
+      const auto watch = xa_obj_x64_str_set(
         al_if(al_truthy(lib_p), [&]() { return xa_obj_life_names_opt(lib_pfx, eb_p); }, [&]() { return al_list("main"); }),
-        xa_obj_str_set_loop(xa_obj_export_c_syms(exps, nullptr), AlMap{})
+        xa_obj_x64_str_set(xa_obj_export_c_syms(exps, nullptr), AlMap{})
       );
       [[maybe_unused]] const auto _dup = xa_obj_x64_check_dup_labels(
         ndata,
@@ -3293,37 +3249,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   return al_list(al_tail(rr), al_head(rr));
 }
 
-/// Build vector of fused AArch64 runtime worker tasks from round-robin buckets `bmap`.
-// local
-[[nodiscard]] AlVal xa_obj_a64_build_rt_tasks(auto bmap, auto k, auto nworkers, auto id0, auto id_step, auto tgt_desc, auto sigs, auto rt_lbl_map, auto rt_dm, auto cmodw, auto acc) {
-  if (k >= nworkers) {
-    return xa_air_list_to_vec(al_reverse(acc));
-  } else {
-    const auto task = al_list(
-      (id0 + ((k + int64_t{1}) * id_step)),
-      al_reverse(xa_sb_get_val(k, bmap)),
-      tgt_desc,
-      sigs,
-      rt_lbl_map,
-      rt_dm,
-      cmodw
-    );
-    return xa_obj_a64_build_rt_tasks(
-      bmap,
-      al_fx_add(k, int64_t{1}),
-      nworkers,
-      id0,
-      id_step,
-      tgt_desc,
-      sigs,
-      rt_lbl_map,
-      rt_dm,
-      cmodw,
-      al_cons(task, acc)
-    );
-  }
-}
-
 /// Merge parallel AArch64 runtime IR chunks and cmod intern pools in deterministic worker order.
 // local
 [[nodiscard]] AlVal xa_obj_a64_merge_rt_res(auto res_vec, auto idx, auto n, auto cmod, auto new_id, auto irs_acc, auto syms, auto symord, auto strs, auto strord, auto bigs, auto bigord, auto quos, auto data) {
@@ -3374,7 +3299,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     const auto id0 = xa_cmod_xcmid(cmod);
     const auto id_step = int64_t{10000000};
     const auto bmap = xa_air_rr_deal_loop(rforms, int64_t{0}, nworkers, AlMap{});
-    const auto tasks = xa_obj_a64_build_rt_tasks(
+    const auto tasks = xa_air_rr_build_chunks_loop(
       bmap,
       int64_t{0},
       nworkers,
@@ -3445,20 +3370,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     const auto next = al_if(al_truthy(emit_p), [&]() { return al_cons(al_list(al_sym("lbl"), orig), al_cons(al_list(al_sym("b"), alt), acc)); }, [&]() { return acc; });
     const auto seen1 = al_if(al_truthy(emit_p), [&]() { return xa_sb_put(orig, true, seen); }, [&]() { return seen; });
     return xa_obj_a64_compact_stubs_live_m(al_tail(alts), names_m, ref_m, seen1, next);
-  }
-}
-
-/// Filter label list `ks` to those registered in `bclo-tbl`.
-// local
-[[nodiscard]] AlVal xa_obj_a64_bclo_filter(auto ks, auto bclo_tbl, auto acc) {
-  if (al_is_null(ks)) {
-    return acc;
-  } else {
-    return xa_obj_a64_bclo_filter(
-      al_tail(ks),
-      bclo_tbl,
-      al_if(al_truthy(xa_sb_has_p(al_head(ks), bclo_tbl)), [&]() { return al_cons(al_head(ks), acc); }, [&]() { return acc; })
-    );
   }
 }
 
@@ -3620,7 +3531,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     const auto rt_sigs = al_nth(int64_t{2}, raw);
     const auto rt_lbl_map = al_nth(int64_t{3}, raw);
     const auto rt_names_m = xa_air_rt_rform_names_map(rt_rforms0, AlMap{});
-    const auto rt_dm = xa_be_a64_build_data_map_loop(rt_mod_data, AlMap{});
+    const auto rt_dm = xa_be_x64_build_data_map_loop(rt_mod_data, AlMap{});
     const auto cmod2p = xa_air_preintern_data_loop(rt_mod_data, cmod2);
     const auto pswap = xa_obj_a64_apple_pthread_swap_rforms(
       al_or(apple_p, [&]() -> AlVal { return xa_tgt_android_p(tgt_desc); }),
@@ -3649,7 +3560,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         return xa_be_a64_merge_bclos(
           bclo_refs0,
           xa_be_a64_merge_bclos(
-            xa_obj_a64_bclo_filter(al_map_keys(t_refs), bclo_tbl, nullptr),
+            xa_air_l_cwh_only_dm(al_map_keys(t_refs), bclo_tbl, nullptr),
             xa_air_rt_bclo_refs_from_fn_lists(nullptr, rt_mod_data, modf, bclo_tbl)
           )
         );
@@ -3667,7 +3578,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         [[maybe_unused]] const auto _x_th_3 = xa_obj_a64_collect_ref_lbls(exp_ir, _x_th_2);
         [[maybe_unused]] const auto _x_th_4 = xa_obj_a64_collect_ref_lbls(cb_ir, _x_th_3);
         [[maybe_unused]] const auto _x_th_5 = xa_obj_a64_collect_ref_lbls(init_ir, _x_th_4);
-        return xa_obj_add_bclo_flbls(bclo_refs, bclo_tbl, _x_th_5);
+        return xa_be_a64_add_bclo_flbls(bclo_refs, bclo_tbl, _x_th_5);
       }
     }();
     const auto udata0 = xa_be_a64_x86data_to_a64_loop(
@@ -3756,7 +3667,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     const auto data_all = xa_append_fast(al_head(rt_split), udata);
     const auto exp_csyms = xa_obj_export_c_syms(exps, nullptr);
     const auto gdefs = al_if(al_truthy(lib_p), [&]() { return xa_append_fast(xa_obj_life_names_opt(lib_pfx, eb_p), exp_csyms); }, [&]() { return al_cons("main", exp_csyms); });
-    const auto watch = xa_obj_str_set_loop(gdefs, AlMap{});
+    const auto watch = xa_obj_x64_str_set(gdefs, AlMap{});
     [[maybe_unused]] const auto _dup = xa_obj_a64_check_dup_labels(
       data_all,
       watch,
@@ -3766,7 +3677,10 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       exts,
       xa_obj_a64_label_set(
         data_all,
-        xa_obj_a64_label_set(code_all, xa_obj_pair_key_set(al_tail(al_tail(rt_split)), AlMap{}))
+        xa_obj_a64_label_set(
+          code_all,
+          xa_air_opt_sb_add_ps(al_tail(al_tail(rt_split)), AlMap{})
+        )
       )
     );
     return al_list(
@@ -5367,15 +5281,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   throw std::runtime_error(al_str(al_cat("NOT_PRIVATE_MODULE: ", why)));
 }
 
-/// Lowercase head name of a list form, or "" for anything that is not a pair headed by a non-nil symbol.
-[[nodiscard]] AlVal xa_mpm_head(auto f) {
-  if (al_is_pair(f) && al_is_sym(al_head(f)) && (!al_is_null(al_head(f)))) {
-    return al_string_downcase(al_str(al_head(f)));
-  } else {
-    return "";
-  }
-}
-
 /// Split a module body into `(headers . rest)`: `(import ...)` / `(export ...)` clauses and every other form, both in
 /// source order; a nested `(module ...)` is rejected.
 [[nodiscard]] AlVal xa_mpm_split_body(auto body, auto hdrs, auto rest) {
@@ -5385,7 +5290,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     return xa_mpm_reject("module body is not a proper list");
   } else {
     const auto f = al_head(body);
-    const auto hn = xa_mpm_head(f);
+    const auto hn = xa_mpat_hn(f);
     if (al_equal(hn, "module")) {
       return xa_mpm_reject("nested (module ...) form");
     } else if (al_equal(hn, "import") || al_equal(hn, "export")) {
@@ -5402,7 +5307,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     return acc;
   } else {
     const auto f = al_head(forms);
-    if (al_equal(xa_mpm_head(f), "defmacro") &&
+    if (al_equal(xa_mpat_hn(f), "defmacro") &&
       al_is_pair(al_tail(f)) &&
       al_is_sym(al_nth(int64_t{1}, f)) &&
       (!(al_is_null(al_nth(int64_t{1}, f))))) {
@@ -5443,8 +5348,8 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     return true;
   } else {
     const auto f = al_head(hdrs);
-    const auto hn = xa_mpm_head(f);
-    if (al_is_null(xa_proper_list_p(f))) {
+    const auto hn = xa_mpat_hn(f);
+    if (al_is_null(xa_asm_proper_list_p(f))) {
       return xa_mpm_reject(al_cat("malformed (", al_cat(hn, " ...) clause")));
     } else if (al_equal(hn, "export")) {
       [[maybe_unused]] const auto _c = xa_mpm_chk_export_syms(al_tail(f), mset);
@@ -5463,7 +5368,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     return acc;
   } else {
     const auto f = al_head(hdrs);
-    if (al_equal(xa_mpm_head(f), "export")) {
+    if (al_equal(xa_mpat_hn(f), "export")) {
       return xa_mpm_export_set(al_tail(hdrs), xa_mpm_put_syms(al_tail(f), acc));
     } else {
       return xa_mpm_export_set(al_tail(hdrs), acc);
@@ -5513,7 +5418,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   if (al_is_null(forms)) {
     return true;
   } else {
-    const auto hn = xa_mpm_head(al_head(forms));
+    const auto hn = xa_mpat_hn(al_head(forms));
     if (al_equal(hn, "module") || al_equal(hn, "import") || al_equal(hn, "export")) {
       return xa_mpm_reject(al_cat("macro expansion emitted (", al_cat(hn, " ...)")));
     } else {
@@ -5749,7 +5654,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 
 /// Validate one module form's shape (proper list, valid module name); `what` names it in the rejection.
 [[nodiscard]] AlVal xa_mpm_chk_mod_shape(auto f, auto what) {
-  if ((!(al_equal(xa_mpm_head(f), "module"))) || al_is_null(xa_proper_list_p(f))) {
+  if ((!(al_equal(xa_mpat_hn(f), "module"))) || al_is_null(xa_asm_proper_list_p(f))) {
     return xa_mpm_reject(al_cat(what, " must be a (module ...) form"));
   } else if (al_is_null(al_is_pair(al_tail(f))) ||
     al_is_null(al_is_sym(al_nth(int64_t{1}, f))) ||
@@ -5784,15 +5689,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// Last element of a non-empty proper list.
-[[nodiscard]] AlVal xa_mpm_last(auto xs) {
-  if (al_is_null(al_tail(xs))) {
-    return al_head(xs);
-  } else {
-    return xa_mpm_last(al_tail(xs));
-  }
-}
-
 /// Expand only the private `defmacro`s of the last module of `(dep_1 ... dep_k target)` while keeping its
 /// `(module M (import ...) (export ...) ...)` wrapper, so a library module can be pre-expanded and cached
 /// independently of its importers. The `dep_i` are macro-free modules the target may import; every import must
@@ -5801,11 +5697,11 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 /// standard flatten-then-expand frontend over the whole program up to gensym numbering. Returns only the target text.
 // effects: (!try !jit)
 [[nodiscard]] AlVal xa_expand_module_private_macros_source(auto forms0) {
-  if (al_is_null(al_is_pair(forms0)) || al_is_null(xa_proper_list_p(forms0))) {
+  if (al_is_null(al_is_pair(forms0)) || al_is_null(xa_asm_proper_list_p(forms0))) {
     return xa_mpm_reject("input must be a non-empty list of (module ...) forms ending in exactly one target module");
   } else {
     [[maybe_unused]] const auto _d = xa_mpm_chk_deps(forms0);
-    [[maybe_unused]] const auto _t = xa_mpm_chk_mod_shape(xa_mpm_last(forms0), "target");
+    [[maybe_unused]] const auto _t = xa_mpm_chk_mod_shape(xa_word_ziv_last(forms0), "target");
     const auto forms = xa_mpm_unwrap(
       "reader",
       al_try([=]() -> AlVal {
@@ -5813,7 +5709,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       })
     );
     const auto deps = xa_mpm_butlast(forms, nullptr);
-    const auto mf = xa_mpm_last(forms);
+    const auto mf = xa_word_ziv_last(forms);
     const auto mname = al_nth(int64_t{1}, mf);
     const auto sp = xa_mpm_split_body(al_tail(al_tail(mf)), nullptr, nullptr);
     const auto hdrs = al_head(sp);

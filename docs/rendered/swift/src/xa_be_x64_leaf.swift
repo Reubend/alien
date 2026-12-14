@@ -1670,7 +1670,7 @@ func xaBeX64WideInstBadP(_ ins: Any?, _ valtbl: Any?, _ vmap: Any?, _ locMap: An
     let opstr = String(xaAirInstOp(ins))
     let args = xaAirInstArgs(ins)
     let ds = xaAirInstDsts(ins)
-    let d0Ty = (pairp(ds) ? xaAirVDstType(ds.0) : nil)
+    let d0Ty = (pairp(ds) ? xaAirVParamType(ds.0) : nil)
     let hasTy = (pairp(args) && xaAirVOpTag(args.0) == "imm-type")
     let rem = (hasTy != nil ? args.1 : args)
     if !(Int64(opstr.count) > 2 && charCodeAt(opstr, 0) == 118 && charCodeAt(opstr, 1) == 46) {
@@ -2176,7 +2176,7 @@ func xaBeX64VsfCand(_ ins: Any?, _ valtbl: Any?) -> Any? {
     if !((op == "l.add" || op == "l.sub") &&
         pairp(dsts) &&
         dsts.1 == nil &&
-        String(xaAirVDstType(dsts.0)) == "i64" &&
+        String(xaAirVParamType(dsts.0)) == "i64" &&
         pairp(a) &&
         pairp(a.1) &&
         a.1.1 == nil) {
@@ -3157,7 +3157,7 @@ func xaBeX64LowerIsa(_ ins: Any?, _ dsts: Any?, _ args: Any?, _ locMap: Any?, _ 
 }
 
 /// Concatenate a list of raw byte integers into a binary string for `(ascii ...)`.
-private func xaMdBytesLoop(_ bs: Any?, _ acc: Any?) -> Any? {
+func xaMdBytesLoop(_ bs: Any?, _ acc: Any?) -> Any? {
     if bs == nil {
         return bytesConcat(reverse(acc))
     } else {
@@ -3190,7 +3190,7 @@ private func xaMdLoadYmm256(_ acc: Any?, _ ymm: Any?, _ tmp: Any?, _ off: Any?, 
 }
 
 /// Compute optional REX prefix (0 when unnecessary) for two register indices (reg, rm).
-private func xaMdRex(_ reg: Any?, _ rm: Any?) -> Any? {
+func xaMdRex(_ reg: Any?, _ rm: Any?) -> Any? {
     let r = (reg >= 8 ? 4 : 0)
     let b = (rm >= 8 ? 1 : 0)
     if (r == 0 && b == 0) {
@@ -3201,7 +3201,7 @@ private func xaMdRex(_ reg: Any?, _ rm: Any?) -> Any? {
 }
 
 /// Compute register-to-register ModRM byte (`11 reg[2:0] rm[2:0]`).
-private func xaMdModrm(_ reg: Any?, _ rm: Any?) -> Any? {
+func xaMdModrm(_ reg: Any?, _ rm: Any?) -> Any? {
     return 192 + ((reg % 8) * 8) + (rm % 8)
 }
 
@@ -3634,7 +3634,7 @@ func xaBeX64Sha1HwIr(_ lbl: Any?, _ lLp: Any?, _ lRet: Any?) -> Any? {
 /// Materialize the exact fallback as a normal ABI call, not an instruction-selection side effect.
 private func xaBeX64FpxCold(_ ins: Any?, _ ds: Any?, _ ptr: Any?, _ raw: Any?, _ ret: Any?) -> Any? {
     let op = xaAirInstOp(ins)
-    let ty = xaAirVDstType(ds.0)
+    let ty = xaAirVParamType(ds.0)
     let packed = xaAirVVecTypeP(ty)
     let nm = xaAirFpxSoftHelper(
         op,
@@ -3679,7 +3679,7 @@ private func xaBeX64FpxSplit(_ ins: Any?, _ marker: Any?, _ fn: Any?, _ n: Any?,
     let qp = xaBeX64FpxFresh("w13qp_", q.1, fn)
     let n1 = qp.1
     let ds = xaAirInstDsts(ins)
-    let ty = xaAirVDstType(ds.0)
+    let ty = xaAirVParamType(ds.0)
     let ha = [[hv.0, ty]]
     let ca = [[cv.0, ty]]
     let src = xaAirInstSrc(ins)
@@ -3754,7 +3754,7 @@ private func xaBeX64FpxLanes(_ ins: Any?, _ fn: Any?, _ lane: Any?, _ ety: Any?,
 /// is taken after every lane is fused, so its address never lives across a lane's software fallback call.
 private func xaBeX64FpxScalarize(_ ins: Any?, _ fn: Any?, _ n: Any?) -> Any? {
     let ds = xaAirInstDsts(ins)
-    let ty = xaAirVDstType(ds.0)
+    let ty = xaAirVParamType(ds.0)
     let ety = String(nth(1, ty))
     let p = xaBeX64FpxFresh("w13p_", n, fn)
     let v = ["var", p.0]
@@ -3848,7 +3848,7 @@ private func xaBeX64FpxDefs(_ bs: Any?, _ b: Any?, _ i: Any?, _ defs: Any?, _ ma
 
 /// Is this SSA operand the result of the canonical AVX2/FMA flag read?
 private func xaBeX64FpxAvxReadP(_ a: Any?, _ defs: Any?) -> Any? {
-    let v = xaBeX64FpxVar(a)
+    let v = xaAirPwfVar(a)
     if v == nil {
         return nil
     } else {
@@ -3865,7 +3865,7 @@ private func xaBeX64FpxAvxReadP(_ a: Any?, _ defs: Any?) -> Any? {
 /// Return the proven edge's position in a branch, allowing either operand order in the zero comparison.
 private func xaBeX64FpxGuardEdge(_ tm: Any?, _ defs: Any?) -> Any? {
     let a = xaAirTermArgs(tm)
-    let v = xaBeX64FpxVar(a.0)
+    let v = xaAirPwfVar(a.0)
     if (v == nil || !(xaAirTermOp(tm) == "br")) {
         return nil
     } else {
@@ -3981,7 +3981,7 @@ private func xaBeX64FpxAvx2SeedP(_ ins: Any?) -> Any? {
         ({
             let ds = xaAirInstDsts(ins)
             let `as` = xaAirInstArgs(ins)
-            return ((pairp(ds) && xaBeX64FpxVecBytes(xaAirVDstType(ds.0)) == 32) ||
+            return ((pairp(ds) && xaBeX64FpxVecBytes(xaAirVParamType(ds.0)) == 32) ||
                 (pairp(`as`) &&
                     xaAirVOpTag(`as`.0) == "imm-type" &&
                     xaBeX64FpxVecBytes(xaAirVOpArg1(`as`.0)) == 32))
@@ -4349,7 +4349,7 @@ func xaBeX64LowerFmaOp(_ ins: Any?, _ opstr: Any?, _ ctx: Any?, _ st: Any?) -> A
     return xaBeX64EmitHwFmaEx(
         nil,
         opstr == "l.fmsub",
-        String(xaAirVDstType(d0)),
+        String(xaAirVParamType(d0)),
         d0Xloc,
         args.0,
         nth(1, args),

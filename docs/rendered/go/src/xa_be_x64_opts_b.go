@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 165 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 159 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -980,16 +980,6 @@ func xaBeX64RcsAssign(csList any, interf any, usedT any, remapM any, dropOffM an
 	}
 }
 
-// Lookup remapped GPR id for `r` in `remap-m`, returning `r` when unmapped.
-func xaBeX64RcsR(r any, remapM any) any {
-	h := alGet(remapM, r)
-	if (h == nil) {
-		return r
-	} else {
-		return h
-	}
-}
-
 // Substitute all GPR operands of `ins` according to `remap-m` (returns `'drop` on self-move `(1 r r)`).
 func xaBeX64RcsSubstIns(ins any, remapM any) any {
 	op := alHead(ins)
@@ -998,39 +988,39 @@ func xaBeX64RcsSubstIns(ins any, remapM any) any {
 	case 0, 5, 6, 7, 8, 9, 20, 21, 46, 47, 48, 49, 50, 51, 191, 52, 53, 54, 55, 243, 244, 68, 75, 186, 82, 83, 85, 86, 87, 88, 89, 90, 91, 94, 99, 100, 101, 102, 103, 104, 105, 108, 109, 110, 112, 113, 116, 117, 118, 119, 123, 124, 125, 129, 130, 131, 133, 150, 152, 153, 154, 155, 156, 157, 158, 159, 160, 161, 162, 164, 165, 166, 167, 168, 169, 170, 172, 173, 174, 175, 176, 179, 180, 181, 184, 185, 192, 193, 194, 195, 198, 199, 200, 201, 202, 203, 204, 205, 206, 208, 209, 212, 213, 214, 215, 216, 217, 218, 219, 220, 221, 222, 223, 224, 225, 226, 262, 264, 265:
 		return ins
 	case 1:
-		d := xaBeX64RcsR(nth(1, ins), remapM)
-		s := xaBeX64RcsR(nth(2, ins), remapM)
+		d := xaAirRaChkCls(nth(1, ins), remapM)
+		s := xaAirRaChkCls(nth(2, ins), remapM)
 		if (d == s) {
 			return alSym("drop")
 		} else {
 			return []any{1, d, s}
 		}
 	case 18, 19, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 238, 67, 138, 207, 141:
-		return []any{op, xaBeX64RcsR(nth(1, ins), remapM)}
+		return []any{op, xaAirRaChkCls(nth(1, ins), remapM)}
 	case 4, 10, 11, 12, 13, 15, 16, 31, 32, 33, 34, 35, 36, 70, 80, 84, 93, 132, 137, 183:
-		return []any{op, xaBeX64RcsR(nth(1, ins), remapM), nth(2, ins)}
+		return []any{op, xaAirRaChkCls(nth(1, ins), remapM), nth(2, ins)}
 	case 17, 71, 79, 92:
-		return []any{op, nth(1, ins), xaBeX64RcsR(nth(2, ins), remapM)}
+		return []any{op, nth(1, ins), xaAirRaChkCls(nth(2, ins), remapM)}
 	case 22, 23, 24, 25, 26, 27, 28, 263, 29, 30, 37, 56, 69, 78, 189, 139, 163:
-		return []any{op, xaBeX64RcsR(nth(1, ins), remapM), xaBeX64RcsR(nth(2, ins), remapM)}
+		return []any{op, xaAirRaChkCls(nth(1, ins), remapM), xaAirRaChkCls(nth(2, ins), remapM)}
 	case 2, 14, 38, 77, 135, 143, 245, 261:
-		return []any{op, xaBeX64RcsR(nth(1, ins), remapM), xaBeX64RcsR(nth(2, ins), remapM), nth(3, ins)}
+		return []any{op, xaAirRaChkCls(nth(1, ins), remapM), xaAirRaChkCls(nth(2, ins), remapM), nth(3, ins)}
 	case 3, 39, 72, 73, 74, 136, 144:
-		return []any{op, xaBeX64RcsR(nth(1, ins), remapM), nth(2, ins), xaBeX64RcsR(nth(3, ins), remapM)}
+		return []any{op, xaAirRaChkCls(nth(1, ins), remapM), nth(2, ins), xaAirRaChkCls(nth(3, ins), remapM)}
 	case 142:
-		return []any{142, xaBeX64RcsR(nth(1, ins), remapM), nth(2, ins), nth(3, ins)}
+		return []any{142, xaAirRaChkCls(nth(1, ins), remapM), nth(2, ins), nth(3, ins)}
 	case 76:
-		return []any{76, nth(1, ins), xaBeX64RcsR(nth(2, ins), remapM), xaBeX64RcsR(nth(3, ins), remapM)}
+		return []any{76, nth(1, ins), xaAirRaChkCls(nth(2, ins), remapM), xaAirRaChkCls(nth(3, ins), remapM)}
 	case 140:
-		return []any{140, nth(1, ins), xaBeX64RcsR(nth(2, ins), remapM)}
+		return []any{140, nth(1, ins), xaAirRaChkCls(nth(2, ins), remapM)}
 	case 145:
-		return []any{145, nth(1, ins), xaBeX64RcsR(nth(2, ins), remapM), xaBeX64RcsR(nth(3, ins), remapM)}
+		return []any{145, nth(1, ins), xaAirRaChkCls(nth(2, ins), remapM), xaAirRaChkCls(nth(3, ins), remapM)}
 	case 148:
 		return []any{
 			148,
-			xaBeX64RcsR(nth(1, ins), remapM),
-			xaBeX64RcsR(nth(2, ins), remapM),
-			xaBeX64RcsR(nth(3, ins), remapM),
+			xaAirRaChkCls(nth(1, ins), remapM),
+			xaAirRaChkCls(nth(2, ins), remapM),
+			xaAirRaChkCls(nth(3, ins), remapM),
 			nth(4, ins),
 			nth(5, ins),
 		}
@@ -1039,17 +1029,17 @@ func xaBeX64RcsSubstIns(ins any, remapM any) any {
 		if pairp(t4) {
 			return []any{
 				op,
-				xaBeX64RcsR(nth(1, ins), remapM),
-				xaBeX64RcsR(nth(2, ins), remapM),
-				xaBeX64RcsR(nth(3, ins), remapM),
+				xaAirRaChkCls(nth(1, ins), remapM),
+				xaAirRaChkCls(nth(2, ins), remapM),
+				xaAirRaChkCls(nth(3, ins), remapM),
 				alHead(t4),
 			}
 		} else {
 			return []any{
 				op,
-				xaBeX64RcsR(nth(1, ins), remapM),
-				xaBeX64RcsR(nth(2, ins), remapM),
-				xaBeX64RcsR(nth(3, ins), remapM),
+				xaAirRaChkCls(nth(1, ins), remapM),
+				xaAirRaChkCls(nth(2, ins), remapM),
+				xaAirRaChkCls(nth(3, ins), remapM),
 			}
 		}
 	case 41, 43, 45, 188, 248:
@@ -1057,27 +1047,27 @@ func xaBeX64RcsSubstIns(ins any, remapM any) any {
 		if pairp(t4) {
 			return []any{
 				op,
-				xaBeX64RcsR(nth(1, ins), remapM),
-				xaBeX64RcsR(nth(2, ins), remapM),
-				xaBeX64RcsR(nth(3, ins), remapM),
+				xaAirRaChkCls(nth(1, ins), remapM),
+				xaAirRaChkCls(nth(2, ins), remapM),
+				xaAirRaChkCls(nth(3, ins), remapM),
 				alHead(t4),
 			}
 		} else {
 			return []any{
 				op,
-				xaBeX64RcsR(nth(1, ins), remapM),
-				xaBeX64RcsR(nth(2, ins), remapM),
-				xaBeX64RcsR(nth(3, ins), remapM),
+				xaAirRaChkCls(nth(1, ins), remapM),
+				xaAirRaChkCls(nth(2, ins), remapM),
+				xaAirRaChkCls(nth(3, ins), remapM),
 			}
 		}
 	case 81, 95, 97, 106, 111, 114, 121, 126, 127, 134, 171:
-		return []any{op, nth(1, ins), xaBeX64RcsR(nth(2, ins), remapM), nth(3, ins)}
+		return []any{op, nth(1, ins), xaAirRaChkCls(nth(2, ins), remapM), nth(3, ins)}
 	case 196, 197:
 		return []any{
 			op,
 			nth(1, ins),
-			xaBeX64RcsR(nth(2, ins), remapM),
-			xaBeX64RcsR(nth(3, ins), remapM),
+			xaAirRaChkCls(nth(2, ins), remapM),
+			xaAirRaChkCls(nth(3, ins), remapM),
 			nth(4, ins),
 			nth(5, ins),
 		}
@@ -1085,8 +1075,8 @@ func xaBeX64RcsSubstIns(ins any, remapM any) any {
 		return []any{
 			op,
 			nth(1, ins),
-			xaBeX64RcsR(nth(2, ins), remapM),
-			xaBeX64RcsR(nth(3, ins), remapM),
+			xaAirRaChkCls(nth(2, ins), remapM),
+			xaAirRaChkCls(nth(3, ins), remapM),
 			nth(4, ins),
 			nth(5, ins),
 			nth(6, ins),
@@ -1094,21 +1084,21 @@ func xaBeX64RcsSubstIns(ins any, remapM any) any {
 	case 211:
 		return []any{
 			op,
-			xaBeX64RcsR(nth(1, ins), remapM),
-			xaBeX64RcsR(nth(2, ins), remapM),
+			xaAirRaChkCls(nth(1, ins), remapM),
+			xaAirRaChkCls(nth(2, ins), remapM),
 			nth(3, ins),
 			nth(4, ins),
 			nth(5, ins),
 			nth(6, ins),
 		}
 	case 96, 98, 107, 115, 122, 128, 151:
-		return []any{op, xaBeX64RcsR(nth(1, ins), remapM), nth(2, ins), nth(3, ins)}
+		return []any{op, xaAirRaChkCls(nth(1, ins), remapM), nth(2, ins), nth(3, ins)}
 	case 190:
 		return []any{
 			190,
-			xaBeX64RcsR(nth(1, ins), remapM),
-			xaBeX64RcsR(nth(2, ins), remapM),
-			xaBeX64RcsR(nth(3, ins), remapM),
+			xaAirRaChkCls(nth(1, ins), remapM),
+			xaAirRaChkCls(nth(2, ins), remapM),
+			xaAirRaChkCls(nth(3, ins), remapM),
 			nth(4, ins),
 			nth(5, ins),
 		}
@@ -1494,12 +1484,6 @@ func xaBeX64SwCsRegP(r any) any {
 	return ((r == 3) || (r == 12) || (r == 13) || (r == 14) || (r == 15))
 }
 
-// True when `r` is a caller-saved GPR (`rax,rcx,rdx,rsi,rdi,r8,r9,r10`, never `rsp`/`rbp`/`r11`/`r12`/`r13`) safe as
-// a sunk entry-copy source (none has low 3 bits == 4, so SIB substitution is always legal).
-func xaBeX64SwCallerSrcP(r any) any {
-	return ((r == 0) || (r == 1) || (r == 2) || (r == 6) || (r == 7) || (r == 8) || (r == 9) || (r == 10))
-}
-
 // Verify every callee-saved GPR in `{3, 12, 13, 14, 15}` read by `rmask` has an active entry copy in `cs-copy-m`.
 func xaBeX64SwCsReadsOkP(rmask any, csCopyM any) any {
 	return ((((rmask & 8) == 0) || alHas(csCopyM, 3)) &&
@@ -1754,7 +1738,7 @@ func xaBeX64SwPrefixCands(xs any, csCopyM any, forbidWm any, written any, candM 
 			}
 		} else if ((op == 1) &&
 			alTruthy(xaBeX64SwCsRegP(nth(1, ins))) &&
-			alTruthy(xaBeX64SwCallerSrcP(nth(2, ins))) &&
+			alTruthy(xaBeX64LvCallerGprP(nth(2, ins))) &&
 			(!(alHas(csCopyM, nth(1, ins)))) &&
 			((written & alWrap(alShl(1, nth(2, ins)))) == 0)) {
 			return xaBeX64SwPrefixCands(
@@ -1767,7 +1751,7 @@ func xaBeX64SwPrefixCands(xs any, csCopyM any, forbidWm any, written any, candM 
 		} else if ((op == 3) &&
 			(nth(1, ins) == 5) &&
 			(nth(2, ins) < -8) &&
-			alTruthy(xaBeX64SwCallerSrcP(nth(3, ins))) &&
+			alTruthy(xaBeX64LvCallerGprP(nth(3, ins))) &&
 			((written & alWrap(alShl(1, nth(3, ins)))) == 0)) {
 			return xaBeX64SwPrefixCands(
 				alTail(xs),
@@ -1999,7 +1983,7 @@ func xaBeX64SwScanPrefix(xs any, cleanExits any, csCopyM any, sunkMovs any, forb
 			}
 		} else if ((op == 1) &&
 			alTruthy(xaBeX64SwCsRegP(nth(1, ins))) &&
-			alTruthy(xaBeX64SwCallerSrcP(nth(2, ins))) &&
+			alTruthy(xaBeX64LvCallerGprP(nth(2, ins))) &&
 			(!(alHas(csCopyM, nth(1, ins)))) &&
 			((written & alWrap(alShl(1, nth(2, ins)))) == 0)) {
 			return xaBeX64SwScanPrefix(
@@ -2016,7 +2000,7 @@ func xaBeX64SwScanPrefix(xs any, cleanExits any, csCopyM any, sunkMovs any, forb
 		} else if ((op == 3) &&
 			(nth(1, ins) == 5) &&
 			(nth(2, ins) < -8) &&
-			alTruthy(xaBeX64SwCallerSrcP(nth(3, ins))) &&
+			alTruthy(xaBeX64LvCallerGprP(nth(3, ins))) &&
 			((written & alWrap(alShl(1, nth(3, ins)))) == 0)) {
 			return xaBeX64SwScanPrefix(
 				r1,
@@ -2107,15 +2091,6 @@ func xaBeX64SwSaveArgs(ks any, csMap any, vpM any, seen any, acc any) any {
 		} else {
 			return nil
 		}
-	}
-}
-
-// Compute the 16-bit register bitmask for a list of hardware GPR ids.
-func xaBeX64SwArgsMask(rs any, m any) any {
-	if (rs == nil) {
-		return m
-	} else {
-		return xaBeX64SwArgsMask(alTail(rs), (m | alWrap(alShl(1, alHead(rs)))))
 	}
 }
 
@@ -2388,7 +2363,7 @@ func xaBeX64SwMiniSaveArgs(csCopyM any, airLFn any, fr any, pro any, spillM any)
 		nt := xaBeX64FrNTot(fr)
 		ph := xaBeX64SwProHdr(pro)
 		if ((ka > 0) &&
-			((spillM & (65535 ^ xaBeX64SwArgsMask(sa, 0))) == 0) &&
+			((spillM & (65535 ^ xaAirRaIdxListMask(sa, 0))) == 0) &&
 			(((ka == nt) && (ph == nt)) || ((ka < nt) && (ph >= 0) && (ph < nt)))) {
 			return sa
 		} else {
@@ -2400,7 +2375,6 @@ func xaBeX64SwMiniSaveArgs(csCopyM any, airLFn any, fr any, pro any, spillM any)
 }
 
 // Drop redundant `(150 224 0)` clears from a mini-frame fast return whose SV callee already zeroed `gs:[224]`.
-// local
 func xaBeX64SwDropMvclr(xs any, acc any) any {
 	if (xs == nil) {
 		return reverse(acc)
@@ -2550,7 +2524,7 @@ func xaBeX64SwRewritePfx(xs any, pro any, rem any, airLFn any, fr any, spillM an
 								csCopyM,
 								svM,
 								noMvRxP,
-								xaBeX64SwArgsMask(saveArgs, 0),
+								xaAirRaIdxListMask(saveArgs, 0),
 							)
 						} else {
 							return nil
@@ -2661,7 +2635,7 @@ func xaBeX64SwRlPeelCs(xs any, csM any, sunk any, forbidWm any) any {
 		op := alHead(ins)
 		if ((op == 1) &&
 			alTruthy(xaBeX64SwCsRegP(nth(1, ins))) &&
-			alTruthy(xaBeX64SwCallerSrcP(nth(2, ins))) &&
+			alTruthy(xaBeX64LvCallerGprP(nth(2, ins))) &&
 			(!(alHas(csM, nth(1, ins)))) &&
 			((forbidWm & alWrap(alShl(1, nth(2, ins)))) == 0)) {
 			return xaBeX64SwRlPeelCs(
@@ -3513,28 +3487,6 @@ func xaBeX64CcwUnrollGcdPro(xs any, nTot any, extra any, acc any) any {
 	}
 }
 
-// Collect all label definitions `(0 lbl)` in `xs` into map `m`.
-func xaBeX64CcwCollectLbls(xs any, m any) any {
-	if (xs == nil) {
-		return m
-	} else {
-		ins := alHead(xs)
-		return xaBeX64CcwCollectLbls(
-			alTail(xs),
-			func() any { if (alHead(ins) == 0) { return alPut(m, nth(1, ins), true) }; return m }(),
-		)
-	}
-}
-
-// Build a lookup map of callee-saved GPR ids present in `cs-offs`.
-func xaBeX64CcwCsSet(csOffs any, m any) any {
-	if (csOffs == nil) {
-		return m
-	} else {
-		return xaBeX64CcwCsSet(alTail(csOffs), alPut(m, alHead(alHead(csOffs)), true))
-	}
-}
-
 // Peel leading `(1 cs arg)` entry-parameter copies from `hot-body`, returning `(cons entry-copy-m rest)`.
 func xaBeX64CcwPeelEntryCopies(xs any, csSet any, copyM any) any {
 	if (xs == nil) {
@@ -3943,7 +3895,7 @@ func xaBeX64CcwRwHot(xs any, csOffs any, csRemap any, rawRemap any, hcLblM any, 
 				)
 			} else if ((op == 3) && (nth(1, ins) == 5) && alHas(rawRemap, nth(2, ins))) {
 				hr := alGet(rawRemap, nth(2, ins))
-				sr := xaBeX64RcsR(nth(3, ins), csRemap)
+				sr := xaAirRaChkCls(nth(3, ins), csRemap)
 				return xaBeX64CcwRwHot(
 					alTail(xs),
 					csOffs,
@@ -3966,7 +3918,7 @@ func xaBeX64CcwRwHot(xs any, csOffs any, csRemap any, rawRemap any, hcLblM any, 
 					alCons([]any{4, alGet(rawRemap, nth(2, ins)), nth(3, ins)}, acc),
 				)
 			} else if ((op == 2) && (nth(2, ins) == 5) && alHas(rawRemap, nth(3, ins))) {
-				dr := xaBeX64RcsR(nth(1, ins), csRemap)
+				dr := xaAirRaChkCls(nth(1, ins), csRemap)
 				hr := alGet(rawRemap, nth(3, ins))
 				if ((dr == 11) &&
 					pairp(alTail(xs)) &&
@@ -4666,12 +4618,12 @@ func xaBeX64ColdCallWrap(ir any, airLFn any, fr any, gcdColdM any, cloSelfVids a
 							)
 						},
 					)
-					csSet := xaBeX64CcwCsSet(csOffs, map[any]any{})
+					csSet := xaAirOptSbAddPs(csOffs, map[any]any{})
 					ec := xaBeX64CcwPeelEntryCopies(hotBody, csSet, map[any]any{})
 					entryCopyM := alHead(ec)
 					hotAfterEc := alTail(ec)
-					hotLbls := xaBeX64CcwCollectLbls(hotBody, map[any]any{})
-					coldLbls := xaBeX64CcwCollectLbls(coldIr, map[any]any{})
+					hotLbls := xaBeX64OvfCollectDefs(hotBody, map[any]any{})
+					coldLbls := xaBeX64OvfCollectDefs(coldIr, map[any]any{})
 					hs := func() any {
 						if alTruthy(extraGcOk) {
 							return xaBeX64CcwScanHot(
@@ -4798,12 +4750,6 @@ func xaBeX64ColdCallWrap(ir any, airLFn any, fr any, gcdColdM any, cloSelfVids a
 	}
 }
 
-// True when GPR `r` is one of the five x86-64 callee-saved registers (rbx, r12..r15) in a `no-tc` function.
-// local
-func xaBeX64CrfCsP(r any) any {
-	return ((r == 3) || (r == 12) || (r == 13) || (r == 14) || (r == 15))
-}
-
 // Match consecutive prologue callee-saved stores `(3 5 off r)` (distinct cs regs, off < -8); returns `(saves . rest)`.
 // local
 func xaBeX64CrfMatchSaves(xs any, seen any, acc any) any {
@@ -4812,7 +4758,7 @@ func xaBeX64CrfMatchSaves(xs any, seen any, acc any) any {
 		(alHead(alHead(xs)) == 3) &&
 		(nth(1, alHead(xs)) == 5) &&
 		(nth(2, alHead(xs)) < -8) &&
-		alTruthy(xaBeX64CrfCsP(nth(3, alHead(xs)))) &&
+		alTruthy(xaBeX64SwCsRegP(nth(3, alHead(xs)))) &&
 		(!(alHas(seen, nth(3, alHead(xs)))))) {
 		off := nth(2, alHead(xs))
 		r := nth(3, alHead(xs))
@@ -5072,7 +5018,7 @@ func xaBeX64CrfArgsCsMask(args any, op any, p any, mask any) any {
 		}()
 		if (kind == 2) {
 			return 61448
-		} else if ((kind == 1) && numberp(a) && alTruthy(xaBeX64CrfCsP(a))) {
+		} else if ((kind == 1) && numberp(a) && alTruthy(xaBeX64SwCsRegP(a))) {
 			return xaBeX64CrfArgsCsMask(alTail(args), op, alWrap((p + 1)), (mask | alWrap(alShl(1, a))))
 		} else {
 			return xaBeX64CrfArgsCsMask(alTail(args), op, alWrap((p + 1)), mask)

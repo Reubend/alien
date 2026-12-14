@@ -135,16 +135,12 @@
       (if (fx= (if (null c0) 0 c0) 0) (cons p (xa-rev-prepend prev-rev (cdr rem)))
         (xa-air-ra-parcopy-find-ready (cdr rem) counts (cons p prev-rev))))))
 
-;; True when some pending copy of `rem` reads location `d`.
-(def xa-air-ra-parcopy-read-p (rem d)
-  (cond ((null rem) nil) ((equal (cdr (car rem)) d) t) (t (xa-air-ra-parcopy-read-p (cdr rem) d))))
-
 ;; xa-air-ra-parcopy-find-ready for a short pending list `all`: a copy is ready when no pending copy reads its
 ;; destination (a zero source count), found by scanning instead of building the count map; same pick and order.
 (def xa-air-ra-parcopy-find-ready-l (rem all prev-rev)
   (if (null rem) nil
     (let ((p (car rem)))
-      (if (xa-air-ra-parcopy-read-p all (car p))
+      (if (xa-air-rt-alts-has-target-p all (car p))
         (xa-air-ra-parcopy-find-ready-l (cdr rem) all (cons p prev-rev))
         (cons p (xa-rev-prepend prev-rev (cdr rem)))))))
 
@@ -1452,12 +1448,8 @@
 (def- xa-air-ra-ls-run (sorted-ivs cx target wst)
   (let* ((n (vec-len (xa-air-ra-tgt-reg-names target)))
          (ord-ivs (xa-air-ra-prio-same-start sorted-ivs nil))
-         (st (xa-air-ra-ls-loop-u ord-ivs cx (map) (xa-air-list-to-vec (xa-air-ra-lx-nils n nil)) nil wst 0 (i64-vec-make n -1))))
+         (st (xa-air-ra-ls-loop-u ord-ivs cx (map) (xa-air-list-to-vec (xa-air-w13b-n-nils n nil)) nil wst 0 (i64-vec-make n -1))))
     (xa-air-ra-lx-refill-spills ord-ivs cx st)))
-
-;; A list of `n` nils.
-(def xa-air-ra-lx-nils (n acc)
-  (if (fx<= n 0) acc (xa-air-ra-lx-nils (fx- n 1) (cons nil acc))))
 
 ;; Collects the set of all physical registers actually assigned to at least one vreg.
 (def xa-air-ra-collect-used-regs-map ((vregs vec) (i i64) (n i64) (loc-map map) (used-m xa-air-ra-str-set)) -> xa-air-ra-str-set
@@ -1702,12 +1694,6 @@
     (let ((r (xa-air-ra-ae-mark-ec-pairs (nth 1 (car ecs)) pend live)))
       (xa-air-ra-ae-mark-ecs (cdr ecs) (vec-ref r 0) (vec-ref r 1)))))
 
-;; Pushes `(succ . pend)` worklist entries for every successor of a block that still has pending candidates.
-(def xa-air-ra-ae-push-succs (succs pend wl)
-  (if (null succs)
-    wl
-    (xa-air-ra-ae-push-succs (cdr succs) pend (cons (cons (car succs) pend) wl))))
-
 ;; Returns the keys `ks` of a pending set that were not yet propagated through a block entry (`seen-b` may be nil).
 (def xa-air-ra-ae-unseen (ks seen-b acc)
   (cond
@@ -1743,7 +1729,7 @@
                 (ec (xa-air-ra-ae-mark-ecs (vec-ref blk 6) (vec-ref sc 0) (vec-ref sc 1)))
                 (pend (vec-ref ec 0)))
            (xa-air-ra-ae-pass-loop blks
-             (if (fx= (map-len pend) 0) (cdr wl) (xa-air-ra-ae-push-succs (vec-ref blk 5) pend (cdr wl)))
+             (if (fx= (map-len pend) 0) (cdr wl) (xa-air-opt-kd-add-ref-aliases (vec-ref blk 5) pend (cdr wl)))
              seen1 (vec-ref ec 1) ncand (vec-ref sc 2) budget)))))))
 
 ;; Steps the active catch stack through `minsts[i..lim-1]` (before an arena exit) and returns `(cstk . ce-rem)`.
@@ -1794,26 +1780,13 @@
          (ns (xa-air-ra-mblk-norm-succs blk)))
     (if (null abn) ns (xa-air-ra-iset-union ns (xa-air-ra-iset-from-list abn)))))
 
-;; Adds every vreg in `vids` not in `excl` to live map `m`.
-(def xa-air-ra-ae-add-live-vids (vids excl m)
-  (cond
-    ((null vids) m)
-    ((has excl (car vids)) (xa-air-ra-ae-add-live-vids (cdr vids) excl m))
-    (t (xa-air-ra-ae-add-live-vids (cdr vids) excl (put m (car vids) t)))))
-
-;; Adds edge-copy source vregs from `pairs` into live map `m`.
-(def xa-air-ra-ae-add-ec-pairs (pairs m)
-  (if (null pairs)
-    m
-    (xa-air-ra-ae-add-ec-pairs (cdr pairs) (put m (cdr (car pairs)) t))))
-
 ;; Adds outgoing edge-copy sources for edges targeting any block in `ps-m` into live map `m`.
 (def xa-air-ra-ae-add-ecs (ecs ps-m m)
   (if (null ecs)
     m
     (let ((e (car ecs)))
       (xa-air-ra-ae-add-ecs (cdr ecs) ps-m
-        (if (has ps-m (nth 0 e)) (xa-air-ra-ae-add-ec-pairs (nth 1 e) m) m)))))
+        (if (has ps-m (nth 0 e)) (xa-air-sroa-mark-bad (nth 1 e) m) m)))))
 
 ;; Builds the exact live-out map for successors `succs` (excluding each successor's formal block parameters).
 (def xa-air-ra-ae-succs-live-out (succs blks nblks live-in m)
@@ -1823,7 +1796,7 @@
       (if (and (fx>= s 0) (fx< s nblks) (fx< s (vec-len live-in)))
         (let* ((lin (vec-ref live-in s))
                (pm (xa-air-ra-wl-set-loop (vec-ref (vec-ref blks s) 3) (map))))
-          (xa-air-ra-ae-succs-live-out (cdr succs) blks nblks live-in (xa-air-ra-ae-add-live-vids lin pm m)))
+          (xa-air-ra-ae-succs-live-out (cdr succs) blks nblks live-in (xa-air-opt-licm-optional-loop lin pm m)))
         (xa-air-ra-ae-succs-live-out (cdr succs) blks nblks live-in m)))))
 
 ;; Backward live-set scan over `minsts[i..stop]` (from block end down to `stop = i_ae + 1`).
@@ -1833,7 +1806,7 @@
     (let ((mi (vec-ref minsts i)))
       (->> live
         (xa-air-ra-chk-live-kill (vec-ref mi 2))
-        (xa-air-ra-chk-live-gen (vec-ref mi 1))
+        (xa-air-ra-opnds-add-defs (vec-ref mi 1))
         (xa-air-ra-ae-bwd-scan minsts (fx- i 1) stop)))))
 
 ;; Exact locations of `val` vregs truly live across `h.arena.exit` at index `i-ae` in a block carrying abnormal catch
@@ -1849,7 +1822,7 @@
          (lo1 (xa-air-ra-ae-add-ecs (vec-ref blk 6) ps-m lo0))
          (live-after (xa-air-ra-ae-bwd-scan minsts (fx- n 1) i0 lo1))
          (dset (if (and (fx>= i-ae 0) (fx< i-ae n))
-                 (xa-air-ra-chk-live-gen (vec-ref (vec-ref minsts i-ae) 2) (map))
+                 (xa-air-ra-opnds-add-defs (vec-ref (vec-ref minsts i-ae) 2) (map))
                  (map))))
     (xa-air-ra-chk-ae-live-locs (map-keys live-after) dset loc-map vrep-m (map))))
 
@@ -1901,7 +1874,7 @@
                   (vec-ref blk 5))))
         (if (null ps)
           (vec (vec-ref ec 1) (vec-ref sc 2))
-          (xa-air-ra-ae-pass-loop blks (xa-air-ra-ae-push-succs ps pend nil) (map) (vec-ref ec 1)
+          (xa-air-ra-ae-pass-loop blks (xa-air-opt-kd-add-ref-aliases ps pend nil) (map) (vec-ref ec 1)
             (map-len cands) (vec-ref sc 2) budget))))))
 
 ;; Collects the `val` vregs whose linear span crosses `ae-pos` as `(vec cands vid->loc)` liveness candidates.
@@ -1918,12 +1891,6 @@
                (xa-air-ra-ranges-across-p (xa-air-ra-iv-ranges iv) ae-pos))
         (xa-air-ra-ae-span-cands (cdr ivs) ae-pos loc-map (put cands vid t) (put locs vid loc))
         (xa-air-ra-ae-span-cands (cdr ivs) ae-pos loc-map cands locs)))))
-
-;; Maps the live candidate vids `ks` to the set of their locations.
-(def xa-air-ra-ae-live-locs (ks locs acc)
-  (if (null ks)
-    acc
-    (xa-air-ra-ae-live-locs (cdr ks) locs (put acc (get locs (car ks)) t))))
 
 ;; Total MIR instruction count of `blks[i..n-1]`, sizing the fast scrub-plan step budget.
 (def xa-air-ra-ae-count-insts (blks i n acc)
@@ -1948,7 +1915,7 @@
                    nil
                    (xa-air-ra-ae-live-pass blks ae-bid (car (get blk-spans ae-bid)) ae-pos cands cstk-in steps budget)))
            (live-locs (cond
-                        ((not (null pass)) (xa-air-ra-ae-live-locs (map-keys (vec-ref pass 0)) (vec-ref cl 1) (map)))
+                        ((not (null pass)) (xa-obj-wasm-pp-aliased-srcs (map-keys (vec-ref pass 0)) (vec-ref cl 1) (map)))
                         ((fx= (map-len cands) 0) (map))
                         (t (xa-air-ra-live-across-ae-locs ivs ae-pos loc-map (map)))))
            (steps1 (cond

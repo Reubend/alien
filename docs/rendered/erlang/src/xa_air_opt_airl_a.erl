@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 145 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 140 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_air_opt_l_op_tag0_p/2, xa_air_opt_u64_pow2_exp_loop/3, xa_air_opt_u64_pow2_exp/1, xa_air_opt_ceil_log2_pair/3, xa_air_opt_u64_wrap/1, xa_air_opt_i64_wrap/1, xa_air_opt_fresh_var/3, xa_air_opt_val_kind/2, xa_air_opt_match_eq7_var/2, xa_air_opt_l_op_const_i64/2, xa_air_opt_l_eval_bin/3, xa_air_opt_l_eval_cmp/3, xa_air_opt_l_same_cmp_truth/1, xa_air_opt_l_b1_fold_inst/4, xa_air_opt_l_val_has_fix_p/3, xa_air_opt_l_bin_op_p/1, xa_air_opt_l_cmp_op_p/1, xa_air_opt_l_cmp_result_p/2, xa_air_opt_l_unmask_shift_count/3, xa_air_opt_remove_nearby_block/4, xa_air_opt_loop_layout_body/4, xa_air_opt_loop_layout/5, xa_air_opt_l_fact_fit61_p/1, xa_air_opt_l_facts_fit61_p/1, xa_air_opt_l_op_fit61_p/3, xa_air_opt_l_sr_kills_mem_p/1, xa_air_opt_l_match_tag_valbits/2, xa_air_opt_l_match_add_imm/6, xa_air_opt_l_match_f64_load/4, xa_air_opt_l_update_fstore/3, xa_air_opt_l_copy_to_op/9, xa_air_opt_l_emit_udivrem_sr/10, xa_air_opt_sdiv_magic_loop/4, xa_air_opt_sdiv_magic/1, xa_air_opt_trunc_sdiv/2, xa_air_opt_trunc_srem/2, xa_air_opt_l_emit_sdivrem_sr/10, xa_air_opt_l_match_zext_b1/6, xa_air_opt_l_sr_acc/6, xa_air_opt_l_sr_insts/15, xa_air_opt_l_sr_term/3, xa_air_opt_l_sr_rpo_loop/14, xa_air_opt_l_sr_with_rpo_opt/4, xa_air_opt_l_sr_with_rpo/3, xa_air_opt_l_sr_core/3, xa_air_opt_l_sr/1, xa_air_pwf_utbl_pvec_p/1, xa_air_pwf_ptw_tag/2, xa_qs_marker_p/1, xa_air_m4b_wproof_route/4, xa_air_opt_drop_dead_bp_fn/1, xa_air_uiv_in_edges/6, xa_air_uiv_set_nth/4, xa_air_uiv_fact_refs/5, xa_air_uiv_find_vbits/4, xa_air_opt_unbox_tag_iv_fn/1, xa_air_ipa_lr_lpres/3, xa_air_ipa_lr_stamp_insts/7, xa_air_ipa_lr_narrow_inter/4]).
+-export([xa_air_opt_l_op_tag0_p/2, xa_air_opt_u64_pow2_exp_loop/3, xa_air_opt_u64_pow2_exp/1, xa_air_opt_ceil_log2_pair/3, xa_air_opt_u64_wrap/1, xa_air_opt_i64_wrap/1, xa_air_opt_fresh_var/3, xa_air_opt_val_kind/2, xa_air_opt_match_eq7_var/2, xa_air_opt_l_op_const_i64/2, xa_air_opt_l_eval_bin/3, xa_air_opt_l_eval_cmp/3, xa_air_opt_l_same_cmp_truth/1, xa_air_opt_l_b1_fold_inst/4, xa_air_opt_l_val_has_fix_p/3, xa_air_opt_l_bin_op_p/1, xa_air_opt_l_cmp_op_p/1, xa_air_opt_l_cmp_result_p/2, xa_air_opt_l_unmask_shift_count/3, xa_air_opt_remove_nearby_block/4, xa_air_opt_loop_layout_body/4, xa_air_opt_loop_layout/5, xa_air_opt_l_fact_fit61_p/1, xa_air_opt_l_facts_fit61_p/1, xa_air_opt_l_op_fit61_p/3, xa_air_opt_l_sr_kills_mem_p/1, xa_air_opt_l_match_tag_valbits/2, xa_air_opt_l_match_add_imm/6, xa_air_opt_l_match_f64_load/4, xa_air_opt_l_update_fstore/3, xa_air_opt_l_copy_to_op/9, xa_air_opt_l_emit_udivrem_sr/10, xa_air_opt_sdiv_magic_loop/4, xa_air_opt_sdiv_magic/1, xa_air_opt_trunc_sdiv/2, xa_air_opt_trunc_srem/2, xa_air_opt_l_emit_sdivrem_sr/10, xa_air_opt_l_match_zext_b1/6, xa_air_opt_l_sr_acc/6, xa_air_opt_l_sr_insts/15, xa_air_opt_l_sr_term/3, xa_air_opt_l_sr_rpo_loop/14, xa_air_opt_l_sr_with_rpo_opt/4, xa_air_opt_l_sr_with_rpo/3, xa_air_opt_l_sr_core/3, xa_air_opt_l_sr/1, xa_air_pwf_utbl_pvec_p/1, xa_air_pwf_ptw_tag/2, xa_qs_marker_p/1, xa_air_m4b_wproof_route/4, xa_air_dbp_mark_ops/2, xa_air_dbp_mark_facts/2, xa_air_dbp_filter/3, xa_air_opt_drop_dead_bp_fn/1, xa_air_uiv_in_edges/6, xa_air_uiv_set_nth/4, xa_air_uiv_fact_refs/5, xa_air_uiv_find_vbits/4, xa_air_opt_unbox_tag_iv_fn/1, xa_air_ipa_lr_lpres/3, xa_air_ipa_lr_stamp_insts/7, xa_air_ipa_lr_narrow_inter/4]).
 
 %% Tag-0 & constant-i64 helpers
 %% Checks whether an i64 operand is provably a multiple of 8 (low 3 tag bits == 0) for tag0/mask optimizations.
@@ -183,7 +183,7 @@ end);
                                                     true -> al_cons(true, 0);
                                                     false -> case (S > 60) of
                                                         true -> xa_air_opt_l_eval_bin64(Opstr, A, B);
-                                                        false -> R_3 = (A * xa_air_opt_pow2_val(S, 1)),
+                                                        false -> R_3 = (A * xa_air_h2l_pow2_val_loop(S, 1)),
                                                         case al_truthy(xa_air_l_fixnum_fits(R_3)) of
                                                             true -> al_cons(true, R_3);
                                                             false -> xa_air_opt_l_eval_bin64(Opstr, A, B)
@@ -1257,7 +1257,7 @@ xa_air_opt_l_sr_insts(Insts, I, N, Valtbl, Blocks, Tag0M, Ci64M, Cb1M, NotB1M, D
                                             false -> case ((C2 =:= 108) andalso
                                                 (Opstr =:= "l.load") andalso
                                                 (not (Fstore1 =:= nil orelse Fstore1 =:= [])) andalso
-                                                (al_str(xa_air_v_dst_type(al_car(Dsts))) =:= "f64") andalso
+                                                (al_str(xa_air_v_param_type(al_car(Dsts))) =:= "f64") andalso
                                                 (is_list(Args) andalso Args =/= [])) of
                                                 true -> xa_air_opt_l_sr_f64_load(
                                                     Insts,
@@ -1285,7 +1285,7 @@ xa_air_opt_l_sr_insts(Insts, I, N, Valtbl, Blocks, Tag0M, Ci64M, Cb1M, NotB1M, D
                                                 );
                                                 false -> case ((C2 =:= 108) andalso
                                                     (Opstr =:= "l.load") andalso
-                                                    al_truthy(xa_air_v_type_is_p(xa_air_v_dst_type(al_car(Dsts)), "i64")) andalso
+                                                    al_truthy(xa_air_v_type_is_p(xa_air_v_param_type(al_car(Dsts)), "i64")) andalso
                                                     al_pairp(al_cdr(al_cdr(Args))) andalso
                                                     al_truthy(xa_air_opt_l_sr_len_load_fit61_p(Args, Valtbl))) of
                                                     true -> xa_air_opt_l_sr_insts(
@@ -1336,7 +1336,7 @@ xa_air_opt_l_sr_insts(Insts, I, N, Valtbl, Blocks, Tag0M, Ci64M, Cb1M, NotB1M, D
                                                             end
                                                         );
                                                         false -> case ((C2 =:= 117) andalso
-                                                            (al_str(xa_air_v_dst_type(al_car(Dsts))) =:= "i64") andalso
+                                                            (al_str(xa_air_v_param_type(al_car(Dsts))) =:= "i64") andalso
                                                             ((Opstr =:= "l.udiv") orelse (Opstr =:= "l.urem") orelse (Opstr =:= "l.umulh")) andalso
                                                             (is_list(Args) andalso Args =/= []) andalso
                                                             al_pairp(al_cdr(Args)) andalso
@@ -1371,7 +1371,7 @@ xa_air_opt_l_sr_insts(Insts, I, N, Valtbl, Blocks, Tag0M, Ci64M, Cb1M, NotB1M, D
                                                                 Fstore1
                                                             );
                                                             false -> case ((C2 =:= 115) andalso
-                                                                (al_str(xa_air_v_dst_type(al_car(Dsts))) =:= "i64") andalso
+                                                                (al_str(xa_air_v_param_type(al_car(Dsts))) =:= "i64") andalso
                                                                 ((Opstr =:= "l.sdiv") orelse (Opstr =:= "l.srem")) andalso
                                                                 (is_list(Args) andalso Args =/= []) andalso
                                                                 al_pairp(al_cdr(Args)) andalso
@@ -1405,7 +1405,7 @@ xa_air_opt_l_sr_insts(Insts, I, N, Valtbl, Blocks, Tag0M, Ci64M, Cb1M, NotB1M, D
                                                                     AllocM,
                                                                     Fstore1
                                                                 );
-                                                                false -> case ((al_str(xa_air_v_dst_type(al_car(Dsts))) =:= "i64") andalso
+                                                                false -> case ((al_str(xa_air_v_param_type(al_car(Dsts))) =:= "i64") andalso
                                                                     (is_list(Args) andalso Args =/= []) andalso
                                                                     al_pairp(al_cdr(Args)) andalso
                                                                     al_truthy(xa_air_opt_l_bin_op_p(Opstr))) of
@@ -1532,7 +1532,7 @@ xa_air_opt_l_sr_insts(Insts, I, N, Valtbl, Blocks, Tag0M, Ci64M, Cb1M, NotB1M, D
                                                                                 );
                                                                                 false -> case ((C2 =:= 122) andalso
                                                                                     (Opstr =:= "l.zext") andalso
-                                                                                    (al_str(xa_air_v_dst_type(al_car(Dsts))) =:= "i64") andalso
+                                                                                    (al_str(xa_air_v_param_type(al_car(Dsts))) =:= "i64") andalso
                                                                                     (is_list(Args) andalso Args =/= [])) of
                                                                                     true -> xa_air_opt_l_sr_zext(
                                                                                         Insts,
@@ -1564,7 +1564,7 @@ xa_air_opt_l_sr_insts(Insts, I, N, Valtbl, Blocks, Tag0M, Ci64M, Cb1M, NotB1M, D
                                                                                     );
                                                                                     false -> case ((C2 =:= 115) andalso
                                                                                         (Opstr =:= "l.sext") andalso
-                                                                                        (al_str(xa_air_v_dst_type(al_car(Dsts))) =:= "i64") andalso
+                                                                                        (al_str(xa_air_v_param_type(al_car(Dsts))) =:= "i64") andalso
                                                                                         (is_list(Args) andalso Args =/= [])) of
                                                                                         true -> xa_air_opt_l_sr_sext(
                                                                                             Insts,
@@ -1588,7 +1588,7 @@ xa_air_opt_l_sr_insts(Insts, I, N, Valtbl, Blocks, Tag0M, Ci64M, Cb1M, NotB1M, D
                                                                                             AllocM,
                                                                                             Fstore1
                                                                                         );
-                                                                                        false -> case ((al_str(xa_air_v_dst_type(al_car(Dsts))) =:= "i64") andalso
+                                                                                        false -> case ((al_str(xa_air_v_param_type(al_car(Dsts))) =:= "i64") andalso
                                                                                             (is_list(Args) andalso Args =/= []) andalso
                                                                                             ((Opstr =:= "l.ctz") orelse (Opstr =:= "l.not"))) of
                                                                                             true -> xa_air_opt_l_sr_insts(
@@ -3690,7 +3690,7 @@ xa_air_opt_l_sr_select(Insts, I, N, Valtbl, Blocks, Tag0M, Ci64M, Cb1M, NotB1M, 
             Cr = xa_air_opt_l_copy_to_op(
                 D0,
                 Arm,
-                al_str(xa_air_v_dst_type(al_car(Dsts))),
+                al_str(xa_air_v_param_type(al_car(Dsts))),
                 Valtbl,
                 Tag0M,
                 Ci64M,
@@ -3716,7 +3716,7 @@ xa_air_opt_l_sr_select(Insts, I, N, Valtbl, Blocks, Tag0M, Ci64M, Cb1M, NotB1M, 
                 true
             );
         false ->
-            Dty = al_str(xa_air_v_dst_type(al_car(Dsts))),
+            Dty = al_str(xa_air_v_param_type(al_car(Dsts))),
             Tk = xa_air_opt_val_kind(al_nth(1, Args), DefM),
             Fk = xa_air_opt_val_kind(al_nth(2, Args), DefM),
             Ndef = case ((not (Tk =:= nil orelse Tk =:= [])) andalso
@@ -4300,14 +4300,6 @@ xa_air_pwf_utbl_pvec_p(Utbl) ->
             )
     end.
 
-%% Map of newly emitted twin names in `fns` (names absent from `all-m`), plus `nm -> fn` lookup from `pre`.
-% local
-xa_air_pwf_ptw_fn_map(Fns, Acc) ->
-    case (Fns =:= nil orelse Fns =:= []) of
-        true -> Acc;
-        false -> xa_air_pwf_ptw_fn_map(al_cdr(Fns), al_put(Acc, xa_air_fn_name(al_car(Fns)), al_car(Fns)))
-    end.
-
 %% Mark twin `nm` and every callee in `cs` that is also in `twm` as chained twins in `acc`.
 % local
 xa_air_pwf_ptw_mark_cs(Cs, Nm, Twm, Acc) ->
@@ -4449,7 +4441,6 @@ xa_air_m4b_wproof_route(Cmod, TopFn, Prof, Chk) ->
     xa_air_m4b_finish_hmod_par(Cmod, TopFn, Prof, Hf, al_cdr(Hd), Chk).
 
 %% Record all `var` names appearing in operand list `ops` into `used-m`.
-% local
 xa_air_dbp_mark_ops(Ops, UsedM) ->
     case (Ops =:= nil orelse Ops =:= []) of
         true -> UsedM;
@@ -4516,7 +4507,6 @@ xa_air_dbp_inst_tgts_is(Insts, I, N, M) ->
     end.
 
 %% Mark every string/symbol name referenced inside relational `facts` (e.g. `len-of`, `len-lin`) as used.
-% local
 xa_air_dbp_mark_facts(Stk, UsedM) ->
     case (Stk =:= nil orelse Stk =:= []) of
         true -> UsedM;
@@ -4675,7 +4665,6 @@ xa_air_dbp_keep_list(Ps, UsedM, Acc, AnyDrop) ->
     end.
 
 %% Filter list `xs` by parallel boolean list `ks`.
-% local
 xa_air_dbp_filter(Xs, Ks, Acc) ->
     case ((Xs =:= nil orelse Xs =:= []) orelse (Ks =:= nil orelse Ks =:= [])) of
         true -> lists:reverse(Acc);
@@ -5124,24 +5113,6 @@ xa_air_uiv_chk_insts(Insts, I, N, Iv, IvBits, BackVar, Valtbl, Blks, StepOp, Sub
             end
     end.
 
-%% Lookup `vn` in `sub8-m` alist `((name . kind) ...)`, returning `'sub1`/`'dbl` or nil.
-% local
-xa_air_uiv_sub8_kind(Vn, Sub8M) ->
-    case (Sub8M =:= nil orelse Sub8M =:= []) of
-        true -> nil;
-        false -> case (al_car(al_car(Sub8M)) =:= Vn) of
-            true -> al_cdr(al_car(Sub8M));
-            false -> xa_air_uiv_sub8_kind(Vn, al_cdr(Sub8M))
-        end
-    end.
-
-% local
-xa_air_uiv_sub8_names(Sub8M, Acc) ->
-    case (Sub8M =:= nil orelse Sub8M =:= []) of
-        true -> Acc;
-        false -> xa_air_uiv_sub8_names(al_cdr(Sub8M), al_cons(al_car(al_car(Sub8M)), Acc))
-    end.
-
 %% Verify that every use of each `sub8` temp in `sub8-m` is strictly `(l.sar sub8 3)` (no other uses).
 % local
 % -spec xa_air_uiv_check_sub8s(any(), integer(), integer(), any(), any()) -> any().
@@ -5160,7 +5131,7 @@ xa_air_uiv_check_sub8s(Blks, B, Nb, Sub8M, SarM) ->
                         true -> nil;
                         false -> xa_air_term_args(Tm)
                     end,
-                    case al_truthy(xa_air_uiv_any_in_ops_p(Targs, xa_air_uiv_sub8_names(Sub8M, nil))) of
+                    case al_truthy(xa_air_uiv_any_in_ops_p(Targs, xa_ffi_cstr_saved_regs(Sub8M, nil))) of
                         true -> nil;
                         false -> xa_air_uiv_check_sub8s(Blks, al_wrap((B + 1)), Nb, Sub8M, R)
                     end
@@ -5189,7 +5160,7 @@ xa_air_uiv_chk_sub8_insts(Insts, I, N, Sub8M, SarM) ->
             Op = al_str(xa_air_inst_op(Ins)),
             Args = xa_air_inst_args(Ins),
             Dsts = xa_air_inst_dsts(Ins),
-            Snames = xa_air_uiv_sub8_names(Sub8M, nil),
+            Snames = xa_ffi_cstr_saved_regs(Sub8M, nil),
             case (not al_truthy(xa_air_uiv_any_in_ops_p(Args, Snames))) of
                 true -> xa_air_uiv_chk_sub8_insts(Insts, al_wrap((I + 1)), N, Sub8M, SarM);
                 false -> case ((is_list(Dsts) andalso Dsts =/= []) andalso
@@ -5198,7 +5169,7 @@ xa_air_uiv_chk_sub8_insts(Insts, I, N, Sub8M, SarM) ->
                     (is_list(Args) andalso Args =/= []) andalso
                     al_pairp(al_cdr(Args)) andalso
                     (xa_air_v_op_tag(al_nth(0, Args)) =:= var) andalso
-                    (not al_null(xa_air_uiv_sub8_kind(xa_air_v_op_arg1(al_nth(0, Args)), Sub8M))) andalso
+                    (not al_null(xa_air_l_bce_assoc(xa_air_v_op_arg1(al_nth(0, Args)), Sub8M))) andalso
                     (xa_air_v_op_tag(al_nth(1, Args)) =:= 'imm-i') andalso
                     (xa_air_v_op_arg1(al_nth(1, Args)) == 3)) of
                     true -> xa_air_uiv_chk_sub8_insts(
@@ -5206,7 +5177,7 @@ xa_air_uiv_chk_sub8_insts(Insts, I, N, Sub8M, SarM) ->
                         al_wrap((I + 1)),
                         N,
                         Sub8M,
-                        al_put(SarM, xa_air_v_dst_name(al_car(Dsts)), xa_air_uiv_sub8_kind(xa_air_v_op_arg1(al_nth(0, Args)), Sub8M))
+                        al_put(SarM, xa_air_v_dst_name(al_car(Dsts)), xa_air_l_bce_assoc(xa_air_v_op_arg1(al_nth(0, Args)), Sub8M))
                     );
                     false -> nil
                 end
@@ -5338,7 +5309,7 @@ xa_air_uiv_inv_src(Opnd, PreBid, Hbid, Blks, Valtbl) ->
                             false -> Svn = xa_air_v_op_arg1(SrcOp),
                             Hblk = al_at(Blks, Hbid),
                             Hps = xa_air_blk_params(Hblk),
-                            Idx = xa_air_uiv_bp_idx(Hps, Svn, 0),
+                            Idx = xa_air_opt_sf_param_pos(Hps, Svn, 0),
                             case (Idx < 0) of
                                 true -> nil;
                                 false ->
@@ -5355,18 +5326,6 @@ xa_air_uiv_inv_src(Opnd, PreBid, Hbid, Blks, Valtbl) ->
                     end
             end;
             false -> nil
-        end
-    end.
-
-%% Return 0-based index of parameter `nm` in `ps`, or -1 if absent.
-% local
-% -spec xa_air_uiv_bp_idx(any(), any(), integer()) -> any().
-xa_air_uiv_bp_idx(Ps, Nm, I) ->
-    case (Ps =:= nil orelse Ps =:= []) of
-        true -> -1;
-        false -> case (xa_air_v_param_name(al_car(Ps)) =:= Nm) of
-            true -> I;
-            false -> xa_air_uiv_bp_idx(al_cdr(Ps), Nm, al_wrap((I + 1)))
         end
     end.
 
@@ -5402,7 +5361,7 @@ xa_air_uiv_rw_insts(Insts, I, N, IvBits, IvU, AddVar, StepU, BackVar, Sub8M, Sar
                 false -> nil
             end,
             case (al_truthy(One) andalso
-                ((D0 =:= IvBits) orelse (D0 =:= BackVar) orelse (not al_null(xa_air_uiv_sub8_kind(D0, Sub8M))))) of
+                ((D0 =:= IvBits) orelse (D0 =:= BackVar) orelse (not al_null(xa_air_l_bce_assoc(D0, Sub8M))))) of
                 true -> xa_air_uiv_rw_insts(
                     Insts,
                     al_wrap((I + 1)),
@@ -5593,17 +5552,6 @@ xa_air_uiv_fact_refs_is(Insts, I, N, Acc) ->
             )
     end.
 
-%% True when none of the variable names in `vs` appear in fact-reference map `fm`.
-% local
-xa_air_uiv_no_fact_refs_p(Vs, Fm) ->
-    case (Vs =:= nil orelse Vs =:= []) of
-        true -> true;
-        false -> case maps:is_key(al_car(Vs), Fm) of
-            true -> nil;
-            false -> xa_air_uiv_no_fact_refs_p(al_cdr(Vs), Fm)
-        end
-    end.
-
 %% Insert bare `(l.sar iv-bits 3)` dsts into `sar-m` mapped to `'id`.
 % local
 xa_air_uiv_add_id_sars(Sars, M) ->
@@ -5660,8 +5608,8 @@ xa_air_uiv_try_param(Fn, Blks, Hbid, PreBid, Pos, Valtbl) ->
                                 (StepSrc =:= nil orelse StepSrc =:= []) orelse
                                 (LimR =:= nil orelse LimR =:= []) orelse
                                 (not al_truthy(xa_air_uiv_nowrap_p(IvFs, StepSrc, Valtbl, xa_air_uiv_has_dbl_p(Sub8M)))) orelse
-                                (not al_truthy(xa_air_uiv_no_fact_refs_p(
-                                    [Iv | [IvBits | [AddVar | al_cons(BackVar, xa_air_uiv_sub8_names(Sub8M, nil))]]],
+                                (not al_truthy(xa_air_r2_no_frefs_p(
+                                    [Iv | [IvBits | [AddVar | al_cons(BackVar, xa_ffi_cstr_saved_regs(Sub8M, nil))]]],
                                     Frefs
                                 ))) orelse
                                 (not al_truthy(xa_air_uiv_fresh_names_p(Iv, al_cdr(LimR), Valtbl))) orelse

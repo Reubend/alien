@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 258 fns, 0 structs | 3 effectful]
+// [Alien pure view (rust) | 251 fns, 0 structs | 3 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -324,7 +324,7 @@ pub fn xa_tr_unstruct_list(xs: Val, tvs: Val, acc: Val) -> Val {
     if xs.is_none() {
         reverse(acc)
     } else if pairp(xs).is_none() {
-        xa_tr_rev_onto(acc, xs)
+        xa_obj_wasm_bs(acc, xs)
     } else {
         xa_tr_unstruct_list(tail(xs), tvs, cons(xa_tr_unstruct(head(xs), tvs), acc))
     }
@@ -366,7 +366,7 @@ pub fn xa_tr_ty_comp_1(ty: Val) -> Val {
     } else if (al_truthy(&(xa_rec_type_p(ty))) && tail(ty).is_none()) {
         xa_tr_zenc(string_downcase(head(ty).to_string()))
     } else if (pairp(ty) &&
-        al_truthy(&(xa_proper_list_p(ty))) &&
+        al_truthy(&(xa_asm_proper_list_p(ty))) &&
         symbolp(head(ty)) &&
         (!head(ty).is_none()) &&
         pairp(tail(ty))) {
@@ -661,22 +661,11 @@ pub fn xa_tr_norm_effs(has: Val, raw: Val) -> Val {
     }
 }
 
-/// Tests membership of one effect name inside a normalized clause.
-pub fn xa_tr_eff_member_p(e: Val, xs: Val) -> Val {
-    if xs.is_none() {
-        None
-    } else if (e == head(xs)) {
-        true
-    } else {
-        xa_tr_eff_member_p(e, tail(xs))
-    }
-}
-
 /// Tests that every effect of the first clause appears in the second.
 pub fn xa_tr_eff_subset_p(as_: Val, bs: Val) -> Val {
     if as_.is_none() {
         true
-    } else if al_truthy(&(xa_tr_eff_member_p(head(as_), bs))) {
+    } else if al_truthy(&(xa_air_dual_str_mem_p(head(as_), bs))) {
         xa_tr_eff_subset_p(tail(as_), bs)
     } else {
         None
@@ -692,7 +681,7 @@ pub fn xa_tr_eff_same_p(as_: Val, bs: Val) -> Val {
 /// the name a contract gives the return value: carried onto an impl, an `ensures` clause would read the argument.
 pub fn xa_tr_parse_param(p: Val, mdisp: Val, tdisp: Val) -> Val {
     if (pairp(p) &&
-        al_truthy(&(xa_proper_list_p(p))) &&
+        al_truthy(&(xa_asm_proper_list_p(p))) &&
         symbolp(head(p)) &&
         pairp(tail(p)) &&
         tail(tail(p)).is_none()) {
@@ -802,7 +791,7 @@ pub fn xa_tr_chk_contracts(cs: Val, mdisp: Val, tdisp: Val) -> Val {
         true
     } else if (pairp(cs) &&
         pairp(head(cs)) &&
-        al_truthy(&(xa_proper_list_p(head(cs)))) &&
+        al_truthy(&(xa_asm_proper_list_p(head(cs)))) &&
         symbolp(head(head(cs))) &&
         pairp(tail(head(cs))) &&
         al_truthy(&(xa_str_in(string_downcase(head(head(cs)).to_string()), "requires", "ensures", "decreases")))) {
@@ -817,7 +806,7 @@ pub fn xa_tr_chk_contracts(cs: Val, mdisp: Val, tdisp: Val) -> Val {
 /// `__xat_` name, or name a builtin, so a trait can never capture a module helper or a builtin call.
 pub fn xa_tr_parse_method(m: Val, tdisp: Val, tp: Val) -> Val {
     let _sh = if (pairp(m) &&
-            al_truthy(&(xa_proper_list_p(m))) &&
+            al_truthy(&(xa_asm_proper_list_p(m))) &&
             symbolp(head(m)) &&
             (!head(m).is_none()) &&
             pairp(tail(m))) {
@@ -864,7 +853,7 @@ pub fn xa_tr_parse_method(m: Val, tdisp: Val, tp: Val) -> Val {
 /// keyword bare, but a lowered form carrying an older qualified head (`m/def`) still reads as a default.
 pub fn xa_tr_dmethod_p(m: Val) -> Val {
     if pairp(m) {
-        if al_truthy(&(xa_proper_list_p(m))) {
+        if al_truthy(&(xa_asm_proper_list_p(m))) {
             if symbolp(head(m)) {
                 if (!head(m).is_none()) {
                     if al_truthy(&(xa_str_in(xa_tr_base_name(string_downcase(head(m).to_string())), "def", "defun"))) {
@@ -1033,7 +1022,7 @@ pub fn xa_tr_split_super(xs: Val, disp: Val) -> Val {
             panic!("{}", concat("Trait error: trait ", concat(disp, " declares :super with no supertrait")))
         };
         let spec = nth(1, xs);
-        let _s = if (pairp(spec) && al_truthy(&(xa_proper_list_p(spec)))) {
+        let _s = if (pairp(spec) && al_truthy(&(xa_asm_proper_list_p(spec)))) {
             true
         } else {
             panic!("{}", concat("Trait error: trait ", concat(disp, " has a malformed :super clause")))
@@ -1048,7 +1037,7 @@ pub fn xa_tr_split_super(xs: Val, disp: Val) -> Val {
 /// own type parameter, so a supertrait can never constrain an unrelated type.
 pub fn xa_tr_super_name(e: Val, disp: Val, tp: Val, low: Val, ctx: Val) -> Val {
     let _sh = if (pairp(e) &&
-            al_truthy(&(xa_proper_list_p(e))) &&
+            al_truthy(&(xa_asm_proper_list_p(e))) &&
             symbolp(head(e)) &&
             (!head(e).is_none()) &&
             pairp(tail(e)) &&
@@ -1076,7 +1065,7 @@ pub fn xa_tr_super_name(e: Val, disp: Val, tp: Val, low: Val, ctx: Val) -> Val {
     } else {
         panic!("{}", concat("Trait error: unknown supertrait ", concat(sdisp, concat(" of trait ", disp))))
     };
-    let _cy = if al_truthy(&(xa_tr_eff_member_p(low, xa_tr_all_supers(slow, ctx)))) {
+    let _cy = if al_truthy(&(xa_air_dual_str_mem_p(low, xa_tr_all_supers(slow, ctx)))) {
         panic!("{}", concat("Trait error: supertrait cycle between ", concat(disp, concat(" and ", sdisp))))
     } else {
         true
@@ -1090,7 +1079,7 @@ pub fn xa_tr_super_names(es: Val, disp: Val, tp: Val, low: Val, ctx: Val, acc: V
         reverse(acc)
     } else {
         let s = xa_tr_super_name(head(es), disp, tp, low, ctx);
-        xa_tr_super_names(tail(es), disp, tp, low, ctx, (if al_truthy(&(xa_tr_eff_member_p(s, acc))) { acc } else { cons(s, acc) }))
+        xa_tr_super_names(tail(es), disp, tp, low, ctx, (if al_truthy(&(xa_air_dual_str_mem_p(s, acc))) { acc } else { cons(s, acc) }))
     }
 }
 
@@ -1144,9 +1133,9 @@ pub fn xa_tr_add_trait(f: Val, ctx: Val) -> Val {
 /// The Wave-T11 single-parameter path of `xa-tr-add-trait`.
 pub fn xa_tr_add_trait_1(f: Val, ctx: Val) -> Val {
     let hdr = (if pairp(tail(f)) { nth(1, f) } else { None });
-    let _sh = if (al_truthy(&(xa_proper_list_p(f))) &&
+    let _sh = if (al_truthy(&(xa_asm_proper_list_p(f))) &&
             pairp(hdr) &&
-            al_truthy(&(xa_proper_list_p(hdr))) &&
+            al_truthy(&(xa_asm_proper_list_p(hdr))) &&
             symbolp(head(hdr))) {
         true
     } else {
@@ -1360,7 +1349,7 @@ pub fn xa_tr_chk_params(ips: Val, tps: Val, tp: Val, tysym: Val, mdisp: Val, tdi
     } else {
         let ip = head(ips);
         let want = xa_tr_subst_tp(tail(head(tps)), tp, tysym);
-        let _sh = if (pairp(ip) && al_truthy(&(xa_proper_list_p(ip))) && symbolp(head(ip)) && pairp(tail(ip))) {
+        let _sh = if (pairp(ip) && al_truthy(&(xa_asm_proper_list_p(ip))) && symbolp(head(ip)) && pairp(tail(ip))) {
             true
         } else {
             panic!("{}", concat("Impl error: method ", concat(mdisp, concat(" of trait ", concat(tdisp, concat(" for ", concat(tydisp, " requires typed parameters")))))))
@@ -1398,7 +1387,7 @@ pub fn xa_tr_method_hdr(nm: Val, hps: Val) -> Val {
 pub fn xa_tr_lower_method(d: Val, trec: Val, tlow: Val, tdisp: Val, tycomp: Val, tydisp: Val, tysym: Val, hps: Val, seen: Val, ctx: Val) -> Val {
     let _sh = if (pairp(d) &&
             symbolp(head(d)) &&
-            al_truthy(&(xa_proper_list_p(d))) &&
+            al_truthy(&(xa_asm_proper_list_p(d))) &&
             al_truthy(&(xa_str_in(string_downcase(head(d).to_string()), "def", "defun", "def-", "defun-local"))) &&
             pairp(tail(d)) &&
             symbolp(nth(1, d)) &&
@@ -1485,15 +1474,6 @@ pub fn xa_tr_ctr_binds(tps: Val, ips: Val, acc: Val) -> Val {
         } else {
             cons(vec![string_to_symbol(tn), in_], acc)
         })
-    }
-}
-
-/// Pushes the reversed prefix back onto a list tail, rebuilding a list in source order.
-pub fn xa_tr_rev_onto(acc: Val, tail_2: Val) -> Val {
-    if acc.is_none() {
-        tail_2
-    } else {
-        xa_tr_rev_onto(tail(acc), cons(head(acc), tail_2))
     }
 }
 
@@ -1655,7 +1635,7 @@ pub fn xa_tr_dm_list(xs: Val, tp: Val, tysym: Val, acc: Val) -> Val {
     if xs.is_none() {
         reverse(acc)
     } else if pairp(xs).is_none() {
-        xa_tr_rev_onto(acc, xs)
+        xa_obj_wasm_bs(acc, xs)
     } else {
         xa_tr_dm_list(tail(xs), tp, tysym, cons(xa_tr_dm_expr(head(xs), tp, tysym), acc))
     }
@@ -1727,7 +1707,7 @@ pub fn xa_tr_dm_binders(ps: Val, tp: Val, tysym: Val, acc: Val) -> Val {
     if ps.is_none() {
         reverse(acc)
     } else if pairp(ps).is_none() {
-        xa_tr_rev_onto(acc, ps)
+        xa_obj_wasm_bs(acc, ps)
     } else {
         xa_tr_dm_binders(tail(ps), tp, tysym, cons(xa_tr_dm_binder(head(ps), tp, tysym), acc))
     }
@@ -1761,7 +1741,7 @@ pub fn xa_tr_default_caps(effs: Val) -> Val {
     } else if tail(effs).is_none() {
         string_to_symbol(head(effs))
     } else {
-        xa_tr_syms(effs, None)
+        xa_mac_strs_to_syms(effs, None)
     }
 }
 
@@ -1846,9 +1826,9 @@ pub fn xa_tr_impl_notes(ctx: Val) -> Val {
 /// decidable without an overlap search.
 pub fn xa_tr_lower_impl(f: Val, ctx: Val) -> Val {
     let hdr = (if pairp(tail(f)) { nth(1, f) } else { None });
-    let _sh = if (al_truthy(&(xa_proper_list_p(f))) &&
+    let _sh = if (al_truthy(&(xa_asm_proper_list_p(f))) &&
             pairp(hdr) &&
-            al_truthy(&(xa_proper_list_p(hdr))) &&
+            al_truthy(&(xa_asm_proper_list_p(hdr))) &&
             symbolp(head(hdr)) &&
             pairp(tail(hdr)) &&
             tail(tail(hdr)).is_none()) {
@@ -1907,7 +1887,7 @@ pub fn xa_tr_pimpl_tps(xs: Val, disp: Val, seen: Val, acc: Val) -> Val {
         panic!("{}", concat("Impl error: malformed type parameter list of impl of trait ", disp));
     } else {
         let p = head(xs);
-        let s = (if (symbolp(p) && (!p.is_none())) { p } else { (if (pairp(p) && al_truthy(&(xa_proper_list_p(p))) && symbolp(head(p)) && (!head(p).is_none())) { head(p) } else { panic!("{}", concat("Impl error: malformed type parameter list of impl of trait ", disp)) }) });
+        let s = (if (symbolp(p) && (!p.is_none())) { p } else { (if (pairp(p) && al_truthy(&(xa_asm_proper_list_p(p))) && symbolp(head(p)) && (!head(p).is_none())) { head(p) } else { panic!("{}", concat("Impl error: malformed type parameter list of impl of trait ", disp)) }) });
         let nm = string_downcase(s.to_string());
         let _v = if (al_truthy(&(xa_prim_type_name_p(nm))) ||
                 al_truthy(&(xa_sym_bang_p(s))) ||
@@ -1936,7 +1916,7 @@ pub fn xa_tr_pimpl_hps(tps: Val, acc: Val) -> Val {
             if tail(p).is_none() {
                 string_to_symbol(head(p))
             } else {
-                cons(string_to_symbol(head(p)), xa_tr_syms(tail(p), None))
+                cons(string_to_symbol(head(p)), xa_mac_strs_to_syms(tail(p), None))
             },
             acc
         ))
@@ -1954,7 +1934,7 @@ pub fn xa_tr_targ_names(xs: Val, tps: Val, seen: Val, acc: Val) -> Val {
         None
     } else {
         let nm = string_downcase(head(xs).to_string());
-        if ((xa_tr_cp_member_p(nm, tps)).is_none() || al_truthy(&(xa_sb_has_p(nm, seen)))) {
+        if ((xa_air_h2l_fp_pair_name_p(nm, tps)).is_none() || al_truthy(&(xa_sb_has_p(nm, seen)))) {
             None
         } else {
             xa_tr_targ_names(tail(xs), tps, xa_avl_put(nm, true, seen), cons(nm, acc))
@@ -1978,8 +1958,8 @@ pub fn xa_tr_chk_pimpl_tps(tps: Val, disp: Val, ctx: Val) -> Val {
 pub fn xa_tr_lower_pimpl(f: Val, ctx: Val) -> Val {
     let tpsraw = nth(1, f);
     let hdr = nth(2, f);
-    let _sh = if (al_truthy(&(xa_proper_list_p(f))) &&
-            al_truthy(&(xa_proper_list_p(hdr))) &&
+    let _sh = if (al_truthy(&(xa_asm_proper_list_p(f))) &&
+            al_truthy(&(xa_asm_proper_list_p(hdr))) &&
             symbolp(head(hdr)) &&
             pairp(tail(hdr)) &&
             tail(tail(hdr)).is_none()) {
@@ -2002,7 +1982,7 @@ pub fn xa_tr_lower_pimpl(f: Val, ctx: Val) -> Val {
     let tysym = nth(1, hdr);
     let tydisp = xa_tr_ty_show(tysym);
     let _tc = if (pairp(tysym) &&
-            al_truthy(&(xa_proper_list_p(tysym))) &&
+            al_truthy(&(xa_asm_proper_list_p(tysym))) &&
             symbolp(head(tysym)) &&
             (!head(tysym).is_none()) &&
             pairp(tail(tysym))) {
@@ -2060,7 +2040,7 @@ pub fn xa_tr_cparam_list_p(ps: Val) -> Val {
 
 /// Tests whether a `def` header declares at least one trait-constrained type parameter.
 pub fn xa_tr_cparam_hdr_p(hdr: Val) -> Val {
-    if (pairp(hdr) && al_truthy(&(xa_proper_list_p(hdr)))) {
+    if (pairp(hdr) && al_truthy(&(xa_asm_proper_list_p(hdr)))) {
         xa_tr_cparam_list_p(tail(hdr))
     } else {
         None
@@ -2408,7 +2388,7 @@ pub fn xa_tr_super_ok_p(slow: Val, rec: Val, ctx: Val) -> Val {
 /// promise the `Eq a` the supertrait's impl demands, so no `Eq (list a)` exists for every `a`.
 pub fn xa_tr_psuper_ok_p(slow: Val, ty: Val, cps: Val, ctx: Val) -> Val {
     let ident = xa_tr_ty_ident(ty);
-    let head_2 = (if (pairp(ty) && al_truthy(&(xa_proper_list_p(ty)))) { xa_tr_ty_head(ty) } else { None });
+    let head_2 = (if (pairp(ty) && al_truthy(&(xa_asm_proper_list_p(ty)))) { xa_tr_ty_head(ty) } else { None });
     let hit = (if head_2.is_none() { None } else { xa_avl_get(concat("p:", xa_tr_k2(slow, head_2)), ctx) });
     if (al_truthy(&(ident)) && al_truthy(&(xa_sb_has_p(concat("i:", xa_tr_k2(slow, ident)), ctx)))) {
         true
@@ -2437,31 +2417,9 @@ pub fn xa_tr_entail_args(stps: Val, targs: Val, cps: Val, ctx: Val) -> Val {
 /// supertrait closure of those bounds included.
 pub fn xa_tr_entail_one(need: Val, a: Val, cps: Val, ctx: Val) -> Val {
     let nm = (if (symbolp(a) && (!a.is_none())) { string_downcase(a.to_string()) } else { None });
-    let hit = (if nm.is_none() { None } else { xa_tr_cp_assoc(nm, cps) });
+    let hit = (if nm.is_none() { None } else { xa_upd_assoc_get(nm, cps) });
     let have = (if hit.is_none() { None } else { xa_tr_low_list(xa_tr_close_bounds(tail(hit), ctx), None) });
-    xa_tr_traits_cover_p(xa_tr_low_list(need, None), have)
-}
-
-/// The `(name . bounds)` entry one type parameter has in a constraint list, or nil when it is not there.
-pub fn xa_tr_cp_assoc(nm: Val, cps: Val) -> Val {
-    if cps.is_none() {
-        None
-    } else if (nm == head(head(cps))) {
-        head(cps)
-    } else {
-        xa_tr_cp_assoc(nm, tail(cps))
-    }
-}
-
-/// Tests that every lowercase trait name of `need` occurs in `have`.
-pub fn xa_tr_traits_cover_p(need: Val, have: Val) -> Val {
-    if need.is_none() {
-        true
-    } else if al_truthy(&(xa_tr_eff_member_p(head(need), have))) {
-        xa_tr_traits_cover_p(tail(need), have)
-    } else {
-        None
-    }
+    xa_tr_eff_subset_p(xa_tr_low_list(need, None), have)
 }
 
 /// Checks the supertrait obligation of every impl the unit lowered, concrete and parameterized alike. It runs
@@ -2727,7 +2685,7 @@ pub fn xa_tr_valid_params_p(ps: Val) -> Val {
     } else if pairp(ps).is_none() {
         None
     } else if (pairp(head(ps)) &&
-        al_truthy(&(xa_proper_list_p(head(ps)))) &&
+        al_truthy(&(xa_asm_proper_list_p(head(ps)))) &&
         (xa_list_len(head(ps)) == 2) &&
         al_truthy(&(xa_tr_meta_str_p(head(head(ps)))))) {
         xa_tr_valid_params_p(tail(ps))
@@ -2757,26 +2715,11 @@ pub fn xa_tr_valid_ctrs_p(cs: Val) -> Val {
     } else if pairp(cs).is_none() {
         None
     } else if (pairp(head(cs)) &&
-        al_truthy(&(xa_proper_list_p(head(cs)))) &&
+        al_truthy(&(xa_asm_proper_list_p(head(cs)))) &&
         symbolp(head(head(cs))) &&
         pairp(tail(head(cs))) &&
         al_truthy(&(xa_str_in(string_downcase(head(head(cs)).to_string()), "requires", "ensures", "decreases")))) {
         xa_tr_valid_ctrs_p(tail(cs))
-    } else {
-        None
-    }
-}
-
-/// Validates the optional supertrait slot of a seeded `__xa_trait_meta` record: a proper list of non-empty
-/// trait names. It mirrors `xal-xif-trait-supers-p` in `tools/xa_xao_linker.aln` exactly, so both ends of the
-/// XIF1 interface accept the same records.
-pub fn xa_tr_valid_supers_p(ss: Val) -> Val {
-    if ss.is_none() {
-        true
-    } else if pairp(ss).is_none() {
-        None
-    } else if al_truthy(&(xa_tr_meta_str_p(head(ss)))) {
-        xa_tr_valid_supers_p(tail(ss))
     } else {
         None
     }
@@ -2789,7 +2732,7 @@ pub fn xa_tr_valid_methods_p(ms: Val) -> Val {
     } else if pairp(ms).is_none() {
         None
     } else if (pairp(head(ms)) &&
-        al_truthy(&(xa_proper_list_p(head(ms)))) &&
+        al_truthy(&(xa_asm_proper_list_p(head(ms)))) &&
         ((xa_list_len(head(ms)) == 4) ||
             ((xa_list_len(head(ms)) == 5) &&
                 pairp(nth(4, head(ms))) &&
@@ -2811,7 +2754,7 @@ pub fn xa_tr_valid_impl_methods_p(ms: Val) -> Val {
     } else if pairp(ms).is_none() {
         None
     } else if (pairp(head(ms)) &&
-        al_truthy(&(xa_proper_list_p(head(ms)))) &&
+        al_truthy(&(xa_asm_proper_list_p(head(ms)))) &&
         (xa_list_len(head(ms)) == 2) &&
         al_truthy(&(xa_tr_meta_str_p(nth(0, head(ms))))) &&
         al_truthy(&(xa_tr_meta_str_p(nth(1, head(ms)))))) {
@@ -2829,19 +2772,23 @@ pub fn xa_tr_valid_meta_p(m: Val) -> Val {
     if al_truthy(&(xa_str_in(h, "__xa_trait_meta2", "__xa_impl_meta2", "__xa_xif_feat"))) {
         xa_trmp_valid_meta_p(m)
     } else if (h == "__xa_trait_meta") {
-        if al_truthy(&(xa_proper_list_p(m))) {
+        if al_truthy(&(xa_asm_proper_list_p(m))) {
             if (xa_list_len(m) >= 5) {
                 if (xa_list_len(m) <= 6) {
                     if al_truthy(&(xa_tr_meta_str_p(nth(1, m)))) {
                         if al_truthy(&(xa_tr_meta_str_p(nth(2, m)))) {
                             if al_truthy(&(xa_tr_meta_str_p(nth(3, m)))) {
                                 if pairp(nth(4, m)) {
-                                    if al_truthy(&(xa_proper_list_p(nth(4, m)))) {
+                                    if al_truthy(&(xa_asm_proper_list_p(nth(4, m)))) {
                                         if al_truthy(&(xa_tr_valid_methods_p(nth(4, m)))) {
                                             if (xa_list_len(m) == 5) {
                                                 true
                                             } else {
-                                                (if al_truthy(&(xa_proper_list_p(nth(5, m)))) { xa_tr_valid_supers_p(nth(5, m)) } else { None })
+                                                if al_truthy(&(xa_asm_proper_list_p(nth(5, m)))) {
+                                                    xa_tr_valid_effs_p(nth(5, m))
+                                                } else {
+                                                    None
+                                                }
                                             }
                                         } else {
                                             None
@@ -2871,13 +2818,13 @@ pub fn xa_tr_valid_meta_p(m: Val) -> Val {
             None
         }
     } else if (h == "__xa_impl_meta") {
-        if al_truthy(&(xa_proper_list_p(m))) {
+        if al_truthy(&(xa_asm_proper_list_p(m))) {
             if (xa_list_len(m) >= 4) {
                 if (xa_list_len(m) <= 5) {
                     if al_truthy(&(xa_tr_meta_str_p(nth(1, m)))) {
                         if al_truthy(&(xa_tr_meta_str_p(nth(2, m)))) {
                             if pairp(nth(3, m)) {
-                                if al_truthy(&(xa_proper_list_p(nth(3, m)))) {
+                                if al_truthy(&(xa_asm_proper_list_p(nth(3, m)))) {
                                     if al_truthy(&(xa_tr_valid_impl_methods_p(nth(3, m)))) {
                                         (if (xa_list_len(m) == 4) { true } else { xa_tr_valid_impl_cons_p(nth(4, m)) })
                                     } else {
@@ -3091,7 +3038,7 @@ pub fn xa_tgx_closure(work: Val, dtab: Val, ts: Val, fs: Val) -> Val {
 pub fn xa_tgx_linkable_p(nm: Val, f: Val, privmap: Val) -> Val {
     let hdr = nth(1, f);
     let ps = nth(2, f);
-    if al_truthy(&(xa_proper_list_p(ps))) {
+    if al_truthy(&(xa_asm_proper_list_p(ps))) {
         if (xa_rest_marker_idx(ps, 0) < 0) {
             if (pairp(hdr).is_none() || xa_xif_hdr_has_effvar_p(tail(hdr)).is_none()) {
                 al_or(xa_tgx_pub_p(f, nm, privmap), || (string_find(nm, "/", 0) > 0))
@@ -3103,15 +3050,6 @@ pub fn xa_tgx_linkable_p(nm: Val, f: Val, privmap: Val) -> Val {
         }
     } else {
         None
-    }
-}
-
-/// Adds every name of a list to an AVL set.
-pub fn xa_tgx_union(ks: Val, set_2: Val) -> Val {
-    if ks.is_none() {
-        set_2
-    } else {
-        xa_tgx_union(tail(ks), xa_avl_put(head(ks), true, set_2))
     }
 }
 
@@ -3138,7 +3076,7 @@ pub fn xa_tgx_plan_roots(roots: Val, dtab: Val, privmap: Val, ts: Val, fs: Val, 
         let c = xa_tgx_closure(vec![head(roots)], dtab, None, None);
         let fks = xa_avl_keys_stk(vec![tail(c)], None);
         let nk = xa_tgx_first_unlinkable(fks, dtab, privmap);
-        xa_tgx_plan_roots(tail(roots), dtab, privmap, (if nk.is_none() { xa_tgx_union(xa_avl_keys_stk(vec![head(c)], None), ts) } else { ts }), (if nk.is_none() { xa_tgx_union(fks, fs) } else { fs }), (if nk.is_none() { bad } else { cons(cons(head(roots), nk), bad) }))
+        xa_tgx_plan_roots(tail(roots), dtab, privmap, (if nk.is_none() { xa_str_list_to_avl(xa_avl_keys_stk(vec![head(c)], None), ts) } else { ts }), (if nk.is_none() { xa_str_list_to_avl(fks, fs) } else { fs }), (if nk.is_none() { bad } else { cons(cons(head(roots), nk), bad) }))
     }
 }
 
@@ -3322,7 +3260,7 @@ pub fn xa_tgx_maybe_p(forms: Val) -> Val {
             true
         } else if al_truthy(&(xa_trxu_maybe_form_p(hn, head(forms)))) {
             true
-        } else if ((hn == "module") && al_truthy(&(xa_proper_list_p(head(forms))))) {
+        } else if ((hn == "module") && al_truthy(&(xa_asm_proper_list_p(head(forms))))) {
             xa_tgx_maybe_p(xa_append_fast(tail(tail(head(forms))), tail(forms)))
         } else {
             xa_tgx_maybe_p(tail(forms))
@@ -3437,7 +3375,7 @@ pub fn xa_tgx_pick_items(items: Val, acc: Val) -> Val {
         } else {
             None
         };
-        xa_tgx_pick_items(tail(items), if (al_truthy(&(xa_tgx_meta_p(m))) || al_truthy(&(xa_trxu_tdef_head_p(xa_trxu_head(m))))) {
+        xa_tgx_pick_items(tail(items), if (al_truthy(&(xa_tgx_meta_p(m))) || al_truthy(&(xa_trxu_tdef_head_p(xa_mpat_hn(m))))) {
             cons(m, acc)
         } else {
             acc
@@ -3502,7 +3440,7 @@ pub fn xa_tgx_chk_none(ns: Val, used: Val) -> Val {
 /// Validates a `(__xa_tgen_none "<name>" "<reason>")` record.
 pub fn xa_tgx_valid_none_p(m: Val) -> Val {
     if pairp(m) {
-        if al_truthy(&(xa_proper_list_p(m))) {
+        if al_truthy(&(xa_asm_proper_list_p(m))) {
             if (xa_list_len(m) == 3) {
                 if symbolp(head(m)) {
                     if al_truthy(&(xa_tgx_none_p(m))) {
@@ -3726,25 +3664,14 @@ pub fn xa_tgx_valid_tp_p(x: Val) -> Val {
         true
     } else {
         if pairp(x) {
-            if al_truthy(&(xa_proper_list_p(x))) {
-                (if pairp(tail(x)) { xa_tgx_all_syms_p(x) } else { None })
+            if al_truthy(&(xa_asm_proper_list_p(x))) {
+                (if pairp(tail(x)) { xa_mtp_syms_p(x) } else { None })
             } else {
                 None
             }
         } else {
             None
         }
-    }
-}
-
-/// Tests whether a proper list holds only non-nil symbols.
-pub fn xa_tgx_all_syms_p(xs: Val) -> Val {
-    if xs.is_none() {
-        true
-    } else if (symbolp(head(xs)) && (!head(xs).is_none())) {
-        xa_tgx_all_syms_p(tail(xs))
-    } else {
-        None
     }
 }
 
@@ -3773,19 +3700,19 @@ pub fn xa_tgx_valid_name_p(nm: Val) -> Val {
 /// form defining exactly `nm` under a constrained generic header, with a proper parameter list and a body.
 pub fn xa_tgx_valid_def_p(f: Val, nm: Val) -> Val {
     if pairp(f) {
-        if al_truthy(&(xa_proper_list_p(f))) {
+        if al_truthy(&(xa_asm_proper_list_p(f))) {
             if (xa_list_len(f) >= 4) {
                 if symbolp(head(f)) {
                     if (!head(f).is_none()) {
                         if al_truthy(&(xa_str_in(string_downcase(head(f).to_string()), "def", "def-", "defun", "defun-local"))) {
                             if pairp(nth(1, f)) {
-                                if al_truthy(&(xa_proper_list_p(nth(1, f)))) {
+                                if al_truthy(&(xa_asm_proper_list_p(nth(1, f)))) {
                                     if symbolp(head(nth(1, f))) {
                                         if (!((head(nth(1, f))).is_none())) {
                                             if (string_downcase((head(nth(1, f))).to_string()) == nm) {
                                                 if al_truthy(&(xa_tgx_valid_tps_p(tail(nth(1, f))))) {
                                                     if al_truthy(&(xa_tr_cparam_hdr_p(nth(1, f)))) {
-                                                        if al_truthy(&(xa_proper_list_p(nth(2, f)))) {
+                                                        if al_truthy(&(xa_asm_proper_list_p(nth(2, f)))) {
                                                             xa_tgx_has_body_p(tail(tail(tail(f))))
                                                         } else {
                                                             None
@@ -3855,7 +3782,7 @@ pub fn xa_tgx_valid_links_p(ls: Val, mod_: Val) -> Val {
     } else {
         let e = head(ls);
         if pairp(e) {
-            if al_truthy(&(xa_proper_list_p(e))) {
+            if al_truthy(&(xa_asm_proper_list_p(e))) {
                 if (xa_list_len(e) == 6) {
                     if al_truthy(&(xa_tgx_valid_name_p(nth(0, e)))) {
                         if (xa_tr_name_mod(nth(0, e)) == mod_) {
@@ -3933,7 +3860,7 @@ pub fn xa_tgx_cap_spec_p(x: Val) -> Val {
     al_or(
         xa_sym_bang_p(x),
         || if pairp(x) {
-            (if al_truthy(&(xa_proper_list_p(x))) { xa_tgx_all_bang_p(x) } else { None })
+            (if al_truthy(&(xa_asm_proper_list_p(x))) { xa_tgx_all_bang_p(x) } else { None })
         } else {
             None
         }
@@ -3953,7 +3880,7 @@ pub fn xa_tgx_all_bang_p(xs: Val) -> Val {
 
 pub fn xa_tgx_valid_stub_p(st: Val, nm: Val, ar: Val) -> Val {
     if pairp(st) {
-        if al_truthy(&(xa_proper_list_p(st))) {
+        if al_truthy(&(xa_asm_proper_list_p(st))) {
             if symbolp(head(st)) {
                 if (head(st) == sym("defun")) {
                     if (xa_list_len(st) >= 4) {
@@ -3964,14 +3891,10 @@ pub fn xa_tgx_valid_stub_p(st: Val, nm: Val, ar: Val) -> Val {
                                         true
                                     } else {
                                         if pairp(hdr) {
-                                            if al_truthy(&(xa_proper_list_p(hdr))) {
+                                            if al_truthy(&(xa_asm_proper_list_p(hdr))) {
                                                 if symbolp(head(hdr)) {
                                                     if (!head(hdr).is_none()) {
-                                                        if (string_downcase(head(hdr).to_string()) == nm) {
-                                                            xa_tgx_all_syms_p(tail(hdr))
-                                                        } else {
-                                                            None
-                                                        }
+                                                        (if (string_downcase(head(hdr).to_string()) == nm) { xa_mtp_syms_p(tail(hdr)) } else { None })
                                                     } else {
                                                         None
                                                     }
@@ -3986,7 +3909,7 @@ pub fn xa_tgx_valid_stub_p(st: Val, nm: Val, ar: Val) -> Val {
                                         }
                                     }
                                 })) {
-                                if al_truthy(&(xa_proper_list_p(nth(2, st)))) {
+                                if al_truthy(&(xa_asm_proper_list_p(nth(2, st)))) {
                                     ((xa_rest_marker_idx(nth(2, st), 0) < 0) && (xa_xif_param_count(nth(2, st), 0) == ar))
                                 } else {
                                     None
@@ -4018,7 +3941,7 @@ pub fn xa_tgx_valid_stub_p(st: Val, nm: Val, ar: Val) -> Val {
 /// `xal-tgen-valid-p` in `tools/xao_linker/xa_xao_build.aln`, so both ends accept the same records.
 pub fn xa_tgx_valid_meta_p(m: Val) -> Val {
     if pairp(m) {
-        if al_truthy(&(xa_proper_list_p(m))) {
+        if al_truthy(&(xa_asm_proper_list_p(m))) {
             if (xa_list_len(m) == 6) {
                 if symbolp(head(m)) {
                     if (string_downcase(head(m).to_string()) == "__xa_tgen_meta") {
@@ -4111,7 +4034,7 @@ pub fn xa_tgx_chk_stubs_loop(defs: Val, used: Val, ctx: Val, acc: Val) -> Val {
 pub fn xa_tgx_chk_stub(nm: Val, g: Val, ctx: Val) -> Val {
     let ab = xa_trmp_chk_tps(nm, g, xa_avl_put(" ?abs", true, xa_tr_abs_tps(nth(10, g), nth(8, g), None)), ctx);
     let hps = xa_append_fast(
-        xa_tr_syms(nth(10, g), None),
+        xa_mac_strs_to_syms(nth(10, g), None),
         xa_append_fast(tail(ab), xa_tr_eff_syms(nth(11, g), None))
     );
     let nhdr = cons(string_to_symbol(xa_tr_chk_name(nm)), hps);

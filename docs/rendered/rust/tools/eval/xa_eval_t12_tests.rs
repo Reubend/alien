@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 26 fns, 0 structs | 26 effectful]
+// [Alien pure view (rust) | 28 fns, 0 structs | 26 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -13,6 +13,7 @@ impl<T: AlienTruthy + ?Sized> AlienTruthy for &T { fn is_alien_truthy(&self) -> 
 macro_rules! alien_truthy_always { ($($t:ty),+) => { $(impl AlienTruthy for $t { fn is_alien_truthy(&self) -> bool { true } })+ }; }
 alien_truthy_always!(i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, f32, f64, char, str, String);
 fn al_truthy<T: AlienTruthy + ?Sized>(x: &T) -> bool { x.is_alien_truthy() }
+fn al_wrap(x: i64) -> i64 { (x << 3) >> 3 } // fixnum ops wrap at 61 bits
 
 /// Suite 18: Wave-T12 evaluator surface features. Each part is a separate assertion group so no self-test
 /// function approaches the function size cap.
@@ -2499,21 +2500,75 @@ pub fn xae_test_t12_t21pc() -> Val {
                                                                                 if (xae_t12_mems_name(vec!["a", "b", "c"], "") == "'a | 'b | 'c") {
                                                                                     if (xae_t12s_uniq(vec!["a", "b", "a", "c", "b"], None) == vec!["a", "b", "c"]) {
                                                                                         if al_truthy(&(xae_t12s_subset_p(vec!["a", "c"], vec!["c", "b", "a"]))) {
-                                                                                            (
-                                                                                                (!(al_truthy(&(xae_t12s_subset_p(vec!["a", "d"], vec!["c", "b", "a"]))))) &&
-                                                                                                (
-                                                                                                    (xae_t12_missing(vec!["a", "b", "c"], vec!["b"], None) == vec!["a", "c"]) &&
-                                                                                                    (
-                                                                                                        (xae_pt_dedup(vec!["str", 1, "str", "bool", 1], None) == vec!["str", 1, "bool"]) &&
-                                                                                                        (xae_xat_unsanitize_loop(
-                                                                                                            xae_xat_sanitize("m/foo-bar_z"),
-                                                                                                            0,
-                                                                                                            xae_xat_sanitize("m/foo-bar_z").len(),
-                                                                                                            ""
-                                                                                                        ) == "m/foo-bar_z")
-                                                                                                    )
-                                                                                                )
-                                                                                            )
+                                                                                            if (!(al_truthy(&(xae_t12s_subset_p(vec!["a", "d"], vec!["c", "b", "a"]))))) {
+                                                                                                if (xae_t12_missing(vec!["a", "b", "c"], vec!["b"], None) == vec!["a", "c"]) {
+                                                                                                    if (xae_pt_dedup(vec!["str", 1, "str", "bool", 1], None) == vec!["str", 1, "bool"]) {
+                                                                                                        if (xae_xat_unsanitize_loop(
+                                                                                                                xae_xat_sanitize("m/foo-bar_z"),
+                                                                                                                0,
+                                                                                                                xae_xat_sanitize("m/foo-bar_z").len(),
+                                                                                                                ""
+                                                                                                            ) == "m/foo-bar_z") {
+                                                                                                            {
+                                                                                                                let v600 = xae_t12_nest_ty("(vec ", 600, "i64", ")");
+                                                                                                                let l600 = xae_t12_nest_ty("(list ", 600, "i64", ")");
+                                                                                                                let p600 = xae_t12_nest_ty("(pvec ", 600, "i64", ")");
+                                                                                                                let pr600 = xae_t12_nest_ty("(pair i64 ", 600, "i64", ")");
+                                                                                                                if al_truthy(&(xae_assert_run(
+                                                                                                                        "t12-deep-vec-type-linear",
+                                                                                                                        concat("(def f ((x ", v600, ")) -> i64 0) (f (vec))"),
+                                                                                                                        0,
+                                                                                                                        xae_make_env()
+                                                                                                                    ))) {
+                                                                                                                    if al_truthy(&(xae_assert_run(
+                                                                                                                            "t12-deep-list-type-linear",
+                                                                                                                            concat("(def f ((x ", l600, ")) -> i64 0) (f nil)"),
+                                                                                                                            0,
+                                                                                                                            xae_make_env()
+                                                                                                                        ))) {
+                                                                                                                        if al_truthy(&(xae_assert_run(
+                                                                                                                                "t12-deep-pvec-type-linear",
+                                                                                                                                concat("(def f ((x ", p600, ")) -> i64 0) (f (pvec-empty))"),
+                                                                                                                                0,
+                                                                                                                                xae_make_env()
+                                                                                                                            ))) {
+                                                                                                                            if al_truthy(&(xae_assert_run(
+                                                                                                                                    "t12-deep-pair-type-linear",
+                                                                                                                                    concat("(def f ((x ", pr600, ")) -> i64 0) (f (cons 1 2))"),
+                                                                                                                                    0,
+                                                                                                                                    xae_make_env()
+                                                                                                                                ))) {
+                                                                                                                                xae_assert_err_msg(
+                                                                                                                                    "t12-lazy-vec-disp-err",
+                                                                                                                                    "(def g ((x (vec (vec i64) 2))) -> i64 (len x)) (def f ((y (vec (vec i64)))) -> i64 (g y)) 0",
+                                                                                                                                    "argument to g expected (vec (vec i64) 2), got (vec (vec i64))",
+                                                                                                                                    xae_make_env()
+                                                                                                                                )
+                                                                                                                            } else {
+                                                                                                                                None
+                                                                                                                            }
+                                                                                                                        } else {
+                                                                                                                            None
+                                                                                                                        }
+                                                                                                                    } else {
+                                                                                                                        None
+                                                                                                                    }
+                                                                                                                } else {
+                                                                                                                    None
+                                                                                                                }
+                                                                                                            }
+                                                                                                        } else {
+                                                                                                            None
+                                                                                                        }
+                                                                                                    } else {
+                                                                                                        None
+                                                                                                    }
+                                                                                                } else {
+                                                                                                    None
+                                                                                                }
+                                                                                            } else {
+                                                                                                None
+                                                                                            }
                                                                                         } else {
                                                                                             None
                                                                                         }
@@ -2579,6 +2634,22 @@ pub fn xae_test_t12_t21pc() -> Val {
         }
     } else {
         None
+    }
+}
+
+/// Build a D-deep nested type expression string `pfx...pfx + leaf + sfx...sfx` in O(D) for regression tests.
+// local
+fn xae_t12_nest_ty(pfx: String, d: i64, leaf: String, sfx: String) -> String {
+    xae_t12_nest_ty_loop(pfx, d, leaf, sfx, None, None)
+}
+
+/// Tail-recursive chunk accumulator for `xae-t12-nest-ty`.
+// local
+fn xae_t12_nest_ty_loop(pfx: String, d: i64, leaf: String, sfx: String, pfxs: Vec<String>, sfxs: Vec<String>) -> String {
+    if (d <= 0) {
+        bytes_concat(xae_rev_append(pfxs, cons(leaf, sfxs)))
+    } else {
+        xae_t12_nest_ty_loop(pfx, al_wrap((d - 1)), leaf, sfx, cons(pfx, pfxs), cons(sfx, sfxs))
     }
 }
 

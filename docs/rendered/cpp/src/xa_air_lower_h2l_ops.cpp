@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 145 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 142 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -422,7 +422,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xa_air_h2l_subst_ops(auto ops, auto subst);
 [[nodiscard]] AlVal xa_air_h2l_arg_kind_p(auto j, auto ak, auto orig_args, auto args, auto kmap, auto kind);
 [[nodiscard]] AlVal xa_air_h2l_nth_steps(auto k, auto cur_op, auto nblk, auto src, auto st);
-[[nodiscard]] AlVal xa_air_h2l_ascii_p(auto s, auto i, auto n);
 [[nodiscard]] AlVal xa_air_h2l_equal_str_words(auto x_op, auto s, auto off, auto n, auto cv, auto jblk, auto src, auto st);
 [[nodiscard]] AlVal xa_air_h2l_cold_call_join(auto blk, auto rtn, auto args, auto jblk, auto src, auto st);
 [[nodiscard]] AlVal xa_air_h2l_const_join(auto blk, auto cop, auto jblk, auto src, auto st);
@@ -501,16 +500,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Copy the checked prefix only after finding a changed operand.
-// local
-[[nodiscard]] AlVal xa_air_h2l_subst_prefix(auto ops, auto stop, auto acc) {
-  if (al_eq(ops, stop)) {
-    return acc;
-  } else {
-    return xa_air_h2l_subst_prefix(al_tail(ops), stop, al_cons(al_head(ops), acc));
-  }
-}
-
 /// Rewrite the suffix once the first alias is found.
 // local
 [[nodiscard]] AlVal xa_air_h2l_subst_tail(auto ops, auto subst, auto acc) {
@@ -538,7 +527,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       return xa_air_h2l_subst_tail(
         al_tail(ops),
         subst,
-        al_cons(next, xa_air_h2l_subst_prefix(orig, ops, nullptr))
+        al_cons(next, xa_x64_compact_tc_prefix(orig, ops, nullptr))
       );
     }
   }
@@ -2946,23 +2935,12 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       );
       const auto iargs = xa_air_inst_args(inst);
       const auto s = al_if((al_is_pair(iargs) && al_eq(xa_air_v_op_tag(al_head(iargs)), al_sym("imm-data"))), [&]() { return xa_sb_get_val(al_cat("$s:", al_str(xa_air_v_op_arg1(al_head(iargs)))), dkmap); }, [&]() { return nullptr; });
-      if (al_is_str(s) && al_truthy(xa_air_h2l_ascii_p(s, int64_t{0}, al_len(s)))) {
+      if (al_is_str(s) && al_truthy(xa_air_l_symcase_ascii_p(s, int64_t{0}, al_len(s)))) {
         return s;
       } else {
         return nullptr;
       }
     }
-  }
-}
-
-/// True when every byte of `s` from index `i` is 7-bit ASCII.
-[[nodiscard]] AlVal xa_air_h2l_ascii_p(auto s, auto i, auto n) {
-  if (i >= n) {
-    return true;
-  } else if (al_at(s, i) >= int64_t{128}) {
-    return nullptr;
-  } else {
-    return xa_air_h2l_ascii_p(s, al_fx_add(i, int64_t{1}), n);
   }
 }
 
@@ -5172,8 +5150,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     (xa_list_len(args) == int64_t{4}) &&
     al_is_pair(dsts) &&
     al_is_null(al_tail(dsts)) &&
-    (al_is_null(xa_air_v_dst_type(al_head(dsts))) ||
-      al_equal(xa_air_v_dst_type(al_head(dsts)), "val")) &&
+    (al_is_null(xa_air_v_param_type(al_head(dsts))) ||
+      al_equal(xa_air_v_param_type(al_head(dsts)), "val")) &&
     al_eq(xa_air_v_op_tag(al_nth(int64_t{1}, args)), al_sym("var")) &&
     al_eq(xa_air_v_op_tag(al_nth(int64_t{2}, args)), al_sym("var")) &&
     al_eq(xa_air_v_op_tag(al_nth(int64_t{3}, args)), al_sym("var")) &&
@@ -5634,7 +5612,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     al_list(al_list(al_sym("var"), al_head(shr)), al_list(al_sym("imm-i"), int64_t{3})),
     al_tail(shr)
   );
-  const auto st1 = xa_air_h2l_word_guard(
+  const auto st1 = xa_air_h2l_guard(
     "l.eq",
     al_list(al_list(al_sym("var"), al_head(bkr)), al_list(al_sym("var"), al_head(ir))),
     sblk,
@@ -5952,7 +5930,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 }
 
 /// Return 0-based index of parameter `vn` in `bparams`, or -1 if absent.
-// local
 [[nodiscard]] AlVal xa_air_h2l_bparam_pos(auto bparams, auto vn, auto i) {
   if (al_is_null(bparams)) {
     return int64_t{-1};
@@ -6665,7 +6642,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     } else if (al_eq(xa_air_v_op_tag(a0), al_sym("var"))) {
       return st0;
     } else {
-      const auto d0ty = al_if(al_is_pair(dsts), [&]() { return xa_air_v_dst_type(al_head(dsts)); }, [&]() { return nullptr; });
+      const auto d0ty = al_if(al_is_pair(dsts), [&]() { return xa_air_v_param_type(al_head(dsts)); }, [&]() { return nullptr; });
       const auto ty = al_if(al_is_null(d0ty), [&]() { return "val"; }, [&]() { return d0ty; });
       if (al_equal(ty, "i64")) {
         return xa_air_h2l_emit_facts(
@@ -8677,7 +8654,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xa_air_h2l_inst_slow(auto ins, auto op, auto dsts, auto orig_args, auto args, auto facts, auto src, auto attrs, auto valtbl, auto blocks, auto st0) {
   const auto kmap = xa_air_h2l_st_kmap(st0);
   const auto dst = al_if(al_is_pair(dsts), [&]() { return al_nth(int64_t{0}, al_head(dsts)); }, [&]() { return nullptr; });
-  const auto d0ty = al_if(al_is_pair(dsts), [&]() { return xa_air_v_dst_type(al_head(dsts)); }, [&]() { return nullptr; });
+  const auto d0ty = al_if(al_is_pair(dsts), [&]() { return xa_air_v_param_type(al_head(dsts)); }, [&]() { return nullptr; });
   const auto has_a0 = al_is_pair(args);
   const auto has_a1 = al_and(has_a0, [&]() -> AlVal { return al_is_pair(al_tail(args)); });
   const auto ak0 = al_if(al_is_null(attrs), [&]() { return nullptr; }, [&]() { return al_tail(xa_air_v_get_attr(attrs, "k0")); });
@@ -8948,19 +8925,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// True when operand list `args` references SSA variable `vn`.
-// local
-[[nodiscard]] AlVal xa_air_h2l_args_has_var_p(auto args, auto vn) {
-  if (al_is_null(args)) {
-    return nullptr;
-  } else if (al_eq(xa_air_v_op_tag(al_head(args)), al_sym("var")) &&
-    al_equal(xa_air_v_op_arg1(al_head(args)), vn)) {
-    return true;
-  } else {
-    return xa_air_h2l_args_has_var_p(al_tail(args), vn);
-  }
-}
-
 /// True when `insts[j..lim)` reaches an `h.fx.*` instruction consuming `dst` after only pure non-trapping `h.const`/`copy` ops.
 // local
 [[nodiscard]] AlVal xa_air_h2l_fx_next_p(auto insts, auto j, auto lim, auto dst) {
@@ -8979,7 +8943,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         al_equal(nop, "h.fx.shr") ||
         al_equal(nop, "h.fx.div") ||
         al_equal(nop, "h.fx.mod")) &&
-      al_truthy(xa_air_h2l_args_has_var_p(xa_air_inst_args(ni), dst))) {
+      al_truthy(xa_air_w13b_flat_ops_has_var_p(xa_air_inst_args(ni), dst))) {
       return true;
     } else {
       return nullptr;

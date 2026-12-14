@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 16 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 15 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -15,20 +15,6 @@ def al_div(a, b):  # integers: floored division; floats: IEEE 754 division; mixi
             return float("-inf") if ((a < 0.0) != (str(b) == "-0.0")) else float("inf")
         return a / b
     raise TypeError("Cannot mix integer and float operands")
-
-# RFC 7693 Section 2.6 BLAKE2b IV[0..7] as (low32 high32) halves (Stage-0 stays in 61-bit fixnums).
-# local
-def xa_air_rt_w1d_b2b_iv_halves():
-    return [
-        [4089235720, 1779033703],
-        [2227873595, 3144134277],
-        [4271175723, 1013904242],
-        [1595750129, 2773480762],
-        [2917565137, 1359893119],
-        [725511199, 2600822924],
-        [4215389547, 528734635],
-        [327033209, 1541459225]
-    ]
 
 # Serialize a list of (low32 high32) 64-bit word pairs into little-endian bytes for static .rodata.
 # local
@@ -60,7 +46,7 @@ def xa_air_rt_w1d_blake2b_data():
             sym("data"),
             "rt_d_blake2b_iv",
             "raw",
-            xa_air_rt_w1d_b2b_u64_bytes(xa_air_rt_w1d_b2b_iv_halves(), None)
+            xa_air_rt_w1d_b2b_u64_bytes(xa_air_rt_w1d_sha512_iv_halves(), None)
         ],
         [
             sym("data"),

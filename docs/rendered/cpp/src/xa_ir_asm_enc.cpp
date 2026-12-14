@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 247 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 246 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -5224,7 +5224,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 }
 
 /// Copy just the prefix leading up to a rewrite. The unchanged tail can be shared with the original IR.
-// local
 [[nodiscard]] AlVal xa_x64_compact_tc_prefix(auto xs, auto end, auto acc) {
   if (al_eq(xs, end)) {
     return acc;
@@ -7248,15 +7247,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// Push n zero bytes onto reversed byte list acc.
-[[nodiscard]] AlVal xa_obj_unpack_zeros(auto n, auto acc) {
-  if (n <= int64_t{0}) {
-    return acc;
-  } else {
-    return xa_obj_unpack_zeros(al_fx_sub(n, int64_t{1}), al_cons(int64_t{0}, acc));
-  }
-}
-
 /// Push raw bytes of string s[i..lim) onto reversed byte list acc.
 [[nodiscard]] AlVal xa_obj_unpack_str(auto s, auto i, auto lim, auto acc) {
   if (i >= lim) {
@@ -7278,7 +7268,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         if (al_is_str(ch)) {
           return xa_obj_unpack_str(ch, int64_t{0}, al_len(ch), acc);
         } else if (ch < int64_t{0}) {
-          return xa_obj_unpack_zeros((int64_t{0} - ch), acc);
+          return xa_gcd_zeros((int64_t{0} - ch), acc);
         } else {
           return xa_obj_unpack_pk(ch, al_shr(ch, int64_t{56}), acc);
         }

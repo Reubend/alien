@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 276 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 271 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -956,17 +956,7 @@ function xaAirRaTgtIdxPools(pools, idxM, acc) {
   if ((pools === null)) {
     return reverse(acc);
   } else {
-    return xaAirRaTgtIdxPools(tail(pools), idxM, cons(xaAirRaTgtIdxList(head(pools), idxM, null), acc));
-  }
-}
-
-/** Register indices of a name list, in order. */
-function xaAirRaTgtIdxList(regs, idxM, acc) {
-  if ((regs === null)) {
-    return reverse(acc);
-  } else {
-    const i = (idxM.get(head(regs)) ?? null);
-    return xaAirRaTgtIdxList(tail(regs), idxM, ((i === null) ? acc : cons(i, acc)));
+    return xaAirRaTgtIdxPools(tail(pools), idxM, cons(xaAirWproofLookupFns(head(pools), idxM, null), acc));
   }
 }
 
@@ -1594,7 +1584,7 @@ function xaAirRaBridgeVregsV(vars, valtbl) {
     (
       (al_truthy(al_vec_ref(r, 0n)) && (!(valtbl === null)) && (al_len(valtbl) === al_vec_ref(r, 1n)))
         ? valtbl
-        : xaAirRaBridgeVmapLoop(vars, 0n, new Map())
+        : xaAirOptBuildRpoNum(vars, 0n, new Map())
     ),
     xaAirListToVec(reverse(al_vec_ref(r, 2n))),
     xaAirListToVec(reverse(al_vec_ref(r, 3n)))
@@ -1614,16 +1604,6 @@ function xaAirRaBridgeVregsScan(vars, valtbl, vid, ok, reps, acc) {
     const ty = nth(1n, ent);
     const rep = xaAirRaNormRep(((ty === null) ? "val" : ty));
     return xaAirRaBridgeVregsScan(tail(vars), valtbl, al_wrap((vid + 1n)), (al_truthy(ok) ? (pairp(ent) && al_eq(head(ent), vid)) : null), cons(rep, reps), cons([vid, nm, rep], acc));
-  }
-}
-
-/** Name -> vreg id map of the ordered variables `vars` (a later duplicate name keeps the later id). */
-/** @param {ReadonlyMap<unknown, unknown>} vmap @unique vmap: !map, -> !map @returns {ReadonlyMap<unknown, unknown>} */
-function xaAirRaBridgeVmapLoop(vars, vid, vmap) {
-  if ((vars === null)) {
-    return vmap;
-  } else {
-    return xaAirRaBridgeVmapLoop(tail(vars), al_wrap((vid + 1n)), mapPut(vmap, head(vars), vid));
   }
 }
 
@@ -2384,20 +2364,6 @@ function xaAirRaStrHasP(hay, needle) {
   return al_bool((stringFind(hay, needle, 0n) >= 0n));
 }
 
-/** True when all bytes of `s` from index `i` to `n` are ASCII digits `0..9`. */
-function xaAirRaAllDigitsP(s, i, n) {
-  if ((i >= n)) {
-    return true;
-  } else {
-    const c = al_at(s, i);
-    if (((c >= 48n) && (c <= 57n))) {
-      return xaAirRaAllDigitsP(s, al_wrap((i + 1n)), n);
-    } else {
-      return null;
-    }
-  }
-}
-
 /**
  * Fast negative filter for compiler-generated `<2..3 lowercase letters>_<digits>` block names (such as `lb_0`,
  * `cth_1`, `cel_2`, `thn_0`, `els_1`, `ifj_3`, `and_2`, `or_3`, `entry`) that cannot contain slow/err/trap/oob/fail.
@@ -2408,11 +2374,11 @@ function xaAirRaColdNameP(nm) {
     return null;
   } else if (((n === 5n) && al_equal(nm, "entry"))) {
     return null;
-  } else if (((n >= 4n) && (al_at(nm, 2n) === 95n) && al_truthy(xaAirRaAllDigitsP(nm, 3n, n)))) {
+  } else if (((n >= 4n) && (al_at(nm, 2n) === 95n) && al_truthy(xaAirRtSDigitsP(nm, 3n, n)))) {
     return null;
   } else if (((n >= 5n) &&
     (al_at(nm, 3n) === 95n) &&
-    al_truthy(xaAirRaAllDigitsP(nm, 4n, n)) &&
+    al_truthy(xaAirRtSDigitsP(nm, 4n, n)) &&
     al_truthy((() => {
       const c0 = al_at(nm, 0n);
       return (
@@ -2914,21 +2880,12 @@ function xaAirRaXcBlocks(blocks, i, n, bm, succs, calls, region) {
   }
 }
 
-/** Adds block `b` to the predecessor list of each successor in `ss` (`preds`: index -> list, one entry per edge). */
-function xaAirRaXcAddPreds(ss, b, preds) {
-  if ((ss === null)) {
-    return preds;
-  } else {
-    return xaAirRaXcAddPreds(tail(ss), b, mapPut(preds, head(ss), cons(b, (preds.get(head(ss)) ?? null))));
-  }
-}
-
 /** `(preds . degs)` of the successor vector `sv` from index i: predecessor lists and out-degrees by block index. */
 function xaAirRaXcPreds(sv, i, n, preds, degs) {
   if ((i >= n)) {
     return cons(preds, degs);
   } else {
-    return xaAirRaXcPreds(sv, al_wrap((i + 1n)), n, xaAirRaXcAddPreds(al_vec_ref(sv, i), i, preds), mapPut(degs, i, xaListLen(al_vec_ref(sv, i))));
+    return xaAirRaXcPreds(sv, al_wrap((i + 1n)), n, xaAirSroaGxFeed(al_vec_ref(sv, i), i, preds), mapPut(degs, i, xaListLen(al_vec_ref(sv, i))));
   }
 }
 
@@ -3059,15 +3016,6 @@ function xaAirRaXcCands(blocks, i, n, calls, done, seen, byp, acc, k) {
   }
 }
 
-/** Adds the names of the (name type) entries `ps` (block parameters or instruction destinations) to the set `d`. */
-function xaAirRaXcNameSet(ps, d) {
-  if ((ps === null)) {
-    return d;
-  } else {
-    return xaAirRaXcNameSet(tail(ps), mapPut(d, xaAirVParamName(head(ps)), true));
-  }
-}
-
 /** The set `d` plus every name defined in the `done` blocks of [i, n): the values the exit region computes itself. */
 function xaAirRaXcRegionDefs(blocks, i, n, done, d) {
   if ((i >= n)) {
@@ -3076,7 +3024,7 @@ function xaAirRaXcRegionDefs(blocks, i, n, done, d) {
     return xaAirRaXcRegionDefs(blocks, al_wrap((i + 1n)), n, done, d);
   } else {
     const insts = xaAirBlkInsts(al_vec_ref(blocks, i));
-    return xaAirRaXcRegionDefs(blocks, al_wrap((i + 1n)), n, done, xaAirRaXcInstDefs(insts, 0n, xaAirVNinsts(insts), xaAirRaXcNameSet(xaAirBlkParams(al_vec_ref(blocks, i)), d)));
+    return xaAirRaXcRegionDefs(blocks, al_wrap((i + 1n)), n, done, xaAirRaXcInstDefs(insts, 0n, xaAirVNinsts(insts), xaBeLeafNnzPmap(xaAirBlkParams(al_vec_ref(blocks, i)), d)));
   }
 }
 
@@ -3085,7 +3033,7 @@ function xaAirRaXcInstDefs(insts, i, n, d) {
   if ((i >= n)) {
     return d;
   } else {
-    return xaAirRaXcInstDefs(insts, al_wrap((i + 1n)), n, xaAirRaXcNameSet(xaAirInstDsts(xaAirVInstAt(insts, i)), d));
+    return xaAirRaXcInstDefs(insts, al_wrap((i + 1n)), n, xaBeLeafNnzPmap(xaAirInstDsts(xaAirVInstAt(insts, i)), d));
   }
 }
 
@@ -3498,7 +3446,7 @@ function xaAirRaChainWalk(q, nq, seen, k, ch, eo, ecw, eligible, active, rs, s, 
     } else {
       return xaAirRaChainWalk(reverse(nq), null, seen, k, ch, eo, ecw, eligible, active, rs, s, locMap, idxM);
     }
-  } else if (al_truthy(xaAirRaMemqInt(head(q), seen))) {
+  } else if (al_truthy(xaAirLDualHasIxP(head(q), seen))) {
     return xaAirRaChainWalk(tail(q), nq, seen, k, ch, eo, ecw, eligible, active, rs, s, locMap, idxM);
   } else {
     const v = head(q);
@@ -3995,8 +3943,8 @@ function xaAirRaLxRefillSpills(sortedIvs, cx, st) {
     }
   } else {
     const n = al_len(al_vec_ref(cx, 4n));
-    const occ = xaAirRaLxRefillOcc(sortedIvs, al_vec_ref(st, 0n), al_vec_ref(cx, 5n), xaAirListToVec(xaAirRaLxNils(n, null)));
-    const hk = xaAirRaLxRefillSplit(xaAirRaLxRefillTag(spills, wm, null), 256n, null);
+    const occ = xaAirRaLxRefillOcc(sortedIvs, al_vec_ref(st, 0n), al_vec_ref(cx, 5n), xaAirListToVec(xaAirW13bNNils(n, null)));
+    const hk = xaAirOptLoopSplit(xaAirRaLxRefillTag(spills, wm, null), 256n, null);
     const res0 = xaAirRaLxRefillLoop(head(hk), cx, al_vec_ref(st, 0n), occ, al_vec_ref(st, 4n), null);
     const res = [nth(0n, res0), xaAirRaLxRefillRest(tail(hk), nth(1n, res0)), nth(2n, res0), nth(3n, res0)];
     const lm1 = xaAirRaLxRecoalLoop(sortedIvs, cx, nth(0n, res), nth(3n, res), nth(2n, res));

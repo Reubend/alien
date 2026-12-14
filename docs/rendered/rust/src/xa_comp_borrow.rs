@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 57 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 56 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -81,7 +81,7 @@ pub fn xa_bor_to_bang(typ: Val) -> Val {
 /// `xa-type-unique-base` on it cannot fail.
 pub fn xa_bor_valid_bang_p(bang: Val) -> Val {
     if pairp(bang) {
-        if al_truthy(&(xa_proper_list_p(bang))) {
+        if al_truthy(&(xa_asm_proper_list_p(bang))) {
             {
                 let s = string_downcase(head(bang).to_string());
                 let base = (&s[1..s.len()] /* approximate: byte-string sub, panics off a UTF-8 boundary */);
@@ -644,15 +644,6 @@ pub fn xa_borp_shape_p(args: Val) -> Val {
     }
 }
 
-/// Extracts the list of branch body expressions from a validated `__xa_par_vec` thunk list.
-pub fn xa_borp_thunk_bodies(ths: Val, acc: Val) -> Val {
-    if ths.is_none() {
-        reverse(acc)
-    } else {
-        xa_borp_thunk_bodies(tail(ths), cons(nth(2, head(ths)), acc))
-    }
-}
-
 /// True when `kstk` contains an enclosing `par-branch` frame (lexically nested `par-let`).
 pub fn xa_borp_in_branch_p(kstk: Val) -> Val {
     if kstk.is_none() {
@@ -684,7 +675,7 @@ pub fn xa_borp_eval(args: Val, env: Val, dead: Val, uid: Val, kstk: Val, state: 
             state
         )
     } else {
-        let bodies = xa_borp_thunk_bodies(tail(head(args)), None);
+        let bodies = xa_mpat_field_subs(tail(head(args)), None);
         xa_uq_eval(
             head(bodies),
             None,

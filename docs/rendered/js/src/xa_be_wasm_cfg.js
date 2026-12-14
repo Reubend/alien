@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 192 fns, 0 structs | 2 effectful]
+// [Alien pure view (js) | 183 fns, 0 structs | 2 effectful]
 // effects: sys-exec=2
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -102,16 +102,6 @@ function xaBeWasmScfgDfsKids(u, kids, vis, onStk, pushRev, back) {
   }
 }
 
-/** Prepend reversed list `xs` onto `ys` (preserving original order of `xs` at front of `ys`). */
-// local
-function xaBeWasmScfgPushRev(xs, ys) {
-  if ((xs === null)) {
-    return ys;
-  } else {
-    return xaBeWasmScfgPushRev(tail(xs), cons(head(xs), ys));
-  }
-}
-
 /** Iterative DFS from block 0 producing `(list rpo vis back-edges)`. */
 // local
 function xaBeWasmScfgDfs(stk, succs, vis, onStk, rpo, back) {
@@ -130,30 +120,9 @@ function xaBeWasmScfgDfs(stk, succs, vis, onStk, rpo, back) {
       const vis1 = mapPut(vis, u, true);
       const on1 = mapPut(onStk, u, true);
       const kr = xaBeWasmScfgDfsKids(u, (succs.get(u) ?? null), vis1, on1, null, back);
-      const stk1 = xaBeWasmScfgPushRev(reverse(head(kr)), cons(cons(sym("exit"), u), rem));
+      const stk1 = xaObjWasmBs(reverse(head(kr)), cons(cons(sym("exit"), u), rem));
       return xaBeWasmScfgDfs(stk1, succs, vis1, on1, rpo, tail(kr));
     }
-  }
-}
-
-/** Map each reachable block index in `rpo` to its RPO number `0..nr-1`, returning the `orig-bi -> rpo-idx` map. */
-// local
-function xaBeWasmScfgRpoPos(rpo, i, m) {
-  if ((rpo === null)) {
-    return m;
-  } else {
-    return xaBeWasmScfgRpoPos(tail(rpo), al_wrap((i + 1n)), mapPut(m, head(rpo), i));
-  }
-}
-
-/** Remap a single successor list from original block indices to RPO indices. */
-// local
-function xaBeWasmScfgMapIdxs(xs, rpos, acc) {
-  if ((xs === null)) {
-    return reverse(acc);
-  } else {
-    const ri = (rpos.get(head(xs)) ?? null);
-    return xaBeWasmScfgMapIdxs(tail(xs), rpos, ((ri === null) ? acc : cons(ri, acc)));
   }
 }
 
@@ -175,7 +144,7 @@ function xaBeWasmScfgRgraph(rpo, ri, rpos, succs, rsuccs, rpreds) {
   if ((rpo === null)) {
     return cons(rsuccs, rpreds);
   } else {
-    const vs = xaBeWasmScfgMapIdxs((succs.get(head(rpo)) ?? null), rpos, null);
+    const vs = xaAirWproofLookupFns((succs.get(head(rpo)) ?? null), rpos, null);
     return xaBeWasmScfgRgraph(tail(rpo), al_wrap((ri + 1n)), rpos, succs, mapPut(rsuccs, ri, vs), xaBeWasmScfgAddPreds(ri, vs, rpreds));
   }
 }
@@ -389,7 +358,7 @@ function xaBeWasmScfgDel(xs, target, acc) {
   if ((xs === null)) {
     return reverse(acc);
   } else if ((head(xs) === target)) {
-    return xaBeWasmScfgPushRev(acc, tail(xs));
+    return xaObjWasmBs(acc, tail(xs));
   } else {
     return xaBeWasmScfgDel(tail(xs), target, cons(head(xs), acc));
   }
@@ -560,16 +529,6 @@ function xaBeWasmScfgNeedLbls(blks1, succs1, inlif, i, nr, m) {
   }
 }
 
-/** Build a set of block indices that are the closing end of any loop in `lend`. */
-// local
-function xaBeWasmScfgEndSet(hs, lend, m) {
-  if ((hs === null)) {
-    return m;
-  } else {
-    return xaBeWasmScfgEndSet(tail(hs), lend, mapPut(m, (lend.get(head(hs)) ?? null), true));
-  }
-}
-
 /** True when `mid`'s terminator can be emitted cleanly inline inside `(if 64 ... end)` falling through to `join`. */
 // local
 function xaBeWasmScfgInlifTmOkP(tm, bidx1, mid, join) {
@@ -684,7 +643,7 @@ function xaBeWasmScfgInlifScan(blks1, bidx1, preds1, lend, ends, i, nr, inlif, s
 // local
 function xaBeWasmScfgInlifPlan(blks1, bidx1, succs1, lend, nr) {
   const preds1 = xaBeWasmScfgPredsFromSuccs(0n, nr, succs1, new Map());
-  const ends = xaBeWasmScfgEndSet(mapKeys(lend), lend, new Map());
+  const ends = xaObjWasmPpAliasedSrcs(mapKeys(lend), lend, new Map());
   return xaBeWasmScfgInlifScan(blks1, bidx1, preds1, lend, ends, 0n, nr, new Map(), new Map());
 }
 
@@ -772,9 +731,9 @@ function xaBeWasmScfgOwner(t0, hs, lend, best) {
 // local
 function xaBeWasmScfgInsDesc(x, xs, acc) {
   if ((xs === null)) {
-    return xaBeWasmScfgPushRev(acc, [x]);
+    return xaObjWasmBs(acc, [x]);
   } else if ((x > head(xs))) {
-    return xaBeWasmScfgPushRev(acc, cons(x, xs));
+    return xaObjWasmBs(acc, cons(x, xs));
   } else {
     return xaBeWasmScfgInsDesc(x, tail(xs), cons(head(xs), acc));
   }
@@ -831,7 +790,7 @@ function xaBeWasmScfgPlan(blks, nb, hasHnd) {
     const dr = xaBeWasmScfgDfs([cons(sym("enter"), 0n)], succs0, new Map(), new Map(), null, null);
     const rpo = nth(0n, dr);
     const nr = xaListLen(rpo);
-    const rpos = xaBeWasmScfgRpoPos(rpo, 0n, new Map());
+    const rpos = xaBeLeafIvRpoPos(rpo, 0n, new Map());
     const rg = xaBeWasmScfgRgraph(rpo, 0n, rpos, succs0, new Map(), new Map());
     const idom = xaBeWasmScfgIdomFix(nr, tail(rg), mapPut(new Map(), 0n, 0n));
     if ((!(al_truthy(xaBeWasmScfgRedP(nth(2n, dr), rpos, idom))))) {
@@ -1079,7 +1038,7 @@ function xaBeWasmMchkAffInst(ins, aff) {
   const dsts = xaAirInstDsts(ins);
   if (((dsts === null) ||
     pairp(tail(dsts)) ||
-    (!al_truthy(xaBeWasmVlhI64TyP(xaAirVDstType(head(dsts))))))) {
+    (!al_truthy(xaBeWasmVlhI64TyP(xaAirVParamType(head(dsts))))))) {
     return aff;
   } else {
     const dn = al_str(xaAirVDstName(head(dsts)));
@@ -1178,7 +1137,7 @@ function xaBeWasmMchkAccess(ins, valtbl, aff) {
     const bop = nth(0n, rest);
     const off = (pairp(tail(rest)) ? nth(1n, rest) : [sym("imm-i"), 0n]);
     const d = head(xaAirInstDsts(ins));
-    const mty = ((ty === null) ? xaBeWasmTyname(xaAirVDstType(d)) : ty);
+    const mty = ((ty === null) ? xaBeWasmTyname(xaAirVParamType(d)) : ty);
     if ((al_eq(xaAirVOpTag(bop), sym("var")) &&
       al_eq(xaAirVOpTag(off), sym("imm-i")) &&
       (xaAirVOpArg1(off) >= -2147483648n) &&
@@ -1214,7 +1173,7 @@ function xaBeWasmMchkAccess(ins, valtbl, aff) {
     const sop = nth(2n, rest);
     const off = ((xaListLen(rest) >= 4n) ? nth(3n, rest) : [sym("imm-i"), 0n]);
     const d = head(xaAirInstDsts(ins));
-    const mty = ((ty === null) ? xaBeWasmTyname(xaAirVDstType(d)) : ty);
+    const mty = ((ty === null) ? xaBeWasmTyname(xaAirVParamType(d)) : ty);
     if ((al_eq(xaAirVOpTag(bop), sym("var")) &&
       al_eq(xaAirVOpTag(iop), sym("var")) &&
       al_eq(xaAirVOpTag(sop), sym("imm-i")) &&
@@ -1689,7 +1648,6 @@ function xaBeWasmLhTgtsInP(ts, lh, le, bidx) {
 }
 
 /** Find index of block parameter named `nm` in `ps`, or -1. */
-// local
 function xaBeWasmLhParamIdx(ps, nm, i) {
   if ((ps === null)) {
     return -1n;
@@ -1701,7 +1659,6 @@ function xaBeWasmLhParamIdx(ps, nm, i) {
 }
 
 /** Find instruction defining `nm` in `insts`, or `nil`. */
-// local
 function xaBeWasmLhFindDef(insts, ii, n, nm) {
   if ((ii >= n)) {
     return null;
@@ -1735,7 +1692,7 @@ function xaBeWasmLhSar3Inst(ins, aff, sar3) {
     const args = xaAirInstArgs(ins);
     if ((!(pairp(ds) &&
       (tail(ds) === null) &&
-      al_truthy(xaBeWasmVlhI64TyP(xaAirVDstType(head(ds)))) &&
+      al_truthy(xaBeWasmVlhI64TyP(xaAirVParamType(head(ds)))) &&
       pairp(args) &&
       pairp(tail(args))))) {
       return sar3;
@@ -1821,7 +1778,6 @@ function xaBeWasmLhChkEdge(args, ivPi, ivNm, hps, aff, invMap, wantStep) {
 }
 
 /** Keep only header params in `inv-map` whose incoming back-edge arg is that exact same param var. */
-// local
 function xaBeWasmLhKeepInv(hps, args, invMap) {
   if (((hps === null) || (args === null))) {
     return invMap;
@@ -2041,7 +1997,7 @@ function xaBeWasmLhCollectInsts(insts, ii, n, bi, isBody, ivNm, defs, hpm, invMa
         (ty === null)
           ? (
             al_equal(op, "l.loadx")
-              ? xaBeWasmTyname(xaAirVDstType(head(xaAirInstDsts(ins))))
+              ? xaBeWasmTyname(xaAirVParamType(head(xaAirInstDsts(ins))))
               : xaBeWasmTyname(xaAirVOpType(nth(al_wrap((rn - 1n)), rest), valtbl))
           )
           : ty
@@ -2087,15 +2043,6 @@ function xaBeWasmLhCollectInsts(insts, ii, n, bi, isBody, ivNm, defs, hpm, invMa
         }
       }
     }
-  }
-}
-
-/** Mark all instruction keys in `ks` in `skip`. */
-function xaBeWasmLhMarkSkip(ks, skip) {
-  if ((ks === null)) {
-    return skip;
-  } else {
-    return xaBeWasmLhMarkSkip(tail(ks), mapPut(skip, head(ks), true));
   }
 }
 
@@ -2151,7 +2098,7 @@ function xaBeWasmLhOneLoop(blks, lh, le, allHs, bidx, ng, valtbl, aff, sar3, vpP
         const hps = xaAirBlkParams(hb);
         const ivNm = (((!(ivAp === null)) && (tail(ivAp) === 0n)) ? head(ivAp) : null);
         const ivPi = ((ivNm === null) ? -1n : xaBeWasmLhParamIdx(hps, ivNm, 0n));
-        if (((ivPi < 0n) || (!(al_truthy(xaBeWasmVlhI64TyP(xaAirVDstType(nth(ivPi, hps)))))))) {
+        if (((ivPi < 0n) || (!(al_truthy(xaBeWasmVlhI64TyP(xaAirVParamType(nth(ivPi, hps)))))))) {
           return unch;
         } else {
           const sc = xaBeWasmLhScanBlks(blks, lh, lh, le, bidx, ng, new Map(), null, null, null, 0n);
@@ -2275,7 +2222,6 @@ function xaBeWasmLhAllLoops(hs, allHs, blks, lend, bidx, ng, valtbl, aff, sar3, 
 }
 
 /** Map block name strings to block indices `0..nb-1`. */
-// local
 function xaBeWasmLhBidx(blks, bi, nb, m) {
   if ((bi >= nb)) {
     return m;
@@ -2647,7 +2593,7 @@ function xaBeWasmEmitLoadOpt(ins, bi, ii, fx_2, mc, acc) {
   const d = head(xaAirInstDsts(ins));
   const dn = xaAirVDstName(d);
   const sk = xaBeWasmSlotOf(dn, fx_2);
-  const mty = ((ty === null) ? xaBeWasmTyname(xaAirVDstType(d)) : ty);
+  const mty = ((ty === null) ? xaBeWasmTyname(xaAirVParamType(d)) : ty);
   const off = (pairp(tail(rest)) ? nth(1n, rest) : [sym("imm-i"), 0n]);
   const key = al_wrap((al_wrap((bi * 4294967296n)) + ii));
   const skip = (fx_2.get("mchk-skip") ?? null);
@@ -2718,7 +2664,7 @@ function xaBeWasmEmitLoadxOpt(ins, bi, ii, fx_2, mc, acc) {
   const d = head(xaAirInstDsts(ins));
   const dn = xaAirVDstName(d);
   const sk = xaBeWasmSlotOf(dn, fx_2);
-  const mty = ((ty === null) ? xaBeWasmTyname(xaAirVDstType(d)) : ty);
+  const mty = ((ty === null) ? xaBeWasmTyname(xaAirVParamType(d)) : ty);
   const off = ((xaListLen(rest) >= 4n) ? nth(3n, rest) : [sym("imm-i"), 0n]);
   const key = al_wrap((al_wrap((bi * 4294967296n)) + ii));
   const skip = (fx_2.get("mchk-skip") ?? null);
@@ -2924,7 +2870,7 @@ function xaBeWasmQNeedLoop(stk, mx) {
     } else if ((pairp(qv) && al_eq(head(qv), sym("__xa_map_lit")))) {
       return xaBeWasmQNeedLoop(cons(cons(al_wrap((d + 1n)), tail(qv)), rem), mx1);
     } else if (pairp(qv)) {
-      const sp = xaQpairSplit(qv, null);
+      const sp = xaBeA64QListSplit(qv, null);
       return xaBeWasmQNeedLoop(cons(cons(d, tail(sp)), xaBeWasmQNeedList(head(sp), d, rem)), mx1);
     } else {
       return xaBeWasmQNeedLoop(rem, mx1);
@@ -3032,7 +2978,6 @@ function xaBeWasmQsEncAtom(x, st) {
 }
 
 /** Append packed 8-byte little-endian `[car-w LE32][cdr-w LE32]` onto reversed chunk list `acc`. */
-// local
 function xaBeWasmQsPushCell(carW, cdrW, acc) {
   if ((cdrW < 268435456n)) {
     return cons(bytesU64((carW | al_wrap((cdrW << 32n)))), acc);
@@ -3101,7 +3046,6 @@ function xaBeWasmQsImagesLoop(sq, rootsRev, st) {
 }
 
 /** Prepend wide-fixnum 8-byte slots onto reversed data accumulator `acc`. */
-// local
 function xaBeWasmQsWideItems(ws, acc) {
   if ((ws === null)) {
     return acc;
@@ -3123,7 +3067,6 @@ function xaBeWasmQsF64Items(fs, acc) {
 }
 
 /** Prepend `(root-byte-off+1, &xq_<qid>)` quad pairs onto reversed data accumulator `acc`. */
-// local
 function xaBeWasmQsRootItems(roots, mod, acc) {
   if ((roots === null)) {
     return acc;
@@ -3145,7 +3088,7 @@ function xaBeWasmQsBuild(lquos, mc) {
   if ((sq === null)) {
     return [lquos, null, null, 0n, 0n, mc];
   } else {
-    const sqm = xaBeWasmQsQidMap(sq, new Map());
+    const sqm = xaAirOptSbAddPs(sq, new Map());
     const equos = xaQsEagerQuos(lquos, sqm, null);
     const st0 = [
       (mc.get("cmod") ?? null),
@@ -3185,16 +3128,6 @@ function xaBeWasmQsBuild(lquos, mc) {
       return cons([48n, packed], __th_9);
     })();
     return [equos, qbss, qdata, ncells, nroots, mapPut(mc, "cmod", mod)];
-  }
-}
-
-/** Build QID lookup map for static quote entries `sq`. */
-// local
-function xaBeWasmQsQidMap(sq, m) {
-  if ((sq === null)) {
-    return m;
-  } else {
-    return xaBeWasmQsQidMap(tail(sq), mapPut(m, head(head(sq)), true));
   }
 }
 
@@ -3485,7 +3418,7 @@ function xaBeWasmPreinternOp(op, boxed, dm, rtP, mc) {
   if ((al_eq(tag, sym("imm-i")) && al_truthy(boxed) && (!al_truthy(xaBeA64FixnumFits(a1))))) {
     return tail(xaBeWasmIntVal(a1, mc, null));
   } else if ((al_eq(tag, sym("imm-f")) && al_truthy(boxed))) {
-    return tail(xaBeWasmStaticF64Box(xaBeWasmFbits(a1), mc, null));
+    return tail(xaBeWasmStaticF64Box(xaBeA64ImmFBits(a1), mc, null));
   } else if (al_eq(tag, sym("imm-sym"))) {
     return tail(xaBeWasmSymConst(al_str(a1), mc, null));
   } else if (al_eq(tag, sym("imm-str"))) {
@@ -3926,16 +3859,6 @@ function xaBeWasmPeepOpt(body, np) {
   return xaBeWasmPeepDeadBlocks(b2);
 }
 
-/** Map local index `idx + k` -> valtype from declared local type list `locals`. */
-// local
-function xaBeWasmClrLvtMap(locals, idx, m) {
-  if ((locals === null)) {
-    return m;
-  } else {
-    return xaBeWasmClrLvtMap(tail(locals), al_wrap((idx + 1n)), mapPut(m, idx, head(locals)));
-  }
-}
-
 /** Intersect keys `ks` of definite-assignment map `m1` against `m2` into `acc`. */
 // local
 function xaBeWasmClrInterLoop(ks, m1, m2, acc) {
@@ -4126,20 +4049,6 @@ function xaBeWasmClrScan(xs, np, pos, stk, cdef, cdead, loops, linfo) {
   }
 }
 
-/** Extend interval end `e` past every loop `(ls . le)` that the live range enters from before `ls`. */
-// local
-function xaBeWasmClrExtLoops(loops, s, e) {
-  if ((loops === null)) {
-    return e;
-  } else {
-    const lp = head(loops);
-    const ls = head(lp);
-    const le = tail(lp);
-    const e2 = (((s < ls) && (e >= ls) && (le > e)) ? le : e);
-    return xaBeWasmClrExtLoops(tail(loops), s, e2);
-  }
-}
-
 /** Group exact definite-assignment `(sort-key . (s v e))` live intervals by valtype. */
 // local
 function xaBeWasmClrGroupIvs(ks, linfo, loops, lvt, byVt) {
@@ -4153,7 +4062,7 @@ function xaBeWasmClrGroupIvs(ks, linfo, loops, lvt, byVt) {
       return xaBeWasmClrGroupIvs(tail(ks), linfo, loops, lvt, byVt);
     } else {
       const s = (al_truthy(nth(2n, info)) ? -1n : nth(0n, info));
-      const e = xaBeWasmClrExtLoops(loops, s, nth(1n, info));
+      const e = xaBeWasmClrExtLoops2(loops, s, nth(1n, info));
       const key = al_wrap((al_wrap((al_wrap((s + 1n)) * 1048576n)) + v));
       const cur = (byVt.get(vt) ?? null);
       return xaBeWasmClrGroupIvs(tail(ks), linfo, loops, lvt, mapPut(byVt, vt, cons(cons(key, [s, v, e]), cur)));
@@ -4183,7 +4092,7 @@ function xaBeWasmColorLocalsMap(bodyRev, np, pvts, locals) {
   if (((locals === null) || ((tail(locals) === null) && (pvts === null)))) {
     return cons(bodyRev, null);
   } else {
-    const lvt = xaBeWasmClrLvtMap(locals, np, new Map());
+    const lvt = xaBeWasmNmMap(locals, np, new Map());
     const sc = xaBeWasmClrScan(reverse(bodyRev), np, 0n, [[0n, -1n, new Map(), null, sym("top"), sym("top"), null]], new Map(), null, null, new Map());
     const linfo = tail(sc);
     if (((al_len(linfo) === 0n) || ((al_len(linfo) <= 1n) && (pvts === null)))) {
@@ -4314,7 +4223,7 @@ function xaBeWasmFinishFuncsLivePar(recs, idx, thunkBase, liveSeen, amap, mc) {
   const nw = xaBeWasmChooseWorkers(liveCnt, mc2);
   const livePairs = (
     ((liveCnt < 16n) || (nw <= 1n))
-      ? xaBeWasmFinishLoop(xaBeWasmStripWeights(witems, null), amap, thunks, trapFn, stubM, null)
+      ? xaBeWasmFinishLoop(xaAirOptParStripIdx(witems, null), amap, thunks, trapFn, stubM, null)
       : (() => {
         const buckets = xaAirOptParLptBuckets(witems, nw);
         const tasks = xaAirOptParMkTasks(buckets, [amap, thunks, trapFn, stubM], null);
@@ -4323,15 +4232,5 @@ function xaBeWasmFinishFuncsLivePar(recs, idx, thunkBase, liveSeen, amap, mc) {
       })()
   );
   return [xaBeWasmFinishAssemble(0n, total, livePairs, null), mc2, names];
-}
-
-/** Strip `(weight . item)` wrappers from `witems` while preserving sequential order. */
-// local
-function xaBeWasmStripWeights(witems, acc) {
-  if ((witems === null)) {
-    return reverse(acc);
-  } else {
-    return xaBeWasmStripWeights(tail(witems), cons(tail(head(witems)), acc));
-  }
 }
 

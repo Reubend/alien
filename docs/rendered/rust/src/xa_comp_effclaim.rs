@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 40 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 39 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -302,27 +302,18 @@ pub fn xa_gtyp_chk_apply_unk_callee(hn: Val, arg_vals: Val, args_orig: Val, env:
             (ft0.is_none() || ((ft0 == "fn") || (xa_gtyp_tp_ref_kind(ft0) == "fn")))
         }))) {
         let lo = (if pairp(args_orig) { head(reverse(args_orig)) } else { None });
-        let n = (xa_list_len(arg_vals) + (if (pairp(lo) && al_truthy(&(xa_proper_list_p(lo)))) { xa_list_len(lo) } else { 1 }));
+        let n = (xa_list_len(arg_vals) + (if (pairp(lo) && al_truthy(&(xa_asm_proper_list_p(lo)))) { xa_list_len(lo) } else { 1 }));
         xa_gtyp_chk_apply_claims(
             hn,
             tail(arg_vals),
             (if pairp(args_orig) { tail(args_orig) } else { None }),
-            xa_gtyp_any_params(n, None),
+            xa_mac_mk_nils(n, None),
             env,
             state,
             dyn_
         )
     } else {
         dyn_
-    }
-}
-
-/// `n` parameters of unknown type (`any`), as a parameter type list.
-pub fn xa_gtyp_any_params(n: Val, acc: Val) -> Val {
-    if (n <= 0) {
-        acc
-    } else {
-        xa_gtyp_any_params((n - 1), cons(None, acc))
     }
 }
 
@@ -512,7 +503,7 @@ pub fn xa_gtyp_ja_p(tp: Val) -> Val {
 fn xa_gtyp_ja_add_nil(acc: Val) -> Val {
     if (al_eq(acc, sym("ea")) || al_eq(acc, sym("any")) || al_eq(acc, sym("over"))) {
         acc
-    } else if al_truthy(&(xa_gtyp_or_member_p("nil", head(acc)))) {
+    } else if al_truthy(&(xa_air_h2l_bce_mem_p("nil", head(acc)))) {
         acc
     } else {
         cons(cons("nil", head(acc)), tail(acc))
@@ -544,7 +535,7 @@ pub fn xa_gtyp_ja_add(m: Val, acc: Val) -> Val {
         xa_gtyp_ja_add(nth(1, m), xa_gtyp_ja_add_nil(acc))
     } else if (pairp(m) && (head(m) == "or")) {
         xa_gtyp_ja_add_list(nth(1, m), acc)
-    } else if al_truthy(&(xa_gtyp_or_member_p(m, head(acc)))) {
+    } else if al_truthy(&(xa_air_h2l_bce_mem_p(m, head(acc)))) {
         acc
     } else if (m == "nil") {
         cons(cons("nil", head(acc)), tail(acc))
@@ -606,8 +597,7 @@ pub fn xa_gtyp_sexp_n(stk: Val, n: Val, lim: Val) -> Val {
 }
 
 /// Drops `"nil"` entries from a member list tail-recursively.
-// local
-fn xa_gtyp_drop_nil_loop(ms: Val, acc: Val) -> Val {
+pub fn xa_gtyp_drop_nil_loop(ms: Val, acc: Val) -> Val {
     if ms.is_none() {
         reverse(acc)
     } else if (head(ms) == "nil") {

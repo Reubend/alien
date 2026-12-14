@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 180 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 178 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -128,11 +128,11 @@ def xa_nt_nested_roots(forms, acc):
         return acc
     elif (al_equal(xa_nt_head_cand(head(forms)), "module") and
         pairp(tail(head(forms))) and
-        al_truthy(xa_proper_list_p(head(forms)))):
+        al_truthy(xa_asm_proper_list_p(head(forms)))):
         return xa_nt_nested_roots(xa_rev_prepend(tail(tail(head(forms))), tail(forms)), acc)
     elif al_truthy(xa_nt_head_any_p(xa_nt_head_cand(head(forms)))):
         return xa_nt_nested_roots(tail(forms), acc)
-    elif (pairp(head(forms)) and al_truthy(xa_proper_list_p(head(forms)))):
+    elif (pairp(head(forms)) and al_truthy(xa_asm_proper_list_p(head(forms)))):
         return xa_nt_nested_roots(tail(forms), xa_rev_prepend(tail(head(forms)), acc))
     else:
         return xa_nt_nested_roots(tail(forms), acc)
@@ -141,7 +141,7 @@ def xa_nt_nested_roots(forms, acc):
 def xa_nt_case_bodies(cls, stk):
     if (pairp(cls) is None):
         return stk
-    elif (pairp(head(cls)) and al_truthy(xa_proper_list_p(head(cls)))):
+    elif (pairp(head(cls)) and al_truthy(xa_asm_proper_list_p(head(cls)))):
         return xa_nt_case_bodies(tail(cls), xa_rev_prepend(tail(head(cls)), stk))
     else:
         return xa_nt_case_bodies(tail(cls), stk)
@@ -175,11 +175,11 @@ def xa_nt_chk_nested(cur, stk):
         stk2 = (stk if (tail(cur) is None) else cons(tail(cur), stk))
         if al_truthy(xa_str_in(hn, "quote", "quasiquote")):
             return xa_nt_chk_nested(tail(cur), stk)
-        elif (al_equal(hn, "case") and pairp(tail(e)) and al_truthy(xa_proper_list_p(e))):
+        elif (al_equal(hn, "case") and pairp(tail(e)) and al_truthy(xa_asm_proper_list_p(e))):
             return xa_nt_chk_nested(cons(nth(1, e), xa_nt_case_bodies(tail(tail(e)), None)), stk2)
         elif (al_truthy(xa_nt_head_any_p(hn)) and pairp(tail(e)) and pairp(tail(tail(e)))):
             return xa_nt_nested_err()
-        elif al_truthy(xa_proper_list_p(e)):
+        elif al_truthy(xa_asm_proper_list_p(e)):
             return xa_nt_chk_nested(e, stk2)
         else:
             return xa_nt_chk_nested(tail(cur), stk)
@@ -340,7 +340,7 @@ def xa_nt_chk_hdr(hdr):
         else:
             return xa_nt_err(("invalid type name " + format_sexp(hdr)))
     elif (pairp(hdr) and
-        al_truthy(xa_proper_list_p(hdr)) and
+        al_truthy(xa_asm_proper_list_p(hdr)) and
         al_truthy(xa_nt_valid_type_ident_p(head(hdr)))):
         if pairp(tail(hdr)):
             return xa_nt_chk_tparams(tail(hdr), [string_downcase(str(head(hdr)))])
@@ -353,7 +353,7 @@ def xa_nt_chk_hdr(hdr):
 def xa_nt_chk_base(base):
     if (al_truthy(xa_nt_valid_type_sym_p(base)) or
         (pairp(base) and
-            al_truthy(xa_proper_list_p(base)) and
+            al_truthy(xa_asm_proper_list_p(base)) and
             al_truthy(xa_nt_valid_type_sym_p(head(base))) and
             pairp(tail(base)))):
         return True
@@ -414,7 +414,7 @@ def xa_nt_chk_no_len_param(stk, tps):
         t0 = head(stk)
         ls = xa_nt_len_slot(t0)
         _l = (True if (ls is None) else xa_nt_chk_len_expr([ls], tps))
-        if (pairp(t0) and al_truthy(xa_proper_list_p(t0))):
+        if (pairp(t0) and al_truthy(xa_asm_proper_list_p(t0))):
             return xa_nt_chk_no_len_param(xa_rev_prepend(t0, tail(stk)), tps)
         else:
             return xa_nt_chk_no_len_param(tail(stk), tps)
@@ -430,7 +430,7 @@ def xa_nt_hdr_tparams(hdr, acc):
 
 # Validates one declaration and returns its carrier `(struct Hdr (field (__xa_ntbase Base)))`.
 def xa_nt_desugar_form(f):
-    if (((pairp(tail(f)) and pairp(tail(tail(f)))) if al_truthy(xa_proper_list_p(f)) else None) is None):
+    if (((pairp(tail(f)) and pairp(tail(tail(f)))) if al_truthy(xa_asm_proper_list_p(f)) else None) is None):
         return xa_nt_err("expected (newtype Name BaseType [field-name])")
     else:
         hdr = nth(1, f)
@@ -571,7 +571,7 @@ def xa_nt_mentions_p(stk, tps):
         (not (head(stk) is None)) and
         al_truthy(member(string_downcase(str(head(stk))), tps))):
         return True
-    elif (pairp(head(stk)) and al_truthy(xa_proper_list_p(head(stk)))):
+    elif (pairp(head(stk)) and al_truthy(xa_asm_proper_list_p(head(stk)))):
         return xa_nt_mentions_p(xa_rev_prepend(head(stk), tail(stk)), tps)
     else:
         return xa_nt_mentions_p(tail(stk), tps)
@@ -756,14 +756,7 @@ def xa_nt_helper_seed(ns, st, hm):
     if (ns is None):
         return hm
     else:
-        return xa_nt_helper_seed(tail(ns), st, xa_nt_helper_put(xa_nt_helper_names(head(ns), st), head(ns), hm))
-
-# Adds helper names `hs` of newtype `n` to helper map `hm`.
-def xa_nt_helper_put(hs, n, hm):
-    if (hs is None):
-        return hm
-    else:
-        return xa_nt_helper_put(tail(hs), n, xa_sb_put(head(hs), n, hm))
+        return xa_nt_helper_seed(tail(ns), st, xa_air_l_scc_store_eff(xa_nt_helper_names(head(ns), st), head(ns), hm))
 
 # Generated helper names of newtype `n` in emission order: `make-<n>`, `<n>-p` (not for an affine newtype),
 # `<n>-<field>` and `<n>-with-<field>`, the names `xa-nt-expand-decl` defines and `xa-nte-add-helpers` erases.
@@ -1565,7 +1558,7 @@ def xa_nt_gref_step(da, dk, subst, st, rem):
     elif al_equal(head(dk), "?"):
         return cons(cons((nth(1, da) if (pairp(da) and al_equal(head(da), "?")) else da), nth(1, dk)), rem)
     elif (pairp(da) and al_equal(head(da), "or")):
-        return xa_nt_gref_each(nth(1, da), dk, rem)
+        return xa_nt_gref_push_pol(nth(1, da), dk, rem)
     elif al_equal(head(dk), "or"):
         return xa_nt_gref_to_each(da, nth(1, dk), rem)
     elif (pairp(da) is None):
@@ -1603,7 +1596,7 @@ def xa_nt_gref_rec_pairs(da, dk, subst, rem):
     fa = xa_gtrec_flat(da, subst)
     fk = xa_gtrec_flat(dk, subst)
     c = xa_gtrec_cmp(xa_gtrec_f_fields(fa), xa_gtrec_f_fields(fk), True, None, None, None)
-    return xa_gtrec_push_pairs(
+    return xa_obj_wasm_bs(
         nth(1, c),
         (
             xa_nt_gref_unknown_fields(nth(3, c), rem)
@@ -1647,7 +1640,7 @@ def xa_nt_gref_elems(da, dk, subst, rem):
     elif (al_truthy(xa_nt_gref_app_p(da, "list")) and al_truthy(xa_nt_gref_app_p(dk, "pair"))):
         return cons(cons(head(nth(2, da)), head(nth(2, dk))), cons(cons(da, xa_nth_safe(1, nth(2, dk))), rem))
     elif (al_truthy(xa_gtrec_term_p(da)) and al_truthy(xa_nt_gref_app_p(dk, "map"))):
-        return xa_nt_gref_each(xa_gtrec_field_types(xa_gtrec_f_fields(xa_gtrec_flat(da, subst)), None), xa_nth_safe(1, nth(2, dk)), rem)
+        return xa_nt_gref_push_pol(xa_gtrec_field_types(xa_gtrec_f_fields(xa_gtrec_flat(da, subst)), None), xa_nth_safe(1, nth(2, dk)), rem)
     elif (al_truthy(xa_nt_gref_app_p(da, "map")) and al_truthy(xa_gtrec_term_p(dk))):
         return xa_nt_gref_to_each(xa_nth_safe(1, nth(2, da)), xa_gtrec_field_types(xa_gtrec_f_fields(xa_gtrec_flat(dk, subst)), None), rem)
     else:
@@ -1666,20 +1659,13 @@ def xa_nt_gref_seq_pairs(sa, sk, rem):
     if ((sa is None) or (sk is None)):
         return rem
     elif al_equal(head(sk), "hom"):
-        return xa_nt_gref_each(tail(sa), nth(1, sk), rem)
+        return xa_nt_gref_push_pol(tail(sa), nth(1, sk), rem)
     elif al_equal(head(sa), "hom"):
         return xa_nt_gref_to_each(nth(1, sa), tail(sk), rem)
     elif al_equal(xa_list_len(tail(sa)), xa_list_len(tail(sk))):
         return xa_nt_gref_zip(tail(sa), tail(sk), rem)
     else:
         return rem
-
-# Pushes `(a . k)` for every actual term `a` of `as` against expected term `k` onto `rem`.
-def xa_nt_gref_each(as_, k, rem):
-    if (pairp(as_) is None):
-        return rem
-    else:
-        return xa_nt_gref_each(tail(as_), k, cons(cons(head(as_), k), rem))
 
 # Pushes `(a . k)` for actual term `a` against every expected term `k` of `ks` onto `rem`.
 def xa_nt_gref_to_each(a, ks, rem):
@@ -1950,7 +1936,10 @@ def xa_nt_rw_ref(n, raw, pfx, stbl):
 def xa_nt_bang_of(b):
     if (symbolp(b) and (not (b is None))):
         return string_to_symbol(("!" + str(b)))
-    elif (pairp(b) and al_truthy(xa_proper_list_p(b)) and symbolp(head(b)) and (not (head(b) is None))):
+    elif (pairp(b) and
+        al_truthy(xa_asm_proper_list_p(b)) and
+        symbolp(head(b)) and
+        (not (head(b) is None))):
         return cons(string_to_symbol(("!" + str(head(b)))), tail(b))
     else:
         return None
@@ -1994,7 +1983,7 @@ def xa_nt_rw_type(t0, stbl):
             return t0
         else:
             return xa_nt_rw_ref(head(r), (t0 if al_equal(tail(r), "") else string_to_symbol(head(r))), tail(r), stbl)
-    elif (pairp(t0) and al_truthy(xa_proper_list_p(t0))):
+    elif (pairp(t0) and al_truthy(xa_asm_proper_list_p(t0))):
         r = xa_nt_head_ref(head(t0), stbl)
         if (r is None):
             return xa_nt_rw_types(t0, stbl, None)
@@ -2050,7 +2039,7 @@ def xa_nt_rw_binds(bs, stbl, acc):
             acc
         ))
     elif (pairp(head(bs)) and
-        al_truthy(xa_proper_list_p(head(bs))) and
+        al_truthy(xa_asm_proper_list_p(head(bs))) and
         al_equal(xa_list_len(head(bs)), 3)):
         b = head(bs)
         return xa_nt_rw_binds(tail(bs), stbl, cons([head(b), xa_nt_rw_type(nth(1, b), stbl), xa_nt_rw_expr(nth(2, b), stbl)], acc))
@@ -2070,7 +2059,7 @@ def xa_nt_typed_bind_p(b):
                             al_bool((xa_list_len(head(b)) >= 2)) and
                             (symbolp(head(head(b))) and al_bool((not (head(head(b)) is None))))
                         )
-                        if al_truthy(xa_proper_list_p(head(b)))
+                        if al_truthy(xa_asm_proper_list_p(head(b)))
                         else None
                     )
                     if pairp(head(b))
@@ -2079,7 +2068,7 @@ def xa_nt_typed_bind_p(b):
                 if al_equal(xa_list_len(b), 2)
                 else None
             )
-            if al_truthy(xa_proper_list_p(b))
+            if al_truthy(xa_asm_proper_list_p(b))
             else None
         )
         if pairp(b)
@@ -2103,7 +2092,7 @@ def xa_nt_rw_expr(e, stbl):
                 cons(xa_nt_rw_params(nth(2, e), stbl, None), xa_nt_rw_tail(tail(tail(tail(e))), stbl))
             )
         )
-    elif (al_equal(hn, "lambda") and pairp(tail(e)) and al_truthy(xa_proper_list_p(nth(1, e)))):
+    elif (al_equal(hn, "lambda") and pairp(tail(e)) and al_truthy(xa_asm_proper_list_p(nth(1, e)))):
         return cons(head(e), cons(xa_nt_rw_params(nth(1, e), stbl, None), xa_nt_rw_tail(tail(tail(e)), stbl)))
     elif (al_truthy(xa_str_in(hn, "let", "let*", "par-let")) and pairp(tail(e))):
         return cons(head(e), cons(xa_nt_rw_binds(nth(1, e), stbl, None), xa_nt_rw_list(tail(tail(e)), stbl, None)))
@@ -2118,7 +2107,7 @@ def xa_nt_rw_expr(e, stbl):
         return cons(head(e), cons(nth(1, e), xa_nt_rw_params(tail(tail(e)), stbl, None)))
     elif (al_truthy(xa_str_in(hn, "data", "defdata")) and
         pairp(tail(e)) and
-        al_truthy(xa_proper_list_p(e))):
+        al_truthy(xa_asm_proper_list_p(e))):
         return cons(head(e), cons(nth(1, e), xa_nt_rw_variants(tail(tail(e)), stbl, None)))
     else:
         return xa_nt_rw_list(e, stbl, None)
@@ -2127,7 +2116,7 @@ def xa_nt_rw_expr(e, stbl):
 def xa_nt_rw_variants(vs, stbl, acc):
     if (vs is None):
         return reverse(acc)
-    elif (pairp(head(vs)) and al_truthy(xa_proper_list_p(head(vs)))):
+    elif (pairp(head(vs)) and al_truthy(xa_asm_proper_list_p(head(vs)))):
         return xa_nt_rw_variants(tail(vs), stbl, cons(cons(head(head(vs)), xa_nt_rw_vfields(tail(head(vs)), stbl, None)), acc))
     else:
         return xa_nt_rw_variants(tail(vs), stbl, cons(head(vs), acc))
@@ -2171,13 +2160,13 @@ def xa_nt_rw_top_list(forms, stbl, acc):
                 )(xa_mac_rewrite_fields_type_promote(xa_mac_struct_fields_in_with(e, stbl, tpset), stbl, tpset, None))
         )(xa_str_list_to_avl(nth(2, xa_parse_type_hdr(nth(1, e), "Struct error")), None)) if (al_truthy(xa_str_in(hn, "struct", "defstruct")) and
             pairp(tail(e)) and
-            al_truthy(xa_proper_list_p(e)) and
+            al_truthy(xa_asm_proper_list_p(e)) and
             (xa_nt_carrier_p(e) is None)) else ((
             lambda tpset:
                 cons(head(e), cons(nth(1, e), xa_nt_rw_top_variants(tail(tail(e)), stbl, tpset, None)))
         )(xa_str_list_to_avl(nth(2, xa_parse_type_hdr(nth(1, e), "Data error")), None)) if (al_truthy(xa_str_in(hn, "data", "defdata")) and
             pairp(tail(e)) and
-            al_truthy(xa_proper_list_p(e))) else xa_nt_rw_expr(e, stbl)))
+            al_truthy(xa_asm_proper_list_p(e))) else xa_nt_rw_expr(e, stbl)))
         return xa_nt_rw_top_list(tail(forms), stbl, cons(ne, acc))
 
 # Rewrites top-level ADT variants, auto-promoting bare 0-arity type fields before newtype type rewriting.
@@ -2186,7 +2175,7 @@ def xa_nt_rw_top_variants(vs, stbl, tpset, acc):
         return reverse(acc)
     elif (pairp(vs) is None):
         return xa_rev_prepend(acc, vs)
-    elif (pairp(head(vs)) and al_truthy(xa_proper_list_p(head(vs)))):
+    elif (pairp(head(vs)) and al_truthy(xa_asm_proper_list_p(head(vs)))):
         fs = xa_mac_rewrite_fields_type_promote(tail(head(vs)), stbl, tpset, None)
         return xa_nt_rw_top_variants(tail(vs), stbl, tpset, cons(cons(head(head(vs)), xa_nt_rw_vfields(fs, stbl, None)), acc))
     else:

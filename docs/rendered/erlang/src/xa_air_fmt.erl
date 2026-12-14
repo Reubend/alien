@@ -1,7 +1,7 @@
-% [Alien pure view (erlang) | 208 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 207 fns, 0 structs | 0 effectful]
 % effects: pmap=1
 -module(alien_mod).
--export([xa_air_parse_type/1, xa_air_parse_fact/1, xa_air_parse_facts_loop/2, xa_air_parse_param/1, xa_air_parse_params_loop/2, xa_air_check_dup_params_loop/2, xa_air_parse_rets_loop/2, xa_air_parse_effs_loop/2, xa_air_parse_caps_loop/2, xa_air_special_float_str/1, xa_air_parse_operand_f/1, xa_air_parse_simple_operand/1, xa_air_parse_blk_ref_args/2, xa_air_parse_blk_ref/1, xa_air_parse_operand/1, xa_air_clause_head_p/1, xa_air_reserved_clause_p/1, xa_air_reserved_fn_attr_p/1, xa_air_reserved_attr_key_p/1, xa_air_attr_has_key_p/2, xa_air_split_tail_clauses_loop/2, xa_air_parse_clauses_loop/4, xa_air_parse_op_list_loop/2, xa_air_op_takes_type0_p/1, xa_air_op_takes_sym0_p/1, xa_air_op_takes_kind0_p/1, xa_air_type_form_p/1, xa_air_parse_type_arg0/1, xa_air_parse_sym_arg0/1, xa_air_guard_kind_p/1, xa_air_parse_kind_arg0/1, xa_air_parse_fact_arg/1, xa_air_parse_sw_key/1, xa_air_parse_sw_arm/1, xa_air_parse_sw_arms_loop/2, xa_air_grouped_sw_arm_elem_p/1, xa_air_all_sw_arms_p/1, xa_air_grouped_sw_arms_p/1, xa_air_default_clause_p/1, xa_air_operand_tag_hd_p/1, xa_air_parse_hcase_flat_loop/2, xa_air_parse_hcase_tail/1, xa_air_parse_typed0_and_rest/2, xa_air_parse_sym0_and_rest/2, xa_air_parse_tc_args/4, xa_air_parse_opt_width_op_p/1, xa_air_parse_op_args/2, xa_air_parse_dst_spec/1, xa_air_parse_dsts_loop/2, xa_air_single_typed_dst_p/1, xa_air_parse_dsts/1, xa_air_parse_inst/1, xa_air_parse_jump_term/1, xa_air_parse_br_term/1, xa_air_split_switch_flat/2, xa_air_parse_switch_term/1, xa_air_finish_term/3, xa_air_parse_term/1, xa_air_term_op_p/1, xa_air_parse_str_attrs_loop/2, xa_air_parse_blk_insts_loop/2, xa_air_parse_block/2, xa_air_reg_params_valtbl/5, xa_air_reg_dsts_valtbl/8, xa_air_reg_insts_valtbl/7, xa_air_parse_blocks_loop/7, xa_air_entry_attr_valid_p/1, xa_air_entry_aliases_ok_p/1, xa_air_parse_fn_attrs_loop/4, xa_air_parse_func/1, xa_air_v_byte_int_p/1, xa_air_v_byte_list_ok_p/1, xa_air_v_byte_vec_ok_loop/3, xa_air_v_byte_vec_ok_p/1, xa_air_v_data_payload_ok_p/2, xa_air_data_kind_valid_p/1, xa_air_parse_data/1, xa_air_parse_mod_items/4, xa_air_parse_mod/1, xa_air_parse_str/1, xa_air_fmt_type/1, xa_air_fmt_fact/1, xa_air_fmt_facts_loop/2, xa_air_fmt_param/1, xa_air_fmt_params_loop/2, xa_air_fmt_rets_loop/2, xa_air_fmt_imm_f/1, xa_air_fmt_simple_operand/1, xa_air_fmt_simple_op_list_loop/2, xa_air_fmt_blk_ref_list/1, xa_air_fmt_blk_ref_br/1, xa_air_fmt_sw_key/1, xa_air_fmt_sw_arm/1, xa_air_fmt_operand/1, xa_air_fmt_op_list_loop/2, xa_air_fmt_attr/1, xa_air_fmt_attrs_clauses/2, xa_air_fmt_src_pos/1, xa_air_fmt_tail_clauses/3, xa_air_fmt_dst/1, xa_air_fmt_dsts_loop/2, xa_air_fmt_dsts/1, xa_air_split_hcase_args/4, xa_air_fmt_hcase_parts/1, xa_air_fmt_call_str/2, xa_air_fmt_inst/1, xa_air_fmt_switch_arms/2, xa_air_fmt_term/1, xa_air_fmt_sym_list/2, xa_air_fmt_blk_insts/4, xa_air_fmt_block/2, xa_air_fmt_fn_blocks/4, xa_air_fmt_fn_extra_attrs/2, xa_air_fmt_fn_attrs/1, xa_air_fmt_fn_into/2, xa_air_print_fn/1, xa_air_fmt_mod_data/2, xa_air_fmt_mod_funcs/2, xa_air_print_mod/1, xa_air_wproof_fact_errs/3, xa_air_wproof_h_ops_p/2, xa_air_wproof_h_insts_p/2, xa_air_wproof_blk_errs/5, xa_air_wproof_ps_errs/6, xa_air_wproof_fs_errs/6, xa_air_wproof_peers_in_p/2, xa_air_wproof_param_named_p/2, xa_air_wproof_inst_errs/4, xa_air_wproof_nt_p/2, xa_air_wproof_nt_loop/2, xa_air_wproof_peer_drop/1, xa_air_wproof_pd_fact_p/2, xa_air_wproof_pd_ps_p/2, xa_air_wproof_pd_fs_p/2, xa_air_wproof_pd_blks_p/3, xa_air_wproof_pd_ps/3, xa_air_wproof_pd_fs/3, xa_air_wproof_pd_blks/4, xa_air_wproof_parse_fact/2, xa_air_wproof_parse_terms/2, xa_air_wproof_fmt_fact/1, xa_air_wproof_fmt_claim/1, xa_air_wproof_fmt_named/2, xa_air_wproof_fmt_canon/1, xa_air_wproof_fmt_idx/2, xa_air_wproof_fmt_clause/1, xa_air_wproof_fmt_ops/2, xa_air_wproof_fmt_wits/2, xa_air_wproof_fmt_body/1, xa_air_wproof_fmt_entry/2, xa_air_v_fcmp_pred_ok_p/1, xa_air_v_check_idx_tail/8, xa_air_v_check_mut_base/7, xa_air_v_check_fcmp/8, xa_air_r2u_ren_ops/7, xa_air_r2u_ren_dsts/3, xa_air_r2u_ren_insts/9, xa_air_r2u_strip_lh/2, xa_air_r2u_build_vren/3, xa_air_r2u_clone_all/15, xa_air_r2u_facts_clean_p/3, xa_air_r2u_try_header/8, xa_air_r2u_emit/15, xa_air_r2m_merge_map/3, xa_air_opt_r2_memfwd_fn/1, xa_air_r2j_bind_params/3, xa_air_r2j_loop_ex/3, xa_air_r2j_loop/2, xa_air_r2rl_cold_trap_p/1, xa_air_r2rl_param_of/5, xa_air_r2rl_no_reg_p/3, xa_air_r2rl_sub_insts/2, xa_air_opt_r2_rec_leaf_fn/1, xa_air_r2eq_targs/3, xa_air_r2eq_dset/4, xa_air_r2eq_no_tgts_p/2, xa_air_opt_r2_split_dom_eq_fn/1]).
+-export([xa_air_parse_type/1, xa_air_parse_fact/1, xa_air_parse_facts_loop/2, xa_air_parse_param/1, xa_air_parse_params_loop/2, xa_air_check_dup_params_loop/2, xa_air_parse_rets_loop/2, xa_air_parse_effs_loop/2, xa_air_parse_caps_loop/2, xa_air_special_float_str/1, xa_air_parse_operand_f/1, xa_air_parse_simple_operand/1, xa_air_parse_blk_ref_args/2, xa_air_parse_blk_ref/1, xa_air_parse_operand/1, xa_air_clause_head_p/1, xa_air_reserved_clause_p/1, xa_air_reserved_fn_attr_p/1, xa_air_reserved_attr_key_p/1, xa_air_attr_has_key_p/2, xa_air_split_tail_clauses_loop/2, xa_air_parse_clauses_loop/4, xa_air_parse_op_list_loop/2, xa_air_op_takes_type0_p/1, xa_air_op_takes_sym0_p/1, xa_air_op_takes_kind0_p/1, xa_air_type_form_p/1, xa_air_parse_type_arg0/1, xa_air_parse_sym_arg0/1, xa_air_guard_kind_p/1, xa_air_parse_kind_arg0/1, xa_air_parse_fact_arg/1, xa_air_parse_sw_key/1, xa_air_parse_sw_arm/1, xa_air_parse_sw_arms_loop/2, xa_air_grouped_sw_arm_elem_p/1, xa_air_all_sw_arms_p/1, xa_air_grouped_sw_arms_p/1, xa_air_default_clause_p/1, xa_air_operand_tag_hd_p/1, xa_air_parse_hcase_flat_loop/2, xa_air_parse_hcase_tail/1, xa_air_parse_typed0_and_rest/2, xa_air_parse_sym0_and_rest/2, xa_air_parse_tc_args/4, xa_air_parse_opt_width_op_p/1, xa_air_parse_op_args/2, xa_air_parse_dst_spec/1, xa_air_parse_dsts_loop/2, xa_air_single_typed_dst_p/1, xa_air_parse_dsts/1, xa_air_parse_inst/1, xa_air_parse_jump_term/1, xa_air_parse_br_term/1, xa_air_split_switch_flat/2, xa_air_parse_switch_term/1, xa_air_finish_term/3, xa_air_parse_term/1, xa_air_term_op_p/1, xa_air_parse_str_attrs_loop/2, xa_air_parse_blk_insts_loop/2, xa_air_parse_block/2, xa_air_reg_params_valtbl/5, xa_air_reg_dsts_valtbl/8, xa_air_reg_insts_valtbl/7, xa_air_parse_blocks_loop/7, xa_air_entry_attr_valid_p/1, xa_air_entry_aliases_ok_p/1, xa_air_parse_fn_attrs_loop/4, xa_air_parse_func/1, xa_air_v_byte_int_p/1, xa_air_v_byte_list_ok_p/1, xa_air_v_byte_vec_ok_loop/3, xa_air_v_byte_vec_ok_p/1, xa_air_v_data_payload_ok_p/2, xa_air_data_kind_valid_p/1, xa_air_parse_data/1, xa_air_parse_mod_items/4, xa_air_parse_mod/1, xa_air_parse_str/1, xa_air_fmt_type/1, xa_air_fmt_fact/1, xa_air_fmt_facts_loop/2, xa_air_fmt_param/1, xa_air_fmt_params_loop/2, xa_air_fmt_rets_loop/2, xa_air_fmt_imm_f/1, xa_air_fmt_simple_operand/1, xa_air_fmt_simple_op_list_loop/2, xa_air_fmt_blk_ref_list/1, xa_air_fmt_blk_ref_br/1, xa_air_fmt_sw_key/1, xa_air_fmt_sw_arm/1, xa_air_fmt_operand/1, xa_air_fmt_op_list_loop/2, xa_air_fmt_attr/1, xa_air_fmt_attrs_clauses/2, xa_air_fmt_src_pos/1, xa_air_fmt_tail_clauses/3, xa_air_fmt_dst/1, xa_air_fmt_dsts_loop/2, xa_air_fmt_dsts/1, xa_air_split_hcase_args/4, xa_air_fmt_hcase_parts/1, xa_air_fmt_call_str/2, xa_air_fmt_inst/1, xa_air_fmt_switch_arms/2, xa_air_fmt_term/1, xa_air_fmt_sym_list/2, xa_air_fmt_blk_insts/4, xa_air_fmt_block/2, xa_air_fmt_fn_blocks/4, xa_air_fmt_fn_extra_attrs/2, xa_air_fmt_fn_attrs/1, xa_air_fmt_fn_into/2, xa_air_print_fn/1, xa_air_fmt_mod_data/2, xa_air_fmt_mod_funcs/2, xa_air_print_mod/1, xa_air_wproof_fact_errs/3, xa_air_wproof_h_ops_p/2, xa_air_wproof_h_insts_p/2, xa_air_wproof_blk_errs/5, xa_air_wproof_ps_errs/6, xa_air_wproof_fs_errs/6, xa_air_wproof_peers_in_p/2, xa_air_wproof_param_named_p/2, xa_air_wproof_inst_errs/4, xa_air_wproof_nt_p/2, xa_air_wproof_nt_loop/2, xa_air_wproof_peer_drop/1, xa_air_wproof_pd_fact_p/2, xa_air_wproof_pd_ps_p/2, xa_air_wproof_pd_fs_p/2, xa_air_wproof_pd_blks_p/3, xa_air_wproof_pd_ps/3, xa_air_wproof_pd_fs/3, xa_air_wproof_pd_blks/4, xa_air_wproof_parse_fact/2, xa_air_wproof_parse_terms/2, xa_air_wproof_fmt_fact/1, xa_air_wproof_fmt_claim/1, xa_air_wproof_fmt_named/2, xa_air_wproof_fmt_canon/1, xa_air_wproof_fmt_idx/2, xa_air_wproof_fmt_clause/1, xa_air_wproof_fmt_ops/2, xa_air_wproof_fmt_wits/2, xa_air_wproof_fmt_body/1, xa_air_wproof_fmt_entry/2, xa_air_v_fcmp_pred_ok_p/1, xa_air_v_check_idx_tail/8, xa_air_v_check_mut_base/7, xa_air_v_check_fcmp/8, xa_air_r2u_ren_ops/7, xa_air_r2u_ren_dsts/3, xa_air_r2u_ren_insts/9, xa_air_r2u_strip_lh/2, xa_air_r2u_build_vren/3, xa_air_r2u_clone_all/15, xa_air_r2_no_frefs_p/2, xa_air_r2u_facts_clean_p/3, xa_air_r2u_try_header/8, xa_air_r2u_emit/15, xa_air_r2m_merge_map/3, xa_air_opt_r2_memfwd_fn/1, xa_air_r2j_bind_params/3, xa_air_r2j_loop_ex/3, xa_air_r2j_loop/2, xa_air_r2rl_cold_trap_p/1, xa_air_r2rl_param_of/5, xa_air_r2rl_no_reg_p/3, xa_air_r2rl_sub_insts/2, xa_air_r2rl_sub_loop/5, xa_air_opt_r2_rec_leaf_fn/1, xa_air_r2eq_targs/3, xa_air_r2eq_dset/4, xa_air_opt_r2_split_dom_eq_fn/1]).
 
 %% Parses an S-expression scalar or (v/vec elem lanes) vector type into canonical AIR representation.
 xa_air_parse_type(Form) ->
@@ -3500,7 +3500,6 @@ xa_air_r2u_clone_all(K, Trip, Lbids, Hbid, Blocks, Hname, LsetN, Defkeys, Pfx, E
             )
     end.
 
-% local
 xa_air_r2_no_frefs_p(Ks, Frefs) ->
     case (Ks =:= nil orelse Ks =:= []) of
         true -> true;
@@ -3897,7 +3896,7 @@ xa_air_r2m_fwd_insts(Insts, I, N, Vt, Ents, SubM, Acc, Chg) ->
                             _ ->
                                 case ((Sz =:= 8) orelse (Sz =:= 16)) of
                                     true ->
-                                        xa_air_type_eq_p(xa_air_v_op_type(al_nth(4, Hit), Vt), xa_air_v_dst_type(al_car(Ds)));
+                                        xa_air_type_eq_p(xa_air_v_op_type(al_nth(4, Hit), Vt), xa_air_v_param_type(al_car(Ds)));
                                     false -> nil
                                 end
                         end;
@@ -4636,7 +4635,7 @@ xa_air_r2rl_apply(Fn, Spec, Site, Seq) ->
     Idx = al_nth(1, Site),
     Cins = al_nth(2, Site),
     Cdst = al_car(xa_air_inst_dsts(Cins)),
-    Rty = xa_air_v_dst_type(Cdst),
+    Rty = xa_air_v_param_type(Cdst),
     Cargs = al_cdr(xa_air_inst_args(Cins)),
     Blk = al_at(Blocks, Bid),
     Iv = xa_air_blk_insts(Blk),
@@ -4886,7 +4885,6 @@ xa_air_r2rl_apply(Fn, Spec, Site, Seq) ->
 xa_air_r2rl_sub_insts(Insts, Sm) ->
     xa_air_r2rl_sub_loop(Insts, 0, al_len(Insts), Sm, nil).
 
-% local
 % -spec xa_air_r2rl_sub_loop(list(), integer(), integer(), any(), any()) -> any().
 xa_air_r2rl_sub_loop(Insts, I, N, Sm, Acc) ->
     case (I >= N) of
@@ -5196,15 +5194,6 @@ xa_air_r2eq_clone(Bids, Blocks, Vren, BsetN, Sfx, V, K, Acc) ->
             )
     end.
 
-xa_air_r2eq_no_tgts_p(Ks, InstTgts) ->
-    case (Ks =:= nil orelse Ks =:= []) of
-        true -> true;
-        false -> case maps:is_key(al_car(Ks), InstTgts) of
-            true -> nil;
-            false -> xa_air_r2eq_no_tgts_p(al_cdr(Ks), InstTgts)
-        end
-    end.
-
 xa_air_opt_r2_split_dom_eq_fn(Fn) ->
     Blocks = xa_air_fn_blocks(Fn),
     Nb = al_len(Blocks),
@@ -5234,7 +5223,7 @@ xa_air_opt_r2_split_dom_eq_fn(Fn) ->
                     Rbids = al_nth(5, Hit),
                     Db = xa_air_r2eq_dset(Rbids, Blocks, #{}, #{}),
                     case ((not (al_str(xa_air_v_val_type(V, Vt)) =:= "i64")) orelse
-                        (not al_truthy(xa_air_r2eq_no_tgts_p(maps:keys(al_cdr(Db)), InstTgts))) orelse
+                        (not al_truthy(xa_air_r2_no_frefs_p(maps:keys(al_cdr(Db)), InstTgts))) orelse
                         (not al_truthy(xa_air_r2u_facts_clean_p(Fn, Blocks, al_put(al_car(Db), V, true))))) of
                         true -> Fn;
                         false ->

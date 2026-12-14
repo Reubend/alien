@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 179 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 178 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -2851,21 +2851,7 @@ export function xaBeLeafRwR5u64Guards(ref: unknown, ws: unknown, acc: unknown): 
     return acc;
   } else {
     const g = xaBeLeafRwIntGuard(ref, head(ws));
-    return xaBeLeafRwR5u64Guards(ref, tail(ws), (
-      (al_truthy(g) && (!(al_truthy(xaBeLeafRwR5u64GuardHasP(acc, nth(0n, g))))))
-        ? cons(g, acc)
-        : acc
-    ));
-  }
-}
-
-export function xaBeLeafRwR5u64GuardHasP(gs: unknown, hn: unknown): unknown {
-  if ((gs === null)) {
-    return null;
-  } else if (al_equal(nth(0n, head(gs)), hn)) {
-    return true;
-  } else {
-    return xaBeLeafRwR5u64GuardHasP(tail(gs), hn);
+    return xaBeLeafRwR5u64Guards(ref, tail(ws), ((al_truthy(g) && (!(al_truthy(xaAirAttrHasKeyP(acc, nth(0n, g)))))) ? cons(g, acc) : acc));
   }
 }
 

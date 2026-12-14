@@ -49,10 +49,6 @@
     -1
     (xa-air-opt-pow2-exp-loop n 2 1)))
 
-;; Computes 2^k via tail-recursive doubling for AIR-L constant left-shift folding.
-(def xa-air-opt-pow2-val ((k i64) acc)
-  (if (fx<= k 0) acc (xa-air-opt-pow2-val (fx- k 1) (* acc 2))))
-
 ;; Unsigned 64-bit less-than comparison on signed two's-complement integers.
 ;; Used to constant-fold AIR-L unsigned comparisons (l.ult/l.ule/l.ugt/l.uge).
 (def xa-air-opt-u64-lt (a b) -> bool
@@ -181,14 +177,14 @@
        (cons (vec-ref l1 0) k1s) (cons (vec-ref l2 0) k2s) (fx+ steps 1)))))
 
 ;; Linear membership test for tiny LCA delta lists (<= 4 keys), avoiding map allocation on common if/else joins.
-(def- xa-air-opt-lca-mem-p ((k str) xs) -> bool
+(def xa-air-opt-lca-mem-p ((k str) xs) -> bool
   (cond
     ((null xs) nil)
     ((equal (car xs) k) t)
     (t (xa-air-opt-lca-mem-p k (cdr xs)))))
 
 ;; Builds a `!map` membership set from `xs` in place when an LCA delta list exceeds the linear scan threshold.
-(def- xa-air-opt-lca-to-set (xs (acc !map)) -> !map
+(def xa-air-opt-lca-to-set (xs (acc !map)) -> !map
   (if (null xs) acc (xa-air-opt-lca-to-set (cdr xs) (put acc (car xs) t))))
 
 ;; Returns `k2s` unchanged for <= 4 keys (linear scan), else a `!map` set for O(1) lookup.
@@ -389,12 +385,6 @@
            (if (eq r0 (nth 2 opnd)) opnd (list 'sw-arm (nth 1 opnd) r0))))
         (t opnd)))))
 
-;; Copies the known-unchanged prefix onto a reversed operand accumulator without looking up any substitutions.
-(def- xa-air-opt-subst-ops-prefix-rev (ops until acc)
-  (if (eq ops until)
-    acc
-    (xa-air-opt-subst-ops-prefix-rev (cdr ops) until (cons (car ops) acc))))
-
 ;; Reuses unchanged operands, copying the prefix only at the first replacement.
 (def- xa-air-opt-subst-ops-if-changed (ops orig subst)
   (if (null ops)
@@ -404,7 +394,7 @@
       (if (eq op next)
         (xa-air-opt-subst-ops-if-changed (cdr ops) orig subst)
         (xa-air-opt-subst-ops (cdr ops) subst
-          (cons next (xa-air-opt-subst-ops-prefix-rev orig ops nil)))))))
+          (cons next (xa-x64-compact-tc-prefix orig ops nil)))))))
 
 ;; Applies operand substitution across an instruction or terminator operand list in order.
 (def xa-air-opt-subst-ops (ops subst acc)
@@ -623,20 +613,6 @@
         (xa-air-fn-effects fn) (xa-air-fn-caps fn)
         blocks (nth 0 vr) (nth 1 vr) blkidx (xa-air-fn-attrs fn)))))
 
-;; Fast RPO-only CFG helper (skips preds, in-edges, htargets, and idom)
-;; Fast fixnum membership check over a short list of block IDs.
-(def xa-air-opt-int-in-list-p (x xs)
-  (cond
-    ((null xs) nil)
-    ((fx= (car xs) x) t)
-    (t (xa-air-opt-int-in-list-p x (cdr xs)))))
-
-;; Populates a hash set from a list of block IDs when a block exceeds the linear dedup threshold.
-(def xa-air-opt-ints-to-map (xs m)
-  (if (null xs)
-    m
-    (xa-air-opt-ints-to-map (cdr xs) (put m (car xs) t))))
-
 ;; Scans terminator or h.catch.enter operands for blk-ref and sw-arm targets, deduplicating in first-seen order.
 (def xa-air-opt-blk-succs-args (args blkidx acc seen cnt)
   (if (null args)
@@ -655,11 +631,11 @@
         ((null bid)
          (xa-air-opt-blk-succs-args (cdr args) blkidx acc seen cnt))
         ((null seen)
-         (if (xa-air-opt-int-in-list-p bid acc)
+         (if (xa-air-l-dual-has-ix-p bid acc)
            (xa-air-opt-blk-succs-args (cdr args) blkidx acc nil cnt)
            (let* ((nacc (cons bid acc))
                   (ncnt (fx+ cnt 1))
-                  (nseen (if (fx>= ncnt 8) (xa-air-opt-ints-to-map nacc (map)) nil)))
+                  (nseen (if (fx>= ncnt 8) (xa-obj-x64-str-set nacc (map)) nil)))
              (xa-air-opt-blk-succs-args (cdr args) blkidx nacc nseen ncnt))))
         ((has seen bid)
          (xa-air-opt-blk-succs-args (cdr args) blkidx acc seen cnt))
@@ -679,7 +655,7 @@
         (xa-air-opt-blk-succs-insts insts (fx+ i 1) n blkidx acc seen cnt)))))
 
 ;; Checks whether any instruction in insts[i..n) is an h.case body-level dispatch.
-(def- xa-air-opt-insts-has-hcase-p ((insts vec) (i i64) (n i64)) -> bool
+(def xa-air-opt-insts-has-hcase-p ((insts vec) (i i64) (n i64)) -> bool
   (if (fx>= i n)
     nil
     (let ((op (xa-air-inst-op (vec-ref insts i))))
@@ -718,7 +694,7 @@
           (xa-air-opt-efp-merge (map-keys cs) (xa-air-opt-efp-fix (map-keys cs) cs inc ok nil) ok))))))
 
 ;; Block-name to index map over `blocks` from `b` to `nb`.
-(def- xa-air-opt-efp-bidx (blocks b nb acc)
+(def xa-air-opt-efp-bidx (blocks b nb acc)
   (if (fx>= b nb)
     acc
     (xa-air-opt-efp-bidx blocks (fx+ b 1) nb (put acc (xa-air-blk-name (vec-ref blocks b)) b))))
@@ -1346,23 +1322,14 @@
     (let ((tg (xa-air-opt-h-fact-tag (car flist))))
       (if (fx>= tg 0) tg (xa-air-opt-h-facts-known-tag (cdr flist))))))
 
-;; Normalizes shorthand AIR-H kind aliases (str/sym/clo/struct) to canonical kind names.
-(def xa-air-opt-h-kind-norm (k)
-  (cond
-    ((equal k "str") "string")
-    ((equal k "sym") "symbol")
-    ((equal k "clo") "closure")
-    ((equal k "struct") "vec")
-    (t k)))
-
 ;; Checks whether a kind belongs to the vec family (vec, raw-f64-struct, or raw-i64-struct).
 (def xa-air-opt-h-vec-subkind-p (k)
-  (let ((kn (xa-air-opt-h-kind-norm k)))
+  (let ((kn (xa-air-h2l-norm-kind k)))
     (or (equal kn "vec") (equal kn "raw-f64-struct") (equal kn "raw-i64-struct"))))
 
 ;; Maps a normalized AIR-H kind name to its runtime 3-bit value tag, or -1 if union/unknown.
 (def xa-air-opt-h-kind-tag (k)
-  (let ((kn (xa-air-opt-h-kind-norm k)))
+  (let ((kn (xa-air-h2l-norm-kind k)))
     (cond
       ((equal kn "fix") 0)
       ((equal kn "nil") 7)
@@ -1372,13 +1339,13 @@
 
 ;; Verifies that a kind name is recognized (concrete tag or number/list union) before claiming disjointness.
 (def xa-air-opt-h-known-kind-p (k)
-  (let ((kn (xa-air-opt-h-kind-norm k)))
+  (let ((kn (xa-air-h2l-norm-kind k)))
     (or (equal kn "number") (equal kn "list") (fx>= (xa-air-opt-h-kind-tag kn) 0))))
 
 ;; Tests whether a proven kind satisfies a target kind check, respecting vec/list/number subkinds.
 (def xa-air-opt-h-kind-satisfy-p (kk kind)
-  (let ((k1 (xa-air-opt-h-kind-norm kk))
-        (k2 (xa-air-opt-h-kind-norm kind)))
+  (let ((k1 (xa-air-h2l-norm-kind kk))
+        (k2 (xa-air-h2l-norm-kind kind)))
     (cond
       ((equal k1 k2) t)
       ((equal k2 "vec") (xa-air-opt-h-vec-subkind-p k1))
@@ -1388,7 +1355,7 @@
 
 ;; Tests whether a single proven fact ("fix", tag, or kind) entails a target kind check.
 (def xa-air-opt-h-fact-satisfy-p (f kind)
-  (let ((k2 (xa-air-opt-h-kind-norm kind)))
+  (let ((k2 (xa-air-h2l-norm-kind kind)))
     (cond
       ((equal f "fix")
        (or (equal k2 "fix") (equal k2 "number")))
@@ -1417,8 +1384,8 @@
 ;; Tests whether two recognized AIR-H kinds are provably disjoint (handling union kinds and tag-5 subkinds)
 ;; so h.is can safely fold to false.
 (def xa-air-opt-h-kind-disjoint-p (kk kind)
-  (let ((k1 (xa-air-opt-h-kind-norm kk))
-        (k2 (xa-air-opt-h-kind-norm kind)))
+  (let ((k1 (xa-air-h2l-norm-kind kk))
+        (k2 (xa-air-h2l-norm-kind kind)))
     (cond
       ((or (not (xa-air-opt-h-known-kind-p k1)) (not (xa-air-opt-h-known-kind-p k2))) nil)
       ((equal k1 k2) nil)
@@ -1443,7 +1410,7 @@
 
 ;; Tests whether a single fact rules out a queried kind while keeping generic tag-5 heap objects conservative.
 (def xa-air-opt-h-fact-disjoint-p (f kind)
-  (let ((k2 (xa-air-opt-h-kind-norm kind)))
+  (let ((k2 (xa-air-h2l-norm-kind kind)))
     (cond
       ((equal f "fix") (xa-air-opt-h-kind-disjoint-p "fix" k2))
       ((and (pairp f) (equal (car f) "kind"))
@@ -1664,10 +1631,6 @@
               (list s2 j (nth 0 jn2) (nth 2 jn2))
               nil)))))))
 
-;; Map `h -> site` for all sites.
-(def- xa-air-pwf-hsite-map (sites m)
-  (if (null sites) m (xa-air-pwf-hsite-map (cdr sites) (put m (nth 0 (car sites)) (car sites)))))
-
 ;; Build edge maps `(next-m . prev-m)` over `sites` keyed by site `h`.
 (def- xa-air-pwf-chain-edges (sites blocks blkidx preds irr uses hsite nm pm)
   (if (null sites)
@@ -1740,7 +1703,7 @@
                   (xa-air-inst-src ins) (xa-air-inst-attrs ins)) acc))
         (let* ((d0 (car ds)) (old (xa-air-v-dst-name d0))
                (fr (xa-air-pwf-fresh "pfc_" fl)) (nw (car fr))
-               (ni (xa-air-mk-inst (list (list nw (xa-air-v-dst-type d0))) (xa-air-inst-op ins)
+               (ni (xa-air-mk-inst (list (list nw (xa-air-v-param-type d0))) (xa-air-inst-op ins)
                      nargs nfs (xa-air-inst-src ins) (xa-air-inst-attrs ins))))
           (xa-air-pwf-clone-insts insts (fx+ i 1) n (put sub old (list 'var nw)) (cdr fr) (cons ni acc)))))))
 
@@ -1797,7 +1760,7 @@
 ;; Fuse straight-line chains of `>= 3` inline FBIP updates on one container into a single check-free fast block
 ;; (slow path falls through the untouched original chain, marked `"pwf-cold"`). Returns `fn` unchanged if none match.
 (def xa-air-pwf-fuse-chains (fn blocks nb blkidx preds irr uses sites)
-  (let* ((hsite (xa-air-pwf-hsite-map sites (map)))
+  (let* ((hsite (xa-obj-x64-sym-map sites (map)))
          (ep (xa-air-pwf-chain-edges sites blocks blkidx preds irr uses hsite (map) (map))))
     (if (fx= (map-len (car ep)) 0)
       fn
@@ -1975,7 +1938,7 @@
 (def- xa-air-sbb-strbuf-p (v valtbl)
   (xa-air-sbb-has-kind-p (xa-air-v-val-facts v valtbl) "strbuf"))
 
-(def- xa-air-sbb-has-kind-p (fs k)
+(def xa-air-sbb-has-kind-p (fs k)
   (cond ((null fs) nil)
         ((and (pairp (car fs)) (equal (str (car (car fs))) "kind") (pairp (cdr (car fs)))
               (equal (str (nth 1 (car fs))) k)) t)
@@ -2021,13 +1984,6 @@
 (def- xa-air-sbb-imm-str-p (v valtbl)
   (xa-air-opt-licm-str-kind-p (xa-air-v-val-facts v valtbl)))
 
-;; True when instruction `ins` uses no variable in `forbid` (map `name -> t`).
-(def- xa-air-sbb-uses-none-p (as forbid)
-  (cond
-    ((null as) t)
-    ((and (eq (xa-air-v-op-tag (car as)) 'var) (has forbid (xa-air-v-op-arg1 (car as)))) nil)
-    (t (xa-air-sbb-uses-none-p (cdr as) forbid))))
-
 ;; Parse fast-store block `fblk` matching `cap`: pure prep insts (never reading `sb`, `cap`'s defs `{ln, cp, nx, ok}`,
 ;; or `extra-forb`) + `(l.storex T sb ln 1 19 val)` + `ln1 = (l.add ln W)` + `(l.store i64 sb 3 ln1)` + `(jump J sb [(i 1)])`.
 (def- xa-air-sbb-match-fast (fblk cap blkidx valtbl extra-forb)
@@ -2047,7 +2003,7 @@
                       (eq (xa-air-v-op-tag (nth 2 sxa)) 'var) (equal (xa-air-v-op-arg1 (nth 2 sxa)) ln)
                       (eq (xa-air-v-op-tag (nth 3 sxa)) 'imm-i) (equal (xa-air-v-op-arg1 (nth 3 sxa)) 1)
                       (eq (xa-air-v-op-tag (nth 4 sxa)) 'imm-i) (equal (xa-air-v-op-arg1 (nth 4 sxa)) 19)
-                      (xa-air-sbb-uses-none-p (list (nth 5 sxa)) forb)
+                      (xa-air-r2u-no-esc-bargs (list (nth 5 sxa)) forb)
                       (equal (str (xa-air-inst-op ad)) "l.add") (pairp add) (fx= (xa-list-len ada) 2)
                       (eq (xa-air-v-op-tag (nth 0 ada)) 'var) (equal (xa-air-v-op-arg1 (nth 0 ada)) ln)
                       (eq (xa-air-v-op-tag (nth 1 ada)) 'imm-i) (numberp (xa-air-v-op-arg1 (nth 1 ada)))
@@ -2083,7 +2039,7 @@
                           (xa-air-sbb-imm-str-p (xa-air-v-op-arg1 (nth 1 as)) valtbl))
                      t)
                     (t nil))))
-      (if (and ok-op (xa-air-sbb-uses-none-p as forbid))
+      (if (and ok-op (xa-air-r2u-no-esc-bargs as forbid))
         (xa-air-sbb-pure-slice-p insts (fx+ i 1) n forbid valtbl)
         nil))))
 
@@ -2202,7 +2158,7 @@
            (onm (if has-d (xa-air-v-dst-name (car ds)) nil))
            (nnm (if has-d (xa-air-opt-loop-fresh-blk (cat pfx onm) "_" 0 valtbl taken) nil))
            (tk1 (if has-d (put taken nnm t) taken))
-           (nds (if has-d (list (list nnm (xa-air-v-dst-type (car ds)))) ds))
+           (nds (if has-d (list (list nnm (xa-air-v-param-type (car ds)))) ds))
            (nins (xa-air-mk-inst nds (xa-air-inst-op ins) nargs (xa-air-inst-facts ins) (xa-air-inst-src ins) (xa-air-inst-attrs ins))))
       (xa-air-sbb-clone-insts (cdr is) pfx (if has-d (put vm onm (list 'var nnm)) vm) valtbl tk1 (cons nins acc)))))
 

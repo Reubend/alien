@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 340 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 334 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -50,17 +50,8 @@ func alHead(x any) any { return x.(AlPair).Head }
 func alTail(x any) any { return x.(AlPair).Tail }
 
 // local
-func xaSimdBytesLoop(bs any, acc any) any {
-	if (bs == nil) {
-		return bytesConcat(reverse(acc))
-	} else {
-		return xaSimdBytesLoop(alTail(bs), alCons(bytesByte(alHead(bs)), acc))
-	}
-}
-
-// local
 func xaSimdEmit(acc any, bs any) any {
-	return xaAsm(acc, ascii(xaSimdBytesLoop(bs, nil)))
+	return xaAsm(acc, ascii(xaMdBytesLoop(bs, nil)))
 }
 
 // local
@@ -75,11 +66,6 @@ func xaSimdLeLoop(v any, n any, acc any) any {
 // local
 func xaSimdLe(v any, n any) any {
 	return xaSimdLeLoop(v, n, nil)
-}
-
-// local
-func xaSimdModrm(reg any, rm any) any {
-	return (192 + (alMod(reg, 8) * 8) + alMod(rm, 8))
 }
 
 // local
@@ -170,24 +156,13 @@ func xaSimdStoreU32s(acc any, tmp any, off any, ws any) any {
 	}
 }
 
-// EVEX prefix bytes (62 P0 P1 P2, unmasked, no broadcast) for vector length `ll` (0 xmm, 1 ymm, 2 zmm).
-// local
-func xaSimdEvp(ll any, pp any, mm any, w any, v any, reg any, rm any, mem any) any {
-	return []any{
-		98,
-		(func() any { if ((reg & 8) == 0) { return 128 }; return 0 }() + func() any { if (alTruthy(mem) || (rm < 16)) { return 64 }; return 0 }() + func() any { if ((rm & 8) == 0) { return 32 }; return 0 }() + func() any { if (reg < 16) { return 16 }; return 0 }() + mm),
-		((w * 128) + ((15 - (v & 15)) * 8) + 4 + pp),
-		((ll * 32) + func() any { if (v < 16) { return 8 }; return 0 }()),
-	}
-}
-
 // local
 func xaSimdEv(acc any, ll any, pp any, mm any, w any, v any, opc any, reg any, rm any, imm any) any {
 	return xaSimdEmit(
 		acc,
 		append(
-			xaSimdEvp(ll, pp, mm, w, v, reg, rm, nil),
-			alCons(opc, alCons(xaSimdModrm(reg, rm), func() any { if (imm < 0) { return nil }; return []any{imm} }())),
+			xaAeadEvp(ll, pp, mm, w, v, reg, rm, nil),
+			alCons(opc, alCons(xaMdModrm(reg, rm), func() any { if (imm < 0) { return nil }; return []any{imm} }())),
 		),
 	)
 }
@@ -197,7 +172,7 @@ func xaSimdEvm(acc any, ll any, pp any, mm any, w any, v any, opc any, reg any, 
 	return xaSimdEmit(
 		acc,
 		append(
-			xaSimdEvp(ll, pp, mm, w, v, reg, base, true),
+			xaAeadEvp(ll, pp, mm, w, v, reg, base, true),
 			alCons(opc, append(
 				xaSimdMemopn(reg, base, disp, n),
 				func() any { if (imm < 0) { return nil }; return []any{imm} }(),
@@ -510,7 +485,7 @@ func xaSimdSse2(acc any, opc2 any, dst any, src any) any {
 		acc,
 		append(
 			func() any { if (rx == 64) { return []any{102, 15} }; return []any{102, rx, 15} }(),
-			[]any{opc2, xaSimdModrm(dst, src)},
+			[]any{opc2, xaMdModrm(dst, src)},
 		),
 	)
 }
@@ -522,7 +497,7 @@ func xaSimdSse38(acc any, opc3 any, dst any, src any) any {
 		acc,
 		append(
 			func() any { if (rx == 64) { return []any{102, 15, 56} }; return []any{102, rx, 15, 56} }(),
-			[]any{opc3, xaSimdModrm(dst, src)},
+			[]any{opc3, xaMdModrm(dst, src)},
 		),
 	)
 }
@@ -534,7 +509,7 @@ func xaSimdSse3a(acc any, opc3 any, dst any, src any, imm any) any {
 		acc,
 		append(
 			func() any { if (rx == 64) { return []any{102, 15, 58} }; return []any{102, rx, 15, 58} }(),
-			[]any{opc3, xaSimdModrm(dst, src), imm},
+			[]any{opc3, xaMdModrm(dst, src), imm},
 		),
 	)
 }
@@ -581,7 +556,7 @@ func xaSimdPslldq(acc any, dst any, imm any) any {
 		acc,
 		append(
 			func() any { if (rx == 64) { return []any{102, 15} }; return []any{102, rx, 15} }(),
-			[]any{115, xaSimdModrm(7, dst), imm},
+			[]any{115, xaMdModrm(7, dst), imm},
 		),
 	)
 }
@@ -615,7 +590,7 @@ func xaSimdRorx(acc any, dst any, src any, imm any) any {
 			(func() any { if (dst >= 8) { return 0 }; return 128 }() + 64 + func() any { if (src >= 8) { return 0 }; return 32 }() + 3),
 			251,
 			240,
-			xaSimdModrm(dst, src),
+			xaMdModrm(dst, src),
 			imm,
 		},
 	)
@@ -630,7 +605,7 @@ func xaSimdMulx(acc any, hi any, lo any, src any) any {
 			(func() any { if (hi >= 8) { return 0 }; return 128 }() + 64 + func() any { if (src >= 8) { return 0 }; return 32 }() + 2),
 			(128 + ((15 - lo) * 8) + 3),
 			246,
-			xaSimdModrm(hi, src),
+			xaMdModrm(hi, src),
 		},
 	)
 }
@@ -2263,8 +2238,8 @@ func xaSimdVccQr2(acc any, x0 any, x1 any, y0 any, y1 any, z0 any, z1 any, rot a
 
 // local
 func xaSimdVccQr2St(acc any, x0 any, x1 any, y0 any, y1 any, z0 any, z1 any, rot any, pv any) any {
-	p1 := xaSimdPushN(xaSimdZaddd(xaSimdZaddd(acc, x0, x0, y0), x1, x1, y1), pv, 1)
-	p2 := xaSimdPushN(xaSimdZxor(xaSimdZxor(alHead(p1), z0, z0, x0), z1, z1, x1), alTail(p1), 1)
+	p1 := xaAeadPushN(xaSimdZaddd(xaSimdZaddd(acc, x0, x0, y0), x1, x1, y1), pv, 1)
+	p2 := xaAeadPushN(xaSimdZxor(xaSimdZxor(alHead(p1), z0, z0, x0), z1, z1, x1), alTail(p1), 1)
 	return alCons(xaSimdZprold(xaSimdZprold(alHead(p2), z0, z0, rot), z1, z1, rot), alTail(p2))
 }
 
@@ -2300,7 +2275,7 @@ func xaSimdVccDroundSt(acc any, pv any) any {
 	p13 := xaSimdVccQr2St(alHead(p12), 10, 11, 15, 12, 5, 6, 7, alTail(p12))
 	p14 := xaSimdVccQr2St(alHead(p13), 2, 3, 7, 4, 13, 14, 8, alTail(p13))
 	p15 := xaSimdVccQr2St(alHead(p14), 8, 9, 13, 14, 7, 4, 7, alTail(p14))
-	return alHead(xaSimdPushN(alHead(p15), alTail(p15), 64))
+	return alHead(xaAeadPushN(alHead(p15), alTail(p15), 64))
 }
 
 // Load initial vertical ChaCha20 state zmm0..15 from S_INIT + counter zmm30.
@@ -3194,35 +3169,12 @@ func xaSimdSha512Rnd(acc any, t any, sv any, bc any, ab any) any {
 }
 
 // local
-func xaSimdSha512Rot(sv any) any {
-	return []any{
-		nth(7, sv),
-		nth(0, sv),
-		nth(1, sv),
-		nth(2, sv),
-		nth(3, sv),
-		nth(4, sv),
-		nth(5, sv),
-		nth(6, sv),
-	}
-}
-
-// local
-func xaSimdPushN(acc any, xs any, n any) any {
-	if ((n == 0) || (xs == nil)) {
-		return alCons(acc, xs)
-	} else {
-		return xaSimdPushN(alCons(alHead(xs), acc), alTail(xs), (n - 1))
-	}
-}
-
-// local
 func xaSimdInterleave(acc any, r any, v any) any {
 	if ((r == nil) && (v == nil)) {
 		return acc
 	} else {
-		pr := xaSimdPushN(acc, r, 4)
-		pv := xaSimdPushN(alHead(pr), v, 1)
+		pr := xaAeadPushN(acc, r, 4)
+		pv := xaAeadPushN(alHead(pr), v, 1)
 		return xaSimdInterleave(alHead(pv), alTail(pr), alTail(pv))
 	}
 }
@@ -3234,10 +3186,10 @@ func xaSimdSha51216(acc any, s any, sv any, bc any, ab any, sched any) any {
 		return acc
 	} else {
 		t0 := (4 * s)
-		sv1 := xaSimdSha512Rot(sv)
-		sv2 := xaSimdSha512Rot(sv1)
-		sv3 := xaSimdSha512Rot(sv2)
-		sv4 := xaSimdSha512Rot(sv3)
+		sv1 := xaAeadSha512Rot(sv)
+		sv2 := xaAeadSha512Rot(sv1)
+		sv3 := xaAeadSha512Rot(sv2)
+		sv4 := xaAeadSha512Rot(sv3)
 		r := reverse(
 			xaSimdSha512Rnd(
 				xaSimdSha512Rnd(
@@ -4317,9 +4269,9 @@ func xaSimdZrnd3Stitch(acc any, r any, nr any, g any, k any) any {
 		rk,
 		-1,
 	)
-	pr := xaSimdPushN(a0, g, k)
+	pr := xaAeadPushN(a0, g, k)
 	if (r == nr) {
-		return alHead(xaSimdPushN(alHead(pr), alTail(pr), 1000000))
+		return alHead(xaAeadPushN(alHead(pr), alTail(pr), 1000000))
 	} else {
 		return xaSimdZrnd3Stitch(alHead(pr), (r + 1), nr, alTail(pr), k)
 	}
@@ -4466,41 +4418,6 @@ func xaAeadGcmZtail(acc any, nr any, p any) any {
 	)
 }
 
-// Keccak rho rotation count of lane i = x + 5y.
-// local
-func xaSimdKkRho(i any) any {
-	return nth(
-		i,
-		[]any{
-			0,
-			1,
-			62,
-			28,
-			27,
-			36,
-			44,
-			6,
-			55,
-			20,
-			3,
-			10,
-			43,
-			25,
-			39,
-			41,
-			45,
-			15,
-			21,
-			8,
-			18,
-			2,
-			61,
-			56,
-			14,
-		},
-	)
-}
-
 // Load lanes i..24 into xmm(i..24) from [base + 8*i] via EVEX vmovq.
 // local
 func xaSimdKkLoad(acc any, base any, i any) any {
@@ -4572,7 +4489,7 @@ func xaSimdKkRhopiLp(acc any, cyc any) any {
 		dst := alHead(cyc)
 		src := alHead(alTail(cyc))
 		a0 := xaSimdXxorq(acc, 31, src, xaSimdKkDreg(src))
-		return xaSimdKkRhopiLp(xaSimdXprolq(a0, dst, 31, xaSimdKkRho(src)), alTail(cyc))
+		return xaSimdKkRhopiLp(xaSimdXprolq(a0, dst, 31, xaPqKkRho(src)), alTail(cyc))
 	}
 }
 
@@ -4897,7 +4814,7 @@ func xaSimdVx(acc any, l any, pp any, mm any, w any, v any, opc any, reg any, rm
 		acc,
 		append(
 			xaSimdVxp(l, pp, mm, w, v, reg, rm),
-			alCons(opc, alCons(xaSimdModrm(reg, rm), func() any { if (imm < 0) { return nil }; return []any{imm} }())),
+			alCons(opc, alCons(xaMdModrm(reg, rm), func() any { if (imm < 0) { return nil }; return []any{imm} }())),
 		),
 	)
 }
@@ -5709,7 +5626,7 @@ func xaP384Adx(acc any, pfx any, dst any, src any) any {
 			15,
 			56,
 			246,
-			xaSimdModrm(dst, src),
+			xaMdModrm(dst, src),
 		},
 	)
 }

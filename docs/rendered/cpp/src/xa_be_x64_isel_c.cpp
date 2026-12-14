@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 45 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 44 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -538,17 +538,6 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Whether any (name type) destination has a 256-bit vector type.
-[[nodiscard]] AlVal xa_be_x64_wide_dsts_p(auto ds) {
-  if (!al_is_pair(ds)) {
-    return nullptr;
-  } else if (al_truthy(xa_be_x64_wide_ty_p(xa_air_v_dst_type(al_head(ds))))) {
-    return true;
-  } else {
-    return xa_be_x64_wide_dsts_p(al_tail(ds));
-  }
-}
-
 /// Whether an AIR-L instruction op transfers values through the call ABI (arguments in registers or gs:[512..]).
 [[nodiscard]] AlVal xa_be_x64_call_op_p(auto opstr) {
   return (al_equal(opstr, "call") ||
@@ -605,7 +594,7 @@ inline std::string al_string_downcase(std::string s) {
     const auto ins = xa_air_v_inst_at(insts, i);
     const auto opstr = al_str(xa_air_inst_op(ins));
     if (al_truthy(xa_be_x64_call_op_p(opstr)) &&
-      (al_truthy(xa_be_x64_wide_dsts_p(xa_air_inst_dsts(ins))) ||
+      (al_truthy(xa_be_x64_wide_params_p(xa_air_inst_dsts(ins))) ||
         al_truthy(xa_be_x64_wide_ops_p(xa_air_inst_args(ins), valtbl)))) {
       return al_cat("a ", al_cat(opstr, " argument or result"));
     } else {
@@ -623,7 +612,7 @@ inline std::string al_string_downcase(std::string s) {
     if (al_truthy(has_ty)) {
       return al_str(xa_air_v_op_arg1(al_head(args)));
     } else if (al_is_pair(dsts)) {
-      return al_str(xa_air_v_dst_type(al_head(dsts)));
+      return al_str(xa_air_v_param_type(al_head(dsts)));
     } else {
       return "i64";
     }
@@ -727,7 +716,7 @@ inline std::string al_string_downcase(std::string s) {
   const auto valtbl = xa_air_fn_valtbl(air_fn);
   const auto has_d0 = al_is_pair(dsts);
   const auto d0 = al_if(al_truthy(has_d0), [&]() { return al_head(dsts); }, [&]() { return nullptr; });
-  const auto d0_ty = al_if(al_truthy(has_d0), [&]() { return xa_air_v_dst_type(d0); }, [&]() { return "val"; });
+  const auto d0_ty = al_if(al_truthy(has_d0), [&]() { return xa_air_v_param_type(d0); }, [&]() { return "val"; });
   const auto d0_xloc = al_if(al_truthy(has_d0), [&]() { return xa_be_x64_vreg_loc(xa_air_v_dst_name(d0), loc_map, vmap, fr); }, [&]() { return nullptr; });
   if (c0 == int64_t{99}) {
     return xa_be_x64_lower_inst_op_c(

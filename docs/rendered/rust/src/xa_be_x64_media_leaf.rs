@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 88 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 85 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -15,20 +15,10 @@ alien_truthy_always!(i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, us
 fn al_truthy<T: AlienTruthy + ?Sized>(x: &T) -> bool { x.is_alien_truthy() }
 fn al_mod(a: i64, b: i64) -> i64 { let m = a % b; if m != 0 && ((m < 0) != (b < 0)) { m + b } else { m } } // floored
 
-/// Pack a list of byte integers into a raw byte string.
-// local
-fn xa_r4x_bytes(bs: Val, acc: Val) -> Val {
-    if bs.is_none() {
-        bytes_concat(reverse(acc))
-    } else {
-        xa_r4x_bytes(tail(bs), cons(bytes_byte(head(bs)), acc))
-    }
-}
-
 /// Emit raw x86-64 machine-code bytes onto an `xa-asm` accumulator.
 // local
 fn xa_r4x_raw(acc: Val, bs: Val) -> Val {
-    xa_asm(acc, ascii(xa_r4x_bytes(bs, None)))
+    xa_asm(acc, ascii(xa_md_bytes_loop(bs, None)))
 }
 
 /// Store a list of 32-bit words to `[rsp + off]` using scratch GPR `tmp`.
@@ -47,45 +37,27 @@ fn xa_r4x_ld128(acc: Val, xmm: Val, tmp: Val, off: Val, ws: Val) -> Val {
     xa_asm(xa_r4x_st32s(acc, tmp, off, ws), movdqu_xm(xmm, 4, off))
 }
 
-/// Compute optional REX prefix (0 if unneeded) for (reg, rm).
-// local
-fn xa_r4x_rex(reg: Val, rm: Val) -> Val {
-    let r = (if (reg >= 8) { 4 } else { 0 });
-    let b = (if (rm >= 8) { 1 } else { 0 });
-    if ((r == 0) && (b == 0)) {
-        0
-    } else {
-        (64 + r + b)
-    }
-}
-
-/// Compute reg-reg ModRM byte.
-// local
-fn xa_r4x_mrm(reg: Val, rm: Val) -> Val {
-    (192 + (al_mod(reg, 8) * 8) + al_mod(rm, 8))
-}
-
 /// Emit legacy `66 [REX] 0F opc dst, src`.
 // local
 fn xa_r4x_sse2(acc: Val, opc: Val, dst: Val, src: Val) -> Val {
-    let rex = xa_r4x_rex(dst, src);
-    let m = xa_r4x_mrm(dst, src);
+    let rex = xa_md_rex(dst, src);
+    let m = xa_md_modrm(dst, src);
     xa_r4x_raw(acc, (if (rex == 0) { vec![102, 15, opc, m] } else { vec![102, rex, 15, opc, m] }))
 }
 
 /// Emit legacy `66 [REX] 0F 38 opc dst, src` (e.g. pshufb = 0).
 // local
 fn xa_r4x_sse38(acc: Val, opc: Val, dst: Val, src: Val) -> Val {
-    let rex = xa_r4x_rex(dst, src);
-    let m = xa_r4x_mrm(dst, src);
+    let rex = xa_md_rex(dst, src);
+    let m = xa_md_modrm(dst, src);
     xa_r4x_raw(acc, (if (rex == 0) { vec![102, 15, 56, opc, m] } else { vec![102, rex, 15, 56, opc, m] }))
 }
 
 /// Emit legacy `66 [REX.B] 0F opc /ext dst, imm8`.
 // local
 fn xa_r4x_sse_imm(acc: Val, opc: Val, ext: Val, dst: Val, imm: Val) -> Val {
-    let rex = xa_r4x_rex(0, dst);
-    let m = xa_r4x_mrm(ext, dst);
+    let rex = xa_md_rex(0, dst);
+    let m = xa_md_modrm(ext, dst);
     xa_r4x_raw(acc, (if (rex == 0) { vec![102, 15, opc, m, imm] } else { vec![102, rex, 15, opc, m, imm] }))
 }
 
@@ -96,7 +68,7 @@ fn xa_r4x_vex(acc: Val, mmmmm: Val, w: Val, l: Val, vvvv: Val, opc: Val, reg: Va
     let b_inv = (if (rm >= 8) { 0 } else { 32 });
     let b1 = (r_inv + 64 + b_inv + mmmmm);
     let b2 = ((w * 128) + ((15 - vvvv) * 8) + (l * 4) + 1);
-    let m = xa_r4x_mrm(reg, rm);
+    let m = xa_md_modrm(reg, rm);
     xa_r4x_raw(acc, (if (imm < 0) { vec![196, b1, b2, opc, m] } else { vec![196, b1, b2, opc, m, imm] }))
 }
 
@@ -143,7 +115,7 @@ fn xa_r4x_vmovq_xr(acc: Val, xmm: Val, r64: Val) -> Val {
 /// Emit legacy `movq [base], xmm` (`66 [REX] 0F D6`, base != rsp/rbp/r12/r13).
 // local
 fn xa_r4x_movq_mx(acc: Val, base: Val, xmm: Val) -> Val {
-    let rex = xa_r4x_rex(xmm, base);
+    let rex = xa_md_rex(xmm, base);
     let m = ((al_mod(xmm, 8) * 8) + al_mod(base, 8));
     xa_r4x_raw(acc, (if (rex == 0) { vec![102, 15, 214, m] } else { vec![102, rex, 15, 214, m] }))
 }
@@ -1035,8 +1007,8 @@ pub fn xa_x64_r4_media_leaf_ir(fname: Val) -> Val {
 /// Emit legacy `pclmulqdq dst, src, imm8` (`66 [REX] 0F 3A 44 ModRM imm8`).
 // local
 fn xa_crcx_pclmul(acc: Val, dst: Val, src: Val, imm: Val) -> Val {
-    let rex = xa_r4x_rex(dst, src);
-    let m = xa_r4x_mrm(dst, src);
+    let rex = xa_md_rex(dst, src);
+    let m = xa_md_modrm(dst, src);
     xa_r4x_raw(acc, (if (rex == 0) { vec![102, 15, 58, 68, m, imm] } else { vec![102, rex, 15, 58, 68, m, imm] }))
 }
 

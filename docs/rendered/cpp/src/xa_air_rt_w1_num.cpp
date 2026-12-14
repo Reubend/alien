@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 56 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 54 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -254,23 +254,6 @@ template <typename H, typename T> inline auto al_cons(H&& h, const T& t) {
     } else { return AlPair{AlVal(std::forward<H>(h)), AlVal(t)}; }
   } else { return AlPair{AlVal(std::forward<H>(h)), AlVal(t)}; }
 }
-template <typename C> inline auto al_head(const C& xs) {
-  using D = std::decay_t<C>;
-  if constexpr (requires { xs.first; xs.second; }) return xs.first;
-  else if constexpr (requires { xs.head; }) return xs.head;
-  else if constexpr (requires { xs.front(); xs.empty(); } && !std::is_same_v<D, std::string>) return xs.empty() ? typename D::value_type{} : static_cast<typename D::value_type>(xs.front());
-  else { (void)xs; return AlVal{}; }
-}
-template <typename C> inline auto al_tail(const C& xs) {
-  using D = std::decay_t<C>;
-  if constexpr (requires { xs.first; xs.second; }) return xs.second;
-  else if constexpr (requires { xs.tail; }) return xs.tail;
-  else if constexpr (requires { xs.begin(); xs.end(); xs.empty(); } && !std::is_same_v<D, std::string>) {
-    if (xs.empty()) return D{};
-    auto it = xs.begin(); ++it;
-    return D(it, xs.end());
-  } else { (void)xs; return AlVal{}; }
-}
 template <typename C1, typename C2> inline auto al_append(C1 a, const C2& b) {
   if constexpr (requires { a.insert(a.end(), b.begin(), b.end()); }) a.insert(a.end(), b.begin(), b.end());
   else { (void)b; }
@@ -286,26 +269,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
 }
 
 [[nodiscard]] AlVal xa_air_rt_w1n_fmx_ret(auto ty, auto from_bits, auto a, auto b, auto c, auto frac, auto neg, auto mode);
-
-/// Stage-0 tail-recursive helper extracting fixed-width little-endian bytes from an integer.
-[[nodiscard]] AlVal xa_air_rt_w1n_u64_bytes(auto v, auto k, auto acc) {
-  if (k <= int64_t{0}) {
-    return al_reverse(acc);
-  } else {
-    const auto q = al_div(v, int64_t{256});
-    return xa_air_rt_w1n_u64_bytes(q, (k - int64_t{1}), al_cons((v - (q * int64_t{256})), acc));
-  }
-}
-
-/// Flattens a list of 64-bit unsigned table entries into contiguous little-endian raw bytes.
-[[nodiscard]] AlVal xa_air_rt_w1n_u64s_bytes(auto xs, auto acc) {
-  if (al_is_null(xs)) {
-    return al_reverse(acc);
-  } else {
-    const auto bs = xa_air_rt_w1n_u64_bytes(al_head(xs), int64_t{8}, nullptr);
-    return xa_air_rt_w1n_u64s_bytes(al_tail(xs), xa_rev_prepend(bs, acc));
-  }
-}
 
 /// Returns the Ryu compressed 128-bit positive power-of-5 base table (26 u64 words) for f64 formatting.
 [[nodiscard]] AlVal xa_air_rt_w1n_ryu_bsp_list() {
@@ -588,13 +551,13 @@ template <typename C> inline auto al_reverse(const C& xs) {
       al_sym("data"),
       "rt_d_f64_pow10",
       "raw",
-      xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_f64_pow10_list(), nullptr)
+      xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_f64_pow10_list(), nullptr)
     ),
     al_list(
       al_sym("data"),
       "rt_d_w1n_ryu_hot_pos",
       "raw",
-      xa_air_rt_w1n_u64s_bytes(
+      xa_air_rt_pal_u64s_bytes(
         xa_air_rt_w1n_ryu_hot(int64_t{0}, int64_t{1}, int64_t{1}, nullptr, nullptr),
         nullptr
       )
@@ -603,7 +566,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       al_sym("data"),
       "rt_d_w1n_ryu_hot_inv",
       "raw",
-      xa_air_rt_w1n_u64s_bytes(
+      xa_air_rt_pal_u64s_bytes(
         xa_air_rt_w1n_ryu_hot(int64_t{0}, int64_t{1}, int64_t{1}, true, nullptr),
         nullptr
       )
@@ -612,13 +575,13 @@ template <typename C> inline auto al_reverse(const C& xs) {
       al_sym("data"),
       "rt_d_ryu_pow10_u64",
       "raw",
-      xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_pow10_u64_list(), nullptr)
+      xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_pow10_u64_list(), nullptr)
     ),
     al_list(
       al_sym("data"),
       "rt_d_w1n_p5div",
       "raw",
-      xa_air_rt_w1n_u64s_bytes(
+      xa_air_rt_pal_u64s_bytes(
         xa_air_rt_w1n_p5div_list(int64_t{0}, int64_t{1}, int64_t{1}, nullptr),
         nullptr
       )
@@ -627,7 +590,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       al_sym("data"),
       "rt_d_ryu_p5",
       "raw",
-      xa_air_rt_w1n_u64s_bytes(
+      xa_air_rt_pal_u64s_bytes(
         xa_air_rt_w1n_p5_list_loop(int64_t{26}, int64_t{1}, nullptr),
         nullptr
       )
@@ -636,25 +599,25 @@ template <typename C> inline auto al_reverse(const C& xs) {
       al_sym("data"),
       "rt_d_ryu_bsp",
       "raw",
-      xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_ryu_bsp_list(), nullptr)
+      xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_ryu_bsp_list(), nullptr)
     ),
     al_list(
       al_sym("data"),
       "rt_d_ryu_binv",
       "raw",
-      xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_ryu_binv_list(), nullptr)
+      xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_ryu_binv_list(), nullptr)
     ),
     al_list(
       al_sym("data"),
       "rt_d_ryu_csp",
       "raw",
-      xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_ryu_csp_list(), nullptr)
+      xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_ryu_csp_list(), nullptr)
     ),
     al_list(
       al_sym("data"),
       "rt_d_ryu_cinv",
       "raw",
-      xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_ryu_cinv_list(), nullptr)
+      xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_ryu_cinv_list(), nullptr)
     )
   );
 }

@@ -1,23 +1,16 @@
-% [Alien pure view (erlang) | 48 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 47 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_air_rt_w2p_rev_prepend/2, xa_air_rt_w2p_append/2, xa_air_rt_w2p_concat_rev/2, xa_air_rt_w2p_concat/1, xa_air_rt_w2p_lc256_rev/2, xa_air_rt_w2p_mask8_entry_rev/3, xa_air_rt_w2p_mask8_rev/2, xa_air_rt_w2p_data/0, xa_air_rt_w2p_lc_binds/3, xa_air_rt_w2p_cls_binds/3, xa_air_rt_w2p_sym_probe_opt/3, xa_air_rt_w2p_sym_probe/2, xa_air_rt_w2p_up_binds/3, xa_air_rt_w2p_cls_miss/4, xa_air_rt_w2p_sym_lookup_short/6, xa_air_rt_w2p_sym_lookup/5, xa_air_rt_w2p_sym_match/2, xa_air_rt_w2p_intern_short_classes/3, xa_air_rt_w2p_intern_ptr_routine/1, xa_air_rt_w2p_intern_str_short_routine/0, xa_air_rt_w2p_srsym_routine/0, xa_air_rt_w2p_intern_long_routine/1, xa_air_rt_w2p_sym_hash_tail/0, xa_air_rt_w2p_sym_hash_let/2, xa_air_rt_w2p_sym_hash_routine/0, xa_air_rt_w2p_intern_xlong_core_routine/0, xa_air_rt_w2p_raw_miss_routines/0, xa_air_rt_w2p_intern_xlong_routine/0, xa_air_rt_w2p_intern_xlong_fold_routine/0, xa_air_rt_w2p_sym_tail_routines/0, xa_air_rt_w2p_sym_routines/0, xa_air_rt_w2p_actor_routines/0, xa_air_rt_w2p_sym_sweep_routines/0, xa_air_rt_w2p_routines/0]).
-
-%% Stage-0 tail-recursive reverse-prepend helper used to flatten Wave 2 Parallel routine lists.
-xa_air_rt_w2p_rev_prepend(Rxs, Acc) ->
-    case (Rxs =:= nil orelse Rxs =:= []) of
-        true -> Acc;
-        false -> xa_air_rt_w2p_rev_prepend(al_cdr(Rxs), al_cons(al_car(Rxs), Acc))
-    end.
+-export([xa_air_rt_w2p_append/2, xa_air_rt_w2p_concat_rev/2, xa_air_rt_w2p_concat/1, xa_air_rt_w2p_lc256_rev/2, xa_air_rt_w2p_mask8_entry_rev/3, xa_air_rt_w2p_mask8_rev/2, xa_air_rt_w2p_data/0, xa_air_rt_w2p_lc_binds/3, xa_air_rt_w2p_cls_binds/3, xa_air_rt_w2p_sym_probe_opt/3, xa_air_rt_w2p_sym_probe/2, xa_air_rt_w2p_up_binds/3, xa_air_rt_w2p_cls_miss/4, xa_air_rt_w2p_sym_lookup_short/6, xa_air_rt_w2p_sym_lookup/5, xa_air_rt_w2p_sym_match/2, xa_air_rt_w2p_intern_short_classes/3, xa_air_rt_w2p_intern_ptr_routine/1, xa_air_rt_w2p_intern_str_short_routine/0, xa_air_rt_w2p_srsym_routine/0, xa_air_rt_w2p_intern_long_routine/1, xa_air_rt_w2p_sym_hash_tail/0, xa_air_rt_w2p_sym_hash_let/2, xa_air_rt_w2p_sym_hash_routine/0, xa_air_rt_w2p_intern_xlong_core_routine/0, xa_air_rt_w2p_raw_miss_routines/0, xa_air_rt_w2p_intern_xlong_routine/0, xa_air_rt_w2p_intern_xlong_fold_routine/0, xa_air_rt_w2p_sym_tail_routines/0, xa_air_rt_w2p_sym_routines/0, xa_air_rt_w2p_actor_routines/0, xa_air_rt_w2p_sym_sweep_routines/0, xa_air_rt_w2p_routines/0]).
 
 %% Stage-0 tail-recursive list append preserving element order without stack growth.
 xa_air_rt_w2p_append(Xs, Ys) ->
-    xa_air_rt_w2p_rev_prepend(lists:reverse(Xs), Ys).
+    xa_obj_wasm_bs(lists:reverse(Xs), Ys).
 
 %% Tail-recursively folds a list of routine groups into a single reversed accumulator.
 xa_air_rt_w2p_concat_rev(Groups, Acc) ->
     case (Groups =:= nil orelse Groups =:= []) of
         true -> Acc;
-        false -> xa_air_rt_w2p_concat_rev(al_cdr(Groups), xa_air_rt_w2p_rev_prepend(al_car(Groups), Acc))
+        false -> xa_air_rt_w2p_concat_rev(al_cdr(Groups), xa_obj_wasm_bs(al_car(Groups), Acc))
     end.
 
 %% Flattens Wave 2 Parallel routine-group lists in declaration order.

@@ -686,10 +686,10 @@
     (cond
       ((not (null span))
        (let ((w (nth 3 span)))
-         (if (< w 8) (- (xa-air-opt-pow2-val (* 8 w) 1) 1) nil)))
+         (if (< w 8) (- (xa-air-h2l-pow2-val-loop (* 8 w) 1) 1) nil)))
       ((and (xa-air-rt-s-form-p e 3) (eq (car e) 'shr))
        (let* ((k (nth 2 e)) (n (if (numberp k) (mod (+ (mod k 64) 64) 64) 0)))
-         (if (> n 0) (- (xa-air-opt-pow2-val (- 64 n) 1) 1) nil)))
+         (if (> n 0) (- (xa-air-h2l-pow2-val-loop (- 64 n) 1) 1) nil)))
       (t (xa-air-rt-s-mask-upper e env fs)))))
 
 ;; Combines two bounds, rejecting additions and multiplications that can wrap into the signed range.
@@ -721,7 +721,7 @@
              (t (xa-air-rt-s-upper-loop rest (cons (xa-air-rt-s-upper-atom e env fs) vals) env fs)))))
         ((eq op 'shl-k)
          (let* ((a (car vals)) (k (nth 1 (car work)))
-                (hi (if (null a) nil (* a (xa-air-opt-pow2-val k 1)))))
+                (hi (if (null a) nil (* a (xa-air-h2l-pow2-val-loop k 1)))))
            (xa-air-rt-s-upper-loop rest (cons (if (and (not (null hi)) (<= hi 9223372036854775807)) hi nil) (cdr vals))
              env fs)))
         (t
@@ -769,7 +769,7 @@
           (if (>= d 0)
             nil
             (let* ((c (- 0 d))
-                   (stride (xa-air-opt-pow2-val k 1))
+                   (stride (xa-air-h2l-pow2-val-loop k 1))
                    (m (* c stride)))
               (if (xa-air-rt-s-small-p m) m stride))))))))
 
@@ -1038,7 +1038,7 @@
 (def xa-air-rt-s-shift-expr (op a b)
   (let ((n (if (numberp b) (mod (+ (mod b 64) 64) 64) b)))
     (if (and (eq op 'shl) (numberp a) (numberp n))
-      (let ((u (mod (+ (mod (* a (xa-air-opt-pow2-val n 1)) 18446744073709551616)
+      (let ((u (mod (+ (mod (* a (xa-air-h2l-pow2-val-loop n 1)) 18446744073709551616)
                       18446744073709551616) 18446744073709551616)))
         (xa-air-opt-i64-wrap u))
       (list op a n))))
@@ -1105,7 +1105,7 @@
     ((and (numberp e) (not (f64p e))) (and (>= e 0) (<= e vmax)))
     ((not (null (xa-air-rt-s-read-span e env)))
      (let ((rw (nth 3 (xa-air-rt-s-read-span e env))))
-       (and (< rw 8) (<= (- (xa-air-opt-pow2-val (* 8 rw) 1) 1) vmax))))
+       (and (< rw 8) (<= (- (xa-air-h2l-pow2-val-loop (* 8 rw) 1) 1) vmax))))
     (t (let* ((l (xa-air-rt-s-lin e env fs))
               (hi (if (xa-air-rt-s-nonneg-p fs l) (xa-air-rt-s-upper e env fs) nil)))
          (and (not (null hi)) (<= hi vmax))))))
@@ -1134,10 +1134,10 @@
          ((and (xa-air-rt-s-form-p e 3) (eq (car e) 'shr) (numberp (nth 2 e)) (not (f64p (nth 2 e))))
           (let ((n (mod (+ (mod (nth 2 e) 64) 64) 64)))
             (cond
-              ((and (> n 0) (<= (- (xa-air-opt-pow2-val (- 64 n) 1) 1) vmax))
+              ((and (> n 0) (<= (- (xa-air-h2l-pow2-val-loop (- 64 n) 1) 1) vmax))
                (xa-air-rt-s-val-range-loop rest env (fx- fuel 1)))
               ((and (> n 0) (<= n 30))
-               (let ((hi (- (* (+ vmax 1) (xa-air-opt-pow2-val n 1)) 1)))
+               (let ((hi (- (* (+ vmax 1) (xa-air-h2l-pow2-val-loop n 1)) 1)))
                  (xa-air-rt-s-val-range-loop
                    (cons (list (nth 1 e) (if (> hi 9223372036854775807) 9223372036854775807 hi) fs) rest)
                    env (fx- fuel 1))))
@@ -1859,7 +1859,7 @@
     (if (null (cdr (cdr r))) w1 (list 'let (reverse (cdr (cdr r))) w1))))
 
 ;; Splits non-empty list `xs` into `(prefix . last)` (tail-recursive for Stage-0).
-(def- xa-air-rt-s-split-last (xs acc)
+(def xa-air-rt-s-split-last (xs acc)
   (if (null (cdr xs))
     (cons (reverse acc) (car xs))
     (xa-air-rt-s-split-last (cdr xs) (cons (car xs) acc))))
@@ -1920,7 +1920,7 @@
 
 ;; Pushes `('lit . elem)` for the first `keep` items of `xs` and `('down . elem)` for the remaining expression items.
 (def- xa-air-rt-s-push-form (xs (keep i64) rest)
-  (xa-air-rt-s-push-tagged-rev (reverse (xa-air-rt-s-tag-form xs keep nil)) rest))
+  (xa-obj-wasm-bs (reverse (xa-air-rt-s-tag-form xs keep nil)) rest))
 
 ;; Tags the first `keep` elements of `xs` as `'lit` (non-expression positions) and the rest as `'down` (expressions).
 (def- xa-air-rt-s-tag-form (xs (keep i64) acc)
@@ -1928,10 +1928,6 @@
     (reverse acc)
     (xa-air-rt-s-tag-form (cdr xs) (fx- keep 1)
       (cons (cons (if (fx> keep 0) 'lit 'down) (car xs)) acc))))
-
-;; Pushes pre-tagged reversed worklist items onto `rest` (above their `'up` frame).
-(def- xa-air-rt-s-push-tagged-rev (rxs rest)
-  (if (null rxs) rest (xa-air-rt-s-push-tagged-rev (cdr rxs) (cons (car rxs) rest))))
 
 ;; Pushes `let`/`let*` bindings `(name [ty] init)` so `name`/`ty` stay `'lit` and `init` substitutes as `'down`.
 (def- xa-air-rt-s-push-binds (binds rest)
@@ -1948,7 +1944,7 @@
 
 ;; Expression-position-only substitution of `v -> k` inside a statement list (skips quotes, binders, and name slots).
 (def- xa-air-rt-s-subst-sym-stk (stmts v k)
-  (let ((w0 (xa-air-rt-s-push-tagged-rev (reverse (xa-air-rt-s-tag-form stmts 0 nil))
+  (let ((w0 (xa-obj-wasm-bs (reverse (xa-air-rt-s-tag-form stmts 0 nil))
               (list (cons 'up (xa-list-len stmts))))))
     (xa-air-rt-s-subst-stk-loop w0 nil v k)))
 
@@ -1994,7 +1990,7 @@
 (def- xa-air-rt-s-gf2-terms (acc c (b i64) (n i64) out)
   (if (fx>= b n)
     (reverse out)
-    (let* ((mb (xa-air-rt-s-gf2-pow (xa-air-opt-pow2-val b 1) c n))
+    (let* ((mb (xa-air-rt-s-gf2-pow (xa-air-h2l-pow2-val-loop b 1) c n))
            (term (if (= mb 0) nil
                    (list 'bit-and (list 'sar (list 'shl acc (fx- 63 b)) 63) mb))))
       (xa-air-rt-s-gf2-terms acc c (fx+ b 1) n (if (null term) out (cons term out))))))

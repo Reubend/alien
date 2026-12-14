@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 180 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 178 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -159,11 +159,11 @@ function xaNtNestedRoots(forms, acc) {
     return acc;
   } else if ((al_equal(xaNtHeadCand(head(forms)), "module") &&
     pairp(tail(head(forms))) &&
-    al_truthy(xaProperListP(head(forms))))) {
+    al_truthy(xaAsmProperListP(head(forms))))) {
     return xaNtNestedRoots(xaRevPrepend(tail(tail(head(forms))), tail(forms)), acc);
   } else if (al_truthy(xaNtHeadAnyP(xaNtHeadCand(head(forms))))) {
     return xaNtNestedRoots(tail(forms), acc);
-  } else if ((pairp(head(forms)) && al_truthy(xaProperListP(head(forms))))) {
+  } else if ((pairp(head(forms)) && al_truthy(xaAsmProperListP(head(forms))))) {
     return xaNtNestedRoots(tail(forms), xaRevPrepend(tail(head(forms)), acc));
   } else {
     return xaNtNestedRoots(tail(forms), acc);
@@ -174,7 +174,7 @@ function xaNtNestedRoots(forms, acc) {
 function xaNtCaseBodies(cls, stk) {
   if ((pairp(cls) === null)) {
     return stk;
-  } else if ((pairp(head(cls)) && al_truthy(xaProperListP(head(cls))))) {
+  } else if ((pairp(head(cls)) && al_truthy(xaAsmProperListP(head(cls))))) {
     return xaNtCaseBodies(tail(cls), xaRevPrepend(tail(head(cls)), stk));
   } else {
     return xaNtCaseBodies(tail(cls), stk);
@@ -220,11 +220,11 @@ function xaNtChkNested(cur, stk) {
     const stk2 = ((tail(cur) === null) ? stk : cons(tail(cur), stk));
     if (al_truthy(xaStrIn(hn, "quote", "quasiquote"))) {
       return xaNtChkNested(tail(cur), stk);
-    } else if ((al_equal(hn, "case") && pairp(tail(e)) && al_truthy(xaProperListP(e)))) {
+    } else if ((al_equal(hn, "case") && pairp(tail(e)) && al_truthy(xaAsmProperListP(e)))) {
       return xaNtChkNested(cons(nth(1n, e), xaNtCaseBodies(tail(tail(e)), null)), stk2);
     } else if ((al_truthy(xaNtHeadAnyP(hn)) && pairp(tail(e)) && pairp(tail(tail(e))))) {
       return xaNtNestedErr();
-    } else if (al_truthy(xaProperListP(e))) {
+    } else if (al_truthy(xaAsmProperListP(e))) {
       return xaNtChkNested(e, stk2);
     } else {
       return xaNtChkNested(tail(cur), stk);
@@ -401,7 +401,7 @@ function xaNtChkHdr(hdr) {
     } else {
       return xaNtErr(("invalid type name " + formatSexp(hdr)));
     }
-  } else if ((pairp(hdr) && al_truthy(xaProperListP(hdr)) && al_truthy(xaNtValidTypeIdentP(head(hdr))))) {
+  } else if ((pairp(hdr) && al_truthy(xaAsmProperListP(hdr)) && al_truthy(xaNtValidTypeIdentP(head(hdr))))) {
     if (pairp(tail(hdr))) {
       return xaNtChkTparams(tail(hdr), [stringDowncase(al_str(head(hdr)))]);
     } else {
@@ -416,7 +416,7 @@ function xaNtChkHdr(hdr) {
 function xaNtChkBase(base) {
   if ((al_truthy(xaNtValidTypeSymP(base)) ||
     (pairp(base) &&
-      al_truthy(xaProperListP(base)) &&
+      al_truthy(xaAsmProperListP(base)) &&
       al_truthy(xaNtValidTypeSymP(head(base))) &&
       pairp(tail(base))))) {
     return true;
@@ -487,7 +487,7 @@ function xaNtChkNoLenParam(stk, tps) {
     const t0 = head(stk);
     const ls = xaNtLenSlot(t0);
     const _l = ((ls === null) ? true : xaNtChkLenExpr([ls], tps));
-    if ((pairp(t0) && al_truthy(xaProperListP(t0)))) {
+    if ((pairp(t0) && al_truthy(xaAsmProperListP(t0)))) {
       return xaNtChkNoLenParam(xaRevPrepend(t0, tail(stk)), tps);
     } else {
       return xaNtChkNoLenParam(tail(stk), tps);
@@ -508,7 +508,7 @@ function xaNtHdrTparams(hdr, acc) {
 
 /** Validates one declaration and returns its carrier `(struct Hdr (field (__xa_ntbase Base)))`. */
 function xaNtDesugarForm(f) {
-  if (((al_truthy(xaProperListP(f)) ? (pairp(tail(f)) && pairp(tail(tail(f)))) : null) === null)) {
+  if (((al_truthy(xaAsmProperListP(f)) ? (pairp(tail(f)) && pairp(tail(tail(f)))) : null) === null)) {
     return xaNtErr("expected (newtype Name BaseType [field-name])");
   } else {
     const hdr = nth(1n, f);
@@ -675,7 +675,7 @@ function xaNtMentionsP(stk, tps) {
     (!(head(stk) === null)) &&
     al_truthy(member(stringDowncase(al_str(head(stk))), tps)))) {
     return true;
-  } else if ((pairp(head(stk)) && al_truthy(xaProperListP(head(stk))))) {
+  } else if ((pairp(head(stk)) && al_truthy(xaAsmProperListP(head(stk))))) {
     return xaNtMentionsP(xaRevPrepend(head(stk), tail(stk)), tps);
   } else {
     return xaNtMentionsP(tail(stk), tps);
@@ -902,16 +902,7 @@ function xaNtHelperSeed(ns, st, hm) {
   if ((ns === null)) {
     return hm;
   } else {
-    return xaNtHelperSeed(tail(ns), st, xaNtHelperPut(xaNtHelperNames(head(ns), st), head(ns), hm));
-  }
-}
-
-/** Adds helper names `hs` of newtype `n` to helper map `hm`. */
-function xaNtHelperPut(hs, n, hm) {
-  if ((hs === null)) {
-    return hm;
-  } else {
-    return xaNtHelperPut(tail(hs), n, xaSbPut(head(hs), n, hm));
+    return xaNtHelperSeed(tail(ns), st, xaAirLSccStoreEff(xaNtHelperNames(head(ns), st), head(ns), hm));
   }
 }
 
@@ -1870,7 +1861,7 @@ function xaNtGrefStep(da, dk, subst, st, rem) {
   } else if (al_equal(head(dk), "?")) {
     return cons(cons(((pairp(da) && al_equal(head(da), "?")) ? nth(1n, da) : da), nth(1n, dk)), rem);
   } else if ((pairp(da) && al_equal(head(da), "or"))) {
-    return xaNtGrefEach(nth(1n, da), dk, rem);
+    return xaNtGrefPushPol(nth(1n, da), dk, rem);
   } else if (al_equal(head(dk), "or")) {
     return xaNtGrefToEach(da, nth(1n, dk), rem);
   } else if ((pairp(da) === null)) {
@@ -1916,7 +1907,7 @@ function xaNtGrefRecPairs(da, dk, subst, rem) {
   const fa = xaGtrecFlat(da, subst);
   const fk = xaGtrecFlat(dk, subst);
   const c = xaGtrecCmp(xaGtrecFFields(fa), xaGtrecFFields(fk), true, null, null, null);
-  return xaGtrecPushPairs(
+  return xaObjWasmBs(
     nth(1n, c),
     (
       (al_truthy(nth(1n, fa)) && (nth(2n, fa) === null))
@@ -1969,7 +1960,7 @@ function xaNtGrefElems(da, dk, subst, rem) {
   } else if ((al_truthy(xaNtGrefAppP(da, "list")) && al_truthy(xaNtGrefAppP(dk, "pair")))) {
     return cons(cons(head(nth(2n, da)), head(nth(2n, dk))), cons(cons(da, xaNthSafe(1n, nth(2n, dk))), rem));
   } else if ((al_truthy(xaGtrecTermP(da)) && al_truthy(xaNtGrefAppP(dk, "map")))) {
-    return xaNtGrefEach(xaGtrecFieldTypes(xaGtrecFFields(xaGtrecFlat(da, subst)), null), xaNthSafe(1n, nth(2n, dk)), rem);
+    return xaNtGrefPushPol(xaGtrecFieldTypes(xaGtrecFFields(xaGtrecFlat(da, subst)), null), xaNthSafe(1n, nth(2n, dk)), rem);
   } else if ((al_truthy(xaNtGrefAppP(da, "map")) && al_truthy(xaGtrecTermP(dk)))) {
     return xaNtGrefToEach(xaNthSafe(1n, nth(2n, da)), xaGtrecFieldTypes(xaGtrecFFields(xaGtrecFlat(dk, subst)), null), rem);
   } else {
@@ -1991,22 +1982,13 @@ function xaNtGrefSeqPairs(sa, sk, rem) {
   if (((sa === null) || (sk === null))) {
     return rem;
   } else if (al_equal(head(sk), "hom")) {
-    return xaNtGrefEach(tail(sa), nth(1n, sk), rem);
+    return xaNtGrefPushPol(tail(sa), nth(1n, sk), rem);
   } else if (al_equal(head(sa), "hom")) {
     return xaNtGrefToEach(nth(1n, sa), tail(sk), rem);
   } else if (al_equal(xaListLen(tail(sa)), xaListLen(tail(sk)))) {
     return xaNtGrefZip(tail(sa), tail(sk), rem);
   } else {
     return rem;
-  }
-}
-
-/** Pushes `(a . k)` for every actual term `a` of `as` against expected term `k` onto `rem`. */
-function xaNtGrefEach(as, k, rem) {
-  if ((pairp(as) === null)) {
-    return rem;
-  } else {
-    return xaNtGrefEach(tail(as), k, cons(cons(head(as), k), rem));
   }
 }
 
@@ -2335,7 +2317,7 @@ function xaNtRwRef(n, raw, pfx, stbl) {
 function xaNtBangOf(b) {
   if ((symbolp(b) && (!(b === null)))) {
     return stringToSymbol(("!" + al_str(b)));
-  } else if ((pairp(b) && al_truthy(xaProperListP(b)) && symbolp(head(b)) && (!(head(b) === null)))) {
+  } else if ((pairp(b) && al_truthy(xaAsmProperListP(b)) && symbolp(head(b)) && (!(head(b) === null)))) {
     return cons(stringToSymbol(("!" + al_str(head(b)))), tail(b));
   } else {
     return null;
@@ -2392,7 +2374,7 @@ function xaNtRwType(t0, stbl) {
     } else {
       return xaNtRwRef(head(r), (al_equal(tail(r), "") ? t0 : stringToSymbol(head(r))), tail(r), stbl);
     }
-  } else if ((pairp(t0) && al_truthy(xaProperListP(t0)))) {
+  } else if ((pairp(t0) && al_truthy(xaAsmProperListP(t0)))) {
     const r = xaNtHeadRef(head(t0), stbl);
     if ((r === null)) {
       return xaNtRwTypes(t0, stbl, null);
@@ -2455,7 +2437,7 @@ function xaNtRwBinds(bs, stbl, acc) {
       ),
       acc
     ));
-  } else if ((pairp(head(bs)) && al_truthy(xaProperListP(head(bs))) && al_equal(xaListLen(head(bs)), 3n))) {
+  } else if ((pairp(head(bs)) && al_truthy(xaAsmProperListP(head(bs))) && al_equal(xaListLen(head(bs)), 3n))) {
     const b = head(bs);
     return xaNtRwBinds(tail(bs), stbl, cons([head(b), xaNtRwType(nth(1n, b), stbl), xaNtRwExpr(nth(2n, b), stbl)], acc));
   } else if (pairp(head(bs))) {
@@ -2470,13 +2452,13 @@ function xaNtTypedBindP(b) {
   return (
     pairp(b)
       ? (
-        al_truthy(xaProperListP(b))
+        al_truthy(xaAsmProperListP(b))
           ? (
             al_equal(xaListLen(b), 2n)
               ? (
                 pairp(head(b))
                   ? (
-                    al_truthy(xaProperListP(head(b)))
+                    al_truthy(xaAsmProperListP(head(b)))
                       ? (
                         al_bool((xaListLen(head(b)) >= 2n)) &&
                         (symbolp(head(head(b))) && al_bool((!(head(head(b)) === null))))
@@ -2507,7 +2489,7 @@ function xaNtRwExpr(e, stbl) {
       head(e),
       cons(nth(1n, e), cons(xaNtRwParams(nth(2n, e), stbl, null), xaNtRwTail(tail(tail(tail(e))), stbl)))
     );
-  } else if ((al_equal(hn, "lambda") && pairp(tail(e)) && al_truthy(xaProperListP(nth(1n, e))))) {
+  } else if ((al_equal(hn, "lambda") && pairp(tail(e)) && al_truthy(xaAsmProperListP(nth(1n, e))))) {
     return cons(head(e), cons(xaNtRwParams(nth(1n, e), stbl, null), xaNtRwTail(tail(tail(e)), stbl)));
   } else if ((al_truthy(xaStrIn(hn, "let", "let*", "par-let")) && pairp(tail(e)))) {
     return cons(head(e), cons(xaNtRwBinds(nth(1n, e), stbl, null), xaNtRwList(tail(tail(e)), stbl, null)));
@@ -2515,7 +2497,7 @@ function xaNtRwExpr(e, stbl) {
     return cons(head(e), cons(xaNtRwParams(nth(1n, e), stbl, null), xaNtRwList(tail(tail(e)), stbl, null)));
   } else if ((al_truthy(xaStrIn(hn, "struct", "defstruct")) && pairp(tail(e)) && (xaNtCarrierP(e) === null))) {
     return cons(head(e), cons(nth(1n, e), xaNtRwParams(tail(tail(e)), stbl, null)));
-  } else if ((al_truthy(xaStrIn(hn, "data", "defdata")) && pairp(tail(e)) && al_truthy(xaProperListP(e)))) {
+  } else if ((al_truthy(xaStrIn(hn, "data", "defdata")) && pairp(tail(e)) && al_truthy(xaAsmProperListP(e)))) {
     return cons(head(e), cons(nth(1n, e), xaNtRwVariants(tail(tail(e)), stbl, null)));
   } else {
     return xaNtRwList(e, stbl, null);
@@ -2526,7 +2508,7 @@ function xaNtRwExpr(e, stbl) {
 function xaNtRwVariants(vs, stbl, acc) {
   if ((vs === null)) {
     return reverse(acc);
-  } else if ((pairp(head(vs)) && al_truthy(xaProperListP(head(vs))))) {
+  } else if ((pairp(head(vs)) && al_truthy(xaAsmProperListP(head(vs))))) {
     return xaNtRwVariants(tail(vs), stbl, cons(cons(head(head(vs)), xaNtRwVfields(tail(head(vs)), stbl, null)), acc));
   } else {
     return xaNtRwVariants(tail(vs), stbl, cons(head(vs), acc));
@@ -2572,12 +2554,12 @@ function xaNtRwTopList(forms, stbl, acc) {
     const hn = xaNtHeadName(e);
     const ne = ((al_truthy(xaStrIn(hn, "struct", "defstruct")) &&
       pairp(tail(e)) &&
-      al_truthy(xaProperListP(e)) &&
+      al_truthy(xaAsmProperListP(e)) &&
       (xaNtCarrierP(e) === null)) ? (() => {
       const tpset = xaStrListToAvl(nth(2n, xaParseTypeHdr(nth(1n, e), "Struct error")), null);
       const fs = xaMacRewriteFieldsTypePromote(xaMacStructFieldsInWith(e, stbl, tpset), stbl, tpset, null);
       return cons(head(e), cons(nth(1n, e), xaNtRwParams(fs, stbl, null)));
-    })() : ((al_truthy(xaStrIn(hn, "data", "defdata")) && pairp(tail(e)) && al_truthy(xaProperListP(e))) ? (() => {
+    })() : ((al_truthy(xaStrIn(hn, "data", "defdata")) && pairp(tail(e)) && al_truthy(xaAsmProperListP(e))) ? (() => {
       const tpset = xaStrListToAvl(nth(2n, xaParseTypeHdr(nth(1n, e), "Data error")), null);
       return cons(head(e), cons(nth(1n, e), xaNtRwTopVariants(tail(tail(e)), stbl, tpset, null)));
     })() : xaNtRwExpr(e, stbl)));
@@ -2591,7 +2573,7 @@ function xaNtRwTopVariants(vs, stbl, tpset, acc) {
     return reverse(acc);
   } else if ((pairp(vs) === null)) {
     return xaRevPrepend(acc, vs);
-  } else if ((pairp(head(vs)) && al_truthy(xaProperListP(head(vs))))) {
+  } else if ((pairp(head(vs)) && al_truthy(xaAsmProperListP(head(vs))))) {
     const fs = xaMacRewriteFieldsTypePromote(tail(head(vs)), stbl, tpset, null);
     return xaNtRwTopVariants(tail(vs), stbl, tpset, cons(cons(head(head(vs)), xaNtRwVfields(fs, stbl, null)), acc));
   } else {

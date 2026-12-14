@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 232 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 226 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -270,14 +270,9 @@ pub fn xa_air_h2l_mp_kind(k: Val) -> Val {
     }
 }
 
-/// True for the members of the integer family (`fix`, `bigint`, `int`).
-pub fn xa_air_h2l_mp_int_fam_p(k: Val) -> Val {
-    ((k == "fix") || ((k == "bigint") || (k == "int")))
-}
-
 /// True for the members of the numeric family (`fix`, `bigint`, `int`, `f64`, `number`).
 pub fn xa_air_h2l_mp_num_fam_p(k: Val) -> Val {
-    al_or(xa_air_h2l_mp_int_fam_p(k), || ((k == "f64") || (k == "number")))
+    al_or(xa_air_l_int_kind_p(k), || ((k == "f64") || (k == "number")))
 }
 
 /// True for the members of the list family (`pair`, `nil`, `list`).
@@ -342,7 +337,7 @@ pub fn xa_air_h2l_mp_meet(acc: Val, k: Val) -> Val {
         "list"
     } else if (al_truthy(&(xa_air_h2l_mp_vec_fam_p(acc))) && al_truthy(&(xa_air_h2l_mp_vec_fam_p(k)))) {
         "vec"
-    } else if (al_truthy(&(xa_air_h2l_mp_int_fam_p(acc))) && al_truthy(&(xa_air_h2l_mp_int_fam_p(k)))) {
+    } else if (al_truthy(&(xa_air_l_int_kind_p(acc))) && al_truthy(&(xa_air_l_int_kind_p(k)))) {
         "int"
     } else if (al_truthy(&(xa_air_h2l_mp_num_fam_p(acc))) && al_truthy(&(xa_air_h2l_mp_num_fam_p(k)))) {
         "number"
@@ -443,13 +438,13 @@ pub fn xa_air_h2l_is_f64_consumer_op_p(op: Val, args: Val, dsts: Val, attrs: Val
         pairp(dsts) &&
         tail(dsts).is_none() &&
         (xa_air_v_op_type(nth(0, args), valtbl) == "val") &&
-        (xa_air_v_dst_type(head(dsts)) == "f64")) {
+        (xa_air_v_param_type(head(dsts)) == "f64")) {
         sym("unbox")
     } else if ((op == "call.rt") &&
         pairp(dsts) &&
         tail(dsts).is_none() &&
         al_truthy(&({
-            let d0ty = xa_air_v_dst_type(head(dsts));
+            let d0ty = xa_air_v_param_type(head(dsts));
             (d0ty.is_none() || (d0ty == "val"))
         })) &&
         pairp(args) &&
@@ -509,7 +504,7 @@ pub fn xa_air_h2l_is_f64_box_cand_p(op: Val, args: Val, orig_args: Val, dsts: Va
     if (!(pairp(dsts) && tail(dsts).is_none())) {
         None
     } else {
-        let d0ty = xa_air_v_dst_type(head(dsts));
+        let d0ty = xa_air_v_param_type(head(dsts));
         if ((op == "h.f64.box") &&
             (xa_list_len(args) == 1) &&
             (xa_air_v_op_type(nth(0, args), valtbl) == "f64") &&
@@ -1159,7 +1154,7 @@ pub fn xa_air_h2l_fp_er_reach(stk: Val, blocks: Val, bidx: Val, er: Val, seen: V
 pub fn xa_air_h2l_fp_evs(b: Val, mat: Val, r1: Val) -> Val {
     let ms = xa_sb_get_val(b, mat);
     let rv = xa_sb_get_val(b, r1);
-    if (rv.is_none() || al_truthy(&(xa_air_h2l_fp_name_in_p(rv, ms)))) {
+    if (rv.is_none() || al_truthy(&(xa_air_dual_str_mem_p(rv, ms)))) {
         ms
     } else {
         cons(rv, ms)
@@ -1369,7 +1364,7 @@ pub fn xa_air_h2l_fp_rdeps_pairs(prs: Val, ncap: Val, rb: Val, acc: Val) -> Val 
     if prs.is_none() {
         acc
     } else if (al_truthy(&(xa_sb_has_p(tail(head(prs)), ncap))) &&
-        (!(al_truthy(&(xa_air_h2l_fp_name_in_p(tail(head(prs)), rb)))))) {
+        (!(al_truthy(&(xa_air_dual_str_mem_p(tail(head(prs)), rb)))))) {
         xa_air_h2l_fp_rdeps_pairs(tail(prs), ncap, rb, xa_sb_put(head(head(prs)), cons(tail(head(prs)), xa_sb_get_val(head(head(prs)), acc)), acc))
     } else {
         xa_air_h2l_fp_rdeps_pairs(tail(prs), ncap, rb, acc)
@@ -1384,7 +1379,7 @@ pub fn xa_air_h2l_fp_al_get(al: Val, x: Val, y: Val) -> Val {
 /// Add origin set `os` to the symmetric may-alias fact of `x` and `y`; returns `(al . changed)`.
 pub fn xa_air_h2l_fp_al_add(al: Val, x: Val, y: Val, os: Val) -> Val {
     let old = xa_air_h2l_fp_al_get(al, x, y);
-    let nw = xa_air_h2l_fp_set_add(map_keys(os), (if old.is_none() { HashMap::new() } else { old }));
+    let nw = xa_air_l_rcc_name_set(map_keys(os), (if old.is_none() { HashMap::new() } else { old }));
     if ((!old.is_none()) && (nw.len() == old.len())) {
         cons(al, None)
     } else {
@@ -1508,22 +1503,11 @@ pub fn xa_air_h2l_fp_cand_blk_ps(ps: Val, b: Val, in_er: Val, cands: Val, dmap: 
 /// their box.
 pub fn xa_air_h2l_fp_ev_bad(us: Val, mat: Val, r1: Val, blocks: Val, nb: Val, blkidx: Val, bpm: Val, er: Val, subst: Val, cands: Val, pdef: Val, bad: Val) -> Val {
     let es = xa_air_h2l_fp_edges(blocks, 0, nb, subst, None);
-    let ncap = xa_air_h2l_fp_set_add(map_keys(pdef), xa_air_h2l_fp_set_add(map_keys(cands), HashMap::new()));
+    let ncap = xa_air_l_rcc_name_set(map_keys(pdef), xa_air_l_rcc_name_set(map_keys(cands), HashMap::new()));
     let cb = xa_air_h2l_fp_cand_blks(blocks, 0, nb, cands, er, xa_air_h2l_merge_maps(map_keys(pdef), pdef, HashMap::new()), HashMap::new());
     let anc = xa_air_h2l_fp_anc_map(xa_air_h2l_fp_evs_of(us, mat, r1, None), xa_air_h2l_fp_rdeps(es, bpm, er, cands, ncap, mat, HashMap::new()), HashMap::new());
     let al = xa_air_h2l_fp_al_fix(es, bpm, er, cands, ncap, head(cb), blkidx, nth(2, xa_air_opt_blks_pri(blocks, blkidx)), HashMap::new());
     xa_air_h2l_fp_mat_bad(us, mat, r1, anc, al, cands, tail(cb), blocks, blkidx, er, cons(bad, HashMap::new()))
-}
-
-/// True when name `p` occurs in list `xs`.
-pub fn xa_air_h2l_fp_name_in_p(p: Val, xs: Val) -> Val {
-    if xs.is_none() {
-        None
-    } else if (p == head(xs)) {
-        true
-    } else {
-        xa_air_h2l_fp_name_in_p(p, tail(xs))
-    }
 }
 
 /// Scan every block for candidate uses, returning `(bad deps rets mat r1)`: `rets` holds the candidates a single-value
@@ -1565,16 +1549,7 @@ pub fn xa_air_h2l_fp_mat_cands(ks: Val, mat: Val, acc: Val) -> Val {
     if ks.is_none() {
         acc
     } else {
-        xa_air_h2l_fp_mat_cands(tail(ks), mat, xa_air_h2l_fp_set_add(xa_sb_get_val(head(ks), mat), acc))
-    }
-}
-
-/// Add the names of a list to a set.
-pub fn xa_air_h2l_fp_set_add(xs: Val, acc: Val) -> Val {
-    if xs.is_none() {
-        acc
-    } else {
-        xa_air_h2l_fp_set_add(tail(xs), xa_sb_put(head(xs), true, acc))
+        xa_air_h2l_fp_mat_cands(tail(ks), mat, xa_air_l_rcc_name_set(xa_sb_get_val(head(ks), mat), acc))
     }
 }
 
@@ -1694,7 +1669,7 @@ fn xa_air_h2l_fp_select(blocks: Val, nb: Val, blkidx: Val, escan: Val, kmap: Val
         let deps = nth(1, r);
         let mat = nth(3, r);
         let r1 = nth(4, r);
-        let us = map_keys(xa_air_h2l_fp_set_add(map_keys(r1), xa_air_h2l_fp_set_add(map_keys(mat), HashMap::new())));
+        let us = map_keys(xa_air_l_rcc_name_set(map_keys(r1), xa_air_l_rcc_name_set(map_keys(mat), HashMap::new())));
         let bm = if us.is_none() {
             cons(nth(0, r), HashMap::new())
         } else {
@@ -2145,7 +2120,7 @@ pub fn xa_air_h2l_vs_desc(op: Val, ins: Val, subst: Val, valtbl: Val, blocks: Va
     } else {
         let args = xa_air_inst_args(ins);
         let dsts = xa_air_inst_dsts(ins);
-        if ((!pairp(dsts)) || pairp(tail(dsts)) || (!(xa_air_v_dst_type(head(dsts)) == "val"))) {
+        if ((!pairp(dsts)) || pairp(tail(dsts)) || (!(xa_air_v_param_type(head(dsts)) == "val"))) {
             None
         } else if (op == "h.vec.len") {
             let r = (if pairp(args) { xa_air_h2l_vs_root(head(args), subst) } else { None });
@@ -2478,7 +2453,7 @@ pub fn xa_air_h2l_vs_cmp_truth(op: Val, ins: Val, valtbl: Val, blocks: Val, leno
         (!(xa_list_len(args) == 2)) ||
         (!pairp(dsts)) ||
         pairp(tail(dsts)) ||
-        (!(xa_air_v_dst_type(head(dsts)) == "b1"))) {
+        (!(xa_air_v_param_type(head(dsts)) == "b1"))) {
         None
     } else {
         let a = nth(0, args);
@@ -2604,7 +2579,7 @@ pub fn xa_air_h2l_vs_dyn_vec_root(ins: Val, subst: Val) -> Val {
     let op = (if stringp(op0) { op0 } else { op0.to_string() });
     let args = xa_air_inst_args(ins);
     let dsts = xa_air_inst_dsts(ins);
-    if ((!pairp(dsts)) || pairp(tail(dsts)) || (!(xa_air_v_dst_type(head(dsts)) == "val"))) {
+    if ((!pairp(dsts)) || pairp(tail(dsts)) || (!(xa_air_v_param_type(head(dsts)) == "val"))) {
         None
     } else if ((op == "h.vec.ref") && pairp(args)) {
         xa_air_h2l_vs_root(head(args), subst)
@@ -2641,7 +2616,7 @@ pub fn xa_air_h2l_vs_vload_slot(ins: Val, subst: Val) -> Val {
     if ((op == "l.load") &&
         pairp(dsts) &&
         tail(dsts).is_none() &&
-        (xa_air_v_dst_type(head(dsts)) == "val") &&
+        (xa_air_v_param_type(head(dsts)) == "val") &&
         (xa_list_len(args) == 3) &&
         al_eq(xa_air_v_op_tag(nth(0, args)), sym("imm-type")) &&
         ((xa_air_v_op_arg1(nth(0, args))).to_string() == "val") &&
@@ -3934,7 +3909,7 @@ pub fn xa_air_h2l_bce_kind_proven_p(k: Val, ins: Val, valtbl: Val, blocks: Val) 
     let kf = vec!["kind", k];
     if vn.is_none() {
         None
-    } else if al_truthy(&(xa_air_h2l_bce_mem_fact_p(kf, xa_air_v_val_facts(vn, valtbl)))) {
+    } else if al_truthy(&(xa_air_h2l_bce_mem_p(kf, xa_air_v_val_facts(vn, valtbl)))) {
         true
     } else {
         let d = xa_air_h2l_vs_def_inst(vn, valtbl, blocks);
@@ -3953,26 +3928,6 @@ pub fn xa_air_h2l_bce_kind_proven_p(k: Val, ins: Val, valtbl: Val, blocks: Val) 
         } else {
             None
         }
-    }
-}
-
-/// Member test of a fact in a fact list (`equal`).
-pub fn xa_air_h2l_bce_mem_fact_p(f: Val, fs: Val) -> Val {
-    if fs.is_none() {
-        None
-    } else if (head(fs) == f) {
-        true
-    } else {
-        xa_air_h2l_bce_mem_fact_p(f, tail(fs))
-    }
-}
-
-/// Add every key of `bad` to the name set `deny`.
-pub fn xa_air_h2l_bce_deny_add(ks: Val, deny: Val) -> Val {
-    if ks.is_none() {
-        deny
-    } else {
-        xa_air_h2l_bce_deny_add(tail(ks), xa_sb_put(head(ks), true, deny))
     }
 }
 
@@ -4027,8 +3982,8 @@ fn xa_air_h2l_vs_twin_seed(efs: Val, ps: Val, ml: Val, plain: Val) -> Val {
         let pn = (if p.is_none() { None } else { xa_air_v_param_name(p) });
         let as_ = (if (stringp(pn) && al_truthy(&(xa_air_wproof_shape_p(cn)))) { tail(tail(cn)) } else { None });
         let is_p104 = if pairp(as_) {
-            if al_truthy(&(xa_air_wproof_atom_mem_p("tag5", as_))) {
-                xa_air_wproof_atom_mem_p("sub:104", as_)
+            if al_truthy(&(xa_air_h2l_bce_mem_p("tag5", as_))) {
+                xa_air_h2l_bce_mem_p("sub:104", as_)
             } else {
                 None
             }
@@ -4103,7 +4058,7 @@ pub fn xa_air_h2l_vs_fix_walk(rpo: Val, blocks: Val, idom: Val, preds_m: Val, su
     } else if (round >= 8) {
         xa_air_h2l_vs_fix_walk(rpo, blocks, idom, preds_m, subst, valtbl, data_map, cse_ok, true, round, tw_seed)
     } else {
-        xa_air_h2l_vs_fix_walk(rpo, blocks, idom, preds_m, subst, valtbl, data_map, cse_ok, xa_air_h2l_bce_deny_add(map_keys(bad), deny), al_wrap((round + 1)), tw_seed)
+        xa_air_h2l_vs_fix_walk(rpo, blocks, idom, preds_m, subst, valtbl, data_map, cse_ok, xa_air_l_rcc_name_set(map_keys(bad), deny), al_wrap((round + 1)), tw_seed)
     }
 }
 
@@ -4504,15 +4459,6 @@ pub fn xa_air_h2l_vs_with(vs: Val, i: Val, v: Val) -> Val {
     ]
 }
 
-/// Add each skipped read's `result -> reused result` pair to the refine/check substitution map.
-pub fn xa_air_h2l_vs_merge_subst(ks: Val, cse: Val, subst: Val) -> Val {
-    if ks.is_none() {
-        subst
-    } else {
-        xa_air_h2l_vs_merge_subst(tail(ks), cse, xa_sb_put(head(ks), xa_sb_get_val(head(ks), cse), subst))
-    }
-}
-
 /// Finish lowering block `b`: remember its published headers for the blocks it dominates.
 pub fn xa_air_h2l_vs_leave(b: Val, st: Val) -> Val {
     let vs = xa_air_h2l_st_vs(st);
@@ -4584,7 +4530,7 @@ pub fn xa_air_h2l_fn_core(fn_: Val, fn_base: Val, data_map: Val) -> Val {
     let subst0 = if vsr.is_none() {
         head(sr)
     } else {
-        xa_air_h2l_vs_merge_subst(map_keys(head(vsr)), head(vsr), head(sr))
+        xa_air_h2l_merge_maps(map_keys(head(vsr)), head(vsr), head(sr))
     };
     let em0 = HashMap::new();
     let finfo = if (nth(2, sr)).is_none() {

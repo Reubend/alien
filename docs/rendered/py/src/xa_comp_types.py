@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 188 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 181 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -38,13 +38,6 @@ def al_sub(s, i, j):  # sub: byte-string slice; bytes that are not valid UTF-8 a
     if not isinstance(s, str): return s[i:j]
     return s.encode("utf-8", "surrogateescape")[i:j].decode("utf-8", "surrogateescape")
 def al_wrap(x): return ((x + (1 << 60)) & ((1 << 61) - 1)) - (1 << 60)  # fixnum ops wrap at 61 bits
-
-# Builds a list of `n` `0` (`any`) gradual-type tags.
-def xa_typ_mk_zeros(n, acc):
-    if (n <= 0):
-        return acc
-    else:
-        return xa_typ_mk_zeros((n - 1), cons(0, acc))
 
 # Returns the tail (result-producing) expression of a `progn`/`let`/clause body list.
 def xa_typ_last_expr(xs):
@@ -133,13 +126,6 @@ def xa_typ_quote_type(qv):
     else:
         return 0
 
-# Queues short-circuit operands that must have the selected truth value.
-def xa_typ_f64_push_tests(tests, truth, stk):
-    if pairp(tests):
-        return xa_typ_f64_push_tests(tail(tests), truth, cons(cons(head(tests), truth), stk))
-    else:
-        return stk
-
 # Names the scalar type a 1-argument numeric predicate proves about its argument, or `nil` for every other
 # builtin: `f64p` proves `f64`, `integerp` proves the exact `int`, and `fixnump` proves the 61-bit `i64`.
 def xa_typ_scalar_pred_target(name):
@@ -166,7 +152,7 @@ def xa_typ_f64_test_vars(stk, env, funs, mset, acc):
             args = tail(test)
             if ((al_truthy(truth) and al_num_eq(c0, 97) and al_equal(hn, "and")) or
                 ((truth is None) and al_num_eq(c0, 111) and al_equal(hn, "or"))):
-                return xa_typ_f64_test_vars(xa_typ_f64_push_tests(args, truth, rem), env, funs, mset, acc)
+                return xa_typ_f64_test_vars(xa_air_l_cw_tself_seq_all(args, truth, rem), env, funs, mset, acc)
             elif ((al_num_eq(c0, 101) or al_num_eq(c0, 95)) and
                 pairp(args) and
                 pairp(tail(args)) and
@@ -1375,7 +1361,7 @@ def xa_typ_infer_round(names, funs, ftypes, stypes, msets):
                 if (al_equal(inf, 0) or al_equal(inf, "nil")):
                     return xa_typ_infer_round(tail(names), funs, ftypes, stypes, msets)
                 else:
-                    nptypes = (xa_typ_mk_zeros(xa_list_len(params), None) if (ptypes is None) else ptypes)
+                    nptypes = (xa_air_rt_pal_zeros(xa_list_len(params), None) if (ptypes is None) else ptypes)
                     return xa_typ_infer_round(tail(names), funs, xa_sb_put(fn, cons(nptypes, inf), ftypes), stypes, msets)
 
 # Expected argument-type table for `f32-vec`, `i32-vec`, and `u8-vec` builtins indexed by call arity and
@@ -1923,13 +1909,6 @@ def xa_typ_chk_case_cls(cls, hasdef, env, exp, stk):
             )
             return xa_typ_chk_case_cls(tail(cls), nd, env, exp, s1)
 
-# Pushes a list of expressions onto the typecheck stack with unconstrained (`0`) expected return type.
-def xa_typ_chk_push_all0(exprs, env, stk):
-    if (exprs is None):
-        return stk
-    else:
-        return xa_typ_chk_push_all0(tail(exprs), env, cons([head(exprs), env, 0], stk))
-
 # Defers an `opt:*` mismatch against a nil-accepting target to `xa-gtyp-check-mod-lim` when `?has_gen` is set,
 # because flow-sensitive nullable narrowing runs in `xa-gtyp-check-mod-lim` rather than the legacy mono pass.
 def xa_typ_opt_defer_p(ta, exp, stypes):
@@ -2192,7 +2171,7 @@ def xa_typ_chk_call(hn, args, expr, env, exp, rem, state):
         else True
     )
     if (al_truthy(ok1) and al_truthy(ok2)):
-        return xa_typ_chk_loop(xa_typ_chk_push_all0(args, env, rem), state)
+        return xa_typ_chk_loop(xa_air_rt_s_src_edges(args, env, rem), state)
     else:
         return None
 
@@ -2243,7 +2222,7 @@ def xa_typ_chk_loop(stk, state):
             hd = head(expr)
             args = tail(expr)
             if (symbolp(hd) is None):
-                return xa_typ_chk_loop(xa_typ_chk_push_all0(expr, env, rem), state)
+                return xa_typ_chk_loop(xa_air_rt_s_src_edges(expr, env, rem), state)
             else:
                 __xar_case_k = hd
                 if al_equal(__xar_case_k, sym("quote")):
@@ -2267,7 +2246,7 @@ def xa_typ_chk_loop(stk, state):
                     if al_truthy(xa_typ_chk_ret(expr, env, exp, state)):
                         lh = xa_parse_lambda_hdr(args)
                         nenv = xa_typ_env_shadow(nth(1, lh), env)
-                        return xa_typ_chk_loop(xa_typ_chk_push_all0(nth(4, lh), nenv, rem), state)
+                        return xa_typ_chk_loop(xa_air_rt_s_src_edges(nth(4, lh), nenv, rem), state)
                     else:
                         return None
                 elif al_equal(__xar_case_k, sym("if")):
@@ -2302,7 +2281,7 @@ def xa_typ_chk_loop(stk, state):
                     return xa_typ_chk_loop(s2, state)
                 elif al_equal(__xar_case_k, sym("error")):
                     if ((xa_sb_has_p("error", env) is None) and (xa_sb_has_p("error", nth(5, state)) is None)):
-                        return xa_typ_chk_loop(xa_typ_chk_push_all0(args, env, rem), state)
+                        return xa_typ_chk_loop(xa_air_rt_s_src_edges(args, env, rem), state)
                     else:
                         return xa_typ_chk_call("error", args, expr, env, exp, rem, state)
                 else:
@@ -2314,7 +2293,7 @@ def xa_typ_chk_loop(stk, state):
                             else:
                                 return None
                         elif al_equal(hn, "__xa_contract_fail"):
-                            return xa_typ_chk_loop(xa_typ_chk_push_all0(args, env, rem), state)
+                            return xa_typ_chk_loop(xa_air_rt_s_src_edges(args, env, rem), state)
                         elif al_equal(hn, "__xa_uniq"):
                             if al_truthy(xa_mty_marker_spec(args)):
                                 if al_truthy(xa_mty_legacy_inner_p(args)):
@@ -2437,15 +2416,6 @@ def xa_gtyp_mk_opt_k(t0, inf):
 def xa_gtyp_mk_opt(t0):
     return xa_gtyp_mk_opt_k(t0, None)
 
-# Tail-recursive structural membership test deduplicating closed-union members.
-def xa_gtyp_or_member_p(m, xs):
-    if (xs is None):
-        return None
-    elif al_equal(head(xs), m):
-        return True
-    else:
-        return xa_gtyp_or_member_p(m, tail(xs))
-
 # Adds one member to a closed-union accumulator `(reversed-members . nullable-flag)`, flattening nested
 # `("or" ...)` and join-synthesized `("ja" ...)`, extracting `"nil"` / `("?" T)` nullability, dropping bottom
 # and duplicates; explicit `("ea")` yields `'ea`, inferred `nil` yields `'any`, and an overflowing `"ja"` yields `'over`.
@@ -2473,7 +2443,7 @@ def xa_gtyp_or_add(m, acc):
         return xa_gtyp_or_add(nth(1, m), cons(head(acc), True))
     elif (pairp(m) and al_equal(head(m), "or")):
         return xa_gtyp_or_add_list(nth(1, m), acc)
-    elif al_truthy(xa_gtyp_or_member_p(m, head(acc))):
+    elif al_truthy(xa_air_h2l_bce_mem_p(m, head(acc))):
         return acc
     else:
         return cons(cons(m, head(acc)), tail(acc))
@@ -2767,20 +2737,11 @@ def xa_gtyp_eff_term(x, tmap):
             else:
                 return ["eff", 0, [nm]]
 
-# Tests whether an effect variable token (string or `("euv" id)`) already appears in `xs`.
-def xa_gtyp_eff_var_mem_p(v, xs):
-    if (xs is None):
-        return None
-    elif al_equal(v, head(xs)):
-        return True
-    else:
-        return xa_gtyp_eff_var_mem_p(v, tail(xs))
-
 # Prepends each effect variable of `xs` not already present in `acc`, keeping substituted effect sets duplicate-free.
 def xa_gtyp_eff_add_uniq(xs, acc):
     if (xs is None):
         return acc
-    elif al_truthy(xa_gtyp_eff_var_mem_p(head(xs), acc)):
+    elif al_truthy(xa_air_dual_str_mem_p(head(xs), acc)):
         return xa_gtyp_eff_add_uniq(tail(xs), acc)
     else:
         return xa_gtyp_eff_add_uniq(tail(xs), cons(head(xs), acc))
@@ -2804,7 +2765,7 @@ def xa_gtyp_subst_eff_loop(evs, tmap, mask, acc):
         if ((not (hit is None)) and pairp(tail(hit)) and al_equal(head(tail(hit)), "eff")):
             return xa_gtyp_subst_eff_loop(tail(evs), tmap, (mask | nth(1, tail(hit))), xa_gtyp_eff_add_uniq(nth(2, tail(hit)), acc))
         else:
-            return xa_gtyp_subst_eff_loop(tail(evs), tmap, mask, (acc if al_truthy(xa_gtyp_eff_var_mem_p(ev, acc)) else cons(ev, acc)))
+            return xa_gtyp_subst_eff_loop(tail(evs), tmap, mask, (acc if al_truthy(xa_air_dual_str_mem_p(ev, acc)) else cons(ev, acc)))
 
 # Rejects `!unique` and any other reserved word used as an effect VARIABLE. `!unique` reads as a
 # uniqueness annotation everywhere else in the surface syntax, so binding it as an effect parameter
@@ -2953,7 +2914,7 @@ def xa_gtyp_raw_eval(rawt, tmap, st0, kstk):
         elif al_equal(hs, "fn"):
             args = tail(rawt)
             alen = xa_list_len(args)
-            if ((al_equal(alen, 2) or al_equal(alen, 3)) and al_truthy(xa_proper_list_p(head(args)))):
+            if ((al_equal(alen, 2) or al_equal(alen, 3)) and al_truthy(xa_asm_proper_list_p(head(args)))):
                 fps = head(args)
                 fret = nth(1, args)
                 feff = (
@@ -3055,13 +3016,6 @@ def xa_gtyp_raw_list(xs, tmap, st0, acc):
     else:
         return xa_gtyp_raw_list(tail(xs), tmap, st0, cons(xa_gtyp_raw_eval(head(xs), tmap, st0, None), acc))
 
-# Zips formal generic type-parameter names with concrete type arguments into an AVL substitution map.
-def xa_gtyp_bind_tmap(tps, targs, tmap):
-    if ((tps is None) or (targs is None)):
-        return tmap
-    else:
-        return xa_gtyp_bind_tmap(tail(tps), tail(targs), xa_avl_put(head(tps), head(targs), tmap))
-
 # Allocates fresh unification variables `("uv" id)` for every generic type parameter referenced in a signature.
 # With the module's `st0` (an implicit module-wide parameter set), a name a declared nullary type shadows stays
 # that type in a type-name position (`xa-tparam-shadowed-p`), but a vector length or record row variable spelled
@@ -3142,7 +3096,7 @@ def xa_gtyp_fresh_lr_loop(stk, shd, tmap, gid, st0):
                 return xa_gtyp_fresh_lr_loop(rem, shd, xa_avl_put(k, ["uv", gid], tmap), (gid + 1), st0)
             else:
                 return xa_gtyp_fresh_lr_loop(rem, shd, tmap, gid, st0)
-        elif (pairp(typ) and al_truthy(xa_proper_list_p(typ))):
+        elif (pairp(typ) and al_truthy(xa_asm_proper_list_p(typ))):
             return xa_gtyp_fresh_lr_loop(xa_gtyp_lr_push(typ, rem, st0), shd, tmap, gid, st0)
         else:
             return xa_gtyp_fresh_lr_loop(rem, shd, tmap, gid, st0)
@@ -3226,7 +3180,7 @@ def xa_gtyp_trole_loop(frs, vis, st0, ln, rw, vl):
             return xa_gtyp_trole_loop(frs1, vis, st0, (ln if al_truthy(ln) else al_equal(xa_vecn_len_sym_name(typ), p)), rw, vl)
         elif symbolp(typ):
             return xa_gtyp_trole_loop(frs1, vis, st0, ln, rw, al_equal(string_downcase(str(typ)), p))
-        elif (pairp(typ) and al_truthy(xa_proper_list_p(typ))):
+        elif (pairp(typ) and al_truthy(xa_asm_proper_list_p(typ))):
             tm = xa_gtyp_gen_app_tm(typ, st0)
             if (tm is None):
                 return xa_gtyp_trole_loop(cons(cons(p, xa_vecn_roles_push(typ, tail(head(frs1)))), tail(frs1)), vis, st0, ln, rw, vl)
@@ -3743,7 +3697,7 @@ def xa_gtyp_occurs_n(uid, stk, subst, n):
         elif al_truthy(xa_gtyp_vn_p(t0)):
             return xa_gtyp_occurs_n(uid, cons(nth(2, t0), cons(nth(3, t0), rem)), subst, n1)
         elif al_truthy(xa_vlin_p(t0)):
-            return xa_gtyp_occurs_n(uid, xa_vlu_push_vars(nth(2, t0), rem), subst, n1)
+            return xa_gtyp_occurs_n(uid, xa_ffi_cstr_saved_regs(nth(2, t0), rem), subst, n1)
         else:
             return xa_gtyp_occurs_n(uid, rem, subst, n1)
 
@@ -3839,18 +3793,9 @@ def xa_gtyp_het_obl_collect(ts, subst, acc):
         d = xa_gtyp_deref(head(ts), subst)
         if al_truthy(xa_gtyp_eff_claim_neg_p(d, subst)):
             r = xa_gtyp_resolve_eval(d, subst, None)
-            return xa_gtyp_het_obl_collect(tail(ts), subst, (acc if al_truthy(xa_gtyp_or_member_p(r, acc)) else cons(r, acc)))
+            return xa_gtyp_het_obl_collect(tail(ts), subst, (acc if al_truthy(xa_air_h2l_bce_mem_p(r, acc)) else cons(r, acc)))
         else:
             return xa_gtyp_het_obl_collect(tail(ts), subst, acc)
-
-# Union of two obligation slots (`xa-gtyp-het-obl`), keeping the order of `a` then the new members of `b`.
-def xa_gtyp_het_obl_union(a, b):
-    if (b is None):
-        return a
-    elif al_truthy(xa_gtyp_or_member_p(head(b), a)):
-        return xa_gtyp_het_obl_union(a, tail(b))
-    else:
-        return xa_gtyp_het_obl_union(xa_append_fast(a, [head(b)]), tail(b))
 
 # Collects the distinct (`equal`) dereferenced element types of a heterogeneous list literal, or `nil` once
 # more than `xa-gtyp-or-lim` of them turn up or one of them is not closed.
@@ -3859,7 +3804,7 @@ def xa_gtyp_het_distinct(ts, subst, acc, n):
         return reverse(acc)
     else:
         d = xa_gtyp_deref(head(ts), subst)
-        if al_truthy(xa_gtyp_or_member_p(d, acc)):
+        if al_truthy(xa_air_h2l_bce_mem_p(d, acc)):
             return xa_gtyp_het_distinct(tail(ts), subst, acc, n)
         elif (n >= xa_gtyp_or_lim()):
             return None
@@ -3947,11 +3892,14 @@ def xa_gtyp_het_list_join(h1, h2, subst):
     if (al_truthy(xa_gtyp_het_list_elems_p(h1)) and al_truthy(xa_gtyp_het_list_elems_p(h2))):
         return xa_gtyp_mk_het_list(xa_append_fast(nth(2, h1), nth(2, h2)), subst)
     else:
-        return xa_gtyp_mk_h("list", None, xa_gtyp_het_obl_union(xa_gtyp_het_own_obl(h1, subst), xa_gtyp_het_own_obl(h2, subst)))
+        return xa_gtyp_mk_h("list", None, xa_air_wproof_atoms_union(xa_gtyp_het_own_obl(h1, subst), xa_gtyp_het_own_obl(h2, subst)))
 
 # Obligations a heterogeneous type owes: its slot 3, or the obligated members of its recorded element types.
 def xa_gtyp_het_own_obl(h, subst):
-    return xa_gtyp_het_obl_union(xa_gtyp_het_obl(h), xa_gtyp_het_obl_collect(xa_gtyp_het_elems(h), subst, None))
+    return xa_air_wproof_atoms_union(
+        xa_gtyp_het_obl(h),
+        xa_gtyp_het_obl_collect(xa_gtyp_het_elems(h), subst, None)
+    )
 
 # Element types a heterogeneous literal type `("h" ctor elems)` carries (one per literal slot or distinct closed
 # set from `xa-gtyp-mk-het-list`), or `nil` when it carries none (an `append` result or non-closed element).

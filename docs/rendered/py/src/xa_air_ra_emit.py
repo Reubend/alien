@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 95 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 91 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -933,13 +933,6 @@ def xa_air_ra_chk_live_kill(opnds, live):
     else:
         return xa_air_ra_chk_live_kill(tail(opnds), map_del(live, head(opnds)[1]))
 
-# Adds the vregs of `opnds` to the live set map.
-def xa_air_ra_chk_live_gen(opnds, live):
-    if (opnds is None):
-        return live
-    else:
-        return xa_air_ra_chk_live_gen(tail(opnds), map_put(live, head(opnds)[1], True))
-
 # Checker definition counts: adds one definition to the count of every operand vreg in `opnds`.
 def xa_air_ra_chk_cc_count_opnds(opnds, m):
     if (opnds is None):
@@ -1096,15 +1089,6 @@ def xa_air_ra_chk_early_interf(defs, uses, loc_map, ipos, errs):
             else errs
         ))
 
-# List `ws` without `v`.
-def xa_air_ra_chk_list_drop(ws, v, acc):
-    if (ws is None):
-        return acc
-    elif al_num_eq(head(ws), v):
-        return xa_air_ra_chk_list_drop(tail(ws), v, acc)
-    else:
-        return xa_air_ra_chk_list_drop(tail(ws), v, cons(head(ws), acc))
-
 # Removes defs from the location occupancy map (going backward a def ends its vreg's liveness).
 def xa_air_ra_chk_occ_kill(defs, occ, loc_map):
     if (defs is None):
@@ -1119,7 +1103,7 @@ def xa_air_ra_chk_occ_kill(defs, occ, loc_map):
             else (
                 lambda ws1:
                     (map_del(occ, loc) if (ws1 is None) else map_put(occ, loc, ws1))
-            )(xa_air_ra_chk_list_drop(ws, d, None))
+            )(xa_air_opt_l_dp_back_preds(ws, d, None))
         ), loc_map)
 
 # Adds the vregs of `vids` (now live) to the occupancy map, reporting a location already held by a live vreg of another
@@ -1144,13 +1128,6 @@ def xa_air_ra_chk_occ_gen(vids, live, occ, loc_map, ccm, ipos, errs):
                     errs
                 )
             ))
-
-# Use-operand vreg IDs of `opnds`.
-def xa_air_ra_chk_opnd_vids(opnds, acc):
-    if (opnds is None):
-        return acc
-    else:
-        return xa_air_ra_chk_opnd_vids(tail(opnds), cons(head(opnds)[1], acc))
 
 # Reports block parameters sharing a location with each other or with another vreg live at the block start.
 def xa_air_ra_chk_param_interf(params, live, occ, loc_map, ccm, seen, bstart, errs):
@@ -1243,7 +1220,7 @@ def xa_air_ra_chk_precise_insts(minsts, i, blk_start, live, occ, loc_map, vrep_m
         clobs = (all_caller if (al_truthy(call_p) or (al_truthy(sp_p) and (clobs0 is None))) else clobs0)
         defs = mi[2]
         uses = mi[1]
-        dset = xa_air_ra_chk_live_gen(defs, {})
+        dset = xa_air_ra_opnds_add_defs(defs, {})
         special_p = (
             True
             if (not (clobs is None))
@@ -1302,8 +1279,8 @@ def xa_air_ra_chk_precise_insts(minsts, i, blk_start, live, occ, loc_map, vrep_m
             ))
         )
         live1 = xa_air_ra_chk_live_kill(defs, live)
-        live2 = xa_air_ra_chk_live_gen(uses, live1)
-        og = xa_air_ra_chk_occ_gen(xa_air_ra_chk_opnd_vids(uses, None), live2, xa_air_ra_chk_occ_kill(defs, occ, loc_map), loc_map, ccm, ipos, errs3)
+        live2 = xa_air_ra_opnds_add_defs(uses, live1)
+        og = xa_air_ra_chk_occ_gen(xa_air_ra_liv_opnds_vids(uses, None), live2, xa_air_ra_chk_occ_kill(defs, occ, loc_map), loc_map, ccm, ipos, errs3)
         return xa_air_ra_chk_precise_insts(minsts, al_wrap((i - 1)), blk_start, live2, head(og), loc_map, vrep_m, target, counted_p, all_caller, plan_m, ccm, ae_m1, abn_ctx, tail(og))
 
 # Independent hole-aware crossing and interference check over every block (live-in/live-out sets from the shared
@@ -1427,13 +1404,6 @@ def xa_air_ra_chk_gc_floor(vregs, i, n, loc_map, floor):
             if (al_truthy(xa_air_ra_gc_slot_p(loc)) and (nth(1, loc) >= floor))
             else floor
         ))
-
-# Indexes a save plan by position.
-def xa_air_ra_chk_plan_map(plan, m):
-    if (plan is None):
-        return m
-    else:
-        return xa_air_ra_chk_plan_map(tail(plan), map_put(m, head(head(plan)), tail(head(plan))))
 
 # Independent post-allocation soundness verifier checking liveness, R1/R2/R4 invariants, overlaps, alignment, constraints, flags, parcopies, and scrubs.
 # Post-RA soundness checker entry point. The arena region pass refuses an ambiguous function by raising, which
@@ -1562,7 +1532,7 @@ def xa_air_ra_check_result_core(mfn, target, res, pr):
     acfg_id_map = nth(0, pr)
     acfg_arena_in = nth(1, pr)
     acfg_cstk_in = nth(3, pr)
-    prec = xa_air_ra_chk_precise_blks(order, mfn[3], xa_air_ra_ivinfo_blk_spans(ivinfo), nth(0, liv), nth(1, liv), acfg_cstk_in, loc_map, xa_air_ra_build_vrep_map(vregs, 0, nv, {}), target, counted_p, xa_air_ra_chk_plan_map(plan, {}), xa_air_ra_chk_cc_roots(mfn, order), {}, errs15)
+    prec = xa_air_ra_chk_precise_blks(order, mfn[3], xa_air_ra_ivinfo_blk_spans(ivinfo), nth(0, liv), nth(1, liv), acfg_cstk_in, loc_map, xa_air_ra_build_vrep_map(vregs, 0, nv, {}), target, counted_p, xa_be_leaf_ut_al_map(plan, {}), xa_air_ra_chk_cc_roots(mfn, order), {}, errs15)
     errs16a = xa_air_ra_chk_arena_exits(xa_air_ra_ivinfo_arena_exits(ivinfo), xa_air_ra_res_scrub_plan(res), ivs, loc_map, target, tail(prec), head(prec))
     errs16 = (
         errs16a

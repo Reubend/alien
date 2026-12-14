@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 70 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 68 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -116,22 +116,16 @@ def xa_be_leaf_sp_mask(x):
 
 # Build `ssa-name -> air-type-string` map for AIR function fn (params, block params, and instruction dsts).
 def xa_be_leaf_sp_val_tys(fn):
-    m0 = xa_be_leaf_sp_param_tys(xa_air_fn_params(fn), {})
+    m0 = xa_be_leaf_iv_cfg_ptys(xa_air_fn_params(fn), {})
     blks = xa_air_fn_blocks(fn)
     return xa_be_leaf_sp_blk_tys(blks, 0, xa_air_v_nblks(blks), m0)
-
-def xa_be_leaf_sp_param_tys(ps, m):
-    if (ps is None):
-        return m
-    else:
-        return xa_be_leaf_sp_param_tys(tail(ps), map_put(m, xa_air_v_param_name(head(ps)), str(xa_air_v_param_type(head(ps)))))
 
 def xa_be_leaf_sp_blk_tys(blks, b, nb, m):
     if (b >= nb):
         return m
     else:
         blk = xa_air_v_blk_at(blks, b)
-        m1 = xa_be_leaf_sp_param_tys(xa_air_blk_params(blk), m)
+        m1 = xa_be_leaf_iv_cfg_ptys(xa_air_blk_params(blk), m)
         is_ = xa_air_blk_insts(blk)
         return xa_be_leaf_sp_blk_tys(blks, al_wrap((b + 1)), nb, xa_be_leaf_sp_inst_tys(is_, 0, xa_air_v_ninsts(is_), m1))
 
@@ -145,7 +139,7 @@ def xa_be_leaf_sp_dst_tys(ds, m):
     if (ds is None):
         return m
     else:
-        return xa_be_leaf_sp_dst_tys(tail(ds), map_put(m, xa_air_v_dst_name(head(ds)), str(xa_air_v_dst_type(head(ds)))))
+        return xa_be_leaf_sp_dst_tys(tail(ds), map_put(m, xa_air_v_dst_name(head(ds)), str(xa_air_v_param_type(head(ds)))))
 
 # AIR type string of operand o under val-type map vt, or "" when untyped/unsupported.
 def xa_be_leaf_sp_op_ty(o, vt):
@@ -184,21 +178,11 @@ def xa_be_leaf_sp_ty_list(rs, acc):
     else:
         return xa_be_leaf_sp_ty_list(tail(rs), cons(str(head(rs)), acc))
 
-def xa_be_leaf_sp_dsts_match_rets_p(ds, rs):
-    if ((ds is None) and (rs is None)):
-        return True
-    elif ((ds is None) or (rs is None)):
-        return None
-    elif al_equal(str(xa_air_v_dst_type(head(ds))), str(head(rs))):
-        return xa_be_leaf_sp_dsts_match_rets_p(tail(ds), tail(rs))
-    else:
-        return None
-
 def xa_be_leaf_sp_dsts_params(ds, acc):
     if (ds is None):
         return reverse(acc)
     else:
-        return xa_be_leaf_sp_dsts_params(tail(ds), cons([xa_air_v_dst_name(head(ds)), xa_air_v_dst_type(head(ds)), None], acc))
+        return xa_be_leaf_sp_dsts_params(tail(ds), cons([xa_air_v_dst_name(head(ds)), xa_air_v_param_type(head(ds)), None], acc))
 
 def xa_be_leaf_sp_callee_ok_p(callee, root_caps, root_eff):
     at = xa_air_fn_attrs(callee)
@@ -241,7 +225,7 @@ def xa_be_leaf_sp_call_callee(ins, fm, vt, rc, re):
     if (al_truthy(cfn) and
         pairp(ds) and
         al_truthy(xa_be_leaf_sp_callee_ok_p(cfn, rc, re)) and
-        al_truthy(xa_be_leaf_sp_dsts_match_rets_p(ds, xa_air_fn_rets(cfn))) and
+        al_truthy(xa_air_w13b_dsts_match_p(ds, xa_air_fn_rets(cfn))) and
         al_truthy(xa_be_leaf_sp_args_match_p(tail(as_), xa_air_fn_params(cfn), vt))):
         return cn
     else:
@@ -553,7 +537,7 @@ def xa_be_leaf_sp_ren_dsts(ds, pfx, acc):
     if (ds is None):
         return reverse(acc)
     else:
-        return xa_be_leaf_sp_ren_dsts(tail(ds), pfx, cons([(pfx + xa_air_v_dst_name(head(ds))), xa_air_v_dst_type(head(ds))], acc))
+        return xa_be_leaf_sp_ren_dsts(tail(ds), pfx, cons([(pfx + xa_air_v_dst_name(head(ds))), xa_air_v_param_type(head(ds))], acc))
 
 # Rename instructions of a callee block with prefix pfx, stripping instruction facts to nil (preserving attrs).
 def xa_be_leaf_sp_ren_insts(is_, i, n, pfx, acc):
@@ -995,7 +979,7 @@ def xa_be_leaf_sp_verify_blk_chain(cn, cb, ois, otm, bm, rmap, exp, urecs):
         if ((rec is None) or
             (not al_truthy(xa_be_leaf_sp_insts_eq_p(xa_air_blk_insts(cb), pre))) or
             (not pairp(ds)) or
-            (not al_truthy(xa_be_leaf_sp_dsts_match_rets_p(ds, xa_air_fn_rets(nth(1, rec))))) or
+            (not al_truthy(xa_air_w13b_dsts_match_p(ds, xa_air_fn_rets(nth(1, rec))))) or
             (not al_equal(xa_be_leaf_sp_callee_name(as_), str(xa_air_fn_name(nth(1, rec))))) or
             (not al_equal(tail(as_), nth(3, rec))) or
             (nth(4, rec) is None)):

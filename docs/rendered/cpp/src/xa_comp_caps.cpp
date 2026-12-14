@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 173 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 170 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -471,7 +471,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 }
 inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 
-[[nodiscard]] AlVal xa_fncap_cap_member_p(auto c, auto xs);
 [[nodiscard]] AlVal xa_fncap_rawt_or_fn_eff(auto ms);
 [[nodiscard]] AlVal xa_fncap_rawt_cont_eff(auto rawt);
 [[nodiscard]] AlVal xa_fncap_rawt_arg_eff(auto rawt);
@@ -561,22 +560,10 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     } else {
       return al_cons(c, acc);
     }
-  } else if (al_truthy(xa_fncap_cap_member_p(c, acc))) {
+  } else if (al_truthy(xa_air_h2l_bce_mem_p(c, acc))) {
     return acc;
   } else {
     return al_cons(c, acc);
-  }
-}
-
-/// Structural membership test for a non-string capability item, so an instantiated call-site effect
-/// variable `("euv" e)` merges into an effect union without tripping the string-only fast path.
-[[nodiscard]] AlVal xa_fncap_cap_member_p(auto c, auto xs) {
-  if (al_is_null(xs)) {
-    return nullptr;
-  } else if (al_equal(al_head(xs), c)) {
-    return true;
-  } else {
-    return xa_fncap_cap_member_p(c, al_tail(xs));
   }
 }
 
@@ -1005,18 +992,18 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 /// Parses a raw parameter type as an explicit effect-annotated `(fn (A ...) R eff)` (unwrapping `(? ...)`), returning `("eff" mask evars)` or `nil`.
 [[nodiscard]] AlVal xa_fncap_rawt_fn_eff(auto rawt) {
   if (al_is_pair(rawt) &&
-    al_truthy(xa_proper_list_p(rawt)) &&
+    al_truthy(xa_asm_proper_list_p(rawt)) &&
     al_is_sym(al_head(rawt)) &&
     al_equal(al_string_downcase(al_str(al_head(rawt))), "?") &&
     al_equal(xa_list_len(al_tail(rawt)), int64_t{1})) {
     return xa_fncap_rawt_fn_eff(al_nth(int64_t{1}, rawt));
   } else if (al_is_pair(rawt) &&
-    al_truthy(xa_proper_list_p(rawt)) &&
+    al_truthy(xa_asm_proper_list_p(rawt)) &&
     al_is_sym(al_head(rawt)) &&
     al_equal(al_string_downcase(al_str(al_head(rawt))), "or")) {
     return xa_fncap_rawt_or_fn_eff(al_tail(rawt));
   } else if (al_is_pair(rawt) &&
-    al_truthy(xa_proper_list_p(rawt)) &&
+    al_truthy(xa_asm_proper_list_p(rawt)) &&
     al_is_sym(al_head(rawt)) &&
     al_equal(al_string_downcase(al_str(al_head(rawt))), "fn") &&
     al_equal(xa_list_len(al_tail(rawt)), int64_t{3})) {
@@ -1033,7 +1020,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     return nullptr;
   } else if (al_is_sym(rawt)) {
     return xa_str_in(al_string_downcase(al_str(rawt)), "any", "fn", "function");
-  } else if (al_is_pair(rawt) && al_truthy(xa_proper_list_p(rawt)) && al_is_sym(al_head(rawt))) {
+  } else if (al_is_pair(rawt) && al_truthy(xa_asm_proper_list_p(rawt)) && al_is_sym(al_head(rawt))) {
     const auto hs = al_string_downcase(al_str(al_head(rawt)));
     if (al_truthy(xa_str_in(hs, "fn", "function"))) {
       return true;
@@ -1164,7 +1151,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   } else {
     const auto p = al_head(ps);
     if (al_is_pair(p) &&
-      al_truthy(xa_proper_list_p(p)) &&
+      al_truthy(xa_asm_proper_list_p(p)) &&
       al_equal(xa_list_len(p), int64_t{2}) &&
       al_is_sym(al_head(p)) &&
       (!(al_equal(al_string_downcase(al_str(al_head(p))), "error"))) &&
@@ -1184,7 +1171,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     al_is_pair(val),
     [&]() -> AlVal {
       return al_and(
-        xa_proper_list_p(val),
+        xa_asm_proper_list_p(val),
         [&]() -> AlVal {
           return al_and(
             al_equal(xa_list_len(val), int64_t{5}),
@@ -1216,7 +1203,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
                                               al_is_pair(body),
                                               [&]() -> AlVal {
                                                 return al_and(
-                                                  xa_proper_list_p(body),
+                                                  xa_asm_proper_list_p(body),
                                                   [&]() -> AlVal {
                                                     return (al_equal(xa_list_len(body), int64_t{2}) &&
                                                       al_is_sym(al_head(body)) &&
@@ -1294,7 +1281,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   if (!al_is_null(direct)) {
     return direct;
   } else if (al_is_null(al_is_pair(rawt)) ||
-    al_is_null(xa_proper_list_p(rawt)) ||
+    al_is_null(xa_asm_proper_list_p(rawt)) ||
     al_is_null(al_is_sym(al_head(rawt)))) {
     return nullptr;
   } else {
@@ -1393,17 +1380,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// Returns the `("eff" mask evars)` spec for positional index `idx` from an `eps` alist, or `nil`.
-[[nodiscard]] AlVal xa_fncap_eff_param_at(auto idx, auto eps) {
-  if (al_is_null(eps)) {
-    return nullptr;
-  } else if (al_equal(al_head(al_head(eps)), idx)) {
-    return al_tail(al_head(eps));
-  } else {
-    return xa_fncap_eff_param_at(idx, al_tail(eps));
-  }
-}
-
 /// Checks whether `bnd` binds `nm` to an unshadowed effect-annotated parameter `("eff" mask evars)`, returning it or `nil`.
 /// A `"cont"` container binding is deliberately NOT returned here: projecting a callback out of a container
 /// is not a call of it and not an escape of it, so every caller of this lookup keeps its previous behavior.
@@ -1497,7 +1473,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         return nullptr;
       }
     } else if (al_is_null(al_is_pair(x)) ||
-      al_is_null(xa_proper_list_p(x)) ||
+      al_is_null(xa_asm_proper_list_p(x)) ||
       al_is_null(al_is_sym(al_head(x)))) {
       return nullptr;
     } else {
@@ -1572,13 +1548,13 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         rem,
         al_if(al_is_str(ev), [&]() { return xa_fncap_add_cap(ev, acc); }, [&]() { return acc; })
       );
-    } else if (al_is_null(al_is_pair(x)) || al_is_null(xa_proper_list_p(x))) {
+    } else if (al_is_null(al_is_pair(x)) || al_is_null(xa_asm_proper_list_p(x))) {
       return xa_fncap_rawt_nom_evars(rem, acc);
     } else if (al_is_sym(al_head(x)) && al_equal(al_string_downcase(al_str(al_head(x))), "fn")) {
       const auto ps = xa_nth_safe(int64_t{1}, x);
       const auto r1 = al_cons(xa_nth_safe(int64_t{2}, x), rem);
       return xa_fncap_rawt_nom_evars(
-        al_if(al_truthy(xa_proper_list_p(ps)), [&]() { return xa_rev_prepend(ps, r1); }, [&]() { return r1; }),
+        al_if(al_truthy(xa_asm_proper_list_p(ps)), [&]() { return xa_rev_prepend(ps, r1); }, [&]() { return r1; }),
         acc
       );
     } else if (al_truthy(xa_eff_list_targ_p(x))) {
@@ -1615,7 +1591,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       (al_eq(al_tail(bh), al_sym("tracked-val")) ||
         (!(al_is_null(xa_fncap_bnd_peff_any(al_str(e), bnd))))));
   } else if (al_is_null(al_is_pair(e)) ||
-    al_is_null(xa_proper_list_p(e)) ||
+    al_is_null(xa_asm_proper_list_p(e)) ||
     al_is_null(al_is_sym(al_head(e))) ||
     al_is_null(al_is_pair(al_tail(e)))) {
     return nullptr;
@@ -2145,7 +2121,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     return al_cons(al_reverse(aacc), eacc);
   } else {
     const auto a = al_head(args);
-    const auto pe = xa_fncap_eff_param_at(idx, eps);
+    const auto pe = xa_air_l_bce_assoc(idx, eps);
     const auto sp = al_if(al_is_null(pe), [&]() { return nullptr; }, [&]() { return xa_fncap_cont_split(a, bnd); });
     if (!al_is_null(sp)) {
       const auto es = al_head(sp);
@@ -2180,7 +2156,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     return al_cons(st, sr);
   } else {
     const auto a = al_head(args);
-    const auto pe = xa_fncap_eff_param_at(idx, eps);
+    const auto pe = xa_air_l_bce_assoc(idx, eps);
     if (al_is_null(pe)) {
       return xa_fncap_scan_eff_args_loop(
         callee,
@@ -2382,7 +2358,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 [[nodiscard]] AlVal xa_fncap_cont_kind(auto a, auto bnd) {
   if (al_is_null(al_is_pair(a)) ||
     al_is_null(al_is_sym(al_head(a))) ||
-    al_is_null(xa_proper_list_p(a)) ||
+    al_is_null(xa_asm_proper_list_p(a)) ||
     al_is_null(al_is_pair(al_tail(a))) ||
     (!(al_is_null(xa_sb_has_p(al_str(al_head(a)), bnd))))) {
     return int64_t{0};
@@ -2543,7 +2519,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       return int64_t{0};
     }
   }();
-  const auto td = xa_take_drop(rest, npos, nullptr);
+  const auto td = xa_be_a64_par_take_drop(rest, npos, nullptr);
   const auto pr = xa_fncap_scan_eff_args(
     tn,
     al_head(td),
@@ -2930,7 +2906,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     return stk;
   } else if (al_is_null(al_is_pair(cls)) ||
     al_is_null(al_is_pair(al_head(cls))) ||
-    al_is_null(xa_proper_list_p(al_head(cls)))) {
+    al_is_null(xa_asm_proper_list_p(al_head(cls)))) {
     return al_sym("bad");
   } else {
     return xa_fncap_direct_push_cond(
@@ -2947,7 +2923,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     return stk;
   } else if (al_is_null(al_is_pair(cls)) ||
     al_is_null(al_is_pair(al_head(cls))) ||
-    al_is_null(xa_proper_list_p(al_head(cls)))) {
+    al_is_null(xa_asm_proper_list_p(al_head(cls)))) {
     return al_sym("bad");
   } else {
     return xa_fncap_direct_push_case(
@@ -2976,7 +2952,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       }
     } else if (al_is_null(al_is_pair(expr))) {
       return xa_fncap_var_direct_loop(rem, nm);
-    } else if (al_is_null(xa_proper_list_p(expr))) {
+    } else if (al_is_null(xa_asm_proper_list_p(expr))) {
       return nullptr;
     } else {
       const auto hd = al_head(expr);
@@ -3017,7 +2993,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
           if (al_is_null(al_is_pair(args)) ||
             al_is_null(al_is_pair(al_tail(args))) ||
             al_is_null(al_is_pair(al_tail(al_tail(args)))) ||
-            al_is_null(xa_proper_list_p(al_head(args)))) {
+            al_is_null(xa_asm_proper_list_p(al_head(args)))) {
             return nullptr;
           } else {
             const auto sh = xa_fncap_sym_in_list_p(nm, xa_pure_param_names(al_head(args), nullptr));
@@ -3310,7 +3286,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 /// Component types of a declared `(values T0 T1 ...)` return type, or `nil` for any other return type.
 [[nodiscard]] AlVal xa_fncap_values_comps(auto rawret) {
   if (al_is_pair(rawret) &&
-    al_truthy(xa_proper_list_p(rawret)) &&
+    al_truthy(xa_asm_proper_list_p(rawret)) &&
     al_is_sym(al_head(rawret)) &&
     al_equal(al_string_downcase(al_str(al_head(rawret))), "values")) {
     return al_tail(rawret);
@@ -5129,7 +5105,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     const auto efn = al_head(escfns);
     if ((!(al_equal(xa_fncap_fn_mask(efn, info, globs), int64_t{0}))) ||
       al_truthy(xa_fncap_unknown_ext_p(efn, funs, info, globs))) {
-      if (al_is_null(istop) && al_is_null(hasdyn) && al_is_null(xa_trdyn_thunk_fn_p(efn))) {
+      if (al_is_null(istop) && al_is_null(hasdyn) && al_is_null(xa_air_v_dyn_thunk_p(efn))) {
         throw std::runtime_error(al_str(al_cat("Capability error in ", al_cat(fn, al_cat(": effectful function ", al_cat(efn, " cannot escape as first-class value without !dyn"))))));
       } else {
         return xa_fncap_check_escfns(fn, hasdyn, istop, al_tail(escfns), funs, info, globs, true);
@@ -5400,17 +5376,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// Checks whether an integer parameter index is already recorded in `xs`.
-[[nodiscard]] AlVal xa_fncap_int_in_list_p(auto x, auto xs) {
-  if (al_is_null(xs)) {
-    return nullptr;
-  } else if (al_equal(x, al_head(xs))) {
-    return true;
-  } else {
-    return xa_fncap_int_in_list_p(x, al_tail(xs));
-  }
-}
-
 /// Walks a function body to verify all dynamic calls target unshadowed parameters of the function directly,
 /// returning the list of invoked parameter indices or `'bad` if any other indirect call occurs.
 [[nodiscard]] AlVal xa_fncap_param_ind_loop(auto stk, auto pmap, auto pset, auto funs, auto info, auto globs, auto stypes, auto pidxs) {
@@ -5438,7 +5403,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
           } else {
             const auto bnds = al_head(args);
             const auto s1 = xa_fncap_push_let_rhss(bnds, sh, rem);
-            const auto nsh = xa_sym_set_add_list(xa_o2_let_bnd_names(bnds, nullptr), sh);
+            const auto nsh = xa_sym_set_add_list(xa_cap_let_names(bnds, nullptr), sh);
             return xa_fncap_param_ind_loop(
               xa_push_exprs_with(nsh, s1, al_tail(args)),
               pmap,
@@ -5565,7 +5530,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
             return al_sym("bad");
           } else if (!(al_is_null(xa_avl_get(hn, pmap)))) {
             const auto pidx = al_tail(xa_avl_get(hn, pmap));
-            const auto np = al_if(al_truthy(xa_fncap_int_in_list_p(pidx, pidxs)), [&]() { return pidxs; }, [&]() { return al_cons(pidx, pidxs); });
+            const auto np = al_if(al_truthy(xa_air_dual_str_mem_p(pidx, pidxs)), [&]() { return pidxs; }, [&]() { return al_cons(pidx, pidxs); });
             return xa_fncap_param_ind_loop(
               xa_push_exprs_with(sh, rem, args),
               pmap,
@@ -5619,7 +5584,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
                   const auto ph = xa_avl_get(tn, pmap);
                   if (!al_is_null(ph)) {
                     const auto pidx = al_tail(ph);
-                    const auto np = al_if(al_truthy(xa_fncap_int_in_list_p(pidx, pidxs)), [&]() { return pidxs; }, [&]() { return al_cons(pidx, pidxs); });
+                    const auto np = al_if(al_truthy(xa_air_dual_str_mem_p(pidx, pidxs)), [&]() { return pidxs; }, [&]() { return al_cons(pidx, pidxs); });
                     return xa_fncap_param_ind_loop(s1, pmap, pset, funs, info, globs, stypes, np);
                   } else if (al_truthy(xa_sb_has_p(tn, funs)) &&
                     al_is_null(xa_fncap_unknown_ext_p(tn, funs, info, globs)) &&

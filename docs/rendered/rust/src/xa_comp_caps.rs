@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 173 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 170 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -85,22 +85,10 @@ pub fn xa_fncap_add_cap(c: Val, acc: Val) -> Val {
         } else {
             cons(c, acc)
         }
-    } else if al_truthy(&(xa_fncap_cap_member_p(c, acc))) {
+    } else if al_truthy(&(xa_air_h2l_bce_mem_p(c, acc))) {
         acc
     } else {
         cons(c, acc)
-    }
-}
-
-/// Structural membership test for a non-string capability item, so an instantiated call-site effect
-/// variable `("euv" e)` merges into an effect union without tripping the string-only fast path.
-pub fn xa_fncap_cap_member_p(c: Val, xs: Val) -> Val {
-    if xs.is_none() {
-        None
-    } else if (head(xs) == c) {
-        true
-    } else {
-        xa_fncap_cap_member_p(c, tail(xs))
     }
 }
 
@@ -514,18 +502,18 @@ pub fn xa_fncap_st_uniq(st: Val) -> Val {
 /// Parses a raw parameter type as an explicit effect-annotated `(fn (A ...) R eff)` (unwrapping `(? ...)`), returning `("eff" mask evars)` or `nil`.
 pub fn xa_fncap_rawt_fn_eff(rawt: Val) -> Val {
     if (pairp(rawt) &&
-        al_truthy(&(xa_proper_list_p(rawt))) &&
+        al_truthy(&(xa_asm_proper_list_p(rawt))) &&
         symbolp(head(rawt)) &&
         (string_downcase(head(rawt).to_string()) == "?") &&
         (xa_list_len(tail(rawt)) == 1)) {
         xa_fncap_rawt_fn_eff(nth(1, rawt))
     } else if (pairp(rawt) &&
-        al_truthy(&(xa_proper_list_p(rawt))) &&
+        al_truthy(&(xa_asm_proper_list_p(rawt))) &&
         symbolp(head(rawt)) &&
         (string_downcase(head(rawt).to_string()) == "or")) {
         xa_fncap_rawt_or_fn_eff(tail(rawt))
     } else if (pairp(rawt) &&
-        al_truthy(&(xa_proper_list_p(rawt))) &&
+        al_truthy(&(xa_asm_proper_list_p(rawt))) &&
         symbolp(head(rawt)) &&
         (string_downcase(head(rawt).to_string()) == "fn") &&
         (xa_list_len(tail(rawt)) == 3)) {
@@ -542,7 +530,7 @@ pub fn xa_fncap_rawt_may_be_fn_p(rawt: Val) -> Val {
         None
     } else if symbolp(rawt) {
         xa_str_in(string_downcase(rawt.to_string()), "any", "fn", "function")
-    } else if (pairp(rawt) && al_truthy(&(xa_proper_list_p(rawt))) && symbolp(head(rawt))) {
+    } else if (pairp(rawt) && al_truthy(&(xa_asm_proper_list_p(rawt))) && symbolp(head(rawt))) {
         let hs = string_downcase(head(rawt).to_string());
         if al_truthy(&(xa_str_in(hs, "fn", "function"))) {
             true
@@ -652,7 +640,7 @@ pub fn xa_fncap_stub_params_ok_p(ps: Val) -> Val {
     } else {
         let p = head(ps);
         if (pairp(p) &&
-            al_truthy(&(xa_proper_list_p(p))) &&
+            al_truthy(&(xa_asm_proper_list_p(p))) &&
             (xa_list_len(p) == 2) &&
             symbolp(head(p)) &&
             (!(string_downcase(head(p).to_string()) == "error")) &&
@@ -669,7 +657,7 @@ pub fn xa_fncap_stub_params_ok_p(ps: Val) -> Val {
 /// declared effect annotation stays sound even under `--no-typecheck`.
 pub fn xa_fncap_pure_err_lam_p(val: Val, bnd: Val, funs: Val) -> Val {
     if pairp(val) {
-        if al_truthy(&(xa_proper_list_p(val))) {
+        if al_truthy(&(xa_asm_proper_list_p(val))) {
             if (xa_list_len(val) == 5) {
                 if symbolp(head(val)) {
                     if (string_downcase(head(val).to_string()) == "lambda") {
@@ -681,7 +669,7 @@ pub fn xa_fncap_pure_err_lam_p(val: Val, bnd: Val, funs: Val) -> Val {
                                             {
                                                 let body = nth(4, val);
                                                 if pairp(body) {
-                                                    if al_truthy(&(xa_proper_list_p(body))) {
+                                                    if al_truthy(&(xa_asm_proper_list_p(body))) {
                                                         (
                                                             (xa_list_len(body) == 2) &&
                                                             (symbolp(head(body)) && ((head(body).to_string() == "error") && stringp(nth(1, body))))
@@ -769,7 +757,7 @@ pub fn xa_fncap_rawt_arg_eff(rawt: Val) -> Val {
     let direct = xa_fncap_rawt_fn_eff(rawt);
     if (!direct.is_none()) {
         direct
-    } else if (pairp(rawt).is_none() || xa_proper_list_p(rawt).is_none() || symbolp(head(rawt)).is_none()) {
+    } else if (pairp(rawt).is_none() || xa_asm_proper_list_p(rawt).is_none() || symbolp(head(rawt)).is_none()) {
         None
     } else {
         let hs = string_downcase(head(rawt).to_string());
@@ -854,17 +842,6 @@ pub fn xa_fncap_callee_eff_params(callee: Val, stypes: Val) -> Val {
         } else {
             xa_fncap_eff_params_loop(head(ghit), 0, xa_sb_get_val(concat(" ?fneffdecl:", callee), stypes), None)
         }
-    }
-}
-
-/// Returns the `("eff" mask evars)` spec for positional index `idx` from an `eps` alist, or `nil`.
-pub fn xa_fncap_eff_param_at(idx: Val, eps: Val) -> Val {
-    if eps.is_none() {
-        None
-    } else if (head(head(eps)) == idx) {
-        tail(head(eps))
-    } else {
-        xa_fncap_eff_param_at(idx, tail(eps))
     }
 }
 
@@ -958,7 +935,7 @@ pub fn xa_fncap_rawt_calls_eff_p(stk: Val) -> Val {
             } else {
                 None
             }
-        } else if (pairp(x).is_none() || xa_proper_list_p(x).is_none() || symbolp(head(x)).is_none()) {
+        } else if (pairp(x).is_none() || xa_asm_proper_list_p(x).is_none() || symbolp(head(x)).is_none()) {
             None
         } else {
             let hs = string_downcase(head(x).to_string());
@@ -1015,12 +992,12 @@ pub fn xa_fncap_rawt_nom_evars(stk: Val, acc: Val) -> Val {
         if symbolp(x) {
             let ev = xa_eff_token_name(x);
             xa_fncap_rawt_nom_evars(rem, (if stringp(ev) { xa_fncap_add_cap(ev, acc) } else { acc }))
-        } else if (pairp(x).is_none() || xa_proper_list_p(x).is_none()) {
+        } else if (pairp(x).is_none() || xa_asm_proper_list_p(x).is_none()) {
             xa_fncap_rawt_nom_evars(rem, acc)
         } else if (symbolp(head(x)) && (string_downcase(head(x).to_string()) == "fn")) {
             let ps = xa_nth_safe(1, x);
             let r1 = cons(xa_nth_safe(2, x), rem);
-            xa_fncap_rawt_nom_evars((if al_truthy(&(xa_proper_list_p(ps))) { xa_rev_prepend(ps, r1) } else { r1 }), acc)
+            xa_fncap_rawt_nom_evars((if al_truthy(&(xa_asm_proper_list_p(ps))) { xa_rev_prepend(ps, r1) } else { r1 }), acc)
         } else if al_truthy(&(xa_eff_list_targ_p(x))) {
             xa_fncap_rawt_nom_evars(xa_rev_prepend(x, rem), acc)
         } else {
@@ -1063,7 +1040,7 @@ pub fn xa_fncap_eff_tracked_p(e: Val, bnd: Val, stypes: Val, depth: Val) -> Val 
             )
         )
     } else if (pairp(e).is_none() ||
-        xa_proper_list_p(e).is_none() ||
+        xa_asm_proper_list_p(e).is_none() ||
         symbolp(head(e)).is_none() ||
         pairp(tail(e)).is_none()) {
         None
@@ -1469,7 +1446,7 @@ pub fn xa_fncap_expand_eff_args(args: Val, idx: Val, eps: Val, bnd: Val, aacc: V
         cons(reverse(aacc), eacc)
     } else {
         let a = head(args);
-        let pe = xa_fncap_eff_param_at(idx, eps);
+        let pe = xa_air_l_bce_assoc(idx, eps);
         let sp = (if pe.is_none() { None } else { xa_fncap_cont_split(a, bnd) });
         if (!sp.is_none()) {
             let es = head(sp);
@@ -1488,7 +1465,7 @@ pub fn xa_fncap_scan_eff_args_loop(callee: Val, args: Val, idx: Val, eps: Val, b
         cons(st, sr)
     } else {
         let a = head(args);
-        let pe = xa_fncap_eff_param_at(idx, eps);
+        let pe = xa_air_l_bce_assoc(idx, eps);
         if pe.is_none() {
             xa_fncap_scan_eff_args_loop(callee, tail(args), (idx + 1), eps, bnd, funs, stypes, notc, st, cons(cons(a, bnd), sr))
         } else {
@@ -1548,7 +1525,7 @@ pub fn xa_fncap_scan_eff_args_loop(callee: Val, args: Val, idx: Val, eps: Val, b
 pub fn xa_fncap_cont_kind(a: Val, bnd: Val) -> Val {
     if (pairp(a).is_none() ||
         symbolp(head(a)).is_none() ||
-        xa_proper_list_p(a).is_none() ||
+        xa_asm_proper_list_p(a).is_none() ||
         pairp(tail(a)).is_none() ||
         (!((xa_sb_has_p(head(a).to_string(), bnd)).is_none()))) {
         0
@@ -1675,7 +1652,7 @@ pub fn xa_fncap_scan_ho_cb(bn: Val, cbt: Val, args: Val, bnd: Val, rem: Val, fun
     let nrest = xa_list_len(rest);
     let abnd = xa_fncap_noret(bnd, effctx);
     let npos = (if (bn == "funcall") { nrest } else { (if ((bn == "apply") && (nrest > 0)) { (nrest - 1) } else { 0 }) });
-    let td = xa_take_drop(rest, npos, None);
+    let td = xa_be_a64_par_take_drop(rest, npos, None);
     let pr = xa_fncap_scan_eff_args(tn, head(td), 0, eps, abnd, funs, nth(0, effctx), xa_nth_safe(3, effctx), xa_fncap_st_callee(st, tn), xa_push_exprs_with(abnd, rem, tail(td)));
     let st1 = (if (bn == "funcall") { head(pr) } else { xa_fncap_dyn_eff_params(tn, eps, npos, head(pr)) });
     let st2 = if al_truthy(&(xa_fncap_fn_nom_evars_p(tn, nth(0, effctx)))) {
@@ -2005,7 +1982,9 @@ pub fn xa_fncap_direct_push_letstar(bnds: Val, body: Val, nm: Val, in_lam: Val, 
 pub fn xa_fncap_direct_push_cond(cls: Val, in_lam: Val, stk: Val) -> Val {
     if cls.is_none() {
         stk
-    } else if (pairp(cls).is_none() || pairp(head(cls)).is_none() || xa_proper_list_p(head(cls)).is_none()) {
+    } else if (pairp(cls).is_none() ||
+        pairp(head(cls)).is_none() ||
+        xa_asm_proper_list_p(head(cls)).is_none()) {
         sym("bad")
     } else {
         xa_fncap_direct_push_cond(tail(cls), in_lam, xa_push_exprs_with(in_lam, stk, head(cls)))
@@ -2016,7 +1995,9 @@ pub fn xa_fncap_direct_push_cond(cls: Val, in_lam: Val, stk: Val) -> Val {
 pub fn xa_fncap_direct_push_case(cls: Val, in_lam: Val, stk: Val) -> Val {
     if cls.is_none() {
         stk
-    } else if (pairp(cls).is_none() || pairp(head(cls)).is_none() || xa_proper_list_p(head(cls)).is_none()) {
+    } else if (pairp(cls).is_none() ||
+        pairp(head(cls)).is_none() ||
+        xa_asm_proper_list_p(head(cls)).is_none()) {
         sym("bad")
     } else {
         xa_fncap_direct_push_case(tail(cls), in_lam, xa_push_exprs_with(in_lam, stk, tail(head(cls))))
@@ -2041,7 +2022,7 @@ pub fn xa_fncap_var_direct_loop(stk: Val, nm: Val) -> Val {
             }
         } else if pairp(expr).is_none() {
             xa_fncap_var_direct_loop(rem, nm)
-        } else if xa_proper_list_p(expr).is_none() {
+        } else if xa_asm_proper_list_p(expr).is_none() {
             None
         } else {
             let hd = head(expr);
@@ -2079,7 +2060,7 @@ pub fn xa_fncap_var_direct_loop(stk: Val, nm: Val) -> Val {
                     if (pairp(args).is_none() ||
                         pairp(tail(args)).is_none() ||
                         pairp(tail(tail(args))).is_none() ||
-                        xa_proper_list_p(head(args)).is_none()) {
+                        xa_asm_proper_list_p(head(args)).is_none()) {
                         None
                     } else {
                         let sh = xa_fncap_sym_in_list_p(nm, xa_pure_param_names(head(args), None));
@@ -2310,7 +2291,7 @@ pub fn xa_fncap_push_if_ret(args: Val, bnd: Val, stk: Val, effctx: Val) -> Val {
 /// Component types of a declared `(values T0 T1 ...)` return type, or `nil` for any other return type.
 pub fn xa_fncap_values_comps(rawret: Val) -> Val {
     if (pairp(rawret) &&
-        al_truthy(&(xa_proper_list_p(rawret))) &&
+        al_truthy(&(xa_asm_proper_list_p(rawret))) &&
         symbolp(head(rawret)) &&
         (string_downcase(head(rawret).to_string()) == "values")) {
         tail(rawret)
@@ -3555,7 +3536,7 @@ pub fn xa_fncap_check_escfns(fn_: Val, hasdyn: Val, istop: Val, escfns: Val, fun
         let efn = head(escfns);
         if ((!(xa_fncap_fn_mask(efn, info, globs) == 0)) ||
             al_truthy(&(xa_fncap_unknown_ext_p(efn, funs, info, globs)))) {
-            if (istop.is_none() && hasdyn.is_none() && xa_trdyn_thunk_fn_p(efn).is_none()) {
+            if (istop.is_none() && hasdyn.is_none() && xa_air_v_dyn_thunk_p(efn).is_none()) {
                 panic!("{}", concat("Capability error in ", concat(fn_, concat(": effectful function ", concat(efn, " cannot escape as first-class value without !dyn")))));
             } else {
                 xa_fncap_check_escfns(fn_, hasdyn, istop, tail(escfns), funs, info, globs, true)
@@ -3748,17 +3729,6 @@ pub fn xa_fncap_param_idx_map(pnames: Val, idx: Val, acc: Val) -> Val {
     }
 }
 
-/// Checks whether an integer parameter index is already recorded in `xs`.
-pub fn xa_fncap_int_in_list_p(x: Val, xs: Val) -> Val {
-    if xs.is_none() {
-        None
-    } else if (x == head(xs)) {
-        true
-    } else {
-        xa_fncap_int_in_list_p(x, tail(xs))
-    }
-}
-
 /// Walks a function body to verify all dynamic calls target unshadowed parameters of the function directly,
 /// returning the list of invoked parameter indices or `'bad` if any other indirect call occurs.
 pub fn xa_fncap_param_ind_loop(stk: Val, pmap: Val, pset: Val, funs: Val, info: Val, globs: Val, stypes: Val, pidxs: Val) -> Val {
@@ -3786,7 +3756,7 @@ pub fn xa_fncap_param_ind_loop(stk: Val, pmap: Val, pset: Val, funs: Val, info: 
                     } else {
                         let bnds = head(args);
                         let s1 = xa_fncap_push_let_rhss(bnds, sh, rem);
-                        let nsh = xa_sym_set_add_list(xa_o2_let_bnd_names(bnds, None), sh);
+                        let nsh = xa_sym_set_add_list(xa_cap_let_names(bnds, None), sh);
                         xa_fncap_param_ind_loop(xa_push_exprs_with(nsh, s1, tail(args)), pmap, pset, funs, info, globs, stypes, pidxs)
                     }
                 } else if __xar_case_k == sym("let*") {
@@ -3840,7 +3810,7 @@ pub fn xa_fncap_param_ind_loop(stk: Val, pmap: Val, pset: Val, funs: Val, info: 
                         sym("bad")
                     } else if (!((xa_avl_get(hn, pmap)).is_none())) {
                         let pidx = tail(xa_avl_get(hn, pmap));
-                        let np = (if al_truthy(&(xa_fncap_int_in_list_p(pidx, pidxs))) { pidxs } else { cons(pidx, pidxs) });
+                        let np = (if al_truthy(&(xa_air_dual_str_mem_p(pidx, pidxs))) { pidxs } else { cons(pidx, pidxs) });
                         xa_fncap_param_ind_loop(xa_push_exprs_with(sh, rem, args), pmap, pset, funs, info, globs, stypes, np)
                     } else if (!((xa_sb_get_val(hn, funs)).is_none())) {
                         let frec = xa_sb_get_val(hn, funs);
@@ -3867,7 +3837,7 @@ pub fn xa_fncap_param_ind_loop(stk: Val, pmap: Val, pset: Val, funs: Val, info: 
                                     let ph = xa_avl_get(tn, pmap);
                                     if (!ph.is_none()) {
                                         let pidx = tail(ph);
-                                        let np = (if al_truthy(&(xa_fncap_int_in_list_p(pidx, pidxs))) { pidxs } else { cons(pidx, pidxs) });
+                                        let np = (if al_truthy(&(xa_air_dual_str_mem_p(pidx, pidxs))) { pidxs } else { cons(pidx, pidxs) });
                                         xa_fncap_param_ind_loop(s1, pmap, pset, funs, info, globs, stypes, np)
                                     } else if (al_truthy(&(xa_sb_has_p(tn, funs))) &&
                                         (xa_fncap_unknown_ext_p(tn, funs, info, globs)).is_none() &&

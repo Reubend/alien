@@ -303,9 +303,9 @@ def xa_nte_expr(e, cx):
             )
         elif al_equal(hn, "cond"):
             return cons(head(e), xa_nte_cond_cls(tail(e), cx, None))
-        elif (al_equal(hn, "let") and pairp(tail(e)) and al_truthy(xa_proper_list_p(nth(1, e)))):
+        elif (al_equal(hn, "let") and pairp(tail(e)) and al_truthy(xa_asm_proper_list_p(nth(1, e)))):
             return xa_nte_let(e, cx)
-        elif (al_equal(hn, "let*") and pairp(tail(e)) and al_truthy(xa_proper_list_p(nth(1, e)))):
+        elif (al_equal(hn, "let*") and pairp(tail(e)) and al_truthy(xa_asm_proper_list_p(nth(1, e)))):
             r = xa_nte_letstar_binds(nth(1, e), cx, None)
             return cons(head(e), cons(head(r), xa_nte_list(tail(tail(e)), tail(r), None)))
         elif (al_truthy(xa_str_in(hn, "lambda", "fn-lambda")) and pairp(tail(e))):
@@ -338,7 +338,7 @@ def xa_nte_case_cls(cls, cx, acc):
         return reverse(acc)
     elif (pairp(cls) is None):
         return xa_rev_prepend(acc, cls)
-    elif (pairp(head(cls)) and al_truthy(xa_proper_list_p(head(cls)))):
+    elif (pairp(head(cls)) and al_truthy(xa_asm_proper_list_p(head(cls)))):
         return xa_nte_case_cls(tail(cls), cx, cons(cons(head(head(cls)), xa_nte_list(tail(head(cls)), cx, None)), acc))
     else:
         return xa_nte_case_cls(tail(cls), cx, cons(head(cls), acc))
@@ -349,7 +349,7 @@ def xa_nte_cond_cls(cls, cx, acc):
         return reverse(acc)
     elif (pairp(cls) is None):
         return xa_rev_prepend(acc, cls)
-    elif (pairp(head(cls)) and al_truthy(xa_proper_list_p(head(cls)))):
+    elif (pairp(head(cls)) and al_truthy(xa_asm_proper_list_p(head(cls)))):
         return xa_nte_cond_cls(tail(cls), cx, cons(xa_nte_list(head(cls), cx, None), acc))
     else:
         return xa_nte_cond_cls(tail(cls), cx, cons(head(cls), acc))
@@ -372,7 +372,7 @@ def xa_nte_forget_env(ns, env):
 def xa_nte_letstar_binds(bs, cx, acc):
     if (pairp(bs) is None):
         return cons(xa_rev_prepend(acc, bs), cx)
-    elif (pairp(head(bs)) and al_truthy(xa_proper_list_p(head(bs)))):
+    elif (pairp(head(bs)) and al_truthy(xa_asm_proper_list_p(head(bs)))):
         b = cons(head(head(bs)), xa_nte_list(tail(head(bs)), cx, None))
         nenv = xa_nte_let_env([b], nth(4, cx), cx)
         nshad = xa_nte_bind_names([b], nth(6, cx))
@@ -396,7 +396,7 @@ def xa_nte_let(e, cx):
 def xa_nte_let_binds(bs, cx, acc):
     if (bs is None):
         return reverse(acc)
-    elif (pairp(head(bs)) and al_truthy(xa_proper_list_p(head(bs)))):
+    elif (pairp(head(bs)) and al_truthy(xa_asm_proper_list_p(head(bs)))):
         return xa_nte_let_binds(tail(bs), cx, cons(cons(head(head(bs)), xa_nte_list(tail(head(bs)), cx, None)), acc))
     else:
         return xa_nte_let_binds(tail(bs), cx, cons(head(bs), acc))
@@ -522,7 +522,7 @@ def xa_nte_syms(cur, stk, acc):
             return xa_nte_syms(tail(cur), stk, acc)
         elif (symbolp(head(e)) and al_equal(str(head(e)), "quote")):
             return xa_nte_syms(tail(cur), stk, acc)
-        elif al_truthy(xa_proper_list_p(e)):
+        elif al_truthy(xa_asm_proper_list_p(e)):
             return xa_nte_syms(e, (stk if (tail(cur) is None) else cons(tail(cur), stk)), acc)
         else:
             return xa_nte_syms(tail(cur), stk, acc)
@@ -640,7 +640,7 @@ def xa_nte_cast_left_p(cur, stk):
             return xa_nte_cast_left_p(tail(cur), stk)
         elif (al_truthy(hs) and al_truthy(xa_nt_cast_head_p(hs))):
             return True
-        elif al_truthy(xa_proper_list_p(e)):
+        elif al_truthy(xa_asm_proper_list_p(e)):
             return xa_nte_cast_left_p(e, (stk if (tail(cur) is None) else cons(tail(cur), stk)))
         else:
             return xa_nte_cast_left_p(tail(cur), stk)
@@ -731,7 +731,7 @@ def xa_nte_valid_meta_p(m):
                                             (
                                                 (
                                                     (
-                                                        (xa_nte_clean_p([nth(6, m)]) if al_truthy(xa_proper_list_p(nth(6, m))) else None)
+                                                        (xa_nte_clean_p([nth(6, m)]) if al_truthy(xa_asm_proper_list_p(nth(6, m))) else None)
                                                         if al_truthy(xa_nte_lc_name_p(nth(5, m)))
                                                         else None
                                                     )
@@ -745,7 +745,7 @@ def xa_nte_valid_meta_p(m):
                                                 True
                                                 if symbolp(nth(4, m))
                                                 else (
-                                                    (symbolp(head(nth(4, m))) if al_truthy(xa_proper_list_p(nth(4, m))) else None)
+                                                    (symbolp(head(nth(4, m))) if al_truthy(xa_asm_proper_list_p(nth(4, m))) else None)
                                                     if pairp(nth(4, m))
                                                     else None
                                                 )
@@ -758,7 +758,7 @@ def xa_nte_valid_meta_p(m):
                                     if al_equal(xa_list_len(nth(3, m)), nth(2, m))
                                     else None
                                 )
-                                if al_truthy(xa_proper_list_p(nth(3, m)))
+                                if al_truthy(xa_asm_proper_list_p(nth(3, m)))
                                 else None
                             )
                             if (nth(2, m) >= 0)
@@ -773,7 +773,7 @@ def xa_nte_valid_meta_p(m):
                 if al_equal(xa_list_len(m), 7)
                 else None
             )
-            if al_truthy(xa_proper_list_p(m))
+            if al_truthy(xa_asm_proper_list_p(m))
             else None
         )
         if pairp(m)

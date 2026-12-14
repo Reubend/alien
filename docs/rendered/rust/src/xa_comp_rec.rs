@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 276 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 262 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -136,7 +136,7 @@ pub fn xa_rec_malformed(it: Val) -> Val {
 
 /// Parses one field item into `(key req rawT)`, rejecting malformed shapes and non-keyword keys.
 pub fn xa_rec_parse_field(it: Val) -> Val {
-    if (pairp(it).is_none() || xa_proper_list_p(it).is_none()) {
+    if (pairp(it).is_none() || xa_asm_proper_list_p(it).is_none()) {
         xa_rec_malformed(it)
     } else {
         let n = xa_list_len(it);
@@ -238,15 +238,6 @@ pub fn xa_rec_chk_depth(depth: Val) -> Val {
     }
 }
 
-/// Key names of a field list, in order.
-pub fn xa_rec_field_keys(fields: Val, acc: Val) -> Val {
-    if fields.is_none() {
-        reverse(acc)
-    } else {
-        xa_rec_field_keys(tail(fields), cons(head(head(fields)), acc))
-    }
-}
-
 /// Joins key names with `", "` for diagnostics (`:host, :port`).
 pub fn xa_rec_join_keys(ks: Val, acc: Val) -> Val {
     if ks.is_none() {
@@ -329,7 +320,7 @@ pub fn xa_rec_canon(typ: Val, tpctx: Val, depth: Val) -> Val {
         } else {
             vec![xa_rec_low_sym(head(typ)), xa_rec_low_sym_or(nth(2, pr))]
         }
-    } else if (pairp(typ) && al_truthy(&(xa_proper_list_p(typ)))) {
+    } else if (pairp(typ) && al_truthy(&(xa_asm_proper_list_p(typ)))) {
         xa_rec_canon_list(typ, tpctx, depth, None)
     } else {
         typ
@@ -523,7 +514,7 @@ pub fn xa_rec_len_names(stk: Val, acc: Val) -> Val {
         let x = head(stk);
         let pr = xa_vecn_parse(x);
         let nm = (if pr.is_none() { None } else { xa_vecn_len_sym_name(nth(2, pr)) });
-        xa_rec_len_names(xa_rev_prepend_safe(x, tail(stk)), (if nm.is_none() { acc } else { xa_avl_put(nm, true, acc) }))
+        xa_rec_len_names(xa_ffi_push_any(x, tail(stk)), (if nm.is_none() { acc } else { xa_avl_put(nm, true, acc) }))
     }
 }
 
@@ -692,7 +683,7 @@ pub fn xa_rec_mono_get(c: Val, k: Val) -> Val {
     if xa_typ_rec_code_p(c).is_none() {
         0
     } else {
-        let f = xa_rec_field_of(xa_rec_code_fields(c), k);
+        let f = xa_air_opt_bw_head_group(xa_rec_code_fields(c), k);
         if (f.is_none() || (nth(1, f)).is_none()) {
             0
         } else {
@@ -703,17 +694,6 @@ pub fn xa_rec_mono_get(c: Val, k: Val) -> Val {
                 fc
             }
         }
-    }
-}
-
-/// Field of key `k` in a parsed field list, or nil.
-pub fn xa_rec_field_of(fields: Val, k: Val) -> Val {
-    if fields.is_none() {
-        None
-    } else if (head(head(fields)) == k) {
-        head(fields)
-    } else {
-        xa_rec_field_of(tail(fields), k)
     }
 }
 
@@ -755,7 +735,7 @@ pub fn xa_rec_codes_push(c: Val, stk: Val) -> Val {
     } else if (stringp(c) && (c.len() >= 8) && al_truthy(&(string_eq_at(c, 0, "opt:rec:")))) {
         cons((&c[4..c.len()] /* approximate: byte-string sub, panics off a UTF-8 boundary */), stk)
     } else if (pairp(c) && (al_eq(head(c), sym("or")) || al_eq(head(c), sym("or-inf")))) {
-        if al_truthy(&(xa_proper_list_p(tail(c)))) {
+        if al_truthy(&(xa_asm_proper_list_p(tail(c)))) {
             xa_rec_codes_push_list(tail(c), stk)
         } else {
             stk
@@ -808,7 +788,7 @@ pub fn xa_rec_sig_codes(names: Val, ft: Val, stk: Val) -> Val {
     } else {
         let hit = xa_sb_get_val(head(names), ft);
         xa_rec_sig_codes(tail(names), ft, if pairp(hit) {
-            xa_rec_codes_push(tail(hit), if al_truthy(&(xa_proper_list_p(head(hit)))) {
+            xa_rec_codes_push(tail(hit), if al_truthy(&(xa_asm_proper_list_p(head(hit)))) {
                 xa_rec_codes_push_list(head(hit), stk)
             } else {
                 stk
@@ -980,19 +960,12 @@ pub fn xa_rec_roles_push(items: Val, rem: Val) -> Val {
         } else {
             rem
         }
-    } else if (pairp(head(items)) && al_truthy(&(xa_proper_list_p(head(items)))) && pairp(tail(head(items)))) {
-        xa_rec_roles_push(tail(items), cons(cons(xa_rec_list_last(head(items)), None), rem))
+    } else if (pairp(head(items)) &&
+        al_truthy(&(xa_asm_proper_list_p(head(items)))) &&
+        pairp(tail(head(items)))) {
+        xa_rec_roles_push(tail(items), cons(cons(xa_word_ziv_last(head(items)), None), rem))
     } else {
         xa_rec_roles_push(tail(items), rem)
-    }
-}
-
-/// Last element of a non-empty proper list.
-pub fn xa_rec_list_last(xs: Val) -> Val {
-    if tail(xs).is_none() {
-        head(xs)
-    } else {
-        xa_rec_list_last(tail(xs))
     }
 }
 
@@ -1080,16 +1053,7 @@ pub fn xa_rec_chk_decl_name(nm: Val) -> Val {
 
 /// Raw field types of a record form, in canonical order (used by the surface walkers).
 pub fn xa_rec_raw_field_types(typ: Val) -> Val {
-    xa_rec_raw_field_types_loop(xa_rec_p_fields(xa_rec_parse(typ)), None)
-}
-
-/// Worker of `xa-rec-raw-field-types`.
-pub fn xa_rec_raw_field_types_loop(fields: Val, acc: Val) -> Val {
-    if fields.is_none() {
-        reverse(acc)
-    } else {
-        xa_rec_raw_field_types_loop(tail(fields), cons(nth(2, head(fields)), acc))
-    }
+    xa_mpat_field_subs(xa_rec_p_fields(xa_rec_parse(typ)), None)
 }
 
 /// Interface spelling of a raw type: every record form inside it gets its fields sorted by key (row variable and
@@ -1105,7 +1069,7 @@ pub fn xa_rec_sort_raw(typ: Val) -> Val {
             )
         )
     } else if (pairp(typ) &&
-        al_truthy(&(xa_proper_list_p(typ))) &&
+        al_truthy(&(xa_asm_proper_list_p(typ))) &&
         (!(al_truthy(&(xa_rec_sym_is_p(head(typ), "quote")))))) {
         xa_rec_sort_raw_list(typ, None)
     } else {
@@ -1158,7 +1122,7 @@ pub fn xa_rec_collect_aliases(forms: Val, acc: Val) -> Val {
         if (pairp(f) &&
             symbolp(head(f)) &&
             (string_downcase(head(f).to_string()) == "type") &&
-            al_truthy(&(xa_proper_list_p(f))) &&
+            al_truthy(&(xa_asm_proper_list_p(f))) &&
             (xa_list_len(f) == 3)) {
             xa_rec_collect_aliases(tail(forms), xa_rec_alias_entry(nth(1, f), nth(2, f), acc))
         } else {
@@ -1175,13 +1139,13 @@ pub fn xa_rec_alias_entry(hdr: Val, tgt: Val, acc: Val) -> Val {
         (al_truthy(&(xa_rec_type_p(tgt))) || (symbolp(tgt) && (!tgt.is_none())))) {
         xa_avl_put(string_downcase(hdr.to_string()), tgt, acc)
     } else if (pairp(hdr) &&
-        al_truthy(&(xa_proper_list_p(hdr))) &&
+        al_truthy(&(xa_asm_proper_list_p(hdr))) &&
         symbolp(head(hdr)) &&
         (!head(hdr).is_none()) &&
         pairp(tail(hdr)) &&
         (al_truthy(&(xa_rec_type_p(tgt))) ||
             (symbolp(tgt) && (!tgt.is_none())) ||
-            (pairp(tgt) && al_truthy(&(xa_proper_list_p(tgt)))))) {
+            (pairp(tgt) && al_truthy(&(xa_asm_proper_list_p(tgt)))))) {
         xa_avl_put(
             string_downcase(head(hdr).to_string()),
             vec![" ?palias", xa_rec_hdr_params(tail(hdr), None), tgt],
@@ -1225,7 +1189,7 @@ pub fn xa_rec_refine_target_loop(x: Val, ratab: Val, n: Val) -> Val {
         } else {
             xa_rec_refine_target_loop(e, ratab, (n + 1))
         }
-    } else if (pairp(x) && al_truthy(&(xa_proper_list_p(x))) && symbolp(head(x)) && (!head(x).is_none())) {
+    } else if (pairp(x) && al_truthy(&(xa_asm_proper_list_p(x))) && symbolp(head(x)) && (!head(x).is_none())) {
         xa_rec_refine_target_loop(xa_rec_palias_app(xa_sb_get_val(string_downcase(head(x).to_string()), ratab), tail(x)), ratab, (n + 1))
     } else {
         None
@@ -1241,18 +1205,9 @@ pub fn xa_rec_palias_p(e: Val) -> Val {
 /// entry or the arity differs.
 pub fn xa_rec_palias_app(e: Val, args: Val) -> Val {
     if (al_truthy(&(xa_rec_palias_p(e))) && (xa_list_len(nth(1, e)) == xa_list_len(args))) {
-        xa_rec_psubst(nth(2, e), xa_rec_zip_env(nth(1, e), args, None))
+        xa_rec_psubst(nth(2, e), xa_ta_bind_submap(nth(1, e), args, None))
     } else {
         None
-    }
-}
-
-/// Lookup table parameter name -> type argument.
-pub fn xa_rec_zip_env(ps: Val, args: Val, acc: Val) -> Val {
-    if (ps.is_none() || args.is_none()) {
-        acc
-    } else {
-        xa_rec_zip_env(tail(ps), tail(args), xa_avl_put(head(ps), head(args), acc))
     }
 }
 
@@ -1264,7 +1219,7 @@ pub fn xa_rec_psubst(x: Val, env: Val) -> Val {
         (!(al_eq(x, true))) &&
         (!((xa_sb_has_p(string_downcase(x.to_string()), env)).is_none()))) {
         xa_sb_get_val(string_downcase(x.to_string()), env)
-    } else if (pairp(x) && al_truthy(&(xa_proper_list_p(x)))) {
+    } else if (pairp(x) && al_truthy(&(xa_asm_proper_list_p(x)))) {
         xa_rec_psubst_list(x, env, None)
     } else {
         x
@@ -1314,11 +1269,11 @@ pub fn xa_rec_strip_ref_items(items: Val, tnames: Val, tpset: Val, acc: Val) -> 
     } else if al_truthy(&(xa_rec_sym_is_p(head(items), "&open"))) {
         xa_rev_prepend(acc, items)
     } else if (pairp(head(items)) &&
-        al_truthy(&(xa_proper_list_p(head(items)))) &&
+        al_truthy(&(xa_asm_proper_list_p(head(items)))) &&
         (xa_list_len(head(items)) == 2)) {
         xa_rec_strip_ref_items(tail(items), tnames, tpset, cons(vec![head(head(items)), xa_rec_strip_ref(nth(1, head(items)), tnames, tpset)], acc))
     } else if (pairp(head(items)) &&
-        al_truthy(&(xa_proper_list_p(head(items)))) &&
+        al_truthy(&(xa_asm_proper_list_p(head(items)))) &&
         (xa_list_len(head(items)) == 3)) {
         xa_rec_strip_ref_items(tail(items), tnames, tpset, cons(
             vec![head(head(items)), nth(1, head(items)), xa_rec_strip_ref(nth(2, head(items)), tnames, tpset)],
@@ -1410,7 +1365,7 @@ pub fn xa_rec_ref_scan_loop(stk: Val, n: Val) -> Val {
         if al_truthy(&(xa_rec_type_p(x))) {
             xa_rec_ref_scan_loop(xa_rec_ref_scan_items(tail(x), tail(stk)), (n + 1))
         } else if (pairp(x) &&
-            al_truthy(&(xa_proper_list_p(x))) &&
+            al_truthy(&(xa_asm_proper_list_p(x))) &&
             (xa_list_len(x) == 2) &&
             al_truthy(&(xa_rec_sym_is_p(head(x), "?")))) {
             xa_rec_ref_scan_loop(cons(nth(1, x), tail(stk)), (n + 1))
@@ -1427,7 +1382,7 @@ pub fn xa_rec_ref_scan_items(items: Val, stk: Val) -> Val {
     if pairp(items).is_none() {
         stk
     } else if (pairp(head(items)) &&
-        al_truthy(&(xa_proper_list_p(head(items)))) &&
+        al_truthy(&(xa_asm_proper_list_p(head(items)))) &&
         (xa_list_len(head(items)) >= 2)) {
         xa_rec_ref_scan_items(tail(items), cons(head(reverse(head(items))), stk))
     } else {
@@ -1533,28 +1488,6 @@ pub fn xa_rec_cw_val_ok_p(vk: Val, fk: Val) -> Val {
     }
 }
 
-/// Entry `(key . kind)` of key `k` in a literal kind's entry list, else nil.
-pub fn xa_rec_cw_ent(k: Val, ents: Val) -> Val {
-    if ents.is_none() {
-        None
-    } else if (head(head(ents)) == k) {
-        head(ents)
-    } else {
-        xa_rec_cw_ent(k, tail(ents))
-    }
-}
-
-/// Field `(key req fkind)` of key `k` in a closed-world field list, else nil.
-pub fn xa_rec_cw_field(k: Val, fs: Val) -> Val {
-    if fs.is_none() {
-        None
-    } else if (head(head(fs)) == k) {
-        head(fs)
-    } else {
-        xa_rec_cw_field(k, tail(fs))
-    }
-}
-
 /// True when the literal entries `ents` satisfy every field of `fs`: a required field present, and each present field's
 /// value kind passing its guard.
 pub fn xa_rec_cw_lit_fields_ok_p(fs: Val, ents: Val) -> Val {
@@ -1562,7 +1495,7 @@ pub fn xa_rec_cw_lit_fields_ok_p(fs: Val, ents: Val) -> Val {
         true
     } else {
         let f = head(fs);
-        let hit = xa_rec_cw_ent(head(f), ents);
+        let hit = xa_air_h2l_trap_find(head(f), ents);
         if hit.is_none() {
             if al_truthy(&(nth(1, f))) {
                 None
@@ -1581,7 +1514,7 @@ pub fn xa_rec_cw_lit_fields_ok_p(fs: Val, ents: Val) -> Val {
 pub fn xa_rec_cw_lit_keys_in_p(ents: Val, fs: Val) -> Val {
     if ents.is_none() {
         true
-    } else if (xa_rec_cw_field(head(head(ents)), fs)).is_none() {
+    } else if (xa_air_h2l_trap_find(head(head(ents)), fs)).is_none() {
         None
     } else {
         xa_rec_cw_lit_keys_in_p(tail(ents), fs)
@@ -1688,7 +1621,7 @@ pub fn xa_rec_cw_lit_kind(keys: Val, kinds: Val, ents: Val) -> Val {
         cons(sym("l"), ents)
     } else {
         xa_rec_cw_lit_kind(tail(keys), tail(tail(kinds)), xa_append_fast(
-            xa_rec_cw_drop_ent(head(keys), ents, None),
+            xa_be_a64_csp_ev_xb_drop_acc(head(keys), ents, None),
             vec![cons(head(keys), xa_air_l_cw_k1(nth(1, kinds)))]
         ))
     }
@@ -1704,7 +1637,7 @@ pub fn xa_rec_cw_put_kind(k: Val, bn: Val, ks: Val, ctx: Val) -> Val {
         sym("bot")
     } else if (pairp(k0) && al_eq(head(k0), sym("m"))) {
         let tb = xa_rec_cw_fields_memo(nth(1, k0), ctx);
-        let f = xa_rec_cw_field(k, tail(tb));
+        let f = xa_air_h2l_trap_find(k, tail(tb));
         if f.is_none() {
             if al_truthy(&(head(tb))) {
                 k0
@@ -1717,20 +1650,9 @@ pub fn xa_rec_cw_put_kind(k: Val, bn: Val, ks: Val, ctx: Val) -> Val {
             "map"
         }
     } else if (pairp(k0) && al_eq(head(k0), sym("l"))) {
-        cons(sym("l"), xa_append_fast(xa_rec_cw_drop_ent(k, tail(k0), None), vec![cons(k, kv)]))
+        cons(sym("l"), xa_append_fast(xa_be_a64_csp_ev_xb_drop_acc(k, tail(k0), None), vec![cons(k, kv)]))
     } else {
         xa_air_l_cw_bi_kind(bn, 3, ks)
-    }
-}
-
-/// Literal entries without key `k`.
-pub fn xa_rec_cw_drop_ent(k: Val, ents: Val, acc: Val) -> Val {
-    if ents.is_none() {
-        reverse(acc)
-    } else if (head(head(ents)) == k) {
-        xa_rec_cw_drop_ent(k, tail(ents), acc)
-    } else {
-        xa_rec_cw_drop_ent(k, tail(ents), cons(head(ents), acc))
     }
 }
 
@@ -1741,7 +1663,7 @@ pub fn xa_rec_cw_get_kind(k: Val, bn: Val, ks: Val, ctx: Val) -> Val {
     if al_eq(k0, sym("bot")) {
         sym("bot")
     } else if (pairp(k0) && al_eq(head(k0), sym("m"))) {
-        let f = xa_rec_cw_field(k, tail(xa_rec_cw_fields_memo(nth(1, k0), ctx)));
+        let f = xa_air_h2l_trap_find(k, tail(xa_rec_cw_fields_memo(nth(1, k0), ctx)));
         if (f.is_none() || al_eq(nth(2, f), sym("any")) || al_eq(nth(2, f), sym("none"))) {
             sym("none")
         } else if al_truthy(&(nth(1, f))) {
@@ -1750,7 +1672,7 @@ pub fn xa_rec_cw_get_kind(k: Val, bn: Val, ks: Val, ctx: Val) -> Val {
             xa_air_l_cw_join("nil", nth(2, f))
         }
     } else if (pairp(k0) && al_eq(head(k0), sym("l"))) {
-        let e = xa_rec_cw_ent(k, tail(k0));
+        let e = xa_air_h2l_trap_find(k, tail(k0));
         if e.is_none() {
             "nil"
         } else {
@@ -2078,16 +2000,6 @@ fn xa_cwh_aff_bfs(wl: Val, cs_rem: Val, callers: Val, dm: Val, seen: HashMap<Val
     }
 }
 
-/// Resets return kinds of affected defs `xs` to `'bot` while leaving all unaffected entries of `rk` intact.
-// local
-fn xa_cwh_reset_rk(xs: Val, rk: Val) -> Val {
-    if xs.is_none() {
-        rk
-    } else {
-        xa_cwh_reset_rk(tail(xs), xa_sb_put(head(xs), sym("bot"), rk))
-    }
-}
-
 /// Incremental closed-world walk under `hyps`: re-runs `xa-air-l-cw-fix` only on the backward-reachable affected subset
 /// from `hyps` (reusing `base`'s converged return kinds, caller graph, memo caches, and logs for all unaffected defs).
 // local
@@ -2125,7 +2037,7 @@ fn xa_cwh_pass_inc(defs: Val, sqs: Val, ir: Val, cands: Val, fn_sigs: Val, elig:
             ];
             xa_air_l_cw_scan_logged(defs, sqs, dm, logs0, sctx, HashMap::new())
         } else {
-            let rk_seed = xa_cwh_reset_rk(aff_list, rk0);
+            let rk_seed = xa_air_l_cw_bot_kinds(aff_list, rk0);
             let ctx0 = vec![
                 cands,
                 fn_sigs,
@@ -2340,7 +2252,7 @@ pub fn xa_cwh_map_facts(ps: Val, hs: Val, acc: Val) -> Val {
         let nf = (if al_truthy(&(xa_rec_cw_k_p(h))) { vec!["kind", "map"] } else { (if (h == "plist") { vec!["kind", "list"] } else { None }) });
         let add_p = (
             (!nf.is_none()) &&
-            (pairp(p) && (pairp(tail(p)) && (!(al_truthy(&(xa_air_h2l_bce_mem_fact_p(nf, f0)))))))
+            (pairp(p) && (pairp(tail(p)) && (!(al_truthy(&(xa_air_h2l_bce_mem_p(nf, f0)))))))
         );
         xa_cwh_map_facts(tail(ps), (if pairp(hs) { tail(hs) } else { None }), cons((if al_truthy(&(add_p)) { vec![nth(0, p), nth(1, p), cons(nf, f0)] } else { p }), acc))
     }
@@ -2782,8 +2694,7 @@ fn xa_air_ptw_scan_blks(blocks: Val, b: Val, nb: Val, deadf: Val, fboxm: Val, ca
     }
 }
 
-// local
-fn xa_air_ptw_has_loop_p(blocks: Val, b: Val, nb: Val) -> Val {
+pub fn xa_air_ptw_has_loop_p(blocks: Val, b: Val, nb: Val) -> Val {
     if (b >= nb) {
         None
     } else if al_truthy(&(xa_air_v_has_attr_p(xa_air_blk_attrs(al_vec_ref(blocks, b)), "loop-header"))) {
@@ -2806,15 +2717,6 @@ fn xa_air_ptw_sites_kind(sites: Val, k: Val) -> Val {
         } else {
             sym("mix")
         }
-    }
-}
-
-// local
-fn xa_air_ptw_all_names(fns: Val, acc: Val) -> Val {
-    if fns.is_none() {
-        acc
-    } else {
-        xa_air_ptw_all_names(tail(fns), map_put(acc, xa_air_fn_name(head(fns)), true))
     }
 }
 
@@ -3143,15 +3045,6 @@ fn xa_air_ptw_kill_params(params: Val, st: Val) -> Val {
 }
 
 // local
-fn xa_air_ptw_merge_params(ks: Val, pm: Val, st: Val) -> Val {
-    if ks.is_none() {
-        st
-    } else {
-        xa_air_ptw_merge_params(tail(ks), pm, map_put(st, head(ks), pm.get(head(ks))))
-    }
-}
-
-// local
 fn xa_air_ptw_walk_pass(rpo: Val, blocks: Val, preds: Val, deadf: Val, cands: Val, ro_fns: Val, retp: Val, exits: Val, entry_st: Val, strict_p: Val, ok_p: Val, ret_k: Val, ret_seen: Val) -> Val {
     if (rpo.is_none() || (!al_truthy(&(ok_p)))) {
         vec![ok_p, exits, ret_k, ret_seen]
@@ -3165,7 +3058,7 @@ fn xa_air_ptw_walk_pass(rpo: Val, blocks: Val, preds: Val, deadf: Val, cands: Va
             let bps = xa_air_blk_params(blk);
             let st0 = (if ((b == 0) && es.is_none()) { entry_st } else { (if (b == 0) { tail(xa_air_ptw_join_edges(es, exits, bps, entry_st, HashMap::new(), None, strict_p, deadf)) } else { {
                 let jr = xa_air_ptw_join_edges(es, exits, bps, HashMap::new(), HashMap::new(), true, strict_p, deadf);
-                xa_air_ptw_merge_params(map_keys(tail(jr)), tail(jr), xa_air_ptw_kill_params(bps, head(jr)))
+                xa_air_r2m_merge_map(map_keys(tail(jr)), tail(jr), xa_air_ptw_kill_params(bps, head(jr)))
             } }) });
             let insts = xa_air_blk_insts(blk);
             let xr = xa_air_ptw_xfer_insts(insts, 0, xa_air_v_ninsts(insts), st0, cands, ro_fns, retp);
@@ -3354,17 +3247,6 @@ fn xa_air_ptw_count_var_ops(ops: Val, vnm: Val, n: Val) -> Val {
     }
 }
 
-/// Return the integer use count of SSA name `vnm` in `uses`, or 0 when absent.
-// local
-fn xa_air_ptw_use_cnt(uses: Val, vnm: Val) -> Val {
-    let c = uses.get(vnm);
-    if c.is_none() {
-        0
-    } else {
-        c
-    }
-}
-
 // local
 fn xa_air_ptw_expand_cold_fbip(blk: Val, b: Val, sk: Val, b_st: Val, uses: Val) -> Val {
     let insts = xa_air_blk_insts(blk);
@@ -3403,7 +3285,7 @@ fn xa_air_ptw_expand_cold_fbip(blk: Val, b: Val, sk: Val, b_st: Val, uses: Val) 
             (!vnm.is_none()) &&
             (!b_st.is_none()) &&
             al_eq(xa_air_ptw_vk(b_st.get(vnm)), sk) &&
-            (xa_air_ptw_use_cnt(uses, dst) == xa_air_ptw_count_var_ops(jops, dst, 0)))) {
+            (xa_air_ipa_get_cnt(uses, dst) == xa_air_ptw_count_var_ops(jops, dst, 0)))) {
             None
         } else {
             let v_op = nth(1, args);
@@ -3810,9 +3692,9 @@ fn xa_air_ptw_expand_cold_fbox(blk: Val, b: Val, sk: Val, b_st: Val, uses: Val) 
         vnm.is_none() ||
         b_st.is_none() ||
         (!(al_eq(xa_air_ptw_vk(b_st.get(vnm)), sk))) ||
-        (!(xa_air_ptw_use_cnt(uses, nth(7, m)) == 2)) ||
-        (!(xa_air_ptw_use_cnt(uses, nth(8, m)) == 1)) ||
-        (!(xa_air_ptw_use_cnt(uses, nth(4, m)) == xa_air_ptw_count_var_ops(nth(6, m), nth(4, m), 0)))) {
+        (!(xa_air_ipa_get_cnt(uses, nth(7, m)) == 2)) ||
+        (!(xa_air_ipa_get_cnt(uses, nth(8, m)) == 1)) ||
+        (!(xa_air_ipa_get_cnt(uses, nth(4, m)) == xa_air_ptw_count_var_ops(nth(6, m), nth(4, m), 0)))) {
         None
     } else {
         let is_f64 = al_eq(nth(0, m), sym("f64"));
@@ -4223,7 +4105,7 @@ fn xa_air_ptw_expand_cold_u8w(blk: Val, b: Val, sk: Val, b_st: Val, uses: Val) -
             (!vnm.is_none()) &&
             (!b_st.is_none()) &&
             al_eq(xa_air_ptw_vk(b_st.get(vnm)), sym("u8")) &&
-            (xa_air_ptw_use_cnt(uses, dst) == xa_air_ptw_count_var_ops(jops, dst, 0)))) {
+            (xa_air_ipa_get_cnt(uses, dst) == xa_air_ptw_count_var_ops(jops, dst, 0)))) {
             None
         } else {
             let v_op = nth(1, args);
@@ -4793,15 +4675,6 @@ fn xa_air_ptw_fresh_params(ps: Val, idx: Val, acc: Val) -> Val {
 }
 
 // local
-fn xa_air_ptw_param_vars(ps: Val, acc: Val) -> Val {
-    if ps.is_none() {
-        reverse(acc)
-    } else {
-        xa_air_ptw_param_vars(tail(ps), cons(vec![sym("var"), xa_air_v_param_name(head(ps))], acc))
-    }
-}
-
-// local
 fn xa_air_ptw_shift_blks(blocks: Val, i: Val, nb: Val, off: Val, acc: Val) -> Val {
     if (i >= nb) {
         reverse(acc)
@@ -4829,7 +4702,7 @@ fn xa_air_ptw_wrap_orig(rec: Val) -> Val {
     let b0 = blocks[0];
     let b0n = xa_air_blk_name(b0);
     let wps = xa_air_ptw_fresh_params(xa_air_blk_params(b0), 0, None);
-    let wvs = xa_air_ptw_param_vars(wps, None);
+    let wvs = xa_air_r16a4_pvars(wps, None);
     let plist = rec[1];
     let sub = xa_air_pwf_subtag(rec[3]);
     let fbref = vec![sym("blk-ref"), b0n, wvs];
@@ -4910,8 +4783,7 @@ fn xa_air_ptw_apply_one(t0: Val) -> Val {
     }
 }
 
-// local
-fn xa_air_ptw_mk_tasks(fns: Val, twins: Val, conv: Val, ro_fns: Val, retp: Val, acc: Val) -> Val {
+pub fn xa_air_ptw_mk_tasks(fns: Val, twins: Val, conv: Val, ro_fns: Val, retp: Val, acc: Val) -> Val {
     if fns.is_none() {
         xa_air_list_to_vec(reverse(acc))
     } else {
@@ -5122,8 +4994,7 @@ pub fn xa_air_opt_l_fns_pre_loop(fns: Val, acc: Val) -> Val {
     }
 }
 
-// local
-fn xa_air_wproof_l_check_pre_ipa(fns: Val, acc: Val) -> Val {
+pub fn xa_air_wproof_l_check_pre_ipa(fns: Val, acc: Val) -> Val {
     if fns.is_none() {
         reverse(acc)
     } else {
@@ -5150,18 +5021,9 @@ fn xa_air_ptw_post_par_task(t0: Val) -> Val {
     xa_air_opt_l_fn_post_ro(head(t0), tail(t0))
 }
 
-// local
-fn xa_air_ptw_post_mk_tasks(fns: Val, ro_fns: Val, acc: Val) -> Val {
-    if fns.is_none() {
-        xa_air_list_to_vec(reverse(acc))
-    } else {
-        xa_air_ptw_post_mk_tasks(tail(fns), ro_fns, cons(cons(head(fns), ro_fns), acc))
-    }
-}
-
 pub fn xa_air_ptw_post_fns_ro(fns: Val, ro_fns: Val, acc: Val) -> Val {
     if (acc.is_none() && (xa_list_len(fns) >= 8)) {
-        xa_be_x64_vec_to_list(pmap_vec(xa_air_ptw_post_par_task, xa_air_ptw_post_mk_tasks(fns, ro_fns, None)))
+        xa_be_x64_vec_to_list(pmap_vec(xa_air_ptw_post_par_task, xa_air_opt_par_mk_tasks(fns, ro_fns, None)))
     } else if fns.is_none() {
         reverse(acc)
     } else {
@@ -5213,7 +5075,7 @@ pub fn xa_air_opt_loop_short_trip_p(lim: Val, iv: Val, fx: Val, c: i64, mt: i64)
 
 /// Module-wide Proven-Writable Fast Twin pass on finalized AIR-L functions.
 pub fn xa_air_ptw_mod_pass(fns: Val, mod_data: Val) -> Val {
-    let all_names = xa_air_ptw_all_names(fns, HashMap::new());
+    let all_names = xa_be_wasm_fn_name_set(fns, HashMap::new());
     let ro_fns = xa_air_ptw_collect_leafs(fns, xa_air_pwf_ro_fns(fns, HashMap::new()));
     let c0 = xa_air_ptw_collect(fns, all_names, HashMap::new());
     if (c0.len() == 0) {

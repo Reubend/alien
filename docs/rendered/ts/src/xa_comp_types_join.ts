@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 149 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 146 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m: any, k: any, v: any): any { const out = new Map(m); out.set(k, v); return out; }
@@ -645,7 +645,7 @@ export function xaGtypRefineAdtVar(vnm: unknown, tagk: unknown, env0: unknown, s
           const rawvars = nth(2n, tm);
           if (((idx >= 0n) && (idx < xaListLen(rawvars)))) {
             const rawfields = tail(nth(idx, rawvars));
-            const tmap = (al_truthy(isgen) ? xaGtypBindTmap(tparams, targs, null) : null);
+            const tmap = (al_truthy(isgen) ? xaTaBindSubmap(tparams, targs, null) : null);
             const vfields = xaGtypRawList(rawfields, tmap, st0, null);
             const rt = (
               al_truthy(isgen)
@@ -1046,7 +1046,7 @@ export function xaGtypNarrowStructType(base: unknown, cur: unknown, truth: unkno
     }
   } else if ((pairp(inner) && al_equal(head(inner), "u"))) {
     const ms = xaGtypUMembers([inner], null);
-    if (al_truthy(xaGtypUUnkMemberP(ms))) {
+    if (al_truthy(xaAirOptBwAnyNilP(ms))) {
       return null;
     } else {
       return xaGtypNarrowOrSp(base, ms, isopt, truth, boxed, subst, st0);
@@ -1163,17 +1163,6 @@ export function xaGtypUMembers(stk: unknown, acc: unknown): unknown {
   }
 }
 
-/** True when a member list holds an unknown member (`any`), which would absorb a narrowed union into `any`. */
-export function xaGtypUUnkMemberP(ms: unknown): unknown {
-  if ((ms === null)) {
-    return null;
-  } else if ((head(ms) === null)) {
-    return true;
-  } else {
-    return xaGtypUUnkMemberP(tail(ms));
-  }
-}
-
 /**
  * Narrows a fold's two-sided union `u` through 1-arg builtin predicate `bn` member by member, as a closed union narrows
  * (`xa-gtyp-narrow-or-pred`): a held `functionp` keeps `(fn (Port) i64)` rather than the bare `fn` that accepts every
@@ -1182,7 +1171,7 @@ export function xaGtypUUnkMemberP(ms: unknown): unknown {
  */
 export function xaGtypNarrowUPred(bn: unknown, u: unknown, isopt: unknown, truth: unknown, st0: unknown): unknown {
   const ms = xaGtypUMembers([u], null);
-  if (al_truthy(xaGtypUUnkMemberP(ms))) {
+  if (al_truthy(xaAirOptBwAnyNilP(ms))) {
     return null;
   } else if ((al_truthy(truth) && (xaGtypOrFilterMay(bn, ms, st0, null) === null))) {
     return cons(true, "__err__");
@@ -1647,15 +1636,6 @@ export function xaGtypGenPredP(rhn: unknown, base: unknown, funs: unknown, st0: 
   }
 }
 
-/** Pushes every condition in `xs` paired with polarity `truth` onto narrowing worklist `stk`. */
-export function xaGtypNarrowPush(xs: unknown, truth: unknown, stk: unknown): unknown {
-  if ((xs === null)) {
-    return stk;
-  } else {
-    return xaGtypNarrowPush(tail(xs), truth, cons(cons(head(xs), truth), stk));
-  }
-}
-
 /**
  * Polarity-aware flow-sensitive type narrowing for `if`, `cond`, `and`, `or` handling nullable vars,
  * `(null x)`, `(not c)`, builtin type predicates, genuine `<struct>-p`/`<data>-p` predicates, and ADT tags.
@@ -1691,7 +1671,7 @@ export function xaGtypNarrowEnvLoop(stk: unknown, env: unknown, state: unknown, 
         case sym("and"):
         {
           if (al_truthy(truth)) {
-            return xaGtypNarrowEnvLoop(xaGtypNarrowPush(reverse(args), true, rem), env, state, dyn);
+            return xaGtypNarrowEnvLoop(xaAirOptKdAddRefAliases(reverse(args), true, rem), env, state, dyn);
           } else {
             return xaGtypNarrowEnvLoop(rem, env, state, dyn);
           }
@@ -1699,7 +1679,7 @@ export function xaGtypNarrowEnvLoop(stk: unknown, env: unknown, state: unknown, 
         case sym("or"):
         {
           if ((truth === null)) {
-            return xaGtypNarrowEnvLoop(xaGtypNarrowPush(reverse(args), null, rem), env, state, dyn);
+            return xaGtypNarrowEnvLoop(xaAirOptKdAddRefAliases(reverse(args), null, rem), env, state, dyn);
           } else if ((pairp(args) && (tail(args) === null))) {
             return xaGtypNarrowEnvLoop(cons(cons(head(args), true), rem), env, state, dyn);
           } else {
@@ -2101,7 +2081,7 @@ export function xaGtypLitCtorExprP(e: unknown, env: unknown, state: unknown): un
   return (
     pairp(e)
       ? (
-        al_truthy(xaProperListP(e))
+        al_truthy(xaAsmProperListP(e))
           ? (
             symbolp(head(e))
               ? (
@@ -2111,7 +2091,7 @@ export function xaGtypLitCtorExprP(e: unknown, env: unknown, state: unknown): un
                     if ((al_equal(hs, "list") || al_equal(hs, "vec"))) {
                       return xaGtypBuiltinHeadP(hs, env, state);
                     } else if (al_equal(hs, "quote")) {
-                      return (pairp(tail(e)) ? (pairp(nth(1n, e)) ? xaProperListP(nth(1n, e)) : null) : null);
+                      return (pairp(tail(e)) ? (pairp(nth(1n, e)) ? xaAsmProperListP(nth(1n, e)) : null) : null);
                     } else if (al_equal(hs, "__xa_vec_lit")) {
                       return true;
                     } else {
@@ -2875,13 +2855,13 @@ export function xaGtypLitListLen(x: unknown, env: unknown, state: unknown): unkn
     return null;
   } else if ((symbolp(head(x)) && al_equal(al_str(head(x)), "quote") && al_equal(xaListLen(tail(x)), 1n))) {
     const q = nth(1n, x);
-    if ((pairp(q) && al_truthy(xaProperListP(q)))) {
+    if ((pairp(q) && al_truthy(xaAsmProperListP(q)))) {
       return xaListLen(q);
     } else {
       return null;
     }
   } else if ((symbolp(head(x)) &&
-    al_truthy(xaProperListP(x)) &&
+    al_truthy(xaAsmProperListP(x)) &&
     al_equal(xaBiName(al_str(head(x))), "list") &&
     al_truthy(xaGtypUnshadowedBiP(al_str(head(x)), env, state)))) {
     return xaListLen(tail(x));
@@ -3213,7 +3193,7 @@ export function xaGtypEvalVecsetStruct(hn: unknown, tp: unknown, name: unknown, 
     al_truthy(xaFixnumFits(idx)) &&
     (idx >= 1n) &&
     (idx <= xaListLen(nth(2n, tm))))) {
-    const tmap = xaGtypBindTmap(nth(1n, tm), targs, null);
+    const tmap = xaTaBindSubmap(nth(1n, tm), targs, null);
     const expf = xaGtypRawEval(nth((idx - 1n), nth(2n, tm)), tmap, st0, null);
     if (((!(xaGtypDeref(expf, head(dyn1)) === null)) && (xaGtypDeref(tval, head(dyn1)) === null))) {
       return cons(wide, dyn1);
@@ -3316,7 +3296,7 @@ export function xaGtypSlotStrictFitP(stk: unknown, subst: unknown): unknown {
       } else if ((al_equal(nth(1n, a), "tuple") &&
         al_equal(nth(1n, b), "vec") &&
         al_equal(xaListLen(nth(2n, b)), 1n))) {
-        return xaGtypSlotStrictFitP(xaGtypPushAllToOne(nth(2n, a), head(nth(2n, b)), rem), subst);
+        return xaGtypSlotStrictFitP(xaAirOptKdAddRefAliases(nth(2n, a), head(nth(2n, b)), rem), subst);
       } else if ((al_equal(nth(1n, a), "pair") &&
         al_equal(xaListLen(nth(2n, a)), 2n) &&
         al_equal(nth(1n, b), "list") &&
@@ -3357,7 +3337,7 @@ export function xaGtypFitsAllSlots(ts: unknown, tval: unknown, dyn: unknown): un
  */
 export function xaGtypVecsetObl(t0: unknown, tval: unknown, subst: unknown): unknown {
   const own = ((pairp(t0) && al_equal(head(t0), "h")) ? xaGtypHetOwnObl(t0, subst) : ((pairp(t0) && al_equal(head(t0), "g") && al_equal(nth(1n, t0), "tuple")) ? xaGtypHetOblCollect(nth(2n, t0), subst, null) : xaGtypHetOblCollect([t0], subst, null)));
-  return xaGtypHetOblUnion(own, xaGtypHetOblCollect([tval], subst, null));
+  return xaAirWproofAtomsUnion(own, xaGtypHetOblCollect([tval], subst, null));
 }
 
 /**
@@ -3686,7 +3666,7 @@ export function xaGtypQuoteAddHds(val: unknown, subst: unknown, hds: unknown, hn
     const d = ((subst === null) ? val : xaGtypDeref(val, subst));
     if ((d === null)) {
       return cons(sym("bad"), hn);
-    } else if (al_truthy(xaGtypOrMemberP(d, hds))) {
+    } else if (al_truthy(xaAirH2lBceMemP(d, hds))) {
       return cons(hds, hn);
     } else if ((hn >= xaGtypOrLim())) {
       return cons(sym("bad"), hn);
@@ -3786,7 +3766,7 @@ export function xaGtypQuoteEval(qv: unknown, kstk: unknown, dyn: unknown): unkno
       const flat = xaGtypQuoteFlatList(qv, sym("init"), null, null);
       if ((!(al_eq(flat, sym("fallback"))))) {
         return xaGtypQuoteCont(flat, kstk, dyn);
-      } else if (al_truthy(xaProperListP(qv))) {
+      } else if (al_truthy(xaAsmProperListP(qv))) {
         return xaGtypQuoteEval(head(qv), cons([3n, sym("init"), null, null, 0n, tail(qv), null], kstk), dyn);
       } else {
         return xaGtypQuoteEval(head(qv), cons([1n, tail(qv)], kstk), dyn);
@@ -3810,7 +3790,7 @@ export function xaGtypQuoteAddHdsRaw(val: unknown, subst: unknown, hds: unknown,
     const d = xaGtypDeref(val, subst);
     if ((d === null)) {
       return cons(sym("bad"), hn);
-    } else if (al_truthy(xaGtypOrMemberP(d, hds))) {
+    } else if (al_truthy(xaAirH2lBceMemP(d, hds))) {
       return cons(hds, hn);
     } else if ((hn >= xaGtypOrLim())) {
       return cons(sym("bad"), hn);
@@ -3859,7 +3839,7 @@ export function xaGtypQuoteContElem(fr: unknown, rem: unknown, val: unknown, dyn
   const sval = ((al_eq(acc, sym("init")) || al_truthy(wasHet) || (val === null)) ? null : (stringp(val) ? val : xaGtypStripVecTp(val)));
   if (((!(sval === null)) && al_equal(sval, acc))) {
     const hr = (
-      (al_eq(hds, sym("bad")) || al_truthy(xaGtypOrMemberP(val, hds)))
+      (al_eq(hds, sym("bad")) || al_truthy(xaAirH2lBceMemP(val, hds)))
         ? cons(hds, hn)
         : xaGtypQuoteAddHdsRaw(val, head(dyn), hds, hn)
     );
@@ -3958,20 +3938,9 @@ export function xaGtypQuoteCont(val: unknown, kstk: unknown, dyn: unknown): unkn
   }
 }
 
-/** Predicate returning `t` when every element in a raw parameter type list is `nil` (unannotated). */
-export function xaGtypAllNilP(xs: unknown): unknown {
-  if ((xs === null)) {
-    return true;
-  } else if ((!(head(xs) === null))) {
-    return null;
-  } else {
-    return xaGtypAllNilP(tail(xs));
-  }
-}
-
 /** Tests whether a recorded `" ?gfn:"` raw signature has no declared parameter or return type annotations. */
 export function xaGtypRawsigUntypedP(ghit: unknown): unknown {
-  return ((ghit === null) ? true : ((tail(ghit) === null) ? xaGtypAllNilP(head(ghit)) : null));
+  return ((ghit === null) ? true : ((tail(ghit) === null) ? xaAirOptKdAllNilP(head(ghit)) : null));
 }
 
 /** Erases a freshly allocated unification variable `("uv" gid)` to `nil` (`any`) when it remained unconstrained. */
@@ -4080,10 +4049,10 @@ export function xaGtypAppendObl(ts: unknown, subst: unknown, acc: unknown): unkn
     return acc;
   } else {
     const d = xaGtypDeref(head(ts), subst);
-    return xaGtypAppendObl(tail(ts), subst, ((pairp(d) && al_equal(head(d), "h")) ? xaGtypHetOblUnion(acc, xaGtypHetOwnObl(d, subst)) : ((xaGtypEffClaimNegP(d, subst) === null) ? acc : ((pairp(d) &&
+    return xaGtypAppendObl(tail(ts), subst, ((pairp(d) && al_equal(head(d), "h")) ? xaAirWproofAtomsUnion(acc, xaGtypHetOwnObl(d, subst)) : ((xaGtypEffClaimNegP(d, subst) === null) ? acc : ((pairp(d) &&
       al_equal(head(d), "g") &&
       al_equal(nth(1n, d), "list") &&
-      al_equal(xaListLen(nth(2n, d)), 1n)) ? xaGtypHetOblUnion(acc, [xaGtypResolveEval(head(nth(2n, d)), subst, null)]) : xaGtypHetOblUnion(acc, [xaGtypResolveEval(d, subst, null)])))));
+      al_equal(xaListLen(nth(2n, d)), 1n)) ? xaAirWproofAtomsUnion(acc, [xaGtypResolveEval(head(nth(2n, d)), subst, null)]) : xaAirWproofAtomsUnion(acc, [xaGtypResolveEval(d, subst, null)])))));
   }
 }
 

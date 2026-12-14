@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 145 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 142 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -85,14 +85,6 @@ def xa_air_h2l_subst_op(opnd, subst):
         else:
             return opnd
 
-# Copy the checked prefix only after finding a changed operand.
-# local
-def xa_air_h2l_subst_prefix(ops, stop, acc):
-    if al_eq(ops, stop):
-        return acc
-    else:
-        return xa_air_h2l_subst_prefix(tail(ops), stop, cons(head(ops), acc))
-
 # Rewrite the suffix once the first alias is found.
 # local
 def xa_air_h2l_subst_tail(ops, subst, acc):
@@ -111,7 +103,7 @@ def xa_air_h2l_subst_scan(ops, orig, subst):
         if al_eq(next, head(ops)):
             return xa_air_h2l_subst_scan(tail(ops), orig, subst)
         else:
-            return xa_air_h2l_subst_tail(tail(ops), subst, cons(next, xa_air_h2l_subst_prefix(orig, ops, None)))
+            return xa_air_h2l_subst_tail(tail(ops), subst, cons(next, xa_x64_compact_tc_prefix(orig, ops, None)))
 
 # Reuse the original operand list unless the refine/check map actually rewrites it.
 def xa_air_h2l_subst_ops(ops, subst):
@@ -1711,19 +1703,10 @@ def xa_air_h2l_short_str_const(opnd, valtbl, blocks, dkmap):
                 if (pairp(iargs) and al_eq(xa_air_v_op_tag(head(iargs)), sym("imm-data")))
                 else None
             )
-            if (stringp(s) and al_truthy(xa_air_h2l_ascii_p(s, 0, al_len(s)))):
+            if (stringp(s) and al_truthy(xa_air_l_symcase_ascii_p(s, 0, al_len(s)))):
                 return s
             else:
                 return None
-
-# True when every byte of `s` from index `i` is 7-bit ASCII.
-def xa_air_h2l_ascii_p(s, i, n):
-    if (i >= n):
-        return True
-    elif (al_at(s, i) >= 128):
-        return None
-    else:
-        return xa_air_h2l_ascii_p(s, al_wrap((i + 1)), n)
 
 # Little-endian word of the bytes of `s` from `off` (at most 8, fewer at the end; `mul` = 256^k); ASCII keeps it
 # below 2^63.
@@ -2957,7 +2940,7 @@ def xa_air_h2l_getor_callee(args, dsts, attrs, valtbl, blocks, st):
         al_num_eq(xa_list_len(args), 4) and
         pairp(dsts) and
         (tail(dsts) is None) and
-        ((xa_air_v_dst_type(head(dsts)) is None) or al_equal(xa_air_v_dst_type(head(dsts)), "val")) and
+        ((xa_air_v_param_type(head(dsts)) is None) or al_equal(xa_air_v_param_type(head(dsts)), "val")) and
         al_eq(xa_air_v_op_tag(nth(1, args)), sym("var")) and
         al_eq(xa_air_v_op_tag(nth(2, args)), sym("var")) and
         al_eq(xa_air_v_op_tag(nth(3, args)), sym("var")) and
@@ -3233,13 +3216,7 @@ def xa_air_h2l_emit_f64_to_int(rtn, x_op, kf, dst, st):
     ir = xa_air_h2l_emit_fresh("i64", "l.cvt.i64.f64", [[sym("var"), head(fr)]], tail(fr))
     shr = xa_air_h2l_emit_fresh("i64", "l.shl", [[sym("var"), head(ir)], [sym("imm-i"), 3]], tail(ir))
     bkr = xa_air_h2l_emit_fresh("i64", "l.sar", [[sym("var"), head(shr)], [sym("imm-i"), 3]], tail(shr))
-    st1 = xa_air_h2l_word_guard(
-        "l.eq",
-        [[sym("var"), head(bkr)], [sym("var"), head(ir)]],
-        sblk,
-        src,
-        tail(bkr)
-    )
+    st1 = xa_air_h2l_guard("l.eq", [[sym("var"), head(bkr)], [sym("var"), head(ir)]], sblk, src, tail(bkr))
     wr = xa_air_h2l_emit_fresh_attrs("val", "l.fix.word", [[sym("var"), head(shr)]], [["tag0", True]], st1)
     st2 = xa_air_h2l_close_blk(xa_air_h2l_jump_term(jblk, [head(wr)], src), tail(wr))
     st3 = xa_air_h2l_open_blk(sblk, None, ["cold"], st2)
@@ -3563,7 +3540,6 @@ def xa_air_h2l_phi_blks_num_p(blocks, b, nb, bname, pos, valtbl, kmap, fuel, see
             return xa_air_h2l_phi_blks_num_p(blocks, al_wrap((b + 1)), nb, bname, pos, valtbl, kmap, fuel, r)
 
 # Return 0-based index of parameter `vn` in `bparams`, or -1 if absent.
-# local
 def xa_air_h2l_bparam_pos(bparams, vn, i):
     if (bparams is None):
         return -1
@@ -4037,7 +4013,7 @@ def xa_air_h2l_inst_h(ins, op0, op, dsts, orig_args, args, facts, src, attrs, su
         elif al_eq(xa_air_v_op_tag(a0), sym("var")):
             return st0
         else:
-            d0ty = (xa_air_v_dst_type(head(dsts)) if pairp(dsts) else None)
+            d0ty = (xa_air_v_param_type(head(dsts)) if pairp(dsts) else None)
             ty = ("val" if (d0ty is None) else d0ty)
             if al_equal(ty, "i64"):
                 return xa_air_h2l_emit_facts(dsts, "l.add", [a0, [sym("imm-i"), 0]], facts, attrs, st0)
@@ -5220,7 +5196,7 @@ def xa_air_h2l_lower_arith_or_rt(ins, op, dsts, orig_args, args, facts, src, att
 def xa_air_h2l_inst_slow(ins, op, dsts, orig_args, args, facts, src, attrs, valtbl, blocks, st0):
     kmap = xa_air_h2l_st_kmap(st0)
     dst = (nth(0, head(dsts)) if pairp(dsts) else None)
-    d0ty = (xa_air_v_dst_type(head(dsts)) if pairp(dsts) else None)
+    d0ty = (xa_air_v_param_type(head(dsts)) if pairp(dsts) else None)
     has_a0 = pairp(args)
     has_a1 = (pairp(tail(args)) if al_truthy(has_a0) else None)
     ak0 = (None if (attrs is None) else tail(xa_air_v_get_attr(attrs, "k0")))
@@ -5366,16 +5342,6 @@ def xa_air_h2l_vs_action(dsts, vs):
     else:
         return None
 
-# True when operand list `args` references SSA variable `vn`.
-# local
-def xa_air_h2l_args_has_var_p(args, vn):
-    if (args is None):
-        return None
-    elif (al_eq(xa_air_v_op_tag(head(args)), sym("var")) and al_equal(xa_air_v_op_arg1(head(args)), vn)):
-        return True
-    else:
-        return xa_air_h2l_args_has_var_p(tail(args), vn)
-
 # True when `insts[j..lim)` reaches an `h.fx.*` instruction consuming `dst` after only pure non-trapping `h.const`/`copy` ops.
 # local
 def xa_air_h2l_fx_next_p(insts, j, lim, dst):
@@ -5394,7 +5360,7 @@ def xa_air_h2l_fx_next_p(insts, j, lim, dst):
                 al_equal(nop, "h.fx.shr") or
                 al_equal(nop, "h.fx.div") or
                 al_equal(nop, "h.fx.mod")) and
-            al_truthy(xa_air_h2l_args_has_var_p(xa_air_inst_args(ni), dst))):
+            al_truthy(xa_air_w13b_flat_ops_has_var_p(xa_air_inst_args(ni), dst))):
             return True
         else:
             return None

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 115 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 112 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -128,7 +128,7 @@ def xa_trat_parse_decls(es, disp, tlow, tps, ctx, seen, acc):
         e = head(es)
         _sh = (
             True
-            if (al_truthy(xa_proper_list_p(e)) and
+            if (al_truthy(xa_asm_proper_list_p(e)) and
                 pairp(tail(e)) and
                 symbolp(nth(1, e)) and
                 (not (nth(1, e) is None)) and
@@ -150,7 +150,7 @@ def xa_trat_bare_env(assocs, tps, binds, acc):
     else:
         a = head(assocs)
         rep = (
-            cons(string_to_symbol(nth(1, a)), xa_tr_syms(tps, None))
+            cons(string_to_symbol(nth(1, a)), xa_mac_strs_to_syms(tps, None))
             if (binds is None)
             else xa_trat_bind_of(head(a), binds)
         )
@@ -191,7 +191,7 @@ def xa_trat_bare_list(xs, env, acc):
     if (xs is None):
         return reverse(acc)
     elif (pairp(xs) is None):
-        return xa_tr_rev_onto(acc, xa_trat_bare_ty1(xs, env))
+        return xa_obj_wasm_bs(acc, xa_trat_bare_ty1(xs, env))
     else:
         return xa_trat_bare_list(tail(xs), env, cons(xa_trat_bare_ty1(head(xs), env), acc))
 
@@ -219,7 +219,7 @@ def xa_trat_bare_ms_loop(ms, env, acc):
 # Rewrites one method entry: `(def m params -> R body ...)` (default or impl method) or `(m params -> R ...)`.
 def xa_trat_bare_entry(m, env):
     if ((
-        ((symbolp(head(m)) and pairp(tail(m))) if al_truthy(xa_proper_list_p(m)) else None)
+        ((symbolp(head(m)) and pairp(tail(m))) if al_truthy(xa_asm_proper_list_p(m)) else None)
         if pairp(m)
         else None
     ) is None):
@@ -236,7 +236,7 @@ def xa_trat_bare_sig(xs, env, body):
     ps = head(xs)
     nps = (
         xa_tr_dm_binders(ps, None, xa_avl_put(" ?bare", env, None), None)
-        if al_truthy(xa_proper_list_p(ps))
+        if al_truthy(xa_asm_proper_list_p(ps))
         else ps
     )
     rest = tail(xs)
@@ -280,7 +280,7 @@ def xa_trat_parse_bindings(es, trec, tdisp, tydisp, ivs, ctx, acc):
         e = head(es)
         _sh = (
             True
-            if (al_truthy(xa_proper_list_p(e)) and
+            if (al_truthy(xa_asm_proper_list_p(e)) and
                 al_equal(xa_list_len(e), 3) and
                 symbolp(nth(1, e)) and
                 (not (nth(1, e) is None)))
@@ -340,7 +340,7 @@ def xa_trat_chk_bind_loop(stk, whole, adisp, ivs, ctx):
         elif ((
             (
                 (symbolp(head(x)) and al_bool((not (head(x) is None))))
-                if al_truthy(xa_proper_list_p(x))
+                if al_truthy(xa_asm_proper_list_p(x))
                 else None
             )
             if pairp(x)
@@ -371,7 +371,7 @@ def xa_trat_bind_kids(x, whole, adisp, ivs, ctx):
             return [nth(1, pr)]
         else:
             return None
-    elif (al_equal(h, "fn") and pairp(tail(x)) and al_truthy(xa_proper_list_p(nth(1, x)))):
+    elif (al_equal(h, "fn") and pairp(tail(x)) and al_truthy(xa_asm_proper_list_p(nth(1, x)))):
         return xa_append_fast(nth(1, x), xa_trat_fn_tail(tail(tail(x))))
     elif al_truthy(xa_trat_refined_alias_p(h, ctx)):
         raise RuntimeError(("Type error: associated type " + (adisp + (" cannot be bound to the refined alias " + (str(head(x)) + "; bind its base type")))))
@@ -402,14 +402,7 @@ def xa_trat_bind_dyn_kids(spec, whole, adisp, ctx):
         if (xa_trmp_trec(tlow, ctx) is None)
         else True
     )
-    return xa_trat_dyn_eff_kids(nth(1, p), xa_trat_dyn_val_kids(nth(2, p), None))
-
-# Collects the value types of `(name . type)` associated-type bindings inside a `(dyn ...)` spec.
-def xa_trat_dyn_val_kids(bs, acc):
-    if (bs is None):
-        return acc
-    else:
-        return xa_trat_dyn_val_kids(tail(bs), cons(tail(head(bs)), acc))
+    return xa_trat_dyn_eff_kids(nth(1, p), xa_air_ra_liv_ec_srcs(nth(2, p), None))
 
 # Flattens `(dyn ...)` effect arguments (bare `!cap` or `(!cap1 !cap2)`) onto `acc` for symbol validation.
 def xa_trat_dyn_eff_kids(es, acc):
@@ -427,7 +420,7 @@ def xa_trat_fn_tail(xs):
         return None
     elif (pairp(tail(xs)) and
         pairp(nth(1, xs)) and
-        al_truthy(xa_proper_list_p(nth(1, xs))) and
+        al_truthy(xa_asm_proper_list_p(nth(1, xs))) and
         symbolp(head(nth(1, xs))) and
         al_truthy(xa_sym_bang_p(head(nth(1, xs))))):
         return cons(head(xs), xa_append_fast(nth(1, xs), tail(tail(xs))))
@@ -470,7 +463,7 @@ def xa_trat_note_alias(f, disp, ctx):
     ref = (
         (
             (al_equal(xa_list_len(b), 3) and (symbolp(nth(1, b)) and pairp(nth(2, b))))
-            if al_truthy(xa_proper_list_p(b))
+            if al_truthy(xa_asm_proper_list_p(b))
             else None
         )
         if pairp(b)
@@ -531,7 +524,7 @@ def xa_trat_norm_list(xs, ctx, self, bud, path, acc):
     if (xs is None):
         return cons(reverse(acc), bud)
     elif (pairp(xs) is None):
-        return cons(xa_tr_rev_onto(acc, xs), bud)
+        return cons(xa_obj_wasm_bs(acc, xs), bud)
     else:
         r = xa_trat_norm1(head(xs), ctx, self, bud, path)
         return xa_trat_norm_list(tail(xs), ctx, self, tail(r), path, cons(head(r), acc))
@@ -654,7 +647,7 @@ def xa_trat_skolem_list(xs, tps, ctx, acc):
     if (xs is None):
         return reverse(acc)
     elif (pairp(xs) is None):
-        return xa_tr_rev_onto(acc, xs)
+        return xa_obj_wasm_bs(acc, xs)
     else:
         return xa_trat_skolem_list(tail(xs), tps, ctx, cons(xa_trat_skolemize1(head(xs), tps, ctx), acc))
 
@@ -734,17 +727,10 @@ def xa_trat_add_skolems_1(projs, tps, ctx, hs):
     fixed = (xa_trat_eq_lookup(xa_tr_ty_key(p), tail(eh)) if al_truthy(eh) else None)
     nm = xa_trat_skolem_name(p)
     bs = xa_trat_assoc_bounds(string_downcase(str(head(p))), ctx)
-    if (al_truthy(fixed) or al_truthy(xa_str_in_list_p(nm, xa_trat_sym_names(hs, None)))):
+    if (al_truthy(fixed) or al_truthy(xa_str_in_list_p(nm, xa_fev_sym_names(hs, None)))):
         return xa_trat_add_skolems(tail(projs), tps, ctx, hs)
     else:
         return xa_trat_add_skolems(tail(projs), xa_avl_put(nm, bs, tps), ctx, cons(string_to_symbol(nm), hs))
-
-# Lowercase names of a symbol list.
-def xa_trat_sym_names(xs, acc):
-    if (xs is None):
-        return reverse(acc)
-    else:
-        return xa_trat_sym_names(tail(xs), cons(string_downcase(str(head(xs))), acc))
 
 # Declared bounds of an associated type (lowercase trait names), from its owning trait's record.
 def xa_trat_assoc_bounds(alow, ctx):
@@ -797,7 +783,7 @@ def xa_trat_ty_has_ref_p(stk, tps, tnames, ctx):
         elif ((
             (
                 (symbolp(head(x)) and al_bool((not (head(x) is None))))
-                if al_truthy(xa_proper_list_p(x))
+                if al_truthy(xa_asm_proper_list_p(x))
                 else None
             )
             if pairp(x)
@@ -815,7 +801,7 @@ def xa_trat_ty_has_ref_p(stk, tps, tnames, ctx):
                 return True
             elif al_truthy(xa_rec_type_p(x)):
                 return xa_trat_ty_has_ref_p(xa_trat_rec_ref_kids(tail(x), rem), tps, tnames, ctx)
-            elif (al_equal(h, "fn") and pairp(tail(x)) and al_truthy(xa_proper_list_p(nth(1, x)))):
+            elif (al_equal(h, "fn") and pairp(tail(x)) and al_truthy(xa_asm_proper_list_p(nth(1, x)))):
                 return xa_trat_ty_has_ref_p(xa_append_fast(nth(1, x), xa_append_fast(xa_trat_fn_tail(tail(tail(x))), rem)), tps, tnames, ctx)
             else:
                 return xa_trat_ty_has_ref_p(xa_append_fast(tail(x), rem), tps, tnames, ctx)
@@ -830,7 +816,7 @@ def xa_trat_ref_collect(forms, acc, ctx):
         if (pairp(f) and
             symbolp(head(f)) and
             al_equal(string_downcase(str(head(f))), "type") and
-            al_truthy(xa_proper_list_p(f)) and
+            al_truthy(xa_asm_proper_list_p(f)) and
             al_equal(xa_list_len(f), 3)):
             disp = xa_tr_hdr_disp(nth(1, f))
             if (disp is None):
@@ -841,7 +827,7 @@ def xa_trat_ref_collect(forms, acc, ctx):
         elif (pairp(f) and
             symbolp(head(f)) and
             al_equal(string_downcase(str(head(f))), "__xa_type_meta") and
-            al_truthy(xa_proper_list_p(f)) and
+            al_truthy(xa_asm_proper_list_p(f)) and
             (xa_list_len(f) >= 5) and
             stringp(nth(1, f))):
             low = string_downcase(nth(1, f))
@@ -1027,7 +1013,11 @@ def xa_trat_iface_strip(defs, atset, acc):
 # One definition of `xa-trat-iface-strip`.
 def xa_trat_strip_def(f, atset):
     if ((
-        ((xa_proper_list_p(nth(2, f)) if pairp(tail(tail(f))) else None) if pairp(tail(f)) else None)
+        (
+            (xa_asm_proper_list_p(nth(2, f)) if pairp(tail(tail(f))) else None)
+            if pairp(tail(f))
+            else None
+        )
         if pairp(f)
         else None
     ) is None):
@@ -1061,17 +1051,6 @@ def xa_trat_strip_params(ps, atset, acc):
             acc
         ))
 
-# Tests whether a list is a proper list of non-empty strings.
-def xa_trmp_strs_p(xs):
-    if (xs is None):
-        return True
-    elif (pairp(xs) is None):
-        return None
-    elif al_truthy(xa_tr_meta_str_p(head(xs))):
-        return xa_trmp_strs_p(tail(xs))
-    else:
-        return None
-
 # Validates the method tuples of a meta2 trait record.
 def xa_trmp_valid_methods2_p(ms):
     if (ms is None):
@@ -1079,7 +1058,7 @@ def xa_trmp_valid_methods2_p(ms):
     elif (pairp(ms) is None):
         return None
     elif (pairp(head(ms)) and
-        al_truthy(xa_proper_list_p(head(ms))) and
+        al_truthy(xa_asm_proper_list_p(head(ms))) and
         al_equal(xa_list_len(head(ms)), 5) and
         al_truthy(xa_tr_meta_str_p(nth(0, head(ms)))) and
         al_truthy(xa_tr_valid_params_p(nth(1, head(ms)))) and
@@ -1097,7 +1076,7 @@ def xa_trmp_valid_smaps_p(sm, n):
     elif (pairp(sm) is None):
         return None
     elif (pairp(head(sm)) and
-        al_truthy(xa_proper_list_p(head(sm))) and
+        al_truthy(xa_asm_proper_list_p(head(sm))) and
         al_truthy(xa_tr_meta_str_p(head(head(sm)))) and
         pairp(tail(head(sm))) and
         al_truthy(xa_trmp_idxs_p(tail(head(sm)), n))):
@@ -1121,10 +1100,10 @@ def xa_trmp_valid_assocs_p(as_):
     elif (pairp(as_) is None):
         return None
     elif (pairp(head(as_)) and
-        al_truthy(xa_proper_list_p(head(as_))) and
+        al_truthy(xa_asm_proper_list_p(head(as_))) and
         al_equal(xa_list_len(head(as_)), 2) and
         al_truthy(xa_tr_meta_str_p(head(head(as_)))) and
-        al_truthy(xa_trmp_strs_p(nth(1, head(as_))))):
+        al_truthy(xa_tr_valid_effs_p(nth(1, head(as_))))):
         return xa_trmp_valid_assocs_p(tail(as_))
     else:
         return None
@@ -1143,7 +1122,7 @@ def xa_trmp_valid_trait2_p(m):
                                         (
                                             (
                                                 (
-                                                    (xa_trmp_strs_p(nth(7, m)) if al_truthy(xa_trmp_valid_assocs_p(nth(6, m))) else None)
+                                                    (xa_tr_valid_effs_p(nth(7, m)) if al_truthy(xa_trmp_valid_assocs_p(nth(6, m))) else None)
                                                     if (xa_trmp_self_super_p(nth(5, m), nth(1, m)) is None)
                                                     else None
                                                 )
@@ -1159,7 +1138,7 @@ def xa_trmp_valid_trait2_p(m):
                                     if al_truthy(xa_trmp_fresh_p(xa_trmp_lows_of(nth(3, m), None), None))
                                     else None
                                 )
-                                if al_truthy(xa_trmp_strs_p(nth(3, m)))
+                                if al_truthy(xa_tr_valid_effs_p(nth(3, m)))
                                 else None
                             )
                             if pairp(nth(3, m))
@@ -1177,7 +1156,7 @@ def xa_trmp_valid_trait2_p(m):
             if al_truthy(xa_str_in(str(xa_list_len(m)), "8", "9"))
             else None
         )
-        if al_truthy(xa_proper_list_p(m))
+        if al_truthy(xa_asm_proper_list_p(m))
         else None
     )
 
@@ -1196,7 +1175,7 @@ def xa_trmp_tgx_cons_p(cs):
         return True
     elif (pairp(cs) and
         pairp(head(cs)) and
-        al_truthy(xa_proper_list_p(head(cs))) and
+        al_truthy(xa_asm_proper_list_p(head(cs))) and
         symbolp(head(head(cs))) and
         (not (head(head(cs)) is None)) and
         pairp(tail(head(cs))) and
@@ -1216,7 +1195,7 @@ def xa_trmp_tgx_tyx_p(stk):
         return xa_trmp_tgx_tyx_p(tail(stk))
     elif (numberp(head(stk)) and (f64p(head(stk)) is None) and (head(stk) >= 0)):
         return xa_trmp_tgx_tyx_p(tail(stk))
-    elif (pairp(head(stk)) and al_truthy(xa_proper_list_p(head(stk)))):
+    elif (pairp(head(stk)) and al_truthy(xa_asm_proper_list_p(head(stk)))):
         return xa_trmp_tgx_tyx_p(xa_append_fast(head(stk), tail(stk)))
     else:
         return None
@@ -1274,7 +1253,7 @@ def xa_trmp_valid_pats_p(ps, ivs, seen, anchored):
             else None
         )
     elif (pairp(head(ps)) and
-        al_truthy(xa_proper_list_p(head(ps))) and
+        al_truthy(xa_asm_proper_list_p(head(ps))) and
         symbolp(head(head(ps))) and
         pairp(tail(head(ps)))):
         vs = xa_tr_lows(tail(head(ps)), None)
@@ -1319,7 +1298,7 @@ def xa_trmp_valid_impl2_p(m):
                                             (
                                                 (
                                                     (xa_trmp_valid_binds_p(nth(5, m)) if al_truthy(xa_tr_valid_impl_methods_p(nth(3, m))) else None)
-                                                    if al_truthy(xa_proper_list_p(nth(3, m)))
+                                                    if al_truthy(xa_asm_proper_list_p(nth(3, m)))
                                                     else None
                                                 )
                                                 if al_truthy(xa_trmp_ivars_used_p(xa_trmp_ivar_names(nth(4, m), None), nth(2, m)))
@@ -1337,10 +1316,10 @@ def xa_trmp_valid_impl2_p(m):
                                 if al_truthy(xa_trmp_valid_ivars_p(nth(4, m)))
                                 else None
                             )
-                            if al_truthy(xa_proper_list_p(nth(4, m)))
+                            if al_truthy(xa_asm_proper_list_p(nth(4, m)))
                             else None
                         )
-                        if al_truthy(xa_proper_list_p(nth(2, m)))
+                        if al_truthy(xa_asm_proper_list_p(nth(2, m)))
                         else None
                     )
                     if pairp(nth(2, m))
@@ -1352,7 +1331,7 @@ def xa_trmp_valid_impl2_p(m):
             if al_truthy(xa_str_in(str(xa_list_len(m)), "6", "7"))
             else None
         )
-        if al_truthy(xa_proper_list_p(m))
+        if al_truthy(xa_asm_proper_list_p(m))
         else None
     )
 
@@ -1360,7 +1339,7 @@ def xa_trmp_valid_impl2_p(m):
 def xa_trmp_valid_ivars_p(es):
     if (es is None):
         return True
-    elif (pairp(head(es)) and al_truthy(xa_trmp_strs_p(head(es)))):
+    elif (pairp(head(es)) and al_truthy(xa_tr_valid_effs_p(head(es)))):
         return xa_trmp_valid_ivars_p(tail(es))
     else:
         return None
@@ -1379,7 +1358,7 @@ def xa_trmp_valid_binds_p(bs):
     elif (pairp(bs) is None):
         return None
     elif (pairp(head(bs)) and
-        al_truthy(xa_proper_list_p(head(bs))) and
+        al_truthy(xa_asm_proper_list_p(head(bs))) and
         al_equal(xa_list_len(head(bs)), 2) and
         al_truthy(xa_tr_meta_str_p(head(head(bs)))) and
         (not (nth(1, head(bs)) is None))):
@@ -1397,7 +1376,7 @@ def xa_trmp_valid_meta_p(m):
     elif al_equal(h, "__xa_xif_feat"):
         return (
             (xa_str_in(nth(1, m), "t15", "t18", "t21") if al_equal(xa_list_len(m), 2) else None)
-            if al_truthy(xa_proper_list_p(m))
+            if al_truthy(xa_asm_proper_list_p(m))
             else None
         )
     else:
@@ -1454,7 +1433,7 @@ def xa_trmp_iface_lower_ms(ds, tlow, comp, acc):
             xa_def_hdr_name(nth(1, d))
             if (pairp(d) and
                 symbolp(head(d)) and
-                al_truthy(xa_proper_list_p(d)) and
+                al_truthy(xa_asm_proper_list_p(d)) and
                 pairp(tail(d)) and
                 pairp(tail(tail(d))) and
                 al_truthy(xa_trm_def_head_p(string_downcase(str(head(d))))))

@@ -1112,7 +1112,7 @@ func xaAirVLastArg(args any) any {
 func xaAirVAnyPtrDstP(dsts any) any {
 	if (dsts == nil) {
 		return nil
-	} else if alTruthy(xaAirVTypeIsP(xaAirVDstType(alHead(dsts)), "ptr")) {
+	} else if alTruthy(xaAirVTypeIsP(xaAirVParamType(alHead(dsts)), "ptr")) {
 		return true
 	} else {
 		return xaAirVAnyPtrDstP(alTail(dsts))
@@ -1181,7 +1181,7 @@ func xaAirVCheckTcOp(opstr any, args any, dsts any, valtbl any, privP any, fnNam
 							return alAnd(
 								(nrem == 1),
 								func() any {
-									return alAnd(pairp(dsts), func() any { return xaAirVTypeIsP(xaAirVDstType(alHead(dsts)), "i64") })
+									return alAnd(pairp(dsts), func() any { return xaAirVTypeIsP(xaAirVParamType(alHead(dsts)), "i64") })
 								},
 							)
 						},
@@ -1205,7 +1205,7 @@ func xaAirVCheckTcOp(opstr any, args any, dsts any, valtbl any, privP any, fnNam
 				e1 := func() any { if alEqual(xaListLen(dsts), 1) { return ep }; return xaAirVPushErr(ep, fnName, blkName, src, "l.tc.load must have 1 dst") }()
 				e2 := func() any {
 					if pairp(dsts) {
-						dty := xaAirVDstType(alHead(dsts))
+						dty := xaAirVParamType(alHead(dsts))
 						ea := func() any { if ((!(alTruthy(xaAirVTypeIsP(dty, "ptr")))) && ((mty == nil) || alTruthy(xaAirTypeEqP(dty, mty)))) { return e1 }; return xaAirVPushErr(e1, fnName, blkName, src, "l.tc.load dst type mismatches imm-type") }()
 						if (alTruthy(scannedP) && (xaAirVTypeIsP(dty, "val") == nil)) {
 							return xaAirVPushErr(
@@ -1686,7 +1686,7 @@ func xaAirVCheckCallSigRets(dsts any, frets any, idx any, cname any, fnName any,
 			xaCat4(opstr, " to ", cname, " return arity mismatch"),
 		)
 	} else {
-		dty := xaAirVDstType(alHead(dsts))
+		dty := xaAirVParamType(alHead(dsts))
 		rty := alHead(frets)
 		e1 := func() any {
 			if ((!(dty == nil)) && (!(rty == nil)) && alTruthy(xaAirTypeEqP(dty, rty))) {
@@ -1923,7 +1923,7 @@ func xaAirVCheckInstTypingMem(inst any, valtbl any, blocks any, dataMap any, fnM
 	dsts := xaAirInstDsts(inst)
 	src := xaAirInstSrc(inst)
 	ndsts := xaListLen(dsts)
-	d0ty := func() any { if pairp(dsts) { return xaAirVDstType(alHead(dsts)) }; return nil }()
+	d0ty := func() any { if pairp(dsts) { return xaAirVParamType(alHead(dsts)) }; return nil }()
 	if (alEqual(opstr, "l.load") ||
 		alEqual(opstr, "l.load.imm") ||
 		alEqual(opstr, "l.load.vol") ||
@@ -2143,7 +2143,7 @@ func xaAirVCheckInstTypingConv(inst any, valtbl any, blocks any, dataMap any, fn
 	dsts := xaAirInstDsts(inst)
 	src := xaAirInstSrc(inst)
 	ndsts := xaListLen(dsts)
-	d0ty := func() any { if pairp(dsts) { return xaAirVDstType(alHead(dsts)) }; return nil }()
+	d0ty := func() any { if pairp(dsts) { return xaAirVParamType(alHead(dsts)) }; return nil }()
 	if alEqual(opstr, "l.bitcast") {
 		hasTy := (pairp(args) && alEq(xaAirVOpTag(alHead(args)), alSym("imm-type")))
 		mty := func() any { if alTruthy(hasTy) { return xaAirVOpArg1(alHead(args)) }; return nil }()
@@ -2306,8 +2306,8 @@ func xaAirVCheckInstTypingConv(inst any, valtbl any, blocks any, dataMap any, fn
 		alEqual(opstr, "l.sub.c")) {
 		e1 := func() any {
 			if ((ndsts == 2) &&
-				alTruthy(xaAirVTypeIsP(xaAirVDstType(nth(0, dsts)), "i64")) &&
-				alTruthy(xaAirVTypeIsP(xaAirVDstType(nth(1, dsts)), "b1"))) {
+				alTruthy(xaAirVTypeIsP(xaAirVParamType(nth(0, dsts)), "i64")) &&
+				alTruthy(xaAirVTypeIsP(xaAirVParamType(nth(1, dsts)), "b1"))) {
 				return errs
 			} else {
 				return xaAirVPushErr(errs, fnName, blkName, src, alCat(opstr, " must have dsts (i64 b1)"))
@@ -2361,7 +2361,7 @@ func xaAirVCheckInstTypingCmp(inst any, valtbl any, blocks any, dataMap any, fnM
 	dsts := xaAirInstDsts(inst)
 	src := xaAirInstSrc(inst)
 	ndsts := xaListLen(dsts)
-	d0ty := func() any { if pairp(dsts) { return xaAirVDstType(alHead(dsts)) }; return nil }()
+	d0ty := func() any { if pairp(dsts) { return xaAirVParamType(alHead(dsts)) }; return nil }()
 	if (alEqual(opstr, "l.eq") ||
 		alEqual(opstr, "l.ne") ||
 		alEqual(opstr, "l.lt") ||
@@ -2553,7 +2553,7 @@ func xaAirVCheckInstTypingH(inst any, valtbl any, blocks any, dataMap any, fnMap
 	dsts := xaAirInstDsts(inst)
 	src := xaAirInstSrc(inst)
 	ndsts := xaListLen(dsts)
-	d0ty := func() any { if pairp(dsts) { return xaAirVDstType(alHead(dsts)) }; return nil }()
+	d0ty := func() any { if pairp(dsts) { return xaAirVParamType(alHead(dsts)) }; return nil }()
 	if alEqual(opstr, "h.refine") {
 		a0 := func() any { if pairp(args) { return nth(0, args) }; return nil }()
 		a1 := func() any { if (pairp(args) && pairp(alTail(args))) { return nth(1, args) }; return nil }()
@@ -2707,7 +2707,7 @@ func xaAirVCheckInstTypingVecA(inst any, valtbl any, blocks any, dataMap any, fn
 	dsts := xaAirInstDsts(inst)
 	src := xaAirInstSrc(inst)
 	ndsts := xaListLen(dsts)
-	d0ty := func() any { if pairp(dsts) { return xaAirVDstType(alHead(dsts)) }; return nil }()
+	d0ty := func() any { if pairp(dsts) { return xaAirVParamType(alHead(dsts)) }; return nil }()
 	if alEqual(opstr, "v.load") {
 		hasTy := (pairp(args) && alEq(xaAirVOpTag(alHead(args)), alSym("imm-type")))
 		mty := func() any { if alTruthy(hasTy) { return xaAirVOpArg1(alHead(args)) }; return nil }()
@@ -2862,7 +2862,7 @@ func xaAirVCheckInstTypingVecB(inst any, valtbl any, blocks any, dataMap any, fn
 	dsts := xaAirInstDsts(inst)
 	src := xaAirInstSrc(inst)
 	ndsts := xaListLen(dsts)
-	d0ty := func() any { if pairp(dsts) { return xaAirVDstType(alHead(dsts)) }; return nil }()
+	d0ty := func() any { if pairp(dsts) { return xaAirVParamType(alHead(dsts)) }; return nil }()
 	if alEqual(opstr, "v.extract") {
 		hasTy := (pairp(args) && alEq(xaAirVOpTag(alHead(args)), alSym("imm-type")))
 		mty := func() any { if alTruthy(hasTy) { return xaAirVOpArg1(alHead(args)) }; return nil }()
@@ -2983,7 +2983,7 @@ func xaAirVCheckInstTypingMisc(inst any, valtbl any, blocks any, dataMap any, fn
 	dsts := xaAirInstDsts(inst)
 	src := xaAirInstSrc(inst)
 	ndsts := xaListLen(dsts)
-	d0ty := func() any { if pairp(dsts) { return xaAirVDstType(alHead(dsts)) }; return nil }()
+	d0ty := func() any { if pairp(dsts) { return xaAirVParamType(alHead(dsts)) }; return nil }()
 	if alEqual(opstr, "l.clo.self") {
 		if ((ndsts == 1) && alTruthy(xaAirVTypeIsP(d0ty, "val"))) {
 			return errs
@@ -3097,7 +3097,7 @@ func xaAirVCheckInstTypingSys(inst any, valtbl any, blocks any, dataMap any, fnM
 	dsts := xaAirInstDsts(inst)
 	src := xaAirInstSrc(inst)
 	ndsts := xaListLen(dsts)
-	d0ty := func() any { if pairp(dsts) { return xaAirVDstType(alHead(dsts)) }; return nil }()
+	d0ty := func() any { if pairp(dsts) { return xaAirVParamType(alHead(dsts)) }; return nil }()
 	if alEqual(opstr, "l.sys") {
 		a0 := func() any { if pairp(args) { return nth(0, args) }; return nil }()
 		e1 := func() any { if ((ndsts == 1) && alTruthy(xaAirVTypeIsP(d0ty, "i64"))) { return errs }; return xaAirVPushErr(errs, fnName, blkName, src, "l.sys must produce 1 i64 dst") }()
@@ -3212,7 +3212,7 @@ func xaAirVCheckInstTypingSys(inst any, valtbl any, blocks any, dataMap any, fnM
 func xaAirVUniformDstsP(dsts any, ty any) any {
 	if (dsts == nil) {
 		return true
-	} else if alTruthy(xaAirVTypeIsP(xaAirVDstType(alHead(dsts)), ty)) {
+	} else if alTruthy(xaAirVTypeIsP(xaAirVParamType(alHead(dsts)), ty)) {
 		return xaAirVUniformDstsP(alTail(dsts), ty)
 	} else {
 		return nil
@@ -3506,7 +3506,7 @@ func xaAirVExtraTypingP(op any, args any, dsts any, valtbl any, dataMap any, fnM
 									(alTail(dsts) == nil),
 									func() any {
 										return func() any {
-											ty := xaAirVDstType(alHead(dsts))
+											ty := xaAirVParamType(alHead(dsts))
 											return alOr(xaAirVTypeIsP(ty, "b1"), func() any { return xaAirVRawIntTypeP(ty) })
 										}()
 									},
@@ -3683,7 +3683,7 @@ func xaAirVCheckExtCall(args any, dsts any, valtbl any, fnName any, blkName any,
 		if (pairp(dsts) && pairp(alTail(dsts))) {
 			return xaAirVPushErr(e1, fnName, blkName, src, alCat(opstr, " supports at most 1 return value"))
 		} else if pairp(dsts) {
-			rty := xaAirVDstType(alHead(dsts))
+			rty := xaAirVParamType(alHead(dsts))
 			if (alTruthy(xaAirVTypeIsP(rty, "i64")) ||
 				alTruthy(xaAirVTypeIsP(rty, "ptr")) ||
 				alTruthy(xaAirVTypeIsP(rty, "f64")) ||
@@ -3829,7 +3829,7 @@ func xaAirVRegCheckDsts(dsts any, b any, i any, valtbl any, seenDefs any, fmask 
 	} else {
 		d := alHead(dsts)
 		nm := xaAirVDstName(d)
-		ty := xaAirVDstType(d)
+		ty := xaAirVParamType(d)
 		e0 := func() any { if (!(alTruthy(xaSbHasP(nm, seenDefs)))) { return errs }; return xaAirVPushErr(errs, fnName, blkName, src, alCat("Duplicate SSA definition of ", alStr(nm))) }()
 		ns := func() any { if (!(alTruthy(xaSbHasP(nm, seenDefs)))) { return xaSbPut(nm, []any{ty, b, i}, seenDefs) }; return seenDefs }()
 		e1 := func() any {

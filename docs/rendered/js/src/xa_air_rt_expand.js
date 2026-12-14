@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 248 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 247 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1171,7 +1171,7 @@ function xaAirRtSUpperAtom(e, env, fs) {
   if ((!(span === null))) {
     const w = nth(3n, span);
     if ((w < 8n)) {
-      return (xaAirOptPow2Val((8n * w), 1n) - 1n);
+      return (xaAirH2lPow2ValLoop((8n * w), 1n) - 1n);
     } else {
       return null;
     }
@@ -1179,7 +1179,7 @@ function xaAirRtSUpperAtom(e, env, fs) {
     const k = nth(2n, e);
     const n = (numberp(k) ? al_mod((al_mod(k, 64n) + 64n), 64n) : 0n);
     if ((n > 0n)) {
-      return (xaAirOptPow2Val((64n - n), 1n) - 1n);
+      return (xaAirH2lPow2ValLoop((64n - n), 1n) - 1n);
     } else {
       return null;
     }
@@ -1239,7 +1239,7 @@ function xaAirRtSUpperLoop(work, vals, env, fs) {
     } else if (al_eq(op, sym("shl-k"))) {
       const a = head(vals);
       const k = nth(1n, head(work));
-      const hi = ((a === null) ? null : (a * xaAirOptPow2Val(k, 1n)));
+      const hi = ((a === null) ? null : (a * xaAirH2lPow2ValLoop(k, 1n)));
       return xaAirRtSUpperLoop(rest, cons((((!(hi === null)) && (hi <= 9223372036854775807n)) ? hi : null), tail(vals)), env, fs);
     } else {
       return xaAirRtSUpperLoop(rest, cons(xaAirRtSUpperMerge(op, head(vals), nth(1n, vals)), tail(tail(vals))), env, fs);
@@ -1312,7 +1312,7 @@ function xaAirRtSSarMargin(fs, lb, sarAtom, k) {
         return null;
       } else {
         const c = (0n - d);
-        const stride = xaAirOptPow2Val(k, 1n);
+        const stride = xaAirH2lPow2ValLoop(k, 1n);
         const m = (c * stride);
         if (al_truthy(xaAirRtSSmallP(m))) {
           return m;
@@ -1754,7 +1754,7 @@ function xaAirRtSShiftP(op) {
 function xaAirRtSShiftExpr(op, a, b) {
   const n = (numberp(b) ? al_mod((al_mod(b, 64n) + 64n), 64n) : b);
   if ((al_eq(op, sym("shl")) && numberp(a) && numberp(n))) {
-    const u = al_mod((al_mod((a * xaAirOptPow2Val(n, 1n)), 18446744073709551616n) + 18446744073709551616n), 18446744073709551616n);
+    const u = al_mod((al_mod((a * xaAirH2lPow2ValLoop(n, 1n)), 18446744073709551616n) + 18446744073709551616n), 18446744073709551616n);
     return xaAirOptI64Wrap(u);
   } else {
     return [op, a, n];
@@ -1873,7 +1873,7 @@ function xaAirRtSValAtomInRangeP(e, vmax, env, fs) {
     return (al_bool((e >= 0n)) && al_bool((e <= vmax)));
   } else if ((!(xaAirRtSReadSpan(e, env) === null))) {
     const rw = nth(3n, xaAirRtSReadSpan(e, env));
-    return (al_bool((rw < 8n)) && al_bool(((xaAirOptPow2Val((8n * rw), 1n) - 1n) <= vmax)));
+    return (al_bool((rw < 8n)) && al_bool(((xaAirH2lPow2ValLoop((8n * rw), 1n) - 1n) <= vmax)));
   } else {
     const l = xaAirRtSLin(e, env, fs);
     const hi = (al_truthy(xaAirRtSNonnegP(fs, l)) ? xaAirRtSUpper(e, env, fs) : null);
@@ -1912,10 +1912,10 @@ function xaAirRtSValRangeLoop(stk, env, fuel) {
       numberp(nth(2n, e)) &&
       (!(f64p(nth(2n, e)))))) {
       const n = al_mod((al_mod(nth(2n, e), 64n) + 64n), 64n);
-      if (((n > 0n) && ((xaAirOptPow2Val((64n - n), 1n) - 1n) <= vmax))) {
+      if (((n > 0n) && ((xaAirH2lPow2ValLoop((64n - n), 1n) - 1n) <= vmax))) {
         return xaAirRtSValRangeLoop(rest, env, al_wrap((fuel - 1n)));
       } else if (((n > 0n) && (n <= 30n))) {
-        const hi = (((vmax + 1n) * xaAirOptPow2Val(n, 1n)) - 1n);
+        const hi = (((vmax + 1n) * xaAirH2lPow2ValLoop(n, 1n)) - 1n);
         return xaAirRtSValRangeLoop(cons([nth(1n, e), ((hi > 9223372036854775807n) ? 9223372036854775807n : hi), fs], rest), env, al_wrap((fuel - 1n)));
       } else {
         return null;
@@ -3105,7 +3105,6 @@ function xaAirRtSHoistAndInvert(stmt, srcC, env, fs, assigned, depth) {
 }
 
 /** Splits non-empty list `xs` into `(prefix . last)` (tail-recursive for Stage-0). */
-// local
 function xaAirRtSSplitLast(xs, acc) {
   if ((tail(xs) === null)) {
     return cons(reverse(acc), head(xs));
@@ -3280,7 +3279,7 @@ function xaAirRtSSubstKeepN(hd) {
 // local
 /** @param {bigint} keep */
 function xaAirRtSPushForm(xs, keep, rest) {
-  return xaAirRtSPushTaggedRev(reverse(xaAirRtSTagForm(xs, keep, null)), rest);
+  return xaObjWasmBs(reverse(xaAirRtSTagForm(xs, keep, null)), rest);
 }
 
 /** Tags the first `keep` elements of `xs` as `'lit` (non-expression positions) and the rest as `'down` (expressions). */
@@ -3291,16 +3290,6 @@ function xaAirRtSTagForm(xs, keep, acc) {
     return reverse(acc);
   } else {
     return xaAirRtSTagForm(tail(xs), al_wrap((keep - 1n)), cons(cons(((keep > 0n) ? sym("lit") : sym("down")), head(xs)), acc));
-  }
-}
-
-/** Pushes pre-tagged reversed worklist items onto `rest` (above their `'up` frame). */
-// local
-function xaAirRtSPushTaggedRev(rxs, rest) {
-  if ((rxs === null)) {
-    return rest;
-  } else {
-    return xaAirRtSPushTaggedRev(tail(rxs), cons(head(rxs), rest));
   }
 }
 
@@ -3331,7 +3320,7 @@ function xaAirRtSPushBindsRev(rbs, rest) {
 /** Expression-position-only substitution of `v -> k` inside a statement list (skips quotes, binders, and name slots). */
 // local
 function xaAirRtSSubstSymStk(stmts, v, k) {
-  const w0 = xaAirRtSPushTaggedRev(reverse(xaAirRtSTagForm(stmts, 0n, null)), [cons(sym("up"), xaListLen(stmts))]);
+  const w0 = xaObjWasmBs(reverse(xaAirRtSTagForm(stmts, 0n, null)), [cons(sym("up"), xaListLen(stmts))]);
   return xaAirRtSSubstStkLoop(w0, null, v, k);
 }
 
@@ -3401,7 +3390,7 @@ function xaAirRtSGf2Terms(acc, c, b, n, out) {
   if ((b >= n)) {
     return reverse(out);
   } else {
-    const mb = xaAirRtSGf2Pow(xaAirOptPow2Val(b, 1n), c, n);
+    const mb = xaAirRtSGf2Pow(xaAirH2lPow2ValLoop(b, 1n), c, n);
     const term = (
       (mb === 0n)
         ? null

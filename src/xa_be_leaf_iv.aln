@@ -33,10 +33,7 @@
 
 ;; Smallest 2^k - 1 >= max(a, b) for non-negative a, b (`bit_ceil_mask`).
 (def xa-be-leaf-iv-bcm (a b)
-  (xa-be-leaf-iv-bcm-loop (xa-be-leaf-iv-max a b) 0))
-(def xa-be-leaf-iv-bcm-loop (m acc)
-  (if (<= m acc) acc (xa-be-leaf-iv-bcm-loop m (+ (* acc 2) 1))))
-
+  (xa-air-opt-kb-cover-loop (xa-be-leaf-iv-max a b) 0))
 ;; Put every `key value` pair of the flat list kvs into map m.
 (def xa-be-leaf-iv-puts (m kvs)
   (if (or (null kvs) (null (cdr kvs))) m (xa-be-leaf-iv-puts (put m (car kvs) (nth 1 kvs)) (cdr (cdr kvs)))))
@@ -354,19 +351,17 @@
      (xa-be-leaf-iv-norm (xa-be-leaf-iv-smin) (xa-be-leaf-iv-smax) 0
        (xa-be-leaf-iv-fdiv (* (xa-be-leaf-iv-uhi a) (xa-be-leaf-iv-uhi b)) (xa-be-leaf-iv-p64)) nil))
     ((or (equal op "l.ctz") (equal op "l.clz"))
-     (if (not (and (equal sty "i64") (vecp a)))
-       (xa-be-leaf-iv-top)
-       (cond
-         ((and (= (xa-be-leaf-iv-ulo a) 0) (= (xa-be-leaf-iv-uhi a) 0)) (xa-be-leaf-iv-const 64))
-         ((or (>= (xa-be-leaf-iv-ulo a) 1) (< (xa-be-leaf-iv-hi a) 0)) (xa-be-leaf-iv-norm 0 63 0 63 nil))
-         (t (xa-be-leaf-iv-norm 0 64 0 64 nil)))))
+     (cond
+       ((not (and (equal sty "i64") (vecp a))) (xa-be-leaf-iv-top))
+       ((and (= (xa-be-leaf-iv-ulo a) 0) (= (xa-be-leaf-iv-uhi a) 0)) (xa-be-leaf-iv-const 64))
+       ((or (>= (xa-be-leaf-iv-ulo a) 1) (< (xa-be-leaf-iv-hi a) 0)) (xa-be-leaf-iv-norm 0 63 0 63 nil))
+       (t (xa-be-leaf-iv-norm 0 64 0 64 nil))))
     ((equal op "l.popcnt")
-     (if (not (and (equal sty "i64") (vecp a)))
-       (xa-be-leaf-iv-top)
-       (cond
-         ((and (= (xa-be-leaf-iv-ulo a) 0) (= (xa-be-leaf-iv-uhi a) 0)) (xa-be-leaf-iv-const 0))
-         ((or (>= (xa-be-leaf-iv-ulo a) 1) (< (xa-be-leaf-iv-hi a) 0)) (xa-be-leaf-iv-norm 1 64 1 64 nil))
-         (t (xa-be-leaf-iv-norm 0 64 0 64 nil)))))
+     (cond
+       ((not (and (equal sty "i64") (vecp a))) (xa-be-leaf-iv-top))
+       ((and (= (xa-be-leaf-iv-ulo a) 0) (= (xa-be-leaf-iv-uhi a) 0)) (xa-be-leaf-iv-const 0))
+       ((or (>= (xa-be-leaf-iv-ulo a) 1) (< (xa-be-leaf-iv-hi a) 0)) (xa-be-leaf-iv-norm 1 64 1 64 nil))
+       (t (xa-be-leaf-iv-norm 0 64 0 64 nil))))
     ((equal op "l.zext")
      (let ((w (xa-be-leaf-iv-width sty)))
        (cond ((null w) (xa-be-leaf-iv-top))
@@ -516,7 +511,7 @@
     (let* ((blk (xa-air-v-blk-at blks b))
            (bps (xa-air-blk-params blk))
            (ty1 (xa-be-leaf-iv-cfg-bp-tys bps (get c "ty") (map) (fx= b 0)))
-           (pb1 (xa-be-leaf-iv-cfg-pblks bps b (get c "pblk")))
+           (pb1 (xa-air-opt-jt-params-put bps b (get c "pblk")))
            (ii (if (eq ty1 'fail) 'fail
                  (xa-be-leaf-iv-cfg-insts (xa-air-blk-insts blk) 0 (xa-air-v-ninsts (xa-air-blk-insts blk)) b
                    (get c "ins") ty1)))
@@ -526,10 +521,6 @@
         'fail
         (xa-be-leaf-iv-cfg-blks blks (fx+ b 1) nb bi
           (put (put (put (put (put c "ins" (car ii)) "ty" (cdr ii)) "pblk" pb1) "succ" (car e)) "pred" (cdr e)))))))
-
-;; Record `param-name -> defining block index` for every block parameter (including block 0 and spliced headers).
-(def xa-be-leaf-iv-cfg-pblks (ps b m)
-  (if (null ps) m (xa-be-leaf-iv-cfg-pblks (cdr ps) b (put m (xa-air-v-param-name (car ps)) b))))
 
 ;; Record block-parameter types (the entry block's parameters mirror the function parameters).
 (def xa-be-leaf-iv-cfg-bp-tys (ps ty seen entry-p)
@@ -553,7 +544,7 @@
     ((null ds) (cons im ty))
     ((or (null (xa-air-v-dst-name (car ds))) (has ty (xa-air-v-dst-name (car ds)))) 'fail)
     (t (xa-be-leaf-iv-cfg-dsts (cdr ds) b ins (put im (xa-air-v-dst-name (car ds)) (cons b ins))
-         (put ty (xa-air-v-dst-name (car ds)) (str (xa-air-v-dst-type (car ds))))))))
+         (put ty (xa-air-v-dst-name (car ds)) (str (xa-air-v-param-type (car ds))))))))
 
 ;; Record successor refs `(slot tgt args)` of b and predecessor refs `(b slot args)` of each target.
 (def xa-be-leaf-iv-cfg-edges (refs b bi sm pm)
@@ -910,7 +901,7 @@
          (op (str (xa-air-inst-op ins)))
          (ds (xa-air-inst-dsts ins))
          (d0 (if (pairp ds) (xa-air-v-dst-name (car ds)) nil))
-         (dty (if (pairp ds) (str (xa-air-v-dst-type (car ds))) ""))
+         (dty (if (pairp ds) (str (xa-air-v-param-type (car ds))) ""))
          (as (xa-be-leaf-iv-vargs ins))
          (oa (if (pairp as) (car as) nil))
          (ob (if (and (pairp as) (pairp (cdr as))) (nth 1 as) nil)))
@@ -1081,7 +1072,7 @@
 ;; True when instruction `i` has exactly one destination and its type is `i64`.
 (def xa-be-leaf-iv-gm-i64-dst-p (i)
   (let ((ds (xa-air-inst-dsts i)))
-    (and (pairp ds) (null (cdr ds)) (equal (str (xa-air-v-dst-type (car ds))) "i64"))))
+    (and (pairp ds) (null (cdr ds)) (equal (str (xa-air-v-param-type (car ds))) "i64"))))
 
 ;; True when SSA name q computes exact `floor(x / d)` for every u64 word x <= xhi by either the simple
 ;; `(umulh x m) >> sh` or add-shift `(t1 + ((x - t1) >> 1)) >> sh` Granlund-Montgomery sequence, every step `i64`.
@@ -1153,11 +1144,9 @@
         (if (or (null b) (fx= b 0))
           k
           (let* ((ps (xa-air-blk-params (xa-air-v-blk-at (get cfg "blks") b)))
-                 (j (xa-be-leaf-iv-pidx-name ps k 0))
+                 (j (xa-be-leaf-iv-pidx ps k 0))
                  (src (if j (xa-be-leaf-iv-single-edge-var (xa-be-leaf-iv-preds cfg b) j nil) nil)))
             (if (and src (not (equal src k))) (xa-be-leaf-iv-ssrc cfg src (fx- fuel 1)) k)))))))
-(def xa-be-leaf-iv-pidx-name (ps nm j)
-  (cond ((null ps) nil) ((equal (xa-air-v-param-name (car ps)) nm) j) (t (xa-be-leaf-iv-pidx-name (cdr ps) nm (fx+ j 1)))))
 (def xa-be-leaf-iv-single-edge-var (pr j acc)
   (if (null pr)
     acc
@@ -1723,9 +1712,6 @@
            (t (cons 'latch (cons lb (nth 1 other)))))))
       (t nil))))
 
-;; Lockstep step of header parameter q across all backedges: returns `('imm . c)`, `('var . k)`, or `('latches . pairs)`, or nil.
-(def xa-be-leaf-iv-qstep-expand (lbs sp acc)
-  (if (null lbs) acc (xa-be-leaf-iv-qstep-expand (cdr lbs) sp (cons (cons (car lbs) sp) acc))))
 (def xa-be-leaf-iv-qstep (cfg idom h pass backs j qk valp prev prev-lbs)
   (if (null backs)
     prev
@@ -1744,7 +1730,7 @@
         (t
          (let ((p0 (if (eq (car st) 'latch) (cdr st) (cons lb st))))
            (xa-be-leaf-iv-qstep cfg idom h pass (cdr backs) j qk valp
-             (cons 'latches (cons p0 (xa-be-leaf-iv-qstep-expand prev-lbs prev nil))) nil)))))))
+             (cons 'latches (cons p0 (xa-air-opt-kd-add-ref-aliases prev-lbs prev nil))) nil)))))))
 
 ;; Index of the header parameter whose congruence key is xk, or nil.
 (def xa-be-leaf-iv-phi-idx (cfg ps xk i)
@@ -2253,11 +2239,11 @@
              (ee (xa-be-leaf-iv-out-eenvs st4 b))
              (eem (get st4 "eenv"))
              (ee-chg (or first (not (has eem b)) (not (xa-be-leaf-iv-eenvs-eq ee (get eem b)))))
-             (st5 (if ee-chg (put st4 "eenv" (put eem b ee)) st4)))
-        (let ((ck (xa-append-fast (cdr r2) (cdr r4))))
-          (if (or first env-chg imp-chg ef-chg ee-chg (pairp ck))
-            (cons st5 (xa-be-leaf-iv-dependents-ck st5 b ck))
-            (cons st5 nil)))))))
+             (st5 (if ee-chg (put st4 "eenv" (put eem b ee)) st4))
+             (ck (xa-append-fast (cdr r2) (cdr r4))))
+        (if (or first env-chg imp-chg ef-chg ee-chg (pairp ck))
+          (cons st5 (xa-be-leaf-iv-dependents-ck st5 b ck))
+          (cons st5 nil))))))
 
 ;; Keys of the continuation-edge facts `b:1` / `b:2` stored in ef for header b other than efk (the slot the current
 ;; visit matched, nil when rule (f) is unmatched or its closed form failed): every such fact is stale and must go.

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 130 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 120 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -120,16 +120,6 @@ func alLen(v any) int64 {
 		return n
 	default:
 		return 0
-	}
-}
-func alSub(s any, i, j int64) any {
-	switch x := s.(type) {
-	case string:
-		return x[i:j]
-	case []any:
-		return x[i:j]
-	default:
-		return nil
 	}
 }
 func alStr(x any) string {
@@ -256,55 +246,9 @@ func xaBeA64InListP[A any](x A, xs []A) bool {
 	}
 }
 
-// Tail-recursive helper concatenating diagnostic entries with "; " separators.
-func xaBeA64JoinErrsLoop(errs any, acc any) any {
-	if (errs == nil) {
-		return acc
-	} else if pairp(errs) {
-		s := func() any { if stringp(alHead(errs)) { return alHead(errs) }; return formatSexp(alHead(errs)) }()
-		return xaBeA64JoinErrsLoop(
-			alTail(errs),
-			func() any { if alEqual(acc, "") { return s }; return xaCat3(acc, "; ", s) }(),
-		)
-	} else {
-		if stringp(errs) {
-			return errs
-		} else {
-			return formatSexp(errs)
-		}
-	}
-}
-
 // Format a list of verifier or IR-checker error values into a single message string.
 func xaBeA64JoinErrs(errs any) any {
-	return xaBeA64JoinErrsLoop(errs, "")
-}
-
-// Decode an ASCII hex character ('0'-'9', 'a'-'f', 'A'-'F') to 0..15, or -1.
-func xaBeA64HexDigit(cc int64) int64 {
-	if ((cc >= 48) && (cc <= 57)) {
-		return alWrap((cc - 48))
-	} else if ((cc >= 97) && (cc <= 102)) {
-		return alWrap((10 + alWrap((cc - 97))))
-	} else if ((cc >= 65) && (cc <= 70)) {
-		return alWrap((10 + alWrap((cc - 65))))
-	} else {
-		return -1
-	}
-}
-
-// Tail-recursively parse hexadecimal digits into an unsigned integer accumulator.
-func xaBeA64ParseHexLoop(s any, i any, n any, acc any) any {
-	if (i >= n) {
-		return acc
-	} else {
-		d := xaBeA64HexDigit(alAt(s, i))
-		if (d < 0) {
-			return acc
-		} else {
-			return xaBeA64ParseHexLoop(s, alWrap((i + 1)), n, ((acc * 16) + d))
-		}
-	}
+	return xaBeX64JoinErrsLoop(errs, "")
 }
 
 // Reinterpret an unsigned 64-bit value above INT64_MAX as a signed two's-complement i64.
@@ -318,30 +262,7 @@ func xaBeA64U64ToI64(u any) any {
 
 // Parse a "0x..." float bit-pattern literal into a signed 64-bit integer.
 func xaBeA64ParseHexI64(s any) any {
-	return xaBeA64U64ToI64(xaBeA64ParseHexLoop(s, 2, alLen(s), 0))
-}
-
-// Map symbolic IEEE-754 special literals (+inf, -inf, nan) to their signed 64-bit encodings.
-func xaBeA64FloatSpecialBits(s any) any {
-	low := stringDowncase(s)
-	if (alEqual(low, "inf") || alEqual(low, "+inf")) {
-		return 9218868437227405312
-	} else if alEqual(low, "-inf") {
-		return -4503599627370496
-	} else if alEqual(low, "nan") {
-		return 9221120237041090560
-	} else {
-		return nil
-	}
-}
-
-// Push vector elements in reverse index order onto the quote-normalizer work stack.
-func xaBeA64NormQvalPushVec(v any, i any, n any, stk any) any {
-	if (i < 0) {
-		return stk
-	} else {
-		return xaBeA64NormQvalPushVec(v, alWrap((i - 1)), n, alCons([]any{alSym("eval"), alVecRef(v, i)}, stk))
-	}
+	return xaBeA64U64ToI64(xaBeX64ParseHexLoop(s, 2, alLen(s), 0))
 }
 
 // Convert a compile-time map literal into an association list for quote initialization.
@@ -378,7 +299,7 @@ func xaBeA64NormQvalLoop(stk any, valstk any) any {
 			} else if vecp(x) {
 				n := alLen(x)
 				return xaBeA64NormQvalLoop(
-					xaBeA64NormQvalPushVec(x, alWrap((n - 1)), n, alCons([]any{alSym("mkvec"), n}, rem)),
+					xaBeX64NormQvalPushVec(x, alWrap((n - 1)), n, alCons([]any{alSym("mkvec"), n}, rem)),
 					valstk,
 				)
 			} else if pairp(x) {
@@ -424,31 +345,6 @@ func xaBeA64FnLbl(fname any, fnLblMap any) any {
 		return alCat("xfn_", fname)
 	} else {
 		return nth(0, h)
-	}
-}
-
-// Resolve a function or __xa_b_ builtin name to its static closure label, keeping
-// builtin closures protected from user function-map overrides.
-func xaBeA64CloLbl(fname any, fnLblMap any) any {
-	if ((alLen(fname) >= 7) && alEqual(alSub(fname, 0, 7), "__xa_b_")) {
-		bi := xaBuiltinInfo(alSub(fname, 7, alLen(fname)))
-		if (!(bi == nil)) {
-			return nth(2, bi)
-		} else {
-			return nil
-		}
-	} else {
-		h := func() any { if (fnLblMap == nil) { return nil }; return alGet(fnLblMap, fname) }()
-		if (!(h == nil)) {
-			return nth(1, h)
-		} else {
-			bi := xaBuiltinInfo(fname)
-			if (!(bi == nil)) {
-				return nth(2, bi)
-			} else {
-				return alCat("xclo_", fname)
-			}
-		}
 	}
 }
 
@@ -1929,22 +1825,13 @@ func xaBeA64FxCtzShift(w any, r any) any {
 	}
 }
 
-// Fast fixnum bit-length counter for all-ones positive fixnum `(1<<k)-1`.
-func xaBeA64FxOnesLen(w any, acc any) any {
-	if (w == 0) {
-		return acc
-	} else {
-		return xaBeA64FxOnesLen(alShr(w, 1), alWrap((acc + 1)))
-	}
-}
-
 // Fast N=1 bitmask encoder for positive 32-bit integers (`0 < u < 2^32`) using pure fixnum ops.
 func xaBeA64EncodeBmU32(u any) any {
 	p := xaBeA64FxCtzShift(u, 0)
 	r := alHead(p)
 	s := alTail(p)
 	if ((s & alWrap((s + 1))) == 0) {
-		return []any{1, (alWrap((64 - r)) & 63), alWrap((xaBeA64FxOnesLen(s, 0) - 1))}
+		return []any{1, (alWrap((64 - r)) & 63), alWrap((xaGcdHibit(s, 0) - 1))}
 	} else {
 		return nil
 	}
@@ -1957,7 +1844,7 @@ func xaBeA64EncodeBmNeg32(val any) any {
 	r0 := alHead(p)
 	s0 := alTail(p)
 	if ((s0 & alWrap((s0 + 1))) == 0) {
-		k0 := xaBeA64FxOnesLen(s0, 0)
+		k0 := xaGcdHibit(s0, 0)
 		k := alWrap((64 - k0))
 		r := (alWrap((r0 + k0)) & 63)
 		return []any{1, (alWrap((64 - r)) & 63), alWrap((k - 1))}
@@ -2513,7 +2400,6 @@ func xaBeA64AlignPad(pos any, align any) any {
 }
 
 // Push `n` AArch64 `nop` (`0xd503201f`) 4-byte chunks onto `acc` (in reverse order).
-// local
 func xaBeA64PushNopsEnc(n any, acc any) any {
 	if (n <= 0) {
 		return acc
@@ -2978,25 +2864,6 @@ func xaBeA64ObjOpt(opts any, key any, default_ any) any {
 		} else {
 			return v
 		}
-	}
-}
-
-// Build a name -> t membership map from a list of external symbol name strings.
-func xaBeA64ObjExtSet(exts any, m any) any {
-	if (exts == nil) {
-		return m
-	} else {
-		return xaBeA64ObjExtSet(alTail(exts), alPut(m, alHead(exts), true))
-	}
-}
-
-// Build a name -> offset map for extra .bss labels supplied via opts.
-func xaBeA64ObjBssMap(pairs any, m any) any {
-	if (pairs == nil) {
-		return m
-	} else {
-		p := alHead(pairs)
-		return xaBeA64ObjBssMap(alTail(pairs), alPut(m, alHead(p), alTail(p)))
 	}
 }
 
@@ -3513,16 +3380,6 @@ func xaBeA64ObjEncodeData(forms any, pos any, textLbls any, dataLbls any, bssLbl
 	}
 }
 
-// Build a map of static quote IDs from `(qid . datum)` list `sq` for O(1) filtering.
-// local
-func xaBeA64QsQidSet(sq any, m any) any {
-	if (sq == nil) {
-		return m
-	} else {
-		return xaBeA64QsQidSet(alTail(sq), alPut(m, alHead(alHead(sq)), true))
-	}
-}
-
 // Append one field unpack of AArch64 `xa_qs_fix` onto reversed IR `acc`: load u32 `[x7+src-off]`,
 // decode tag 1 (DAG cell), 2 (source slot deref), 4 (static string), or sign-extended small fixnum / nil (7),
 // and store the 64-bit value at `[x2+dst-off]`.
@@ -3766,7 +3623,7 @@ func xaBeA64InitProgramQs(cmod any, sq any, topFn any, fnLblMap any) any {
 	qmod1 := alAt(st1, 0)
 	ncells := alAt(st1, 10)
 	packed := bytesConcat(reverse(alAt(st1, 9)))
-	eager := xaQsEagerQuos(reverse(xaCmodXcmquos(qmod1)), xaBeA64QsQidSet(sq, map[any]any{}), nil)
+	eager := xaQsEagerQuos(reverse(xaCmodXcmquos(qmod1)), xaAirOptSbAddPs(sq, map[any]any{}), nil)
 	ipr := xaBeA64InitProgramCore("xa_init_program", true, qmod1, eager, topFn, fnLblMap)
 	mod1 := alHead(ipr)
 	qsData := xaQsData(alAt(ir, 0), alAt(st1, 5), reverse(alAt(st1, 2)), packed, ncells, mod1)
@@ -3791,8 +3648,8 @@ func xaBeA64EmitObjBundle(codeForms0 any, dataForms0 any, bssSize0 any, globalDe
 	extraBss0 := xaBeA64ObjOpt(opts, alSym("bss-lbls"), nil)
 	extraBss := func() any { if (ubssSz > 0) { return xaBeA64QsShiftBssPairs(alTail(alTail(dsplit)), ubssBase, extraBss0) }; return extraBss0 }()
 	bssPairs := alCons(alCons("xa_bss_base", 0), extraBss)
-	bssLbls := xaBeA64ObjBssMap(bssPairs, map[any]any{})
-	extSet0 := xaBeA64ObjExtSet(extSyms, map[any]any{})
+	bssLbls := xaO2FwdAlistToMap(bssPairs, map[any]any{})
+	extSet0 := xaObjX64StrSet(extSyms, map[any]any{})
 	appleP := alAnd((!(tgtDesc == nil)), func() any { return xaTgtAppleP(tgtDesc) })
 	cres := xaBeA64ObjEncodeCode(wcode, 0, textLbls, dataLbls, bssLbls, extSet0, appleP, nil, nil, extSyms)
 	textBytes := nth(0, cres)

@@ -739,7 +739,7 @@ inline std::string al_string_downcase(std::string s) {
     const auto m1 = [&]() -> AlVal {
       if (al_is_pair(ds) &&
         al_is_null(al_tail(ds)) &&
-        al_equal(al_str(xa_air_v_dst_type(al_head(ds))), "val") &&
+        al_equal(al_str(xa_air_v_param_type(al_head(ds))), "val") &&
         al_truthy(xa_be_x64_inst_imm_val_p(ins))) {
         return al_put(nm_m, xa_air_v_dst_name(al_head(ds)), true);
       } else {

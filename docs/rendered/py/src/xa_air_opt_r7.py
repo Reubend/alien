@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 220 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 215 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -278,7 +278,7 @@ def xa_air_opt_r16_fixword_i32_p(w_nm: str, valtbl, blocks: list[Any]) -> bool:
                                                                 if al_num_eq(xa_list_len(was), 2)
                                                                 else None
                                                             )
-                                                            if al_equal(str(xa_air_v_dst_type(head(wds))), "i64")
+                                                            if al_equal(str(xa_air_v_param_type(head(wds))), "i64")
                                                             else None
                                                         )
                                                         if (tail(wds) is None)
@@ -454,7 +454,6 @@ def xa_air_r16il_one(fn, ptw_m, cands):
 def xa_air_r16il_par_task(t0):
     return xa_air_r16il_one(nth(0, t0), nth(1, t0), nth(2, t0))
 
-# local
 def xa_air_r16il_mk_tasks(fns, ptw_m, cands, acc):
     if (fns is None):
         return xa_air_list_to_vec(reverse(acc))
@@ -594,18 +593,11 @@ def xa_air_r16ds_add_uses(vs, idx: int, um):
         return xa_air_r16ds_add_uses(tail(vs), idx, map_put(um, v, cons(idx, cur)))
 
 # local
-def xa_air_r16ds_add_set(vs, sm):
-    if (vs is None):
-        return sm
-    else:
-        return xa_air_r16ds_add_set(tail(vs), map_put(sm, head(vs), True))
-
-# local
 def xa_air_r16ds_ext_blk(iv: list[Any], i: int, n: int, sm):
     if (i >= n):
         return sm
     else:
-        return xa_air_r16ds_ext_blk(iv, al_wrap((i + 1)), n, xa_air_r16ds_add_set(xa_air_r16ds_var_args(xa_air_inst_args(al_vec_ref(iv, i)), None), sm))
+        return xa_air_r16ds_ext_blk(iv, al_wrap((i + 1)), n, xa_obj_x64_str_set(xa_air_r16ds_var_args(xa_air_inst_args(al_vec_ref(iv, i)), None), sm))
 
 # local
 def xa_air_r16ds_ext_uses(blks: list[Any], k: int, nb: int, skip: int, sm):
@@ -617,7 +609,7 @@ def xa_air_r16ds_ext_uses(blks: list[Any], k: int, nb: int, skip: int, sm):
         s1 = (
             sm
             if (tm is None)
-            else xa_air_r16ds_add_set(xa_air_r16ds_var_args(xa_air_term_args(tm), None), sm)
+            else xa_obj_x64_str_set(xa_air_r16ds_var_args(xa_air_term_args(tm), None), sm)
         )
         s2 = (
             s1
@@ -643,7 +635,7 @@ def xa_air_r16ds_f64_dst_nm(ins):
     ds = xa_air_inst_dsts(ins)
     if (pairp(ds) and
         (tail(ds) is None) and
-        al_equal(str(xa_air_v_dst_type(head(ds))), "f64") and
+        al_equal(str(xa_air_v_param_type(head(ds))), "f64") and
         (xa_air_inst_facts(ins) is None) and
         (xa_air_inst_attrs(ins) is None)):
         return xa_air_v_dst_name(head(ds))
@@ -978,7 +970,7 @@ def xa_air_r16ds_emit_slice(iv: list[Any], k: int, j: int, sl, move_m, vt, taken
         ds = xa_air_inst_dsts(ins0)
         d0 = (head(ds) if (pairp(ds) and (tail(ds) is None)) else None)
         dnm = ("" if (d0 is None) else xa_air_v_dst_name(d0))
-        dty = (None if (d0 is None) else xa_air_v_dst_type(d0))
+        dty = (None if (d0 is None) else xa_air_v_param_type(d0))
         as1 = (
             xa_air_inst_args(ins0)
             if al_num_eq(al_len(csub), 0)
@@ -998,13 +990,6 @@ def xa_air_r16ds_copy_rest(iv: list[Any], k: int, n: int, skip_m, acc):
         return xa_air_list_to_vec(reverse(acc))
     else:
         return xa_air_r16ds_copy_rest(iv, al_wrap((k + 1)), n, skip_m, (acc if (k in skip_m) else cons(al_vec_ref(iv, k), acc)))
-
-# local
-def xa_air_r16ds_copy_pre(iv: list[Any], k: int, hi: int, acc):
-    if (k >= hi):
-        return acc
-    else:
-        return xa_air_r16ds_copy_pre(iv, al_wrap((k + 1)), hi, cons(al_vec_ref(iv, k), acc))
 
 # local
 def xa_air_r16ds_subst_nm(nm: str, csub):
@@ -1029,7 +1014,7 @@ def xa_air_r16ds_apply(iv: list[Any], hit, um, ext_m, vt, taken):
     dv2 = nth(11, hit)
     vty = [sym("vec"), "f64", 2]
     move_m = xa_air_r16ds_calc_move(iv, al_wrap((j - 1)), i, j, sl, um, ext_m, {})
-    sr = xa_air_r16ds_emit_slice(iv, al_wrap((i + 1)), j, sl, move_m, vt, taken, {}, xa_air_r16ds_copy_pre(iv, 0, i, None))
+    sr = xa_air_r16ds_emit_slice(iv, al_wrap((i + 1)), j, sl, move_m, vt, taken, {}, xa_air_opt_ci64_blk_pfx(iv, 0, i, None))
     pre = nth(0, sr)
     csub = nth(1, sr)
     t0 = nth(2, sr)
@@ -1192,7 +1177,7 @@ def xa_air_r16ds_v2f64_dst(ins):
         (tail(ds) is None) and
         (xa_air_inst_facts(ins) is None) and
         (xa_air_inst_attrs(ins) is None) and
-        al_truthy(xa_air_type_eq_p(xa_air_v_dst_type(head(ds)), [sym("vec"), "f64", 2]))):
+        al_truthy(xa_air_type_eq_p(xa_air_v_param_type(head(ds)), [sym("vec"), "f64", 2]))):
         return xa_air_v_dst_name(head(ds))
     else:
         return None
@@ -1386,7 +1371,7 @@ def xa_air_r16ds_gcalc_move(iv: list[Any], p: int, ins_pos: int, sl, ch_m, um, e
 
 # local
 def xa_air_r16ds_union_m(a, b):
-    return xa_air_r16ds_add_set(map_keys(a), b)
+    return xa_obj_x64_str_set(map_keys(a), b)
 
 # local
 def xa_air_r16ds_emit_chain_is(iv: list[Any], p: int, hi: int, ch_m, csub, acc):
@@ -1437,7 +1422,7 @@ def xa_air_r16ds_var_ty(iv: list[Any], opnd, dm, vt):
         else:
             ds = xa_air_inst_dsts(al_vec_ref(iv, k))
             if (pairp(ds) and (tail(ds) is None)):
-                return xa_air_v_dst_type(head(ds))
+                return xa_air_v_param_type(head(ds))
             else:
                 return None
 
@@ -1553,7 +1538,7 @@ def xa_air_r16ds_pack_d2_scan(iv: list[Any], i: int, n: int, dm, um, ext_m, vt, 
             (tail(ds) is None) and
             (xa_air_inst_facts(ins) is None) and
             (xa_air_inst_attrs(ins) is None) and
-            al_truthy(xa_air_type_eq_p(xa_air_v_dst_type(head(ds)), v2ty)) and
+            al_truthy(xa_air_type_eq_p(xa_air_v_param_type(head(ds)), v2ty)) and
             al_eq(xa_air_v_op_tag(nth(0, as_)), sym("imm-type")) and
             al_truthy(xa_air_type_eq_p(xa_air_v_op_arg1(nth(0, as_)), v2ty)) and
             al_eq(xa_air_v_op_tag(nth(1, as_)), sym("var")) and
@@ -1607,7 +1592,7 @@ def xa_air_r16ds_pack_d2_scan(iv: list[Any], i: int, n: int, dm, um, ext_m, vt, 
                     xa_air_mk_inst([[vsy, v2ty]], "v.add", [[sym("var"), vy2], [sym("var"), vz2]], None, None, None),
                     xa_air_mk_inst(ds, "v.add", [[sym("var"), vx2], [sym("var"), vsy]], None, None, None)
                 ]
-                dm1 = xa_air_r16ds_add_set(nth(2, m1), xa_air_r16ds_add_set(nth(2, m2), del_m))
+                dm1 = xa_obj_x64_str_set(nth(2, m1), xa_obj_x64_str_set(nth(2, m2), del_m))
                 return xa_air_r16ds_pack_d2_scan(iv, al_wrap((i + 1)), n, dm, um, ext_m, vt, t5, dm1, map_put(rep_m, i, is6), True)
         else:
             return xa_air_r16ds_pack_d2_scan(iv, al_wrap((i + 1)), n, dm, um, ext_m, vt, taken, del_m, rep_m, chg)
@@ -1662,7 +1647,7 @@ def xa_air_r16ds_group_loop(iv: list[Any], ins_pos: int, ext_m, vt, taken, rem: 
                     else:
                         ch_m = xa_air_r16ds_ch_map(ch, {})
                         move_m = xa_air_r16ds_gcalc_move(iv, al_wrap((k - 1)), ins_pos, sl, ch_m, um, ext_m, {})
-                        er = xa_air_r16ds_emit_slice(iv, ins_pos, k, sl, move_m, vt, taken, {}, xa_air_r16ds_copy_pre(iv, 0, ins_pos, None))
+                        er = xa_air_r16ds_emit_slice(iv, ins_pos, k, sl, move_m, vt, taken, {}, xa_air_opt_ci64_blk_pfx(iv, 0, ins_pos, None))
                         a1 = xa_air_r16ds_emit_chain_is(iv, k, end_i, ch_m, nth(1, er), nth(0, er))
                         new_pos = xa_list_len(a1)
                         skip_m = xa_air_r16ds_union_m(move_m, ch_m)
@@ -2032,7 +2017,7 @@ def xa_air_r16a4_ren_ds(ds, sfx: str, idx: int, vt, taken, sm, acc):
         d = head(ds)
         nm = xa_air_v_dst_name(d)
         nn = xa_air_opt_loop_fresh_blk((nm + sfx), "", idx, vt, taken)
-        return xa_air_r16a4_ren_ds(tail(ds), sfx, al_wrap((idx + 1)), vt, map_put(taken, nn, True), map_put(sm, nm, [sym("var"), nn]), cons([nn, xa_air_v_dst_type(d)], acc))
+        return xa_air_r16a4_ren_ds(tail(ds), sfx, al_wrap((idx + 1)), vt, map_put(taken, nn, True), map_put(sm, nm, [sym("var"), nn]), cons([nn, xa_air_v_param_type(d)], acc))
 
 # local
 def xa_air_r16a4_ren_iv(iv: list[Any], i: int, n: int, sfx: str, vt, taken, sm, acc):
@@ -2062,7 +2047,6 @@ def xa_air_r16a4_ren_ref(ref, old_nm: str, new_nm: str, sm):
     as1 = xa_air_opt_subst_ops(xa_air_r16_ref_args(ref), sm, None)
     return [sym("blk-ref"), (new_nm if al_equal(tnm, old_nm) else tnm), as1]
 
-# local
 def xa_air_r16a4_pvars(ps, acc):
     if (ps is None):
         return reverse(acc)
@@ -2352,16 +2336,6 @@ def xa_air_r17hl_cold_sub(wl, hbid: int, hot_bid: int, blks: list[Any], bi, lset
             tgs = (None if (tm is None) else xa_air_r3db_targs(xa_air_term_args(tm), bi, None))
             return xa_air_r17hl_cold_sub(xa_rev_prepend(tgs, tail(wl)), hbid, hot_bid, blks, bi, lset, map_put(seen, b, True), al_wrap((tot + al_len(iv))), al_wrap((fuel - 1)))
 
-# True when every predecessor of `b` is inside `sub-m` (so marking `b` cold affects no hot path outside `cold-root`).
-# local
-def xa_air_r17hl_all_in(ps, sub_m):
-    if (ps is None):
-        return True
-    elif (head(ps) in sub_m):
-        return xa_air_r17hl_all_in(tail(ps), sub_m)
-    else:
-        return None
-
 # Fixed-point filter of `sub-m`: keep `cold-root` plus every block in `sub-m` whose predecessors all lie in `owned-m`.
 # local
 def xa_air_r17hl_grow_owned(ks, preds_m, owned_m, chg):
@@ -2369,7 +2343,7 @@ def xa_air_r17hl_grow_owned(ks, preds_m, owned_m, chg):
         return cons(owned_m, chg)
     else:
         b = head(ks)
-        if ((not (b in owned_m)) and al_truthy(xa_air_r17hl_all_in(preds_m.get(b), owned_m))):
+        if ((not (b in owned_m)) and al_truthy(xa_be_leaf_nnz_roots_in_pm_p(preds_m.get(b), owned_m))):
             return xa_air_r17hl_grow_owned(tail(ks), preds_m, map_put(owned_m, b, True), True)
         else:
             return xa_air_r17hl_grow_owned(tail(ks), preds_m, owned_m, chg)
@@ -3879,7 +3853,7 @@ def xa_air_r17sp_prune_h_fix(hbid: int, preds_m, fset, rem: int):
     else:
         nf = al_map_fold((lambda acc, b, _v: (
             map_put(acc, b, True)
-            if (al_num_eq(b, hbid) or al_truthy(xa_air_r17hl_all_in(preds_m.get(b), fset)))
+            if (al_num_eq(b, hbid) or al_truthy(xa_be_leaf_nnz_roots_in_pm_p(preds_m.get(b), fset)))
             else acc
         )), {}, fset)
         if al_num_eq(al_len(nf), al_len(fset)):
@@ -3932,7 +3906,6 @@ def xa_air_r17sp_fset_stats(ks, hbid: int, blks: list[Any], bi, base: str, off: 
         sc1 = (st_c if al_equal(top, "ret") else xa_air_r17sp_count_st(iv, 0, al_len(iv), base, off, st_c))
         return xa_air_r17sp_fset_stats(tail(ks), hbid, blks, bi, base, off, sc1, be1)
 
-# local
 def xa_air_r17sp_mem_i(xs, v: int) -> bool:
     if (xs is None):
         return None
@@ -4101,21 +4074,10 @@ def xa_air_r17sp_rw_iv(iv: list[Any], i: int, n: int, base: str, off: int, cur, 
             al_equal(xa_air_v_op_arg1(nth(1, as_)), base) and
             al_eq(xa_air_v_op_tag(nth(2, as_)), sym("imm-i")) and
             al_equal(xa_air_v_op_arg1(nth(2, as_)), off)):
-            nv = xa_air_r17sp_res(nth(3, as_), sub_m, 16)
+            nv = xa_air_r4_resolve_sub(nth(3, as_), sub_m, 16)
             return xa_air_r17sp_rw_iv(iv, al_wrap((i + 1)), n, base, off, nv, sub_m, acc)
         else:
             return xa_air_r17sp_rw_iv(iv, al_wrap((i + 1)), n, base, off, cur, sub_m, cons(ins, acc))
-
-# local
-def xa_air_r17sp_res(op, sub_m, fuel: int):
-    if ((fuel <= 0) or (not al_eq(xa_air_v_op_tag(op), sym("var")))):
-        return op
-    else:
-        v = xa_air_v_op_arg1(op)
-        if (v in sub_m):
-            return xa_air_r17sp_res(sub_m.get(v), sub_m, al_wrap((fuel - 1)))
-        else:
-            return op
 
 # Emit guarded writeback stub `(old = l.load i32 base off; br (l.ne cur old) wb_do orig)` so zero memory writes
 # ever occur on 0-trip / frozen / read-only paths where memory already holds `cur` (and `cur != old` implies
@@ -4917,13 +4879,6 @@ def xa_air_r18al_leq_blks(blks: list[Any], b: int, nb: int, lpres_m, eqm, chg):
         r = xa_air_r18al_leq_iv(iv, 0, al_len(iv), lpres_m, eqm, chg)
         return xa_air_r18al_leq_blks(blks, al_wrap((b + 1)), nb, lpres_m, head(r), tail(r))
 
-# local
-def xa_air_r18al_pnames(ps, m):
-    if (ps is None):
-        return m
-    else:
-        return xa_air_r18al_pnames(tail(ps), map_put(m, xa_air_v_param_name(head(ps)), True))
-
 # Propagate `eqm` ONLY across NON-ENTRY merge block params (`(not (has b0-ps k))`): entry-block params receive
 # external caller arguments not represented in `pm` and must NEVER be equated to `p0nm` via backedges alone!
 # local
@@ -5003,7 +4958,7 @@ def xa_air_r18al_lpres_one(t0):
     )
     pm = (xa_air_r3lp_scan_blks(blks, 0, nb, xa_air_fn_blkidx(fn), {}) if al_truthy(ok_pre) else None)
     eqm = (
-        xa_air_r18al_leq_fix(blks, nb, lpres_m, map_keys(pm), pm, xa_air_r18al_pnames(ps0, {}), map_put({}, p0nm, True), 8)
+        xa_air_r18al_leq_fix(blks, nb, lpres_m, map_keys(pm), pm, xa_be_leaf_nnz_pmap(ps0, {}), map_put({}, p0nm, True), 8)
         if al_truthy(ok_pre)
         else None
     )
@@ -5085,7 +5040,7 @@ def xa_air_r18al_scan_fns(fns, lpres_m, dead_m, acc_m):
                                     lambda pm:
                                         xa_air_r18al_leq_fix(blks, nb, lpres_m, map_keys(pm), pm, b0_ps, map_put({}, p0nm, True), 8)
                                 )(xa_air_r3lp_scan_blks(blks, 0, nb, xa_air_fn_blkidx(fn), {}))
-                        )(xa_air_r18al_pnames(xa_air_blk_params(blks[0]), {}))
+                        )(xa_be_leaf_nnz_pmap(xa_air_blk_params(blks[0]), {}))
                 )(xa_air_v_param_name(head(ps)))
                 if al_truthy(hdr_ok)
                 else {}
@@ -5512,7 +5467,7 @@ def xa_air_r18rf_fold_iv(iv: list[Any], i: int, n: int, vt, def_m, href_m, rm, s
             )
         )
         dnm = (xa_air_v_dst_name(head(ds)) if al_truthy(one_d) else "")
-        dty = (str(xa_air_v_dst_type(head(ds))) if al_truthy(one_d) else "")
+        dty = (str(xa_air_v_param_type(head(ds))) if al_truthy(one_d) else "")
         repl = (None if (not al_truthy(one_d)) else ((
             lambda xnm:
                 (
@@ -5835,7 +5790,7 @@ def xa_air_r18as_rw_iv(iv: list[Any], i: int, n: int, def_m, vt, fid: int, acc, 
             (xa_air_inst_facts(ins) is None) and
             pairp(ds) and
             (tail(ds) is None) and
-            al_equal(str(xa_air_v_dst_type(head(ds))), "i64") and
+            al_equal(str(xa_air_v_param_type(head(ds))), "i64") and
             al_eq(xa_air_v_op_tag(nth(0, as_)), sym("var")) and
             al_eq(xa_air_v_op_tag(nth(1, as_)), sym("var")) and
             al_eq(xa_air_v_op_tag(nth(2, as_)), sym("var")))):

@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 110 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 108 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_air_rt_variadic_rt_p/1, xa_air_rt_reg_entry_aliases/3, xa_air_rt_reg_entry_names/3, xa_air_rt_build_fn_lbl_loop/2, xa_air_rt_full_data_forms/0, xa_air_rt_full_data_forms_pal/1, xa_air_rt_full_merged_forms/0, xa_air_rt_add_tramp_lbls/1, xa_air_rt_target_x64_sysv_p/1, xa_air_rt_target_a64_hw_aead_p/1, xa_air_rt_target_x64_sysv_bmi2_p/1, xa_air_rt_full_merged_forms_for/1, xa_air_rt_full_mod/1, xa_air_rt_full_mod_and_lbl_map/1, xa_air_rt_hdr_lbl_loop/2, xa_air_rt_full_fn_lbl_map/0, xa_air_rt_bclo_add_specs/2, xa_air_rt_bclo_table/0, xa_air_rt_simd_fact/1, xa_air_rt_new_bclo_p/3, xa_air_rt_resolve_clo_lbl/1, xa_air_rt_push_vec_elems/4, xa_air_rt_air_tag_sym_p/1, xa_air_rt_scan_list_bclos/5, xa_air_rt_scan_sexp_bclos/4, xa_air_rt_collect_insts_bclos/6, xa_air_rt_collect_blks_bclos/6, xa_air_rt_collect_fns_bclos/4, xa_air_rt_collect_bclo_refs/2, xa_air_rt_trap_label/1, xa_air_rt_shake_add_clo_ref/2, xa_air_fpx_soft_helper/3, xa_air_rt_shake_fn_refs_inst/2, xa_air_rt_shake_fn_refs_term/2, xa_air_rt_shake_scan_insts/4, xa_air_rt_shake_scan_blks/4, xa_air_rt_shake_scan_mod_fns/2, xa_air_rt_qflags_to_roots/3, xa_air_rt_scan_quos_roots/3, xa_air_rt_scan_mod_data_roots/3, xa_air_rt_scan_fns_immf_p/1, xa_air_rt_shake_collect_entry_names/3, xa_air_rt_shake_reg_attr_aliases/3, xa_air_rt_raw_push_list/2, xa_air_rt_raw_push_let_inits/2, xa_air_rt_raw_scan_body/4, xa_air_rt_raw_build_maps_and_lbls/6, xa_air_rt_raw_build_maps/5, xa_air_rt_raw_worklist/6, xa_air_rt_raw_filter_forms/3, xa_air_rt_static_target_p/1, xa_air_rt_pal_data_label_set/2, xa_air_rt_pal_ffi_str_p/1, xa_air_rt_pal_nonffi_label_set/2, xa_air_rt_drop_pal_data/4, xa_air_rt_shake_core_roots/0, xa_air_rt_compact_core_roots/0, xa_air_rt_compact_lib_core_roots/0, xa_air_rt_tramp_deps/2, xa_air_rt_standalone_jit_alts/0, xa_air_rt_nonjit_sb_alts/0, xa_air_rt_compact_nopar_alts/0, xa_air_rt_zero_stub_alts/0, xa_air_rt_refs_use_apply_p/1, xa_air_rt_r5_split_fns/1]).
+-export([xa_air_rt_variadic_rt_p/1, xa_air_rt_reg_entry_aliases/3, xa_air_rt_reg_entry_names/3, xa_air_rt_build_fn_lbl_loop/2, xa_air_rt_full_data_forms/0, xa_air_rt_full_data_forms_pal/1, xa_air_rt_full_merged_forms/0, xa_air_rt_add_tramp_lbls/1, xa_air_rt_target_x64_sysv_p/1, xa_air_rt_target_a64_hw_aead_p/1, xa_air_rt_full_merged_forms_for/1, xa_air_rt_full_mod/1, xa_air_rt_full_mod_and_lbl_map/1, xa_air_rt_hdr_lbl_loop/2, xa_air_rt_full_fn_lbl_map/0, xa_air_rt_bclo_add_specs/2, xa_air_rt_bclo_table/0, xa_air_rt_simd_fact/1, xa_air_rt_new_bclo_p/3, xa_air_rt_resolve_clo_lbl/1, xa_air_rt_push_vec_elems/4, xa_air_rt_air_tag_sym_p/1, xa_air_rt_scan_list_bclos/5, xa_air_rt_scan_sexp_bclos/4, xa_air_rt_collect_insts_bclos/6, xa_air_rt_collect_blks_bclos/6, xa_air_rt_collect_fns_bclos/4, xa_air_rt_collect_bclo_refs/2, xa_air_rt_trap_label/1, xa_air_rt_shake_add_clo_ref/2, xa_air_fpx_soft_helper/3, xa_air_rt_shake_fn_refs_inst/2, xa_air_rt_shake_fn_refs_term/2, xa_air_rt_shake_scan_insts/4, xa_air_rt_shake_scan_blks/4, xa_air_rt_shake_scan_mod_fns/2, xa_air_rt_qval_push_elems/3, xa_air_rt_qflags_to_roots/3, xa_air_rt_scan_quos_roots/3, xa_air_rt_scan_mod_data_roots/3, xa_air_rt_scan_fns_immf_p/1, xa_air_rt_shake_collect_entry_names/3, xa_air_rt_shake_reg_attr_aliases/3, xa_air_rt_raw_push_let_inits/2, xa_air_rt_raw_scan_body/4, xa_air_rt_raw_build_maps_and_lbls/6, xa_air_rt_raw_build_maps/5, xa_air_rt_raw_worklist/6, xa_air_rt_raw_filter_forms/3, xa_air_rt_static_target_p/1, xa_air_rt_pal_data_label_set/2, xa_air_rt_pal_ffi_str_p/1, xa_air_rt_pal_nonffi_label_set/2, xa_air_rt_drop_pal_data/4, xa_air_rt_shake_core_roots/0, xa_air_rt_compact_core_roots/0, xa_air_rt_compact_lib_core_roots/0, xa_air_rt_tramp_deps/2, xa_air_rt_standalone_jit_alts/0, xa_air_rt_nonjit_sb_alts/0, xa_air_rt_compact_nopar_alts/0, xa_air_rt_zero_stub_alts/0, xa_air_rt_refs_use_apply_p/1, xa_air_rt_r5_split_fns/1]).
 
 %% Identifies runtime builtins using the variadic ABI (arity = -1) in the function-label table.
 xa_air_rt_variadic_rt_p(Nm) ->
@@ -187,12 +187,6 @@ xa_air_rt_target_a64_hw_aead_p(Target) ->
         al_null(xa_air_rt_in_list_p("windows", Ch)) andalso
         (not al_truthy(xa_air_rt_target_apple_p(Target)))).
 
-%% True when `target` (string or target descriptor) uses x86-64 SysV ABI for BMI2 LEB128 HW leaves.
-xa_air_rt_target_x64_sysv_bmi2_p(Target) ->
-    Ch = xa_air_rt_target_chain(Target),
-    ((not al_null(xa_air_rt_in_list_p("x86-64", Ch))) andalso
-        al_null(xa_air_rt_in_list_p("windows", Ch))).
-
 %% Assembles merged runtime forms for a specific target, layering Win32 PAL overrides and non-x64 HW stubs.
 xa_air_rt_full_merged_forms_for(Target) ->
     case al_truthy(xa_air_rt_target_windows_p(Target)) of
@@ -240,7 +234,7 @@ xa_air_rt_full_merged_forms_for(Target) ->
                 )
             end
         end,
-        case al_truthy(xa_air_rt_target_x64_sysv_bmi2_p(Target)) of
+        case al_truthy(xa_air_rt_target_x64_sysv_p(Target)) of
             true -> F1;
             false -> xa_append_fast(F1, xa_air_rt_pal_ffi_bmi2_nonx64_stubs())
         end
@@ -1497,7 +1491,6 @@ xa_air_rt_qval_push_vec(V, I, Slot, Stk) ->
     end.
 
 %% Push every element of proper list `xs` onto quote-root worklist `stk` at `slot`.
-% local
 xa_air_rt_qval_push_elems(Xs, Slot, Stk) ->
     case (Xs =:= nil orelse Xs =:= []) of
         true -> Stk;
@@ -1851,13 +1844,6 @@ xa_air_rt_shake_reg_attr_aliases(Attrs, Canon, AliasM) ->
             end
     end.
 
-%% Pushes a list of raw Alien-S v2 AST subforms onto the pre-lowering reachability scan stack.
-xa_air_rt_raw_push_list(Xs, Stk) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> Stk;
-        false -> xa_air_rt_raw_push_list(al_cdr(Xs), al_cons(al_car(Xs), Stk))
-    end.
-
 %% Enqueues only initializer expressions from let/let* bindings during raw AST dependency scanning.
 xa_air_rt_raw_push_let_inits(Bs, Stk) ->
     case (Bs =:= nil orelse Bs =:= []) of
@@ -1949,18 +1935,18 @@ xa_air_rt_raw_scan_body(Stk, Target, BcloTbl, Acc) ->
                                 xa_air_rt_raw_scan_body(
                                     case (Branch =:= nil orelse Branch =:= []) of
                                         true -> Rem;
-                                        false -> xa_air_rt_raw_push_list(Branch, Rem)
+                                        false -> xa_obj_wasm_bs(Branch, Rem)
                                     end,
                                     Target,
                                     BcloTbl,
                                     Acc_1
                                 );
                                 false -> case ((Hd =:= "let") orelse (Hd =:= "let*")) of
-                                    true -> Stk1 = xa_air_rt_raw_push_list(al_cdr(al_cdr(Form)), Rem),
+                                    true -> Stk1 = xa_obj_wasm_bs(al_cdr(al_cdr(Form)), Rem),
                                     Stk2 = xa_air_rt_raw_push_let_inits(al_nth(1, Form), Stk1),
                                     xa_air_rt_raw_scan_body(Stk2, Target, BcloTbl, Acc_1);
                                     false -> case (Hd =:= "let-mv") of
-                                        true -> Stk1_1 = xa_air_rt_raw_push_list(al_cdr(al_cdr(al_cdr(Form))), Rem),
+                                        true -> Stk1_1 = xa_obj_wasm_bs(al_cdr(al_cdr(al_cdr(Form))), Rem),
                                         Stk2_1 = al_cons(al_nth(2, Form), Stk1_1),
                                         xa_air_rt_raw_scan_body(Stk2_1, Target, BcloTbl, Acc_1);
                                         false -> case ((Hd =:= "call") orelse
@@ -1968,7 +1954,7 @@ xa_air_rt_raw_scan_body(Stk, Target, BcloTbl, Acc) ->
                                             (Hd =:= "call-rt") orelse
                                             (Hd =:= "tailcall")) of
                                             true -> Nm = xa_air_rt_lbl_str(al_nth(1, Form)),
-                                            Stk1_2 = xa_air_rt_raw_push_list(al_cdr(al_cdr(Form)), Rem),
+                                            Stk1_2 = xa_obj_wasm_bs(al_cdr(al_cdr(Form)), Rem),
                                             xa_air_rt_raw_scan_body(
                                                 Stk1_2,
                                                 Target,
@@ -1982,21 +1968,16 @@ xa_air_rt_raw_scan_body(Stk, Target, BcloTbl, Acc) ->
                                                 (Hd =:= "call-ext-raw") orelse
                                                 (Hd =:= "call-ext-void") orelse
                                                 (Hd =:= "call-ext-raw-void")) of
-                                                true -> xa_air_rt_raw_scan_body(
-                                                    xa_air_rt_raw_push_list(al_cdr(al_cdr(al_cdr(Form))), Rem),
-                                                    Target,
-                                                    BcloTbl,
-                                                    Acc_1
-                                                );
+                                                true -> xa_air_rt_raw_scan_body(xa_obj_wasm_bs(al_cdr(al_cdr(al_cdr(Form))), Rem), Target, BcloTbl, Acc_1);
                                                 false -> case ((Hd =:= "call-ext-ty") orelse (Hd =:= "call-ext-raw-ty")) of
                                                     true -> xa_air_rt_raw_scan_body(
-                                                        xa_air_rt_raw_push_list(al_cdr(al_cdr(al_cdr(al_cdr(Form)))), Rem),
+                                                        xa_obj_wasm_bs(al_cdr(al_cdr(al_cdr(al_cdr(Form)))), Rem),
                                                         Target,
                                                         BcloTbl,
                                                         Acc_1
                                                     );
                                                     false -> case ((Hd =:= "sys") orelse (Hd =:= "sys-void")) of
-                                                        true -> Stk1_3 = xa_air_rt_raw_push_list(al_cdr(al_cdr(Form)), Rem),
+                                                        true -> Stk1_3 = xa_obj_wasm_bs(al_cdr(al_cdr(Form)), Rem),
                                                         case al_truthy(xa_air_rt_target_pal_sys_p(Target)) of
                                                             true ->
                                                                 xa_air_rt_raw_scan_body(
@@ -2020,14 +2001,14 @@ xa_air_rt_raw_scan_body(Stk, Target, BcloTbl, Acc) ->
                                                             );
                                                             false -> case ((Hd =:= "call-clo") orelse (Hd =:= "tailcall-clo")) of
                                                                 true -> xa_air_rt_raw_scan_body(
-                                                                    xa_air_rt_raw_push_list(al_cdr(Form), Rem),
+                                                                    xa_obj_wasm_bs(al_cdr(Form), Rem),
                                                                     Target,
                                                                     BcloTbl,
                                                                     al_cons("rt_call_clo", Acc_1)
                                                                 );
                                                                 false -> case ((Hd =:= "sdiv") orelse (Hd =:= "udiv") orelse (Hd =:= "srem") orelse (Hd =:= "urem")) of
                                                                     true -> xa_air_rt_raw_scan_body(
-                                                                        xa_air_rt_raw_push_list(al_cdr(Form), Rem),
+                                                                        xa_obj_wasm_bs(al_cdr(Form), Rem),
                                                                         Target,
                                                                         BcloTbl,
                                                                         al_cons("rt_div_zero", Acc_1)
@@ -2042,7 +2023,7 @@ xa_air_rt_raw_scan_body(Stk, Target, BcloTbl, Acc) ->
                                                                         (Hd =:= "xa-s-atomic-cas") orelse
                                                                         (Hd =:= "xa-s-atomic-xadd")) of
                                                                         true -> xa_air_rt_raw_scan_body(
-                                                                            xa_air_rt_raw_push_list(al_cdr(al_cdr(Form)), Rem),
+                                                                            xa_obj_wasm_bs(al_cdr(al_cdr(Form)), Rem),
                                                                             Target,
                                                                             BcloTbl,
                                                                             al_cons("rt_prim_oob", Acc_1)
@@ -2052,7 +2033,7 @@ xa_air_rt_raw_scan_body(Stk, Target, BcloTbl, Acc) ->
                                                                             W = al_nth(1, Form),
                                                                             ArgsRem = al_cdr(al_cdr(al_cdr(al_cdr(Form)))),
                                                                             xa_air_rt_raw_scan_body(
-                                                                                xa_air_rt_raw_push_list(ArgsRem, Rem),
+                                                                                xa_obj_wasm_bs(ArgsRem, Rem),
                                                                                 Target,
                                                                                 BcloTbl,
                                                                                 case ((Mode =:= "none") andalso ((Hd =:= "xa-s-load-w") orelse (W == 8))) of
@@ -2063,7 +2044,7 @@ xa_air_rt_raw_scan_body(Stk, Target, BcloTbl, Acc) ->
                                                                             false -> case ((Hd =:= "xa-s-call-leaf") orelse (Hd =:= "xa-s-call-leaf-sync")) of
                                                                                 true -> Nm_2 = xa_air_rt_lbl_str(al_nth(1, Form)),
                                                                                 xa_air_rt_raw_scan_body(
-                                                                                    xa_air_rt_raw_push_list(al_cdr(al_cdr(Form)), Rem),
+                                                                                    xa_obj_wasm_bs(al_cdr(al_cdr(Form)), Rem),
                                                                                     Target,
                                                                                     BcloTbl,
                                                                                     case is_list(Nm_2) of
@@ -2084,7 +2065,7 @@ xa_air_rt_raw_scan_body(Stk, Target, BcloTbl, Acc) ->
                                                                                                 false -> xa_air_rt_trap_label(Kind)
                                                                                             end, Acc_1)
                                                                                         );
-                                                                                        false -> xa_air_rt_raw_scan_body(xa_air_rt_raw_push_list(al_cdr(Form), Rem), Target, BcloTbl, Acc_1)
+                                                                                        false -> xa_air_rt_raw_scan_body(xa_obj_wasm_bs(al_cdr(Form), Rem), Target, BcloTbl, Acc_1)
                                                                                     end
                                                                                 end
                                                                             end

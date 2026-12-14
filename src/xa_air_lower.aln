@@ -1406,7 +1406,7 @@
         (if (or (nth 5 d) (nth 8 d)) acc (xa-sb-put (nth 0 d) t acc))))))
 
 ;; Last proper element of non-empty list `xs` without reversing.
-(def- xa-air-l-last-car (xs)
+(def xa-air-l-last-car (xs)
   (if (pairp (cdr xs)) (xa-air-l-last-car (cdr xs)) (car xs)))
 
 ;; Filter unannotated definitions down to those whose bodies can potentially return multiple values.
@@ -2380,10 +2380,6 @@
 (def xa-air-l-guard-ok-blk (pfx bok0 st)
   (if (null bok0) (xa-air-l-fresh-blk pfx st) (cons bok0 st)))
 
-;; Mint a guard's failure block: the caller's next-member block for a union member, else a private trap block.
-(def xa-air-l-guard-fail-blk (pfx bfail st)
-  (if (null bfail) (xa-air-l-fresh-blk pfx st) (cons bfail st)))
-
 ;; Close a guard emitted in trapping mode by raising `Type error` on the cold failure block and opening the
 ;; success block; a union member (non-nil `bfail`) leaves both blocks to the chain that owns them.
 (def xa-air-l-finish-guard-blks (bok btr bfail st)
@@ -2400,7 +2396,7 @@
 (def xa-air-l-emit-tup-retguard (v n bok0 bfail st)
   (let* ((bl (xa-air-l-fresh-blk "tgl_" st))
          (okr (xa-air-l-guard-ok-blk "tgok_" bok0 (cdr bl)))
-         (trr (xa-air-l-guard-fail-blk "tgtr_" bfail (cdr okr)))
+         (trr (xa-air-l-guard-ok-blk "tgtr_" bfail (cdr okr)))
          (bok (car okr))
          (btr (car trr)))
     (if (null n)
@@ -2420,7 +2416,7 @@
 (def xa-air-l-emit-tvec-retguard (v kind n bok0 bfail st)
   (let* ((bl (xa-air-l-fresh-blk "tvl_" st))
          (okr (xa-air-l-guard-ok-blk "tvok_" bok0 (cdr bl)))
-         (trr (xa-air-l-guard-fail-blk "tvtr_" bfail (cdr okr)))
+         (trr (xa-air-l-guard-ok-blk "tvtr_" bfail (cdr okr)))
          (bok (car okr))
          (btr (car trr))
          (kr (xa-air-l-emit1 "tvk" "b1" "h.is" (list (list 'imm-kind kind) (list 'var v)) (cdr trr)))
@@ -2441,7 +2437,7 @@
          (blo (xa-air-l-fresh-blk "aglo_" (cdr bt)))
          (bhi (xa-air-l-fresh-blk "aghi_" (cdr blo)))
          (okr (xa-air-l-guard-ok-blk "agok_" bok0 (cdr bhi)))
-         (trr (xa-air-l-guard-fail-blk "agtr_" bfail (cdr okr)))
+         (trr (xa-air-l-guard-ok-blk "agtr_" bfail (cdr okr)))
          (bok (car okr))
          (btr (car trr))
          (st1 (xa-air-l-emit-plain-vec-guard-br v (car bl) btr (cdr trr)))
@@ -2481,7 +2477,7 @@
          (bl (xa-air-l-fresh-blk "sgl_" st))
          (bt (xa-air-l-fresh-blk "sgt_" (cdr bl)))
          (okr (xa-air-l-guard-ok-blk "sgok_" bok0 (cdr bt)))
-         (trr (xa-air-l-guard-fail-blk "sgtr_" bfail (cdr okr)))
+         (trr (xa-air-l-guard-ok-blk "sgtr_" bfail (cdr okr)))
          (bok (car okr))
          (btr (car trr))
          (st1 (if is-boxed
@@ -2544,7 +2540,7 @@
 ;; is one member of a `(or ...)` union guard.
 (def xa-air-l-emit-symlit-retguard (v nm bok0 bfail st)
   (let* ((okr (xa-air-l-guard-ok-blk "ylok_" bok0 st))
-         (trr (xa-air-l-guard-fail-blk "yltr_" bfail (cdr okr)))
+         (trr (xa-air-l-guard-ok-blk "yltr_" bfail (cdr okr)))
          (bok (car okr))
          (btr (car trr))
          (sr (xa-air-l-emit-sym nm (cdr trr)))
@@ -2563,7 +2559,7 @@
 ;; guard and name the chain's blocks inside a `(or ...)` / `(opt ...)` guard.
 (def xa-air-l-emit-rec-retguard (v pname bok0 bfail st)
   (let* ((okr (xa-air-l-guard-ok-blk "rcok_" bok0 st))
-         (trr (xa-air-l-guard-fail-blk "rctr_" bfail (cdr okr)))
+         (trr (xa-air-l-guard-ok-blk "rctr_" bfail (cdr okr)))
          (bok (car okr))
          (btr (car trr))
          (cr (xa-air-l-emit1 "rcc" "val" "call" (list (list 'imm-sym pname) (list 'var v)) (cdr trr)))
@@ -2740,7 +2736,7 @@
          (brv (xa-air-l-fresh-blk "pvrv_" (cdr br)))
          (brvl (xa-air-l-fresh-blk "pvrvl_" (cdr brv)))
          (okr (xa-air-l-guard-ok-blk "pvok_" bok0 (cdr brvl)))
-         (trr (xa-air-l-guard-fail-blk "pvtr_" bfail (cdr okr)))
+         (trr (xa-air-l-guard-ok-blk "pvtr_" bfail (cdr okr)))
          (bok (car okr))
          (btr (car trr))
          ;; 1. plain vec (subtag 104) && vec-len(v) == 5 && vec-ref(v, 0) == '__pvec

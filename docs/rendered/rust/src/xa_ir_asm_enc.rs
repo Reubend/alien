@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 247 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 246 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -2968,8 +2968,7 @@ fn xa_x64_tc_store_src(prev: Val, ins: Val) -> Val {
 }
 
 /// Copy just the prefix leading up to a rewrite. The unchanged tail can be shared with the original IR.
-// local
-fn xa_x64_compact_tc_prefix(xs: Val, end: Val, acc: Val) -> Val {
+pub fn xa_x64_compact_tc_prefix(xs: Val, end: Val, acc: Val) -> Val {
     if al_eq(xs, end) {
         acc
     } else {
@@ -4171,15 +4170,6 @@ pub fn xa_obj_unpack_pk(val: Val, cnt: Val, acc: Val) -> Val {
     }
 }
 
-/// Push n zero bytes onto reversed byte list acc.
-pub fn xa_obj_unpack_zeros(n: Val, acc: Val) -> Val {
-    if (n <= 0) {
-        acc
-    } else {
-        xa_obj_unpack_zeros(al_wrap((n - 1)), cons(0, acc))
-    }
-}
-
 /// Push raw bytes of string s[i..lim) onto reversed byte list acc.
 pub fn xa_obj_unpack_str(s: Val, i: Val, lim: Val, acc: Val) -> Val {
     if (i >= lim) {
@@ -4195,7 +4185,7 @@ pub fn xa_obj_unpack_chunks_loop(xs: Val, acc: Val) -> Val {
         reverse(acc)
     } else {
         let ch = head(xs);
-        xa_obj_unpack_chunks_loop(tail(xs), (if stringp(ch) { xa_obj_unpack_str(ch, 0, ch.len(), acc) } else { (if (ch < 0) { xa_obj_unpack_zeros((0 - ch), acc) } else { xa_obj_unpack_pk(ch, (ch >> 56), acc) }) }))
+        xa_obj_unpack_chunks_loop(tail(xs), (if stringp(ch) { xa_obj_unpack_str(ch, 0, ch.len(), acc) } else { (if (ch < 0) { xa_gcd_zeros((0 - ch), acc) } else { xa_obj_unpack_pk(ch, (ch >> 56), acc) }) }))
     }
 }
 

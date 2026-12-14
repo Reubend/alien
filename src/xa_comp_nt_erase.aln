@@ -208,8 +208,8 @@
          ((and (equal hn "case") (pairp (cdr e)))
           (cons (car e) (cons (car (xa-nte-list (list (nth 1 e)) cx nil)) (xa-nte-case-cls (cdr (cdr e)) cx nil))))
          ((equal hn "cond") (cons (car e) (xa-nte-cond-cls (cdr e) cx nil)))
-         ((and (equal hn "let") (pairp (cdr e)) (xa-proper-list-p (nth 1 e))) (xa-nte-let e cx))
-         ((and (equal hn "let*") (pairp (cdr e)) (xa-proper-list-p (nth 1 e)))
+         ((and (equal hn "let") (pairp (cdr e)) (xa-asm-proper-list-p (nth 1 e))) (xa-nte-let e cx))
+         ((and (equal hn "let*") (pairp (cdr e)) (xa-asm-proper-list-p (nth 1 e)))
           (let ((r (xa-nte-letstar-binds (nth 1 e) cx nil)))
             (cons (car e) (cons (car r) (xa-nte-list (cdr (cdr e)) (cdr r) nil)))))
          ((and (xa-str-in hn "lambda" "fn-lambda") (pairp (cdr e)))
@@ -227,7 +227,7 @@
   (cond
     ((null cls) (reverse acc))
     ((null (pairp cls)) (xa-rev-prepend acc cls))
-    ((and (pairp (car cls)) (xa-proper-list-p (car cls)))
+    ((and (pairp (car cls)) (xa-asm-proper-list-p (car cls)))
      (xa-nte-case-cls (cdr cls) cx (cons (cons (car (car cls)) (xa-nte-list (cdr (car cls)) cx nil)) acc)))
     (t (xa-nte-case-cls (cdr cls) cx (cons (car cls) acc)))))
 
@@ -236,7 +236,7 @@
   (cond
     ((null cls) (reverse acc))
     ((null (pairp cls)) (xa-rev-prepend acc cls))
-    ((and (pairp (car cls)) (xa-proper-list-p (car cls)))
+    ((and (pairp (car cls)) (xa-asm-proper-list-p (car cls)))
      (xa-nte-cond-cls (cdr cls) cx (cons (xa-nte-list (car cls) cx nil) acc)))
     (t (xa-nte-cond-cls (cdr cls) cx (cons (car cls) acc)))))
 
@@ -257,7 +257,7 @@
 (def xa-nte-letstar-binds (bs cx acc)
   (cond
     ((null (pairp bs)) (cons (xa-rev-prepend acc bs) cx))
-    ((and (pairp (car bs)) (xa-proper-list-p (car bs)))
+    ((and (pairp (car bs)) (xa-asm-proper-list-p (car bs)))
      (let* ((b (cons (car (car bs)) (xa-nte-list (cdr (car bs)) cx nil)))
             (nenv (xa-nte-let-env (list b) (nth 4 cx) cx))
             (nshad (xa-nte-bind-names (list b) (nth 6 cx))))
@@ -280,7 +280,7 @@
 (def xa-nte-let-binds (bs cx acc)
   (cond
     ((null bs) (reverse acc))
-    ((and (pairp (car bs)) (xa-proper-list-p (car bs)))
+    ((and (pairp (car bs)) (xa-asm-proper-list-p (car bs)))
      (xa-nte-let-binds (cdr bs) cx (cons (cons (car (car bs)) (xa-nte-list (cdr (car bs)) cx nil)) acc)))
     (t (xa-nte-let-binds (cdr bs) cx (cons (car bs) acc)))))
 
@@ -379,7 +379,7 @@
         ((and (symbolp e) (not (null e))) (xa-nte-syms (cdr cur) stk (put acc (string-downcase (str e)) t)))
         ((null (pairp e)) (xa-nte-syms (cdr cur) stk acc))
         ((and (symbolp (car e)) (equal (str (car e)) "quote")) (xa-nte-syms (cdr cur) stk acc))
-        ((xa-proper-list-p e) (xa-nte-syms e (if (null (cdr cur)) stk (cons (cdr cur) stk)) acc))
+        ((xa-asm-proper-list-p e) (xa-nte-syms e (if (null (cdr cur)) stk (cons (cdr cur) stk)) acc))
         (t (xa-nte-syms (cdr cur) stk acc))))))
 
 ;; Symbols referenced by the bodies of the non-helper functions of `names`.
@@ -465,7 +465,7 @@
        (cond
          ((equal hs "quote") (xa-nte-cast-left-p (cdr cur) stk))
          ((and hs (xa-nt-cast-head-p hs)) t)
-         ((xa-proper-list-p e) (xa-nte-cast-left-p e (if (null (cdr cur)) stk (cons (cdr cur) stk))))
+         ((xa-asm-proper-list-p e) (xa-nte-cast-left-p e (if (null (cdr cur)) stk (cons (cdr cur) stk))))
          (t (xa-nte-cast-left-p (cdr cur) stk)))))))
 
 ;; First function of `names` whose body still holds a cast, or nil.
@@ -525,15 +525,15 @@
 
 ;; Validates a seven-element `(__xa_newtype_meta name ntparams tparams base field preds)` record.
 (def xa-nte-valid-meta-p (m)
-  (and (pairp m) (xa-proper-list-p m) (equal (xa-list-len m) 7)
+  (and (pairp m) (xa-asm-proper-list-p m) (equal (xa-list-len m) 7)
     (xa-nte-lc-name-p (nth 1 m))
     (numberp (nth 2 m)) (>= (nth 2 m) 0)
-    (xa-proper-list-p (nth 3 m)) (equal (xa-list-len (nth 3 m)) (nth 2 m)) (xa-nte-lc-names-p (nth 3 m))
-    (or (symbolp (nth 4 m)) (and (pairp (nth 4 m)) (xa-proper-list-p (nth 4 m)) (symbolp (car (nth 4 m)))))
+    (xa-asm-proper-list-p (nth 3 m)) (equal (xa-list-len (nth 3 m)) (nth 2 m)) (xa-nte-lc-names-p (nth 3 m))
+    (or (symbolp (nth 4 m)) (and (pairp (nth 4 m)) (xa-asm-proper-list-p (nth 4 m)) (symbolp (car (nth 4 m)))))
     (not (null (nth 4 m)))
     (xa-nte-clean-p (list (nth 4 m)))
     (xa-nte-lc-name-p (nth 5 m))
-    (xa-proper-list-p (nth 6 m)) (xa-nte-clean-p (list (nth 6 m)))))
+    (xa-asm-proper-list-p (nth 6 m)) (xa-nte-clean-p (list (nth 6 m)))))
 
 ;; True for a non-empty lowercase name string.
 (def xa-nte-lc-name-p (s)

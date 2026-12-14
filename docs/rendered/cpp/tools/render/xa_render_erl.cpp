@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 143 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 145 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -3043,78 +3043,211 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   }
 }
 
-/// Render `(if ...)` as an Erlang `case <cond> of true -> ...; false -> ... end` so arbitrary expressions work in test position.
-[[nodiscard]] std::tuple<AlVal, AlVal> xar_erl_render_if(auto tst, auto thn, auto els, auto env, auto stbl, auto lvl) {
-  const auto [cstr, u1] = xar_erl_cond(tst, env, stbl);
-  const auto env1 = xar_erl_env_with_used(env, u1);
-  const auto blvl = al_fx_add(lvl, int64_t{2});
-  const auto pad = xar_erl_indent(al_narrow<int64_t>(lvl));
-  const auto cpad = xar_erl_indent(al_fx_add(lvl, int64_t{1}));
-  const auto [tstr, u2] = xar_erl_expr(thn, env1, stbl, true, blvl);
-  const auto [estr, u3] = xar_erl_expr(els, xar_erl_env_with_used(env1, u2), stbl, true, blvl);
-  return std::make_tuple(al_cat("case ", xar_indent_cont(cstr, pad), " of\n", xar_erl_fmt_branch(cpad, "true", tstr, blvl), ";\n", xar_erl_fmt_branch(cpad, "false", estr, blvl), "\n", pad, "end"), u3);
+/// True when `(cond . cls)` is guaranteed to emit a multi-line `case ... of\n...\nend` expression.
+// local
+[[nodiscard]] bool xar_erl_cond_multiline_p(auto cls, auto env) {
+  if (!al_is_pair(cls)) {
+    return false;
+  } else if (!al_is_pair(al_head(cls))) {
+    return xar_erl_cond_multiline_p(al_tail(cls), env);
+  } else {
+    const auto tst = al_head(al_head(cls));
+    return (!((al_eq(tst, true) && al_is_null(al_get(xar_erl_env_rmap(env), "t"))) ||
+      (al_eq(tst, al_sym("else")) && al_is_null(al_get(xar_erl_env_rmap(env), "else"))) ||
+      (al_is_pair(tst) &&
+        al_eq(al_head(tst), al_sym("quote")) &&
+        al_eq(al_head(al_tail(tst)), true))));
+  }
 }
 
-/// Tail-recursively lower `(cond ...)` clauses into O(N)-assembled nested Erlang `case` expressions.
+/// Push an Erlang `if` branch (`true`/`false`), unpacking nested `if`/multiline `cond` in O(1) stack.
 // local
-[[nodiscard]] std::tuple<AlVal, AlVal> xar_erl_cond_tail(auto clauses, auto env, auto stbl, int64_t lvl, XarStrlist pfxs, XarStrlist sfxs) {
-  if (!al_is_pair(clauses)) {
-    return std::make_tuple(al_bytes_concat(xar_erl_rev_append(pfxs, al_cons("nil", sfxs))), xar_erl_env_used(env));
+[[nodiscard]] AlVal xar_erl_push_if_branch(std::string cpad, std::string head, auto expr, int64_t blvl, auto env, auto rest) {
+  const auto ip = xar_if_parts(expr);
+  if (!al_is_null(ip)) {
+    return al_cons(std::vector<AlVal>{al_sym("raw"), al_cat(cpad, head, " ->\n", xar_erl_indent(blvl))}, al_cons(std::vector<AlVal>{
+      al_sym("if-node"),
+      al_at_c<0>(ip),
+      al_at_c<1>(ip),
+      al_at_c<2>(ip),
+      blvl,
+    }, rest));
+  } else if (al_is_pair(expr) &&
+    al_is_sym(al_head(expr)) &&
+    al_eq(al_head(expr), al_sym("cond")) &&
+    xar_erl_cond_multiline_p(al_tail(expr), env)) {
+    return al_cons(std::vector<AlVal>{al_sym("raw"), al_cat(cpad, head, " ->\n", xar_erl_indent(blvl))}, al_cons(std::vector<AlVal>{al_sym("cond-node"), al_tail(expr), blvl}, rest));
   } else {
-    const auto cl = al_head(clauses);
-    const auto rem = al_tail(clauses);
-    if (!al_is_pair(cl)) {
-      return xar_erl_cond_tail(rem, env, stbl, lvl, pfxs, sfxs);
-    } else {
-      const auto test = al_head(cl);
-      const auto body = al_tail(cl);
-      if ((al_eq(test, true) && al_is_null(al_get(xar_erl_env_rmap(env), "t"))) ||
-        (al_eq(test, al_sym("else")) && al_is_null(al_get(xar_erl_env_rmap(env), "else"))) ||
-        (al_is_pair(test) &&
-          al_eq(al_head(test), al_sym("quote")) &&
-          al_eq(al_head(al_tail(test)), true))) {
-        if (al_is_null(body)) {
-          return std::make_tuple(al_bytes_concat(xar_erl_rev_append(pfxs, al_cons("true", sfxs))), xar_erl_env_used(env));
+    return al_cons(std::vector<AlVal>{al_sym("branch"), cpad, head, expr, blvl}, rest);
+  }
+}
+
+/// Tail-recursively render arbitrarily deep nested Erlang `if`/`cond` expressions in O(1) stack and O(N) time.
+// local
+[[nodiscard]] std::tuple<AlVal, AlVal> xar_erl_ifcond_loop(auto work, auto env, auto stbl, auto acc) {
+  if (al_is_null(work)) {
+    return std::make_tuple(al_bytes_concat(al_reverse(acc)), xar_erl_env_used(env));
+  } else {
+    const auto fr = al_head(work);
+    const auto rem = al_tail(work);
+    const auto tag = al_at_c<0>(fr);
+    if (al_eq(tag, al_sym("raw"))) {
+      return xar_erl_ifcond_loop(rem, env, stbl, al_cons(al_at_c<1>(fr), acc));
+    } else if (al_eq(tag, al_sym("branch"))) {
+      const auto [bstr, u1] = xar_erl_expr(al_at_c<3>(fr), env, stbl, true, al_at_c<4>(fr));
+      return xar_erl_ifcond_loop(
+        rem,
+        xar_erl_env_with_used(env, u1),
+        stbl,
+        al_cons(xar_erl_fmt_branch(al_at_c<1>(fr), al_at_c<2>(fr), bstr, al_at_c<4>(fr)), acc)
+      );
+    } else if (al_eq(tag, al_sym("body"))) {
+      const auto es = al_at_c<1>(fr);
+      const auto lvl = al_at_c<2>(fr);
+      if (al_is_pair(es) && al_is_null(al_tail(es))) {
+        const auto e = al_head(es);
+        const auto ip = xar_if_parts(e);
+        if (!al_is_null(ip)) {
+          return xar_erl_ifcond_loop(
+            al_cons(std::vector<AlVal>{
+              al_sym("if-node"),
+              al_at_c<0>(ip),
+              al_at_c<1>(ip),
+              al_at_c<2>(ip),
+              lvl,
+            }, rem),
+            env,
+            stbl,
+            acc
+          );
+        } else if (al_is_pair(e) && al_is_sym(al_head(e)) && al_eq(al_head(e), al_sym("cond"))) {
+          return xar_erl_ifcond_loop(
+            al_cons(std::vector<AlVal>{al_sym("cond-node"), al_tail(e), lvl}, rem),
+            env,
+            stbl,
+            acc
+          );
         } else {
-          const auto [bstr, u1] = xar_erl_render_body(body, env, stbl, true, lvl);
-          return std::make_tuple(al_bytes_concat(xar_erl_rev_append(pfxs, al_cons(bstr, sfxs))), u1);
+          const auto [bstr, u1] = xar_erl_render_body(es, env, stbl, true, lvl);
+          return xar_erl_ifcond_loop(rem, xar_erl_env_with_used(env, u1), stbl, al_cons(bstr, acc));
         }
-      } else if (al_is_null(body)) {
-        const auto [ts, u1] = xar_erl_expr(test, env, stbl, nullptr, int64_t{0});
-        const auto [vnm, env1] = xar_erl_fresh_tmp("AlCond", xar_erl_env_with_used(env, u1));
-        const auto pad = xar_erl_indent(lvl);
-        const auto cpad = xar_erl_indent(al_fx_add(lvl, int64_t{1}));
-        return xar_erl_cond_tail(
-          rem,
-          env1,
-          stbl,
-          al_fx_add(lvl, int64_t{1}),
-          al_cons(al_cat("case ", ts, " of\n", cpad, vnm, " when ", vnm, " =/= nil, ", vnm, " =/= false -> ", vnm, ";\n", cpad, "_ -> "), pfxs),
-          al_cons(al_cat("\n", pad, "end"), sfxs)
-        );
       } else {
-        const auto [cstr, u1] = xar_erl_cond(test, env, stbl);
-        const auto env1 = xar_erl_env_with_used(env, u1);
-        const auto clvl = al_fx_add(lvl, int64_t{1});
-        const auto pad = xar_erl_indent(lvl);
-        const auto cpad = xar_erl_indent(al_fx_add(lvl, int64_t{1}));
-        const auto [bstr, u2] = xar_erl_render_body(body, env1, stbl, true, clvl);
-        return xar_erl_cond_tail(
-          rem,
-          xar_erl_env_with_used(env1, u2),
-          stbl,
-          clvl,
-          al_cons(al_cat("case ", xar_indent_cont(cstr, pad), " of\n", cpad, "true -> ", bstr, ";\n", cpad, "false -> "), pfxs),
-          al_cons(al_cat("\n", pad, "end"), sfxs)
-        );
+        const auto [bstr, u1] = xar_erl_render_body(es, env, stbl, true, lvl);
+        return xar_erl_ifcond_loop(rem, xar_erl_env_with_used(env, u1), stbl, al_cons(bstr, acc));
+      }
+    } else if (al_eq(tag, al_sym("if-node"))) {
+      const auto tst = al_at_c<1>(fr);
+      const auto thn = al_at_c<2>(fr);
+      const auto els = al_at_c<3>(fr);
+      const auto lvl = al_at_c<4>(fr);
+      const auto [cstr, u1] = xar_erl_cond(tst, env, stbl);
+      const auto env1 = xar_erl_env_with_used(env, u1);
+      const auto blvl = al_fx_add(lvl, int64_t{2});
+      const auto pad = xar_erl_indent(lvl);
+      const auto cpad = xar_erl_indent(al_fx_add(lvl, int64_t{1}));
+      const auto w1 = xar_erl_push_if_branch(
+        cpad,
+        "false",
+        els,
+        blvl,
+        env1,
+        al_cons(std::vector<AlVal>{al_sym("raw"), al_cat("\n", pad, "end")}, rem)
+      );
+      const auto w2 = xar_erl_push_if_branch(
+        cpad,
+        "true",
+        thn,
+        blvl,
+        env1,
+        al_cons(std::vector<AlVal>{al_sym("raw"), ";\n"}, w1)
+      );
+      return xar_erl_ifcond_loop(
+        w2,
+        env1,
+        stbl,
+        al_cons(al_cat("case ", xar_indent_cont(cstr, pad), " of\n"), acc)
+      );
+    } else {
+      const auto clauses = al_at_c<1>(fr);
+      const auto lvl = al_at_c<2>(fr);
+      if (!al_is_pair(clauses)) {
+        return xar_erl_ifcond_loop(rem, env, stbl, al_cons("nil", acc));
+      } else {
+        const auto cl = al_head(clauses);
+        const auto crem = al_tail(clauses);
+        if (!al_is_pair(cl)) {
+          return xar_erl_ifcond_loop(
+            al_cons(std::vector<AlVal>{al_sym("cond-node"), crem, lvl}, rem),
+            env,
+            stbl,
+            acc
+          );
+        } else {
+          const auto test = al_head(cl);
+          const auto body = al_tail(cl);
+          if ((al_eq(test, true) && al_is_null(al_get(xar_erl_env_rmap(env), "t"))) ||
+            (al_eq(test, al_sym("else")) && al_is_null(al_get(xar_erl_env_rmap(env), "else"))) ||
+            (al_is_pair(test) &&
+              al_eq(al_head(test), al_sym("quote")) &&
+              al_eq(al_head(al_tail(test)), true))) {
+            if (al_is_null(body)) {
+              return xar_erl_ifcond_loop(rem, env, stbl, al_cons("true", acc));
+            } else {
+              return xar_erl_ifcond_loop(
+                al_cons(std::vector<AlVal>{al_sym("body"), body, lvl}, rem),
+                env,
+                stbl,
+                acc
+              );
+            }
+          } else if (al_is_null(body)) {
+            const auto [ts, u1] = xar_erl_expr(test, env, stbl, nullptr, int64_t{0});
+            const auto [vnm, env1] = xar_erl_fresh_tmp("AlCond", xar_erl_env_with_used(env, u1));
+            const auto pad = xar_erl_indent(lvl);
+            const auto cpad = xar_erl_indent(al_fx_add(lvl, int64_t{1}));
+            return xar_erl_ifcond_loop(
+              al_cons(std::vector<AlVal>{al_sym("cond-node"), crem, al_fx_add(lvl, int64_t{1})}, al_cons(std::vector<AlVal>{al_sym("raw"), al_cat("\n", pad, "end")}, rem)),
+              env1,
+              stbl,
+              al_cons(al_cat("case ", ts, " of\n", cpad, vnm, " when ", vnm, " =/= nil, ", vnm, " =/= false -> ", vnm, ";\n", cpad, "_ -> "), acc)
+            );
+          } else {
+            const auto [cstr, u1] = xar_erl_cond(test, env, stbl);
+            const auto env1 = xar_erl_env_with_used(env, u1);
+            const auto clvl = al_fx_add(lvl, int64_t{1});
+            const auto pad = xar_erl_indent(lvl);
+            const auto cpad = xar_erl_indent(al_fx_add(lvl, int64_t{1}));
+            return xar_erl_ifcond_loop(
+              al_cons(std::vector<AlVal>{al_sym("body"), body, clvl}, al_cons(std::vector<AlVal>{al_sym("raw"), al_cat(";\n", cpad, "false -> ")}, al_cons(std::vector<AlVal>{al_sym("cond-node"), crem, clvl}, al_cons(std::vector<AlVal>{al_sym("raw"), al_cat("\n", pad, "end")}, rem)))),
+              env1,
+              stbl,
+              al_cons(al_cat("case ", xar_indent_cont(cstr, pad), " of\n", cpad, "true -> "), acc)
+            );
+          }
+        }
       }
     }
   }
 }
 
-/// Render `(cond ...)` clauses as nested Erlang `case` expressions, preserving single-eval test-only clauses and `t`/`else` defaults.
+/// Render `(if ...)` as an Erlang `case <cond> of true -> ...; false -> ... end` in O(1) stack and O(N) time.
+[[nodiscard]] AlVal xar_erl_render_if(auto tst, auto thn, auto els, auto env, auto stbl, auto lvl) {
+  return xar_erl_ifcond_loop(
+    al_list(std::vector<AlVal>{al_sym("if-node"), tst, thn, els, lvl}),
+    env,
+    stbl,
+    nullptr
+  );
+}
+
+/// Render `(cond ...)` clauses as nested Erlang `case` expressions in O(1) stack and O(N) time.
 [[nodiscard]] AlVal xar_erl_render_cond_loop(auto clauses, auto env, auto stbl, auto lvl) {
-  return xar_erl_cond_tail(clauses, env, stbl, al_narrow<int64_t>(lvl), nullptr, nullptr);
+  return xar_erl_ifcond_loop(
+    al_list(std::vector<AlVal>{al_sym("cond-node"), clauses, lvl}),
+    env,
+    stbl,
+    nullptr
+  );
 }
 
 /// Format an Erlang delimited list or argument list (never emitting a trailing comma) aligned to indent LVL.

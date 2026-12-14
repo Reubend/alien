@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 145 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 140 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -367,7 +367,7 @@ func xaAirOptLEvalBin(opstr any, a any, b any) any {
 		} else if (s > 60) {
 			return xaAirOptLEvalBin64(opstr, a, b)
 		} else {
-			r := (a * xaAirOptPow2Val(s, 1))
+			r := (a * xaAirH2lPow2ValLoop(s, 1))
 			if alTruthy(xaAirLFixnumFits(r)) {
 				return alCons(true, r)
 			} else {
@@ -1458,7 +1458,7 @@ func xaAirOptLSrInsts(insts []any, i int64, n int64, valtbl any, blocks any, tag
 			} else if ((c2 == 108) &&
 				alEqual(opstr, "l.load") &&
 				(!(fstore1 == nil)) &&
-				alEqual(alStr(xaAirVDstType(alHead(dsts))), "f64") &&
+				alEqual(alStr(xaAirVParamType(alHead(dsts))), "f64") &&
 				pairp(args)) {
 				return xaAirOptLSrF64Load(
 					insts,
@@ -1486,7 +1486,7 @@ func xaAirOptLSrInsts(insts []any, i int64, n int64, valtbl any, blocks any, tag
 				)
 			} else if ((c2 == 108) &&
 				alEqual(opstr, "l.load") &&
-				alTruthy(xaAirVTypeIsP(xaAirVDstType(alHead(dsts)), "i64")) &&
+				alTruthy(xaAirVTypeIsP(xaAirVParamType(alHead(dsts)), "i64")) &&
 				pairp(alTail(alTail(args))) &&
 				alTruthy(xaAirOptLSrLenLoadFit61P(args, valtbl))) {
 				return xaAirOptLSrInsts(
@@ -1527,7 +1527,7 @@ func xaAirOptLSrInsts(insts []any, i int64, n int64, valtbl any, blocks any, tag
 					alOr(nchgKeep, func() any { return (!(lxf == nil)) }),
 				)
 			} else if ((c2 == 117) &&
-				alEqual(alStr(xaAirVDstType(alHead(dsts))), "i64") &&
+				alEqual(alStr(xaAirVParamType(alHead(dsts))), "i64") &&
 				(alEqual(opstr, "l.udiv") || alEqual(opstr, "l.urem") || alEqual(opstr, "l.umulh")) &&
 				pairp(args) &&
 				pairp(alTail(args)) &&
@@ -1562,7 +1562,7 @@ func xaAirOptLSrInsts(insts []any, i int64, n int64, valtbl any, blocks any, tag
 					fstore1,
 				)
 			} else if ((c2 == 115) &&
-				alEqual(alStr(xaAirVDstType(alHead(dsts))), "i64") &&
+				alEqual(alStr(xaAirVParamType(alHead(dsts))), "i64") &&
 				(alEqual(opstr, "l.sdiv") || alEqual(opstr, "l.srem")) &&
 				pairp(args) &&
 				pairp(alTail(args)) &&
@@ -1596,7 +1596,7 @@ func xaAirOptLSrInsts(insts []any, i int64, n int64, valtbl any, blocks any, tag
 					allocM,
 					fstore1,
 				)
-			} else if (alEqual(alStr(xaAirVDstType(alHead(dsts))), "i64") &&
+			} else if (alEqual(alStr(xaAirVParamType(alHead(dsts))), "i64") &&
 				pairp(args) &&
 				pairp(alTail(args)) &&
 				alTruthy(xaAirOptLBinOpP(opstr))) {
@@ -1721,7 +1721,7 @@ func xaAirOptLSrInsts(insts []any, i int64, n int64, valtbl any, blocks any, tag
 				)
 			} else if ((c2 == 122) &&
 				alEqual(opstr, "l.zext") &&
-				alEqual(alStr(xaAirVDstType(alHead(dsts))), "i64") &&
+				alEqual(alStr(xaAirVParamType(alHead(dsts))), "i64") &&
 				pairp(args)) {
 				return xaAirOptLSrZext(
 					insts,
@@ -1753,7 +1753,7 @@ func xaAirOptLSrInsts(insts []any, i int64, n int64, valtbl any, blocks any, tag
 				)
 			} else if ((c2 == 115) &&
 				alEqual(opstr, "l.sext") &&
-				alEqual(alStr(xaAirVDstType(alHead(dsts))), "i64") &&
+				alEqual(alStr(xaAirVParamType(alHead(dsts))), "i64") &&
 				pairp(args)) {
 				return xaAirOptLSrSext(
 					insts,
@@ -1777,7 +1777,7 @@ func xaAirOptLSrInsts(insts []any, i int64, n int64, valtbl any, blocks any, tag
 					allocM,
 					fstore1,
 				)
-			} else if (alEqual(alStr(xaAirVDstType(alHead(dsts))), "i64") &&
+			} else if (alEqual(alStr(xaAirVParamType(alHead(dsts))), "i64") &&
 				pairp(args) &&
 				(alEqual(opstr, "l.ctz") || alEqual(opstr, "l.not"))) {
 				return xaAirOptLSrInsts(
@@ -3740,7 +3740,7 @@ func xaAirOptLSrSelect(insts []any, i int64, n int64, valtbl any, blocks any, ta
 		cr := xaAirOptLCopyToOp(
 			d0,
 			arm,
-			alStr(xaAirVDstType(alHead(dsts))),
+			alStr(xaAirVParamType(alHead(dsts))),
 			valtbl,
 			tag0M,
 			ci64M,
@@ -3766,7 +3766,7 @@ func xaAirOptLSrSelect(insts []any, i int64, n int64, valtbl any, blocks any, ta
 			true,
 		)
 	} else {
-		dty := alStr(xaAirVDstType(alHead(dsts)))
+		dty := alStr(xaAirVParamType(alHead(dsts)))
 		tk := xaAirOptValKind(nth(1, args), defM)
 		fk := xaAirOptValKind(nth(2, args), defM)
 		ndef := func() any {
@@ -4310,16 +4310,6 @@ func xaAirPwfUtblPvecP(utbl any) any {
 	}
 }
 
-// Map of newly emitted twin names in `fns` (names absent from `all-m`), plus `nm -> fn` lookup from `pre`.
-// local
-func xaAirPwfPtwFnMap(fns any, acc any) any {
-	if (fns == nil) {
-		return acc
-	} else {
-		return xaAirPwfPtwFnMap(alTail(fns), alPut(acc, xaAirFnName(alHead(fns)), alHead(fns)))
-	}
-}
-
 // Mark twin `nm` and every callee in `cs` that is also in `twm` as chained twins in `acc`.
 // local
 func xaAirPwfPtwMarkCs(cs any, nm any, twm any, acc any) any {
@@ -4464,7 +4454,6 @@ func xaAirM4bWproofRoute(cmod any, topFn any, prof any, chk any) any {
 }
 
 // Record all `var` names appearing in operand list `ops` into `used-m`.
-// local
 func xaAirDbpMarkOps(ops any, usedM any) any {
 	if (ops == nil) {
 		return usedM
@@ -4532,7 +4521,6 @@ func xaAirDbpInstTgtsIs(insts any, i int64, n int64, m any) any {
 }
 
 // Mark every string/symbol name referenced inside relational `facts` (e.g. `len-of`, `len-lin`) as used.
-// local
 func xaAirDbpMarkFacts(stk any, usedM any) any {
 	if (stk == nil) {
 		return usedM
@@ -4670,7 +4658,6 @@ func xaAirDbpKeepList(ps any, usedM any, acc any, anyDrop any) any {
 }
 
 // Filter list `xs` by parallel boolean list `ks`.
-// local
 func xaAirDbpFilter(xs any, ks any, acc any) any {
 	if ((xs == nil) || (ks == nil)) {
 		return reverse(acc)
@@ -5083,27 +5070,6 @@ func xaAirUivChkInsts(insts any, i int64, n int64, iv any, ivBits any, backVar a
 	}
 }
 
-// Lookup `vn` in `sub8-m` alist `((name . kind) ...)`, returning `'sub1`/`'dbl` or nil.
-// local
-func xaAirUivSub8Kind(vn any, sub8M any) any {
-	if (sub8M == nil) {
-		return nil
-	} else if alEqual(alHead(alHead(sub8M)), vn) {
-		return alTail(alHead(sub8M))
-	} else {
-		return xaAirUivSub8Kind(vn, alTail(sub8M))
-	}
-}
-
-// local
-func xaAirUivSub8Names(sub8M any, acc any) any {
-	if (sub8M == nil) {
-		return acc
-	} else {
-		return xaAirUivSub8Names(alTail(sub8M), alCons(alHead(alHead(sub8M)), acc))
-	}
-}
-
 // Verify that every use of each `sub8` temp in `sub8-m` is strictly `(l.sar sub8 3)` (no other uses).
 // local
 func xaAirUivCheckSub8s(blks any, b int64, nb int64, sub8M any, sarM any) any {
@@ -5118,7 +5084,7 @@ func xaAirUivCheckSub8s(blks any, b int64, nb int64, sub8M any, sarM any) any {
 		} else {
 			tm := xaAirBlkTerm(blk)
 			targs := func() any { if (tm == nil) { return nil }; return xaAirTermArgs(tm) }()
-			if alTruthy(xaAirUivAnyInOpsP(targs, xaAirUivSub8Names(sub8M, nil))) {
+			if alTruthy(xaAirUivAnyInOpsP(targs, xaFfiCstrSavedRegs(sub8M, nil))) {
 				return nil
 			} else {
 				return xaAirUivCheckSub8s(blks, alWrap((b + 1)), nb, sub8M, r)
@@ -5149,7 +5115,7 @@ func xaAirUivChkSub8Insts(insts any, i int64, n int64, sub8M any, sarM any) any 
 		op := alStr(xaAirInstOp(ins))
 		args := xaAirInstArgs(ins)
 		dsts := xaAirInstDsts(ins)
-		snames := xaAirUivSub8Names(sub8M, nil)
+		snames := xaFfiCstrSavedRegs(sub8M, nil)
 		if (!(alTruthy(xaAirUivAnyInOpsP(args, snames)))) {
 			return xaAirUivChkSub8Insts(insts, alWrap((i + 1)), n, sub8M, sarM)
 		} else if (pairp(dsts) &&
@@ -5158,7 +5124,7 @@ func xaAirUivChkSub8Insts(insts any, i int64, n int64, sub8M any, sarM any) any 
 			pairp(args) &&
 			pairp(alTail(args)) &&
 			alEq(xaAirVOpTag(nth(0, args)), alSym("var")) &&
-			(!(xaAirUivSub8Kind(xaAirVOpArg1(nth(0, args)), sub8M) == nil)) &&
+			(!(xaAirLBceAssoc(xaAirVOpArg1(nth(0, args)), sub8M) == nil)) &&
 			alEq(xaAirVOpTag(nth(1, args)), alSym("imm-i")) &&
 			(xaAirVOpArg1(nth(1, args)) == 3)) {
 			return xaAirUivChkSub8Insts(
@@ -5166,7 +5132,7 @@ func xaAirUivChkSub8Insts(insts any, i int64, n int64, sub8M any, sarM any) any 
 				alWrap((i + 1)),
 				n,
 				sub8M,
-				alPut(sarM, xaAirVDstName(alHead(dsts)), xaAirUivSub8Kind(xaAirVOpArg1(nth(0, args)), sub8M)),
+				alPut(sarM, xaAirVDstName(alHead(dsts)), xaAirLBceAssoc(xaAirVOpArg1(nth(0, args)), sub8M)),
 			)
 		} else {
 			return nil
@@ -5298,7 +5264,7 @@ func xaAirUivInvSrc(opnd any, preBid any, hbid any, blks any, valtbl any) any {
 				svn := xaAirVOpArg1(srcOp)
 				hblk := alVecRef(blks, hbid)
 				hps := xaAirBlkParams(hblk)
-				idx := xaAirUivBpIdx(hps, svn, 0)
+				idx := xaAirOptSfParamPos(hps, svn, 0)
 				if (idx < 0) {
 					return nil
 				} else {
@@ -5316,18 +5282,6 @@ func xaAirUivInvSrc(opnd any, preBid any, hbid any, blks any, valtbl any) any {
 		}
 	} else {
 		return nil
-	}
-}
-
-// Return 0-based index of parameter `nm` in `ps`, or -1 if absent.
-// local
-func xaAirUivBpIdx(ps any, nm any, i int64) any {
-	if (ps == nil) {
-		return -1
-	} else if alEqual(xaAirVParamName(alHead(ps)), nm) {
-		return i
-	} else {
-		return xaAirUivBpIdx(alTail(ps), nm, alWrap((i + 1)))
 	}
 }
 
@@ -5374,7 +5328,7 @@ func xaAirUivRwInsts(insts any, i int64, n int64, ivBits any, ivU any, addVar an
 		one := (pairp(dsts) && (alTail(dsts) == nil))
 		d0 := func() any { if alTruthy(one) { return xaAirVDstName(alHead(dsts)) }; return nil }()
 		if (alTruthy(one) &&
-			(alEqual(d0, ivBits) || alEqual(d0, backVar) || (!(xaAirUivSub8Kind(d0, sub8M) == nil)))) {
+			(alEqual(d0, ivBits) || alEqual(d0, backVar) || (!(xaAirLBceAssoc(d0, sub8M) == nil)))) {
 			return xaAirUivRwInsts(
 				insts,
 				alWrap((i + 1)),
@@ -5595,18 +5549,6 @@ func xaAirUivFactRefsIs(insts any, i int64, n int64, acc any) any {
 	}
 }
 
-// True when none of the variable names in `vs` appear in fact-reference map `fm`.
-// local
-func xaAirUivNoFactRefsP(vs any, fm any) any {
-	if (vs == nil) {
-		return true
-	} else if alHas(fm, alHead(vs)) {
-		return nil
-	} else {
-		return xaAirUivNoFactRefsP(alTail(vs), fm)
-	}
-}
-
 // Insert bare `(l.sar iv-bits 3)` dsts into `sar-m` mapped to `'id`.
 // local
 func xaAirUivAddIdSars(sars any, m any) any {
@@ -5660,8 +5602,8 @@ func xaAirUivTryParam(fn any, blks any, hbid any, preBid any, pos int64, valtbl 
 					(stepSrc == nil) ||
 					(limR == nil) ||
 					(!(alTruthy(xaAirUivNowrapP(ivFs, stepSrc, valtbl, xaAirUivHasDblP(sub8M))))) ||
-					(!(alTruthy(xaAirUivNoFactRefsP(
-						alCons(iv, alCons(ivBits, alCons(addVar, alCons(backVar, xaAirUivSub8Names(sub8M, nil))))),
+					(!(alTruthy(xaAirR2NoFrefsP(
+						alCons(iv, alCons(ivBits, alCons(addVar, alCons(backVar, xaFfiCstrSavedRegs(sub8M, nil))))),
 						frefs,
 					)))) ||
 					(!(alTruthy(xaAirUivFreshNamesP(iv, alTail(limR), valtbl)))) ||

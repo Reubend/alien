@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 276 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 271 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1009,21 +1009,7 @@ func xaAirRaTgtIdxPools(pools any, idxM any, acc any) any {
 		return xaAirRaTgtIdxPools(
 			alTail(pools),
 			idxM,
-			alCons(xaAirRaTgtIdxList(alHead(pools), idxM, nil), acc),
-		)
-	}
-}
-
-// Register indices of a name list, in order.
-func xaAirRaTgtIdxList(regs any, idxM any, acc any) any {
-	if (regs == nil) {
-		return reverse(acc)
-	} else {
-		i := alGet(idxM, alHead(regs))
-		return xaAirRaTgtIdxList(
-			alTail(regs),
-			idxM,
-			func() any { if (i == nil) { return acc }; return alCons(i, acc) }(),
+			alCons(xaAirWproofLookupFns(alHead(pools), idxM, nil), acc),
 		)
 	}
 }
@@ -1663,7 +1649,7 @@ func xaAirRaVrepGet(vrep any, vid any) any {
 func xaAirRaBridgeVregsV(vars any, valtbl any) any {
 	r := xaAirRaBridgeVregsScan(vars, valtbl, 0, true, nil, nil)
 	return []any{
-		func() any { if (alTruthy(alVecRef(r, 0)) && (!(valtbl == nil)) && (alLen(valtbl) == alVecRef(r, 1))) { return valtbl }; return xaAirRaBridgeVmapLoop(vars, 0, map[any]any{}) }(),
+		func() any { if (alTruthy(alVecRef(r, 0)) && (!(valtbl == nil)) && (alLen(valtbl) == alVecRef(r, 1))) { return valtbl }; return xaAirOptBuildRpoNum(vars, 0, map[any]any{}) }(),
 		xaAirListToVec(reverse(alVecRef(r, 2))),
 		xaAirListToVec(reverse(alVecRef(r, 3))),
 	}
@@ -1687,16 +1673,6 @@ func xaAirRaBridgeVregsScan(vars any, valtbl any, vid any, ok any, reps any, acc
 			alCons(rep, reps),
 			alCons([]any{vid, nm, rep}, acc),
 		)
-	}
-}
-
-// Name -> vreg id map of the ordered variables `vars` (a later duplicate name keeps the later id).
-// !unique: vmap: !map, -> !map
-func xaAirRaBridgeVmapLoop(vars any, vid any, vmap map[any]any) map[any]any {
-	if (vars == nil) {
-		return vmap
-	} else {
-		return xaAirRaBridgeVmapLoop(alTail(vars), alWrap((vid + 1)), alPut(vmap, alHead(vars), vid))
 	}
 }
 
@@ -2643,20 +2619,6 @@ func xaAirRaStrHasP(hay any, needle any) any {
 	return (stringFind(hay, needle, 0) >= 0)
 }
 
-// True when all bytes of `s` from index `i` to `n` are ASCII digits `0..9`.
-func xaAirRaAllDigitsP(s any, i any, n any) any {
-	if (i >= n) {
-		return true
-	} else {
-		c := alAt(s, i)
-		if ((c >= 48) && (c <= 57)) {
-			return xaAirRaAllDigitsP(s, alWrap((i + 1)), n)
-		} else {
-			return nil
-		}
-	}
-}
-
 // Fast negative filter for compiler-generated `<2..3 lowercase letters>_<digits>` block names (such as `lb_0`,
 // `cth_1`, `cel_2`, `thn_0`, `els_1`, `ifj_3`, `and_2`, `or_3`, `entry`) that cannot contain slow/err/trap/oob/fail.
 func xaAirRaColdNameP(nm any) any {
@@ -2665,11 +2627,11 @@ func xaAirRaColdNameP(nm any) any {
 		return nil
 	} else if ((n == 5) && alEqual(nm, "entry")) {
 		return nil
-	} else if ((n >= 4) && (alAt(nm, 2) == 95) && alTruthy(xaAirRaAllDigitsP(nm, 3, n))) {
+	} else if ((n >= 4) && (alAt(nm, 2) == 95) && alTruthy(xaAirRtSDigitsP(nm, 3, n))) {
 		return nil
 	} else if ((n >= 5) &&
 		(alAt(nm, 3) == 95) &&
-		alTruthy(xaAirRaAllDigitsP(nm, 4, n)) &&
+		alTruthy(xaAirRtSDigitsP(nm, 4, n)) &&
 		alTruthy(func() any {
 			c0 := alAt(nm, 0)
 			return ((!(c0 == 101)) && (!(c0 == 69)) && (!(c0 == 111)) && (!(c0 == 79)))
@@ -3325,15 +3287,6 @@ func xaAirRaXcBlocks(blocks any, i any, n any, bm any, succs any, calls any, reg
 	}
 }
 
-// Adds block `b` to the predecessor list of each successor in `ss` (`preds`: index -> list, one entry per edge).
-func xaAirRaXcAddPreds(ss any, b any, preds any) any {
-	if (ss == nil) {
-		return preds
-	} else {
-		return xaAirRaXcAddPreds(alTail(ss), b, alPut(preds, alHead(ss), alCons(b, alGet(preds, alHead(ss)))))
-	}
-}
-
 // `(preds . degs)` of the successor vector `sv` from index i: predecessor lists and out-degrees by block index.
 func xaAirRaXcPreds(sv any, i any, n any, preds any, degs any) any {
 	if (i >= n) {
@@ -3343,7 +3296,7 @@ func xaAirRaXcPreds(sv any, i any, n any, preds any, degs any) any {
 			sv,
 			alWrap((i + 1)),
 			n,
-			xaAirRaXcAddPreds(alVecRef(sv, i), i, preds),
+			xaAirSroaGxFeed(alVecRef(sv, i), i, preds),
 			alPut(degs, i, xaListLen(alVecRef(sv, i))),
 		)
 	}
@@ -3493,15 +3446,6 @@ func xaAirRaXcCands(blocks any, i any, n any, calls any, done any, seen any, byp
 	}
 }
 
-// Adds the names of the (name type) entries `ps` (block parameters or instruction destinations) to the set `d`.
-func xaAirRaXcNameSet(ps any, d any) any {
-	if (ps == nil) {
-		return d
-	} else {
-		return xaAirRaXcNameSet(alTail(ps), alPut(d, xaAirVParamName(alHead(ps)), true))
-	}
-}
-
 // The set `d` plus every name defined in the `done` blocks of [i, n): the values the exit region computes itself.
 func xaAirRaXcRegionDefs(blocks any, i any, n any, done any, d any) any {
 	if (i >= n) {
@@ -3519,7 +3463,7 @@ func xaAirRaXcRegionDefs(blocks any, i any, n any, done any, d any) any {
 				insts,
 				0,
 				xaAirVNinsts(insts),
-				xaAirRaXcNameSet(xaAirBlkParams(alVecRef(blocks, i)), d),
+				xaBeLeafNnzPmap(xaAirBlkParams(alVecRef(blocks, i)), d),
 			),
 		)
 	}
@@ -3534,7 +3478,7 @@ func xaAirRaXcInstDefs(insts any, i any, n any, d any) any {
 			insts,
 			alWrap((i + 1)),
 			n,
-			xaAirRaXcNameSet(xaAirInstDsts(xaAirVInstAt(insts, i)), d),
+			xaBeLeafNnzPmap(xaAirInstDsts(xaAirVInstAt(insts, i)), d),
 		)
 	}
 }
@@ -3996,7 +3940,7 @@ func xaAirRaChainWalk(q any, nq any, seen any, k any, ch any, eo any, ecw any, e
 		} else {
 			return xaAirRaChainWalk(reverse(nq), nil, seen, k, ch, eo, ecw, eligible, active, rs, s, locMap, idxM)
 		}
-	} else if alTruthy(xaAirRaMemqInt(alHead(q), seen)) {
+	} else if alTruthy(xaAirLDualHasIxP(alHead(q), seen)) {
 		return xaAirRaChainWalk(alTail(q), nq, seen, k, ch, eo, ecw, eligible, active, rs, s, locMap, idxM)
 	} else {
 		v := alHead(q)
@@ -4558,9 +4502,9 @@ func xaAirRaLxRefillSpills(sortedIvs any, cx any, st any) any {
 			sortedIvs,
 			alVecRef(st, 0),
 			alVecRef(cx, 5),
-			xaAirListToVec(xaAirRaLxNils(n, nil)),
+			xaAirListToVec(xaAirW13bNNils(n, nil)),
 		)
-		hk := xaAirRaLxRefillSplit(xaAirRaLxRefillTag(spills, wm, nil), 256, nil)
+		hk := xaAirOptLoopSplit(xaAirRaLxRefillTag(spills, wm, nil), 256, nil)
 		res0 := xaAirRaLxRefillLoop(alHead(hk), cx, alVecRef(st, 0), occ, alVecRef(st, 4), nil)
 		res := []any{nth(0, res0), xaAirRaLxRefillRest(alTail(hk), nth(1, res0)), nth(2, res0), nth(3, res0)}
 		lm1 := xaAirRaLxRecoalLoop(sortedIvs, cx, nth(0, res), nth(3, res), nth(2, res))

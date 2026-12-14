@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 45 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 44 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -222,17 +222,6 @@ func xaBeX64WideTysP(ts any) any {
 	}
 }
 
-// Whether any (name type) destination has a 256-bit vector type.
-func xaBeX64WideDstsP(ds any) any {
-	if (!pairp(ds)) {
-		return nil
-	} else if alTruthy(xaBeX64WideTyP(xaAirVDstType(alHead(ds)))) {
-		return true
-	} else {
-		return xaBeX64WideDstsP(alTail(ds))
-	}
-}
-
 // Whether an AIR-L instruction op transfers values through the call ABI (arguments in registers or gs:[512..]).
 func xaBeX64CallOpP(opstr any) any {
 	return (alEqual(opstr, "call") ||
@@ -289,7 +278,7 @@ func xaBeX64WideAbiInsts(insts any, i any, n any, valtbl any) any {
 		ins := xaAirVInstAt(insts, i)
 		opstr := alStr(xaAirInstOp(ins))
 		if (alTruthy(xaBeX64CallOpP(opstr)) &&
-			(alTruthy(xaBeX64WideDstsP(xaAirInstDsts(ins))) ||
+			(alTruthy(xaBeX64WideParamsP(xaAirInstDsts(ins))) ||
 				alTruthy(xaBeX64WideOpsP(xaAirInstArgs(ins), valtbl)))) {
 			return alCat("a ", alCat(opstr, " argument or result"))
 		} else {
@@ -307,7 +296,7 @@ func xaBeX64Cas64P(ins any) any {
 		if alTruthy(hasTy) {
 			return alStr(xaAirVOpArg1(alHead(args)))
 		} else if pairp(dsts) {
-			return alStr(xaAirVDstType(alHead(dsts)))
+			return alStr(xaAirVParamType(alHead(dsts)))
 		} else {
 			return "i64"
 		}
@@ -377,7 +366,7 @@ func xaBeX64LowerInstOp(ins any, ipos any, airFn any, ctx []any, st any, opstr a
 	valtbl := xaAirFnValtbl(airFn)
 	hasD0 := pairp(dsts)
 	d0 := func() any { if alTruthy(hasD0) { return alHead(dsts) }; return nil }()
-	d0Ty := func() any { if alTruthy(hasD0) { return xaAirVDstType(d0) }; return "val" }()
+	d0Ty := func() any { if alTruthy(hasD0) { return xaAirVParamType(d0) }; return "val" }()
 	d0Xloc := func() any { if alTruthy(hasD0) { return xaBeX64VregLoc(xaAirVDstName(d0), locMap, vmap, fr) }; return nil }()
 	if (c0 == 99) {
 		return xaBeX64LowerInstOpC(

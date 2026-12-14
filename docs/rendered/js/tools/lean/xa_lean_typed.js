@@ -3940,17 +3940,19 @@ function xalTypedExprCore(expr, vt, tsigs, tenv, propCtx, expectedK) {
     const aop = xalTypedArithOp(hd);
     const fxop = xalFxBinIntFn(hd);
     const cop = xalTypedCmpOp(hd);
+    const fxOk = al_bool((!((vt.get(19n) ?? null) === null)));
+    const vt_2 = (al_truthy(fxOk) ? mapDel(vt, 19n) : vt);
     const vmap = xalTenvVmap(tenv);
     const sop = xalTenvSop(tenv);
     const smap = xalTenvSmap(tenv);
     const dmap = xalTenvDmap(tenv);
     if ((!(aop === null))) {
       if ((al_equal(aop, "Int.fdiv") || al_equal(aop, "Int.fmod"))) {
-        if (((!(len_2 === 2n)) || (!(al_truthy(xalDivDivisorSafeP(nth(1n, args), vt, null)))))) {
+        if (((!(len_2 === 2n)) || (!(al_truthy(xalDivDivisorSafeP(nth(1n, args), vt_2, null)))))) {
           return null;
         } else {
           return xalLetOkNil(
-            (ir(xalIntArgsTyped(args, vt, tsigs, tenv, null, null)))(),
+            (ir(xalIntArgsTyped(args, vt_2, tsigs, tenv, null, null)))(),
             cons(xalIntArithKind(head(ir)), xalIntArithTerm(aop, head(ir), tail(ir)))
           );
         }
@@ -3963,7 +3965,7 @@ function xalTypedExprCore(expr, vt, tsigs, tenv, propCtx, expectedK) {
           return null;
         }
       } else if ((len_2 === 1n)) {
-        const r = xalTypedExpr(head(args), vt, tsigs, tenv, null, sym("int"));
+        const r = xalTypedExpr(head(args), vt_2, tsigs, tenv, null, sym("int"));
         if (((r === null) || (!(al_truthy(xalnTagP(r, sym("int"))) || al_truthy(xalUtdIntP(head(r))))))) {
           return null;
         } else if (al_equal(aop, "-")) {
@@ -3973,51 +3975,54 @@ function xalTypedExprCore(expr, vt, tsigs, tenv, propCtx, expectedK) {
         }
       } else {
         return xalLetOkNil(
-          (ir(xalIntArgsTyped(args, vt, tsigs, tenv, null, null)))(),
+          (ir(xalIntArgsTyped(args, vt_2, tsigs, tenv, null, null)))(),
           cons(xalIntArithKind(head(ir)), xalIntArithTerm(aop, head(ir), tail(ir)))
         );
       }
     } else if ((!(fxop === null))) {
-      if ((!(al_truthy(xalFix61ExprListP(args, vt))))) {
+      if (((!al_truthy(fxOk)) && (!(al_truthy(xalFix61ExprListP(args, vt_2)))))) {
         return null;
-      } else if ((al_eq(hd, sym("fx-")) && (len_2 === 1n))) {
-        const r = xalTypedExpr(head(args), vt, tsigs, tenv, null, sym("int"));
-        if (((r === null) || (!(al_truthy(xalnTagP(r, sym("int"))))))) {
-          return null;
-        } else {
-          return cons(sym("int"), ("(aFxSubInt 0 " + tail(r) + ")"));
-        }
-      } else if (((al_eq(hd, sym("fx+")) || al_eq(hd, sym("fx*"))) && (len_2 === 1n))) {
-        const r = xalTypedExpr(head(args), vt, tsigs, tenv, null, sym("int"));
-        if (((r === null) || (!(al_truthy(xalnTagP(r, sym("int"))))))) {
-          return null;
-        } else {
-          return cons(sym("int"), ("(aFxWrap " + tail(r) + ")"));
-        }
-      } else if (al_truthy(xalFxDivOpP(hd))) {
-        if (((!(len_2 === 2n)) || (!(al_truthy(xalDivDivisorSafeP(nth(1n, args), vt, true)))))) {
-          return null;
-        } else {
+      } else {
+        const vtFx = mapPut(vt_2, 19n, true);
+        if ((al_eq(hd, sym("fx-")) && (len_2 === 1n))) {
+          const r = xalTypedExpr(head(args), vtFx, tsigs, tenv, null, sym("int"));
+          if (((r === null) || (!(al_truthy(xalnTagP(r, sym("int"))))))) {
+            return null;
+          } else {
+            return cons(sym("int"), ("(aFxSubInt 0 " + tail(r) + ")"));
+          }
+        } else if (((al_eq(hd, sym("fx+")) || al_eq(hd, sym("fx*"))) && (len_2 === 1n))) {
+          const r = xalTypedExpr(head(args), vtFx, tsigs, tenv, null, sym("int"));
+          if (((r === null) || (!(al_truthy(xalnTagP(r, sym("int"))))))) {
+            return null;
+          } else {
+            return cons(sym("int"), ("(aFxWrap " + tail(r) + ")"));
+          }
+        } else if (al_truthy(xalFxDivOpP(hd))) {
+          if (((!(len_2 === 2n)) || (!(al_truthy(xalDivDivisorSafeP(nth(1n, args), vt_2, true)))))) {
+            return null;
+          } else {
+            return xalLetOkNil(
+              (rs(xalTypedExprList(args, vtFx, tsigs, tenv, sym("int"), null)))(),
+              cons(sym("int"), xalFoldLeft(fxop, tail(rs), head(rs)))
+            );
+          }
+        } else if (al_truthy((al_truthy(xalIntBinOnlyOpP(hd)) ? al_bool((len_2 === 2n)) : al_bool((len_2 >= 2n))))) {
           return xalLetOkNil(
-            (rs(xalTypedExprList(args, vt, tsigs, tenv, sym("int"), null)))(),
+            (rs(xalTypedExprList(args, vtFx, tsigs, tenv, sym("int"), null)))(),
             cons(sym("int"), xalFoldLeft(fxop, tail(rs), head(rs)))
           );
+        } else {
+          return null;
         }
-      } else if (al_truthy((al_truthy(xalIntBinOnlyOpP(hd)) ? al_bool((len_2 === 2n)) : al_bool((len_2 >= 2n))))) {
-        return xalLetOkNil(
-          (rs(xalTypedExprList(args, vt, tsigs, tenv, sym("int"), null)))(),
-          cons(sym("int"), xalFoldLeft(fxop, tail(rs), head(rs)))
-        );
-      } else {
-        return null;
       }
     } else if ((!(cop === null))) {
       if (((!(len_2 === 2n)) ||
-        (al_truthy(xalFxCmpOpP(hd)) && (!(al_truthy(xalFix61ExprListP(args, vt))))))) {
+        (al_truthy(xalFxCmpOpP(hd)) && (!(al_truthy(xalFix61ExprListP(args, vt_2))))))) {
         return null;
       } else {
-        const r0 = xalTypedExpr(nth(0n, args), vt, tsigs, tenv, null, null);
-        const r1 = xalTypedExpr(nth(1n, args), vt, tsigs, tenv, null, null);
+        const r0 = xalTypedExpr(nth(0n, args), vt_2, tsigs, tenv, null, null);
+        const r1 = xalTypedExpr(nth(1n, args), vt_2, tsigs, tenv, null, null);
         if (((!(r0 === null)) &&
           (!(r1 === null)) &&
           (al_truthy(xalIntOperandPairOkP(head(r0), head(r1), xalFxCmpOpP(hd))) ||
@@ -4035,15 +4040,15 @@ function xalTypedExprCore(expr, vt, tsigs, tenv, propCtx, expectedK) {
       if ((!(len_2 === 2n))) {
         return null;
       } else {
-        const r0a = xalTypedExpr(nth(0n, args), vt, tsigs, tenv, null, null);
+        const r0a = xalTypedExpr(nth(0n, args), vt_2, tsigs, tenv, null, null);
         const r1 = (
           (!(r0a === null))
-            ? xalTypedExpr(nth(1n, args), vt, tsigs, tenv, null, head(r0a))
-            : xalTypedExpr(nth(1n, args), vt, tsigs, tenv, null, null)
+            ? xalTypedExpr(nth(1n, args), vt_2, tsigs, tenv, null, head(r0a))
+            : xalTypedExpr(nth(1n, args), vt_2, tsigs, tenv, null, null)
         );
         const r0 = (
           ((r0a === null) && (!(r1 === null)))
-            ? xalTypedExpr(nth(0n, args), vt, tsigs, tenv, null, head(r1))
+            ? xalTypedExpr(nth(0n, args), vt_2, tsigs, tenv, null, head(r1))
             : r0a
         );
         if (((!(r0 === null)) &&
@@ -4060,7 +4065,7 @@ function xalTypedExprCore(expr, vt, tsigs, tenv, propCtx, expectedK) {
       if ((!(len_2 === 1n))) {
         return null;
       } else {
-        const r = xalTypedExpr(head(args), vt, tsigs, tenv, null, sym("bool"));
+        const r = xalTypedExpr(head(args), vt_2, tsigs, tenv, null, sym("bool"));
         if (al_truthy(xalBoolishP(r))) {
           return cons(sym("bool"), ("(!" + tail(r) + ")"));
         } else {
@@ -4068,7 +4073,7 @@ function xalTypedExprCore(expr, vt, tsigs, tenv, propCtx, expectedK) {
         }
       }
     } else {
-      return xalTypedExprI64Vectors(hd, args, len_2, vt, tsigs, tenv, propCtx, expectedK, vmap, sop, smap, dmap);
+      return xalTypedExprI64Vectors(hd, args, len_2, vt_2, tsigs, tenv, propCtx, expectedK, vmap, sop, smap, dmap);
     }
   }
 }

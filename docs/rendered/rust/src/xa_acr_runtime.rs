@@ -1,31 +1,11 @@
-// [Alien pure view (rust) | 54 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 52 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 fn al_wrap(x: i64) -> i64 { (x << 3) >> 3 } // fixnum ops wrap at 61 bits
-
-/// Tail-recursively reverse-prepend elements of rxs onto acc.
-// local
-fn xa_acr_rt_rev_prepend(rxs: Val, acc: Val) -> Val {
-    if rxs.is_none() {
-        acc
-    } else {
-        xa_acr_rt_rev_prepend(tail(rxs), cons(head(rxs), acc))
-    }
-}
-
-/// Tail-recursively fold a list of form groups into a single reversed accumulator.
-// local
-fn xa_acr_rt_concat_rev(groups: Val, acc: Val) -> Val {
-    if groups.is_none() {
-        acc
-    } else {
-        xa_acr_rt_concat_rev(tail(groups), xa_acr_rt_rev_prepend(head(groups), acc))
-    }
-}
 
 /// Flatten a list of Alien-S v2 form groups preserving declaration order.
 // local
 fn xa_acr_rt_concat(groups: Val) -> Val {
-    reverse(xa_acr_rt_concat_rev(groups, None))
+    reverse(xa_air_rt_w2p_concat_rev(groups, None))
 }
 
 /// Emit scheduler configuration, allocator state, and the pooled TC globals.

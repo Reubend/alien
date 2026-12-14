@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 59 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 57 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -171,13 +171,11 @@ func alDel(m any, k any) map[any]any {
 }
 
 // Encode a 3-register ARMv8 instruction word `(base | rm<<16 | rn<<5 | rd)` as `(raw-u32 w)`.
-// local
 func xaR4aR3(base any, rd any, rn any, rm any) any {
 	return []any{alSym("raw-u32"), (base | (alWrap(alShl(rm, 16)) | (alWrap(alShl(rn, 5)) | rd)))}
 }
 
 // Encode a 2-register ARMv8 instruction word `(base | rn<<5 | rd)` as `(raw-u32 w)`.
-// local
 func xaR4aR2(base any, rd any, rn any) any {
 	return []any{alSym("raw-u32"), (base | (alWrap(alShl(rn, 5)) | rd))}
 }
@@ -1582,7 +1580,7 @@ func xaBeA64ColdDiamInfo(v any, j any, n any, inS any, srcHi any, jcnt any, jsrc
 				return []any{nth(1, sb), nth(2, sb), alHead(alTail(alVecRef(v, alWrap((j + 1)))))}
 			} else if ((alWrap((j + 2)) < n) &&
 				alEq(alHead(alVecRef(v, alWrap((j + 1)))), alSym("bl")) &&
-				alTruthy(xaBeA64AbTrapP(alHead(alTail(alVecRef(v, alWrap((j + 1))))))) &&
+				alTruthy(xaBeA64CompactExitTrapP(alHead(alTail(alVecRef(v, alWrap((j + 1))))))) &&
 				alEq(alHead(alVecRef(v, alWrap((j + 2)))), alSym("brk"))) {
 				return []any{nth(1, sb), nth(2, sb), nil}
 			} else {
@@ -1829,7 +1827,7 @@ func xaBeA64SbCollect(v any, i any, end any, n any, lblM any, linM any, callUseM
 																										e2 := func() any { if (alWrap((p2 + 130)) < n) { return alWrap((p2 + 130)) }; return n }()
 																										return xaBeA64PpDeadAfterP(
 																											16,
-																											xaBeA64LhVecTail(v, p2, e2, nil),
+																											xaAirOptLvVecToList(v, p2, e2, nil),
 																											lblM,
 																											linM,
 																											callUseM,
@@ -1918,26 +1916,6 @@ func xaBeA64SbFindFree(r any, busyM any, tail any, lblM any, linM any, callUseM 
 	}
 }
 
-// Last element of a non-empty list `xs`.
-// local
-func xaBeA64SbLast(xs any) any {
-	if (alTail(xs) == nil) {
-		return alHead(xs)
-	} else {
-		return xaBeA64SbLast(alTail(xs))
-	}
-}
-
-// Mark all subsequent run indices `ps` into `drop-m` pointing to hoisted reg `xt`.
-// local
-func xaBeA64SbMarkDrops(ps any, xt any, dropM any) any {
-	if (ps == nil) {
-		return dropM
-	} else {
-		return xaBeA64SbMarkDrops(alTail(ps), xt, alPut(dropM, alHead(ps), xt))
-	}
-}
-
 // Assign free caller-saved GPRs `x0..x15` to collected segment runs, returning `(list first-m drop-m seg-used)`.
 // local
 func xaBeA64SbAssign(runs any, v any, n any, segS any, jcnt any, jsrc any, lblM any, linM any, callUseM any, singleRetP any, rawMvP any, segUsed any, firstM any, dropM any) any {
@@ -1948,7 +1926,7 @@ func xaBeA64SbAssign(runs any, v any, n any, segS any, jcnt any, jsrc any, lblM 
 		base := alHead(run)
 		ps := alTail(run)
 		p0 := alHead(ps)
-		pl := xaBeA64SbLast(ps)
+		pl := xaWordZivLast(ps)
 		if (!(alTruthy(xaBeA64SbBaseInvP(v, p0, pl, n, p0, jcnt, jsrc, lblM, linM, base)))) {
 			return xaBeA64SbAssign(
 				alTail(runs),
@@ -1970,7 +1948,7 @@ func xaBeA64SbAssign(runs any, v any, n any, segS any, jcnt any, jsrc any, lblM 
 			busy := (segUsed | xaBeA64SbBusy(v, p0, alWrap((pl + 1)), n, p0, jcnt, jsrc, lblM, linM, 0))
 			p2 := alWrap((pl + 2))
 			e2 := func() any { if (alWrap((p2 + 36)) < n) { return alWrap((p2 + 36)) }; return n }()
-			tail := func() any { if (p2 < n) { return xaBeA64LhVecTail(v, p2, e2, nil) }; return nil }()
+			tail := func() any { if (p2 < n) { return xaAirOptLvVecToList(v, p2, e2, nil) }; return nil }()
 			xt := xaBeA64SbFindFree(0, busy, tail, lblM, linM, callUseM, singleRetP, rawMvP)
 			if (xt < 0) {
 				return xaBeA64SbAssign(
@@ -2004,7 +1982,7 @@ func xaBeA64SbAssign(runs any, v any, n any, segS any, jcnt any, jsrc any, lblM 
 					rawMvP,
 					(segUsed | alWrap(alShl(1, xt))),
 					alPut(firstM, p0, xt),
-					xaBeA64SbMarkDrops(alTail(ps), xt, dropM),
+					xaAirSroaCloAliasPs(alTail(ps), xt, dropM),
 				)
 			}
 		}

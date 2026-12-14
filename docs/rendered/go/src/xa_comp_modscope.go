@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 158 fns, 0 structs | 17 effectful]
+// [Alien pure view (go) | 153 fns, 0 structs | 17 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -186,7 +186,7 @@ func xaModOwnTraitMethods(body any, acc any) any {
 	} else {
 		return xaModOwnTraitMethods(
 			alTail(body),
-			func() any { if alEqual(xaMpmHead(alHead(body)), "trait") { return xaMpmPutSyms(xaModSpecHeads(xaListTailSafe(alHead(body), 2), nil, nil), acc) }; return acc }(),
+			func() any { if alEqual(xaMpatHn(alHead(body)), "trait") { return xaMpmPutSyms(xaModSpecHeads(xaListTailSafe(alHead(body), 2), nil, nil), acc) }; return acc }(),
 		)
 	}
 }
@@ -311,7 +311,7 @@ func xaModPatRecFields(fs any, stk any, bnd any) any {
 		return alCons(stk, bnd)
 	} else {
 		it := alHead(fs)
-		n := func() any { if (pairp(it) && alTruthy(xaProperListP(it))) { return xaListLen(it) }; return 0 }()
+		n := func() any { if (pairp(it) && alTruthy(xaAsmProperListP(it))) { return xaListLen(it) }; return 0 }()
 		if alEqual(n, 1) {
 			ks := xaRecKwName(alHead(it))
 			if (ks == nil) {
@@ -363,7 +363,7 @@ func xaModPatBindLoop(stk any, bnd any) any {
 				pr := xaModPatRecFields(alTail(p), rem, bnd)
 				return xaModPatBindLoop(alHead(pr), alTail(pr))
 			} else {
-				return xaModPatBindLoop(xaModPushAny(alTail(p), rem), bnd)
+				return xaModPatBindLoop(xaFfiPushAny(alTail(p), rem), bnd)
 			}
 		} else {
 			return xaModPatBindLoop(rem, bnd)
@@ -476,24 +476,24 @@ func xaModUsesLoop(stk any, acc any) any {
 		x := alHead(it)
 		bnd := alTail(it)
 		rem := alTail(stk)
-		hn := func() any { if pairp(x) { return xaMpmHead(x) }; return "" }()
+		hn := func() any { if pairp(x) { return xaMpatHn(x) }; return "" }()
 		if (pairp(x) == nil) {
 			return xaModUsesLoop(rem, acc)
 		} else if alTruthy(xaStrIn(hn, "quote", "__xa_vec_lit")) {
 			return xaModUsesLoop(rem, acc)
 		} else if alEqual(hn, "quasiquote") {
 			return xaModUsesLoop(
-				xaModUsesPush(xaChkPushQqUnqRaw([]any{alCons(xaListNthSafe(x, 1), 0)}, nil), bnd, rem),
+				xaNtGrefPushPol(xaChkPushQqUnqRaw([]any{alCons(xaListNthSafe(x, 1), 0)}, nil), bnd, rem),
 				acc,
 			)
 		} else if alTruthy(xaStrIn(hn, "let", "let*", "par-let")) {
 			return xaModUsesLoop(xaModUsesLet(x, hn, bnd, rem), acc)
 		} else if alTruthy(xaStrIn(hn, "lambda", "bind", "mv-let")) {
 			return xaModUsesLoop(
-				xaModUsesPush(
+				xaNtGrefPushPol(
 					xaListTailSafe(x, func() any { if alEqual(hn, "lambda") { return 2 }; return 3 }()),
 					xaModUsesPatNames([]any{xaListNthSafe(x, 1)}, bnd),
-					func() any { if alEqual(hn, "lambda") { return rem }; return xaModUsesPush([]any{xaListNthSafe(x, 2)}, bnd, rem) }(),
+					func() any { if alEqual(hn, "lambda") { return rem }; return xaNtGrefPushPol([]any{xaListNthSafe(x, 2)}, bnd, rem) }(),
 				),
 				acc,
 			)
@@ -534,7 +534,11 @@ func xaModUsesLoop(stk any, acc any) any {
 			nm := func() any { if (symbolp(h) && (!(h == nil))) { return stringDowncase(alStr(h)) }; return nil }()
 			acc2 := func() any { if ((nm == nil) || (!(xaSbHasP(nm, bnd) == nil))) { return acc }; return xaAvlPut(nm, true, acc) }()
 			return xaModUsesLoop(
-				xaModUsesPush(func() any { if pairp(h) { return x }; return xaListTailSafe(x, 1) }(), bnd, rem),
+				xaNtGrefPushPol(
+					func() any { if pairp(h) { return x }; return xaListTailSafe(x, 1) }(),
+					bnd,
+					rem,
+				),
 				acc2,
 			)
 		}
@@ -546,7 +550,7 @@ func xaModUsesLoop(stk any, acc any) any {
 func xaModUsesLet(x any, hn any, bnd any, rem any) any {
 	bs := xaListNthSafe(x, 1)
 	nb := xaModUsesBindNames(bs, bnd)
-	return xaModUsesLetInits(bs, alEqual(hn, "let*"), bnd, xaModUsesPush(xaListTailSafe(x, 2), nb, rem))
+	return xaModUsesLetInits(bs, alEqual(hn, "let*"), bnd, xaNtGrefPushPol(xaListTailSafe(x, 2), nb, rem))
 }
 
 // Pushes each initializer of a binding list under the binders in scope for it.
@@ -558,7 +562,7 @@ func xaModUsesLetInits(bs any, seq any, bnd any, stk any) any {
 			alTail(bs),
 			seq,
 			func() any { if alTruthy(seq) { return xaModUsesBindOne(xaModUsesBindName(alHead(bs)), bnd) }; return bnd }(),
-			xaModUsesPush(xaListTailSafe(alHead(bs), 1), bnd, stk),
+			xaNtGrefPushPol(xaListTailSafe(alHead(bs), 1), bnd, stk),
 		)
 	}
 }
@@ -584,7 +588,7 @@ func xaModUsesCondClauses(cs any, bnd any, stk any) any {
 		return xaModUsesCondClauses(
 			alTail(cs),
 			bnd,
-			func() any { if pairp(alHead(cs)) { return xaModUsesPush(alHead(cs), bnd, stk) }; return stk }(),
+			func() any { if pairp(alHead(cs)) { return xaNtGrefPushPol(alHead(cs), bnd, stk) }; return stk }(),
 		)
 	}
 }
@@ -619,32 +623,11 @@ func xaModBangNameP(s any) any {
 	return ((alLen(s) > 1) && alEqual(alSub(s, 0, 1), "!"))
 }
 
-// Adds the lowercase parameter names of a definition header's parameter list to `bnd`.
-func xaModUsesParamNames(ps any, bnd any) any {
-	if (pairp(ps) == nil) {
-		return bnd
-	} else {
-		return xaModUsesParamNames(
-			alTail(ps),
-			func() any {
-				p := alHead(ps)
-				if (symbolp(p) && (!(p == nil))) {
-					return xaAvlPut(stringDowncase(alStr(p)), true, bnd)
-				} else if (pairp(p) && symbolp(alHead(p)) && (!(alHead(p) == nil))) {
-					return xaAvlPut(stringDowncase(alStr(alHead(p))), true, bnd)
-				} else {
-					return bnd
-				}
-			}(),
-		)
-	}
-}
-
 // Call heads of one module-body form: a definition's body under its parameter names, an impl block's methods, or a
 // top-level expression. A `defmacro` body is walked raw (every symbol of a template can become a call head), and
 // declarations and `import` / `export` clauses name nothing the body calls.
 func xaModFormUses(f any, acc any) any {
-	hn := xaMpmHead(f)
+	hn := xaMpatHn(f)
 	if alTruthy(xaStrIn(hn, "import", "export", "type")) {
 		return acc
 	} else if alTruthy(xaStrIn(hn, "struct", "defstruct")) {
@@ -656,9 +639,9 @@ func xaModFormUses(f any, acc any) any {
 	} else if (alEqual(hn, "defmacro") && pairp(alTail(f))) {
 		return xaMpmSymSetLoop([]any{xaListTailSafe(f, 2)}, acc)
 	} else if (alTruthy(xaStrIn(hn, "def", "def-", "defun", "defun-local")) && pairp(alTail(f))) {
-		bnd := xaModUsesParamNames(xaListNthSafe(f, 2), nil)
+		bnd := xaModPimplTpSet(xaListNthSafe(f, 2), nil)
 		return xaModUsesLoop(
-			xaModUsesPush(
+			xaNtGrefPushPol(
 				xaModDefBody(xaListTailSafe(f, 3)),
 				bnd,
 				xaModUsesSpecs(xaListNthSafe(f, 2), bnd, nil),
@@ -680,7 +663,7 @@ func xaModUsesSpecs(ps any, bnd any, stk any) any {
 		return xaModUsesSpecs(
 			alTail(ps),
 			bnd,
-			func() any { if pairp(alHead(ps)) { return xaModUsesPush(xaListTailSafe(alHead(ps), 2), bnd, stk) }; return stk }(),
+			func() any { if pairp(alHead(ps)) { return xaNtGrefPushPol(xaListTailSafe(alHead(ps), 2), bnd, stk) }; return stk }(),
 		)
 	}
 }
@@ -773,7 +756,7 @@ func xaModImportBinds(body any, modmap any, uses any, mname any, acc any) any {
 		return acc
 	} else {
 		f := alHead(body)
-		tname := func() any { if (alEqual(xaMpmHead(f), "import") && pairp(alTail(f)) && symbolp(nth(1, f))) { return stringDowncase(alStr(nth(1, f))) }; return nil }()
+		tname := func() any { if (alEqual(xaMpatHn(f), "import") && pairp(alTail(f)) && symbolp(nth(1, f))) { return stringDowncase(alStr(nth(1, f))) }; return nil }()
 		mhit := func() any { if (tname == nil) { return nil }; return xaAvlGet(tname, modmap) }()
 		expmap := func() any { if (mhit == nil) { return nil }; return nth(0, alTail(mhit)) }()
 		opts := func() any { if (mhit == nil) { return nil }; return xaModParseImpOpts(alTail(alTail(f)), tname, expmap, nil, nil, nil) }()
@@ -804,7 +787,7 @@ func xaModScopeBindsAll(forms any, modmap any, acc any) any {
 		return acc
 	} else {
 		f := alHead(forms)
-		mname := func() any { if (alEqual(xaMpmHead(f), "module") && pairp(alTail(f)) && symbolp(nth(1, f))) { return stringDowncase(alStr(nth(1, f))) }; return nil }()
+		mname := func() any { if (alEqual(xaMpatHn(f), "module") && pairp(alTail(f)) && symbolp(nth(1, f))) { return stringDowncase(alStr(nth(1, f))) }; return nil }()
 		mhit := func() any { if (mname == nil) { return nil }; return xaAvlGet(mname, modmap) }()
 		body := func() any { if (mhit == nil) { return nil }; return alTail(alTail(f)) }()
 		uses := func() any { if (mhit == nil) { return nil }; return xaModBodyUses(body, nil) }()
@@ -885,7 +868,7 @@ func xaModTraitForms(forms any, acc any) any {
 	if (pairp(forms) == nil) {
 		return reverse(acc)
 	} else {
-		hn := xaMpmHead(alHead(forms))
+		hn := xaMpatHn(alHead(forms))
 		return xaModTraitForms(
 			alTail(forms),
 			func() any { if alTruthy(xaStrIn(hn, "trait", "__xa_trait_meta", "__xa_trait_meta2")) { return alCons(alHead(forms), acc) }; return acc }(),
@@ -954,7 +937,7 @@ func xaModPrivAlist(ks any, privmap any, acc any) any {
 func xaModHasPrivmetaP(forms any) any {
 	if (pairp(forms) == nil) {
 		return nil
-	} else if alEqual(xaMpmHead(alHead(forms)), "__xa_mod_priv_meta") {
+	} else if alEqual(xaMpatHn(alHead(forms)), "__xa_mod_priv_meta") {
 		return true
 	} else {
 		return xaModHasPrivmetaP(alTail(forms))
@@ -982,7 +965,7 @@ func xaModXaoPrivmetaLoop(forms any, pm any, aliases any, mods any, acc any) any
 		return []any{xaXmeRestoreAliases(reverse(acc), aliases), pm, mods}
 	} else {
 		f := alHead(forms)
-		if alEqual(xaMpmHead(f), "__xa_mod_priv_meta") {
+		if alEqual(xaMpatHn(f), "__xa_mod_priv_meta") {
 			a := xaListNthSafe(f, 2)
 			m := xaListNthSafe(f, 3)
 			nmods := func() any { if (pairp(m) && alEq(alHead(m), alSym("quote"))) { return xaAppendFast(mods, xaXaoReadPreMods(xaListNthSafe(m, 1), nil)) }; return mods }()
@@ -1003,7 +986,7 @@ func xaModXaoPrivmetaLoop(forms any, pm any, aliases any, mods any, acc any) any
 // are ignored, and a hand-written record can only make more names private, never fewer.
 func xaModPrivFromSrc(x any, pm any) any {
 	return xaModPrivPutAlist(
-		func() any { if (alEqual(xaMpmHead(x), "quote") && pairp(alTail(x))) { return xaListNthSafe(x, 1) }; return x }(),
+		func() any { if (alEqual(xaMpatHn(x), "quote") && pairp(alTail(x))) { return xaListNthSafe(x, 1) }; return x }(),
 		pm,
 	)
 }
@@ -1029,7 +1012,7 @@ func xaModPrivPutAlist(al any, pm any) any {
 
 // Leading `(module ...)` forms of `forms` and the forms after them: `(mods . rest)`.
 func xaMppSplit(forms any, acc any) any {
-	if (pairp(forms) && alEqual(xaMpmHead(alHead(forms)), "module")) {
+	if (pairp(forms) && alEqual(xaMpatHn(alHead(forms)), "module")) {
 		return xaMppSplit(alTail(forms), alCons(alHead(forms), acc))
 	} else {
 		return alCons(reverse(acc), forms)
@@ -1040,7 +1023,7 @@ func xaMppSplit(forms any, acc any) any {
 func xaMppNoModsP(forms any) any {
 	if (pairp(forms) == nil) {
 		return true
-	} else if alEqual(xaMpmHead(alHead(forms)), "module") {
+	} else if alEqual(xaMpatHn(alHead(forms)), "module") {
 		return nil
 	} else {
 		return xaMppNoModsP(alTail(forms))
@@ -1072,7 +1055,7 @@ func xaMppHdrs(hdrs any, mset any, acc any) any {
 		return xaMppHdrs(
 			alTail(hdrs),
 			mset,
-			alCons(func() any { if alEqual(xaMpmHead(f), "export") { return alCons(alHead(f), xaMppDropSyms(alTail(f), mset, nil)) }; return f }(), acc),
+			alCons(func() any { if alEqual(xaMpatHn(f), "export") { return alCons(alHead(f), xaMppDropSyms(alTail(f), mset, nil)) }; return f }(), acc),
 		)
 	}
 }
@@ -1366,7 +1349,7 @@ func xaModFlatDeclP(forms any, owners any) any {
 
 // Whether one form declares a `struct`, `data`, `trait` or `impl` owned by a module of `owners`.
 func xaModDeclOwnerP(f any, owners any) any {
-	hn := xaMpmHead(f)
+	hn := xaMpatHn(f)
 	hdr := func() any { if alTruthy(xaStrIn(hn, "struct", "defstruct", "data", "trait", "impl")) { return xaListNthSafe(f, 1) }; return nil }()
 	nm0 := func() any { if pairp(hdr) { return alHead(hdr) }; return hdr }()
 	nm := func() any { if (symbolp(nm0) && (!(nm0 == nil))) { return stringDowncase(alStr(nm0)) }; return nil }()
@@ -1430,8 +1413,8 @@ func xaUmacChkTraitNames(forms any, unqual any) any {
 		return true
 	} else {
 		f0 := alHead(forms)
-		f := func() any { if (alEqual(xaMpmHead(f0), "__xa_mod_top") && pairp(alTail(f0)) && pairp(alTail(alTail(f0)))) { return nth(2, f0) }; return f0 }()
-		hdr := func() any { if (alEqual(xaMpmHead(f), "trait") && pairp(alTail(f))) { return nth(1, f) }; return nil }()
+		f := func() any { if (alEqual(xaMpatHn(f0), "__xa_mod_top") && pairp(alTail(f0)) && pairp(alTail(alTail(f0)))) { return nth(2, f0) }; return f0 }()
+		hdr := func() any { if (alEqual(xaMpatHn(f), "trait") && pairp(alTail(f))) { return nth(1, f) }; return nil }()
 		tn := func() any { if (pairp(hdr) && symbolp(alHead(hdr)) && (!(alHead(hdr) == nil))) { return stringDowncase(alStr(alHead(hdr))) }; return nil }()
 		hit := func() any { if (tn == nil) { return nil }; return xaAvlGet(tn, unqual) }()
 		if (hit == nil) {
@@ -1504,18 +1487,9 @@ func xaXmeVecP(x any) any {
 // Return the vector's elements in source order regardless of its representation.
 func xaXmeVecElems(x any) any {
 	if vecp(x) {
-		return xaXmeRawElems(x, alWrap((alLen(x) - 1)), nil)
+		return xaBeWasmCapsPushVec(x, alWrap((alLen(x) - 1)), nil)
 	} else {
 		return alTail(x)
-	}
-}
-
-// Build the sequence of children without recursion on vector depth.
-func xaXmeRawElems(x any, i any, acc any) any {
-	if (i < 0) {
-		return acc
-	} else {
-		return xaXmeRawElems(x, alWrap((i - 1)), alCons(alVecRef(x, i), acc))
 	}
 }
 
@@ -1594,15 +1568,6 @@ func xaXmeRestoreAliases(forms any, aliases any) any {
 	}
 }
 
-// Schedule vector children from right to left so the explicit worklist visits them in source order.
-func xaXmeRestoreKids(rev any, stk any) any {
-	if (rev == nil) {
-		return stk
-	} else {
-		return xaXmeRestoreKids(alTail(rev), alCons(alCons(0, alHead(rev)), stk))
-	}
-}
-
 // Rebuild just the paths to aliases, retaining the first vector object for each referenced ordinal.
 func xaXmeRestoreLoop(stk any, vals any, i any, pending any, saved any) any {
 	if (stk == nil) {
@@ -1659,7 +1624,7 @@ func xaXmeRestoreLoop(stk any, vals any, i any, pending any, saved any) any {
 		} else if alTruthy(xaXmeVecP(x)) {
 			kids := xaXmeVecElems(x)
 			resume := alCons(alCons(2, []any{i, x, kids}), rest)
-			return xaXmeRestoreLoop(xaXmeRestoreKids(reverse(kids), resume), vals, alWrap((i + 1)), pending, saved)
+			return xaXmeRestoreLoop(xaRefCtrAcycPush(reverse(kids), resume), vals, alWrap((i + 1)), pending, saved)
 		} else if pairp(x) {
 			return xaXmeRestoreLoop(
 				alCons(alCons(0, alHead(x)), alCons(alCons(0, alTail(x)), alCons(alCons(1, x), rest))),
@@ -2103,15 +2068,6 @@ func xaObjFsAirClosure(todo any, idx any, fnLblMap any, vis any) any {
 				}
 			}
 		}
-	}
-}
-
-// local
-func xaObjFsMergeKeys(ks any, dst any) any {
-	if (ks == nil) {
-		return dst
-	} else {
-		return xaObjFsMergeKeys(alTail(ks), alPut(dst, alHead(ks), true))
 	}
 }
 
@@ -2768,7 +2724,7 @@ func xaObjFsX64Tramp(d any, flbl any, idx any, fnLblMap any, td any, need any) a
 				return alCons(xaAppendFast(
 					[]any{[]any{18, 5}, []any{9, flbl}, []any{19, 5}},
 					xaAppendFast(xaBeX64LeafRetConv(retTy), []any{[]any{21}}),
-				), xaObjFsMergeKeys(mapKeys(cl), need))
+				), xaObjX64StrSet(mapKeys(cl), need))
 			}
 		}
 	}()
@@ -3052,19 +3008,6 @@ func xaObjFsA64InstOkP(ins any) any {
 		return nil
 	default:
 		return nil
-	}
-}
-
-// local
-func xaObjFsA64LocalDefs(xs any, m any) any {
-	if (xs == nil) {
-		return m
-	} else {
-		ins := alHead(xs)
-		return xaObjFsA64LocalDefs(
-			alTail(xs),
-			func() any { if (pairp(ins) && alEq(alHead(ins), alSym("lbl"))) { return alPut(m, nth(1, ins), true) }; return m }(),
-		)
 	}
 }
 
@@ -3553,7 +3496,7 @@ func xaObjFsA64StripFn(ir any, need any) any {
 	} else {
 		flbl := nth(1, alHead(ir))
 		body := xaObjFsA64StripLoop(alTail(ir), nil)
-		codeOk := xaObjFsA64LocalDefs(ir, need)
+		codeOk := xaObjA64LabelSet(ir, need)
 		blks := xaObjFsA64SplitBlks(body, flbl, nil, nil)
 		bmap := xaBeX64LeafBlkMap(blks, map[any]any{})
 		nmap := xaBeX64LeafNextMap(blks, map[any]any{})
@@ -3616,7 +3559,7 @@ func xaObjFsA64Tramp(d any, flbl any, idx any, fnLblMap any, need any) any {
 						[]any{alSym("ldp-post"), 29, 30, 31, 2},
 					},
 					rc,
-				), xaObjFsMergeKeys(mapKeys(cl), need))
+				), xaObjX64StrSet(mapKeys(cl), need))
 			}
 		}
 	}()
@@ -3747,7 +3690,7 @@ func xaObjBuildA64FreestandingIr(lmod1 any, cmod0 any, topFn any, exps any, exts
 	helpIr := xaObjFsA64EmitHelpers(uIrs, alTail(tr), nil)
 	codeAll := xaAppendFast(xaObjFsA64Lifecycle(libPfx), xaAppendFast(alHead(tr), helpIr))
 	dataAll := xaBeA64X86dataToA64Loop(xaObjFsDataX64(), nil)
-	defM := xaObjFsA64LocalDefs(dataAll, xaObjFsA64LocalDefs(codeAll, map[any]any{}))
+	defM := xaObjA64LabelSet(dataAll, xaObjA64LabelSet(codeAll, map[any]any{}))
 	extSyms := xaObjFsA64ExtRefs(codeAll, defM, nil)
 	_z := func() any { if (extSyms == nil) { return true }; return func() any { panic(alCat("--freestanding internal error: unresolved AArch64 external symbols: ", alStr(extSyms))) }() }()
 	gdefs := xaAppendFast(xaObjLifeNamesOpt(libPfx, nil), xaObjExportCSyms(exps, nil))

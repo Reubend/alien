@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 180 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 179 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1791,7 +1791,7 @@ export function xaBeX64OpShl3P(op: unknown, airFn: unknown): unknown {
               (
                 al_equal(xaAirVDstName(head(dds)), xaAirVOpArg1(op)) &&
                 (
-                  al_equal(al_str(xaAirVDstType(head(dds))), "i64") &&
+                  al_equal(al_str(xaAirVParamType(head(dds))), "i64") &&
                   (
                     pairp(a) &&
                     (
@@ -3893,7 +3893,7 @@ export function xaBeX64MirVTieIdx(opstr: unknown, rawArgs: unknown, dsts: unknow
     if ((pairp(rawArgs) &&
       al_eq(xaAirVOpTag(head(rawArgs)), sym("var")) &&
       pairp(dsts) &&
-      (xaAirTypeBytes(xaAirVDstType(head(dsts))) <= 16n))) {
+      (xaAirTypeBytes(xaAirVParamType(head(dsts))) <= 16n))) {
       return 0n;
     } else {
       return null;
@@ -4215,8 +4215,8 @@ function xaBeX64MirTryMulMulh(ins0: unknown, op0: unknown, ins1: unknown, vmap: 
       (tail(d0s) === null) &&
       pairp(d1s) &&
       (tail(d1s) === null) &&
-      al_truthy(xaBeX64W64P(al_str(xaAirVDstType(head(d0s))))) &&
-      al_truthy(xaBeX64W64P(al_str(xaAirVDstType(head(d1s)))))))) {
+      al_truthy(xaBeX64W64P(al_str(xaAirVParamType(head(d0s))))) &&
+      al_truthy(xaBeX64W64P(al_str(xaAirVParamType(head(d1s)))))))) {
       return null;
     } else {
       const a0s = xaAirInstArgs(ins0);
@@ -4565,15 +4565,6 @@ function xaBeX64FpxFeature(label: unknown): unknown {
   }
 }
 
-/** Recover the SSA name of an operand, without mistaking a symbolic immediate for a use. */
-export function xaBeX64FpxVar(op: unknown): unknown {
-  if (al_eq(xaAirVOpTag(op), sym("var"))) {
-    return xaAirVOpArg1(op);
-  } else {
-    return null;
-  }
-}
-
 /** Index the two permitted intermediates in separate passes, allowing shared casts and loads after CSE. */
 // local
 function xaBeX64FpxChain(ins: unknown, phase: unknown, addrs: unknown, acc: unknown): unknown {
@@ -4585,11 +4576,11 @@ function xaBeX64FpxChain(ins: unknown, phase: unknown, addrs: unknown, acc: unkn
   const feature = ((phase === 0n) ? (
     (al_truthy(one) &&
       al_equal(op, "l.sym.addr") &&
-      al_equal(xaAirVDstType(d), "i64") &&
+      al_equal(xaAirVParamType(d), "i64") &&
       al_eq(xaAirVOpTag(head(args)), sym("imm-sym")))
       ? xaBeX64FpxFeature(xaAirVOpArg1(head(args)))
       : null
-  ) : ((al_truthy(one) && al_equal(op, "l.i64.to.ptr") && al_equal(xaAirVDstType(d), "ptr")) ? xaSbGetVal(xaBeX64FpxVar(head(args)), addrs) : null));
+  ) : ((al_truthy(one) && al_equal(op, "l.i64.to.ptr") && al_equal(xaAirVParamType(d), "ptr")) ? xaSbGetVal(xaAirPwfVar(head(args)), addrs) : null));
   if (al_truthy(feature)) {
     return xaSbPut(xaAirVDstName(d), feature, acc);
   } else {
@@ -4655,7 +4646,7 @@ function xaBeX64FpxFoldInst(ins: unknown, addrs: unknown, casts: unknown): unkno
   const dn = (pairp(ds) ? xaAirVDstName(head(ds)) : null);
   const addr = (al_truthy(dn) ? xaSbGetVal(dn, addrs) : null);
   const cast = (al_truthy(dn) ? xaSbGetVal(dn, casts) : null);
-  const base = xaBeX64FpxVar(nth(1n, a));
+  const base = xaAirPwfVar(nth(1n, a));
   const load = (
     al_equal(op, "l.load")
       ? (
@@ -4668,7 +4659,7 @@ function xaBeX64FpxFoldInst(ins: unknown, addrs: unknown, casts: unknown): unkno
                     al_equal(nth(2n, a), [sym("imm-i"), 0n])
                       ? (
                         (tail(ds) === null)
-                          ? (al_equal(xaAirVDstType(head(ds)), "i64") ? xaSbGetVal(base, casts) : null)
+                          ? (al_equal(xaAirVParamType(head(ds)), "i64") ? xaSbGetVal(base, casts) : null)
                           : null
                       )
                       : null
@@ -4684,7 +4675,7 @@ function xaBeX64FpxFoldInst(ins: unknown, addrs: unknown, casts: unknown): unkno
   const _sym = (al_truthy(addr) ? true : xaBeX64FpxCheckSymbols(a));
   const _use = (
     al_truthy(addrs)
-      ? xaBeX64FpxCheckUses(xaAirVInstVars(ins), (al_truthy(cast) ? xaBeX64FpxVar(head(a)) : (al_truthy(load) ? base : null)), addrs, casts)
+      ? xaBeX64FpxCheckUses(xaAirVInstVars(ins), (al_truthy(cast) ? xaAirPwfVar(head(a)) : (al_truthy(load) ? base : null)), addrs, casts)
       : true
   );
   if ((al_truthy(addr) || al_truthy(cast))) {
@@ -4776,7 +4767,7 @@ export function xaBeX64FpxWidth(ins: unknown): unknown {
   if ((!(al_equal(xaAirInstOp(ins), "v.fma")))) {
     return 0n;
   } else {
-    const ty = xaAirVDstType(head(xaAirInstDsts(ins)));
+    const ty = xaAirVParamType(head(xaAirInstDsts(ins)));
     if ((al_truthy(xaAirVVecTypeP(ty)) && al_truthy(xaAirVFloatTypeP(nth(1n, ty))))) {
       return al_wrap(((al_equal(al_str(nth(1n, ty)), "f32") ? 4n : 8n) * nth(2n, ty)));
     } else {
@@ -4821,7 +4812,7 @@ export function xaBeX64FpxScratch(ins: unknown, ds: unknown, ptr: unknown, raw: 
   const w = al_equal(op, "v.f16.widen");
   const f = al_equal(op, "v.fma");
   const size = (al_truthy(w) ? 16n : (al_truthy(f) ? 48n : 32n));
-  const ty = xaAirVDstType(head(ds));
+  const ty = xaAirVParamType(head(ds));
   const stype = (al_truthy(f) ? ty : (al_truthy(w) ? [sym("vec"), "i16", 8n] : [sym("vec"), "f32", 4n]));
   const p = [sym("var"), ptr];
   const r = [sym("var"), raw];
@@ -5048,10 +5039,10 @@ export function xaBeX64TryAddcAdc(insts: unknown, i: unknown, n: unknown, ctx: u
         (tail(d2s) === null) &&
         pairp(d3s) &&
         (tail(d3s) === null) &&
-        al_equal(al_str(xaAirVDstType(nth(0n, d0s))), "i64") &&
-        al_equal(al_str(xaAirVDstType(nth(0n, d1s))), "i64") &&
-        al_equal(al_str(xaAirVDstType(nth(0n, d2s))), "i64") &&
-        al_equal(al_str(xaAirVDstType(nth(0n, d3s))), "i64") &&
+        al_equal(al_str(xaAirVParamType(nth(0n, d0s))), "i64") &&
+        al_equal(al_str(xaAirVParamType(nth(0n, d1s))), "i64") &&
+        al_equal(al_str(xaAirVParamType(nth(0n, d2s))), "i64") &&
+        al_equal(al_str(xaAirVParamType(nth(0n, d3s))), "i64") &&
         (xaListLen(a0s) === 2n) &&
         (xaListLen(a1s) === 2n) &&
         (xaListLen(a2s) === 2n) &&

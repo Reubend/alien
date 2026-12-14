@@ -128,10 +128,6 @@
       (xa-be-x64-emit-cold (list 9 "rt_rem_slot"))
       (xa-be-x64-emit-cold (list 7 lskip)))))
 
-;; Indexes the RA cold-safepoint save plan by linear instruction position.
-(def xa-be-x64-save-plan-map (plan m)
-  (if (null plan) m (xa-be-x64-save-plan-map (cdr plan) (put m (car (car plan)) (cdr (car plan))))))
-
 ;; Save pairs `((reg save-loc rk) ...)` the RA planned for the cold safepoint at linear position `ipos`, or nil.
 (def xa-be-x64-csp-saves (ctx ipos)
   (if (fx> (vec-len ctx) 11) (get (at ctx 11) ipos) nil))
@@ -305,7 +301,7 @@
                             (equal (xa-be-x64-use-cnt uses (xa-air-v-dst-name (car dc))) 1)
                             (equal (xa-be-x64-use-cnt uses (xa-air-v-dst-name (car dp))) 1)))
                 nil
-                (let* ((dl-ty (xa-air-v-dst-type (car dl)))
+                (let* ((dl-ty (xa-air-v-param-type (car dl)))
                        (tb (nth 3 (xa-be-x64-vec-info dl-ty))))
                   (if (fx> tb 16)
                     nil
@@ -357,7 +353,7 @@
                     (equal (xa-be-x64-use-cnt (at ctx 8) (xa-air-v-dst-name (car d0))) 1)
                     (equal (xa-be-x64-use-cnt (at ctx 8) (xa-air-v-dst-name (car d1))) 1)))
         nil
-        (let* ((d2-ty (xa-air-v-dst-type (car d2)))
+        (let* ((d2-ty (xa-air-v-param-type (car d2)))
                (tb (nth 3 (xa-be-x64-vec-info d2-ty))))
           (if (fx> tb 16)
             nil
@@ -955,7 +951,7 @@
     (list (reverse gpr-ra) (reverse gpr-xl) (reverse gpr-live) (reverse fp-pairs))
     (let* ((d (car dsts))
            (dname (xa-air-v-dst-name d))
-           (dty (xa-air-v-dst-type d))
+           (dty (xa-air-v-param-type d))
            (rk (xa-air-ra-rep-kind (xa-air-ra-norm-rep dty)))
            (fp-or-simd (or (eq rk 'fp) (eq rk 'simd)))
            (vid (xa-air-ra-vmap-get vmap dname))
@@ -1274,7 +1270,7 @@
   (if (null dsts)
     st
     (let* ((d0 (car dsts))
-           (dty (xa-air-v-dst-type d0))
+           (dty (xa-air-v-param-type d0))
            (xloc (xa-be-x64-vreg-loc (xa-air-v-dst-name d0) loc-map vmap fr)))
       (if (or (equal dty "f64") (equal dty "f32"))
         (xa-be-x64-store-xmm xloc 0 fr st)

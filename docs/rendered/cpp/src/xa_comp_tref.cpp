@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 157 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 149 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -397,8 +397,6 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
 [[nodiscard]] AlVal xa_tref_strs_p(auto xs);
 [[nodiscard]] AlVal xa_tref_cov_head_p(auto h);
 [[nodiscard]] AlVal xa_tref_occ_fn(auto ty, auto pol, auto rem);
-[[nodiscard]] AlVal xa_tref_occ_push(auto xs, auto pol, auto rem);
-[[nodiscard]] AlVal xa_tref_ptys(auto ps, auto acc);
 [[nodiscard]] AlVal xa_tref_chk_recs(auto recs, auto eps, auto tdisp);
 [[nodiscard]] AlVal xa_tref_subst_elems(auto xs, auto sigma, auto acc);
 [[nodiscard]] AlVal xa_tref_drop_pure_clause(auto xs, auto acc);
@@ -411,7 +409,6 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
 [[nodiscard]] AlVal xa_tref_in_sets_p(auto e, auto sets);
 [[nodiscard]] AlVal xa_tref_chk_short_1(auto v, auto ts, auto ctxname, auto ctx);
 [[nodiscard]] AlVal xa_tref_unary_traits(auto v, auto wcons, auto acc);
-[[nodiscard]] AlVal xa_tref_sym_list(auto xs, auto acc);
 [[nodiscard]] AlVal xa_tref_pimpl_effs(auto tlow, auto tys, auto n, auto ctx, auto d);
 [[nodiscard]] AlVal xa_tref_norm_sets(auto sets, auto sigma, auto acc);
 [[nodiscard]] AlVal xa_tref_det_sigma(auto eps, auto wcons, auto env, auto ctx, auto d, auto acc);
@@ -427,8 +424,6 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
 [[nodiscard]] AlVal xa_tref_subst_body_elems(auto xs, auto sigma, auto acc);
 [[nodiscard]] AlVal xa_tref_subst_body1(auto x, auto sigma);
 [[nodiscard]] AlVal xa_tref_subst_bnds(auto bs, auto sigma, auto acc);
-[[nodiscard]] AlVal xa_tref_take(auto xs, auto n, auto acc);
-[[nodiscard]] AlVal xa_tref_ty_keys(auto tys, auto acc);
 [[nodiscard]] AlVal xa_tref_find_econ(auto tlow, auto keys, auto econs);
 [[nodiscard]] AlVal xa_tref_wrap_charge(auto effs, auto form);
 [[nodiscard]] AlVal xa_tref_gen_sigma(auto econs, auto benv, auto tps, auto ctx, auto acc);
@@ -458,17 +453,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
 [[nodiscard]] AlVal xa_tref_seffs_mention_p(auto seffs, auto nm);
 [[nodiscard]] AlVal xa_tref_mentions_name_p(auto x, auto nm);
 [[nodiscard]] AlVal xa_tref_super_scope(auto tlow, auto keys, auto econs, auto all, auto ctx);
-[[nodiscard]] AlVal xa_tref_assoc_str(auto k, auto xs);
 [[nodiscard]] AlVal xa_tref_effarg_sets_s(auto es, auto sigma, auto acc);
-
-/// Concatenates a list of strings onto `acc`, for diagnostics with many parts.
-[[nodiscard]] AlVal xa_tref_cat_all(auto xs, auto acc) {
-  if (al_is_null(xs)) {
-    return acc;
-  } else {
-    return xa_tref_cat_all(al_tail(xs), al_cat(acc, al_head(xs)));
-  }
-}
 
 /// Tests whether a lowercase effect token is the explicit empty effect set, which the effect normal form drops.
 [[nodiscard]] AlVal xa_tref_pure_tok_p(auto e) {
@@ -534,7 +519,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
   if (al_is_sym(x)) {
     return xa_tref_efftok_p(x);
   } else if (al_is_pair(x)) {
-    return al_and(xa_proper_list_p(x), [&]() -> AlVal { return xa_tref_efflist_p(x); });
+    return al_and(xa_asm_proper_list_p(x), [&]() -> AlVal { return xa_tref_efflist_p(x); });
   } else {
     return nullptr;
   }
@@ -577,11 +562,11 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
 /// Inserts one string into a sorted, duplicate-free list.
 [[nodiscard]] AlVal xa_tref_ins(auto s, auto xs, auto acc) {
   if (al_is_null(xs)) {
-    return xa_tr_rev_onto(acc, al_list(s));
+    return xa_obj_wasm_bs(acc, al_list(s));
   } else if (al_equal(s, al_head(xs))) {
-    return xa_tr_rev_onto(acc, xs);
+    return xa_obj_wasm_bs(acc, xs);
   } else if (al_truthy(xa_tref_str_lt(s, al_head(xs)))) {
-    return xa_tr_rev_onto(acc, al_cons(s, xs));
+    return xa_obj_wasm_bs(acc, al_cons(s, xs));
   } else {
     return xa_tref_ins(s, al_tail(xs), al_cons(al_head(xs), acc));
   }
@@ -634,17 +619,6 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
 /// Tests whether two normal-form sets are equal.
 [[nodiscard]] AlVal xa_tref_set_eq_p(auto as, auto bs) {
   return al_equal(al_format_sexp(as), al_format_sexp(bs));
-}
-
-/// The clause a definition or `fn` type takes for a normal-form set: `!pure`, one capability symbol, or a list.
-[[nodiscard]] AlVal xa_tref_render(auto set) {
-  if (al_is_null(set)) {
-    return al_sym("!pure");
-  } else if (al_is_null(al_tail(set))) {
-    return al_sym(al_head(set));
-  } else {
-    return xa_tr_syms(set, nullptr);
-  }
 }
 
 /// Display text of a normal-form set for diagnostics: `!pure`, `!fs` or `(!fs !io)`.
@@ -812,13 +786,13 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
       (al_truthy(xa_tref_cov_head_p(al_head(ty))) ||
         al_truthy(xa_tref_strs_p(ty)) ||
         al_truthy(xa_tref_efflist_p(ty)))) {
-      return xa_tref_occ_loop(xa_tref_occ_push(ty, pol, rem), eps, acc);
+      return xa_tref_occ_loop(xa_ffi_push_env_exprs(ty, pol, rem), eps, acc);
     } else if (al_is_pair(ty)) {
       return xa_tref_occ_loop(
-        xa_tref_occ_push(
+        xa_ffi_push_env_exprs(
           al_tail(ty),
           pol,
-          xa_tref_occ_push(al_tail(ty), (!al_truthy(pol)), rem)
+          xa_ffi_push_env_exprs(al_tail(ty), (!al_truthy(pol)), rem)
         ),
         eps,
         acc
@@ -874,22 +848,11 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
 [[nodiscard]] AlVal xa_tref_occ_fn(auto ty, auto pol, auto rem) {
   const auto args = al_nth(int64_t{1}, ty);
   const auto tail = al_tail(al_tail(ty));
-  return xa_tref_occ_push(
-    al_if(al_truthy(xa_proper_list_p(args)), [&]() { return args; }, [&]() { return al_list(args); }),
+  return xa_ffi_push_env_exprs(
+    al_if(al_truthy(xa_asm_proper_list_p(args)), [&]() { return args; }, [&]() { return al_list(args); }),
     (!al_truthy(pol)),
-    xa_tref_occ_push(tail, pol, rem)
+    xa_ffi_push_env_exprs(tail, pol, rem)
   );
-}
-
-/// Pushes every element of a list at one polarity.
-[[nodiscard]] AlVal xa_tref_occ_push(auto xs, auto pol, auto rem) {
-  if (al_is_null(xs)) {
-    return rem;
-  } else if (al_is_pair(xs)) {
-    return xa_tref_occ_push(al_tail(xs), pol, al_cons(al_cons(al_head(xs), pol), rem));
-  } else {
-    return al_cons(al_cons(xs, pol), rem);
-  }
 }
 
 /// Seeds the polarity walk with each method: its clause and result positive, its parameters negative.
@@ -900,17 +863,8 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
     const auto r = al_head(recs);
     return xa_tref_occ_seed(
       al_tail(recs),
-      al_cons(al_cons(al_nth(int64_t{4}, r), true), al_cons(al_cons(al_nth(int64_t{3}, r), true), xa_tref_occ_push(xa_tref_ptys(al_nth(int64_t{2}, r), nullptr), nullptr, acc)))
+      al_cons(al_cons(al_nth(int64_t{4}, r), true), al_cons(al_cons(al_nth(int64_t{3}, r), true), xa_ffi_push_env_exprs(xa_trmp_pair_tys(al_nth(int64_t{2}, r), nullptr), nullptr, acc)))
     );
-  }
-}
-
-/// Declared types of a parsed parameter list `((name . type) ...)`.
-[[nodiscard]] AlVal xa_tref_ptys(auto ps, auto acc) {
-  if (al_is_null(al_is_pair(ps))) {
-    return al_reverse(acc);
-  } else {
-    return xa_tref_ptys(al_tail(ps), al_cons(al_tail(al_head(ps)), acc));
   }
 }
 
@@ -970,7 +924,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
     const auto r = al_head(recs);
     [[maybe_unused]] const auto _c = xa_tref_chk_clause(al_nth(int64_t{4}, r), eps, al_nth(int64_t{1}, r), tdisp);
     [[maybe_unused]] const auto _s = xa_tref_chk_sig_vars(
-      al_list(xa_tref_ptys(al_nth(int64_t{2}, r), nullptr), al_nth(int64_t{3}, r)),
+      al_list(xa_trmp_pair_tys(al_nth(int64_t{2}, r), nullptr), al_nth(int64_t{3}, r)),
       eps,
       al_nth(int64_t{1}, r),
       tdisp
@@ -1026,7 +980,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
   } else if (al_is_sym(x)) {
     const auto h = xa_avl_get(al_string_downcase(al_str(x)), sigma);
     if (al_truthy(h) && al_truthy(xa_sym_bang_p(x))) {
-      return xa_tref_render(al_tail(h));
+      return xa_tr_stub_caps(al_tail(h));
     } else {
       return x;
     }
@@ -1035,10 +989,10 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
       (!al_is_null(al_head(x))) &&
       al_equal(al_string_downcase(al_str(al_head(x))), "quote")) {
       return x;
-    } else if (al_truthy(xa_proper_list_p(x)) &&
+    } else if (al_truthy(xa_asm_proper_list_p(x)) &&
       al_truthy(xa_tref_efflist_p(x)) &&
       al_truthy(xa_tref_mentions_p(x, sigma))) {
-      return xa_tref_render(xa_tref_norm(x, sigma));
+      return xa_tr_stub_caps(xa_tref_norm(x, sigma));
     } else if (al_is_sym(al_head(x)) &&
       (!al_is_null(al_head(x))) &&
       al_equal(al_string_downcase(al_str(al_head(x))), "lambda")) {
@@ -1061,7 +1015,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
       al_cons(xa_tref_subst1(al_head(xs), sigma), acc)
     );
   } else {
-    return xa_tr_rev_onto(acc, xs);
+    return xa_obj_wasm_bs(acc, xs);
   }
 }
 
@@ -1073,13 +1027,13 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
 /// Removes a `!pure` clause written right after `-> R` in a lambda form (left there by substituting a pure set).
 [[nodiscard]] AlVal xa_tref_drop_pure_clause(auto xs, auto acc) {
   if (al_is_null(al_is_pair(xs))) {
-    return xa_tr_rev_onto(acc, xs);
+    return xa_obj_wasm_bs(acc, xs);
   } else if (al_is_sym(al_head(xs)) &&
     al_equal(al_str(al_head(xs)), "->") &&
     al_is_pair(al_tail(xs)) &&
     al_is_pair(al_tail(al_tail(xs))) &&
     al_truthy(xa_tref_pure_sym_p(al_nth(int64_t{2}, xs)))) {
-    return xa_tr_rev_onto(
+    return xa_obj_wasm_bs(
       acc,
       al_cons(al_head(xs), al_cons(al_nth(int64_t{1}, xs), al_tail(al_tail(al_tail(xs)))))
     );
@@ -1134,7 +1088,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
   if (al_is_null(al_is_pair(xs))) {
     return al_reverse(acc);
   } else if (al_equal(i, int64_t{0})) {
-    return xa_tr_rev_onto(acc, al_cons(v, al_tail(xs)));
+    return xa_obj_wasm_bs(acc, al_cons(v, al_tail(xs)));
   } else {
     return xa_tref_put_nth(al_tail(xs), (i - int64_t{1}), v, al_cons(al_head(xs), acc));
   }
@@ -1169,7 +1123,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
   } else {
     const auto sig = xa_split_defun_sig(al_tail(tl));
     const auto set = al_if(al_truthy(al_nth(int64_t{2}, sig)), [&]() { return xa_tref_norm(al_nth(int64_t{3}, sig), sigma); }, [&]() { return nullptr; });
-    const auto rest = al_if(al_is_null(set), [&]() { return al_nth(int64_t{4}, sig); }, [&]() { return al_cons(xa_tref_render(set), al_nth(int64_t{4}, sig)); });
+    const auto rest = al_if(al_is_null(set), [&]() { return al_nth(int64_t{4}, sig); }, [&]() { return al_cons(xa_tr_stub_caps(set), al_nth(int64_t{4}, sig)); });
     return al_cons(xa_tref_subst(al_head(tl), sigma), al_if(al_truthy(al_head(sig)), [&]() { return al_cons(al_sym("->"), al_cons(xa_tref_subst(al_nth(int64_t{1}, sig), sigma), rest)); }, [&]() { return rest; }));
   }
 }
@@ -1466,19 +1420,10 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
   return xa_append_fast(
     hps,
     xa_append_fast(
-      xa_tref_sym_list(ieps, nullptr),
+      xa_mac_strs_to_syms(ieps, nullptr),
       al_if(al_is_pair(wcs), [&]() { return al_cons(al_sym(":where"), wcs); }, [&]() { return nullptr; })
     )
   );
-}
-
-/// Symbols of a list of strings.
-[[nodiscard]] AlVal xa_tref_sym_list(auto xs, auto acc) {
-  if (al_is_null(xs)) {
-    return al_reverse(acc);
-  } else {
-    return xa_tref_sym_list(al_tail(xs), al_cons(al_sym(al_head(xs)), acc));
-  }
 }
 
 /// Registers one impl's effect record: `ie:<trait>|<ident>` -> sets for a concrete impl, `pe:<trait>|<comp>` ->
@@ -1742,7 +1687,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
         fname
       );
     } else {
-      throw std::runtime_error(al_str(xa_tref_cat_all(
+      throw std::runtime_error(al_str(xa_ffi_join_strs(
   al_list(
     "Type error: impl ",
     tdisp,
@@ -1797,16 +1742,16 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
     return x;
   } else if (al_truthy(xa_trdyn_head_p(x, "pack-dyn")) &&
     al_is_pair(al_tail(x)) &&
-    al_truthy(xa_proper_list_p(x))) {
+    al_truthy(xa_asm_proper_list_p(x))) {
     return al_cons(al_head(x), al_cons(xa_tref_subst(al_nth(int64_t{1}, x), sigma), xa_tref_subst_body_elems(al_tail(al_tail(x)), sigma, nullptr)));
   } else if (al_truthy(xa_trdyn_head_p(x, "lambda")) &&
     al_is_pair(al_tail(x)) &&
-    al_truthy(xa_proper_list_p(x))) {
+    al_truthy(xa_asm_proper_list_p(x))) {
     const auto body = al_nth(int64_t{4}, xa_parse_lambda_hdr(al_tail(x)));
     const auto nh = (xa_list_len(x) - xa_list_len(body));
     return xa_tref_drop_pure_clause(
       xa_append_fast(
-        xa_tref_subst(xa_tref_take(x, nh, nullptr), sigma),
+        xa_tref_subst(xa_list_head_n_acc(x, nh, nullptr), sigma),
         xa_tref_subst_body_elems(body, sigma, nullptr)
       ),
       nullptr
@@ -1815,11 +1760,11 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
       al_truthy(xa_trdyn_head_p(x, "let*")) ||
       al_truthy(xa_trdyn_head_p(x, "par-let"))) &&
     al_is_pair(al_tail(x)) &&
-    al_truthy(xa_proper_list_p(al_nth(int64_t{1}, x)))) {
+    al_truthy(xa_asm_proper_list_p(al_nth(int64_t{1}, x)))) {
     return al_cons(al_head(x), al_cons(xa_tref_subst_bnds(al_nth(int64_t{1}, x), sigma, nullptr), xa_tref_subst_body_elems(al_tail(al_tail(x)), sigma, nullptr)));
   } else if ((al_truthy(xa_trdyn_head_p(x, "bind")) || al_truthy(xa_trdyn_head_p(x, "mv-let"))) &&
     al_is_pair(al_tail(x)) &&
-    al_truthy(xa_proper_list_p(al_nth(int64_t{1}, x)))) {
+    al_truthy(xa_asm_proper_list_p(al_nth(int64_t{1}, x)))) {
     return al_cons(al_head(x), al_cons(xa_tref_subst_params(al_nth(int64_t{1}, x), sigma, nullptr), xa_tref_subst_body_elems(al_tail(al_tail(x)), sigma, nullptr)));
   } else {
     return xa_tref_subst_body_elems(x, sigma, nullptr);
@@ -1881,15 +1826,6 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
   }
 }
 
-/// The first `n` elements of a list.
-[[nodiscard]] AlVal xa_tref_take(auto xs, auto n, auto acc) {
-  if ((n <= int64_t{0}) || al_is_null(al_is_pair(xs))) {
-    return al_reverse(acc);
-  } else {
-    return xa_tref_take(al_tail(xs), (n - int64_t{1}), al_cons(al_head(xs), acc));
-  }
-}
-
 /// Effect sets the in-scope constraint of the current template gives an effect-parameterized trait at a tuple
 /// (rule 14), or `'none` when no constraint of the template matches it.
 [[nodiscard]] AlVal xa_tref_scope_sets(auto tlow, auto tuple, auto tps, auto ctx) {
@@ -1897,7 +1833,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
   if (al_is_null(g)) {
     return al_sym("none");
   } else {
-    const auto keys = xa_tref_ty_keys(tuple, nullptr);
+    const auto keys = xa_trmp_keys(tuple, nullptr);
     const auto econs = xa_nth_safe(int64_t{14}, al_tail(g));
     const auto r = xa_tref_find_econ(tlow, keys, econs);
     if (al_eq(r, al_sym("none"))) {
@@ -1908,21 +1844,12 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
   }
 }
 
-/// Structural keys of a type list.
-[[nodiscard]] AlVal xa_tref_ty_keys(auto tys, auto acc) {
-  if (al_is_null(al_is_pair(tys))) {
-    return al_reverse(acc);
-  } else {
-    return xa_tref_ty_keys(al_tail(tys), al_cons(xa_tr_ty_key(al_head(tys)), acc));
-  }
-}
-
 /// Sets of the first constraint of a list naming `tlow` at the type keys `keys`, or `'none`.
 [[nodiscard]] AlVal xa_tref_find_econ(auto tlow, auto keys, auto econs) {
   if (al_is_null(econs)) {
     return al_sym("none");
   } else if (al_equal(al_head(al_head(econs)), tlow) &&
-    al_equal(keys, xa_tref_ty_keys(al_nth(int64_t{1}, al_head(econs)), nullptr))) {
+    al_equal(keys, xa_trmp_keys(al_nth(int64_t{1}, al_head(econs)), nullptr))) {
     return al_nth(int64_t{2}, al_head(econs));
   } else {
     return xa_tref_find_econ(tlow, keys, al_tail(econs));
@@ -1966,7 +1893,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
   if (al_is_null(effs)) {
     return form;
   } else {
-    const auto fty = al_list(al_sym("fn"), nullptr, al_sym("i64"), xa_tref_render(effs));
+    const auto fty = al_list(al_sym("fn"), nullptr, al_sym("i64"), xa_tr_stub_caps(effs));
     const auto lam = al_list(
       al_sym("lambda"),
       nullptr,
@@ -2089,7 +2016,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
     const auto evs = xa_tref_evar_syms(al_list(ptys, rty, effs), nullptr);
     const auto hdr = al_if((al_is_null(tvs) && al_is_null(evs)), [&]() { return al_sym(name); }, [&]() { return al_cons(al_sym(name), xa_append_fast(tvs, evs)); });
     const auto body = al_list(al_list(al_sym("error"), al_cat("unreachable trait method stub ", m)));
-    const auto tail = al_if(al_is_null(effs), [&]() { return body; }, [&]() { return al_cons(xa_tref_render(effs), body); });
+    const auto tail = al_if(al_is_null(effs), [&]() { return body; }, [&]() { return al_cons(xa_tr_stub_caps(effs), body); });
     const auto f = al_cons(al_sym("defun-local"), al_cons(hdr, al_cons(xa_tr_stub_params(ptys, int64_t{0}, nullptr), al_cons(al_sym("->"), al_cons(rty, tail)))));
     const auto s0 = xa_avl_put(key, name, al_nth(int64_t{0}, st));
     return al_cons(name, al_list(
@@ -2328,7 +2255,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
       al_is_pair(s),
       [&]() -> AlVal {
         return al_and(
-          xa_proper_list_p(s),
+          xa_asm_proper_list_p(s),
           [&]() -> AlVal {
             return al_and(
               al_equal(xa_list_len(s), int64_t{3}),
@@ -2397,7 +2324,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
     return xa_str_in_list_p(e, eps);
   } else {
     return al_and(
-      xa_proper_list_p(e),
+      xa_asm_proper_list_p(e),
       [&]() -> AlVal {
         return al_and(
           xa_tref_set_ok_p(e, eps),
@@ -2434,7 +2361,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
     al_is_pair(c),
     [&]() -> AlVal {
       return al_and(
-        xa_proper_list_p(c),
+        xa_asm_proper_list_p(c),
         [&]() -> AlVal {
           return al_and(
             xa_trmp_meta_name_p(al_head(c)),
@@ -2543,7 +2470,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
       al_is_pair(s),
       [&]() -> AlVal {
         return al_and(
-          xa_proper_list_p(s),
+          xa_asm_proper_list_p(s),
           [&]() -> AlVal {
             return al_and(
               al_equal(xa_list_len(s), int64_t{4}),
@@ -2552,7 +2479,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
                   xa_tref_eff_kw_p(al_head(s)),
                   [&]() -> AlVal {
                     return al_and(
-                      xa_proper_list_p(al_nth(int64_t{1}, s)),
+                      xa_asm_proper_list_p(al_nth(int64_t{1}, s)),
                       [&]() -> AlVal {
                         return al_and(
                           xa_tref_meta_eps_p(al_nth(int64_t{1}, s), nullptr),
@@ -2564,13 +2491,13 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
                                   (al_is_pair(al_nth(int64_t{1}, s)) || al_is_pair(al_nth(int64_t{2}, s))),
                                   [&]() -> AlVal {
                                     return al_and(
-                                      xa_proper_list_p(al_nth(int64_t{2}, s)),
+                                      xa_asm_proper_list_p(al_nth(int64_t{2}, s)),
                                       [&]() -> AlVal {
                                         return al_and(
                                           xa_tref_meta_eargs_p(al_nth(int64_t{2}, s), al_nth(int64_t{1}, s)),
                                           [&]() -> AlVal {
                                             return al_and(
-                                              xa_proper_list_p(al_nth(int64_t{3}, s)),
+                                              xa_asm_proper_list_p(al_nth(int64_t{3}, s)),
                                               [&]() -> AlVal {
                                                 return al_and(
                                                   xa_tref_meta_wcons_p(al_nth(int64_t{3}, s), al_nth(int64_t{1}, s), ivs),
@@ -2778,7 +2705,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
       const auto srec = xa_trmp_trec(slow, ctx);
       [[maybe_unused]] const auto _n = [&]() -> AlVal {
         if (xa_list_len(effs) > xa_list_len(xa_tref_trec_eps(srec))) {
-          throw std::runtime_error(al_str(xa_tref_cat_all(
+          throw std::runtime_error(al_str(xa_ffi_join_strs(
         al_list(
           "Trait error: supertrait ",
           slow,
@@ -2890,7 +2817,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
   } else {
     const auto w = al_head(econs);
     const auto trec = xa_trmp_trec(al_head(w), ctx);
-    const auto hit = al_if(al_is_null(trec), [&]() { return nullptr; }, [&]() { return xa_tref_assoc_str(tlow, xa_tref_trec_seffs(trec)); });
+    const auto hit = al_if(al_is_null(trec), [&]() { return nullptr; }, [&]() { return xa_air_h2l_trap_find(tlow, xa_tref_trec_seffs(trec)); });
     const auto srec = al_if(al_truthy(hit), [&]() { return xa_trmp_trec(tlow, ctx); }, [&]() { return nullptr; });
     const auto ok = al_and(
       hit,
@@ -2898,7 +2825,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
         return al_and(
           srec,
           [&]() -> AlVal {
-            return al_equal(keys, xa_tref_ty_keys(al_nth(int64_t{1}, w), nullptr));
+            return al_equal(keys, xa_trmp_keys(al_nth(int64_t{1}, w), nullptr));
           }
         );
       }
@@ -2913,17 +2840,6 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
     } else {
       return xa_tref_super_scope(tlow, keys, al_tail(econs), all, ctx);
     }
-  }
-}
-
-/// `(name . data)` entry of an alist keyed by strings, or nil.
-[[nodiscard]] AlVal xa_tref_assoc_str(auto k, auto xs) {
-  if (al_is_null(xs)) {
-    return nullptr;
-  } else if (al_equal(al_head(al_head(xs)), k)) {
-    return al_head(xs);
-  } else {
-    return xa_tref_assoc_str(k, al_tail(xs));
   }
 }
 

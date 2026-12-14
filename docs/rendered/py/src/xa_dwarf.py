@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 191 fns, 0 structs | 7 effectful]
+# [Alien pure view (python) | 185 fns, 0 structs | 7 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -447,21 +447,14 @@ def xa_dw_scan_source(s, file, m):
     r = xa_dw_scan_top(s, start, n, None, -1, None)
     ents = reverse(al_at(r, 0))
     fofs = reverse(al_at(r, 2))
-    offs = append(xa_dw_ents_offs(ents, None), xa_dw_forms_offs(fofs, None))
+    offs = append(xa_air_opt_par_strip_idx(ents, None), xa_air_wproof_term_idxs(fofs, None))
     sorted = xa_dwc_dedup(xa_dwc_isort(offs), -1, None)
     lm = xa_dw_off_line_map(sorted, xa_dw_offs_lines(s, sorted, 0, 1, None), {})
     return [
-        xa_dw_lines_map(xa_dw_ents_names(ents, None), xa_dw_ents_lines(ents, lm, None), file, m),
+        xa_dw_lines_map(xa_air_wproof_term_idxs(ents, None), xa_dw_ents_lines(ents, lm, None), file, m),
         (-1 if (al_at(r, 1) < 0) else lm.get(al_at(r, 1))),
         xa_dw_forms_lines(fofs, lm, None)
     ]
-
-# Offsets of `(offset . declaration-p)` forms, in order.
-def xa_dw_forms_offs(fofs, acc):
-    if (fofs is None):
-        return reverse(acc)
-    else:
-        return xa_dw_forms_offs(tail(fofs), cons(head(head(fofs)), acc))
 
 # `(line . declaration-p)` of each `(offset . declaration-p)` form, in order.
 def xa_dw_forms_lines(fofs, lm, acc):
@@ -469,20 +462,6 @@ def xa_dw_forms_lines(fofs, lm, acc):
         return reverse(acc)
     else:
         return xa_dw_forms_lines(tail(fofs), lm, cons(cons(lm.get(head(head(fofs))), tail(head(fofs))), acc))
-
-# Offsets of scanner entries, in order.
-def xa_dw_ents_offs(ents, acc):
-    if (ents is None):
-        return reverse(acc)
-    else:
-        return xa_dw_ents_offs(tail(ents), cons(tail(head(ents)), acc))
-
-# Names of scanner entries, in order.
-def xa_dw_ents_names(ents, acc):
-    if (ents is None):
-        return reverse(acc)
-    else:
-        return xa_dw_ents_names(tail(ents), cons(head(head(ents)), acc))
 
 # Lines of scanner entries, in order, through an offset -> line map.
 def xa_dw_ents_lines(ents, lm, acc):
@@ -915,9 +894,9 @@ def xa_dw_rt_entries(s, i, n, a64, acc):
 # (a later definition of a name replaces an earlier one, as `xa-dw-lines-map` adds them).
 def xa_dw_scan_rt_source(s, file, m, a64):
     ents = xa_dw_rt_entries(s, 0, al_len(s), a64, None)
-    offs = xa_dw_ents_offs(ents, None)
+    offs = xa_air_opt_par_strip_idx(ents, None)
     lm = xa_dw_off_line_map(offs, xa_dw_offs_lines(s, offs, 0, 1, None), {})
-    return xa_dw_lines_map(xa_dw_ents_names(ents, None), xa_dw_ents_lines(ents, lm, None), file, m)
+    return xa_dw_lines_map(xa_air_wproof_term_idxs(ents, None), xa_dw_ents_lines(ents, lm, None), file, m)
 
 # Scan every readable runtime source of `paths` (file indices from 1) into one name -> `(file . line)` map for `a64`.
 # !caps: (!fs-ro !try)
@@ -1176,13 +1155,6 @@ def xa_dw_list_items(s, i, n, acc):
         r = xa_dw_read_sym(s, j, n)
         return xa_dw_list_items(s, xa_dw_skip_datum(s, j, n, 0), n, (acc if (r is None) else cons(cons(head(r), None), acc)))
 
-# Build a map of generic type parameter names from `(Name a ...)` header items `cdr-items`.
-def xa_dw_tparams_map(items, m):
-    if (items is None):
-        return m
-    else:
-        return xa_dw_tparams_map(tail(items), map_put(m, head(head(items)), True))
-
 # Append untyped `(name . "val")` pairs for each `(sym . is-list-p)` item in `xs` onto `acc`.
 def xa_dw_untyped_items(xs, acc):
     if (xs is None):
@@ -1274,7 +1246,7 @@ def xa_dw_form_structs(s, n, hd, he, pfx, tnames, aliases, acc):
         is_gen = (al_bool((k < n)) and al_bool(al_num_eq(al_at(s, k), 40)))
         nm = xa_dw_read_def_name(s, he, n)
         tpset = (
-            xa_dw_tparams_map(tail(xa_dw_list_items(s, al_wrap((k + 1)), n, None)), {})
+            xa_air_opt_sb_add_ps(tail(xa_dw_list_items(s, al_wrap((k + 1)), n, None)), {})
             if al_truthy(is_gen)
             else {}
         )
@@ -2285,15 +2257,8 @@ def xa_dw_fn_syms(fs, acc):
         return xa_dw_fn_syms(tail(fs), (
             cons([al_at(f, 2), al_at(f, 0), al_wrap((al_at(f, 1) - al_at(f, 0)))], acc)
             if al_truthy(al_at(f, 3))
-            else xa_dw_label_syms(al_at(f, 7), al_at(f, 0), al_wrap((al_at(f, 1) - al_at(f, 0))), acc)
+            else xa_pure_push_items(al_at(f, 7), al_at(f, 0), al_wrap((al_at(f, 1) - al_at(f, 0))), acc)
         ))
-
-# One symbol per label of a non-user function.
-def xa_dw_label_syms(lbls, addr, size, acc):
-    if (lbls is None):
-        return acc
-    else:
-        return xa_dw_label_syms(tail(lbls), addr, size, cons([head(lbls), addr, size], acc))
 
 # Patch the section-table fields of the ELF header of `img` (e_shoff, e_shentsize 64, e_shnum, e_shstrndx).
 def xa_dw_patch_ehdr(img, shoff, shnum, shstrndx):
@@ -2311,7 +2276,7 @@ def xa_dw_patch_ehdr(img, shoff, shnum, shstrndx):
 # after it (8-aligned), and patch the ELF header to point at the table. The last section must be `.shstrtab`.
 def xa_dw_assemble(img, secs0):
     names = xa_dw_shstrtab(secs0, 0, None, None)
-    secs1 = append(xa_dw_butlast(secs0, None), [xa_dw_set_data(xa_dw_last(secs0), head(names))])
+    secs1 = append(xa_dw_butlast(secs0, None), [xa_dw_set_data(xa_word_ziv_last(secs0), head(names))])
     pl = xa_dw_place(secs1, al_len(img), None, None)
     endpos = al_wrap((al_len(img) + al_len(head(pl))))
     pad = xa_dw_pad(endpos, 8)
@@ -2325,13 +2290,6 @@ def xa_dw_butlast(xs, acc):
         return reverse(acc)
     else:
         return xa_dw_butlast(tail(xs), cons(head(xs), acc))
-
-# Last element of a non-empty list.
-def xa_dw_last(xs):
-    if (tail(xs) is None):
-        return head(xs)
-    else:
-        return xa_dw_last(tail(xs))
 
 # Copy of a section record with new appended data.
 def xa_dw_set_data(s, d):
@@ -2640,19 +2598,23 @@ def xa_dw_eh_cie(a64):
     n = al_wrap((4 + al_len(body)))
     padded = xa_dwc_pad8(n, body)
     total = al_wrap((n + al_wrap((al_len(padded) - al_len(body)))))
-    return xa_dwc_bytes(append(padded, xa_dwc_uint(al_wrap((total - 4)), 4, None)))
+    return xa_dwc_bytes(append(padded, xa_obj_unpack_pk(al_wrap((total - 4)), 4, None)))
 
 # One `.eh_frame` FDE (self-relative `cie-ptr`, 4-byte PC-relative `pc_begin` zeroed for RELA, 4-byte `flen`, aug len 0).
 def xa_dw_eh_fde(cie_ptr, flen, ops):
     n = al_wrap((17 + al_len(ops)))
     pad = (al_wrap((8 - (n & 7))) & 7)
-    hdr = xa_dwc_uint(
+    hdr = xa_obj_unpack_pk(
         0,
         1,
-        xa_dwc_uint(
+        xa_obj_unpack_pk(
             flen,
             4,
-            xa_dwc_uint(0, 4, xa_dwc_uint(cie_ptr, 4, xa_dwc_uint(al_wrap((al_wrap((n + pad)) - 4)), 4, None)))
+            xa_obj_unpack_pk(
+                0,
+                4,
+                xa_obj_unpack_pk(cie_ptr, 4, xa_obj_unpack_pk(al_wrap((al_wrap((n + pad)) - 4)), 4, None))
+            )
         )
     )
     return xa_dwc_bytes(xa_dwc_pad8(n, append(ops, hdr)))

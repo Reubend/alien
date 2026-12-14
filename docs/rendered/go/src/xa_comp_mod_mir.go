@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 177 fns, 0 structs | 10 effectful]
+// [Alien pure view (go) | 172 fns, 0 structs | 10 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -193,15 +193,6 @@ func xaAirLeanCodeLoop(funcs any, fnLblMap any, dataMap any, cmod any, acc any) 
 	}
 }
 
-// Concatenate reversed per-function chunks into one forward instruction stream.
-func xaAirLeanConcatRev(chunks any, acc any) any {
-	if (chunks == nil) {
-		return acc
-	} else {
-		return xaAirLeanConcatRev(alTail(chunks), xaAppendFast(alHead(chunks), acc))
-	}
-}
-
 // Record every string operand of insts as a referenced name and every `(0 lbl)` as a defined label, returning
 // `(refs . defs)` sets (non-label strings such as condition codes are harmless extra references).
 func xaAirLeanLabelSets(insts any, refs any, defs any) any {
@@ -255,7 +246,7 @@ func xaDumpAirLeanCore(forms any, o2 any) any {
 	lfuncs := xaAirModFuncs(lmod)
 	fnLblMap := xaAirRegLiftedLamsLoop(lfuncs, fnLblMap0, 0)
 	cmod0b := xaAirEmitLamClos(lfuncs, fnLblMap, topFn, cmod0)
-	code := xaAirLeanConcatRev(xaAirLeanCodeLoop(lfuncs, fnLblMap, dataMap, cmod0b, nil), nil)
+	code := xaAirRtW1dConcatRev(xaAirLeanCodeLoop(lfuncs, fnLblMap, dataMap, cmod0b, nil), nil)
 	sets := xaAirLeanLabelSets(code, map[any]any{}, map[any]any{})
 	seed := xaAirLeanSeedExt(mapKeys(alHead(sets)), alTail(sets), 71303168, nil)
 	rel := xaRelaxCodeChunk(code, xaElfCodeOff(), 4194304, seed)
@@ -1105,7 +1096,7 @@ func xaCompTmplMaterializePieces(index any, starts any) any {
 }
 
 // Direct-streaming template label decoder inserting `(label -> vbase + pos + off)` straight into `gtbl`
-// (preserving first-definition precedence identically to `xa-par-shift-defs`).
+// (preserving first-definition precedence identically to `xa-rt-bss-bind-labels`).
 // local
 func xaCompTmplDefsDirect(lut any, s any, i any, end any, dict any, labels any, vbase any, pos any, gtbl any) any {
 	if ((i >= end) || (!(alAt(s, i) == 33))) {
@@ -1794,7 +1785,7 @@ func xaCompRtLiveW1n(visited any, acc any, em any) any {
 		if alHas(visited, "rt_d_f64_pow10") {
 			return xaCompRtAddRaw(
 				"rt_d_f64_pow10",
-				xaAirRtW1nU64sBytes(xaAirRtW1nF64Pow10List(), nil),
+				xaAirRtPalU64sBytes(xaAirRtW1nF64Pow10List(), nil),
 				visited,
 				alHead(s1),
 				alTail(s1),
@@ -1807,7 +1798,7 @@ func xaCompRtLiveW1n(visited any, acc any, em any) any {
 		if alHas(visited, "rt_d_w1n_ryu_hot_pos") {
 			return xaCompRtAddRaw(
 				"rt_d_w1n_ryu_hot_pos",
-				xaAirRtW1nU64sBytes(xaAirRtW1nRyuHot(0, 1, 1, nil, nil), nil),
+				xaAirRtPalU64sBytes(xaAirRtW1nRyuHot(0, 1, 1, nil, nil), nil),
 				visited,
 				alHead(s2),
 				alTail(s2),
@@ -1820,7 +1811,7 @@ func xaCompRtLiveW1n(visited any, acc any, em any) any {
 		if alHas(visited, "rt_d_w1n_ryu_hot_inv") {
 			return xaCompRtAddRaw(
 				"rt_d_w1n_ryu_hot_inv",
-				xaAirRtW1nU64sBytes(xaAirRtW1nRyuHot(0, 1, 1, true, nil), nil),
+				xaAirRtPalU64sBytes(xaAirRtW1nRyuHot(0, 1, 1, true, nil), nil),
 				visited,
 				alHead(s3),
 				alTail(s3),
@@ -1833,7 +1824,7 @@ func xaCompRtLiveW1n(visited any, acc any, em any) any {
 		if alHas(visited, "rt_d_ryu_pow10_u64") {
 			return xaCompRtAddRaw(
 				"rt_d_ryu_pow10_u64",
-				xaAirRtW1nU64sBytes(xaAirRtW1nPow10U64List(), nil),
+				xaAirRtPalU64sBytes(xaAirRtW1nPow10U64List(), nil),
 				visited,
 				alHead(s4),
 				alTail(s4),
@@ -1846,7 +1837,7 @@ func xaCompRtLiveW1n(visited any, acc any, em any) any {
 		if alHas(visited, "rt_d_w1n_p5div") {
 			return xaCompRtAddRaw(
 				"rt_d_w1n_p5div",
-				xaAirRtW1nU64sBytes(xaAirRtW1nP5divList(0, 1, 1, nil), nil),
+				xaAirRtPalU64sBytes(xaAirRtW1nP5divList(0, 1, 1, nil), nil),
 				visited,
 				alHead(s5),
 				alTail(s5),
@@ -1859,7 +1850,7 @@ func xaCompRtLiveW1n(visited any, acc any, em any) any {
 		if alHas(visited, "rt_d_ryu_p5") {
 			return xaCompRtAddRaw(
 				"rt_d_ryu_p5",
-				xaAirRtW1nU64sBytes(xaAirRtW1nP5ListLoop(26, 1, nil), nil),
+				xaAirRtPalU64sBytes(xaAirRtW1nP5ListLoop(26, 1, nil), nil),
 				visited,
 				alHead(s6),
 				alTail(s6),
@@ -1872,7 +1863,7 @@ func xaCompRtLiveW1n(visited any, acc any, em any) any {
 		if alHas(visited, "rt_d_ryu_bsp") {
 			return xaCompRtAddRaw(
 				"rt_d_ryu_bsp",
-				xaAirRtW1nU64sBytes(xaAirRtW1nRyuBspList(), nil),
+				xaAirRtPalU64sBytes(xaAirRtW1nRyuBspList(), nil),
 				visited,
 				alHead(s7),
 				alTail(s7),
@@ -1885,7 +1876,7 @@ func xaCompRtLiveW1n(visited any, acc any, em any) any {
 		if alHas(visited, "rt_d_ryu_binv") {
 			return xaCompRtAddRaw(
 				"rt_d_ryu_binv",
-				xaAirRtW1nU64sBytes(xaAirRtW1nRyuBinvList(), nil),
+				xaAirRtPalU64sBytes(xaAirRtW1nRyuBinvList(), nil),
 				visited,
 				alHead(s8),
 				alTail(s8),
@@ -1898,7 +1889,7 @@ func xaCompRtLiveW1n(visited any, acc any, em any) any {
 		if alHas(visited, "rt_d_ryu_csp") {
 			return xaCompRtAddRaw(
 				"rt_d_ryu_csp",
-				xaAirRtW1nU64sBytes(xaAirRtW1nRyuCspList(), nil),
+				xaAirRtPalU64sBytes(xaAirRtW1nRyuCspList(), nil),
 				visited,
 				alHead(s9),
 				alTail(s9),
@@ -1910,7 +1901,7 @@ func xaCompRtLiveW1n(visited any, acc any, em any) any {
 	if alHas(visited, "rt_d_ryu_cinv") {
 		return xaCompRtAddRaw(
 			"rt_d_ryu_cinv",
-			xaAirRtW1nU64sBytes(xaAirRtW1nRyuCinvList(), nil),
+			xaAirRtPalU64sBytes(xaAirRtW1nRyuCinvList(), nil),
 			visited,
 			alHead(s10),
 			alTail(s10),
@@ -2602,7 +2593,7 @@ func xaAirSplitChunksLoop(items any, k any, nworkers any, q any, r any, id0 any,
 		return xaAirListToVec(reverse(acc))
 	} else {
 		ck := (q + func() any { if (k < r) { return 1 }; return 0 }())
-		pr := xaTakeDrop(items, ck, nil)
+		pr := xaBeA64ParTakeDrop(items, ck, nil)
 		task := []any{(id0 + ((k + 1) * idStep)), alHead(pr), a1, a2, a3, a4, a5}
 		return xaAirSplitChunksLoop(
 			alTail(pr),
@@ -2791,7 +2782,7 @@ func xaAirAppendChunkCode(cres any, vbase any, sst any) any {
 	rels := nth(3, cres)
 	sdefs := nth(4, cres)
 	cvbase := alWrap((vbase + pos0a))
-	gtbl1 := xaParShiftDefs(sdefs, cvbase, nth(1, sst))
+	gtbl1 := xaRtBssBindLabels(sdefs, cvbase, nth(1, sst))
 	acc1 := func() any { if (plen == 0) { return acc0a }; return alCons([]any{pvec, plen, rels, cvbase}, acc0a) }()
 	return []any{alWrap((pos0a + cpos)), gtbl1, acc1}
 }
@@ -3343,23 +3334,6 @@ func xaAirM4bCollectUdataLbls(udata any, m any) any {
 	}
 }
 
-// True when runtime `.data` label `nm` must be retained for `live-lbls` (referenced, zero-file-byte BSS buffer,
-// `rt_clo_*`, or `rt_jit_symtab`).
-// local
-func xaAirM4bRtDataKeepLblP(nm any, liveLbls any) any {
-	return alOr(
-		xaSbHasP(nm, liveLbls),
-		func() any {
-			return alOr(
-				xaRtBssBufferP(nm),
-				func() any {
-					return (alEqual(nm, "rt_jit_symtab") || ((alLen(nm) >= 7) && alEqual(alSub(nm, 0, 7), "rt_clo_")))
-				},
-			)
-		},
-	)
-}
-
 // Merge an incoming alignment directive `it` onto `pend-align`, keeping the stricter alignment (`51` > `50`).
 // local
 func xaAirM4bMergeAlign(pendAlign any, it any) any {
@@ -3405,7 +3379,7 @@ func xaAirM4bShakeRtDataLoop(xs any, liveLbls any, pin any, keep any, pendAlign 
 				return xaAirM4bShakeRtDataLoop(alTail(xs), liveLbls, alSym("roots"), true, nil, alCons(it, accA))
 			} else if alEqual(nm, "rt_cli_argc") {
 				return xaAirM4bShakeRtDataLoop(alTail(xs), liveLbls, alSym("semi"), true, nil, alCons(it, accA))
-			} else if alTruthy(xaAirM4bRtDataKeepLblP(nm, liveLbls)) {
+			} else if alTruthy(xaBeA64RtDataKeepLblP(nm, liveLbls)) {
 				return xaAirM4bShakeRtDataLoop(alTail(xs), liveLbls, nil, true, nil, alCons(it, accA))
 			} else {
 				return xaAirM4bShakeRtDataLoop(alTail(xs), liveLbls, nil, nil, nil, acc)
@@ -4818,16 +4792,6 @@ func xaM4bReencodeRtLoop(rtItems any, index any, o2P any, tbl any, refM any, acc
 	}
 }
 
-// Build kept runtime routine name set map from `rt-items` (`((nm st) ...)`).
-// local
-func xaM4bRtKeptMap(rtItems any, m any) any {
-	if (rtItems == nil) {
-		return m
-	} else {
-		return xaM4bRtKeptMap(alTail(rtItems), alPut(m, nth(0, alHead(rtItems)), true))
-	}
-}
-
 // Extract `(stub-name stub-va)` pairs for every top-level label in `ir` from `tbl1`.
 // local
 func xaM4bCollectStubVas(ir any, tbl1 any, seen any, acc any) any {
@@ -4889,7 +4853,7 @@ func xaM4bPinTrampMask(cliMainP any, tbl any) any {
 // and resolve against `tbl`, returning `((tramp-len tramp-sha256 stub-vas) . ref-m)`.
 // local
 func xaM4bPinStubs(cliMainP any, rtItems any, tbl any, vbase any, refM any) any {
-	rtKept := xaM4bRtKeptMap(rtItems, map[any]any{})
+	rtKept := xaAirSroaDefsDsts(rtItems, map[any]any{})
 	trampIr := xaAirM4bTrampolineIrMask(xaM4bPinTrampMask(cliMainP, tbl))
 	stubIr := xaAirM4bNonjitStubsIr(rtKept)
 	code0 := xaElfCodeOff()
@@ -4903,16 +4867,6 @@ func xaM4bPinStubs(cliMainP any, rtItems any, tbl any, vbase any, refM any) any 
 	s0 := xaM4bCollectStubVas(trampIr, tbl1, map[any]any{}, nil)
 	s1 := xaM4bCollectStubVas(stubIr, tbl1, map[any]any{}, nil)
 	return alCons([]any{alWrap((nth(0, sst1) - code0)), xaM4bSha256Hex(bs), xaAppendFast(s0, s1)}, refM1)
-}
-
-// Convert `(lbl . off)` pairs from `xa-rt-bss-split` into `(lbl off)` lists for S-expression serialization.
-// local
-func xaM4bBssPairsToLists(ps any, acc any) any {
-	if (ps == nil) {
-		return reverse(acc)
-	} else {
-		return xaM4bBssPairsToLists(alTail(ps), alCons([]any{alHead(alHead(ps)), alTail(alHead(ps))}, acc))
-	}
 }
 
 // Validate that `ps` is a proper list of `(id . str)` pairs with non-negative integer ids and string values.
@@ -4956,18 +4910,6 @@ func xaM4bInitPairsToMap(ps any, m any) any {
 	}
 }
 
-// True when `ufns` contains a verified user function with label `flbl`.
-// local
-func xaM4bUfnHasP(ufns any, flbl any) any {
-	if (ufns == nil) {
-		return nil
-	} else if alEqual(nth(0, alHead(ufns)), flbl) {
-		return true
-	} else {
-		return xaM4bUfnHasP(alTail(ufns), flbl)
-	}
-}
-
 // Regenerate `xa_init_program` bytes from validated `init-args` using the trusted init generator and resolve against `tbl`.
 // Returns `((init-va init-len init-sha256) . ref-m)`.
 // local
@@ -4987,7 +4929,7 @@ func xaM4bPinInit(initArgs any, ufns any, o2P any, tbl any, vbase any, refM any)
 			panic("missing xa_init_program label in grounding table")
 		} else if (!(numberp(xcmid) && (xcmid >= 0) && stringp(topFn) && ((hasTop == nil) || alEq(hasTop, true)))) {
 			panic("invalid init-args header fields")
-		} else if (alTruthy(hasTop) && (!(alTruthy(xaM4bUfnHasP(ufns, alCat("xfn_", topFn)))))) {
+		} else if (alTruthy(hasTop) && (!(alTruthy(xaAirAttrHasKeyP(ufns, alCat("xfn_", topFn)))))) {
 			panic(alCat("init-args top-fn is not a verified user function: ", topFn))
 		} else if (!(alTruthy(xaM4bInitPairsOkP(symord)) &&
 			alTruthy(xaM4bInitPairsOkP(bigord)) &&
@@ -5070,7 +5012,7 @@ func xaM4bVerifyGrounding(req any) any {
 	rtdsz := alHead(alTail(prd))
 	rtFbObjs := reverse(xaM4bDataObjsWalk(alHead(prd), 0, datavaddr, nil, 0, nil))
 	rtBssSize := alHead(alTail(rtSplit))
-	rtBssLbls := xaM4bBssPairsToLists(alTail(alTail(rtSplit)), nil)
+	rtBssLbls := xaFfiCbParams2list(alTail(alTail(rtSplit)), nil)
 	rtFbBytes := xaChunksToBytes(reverse(xaPass2RawLoop(alHead(rtSplit), 0, datavaddr, tbl, nil)))
 	rtFbSha := xaM4bSha256Hex(rtFbBytes)
 	return []any{

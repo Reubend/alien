@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 152 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 147 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
@@ -403,7 +403,7 @@ pub fn xa_be_a64_rcs_check(xs: Val, cs_off_m: Val, has_call: Val) -> Val {
         } else {
             let __xar_case_k = op;
             if __xar_case_k == sym("adr-lbl") {
-                if al_truthy(&(xa_be_a64_peep_local_lbl_p(nth(2, ins)))) {
+                if al_truthy(&(xa_be_x64_peep_local_lbl_p(nth(2, ins)))) {
                     cons(None, None)
                 } else {
                     xa_be_a64_rcs_check(tail(xs), cs_off_m, has_call)
@@ -773,16 +773,6 @@ pub fn xa_be_a64_rcs_assign(cs_list: Val, interf: Val, used_t: Val, remap_m: Val
     }
 }
 
-/// Lookup remapped GPR id for `r` in `remap-m`, returning `r` unchanged when unmapped.
-pub fn xa_be_a64_rcs_r(r: Val, remap_m: Val) -> Val {
-    let h = remap_m.get(r);
-    if h.is_none() {
-        r
-    } else {
-        h
-    }
-}
-
 /// Substitute every GPR operand of `ins` according to `remap-m` (returns `'drop` on self-move `(mov-rr r r)`).
 pub fn xa_be_a64_rcs_subst_ins(ins: Val, remap_m: Val) -> Val {
     let op = head(ins);
@@ -790,80 +780,85 @@ pub fn xa_be_a64_rcs_subst_ins(ins: Val, remap_m: Val) -> Val {
     if __xar_case_k == sym("lbl") || __xar_case_k == sym("b") || __xar_case_k == sym("b-far") || __xar_case_k == sym("bcond") || __xar_case_k == sym("bcond-far") || __xar_case_k == sym("bl") || __xar_case_k == sym("ret") || __xar_case_k == sym("nop") || __xar_case_k == sym("brk") || __xar_case_k == sym("dmb-oshld") || __xar_case_k == sym("dmb-osh") || __xar_case_k == sym("dmb-ishld") || __xar_case_k == sym("dmb-ish") || __xar_case_k == sym("dsb-ish") || __xar_case_k == sym("dsb-sy") || __xar_case_k == sym("isb") || __xar_case_k == sym("yield") || __xar_case_k == sym("clrex") || __xar_case_k == sym("fadd-d") || __xar_case_k == sym("fsub-d") || __xar_case_k == sym("fmul-d") || __xar_case_k == sym("fdiv-d") || __xar_case_k == sym("fsqrt-d") || __xar_case_k == sym("frintm-d") || __xar_case_k == sym("frintp-d") || __xar_case_k == sym("frintz-d") || __xar_case_k == sym("fmadd-d") || __xar_case_k == sym("fmsub-d") || __xar_case_k == sym("fcmp-d") || __xar_case_k == sym("fcsel-d") || __xar_case_k == sym("fmov-dd") || __xar_case_k == sym("fadd-s") || __xar_case_k == sym("fsub-s") || __xar_case_k == sym("fmul-s") || __xar_case_k == sym("fdiv-s") || __xar_case_k == sym("fsqrt-s") || __xar_case_k == sym("fmadd-s") || __xar_case_k == sym("fmsub-s") || __xar_case_k == sym("fcmp-s") || __xar_case_k == sym("fmov-ss") || __xar_case_k == sym("fcvt-ds") || __xar_case_k == sym("fcvt-sd") || __xar_case_k == sym("fcvt-sh") || __xar_case_k == sym("fcvt-hs") || __xar_case_k == sym("v-fcvtl-h") || __xar_case_k == sym("v-fcvtl2-h") || __xar_case_k == sym("v-fcvtn-h") || __xar_case_k == sym("v-fcvtn2-h") || __xar_case_k == sym("cnt-8b") || __xar_case_k == sym("addv-8b") || __xar_case_k == sym("v-mov") || __xar_case_k == sym("v-fcvtl") || __xar_case_k == sym("v-fcvtl2") || __xar_case_k == sym("v-sxtl") || __xar_case_k == sym("v-addp-d") || __xar_case_k == sym("v-faddp-d") || __xar_case_k == sym("v-dup-s") || __xar_case_k == sym("v-dup-d") || __xar_case_k == sym("v-movi0") || __xar_case_k == sym("fmov-di") || __xar_case_k == sym("v-add") || __xar_case_k == sym("v-sub") || __xar_case_k == sym("v-mul") || __xar_case_k == sym("v-mla") || __xar_case_k == sym("v-smin") || __xar_case_k == sym("v-smax") || __xar_case_k == sym("v-cmeq") || __xar_case_k == sym("v-cmgt") || __xar_case_k == sym("v-fadd") || __xar_case_k == sym("v-fsub") || __xar_case_k == sym("v-fmul") || __xar_case_k == sym("v-fdiv") || __xar_case_k == sym("v-fsqrt") || __xar_case_k == sym("v-fmla") || __xar_case_k == sym("v-fmls") || __xar_case_k == sym("v-fcmeq") || __xar_case_k == sym("v-fcmgt") || __xar_case_k == sym("v-orr") || __xar_case_k == sym("v-and") || __xar_case_k == sym("v-eor") || __xar_case_k == sym("v-bsl") || __xar_case_k == sym("v-rev32") || __xar_case_k == sym("v-sha1c") || __xar_case_k == sym("v-sha1p") || __xar_case_k == sym("v-sha1m") || __xar_case_k == sym("v-sha1su0") || __xar_case_k == sym("v-sha1h") || __xar_case_k == sym("v-sha1su1") || __xar_case_k == sym("v-sha256h") || __xar_case_k == sym("v-sha256h2") || __xar_case_k == sym("v-sha256su0") || __xar_case_k == sym("v-sha256su1") || __xar_case_k == sym("v-smull-h8") || __xar_case_k == sym("v-smull2-h8") || __xar_case_k == sym("v-smull-s4") || __xar_case_k == sym("v-smull2-s4") || __xar_case_k == sym("v-addp-s4") || __xar_case_k == sym("v-saddlp-s4") || __xar_case_k == sym("v-sdot-s4") || __xar_case_k == sym("v-ushr") || __xar_case_k == sym("v-usra") || __xar_case_k == sym("v-addv") || __xar_case_k == sym("v-sminv") || __xar_case_k == sym("v-smaxv") || __xar_case_k == sym("v-dup-elt") {
         ins
     } else if __xar_case_k == sym("mov-rr") {
-        let d = xa_be_a64_rcs_r(nth(1, ins), remap_m);
-        let s = xa_be_a64_rcs_r(nth(2, ins), remap_m);
+        let d = xa_air_ra_chk_cls(nth(1, ins), remap_m);
+        let s = xa_air_ra_chk_cls(nth(2, ins), remap_m);
         if (d == s) {
             sym("drop")
         } else {
             vec![sym("mov-rr"), d, s]
         }
     } else if __xar_case_k == sym("blr") || __xar_case_k == sym("br") {
-        vec![op, xa_be_a64_rcs_r(nth(1, ins), remap_m)]
+        vec![op, xa_air_ra_chk_cls(nth(1, ins), remap_m)]
     } else if __xar_case_k == sym("cmp-i") || __xar_case_k == sym("cmn-i") || __xar_case_k == sym("cmp-i12") || __xar_case_k == sym("cmn-i12") || __xar_case_k == sym("cbz") || __xar_case_k == sym("cbnz") || __xar_case_k == sym("cbz-far") || __xar_case_k == sym("cbnz-far") || __xar_case_k == sym("cset") || __xar_case_k == sym("adr-lbl") || __xar_case_k == sym("fmov-xd") || __xar_case_k == sym("fmov-xs") || __xar_case_k == sym("fcvtzs-xd") {
-        vec![op, xa_be_a64_rcs_r(nth(1, ins), remap_m), nth(2, ins)]
+        vec![op, xa_air_ra_chk_cls(nth(1, ins), remap_m), nth(2, ins)]
     } else if __xar_case_k == sym("ccmp-i") {
-        vec![sym("ccmp-i"), xa_be_a64_rcs_r(nth(1, ins), remap_m), nth(2, ins), nth(3, ins), nth(4, ins)]
+        vec![sym("ccmp-i"), xa_air_ra_chk_cls(nth(1, ins), remap_m), nth(2, ins), nth(3, ins), nth(4, ins)]
     } else if __xar_case_k == sym("movz") || __xar_case_k == sym("movk") || __xar_case_k == sym("movn") || __xar_case_k == sym("tst-bm") || __xar_case_k == sym("tst-bm0") || __xar_case_k == sym("tbz") || __xar_case_k == sym("tbnz") || __xar_case_k == sym("tbz-far") || __xar_case_k == sym("tbnz-far") || __xar_case_k == sym("adr-lbl-add") || __xar_case_k == sym("v-umov-b") || __xar_case_k == sym("v-umov-h") || __xar_case_k == sym("v-umov-s") || __xar_case_k == sym("v-umov-d") || __xar_case_k == sym("v-smov-b") || __xar_case_k == sym("v-smov-h") || __xar_case_k == sym("v-smov-s") {
-        vec![op, xa_be_a64_rcs_r(nth(1, ins), remap_m), nth(2, ins), nth(3, ins)]
+        vec![op, xa_air_ra_chk_cls(nth(1, ins), remap_m), nth(2, ins), nth(3, ins)]
     } else if __xar_case_k == sym("adr-ldr-x") {
-        vec![sym("adr-ldr-x"), xa_be_a64_rcs_r(nth(1, ins), remap_m), nth(2, ins)]
+        vec![sym("adr-ldr-x"), xa_air_ra_chk_cls(nth(1, ins), remap_m), nth(2, ins)]
     } else if __xar_case_k == sym("adr-str-x") {
         vec![
             sym("adr-str-x"),
-            xa_be_a64_rcs_r(nth(1, ins), remap_m),
-            xa_be_a64_rcs_r(nth(2, ins), remap_m),
+            xa_air_ra_chk_cls(nth(1, ins), remap_m),
+            xa_air_ra_chk_cls(nth(2, ins), remap_m),
             nth(3, ins)
         ]
     } else if __xar_case_k == sym("mvn-r") || __xar_case_k == sym("neg-r") || __xar_case_k == sym("clz") || __xar_case_k == sym("rbit") || __xar_case_k == sym("rev") || __xar_case_k == sym("rev32") || __xar_case_k == sym("cmp-r") || __xar_case_k == sym("cmp-sp") || __xar_case_k == sym("cmp-r-asr63") || __xar_case_k == sym("tst-r") || __xar_case_k == sym("ldar-x") || __xar_case_k == sym("stlr-x") || __xar_case_k == sym("ldar-w") || __xar_case_k == sym("stlr-w") || __xar_case_k == sym("ldar-h") || __xar_case_k == sym("stlr-h") || __xar_case_k == sym("ldar-b") || __xar_case_k == sym("stlr-b") || __xar_case_k == sym("ldaxr-x") || __xar_case_k == sym("ldaxr-w") || __xar_case_k == sym("ldaxr-h") || __xar_case_k == sym("ldaxr-b") {
-        vec![op, xa_be_a64_rcs_r(nth(1, ins), remap_m), xa_be_a64_rcs_r(nth(2, ins), remap_m)]
+        vec![op, xa_air_ra_chk_cls(nth(1, ins), remap_m), xa_air_ra_chk_cls(nth(2, ins), remap_m)]
     } else if __xar_case_k == sym("fmov-dx") || __xar_case_k == sym("fmov-sx") || __xar_case_k == sym("scvtf-dx") {
-        vec![op, nth(1, ins), xa_be_a64_rcs_r(nth(2, ins), remap_m)]
+        vec![op, nth(1, ins), xa_air_ra_chk_cls(nth(2, ins), remap_m)]
     } else if __xar_case_k == sym("add-i") || __xar_case_k == sym("sub-i") || __xar_case_k == sym("add-i12") || __xar_case_k == sym("sub-i12") || __xar_case_k == sym("adds-i") || __xar_case_k == sym("subs-i") || __xar_case_k == sym("adds-i12") || __xar_case_k == sym("subs-i12") || __xar_case_k == sym("ror-i32") || __xar_case_k == sym("ror-i64") || __xar_case_k == sym("cmp-r-lsl") || __xar_case_k == sym("cmp-r-lsr") || __xar_case_k == sym("cmp-r-asr") || __xar_case_k == sym("tst-r-lsl") || __xar_case_k == sym("tst-r-lsr") || __xar_case_k == sym("tst-r-asr") || __xar_case_k == sym("ldr-x") || __xar_case_k == sym("ldur-x") || __xar_case_k == sym("ldr-w") || __xar_case_k == sym("ldur-w") || __xar_case_k == sym("ldrsw-x") || __xar_case_k == sym("ldursw-x") || __xar_case_k == sym("ldr-h") || __xar_case_k == sym("ldur-h") || __xar_case_k == sym("ldrsh-x") || __xar_case_k == sym("ldursh-x") || __xar_case_k == sym("ldr-b") || __xar_case_k == sym("ldur-b") || __xar_case_k == sym("ldrsb-x") || __xar_case_k == sym("ldursb-x") || __xar_case_k == sym("str-x") || __xar_case_k == sym("stur-x") || __xar_case_k == sym("str-w") || __xar_case_k == sym("stur-w") || __xar_case_k == sym("str-h") || __xar_case_k == sym("stur-h") || __xar_case_k == sym("str-b") || __xar_case_k == sym("stur-b") {
-        vec![op, xa_be_a64_rcs_r(nth(1, ins), remap_m), xa_be_a64_rcs_r(nth(2, ins), remap_m), nth(3, ins)]
+        vec![
+            op,
+            xa_air_ra_chk_cls(nth(1, ins), remap_m),
+            xa_air_ra_chk_cls(nth(2, ins), remap_m),
+            nth(3, ins)
+        ]
     } else if __xar_case_k == sym("ldr-d") || __xar_case_k == sym("ldur-d") || __xar_case_k == sym("ldr-s") || __xar_case_k == sym("ldur-s") || __xar_case_k == sym("ldr-q") || __xar_case_k == sym("ldur-q") || __xar_case_k == sym("str-d") || __xar_case_k == sym("stur-d") || __xar_case_k == sym("str-s") || __xar_case_k == sym("stur-s") || __xar_case_k == sym("str-q") || __xar_case_k == sym("stur-q") {
-        vec![op, nth(1, ins), xa_be_a64_rcs_r(nth(2, ins), remap_m), nth(3, ins)]
+        vec![op, nth(1, ins), xa_air_ra_chk_cls(nth(2, ins), remap_m), nth(3, ins)]
     } else if __xar_case_k == sym("and-bm") || __xar_case_k == sym("and-bm0") || __xar_case_k == sym("orr-bm") || __xar_case_k == sym("orr-bm0") || __xar_case_k == sym("eor-bm") || __xar_case_k == sym("eor-bm0") || __xar_case_k == sym("ubfm") || __xar_case_k == sym("sbfm") {
         vec![
             op,
-            xa_be_a64_rcs_r(nth(1, ins), remap_m),
-            xa_be_a64_rcs_r(nth(2, ins), remap_m),
+            xa_air_ra_chk_cls(nth(1, ins), remap_m),
+            xa_air_ra_chk_cls(nth(2, ins), remap_m),
             nth(3, ins),
             nth(4, ins)
         ]
     } else if __xar_case_k == sym("add-r") || __xar_case_k == sym("sub-r") || __xar_case_k == sym("adds-r") || __xar_case_k == sym("subs-r") || __xar_case_k == sym("add-ext") || __xar_case_k == sym("sub-ext") || __xar_case_k == sym("and-r") || __xar_case_k == sym("bic-r") || __xar_case_k == sym("orr-r") || __xar_case_k == sym("eor-r") || __xar_case_k == sym("orn-r") || __xar_case_k == sym("mul") || __xar_case_k == sym("smulh") || __xar_case_k == sym("umulh") || __xar_case_k == sym("sdiv") || __xar_case_k == sym("udiv") || __xar_case_k == sym("udiv32") || __xar_case_k == sym("lslv") || __xar_case_k == sym("lsrv") || __xar_case_k == sym("asrv") || __xar_case_k == sym("rorv") || __xar_case_k == sym("rorv32") || __xar_case_k == sym("crc32cb") || __xar_case_k == sym("crc32ch") || __xar_case_k == sym("crc32cw") || __xar_case_k == sym("crc32cx") || __xar_case_k == sym("stlxr-x") || __xar_case_k == sym("stlxr-w") || __xar_case_k == sym("stlxr-h") || __xar_case_k == sym("stlxr-b") || __xar_case_k == sym("casal-x") || __xar_case_k == sym("casal-w") || __xar_case_k == sym("casal-h") || __xar_case_k == sym("casal-b") || __xar_case_k == sym("ldaddal-x") || __xar_case_k == sym("ldaddal-w") || __xar_case_k == sym("ldaddal-h") || __xar_case_k == sym("ldaddal-b") || __xar_case_k == sym("swpal-x") || __xar_case_k == sym("swpal-w") || __xar_case_k == sym("swpal-h") || __xar_case_k == sym("swpal-b") || __xar_case_k == sym("ldsetal-x") || __xar_case_k == sym("ldsetal-w") || __xar_case_k == sym("ldclral-x") || __xar_case_k == sym("ldclral-w") {
         vec![
             op,
-            xa_be_a64_rcs_r(nth(1, ins), remap_m),
-            xa_be_a64_rcs_r(nth(2, ins), remap_m),
-            xa_be_a64_rcs_r(nth(3, ins), remap_m)
+            xa_air_ra_chk_cls(nth(1, ins), remap_m),
+            xa_air_ra_chk_cls(nth(2, ins), remap_m),
+            xa_air_ra_chk_cls(nth(3, ins), remap_m)
         ]
     } else if __xar_case_k == sym("add-r-lsl") || __xar_case_k == sym("add-r-lsr") || __xar_case_k == sym("add-r-asr") || __xar_case_k == sym("sub-r-lsl") || __xar_case_k == sym("sub-r-lsr") || __xar_case_k == sym("sub-r-asr") || __xar_case_k == sym("and-r-lsl") || __xar_case_k == sym("and-r-lsr") || __xar_case_k == sym("and-r-asr") || __xar_case_k == sym("orr-r-lsl") || __xar_case_k == sym("orr-r-lsr") || __xar_case_k == sym("orr-r-asr") || __xar_case_k == sym("eor-r-lsl") || __xar_case_k == sym("eor-r-lsr") || __xar_case_k == sym("eor-r-asr") || __xar_case_k == sym("csel") || __xar_case_k == sym("csinc") || __xar_case_k == sym("csinv") || __xar_case_k == sym("csneg") || __xar_case_k == sym("ldr-rx") || __xar_case_k == sym("ldr-rw") || __xar_case_k == sym("ldrsw-rx") || __xar_case_k == sym("ldr-rh") || __xar_case_k == sym("ldrsh-rx") || __xar_case_k == sym("ldr-rb") || __xar_case_k == sym("ldrsb-rx") || __xar_case_k == sym("str-rx") || __xar_case_k == sym("str-rw") || __xar_case_k == sym("str-rh") || __xar_case_k == sym("str-rb") || __xar_case_k == sym("stp-pre") || __xar_case_k == sym("ldp-post") || __xar_case_k == sym("stp-off") || __xar_case_k == sym("ldp-off") {
         vec![
             op,
-            xa_be_a64_rcs_r(nth(1, ins), remap_m),
-            xa_be_a64_rcs_r(nth(2, ins), remap_m),
-            xa_be_a64_rcs_r(nth(3, ins), remap_m),
+            xa_air_ra_chk_cls(nth(1, ins), remap_m),
+            xa_air_ra_chk_cls(nth(2, ins), remap_m),
+            xa_air_ra_chk_cls(nth(3, ins), remap_m),
             nth(4, ins)
         ]
     } else if __xar_case_k == sym("ldr-rd") || __xar_case_k == sym("ldr-rs") || __xar_case_k == sym("ldr-rq") || __xar_case_k == sym("str-rd") || __xar_case_k == sym("str-rs") || __xar_case_k == sym("str-rq") {
         vec![
             op,
             nth(1, ins),
-            xa_be_a64_rcs_r(nth(2, ins), remap_m),
-            xa_be_a64_rcs_r(nth(3, ins), remap_m),
+            xa_air_ra_chk_cls(nth(2, ins), remap_m),
+            xa_air_ra_chk_cls(nth(3, ins), remap_m),
             nth(4, ins)
         ]
     } else if __xar_case_k == sym("stp-d-off") || __xar_case_k == sym("ldp-d-off") || __xar_case_k == sym("stp-q-off") || __xar_case_k == sym("ldp-q-off") {
-        vec![op, nth(1, ins), nth(2, ins), xa_be_a64_rcs_r(nth(3, ins), remap_m), nth(4, ins)]
+        vec![op, nth(1, ins), nth(2, ins), xa_air_ra_chk_cls(nth(3, ins), remap_m), nth(4, ins)]
     } else if __xar_case_k == sym("v-dup-gpr") {
-        vec![sym("v-dup-gpr"), nth(1, ins), nth(2, ins), xa_be_a64_rcs_r(nth(3, ins), remap_m)]
+        vec![sym("v-dup-gpr"), nth(1, ins), nth(2, ins), xa_air_ra_chk_cls(nth(3, ins), remap_m)]
     } else if __xar_case_k == sym("madd") || __xar_case_k == sym("msub") {
         vec![
             op,
-            xa_be_a64_rcs_r(nth(1, ins), remap_m),
-            xa_be_a64_rcs_r(nth(2, ins), remap_m),
-            xa_be_a64_rcs_r(nth(3, ins), remap_m),
-            xa_be_a64_rcs_r(nth(4, ins), remap_m)
+            xa_air_ra_chk_cls(nth(1, ins), remap_m),
+            xa_air_ra_chk_cls(nth(2, ins), remap_m),
+            xa_air_ra_chk_cls(nth(3, ins), remap_m),
+            xa_air_ra_chk_cls(nth(4, ins), remap_m)
         ]
     } else {
         ins
@@ -1584,24 +1579,12 @@ fn xa_be_x64_sv_nomv_safe_p(xs: Val) -> Val {
     }
 }
 
-/// Drop `(150 224 0)` clears from a verified `"sv-nomv"` x86-64 function.
-// local
-fn xa_be_x64_sv_nomv_drop(xs: Val, acc: Val) -> Val {
-    if xs.is_none() {
-        reverse(acc)
-    } else if (head(xs) == vec![150, 224, 0]) {
-        xa_be_x64_sv_nomv_drop(tail(xs), acc)
-    } else {
-        xa_be_x64_sv_nomv_drop(tail(xs), cons(head(xs), acc))
-    }
-}
-
 /// Fail-closed elision of `(150 224 0)` on x86-64 functions tagged `"sv-nomv"`.
 pub fn xa_be_x64_strip_sv_nomv(ir: Val, air_fn: Val) -> Val {
     if (pairp(ir) &&
         al_truthy(&(xa_air_v_has_attr_p(xa_air_fn_attrs(air_fn), "sv-nomv"))) &&
         al_truthy(&(xa_be_x64_sv_nomv_safe_p(ir)))) {
-        xa_be_x64_sv_nomv_drop(ir, None)
+        xa_be_x64_sw_drop_mvclr(ir, None)
     } else {
         ir
     }
@@ -1793,18 +1776,6 @@ fn xa_air_ipa_svnm_scan_fns(fns: Val, bad_m: Val, all_c: Val, tc_c: Val) -> Val 
     }
 }
 
-/// True when every caller name in `cs` is present in `ok-m`.
-// local
-fn xa_air_ipa_svnm_all_in_p(cs: Val, ok_m: Val) -> Val {
-    if cs.is_none() {
-        true
-    } else if (!ok_m.contains_key(head(cs))) {
-        None
-    } else {
-        xa_air_ipa_svnm_all_in_p(tail(cs), ok_m)
-    }
-}
-
 /// One greatest-fixpoint pruning sweep over candidate names `ks` (`x64-p` enforces caller closure for non-IPA fns).
 // local
 fn xa_air_ipa_svnm_prune_pass(ks: Val, ok_m: Val, ipa_m: Val, all_c: Val, tc_c: Val, x64_p: Val, keep: Val, chg: Val) -> Val {
@@ -1812,10 +1783,10 @@ fn xa_air_ipa_svnm_prune_pass(ks: Val, ok_m: Val, ipa_m: Val, all_c: Val, tc_c: 
         vec![ok_m, keep, chg]
     } else {
         let nm = head(ks);
-        if (al_truthy(&(xa_air_ipa_svnm_all_in_p(tc_c.get(nm), ok_m))) &&
+        if (al_truthy(&(xa_air_pwf_ro_cs_in_p(tc_c.get(nm), ok_m))) &&
             ((!al_truthy(&(x64_p))) ||
                 ipa_m.contains_key(nm) ||
-                al_truthy(&(xa_air_ipa_svnm_all_in_p(all_c.get(nm), ok_m))))) {
+                al_truthy(&(xa_air_pwf_ro_cs_in_p(all_c.get(nm), ok_m))))) {
             xa_air_ipa_svnm_prune_pass(tail(ks), ok_m, ipa_m, all_c, tc_c, x64_p, cons(nm, keep), chg)
         } else {
             xa_air_ipa_svnm_prune_pass(tail(ks), map_del(ok_m, nm), ipa_m, all_c, tc_c, x64_p, keep, true)
@@ -2197,7 +2168,7 @@ pub fn xa_be_a64_sw_pure_info(ins: Val) -> Val {
         if __xar_case_k == sym("movz") || __xar_case_k == sym("movn") || __xar_case_k == sym("cset") || __xar_case_k == sym("adr-ldr-x") {
             cons(0, xa_be_a64_peep_gbit(nth(1, ins)))
         } else if __xar_case_k == sym("adr-lbl") || __xar_case_k == sym("adr-lbl-add") {
-            if al_truthy(&(xa_be_a64_peep_local_lbl_p(nth(2, ins)))) {
+            if al_truthy(&(xa_be_x64_peep_local_lbl_p(nth(2, ins)))) {
                 None
             } else {
                 cons(0, xa_be_a64_peep_gbit(nth(1, ins)))
@@ -2235,7 +2206,7 @@ pub fn xa_be_a64_sw_pure_info(ins: Val) -> Val {
 /// Return true for integer local labels or in-function jump-table target labels (`xjtb_*`).
 pub fn xa_be_a64_sw_in_fn_lbl_p(l: Val) -> Val {
     al_or(
-        xa_be_a64_peep_local_lbl_p(l),
+        xa_be_x64_peep_local_lbl_p(l),
         || (
             stringp(l) &&
             (
@@ -2438,7 +2409,7 @@ pub fn xa_be_a64_sw_prefix_cands(xs: Val, cs_copy_m: Val, def_cs_m: Val, forbid_
         let bi = xa_be_a64_sw_br_info(ins);
         if ((!al_truthy(&(seen_join))) &&
             al_eq(op, sym("lbl")) &&
-            al_truthy(&(xa_be_a64_peep_local_lbl_p(nth(1, ins))))) {
+            al_truthy(&(xa_be_x64_peep_local_lbl_p(nth(1, ins))))) {
             xa_be_a64_sw_prefix_cands(tail(xs), cs_copy_m, def_cs_m, forbid_wm, def1617, seen_br, true, cand_m)
         } else if (!bi.is_none()) {
             let rr = nth(1, bi);
@@ -2545,7 +2516,7 @@ pub fn xa_be_a64_sw_parse_epi(xs: Val, nrest: Val, mvclr: Val, has_inner: Val, e
                 vec![sym("ret"), None, mvclr, has_inner]
             } else if (al_eq(top, sym("b")) &&
                 (!al_truthy(&(mvclr))) &&
-                (!(al_truthy(&(xa_be_a64_peep_local_lbl_p(nth(1, tm))))))) {
+                (!(al_truthy(&(xa_be_x64_peep_local_lbl_p(nth(1, tm))))))) {
                 vec![sym("tail"), nth(1, tm), None, has_inner]
             } else {
                 None
@@ -2572,7 +2543,7 @@ pub fn xa_be_a64_sw_collect_epi_lbls(xs: Val, m: Val) -> Val {
         m
     } else {
         let ins = head(xs);
-        if (al_eq(head(ins), sym("lbl")) && al_truthy(&(xa_be_a64_peep_local_lbl_p(nth(1, ins))))) {
+        if (al_eq(head(ins), sym("lbl")) && al_truthy(&(xa_be_x64_peep_local_lbl_p(nth(1, ins))))) {
             let ep = xa_be_a64_sw_parse_epi(tail(xs), 0, None, None, None);
             xa_be_a64_sw_collect_epi_lbls(tail(xs), if ((!ep.is_none()) && al_eq(nth(0, ep), sym("ret"))) {
                 map_put(m, nth(1, ins), nth(2, ep))
@@ -2664,7 +2635,7 @@ pub fn xa_be_a64_sw_parse_split_exit(xs: Val, k: Val, acc: Val, epi_lbl_m: Val, 
         let bi = xa_be_a64_sw_br_info(ins);
         if (!bi.is_none()) {
             let lfrm = nth(2, bi);
-            if (al_truthy(&(xa_be_a64_peep_local_lbl_p(lfrm))) &&
+            if (al_truthy(&(xa_be_x64_peep_local_lbl_p(lfrm))) &&
                 al_truthy(&(xa_be_a64_sw_lbl_scratch_dead_p(full_rest, lfrm, 16))) &&
                 al_truthy(&(xa_be_a64_sw_lbl_scratch_dead_p(full_rest, lfrm, 17)))) {
                 let eb = xa_be_a64_sw_parse_exit_body(tail(xs), 0, None, epi_lbl_m);
@@ -2695,7 +2666,7 @@ pub fn xa_be_a64_sw_collect_all_exits(xs: Val, epi_lbl_m: Val, m: Val) -> Val {
         m
     } else {
         let ins = head(xs);
-        if (al_eq(head(ins), sym("lbl")) && al_truthy(&(xa_be_a64_peep_local_lbl_p(nth(1, ins))))) {
+        if (al_eq(head(ins), sym("lbl")) && al_truthy(&(xa_be_x64_peep_local_lbl_p(nth(1, ins))))) {
             let eb = xa_be_a64_sw_parse_exit_body(tail(xs), 0, None, epi_lbl_m);
             xa_be_a64_sw_collect_all_exits(tail(xs), epi_lbl_m, if ((!eb.is_none()) && (al_eq(nth(0, eb), sym("ret")) || al_eq(nth(0, eb), sym("tail")))) {
                 map_put(m, nth(1, ins), eb)
@@ -2744,7 +2715,7 @@ pub fn xa_be_a64_sw_collect_exit2s(xs: Val, all_exit_m: Val, epi_lbl_m: Val, m: 
     } else {
         let ins = head(xs);
         if (al_eq(head(ins), sym("lbl")) &&
-            al_truthy(&(xa_be_a64_peep_local_lbl_p(nth(1, ins)))) &&
+            al_truthy(&(xa_be_x64_peep_local_lbl_p(nth(1, ins)))) &&
             (!(all_exit_m.contains_key(nth(1, ins))))) {
             let e2 = xa_be_a64_sw_parse_exit2(tail(xs), 0, None, None, 0, all_exit_m, epi_lbl_m);
             xa_be_a64_sw_collect_exit2s(tail(xs), all_exit_m, epi_lbl_m, (if e2.is_none() { m } else { map_put(m, nth(1, ins), e2) }))
@@ -2827,7 +2798,7 @@ pub fn xa_be_a64_sw_scan_exits(xs: Val, full_rest: Val, cand_m: Val, epi_lbl_m: 
                 let sp1 = xa_be_a64_sw_parse_split_exit(tail(xs), 0, None, epi_lbl_m, full_rest);
                 if (!sp1.is_none()) {
                     sp1
-                } else if (al_truthy(&(xa_be_a64_peep_local_lbl_p(l))) &&
+                } else if (al_truthy(&(xa_be_x64_peep_local_lbl_p(l))) &&
                     (al_truthy(&(x16_ok)) || al_truthy(&(xa_be_a64_sw_lbl_scratch_dead_p(full_rest, l, 16)))) &&
                     (al_truthy(&(x17_ok)) || al_truthy(&(xa_be_a64_sw_lbl_scratch_dead_p(full_rest, l, 17))))) {
                     xa_be_a64_sw_parse_inv_split(l, tail(xs), 0, None, None, 0, ex2_m)
@@ -2857,15 +2828,6 @@ pub fn xa_be_a64_sw_srcs_unclob_r6(rmask: Val, cs_copy_m: Val, ren_m: Val, writt
         }
     } else {
         xa_be_a64_sw_srcs_unclob_r6(rmask, cs_copy_m, ren_m, written, al_wrap((r + 1)))
-    }
-}
-
-/// Compute the 29-bit mask of all active physical scratch temp registers (`tr`) currently held in `ren-m`.
-pub fn xa_be_a64_sw_ren_tr_mask(ks: Val, ren_m: Val, mask: Val) -> Val {
-    if ks.is_none() {
-        mask
-    } else {
-        xa_be_a64_sw_ren_tr_mask(tail(ks), ren_m, (mask | al_wrap((1 << (ren_m.get(head(ks)) & 63)))))
     }
 }
 
@@ -2944,7 +2906,7 @@ pub fn xa_be_a64_sw_build_direct_stub(eb: Val, cs_copy_m: Val, ren_m: Val, writt
     let tr_mask = if (ren_m.is_none() || (ren_m.len() == 0)) {
         0
     } else {
-        xa_be_a64_sw_ren_tr_mask(map_keys(ren_m), ren_m, 0)
+        xa_be_x64_ccw_vals_mask(map_keys(ren_m), ren_m, 0)
     };
     let sb = xa_be_a64_sw_subst_body_r6(nth(1, eb), cs_copy_m, ren_m, written, (536608768 | tr_mask), def1617, None);
     if (!(al_truthy(&(nth(0, sb))))) {
@@ -3170,7 +3132,7 @@ pub fn xa_be_a64_sw_scan_prefix_r6(xs: Val, st: Val, cs_copy_m: Val, ren_m: Val,
         if (((nfr >= 1) || (al_truthy(&(allow_fr)) && (pro_len >= 6))) &&
             join_lbl.is_none() &&
             al_eq(op, sym("lbl")) &&
-            al_truthy(&(xa_be_a64_peep_local_lbl_p(nth(1, ins))))) {
+            al_truthy(&(xa_be_x64_peep_local_lbl_p(nth(1, ins))))) {
             xa_be_a64_sw_scan_prefix_r6(r1, st, cs_copy_m, ren_m, sunk_movs, forbid_wm, written, dirty1617, def1617, nfr, nth(1, ins), vec![ins], pfx_acc, has_real, best)
         } else if (!bi.is_none()) {
             let rr = nth(1, bi);
@@ -3220,7 +3182,7 @@ pub fn xa_be_a64_sw_scan_prefix_r6(xs: Val, st: Val, cs_copy_m: Val, ren_m: Val,
             } else if (al_truthy(&(allow_fr)) &&
                 (pro_len >= 6) &&
                 (nfr < 2) &&
-                al_truthy(&(xa_be_a64_peep_local_lbl_p(tgt))) &&
+                al_truthy(&(xa_be_x64_peep_local_lbl_p(tgt))) &&
                 (al_truthy(&(x16_ok)) || al_truthy(&(xa_be_a64_sw_lbl_scratch_dead_p(full_rest, tgt, 16)))) &&
                 (al_truthy(&(x17_ok)) || al_truthy(&(xa_be_a64_sw_lbl_scratch_dead_p(full_rest, tgt, 17))))) {
                 let br_rw = xa_be_a64_sw_subst_r6(ins, cs_copy_m, ren_m, -1);
@@ -3345,7 +3307,7 @@ pub fn xa_be_a64_sw_retarget_br(br_ins: Val, new_lbl: Val) -> Val {
 // local
 fn xa_be_a64_w256_half_ty(ty: Val) -> Val {
     if (pairp(ty) && al_eq(head(ty), sym("vec"))) {
-        let vi = xa_be_a64_vec_info(ty);
+        let vi = xa_be_x64_vec_info(ty);
         let n = nth(1, vi);
         if ((nth(3, vi) == 32) && (n >= 2) && ((n & 1) == 0)) {
             vec![sym("vec"), nth(0, vi), (n >> 1)]
@@ -3433,7 +3395,7 @@ fn xa_be_a64_w256_inst_ok_p(ins: Val, valtbl: Val) -> Val {
     let ds = xa_air_inst_dsts(ins);
     let args = xa_air_inst_args(ins);
     let d0 = (if (pairp(ds) && tail(ds).is_none()) { head(ds) } else { None });
-    let dty = (if d0.is_none() { None } else { xa_air_v_dst_type(d0) });
+    let dty = (if d0.is_none() { None } else { xa_air_v_param_type(d0) });
     let has_w = al_or(xa_be_a64_v_wide_ty_p(dty), || xa_be_a64_v_wide_ops_p(args, valtbl));
     if (op == "v.zeroupper") {
         (ds.is_none() && args.is_none())
@@ -3793,8 +3755,8 @@ fn xa_be_a64_w256_one_sel(b: i64, blocks: Val, blkidx: Val, preds_m: Val) -> Val
             let same_lim = ((!lim4.is_none()) && (lim4 == lim2));
             let h4ps = xa_air_blk_params(h4);
             let h2ps = xa_air_blk_params(h2);
-            let h4vs = xa_air_opt_loop_param_vars(h4ps, None);
-            let h2vs = xa_air_opt_loop_param_vars(h2ps, None);
+            let h4vs = xa_air_sroa_param_vars(h4ps, None);
+            let h2vs = xa_air_sroa_param_vars(h2ps, None);
             let ex_ok = if (!ex2.is_none()) {
                 if (head(jvz) == nth(1, ex2)) {
                     xa_be_a64_w256_exits_match_p(tail(jvz), nth(2, ex2), h4vs, h2vs)
@@ -3911,7 +3873,7 @@ fn xa_be_a64_w256_apply_cfg(sels: Val, blocks: Val, valtbl: Val, bmap: Val, take
             let h2ps = xa_air_blk_params(h2blk);
             let rn = xa_be_a64_w256_fresh_params(h2ps, valtbl, taken, None);
             let p2ps = head(rn);
-            let p2vs = xa_air_opt_loop_param_vars(p2ps, None);
+            let p2vs = xa_air_sroa_param_vars(p2ps, None);
             let np2 = xa_air_mk_blk(
                 xa_air_blk_id(p2blk),
                 xa_air_blk_name(p2blk),
@@ -3979,7 +3941,7 @@ fn xa_be_a64_w256_split_one(ins: Val, valtbl: Val, insts_rev: Val, wmap: Val, of
     let args = xa_air_inst_args(ins);
     let d0 = (if pairp(ds) { head(ds) } else { None });
     let dnm = (if d0.is_none() { "" } else { xa_air_v_dst_name(d0) });
-    let dty = (if d0.is_none() { None } else { xa_air_v_dst_type(d0) });
+    let dty = (if d0.is_none() { None } else { xa_air_v_param_type(d0) });
     let has_w = al_or(xa_be_a64_v_wide_ty_p(dty), || xa_be_a64_v_wide_ops_p(args, valtbl));
     if (op == "v.zeroupper") {
         vec![insts_rev, wmap, offm, taken]
@@ -4174,7 +4136,7 @@ fn xa_be_a64_w256_insts_any_wide_p(insts: Val, i: i64, n: i64, valtbl: Val) -> V
     } else {
         let ins = al_vec_ref(insts, i);
         let ds = xa_air_inst_dsts(ins);
-        let dty = (if pairp(ds) { xa_air_v_dst_type(head(ds)) } else { None });
+        let dty = (if pairp(ds) { xa_air_v_param_type(head(ds)) } else { None });
         if (al_truthy(&(xa_be_a64_v_wide_ty_p(dty))) ||
             al_truthy(&(xa_be_a64_v_wide_ops_p(xa_air_inst_args(ins), valtbl)))) {
             true
@@ -4296,7 +4258,7 @@ fn xa_be_a64_fq_scan_insts(insts: Val, i: i64, n: i64, sqm: Val, vqm: Val) -> Va
         let d0 = (if (pairp(ds) && tail(ds).is_none()) { head(ds) } else { None });
         let op = (if d0.is_none() { "" } else { xa_air_opt_licm_opstr(xa_air_inst_op(ins)) });
         let dnm = (if d0.is_none() { "" } else { nth(0, d0) });
-        let dty = (if d0.is_none() { None } else { xa_air_v_dst_type(d0) });
+        let dty = (if d0.is_none() { None } else { xa_air_v_param_type(d0) });
         let args = xa_air_inst_args(ins);
         let s1 = if ((dty == "f32") && al_truthy(&(xa_be_a64_fq_sf32_quiet_p(op)))) {
             map_put(sqm, dnm, true)
@@ -4343,7 +4305,7 @@ fn xa_be_a64_fq_need_insts_p(insts: Val, i: i64, n: i64, vqm: Val) -> Val {
     } else {
         let ins = al_vec_ref(insts, i);
         let ds = xa_air_inst_dsts(ins);
-        let dty = (if (pairp(ds) && tail(ds).is_none()) { xa_air_v_dst_type(head(ds)) } else { None });
+        let dty = (if (pairp(ds) && tail(ds).is_none()) { xa_air_v_param_type(head(ds)) } else { None });
         let op = if al_truthy(&(xa_be_a64_fq_vf32_p(dty))) {
             xa_air_opt_licm_opstr(xa_air_inst_op(ins))
         } else {
@@ -4390,24 +4352,12 @@ fn xa_be_a64_fq_need_blks(blocks: Val, b: i64, nb: i64, vqm: Val, acc: Val) -> V
     }
 }
 
-/// Filter predecessor id `drop` out of predecessor list `ps`.
-// local
-fn xa_be_a64_fq_drop_pred(ps: Val, drop: i64, acc: Val) -> Val {
-    if ps.is_none() {
-        reverse(acc)
-    } else if (head(ps) == drop) {
-        xa_be_a64_fq_drop_pred(tail(ps), drop, acc)
-    } else {
-        xa_be_a64_fq_drop_pred(tail(ps), drop, cons(head(ps), acc))
-    }
-}
-
 /// Dominating call-free preheader id for loop body `b`, or `b` itself when `b` has no unique outside preheader.
 // local
 fn xa_be_a64_fq_pre_id(b: i64, preds_m: Val) -> Val {
     let ps = preds_m.get(b);
     if (pairp(ps) && tail(ps).is_none() && (!(head(ps) == b)) && (!(head(ps) == 0))) {
-        let out = xa_be_a64_fq_drop_pred(preds_m.get(head(ps)), b, None);
+        let out = xa_be_x64_r3_drop_id(preds_m.get(head(ps)), b, None);
         if (pairp(out) && tail(out).is_none() && (!(head(out) == b)) && (!(head(out) == head(ps)))) {
             head(out)
         } else {
@@ -4476,7 +4426,7 @@ fn xa_be_a64_fq_rw_insts(insts: Val, i: i64, n: i64, vnz: Val, vqm: Val, valtbl:
     } else {
         let ins = al_vec_ref(insts, i);
         let ds = xa_air_inst_dsts(ins);
-        let dty = (if (pairp(ds) && tail(ds).is_none()) { xa_air_v_dst_type(head(ds)) } else { None });
+        let dty = (if (pairp(ds) && tail(ds).is_none()) { xa_air_v_param_type(head(ds)) } else { None });
         let op = if al_truthy(&(xa_be_a64_fq_vf32_p(dty))) {
             xa_air_opt_licm_opstr(xa_air_inst_op(ins))
         } else {
@@ -4535,7 +4485,7 @@ fn xa_be_a64_fq_apply(bids: Val, blocks: Val, preds_m: Val, vqm: Val, valtbl: Va
         } else {
             {
                 let pb = (if bmap.contains_key(pid) { bmap.get(pid) } else { al_vec_ref(blocks, pid) });
-                let pis = xa_air_opt_vec_to_rev_list(xa_air_blk_insts(pb), 0, xa_air_blk_insts(pb).len(), None);
+                let pis = xa_air_l_small_vec_push(xa_air_blk_insts(pb), 0, xa_air_blk_insts(pb).len(), None);
                 let npi = xa_air_list_to_vec(append(reverse(pis), nth(1, mk)));
                 map_put(bmap, pid, xa_air_mk_blk(
                     xa_air_blk_id(pb),

@@ -35,14 +35,14 @@
   (reverse (xa-air-rt-pal-concat-rev groups nil)))
 
 ;; Extract k little-endian bytes from an unsigned 64-bit integer for static table emission.
-(def- xa-air-rt-pal-u64-bytes (v k acc)
+(def xa-air-rt-pal-u64-bytes (v k acc)
   (if (<= k 0)
     (reverse acc)
     (let ((q (/ v 256)))
       (xa-air-rt-pal-u64-bytes q (- k 1) (cons (- v (* q 256)) acc)))))
 
 ;; Flatten a list of 64-bit unsigned words into contiguous little-endian raw bytes.
-(def- xa-air-rt-pal-u64s-bytes (xs acc)
+(def xa-air-rt-pal-u64s-bytes (xs acc)
   (if (null xs)
     (reverse acc)
     (let ((bs (xa-air-rt-pal-u64-bytes (car xs) 8 nil)))
@@ -121,17 +121,10 @@
                       ((stringp (nth 1 f)) (nth 1 f))
                       ((and (pairp (cdr (cdr f))) (stringp (nth 2 f))) (nth 2 f))
                       (t nil)))
-                (acc2 (if (and (stringp nm) (null (xa-air-rt-pal-str-in-p nm acc))) (cons nm acc) acc)))
+                (acc2 (if (and (stringp nm) (null (xa-air-dual-str-mem-p nm acc))) (cons nm acc) acc)))
            (xa-air-rt-pal-ext-names-loop (xa-rev-prepend (cdr f) rest) acc2)))
         ((pairp f) (xa-air-rt-pal-ext-names-loop (xa-rev-prepend f rest) acc))
         (t (xa-air-rt-pal-ext-names-loop rest acc))))))
-
-;; Test whether string s occurs in the string list xs.
-(def xa-air-rt-pal-str-in-p (s xs)
-  (cond
-    ((null xs) nil)
-    ((equal s (car xs)) t)
-    (t (xa-air-rt-pal-str-in-p s (cdr xs)))))
 
 ;; Return the deduplicated libc/libSystem symbols the runtime itself imports (every PAL call-ext target): the
 ;; complete set of legitimate non-user external references of a relocatable object, also reserved from export-c.

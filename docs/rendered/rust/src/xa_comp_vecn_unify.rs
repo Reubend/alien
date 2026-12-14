@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 89 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 87 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -189,15 +189,6 @@ pub fn xa_vlu_terms_uv_in_p(ts: Val, uvset: Val) -> Val {
         true
     } else {
         xa_vlu_terms_uv_in_p(tail(ts), uvset)
-    }
-}
-
-/// Pushes every variable term of a `"lin"` alist onto an explicit traversal stack.
-pub fn xa_vlu_push_vars(ts: Val, rem: Val) -> Val {
-    if ts.is_none() {
-        rem
-    } else {
-        xa_vlu_push_vars(tail(ts), cons(head(head(ts)), rem))
     }
 }
 
@@ -797,16 +788,7 @@ pub fn xa_vlu_abs_merge(src: Val, dst: Val) -> Val {
     } else if dst.is_none() {
         src
     } else {
-        xa_vlu_abs_merge_ks(map_keys(src), dst)
-    }
-}
-
-/// Worker of `xa-vlu-abs-merge`.
-pub fn xa_vlu_abs_merge_ks(ks: Val, dst: Val) -> Val {
-    if ks.is_none() {
-        dst
-    } else {
-        xa_vlu_abs_merge_ks(tail(ks), xa_avl_put(head(ks), true, dst))
+        xa_str_list_to_avl(map_keys(src), dst)
     }
 }
 
@@ -1226,7 +1208,7 @@ pub fn xa_vlu_le_eval(expr: Val, env: Val, state: Val, subst: Val, depth: Val, n
             } else {
                 None
             }
-        } else if (pairp(expr) && symbolp(head(expr)) && al_truthy(&(xa_proper_list_p(expr)))) {
+        } else if (pairp(expr) && symbolp(head(expr)) && al_truthy(&(xa_asm_proper_list_p(expr)))) {
             let raw_hn = string_downcase(head(expr).to_string());
             let args = tail(expr);
             let argc = xa_list_len(args);

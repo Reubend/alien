@@ -235,7 +235,7 @@ xa_be_x64_imm_seed_insts(Insts, I, N, NmM) ->
             Ds = xa_air_inst_dsts(Ins),
             M1 = case ((is_list(Ds) andalso Ds =/= []) andalso
                 al_null(al_cdr(Ds)) andalso
-                (al_str(xa_air_v_dst_type(al_car(Ds))) =:= "val") andalso
+                (al_str(xa_air_v_param_type(al_car(Ds))) =:= "val") andalso
                 al_truthy(xa_be_x64_inst_imm_val_p(Ins))) of
                 true -> al_put(NmM, xa_air_v_dst_name(al_car(Ds)), true);
                 false -> NmM

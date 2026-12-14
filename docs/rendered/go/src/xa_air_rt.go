@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 150 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 149 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -2279,7 +2279,7 @@ func xaAirRtSAtomicXadd(extra any, vals any, st any) any {
 
 // Emits a non-GC leaf call with read/write/trap/div effects, plus sync only for I/O-bearing callees.
 func xaAirRtSCallLeaf(callee any, vals any, st any) any {
-	ops := xaAirRtCollectOps(vals, nil)
+	ops := xaAirWproofTermIdxs(vals, nil)
 	return xaAirRtEmit1Attrs(
 		"sl_",
 		"i64",
@@ -2405,7 +2405,7 @@ func xaAirRtFinishExprCall(kind any, extra any, vals any, st any) any {
 	} else if alEqual(kind, alSym("load-vol")) {
 		return xaAirRtEmitLoadVol(extra, vals, st)
 	} else if alEqual(kind, alSym("isa-expr")) {
-		return xaAirRtEmit1Attrs("is_", "i64", "l.isa", xaAirRtCollectOps(vals, nil), extra, st)
+		return xaAirRtEmit1Attrs("is_", "i64", "l.isa", xaAirWproofTermIdxs(vals, nil), extra, st)
 	} else if alEqual(kind, alSym("xadd")) {
 		return xaAirRtEmit1Attrs(
 			"xa_",
@@ -2456,7 +2456,7 @@ func xaAirRtFinishExprCall(kind any, extra any, vals any, st any) any {
 		h := xaSbGet(fnm, xaAirRtStSigs(st))
 		rets := func() any { if (h == nil) { return nil }; return alTail(h) }()
 		rty := func() any { if pairp(rets) { return alHead(rets) }; return func() any { panic(alCat("xa-air-rt: void/unknown call in expr: ", fnm)) }() }()
-		ops := xaAirRtCollectOps(vals, nil)
+		ops := xaAirWproofTermIdxs(vals, nil)
 		if alTruthy(xaAirRtNogcExtP(fnm)) {
 			return xaAirRtEmit1Attrs(
 				"cr_",
@@ -2470,20 +2470,20 @@ func xaAirRtFinishExprCall(kind any, extra any, vals any, st any) any {
 			return xaAirRtEmit1("cr_", rty, "call", alCons([]any{alSym("imm-sym"), fnm}, ops), st)
 		}
 	} else if alEqual(kind, alSym("call-clo-expr")) {
-		ops := xaAirRtCollectOps(vals, nil)
+		ops := xaAirWproofTermIdxs(vals, nil)
 		return xaAirRtEmit1("cc_", "val", "call.clo", ops, st)
 	} else if alEqual(kind, alSym("call-rt-expr")) {
 		fnm := extra
 		h := xaSbGet(fnm, xaAirRtStSigs(st))
 		rets := func() any { if (h == nil) { return []any{"val"} }; return alTail(h) }()
 		rty := func() any { if pairp(rets) { return alHead(rets) }; return "val" }()
-		ops := xaAirRtCollectOps(vals, nil)
+		ops := xaAirWproofTermIdxs(vals, nil)
 		return xaAirRtEmit1("rt_", rty, "call.rt", alCons([]any{alSym("imm-sym"), fnm}, ops), st)
 	} else if alEqual(kind, alSym("call-ext-expr")) {
 		csym := nth(0, extra)
 		nfixed := nth(1, extra)
 		rty := nth(2, extra)
-		ops := xaAirRtCollectOps(vals, nil)
+		ops := xaAirWproofTermIdxs(vals, nil)
 		return xaAirRtEmit1(
 			"cx_",
 			rty,
@@ -2495,7 +2495,7 @@ func xaAirRtFinishExprCall(kind any, extra any, vals any, st any) any {
 		csym := nth(0, extra)
 		nfixed := nth(1, extra)
 		rty := nth(2, extra)
-		ops := xaAirRtCollectOps(vals, nil)
+		ops := xaAirWproofTermIdxs(vals, nil)
 		return xaAirRtEmit1(
 			"cr_",
 			rty,
@@ -2504,7 +2504,7 @@ func xaAirRtFinishExprCall(kind any, extra any, vals any, st any) any {
 			st,
 		)
 	} else if alEqual(kind, alSym("sys-expr")) {
-		ops := xaAirRtCollectOps(vals, nil)
+		ops := xaAirWproofTermIdxs(vals, nil)
 		if alTruthy(xaAirRtTargetPalSysP(xaAirRtStTarget(st))) {
 			return xaAirRtEmit1(
 				"sy_",
@@ -2594,15 +2594,6 @@ func xaAirRtFinishExprCall(kind any, extra any, vals any, st any) any {
 		)
 	} else {
 		panic("xa-air-rt: unknown expr call kind")
-	}
-}
-
-// Strips type tags from evaluated (operand . type) pairs to produce a flat AIR argument operand list.
-func xaAirRtCollectOps(vals any, acc any) any {
-	if (vals == nil) {
-		return reverse(acc)
-	} else {
-		return xaAirRtCollectOps(alTail(vals), alCons(alHead(alHead(vals)), acc))
 	}
 }
 
@@ -2706,7 +2697,7 @@ func xaAirRtFinishStmtCall(kind any, extra any, vals any, st any) any {
 	} else if alEqual(kind, alSym("tc-store")) {
 		sname := extra
 		sty := xaAirRtTcSlotTy(sname)
-		ops := xaAirRtCollectOps(vals, nil)
+		ops := xaAirWproofTermIdxs(vals, nil)
 		return xaAirRtEmit0(
 			"l.tc.store",
 			alCons([]any{alSym("imm-type"), sty}, alCons([]any{alSym("imm-sym"), sname}, ops)),
@@ -2717,19 +2708,19 @@ func xaAirRtFinishStmtCall(kind any, extra any, vals any, st any) any {
 	} else if alEqual(kind, alSym("hl-set")) {
 		return xaAirRtEmit0("l.hl.set", []any{alHead(nth(0, vals))}, st)
 	} else if alEqual(kind, alSym("memcpy")) {
-		return xaAirRtEmit0("l.memcpy", xaAirRtCollectOps(vals, nil), st)
+		return xaAirRtEmit0("l.memcpy", xaAirWproofTermIdxs(vals, nil), st)
 	} else if alEqual(kind, alSym("memset")) {
-		return xaAirRtEmit0("l.memset", xaAirRtCollectOps(vals, nil), st)
+		return xaAirRtEmit0("l.memset", xaAirWproofTermIdxs(vals, nil), st)
 	} else if alEqual(kind, alSym("icache-flush")) {
-		return xaAirRtEmit0("l.icache.flush", xaAirRtCollectOps(vals, nil), st)
+		return xaAirRtEmit0("l.icache.flush", xaAirWproofTermIdxs(vals, nil), st)
 	} else if alEqual(kind, alSym("isa-void")) {
-		return xaAirRtEmit0Attrs("l.isa", xaAirRtCollectOps(vals, nil), extra, st)
+		return xaAirRtEmit0Attrs("l.isa", xaAirWproofTermIdxs(vals, nil), extra, st)
 	} else if alEqual(kind, alSym("let-mv")) {
 		bs := nth(0, extra)
 		aop := nth(1, extra)
 		mty := nth(2, extra)
 		attrs := nth(3, extra)
-		ops0 := xaAirRtCollectOps(vals, nil)
+		ops0 := xaAirWproofTermIdxs(vals, nil)
 		ops := func() any { if (mty == nil) { return ops0 }; return alCons([]any{alSym("imm-type"), mty}, ops0) }()
 		mr := xaAirRtFreshMvDsts(bs, "mv_", st, nil, nil)
 		dsts := nth(0, mr)
@@ -2739,7 +2730,7 @@ func xaAirRtFinishStmtCall(kind any, extra any, vals any, st any) any {
 	} else if alEqual(kind, alSym("let-mv-call")) {
 		bs := nth(0, extra)
 		fnm := nth(1, extra)
-		ops := alCons([]any{alSym("imm-sym"), fnm}, xaAirRtCollectOps(vals, nil))
+		ops := alCons([]any{alSym("imm-sym"), fnm}, xaAirWproofTermIdxs(vals, nil))
 		mr := xaAirRtFreshMvDsts(bs, "mv_", st, nil, nil)
 		dsts := nth(0, mr)
 		vars := nth(1, mr)
@@ -2747,14 +2738,14 @@ func xaAirRtFinishStmtCall(kind any, extra any, vals any, st any) any {
 		return xaAirRtBindListSlots(vars, st1)
 	} else if alEqual(kind, alSym("let-mv-clo")) {
 		bs := nth(0, extra)
-		ops := xaAirRtCollectOps(vals, nil)
+		ops := xaAirWproofTermIdxs(vals, nil)
 		mr := xaAirRtFreshMvDsts(bs, "mv_", st, nil, nil)
 		dsts := nth(0, mr)
 		vars := nth(1, mr)
 		st1 := xaAirRtPushInst(xaAirMkInst(dsts, "call.clo", ops, nil, nil, nil), nth(2, mr))
 		return xaAirRtBindListSlots(vars, st1)
 	} else if alEqual(kind, alSym("sys-void")) {
-		ops := xaAirRtCollectOps(vals, nil)
+		ops := xaAirWproofTermIdxs(vals, nil)
 		if alTruthy(xaAirRtTargetPalSysP(xaAirRtStTarget(st))) {
 			pnm := xaAirRtSysPalName(extra)
 			h := xaSbGet(pnm, xaAirRtStSigs(st))
@@ -2770,7 +2761,7 @@ func xaAirRtFinishStmtCall(kind any, extra any, vals any, st any) any {
 	} else if alEqual(kind, alSym("call-ext-void")) {
 		csym := nth(0, extra)
 		nfixed := nth(1, extra)
-		ops := xaAirRtCollectOps(vals, nil)
+		ops := xaAirWproofTermIdxs(vals, nil)
 		return xaAirRtEmit0(
 			"call.ext",
 			alCons([]any{alSym("imm-sym"), csym}, alCons([]any{alSym("imm-i"), nfixed}, ops)),
@@ -2779,7 +2770,7 @@ func xaAirRtFinishStmtCall(kind any, extra any, vals any, st any) any {
 	} else if alEqual(kind, alSym("call-ext-raw-void")) {
 		csym := nth(0, extra)
 		nfixed := nth(1, extra)
-		ops := xaAirRtCollectOps(vals, nil)
+		ops := xaAirWproofTermIdxs(vals, nil)
 		return xaAirRtEmit0(
 			"call.ext.raw",
 			alCons([]any{alSym("imm-sym"), csym}, alCons([]any{alSym("imm-i"), nfixed}, ops)),
@@ -2789,7 +2780,7 @@ func xaAirRtFinishStmtCall(kind any, extra any, vals any, st any) any {
 		fnm := extra
 		h := xaSbGet(fnm, xaAirRtStSigs(st))
 		rets := func() any { if (h == nil) { return nil }; return alTail(h) }()
-		ops := xaAirRtCollectOps(vals, nil)
+		ops := xaAirWproofTermIdxs(vals, nil)
 		if alTruthy(xaAirRtNogcExtP(fnm)) {
 			return xaAirRtEmit0Attrs(
 				"call.rt",
@@ -2803,12 +2794,12 @@ func xaAirRtFinishStmtCall(kind any, extra any, vals any, st any) any {
 			return xaAirRtEmit0("call", alCons([]any{alSym("imm-sym"), fnm}, ops), st)
 		}
 	} else if alEqual(kind, alSym("call-clo-void")) {
-		ops := xaAirRtCollectOps(vals, nil)
+		ops := xaAirWproofTermIdxs(vals, nil)
 		return alTail(xaAirRtEmit1("cv_", "val", "call.clo", ops, st))
 	} else if alEqual(kind, alSym("ret")) {
-		return xaAirRtCloseBlk(xaAirMkTerm("ret", xaAirRtCollectOps(vals, nil), nil, nil), st)
+		return xaAirRtCloseBlk(xaAirMkTerm("ret", xaAirWproofTermIdxs(vals, nil), nil, nil), st)
 	} else if alEqual(kind, alSym("tailcall")) {
-		ops := xaAirRtCollectOps(vals, nil)
+		ops := xaAirWproofTermIdxs(vals, nil)
 		if alTruthy(xaAirRtNogcExtP(extra)) {
 			return xaAirRtCloseBlk(
 				xaAirMkTerm(
@@ -2826,7 +2817,7 @@ func xaAirRtFinishStmtCall(kind any, extra any, vals any, st any) any {
 			)
 		}
 	} else if alEqual(kind, alSym("tailcall-clo")) {
-		return xaAirRtCloseBlk(xaAirMkTerm("tailcall.clo", xaAirRtCollectOps(vals, nil), nil, nil), st)
+		return xaAirRtCloseBlk(xaAirMkTerm("tailcall.clo", xaAirWproofTermIdxs(vals, nil), nil, nil), st)
 	} else if alEqual(kind, alSym("vstore")) {
 		return xaAirRtEmit0(
 			"v.store",

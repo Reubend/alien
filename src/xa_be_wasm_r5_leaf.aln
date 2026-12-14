@@ -39,10 +39,6 @@
 (def- xa-r5w-add32 (loc imm acc)
   (xa-be-wasm-asm acc (lget loc) (i32 imm) (op 106) (lset loc)))
 
-;; Emit a list of n repeated valtype bytes onto acc.
-(def- xa-r5w-rep (n vt acc)
-  (if (fx<= n 0) acc (xa-r5w-rep (fx- n 1) vt (cons vt acc))))
-
 ;; Emit exact 2-byte (bpp==2), 3-byte (bpp==3), or 4-byte (bpp==4) store of i32 local `vloc` to [dp=local 6].
 ;; Params/locals: 6=dp, 7=rp, 8=pp, 9=rb, 10=bpp, 11=done, vloc=pixel i32.
 (def- xa-r5w-png-st-px (vloc acc)
@@ -200,8 +196,8 @@
             (end)
             (lget 11) (op 173))))
     ;; Params: 5 i64 (0..4); Locals: 8 i32 (5..12) + 9 v128 (13..21) + 7 i32 (22..28).
-    (list "rt_r5_png_unfilter_hw" (xa-r5w-rep 5 126 nil) (list 126)
-      (xa-r5w-rep 8 127 (xa-r5w-rep 9 123 (xa-r5w-rep 7 127 nil))) body)))
+    (list "rt_r5_png_unfilter_hw" (xa-air-opt-h-mkbs 5 126 nil) (list 126)
+      (xa-air-opt-h-mkbs 8 127 (xa-air-opt-h-mkbs 9 123 (xa-air-opt-h-mkbs 7 127 nil))) body)))
 
 ;; Emit SIMD128 VP8L serial modes 5, 6, 10 (exact floor ~avgr_u(~a,~b)) and 12, 13 (exact ClampAddSubtract Full/Half).
 ;; Locals: 4=op, 5=dp, 6=pp, 7=px, 8=done, 9=cnt, 10=v_ff/v_L, 11=v_L/v_TL, 12=v_T, 13=v_TR/v_df, 14=v_tmp.
@@ -383,16 +379,12 @@
             (end)
             (lget 8) (op 173))))
     ;; Params: 4 i64 (0..3); Locals: 6 i32 (4..9) + 7 v128 (10..16).
-    (list "rt_r5_vp8l_xform_hw" (xa-r5w-rep 4 126 nil) (list 126)
-      (xa-r5w-rep 6 127 (xa-r5w-rep 7 123 nil)) body)))
+    (list "rt_r5_vp8l_xform_hw" (xa-air-opt-h-mkbs 4 126 nil) (list 126)
+      (xa-air-opt-h-mkbs 6 127 (xa-air-opt-h-mkbs 7 123 nil)) body)))
 
 ;; ---------------------------------------------------------------------------
 ;; 3. Shared Wasm32 SIMD128 8x8 Transpose + IDCT/FDCT Helpers
 ;; ---------------------------------------------------------------------------
-
-;; Pack two signed 16-bit constants into one 32-bit word for i32x4.splat.
-(def- xa-r5w-p16 (a b)
-  (+ (mod (+ a 65536) 65536) (* (mod (+ b 65536) 65536) 65536)))
 
 ;; Emit 8x8 i16 in-register transpose on v128 locals [base..base+7] using scratch [tmp..tmp+7].
 (def- xa-r5w-tr8x8-i16 (base tmp acc)
@@ -455,20 +447,20 @@
                (lget 17) (lget 15) (xa-r5w-shuf shf) (lset 36)
                (lget 13) (lget 11) (xa-r5w-shuf shf) (lset 37)
                ;; Even: e4=tmp0, e5=tmp1, e6=tmp2, e7=tmp3.
-               (lget 34) (i32 (xa-r5w-p16 8192 8192)) (xa-obj-wasm-simd 17) (xa-obj-wasm-simd 186) (lset 30)
-               (lget 34) (i32 (xa-r5w-p16 8192 -8192)) (xa-obj-wasm-simd 17) (xa-obj-wasm-simd 186) (lset 31)
-               (lget 35) (i32 (xa-r5w-p16 4433 -10704)) (xa-obj-wasm-simd 17) (xa-obj-wasm-simd 186) (lset 32)
-               (lget 35) (i32 (xa-r5w-p16 10703 4433)) (xa-obj-wasm-simd 17) (xa-obj-wasm-simd 186) (lset 33)
+               (lget 34) (i32 (xa-r5x-p16 8192 8192)) (xa-obj-wasm-simd 17) (xa-obj-wasm-simd 186) (lset 30)
+               (lget 34) (i32 (xa-r5x-p16 8192 -8192)) (xa-obj-wasm-simd 17) (xa-obj-wasm-simd 186) (lset 31)
+               (lget 35) (i32 (xa-r5x-p16 4433 -10704)) (xa-obj-wasm-simd 17) (xa-obj-wasm-simd 186) (lset 32)
+               (lget 35) (i32 (xa-r5x-p16 10703 4433)) (xa-obj-wasm-simd 17) (xa-obj-wasm-simd 186) (lset 33)
                ;; t10=e0, t13=e1, t11=e2, t12=e3 (each + bias).
                (lget 30) (lget 33) (xa-obj-wasm-simd 174) (i32 bias) (xa-obj-wasm-simd 17) (xa-obj-wasm-simd 174) (lset 26)
                (lget 30) (lget 33) (xa-obj-wasm-simd 177) (i32 bias) (xa-obj-wasm-simd 17) (xa-obj-wasm-simd 174) (lset 27)
                (lget 31) (lget 32) (xa-obj-wasm-simd 174) (i32 bias) (xa-obj-wasm-simd 17) (xa-obj-wasm-simd 174) (lset 28)
                (lget 31) (lget 32) (xa-obj-wasm-simd 177) (i32 bias) (xa-obj-wasm-simd 17) (xa-obj-wasm-simd 174) (lset 29)
                ;; Odd: s0=e4, s1=e5, s2=e6, s3=e7.
-               (xa-r5w-dot4 36 (xa-r5w-p16 -11363 9633) 37 (xa-r5w-p16 -6436 2260)) (lset 30)
-               (xa-r5w-dot4 36 (xa-r5w-p16 9633 2261) 37 (xa-r5w-p16 -11362 6437)) (lset 31)
-               (xa-r5w-dot4 36 (xa-r5w-p16 -6436 -11362) 37 (xa-r5w-p16 -2259 9633)) (lset 32)
-               (xa-r5w-dot4 36 (xa-r5w-p16 2260 6437) 37 (xa-r5w-p16 9633 11363)) (lset 33))))
+               (xa-r5w-dot4 36 (xa-r5x-p16 -11363 9633) 37 (xa-r5x-p16 -6436 2260)) (lset 30)
+               (xa-r5w-dot4 36 (xa-r5x-p16 9633 2261) 37 (xa-r5x-p16 -11362 6437)) (lset 31)
+               (xa-r5w-dot4 36 (xa-r5x-p16 -6436 -11362) 37 (xa-r5x-p16 -2259 9633)) (lset 32)
+               (xa-r5w-dot4 36 (xa-r5x-p16 2260 6437) 37 (xa-r5x-p16 9633 11363)) (lset 33))))
     (xa-r5w-idct-st hi-p shift 7 26 177 33
       (xa-r5w-idct-st hi-p shift 6 28 177 32
         (xa-r5w-idct-st hi-p shift 5 29 177 31
@@ -522,8 +514,8 @@
               (i64 1)
             (else) (i64 0) (end))))
     ;; Params: 4 i64 (0..3); Locals: 4 i32 (4..7) + 2 i64 (8..9) + 28 v128 (10..37).
-    (list "rt_r5_idct8x8_hw" (xa-r5w-rep 4 126 nil) (list 126)
-      (xa-r5w-rep 4 127 (xa-r5w-rep 2 126 (xa-r5w-rep 28 123 nil))) body)))
+    (list "rt_r5_idct8x8_hw" (xa-air-opt-h-mkbs 4 126 nil) (list 126)
+      (xa-air-opt-h-mkbs 4 127 (xa-air-opt-h-mkbs 2 126 (xa-air-opt-h-mkbs 28 123 nil))) body)))
 
 ;; ---------------------------------------------------------------------------
 ;; 4. Wasm32 SIMD128 rt_r5_fdct8x8_hw(wsp, coff, sp, stride, qp, rtab) -> 1
@@ -563,28 +555,28 @@
                (xa-r5w-shuf shf) (lset 41)))
          ;; y0, y4.
          (a1 (xa-r5w-fdct-st hi-p 0 (if p2
-                     (xa-be-wasm-asm a0 (lget 40) (i32 (xa-r5w-p16 1 1)) (xa-obj-wasm-simd 17) (xa-obj-wasm-simd 186)
+                     (xa-be-wasm-asm a0 (lget 40) (i32 (xa-r5x-p16 1 1)) (xa-obj-wasm-simd 17) (xa-obj-wasm-simd 186)
                        (i32 2) (xa-obj-wasm-simd 17) (xa-obj-wasm-simd 174) (i32 2) (xa-obj-wasm-simd 172))
-                     (xa-be-wasm-asm a0 (lget 40) (i32 (xa-r5w-p16 1 1)) (xa-obj-wasm-simd 17) (xa-obj-wasm-simd 186)
+                     (xa-be-wasm-asm a0 (lget 40) (i32 (xa-r5x-p16 1 1)) (xa-obj-wasm-simd 17) (xa-obj-wasm-simd 186)
                        (i32 2) (xa-obj-wasm-simd 171)))))
          (a2 (xa-r5w-fdct-st hi-p 4 (if p2
-                     (xa-be-wasm-asm a1 (lget 40) (i32 (xa-r5w-p16 1 -1)) (xa-obj-wasm-simd 17) (xa-obj-wasm-simd 186)
+                     (xa-be-wasm-asm a1 (lget 40) (i32 (xa-r5x-p16 1 -1)) (xa-obj-wasm-simd 17) (xa-obj-wasm-simd 186)
                        (i32 2) (xa-obj-wasm-simd 17) (xa-obj-wasm-simd 174) (i32 2) (xa-obj-wasm-simd 172))
-                     (xa-be-wasm-asm a1 (lget 40) (i32 (xa-r5w-p16 1 -1)) (xa-obj-wasm-simd 17) (xa-obj-wasm-simd 186)
+                     (xa-be-wasm-asm a1 (lget 40) (i32 (xa-r5x-p16 1 -1)) (xa-obj-wasm-simd 17) (xa-obj-wasm-simd 186)
                        (i32 2) (xa-obj-wasm-simd 171)))))
          ;; y2, y6.
-         (a3 (xa-r5w-fdct-st hi-p 2 (xa-be-wasm-asm a2 (lget 41) (i32 (xa-r5w-p16 4433 10703)) (xa-obj-wasm-simd 17) (xa-obj-wasm-simd 186)
+         (a3 (xa-r5w-fdct-st hi-p 2 (xa-be-wasm-asm a2 (lget 41) (i32 (xa-r5x-p16 4433 10703)) (xa-obj-wasm-simd 17) (xa-obj-wasm-simd 186)
                      (i32 bias) (xa-obj-wasm-simd 17) (xa-obj-wasm-simd 174) (i32 sh) (xa-obj-wasm-simd 172))))
-         (a4 (xa-r5w-fdct-st hi-p 6 (xa-be-wasm-asm a3 (lget 41) (i32 (xa-r5w-p16 -10704 4433)) (xa-obj-wasm-simd 17) (xa-obj-wasm-simd 186)
+         (a4 (xa-r5w-fdct-st hi-p 6 (xa-be-wasm-asm a3 (lget 41) (i32 (xa-r5x-p16 -10704 4433)) (xa-obj-wasm-simd 17) (xa-obj-wasm-simd 186)
                      (i32 bias) (xa-obj-wasm-simd 17) (xa-obj-wasm-simd 174) (i32 sh) (xa-obj-wasm-simd 172))))
          ;; y7, y5, y3, y1.
-         (a5 (xa-r5w-fdct-st hi-p 7 (xa-be-wasm-asm a4 (xa-r5w-dot4 38 (xa-r5w-p16 -11363 9633) 39 (xa-r5w-p16 -6436 2260))
+         (a5 (xa-r5w-fdct-st hi-p 7 (xa-be-wasm-asm a4 (xa-r5w-dot4 38 (xa-r5x-p16 -11363 9633) 39 (xa-r5x-p16 -6436 2260))
                      (i32 bias) (xa-obj-wasm-simd 17) (xa-obj-wasm-simd 174) (i32 sh) (xa-obj-wasm-simd 172))))
-         (a6 (xa-r5w-fdct-st hi-p 5 (xa-be-wasm-asm a5 (xa-r5w-dot4 38 (xa-r5w-p16 9633 2261) 39 (xa-r5w-p16 -11362 6437))
+         (a6 (xa-r5w-fdct-st hi-p 5 (xa-be-wasm-asm a5 (xa-r5w-dot4 38 (xa-r5x-p16 9633 2261) 39 (xa-r5x-p16 -11362 6437))
                      (i32 bias) (xa-obj-wasm-simd 17) (xa-obj-wasm-simd 174) (i32 sh) (xa-obj-wasm-simd 172))))
-         (a7 (xa-r5w-fdct-st hi-p 3 (xa-be-wasm-asm a6 (xa-r5w-dot4 38 (xa-r5w-p16 -6436 -11362) 39 (xa-r5w-p16 -2259 9633))
+         (a7 (xa-r5w-fdct-st hi-p 3 (xa-be-wasm-asm a6 (xa-r5w-dot4 38 (xa-r5x-p16 -6436 -11362) 39 (xa-r5x-p16 -2259 9633))
                      (i32 bias) (xa-obj-wasm-simd 17) (xa-obj-wasm-simd 174) (i32 sh) (xa-obj-wasm-simd 172)))))
-    (xa-r5w-fdct-st hi-p 1 (xa-be-wasm-asm a7 (xa-r5w-dot4 38 (xa-r5w-p16 2260 6437) 39 (xa-r5w-p16 9633 11363))
+    (xa-r5w-fdct-st hi-p 1 (xa-be-wasm-asm a7 (xa-r5w-dot4 38 (xa-r5x-p16 2260 6437) 39 (xa-r5x-p16 9633 11363))
             (i32 bias) (xa-obj-wasm-simd 17) (xa-obj-wasm-simd 174) (i32 sh) (xa-obj-wasm-simd 172)))))
 
 ;; Load 8 rows of 8 u8s - 128 from [sp + r*stride] into v128 locals 18..25.
@@ -654,8 +646,8 @@
             (lget 6) (lget 13) (op 173) (mem 55 3 0)
             (i64 1))))
     ;; Params: 6 i64 (0..5); Locals: 11 i32 (6..16) + 1 i64 (17) + 25 v128 (18..42).
-    (list "rt_r5_fdct8x8_hw" (xa-r5w-rep 6 126 nil) (list 126)
-      (xa-r5w-rep 11 127 (xa-r5w-rep 1 126 (xa-r5w-rep 25 123 nil))) body)))
+    (list "rt_r5_fdct8x8_hw" (xa-air-opt-h-mkbs 6 126 nil) (list 126)
+      (xa-air-opt-h-mkbs 11 127 (xa-air-opt-h-mkbs 1 126 (xa-air-opt-h-mkbs 25 123 nil))) body)))
 
 ;; ---------------------------------------------------------------------------
 ;; 5. Wasm32 SIMD128 rt_r5_vp8_lpf_hw(mcm, dp, stride, blh) -> cnt
@@ -879,8 +871,8 @@
             (end)
             (lget 7) (op 173))))
     ;; Params: 4 i64 (0..3); Locals: 10 i32 (4..13) + 20 v128 (14..33).
-    (list "rt_r5_vp8_lpf_hw" (xa-r5w-rep 4 126 nil) (list 126)
-      (xa-r5w-rep 10 127 (xa-r5w-rep 20 123 nil)) body)))
+    (list "rt_r5_vp8_lpf_hw" (xa-air-opt-h-mkbs 4 126 nil) (list 126)
+      (xa-air-opt-h-mkbs 10 127 (xa-air-opt-h-mkbs 20 123 nil)) body)))
 
 ;; Dispatch Wasm32 SIMD128 R5 media leaf routines by name (never called when --wasm-no-simd is active).
 (def xa-be-wasm-r5-media-leaf-rec (nm)
@@ -899,7 +891,7 @@
     (let* ((ins (xa-air-v-inst-at insts i))
            (ds (xa-air-inst-dsts ins)))
       (if (and (equal (str (xa-air-inst-op ins)) "l.loadx") (pairp ds)
-               (equal (str (xa-air-v-dst-type (car ds))) "f64"))
+               (equal (str (xa-air-v-param-type (car ds))) "f64"))
         t
         (xa-be-wasm-blk-has-f64-loadx-p insts (fx+ i 1) n)))))
 
@@ -932,7 +924,7 @@
   (let ((op (str (xa-air-inst-op ins)))
         (as (xa-air-inst-args ins))
         (ds (xa-air-inst-dsts ins)))
-    (if (and (equal op "l.loadx") (pairp ds) (equal (str (xa-air-v-dst-type (car ds))) "f64")
+    (if (and (equal op "l.loadx") (pairp ds) (equal (str (xa-air-v-param-type (car ds))) "f64")
              (fx= (xa-list-len as) 5) (eq (xa-air-v-op-tag (nth 1 as)) 'var)
              (eq (xa-air-v-op-tag (nth 2 as)) 'var) (equal (str (xa-air-v-op-arg1 (nth 2 as))) iv-nm)
              (eq (xa-air-v-op-tag (nth 3 as)) 'imm-i) (fx= (xa-air-v-op-arg1 (nth 3 as)) 1)
@@ -1682,19 +1674,13 @@
            (xa-be-wasm-hs-scan iv (fx+ i 1) n (cdr stk) (nth 0 r) (nth 1 r) (nth 2 r) (or chg (nth 3 r)))))
         (t (xa-be-wasm-hs-scan iv (fx+ i 1) n stk del-m ins-m touched chg))))))
 
-;; Flatten a list of single-instruction token lists onto reversed accumulator `acc`.
-(def- xa-be-wasm-hs-emit-list (insns acc)
-  (if (null insns)
-    acc
-    (xa-be-wasm-hs-emit-list (cdr insns) (xa-rev-prepend (car insns) acc))))
-
 ;; Rebuild flat forward byte stream from `iv[i..n)` applying `del-m` deletions and `ins-m` post-`end` insertions.
 (def- xa-be-wasm-hs-rebuild (iv i n del-m ins-m acc)
   (if (fx>= i n)
     (reverse acc)
     (let* ((a1 (if (not (null (get del-m i))) acc (xa-rev-prepend (vec-ref iv i) acc)))
            (ex (get ins-m i))
-           (a2 (if (null ex) a1 (xa-be-wasm-hs-emit-list ex a1))))
+           (a2 (if (null ex) a1 (xa-air-rt-pal-concat-rev ex a1))))
       (xa-be-wasm-hs-rebuild iv (fx+ i 1) n del-m ins-m a2))))
 
 ;; Run up to `fuel` passes of `block 64` & `if 64 .. else .. end` common-suffix `(push; local.set)` hoisting.
@@ -1806,14 +1792,14 @@
                   (let* ((lc (nth 0 mc3))
                          (a1 (->> acc
                                (xa-obj-wasm-call f012)
-                               (xa-obj-wasm-pp-revcat (reverse (nth 2 mc3)))
+                               (xa-obj-wasm-bs (reverse (nth 2 mc3)))
                                (xa-obj-wasm-local-set lc)
                                (xa-obj-wasm-local-set lb)
                                (xa-obj-wasm-local-set la))))
                     (cons (nth 1 mc3) a1))
                   (let* ((a1 (->> acc
                                (xa-obj-wasm-call (nth 2 ent))
-                               (xa-obj-wasm-pp-revcat (reverse (nth 2 mb)))
+                               (xa-obj-wasm-bs (reverse (nth 2 mb)))
                                (xa-obj-wasm-local-set lb)
                                (xa-obj-wasm-local-set la))))
                     (cons (nth 1 mb) a1)))))))))))
@@ -1839,12 +1825,12 @@
                         (xa-obj-wasm-pp-copy-imm (car r2) (cdr r2) (list (car r2))) nil))
                  (mc2 (if (null cp2) nil (xa-be-wasm-match-call-fi (car cp2) f2 (cdr sk2)))))
             (if (not (null mc2))
-              (let* ((a1 (xa-obj-wasm-pp-revcat (reverse (cdr mc2)) acc))
-                     (a2 (xa-obj-wasm-pp-revcat (reverse (cdr cp)) a1))
-                     (a3 (xa-obj-wasm-pp-revcat (reverse (cdr cp2)) a2)))
+              (let* ((a1 (xa-obj-wasm-bs (reverse (cdr mc2)) acc))
+                     (a2 (xa-obj-wasm-bs (reverse (cdr cp)) a1))
+                     (a3 (xa-obj-wasm-bs (reverse (cdr cp2)) a2)))
                 (cons (car mc2) (xa-obj-wasm-call f012 a3)))
-              (let* ((a1 (xa-obj-wasm-pp-revcat (reverse (cdr mc1)) acc))
-                     (a2 (xa-obj-wasm-pp-revcat (reverse (cdr cp)) a1)))
+              (let* ((a1 (xa-obj-wasm-bs (reverse (cdr mc1)) acc))
+                     (a2 (xa-obj-wasm-bs (reverse (cdr cp)) a1)))
                 (cons (car mc1) (xa-obj-wasm-call (nth 2 ent) a2))))))))))
 
 ;; Fold `i32.wrap_i64 (167); i64.extend_i32_s (172)` -> 1-byte `i64.extend32_s (196)`, preserving `(dbg src)`.
@@ -1880,7 +1866,7 @@
              (if (null sp)
                nil
                (let ((reord (xa-append-fast (nth 1 sp) (cons 5 (xa-append-fast (nth 0 sp) (cons 11 (nth 2 sp)))))))
-                 (cons (cons 4 (cons (car r1) reord)) (xa-be-wasm-pcp-emit-dbg (reverse d1) acc))))))
+                 (cons (cons 4 (cons (car r1) reord)) (xa-obj-wasm-bs (reverse d1) acc))))))
           ((fx= op1 13)
            (let* ((u1 (xa-obj-wasm-pp-uleb r1 0 1))
                   (l1 (car u1))
@@ -1889,7 +1875,7 @@
                (let* ((u2 (xa-obj-wasm-pp-uleb (cdr (car nx2)) 0 1))
                       (l2 (car u2)))
                  (if (and (xa-be-wasm-cstk-void-p cstk l1) (xa-be-wasm-cstk-void-p cstk l2))
-                   (let ((a1 (xa-be-wasm-pcp-emit-dbg (reverse (cdr nx2)) acc)))
+                   (let ((a1 (xa-obj-wasm-bs (reverse (cdr nx2)) acc)))
                      (cons (cdr u2) (xa-obj-wasm-br l1 (xa-obj-wasm-br-if l2 a1))))
                    nil))
                nil)))
@@ -1897,7 +1883,7 @@
            (let ((nx2 (xa-be-wasm-pcp-next r1 d1)))
              (if (and (not (null nx2)) (not (pairp (car (car nx2))))
                       (or (fx= (car (car nx2)) 13) (fx= (car (car nx2)) 4)))
-               (cons (car nx2) (xa-be-wasm-pcp-emit-dbg (reverse (cdr nx2)) acc))
+               (cons (car nx2) (xa-obj-wasm-bs (reverse (cdr nx2)) acc))
                nil)))
           (t nil))))))
 
@@ -1925,13 +1911,13 @@
                           (let ((nx4 (xa-be-wasm-pcp-next (car pz) nil)))
                             (if (and (not (null nx4)) (pairp (car (car nx4))) (eq (car (car (car nx4))) 'loc)
                                      (fx= (nth 1 (car (car nx4))) 32) (fx= (nth 2 (car (car nx4))) x))
-                              (let* ((a1 (xa-be-wasm-pcp-emit-dbg (reverse (cdr nx1)) acc))
-                                     (a2 (xa-be-wasm-pcp-emit-dbg (reverse (cdr nx2)) a1))
-                                     (a3 (xa-be-wasm-pcp-emit-dbg (reverse (cdr py)) a2))
-                                     (a4 (xa-be-wasm-pcp-emit-dbg (reverse (cdr nx3)) a3))
-                                     (a5 (xa-be-wasm-pcp-emit-dbg (reverse (cdr pz)) a4))
-                                     (a6 (xa-be-wasm-pcp-emit-dbg (reverse (cdr nx4)) a5)))
-                                (cons (cdr (car nx4)) (xa-be-wasm-pcp-emit-dbg (reverse p-rev) a6)))
+                              (let* ((a1 (xa-obj-wasm-bs (reverse (cdr nx1)) acc))
+                                     (a2 (xa-obj-wasm-bs (reverse (cdr nx2)) a1))
+                                     (a3 (xa-obj-wasm-bs (reverse (cdr py)) a2))
+                                     (a4 (xa-obj-wasm-bs (reverse (cdr nx3)) a3))
+                                     (a5 (xa-obj-wasm-bs (reverse (cdr pz)) a4))
+                                     (a6 (xa-obj-wasm-bs (reverse (cdr nx4)) a5)))
+                                (cons (cdr (car nx4)) (xa-obj-wasm-bs (reverse p-rev) a6)))
                               nil)))))))))))))))
 
 ;; True when `cond-op` is a treed `(l.not b1)` or `(l.ne x 0)` whose inverted form emits fewer bytes (`i64.eqz` vs `i64.eqz; i32.eqz`).

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 167 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 164 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1261,26 +1261,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// True when any key in `ks` is in `m`.
-[[nodiscard]] AlVal xa_be_x64_sh_any_key_p(auto ks, auto m) {
-  if (al_is_null(ks)) {
-    return nullptr;
-  } else if (al_has(m, al_head(ks))) {
-    return true;
-  } else {
-    return xa_be_x64_sh_any_key_p(al_tail(ks), m);
-  }
-}
-
-/// Add every key in `ks` to `m`.
-[[nodiscard]] AlVal xa_be_x64_sh_put_keys(auto ks, auto m) {
-  if (al_is_null(ks)) {
-    return m;
-  } else {
-    return xa_be_x64_sh_put_keys(al_tail(ks), al_put(m, al_head(ks), true));
-  }
-}
-
 /// Map each local label to its instruction index.
 // local
 // !unique: m: !map
@@ -1544,7 +1524,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         ((fm & xa_be_x64_sh_moves_wmask(al_head(sb), int64_t{0})) == int64_t{0}) &&
         al_truthy(xa_be_x64_sh_moves_safe_p(al_head(sb), safe_min)) &&
         (!(al_truthy(xa_be_x64_sh_guard_hazard_p(iv, al_fx_sub(i, int64_t{1}), al_head(sb), has_sete_p)))) &&
-        (!(al_truthy(xa_be_x64_sh_any_key_p(ks, touched)))) &&
+        (!(al_truthy(xa_air_sroa_any_in_p(ks, touched)))) &&
         al_truthy(xa_be_x64_sh_moves_dead_p(
           al_head(sb),
           iv,
@@ -1563,7 +1543,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           safe_min,
           gc_lo,
           has_sete_p,
-          xa_be_x64_sh_put_keys(ks, touched),
+          xa_obj_x64_str_set(ks, touched),
           al_cons(al_list(al_fx_sub(i, int64_t{1}), i, al_head(sb), al_tail(sb)), acc)
         );
       } else {
@@ -1970,7 +1950,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   if (al_is_null(xs)) {
     if (al_is_pair(jccs) &&
       al_is_pair(stubs) &&
-      al_truthy(xa_be_x64_sh_any_key_p(jccs, xa_be_x64_sh_put_keys(stubs, AlMap{})))) {
+      al_truthy(xa_air_sroa_any_in_p(jccs, xa_obj_x64_str_set(stubs, AlMap{})))) {
       return (flags | int64_t{1});
     } else {
       return flags;
@@ -2110,7 +2090,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 }
 
 /// Runtime helpers `xa-be-x64-rt-tailcall` may tail-jump to: single-value allocators whose only failure, out of
-/// memory, is a fatal exit (mirroring `xa-be-a64-tco-rt-ok-p`). Raising helpers (`rt_b_vec_ref`, `rt_add2`, ...)
+/// memory, is a fatal exit (shared with AArch64 TCO). Raising helpers (`rt_b_vec_ref`, `rt_add2`, ...)
 /// stay calls so runtime backtraces preserve the calling frame.
 [[nodiscard]] AlVal xa_be_x64_tco_rt_ok_p(auto lbl) {
   return (al_is_str(lbl) &&
@@ -2918,7 +2898,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   const auto b_v = (al_eq(xa_air_v_op_tag(b), al_sym("var")) && al_equal(xa_air_v_op_arg1(b), v));
   const auto a_k = (al_eq(xa_air_v_op_tag(a), al_sym("imm-i")) && (xa_air_v_op_arg1(a) == k));
   const auto b_k = (al_eq(xa_air_v_op_tag(b), al_sym("imm-i")) && (xa_air_v_op_arg1(b) == k));
-  if (!(al_equal(al_str(xa_air_v_dst_type(al_head(xa_air_inst_dsts(ins)))), "i64"))) {
+  if (!(al_equal(al_str(xa_air_v_param_type(al_head(xa_air_inst_dsts(ins)))), "i64"))) {
     return nullptr;
   } else if (al_equal(op, "l.xor")) {
     return al_or(
@@ -2981,7 +2961,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       return xa_be_x64_nzc_scan(insts, al_fx_add(i, int64_t{1}), n, v, k, v_fix_p, nzs, res);
     } else if (al_equal(al_str(xa_air_inst_op(ins)), "l.ctz") &&
       al_eq(xa_air_v_op_tag(a), al_sym("var")) &&
-      al_equal(al_str(xa_air_v_dst_type(d)), "i64") &&
+      al_equal(al_str(xa_air_v_param_type(d)), "i64") &&
       al_has(nzs, xa_air_v_op_arg1(a))) {
       return xa_be_x64_nzc_scan(
         insts,
@@ -3296,7 +3276,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   const auto ds = xa_air_inst_dsts(ld);
   if (!(al_is_pair(ds) &&
     al_is_null(al_tail(ds)) &&
-    al_equal(al_str(xa_air_v_dst_type(al_head(ds))), "i64") &&
+    al_equal(al_str(xa_air_v_param_type(al_head(ds))), "i64") &&
     al_truthy(xa_be_x64_rmw_mem_p(ld, "l.load", nullptr, nullptr)))) {
     return m;
   } else {
@@ -3310,7 +3290,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     const auto nw = [&]() -> AlVal {
       if (al_is_pair(ads) &&
         al_is_null(al_tail(ads)) &&
-        al_equal(al_str(xa_air_v_dst_type(al_head(ads))), "i64")) {
+        al_equal(al_str(xa_air_v_param_type(al_head(ads))), "i64")) {
         return xa_air_v_dst_name(al_head(ads));
       } else {
         return nullptr;
@@ -3598,7 +3578,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     use_cnt_m,
     bjoin_m,
     xa_be_x64_ft_align_m(al_head(layout), blks, bmap, al_tail(layout)),
-    xa_be_x64_save_plan_map(xa_air_ra_res_save_plan(ra_res), AlMap{}),
+    xa_be_leaf_ut_al_map(xa_air_ra_res_save_plan(ra_res), AlMap{}),
     jtbl_blk_m,
     td,
     xa_be_x64_nz_ctz_map(air_l_fn),
@@ -3747,7 +3727,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       return ir_clean0;
     } else {
       const auto no_eh_dbg = (al_is_null(dbg_m) &&
-        (!(al_truthy(xa_be_x64_fn_has_handler_p(blks, int64_t{0}, xa_air_v_nblks(blks))))));
+        (!(al_truthy(xa_air_ra_blocks_have_handler_p(blks, int64_t{0}, xa_air_v_nblks(blks))))));
       const auto rets = xa_air_fn_rets(air_l_fn);
       const auto sr0 = al_and(
         (!al_truthy(mv_ret_p)),
@@ -4857,17 +4837,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 }
 
 // local
-[[nodiscard]] int64_t xa_be_x64_pp_hbm_pick_cm(auto cands, auto cm, int64_t bcm) {
-  if (al_is_null(cands)) {
-    return int64_t{-1};
-  } else if (al_has(cm, al_head(cands)) && ((bcm & al_shl(int64_t{1}, al_head(cands))) == int64_t{0})) {
-    return al_head(cands);
-  } else {
-    return xa_be_x64_pp_hbm_pick_cm(al_tail(cands), cm, bcm);
-  }
-}
-
-// local
 [[nodiscard]] AlVal xa_be_x64_pp_hbm_rw(auto xs, int64_t kreg, auto kv, auto cval, auto lbl_to_bid, auto live_in_m, int64_t ret_mask, auto acc) {
   if (al_is_null(xs)) {
     return al_reverse(acc);
@@ -5396,7 +5365,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
                 (!al_is_null(kv)) &&
                 (bc >= int64_t{5}) &&
                 (al_fx_mul(int64_t{2}, bc) > al_nth(int64_t{3}, sc))) {
-                return xa_be_x64_pp_hbm_pick_cm(
+                return xa_be_x64_pp_hbm_pick_reg(
                   sexp(
                     int64_t{3},
                     int64_t{14},

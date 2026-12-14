@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 211 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 203 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1308,7 +1308,7 @@ def xa_air_opt_l_sbpos_def_adds_fix_p(op, ins, fix_v):
                                 if al_eq(xa_air_v_op_tag(head(args)), sym("imm-i"))
                                 else None
                             )
-                            if al_equal(str(xa_air_v_dst_type(head(dsts))), "val")
+                            if al_equal(str(xa_air_v_param_type(head(dsts))), "val")
                             else None
                         )
                         if (tail(args) is None)
@@ -1351,7 +1351,7 @@ def xa_air_opt_l_sbpos_def_adds_fix_p(op, ins, fix_v):
                                         if al_equal(str(dty), "val")
                                         else None
                                     )
-                            )(xa_air_v_dst_type(head(dsts)))
+                            )(xa_air_v_param_type(head(dsts)))
                             if pairp(tail(tail(args)))
                             else None
                         )
@@ -1500,10 +1500,6 @@ def xa_air_opt_l_sbpos_prescan_rpo(rpo, blocks, has_cand, zero_m, vb_m, a7_m, fi
 def xa_air_opt_l_sbpos_map_inter_fold(m1, other):
     return al_map_fold((lambda acc, k, _v: (map_put(acc, k, True) if (k in other) else acc)), {}, m1)
 
-# True when every key of the boolean fact map `m1` is in `m2`: one native unsorted merge, no sorted `map-keys`.
-def xa_air_opt_l_sbpos_sub_p(m1, m2):
-    return (al_eq(m1, m2) or al_bool(al_num_eq(al_len(map_merge(m2, m1)), al_len(m2))))
-
 # Computes the key intersection of two boolean fact maps (every value is `t`): an operand contained in the other is
 # the result as is; otherwise the smaller map's keys are folded.
 def xa_air_opt_l_sbpos_map_inter(m1, m2):
@@ -1514,18 +1510,18 @@ def xa_air_opt_l_sbpos_map_inter(m1, m2):
     elif (al_num_eq(n1, 0) or al_num_eq(n2, 0)):
         return {}
     elif (n1 <= n2):
-        if al_truthy(xa_air_opt_l_sbpos_sub_p(m1, m2)):
+        if al_truthy(xa_air_v_set_keys_sub_p(m1, m2)):
             return m1
         else:
             return xa_air_opt_l_sbpos_map_inter_fold(m1, m2)
-    elif al_truthy(xa_air_opt_l_sbpos_sub_p(m2, m1)):
+    elif al_truthy(xa_air_v_set_keys_sub_p(m2, m1)):
         return m2
     else:
         return xa_air_opt_l_sbpos_map_inter_fold(m2, m1)
 
 # True when two boolean fact maps contain the exact same key set.
 def xa_air_opt_l_sbpos_map_eq_p(m1, m2):
-    return (xa_air_opt_l_sbpos_sub_p(m1, m2) if al_num_eq(al_len(m1), al_len(m2)) else None)
+    return (xa_air_v_set_keys_sub_p(m1, m2) if al_num_eq(al_len(m1), al_len(m2)) else None)
 
 # Lattice meet of two dataflow states (`'top` is the identity element).
 def xa_air_opt_l_sbpos_meet(s1, s2):
@@ -1958,13 +1954,6 @@ def xa_air_opt_l_sbpos_rw_rpo(rpo, blocks, in_m, info, folded_b1, blks_m):
         )
         return xa_air_opt_l_sbpos_rw_rpo(tail(rpo), blocks, in_m, info, fb1, bm1)
 
-# Builds a block-name -> block-index map across `blocks[i..n)`.
-def xa_air_opt_l_build_blkidx(blocks, i, n, acc):
-    if (i >= n):
-        return acc
-    else:
-        return xa_air_opt_l_build_blkidx(blocks, al_wrap((i + 1)), n, map_put(acc, xa_air_blk_name(al_vec_ref(blocks, i)), i))
-
 # Copies `blocks[0..nb)` into a list with `extra` appended.
 def xa_air_opt_l_append_blks(blocks, i, nb, extra, acc):
     if (i >= nb):
@@ -2394,16 +2383,6 @@ def xa_air_opt_l_sb_pos_core(blocks, blkidx, rr_opt, has_hnd, has_hcase):
                         else:
                             return cons(sblks, True)
 
-# Find 0-based parameter slot index of `pname` in `bparams`, or -1 if absent.
-# local
-def xa_air_opt_l_sc_param_pos(bparams, pname, j):
-    if (bparams is None):
-        return -1
-    elif al_equal(xa_air_v_param_name(head(bparams)), pname):
-        return j
-    else:
-        return xa_air_opt_l_sc_param_pos(tail(bparams), pname, al_wrap((j + 1)))
-
 # Push every incoming `'var` argument at slot `j` across `edges` onto `(wl . m)` when not yet visited.
 # local
 def xa_air_opt_l_sc_push_edges(edges, j, wl, m):
@@ -2444,7 +2423,7 @@ def xa_air_opt_l_sc_mut_wl(wl, m, valtbl, orig_blocks, in_edges_m):
             j = (
                 -1
                 if (edges is None)
-                else xa_air_opt_l_sc_param_pos(xa_air_blk_params(al_vec_ref(orig_blocks, b)), vn, 0)
+                else xa_air_h2l_bparam_pos(xa_air_blk_params(al_vec_ref(orig_blocks, b)), vn, 0)
             )
             p2 = (xa_air_opt_l_sc_push_edges(edges, j, head(p1), tail(p1)) if (j >= 0) else p1)
             return xa_air_opt_l_sc_mut_wl(head(p2), tail(p2), valtbl, orig_blocks, in_edges_m)
@@ -2699,23 +2678,6 @@ def xa_air_opt_dp_fast_sub(one, op, dty, args, facts, attrs, valtbl, ptr_m, add_
         return xa_air_opt_r2_dp_bw_mul_sub(op, args, valtbl, add_m0)
 
 # ---- Shared Closed-World Candidate & Escape Scanner (AIR-H and AIR-L) ----
-# Mark any string/symbol name inside raw/closure data payload tree `stk` as escaped.
-# local
-def xa_air_ipa2_scan_names(stk, esc_m):
-    if (stk is None):
-        return esc_m
-    else:
-        x = head(stk)
-        r = tail(stk)
-        if stringp(x):
-            return xa_air_ipa2_scan_names(r, map_put(esc_m, x, True))
-        elif (symbolp(x) and (not (x is None))):
-            return xa_air_ipa2_scan_names(r, map_put(esc_m, str(x), True))
-        elif pairp(x):
-            return xa_air_ipa2_scan_names(cons(head(x), cons(tail(x), r)), esc_m)
-        else:
-            return xa_air_ipa2_scan_names(r, esc_m)
-
 # Mark any `(sym name)` / `(imm-sym name)` / `(sym-addr name)` or closure/raw data payload name in `stk` as escaped.
 def xa_air_ipa2_scan_data(stk, esc_m):
     if (stk is None):
@@ -2733,7 +2695,7 @@ def xa_air_ipa2_scan_data(stk, esc_m):
         elif (pairp(tail(x)) and
             pairp(tail(tail(x))) and
             al_truthy((lambda k: (al_equal(k, "closure") or al_equal(k, "raw")))(str(nth(1, x))))):
-            return xa_air_ipa2_scan_data(r, xa_air_ipa2_scan_names([nth(2, x)], esc_m))
+            return xa_air_ipa2_scan_data(r, xa_air_dbp_mark_facts([nth(2, x)], esc_m))
         else:
             return xa_air_ipa2_scan_data(cons(head(x), cons(tail(x), r)), esc_m)
 
@@ -3123,19 +3085,6 @@ def xa_air_ipa_pl_gfp(fns, rpos, cands, ppl, rpl, bpl, rem: int):
         else:
             return [nth(0, r), nth(1, r), nth(2, r)]
 
-# True when `fs` contains `(kind want)`.
-# local
-def xa_air_ipa_pl_has_kind_p(fs, want):
-    if (fs is None):
-        return None
-    elif (pairp(head(fs)) and
-        al_equal(str(head(head(fs))), "kind") and
-        pairp(tail(head(fs))) and
-        al_equal(str(nth(1, head(fs))), want)):
-        return True
-    else:
-        return xa_air_ipa_pl_has_kind_p(tail(fs), want)
-
 # Add `(kind list)` fact to param list `ps` for indices marked in `src-m` under `key-pfx`.
 # local
 def xa_air_ipa_pl_stamp_ps(ps, key_pfx, idx: int, src_m, acc, chg):
@@ -3148,8 +3097,8 @@ def xa_air_ipa_pl_stamp_ps(ps, key_pfx, idx: int, src_m, acc, chg):
         add_p = (
             al_bool((not (src_m.get(k) is None))) and
             (
-                al_bool((not al_truthy(xa_air_ipa_pl_has_kind_p(fs, "list")))) and
-                al_bool((not al_truthy(xa_air_ipa_pl_has_kind_p(fs, "pair"))))
+                al_bool((not al_truthy(xa_air_sbb_has_kind_p(fs, "list")))) and
+                al_bool((not al_truthy(xa_air_sbb_has_kind_p(fs, "pair"))))
             )
         )
         return xa_air_ipa_pl_stamp_ps(tail(ps), key_pfx, al_wrap((idx + 1)), src_m, cons(
@@ -3184,8 +3133,8 @@ def xa_air_ipa_pl_rw_insts(insts, i: int, n: int, cands, rpl, lm, acc, chg):
             (
                 al_equal(op, "h.cdr") and
                 (
-                    al_bool((not al_truthy(xa_air_ipa_pl_has_kind_p(fs, "list")))) and
-                    al_bool((not al_truthy(xa_air_ipa_pl_has_kind_p(fs, "pair"))))
+                    al_bool((not al_truthy(xa_air_sbb_has_kind_p(fs, "list")))) and
+                    al_bool((not al_truthy(xa_air_sbb_has_kind_p(fs, "pair"))))
                 )
             )
             if al_truthy(is_pl)
@@ -4365,7 +4314,6 @@ def xa_air_ipa_lr_add_rng(fs, lo, hi):
             return cons(cons(["range", nlo, nhi], xa_air_ipa_lr_drop_rng(fs, None)), True)
 
 # Remove existing `(range ...)` facts from `fs`.
-# local
 def xa_air_ipa_lr_drop_rng(fs, acc):
     if (fs is None):
         return reverse(acc)
@@ -4531,17 +4479,10 @@ def xa_air_ipa_lr_apply_one(t0):
                 return xa_air_opt_unbox_tag_iv_fn(xa_air_opt_drop_dead_bp_fn(xa_air_opt_licm_fn(xa_air_opt_l_fn_pre(fn1r))))
 
 # local
-def xa_air_ipa_lr_apply_mk(fns, sh, acc):
-    if (fns is None):
-        return xa_air_list_to_vec(reverse(acc))
-    else:
-        return xa_air_ipa_lr_apply_mk(tail(fns), sh, cons(cons(head(fns), sh), acc))
-
-# local
 def xa_air_ipa_lr_apply_fns(fns, pris, cands, plen, rlen, blen, prng, brng, rrng, rel_m, acc):
     sh = [pris, cands, plen, rlen, blen, prng, brng, rrng, rel_m]
     if ((acc is None) and (xa_list_len(fns) >= 8)):
-        return xa_be_x64_vec_to_list(pmap_vec(xa_air_ipa_lr_apply_one, xa_air_ipa_lr_apply_mk(fns, sh, None)))
+        return xa_be_x64_vec_to_list(pmap_vec(xa_air_ipa_lr_apply_one, xa_air_opt_par_mk_tasks(fns, sh, None)))
     elif (fns is None):
         return reverse(acc)
     else:
@@ -4701,16 +4642,6 @@ def xa_air_ipa_svnm_x64_seed(fns, clean_m, deps_al):
         else:
             return xa_air_ipa_svnm_x64_seed(tail(fns), map_put(clean_m, nm, True), (deps_al if (ds is None) else cons(cons(nm, ds), deps_al)))
 
-# True when every callee name in `ds` remains in `clean-m`.
-# local
-def xa_air_ipa_svnm_x64_all_p(ds, clean_m):
-    if (ds is None):
-        return True
-    elif (not (head(ds) in clean_m)):
-        return None
-    else:
-        return xa_air_ipa_svnm_x64_all_p(tail(ds), clean_m)
-
 # GFP prune of callee-clean functions that cannot leave a non-zero `gs:[224]` MV marker.
 # local
 def xa_air_ipa_svnm_x64_prune(al, clean_m, keep, chg):
@@ -4724,7 +4655,7 @@ def xa_air_ipa_svnm_x64_prune(al, clean_m, keep, chg):
         ds = tail(head(al))
         if (not (nm in clean_m)):
             return xa_air_ipa_svnm_x64_prune(tail(al), clean_m, keep, chg)
-        elif al_truthy(xa_air_ipa_svnm_x64_all_p(ds, clean_m)):
+        elif al_truthy(xa_air_pwf_ro_cs_in_p(ds, clean_m)):
             return xa_air_ipa_svnm_x64_prune(tail(al), clean_m, cons(head(al), keep), chg)
         else:
             return xa_air_ipa_svnm_x64_prune(tail(al), map_del(clean_m, nm), keep, True)
@@ -4833,22 +4764,6 @@ def xa_air_opt_l_sc_sr_cascade(blks, blkidx, valtbl, rr, has_hnd, has_hcase, chg
             else:
                 return [sc_blks, sc_bi, True, sc_rr]
 
-# Marks vars in `ops` (edge args included) into map `m`.
-def xa_air_r2u64_mark_ops(ops, m):
-    if (ops is None):
-        return m
-    else:
-        op = head(ops)
-        tg = xa_air_v_op_tag(op)
-        if al_eq(tg, sym("var")):
-            return xa_air_r2u64_mark_ops(tail(ops), map_put(m, xa_air_v_op_arg1(op), True))
-        elif al_eq(tg, sym("blk-ref")):
-            return xa_air_r2u64_mark_ops(xa_append_fast(nth(2, op), tail(ops)), m)
-        elif al_eq(tg, sym("sw-arm")):
-            return xa_air_r2u64_mark_ops(cons(nth(2, op), tail(ops)), m)
-        else:
-            return xa_air_r2u64_mark_ops(tail(ops), m)
-
 # Collects vars consumed outside `(l.eq|l.ne X 0)` (car) and outside `(l.and X 7)` (cdr) across all blocks.
 def xa_air_r2u64_tq_blks(blocks: list[Any], b: int, nb: int, zq, aq):
     if (b >= nb):
@@ -4859,7 +4774,7 @@ def xa_air_r2u64_tq_blks(blocks: list[Any], b: int, nb: int, zq, aq):
         tm = xa_air_blk_term(blk)
         r = xa_air_r2u64_tq_is(iv, 0, al_len(iv), zq, aq)
         ta = (None if (tm is None) else xa_air_term_args(tm))
-        return xa_air_r2u64_tq_blks(blocks, al_wrap((b + 1)), nb, xa_air_r2u64_mark_ops(ta, head(r)), xa_air_r2u64_mark_ops(ta, tail(r)))
+        return xa_air_r2u64_tq_blks(blocks, al_wrap((b + 1)), nb, xa_air_dbp_mark_ops(ta, head(r)), xa_air_dbp_mark_ops(ta, tail(r)))
 
 # Instruction loop for `xa-air-r2u64-tq-blks`.
 # local
@@ -4887,7 +4802,7 @@ def xa_air_r2u64_tq_is(iv: list[Any], i: int, n: int, zq, aq):
             if al_truthy(two)
             else None
         )
-        return xa_air_r2u64_tq_is(iv, al_wrap((i + 1)), n, (zq if al_truthy(zt) else xa_air_r2u64_mark_ops(as_, zq)), (aq if al_truthy(at) else xa_air_r2u64_mark_ops(as_, aq)))
+        return xa_air_r2u64_tq_is(iv, al_wrap((i + 1)), n, (zq if al_truthy(zt) else xa_air_dbp_mark_ops(as_, zq)), (aq if al_truthy(at) else xa_air_dbp_mark_ops(as_, aq)))
 
 # Marks web operands bad when a guard's tag word (or two-var `l.or`) feeds anything but a fixnum test.
 def xa_air_r2u64_gd_bad(ks, m, def_m, vb_m, w_m, tq, two: int, bad_m):
@@ -5197,7 +5112,6 @@ def xa_air_r2u64_fxop_p(v, rmap, valtbl, hc_m):
     )
 
 # Counts `(var x)` operand uses in `ops` (edge args and switch arms included) into `m`.
-# local
 def xa_air_r2u64_ucnt_ops(ops, m):
     if (ops is None):
         return m

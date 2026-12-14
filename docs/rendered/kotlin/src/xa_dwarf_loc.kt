@@ -1001,13 +1001,13 @@ fun xaDwlA64FpMemOps(w: Any?, x16o: Any?, x17o: Any?, loadP: Any?): Any? {
 fun xaDwlSlotAdd(xs: Any?, x: Any?, acc: Any?): Any? {
     when {
         xs == null -> {
-            return xaDwcRevOnto(acc, listOf(x))
+            return xaObjWasmBs(acc, listOf(x))
         }
         xs.first == x -> {
-            return xaDwcRevOnto(acc, xs)
+            return xaObjWasmBs(acc, xs)
         }
         xs.first > x -> {
-            return xaDwcRevOnto(acc, Pair(x, xs))
+            return xaObjWasmBs(acc, Pair(x, xs))
         }
         else -> {
             return xaDwlSlotAdd(xs.second, x, Pair(xs.first, acc))
@@ -2906,7 +2906,7 @@ fun xaDwlCuAll(fs: Any?, funs: Any?, ftypes: Any?, img: Any?, vb: Any?, fnLocals
         val f = fs.first
         val flo = f[0]
         val fhi = f[1]
-        val jts1 = xaDwsSkipBelow(jts, flo)
+        val jts1 = xaMachoAdvInts(jts, flo)
         val rec = if (funs != null && f[3] != null && f[6] == 0L && !((xaDwlF64FnP(f[2], ftypes)) != null)) xaSbGetVal(f[2], funs) else null
         val pnames = if (rec == null) null else xaDwlParams(rec)
         val ptys = if (pnames == null) null else xaDwlFnPtypes(f[2], ftypes)

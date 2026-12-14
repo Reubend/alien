@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 85 fns, 0 structs | 10 effectful]
+// [Alien pure view (cpp) | 83 fns, 0 structs | 10 effectful]
 
 #include <any>
 #include <cstddef>
@@ -455,15 +455,6 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
   return (al_is_pair(r) && (!al_is_null(al_head(r))));
 }
 
-/// Extract parameter type strings from parsed Alien-S v2 parameter descriptors ((nm ty nil) ...).
-[[nodiscard]] AlVal xa_acr_param_types(auto params, auto acc) {
-  if (al_is_null(params)) {
-    return al_reverse(acc);
-  } else {
-    return xa_acr_param_types(al_tail(params), al_cons(al_nth(int64_t{1}, al_head(params)), acc));
-  }
-}
-
 /// True iff every element of a type-name list equals "val".
 [[nodiscard]] AlVal xa_acr_all_val_types_p(auto tys) {
   if (al_is_null(tys)) {
@@ -509,22 +500,10 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
   return xa_acr_merge_map_keys(al_map_keys(src), src, dst);
 }
 
-/// Collect label names from stock AIR (data ...) records into a membership map.
-[[nodiscard]] AlVal xa_acr_collect_air_data_names(auto items, auto acc) {
-  if (al_is_null(items)) {
-    return acc;
-  } else {
-    return xa_acr_collect_air_data_names(
-      al_tail(items),
-      xa_sb_put(al_nth(int64_t{0}, al_head(items)), true, acc)
-    );
-  }
-}
-
 /// Build the complete set of stock .data and AIR (data ...) labels to prevent collisions.
 // local
 [[nodiscard]] AlVal xa_acr_stock_data_names_from(auto items) {
-  return xa_acr_collect_air_data_names(
+  return xa_o2_total_candset_loop(
     items,
     xa_air_m4b_collect_data_lbls(xa_air_m4b_rt_data_opts(nullptr, nullptr), AlMap{})
   );
@@ -679,7 +658,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
         const auto params = al_nth(int64_t{1}, hdr);
         const auto rets = al_nth(int64_t{2}, hdr);
         const auto attrs = al_nth(int64_t{3}, hdr);
-        const auto ptypes = xa_acr_param_types(params, nullptr);
+        const auto ptypes = xa_o2_collect_rhss(params, nullptr);
         const auto arity = xa_list_len(ptypes);
         const auto aliases = xa_acr_collect_entry_aliases(attrs, nullptr);
         const auto ehit = xa_sb_get(nm, exp_sigs);
@@ -1054,7 +1033,6 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
 }
 
 /// Check explicit native ABI argument types, including the exact count.
-// local
 [[nodiscard]] AlVal xa_acr_asm_args_match(auto args, auto types, auto table) {
   if (al_is_null(args)) {
     return al_is_null(types);
@@ -1068,7 +1046,6 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
 }
 
 /// AIR's built-in verifier does not enforce handwritten call.rt signatures.
-// local
 [[nodiscard]] AlVal xa_acr_asm_signature_ok(auto args, auto rets, auto table, auto roots_m) {
   const auto root = xa_sb_get_val(xa_air_v_callee_name(args), roots_m);
   return al_or(
@@ -1095,7 +1072,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
     if (al_truthy(xa_air_v_any_call_op_p(op)) &&
       (!(al_truthy(xa_acr_asm_signature_ok(
         xa_air_inst_args(ins),
-        xa_acr_param_types(xa_air_inst_dsts(ins), nullptr),
+        xa_o2_collect_rhss(xa_air_inst_dsts(ins), nullptr),
         table,
         roots_m
       ))))) {

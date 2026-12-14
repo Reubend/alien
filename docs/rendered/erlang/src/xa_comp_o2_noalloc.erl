@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 168 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 163 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_o2_has_raw_struct_defuns/2, xa_o2_mod_has_raw_struct_p/1, xa_o2_noalloc_builtin1_p/1, xa_o2_noalloc_builtin2_p/3, xa_o2_noalloc_builtin_p/3, xa_o2_noalloc_push_cond/3, xa_o2_noalloc_push_case/3, xa_o2_noalloc_letstar_step/4, xa_o2_noalloc_body_loop/4, xa_o2_noalloc_body_ok_p/5, xa_o2_mres_build/3, xa_o2_noalloc_seed_with/6, xa_o2_noalloc_fixpt_step/7, xa_o2_noalloc_fixpt/4, xa_o2_compute_noalloc_with/3, xa_o2_total_seed_cands_with/9, xa_o2_total_candset_loop/2, xa_o2_total_cand_ok_p/6, xa_o2_total_prefilter/7, xa_o2_total_round_step/9, xa_o2_total_rounds/7, xa_o2_compute_totaltbl_with/2, xa_o2_ptypes_guard_free_p/1, xa_o2_total_guard_free/4, xa_o2_bce_ctr_typ_p/1, xa_o2_bce_len_op_typ/1, xa_o2_bce_ge0_len_op_p/1, xa_o2_bce_unshad_bi_p/3, xa_o2_bce_avl_true/2, xa_o2_bce_del_key/2, xa_o2_bce_env_shad/1, xa_o2_bce_env_tenv/1, xa_o2_bce_env_ge0/1, xa_o2_bce_env_lelen/1, xa_o2_bce_env_ltbnd/1, xa_o2_bce_env_maxk/1, xa_o2_bce_env_mk/6, xa_o2_bce_pred_typ/1, xa_o2_bce_add_ltbnd/3, xa_o2_bce_add_lelen/3, xa_o2_bce_add_maxk/3, xa_o2_bce_cmp_op/2, xa_o2_bce_fx_cmp_op_p/1, xa_o2_bce_known_fix_p/2, xa_o2_bce_len_call_var/4, xa_o2_bce_narrow_cmp_lt/7, xa_o2_bce_narrow_cmp_eq/6, xa_o2_bce_narrow_push/3, xa_o2_bce_narrow_loop/4, xa_o2_bce_narrow/5, xa_o2_bce_var_bounded_p/2, xa_o2_bce_ltbnd_bounded_p/2, xa_o2_bce_expr_bounded_p/4, xa_o2_bce_add_ge0_pair_p/5, xa_o2_bce_arg_ge0_p/4, xa_o2_bce_expr_lelen_pairs/4, xa_o2_bce_wrap_any_vars/2, xa_o2_bce_lelen_match_vk_p/4, xa_o2_bce_names_to_set/2, xa_o2_bce_filter_lelen_vals/3, xa_o2_bce_filter_ltbnd_vals/3, xa_o2_bce_purge_keys/5, xa_o2_bce_purge_targets_benv/2, xa_o2_bce_clear_names_benv/2, xa_o2_bce_shadow_names_benv/3, xa_o2_bce_bind_one_fact/7, xa_o2_bce_add_lelen_list/3, xa_o2_bce_count_bnd/3, xa_o2_bce_bind_let_facts/7, xa_o2_bce_self_pair_ok_p/5, xa_o2_bce_self_filter_lelen/5, xa_o2_bce_filter_ext_lelen/7, xa_o2_bce_self_lelen_ub_p/5, xa_o2_bce_has_pj_in_pairs_p/3, xa_o2_bce_self_step_ge0_p/7, xa_o2_bce_merge_self_ge0/9, xa_o2_bce_merge_ext_ge0/6, xa_o2_bce_mark_esc/2, xa_o2_bce_flags_all_zero_p/1, xa_o2_bce_record_call/11, xa_o2_bce_push_list/4, xa_o2_bce_push_andor/7, xa_o2_bce_push_cond/7, xa_o2_bce_push_case/4, xa_o2_bce_push_letstar/8, xa_o2_bce_push_list_tbl/5, xa_o2_bce_scan_loop/9, xa_o2_bce_seed_lelen/8, xa_o2_bce_seed_lelen_k/7, xa_o2_bce_seed_ge0/5, xa_o2_bce_any_ge0_p/1, xa_o2_bce_vec_typ_p/1, xa_o2_bce_seed_eql/3, xa_o2_bce_seed_eql_j/7, xa_o2_bce_seed_eql_k/7, xa_o2_bce_rel_param_ok_p/4, xa_o2_bce_name_count/3, xa_o2_bce_seed_lenk/6, xa_o2_bce_caller_info/3, xa_o2_bce_arg_ptype/4, xa_o2_bce_ptype_of/3, xa_o2_bce_same_var_p/3, xa_o2_bce_ext_eql_p/5, xa_o2_bce_self_pass_p/4, xa_o2_bce_eql_filter/8, xa_o2_bce_lenk_filter/8, xa_o2_bce_rel_merge/9, xa_o2_bce_collect_eql/3, xa_o2_bce_collect_lenk/3, xa_o2_bce_init_cands_with/10, xa_o2_bce_seed_fn_lelen/3, xa_o2_bce_seed_fn_ge0/3, xa_o2_bce_fn_benv0/5, xa_o2_bce_scan_defuns_with/9, xa_o2_bce_run_pass_with/10, xa_o2_bce_changed_names/4, xa_o2_bce_fixpt_dirty_with/11, xa_o2_bce_fixpt_with/11, xa_o2_bce_collect_ge0/3, xa_o2_bce_collect_lelen/3, xa_o2_bce_finalize/4, xa_o2_compute_bcetbl_with/4, xa_o2_fbip_seed_all/13, xa_o2_fbip_union_cands/6, xa_o2_fbip_filter_callers/4, xa_o2_lintbl_fbip/8, xa_o2_lintbl_task/1, xa_o2_compute_lintbl_mres/7, xa_ast_depth_push_vec/4, xa_ast_depth_scan_list/4, xa_ast_depth_loop/2, xa_ast_exceeds_depth_p/2, xa_ast_equal_push_vec/4, xa_ast_equal_step/3, xa_ast_equal_p/2, xa_o2_rw_keep_frec_p/1, xa_o2_rw_build_stubs/3, xa_o2_precompute_noalloc_retcnts/5, xa_o2_rw_collect_items/5, xa_o2_rw_chunk_loop/13, xa_o2_rw_chunk_worker/1, xa_o2_split_names_loop/5, xa_o2_mk_rw_tasks_loop/13, xa_o2_apply_rw_updates_mres/5, xa_o2_merge_rw_vec_mres/7, xa_o2_rw_defuns_par_mres/14, xa_o2_transform_mod_mres_opts/3, xa_o2_str_in_list_p/2, xa_o2_param_mlin_p/3, xa_o2_param_rlin_p/3, xa_o2_borrow_rawt_p/1, xa_o2_nth_or_nil/2, xa_o2_param_index/3, xa_o2_param_borrow_p/3, xa_o2_borrow_mset/4, xa_o2_pre_cap_guard/2, xa_o2_pre_call_cap_guard/3, xa_o2_pre_let_bnds_ok_p/1, xa_o2_pre_push_letstar/4, xa_o2_pre_push_cond/5, xa_o2_pre_push_case/3, xa_o2_pre_special_call_p/2, xa_o2_pre_check_call/9, xa_o2_pre_loop/5, xa_o2_pre_check_defuns_with/5, xa_o2_pre_seed_ffi_externs/2, xa_o2_precheck_mod_with/2, xa_o2_f64abi_count_f64/4]).
+-export([xa_o2_has_raw_struct_defuns/2, xa_o2_mod_has_raw_struct_p/1, xa_o2_noalloc_builtin1_p/1, xa_o2_noalloc_builtin2_p/3, xa_o2_noalloc_builtin_p/3, xa_o2_noalloc_push_cond/3, xa_o2_noalloc_push_case/3, xa_o2_noalloc_letstar_step/4, xa_o2_noalloc_body_loop/4, xa_o2_noalloc_body_ok_p/5, xa_o2_mres_build/3, xa_o2_noalloc_seed_with/6, xa_o2_noalloc_fixpt_step/7, xa_o2_noalloc_fixpt/4, xa_o2_compute_noalloc_with/3, xa_o2_total_seed_cands_with/9, xa_o2_total_candset_loop/2, xa_o2_total_cand_ok_p/6, xa_o2_total_prefilter/7, xa_o2_total_round_step/9, xa_o2_total_rounds/7, xa_o2_compute_totaltbl_with/2, xa_o2_ptypes_guard_free_p/1, xa_o2_total_guard_free/4, xa_o2_bce_ctr_typ_p/1, xa_o2_bce_len_op_typ/1, xa_o2_bce_ge0_len_op_p/1, xa_o2_bce_unshad_bi_p/3, xa_o2_bce_avl_true/2, xa_o2_bce_del_key/2, xa_o2_bce_env_shad/1, xa_o2_bce_env_tenv/1, xa_o2_bce_env_ge0/1, xa_o2_bce_env_lelen/1, xa_o2_bce_env_ltbnd/1, xa_o2_bce_env_maxk/1, xa_o2_bce_env_mk/6, xa_o2_bce_pred_typ/1, xa_o2_bce_add_ltbnd/3, xa_o2_bce_add_lelen/3, xa_o2_bce_add_maxk/3, xa_o2_bce_cmp_op/2, xa_o2_bce_fx_cmp_op_p/1, xa_o2_bce_known_fix_p/2, xa_o2_bce_len_call_var/4, xa_o2_bce_narrow_cmp_lt/7, xa_o2_bce_narrow_cmp_eq/6, xa_o2_bce_narrow_loop/4, xa_o2_bce_narrow/5, xa_o2_bce_var_bounded_p/2, xa_o2_bce_ltbnd_bounded_p/2, xa_o2_bce_expr_bounded_p/4, xa_o2_bce_add_ge0_pair_p/5, xa_o2_bce_arg_ge0_p/4, xa_o2_bce_expr_lelen_pairs/4, xa_o2_bce_wrap_any_vars/2, xa_o2_bce_lelen_match_vk_p/4, xa_o2_bce_names_to_set/2, xa_o2_bce_filter_lelen_vals/3, xa_o2_bce_filter_ltbnd_vals/3, xa_o2_bce_purge_keys/5, xa_o2_bce_purge_targets_benv/2, xa_o2_bce_clear_names_benv/2, xa_o2_bce_shadow_names_benv/3, xa_o2_bce_bind_one_fact/7, xa_o2_bce_add_lelen_list/3, xa_o2_bce_count_bnd/3, xa_o2_bce_bind_let_facts/7, xa_o2_bce_self_pair_ok_p/5, xa_o2_bce_self_filter_lelen/5, xa_o2_bce_filter_ext_lelen/7, xa_o2_bce_self_lelen_ub_p/5, xa_o2_bce_has_pj_in_pairs_p/3, xa_o2_bce_self_step_ge0_p/7, xa_o2_bce_merge_self_ge0/9, xa_o2_bce_merge_ext_ge0/6, xa_o2_bce_mark_esc/2, xa_o2_bce_flags_all_zero_p/1, xa_o2_bce_record_call/11, xa_o2_bce_push_andor/7, xa_o2_bce_push_cond/7, xa_o2_bce_push_case/4, xa_o2_bce_push_letstar/8, xa_o2_bce_push_list_tbl/5, xa_o2_bce_scan_loop/9, xa_o2_bce_seed_lelen/8, xa_o2_bce_seed_lelen_k/7, xa_o2_bce_seed_ge0/5, xa_o2_bce_vec_typ_p/1, xa_o2_bce_seed_eql/3, xa_o2_bce_seed_eql_j/7, xa_o2_bce_seed_eql_k/7, xa_o2_bce_rel_param_ok_p/4, xa_o2_bce_name_count/3, xa_o2_bce_seed_lenk/6, xa_o2_bce_caller_info/3, xa_o2_bce_arg_ptype/4, xa_o2_bce_ptype_of/3, xa_o2_bce_same_var_p/3, xa_o2_bce_ext_eql_p/5, xa_o2_bce_self_pass_p/4, xa_o2_bce_eql_filter/8, xa_o2_bce_lenk_filter/8, xa_o2_bce_rel_merge/9, xa_o2_bce_collect_eql/3, xa_o2_bce_collect_lenk/3, xa_o2_bce_init_cands_with/10, xa_o2_bce_seed_fn_lelen/3, xa_o2_bce_seed_fn_ge0/3, xa_o2_bce_fn_benv0/5, xa_o2_bce_scan_defuns_with/9, xa_o2_bce_run_pass_with/10, xa_o2_bce_changed_names/4, xa_o2_bce_fixpt_dirty_with/11, xa_o2_bce_fixpt_with/11, xa_o2_bce_collect_ge0/3, xa_o2_bce_collect_lelen/3, xa_o2_bce_finalize/4, xa_o2_compute_bcetbl_with/4, xa_o2_fbip_seed_all/13, xa_o2_fbip_union_cands/6, xa_o2_fbip_filter_callers/4, xa_o2_lintbl_fbip/8, xa_o2_lintbl_task/1, xa_o2_compute_lintbl_mres/7, xa_ast_depth_push_vec/4, xa_ast_depth_scan_list/4, xa_ast_depth_loop/2, xa_ast_exceeds_depth_p/2, xa_ast_equal_step/3, xa_ast_equal_p/2, xa_o2_rw_keep_frec_p/1, xa_o2_rw_build_stubs/3, xa_o2_precompute_noalloc_retcnts/5, xa_o2_rw_collect_items/5, xa_o2_rw_chunk_loop/13, xa_o2_rw_chunk_worker/1, xa_o2_split_names_loop/5, xa_o2_mk_rw_tasks_loop/13, xa_o2_apply_rw_updates_mres/5, xa_o2_merge_rw_vec_mres/7, xa_o2_rw_defuns_par_mres/14, xa_o2_transform_mod_mres_opts/3, xa_o2_param_mlin_p/3, xa_o2_param_rlin_p/3, xa_o2_borrow_rawt_p/1, xa_o2_nth_or_nil/2, xa_o2_param_index/3, xa_o2_param_borrow_p/3, xa_o2_borrow_mset/4, xa_o2_pre_cap_guard/2, xa_o2_pre_call_cap_guard/3, xa_o2_pre_let_bnds_ok_p/1, xa_o2_pre_push_letstar/4, xa_o2_pre_push_cond/5, xa_o2_pre_push_case/3, xa_o2_pre_special_call_p/2, xa_o2_pre_check_call/9, xa_o2_pre_loop/5, xa_o2_pre_check_defuns_with/5, xa_o2_pre_seed_ffi_externs/2, xa_o2_precheck_mod_with/2, xa_o2_f64abi_count_f64/4]).
 
 %% Scans all module functions to detect whether any raw unboxed struct is constructed.
 xa_o2_has_raw_struct_defuns(Names, Funs) ->
@@ -219,7 +219,7 @@ xa_o2_noalloc_body_loop(Stk, Funs, Curset, Hasraw) ->
                                                     false ->
                                                         Bnds = al_car(Args),
                                                         S1 = xa_push_let_rhss(Bnds, Shad, Rem),
-                                                        Nshad = xa_sym_set_add_list(xa_o2_let_bnd_names(Bnds, nil), Shad),
+                                                        Nshad = xa_sym_set_add_list(xa_cap_let_names(Bnds, nil), Shad),
                                                         xa_o2_noalloc_body_loop(xa_push_exprs_with(Nshad, S1, al_cdr(Args)), Funs, Curset, Hasraw)
                                                 end;
                                                 false -> case (Hn =:= "let*") of
@@ -410,7 +410,7 @@ xa_o2_total_seed_cands_with(Names, Funs, Fncaps, Globs, Tfn, Ftypes, Stypes, Mre
                     Frec = xa_sb_get_val(Fn, Funs),
                     Params = al_nth(2, Frec),
                     Body = al_nth(3, Frec),
-                    case al_null(xa_proper_list_p(Body)) of
+                    case al_null(xa_asm_proper_list_p(Body)) of
                         true -> xa_o2_total_seed_cands_with(al_cdr(Names), Funs, Fncaps, Globs, Tfn, Ftypes, Stypes, MresTbl, Acc);
                         false ->
                             Mhit = xa_sb_get_val(Fn, MresTbl),
@@ -1091,13 +1091,6 @@ xa_o2_bce_narrow_cmp_eq(Isfx, E1, E2, Benv, Funs, Mset) ->
         end
     end.
 
-%% Pushes sub-conditions tagged with truth polarity `wt` onto the BCE branch-refinement worklist.
-xa_o2_bce_narrow_push(Xs, Wt, Wl) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> Wl;
-        false -> xa_o2_bce_narrow_push(al_cdr(Xs), Wt, al_cons(al_cons(al_car(Xs), Wt), Wl))
-    end.
-
 %% Explicit-stack path-refiner propagating `and`/`or`/`not`, container predicates, and integer comparisons into `benv`.
 xa_o2_bce_narrow_loop(Wl, Benv, Funs, Mset) ->
     case (Wl =:= nil orelse Wl =:= []) of
@@ -1114,9 +1107,19 @@ xa_o2_bce_narrow_loop(Wl, Benv, Funs, Mset) ->
                     Args = al_cdr(E),
                     Shad = xa_o2_bce_env_shad(Benv),
                     case (al_truthy(Wt) andalso (Hn =:= "and")) of
-                        true -> xa_o2_bce_narrow_loop(xa_o2_bce_narrow_push(lists:reverse(Args), true, Rem), Benv, Funs, Mset);
+                        true -> xa_o2_bce_narrow_loop(
+                            xa_air_opt_kd_add_ref_aliases(lists:reverse(Args), true, Rem),
+                            Benv,
+                            Funs,
+                            Mset
+                        );
                         false -> case ((Wt =:= nil orelse Wt =:= []) andalso (Hn =:= "or")) of
-                            true -> xa_o2_bce_narrow_loop(xa_o2_bce_narrow_push(lists:reverse(Args), nil, Rem), Benv, Funs, Mset);
+                            true -> xa_o2_bce_narrow_loop(
+                                xa_air_opt_kd_add_ref_aliases(lists:reverse(Args), nil, Rem),
+                                Benv,
+                                Funs,
+                                Mset
+                            );
                             false -> case (((Hn =:= "not") orelse (Hn =:= "null")) andalso
                                 (is_list(Args) andalso Args =/= []) andalso
                                 al_null(al_cdr(Args)) andalso
@@ -1901,13 +1904,6 @@ xa_o2_bce_record_call(Hn, Args, Curfn, Mode, Benv, Pshad, Mset, Funs, Finfo, Tst
         end
     end.
 
-%% Pushes expressions paired with `(benv pshad)` onto the BCE call-site scanner stack.
-xa_o2_bce_push_list(Xs, Benv, Pshad, Stk) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> Stk;
-        false -> xa_o2_bce_push_list(al_cdr(Xs), Benv, Pshad, al_cons([al_car(Xs), Benv, Pshad], Stk))
-    end.
-
 %% Pushes `and`/`or` operands onto the BCE stack, refining `benv` across short-circuiting left-to-right conditions.
 xa_o2_bce_push_andor(Args, Isand, Benv, Pshad, Funs, Mset, Stk) ->
     case (Args =:= nil orelse Args =:= []) of
@@ -1942,7 +1938,7 @@ xa_o2_bce_push_cond(Cls, Benv, Pshad, Funs, Globs, Mset, Stk) ->
                         true -> Benv;
                         false -> xa_o2_bce_narrow(Tst, nil, Benv, Funs, Mset)
                     end,
-                    S1 = xa_o2_bce_push_list(Cbody, Tbenv, Pshad, Stk),
+                    S1 = xa_pure_push_items(Cbody, Tbenv, Pshad, Stk),
                     S2 = case al_truthy(Isdef) of
                         true -> S1;
                         false -> al_cons([Tst, Benv, Pshad], S1)
@@ -1958,7 +1954,7 @@ xa_o2_bce_push_case(Cls, Benv, Pshad, Stk) ->
         false ->
             Cl = al_car(Cls),
             S1 = case (is_list(Cl) andalso Cl =/= []) of
-                true -> xa_o2_bce_push_list(al_cdr(Cl), Benv, Pshad, Stk);
+                true -> xa_pure_push_items(al_cdr(Cl), Benv, Pshad, Stk);
                 false -> Stk
             end,
             xa_o2_bce_push_case(al_cdr(Cls), Benv, Pshad, S1)
@@ -1967,7 +1963,7 @@ xa_o2_bce_push_case(Cls, Benv, Pshad, Stk) ->
 %% Sequentially pushes `let*` RHSs, shadowing and propagating BCE facts into each subsequent binding and body.
 xa_o2_bce_push_letstar(Bnds, Lbody, Benv, Pshad, Tstate, Funs, Mset, Stk) ->
     case (Bnds =:= nil orelse Bnds =:= []) of
-        true -> xa_o2_bce_push_list(Lbody, Benv, Pshad, Stk);
+        true -> xa_pure_push_items(Lbody, Benv, Pshad, Stk);
         false ->
             B0 = al_car(Bnds),
             case (al_null((is_list(B0) andalso B0 =/= [])) orelse
@@ -2135,7 +2131,7 @@ xa_o2_bce_scan_loop(Stk, Curfn, Mode, Tstate, Funs, Globs, Mset, Finfo, Tbl) ->
                                     true -> xa_o2_bce_scan_loop(Rem, Curfn, Mode, Tstate, Funs, Globs, Mset, Finfo, Tbl);
                                     false ->
                                         Bnds = al_car(Args),
-                                        Bnames = xa_o2_let_bnd_names(Bnds, nil),
+                                        Bnames = xa_cap_let_names(Bnds, nil),
                                         B1 = xa_o2_bce_shadow_names_benv(Bnames, Mset, Benv),
                                         Nb0 = xa_o2_bce_bind_let_facts(Bnds, Bnds, Benv, B1, Tstate, Funs, Mset),
                                         Nb = xa_o2_bce_purge_targets_benv(Bnames, Nb0),
@@ -2169,7 +2165,7 @@ xa_o2_bce_scan_loop(Stk, Curfn, Mode, Tstate, Funs, Globs, Mset, Finfo, Tbl) ->
                                 end;
                                 'mv-let' -> case (al_null((is_list(Args) andalso Args =/= [])) orelse
                                     al_null(al_pairp(al_cdr(Args))) orelse
-                                    al_null(xa_proper_list_p(al_car(Args))) orelse
+                                    al_null(xa_asm_proper_list_p(al_car(Args))) orelse
                                     al_null(xa_o2_sc_all_syms_p(al_car(Args)))) of
                                     true -> xa_o2_bce_scan_loop(Rem, Curfn, Mode, Tstate, Funs, Globs, Mset, Finfo, Tbl);
                                     false ->
@@ -2179,7 +2175,7 @@ xa_o2_bce_scan_loop(Stk, Curfn, Mode, Tstate, Funs, Globs, Mset, Finfo, Tbl) ->
                                         xa_o2_bce_scan_loop(S1_3, Curfn, Mode, Tstate, Funs, Globs, Mset, Finfo, Tbl)
                                 end;
                                 lambda -> case (al_null((is_list(Args) andalso Args =/= [])) orelse
-                                    al_null(xa_proper_list_p(al_car(Args))) orelse
+                                    al_null(xa_asm_proper_list_p(al_car(Args))) orelse
                                     al_null(xa_o2_sc_all_syms_p(al_car(Args)))) of
                                     true -> xa_o2_bce_scan_loop(Rem, Curfn, Mode, Tstate, Funs, Globs, Mset, Finfo, Tbl);
                                     false ->
@@ -2397,16 +2393,6 @@ xa_o2_bce_seed_ge0(Pnames, Ptypes, Mset, Seen, Acc) ->
             )
     end.
 
-%% Returns `t` if any entry in a BCE `ge0` flag list is `1` (candidate non-negative parameter).
-xa_o2_bce_any_ge0_p(Flags) ->
-    case (Flags =:= nil orelse Flags =:= []) of
-        true -> nil;
-        false -> case (al_car(Flags) =:= 1) of
-            true -> true;
-            false -> xa_o2_bce_any_ge0_p(al_cdr(Flags))
-        end
-    end.
-
 %% True for a parameter type that may hold a vector (untyped, an indexed container, or a length-indexed vector).
 xa_o2_bce_vec_typ_p(Pt) ->
     case (Pt =:= 0) of
@@ -2569,7 +2555,7 @@ xa_o2_bce_caller_info(Curfn, Tstate, Funs) ->
     end,
     case ((Frec =:= nil orelse Frec =:= []) orelse (Fth =:= nil orelse Fth =:= [])) of
         true -> nil;
-        false -> al_cons(xa_param_names_list(al_nth(2, Frec), nil), al_car(Fth))
+        false -> al_cons(xa_be_leaf_sp_ty_list(al_nth(2, Frec), nil), al_car(Fth))
     end.
 
 %% Declared type of the caller parameter that argument `arg` names, when the name is a unique caller parameter that
@@ -2826,7 +2812,7 @@ xa_o2_bce_init_cands_with(Names, Mod, Hasexps, Expset, Tfn, Funs, Ftypes, MresTb
                                 false -> xa_analyze_fn_body_with(Params, Body)
                             end,
                             Mset = al_nth(2, Mres),
-                            Pnames = xa_param_names_list(Params, nil),
+                            Pnames = xa_be_leaf_sp_ty_list(Params, nil),
                             Fthit = xa_sb_get_val(Fn, Ftypes),
                             Ptypes = case (Fthit =:= nil orelse Fthit =:= []) of
                                 true -> nil;
@@ -2837,7 +2823,7 @@ xa_o2_bce_init_cands_with(Names, Mod, Hasexps, Expset, Tfn, Funs, Ftypes, MresTb
                             Eq0 = xa_o2_bce_seed_eql(Pnames, Ptypes, Mset),
                             Lk0 = xa_o2_bce_seed_lenk(Pnames, Ptypes, 0, Pnames, Mset, nil),
                             case ((Le0 =:= nil orelse Le0 =:= []) andalso
-                                al_null(xa_o2_bce_any_ge0_p(Ge0)) andalso
+                                al_null(xa_typ_has_one_p(Ge0)) andalso
                                 (Eq0 =:= nil orelse Eq0 =:= []) andalso
                                 (Lk0 =:= nil orelse Lk0 =:= [])) of
                                 true ->
@@ -2951,7 +2937,7 @@ xa_o2_bce_scan_defuns_with(Names, Mode, Funs, Globs, Ftypes, Stypes, Finfo, Mres
                     Benv0 = xa_o2_bce_fn_benv0(Fn, Funs, Ftypes, Tbl, Finfo),
                     Tstate = [Fn, Ftypes, Stypes, Mset, sound, Funs],
                     Ntbl = xa_o2_bce_scan_loop(
-                        xa_o2_bce_push_list(Body, Benv0, nil, nil),
+                        xa_pure_push_items(Body, Benv0, nil, nil),
                         Fn,
                         Mode,
                         Tstate,
@@ -2975,7 +2961,7 @@ xa_o2_bce_run_pass_with(Names, Tops, Mode, Funs, Globs, Ftypes, Stypes, Finfo, M
             Benv0 = xa_o2_bce_env_mk(nil, nil, nil, nil, nil, nil),
             Tstate = ["", Ftypes, Stypes, Tmset, sound, Funs],
             xa_o2_bce_scan_loop(
-                xa_o2_bce_push_list(Tops, Benv0, nil, nil),
+                xa_pure_push_items(Tops, Benv0, nil, nil),
                 "",
                 Mode,
                 Tstate,
@@ -3383,9 +3369,9 @@ end)))))),
             T1_1 = xa_o2_vlin_scan_defuns(ScanNames, Mod, Vcand),
             T2_1 = case ((Tops =:= nil orelse Tops =:= []) orelse al_null(xa_o2_body_mentions_tbl_loop(Tops, T1_1))) of
                 true -> T1_1;
-                false -> xa_o2_vlin_scan_loop(xa_o2_rlin_push3(Tops, nil, nil, nil), "", Mod, T1_1)
+                false -> xa_o2_vlin_scan_loop(xa_pure_push_items(Tops, nil, nil, nil), "", Mod, T1_1)
             end,
-            xa_o2_vlin_finalize(Names, Funs, T2_1, nil)
+            xa_o2_lin_finalize(Names, Funs, T2_1, nil)
     end,
     Mtbl = case (Mcand =:= nil orelse Mcand =:= []) of
         true -> nil;
@@ -3393,9 +3379,9 @@ end)))))),
             T1_2 = xa_o2_mlin_scan_defuns(ScanNames, Mod, Mcand),
             T2_2 = case ((Tops =:= nil orelse Tops =:= []) orelse al_null(xa_o2_body_mentions_tbl_loop(Tops, T1_2))) of
                 true -> T1_2;
-                false -> xa_o2_mlin_scan_loop(xa_o2_rlin_push3(Tops, nil, nil, nil), "", Mod, T1_2)
+                false -> xa_o2_mlin_scan_loop(xa_pure_push_items(Tops, nil, nil, nil), "", Mod, T1_2)
             end,
-            xa_o2_mlin_finalize(Names, Funs, T2_2, nil)
+            xa_o2_lin_finalize(Names, Funs, T2_2, nil)
     end,
     Rtbl = case (Rcand =:= nil orelse Rcand =:= []) of
         true -> nil;
@@ -3403,9 +3389,9 @@ end)))))),
             T1_3 = xa_o2_rlin_scan_defuns(ScanNames, Mod, Rcand),
             T2_3 = case ((Tops =:= nil orelse Tops =:= []) orelse al_null(xa_o2_body_mentions_tbl_loop(Tops, T1_3))) of
                 true -> T1_3;
-                false -> xa_o2_rlin_scan_loop(xa_o2_rlin_push3(Tops, nil, nil, nil), "", Mod, T1_3)
+                false -> xa_o2_rlin_scan_loop(xa_pure_push_items(Tops, nil, nil, nil), "", Mod, T1_3)
             end,
-            xa_o2_vlin_finalize(Names, Funs, T2_3, nil)
+            xa_o2_lin_finalize(Names, Funs, T2_3, nil)
     end,
     [Ctbl, Vtbl, Mtbl, Rtbl].
 
@@ -3447,7 +3433,7 @@ xa_o2_compute_lintbl_mres(Mod, Reuse, Noalloc0, Totaltbl0, Fseed, Hasraw, MresTb
     Tops = xa_cmod_xcmtops(Mod),
     Exps = xa_cmod_xcmexports(Mod),
     Hasexps = al_null((Exps =:= nil orelse Exps =:= [])),
-    Expset = xa_fp_build_exp_set(Exps, nil),
+    Expset = xa_str_list_to_avl(Exps, nil),
     ParP = (al_null(xa_cmod_sandbox_p(Mod)) andalso (xa_list_len(Names) >= 32)),
     Rv = case al_truthy(ParP) of
         true ->
@@ -3565,13 +3551,6 @@ xa_ast_exceeds_depth_p(X, Lim) ->
         false -> nil
     end.
 
-%% Pushes element pairs of two equal-length vectors onto the AST equality worklist.
-xa_ast_equal_push_vec(A, B, I, Stk) ->
-    case (I < 0) of
-        true -> Stk;
-        false -> xa_ast_equal_push_vec(A, B, al_wrap((I - 1)), al_cons(al_cons(al_at(A, I), al_at(B, I)), Stk))
-    end.
-
 %% Explicit-stack structural equality step for arbitrarily deep ASTs, avoiding runtime `equal`'s 512-level cap.
 xa_ast_equal_step(A, B, Stk) ->
     case (A =:= B) of
@@ -3628,7 +3607,7 @@ xa_ast_equal_step(A, B, Stk) ->
                 case (not (Na =:= al_len(B))) of
                     true -> nil;
                     false ->
-                        Nstk = xa_ast_equal_push_vec(A, B, al_wrap((Na - 1)), Stk),
+                        Nstk = xa_std_push_elems(A, B, al_wrap((Na - 1)), Stk),
                         case (Nstk =:= nil orelse Nstk =:= []) of
                             true -> true;
                             false -> xa_ast_equal_step(al_car(al_car(Nstk)), al_cdr(al_car(Nstk)), al_cdr(Nstk))
@@ -3859,7 +3838,7 @@ xa_o2_split_names_loop(Names, Remk, Q, R, Acc) ->
     true -> 1;
     false -> 0
 end)),
-            Sp = xa_take_drop(Names, Sz, nil),
+            Sp = xa_be_a64_par_take_drop(Names, Sz, nil),
             xa_o2_split_names_loop(
                 al_cdr(Sp),
                 al_wrap((Remk - 1)),
@@ -4174,17 +4153,6 @@ xa_o2_transform_mod_mres_opts(Mod0, Mres0, SkipGchk) ->
     ),
     [Mod2, Rwchg, Mres1].
 
-%% Linear string membership test used when querying FBIP linear-ownership parameter lists.
-% -spec xa_o2_str_in_list_p(string(), xa_comp_ana_str_list()) -> boolean().
-xa_o2_str_in_list_p(S, Xs) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> nil;
-        false -> case (S =:= al_car(Xs)) of
-            true -> true;
-            false -> xa_o2_str_in_list_p(S, al_cdr(Xs))
-        end
-    end.
-
 %% Queries whether a function parameter is certified for FBIP in-place HAMT map updates in `lintbl` (never a `&`
 %% borrow parameter, whose caller still owns the map).
 xa_o2_param_mlin_p(Fname, Pname, Mod) ->
@@ -4195,7 +4163,7 @@ xa_o2_param_mlin_p(Fname, Pname, Mod) ->
             Hit = xa_sb_get_val(Fname, Mtbl),
             case (not (Hit =:= nil orelse Hit =:= [])) of
                 true ->
-                    case al_truthy(xa_o2_str_in_list_p(Pname, Hit)) of
+                    case al_truthy(xa_str_in_list_p(Pname, Hit)) of
                         true ->
                             al_null(xa_o2_param_borrow_p(Fname, Pname, Mod));
                         false -> nil
@@ -4214,7 +4182,7 @@ xa_o2_param_rlin_p(Fname, Pname, Mod) ->
             Hit = xa_sb_get_val(Fname, Rtbl),
             case (not (Hit =:= nil orelse Hit =:= [])) of
                 true ->
-                    case al_truthy(xa_o2_str_in_list_p(Pname, Hit)) of
+                    case al_truthy(xa_str_in_list_p(Pname, Hit)) of
                         true ->
                             al_null(xa_o2_param_borrow_p(Fname, Pname, Mod));
                         false -> nil
@@ -4350,7 +4318,7 @@ xa_o2_pre_let_bnds_ok_p(Bnds) ->
             true -> nil;
             false -> B = al_car(Bnds),
             case ((is_list(B) andalso B =/= []) andalso
-                al_truthy(xa_proper_list_p(B)) andalso
+                al_truthy(xa_asm_proper_list_p(B)) andalso
                 is_atom(al_car(B)) andalso
                 al_pairp(al_cdr(B)) andalso
                 al_null(al_cdr(al_cdr(B)))) of
@@ -4376,7 +4344,7 @@ xa_o2_pre_push_cond(Cls, Lex, Funs, Globs, Stk) ->
         true -> Stk;
         false ->
             Cl = al_car(Cls),
-            case (al_null((is_list(Cl) andalso Cl =/= [])) orelse al_null(xa_proper_list_p(Cl))) of
+            case (al_null((is_list(Cl) andalso Cl =/= [])) orelse al_null(xa_asm_proper_list_p(Cl))) of
                 true -> error("Malformed cond clause");
                 false ->
                     Tst = al_car(Cl),
@@ -4402,7 +4370,7 @@ xa_o2_pre_push_case(Cls, Lex, Stk) ->
         true -> Stk;
         false ->
             Cl = al_car(Cls),
-            case (al_null((is_list(Cl) andalso Cl =/= [])) orelse al_null(xa_proper_list_p(Cl))) of
+            case (al_null((is_list(Cl) andalso Cl =/= [])) orelse al_null(xa_asm_proper_list_p(Cl))) of
                 true -> error("Malformed case clause");
                 false ->
                     S1 = xa_push_exprs_with(Lex, Stk, al_cdr(Cl)),
@@ -4536,7 +4504,7 @@ xa_o2_pre_loop(Stk, Funs, Globs, Cspec, Intop) ->
                                         false ->
                                             Bnds = al_car(Args),
                                             S1 = xa_push_let_rhss(Bnds, Lex, Rem),
-                                            Nlex = xa_sym_set_add_list(xa_o2_let_bnd_names(Bnds, nil), Lex),
+                                            Nlex = xa_sym_set_add_list(xa_cap_let_names(Bnds, nil), Lex),
                                             xa_o2_pre_loop(xa_push_exprs_with(Nlex, S1, al_cdr(Args)), Funs, Globs, Cspec, Intop)
                                     end;
                                     'let*' -> case ((Argc < 1) orelse al_null(xa_o2_pre_let_bnds_ok_p(al_car(Args)))) of
@@ -4550,7 +4518,7 @@ xa_o2_pre_loop(Stk, Funs, Globs, Cspec, Intop) ->
                                                 Intop
                                             )
                                     end;
-                                    'mv-let' -> case ((Argc < 2) orelse al_null(xa_proper_list_p(al_car(Args)))) of
+                                    'mv-let' -> case ((Argc < 2) orelse al_null(xa_asm_proper_list_p(al_car(Args)))) of
                                         true -> error("Malformed mv-let form");
                                         false ->
                                             _Idok = xa_pure_id_chk(al_car(Args)),
@@ -4564,7 +4532,7 @@ xa_o2_pre_loop(Stk, Funs, Globs, Cspec, Intop) ->
                                                 Intop
                                             )
                                     end;
-                                    lambda -> case ((Argc < 1) orelse al_null(xa_proper_list_p(al_car(Args)))) of
+                                    lambda -> case ((Argc < 1) orelse al_null(xa_asm_proper_list_p(al_car(Args)))) of
                                         true -> error("Malformed lambda form");
                                         false -> case (xa_list_len(al_car(Args)) > 1030) of
                                             true -> error("Too many function parameters (max 1030)");
@@ -4704,9 +4672,9 @@ xa_o2_pre_check_defuns_with(Names, Funs, Globs, Cspec, MresTbl) ->
                         true -> xa_o2_pre_check_defuns_with(al_cdr(Names), Funs, Globs, Cspec, MresTbl);
                         false -> case (xa_list_len(Params) > 1030) of
                             true -> error("Too many function parameters (max 1030)");
-                            false -> case (al_null(xa_proper_list_p(Params)) orelse
+                            false -> case (al_null(xa_asm_proper_list_p(Params)) orelse
                                 al_null(xa_o2_sc_all_syms_p(Params)) orelse
-                                al_null(xa_proper_list_p(Body))) of
+                                al_null(xa_asm_proper_list_p(Body))) of
                                 true -> error(("Malformed defun form: " ++ Fn));
                                 false -> Mhit = xa_sb_get_val(Fn, MresTbl),
                                 Mc = case (not (Mhit =:= nil orelse Mhit =:= [])) of

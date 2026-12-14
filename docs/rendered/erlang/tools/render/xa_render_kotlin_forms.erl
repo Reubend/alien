@@ -222,91 +222,161 @@ xar_kt_emit_mvlet(Vars, Prod, Body, Lvl, Env, Stbl) ->
             {values, Env2, (Pad ++ Kw ++ Lhs ++ " = " ++ Rhs ++ "\n")}
     end.
 
+%% Tail-recursively render arbitrarily deep nested Kotlin `if`/`when` statements in O(1) stack and O(N) time.
+% local
+% -spec xar_kt_ifcond_loop(any(), string(), any(), any(), any()) -> string().
+xar_kt_ifcond_loop(Work, Mode, Env, Stbl, Acc) ->
+    case (Work =:= nil orelse Work =:= []) of
+        true -> bytes_concat(lists:reverse(Acc));
+        false ->
+            Fr = al_car(Work),
+            Rem = al_cdr(Work),
+            Tag = al_at(Fr, 0),
+            case (Tag =:= raw) of
+                true -> xar_kt_ifcond_loop(Rem, Mode, Env, Stbl, al_cons(al_at(Fr, 1), Acc));
+                false -> case (Tag =:= stmts) of
+                    true -> xar_kt_ifcond_loop(
+                        Rem,
+                        Mode,
+                        Env,
+                        Stbl,
+                        al_cons(xar_kt_render_stmts(al_at(Fr, 1), Mode, al_at(Fr, 2), Env, Stbl, nil), Acc)
+                    );
+                    false -> case (Tag =:= stmt) of
+                        true -> E = al_at(Fr, 1),
+                        Lvl = al_at(Fr, 2),
+                        Ip = xar_if_parts(E),
+                        case (not (Ip =:= nil orelse Ip =:= [])) of
+                            true -> xar_kt_ifcond_loop(
+                                al_cons(al_vec(['if-chain', al_at(Ip, 0), al_at(Ip, 1), al_at(Ip, 2), Lvl, true]), Rem),
+                                Mode,
+                                Env,
+                                Stbl,
+                                Acc
+                            );
+                            false -> case ((is_list(E) andalso E =/= []) andalso is_atom(al_car(E)) andalso (al_car(E) =:= 'cond')) of
+                                true -> Pad = xar_kt_indent(Lvl),
+                                xar_kt_ifcond_loop(
+                                    [al_vec(['cond-br', al_cdr(E), al_wrap((Lvl + 1)), nil]) | al_cons(al_vec([raw, (Pad ++ "}\n")]), Rem)],
+                                    Mode,
+                                    Env,
+                                    Stbl,
+                                    al_cons((Pad ++ "when {\n"), Acc)
+                                );
+                                false -> xar_kt_ifcond_loop(
+                                    Rem,
+                                    Mode,
+                                    Env,
+                                    Stbl,
+                                    al_cons(xar_kt_render_stmts([E], Mode, Lvl, Env, Stbl, nil), Acc)
+                                )
+                            end
+                        end;
+                        false -> case (Tag =:= 'if-chain') of
+                            true -> Tst = al_at(Fr, 1),
+                            Thn = al_at(Fr, 2),
+                            Els = al_at(Fr, 3),
+                            Lvl_1 = al_at(Fr, 4),
+                            IsFirst = al_at(Fr, 5),
+                            Pad_1 = xar_kt_indent(Lvl_1),
+                            Cstr = xar_indent_cont(xar_kt_strip_outer_parens(xar_kt_render_cond(Tst, Env, Stbl)), Pad_1),
+                            Hdr = (Pad_1 ++ case al_truthy(IsFirst) of
+    true -> "if (";
+    false -> "} else if ("
+end ++ Cstr ++ ") {\n"),
+                            Eip = xar_if_parts(Els),
+                            After = case (not (Eip =:= nil orelse Eip =:= [])) of
+                                true -> al_cons(al_vec(['if-chain', al_at(Eip, 0), al_at(Eip, 1), al_at(Eip, 2), Lvl_1, nil]), Rem);
+                                false -> case ((Els =:= nil orelse Els =:= []) andalso (Mode =:= "void")) of
+                                    true -> al_cons(al_vec([raw, (Pad_1 ++ "}\n")]), Rem);
+                                    false -> [al_vec([raw, (Pad_1 ++ "} else {\n")]) | [al_vec([stmt, Els, al_wrap((Lvl_1 + 1))]) | al_cons(al_vec([raw, (Pad_1 ++ "}\n")]), Rem)]]
+                                end
+                            end,
+                            xar_kt_ifcond_loop(
+                                al_cons(al_vec([stmt, Thn, al_wrap((Lvl_1 + 1))]), After),
+                                Mode,
+                                Env,
+                                Stbl,
+                                al_cons(Hdr, Acc)
+                            );
+                            false -> Clauses = al_at(Fr, 1),
+                            Lvl_2 = al_at(Fr, 2),
+                            HasDef = al_at(Fr, 3),
+                            case (not (is_list(Clauses) andalso Clauses =/= [])) of
+                                true ->
+                                    Acc2 = case (al_truthy(HasDef) orelse (Mode =:= "void")) of
+                                        true -> Acc;
+                                        false ->
+                                            Pad_2 = xar_kt_indent(Lvl_2),
+                                            al_cons((Pad_2 ++ "else -> {\n" ++ xar_kt_emit_pass(Mode, al_wrap((Lvl_2 + 1))) ++ Pad_2 ++ "}\n"), Acc)
+                                    end,
+                                    xar_kt_ifcond_loop(Rem, Mode, Env, Stbl, Acc2);
+                                false ->
+                                    Cl = al_car(Clauses),
+                                    Crem = al_cdr(Clauses),
+                                    case (not (is_list(Cl) andalso Cl =/= [])) of
+                                        true -> xar_kt_ifcond_loop(al_cons(al_vec(['cond-br', Crem, Lvl_2, HasDef]), Rem), Mode, Env, Stbl, Acc);
+                                        false ->
+                                            Tst_1 = al_car(Cl),
+                                            Body = case al_null(al_cdr(Cl)) of
+                                                true -> [Tst_1];
+                                                false -> al_cdr(Cl)
+                                            end,
+                                            IsElse = (((Tst_1 =:= true) andalso al_null(maps:get("t", xar_env_rmap(Env), nil))) orelse
+                                                ((is_list(Tst_1) andalso Tst_1 =/= []) andalso
+                                                    (al_car(Tst_1) =:= quote) andalso
+                                                    (al_car(al_cdr(Tst_1)) =:= true))),
+                                            Pad_3 = xar_kt_indent(Lvl_2),
+                                            Lhs = case al_truthy(IsElse) of
+                                                true -> "else";
+                                                false -> xar_indent_cont(xar_kt_render_cond(Tst_1, Env, Stbl), Pad_3)
+                                            end,
+                                            NextBr = al_vec([
+                                                'cond-br',
+                                                case al_truthy(IsElse) of
+                                                    true -> nil;
+                                                    false -> Crem
+                                                end,
+                                                Lvl_2,
+                                                case HasDef of AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1; _ -> IsElse end
+                                            ]),
+                                            xar_kt_ifcond_loop(
+                                                xar_ifcond_push_body(
+                                                    Body,
+                                                    al_wrap((Lvl_2 + 1)),
+                                                    [al_vec([raw, (Pad_3 ++ "}\n")]) | al_cons(NextBr, Rem)]
+                                                ),
+                                                Mode,
+                                                Env,
+                                                Stbl,
+                                                al_cons((Pad_3 ++ Lhs ++ " -> {\n"), Acc)
+                                            )
+                                    end
+                            end
+                        end
+                    end
+                end
+            end
+    end.
+
 %% Render nested `(if ...)` trees as flat Kotlin `if (...) { ... } else if (...) { ... } else { ... }` chains.
 % local
 % -spec xar_kt_render_if_chain(any(), any(), any(), string(), integer(), any(), any(), boolean(), any()) -> string().
 xar_kt_render_if_chain(Tst, Thn, Els, Mode, Lvl, Env, Stbl, IsFirst, Acc) ->
-    Pad = xar_kt_indent(Lvl),
-    Cstr = xar_indent_cont(xar_kt_strip_outer_parens(xar_kt_render_cond(Tst, Env, Stbl)), Pad),
-    Hdr = (Pad ++ case al_truthy(IsFirst) of
-    true -> "if (";
-    false -> "} else if ("
-end ++ Cstr ++ ") {\n"),
-    ThnS = xar_kt_render_stmts([Thn], Mode, al_wrap((Lvl + 1)), Env, Stbl, nil),
-    Acc1 = [ThnS | al_cons(Hdr, Acc)],
-    case ((is_list(Els) andalso Els =/= []) andalso
-        is_atom(al_car(Els)) andalso
-        (al_car(Els) =:= 'if') andalso
-        (xar_proper_list_len(al_cdr(Els)) >= 2)) of
-        true -> Ea = al_cdr(Els),
-        Et = al_car(Ea),
-        Eth = al_car(al_cdr(Ea)),
-        Eel = case al_pairp(al_cdr(al_cdr(Ea))) of
-            true -> al_car(al_cdr(al_cdr(Ea)));
-            false -> nil
-        end,
-        xar_kt_render_if_chain(Et, Eth, Eel, Mode, Lvl, Env, Stbl, nil, Acc1);
-        false -> case ((Els =:= nil orelse Els =:= []) andalso (Mode =:= "void")) of
-            true -> bytes_concat(lists:reverse(al_cons((Pad ++ "}\n"), Acc1)));
-            false -> ElsS = xar_kt_render_stmts([Els], Mode, al_wrap((Lvl + 1)), Env, Stbl, nil),
-            bytes_concat(lists:reverse([(Pad ++ "}\n") | [ElsS | al_cons((Pad ++ "} else {\n"), Acc1)]]))
-        end
-    end.
+    xar_kt_ifcond_loop([al_vec(['if-chain', Tst, Thn, Els, Lvl, IsFirst])], Mode, Env, Stbl, Acc).
 
-%% Emit Kotlin `when { ... }` branches for `(cond ...)` clauses.
-% local
-% -spec xar_kt_render_cond_branches(any(), string(), integer(), any(), any(), boolean(), any()) -> string().
-xar_kt_render_cond_branches(Clauses, Mode, Lvl, Env, Stbl, HasDef, Acc) ->
-    case (not (is_list(Clauses) andalso Clauses =/= [])) of
-        true ->
-            Pad = xar_kt_indent(Lvl),
-            Acc2 = case (al_truthy(HasDef) orelse (Mode =:= "void")) of
-                true -> Acc;
-                false -> al_cons((Pad ++ "else -> {\n" ++ xar_kt_emit_pass(Mode, al_wrap((Lvl + 1))) ++ Pad ++ "}\n"), Acc)
-            end,
-            bytes_concat(lists:reverse(Acc2));
-        false ->
-            Cl = al_car(Clauses),
-            Rem = al_cdr(Clauses),
-            case (not (is_list(Cl) andalso Cl =/= [])) of
-                true -> xar_kt_render_cond_branches(Rem, Mode, Lvl, Env, Stbl, HasDef, Acc);
-                false ->
-                    Tst = al_car(Cl),
-                    Body = case al_null(al_cdr(Cl)) of
-                        true -> [Tst];
-                        false -> al_cdr(Cl)
-                    end,
-                    IsElse = (((Tst =:= true) andalso al_null(maps:get("t", xar_env_rmap(Env), nil))) orelse
-                        ((is_list(Tst) andalso Tst =/= []) andalso
-                            (al_car(Tst) =:= quote) andalso
-                            (al_car(al_cdr(Tst)) =:= true))),
-                    Pad_1 = xar_kt_indent(Lvl),
-                    Lhs = case al_truthy(IsElse) of
-                        true -> "else";
-                        false -> xar_indent_cont(xar_kt_render_cond(Tst, Env, Stbl), Pad_1)
-                    end,
-                    Bstr = xar_kt_render_stmts(Body, Mode, al_wrap((Lvl + 1)), Env, Stbl, nil),
-                    xar_kt_render_cond_branches(
-                        case al_truthy(IsElse) of
-                            true -> nil;
-                            false -> Rem
-                        end,
-                        Mode,
-                        Lvl,
-                        Env,
-                        Stbl,
-                        case HasDef of AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1; _ -> IsElse end,
-                        al_cons((Pad_1 ++ Lhs ++ " -> {\n" ++ Bstr ++ Pad_1 ++ "}\n"), Acc)
-                    )
-            end
-    end.
-
-%% Render `(cond ...)` as an idiomatic Kotlin `when { ... }` block.
+%% Render `(cond ...)` as an idiomatic Kotlin `when { ... }` block in O(1) stack and O(N) time.
 % local
 % -spec xar_kt_render_cond_stmt(any(), string(), integer(), any(), any()) -> string().
 xar_kt_render_cond_stmt(Clauses, Mode, Lvl, Env, Stbl) ->
     Pad = xar_kt_indent(Lvl),
-    (Pad ++ "when {\n" ++ xar_kt_render_cond_branches(Clauses, Mode, al_wrap((Lvl + 1)), Env, Stbl, nil, nil) ++ Pad ++ "}\n").
+    xar_kt_ifcond_loop(
+        [al_vec(['cond-br', Clauses, al_wrap((Lvl + 1)), nil]), al_vec([raw, (Pad ++ "}\n")])],
+        Mode,
+        Env,
+        Stbl,
+        [(Pad ++ "when {\n")]
+    ).
 
 %% Render a list of `(case ...)` datum keys as comma-separated Kotlin `when` branch keys.
 % local

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 188 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 181 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -17,15 +17,6 @@ alien_truthy_always!(i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, us
 fn al_truthy<T: AlienTruthy + ?Sized>(x: &T) -> bool { x.is_alien_truthy() }
 fn al_or<T: AlienTruthy>(a: T, b: impl FnOnce() -> T) -> T { if a.is_alien_truthy() { a } else { b() } } // first non-nil operand
 fn al_wrap(x: i64) -> i64 { (x << 3) >> 3 } // fixnum ops wrap at 61 bits
-
-/// Builds a list of `n` `0` (`any`) gradual-type tags.
-pub fn xa_typ_mk_zeros(n: Val, acc: Val) -> Val {
-    if (n <= 0) {
-        acc
-    } else {
-        xa_typ_mk_zeros((n - 1), cons(0, acc))
-    }
-}
 
 /// Returns the tail (result-producing) expression of a `progn`/`let`/clause body list.
 pub fn xa_typ_last_expr(xs: Val) -> Val {
@@ -121,15 +112,6 @@ pub fn xa_typ_quote_type(qv: Val) -> Val {
     }
 }
 
-/// Queues short-circuit operands that must have the selected truth value.
-pub fn xa_typ_f64_push_tests(tests: Val, truth: Val, stk: Val) -> Val {
-    if pairp(tests) {
-        xa_typ_f64_push_tests(tail(tests), truth, cons(cons(head(tests), truth), stk))
-    } else {
-        stk
-    }
-}
-
 /// Names the scalar type a 1-argument numeric predicate proves about its argument, or `nil` for every other
 /// builtin: `f64p` proves `f64`, `integerp` proves the exact `int`, and `fixnump` proves the 61-bit `i64`.
 pub fn xa_typ_scalar_pred_target(name: Val) -> Val {
@@ -158,7 +140,7 @@ pub fn xa_typ_f64_test_vars(stk: Val, env: Val, funs: Val, mset: Val, acc: Val) 
             let args = tail(test);
             if ((al_truthy(&(truth)) && (c0 == 97) && (hn == "and")) ||
                 (truth.is_none() && (c0 == 111) && (hn == "or"))) {
-                xa_typ_f64_test_vars(xa_typ_f64_push_tests(args, truth, rem), env, funs, mset, acc)
+                xa_typ_f64_test_vars(xa_air_l_cw_tself_seq_all(args, truth, rem), env, funs, mset, acc)
             } else if (((c0 == 101) || (c0 == 95)) && pairp(args) && pairp(tail(args)) && tail(tail(args)).is_none()) {
                 let eqf = xa_sym_mono_eq_fact(hn, args, env, funs, mset, truth);
                 xa_typ_f64_test_vars(rem, env, funs, mset, (if eqf.is_none() { acc } else { cons(eqf, acc) }))
@@ -1574,7 +1556,7 @@ pub fn xa_typ_infer_round(names: Val, funs: Val, ftypes: Val, stypes: Val, msets
                 if ((inf == 0) || (inf == "nil")) {
                     xa_typ_infer_round(tail(names), funs, ftypes, stypes, msets)
                 } else {
-                    let nptypes = (if ptypes.is_none() { xa_typ_mk_zeros(xa_list_len(params), None) } else { ptypes });
+                    let nptypes = (if ptypes.is_none() { xa_air_rt_pal_zeros(xa_list_len(params), None) } else { ptypes });
                     xa_typ_infer_round(tail(names), funs, xa_sb_put(fn_, cons(nptypes, inf), ftypes), stypes, msets)
                 }
             }
@@ -2210,15 +2192,6 @@ pub fn xa_typ_chk_case_cls(cls: Val, hasdef: Val, env: Val, exp: Val, stk: Val) 
     }
 }
 
-/// Pushes a list of expressions onto the typecheck stack with unconstrained (`0`) expected return type.
-pub fn xa_typ_chk_push_all0(exprs: Val, env: Val, stk: Val) -> Val {
-    if exprs.is_none() {
-        stk
-    } else {
-        xa_typ_chk_push_all0(tail(exprs), env, cons(vec![head(exprs), env, 0], stk))
-    }
-}
-
 /// Defers an `opt:*` mismatch against a nil-accepting target to `xa-gtyp-check-mod-lim` when `?has_gen` is set,
 /// because flow-sensitive nullable narrowing runs in `xa-gtyp-check-mod-lim` rather than the legacy mono pass.
 pub fn xa_typ_opt_defer_p(ta: Val, exp: Val, stypes: Val) -> Val {
@@ -2497,7 +2470,7 @@ pub fn xa_typ_chk_call(hn: Val, args: Val, expr: Val, env: Val, exp: Val, rem: V
         true
     };
     if (al_truthy(&(ok1)) && al_truthy(&(ok2))) {
-        xa_typ_chk_loop(xa_typ_chk_push_all0(args, env, rem), state)
+        xa_typ_chk_loop(xa_air_rt_s_src_edges(args, env, rem), state)
     } else {
         None
     }
@@ -2564,7 +2537,7 @@ pub fn xa_typ_chk_loop(stk: Val, state: Val) -> Val {
             let hd = head(expr);
             let args = tail(expr);
             if symbolp(hd).is_none() {
-                xa_typ_chk_loop(xa_typ_chk_push_all0(expr, env, rem), state)
+                xa_typ_chk_loop(xa_air_rt_s_src_edges(expr, env, rem), state)
             } else {
                 let __xar_case_k = hd;
                 if __xar_case_k == sym("quote") {
@@ -2589,7 +2562,7 @@ pub fn xa_typ_chk_loop(stk: Val, state: Val) -> Val {
                     if al_truthy(&(xa_typ_chk_ret(expr, env, exp, state))) {
                         let lh = xa_parse_lambda_hdr(args);
                         let nenv = xa_typ_env_shadow(nth(1, lh), env);
-                        xa_typ_chk_loop(xa_typ_chk_push_all0(nth(4, lh), nenv, rem), state)
+                        xa_typ_chk_loop(xa_air_rt_s_src_edges(nth(4, lh), nenv, rem), state)
                     } else {
                         None
                     }
@@ -2630,7 +2603,7 @@ pub fn xa_typ_chk_loop(stk: Val, state: Val) -> Val {
                     xa_typ_chk_loop(s2, state)
                 } else if __xar_case_k == sym("error") {
                     if ((xa_sb_has_p("error", env)).is_none() && (xa_sb_has_p("error", nth(5, state))).is_none()) {
-                        xa_typ_chk_loop(xa_typ_chk_push_all0(args, env, rem), state)
+                        xa_typ_chk_loop(xa_air_rt_s_src_edges(args, env, rem), state)
                     } else {
                         xa_typ_chk_call("error", args, expr, env, exp, rem, state)
                     }
@@ -2644,7 +2617,7 @@ pub fn xa_typ_chk_loop(stk: Val, state: Val) -> Val {
                                 None
                             }
                         } else if (hn == "__xa_contract_fail") {
-                            xa_typ_chk_loop(xa_typ_chk_push_all0(args, env, rem), state)
+                            xa_typ_chk_loop(xa_air_rt_s_src_edges(args, env, rem), state)
                         } else if (hn == "__xa_uniq") {
                             if al_truthy(&(xa_mty_marker_spec(args))) {
                                 if al_truthy(&(xa_mty_legacy_inner_p(args))) {
@@ -2786,17 +2759,6 @@ pub fn xa_gtyp_mk_opt(t0: Val) -> Val {
     xa_gtyp_mk_opt_k(t0, None)
 }
 
-/// Tail-recursive structural membership test deduplicating closed-union members.
-pub fn xa_gtyp_or_member_p(m: Val, xs: Val) -> Val {
-    if xs.is_none() {
-        None
-    } else if (head(xs) == m) {
-        true
-    } else {
-        xa_gtyp_or_member_p(m, tail(xs))
-    }
-}
-
 /// Adds one member to a closed-union accumulator `(reversed-members . nullable-flag)`, flattening nested
 /// `("or" ...)` and join-synthesized `("ja" ...)`, extracting `"nil"` / `("?" T)` nullability, dropping bottom
 /// and duplicates; explicit `("ea")` yields `'ea`, inferred `nil` yields `'any`, and an overflowing `"ja"` yields `'over`.
@@ -2825,7 +2787,7 @@ pub fn xa_gtyp_or_add(m: Val, acc: Val) -> Val {
         xa_gtyp_or_add(nth(1, m), cons(head(acc), true))
     } else if (pairp(m) && (head(m) == "or")) {
         xa_gtyp_or_add_list(nth(1, m), acc)
-    } else if al_truthy(&(xa_gtyp_or_member_p(m, head(acc)))) {
+    } else if al_truthy(&(xa_air_h2l_bce_mem_p(m, head(acc)))) {
         acc
     } else {
         cons(cons(m, head(acc)), tail(acc))
@@ -3161,22 +3123,11 @@ pub fn xa_gtyp_eff_term(x: Val, tmap: Val) -> Val {
     }
 }
 
-/// Tests whether an effect variable token (string or `("euv" id)`) already appears in `xs`.
-pub fn xa_gtyp_eff_var_mem_p(v: Val, xs: Val) -> Val {
-    if xs.is_none() {
-        None
-    } else if (v == head(xs)) {
-        true
-    } else {
-        xa_gtyp_eff_var_mem_p(v, tail(xs))
-    }
-}
-
 /// Prepends each effect variable of `xs` not already present in `acc`, keeping substituted effect sets duplicate-free.
 pub fn xa_gtyp_eff_add_uniq(xs: Val, acc: Val) -> Val {
     if xs.is_none() {
         acc
-    } else if al_truthy(&(xa_gtyp_eff_var_mem_p(head(xs), acc))) {
+    } else if al_truthy(&(xa_air_dual_str_mem_p(head(xs), acc))) {
         xa_gtyp_eff_add_uniq(tail(xs), acc)
     } else {
         xa_gtyp_eff_add_uniq(tail(xs), cons(head(xs), acc))
@@ -3204,7 +3155,7 @@ pub fn xa_gtyp_subst_eff_loop(evs: Val, tmap: Val, mask: Val, acc: Val) -> Val {
         if ((!hit.is_none()) && pairp(tail(hit)) && (head(tail(hit)) == "eff")) {
             xa_gtyp_subst_eff_loop(tail(evs), tmap, (mask | nth(1, tail(hit))), xa_gtyp_eff_add_uniq(nth(2, tail(hit)), acc))
         } else {
-            xa_gtyp_subst_eff_loop(tail(evs), tmap, mask, (if al_truthy(&(xa_gtyp_eff_var_mem_p(ev, acc))) { acc } else { cons(ev, acc) }))
+            xa_gtyp_subst_eff_loop(tail(evs), tmap, mask, (if al_truthy(&(xa_air_dual_str_mem_p(ev, acc))) { acc } else { cons(ev, acc) }))
         }
     }
 }
@@ -3382,7 +3333,7 @@ pub fn xa_gtyp_raw_eval(rawt: Val, tmap: Val, st0: Val, kstk: Val) -> Val {
         } else if (hs == "fn") {
             let args = tail(rawt);
             let alen = xa_list_len(args);
-            if (((alen == 2) || (alen == 3)) && al_truthy(&(xa_proper_list_p(head(args))))) {
+            if (((alen == 2) || (alen == 3)) && al_truthy(&(xa_asm_proper_list_p(head(args))))) {
                 let fps = head(args);
                 let fret = nth(1, args);
                 let feff = if (alen == 3) {
@@ -3508,15 +3459,6 @@ pub fn xa_gtyp_raw_list(xs: Val, tmap: Val, st0: Val, acc: Val) -> Val {
     }
 }
 
-/// Zips formal generic type-parameter names with concrete type arguments into an AVL substitution map.
-pub fn xa_gtyp_bind_tmap(tps: Val, targs: Val, tmap: Val) -> Val {
-    if (tps.is_none() || targs.is_none()) {
-        tmap
-    } else {
-        xa_gtyp_bind_tmap(tail(tps), tail(targs), xa_avl_put(head(tps), head(targs), tmap))
-    }
-}
-
 /// Allocates fresh unification variables `("uv" id)` for every generic type parameter referenced in a signature.
 /// With the module's `st0` (an implicit module-wide parameter set), a name a declared nullary type shadows stays
 /// that type in a type-name position (`xa-tparam-shadowed-p`), but a vector length or record row variable spelled
@@ -3615,7 +3557,7 @@ pub fn xa_gtyp_fresh_lr_loop(stk: Val, shd: Val, tmap: Val, gid: Val, st0: Val) 
             } else {
                 xa_gtyp_fresh_lr_loop(rem, shd, tmap, gid, st0)
             }
-        } else if (pairp(typ) && al_truthy(&(xa_proper_list_p(typ)))) {
+        } else if (pairp(typ) && al_truthy(&(xa_asm_proper_list_p(typ)))) {
             xa_gtyp_fresh_lr_loop(xa_gtyp_lr_push(typ, rem, st0), shd, tmap, gid, st0)
         } else {
             xa_gtyp_fresh_lr_loop(rem, shd, tmap, gid, st0)
@@ -3713,7 +3655,7 @@ pub fn xa_gtyp_trole_loop(frs: Val, vis: Val, st0: Val, ln: Val, rw: Val, vl: Va
             xa_gtyp_trole_loop(frs1, vis, st0, (if al_truthy(&(ln)) { ln } else { (xa_vecn_len_sym_name(typ) == p) }), rw, vl)
         } else if symbolp(typ) {
             xa_gtyp_trole_loop(frs1, vis, st0, ln, rw, (string_downcase(typ.to_string()) == p))
-        } else if (pairp(typ) && al_truthy(&(xa_proper_list_p(typ)))) {
+        } else if (pairp(typ) && al_truthy(&(xa_asm_proper_list_p(typ)))) {
             let tm = xa_gtyp_gen_app_tm(typ, st0);
             if tm.is_none() {
                 xa_gtyp_trole_loop(cons(cons(p, xa_vecn_roles_push(typ, tail(head(frs1)))), tail(frs1)), vis, st0, ln, rw, vl)
@@ -4304,7 +4246,7 @@ pub fn xa_gtyp_occurs_n(uid: Val, stk: Val, subst: Val, n: Val) -> Val {
         } else if al_truthy(&(xa_gtyp_vn_p(t0))) {
             xa_gtyp_occurs_n(uid, cons(nth(2, t0), cons(nth(3, t0), rem)), subst, n1)
         } else if al_truthy(&(xa_vlin_p(t0))) {
-            xa_gtyp_occurs_n(uid, xa_vlu_push_vars(nth(2, t0), rem), subst, n1)
+            xa_gtyp_occurs_n(uid, xa_ffi_cstr_saved_regs(nth(2, t0), rem), subst, n1)
         } else {
             xa_gtyp_occurs_n(uid, rem, subst, n1)
         }
@@ -4416,21 +4358,10 @@ pub fn xa_gtyp_het_obl_collect(ts: Val, subst: Val, acc: Val) -> Val {
         let d = xa_gtyp_deref(head(ts), subst);
         if al_truthy(&(xa_gtyp_eff_claim_neg_p(d, subst))) {
             let r = xa_gtyp_resolve_eval(d, subst, None);
-            xa_gtyp_het_obl_collect(tail(ts), subst, (if al_truthy(&(xa_gtyp_or_member_p(r, acc))) { acc } else { cons(r, acc) }))
+            xa_gtyp_het_obl_collect(tail(ts), subst, (if al_truthy(&(xa_air_h2l_bce_mem_p(r, acc))) { acc } else { cons(r, acc) }))
         } else {
             xa_gtyp_het_obl_collect(tail(ts), subst, acc)
         }
-    }
-}
-
-/// Union of two obligation slots (`xa-gtyp-het-obl`), keeping the order of `a` then the new members of `b`.
-pub fn xa_gtyp_het_obl_union(a: Val, b: Val) -> Val {
-    if b.is_none() {
-        a
-    } else if al_truthy(&(xa_gtyp_or_member_p(head(b), a))) {
-        xa_gtyp_het_obl_union(a, tail(b))
-    } else {
-        xa_gtyp_het_obl_union(xa_append_fast(a, vec![head(b)]), tail(b))
     }
 }
 
@@ -4441,7 +4372,7 @@ pub fn xa_gtyp_het_distinct(ts: Val, subst: Val, acc: Val, n: Val) -> Val {
         reverse(acc)
     } else {
         let d = xa_gtyp_deref(head(ts), subst);
-        if al_truthy(&(xa_gtyp_or_member_p(d, acc))) {
+        if al_truthy(&(xa_air_h2l_bce_mem_p(d, acc))) {
             xa_gtyp_het_distinct(tail(ts), subst, acc, n)
         } else if (n >= xa_gtyp_or_lim()) {
             None
@@ -4539,13 +4470,16 @@ pub fn xa_gtyp_het_list_join(h1: Val, h2: Val, subst: Val) -> Val {
     if (al_truthy(&(xa_gtyp_het_list_elems_p(h1))) && al_truthy(&(xa_gtyp_het_list_elems_p(h2)))) {
         xa_gtyp_mk_het_list(xa_append_fast(nth(2, h1), nth(2, h2)), subst)
     } else {
-        xa_gtyp_mk_h("list", None, xa_gtyp_het_obl_union(xa_gtyp_het_own_obl(h1, subst), xa_gtyp_het_own_obl(h2, subst)))
+        xa_gtyp_mk_h("list", None, xa_air_wproof_atoms_union(xa_gtyp_het_own_obl(h1, subst), xa_gtyp_het_own_obl(h2, subst)))
     }
 }
 
 /// Obligations a heterogeneous type owes: its slot 3, or the obligated members of its recorded element types.
 pub fn xa_gtyp_het_own_obl(h: Val, subst: Val) -> Val {
-    xa_gtyp_het_obl_union(xa_gtyp_het_obl(h), xa_gtyp_het_obl_collect(xa_gtyp_het_elems(h), subst, None))
+    xa_air_wproof_atoms_union(
+        xa_gtyp_het_obl(h),
+        xa_gtyp_het_obl_collect(xa_gtyp_het_elems(h), subst, None)
+    )
 }
 
 /// Element types a heterogeneous literal type `("h" ctor elems)` carries (one per literal slot or distinct closed

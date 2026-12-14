@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 183 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 177 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -504,7 +504,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xa_word_u64_peel_sfx_free_p(auto ks, auto s);
 [[nodiscard]] AlVal xa_word_u64_peel_add_ps(auto ps, auto sfx, auto vmap);
 [[nodiscard]] AlVal xa_word_u64_peel_add_is(auto insts, auto i, auto n, auto sfx, auto vmap);
-[[nodiscard]] AlVal xa_word_u64_peel_add_ds(auto ds, auto sfx, auto vmap);
 [[nodiscard]] AlVal xa_word_u64_peel_ds(auto ds, auto vmap, auto acc);
 [[nodiscard]] AlVal xa_word_u64_scan_prods_is(auto insts, auto i, auto n, auto b, auto subst, auto kmap, auto valtbl, auto def_blk, auto canon_set, auto cands, auto signed_set);
 [[nodiscard]] AlVal xa_word_u64_add_bcands(auto ps, auto b, auto fp_conv, auto cands);
@@ -519,7 +518,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xa_word_u64_scan_elide_is(auto insts, auto i, auto n, auto b, auto valtbl, auto subst, auto def_blk, auto canon_set, auto signed_set, auto kmap, auto must_box);
 [[nodiscard]] AlVal xa_word_u64_mat_blk(auto ps, auto uconv, auto st);
 [[nodiscard]] AlVal xa_word_u64_unbox_op(auto x_op, auto orig_op, auto kmap, auto valtbl, auto blocks, auto st);
-[[nodiscard]] AlVal xa_word_l_ops_has_var_p(auto ops, auto vn);
 
 /// Builtin table partition for the word builtins, consulted by xa-builtin-info-b, -fx and -st after their own
 /// entries: `(arity direct-rt-label closure-rt-label)`, or nil for any other name.
@@ -2163,18 +2161,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   );
 }
 
-/// Continue in a fresh block when the `b1` comparison `cmp` holds, else branch to `fail`.
-[[nodiscard]] AlVal xa_air_h2l_word_guard(auto cmp, auto args, auto fail, auto src, auto st) {
-  const auto test = xa_air_h2l_emit_fresh("b1", cmp, args, st);
-  const auto next = xa_air_h2l_fresh_blk(al_tail(test));
-  [[maybe_unused]] const auto _x_th_1 = al_tail(next);
-  [[maybe_unused]] const auto _x_th_2 = xa_air_h2l_close_blk(
-    xa_air_h2l_br_term(al_head(test), al_head(next), nullptr, fail, nullptr, src),
-    _x_th_1
-  );
-  return xa_air_h2l_open_blk(al_head(next), nullptr, nullptr, _x_th_2);
-}
-
 /// In-place ownership guard of the inline FBIP fast paths for a tagged heap object `v-op` (a string builder; the
 /// packed-vector setters emit the same probe): `rt_w1d_vec_writable` on its base address, the nursery or current
 /// arena, or old space outside arenas and the sandbox, exactly the test the runtime FBIP routines and
@@ -2198,7 +2184,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     ),
     al_tail(obj)
   );
-  return xa_air_h2l_word_guard(
+  return xa_air_h2l_guard(
     "l.ne",
     al_list(al_list(al_sym("var"), al_head(own)), al_list(al_sym("imm-i"), int64_t{0})),
     fail,
@@ -2273,7 +2259,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     al_list(al_list(al_sym("imm-type"), "i64"), al_list(al_sym("imm-sym"), "sandbox")),
     al_tail(xr)
   );
-  const auto s0 = xa_air_h2l_word_guard(
+  const auto s0 = xa_air_h2l_guard(
     "l.ne",
     al_list(al_list(al_sym("var"), al_head(sbm)), al_list(al_sym("imm-i"), int64_t{2})),
     fail,
@@ -2310,7 +2296,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     ),
     al_tail(capr)
   );
-  const auto s4 = xa_air_h2l_word_guard(
+  const auto s4 = xa_air_h2l_guard(
     "l.ule",
     al_list(al_list(al_sym("var"), al_head(endr)), al_list(al_sym("var"), al_head(capr))),
     fail,
@@ -2617,7 +2603,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       al_list(al_list(al_sym("var"), sh), al_list(al_sym("imm-i"), int64_t{3})),
       st
     );
-    return xa_air_h2l_word_guard(
+    return xa_air_h2l_guard(
       "l.eq",
       al_list(al_list(al_sym("var"), al_head(back)), al_list(al_sym("var"), raw)),
       sblk,
@@ -2631,7 +2617,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       al_list(al_list(al_sym("var"), raw), al_list(al_sym("imm-i"), int64_t{60})),
       st
     );
-    return xa_air_h2l_word_guard(
+    return xa_air_h2l_guard(
       "l.eq",
       al_list(al_list(al_sym("var"), al_head(top)), al_list(al_sym("imm-i"), int64_t{0})),
       sblk,
@@ -3296,7 +3282,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     al_list(al_list(al_sym("var"), w), al_list(al_sym("imm-i"), int64_t{7})),
     st
   );
-  const auto st1 = xa_air_h2l_word_guard(
+  const auto st1 = xa_air_h2l_guard(
     "l.eq",
     al_list(al_list(al_sym("var"), al_head(tg)), al_list(al_sym("imm-i"), int64_t{6})),
     sblk,
@@ -3309,7 +3295,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     al_list(al_list(al_sym("imm-type"), "i64"), x_op, al_list(al_sym("imm-i"), int64_t{10})),
     st1
   );
-  const auto st2 = xa_air_h2l_word_guard(
+  const auto st2 = xa_air_h2l_guard(
     "l.eq",
     al_list(al_list(al_sym("var"), al_head(nl)), al_list(al_sym("imm-i"), int64_t{2})),
     sblk,
@@ -3328,7 +3314,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     al_list(al_list(al_sym("var"), al_head(sg)), al_list(al_sym("imm-i"), int64_t{63})),
     al_tail(sg)
   );
-  const auto st3 = xa_air_h2l_word_guard(
+  const auto st3 = xa_air_h2l_guard(
     "l.eq",
     al_list(al_list(al_sym("var"), al_head(sh)), al_list(al_sym("imm-i"), int64_t{0})),
     sblk,
@@ -3396,7 +3382,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         );
       }
     }();
-    const auto st1 = xa_air_h2l_word_guard(
+    const auto st1 = xa_air_h2l_guard(
       "l.eq",
       al_list(al_list(al_sym("var"), al_head(tr)), al_list(al_sym("imm-i"), int64_t{0})),
       bblk,
@@ -3535,7 +3521,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       al_list(al_list(al_sym("var"), al_head(wr)), al_list(al_sym("imm-i"), int64_t{7})),
       al_tail(wr)
     );
-    const auto st1 = xa_air_h2l_word_guard(
+    const auto st1 = xa_air_h2l_guard(
       "l.eq",
       al_list(al_list(al_sym("var"), al_head(tg)), al_list(al_sym("imm-i"), int64_t{0})),
       sblk,
@@ -4088,7 +4074,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     al_list(al_list(al_sym("imm-type"), "i64"), al_list(al_sym("imm-sym"), "sandbox")),
     al_tail(join)
   );
-  const auto s0 = xa_air_h2l_word_guard(
+  const auto s0 = xa_air_h2l_guard(
     "l.ne",
     al_list(al_list(al_sym("var"), al_head(sbm)), al_list(al_sym("imm-i"), int64_t{2})),
     fail,
@@ -4106,7 +4092,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   );
   const auto br = [&]() -> AlVal {
     if (al_truthy(has_ck)) {
-      return al_cons(nullptr, xa_air_h2l_word_guard(
+      return al_cons(nullptr, xa_air_h2l_guard(
         "l.ult",
         al_list(
           al_list(al_sym("imm-i"), (const_k + (width - int64_t{1}))),
@@ -4124,7 +4110,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         al_list(al_list(al_sym("var"), al_head(iw)), al_list(al_sym("imm-i"), int64_t{3})),
         al_tail(iw)
       );
-      const auto sb1 = xa_air_h2l_word_guard(
+      const auto sb1 = xa_air_h2l_guard(
         "l.ule",
         al_list(
           al_list(al_sym("imm-i"), (width - int64_t{1})),
@@ -4143,7 +4129,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         ),
         sb1
       );
-      return al_cons(al_list(al_sym("var"), al_head(ui)), xa_air_h2l_word_guard(
+      return al_cons(al_list(al_sym("var"), al_head(ui)), xa_air_h2l_guard(
         "l.ult",
         al_list(al_list(al_sym("var"), al_head(ui)), al_list(al_sym("var"), al_head(lim))),
         fail,
@@ -4802,24 +4788,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       al_fx_add(i, int64_t{1}),
       n,
       sfx,
-      xa_word_u64_peel_add_ds(xa_air_inst_dsts(al_vec_ref(insts, i)), sfx, vmap)
-    );
-  }
-}
-
-/// Add renamed destinations `ds` to `vmap`.
-[[nodiscard]] AlVal xa_word_u64_peel_add_ds(auto ds, auto sfx, auto vmap) {
-  if (al_is_null(ds)) {
-    return vmap;
-  } else {
-    return xa_word_u64_peel_add_ds(
-      al_tail(ds),
-      sfx,
-      xa_sb_put(
-        al_nth(int64_t{0}, al_head(ds)),
-        al_cat(al_nth(int64_t{0}, al_head(ds)), sfx),
-        vmap
-      )
+      xa_word_u64_peel_add_ps(xa_air_inst_dsts(al_vec_ref(insts, i)), sfx, vmap)
     );
   }
 }
@@ -4945,15 +4914,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Convert an instruction vector `v[i..n-1]` into a plain list for `xa-air-l-build-blks-loop`.
-[[nodiscard]] AlVal xa_word_u64_vec_to_list(auto v, auto i, auto n, auto acc) {
-  if (i >= n) {
-    return al_reverse(acc);
-  } else {
-    return xa_word_u64_vec_to_list(v, al_fx_add(i, int64_t{1}), n, al_cons(al_vec_ref(v, i), acc));
-  }
-}
-
 /// Clone instruction vector `insts[i..n-1]` through `bmap` and `vmap`, returning an instruction list.
 [[nodiscard]] AlVal xa_word_u64_peel_is(auto insts, auto i, auto n, auto bmap, auto vmap, auto acc) {
   if (i >= n) {
@@ -4999,17 +4959,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Drop `"loop-header"` from an attribute list when peeling block 0 into an entry preheader.
-[[nodiscard]] AlVal xa_word_u64_drop_lh(auto attrs, auto acc) {
-  if (al_is_null(attrs)) {
-    return al_reverse(acc);
-  } else if (al_equal(al_str(al_head(attrs)), "loop-header")) {
-    return xa_word_u64_drop_lh(al_tail(attrs), acc);
-  } else {
-    return xa_word_u64_drop_lh(al_tail(attrs), al_cons(al_head(attrs), acc));
-  }
-}
-
 /// Rewrite blocks `b..nb-1` for iteration 0 (redirecting `e-name` edges to cloned loop header), returning raw block list.
 [[nodiscard]] AlVal xa_word_u64_peel_orig(auto blocks, auto b, auto nb, auto bmap, auto e_name, auto acc) {
   if (b >= nb) {
@@ -5029,7 +4978,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         );
       }
     }();
-    const auto ats = al_if(al_equal(xa_air_blk_name(blk), e_name), [&]() { return xa_word_u64_drop_lh(xa_air_blk_attrs(blk), nullptr); }, [&]() { return xa_air_blk_attrs(blk); });
+    const auto ats = al_if(al_equal(xa_air_blk_name(blk), e_name), [&]() { return xa_air_opt_loop_no_lh(xa_air_blk_attrs(blk), nullptr); }, [&]() { return xa_air_blk_attrs(blk); });
     return xa_word_u64_peel_orig(
       blocks,
       al_fx_add(b, int64_t{1}),
@@ -5039,7 +4988,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       al_cons(al_list(
         xa_air_blk_name(blk),
         xa_air_blk_params(blk),
-        xa_word_u64_vec_to_list(
+        xa_air_w13b_vec_to_list(
           xa_air_blk_insts(blk),
           int64_t{0},
           al_len(xa_air_blk_insts(blk)),
@@ -5168,7 +5117,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
             return al_cons(al_list(
               xa_air_blk_name(b0),
               xa_air_blk_params(b0),
-              xa_word_u64_vec_to_list(
+              xa_air_w13b_vec_to_list(
                 xa_air_blk_insts(b0),
                 int64_t{0},
                 al_len(xa_air_blk_insts(b0)),
@@ -5223,7 +5172,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     al_is_pair(dsts) &&
     al_is_null(al_tail(dsts)) &&
     al_truthy([&]() -> AlVal {
-      const auto ty = xa_air_v_dst_type(al_head(dsts));
+      const auto ty = xa_air_v_param_type(al_head(dsts));
       return (al_is_null(ty) || al_equal(ty, "val"));
     }()) &&
     al_is_null(xa_air_v_get_attr(xa_air_inst_attrs(ins), "cap")))) {
@@ -6307,9 +6256,9 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 /// candidate also stays boxed (empty `ercs` to `fp-mat-bad`).
 [[nodiscard]] AlVal xa_word_u64_ev_bad(auto us, auto mat, auto r1, auto blocks, auto nb, auto blkidx, auto bpm, auto er, auto subst, auto cands, auto pdef, auto bad) {
   const auto es = xa_air_h2l_fp_edges(blocks, int64_t{0}, nb, subst, nullptr);
-  const auto ncap = xa_air_h2l_fp_set_add(
+  const auto ncap = xa_air_l_rcc_name_set(
     al_map_keys(pdef),
-    xa_air_h2l_fp_set_add(al_map_keys(cands), AlMap{})
+    xa_air_l_rcc_name_set(al_map_keys(cands), AlMap{})
   );
   const auto cb = xa_air_h2l_fp_cand_blks(
     blocks,
@@ -6429,7 +6378,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         );
         const auto mat = al_nth(int64_t{3}, ur);
         const auto r1 = al_nth(int64_t{4}, ur);
-        const auto us = al_map_keys(xa_air_h2l_fp_set_add(al_map_keys(r1), xa_air_h2l_fp_set_add(al_map_keys(mat), AlMap{})));
+        const auto us = al_map_keys(xa_air_l_rcc_name_set(al_map_keys(r1), xa_air_l_rcc_name_set(al_map_keys(mat), AlMap{})));
         const auto bm = [&]() -> AlVal {
           if (al_list_empty(us)) {
             return al_cons(al_nth(int64_t{0}, ur), AlMap{});
@@ -7191,30 +7140,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// True when `vn` is referenced by any instruction operand in `insts[i..hi)`.
-// local
-[[nodiscard]] AlVal xa_word_l_var_used_in_p(std::vector<AlVal> insts, int64_t i, int64_t hi, auto vn) {
-  if (i >= hi) {
-    return nullptr;
-  } else if (al_truthy(xa_word_l_ops_has_var_p(xa_air_inst_args(al_vec_ref(insts, i)), vn))) {
-    return true;
-  } else {
-    return xa_word_l_var_used_in_p(insts, al_fx_add(i, int64_t{1}), hi, vn);
-  }
-}
-
-/// True when operand list `ops` contains `(var vn)`.
-[[nodiscard]] AlVal xa_word_l_ops_has_var_p(auto ops, auto vn) {
-  if (al_is_null(ops)) {
-    return nullptr;
-  } else if (al_eq(xa_air_v_op_tag(al_head(ops)), al_sym("var")) &&
-    al_equal(xa_air_v_op_arg1(al_head(ops)), vn)) {
-    return true;
-  } else {
-    return xa_word_l_ops_has_var_p(al_tail(ops), vn);
-  }
-}
-
 /// Zero-alloc scan: true when block vector contains any `l.add.c` or `l.sub.c` instruction.
 // local
 [[nodiscard]] AlVal xa_word_l_has_addc_insts_p(std::vector<AlVal> insts, int64_t i, int64_t n) {
@@ -7259,7 +7184,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     if ((al_equal(op, "l.add") || al_equal(op, "l.sub")) &&
       al_is_pair(dsts) &&
       al_is_null(al_tail(dsts)) &&
-      al_equal(al_str(xa_air_v_dst_type(al_head(dsts))), "i64") &&
+      al_equal(al_str(xa_air_v_param_type(al_head(dsts))), "i64") &&
       al_is_null(xa_air_inst_facts(ins)) &&
       (xa_list_len(args) == int64_t{2})) {
       const auto dn = xa_air_v_dst_name(al_head(dsts));
@@ -7310,7 +7235,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       al_is_pair(dsts) &&
       al_is_pair(al_tail(dsts)) &&
       al_is_null(al_tail(al_tail(dsts))) &&
-      al_equal(al_str(xa_air_v_dst_type(al_nth(int64_t{0}, dsts))), "i64") &&
+      al_equal(al_str(xa_air_v_param_type(al_nth(int64_t{0}, dsts))), "i64") &&
       (xa_list_len(args) == int64_t{2})) {
       const auto s2 = xa_air_v_dst_name(al_nth(int64_t{0}, dsts));
       const auto k = xa_word_l_addc_key(
@@ -7335,7 +7260,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         const auto j = al_head(prev);
         const auto s1 = al_tail(prev);
         const auto add1 = al_del(add_m, k);
-        if (!(al_truthy(xa_word_l_var_used_in_p(insts, al_fx_add(j, int64_t{1}), i, s1)))) {
+        if (!(al_truthy(xa_air_opt_l_fabs_insts_has_p(insts, al_fx_add(j, int64_t{1}), i, s1)))) {
           return xa_word_l_cse_addc_scan(
             insts,
             al_fx_add(i, int64_t{1}),

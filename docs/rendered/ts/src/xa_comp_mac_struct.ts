@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 104 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 101 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -202,17 +202,6 @@ export function xaMacEvenLenP(xs: unknown): unknown {
   }
 }
 
-/** Reverses elements of `xs` onto `acc`, tolerating improper dotted tails without crashing. */
-export function xaRevPrependSafe(xs: unknown, acc: unknown): unknown {
-  if ((xs === null)) {
-    return acc;
-  } else if (pairp(xs)) {
-    return xaRevPrependSafe(tail(xs), cons(head(xs), acc));
-  } else {
-    return cons(xs, acc);
-  }
-}
-
 /** Desugars alternating key/value pairs from `(map ...)` into shadow-proof nested `(__xa_b_map-put ...)` calls. */
 export function xaMacBuildMapPut(kvs: unknown, acc: unknown): unknown {
   if (((kvs === null) || (tail(kvs) === null))) {
@@ -247,19 +236,19 @@ export function xaMacHasMatchStr(hn: unknown, args: unknown, rem: unknown): unkn
     } else if (al_truthy(xaMacBndsTypedP(head(args)))) {
       return true;
     } else {
-      return xaMacHasMatchLoop(xaRevPrependSafe(tail(args), xaPushMcRhssSafe(head(args), rem)));
+      return xaMacHasMatchLoop(xaFfiPushAny(tail(args), xaPushMcRhssSafe(head(args), rem)));
     }
   } else if (al_equal(hn, "mv-let")) {
     if ((pairp(args) === null)) {
       return xaMacHasMatchLoop(rem);
     } else {
-      return xaMacHasMatchLoop(xaRevPrependSafe(tail(args), rem));
+      return xaMacHasMatchLoop(xaFfiPushAny(tail(args), rem));
     }
   } else if (al_equal(hn, "lambda")) {
     if ((pairp(args) === null)) {
       return xaMacHasMatchLoop(rem);
     } else {
-      return xaMacHasMatchLoop(xaRevPrependSafe(nth(4n, xaParseLambdaHdr(args)), rem));
+      return xaMacHasMatchLoop(xaFfiPushAny(nth(4n, xaParseLambdaHdr(args)), rem));
     }
   } else if (al_equal(hn, "case")) {
     if ((pairp(args) === null)) {
@@ -276,7 +265,7 @@ export function xaMacHasMatchStr(hn: unknown, args: unknown, rem: unknown): unkn
       return xaMacHasMatchLoop(rem);
     }
   } else {
-    return xaMacHasMatchLoop(xaRevPrependSafe(args, rem));
+    return xaMacHasMatchLoop(xaFfiPushAny(args, rem));
   }
 }
 
@@ -293,7 +282,7 @@ export function xaMacHasMatchLoop(stk: unknown): unknown {
       const hd = head(expr);
       const args = tail(expr);
       if ((symbolp(hd) === null)) {
-        return xaMacHasMatchLoop(xaRevPrependSafe(expr, rem));
+        return xaMacHasMatchLoop(xaFfiPushAny(expr, rem));
       } else if (al_truthy(xaStrIn(al_str(hd), "if-some", "when-some", "if-match", "when-match"))) {
         return true;
       } else {
@@ -319,7 +308,7 @@ export function xaMacHasMatchLoop(stk: unknown): unknown {
             if (al_truthy(xaMacEvenLenP(args))) {
               return true;
             } else {
-              return xaMacHasMatchLoop(xaRevPrependSafe(args, rem));
+              return xaMacHasMatchLoop(xaFfiPushAny(args, rem));
             }
           }
           case sym("let"):
@@ -330,7 +319,7 @@ export function xaMacHasMatchLoop(stk: unknown): unknown {
             } else if (al_truthy(xaMacBndsTypedP(head(args)))) {
               return true;
             } else {
-              return xaMacHasMatchLoop(xaRevPrependSafe(tail(args), xaPushMcRhssSafe(head(args), rem)));
+              return xaMacHasMatchLoop(xaFfiPushAny(tail(args), xaPushMcRhssSafe(head(args), rem)));
             }
           }
           case sym("mv-let"):
@@ -338,7 +327,7 @@ export function xaMacHasMatchLoop(stk: unknown): unknown {
             if ((pairp(args) === null)) {
               return xaMacHasMatchLoop(rem);
             } else {
-              return xaMacHasMatchLoop(xaRevPrependSafe(tail(args), rem));
+              return xaMacHasMatchLoop(xaFfiPushAny(tail(args), rem));
             }
           }
           case sym("lambda"):
@@ -346,7 +335,7 @@ export function xaMacHasMatchLoop(stk: unknown): unknown {
             if ((pairp(args) === null)) {
               return xaMacHasMatchLoop(rem);
             } else {
-              return xaMacHasMatchLoop(xaRevPrependSafe(nth(4n, xaParseLambdaHdr(args)), rem));
+              return xaMacHasMatchLoop(xaFfiPushAny(nth(4n, xaParseLambdaHdr(args)), rem));
             }
           }
           case sym("case"):
@@ -366,7 +355,7 @@ export function xaMacHasMatchLoop(stk: unknown): unknown {
             const raw = al_str(hd);
             const n = al_len(raw);
             if (((n < 3n) || (n > 16n))) {
-              return xaMacHasMatchLoop(xaRevPrependSafe(args, rem));
+              return xaMacHasMatchLoop(xaFfiPushAny(args, rem));
             } else {
               switch (al_at(raw, 0n)) {
                 case 95n:
@@ -395,12 +384,12 @@ export function xaMacHasMatchLoop(stk: unknown): unknown {
                   if (al_truthy(xaStrHasUpperP(raw, 1n, n))) {
                     return xaMacHasMatchStr(stringDowncase(raw), args, rem);
                   } else {
-                    return xaMacHasMatchLoop(xaRevPrependSafe(args, rem));
+                    return xaMacHasMatchLoop(xaFfiPushAny(args, rem));
                   }
                 }
                 default:
                 {
-                  return xaMacHasMatchLoop(xaRevPrependSafe(args, rem));
+                  return xaMacHasMatchLoop(xaFfiPushAny(args, rem));
                 }
               }
             }
@@ -563,7 +552,7 @@ export function xaRetOrUnionShapeP(p0: unknown): unknown {
             (!(head(p0) === null))
               ? (
                 al_equal(stringDowncase(al_str(head(p0))), "or")
-                  ? (al_truthy(xaProperListP(p0)) ? al_bool((xaListLen(tail(p0)) >= 2n)) : null)
+                  ? (al_truthy(xaAsmProperListP(p0)) ? al_bool((xaListLen(tail(p0)) >= 2n)) : null)
                   : null
               )
               : null
@@ -593,7 +582,7 @@ export function xaRetOrTypeArgsLoop(stk: unknown, ctx: unknown): unknown {
     } else if ((symbolp(head(a)) === null)) {
       return null;
     } else if (al_truthy(xaRetOrUnionShapeP(a))) {
-      return xaRetOrTypeArgsLoop(xaRevPrependSafe(tail(a), rem), ctx);
+      return xaRetOrTypeArgsLoop(xaFfiPushAny(tail(a), rem), ctx);
     } else if (al_truthy(xaSymTypeQuoteP(a))) {
       return xaRetOrTypeArgsLoop(rem, ctx);
     } else if (al_truthy(xaRetPredHeadSymP(head(a)))) {
@@ -667,7 +656,7 @@ export function xaRetPredHeadP(p0: unknown): unknown {
  */
 export function xaSplitRetRefinementTp(rawret: unknown, stbl: unknown, isstypes: unknown, tpset: unknown): unknown {
   if ((pairp(rawret) &&
-    al_truthy(xaProperListP(rawret)) &&
+    al_truthy(xaAsmProperListP(rawret)) &&
     pairp(tail(rawret)) &&
     (tail(tail(rawret)) === null))) {
     const t0 = head(rawret);
@@ -990,36 +979,16 @@ export function xaCcBorrowReadP(e: unknown): unknown {
   );
 }
 
-/** Tests whether parameter name `s` is already in a small provenance list `xs`. */
-export function xaCcStrMemP(s: unknown, xs: unknown): unknown {
-  if ((xs === null)) {
-    return null;
-  } else if (al_equal(s, head(xs))) {
-    return true;
-  } else {
-    return xaCcStrMemP(s, tail(xs));
-  }
-}
-
 /** Unions two parameter-provenance string lists without duplicates. */
 export function xaCcPsetUnion(a: unknown, b: unknown): unknown {
   if ((a === null)) {
     return b;
   } else if ((b === null)) {
     return a;
-  } else if (al_truthy(xaCcStrMemP(head(a), b))) {
+  } else if (al_truthy(xaAirDualStrMemP(head(a), b))) {
     return xaCcPsetUnion(tail(a), b);
   } else {
     return xaCcPsetUnion(tail(a), cons(head(a), b));
-  }
-}
-
-/** Marks every parameter name in provenance list `ps` as potentially mutated in AVL set `mut`. */
-export function xaCcMutMark(ps: unknown, mut: unknown): unknown {
-  if ((ps === null)) {
-    return mut;
-  } else {
-    return xaCcMutMark(tail(ps), xaAvlPut(head(ps), true, mut));
   }
 }
 
@@ -1049,7 +1018,7 @@ export function xaCcMutMarkCall(pvals: unknown, pu: unknown, mut: unknown): unkn
   if (((pvals === null) || (pu === null))) {
     return mut;
   } else {
-    const mut1 = (stringp(head(pu)) ? xaCcMutMark(head(pvals), mut) : mut);
+    const mut1 = (stringp(head(pu)) ? xaStrListToAvl(head(pvals), mut) : mut);
     return xaCcMutMarkCall(tail(pvals), tail(pu), mut1);
   }
 }
@@ -1165,9 +1134,9 @@ export function xaCcMutFinishCall(hn: unknown, pvals: unknown, env: unknown, mut
       const tidx = ((tidx0 >= 0n) ? tidx0 : xaUqRoUpdIdx(bhn, argc));
       if ((tidx >= 0n)) {
         const tp = nth(tidx, pvals);
-        return xaCcMutCont(tp, xaCcMutMark(tp, mut), kstk, state);
+        return xaCcMutCont(tp, xaStrListToAvl(tp, mut), kstk, state);
       } else if ((al_equal(bhn, "send") && al_equal(xaListLen(pvals), 2n))) {
-        return xaCcMutCont(null, xaCcMutMark(nth(1n, pvals), mut), kstk, state);
+        return xaCcMutCont(null, xaStrListToAvl(nth(1n, pvals), mut), kstk, state);
       } else {
         return xaCcMutCont(null, mut, kstk, state);
       }
@@ -1610,7 +1579,7 @@ export function xaChkNotValuesType(rawt: unknown): unknown {
 export function xaMacFieldTexprPIn(texpr: unknown, stbl: unknown, tpset: unknown): unknown {
   if (al_truthy(xaIsTypeExprLoop([cons(texpr, null)], stbl, null, tpset, null, true))) {
     return true;
-  } else if ((pairp(texpr) && al_truthy(xaProperListP(texpr)) && symbolp(head(texpr)))) {
+  } else if ((pairp(texpr) && al_truthy(xaAsmProperListP(texpr)) && symbolp(head(texpr)))) {
     return true;
   } else if (symbolp(texpr)) {
     const nm = stringDowncase(al_str(texpr));
@@ -1821,7 +1790,7 @@ export function xaMacDataBuildVmetaIn(tname: unknown, vars: unknown, base: unkno
     throw new Error(("Data error: too many variants (max 64) in " + tname));
   } else {
     const v = head(vars);
-    if ((!(symbolp(v) || (pairp(v) && al_truthy(xaProperListP(v)) && symbolp(head(v)))))) {
+    if ((!(symbolp(v) || (pairp(v) && al_truthy(xaAsmProperListP(v)) && symbolp(head(v)))))) {
       throw new Error(("Data error: invalid variant spec in " + tname));
     } else {
       const vname = (symbolp(v) ? stringDowncase(al_str(v)) : stringDowncase(al_str(head(v))));
@@ -2030,7 +1999,7 @@ export function xaMacCollectBodies(forms: unknown, stbl: unknown): unknown {
         return xaMacCollectBodies(tail(forms), stbl);
       } else if ((al_equal(hn, "defstruct") || al_equal(hn, "struct"))) {
         const _pchk = (
-          (al_truthy(xaProperListP(f)) && pairp(tail(f)))
+          (al_truthy(xaAsmProperListP(f)) && pairp(tail(f)))
             ? true
             : (() => { throw new Error("Struct error: malformed struct form"); })()
         );

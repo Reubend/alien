@@ -601,7 +601,7 @@
 ;; Return true when target descriptor uses the Windows x64 ABI.
 (def xa-tgt-win64-abi-p (td) (and (xa-tgt-x64-p td) (xa-tgt-windows-p td)))
 ;; Return true when target impl-chain list contains tag string.
-(def- xa-tgt-impl-has-p (xs tag)
+(def xa-tgt-impl-has-p (xs tag)
   (cond ((null xs) nil) ((equal (car xs) tag) t) (t (xa-tgt-impl-has-p (cdr xs) tag))))
 ;; Return true when x86-64 target pins r15 as TC instead of gs: (Win64, Android x64, or Linux --lib-tc=r15).
 (def xa-tgt-tc-r15-p (td)
@@ -1246,10 +1246,6 @@
 (def xa-air-v-dst-name (d)
   (if (pairp d) (car d) nil))
 
-;; Safely extracts the AIR type from a (name type) instruction destination.
-(def xa-air-v-dst-type (d)
-  (if (and (pairp d) (pairp (cdr d))) (nth 1 d) nil))
-
 ;; Safely extracts the leading tag symbol (var, imm-i, blk-ref, etc.) from a parsed operand.
 (def xa-air-v-op-tag (op)
   (if (pairp op) (car op) nil))
@@ -1549,7 +1545,7 @@
          (args (xa-air-inst-args inst))
          (dsts (xa-air-inst-dsts inst))
          (src (xa-air-inst-src inst))
-         (d0ty (if (and (pairp dsts) (null (cdr dsts))) (xa-air-v-dst-type (car dsts)) nil))
+         (d0ty (if (and (pairp dsts) (null (cdr dsts))) (xa-air-v-param-type (car dsts)) nil))
          (nargs (xa-list-len args))
          (t0 (if (fx>= nargs 1) (xa-air-v-op-type (nth 0 args) valtbl) nil))
          (t1 (if (fx>= nargs 2) (xa-air-v-op-type (nth 1 args) valtbl) nil))
@@ -1617,7 +1613,7 @@
 (def xa-air-v-count-mv-dsts (dsts gcnt fcnt)
   (if (null dsts)
     (cons gcnt fcnt)
-    (let ((ty (xa-air-v-dst-type (car dsts))))
+    (let ((ty (xa-air-v-param-type (car dsts))))
       (if (xa-air-v-fp-type-p ty)
         (xa-air-v-count-mv-dsts (cdr dsts) gcnt (fx+ fcnt 1))
         (xa-air-v-count-mv-dsts (cdr dsts) (fx+ gcnt 1) fcnt)))))
@@ -2057,7 +2053,7 @@
          (args (xa-air-inst-args ins))
          (ds (xa-air-inst-dsts ins)))
     (if (and (or (equal op "l.shl") (equal op "l.shr"))
-             (pairp ds) (null (cdr ds)) (xa-air-type-eq-p (xa-air-v-dst-type (car ds)) "i64")
+             (pairp ds) (null (cdr ds)) (xa-air-type-eq-p (xa-air-v-param-type (car ds)) "i64")
              (pairp args) (pairp (cdr args)) (null (cdr (cdr args)))
              (eq (xa-air-v-op-tag (car args)) 'var)
              (xa-air-type-eq-p (xa-air-v-op-type (car args) valtbl) "i64")
@@ -2075,7 +2071,7 @@
          (args (xa-air-inst-args ins))
          (ds (xa-air-inst-dsts ins)))
     (if (and (or (equal op "l.or") (equal op "l.xor") (equal op "l.add"))
-             (pairp ds) (null (cdr ds)) (xa-air-type-eq-p (xa-air-v-dst-type (car ds)) "i64")
+             (pairp ds) (null (cdr ds)) (xa-air-type-eq-p (xa-air-v-param-type (car ds)) "i64")
              (pairp args) (pairp (cdr args)) (null (cdr (cdr args)))
              (eq (xa-air-v-op-tag (car args)) 'var) (eq (xa-air-v-op-tag (nth 1 args)) 'var)
              (or (and (equal (xa-air-v-op-arg1 (car args)) a) (equal (xa-air-v-op-arg1 (nth 1 args)) b))
@@ -2591,7 +2587,7 @@
 (def- xa-air-v-check-isa-dsts (dsts fn-name blk-name src errs)
   (if (null dsts)
     errs
-    (let* ((ty (xa-air-v-dst-type (car dsts)))
+    (let* ((ty (xa-air-v-param-type (car dsts)))
            (e1 (if (xa-air-v-type-is-p ty "i64")
                  errs
                  (xa-air-v-push-err errs fn-name blk-name src "l.isa destinations must have type i64"))))
@@ -2713,7 +2709,7 @@
          (xa-air-v-p1-col-all nil blocks b nb (cdr bparams) b0-p i insts ni dsts valtbl pmap nid (or has-ptr is-p)))))
     ((pairp dsts)
      (let* ((d (car dsts))
-            (is-p (xa-air-v-type-is-p (xa-air-v-dst-type d) "ptr"))
+            (is-p (xa-air-v-type-is-p (xa-air-v-param-type d) "ptr"))
             (nm (if is-p (xa-air-v-dst-name d) nil)))
        (if (and is-p (not (has pmap nm)))
          (xa-air-v-p1-col-all nil blocks b nb nil nil i insts ni (cdr dsts) valtbl (put pmap nm nid) (fx+ nid 1) t)
@@ -2757,7 +2753,7 @@
   (if (null dsts)
     bs
     (let* ((d (car dsts))
-           (bit (if (xa-air-v-type-is-p (xa-air-v-dst-type d) "ptr") (get pmap (xa-air-v-dst-name d)) nil)))
+           (bit (if (xa-air-v-type-is-p (xa-air-v-param-type d) "ptr") (get pmap (xa-air-v-dst-name d)) nil)))
       (xa-air-v-p1-bs-add-ptrs (cdr dsts) (if (null bit) bs (xa-air-v-bs-set bs bit nw)) pmap nw))))
 
 ;; True when any top-level `var` operand of `args` is set in bitset `bs`.

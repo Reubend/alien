@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 276 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 271 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -721,15 +721,7 @@ def xa_air_ra_tgt_idx_pools(pools, idx_m, acc):
     if (pools is None):
         return reverse(acc)
     else:
-        return xa_air_ra_tgt_idx_pools(tail(pools), idx_m, cons(xa_air_ra_tgt_idx_list(head(pools), idx_m, None), acc))
-
-# Register indices of a name list, in order.
-def xa_air_ra_tgt_idx_list(regs, idx_m, acc):
-    if (regs is None):
-        return reverse(acc)
-    else:
-        i = idx_m.get(head(regs))
-        return xa_air_ra_tgt_idx_list(tail(regs), idx_m, (acc if (i is None) else cons(i, acc)))
+        return xa_air_ra_tgt_idx_pools(tail(pools), idx_m, cons(xa_air_wproof_lookup_fns(head(pools), idx_m, None), acc))
 
 # Fixnum register mask of a name list.
 def xa_air_ra_tgt_idx_mask(regs, idx_m, acc):
@@ -1243,7 +1235,7 @@ def xa_air_ra_bridge_vregs_v(vars, valtbl):
         (
             valtbl
             if (al_truthy(r[0]) and (not (valtbl is None)) and al_num_eq(al_len(valtbl), r[1]))
-            else xa_air_ra_bridge_vmap_loop(vars, 0, {})
+            else xa_air_opt_build_rpo_num(vars, 0, {})
         ),
         xa_air_list_to_vec(reverse(r[2])),
         xa_air_list_to_vec(reverse(r[3]))
@@ -1260,14 +1252,6 @@ def xa_air_ra_bridge_vregs_scan(vars, valtbl, vid, ok, reps, acc):
         ty = nth(1, ent)
         rep = xa_air_ra_norm_rep(("val" if (ty is None) else ty))
         return xa_air_ra_bridge_vregs_scan(tail(vars), valtbl, al_wrap((vid + 1)), ((pairp(ent) and al_eq(head(ent), vid)) if al_truthy(ok) else None), cons(rep, reps), cons([vid, nm, rep], acc))
-
-# Name -> vreg id map of the ordered variables `vars` (a later duplicate name keeps the later id).
-# !unique: vmap: !map, -> !map
-def xa_air_ra_bridge_vmap_loop(vars, vid, vmap: dict[Any, Any]) -> dict[Any, Any]:
-    if (vars is None):
-        return vmap
-    else:
-        return xa_air_ra_bridge_vmap_loop(tail(vars), al_wrap((vid + 1)), map_put(vmap, head(vars), vid))
 
 # AIR -> Mock-MIR Bridge (xa-air-ra-from-air-fn)
 # Assigns dense sequential vreg IDs to ordered AIR variables and builds name-to-vid and vid-to-rep maps.
@@ -1975,17 +1959,6 @@ def xa_air_ra_from_air_fn(air_fn, target):
 def xa_air_ra_str_has_p(hay, needle):
     return al_bool((string_find(hay, needle, 0) >= 0))
 
-# True when all bytes of `s` from index `i` to `n` are ASCII digits `0..9`.
-def xa_air_ra_all_digits_p(s, i, n):
-    if (i >= n):
-        return True
-    else:
-        c = al_at(s, i)
-        if ((c >= 48) and (c <= 57)):
-            return xa_air_ra_all_digits_p(s, al_wrap((i + 1)), n)
-        else:
-            return None
-
 # Fast negative filter for compiler-generated `<2..3 lowercase letters>_<digits>` block names (such as `lb_0`,
 # `cth_1`, `cel_2`, `thn_0`, `els_1`, `ifj_3`, `and_2`, `or_3`, `entry`) that cannot contain slow/err/trap/oob/fail.
 def xa_air_ra_cold_name_p(nm):
@@ -1994,11 +1967,11 @@ def xa_air_ra_cold_name_p(nm):
         return None
     elif (al_num_eq(n, 5) and al_equal(nm, "entry")):
         return None
-    elif ((n >= 4) and al_num_eq(al_at(nm, 2), 95) and al_truthy(xa_air_ra_all_digits_p(nm, 3, n))):
+    elif ((n >= 4) and al_num_eq(al_at(nm, 2), 95) and al_truthy(xa_air_rt_s_digits_p(nm, 3, n))):
         return None
     elif ((n >= 5) and
         al_num_eq(al_at(nm, 3), 95) and
-        al_truthy(xa_air_ra_all_digits_p(nm, 4, n)) and
+        al_truthy(xa_air_rt_s_digits_p(nm, 4, n)) and
         al_truthy((
             lambda c0:
                 (
@@ -2424,19 +2397,12 @@ def xa_air_ra_xc_blocks(blocks, i, n, bm, succs, calls, region):
             else al_or(sc[2], lambda: (xa_air_v_has_attr_p(ba, "handler") if pairp(ba) else None))
         ))
 
-# Adds block `b` to the predecessor list of each successor in `ss` (`preds`: index -> list, one entry per edge).
-def xa_air_ra_xc_add_preds(ss, b, preds):
-    if (ss is None):
-        return preds
-    else:
-        return xa_air_ra_xc_add_preds(tail(ss), b, map_put(preds, head(ss), cons(b, preds.get(head(ss)))))
-
 # `(preds . degs)` of the successor vector `sv` from index i: predecessor lists and out-degrees by block index.
 def xa_air_ra_xc_preds(sv, i, n, preds, degs):
     if (i >= n):
         return cons(preds, degs)
     else:
-        return xa_air_ra_xc_preds(sv, al_wrap((i + 1)), n, xa_air_ra_xc_add_preds(al_vec_ref(sv, i), i, preds), map_put(degs, i, xa_list_len(al_vec_ref(sv, i))))
+        return xa_air_ra_xc_preds(sv, al_wrap((i + 1)), n, xa_air_sroa_gx_feed(al_vec_ref(sv, i), i, preds), map_put(degs, i, xa_list_len(al_vec_ref(sv, i))))
 
 # Lowers the out-degree of every predecessor in `ps` and queues the ones left with none: `(degs . q)`.
 def xa_air_ra_xc_dec(ps, degs, q):
@@ -2541,13 +2507,6 @@ def xa_air_ra_xc_cands(blocks, i, n, calls, done, seen, byp, acc, k):
         )
         return xa_air_ra_xc_cands(blocks, al_wrap((i + 1)), n, tail(calls), done, seen, byp, (map_put(acc, i, True) if al_truthy(ok) else acc), (al_wrap((k + head(calls))) if al_truthy(ok) else k))
 
-# Adds the names of the (name type) entries `ps` (block parameters or instruction destinations) to the set `d`.
-def xa_air_ra_xc_name_set(ps, d):
-    if (ps is None):
-        return d
-    else:
-        return xa_air_ra_xc_name_set(tail(ps), map_put(d, xa_air_v_param_name(head(ps)), True))
-
 # The set `d` plus every name defined in the `done` blocks of [i, n): the values the exit region computes itself.
 def xa_air_ra_xc_region_defs(blocks, i, n, done, d):
     if (i >= n):
@@ -2556,14 +2515,14 @@ def xa_air_ra_xc_region_defs(blocks, i, n, done, d):
         return xa_air_ra_xc_region_defs(blocks, al_wrap((i + 1)), n, done, d)
     else:
         insts = xa_air_blk_insts(al_vec_ref(blocks, i))
-        return xa_air_ra_xc_region_defs(blocks, al_wrap((i + 1)), n, done, xa_air_ra_xc_inst_defs(insts, 0, xa_air_v_ninsts(insts), xa_air_ra_xc_name_set(xa_air_blk_params(al_vec_ref(blocks, i)), d)))
+        return xa_air_ra_xc_region_defs(blocks, al_wrap((i + 1)), n, done, xa_air_ra_xc_inst_defs(insts, 0, xa_air_v_ninsts(insts), xa_be_leaf_nnz_pmap(xa_air_blk_params(al_vec_ref(blocks, i)), d)))
 
 # The set `d` plus the destination names of instructions [i, n).
 def xa_air_ra_xc_inst_defs(insts, i, n, d):
     if (i >= n):
         return d
     else:
-        return xa_air_ra_xc_inst_defs(insts, al_wrap((i + 1)), n, xa_air_ra_xc_name_set(xa_air_inst_dsts(xa_air_v_inst_at(insts, i)), d))
+        return xa_air_ra_xc_inst_defs(insts, al_wrap((i + 1)), n, xa_be_leaf_nnz_pmap(xa_air_inst_dsts(xa_air_v_inst_at(insts, i)), d))
 
 # True when a name of `vs` is a raw (neither `val` nor SIMD) value from outside the exit region; `dv` is `(defs .
 # valtbl)`, the names the region defines and the function's value table.
@@ -2899,7 +2858,7 @@ def xa_air_ra_chain_walk(q, nq, seen, k, ch, eo, ecw, eligible, active, rs, s, l
             return -1
         else:
             return xa_air_ra_chain_walk(reverse(nq), None, seen, k, ch, eo, ecw, eligible, active, rs, s, loc_map, idx_m)
-    elif al_truthy(xa_air_ra_memq_int(head(q), seen)):
+    elif al_truthy(xa_air_l_dual_has_ix_p(head(q), seen)):
         return xa_air_ra_chain_walk(tail(q), nq, seen, k, ch, eo, ecw, eligible, active, rs, s, loc_map, idx_m)
     else:
         v = head(q)
@@ -3323,8 +3282,8 @@ def xa_air_ra_lx_refill_spills(sorted_ivs, cx, st):
             return st
     else:
         n = al_len(cx[4])
-        occ = xa_air_ra_lx_refill_occ(sorted_ivs, st[0], cx[5], xa_air_list_to_vec(xa_air_ra_lx_nils(n, None)))
-        hk = xa_air_ra_lx_refill_split(xa_air_ra_lx_refill_tag(spills, wm, None), 256, None)
+        occ = xa_air_ra_lx_refill_occ(sorted_ivs, st[0], cx[5], xa_air_list_to_vec(xa_air_w13b_n_nils(n, None)))
+        hk = xa_air_opt_loop_split(xa_air_ra_lx_refill_tag(spills, wm, None), 256, None)
         res0 = xa_air_ra_lx_refill_loop(head(hk), cx, st[0], occ, st[4], None)
         res = [nth(0, res0), xa_air_ra_lx_refill_rest(tail(hk), nth(1, res0)), nth(2, res0), nth(3, res0)]
         lm1 = xa_air_ra_lx_recoal_loop(sorted_ivs, cx, nth(0, res), nth(3, res), nth(2, res))

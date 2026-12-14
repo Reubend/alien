@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 196 fns, 0 structs | 34 effectful]
+// [Alien pure view (js) | 192 fns, 0 structs | 34 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -100,7 +100,7 @@ function xaXaoCollectPrivRmap(forms, uid, rmap) {
   } else {
     const f = head(forms);
     const fn = (
-      (pairp(f) && al_truthy(xaProperListP(f)) && symbolp(head(f)) && (xaListLen(f) >= 4n))
+      (pairp(f) && al_truthy(xaAsmProperListP(f)) && symbolp(head(f)) && (xaListLen(f) >= 4n))
         ? xaDefHdrName(nth(1n, f))
         : null
     );
@@ -362,16 +362,7 @@ function xaXaoArwCo(val, kstk) {
 
 /** Prepend a proper list prefix onto an arbitrary (possibly dotted) tail. */
 function xaXaoAppendDotted(xs, tl) {
-  return xaXaoRevDotted(reverse(xs), tl);
-}
-
-/** Tail-recursive helper reversing a prefix onto a possibly improper tail. */
-function xaXaoRevDotted(rxs, acc) {
-  if ((rxs === null)) {
-    return acc;
-  } else {
-    return xaXaoRevDotted(tail(rxs), cons(head(rxs), acc));
-  }
+  return xaObjWasmBs(reverse(xs), tl);
 }
 
 /** Alpha-rename a sequence of expressions under a unit's mangling map and lexical scope. */
@@ -464,7 +455,7 @@ function xaXaoCollectPubRmap(forms, uid, rmap) {
   } else {
     const f = head(forms);
     const fn = (
-      (pairp(f) && al_truthy(xaProperListP(f)) && symbolp(head(f)) && (xaListLen(f) >= 4n))
+      (pairp(f) && al_truthy(xaAsmProperListP(f)) && symbolp(head(f)) && (xaListLen(f) >= 4n))
         ? xaDefHdrName(nth(1n, f))
         : null
     );
@@ -515,7 +506,7 @@ function xaXaoSplitUnitMacs(forms, modExps, privMacs, expMacs, otherForms) {
   } else {
     const f = head(forms);
     if ((al_truthy(xaUmacFormIsDefmacroP(f)) &&
-      al_truthy(xaProperListP(f)) &&
+      al_truthy(xaAsmProperListP(f)) &&
       (xaListLen(f) >= 4n) &&
       symbolp(nth(1n, f)))) {
       if (al_truthy(xaXaoMacExportedP(f, modExps))) {
@@ -649,7 +640,7 @@ function xaXaoIndexUnitHelpers(forms, uid, rmap, hmap, tmap, privRaw, pubRaw) {
     return [hmap, tmap, cons(privRaw, pubRaw)];
   } else {
     const f = head(forms);
-    if ((pairp(f) && al_truthy(xaProperListP(f)) && symbolp(head(f)) && pairp(tail(f)))) {
+    if ((pairp(f) && al_truthy(xaAsmProperListP(f)) && symbolp(head(f)) && pairp(tail(f)))) {
       const hn = stringDowncase(al_str(head(f)));
       if (((al_equal(hn, "def") ||
           al_equal(hn, "defun") ||
@@ -721,7 +712,7 @@ function xaXaoCollectUnitMacs(forms, uid, modExps, rmap, mset, macsAcc) {
   } else {
     const f = head(forms);
     if (al_truthy(xaUmacFormIsDefmacroP(f))) {
-      if (((xaProperListP(f) === null) || (xaListLen(f) < 4n) || (symbolp(nth(1n, f)) === null))) {
+      if (((xaAsmProperListP(f) === null) || (xaListLen(f) < 4n) || (symbolp(nth(1n, f)) === null))) {
         throw new Error("Malformed defmacro: expected (defmacro name (params...) body...)");
       } else {
         const mnm = stringDowncase(al_str(nth(1n, f)));
@@ -844,7 +835,7 @@ function xaXaoCollectUnitPrivMacs(forms, uid, modExps, rmap, acc) {
   } else {
     const f = head(forms);
     if ((al_truthy(xaUmacFormIsDefmacroP(f)) &&
-      al_truthy(xaProperListP(f)) &&
+      al_truthy(xaAsmProperListP(f)) &&
       (xaListLen(f) >= 4n) &&
       symbolp(nth(1n, f)) &&
       (xaXaoMacExportedP(f, modExps) === null))) {
@@ -1065,7 +1056,7 @@ function xaXaoPass1bWave(uinfos, pubRmap0, hmap, tmap, pubRaw, pending, force_2,
             ? null
             : (() => {
               const pal = tail(xaXaoCollectPubAliases(sibH, pubRaw, null, null));
-              return xaAppendFast(xaXaoStripTags(sibH, null), xaXaoStripAliasDefs(pal, null));
+              return xaAppendFast(xaAirOptParStripIdx(sibH, null), xaXaoStripAliasDefs(pal, null));
             })()
         );
         const um = xaXaoExpandPrivModMacsWith(um0, modExps, sibForms);
@@ -1291,7 +1282,7 @@ function xaXaoSeedMacSyms(tmacs, hmap, tmap, acc) {
     const mf = tail(head(tmacs));
     const body = tail(tail(tail(mf)));
     const mlex = xaUmacBindPsAvl(nth(2n, mf), null);
-    const bsyms = xaUmacScanEvalSyms(xaUmacPushLexList(body, mlex, null), null);
+    const bsyms = xaUmacScanEvalSyms(xaFfiPushEnvExprs(body, mlex, null), null);
     const allS = xaUmacAllSymsLoop([body], null);
     const acc0 = xaUmacTagValSyms(bsyms, acc);
     const acc1 = xaXaoFilterTaggedDataSyms(allS, hmap, acc0);
@@ -1316,7 +1307,7 @@ function xaXaoTaggedExtraSyms(hf, hmap) {
     al_equal(hhd, "defun-local"))) {
     const sig = xaSplitDefunSig(tail(tail(tail(hf))));
     const hlex = xaUmacBindPsAvl(nth(2n, hf), null);
-    const ts1 = xaUmacParamTypeSyms(nth(2n, hf), null);
+    const ts1 = xaUmacStructFieldTypeSyms(nth(2n, hf), null);
     const ts2 = (al_truthy(head(sig)) ? xaUmacRetTypeSyms(nth(1n, sig), ts1) : ts1);
     const rstk0 = xaUmacParamRefEvals(nth(2n, hf), hlex, null);
     const rstk = (al_truthy(head(sig)) ? xaUmacRetRefEvals(nth(1n, sig), hlex, rstk0) : rstk0);
@@ -1482,7 +1473,7 @@ function xaXaoReachAllExt(todo, hmap, tmap, mmap, vseen, tseen, mseen, facc, ext
               const hsyms0 = (
                 al_truthy(already)
                   ? null
-                  : xaUmacTagValSyms(xaUmacScanEvalSyms(xaUmacPushLexList(hbody, hlex, null), null), null)
+                  : xaUmacTagValSyms(xaUmacScanEvalSyms(xaFfiPushEnvExprs(hbody, hlex, null), null), null)
               );
               const hsyms = (al_truthy(already) ? null : xaRevPrepend(xaXaoTaggedExtraSyms(hf, hmap), hsyms0));
               return xaXaoReachAllExt(xaRevPrepend(hsyms, rem), hmap, tmap, mmap, vseen1, tseen, mseen, facc1, ext, rmap);
@@ -1529,15 +1520,6 @@ function xaXaoPickTopCalls(forms, mgset, acc) {
   }
 }
 
-/** Strip leading unit-id tags from `(uid . form)` pairs. */
-function xaXaoStripTags(tforms, acc) {
-  if ((tforms === null)) {
-    return reverse(acc);
-  } else {
-    return xaXaoStripTags(tail(tforms), cons(tail(head(tforms)), acc));
-  }
-}
-
 /** Validate and collect exported `defmacro` forms produced by expanding macro-generating calls in a unit. */
 function xaXaoPickGenMacs(forms, uid, modExps, rmap, mset, acc) {
   if ((forms === null)) {
@@ -1545,7 +1527,7 @@ function xaXaoPickGenMacs(forms, uid, modExps, rmap, mset, acc) {
   } else {
     const f = head(forms);
     if (al_truthy(xaUmacFormIsDefmacroP(f))) {
-      if (((xaProperListP(f) === null) || (xaListLen(f) < 4n) || (symbolp(nth(1n, f)) === null))) {
+      if (((xaAsmProperListP(f) === null) || (xaListLen(f) < 4n) || (symbolp(nth(1n, f)) === null))) {
         throw new Error("Malformed defmacro: expected (defmacro name (params...) body...)");
       } else {
         const mnm = stringDowncase(al_str(nth(1n, f)));
@@ -1878,7 +1860,7 @@ function xaXaoMacroPreludeWithTypes(units, outerTypes, outerMods) {
       const alr = xaXaoCollectMgAliases(tmacs0, mgset, privRaw, pubRaw);
       const alTodo = head(alr);
       const mgAliases = tail(alr);
-      const baseForms = xaAppendFast(xaXaoStripTags(helpers0, null), xaXaoStripTags(tmacs0, null));
+      const baseForms = xaAppendFast(xaAirOptParStripIdx(helpers0, null), xaAirOptParStripIdx(tmacs0, null));
       const mset0 = xaXaoMacNamesSet(tmacs0, null);
       const extraTmacs = xaXaoHarvestMacgenUnits(uinfos, mgset, baseForms, mset0, rmaps, mset0, null);
       const tmacs1 = ((extraTmacs === null) ? tmacs0 : xaAppendFast(tmacs0, reverse(extraTmacs)));
@@ -2001,7 +1983,7 @@ function xaXaoUnitFnNames(forms, acc) {
     return acc;
   } else {
     const f = head(forms);
-    if ((pairp(f) && al_truthy(xaProperListP(f)) && symbolp(head(f)) && pairp(tail(f)))) {
+    if ((pairp(f) && al_truthy(xaAsmProperListP(f)) && symbolp(head(f)) && pairp(tail(f)))) {
       const hn = stringDowncase(al_str(head(f)));
       if (((al_equal(hn, "def") ||
           al_equal(hn, "defun") ||
@@ -2055,7 +2037,7 @@ function xaXaoExtractOtherPrelude(pitems, uidStr, ufnNames, acc) {
     return reverse(acc);
   } else {
     const it = head(pitems);
-    if ((pairp(it) && al_truthy(xaProperListP(it)) && symbolp(head(it)))) {
+    if ((pairp(it) && al_truthy(xaAsmProperListP(it)) && symbolp(head(it)))) {
       const tag = stringDowncase(al_str(head(it)));
       if ((al_equal(tag, "xao-pre-item") && al_equal(xaListLen(it), 3n))) {
         const form = nth(2n, it);
@@ -2954,18 +2936,6 @@ function xaAirPtwMaskFns(fns, acc, origs) {
   }
 }
 
-/** Restore the original untouched function records for every function masked by `xa-air-ptw-mask-fns`. */
-// local
-function xaAirPtwUnmaskFns(fns, origs, acc) {
-  if ((fns === null)) {
-    return reverse(acc);
-  } else {
-    const fn = head(fns);
-    const orig = (origs.get(xaAirFnName(fn)) ?? null);
-    return xaAirPtwUnmaskFns(tail(fns), origs, cons(((orig === null) ? fn : orig), acc));
-  }
-}
-
 /**
  * Guarded entry to `xa-air-ptw-mod-pass` that keeps non-legacy ABI (`raw-f64-v2`/`raw-mv`), W13-C `wproof-body`
  * twins, and TC-free/instrumented functions untouched so synthesized `ptw_go` tailcalls never violate ABI or wproof rules.
@@ -2976,7 +2946,7 @@ function xaAirPtwModPassSafe(fns, modData) {
   if ((al_len(origs) === 0n)) {
     return xaAirPtwModPass(fns, modData);
   } else {
-    return xaAirPtwUnmaskFns(xaAirPtwModPass(head(mr), modData), origs, null);
+    return xaAirWproofMergeFinal(xaAirPtwModPass(head(mr), modData), origs, null);
   }
 }
 
@@ -3726,22 +3696,12 @@ function xaDumpAirA64SMirTo(sForms, outPath) {
   return "OK";
 }
 
-/** Push every element of `xs` onto `stk` without reversing (order-independent reachability walk). */
-// local
-function xaAirShakePushAll(xs, stk) {
-  if (pairp(xs)) {
-    return xaAirShakePushAll(tail(xs), cons(head(xs), stk));
-  } else {
-    return stk;
-  }
-}
-
 /** Push `case` clause bodies onto `stk`, skipping datum keys. */
 // local
 function xaAirShakePushCase(cls, stk) {
   if (pairp(cls)) {
     const cl = head(cls);
-    return xaAirShakePushCase(tail(cls), (pairp(cl) ? xaAirShakePushAll(tail(cl), stk) : stk));
+    return xaAirShakePushCase(tail(cls), (pairp(cl) ? xaAirLRccPushAll(tail(cl), stk) : stk));
   } else {
     return stk;
   }
@@ -3752,7 +3712,7 @@ function xaAirShakePushCase(cls, stk) {
 function xaAirShakePushCond(cls, stk) {
   if (pairp(cls)) {
     const cl = head(cls);
-    return xaAirShakePushCond(tail(cls), (pairp(cl) ? xaAirShakePushAll(cl, stk) : stk));
+    return xaAirShakePushCond(tail(cls), (pairp(cl) ? xaAirLRccPushAll(cl, stk) : stk));
   } else {
     return stk;
   }
@@ -3799,7 +3759,7 @@ function xaAirShakeScanU(stk, work, funs, vis, seen, stopAt) {
       const hd = head(expr);
       const args = tail(expr);
       if ((!symbolp(hd))) {
-        return xaAirShakeScanU(xaAirShakePushAll(expr, rem), work, funs, vis, seen, stopAt);
+        return xaAirShakeScanU(xaAirLRccPushAll(expr, rem), work, funs, vis, seen, stopAt);
       } else if ((al_eq(hd, sym("quote")) || al_eq(hd, sym("__xa_vec_lit")))) {
         return xaAirShakeScanU(rem, work, funs, vis, seen, stopAt);
       } else if ((al_eq(hd, sym("__xa_ffi_cb")) && pairp(args) && stringp(head(args)))) {
@@ -3814,15 +3774,15 @@ function xaAirShakeScanU(stk, work, funs, vis, seen, stopAt) {
       } else if (al_eq(hd, sym("case"))) {
         return xaAirShakeScanU(cons(head(args), xaAirShakePushCase(tail(args), rem)), work, funs, vis, seen, stopAt);
       } else if ((al_eq(hd, sym("let")) || al_eq(hd, sym("let*")))) {
-        return xaAirShakeScanU(xaAirShakePushAll(tail(args), xaAirShakePushLetRhss(head(args), rem)), work, funs, vis, seen, stopAt);
+        return xaAirShakeScanU(xaAirLRccPushAll(tail(args), xaAirShakePushLetRhss(head(args), rem)), work, funs, vis, seen, stopAt);
       } else if (al_eq(hd, sym("mv-let"))) {
-        return xaAirShakeScanU(xaAirShakePushAll(tail(args), rem), work, funs, vis, seen, stopAt);
+        return xaAirShakeScanU(xaAirLRccPushAll(tail(args), rem), work, funs, vis, seen, stopAt);
       } else if (al_eq(hd, sym("lambda"))) {
-        return xaAirShakeScanU(xaAirShakePushAll(nth(4n, xaParseLambdaHdr(args)), rem), work, funs, vis, seen, stopAt);
+        return xaAirShakeScanU(xaAirLRccPushAll(nth(4n, xaParseLambdaHdr(args)), rem), work, funs, vis, seen, stopAt);
       } else if (al_eq(hd, sym("cond"))) {
         return xaAirShakeScanU(xaAirShakePushCond(args, rem), work, funs, vis, seen, stopAt);
       } else {
-        const s1 = xaAirShakePushAll(args, rem);
+        const s1 = xaAirLRccPushAll(args, rem);
         if (((hd === null) || seen.has(hd))) {
           return xaAirShakeScanU(s1, work, funs, vis, seen, stopAt);
         } else {

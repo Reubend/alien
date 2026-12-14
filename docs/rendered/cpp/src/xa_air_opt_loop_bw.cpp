@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 218 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 213 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -534,7 +534,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xa_air_opt_bw_bits_rng(auto x, auto cx);
 [[nodiscard]] AlVal xa_air_opt_bw_rng2(auto op, auto x, auto y, auto cx, int64_t d);
 [[nodiscard]] AlVal xa_air_opt_bw_nonneg_p(auto root, auto kmin, auto kmax, auto cx);
-[[nodiscard]] AlMap xa_air_opt_bw_put_names(auto ds, AlMap acc);
 [[nodiscard]] AlMap xa_air_opt_bw_def_insts(std::vector<AlVal> insts, int64_t i, AlMap acc);
 [[nodiscard]] AlVal xa_air_opt_bw_ops_uses(auto os, auto dm, auto acc);
 [[nodiscard]] AlVal xa_air_opt_bw_fact_uses(auto fs, auto dm, auto acc);
@@ -782,7 +781,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }();
   const auto la = al_if(al_equal(xa_air_opt_loop_def_op(ld, cx), "l.load"), [&]() { return xa_air_opt_loop_def_args(ld, cx); }, [&]() { return nullptr; });
   return al_and(
-    xa_air_opt_licm_str_in_p(al_str(k), al_list("56", "88", "104", "136", "184", "248")),
+    xa_air_dual_str_mem_p(al_str(k), al_list("56", "88", "104", "136", "184", "248")),
     [&]() -> AlVal {
       return al_and(
         (xa_list_len(la) == int64_t{3}),
@@ -844,7 +843,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       return al_and(
         al_eq(al_head(o), al_sym("imm-sym")),
         [&]() -> AlVal {
-          return xa_air_opt_licm_str_in_p(
+          return xa_air_dual_str_mem_p(
             al_str(al_nth(int64_t{1}, o)),
             al_list(
               "rt_fbip_f64_vec_set",
@@ -870,7 +869,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 /// definition and any use of the parameter the root is never redefined without the parameter being set again.
 [[nodiscard]] AlVal xa_air_opt_bw_lroot(auto vn, auto cx, int64_t d, auto stk) {
   const auto p = xa_air_opt_bw_peel(vn, cx, int64_t{0});
-  if ((d > int64_t{6}) || al_truthy(xa_air_opt_licm_str_in_p(p, stk))) {
+  if ((d > int64_t{6}) || al_truthy(xa_air_dual_str_mem_p(p, stk))) {
     return p;
   } else if (al_is_null(xa_air_opt_loop_def_op(al_list(al_sym("var"), p), cx))) {
     return xa_air_opt_bw_plroot(p, cx, d, stk);
@@ -929,7 +928,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     return xa_air_opt_bw_peel_all(
       al_tail(as),
       cx,
-      al_if(al_truthy(xa_air_opt_licm_str_in_p(p, acc)), [&]() { return acc; }, [&]() { return al_cons(p, acc); })
+      al_if(al_truthy(xa_air_dual_str_mem_p(p, acc)), [&]() { return acc; }, [&]() { return al_cons(p, acc); })
     );
   }
 }
@@ -1257,7 +1256,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xa_air_opt_bw_cold_preds_p(auto ps, auto ok, auto cx) {
   if (al_is_null(ps)) {
     return true;
-  } else if (al_truthy(xa_air_opt_int_in_list_p(al_head(ps), ok)) ||
+  } else if (al_truthy(xa_air_l_dual_has_ix_p(al_head(ps), ok)) ||
     al_truthy(xa_air_opt_bw_cold_p(al_head(ps), cx))) {
     return xa_air_opt_bw_cold_preds_p(al_tail(ps), ok, cx);
   } else {
@@ -1786,17 +1785,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// True when every block of `ps` is in `rset`.
-[[nodiscard]] AlVal xa_air_opt_bw_preds_in_p(auto ps, auto rset) {
-  if (al_is_null(ps)) {
-    return true;
-  } else if (al_has(rset, al_head(ps))) {
-    return xa_air_opt_bw_preds_in_p(al_tail(ps), rset);
-  } else {
-    return nullptr;
-  }
-}
-
 /// Splits the successor-free blocks `xs`: one that reads a value the region defines (`dm`) joins the region when only
 /// region blocks precede it, one that reads none stays a shared exit. `(rset . shared)`, or nil when a block that
 /// reads a region value has another predecessor.
@@ -1805,7 +1793,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     return al_cons(rset, shared);
   } else if (al_is_null(xa_air_opt_bw_blk_uses(xa_air_opt_bw_blk(al_head(xs), cx), dm))) {
     return xa_air_opt_bw_absorb(al_tail(xs), cx, rset, dm, al_cons(al_head(xs), shared));
-  } else if (al_truthy(xa_air_opt_bw_preds_in_p(al_get(al_at_c<3>(cx), al_head(xs)), rset))) {
+  } else if (al_truthy(xa_be_leaf_nnz_roots_in_pm_p(al_get(al_at_c<3>(cx), al_head(xs)), rset))) {
     return xa_air_opt_bw_absorb(al_tail(xs), cx, al_put(rset, al_head(xs), true), dm, shared);
   } else {
     return nullptr;
@@ -1915,19 +1903,9 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       xa_air_opt_bw_def_insts(
         xa_air_blk_insts(blk),
         int64_t{0},
-        xa_air_opt_bw_put_names(xa_air_blk_params(blk), acc)
+        xa_air_l_seed_param_used(xa_air_blk_params(blk), acc)
       )
     );
-  }
-}
-
-/// `acc` with the names of the `(name type ...)` entries `ds` mapped to t.
-// !unique: acc: !map, -> !map
-[[nodiscard]] AlMap xa_air_opt_bw_put_names(auto ds, AlMap acc) {
-  if (al_is_null(ds)) {
-    return acc;
-  } else {
-    return xa_air_opt_bw_put_names(al_tail(ds), al_put(acc, al_head(al_head(ds)), true));
   }
 }
 
@@ -1940,7 +1918,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     return xa_air_opt_bw_def_insts(
       insts,
       al_fx_add(i, int64_t{1}),
-      xa_air_opt_bw_put_names(xa_air_inst_dsts(al_vec_ref(insts, i)), acc)
+      xa_air_l_seed_param_used(xa_air_inst_dsts(al_vec_ref(insts, i)), acc)
     );
   }
 }
@@ -2051,7 +2029,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     const auto us = xa_air_opt_bw_blk_uses(xa_air_opt_bw_blk(al_head(bs), cx), dm);
     if (al_is_null(us)) {
       return xa_air_opt_bw_liveouts(al_tail(bs), cx, rset, shared, m, dm, seen, acc);
-    } else if (al_truthy(xa_air_opt_int_in_list_p(al_head(bs), shared)) ||
+    } else if (al_truthy(xa_air_l_dual_has_ix_p(al_head(bs), shared)) ||
       (!(al_truthy(xa_air_v_dom_p(m, al_head(bs), al_at_c<5>(cx)))))) {
       return al_cons(nullptr, nullptr);
     } else {
@@ -2368,7 +2346,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     (!al_is_null(ab)),
     [&]() -> AlVal {
       return al_and(
-        xa_air_opt_bw_preds_in_p(al_get(al_at_c<3>(cx), m), rset),
+        xa_be_leaf_nnz_roots_in_pm_p(al_get(al_at_c<3>(cx), m), rset),
         [&]() -> AlVal {
           return al_and(
             al_or(
@@ -3154,21 +3132,12 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// `acc` with the elements of `xs` consed on in order, so that the final reverse keeps their order.
-[[nodiscard]] AlVal xa_air_opt_bw_rev_onto(auto xs, auto acc) {
-  if (al_is_null(xs)) {
-    return acc;
-  } else {
-    return xa_air_opt_bw_rev_onto(al_tail(xs), al_cons(al_head(xs), acc));
-  }
-}
-
 /// Blocks of the versioned function from block `b` on: head `h` with terminator `hterm` followed by the guard blocks
 /// and the hot copy (`after`), merge block `m` with the new parameters `mps`, every other block with its live-out reads
 /// renamed through `mren`, and last the region blocks as cold fallbacks (`colds`, reversed), out of the hot code's way.
 [[nodiscard]] AlVal xa_air_opt_bw_assemble(std::vector<AlVal> blocks, int64_t b, int64_t h, auto hterm, auto after, auto rset, int64_t m, auto mps, auto mname, auto extra, auto mren, auto acc, auto colds) {
   if (b >= al_len(blocks)) {
-    return xa_air_opt_bw_rev_onto(acc, al_reverse(colds));
+    return xa_obj_wasm_bs(acc, al_reverse(colds));
   } else {
     const auto blk = al_vec_ref(blocks, b);
     if (al_has(rset, b)) {
@@ -3202,7 +3171,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         mren,
         [&]() -> AlVal {
           if (b == h) {
-            return xa_air_opt_bw_rev_onto(
+            return xa_obj_wasm_bs(
               after,
               al_cons(xa_air_mk_blk(
                 int64_t{-1},
@@ -3320,15 +3289,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   return al_cons(xa_air_opt_rebuild_fn(fn, xa_air_list_to_vec(all)), al_cons(xa_air_blk_name(al_vec_ref(blocks, h)), xa_air_opt_bw_blk_names(gbs, nullptr)));
 }
 
-/// `m` with each string of `xs` mapped to t.
-[[nodiscard]] AlVal xa_air_opt_bw_put_strs(auto xs, auto m) {
-  if (al_is_null(xs)) {
-    return m;
-  } else {
-    return xa_air_opt_bw_put_strs(al_tail(xs), al_put(m, al_head(xs), true));
-  }
-}
-
 /// Rounds of xa-air-opt-bw-fn from round `n` while the block count stays within `cap`: each versions the region of the
 /// first head in RPO (skipping the blocks named in `failed`) whose plan saves a compare. `fresh` is nil in round 0 and
 /// computed there (xa-air-opt-bw-pick-pfx); `cx0` is the context of `fn` when a recheck already computed it, else nil.
@@ -3358,7 +3318,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           al_head(ar),
           al_fx_add(n, int64_t{1}),
           cap,
-          xa_air_opt_bw_put_strs(al_tail(ar), al_tail(fr)),
+          xa_obj_x64_str_set(al_tail(ar), al_tail(fr)),
           fr0,
           cx2
         );
@@ -3769,7 +3729,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 }
 
 /// Collects all single-dst SSA names defined in `insts[i..n)` into set `m`.
-// local
 [[nodiscard]] AlVal xa_air_opt_su_add_defs(std::vector<AlVal> insts, int64_t i, int64_t n, auto m) {
   if (i >= n) {
     return m;
@@ -4173,12 +4132,12 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     const auto ds = xa_air_inst_dsts(ins);
     const auto dn = xa_air_v_dst_name(al_head(ds));
     const auto ndn = al_cat(spfx, "v#", dn);
-    const auto nds = al_list(al_list(ndn, xa_air_v_dst_type(al_head(ds)), nullptr));
+    const auto nds = al_list(al_list(ndn, xa_air_v_param_type(al_head(ds)), nullptr));
     const auto as = xa_air_inst_args(ins);
     const auto sm1 = al_put(sm, dn, al_list(al_sym("var"), ndn));
     if ((delta > int64_t{0}) &&
       al_equal(op, "l.add") &&
-      al_equal(al_str(xa_air_v_dst_type(al_head(ds))), "i64") &&
+      al_equal(al_str(xa_air_v_param_type(al_head(ds))), "i64") &&
       al_is_pair(as) &&
       al_is_pair(al_tail(as)) &&
       ((al_eq(xa_air_v_op_tag(al_head(as)), al_sym("var")) &&
@@ -4574,7 +4533,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 }
 
 /// Scans `insts[i..n)` rejecting `h.case` and `h.catch.enter`.
-// local
 [[nodiscard]] AlVal xa_air_opt_su_no_abn_insts_p(std::vector<AlVal> insts, int64_t i, int64_t n) {
   if (i >= n) {
     return true;
@@ -5135,15 +5093,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Step one instruction in block `b`, updating state vec:
-///   0: rng-m (global def ranges)  1: loc-rng (with block refs)  2: fold-m  3: cmp-m
-///   4: vbits-m (word -> alias vars: l.val.bits src & l.fix.word tag0 dsts)  5: div-m  6: mul-m  7: div-rw-m
-// local
-[[nodiscard]] AlVal xa_air_opt_kd_add_alias(auto m, auto k, auto v) {
-  return al_put(m, k, al_cons(v, al_get(m, k)));
-}
-
-// local
 [[nodiscard]] AlVal xa_air_opt_kd_add_ref_aliases(auto as, auto r, auto acc) {
   if (al_is_null(as)) {
     return acc;
@@ -5156,7 +5105,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xa_air_opt_kd_step_inst(auto ins, auto valtbl, auto st) {
   const auto dsts = xa_air_inst_dsts(ins);
   const auto dn = al_if((al_is_pair(dsts) && al_is_null(al_tail(dsts))), [&]() { return xa_air_v_dst_name(al_head(dsts)); }, [&]() { return nullptr; });
-  const auto dty = al_if(al_is_null(dn), [&]() { return ""; }, [&]() { return al_str(xa_air_v_dst_type(al_head(dsts))); });
+  const auto dty = al_if(al_is_null(dn), [&]() { return ""; }, [&]() { return al_str(xa_air_v_param_type(al_head(dsts))); });
   const auto opstr = al_str(xa_air_inst_op(ins));
   const auto args = xa_air_inst_args(ins);
   const auto rng_m = al_at_c<0>(st);
@@ -5295,12 +5244,12 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       if (al_equal(opstr, "l.val.bits") &&
         al_is_pair(args) &&
         al_eq(xa_air_v_op_tag(al_head(args)), al_sym("var"))) {
-        return xa_air_opt_kd_add_alias(vbits_m, dn, xa_air_v_op_arg1(al_head(args)));
+        return xa_air_sroa_bx_dep(vbits_m, dn, xa_air_v_op_arg1(al_head(args)));
       } else if (al_equal(opstr, "l.fix.word") &&
         al_truthy(xa_air_opt_kd_attr_true_p(xa_air_inst_attrs(ins), "tag0")) &&
         al_is_pair(args) &&
         al_eq(xa_air_v_op_tag(al_head(args)), al_sym("var"))) {
-        return xa_air_opt_kd_add_alias(vbits_m, xa_air_v_op_arg1(al_head(args)), dn);
+        return xa_air_sroa_bx_dep(vbits_m, xa_air_v_op_arg1(al_head(args)), dn);
       } else {
         return vbits_m;
       }
@@ -5605,7 +5554,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     const auto j = al_if(al_is_null(edges), [&]() { return nullptr; }, [&]() { return xa_air_opt_kd_join_col(al_tail(edges), al_head(al_head(edges))); });
     return xa_air_opt_kd_join_edges(
       al_tail(params),
-      al_if(al_is_null(edges), [&]() { return nullptr; }, [&]() { return xa_air_opt_kb_tails(edges, nullptr); }),
+      al_if(al_is_null(edges), [&]() { return nullptr; }, [&]() { return xa_air_opt_par_strip_idx(edges, nullptr); }),
       al_cons(j, acc)
     );
   }
@@ -5853,7 +5802,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-// local
 [[nodiscard]] AlVal xa_air_opt_kd_all_nil_p(auto xs) {
   if (al_is_null(xs)) {
     return true;
@@ -5970,7 +5918,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         );
       } else if (!al_is_null(drw)) {
         return xa_air_opt_kd_div_rw(ins, opstr, drw);
-      } else if (al_equal(al_str(xa_air_v_dst_type(al_head(dsts))), "i64") &&
+      } else if (al_equal(al_str(xa_air_v_param_type(al_head(dsts))), "i64") &&
         al_is_pair(rv) &&
         (al_head(rv) == al_tail(rv)) &&
         al_truthy(xa_air_l_fixnum_fits(al_head(rv))) &&
@@ -6360,7 +6308,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     const auto args = xa_air_inst_args(ins);
     if (al_truthy(xa_air_opt_lh_op_ok_p(op)) &&
       al_is_pair(dsts) &&
-      al_equal(al_str(xa_air_v_dst_type(al_head(dsts))), "i64") &&
+      al_equal(al_str(xa_air_v_param_type(al_head(dsts))), "i64") &&
       al_is_pair(args) &&
       al_is_pair(al_tail(args)) &&
       (!(al_equal(op, "l.add") &&
@@ -6398,7 +6346,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-// local
 [[nodiscard]] AlVal xa_air_opt_lh_pick_best(auto ks, auto cnt_m, auto taken, auto best_k, int64_t best_w) {
   if (al_is_null(ks)) {
     return best_k;
@@ -6462,7 +6409,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       xa_air_opt_lh_op_ok_p(op),
       [&]() -> AlVal {
         return (al_is_pair(dsts) &&
-          al_equal(al_str(xa_air_v_dst_type(al_head(dsts))), "i64") &&
+          al_equal(al_str(xa_air_v_param_type(al_head(dsts))), "i64") &&
           al_is_pair(args) &&
           al_is_pair(al_tail(args)) &&
           (!(al_equal(op, "l.add") &&

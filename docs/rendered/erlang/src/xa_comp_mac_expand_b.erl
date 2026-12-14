@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 107 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 103 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_sb_std_or_int_name_p/1, xa_sb_check_no_std_redef/1, xa_sb_check_proper_list/2, xa_sb_check_quoted_loop/2, xa_sb_check_quoted/3, xa_sb_check_qq_vec/7, xa_sb_check_qq_loop/4, xa_sb_push_list_checked/4, xa_sb_check_decl_loop/2, xa_sb_check_let_bnds/4, xa_sb_check_cond_cls/4, xa_sb_check_case_cls/4, xa_sb_push_pat_args/6, xa_sb_check_pat_loop/3, xa_sb_check_match_cls/5, xa_sb_check_recv_cls/5, xa_sb_check_lam_params/3, xa_sb_check_typed_params/3, xa_sb_check_data_vars/1, xa_sb_ast_form/7, xa_sb_ast_loop/3, xa_sb_validate_ast/1, xa_pure_push_items/4, xa_pure_param_names/2, xa_pure_push_param_preds/3, xa_pure_push_let/5, xa_pure_push_letstar/4, xa_pure_push_cond/3, xa_pure_push_case/3, xa_pure_push_match/4, xa_pure_top_skip_p/1, xa_pure_syntax_loop/1, xa_pure_typed_binder_p/1, xa_pure_id_chk_loop/1, xa_pure_id_chk/1, xa_chk_binder_uniq_loop/1, xa_chk_binder_not_values_loop/1, xa_chk_lam_hdr_types/1, xa_check_pure_syntax/1, xa_fev_build_env/3, xa_fev_call_macro/6]).
+-export([xa_sb_std_or_int_name_p/1, xa_sb_check_no_std_redef/1, xa_sb_check_proper_list/2, xa_sb_check_quoted_loop/2, xa_sb_check_quoted/3, xa_sb_check_qq_vec/7, xa_sb_check_qq_loop/4, xa_sb_push_list_checked/4, xa_sb_check_decl_loop/2, xa_sb_check_let_bnds/4, xa_sb_check_cond_cls/4, xa_sb_check_case_cls/4, xa_sb_push_pat_args/6, xa_sb_check_pat_loop/3, xa_sb_check_match_cls/5, xa_sb_check_recv_cls/5, xa_sb_check_lam_params/3, xa_sb_check_typed_params/3, xa_sb_check_data_vars/1, xa_sb_ast_form/7, xa_sb_ast_loop/3, xa_sb_validate_ast/1, xa_pure_push_items/4, xa_pure_param_names/2, xa_pure_push_param_preds/3, xa_pure_push_let/5, xa_pure_push_letstar/4, xa_pure_push_cond/3, xa_pure_push_case/3, xa_pure_push_match/4, xa_pure_top_skip_p/1, xa_pure_syntax_loop/1, xa_pure_typed_binder_p/1, xa_pure_id_chk_loop/1, xa_pure_id_chk/1, xa_chk_binder_uniq_loop/1, xa_chk_binder_not_values_loop/1, xa_chk_lam_hdr_types/1, xa_check_pure_syntax/1, xa_fev_sym_names/2, xa_fev_build_env/3, xa_fev_call_macro/6]).
 
 %% Recognizes reserved `xa-std-*`, `xa-pvec-*`, and `__xa_*` internal names that sandboxed code may not redefine.
 xa_sb_std_or_int_name_p(S) ->
@@ -952,7 +952,7 @@ xa_pure_syntax_loop(Stk) ->
                                                                     false -> case ((Hn =:= "let") orelse (Hn =:= "par-let")) of
                                                                         true -> case al_null((is_list(Args) andalso Args =/= [])) of
                                                                             true -> xa_pure_syntax_loop(Rem);
-                                                                            false -> case al_truthy(xa_proper_list_p(al_car(Args))) of
+                                                                            false -> case al_truthy(xa_asm_proper_list_p(al_car(Args))) of
                                                                                 true -> xa_pure_syntax_loop(xa_pure_push_let(al_car(Args), Bnd, al_cdr(Args), Rem, nil));
                                                                                 false -> xa_pure_syntax_loop(xa_pure_push_items(Args, Bnd, nil, Rem))
                                                                             end
@@ -1040,7 +1040,7 @@ xa_pure_id_chk_loop(Ps) ->
             case (is_atom(P) andalso al_null((P =:= nil orelse P =:= []))) of
                 true -> xa_pure_id_chk_loop(al_cdr(Ps));
                 false -> case ((is_list(P) andalso P =/= []) andalso
-                    al_truthy(xa_proper_list_p(P)) andalso
+                    al_truthy(xa_asm_proper_list_p(P)) andalso
                     is_atom(al_car(P)) andalso
                     al_null(al_null(al_car(P))) andalso
                     al_pairp(al_cdr(P)) andalso
@@ -1785,25 +1785,6 @@ xa_fev_collect_hnames(Helpers, Harity) ->
             end
     end.
 
-%% True when any helper parameter type list contains an explicit non-nil type annotation.
-% local
-xa_fev_any_ty_p(Tys) ->
-    case (Tys =:= nil orelse Tys =:= []) of
-        true -> nil;
-        false -> case (not al_null(al_car(Tys))) of
-            true -> true;
-            false -> xa_fev_any_ty_p(al_cdr(Tys))
-        end
-    end.
-
-%% Convert a list of lowercase string names to interned symbols for zero-alloc symbol-keyed `xa-fev-eval` envs.
-% local
-xa_fev_strs_to_syms(Xs, Acc) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> lists:reverse(Acc);
-        false -> xa_fev_strs_to_syms(al_cdr(Xs), al_cons(al_sym(al_car(Xs)), Acc))
-    end.
-
 %% Index eligible pure helpers into `(fn-map . has-typed-p)`, checking lexical scope, arity, and rejecting vector literals.
 % local
 xa_fev_index_helpers(Helpers, Harity, FnMap, TypedP) ->
@@ -1853,14 +1834,14 @@ xa_fev_index_helpers(Helpers, Harity, FnMap, TypedP) ->
                                     xa_fev_index_helpers(
                                         al_cdr(Helpers),
                                         Harity,
-                                        al_put(FnMap, al_sym(Hnm), [xa_fev_strs_to_syms(al_car(Pinfo), nil), al_cdr(Pinfo), Rty1, al_cdr(Bp)]),
+                                        al_put(FnMap, al_sym(Hnm), [xa_mac_strs_to_syms(al_car(Pinfo), nil), al_cdr(Pinfo), Rty1, al_cdr(Bp)]),
                                         case TypedP of
                                             AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
                                             _ ->
                                                 case (not (Rty1 =:= nil orelse Rty1 =:= [])) of
                                                     AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
                                                     _ ->
-                                                        xa_fev_any_ty_p(al_cdr(Pinfo))
+                                                        xa_air_l_has_nonnil_p(al_cdr(Pinfo))
                                                 end
                                         end
                                     )
@@ -1870,7 +1851,6 @@ xa_fev_index_helpers(Helpers, Harity, FnMap, TypedP) ->
     end.
 
 %% Lower symbolic names in a `defmacro` fixed parameter list to lowercase strings.
-% local
 xa_fev_sym_names(Xs, Acc) ->
     case (Xs =:= nil orelse Xs =:= []) of
         true -> lists:reverse(Acc);
@@ -1917,7 +1897,7 @@ xa_fev_index_macros(Ready, Harity, MacMap) ->
                         al_cdr(Ready),
                         Harity,
                         al_put(MacMap, Mname, [
-                            xa_fev_strs_to_syms(Fixed, nil),
+                            xa_mac_strs_to_syms(Fixed, nil),
                             case (Rname =:= nil orelse Rname =:= []) of
                                 true -> nil;
                                 false -> al_sym(Rname)
@@ -2740,14 +2720,6 @@ xa_fev_tchk_lam_penv(Pnames, Env) ->
         false -> xa_fev_tchk_lam_penv(al_cdr(Pnames), al_put(Env, al_car(Pnames), "lam-p"))
     end.
 
-%% Push every element of list `xs` onto stack `stk` (elements only, never list tails).
-% local
-xa_fev_push_elems(Xs, Stk) ->
-    case (is_list(Xs) andalso Xs =/= []) of
-        true -> xa_fev_push_elems(al_cdr(Xs), al_cons(al_car(Xs), Stk));
-        false -> Stk
-    end.
-
 %% True when any non-quoted subexpression in element stack `stk` is a `(lambda ...)` form.
 % local
 xa_fev_expr_has_lam_p(Stk) ->
@@ -2762,7 +2734,7 @@ xa_fev_expr_has_lam_p(Stk) ->
                     true -> xa_fev_expr_has_lam_p(Rem);
                     false -> case (al_car(E) =:= lambda) of
                         true -> true;
-                        false -> xa_fev_expr_has_lam_p(xa_fev_push_elems(E, Rem))
+                        false -> xa_fev_expr_has_lam_p(xa_air_l_rcc_push_all(E, Rem))
                     end
                 end
             end
@@ -3243,14 +3215,6 @@ xa_fev_eval(E, Env, FnMap, Fuel, Mem, Depth, Kstk) ->
             end
     end.
 
-%% Bind parallel `let` results `(name . val)` onto alist `env`.
-% local
-xa_fev_bind_pairs(Ps, Env) ->
-    case (Ps =:= nil orelse Ps =:= []) of
-        true -> Env;
-        false -> xa_fev_bind_pairs(al_cdr(Ps), al_cons(al_car(Ps), Env))
-    end.
-
 %% Bind unannotated lambda parameter list `pnames` to `vals` on captured alist `env`, returning `'bad` on arity mismatch.
 % local
 xa_fev_bind_cargs(Pnames, Vals, Env) ->
@@ -3438,7 +3402,7 @@ xa_fev_co(Val, FnMap, Fuel, Mem, Depth, Kstk) ->
                                                 al_nth(4, Fr),
                                                 case al_truthy(IsSt) of
                                                     true -> Nenv;
-                                                    false -> xa_fev_bind_pairs(lists:reverse(Nd), al_nth(5, Fr))
+                                                    false -> xa_obj_wasm_bs(lists:reverse(Nd), al_nth(5, Fr))
                                                 end,
                                                 FnMap,
                                                 Fuel,

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 228 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 224 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -92,7 +92,7 @@ def xa_tr_pat_env(stk, env):
 # yields `(i64)`, a bare `Box` or an unrelated type yields nil, leaving every parameter unbound.
 def xa_tr_ty_args(ty, owner):
     if (pairp(ty) and
-        al_truthy(xa_proper_list_p(ty)) and
+        al_truthy(xa_asm_proper_list_p(ty)) and
         symbolp(head(ty)) and
         al_equal(string_downcase(str(head(ty))), owner)):
         return tail(ty)
@@ -114,7 +114,7 @@ def xa_tr_vecref_head_p(hn):
 def xa_tr_vecref_var(e):
     if (pairp(e) and
         symbolp(head(e)) and
-        al_truthy(xa_proper_list_p(e)) and
+        al_truthy(xa_asm_proper_list_p(e)) and
         al_truthy(xa_tr_vecref_head_p(string_downcase(str(head(e))))) and
         pairp(tail(e)) and
         symbolp(nth(1, e)) and
@@ -146,7 +146,7 @@ def xa_tr_case_tag_var(e):
 def xa_tr_case_arm_env(sv, keys, env):
     if (al_truthy(sv) and
         pairp(keys) and
-        al_truthy(xa_proper_list_p(keys)) and
+        al_truthy(xa_asm_proper_list_p(keys)) and
         numberp(head(keys)) and
         (f64p(head(keys)) is None) and
         (tail(keys) is None)):
@@ -365,7 +365,7 @@ def xa_tr_quote_ty(args):
 # every constant-index element read. A fixed-size `(vec T N)` carries the same element type as `(vec T)`.
 def xa_tr_elem_ty(ty):
     if (pairp(ty) and
-        al_truthy(xa_proper_list_p(ty)) and
+        al_truthy(xa_asm_proper_list_p(ty)) and
         symbolp(head(ty)) and
         al_truthy(xa_str_in(string_downcase(str(head(ty))), "list", "vec", "pvec")) and
         (al_equal(xa_list_len(ty), 2) or
@@ -378,7 +378,7 @@ def xa_tr_elem_ty(ty):
 # `(tuple T0 T1 ...)`. nil for every other type expression, element containers included.
 def xa_tr_slot_tys(ty):
     if (pairp(ty) and
-        al_truthy(xa_proper_list_p(ty)) and
+        al_truthy(xa_asm_proper_list_p(ty)) and
         symbolp(head(ty)) and
         (not (head(ty) is None)) and
         al_truthy(xa_str_in(string_downcase(str(head(ty))), "pair", "tuple")) and
@@ -390,7 +390,7 @@ def xa_tr_slot_tys(ty):
 # The two component types of a `(pair A B)`, nil for anything else: the shape `car` and `cdr` take apart.
 def xa_tr_pair_tys(ty):
     if (pairp(ty) and
-        al_truthy(xa_proper_list_p(ty)) and
+        al_truthy(xa_asm_proper_list_p(ty)) and
         symbolp(head(ty)) and
         (not (head(ty) is None)) and
         al_equal(string_downcase(str(head(ty))), "pair") and
@@ -573,7 +573,7 @@ def xa_tr_rec_key(arg, kt):
 # Value type `V` of a typed `(map K V)` / `(!map K V)` / `(&map K V)` (expanding type aliases), or nil.
 def xa_tr_map_val_ty(ty, tps, ctx):
     et = (None if (ty is None) else (ty if (pairp(ty) and
-        al_truthy(xa_proper_list_p(ty)) and
+        al_truthy(xa_asm_proper_list_p(ty)) and
         symbolp(head(ty)) and
         al_equal(xa_list_len(ty), 3) and
         al_truthy(xa_str_in(string_downcase(str(head(ty))), "map", "!map", "&map"))) else (None if (xa_avl_get(" ?ta", ctx) is None) else (
@@ -581,7 +581,7 @@ def xa_tr_map_val_ty(ty, tps, ctx):
             xa_tr_exp_ty(ty, tvs, ctx)
     )((None if (tps is None) else xa_avl_keys_stk([tps], None))))))
     if (pairp(et) and
-        al_truthy(xa_proper_list_p(et)) and
+        al_truthy(xa_asm_proper_list_p(et)) and
         symbolp(head(et)) and
         al_equal(xa_list_len(et), 3) and
         al_truthy(xa_str_in(string_downcase(str(head(et))), "map", "!map", "&map"))):
@@ -614,7 +614,7 @@ def xa_tr_map_read_ty(is_or, tys, args, tps, ctx):
 def xa_tr_rec_read_ty(is_or, tys, args, tps, ctx):
     rty = (xa_tr_rec_ty(head(tys), tps, ctx) if pairp(tys) else None)
     k = (None if (rty is None) else xa_tr_rec_key(xa_nth_safe(1, args), xa_nth_safe(1, tys)))
-    f = (None if (k is None) else xa_rec_field_of(xa_rec_p_fields(xa_rec_parse(rty)), k))
+    f = (None if (k is None) else xa_air_opt_bw_head_group(xa_rec_p_fields(xa_rec_parse(rty)), k))
     if (f is None):
         if (rty is None):
             return xa_tr_map_read_ty(is_or, tys, args, tps, ctx)
@@ -788,7 +788,7 @@ def xa_tr_has_impl_p(tlow, ty, ctx, d):
 
 # Resolution of one trait obligation through the parameterized impl of the type's own constructor.
 def xa_tr_has_pimpl_p(tlow, ty, ctx, d):
-    head_2 = (xa_tr_ty_head(ty) if (pairp(ty) and al_truthy(xa_proper_list_p(ty))) else None)
+    head_2 = (xa_tr_ty_head(ty) if (pairp(ty) and al_truthy(xa_asm_proper_list_p(ty))) else None)
     pr = (None if (head_2 is None) else xa_avl_get(("p:" + xa_tr_k2(tlow, head_2)), ctx))
     if (pr is None):
         return None
@@ -854,30 +854,14 @@ def xa_tr_bind_cps(cps, tys, tyenv):
     else:
         return xa_tr_bind_cps(tail(cps), tail(tys), xa_avl_put(head(head(cps)), head(tys), tyenv))
 
-# Tests whether one type parameter carries a trait constraint on this generic.
-def xa_tr_cp_member_p(nm, cps):
-    if (cps is None):
-        return None
-    elif al_equal(nm, head(head(cps))):
-        return True
-    else:
-        return xa_tr_cp_member_p(nm, tail(cps))
-
 # Keeps the unconstrained type parameters of a generic, which survive into the specialized header.
 def xa_tr_free_tps(alltp, cps, acc):
     if (alltp is None):
         return reverse(acc)
-    elif al_truthy(xa_tr_cp_member_p(head(alltp), cps)):
+    elif al_truthy(xa_air_h2l_fp_pair_name_p(head(alltp), cps)):
         return xa_tr_free_tps(tail(alltp), cps, acc)
     else:
         return xa_tr_free_tps(tail(alltp), cps, cons(head(alltp), acc))
-
-# Converts a list of type-parameter names back into header symbols.
-def xa_tr_syms(xs, acc):
-    if (xs is None):
-        return reverse(acc)
-    else:
-        return xa_tr_syms(tail(xs), cons(string_to_symbol(head(xs)), acc))
 
 # Converts effect-parameter names back into `!e` header symbols, so a specialization re-declares every effect
 # parameter its inherited capability spec still mentions.
@@ -951,7 +935,11 @@ def xa_tr_abs_p(tps):
 # Tests whether a template type variable carries a given trait among its declared bounds (abstract mode only).
 def xa_tr_tv_bound_p(nm, tlow, tps):
     h = xa_avl_get(nm, tps)
-    return ((xa_tr_eff_member_p(tlow, tail(h)) if pairp(tail(h)) else None) if (not (h is None)) else None)
+    return (
+        (xa_air_dual_str_mem_p(tlow, tail(h)) if pairp(tail(h)) else None)
+        if (not (h is None))
+        else None
+    )
 
 # Rewrites the declared type of one `(name T)` / `(name . T)` binder under a specialization's substitution.
 def xa_tr_subst_binder(v, sub):
@@ -966,7 +954,7 @@ def xa_tr_subst_binder(v, sub):
 
 # Rewrites the declared types of a proper binder list (lambda parameters, `bind` binders) under a substitution.
 def xa_tr_subst_plist(ps, sub):
-    if (al_truthy(sub) and pairp(ps) and al_truthy(xa_proper_list_p(ps))):
+    if (al_truthy(sub) and pairp(ps) and al_truthy(xa_asm_proper_list_p(ps))):
         return xa_tr_subst_params(ps, sub, None)
     else:
         return ps
@@ -1082,7 +1070,7 @@ def xa_tr_stub_caps(effs):
     elif (tail(effs) is None):
         return string_to_symbol(head(effs))
     else:
-        return xa_tr_syms(effs, None)
+        return xa_mac_strs_to_syms(effs, None)
 
 # Stands in for a trait method call on a template type variable inside the template's abstract check copy:
 #   (let ((__xat_a0 arg0) ...)
@@ -1186,7 +1174,7 @@ def xa_tr_rw_method_1(hn, args, tys, tps, ctx, st):
 # Inside a template's abstract check copy the call becomes a typed stub instead, once the bounds of the
 # template's own type variables are shown to cover the impl's element constraints.
 def xa_tr_rw_bmethod(hn, args, tps, ctx, st, tlow, tdisp, tp, mrec, dty, rty):
-    head_2 = (xa_tr_ty_head(dty) if (pairp(dty) and al_truthy(xa_proper_list_p(dty))) else None)
+    head_2 = (xa_tr_ty_head(dty) if (pairp(dty) and al_truthy(xa_asm_proper_list_p(dty))) else None)
     pr = (None if (head_2 is None) else xa_avl_get(("p:" + xa_tr_k2(tlow, head_2)), ctx))
     _im = (True if al_truthy(pr) else (xa_trxu_refused(tdisp, xa_tr_ty_show(dty), xa_trxu_pimpl_refusal(tlow, xa_tr_zenc(head_2), ctx)) if (al_truthy(head_2) and al_truthy(xa_trxu_pimpl_refusal(tlow, xa_tr_zenc(head_2), ctx))) else raise_err(("Type error: type " + (xa_tr_ty_disp_of(dty, ctx) + (" does not implement trait " + tdisp))))))
     rec = tail(pr)
@@ -1243,7 +1231,7 @@ def xa_tr_chk_tv_traits(traits, nm, tps):
 # constructor must carry a parameterized impl of the trait. The impl's own element constraints are enforced
 # when an instance is built, at the concrete types the caller supplies there.
 def xa_tr_chk_abs_traits(traits, ty, ctx):
-    h = (xa_tr_ty_head(ty) if (pairp(ty) and al_truthy(xa_proper_list_p(ty))) else None)
+    h = (xa_tr_ty_head(ty) if (pairp(ty) and al_truthy(xa_asm_proper_list_p(ty))) else None)
     if (h is None):
         raise RuntimeError(("Type error: type " + (xa_tr_ty_show(ty) + " cannot instantiate a trait-constrained type parameter")))
     else:
@@ -1336,7 +1324,7 @@ def xa_tr_values_tys(pty, tps, ctx):
     else:
         et = (pty if (pairp(pty) and symbolp(head(pty)) and al_equal(string_downcase(str(head(pty))), "values")) else (pty if (xa_avl_get(" ?ta", ctx) is None) else xa_tr_exp_ty(pty, (None if (tps is None) else xa_avl_keys_stk([tps], None)), ctx)))
         if (pairp(et) and
-            al_truthy(xa_proper_list_p(et)) and
+            al_truthy(xa_asm_proper_list_p(et)) and
             symbolp(head(et)) and
             al_equal(string_downcase(str(head(et))), "values")):
             return tail(et)
@@ -1366,7 +1354,7 @@ def xa_tr_rw_bind(hd, args, e, env, tps, ctx, st):
         ptys = xa_tr_values_tys(nth(1, rp), tps, ctx)
         benv = (
             xa_tr_bind_params_env(bnds, ptys, env)
-            if al_truthy(xa_proper_list_p(bnds))
+            if al_truthy(xa_asm_proper_list_p(bnds))
             else xa_tr_pat_env([bnds], env)
         )
         r = xa_tr_rw_body(tail(tail(args)), benv, tps, ctx, nth(2, rp), None)
@@ -1447,7 +1435,7 @@ def xa_tr_sdx_apply(ops, ty):
 def xa_tr_mty_clip(spec, ity):
     if ((symbolp(nth(1, spec)) and al_equal(string_downcase(str(nth(1, spec))), "any")) is None):
         return nth(1, spec)
-    elif (al_equal(xa_mpat_hn(ity), "?") and al_truthy(xa_mpat_member_equal_p(["nil"], nth(2, spec)))):
+    elif (al_equal(xa_mpat_hn(ity), "?") and al_truthy(xa_air_dual_str_mem_p(["nil"], nth(2, spec)))):
         return nth(1, ity)
     else:
         return ity
@@ -1651,7 +1639,7 @@ def xa_tr_push_supers(ss, ctx, acc):
     else:
         return xa_tr_push_supers(tail(ss), ctx, (
             acc
-            if al_truthy(xa_tr_eff_member_p(head(ss), xa_tr_low_list(acc, None)))
+            if al_truthy(xa_air_dual_str_mem_p(head(ss), xa_tr_low_list(acc, None)))
             else cons(xa_tr_trait_disp(head(ss), ctx), acc)
         ))
 
@@ -1850,7 +1838,7 @@ def xa_tr_chk_collisions(ks, ctx):
 # refinements) yields its predicate; any other spec yields `(spec . nil)`.
 def xa_tr_split_ret(rawret):
     if (pairp(rawret) and
-        al_truthy(xa_proper_list_p(rawret)) and
+        al_truthy(xa_asm_proper_list_p(rawret)) and
         pairp(tail(rawret)) and
         (tail(tail(rawret)) is None) and
         pairp(nth(1, rawret)) and
@@ -1879,7 +1867,7 @@ def xa_tr_rw_prefs(ps, env, tps, ctx, st, acc):
         return [reverse(acc), st]
     else:
         p = head(ps)
-        if (pairp(p) and al_truthy(xa_proper_list_p(p)) and pairp(tail(p)) and pairp(tail(tail(p)))):
+        if (pairp(p) and al_truthy(xa_asm_proper_list_p(p)) and pairp(tail(p)) and pairp(tail(tail(p)))):
             r = xa_tr_rw_expr(nth(2, p), env, tps, ctx, st)
             return xa_tr_rw_prefs(tail(ps), env, tps, ctx, nth(2, r), cons(cons(head(p), cons(nth(1, p), cons(nth(0, r), tail(tail(tail(p)))))), acc))
         else:
@@ -1953,7 +1941,7 @@ def xa_tr_make_spec(it, ctx, st):
     effenv = xa_tref_spec_effenv(xa_nth_safe(14, g), xa_tref_bang_names(nth(11, g), None), tyenv, fnlow, ctx)
     gp = xa_tref_spec_parts(g, effenv)
     hps = xa_append_fast(
-        xa_tr_syms(rest, None),
+        xa_mac_strs_to_syms(rest, None),
         xa_tr_eff_syms(xa_tref_undet(nth(11, g), effenv, None), None)
     )
     nps = xa_tr_subst_params(nth(0, gp), tyenv, None)
@@ -2005,7 +1993,10 @@ def xa_tr_make_chk(fnlow, ctx, st):
     alltp = nth(10, g)
     ab = xa_trmp_chk_tps(fnlow, g, xa_avl_put(" ?abs", True, xa_tr_abs_tps(alltp, nth(8, g), None)), ctx)
     tps = head(ab)
-    hps = xa_append_fast(xa_tr_syms(alltp, None), xa_append_fast(tail(ab), xa_tr_eff_syms(nth(11, g), None)))
+    hps = xa_append_fast(
+        xa_mac_strs_to_syms(alltp, None),
+        xa_append_fast(tail(ab), xa_tr_eff_syms(nth(11, g), None))
+    )
     nhdr = cons(string_to_symbol(xa_tr_chk_name(fnlow)), hps)
     ps = xa_trmp_fix_params(nth(2, g), tps, ctx, None)
     ret0 = xa_trat_fix_ty(nth(4, g), tps, ctx)
@@ -2747,13 +2738,6 @@ def xa_nvl_push_vec_elems(v, i, mode, acc):
     else:
         return xa_nvl_push_vec_elems(v, (i - 1), mode, cons(cons(mode, al_vec_ref(v, i)), acc))
 
-# Collects proper list spine elements in reverse order for `xa-nvl-pk3` worklist pushing.
-def xa_nvl_rev_kids(x, acc):
-    if pairp(x):
-        return xa_nvl_rev_kids(tail(x), cons(head(x), acc))
-    else:
-        return acc
-
 # push the kids of list x (first kid ends on top); kid 0 gets visit kind ma, kid 1 mb, the rest mc
 def xa_nvl_pk3(rev, i, ma, mb, mc, stk):
     if (rev is None):
@@ -2845,7 +2829,7 @@ def xa_nvl_visit_qq_pair(kind, x, stk, vals):
             if (not (dtl is None))
             else cons(cons(2, [n, None, x]), stk)
         )
-        return xa_nvl_loop(xa_nvl_pk3(xa_nvl_rev_kids(x, None), (n - 1), kind, kind, kind, stk1), vals)
+        return xa_nvl_loop(xa_nvl_pk3(xa_air_l_rcc_push_all(x, None), (n - 1), kind, kind, kind, stk1), vals)
     elif ((al_equal(hn, "unquote") or al_equal(hn, "unquote-splicing")) and
         pairp(tl) and
         (tail(tl) is None)):
@@ -2870,7 +2854,7 @@ def xa_nvl_visit_pair(kind, x, stk, vals):
             if ((not (tl is None)) and (al_equal(kind, 4) or (al_equal(kind, 6) and f64p(tl))))
             else cons(cons(2, [n, tl, x]), stk)
         )
-        return xa_nvl_loop(xa_nvl_pk3(xa_nvl_rev_kids(x, None), (n - 1), head(md), nth(1, md), nth(2, md), stk1), vals)
+        return xa_nvl_loop(xa_nvl_pk3(xa_air_l_rcc_push_all(x, None), (n - 1), head(md), nth(1, md), nth(2, md), stk1), vals)
 
 # Dispatches literal normalization on pairs, raw vectors (to `__xa_vec_lit`), f64 atoms, and pass-through atoms.
 def xa_nvl_visit(kind, x, stk, vals):
@@ -2995,19 +2979,6 @@ def xa_fe_case_keys_has_vec(cls, flags):
         else:
             return xa_fe_case_keys_has_vec(tail(cls), flags)
 
-# Checks `match`/`recv-match` patterns for raw vector/f64 literals to set frontend bit 1.
-def xa_fe_match_pats_has_vec(cls, flags):
-    if (not al_equal((flags & 1), 0)):
-        return flags
-    elif (pairp(cls) is None):
-        return flags
-    else:
-        cl = head(cls)
-        if (pairp(cl) and al_truthy(xa_nvl_has_vec([head(cl)]))):
-            return (flags | 1)
-        else:
-            return xa_fe_match_pats_has_vec(tail(cls), flags)
-
 # Validates `let`/`let*` binding names and type annotations against forbidden internal ops while pushing
 # binding RHS expressions onto the frontend scan stack.
 def xa_chk_let_bnds_raw(bnds, acc):
@@ -3028,7 +2999,7 @@ def xa_chk_let_bnds_raw(bnds, acc):
                     (
                         (
                             lambda _vok:
-                                xa_chk_decl_loop(xa_chk_push_list(tail(v), None))
+                                xa_chk_decl_loop(xa_ffi_push_any(tail(v), None))
                         )((
                                 raise_err(("Forbidden internal compiler op in user code: " + str(vn)))
                                 if al_truthy(xa_chk_bad_bind_p(str(vn), True))
@@ -3038,7 +3009,7 @@ def xa_chk_let_bnds_raw(bnds, acc):
                         else xa_chk_decl_loop([v])
                     )
             )(head(v)) if pairp(v) else True))
-            return xa_chk_let_bnds_raw(tail(bnds), xa_chk_push_list(tail(b), acc))
+            return xa_chk_let_bnds_raw(tail(bnds), xa_ffi_push_any(tail(b), acc))
         else:
             _ok = (
                 raise_err(("Forbidden internal compiler op in user code: " + str(b)))
@@ -3056,7 +3027,7 @@ def xa_chk_cond_cls_raw(cls, acc):
     else:
         cl = head(cls)
         if pairp(cl):
-            return xa_chk_cond_cls_raw(tail(cls), xa_chk_push_list(cl, acc))
+            return xa_chk_cond_cls_raw(tail(cls), xa_ffi_push_any(cl, acc))
         else:
             return xa_chk_cond_cls_raw(tail(cls), cons(cl, acc))
 
@@ -3069,7 +3040,7 @@ def xa_chk_case_cls_raw(cls, acc):
     else:
         cl = head(cls)
         if pairp(cl):
-            return xa_chk_case_cls_raw(tail(cls), xa_chk_push_list(tail(cl), acc))
+            return xa_chk_case_cls_raw(tail(cls), xa_ffi_push_any(tail(cl), acc))
         else:
             return xa_chk_case_cls_raw(tail(cls), cons(cl, acc))
 
@@ -3102,7 +3073,7 @@ def xa_fe_scan_expr(stk, flags):
                         else:
                             raise RuntimeError("Malformed if")
                     else:
-                        return xa_fe_scan_expr(xa_chk_push_list(args, rem), flags)
+                        return xa_fe_scan_expr(xa_ffi_push_any(args, rem), flags)
                 elif al_equal(__xar_case_k, sym("let")):
                     n = xa_chk_plen(args, 0)
                     if (n < 0):
@@ -3115,7 +3086,7 @@ def xa_fe_scan_expr(stk, flags):
                         _dp = xa_chk_dup_let_bnds(bnds, None, "let")
                         f1 = xa_fe_flag_set(flags, 4, xa_mac_bnds_typed_p(bnds))
                         f2 = xa_fe_flag_set(f1, 1, (xa_nvl_has_vec(bnds) if al_num_eq((f1 & 1), 0) else None))
-                        return xa_fe_scan_expr(xa_chk_push_list(tail(args), xa_chk_let_bnds_raw(bnds, rem)), f2)
+                        return xa_fe_scan_expr(xa_ffi_push_any(tail(args), xa_chk_let_bnds_raw(bnds, rem)), f2)
                 elif al_equal(__xar_case_k, sym("let*")):
                     n = xa_chk_plen(args, 0)
                     if (n < 0):
@@ -3127,7 +3098,7 @@ def xa_fe_scan_expr(stk, flags):
                         _sh = xa_chk_shape_let_bnds(bnds, "let*")
                         f1 = xa_fe_flag_set(flags, 4, xa_mac_bnds_typed_p(bnds))
                         f2 = xa_fe_flag_set(f1, 1, (xa_nvl_has_vec(bnds) if al_num_eq((f1 & 1), 0) else None))
-                        return xa_fe_scan_expr(xa_chk_push_list(tail(args), xa_chk_let_bnds_raw(bnds, rem)), f2)
+                        return xa_fe_scan_expr(xa_ffi_push_any(tail(args), xa_chk_let_bnds_raw(bnds, rem)), f2)
                 elif al_equal(__xar_case_k, sym("cond")):
                     if (xa_chk_plen(args, 0) < 0):
                         raise RuntimeError("Malformed cond: improper argument list")
@@ -3158,7 +3129,7 @@ def xa_fe_scan_expr(stk, flags):
                     if (xa_chk_plen(args, 0) < 0):
                         raise RuntimeError(("Malformed " + (str(hd) + ": improper argument list")))
                     else:
-                        return xa_fe_scan_expr(xa_chk_push_list(args, rem), flags)
+                        return xa_fe_scan_expr(xa_ffi_push_any(args, rem), flags)
                 elif al_equal(__xar_case_k, sym("->>")):
                     n = xa_chk_plen(args, 0)
                     if (n < 0):
@@ -3167,7 +3138,7 @@ def xa_fe_scan_expr(stk, flags):
                         raise RuntimeError("Syntax error: ->> requires at least 1 argument")
                     else:
                         _sh = xa_chk_shape_thread_steps(tail(args))
-                        return xa_fe_scan_expr(xa_chk_push_list(args, rem), xa_fe_flag_set(flags, 4, True))
+                        return xa_fe_scan_expr(xa_ffi_push_any(args, rem), xa_fe_flag_set(flags, 4, True))
                 elif al_equal(__xar_case_k, sym("quasiquote")) or al_equal(__xar_case_k, sym("defmacro")) or al_equal(__xar_case_k, sym("defvar")) or al_equal(__xar_case_k, sym("setq")) or al_equal(__xar_case_k, sym("while")) or al_equal(__xar_case_k, sym("module")) or al_equal(__xar_case_k, sym("import")) or al_equal(__xar_case_k, sym("defstruct")) or al_equal(__xar_case_k, sym("struct")) or al_equal(__xar_case_k, sym("data")) or al_equal(__xar_case_k, sym("type")) or al_equal(__xar_case_k, sym("export")) or al_equal(__xar_case_k, sym("defun")) or al_equal(__xar_case_k, sym("defun-local")) or al_equal(__xar_case_k, sym("def")) or al_equal(__xar_case_k, sym("def-")) or al_equal(__xar_case_k, sym("par-let")) or al_equal(__xar_case_k, sym("match")) or al_equal(__xar_case_k, sym("recv-match")) or al_equal(__xar_case_k, sym("lambda")) or al_equal(__xar_case_k, sym("mv-let")) or al_equal(__xar_case_k, sym("bind")) or al_equal(__xar_case_k, sym("future")) or al_equal(__xar_case_k, sym("unquote")) or al_equal(__xar_case_k, sym("unquote-splicing")) or al_equal(__xar_case_k, sym("map")) or al_equal(__xar_case_k, sym("with-arena")) or al_equal(__xar_case_k, sym("return-val")):
                     return xa_fe_scan_expr(rem, xa_fe_scan_form(hd, str(hd), args, None, None, flags))
                 else:
@@ -3228,7 +3199,7 @@ def xa_fe_scan_defun(hn, args, rem, flags):
             if (al_truthy(head(sig)) and pairp(nth(1, sig)))
             else cons(None, None)
         )
-        s1 = xa_chk_push_list(nth(4, sig), None)
+        s1 = xa_ffi_push_any(nth(4, sig), None)
         s2 = (s1 if (tail(sp) is None) else cons(tail(sp), s1))
         return xa_fe_scan_loop(rem, xa_fe_scan_expr(s2, f2))
     else:
@@ -3243,7 +3214,7 @@ def xa_fe_scan_defun(hn, args, rem, flags):
             if ((not (fn is None)) and pairp(tail(args)) and pairp(tail(tail(args))))
             else f0
         )
-        return xa_fe_scan_loop(rem, xa_fe_scan_expr(xa_chk_push_list(args, None), f1))
+        return xa_fe_scan_loop(rem, xa_fe_scan_expr(xa_ffi_push_any(args, None), f1))
 
 # Fused single-pass dispatcher combining internal-op checks, `--pure` bans, module nesting checks, and pass-need flags.
 def xa_fe_scan_form_b(hd, hn, args, istop, rem, flags):
@@ -3300,7 +3271,7 @@ def xa_fe_scan_form_b(hd, hn, args, istop, rem, flags):
         if (istop is None):
             raise RuntimeError("Module error: (import ...) is only allowed at top level or inside (module ...)")
         else:
-            _ok = xa_chk_decl_loop(xa_chk_push_list(args, None))
+            _ok = xa_chk_decl_loop(xa_ffi_push_any(args, None))
             f1 = xa_fe_flag_set(flags, 2, True)
             f2 = xa_fe_flag_set(f1, 1, (xa_nvl_has_vec(args) if al_equal((f1 & 1), 0) else None))
             return xa_fe_scan_loop(rem, f2)
@@ -3309,7 +3280,7 @@ def xa_fe_scan_form_b(hd, hn, args, istop, rem, flags):
             al_equal(hn, "struct") or
             al_equal(hn, "data") or
             al_equal(hn, "type"))):
-        _dok = xa_chk_decl_loop(xa_chk_push_list(xa_nt_decl_args(hn, args), None))
+        _dok = xa_chk_decl_loop(xa_ffi_push_any(xa_nt_decl_args(hn, args), None))
         f1 = xa_fe_flag_set(flags, 4, True)
         f2 = xa_fe_flag_set(f1, 1, (xa_nvl_has_vec(args) if al_equal((f1 & 1), 0) else None))
         return xa_fe_scan_loop(rem, f2)
@@ -3329,7 +3300,7 @@ def xa_fe_scan_form_b(hd, hn, args, istop, rem, flags):
         f1 = xa_fe_flag_set(flags, 1, (xa_nvl_has_vec(args) if al_equal((flags & 1), 0) else None))
         return xa_fe_scan_loop(xa_chk_syms_or_exprs(args, None, rem), f1)
     elif (al_truthy(istop) and (al_equal(hn, "extern-c") or al_equal(hn, "export-c"))):
-        _dok = xa_chk_decl_loop(xa_chk_push_list(args, None))
+        _dok = xa_chk_decl_loop(xa_ffi_push_any(args, None))
         return xa_fe_scan_loop(rem, flags)
     elif (al_truthy(istop) and
         (al_equal(hn, "defun") or
@@ -3355,14 +3326,14 @@ def xa_fe_scan_form_b(hd, hn, args, istop, rem, flags):
     elif al_equal(hn, "match"):
         f1 = xa_fe_flag_set(flags, 4, True)
         if pairp(args):
-            f2 = xa_fe_match_pats_has_vec(tail(args), f1)
+            f2 = xa_fe_case_keys_has_vec(tail(args), f1)
             return xa_fe_scan_loop(cons(cons(head(args), None), xa_chk_match_cls(tail(args), rem)), f2)
         else:
             return xa_fe_scan_loop(xa_chk_push_exprs(args, None, rem), f1)
     elif al_equal(hn, "recv-match"):
         __th_1 = True
         __th_2 = xa_fe_flag_set(flags, 4, __th_1)
-        __th_3 = xa_fe_match_pats_has_vec(args, __th_2)
+        __th_3 = xa_fe_case_keys_has_vec(args, __th_2)
         return xa_fe_scan_loop(xa_chk_recv_cls(args, rem), __th_3)
     elif al_equal(hn, "lambda"):
         if pairp(args):
@@ -3512,7 +3483,7 @@ def xa_nvl_apply_tagged(tagged, acc):
 def xa_prep_forms_opts(forms0, embed, allow_stash):
     proper_top = (
         (
-            (xa_proper_list_p(forms0) if (not symbolp(head(forms0))) else None)
+            (xa_asm_proper_list_p(forms0) if (not symbolp(head(forms0))) else None)
             if pairp(tail(forms0))
             else None
         )

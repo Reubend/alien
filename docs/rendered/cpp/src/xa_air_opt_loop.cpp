@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 258 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 248 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -535,7 +535,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
 [[nodiscard]] AlVal xa_air_opt_loop_mat_args(auto args, auto lp, auto fx, auto am, auto ms, auto d, auto acc);
 [[nodiscard]] AlVal xa_air_opt_loop_inv_p(auto a, auto lp, auto fx);
 [[nodiscard]] AlVal xa_air_opt_loop_identity_am(auto lp, auto fx);
-[[nodiscard]] AlVal xa_air_opt_loop_am_from(auto params, auto ops, auto m);
 [[nodiscard]] AlVal xa_air_opt_loop_slow_edge(auto q, auto r, auto blocks);
 [[nodiscard]] AlVal xa_air_opt_loop_ovf_step(auto u, auto lp, auto p, auto fx);
 [[nodiscard]] AlVal xa_air_opt_loop_iv_x(auto lp, auto fx, int64_t gm);
@@ -543,7 +542,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
 [[nodiscard]] AlVal xa_air_opt_loop_blk_list(auto blocks, int64_t i, int64_t n, auto rm, auto extra, auto acc);
 [[nodiscard]] AlVal xa_air_opt_loop_fold(auto op, auto cs, auto ms, auto fx);
 [[nodiscard]] AlVal xa_air_opt_loop_fold_defs(auto insts, auto m);
-[[nodiscard]] AlVal xa_air_opt_loop_fold_ds(auto ds, auto m);
 [[nodiscard]] AlVal xa_air_opt_loop_fold_pend(auto cs, auto defs, auto m);
 [[nodiscard]] AlVal xa_air_opt_loop_fold_outs(auto op, auto cs, auto defs, auto seen, auto s, auto fx);
 [[nodiscard]] AlVal xa_air_opt_loop_fold_one(auto op, auto c, auto acc, auto ms, auto fx);
@@ -556,7 +554,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
 [[nodiscard]] AlVal xa_air_opt_loop_dset_insts(auto insts, int64_t i, int64_t n, auto m);
 [[nodiscard]] AlVal xa_air_opt_loop_dset(auto ds, auto m);
 [[nodiscard]] AlVal xa_air_opt_loop_uses_params(auto ps, auto defs, auto acc);
-[[nodiscard]] AlVal xa_air_opt_loop_put_all(auto ks, auto m);
 [[nodiscard]] AlVal xa_air_opt_loop_lcssa_multi(auto lp, auto fx, auto rg, auto defs, auto taken);
 [[nodiscard]] AlVal xa_air_opt_loop_shut_p(auto bids, int64_t g, auto set, auto blocks, auto blkidx, auto defs);
 [[nodiscard]] AlVal xa_air_opt_loop_shut_refs_p(auto refs, auto set, auto blocks, auto blkidx, auto defs);
@@ -567,7 +564,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
 [[nodiscard]] AlVal xa_air_opt_loop_domtree(auto rpo, auto h, auto fx, auto set, auto rev, int64_t ni);
 [[nodiscard]] AlVal xa_air_opt_loop_sinks(auto bids, auto lp, auto fx, auto set, auto rev);
 [[nodiscard]] AlVal xa_air_opt_loop_sinks_refs(auto refs, auto lp, auto fx, auto set, auto rev);
-[[nodiscard]] AlVal xa_air_opt_loop_all_in_set_p(auto ids, auto set);
 [[nodiscard]] AlVal xa_air_opt_loop_iv_sar_cinsts(std::vector<AlVal> insts, int64_t i, int64_t n, auto ivp, auto ivx, int64_t c, auto bits_m, auto add_m);
 [[nodiscard]] AlVal xa_air_opt_loop_bce_apply(auto fn, auto fx, auto lp, auto iv, auto cks, auto fcks, auto rm, auto dk, auto cr, auto rids, auto wf);
 [[nodiscard]] AlVal xa_air_opt_loop_in_args(int64_t j, auto preds, auto blocks, auto bname, auto acc);
@@ -694,18 +690,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
     return xa_air_opt_loop_fresh_blk(base, sfx, al_fx_add(n, int64_t{1}), blkidx, taken);
   } else {
     return cand;
-  }
-}
-
-/// Variable operands naming each parameter of a parameter list, in order.
-[[nodiscard]] AlVal xa_air_opt_loop_param_vars(auto params, auto acc) {
-  if (al_is_null(params)) {
-    return al_reverse(acc);
-  } else {
-    return xa_air_opt_loop_param_vars(
-      al_tail(params),
-      al_cons(al_list(al_sym("var"), al_nth(int64_t{0}, al_head(params))), acc)
-    );
   }
 }
 
@@ -1468,27 +1452,14 @@ template <typename C> inline auto al_reverse(const C& xs) {
 
 /// Parameter map sending each header parameter to itself (for invariance probes).
 [[nodiscard]] AlVal xa_air_opt_loop_identity_am(auto lp, auto fx) {
-  return xa_air_opt_loop_am_from(
+  return xa_air_vsum_bind_map(
     xa_air_blk_params(al_vec_ref(al_at_c<0>(fx), al_at_c<0>(lp))),
-    xa_air_opt_loop_param_vars(
+    xa_air_sroa_param_vars(
       xa_air_blk_params(al_vec_ref(al_at_c<0>(fx), al_at_c<0>(lp))),
       nullptr
     ),
     AlMap{}
   );
-}
-
-/// Map from each parameter name to the operand at the same position of `ops`.
-[[nodiscard]] AlVal xa_air_opt_loop_am_from(auto params, auto ops, auto m) {
-  if (al_is_null(params) || al_is_null(ops)) {
-    return m;
-  } else {
-    return xa_air_opt_loop_am_from(
-      al_tail(params),
-      al_tail(ops),
-      al_put(m, al_nth(int64_t{0}, al_head(params)), al_head(ops))
-    );
-  }
 }
 
 /// Continue relation ("lt" "le" "gt" "ge" "ne") of a loop that stays on the true arm of a compare `op` (on its false arm
@@ -2252,7 +2223,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
   return std::vector<AlVal>{
     dn,
     dps,
-    xa_air_opt_loop_am_from(hps, xa_air_opt_loop_param_vars(dps, nullptr), AlMap{}),
+    xa_air_vsum_bind_map(hps, xa_air_sroa_param_vars(dps, nullptr), AlMap{}),
     al_tail(r),
   };
 }
@@ -2366,17 +2337,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
   } else {
     return xa_air_opt_loop_fold_defs(
       al_tail(insts),
-      xa_air_opt_loop_fold_ds(xa_air_inst_dsts(al_head(insts)), m)
+      xa_air_sroa_defs_dsts(xa_air_inst_dsts(al_head(insts)), m)
     );
-  }
-}
-
-/// The map `m` with the names of destinations `ds` added.
-[[nodiscard]] AlVal xa_air_opt_loop_fold_ds(auto ds, auto m) {
-  if (al_is_null(ds)) {
-    return m;
-  } else {
-    return xa_air_opt_loop_fold_ds(al_tail(ds), al_put(m, al_nth(int64_t{0}, al_head(ds)), true));
   }
 }
 
@@ -2527,17 +2489,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// True when fact `f` is already present in `facts`.
-[[nodiscard]] AlVal xa_air_opt_loop_fact_mem_p(auto f, auto facts) {
-  if (al_is_null(facts)) {
-    return nullptr;
-  } else if (al_equal(al_head(facts), f)) {
-    return true;
-  } else {
-    return xa_air_opt_loop_fact_mem_p(f, al_tail(facts));
-  }
-}
-
 /// Merges propagatable facts (`fix`, `kind`, and dominating `len-of`) from `src-facts` into `dst-facts`.
 [[nodiscard]] AlVal xa_air_opt_loop_merge_facts(auto src_facts, auto dst_facts, auto pty, auto h, auto fx, auto changed) {
   if (al_is_null(src_facts)) {
@@ -2545,7 +2496,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
   } else {
     const auto f = al_head(src_facts);
     const auto ok = [&]() -> AlVal {
-      if (al_truthy(xa_air_opt_loop_fact_mem_p(f, dst_facts))) {
+      if (al_truthy(xa_air_h2l_bce_mem_p(f, dst_facts))) {
         return nullptr;
       } else if (al_equal(pty, "val") && al_equal(al_str(f), "fix")) {
         return true;
@@ -4218,7 +4169,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
         return al_sym("no");
       } else {
         const auto rbids = al_map_keys(reach);
-        const auto cov2 = xa_air_opt_loop_put_all(rbids, covered);
+        const auto cov2 = xa_obj_x64_str_set(rbids, covered);
         const auto us = al_map_keys(xa_air_opt_loop_uses_in_bids(rbids, blocks, rg_set, defs, AlMap{}));
         if (al_list_empty(us)) {
           return xa_air_opt_loop_lcssa_multi_step(al_tail(exits), lp, fx, rg_set, defs, cov2, rm, taken);
@@ -4251,16 +4202,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
         }
       }
     }
-  }
-}
-
-/// Add all keys in `ks` to set `m`.
-// local
-[[nodiscard]] AlVal xa_air_opt_loop_put_all(auto ks, auto m) {
-  if (al_is_null(ks)) {
-    return m;
-  } else {
-    return xa_air_opt_loop_put_all(al_tail(ks), al_put(m, al_head(ks), true));
   }
 }
 
@@ -4521,22 +4462,11 @@ template <typename C> inline auto al_reverse(const C& xs) {
       (!(al_has(set, s))) &&
       (xa_list_len(rev) < int64_t{160}) &&
       al_is_null(xa_air_opt_loop_blk_refs(al_vec_ref(al_at_c<0>(fx), s))) &&
-      al_truthy(xa_air_opt_loop_all_in_set_p(al_get(al_at_c<3>(fx), s), al_at_c<1>(lp)))) {
+      al_truthy(xa_be_leaf_nnz_roots_in_pm_p(al_get(al_at_c<3>(fx), s), al_at_c<1>(lp)))) {
       return xa_air_opt_loop_sinks_refs(al_tail(refs), lp, fx, al_put(set, s, true), al_cons(s, rev));
     } else {
       return xa_air_opt_loop_sinks_refs(al_tail(refs), lp, fx, set, rev);
     }
-  }
-}
-
-/// True when every id of a list is in the set.
-[[nodiscard]] AlVal xa_air_opt_loop_all_in_set_p(auto ids, auto set) {
-  if (al_is_null(ids)) {
-    return true;
-  } else if (al_has(set, al_head(ids))) {
-    return xa_air_opt_loop_all_in_set_p(al_tail(ids), set);
-  } else {
-    return nullptr;
   }
 }
 
@@ -4663,7 +4593,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
     const auto ok = (al_equal(op, "l.sar") &&
       al_is_pair(ds) &&
       al_is_null(al_tail(ds)) &&
-      al_equal(al_str(xa_air_v_dst_type(al_head(ds))), "i64") &&
+      al_equal(al_str(xa_air_v_param_type(al_head(ds))), "i64") &&
       al_is_pair(as) &&
       al_is_pair(al_tail(as)) &&
       al_is_null(al_tail(al_tail(as))) &&
@@ -4833,18 +4763,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// Locate block named `nm` in list `blks`, else nil.
-// local
-[[nodiscard]] AlVal xa_air_opt_loop_find_blk(auto blks, auto nm) {
-  if (al_is_null(blks)) {
-    return nullptr;
-  } else if (al_equal(xa_air_blk_name(al_head(blks)), nm)) {
-    return al_head(blks);
-  } else {
-    return xa_air_opt_loop_find_blk(al_tail(blks), nm);
-  }
-}
-
 /// Locate the first `(= (dst i64) (l.val.bits ivp))` destination name in `insts[i..n)`, else nil.
 [[nodiscard]] AlVal xa_air_opt_loop_find_ivx(std::vector<AlVal> insts, int64_t i, int64_t n, auto ivp) {
   if (i >= n) {
@@ -4873,7 +4791,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
   const auto c = al_at_c<5>(iv);
   const auto pidx = al_at_c<0>(iv);
   const auto ti = al_get(al_at_c<1>(fx), al_nth(int64_t{1}, al_at_c<6>(iv)));
-  const auto fblk = al_if((al_truthy(pval) && (c > int64_t{8}) && al_is_int(ti)), [&]() { return xa_air_opt_loop_find_blk(cblks, fh); }, [&]() { return nullptr; });
+  const auto fblk = al_if((al_truthy(pval) && (c > int64_t{8}) && al_is_int(ti)), [&]() { return xa_air_opt_loop_find_named(cblks, fh); }, [&]() { return nullptr; });
   const auto fps = al_if(al_is_null(fblk), [&]() { return nullptr; }, [&]() { return xa_air_blk_params(fblk); });
   const auto ivp = al_if((al_is_pair(fps) && (pidx >= int64_t{0}) && (pidx < xa_list_len(fps))), [&]() { return xa_air_v_dst_name(al_nth(pidx, fps)); }, [&]() { return nullptr; });
   const auto ivx = [&]() -> AlVal {
@@ -4993,7 +4911,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
     fx
   );
   const auto cb3 = xa_air_opt_loop_tag_bce_fh(cb3d, fh, nullptr);
-  const auto dps = xa_air_opt_loop_param_vars(al_at_c<1>(dk), nullptr);
+  const auto dps = xa_air_sroa_param_vars(al_at_c<1>(dk), nullptr);
   const auto sp = xa_air_opt_loop_split(al_reverse(al_at_c<0>(ms)), al_at_c<2>(cr), nullptr);
   const auto tn = xa_air_opt_loop_fresh_blk(
     al_at_c<0>(dk),
@@ -5214,15 +5132,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// Forcing map `m` with arm `arm` (1 true, 2 false) set for every block id of `ids`.
-[[nodiscard]] AlVal xa_air_opt_loop_fmap_arm(auto ids, auto arm, auto m) {
-  if (al_is_null(ids)) {
-    return m;
-  } else {
-    return xa_air_opt_loop_fmap_arm(al_tail(ids), arm, al_put(m, al_head(ids), arm));
-  }
-}
-
 /// Forcing map `m` with the check block H and the probe block W of every site forced to their pass arm (1).
 [[nodiscard]] AlVal xa_air_opt_loop_fmap_sites(auto sites, auto m) {
   if (al_is_null(sites)) {
@@ -5305,17 +5214,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// The ids of `ids` in the set `rs`.
-[[nodiscard]] AlVal xa_air_opt_loop_in_set(auto ids, auto rs, auto acc) {
-  if (al_is_null(ids)) {
-    return al_reverse(acc);
-  } else if (al_has(rs, al_head(ids))) {
-    return xa_air_opt_loop_in_set(al_tail(ids), rs, al_cons(al_head(ids), acc));
-  } else {
-    return xa_air_opt_loop_in_set(al_tail(ids), rs, acc);
-  }
-}
-
 /// Header parameter that the value `v` is on every path reachable under the forcing (the set `rs`), or nil: `v` itself
 /// when it is a length-stable header parameter, else, for a parameter of a non-header body block, the one such
 /// parameter that every reachable in-edge passes (at most 8 joins deep).
@@ -5336,7 +5234,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
     const auto blk = al_vec_ref(al_at_c<0>(fx), b);
     const auto as = xa_air_opt_loop_in_args(
       xa_air_opt_loop_param_idx(xa_air_blk_params(blk), v, int64_t{0}),
-      xa_air_opt_loop_in_set(al_get(al_at_c<3>(fx), b), rs, nullptr),
+      xa_air_opt_licm_body_order(al_get(al_at_c<3>(fx), b), rs, nullptr),
       al_at_c<0>(fx),
       xa_air_blk_name(blk),
       nullptr
@@ -5363,17 +5261,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// True when the string `s` is an element of the list `xs`.
-[[nodiscard]] AlVal xa_air_opt_loop_str_mem_p(auto s, auto xs) {
-  if (al_is_null(xs)) {
-    return nullptr;
-  } else if (al_equal(s, al_head(xs))) {
-    return true;
-  } else {
-    return xa_air_opt_loop_str_mem_p(s, al_tail(xs));
-  }
-}
-
 /// Distinct container header parameters of `sites` (xa-air-opt-loop-ident under the reachable set `rs`) consed onto
 /// `acc`, or 'no when some container is not one or its latch argument is not that very parameter.
 [[nodiscard]] AlVal xa_air_opt_loop_wf_hps(auto sites, auto lp, auto fx, auto rs, auto acc) {
@@ -5397,7 +5284,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       (!al_truthy(xa_air_opt_licm_var_p(la))) ||
       (!(al_equal(al_if(al_equal(al_nth(int64_t{1}, la), hp), [&]() { return hp; }, [&]() { return xa_air_opt_loop_ident(al_nth(int64_t{1}, la), lp, fx, rs, int64_t{0}); }), hp)))) {
       return al_sym("no");
-    } else if (al_truthy(xa_air_opt_loop_str_mem_p(hp, acc))) {
+    } else if (al_truthy(xa_air_dual_str_mem_p(hp, acc))) {
       return xa_air_opt_loop_wf_hps(al_tail(sites), lp, fx, rs, acc);
     } else {
       return xa_air_opt_loop_wf_hps(al_tail(sites), lp, fx, rs, al_cons(hp, acc));
@@ -5488,10 +5375,10 @@ template <typename C> inline auto al_reverse(const C& xs) {
       sites,
       xa_air_opt_loop_ffi_fmap(
         fcks,
-        xa_air_opt_loop_fmap_arm(
+        xa_air_sroa_clo_alias_ps(
           xa_air_opt_loop_ck_bids(cks, nullptr),
           int64_t{1},
-          xa_air_opt_loop_fmap_arm(al_at_c<9>(iv), int64_t{2}, AlMap{})
+          xa_air_sroa_clo_alias_ps(al_at_c<9>(iv), int64_t{2}, AlMap{})
         )
       )
     );
@@ -5867,7 +5754,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
     if (al_is_int(s) && (s >= int64_t{1}) && (s <= int64_t{30})) {
       return xa_air_opt_loop_sr_mul(
         al_nth(int64_t{0}, args),
-        al_list(al_sym("imm-i"), xa_air_opt_pow2_val(s, int64_t{1})),
+        al_list(al_sym("imm-i"), xa_air_h2l_pow2_val_loop(s, int64_t{1})),
         lp,
         iv,
         fx
@@ -6260,7 +6147,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
     al_list(
       al_sym("blk-ref"),
       al_at_c<5>(lp),
-      al_append(xa_air_opt_loop_param_vars(al_at_c<1>(dk), nullptr), xa_air_opt_loop_q0s(al_head(ir), nullptr))
+      al_append(xa_air_sroa_param_vars(al_at_c<1>(dk), nullptr), xa_air_opt_loop_q0s(al_head(ir), nullptr))
     )
   );
   const auto dblk = xa_air_opt_loop_disp_blk(
@@ -6461,7 +6348,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
         al_list(
           al_sym("blk-ref"),
           al_at_c<5>(lp),
-          xa_air_opt_loop_param_vars(xa_air_blk_params(hb), nullptr)
+          xa_air_sroa_param_vars(xa_air_blk_params(hb), nullptr)
         )
       ),
       nullptr,
@@ -6578,7 +6465,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
     int64_t{0},
     nullptr
   );
-  const auto dps = xa_air_opt_loop_param_vars(al_at_c<1>(dk), nullptr);
+  const auto dps = xa_air_sroa_param_vars(al_at_c<1>(dk), nullptr);
   const auto dterm = xa_air_mk_term(
     "br",
     al_list(
@@ -6788,13 +6675,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
     on,
     ops,
     xa_air_list_to_vec(nullptr),
-    xa_air_opt_loop_jump(
-      al_list(
-        al_sym("blk-ref"),
-        xa_air_blk_name(hb),
-        xa_air_opt_loop_param_vars(ops, nullptr)
-      )
-    ),
+    xa_air_opt_loop_jump(al_list(al_sym("blk-ref"), xa_air_blk_name(hb), xa_air_sroa_param_vars(ops, nullptr))),
     nullptr
   );
   return xa_air_opt_rebuild_fn(

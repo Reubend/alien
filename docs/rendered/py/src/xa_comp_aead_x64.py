@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 279 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 276 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -25,18 +25,10 @@ def al_div(a, b):  # integers: floored division; floats: IEEE 754 division; mixi
 def al_len(v):  # len: nil -> 0, strings are byte strings (UTF-8 length), vectors/lists by element count
     return 0 if v is None else (len(v.encode("utf-8", "surrogateescape")) if isinstance(v, str) else len(v))
 
-# Concatenate a list of raw byte integers into a binary string for `(ascii ...)`.
-# local
-def xa_aead_bytes_loop(bs, acc):
-    if (bs is None):
-        return bytes_concat(reverse(acc))
-    else:
-        return xa_aead_bytes_loop(tail(bs), cons(bytes_byte(head(bs)), acc))
-
 # Emit raw x86-64 instruction bytes onto an xa-asm accumulator.
 # local
 def xa_aead_emit_bytes(acc, bs):
-    return xa_asm(acc, ascii(xa_aead_bytes_loop(bs, None)))
+    return xa_asm(acc, ascii(xa_md_bytes_loop(bs, None)))
 
 # Store a list of 32-bit little-endian words to `[rsp + off]` using scratch GPR `tmp`.
 # local
@@ -51,47 +43,32 @@ def xa_aead_store_u32s(acc, tmp, off, ws):
 def xa_aead_load_xmm128(acc, xmm, tmp, off, ws):
     return xa_asm(xa_aead_store_u32s(acc, tmp, off, ws), movdqu_xm(xmm, 4, off))
 
-# Compute optional REX prefix (0 when unnecessary) for two register indices (reg, rm).
-# local
-def xa_aead_rex(reg, rm):
-    r = (4 if (reg >= 8) else 0)
-    b = (1 if (rm >= 8) else 0)
-    if (al_num_eq(r, 0) and al_num_eq(b, 0)):
-        return 0
-    else:
-        return (64 + r + b)
-
-# Compute register-to-register ModRM byte (`11 reg[2:0] rm[2:0]`).
-# local
-def xa_aead_modrm(reg, rm):
-    return (192 + ((reg % 8) * 8) + (rm % 8))
-
 # Emit `66 [REX] 0F opc2 ModRM` (e.g., pand=0xDB, por=0xEB).
 # local
 def xa_aead_sse2(acc, opc2, dst, src):
-    rex = xa_aead_rex(dst, src)
-    m = xa_aead_modrm(dst, src)
+    rex = xa_md_rex(dst, src)
+    m = xa_md_modrm(dst, src)
     return xa_aead_emit_bytes(acc, ([102, 15, opc2, m] if al_num_eq(rex, 0) else [102, rex, 15, opc2, m]))
 
 # Emit `66 [REX] 0F 38 opc3 ModRM` (aesenc=0xDC, aesenclast=0xDD).
 # local
 def xa_aead_sse38(acc, opc3, dst, src):
-    rex = xa_aead_rex(dst, src)
-    m = xa_aead_modrm(dst, src)
+    rex = xa_md_rex(dst, src)
+    m = xa_md_modrm(dst, src)
     return xa_aead_emit_bytes(acc, ([102, 15, 56, opc3, m] if al_num_eq(rex, 0) else [102, rex, 15, 56, opc3, m]))
 
 # Emit `66 [REX] 0F 3A opc3 ModRM imm8` (aeskeygenassist=0xDF, pclmulqdq=0x44).
 # local
 def xa_aead_sse3a_imm(acc, opc3, dst, src, imm):
-    rex = xa_aead_rex(dst, src)
-    m = xa_aead_modrm(dst, src)
+    rex = xa_md_rex(dst, src)
+    m = xa_md_modrm(dst, src)
     return xa_aead_emit_bytes(acc, ([102, 15, 58, opc3, m, imm] if al_num_eq(rex, 0) else [102, rex, 15, 58, opc3, m, imm]))
 
 # Emit `66 [REX.B] 0F opc /ext dst, imm8` (pslldq/psrldq/psllq/psrlq/psrad).
 # local
 def xa_aead_sse_shift(acc, opc, ext, dst, imm):
-    rex = xa_aead_rex(0, dst)
-    m = xa_aead_modrm(ext, dst)
+    rex = xa_md_rex(0, dst)
+    m = xa_md_modrm(ext, dst)
     return xa_aead_emit_bytes(acc, ([102, 15, opc, m, imm] if al_num_eq(rex, 0) else [102, rex, 15, opc, m, imm]))
 
 # Emit 3-byte VEX (L=1, pp=66, W=0) instruction with optional trailing imm8 (imm < 0 omits imm8).
@@ -101,7 +78,7 @@ def xa_aead_vex256(acc, mmmmm, vvvv, opc, reg, rm, imm):
     b_inv = (0 if (rm >= 8) else 32)
     b1 = (r_inv + 64 + b_inv + mmmmm)
     b2 = (((15 - vvvv) * 8) + 5)
-    m = xa_aead_modrm(reg, rm)
+    m = xa_md_modrm(reg, rm)
     return xa_aead_emit_bytes(acc, ([196, b1, b2, opc, m] if (imm < 0) else [196, b1, b2, opc, m, imm]))
 
 # Emit `aesenc dst, src`.
@@ -264,7 +241,7 @@ def xa_aead_adc_ri8(acc, r, imm):
 def xa_aead_vx(acc, l, pp, mm, v, opc, reg, rm, imm):
     b1 = ((0 if (reg >= 8) else 128) + 64 + (0 if (rm >= 8) else 32) + mm)
     b2 = (((15 - v) * 8) + (l * 4) + pp)
-    m = xa_aead_modrm(reg, rm)
+    m = xa_md_modrm(reg, rm)
     return xa_aead_emit_bytes(acc, ([196, b1, b2, opc, m] if (imm < 0) else [196, b1, b2, opc, m, imm]))
 
 # As `xa-aead-vx` with a `[base + disp]` memory operand in place of the register `rm`.
@@ -323,7 +300,6 @@ def xa_aead_vprold(acc, dst, src, imm):
 # EVEX prefix bytes (62 P0 P1 P2, unmasked, no broadcast) for vector length `ll` (0 xmm, 1 ymm, 2 zmm), `pp`, map
 # `mm`, W bit `w`, second source `v` and ModRM.reg `reg` (registers 0..31); `rm` is a register, or a base GPR when
 # `mem` (EVEX.X stays set).
-# local
 def xa_aead_evp(ll, pp, mm, w, v, reg, rm, mem):
     return [
         98,
@@ -337,7 +313,7 @@ def xa_aead_evp(ll, pp, mm, w, v, reg, rm, mem):
 def xa_aead_ev(acc, ll, pp, mm, w, v, opc, reg, rm, imm):
     return xa_aead_emit_bytes(acc, append(
         xa_aead_evp(ll, pp, mm, w, v, reg, rm, None),
-        cons(opc, cons(xa_aead_modrm(reg, rm), (None if (imm < 0) else [imm])))
+        cons(opc, cons(xa_md_modrm(reg, rm), (None if (imm < 0) else [imm])))
     ))
 
 # As `xa-aead-ev` with a `[base + disp]` operand whose disp8 is compressed by the memory operand size `n`.
@@ -382,7 +358,7 @@ def xa_aead_mulx(acc, hi, lo, src):
         ((0 if (hi >= 8) else 128) + 64 + (0 if (src >= 8) else 32) + 2),
         (128 + ((15 - lo) * 8) + 3),
         246,
-        xa_aead_modrm(hi, src)
+        xa_md_modrm(hi, src)
     ])
 
 # Emit BMI2 `mulx hi, lo, [base + disp]`.
@@ -915,7 +891,6 @@ def xa_aead_yghash8(acc, c0, c1, c2, c3):
     return xa_aead_xvpxor(a10, 10, 13, 12)
 
 # Move up to `k` instructions from the forward list `xs` onto the reverse accumulator `acc`; returns (acc . rest).
-# local
 def xa_aead_push_n(acc, xs, k):
     if (al_num_eq(k, 0) or (xs is None)):
         return cons(acc, xs)
@@ -1615,7 +1590,7 @@ def xa_rt_aead_gcm_onto(acc, nr, name, p):
         mov_rm(1, 8, 40),
         mov_rm(7, 8, 48),
         xor_rr(0, 0),
-        ascii(xa_aead_bytes_loop([243, 170], None)),
+        ascii(xa_md_bytes_loop([243, 170], None)),
         xor_rr(0, 0),
         jmp((p + "_exit")),
         label((p + "_store_tag")),
@@ -2012,7 +1987,7 @@ def xa_aead_rorx(acc, dst, src, imm):
         ((0 if (dst >= 8) else 128) + 64 + (0 if (src >= 8) else 32) + 3),
         251,
         240,
-        xa_aead_modrm(dst, src),
+        xa_md_modrm(dst, src),
         imm
     ])
 
@@ -2024,7 +1999,7 @@ def xa_aead_andn(acc, dst, a, b):
         ((0 if (dst >= 8) else 128) + 64 + (0 if (b >= 8) else 32) + 2),
         (128 + ((15 - a) * 8)),
         242,
-        xa_aead_modrm(dst, b)
+        xa_md_modrm(dst, b)
     ])
 
 # Emit VEX.128 `vpsrlq` (`ext` 2) or `vpsllq` (`ext` 6) `xmm_dst, xmm_src, imm8`.
@@ -2121,7 +2096,6 @@ def xa_aead_interleave(acc, r, v):
         return xa_aead_interleave(head(pv), tail(pr), tail(pv))
 
 # State register names after one round: (h a b c d e f g).
-# local
 def xa_aead_sha512_rot(sv):
     return [nth(7, sv), nth(0, sv), nth(1, sv), nth(2, sv), nth(3, sv), nth(4, sv), nth(5, sv), nth(6, sv)]
 
@@ -2324,7 +2298,6 @@ def xa_pq_bcast(acc, y, k):
     return xa_aead_vx(xa_aead_vx(xa_asm(acc, mov_ri(0, k)), 0, 1, 1, 0, 110, y, 0, -1), 1, 1, 2, 0, 88, y, y, -1)
 
 # Keccak rho rotation offset of lane i = x + 5y.
-# local
 def xa_pq_kk_rho(i):
     return nth(
         i,
@@ -3140,7 +3113,7 @@ def xa_ecc_adx(acc, pfx, dst, src):
         15,
         56,
         246,
-        xa_aead_modrm(dst, src)
+        xa_md_modrm(dst, src)
     ])
 
 # Emit a REX.W group-1 `op r64, imm8` (ext 5 = sub, 3 = sbb; imm sign-extended).
@@ -3151,7 +3124,7 @@ def xa_ecc_grp1_i8(acc, ext, r, imm):
 # Emit `cmovc r64 dst, r64 src`.
 # local
 def xa_ecc_cmovc(acc, dst, src):
-    return xa_aead_emit_bytes(acc, [(72 + (4 if (dst >= 8) else 0) + (1 if (src >= 8) else 0)), 15, 66, xa_aead_modrm(dst, src)])
+    return xa_aead_emit_bytes(acc, [(72 + (4 if (dst >= 8) else 0) + (1 if (src >= 8) else 0)), 15, 66, xa_md_modrm(dst, src)])
 
 # One product row i >= 1: t[i..i+4) += a * b_i with t[i+4] fresh (rcx, rbp scratch, rax zeroed with the flags).
 # local
@@ -3383,7 +3356,7 @@ def xa_ecc_vmovq(acc, xmm, gpr):
         ((0 if (xmm >= 8) else 128) + 64 + (0 if (gpr >= 8) else 32) + 1),
         249,
         110,
-        xa_aead_modrm(xmm, gpr)
+        xa_md_modrm(xmm, gpr)
     ])
 
 # Load the address of operand `op` (int = rsp+op, (p . off) = [rsp+po]+off, (q . off) = [rsp+qo]+off) into `reg`.

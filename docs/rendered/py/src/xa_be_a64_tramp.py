@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 45 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 44 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -932,7 +932,7 @@ def xa_be_a64_rt_sv_body(xs, next, deps, fn_lbl_map):
 # local
 def xa_be_a64_rt_sv_init(rforms, fn_lbl_map, sv_m, deps):
     if (rforms is None):
-        return xa_be_a64_sv_fixpoint(deps, sv_m)
+        return xa_be_x64_sv_fixpoint(deps, sv_m)
     else:
         hdr = xa_air_rt_parse_routine_hdr(head(rforms))
         nm = xa_be_a64_fn_lbl(head(hdr), fn_lbl_map)
@@ -952,7 +952,7 @@ def xa_be_a64_rt_sv_matches_p(fns, fn_lbl_map, sv_m):
         blks = xa_air_fn_blocks(fn)
         nm = xa_be_a64_fn_lbl(xa_air_fn_name(fn), fn_lbl_map)
         r = xa_be_a64_sv_scan_blks(blks, 0, xa_air_v_nblks(blks), fn_lbl_map, None)
-        ok = (xa_be_a64_sv_deps_ok_p(tail(r), sv_m) if al_truthy(head(r)) else None)
+        ok = (xa_air_pwf_ro_cs_in_p(tail(r), sv_m) if al_truthy(head(r)) else None)
         return (
             xa_be_a64_rt_sv_matches_p(tail(fns), fn_lbl_map, sv_m)
             if al_equal(al_bool((not (ok is None))), al_bool((nm in sv_m)))
@@ -1336,13 +1336,6 @@ def xa_be_a64_ast_sv_push_case(cls, env, stk):
         else:
             return xa_be_a64_ast_sv_push_case(tail(cls), env, stk)
 
-# Push every expression in `es` onto the AST single-value scan stack (used for `or`, where any arm may return).
-def xa_be_a64_ast_sv_push_all(es, env, stk):
-    if (es is None):
-        return stk
-    else:
-        return xa_be_a64_ast_sv_push_all(tail(es), env, cons(cons(head(es), env), stk))
-
 # Iteratively scan tail AST expressions of one function to verify single-value return; returns `(cons ok-p dep-lbls)`.
 def xa_be_a64_ast_sv_expr_loop(stk, fn_sigs, fn_lbl_map, deps):
     if (stk is None):
@@ -1384,7 +1377,7 @@ def xa_be_a64_ast_sv_expr_loop(stk, fn_sigs, fn_lbl_map, deps):
             elif (al_equal(hn, "progn") or al_equal(hn, "with-arena") or al_equal(hn, "and")):
                 return xa_be_a64_ast_sv_expr_loop((rem if (args is None) else cons(cons(head(reverse(args)), env), rem)), fn_sigs, fn_lbl_map, deps)
             elif al_equal(hn, "or"):
-                return xa_be_a64_ast_sv_expr_loop(xa_be_a64_ast_sv_push_all(args, env, rem), fn_sigs, fn_lbl_map, deps)
+                return xa_be_a64_ast_sv_expr_loop(xa_air_opt_kd_add_ref_aliases(args, env, rem), fn_sigs, fn_lbl_map, deps)
             elif al_equal(hn, "if"):
                 if (tail(args) is None):
                     return xa_be_a64_ast_sv_expr_loop(rem, fn_sigs, fn_lbl_map, deps)
@@ -1486,7 +1479,7 @@ def xa_be_a64_compute_ast_sv_lbls(defs, fn_sigs, fn_lbl_map):
     if (tail(ir) is None):
         return head(ir)
     else:
-        return xa_be_a64_sv_fixpoint(tail(ir), head(ir))
+        return xa_be_x64_sv_fixpoint(tail(ir), head(ir))
 
 # Partition top-level AST definitions into parallel tasks with disjoint label-id and data-id ranges
 # for the fused AST -> AIR-H -> AIR-L -> AArch64 packed pipeline (`prof` and `sv-m` ride along).
@@ -1673,7 +1666,7 @@ def xa_be_a64_compile_mod_par_opts(air_l_mod, fn_lbl_map, cmod, fast_ra_p, allow
     if (nth(0, vres) is None):
         return xa_air_err(("AIR module verification failed: " + xa_be_a64_join_errs(nth(1, vres))))
     else:
-        dm = xa_be_a64_build_data_map_loop(xa_air_mod_data(air_l_mod), {})
+        dm = xa_be_x64_build_data_map_loop(xa_air_mod_data(air_l_mod), {})
         return xa_be_a64_compile_mod_par(xa_air_mod_funcs(air_l_mod), fn_lbl_map, dm, cmod, fast_ra_p, check_p)
 
 # Verify and sequentially compile an AIR-L module to AArch64 IR lists with explicit privilege/check flags.
@@ -1682,7 +1675,7 @@ def xa_be_a64_compile_mod_full_opts(air_l_mod, fn_lbl_map, cmod, fast_ra_p, allo
     if (nth(0, vres) is None):
         return xa_air_err(("AIR module verification failed: " + xa_be_a64_join_errs(nth(1, vres))))
     else:
-        dm = xa_be_a64_build_data_map_loop(xa_air_mod_data(air_l_mod), {})
+        dm = xa_be_x64_build_data_map_loop(xa_air_mod_data(air_l_mod), {})
         return xa_be_a64_compile_mod_loop_opts(
             xa_air_mod_funcs(air_l_mod),
             fn_lbl_map,

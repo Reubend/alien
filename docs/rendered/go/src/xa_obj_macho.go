@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 80 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 78 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -263,15 +263,6 @@ func xaMachoPushU64(v any, acc any) any {
 	return xaMachoPushU32(hi, xaMachoPushU32(lo, acc))
 }
 
-// Push `cnt` zero bytes onto a reversed byte accumulator.
-func xaMachoPushZeros(cnt any, acc any) any {
-	if (cnt <= 0) {
-		return acc
-	} else {
-		return xaMachoPushZeros(alWrap((cnt - 1)), alCons(0, acc))
-	}
-}
-
 // Push ASCII characters of string `s` onto a reversed byte accumulator starting at index `i`.
 func xaMachoPushStrLoop(s any, i any, n any, acc any) any {
 	if (i >= n) {
@@ -286,7 +277,7 @@ func xaMachoPushFixedStr(s any, width any, acc any) any {
 	n := alLen(s)
 	take := func() any { if (n > width) { return width }; return n }()
 	a1 := xaMachoPushStrLoop(s, 0, take, acc)
-	return xaMachoPushZeros(alWrap((width - take)), a1)
+	return xaGcdZeros(alWrap((width - take)), a1)
 }
 
 // Convert a vector of byte integers into a plain list of byte integers.
@@ -295,15 +286,6 @@ func xaMachoVecToListLoop(v any, i any, n any, acc any) any {
 		return reverse(acc)
 	} else {
 		return xaMachoVecToListLoop(v, alWrap((i + 1)), n, alCons((alVecRef(v, i) & 255), acc))
-	}
-}
-
-// Close a reversed block of small byte strings into one string pushed onto the reversed done list (no-op when empty).
-func xaMachoCloseBlk(blk any, done any) any {
-	if (blk == nil) {
-		return done
-	} else {
-		return alCons(bytesConcat(reverse(blk)), done)
 	}
 }
 
@@ -320,9 +302,9 @@ func xaMachoJoinDone(done any) any {
 // so the transient garbage stays bounded and only flat strings stay live (avoids OOM on multi-MB sections).
 func xaMachoBlistStrLoop(bs any, blk any, nblk any, done any) any {
 	if (bs == nil) {
-		return xaMachoJoinDone(xaMachoCloseBlk(blk, done))
+		return xaMachoJoinDone(xaObjElfCloseBlk(blk, done))
 	} else if (nblk >= 1024) {
-		return xaMachoBlistStrLoop(bs, nil, 0, xaMachoCloseBlk(blk, done))
+		return xaMachoBlistStrLoop(bs, nil, 0, xaObjElfCloseBlk(blk, done))
 	} else if ((!(alTail(bs) == nil)) &&
 		(!(alTail(alTail(bs)) == nil)) &&
 		(!(alTail(alTail(alTail(bs))) == nil))) {
@@ -360,7 +342,7 @@ func xaMachoBytesStr(bs any) any {
 
 // Return a string of n zero bytes (n is a small alignment pad).
 func xaMachoZerosStr(n any) any {
-	return xaMachoBlistStrLoop(xaMachoPushZeros(n, nil), nil, 0, nil)
+	return xaMachoBlistStrLoop(xaGcdZeros(n, nil), nil, 0, nil)
 }
 
 // Return the 8-byte little-endian encoding of a 64-bit value (two's complement for negative addends).
@@ -878,7 +860,7 @@ func xaMachoDrainTrelsGe(remTr any, pos any, hasEq any, nTrel any, rblk any, rnb
 	if ((remTr == nil) || (alHead(alHead(remTr)) < pos)) {
 		return []any{remTr, hasEq, nTrel, rblk, rnblk, rdone}
 	} else if (rnblk >= 512) {
-		return xaMachoDrainTrelsGe(remTr, pos, hasEq, nTrel, nil, 0, xaMachoCloseBlk(rblk, rdone))
+		return xaMachoDrainTrelsGe(remTr, pos, hasEq, nTrel, nil, 0, xaObjElfCloseBlk(rblk, rdone))
 	} else {
 		r := alHead(remTr)
 		ra := alHead(r)
@@ -911,7 +893,7 @@ func xaMachoStreamB26Back(s any, pos any, end any, remTr any, rootsVec any, ridx
 	if (pos < 0) {
 		dr := xaMachoDrainTrelsGe(remTr, -1, nil, nTrel, rblk, rnblk, rdone)
 		nt1 := nth(2, dr)
-		trelStr := xaMachoJoinDone(xaMachoCloseBlk(nth(3, dr), nth(5, dr)))
+		trelStr := xaMachoJoinDone(xaObjElfCloseBlk(nth(3, dr), nth(5, dr)))
 		textStr2 := func() any { if (nextEnd == end) { return s }; return bytesConcat(xaMachoCloseTblk(alCons(alSub(s, 0, nextEnd), tblk), tdone)) }()
 		return []any{textStr2, nt1, trelStr}
 	} else {
@@ -977,7 +959,7 @@ func xaMachoStreamB26Back(s any, pos any, end any, remTr any, rootsVec any, ridx
 						tblk0 := func() any { if (tnblk >= 1024) { return nil }; return tblk }()
 						tnblk0 := func() any { if (tnblk >= 1024) { return 0 }; return tnblk }()
 						tblk1 := alCons(bytesU32(w0), alCons(alSub(s, alWrap((pos + 4)), nextEnd), tblk0))
-						rdone2 := func() any { if (rnblk1 >= 512) { return xaMachoCloseBlk(rblk1, rdone1) }; return rdone1 }()
+						rdone2 := func() any { if (rnblk1 >= 512) { return xaObjElfCloseBlk(rblk1, rdone1) }; return rdone1 }()
 						rblk0 := func() any { if (rnblk1 >= 512) { return nil }; return rblk1 }()
 						rnblk0 := func() any { if (rnblk1 >= 512) { return 0 }; return rnblk1 }()
 						rblk2 := alCons(bytesU32((w1 & 4294967295)), alCons(bytesU32((pos & 4294967295)), rblk0))
@@ -1471,9 +1453,9 @@ func xaMachoPushSect64(sectname any, segname any, addr any, sz any, off any, ali
 // Encode Mach-O relocation_info (r_address . r_word1) pairs as a flat string in bounded 512-entry blocks.
 func xaMachoRelocsStrLoop(rels any, blk any, nblk any, done any) any {
 	if (rels == nil) {
-		return xaMachoJoinDone(xaMachoCloseBlk(blk, done))
+		return xaMachoJoinDone(xaObjElfCloseBlk(blk, done))
 	} else if (nblk >= 512) {
-		return xaMachoRelocsStrLoop(rels, nil, 0, xaMachoCloseBlk(blk, done))
+		return xaMachoRelocsStrLoop(rels, nil, 0, xaObjElfCloseBlk(blk, done))
 	} else {
 		r := alHead(rels)
 		return xaMachoRelocsStrLoop(
@@ -1488,9 +1470,9 @@ func xaMachoRelocsStrLoop(rels any, blk any, nblk any, done any) any {
 // Encode nlist_64 records (n_strx n_type n_sect n_desc n_value) as a flat string in bounded 512-entry blocks.
 func xaMachoNlistsStrLoop(nlists any, blk any, nblk any, done any) any {
 	if (nlists == nil) {
-		return xaMachoJoinDone(xaMachoCloseBlk(blk, done))
+		return xaMachoJoinDone(xaObjElfCloseBlk(blk, done))
 	} else if (nblk >= 512) {
-		return xaMachoNlistsStrLoop(nlists, nil, 0, xaMachoCloseBlk(blk, done))
+		return xaMachoNlistsStrLoop(nlists, nil, 0, xaObjElfCloseBlk(blk, done))
 	} else {
 		nl := alHead(nlists)
 		ndesc := nth(3, nl)
@@ -1585,9 +1567,9 @@ func xaMachoBuildHeader(plat any, minos any, sdk any, textSz any, dataAddr any, 
 		__th_7 := xaMachoPushU32(nExtdef, __th_6)
 		__th_8 := xaMachoPushU32(afterGlob, __th_7)
 		__th_9 := xaMachoPushU32(nUndef, __th_8)
-		return xaMachoPushZeros(48, __th_9)
+		return xaGcdZeros(48, __th_9)
 	}()
-	return xaMachoBlistStrLoop(reverse(xaMachoPushZeros(8, a5)), nil, 0, nil)
+	return xaMachoBlistStrLoop(reverse(xaGcdZeros(8, a5)), nil, 0, nil)
 }
 
 // Emit a standard Mach-O 64-bit ARM64 relocatable object (MH_OBJECT) with MH_SUBSECTIONS_VIA_SYMBOLS from an ObjBundle

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 61 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 60 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -21,12 +21,6 @@ func alTail(x any) any { return x.(AlPair).Tail }
 func alList(xs ...any) []any { return xs }
 func alQuasiquote(x any) any { return x }
 func alUnquote(x any) any { return x }
-
-// Append 4 little-endian bytes of unsigned 32-bit word w onto reversed accumulator acc.
-// local
-func xaAirRtW1r5PushU32(w any, acc any) any {
-	return alCons((alShr(w, 24) & 255), alCons((alShr(w, 16) & 255), alCons((alShr(w, 8) & 255), alCons((w & 255), acc))))
-}
 
 // Map natural 8x8 index (0..63) to JPEG zigzag index (0..63) for the read-only FDCT table.
 // local
@@ -70,7 +64,7 @@ func xaAirRtW1r5QrecipLoop(q any, acc any) any {
 		return xaAirRtW1r5N2zLoop(0, acc)
 	} else {
 		r := func() any { if (q == 0) { return 0 }; return alDiv(alWrap((16777215 + q)), q) }()
-		return xaAirRtW1r5QrecipLoop(alWrap((q + 1)), xaAirRtW1r5PushU32(r, acc))
+		return xaAirRtW1r5QrecipLoop(alWrap((q + 1)), xaMachoPushU32(r, acc))
 	}
 }
 

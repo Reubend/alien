@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 189 fns, 0 structs | 2 effectful]
+// [Alien pure view (go) | 185 fns, 0 structs | 2 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -247,16 +247,7 @@ func xaObjWasmLe(v any, n any, acc any) any {
 
 // Prepend the raw bytes of a string (length-prefixed as a wasm `name`) onto a reversed accumulator.
 func xaObjWasmName(s any, acc any) any {
-	return xaObjWasmStrBytes(s, 0, alLen(s), xaObjWasmUleb(alLen(s), acc))
-}
-
-// Prepend the bytes of `s[i..n)` onto a reversed accumulator.
-func xaObjWasmStrBytes(s any, i any, n any, acc any) any {
-	if (i >= n) {
-		return acc
-	} else {
-		return xaObjWasmStrBytes(s, alWrap((i + 1)), n, alCons(alAt(s, i), acc))
-	}
+	return xaObjUnpackStr(s, 0, alLen(s), xaObjWasmUleb(alLen(s), acc))
 }
 
 // Return the length of a list without Stage-0 recursion.
@@ -622,16 +613,7 @@ func xaObjWasmEncExports(es any, acc any) any {
 
 // Encode a list of unsigned indices (length-prefixed).
 func xaObjWasmIdxVec(xs any, acc any) any {
-	return xaObjWasmIdxLoop(xs, xaObjWasmUleb(xaObjWasmLen(xs), acc))
-}
-
-// Encode each index of an index vector.
-func xaObjWasmIdxLoop(xs any, acc any) any {
-	if (xs == nil) {
-		return acc
-	} else {
-		return xaObjWasmIdxLoop(alTail(xs), xaObjWasmUleb(alHead(xs), acc))
-	}
+	return xaObjWasmBrTableLoop(xs, xaObjWasmUleb(xaObjWasmLen(xs), acc))
 }
 
 // Encode active element segments for table 0 (flags 0, i32.const offset).
@@ -901,7 +883,7 @@ func xaObjWasmEncCustoms(cs any, acc any) any {
 			alTail(cs),
 			xaObjWasmSection(
 				0,
-				xaObjWasmStrBytes(nth(1, c), 0, alLen(nth(1, c)), xaObjWasmName(nth(0, c), nil)),
+				xaObjUnpackStr(nth(1, c), 0, alLen(nth(1, c)), xaObjWasmName(nth(0, c), nil)),
 				true,
 				acc,
 			),
@@ -1093,7 +1075,7 @@ func xaObjWasmPpInvTopLoop(acc any, ds any) any {
 	if (pairp(acc) && alTruthy(xaObjWasmPpDbgP(alHead(acc)))) {
 		return xaObjWasmPpInvTopLoop(alTail(acc), alCons(alHead(acc), ds))
 	} else {
-		return xaObjWasmPpRevcat(ds, alCons(xaObjWasmPpInvCmp(alHead(acc)), alTail(acc)))
+		return xaObjWasmBs(ds, alCons(xaObjWasmPpInvCmp(alHead(acc)), alTail(acc)))
 	}
 }
 
@@ -1107,7 +1089,7 @@ func xaObjWasmPpDropTopLoop(acc any, ds any) any {
 	if (pairp(acc) && alTruthy(xaObjWasmPpDbgP(alHead(acc)))) {
 		return xaObjWasmPpDropTopLoop(alTail(acc), alCons(alHead(acc), ds))
 	} else {
-		return xaObjWasmPpRevcat(ds, alTail(acc))
+		return xaObjWasmBs(ds, alTail(acc))
 	}
 }
 
@@ -1389,7 +1371,7 @@ func xaObjWasmPpMatchSpg(xs any, pend any, lp any) any {
 				if ((alHead(g) == pend) && pairp(r2) && (!pairp(alHead(r2)))) {
 					sw := xaObjWasmPpSwapBinop(alHead(r2))
 					if (sw >= 0) {
-						return []any{alTail(r2), sw, xaObjWasmPpRevcat(reverse(alTail(sk2)), alTail(p))}
+						return []any{alTail(r2), sw, xaObjWasmBs(reverse(alTail(sk2)), alTail(p))}
 					} else {
 						return nil
 					}
@@ -1435,7 +1417,7 @@ func xaObjWasmPpRw(xs any, lp any, d any, w any, pend any, lc any, cs any, acc a
 				-1,
 				func() any { if (xaObjWasmPpInvCmp(sw) >= 0) { return 1 }; return 0 }(),
 				cs,
-				alCons(sw, xaObjWasmPpRevcat(reverse(nth(2, spg)), acc)),
+				alCons(sw, xaObjWasmBs(reverse(nth(2, spg)), acc)),
 			)
 		} else {
 			op := alHead(xs)
@@ -1673,7 +1655,7 @@ func xaObjWasmPpFix(rev any, remap any, lmap any, out any) any {
 				alTail(rev),
 				remap,
 				lmap,
-				alCons(nth(1, x), xaObjWasmPpRevcat(xaObjWasmUleb(n, nil), out)),
+				alCons(nth(1, x), xaObjWasmBs(xaObjWasmUleb(n, nil), out)),
 			)
 		}
 	} else {
@@ -1733,7 +1715,7 @@ func xaObjWasmPpFixDbg(rev any, remap any, lmap any, out any, tlen any, ds any, 
 				alTail(rev),
 				remap,
 				lmap,
-				alCons(nth(1, x), xaObjWasmPpRevcat(ub, out)),
+				alCons(nth(1, x), xaObjWasmBs(ub, out)),
 				tlen1,
 				ds,
 				luse1,
@@ -1749,15 +1731,6 @@ func xaObjWasmPpFixDbg(rev any, remap any, lmap any, out any, tlen any, ds any, 
 			ds,
 			luse,
 		)
-	}
-}
-
-// Prepend the reverse of xs onto acc.
-func xaObjWasmPpRevcat(xs any, acc any) any {
-	if (xs == nil) {
-		return acc
-	} else {
-		return xaObjWasmPpRevcat(alTail(xs), alCons(alHead(xs), acc))
 	}
 }
 
@@ -1906,22 +1879,13 @@ func xaObjWasmPpHotLt(a any, b any) any {
 // Merge two sorted hot-entry lists preserving `(neg-cnt, old-idx)` order.
 func xaObjWasmPpHotMerge(a any, b any, acc any) any {
 	if (a == nil) {
-		return xaObjWasmPpRevcat(b, acc)
+		return xaObjWasmBs(b, acc)
 	} else if (b == nil) {
-		return xaObjWasmPpRevcat(a, acc)
+		return xaObjWasmBs(a, acc)
 	} else if alTruthy(xaObjWasmPpHotLt(alHead(a), alHead(b))) {
 		return xaObjWasmPpHotMerge(alTail(a), b, alCons(alHead(a), acc))
 	} else {
 		return xaObjWasmPpHotMerge(a, alTail(b), alCons(alHead(b), acc))
-	}
-}
-
-// Wrap each entry as a 1-element sorted run for tail-recursive bottom-up merge sort.
-func xaObjWasmPpHotRuns(es any, acc any) any {
-	if (es == nil) {
-		return acc
-	} else {
-		return xaObjWasmPpHotRuns(alTail(es), alCons([]any{alHead(es)}, acc))
 	}
 }
 
@@ -1952,7 +1916,7 @@ func xaObjWasmPpHotFold(runs any) any {
 
 // Deterministic tail-recursive merge sort of `(neg-cnt . (old-idx . fn-rec))` by `(neg-cnt, old-idx)` ascending.
 func xaObjWasmPpSortHot(es any) any {
-	return xaObjWasmPpHotFold(xaObjWasmPpHotRuns(es, nil))
+	return xaObjWasmPpHotFold(xaObjElfSingletons(es, nil))
 }
 
 // Drop every defined function that the roots (exported, table and start function indices) cannot reach. Returns

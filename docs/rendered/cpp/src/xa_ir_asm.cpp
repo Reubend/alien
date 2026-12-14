@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 221 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 219 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -542,7 +542,6 @@ using XaIrStrSet = std::unordered_map<std::string, bool>;
 [[nodiscard]] AlVal xa_rt_crc32c_detect_onto(auto acc);
 [[nodiscard]] AlVal xa_peep_fold_movmov(auto prev, auto ins, auto acc);
 [[nodiscard]] AlVal xa_peep_fold_pp(auto src, auto dst, auto acc);
-[[nodiscard]] AlVal xa_peep_fold_storeload(auto sreg, auto dreg, auto acc);
 [[nodiscard]] AlVal xa_peep_fwd_storeload2(auto ins, auto acc);
 [[nodiscard]] AlVal xa_peep_eflags_safe_next_p(auto ins);
 [[nodiscard]] AlVal xa_peep_next_real_ins(auto xs);
@@ -551,7 +550,6 @@ using XaIrStrSet = std::unordered_map<std::string, bool>;
 [[nodiscard]] AlVal xa_peep_o2_emit_copy3(auto prev, auto ins, auto acc, auto rem);
 [[nodiscard]] AlVal xa_peep_o2_fold_movmov(auto prev, auto ins, auto acc, auto rem);
 [[nodiscard]] AlVal xa_peep_o2_fold_pp(auto src, auto dst, auto acc, auto rem);
-[[nodiscard]] AlVal xa_peep_o2_fold_storeload(auto sreg, auto dreg, auto acc, auto rem);
 [[nodiscard]] AlVal xa_gcd_fwd(auto xs, auto i, auto gen, auto kill, auto evs, auto st);
 [[nodiscard]] AlVal xa_gas_movsx_rr(auto wty, auto rd, auto rs);
 [[nodiscard]] AlVal xa_gas_rm(auto pfx, auto dst, auto base, auto disp);
@@ -2898,11 +2896,7 @@ template <typename A = AlVal>
             (al_head(al_tail(prev)) == int64_t{5}) &&
             (al_head(al_tail(al_tail(ins))) == int64_t{5}) &&
             (al_head(al_tail(al_tail(prev))) == al_head(al_tail(al_tail(al_tail(ins)))))) {
-            return xa_peep_fold_storeload(
-              al_head(al_tail(al_tail(al_tail(prev)))),
-              al_head(al_tail(ins)),
-              acc
-            );
+            return xa_peep_fold_pp(al_head(al_tail(al_tail(al_tail(prev)))), al_head(al_tail(ins)), acc);
           } else if ((op1 == int64_t{2}) &&
             (al_head(al_tail(prev)) == al_head(al_tail(ins))) &&
             (al_head(al_tail(al_tail(prev))) == al_head(al_tail(al_tail(ins)))) &&
@@ -3020,15 +3014,6 @@ template <typename A = AlVal>
     return acc;
   } else {
     return xa_peep_emit(al_list(int64_t{1}, dst, src), acc);
-  }
-}
-
-/// Forward a value stored to [rbp+off] directly into an immediate reload from the same stack slot.
-[[nodiscard]] AlVal xa_peep_fold_storeload(auto sreg, auto dreg, auto acc) {
-  if (sreg == dreg) {
-    return acc;
-  } else {
-    return xa_peep_emit(al_list(int64_t{1}, dreg, sreg), acc);
   }
 }
 
@@ -3930,7 +3915,7 @@ template <typename A = AlVal>
     (al_head(al_tail(prev)) == int64_t{5}) &&
     (al_head(al_tail(al_tail(ins))) == int64_t{5}) &&
     (al_head(al_tail(al_tail(prev))) == al_head(al_tail(al_tail(al_tail(ins)))))) {
-    return xa_peep_o2_fold_storeload(
+    return xa_peep_o2_fold_pp(
       al_head(al_tail(al_tail(al_tail(prev)))),
       al_head(al_tail(ins)),
       acc,
@@ -4434,15 +4419,6 @@ template <typename A = AlVal>
     return acc;
   } else {
     return xa_peep_o2_emit(al_list(int64_t{1}, dst, src), acc, rem);
-  }
-}
-
-/// Forward a stored rbp stack value directly into a subsequent reload during O2 peephole.
-[[nodiscard]] AlVal xa_peep_o2_fold_storeload(auto sreg, auto dreg, auto acc, auto rem) {
-  if (sreg == dreg) {
-    return acc;
-  } else {
-    return xa_peep_o2_emit(al_list(int64_t{1}, dreg, sreg), acc, rem);
   }
 }
 

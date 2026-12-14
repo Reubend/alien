@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 138 fns, 0 structs | 34 effectful]
+// [Alien pure view (js) | 139 fns, 0 structs | 34 effectful]
 // effects: sys-exec=10, spawn=1
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -2695,11 +2695,14 @@ function xalCoffSymName(bs, pos, strtabOff, strtabEnd) {
   }
 }
 
-/** Collect all defined external symbol names (`SectionNumber > 0`, `StorageClass == 2`) from a COFF `.obj`. */
+/**
+ * Collect defined external COFF symbol names (`SectionNumber > 0`, `StorageClass == 2`), deduplicating strtab offsets
+ * and symbol names and bounding total extracted bytes to O(N) against overlapping strtab OOM bombs.
+ */
 // local
-/** @param {string} bs @param {bigint} symOff @param {bigint} nsyms @param {bigint} strtabOff @param {bigint} strtabEnd @param {bigint} idx @param {XalStrlist} acc @returns {XalStrlist} */
-function xalCoffExtSymsLoop(bs, symOff, nsyms, strtabOff, strtabEnd, idx, acc) {
-  if ((idx >= nsyms)) {
+/** @param {string} bs @param {bigint} symOff @param {bigint} nsyms @param {bigint} strtabOff @param {bigint} strtabEnd @param {bigint} idx @param {ReadonlyMap<bigint, boolean>} seenRel @param {XalStrset} seenNm @param {bigint} rem @param {XalStrlist} acc @returns {XalStrlist} */
+function xalCoffExtSymsGo(bs, symOff, nsyms, strtabOff, strtabEnd, idx, seenRel, seenNm, rem, acc) {
+  if (((idx >= nsyms) || (rem <= 0n))) {
     return reverse(acc);
   } else {
     const pos = al_wrap((symOff + al_wrap((idx * 18n))));
@@ -2708,12 +2711,46 @@ function xalCoffExtSymsLoop(bs, symOff, nsyms, strtabOff, strtabEnd, idx, acc) {
     const naux = al_at(bs, al_wrap((pos + 17n)));
     const nextIdx = al_wrap((idx + al_wrap((1n + naux))));
     if (((sec > 0n) && (sec < 32768n) && (sclass === 2n))) {
-      const nm = xalCoffSymName(bs, pos, strtabOff, strtabEnd);
-      return xalCoffExtSymsLoop(bs, symOff, nsyms, strtabOff, strtabEnd, nextIdx, ((al_len(nm) > 0n) ? cons(nm, acc) : acc));
+      if ((xalU32Le(bs, pos) === 0n)) {
+        const rel = xalU32Le(bs, al_wrap((pos + 4n)));
+        const soff = al_wrap((strtabOff + rel));
+        if (((rel < 4n) || (soff >= strtabEnd) || seenRel.has(rel))) {
+          return xalCoffExtSymsGo(bs, symOff, nsyms, strtabOff, strtabEnd, nextIdx, seenRel, seenNm, rem, acc);
+        } else {
+          const nul = bytesFindByteIn(bs, soff, strtabEnd, 0n);
+          const s1 = ((nul >= soff) ? nul : strtabEnd);
+          const slen = al_wrap((s1 - soff));
+          const seenRel1 = mapPut(seenRel, rel, true);
+          if (((slen <= 0n) || (slen > rem))) {
+            return xalCoffExtSymsGo(bs, symOff, nsyms, strtabOff, strtabEnd, nextIdx, seenRel1, seenNm, ((slen > rem) ? 0n : rem), acc);
+          } else {
+            const nm = al_sub(bs, soff, s1);
+            if (seenNm.has(nm)) {
+              return xalCoffExtSymsGo(bs, symOff, nsyms, strtabOff, strtabEnd, nextIdx, seenRel1, seenNm, rem, acc);
+            } else {
+              return xalCoffExtSymsGo(bs, symOff, nsyms, strtabOff, strtabEnd, nextIdx, seenRel1, mapPut(seenNm, nm, true), al_wrap((rem - slen)), cons(nm, acc));
+            }
+          }
+        }
+      } else {
+        const nm = xalCoffSymName(bs, pos, strtabOff, strtabEnd);
+        if (((al_len(nm) <= 0n) || seenNm.has(nm) || (al_len(nm) > rem))) {
+          return xalCoffExtSymsGo(bs, symOff, nsyms, strtabOff, strtabEnd, nextIdx, seenRel, seenNm, ((al_len(nm) > rem) ? 0n : rem), acc);
+        } else {
+          return xalCoffExtSymsGo(bs, symOff, nsyms, strtabOff, strtabEnd, nextIdx, seenRel, mapPut(seenNm, nm, true), al_wrap((rem - al_len(nm))), cons(nm, acc));
+        }
+      }
     } else {
-      return xalCoffExtSymsLoop(bs, symOff, nsyms, strtabOff, strtabEnd, nextIdx, acc);
+      return xalCoffExtSymsGo(bs, symOff, nsyms, strtabOff, strtabEnd, nextIdx, seenRel, seenNm, rem, acc);
     }
   }
+}
+
+/** Collect all defined external symbol names (`SectionNumber > 0`, `StorageClass == 2`) from a COFF `.obj`. */
+// local
+/** @param {string} bs @param {bigint} symOff @param {bigint} nsyms @param {bigint} strtabOff @param {bigint} strtabEnd @param {bigint} idx @param {XalStrlist} acc @returns {XalStrlist} */
+function xalCoffExtSymsLoop(bs, symOff, nsyms, strtabOff, strtabEnd, idx, acc) {
+  return xalCoffExtSymsGo(bs, symOff, nsyms, strtabOff, strtabEnd, idx, new Map(), new Map(), al_wrap((al_wrap((al_len(bs) * 2n)) + 65536n)), acc);
 }
 
 /** Right-pad `s` with ASCII spaces to exact width `w` (truncating if longer) for `ar` headers. */

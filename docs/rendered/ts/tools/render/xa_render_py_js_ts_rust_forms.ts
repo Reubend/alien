@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 95 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 98 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m: any, k: any, v: any): any { const out = new Map(m); out.set(k, v); return out; }
@@ -547,113 +547,148 @@ export function xarEmitMvlet(vars: unknown, prod: unknown, lvl: unknown, env: un
   }
 }
 
-/**
- * If / Cond statement renderer (with elif / else if flattening!)
- * Render nested `(if c a (if c2 b d))` statements as flat `if`/`elif`/`else` (or `if`/`else
- * if`/`else`) chains.
- */
-export function xarRenderIfChain(tst: unknown, thn: unknown, els: unknown, mode: unknown, lvl: unknown, env: unknown, stbl: unknown, lang: unknown, isFirst: unknown, acc: unknown): unknown {
-  const pad = xarLangIndent(lang, lvl);
-  const cstr = xarRenderCond(tst, env, stbl, lang);
-  const hdr = xarFmtIfHdr(
-    pad,
-    (al_truthy(isFirst) ? "if" : (al_equal(lang, "py") ? "elif" : "} else if")),
-    cstr,
-    lang
-  );
-  const thnS = xarRenderStmts([thn], mode, al_wrap((lvl + 1n)), env, stbl, lang, null);
-  const acc1 = cons(thnS, cons(hdr, acc));
-  if ((pairp(els) &&
-    symbolp(head(els)) &&
-    al_eq(head(els), sym("if")) &&
-    (xarProperListLen(tail(els)) >= 2n))) {
-    const ea = tail(els);
-    const et = head(ea);
-    const eth = head(tail(ea));
-    const eel = (pairp(tail(tail(ea))) ? head(tail(tail(ea))) : null);
-    return xarRenderIfChain(et, eth, eel, mode, lvl, env, stbl, lang, null, acc1);
-  } else if (((els === null) && al_equal(mode, "void"))) {
-    if (al_equal(lang, "py")) {
-      return bytesConcat(reverse(acc1));
-    } else {
-      return bytesConcat(reverse(cons((pad + "}\n"), acc1)));
-    }
+/** Return `(tst thn els)` when EXPR is a statement-position `(if ...)` with >= 2 args, else nil. */
+export function xarIfParts(expr: unknown): unknown {
+  if ((pairp(expr) &&
+    symbolp(head(expr)) &&
+    al_eq(head(expr), sym("if")) &&
+    (xarProperListLen(tail(expr)) >= 2n))) {
+    const ea = tail(expr);
+    return [head(ea), head(tail(ea)), (pairp(tail(tail(ea))) ? head(tail(tail(ea))) : null)];
   } else {
-    const ehdr = (al_equal(lang, "py") ? (pad + "else:\n") : (pad + "} else {\n"));
-    const elsS = xarRenderStmts([els], mode, al_wrap((lvl + 1n)), env, stbl, lang, null);
-    const acc2 = cons(elsS, cons(ehdr, acc1));
-    if (al_equal(lang, "py")) {
-      return bytesConcat(reverse(acc2));
+    return null;
+  }
+}
+
+/** Push statement(s) onto the tail-recursive if/cond worklist, unpacking single nested `if`/`cond` forms. */
+export function xarIfcondPushBody(body: unknown, lvl: bigint, rest: unknown): unknown {
+  if ((pairp(body) && (tail(body) === null))) {
+    return cons([sym("stmt"), head(body), lvl], rest);
+  } else {
+    return cons([sym("stmts"), body, lvl], rest);
+  }
+}
+
+/** Tail-recursively render arbitrarily deep nested `if`/`cond` statements in O(1) stack and O(N) time. */
+// local
+function xarRenderIfcondLoop(work: unknown, mode: unknown, env: unknown, stbl: unknown, lang: unknown, acc: unknown): string {
+  if ((work === null)) {
+    return bytesConcat(reverse(acc));
+  } else {
+    const fr = head(work);
+    const rem = tail(work);
+    const tag = al_at(fr, 0n);
+    if (al_eq(tag, sym("raw"))) {
+      return xarRenderIfcondLoop(rem, mode, env, stbl, lang, cons(al_at(fr, 1n), acc));
+    } else if (al_eq(tag, sym("stmts"))) {
+      return xarRenderIfcondLoop(rem, mode, env, stbl, lang, cons(xarRenderStmts(al_at(fr, 1n), mode, al_at(fr, 2n), env, stbl, lang, null), acc));
+    } else if (al_eq(tag, sym("stmt"))) {
+      const e = al_at(fr, 1n);
+      const lvl = al_at(fr, 2n);
+      const ip = xarIfParts(e);
+      if ((!(ip === null))) {
+        return xarRenderIfcondLoop(cons([sym("if-chain"), al_at(ip, 0n), al_at(ip, 1n), al_at(ip, 2n), lvl, true], rem), mode, env, stbl, lang, acc);
+      } else if ((pairp(e) && symbolp(head(e)) && al_eq(head(e), sym("cond")))) {
+        return xarRenderIfcondLoop(cons([sym("cond-chain"), tail(e), lvl, true], rem), mode, env, stbl, lang, acc);
+      } else {
+        return xarRenderIfcondLoop(rem, mode, env, stbl, lang, cons(xarRenderStmts([e], mode, lvl, env, stbl, lang, null), acc));
+      }
+    } else if (al_eq(tag, sym("if-chain"))) {
+      const tst = al_at(fr, 1n);
+      const thn = al_at(fr, 2n);
+      const els = al_at(fr, 3n);
+      const lvl = al_at(fr, 4n);
+      const isFirst = al_at(fr, 5n);
+      const pad = xarLangIndent(lang, lvl);
+      const cstr = xarRenderCond(tst, env, stbl, lang);
+      const hdr = xarFmtIfHdr(
+        pad,
+        (al_truthy(isFirst) ? "if" : (al_equal(lang, "py") ? "elif" : "} else if")),
+        cstr,
+        lang
+      );
+      const eip = xarIfParts(els);
+      const after = ((!(eip === null)) ? cons([sym("if-chain"), al_at(eip, 0n), al_at(eip, 1n), al_at(eip, 2n), lvl, null], rem) : (((els === null) && al_equal(mode, "void")) ? (al_equal(lang, "py") ? rem : cons([sym("raw"), (pad + "}\n")], rem)) : (() => {
+        const ehdr = (al_equal(lang, "py") ? (pad + "else:\n") : (pad + "} else {\n"));
+        const r1 = (al_equal(lang, "py") ? rem : cons([sym("raw"), (pad + "}\n")], rem));
+        return cons([sym("raw"), ehdr], cons([sym("stmt"), els, al_wrap((lvl + 1n))], r1));
+      })()));
+      return xarRenderIfcondLoop(cons([sym("stmt"), thn, al_wrap((lvl + 1n))], after), mode, env, stbl, lang, cons(hdr, acc));
     } else {
-      return bytesConcat(reverse(cons((pad + "}\n"), acc2)));
+      const clauses = al_at(fr, 1n);
+      const lvl = al_at(fr, 2n);
+      const isFirst = al_at(fr, 3n);
+      if ((!pairp(clauses))) {
+        const tail_2 = ((!(al_equal(mode, "void"))) ? (() => {
+          const pad = xarLangIndent(lang, lvl);
+          const retS = xarEmitRetStr(xarLitNil(lang), mode, al_wrap((lvl + 1n)), lang);
+          if (al_equal(lang, "py")) {
+            if (al_truthy(isFirst)) {
+              return xarEmitRetStr(xarLitNil(lang), mode, lvl, lang);
+            } else {
+              return (pad + "else:\n" + retS);
+            }
+          } else {
+            if (al_truthy(isFirst)) {
+              return xarEmitRetStr(xarLitNil(lang), mode, lvl, lang);
+            } else {
+              return (pad + "} else {\n" + retS + pad + "}\n");
+            }
+          }
+        })() : ((al_truthy(isFirst) || al_equal(lang, "py")) ? "" : (xarLangIndent(lang, lvl) + "}\n")));
+        return xarRenderIfcondLoop(rem, mode, env, stbl, lang, ((al_len(tail_2) === 0n) ? acc : cons(tail_2, acc)));
+      } else {
+        const cl = head(clauses);
+        const crem = tail(clauses);
+        if ((!pairp(cl))) {
+          return xarRenderIfcondLoop(cons([sym("cond-chain"), crem, lvl, isFirst], rem), mode, env, stbl, lang, acc);
+        } else {
+          const tst = head(cl);
+          const body = ((tail(cl) === null) ? [tst] : tail(cl));
+          const isElse = (
+            (al_eq(tst, true) && al_bool(((xarEnvRmap(env).get("t") ?? null) === null))) ||
+            (pairp(tst) && (al_eq(head(tst), sym("quote")) && al_eq(head(tail(tst)), true)))
+          );
+          const pad = xarLangIndent(lang, lvl);
+          if (al_truthy(isElse)) {
+            if (al_truthy(isFirst)) {
+              return xarRenderIfcondLoop(xarIfcondPushBody(body, lvl, rem), mode, env, stbl, lang, acc);
+            } else {
+              const hdr = (al_equal(lang, "py") ? (pad + "else:\n") : (pad + "} else {\n"));
+              const r1 = (al_equal(lang, "py") ? rem : cons([sym("raw"), (pad + "}\n")], rem));
+              return xarRenderIfcondLoop(xarIfcondPushBody(body, al_wrap((lvl + 1n)), r1), mode, env, stbl, lang, cons(hdr, acc));
+            }
+          } else {
+            const cstr = xarRenderCond(tst, env, stbl, lang);
+            const hdr = xarFmtIfHdr(
+              pad,
+              (al_truthy(isFirst) ? "if" : (al_equal(lang, "py") ? "elif" : "} else if")),
+              cstr,
+              lang
+            );
+            return xarRenderIfcondLoop(xarIfcondPushBody(body, al_wrap((lvl + 1n)), cons([sym("cond-chain"), crem, lvl, null], rem)), mode, env, stbl, lang, cons(hdr, acc));
+          }
+        }
+      }
     }
   }
 }
 
 /**
+ * If / Cond statement renderer (with elif / else if flattening!)
+ * Render nested `(if c a (if c2 b d))` statements as flat `if`/`elif`/`else` (or `if`/`else
+ * if`/`else`) chains in O(1) stack and O(N) time.
+ */
+export function xarRenderIfChain(tst: unknown, thn: unknown, els: unknown, mode: unknown, lvl: unknown, env: unknown, stbl: unknown, lang: unknown, isFirst: unknown, acc: unknown): unknown {
+  return xarRenderIfcondLoop([[sym("if-chain"), tst, thn, els, lvl, isFirst]], mode, env, stbl, lang, acc);
+}
+
+/**
  * Lower a statement-position `(cond ...)` into a flat `if`/`elif`/`else` chain, treating `(t ...)` as
- * the final `else` branch.
+ * the final `else` branch in O(1) stack and O(N) time.
  */
 export function xarRenderCondChain(clauses: unknown, mode: unknown, lvl: unknown, env: unknown, stbl: unknown, lang: unknown, isFirst: unknown, acc: unknown): unknown {
-  if ((!pairp(clauses))) {
-    if ((!(al_equal(mode, "void")))) {
-      const pad = xarLangIndent(lang, lvl);
-      const retS = xarEmitRetStr(xarLitNil(lang), mode, al_wrap((lvl + 1n)), lang);
-      const tail_2 = (al_equal(lang, "py") ? (
-        al_truthy(isFirst)
-          ? xarEmitRetStr(xarLitNil(lang), mode, lvl, lang)
-          : (pad + "else:\n" + retS)
-      ) : (
-        al_truthy(isFirst)
-          ? xarEmitRetStr(xarLitNil(lang), mode, lvl, lang)
-          : (pad + "} else {\n" + retS + pad + "}\n")
-      ));
-      return bytesConcat(reverse(cons(tail_2, acc)));
-    } else if ((al_truthy(isFirst) || al_equal(lang, "py"))) {
-      return bytesConcat(reverse(acc));
-    } else {
-      return bytesConcat(reverse(cons((xarLangIndent(lang, lvl) + "}\n"), acc)));
-    }
-  } else {
-    const cl = head(clauses);
-    const rem = tail(clauses);
-    if ((!pairp(cl))) {
-      return xarRenderCondChain(rem, mode, lvl, env, stbl, lang, isFirst, acc);
-    } else {
-      const tst = head(cl);
-      const body = ((tail(cl) === null) ? [tst] : tail(cl));
-      const isElse = (
-        (al_eq(tst, true) && al_bool(((xarEnvRmap(env).get("t") ?? null) === null))) ||
-        (pairp(tst) && (al_eq(head(tst), sym("quote")) && al_eq(head(tail(tst)), true)))
-      );
-      const pad = xarLangIndent(lang, lvl);
-      if (al_truthy(isElse)) {
-        if (al_truthy(isFirst)) {
-          const b0 = xarRenderStmts(body, mode, lvl, env, stbl, lang, null);
-          return bytesConcat(reverse(cons(b0, acc)));
-        } else {
-          const hdr = (al_equal(lang, "py") ? (pad + "else:\n") : (pad + "} else {\n"));
-          const bstr = xarRenderStmts(body, mode, al_wrap((lvl + 1n)), env, stbl, lang, null);
-          const acc2 = cons(bstr, cons(hdr, acc));
-          if (al_equal(lang, "py")) {
-            return bytesConcat(reverse(acc2));
-          } else {
-            return bytesConcat(reverse(cons((pad + "}\n"), acc2)));
-          }
-        }
-      } else {
-        const cstr = xarRenderCond(tst, env, stbl, lang);
-        const hdr = xarFmtIfHdr(
-          pad,
-          (al_truthy(isFirst) ? "if" : (al_equal(lang, "py") ? "elif" : "} else if")),
-          cstr,
-          lang
-        );
-        const bstr = xarRenderStmts(body, mode, al_wrap((lvl + 1n)), env, stbl, lang, null);
-        return xarRenderCondChain(rem, mode, lvl, env, stbl, lang, null, cons(bstr, cons(hdr, acc)));
-      }
-    }
-  }
+  return xarRenderIfcondLoop([[sym("cond-chain"), clauses, lvl, isFirst]], mode, env, stbl, lang, acc);
 }
 
 /**

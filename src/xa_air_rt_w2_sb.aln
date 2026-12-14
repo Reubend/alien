@@ -72,18 +72,12 @@
 ;;; Stage-0 Helpers (xa-air-rt-w2s-*)
 ;;; ----------------------------------------------------------------------------
 
-;; Stage-0 tail-recursive reverse-prepend helper for assembling Wave 2 Sandbox routine lists.
-(def xa-air-rt-w2s-rev-prepend (xs acc)
-  (if (null xs)
-    acc
-    (xa-air-rt-w2s-rev-prepend (cdr xs) (cons (car xs) acc))))
-
 ;; Tail-recursively flattens reversed routine-group lists while preserving routine order.
 (def xa-air-rt-w2s-concat-rev (rev-lists acc)
   (if (null rev-lists)
     acc
     (xa-air-rt-w2s-concat-rev (cdr rev-lists)
-      (xa-air-rt-w2s-rev-prepend (reverse (car rev-lists)) acc))))
+      (xa-obj-wasm-bs (reverse (car rev-lists)) acc))))
 
 ;; Concatenates a list of routine-form lists in order; each shard-local part aggregator uses it to splice
 ;; per-part `def-` helpers back into one bundle `equal` to the original single quoted list.
@@ -170,7 +164,6 @@
     ;; and `xa-jit-compile-sandbox` closures, two parked xa-jit-call region slots). Only rt_w2s_jit_cache_cells uses it.
     (data "rt_d_w2s_jit_cache" "bytes" (0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0))
    ))
-
 
 ;;; ----------------------------------------------------------------------------
 ;;; Group 5: Self-Contained Bounded Wire Codec for Isolated Sandbox IPC

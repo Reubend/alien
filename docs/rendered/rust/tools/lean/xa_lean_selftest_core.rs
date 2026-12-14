@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 82 fns, 0 structs | 39 effectful]
+// [Alien pure view (rust) | 83 fns, 0 structs | 39 effectful]
 // effects: spawn=1
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
@@ -2683,35 +2683,71 @@ fn xal_st_many_typed_defs(i: i64, n: i64, acc: Vec<String>) -> String {
     }
 }
 
-/// Verify wide `match` extraction (1500 arms) and 600 typed defs run in O(N) time with distinct Merkle arm tags.
+/// Build a D-deep nested call string `open...open + leaf + close...close` in O(D) for regression tests.
+// local
+fn xal_st_nest_str(open: String, d: i64, leaf: String, close: String, pfxs: Vec<String>, sfxs: Vec<String>) -> String {
+    if (d <= 0) {
+        bytes_concat(xal_rev_append(pfxs, cons(leaf, sfxs)))
+    } else {
+        xal_st_nest_str(open, al_wrap((d - 1)), leaf, close, cons(open, pfxs), cons(close, sfxs))
+    }
+}
+
+/// Verify wide `match` extraction (1500 arms), 600 typed defs, and 1500-deep arithmetic/fix61 trees run in O(N).
 // !caps: !io
 pub fn xal_st_wide_match() -> Val {
     let arms = xal_st_wide_match_arms(0, 1500, None);
     let s1 = concat("(def wm ((x i64)) -> i64 (match x ", arms, "(_ 0)))\n");
     let s2 = concat("(def wm ((x i64)) -> i64 (match x ", arms, "(_ 1)))\n");
     let s3 = xal_st_many_typed_defs(0, 600, None);
+    let s4 = concat("(def da (x) ", xal_st_nest_str("(+ 1 ", 1500, "x", ")", None, None), ")\n", "(def dfx ((x i64)) -> i64 ", xal_st_nest_str("(fx+ 1 ", 1500, "x", ")", None, None), ")\n");
+    let s5 = "(def bad ((x int)) -> i64 (fx+ (+ x 1) 2))\n";
     let p1 = xal_parse_lisp(s1);
     let p2 = xal_parse_lisp(s2);
     let p3 = xal_parse_lisp(s3);
-    let ok = if (al_truthy(&(head(p1))) && al_truthy(&(head(p2))) && al_truthy(&(head(p3)))) {
+    let p4 = xal_parse_lisp(s4);
+    let p5 = xal_parse_lisp(s5);
+    let ok = if (al_truthy(&(head(p1))) &&
+            al_truthy(&(head(p2))) &&
+            al_truthy(&(head(p3))) &&
+            al_truthy(&(head(p4))) &&
+            al_truthy(&(head(p5)))) {
         {
             let (ok1, c1, _d1, _l1) = xal_translate_program_opts(tail(p1), "WideMatch1", true);
             let (ok2, c2, _d2, _l2) = xal_translate_program_opts(tail(p2), "WideMatch2", true);
             let (ok3, c3, d3, _l3) = xal_translate_program_opts(tail(p3), "WideTyped", true);
+            let (ok4, c4, _d4, _l4) = xal_translate_program_opts(tail(p4), "DeepArith", true);
+            let (ok5, e5, _d5, _l5) = xal_translate_program_opts(tail(p5), "DeepArithNeg", true);
             let i1 = (if al_truthy(&(ok1)) { string_find(c1, "match:", 0) } else { -1 });
             let i2 = (if al_truthy(&(ok2)) { string_find(c2, "match:", 0) } else { -1 });
             if al_truthy(&(ok1)) {
                 if al_truthy(&(ok2)) {
                     if al_truthy(&(ok3)) {
-                        if (d3 == 600) {
-                            if al_truthy(&(xal_str_contains_p(c3, "def g599_typed"))) {
-                                (
-                                    (i1 >= 0) &&
-                                    (
-                                        (i2 >= 0) &&
-                                        (!((&c1[i1..al_wrap((i1 + 48))] /* approximate: byte-string sub, panics off a UTF-8 boundary */) == (&c2[i2..al_wrap((i2 + 48))] /* approximate: byte-string sub, panics off a UTF-8 boundary */)))
-                                    )
-                                )
+                        if al_truthy(&(ok4)) {
+                            if (!al_truthy(&(ok5))) {
+                                if al_truthy(&(xal_str_contains_p(e5, "fixnum-only operator fx+"))) {
+                                    if (d3 == 600) {
+                                        if al_truthy(&(xal_str_contains_p(c3, "def g599_typed"))) {
+                                            if al_truthy(&(xal_str_contains_p(c4, "def dfx_typed"))) {
+                                                (
+                                                    (i1 >= 0) &&
+                                                    (
+                                                        (i2 >= 0) &&
+                                                        (!((&c1[i1..al_wrap((i1 + 48))] /* approximate: byte-string sub, panics off a UTF-8 boundary */) == (&c2[i2..al_wrap((i2 + 48))] /* approximate: byte-string sub, panics off a UTF-8 boundary */)))
+                                                    )
+                                                )
+                                            } else {
+                                                None
+                                            }
+                                        } else {
+                                            None
+                                        }
+                                    } else {
+                                        None
+                                    }
+                                } else {
+                                    None
+                                }
                             } else {
                                 None
                             }
@@ -2735,9 +2771,9 @@ pub fn xal_st_wide_match() -> Val {
         "wide-match-linear-digest",
         ok,
         if al_truthy(&(ok)) {
-            "1500-arm match and 600 typed defs extracted in O(N) with distinct Merkle fallthrough digests"
+            "1500-arm match, 600 typed defs, and 1500-deep arith/fx trees extracted in O(N) with distinct Merkle digests"
         } else {
-            "wide match or 600-def typed extraction failed"
+            "wide match, 600-def typed, or deep arith/fx extraction failed"
         }
     )
 }

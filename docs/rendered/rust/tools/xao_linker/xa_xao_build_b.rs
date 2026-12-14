@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 138 fns, 0 structs | 34 effectful]
+// [Alien pure view (rust) | 139 fns, 0 structs | 34 effectful]
 // effects: sys-exec=10, spawn=1
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
@@ -2620,10 +2620,11 @@ fn xal_coff_sym_name(bs: String, pos: i64, strtab_off: i64, strtab_end: i64) -> 
     }
 }
 
-/// Collect all defined external symbol names (`SectionNumber > 0`, `StorageClass == 2`) from a COFF `.obj`.
+/// Collect defined external COFF symbol names (`SectionNumber > 0`, `StorageClass == 2`), deduplicating strtab offsets
+/// and symbol names and bounding total extracted bytes to O(N) against overlapping strtab OOM bombs.
 // local
-fn xal_coff_ext_syms_loop(bs: String, sym_off: i64, nsyms: i64, strtab_off: i64, strtab_end: i64, idx: i64, acc: XalStrlist) -> XalStrlist {
-    if (idx >= nsyms) {
+fn xal_coff_ext_syms_go(bs: String, sym_off: i64, nsyms: i64, strtab_off: i64, strtab_end: i64, idx: i64, seen_rel: HashMap<i64, bool>, seen_nm: XalStrset, rem: i64, acc: XalStrlist) -> XalStrlist {
+    if ((idx >= nsyms) || (rem <= 0)) {
         reverse(acc)
     } else {
         let pos = al_wrap((sym_off + al_wrap((idx * 18))));
@@ -2632,12 +2633,45 @@ fn xal_coff_ext_syms_loop(bs: String, sym_off: i64, nsyms: i64, strtab_off: i64,
         let naux = al_at(bs, al_wrap((pos + 17)));
         let next_idx = al_wrap((idx + al_wrap((1 + naux))));
         if ((sec > 0) && (sec < 32768) && (sclass == 2)) {
-            let nm = xal_coff_sym_name(bs, pos, strtab_off, strtab_end);
-            xal_coff_ext_syms_loop(bs, sym_off, nsyms, strtab_off, strtab_end, next_idx, (if (nm.len() > 0) { cons(nm, acc) } else { acc }))
+            if (xal_u32_le(bs, pos) == 0) {
+                let rel = xal_u32_le(bs, al_wrap((pos + 4)));
+                let soff = al_wrap((strtab_off + rel));
+                if ((rel < 4) || (soff >= strtab_end) || seen_rel.contains_key(rel)) {
+                    xal_coff_ext_syms_go(bs, sym_off, nsyms, strtab_off, strtab_end, next_idx, seen_rel, seen_nm, rem, acc)
+                } else {
+                    let nul = bytes_find_byte_in(bs, soff, strtab_end, 0);
+                    let s1 = (if (nul >= soff) { nul } else { strtab_end });
+                    let slen = al_wrap((s1 - soff));
+                    let seen_rel1 = map_put(seen_rel, rel, true);
+                    if ((slen <= 0) || (slen > rem)) {
+                        xal_coff_ext_syms_go(bs, sym_off, nsyms, strtab_off, strtab_end, next_idx, seen_rel1, seen_nm, (if (slen > rem) { 0 } else { rem }), acc)
+                    } else {
+                        let nm = (&bs[soff..s1] /* approximate: byte-string sub, panics off a UTF-8 boundary */);
+                        if seen_nm.contains_key(nm) {
+                            xal_coff_ext_syms_go(bs, sym_off, nsyms, strtab_off, strtab_end, next_idx, seen_rel1, seen_nm, rem, acc)
+                        } else {
+                            xal_coff_ext_syms_go(bs, sym_off, nsyms, strtab_off, strtab_end, next_idx, seen_rel1, map_put(seen_nm, nm, true), al_wrap((rem - slen)), cons(nm, acc))
+                        }
+                    }
+                }
+            } else {
+                let nm = xal_coff_sym_name(bs, pos, strtab_off, strtab_end);
+                if ((nm.len() <= 0) || seen_nm.contains_key(nm) || (nm.len() > rem)) {
+                    xal_coff_ext_syms_go(bs, sym_off, nsyms, strtab_off, strtab_end, next_idx, seen_rel, seen_nm, (if (nm.len() > rem) { 0 } else { rem }), acc)
+                } else {
+                    xal_coff_ext_syms_go(bs, sym_off, nsyms, strtab_off, strtab_end, next_idx, seen_rel, map_put(seen_nm, nm, true), al_wrap((rem - nm.len())), cons(nm, acc))
+                }
+            }
         } else {
-            xal_coff_ext_syms_loop(bs, sym_off, nsyms, strtab_off, strtab_end, next_idx, acc)
+            xal_coff_ext_syms_go(bs, sym_off, nsyms, strtab_off, strtab_end, next_idx, seen_rel, seen_nm, rem, acc)
         }
     }
+}
+
+/// Collect all defined external symbol names (`SectionNumber > 0`, `StorageClass == 2`) from a COFF `.obj`.
+// local
+fn xal_coff_ext_syms_loop(bs: String, sym_off: i64, nsyms: i64, strtab_off: i64, strtab_end: i64, idx: i64, acc: XalStrlist) -> XalStrlist {
+    xal_coff_ext_syms_go(bs, sym_off, nsyms, strtab_off, strtab_end, idx, HashMap::new(), HashMap::new(), al_wrap((al_wrap((bs.len() * 2)) + 65536)), acc)
 }
 
 /// Right-pad `s` with ASCII spaces to exact width `w` (truncating if longer) for `ar` headers.

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 65 fns, 0 structs | 38 effectful]
+// [Alien pure view (cpp) | 66 fns, 0 structs | 38 effectful]
 // effects: sys-exec=23
 
 #include <any>
@@ -463,6 +463,7 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
 inline int64_t al_sys_mkdir(const std::string&) { return 0; }
 
 [[nodiscard]] std::string xalj_hex_nibble(int64_t v);
+[[nodiscard]] std::string xal_st_make_macho_overlap_nlists(int64_t k, int64_t lim, XalStrlist acc);
 
 /// Options vec (16 slots):
 /// 0:manifest 1:out-elf 2:compiler 3:cache-dir 4:workers 5:bss-size 6:json 7:self-test 8:target 9:tc-mode 10:verify-ir
@@ -3559,6 +3560,86 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
     int64_t{0},
     nullptr
   );
+  const auto bad_xao7_oob = al_bytes_concat(al_list(
+    "XAO7",
+    xal_zeros(int64_t{4}),
+    al_bytes_u32(int64_t{1}),
+    xal_zeros(int64_t{44}),
+    al_bytes_u32(int64_t{16}),
+    xal_zeros(int64_t{28}),
+    al_bytes_u32(int64_t{4294967295LL})
+  ));
+  const auto bad_xao8_oob = al_bytes_concat(al_list(
+    "XAO8",
+    xal_zeros(int64_t{4}),
+    al_bytes_u32(int64_t{1}),
+    xal_zeros(int64_t{44}),
+    al_bytes_u32(int64_t{16}),
+    xal_zeros(int64_t{36}),
+    al_bytes_u32(int64_t{4294967295LL})
+  ));
+  const auto x7_err = [&]() -> AlVal {
+    const auto [_o, e] = xal_decode_xao2_safe(bad_xao7_oob);
+    return e;
+  }();
+  const auto x8_err = [&]() -> AlVal {
+    const auto [_o, e] = xal_decode_xao2_safe(bad_xao8_oob);
+    return e;
+  }();
+  const auto mb_rec = al_bytes_concat(al_list(
+    al_bytes_u32(int64_t{1}),
+    al_bytes_byte(int64_t{15}),
+    al_bytes_byte(int64_t{1}),
+    xal_bytes_of(sexp(int64_t{0}, int64_t{0})),
+    xal_zeros(int64_t{8})
+  ));
+  const auto mb_nlists = xal_repeat_chunk(mb_rec, int64_t{512}, nullptr);
+  const auto mb_str = al_cat(al_bytes_byte(int64_t{0}), xal_repeat_chunk("AAAAAAAA", int64_t{256}, nullptr));
+  const auto mb_lc = al_bytes_concat(al_list(
+    al_bytes_u32(int64_t{2}),
+    al_bytes_u32(int64_t{24}),
+    al_bytes_u32(int64_t{56}),
+    al_bytes_u32(int64_t{512}),
+    al_bytes_u32(al_fx_add(int64_t{56}, al_len(mb_nlists))),
+    al_bytes_u32(al_len(mb_str))
+  ));
+  const auto mb_syms = xal_macho_ext_syms(al_bytes_concat(al_list(mh, mb_lc, mb_nlists, mb_str)));
+  const auto cb_rec = al_bytes_concat(al_list(
+    al_bytes_u32(int64_t{0}),
+    al_bytes_u32(int64_t{4}),
+    al_bytes_u32(int64_t{0}),
+    xal_bytes_of(sexp(int64_t{1}, int64_t{0}, int64_t{0}, int64_t{0}, int64_t{2}, int64_t{0}))
+  ));
+  const auto cb_syms_bin = xal_repeat_chunk(cb_rec, int64_t{512}, nullptr);
+  const auto cb_str = al_cat(al_bytes_u32(int64_t{2052}), xal_repeat_chunk("BBBBBBBB", int64_t{256}, nullptr));
+  const auto cb_obj = al_bytes_concat(al_list(
+    xal_bytes_of(sexp(int64_t{100}, int64_t{134}, int64_t{1}, int64_t{0})),
+    xal_zeros(int64_t{4}),
+    al_bytes_u32(int64_t{20}),
+    al_bytes_u32(int64_t{512}),
+    xal_zeros(int64_t{4}),
+    cb_syms_bin,
+    cb_str
+  ));
+  const auto cb_syms = xal_coff_ext_syms_loop(
+    cb_obj,
+    int64_t{20},
+    int64_t{512},
+    al_fx_add(int64_t{20}, al_len(cb_syms_bin)),
+    al_len(cb_obj),
+    int64_t{0},
+    nullptr
+  );
+  const auto mo_nlists = xal_st_make_macho_overlap_nlists(int64_t{1}, int64_t{257}, nullptr);
+  const auto mo_lc = al_bytes_concat(al_list(
+    al_bytes_u32(int64_t{2}),
+    al_bytes_u32(int64_t{24}),
+    al_bytes_u32(int64_t{56}),
+    al_bytes_u32(int64_t{256}),
+    al_bytes_u32(al_fx_add(int64_t{56}, al_len(mo_nlists))),
+    al_bytes_u32(al_len(mb_str))
+  ));
+  const auto mo_syms = xal_macho_ext_syms(al_bytes_concat(al_list(mh, mo_lc, mo_nlists, mb_str)));
   if (al_is_null([&]() -> AlVal {
     const auto [_o, e] = xal_decode_xao2_safe(bad_exp_trunc);
     return e;
@@ -3589,6 +3670,18 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
     return e;
   }())) {
     return "Hostile OOB XAO7 crel patch site accepted";
+  } else if (!(al_is_str(x7_err) &&
+    (al_string_find(x7_err, "payload length mismatch", int64_t{0}) >= int64_t{0}))) {
+    return al_cat("Hostile XAO7 OOB rel_syms gave wrong error: ", al_str(x7_err));
+  } else if (!(al_is_str(x8_err) &&
+    (al_string_find(x8_err, "payload length mismatch", int64_t{0}) >= int64_t{0}))) {
+    return al_cat("Hostile XAO8 OOB rel_syms gave wrong error: ", al_str(x8_err));
+  } else if (!((xal_list_len(mb_syms) == int64_t{1}) && (al_len(al_head(mb_syms)) == int64_t{2048}))) {
+    return "Mach-O duplicate strx symtab bomb did not deduplicate to 1 symbol";
+  } else if (!((xal_list_len(cb_syms) == int64_t{1}) && (al_len(al_head(cb_syms)) == int64_t{2048}))) {
+    return "COFF duplicate strtab-offset symtab bomb did not deduplicate to 1 symbol";
+  } else if (xal_list_len(mo_syms) > int64_t{48}) {
+    return "Mach-O overlapping-suffix symtab bomb exceeded O(N) byte cap";
   } else if (!(xal_list_len(msyms) == int64_t{512})) {
     return "Mach-O ext sym sort/dedup count mismatch";
   } else if (!(al_equal(al_head(msyms), "_s1"))) {
@@ -3597,6 +3690,23 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
     return "COFF ext-syms failed strtab boundary/header-offset check";
   } else {
     return nullptr;
+  }
+}
+
+/// Build Mach-O nlist_64 records with distinct strx offsets k..lim-1 for overlapping-suffix OOM-cap testing.
+// local
+[[nodiscard]] std::string xal_st_make_macho_overlap_nlists(int64_t k, int64_t lim, XalStrlist acc) {
+  if (k >= lim) {
+    return al_bytes_concat(al_reverse(acc));
+  } else {
+    const auto rec = al_bytes_concat(al_list(
+      al_bytes_u32(k),
+      al_bytes_byte(int64_t{15}),
+      al_bytes_byte(int64_t{1}),
+      xal_bytes_of(sexp(int64_t{0}, int64_t{0})),
+      xal_zeros(int64_t{8})
+    ));
+    return xal_st_make_macho_overlap_nlists(al_fx_add(k, int64_t{1}), lim, al_cons(rec, acc));
   }
 }
 

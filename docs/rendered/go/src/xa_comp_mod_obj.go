@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 202 fns, 0 structs | 22 effectful]
+// [Alien pure view (go) | 194 fns, 0 structs | 22 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -416,8 +416,8 @@ func xaObjRtRootsForOpts(cmod any, libP any, hasFfiP any, exactFfiP any, f64P an
 // Build the set of legitimate external symbols of a relocatable object: every libc/libSystem symbol the runtime
 // imports (PAL call-ext targets) plus the user's extern-c C symbols.
 func xaObjAllowedExts(exts any) any {
-	m0 := xaObjStrSetLoop(xaAirRtPalImportNames(), map[any]any{})
-	return xaObjStrSetLoop(xaObjExternCSyms(exts, nil), m0)
+	m0 := xaObjX64StrSet(xaAirRtPalImportNames(), map[any]any{})
+	return xaObjX64StrSet(xaObjExternCSyms(exts, nil), m0)
 }
 
 // Target-aware xa-obj-allowed-exts: Windows objects also import the Win32 PAL symbols (kernel32 and friends) and the
@@ -425,18 +425,9 @@ func xaObjAllowedExts(exts any) any {
 func xaObjAllowedExtsTd(exts any, td any) any {
 	m := xaObjAllowedExts(exts)
 	if ((!(td == nil)) && alTruthy(xaAirRtTargetWindowsP(td))) {
-		return xaObjStrSetLoop(alCons("GetLastError", alCons("SetLastError", xaAirRtPalWinImportNames())), m)
+		return xaObjX64StrSet(alCons("GetLastError", alCons("SetLastError", xaAirRtPalWinImportNames())), m)
 	} else {
 		return m
-	}
-}
-
-// Insert every string of xs into map m as a key mapped to t.
-func xaObjStrSetLoop(xs any, m any) any {
-	if (xs == nil) {
-		return m
-	} else {
-		return xaObjStrSetLoop(alTail(xs), alPut(m, alHead(xs), true))
 	}
 }
 
@@ -510,15 +501,6 @@ func xaObjA64CheckDupLabels(forms any, watch any, seen any) any {
 		} else {
 			return xaObjA64CheckDupLabels(alTail(forms), watch, seen)
 		}
-	}
-}
-
-// Insert the car of every (label . offset) pair (relocated .bss buffers) into map m as a key mapped to t.
-func xaObjPairKeySet(pairs any, m any) any {
-	if (pairs == nil) {
-		return m
-	} else {
-		return xaObjPairKeySet(alTail(pairs), alPut(m, alHead(alHead(pairs)), true))
 	}
 }
 
@@ -1608,16 +1590,6 @@ func xaObjX64SdefsCheckDup(sdefs any, watch any, seen any) any {
 	}
 }
 
-// Insert all labels defined in template `sdefs` (`(lbl . off)`) into defined-label map `m`.
-// local
-func xaObjX64SdefsAddDefs(sdefs any, m any) any {
-	if (sdefs == nil) {
-		return m
-	} else {
-		return xaObjX64SdefsAddDefs(alTail(sdefs), alPut(m, alHead(alHead(sdefs)), true))
-	}
-}
-
 // Emit compact forwarding stubs using O(1) kept-name membership map `kept-m`.
 // local
 func xaObjX64CompactStubsLiveM(alts any, keptM any, refM any, seen any, acc any) any {
@@ -1824,21 +1796,6 @@ func xaObjX64CompileRtHybrid(tgtDesc any, uRefs0 any, extraRoots any, linkMode a
 	tmplBclos := xaAirRtBcloRefsFromFnLists(rtBcloLists, rtModData, cmod0, bcloTbl)
 	bcloRefs1 := xaAirM4bMergeBclos(bcloRefs0, xaAirM4bMergeBclos(tmplBclos, liveBclos))
 	return []any{alHead(rr), alTail(rr), bcloRefs1, keptM, rtPos, rtSdefs, rtCacc, liveFns}
-}
-
-// Insert each builtin closure's target function label from `bclo-refs` via `bclo-tbl` into label map `m`.
-// local
-func xaObjAddBcloFlbls(bcloRefs any, bcloTbl any, m any) any {
-	if (bcloRefs == nil) {
-		return m
-	} else {
-		ent := xaSbGetVal(alHead(bcloRefs), bcloTbl)
-		return xaObjAddBcloFlbls(
-			alTail(bcloRefs),
-			bcloTbl,
-			func() any { if pairp(ent) { return xaSbPut(alHead(ent), true, m) }; return m }(),
-		)
-	}
 }
 
 // Build shaken x86-64 object trampolines (omitting dead GC, tail-guard, call_clo_vec, try/unwind, clone, sandbox, HW leaves).
@@ -2102,7 +2059,7 @@ func xaObjFinishX64Tmpl(cmod0 any, topFn any, libP any, libPfx any, exps any, ex
 		__th_6 := xaObjX64CollectRefLbls(initIr, __th_5)
 		__th_7 := xaObjX64IrsCollectRefLbls(rtIrs, __th_6)
 		__th_8 := xaObjX64IrsCollectRefLbls(uIrs, __th_7)
-		return xaObjAddBcloFlbls(bcloRefs, bcloTbl, __th_8)
+		return xaBeA64AddBcloFlbls(bcloRefs, bcloTbl, __th_8)
 	}()
 	udata0 := xaBuildUserDataShakenFns(modf, codeRefs, keptFns, keptFlbls)
 	udata := func() any { if alTruthy(saP) { return xaAppendFast(udata0, xaObjX64SaAnchorData()) }; return udata0 }()
@@ -2142,9 +2099,9 @@ func xaObjFinishX64Tmpl(cmod0 any, topFn any, libP any, libPfx any, exps any, ex
 	rtSplit := xaRtBssSplit(xaAppendFast(rtBase, rtPal), 0, 49)
 	rtBssLabels := alTail(alTail(rtSplit))
 	ndata := xaNormInsts(xaAppendFast(alHead(rtSplit), udata))
-	watch := xaObjStrSetLoop(
+	watch := xaObjX64StrSet(
 		func() any { if alTruthy(libP) { return xaObjLifeNamesOpt(libPfx, ebP) }; return []any{"main"} }(),
-		xaObjStrSetLoop(xaObjExportCSyms(exps, nil), map[any]any{}),
+		xaObjX64StrSet(xaObjExportCSyms(exps, nil), map[any]any{}),
 	)
 	_dup := xaObjX64SdefsCheckDup(
 		rtSdefs,
@@ -2156,13 +2113,13 @@ func xaObjFinishX64Tmpl(cmod0 any, topFn any, libP any, libPfx any, exps any, ex
 		__th_2 := xaRtBssBindLabels(rtBssLabels, 0, __th_1)
 		__th_3 := xaObjX64CollectDefs(ncode, __th_2)
 		__th_4 := xaObjX64CollectDefs(ndata, __th_3)
-		return xaObjX64SdefsAddDefs(rtSdefs, __th_4)
+		return xaAirOptSbAddPs(rtSdefs, __th_4)
 	}()
 	_xcol := xaObjCheckExternCollisions(exts, defM)
 	extSyms0 := xaObjX64CollectExts(ncode, defM, map[any]any{}, nil)
 	extSyms := xaAppendFast(
 		extSyms0,
-		xaObjX64CaccCollectExts(reverse(rtCacc), defM, xaObjStrSetLoop(extSyms0, map[any]any{}), nil),
+		xaObjX64CaccCollectExts(reverse(rtCacc), defM, xaObjX64StrSet(extSyms0, map[any]any{}), nil),
 	)
 	_xchk := xaObjCheckExts(extSyms, xaObjAllowedExtsTd(exts, tgtDesc))
 	expCsyms := xaObjExportCSyms(exps, nil)
@@ -2375,7 +2332,7 @@ func xaObjFinishX64(cmod0 any, lmod any, topFn any, fnLblMap any, dataMap any, l
 					__th_6 := xaObjX64CollectRefLbls(initIr, __th_5)
 					__th_7 := xaObjX64IrsCollectRefLbls(rtIrs, __th_6)
 					__th_8 := xaObjX64IrsCollectRefLbls(uIrs, __th_7)
-					return xaObjAddBcloFlbls(bcloRefs, bcloTbl, __th_8)
+					return xaBeA64AddBcloFlbls(bcloRefs, bcloTbl, __th_8)
 				} else {
 					return nil
 				}
@@ -2391,7 +2348,7 @@ func xaObjFinishX64(cmod0 any, lmod any, topFn any, fnLblMap any, dataMap any, l
 				__th_6 := xaObjX64CollectRefLbls(initIr, __th_5)
 				__th_7 := xaObjX64IrsCollectRefLbls(rtIrs, __th_6)
 				__th_8 := xaObjX64IrsCollectRefLbls(uIrs, __th_7)
-				return xaObjAddBcloFlbls(bcloRefs, bcloTbl, __th_8)
+				return xaBeA64AddBcloFlbls(bcloRefs, bcloTbl, __th_8)
 			}()
 			rtFns := xaAirModFuncs(rtMod)
 			trampBase := xaObjX64TrampsShaken(
@@ -2430,9 +2387,9 @@ func xaObjFinishX64(cmod0 any, lmod any, topFn any, fnLblMap any, dataMap any, l
 			rtSplit := xaRtBssSplit(xaAppendFast(xaAppendFast(rtBase, rtPal), udata), 0, 49)
 			rtBssLabels := alTail(alTail(rtSplit))
 			ndata := xaNormInsts(alHead(rtSplit))
-			watch := xaObjStrSetLoop(
+			watch := xaObjX64StrSet(
 				func() any { if alTruthy(libP) { return xaObjLifeNamesOpt(libPfx, ebP) }; return []any{"main"} }(),
-				xaObjStrSetLoop(xaObjExportCSyms(exps, nil), map[any]any{}),
+				xaObjX64StrSet(xaObjExportCSyms(exps, nil), map[any]any{}),
 			)
 			_dup := xaObjX64CheckDupLabels(ndata, watch, xaObjX64CheckDupLabels(ncode, watch, map[any]any{}))
 			defM := func() any {
@@ -2559,37 +2516,6 @@ func xaObjA64ParRtChunk(task any) any {
 	return []any{alTail(rr), alHead(rr)}
 }
 
-// Build vector of fused AArch64 runtime worker tasks from round-robin buckets `bmap`.
-// local
-func xaObjA64BuildRtTasks(bmap any, k any, nworkers any, id0 any, idStep any, tgtDesc any, sigs any, rtLblMap any, rtDm any, cmodw any, acc any) any {
-	if (k >= nworkers) {
-		return xaAirListToVec(reverse(acc))
-	} else {
-		task := []any{
-			(id0 + ((k + 1) * idStep)),
-			reverse(xaSbGetVal(k, bmap)),
-			tgtDesc,
-			sigs,
-			rtLblMap,
-			rtDm,
-			cmodw,
-		}
-		return xaObjA64BuildRtTasks(
-			bmap,
-			alWrap((k + 1)),
-			nworkers,
-			id0,
-			idStep,
-			tgtDesc,
-			sigs,
-			rtLblMap,
-			rtDm,
-			cmodw,
-			alCons(task, acc),
-		)
-	}
-}
-
 // Merge parallel AArch64 runtime IR chunks and cmod intern pools in deterministic worker order.
 // local
 func xaObjA64MergeRtRes(resVec any, idx any, n any, cmod any, newId any, irsAcc any, syms any, symord any, strs any, strord any, bigs any, bigord any, quos any, data any) any {
@@ -2629,7 +2555,7 @@ func xaObjA64CompileRtRforms(rforms any, tgtDesc any, sigs any, rtLblMap any, rt
 		id0 := xaCmodXcmid(cmod)
 		idStep := 10000000
 		bmap := xaAirRrDealLoop(rforms, 0, nworkers, map[any]any{})
-		tasks := xaObjA64BuildRtTasks(bmap, 0, nworkers, id0, idStep, tgtDesc, sigs, rtLblMap, rtDm, cmod, nil)
+		tasks := xaAirRrBuildChunksLoop(bmap, 0, nworkers, id0, idStep, tgtDesc, sigs, rtLblMap, rtDm, cmod, nil)
 		resVec := pmapVec(xaObjA64ParRtChunk, tasks)
 		newId := (id0 + ((nworkers + 1) * idStep))
 		return xaObjA64MergeRtRes(
@@ -2683,20 +2609,6 @@ func xaObjA64CompactStubsLiveM(alts any, namesM any, refM any, seen any, acc any
 		next := func() any { if alTruthy(emitP) { return alCons([]any{alSym("lbl"), orig}, alCons([]any{alSym("b"), alt}, acc)) }; return acc }()
 		seen1 := func() any { if alTruthy(emitP) { return xaSbPut(orig, true, seen) }; return seen }()
 		return xaObjA64CompactStubsLiveM(alTail(alts), namesM, refM, seen1, next)
-	}
-}
-
-// Filter label list `ks` to those registered in `bclo-tbl`.
-// local
-func xaObjA64BcloFilter(ks any, bcloTbl any, acc any) any {
-	if (ks == nil) {
-		return acc
-	} else {
-		return xaObjA64BcloFilter(
-			alTail(ks),
-			bcloTbl,
-			func() any { if alTruthy(xaSbHasP(alHead(ks), bcloTbl)) { return alCons(alHead(ks), acc) }; return acc }(),
-		)
 	}
 }
 
@@ -2809,7 +2721,7 @@ func xaObjA64BuildIr(cmod0 any, lmod any, topFn any, fnLblMap any, dataMap any, 
 		rtSigs := nth(2, raw)
 		rtLblMap := nth(3, raw)
 		rtNamesM := xaAirRtRformNamesMap(rtRforms0, map[any]any{})
-		rtDm := xaBeA64BuildDataMapLoop(rtModData, map[any]any{})
+		rtDm := xaBeX64BuildDataMapLoop(rtModData, map[any]any{})
 		cmod2p := xaAirPreinternDataLoop(rtModData, cmod2)
 		pswap := xaObjA64ApplePthreadSwapRforms(
 			alOr(appleP, func() any { return xaTgtAndroidP(tgtDesc) }),
@@ -2830,7 +2742,7 @@ func xaObjA64BuildIr(cmod0 any, lmod any, topFn any, fnLblMap any, dataMap any, 
 				return xaBeA64MergeBclos(
 					bcloRefs0,
 					xaBeA64MergeBclos(
-						xaObjA64BcloFilter(mapKeys(tRefs), bcloTbl, nil),
+						xaAirLCwhOnlyDm(mapKeys(tRefs), bcloTbl, nil),
 						xaAirRtBcloRefsFromFnLists(nil, rtModData, modf, bcloTbl),
 					),
 				)
@@ -2845,7 +2757,7 @@ func xaObjA64BuildIr(cmod0 any, lmod any, topFn any, fnLblMap any, dataMap any, 
 				__th_3 := xaObjA64CollectRefLbls(expIr, __th_2)
 				__th_4 := xaObjA64CollectRefLbls(cbIr, __th_3)
 				__th_5 := xaObjA64CollectRefLbls(initIr, __th_4)
-				return xaObjAddBcloFlbls(bcloRefs, bcloTbl, __th_5)
+				return xaBeA64AddBcloFlbls(bcloRefs, bcloTbl, __th_5)
 			}
 		}()
 		udata0 := xaBeA64X86dataToA64Loop(xaBuildUserDataShakenFns(modf, codeRefs, keptFns, keptFlbls), nil)
@@ -2915,13 +2827,13 @@ func xaObjA64BuildIr(cmod0 any, lmod any, topFn any, fnLblMap any, dataMap any, 
 		dataAll := xaAppendFast(alHead(rtSplit), udata)
 		expCsyms := xaObjExportCSyms(exps, nil)
 		gdefs := func() any { if alTruthy(libP) { return xaAppendFast(xaObjLifeNamesOpt(libPfx, ebP), expCsyms) }; return alCons("main", expCsyms) }()
-		watch := xaObjStrSetLoop(gdefs, map[any]any{})
+		watch := xaObjX64StrSet(gdefs, map[any]any{})
 		_dup := xaObjA64CheckDupLabels(dataAll, watch, xaObjA64CheckDupLabels(codeAll, watch, map[any]any{}))
 		_xcol := xaObjCheckExternCollisions(
 			exts,
 			xaObjA64LabelSet(
 				dataAll,
-				xaObjA64LabelSet(codeAll, xaObjPairKeySet(alTail(alTail(rtSplit)), map[any]any{})),
+				xaObjA64LabelSet(codeAll, xaAirOptSbAddPs(alTail(alTail(rtSplit)), map[any]any{})),
 			),
 		)
 		return []any{
@@ -4362,15 +4274,6 @@ func xaMpmReject(why any) any {
 	panic(alCat("NOT_PRIVATE_MODULE: ", why))
 }
 
-// Lowercase head name of a list form, or "" for anything that is not a pair headed by a non-nil symbol.
-func xaMpmHead(f any) any {
-	if (pairp(f) && symbolp(alHead(f)) && (!(alHead(f) == nil))) {
-		return stringDowncase(alStr(alHead(f)))
-	} else {
-		return ""
-	}
-}
-
 // Split a module body into `(headers . rest)`: `(import ...)` / `(export ...)` clauses and every other form, both in
 // source order; a nested `(module ...)` is rejected.
 func xaMpmSplitBody(body any, hdrs any, rest any) any {
@@ -4380,7 +4283,7 @@ func xaMpmSplitBody(body any, hdrs any, rest any) any {
 		return xaMpmReject("module body is not a proper list")
 	} else {
 		f := alHead(body)
-		hn := xaMpmHead(f)
+		hn := xaMpatHn(f)
 		if alEqual(hn, "module") {
 			return xaMpmReject("nested (module ...) form")
 		} else if (alEqual(hn, "import") || alEqual(hn, "export")) {
@@ -4397,7 +4300,7 @@ func xaMpmMacroNames(forms any, acc any) any {
 		return acc
 	} else {
 		f := alHead(forms)
-		if (alEqual(xaMpmHead(f), "defmacro") &&
+		if (alEqual(xaMpatHn(f), "defmacro") &&
 			pairp(alTail(f)) &&
 			symbolp(nth(1, f)) &&
 			(!(nth(1, f) == nil))) {
@@ -4433,8 +4336,8 @@ func xaMpmChkHeaders(hdrs any, mset any) any {
 		return true
 	} else {
 		f := alHead(hdrs)
-		hn := xaMpmHead(f)
-		if (xaProperListP(f) == nil) {
+		hn := xaMpatHn(f)
+		if (xaAsmProperListP(f) == nil) {
 			return xaMpmReject(alCat("malformed (", alCat(hn, " ...) clause")))
 		} else if alEqual(hn, "export") {
 			_c := xaMpmChkExportSyms(alTail(f), mset)
@@ -4453,7 +4356,7 @@ func xaMpmExportSet(hdrs any, acc any) any {
 		return acc
 	} else {
 		f := alHead(hdrs)
-		if alEqual(xaMpmHead(f), "export") {
+		if alEqual(xaMpatHn(f), "export") {
 			return xaMpmExportSet(alTail(hdrs), xaMpmPutSyms(alTail(f), acc))
 		} else {
 			return xaMpmExportSet(alTail(hdrs), acc)
@@ -4502,7 +4405,7 @@ func xaMpmChkNoDecls(forms any) any {
 	if (forms == nil) {
 		return true
 	} else {
-		hn := xaMpmHead(alHead(forms))
+		hn := xaMpatHn(alHead(forms))
 		if (alEqual(hn, "module") || alEqual(hn, "import") || alEqual(hn, "export")) {
 			return xaMpmReject(alCat("macro expansion emitted (", alCat(hn, " ...)")))
 		} else {
@@ -4726,7 +4629,7 @@ func xaMpmUnwrap(what any, r any) any {
 
 // Validate one module form's shape (proper list, valid module name); `what` names it in the rejection.
 func xaMpmChkModShape(f any, what any) any {
-	if ((!(alEqual(xaMpmHead(f), "module"))) || (xaProperListP(f) == nil)) {
+	if ((!(alEqual(xaMpatHn(f), "module"))) || (xaAsmProperListP(f) == nil)) {
 		return xaMpmReject(alCat(what, " must be a (module ...) form"))
 	} else if ((pairp(alTail(f)) == nil) ||
 		(symbolp(nth(1, f)) == nil) ||
@@ -4761,15 +4664,6 @@ func xaMpmButlast(xs any, acc any) any {
 	}
 }
 
-// Last element of a non-empty proper list.
-func xaMpmLast(xs any) any {
-	if (alTail(xs) == nil) {
-		return alHead(xs)
-	} else {
-		return xaMpmLast(alTail(xs))
-	}
-}
-
 // Expand only the private `defmacro`s of the last module of `(dep_1 ... dep_k target)` while keeping its
 // `(module M (import ...) (export ...) ...)` wrapper, so a library module can be pre-expanded and cached
 // independently of its importers. The `dep_i` are macro-free modules the target may import; every import must
@@ -4778,11 +4672,11 @@ func xaMpmLast(xs any) any {
 // standard flatten-then-expand frontend over the whole program up to gensym numbering. Returns only the target text.
 // !caps: (!try !jit)
 func xaExpandModulePrivateMacrosSource(forms0 any) any {
-	if ((pairp(forms0) == nil) || (xaProperListP(forms0) == nil)) {
+	if ((pairp(forms0) == nil) || (xaAsmProperListP(forms0) == nil)) {
 		return xaMpmReject("input must be a non-empty list of (module ...) forms ending in exactly one target module")
 	} else {
 		_d := xaMpmChkDeps(forms0)
-		_t := xaMpmChkModShape(xaMpmLast(forms0), "target")
+		_t := xaMpmChkModShape(xaWordZivLast(forms0), "target")
 		forms := xaMpmUnwrap(
 			"reader",
 			xaTry(
@@ -4792,7 +4686,7 @@ func xaExpandModulePrivateMacrosSource(forms0 any) any {
 			),
 		)
 		deps := xaMpmButlast(forms, nil)
-		mf := xaMpmLast(forms)
+		mf := xaWordZivLast(forms)
 		mname := nth(1, mf)
 		sp := xaMpmSplitBody(alTail(alTail(mf)), nil, nil)
 		hdrs := alHead(sp)

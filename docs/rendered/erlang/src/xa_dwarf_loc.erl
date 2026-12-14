@@ -957,11 +957,11 @@ end)))),
 %% Insert integer `x` into ascending deduplicated list `xs`.
 xa_dwl_slot_add(Xs, X, Acc) ->
     case (Xs =:= nil orelse Xs =:= []) of
-        true -> xa_dwc_rev_onto(Acc, [X]);
+        true -> xa_obj_wasm_bs(Acc, [X]);
         false -> case (al_car(Xs) =:= X) of
-            true -> xa_dwc_rev_onto(Acc, Xs);
+            true -> xa_obj_wasm_bs(Acc, Xs);
             false -> case (al_car(Xs) > X) of
-                true -> xa_dwc_rev_onto(Acc, al_cons(X, Xs));
+                true -> xa_obj_wasm_bs(Acc, al_cons(X, Xs));
                 false -> xa_dwl_slot_add(al_cdr(Xs), X, al_cons(al_car(Xs), Acc))
             end
         end
@@ -2888,7 +2888,7 @@ xa_dwl_cu_all(Fs, Funs, Ftypes, Img, Vb, FnLocalsMap, VarStarts, Jts, A64, Rel1,
             F = al_car(Fs),
             Flo = al_at(F, 0),
             Fhi = al_at(F, 1),
-            Jts1 = xa_dws_skip_below(Jts, Flo),
+            Jts1 = xa_macho_adv_ints(Jts, Flo),
             Rec = case ((not (Funs =:= nil orelse Funs =:= [])) andalso
                 al_truthy(al_at(F, 3)) andalso
                 (al_at(F, 6) =:= 0) andalso

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 112 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 113 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -988,98 +988,139 @@ pub fn xar_cpp_strip_outer_parens(s: Val) -> Val {
     }
 }
 
+/// Tail-recursively render arbitrarily deep nested C++20 `if`/`cond` statements in O(1) stack and O(N) time.
+// local
+fn xar_cpp_ifcond_loop(work: Val, mode: Val, stbl: Val, multi_ret: Val, acc: Val) -> String {
+    if work.is_none() {
+        bytes_concat(reverse(acc))
+    } else {
+        let fr = head(work);
+        let rem = tail(work);
+        let tag = al_at(fr, 0);
+        if al_eq(tag, sym("raw")) {
+            xar_cpp_ifcond_loop(rem, mode, stbl, multi_ret, cons(al_at(fr, 1), acc))
+        } else if al_eq(tag, sym("stmts")) {
+            xar_cpp_ifcond_loop(rem, mode, stbl, multi_ret, cons(
+                xar_cpp_render_stmts(al_at(fr, 1), mode, al_at(fr, 2), al_at(fr, 3), stbl, multi_ret, None),
+                acc
+            ))
+        } else if al_eq(tag, sym("stmt")) {
+            let e = al_at(fr, 1);
+            let lvl = al_at(fr, 2);
+            let env = al_at(fr, 3);
+            let ip = xar_if_parts(e);
+            if (!ip.is_none()) {
+                xar_cpp_ifcond_loop(cons(vec![sym("if-chain"), al_at(ip, 0), al_at(ip, 1), al_at(ip, 2), lvl, true, env], rem), mode, stbl, multi_ret, acc)
+            } else if (pairp(e) && symbolp(head(e)) && al_eq(head(e), sym("cond"))) {
+                xar_cpp_ifcond_loop(cons(vec![sym("cond-chain"), tail(e), lvl, true, env], rem), mode, stbl, multi_ret, acc)
+            } else {
+                xar_cpp_ifcond_loop(rem, mode, stbl, multi_ret, cons(xar_cpp_render_stmts(vec![e], mode, lvl, env, stbl, multi_ret, None), acc))
+            }
+        } else if al_eq(tag, sym("if-chain")) {
+            let tst = al_at(fr, 1);
+            let thn = al_at(fr, 2);
+            let els = al_at(fr, 3);
+            let lvl = al_at(fr, 4);
+            let is_first = al_at(fr, 5);
+            let env = al_at(fr, 6);
+            let pad = xar_cpp_indent(lvl);
+            let cstr = xar_indent_cont(xar_cpp_strip_outer_parens(xar_cpp_render_cond(tst, env, stbl)), pad);
+            let hdr = concat(pad, (if al_truthy(&(is_first)) { "if (" } else { "} else if (" }), cstr, ") {\n");
+            let eip = xar_if_parts(els);
+            let after = (if (!eip.is_none()) { cons(vec![sym("if-chain"), al_at(eip, 0), al_at(eip, 1), al_at(eip, 2), lvl, None, env], rem) } else { (if (els.is_none() && (mode == "void")) { cons(vec![sym("raw"), concat(pad, "}\n")], rem) } else { (if (els.is_none() && (mode == "ret-typed")) { cons(
+                vec![
+                    sym("raw"),
+                    concat(pad, "} else {\n", xar_cpp_emit_nil_fallback(mode, al_wrap((lvl + 1)), env, stbl, multi_ret), pad, "}\n")
+                ],
+                rem
+            ) } else { cons(
+                vec![sym("raw"), concat(pad, "} else {\n")],
+                cons(
+                    vec![sym("stmt"), els, al_wrap((lvl + 1)), env],
+                    cons(vec![sym("raw"), concat(pad, "}\n")], rem)
+                )
+            ) }) }) });
+            xar_cpp_ifcond_loop(cons(vec![sym("stmt"), thn, al_wrap((lvl + 1)), env], after), mode, stbl, multi_ret, cons(hdr, acc))
+        } else {
+            let clauses = al_at(fr, 1);
+            let lvl = al_at(fr, 2);
+            let is_first = al_at(fr, 3);
+            let env = al_at(fr, 4);
+            if (!pairp(clauses)) {
+                let tail_2 = (if (!(mode == "void")) { {
+                    let pad = xar_cpp_indent(lvl);
+                    if al_truthy(&(is_first)) {
+                        xar_cpp_emit_nil_fallback(mode, lvl, env, stbl, multi_ret)
+                    } else {
+                        concat(pad, "} else {\n", xar_cpp_emit_nil_fallback(mode, al_wrap((lvl + 1)), env, stbl, multi_ret), pad, "}\n")
+                    }
+                } } else { (if al_truthy(&(is_first)) { "" } else { concat(xar_cpp_indent(lvl), "}\n") }) });
+                xar_cpp_ifcond_loop(rem, mode, stbl, multi_ret, (if (tail_2.len() == 0) { acc } else { cons(tail_2, acc) }))
+            } else {
+                let cl = head(clauses);
+                let crem = tail(clauses);
+                if (!pairp(cl)) {
+                    xar_cpp_ifcond_loop(cons(vec![sym("cond-chain"), crem, lvl, is_first, env], rem), mode, stbl, multi_ret, acc)
+                } else {
+                    let tst = head(cl);
+                    let no_body = tail(cl).is_none();
+                    let body = (if al_truthy(&(no_body)) { vec![tst] } else { tail(cl) });
+                    let is_else = (
+                        (al_eq(tst, true) && xar_env_rmap(env).get("t").is_none()) ||
+                        (pairp(tst) && (al_eq(head(tst), sym("quote")) && al_eq(head(tail(tst)), true)))
+                    );
+                    let pad = xar_cpp_indent(lvl);
+                    let bfr = if (pairp(body) && tail(body).is_none()) {
+                        vec![
+                            sym("stmt"),
+                            head(body),
+                            (if (al_truthy(&(is_else)) && al_truthy(&(is_first))) { lvl } else { al_wrap((lvl + 1)) }),
+                            env
+                        ]
+                    } else {
+                        vec![
+                            sym("stmts"),
+                            body,
+                            (if (al_truthy(&(is_else)) && al_truthy(&(is_first))) { lvl } else { al_wrap((lvl + 1)) }),
+                            env
+                        ]
+                    };
+                    if al_truthy(&(is_else)) {
+                        if al_truthy(&(is_first)) {
+                            xar_cpp_ifcond_loop(cons(bfr, rem), mode, stbl, multi_ret, acc)
+                        } else {
+                            xar_cpp_ifcond_loop(cons(bfr, cons(vec![sym("raw"), concat(pad, "}\n")], rem)), mode, stbl, multi_ret, cons(concat(pad, "} else {\n"), acc))
+                        }
+                    } else if al_truthy(&(no_body)) {
+                        let (cv, env2) = xar_cpp_env_alloc(sym("xar_cond"), env);
+                        let tstr = xar_indent_cont(xar_cpp_render_expr(tst, env, stbl), pad);
+                        let tchk = if al_truthy(&(xar_cpp_expr_is_list_p(tst, env, stbl))) {
+                            concat("!al_list_empty(", cv, ")")
+                        } else {
+                            concat("al_truthy(", cv, ")")
+                        };
+                        let hdr = concat(pad, (if al_truthy(&(is_first)) { "if (" } else { "} else if (" }), "const auto ", cv, " = ", tstr, "; ", tchk, ") {\n");
+                        let bstr = xar_cpp_emit_ret_str(cv, mode, al_wrap((lvl + 1)), multi_ret);
+                        xar_cpp_ifcond_loop(cons(vec![sym("cond-chain"), crem, lvl, None, env2], rem), mode, stbl, multi_ret, cons(bstr, cons(hdr, acc)))
+                    } else {
+                        let cstr = xar_indent_cont(xar_cpp_strip_outer_parens(xar_cpp_render_cond(tst, env, stbl)), pad);
+                        let hdr = concat(pad, (if al_truthy(&(is_first)) { "if (" } else { "} else if (" }), cstr, ") {\n");
+                        xar_cpp_ifcond_loop(cons(bfr, cons(vec![sym("cond-chain"), crem, lvl, None, env], rem)), mode, stbl, multi_ret, cons(hdr, acc))
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// Render nested `(if ...)` trees as flat C++20 `if (...) { ... } else if (...) { ... } else { ... }` chains.
 pub fn xar_cpp_render_if_chain(tst: Val, thn: Val, els: Val, mode: Val, lvl: Val, env: Val, stbl: Val, is_first: Val, multi_ret: Val, acc: Val) -> Val {
-    let pad = xar_cpp_indent(lvl);
-    let cstr = xar_indent_cont(xar_cpp_strip_outer_parens(xar_cpp_render_cond(tst, env, stbl)), pad);
-    let hdr = concat(pad, (if al_truthy(&(is_first)) { "if (" } else { "} else if (" }), cstr, ") {\n");
-    let thn_s = xar_cpp_render_stmts(vec![thn], mode, al_wrap((lvl + 1)), env, stbl, multi_ret, None);
-    let acc1 = cons(thn_s, cons(hdr, acc));
-    if (pairp(els) &&
-        symbolp(head(els)) &&
-        al_eq(head(els), sym("if")) &&
-        (xar_proper_list_len(tail(els)) >= 2)) {
-        let ea = tail(els);
-        let et = head(ea);
-        let eth = head(tail(ea));
-        let eel = (if pairp(tail(tail(ea))) { head(tail(tail(ea))) } else { None });
-        xar_cpp_render_if_chain(et, eth, eel, mode, lvl, env, stbl, None, multi_ret, acc1)
-    } else if (els.is_none() && (mode == "void")) {
-        bytes_concat(reverse(cons(concat(pad, "}\n"), acc1)))
-    } else if (els.is_none() && (mode == "ret-typed")) {
-        let ehdr = concat(pad, "} else {\n");
-        bytes_concat(
-            reverse(
-                cons(
-                    concat(pad, "}\n"),
-                    cons(xar_cpp_emit_nil_fallback(mode, al_wrap((lvl + 1)), env, stbl, multi_ret), cons(ehdr, acc1))
-                )
-            )
-        )
-    } else {
-        let ehdr = concat(pad, "} else {\n");
-        let els_s = xar_cpp_render_stmts(vec![els], mode, al_wrap((lvl + 1)), env, stbl, multi_ret, None);
-        bytes_concat(reverse(cons(concat(pad, "}\n"), cons(els_s, cons(ehdr, acc1)))))
-    }
+    xar_cpp_ifcond_loop(vec![vec![sym("if-chain"), tst, thn, els, lvl, is_first, env]], mode, stbl, multi_ret, acc)
 }
 
 /// Render `(cond ...)` clauses as C++20 `if / else if / else` statements, preserving single-eval test-only clauses.
 pub fn xar_cpp_render_cond_chain(clauses: Val, mode: Val, lvl: Val, env: Val, stbl: Val, is_first: Val, multi_ret: Val, acc: Val) -> Val {
-    if (!pairp(clauses)) {
-        if (!(mode == "void")) {
-            let pad = xar_cpp_indent(lvl);
-            let tail_2 = if al_truthy(&(is_first)) {
-                xar_cpp_emit_nil_fallback(mode, lvl, env, stbl, multi_ret)
-            } else {
-                concat(pad, "} else {\n", xar_cpp_emit_nil_fallback(mode, al_wrap((lvl + 1)), env, stbl, multi_ret), pad, "}\n")
-            };
-            bytes_concat(reverse(cons(tail_2, acc)))
-        } else if al_truthy(&(is_first)) {
-            bytes_concat(reverse(acc))
-        } else {
-            bytes_concat(reverse(cons(concat(xar_cpp_indent(lvl), "}\n"), acc)))
-        }
-    } else {
-        let cl = head(clauses);
-        let rem = tail(clauses);
-        if (!pairp(cl)) {
-            xar_cpp_render_cond_chain(rem, mode, lvl, env, stbl, is_first, multi_ret, acc)
-        } else {
-            let tst = head(cl);
-            let no_body = tail(cl).is_none();
-            let body = (if al_truthy(&(no_body)) { vec![tst] } else { tail(cl) });
-            let is_else = (
-                (al_eq(tst, true) && xar_env_rmap(env).get("t").is_none()) ||
-                (pairp(tst) && (al_eq(head(tst), sym("quote")) && al_eq(head(tail(tst)), true)))
-            );
-            let pad = xar_cpp_indent(lvl);
-            if al_truthy(&(is_else)) {
-                if al_truthy(&(is_first)) {
-                    bytes_concat(reverse(cons(xar_cpp_render_stmts(body, mode, lvl, env, stbl, multi_ret, None), acc)))
-                } else {
-                    let hdr = concat(pad, "} else {\n");
-                    let bstr = xar_cpp_render_stmts(body, mode, al_wrap((lvl + 1)), env, stbl, multi_ret, None);
-                    bytes_concat(reverse(cons(concat(pad, "}\n"), cons(bstr, cons(hdr, acc)))))
-                }
-            } else if al_truthy(&(no_body)) {
-                let (cv, env2) = xar_cpp_env_alloc(sym("xar_cond"), env);
-                let tstr = xar_indent_cont(xar_cpp_render_expr(tst, env, stbl), pad);
-                let tchk = if al_truthy(&(xar_cpp_expr_is_list_p(tst, env, stbl))) {
-                    concat("!al_list_empty(", cv, ")")
-                } else {
-                    concat("al_truthy(", cv, ")")
-                };
-                let hdr = concat(pad, (if al_truthy(&(is_first)) { "if (" } else { "} else if (" }), "const auto ", cv, " = ", tstr, "; ", tchk, ") {\n");
-                let bstr = xar_cpp_emit_ret_str(cv, mode, al_wrap((lvl + 1)), multi_ret);
-                xar_cpp_render_cond_chain(rem, mode, lvl, env2, stbl, None, multi_ret, cons(bstr, cons(hdr, acc)))
-            } else {
-                let cstr = xar_indent_cont(xar_cpp_strip_outer_parens(xar_cpp_render_cond(tst, env, stbl)), pad);
-                let hdr = concat(pad, (if al_truthy(&(is_first)) { "if (" } else { "} else if (" }), cstr, ") {\n");
-                let bstr = xar_cpp_render_stmts(body, mode, al_wrap((lvl + 1)), env, stbl, multi_ret, None);
-                xar_cpp_render_cond_chain(rem, mode, lvl, env, stbl, None, multi_ret, cons(bstr, cons(hdr, acc)))
-            }
-        }
-    }
+    xar_cpp_ifcond_loop(vec![vec![sym("cond-chain"), clauses, lvl, is_first, env]], mode, stbl, multi_ret, acc)
 }
 
 /// Check whether every non-default key in a `(case ...)` clause list is a unique 64-bit integer safe for C++ `switch`.

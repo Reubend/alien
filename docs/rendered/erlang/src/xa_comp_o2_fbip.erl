@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 136 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 121 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_o2_lin_push_seq/5, xa_o2_lin_push_all_nontail/4, xa_o2_lin_push_cond/5, xa_o2_lin_push_case/5, xa_o2_lin_find_cdr_alias/4, xa_o2_lin_other_rhss/4, xa_o2_lin_let/5, xa_o2_lin_letstar/5, xa_o2_lin_self_arg_k/3, xa_o2_lin_push_other_args/6, xa_o2_lin_loop/5, xa_o2_lin_if/9, xa_o2_lin_safe_read_p/4, xa_o2_check_linear_body/6, xa_o2_lin_reads_unshadowed_p/1, xa_o2_lin_init_flags/11, xa_o2_body_mentions_spine/3, xa_o2_body_mentions_tbl_loop/2, xa_o2_fbip_body_mask_loop/3, xa_o2_fresh_spine_p/3, xa_o2_lin_merge_ext/5, xa_o2_lin_record_call/6, xa_o2_lin_scan_loop/4, xa_o2_lin_scan_defuns/3, xa_o2_lin_ops_shadowed_p/1, xa_o2_lin_collect_names/3, xa_o2_lin_finalize/4, xa_o2_fresh_vec_p/3, xa_o2_vlin_push_seq/5, xa_o2_vlin_push_nontail/4, xa_o2_vlin_push_other_args/6, xa_o2_vlin_push_cond/5, xa_o2_vlin_push_case/5, xa_o2_vlin_let_bnds_ok_p/1, xa_o2_vlin_letstar_step/6, xa_o2_vlin_safe_read_push/6, xa_o2_vlin_self_arg_k/4, xa_o2_vlin_loop/6, xa_o2_check_vlin_body/7, xa_o2_vlin_init_flags/11, xa_o2_vlin_merge_ext/5, xa_o2_vlin_merge_self/7, xa_o2_vlin_record_call/7, xa_o2_vlin_scan_loop/4, xa_o2_vlin_scan_defuns/3, xa_lintbl_cons/1, xa_lintbl_vec/1, xa_lintbl_map/1, xa_lintbl_rev/1, xa_lintbl_noalloc/1, xa_lintbl_total/1, xa_lintbl_bce/1, xa_o2_vlin_finalize/4, xa_o2_fresh_map_p/3, xa_o2_mlin_push_seq/6, xa_o2_mlin_push_nontail/5, xa_o2_mlin_push_values/5, xa_o2_mlin_push_other_args/6, xa_o2_mlin_push_cond/6, xa_o2_mlin_push_case/6, xa_o2_mlin_letstar_step/7, xa_o2_mlin_safe_read_push/7, xa_o2_join_arg_walk/6, xa_o2_join_form_step/6, xa_o2_join_cond/5, xa_o2_join_case/4, xa_o2_join_let/3, xa_o2_join_bnds_ok_p/2, xa_o2_join_last/1, xa_o2_join_butlast/2, xa_o2_mlin_self_arg_k/4, xa_o2_mlin_loop/6, xa_o2_check_mlin_body/7, xa_o2_mlin_init_flags/11, xa_o2_mlin_merge_ext/5, xa_o2_mlin_merge_self/7, xa_o2_mlin_record_call/7, xa_o2_mlin_scan_loop/4, xa_o2_mlin_scan_defuns/3, xa_o2_mlin_finalize/4, xa_o2_rlin_ops_shadowed_p/1, xa_o2_rlin_push_seq/5, xa_o2_rlin_push_nontail/4, xa_o2_rlin_other_args/4, xa_o2_rlin_push_cond/5, xa_o2_rlin_push_case/5, xa_o2_rlin_letstar_step/6, xa_o2_rlin_rev_of_p/3, xa_o2_rlin_values_split/5, xa_o2_rlin_safe_pred_p/4, xa_o2_rlin_loop/5, xa_o2_check_rlin_body/6, xa_o2_rlin_count_sym/3, xa_o2_rlin_init_flags/10, xa_o2_rlin_push3/4, xa_o2_rlin_push_rhss3/4, xa_o2_rlin_push_cond3/4, xa_o2_rlin_push_case3/4, xa_o2_rlin_scan_letstar/4, xa_o2_rlin_self_pass_p/3, xa_o2_rlin_self_checks/4, xa_o2_rlin_merge_self/7, xa_o2_rlin_record_call/7, xa_o2_rlin_scan_loop/4, xa_o2_rlin_scan_defuns/3, xa_o2_has_raw_struct_loop/1, xa_air_r1_uses_blks/4, xa_air_r1_pure_sink_op_p/1, xa_air_r1_no_val_args_p/2, xa_air_r1_pinned_inst_p/1, xa_air_r1_pinned_uses_var_p/4, xa_air_r1_blk_pinned_uses_p/3, xa_air_r1_prepend_list/2, xa_air_r1_prepend_vec/5, xa_air_r1_sink_apply/7, xa_air_opt_r1_sink_cold_fn/1, xa_air_r1_dom_set/6, xa_air_opt_r1_bce_win_fn/1]).
+-export([xa_o2_lin_push_seq/5, xa_o2_lin_push_all_nontail/4, xa_o2_lin_push_cond/5, xa_o2_lin_push_case/5, xa_o2_lin_find_cdr_alias/4, xa_o2_lin_other_rhss/4, xa_o2_lin_let/5, xa_o2_lin_letstar/5, xa_o2_lin_self_arg_k/3, xa_o2_lin_push_other_args/6, xa_o2_lin_loop/5, xa_o2_lin_if/9, xa_o2_lin_safe_read_p/4, xa_o2_check_linear_body/6, xa_o2_lin_reads_unshadowed_p/1, xa_o2_lin_init_flags/11, xa_o2_body_mentions_spine/3, xa_o2_body_mentions_tbl_loop/2, xa_o2_fbip_body_mask_loop/3, xa_o2_fresh_spine_p/3, xa_o2_lin_merge_ext/5, xa_o2_lin_record_call/6, xa_o2_lin_scan_loop/4, xa_o2_lin_scan_defuns/3, xa_o2_lin_ops_shadowed_p/1, xa_o2_lin_collect_names/3, xa_o2_lin_finalize/4, xa_o2_fresh_vec_p/3, xa_o2_vlin_push_cond/5, xa_o2_vlin_let_bnds_ok_p/1, xa_o2_vlin_letstar_step/6, xa_o2_vlin_safe_read_push/6, xa_o2_vlin_self_arg_k/4, xa_o2_vlin_loop/6, xa_o2_check_vlin_body/7, xa_o2_vlin_init_flags/11, xa_o2_vlin_merge_ext/5, xa_o2_vlin_merge_self/7, xa_o2_vlin_record_call/7, xa_o2_vlin_scan_loop/4, xa_o2_vlin_scan_defuns/3, xa_lintbl_cons/1, xa_lintbl_vec/1, xa_lintbl_map/1, xa_lintbl_rev/1, xa_lintbl_noalloc/1, xa_lintbl_total/1, xa_lintbl_bce/1, xa_o2_fresh_map_p/3, xa_o2_mlin_push_seq/6, xa_o2_mlin_push_nontail/5, xa_o2_mlin_push_values/5, xa_o2_mlin_push_other_args/6, xa_o2_mlin_push_cond/6, xa_o2_mlin_push_case/6, xa_o2_mlin_letstar_step/7, xa_o2_mlin_safe_read_push/7, xa_o2_join_arg_walk/6, xa_o2_join_form_step/6, xa_o2_join_cond/5, xa_o2_join_case/4, xa_o2_join_let/3, xa_o2_join_bnds_ok_p/2, xa_o2_join_butlast/2, xa_o2_mlin_self_arg_k/4, xa_o2_mlin_loop/6, xa_o2_check_mlin_body/7, xa_o2_mlin_init_flags/11, xa_o2_mlin_merge_ext/5, xa_o2_mlin_merge_self/7, xa_o2_mlin_record_call/7, xa_o2_mlin_scan_loop/4, xa_o2_mlin_scan_defuns/3, xa_o2_rlin_ops_shadowed_p/1, xa_o2_rlin_other_args/4, xa_o2_rlin_rev_of_p/3, xa_o2_rlin_values_split/5, xa_o2_rlin_safe_pred_p/4, xa_o2_rlin_loop/5, xa_o2_check_rlin_body/6, xa_o2_rlin_count_sym/3, xa_o2_rlin_init_flags/10, xa_o2_rlin_push_rhss3/4, xa_o2_rlin_push_cond3/4, xa_o2_rlin_push_case3/4, xa_o2_rlin_scan_letstar/4, xa_o2_rlin_self_pass_p/3, xa_o2_rlin_self_checks/4, xa_o2_rlin_merge_self/7, xa_o2_rlin_record_call/7, xa_o2_rlin_scan_loop/4, xa_o2_rlin_scan_defuns/3, xa_o2_has_raw_struct_loop/1, xa_air_r1_uses_blks/4, xa_air_r1_pure_sink_op_p/1, xa_air_r1_no_val_args_p/2, xa_air_r1_pinned_inst_p/1, xa_air_r1_pinned_uses_var_p/4, xa_air_r1_blk_pinned_uses_p/3, xa_air_r1_prepend_list/2, xa_air_r1_prepend_vec/5, xa_air_r1_sink_apply/7, xa_air_opt_r1_sink_cold_fn/1, xa_air_opt_r1_bce_win_fn/1]).
 
 %% Pushes a sequence onto the FBIP linear-spine verifier stack, passing `tail` only to the final expression.
 xa_o2_lin_push_seq(Xs, Tail, Active, Shad, Stk) ->
@@ -90,7 +90,7 @@ xa_o2_lin_let(Args, Tail, Active, Shad, Rem) ->
         false ->
             Bnds = al_car(Args),
             Lbody = al_cdr(Args),
-            Nshad = xa_sym_set_add_list(xa_o2_let_bnd_names(Bnds, nil), Shad),
+            Nshad = xa_sym_set_add_list(xa_cap_let_names(Bnds, nil), Shad),
             Ahit = case al_truthy(Active) of
                 true -> xa_o2_lin_find_cdr_alias(Bnds, Active, Shad, 0);
                 false -> nil
@@ -677,7 +677,7 @@ xa_o2_lin_scan_loop(Stk, Curfn, Mod, Tbl) ->
                                     false -> case (Hn =:= "let") of
                                         true -> Bnds = al_car(Args),
                                         S1 = xa_push_let_rhss(Bnds, Shad, Rem),
-                                        Nshad = xa_sym_set_add_list(xa_o2_let_bnd_names(Bnds, nil), Shad),
+                                        Nshad = xa_sym_set_add_list(xa_cap_let_names(Bnds, nil), Shad),
                                         xa_o2_lin_scan_loop(xa_push_exprs_with(Nshad, S1, al_cdr(Args)), Curfn, Mod, Tbl);
                                         false -> case (Hn =:= "let*") of
                                             true -> Res = xa_o2_ord_push_letstar(al_car(Args), Shad, Rem),
@@ -845,40 +845,6 @@ xa_o2_fresh_vec_p(Expr, Shad, Mod) ->
             end
     end.
 
-%% Pushes a sequence onto the FBIP flat-vector linear-ownership stack, forwarding `tail` only to the last form.
-xa_o2_vlin_push_seq(Xs, Tail, Active, Shad, Stk) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> Stk;
-        false -> case al_null(al_cdr(Xs)) of
-            true -> al_cons([al_car(Xs), Tail, Active, Shad], Stk);
-            false -> xa_o2_vlin_push_seq(al_cdr(Xs), Tail, Active, Shad, al_cons([al_car(Xs), nil, Active, Shad], Stk))
-        end
-    end.
-
-%% Pushes non-tail expressions onto the FBIP flat-vector linear-ownership stack.
-xa_o2_vlin_push_nontail(Xs, Active, Shad, Stk) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> Stk;
-        false -> xa_o2_vlin_push_nontail(al_cdr(Xs), Active, Shad, al_cons([al_car(Xs), nil, Active, Shad], Stk))
-    end.
-
-%% Pushes all self-TCO arguments except flat-vector parameter `k` as non-tail non-escape checks.
-xa_o2_vlin_push_other_args(Args, Idx, K, Active, Shad, Stk) ->
-    case (Args =:= nil orelse Args =:= []) of
-        true -> Stk;
-        false -> case (Idx =:= K) of
-            true -> xa_o2_vlin_push_other_args(al_cdr(Args), (Idx + 1), K, Active, Shad, Stk);
-            false -> xa_o2_vlin_push_other_args(
-                al_cdr(Args),
-                (Idx + 1),
-                K,
-                Active,
-                Shad,
-                al_cons([al_car(Args), nil, Active, Shad], Stk)
-            )
-        end
-    end.
-
 %% Validates and pushes `cond` tests (non-tail) and clause bodies onto the FBIP flat-vector linearity stack.
 xa_o2_vlin_push_cond(Cls, Tail, Active, Shad, Stk) ->
     case (Cls =:= nil orelse Cls =:= []) of
@@ -889,29 +855,10 @@ xa_o2_vlin_push_cond(Cls, Tail, Active, Shad, Stk) ->
                 true -> nil;
                 false ->
                     S1 = case al_pairp(al_cdr(Cl)) of
-                        true -> xa_o2_vlin_push_seq(al_cdr(Cl), Tail, Active, Shad, Stk);
+                        true -> xa_o2_lin_push_seq(al_cdr(Cl), Tail, Active, Shad, Stk);
                         false -> Stk
                     end,
                     xa_o2_vlin_push_cond(al_cdr(Cls), Tail, Active, Shad, al_cons([al_car(Cl), nil, Active, Shad], S1))
-            end
-    end.
-
-%% Validates and pushes `case` clause bodies onto the FBIP flat-vector linearity stack.
-xa_o2_vlin_push_case(Cls, Tail, Active, Shad, Stk) ->
-    case (Cls =:= nil orelse Cls =:= []) of
-        true -> al_cons(true, Stk);
-        false ->
-            Cl = al_car(Cls),
-            case al_null((is_list(Cl) andalso Cl =/= [])) of
-                true -> nil;
-                false ->
-                    xa_o2_vlin_push_case(
-                        al_cdr(Cls),
-                        Tail,
-                        Active,
-                        Shad,
-                        xa_o2_vlin_push_seq(al_cdr(Cl), Tail, Active, Shad, Stk)
-                    )
             end
     end.
 
@@ -930,7 +877,7 @@ xa_o2_vlin_let_bnds_ok_p(Bnds) ->
 %% Sequentially queues `let*` RHSs and tracks shadowing of the active FBIP flat-vector variable.
 xa_o2_vlin_letstar_step(Bnds, Lbody, Tail, Active, Shad, Rem) ->
     case (Bnds =:= nil orelse Bnds =:= []) of
-        true -> al_cons(true, xa_o2_vlin_push_seq(Lbody, Tail, Active, Shad, Rem));
+        true -> al_cons(true, xa_o2_lin_push_seq(Lbody, Tail, Active, Shad, Rem));
         false ->
             B0 = al_car(Bnds),
             case (al_null((is_list(B0) andalso B0 =/= [])) orelse
@@ -1113,7 +1060,15 @@ xa_o2_vlin_loop(Stk, Fname, Arity, K, Funs, HasReuse) ->
                     false -> Hd = al_car(Expr),
                     Args = al_cdr(Expr),
                     case al_null(is_atom(Hd)) of
-                        true -> xa_o2_vlin_loop(xa_o2_vlin_push_nontail(Expr, Active, Shad, Rem), Fname, Arity, K, Funs, HasReuse);
+                        true ->
+                            xa_o2_vlin_loop(
+                                xa_o2_lin_push_all_nontail(Expr, Active, Shad, Rem),
+                                Fname,
+                                Arity,
+                                K,
+                                Funs,
+                                HasReuse
+                            );
                         false ->
                             Hn = al_str(Hd),
                             case (al_truthy(Active) andalso (Hn =:= Active)) of
@@ -1123,7 +1078,7 @@ xa_o2_vlin_loop(Stk, Fname, Arity, K, Funs, HasReuse) ->
                                     false -> case (Hn =:= "with-arena") of
                                         true -> case (al_truthy(Active) andalso al_truthy(xa_exprs_use_var_p(Args, Active))) of
                                             true -> nil;
-                                            false -> xa_o2_vlin_loop(xa_o2_vlin_push_nontail(Args, nil, Shad, Rem), Fname, Arity, K, Funs, HasReuse)
+                                            false -> xa_o2_vlin_loop(xa_o2_lin_push_all_nontail(Args, nil, Shad, Rem), Fname, Arity, K, Funs, HasReuse)
                                         end;
                                         false -> case (Hn =:= "__xa_uniq") of
                                             true -> xa_o2_vlin_loop(
@@ -1146,11 +1101,18 @@ xa_o2_vlin_loop(Stk, Fname, Arity, K, Funs, HasReuse) ->
                                                         true -> S1_1 = al_cons([al_nth(2, Args), Tail, Active, Shad], Rem),
                                                         S2 = al_cons([al_nth(1, Args), Tail, Active, Shad], S1_1),
                                                         xa_o2_vlin_loop(al_cons([al_car(Args), nil, Active, Shad], S2), Fname, Arity, K, Funs, HasReuse);
-                                                        false -> xa_o2_vlin_loop(xa_o2_vlin_push_nontail(Args, Active, Shad, Rem), Fname, Arity, K, Funs, HasReuse)
+                                                        false -> xa_o2_vlin_loop(
+                                                            xa_o2_lin_push_all_nontail(Args, Active, Shad, Rem),
+                                                            Fname,
+                                                            Arity,
+                                                            K,
+                                                            Funs,
+                                                            HasReuse
+                                                        )
                                                     end
                                                 end;
                                                 false -> case ((Hn =:= "and") orelse (Hn =:= "or") orelse (Hn =:= "progn")) of
-                                                    true -> xa_o2_vlin_loop(xa_o2_vlin_push_seq(Args, Tail, Active, Shad, Rem), Fname, Arity, K, Funs, HasReuse);
+                                                    true -> xa_o2_vlin_loop(xa_o2_lin_push_seq(Args, Tail, Active, Shad, Rem), Fname, Arity, K, Funs, HasReuse);
                                                     false -> case (Hn =:= "cond") of
                                                         true -> Cr = xa_o2_vlin_push_cond(Args, Tail, Active, Shad, Rem),
                                                         case (Cr =:= nil orelse Cr =:= []) of
@@ -1161,7 +1123,7 @@ xa_o2_vlin_loop(Stk, Fname, Arity, K, Funs, HasReuse) ->
                                                             true -> case (al_null((is_list(Args) andalso Args =/= [])) orelse al_null(al_pairp(al_cdr(Args)))) of
                                                                 true -> nil;
                                                                 false ->
-                                                                    Cr_1 = xa_o2_vlin_push_case(
+                                                                    Cr_1 = xa_o2_lin_push_case(
                                                                         al_cdr(Args),
                                                                         Tail,
                                                                         Active,
@@ -1185,9 +1147,9 @@ xa_o2_vlin_loop(Stk, Fname, Arity, K, Funs, HasReuse) ->
                                                                             false -> Active
                                                                         end,
                                                                         Nshad = xa_sym_set_add_list(xa_let_bind_names(Bnds, nil), Shad),
-                                                                        S1_2 = xa_o2_vlin_push_seq(al_cdr(Args), Tail, Nact, Nshad, Rem),
+                                                                        S1_2 = xa_o2_lin_push_seq(al_cdr(Args), Tail, Nact, Nshad, Rem),
                                                                         xa_o2_vlin_loop(
-                                                                            xa_o2_vlin_push_nontail(xa_o2_collect_rhss(Bnds, nil), Active, Shad, S1_2),
+                                                                            xa_o2_lin_push_all_nontail(xa_o2_collect_rhss(Bnds, nil), Active, Shad, S1_2),
                                                                             Fname,
                                                                             Arity,
                                                                             K,
@@ -1216,7 +1178,7 @@ xa_o2_vlin_loop(Stk, Fname, Arity, K, Funs, HasReuse) ->
                                                                                     false -> Active
                                                                                 end,
                                                                                 Nshad_1 = xa_sym_set_add_list(al_car(Args), Shad),
-                                                                                S1_3 = xa_o2_vlin_push_seq(al_cdr(al_cdr(Args)), Tail, Nact_1, Nshad_1, Rem),
+                                                                                S1_3 = xa_o2_lin_push_seq(al_cdr(al_cdr(Args)), Tail, Nact_1, Nshad_1, Rem),
                                                                                 xa_o2_vlin_loop(
                                                                                     al_cons([al_nth(1, Args), nil, Active, Shad], S1_3),
                                                                                     Fname,
@@ -1235,7 +1197,7 @@ xa_o2_vlin_loop(Stk, Fname, Arity, K, Funs, HasReuse) ->
                                                                                 false ->
                                                                                     Nshad_2 = xa_sym_set_add_list(al_car(Args), Shad),
                                                                                     xa_o2_vlin_loop(
-                                                                                        xa_o2_vlin_push_nontail(al_cdr(Args), nil, Nshad_2, Rem),
+                                                                                        xa_o2_lin_push_all_nontail(al_cdr(Args), nil, Nshad_2, Rem),
                                                                                         Fname,
                                                                                         Arity,
                                                                                         K,
@@ -1274,15 +1236,22 @@ xa_o2_vlin_loop(Stk, Fname, Arity, K, Funs, HasReuse) ->
                                                                                                             true -> true;
                                                                                                             false -> HasReuse
                                                                                                         end,
-                                                                                                        S1_4 = xa_o2_vlin_push_other_args(Args, 0, K, Active, Shad, Rem),
+                                                                                                        S1_4 = xa_o2_lin_push_other_args(Args, 0, K, Active, Shad, Rem),
                                                                                                         S2_1 = case (Kind =:= 0) of
                                                                                                             true -> S1_4;
-                                                                                                            false -> xa_o2_vlin_push_nontail(al_cdr(Akres), Active, Shad, S1_4)
+                                                                                                            false -> xa_o2_lin_push_all_nontail(al_cdr(Akres), Active, Shad, S1_4)
                                                                                                         end,
                                                                                                         xa_o2_vlin_loop(S2_1, Fname, Arity, K, Funs, Nreuse)
                                                                                                 end
                                                                                         end;
-                                                                                        false -> xa_o2_vlin_loop(xa_o2_vlin_push_nontail(Args, Active, Shad, Rem), Fname, Arity, K, Funs, HasReuse)
+                                                                                        false -> xa_o2_vlin_loop(
+                                                                                            xa_o2_lin_push_all_nontail(Args, Active, Shad, Rem),
+                                                                                            Fname,
+                                                                                            Arity,
+                                                                                            K,
+                                                                                            Funs,
+                                                                                            HasReuse
+                                                                                        )
                                                                                     end
                                                                                 end
                                                                             end
@@ -1306,7 +1275,7 @@ xa_o2_vlin_loop(Stk, Fname, Arity, K, Funs, HasReuse) ->
 %% Verifies whether parameter `k` of a function satisfies FBIP flat-vector linear ownership across its body.
 xa_o2_check_vlin_body(Fname, Arity, K, Pname, Params, Body, Funs) ->
     Shad0 = xa_sym_set_add_list(Params, nil),
-    xa_o2_vlin_loop(xa_o2_vlin_push_seq(Body, true, Pname, Shad0, nil), Fname, Arity, K, Funs, nil).
+    xa_o2_vlin_loop(xa_o2_lin_push_seq(Body, true, Pname, Shad0, nil), Fname, Arity, K, Funs, nil).
 
 %% Computes initial per-parameter FBIP flat-vector candidate flags for unmutated, uncaptured parameters.
 xa_o2_vlin_init_flags(Fname, Arity, Params, Idx, Allparams, Body, Mset, Cset, Has1, Funs, Acc) ->
@@ -1455,7 +1424,7 @@ xa_o2_vlin_scan_loop(Stk, Curfn, Mod, Tbl) ->
                     false -> Hd = al_car(Expr),
                     Args = al_cdr(Expr),
                     case al_null(is_atom(Hd)) of
-                        true -> xa_o2_vlin_scan_loop(xa_o2_rlin_push3(Expr, Shad, Lshad, Rem), Curfn, Mod, Tbl);
+                        true -> xa_o2_vlin_scan_loop(xa_pure_push_items(Expr, Shad, Lshad, Rem), Curfn, Mod, Tbl);
                         false ->
                             case Hd of
                                 quote -> xa_o2_vlin_scan_loop(Rem, Curfn, Mod, Tbl);
@@ -1467,13 +1436,13 @@ xa_o2_vlin_scan_loop(Stk, Curfn, Mod, Tbl) ->
                                 );
                                 'let' -> Bnds = al_car(Args),
                                 S1 = xa_o2_rlin_push_rhss3(Bnds, Shad, Lshad, Rem),
-                                Bnames = xa_o2_let_bnd_names(Bnds, nil),
+                                Bnames = xa_cap_let_names(Bnds, nil),
                                 Nshad = xa_sym_set_add_list(Bnames, Shad),
                                 Nlshad = xa_sym_set_add_list(Bnames, Lshad),
-                                xa_o2_vlin_scan_loop(xa_o2_rlin_push3(al_cdr(Args), Nshad, Nlshad, S1), Curfn, Mod, Tbl);
+                                xa_o2_vlin_scan_loop(xa_pure_push_items(al_cdr(Args), Nshad, Nlshad, S1), Curfn, Mod, Tbl);
                                 'let*' -> Res = xa_o2_rlin_scan_letstar(al_car(Args), Shad, Lshad, Rem),
                                 xa_o2_vlin_scan_loop(
-                                    xa_o2_rlin_push3(al_cdr(Args), al_nth(0, Res), al_nth(1, Res), al_nth(2, Res)),
+                                    xa_pure_push_items(al_cdr(Args), al_nth(0, Res), al_nth(1, Res), al_nth(2, Res)),
                                     Curfn,
                                     Mod,
                                     Tbl
@@ -1482,14 +1451,14 @@ xa_o2_vlin_scan_loop(Stk, Curfn, Mod, Tbl) ->
                                 Nshad_1 = xa_sym_set_add_list(al_car(Args), Shad),
                                 Nlshad_1 = xa_sym_set_add_list(al_car(Args), Lshad),
                                 xa_o2_vlin_scan_loop(
-                                    xa_o2_rlin_push3(al_cdr(al_cdr(Args)), Nshad_1, Nlshad_1, S1_1),
+                                    xa_pure_push_items(al_cdr(al_cdr(Args)), Nshad_1, Nlshad_1, S1_1),
                                     Curfn,
                                     Mod,
                                     Tbl
                                 );
                                 lambda -> Nshad_2 = xa_sym_set_add_list(al_car(Args), Shad),
                                 Nlshad_2 = xa_sym_set_add_list(al_car(Args), Lshad),
-                                xa_o2_vlin_scan_loop(xa_o2_rlin_push3(al_cdr(Args), Nshad_2, Nlshad_2, Rem), Curfn, Mod, Tbl);
+                                xa_o2_vlin_scan_loop(xa_pure_push_items(al_cdr(Args), Nshad_2, Nlshad_2, Rem), Curfn, Mod, Tbl);
                                 'cond' -> xa_o2_vlin_scan_loop(xa_o2_rlin_push_cond3(Args, Shad, Lshad, Rem), Curfn, Mod, Tbl);
                                 _ -> Hn = al_str(Hd),
                                 case ((al_len(Hn) > 0) andalso (al_at(Hn, 0) =:= 95)) of
@@ -1502,7 +1471,7 @@ xa_o2_vlin_scan_loop(Stk, Curfn, Mod, Tbl) ->
                                                     true -> xa_o2_vlin_record_call(Hn, Args, Curfn, Shad, Lshad, Mod, Tbl);
                                                     false -> Tbl
                                                 end,
-                                                xa_o2_vlin_scan_loop(xa_o2_rlin_push3(Args, Shad, Lshad, Rem), Curfn, Mod, Tbl2)
+                                                xa_o2_vlin_scan_loop(xa_pure_push_items(Args, Shad, Lshad, Rem), Curfn, Mod, Tbl2)
                                             end
                                         end;
                                     false ->
@@ -1510,7 +1479,7 @@ xa_o2_vlin_scan_loop(Stk, Curfn, Mod, Tbl) ->
                                             true -> xa_o2_vlin_record_call(Hn, Args, Curfn, Shad, Lshad, Mod, Tbl);
                                             false -> Tbl
                                         end,
-                                        xa_o2_vlin_scan_loop(xa_o2_rlin_push3(Args, Shad, Lshad, Rem), Curfn, Mod, Tbl2_1)
+                                        xa_o2_vlin_scan_loop(xa_pure_push_items(Args, Shad, Lshad, Rem), Curfn, Mod, Tbl2_1)
                                 end
                             end
                     end
@@ -1530,7 +1499,7 @@ xa_o2_vlin_scan_defuns(Names, Mod, Tbl) ->
                 true -> xa_o2_vlin_scan_defuns(al_cdr(Names), Mod, Tbl);
                 false ->
                     Shad0 = xa_sym_set_add_list(al_nth(2, Frec), nil),
-                    Stk0 = xa_o2_rlin_push3(Body, Shad0, nil, nil),
+                    Stk0 = xa_pure_push_items(Body, Shad0, nil, nil),
                     Tbl2 = xa_o2_vlin_scan_loop(Stk0, Fn, Mod, Tbl),
                     xa_o2_vlin_scan_defuns(al_cdr(Names), Mod, Tbl2)
             end
@@ -1587,31 +1556,6 @@ xa_lintbl_total(Lt) ->
 %% Extracts the inter-procedural bounds-check-elimination table (`bcetbl`) from slot 6 of `lintbl`.
 xa_lintbl_bce(Lt) ->
     xa_nth_safe(6, Lt).
-
-%% Extracts proven linear-ownership parameter name lists for called, non-escaped functions (shared by `vlin`
-%% and `rlin`).
-xa_o2_vlin_finalize(Names, Funs, Rawtbl, Out) ->
-    case (Names =:= nil orelse Names =:= []) of
-        true -> Out;
-        false ->
-            Fn = al_car(Names),
-            Hit = xa_sb_get(Fn, Rawtbl),
-            case (Hit =:= nil orelse Hit =:= []) of
-                true -> xa_o2_vlin_finalize(al_cdr(Names), Funs, Rawtbl, Out);
-                false ->
-                    Ent = al_cdr(Hit),
-                    case ((al_nth(0, Ent) =:= 1) andalso (al_nth(1, Ent) =:= 0)) of
-                        true ->
-                            Params = al_nth(2, al_cdr(xa_sb_get(Fn, Funs))),
-                            Pnames = xa_o2_lin_collect_names(Params, al_nth(2, Ent), nil),
-                            case (Pnames =:= nil orelse Pnames =:= []) of
-                                true -> xa_o2_vlin_finalize(al_cdr(Names), Funs, Rawtbl, Out);
-                                false -> xa_o2_vlin_finalize(al_cdr(Names), Funs, Rawtbl, xa_sb_put(Fn, Pnames, Out))
-                            end;
-                        false -> xa_o2_vlin_finalize(al_cdr(Names), Funs, Rawtbl, Out)
-                    end
-            end
-    end.
 
 %% Verifies an external call-site argument allocates a fresh empty map (`make-map` or `map`).
 xa_o2_fresh_map_p(Expr, Shad, Mod) ->
@@ -1823,7 +1767,7 @@ end, Checks);
                 false -> case (not ((is_list(E) andalso E =/= []) andalso
                     is_atom(al_car(E)) andalso
                     (not al_null(al_car(E))) andalso
-                    al_truthy(xa_proper_list_p(E)))) of
+                    al_truthy(xa_asm_proper_list_p(E)))) of
                     true -> nil;
                     false -> R = xa_o2_join_form_step(al_str(al_car(E)), al_cdr(E), Sh, Mode, Active, Funs),
                     case (R =:= nil orelse R =:= []) of
@@ -1854,7 +1798,7 @@ xa_o2_join_form_step(Hn, Args, Sh, Mode, Active, Funs) ->
         end;
         false -> case (Hn =:= "progn") of
             true -> case (Argc > 0) of
-                true -> [[al_cons(xa_o2_join_last(Args), Sh)], nil, xa_o2_join_butlast(Args, nil)];
+                true -> [[al_cons(xa_air_l_last_car(Args), Sh)], nil, xa_o2_join_butlast(Args, nil)];
                 false -> nil
             end;
             false -> case (Hn =:= "cond") of
@@ -1898,7 +1842,7 @@ xa_o2_join_form_step(Hn, Args, Sh, Mode, Active, Funs) ->
 xa_o2_join_cond(Cls, Sh, Funs, Arms, Checks) ->
     case (not ((is_list(Cls) andalso Cls =/= []) andalso
         al_pairp(al_car(Cls)) andalso
-        al_truthy(xa_proper_list_p(al_car(Cls))) andalso
+        al_truthy(xa_asm_proper_list_p(al_car(Cls))) andalso
         al_pairp(al_cdr(al_car(Cls))))) of
         true -> nil;
         false -> case al_pairp(al_cdr(Cls)) of
@@ -1906,7 +1850,7 @@ xa_o2_join_cond(Cls, Sh, Funs, Arms, Checks) ->
                 al_cdr(Cls),
                 Sh,
                 Funs,
-                al_cons(al_cons(xa_o2_join_last(al_cdr(al_car(Cls))), Sh), Arms),
+                al_cons(al_cons(xa_air_l_last_car(al_cdr(al_car(Cls))), Sh), Arms),
                 al_cons(al_car(al_car(Cls)), xa_o2_join_butlast(al_cdr(al_car(Cls)), Checks))
             );
             false -> case al_truthy(xa_typ_cond_catch_all_p(
@@ -1918,7 +1862,7 @@ xa_o2_join_cond(Cls, Sh, Funs, Arms, Checks) ->
                 end
             )) of
                 true -> [
-                    al_cons(al_cons(xa_o2_join_last(al_cdr(al_car(Cls))), Sh), Arms),
+                    al_cons(al_cons(xa_air_l_last_car(al_cdr(al_car(Cls))), Sh), Arms),
                     nil,
                     xa_o2_join_butlast(al_cdr(al_car(Cls)), Checks)
                 ];
@@ -1932,19 +1876,19 @@ xa_o2_join_cond(Cls, Sh, Funs, Arms, Checks) ->
 xa_o2_join_case(Cls, Sh, Arms, Checks) ->
     case (not ((is_list(Cls) andalso Cls =/= []) andalso
         al_pairp(al_car(Cls)) andalso
-        al_truthy(xa_proper_list_p(al_car(Cls))) andalso
+        al_truthy(xa_asm_proper_list_p(al_car(Cls))) andalso
         al_pairp(al_cdr(al_car(Cls))))) of
         true -> nil;
         false -> case al_pairp(al_cdr(Cls)) of
             true -> xa_o2_join_case(
                 al_cdr(Cls),
                 Sh,
-                al_cons(al_cons(xa_o2_join_last(al_cdr(al_car(Cls))), Sh), Arms),
+                al_cons(al_cons(xa_air_l_last_car(al_cdr(al_car(Cls))), Sh), Arms),
                 xa_o2_join_butlast(al_cdr(al_car(Cls)), Checks)
             );
             false -> case al_truthy(xa_case_is_def_head_p(al_car(al_car(Cls)))) of
                 true -> [
-                    al_cons(al_cons(xa_o2_join_last(al_cdr(al_car(Cls))), Sh), Arms),
+                    al_cons(al_cons(xa_air_l_last_car(al_cdr(al_car(Cls))), Sh), Arms),
                     nil,
                     xa_o2_join_butlast(al_cdr(al_car(Cls)), Checks)
                 ];
@@ -1958,12 +1902,12 @@ xa_o2_join_case(Cls, Sh, Arms, Checks) ->
 xa_o2_join_let(Args, Sh, Active) ->
     case ((is_list(Args) andalso Args =/= []) andalso
         al_pairp(al_cdr(Args)) andalso
-        al_truthy(xa_proper_list_p(al_car(Args))) andalso
+        al_truthy(xa_asm_proper_list_p(al_car(Args))) andalso
         al_truthy(xa_o2_join_bnds_ok_p(al_car(Args), Active))) of
         true ->
-            Nsh = xa_sym_set_add_list(xa_o2_let_bnd_names(al_car(Args), nil), Sh),
+            Nsh = xa_sym_set_add_list(xa_cap_let_names(al_car(Args), nil), Sh),
             [
-                [al_cons(xa_o2_join_last(al_cdr(Args)), Nsh)],
+                [al_cons(xa_air_l_last_car(al_cdr(Args)), Nsh)],
                 nil,
                 xa_o2_collect_rhss(al_car(Args), xa_o2_join_butlast(al_cdr(Args), nil))
             ];
@@ -1983,13 +1927,6 @@ xa_o2_join_bnds_ok_p(Bnds, Active) ->
             true -> xa_o2_join_bnds_ok_p(al_cdr(Bnds), Active);
             false -> nil
         end
-    end.
-
-%% Last element of a non-empty proper list.
-xa_o2_join_last(Xs) ->
-    case al_pairp(al_cdr(Xs)) of
-        true -> xa_o2_join_last(al_cdr(Xs));
-        false -> al_car(Xs)
     end.
 
 %% Every element but the last of a non-empty proper list, prepended in reverse onto `acc`.
@@ -2459,7 +2396,7 @@ xa_o2_mlin_scan_loop(Stk, Curfn, Mod, Tbl) ->
                     false -> Hd = al_car(Expr),
                     Args = al_cdr(Expr),
                     case al_null(is_atom(Hd)) of
-                        true -> xa_o2_mlin_scan_loop(xa_o2_rlin_push3(Expr, Shad, Lshad, Rem), Curfn, Mod, Tbl);
+                        true -> xa_o2_mlin_scan_loop(xa_pure_push_items(Expr, Shad, Lshad, Rem), Curfn, Mod, Tbl);
                         false ->
                             Hn = al_str(Hd),
                             case ((Hn =:= "quote") orelse (Hn =:= "__xa_vec_lit")) of
@@ -2474,14 +2411,14 @@ xa_o2_mlin_scan_loop(Stk, Curfn, Mod, Tbl) ->
                                     false -> case (Hn =:= "let") of
                                         true -> Bnds = al_car(Args),
                                         S1 = xa_o2_rlin_push_rhss3(Bnds, Shad, Lshad, Rem),
-                                        Bnames = xa_o2_let_bnd_names(Bnds, nil),
+                                        Bnames = xa_cap_let_names(Bnds, nil),
                                         Nshad = xa_sym_set_add_list(Bnames, Shad),
                                         Nlshad = xa_sym_set_add_list(Bnames, Lshad),
-                                        xa_o2_mlin_scan_loop(xa_o2_rlin_push3(al_cdr(Args), Nshad, Nlshad, S1), Curfn, Mod, Tbl);
+                                        xa_o2_mlin_scan_loop(xa_pure_push_items(al_cdr(Args), Nshad, Nlshad, S1), Curfn, Mod, Tbl);
                                         false -> case (Hn =:= "let*") of
                                             true -> Res = xa_o2_rlin_scan_letstar(al_car(Args), Shad, Lshad, Rem),
                                             xa_o2_mlin_scan_loop(
-                                                xa_o2_rlin_push3(al_cdr(Args), al_nth(0, Res), al_nth(1, Res), al_nth(2, Res)),
+                                                xa_pure_push_items(al_cdr(Args), al_nth(0, Res), al_nth(1, Res), al_nth(2, Res)),
                                                 Curfn,
                                                 Mod,
                                                 Tbl
@@ -2491,7 +2428,7 @@ xa_o2_mlin_scan_loop(Stk, Curfn, Mod, Tbl) ->
                                                 Nshad_1 = xa_sym_set_add_list(al_car(Args), Shad),
                                                 Nlshad_1 = xa_sym_set_add_list(al_car(Args), Lshad),
                                                 xa_o2_mlin_scan_loop(
-                                                    xa_o2_rlin_push3(al_cdr(al_cdr(Args)), Nshad_1, Nlshad_1, S1_1),
+                                                    xa_pure_push_items(al_cdr(al_cdr(Args)), Nshad_1, Nlshad_1, S1_1),
                                                     Curfn,
                                                     Mod,
                                                     Tbl
@@ -2499,7 +2436,7 @@ xa_o2_mlin_scan_loop(Stk, Curfn, Mod, Tbl) ->
                                                 false -> case (Hn =:= "lambda") of
                                                     true -> Nshad_2 = xa_sym_set_add_list(al_car(Args), Shad),
                                                     Nlshad_2 = xa_sym_set_add_list(al_car(Args), Lshad),
-                                                    xa_o2_mlin_scan_loop(xa_o2_rlin_push3(al_cdr(Args), Nshad_2, Nlshad_2, Rem), Curfn, Mod, Tbl);
+                                                    xa_o2_mlin_scan_loop(xa_pure_push_items(al_cdr(Args), Nshad_2, Nlshad_2, Rem), Curfn, Mod, Tbl);
                                                     false -> case (Hn =:= "cond") of
                                                         true -> xa_o2_mlin_scan_loop(xa_o2_rlin_push_cond3(Args, Shad, Lshad, Rem), Curfn, Mod, Tbl);
                                                         false -> case (Hn =:= "__xa_setq") of
@@ -2508,7 +2445,7 @@ xa_o2_mlin_scan_loop(Stk, Curfn, Mod, Tbl) ->
                                                                 true -> xa_o2_mlin_record_call(Hn, Args, Curfn, Shad, Lshad, Mod, Tbl);
                                                                 false -> Tbl
                                                             end,
-                                                            xa_o2_mlin_scan_loop(xa_o2_rlin_push3(Args, Shad, Lshad, Rem), Curfn, Mod, Tbl2)
+                                                            xa_o2_mlin_scan_loop(xa_pure_push_items(Args, Shad, Lshad, Rem), Curfn, Mod, Tbl2)
                                                         end
                                                     end
                                                 end
@@ -2534,33 +2471,9 @@ xa_o2_mlin_scan_defuns(Names, Mod, Tbl) ->
                 true -> xa_o2_mlin_scan_defuns(al_cdr(Names), Mod, Tbl);
                 false ->
                     Shad0 = xa_sym_set_add_list(al_nth(2, Frec), nil),
-                    Stk0 = xa_o2_rlin_push3(Body, Shad0, nil, nil),
+                    Stk0 = xa_pure_push_items(Body, Shad0, nil, nil),
                     Tbl2 = xa_o2_mlin_scan_loop(Stk0, Fn, Mod, Tbl),
                     xa_o2_mlin_scan_defuns(al_cdr(Names), Mod, Tbl2)
-            end
-    end.
-
-%% Extracts proven HAMT map linear-ownership parameter lists for called, non-escaped functions.
-xa_o2_mlin_finalize(Names, Funs, Rawtbl, Out) ->
-    case (Names =:= nil orelse Names =:= []) of
-        true -> Out;
-        false ->
-            Fn = al_car(Names),
-            Hit = xa_sb_get(Fn, Rawtbl),
-            case (Hit =:= nil orelse Hit =:= []) of
-                true -> xa_o2_mlin_finalize(al_cdr(Names), Funs, Rawtbl, Out);
-                false ->
-                    Ent = al_cdr(Hit),
-                    case ((al_nth(0, Ent) =:= 1) andalso (al_nth(1, Ent) =:= 0)) of
-                        true ->
-                            Params = al_nth(2, al_cdr(xa_sb_get(Fn, Funs))),
-                            Pnames = xa_o2_lin_collect_names(Params, al_nth(2, Ent), nil),
-                            case (Pnames =:= nil orelse Pnames =:= []) of
-                                true -> xa_o2_mlin_finalize(al_cdr(Names), Funs, Rawtbl, Out);
-                                false -> xa_o2_mlin_finalize(al_cdr(Names), Funs, Rawtbl, xa_sb_put(Fn, Pnames, Out))
-                            end;
-                        false -> xa_o2_mlin_finalize(al_cdr(Names), Funs, Rawtbl, Out)
-                    end
             end
     end.
 
@@ -2574,23 +2487,6 @@ xa_o2_rlin_ops_shadowed_p(Funs) ->
         (not al_null(xa_sb_get("list", Funs))) orelse
         (not al_null(xa_sb_get("values", Funs)))).
 
-%% Pushes a sequence onto the FBIP `rlin` stack, passing `tail` only to the last expression.
-xa_o2_rlin_push_seq(Xs, Tail, Active, Shad, Stk) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> Stk;
-        false -> case al_null(al_cdr(Xs)) of
-            true -> al_cons([al_car(Xs), Tail, Active, Shad], Stk);
-            false -> xa_o2_rlin_push_seq(al_cdr(Xs), Tail, Active, Shad, al_cons([al_car(Xs), nil, Active, Shad], Stk))
-        end
-    end.
-
-%% Pushes non-tail expressions onto the FBIP `rlin` stack.
-xa_o2_rlin_push_nontail(Xs, Active, Shad, Stk) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> Stk;
-        false -> xa_o2_rlin_push_nontail(al_cdr(Xs), Active, Shad, al_cons([al_car(Xs), nil, Active, Shad], Stk))
-    end.
-
 %% Collects all arguments of a self-TCO call except the accumulator at parameter index `k`.
 xa_o2_rlin_other_args(Args, Idx, K, Acc) ->
     case (Args =:= nil orelse Args =:= []) of
@@ -2599,70 +2495,6 @@ xa_o2_rlin_other_args(Args, Idx, K, Acc) ->
             true -> xa_o2_rlin_other_args(al_cdr(Args), (Idx + 1), K, Acc);
             false -> xa_o2_rlin_other_args(al_cdr(Args), (Idx + 1), K, al_cons(al_car(Args), Acc))
         end
-    end.
-
-%% Validates and pushes `cond` tests (non-tail) and clause bodies onto the FBIP `rlin` stack.
-xa_o2_rlin_push_cond(Cls, Tail, Active, Shad, Stk) ->
-    case (Cls =:= nil orelse Cls =:= []) of
-        true -> al_cons(true, Stk);
-        false ->
-            Cl = al_car(Cls),
-            case al_null((is_list(Cl) andalso Cl =/= [])) of
-                true -> nil;
-                false ->
-                    S1 = case al_pairp(al_cdr(Cl)) of
-                        true -> xa_o2_rlin_push_seq(al_cdr(Cl), Tail, Active, Shad, Stk);
-                        false -> Stk
-                    end,
-                    xa_o2_rlin_push_cond(al_cdr(Cls), Tail, Active, Shad, al_cons([al_car(Cl), nil, Active, Shad], S1))
-            end
-    end.
-
-%% Validates and pushes `case` clause bodies onto the FBIP `rlin` stack.
-xa_o2_rlin_push_case(Cls, Tail, Active, Shad, Stk) ->
-    case (Cls =:= nil orelse Cls =:= []) of
-        true -> al_cons(true, Stk);
-        false ->
-            Cl = al_car(Cls),
-            case al_null((is_list(Cl) andalso Cl =/= [])) of
-                true -> nil;
-                false ->
-                    xa_o2_rlin_push_case(
-                        al_cdr(Cls),
-                        Tail,
-                        Active,
-                        Shad,
-                        xa_o2_rlin_push_seq(al_cdr(Cl), Tail, Active, Shad, Stk)
-                    )
-            end
-    end.
-
-%% Sequentially queues `let*` RHSs and tracks shadowing of the active FBIP `rlin` accumulator.
-xa_o2_rlin_letstar_step(Bnds, Lbody, Tail, Active, Shad, Rem) ->
-    case (Bnds =:= nil orelse Bnds =:= []) of
-        true -> al_cons(true, xa_o2_rlin_push_seq(Lbody, Tail, Active, Shad, Rem));
-        false ->
-            B0 = al_car(Bnds),
-            case (al_null((is_list(B0) andalso B0 =/= [])) orelse
-                al_null(is_atom(al_car(B0))) orelse
-                al_null(al_pairp(al_cdr(B0)))) of
-                true -> nil;
-                false ->
-                    V0 = al_str(al_car(B0)),
-                    Nact = case (al_truthy(Active) andalso (V0 =:= Active)) of
-                        true -> nil;
-                        false -> Active
-                    end,
-                    Nshad = xa_avl_put(V0, true, Shad),
-                    xa_o2_rlin_letstar_step(
-                        al_cdr(Bnds),
-                        Lbody,
-                        Tail,
-                        Nact,
-                        Nshad,
-                        al_cons([al_nth(1, B0), nil, Active, Shad], Rem)
-                    )
-            end
     end.
 
 %% Recognizes `(reverse active)` in tail position for in-place destructive list reversal.
@@ -2743,7 +2575,7 @@ xa_o2_rlin_loop(Stk, Fname, Arity, K, HasRev) ->
                         false -> Hd = al_car(Expr),
                         Args = al_cdr(Expr),
                         case al_null(is_atom(Hd)) of
-                            true -> xa_o2_rlin_loop(xa_o2_rlin_push_nontail(Expr, Active, Shad, Rem), Fname, Arity, K, HasRev);
+                            true -> xa_o2_rlin_loop(xa_o2_lin_push_all_nontail(Expr, Active, Shad, Rem), Fname, Arity, K, HasRev);
                             false ->
                                 Hn = al_str(Hd),
                                 case (Hn =:= Active) of
@@ -2779,9 +2611,9 @@ xa_o2_rlin_loop(Stk, Fname, Arity, K, HasRev) ->
                                                         end
                                                     end;
                                                     false -> case (Hn =:= "progn") of
-                                                        true -> xa_o2_rlin_loop(xa_o2_rlin_push_seq(Args, Tail, Active, Shad, Rem), Fname, Arity, K, HasRev);
+                                                        true -> xa_o2_rlin_loop(xa_o2_lin_push_seq(Args, Tail, Active, Shad, Rem), Fname, Arity, K, HasRev);
                                                         false -> case (Hn =:= "cond") of
-                                                            true -> Cr = xa_o2_rlin_push_cond(Args, Tail, Active, Shad, Rem),
+                                                            true -> Cr = xa_o2_vlin_push_cond(Args, Tail, Active, Shad, Rem),
                                                             case (Cr =:= nil orelse Cr =:= []) of
                                                                 true -> nil;
                                                                 false -> xa_o2_rlin_loop(al_cdr(Cr), Fname, Arity, K, HasRev)
@@ -2790,7 +2622,7 @@ xa_o2_rlin_loop(Stk, Fname, Arity, K, HasRev) ->
                                                                 true -> case (al_null((is_list(Args) andalso Args =/= [])) orelse al_null(al_pairp(al_cdr(Args)))) of
                                                                     true -> nil;
                                                                     false ->
-                                                                        Cr_1 = xa_o2_rlin_push_case(
+                                                                        Cr_1 = xa_o2_lin_push_case(
                                                                             al_cdr(Args),
                                                                             Tail,
                                                                             Active,
@@ -2809,15 +2641,15 @@ xa_o2_rlin_loop(Stk, Fname, Arity, K, HasRev) ->
                                                                         true -> nil;
                                                                         false ->
                                                                             Bnds = al_car(Args),
-                                                                            Bnames = xa_o2_let_bnd_names(Bnds, nil),
+                                                                            Bnames = xa_cap_let_names(Bnds, nil),
                                                                             Nact = case al_truthy(xa_euv_sym_in_list_p(Bnames, Active)) of
                                                                                 true -> nil;
                                                                                 false -> Active
                                                                             end,
                                                                             Nshad = xa_sym_set_add_list(Bnames, Shad),
-                                                                            S1_2 = xa_o2_rlin_push_seq(al_cdr(Args), Tail, Nact, Nshad, Rem),
+                                                                            S1_2 = xa_o2_lin_push_seq(al_cdr(Args), Tail, Nact, Nshad, Rem),
                                                                             xa_o2_rlin_loop(
-                                                                                xa_o2_rlin_push_nontail(xa_o2_collect_rhss(Bnds, nil), Active, Shad, S1_2),
+                                                                                xa_o2_lin_push_all_nontail(xa_o2_collect_rhss(Bnds, nil), Active, Shad, S1_2),
                                                                                 Fname,
                                                                                 Arity,
                                                                                 K,
@@ -2828,7 +2660,7 @@ xa_o2_rlin_loop(Stk, Fname, Arity, K, HasRev) ->
                                                                         true -> case (al_null((is_list(Args) andalso Args =/= [])) orelse al_null(al_pairp(al_cdr(Args)))) of
                                                                             true -> nil;
                                                                             false ->
-                                                                                Lr = xa_o2_rlin_letstar_step(al_car(Args), al_cdr(Args), Tail, Active, Shad, Rem),
+                                                                                Lr = xa_o2_vlin_letstar_step(al_car(Args), al_cdr(Args), Tail, Active, Shad, Rem),
                                                                                 case (Lr =:= nil orelse Lr =:= []) of
                                                                                     true -> nil;
                                                                                     false -> xa_o2_rlin_loop(al_cdr(Lr), Fname, Arity, K, HasRev)
@@ -2847,7 +2679,7 @@ xa_o2_rlin_loop(Stk, Fname, Arity, K, HasRev) ->
                                                                                         false -> Active
                                                                                     end,
                                                                                     Nshad_1 = xa_sym_set_add_list(Vars, Shad),
-                                                                                    S1_3 = xa_o2_rlin_push_seq(al_cdr(al_cdr(Args)), Tail, Nact_1, Nshad_1, Rem),
+                                                                                    S1_3 = xa_o2_lin_push_seq(al_cdr(al_cdr(Args)), Tail, Nact_1, Nshad_1, Rem),
                                                                                     xa_o2_rlin_loop(al_cons([al_nth(1, Args), nil, Active, Shad], S1_3), Fname, Arity, K, HasRev)
                                                                             end;
                                                                             false -> case (Hn =:= "lambda") of
@@ -2887,9 +2719,9 @@ xa_o2_rlin_loop(Stk, Fname, Arity, K, HasRev) ->
                                                                                                         true ->
                                                                                                             case al_truthy(xa_exprs_use_var_p(al_cdr(Vr), Active)) of
                                                                                                                 true -> nil;
-                                                                                                                false -> xa_o2_rlin_loop(xa_o2_rlin_push_nontail(al_cdr(Vr), Active, Shad, Rem), Fname, Arity, K, true)
+                                                                                                                false -> xa_o2_rlin_loop(xa_o2_lin_push_all_nontail(al_cdr(Vr), Active, Shad, Rem), Fname, Arity, K, true)
                                                                                                             end;
-                                                                                                        false -> xa_o2_rlin_loop(xa_o2_rlin_push_nontail(Args, Active, Shad, Rem), Fname, Arity, K, HasRev)
+                                                                                                        false -> xa_o2_rlin_loop(xa_o2_lin_push_all_nontail(Args, Active, Shad, Rem), Fname, Arity, K, HasRev)
                                                                                                     end;
                                                                                                     false -> case ((Hn =:= Fname) andalso al_null(xa_sb_has_p(Hn, Shad))) of
                                                                                                         true -> case ((Tail =:= nil orelse Tail =:= []) orelse (not (xa_list_len(Args) =:= Arity))) of
@@ -2898,10 +2730,10 @@ xa_o2_rlin_loop(Stk, Fname, Arity, K, HasRev) ->
                                                                                                                 Chk = xa_o2_rlin_self_checks(al_nth(K, Args), xa_o2_rlin_other_args(Args, 0, K, nil), Active, Shad),
                                                                                                                 case (Chk =:= bad) of
                                                                                                                     true -> nil;
-                                                                                                                    false -> xa_o2_rlin_loop(xa_o2_rlin_push_nontail(Chk, Active, Shad, Rem), Fname, Arity, K, HasRev)
+                                                                                                                    false -> xa_o2_rlin_loop(xa_o2_lin_push_all_nontail(Chk, Active, Shad, Rem), Fname, Arity, K, HasRev)
                                                                                                                 end
                                                                                                         end;
-                                                                                                        false -> xa_o2_rlin_loop(xa_o2_rlin_push_nontail(Args, Active, Shad, Rem), Fname, Arity, K, HasRev)
+                                                                                                        false -> xa_o2_rlin_loop(xa_o2_lin_push_all_nontail(Args, Active, Shad, Rem), Fname, Arity, K, HasRev)
                                                                                                     end
                                                                                                 end
                                                                                             end
@@ -2929,7 +2761,7 @@ xa_o2_rlin_loop(Stk, Fname, Arity, K, HasRev) ->
 %% Verifies whether parameter `k` qualifies for FBIP in-place `reverse` across its function body.
 xa_o2_check_rlin_body(Fname, Arity, K, Pname, Params, Body) ->
     Shad0 = xa_sym_set_add_list(Params, nil),
-    xa_o2_rlin_loop(xa_o2_rlin_push_seq(Body, true, Pname, Shad0, nil), Fname, Arity, K, nil).
+    xa_o2_rlin_loop(xa_o2_lin_push_seq(Body, true, Pname, Shad0, nil), Fname, Arity, K, nil).
 
 %% Counts occurrences of a parameter name to reject duplicate parameter names in `rlin` candidates.
 xa_o2_rlin_count_sym(Pn, Params, Cnt) ->
@@ -2994,13 +2826,6 @@ xa_o2_rlin_init_flags(Fname, Arity, Params, Idx, Allparams, Body, Mset, Cset, Ha
             )
     end.
 
-%% Pushes expressions paired with `(shad lshad)` onto the `rlin` call-site scanner stack.
-xa_o2_rlin_push3(Xs, Shad, Lshad, Stk) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> Stk;
-        false -> xa_o2_rlin_push3(al_cdr(Xs), Shad, Lshad, al_cons([al_car(Xs), Shad, Lshad], Stk))
-    end.
-
 %% Pushes `let` initializer RHSs paired with `(shad lshad)` onto the `rlin` call-site scanner stack.
 xa_o2_rlin_push_rhss3(Bnds, Shad, Lshad, Stk) ->
     case (Bnds =:= nil orelse Bnds =:= []) of
@@ -3020,7 +2845,7 @@ xa_o2_rlin_push_cond3(Cls, Shad, Lshad, Stk) ->
         false ->
             Cl = al_car(Cls),
             case (is_list(Cl) andalso Cl =/= []) of
-                true -> xa_o2_rlin_push_cond3(al_cdr(Cls), Shad, Lshad, xa_o2_rlin_push3(Cl, Shad, Lshad, Stk));
+                true -> xa_o2_rlin_push_cond3(al_cdr(Cls), Shad, Lshad, xa_pure_push_items(Cl, Shad, Lshad, Stk));
                 false -> xa_o2_rlin_push_cond3(al_cdr(Cls), Shad, Lshad, Stk)
             end
     end.
@@ -3032,7 +2857,7 @@ xa_o2_rlin_push_case3(Cls, Shad, Lshad, Stk) ->
         false ->
             Cl = al_car(Cls),
             case (is_list(Cl) andalso Cl =/= []) of
-                true -> xa_o2_rlin_push_case3(al_cdr(Cls), Shad, Lshad, xa_o2_rlin_push3(al_cdr(Cl), Shad, Lshad, Stk));
+                true -> xa_o2_rlin_push_case3(al_cdr(Cls), Shad, Lshad, xa_pure_push_items(al_cdr(Cl), Shad, Lshad, Stk));
                 false -> xa_o2_rlin_push_case3(al_cdr(Cls), Shad, Lshad, Stk)
             end
     end.
@@ -3159,7 +2984,7 @@ xa_o2_rlin_scan_loop(Stk, Curfn, Mod, Tbl) ->
                     false -> Hd = al_car(Expr),
                     Args = al_cdr(Expr),
                     case al_null(is_atom(Hd)) of
-                        true -> xa_o2_rlin_scan_loop(xa_o2_rlin_push3(Expr, Shad, Lshad, Rem), Curfn, Mod, Tbl);
+                        true -> xa_o2_rlin_scan_loop(xa_pure_push_items(Expr, Shad, Lshad, Rem), Curfn, Mod, Tbl);
                         false ->
                             Hn = al_str(Hd),
                             case ((Hn =:= "quote") orelse (Hn =:= "__xa_vec_lit")) of
@@ -3174,14 +2999,14 @@ xa_o2_rlin_scan_loop(Stk, Curfn, Mod, Tbl) ->
                                     false -> case (Hn =:= "let") of
                                         true -> Bnds = al_car(Args),
                                         S1 = xa_o2_rlin_push_rhss3(Bnds, Shad, Lshad, Rem),
-                                        Bnames = xa_o2_let_bnd_names(Bnds, nil),
+                                        Bnames = xa_cap_let_names(Bnds, nil),
                                         Nshad = xa_sym_set_add_list(Bnames, Shad),
                                         Nlshad = xa_sym_set_add_list(Bnames, Lshad),
-                                        xa_o2_rlin_scan_loop(xa_o2_rlin_push3(al_cdr(Args), Nshad, Nlshad, S1), Curfn, Mod, Tbl);
+                                        xa_o2_rlin_scan_loop(xa_pure_push_items(al_cdr(Args), Nshad, Nlshad, S1), Curfn, Mod, Tbl);
                                         false -> case (Hn =:= "let*") of
                                             true -> Res = xa_o2_rlin_scan_letstar(al_car(Args), Shad, Lshad, Rem),
                                             xa_o2_rlin_scan_loop(
-                                                xa_o2_rlin_push3(al_cdr(Args), al_nth(0, Res), al_nth(1, Res), al_nth(2, Res)),
+                                                xa_pure_push_items(al_cdr(Args), al_nth(0, Res), al_nth(1, Res), al_nth(2, Res)),
                                                 Curfn,
                                                 Mod,
                                                 Tbl
@@ -3191,7 +3016,7 @@ xa_o2_rlin_scan_loop(Stk, Curfn, Mod, Tbl) ->
                                                 Nshad_1 = xa_sym_set_add_list(al_car(Args), Shad),
                                                 Nlshad_1 = xa_sym_set_add_list(al_car(Args), Lshad),
                                                 xa_o2_rlin_scan_loop(
-                                                    xa_o2_rlin_push3(al_cdr(al_cdr(Args)), Nshad_1, Nlshad_1, S1_1),
+                                                    xa_pure_push_items(al_cdr(al_cdr(Args)), Nshad_1, Nlshad_1, S1_1),
                                                     Curfn,
                                                     Mod,
                                                     Tbl
@@ -3199,7 +3024,7 @@ xa_o2_rlin_scan_loop(Stk, Curfn, Mod, Tbl) ->
                                                 false -> case (Hn =:= "lambda") of
                                                     true -> Nshad_2 = xa_sym_set_add_list(al_car(Args), Shad),
                                                     Nlshad_2 = xa_sym_set_add_list(al_car(Args), Lshad),
-                                                    xa_o2_rlin_scan_loop(xa_o2_rlin_push3(al_cdr(Args), Nshad_2, Nlshad_2, Rem), Curfn, Mod, Tbl);
+                                                    xa_o2_rlin_scan_loop(xa_pure_push_items(al_cdr(Args), Nshad_2, Nlshad_2, Rem), Curfn, Mod, Tbl);
                                                     false -> case (Hn =:= "cond") of
                                                         true -> xa_o2_rlin_scan_loop(xa_o2_rlin_push_cond3(Args, Shad, Lshad, Rem), Curfn, Mod, Tbl);
                                                         false -> case (Hn =:= "__xa_setq") of
@@ -3208,7 +3033,7 @@ xa_o2_rlin_scan_loop(Stk, Curfn, Mod, Tbl) ->
                                                                 true -> xa_o2_rlin_record_call(Hn, Args, Curfn, Shad, Lshad, Mod, Tbl);
                                                                 false -> Tbl
                                                             end,
-                                                            xa_o2_rlin_scan_loop(xa_o2_rlin_push3(Args, Shad, Lshad, Rem), Curfn, Mod, Tbl2)
+                                                            xa_o2_rlin_scan_loop(xa_pure_push_items(Args, Shad, Lshad, Rem), Curfn, Mod, Tbl2)
                                                         end
                                                     end
                                                 end
@@ -3234,7 +3059,7 @@ xa_o2_rlin_scan_defuns(Names, Mod, Tbl) ->
                 true -> xa_o2_rlin_scan_defuns(al_cdr(Names), Mod, Tbl);
                 false ->
                     Shad0 = xa_sym_set_add_list(al_nth(2, Frec), nil),
-                    Stk0 = xa_o2_rlin_push3(Body, Shad0, nil, nil),
+                    Stk0 = xa_pure_push_items(Body, Shad0, nil, nil),
                     Tbl2 = xa_o2_rlin_scan_loop(Stk0, Fn, Mod, Tbl),
                     xa_o2_rlin_scan_defuns(al_cdr(Names), Mod, Tbl2)
             end
@@ -3439,15 +3264,6 @@ xa_air_r1_blk_pinned_uses_p(Blocks, Tid, Dn) ->
     Insts = xa_air_blk_insts(al_at(Blocks, Tid)),
     xa_air_r1_pinned_uses_var_p(Insts, 0, al_len(Insts), Dn).
 
-%% Append remaining instructions `v[i..n)` onto reverse accumulator `acc` and return a forward vector.
-% local
-% -spec xa_air_r1_copy_tail(list(), integer(), integer(), any()) -> any().
-xa_air_r1_copy_tail(V, I, N, Acc) ->
-    case (I >= N) of
-        true -> xa_air_list_to_vec(lists:reverse(Acc));
-        false -> xa_air_r1_copy_tail(V, al_wrap((I + 1)), N, al_cons(al_at(V, I), Acc))
-    end.
-
 %% Push leading pinned instructions `v[i..p)` in reverse onto `acc`, returning `(cons p acc)`.
 % local
 % -spec xa_air_r1_push_pinned(list(), integer(), integer(), any()) -> any().
@@ -3533,7 +3349,7 @@ xa_air_r1_sink_scan_blk(Blocks, Insts, I, B, ColdM, Um, Vt, Taken, SinkM, CsubM,
                     Dn2 = xa_air_opt_loop_fresh_blk(("_r1c_" ++ Dn ++ "_"), "", T1, Vt, Taken),
                     D0 = al_car(Ds),
                     Ins2 = xa_air_mk_inst(
-                        [[Dn2, xa_air_v_dst_type(D0)]],
+                        [[Dn2, xa_air_v_param_type(D0)]],
                         Op,
                         xa_air_inst_args(Ins),
                         xa_air_inst_facts(Ins),
@@ -3676,7 +3492,7 @@ xa_air_r1_prepend_vec(Xs, V, I, N, Acc) ->
     Pr = xa_air_r1_push_pinned(V, I, N, nil),
     P = al_car(Pr),
     A1 = xa_rev_prepend(Xs, al_cdr(Pr)),
-    xa_air_r1_copy_tail(V, P, N, A1).
+    xa_air_opt_ll_vec_slice(V, P, N, A1).
 
 % local
 % -spec xa_air_r1_subst_insts(list(), integer(), integer(), any(), any()) -> any().
@@ -3932,25 +3748,6 @@ xa_air_r1_addk_of(X, DefM) ->
             end
     end.
 
-%% Compute map of all blocks dominated by `root` under `idom` (for SSA-dominance checks).
-% -spec xa_air_r1_dom_set(list(), integer(), integer(), integer(), any(), any()) -> any().
-xa_air_r1_dom_set(Blocks, B, Nb, Root, Idom, M) ->
-    case (B >= Nb) of
-        true -> M;
-        false ->
-            xa_air_r1_dom_set(
-                Blocks,
-                al_wrap((B + 1)),
-                Nb,
-                Root,
-                Idom,
-                case al_truthy(xa_air_r1_dom_p(Root, B, Idom, Nb)) of
-                    true -> al_put(M, B, true);
-                    false -> M
-                end
-            )
-    end.
-
 %% Scan blocks for C1 (const-const same-trap `l.ult`) and C2 (different-fallback `x <u ln` + `x+d <u ln`).
 %% Tracks bypassed inner blocks in `skip-m` so a bypassed `B2` can never be chained as a new outer block.
 % local
@@ -4036,7 +3833,7 @@ xa_air_r1_bce_scan(Blocks, B, Nb, Blkidx, Idom, PredCnt, LenM, DefM, Vt, Taken, 
                             ),
                             case (not (Mc =:= nil orelse Mc =:= [])) of
                                 true ->
-                                    case (not al_truthy(xa_air_sbb_bref_uses_any_p(
+                                    case (not al_truthy(xa_air_opt_shl3_any_watched_flat_p(
                                         xa_air_v_op_arg2(al_nth(2, Mc)),
                                         al_put(al_put(#{}, C1nm, true), al_nth(1, Mc), true)
                                     ))) of
@@ -4097,7 +3894,7 @@ xa_air_r1_bce_scan(Blocks, B, Nb, Blkidx, Idom, PredCnt, LenM, DefM, Vt, Taken, 
                         false -> case (al_truthy(B2Ok) andalso
                             (xa_air_v_op_tag(al_nth(0, La)) =:= var) andalso
                             maps:is_key(Ln, LenM) andalso
-                            (not al_truthy(xa_air_sbb_bref_uses_any_p(xa_air_v_op_arg2(al_nth(2, Tas)), al_put(#{}, C1nm, true)))) andalso
+                            (not al_truthy(xa_air_opt_shl3_any_watched_flat_p(xa_air_v_op_arg2(al_nth(2, Tas)), al_put(#{}, C1nm, true)))) andalso
                             al_truthy(begin
                                 X = xa_air_v_op_arg1(al_nth(0, La)),
                                 Ak = xa_air_r1_addk_of(X, DefM),
@@ -4109,7 +3906,7 @@ xa_air_r1_bce_scan(Blocks, B, Nb, Blkidx, Idom, PredCnt, LenM, DefM, Vt, Taken, 
                                         V2nm = al_nth(1, Mb),
                                         C2nm = al_nth(2, Mb),
                                         F2r = al_nth(4, Mb),
-                                        F2Clean = (not al_truthy(xa_air_sbb_bref_uses_any_p(
+                                        F2Clean = (not al_truthy(xa_air_opt_shl3_any_watched_flat_p(
                                 xa_air_v_op_arg2(F2r),
                                 al_put(al_put(al_put(#{}, V2nm, true), C2nm, true), C1nm, true)
                             ))),
@@ -4134,7 +3931,7 @@ xa_air_r1_bce_scan(Blocks, B, Nb, Blkidx, Idom, PredCnt, LenM, DefM, Vt, Taken, 
                                                                                                             Blocks,
                                                                                                             0,
                                                                                                             Nb,
-                                                                                                            al_put(xa_air_r1_dom_set(Blocks, 0, Nb, B3id, Idom, #{}), B2id, true),
+                                                                                                            al_put(xa_air_r1_ua_safe_blks(Blocks, 0, Nb, B3id, Idom, #{}), B2id, true),
                                                                                                             al_put(#{}, V2nm, true)
                                                                                                         );
                                                                                                     false -> nil

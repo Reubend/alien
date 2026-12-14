@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 238 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 237 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -2863,7 +2863,6 @@ function xaAirLBuildMvCandSet(defs, acc) {
 }
 
 /** Last proper element of non-empty list `xs` without reversing. */
-// local
 function xaAirLLastCar(xs) {
   if (pairp(tail(xs))) {
     return xaAirLLastCar(tail(xs));
@@ -4467,15 +4466,6 @@ function xaAirLGuardOkBlk(pfx, bok0, st) {
   }
 }
 
-/** Mint a guard's failure block: the caller's next-member block for a union member, else a private trap block. */
-function xaAirLGuardFailBlk(pfx, bfail, st) {
-  if ((bfail === null)) {
-    return xaAirLFreshBlk(pfx, st);
-  } else {
-    return cons(bfail, st);
-  }
-}
-
 /**
  * Close a guard emitted in trapping mode by raising `Type error` on the cold failure block and opening the
  * success block; a union member (non-nil `bfail`) leaves both blocks to the chain that owns them.
@@ -4499,7 +4489,7 @@ function xaAirLFinishGuardBlks(bok, btr, bfail, st) {
 function xaAirLEmitTupRetguard(v, n, bok0, bfail, st) {
   const bl = xaAirLFreshBlk("tgl_", st);
   const okr = xaAirLGuardOkBlk("tgok_", bok0, tail(bl));
-  const trr = xaAirLGuardFailBlk("tgtr_", bfail, tail(okr));
+  const trr = xaAirLGuardOkBlk("tgtr_", bfail, tail(okr));
   const bok = head(okr);
   const btr = head(trr);
   if ((n === null)) {
@@ -4527,7 +4517,7 @@ function xaAirLEmitTupRetguard(v, n, bok0, bfail, st) {
 function xaAirLEmitTvecRetguard(v, kind, n, bok0, bfail, st) {
   const bl = xaAirLFreshBlk("tvl_", st);
   const okr = xaAirLGuardOkBlk("tvok_", bok0, tail(bl));
-  const trr = xaAirLGuardFailBlk("tvtr_", bfail, tail(okr));
+  const trr = xaAirLGuardOkBlk("tvtr_", bfail, tail(okr));
   const bok = head(okr);
   const btr = head(trr);
   const kr = xaAirLEmit1("tvk", "b1", "h.is", [[sym("imm-kind"), kind], [sym("var"), v]], tail(trr));
@@ -4551,7 +4541,7 @@ function xaAirLEmitAdtRetguard(v, base, nvars, bok0, bfail, st) {
   const blo = xaAirLFreshBlk("aglo_", tail(bt));
   const bhi = xaAirLFreshBlk("aghi_", tail(blo));
   const okr = xaAirLGuardOkBlk("agok_", bok0, tail(bhi));
-  const trr = xaAirLGuardFailBlk("agtr_", bfail, tail(okr));
+  const trr = xaAirLGuardOkBlk("agtr_", bfail, tail(okr));
   const bok = head(okr);
   const btr = head(trr);
   const st1 = xaAirLEmitPlainVecGuardBr(v, head(bl), btr, tail(trr));
@@ -4591,7 +4581,7 @@ function xaAirLEmitStructRetguard(v, gk, bok0, bfail, st) {
   const bl = xaAirLFreshBlk("sgl_", st);
   const bt = xaAirLFreshBlk("sgt_", tail(bl));
   const okr = xaAirLGuardOkBlk("sgok_", bok0, tail(bt));
-  const trr = xaAirLGuardFailBlk("sgtr_", bfail, tail(okr));
+  const trr = xaAirLGuardOkBlk("sgtr_", bfail, tail(okr));
   const bok = head(okr);
   const btr = head(trr);
   const st1 = (
@@ -4677,7 +4667,7 @@ function xaAirLGkSymlitP(gk) {
  */
 function xaAirLEmitSymlitRetguard(v, nm, bok0, bfail, st) {
   const okr = xaAirLGuardOkBlk("ylok_", bok0, st);
-  const trr = xaAirLGuardFailBlk("yltr_", bfail, tail(okr));
+  const trr = xaAirLGuardOkBlk("yltr_", bfail, tail(okr));
   const bok = head(okr);
   const btr = head(trr);
   const sr = xaAirLEmitSym(nm, tail(trr));
@@ -4708,7 +4698,7 @@ function xaAirLGkRecP(gk) {
  */
 function xaAirLEmitRecRetguard(v, pname, bok0, bfail, st) {
   const okr = xaAirLGuardOkBlk("rcok_", bok0, st);
-  const trr = xaAirLGuardFailBlk("rctr_", bfail, tail(okr));
+  const trr = xaAirLGuardOkBlk("rctr_", bfail, tail(okr));
   const bok = head(okr);
   const btr = head(trr);
   const cr = xaAirLEmit1("rcc", "val", "call", [[sym("imm-sym"), pname], [sym("var"), v]], tail(trr));
@@ -4973,7 +4963,7 @@ function xaAirLEmitPvecRetguard(v, bok0, bfail, st) {
   const brv = xaAirLFreshBlk("pvrv_", tail(br));
   const brvl = xaAirLFreshBlk("pvrvl_", tail(brv));
   const okr = xaAirLGuardOkBlk("pvok_", bok0, tail(brvl));
-  const trr = xaAirLGuardFailBlk("pvtr_", bfail, tail(okr));
+  const trr = xaAirLGuardOkBlk("pvtr_", bfail, tail(okr));
   const bok = head(okr);
   const btr = head(trr);
   const st1 = xaAirLEmitPlainVecGuardBr(v, head(bl), btr, tail(trr));

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 83 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 81 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -360,12 +360,6 @@ inline std::string al_string_downcase(std::string s) {
   for (char& c : s) { if (c >= 'A' && c <= 'Z') c = static_cast<char>(c + 32); }
   return s;
 }
-template <typename C> inline std::string al_bytes_concat(const C& xs) {
-  if constexpr (requires { xs.begin(); xs.end(); } && !std::is_same_v<std::decay_t<C>, std::string>) {
-    std::string out; for (const auto& s : xs) out += al_str(s); return out;
-  } else { (void)xs; return {}; }
-}
-inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<char>(b & 255)); }
 
 [[nodiscard]] AlVal xa_air_m4b_tramp_start_prefix_ir_a(auto acc);
 [[nodiscard]] AlVal xa_air_m4b_tramp_start_prefix_ir_b_opts(auto dd_p, auto sse41_p, auto acc);
@@ -2295,15 +2289,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   );
 }
 
-/// Drop the first n elements of list xs (tail-recursive).
-[[nodiscard]] AlVal xa_air_m4b_drop_n(auto n, auto xs) {
-  if ((n <= int64_t{0}) || al_is_null(xs)) {
-    return xs;
-  } else {
-    return xa_air_m4b_drop_n((n - int64_t{1}), al_tail(xs));
-  }
-}
-
 /// Patch forward numeric M4b try/unwind IR for tc-r15: push 15 (18 15) becomes push-i 7 (20 7); r15 save/reload is dropped.
 /// The 14-instruction realigned arena-unwind call of rt_unwind_return (push rdi; push r9; ...; pop rdi) becomes a call
 /// to rt_m4b_ur_arena_r15, an rbp-framed helper whose Win64 SEH record can describe its dynamic stack alignment.
@@ -2323,7 +2308,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
       al_equal(al_nth(int64_t{8}, ir), al_list(int64_t{9}, "rt_arena_unwind_to")) &&
       al_equal(al_nth(int64_t{13}, ir), al_list(int64_t{19}, int64_t{7}))) {
       return xa_air_m4b_patch_r15_try_loop(
-        xa_air_m4b_drop_n(int64_t{14}, ir),
+        xa_gtyp_drop_n(int64_t{14}, ir),
         al_cons(al_list(int64_t{9}, "rt_m4b_ur_arena_r15"), acc)
       );
     } else if (al_equal(ins, al_list(int64_t{71}, int64_t{392}, int64_t{15})) ||
@@ -3032,16 +3017,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   return xa_air_m4b_trampoline_ir_opts(nullptr);
 }
 
-/// Concatenate a list of raw byte integers into a binary string for `(ascii ...)`.
-// local
-[[nodiscard]] AlVal xa_rt_bmi2_bytes(auto bs, auto acc) {
-  if (al_is_null(bs)) {
-    return al_bytes_concat(al_reverse(acc));
-  } else {
-    return xa_rt_bmi2_bytes(al_tail(bs), al_cons(al_bytes_byte(al_head(bs)), acc));
-  }
-}
-
 /// Environment key whose value `1` makes `rt_ffi_bmi2_probe` pick the portable LEB128/ZigZag path (14 bytes).
 [[nodiscard]] AlVal xa_rt_bmi2_env_key() {
   return "ALIEN_NO_BMI2=";
@@ -3130,11 +3105,11 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 /// Emit `rt_ffi_leb128_dec_bmi2` part A: frameless 1-byte single fast path + bulk ZigZag array PEXT loop.
 // local
 [[nodiscard]] AlVal xa_rt_ffi_bmi2_dec_arr_onto(auto acc) {
-  const auto pext_rax_r11 = xa_rt_bmi2_bytes(
+  const auto pext_rax_r11 = xa_md_bytes_loop(
     sexp(int64_t{196}, int64_t{194}, int64_t{250}, int64_t{245}, int64_t{195}),
     nullptr
   );
-  const auto pext_rax_rbx = xa_rt_bmi2_bytes(
+  const auto pext_rax_rbx = xa_md_bytes_loop(
     sexp(int64_t{196}, int64_t{226}, int64_t{250}, int64_t{245}, int64_t{195}),
     nullptr
   );
@@ -3264,11 +3239,11 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 /// Emit `rt_ffi_leb128_dec_bmi2` part B: multi-byte single scalar PEXT decoder (-1 unsigned, -2 zigzag) + exit.
 // local
 [[nodiscard]] AlVal xa_rt_ffi_bmi2_dec_one_onto(auto acc) {
-  const auto pext_rax_r11 = xa_rt_bmi2_bytes(
+  const auto pext_rax_r11 = xa_md_bytes_loop(
     sexp(int64_t{196}, int64_t{194}, int64_t{250}, int64_t{245}, int64_t{195}),
     nullptr
   );
-  const auto pext_rax_rbx = xa_rt_bmi2_bytes(
+  const auto pext_rax_rbx = xa_md_bytes_loop(
     sexp(int64_t{196}, int64_t{226}, int64_t{250}, int64_t{245}, int64_t{195}),
     nullptr
   );

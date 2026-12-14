@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 340 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 334 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -19,17 +19,8 @@ fn al_div(a: i64, b: i64) -> i64 { let q = a / b; if a % b != 0 && ((a < 0) != (
 fn al_mod(a: i64, b: i64) -> i64 { let m = a % b; if m != 0 && ((m < 0) != (b < 0)) { m + b } else { m } } // floored
 
 // local
-fn xa_simd_bytes_loop(bs: Val, acc: Val) -> Val {
-    if bs.is_none() {
-        bytes_concat(reverse(acc))
-    } else {
-        xa_simd_bytes_loop(tail(bs), cons(bytes_byte(head(bs)), acc))
-    }
-}
-
-// local
 fn xa_simd_emit(acc: Val, bs: Val) -> Val {
-    xa_asm(acc, ascii(xa_simd_bytes_loop(bs, None)))
+    xa_asm(acc, ascii(xa_md_bytes_loop(bs, None)))
 }
 
 // local
@@ -44,11 +35,6 @@ fn xa_simd_le_loop(v: Val, n: Val, acc: Val) -> Val {
 // local
 fn xa_simd_le(v: Val, n: Val) -> Val {
     xa_simd_le_loop(v, n, None)
-}
-
-// local
-fn xa_simd_modrm(reg: Val, rm: Val) -> Val {
-    (192 + (al_mod(reg, 8) * 8) + al_mod(rm, 8))
 }
 
 // local
@@ -126,29 +112,18 @@ fn xa_simd_store_u32s(acc: Val, tmp: Val, off: Val, ws: Val) -> Val {
     }
 }
 
-/// EVEX prefix bytes (62 P0 P1 P2, unmasked, no broadcast) for vector length `ll` (0 xmm, 1 ymm, 2 zmm).
-// local
-fn xa_simd_evp(ll: Val, pp: Val, mm: Val, w: Val, v: Val, reg: Val, rm: Val, mem: Val) -> Val {
-    vec![
-        98,
-        ((if ((reg & 8) == 0) { 128 } else { 0 }) + (if (al_truthy(&(mem)) || (rm < 16)) { 64 } else { 0 }) + (if ((rm & 8) == 0) { 32 } else { 0 }) + (if (reg < 16) { 16 } else { 0 }) + mm),
-        ((w * 128) + ((15 - (v & 15)) * 8) + 4 + pp),
-        ((ll * 32) + (if (v < 16) { 8 } else { 0 }))
-    ]
-}
-
 // local
 fn xa_simd_ev(acc: Val, ll: Val, pp: Val, mm: Val, w: Val, v: Val, opc: Val, reg: Val, rm: Val, imm: Val) -> Val {
     xa_simd_emit(acc, append(
-        xa_simd_evp(ll, pp, mm, w, v, reg, rm, None),
-        cons(opc, cons(xa_simd_modrm(reg, rm), (if (imm < 0) { None } else { vec![imm] })))
+        xa_aead_evp(ll, pp, mm, w, v, reg, rm, None),
+        cons(opc, cons(xa_md_modrm(reg, rm), (if (imm < 0) { None } else { vec![imm] })))
     ))
 }
 
 // local
 fn xa_simd_evm(acc: Val, ll: Val, pp: Val, mm: Val, w: Val, v: Val, opc: Val, reg: Val, base: Val, disp: Val, n: Val, imm: Val) -> Val {
     xa_simd_emit(acc, append(
-        xa_simd_evp(ll, pp, mm, w, v, reg, base, true),
+        xa_aead_evp(ll, pp, mm, w, v, reg, base, true),
         cons(opc, append(xa_simd_memopn(reg, base, disp, n), (if (imm < 0) { None } else { vec![imm] })))
     ))
 }
@@ -446,7 +421,7 @@ fn xa_simd_sse2(acc: Val, opc2: Val, dst: Val, src: Val) -> Val {
     let rx = xa_simd_rex(dst, src);
     xa_simd_emit(acc, append(
         (if (rx == 64) { vec![102, 15] } else { vec![102, rx, 15] }),
-        vec![opc2, xa_simd_modrm(dst, src)]
+        vec![opc2, xa_md_modrm(dst, src)]
     ))
 }
 
@@ -455,7 +430,7 @@ fn xa_simd_sse38(acc: Val, opc3: Val, dst: Val, src: Val) -> Val {
     let rx = xa_simd_rex(dst, src);
     xa_simd_emit(acc, append(
         (if (rx == 64) { vec![102, 15, 56] } else { vec![102, rx, 15, 56] }),
-        vec![opc3, xa_simd_modrm(dst, src)]
+        vec![opc3, xa_md_modrm(dst, src)]
     ))
 }
 
@@ -464,7 +439,7 @@ fn xa_simd_sse3a(acc: Val, opc3: Val, dst: Val, src: Val, imm: Val) -> Val {
     let rx = xa_simd_rex(dst, src);
     xa_simd_emit(acc, append(
         (if (rx == 64) { vec![102, 15, 58] } else { vec![102, rx, 15, 58] }),
-        vec![opc3, xa_simd_modrm(dst, src), imm]
+        vec![opc3, xa_md_modrm(dst, src), imm]
     ))
 }
 
@@ -508,7 +483,7 @@ fn xa_simd_pslldq(acc: Val, dst: Val, imm: Val) -> Val {
     let rx = xa_simd_rex(0, dst);
     xa_simd_emit(acc, append(
         (if (rx == 64) { vec![102, 15] } else { vec![102, rx, 15] }),
-        vec![115, xa_simd_modrm(7, dst), imm]
+        vec![115, xa_md_modrm(7, dst), imm]
     ))
 }
 
@@ -539,7 +514,7 @@ fn xa_simd_rorx(acc: Val, dst: Val, src: Val, imm: Val) -> Val {
         ((if (dst >= 8) { 0 } else { 128 }) + 64 + (if (src >= 8) { 0 } else { 32 }) + 3),
         251,
         240,
-        xa_simd_modrm(dst, src),
+        xa_md_modrm(dst, src),
         imm
     ])
 }
@@ -551,7 +526,7 @@ fn xa_simd_mulx(acc: Val, hi: Val, lo: Val, src: Val) -> Val {
         ((if (hi >= 8) { 0 } else { 128 }) + 64 + (if (src >= 8) { 0 } else { 32 }) + 2),
         (128 + ((15 - lo) * 8) + 3),
         246,
-        xa_simd_modrm(hi, src)
+        xa_md_modrm(hi, src)
     ])
 }
 
@@ -1738,8 +1713,8 @@ fn xa_simd_vcc_qr2(acc: Val, x0: Val, x1: Val, y0: Val, y1: Val, z0: Val, z1: Va
 
 // local
 fn xa_simd_vcc_qr2_st(acc: Val, x0: Val, x1: Val, y0: Val, y1: Val, z0: Val, z1: Val, rot: Val, pv: Val) -> Val {
-    let p1 = xa_simd_push_n(xa_simd_zaddd(xa_simd_zaddd(acc, x0, x0, y0), x1, x1, y1), pv, 1);
-    let p2 = xa_simd_push_n(xa_simd_zxor(xa_simd_zxor(head(p1), z0, z0, x0), z1, z1, x1), tail(p1), 1);
+    let p1 = xa_aead_push_n(xa_simd_zaddd(xa_simd_zaddd(acc, x0, x0, y0), x1, x1, y1), pv, 1);
+    let p2 = xa_aead_push_n(xa_simd_zxor(xa_simd_zxor(head(p1), z0, z0, x0), z1, z1, x1), tail(p1), 1);
     cons(xa_simd_zprold(xa_simd_zprold(head(p2), z0, z0, rot), z1, z1, rot), tail(p2))
 }
 
@@ -1775,7 +1750,7 @@ fn xa_simd_vcc_dround_st(acc: Val, pv: Val) -> Val {
     let p13 = xa_simd_vcc_qr2_st(head(p12), 10, 11, 15, 12, 5, 6, 7, tail(p12));
     let p14 = xa_simd_vcc_qr2_st(head(p13), 2, 3, 7, 4, 13, 14, 8, tail(p13));
     let p15 = xa_simd_vcc_qr2_st(head(p14), 8, 9, 13, 14, 7, 4, 7, tail(p14));
-    head(xa_simd_push_n(head(p15), tail(p15), 64))
+    head(xa_aead_push_n(head(p15), tail(p15), 64))
 }
 
 /// Load initial vertical ChaCha20 state zmm0..15 from S_INIT + counter zmm30.
@@ -2423,26 +2398,12 @@ fn xa_simd_sha512_rnd(acc: Val, t: Val, sv: Val, bc: Val, ab: Val) -> Val {
 }
 
 // local
-fn xa_simd_sha512_rot(sv: Val) -> Val {
-    vec![nth(7, sv), nth(0, sv), nth(1, sv), nth(2, sv), nth(3, sv), nth(4, sv), nth(5, sv), nth(6, sv)]
-}
-
-// local
-fn xa_simd_push_n(acc: Val, xs: Val, n: Val) -> Val {
-    if ((n == 0) || xs.is_none()) {
-        cons(acc, xs)
-    } else {
-        xa_simd_push_n(cons(head(xs), acc), tail(xs), (n - 1))
-    }
-}
-
-// local
 fn xa_simd_interleave(acc: Val, r: Val, v: Val) -> Val {
     if (r.is_none() && v.is_none()) {
         acc
     } else {
-        let pr = xa_simd_push_n(acc, r, 4);
-        let pv = xa_simd_push_n(head(pr), v, 1);
+        let pr = xa_aead_push_n(acc, r, 4);
+        let pv = xa_aead_push_n(head(pr), v, 1);
         xa_simd_interleave(head(pv), tail(pr), tail(pv))
     }
 }
@@ -2454,10 +2415,10 @@ fn xa_simd_sha512_16(acc: Val, s: Val, sv: Val, bc: Val, ab: Val, sched: Val) ->
         acc
     } else {
         let t0 = (4 * s);
-        let sv1 = xa_simd_sha512_rot(sv);
-        let sv2 = xa_simd_sha512_rot(sv1);
-        let sv3 = xa_simd_sha512_rot(sv2);
-        let sv4 = xa_simd_sha512_rot(sv3);
+        let sv1 = xa_aead_sha512_rot(sv);
+        let sv2 = xa_aead_sha512_rot(sv1);
+        let sv3 = xa_aead_sha512_rot(sv2);
+        let sv4 = xa_aead_sha512_rot(sv3);
         let r = reverse(xa_simd_sha512_rnd(xa_simd_sha512_rnd(xa_simd_sha512_rnd(xa_simd_sha512_rnd(None, t0, sv, bc, ab), (t0 + 1), sv1, ab, bc), (t0 + 2), sv2, bc, ab), (t0 + 3), sv3, ab, bc));
         let v = (if al_truthy(&(sched)) { reverse(xa_simd_sha512_sched4(None, s)) } else { None });
         let a1 = xa_simd_interleave(acc, r, v);
@@ -3226,9 +3187,9 @@ fn xa_simd_zrnd3_stitch(acc: Val, r: Val, nr: Val, g: Val, k: Val) -> Val {
     let o = (if (r == 0) { 239 } else { (if (r == nr) { 221 } else { 220 }) });
     let rk = (16 + r);
     let a0 = xa_simd_z3(xa_simd_z3(xa_simd_z3(acc, m, 0, o, 0, 0, rk, -1), m, 0, o, 1, 1, rk, -1), m, 0, o, 2, 2, rk, -1);
-    let pr = xa_simd_push_n(a0, g, k);
+    let pr = xa_aead_push_n(a0, g, k);
     if (r == nr) {
-        head(xa_simd_push_n(head(pr), tail(pr), 1000000))
+        head(xa_aead_push_n(head(pr), tail(pr), 1000000))
     } else {
         xa_simd_zrnd3_stitch(head(pr), (r + 1), nr, tail(pr), k)
     }
@@ -3319,15 +3280,6 @@ pub fn xa_aead_gcm_ztail(acc: Val, nr: Val, p: Val) -> Val {
     )
 }
 
-/// Keccak rho rotation count of lane i = x + 5y.
-// local
-fn xa_simd_kk_rho(i: Val) -> Val {
-    nth(
-        i,
-        vec![0, 1, 62, 28, 27, 36, 44, 6, 55, 20, 3, 10, 43, 25, 39, 41, 45, 15, 21, 8, 18, 2, 61, 56, 14]
-    )
-}
-
 /// Load lanes i..24 into xmm(i..24) from [base + 8*i] via EVEX vmovq.
 // local
 fn xa_simd_kk_load(acc: Val, base: Val, i: Val) -> Val {
@@ -3399,7 +3351,7 @@ fn xa_simd_kk_rhopi_lp(acc: Val, cyc: Val) -> Val {
         let dst = head(cyc);
         let src = head(tail(cyc));
         let a0 = xa_simd_xxorq(acc, 31, src, xa_simd_kk_dreg(src));
-        xa_simd_kk_rhopi_lp(xa_simd_xprolq(a0, dst, 31, xa_simd_kk_rho(src)), tail(cyc))
+        xa_simd_kk_rhopi_lp(xa_simd_xprolq(a0, dst, 31, xa_pq_kk_rho(src)), tail(cyc))
     }
 }
 
@@ -3668,7 +3620,7 @@ fn xa_simd_vxp(l: Val, pp: Val, mm: Val, w: Val, v: Val, reg: Val, rm: Val) -> V
 fn xa_simd_vx(acc: Val, l: Val, pp: Val, mm: Val, w: Val, v: Val, opc: Val, reg: Val, rm: Val, imm: Val) -> Val {
     xa_simd_emit(acc, append(
         xa_simd_vxp(l, pp, mm, w, v, reg, rm),
-        cons(opc, cons(xa_simd_modrm(reg, rm), (if (imm < 0) { None } else { vec![imm] })))
+        cons(opc, cons(xa_md_modrm(reg, rm), (if (imm < 0) { None } else { vec![imm] })))
     ))
 }
 
@@ -4204,7 +4156,7 @@ fn xa_p384_adx(acc: Val, pfx: Val, dst: Val, src: Val) -> Val {
         15,
         56,
         246,
-        xa_simd_modrm(dst, src)
+        xa_md_modrm(dst, src)
     ])
 }
 

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 293 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 292 fns, 0 structs | 0 effectful]
 # effects: pmap=3
 from __future__ import annotations
 # Alien semantics helpers used below
@@ -1012,7 +1012,6 @@ def xa_tgt_win64_abi_p(td):
     return (xa_tgt_windows_p(td) if al_truthy(xa_tgt_x64_p(td)) else None)
 
 # Return true when target impl-chain list contains tag string.
-# local
 def xa_tgt_impl_has_p(xs, tag):
     if (xs is None):
         return None
@@ -2098,13 +2097,6 @@ def xa_air_v_dst_name(d):
     else:
         return None
 
-# Safely extracts the AIR type from a (name type) instruction destination.
-def xa_air_v_dst_type(d):
-    if (pairp(d) and pairp(tail(d))):
-        return nth(1, d)
-    else:
-        return None
-
 # Safely extracts the leading tag symbol (var, imm-i, blk-ref, etc.) from a parsed operand.
 def xa_air_v_op_tag(op):
     if pairp(op):
@@ -2498,7 +2490,7 @@ def xa_air_v_check_inst_typing_w13(inst, valtbl, fn_name, blk_name, errs):
     args = xa_air_inst_args(inst)
     dsts = xa_air_inst_dsts(inst)
     src = xa_air_inst_src(inst)
-    d0ty = (xa_air_v_dst_type(head(dsts)) if (pairp(dsts) and (tail(dsts) is None)) else None)
+    d0ty = (xa_air_v_param_type(head(dsts)) if (pairp(dsts) and (tail(dsts) is None)) else None)
     nargs = xa_list_len(args)
     t0 = (xa_air_v_op_type(nth(0, args), valtbl) if (nargs >= 1) else None)
     t1 = (xa_air_v_op_type(nth(1, args), valtbl) if (nargs >= 2) else None)
@@ -2606,7 +2598,7 @@ def xa_air_v_count_mv_dsts(dsts, gcnt, fcnt):
     if (dsts is None):
         return cons(gcnt, fcnt)
     else:
-        ty = xa_air_v_dst_type(head(dsts))
+        ty = xa_air_v_param_type(head(dsts))
         if al_truthy(xa_air_v_fp_type_p(ty)):
             return xa_air_v_count_mv_dsts(tail(dsts), gcnt, al_wrap((fcnt + 1)))
         else:
@@ -3174,7 +3166,7 @@ def xa_air_rot_half(ins, valtbl):
     if ((al_equal(op, "l.shl") or al_equal(op, "l.shr")) and
         pairp(ds) and
         (tail(ds) is None) and
-        al_truthy(xa_air_type_eq_p(xa_air_v_dst_type(head(ds)), "i64")) and
+        al_truthy(xa_air_type_eq_p(xa_air_v_param_type(head(ds)), "i64")) and
         pairp(args) and
         pairp(tail(args)) and
         (tail(tail(args)) is None) and
@@ -3202,7 +3194,7 @@ def xa_air_rot_comb(ins, a, b):
     if ((al_equal(op, "l.or") or al_equal(op, "l.xor") or al_equal(op, "l.add")) and
         pairp(ds) and
         (tail(ds) is None) and
-        al_truthy(xa_air_type_eq_p(xa_air_v_dst_type(head(ds)), "i64")) and
+        al_truthy(xa_air_type_eq_p(xa_air_v_param_type(head(ds)), "i64")) and
         pairp(args) and
         pairp(tail(args)) and
         (tail(tail(args)) is None) and
@@ -3923,7 +3915,7 @@ def xa_air_v_check_isa_dsts(dsts, fn_name, blk_name, src, errs):
     if (dsts is None):
         return errs
     else:
-        ty = xa_air_v_dst_type(head(dsts))
+        ty = xa_air_v_param_type(head(dsts))
         e1 = (
             errs
             if al_truthy(xa_air_v_type_is_p(ty, "i64"))
@@ -4093,7 +4085,7 @@ def xa_air_v_p1_col_all(fparams, blocks, b: int, nb: int, bparams, b0_p: bool, i
             return xa_air_v_p1_col_all(None, blocks, b, nb, tail(bparams), b0_p, i, insts, ni, dsts, valtbl, pmap, nid, (has_ptr if al_truthy(has_ptr) else is_p))
     elif pairp(dsts):
         d = head(dsts)
-        is_p = xa_air_v_type_is_p(xa_air_v_dst_type(d), "ptr")
+        is_p = xa_air_v_type_is_p(xa_air_v_param_type(d), "ptr")
         nm = (xa_air_v_dst_name(d) if al_truthy(is_p) else None)
         if (al_truthy(is_p) and (not (nm in pmap))):
             return xa_air_v_p1_col_all(None, blocks, b, nb, None, None, i, insts, ni, tail(dsts), valtbl, map_put(pmap, nm, nid), al_wrap((nid + 1)), True)
@@ -4151,7 +4143,7 @@ def xa_air_v_p1_bs_add_ptrs(dsts, bs, pmap, nw: int):
         d = head(dsts)
         bit = (
             pmap.get(xa_air_v_dst_name(d))
-            if al_truthy(xa_air_v_type_is_p(xa_air_v_dst_type(d), "ptr"))
+            if al_truthy(xa_air_v_type_is_p(xa_air_v_param_type(d), "ptr"))
             else None
         )
         return xa_air_v_p1_bs_add_ptrs(tail(dsts), (bs if (bit is None) else xa_air_v_bs_set(bs, bit, nw)), pmap, nw)

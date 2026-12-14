@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 130 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 129 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -115,13 +115,7 @@ def xa_be_leaf_nojt_succs(tm):
     if (tm is None):
         return None
     else:
-        return xa_be_leaf_nojt_names(xa_be_leaf_iv_term_refs(tm), None)
-
-def xa_be_leaf_nojt_names(refs, acc):
-    if (refs is None):
-        return acc
-    else:
-        return xa_be_leaf_nojt_names(tail(refs), cons(nth(1, head(refs)), acc))
+        return xa_air_ipa_fwd_names(xa_be_leaf_iv_term_refs(tm), None)
 
 # True when block target is reachable from the worklist of block names (seen: names already expanded). An unknown
 # name counts as reaching target, so a malformed CFG keeps the jump tables.

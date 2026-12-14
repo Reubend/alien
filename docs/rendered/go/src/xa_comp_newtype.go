@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 180 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 178 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -272,11 +272,11 @@ func xaNtNestedRoots(forms any, acc any) any {
 		return acc
 	} else if (alEqual(xaNtHeadCand(alHead(forms)), "module") &&
 		pairp(alTail(alHead(forms))) &&
-		alTruthy(xaProperListP(alHead(forms)))) {
+		alTruthy(xaAsmProperListP(alHead(forms)))) {
 		return xaNtNestedRoots(xaRevPrepend(alTail(alTail(alHead(forms))), alTail(forms)), acc)
 	} else if alTruthy(xaNtHeadAnyP(xaNtHeadCand(alHead(forms)))) {
 		return xaNtNestedRoots(alTail(forms), acc)
-	} else if (pairp(alHead(forms)) && alTruthy(xaProperListP(alHead(forms)))) {
+	} else if (pairp(alHead(forms)) && alTruthy(xaAsmProperListP(alHead(forms)))) {
 		return xaNtNestedRoots(alTail(forms), xaRevPrepend(alTail(alHead(forms)), acc))
 	} else {
 		return xaNtNestedRoots(alTail(forms), acc)
@@ -287,7 +287,7 @@ func xaNtNestedRoots(forms any, acc any) any {
 func xaNtCaseBodies(cls any, stk any) any {
 	if (pairp(cls) == nil) {
 		return stk
-	} else if (pairp(alHead(cls)) && alTruthy(xaProperListP(alHead(cls)))) {
+	} else if (pairp(alHead(cls)) && alTruthy(xaAsmProperListP(alHead(cls)))) {
 		return xaNtCaseBodies(alTail(cls), xaRevPrepend(alTail(alHead(cls)), stk))
 	} else {
 		return xaNtCaseBodies(alTail(cls), stk)
@@ -327,11 +327,11 @@ func xaNtChkNested(cur any, stk any) any {
 		stk2 := func() any { if (alTail(cur) == nil) { return stk }; return alCons(alTail(cur), stk) }()
 		if alTruthy(xaStrIn(hn, "quote", "quasiquote")) {
 			return xaNtChkNested(alTail(cur), stk)
-		} else if (alEqual(hn, "case") && pairp(alTail(e)) && alTruthy(xaProperListP(e))) {
+		} else if (alEqual(hn, "case") && pairp(alTail(e)) && alTruthy(xaAsmProperListP(e))) {
 			return xaNtChkNested(alCons(nth(1, e), xaNtCaseBodies(alTail(alTail(e)), nil)), stk2)
 		} else if (alTruthy(xaNtHeadAnyP(hn)) && pairp(alTail(e)) && pairp(alTail(alTail(e)))) {
 			return xaNtNestedErr()
-		} else if alTruthy(xaProperListP(e)) {
+		} else if alTruthy(xaAsmProperListP(e)) {
 			return xaNtChkNested(e, stk2)
 		} else {
 			return xaNtChkNested(alTail(cur), stk)
@@ -533,7 +533,7 @@ func xaNtChkHdr(hdr any) any {
 		} else {
 			return xaNtErr(alCat("invalid type name ", formatSexp(hdr)))
 		}
-	} else if (pairp(hdr) && alTruthy(xaProperListP(hdr)) && alTruthy(xaNtValidTypeIdentP(alHead(hdr)))) {
+	} else if (pairp(hdr) && alTruthy(xaAsmProperListP(hdr)) && alTruthy(xaNtValidTypeIdentP(alHead(hdr)))) {
 		if pairp(alTail(hdr)) {
 			return xaNtChkTparams(alTail(hdr), []any{stringDowncase(alStr(alHead(hdr)))})
 		} else {
@@ -548,7 +548,7 @@ func xaNtChkHdr(hdr any) any {
 func xaNtChkBase(base any) any {
 	if (alTruthy(xaNtValidTypeSymP(base)) ||
 		(pairp(base) &&
-			alTruthy(xaProperListP(base)) &&
+			alTruthy(xaAsmProperListP(base)) &&
 			alTruthy(xaNtValidTypeSymP(alHead(base))) &&
 			pairp(alTail(base)))) {
 		return true
@@ -615,7 +615,7 @@ func xaNtChkNoLenParam(stk any, tps any) any {
 		t0 := alHead(stk)
 		ls := xaNtLenSlot(t0)
 		_l := func() any { if (ls == nil) { return true }; return xaNtChkLenExpr([]any{ls}, tps) }()
-		if (pairp(t0) && alTruthy(xaProperListP(t0))) {
+		if (pairp(t0) && alTruthy(xaAsmProperListP(t0))) {
 			return xaNtChkNoLenParam(xaRevPrepend(t0, alTail(stk)), tps)
 		} else {
 			return xaNtChkNoLenParam(alTail(stk), tps)
@@ -636,7 +636,7 @@ func xaNtHdrTparams(hdr any, acc any) any {
 
 // Validates one declaration and returns its carrier `(struct Hdr (field (__xa_ntbase Base)))`.
 func xaNtDesugarForm(f any) any {
-	if (alAnd(xaProperListP(f), func() any { return (pairp(alTail(f)) && pairp(alTail(alTail(f)))) }) == nil) {
+	if (alAnd(xaAsmProperListP(f), func() any { return (pairp(alTail(f)) && pairp(alTail(alTail(f)))) }) == nil) {
 		return xaNtErr("expected (newtype Name BaseType [field-name])")
 	} else {
 		hdr := nth(1, f)
@@ -812,7 +812,7 @@ func xaNtMentionsP(stk any, tps any) any {
 		(!(alHead(stk) == nil)) &&
 		alTruthy(member(stringDowncase(alStr(alHead(stk))), tps))) {
 		return true
-	} else if (pairp(alHead(stk)) && alTruthy(xaProperListP(alHead(stk)))) {
+	} else if (pairp(alHead(stk)) && alTruthy(xaAsmProperListP(alHead(stk)))) {
 		return xaNtMentionsP(xaRevPrepend(alHead(stk), alTail(stk)), tps)
 	} else {
 		return xaNtMentionsP(alTail(stk), tps)
@@ -1049,16 +1049,11 @@ func xaNtHelperSeed(ns any, st any, hm any) any {
 	if (ns == nil) {
 		return hm
 	} else {
-		return xaNtHelperSeed(alTail(ns), st, xaNtHelperPut(xaNtHelperNames(alHead(ns), st), alHead(ns), hm))
-	}
-}
-
-// Adds helper names `hs` of newtype `n` to helper map `hm`.
-func xaNtHelperPut(hs any, n any, hm any) any {
-	if (hs == nil) {
-		return hm
-	} else {
-		return xaNtHelperPut(alTail(hs), n, xaSbPut(alHead(hs), n, hm))
+		return xaNtHelperSeed(
+			alTail(ns),
+			st,
+			xaAirLSccStoreEff(xaNtHelperNames(alHead(ns), st), alHead(ns), hm),
+		)
 	}
 }
 
@@ -2020,7 +2015,7 @@ func xaNtGrefStep(da any, dk any, subst any, st any, rem any) any {
 	} else if alEqual(alHead(dk), "?") {
 		return alCons(alCons(func() any { if (pairp(da) && alEqual(alHead(da), "?")) { return nth(1, da) }; return da }(), nth(1, dk)), rem)
 	} else if (pairp(da) && alEqual(alHead(da), "or")) {
-		return xaNtGrefEach(nth(1, da), dk, rem)
+		return xaNtGrefPushPol(nth(1, da), dk, rem)
 	} else if alEqual(alHead(dk), "or") {
 		return xaNtGrefToEach(da, nth(1, dk), rem)
 	} else if (pairp(da) == nil) {
@@ -2076,7 +2071,7 @@ func xaNtGrefRecPairs(da any, dk any, subst any, rem any) any {
 	fa := xaGtrecFlat(da, subst)
 	fk := xaGtrecFlat(dk, subst)
 	c := xaGtrecCmp(xaGtrecFFields(fa), xaGtrecFFields(fk), true, nil, nil, nil)
-	return xaGtrecPushPairs(
+	return xaObjWasmBs(
 		nth(1, c),
 		func() any { if (alTruthy(nth(1, fa)) && (nth(2, fa) == nil)) { return xaNtGrefUnknownFields(nth(3, c), rem) }; return rem }(),
 	)
@@ -2121,7 +2116,7 @@ func xaNtGrefElems(da any, dk any, subst any, rem any) any {
 	} else if (alTruthy(xaNtGrefAppP(da, "list")) && alTruthy(xaNtGrefAppP(dk, "pair"))) {
 		return alCons(alCons(alHead(nth(2, da)), alHead(nth(2, dk))), alCons(alCons(da, xaNthSafe(1, nth(2, dk))), rem))
 	} else if (alTruthy(xaGtrecTermP(da)) && alTruthy(xaNtGrefAppP(dk, "map"))) {
-		return xaNtGrefEach(
+		return xaNtGrefPushPol(
 			xaGtrecFieldTypes(xaGtrecFFields(xaGtrecFlat(da, subst)), nil),
 			xaNthSafe(1, nth(2, dk)),
 			rem,
@@ -2152,22 +2147,13 @@ func xaNtGrefSeqPairs(sa any, sk any, rem any) any {
 	if ((sa == nil) || (sk == nil)) {
 		return rem
 	} else if alEqual(alHead(sk), "hom") {
-		return xaNtGrefEach(alTail(sa), nth(1, sk), rem)
+		return xaNtGrefPushPol(alTail(sa), nth(1, sk), rem)
 	} else if alEqual(alHead(sa), "hom") {
 		return xaNtGrefToEach(nth(1, sa), alTail(sk), rem)
 	} else if alEqual(xaListLen(alTail(sa)), xaListLen(alTail(sk))) {
 		return xaNtGrefZip(alTail(sa), alTail(sk), rem)
 	} else {
 		return rem
-	}
-}
-
-// Pushes `(a . k)` for every actual term `a` of `as` against expected term `k` onto `rem`.
-func xaNtGrefEach(as any, k any, rem any) any {
-	if (pairp(as) == nil) {
-		return rem
-	} else {
-		return xaNtGrefEach(alTail(as), k, alCons(alCons(alHead(as), k), rem))
 	}
 }
 
@@ -2500,7 +2486,7 @@ func xaNtRwRef(n any, raw any, pfx any, stbl any) any {
 func xaNtBangOf(b any) any {
 	if (symbolp(b) && (!(b == nil))) {
 		return alSym(alCat("!", alStr(b)))
-	} else if (pairp(b) && alTruthy(xaProperListP(b)) && symbolp(alHead(b)) && (!(alHead(b) == nil))) {
+	} else if (pairp(b) && alTruthy(xaAsmProperListP(b)) && symbolp(alHead(b)) && (!(alHead(b) == nil))) {
 		return alCons(alSym(alCat("!", alStr(alHead(b)))), alTail(b))
 	} else {
 		return nil
@@ -2566,7 +2552,7 @@ func xaNtRwType(t0 any, stbl any) any {
 				stbl,
 			)
 		}
-	} else if (pairp(t0) && alTruthy(xaProperListP(t0))) {
+	} else if (pairp(t0) && alTruthy(xaAsmProperListP(t0))) {
 		r := xaNtHeadRef(alHead(t0), stbl)
 		if (r == nil) {
 			return xaNtRwTypes(t0, stbl, nil)
@@ -2637,7 +2623,9 @@ func xaNtRwBinds(bs any, stbl any, acc any) any {
 			stbl,
 			alCons(alCons(alCons(alHead(lhs), alCons(xaNtRwType(nth(1, lhs), stbl), xaNtRwList(alTail(alTail(lhs)), stbl, nil))), xaNtRwList(alTail(b), stbl, nil)), acc),
 		)
-	} else if (pairp(alHead(bs)) && alTruthy(xaProperListP(alHead(bs))) && alEqual(xaListLen(alHead(bs)), 3)) {
+	} else if (pairp(alHead(bs)) &&
+		alTruthy(xaAsmProperListP(alHead(bs))) &&
+		alEqual(xaListLen(alHead(bs)), 3)) {
 		b := alHead(bs)
 		return xaNtRwBinds(
 			alTail(bs),
@@ -2657,7 +2645,7 @@ func xaNtTypedBindP(b any) any {
 		pairp(b),
 		func() any {
 			return alAnd(
-				xaProperListP(b),
+				xaAsmProperListP(b),
 				func() any {
 					return alAnd(
 						alEqual(xaListLen(b), 2),
@@ -2666,7 +2654,7 @@ func xaNtTypedBindP(b any) any {
 								pairp(alHead(b)),
 								func() any {
 									return alAnd(
-										xaProperListP(alHead(b)),
+										xaAsmProperListP(alHead(b)),
 										func() any {
 											return ((xaListLen(alHead(b)) >= 2) && symbolp(alHead(alHead(b))) && (!(alHead(alHead(b)) == nil)))
 										},
@@ -2692,7 +2680,7 @@ func xaNtRwExpr(e any, stbl any) any {
 		pairp(alTail(e)) &&
 		pairp(alTail(alTail(e)))) {
 		return alCons(alHead(e), alCons(nth(1, e), alCons(xaNtRwParams(nth(2, e), stbl, nil), xaNtRwTail(alTail(alTail(alTail(e))), stbl))))
-	} else if (alEqual(hn, "lambda") && pairp(alTail(e)) && alTruthy(xaProperListP(nth(1, e)))) {
+	} else if (alEqual(hn, "lambda") && pairp(alTail(e)) && alTruthy(xaAsmProperListP(nth(1, e)))) {
 		return alCons(alHead(e), alCons(xaNtRwParams(nth(1, e), stbl, nil), xaNtRwTail(alTail(alTail(e)), stbl)))
 	} else if (alTruthy(xaStrIn(hn, "let", "let*", "par-let")) && pairp(alTail(e))) {
 		return alCons(alHead(e), alCons(xaNtRwBinds(nth(1, e), stbl, nil), xaNtRwList(alTail(alTail(e)), stbl, nil)))
@@ -2700,7 +2688,7 @@ func xaNtRwExpr(e any, stbl any) any {
 		return alCons(alHead(e), alCons(xaNtRwParams(nth(1, e), stbl, nil), xaNtRwList(alTail(alTail(e)), stbl, nil)))
 	} else if (alTruthy(xaStrIn(hn, "struct", "defstruct")) && pairp(alTail(e)) && (xaNtCarrierP(e) == nil)) {
 		return alCons(alHead(e), alCons(nth(1, e), xaNtRwParams(alTail(alTail(e)), stbl, nil)))
-	} else if (alTruthy(xaStrIn(hn, "data", "defdata")) && pairp(alTail(e)) && alTruthy(xaProperListP(e))) {
+	} else if (alTruthy(xaStrIn(hn, "data", "defdata")) && pairp(alTail(e)) && alTruthy(xaAsmProperListP(e))) {
 		return alCons(alHead(e), alCons(nth(1, e), xaNtRwVariants(alTail(alTail(e)), stbl, nil)))
 	} else {
 		return xaNtRwList(e, stbl, nil)
@@ -2711,7 +2699,7 @@ func xaNtRwExpr(e any, stbl any) any {
 func xaNtRwVariants(vs any, stbl any, acc any) any {
 	if (vs == nil) {
 		return reverse(acc)
-	} else if (pairp(alHead(vs)) && alTruthy(xaProperListP(alHead(vs)))) {
+	} else if (pairp(alHead(vs)) && alTruthy(xaAsmProperListP(alHead(vs)))) {
 		return xaNtRwVariants(
 			alTail(vs),
 			stbl,
@@ -2760,12 +2748,12 @@ func xaNtRwTopList(forms any, stbl any, acc any) any {
 		ne := func() any {
 			if (alTruthy(xaStrIn(hn, "struct", "defstruct")) &&
 				pairp(alTail(e)) &&
-				alTruthy(xaProperListP(e)) &&
+				alTruthy(xaAsmProperListP(e)) &&
 				(xaNtCarrierP(e) == nil)) {
 				tpset := xaStrListToAvl(nth(2, xaParseTypeHdr(nth(1, e), "Struct error")), nil)
 				fs := xaMacRewriteFieldsTypePromote(xaMacStructFieldsInWith(e, stbl, tpset), stbl, tpset, nil)
 				return alCons(alHead(e), alCons(nth(1, e), xaNtRwParams(fs, stbl, nil)))
-			} else if (alTruthy(xaStrIn(hn, "data", "defdata")) && pairp(alTail(e)) && alTruthy(xaProperListP(e))) {
+			} else if (alTruthy(xaStrIn(hn, "data", "defdata")) && pairp(alTail(e)) && alTruthy(xaAsmProperListP(e))) {
 				tpset := xaStrListToAvl(nth(2, xaParseTypeHdr(nth(1, e), "Data error")), nil)
 				return alCons(alHead(e), alCons(nth(1, e), xaNtRwTopVariants(alTail(alTail(e)), stbl, tpset, nil)))
 			} else {
@@ -2782,7 +2770,7 @@ func xaNtRwTopVariants(vs any, stbl any, tpset any, acc any) any {
 		return reverse(acc)
 	} else if (pairp(vs) == nil) {
 		return xaRevPrepend(acc, vs)
-	} else if (pairp(alHead(vs)) && alTruthy(xaProperListP(alHead(vs)))) {
+	} else if (pairp(alHead(vs)) && alTruthy(xaAsmProperListP(alHead(vs)))) {
 		fs := xaMacRewriteFieldsTypePromote(alTail(alHead(vs)), stbl, tpset, nil)
 		return xaNtRwTopVariants(
 			alTail(vs),

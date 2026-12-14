@@ -59,7 +59,7 @@
   (let ((typmap (xa-mod-all-types-env env))
         (fntps (xa-nth-safe 11 env)))
     (if (and (pairp rawret)
-          (xa-proper-list-p rawret)
+          (xa-asm-proper-list-p rawret)
           (pairp (cdr rawret))
           (null (cdr (cdr rawret))))
       (let* ((t0 (car rawret))
@@ -170,7 +170,7 @@
 
 ;; Resolves the trait constraints of one header type parameter, leaving a plain or malformed one untouched.
 (def xa-mod-rw-hdr-tcon (p env)
-  (if (and (pairp p) (xa-proper-list-p p) (symbolp (car p)) (pairp (cdr p)))
+  (if (and (pairp p) (xa-asm-proper-list-p p) (symbolp (car p)) (pairp (cdr p)))
     (cons (car p) (xa-mod-rw-hdr-tnames (cdr p) env nil))
     p))
 
@@ -192,7 +192,7 @@
       (xa-mod-rw-where-cons (cdr cs) tpset env
         (cons (cond
                 ((xa-trmp-eq-con-p c) (cons (car c) (xa-mod-rw-type-all (cdr c) tpset env nil)))
-                ((and (pairp c) (xa-proper-list-p c) (symbolp (car c)) (not (null (car c))))
+                ((and (pairp c) (xa-asm-proper-list-p c) (symbolp (car c)) (not (null (car c))))
                  (cons (xa-mod-rw-sym (car c) nil nil env) (xa-mod-rw-type-all (cdr c) tpset env nil)))
                 (t c))
           acc)))))
@@ -203,7 +203,7 @@
 
 ;; Resolves the trait constraints of a definition header before it is qualified.
 (def xa-mod-rw-def-hdr-cons (hdr env)
-  (if (and (pairp hdr) (xa-proper-list-p hdr) (symbolp (car hdr)))
+  (if (and (pairp hdr) (xa-asm-proper-list-p hdr) (symbolp (car hdr)))
     (cons (car hdr) (xa-mod-rw-hdr-tcons (cdr hdr) env nil))
     hdr))
 
@@ -292,7 +292,7 @@
 
 ;; Qualifies a `defmacro` name and rewrites its body in macro-time hygiene mode (`xa-mod-env-mt`).
 (def xa-mod-rw-defmacro-form (f env)
-  (if (or (null (xa-proper-list-p f)) (< (xa-list-len f) 4) (null (symbolp (nth 1 f))))
+  (if (or (null (xa-asm-proper-list-p f)) (< (xa-list-len f) 4) (null (symbolp (nth 1 f))))
     (error "Malformed defmacro: expected (defmacro name (params...) body...)")
     (let* ((curmod (nth 0 env))
            (fnm (nth 1 f))
@@ -303,7 +303,7 @@
            (env2 (if (and (null curmod) (null (nth 4 env)) (null (nth 5 env)))
                    env
                    (xa-mod-env-mt env)))
-           (nbody (xa-mod-rw-exprs-rev (cdr (cdr (cdr f))) lex0 env2 nil)))
+           (nbody (xa-mod-rw-exprs-loop (cdr (cdr (cdr f))) lex0 env2 nil)))
       (cons 'defmacro (cons nfnm (cons ps nbody))))))
 
 ;; Qualifies the name a `trait` declaration binds inside a module (`Ord` -> `m/Ord`). A declared name is a
@@ -342,7 +342,7 @@
   (if (null (pairp cs))
     (reverse acc)
     (let ((c (car cs)))
-      (if (and (pairp c) (symbolp (car c)) (xa-proper-list-p c))
+      (if (and (pairp c) (symbolp (car c)) (xa-asm-proper-list-p c))
         (let ((elex (if (equal (string-downcase (str (car c))) "ensures") (xa-avl-put "result" t lex) lex)))
           (xa-mod-rw-trait-ctrs (cdr cs) lex env (cons (cons (car c) (xa-mod-rw-exprs (cdr c) elex env)) acc)))
         (xa-mod-rw-trait-ctrs (cdr cs) lex env (cons c acc))))))
@@ -370,7 +370,7 @@
     ((null (xa-tr-chk-trait-entry m tdisp)) m)
     ((xa-mod-trait-def-entry-p m)
      (xa-mod-rw-impl-method m curmod (xa-mod-env-with-tpset env tpset) tdisp))
-    ((null (and (pairp m) (symbolp (car m)) (not (null (car m))) (xa-proper-list-p m) (pairp (cdr m)))) m)
+    ((null (and (pairp m) (symbolp (car m)) (not (null (car m))) (xa-asm-proper-list-p m) (pairp (cdr m)))) m)
     (t
      (let* ((nm (xa-mod-rw-method-name (car m) curmod tdisp))
             (env1 (xa-mod-env-with-tpset env tpset))
@@ -401,7 +401,7 @@
 ;; trait validator to report.
 (def xa-mod-rw-super-spec (spec env)
   (cond
-    ((null (and (pairp spec) (xa-proper-list-p spec))) spec)
+    ((null (and (pairp spec) (xa-asm-proper-list-p spec))) spec)
     ((symbolp (car spec)) (xa-mod-rw-super-entry spec env))
     (t (xa-mod-rw-super-list spec env nil))))
 
@@ -415,7 +415,7 @@
 ;; Resolves one `(Super a)` entry of a `:super` clause: only the trait name is qualified, the declaring trait's
 ;; own type parameter stays exactly as written.
 (def xa-mod-rw-super-entry (e env)
-  (if (and (pairp e) (xa-proper-list-p e) (symbolp (car e)) (not (null (car e))))
+  (if (and (pairp e) (xa-asm-proper-list-p e) (symbolp (car e)) (not (null (car e))))
     (cons (xa-mod-rw-sym (car e) nil nil env) (cdr e))
     e))
 
@@ -425,7 +425,7 @@
 (def xa-mod-rw-trait-form (f env)
   (let* ((curmod (nth 0 env))
          (hdr (if (pairp (cdr f)) (nth 1 f) nil))
-         (_sh (if (and (xa-proper-list-p f) (pairp hdr) (xa-proper-list-p hdr) (symbolp (car hdr)))
+         (_sh (if (and (xa-asm-proper-list-p f) (pairp hdr) (xa-asm-proper-list-p hdr) (symbolp (car hdr)))
                 t
                 (error "Trait error: expected (trait (Name a) (method ((x a) ...) -> R) ...)")))
          (tdisp (string-downcase (str (car hdr))))
@@ -437,7 +437,7 @@
 ;; Qualifies one `(def method ((x T) ...) -> R body)` of an impl block: the method name is qualified by the
 ;; module writing the impl, and its signature, contracts and body are resolved in that module's scope.
 (def xa-mod-rw-impl-method (d curmod env tdisp)
-  (if (null (and (pairp d) (symbolp (car d)) (xa-proper-list-p d)
+  (if (null (and (pairp d) (symbolp (car d)) (xa-asm-proper-list-p d)
                (xa-str-in (string-downcase (str (car d))) "def" "defun" "def-" "defun-local")
                (pairp (cdr d)) (symbolp (nth 1 d)) (not (null (nth 1 d))) (pairp (cdr (cdr d)))))
     d
@@ -464,14 +464,14 @@
 ;; Qualifies a trait's `(:type Name Bound ...)` entry inside a module: the name becomes the member `m/Name` (the
 ;; spelling the module's type scope resolves `Name` to) and each bound resolves as a trait.
 (def xa-mod-rw-assoc-decl (e curmod env tdisp)
-  (if (and (xa-proper-list-p e) (pairp (cdr e)) (symbolp (nth 1 e)) (not (null (nth 1 e))))
+  (if (and (xa-asm-proper-list-p e) (pairp (cdr e)) (symbolp (nth 1 e)) (not (null (nth 1 e))))
     (cons (car e) (cons (xa-mod-rw-method-name (nth 1 e) curmod tdisp) (xa-mod-rw-hdr-tnames (cdr (cdr e)) env nil)))
     e))
 
 ;; Qualifies an impl's `(:type Name T)` binding: the name resolves as a type-scope member, `T` as a type (the
 ;; impl's own type parameters are already in the environment's type-parameter scope).
 (def xa-mod-rw-assoc-bind (e env)
-  (if (and (xa-proper-list-p e) (equal (xa-list-len e) 3) (symbolp (nth 1 e)) (not (null (nth 1 e))))
+  (if (and (xa-asm-proper-list-p e) (equal (xa-list-len e) 3) (symbolp (nth 1 e)) (not (null (nth 1 e))))
     (list (car e) (xa-mod-rw-sym (nth 1 e) (xa-nth-safe 11 env) t env) (xa-mod-rw-type (nth 2 e) (xa-nth-safe 11 env) env))
     e))
 
@@ -488,7 +488,7 @@
 (def xa-mod-rw-cimpl-form (f env)
   (let* ((curmod (nth 0 env))
          (hdr (if (pairp (cdr f)) (nth 1 f) nil))
-         (_sh (if (and (xa-proper-list-p f) (pairp hdr) (xa-proper-list-p hdr) (symbolp (car hdr))
+         (_sh (if (and (xa-asm-proper-list-p f) (pairp hdr) (xa-asm-proper-list-p hdr) (symbolp (car hdr))
                     (pairp (cdr hdr)))
                 t
                 (error "Impl error: expected (impl (Trait Type) (def method ((x T) ...) -> R body) ...)")))
@@ -507,14 +507,14 @@
   (let* ((curmod (nth 0 env))
          (tpsraw (nth 1 f))
          (hdr (nth 2 f))
-         (_sh (if (and (xa-proper-list-p f) (xa-proper-list-p tpsraw) (xa-proper-list-p hdr)
+         (_sh (if (and (xa-asm-proper-list-p f) (xa-asm-proper-list-p tpsraw) (xa-asm-proper-list-p hdr)
                     (symbolp (car hdr)) (pairp (cdr hdr)))
                 t
                 (error "Impl error: expected (impl ((a Trait) ...) (Trait (C a ...)) (def method ...) ...)")))
          (tpset (xa-mod-pimpl-tp-set tpsraw (xa-nth-safe 11 env)))
          (env1 (xa-mod-env-with-tpset env tpset))
          (tdisp (string-downcase (str (car hdr))))
-         (ntps (xa-mod-rw-pimpl-tps tpsraw env nil))
+         (ntps (xa-mod-rw-hdr-tcons tpsraw env nil))
          (ntr (xa-mod-rw-sym (car hdr) nil nil env))
          (ntys (xa-mod-rw-type-all (cdr hdr) tpset env1 nil))
          (nds (xa-mod-rw-impl-methods (cdr (cdr (cdr f))) curmod env1 tdisp nil)))
@@ -532,17 +532,6 @@
           ((and (pairp p) (symbolp (car p)) (not (null (car p))))
            (xa-avl-put (string-downcase (str (car p))) t acc))
           (t acc))))))
-
-;; Resolves the trait names constraining each type parameter of a parameterized impl through the module's
-;; scope (and the `:where` constraints after a keyword, as in a generic header), leaving a bare or malformed
-;; parameter for the trait validator to report.
-(def xa-mod-rw-pimpl-tps (ps env acc)
-  (cond
-    ((null ps) (reverse acc))
-    ((not (pairp ps)) (xa-rev-prepend acc ps))
-    ((xa-trmp-kw-p (car ps))
-     (xa-rev-prepend acc (cons (car ps) (xa-mod-rw-where-cons (cdr ps) (xa-mod-pimpl-tp-set (reverse acc) (xa-nth-safe 11 env)) env nil))))
-    (t (xa-mod-rw-pimpl-tps (cdr ps) env (cons (xa-mod-rw-hdr-tcon (car ps) env) acc)))))
 
 ;; Explicit-stack Pass 2 of module expansion returning `(rewritten-forms . top-unqual)`: flattens `module` bodies,
 ;; processes `import`s, emits helper copies, and qualifies forms while preserving top-level unqualified imports.
@@ -593,7 +582,7 @@
              (xa-mod-rw-top-list-u global-decls partial (cdr forms) env stk (cons (xa-mod-rw-defmacro-form f env) acc)))
             ((or (equal hn "struct") (equal hn "defstruct"))
              (let* ((hinfo (xa-parse-type-hdr (nth 1 f) "Struct error"))
-                    (_pchk (if (xa-proper-list-p f) t (error "Struct error: malformed struct form")))
+                    (_pchk (if (xa-asm-proper-list-p f) t (error "Struct error: malformed struct form")))
                     (tpset (xa-str-list-to-avl (nth 2 hinfo) nil))
                     (alltypmap (xa-mod-all-types-env env))
                     (alltyps (xa-mod-put-tdecls (xa-avl-keys-stk (list alltypmap) nil) alltypmap (xa-avl-put "__all_tparams" tpset global-decls)))
@@ -615,7 +604,7 @@
                     (nvs (xa-mod-rw-data-vars (cdr (cdr f)) curmod alltyps tpset env nil)))
                (xa-mod-rw-top-list-u global-decls partial (cdr forms) env stk (cons (cons 'data (cons nhdr nvs)) acc))))
             ((equal hn "type")
-             (if (or (null (xa-proper-list-p f)) (not (equal (xa-list-len f) 3)))
+             (if (or (null (xa-asm-proper-list-p f)) (not (equal (xa-list-len f) 3)))
                (error "Type error: expected (type Name Target)")
                (let* ((hinfo (xa-parse-type-hdr (nth 1 f) "Type error"))
                       (tpset (xa-str-list-to-avl (nth 2 hinfo) nil))
@@ -792,7 +781,7 @@
        (cond
          ((equal ks ":as") nil)
          ((equal ks ":only")
-          (if (or hasonly (null (pairp (cdr opts))) (null (xa-proper-list-p (nth 1 opts))))
+          (if (or hasonly (null (pairp (cdr opts))) (null (xa-asm-proper-list-p (nth 1 opts))))
             nil
             (let ((os (xa-mod-imp-only-set (nth 1 opts) nil)))
               (if (null os)
@@ -815,7 +804,7 @@
 
 ;; Extends `stbl` with exported type declarations brought into scope by an unqualified top-level `(import ...)`.
 (def xa-mod-imp-types-step (impform modmap stbl)
-  (if (or (null (xa-proper-list-p impform)) (null (pairp (cdr impform))) (null (symbolp (nth 1 impform))))
+  (if (or (null (xa-asm-proper-list-p impform)) (null (pairp (cdr impform))) (null (symbolp (nth 1 impform))))
     stbl
     (let ((mhit (xa-avl-get (string-downcase (str (nth 1 impform))) modmap)))
       (if (null mhit)
@@ -844,9 +833,9 @@
              (let* ((hinfo (xa-parse-type-hdr (nth 1 f) "Struct error"))
                     (sname (nth 0 hinfo))
                     (d0 (xa-avl-put sname t (xa-avl-put (cat "make-" sname) t (xa-avl-put (cat sname "-p") t defs))))
-                    (d1 (if (xa-proper-list-p f)
+                    (d1 (if (xa-asm-proper-list-p f)
                           (let ((fields (xa-mac-struct-fields-in-with f stbl (xa-str-list-to-avl (nth 2 hinfo) nil))))
-                            (if (xa-proper-list-p fields) (xa-mod-add-struct-defs sname fields d0) d0))
+                            (if (xa-asm-proper-list-p fields) (xa-mod-add-struct-defs sname fields d0) d0))
                           d0)))
                (xa-mod-top-decl-defs (cdr forms) modmap stbl d1)))
             ((equal hn "data")
@@ -884,7 +873,7 @@
 ;; Validates the shape and invariants of an `(__xa_mod_meta name exps typs nullaries macs)` XIF record.
 (def xa-mod-valid-meta-p (m)
   (and (pairp m)
-    (xa-proper-list-p m)
+    (xa-asm-proper-list-p m)
     (equal (xa-list-len m) 6)
     (symbolp (car m))
     (equal (string-downcase (str (car m))) "__xa_mod_meta")
@@ -1176,13 +1165,6 @@
            (ns (if (pairp cl) (xa-rev-prepend (cdr cl) (xa-rev-prepend (xa-mpat-dflt-exprs (car cl)) stk)) stk)))
       (xa-mod-push-clause-bodies (cdr cls) ns))))
 
-;; Pushes all elements (including improper tails) of a list onto a module-validation stack.
-(def xa-mod-push-any (xs stk)
-  (cond
-    ((null xs) stk)
-    ((pairp xs) (xa-mod-push-any (cdr xs) (cons (car xs) stk)))
-    (t (cons xs stk))))
-
 ;; Pushes only compound `pairp` elements of a list onto a module-validation stack, skipping atoms inline.
 (def xa-mod-push-pairs (xs stk)
   (if (pairp xs)
@@ -1385,7 +1367,7 @@
                   (let ((_tok (if (and chk-types-p (pairp args))
                                 (xa-mod-chk-priv-quote (xa-mod-push-let-lhs-types (car args) nil) privmap ownmod)
                                 t)))
-                    (xa-mod-chk-priv-loop-ex (xa-rev-prepend-safe (cdr args) (xa-push-mc-rhss-safe (car args) rem)) privmap ownmod chk-types-p)))
+                    (xa-mod-chk-priv-loop-ex (xa-ffi-push-any (cdr args) (xa-push-mc-rhss-safe (car args) rem)) privmap ownmod chk-types-p)))
                  ((equal hn "lambda")
                   (let* ((lh (xa-parse-lambda-hdr args))
                          (_tok (if chk-types-p
@@ -1393,20 +1375,20 @@
                                         (ts1 (if (nth 2 lh) (cons (nth 3 lh) ts0) ts0)))
                                    (xa-mod-chk-priv-quote ts1 privmap ownmod))
                                  t)))
-                    (xa-mod-chk-priv-loop-ex (xa-rev-prepend-safe (nth 4 lh) rem) privmap ownmod chk-types-p)))
+                    (xa-mod-chk-priv-loop-ex (xa-ffi-push-any (nth 4 lh) rem) privmap ownmod chk-types-p)))
                  ((or (equal hn "mv-let") (equal hn "bind"))
                   (let ((_tok (if (and chk-types-p (pairp args))
                                 (xa-mod-chk-priv-quote (xa-mod-push-param-types (car args) nil) privmap ownmod)
                                 t)))
-                    (xa-mod-chk-priv-loop-ex (cons (nth 1 args) (xa-rev-prepend-safe (cdr (cdr args)) rem)) privmap ownmod chk-types-p)))
+                    (xa-mod-chk-priv-loop-ex (cons (nth 1 args) (xa-ffi-push-any (cdr (cdr args)) rem)) privmap ownmod chk-types-p)))
                  ((equal hn "case")
                   (xa-mod-chk-priv-loop-ex (cons (car args) (xa-mod-push-clause-bodies (cdr args) rem)) privmap ownmod chk-types-p))
                  ((equal hn "__xa_setq")
                   (xa-mod-chk-priv-loop-ex (cons (car args) (cons (nth 1 args) rem)) privmap ownmod chk-types-p))
                  ((equal hn "__xa_uniq") (xa-mod-chk-priv-uniq args rem privmap ownmod chk-types-p))
                  (t
-                  (xa-mod-chk-priv-loop-ex (cons hd (xa-rev-prepend-safe args rem)) privmap ownmod chk-types-p))))
-             (xa-mod-chk-priv-loop-ex (cons hd (xa-rev-prepend-safe args rem)) privmap ownmod chk-types-p))))))))
+                  (xa-mod-chk-priv-loop-ex (cons hd (xa-ffi-push-any args rem)) privmap ownmod chk-types-p))))
+             (xa-mod-chk-priv-loop-ex (cons hd (xa-ffi-push-any args rem)) privmap ownmod chk-types-p))))))))
 
 ;; Rejects top-level `(export ...)` declarations that try to re-export a private module-qualified symbol (impl helpers
 ;; and specializations included, through `xa-mod-priv-hit`).
@@ -1434,7 +1416,7 @@
                    (xa-mod-chk-priv-quote ts1 privmap ownmod))
                  t))
          (s1 (if (not (null (cdr sp))) (cons (cdr sp) s0) s0))
-         (s2 (xa-rev-prepend-safe (nth 4 sig) s1)))
+         (s2 (xa-ffi-push-any (nth 4 sig) s1)))
     (xa-mod-chk-priv-loop-ex s2 privmap ownmod chk-types-p)))
 
 ;; Scans expanded forms for `__xa_mod_priv_meta` and `__xa_mod_top` markers to recover `privmap` and `authcounts`.
@@ -1714,7 +1696,7 @@
       (cond
         ((and (equal hn "__xa_mod_top") (pairp (cdr (cdr f))))
          (xa-mod-gen-units (cons (cons (nth 1 f) (nth 2 f)) (cdr stk)) acc))
-        ((and (equal hn "progn") (xa-proper-list-p f))
+        ((and (equal hn "progn") (xa-asm-proper-list-p f))
          (xa-mod-gen-units (xa-mod-gen-own-all (car u) (cdr f) (cdr stk)) acc))
         (t (xa-mod-gen-units (cdr stk) (cons u acc)))))))
 
@@ -1806,7 +1788,7 @@
 ;; (`xa-mod-gen-builtin-type-p`), a declared type of `decls` or one of header `hdr`'s type parameters.
 (def xa-mod-gen-sure-type-p (x hdr decls)
   (cond
-    ((pairp x) (and (symbolp (car x)) (not (null (car x))) (xa-proper-list-p x)))
+    ((pairp x) (and (symbolp (car x)) (not (null (car x))) (xa-asm-proper-list-p x)))
     ((and (symbolp x) (not (null x)))
      (let ((s (string-downcase (str x))))
        (or (>= (string-find s "/" 0) 0)
@@ -1978,7 +1960,7 @@
         ((and (xa-str-in hn "unquote" "unquote-splicing") (numberp d))
          (xa-mod-gen-pin-walk (cons (cons (cdr x) (if (> d 1) (- d 1) nil)) rem) acc))
         ((and (equal hn "case") (pairp (cdr x)))
-         (xa-mod-gen-pin-walk (cons (cons (nth 1 x) d) (xa-mod-gen-pin-clauses (cdr (cdr x)) d rem)) acc))
+         (xa-mod-gen-pin-walk (cons (cons (nth 1 x) d) (xa-mod-gen-pin-rec (cdr (cdr x)) d rem)) acc))
         ((xa-str-in hn "record" "!record") (xa-mod-gen-pin-walk (xa-mod-gen-pin-rec (cdr x) d rem) acc))
         ((pairp x) (xa-mod-gen-pin-walk (cons (cons (car x) d) (cons (cons (cdr x) d) rem)) acc))
         ((vecp x) (xa-mod-gen-pin-walk (xa-mod-gen-pin-vec x 0 (len x) rem) acc))
@@ -1998,14 +1980,6 @@
   (if (>= i n)
     rem
     (xa-mod-gen-pin-vec v (+ i 1) n (cons (cons (at v i) t) rem))))
-
-;; Pushes the `case` clauses `cls` onto `rem` for `xa-mod-gen-pin-walk`: each clause's keys as data, its body as `d`.
-(def xa-mod-gen-pin-clauses (cls d rem)
-  (cond
-    ((not (pairp cls)) (cons (cons cls d) rem))
-    ((pairp (car cls))
-     (xa-mod-gen-pin-clauses (cdr cls) d (cons (cons (car (car cls)) t) (cons (cons (cdr (car cls)) d) rem))))
-    (t (xa-mod-gen-pin-clauses (cdr cls) d (cons (cons (car cls) d) rem)))))
 
 ;; Non-stripping pre-pass checking module privacy and `authcounts` before alias expansion or between macro waves.
 (def xa-mod-chk-privs-pre (forms)
@@ -2098,7 +2072,7 @@
 ;; TARGET but not its refinement predicate, so the marker is what lets an importing unit fail closed.
 (def xa-ta-valid-meta-p (m)
   (and (pairp m)
-    (xa-proper-list-p m)
+    (xa-asm-proper-list-p m)
     (or (equal (xa-list-len m) 5)
       (and (equal (xa-list-len m) 6) (or (eq (nth 5 m) t) (xa-ref-mark-shape-p (nth 5 m)))))
     (symbolp (car m))
@@ -2144,7 +2118,7 @@
     (cons tamap (reverse order))
     (let ((f (car forms)))
       (if (and (pairp f) (symbolp (car f)) (equal (string-downcase (str (car f))) "type"))
-        (if (or (null (xa-proper-list-p f)) (not (equal (xa-list-len f) 3)))
+        (if (or (null (xa-asm-proper-list-p f)) (not (equal (xa-list-len f) 3)))
           (error "Type error: expected (type Name Target)")
           (let* ((hinfo (xa-parse-type-hdr (nth 1 f) "Type error"))
                  (tname (nth 0 hinfo))
@@ -2211,7 +2185,7 @@
                   (error (cat "Type error: cyclic type alias " low)))
                  (t
                   (xa-ta-exp-eval tgt nil (xa-avl-put low t vis) sdmap tamap kstk (+ steps 1))))))))))
-    ((and (pairp texpr) (xa-proper-list-p texpr) (symbolp (car texpr)))
+    ((and (pairp texpr) (xa-asm-proper-list-p texpr) (symbolp (car texpr)))
      (let* ((hd (car texpr))
             (hs (string-downcase (str hd)))
             (args (cdr texpr)))
@@ -2220,7 +2194,7 @@
           (xa-ta-exp-cont texpr sdmap tamap kstk steps))
          ((equal hs "fn")
           (let ((alen (xa-list-len args)))
-            (if (and (or (equal alen 2) (equal alen 3)) (xa-proper-list-p (car args)))
+            (if (and (or (equal alen 2) (equal alen 3)) (xa-asm-proper-list-p (car args)))
               (let ((fps (car args))
                     (fret (nth 1 args))
                     (haseff (equal alen 3))
@@ -2622,7 +2596,7 @@
 ;; application the alias arity check rejects instead of expanding to `(i64 'foo)`.
 (def xa-ta-rw-ret (rawret submap sdmap tamap tlim)
   (if (and (pairp rawret)
-        (xa-proper-list-p rawret)
+        (xa-asm-proper-list-p rawret)
         (pairp (cdr rawret))
         (null (cdr (cdr rawret)))
         (pairp (nth 1 rawret))
@@ -2655,26 +2629,6 @@
         (list (xa-ta-rw-type t0 submap sdmap tamap tlim) (xa-ta-rw-expr-eval p0 submap sdmap tamap tlim nil))))
     (xa-ta-rw-type rawret submap sdmap tamap tlim)))
 
-;; Expands type aliases across `struct`/`defstruct` or ADT variant field type annotations and, as `xa-ta-rw-params` does
-;; for a parameter, inside a `(field T pred)` invariant, whose nested `(lambda ((a Pos)) ...)` otherwise reached the
-;; generated constructor and accessor contracts with `Pos` unexpanded ("got struct:pos" under `--check-contracts`).
-;; Extra spec elements and an improper tail stay verbatim so `xa-mac-validate-fields` still rejects them after this pass.
-(def xa-ta-rw-struct-fields (fields submap sdmap tamap tlim acc)
-  (cond
-    ((null fields) (reverse acc))
-    ((not (pairp fields)) (xa-rev-prepend acc fields))
-    (t
-     (let ((sp (car fields)))
-       (if (and (pairp sp) (pairp (cdr sp)))
-         (let ((nt (xa-ta-rw-type (nth 1 sp) submap sdmap tamap tlim))
-               (tl (cdr (cdr sp))))
-           (xa-ta-rw-struct-fields (cdr fields) submap sdmap tamap tlim
-             (cons (if (pairp tl)
-                     (cons (car sp) (cons nt (cons (xa-ta-rw-expr-eval (car tl) submap sdmap tamap tlim nil) (cdr tl))))
-                     (cons (car sp) (cons nt tl)))
-                   acc)))
-         (xa-ta-rw-struct-fields (cdr fields) submap sdmap tamap tlim (cons sp acc)))))))
-
 ;; Expands type aliases across all variant field lists of a `data` declaration, auto-promoting bare 0-arity
 ;; declared/alias/builtin/type-param fields first (an improper variant or field tail is kept verbatim).
 (def xa-ta-rw-data-vars (vars declstbl tpset submap sdmap tamap tlim acc)
@@ -2686,7 +2640,7 @@
        (if (pairp v)
          (let ((fspecs (xa-mac-rewrite-fields-type-promote (cdr v) declstbl tpset nil)))
            (xa-ta-rw-data-vars (cdr vars) declstbl tpset submap sdmap tamap tlim
-             (cons (cons (car v) (xa-ta-rw-struct-fields fspecs submap sdmap tamap tlim nil)) acc)))
+             (cons (cons (car v) (xa-ta-rw-params fspecs submap sdmap tamap tlim nil)) acc)))
          (xa-ta-rw-data-vars (cdr vars) declstbl tpset submap sdmap tamap tlim (cons v acc)))))))
 
 ;; Populates a temporary `__typ_decl:` lookup table from struct/data/alias maps for single-field struct parsing.
@@ -2724,7 +2678,7 @@
                     (sub0 (xa-ta-tpset-submap tps nil))
                     (fields0 (xa-mac-struct-fields-in-with f declstbl tpset))
                     (fields (xa-mac-rewrite-fields-type-promote fields0 declstbl tpset nil))
-                    (nfields (xa-ta-rw-struct-fields fields sub0 sdmap tamap tlim nil)))
+                    (nfields (xa-ta-rw-params fields sub0 sdmap tamap tlim nil)))
                (xa-ta-rw-top-loop (cdr forms) sdmap declstbl tamap tlim (cons (cons (car f) (cons hdr nfields)) acc))))
             ((equal hn "data")
              (let* ((hdr (nth 1 f))
@@ -2795,7 +2749,7 @@
     (reverse acc)
     (let ((m (car metas)))
       (xa-ta-mark-refined-metas (cdr metas) names
-        (cons (if (and (pairp m) (xa-proper-list-p m) (equal (xa-list-len m) 5) (stringp (nth 1 m))
+        (cons (if (and (pairp m) (xa-asm-proper-list-p m) (equal (xa-list-len m) 5) (stringp (nth 1 m))
                     (not (null (xa-sb-get-val (string-downcase (nth 1 m)) names))))
                 (xa-append-fast m (list (xa-sb-get-val (string-downcase (nth 1 m)) names)))
                 m)
@@ -2895,18 +2849,11 @@
 ;; Returns the `-g` debug-info request (nil, or t when the ELF finisher must hand back its layout for DWARF).
 (def xa-cmod-xcmdbg (item) (at (cdr (cdr (cdr item))) 23))
 
-;; Finds the quote id recorded for the data entry whose payload object is `payload` (identity, not contents).
-(def xa-cmod-qlbl-find (ents payload)
-  (cond
-    ((null ents) nil)
-    ((eq (car (car ents)) payload) (cdr (car ents)))
-    (t (xa-cmod-qlbl-find (cdr ents) payload))))
-
 ;; Quote id already registered for `vec` data label `lbl` with this payload, or nil; matching the payload object too
 ;; keeps two data namespaces that reuse one label name inside a module apart.
 (def xa-cmod-quote-lbl-get (lbl payload mod)
   (let ((tbl (xa-cmod-xcmqlbls mod)))
-    (if (null tbl) nil (xa-cmod-qlbl-find (xa-sb-get-val (str lbl) tbl) payload))))
+    (if (null tbl) nil (xa-obj-wasm-spec-get (xa-sb-get-val (str lbl) tbl) payload))))
 
 ;; Registers normalized datum `qval` of `vec` data label `lbl` once per module, returning `(quote-id . mod)`: inlined
 ;; copies, the out-of-line copy and other functions' references to the label share one `xq_` object, so `eq` holds.

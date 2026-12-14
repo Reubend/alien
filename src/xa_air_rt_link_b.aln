@@ -365,7 +365,7 @@
     (t (xa-air-rt-refs-use-par-p (cdr refs)))))
 
 ;; True when any `(orig . alt)` edge in `alts` targets routine `tgt`.
-(def- xa-air-rt-alts-has-target-p (alts tgt)
+(def xa-air-rt-alts-has-target-p (alts tgt)
   (cond
     ((null alts) nil)
     ((equal (cdr (car alts)) tgt) t)

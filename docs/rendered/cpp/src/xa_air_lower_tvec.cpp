@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 270 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 265 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -547,7 +547,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xa_air_wproof_alias_ps(auto ps, auto j, auto es, auto subst);
 [[nodiscard]] AlVal xa_air_wproof_alias_root(auto es, auto j, auto pn, auto subst, auto acc);
 [[nodiscard]] AlVal xa_air_wproof_map_targets(auto ks, auto m, auto acc);
-[[nodiscard]] AlVal xa_air_wproof_live_bodies(auto ks, auto acc);
 [[nodiscard]] AlVal xa_air_wproof_w3_cand_sites(auto ss, auto tw, auto gefs, auto cps, auto fi, auto em, auto nm);
 [[nodiscard]] AlVal xa_air_wproof_twins_of(auto fns, auto tw, auto live, auto acc);
 [[nodiscard]] AlVal xa_air_wproof_final_loop(auto fns, auto dk, auto acc);
@@ -625,10 +624,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xa_air_wproof_alloc_atoms(auto fi, auto r, auto xop);
 [[nodiscard]] AlVal xa_air_wproof_store_atoms(auto fi, auto insts, auto i, auto n, auto x, auto acc);
 [[nodiscard]] AlVal xa_air_wproof_drop_pfx(auto as, auto pfx, auto acc);
-[[nodiscard]] AlVal xa_air_wproof_uses_p(auto args, auto x);
 [[nodiscard]] AlVal xa_air_wproof_vec_count(auto as);
 [[nodiscard]] AlVal xa_air_wproof_atom_tail(auto as, auto pfx);
-[[nodiscard]] AlVal xa_air_wproof_atom_mem_p(auto a, auto as);
 [[nodiscard]] AlVal xa_air_wproof_eq_atom(auto fi, auto probe, auto konst, auto r);
 [[nodiscard]] AlVal xa_air_wproof_probe(auto fi, auto op, auto r);
 
@@ -1920,22 +1917,11 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Member test of a canonical `(I . canon)` fact in `fs`.
-[[nodiscard]] AlVal xa_air_wproof_fact_mem_p(auto f, auto fs) {
-  if (al_is_null(fs)) {
-    return nullptr;
-  } else if (al_equal(al_head(fs), f)) {
-    return true;
-  } else {
-    return xa_air_wproof_fact_mem_p(f, al_tail(fs));
-  }
-}
-
 /// Facts of `a` that `b` also holds, in `a`'s order.
 [[nodiscard]] AlVal xa_air_wproof_facts_and(auto a, auto b, auto acc) {
   if (al_is_null(a)) {
     return al_reverse(acc);
-  } else if (al_truthy(xa_air_wproof_fact_mem_p(al_head(a), b))) {
+  } else if (al_truthy(xa_air_h2l_bce_mem_p(al_head(a), b))) {
     return xa_air_wproof_facts_and(al_tail(a), b, al_cons(al_head(a), acc));
   } else {
     return xa_air_wproof_facts_and(al_tail(a), b, acc);
@@ -1946,7 +1932,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xa_air_wproof_facts_sub_p(auto need, auto have) {
   if (al_is_null(need)) {
     return true;
-  } else if (al_truthy(xa_air_wproof_fact_mem_p(al_head(need), have))) {
+  } else if (al_truthy(xa_air_h2l_bce_mem_p(al_head(need), have))) {
     return xa_air_wproof_facts_sub_p(al_tail(need), have);
   } else {
     return nullptr;
@@ -1957,7 +1943,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xa_air_wproof_facts_union(auto fs, auto xs) {
   if (al_is_null(xs) || (xa_list_len(fs) >= int64_t{16})) {
     return fs;
-  } else if (al_truthy(xa_air_wproof_fact_mem_p(al_head(xs), fs))) {
+  } else if (al_truthy(xa_air_h2l_bce_mem_p(al_head(xs), fs))) {
     return xa_air_wproof_facts_union(fs, al_tail(xs));
   } else {
     return xa_air_wproof_facts_union(xa_append_fast(fs, al_list(al_head(xs))), al_tail(xs));
@@ -1990,7 +1976,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       al_tail(rs),
       al_fx_add(i, int64_t{1}),
       pos,
-      al_if((al_is_null(f) || al_truthy(xa_air_wproof_fact_mem_p(f, acc))), [&]() { return acc; }, [&]() { return al_cons(f, acc); })
+      al_if((al_is_null(f) || al_truthy(xa_air_h2l_bce_mem_p(f, acc))), [&]() { return acc; }, [&]() { return al_cons(f, acc); })
     );
   }
 }
@@ -3072,7 +3058,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       cps,
       roots,
       pos,
-      al_if((al_is_null(f) || al_truthy(xa_air_wproof_fact_mem_p(f, acc))), [&]() { return acc; }, [&]() { return al_cons(f, acc); })
+      al_if((al_is_null(f) || al_truthy(xa_air_h2l_bce_mem_p(f, acc))), [&]() { return acc; }, [&]() { return al_cons(f, acc); })
     );
   }
 }
@@ -3212,7 +3198,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       w12,
       al_cons(al_list(
         al_head(al_head(efs)),
-        (al_truthy(xa_air_wproof_fact_mem_p(al_head(efs), w12)) ? "w12" : "w3"),
+        (al_truthy(xa_air_h2l_bce_mem_p(al_head(efs), w12)) ? "w12" : "w3"),
         al_tail(al_head(efs))
       ), acc)
     );
@@ -3365,7 +3351,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 /// Least set of live twins: those a checked body enters, then those a live twin's body enters, until stable.
 [[nodiscard]] AlVal xa_air_wproof_live(auto base_ks, auto sm, auto live) {
   const auto nl = xa_air_wproof_targets(
-    xa_air_wproof_live_bodies(al_map_keys(live), nullptr),
+    xa_obj_wasm_bs(al_map_keys(live), nullptr),
     sm,
     xa_air_wproof_targets(base_ks, sm, AlMap{})
   );
@@ -3373,15 +3359,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     return live;
   } else {
     return xa_air_wproof_live(base_ks, sm, nl);
-  }
-}
-
-/// Twin names of `ks` as body keys.
-[[nodiscard]] AlVal xa_air_wproof_live_bodies(auto ks, auto acc) {
-  if (al_is_null(ks)) {
-    return acc;
-  } else {
-    return xa_air_wproof_live_bodies(al_tail(ks), al_cons(al_head(ks), acc));
   }
 }
 
@@ -3603,7 +3580,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   if (k <= int64_t{0}) {
     return al_cons(tw, sl1);
   } else {
-    const auto sl_m1 = xa_air_wproof_sl_keys(sl1, AlMap{});
+    const auto sl_m1 = xa_air_l_seed_param_used(sl1, AlMap{});
     const auto em = xa_air_wproof_w3_cands(sl1, fm, tw, AlMap{}, nm);
     const auto ntw = al_if((al_len(em) == int64_t{0}), [&]() { return tw; }, [&]() { return xa_air_wproof_pick_twins(al_map_keys(em), em, fm, dk, tw); });
     if (al_len(ntw) == al_len(tw)) {
@@ -3652,7 +3629,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         const auto fns1 = xa_air_wproof_merge_final(fns, fin_m2, nullptr);
         const auto wr = xa_air_wproof_w3_rounds_inc(
           sl_w,
-          xa_air_wproof_sl_keys(sl_w, AlMap{}),
+          xa_air_l_seed_param_used(sl_w, AlMap{}),
           fin_m2,
           data_kinds,
           tw0,
@@ -4260,17 +4237,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Value paired with `k` in the association list `al`, else nil.
-[[nodiscard]] AlVal xa_air_wproof_assoc(auto k, auto al) {
-  if (al_is_null(al)) {
-    return nullptr;
-  } else if (al_equal(al_head(al_head(al)), k)) {
-    return al_tail(al_head(al));
-  } else {
-    return xa_air_wproof_assoc(k, al_tail(al));
-  }
-}
-
 /// Record `len(p) >= len(q) + c` (`c >= 1`) under ` lin+:q` for the offset-aware bound of xa-air-wproof-lin-add-off.
 [[nodiscard]] AlVal xa_air_wproof_lin_put_off(auto p, auto q, auto c, auto ml) {
   if (al_is_null(p) ||
@@ -4282,7 +4248,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   } else {
     const auto k = al_cat(" lin+:", q);
     const auto cur = xa_sb_get_val(k, ml);
-    const auto old = xa_air_wproof_assoc(p, cur);
+    const auto old = xa_air_l_bce_assoc(p, cur);
     if ((al_is_int(old) && (old >= c)) || (xa_list_len(cur) >= int64_t{16})) {
       return ml;
     } else {
@@ -4657,21 +4623,21 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xa_air_wproof_l_vec_kind_p(auto fi, auto x) {
   const auto fs = xa_air_v_val_facts(x, al_at_c<2>(fi));
   return al_or(
-    xa_air_h2l_bce_mem_fact_p(al_list("kind", "vec"), fs),
+    xa_air_h2l_bce_mem_p(al_list("kind", "vec"), fs),
     [&]() -> AlVal {
       return al_or(
-        xa_air_h2l_bce_mem_fact_p(al_list("kind", "f64-vec"), fs),
+        xa_air_h2l_bce_mem_p(al_list("kind", "f64-vec"), fs),
         [&]() -> AlVal {
           return al_or(
-            xa_air_h2l_bce_mem_fact_p(al_list("kind", "i64-vec"), fs),
+            xa_air_h2l_bce_mem_p(al_list("kind", "i64-vec"), fs),
             [&]() -> AlVal {
               return al_or(
-                xa_air_h2l_bce_mem_fact_p(al_list("kind", "f32-vec"), fs),
+                xa_air_h2l_bce_mem_p(al_list("kind", "f32-vec"), fs),
                 [&]() -> AlVal {
                   return al_or(
-                    xa_air_h2l_bce_mem_fact_p(al_list("kind", "i32-vec"), fs),
+                    xa_air_h2l_bce_mem_p(al_list("kind", "i32-vec"), fs),
                     [&]() -> AlVal {
-                      return xa_air_h2l_bce_mem_fact_p(al_list("kind", "u8-vec"), fs);
+                      return xa_air_h2l_bce_mem_p(al_list("kind", "u8-vec"), fs);
                     }
                   );
                 }
@@ -5402,7 +5368,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   const auto wits = al_if((al_is_pair(cl) && al_is_pair(al_tail(cl)) && al_is_pair(al_nth(int64_t{2}, cl))), [&]() { return al_tail(al_nth(int64_t{2}, cl)); }, [&]() { return nullptr; });
   const auto need = xa_air_wproof_wit_facts(wits, nullptr);
   const auto fn = al_at_c<0>(fi);
-  if (al_is_null(need) || al_truthy(xa_air_wproof_fact_mem_p(al_sym("bad"), need))) {
+  if (al_is_null(need) || al_truthy(xa_air_h2l_bce_mem_p(al_sym("bad"), need))) {
     return nullptr;
   } else {
     const auto w12 = xa_air_wproof_site_facts(fi, b, i, args, ins, true);
@@ -6530,7 +6496,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         x,
         al_if(al_is_null(at), [&]() { return kept; }, [&]() { return al_cons(at, kept); })
       );
-    } else if (al_truthy(xa_air_wproof_uses_p(args, x))) {
+    } else if (al_truthy(xa_air_w13b_flat_ops_has_var_p(args, x))) {
       return nullptr;
     } else {
       return xa_air_wproof_store_atoms(fi, insts, al_fx_add(i, int64_t{1}), n, x, acc);
@@ -6549,22 +6515,10 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// True when an operand of `args` is the variable `x`.
-[[nodiscard]] AlVal xa_air_wproof_uses_p(auto args, auto x) {
-  if (al_is_null(args)) {
-    return nullptr;
-  } else if (al_eq(xa_air_v_op_tag(al_head(args)), al_sym("var")) &&
-    al_equal(xa_air_v_op_arg1(al_head(args)), x)) {
-    return true;
-  } else {
-    return xa_air_wproof_uses_p(al_tail(args), x);
-  }
-}
-
 /// Element count `k` of a plain vector whose atoms `as` hold subtag 104 and the count word `w:3:i:k`, else nil.
 [[nodiscard]] AlVal xa_air_wproof_vec_count(auto as) {
   const auto c = xa_air_wproof_atom_tail(as, "w:3:i:");
-  const auto n = al_if((al_is_str(c) && al_truthy(xa_air_wproof_atom_mem_p("sub:104", as))), [&]() { return al_int(c); }, [&]() { return nullptr; });
+  const auto n = al_if((al_is_str(c) && al_truthy(xa_air_h2l_bce_mem_p("sub:104", as))), [&]() { return al_int(c); }, [&]() { return nullptr; });
   if (al_is_int(n) && (!al_is_f64(n)) && (n >= int64_t{0}) && al_truthy(xa_air_lin_ok_p(n))) {
     return n;
   } else {
@@ -6583,22 +6537,11 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Member test of atom `a` in `as`.
-[[nodiscard]] AlVal xa_air_wproof_atom_mem_p(auto a, auto as) {
-  if (al_is_null(as)) {
-    return nullptr;
-  } else if (al_equal(al_head(as), a)) {
-    return true;
-  } else {
-    return xa_air_wproof_atom_mem_p(a, al_tail(as));
-  }
-}
-
 /// True when every atom of `as` is in `bs`.
 [[nodiscard]] AlVal xa_air_wproof_atoms_sub_p(auto as, auto bs) {
   if (al_is_null(as)) {
     return true;
-  } else if (al_truthy(xa_air_wproof_atom_mem_p(al_head(as), bs))) {
+  } else if (al_truthy(xa_air_h2l_bce_mem_p(al_head(as), bs))) {
     return xa_air_wproof_atoms_sub_p(al_tail(as), bs);
   } else {
     return nullptr;
@@ -6609,7 +6552,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xa_air_wproof_atoms_union(auto acc, auto as) {
   if (al_is_null(as)) {
     return acc;
-  } else if (al_truthy(xa_air_wproof_atom_mem_p(al_head(as), acc))) {
+  } else if (al_truthy(xa_air_h2l_bce_mem_p(al_head(as), acc))) {
     return xa_air_wproof_atoms_union(acc, al_tail(as));
   } else {
     return xa_air_wproof_atoms_union(xa_append_fast(acc, al_list(al_head(as))), al_tail(as));

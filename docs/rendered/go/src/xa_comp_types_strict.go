@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 127 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 126 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -957,7 +957,7 @@ func xaGtypStructTpSafeLoop(stk any, st0 any, subst any, seen any, n any) any {
 				if ((tm == nil) || alTruthy(xaGtypTparamsHasEffP(nth(1, tm))) || (xaListLen(as) < nth(0, tm))) {
 					return nil
 				} else {
-					tmap := xaGtypBindTmap(nth(1, tm), as, nil)
+					tmap := xaTaBindSubmap(nth(1, tm), as, nil)
 					raws := func() any { if alTruthy(nth(3, tm)) { return xaDataVarsRawTypes(nth(2, tm), nil) }; return nth(2, tm) }()
 					fts := xaGtypRawList(raws, tmap, st0, nil)
 					return xaGtypStructTpSafeLoop(
@@ -1165,7 +1165,7 @@ func xaGtypStrictPidRebindLoop(stk any, dyn any, n any, chg any) any {
 		} else if (!pairp(da)) {
 			return xaGtypStrictPidRebindLoop(rem, dyn, (n + 1), chg)
 		} else if alTruthy(xaGtypOrP(da)) {
-			return xaGtypStrictPidRebindLoop(xaGtypPushAllToOne(nth(1, da), tk, rem), dyn, (n + 1), chg)
+			return xaGtypStrictPidRebindLoop(xaAirOptKdAddRefAliases(nth(1, da), tk, rem), dyn, (n + 1), chg)
 		} else if (alEqual(alHead(tk), "fn") &&
 			alEqual(alHead(da), "fn") &&
 			alEqual(xaListLen(nth(1, tk)), xaListLen(nth(1, da)))) {
@@ -1207,7 +1207,7 @@ func xaGtypStrictPidRebindLoop(stk any, dyn any, n any, chg any) any {
 					if (pairp(lits) && alEqual(xaListLen(lits), xaListLen(es))) {
 						return xaGtypPushPairs(lits, es, rem)
 					} else if pairp(nth(2, da)) {
-						return xaGtypPushOneToAll(alHead(nth(2, da)), es, rem)
+						return xaTrdynPushMs(alHead(nth(2, da)), es, rem)
 					} else {
 						return rem
 					}
@@ -1222,7 +1222,7 @@ func xaGtypStrictPidRebindLoop(stk any, dyn any, n any, chg any) any {
 			alEqual(alHead(da), "g") &&
 			alEqual(nth(1, da), "tuple")) {
 			return xaGtypStrictPidRebindLoop(
-				xaGtypPushAllToOne(nth(2, da), alHead(nth(2, tk)), rem),
+				xaAirOptKdAddRefAliases(nth(2, da), alHead(nth(2, tk)), rem),
 				dyn,
 				(n + 1),
 				chg,
@@ -1234,7 +1234,7 @@ func xaGtypStrictPidRebindLoop(stk any, dyn any, n any, chg any) any {
 			alEqual(nth(1, da), nth(1, tk)) &&
 			pairp(xaNthSafe(2, da))) {
 			return xaGtypStrictPidRebindLoop(
-				xaGtypPushAllToOne(nth(2, da), alHead(nth(2, tk)), rem),
+				xaAirOptKdAddRefAliases(nth(2, da), alHead(nth(2, tk)), rem),
 				dyn,
 				(n + 1),
 				chg,
@@ -1301,7 +1301,7 @@ func xaGtypStrictPidBareErasureLoop(stk any, dyn any, n any) any {
 		} else if (pairp(da) && alEqual(alHead(da), "?")) {
 			return xaGtypStrictPidBareErasureLoop(alCons(alCons(nth(1, da), dk), rem), dyn, (n + 1))
 		} else if alTruthy(xaGtypOrP(da)) {
-			return xaGtypStrictPidBareErasureLoop(xaGtypPushAllToOne(nth(1, da), dk, rem), dyn, (n + 1))
+			return xaGtypStrictPidBareErasureLoop(xaAirOptKdAddRefAliases(nth(1, da), dk, rem), dyn, (n + 1))
 		} else if alTruthy(xaGtypOrP(dk)) {
 			if (alTruthy(xaGtypTypeHasTypedPidP(da, subst)) &&
 				alTruthy(xaGtypStrictPidOrErasedP(da, nth(1, dk), dyn, nil))) {
@@ -1350,7 +1350,7 @@ func xaGtypStrictPidBareErasureLoop(stk any, dyn any, n any) any {
 					if (pairp(lits) && alEqual(xaListLen(lits), xaListLen(es))) {
 						return xaGtypPushPairs(lits, es, rem)
 					} else if pairp(nth(2, da)) {
-						return xaGtypPushOneToAll(alHead(nth(2, da)), es, rem)
+						return xaTrdynPushMs(alHead(nth(2, da)), es, rem)
 					} else {
 						return rem
 					}
@@ -1364,7 +1364,7 @@ func xaGtypStrictPidBareErasureLoop(stk any, dyn any, n any) any {
 			alEqual(alHead(da), "g") &&
 			alEqual(nth(1, da), "tuple")) {
 			return xaGtypStrictPidBareErasureLoop(
-				xaGtypPushAllToOne(nth(2, da), alHead(nth(2, dk)), rem),
+				xaAirOptKdAddRefAliases(nth(2, da), alHead(nth(2, dk)), rem),
 				dyn,
 				(n + 1),
 			)
@@ -1375,7 +1375,7 @@ func xaGtypStrictPidBareErasureLoop(stk any, dyn any, n any) any {
 			alEqual(nth(1, da), nth(1, dk)) &&
 			pairp(xaNthSafe(2, da))) {
 			return xaGtypStrictPidBareErasureLoop(
-				xaGtypPushAllToOne(nth(2, da), alHead(nth(2, dk)), rem),
+				xaAirOptKdAddRefAliases(nth(2, da), alHead(nth(2, dk)), rem),
 				dyn,
 				(n + 1),
 			)
@@ -1727,13 +1727,13 @@ func xaGtypEvalVecrefSlot(hn any, arg0 any, idx any, t0 any, args_orig any, arg_
 		} else if (nth(3, tm) == nil) {
 			rawfields := nth(2, tm)
 			if (idx <= xaListLen(rawfields)) {
-				tmap := xaGtypBindTmap(nth(1, tm), nth(2, t0), nil)
+				tmap := xaTaBindSubmap(nth(1, tm), nth(2, t0), nil)
 				return alCons(xaGtypRawEval(nth((idx - 1), rawfields), tmap, st0, nil), dyn1)
 			} else {
 				return alCons(func() any { if alTruthy(alVecRef(state, 10)) { return "__unk__" }; return nil }(), dyn1)
 			}
 		} else {
-			tmap := xaGtypBindTmap(nth(1, tm), nth(2, t0), nil)
+			tmap := xaTaBindSubmap(nth(1, tm), nth(2, t0), nil)
 			return xaGtypAdtConstSlot(nth(2, tm), idx, tmap, st0, state, dyn1)
 		}
 	} else if (stringp(t0) && alTruthy(xaTypIsStructP(t0))) {
@@ -1862,15 +1862,6 @@ func xaGtypAppendStrictElems(xs any, subst any, acc any, hasStrict any) any {
 	}
 }
 
-// Splits a non-empty list into `(init-list . last-elem)` tail-recursively.
-func xaGtypSplitLast(xs any, acc any) any {
-	if (alTail(xs) == nil) {
-		return alCons(reverse(acc), alHead(xs))
-	} else {
-		return xaGtypSplitLast(alTail(xs), alCons(alHead(xs), acc))
-	}
-}
-
 // Repeats `x` `n` times into a list tail-recursively.
 func xaGtypRepeatVal(n any, x any, acc any) any {
 	if (n <= 0) {
@@ -1976,10 +1967,10 @@ func xaGtypApplyBadArity(want any, remVals any, remOrig any, env any, state any,
 	if (remVals == nil) {
 		return nil
 	} else {
-		sv := xaGtypSplitLast(remVals, nil)
+		sv := xaAirRtSSplitLast(remVals, nil)
 		pvals := alHead(sv)
 		lval := alTail(sv)
-		so := func() any { if pairp(remOrig) { return xaGtypSplitLast(remOrig, nil) }; return alCons(nil, nil) }()
+		so := func() any { if pairp(remOrig) { return xaAirRtSSplitLast(remOrig, nil) }; return alCons(nil, nil) }()
 		porig := alHead(so)
 		lorig := alTail(so)
 		npre := xaListLen(pvals)
@@ -2040,10 +2031,10 @@ func xaGtypApplyArgsOpt(ft any, remVals any, remOrig any, env any, state any, dy
 	} else {
 		want := xaListLen(fps)
 		sp := alVecRef(state, 10)
-		sv := xaGtypSplitLast(remVals, nil)
+		sv := xaAirRtSSplitLast(remVals, nil)
 		pvals := alHead(sv)
 		lval := alTail(sv)
-		so := func() any { if pairp(remOrig) { return xaGtypSplitLast(remOrig, nil) }; return alCons(nil, nil) }()
+		so := func() any { if pairp(remOrig) { return xaAirRtSSplitLast(remOrig, nil) }; return alCons(nil, nil) }()
 		porig := alHead(so)
 		lorig := alTail(so)
 		npre := xaListLen(pvals)
@@ -2257,7 +2248,7 @@ func xaGtypChkApplyTail(hn any, remVals any, state any, subst any) any {
 	if ((remVals == nil) || (alVecRef(state, 10) == nil)) {
 		return true
 	} else {
-		dlval := xaGtypDeref(alTail(xaGtypSplitLast(remVals, nil)), subst)
+		dlval := xaGtypDeref(alTail(xaAirRtSSplitLast(remVals, nil)), subst)
 		if alTruthy(xaGtypProperListTailOkP(dlval, subst, true, 64)) {
 			return true
 		} else {
@@ -2420,7 +2411,7 @@ func xaGtypEvalApplyLike(hn any, args_orig any, arg_vals any, env any, state any
 					dyn1 := xaGtypChkApplyClaims(hn, alTail(arg_vals), remOrig, nth(1, ft0), env, state, alTail(r0))
 					return alCons(alHead(r0), dyn1)
 				} else {
-					tl := xaGtypDeref(alTail(xaGtypSplitLast(alTail(arg_vals), nil)), alHead(dyn))
+					tl := xaGtypDeref(alTail(xaAirRtSSplitLast(alTail(arg_vals), nil)), alHead(dyn))
 					_rt := func() any { if (alTruthy(sp) && pairp(tl) && alEqual(alHead(tl), "tp")) { return func() any { panic(alCat("Type error in ", alCat(alVecRef(state, 0), alCat(": ", alCat(hn, alCat(" spread argument must be a typed list under --strict-types, got ", xaGtypFmtEval(tl, alHead(dyn), nil))))))) }() }; return true }()
 					dyn1 := xaGtypChkApplyClaims(hn, alTail(arg_vals), remOrig, nth(1, ft0), env, state, nth(2, ap))
 					return xaGtypCallFnType(hn, ft0, nth(0, ap), nth(1, ap), env, state, dyn1)
@@ -2650,7 +2641,7 @@ func xaGtypVecrefNomDyn(hn any, t0 any, idx any, state any, dyn1 any) any {
 		if (numberp(idx) && (!f64p(idx)) && alEqual(idx, 0)) {
 			return alCons(hdrTy, dyn1)
 		} else {
-			tmap := func() any { if pairp(t0) { return xaGtypBindTmap(nth(1, tm), nth(2, t0), nil) }; return xaGtypTmOwnTmap(tm) }()
+			tmap := func() any { if pairp(t0) { return xaTaBindSubmap(nth(1, tm), nth(2, t0), nil) }; return xaGtypTmOwnTmap(tm) }()
 			rawts := func() any { if alTruthy(nth(3, tm)) { return xaDataVarsRawTypes(nth(2, tm), nil) }; return nth(2, tm) }()
 			ftys := xaGtypRawList(rawts, tmap, st0, nil)
 			all := alCons(hdrTy, ftys)

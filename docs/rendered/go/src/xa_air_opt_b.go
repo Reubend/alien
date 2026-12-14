@@ -2576,7 +2576,7 @@ func xaAirOptLDpInsts(insts []any, i int64, n int64, st any, gsubst any, valtbl 
 		dsts := xaAirInstDsts(ins)
 		one := (pairp(dsts) && (alTail(dsts) == nil))
 		d0 := func() any { if alTruthy(one) { return xaAirVDstName(alHead(dsts)) }; return nil }()
-		dty0 := func() any { if alTruthy(one) { return xaAirVDstType(alHead(dsts)) }; return "" }()
+		dty0 := func() any { if alTruthy(one) { return xaAirVParamType(alHead(dsts)) }; return "" }()
 		dty := func() any { if stringp(dty0) { return dty0 }; return alStr(dty0) }()
 		op0 := xaAirInstOp(ins)
 		op := func() any { if stringp(op0) { return op0 }; return alStr(op0) }()
@@ -4096,7 +4096,7 @@ func xaAirLvFsScanBody(insts []any, i int64, n int64, ivBits any, bdefs any, vt 
 			return nil
 		} else {
 			dn := xaAirVDstName(alHead(ds))
-			dt := alStr(xaAirVDstType(alHead(ds)))
+			dt := alStr(xaAirVParamType(alHead(ds)))
 			if (i == alWrap((n - 1))) {
 				if (alEqual(op, "l.fcmp") &&
 					(nlds >= 1) &&
@@ -5199,7 +5199,7 @@ func xaAirOptLCbrCandidate(blk any) any {
 					if (alEqual(alStr(xaAirInstOp(i0)), "l.val.bits") &&
 						pairp(d0s) &&
 						(alTail(d0s) == nil) &&
-						alEqual(alStr(xaAirVDstType(alHead(d0s))), "i64") &&
+						alEqual(alStr(xaAirVParamType(alHead(d0s))), "i64") &&
 						alEqual(xaAirInstArgs(i0), []any{[]any{alSym("var"), p}}) &&
 						pairp(d1s) &&
 						(alTail(d1s) == nil) &&
@@ -6256,7 +6256,6 @@ func xaAirOptSfVfix60P(q any, blocks any, nb any, valtbl any, instTgts any, incM
 }
 
 // Returns the 0-based parameter slot index of `q` in `ps`, or -1 when absent.
-// local
 func xaAirOptSfParamPos(ps any, q any, j int64) any {
 	if (ps == nil) {
 		return -1
@@ -6512,7 +6511,7 @@ func xaAirOptSfInsts(insts []any, i int64, n int64, valtbl any, usesM any, sar3M
 		facts := xaAirInstFacts(ins)
 		one := (pairp(dsts) && (alTail(dsts) == nil))
 		d0 := func() any { if alTruthy(one) { return xaAirVDstName(alHead(dsts)) }; return nil }()
-		dty := func() any { if alTruthy(one) { return alStr(xaAirVDstType(alHead(dsts))) }; return "" }()
+		dty := func() any { if alTruthy(one) { return alStr(xaAirVParamType(alHead(dsts))) }; return "" }()
 		shl0 := shlM
 		fp := func() any { if (alTruthy(one) && alEqual(dty, "i64")) { return xaAirOptSfTrackFit61(d0, op, args, valtbl, fit61M, fit60M, ltM, ge0M) }; return alCons(fit61M, fit60M) }()
 		fit1 := alHead(fp)
@@ -7450,7 +7449,7 @@ func xaAirIpaChainUniqP(op any, vt any, blocks any, inc1 any, uc any, fuel int64
 		} else if alEqual(dop, "param") {
 			blk := alVecRef(blocks, nth(3, ve))
 			args := alGet(inc1, xaAirBlkName(blk))
-			j := func() any { if (args == nil) { return -1 }; return xaAirIpaParamIdx(xaAirBlkParams(blk), nm, 0) }()
+			j := func() any { if (args == nil) { return -1 }; return xaAirOptSfParamPos(xaAirBlkParams(blk), nm, 0) }()
 			if ((j < 0) || (j >= xaListLen(args))) {
 				return nil
 			} else {

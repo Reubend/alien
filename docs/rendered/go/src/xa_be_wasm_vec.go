@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 185 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 183 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -183,7 +183,7 @@ func xaBeWasmFmaHelper(f32p any, subP any) any {
 // Lower scalar fused add or c - a*b without an intermediate floating-point operation or width change.
 func xaBeWasmEmitFma(ins any, subP any, fx any, mc any, acc any) any {
 	d := alHead(xaAirInstDsts(ins))
-	f32p := alEqual(xaBeWasmTyname(xaAirVDstType(d)), "f32")
+	f32p := alEqual(xaBeWasmTyname(xaAirVParamType(d)), "f32")
 	vt := func() any { if alTruthy(f32p) { return 125 }; return 124 }()
 	r := xaBeWasmOps(xaAirInstArgs(ins), []any{vt, vt, vt}, fx, mc, acc)
 	a := xaObjWasmCall(xaBeWasmFidx(xaBeWasmFmaHelper(f32p, subP), alTail(r)), alHead(r))
@@ -627,7 +627,6 @@ func xaBeWasmSplitDataBlocks(ins any, al any, lbls any, body any, inRoots any, a
 }
 
 // True when any label in `lbls` is present in `ref`.
-// local
 func xaBeWasmBlkLiveP(lbls any, ref any) any {
 	if (lbls == nil) {
 		return nil
@@ -666,23 +665,13 @@ func xaBeWasmFlattenLiveBlks(blks any, ref any, acc any) any {
 	}
 }
 
-// Insert every string in `xs` into label-set map `m`.
-// local
-func xaBeWasmPutLbls(xs any, m any) any {
-	if (xs == nil) {
-		return m
-	} else {
-		return xaBeWasmPutLbls(alTail(xs), alPut(m, alHead(xs), true))
-	}
-}
-
 // Add all data-label references of reachable function indices `ks` from `rmap` into `ref`.
 // local
 func xaBeWasmAddFidxRefs(ks any, rmap any, ref any) any {
 	if (ks == nil) {
 		return ref
 	} else {
-		return xaBeWasmAddFidxRefs(alTail(ks), rmap, xaBeWasmPutLbls(alGet(rmap, alHead(ks)), ref))
+		return xaBeWasmAddFidxRefs(alTail(ks), rmap, xaObjX64StrSet(alGet(rmap, alHead(ks)), ref))
 	}
 }
 
@@ -776,7 +765,7 @@ func xaBeWasmJointLoop(roots any, seen any, seenTh any, ordRev any, ref any, cma
 	seenTh2 := nth(0, tr)
 	ordRev2 := nth(1, tr)
 	newTgs := xaBeWasmUnseenTgs(nth(2, tr), seen1, nil)
-	ref3 := xaBeWasmPutLbls(nth(3, tr), ref2)
+	ref3 := xaObjX64StrSet(nth(3, tr), ref2)
 	if (pairp(newTgs) || (alLen(ref3) > alLen(ref2)) || (alLen(seenTh2) > alLen(seenTh))) {
 		return xaBeWasmJointLoop(
 			newTgs,
@@ -1253,16 +1242,6 @@ func xaBeWasmFilterAirFns(fns any, seen any, acc any) any {
 	}
 }
 
-// Collect callback Alien target names from `cbs` into root list `acc`.
-// local
-func xaBeWasmCbTargets(cbs any, acc any) any {
-	if (cbs == nil) {
-		return acc
-	} else {
-		return xaBeWasmCbTargets(alTail(cbs), alCons(nth(1, alHead(cbs)), acc))
-	}
-}
-
 // Map every live AIR function name in `kept` to its function code label `flbl` via `fn-lbl-map`.
 // local
 func xaObjKeptFlbls(kept any, flm any, m any) any {
@@ -1287,7 +1266,7 @@ func xaObjShakeUserLmodPair(lmod any, cmod any, topFn any, fnLblMap any, libP an
 	fnM := alHead(idx)
 	ufnSet := alTail(idx)
 	lblRev := xaBeWasmUfnLblRev(fnLblMap, mapKeys(fnLblMap), map[any]any{})
-	r0 := xaBeWasmCbTargets(cbs, xaBeWasmExpTargets(exps, nil))
+	r0 := xaAirIpaFwdNames(cbs, xaBeWasmExpTargets(exps, nil))
 	r1 := func() any { if (stringp(topFn) && (!(alGet(ufnSet, topFn) == nil))) { return alCons(topFn, r0) }; return r0 }()
 	r2 := func() any {
 		if alTruthy(libP) {
@@ -1579,7 +1558,6 @@ func xaBeWasmCapsRtName(nm any, m any) any {
 }
 
 // Push vector elements `0..i` of `v` onto worklist `wl`.
-// local
 func xaBeWasmCapsPushVec(v any, i any, wl any) any {
 	if (i < 0) {
 		return wl
@@ -2134,7 +2112,7 @@ func xaBeWasmPconstOf(op any, cm any) any {
 func xaBeWasmPconstBin(op any, ins any, args any, cm any) any {
 	a := xaBeWasmPconstOf(nth(0, args), cm)
 	b := xaBeWasmPconstOf(nth(1, args), cm)
-	dt := xaBeWasmTyname(xaAirVDstType(alHead(xaAirInstDsts(ins))))
+	dt := xaBeWasmTyname(xaAirVParamType(alHead(xaAirInstDsts(ins))))
 	cmpP := (alEqual(op, "l.eq") ||
 		alEqual(op, "l.ne") ||
 		alEqual(op, "l.lt") ||
@@ -2261,7 +2239,7 @@ func xaBeWasmPconstInst(ins any, cm any, valtbl any) any {
 		ty := xaBeWasmImmType(args)
 		src := func() any { if (ty == nil) { return alHead(args) }; return nth(1, args) }()
 		v := xaBeWasmPconstOf(src, cm)
-		dt := xaBeWasmTyname(xaAirVDstType(alHead(xaAirInstDsts(ins))))
+		dt := xaBeWasmTyname(xaAirVParamType(alHead(xaAirInstDsts(ins))))
 		sty := xaBeWasmPconstOpty(src, valtbl)
 		if (!numberp(v)) {
 			return nil
@@ -2280,7 +2258,7 @@ func xaBeWasmPconstInst(ins any, cm any, valtbl any) any {
 		}
 	} else if alEqual(op, "l.not") {
 		d := alHead(xaAirInstDsts(ins))
-		dt := xaBeWasmTyname(xaAirVDstType(d))
+		dt := xaBeWasmTyname(xaAirVParamType(d))
 		v := xaBeWasmPconstOf(alHead(args), cm)
 		if (alEqual(dt, "b1") && numberp(v)) {
 			if (v == 0) {
@@ -2296,7 +2274,7 @@ func xaBeWasmPconstInst(ins any, cm any, valtbl any) any {
 		if numberp(c) {
 			v := xaBeWasmPconstOf(func() any { if (c == 0) { return nth(2, args) }; return nth(1, args) }(), cm)
 			if numberp(v) {
-				return xaBeWasmPconstWrap(v, xaBeWasmTyname(xaAirVDstType(alHead(xaAirInstDsts(ins)))))
+				return xaBeWasmPconstWrap(v, xaBeWasmTyname(xaAirVParamType(alHead(xaAirInstDsts(ins)))))
 			} else {
 				return nil
 			}
@@ -2732,7 +2710,7 @@ func xaBeWasmTreeScanInsts(insts any, i any, n any, bi any, ep any, ust any, dst
 		dst1 := func() any {
 			if (pairp(ds) &&
 				(alTail(ds) == nil) &&
-				alTruthy(xaBeWasmTreeableInstP(op, xaAirVDstType(alHead(ds)))) &&
+				alTruthy(xaBeWasmTreeableInstP(op, xaAirVParamType(alHead(ds)))) &&
 				(!(alEqual(op, "l.fix.word") &&
 					(!(xaAirVGetAttr(xaAirInstAttrs(ins), "tag0") == nil)) &&
 					(!(alTruthy(xaBeA64AttrFlagP(xaAirInstAttrs(ins), "tag0"))))))) {
@@ -2855,7 +2833,7 @@ func xaBeWasmRotHalf(opnd any, fx any) any {
 			ds := xaAirInstDsts(tr)
 			if ((alEqual(op, "l.shl") || alEqual(op, "l.shr")) &&
 				pairp(ds) &&
-				alEqual(xaBeWasmTyname(xaAirVDstType(alHead(ds))), "i64") &&
+				alEqual(xaBeWasmTyname(xaAirVParamType(alHead(ds))), "i64") &&
 				pairp(args) &&
 				pairp(alTail(args)) &&
 				alEq(xaAirVOpTag(alHead(args)), alSym("var")) &&
@@ -2959,7 +2937,7 @@ func xaBeWasmEmitB1AndI32(bs any, firstP any, fx any, mc any, acc any) any {
 // Push a binary integer ALU expression onto the Wasm stack (peepholes `i64.rotl`, `i32.and` of `zext b1`, `& 0xffffffff`, `+ 0`, `- 0`).
 func xaBeWasmPushAlu(ins any, op64 any, op32 any, fx any, mc any, acc any) any {
 	d := alHead(xaAirInstDsts(ins))
-	dt := xaBeWasmTyname(xaAirVDstType(d))
+	dt := xaBeWasmTyname(xaAirVParamType(d))
 	b1p := alEqual(dt, "b1")
 	args := xaAirInstArgs(ins)
 	a0 := nth(0, args)
@@ -3009,7 +2987,7 @@ func xaBeWasmLhMatchV128(ins any, ii any, bi any, isBody any, ivNm any, defs any
 			return alAnd(
 				pairp(xaAirInstDsts(ins)),
 				func() any {
-					return xaBeWasmV128TyP(xaAirVDstType(alHead(xaAirInstDsts(ins))))
+					return xaBeWasmV128TyP(xaAirVParamType(alHead(xaAirInstDsts(ins))))
 				},
 			)
 		} else {
@@ -3818,7 +3796,7 @@ func xaBeWasmDtreeToSwitchFn(fn any) any {
 				nterm,
 				xaAirBlkAttrs(blk),
 			)
-			nb2 := xaAirOptLFdRebuild(blks, 0, nb, alPut(map[any]any{}, b0, nblk), nil)
+			nb2 := xaAirOptHMergeBlks(blks, 0, nb, alPut(map[any]any{}, b0, nblk), nil)
 			return xaAirOptDceFn(xaAirOptPruneUnreachable(xaAirOptRebuildFnBi(fn, nb2, bi)))
 		}
 	}
@@ -3897,7 +3875,7 @@ func xaBeWasmPeelRebuild(ord any, idx any, blks any, bodyBid any, fps any, alI a
 		blk := alVecRef(blks, b)
 		isE := (b == bodyBid)
 		bi := xaAirBlkInsts(blk)
-		ni := func() any { if alTruthy(isE) { return xaAirListToVec(xaAppendFast(alI, reverse(xaAirOptLIcPushVec(bi, 0, alLen(bi), nil)))) }; return bi }()
+		ni := func() any { if alTruthy(isE) { return xaAirListToVec(xaAppendFast(alI, reverse(xaAirLSmallVecPush(bi, 0, alLen(bi), nil)))) }; return bi }()
 		nb := xaAirMkBlk(
 			idx,
 			xaAirBlkName(blk),

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 190 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 180 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1124,42 +1124,6 @@ def xa_be_a64_count_args_kinds(args, gcnt: int, fcnt: int, valtbl) -> XaBeA64I64
         else:
             return xa_be_a64_count_args_kinds(tail(args), al_wrap((gcnt + 1)), fcnt, valtbl)
 
-# Check whether a block contains any `call.ext.raw` instruction.
-def xa_be_a64_blk_has_raw_ext_p(insts, i, n):
-    if (i >= n):
-        return None
-    elif al_equal(str(xa_air_inst_op(xa_air_v_inst_at(insts, i))), "call.ext.raw"):
-        return True
-    else:
-        return xa_be_a64_blk_has_raw_ext_p(insts, al_wrap((i + 1)), n)
-
-# Check whether any block in `blks` contains `call.ext.raw`.
-def xa_be_a64_blks_have_raw_ext_p(blks, i, n):
-    if (i >= n):
-        return None
-    else:
-        insts = xa_air_blk_insts(xa_air_v_blk_at(blks, i))
-        if al_truthy(xa_be_a64_blk_has_raw_ext_p(insts, 0, xa_air_v_ninsts(insts))):
-            return True
-        else:
-            return xa_be_a64_blks_have_raw_ext_p(blks, al_wrap((i + 1)), n)
-
-# Return true when `air-fn` runs without an Alien TC (`no-tc` attr or `noguard` + `call.ext.raw`),
-# so `ret` must never touch `[x28 + 224]`.
-def xa_be_a64_fn_no_tc_p(air_fn):
-    fattrs = xa_air_fn_attrs(air_fn)
-    return al_or(
-        xa_air_v_has_attr_p(fattrs, "no-tc"),
-        lambda: (
-            (
-                lambda blks:
-                    xa_be_a64_blks_have_raw_ext_p(blks, 0, xa_air_v_nblks(blks))
-            )(xa_air_fn_blocks(air_fn))
-            if al_truthy(xa_air_v_has_attr_p(fattrs, "noguard"))
-            else None
-        )
-    )
-
 # Compute GC-rooted staging slots required by `tailcall.clo`, variadic `tailcall.rt`, or user `trap`.
 def xa_be_a64_term_stage_need(term):
     if (term is None):
@@ -1276,15 +1240,6 @@ def xa_be_a64_fn_uses_tmp_p(blks, i, n, valtbl, nojt):
             return True
         else:
             return xa_be_a64_fn_uses_tmp_p(blks, al_wrap((i + 1)), n, valtbl, nojt)
-
-# Build a lookup set of vreg ids with valid live-interval starts (filtering unused params/defs).
-def xa_be_a64_live_vids_map(ivs, m):
-    if (ivs is None):
-        return m
-    else:
-        iv = head(ivs)
-        s = xa_air_ra_iv_start(iv)
-        return xa_be_a64_live_vids_map(tail(ivs), (map_put(m, xa_air_ra_iv_vid(iv), True) if (s >= 0) else m))
 
 # Single-pass scan for `(list max-stage has-call has-sw has-fp)` over all A64 blocks/instructions.
 def xa_be_a64_scan_blk_frame(insts, i, n, mx, hc, hfp):
@@ -1416,7 +1371,7 @@ def xa_be_a64_build_frame_with_scan(air_fn, mfn, ra_res, vrep_m, fscan, force_fr
     max_stage = nth(0, fscan1)
     has_call = nth(1, fscan1)
     has_simd = xa_be_a64_vregs_has_simd_p(vregs, 0, nv)
-    live_m = xa_be_a64_live_vids_map(xa_air_ra_ivinfo_ivs(xa_air_ra_res_ivinfo(ra_res)), {})
+    live_m = xa_be_x64_live_vids_map(xa_air_ra_ivinfo_ivs(xa_air_ra_res_ivinfo(ra_res)), {})
     saved_roots = xa_be_a64_extract_root_regs(xa_air_ra_res_saved_roots(ra_res), None)
     saved_rawsave = xa_air_ra_res_saved_rawsave(ra_res)
     saved_fpsave = xa_air_ra_res_saved_fpsave(ra_res)
@@ -1675,13 +1630,6 @@ def xa_be_a64_emit_store_off(wk, rt, rn, off, tmp_hint, st):
 def xa_be_a64_emit_bitm(bm_op, rr_op, rd, rn, val, tmp, st):
     return cons(xa_be_a64_emit_bitm_op_onto(bm_op, rr_op, rd, rn, val, tmp, head(st)), tail(st))
 
-# Extract the GPR number (0..30) from a resolved operand, or -1 if memory/FPR.
-def xa_be_a64_op_gpr_id(xloc):
-    if (pairp(xloc) and al_eq(head(xloc), sym("gpr"))):
-        return tail(xloc)
-    else:
-        return -1
-
 # Extract the FPR/SIMD register number (0..31) from a resolved operand, or -1 if memory/GPR.
 def xa_be_a64_op_fpr_id(xloc):
     if (pairp(xloc) and al_eq(head(xloc), sym("fpr"))):
@@ -1930,13 +1878,6 @@ def xa_be_a64_emit_byte_list_data(xs, cm):
         qw = xa_be_a64_u64_to_i64((lo32 + (hi32 * 4294967296)))
         return xa_be_a64_emit_byte_list_data(rest, xa_cmod_emit_data([46, qw], cm))
 
-# Emit a sequence of 64-bit integer words into the module data section.
-def xa_be_a64_emit_i64_list_data(xs, cm):
-    if (xs is None):
-        return cm
-    else:
-        return xa_be_a64_emit_i64_list_data(tail(xs), xa_cmod_emit_data([46, head(xs)], cm))
-
 # Pack pairs of 32-bit integers little-endian into 64-bit words in the module data section.
 def xa_be_a64_emit_i32_list_data(xs, cm):
     if (xs is None):
@@ -1985,7 +1926,7 @@ def xa_be_a64_load_const_reg(op, reg, box_int_p, data_map, st):
             st1 = [nth(0, st), nth(1, st), tail(pair)]
             return xa_be_a64_emit([sym("adr-lbl-add"), reg, lbl, 2], st1)
     elif al_eq(tag, sym("imm-f")):
-        spbits = xa_be_a64_float_special_bits(a1)
+        spbits = xa_be_x64_float_special_bits(a1)
         if (not (spbits is None)):
             if al_truthy(box_int_p):
                 return xa_be_a64_emit_static_f64_box(spbits, reg, st)
@@ -2066,7 +2007,7 @@ def xa_be_a64_load_const_reg(op, reg, box_int_p, data_map, st):
                 return xa_be_a64_emit([sym("adr-ldr-x"), reg, lbl], st1)
             elif al_equal(kind, "f64"):
                 s = (f64_to_str(payload) if f64p(payload) else str(payload))
-                if (al_truthy(box_int_p) and f64p(payload) and (xa_be_a64_float_special_bits(s) is None)):
+                if (al_truthy(box_int_p) and f64p(payload) and (xa_be_x64_float_special_bits(s) is None)):
                     pair = xa_be_a64_data_quote(kind, a1, payload, nth(2, st))
                     lbl = xa_obj_sym("xq_", head(pair), tail(pair))
                     st1 = [nth(0, st), nth(1, st), tail(pair)]
@@ -2093,7 +2034,7 @@ def xa_be_a64_load_const_reg(op, reg, box_int_p, data_map, st):
                                 )(xa_cmod_emit_data([0, lbl], __th_2))
                         )(xa_cmod_emit_data([50], __th_1))
                 )(nth(2, st1))
-                __th_1 = (xa_be_a64_emit_byte_list_data(xs, cm1) if al_equal(kind, "u8-vec") else (xa_be_a64_emit_i32_list_data(xs, cm1) if al_equal(kind, "i32-vec") else xa_be_a64_emit_i64_list_data(xs, cm1)))
+                __th_1 = (xa_be_a64_emit_byte_list_data(xs, cm1) if al_equal(kind, "u8-vec") else (xa_be_a64_emit_i32_list_data(xs, cm1) if al_equal(kind, "i32-vec") else xa_be_x64_emit_i64_list_data(xs, cm1)))
                 __th_2 = [nth(0, st1), nth(1, st1), __th_1]
                 return xa_be_a64_emit([sym("adr-lbl-add"), reg, lbl, 5], __th_2)
             elif (al_equal(kind, "pair") or al_equal(kind, "vec") or al_equal(kind, "map")):
@@ -2209,26 +2150,10 @@ def xa_be_a64_rep_fp_simd_p(rh):
         else None
     )
 
-# Fast-path operand use builder for integer/val-only functions (no FP/SIMD vregs, skips `vrep-m` lookups).
-# local
-def xa_be_a64_mir_add_uses_nofixed_int(raw_args, vmap, acc):
-    if (raw_args is None):
-        return reverse(acc)
-    else:
-        a = head(raw_args)
-        if (not al_eq(xa_air_v_op_tag(a), sym("var"))):
-            return xa_be_a64_mir_add_uses_nofixed_int(tail(raw_args), vmap, acc)
-        else:
-            vid = xa_air_ra_vmap_get(vmap, xa_air_v_op_arg1(a))
-            if (vid is None):
-                return xa_be_a64_mir_add_uses_nofixed_int(tail(raw_args), vmap, acc)
-            else:
-                return xa_be_a64_mir_add_uses_nofixed_int(tail(raw_args), vmap, cons(xa_air_ra_mk_use(vid, sym("any")), acc))
-
 # Fast path translating AIR operand uses with no fixed-register constraints into `'any`/`'fp` MIR use descriptors.
 def xa_be_a64_mir_add_uses_nofixed(raw_args, vmap, vrep_m, acc):
     if (vrep_m is None):
-        return xa_be_a64_mir_add_uses_nofixed_int(raw_args, vmap, acc)
+        return xa_be_x64_mir_add_uses_nofixed_int(raw_args, vmap, acc)
     elif (raw_args is None):
         return reverse(acc)
     else:
@@ -2671,15 +2596,6 @@ def xa_be_a64_mir_blocks_loop_cs(blocks, i, n, bmap, bpvids, vmap, vrep_m, abn_e
         )
         return xa_be_a64_mir_blocks_loop_cs(blocks, al_wrap((i + 1)), n, bmap, bpvids, vmap, vrep_m, abn_edges_m, target, all_caller_clobs, cons(mblk, blk_acc), (sp_p if al_truthy(sp_p) else blk_sp), (catch_p if al_truthy(catch_p) else blk_catch), cs_acc1, fn_lay)
 
-# Fast pre-check for any `handler` block so catch-reachability worklist is skipped in non-catching functions.
-def xa_be_a64_any_handler_blk_p(blocks, i, n):
-    if (i >= n):
-        return None
-    elif al_truthy(xa_air_v_has_attr_p(xa_air_blk_attrs(xa_air_v_blk_at(blocks, i)), "handler")):
-        return True
-    else:
-        return xa_be_a64_any_handler_blk_p(blocks, al_wrap((i + 1)), n)
-
 # Read vreg use count from either a dense `(vmap . i64-vec)` pair or a legacy HAMT map (nil when 0/absent).
 def xa_be_a64_use_cnt_get(use_cnt, vname):
     if mapp(use_cnt):
@@ -3088,7 +3004,7 @@ def xa_be_a64_build_mir_with_scan_nhr_csp(air_fn, target, fn_lbl_map, nhr_m, csp
     bpvids = xa_air_ra_bridge_blk_param_vids_loop(blocks, 0, nblks, vmap, None)
     abn_edges_m = (
         {}
-        if (al_num_eq(nblks, 0) or (not al_truthy(xa_be_a64_any_handler_blk_p(blocks, 0, nblks))))
+        if (al_num_eq(nblks, 0) or (not al_truthy(xa_air_ra_blocks_have_handler_p(blocks, 0, nblks))))
         else xa_air_ra_bridge_catch_wl(
             xa_air_ra_q_push(0, cons(None, None)),
             map_put({}, 0, True),
@@ -3147,7 +3063,7 @@ def xa_be_a64_build_mir(air_fn, target):
     bpvids = xa_air_ra_bridge_blk_param_vids_loop(blocks, 0, nblks, vmap, None)
     abn_edges_m = (
         {}
-        if (al_num_eq(nblks, 0) or (not al_truthy(xa_be_a64_any_handler_blk_p(blocks, 0, nblks))))
+        if (al_num_eq(nblks, 0) or (not al_truthy(xa_air_ra_blocks_have_handler_p(blocks, 0, nblks))))
         else xa_air_ra_bridge_catch_wl(
             xa_air_ra_q_push(0, cons(None, None)),
             map_put({}, 0, True),
@@ -3179,7 +3095,7 @@ def xa_be_a64_build_mir(air_fn, target):
 # 256, bound to its RA save plan by xa-be-a64-csp-call-sites) is wrapped inline on the main stream: saves before the
 # argument staging, then the ordinary call and result capture, then reloads and the GC save-slot nil scrub.
 def xa_be_a64_lower_inst_op_c(ins, ctx, st, opstr, args, dsts, valtbl):
-    saves = xa_be_a64_csp_site_saves(xa_be_a64_fr_csp_call_sites(al_at(ctx, 4)), ins)
+    saves = xa_obj_wasm_spec_get(xa_be_a64_fr_csp_call_sites(al_at(ctx, 4)), ins)
     if (saves is None):
         return xa_be_a64_lower_call_core(ins, ctx, st, opstr, args, dsts, valtbl)
     else:
@@ -3367,15 +3283,6 @@ def xa_be_a64_mir_cold_call(op, mi):
     else:
         return mi
 
-# Save entries bound to the AIR call object `ins` in the frame's cold-safepoint call sites, or nil.
-def xa_be_a64_csp_site_saves(sites, ins):
-    if (sites is None):
-        return None
-    elif al_eq(head(head(sites)), ins):
-        return tail(head(sites))
-    else:
-        return xa_be_a64_csp_site_saves(tail(sites), ins)
-
 # Walk insts[i, n) of one block starting at linear position `bstart`: `(sites . bound)` with each call whose position
 # `bstart + 2*(i+1)` holds a plan entry in `pm` consed onto `sites`, and every bound position (call or `l.alloc`)
 # counted in `bound`.
@@ -3417,7 +3324,7 @@ def xa_be_a64_csp_call_sites(air_fn, ra_res):
     if (plan is None):
         return None
     else:
-        pm = xa_be_a64_save_plan_map(plan, {})
+        pm = xa_be_leaf_ut_al_map(plan, {})
         blocks = xa_air_fn_blocks(air_fn)
         r = xa_be_a64_csp_sites_blks(blocks, 0, xa_air_v_nblks(blocks), xa_air_ra_ivinfo_blk_spans(xa_air_ra_res_ivinfo(ra_res)), pm, cons(None, 0))
         if al_num_eq(tail(r), al_len(pm)):
@@ -3588,20 +3495,11 @@ def xa_be_a64_csp_ev_st_span(ins):
     else:
         return None
 
-# Association pair of key `k` in alist `xs`, or nil.
-def xa_be_a64_csp_ev_assq(k, xs):
-    if (xs is None):
-        return None
-    elif al_equal(head(head(xs)), k):
-        return head(xs)
-    else:
-        return xa_be_a64_csp_ev_assq(k, tail(xs))
-
 # `(lo . hi)` x29-relative span of store `ins` under the x29-derived address registers `xb`, or nil.
 def xa_be_a64_csp_ev_fspan(ins, xb):
     sp = xa_be_a64_csp_ev_st_span(ins)
     base = (head(sp) if pairp(sp) else -1)
-    hit = xa_be_a64_csp_ev_assq(base, xb)
+    hit = xa_air_h2l_trap_find(base, xb)
     adj = (0 if al_equal(base, 29) else (tail(hit) if pairp(hit) else None))
     if (adj is None):
         return None
@@ -3628,7 +3526,7 @@ def xa_be_a64_csp_ev_xb_step(ins, xb):
     op = head(ins)
     d = nth(1, ins)
     sc = (4096 if (al_eq(op, sym("add-i12")) or al_eq(op, sym("sub-i12"))) else 1)
-    b = (None if (not numberp(nth(2, ins))) else (0 if al_num_eq(nth(2, ins), 29) else (lambda h: (tail(h) if pairp(h) else None))(xa_be_a64_csp_ev_assq(nth(2, ins), xb))))
+    b = (None if (not numberp(nth(2, ins))) else (0 if al_num_eq(nth(2, ins), 29) else (lambda h: (tail(h) if pairp(h) else None))(xa_air_h2l_trap_find(nth(2, ins), xb))))
     if (not (al_equal(d, 16) or al_equal(d, 17))):
         return xb
     elif ((not (b is None)) and (al_eq(op, sym("add-i")) or al_eq(op, sym("add-i12")))):
@@ -3949,7 +3847,7 @@ def xa_be_a64_csp_ev_axb(ins, xb):
         (
             0
             if al_num_eq(nth(2, ins), 29)
-            else (lambda h: (tail(h) if pairp(h) else None))(xa_be_a64_csp_ev_assq(nth(2, ins), xb))
+            else (lambda h: (tail(h) if pairp(h) else None))(xa_air_h2l_trap_find(nth(2, ins), xb))
         )
         if numberp(nth(2, ins))
         else None
@@ -3970,7 +3868,7 @@ def xa_be_a64_csp_ev_axb(ins, xb):
         (al_eq(op, sym("sub-i")) or al_eq(op, sym("sub-i12")))):
         return cons(cons(d, al_wrap((b - k))), xa_be_a64_csp_ev_xb_drop(d, xb))
     elif (numberp(d) and
-        pairp(xa_be_a64_csp_ev_assq(d, xb)) and
+        pairp(xa_air_h2l_trap_find(d, xb)) and
         (not pairp(xa_be_a64_csp_ev_st_span(ins)))):
         return xa_be_a64_csp_ev_xb_drop(d, xb)
     else:
@@ -3988,7 +3886,7 @@ def xa_be_a64_csp_ev_spans(v, j, n, xb, sa, la):
             (
                 0
                 if al_equal(head(ss), 29)
-                else (lambda h: (tail(h) if pairp(h) else None))(xa_be_a64_csp_ev_assq(head(ss), xb))
+                else (lambda h: (tail(h) if pairp(h) else None))(xa_air_h2l_trap_find(head(ss), xb))
             )
             if pairp(ss)
             else None
@@ -3998,7 +3896,7 @@ def xa_be_a64_csp_ev_spans(v, j, n, xb, sa, la):
             (
                 0
                 if al_equal(head(ls), 29)
-                else (lambda h: (tail(h) if pairp(h) else None))(xa_be_a64_csp_ev_assq(head(ls), xb))
+                else (lambda h: (tail(h) if pairp(h) else None))(xa_air_h2l_trap_find(head(ls), xb))
             )
             if pairp(ls)
             else None

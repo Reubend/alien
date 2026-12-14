@@ -152,21 +152,9 @@
            (hi (mod (/ (- u lo) 4294967296) 4294967296)))
       (xa-obj-elf-push-u32 hi (xa-obj-elf-push-u32 lo acc)))))
 
-;; Emit n zero bytes onto reversed byte accumulator.
-(def xa-obj-elf-push-zeros (n acc)
-  (if (fx<= n 0)
-    acc
-    (xa-obj-elf-push-zeros (fx- n 1) (cons 0 acc))))
-
-;; Push ASCII/raw bytes of string s onto reversed byte accumulator, optionally followed by a NUL terminator.
-(def xa-obj-elf-push-str-loop (s i n acc)
-  (if (fx>= i n)
-    acc
-    (xa-obj-elf-push-str-loop s (fx+ i 1) n (cons (char-code-at s i) acc))))
-
 ;; Push string bytes with a trailing NUL byte onto reversed byte accumulator.
 (def xa-obj-elf-push-cstr (s acc)
-  (cons 0 (xa-obj-elf-push-str-loop s 0 (len s) acc)))
+  (cons 0 (xa-obj-unpack-str s 0 (len s) acc)))
 
 ;; Close a reversed block of small byte strings into one string pushed onto the reversed done list (no-op when empty).
 (def xa-obj-elf-close-blk (blk done)
@@ -395,7 +383,7 @@
   (->> acc
     (cons 127) (cons 69) (cons 76) (cons 70) ;; \x7fELF
     (cons 2) (cons 1) (cons 1) (cons 0)      ;; ELFCLASS64, ELFDATA2LSB, EV_CURRENT, ELFOSABI_NONE
-    (xa-obj-elf-push-zeros 8)
+    (xa-gcd-zeros 8)
     (xa-obj-elf-push-u16 1)                  ;; e_type = ET_REL
     (xa-obj-elf-push-u16 e-machine)
     (xa-obj-elf-push-u32 1)                  ;; e_version = EV_CURRENT
@@ -507,7 +495,7 @@
     (t (xa-obj-has-bss-global-p (cdr gdefs)))))
 
 ;; Drop the first `n` elements of list `xs`.
-(def- xa-obj-bss-drop (xs n)
+(def xa-obj-bss-drop (xs n)
   (if (or (fx<= n 0) (null xs)) xs (xa-obj-bss-drop (cdr xs) (fx- n 1))))
 
 ;; Partition local-defs into `(non-bss base-sym bss-syms)`, or `nil` if any non-base `.bss` symbol is not prunable.
@@ -1084,7 +1072,7 @@
        (list t (reverse (nth 1 p2)) (reverse (nth 2 p2)) (nth 0 p2))))))
 
 ;; Extract just the register numbers from `saved-pairs` `((reg . off) ...)`.
-(def- xa-ffi-cstr-saved-regs (pairs acc)
+(def xa-ffi-cstr-saved-regs (pairs acc)
   (if (null pairs) acc (xa-ffi-cstr-saved-regs (cdr pairs) (cons (car (car pairs)) acc))))
 
 ;; Check whether a non-entry MIR block unconditionally executes a cold bailout `call`/`jmp` before any other exit.

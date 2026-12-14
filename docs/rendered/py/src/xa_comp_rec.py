@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 276 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 262 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -161,7 +161,7 @@ def xa_rec_malformed(it):
 
 # Parses one field item into `(key req rawT)`, rejecting malformed shapes and non-keyword keys.
 def xa_rec_parse_field(it):
-    if ((pairp(it) is None) or (xa_proper_list_p(it) is None)):
+    if ((pairp(it) is None) or (xa_asm_proper_list_p(it) is None)):
         return xa_rec_malformed(it)
     else:
         n = xa_list_len(it)
@@ -247,13 +247,6 @@ def xa_rec_chk_depth(depth):
     else:
         return True
 
-# Key names of a field list, in order.
-def xa_rec_field_keys(fields, acc):
-    if (fields is None):
-        return reverse(acc)
-    else:
-        return xa_rec_field_keys(tail(fields), cons(head(head(fields)), acc))
-
 # Joins key names with `", "` for diagnostics (`:host, :port`).
 def xa_rec_join_keys(ks, acc):
     if (ks is None):
@@ -323,7 +316,7 @@ def xa_rec_canon(typ, tpctx, depth):
             ]
         else:
             return [xa_rec_low_sym(head(typ)), xa_rec_low_sym_or(nth(2, pr))]
-    elif (pairp(typ) and al_truthy(xa_proper_list_p(typ))):
+    elif (pairp(typ) and al_truthy(xa_asm_proper_list_p(typ))):
         return xa_rec_canon_list(typ, tpctx, depth, None)
     else:
         return typ
@@ -476,7 +469,7 @@ def xa_rec_len_names(stk, acc):
         x = head(stk)
         pr = xa_vecn_parse(x)
         nm = (None if (pr is None) else xa_vecn_len_sym_name(nth(2, pr)))
-        return xa_rec_len_names(xa_rev_prepend_safe(x, tail(stk)), (acc if (nm is None) else xa_avl_put(nm, True, acc)))
+        return xa_rec_len_names(xa_ffi_push_any(x, tail(stk)), (acc if (nm is None) else xa_avl_put(nm, True, acc)))
 
 # FNV-1a 32-bit hash of string `s` from byte `i`, in pure fixnum arithmetic (no runtime hash builtin is
 # involved, so cold bootstrap is unaffected).
@@ -622,7 +615,7 @@ def xa_rec_mono_get(c, k):
     if (xa_typ_rec_code_p(c) is None):
         return 0
     else:
-        f = xa_rec_field_of(xa_rec_code_fields(c), k)
+        f = xa_air_opt_bw_head_group(xa_rec_code_fields(c), k)
         if ((f is None) or (nth(1, f) is None)):
             return 0
         else:
@@ -631,15 +624,6 @@ def xa_rec_mono_get(c, k):
                 return 0
             else:
                 return fc
-
-# Field of key `k` in a parsed field list, or nil.
-def xa_rec_field_of(fields, k):
-    if (fields is None):
-        return None
-    elif al_equal(head(head(fields)), k):
-        return head(fields)
-    else:
-        return xa_rec_field_of(tail(fields), k)
 
 # Parsed record `(fields open-p rowvar unique-p)` of a record code: one canonical read and one in-order field pass
 # (xa-rec-push-field), shared by the field, open-flag and guard readers below.
@@ -675,7 +659,7 @@ def xa_rec_codes_push(c, stk):
     elif (stringp(c) and (al_len(c) >= 8) and al_truthy(string_eq_at(c, 0, "opt:rec:"))):
         return cons(al_sub(c, 4, al_len(c)), stk)
     elif (pairp(c) and (al_eq(head(c), sym("or")) or al_eq(head(c), sym("or-inf")))):
-        if al_truthy(xa_proper_list_p(tail(c))):
+        if al_truthy(xa_asm_proper_list_p(tail(c))):
             return xa_rec_codes_push_list(tail(c), stk)
         else:
             return stk
@@ -718,7 +702,7 @@ def xa_rec_sig_codes(names, ft, stk):
     else:
         hit = xa_sb_get_val(head(names), ft)
         return xa_rec_sig_codes(tail(names), ft, (
-            xa_rec_codes_push(tail(hit), (xa_rec_codes_push_list(head(hit), stk) if al_truthy(xa_proper_list_p(head(hit))) else stk))
+            xa_rec_codes_push(tail(hit), (xa_rec_codes_push_list(head(hit), stk) if al_truthy(xa_asm_proper_list_p(head(hit))) else stk))
             if pairp(hit)
             else stk
         ))
@@ -849,17 +833,12 @@ def xa_rec_roles_push(items, rem):
             return cons(cons(head(tail(items)), sym("row")), rem)
         else:
             return rem
-    elif (pairp(head(items)) and al_truthy(xa_proper_list_p(head(items))) and pairp(tail(head(items)))):
-        return xa_rec_roles_push(tail(items), cons(cons(xa_rec_list_last(head(items)), None), rem))
+    elif (pairp(head(items)) and
+        al_truthy(xa_asm_proper_list_p(head(items))) and
+        pairp(tail(head(items)))):
+        return xa_rec_roles_push(tail(items), cons(cons(xa_word_ziv_last(head(items)), None), rem))
     else:
         return xa_rec_roles_push(tail(items), rem)
-
-# Last element of a non-empty proper list.
-def xa_rec_list_last(xs):
-    if (tail(xs) is None):
-        return head(xs)
-    else:
-        return xa_rec_list_last(tail(xs))
 
 # Raises when a header name is used both as a row variable (`" row:<n>"` entries of the role scan) and as a value
 # type or a vector length in one signature.
@@ -932,14 +911,7 @@ def xa_rec_chk_decl_name(nm):
 
 # Raw field types of a record form, in canonical order (used by the surface walkers).
 def xa_rec_raw_field_types(typ):
-    return xa_rec_raw_field_types_loop(xa_rec_p_fields(xa_rec_parse(typ)), None)
-
-# Worker of `xa-rec-raw-field-types`.
-def xa_rec_raw_field_types_loop(fields, acc):
-    if (fields is None):
-        return reverse(acc)
-    else:
-        return xa_rec_raw_field_types_loop(tail(fields), cons(nth(2, head(fields)), acc))
+    return xa_mpat_field_subs(xa_rec_p_fields(xa_rec_parse(typ)), None)
 
 # Interface spelling of a raw type: every record form inside it gets its fields sorted by key (row variable and
 # field spellings kept), so reordering a record's fields in the source leaves the export interface text unchanged.
@@ -954,7 +926,7 @@ def xa_rec_sort_raw(typ):
             )
         )
     elif (pairp(typ) and
-        al_truthy(xa_proper_list_p(typ)) and
+        al_truthy(xa_asm_proper_list_p(typ)) and
         (not al_truthy(xa_rec_sym_is_p(head(typ), "quote")))):
         return xa_rec_sort_raw_list(typ, None)
     else:
@@ -999,7 +971,7 @@ def xa_rec_collect_aliases(forms, acc):
         if (pairp(f) and
             symbolp(head(f)) and
             al_equal(string_downcase(str(head(f))), "type") and
-            al_truthy(xa_proper_list_p(f)) and
+            al_truthy(xa_asm_proper_list_p(f)) and
             al_equal(xa_list_len(f), 3)):
             return xa_rec_collect_aliases(tail(forms), xa_rec_alias_entry(nth(1, f), nth(2, f), acc))
         else:
@@ -1013,13 +985,13 @@ def xa_rec_alias_entry(hdr, tgt, acc):
         (al_truthy(xa_rec_type_p(tgt)) or (symbolp(tgt) and (not (tgt is None))))):
         return xa_avl_put(string_downcase(str(hdr)), tgt, acc)
     elif (pairp(hdr) and
-        al_truthy(xa_proper_list_p(hdr)) and
+        al_truthy(xa_asm_proper_list_p(hdr)) and
         symbolp(head(hdr)) and
         (not (head(hdr) is None)) and
         pairp(tail(hdr)) and
         (al_truthy(xa_rec_type_p(tgt)) or
             (symbolp(tgt) and (not (tgt is None))) or
-            (pairp(tgt) and al_truthy(xa_proper_list_p(tgt))))):
+            (pairp(tgt) and al_truthy(xa_asm_proper_list_p(tgt))))):
         return xa_avl_put(
             string_downcase(str(head(hdr))),
             [" ?palias", xa_rec_hdr_params(tail(hdr), None), tgt],
@@ -1057,7 +1029,10 @@ def xa_rec_refine_target_loop(x, ratab, n):
             return None
         else:
             return xa_rec_refine_target_loop(e, ratab, (n + 1))
-    elif (pairp(x) and al_truthy(xa_proper_list_p(x)) and symbolp(head(x)) and (not (head(x) is None))):
+    elif (pairp(x) and
+        al_truthy(xa_asm_proper_list_p(x)) and
+        symbolp(head(x)) and
+        (not (head(x) is None))):
         return xa_rec_refine_target_loop(xa_rec_palias_app(xa_sb_get_val(string_downcase(str(head(x))), ratab), tail(x)), ratab, (n + 1))
     else:
         return None
@@ -1070,16 +1045,9 @@ def xa_rec_palias_p(e):
 # entry or the arity differs.
 def xa_rec_palias_app(e, args):
     if (al_truthy(xa_rec_palias_p(e)) and al_equal(xa_list_len(nth(1, e)), xa_list_len(args))):
-        return xa_rec_psubst(nth(2, e), xa_rec_zip_env(nth(1, e), args, None))
+        return xa_rec_psubst(nth(2, e), xa_ta_bind_submap(nth(1, e), args, None))
     else:
         return None
-
-# Lookup table parameter name -> type argument.
-def xa_rec_zip_env(ps, args, acc):
-    if ((ps is None) or (args is None)):
-        return acc
-    else:
-        return xa_rec_zip_env(tail(ps), tail(args), xa_avl_put(head(ps), head(args), acc))
 
 # Raw type `x` with every parameter symbol bound in `env` replaced by its argument (a row name after `&open`
 # stays verbatim, so the record form always parses).
@@ -1089,7 +1057,7 @@ def xa_rec_psubst(x, env):
         (not al_eq(x, True)) and
         (not (xa_sb_has_p(string_downcase(str(x)), env) is None))):
         return xa_sb_get_val(string_downcase(str(x)), env)
-    elif (pairp(x) and al_truthy(xa_proper_list_p(x))):
+    elif (pairp(x) and al_truthy(xa_asm_proper_list_p(x))):
         return xa_rec_psubst_list(x, env, None)
     else:
         return x
@@ -1131,11 +1099,11 @@ def xa_rec_strip_ref_items(items, tnames, tpset, acc):
     elif al_truthy(xa_rec_sym_is_p(head(items), "&open")):
         return xa_rev_prepend(acc, items)
     elif (pairp(head(items)) and
-        al_truthy(xa_proper_list_p(head(items))) and
+        al_truthy(xa_asm_proper_list_p(head(items))) and
         al_equal(xa_list_len(head(items)), 2)):
         return xa_rec_strip_ref_items(tail(items), tnames, tpset, cons([head(head(items)), xa_rec_strip_ref(nth(1, head(items)), tnames, tpset)], acc))
     elif (pairp(head(items)) and
-        al_truthy(xa_proper_list_p(head(items))) and
+        al_truthy(xa_asm_proper_list_p(head(items))) and
         al_equal(xa_list_len(head(items)), 3)):
         return xa_rec_strip_ref_items(tail(items), tnames, tpset, cons(
             [head(head(items)), nth(1, head(items)), xa_rec_strip_ref(nth(2, head(items)), tnames, tpset)],
@@ -1210,7 +1178,7 @@ def xa_rec_ref_scan_loop(stk, n):
         if al_truthy(xa_rec_type_p(x)):
             return xa_rec_ref_scan_loop(xa_rec_ref_scan_items(tail(x), tail(stk)), (n + 1))
         elif (pairp(x) and
-            al_truthy(xa_proper_list_p(x)) and
+            al_truthy(xa_asm_proper_list_p(x)) and
             al_equal(xa_list_len(x), 2) and
             al_truthy(xa_rec_sym_is_p(head(x), "?"))):
             return xa_rec_ref_scan_loop(cons(nth(1, x), tail(stk)), (n + 1))
@@ -1224,7 +1192,7 @@ def xa_rec_ref_scan_items(items, stk):
     if (pairp(items) is None):
         return stk
     elif (pairp(head(items)) and
-        al_truthy(xa_proper_list_p(head(items))) and
+        al_truthy(xa_asm_proper_list_p(head(items))) and
         (xa_list_len(head(items)) >= 2)):
         return xa_rec_ref_scan_items(tail(items), cons(head(reverse(head(items))), stk))
     else:
@@ -1315,24 +1283,6 @@ def xa_rec_cw_val_ok_p(vk, fk):
     else:
         return xa_air_l_cw_sat_p(vk, fk)
 
-# Entry `(key . kind)` of key `k` in a literal kind's entry list, else nil.
-def xa_rec_cw_ent(k, ents):
-    if (ents is None):
-        return None
-    elif al_equal(head(head(ents)), k):
-        return head(ents)
-    else:
-        return xa_rec_cw_ent(k, tail(ents))
-
-# Field `(key req fkind)` of key `k` in a closed-world field list, else nil.
-def xa_rec_cw_field(k, fs):
-    if (fs is None):
-        return None
-    elif al_equal(head(head(fs)), k):
-        return head(fs)
-    else:
-        return xa_rec_cw_field(k, tail(fs))
-
 # True when the literal entries `ents` satisfy every field of `fs`: a required field present, and each present field's
 # value kind passing its guard.
 def xa_rec_cw_lit_fields_ok_p(fs, ents):
@@ -1340,7 +1290,7 @@ def xa_rec_cw_lit_fields_ok_p(fs, ents):
         return True
     else:
         f = head(fs)
-        hit = xa_rec_cw_ent(head(f), ents)
+        hit = xa_air_h2l_trap_find(head(f), ents)
         if (hit is None):
             if al_truthy(nth(1, f)):
                 return None
@@ -1355,7 +1305,7 @@ def xa_rec_cw_lit_fields_ok_p(fs, ents):
 def xa_rec_cw_lit_keys_in_p(ents, fs):
     if (ents is None):
         return True
-    elif (xa_rec_cw_field(head(head(ents)), fs) is None):
+    elif (xa_air_h2l_trap_find(head(head(ents)), fs) is None):
         return None
     else:
         return xa_rec_cw_lit_keys_in_p(tail(ents), fs)
@@ -1448,7 +1398,7 @@ def xa_rec_cw_lit_kind(keys, kinds, ents):
         return cons(sym("l"), ents)
     else:
         return xa_rec_cw_lit_kind(tail(keys), tail(tail(kinds)), xa_append_fast(
-            xa_rec_cw_drop_ent(head(keys), ents, None),
+            xa_be_a64_csp_ev_xb_drop_acc(head(keys), ents, None),
             [cons(head(keys), xa_air_l_cw_k1(nth(1, kinds)))]
         ))
 
@@ -1462,7 +1412,7 @@ def xa_rec_cw_put_kind(k, bn, ks, ctx):
         return sym("bot")
     elif (pairp(k0) and al_eq(head(k0), sym("m"))):
         tb = xa_rec_cw_fields_memo(nth(1, k0), ctx)
-        f = xa_rec_cw_field(k, tail(tb))
+        f = xa_air_h2l_trap_find(k, tail(tb))
         if (f is None):
             if al_truthy(head(tb)):
                 return k0
@@ -1473,18 +1423,9 @@ def xa_rec_cw_put_kind(k, bn, ks, ctx):
         else:
             return "map"
     elif (pairp(k0) and al_eq(head(k0), sym("l"))):
-        return cons(sym("l"), xa_append_fast(xa_rec_cw_drop_ent(k, tail(k0), None), [cons(k, kv)]))
+        return cons(sym("l"), xa_append_fast(xa_be_a64_csp_ev_xb_drop_acc(k, tail(k0), None), [cons(k, kv)]))
     else:
         return xa_air_l_cw_bi_kind(bn, 3, ks)
-
-# Literal entries without key `k`.
-def xa_rec_cw_drop_ent(k, ents, acc):
-    if (ents is None):
-        return reverse(acc)
-    elif al_equal(head(head(ents)), k):
-        return xa_rec_cw_drop_ent(k, tail(ents), acc)
-    else:
-        return xa_rec_cw_drop_ent(k, tail(ents), cons(head(ents), acc))
 
 # Kind of a keyword `get` of key `k` from a map of kind `k0`: a required record field's guard kind (nullable for an
 # optional field), a literal entry's kind (`nil` when absent), else the builtin's own result kind.
@@ -1493,7 +1434,7 @@ def xa_rec_cw_get_kind(k, bn, ks, ctx):
     if al_eq(k0, sym("bot")):
         return sym("bot")
     elif (pairp(k0) and al_eq(head(k0), sym("m"))):
-        f = xa_rec_cw_field(k, tail(xa_rec_cw_fields_memo(nth(1, k0), ctx)))
+        f = xa_air_h2l_trap_find(k, tail(xa_rec_cw_fields_memo(nth(1, k0), ctx)))
         if ((f is None) or al_eq(nth(2, f), sym("any")) or al_eq(nth(2, f), sym("none"))):
             return sym("none")
         elif al_truthy(nth(1, f)):
@@ -1501,7 +1442,7 @@ def xa_rec_cw_get_kind(k, bn, ks, ctx):
         else:
             return xa_air_l_cw_join("nil", nth(2, f))
     elif (pairp(k0) and al_eq(head(k0), sym("l"))):
-        e = xa_rec_cw_ent(k, tail(k0))
+        e = xa_air_h2l_trap_find(k, tail(k0))
         if (e is None):
             return "nil"
         else:
@@ -1771,14 +1712,6 @@ def xa_cwh_aff_bfs(wl, cs_rem, callers, dm, seen: dict[Any, Any], acc):
         cs = xa_sb_get_val(nm, callers)
         return xa_cwh_aff_bfs(tail(wl), (None if (cs is None) else map_keys(cs)), callers, dm, seen, acc)
 
-# Resets return kinds of affected defs `xs` to `'bot` while leaving all unaffected entries of `rk` intact.
-# local
-def xa_cwh_reset_rk(xs, rk):
-    if (xs is None):
-        return rk
-    else:
-        return xa_cwh_reset_rk(tail(xs), xa_sb_put(head(xs), sym("bot"), rk))
-
 # Incremental closed-world walk under `hyps`: re-runs `xa-air-l-cw-fix` only on the backward-reachable affected subset
 # from `hyps` (reusing `base`'s converged return kinds, caller graph, memo caches, and logs for all unaffected defs).
 # local
@@ -1816,7 +1749,7 @@ def xa_cwh_pass_inc(defs, sqs, ir, cands, fn_sigs, elig, hyps, base):
             ]
             return xa_air_l_cw_scan_logged(defs, sqs, dm, logs0, sctx, {})
         else:
-            rk_seed = xa_cwh_reset_rk(aff_list, rk0)
+            rk_seed = xa_air_l_cw_bot_kinds(aff_list, rk0)
             ctx0 = [cands, fn_sigs, {}, {}, rk_seed, callers0, None, None, bcache0, rcache0, eh, {}, {}]
             fx = xa_air_l_cw_fix(
                 aff_list,
@@ -2001,7 +1934,7 @@ def xa_cwh_map_facts(ps, hs, acc):
         nf = (["kind", "map"] if al_truthy(xa_rec_cw_k_p(h)) else (["kind", "list"] if al_equal(h, "plist") else None))
         add_p = (
             al_bool((not (nf is None))) and
-            (pairp(p) and (pairp(tail(p)) and al_bool((not al_truthy(xa_air_h2l_bce_mem_fact_p(nf, f0))))))
+            (pairp(p) and (pairp(tail(p)) and al_bool((not al_truthy(xa_air_h2l_bce_mem_p(nf, f0))))))
         )
         return xa_cwh_map_facts(tail(ps), (tail(hs) if pairp(hs) else None), cons(([nth(0, p), nth(1, p), cons(nf, f0)] if al_truthy(add_p) else p), acc))
 
@@ -2400,7 +2333,6 @@ def xa_air_ptw_scan_blks(blocks, b, nb, deadf, fboxm, callees):
             else:
                 return cons(None, None)
 
-# local
 def xa_air_ptw_has_loop_p(blocks, b, nb):
     if (b >= nb):
         return None
@@ -2421,13 +2353,6 @@ def xa_air_ptw_sites_kind(sites, k):
             return xa_air_ptw_sites_kind(tail(sites), k)
         else:
             return sym("mix")
-
-# local
-def xa_air_ptw_all_names(fns, acc):
-    if (fns is None):
-        return acc
-    else:
-        return xa_air_ptw_all_names(tail(fns), map_put(acc, xa_air_fn_name(head(fns)), True))
 
 # Analyze one function into `#(fn plist avail-ps kind sites callees blkidx rr preds deadf)` or nil.
 # local
@@ -2705,13 +2630,6 @@ def xa_air_ptw_kill_params(params, st):
         return xa_air_ptw_kill_params(tail(params), xa_air_pwf_kill(st, xa_air_v_param_name(head(params))))
 
 # local
-def xa_air_ptw_merge_params(ks, pm, st):
-    if (ks is None):
-        return st
-    else:
-        return xa_air_ptw_merge_params(tail(ks), pm, map_put(st, head(ks), pm.get(head(ks))))
-
-# local
 def xa_air_ptw_walk_pass(rpo, blocks, preds, deadf, cands, ro_fns, retp, exits, entry_st, strict_p, ok_p, ret_k, ret_seen):
     if ((rpo is None) or (not al_truthy(ok_p))):
         return [ok_p, exits, ret_k, ret_seen]
@@ -2725,7 +2643,7 @@ def xa_air_ptw_walk_pass(rpo, blocks, preds, deadf, cands, ro_fns, retp, exits, 
             bps = xa_air_blk_params(blk)
             st0 = (entry_st if (al_num_eq(b, 0) and (es is None)) else (tail(xa_air_ptw_join_edges(es, exits, bps, entry_st, {}, None, strict_p, deadf)) if al_num_eq(b, 0) else (
                 lambda jr:
-                    xa_air_ptw_merge_params(map_keys(tail(jr)), tail(jr), xa_air_ptw_kill_params(bps, head(jr)))
+                    xa_air_r2m_merge_map(map_keys(tail(jr)), tail(jr), xa_air_ptw_kill_params(bps, head(jr)))
             )(xa_air_ptw_join_edges(es, exits, bps, {}, {}, True, strict_p, deadf))))
             insts = xa_air_blk_insts(blk)
             xr = xa_air_ptw_xfer_insts(insts, 0, xa_air_v_ninsts(insts), st0, cands, ro_fns, retp)
@@ -2883,15 +2801,6 @@ def xa_air_ptw_count_var_ops(ops, vnm, n):
     else:
         return xa_air_ptw_count_var_ops(tail(ops), vnm, (al_wrap((n + 1)) if al_equal(xa_air_pwf_var(head(ops)), vnm) else n))
 
-# Return the integer use count of SSA name `vnm` in `uses`, or 0 when absent.
-# local
-def xa_air_ptw_use_cnt(uses, vnm):
-    c = uses.get(vnm)
-    if (c is None):
-        return 0
-    else:
-        return c
-
 # local
 def xa_air_ptw_expand_cold_fbip(blk, b, sk, b_st, uses):
     insts = xa_air_blk_insts(blk)
@@ -2926,7 +2835,7 @@ def xa_air_ptw_expand_cold_fbip(blk, b, sk, b_st, uses):
             (not (vnm is None)) and
             (not (b_st is None)) and
             al_eq(xa_air_ptw_vk(b_st.get(vnm)), sk) and
-            al_num_eq(xa_air_ptw_use_cnt(uses, dst), xa_air_ptw_count_var_ops(jops, dst, 0)))):
+            al_num_eq(xa_air_ipa_get_cnt(uses, dst), xa_air_ptw_count_var_ops(jops, dst, 0)))):
             return None
         else:
             v_op = nth(1, args)
@@ -3223,9 +3132,9 @@ def xa_air_ptw_expand_cold_fbox(blk, b, sk, b_st, uses):
         (vnm is None) or
         (b_st is None) or
         (not al_eq(xa_air_ptw_vk(b_st.get(vnm)), sk)) or
-        (not al_num_eq(xa_air_ptw_use_cnt(uses, nth(7, m)), 2)) or
-        (not al_num_eq(xa_air_ptw_use_cnt(uses, nth(8, m)), 1)) or
-        (not al_num_eq(xa_air_ptw_use_cnt(uses, nth(4, m)), xa_air_ptw_count_var_ops(nth(6, m), nth(4, m), 0)))):
+        (not al_num_eq(xa_air_ipa_get_cnt(uses, nth(7, m)), 2)) or
+        (not al_num_eq(xa_air_ipa_get_cnt(uses, nth(8, m)), 1)) or
+        (not al_num_eq(xa_air_ipa_get_cnt(uses, nth(4, m)), xa_air_ptw_count_var_ops(nth(6, m), nth(4, m), 0)))):
         return None
     else:
         is_f64 = al_eq(nth(0, m), sym("f64"))
@@ -3550,7 +3459,7 @@ def xa_air_ptw_expand_cold_u8w(blk, b, sk, b_st, uses):
             (not (vnm is None)) and
             (not (b_st is None)) and
             al_eq(xa_air_ptw_vk(b_st.get(vnm)), sym("u8")) and
-            al_num_eq(xa_air_ptw_use_cnt(uses, dst), xa_air_ptw_count_var_ops(jops, dst, 0)))):
+            al_num_eq(xa_air_ipa_get_cnt(uses, dst), xa_air_ptw_count_var_ops(jops, dst, 0)))):
             return None
         else:
             v_op = nth(1, args)
@@ -4028,13 +3937,6 @@ def xa_air_ptw_fresh_params(ps, idx, acc):
         return xa_air_ptw_fresh_params(tail(ps), al_wrap((idx + 1)), cons([("ptw_p" + str(idx)), xa_air_v_param_type(p), xa_air_v_param_facts(p)], acc))
 
 # local
-def xa_air_ptw_param_vars(ps, acc):
-    if (ps is None):
-        return reverse(acc)
-    else:
-        return xa_air_ptw_param_vars(tail(ps), cons([sym("var"), xa_air_v_param_name(head(ps))], acc))
-
-# local
 def xa_air_ptw_shift_blks(blocks, i, nb, off, acc):
     if (i >= nb):
         return reverse(acc)
@@ -4060,7 +3962,7 @@ def xa_air_ptw_wrap_orig(rec):
     b0 = blocks[0]
     b0n = xa_air_blk_name(b0)
     wps = xa_air_ptw_fresh_params(xa_air_blk_params(b0), 0, None)
-    wvs = xa_air_ptw_param_vars(wps, None)
+    wvs = xa_air_r16a4_pvars(wps, None)
     plist = rec[1]
     sub = xa_air_pwf_subtag(rec[3])
     fbref = [sym("blk-ref"), b0n, wvs]
@@ -4128,7 +4030,6 @@ def xa_air_ptw_apply_one(t0):
     else:
         return cons(xa_air_ptw_wrap_orig(r), xa_air_ptw_build_twin(r, twins, nth(2, t0), nth(3, t0), nth(4, t0)))
 
-# local
 def xa_air_ptw_mk_tasks(fns, twins, conv, ro_fns, retp, acc):
     if (fns is None):
         return xa_air_list_to_vec(reverse(acc))
@@ -4322,7 +4223,6 @@ def xa_air_opt_l_fns_pre_loop(fns, acc):
     else:
         return xa_air_opt_l_fns_pre_loop(tail(fns), cons(xa_air_opt_l_fn_pre(head(fns)), acc))
 
-# local
 def xa_air_wproof_l_check_pre_ipa(fns, acc):
     if (fns is None):
         return reverse(acc)
@@ -4346,16 +4246,9 @@ def xa_air_ptw_post_fns_data(fns, mod_data):
 def xa_air_ptw_post_par_task(t0):
     return xa_air_opt_l_fn_post_ro(head(t0), tail(t0))
 
-# local
-def xa_air_ptw_post_mk_tasks(fns, ro_fns, acc):
-    if (fns is None):
-        return xa_air_list_to_vec(reverse(acc))
-    else:
-        return xa_air_ptw_post_mk_tasks(tail(fns), ro_fns, cons(cons(head(fns), ro_fns), acc))
-
 def xa_air_ptw_post_fns_ro(fns, ro_fns, acc):
     if ((acc is None) and (xa_list_len(fns) >= 8)):
-        return xa_be_x64_vec_to_list(pmap_vec(xa_air_ptw_post_par_task, xa_air_ptw_post_mk_tasks(fns, ro_fns, None)))
+        return xa_be_x64_vec_to_list(pmap_vec(xa_air_ptw_post_par_task, xa_air_opt_par_mk_tasks(fns, ro_fns, None)))
     elif (fns is None):
         return reverse(acc)
     else:
@@ -4399,7 +4292,7 @@ def xa_air_opt_loop_short_trip_p(lim, iv, fx, c: int, mt: int):
 
 # Module-wide Proven-Writable Fast Twin pass on finalized AIR-L functions.
 def xa_air_ptw_mod_pass(fns, mod_data):
-    all_names = xa_air_ptw_all_names(fns, {})
+    all_names = xa_be_wasm_fn_name_set(fns, {})
     ro_fns = xa_air_ptw_collect_leafs(fns, xa_air_pwf_ro_fns(fns, {}))
     c0 = xa_air_ptw_collect(fns, all_names, {})
     if al_num_eq(al_len(c0), 0):

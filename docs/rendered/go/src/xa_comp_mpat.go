@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 169 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 164 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -248,7 +248,7 @@ func xaMpatParseDflt(it any, kstr any) any {
 // Parses one record pattern field into `(key mode sub dflt [pun])` with mode "req", "opt" or "dflt"; a pun's
 // sub-pattern is the binder named after the key, flagged so validation can reject a pun naming a variant.
 func xaMpatParseField(it any) any {
-	if ((pairp(it) == nil) || (xaProperListP(it) == nil)) {
+	if ((pairp(it) == nil) || (xaAsmProperListP(it) == nil)) {
 		return xaMpatBadField(it)
 	} else {
 		k := alHead(it)
@@ -298,7 +298,7 @@ func xaMpatParseRec(p any) any {
 
 // Validates a type pattern `(: p T)` and returns `(p . T)`.
 func xaMpatParseTy(p any) any {
-	if (alTruthy(xaProperListP(p)) && alEqual(xaListLen(p), 3)) {
+	if (alTruthy(xaAsmProperListP(p)) && alEqual(xaListLen(p), 3)) {
 		return alCons(nth(1, p), nth(2, p))
 	} else {
 		panic(alCat("Match error: type pattern expects (: pattern type), got ", formatSexp(p)))
@@ -335,19 +335,10 @@ func xaMpatKids(p any) any {
 		return xaMpatFieldSubs(alHead(xaMpatParseRec(p)), nil)
 	} else if alEqual(hn, ":") {
 		return []any{alHead(xaMpatParseTy(p))}
-	} else if alTruthy(xaProperListP(alTail(p))) {
+	} else if alTruthy(xaAsmProperListP(alTail(p))) {
 		return alTail(p)
 	} else {
 		return nil
-	}
-}
-
-// Pushes `(kid . flag)` frames so the first kid is processed first.
-func xaMpatPushKids(rks any, flag any, rem any) any {
-	if (rks == nil) {
-		return rem
-	} else {
-		return xaMpatPushKids(alTail(rks), flag, alCons(alCons(alHead(rks), flag), rem))
 	}
 }
 
@@ -367,12 +358,12 @@ func xaMpatValidateLoop(stk any, stbl any) any {
 			if (alTruthy(inor) && alTruthy(xaMpatHasDfltP(fs))) {
 				panic("Match error: record pattern defaults are not allowed inside an or pattern")
 			} else {
-				return xaMpatValidateLoop(xaMpatPushKids(reverse(xaMpatFieldSubs(fs, nil)), inor, rem), stbl)
+				return xaMpatValidateLoop(xaAirOptKdAddRefAliases(reverse(xaMpatFieldSubs(fs, nil)), inor, rem), stbl)
 			}
 		} else if alEqual(hn, "or") {
-			return xaMpatValidateLoop(xaMpatPushKids(reverse(xaMpatKids(p)), true, rem), stbl)
+			return xaMpatValidateLoop(xaAirOptKdAddRefAliases(reverse(xaMpatKids(p)), true, rem), stbl)
 		} else {
-			return xaMpatValidateLoop(xaMpatPushKids(reverse(xaMpatKids(p)), inor, rem), stbl)
+			return xaMpatValidateLoop(xaAirOptKdAddRefAliases(reverse(xaMpatKids(p)), inor, rem), stbl)
 		}
 	}
 }
@@ -426,7 +417,7 @@ func xaMpatHasLoop(stk any, wantRec any) any {
 			}
 		} else if (alEqual(hn, "") || alEqual(hn, "quote") || alEqual(hn, "__xa_vec_lit")) {
 			return xaMpatHasLoop(rem, wantRec)
-		} else if alTruthy(xaProperListP(alTail(p))) {
+		} else if alTruthy(xaAsmProperListP(alTail(p))) {
 			return xaMpatHasLoop(xaRevPrepend(alTail(p), rem), wantRec)
 		} else {
 			return xaMpatHasLoop(rem, wantRec)
@@ -452,7 +443,7 @@ func xaMpatViewEval(p any, mode any, kstk any) any {
 	if (alEqual(hn, "") ||
 		alEqual(hn, "quote") ||
 		alEqual(hn, "__xa_vec_lit") ||
-		(xaProperListP(p) == nil)) {
+		(xaAsmProperListP(p) == nil)) {
 		return xaMpatViewCont(p, mode, kstk)
 	} else if (alEqual(mode, "mat") && (alEqual(hn, "record") || alEqual(hn, ":"))) {
 		return xaMpatViewCont([]any{alSym("quote"), alSym("__xa_rich")}, mode, kstk)
@@ -606,7 +597,7 @@ func xaMpatAltsEval(p any, kstk any) any {
 	if (alEqual(hn, "") ||
 		alEqual(hn, "quote") ||
 		alEqual(hn, "__xa_vec_lit") ||
-		(xaProperListP(p) == nil)) {
+		(xaAsmProperListP(p) == nil)) {
 		return xaMpatAltsCont([]any{p}, kstk)
 	} else if alEqual(hn, "or") {
 		if (alTail(p) == nil) {
@@ -732,15 +723,6 @@ func xaMpatTtPrim(nm any, v any) any {
 	}
 }
 
-// A list of `n` wildcard patterns.
-func xaMpatWilds(n any, acc any) any {
-	if (n <= 0) {
-		return acc
-	} else {
-		return xaMpatWilds((n - 1), alCons(alSym("_"), acc))
-	}
-}
-
 // Disjunction of the header tests of every variant of a data type record `drec` over symbol `v`.
 func xaMpatTtVariants(vmeta any, v any, stbl any, gid any, acc any) any {
 	if (vmeta == nil) {
@@ -750,7 +732,7 @@ func xaMpatTtVariants(vmeta any, v any, stbl any, gid any, acc any) any {
 		vs := alSym(alHead(ent))
 		nf := xaListLen(nth(2, ent))
 		tr := xaMacPtEval(
-			func() any { if alEqual(nf, 0) { return vs }; return alCons(vs, xaMpatWilds(nf, nil)) }(),
+			func() any { if alEqual(nf, 0) { return vs }; return alCons(vs, xaMacMatMkWilds(nf, nil)) }(),
 			v,
 			true,
 			nil,
@@ -772,7 +754,14 @@ func xaMpatTtNominal(nm any, v any, stbl any, gid any) any {
 		pairp(alTail(shit)) &&
 		symbolp(alHead(alTail(shit))) &&
 		numberp(alTail(alTail(shit)))) {
-		return xaMacPtEval(alCons(alSym(nm), xaMpatWilds(alTail(alTail(shit)), nil)), v, nil, nil, stbl, gid)
+		return xaMacPtEval(
+			alCons(alSym(nm), xaMacMatMkWilds(alTail(alTail(shit)), nil)),
+			v,
+			nil,
+			nil,
+			stbl,
+			gid,
+		)
 	} else {
 		return nil
 	}
@@ -797,7 +786,7 @@ func xaMpatTtName(rt any, v any, stbl any, gid any) any {
 // True for an inline refinement spec `(Base binder pred ...)` over a builtin base.
 func xaMpatRefineFormP(rt any) any {
 	return alAnd(
-		xaProperListP(rt),
+		xaAsmProperListP(rt),
 		func() any {
 			return alAnd(
 				(xaListLen(rt) >= 3),
@@ -1104,15 +1093,6 @@ func xaMpatVarSds(n any, i any, vs any, nsdx any, vname any, stbl any, acc any) 
 	}
 }
 
-// Reverses kid items so the first kid is processed first.
-func xaMpatRevItems(stk0 any, stk any) any {
-	if (stk0 == nil) {
-		return stk
-	} else {
-		return xaMpatRevItems(alTail(stk0), alCons(alHead(stk0), stk))
-	}
-}
-
 // Compiles a struct or variant pattern: header test, then one temporary per non-wildcard field. The fields read a
 // value narrowed by a marker naming the variant (or the struct) and the priors `apri` of a top-level position, so the
 // checker decides its admissibility as it does a typed match's variant or struct arm (a vector forging the header, a
@@ -1136,7 +1116,7 @@ func xaMpatPcNominal(p any, v any, sdx any, apri any, rem any, steps any, gid an
 		_e := xaMacPtEval(p, v, true, nil, stbl, gid)
 		return []any{rem, steps, gid}
 	} else {
-		hr := xaMacPtEval(alCons(alHead(p), xaMpatWilds(nf, nil)), v, true, nil, stbl, gid)
+		hr := xaMacPtEval(alCons(alHead(p), xaMacMatMkWilds(nf, nil)), v, true, nil, stbl, gid)
 		steps1 := func() any { if alEq(alHead(hr), true) { return steps }; return alCons([]any{true, alHead(hr)}, steps) }()
 		gp := xaMacGensym(alTail(hr))
 		rds := xaMpatVrefReads(nf, 1, v, nil)
@@ -1164,7 +1144,7 @@ func xaMpatPcNominal(p any, v any, sdx any, apri any, rem any, steps any, gid an
 			}
 		}()
 		r := xaMpatPcSlots(args, 1, v, sdx, rds, sds, nil, steps1, alTail(gp))
-		return []any{xaMpatRevItems(nth(0, r), rem), nth(1, r), nth(2, r)}
+		return []any{xaObjWasmBs(nth(0, r), rem), nth(1, r), nth(2, r)}
 	}
 }
 
@@ -1228,7 +1208,7 @@ func xaMpatRawtNonnilLoop(stk any, stbl any, tps any) any {
 			} else {
 				return nil
 			}
-		} else if (pairp(rt) && alTruthy(xaProperListP(rt)) && symbolp(alHead(rt)) && (!(alHead(rt) == nil))) {
+		} else if (pairp(rt) && alTruthy(xaAsmProperListP(rt)) && symbolp(alHead(rt)) && (!(alHead(rt) == nil))) {
 			hs := stringDowncase(alStr(alHead(rt)))
 			if ((!(tps == nil)) && (!(xaSbHasP(hs, tps) == nil))) {
 				return nil
@@ -1332,7 +1312,7 @@ func xaMpatRejectsNilP(p any, allowAdt any, stbl any) any {
 		} else if alEqual(hn, "list") {
 			return pairp(alTail(p))
 		} else if alEqual(hn, ":") {
-			if (alTruthy(xaProperListP(p)) && alEqual(xaListLen(p), 3)) {
+			if (alTruthy(xaAsmProperListP(p)) && alEqual(xaListLen(p), 3)) {
 				if alTruthy(xaMpatRawtNonnilP(nth(2, p), stbl)) {
 					return true
 				} else {
@@ -1364,7 +1344,7 @@ func xaMpatSrtFieldsLoop(items any, acc any) any {
 		}
 	} else {
 		it := alHead(items)
-		if (pairp(it) && alTruthy(xaProperListP(it))) {
+		if (pairp(it) && alTruthy(xaAsmProperListP(it))) {
 			kstr := xaRecKwName(alHead(it))
 			n := xaListLen(it)
 			if (kstr == nil) {
@@ -1384,7 +1364,7 @@ func xaMpatSrtFieldsLoop(items any, acc any) any {
 
 // Parses `srt` when it is a `(record ...)` / `(!record ...)` / `(&record ...)` type into `(ok . fields)`, else nil.
 func xaMpatSrtRec(srt any) any {
-	if (alTruthy(xaRecTypeP(srt)) && alTruthy(xaProperListP(srt))) {
+	if (alTruthy(xaRecTypeP(srt)) && alTruthy(xaAsmProperListP(srt))) {
 		fs := xaMpatSrtFieldsLoop(alTail(srt), nil)
 		if ((!(fs == nil)) || (alTail(srt) == nil) || alTruthy(xaRecSymIsP(alHead(alTail(srt)), "&open"))) {
 			return alCons(true, fs)
@@ -1402,7 +1382,7 @@ func xaMpatFieldHkind(f any, closed any, top any, ctx any) any {
 	kstr := alHead(f)
 	mode := nth(1, f)
 	rinfo := func() any { if alTruthy(top) { return nth(4, ctx) }; return nil }()
-	rf := func() any { if (pairp(rinfo) && (!(alTail(rinfo) == nil))) { return xaRecFieldOf(alTail(rinfo), kstr) }; return nil }()
+	rf := func() any { if (pairp(rinfo) && (!(alTail(rinfo) == nil))) { return xaAirOptBwHeadGroup(alTail(rinfo), kstr) }; return nil }()
 	fnn := alAnd((!(rf == nil)), func() any { return xaMpatRawtNonnilP(nth(2, rf), nth(3, ctx)) })
 	freq := alAnd(fnn, func() any { return nth(1, rf) })
 	if alEqual(mode, "req") {
@@ -1498,7 +1478,7 @@ func xaMpatPcRecord(p any, v any, sdx any, top any, rem any, steps any, gid any,
 	}()
 	fr := xaMpatPcFields(nth(0, pr), v, sdx, top, closed, rsum, ctx, nil, nil, 0, gid)
 	tail := func() any { if alTruthy(closed) { return alCons([]any{2, v, nth(2, fr), reverse(nth(1, fr))}, rem) }; return rem }()
-	return []any{xaMpatRevItems(reverse(nth(0, fr)), tail), steps1, nth(3, fr)}
+	return []any{xaObjWasmBs(reverse(nth(0, fr)), tail), steps1, nth(3, fr)}
 }
 
 // Compiles one record field probe: reuses cached reads, skips redundant `map-has` when sound, and defers `&open`
@@ -1635,7 +1615,7 @@ func xaMpatPcPat(it any, rem any, steps any, outs any, gid any, ctx any) any {
 				alCons([]any{true, []any{alSym("__xa_b_pairp"), v}}, steps),
 				gid,
 			)
-			return []any{xaMpatRevItems(nth(0, r), rem), nth(1, r), outs, nth(2, r)}
+			return []any{xaObjWasmBs(nth(0, r), rem), nth(1, r), outs, nth(2, r)}
 		}
 	} else if alEqual(hn, "vec") {
 		k := xaListLen(alTail(p))
@@ -1655,7 +1635,7 @@ func xaMpatPcPat(it any, rem any, steps any, outs any, gid any, ctx any) any {
 			alCons([]any{true, tst}, steps),
 			gid,
 		)
-		return []any{xaMpatRevItems(nth(0, r), rem), nth(1, r), outs, nth(2, r)}
+		return []any{xaObjWasmBs(nth(0, r), rem), nth(1, r), outs, nth(2, r)}
 	} else if alEqual(hn, "record") {
 		r := xaMpatPcRecord(p, v, sdx, top, rem, steps, gid, ctx)
 		return []any{nth(0, r), nth(1, r), outs, nth(2, r)}
@@ -1905,19 +1885,8 @@ func xaMpatMsrc(sdxl any, i any, acc any) any {
 		return xaMpatMsrc(
 			alTail(sdxl),
 			i,
-			func() any { if alTruthy(xaMpatMemberEqualP(d, acc)) { return acc }; return alCons(d, acc) }(),
+			func() any { if alTruthy(xaAirDualStrMemP(d, acc)) { return acc }; return alCons(d, acc) }(),
 		)
-	}
-}
-
-// True when `x` is `equal` to an element of `xs`.
-func xaMpatMemberEqualP(x any, xs any) any {
-	if (xs == nil) {
-		return nil
-	} else if alEqual(x, alHead(xs)) {
-		return true
-	} else {
-		return xaMpatMemberEqualP(x, alTail(xs))
 	}
 }
 
@@ -2206,7 +2175,7 @@ func xaMpatSumEval(p any, allowAdt any, stbl any, kstk any) any {
 		return xaMpatSumCont(xaMpatSumAtom(p), allowAdt, stbl, kstk)
 	} else if alEqual(hn, "__xa_vec_lit") {
 		return xaMpatSumCont([]any{"lit", "vec"}, allowAdt, stbl, kstk)
-	} else if (xaProperListP(p) == nil) {
+	} else if (xaAsmProperListP(p) == nil) {
 		return xaMpatSumCont([]any{"other"}, allowAdt, stbl, kstk)
 	} else if alEqual(hn, "list") {
 		return xaMpatSumCont(
@@ -2318,7 +2287,7 @@ func xaMpatSumDatas(sums any, acc any) any {
 		d := xaMpatSumData(alHead(sums))
 		return xaMpatSumDatas(
 			alTail(sums),
-			func() any { if ((d == nil) || alTruthy(xaMpatMemberEqualP(d, acc))) { return acc }; return alCons(d, acc) }(),
+			func() any { if ((d == nil) || alTruthy(xaAirDualStrMemP(d, acc))) { return acc }; return alCons(d, acc) }(),
 		)
 	}
 }
@@ -2363,15 +2332,6 @@ func xaMpatMissingVars(vmeta any, drec any, dscls any, stbl any, acc any) any {
 	}
 }
 
-// Variant names of a data type record.
-func xaMpatVnames(vmeta any, acc any) any {
-	if (vmeta == nil) {
-		return reverse(acc)
-	} else {
-		return xaMpatVnames(alTail(vmeta), alCons(alHead(alHead(vmeta)), acc))
-	}
-}
-
 // Per data type of the arms: `(data (variants ...) (uncovered-by-variant-arms ...))`.
 func xaMpatAdtInfo(datas any, mscls any, sums any, stbl any, acc any) any {
 	if (datas == nil) {
@@ -2386,7 +2346,7 @@ func xaMpatAdtInfo(datas any, mscls any, sums any, stbl any, acc any) any {
 			mscls,
 			sums,
 			stbl,
-			alCons([]any{d, xaMpatVnames(vmeta, nil), xaMpatMissingVars(vmeta, drec, dscls, stbl, nil)}, acc),
+			alCons([]any{d, xaAirWproofTermIdxs(vmeta, nil), xaMpatMissingVars(vmeta, drec, dscls, stbl, nil)}, acc),
 		)
 	}
 }
@@ -2429,7 +2389,7 @@ func xaMpatTopData(p any, stbl any) any {
 func xaMpatTopAlts(stk any, acc any, n any) any {
 	if ((stk == nil) || (n > 4096)) {
 		return reverse(acc)
-	} else if (alEqual(xaMpatHn(alHead(stk)), "or") && alTruthy(xaProperListP(alTail(alHead(stk))))) {
+	} else if (alEqual(xaMpatHn(alHead(stk)), "or") && alTruthy(xaAsmProperListP(alTail(alHead(stk))))) {
 		return xaMpatTopAlts(xaAppendFast(alTail(alHead(stk)), alTail(stk)), acc, (n + 1))
 	} else {
 		return xaMpatTopAlts(alTail(stk), alCons(alHead(stk), acc), (n + 1))
@@ -2472,7 +2432,7 @@ func xaMpatScanAlts(scls any, stbl any, rich any, top any, nilp any, datas any, 
 					return ((p == nil) || (symbolp(p) && alEqual(stringDowncase(alStr(p)), "nil")))
 				},
 			),
-			func() any { if ((d == nil) || alTruthy(xaMpatMemberEqualP(d, datas))) { return datas }; return alCons(d, datas) }(),
+			func() any { if ((d == nil) || alTruthy(xaAirDualStrMemP(d, datas))) { return datas }; return alCons(d, datas) }(),
 			alTail(alts),
 		)
 	}
@@ -2936,7 +2896,7 @@ func xaMpatBndOkP(b any) any {
 		pairp(b),
 		func() any {
 			return alAnd(
-				xaProperListP(b),
+				xaAsmProperListP(b),
 				func() any {
 					return alAnd(
 						alEqual(xaListLen(b), 2),
@@ -2948,7 +2908,7 @@ func xaMpatBndOkP(b any) any {
 										pairp(alHead(b)),
 										func() any {
 											return alAnd(
-												xaProperListP(alHead(b)),
+												xaAsmProperListP(alHead(b)),
 												func() any {
 													return alAnd(alEqual(xaListLen(alHead(b)), 2), func() any { return xaMpatVarOkP(alHead(alHead(b))) })
 												},
@@ -3121,7 +3081,7 @@ func xaMpatPushItems(ritems any, rem any) any {
 // Slot of one record field item: a default `("D" e)` (also pushing its binder sub-pattern in full mode), a pun
 // `("B" sym)` in full mode, or nil after pushing the field's sub-pattern; returns `(slot . stk)`.
 func xaMpatPslotItem(it any, rem any, full any) any {
-	if (xaProperListP(it) == nil) {
+	if (xaAsmProperListP(it) == nil) {
 		return alCons(nil, rem)
 	} else if alEqual(xaListLen(it), 4) {
 		return alCons([]any{"D", nth(3, it)}, func() any { if alTruthy(full) { return alCons(alCons(nth(2, it), "p"), rem) }; return rem }())
@@ -3159,7 +3119,7 @@ func xaMpatPslotsLoop(stk any, acc any, full any) any {
 			} else if (alEqual(hn, "") ||
 				alEqual(hn, "quote") ||
 				alEqual(hn, "__xa_vec_lit") ||
-				(xaProperListP(p) == nil)) {
+				(xaAsmProperListP(p) == nil)) {
 				return xaMpatPslotsLoop(rem, acc, full)
 			} else if alEqual(hn, ":") {
 				if alEqual(xaListLen(p), 3) {
@@ -3170,7 +3130,7 @@ func xaMpatPslotsLoop(stk any, acc any, full any) any {
 			} else if alEqual(hn, "record") {
 				return xaMpatPslotsLoop(xaMpatPushItems(reverse(alTail(p)), rem), acc, full)
 			} else {
-				return xaMpatPslotsLoop(xaMpatPushKids(reverse(alTail(p)), "p", rem), acc, full)
+				return xaMpatPslotsLoop(xaAirOptKdAddRefAliases(reverse(alTail(p)), "p", rem), acc, full)
 			}
 		}
 	}
@@ -3189,7 +3149,7 @@ func xaMpatPslotsFull(p any) any {
 // Rebuilds a record field item, taking a new default (and its binder sub-pattern in full mode) or a pun slot in full
 // mode from `vals`, or rebuilding its sub-pattern; returns `(item . vals)`.
 func xaMpatPfillItem(it any, vals any, full any) any {
-	if (xaProperListP(it) == nil) {
+	if (xaAsmProperListP(it) == nil) {
 		return alCons(it, vals)
 	} else if alEqual(xaListLen(it), 4) {
 		if alTruthy(full) {
@@ -3229,7 +3189,7 @@ func xaMpatPfillEval(p any, vals any, kstk any, full any) any {
 	} else if (alEqual(hn, "") ||
 		alEqual(hn, "quote") ||
 		alEqual(hn, "__xa_vec_lit") ||
-		(xaProperListP(p) == nil)) {
+		(xaAsmProperListP(p) == nil)) {
 		return xaMpatPfillCont(p, vals, kstk, full)
 	} else if alEqual(hn, ":") {
 		if alEqual(xaListLen(p), 3) {
@@ -3347,7 +3307,7 @@ func xaMpatRefMarkEval(e any, rtab any, kstk any) any {
 		return xaMpatRefMarkCont(e, rtab, kstk)
 	} else if alEqual(xaMpatHn(e), "quote") {
 		return xaMpatRefMarkCont(e, rtab, kstk)
-	} else if (alEqual(xaMpatHn(e), "match") && pairp(alTail(e)) && alTruthy(xaProperListP(e))) {
+	} else if (alEqual(xaMpatHn(e), "match") && pairp(alTail(e)) && alTruthy(xaAsmProperListP(e))) {
 		return xaMpatRefMarkEval(
 			alCons(alSym("__xa_mrm_match"), alCons(nth(1, e), xaMpatRefMarkCls(alTail(alTail(e)), rtab, nil))),
 			rtab,
@@ -3355,7 +3315,7 @@ func xaMpatRefMarkEval(e any, rtab any, kstk any) any {
 		)
 	} else if (alTruthy(xaStrIn(xaMpatHn(e), "if-match", "when-match")) &&
 		pairp(alTail(e)) &&
-		alTruthy(xaProperListP(e))) {
+		alTruthy(xaAsmProperListP(e))) {
 		p := nth(1, e)
 		return xaMpatRefMarkEval(
 			alCons(func() any { if alEqual(xaMpatHn(e), "if-match") { return alSym("__xa_mrm_if_match") }; return alSym("__xa_mrm_when_match") }(), alCons(func() any { if alTruthy(xaMpatPslotsP(p)) { return xaMpatPfill(p, xaMpatRefMarkSlots(xaMpatPslots(p), rtab, nil)) }; return p }(), alTail(alTail(e)))),
@@ -3443,7 +3403,7 @@ func xaMpatAliasDefs(stk any, acc any, n any) any {
 				alCons(alCons(stringDowncase(alStr(xaDefHdrName(nth(1, f)))), nth(2, f)), acc),
 				(n + 1),
 			)
-		} else if (pairp(f) && alEqual(xaMpatHn(f), "module") && alTruthy(xaProperListP(f))) {
+		} else if (pairp(f) && alEqual(xaMpatHn(f), "module") && alTruthy(xaAsmProperListP(f))) {
 			return xaMpatAliasDefs(xaAppendFast(alTail(f), alTail(stk)), acc, (n + 1))
 		} else {
 			return xaMpatAliasDefs(alTail(stk), acc, (n + 1))

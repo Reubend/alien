@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 208 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 207 fns, 0 structs | 0 effectful]
 # effects: pmap=1
 from __future__ import annotations
 # Alien semantics helpers used below
@@ -2938,7 +2938,6 @@ def xa_air_r2u_clone_all(k: int, trip: int, lbids, hbid: int, blocks, hname, lse
         cl = xa_air_r2u_clone_copy(lbids, hbid, blocks, hname, nxt, lset_n, sfx, vren, exit_on_true, ivb_nm, (start + (k * stp)), pin_p, None)
         return xa_air_r2u_clone_all(al_wrap((k + 1)), trip, lbids, hbid, blocks, hname, lset_n, defkeys, pfx, exit_on_true, ivb_nm, start, stp, pin_p, xa_append_fast(acc, cl))
 
-# local
 def xa_air_r2_no_frefs_p(ks, frefs):
     if (ks is None):
         return True
@@ -3261,7 +3260,7 @@ def xa_air_r2m_fwd_insts(insts: list[Any], i: int, n: int, vt, ents, sub_m, acc,
                     True
                     if al_eq(nth(5, hit), sym("ld"))
                     else (
-                        xa_air_type_eq_p(xa_air_v_op_type(nth(4, hit), vt), xa_air_v_dst_type(head(ds)))
+                        xa_air_type_eq_p(xa_air_v_op_type(nth(4, hit), vt), xa_air_v_param_type(head(ds)))
                         if (al_num_eq(sz, 8) or al_num_eq(sz, 16))
                         else None
                     )
@@ -3885,7 +3884,7 @@ def xa_air_r2rl_apply(fn, spec, site, seq: int):
     idx = nth(1, site)
     cins = nth(2, site)
     cdst = head(xa_air_inst_dsts(cins))
-    rty = xa_air_v_dst_type(cdst)
+    rty = xa_air_v_param_type(cdst)
     cargs = tail(xa_air_inst_args(cins))
     blk = al_vec_ref(blocks, bid)
     iv = xa_air_blk_insts(blk)
@@ -4118,7 +4117,6 @@ def xa_air_r2rl_apply(fn, spec, site, seq: int):
 def xa_air_r2rl_sub_insts(insts: list[Any], sm):
     return xa_air_r2rl_sub_loop(insts, 0, al_len(insts), sm, None)
 
-# local
 def xa_air_r2rl_sub_loop(insts: list[Any], i: int, n: int, sm, acc):
     if (i >= n):
         return xa_air_list_to_vec(reverse(acc))
@@ -4347,14 +4345,6 @@ def xa_air_r2eq_clone(bids, blocks, vren, bset_n, sfx, v, k: int, acc):
         )
         return xa_air_r2eq_clone(tail(bids), blocks, vren, bset_n, sfx, v, k, cons(xa_air_mk_blk(-1, bn, nps, nis, ntm, xa_air_blk_attrs(blk)), acc))
 
-def xa_air_r2eq_no_tgts_p(ks, inst_tgts):
-    if (ks is None):
-        return True
-    elif (head(ks) in inst_tgts):
-        return None
-    else:
-        return xa_air_r2eq_no_tgts_p(tail(ks), inst_tgts)
-
 def xa_air_opt_r2_split_dom_eq_fn(fn):
     blocks = xa_air_fn_blocks(fn)
     nb = al_len(blocks)
@@ -4384,7 +4374,7 @@ def xa_air_opt_r2_split_dom_eq_fn(fn):
             rbids = nth(5, hit)
             db = xa_air_r2eq_dset(rbids, blocks, {}, {})
             if ((not al_equal(str(xa_air_v_val_type(v, vt)), "i64")) or
-                (not al_truthy(xa_air_r2eq_no_tgts_p(map_keys(tail(db)), inst_tgts))) or
+                (not al_truthy(xa_air_r2_no_frefs_p(map_keys(tail(db)), inst_tgts))) or
                 (not al_truthy(xa_air_r2u_facts_clean_p(fn, blocks, map_put(head(db), v, True))))):
                 return fn
             else:

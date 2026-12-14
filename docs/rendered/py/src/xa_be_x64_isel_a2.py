@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 75 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 74 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -274,13 +274,6 @@ def xa_be_x64_emit_store_wb(args, loc_map, vmap, fr, data_map, st):
     __th_19 = xa_be_x64_emit_cold([9, "rt_rem_slot"], __th_18)
     return xa_be_x64_emit_cold([7, lskip], __th_19)
 
-# Indexes the RA cold-safepoint save plan by linear instruction position.
-def xa_be_x64_save_plan_map(plan, m):
-    if (plan is None):
-        return m
-    else:
-        return xa_be_x64_save_plan_map(tail(plan), map_put(m, head(head(plan)), tail(head(plan))))
-
 # Save pairs `((reg save-loc rk) ...)` the RA planned for the cold safepoint at linear position `ipos`, or nil.
 def xa_be_x64_csp_saves(ctx, ipos):
     if (al_len(ctx) > 11):
@@ -532,7 +525,7 @@ def xa_be_x64_try_fpx_alloca_call(insts, i, n, bstart, air_fn, ctx, st):
                     al_equal(xa_be_x64_use_cnt(uses, xa_air_v_dst_name(head(dp))), 1))):
                     return None
                 else:
-                    dl_ty = xa_air_v_dst_type(head(dl))
+                    dl_ty = xa_air_v_param_type(head(dl))
                     tb = nth(3, xa_be_x64_vec_info(dl_ty))
                     if (tb > 16):
                         return None
@@ -611,7 +604,7 @@ def xa_be_x64_try_fpx_scratch_call(insts, i, n, bstart, air_fn, ctx, st):
             al_equal(xa_be_x64_use_cnt(al_at(ctx, 8), xa_air_v_dst_name(head(d1))), 1))):
             return None
         else:
-            d2_ty = xa_air_v_dst_type(head(d2))
+            d2_ty = xa_air_v_param_type(head(d2))
             tb = nth(3, xa_be_x64_vec_info(d2_ty))
             if (tb > 16):
                 return None
@@ -1582,7 +1575,7 @@ def xa_be_x64_split_recv_dsts(dsts, loc_map, vmap, fr, fidx, gpr_ra, gpr_xl, gpr
     else:
         d = head(dsts)
         dname = xa_air_v_dst_name(d)
-        dty = xa_air_v_dst_type(d)
+        dty = xa_air_v_param_type(d)
         rk = xa_air_ra_rep_kind(xa_air_ra_norm_rep(dty))
         fp_or_simd = (al_eq(rk, sym("fp")) or al_eq(rk, sym("simd")))
         vid = xa_air_ra_vmap_get(vmap, dname)
@@ -1997,7 +1990,7 @@ def xa_be_x64_emit_recv_c_ret(dsts, loc_map, vmap, fr, st):
         return st
     else:
         d0 = head(dsts)
-        dty = xa_air_v_dst_type(d0)
+        dty = xa_air_v_param_type(d0)
         xloc = xa_be_x64_vreg_loc(xa_air_v_dst_name(d0), loc_map, vmap, fr)
         if (al_equal(dty, "f64") or al_equal(dty, "f32")):
             return xa_be_x64_store_xmm(xloc, 0, fr, st)

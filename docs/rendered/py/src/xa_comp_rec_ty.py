@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 246 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 238 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -205,15 +205,6 @@ def xa_gtrec_resolved_fix(t0):
     else:
         return t0
 
-# Field of key `k` in sorted fields, or nil.
-def xa_gtrec_field(fields, k):
-    if (fields is None):
-        return None
-    elif al_equal(head(head(fields)), k):
-        return head(fields)
-    else:
-        return xa_gtrec_field(tail(fields), k)
-
 # Fields with the entry of key `k` replaced (or inserted) by `(k req tp)`.
 def xa_gtrec_field_put(fields, k, req, tp, pre):
     if (fields is None):
@@ -320,13 +311,6 @@ def xa_gtrec_all_opt_p(fs):
     else:
         return xa_gtrec_all_opt_p(tail(fs))
 
-# Pushes every `(actual . expected)` pair onto the unifier worklist.
-def xa_gtrec_push_pairs(ps, rem):
-    if (ps is None):
-        return rem
-    else:
-        return xa_gtrec_push_pairs(tail(ps), cons(head(ps), rem))
-
 # True when unbound row variable `rv` occurs in the actual's field types or row.
 def xa_gtrec_row_occurs_p(rv, fa, subst):
     return (
@@ -368,18 +352,18 @@ def xa_gtrec_unify_rr(fa, fe, rem, subst, n):
     elif al_truthy(xa_gtrec_neg_claim_p(extra, subst)):
         return cons(None, subst)
     elif (erow is None):
-        return xa_gtyp_unify_loop_n(xa_gtrec_push_pairs(nth(1, c), rem), subst, n)
+        return xa_gtyp_unify_loop_n(xa_obj_wasm_bs(nth(1, c), rem), subst, n)
     elif al_equal(head(erow), "uv"):
         if al_truthy(xa_gtrec_row_occurs_p(erow, fa, subst)):
             return cons(None, subst)
         else:
             return xa_gtyp_unify_loop_n(
-                xa_gtrec_push_pairs(nth(1, c), rem),
+                xa_obj_wasm_bs(nth(1, c), rem),
                 xa_avl_put(xa_gtyp_uv_key(nth(1, erow)), xa_gtrec_mk(extra, nth(1, fa), arow, nth(3, fa)), subst),
                 n
             )
     elif ((extra is None) and (not (arow is None)) and al_equal(xa_gtyp_deref(arow, subst), erow)):
-        return xa_gtyp_unify_loop_n(xa_gtrec_push_pairs(nth(1, c), rem), subst, n)
+        return xa_gtyp_unify_loop_n(xa_obj_wasm_bs(nth(1, c), rem), subst, n)
     else:
         return cons(None, subst)
 
@@ -500,7 +484,7 @@ def xa_gtrec_claim_pairs(a, b, rem):
         if ((not (nth(2, va) is None)) and (not (nth(2, vb) is None)))
         else rem
     )
-    return xa_gtrec_push_pairs(nth(1, c), rows)
+    return xa_obj_wasm_bs(nth(1, c), rows)
 
 # Invariant (`(pid ...)`) equality of two records: same keys, requiredness and openness, identical row, field
 # types compared pairwise; returns the extended worklist or `'fail`. The mode leaf is ignored, so a literal record
@@ -519,7 +503,7 @@ def xa_gtrec_inv_eq_push(a, b, subst, rem):
         (al_equal(ra, rb) or
             (pairp(ra) and al_equal(head(ra), "uv")) or
             (pairp(rb) and al_equal(head(rb), "uv")))):
-        return xa_gtrec_push_pairs(nth(1, c), rem)
+        return xa_obj_wasm_bs(nth(1, c), rem)
     else:
         return sym("fail")
 
@@ -551,7 +535,7 @@ def xa_gtrec_cast_bad_loop(stk, subst, n):
                 (not (xa_gtrec_f_row(fv) is None))):
                 return True
             else:
-                return xa_gtrec_cast_bad_loop(xa_gtrec_push_inside(xa_gtrec_field_types(xa_gtrec_f_fields(fv), None), None, rem), subst, (n + 1))
+                return xa_gtrec_cast_bad_loop(xa_nt_gref_push_pol(xa_gtrec_field_types(xa_gtrec_f_fields(fv), None), None, rem), subst, (n + 1))
         elif (pairp(t0) and al_equal(head(t0), "?")):
             return xa_gtrec_cast_bad_loop(cons(cons(nth(1, t0), inside), rem), subst, (n + 1))
         elif (pairp(t0) and al_equal(head(t0), "g") and al_equal(nth(1, t0), "pid")):
@@ -561,9 +545,9 @@ def xa_gtrec_cast_bad_loop(stk, subst, n):
         elif (pairp(t0) and al_equal(head(t0), "fn")):
             return xa_gtrec_cast_bad_loop(cons(cons(nth(2, t0), True), rem), subst, (n + 1))
         elif (pairp(t0) and (al_equal(head(t0), "g") or al_equal(head(t0), "m") or al_equal(head(t0), "h"))):
-            return xa_gtrec_cast_bad_loop(xa_gtrec_push_inside((xa_gtyp_het_elems(t0) if al_equal(head(t0), "h") else nth(2, t0)), True, rem), subst, (n + 1))
+            return xa_gtrec_cast_bad_loop(xa_nt_gref_push_pol((xa_gtyp_het_elems(t0) if al_equal(head(t0), "h") else nth(2, t0)), True, rem), subst, (n + 1))
         elif (pairp(t0) and (al_equal(head(t0), "or") or al_equal(head(t0), "values"))):
-            return xa_gtrec_cast_bad_loop(xa_gtrec_push_inside(nth(1, t0), inside, rem), subst, (n + 1))
+            return xa_gtrec_cast_bad_loop(xa_nt_gref_push_pol(nth(1, t0), inside, rem), subst, (n + 1))
         else:
             return xa_gtrec_cast_bad_loop(rem, subst, (n + 1))
 
@@ -571,13 +555,6 @@ def xa_gtrec_cast_bad_loop(stk, subst, n):
 # cast checks run after an unknown actual already bound open variables to `any`.
 def xa_gtrec_row_var_p(row):
     return (pairp(row) and (al_equal(head(row), "uv") or al_equal(head(row), "tp")))
-
-# Pushes each type of `xs` with the inside-container flag.
-def xa_gtrec_push_inside(xs, inside, rem):
-    if (pairp(xs) is None):
-        return rem
-    else:
-        return xa_gtrec_push_inside(tail(xs), inside, cons(cons(head(xs), inside), rem))
 
 # True when no unknown value may be cast to `t2` even at a guarded boundary (a named row, or a record nested in
 # a container); joined into `xa-gtyp-eff-cast-bad-p`.
@@ -836,7 +813,7 @@ def xa_gtrec_err(state, msg):
 
 # `record has no key :k (declared keys: ...)`.
 def xa_gtrec_no_key(state, k, fields):
-    return xa_gtrec_err(state, ("record has no key " + (k + (" (declared keys: " + (xa_rec_join_keys(xa_rec_field_keys(fields, None), "") + ")")))))
+    return xa_gtrec_err(state, ("record has no key " + (k + (" (declared keys: " + (xa_rec_join_keys(xa_air_wproof_term_idxs(fields, None), "") + ")")))))
 
 # Value type of a field read: the field type, nullable when the key is optional.
 def xa_gtrec_read_type(f):
@@ -877,7 +854,7 @@ def xa_gtrec_get_union(ks, fv, acc, state, dyn):
     if (ks is None):
         return cons(("nil" if al_eq(acc, sym("none")) else acc), dyn)
     else:
-        f = xa_gtrec_field(xa_gtrec_f_fields(fv), head(ks))
+        f = xa_air_opt_bw_head_group(xa_gtrec_f_fields(fv), head(ks))
         tp = (xa_gtrec_read_type(f) if (not (f is None)) else (xa_gtrec_no_key(state, head(ks), xa_gtrec_f_fields(fv)) if al_truthy(xa_gtrec_f_rigid_p(fv)) else "nil"))
         jr = (cons(tp, dyn) if al_eq(acc, sym("none")) else xa_gtyp_join2_strict(acc, tp, dyn, True))
         return xa_gtrec_get_union(tail(ks), fv, head(jr), state, tail(jr))
@@ -888,7 +865,7 @@ def xa_gtrec_op_get(fv, kt, state, dyn):
     ks = (xa_gtrec_key_union(kt, head(dyn)) if (k is None) else None)
     fs = xa_gtrec_f_fields(fv)
     if (not (k is None)):
-        f = xa_gtrec_field(fs, k)
+        f = xa_air_opt_bw_head_group(fs, k)
         if (not (f is None)):
             return cons(xa_gtrec_read_type(f), dyn)
         elif al_truthy(xa_gtrec_f_rigid_p(fv)):
@@ -941,13 +918,13 @@ def xa_gtrec_op_get_or(fv, kt, dt, state, dyn):
             return cons(None, dyn)
         else:
             return xa_gtrec_join_all(fs, dt, dyn, sp)
-    elif (xa_gtrec_field(fs, k) is None):
+    elif (xa_air_opt_bw_head_group(fs, k) is None):
         if al_truthy(xa_gtrec_f_rigid_p(fv)):
             return xa_gtrec_no_key(state, k, fs)
         else:
             return cons(dt, dyn)
     else:
-        f = xa_gtrec_field(fs, k)
+        f = xa_air_opt_bw_head_group(fs, k)
         ft = nth(2, f)
         fit = (dyn if al_equal(dd, "nil") else xa_gtrec_fits(dt, ft, dyn))
         if ((nth(1, f) is None) and al_truthy(xa_gtyp_ja_wash_p(dt, ft, head(dyn)))):
@@ -972,7 +949,7 @@ def xa_gtrec_put_rigid_keys(ks, fv, vt, state, dyn):
     if (ks is None):
         return dyn
     else:
-        f = xa_gtrec_field(xa_gtrec_f_fields(fv), head(ks))
+        f = xa_air_opt_bw_head_group(xa_gtrec_f_fields(fv), head(ks))
         if (f is None):
             return xa_gtrec_no_key(state, head(ks), xa_gtrec_f_fields(fv))
         else:
@@ -1019,7 +996,7 @@ def xa_gtrec_op_put(t0, fv, kt, vt, state, dyn):
 def xa_gtrec_op_del(t0, fv, kt, state, dyn):
     k = xa_gtrec_key_lit(kt, head(dyn))
     fs = xa_gtrec_f_fields(fv)
-    f = (None if (k is None) else xa_gtrec_field(fs, k))
+    f = (None if (k is None) else xa_air_opt_bw_head_group(fs, k))
     if ((k is None) and al_truthy(xa_gtrec_f_rigid_p(fv))):
         return xa_gtrec_err(state, ("del on a record needs a declared key, got " + xa_gtyp_fmt_eval(kt, head(dyn), None)))
     elif (k is None):
@@ -1092,7 +1069,7 @@ def xa_gtrec_merge_closed(as_, bs, dyn, acc):
 def xa_gtrec_opt_in_fields_p(bs, as_):
     if (bs is None):
         return True
-    elif (al_truthy(nth(1, head(bs))) or (not (xa_gtrec_field(as_, head(head(bs))) is None))):
+    elif (al_truthy(nth(1, head(bs))) or (not (xa_air_opt_bw_head_group(as_, head(head(bs))) is None))):
         return xa_gtrec_opt_in_fields_p(tail(bs), as_)
     else:
         return None
@@ -1224,7 +1201,7 @@ def xa_gtrec_narrow_has(cur, k, subst):
         return None
     else:
         fv = xa_gtrec_flat(d, subst)
-        f = xa_gtrec_field(xa_gtrec_f_fields(fv), k)
+        f = xa_air_opt_bw_head_group(xa_gtrec_f_fields(fv), k)
         if ((f is None) or al_truthy(nth(1, f))):
             return None
         else:
@@ -1485,7 +1462,7 @@ def xa_air_ptw_local_pass(rpo, blocks, preds, deadf, exits, entry_st, strict_p):
             bps = xa_air_blk_params(blk)
             st0 = (entry_st if (al_num_eq(b, 0) and (es is None)) else (tail(xa_air_ptw_join_edges(es, exits, bps, entry_st, {}, None, strict_p, deadf)) if al_num_eq(b, 0) else (
                 lambda jr:
-                    xa_air_ptw_merge_params(map_keys(tail(jr)), tail(jr), xa_air_ptw_kill_params(bps, head(jr)))
+                    xa_air_r2m_merge_map(map_keys(tail(jr)), tail(jr), xa_air_ptw_kill_params(bps, head(jr)))
             )(xa_air_ptw_join_edges(es, exits, bps, {}, {}, True, strict_p, deadf))))
             insts = xa_air_blk_insts(blk)
             st1 = xa_air_ptw_local_xfer(insts, 0, xa_air_v_ninsts(insts), st0)
@@ -1669,7 +1646,7 @@ def xa_air_brs_taken_insts(insts, i: int, n: int, taken):
         return taken
     else:
         ds = xa_air_inst_dsts(xa_air_v_inst_at(insts, i))
-        return xa_air_brs_taken_insts(insts, al_wrap((i + 1)), n, (xa_air_brs_taken_params(ds, taken) if pairp(ds) else taken))
+        return xa_air_brs_taken_insts(insts, al_wrap((i + 1)), n, (xa_air_pwf_gc_def_dsts(ds, taken) if pairp(ds) else taken))
 
 # Collect all block parameter and instruction destination names across `blocks[i..nb-1]`.
 # local
@@ -1678,17 +1655,9 @@ def xa_air_brs_taken_blks(blocks, i: int, nb: int, taken):
         return taken
     else:
         blk = al_vec_ref(blocks, i)
-        t1 = xa_air_brs_taken_params(xa_air_blk_params(blk), taken)
+        t1 = xa_air_pwf_gc_def_dsts(xa_air_blk_params(blk), taken)
         insts = xa_air_blk_insts(blk)
         return xa_air_brs_taken_blks(blocks, al_wrap((i + 1)), nb, xa_air_brs_taken_insts(insts, 0, xa_air_v_ninsts(insts), t1))
-
-# Insert block parameter names into `taken`.
-# local
-def xa_air_brs_taken_params(ps, taken):
-    if (ps is None):
-        return taken
-    else:
-        return xa_air_brs_taken_params(tail(ps), map_put(taken, xa_air_v_dst_name(head(ps)), True))
 
 # Build a map from block name to block vector for `blocks[i..nb-1]`.
 # local
@@ -1789,32 +1758,13 @@ def xa_air_brs_count_in_ops(ops, nm, acc: int) -> int:
         else:
             return xa_air_brs_count_in_ops(tail(ops), nm, acc)
 
-# Accumulate total SSA variable use counts across operand list `ops` into `uses-m` (Stage-0 tail-only worklist).
-# local
-def xa_air_brs_add_uses_ops(ops, uses_m):
-    if (ops is None):
-        return uses_m
-    else:
-        a = head(ops)
-        t0 = xa_air_v_op_tag(a)
-        if al_eq(t0, sym("var")):
-            nm = xa_air_v_op_arg1(a)
-            c = uses_m.get(nm)
-            return xa_air_brs_add_uses_ops(tail(ops), map_put(uses_m, nm, (1 if (c is None) else al_wrap((c + 1)))))
-        elif al_eq(t0, sym("blk-ref")):
-            return xa_air_brs_add_uses_ops(xa_append_fast(nth(2, a), tail(ops)), uses_m)
-        elif al_eq(t0, sym("sw-arm")):
-            return xa_air_brs_add_uses_ops(cons(nth(2, a), tail(ops)), uses_m)
-        else:
-            return xa_air_brs_add_uses_ops(tail(ops), uses_m)
-
 # Accumulate SSA variable uses across instructions `insts[i..n-1]`.
 # local
 def xa_air_brs_add_uses_insts(insts, i: int, n: int, uses_m):
     if (i >= n):
         return uses_m
     else:
-        return xa_air_brs_add_uses_insts(insts, al_wrap((i + 1)), n, xa_air_brs_add_uses_ops(xa_air_inst_args(xa_air_v_inst_at(insts, i)), uses_m))
+        return xa_air_brs_add_uses_insts(insts, al_wrap((i + 1)), n, xa_air_r2u64_ucnt_ops(xa_air_inst_args(xa_air_v_inst_at(insts, i)), uses_m))
 
 # Build a function-wide map from SSA variable name to total use count across `blocks[i..nb-1]`.
 # local
@@ -1826,7 +1776,7 @@ def xa_air_brs_count_uses_blks(blocks, i: int, nb: int, uses_m):
         insts = xa_air_blk_insts(blk)
         u1 = xa_air_brs_add_uses_insts(insts, 0, xa_air_v_ninsts(insts), uses_m)
         tm = xa_air_blk_term(blk)
-        return xa_air_brs_count_uses_blks(blocks, al_wrap((i + 1)), nb, (u1 if (tm is None) else xa_air_brs_add_uses_ops(xa_air_term_args(tm), u1)))
+        return xa_air_brs_count_uses_blks(blocks, al_wrap((i + 1)), nb, (u1 if (tm is None) else xa_air_r2u64_ucnt_ops(xa_air_term_args(tm), u1)))
 
 # Resolve branch target `bref` through at most one 0-param non-handler empty or 1-const `(jump J ...)` block,
 # refusing to bypass any 1-const block whose defined SSA value is referenced outside its own jump args.
@@ -2049,7 +1999,7 @@ def xa_air_opt_br_select_loop(fn, rem: int, any_chg):
     else:
         bmap = xa_air_brs_blk_map(blocks, 0, nb, {})
         uses_m = xa_air_brs_count_uses_blks(blocks, 0, nb, {})
-        taken = xa_air_brs_taken_blks(blocks, 0, nb, xa_air_brs_taken_params(xa_air_fn_params(fn), {}))
+        taken = xa_air_brs_taken_blks(blocks, 0, nb, xa_air_pwf_gc_def_dsts(xa_air_fn_params(fn), {}))
         res = xa_air_brs_rewrite_blks(blocks, 0, nb, bmap, uses_m, 0, taken, None, None)
         if al_truthy(head(res)):
             return xa_air_opt_br_select_loop(xa_air_opt_l_cfg_dce(xa_air_opt_rebuild_fn(fn, tail(res))), al_wrap((rem - 1)), True)
@@ -2074,16 +2024,6 @@ def xa_air_s3_fixnum_p(x):
         )
     )
 
-# Replace element `idx` of list `xs` with `val`.
-# local
-def xa_air_usv_set_nth(xs, idx: int, val, acc):
-    if (xs is None):
-        return reverse(acc)
-    elif al_num_eq(idx, 0):
-        return xa_rev_prepend(acc, cons(val, tail(xs)))
-    else:
-        return xa_air_usv_set_nth(tail(xs), al_wrap((idx - 1)), val, cons(head(xs), acc))
-
 # True when `nm` is a parameter of the function entry block (guaranteed to dominate every block including `eb`).
 # local
 def xa_air_usv_in_params_p(ps, nm):
@@ -2097,7 +2037,7 @@ def xa_air_usv_in_params_p(ps, nm):
 # Scan all cloned blocks `cblks` to verify raw-IV unboxing of `(ivp val (fix))` -> `(sar0 i64)` is 100% closed.
 # local
 def xa_air_usv_check(cblks, fh, pidx: int, ivp, ivx, sar0, c: int, valtbl, eps):
-    fblk = xa_air_opt_loop_find_blk(cblks, fh)
+    fblk = xa_air_opt_loop_find_named(cblks, fh)
     fi = (None if (fblk is None) else xa_air_blk_insts(fblk))
     cmp_r = (None if (fi is None) else xa_air_usv_find_hdr_cmp(fi, 0, al_len(fi), ivx, valtbl, eps))
     m0 = (
@@ -2300,7 +2240,7 @@ def xa_air_usv_term_ok_p(tm, fh, pidx: int, ivp, bm, am, fm):
             return (
                 (
                     (
-                        xa_air_usv_ops_free_p(xa_air_usv_set_nth(jargs, pidx, [sym("imm-i"), 0], None), ivp, bm, am, fm)
+                        xa_air_usv_ops_free_p(xa_word_ziv_list_set(jargs, pidx, [sym("imm-i"), 0], None), ivp, bm, am, fm)
                         if (xa_air_v_op_arg1(nth(pidx, jargs)) in fm)
                         else None
                     )
@@ -2323,7 +2263,7 @@ def xa_air_usv_rw_blks(cblks, fh, pidx: int, sar0, cu: int, cid, lm_op, sw, cmp_
         bn = xa_air_blk_name(blk)
         is_h = al_equal(bn, fh)
         ps = (
-            xa_air_usv_set_nth(xa_air_blk_params(blk), pidx, [sar0, "i64"], None)
+            xa_word_ziv_list_set(xa_air_blk_params(blk), pidx, [sar0, "i64"], None)
             if al_truthy(is_h)
             else xa_air_blk_params(blk)
         )
@@ -2339,7 +2279,7 @@ def xa_air_usv_rw_blks(cblks, fh, pidx: int, sar0, cu: int, cid, lm_op, sw, cmp_
                                 lambda fv:
                                     xa_air_mk_term(
                                         "jump",
-                                        [[sym("blk-ref"), fh, xa_air_usv_set_nth(jargs, pidx, [sym("var"), fm.get(fv)], None)]],
+                                        [[sym("blk-ref"), fh, xa_word_ziv_list_set(jargs, pidx, [sym("var"), fm.get(fv)], None)]],
                                         xa_air_term_src(tm),
                                         xa_air_term_attrs(tm)
                                     )
@@ -2475,7 +2415,7 @@ def xa_air_usv_infer_stride(backs, blocks: list[Any], pidx: int, ivp, c: int) ->
 # local
 def xa_air_usv_back_step(insts: list[Any], fv, ivp) -> int:
     n = al_len(insts)
-    fi = xa_air_usv_find_def(insts, 0, n, fv)
+    fi = xa_word_l_find_def(insts, 0, n, fv)
     fop = ("" if (fi is None) else str(xa_air_inst_op(fi)))
     fas = (None if (fi is None) else xa_air_inst_args(fi))
     if (not (al_equal(fop, "l.fix.word") and
@@ -2484,7 +2424,7 @@ def xa_air_usv_back_step(insts: list[Any], fv, ivp) -> int:
         al_eq(xa_air_v_op_tag(head(fas)), sym("var")))):
         return -1
     else:
-        ai = xa_air_usv_find_def(insts, 0, n, xa_air_v_op_arg1(head(fas)))
+        ai = xa_word_l_find_def(insts, 0, n, xa_air_v_op_arg1(head(fas)))
         aop = ("" if (ai is None) else str(xa_air_inst_op(ai)))
         aas = (None if (ai is None) else xa_air_inst_args(ai))
         if (not (al_equal(aop, "l.add") and
@@ -2494,7 +2434,7 @@ def xa_air_usv_back_step(insts: list[Any], fv, ivp) -> int:
             al_truthy(xa_air_s3_fixnum_p(xa_air_v_op_arg1(nth(1, aas)))))):
             return -1
         else:
-            bi = xa_air_usv_find_def(insts, 0, n, xa_air_v_op_arg1(nth(0, aas)))
+            bi = xa_word_l_find_def(insts, 0, n, xa_air_v_op_arg1(nth(0, aas)))
             bop = ("" if (bi is None) else str(xa_air_inst_op(bi)))
             bas = (None if (bi is None) else xa_air_inst_args(bi))
             if (al_equal(bop, "l.val.bits") and
@@ -2505,18 +2445,6 @@ def xa_air_usv_back_step(insts: list[Any], fv, ivp) -> int:
                 return xa_air_v_op_arg1(nth(1, aas))
             else:
                 return -1
-
-# local
-def xa_air_usv_find_def(insts: list[Any], i: int, n: int, nm):
-    if (i >= n):
-        return None
-    else:
-        ins = al_vec_ref(insts, i)
-        ds = xa_air_inst_dsts(ins)
-        if (pairp(ds) and (tail(ds) is None) and al_equal(xa_air_v_dst_name(head(ds)), nm)):
-            return ins
-        else:
-            return xa_air_usv_find_def(insts, al_wrap((i + 1)), n, nm)
 
 # Scan all `loop-header` blocks post-DCE and unbox `(ivp val (fix))` -> `(sar0 i64)` when safe.
 # local
@@ -2547,7 +2475,7 @@ def xa_air_usv_lv_matches_p(blocks: list[Any], b: int, nb: int, lv, lspec):
         return None
     else:
         insts = xa_air_blk_insts(al_vec_ref(blocks, b))
-        di = xa_air_usv_find_def(insts, 0, al_len(insts), lv)
+        di = xa_word_l_find_def(insts, 0, al_len(insts), lv)
         if (di is None):
             return xa_air_usv_lv_matches_p(blocks, al_wrap((b + 1)), nb, lv, lspec)
         else:
@@ -2578,7 +2506,7 @@ def xa_air_usv_req_set(einsts: list[Any], n: int, wl, seen, fuel: int):
             return xa_air_usv_req_set(einsts, n, tail(wl), seen, fuel)
         else:
             seen1 = map_put(seen, v, True)
-            ins = xa_air_usv_find_def(einsts, 0, n, v)
+            ins = xa_word_l_find_def(einsts, 0, n, v)
             op = ("" if (ins is None) else str(xa_air_inst_op(ins)))
             as_ = (None if (ins is None) else xa_air_inst_args(ins))
             wl1 = (cons(xa_air_v_op_arg1(nth(0, as_)), tail(wl)) if (al_equal(op, "l.ne") and
@@ -2718,7 +2646,7 @@ def xa_air_usv_try_params(blocks: list[Any], h: int, nb: int, hnm, ps, pidx: int
         ivp = xa_air_v_dst_name(p)
         is_fix = (
             xa_air_opt_licm_tag_p(xa_air_v_param_facts(p), "fix")
-            if al_equal(str(xa_air_v_dst_type(p)), "val")
+            if al_equal(str(xa_air_v_param_type(p)), "val")
             else None
         )
         ivx = (xa_air_opt_loop_find_ivx(hi, 0, al_len(hi), ivp) if al_truthy(is_fix) else None)
@@ -2780,7 +2708,12 @@ def xa_air_usv_try_params(blocks: list[Any], h: int, nb: int, hnm, ps, pidx: int
                         )(xa_air_opt_loop_fresh_blk("lv_lb", "", 0, valtbl, tk1))
                     )
                     etm = xa_air_blk_term(eblk)
-                    etas = xa_air_usv_set_nth(xa_air_term_args(etm), earg_idx, [sym("blk-ref"), hnm, xa_air_usv_set_nth(edps, pidx, [sym("var"), b0_u], None)], None)
+                    etas = xa_word_ziv_list_set(
+                        xa_air_term_args(etm),
+                        earg_idx,
+                        [sym("blk-ref"), hnm, xa_word_ziv_list_set(edps, pidx, [sym("var"), b0_u], None)],
+                        None
+                    )
                     neblk = xa_air_mk_blk(
                         eb,
                         xa_air_blk_name(eblk),
@@ -2872,22 +2805,13 @@ def xa_air_sbb_no_escape_p(blocks: list[Any], b: int, nb: int, bset, dset):
             return xa_air_sbb_no_escape_p(blocks, al_wrap((b + 1)), nb, bset, dset)
 
 # local
-def xa_air_sbb_bref_uses_any_p(as_, dset):
-    if (as_ is None):
-        return None
-    elif (al_eq(xa_air_v_op_tag(head(as_)), sym("var")) and (xa_air_v_op_arg1(head(as_)) in dset)):
-        return True
-    else:
-        return xa_air_sbb_bref_uses_any_p(tail(as_), dset)
-
-# local
 def xa_air_sbb_ops_uses_any_p(as_, dset):
     if (as_ is None):
         return None
     elif (al_eq(xa_air_v_op_tag(head(as_)), sym("var")) and (xa_air_v_op_arg1(head(as_)) in dset)):
         return True
     elif (al_eq(xa_air_v_op_tag(head(as_)), sym("blk-ref")) and
-        al_truthy(xa_air_sbb_bref_uses_any_p(xa_air_v_op_arg2(head(as_)), dset))):
+        al_truthy(xa_air_opt_shl3_any_watched_flat_p(xa_air_v_op_arg2(head(as_)), dset))):
         return True
     elif (al_eq(xa_air_v_op_tag(head(as_)), sym("sw-arm")) and
         al_truthy((
@@ -2895,7 +2819,7 @@ def xa_air_sbb_ops_uses_any_p(as_, dset):
                 (
                     True
                     if (not al_eq(xa_air_v_op_tag(bref), sym("blk-ref")))
-                    else xa_air_sbb_bref_uses_any_p(xa_air_v_op_arg2(bref), dset)
+                    else xa_air_opt_shl3_any_watched_flat_p(xa_air_v_op_arg2(bref), dset)
                 )
         )(xa_air_v_op_arg2(head(as_))))):
         return True
@@ -3182,7 +3106,7 @@ def xa_air_s3_try_cmp(ins, op, ds, as_, def_m, uw_m, valtbl, pfx, taken, acc):
     if (not (al_truthy(xa_air_s3_cmp_op_p(op)) and
         pairp(ds) and
         (tail(ds) is None) and
-        al_equal(str(xa_air_v_dst_type(head(ds))), "b1") and
+        al_equal(str(xa_air_v_param_type(head(ds))), "b1") and
         pairp(as_) and
         pairp(tail(as_)) and
         (tail(tail(as_)) is None))):
@@ -3317,7 +3241,7 @@ def xa_air_bp_objlen_insts(insts: list[Any], i: int, n: int, b: int, valtbl, m):
                 (
                     (
                         xa_air_opt_licm_vec_len_args_p(as_, valtbl)
-                        if al_equal(str(xa_air_v_dst_type(head(ds))), "i64")
+                        if al_equal(str(xa_air_v_param_type(head(ds))), "i64")
                         else None
                     )
                     if (tail(ds) is None)
@@ -3841,7 +3765,7 @@ def xa_air_r1_prop_blk(insts: list[Any], i: int, n: int, sw_m, m8_m, vt):
     else:
         ins = al_vec_ref(insts, i)
         ds = xa_air_inst_dsts(ins)
-        if (not (pairp(ds) and (tail(ds) is None) and al_equal(str(xa_air_v_dst_type(head(ds))), "i64"))):
+        if (not (pairp(ds) and (tail(ds) is None) and al_equal(str(xa_air_v_param_type(head(ds))), "i64"))):
             return xa_air_r1_prop_blk(insts, al_wrap((i + 1)), n, sw_m, m8_m, vt)
         else:
             dn = xa_air_v_dst_name(head(ds))
@@ -3916,7 +3840,7 @@ def xa_air_r1_prop_bps_one(ps, pi: int, edges, sw_m):
     else:
         p = head(ps)
         pnm = xa_air_v_dst_name(p)
-        pty = str(xa_air_v_dst_type(p))
+        pty = str(xa_air_v_param_type(p))
         if (not al_equal(pty, "i64")):
             return xa_air_r1_prop_bps_one(tail(ps), al_wrap((pi + 1)), edges, sw_m)
         else:

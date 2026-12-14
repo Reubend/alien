@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 150 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 149 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -611,15 +611,6 @@ def xa_be_leaf_ub_kw2_arm_ok_p(ref, bn):
         else None
     )
 
-# Filter R1 `br` candidates against precomputed `keep-w2` map `km`.
-def xa_be_leaf_ub_r1_cands(bs, km, acc):
-    if (bs is None):
-        return reverse(acc)
-    elif (head(bs) in km):
-        return xa_be_leaf_ub_r1_cands(tail(bs), km, acc)
-    else:
-        return xa_be_leaf_ub_r1_cands(tail(bs), km, cons(head(bs), acc))
-
 # Non-entry blocks with non-empty params and pred-count == 1 (R10s single-predecessor param elimination candidates).
 def xa_be_leaf_ub_sp_blks(ref):
     return xa_be_leaf_ub_sp_loop(ref, tail(ref.get("order")), xa_be_leaf_rw_pred_counts(ref), None)
@@ -640,7 +631,11 @@ def xa_be_leaf_ub_sp_loop(ref, ns, pc, acc):
 def xa_be_leaf_ub_round(s, r):
     s0 = xa_be_leaf_ub_warm([xa_be_leaf_rw_dirty(map_put(nth(0, s), "round", r)), nth(1, s), None, nth(3, s)])
     km = xa_be_leaf_ub_keep_w2_map(nth(0, s0))
-    s1 = xa_be_leaf_ub_try_each(s0, r, sym("r1"), xa_be_leaf_ub_r1_cands(xa_be_leaf_ub_blks_by_top(nth(0, s0), (nth(0, s0)).get("order"), "br"), km, None))
+    s1 = xa_be_leaf_ub_try_each(s0, r, sym("r1"), xa_be_leaf_rw_unseen(
+        xa_be_leaf_ub_blks_by_top(nth(0, s0), (nth(0, s0)).get("order"), "br"),
+        km,
+        None
+    ))
     has_sa = (
         al_bool((al_len((nth(0, s1)).get("bigs")) > 0)) or
         pairp(xa_be_leaf_ub_insts_where(nth(0, s1), (nth(0, s1)).get("order"), ["l.alloc"], "ptr", None))

@@ -1886,7 +1886,7 @@ export function xaBeX64WideInstBadP(ins: unknown, valtbl: unknown, vmap: unknown
   const opstr = al_str(xaAirInstOp(ins));
   const args = xaAirInstArgs(ins);
   const ds = xaAirInstDsts(ins);
-  const d0Ty = (pairp(ds) ? xaAirVDstType(head(ds)) : null);
+  const d0Ty = (pairp(ds) ? xaAirVParamType(head(ds)) : null);
   const hasTy = (pairp(args) && al_eq(xaAirVOpTag(head(args)), sym("imm-type")));
   const rem = (al_truthy(hasTy) ? tail(args) : args);
   if ((!((al_len(opstr) > 2n) && (al_at(opstr, 0n) === 118n) && (al_at(opstr, 1n) === 46n)))) {
@@ -2421,7 +2421,7 @@ export function xaBeX64VsfCand(ins: unknown, valtbl: unknown): unknown {
   if ((!((al_equal(op, "l.add") || al_equal(op, "l.sub")) &&
     pairp(dsts) &&
     (tail(dsts) === null) &&
-    al_equal(al_str(xaAirVDstType(head(dsts))), "i64") &&
+    al_equal(al_str(xaAirVParamType(head(dsts))), "i64") &&
     pairp(a) &&
     pairp(tail(a)) &&
     (tail(tail(a)) === null)))) {
@@ -3256,8 +3256,7 @@ export function xaBeX64LowerIsa(ins: unknown, dsts: unknown, args: unknown, locM
 }
 
 /** Concatenate a list of raw byte integers into a binary string for `(ascii ...)`. */
-// local
-function xaMdBytesLoop(bs: unknown, acc: unknown): unknown {
+export function xaMdBytesLoop(bs: unknown, acc: unknown): unknown {
   if ((bs === null)) {
     return bytesConcat(reverse(acc));
   } else {
@@ -3294,8 +3293,7 @@ function xaMdLoadYmm256(acc: unknown, ymm: unknown, tmp: unknown, off: unknown, 
 }
 
 /** Compute optional REX prefix (0 when unnecessary) for two register indices (reg, rm). */
-// local
-function xaMdRex(reg: unknown, rm: unknown): unknown {
+export function xaMdRex(reg: unknown, rm: unknown): unknown {
   const r = ((reg >= 8n) ? 4n : 0n);
   const b = ((rm >= 8n) ? 1n : 0n);
   if (((r === 0n) && (b === 0n))) {
@@ -3306,8 +3304,7 @@ function xaMdRex(reg: unknown, rm: unknown): unknown {
 }
 
 /** Compute register-to-register ModRM byte (`11 reg[2:0] rm[2:0]`). */
-// local
-function xaMdModrm(reg: unknown, rm: unknown): unknown {
+export function xaMdModrm(reg: unknown, rm: unknown): unknown {
   return (192n + (al_mod(reg, 8n) * 8n) + al_mod(rm, 8n));
 }
 
@@ -3737,7 +3734,7 @@ export function xaBeX64Sha1HwIr(lbl: unknown, lLp: unknown, lRet: unknown): unkn
 // local
 function xaBeX64FpxCold(ins: unknown, ds: unknown, ptr: unknown, raw: unknown, ret: unknown): unknown {
   const op = xaAirInstOp(ins);
-  const ty = xaAirVDstType(head(ds));
+  const ty = xaAirVParamType(head(ds));
   const packed = xaAirVVecTypeP(ty);
   const nm = xaAirFpxSoftHelper(
     op,
@@ -3786,7 +3783,7 @@ function xaBeX64FpxSplit(ins: unknown, marker: unknown, fn: unknown, n: unknown,
   const qp = xaBeX64FpxFresh("w13qp_", tail(q), fn);
   const n1 = tail(qp);
   const ds = xaAirInstDsts(ins);
-  const ty = xaAirVDstType(head(ds));
+  const ty = xaAirVParamType(head(ds));
   const ha = [[head(hv), ty]];
   const ca = [[head(cv), ty]];
   const src = xaAirInstSrc(ins);
@@ -3877,7 +3874,7 @@ function xaBeX64FpxLanes(ins: unknown, fn: unknown, lane: unknown, ety: unknown,
 // local
 function xaBeX64FpxScalarize(ins: unknown, fn: unknown, n: unknown): unknown {
   const ds = xaAirInstDsts(ins);
-  const ty = xaAirVDstType(head(ds));
+  const ty = xaAirVParamType(head(ds));
   const ety = al_str(nth(1n, ty));
   const p = xaBeX64FpxFresh("w13p_", n, fn);
   const v = [sym("var"), head(p)];
@@ -3955,7 +3952,7 @@ function xaBeX64FpxDefs(bs: unknown, b: unknown, i: unknown, defs: unknown, mask
 /** Is this SSA operand the result of the canonical AVX2/FMA flag read? */
 // local
 function xaBeX64FpxAvxReadP(a: unknown, defs: unknown): unknown {
-  const v = xaBeX64FpxVar(a);
+  const v = xaAirPwfVar(a);
   if ((v === null)) {
     return null;
   } else {
@@ -3979,7 +3976,7 @@ function xaBeX64FpxAvxReadP(a: unknown, defs: unknown): unknown {
 // local
 function xaBeX64FpxGuardEdge(tm: unknown, defs: unknown): unknown {
   const a = xaAirTermArgs(tm);
-  const v = xaBeX64FpxVar(head(a));
+  const v = xaAirPwfVar(head(a));
   if (((v === null) || (!(al_equal(xaAirTermOp(tm), "br"))))) {
     return null;
   } else {
@@ -4089,7 +4086,7 @@ function xaBeX64FpxAvx2SeedP(ins: unknown): unknown {
                     const ds = xaAirInstDsts(ins);
                     const as = xaAirInstArgs(ins);
                     return (
-                      (pairp(ds) && al_bool((xaBeX64FpxVecBytes(xaAirVDstType(head(ds))) === 32n))) ||
+                      (pairp(ds) && al_bool((xaBeX64FpxVecBytes(xaAirVParamType(head(ds))) === 32n))) ||
                       (
                         pairp(as) &&
                         (
@@ -4534,7 +4531,7 @@ export function xaBeX64LowerFmaOp(ins: unknown, opstr: unknown, ctx: unknown, st
   return xaBeX64EmitHwFmaEx(
     null,
     al_equal(opstr, "l.fmsub"),
-    al_str(xaAirVDstType(d0)),
+    al_str(xaAirVParamType(d0)),
     d0Xloc,
     head(args),
     nth(1n, args),

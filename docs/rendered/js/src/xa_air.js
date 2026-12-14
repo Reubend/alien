@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 293 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 292 fns, 0 structs | 0 effectful]
 // effects: pmap=3
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -1217,7 +1217,6 @@ function xaTgtWin64AbiP(td) {
 }
 
 /** Return true when target impl-chain list contains tag string. */
-// local
 function xaTgtImplHasP(xs, tag) {
   if ((xs === null)) {
     return null;
@@ -2407,15 +2406,6 @@ function xaAirVDstName(d) {
   }
 }
 
-/** Safely extracts the AIR type from a (name type) instruction destination. */
-function xaAirVDstType(d) {
-  if ((pairp(d) && pairp(tail(d)))) {
-    return nth(1n, d);
-  } else {
-    return null;
-  }
-}
-
 /** Safely extracts the leading tag symbol (var, imm-i, blk-ref, etc.) from a parsed operand. */
 function xaAirVOpTag(op) {
   if (pairp(op)) {
@@ -2910,7 +2900,7 @@ function xaAirVCheckInstTypingW13(inst, valtbl, fnName, blkName, errs) {
   const args = xaAirInstArgs(inst);
   const dsts = xaAirInstDsts(inst);
   const src = xaAirInstSrc(inst);
-  const d0ty = ((pairp(dsts) && (tail(dsts) === null)) ? xaAirVDstType(head(dsts)) : null);
+  const d0ty = ((pairp(dsts) && (tail(dsts) === null)) ? xaAirVParamType(head(dsts)) : null);
   const nargs = xaListLen(args);
   const t0 = ((nargs >= 1n) ? xaAirVOpType(nth(0n, args), valtbl) : null);
   const t1 = ((nargs >= 2n) ? xaAirVOpType(nth(1n, args), valtbl) : null);
@@ -3029,7 +3019,7 @@ function xaAirVCountMvDsts(dsts, gcnt, fcnt) {
   if ((dsts === null)) {
     return cons(gcnt, fcnt);
   } else {
-    const ty = xaAirVDstType(head(dsts));
+    const ty = xaAirVParamType(head(dsts));
     if (al_truthy(xaAirVFpTypeP(ty))) {
       return xaAirVCountMvDsts(tail(dsts), gcnt, al_wrap((fcnt + 1n)));
     } else {
@@ -3727,7 +3717,7 @@ function xaAirRotHalf(ins, valtbl) {
   if (((al_equal(op, "l.shl") || al_equal(op, "l.shr")) &&
     pairp(ds) &&
     (tail(ds) === null) &&
-    al_truthy(xaAirTypeEqP(xaAirVDstType(head(ds)), "i64")) &&
+    al_truthy(xaAirTypeEqP(xaAirVParamType(head(ds)), "i64")) &&
     pairp(args) &&
     pairp(tail(args)) &&
     (tail(tail(args)) === null) &&
@@ -3759,7 +3749,7 @@ function xaAirRotComb(ins, a, b) {
   if (((al_equal(op, "l.or") || al_equal(op, "l.xor") || al_equal(op, "l.add")) &&
     pairp(ds) &&
     (tail(ds) === null) &&
-    al_truthy(xaAirTypeEqP(xaAirVDstType(head(ds)), "i64")) &&
+    al_truthy(xaAirTypeEqP(xaAirVParamType(head(ds)), "i64")) &&
     pairp(args) &&
     pairp(tail(args)) &&
     (tail(tail(args)) === null) &&
@@ -4592,7 +4582,7 @@ function xaAirVCheckIsaDsts(dsts, fnName, blkName, src, errs) {
   if ((dsts === null)) {
     return errs;
   } else {
-    const ty = xaAirVDstType(head(dsts));
+    const ty = xaAirVParamType(head(dsts));
     const e1 = (
       al_truthy(xaAirVTypeIsP(ty, "i64"))
         ? errs
@@ -4796,7 +4786,7 @@ function xaAirVP1ColAll(fparams, blocks, b, nb, bparams, b0P, i, insts, ni, dsts
     }
   } else if (pairp(dsts)) {
     const d = head(dsts);
-    const isP = xaAirVTypeIsP(xaAirVDstType(d), "ptr");
+    const isP = xaAirVTypeIsP(xaAirVParamType(d), "ptr");
     const nm = (al_truthy(isP) ? xaAirVDstName(d) : null);
     if ((al_truthy(isP) && (!pmap.has(nm)))) {
       return xaAirVP1ColAll(null, blocks, b, nb, null, null, i, insts, ni, tail(dsts), valtbl, mapPut(pmap, nm, nid), al_wrap((nid + 1n)), true);
@@ -4866,7 +4856,7 @@ function xaAirVP1BsAddPtrs(dsts, bs, pmap, nw) {
   } else {
     const d = head(dsts);
     const bit = (
-      al_truthy(xaAirVTypeIsP(xaAirVDstType(d), "ptr"))
+      al_truthy(xaAirVTypeIsP(xaAirVParamType(d), "ptr"))
         ? (pmap.get(xaAirVDstName(d)) ?? null)
         : null
     );

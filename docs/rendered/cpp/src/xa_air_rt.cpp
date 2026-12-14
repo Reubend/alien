@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 150 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 149 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -407,7 +407,6 @@ inline std::string al_string_downcase(std::string s) {
 [[nodiscard]] AlVal xa_air_rt_push_impl_bodies(auto arms, auto env, auto wl);
 [[nodiscard]] AlVal xa_air_rt_patch_fblks_loop(auto fblks, auto target_bname, auto jblk_name, auto args, auto acc);
 [[nodiscard]] AlVal xa_air_rt_st_set_pcache_to(auto c, auto st);
-[[nodiscard]] AlVal xa_air_rt_collect_ops(auto vals, auto acc);
 [[nodiscard]] AlVal xa_air_rt_step(auto task, auto kstk, auto st);
 [[nodiscard]] AlVal xa_air_rt_apply_k_unit(auto kstk, auto st);
 [[nodiscard]] AlVal xa_air_rt_apply_k_unit_join(auto kt, auto k, auto krem, auto st);
@@ -2871,7 +2870,7 @@ inline std::string al_string_downcase(std::string s) {
 
 /// Emits a non-GC leaf call with read/write/trap/div effects, plus sync only for I/O-bearing callees.
 [[nodiscard]] AlVal xa_air_rt_s_call_leaf(auto callee, auto vals, auto st) {
-  const auto ops = xa_air_rt_collect_ops(vals, nullptr);
+  const auto ops = xa_air_wproof_term_idxs(vals, nullptr);
   return xa_air_rt_emit1_attrs(
     "sl_",
     "i64",
@@ -3077,7 +3076,7 @@ inline std::string al_string_downcase(std::string s) {
       "is_",
       "i64",
       "l.isa",
-      xa_air_rt_collect_ops(vals, nullptr),
+      xa_air_wproof_term_idxs(vals, nullptr),
       extra,
       st
     );
@@ -3137,7 +3136,7 @@ inline std::string al_string_downcase(std::string s) {
         throw std::runtime_error(al_str(al_cat("xa-air-rt: void/unknown call in expr: ", fnm)));
       }
     }();
-    const auto ops = xa_air_rt_collect_ops(vals, nullptr);
+    const auto ops = xa_air_wproof_term_idxs(vals, nullptr);
     if (al_truthy(xa_air_rt_nogc_ext_p(fnm))) {
       return xa_air_rt_emit1_attrs(
         "cr_",
@@ -3151,14 +3150,14 @@ inline std::string al_string_downcase(std::string s) {
       return xa_air_rt_emit1("cr_", rty, "call", al_cons(al_list(al_sym("imm-sym"), fnm), ops), st);
     }
   } else if (al_equal(kind, al_sym("call-clo-expr"))) {
-    const auto ops = xa_air_rt_collect_ops(vals, nullptr);
+    const auto ops = xa_air_wproof_term_idxs(vals, nullptr);
     return xa_air_rt_emit1("cc_", "val", "call.clo", ops, st);
   } else if (al_equal(kind, al_sym("call-rt-expr"))) {
     const auto fnm = extra;
     const auto h = xa_sb_get(fnm, xa_air_rt_st_sigs(st));
     const auto rets = al_if(al_is_null(h), [&]() { return al_list("val"); }, [&]() { return al_tail(h); });
     const auto rty = al_if(al_is_pair(rets), [&]() { return al_head(rets); }, [&]() { return "val"; });
-    const auto ops = xa_air_rt_collect_ops(vals, nullptr);
+    const auto ops = xa_air_wproof_term_idxs(vals, nullptr);
     return xa_air_rt_emit1(
       "rt_",
       rty,
@@ -3170,7 +3169,7 @@ inline std::string al_string_downcase(std::string s) {
     const auto csym = al_nth(int64_t{0}, extra);
     const auto nfixed = al_nth(int64_t{1}, extra);
     const auto rty = al_nth(int64_t{2}, extra);
-    const auto ops = xa_air_rt_collect_ops(vals, nullptr);
+    const auto ops = xa_air_wproof_term_idxs(vals, nullptr);
     return xa_air_rt_emit1(
       "cx_",
       rty,
@@ -3182,7 +3181,7 @@ inline std::string al_string_downcase(std::string s) {
     const auto csym = al_nth(int64_t{0}, extra);
     const auto nfixed = al_nth(int64_t{1}, extra);
     const auto rty = al_nth(int64_t{2}, extra);
-    const auto ops = xa_air_rt_collect_ops(vals, nullptr);
+    const auto ops = xa_air_wproof_term_idxs(vals, nullptr);
     return xa_air_rt_emit1(
       "cr_",
       rty,
@@ -3191,7 +3190,7 @@ inline std::string al_string_downcase(std::string s) {
       st
     );
   } else if (al_equal(kind, al_sym("sys-expr"))) {
-    const auto ops = xa_air_rt_collect_ops(vals, nullptr);
+    const auto ops = xa_air_wproof_term_idxs(vals, nullptr);
     if (al_truthy(xa_air_rt_target_pal_sys_p(xa_air_rt_st_target(st)))) {
       return xa_air_rt_emit1(
         "sy_",
@@ -3305,15 +3304,6 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Strips type tags from evaluated (operand . type) pairs to produce a flat AIR argument operand list.
-[[nodiscard]] AlVal xa_air_rt_collect_ops(auto vals, auto acc) {
-  if (al_is_null(vals)) {
-    return al_reverse(acc);
-  } else {
-    return xa_air_rt_collect_ops(al_tail(vals), al_cons(al_head(al_head(vals)), acc));
-  }
-}
-
 /// Emits the AIR instruction or block terminator for a statement form once all argument expressions are lowered.
 [[nodiscard]] AlVal xa_air_rt_finish_stmt_call(auto kind, auto extra, auto vals, auto st) {
   if (al_equal(kind, al_sym("s-byte-put"))) {
@@ -3414,7 +3404,7 @@ inline std::string al_string_downcase(std::string s) {
   } else if (al_equal(kind, al_sym("tc-store"))) {
     const auto sname = extra;
     const auto sty = xa_air_rt_tc_slot_ty(sname);
-    const auto ops = xa_air_rt_collect_ops(vals, nullptr);
+    const auto ops = xa_air_wproof_term_idxs(vals, nullptr);
     return xa_air_rt_emit0(
       "l.tc.store",
       al_cons(al_list(al_sym("imm-type"), sty), al_cons(al_list(al_sym("imm-sym"), sname), ops)),
@@ -3425,19 +3415,19 @@ inline std::string al_string_downcase(std::string s) {
   } else if (al_equal(kind, al_sym("hl-set"))) {
     return xa_air_rt_emit0("l.hl.set", al_list(al_head(al_nth(int64_t{0}, vals))), st);
   } else if (al_equal(kind, al_sym("memcpy"))) {
-    return xa_air_rt_emit0("l.memcpy", xa_air_rt_collect_ops(vals, nullptr), st);
+    return xa_air_rt_emit0("l.memcpy", xa_air_wproof_term_idxs(vals, nullptr), st);
   } else if (al_equal(kind, al_sym("memset"))) {
-    return xa_air_rt_emit0("l.memset", xa_air_rt_collect_ops(vals, nullptr), st);
+    return xa_air_rt_emit0("l.memset", xa_air_wproof_term_idxs(vals, nullptr), st);
   } else if (al_equal(kind, al_sym("icache-flush"))) {
-    return xa_air_rt_emit0("l.icache.flush", xa_air_rt_collect_ops(vals, nullptr), st);
+    return xa_air_rt_emit0("l.icache.flush", xa_air_wproof_term_idxs(vals, nullptr), st);
   } else if (al_equal(kind, al_sym("isa-void"))) {
-    return xa_air_rt_emit0_attrs("l.isa", xa_air_rt_collect_ops(vals, nullptr), extra, st);
+    return xa_air_rt_emit0_attrs("l.isa", xa_air_wproof_term_idxs(vals, nullptr), extra, st);
   } else if (al_equal(kind, al_sym("let-mv"))) {
     const auto bs = al_nth(int64_t{0}, extra);
     const auto aop = al_nth(int64_t{1}, extra);
     const auto mty = al_nth(int64_t{2}, extra);
     const auto attrs = al_nth(int64_t{3}, extra);
-    const auto ops0 = xa_air_rt_collect_ops(vals, nullptr);
+    const auto ops0 = xa_air_wproof_term_idxs(vals, nullptr);
     const auto ops = al_if(al_is_null(mty), [&]() { return ops0; }, [&]() { return al_cons(al_list(al_sym("imm-type"), mty), ops0); });
     const auto mr = xa_air_rt_fresh_mv_dsts(bs, "mv_", st, nullptr, nullptr);
     const auto dsts = al_nth(int64_t{0}, mr);
@@ -3450,7 +3440,7 @@ inline std::string al_string_downcase(std::string s) {
   } else if (al_equal(kind, al_sym("let-mv-call"))) {
     const auto bs = al_nth(int64_t{0}, extra);
     const auto fnm = al_nth(int64_t{1}, extra);
-    const auto ops = al_cons(al_list(al_sym("imm-sym"), fnm), xa_air_rt_collect_ops(vals, nullptr));
+    const auto ops = al_cons(al_list(al_sym("imm-sym"), fnm), xa_air_wproof_term_idxs(vals, nullptr));
     const auto mr = xa_air_rt_fresh_mv_dsts(bs, "mv_", st, nullptr, nullptr);
     const auto dsts = al_nth(int64_t{0}, mr);
     const auto vars = al_nth(int64_t{1}, mr);
@@ -3461,7 +3451,7 @@ inline std::string al_string_downcase(std::string s) {
     return xa_air_rt_bind_list_slots(vars, st1);
   } else if (al_equal(kind, al_sym("let-mv-clo"))) {
     const auto bs = al_nth(int64_t{0}, extra);
-    const auto ops = xa_air_rt_collect_ops(vals, nullptr);
+    const auto ops = xa_air_wproof_term_idxs(vals, nullptr);
     const auto mr = xa_air_rt_fresh_mv_dsts(bs, "mv_", st, nullptr, nullptr);
     const auto dsts = al_nth(int64_t{0}, mr);
     const auto vars = al_nth(int64_t{1}, mr);
@@ -3471,7 +3461,7 @@ inline std::string al_string_downcase(std::string s) {
     );
     return xa_air_rt_bind_list_slots(vars, st1);
   } else if (al_equal(kind, al_sym("sys-void"))) {
-    const auto ops = xa_air_rt_collect_ops(vals, nullptr);
+    const auto ops = xa_air_wproof_term_idxs(vals, nullptr);
     if (al_truthy(xa_air_rt_target_pal_sys_p(xa_air_rt_st_target(st)))) {
       const auto pnm = xa_air_rt_sys_pal_name(extra);
       const auto h = xa_sb_get(pnm, xa_air_rt_st_sigs(st));
@@ -3499,7 +3489,7 @@ inline std::string al_string_downcase(std::string s) {
   } else if (al_equal(kind, al_sym("call-ext-void"))) {
     const auto csym = al_nth(int64_t{0}, extra);
     const auto nfixed = al_nth(int64_t{1}, extra);
-    const auto ops = xa_air_rt_collect_ops(vals, nullptr);
+    const auto ops = xa_air_wproof_term_idxs(vals, nullptr);
     return xa_air_rt_emit0(
       "call.ext",
       al_cons(al_list(al_sym("imm-sym"), csym), al_cons(al_list(al_sym("imm-i"), nfixed), ops)),
@@ -3508,7 +3498,7 @@ inline std::string al_string_downcase(std::string s) {
   } else if (al_equal(kind, al_sym("call-ext-raw-void"))) {
     const auto csym = al_nth(int64_t{0}, extra);
     const auto nfixed = al_nth(int64_t{1}, extra);
-    const auto ops = xa_air_rt_collect_ops(vals, nullptr);
+    const auto ops = xa_air_wproof_term_idxs(vals, nullptr);
     return xa_air_rt_emit0(
       "call.ext.raw",
       al_cons(al_list(al_sym("imm-sym"), csym), al_cons(al_list(al_sym("imm-i"), nfixed), ops)),
@@ -3518,7 +3508,7 @@ inline std::string al_string_downcase(std::string s) {
     const auto fnm = extra;
     const auto h = xa_sb_get(fnm, xa_air_rt_st_sigs(st));
     const auto rets = al_if(al_is_null(h), [&]() { return nullptr; }, [&]() { return al_tail(h); });
-    const auto ops = xa_air_rt_collect_ops(vals, nullptr);
+    const auto ops = xa_air_wproof_term_idxs(vals, nullptr);
     if (al_truthy(xa_air_rt_nogc_ext_p(fnm))) {
       return xa_air_rt_emit0_attrs(
         "call.rt",
@@ -3538,15 +3528,15 @@ inline std::string al_string_downcase(std::string s) {
       return xa_air_rt_emit0("call", al_cons(al_list(al_sym("imm-sym"), fnm), ops), st);
     }
   } else if (al_equal(kind, al_sym("call-clo-void"))) {
-    const auto ops = xa_air_rt_collect_ops(vals, nullptr);
+    const auto ops = xa_air_wproof_term_idxs(vals, nullptr);
     return al_tail(xa_air_rt_emit1("cv_", "val", "call.clo", ops, st));
   } else if (al_equal(kind, al_sym("ret"))) {
     return xa_air_rt_close_blk(
-      xa_air_mk_term("ret", xa_air_rt_collect_ops(vals, nullptr), nullptr, nullptr),
+      xa_air_mk_term("ret", xa_air_wproof_term_idxs(vals, nullptr), nullptr, nullptr),
       st
     );
   } else if (al_equal(kind, al_sym("tailcall"))) {
-    const auto ops = xa_air_rt_collect_ops(vals, nullptr);
+    const auto ops = xa_air_wproof_term_idxs(vals, nullptr);
     if (al_truthy(xa_air_rt_nogc_ext_p(extra))) {
       return xa_air_rt_close_blk(
         xa_air_mk_term(
@@ -3570,7 +3560,7 @@ inline std::string al_string_downcase(std::string s) {
     }
   } else if (al_equal(kind, al_sym("tailcall-clo"))) {
     return xa_air_rt_close_blk(
-      xa_air_mk_term("tailcall.clo", xa_air_rt_collect_ops(vals, nullptr), nullptr, nullptr),
+      xa_air_mk_term("tailcall.clo", xa_air_wproof_term_idxs(vals, nullptr), nullptr, nullptr),
       st
     );
   } else if (al_equal(kind, al_sym("vstore"))) {

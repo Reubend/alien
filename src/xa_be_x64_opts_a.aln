@@ -1528,7 +1528,7 @@
   (xa-be-x64-post-peep-raw-opts ir nil nil))
 
 ;; True when no block in `blks` forwards multi-value returns via tailcall or `h.catch-ret`.
-(def- xa-be-x64-no-mv-fwd-blks-p (blks i n)
+(def xa-be-x64-no-mv-fwd-blks-p (blks i n)
   (if (fx>= i n)
     t
     (let* ((tm (xa-air-blk-term (xa-air-v-blk-at blks i)))
@@ -1998,10 +1998,6 @@
 (def- xa-be-x64-avx-alloc-map (ks nxt m)
   (if (null ks) (list m nxt) (xa-be-x64-avx-alloc-map (cdr ks) (fx+ nxt 1) (put m (car ks) nxt))))
 
-;; Extract IV register numbers from `ivs` alist.
-(def- xa-be-x64-avx-iv-regs (ivs acc)
-  (if (null ivs) (reverse acc) (xa-be-x64-avx-iv-regs (cdr ivs) (cons (car (car ivs)) acc))))
-
 ;; Assign pinned YMM registers (starting at `ymm2`, keeping `ymm0`/`ymm1` always free) for `nv` (`1` or `2`) 4-lane groups.
 ;; Returns a 10-slot vec: `0:inv-ys 1:mhi-m 2:ones-y 3:zero-y 4:delta-m 5:iv0 6:iv1 7:acc0 8:acc1 9:free`.
 (def- xa-be-x64-avx-alloc-pins (plan info (nv i64))
@@ -2011,7 +2007,7 @@
          (r1 (xa-be-x64-avx-alloc-map (map-keys mul-inv) (nth 1 r0) (map))) (n0 (nth 1 r1))
          (ones-y (if ones-p n0 -1)) (n1 (if ones-p (fx+ n0 1) n0))
          (zero-y (if zero-p n1 -1)) (n2 (if zero-p (fx+ n1 1) n1))
-         (rd (xa-be-x64-avx-alloc-map (xa-be-x64-avx-iv-regs ivs nil) n2 (map)))
+         (rd (xa-be-x64-avx-alloc-map (xa-air-wproof-term-idxs ivs nil) n2 (map)))
          (ri0 (xa-be-x64-avx-alloc-seq iv-vecs (nth 1 rd) nil))
          (ri1 (if (fx= nv 2) (xa-be-x64-avx-alloc-seq iv-vecs (nth 1 ri0) nil) (list nil (nth 1 ri0))))
          (ra0 (xa-be-x64-avx-alloc-seq acc-roots (nth 1 ri1) nil))
@@ -2432,10 +2428,6 @@
 (def- xa-be-x64-avx-count-iv-nodes (tdag i n acc)
   (if (fx>= i n) acc (xa-be-x64-avx-count-iv-nodes tdag (fx+ i 1) n (if (eq (car (vec-ref tdag i)) 'iv) (fx+ acc 1) acc))))
 
-;; Compute bitmask of all GPRs in list `rs`.
-(def- xa-be-x64-avx-reg-list-mask (rs m)
-  (if (null rs) m (xa-be-x64-avx-reg-list-mask (cdr rs) (fxor m (fxshl 1 (car rs))))))
-
 ;; Emit a pair of zero-mov Mode-1 scalar lanes `(r0, stp0)` and `(r1, stp1)`; when `a1 < 0` and both results land in
 ;; `r0`/`r1`, tree-fold `(r1 rop r0)` then `(a0 rop r1)` to halve the `a0` dependency chain with zero extra GPRs/insns.
 (def- xa-be-x64-avx-emit-pp-pair (plan info r0 stp0 r1 stp1 a0 a1)
@@ -2472,12 +2464,12 @@
                  (s1 (nth 0 free-gs)) (s2 (nth 1 free-gs)) (s3 (nth 2 free-gs)) (st12 (nth 3 free-gs))
                  (rest-gs (cdr (cdr (cdr (cdr free-gs)))))
                  (need-st (fx- 3 (xa-list-len rest-gs)))
-                 (fb (fxor forbid-st (xa-be-x64-avx-reg-list-mask free-gs 0)))
+                 (fb (fxor forbid-st (xa-air-ra-idx-list-mask free-gs 0)))
                  (sr (if (fx> need-st 0)
                        (xa-be-x64-avx-stash-gprs '(7 8 9 10 11 0 1 2 6) fb (vec-ref pins 9) need-st nil)
                        (list nil (vec-ref pins 9))))
                  (stashes (nth 0 sr)) (fys (nth 1 sr))
-                 (pool (xa-append-fast rest-gs (xa-be-x64-avx-iv-regs stashes nil))))
+                 (pool (xa-append-fast rest-gs (xa-air-wproof-term-idxs stashes nil))))
             (if (fx< (xa-list-len pool) 2) nil
               (let* ((p0 (nth 0 pool)) (p1 (nth 1 pool))
                      (a1 (if (fx>= (xa-list-len pool) 3) (nth 2 pool) -1))
@@ -2543,12 +2535,12 @@
                  (a0 (nth 0 (car acc-roots))) (rop (nth 1 (car acc-roots)))
                  (s1 (nth 0 free-gs)) (st2 (nth 1 free-gs)) (rest-gs (cdr (cdr free-gs)))
                  (need-st (fx- 4 (xa-list-len rest-gs)))
-                 (fb (fxor forbid-st (xa-be-x64-avx-reg-list-mask free-gs 0)))
+                 (fb (fxor forbid-st (xa-air-ra-idx-list-mask free-gs 0)))
                  (sr (if (fx> need-st 0)
                        (xa-be-x64-avx-stash-gprs '(10 8 9 11 0 1 2 6 7) fb (vec-ref pins 9) need-st nil)
                        (list nil (vec-ref pins 9))))
                  (stashes (nth 0 sr)) (fys (nth 1 sr))
-                 (pool (xa-append-fast rest-gs (xa-be-x64-avx-iv-regs stashes nil))))
+                 (pool (xa-append-fast rest-gs (xa-air-wproof-term-idxs stashes nil))))
             (if (fx< (xa-list-len pool) 3) nil
               (let* ((sc-t0 (nth 0 pool)) (sc-t1 (nth 1 pool)) (st-big (nth 2 pool))
                      (a1 (if (fx>= (xa-list-len pool) 4) (nth 3 pool) -1))
@@ -2862,7 +2854,7 @@
   (let* ((kind (nth 0 st)) (cnt (nth 1 st)) (lim (nth 2 st)) (idx-r (nth 3 st)) (copy-r (nth 4 st))
          (step (nth 5 st)) (tgd (nth 6 st)) (ns (nth 7 st)) (base (nth 8 st)) (disp (nth 9 st))
          (vs (nth 10 st)) (mode (nth 11 st)) (inv-rm (nth 12 st)) (pure-p (eq (car mode) 'pure))
-         (v-m (xa-be-x64-avx-reg-list-mask vs 0))
+         (v-m (xa-air-ra-idx-list-mask vs 0))
          (lim-r (cond ((eq kind 'jl-r) lim) ((eq kind 'jl-m) (cdr lim)) (t -1)))
          (ci-m (fxor (if (fx>= copy-r 0) (fxshl 1 copy-r) 0) (if (fx>= idx-r 0) (fxshl 1 idx-r) 0)))
          (core-m (fxor 48 (fxor (fxshl 1 base) (fxor (fxshl 1 cnt) (fxor v-m (fxor inv-rm (if (eq kind 'jl-r) (fxshl 1 lim) 0)))))))

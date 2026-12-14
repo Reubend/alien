@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 156 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 155 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -465,7 +465,7 @@ def xa_be_leaf_rw_d0(ins):
 def xa_be_leaf_rw_dty(ins):
     ds = xa_air_inst_dsts(ins)
     if pairp(ds):
-        return str(xa_air_v_dst_type(head(ds)))
+        return str(xa_air_v_param_type(head(ds)))
     else:
         return ""
 
@@ -756,21 +756,13 @@ def xa_be_leaf_rw_rm_blks(ref, dead):
         return ref
     else:
         dm = xa_be_leaf_rw_set_add({}, dead)
-        return xa_be_leaf_rw_rm_blks_log(map_put(xa_be_leaf_rw_del_blks(ref, dead), "order", xa_be_leaf_rw_order_keep(ref.get("order"), dm, None)), dead)
+        return xa_be_leaf_rw_rm_blks_log(map_put(xa_be_leaf_rw_del_blks(ref, dead), "order", xa_be_leaf_rw_unseen(ref.get("order"), dm, None)), dead)
 
 def xa_be_leaf_rw_del_blks(ref, dead):
     if (dead is None):
         return ref
     else:
         return xa_be_leaf_rw_del_blks(xa_be_leaf_rw_del_blk(ref, head(dead)), tail(dead))
-
-def xa_be_leaf_rw_order_keep(ord, dm, acc):
-    if (ord is None):
-        return reverse(acc)
-    elif (head(ord) in dm):
-        return xa_be_leaf_rw_order_keep(tail(ord), dm, acc)
-    else:
-        return xa_be_leaf_rw_order_keep(tail(ord), dm, cons(head(ord), acc))
 
 def xa_be_leaf_rw_rm_blks_log(ref, dead):
     if (dead is None):

@@ -33,12 +33,6 @@
            (if (eq ref next) opnd (list 'sw-arm (nth 1 opnd) next))))
         (t opnd)))))
 
-;; Copy the checked prefix only after finding a changed operand.
-(def- xa-air-h2l-subst-prefix (ops stop acc)
-  (if (eq ops stop)
-    acc
-    (xa-air-h2l-subst-prefix (cdr ops) stop (cons (car ops) acc))))
-
 ;; Rewrite the suffix once the first alias is found.
 (def- xa-air-h2l-subst-tail (ops subst acc)
   (if (null ops)
@@ -52,7 +46,7 @@
     (let ((next (xa-air-h2l-subst-op (car ops) subst)))
       (if (eq next (car ops))
         (xa-air-h2l-subst-scan (cdr ops) orig subst)
-        (xa-air-h2l-subst-tail (cdr ops) subst (cons next (xa-air-h2l-subst-prefix orig ops nil)))))))
+        (xa-air-h2l-subst-tail (cdr ops) subst (cons next (xa-x64-compact-tc-prefix orig ops nil)))))))
 
 ;; Reuse the original operand list unless the refine/check map actually rewrites it.
 (def xa-air-h2l-subst-ops (ops subst)
@@ -977,14 +971,7 @@
                (s (if (and (pairp iargs) (eq (xa-air-v-op-tag (car iargs)) 'imm-data))
                     (xa-sb-get-val (cat "$s:" (str (xa-air-v-op-arg1 (car iargs)))) dkmap)
                     nil)))
-          (if (and (stringp s) (xa-air-h2l-ascii-p s 0 (len s))) s nil))))))
-
-;; True when every byte of `s` from index `i` is 7-bit ASCII.
-(def xa-air-h2l-ascii-p (s i n)
-  (cond
-    ((fx>= i n) t)
-    ((fx>= (char-code-at s i) 128) nil)
-    (t (xa-air-h2l-ascii-p s (fx+ i 1) n))))
+          (if (and (stringp s) (xa-air-l-symcase-ascii-p s 0 (len s))) s nil))))))
 
 ;; Little-endian word of the bytes of `s` from `off` (at most 8, fewer at the end; `mul` = 256^k); ASCII keeps it
 ;; below 2^63.
@@ -1589,7 +1576,7 @@
   (let ((cn (if (and (pairp args) (eq (xa-air-v-op-tag (car args)) 'imm-sym)) (str (xa-air-v-op-arg1 (car args))) "")))
     (if (and (or (equal cn "get-or") (equal cn "map-get-or"))
              (fx= (xa-list-len args) 4) (pairp dsts) (null (cdr dsts))
-             (or (null (xa-air-v-dst-type (car dsts))) (equal (xa-air-v-dst-type (car dsts)) "val"))
+             (or (null (xa-air-v-param-type (car dsts))) (equal (xa-air-v-param-type (car dsts)) "val"))
              (eq (xa-air-v-op-tag (nth 1 args)) 'var) (eq (xa-air-v-op-tag (nth 2 args)) 'var)
              (eq (xa-air-v-op-tag (nth 3 args)) 'var)
              (equal (xa-air-v-op-type (nth 1 args) valtbl) "val") (equal (xa-air-v-op-type (nth 2 args) valtbl) "val")
@@ -1772,7 +1759,7 @@
          (ir (xa-air-h2l-emit-fresh "i64" "l.cvt.i64.f64" (list (list 'var (car fr))) (cdr fr)))
          (shr (xa-air-h2l-emit-fresh "i64" "l.shl" (list (list 'var (car ir)) (list 'imm-i 3)) (cdr ir)))
          (bkr (xa-air-h2l-emit-fresh "i64" "l.sar" (list (list 'var (car shr)) (list 'imm-i 3)) (cdr shr)))
-         (st1 (xa-air-h2l-word-guard "l.eq" (list (list 'var (car bkr)) (list 'var (car ir))) sblk src (cdr bkr)))
+         (st1 (xa-air-h2l-guard "l.eq" (list (list 'var (car bkr)) (list 'var (car ir))) sblk src (cdr bkr)))
          (wr (xa-air-h2l-emit-fresh-attrs "val" "l.fix.word" (list (list 'var (car shr))) (list (list "tag0" t)) st1))
          (st2 (xa-air-h2l-close-blk (xa-air-h2l-jump-term jblk (list (car wr)) src) (cdr wr)))
          (st3 (xa-air-h2l-open-blk sblk nil (list "cold") st2))
@@ -1885,7 +1872,7 @@
       (if (eq r 'fail) nil (xa-air-h2l-phi-blks-num-p blocks (fx+ b 1) nb bname pos valtbl kmap fuel r)))))
 
 ;; Return 0-based index of parameter `vn` in `bparams`, or -1 if absent.
-(def- xa-air-h2l-bparam-pos (bparams vn i)
+(def xa-air-h2l-bparam-pos (bparams vn i)
   (cond
     ((null bparams) -1)
     ((equal (xa-air-v-param-name (car bparams)) vn) i)
@@ -2201,7 +2188,7 @@
             (xa-air-h2l-emit-inst (if (eq args orig-args) ins (xa-air-mk-inst dsts op0 args facts src attrs)) st0))
            ((eq (xa-air-v-op-tag a0) 'var) st0)
            (t
-            (let* ((d0ty (if (pairp dsts) (xa-air-v-dst-type (car dsts)) nil))
+            (let* ((d0ty (if (pairp dsts) (xa-air-v-param-type (car dsts)) nil))
                    (ty (if (null d0ty) "val" d0ty)))
               (if (equal ty "i64")
                 (xa-air-h2l-emit-facts dsts "l.add" (list a0 (list 'imm-i 0)) facts attrs st0)
@@ -2851,7 +2838,7 @@
 (def xa-air-h2l-inst-slow (ins op dsts orig-args args facts src attrs valtbl blocks st0)
   (let* ((kmap (xa-air-h2l-st-kmap st0))
          (dst (if (pairp dsts) (nth 0 (car dsts)) nil))
-         (d0ty (if (pairp dsts) (xa-air-v-dst-type (car dsts)) nil))
+         (d0ty (if (pairp dsts) (xa-air-v-param-type (car dsts)) nil))
          (has-a0 (pairp args))
          (has-a1 (and has-a0 (pairp (cdr args))))
          (ak0 (if (null attrs) nil (cdr (xa-air-v-get-attr attrs "k0"))))
@@ -2946,13 +2933,6 @@
         (xa-sb-get-val dst (vec-ref vs 5))))
     nil))
 
-;; True when operand list `args` references SSA variable `vn`.
-(def- xa-air-h2l-args-has-var-p (args vn)
-  (cond
-    ((null args) nil)
-    ((and (eq (xa-air-v-op-tag (car args)) 'var) (equal (xa-air-v-op-arg1 (car args)) vn)) t)
-    (t (xa-air-h2l-args-has-var-p (cdr args) vn))))
-
 ;; True when `insts[j..lim)` reaches an `h.fx.*` instruction consuming `dst` after only pure non-trapping `h.const`/`copy` ops.
 (def- xa-air-h2l-fx-next-p (insts j lim dst)
   (if (fx>= j lim)
@@ -2966,7 +2946,7 @@
               (or (not (null (xa-air-h2l-fx-bin-l-op nop))) (not (null (xa-air-h2l-fx-cmp-l-op nop)))
                   (equal nop "h.fx.mul") (equal nop "h.fx.shl") (equal nop "h.fx.shr")
                   (equal nop "h.fx.div") (equal nop "h.fx.mod"))
-              (xa-air-h2l-args-has-var-p (xa-air-inst-args ni) dst))
+              (xa-air-w13b-flat-ops-has-var-p (xa-air-inst-args ni) dst))
          t)
         (t nil)))))
 

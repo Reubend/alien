@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 208 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 207 fns, 0 structs | 0 effectful]
 // effects: pmap=1
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -3354,8 +3354,7 @@ export function xaAirR2uCloneAll(k: bigint, trip: bigint, lbids: unknown, hbid: 
   }
 }
 
-// local
-function xaAirR2NoFrefsP(ks: unknown, frefs: unknown): unknown {
+export function xaAirR2NoFrefsP(ks: unknown, frefs: unknown): unknown {
   if ((ks === null)) {
     return true;
   } else if (frefs.has(head(ks))) {
@@ -3685,7 +3684,7 @@ function xaAirR2mFwdInsts(insts: readonly unknown[], i: bigint, n: bigint, vt: u
               ? true
               : (
                 ((sz === 8n) || (sz === 16n))
-                  ? xaAirTypeEqP(xaAirVOpType(nth(4n, hit), vt), xaAirVDstType(head(ds)))
+                  ? xaAirTypeEqP(xaAirVOpType(nth(4n, hit), vt), xaAirVParamType(head(ds)))
                   : null
               )
           )
@@ -4365,7 +4364,7 @@ function xaAirR2rlApply(fn: unknown, spec: unknown, site: unknown, seq: bigint):
   const idx = nth(1n, site);
   const cins = nth(2n, site);
   const cdst = head(xaAirInstDsts(cins));
-  const rty = xaAirVDstType(cdst);
+  const rty = xaAirVParamType(cdst);
   const cargs = tail(xaAirInstArgs(cins));
   const blk = al_vec_ref(blocks, bid);
   const iv = xaAirBlkInsts(blk);
@@ -4570,8 +4569,7 @@ export function xaAirR2rlSubInsts(insts: readonly unknown[], sm: unknown): unkno
   return xaAirR2rlSubLoop(insts, 0n, al_len(insts), sm, null);
 }
 
-// local
-function xaAirR2rlSubLoop(insts: readonly unknown[], i: bigint, n: bigint, sm: unknown, acc: unknown): unknown {
+export function xaAirR2rlSubLoop(insts: readonly unknown[], i: bigint, n: bigint, sm: unknown, acc: unknown): unknown {
   if ((i >= n)) {
     return xaAirListToVec(reverse(acc));
   } else {
@@ -4830,16 +4828,6 @@ function xaAirR2eqClone(bids: unknown, blocks: unknown, vren: unknown, bsetN: un
   }
 }
 
-export function xaAirR2eqNoTgtsP(ks: unknown, instTgts: unknown): unknown {
-  if ((ks === null)) {
-    return true;
-  } else if (instTgts.has(head(ks))) {
-    return null;
-  } else {
-    return xaAirR2eqNoTgtsP(tail(ks), instTgts);
-  }
-}
-
 export function xaAirOptR2SplitDomEqFn(fn: unknown): unknown {
   const blocks = xaAirFnBlocks(fn);
   const nb = al_len(blocks);
@@ -4869,7 +4857,7 @@ export function xaAirOptR2SplitDomEqFn(fn: unknown): unknown {
       const rbids = nth(5n, hit);
       const db = xaAirR2eqDset(rbids, blocks, new Map(), new Map());
       if (((!(al_equal(al_str(xaAirVValType(v, vt)), "i64"))) ||
-        (!(al_truthy(xaAirR2eqNoTgtsP(mapKeys(tail(db)), instTgts)))) ||
+        (!(al_truthy(xaAirR2NoFrefsP(mapKeys(tail(db)), instTgts)))) ||
         (!(al_truthy(xaAirR2uFactsCleanP(fn, blocks, mapPut(head(db), v, true))))))) {
         return fn;
       } else {

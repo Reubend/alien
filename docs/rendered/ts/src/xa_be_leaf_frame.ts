@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 130 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 129 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -140,15 +140,7 @@ export function xaBeLeafNojtSuccs(tm: unknown): unknown {
   if ((tm === null)) {
     return null;
   } else {
-    return xaBeLeafNojtNames(xaBeLeafIvTermRefs(tm), null);
-  }
-}
-
-export function xaBeLeafNojtNames(refs: unknown, acc: unknown): unknown {
-  if ((refs === null)) {
-    return acc;
-  } else {
-    return xaBeLeafNojtNames(tail(refs), cons(nth(1n, head(refs)), acc));
+    return xaAirIpaFwdNames(xaBeLeafIvTermRefs(tm), null);
   }
 }
 

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 65 fns, 0 structs | 38 effectful]
+// [Alien pure view (rust) | 66 fns, 0 structs | 38 effectful]
 // effects: sys-exec=23
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
@@ -2680,6 +2680,77 @@ pub fn xal_st_xao7_hostile_decode() -> Val {
         ]
     );
     let csyms = xal_coff_ext_syms_loop(cobj, 20, 2, 56, 72, 0, None);
+    let bad_xao7_oob = bytes_concat(
+        vec![
+            "XAO7",
+            xal_zeros(4),
+            bytes_u32(1),
+            xal_zeros(44),
+            bytes_u32(16),
+            xal_zeros(28),
+            bytes_u32(4294967295)
+        ]
+    );
+    let bad_xao8_oob = bytes_concat(
+        vec![
+            "XAO8",
+            xal_zeros(4),
+            bytes_u32(1),
+            xal_zeros(44),
+            bytes_u32(16),
+            xal_zeros(36),
+            bytes_u32(4294967295)
+        ]
+    );
+    let x7_err = {
+        let (_o, e) = xal_decode_xao2_safe(bad_xao7_oob);
+        e
+    };
+    let x8_err = {
+        let (_o, e) = xal_decode_xao2_safe(bad_xao8_oob);
+        e
+    };
+    let mb_rec = bytes_concat(vec![bytes_u32(1), bytes_byte(15), bytes_byte(1), xal_bytes_of(vec![0, 0]), xal_zeros(8)]);
+    let mb_nlists = xal_repeat_chunk(mb_rec, 512, None);
+    let mb_str = concat(bytes_byte(0), xal_repeat_chunk("AAAAAAAA", 256, None));
+    let mb_lc = bytes_concat(
+        vec![
+            bytes_u32(2),
+            bytes_u32(24),
+            bytes_u32(56),
+            bytes_u32(512),
+            bytes_u32(al_wrap((56 + mb_nlists.len()))),
+            bytes_u32(mb_str.len())
+        ]
+    );
+    let mb_syms = xal_macho_ext_syms(bytes_concat(vec![mh, mb_lc, mb_nlists, mb_str]));
+    let cb_rec = bytes_concat(vec![bytes_u32(0), bytes_u32(4), bytes_u32(0), xal_bytes_of(vec![1, 0, 0, 0, 2, 0])]);
+    let cb_syms_bin = xal_repeat_chunk(cb_rec, 512, None);
+    let cb_str = concat(bytes_u32(2052), xal_repeat_chunk("BBBBBBBB", 256, None));
+    let cb_obj = bytes_concat(
+        vec![
+            xal_bytes_of(vec![100, 134, 1, 0]),
+            xal_zeros(4),
+            bytes_u32(20),
+            bytes_u32(512),
+            xal_zeros(4),
+            cb_syms_bin,
+            cb_str
+        ]
+    );
+    let cb_syms = xal_coff_ext_syms_loop(cb_obj, 20, 512, al_wrap((20 + cb_syms_bin.len())), cb_obj.len(), 0, None);
+    let mo_nlists = xal_st_make_macho_overlap_nlists(1, 257, None);
+    let mo_lc = bytes_concat(
+        vec![
+            bytes_u32(2),
+            bytes_u32(24),
+            bytes_u32(56),
+            bytes_u32(256),
+            bytes_u32(al_wrap((56 + mo_nlists.len()))),
+            bytes_u32(mb_str.len())
+        ]
+    );
+    let mo_syms = xal_macho_ext_syms(bytes_concat(vec![mh, mo_lc, mo_nlists, mb_str]));
     if ({
         let (_o, e) = xal_decode_xao2_safe(bad_exp_trunc);
         e
@@ -2710,6 +2781,16 @@ pub fn xal_st_xao7_hostile_decode() -> Val {
         e
     }).is_none() {
         "Hostile OOB XAO7 crel patch site accepted"
+    } else if (!(stringp(x7_err) && (string_find(x7_err, "payload length mismatch", 0) >= 0))) {
+        concat("Hostile XAO7 OOB rel_syms gave wrong error: ", x7_err.to_string())
+    } else if (!(stringp(x8_err) && (string_find(x8_err, "payload length mismatch", 0) >= 0))) {
+        concat("Hostile XAO8 OOB rel_syms gave wrong error: ", x8_err.to_string())
+    } else if (!((xal_list_len(mb_syms) == 1) && (head(mb_syms).len() == 2048))) {
+        "Mach-O duplicate strx symtab bomb did not deduplicate to 1 symbol"
+    } else if (!((xal_list_len(cb_syms) == 1) && (head(cb_syms).len() == 2048))) {
+        "COFF duplicate strtab-offset symtab bomb did not deduplicate to 1 symbol"
+    } else if (xal_list_len(mo_syms) > 48) {
+        "Mach-O overlapping-suffix symtab bomb exceeded O(N) byte cap"
     } else if (!(xal_list_len(msyms) == 512)) {
         "Mach-O ext sym sort/dedup count mismatch"
     } else if (!(head(msyms) == "_s1")) {
@@ -2718,6 +2799,17 @@ pub fn xal_st_xao7_hostile_decode() -> Val {
         "COFF ext-syms failed strtab boundary/header-offset check"
     } else {
         None
+    }
+}
+
+/// Build Mach-O nlist_64 records with distinct strx offsets k..lim-1 for overlapping-suffix OOM-cap testing.
+// local
+fn xal_st_make_macho_overlap_nlists(k: i64, lim: i64, acc: XalStrlist) -> String {
+    if (k >= lim) {
+        bytes_concat(reverse(acc))
+    } else {
+        let rec = bytes_concat(vec![bytes_u32(k), bytes_byte(15), bytes_byte(1), xal_bytes_of(vec![0, 0]), xal_zeros(8)]);
+        xal_st_make_macho_overlap_nlists(al_wrap((k + 1)), lim, cons(rec, acc))
     }
 }
 

@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 78 fns, 0 structs | 6 effectful]
+// [Alien pure view (js) | 76 fns, 0 structs | 6 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -243,7 +243,7 @@ function xaDwoSplitXdbgBundle(bundle) {
   if ((al_len(tail(sp)) === 0n)) {
     return cons(bundle, tail(sp));
   } else {
-    return cons(xaDwoSetNth(bundle, 12n, head(sp), 0n, null), tail(sp));
+    return cons(xaBeLeafMdSetNth(bundle, 12n, head(sp), 0n, null), tail(sp));
   }
 }
 
@@ -957,36 +957,33 @@ function xaDwoSections(b, hs, names, dw, frames, frel, eh, ehrel, symtab, a64) {
  */
 function xaDwoAssemble(ehdr, secs0) {
   const names = xaDwShstrtab(secs0, 0n, null, null);
-  const secs1 = xaDwoSetNth(secs0, 8n, xaDwSetData(nth(8n, secs0), head(names)), 0n, null);
+  const secs1 = xaBeLeafMdSetNth(secs0, 8n, xaDwSetData(nth(8n, secs0), head(names)), 0n, null);
   const pl = xaDwPlace(secs1, 64n, null, null);
   const data = nth(2n, tail(pl));
   const bss = nth(3n, tail(pl));
-  const secs2 = xaDwoSetNth(tail(pl), 3n, xaDwSec(
-    al_at(bss, 0n),
-    al_at(bss, 1n),
-    al_at(bss, 2n),
-    al_at(bss, 3n),
-    al_wrap((al_at(data, 4n) + al_at(data, 5n))),
-    al_at(bss, 5n),
-    al_at(bss, 6n),
-    al_at(bss, 7n),
-    al_at(bss, 8n),
-    al_at(bss, 9n),
+  const secs2 = xaBeLeafMdSetNth(
+    tail(pl),
+    3n,
+    xaDwSec(
+      al_at(bss, 0n),
+      al_at(bss, 1n),
+      al_at(bss, 2n),
+      al_at(bss, 3n),
+      al_wrap((al_at(data, 4n) + al_at(data, 5n))),
+      al_at(bss, 5n),
+      al_at(bss, 6n),
+      al_at(bss, 7n),
+      al_at(bss, 8n),
+      al_at(bss, 9n),
+      null
+    ),
+    0n,
     null
-  ), 0n, null);
+  );
   const endpos = al_wrap((64n + al_len(head(pl))));
   const pad = xaDwPad(endpos, 8n);
   const shoff = al_wrap((endpos + al_len(pad)));
   return xaDwJoin([xaDwPatchEhdrN(ehdr, shoff, al_len(secs2), 8n), head(pl), pad, xaDwShdrs(secs2, tail(names), null)]);
-}
-
-/** List `xs` with element `n` replaced by `v`. */
-function xaDwoSetNth(xs, n, v, i, acc) {
-  if ((xs === null)) {
-    return reverse(acc);
-  } else {
-    return xaDwoSetNth(tail(xs), n, v, al_wrap((i + 1n)), cons(((i === n) ? v : head(xs)), acc));
-  }
 }
 
 /** ELF header bytes with e_shoff, e_shnum and e_shstrndx replaced (e_shentsize kept). */
@@ -1488,15 +1485,6 @@ function xaDwoMShiftBssSyms(symList, delta, acc) {
   }
 }
 
-/** Drop the first `k` elements of list `xs`. */
-function xaDwoMDrop(xs, k) {
-  if (((k <= 0n) || (xs === null))) {
-    return xs;
-  } else {
-    return xaDwoMDrop(tail(xs), al_wrap((k - 1n)));
-  }
-}
-
 /**
  * Convert parsed `#(name n_type n_sect n_desc n_value)` records to `(name n_type n_sect n_desc n_value)` for
  * `xa-macho-build-strtab`, applying local symbol renames from `rmap` without changing any index.
@@ -1803,7 +1791,7 @@ function xaDwarfObjMachoAddExt(b, dbg, symInfo, extra) {
     const nAnc = (pairp(symInfo) ? al_wrap((nLoc - xaListLen(head(symInfo)))) : -1n);
     const rmap = (
       (pairp(symInfo) && (nAnc >= 0n))
-        ? xaDwoMRenameMap(head(symInfo), xaDwoMDrop(syms, nAnc), nAnc, 0n, xaDwoRecMap(fs, new Map()), xaDwoMSymNameSet(syms, new Map()), new Map())
+        ? xaDwoMRenameMap(head(symInfo), xaObjBssDrop(syms, nAnc), nAnc, 0n, xaDwoRecMap(fs, new Map()), xaDwoMSymNameSet(syms, new Map()), new Map())
         : new Map()
     );
     const symList = xaDwoMSymsToList(syms, 0n, rmap, null);

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 119 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 118 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -412,7 +412,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   return s.compare(static_cast<std::size_t>(pos), pat.size(), pat) == 0;
 }
 
-[[nodiscard]] AlVal xa_vlin_push_nodes(auto xs, auto depth, auto acc);
 [[nodiscard]] AlVal xa_vlin_parse_op(auto x, auto expr, auto signed_);
 [[nodiscard]] AlVal xa_vlin_sum_tree(auto xs);
 [[nodiscard]] AlVal xa_vlin_terms_nonneg_p(auto ts);
@@ -639,9 +638,9 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     const auto depth = al_tail(al_head(pending));
     const auto r = al_tail(pending);
     const auto nm = xa_vecn_len_sym_name(node);
-    if (al_is_pair(node) && al_truthy(xa_proper_list_p(node))) {
+    if (al_is_pair(node) && al_truthy(xa_asm_proper_list_p(node))) {
       return xa_vlin_scan(
-        xa_vlin_push_nodes(al_tail(node), (depth + int64_t{1}), r),
+        xa_air_opt_kd_add_ref_aliases(al_tail(node), (depth + int64_t{1}), r),
         (count + int64_t{1}),
         names,
         expr,
@@ -661,15 +660,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Adds the operands of one application to the bounded parser worklist.
-[[nodiscard]] AlVal xa_vlin_push_nodes(auto xs, auto depth, auto acc) {
-  if (al_is_null(xs)) {
-    return acc;
-  } else {
-    return xa_vlin_push_nodes(al_tail(xs), depth, al_cons(al_cons(al_head(xs), depth), acc));
-  }
-}
-
 /// Normalizes a subexpression while preserving the larger intermediate limit.
 [[nodiscard]] AlVal xa_vlin_parse_work(auto x, auto expr, auto signed_) {
   const auto nm = xa_vecn_len_sym_name(x);
@@ -679,7 +669,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     return xa_vlin_budget_error(expr);
   } else if (al_truthy(nm)) {
     return al_list(int64_t{0}, al_list(al_cons(nm, int64_t{1})));
-  } else if (al_is_pair(x) && al_truthy(xa_proper_list_p(x))) {
+  } else if (al_is_pair(x) && al_truthy(xa_asm_proper_list_p(x))) {
     return xa_vlin_parse_op(x, expr, signed_);
   } else {
     throw std::runtime_error(al_str(al_cat("Type error: ", al_cat(xa_std_format_sexp(x), " is not a length operator; lengths use +, - and * by an integer literal"))));
@@ -1021,7 +1011,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 
 /// Recognizes normalized unions, including nullable unions represented as a pair.
 [[nodiscard]] AlVal xa_vlin_ptype_union_p(auto pt) {
-  return al_or(xa_air_l_ty_or_p(pt), [&]() -> AlVal { return xa_air_l_ty_opt_p(pt); });
+  return al_or(xa_air_l_gk_or_p(pt), [&]() -> AlVal { return xa_air_l_ty_opt_p(pt); });
 }
 
 /// Collects normalized compound members from a type with runtime union dispatch.
@@ -1875,9 +1865,9 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     return al_reverse(acc);
   } else {
     const auto d = al_head(defs);
-    const auto d12 = xa_air_l_cw_first_n(d, int64_t{12}, nullptr);
+    const auto d12 = xa_air_l_symcase_take(d, int64_t{12}, nullptr);
     const auto nd = xa_append_fast(
-      xa_air_l_cw_first_n(d12, int64_t{10}, nullptr),
+      xa_air_l_symcase_take(d12, int64_t{10}, nullptr),
       xa_air_l_cw_append_kst(
         xa_air_l_def_tail(d12, int64_t{10}),
         al_list(al_list(" ?notc", al_sym("notc"), true))

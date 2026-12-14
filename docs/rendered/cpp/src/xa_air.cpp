@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 293 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 292 fns, 0 structs | 0 effectful]
 // effects: pmap=3
 
 #include <any>
@@ -1763,7 +1763,6 @@ template <typename A = AlVal, typename B = AlVal>
 }
 
 /// Return true when target impl-chain list contains tag string.
-// local
 [[nodiscard]] AlVal xa_tgt_impl_has_p(auto xs, auto tag) {
   if (al_is_null(xs)) {
     return nullptr;
@@ -2934,15 +2933,6 @@ template <typename A = AlVal, typename B = AlVal>
   }
 }
 
-/// Safely extracts the AIR type from a (name type) instruction destination.
-[[nodiscard]] AlVal xa_air_v_dst_type(auto d) {
-  if (al_is_pair(d) && al_is_pair(al_tail(d))) {
-    return al_nth(int64_t{1}, d);
-  } else {
-    return nullptr;
-  }
-}
-
 /// Safely extracts the leading tag symbol (var, imm-i, blk-ref, etc.) from a parsed operand.
 [[nodiscard]] AlVal xa_air_v_op_tag(auto op) {
   if (al_is_pair(op)) {
@@ -3460,7 +3450,7 @@ template <typename A = AlVal>
   const auto args = xa_air_inst_args(inst);
   const auto dsts = xa_air_inst_dsts(inst);
   const auto src = xa_air_inst_src(inst);
-  const auto d0ty = al_if((al_is_pair(dsts) && al_is_null(al_tail(dsts))), [&]() { return xa_air_v_dst_type(al_head(dsts)); }, [&]() { return nullptr; });
+  const auto d0ty = al_if((al_is_pair(dsts) && al_is_null(al_tail(dsts))), [&]() { return xa_air_v_param_type(al_head(dsts)); }, [&]() { return nullptr; });
   const auto nargs = xa_list_len(args);
   const auto t0 = al_if((nargs >= int64_t{1}), [&]() { return xa_air_v_op_type(al_nth(int64_t{0}, args), valtbl); }, [&]() { return nullptr; });
   const auto t1 = al_if((nargs >= int64_t{2}), [&]() { return xa_air_v_op_type(al_nth(int64_t{1}, args), valtbl); }, [&]() { return nullptr; });
@@ -3620,7 +3610,7 @@ template <typename A = AlVal>
   if (al_is_null(dsts)) {
     return al_cons(gcnt, fcnt);
   } else {
-    const auto ty = xa_air_v_dst_type(al_head(dsts));
+    const auto ty = xa_air_v_param_type(al_head(dsts));
     if (al_truthy(xa_air_v_fp_type_p(ty))) {
       return xa_air_v_count_mv_dsts(al_tail(dsts), gcnt, al_fx_add(fcnt, int64_t{1}));
     } else {
@@ -4394,7 +4384,7 @@ template <typename A = AlVal>
   if ((al_equal(op, "l.shl") || al_equal(op, "l.shr")) &&
     al_is_pair(ds) &&
     al_is_null(al_tail(ds)) &&
-    xa_air_type_eq_p(xa_air_v_dst_type(al_head(ds)), "i64") &&
+    xa_air_type_eq_p(xa_air_v_param_type(al_head(ds)), "i64") &&
     al_is_pair(args) &&
     al_is_pair(al_tail(args)) &&
     al_is_null(al_tail(al_tail(args))) &&
@@ -4424,7 +4414,7 @@ template <typename A = AlVal>
   if ((al_equal(op, "l.or") || al_equal(op, "l.xor") || al_equal(op, "l.add")) &&
     al_is_pair(ds) &&
     al_is_null(al_tail(ds)) &&
-    xa_air_type_eq_p(xa_air_v_dst_type(al_head(ds)), "i64") &&
+    xa_air_type_eq_p(xa_air_v_param_type(al_head(ds)), "i64") &&
     al_is_pair(args) &&
     al_is_pair(al_tail(args)) &&
     al_is_null(al_tail(al_tail(args))) &&
@@ -5516,7 +5506,7 @@ template <typename A = AlVal>
   if (al_is_null(dsts)) {
     return errs;
   } else {
-    const auto ty = xa_air_v_dst_type(al_head(dsts));
+    const auto ty = xa_air_v_param_type(al_head(dsts));
     const auto e1 = [&]() -> AlVal {
       if (al_truthy(xa_air_v_type_is_p(ty, "i64"))) {
         return errs;
@@ -5849,7 +5839,7 @@ template <typename A = AlVal>
     }
   } else if (al_is_pair(dsts)) {
     const auto d = al_head(dsts);
-    const auto is_p = xa_air_v_type_is_p(xa_air_v_dst_type(d), "ptr");
+    const auto is_p = xa_air_v_type_is_p(xa_air_v_param_type(d), "ptr");
     const auto nm = al_if(al_truthy(is_p), [&]() { return xa_air_v_dst_name(d); }, [&]() { return nullptr; });
     if (al_truthy(is_p) && (!(al_has(pmap, nm)))) {
       return xa_air_v_p1_col_all(
@@ -5992,7 +5982,7 @@ template <typename A = AlVal>
     return bs;
   } else {
     const auto d = al_head(dsts);
-    const auto bit = al_if(al_truthy(xa_air_v_type_is_p(xa_air_v_dst_type(d), "ptr")), [&]() { return al_get(pmap, xa_air_v_dst_name(d)); }, [&]() { return nullptr; });
+    const auto bit = al_if(al_truthy(xa_air_v_type_is_p(xa_air_v_param_type(d), "ptr")), [&]() { return al_get(pmap, xa_air_v_dst_name(d)); }, [&]() { return nullptr; });
     return xa_air_v_p1_bs_add_ptrs(
       al_tail(dsts),
       al_if(al_is_null(bit), [&]() { return bs; }, [&]() { return xa_air_v_bs_set(bs, bit, nw); }),

@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 70 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 68 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -141,17 +141,9 @@ export function xaBeLeafSpMask(x: unknown): unknown {
 
 /** Build `ssa-name -> air-type-string` map for AIR function fn (params, block params, and instruction dsts). */
 export function xaBeLeafSpValTys(fn: unknown): unknown {
-  const m0 = xaBeLeafSpParamTys(xaAirFnParams(fn), new Map());
+  const m0 = xaBeLeafIvCfgPtys(xaAirFnParams(fn), new Map());
   const blks = xaAirFnBlocks(fn);
   return xaBeLeafSpBlkTys(blks, 0n, xaAirVNblks(blks), m0);
-}
-
-export function xaBeLeafSpParamTys(ps: unknown, m: unknown): unknown {
-  if ((ps === null)) {
-    return m;
-  } else {
-    return xaBeLeafSpParamTys(tail(ps), mapPut(m, xaAirVParamName(head(ps)), al_str(xaAirVParamType(head(ps)))));
-  }
 }
 
 export function xaBeLeafSpBlkTys(blks: unknown, b: unknown, nb: unknown, m: unknown): unknown {
@@ -159,7 +151,7 @@ export function xaBeLeafSpBlkTys(blks: unknown, b: unknown, nb: unknown, m: unkn
     return m;
   } else {
     const blk = xaAirVBlkAt(blks, b);
-    const m1 = xaBeLeafSpParamTys(xaAirBlkParams(blk), m);
+    const m1 = xaBeLeafIvCfgPtys(xaAirBlkParams(blk), m);
     const is = xaAirBlkInsts(blk);
     return xaBeLeafSpBlkTys(blks, al_wrap((b + 1n)), nb, xaBeLeafSpInstTys(is, 0n, xaAirVNinsts(is), m1));
   }
@@ -177,7 +169,7 @@ export function xaBeLeafSpDstTys(ds: unknown, m: unknown): unknown {
   if ((ds === null)) {
     return m;
   } else {
-    return xaBeLeafSpDstTys(tail(ds), mapPut(m, xaAirVDstName(head(ds)), al_str(xaAirVDstType(head(ds)))));
+    return xaBeLeafSpDstTys(tail(ds), mapPut(m, xaAirVDstName(head(ds)), al_str(xaAirVParamType(head(ds)))));
   }
 }
 
@@ -227,23 +219,11 @@ export function xaBeLeafSpTyList(rs: unknown, acc: unknown): unknown {
   }
 }
 
-export function xaBeLeafSpDstsMatchRetsP(ds: unknown, rs: unknown): unknown {
-  if (((ds === null) && (rs === null))) {
-    return true;
-  } else if (((ds === null) || (rs === null))) {
-    return null;
-  } else if (al_equal(al_str(xaAirVDstType(head(ds))), al_str(head(rs)))) {
-    return xaBeLeafSpDstsMatchRetsP(tail(ds), tail(rs));
-  } else {
-    return null;
-  }
-}
-
 export function xaBeLeafSpDstsParams(ds: unknown, acc: unknown): unknown {
   if ((ds === null)) {
     return reverse(acc);
   } else {
-    return xaBeLeafSpDstsParams(tail(ds), cons([xaAirVDstName(head(ds)), xaAirVDstType(head(ds)), null], acc));
+    return xaBeLeafSpDstsParams(tail(ds), cons([xaAirVDstName(head(ds)), xaAirVParamType(head(ds)), null], acc));
   }
 }
 
@@ -289,7 +269,7 @@ export function xaBeLeafSpCallCallee(ins: unknown, fm: unknown, vt: unknown, rc:
   if ((al_truthy(cfn) &&
     pairp(ds) &&
     al_truthy(xaBeLeafSpCalleeOkP(cfn, rc, re)) &&
-    al_truthy(xaBeLeafSpDstsMatchRetsP(ds, xaAirFnRets(cfn))) &&
+    al_truthy(xaAirW13bDstsMatchP(ds, xaAirFnRets(cfn))) &&
     al_truthy(xaBeLeafSpArgsMatchP(tail(as), xaAirFnParams(cfn), vt)))) {
     return cn;
   } else {
@@ -671,7 +651,7 @@ export function xaBeLeafSpRenDsts(ds: unknown, pfx: unknown, acc: unknown): unkn
   if ((ds === null)) {
     return reverse(acc);
   } else {
-    return xaBeLeafSpRenDsts(tail(ds), pfx, cons([(pfx + xaAirVDstName(head(ds))), xaAirVDstType(head(ds))], acc));
+    return xaBeLeafSpRenDsts(tail(ds), pfx, cons([(pfx + xaAirVDstName(head(ds))), xaAirVParamType(head(ds))], acc));
   }
 }
 
@@ -1158,7 +1138,7 @@ export function xaBeLeafSpVerifyBlkChain(cn: unknown, cb: unknown, ois: unknown,
     if (((rec === null) ||
       (!(al_truthy(xaBeLeafSpInstsEqP(xaAirBlkInsts(cb), pre)))) ||
       (!pairp(ds)) ||
-      (!(al_truthy(xaBeLeafSpDstsMatchRetsP(ds, xaAirFnRets(nth(1n, rec)))))) ||
+      (!(al_truthy(xaAirW13bDstsMatchP(ds, xaAirFnRets(nth(1n, rec)))))) ||
       (!(al_equal(xaBeLeafSpCalleeName(as), al_str(xaAirFnName(nth(1n, rec)))))) ||
       (!(al_equal(tail(as), nth(3n, rec)))) ||
       (nth(4n, rec) === null))) {

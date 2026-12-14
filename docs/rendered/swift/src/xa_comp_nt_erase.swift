@@ -309,9 +309,9 @@ func xaNteExpr(_ e: Any?, _ cx: Any?) -> Any? {
             return (e.0, ((xaNteList([nth(1, e)], cx, nil)).0, xaNteCaseCls(e.1.1, cx, nil)))
         } else if hn == "cond" {
             return (e.0, xaNteCondCls(e.1, cx, nil))
-        } else if (hn == "let" && pairp(e.1) && (xaProperListP(nth(1, e))) != nil) {
+        } else if (hn == "let" && pairp(e.1) && (xaAsmProperListP(nth(1, e))) != nil) {
             return xaNteLet(e, cx)
-        } else if (hn == "let*" && pairp(e.1) && (xaProperListP(nth(1, e))) != nil) {
+        } else if (hn == "let*" && pairp(e.1) && (xaAsmProperListP(nth(1, e))) != nil) {
             let r = xaNteLetstarBinds(nth(1, e), cx, nil)
             return (e.0, (r.0, xaNteList(e.1.1, r.1, nil)))
         } else if ((xaStrIn(hn, "lambda", "fn-lambda")) != nil && pairp(e.1)) {
@@ -337,7 +337,7 @@ func xaNteCaseCls(_ cls: Any?, _ cx: Any?, _ acc: Any?) -> Any? {
         return reverse(acc)
     } else if pairp(cls) == nil {
         return xaRevPrepend(acc, cls)
-    } else if (pairp(cls.0) && xaProperListP(cls.0) != nil) {
+    } else if (pairp(cls.0) && xaAsmProperListP(cls.0) != nil) {
         return xaNteCaseCls(cls.1, cx, ((cls.0.0, xaNteList(cls.0.1, cx, nil)), acc))
     } else {
         return xaNteCaseCls(cls.1, cx, (cls.0, acc))
@@ -350,7 +350,7 @@ func xaNteCondCls(_ cls: Any?, _ cx: Any?, _ acc: Any?) -> Any? {
         return reverse(acc)
     } else if pairp(cls) == nil {
         return xaRevPrepend(acc, cls)
-    } else if (pairp(cls.0) && xaProperListP(cls.0) != nil) {
+    } else if (pairp(cls.0) && xaAsmProperListP(cls.0) != nil) {
         return xaNteCondCls(cls.1, cx, (xaNteList(cls.0, cx, nil), acc))
     } else {
         return xaNteCondCls(cls.1, cx, (cls.0, acc))
@@ -378,7 +378,7 @@ func xaNteForgetEnv(_ ns: Any?, _ env: Any?) -> Any? {
 func xaNteLetstarBinds(_ bs: Any?, _ cx: Any?, _ acc: Any?) -> Any? {
     if pairp(bs) == nil {
         return (xaRevPrepend(acc, bs), cx)
-    } else if (pairp(bs.0) && xaProperListP(bs.0) != nil) {
+    } else if (pairp(bs.0) && xaAsmProperListP(bs.0) != nil) {
         let b = (bs.0.0, xaNteList(bs.0.1, cx, nil))
         let nenv = xaNteLetEnv([b], nth(4, cx), cx)
         let nshad = xaNteBindNames([b], nth(6, cx))
@@ -406,7 +406,7 @@ func xaNteLet(_ e: Any?, _ cx: Any?) -> Any? {
 func xaNteLetBinds(_ bs: Any?, _ cx: Any?, _ acc: Any?) -> Any? {
     if bs == nil {
         return reverse(acc)
-    } else if (pairp(bs.0) && xaProperListP(bs.0) != nil) {
+    } else if (pairp(bs.0) && xaAsmProperListP(bs.0) != nil) {
         return xaNteLetBinds(bs.1, cx, ((bs.0.0, xaNteList(bs.0.1, cx, nil)), acc))
     } else {
         return xaNteLetBinds(bs.1, cx, (bs.0, acc))
@@ -550,7 +550,7 @@ func xaNteSyms(_ cur: Any?, _ stk: Any?, _ acc: Any?) -> Any? {
             return xaNteSyms(cur.1, stk, acc)
         } else if (symbolp(e.0) && String(e.0) == "quote") {
             return xaNteSyms(cur.1, stk, acc)
-        } else if xaProperListP(e) != nil {
+        } else if xaAsmProperListP(e) != nil {
             return xaNteSyms(e, (cur.1 == nil ? stk : (cur.1, stk)), acc)
         } else {
             return xaNteSyms(cur.1, stk, acc)
@@ -682,7 +682,7 @@ func xaNteCastLeftP(_ cur: Any?, _ stk: Any?) -> Any? {
             return xaNteCastLeftP(cur.1, stk)
         } else if (hs != nil && xaNtCastHeadP(hs) != nil) {
             return true
-        } else if xaProperListP(e) != nil {
+        } else if xaAsmProperListP(e) != nil {
             return xaNteCastLeftP(e, (cur.1 == nil ? stk : (cur.1, stk)))
         } else {
             return xaNteCastLeftP(cur.1, stk)
@@ -755,20 +755,20 @@ func xaNteStage(_ mod1c: Any?, _ mres0: Any?, _ o2: Any?, _ preDone: Any?, _ def
 /// Validates a seven-element `(__xa_newtype_meta name ntparams tparams base field preds)` record.
 func xaNteValidMetaP(_ m: Any?) -> Any? {
     return (pairp(m) &&
-        xaProperListP(m) != nil &&
+        xaAsmProperListP(m) != nil &&
         xaListLen(m) == 7 &&
         (xaNteLcNameP(nth(1, m))) != nil &&
         numberp(nth(2, m)) &&
         nth(2, m) >= 0 &&
-        (xaProperListP(nth(3, m))) != nil &&
+        (xaAsmProperListP(nth(3, m))) != nil &&
         xaListLen(nth(3, m)) == nth(2, m) &&
         (xaNteLcNamesP(nth(3, m))) != nil &&
         (symbolp(nth(4, m)) ||
-            (pairp(nth(4, m)) && (xaProperListP(nth(4, m))) != nil && symbolp((nth(4, m)).0))) &&
+            (pairp(nth(4, m)) && (xaAsmProperListP(nth(4, m))) != nil && symbolp((nth(4, m)).0))) &&
         (nth(4, m)) != nil &&
         (xaNteCleanP([nth(4, m)])) != nil &&
         (xaNteLcNameP(nth(5, m))) != nil &&
-        (xaProperListP(nth(6, m))) != nil &&
+        (xaAsmProperListP(nth(6, m))) != nil &&
         (xaNteCleanP([nth(6, m)])) != nil)
 }
 

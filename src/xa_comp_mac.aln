@@ -1359,7 +1359,7 @@
          base
          (error "Uniqueness annotation ! only supported on vec/map/i64-vec/f64-vec/f32-vec/i32-vec/u8-vec"))))
     ((and (pairp typ) (symbolp (car typ)))
-     (if (null (xa-proper-list-p typ))
+     (if (null (xa-asm-proper-list-p typ))
        (error (cat "Type error: invalid unique parameterized type " (str typ)))
        (let* ((s (str (car typ)))
               (base (if (> (len s) 1) (string-downcase (sub s 1 (len s))) ""))
@@ -1460,13 +1460,6 @@
 (def xa-str-list-to-avl (xs acc)
   (if (null xs) acc (xa-str-list-to-avl (cdr xs) (xa-avl-put (car xs) t acc))))
 
-;; Tail-recursively checks that a list is nil-terminated (rejecting improper dotted lists).
-(def xa-proper-list-p (xs)
-  (cond
-    ((null xs) t)
-    ((pairp xs) (xa-proper-list-p (cdr xs)))
-    (t nil)))
-
 ;; Validates the parameters of a `struct`/`data`/`type` header in declaration order, accepting generic type
 ;; parameters and `!e` effect parameters (kept with their `!` prefix) while rejecting `/`-qualified names,
 ;; builtin type names, concrete capabilities such as `!io` as binders, and duplicates in either namespace.
@@ -1527,7 +1520,7 @@
      (let ((_sp (xa-rec-chk-decl-name (str (if (pairp hdr) (car hdr) hdr)))))
        (error (cat "Type error: invalid type name " (str (if (pairp hdr) (car hdr) hdr))))))
     ((symbolp hdr) (list (string-downcase (str hdr)) 0 nil nil))
-    ((and (pairp hdr) (xa-proper-list-p hdr) (symbolp (car hdr)))
+    ((and (pairp hdr) (xa-asm-proper-list-p hdr) (symbolp (car hdr)))
      (let ((nstr (string-downcase (str (car hdr)))))
        (if (null (pairp (cdr hdr)))
          (error (cat "Type error: generic " (cat nstr " expects at least 1 type parameter")))
@@ -1549,7 +1542,7 @@
 (def xa-tr-hdr-param-sym (p nstr)
   (cond
     ((null (pairp p)) p)
-    ((and (xa-proper-list-p p) (symbolp (car p)) (null (null (car p)))
+    ((and (xa-asm-proper-list-p p) (symbolp (car p)) (null (null (car p)))
        (null (xa-sym-bang-p (car p))) (pairp (cdr p)) (xa-tr-cnames-ok-p (cdr p)))
      (car p))
     (t
@@ -1604,7 +1597,7 @@
 (def xa-parse-fn-hdr (hdr errpfx)
   (cond
     ((symbolp hdr) (list (string-downcase (str hdr)) 0 nil nil))
-    ((and (pairp hdr) (xa-proper-list-p hdr) (symbolp (car hdr)))
+    ((and (pairp hdr) (xa-asm-proper-list-p hdr) (symbolp (car hdr)))
      (let ((nstr (string-downcase (str (car hdr)))))
        (if (null (pairp (cdr hdr)))
          (error (cat "Type error: generic " (cat nstr " expects at least 1 type parameter")))
@@ -1658,7 +1651,7 @@
          (equal (at raw 0) 33)
          (< (string-find raw "/" 0) 0)
          (or (equal low "pure") (xa-cap-name-valid-p low) (null (xa-type-fbip-base-p low))))))
-    ((and (pairp eff) (xa-proper-list-p eff))
+    ((and (pairp eff) (xa-asm-proper-list-p eff))
      (xa-fn-eff-list-syntax-p eff))
     (t nil)))
 
@@ -1704,7 +1697,7 @@
              ((and check-scope (or (null effset) (null (xa-sb-has-p low effset))))
               (error (cat "Capability error: undeclared effect variable " raw)))
              (t (list "eff" 0 (list low))))))))
-    ((and (pairp eff) (xa-proper-list-p eff))
+    ((and (pairp eff) (xa-asm-proper-list-p eff))
      (xa-parse-fn-type-eff-list eff effset check-scope 0 nil nil))
     (t (error (cat "Type error: invalid fn effect specifier " (str eff))))))
 
@@ -1775,12 +1768,6 @@
 (def xa-all-tparams-type-p (low stbl isstypes)
   (and (xa-all-tparams-has-p low stbl isstypes) (null (xa-tparam-shadowed-p low stbl isstypes))))
 
-;; Pushes type arguments onto an explicit validation worklist tagged with `intarg` context.
-(def xa-push-targs-tag (xs tag stk)
-  (if (null xs)
-    stk
-    (xa-push-targs-tag (cdr xs) tag (cons (cons (car xs) tag) stk))))
-
 ;; Explicit-stack walk checking whether an expression contains an unquoted reference to `result`.
 (def xa-ret-mentions-result-loop (stk)
   (if (null stk)
@@ -1807,7 +1794,7 @@
 ;; ADT or alias takes several effects where a bare `!io` token supplies one; `(!vec i64)` stays a uniqueness
 ;; annotation because its head is an FBIP base, not a capability or effect variable.
 (def xa-eff-list-targ-p (expr)
-  (and (pairp expr) (xa-proper-list-p expr) (symbolp (car expr)) (xa-fn-eff-list-syntax-p expr)))
+  (and (pairp expr) (xa-asm-proper-list-p expr) (symbolp (car expr)) (xa-fn-eff-list-syntax-p expr)))
 
 ;; Explicit-stack predicate verifying syntactic well-formedness and arity of a gradual/generic type expression.
 (def xa-is-type-expr-loop (stk stbl isstypes tpset allow_alltp strict)
@@ -1858,7 +1845,7 @@
                   ((> (nth 1 td) 0) nil)
                   (t
                    (xa-is-type-expr-loop rem stbl isstypes tpset allow_alltp strict))))))))
-        ((and (pairp expr) (xa-proper-list-p expr) (symbolp (car expr)))
+        ((and (pairp expr) (xa-asm-proper-list-p expr) (symbolp (car expr)))
          (let* ((s (string-downcase (str (car expr))))
                 (args (cdr expr))
                 (argc (xa-list-len args))
@@ -1867,7 +1854,7 @@
              ((xa-rec-type-p expr)
               (if (and (not (null intarg)) (xa-rec-unique-p expr))
                 nil
-                (xa-is-type-expr-loop (xa-push-targs-tag (reverse (xa-rec-raw-field-types expr)) t rem)
+                (xa-is-type-expr-loop (xa-air-opt-kd-add-ref-aliases (reverse (xa-rec-raw-field-types expr)) t rem)
                   stbl isstypes tpset allow_alltp strict)))
              ((xa-sym-type-quote-p expr)
               (if (null (xa-sym-quote-expr-name expr))
@@ -1877,7 +1864,7 @@
               (xa-is-type-expr-loop rem stbl isstypes tpset allow_alltp strict))
              ((and (not (null td)) (> (nth 1 td) 0))
               (if (equal (nth 1 td) argc)
-                (xa-is-type-expr-loop (xa-push-targs-tag (reverse args) t rem) stbl isstypes tpset allow_alltp strict)
+                (xa-is-type-expr-loop (xa-air-opt-kd-add-ref-aliases (reverse args) t rem) stbl isstypes tpset allow_alltp strict)
                 nil))
              ((not (null (xa-vecn-parse expr)))
               (let ((pr (xa-vecn-parse expr)))
@@ -1889,11 +1876,11 @@
                   (t (xa-is-type-expr-loop rem stbl isstypes tpset allow_alltp strict)))))
              ((equal s "!vec")
               (if (and (null intarg) (equal argc 1))
-                (xa-is-type-expr-loop (xa-push-targs-tag (reverse args) t rem) stbl isstypes tpset allow_alltp strict)
+                (xa-is-type-expr-loop (xa-air-opt-kd-add-ref-aliases (reverse args) t rem) stbl isstypes tpset allow_alltp strict)
                 nil))
              ((equal s "!map")
               (if (and (null intarg) (equal argc 2))
-                (xa-is-type-expr-loop (xa-push-targs-tag (reverse args) t rem) stbl isstypes tpset allow_alltp strict)
+                (xa-is-type-expr-loop (xa-air-opt-kd-add-ref-aliases (reverse args) t rem) stbl isstypes tpset allow_alltp strict)
                 nil))
              ((xa-builtin-type-ctor-p s)
               (cond
@@ -1903,26 +1890,26 @@
                    nil))
                 ((or (equal s "vec") (equal s "list") (equal s "pvec") (equal s "?") (equal s "future") (equal s "pid"))
                  (if (equal argc 1)
-                   (xa-is-type-expr-loop (xa-push-targs-tag (reverse args) t rem) stbl isstypes tpset allow_alltp strict)
+                   (xa-is-type-expr-loop (xa-air-opt-kd-add-ref-aliases (reverse args) t rem) stbl isstypes tpset allow_alltp strict)
                    nil))
                 ((equal s "or")
                  (let ((nn (xa-or-nonnil-args args nil)))
                    (if (and (>= argc 2) (pairp nn))
-                     (xa-is-type-expr-loop (xa-push-targs-tag (reverse nn) t rem) stbl isstypes tpset allow_alltp strict)
+                     (xa-is-type-expr-loop (xa-air-opt-kd-add-ref-aliases (reverse nn) t rem) stbl isstypes tpset allow_alltp strict)
                      nil)))
                 ((or (equal s "map") (equal s "pair"))
                  (if (equal argc 2)
-                   (xa-is-type-expr-loop (xa-push-targs-tag (reverse args) t rem) stbl isstypes tpset allow_alltp strict)
+                   (xa-is-type-expr-loop (xa-air-opt-kd-add-ref-aliases (reverse args) t rem) stbl isstypes tpset allow_alltp strict)
                    nil))
                 ((or (equal s "values") (equal s "tuple"))
                  (if (>= argc 1)
-                   (xa-is-type-expr-loop (xa-push-targs-tag (reverse args) t rem) stbl isstypes tpset allow_alltp strict)
+                   (xa-is-type-expr-loop (xa-air-opt-kd-add-ref-aliases (reverse args) t rem) stbl isstypes tpset allow_alltp strict)
                    nil))
-                ((and (or (equal argc 2) (and (equal argc 3) (xa-fn-eff-syntax-p (nth 2 args)))) (xa-proper-list-p (car args)))
-                 (xa-is-type-expr-loop (xa-push-targs-tag (reverse (car args)) t (cons (cons (nth 1 args) t) rem)) stbl isstypes tpset allow_alltp strict))
+                ((and (or (equal argc 2) (and (equal argc 3) (xa-fn-eff-syntax-p (nth 2 args)))) (xa-asm-proper-list-p (car args)))
+                 (xa-is-type-expr-loop (xa-air-opt-kd-add-ref-aliases (reverse (car args)) t (cons (cons (nth 1 args) t) rem)) stbl isstypes tpset allow_alltp strict))
                 (t nil)))
              ((let ((aar (xa-mac-assoc-arity s stbl isstypes))) (and aar (equal aar argc)))
-              (xa-is-type-expr-loop (xa-push-targs-tag (reverse args) t rem) stbl isstypes tpset allow_alltp strict))
+              (xa-is-type-expr-loop (xa-air-opt-kd-add-ref-aliases (reverse args) t rem) stbl isstypes tpset allow_alltp strict))
              (t nil))))
         (t nil)))))
 
@@ -2000,7 +1987,7 @@
                      (error (cat "Type error: unknown type argument " s))))
                   (t
                    (xa-norm-type-validate-core rem stbl isstypes tpset allow_alltp partial pending))))))))
-        ((and (pairp expr) (xa-proper-list-p expr) (symbolp (car expr)))
+        ((and (pairp expr) (xa-asm-proper-list-p expr) (symbolp (car expr)))
          (xa-norm-type-validate-app expr intarg rem stbl isstypes tpset allow_alltp partial pending))
         (t (error (cat "Type error: invalid type expression " (str expr))))))))
 
@@ -2043,12 +2030,12 @@
           (error "Type error: uniqueness annotation ! is only allowed at top level"))
          (t
           (let ((_ub (xa-type-unique-base expr)))
-            (xa-norm-type-validate-core (xa-push-targs-tag (reverse args) t rem) stbl isstypes tpset allow_alltp partial pending)))))
+            (xa-norm-type-validate-core (xa-air-opt-kd-add-ref-aliases (reverse args) t rem) stbl isstypes tpset allow_alltp partial pending)))))
       ((and (not (null td)) (> (nth 1 td) 0))
        (let ((want (nth 1 td)))
          (if (not (equal want got))
            (error (cat "Type error: Type " (cat hs (cat " expects " (cat (str want) (cat (if (equal want 1) " type argument, got " " type arguments, got ") (str got)))))))
-           (xa-norm-type-validate-core (xa-push-targs-tag (reverse args) t rem) stbl isstypes tpset allow_alltp partial pending))))
+           (xa-norm-type-validate-core (xa-air-opt-kd-add-ref-aliases (reverse args) t rem) stbl isstypes tpset allow_alltp partial pending))))
       ((xa-builtin-type-ctor-p hs)
        (cond
          ((equal hs "struct")
@@ -2058,34 +2045,34 @@
          ((or (equal hs "vec") (equal hs "list") (equal hs "pvec") (equal hs "?") (equal hs "future") (equal hs "pid"))
           (if (not (equal got 1))
             (error (cat "Type error: Type " (cat hs (cat " expects 1 type argument, got " (str got)))))
-            (xa-norm-type-validate-core (xa-push-targs-tag (reverse args) t rem) stbl isstypes tpset allow_alltp partial pending)))
+            (xa-norm-type-validate-core (xa-air-opt-kd-add-ref-aliases (reverse args) t rem) stbl isstypes tpset allow_alltp partial pending)))
          ((equal hs "or")
           (let ((nn (xa-or-nonnil-args args nil)))
             (cond
               ((< got 2)
                (error (cat "Type error: Type or expects at least 2 type arguments, got " (str got))))
               ((null nn) (error "Type error: union type or cannot contain only nil"))
-              (t (xa-norm-type-validate-core (xa-push-targs-tag (reverse nn) t rem) stbl isstypes tpset allow_alltp partial pending)))))
+              (t (xa-norm-type-validate-core (xa-air-opt-kd-add-ref-aliases (reverse nn) t rem) stbl isstypes tpset allow_alltp partial pending)))))
          ((or (equal hs "map") (equal hs "pair"))
           (if (not (equal got 2))
             (error (cat "Type error: Type " (cat hs (cat " expects 2 type arguments, got " (str got)))))
-            (xa-norm-type-validate-core (xa-push-targs-tag (reverse args) t rem) stbl isstypes tpset allow_alltp partial pending)))
+            (xa-norm-type-validate-core (xa-air-opt-kd-add-ref-aliases (reverse args) t rem) stbl isstypes tpset allow_alltp partial pending)))
          ((equal hs "values")
           (cond
             ((< got 1)
              (error "Type error: Type values expects at least 1 type argument, got 0"))
             ((and intarg (not (eq intarg 'fnret)))
              (error (cat "Type error: (values ...) is only allowed as a return type, got " (format-sexp expr))))
-            (t (xa-norm-type-validate-core (xa-push-targs-tag (reverse args) t rem) stbl isstypes tpset allow_alltp partial pending))))
+            (t (xa-norm-type-validate-core (xa-air-opt-kd-add-ref-aliases (reverse args) t rem) stbl isstypes tpset allow_alltp partial pending))))
          ((equal hs "tuple")
           (if (< got 1)
             (error "Type error: tuple expects at least 1 type argument")
-            (xa-norm-type-validate-core (xa-push-targs-tag (reverse args) t rem) stbl isstypes tpset allow_alltp partial pending)))
+            (xa-norm-type-validate-core (xa-air-opt-kd-add-ref-aliases (reverse args) t rem) stbl isstypes tpset allow_alltp partial pending)))
          ((equal hs "fn")
-          (if (or (and (not (equal got 2)) (not (equal got 3))) (null (xa-proper-list-p (car args))))
+          (if (or (and (not (equal got 2)) (not (equal got 3))) (null (xa-asm-proper-list-p (car args))))
             (error "Type error: invalid fn type specifier")
             (let ((_eff (if (equal got 3) (xa-parse-fn-type-eff (nth 2 args) nil nil) nil)))
-              (xa-norm-type-validate-core (xa-push-targs-tag (reverse (car args)) t (cons (cons (nth 1 args) 'fnret) rem)) stbl isstypes tpset allow_alltp partial pending))))
+              (xa-norm-type-validate-core (xa-air-opt-kd-add-ref-aliases (reverse (car args)) t (cons (cons (nth 1 args) 'fnret) rem)) stbl isstypes tpset allow_alltp partial pending))))
          (t (error (cat "Type error: invalid type expression " (str expr))))))
       ((null td)
        (let ((aar (xa-mac-assoc-arity hs stbl isstypes)))
@@ -2093,17 +2080,17 @@
            ((not (null aar))
             (if (not (equal aar got))
               (error (cat "Type error: associated type " (cat hs (cat " expects " (cat (str aar) (cat (if (equal aar 1) " type argument, got " " type arguments, got ") (str got)))))))
-              (xa-norm-type-validate-core (xa-push-targs-tag (reverse args) t rem) stbl isstypes tpset allow_alltp partial pending)))
+              (xa-norm-type-validate-core (xa-air-opt-kd-add-ref-aliases (reverse args) t rem) stbl isstypes tpset allow_alltp partial pending)))
            ((xa-prim-type-name-p hs)
             (error (cat "Type error: Type " (cat hs (cat " expects 0 type arguments, got " (str got))))))
            (partial
-            (xa-norm-type-validate-core (xa-push-targs-tag (reverse args) t rem) stbl isstypes tpset allow_alltp partial t))
+            (xa-norm-type-validate-core (xa-air-opt-kd-add-ref-aliases (reverse args) t rem) stbl isstypes tpset allow_alltp partial t))
            (t (error (cat "Type error: unknown parameterized type " hs))))))
       (t
        (let ((want (nth 1 td)))
          (if (not (equal want got))
            (error (cat "Type error: Type " (cat hs (cat " expects " (cat (str want) (cat (if (equal want 1) " type argument, got " " type arguments, got ") (str got)))))))
-           (xa-norm-type-validate-core (xa-push-targs-tag (reverse args) t rem) stbl isstypes tpset allow_alltp partial pending)))))))
+           (xa-norm-type-validate-core (xa-air-opt-kd-add-ref-aliases (reverse args) t rem) stbl isstypes tpset allow_alltp partial pending)))))))
 
 ;; Record arm of `xa-norm-type-validate-app`: parses the field grammar (keys, duplicates, `&open` placement),
 ;; rejects `!record` below the top level and an undeclared row variable, and queues every field type as a type
@@ -2120,7 +2107,7 @@
             (null (and allow_alltp (xa-all-tparams-has-p rv stbl isstypes))))
        (error (cat "Type error: row variable " (cat rv " is not declared in the header"))))
       (t
-       (xa-norm-type-validate-core (xa-push-targs-tag (reverse (xa-rec-raw-field-types expr)) t rem)
+       (xa-norm-type-validate-core (xa-air-opt-kd-add-ref-aliases (reverse (xa-rec-raw-field-types expr)) t rem)
          stbl isstypes tpset allow_alltp partial pending)))))
 
 ;; Validates a surface type expression against declared types and normalizes it to internal gradual-type form.
@@ -2152,13 +2139,6 @@
 (def xa-norm-or-trivial-p (c)
   (or (equal c 0) (equal c "any") (equal c "bool")))
 
-;; Tail-recursive membership test deduplicating normalized union members by structural equality.
-(def xa-norm-desc-member-p (c xs)
-  (cond
-    ((null xs) nil)
-    ((equal (car xs) c) t)
-    (t (xa-norm-desc-member-p c (cdr xs)))))
-
 ;; Prepends one normalized member to a union accumulator `(reversed-members . nullable-flag)`, flattening
 ;; nested `(or ...)` / `(opt ...)` descriptors, hoisting `"opt:<inner>"` nullability, and skipping duplicates.
 (def xa-norm-or-add (c acc)
@@ -2166,7 +2146,7 @@
     ((xa-norm-or-desc-p c) (xa-norm-or-add-list (cdr c) acc))
     ((and (pairp c) (eq (car c) 'opt)) (xa-norm-or-add (cdr c) (cons (car acc) t)))
     ((and (stringp c) (xa-typ-is-opt-p c)) (xa-norm-or-add (xa-typ-opt-inner c) (cons (car acc) t)))
-    ((xa-norm-desc-member-p c (car acc)) acc)
+    ((xa-air-h2l-bce-mem-p c (car acc)) acc)
     (t (cons (cons c (car acc)) (cdr acc)))))
 
 ;; Folds a member list into a deduplicated union accumulator.

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 89 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 87 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -184,13 +184,6 @@ def xa_vlu_terms_uv_in_p(ts, uvset):
         return True
     else:
         return xa_vlu_terms_uv_in_p(tail(ts), uvset)
-
-# Pushes every variable term of a `"lin"` alist onto an explicit traversal stack.
-def xa_vlu_push_vars(ts, rem):
-    if (ts is None):
-        return rem
-    else:
-        return xa_vlu_push_vars(tail(ts), cons(head(head(ts)), rem))
 
 # Records `uv-key -> param-name` entries from a call's `tmap` for C4/C5/C6 diagnostic spelling.
 def xa_vlu_tmap_names(tmap, acc):
@@ -685,14 +678,7 @@ def xa_vlu_abs_merge(src, dst):
     elif (dst is None):
         return src
     else:
-        return xa_vlu_abs_merge_ks(map_keys(src), dst)
-
-# Worker of `xa-vlu-abs-merge`.
-def xa_vlu_abs_merge_ks(ks, dst):
-    if (ks is None):
-        return dst
-    else:
-        return xa_vlu_abs_merge_ks(tail(ks), xa_avl_put(head(ks), True, dst))
+        return xa_str_list_to_avl(map_keys(src), dst)
 
 # Strips probe substitutions from collected union branches, leaving `(eqs abs disjs t1 m)`.
 def xa_vlu_strip_branches(bs, acc):
@@ -1048,7 +1034,7 @@ def xa_vlu_le_eval(expr, env, state, subst, depth, nodes, kstk):
                 return xa_vlu_le_cont(xa_vlu_subst_work(tail(lh), subst), env, state, subst, depth, n1, kstk)
             else:
                 return None
-        elif (pairp(expr) and symbolp(head(expr)) and al_truthy(xa_proper_list_p(expr))):
+        elif (pairp(expr) and symbolp(head(expr)) and al_truthy(xa_asm_proper_list_p(expr))):
             raw_hn = string_downcase(str(head(expr)))
             args = tail(expr)
             argc = xa_list_len(args)

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 183 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 177 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1460,14 +1460,6 @@ def xa_air_h2l_word_emit_mulhi(a_op, b_op, a_fix, b_fix, a_const, b_const, dst, 
     mr = xa_air_h2l_emit_fresh("i64", "l.and", [[sym("var"), head(sr)], [sym("imm-i"), -8]], tail(sr))
     return xa_air_h2l_emit_dst(dst, "val", "l.fix.word", [[sym("var"), head(mr)]], [["tag0", True]], tail(mr))
 
-# Continue in a fresh block when the `b1` comparison `cmp` holds, else branch to `fail`.
-def xa_air_h2l_word_guard(cmp, args, fail, src, st):
-    test = xa_air_h2l_emit_fresh("b1", cmp, args, st)
-    next = xa_air_h2l_fresh_blk(tail(test))
-    __th_1 = tail(next)
-    __th_2 = xa_air_h2l_close_blk(xa_air_h2l_br_term(head(test), head(next), None, fail, None, src), __th_1)
-    return xa_air_h2l_open_blk(head(next), None, None, __th_2)
-
 # In-place ownership guard of the inline FBIP fast paths for a tagged heap object `v-op` (a string builder; the
 # packed-vector setters emit the same probe): `rt_w1d_vec_writable` on its base address, the nursery or current
 # arena, or old space outside arenas and the sandbox, exactly the test the runtime FBIP routines and
@@ -1483,7 +1475,7 @@ def xa_air_h2l_word_owner_guard(v_op, fail, src, st):
         [[sym("imm-sym"), "rt_w1d_vec_writable"], [sym("var"), head(obj)]],
         tail(obj)
     )
-    return xa_air_h2l_word_guard("l.ne", [[sym("var"), head(own)], [sym("imm-i"), 0]], fail, src, tail(own))
+    return xa_air_h2l_guard("l.ne", [[sym("var"), head(own)], [sym("imm-i"), 0]], fail, src, tail(own))
 
 # Store the low `k` bytes of raw word `raw` at the builder's length `n`: one exact-width store for 2, 4 or 8 bytes,
 # one 8-byte store for 7 (the guard reserved 8 bytes; the extra byte lies past the new length and is never read).
@@ -1534,7 +1526,7 @@ def xa_air_h2l_word_emit_push(args, k, kf, float_2, ksb, dst, st):
         [[sym("imm-type"), "i64"], [sym("imm-sym"), "sandbox"]],
         tail(xr)
     )
-    s0 = xa_air_h2l_word_guard("l.ne", [[sym("var"), head(sbm)], [sym("imm-i"), 2]], fail, src, tail(sbm))
+    s0 = xa_air_h2l_guard("l.ne", [[sym("var"), head(sbm)], [sym("imm-i"), 2]], fail, src, tail(sbm))
     s1 = (s0 if al_truthy(ksb) else xa_air_h2l_emit_subtag_guard(sb_op, 208, fail, src, s0))
     s3 = xa_air_h2l_word_owner_guard(sb_op, fail, src, s1)
     nr = xa_air_h2l_emit_fresh("i64", "l.load", [[sym("imm-type"), "i64"], sb_op, [sym("imm-i"), 3]], s3)
@@ -1550,7 +1542,13 @@ def xa_air_h2l_word_emit_push(args, k, kf, float_2, ksb, dst, st):
         [[sym("var"), head(nr)], [sym("imm-i"), (8 if al_num_eq(k, 7) else k)]],
         tail(capr)
     )
-    s4 = xa_air_h2l_word_guard("l.ule", [[sym("var"), head(endr)], [sym("var"), head(capr)]], fail, src, tail(endr))
+    s4 = xa_air_h2l_guard(
+        "l.ule",
+        [[sym("var"), head(endr)], [sym("var"), head(capr)]],
+        fail,
+        src,
+        tail(endr)
+    )
     rw = (
         cons([sym("var"), u64v], s4)
         if (not (u64v is None))
@@ -1728,10 +1726,10 @@ def xa_air_h2l_word_str_guards(s_op, idx_op, known_str, idx_known, sblk, src, st
 def xa_air_h2l_word_fix_check(ty, raw, sh, sblk, src, st):
     if al_equal(ty, "i64s"):
         back = xa_air_h2l_emit_fresh("i64", "l.sar", [[sym("var"), sh], [sym("imm-i"), 3]], st)
-        return xa_air_h2l_word_guard("l.eq", [[sym("var"), head(back)], [sym("var"), raw]], sblk, src, tail(back))
+        return xa_air_h2l_guard("l.eq", [[sym("var"), head(back)], [sym("var"), raw]], sblk, src, tail(back))
     elif al_equal(ty, "u64"):
         top = xa_air_h2l_emit_fresh("i64", "l.shr", [[sym("var"), raw], [sym("imm-i"), 60]], st)
-        return xa_air_h2l_word_guard("l.eq", [[sym("var"), head(top)], [sym("imm-i"), 0]], sblk, src, tail(top))
+        return xa_air_h2l_guard("l.eq", [[sym("var"), head(top)], [sym("imm-i"), 0]], sblk, src, tail(top))
     else:
         return st
 
@@ -2140,12 +2138,12 @@ def xa_air_h2l_word_b2f_p(cname, args, valtbl):
 # branches to `sblk`. Returns `(f64-var . state)`.
 def xa_air_h2l_word_b2f_big(x_op, w, sblk, src, st):
     tg = xa_air_h2l_emit_fresh("i64", "l.and", [[sym("var"), w], [sym("imm-i"), 7]], st)
-    st1 = xa_air_h2l_word_guard("l.eq", [[sym("var"), head(tg)], [sym("imm-i"), 6]], sblk, src, tail(tg))
+    st1 = xa_air_h2l_guard("l.eq", [[sym("var"), head(tg)], [sym("imm-i"), 6]], sblk, src, tail(tg))
     nl = xa_air_h2l_emit_fresh("i64", "l.load", [[sym("imm-type"), "i64"], x_op, [sym("imm-i"), 10]], st1)
-    st2 = xa_air_h2l_word_guard("l.eq", [[sym("var"), head(nl)], [sym("imm-i"), 2]], sblk, src, tail(nl))
+    st2 = xa_air_h2l_guard("l.eq", [[sym("var"), head(nl)], [sym("imm-i"), 2]], sblk, src, tail(nl))
     sg = xa_air_h2l_emit_fresh("i64", "l.load", [[sym("imm-type"), "i64"], x_op, [sym("imm-i"), 2]], st2)
     sh = xa_air_h2l_emit_fresh("i64", "l.shr", [[sym("var"), head(sg)], [sym("imm-i"), 63]], tail(sg))
-    st3 = xa_air_h2l_word_guard("l.eq", [[sym("var"), head(sh)], [sym("imm-i"), 0]], sblk, src, tail(sh))
+    st3 = xa_air_h2l_guard("l.eq", [[sym("var"), head(sh)], [sym("imm-i"), 0]], sblk, src, tail(sh))
     lr = xa_air_h2l_emit_fresh("i64", "l.load", [[sym("imm-type"), "i64"], x_op, [sym("imm-i"), 18]], st3)
     return xa_air_h2l_emit_fresh(
         "f64",
@@ -2181,7 +2179,7 @@ def xa_air_h2l_word_emit_b2f(x_op, kf, dst, facts, attrs, st):
                     xa_air_h2l_emit_fresh("i64", "l.or", [[sym("var"), head(tg)], [sym("var"), head(sg)]], tail(tg))
             )(xa_air_h2l_emit_fresh("i64", "l.and", [[sym("var"), head(wr)], [sym("imm-i"), 7]], tail(sg)))
         )
-        st1 = xa_air_h2l_word_guard("l.eq", [[sym("var"), head(tr)], [sym("imm-i"), 0]], bblk, src, tail(tr))
+        st1 = xa_air_h2l_guard("l.eq", [[sym("var"), head(tr)], [sym("imm-i"), 0]], bblk, src, tail(tr))
         rr = xa_air_h2l_emit_fresh("i64", "l.sar", [[sym("var"), head(wr)], [sym("imm-i"), 3]], st1)
         fr = xa_air_h2l_emit_fresh(
             "f64",
@@ -2245,7 +2243,7 @@ def xa_air_h2l_word_emit_bitop(cname, x_op, kf, dst, st):
         jblk = head(brj)
         wr = xa_air_h2l_emit_fresh("i64", "l.val.bits", [x_op], tail(brj))
         tg = xa_air_h2l_emit_fresh("i64", "l.and", [[sym("var"), head(wr)], [sym("imm-i"), 7]], tail(wr))
-        st1 = xa_air_h2l_word_guard("l.eq", [[sym("var"), head(tg)], [sym("imm-i"), 0]], sblk, src, tail(tg))
+        st1 = xa_air_h2l_guard("l.eq", [[sym("var"), head(tg)], [sym("imm-i"), 0]], sblk, src, tail(tg))
         ur = xa_air_h2l_emit_fresh("i64", "l.sar", [[sym("var"), head(wr)], [sym("imm-i"), 3]], st1)
         br = xa_air_h2l_emit_fresh("i64", lop, [[sym("var"), head(ur)]], tail(ur))
         sr = xa_air_h2l_emit_fresh("i64", "l.shl", [[sym("var"), head(br)], [sym("imm-i"), 3]], tail(br))
@@ -2595,7 +2593,7 @@ def xa_air_h2l_word_emit_u8set(width, args, known_v, known_i, known_x, const_k, 
         [[sym("imm-type"), "i64"], [sym("imm-sym"), "sandbox"]],
         tail(join)
     )
-    s0 = xa_air_h2l_word_guard("l.ne", [[sym("var"), head(sbm)], [sym("imm-i"), 2]], fail, src, tail(sbm))
+    s0 = xa_air_h2l_guard("l.ne", [[sym("var"), head(sbm)], [sym("imm-i"), 2]], fail, src, tail(sbm))
     s1 = (s0 if al_truthy(known_v) else xa_air_h2l_emit_subtag_guard(v, 248, fail, src, s0))
     s3 = xa_air_h2l_word_owner_guard(v, fail, src, s1)
     s4 = (
@@ -2607,7 +2605,13 @@ def xa_air_h2l_word_emit_u8set(width, args, known_v, known_i, known_x, const_k, 
     br = (
         cons(
             None,
-            xa_air_h2l_word_guard("l.ult", [[sym("imm-i"), (const_k + (width - 1))], [sym("var"), head(lenr)]], fail, src, tail(lenr))
+            xa_air_h2l_guard(
+                "l.ult",
+                [[sym("imm-i"), (const_k + (width - 1))], [sym("var"), head(lenr)]],
+                fail,
+                src,
+                tail(lenr)
+            )
         )
         if al_truthy(has_ck)
         else (
@@ -2620,10 +2624,16 @@ def xa_air_h2l_word_emit_u8set(width, args, known_v, known_i, known_x, const_k, 
                                     lambda lim:
                                         cons(
                                             [sym("var"), head(ui)],
-                                            xa_air_h2l_word_guard("l.ult", [[sym("var"), head(ui)], [sym("var"), head(lim)]], fail, src, tail(lim))
+                                            xa_air_h2l_guard("l.ult", [[sym("var"), head(ui)], [sym("var"), head(lim)]], fail, src, tail(lim))
                                         )
                                 )(xa_air_h2l_emit_fresh("i64", "l.sub", [[sym("var"), head(lenr)], [sym("imm-i"), (width - 1)]], sb1))
-                        )(xa_air_h2l_word_guard("l.ule", [[sym("imm-i"), (width - 1)], [sym("var"), head(lenr)]], fail, src, tail(ui)))
+                        )(xa_air_h2l_guard(
+                                "l.ule",
+                                [[sym("imm-i"), (width - 1)], [sym("var"), head(lenr)]],
+                                fail,
+                                src,
+                                tail(ui)
+                            ))
                 )(xa_air_h2l_emit_fresh("i64", "l.sar", [[sym("var"), head(iw)], [sym("imm-i"), 3]], tail(iw)))
         )(xa_air_h2l_emit_fresh("i64", "l.val.bits", [idx], tail(lenr)))
     )
@@ -3133,14 +3143,7 @@ def xa_word_u64_peel_add_is(insts, i, n, sfx, vmap):
     if (i >= n):
         return vmap
     else:
-        return xa_word_u64_peel_add_is(insts, al_wrap((i + 1)), n, sfx, xa_word_u64_peel_add_ds(xa_air_inst_dsts(al_vec_ref(insts, i)), sfx, vmap))
-
-# Add renamed destinations `ds` to `vmap`.
-def xa_word_u64_peel_add_ds(ds, sfx, vmap):
-    if (ds is None):
-        return vmap
-    else:
-        return xa_word_u64_peel_add_ds(tail(ds), sfx, xa_sb_put(nth(0, head(ds)), (nth(0, head(ds)) + sfx), vmap))
+        return xa_word_u64_peel_add_is(insts, al_wrap((i + 1)), n, sfx, xa_word_u64_peel_add_ps(xa_air_inst_dsts(al_vec_ref(insts, i)), sfx, vmap))
 
 # Rename peer references inside fact list `fs` through `vmap` (dropping any peer fact whose peer is absent).
 def xa_word_u64_peel_facts(fs, vmap, acc):
@@ -3206,13 +3209,6 @@ def xa_word_u64_peel_ps(ps, vmap, acc):
             acc
         ))
 
-# Convert an instruction vector `v[i..n-1]` into a plain list for `xa-air-l-build-blks-loop`.
-def xa_word_u64_vec_to_list(v, i, n, acc):
-    if (i >= n):
-        return reverse(acc)
-    else:
-        return xa_word_u64_vec_to_list(v, al_wrap((i + 1)), n, cons(al_vec_ref(v, i), acc))
-
 # Clone instruction vector `insts[i..n-1]` through `bmap` and `vmap`, returning an instruction list.
 def xa_word_u64_peel_is(insts, i, n, bmap, vmap, acc):
     if (i >= n):
@@ -3236,15 +3232,6 @@ def xa_word_u64_peel_ds(ds, vmap, acc):
         nv = xa_sb_get_val(nth(0, d), vmap)
         return xa_word_u64_peel_ds(tail(ds), vmap, cons([(nth(0, d) if (nv is None) else nv), nth(1, d)], acc))
 
-# Drop `"loop-header"` from an attribute list when peeling block 0 into an entry preheader.
-def xa_word_u64_drop_lh(attrs, acc):
-    if (attrs is None):
-        return reverse(acc)
-    elif al_equal(str(head(attrs)), "loop-header"):
-        return xa_word_u64_drop_lh(tail(attrs), acc)
-    else:
-        return xa_word_u64_drop_lh(tail(attrs), cons(head(attrs), acc))
-
 # Rewrite blocks `b..nb-1` for iteration 0 (redirecting `e-name` edges to cloned loop header), returning raw block list.
 def xa_word_u64_peel_orig(blocks, b, nb, bmap, e_name, acc):
     if (b >= nb):
@@ -3263,7 +3250,7 @@ def xa_word_u64_peel_orig(blocks, b, nb, bmap, e_name, acc):
             )
         )
         ats = (
-            xa_word_u64_drop_lh(xa_air_blk_attrs(blk), None)
+            xa_air_opt_loop_no_lh(xa_air_blk_attrs(blk), None)
             if al_equal(xa_air_blk_name(blk), e_name)
             else xa_air_blk_attrs(blk)
         )
@@ -3271,7 +3258,7 @@ def xa_word_u64_peel_orig(blocks, b, nb, bmap, e_name, acc):
             [
                 xa_air_blk_name(blk),
                 xa_air_blk_params(blk),
-                xa_word_u64_vec_to_list(xa_air_blk_insts(blk), 0, al_len(xa_air_blk_insts(blk)), None),
+                xa_air_w13b_vec_to_list(xa_air_blk_insts(blk), 0, al_len(xa_air_blk_insts(blk)), None),
                 ntm,
                 ats
             ],
@@ -3363,7 +3350,7 @@ def xa_word_u64_peel_entry(fn, dkmap):
                         [
                             xa_air_blk_name(b0),
                             xa_air_blk_params(b0),
-                            xa_word_u64_vec_to_list(xa_air_blk_insts(b0), 0, al_len(xa_air_blk_insts(b0)), None),
+                            xa_air_w13b_vec_to_list(xa_air_blk_insts(b0), 0, al_len(xa_air_blk_insts(b0)), None),
                             xa_air_blk_term(b0),
                             xa_air_blk_attrs(b0)
                         ],
@@ -3396,7 +3383,7 @@ def xa_word_u64_prod_kind(ins, subst, kmap, valtbl):
     if (not (al_equal(op, "call.rt") and
         pairp(dsts) and
         (tail(dsts) is None) and
-        al_truthy((lambda ty: (al_bool((ty is None)) or al_equal(ty, "val")))(xa_air_v_dst_type(head(dsts)))) and
+        al_truthy((lambda ty: (al_bool((ty is None)) or al_equal(ty, "val")))(xa_air_v_param_type(head(dsts)))) and
         (xa_air_v_get_attr(xa_air_inst_attrs(ins), "cap") is None))):
         return None
     else:
@@ -3900,7 +3887,7 @@ def xa_word_u64_scan_elide_is(insts, i, n, b, valtbl, subst, def_blk, canon_set,
 # candidate also stays boxed (empty `ercs` to `fp-mat-bad`).
 def xa_word_u64_ev_bad(us, mat, r1, blocks, nb, blkidx, bpm, er, subst, cands, pdef, bad):
     es = xa_air_h2l_fp_edges(blocks, 0, nb, subst, None)
-    ncap = xa_air_h2l_fp_set_add(map_keys(pdef), xa_air_h2l_fp_set_add(map_keys(cands), {}))
+    ncap = xa_air_l_rcc_name_set(map_keys(pdef), xa_air_l_rcc_name_set(map_keys(cands), {}))
     cb = xa_air_h2l_fp_cand_blks(
         blocks,
         0,
@@ -3974,7 +3961,7 @@ def xa_word_u64_init(blocks, nb, blkidx, escan, kmap, subst, valtbl, dkmap, has_
                                                             if (us is None)
                                                             else xa_word_u64_ev_bad(us, mat, r1, blocks, nb, blkidx, bpm, er, subst, uc1, def_blk, nth(0, ur))
                                                         ))
-                                            )(map_keys(xa_air_h2l_fp_set_add(map_keys(r1), xa_air_h2l_fp_set_add(map_keys(mat), {}))))
+                                            )(map_keys(xa_air_l_rcc_name_set(map_keys(r1), xa_air_l_rcc_name_set(map_keys(mat), {}))))
                                     )(nth(4, ur))
                             )(nth(3, ur))
                     )(xa_word_u64_scan_puses(blocks, 0, nb, subst, valtbl, uc1, kmap, bpm, er, {}, {}, {}, {}, {}))
@@ -4423,25 +4410,6 @@ def xa_word_l_addc_key(add_p, a0, a1):
     else:
         return (("a|" if al_truthy(add_p) else "s|") + (k0 + ("|" + k1)))
 
-# True when `vn` is referenced by any instruction operand in `insts[i..hi)`.
-# local
-def xa_word_l_var_used_in_p(insts: list[Any], i: int, hi: int, vn):
-    if (i >= hi):
-        return None
-    elif al_truthy(xa_word_l_ops_has_var_p(xa_air_inst_args(al_vec_ref(insts, i)), vn)):
-        return True
-    else:
-        return xa_word_l_var_used_in_p(insts, al_wrap((i + 1)), hi, vn)
-
-# True when operand list `ops` contains `(var vn)`.
-def xa_word_l_ops_has_var_p(ops, vn):
-    if (ops is None):
-        return None
-    elif (al_eq(xa_air_v_op_tag(head(ops)), sym("var")) and al_equal(xa_air_v_op_arg1(head(ops)), vn)):
-        return True
-    else:
-        return xa_word_l_ops_has_var_p(tail(ops), vn)
-
 # Zero-alloc scan: true when block vector contains any `l.add.c` or `l.sub.c` instruction.
 # local
 def xa_word_l_has_addc_insts_p(insts: list[Any], i: int, n: int):
@@ -4481,7 +4449,7 @@ def xa_word_l_cse_addc_scan(insts: list[Any], i: int, n: int, add_m, avail_m, dr
         if ((al_equal(op, "l.add") or al_equal(op, "l.sub")) and
             pairp(dsts) and
             (tail(dsts) is None) and
-            al_equal(str(xa_air_v_dst_type(head(dsts))), "i64") and
+            al_equal(str(xa_air_v_param_type(head(dsts))), "i64") and
             (xa_air_inst_facts(ins) is None) and
             al_num_eq(xa_list_len(args), 2)):
             dn = xa_air_v_dst_name(head(dsts))
@@ -4497,7 +4465,7 @@ def xa_word_l_cse_addc_scan(insts: list[Any], i: int, n: int, add_m, avail_m, dr
             pairp(dsts) and
             pairp(tail(dsts)) and
             (tail(tail(dsts)) is None) and
-            al_equal(str(xa_air_v_dst_type(nth(0, dsts))), "i64") and
+            al_equal(str(xa_air_v_param_type(nth(0, dsts))), "i64") and
             al_num_eq(xa_list_len(args), 2)):
             s2 = xa_air_v_dst_name(nth(0, dsts))
             k = xa_word_l_addc_key(al_equal(op, "l.add.c"), nth(0, args), nth(1, args))
@@ -4508,7 +4476,7 @@ def xa_word_l_cse_addc_scan(insts: list[Any], i: int, n: int, add_m, avail_m, dr
                 j = head(prev)
                 s1 = tail(prev)
                 add1 = map_del(add_m, k)
-                if (not al_truthy(xa_word_l_var_used_in_p(insts, al_wrap((j + 1)), i, s1))):
+                if (not al_truthy(xa_air_opt_l_fabs_insts_has_p(insts, al_wrap((j + 1)), i, s1))):
                     return xa_word_l_cse_addc_scan(insts, al_wrap((i + 1)), n, add1, map_put(avail_m, k, s2), map_put(drop_m, j, True), repl_m, map_put(subst, s1, [sym("var"), s2]), True)
                 else:
                     moved = xa_air_mk_inst(

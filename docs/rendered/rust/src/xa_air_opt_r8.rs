@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 26 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 25 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -16,18 +16,6 @@ fn al_truthy<T: AlienTruthy + ?Sized>(x: &T) -> bool { x.is_alien_truthy() }
 fn al_or<T: AlienTruthy>(a: T, b: impl FnOnce() -> T) -> T { if a.is_alien_truthy() { a } else { b() } } // first non-nil operand
 fn al_vec_ref<T: Clone>(v: impl AsRef<[T]>, i: i64) -> T { let s = v.as_ref(); let k = if i < 0 { (s.len() as i64) + i } else { i }; s[k as usize].clone() }
 fn al_wrap(x: i64) -> i64 { (x << 3) >> 3 } // fixnum ops wrap at 61 bits
-
-/// True when `k` is in integer list `ks`.
-// local
-fn xa_air_r22_mem_i(ks: Val, k: i64) -> bool {
-    if ks.is_none() {
-        None
-    } else if (head(ks) == k) {
-        true
-    } else {
-        xa_air_r22_mem_i(tail(ks), k)
-    }
-}
 
 /// Seed `s61-m` with every `i64` param whose `(range lo hi)` fact lies inside signed 61-bit `[-2^60, 2^60-1]`.
 // local
@@ -62,7 +50,7 @@ fn xa_air_r22_s61_iv(iv: Vec<Val>, i: i64, n: i64, vt: Val, m: Val) -> Val {
         let ds = xa_air_inst_dsts(ins);
         let ok = if pairp(ds) {
             if tail(ds).is_none() {
-                if (xa_air_v_dst_type(head(ds)).to_string() == "i64") {
+                if (xa_air_v_param_type(head(ds)).to_string() == "i64") {
                     if (xa_list_len(as_) == 2) {
                         al_or(
                             if (op == "l.sar") {
@@ -326,7 +314,7 @@ fn xa_air_r22_edge_st(b: i64, blks: Vec<Val>, bi: Val, preds_m: Val, def_m: Val,
                     };
                     let ne_old = ne0.get(x);
                     let ne1 = if ((((cop == "l.eq") && (!al_truthy(&(is_t)))) || ((cop == "l.ne") && al_truthy(&(is_t)))) &&
-                            (!(al_truthy(&(xa_air_r22_mem_i(ne_old, k))))) &&
+                            (!(al_truthy(&(xa_air_r17sp_mem_i(ne_old, k))))) &&
                             (xa_list_len(ne_old) < 8)) {
                         map_put(ne0, x, cons(k, ne_old))
                     } else {
@@ -369,7 +357,7 @@ fn xa_air_r22_fold_iv(iv: Vec<Val>, i: i64, n: i64, vt: Val, def_m: Val, href_m:
         let plain = (xa_air_inst_attrs(ins).is_none() && xa_air_inst_facts(ins).is_none());
         let one_d = (if al_truthy(&(plain)) { (pairp(ds) && tail(ds).is_none()) } else { None });
         let dnm = (if al_truthy(&(one_d)) { xa_air_v_dst_name(head(ds)) } else { "" });
-        let dty = (if al_truthy(&(one_d)) { xa_air_v_dst_type(head(ds)).to_string() } else { "" });
+        let dty = (if al_truthy(&(one_d)) { xa_air_v_param_type(head(ds)).to_string() } else { "" });
         if (al_truthy(&(plain)) &&
             (op == "l.store") &&
             (xa_list_len(as_) == 4) &&
@@ -456,9 +444,9 @@ fn xa_air_r22_fold_iv(iv: Vec<Val>, i: i64, n: i64, vt: Val, def_m: Val, href_m:
             let is_eq = (op == "l.eq");
             let fold_v = (if ((eq_m.contains_key(x) && (eq_m.get(x) == k)) ||
                 (al_truthy(&(sub_ok)) && eq_m.contains_key(x0) && (eq_m.get(x0) == 0))) { (if al_truthy(&(is_eq)) { sym("b1-t") } else { sym("b1-f") }) } else { (if (eq_m.contains_key(x) ||
-                al_truthy(&(xa_air_r22_mem_i(ne_m.get(x), k))) ||
+                al_truthy(&(xa_air_r17sp_mem_i(ne_m.get(x), k))) ||
                 (al_truthy(&(sub_ok)) &&
-                    (eq_m.contains_key(x0) || al_truthy(&(xa_air_r22_mem_i(ne_m.get(x0), 0)))))) { (if al_truthy(&(is_eq)) { sym("b1-f") } else { sym("b1-t") }) } else { None }) });
+                    (eq_m.contains_key(x0) || al_truthy(&(xa_air_r17sp_mem_i(ne_m.get(x0), 0)))))) { (if al_truthy(&(is_eq)) { sym("b1-f") } else { sym("b1-t") }) } else { None }) });
             if (!fold_v.is_none()) {
                 let ni = xa_air_mk_inst(
                     ds,
@@ -734,7 +722,7 @@ fn xa_air_r22_za_eq0_var(ins: Val, cnm: String, vt: Val) -> String {
         pairp(ds) &&
         tail(ds).is_none() &&
         (xa_air_v_dst_name(head(ds)) == cnm) &&
-        (xa_air_v_dst_type(head(ds)).to_string() == "b1") &&
+        (xa_air_v_param_type(head(ds)).to_string() == "b1") &&
         (xa_list_len(as_) == 2) &&
         al_eq(xa_air_v_op_tag(nth(0, as_)), sym("var")) &&
         ((xa_air_v_op_type(nth(0, as_), vt)).to_string() == "i64") &&
@@ -1021,13 +1009,14 @@ pub fn xa_air_opt_r22_fn(fn_: Val) -> Val {
                 if (!(al_truthy(&(nth(2, r))))) {
                     fn_
                 } else {
-                    let b1 = if ((nth(1, r)).len() == 0) {
+                    let __th_1 = if ((nth(1, r)).len() == 0) {
                         nth(0, r)
                     } else {
                         xa_air_opt_apply_subst_blks(nth(0, r), 0, nb, nth(1, r), None)
                     };
-                    let nf = xa_air_opt_rebuild_fn(fn_, b1);
-                    xa_air_opt_l_cfg_dce(xa_air_opt_l_fn_core(nf))
+                    let __th_2 = xa_air_opt_rebuild_fn(fn_, __th_1);
+                    let __th_3 = xa_air_opt_l_fn_core(__th_2);
+                    xa_air_opt_l_cfg_dce(__th_3)
                 }
             }
         }

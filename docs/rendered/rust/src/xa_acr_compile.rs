@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 72 fns, 0 structs | 10 effectful]
+// [Alien pure view (rust) | 70 fns, 0 structs | 10 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -17,35 +17,6 @@ fn al_div(a: i64, b: i64) -> i64 { let q = a / b; if a % b != 0 && ((a < 0) != (
 fn al_mod(a: i64, b: i64) -> i64 { let m = a % b; if m != 0 && ((m < 0) != (b < 0)) { m + b } else { m } } // floored
 fn al_wrap(x: i64) -> i64 { (x << 3) >> 3 } // fixnum ops wrap at 61 bits
 
-/// Verify lowered SSA argument types match the exact expected native ABI parameter types.
-// local
-fn xa_acr_c_asm_args_match(args: Val, types: Val, table: Val) -> Val {
-    if args.is_none() {
-        types.is_none()
-    } else if types.is_none() {
-        None
-    } else if (xa_air_v_op_type(head(args), table) == head(types)) {
-        xa_acr_c_asm_args_match(tail(args), tail(types), table)
-    } else {
-        None
-    }
-}
-
-/// Check a lowered call or tailcall against the indexed handwritten ASM root signature map.
-// local
-fn xa_acr_c_asm_sig_ok(args: Val, rets: Val, table: Val, roots_m: Val) -> Val {
-    let root = xa_sb_get_val(xa_air_v_callee_name(args), roots_m);
-    if root.is_none() {
-        true
-    } else {
-        if (nth(2, root) == rets) {
-            xa_acr_c_asm_args_match(tail(args), nth(1, root), table)
-        } else {
-            None
-        }
-    }
-}
-
 /// Walk all instructions in one AIR-L block and fail closed on any ASM root signature mismatch.
 // local
 fn xa_acr_c_check_asm_insts(is: Val, i: Val, n: Val, table: Val, roots_m: Val) -> Val {
@@ -55,7 +26,12 @@ fn xa_acr_c_check_asm_insts(is: Val, i: Val, n: Val, table: Val, roots_m: Val) -
         let ins = xa_air_v_inst_at(is, i);
         let op = xa_air_inst_op(ins);
         if (al_truthy(&(xa_air_v_any_call_op_p(op))) &&
-            (!(al_truthy(&(xa_acr_c_asm_sig_ok(xa_air_inst_args(ins), xa_acr_param_types(xa_air_inst_dsts(ins), None), table, roots_m)))))) {
+            (!(al_truthy(&(xa_acr_asm_signature_ok(
+                xa_air_inst_args(ins),
+                xa_o2_collect_rhss(xa_air_inst_dsts(ins), None),
+                table,
+                roots_m
+            )))))) {
             panic!("{}", concat("acr-compile: ASM call signature mismatch: ", xa_air_v_callee_name(xa_air_inst_args(ins))));
         } else {
             xa_acr_c_check_asm_insts(is, al_wrap((i + 1)), n, table, roots_m)
@@ -75,7 +51,7 @@ fn xa_acr_c_check_asm_blocks(bs: Val, i: Val, n: Val, table: Val, rets: Val, roo
         let op = xa_air_term_op(term);
         xa_acr_c_check_asm_insts(is, 0, xa_air_v_ninsts(is), table, roots_m);
         if (((op == "tailcall.rt") || (op == "tailcall") || (op == "tailcall.u")) &&
-            (!(al_truthy(&(xa_acr_c_asm_sig_ok(xa_air_term_args(term), rets, table, roots_m)))))) {
+            (!(al_truthy(&(xa_acr_asm_signature_ok(xa_air_term_args(term), rets, table, roots_m)))))) {
             panic!("{}", concat("acr-compile: ASM tailcall signature mismatch: ", xa_air_v_callee_name(xa_air_term_args(term))));
         } else {
             xa_acr_c_check_asm_blocks(bs, al_wrap((i + 1)), n, table, rets, roots_m)
@@ -3465,9 +3441,9 @@ pub fn xa_acr_compile_x64_obj_td_fpc(forms: Val, td: Val, o2_p: Val, preempt_p: 
             );
             let ncode = xa_norm_insts(code_all);
             let ndata = xa_norm_insts(xa_append_fast(head(rt_split), xa_append_fast(acr_data, udata)));
-            let watch = xa_obj_str_set_loop(
+            let watch = xa_obj_x64_str_set(
                 (if al_truthy(&(lib_p)) { xa_ffi_lifecycle_names_for_tgt(pfx, td1) } else { vec!["main"] }),
-                xa_obj_str_set_loop(xa_obj_export_c_syms(exps, None), HashMap::new())
+                xa_obj_x64_str_set(xa_obj_export_c_syms(exps, None), HashMap::new())
             );
             let _dup = xa_obj_x64_check_dup_labels(ndata, watch, xa_obj_x64_check_dup_labels(ncode, watch, HashMap::new()));
             let def_m = {
@@ -3479,7 +3455,7 @@ pub fn xa_acr_compile_x64_obj_td_fpc(forms: Val, td: Val, o2_p: Val, preempt_p: 
             let _xcol = xa_obj_check_extern_collisions(exts, def_m);
             let ext_syms = xa_obj_x64_collect_exts(ncode, def_m, HashMap::new(), None);
             let acr_exts = xa_air_rt_pal_ext_names_loop(opt_rforms0, None);
-            let _xchk = xa_obj_check_exts(ext_syms, xa_obj_str_set_loop(acr_exts, xa_obj_allowed_exts_td(exts, td1)));
+            let _xchk = xa_obj_check_exts(ext_syms, xa_obj_x64_str_set(acr_exts, xa_obj_allowed_exts_td(exts, td1)));
             let exp_csyms = xa_obj_export_c_syms(exps, None);
             let gdefs = if al_truthy(&(lib_p)) {
                 xa_append_fast(xa_ffi_lifecycle_names_for_tgt(pfx, td1), exp_csyms)

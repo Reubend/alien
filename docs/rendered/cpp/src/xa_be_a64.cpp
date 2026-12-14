@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 130 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 120 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -464,21 +464,6 @@ template <typename C> inline int64_t al_len(const C& c) {
   else if constexpr (std::is_same_v<D, const char*> || std::is_same_v<D, char*>) return c ? static_cast<int64_t>(std::string_view(c).size()) : 0;
   else { (void)c; return 0; }
 }
-template <typename C, typename I1, typename I2> inline auto al_sub(const C& c, const I1& a, const I2& b) {
-  using D = std::decay_t<C>;
-  const int64_t lo0 = al_int(a), hi0 = al_int(b);
-  if constexpr (std::is_same_v<D, std::string>) {
-    const int64_t n = static_cast<int64_t>(c.size());
-    const int64_t lo = lo0 < 0 ? 0 : (lo0 > n ? n : lo0);
-    const int64_t hi = hi0 < lo ? lo : (hi0 > n ? n : hi0);
-    return c.substr(static_cast<std::size_t>(lo), static_cast<std::size_t>(hi - lo));
-  } else if constexpr (requires { c.begin(); c.size(); }) {
-    const int64_t n = static_cast<int64_t>(c.size());
-    const int64_t lo = lo0 < 0 ? 0 : (lo0 > n ? n : lo0);
-    const int64_t hi = hi0 < lo ? lo : (hi0 > n ? n : hi0);
-    return D(c.begin() + lo, c.begin() + hi);
-  } else { (void)c; (void)lo0; (void)hi0; return AlVal{}; }
-}
 template <typename... Args> inline std::string al_cat(const Args&... args) {
   std::string out;
   (out.append(al_str(args)), ...);
@@ -529,11 +514,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   using D = std::decay_t<C>;
   if constexpr (requires { xs.rbegin(); xs.rend(); } && !std::is_same_v<D, std::string>) return D(xs.rbegin(), xs.rend());
   else return AlVal(xs);
-}
-inline std::string al_format_sexp(const AlVal&) { return {}; }
-inline std::string al_string_downcase(std::string s) {
-  for (char& c : s) { if (c >= 'A' && c <= 'Z') c = static_cast<char>(c + 32); }
-  return s;
 }
 template <typename C> inline std::string al_bytes_concat(const C& xs) {
   if constexpr (requires { xs.begin(); xs.end(); } && !std::is_same_v<std::decay_t<C>, std::string>) {
@@ -632,55 +612,9 @@ template <typename A = AlVal>
   }
 }
 
-/// Tail-recursive helper concatenating diagnostic entries with "; " separators.
-[[nodiscard]] AlVal xa_be_a64_join_errs_loop(auto errs, auto acc) {
-  if (al_is_null(errs)) {
-    return acc;
-  } else if (al_is_pair(errs)) {
-    const auto s = al_if(al_is_str(al_head(errs)), [&]() { return al_head(errs); }, [&]() { return al_format_sexp(al_head(errs)); });
-    return xa_be_a64_join_errs_loop(
-      al_tail(errs),
-      al_if(al_equal(acc, ""), [&]() { return s; }, [&]() { return xa_cat3(acc, "; ", s); })
-    );
-  } else {
-    if (al_is_str(errs)) {
-      return errs;
-    } else {
-      return al_format_sexp(errs);
-    }
-  }
-}
-
 /// Format a list of verifier or IR-checker error values into a single message string.
 [[nodiscard]] AlVal xa_be_a64_join_errs(auto errs) {
-  return xa_be_a64_join_errs_loop(errs, "");
-}
-
-/// Decode an ASCII hex character ('0'-'9', 'a'-'f', 'A'-'F') to 0..15, or -1.
-[[nodiscard]] int64_t xa_be_a64_hex_digit(int64_t cc) {
-  if ((cc >= int64_t{48}) && (cc <= int64_t{57})) {
-    return al_fx_sub(cc, int64_t{48});
-  } else if ((cc >= int64_t{97}) && (cc <= int64_t{102})) {
-    return al_fx_add(int64_t{10}, al_fx_sub(cc, int64_t{97}));
-  } else if ((cc >= int64_t{65}) && (cc <= int64_t{70})) {
-    return al_fx_add(int64_t{10}, al_fx_sub(cc, int64_t{65}));
-  } else {
-    return int64_t{-1};
-  }
-}
-
-/// Tail-recursively parse hexadecimal digits into an unsigned integer accumulator.
-[[nodiscard]] AlVal xa_be_a64_parse_hex_loop(auto s, auto i, auto n, auto acc) {
-  if (i >= n) {
-    return acc;
-  } else {
-    const auto d = xa_be_a64_hex_digit(al_at(s, i));
-    if (d < int64_t{0}) {
-      return acc;
-    } else {
-      return xa_be_a64_parse_hex_loop(s, al_fx_add(i, int64_t{1}), n, ((acc * int64_t{16}) + d));
-    }
-  }
+  return xa_be_x64_join_errs_loop(errs, "");
 }
 
 /// Reinterpret an unsigned 64-bit value above INT64_MAX as a signed two's-complement i64.
@@ -694,35 +628,7 @@ template <typename A = AlVal>
 
 /// Parse a "0x..." float bit-pattern literal into a signed 64-bit integer.
 [[nodiscard]] AlVal xa_be_a64_parse_hex_i64(auto s) {
-  return xa_be_a64_u64_to_i64(xa_be_a64_parse_hex_loop(s, int64_t{2}, al_len(s), int64_t{0}));
-}
-
-/// Map symbolic IEEE-754 special literals (+inf, -inf, nan) to their signed 64-bit encodings.
-[[nodiscard]] AlVal xa_be_a64_float_special_bits(auto s) {
-  const auto low = al_string_downcase(s);
-  if (al_equal(low, "inf") || al_equal(low, "+inf")) {
-    return int64_t{9218868437227405312LL};
-  } else if (al_equal(low, "-inf")) {
-    return int64_t{-4503599627370496LL};
-  } else if (al_equal(low, "nan")) {
-    return int64_t{9221120237041090560LL};
-  } else {
-    return nullptr;
-  }
-}
-
-/// Push vector elements in reverse index order onto the quote-normalizer work stack.
-[[nodiscard]] AlVal xa_be_a64_norm_qval_push_vec(auto v, auto i, auto n, auto stk) {
-  if (i < int64_t{0}) {
-    return stk;
-  } else {
-    return xa_be_a64_norm_qval_push_vec(
-      v,
-      al_fx_sub(i, int64_t{1}),
-      n,
-      al_cons(al_list(al_sym("eval"), al_vec_ref(v, i)), stk)
-    );
-  }
+  return xa_be_a64_u64_to_i64(xa_be_x64_parse_hex_loop(s, int64_t{2}, al_len(s), int64_t{0}));
 }
 
 /// Convert a compile-time map literal into an association list for quote initialization.
@@ -760,7 +666,7 @@ template <typename Tk = AlVal, typename Tv = AlVal>
       } else if (al_is_vec(x)) {
         const auto n = al_len(x);
         return xa_be_a64_norm_qval_loop(
-          xa_be_a64_norm_qval_push_vec(
+          xa_be_x64_norm_qval_push_vec(
             x,
             al_fx_sub(n, int64_t{1}),
             n,
@@ -819,32 +725,6 @@ template <typename Tk = AlVal, typename Tv = AlVal>
     return al_cat("xfn_", fname);
   } else {
     return al_nth(int64_t{0}, h);
-  }
-}
-
-/// Resolve a function or __xa_b_ builtin name to its static closure label, keeping
-/// builtin closures protected from user function-map overrides.
-[[nodiscard]] AlVal xa_be_a64_clo_lbl(auto fname, auto fn_lbl_map) {
-  if ((al_len(fname) >= int64_t{7}) &&
-    al_equal(al_sub(fname, int64_t{0}, int64_t{7}), "__xa_b_")) {
-    const auto bi = xa_builtin_info(al_sub(fname, int64_t{7}, al_len(fname)));
-    if (!al_is_null(bi)) {
-      return al_nth(int64_t{2}, bi);
-    } else {
-      return nullptr;
-    }
-  } else {
-    const auto h = al_if(al_is_null(fn_lbl_map), [&]() { return nullptr; }, [&]() { return al_get(fn_lbl_map, fname); });
-    if (!al_is_null(h)) {
-      return al_nth(int64_t{1}, h);
-    } else {
-      const auto bi = xa_builtin_info(fname);
-      if (!al_is_null(bi)) {
-        return al_nth(int64_t{2}, bi);
-      } else {
-        return al_cat("xclo_", fname);
-      }
-    }
   }
 }
 
@@ -2531,15 +2411,6 @@ template <typename A = AlVal>
   }
 }
 
-/// Fast fixnum bit-length counter for all-ones positive fixnum `(1<<k)-1`.
-[[nodiscard]] AlVal xa_be_a64_fx_ones_len(auto w, auto acc) {
-  if (w == int64_t{0}) {
-    return acc;
-  } else {
-    return xa_be_a64_fx_ones_len(al_shr(w, int64_t{1}), al_fx_add(acc, int64_t{1}));
-  }
-}
-
 /// Fast N=1 bitmask encoder for positive 32-bit integers (`0 < u < 2^32`) using pure fixnum ops.
 [[nodiscard]] AlVal xa_be_a64_encode_bm_u32(auto u) {
   const auto p = xa_be_a64_fx_ctz_shift(u, int64_t{0});
@@ -2549,7 +2420,7 @@ template <typename A = AlVal>
     return al_list(
       int64_t{1},
       (al_fx_sub(int64_t{64}, r) & int64_t{63}),
-      al_fx_sub(xa_be_a64_fx_ones_len(s, int64_t{0}), int64_t{1})
+      al_fx_sub(xa_gcd_hibit(s, int64_t{0}), int64_t{1})
     );
   } else {
     return nullptr;
@@ -2563,7 +2434,7 @@ template <typename A = AlVal>
   const auto r0 = al_head(p);
   const auto s0 = al_tail(p);
   if ((s0 & al_fx_add(s0, int64_t{1})) == int64_t{0}) {
-    const auto k0 = xa_be_a64_fx_ones_len(s0, int64_t{0});
+    const auto k0 = xa_gcd_hibit(s0, int64_t{0});
     const auto k = al_fx_sub(int64_t{64}, k0);
     const auto r = (al_fx_add(r0, k0) & int64_t{63});
     return al_list(int64_t{1}, (al_fx_sub(int64_t{64}, r) & int64_t{63}), al_fx_sub(k, int64_t{1}));
@@ -3171,7 +3042,6 @@ template <typename A = AlVal>
 }
 
 /// Push `n` AArch64 `nop` (`0xd503201f`) 4-byte chunks onto `acc` (in reverse order).
-// local
 [[nodiscard]] AlVal xa_be_a64_push_nops_enc(auto n, auto acc) {
   if (n <= int64_t{0}) {
     return acc;
@@ -3742,25 +3612,6 @@ template <typename A = AlVal>
     } else {
       return v;
     }
-  }
-}
-
-/// Build a name -> t membership map from a list of external symbol name strings.
-[[nodiscard]] AlVal xa_be_a64_obj_ext_set(auto exts, auto m) {
-  if (al_is_null(exts)) {
-    return m;
-  } else {
-    return xa_be_a64_obj_ext_set(al_tail(exts), al_put(m, al_head(exts), true));
-  }
-}
-
-/// Build a name -> offset map for extra .bss labels supplied via opts.
-[[nodiscard]] AlVal xa_be_a64_obj_bss_map(auto pairs, auto m) {
-  if (al_is_null(pairs)) {
-    return m;
-  } else {
-    const auto p = al_head(pairs);
-    return xa_be_a64_obj_bss_map(al_tail(pairs), al_put(m, al_head(p), al_tail(p)));
   }
 }
 
@@ -4357,16 +4208,6 @@ template <typename A = AlVal>
   }
 }
 
-/// Build a map of static quote IDs from `(qid . datum)` list `sq` for O(1) filtering.
-// local
-[[nodiscard]] AlVal xa_be_a64_qs_qid_set(auto sq, auto m) {
-  if (al_is_null(sq)) {
-    return m;
-  } else {
-    return xa_be_a64_qs_qid_set(al_tail(sq), al_put(m, al_head(al_head(sq)), true));
-  }
-}
-
 /// Append one field unpack of AArch64 `xa_qs_fix` onto reversed IR `acc`: load u32 `[x7+src-off]`,
 /// decode tag 1 (DAG cell), 2 (source slot deref), 4 (static string), or sign-extended small fixnum / nil (7),
 /// and store the 64-bit value at `[x2+dst-off]`.
@@ -4637,7 +4478,7 @@ template <typename A = AlVal>
   const auto packed = al_bytes_concat(al_reverse(al_at_c<9>(st1)));
   const auto eager = xa_qs_eager_quos(
     al_reverse(xa_cmod_xcmquos(qmod1)),
-    xa_be_a64_qs_qid_set(sq, AlMap{}),
+    xa_air_opt_sb_add_ps(sq, AlMap{}),
     nullptr
   );
   const auto ipr = xa_be_a64_init_program_core("xa_init_program", true, qmod1, eager, top_fn, fn_lbl_map);
@@ -4671,8 +4512,8 @@ template <typename A = AlVal>
   const auto extra_bss0 = xa_be_a64_obj_opt(opts, al_sym("bss-lbls"), nullptr);
   const auto extra_bss = al_if((ubss_sz > int64_t{0}), [&]() { return xa_be_a64_qs_shift_bss_pairs(al_tail(al_tail(dsplit)), ubss_base, extra_bss0); }, [&]() { return extra_bss0; });
   const auto bss_pairs = al_cons(al_cons("xa_bss_base", int64_t{0}), extra_bss);
-  const auto bss_lbls = xa_be_a64_obj_bss_map(bss_pairs, AlMap{});
-  const auto ext_set0 = xa_be_a64_obj_ext_set(ext_syms, AlMap{});
+  const auto bss_lbls = xa_o2_fwd_alist_to_map(bss_pairs, AlMap{});
+  const auto ext_set0 = xa_obj_x64_str_set(ext_syms, AlMap{});
   const auto apple_p = al_and((!al_is_null(tgt_desc)), [&]() -> AlVal { return xa_tgt_apple_p(tgt_desc); });
   const auto cres = xa_be_a64_obj_encode_code(
     wcode,

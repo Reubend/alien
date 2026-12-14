@@ -164,12 +164,8 @@
            (m (xa-be-leaf-md-epi-n d)))
       (if (and (or ret-p bail-p) (fx>= i m))
         (xa-be-leaf-md-epis code ends (fx+ i 1) d slow
-          (cons (list (if ret-p 0 1) (if (fx> (fx- i m) 0) (vec-ref ends (fx- (fx- i m) 1)) 0) (xa-be-leaf-md-slice ends (fx- i m) (fx+ i 1) nil)) acc))
+          (cons (list (if ret-p 0 1) (if (fx> (fx- i m) 0) (vec-ref ends (fx- (fx- i m) 1)) 0) (xa-air-w13b-vec-to-list ends (fx- i m) (fx+ i 1) nil)) acc))
         (xa-be-leaf-md-epis code ends (fx+ i 1) d slow acc)))))
-
-;; Elements [i, j) of vector v as a list.
-(def xa-be-leaf-md-slice (v i j acc)
-  (if (fx>= i j) (reverse acc) (xa-be-leaf-md-slice v (fx+ i 1) j (cons (vec-ref v i) acc))))
 
 ;; ---------------------------------------------------------------------------------------------------------------
 ;; 3. Records from a bundle
@@ -231,7 +227,7 @@
         (if (or (null ends) (not (fx= (fx+ fast-off total) slow-off)) (fx> c-off fast-off))
           nil
           (vec c-sym c-off fast-off slow-off (xa-be-leaf-md-next defs slow-off text-sz) isa abi (vec-ref dt 1) d
-            (xa-be-leaf-md-slice ends 0 (xa-be-leaf-md-npro d) nil)
+            (xa-air-w13b-vec-to-list ends 0 (xa-be-leaf-md-npro d) nil)
             (if (xa-be-leaf-desc-framed-p d) (xa-be-leaf-md-epis code ends 0 d (xa-be-leaf-slow-lbl c-sym) nil) nil)))))))
 
 ;; Records of every fast body of code in a bundle (isa "x86-64" or "aarch64").

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 106 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 102 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -294,12 +294,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   if constexpr (requires { xs.rbegin(); xs.rend(); } && !std::is_same_v<D, std::string>) return D(xs.rbegin(), xs.rend());
   else return AlVal(xs);
 }
-template <typename C> inline std::string al_bytes_concat(const C& xs) {
-  if constexpr (requires { xs.begin(); xs.end(); } && !std::is_same_v<std::decay_t<C>, std::string>) {
-    std::string out; for (const auto& s : xs) out += al_str(s); return out;
-  } else { (void)xs; return {}; }
-}
-inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<char>(b & 255)); }
 
 [[nodiscard]] AlVal xa_r5x_vex(auto acc, auto mmmmm, auto w, auto l, auto vvvv, auto opc, auto reg, auto rm, auto imm);
 [[nodiscard]] AlVal xa_r5x_st32s(auto acc, auto tmp, auto off, auto ws);
@@ -310,44 +304,16 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 [[nodiscard]] AlVal xa_r5x_vdot8(auto acc, auto dst, auto pa, auto ca, auto pb, auto cb);
 [[nodiscard]] AlVal xa_r5x_lpf_vstore_mb(auto acc, auto r);
 
-/// Pack a list of byte integers into a raw byte string.
-// local
-[[nodiscard]] AlVal xa_r5x_bytes(auto bs, auto acc) {
-  if (al_is_null(bs)) {
-    return al_bytes_concat(al_reverse(acc));
-  } else {
-    return xa_r5x_bytes(al_tail(bs), al_cons(al_bytes_byte(al_head(bs)), acc));
-  }
-}
-
 /// Emit raw x86-64 machine-code bytes onto an xa-asm accumulator.
 // local
 [[nodiscard]] AlVal xa_r5x_raw(auto acc, auto bs) {
-  return xa_asm(acc, ascii(xa_r5x_bytes(bs, nullptr)));
-}
-
-/// Compute optional REX prefix (0 if unneeded) for (reg, rm).
-// local
-[[nodiscard]] AlVal xa_r5x_rex(auto reg, auto rm) {
-  const auto r = ((reg >= int64_t{8}) ? int64_t{4} : int64_t{0});
-  const auto b = ((rm >= int64_t{8}) ? int64_t{1} : int64_t{0});
-  if ((r == int64_t{0}) && (b == int64_t{0})) {
-    return int64_t{0};
-  } else {
-    return (int64_t{64} + r + b);
-  }
-}
-
-/// Compute reg-reg ModRM byte.
-// local
-[[nodiscard]] AlVal xa_r5x_mrm(auto reg, auto rm) {
-  return (int64_t{192} + (al_mod(reg, int64_t{8}) * int64_t{8}) + al_mod(rm, int64_t{8}));
+  return xa_asm(acc, ascii(xa_md_bytes_loop(bs, nullptr)));
 }
 
 /// Emit legacy `66 [REX] 0F opc dst, src` (reg-reg).
 [[nodiscard]] AlVal xa_r5x_sse2(auto acc, auto opc, auto dst, auto src) {
-  const auto rex = xa_r5x_rex(dst, src);
-  const auto m = xa_r5x_mrm(dst, src);
+  const auto rex = xa_md_rex(dst, src);
+  const auto m = xa_md_modrm(dst, src);
   return xa_r5x_raw(
     acc,
     al_if((rex == int64_t{0}), [&]() { return al_list(int64_t{102}, int64_t{15}, opc, m); }, [&]() { return al_list(int64_t{102}, rex, int64_t{15}, opc, m); })
@@ -357,8 +323,8 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 /// Emit legacy `66 [REX] 0F 38 opc dst, src` (SSSE3 reg-reg, e.g. pshufb=0, pabsw=29).
 // local
 [[nodiscard]] AlVal xa_r5x_sse38(auto acc, auto opc, auto dst, auto src) {
-  const auto rex = xa_r5x_rex(dst, src);
-  const auto m = xa_r5x_mrm(dst, src);
+  const auto rex = xa_md_rex(dst, src);
+  const auto m = xa_md_modrm(dst, src);
   return xa_r5x_raw(
     acc,
     al_if((rex == int64_t{0}), [&]() { return al_list(int64_t{102}, int64_t{15}, int64_t{56}, opc, m); }, [&]() { return al_list(int64_t{102}, rex, int64_t{15}, int64_t{56}, opc, m); })
@@ -368,8 +334,8 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 /// Emit legacy `66 [REX.B] 0F opc /ext dst, imm8` (e.g. psrlw=113/2, psraw=113/4, psrad=114/4).
 // local
 [[nodiscard]] AlVal xa_r5x_sse_imm(auto acc, auto opc, auto ext, auto dst, auto imm) {
-  const auto rex = xa_r5x_rex(int64_t{0}, dst);
-  const auto m = xa_r5x_mrm(ext, dst);
+  const auto rex = xa_md_rex(int64_t{0}, dst);
+  const auto m = xa_md_modrm(ext, dst);
   return xa_r5x_raw(
     acc,
     al_if((rex == int64_t{0}), [&]() { return al_list(int64_t{102}, int64_t{15}, opc, m, imm); }, [&]() { return al_list(int64_t{102}, rex, int64_t{15}, opc, m, imm); })
@@ -379,7 +345,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 /// Emit legacy `pfx [REX] 0F opc xmm/[base + disp8]` (base != rsp/rbp/r12/r13; disp=0 uses mod=0).
 // local
 [[nodiscard]] AlVal xa_r5x_xmm_mem(auto acc, auto pfx, auto opc, auto xmm, auto base, auto disp) {
-  const auto rex = xa_r5x_rex(xmm, base);
+  const auto rex = xa_md_rex(xmm, base);
   const auto m0 = ((al_mod(xmm, int64_t{8}) * int64_t{8}) + al_mod(base, int64_t{8}));
   const auto d = al_mod((disp + int64_t{256}), int64_t{256});
   const auto m = al_if((disp == int64_t{0}), [&]() { return m0; }, [&]() { return (int64_t{64} + m0); });
@@ -416,7 +382,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 /// Emit exact 16-bit store `mov [base + disp8], r16` (r < 8, base != rsp/rbp/r12/r13).
 // local
 [[nodiscard]] AlVal xa_r5x_st16(auto acc, auto base, auto disp, auto r) {
-  const auto rex = xa_r5x_rex(r, base);
+  const auto rex = xa_md_rex(r, base);
   const auto m0 = ((al_mod(r, int64_t{8}) * int64_t{8}) + al_mod(base, int64_t{8}));
   const auto d = al_mod((disp + int64_t{256}), int64_t{256});
   if (disp == int64_t{0}) {
@@ -4240,7 +4206,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   const auto b_inv = ((rm >= int64_t{8}) ? int64_t{0} : int64_t{32});
   const auto b1 = (r_inv + int64_t{64} + b_inv + mmmmm);
   const auto b2 = ((w * int64_t{128}) + ((int64_t{15} - vvvv) * int64_t{8}) + (l * int64_t{4}) + int64_t{1});
-  const auto m = xa_r5x_mrm(reg, rm);
+  const auto m = xa_md_modrm(reg, rm);
   return xa_r5x_raw(
     acc,
     al_if((imm < int64_t{0}), [&]() { return al_list(int64_t{196}, b1, b2, opc, m); }, [&]() { return al_list(int64_t{196}, b1, b2, opc, m, imm); })
@@ -14042,7 +14008,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 }
 
 /// Pack two signed 16-bit constants (a, b) into one 32-bit word for pmaddwd splat.
-// local
 [[nodiscard]] AlVal xa_r5x_p16(auto a, auto b) {
   return (al_mod((a + int64_t{65536}), int64_t{65536}) + (al_mod((b + int64_t{65536}), int64_t{65536}) * int64_t{65536}));
 }
@@ -17234,16 +17199,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   }
 }
 
-/// Convert a list of byte integers (0..255) into a packed byte string for static data emission.
-// local
-[[nodiscard]] AlVal xa_r5x_bytes_str(auto bs, auto acc) {
-  if (al_is_null(bs)) {
-    return al_bytes_concat(al_reverse(acc));
-  } else {
-    return xa_r5x_bytes_str(al_tail(bs), al_cons(al_bytes_byte(al_head(bs)), acc));
-  }
-}
-
 /// Repeat byte `b` 16 times onto `acc` for static 128-bit SIMD constant tables.
 // local
 [[nodiscard]] AlVal xa_r5v_rep16(auto b, auto k, auto acc) {
@@ -17258,7 +17213,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 // local
 [[nodiscard]] AlVal xa_r5v_lpf_consts_str(auto bs, auto acc) {
   if (al_is_null(bs)) {
-    return xa_r5x_bytes_str(al_reverse(acc), nullptr);
+    return xa_md_bytes_loop(al_reverse(acc), nullptr);
   } else {
     return xa_r5v_lpf_consts_str(al_tail(bs), xa_r5v_rep16(al_head(bs), int64_t{0}, acc));
   }
@@ -17272,7 +17227,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   [[maybe_unused]] const auto _x_th_4 = xa_cmod_emit_data(
     al_list(
       int64_t{48},
-      xa_r5x_bytes_str(
+      xa_md_bytes_loop(
         sexp(
           int64_t{5},
           int64_t{6},
@@ -17560,7 +17515,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   [[maybe_unused]] const auto _x_th_8 = xa_cmod_emit_data(
     al_list(
       int64_t{48},
-      xa_r5x_bytes_str(
+      xa_md_bytes_loop(
         sexp(
           int64_t{4},
           int64_t{6},
@@ -17588,7 +17543,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   return xa_cmod_emit_data(
     al_list(
       int64_t{48},
-      xa_r5x_bytes_str(
+      xa_md_bytes_loop(
         sexp(
           int64_t{0},
           int64_t{0},

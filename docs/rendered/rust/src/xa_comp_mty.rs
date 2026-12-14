@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 151 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 148 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -86,7 +86,7 @@ pub fn xa_mty_members_loop(stk: Val, subst: Val, acc: Val) -> Val {
             xa_mty_members_loop(xa_append_fast(nth(1, d), rem), subst, acc)
         } else if (pairp(d) && (head(d) == "u")) {
             xa_mty_members_loop(cons(nth(1, d), cons(nth(2, d), rem)), subst, acc)
-        } else if al_truthy(&(xa_gtyp_or_member_p(d, acc))) {
+        } else if al_truthy(&(xa_air_h2l_bce_mem_p(d, acc))) {
             xa_mty_members_loop(rem, subst, acc)
         } else {
             xa_mty_members_loop(rem, subst, cons(d, acc))
@@ -331,16 +331,7 @@ pub fn xa_mty_atoms(ms: Val, i: Val, st0: Val, acc: Val) -> Val {
     if ms.is_none() {
         reverse(acc)
     } else {
-        xa_mty_atoms(tail(ms), (i + 1), st0, xa_mty_atoms_of(xa_mty_classes(head(ms), st0), i, acc))
-    }
-}
-
-/// Prepends one member's atoms.
-pub fn xa_mty_atoms_of(cs: Val, i: Val, acc: Val) -> Val {
-    if cs.is_none() {
-        acc
-    } else {
-        xa_mty_atoms_of(tail(cs), i, cons(cons(i, head(cs)), acc))
+        xa_mty_atoms(tail(ms), (i + 1), st0, xa_air_rt_qval_push_elems(xa_mty_classes(head(ms), st0), i, acc))
     }
 }
 
@@ -406,14 +397,14 @@ pub fn xa_mty_holes_p(stk: Val, subst: Val, n: Val) -> Val {
             al_truthy(&(xa_str_in(head(d), "g", "h", "m"))) &&
             pairp(tail(d)) &&
             pairp(tail(tail(d)))) {
-            if (al_truthy(&(xa_mpat_member_equal_p(None, nth(2, d)))) ||
-                al_truthy(&(xa_mpat_member_equal_p("__het__", nth(2, d))))) {
+            if (al_truthy(&(xa_air_dual_str_mem_p(None, nth(2, d)))) ||
+                al_truthy(&(xa_air_dual_str_mem_p("__het__", nth(2, d))))) {
                 true
             } else {
                 xa_mty_holes_p(xa_append_fast(nth(2, d), rem), subst, (n + 1))
             }
         } else if (pairp(d) && (head(d) == "fn")) {
-            if (al_truthy(&(xa_mpat_member_equal_p(None, nth(1, d)))) || (nth(2, d)).is_none()) {
+            if (al_truthy(&(xa_air_dual_str_mem_p(None, nth(1, d)))) || (nth(2, d)).is_none()) {
                 true
             } else {
                 xa_mty_holes_p(cons(nth(2, d), xa_append_fast(nth(1, d), rem)), subst, (n + 1))
@@ -659,7 +650,7 @@ pub fn xa_mty_lacks_req_p(fs: Val, fv: Val) -> Val {
     } else if fs.is_none() {
         None
     } else if (al_truthy(&(nth(1, head(fs)))) &&
-        (xa_gtrec_field(xa_gtrec_f_fields(fv), head(head(fs)))).is_none()) {
+        (xa_air_opt_bw_head_group(xa_gtrec_f_fields(fv), head(head(fs)))).is_none()) {
         true
     } else {
         xa_mty_lacks_req_p(tail(fs), fv)
@@ -672,7 +663,7 @@ pub fn xa_mty_sing_clash_p(as_: Val, bs: Val, subst: Val) -> Val {
         None
     } else {
         let f = head(as_);
-        let g = xa_gtrec_field(bs, head(f));
+        let g = xa_air_opt_bw_head_group(bs, head(f));
         let x = xa_gtyp_deref(nth(2, f), subst);
         let y = (if g.is_none() { None } else { xa_gtyp_deref(nth(2, g), subst) });
         if (al_truthy(&(xa_sym_lit_p(x))) && al_truthy(&(xa_sym_lit_p(y))) && (!(x == y))) {
@@ -808,7 +799,7 @@ pub fn xa_mty_pat_key_clash_p(fs: Val, fv: Val, cx: Val) -> Val {
         None
     } else {
         let pf = head(fs);
-        let rf = xa_gtrec_field(xa_gtrec_f_fields(fv), head(pf));
+        let rf = xa_air_opt_bw_head_group(xa_gtrec_f_fields(fv), head(pf));
         let sub = nth(2, pf);
         let ft = (if rf.is_none() { None } else { xa_gtyp_deref(nth(2, rf), nth(0, cx)) });
         if (rf.is_none() && xa_gtrec_f_open(fv).is_none() && (nth(1, pf) == "req")) {
@@ -1018,7 +1009,7 @@ pub fn xa_mty_rec_fields_ok_p(fs: Val, fv: Val, cx: Val) -> Val {
     } else {
         let pf = head(fs);
         let mode = nth(1, pf);
-        let rf = xa_gtrec_field(xa_gtrec_f_fields(fv), head(pf));
+        let rf = xa_air_opt_bw_head_group(xa_gtrec_f_fields(fv), head(pf));
         let ok = (if rf.is_none() { (
             (mode == "dflt") ||
             (
@@ -1228,7 +1219,7 @@ pub fn xa_mty_key_type(m: Val, k: Val, cx: Val) -> Val {
         None
     } else if (pairp(m) && (head(m) == "g") && al_truthy(&(xa_gtrec_name_p(nth(1, m))))) {
         let fv = xa_gtrec_flat(m, nth(0, cx));
-        let rf = xa_gtrec_field(xa_gtrec_f_fields(fv), k);
+        let rf = xa_air_opt_bw_head_group(xa_gtrec_f_fields(fv), k);
         if (!rf.is_none()) {
             nth(2, rf)
         } else if al_truthy(&(xa_gtrec_f_open(fv))) {
@@ -1644,7 +1635,7 @@ pub fn xa_mty_chk_rec_single(fs: Val, r: Val, cx: Val) -> Val {
     } else {
         let pf = head(fs);
         let fv = xa_gtrec_flat(r, nth(0, cx));
-        let rf = xa_gtrec_field(xa_gtrec_f_fields(fv), head(pf));
+        let rf = xa_air_opt_bw_head_group(xa_gtrec_f_fields(fv), head(pf));
         if (rf.is_none() && xa_gtrec_f_open(fv).is_none()) {
             xa_mty_err(cx, concat("record pattern key ", concat(head(pf), concat(" is not a key of ", xa_mty_fmt(r, cx)))))
         } else if ((!rf.is_none()) && al_truthy(&(nth(1, rf))) && (!(nth(1, pf) == "req"))) {
@@ -1676,7 +1667,7 @@ pub fn xa_mty_chk_rec_opt_only(fs: Val, r: Val, cx: Val) -> Val {
         true
     } else {
         let pf = head(fs);
-        let rf = xa_gtrec_field(xa_gtrec_f_fields(xa_gtrec_flat(r, nth(0, cx))), head(pf));
+        let rf = xa_air_opt_bw_head_group(xa_gtrec_f_fields(xa_gtrec_flat(r, nth(0, cx))), head(pf));
         if ((!rf.is_none()) && al_truthy(&(nth(1, rf))) && (!(nth(1, pf) == "req"))) {
             xa_mty_err(cx, concat("key ", concat(head(pf), concat(" is required in ", concat(xa_mty_fmt(r, cx), "; drop :opt")))))
         } else {
@@ -1740,7 +1731,7 @@ pub fn xa_mty_chk_exhaust(res: Val, atoms: Val, ms: Val, st: Val, info: Val, cx:
             sym("all")
         };
         if ((!(al_eq(miss, sym("all")))) &&
-            (xa_mpat_member_equal_p(
+            (xa_air_dual_str_mem_p(
                 (&cls[2..cls.len()] /* approximate: byte-string sub, panics off a UTF-8 boundary */),
                 miss
             )).is_none()) {
@@ -1845,7 +1836,7 @@ pub fn xa_mty_chk_legacy_unk_nom(vnm: Val, sum_2: Val, pat: Val, env: Val, state
     } else {
         let st = xa_gtyp_deref(tail(hit), head(dyn_));
         let ms = xa_mty_members(st, head(dyn_));
-        if (xa_mpat_member_equal_p("__unk__", ms)).is_none() {
+        if (xa_air_dual_str_mem_p("__unk__", ms)).is_none() {
             true
         } else {
             let cx = xa_mty_cx(state, dyn_);
@@ -1930,7 +1921,7 @@ pub fn xa_mty_chk_legacy_case(scrut: Val, cls: Val, env: Val, state: Val, dyn_: 
             } else {
                 let st = xa_gtyp_deref(tail(hit), head(dyn_));
                 let ms = xa_mty_members(st, head(dyn_));
-                if (xa_mpat_member_equal_p("__unk__", ms)).is_none() {
+                if (xa_air_dual_str_mem_p("__unk__", ms)).is_none() {
                     true
                 } else {
                     let cx = xa_mty_cx(state, dyn_);
@@ -1957,7 +1948,7 @@ pub fn xa_mty_res_idx(atoms: Val, ms: Val, tms: Val, cx: Val, acc: Val) -> Val {
         reverse(acc)
     } else {
         let a = head(atoms);
-        xa_mty_res_idx(tail(atoms), ms, tms, cx, if ((xa_mpat_member_equal_p(head(a), acc)).is_none() &&
+        xa_mty_res_idx(tail(atoms), ms, tms, cx, if ((xa_air_dual_str_mem_p(head(a), acc)).is_none() &&
                 al_truthy(&(xa_mty_tms_may_p(tms, nth(head(a), ms), tail(a), cx)))) {
             cons(head(a), acc)
         } else {
@@ -1969,22 +1960,11 @@ pub fn xa_mty_res_idx(atoms: Val, ms: Val, tms: Val, cx: Val, acc: Val) -> Val {
 /// Join of candidate types; a `nil` candidate makes the join of the others optional (`str` + `nil` = `(? str)`)
 /// rather than leaving it to the gradual join.
 pub fn xa_mty_join_all(ts: Val, dflt: Val, dyn_: Val) -> Val {
-    if al_truthy(&(xa_mpat_member_equal_p("nil", ts))) {
-        let r = xa_mty_join_raw(xa_mty_drop_nil(ts, None), "nil", dyn_);
+    if al_truthy(&(xa_air_dual_str_mem_p("nil", ts))) {
+        let r = xa_mty_join_raw(xa_gtyp_drop_nil_loop(ts, None), "nil", dyn_);
         cons((if (head(r) == "nil") { "nil" } else { xa_gtyp_mk_opt(head(r)) }), tail(r))
     } else {
         xa_mty_join_raw(ts, dflt, dyn_)
-    }
-}
-
-/// Candidates other than `nil`.
-pub fn xa_mty_drop_nil(ts: Val, acc: Val) -> Val {
-    if ts.is_none() {
-        reverse(acc)
-    } else if (head(ts) == "nil") {
-        xa_mty_drop_nil(tail(ts), acc)
-    } else {
-        xa_mty_drop_nil(tail(ts), cons(head(ts), acc))
     }
 }
 
@@ -1998,7 +1978,7 @@ pub fn xa_mty_join_raw(ts: Val, dflt: Val, dyn_: Val) -> Val {
         cons(dflt, dyn_)
     } else if tail(ts).is_none() {
         cons(head(ts), dyn_)
-    } else if al_truthy(&(xa_mty_any_cand_p(ts, head(dyn_)))) {
+    } else if al_truthy(&(xa_gtyp_any_nil_p(ts, head(dyn_)))) {
         xa_mty_join_fold(ts, dyn_, None)
     } else {
         let r = xa_mty_join_fold(ts, dyn_, true);
@@ -2037,7 +2017,7 @@ pub fn xa_mty_join_fold(ts: Val, dyn_: Val, bail_p: Val) -> Val {
 /// `(record (:d i64))` is `(record (:d any))`, `(vec i64)` with a bare `vec` is `any`, `(vec OrderId 2)` with a bare
 /// `vec` is the inferred `(vec OrderId 2)` the bare member never promised).
 pub fn xa_mty_join_lossy_p(r: Val, ts: Val, subst: Val) -> Val {
-    if al_truthy(&(xa_mty_any_cand_p(ts, subst))) {
+    if al_truthy(&(xa_gtyp_any_nil_p(ts, subst))) {
         None
     } else if (xa_gtyp_deref(r, subst)).is_none() {
         true
@@ -2045,17 +2025,6 @@ pub fn xa_mty_join_lossy_p(r: Val, ts: Val, subst: Val) -> Val {
         None
     } else {
         (!(al_truthy(&(xa_mty_all_same_p(ts, xa_gtyp_resolve_eval(r, subst, None), subst)))))
-    }
-}
-
-/// True when some candidate of `ts` is `any` (their closed union is `any` too).
-pub fn xa_mty_any_cand_p(ts: Val, subst: Val) -> Val {
-    if ts.is_none() {
-        None
-    } else if (xa_gtyp_deref(head(ts), subst)).is_none() {
-        true
-    } else {
-        xa_mty_any_cand_p(tail(ts), subst)
     }
 }
 
@@ -2321,7 +2290,7 @@ pub fn xa_mty_member_field(m: Val, k: Val, mode: Val, cx: Val) -> Val {
         }
     } else if (pairp(m) && (head(m) == "g") && al_truthy(&(xa_gtrec_name_p(nth(1, m))))) {
         let fv = xa_gtrec_flat(m, nth(0, cx));
-        let rf = xa_gtrec_field(xa_gtrec_f_fields(fv), k);
+        let rf = xa_air_opt_bw_head_group(xa_gtrec_f_fields(fv), k);
         if rf.is_none() {
             if al_truthy(&(xa_gtrec_f_open(fv))) {
                 xa_mty_open_field(m, k, cx)
@@ -2431,7 +2400,7 @@ pub fn xa_mty_field_cands(atoms: Val, ms: Val, k: Val, mode: Val, cx: Val, seen:
         reverse(acc)
     } else {
         let i = head(head(atoms));
-        if al_truthy(&(xa_mpat_member_equal_p(i, seen))) {
+        if al_truthy(&(xa_air_dual_str_mem_p(i, seen))) {
             xa_mty_field_cands(tail(atoms), ms, k, mode, cx, seen, acc)
         } else {
             let ft = xa_mty_member_field(nth(i, ms), k, mode, cx);

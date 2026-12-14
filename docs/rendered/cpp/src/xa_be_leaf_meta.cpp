@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 40 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 38 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -432,9 +432,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 }
 
 [[nodiscard]] AlVal xa_be_leaf_gm_unpack(auto pks, auto acc);
-[[nodiscard]] AlVal xa_be_leaf_gm_unpack1(auto v, auto cnt, auto acc);
 [[nodiscard]] AlVal xa_be_leaf_gm_first_fill(auto text, auto isa, auto bs, auto b);
-[[nodiscard]] AlVal xa_be_leaf_gm_body(auto bodies, auto c_sym);
 [[nodiscard]] AlVal xa_be_leaf_gm_sort(auto rs);
 [[nodiscard]] AlVal xa_be_leaf_gm_sort_loop(auto rs, auto acc);
 [[nodiscard]] AlVal xa_be_leaf_gm_ins(auto r, auto xs, auto pre);
@@ -461,24 +459,11 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
   } else {
     return xa_be_leaf_gm_unpack(
       al_tail(pks),
-      xa_be_leaf_gm_unpack1(
+      xa_obj_unpack_pk(
         (al_head(pks) & int64_t{72057594037927935LL}),
         al_shr(al_head(pks), int64_t{56}),
         acc
       )
-    );
-  }
-}
-
-/// Push the low cnt bytes of v (little-endian) onto reversed acc.
-[[nodiscard]] AlVal xa_be_leaf_gm_unpack1(auto v, auto cnt, auto acc) {
-  if (cnt <= int64_t{0}) {
-    return acc;
-  } else {
-    return xa_be_leaf_gm_unpack1(
-      al_shr(v, int64_t{8}),
-      al_fx_sub(cnt, int64_t{1}),
-      al_cons((v & int64_t{255}), acc)
     );
   }
 }
@@ -615,24 +600,13 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 /// Tier of export c-sym from the final code: 0 when no `xa_lf_fast_<c-sym>` body exists, 2 when its body binds the
 /// bailout label, else 1.
 [[nodiscard]] AlVal xa_be_leaf_gm_tier(auto bodies, auto c_sym, auto isa) {
-  const auto b = xa_be_leaf_gm_body(bodies, c_sym);
+  const auto b = xa_air_opt_bw_head_group(bodies, c_sym);
   if (al_is_null(b)) {
     return int64_t{0};
   } else if (al_truthy(xa_be_leaf_md_has_lbl_p(al_tail(b), isa, xa_be_leaf_bail_lbl(c_sym)))) {
     return int64_t{2};
   } else {
     return int64_t{1};
-  }
-}
-
-/// The `(c-sym . insts)` entry of bodies for c-sym, or nil.
-[[nodiscard]] AlVal xa_be_leaf_gm_body(auto bodies, auto c_sym) {
-  if (al_is_null(bodies)) {
-    return nullptr;
-  } else if (al_equal(al_head(al_head(bodies)), c_sym)) {
-    return al_head(bodies);
-  } else {
-    return xa_be_leaf_gm_body(al_tail(bodies), c_sym);
   }
 }
 

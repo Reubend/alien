@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 36 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 34 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -334,32 +334,9 @@ template <typename C> inline auto al_reverse(const C& xs) {
   else return AlVal(xs);
 }
 
-/// Tail-recursively reverse-prepend elements of rxs onto acc.
-// local
-[[nodiscard]] AlVal xa_acr_reactor_rev_prepend(auto rxs, auto acc) {
-  if (al_is_null(rxs)) {
-    return acc;
-  } else {
-    return xa_acr_reactor_rev_prepend(al_tail(rxs), al_cons(al_head(rxs), acc));
-  }
-}
-
-/// Tail-recursively fold a list of form groups into a single reversed accumulator.
-// local
-[[nodiscard]] AlVal xa_acr_reactor_concat_rev(auto groups, auto acc) {
-  if (al_is_null(groups)) {
-    return acc;
-  } else {
-    return xa_acr_reactor_concat_rev(
-      al_tail(groups),
-      xa_acr_reactor_rev_prepend(al_head(groups), acc)
-    );
-  }
-}
-
 /// Flatten a list of Alien-S v2 form groups preserving declaration order.
 [[nodiscard]] AlVal xa_acr_reactor_concat(auto groups) {
-  return al_reverse(xa_acr_reactor_concat_rev(groups, nullptr));
+  return al_reverse(xa_air_rt_w2p_concat_rev(groups, nullptr));
 }
 
 /// Append n cache lines (n * 8 zero quads) onto reversed static .data accumulator acc.
@@ -814,7 +791,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
 }
 
 /// Drop AArch64 ASM IR up to and including the next (ret).
-// local
 [[nodiscard]] AlVal xa_acr_a64_drop_to_ret(auto ir) {
   if (al_is_null(ir)) {
     return nullptr;

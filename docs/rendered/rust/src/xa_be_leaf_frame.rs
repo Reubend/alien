@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 130 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 129 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -112,15 +112,7 @@ pub fn xa_be_leaf_nojt_succs(tm: Val) -> Val {
     if tm.is_none() {
         None
     } else {
-        xa_be_leaf_nojt_names(xa_be_leaf_iv_term_refs(tm), None)
-    }
-}
-
-pub fn xa_be_leaf_nojt_names(refs: Val, acc: Val) -> Val {
-    if refs.is_none() {
-        acc
-    } else {
-        xa_be_leaf_nojt_names(tail(refs), cons(nth(1, head(refs)), acc))
+        xa_air_ipa_fwd_names(xa_be_leaf_iv_term_refs(tm), None)
     }
 }
 

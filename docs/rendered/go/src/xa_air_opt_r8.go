@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 26 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 25 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -161,18 +161,6 @@ func alPut(m any, k, v any) any {
 }
 func alHas(m any, k any) bool { if mp, ok := m.(map[any]any); ok { _, ok := mp[k]; return ok }; panic("map-has: expected map") }
 
-// True when `k` is in integer list `ks`.
-// local
-func xaAirR22MemI(ks any, k int64) bool {
-	if (ks == nil) {
-		return nil
-	} else if (alHead(ks) == k) {
-		return true
-	} else {
-		return xaAirR22MemI(alTail(ks), k)
-	}
-}
-
 // Seed `s61-m` with every `i64` param whose `(range lo hi)` fact lies inside signed 61-bit `[-2^60, 2^60-1]`.
 // local
 func xaAirR22SeedS61Ps(ps any, m any) any {
@@ -216,7 +204,7 @@ func xaAirR22S61Iv(iv []any, i int64, n int64, vt any, m any) any {
 					(alTail(ds) == nil),
 					func() any {
 						return alAnd(
-							alEqual(alStr(xaAirVDstType(alHead(ds))), "i64"),
+							alEqual(alStr(xaAirVParamType(alHead(ds))), "i64"),
 							func() any {
 								return alAnd(
 									(xaListLen(as) == 2),
@@ -468,7 +456,7 @@ func xaAirR22EdgeSt(b int64, blks []any, bi any, predsM any, defM any, vt any, i
 					neOld := alGet(ne0, x)
 					ne1 := func() any {
 						if (((alEqual(cop, "l.eq") && (!alTruthy(isT))) || (alEqual(cop, "l.ne") && alTruthy(isT))) &&
-							(!(alTruthy(xaAirR22MemI(neOld, k)))) &&
+							(!(alTruthy(xaAirR17spMemI(neOld, k)))) &&
 							(xaListLen(neOld) < 8)) {
 							return alPut(ne0, x, alCons(k, neOld))
 						} else {
@@ -514,7 +502,7 @@ func xaAirR22FoldIv(iv []any, i int64, n int64, vt any, defM any, hrefM any, s61
 		plain := ((xaAirInstAttrs(ins) == nil) && (xaAirInstFacts(ins) == nil))
 		oneD := alAnd(plain, func() any { return (pairp(ds) && (alTail(ds) == nil)) })
 		dnm := func() any { if alTruthy(oneD) { return xaAirVDstName(alHead(ds)) }; return "" }()
-		dty := func() any { if alTruthy(oneD) { return alStr(xaAirVDstType(alHead(ds))) }; return "" }()
+		dty := func() any { if alTruthy(oneD) { return alStr(xaAirVParamType(alHead(ds))) }; return "" }()
 		if (alTruthy(plain) &&
 			alEqual(op, "l.store") &&
 			(xaListLen(as) == 4) &&
@@ -679,8 +667,8 @@ func xaAirR22FoldIv(iv []any, i int64, n int64, vt any, defM any, hrefM any, s61
 						return alSym("b1-f")
 					}
 				} else if (alHas(eqM, x) ||
-					alTruthy(xaAirR22MemI(alGet(neM, x), k)) ||
-					(alTruthy(subOk) && (alHas(eqM, x0) || alTruthy(xaAirR22MemI(alGet(neM, x0), 0))))) {
+					alTruthy(xaAirR17spMemI(alGet(neM, x), k)) ||
+					(alTruthy(subOk) && (alHas(eqM, x0) || alTruthy(xaAirR17spMemI(alGet(neM, x0), 0))))) {
 					if alTruthy(isEq) {
 						return alSym("b1-f")
 					} else {
@@ -1091,7 +1079,7 @@ func xaAirR22ZaEq0Var(ins any, cnm string, vt any) string {
 		pairp(ds) &&
 		(alTail(ds) == nil) &&
 		alEqual(xaAirVDstName(alHead(ds)), cnm) &&
-		alEqual(alStr(xaAirVDstType(alHead(ds))), "b1") &&
+		alEqual(alStr(xaAirVParamType(alHead(ds))), "b1") &&
 		(xaListLen(as) == 2) &&
 		alEq(xaAirVOpTag(nth(0, as)), alSym("var")) &&
 		alEqual(alStr(xaAirVOpType(nth(0, as), vt)), "i64") &&
@@ -1423,9 +1411,10 @@ func xaAirOptR22Fn(fn any) any {
 				if (!(alTruthy(nth(2, r)))) {
 					return fn
 				} else {
-					b1 := func() any { if (alLen(nth(1, r)) == 0) { return nth(0, r) }; return xaAirOptApplySubstBlks(nth(0, r), 0, nb, nth(1, r), nil) }()
-					nf := xaAirOptRebuildFn(fn, b1)
-					return xaAirOptLCfgDce(xaAirOptLFnCore(nf))
+					__th_1 := func() any { if (alLen(nth(1, r)) == 0) { return nth(0, r) }; return xaAirOptApplySubstBlks(nth(0, r), 0, nb, nth(1, r), nil) }()
+					__th_2 := xaAirOptRebuildFn(fn, __th_1)
+					__th_3 := xaAirOptLFnCore(__th_2)
+					return xaAirOptLCfgDce(__th_3)
 				}
 			}
 		}

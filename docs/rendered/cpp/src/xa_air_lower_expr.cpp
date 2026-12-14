@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 157 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 156 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -4727,7 +4727,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 }
 
 /// Populate reserved SSA parameter-name set using in-place `!map` without allocating an unused identity env map.
-// local
 // !unique: used: !map, -> !map
 [[nodiscard]] AlMap xa_air_l_seed_param_used(auto params, AlMap used) {
   if (al_is_null(params)) {
@@ -5200,19 +5199,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Environment with each name rebound to its new SSA value.
-[[nodiscard]] AlVal xa_air_l_s1_rebind(auto names, auto news, auto env) {
-  if (al_is_null(names) || al_is_null(news)) {
-    return env;
-  } else {
-    return xa_air_l_s1_rebind(
-      al_tail(names),
-      al_tail(news),
-      xa_sb_put(al_head(names), al_head(news), env)
-    );
-  }
-}
-
 /// Lower the `(__xa_self_hdr core)` marker: jump to a fresh `s1_*` header taking the unguarded parameters (raw `f64` ones
 /// unboxed, as `body_0` takes them), rebind those, record the guarded parameters' SSA values in the plan, and lower `core`
 /// in tail position there. Without an installed plan, outside a constant-stack tail position, or for a second marker,
@@ -5264,7 +5250,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     const auto gvals = xa_air_l_s1_pick_set(vals, gm, nullptr);
     return xa_air_l_eval(
       x,
-      xa_air_l_s1_rebind(ngn, al_head(bxr), env),
+      xa_air_l_put_mut_params(ngn, al_head(bxr), env),
       in_tail,
       want_mv,
       kstk,
@@ -5338,7 +5324,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       ),
       xa_air_l_st_set_self1(
         st,
-        xa_append_fast(xa_air_l_cw_first_n(plan, int64_t{7}, nullptr), al_list(true))
+        xa_append_fast(xa_air_l_symcase_take(plan, int64_t{7}, nullptr), al_list(true))
       )
     );
   } else {

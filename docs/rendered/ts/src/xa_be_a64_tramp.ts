@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 45 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 44 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -689,7 +689,7 @@ function xaBeA64RtSvBody(xs: unknown, next: unknown, deps: unknown, fnLblMap: un
 // local
 function xaBeA64RtSvInit(rforms: unknown, fnLblMap: unknown, svM: unknown, deps: unknown): unknown {
   if ((rforms === null)) {
-    return xaBeA64SvFixpoint(deps, svM);
+    return xaBeX64SvFixpoint(deps, svM);
   } else {
     const hdr = xaAirRtParseRoutineHdr(head(rforms));
     const nm = xaBeA64FnLbl(head(hdr), fnLblMap);
@@ -712,7 +712,7 @@ function xaBeA64RtSvMatchesP(fns: unknown, fnLblMap: unknown, svM: unknown): unk
     const blks = xaAirFnBlocks(fn);
     const nm = xaBeA64FnLbl(xaAirFnName(fn), fnLblMap);
     const r = xaBeA64SvScanBlks(blks, 0n, xaAirVNblks(blks), fnLblMap, null);
-    const ok = (al_truthy(head(r)) ? xaBeA64SvDepsOkP(tail(r), svM) : null);
+    const ok = (al_truthy(head(r)) ? xaAirPwfRoCsInP(tail(r), svM) : null);
     return (
       al_equal(al_bool((!(ok === null))), al_bool(svM.has(nm)))
         ? xaBeA64RtSvMatchesP(tail(fns), fnLblMap, svM)
@@ -1109,15 +1109,6 @@ export function xaBeA64AstSvPushCase(cls: unknown, env: unknown, stk: unknown): 
   }
 }
 
-/** Push every expression in `es` onto the AST single-value scan stack (used for `or`, where any arm may return). */
-export function xaBeA64AstSvPushAll(es: unknown, env: unknown, stk: unknown): unknown {
-  if ((es === null)) {
-    return stk;
-  } else {
-    return xaBeA64AstSvPushAll(tail(es), env, cons(cons(head(es), env), stk));
-  }
-}
-
 /** Iteratively scan tail AST expressions of one function to verify single-value return; returns `(cons ok-p dep-lbls)`. */
 export function xaBeA64AstSvExprLoop(stk: unknown, fnSigs: unknown, fnLblMap: unknown, deps: unknown): unknown {
   if ((stk === null)) {
@@ -1160,7 +1151,7 @@ export function xaBeA64AstSvExprLoop(stk: unknown, fnSigs: unknown, fnLblMap: un
       } else if ((al_equal(hn, "progn") || al_equal(hn, "with-arena") || al_equal(hn, "and"))) {
         return xaBeA64AstSvExprLoop(((args === null) ? rem : cons(cons(head(reverse(args)), env), rem)), fnSigs, fnLblMap, deps);
       } else if (al_equal(hn, "or")) {
-        return xaBeA64AstSvExprLoop(xaBeA64AstSvPushAll(args, env, rem), fnSigs, fnLblMap, deps);
+        return xaBeA64AstSvExprLoop(xaAirOptKdAddRefAliases(args, env, rem), fnSigs, fnLblMap, deps);
       } else if (al_equal(hn, "if")) {
         if ((tail(args) === null)) {
           return xaBeA64AstSvExprLoop(rem, fnSigs, fnLblMap, deps);
@@ -1274,7 +1265,7 @@ export function xaBeA64ComputeAstSvLbls(defs: unknown, fnSigs: unknown, fnLblMap
   if ((tail(ir) === null)) {
     return head(ir);
   } else {
-    return xaBeA64SvFixpoint(tail(ir), head(ir));
+    return xaBeX64SvFixpoint(tail(ir), head(ir));
   }
 }
 
@@ -1460,7 +1451,7 @@ export function xaBeA64CompileModParOpts(airLMod: unknown, fnLblMap: unknown, cm
   if ((nth(0n, vres) === null)) {
     return xaAirErr(("AIR module verification failed: " + xaBeA64JoinErrs(nth(1n, vres))));
   } else {
-    const dm = xaBeA64BuildDataMapLoop(xaAirModData(airLMod), new Map());
+    const dm = xaBeX64BuildDataMapLoop(xaAirModData(airLMod), new Map());
     return xaBeA64CompileModPar(xaAirModFuncs(airLMod), fnLblMap, dm, cmod, fastRaP, checkP);
   }
 }
@@ -1471,7 +1462,7 @@ export function xaBeA64CompileModFullOpts(airLMod: unknown, fnLblMap: unknown, c
   if ((nth(0n, vres) === null)) {
     return xaAirErr(("AIR module verification failed: " + xaBeA64JoinErrs(nth(1n, vres))));
   } else {
-    const dm = xaBeA64BuildDataMapLoop(xaAirModData(airLMod), new Map());
+    const dm = xaBeX64BuildDataMapLoop(xaAirModData(airLMod), new Map());
     return xaBeA64CompileModLoopOpts(xaAirModFuncs(airLMod), fnLblMap, dm, cmod, fastRaP, checkP, null);
   }
 }

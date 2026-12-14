@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 176 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 175 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -230,7 +230,7 @@ func xaTrdynSpecParse(spec any) any {
 	if (symbolp(spec) && (!(spec == nil))) {
 		return []any{stringDowncase(alStr(spec)), nil, nil}
 	} else if (pairp(spec) &&
-		alTruthy(xaProperListP(spec)) &&
+		alTruthy(xaAsmProperListP(spec)) &&
 		symbolp(alHead(spec)) &&
 		(!(alHead(spec) == nil))) {
 		return xaTrdynSpecArgs(alTail(spec), stringDowncase(alStr(alHead(spec))), nil, nil)
@@ -280,7 +280,7 @@ func xaTrdynSpecArgs(xs any, tlow any, effs any, binds any) any {
 		return []any{tlow, reverse(effs), reverse(binds)}
 	} else if alTruthy(xaTrmpEqConP(alHead(xs))) {
 		c := alHead(xs)
-		if (alTruthy(xaProperListP(c)) &&
+		if (alTruthy(xaAsmProperListP(c)) &&
 			alEqual(xaListLen(c), 3) &&
 			pairp(nth(1, c)) &&
 			(alTail(nth(1, c)) == nil) &&
@@ -339,9 +339,9 @@ func xaTrdynSortBinds(bs any, acc any) any {
 // Inserts one binding into a name-sorted list.
 func xaTrdynInsBind(b any, xs any, acc any) any {
 	if (xs == nil) {
-		return xaTrRevOnto(acc, []any{b})
+		return xaObjWasmBs(acc, []any{b})
 	} else if alTruthy(xaTrefStrLt(alHead(b), alHead(alHead(xs)))) {
-		return xaTrRevOnto(acc, alCons(b, xs))
+		return xaObjWasmBs(acc, alCons(b, xs))
 	} else {
 		return xaTrdynInsBind(b, alTail(xs), alCons(alHead(xs), acc))
 	}
@@ -379,7 +379,7 @@ func xaTrdynRenderAll(sets any, acc any) any {
 	if (sets == nil) {
 		return reverse(acc)
 	} else {
-		return xaTrdynRenderAll(alTail(sets), alCons(xaTrefRender(alHead(sets)), acc))
+		return xaTrdynRenderAll(alTail(sets), alCons(xaTrStubCaps(alHead(sets)), acc))
 	}
 }
 
@@ -398,7 +398,7 @@ func xaTrdynOrderLoop(stk any, ctx any, seen any, acc any, n any) any {
 	} else {
 		trec := xaTrmpTrec(alHead(stk), ctx)
 		return xaTrdynOrderLoop(
-			xaAppendFast(reverse(xaTrmpSmapNames(xaTrmpTrecSmaps(trec), nil)), alTail(stk)),
+			xaAppendFast(reverse(xaTrBinderSyms(xaTrmpTrecSmaps(trec), nil)), alTail(stk)),
 			ctx,
 			xaAvlPut(alHead(stk), true, seen),
 			xaTrdynPushMs(
@@ -548,7 +548,7 @@ func xaTrdynMethodWhy(r any, tp any, binds any, tlow any, ctx any) any {
 		return alCat("method ", alCat(nth(1, r), " does not take Self as its first parameter"))
 	} else if alTruthy(xaTrdynMentionsP(
 		[]any{
-			xaTrdynBindTys(xaTrefPtys(alTail(ps), nil), binds, tp, nil),
+			xaTrdynBindTys(xaTrmpPairTys(alTail(ps), nil), binds, tp, nil),
 			xaTrdynBindTy(nth(3, r), binds, tp),
 		},
 		tp,
@@ -614,7 +614,7 @@ func xaTrdynUnboundAssoc(order any, binds any, ctx any) any {
 		r := alTail(alHead(order))
 		tp := alHead(xaTrmpTrecTps(xaTrmpTrec(tlow, ctx)))
 		hit := xaTrdynProjIn(
-			[]any{xaTrefPtys(nth(2, r), nil), nth(3, r)},
+			[]any{xaTrmpPairTys(nth(2, r), nil), nth(3, r)},
 			tp,
 			xaTrmpTrecAssocs(xaTrmpTrec(tlow, ctx)),
 			binds,
@@ -702,7 +702,7 @@ func xaTrdynTagMode(xs any, mode any, acc any) any {
 
 // Prepends `(el . mode)` for every element of proper list `xs` (or car/cdr for dotted pair) onto `rem`.
 func xaTrdynPushMode(xs any, mode any, rem any) any {
-	if alTruthy(xaProperListP(xs)) {
+	if alTruthy(xaAsmProperListP(xs)) {
 		return xaAppendFast(xaTrdynTagMode(xs, mode, nil), rem)
 	} else {
 		return alCons(alCons(alHead(xs), mode), alCons(alCons(alTail(xs), mode), rem))
@@ -857,7 +857,7 @@ func xaTrdynColRecItems(its any, rem any) any {
 	} else {
 		it := alHead(its)
 		r1 := func() any {
-			if (!(pairp(it) && alTruthy(xaProperListP(it)))) {
+			if (!(pairp(it) && alTruthy(xaAsmProperListP(it)))) {
 				return rem
 			} else {
 				n := xaListLen(it)
@@ -1020,7 +1020,7 @@ func xaTrdynCollectM(stk any, acc any, ctx any) any {
 		} else if alEq(mode, alSym("pat")) {
 			if (alTruthy(xaTrdynHeadP(x, "quote")) || alTruthy(xaTrdynHeadP(x, "__xa_vec_lit"))) {
 				return xaTrdynCollectM(rem, acc, ctx)
-			} else if (alTruthy(xaTrdynHeadP(x, ":")) && alTruthy(xaProperListP(x)) && alEqual(xaListLen(x), 3)) {
+			} else if (alTruthy(xaTrdynHeadP(x, ":")) && alTruthy(xaAsmProperListP(x)) && alEqual(xaListLen(x), 3)) {
 				return xaTrdynCollectM(
 					alCons(alCons(nth(1, x), alSym("pat")), alCons(alCons(nth(2, x), alSym("ty")), rem)),
 					acc,
@@ -1113,7 +1113,7 @@ func xaTrdynQqHoles(x any, rest any) any {
 // Pushes the elements of a list onto a walk stack (a list's tail is never itself treated as a form, so
 // `(f x dyn (g))` names no dyn type); a dotted tail is pushed as one item.
 func xaTrdynPushElems(x any, rest any) any {
-	if alTruthy(xaProperListP(x)) {
+	if alTruthy(xaAsmProperListP(x)) {
 		return xaAppendFast(x, rest)
 	} else {
 		return alCons(alHead(x), alCons(alTail(x), rest))
@@ -1260,9 +1260,9 @@ func xaTrdynFieldTypes(order any, selft any, binds any, ctx any, acc any) any {
 func xaTrdynMethodFty(ent any, selft any, binds any, ctx any, sigma any) any {
 	r := alTail(ent)
 	tp := alHead(xaTrmpTrecTps(xaTrmpTrec(alHead(ent), ctx)))
-	ps := xaTrefSubst(xaTrdynBindTys(xaTrefPtys(alTail(nth(2, r)), nil), binds, tp, nil), sigma)
+	ps := xaTrefSubst(xaTrdynBindTys(xaTrmpPairTys(alTail(nth(2, r)), nil), binds, tp, nil), sigma)
 	ret := xaTrefSubst(xaTrdynBindTy(nth(3, r), binds, tp), sigma)
-	return []any{alSym("fn"), alCons(selft, ps), ret, xaTrefRender(xaTrefNorm(nth(4, r), sigma))}
+	return []any{alSym("fn"), alCons(selft, ps), ret, xaTrStubCaps(xaTrefNorm(nth(4, r), sigma))}
 }
 
 // Rewrites `(dyn spec)` to its nominal type inside a pure type expression.
@@ -1411,7 +1411,7 @@ func xaTrdynRwPat(p any, ctx any) any {
 		return p
 	} else if (alTruthy(xaTrdynHeadP(p, "quote")) || alTruthy(xaTrdynHeadP(p, "__xa_vec_lit"))) {
 		return p
-	} else if (alTruthy(xaTrdynHeadP(p, ":")) && alTruthy(xaProperListP(p)) && alEqual(xaListLen(p), 3)) {
+	} else if (alTruthy(xaTrdynHeadP(p, ":")) && alTruthy(xaAsmProperListP(p)) && alEqual(xaListLen(p), 3)) {
 		return []any{alHead(p), xaTrdynRwPat1(nth(1, p), ctx), xaTrdynRwTy1(nth(2, p), ctx)}
 	} else if alTruthy(xaTrdynHeadP(p, "record")) {
 		return alCons(alHead(p), xaTrdynRwRecItems(alTail(p), ctx, nil))
@@ -1441,7 +1441,7 @@ func xaTrdynRwRecItems(its any, ctx any, acc any) any {
 	} else {
 		it := alHead(its)
 		nit := func() any {
-			if (!(pairp(it) && alTruthy(xaProperListP(it)))) {
+			if (!(pairp(it) && alTruthy(xaAsmProperListP(it)))) {
 				return it
 			} else {
 				n := xaListLen(it)
@@ -1995,7 +1995,7 @@ func xaTrdynChkPackEffs(teps any, vars any, eff any, req any, tdisp any, cshow a
 				spec,
 			)
 		} else {
-			panic(xaTrefCatAll(
+			panic(xaFfiJoinStrs(
 	[]any{
 		"Type error: pack-dyn: impl ",
 		tdisp,
@@ -2030,7 +2030,7 @@ func xaTrdynChkPackBinds(binds any, tlow any, c any, tdisp any, cshow any, spec 
 		if (alTruthy(hit) && alEqual(xaTrTyKey(alTail(hit)), xaTrTyKey(want))) {
 			return xaTrdynChkPackBinds(alTail(binds), tlow, c, tdisp, cshow, spec, ctx)
 		} else {
-			panic(xaTrefCatAll(
+			panic(xaFfiJoinStrs(
 	[]any{
 		"Type error: pack-dyn: impl ",
 		tdisp,
@@ -2213,7 +2213,7 @@ func xaTrdynErasableP(c any, binds any, tlow any, tps any, ctx any) any {
 								pairp(c),
 								func() any {
 									return alAnd(
-										xaProperListP(c),
+										xaAsmProperListP(c),
 										func() any {
 											return alAnd(
 												xaTrTyOpenP(c, tps),
@@ -2292,7 +2292,7 @@ func xaTrdynMarkP(x any) any {
 
 // The checker's view of a marked receiver: each `__xat_any` argument read as gradual `any` (identity otherwise).
 func xaTrdynUnmark(c any) any {
-	if (pairp(c) && alTruthy(xaProperListP(c)) && alTruthy(xaTrdynSomeMarkP(alTail(c)))) {
+	if (pairp(c) && alTruthy(xaAsmProperListP(c)) && alTruthy(xaTrdynSomeMarkP(alTail(c)))) {
 		return alCons(alHead(c), xaTrdynUnmarks(alTail(c), nil))
 	} else {
 		return c
@@ -2328,7 +2328,7 @@ func xaTrdynUnmarks(xs any, acc any) any {
 func xaTrdynDispTy(dty any, tlow any, tps any, ctx any) any {
 	pr := func() any {
 		if (pairp(dty) &&
-			alTruthy(xaProperListP(dty)) &&
+			alTruthy(xaAsmProperListP(dty)) &&
 			(xaTrAbsP(tps) == nil) &&
 			alTruthy(xaTrTyOpenP(dty, tps)) &&
 			(!(xaTrTyHead(dty) == nil))) {
@@ -2918,18 +2918,12 @@ func xaTrdynEqChk(argVals any, state any, res any) any {
 	return res
 }
 
-// Tests whether an escaping function is a dyn thunk (Section 4.5): taken only by a pack, effect-tracked through
-// the dyn type, so it needs no `!dyn`; an effectful one still sets the module's escape flag.
-func xaTrdynThunkFnP(nm any) any {
-	return (stringp(nm) && (alLen(nm) > 10) && alEqual(alSub(nm, 0, 10), "__xat_dyn_"))
-}
-
 // Escaping functions minus the dyn thunks: a pack does not inherit its thunks' effects (each dyn call is
 // charged them through the dyn type instead).
 func xaTrdynDropThunks(xs any, acc any) any {
 	if (xs == nil) {
 		return reverse(acc)
-	} else if alTruthy(xaTrdynThunkFnP(alHead(xs))) {
+	} else if alTruthy(xaAirVDynThunkP(alHead(xs))) {
 		return xaTrdynDropThunks(alTail(xs), acc)
 	} else {
 		return xaTrdynDropThunks(alTail(xs), alCons(alHead(xs), acc))
@@ -2940,7 +2934,7 @@ func xaTrdynDropThunks(xs any, acc any) any {
 func xaTrdynKeepThunks(xs any, acc any) any {
 	if (xs == nil) {
 		return reverse(acc)
-	} else if alTruthy(xaTrdynThunkFnP(alHead(xs))) {
+	} else if alTruthy(xaAirVDynThunkP(alHead(xs))) {
 		return xaTrdynKeepThunks(alTail(xs), alCons(alHead(xs), acc))
 	} else {
 		return xaTrdynKeepThunks(alTail(xs), acc)
@@ -3057,7 +3051,7 @@ func xaTrdynCanonArgs(xs any, acc any) any {
 				if (n == nil) {
 					return alSym("!pure")
 				} else {
-					return xaTrefRender(n)
+					return xaTrStubCaps(n)
 				}
 			}(), acc),
 		)

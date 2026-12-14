@@ -9,7 +9,7 @@
   (if (null (pairp body))
     acc
     (xa-mod-own-trait-methods (cdr body)
-      (if (equal (xa-mpm-head (car body)) "trait")
+      (if (equal (xa-mpat-hn (car body)) "trait")
         (xa-mpm-put-syms (xa-mod-spec-heads (xa-list-tail-safe (car body) 2) nil nil) acc)
         acc))))
 
@@ -85,7 +85,7 @@
   (if (null (pairp fs))
     (cons stk bnd)
     (let* ((it (car fs))
-           (n (if (and (pairp it) (xa-proper-list-p it)) (xa-list-len it) 0)))
+           (n (if (and (pairp it) (xa-asm-proper-list-p it)) (xa-list-len it) 0)))
       (cond
         ((equal n 1)
          (let ((ks (xa-rec-kw-name (car it))))
@@ -118,7 +118,7 @@
              ((equal hn "record")
               (let ((pr (xa-mod-pat-rec-fields (cdr p) rem bnd)))
                 (xa-mod-pat-bind-loop (car pr) (cdr pr))))
-             (t (xa-mod-pat-bind-loop (xa-mod-push-any (cdr p) rem) bnd)))))
+             (t (xa-mod-pat-bind-loop (xa-ffi-push-any (cdr p) rem) bnd)))))
         (t (xa-mod-pat-bind-loop rem bnd))))))
 
 ;; Adds the binder names of one match clause pattern `pat` to `bnd` (bare top-level `else` catch-all binds nothing).
@@ -185,19 +185,19 @@
            (x (car it))
            (bnd (cdr it))
            (rem (cdr stk))
-           (hn (if (pairp x) (xa-mpm-head x) "")))
+           (hn (if (pairp x) (xa-mpat-hn x) "")))
       (cond
         ((null (pairp x)) (xa-mod-uses-loop rem acc))
         ((xa-str-in hn "quote" "__xa_vec_lit") (xa-mod-uses-loop rem acc))
         ((equal hn "quasiquote")
-         (xa-mod-uses-loop (xa-mod-uses-push (xa-chk-push-qq-unq-raw (list (cons (xa-list-nth-safe x 1) 0)) nil) bnd rem) acc))
+         (xa-mod-uses-loop (xa-nt-gref-push-pol (xa-chk-push-qq-unq-raw (list (cons (xa-list-nth-safe x 1) 0)) nil) bnd rem) acc))
         ((xa-str-in hn "let" "let*" "par-let")
          (xa-mod-uses-loop (xa-mod-uses-let x hn bnd rem) acc))
         ((xa-str-in hn "lambda" "bind" "mv-let")
          (xa-mod-uses-loop
-           (xa-mod-uses-push (xa-list-tail-safe x (if (equal hn "lambda") 2 3))
+           (xa-nt-gref-push-pol (xa-list-tail-safe x (if (equal hn "lambda") 2 3))
              (xa-mod-uses-pat-names (list (xa-list-nth-safe x 1)) bnd)
-             (if (equal hn "lambda") rem (xa-mod-uses-push (list (xa-list-nth-safe x 2)) bnd rem)))
+             (if (equal hn "lambda") rem (xa-nt-gref-push-pol (list (xa-list-nth-safe x 2)) bnd rem)))
            acc))
         ((equal hn "match")
          (xa-mod-uses-loop
@@ -219,14 +219,14 @@
          (let* ((h (car x))
                 (nm (if (and (symbolp h) (not (null h))) (string-downcase (str h)) nil))
                 (acc2 (if (or (null nm) (not (null (xa-sb-has-p nm bnd)))) acc (xa-avl-put nm t acc))))
-           (xa-mod-uses-loop (xa-mod-uses-push (if (pairp h) x (xa-list-tail-safe x 1)) bnd rem) acc2)))))))
+           (xa-mod-uses-loop (xa-nt-gref-push-pol (if (pairp h) x (xa-list-tail-safe x 1)) bnd rem) acc2)))))))
 
 ;; Pushes a `let` family form: the body sees every binder, while a `let*` initializer sees only the binders before
 ;; it and a `let` or `par-let` initializer only the outer ones.
 (def xa-mod-uses-let (x hn bnd rem)
   (let* ((bs (xa-list-nth-safe x 1))
          (nb (xa-mod-uses-bind-names bs bnd)))
-    (xa-mod-uses-let-inits bs (equal hn "let*") bnd (xa-mod-uses-push (xa-list-tail-safe x 2) nb rem))))
+    (xa-mod-uses-let-inits bs (equal hn "let*") bnd (xa-nt-gref-push-pol (xa-list-tail-safe x 2) nb rem))))
 
 ;; Pushes each initializer of a binding list under the binders in scope for it.
 (def xa-mod-uses-let-inits (bs seq bnd stk)
@@ -234,7 +234,7 @@
     stk
     (xa-mod-uses-let-inits (cdr bs) seq
       (if seq (xa-mod-uses-bind-one (xa-mod-uses-bind-name (car bs)) bnd) bnd)
-      (xa-mod-uses-push (xa-list-tail-safe (car bs) 1) bnd stk))))
+      (xa-nt-gref-push-pol (xa-list-tail-safe (car bs) 1) bnd stk))))
 
 ;; Pushes the steps of a `->>` / `->` chain: a bare symbol step names the function the chain calls.
 (def xa-mod-uses-steps (xs bnd stk)
@@ -249,7 +249,7 @@
 (def xa-mod-uses-cond-clauses (cs bnd stk)
   (if (null (pairp cs))
     stk
-    (xa-mod-uses-cond-clauses (cdr cs) bnd (if (pairp (car cs)) (xa-mod-uses-push (car cs) bnd stk) stk))))
+    (xa-mod-uses-cond-clauses (cdr cs) bnd (if (pairp (car cs)) (xa-nt-gref-push-pol (car cs) bnd stk) stk))))
 
 ;; Body forms of a definition: the `-> <type>` return annotation and the effect tags that follow it name types and
 ;; effects, not calls, so the scanner starts after them.
@@ -271,22 +271,11 @@
 (def xa-mod-bang-name-p (s)
   (and (> (len s) 1) (equal (sub s 0 1) "!")))
 
-;; Adds the lowercase parameter names of a definition header's parameter list to `bnd`.
-(def xa-mod-uses-param-names (ps bnd)
-  (if (null (pairp ps))
-    bnd
-    (xa-mod-uses-param-names (cdr ps)
-      (let ((p (car ps)))
-        (cond
-          ((and (symbolp p) (not (null p))) (xa-avl-put (string-downcase (str p)) t bnd))
-          ((and (pairp p) (symbolp (car p)) (not (null (car p)))) (xa-avl-put (string-downcase (str (car p))) t bnd))
-          (t bnd))))))
-
 ;; Call heads of one module-body form: a definition's body under its parameter names, an impl block's methods, or a
 ;; top-level expression. A `defmacro` body is walked raw (every symbol of a template can become a call head), and
 ;; declarations and `import` / `export` clauses name nothing the body calls.
 (def xa-mod-form-uses (f acc)
-  (let ((hn (xa-mpm-head f)))
+  (let ((hn (xa-mpat-hn f)))
     (cond
       ((xa-str-in hn "import" "export" "type") acc)
       ((xa-str-in hn "struct" "defstruct")
@@ -295,9 +284,9 @@
       ((equal hn "trait") (xa-mod-trait-uses (xa-list-tail-safe f 2) acc))
       ((and (equal hn "defmacro") (pairp (cdr f))) (xa-mpm-sym-set-loop (list (xa-list-tail-safe f 2)) acc))
       ((and (xa-str-in hn "def" "def-" "defun" "defun-local") (pairp (cdr f)))
-       (let ((bnd (xa-mod-uses-param-names (xa-list-nth-safe f 2) nil)))
+       (let ((bnd (xa-mod-pimpl-tp-set (xa-list-nth-safe f 2) nil)))
          (xa-mod-uses-loop
-           (xa-mod-uses-push (xa-mod-def-body (xa-list-tail-safe f 3)) bnd
+           (xa-nt-gref-push-pol (xa-mod-def-body (xa-list-tail-safe f 3)) bnd
              (xa-mod-uses-specs (xa-list-nth-safe f 2) bnd nil))
            acc)))
       ((and (equal hn "impl") (pairp (cdr f))) (xa-mod-impl-uses (xa-list-tail-safe f 2) acc))
@@ -308,7 +297,7 @@
   (if (null (pairp ps))
     stk
     (xa-mod-uses-specs (cdr ps) bnd
-      (if (pairp (car ps)) (xa-mod-uses-push (xa-list-tail-safe (car ps) 2) bnd stk) stk))))
+      (if (pairp (car ps)) (xa-nt-gref-push-pol (xa-list-tail-safe (car ps) 2) bnd stk) stk))))
 
 ;; Pushes the refinement predicates of every variant's fields in a `data` declaration.
 (def xa-mod-uses-variant-specs (vs stk)
@@ -359,7 +348,7 @@
   (if (null (pairp body))
     acc
     (let* ((f (car body))
-           (tname (if (and (equal (xa-mpm-head f) "import") (pairp (cdr f)) (symbolp (nth 1 f)))
+           (tname (if (and (equal (xa-mpat-hn f) "import") (pairp (cdr f)) (symbolp (nth 1 f)))
                     (string-downcase (str (nth 1 f)))
                     nil))
            (mhit (if (null tname) nil (xa-avl-get tname modmap)))
@@ -376,7 +365,7 @@
   (if (null (pairp forms))
     acc
     (let* ((f (car forms))
-           (mname (if (and (equal (xa-mpm-head f) "module") (pairp (cdr f)) (symbolp (nth 1 f)))
+           (mname (if (and (equal (xa-mpat-hn f) "module") (pairp (cdr f)) (symbolp (nth 1 f)))
                     (string-downcase (str (nth 1 f)))
                     nil))
            (mhit (if (null mname) nil (xa-avl-get mname modmap)))
@@ -423,7 +412,7 @@
 (def xa-mod-trait-forms (forms acc)
   (if (null (pairp forms))
     (reverse acc)
-    (let ((hn (xa-mpm-head (car forms))))
+    (let ((hn (xa-mpat-hn (car forms))))
       (xa-mod-trait-forms (cdr forms)
         (if (xa-str-in hn "trait" "__xa_trait_meta" "__xa_trait_meta2") (cons (car forms) acc) acc)))))
 
@@ -462,7 +451,7 @@
 (def xa-mod-has-privmeta-p (forms)
   (cond
     ((null (pairp forms)) nil)
-    ((equal (xa-mpm-head (car forms)) "__xa_mod_priv_meta") t)
+    ((equal (xa-mpat-hn (car forms)) "__xa_mod_priv_meta") t)
     (t (xa-mod-has-privmeta-p (cdr forms)))))
 
 ;; Decode authenticated XME records into `(list forms privmap mod-metas)` with shared vector identity restored.
@@ -481,7 +470,7 @@
   (if (null (pairp forms))
     (list (xa-xme-restore-aliases (reverse acc) aliases) pm mods)
     (let ((f (car forms)))
-      (if (equal (xa-mpm-head f) "__xa_mod_priv_meta")
+      (if (equal (xa-mpat-hn f) "__xa_mod_priv_meta")
         (let* ((a (xa-list-nth-safe f 2))
                (m (xa-list-nth-safe f 3))
                (nmods (if (and (pairp m) (eq (car m) 'quote))
@@ -494,7 +483,7 @@
 ;; Rebuilds a privacy map from the `((name . owner) ...)` alist a printed record carries; entries of any other shape
 ;; are ignored, and a hand-written record can only make more names private, never fewer.
 (def xa-mod-priv-from-src (x pm)
-  (xa-mod-priv-put-alist (if (and (equal (xa-mpm-head x) "quote") (pairp (cdr x))) (xa-list-nth-safe x 1) x) pm))
+  (xa-mod-priv-put-alist (if (and (equal (xa-mpat-hn x) "quote") (pairp (cdr x))) (xa-list-nth-safe x 1) x) pm))
 
 ;; Accumulating half of `xa-mod-priv-from-src`.
 (def xa-mod-priv-put-alist (al pm)
@@ -508,7 +497,7 @@
 
 ;; Leading `(module ...)` forms of `forms` and the forms after them: `(mods . rest)`.
 (def xa-mpp-split (forms acc)
-  (if (and (pairp forms) (equal (xa-mpm-head (car forms)) "module"))
+  (if (and (pairp forms) (equal (xa-mpat-hn (car forms)) "module"))
     (xa-mpp-split (cdr forms) (cons (car forms) acc))
     (cons (reverse acc) forms)))
 
@@ -516,7 +505,7 @@
 (def xa-mpp-no-mods-p (forms)
   (cond
     ((null (pairp forms)) t)
-    ((equal (xa-mpm-head (car forms)) "module") nil)
+    ((equal (xa-mpat-hn (car forms)) "module") nil)
     (t (xa-mpp-no-mods-p (cdr forms)))))
 
 ;; Body forms of module `mname` without the definitions the reference expansion pruned (`mname/name` absent from
@@ -534,7 +523,7 @@
     (reverse acc)
     (let ((f (car hdrs)))
       (xa-mpp-hdrs (cdr hdrs) mset
-        (cons (if (equal (xa-mpm-head f) "export") (cons (car f) (xa-mpp-drop-syms (cdr f) mset nil)) f) acc)))))
+        (cons (if (equal (xa-mpat-hn f) "export") (cons (car f) (xa-mpp-drop-syms (cdr f) mset nil)) f) acc)))))
 
 ;; Elements of `syms` other than symbols naming a key of `mset`.
 (def xa-mpp-drop-syms (syms mset acc)
@@ -696,7 +685,7 @@
 
 ;; Whether one form declares a `struct`, `data`, `trait` or `impl` owned by a module of `owners`.
 (def xa-mod-decl-owner-p (f owners)
-  (let* ((hn (xa-mpm-head f))
+  (let* ((hn (xa-mpat-hn f))
          (hdr (if (xa-str-in hn "struct" "defstruct" "data" "trait" "impl") (xa-list-nth-safe f 1) nil))
          (nm0 (if (pairp hdr) (car hdr) hdr))
          (nm (if (and (symbolp nm0) (not (null nm0))) (string-downcase (str nm0)) nil))
@@ -746,8 +735,8 @@
   (if (or (null unqual) (null (pairp forms)))
     t
     (let* ((f0 (car forms))
-           (f (if (and (equal (xa-mpm-head f0) "__xa_mod_top") (pairp (cdr f0)) (pairp (cdr (cdr f0)))) (nth 2 f0) f0))
-           (hdr (if (and (equal (xa-mpm-head f) "trait") (pairp (cdr f))) (nth 1 f) nil))
+           (f (if (and (equal (xa-mpat-hn f0) "__xa_mod_top") (pairp (cdr f0)) (pairp (cdr (cdr f0)))) (nth 2 f0) f0))
+           (hdr (if (and (equal (xa-mpat-hn f) "trait") (pairp (cdr f))) (nth 1 f) nil))
            (tn (if (and (pairp hdr) (symbolp (car hdr)) (not (null (car hdr)))) (string-downcase (str (car hdr))) nil))
            (hit (if (null tn) nil (xa-avl-get tn unqual))))
       (if (null hit)
@@ -801,11 +790,7 @@
 
 ;; Return the vector's elements in source order regardless of its representation.
 (def xa-xme-vec-elems (x)
-  (if (vecp x) (xa-xme-raw-elems x (fx- (vec-len x) 1) nil) (cdr x)))
-
-;; Build the sequence of children without recursion on vector depth.
-(def xa-xme-raw-elems (x i acc)
-  (if (fx< i 0) acc (xa-xme-raw-elems x (fx- i 1) (cons (vec-ref x i) acc))))
+  (if (vecp x) (xa-be-wasm-caps-push-vec x (fx- (vec-len x) 1) nil) (cdr x)))
 
 ;; Search only as far as AIR's identity bucket window, keeping the cost bounded even for identical contents.
 (def xa-xme-alias-find (entries x fuel)
@@ -850,10 +835,6 @@
     (xa-xme-restore-loop (list (cons 0 (xa-norm-vec-lits forms))) nil 0
       (xa-xme-alias-index aliases (map) -1) (map))))
 
-;; Schedule vector children from right to left so the explicit worklist visits them in source order.
-(def xa-xme-restore-kids (rev stk)
-  (if (null rev) stk (xa-xme-restore-kids (cdr rev) (cons (cons 0 (car rev)) stk))))
-
 ;; Rebuild just the paths to aliases, retaining the first vector object for each referenced ordinal.
 (def xa-xme-restore-loop (stk vals i pending saved)
   (if (null stk)
@@ -880,7 +861,7 @@
                   (xa-xme-restore-loop rest (cons v (cdr p)) i (del pending ord) (put saved ord v))))))))
         ((xa-xme-vec-p x)
          (let* ((kids (xa-xme-vec-elems x)) (resume (cons (cons 2 (list i x kids)) rest)))
-           (xa-xme-restore-loop (xa-xme-restore-kids (reverse kids) resume) vals (fx+ i 1) pending saved)))
+           (xa-xme-restore-loop (xa-ref-ctr-acyc-push (reverse kids) resume) vals (fx+ i 1) pending saved)))
         ((pairp x)
          (xa-xme-restore-loop (cons (cons 0 (car x)) (cons (cons 0 (cdr x)) (cons (cons 1 x) rest))) vals i pending saved))
         (t (xa-xme-restore-loop rest (cons x vals) i pending saved))))))
@@ -1133,9 +1114,6 @@
                 nil
                 (xa-obj-fs-air-closure (xa-append-fast (cdr r) (cdr todo)) idx fn-lbl-map
                   (put vis lbl (if rfx 'fix t)))))))))))
-
-(def- xa-obj-fs-merge-keys (ks dst)
-  (if (null ks) dst (xa-obj-fs-merge-keys (cdr ks) (put dst (car ks) t))))
 
 (def- xa-obj-fs-call-sig-ok-p (params ret-ty)
   (and (xa-be-x64-leaf-sig-ok-td-p params ret-ty nil 0 0)
@@ -1446,7 +1424,7 @@
                   nil
                   (cons (xa-append-fast (list (list 18 5) (list 9 flbl) (list 19 5))
                           (xa-append-fast (xa-be-x64-leaf-ret-conv ret-ty) (list (list 21))))
-                    (xa-obj-fs-merge-keys (map-keys cl) need))))))))
+                    (xa-obj-x64-str-set (map-keys cl) need))))))))
     (if (null cl-res)
       (error (cat "--freestanding requires zero-GC pure-scalar exports (failed on " c-sym ")"))
       (let* ((body0 (car cl-res))
@@ -1626,12 +1604,6 @@
        (and (not (equal (nth 1 ins) 28)) (not (equal (nth 2 ins) 28))
             (not (equal (nth 3 ins) 28)) (not (equal (nth 4 ins) 28))))
       (otherwise nil))))
-
-(def- xa-obj-fs-a64-local-defs (xs m)
-  (if (null xs) m
-    (let ((ins (car xs)))
-      (xa-obj-fs-a64-local-defs (cdr xs)
-        (if (and (pairp ins) (eq (car ins) 'lbl)) (put m (nth 1 ins) t) m)))))
 
 (def- xa-obj-fs-a64-ctl-target (ins)
   (if (not (pairp ins)) nil
@@ -1830,7 +1802,7 @@
     nil
     (let* ((flbl (nth 1 (car ir)))
            (body (xa-obj-fs-a64-strip-loop (cdr ir) nil))
-           (code-ok (xa-obj-fs-a64-local-defs ir need))
+           (code-ok (xa-obj-a64-label-set ir need))
            (blks (xa-obj-fs-a64-split-blks body flbl nil nil))
            (bmap (xa-be-x64-leaf-blk-map blks (map)))
            (nmap (xa-be-x64-leaf-next-map blks (map)))
@@ -1861,7 +1833,7 @@
                 (if (null cl)
                   nil
                   (cons (xa-append-fast (list '(stp-pre 29 30 31 -2) (list 'bl flbl) '(ldp-post 29 30 31 2)) rc)
-                    (xa-obj-fs-merge-keys (map-keys cl) need))))))))
+                    (xa-obj-x64-str-set (map-keys cl) need))))))))
     (if (null cl-res)
       (error (cat "--freestanding requires zero-GC pure-scalar exports (failed on " c-sym ")"))
       (let* ((body (car cl-res))
@@ -1959,7 +1931,7 @@
          (help-ir (xa-obj-fs-a64-emit-helpers u-irs (cdr tr) nil))
          (code-all (xa-append-fast (xa-obj-fs-a64-lifecycle lib-pfx) (xa-append-fast (car tr) help-ir)))
          (data-all (xa-be-a64-x86data-to-a64-loop (xa-obj-fs-data-x64) nil))
-         (def-m (xa-obj-fs-a64-local-defs data-all (xa-obj-fs-a64-local-defs code-all (map))))
+         (def-m (xa-obj-a64-label-set data-all (xa-obj-a64-label-set code-all (map))))
          (ext-syms (xa-obj-fs-a64-ext-refs code-all def-m nil))
          (_z (if (null ext-syms) t
                (error (cat "--freestanding internal error: unresolved AArch64 external symbols: " (str ext-syms)))))

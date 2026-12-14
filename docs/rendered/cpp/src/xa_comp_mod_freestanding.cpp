@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 195 fns, 0 structs | 8 effectful]
+// [Alien pure view (cpp) | 185 fns, 0 structs | 8 effectful]
 
 #include <any>
 #include <cstddef>
@@ -516,9 +516,6 @@ inline int64_t al_sys_unlink(const std::string&) { return 0; }
 [[nodiscard]] AlVal xa_fs_layout_to_gdefs(auto lay, auto acc);
 [[nodiscard]] AlVal xa_fs_layout_to_szmap(auto lay, auto m);
 [[nodiscard]] AlVal xa_fs_find_entry_loop(auto nm, auto lay);
-[[nodiscard]] AlVal xa_fs_fst_list(auto ps, auto acc);
-[[nodiscard]] AlVal xa_fs_build_leaf_set(auto leaves, auto m);
-[[nodiscard]] AlVal xa_fs_cdr_list(auto ps, auto acc);
 [[nodiscard]] AlVal xa_fs_hl_upd_blks(auto ck, auto b, auto idom, auto rn, auto lca_m, auto cnt_m, auto ks);
 
 /// Return true when `av` names a freestanding target (`--target x86-64-none` / `aarch64-none` or alias).
@@ -932,20 +929,6 @@ inline int64_t al_sys_unlink(const std::string&) { return 0; }
   }
 }
 
-/// Find the last `/` index in `s`, or `-1` if absent.
-// local
-[[nodiscard]] AlVal xa_fs_last_slash(auto s, auto i, auto last) {
-  if (i >= al_len(s)) {
-    return last;
-  } else {
-    return xa_fs_last_slash(
-      s,
-      al_fx_add(i, int64_t{1}),
-      al_if((al_at(s, i) == int64_t{47}), [&]() { return i; }, [&]() { return last; })
-    );
-  }
-}
-
 /// Try to resolve symlink target of `p` via `sys-readlink` up to `fuel` hops, returning normalized path.
 // local
 // effects: (!fs-ro !try)
@@ -967,7 +950,7 @@ inline int64_t al_sys_unlink(const std::string&) { return 0; }
         if (al_at_c<0>(tgt) == int64_t{47}) {
           return tgt;
         } else {
-          const auto sl = xa_fs_last_slash(p, int64_t{0}, int64_t{-1});
+          const auto sl = xa_obj_last_slash_loop(p, int64_t{0}, int64_t{-1});
           return al_cat(al_if((sl <= int64_t{0}), [&]() { return "/"; }, [&]() { return al_sub(p, int64_t{0}, sl); }), al_cat("/", tgt));
         }
       }();
@@ -983,7 +966,7 @@ inline int64_t al_sys_unlink(const std::string&) { return 0; }
 [[nodiscard]] AlVal xa_fs_canon_path(auto p, auto cwd) {
   const auto abs = al_if(((al_len(p) > int64_t{0}) && (al_at_c<0>(p) == int64_t{47})), [&]() { return p; }, [&]() { return al_cat(cwd, al_cat("/", p)); });
   const auto norm = xa_fs_norm_segs(xa_fs_split_byte(abs, int64_t{47}, true), nullptr);
-  const auto sl = xa_fs_last_slash(norm, int64_t{0}, int64_t{-1});
+  const auto sl = xa_obj_last_slash_loop(norm, int64_t{0}, int64_t{-1});
   const auto dir = al_if((sl <= int64_t{0}), [&]() { return "/"; }, [&]() { return al_sub(norm, int64_t{0}, sl); });
   const auto base = al_if((sl < int64_t{0}), [&]() { return norm; }, [&]() { return al_sub(norm, al_fx_add(sl, int64_t{1}), al_len(norm)); });
   const auto rdir = xa_fs_resolve_link(dir, int64_t{8});
@@ -1062,21 +1045,6 @@ inline int64_t al_sys_unlink(const std::string&) { return 0; }
   }
 }
 
-/// Push `(name . (depth . vis))` worklist entries in reverse so they pop in exact argument order.
-// local
-[[nodiscard]] AlVal xa_fs_qdef_push_work(auto names, auto depth, auto vis, auto stk) {
-  if (al_is_null(names)) {
-    return stk;
-  } else {
-    return xa_fs_qdef_push_work(
-      al_tail(names),
-      depth,
-      vis,
-      al_cons(al_list(al_head(names), depth, vis), stk)
-    );
-  }
-}
-
 /// Resolve `--quoted-def` names via closed 2-shape syntactic extraction (depth <= 16, expanded forms <= 4096).
 // local
 [[nodiscard]] AlVal xa_fs_extract_qdefs_loop(auto stk, auto dm, auto dups, auto cnt, auto acc) {
@@ -1131,7 +1099,7 @@ inline int64_t al_sys_unlink(const std::string&) { return 0; }
           throw std::runtime_error(al_str("freestanding: --quoted-def expansion budget exceeded (4096)"));
         } else {
           return xa_fs_extract_qdefs_loop(
-            xa_fs_qdef_push_work(
+            xa_pure_push_items(
               al_reverse(subs),
               al_fx_add(depth, int64_t{1}),
               al_put(vis, nm, true),
@@ -1154,7 +1122,7 @@ inline int64_t al_sys_unlink(const std::string&) { return 0; }
 // local
 [[nodiscard]] AlVal xa_fs_extract_qdefs(auto all_forms, auto qnames) {
   const auto ix = xa_fs_index_defs(all_forms, AlMap{}, AlMap{});
-  const auto stk = xa_fs_qdef_push_work(al_reverse(qnames), int64_t{0}, AlMap{}, nullptr);
+  const auto stk = xa_pure_push_items(al_reverse(qnames), int64_t{0}, AlMap{}, nullptr);
   return xa_fs_extract_qdefs_loop(stk, al_head(ix), al_tail(ix), int64_t{0}, nullptr);
 }
 
@@ -2045,20 +2013,6 @@ inline int64_t al_sys_unlink(const std::string&) { return 0; }
   }
 }
 
-/// Build set of saved byte offsets from `saved-m` (`reg -> off`) for ISR body save-slot write protection.
-// local
-[[nodiscard]] AlVal xa_fs_saved_off_set(auto ks, auto saved_m, auto acc) {
-  if (al_is_null(ks)) {
-    return acc;
-  } else {
-    return xa_fs_saved_off_set(
-      al_tail(ks),
-      saved_m,
-      al_put(acc, al_get(saved_m, al_head(ks)), true)
-    );
-  }
-}
-
 /// True when x86-64 instruction `ins` writes memory through `rbp` (reg 5) at offset `off` in `soff-m` (or indexed `rbp`).
 // local
 [[nodiscard]] AlVal xa_fs_x64_clobbers_slot_p(auto ins, auto soff_m) {
@@ -2332,7 +2286,7 @@ inline int64_t al_sys_unlink(const std::string&) { return 0; }
     const auto loc_m = xa_fs_x64_local_lbls(ir, AlMap{});
     const auto pro = al_if(al_truthy(isr_p), [&]() { return xa_fs_x64_isr_pro(ir, int64_t{0}, AlMap{}, int64_t{0}); }, [&]() { return nullptr; });
     const auto saved_m = al_if(al_truthy(isr_p), [&]() { return al_nth(int64_t{1}, pro); }, [&]() { return AlMap{}; });
-    const auto soff_m = al_if(al_truthy(isr_p), [&]() { return xa_fs_saved_off_set(al_map_keys(saved_m), saved_m, AlMap{}); }, [&]() { return AlMap{}; });
+    const auto soff_m = al_if(al_truthy(isr_p), [&]() { return xa_obj_wasm_pp_aliased_srcs(al_map_keys(saved_m), saved_m, AlMap{}); }, [&]() { return AlMap{}; });
     const auto body_xs = al_if(al_truthy(isr_p), [&]() { return al_nth(int64_t{2}, pro); }, [&]() { return nullptr; });
     const auto ar = xa_fs_audit_x64_fn_loop(
       ir,
@@ -2498,20 +2452,6 @@ inline int64_t al_sys_unlink(const std::string&) { return 0; }
   }
 }
 
-/// Collect local label definitions `(lbl L)` inside one AArch64 leaf IR list.
-// local
-[[nodiscard]] AlVal xa_fs_a64_local_lbls(auto xs, auto m) {
-  if (al_is_null(xs)) {
-    return m;
-  } else {
-    const auto ins = al_head(xs);
-    return xa_fs_a64_local_lbls(
-      al_tail(xs),
-      al_if((al_is_pair(ins) && al_eq(al_head(ins), al_sym("lbl"))), [&]() { return al_put(m, al_nth(int64_t{1}, ins), true); }, [&]() { return m; })
-    );
-  }
-}
-
 /// Return list of GPR register numbers touched by AArch64 instruction `ins` (excluding immediates/labels/FP regs).
 // local
 [[nodiscard]] AlVal xa_fs_a64_gpr_ops(auto ins) {
@@ -2556,18 +2496,6 @@ inline int64_t al_sys_unlink(const std::string&) { return 0; }
     return al_list(al_nth(int64_t{2}, ins));
   } else {
     return al_list(al_nth(int64_t{1}, ins));
-  }
-}
-
-/// True when any integer in `rs` equals `target-r`.
-// local
-[[nodiscard]] AlVal xa_fs_int_in_p(auto rs, auto target_r) {
-  if (al_is_null(rs)) {
-    return nullptr;
-  } else if (al_equal(al_head(rs), target_r)) {
-    return true;
-  } else {
-    return xa_fs_int_in_p(al_tail(rs), target_r);
   }
 }
 
@@ -2833,14 +2761,14 @@ inline int64_t al_sys_unlink(const std::string&) { return 0; }
     }();
     const auto gops = xa_fs_a64_gpr_ops(ins);
     [[maybe_unused]] const auto _x28 = [&]() -> AlVal {
-      if (al_truthy(xa_fs_int_in_p(gops, int64_t{28}))) {
+      if (al_truthy(xa_tgt_impl_has_p(gops, int64_t{28}))) {
         throw std::runtime_error(al_str(al_cat("freestanding MIR audit: TC register x28 forbidden in ", fn_nm)));
       } else {
         return true;
       }
     }();
     [[maybe_unused]] const auto _x18 = [&]() -> AlVal {
-      if (al_truthy(isr_p) && al_truthy(xa_fs_int_in_p(gops, int64_t{18}))) {
+      if (al_truthy(isr_p) && al_truthy(xa_tgt_impl_has_p(gops, int64_t{18}))) {
         throw std::runtime_error(al_str(al_cat("freestanding MIR audit: x18 forbidden in (attrs isr) leaf ", fn_nm)));
       } else {
         return true;
@@ -2966,10 +2894,10 @@ inline int64_t al_sys_unlink(const std::string&) { return 0; }
         throw std::runtime_error(al_str(al_cat("freestanding MIR audit: AArch64 leaf entry label mismatch for ", fn_nm)));
       }
     }();
-    const auto loc_m = xa_fs_a64_local_lbls(ir, AlMap{});
+    const auto loc_m = xa_obj_a64_label_set(ir, AlMap{});
     const auto pro = al_if(al_truthy(isr_p), [&]() { return xa_fs_a64_isr_pro(ir, AlMap{}, int64_t{0}); }, [&]() { return nullptr; });
     const auto saved_m = al_if(al_truthy(isr_p), [&]() { return al_head(pro); }, [&]() { return AlMap{}; });
-    const auto soff_m = al_if(al_truthy(isr_p), [&]() { return xa_fs_saved_off_set(al_map_keys(saved_m), saved_m, AlMap{}); }, [&]() { return AlMap{}; });
+    const auto soff_m = al_if(al_truthy(isr_p), [&]() { return xa_obj_wasm_pp_aliased_srcs(al_map_keys(saved_m), saved_m, AlMap{}); }, [&]() { return AlMap{}; });
     const auto body_xs = al_if(al_truthy(isr_p), [&]() { return al_tail(pro); }, [&]() { return nullptr; });
     const auto clob = xa_fs_audit_a64_fn_loop(
       ir,
@@ -3641,35 +3569,13 @@ inline int64_t al_sys_unlink(const std::string&) { return 0; }
   }
 }
 
-/// Find the maximum integer local label in `xs` (so synthetic labels for fallthrough return-stub merging never collide).
-// local
-[[nodiscard]] AlVal xa_fs_x64_max_lbl(auto xs, auto mx) {
-  if (al_is_null(xs)) {
-    return mx;
-  } else {
-    const auto ins = al_head(xs);
-    return xa_fs_x64_max_lbl(
-      al_tail(xs),
-      [&]() -> AlVal {
-        if ((al_head(ins) == int64_t{0}) &&
-          al_is_int(al_nth(int64_t{1}, ins)) &&
-          (al_nth(int64_t{1}, ins) > mx)) {
-          return al_nth(int64_t{1}, ins);
-        } else {
-          return mx;
-        }
-      }()
-    );
-  }
-}
-
 /// Find the maximum integer local label across all x86-64 leaf IR lists in `irs`.
 // local
 [[nodiscard]] AlVal xa_fs_x64_max_lbl_all(auto irs, auto mx) {
   if (al_is_null(irs)) {
     return mx;
   } else {
-    return xa_fs_x64_max_lbl_all(al_tail(irs), xa_fs_x64_max_lbl(al_head(irs), mx));
+    return xa_fs_x64_max_lbl_all(al_tail(irs), xa_be_x64_sp_max_lbl(al_head(irs), mx));
   }
 }
 
@@ -4992,22 +4898,10 @@ inline int64_t al_sys_unlink(const std::string&) { return 0; }
   ));
 }
 
-/// True when string `s` appears in string list `xs`.
-// local
-[[nodiscard]] AlVal xa_fs_str_in_p(auto s, auto xs) {
-  if (al_is_null(xs)) {
-    return nullptr;
-  } else if (al_equal(s, al_head(xs))) {
-    return true;
-  } else {
-    return xa_fs_str_in_p(s, al_tail(xs));
-  }
-}
-
 /// True when `s` is a C99 or C++20 reserved keyword.
 // local
 [[nodiscard]] AlVal xa_fs_c_keyword_p(auto s) {
-  return xa_fs_str_in_p(
+  return xa_air_dual_str_mem_p(
     s,
     sexp(
       "alignas",
@@ -5115,7 +5009,7 @@ inline int64_t al_sys_unlink(const std::string&) { return 0; }
 /// True when `s` collides with a standard `<stdint.h>` typedef or macro name.
 // local
 [[nodiscard]] AlVal xa_fs_stdint_ident_p(auto s) {
-  return xa_fs_str_in_p(
+  return xa_air_dual_str_mem_p(
     s,
     sexp(
       "int8_t",
@@ -5294,7 +5188,7 @@ inline int64_t al_sys_unlink(const std::string&) { return 0; }
 /// Derive header include guard `ALIEN_S_<GUARD>_H` from header output path `hdr-path`.
 // local
 [[nodiscard]] AlVal xa_fs_header_guard(auto hdr_path) {
-  const auto sl = xa_fs_last_slash(hdr_path, int64_t{0}, int64_t{-1});
+  const auto sl = xa_obj_last_slash_loop(hdr_path, int64_t{0}, int64_t{-1});
   const auto base = al_if((sl < int64_t{0}), [&]() { return hdr_path; }, [&]() { return al_sub(hdr_path, al_fx_add(sl, int64_t{1}), al_len(hdr_path)); });
   const auto raw = xa_fs_guard_tok_loop(base, int64_t{0}, al_len(base), nullptr, nullptr);
   const auto trim = [&]() -> AlVal {
@@ -5768,7 +5662,7 @@ inline int64_t al_sys_unlink(const std::string&) { return 0; }
   if (al_equal(isa, "x86-64")) {
     return al_bytes_concat(al_list(
       "(xa-air-mir-dump \"x64-alien-s\" nil nil\n(\n",
-      xa_fs_mir_x64_entries(prepped, leaves, xa_fs_build_leaf_set(leaves, AlMap{}), nullptr),
+      xa_fs_mir_x64_entries(prepped, leaves, xa_air_sroa_defs_dsts(leaves, AlMap{}), nullptr),
       "))\n"
     ));
   } else {
@@ -5817,19 +5711,9 @@ inline int64_t al_sys_unlink(const std::string&) { return 0; }
         al_cons(al_cons(tmp, dst), staged)
       );
     } else {
-      (void)(xa_fs_cleanup_tmps(al_cons(tmp, xa_fs_fst_list(staged, nullptr))));
+      (void)(xa_fs_cleanup_tmps(al_cons(tmp, xa_ffi_cstr_saved_regs(staged, nullptr))));
       throw std::runtime_error(al_str(al_cat("freestanding: failed staging output ", al_cat(dst, al_cat(": ", al_str(al_if(al_is_vec(r), [&]() { return al_at_c<1>(r); }, [&]() { return r; })))))));
     }
-  }
-}
-
-/// Extract list of `car`s from a list of pairs.
-// local
-[[nodiscard]] AlVal xa_fs_fst_list(auto ps, auto acc) {
-  if (al_is_null(ps)) {
-    return acc;
-  } else {
-    return xa_fs_fst_list(al_tail(ps), al_cons(al_head(al_head(ps)), acc));
   }
 }
 
@@ -5849,7 +5733,7 @@ inline int64_t al_sys_unlink(const std::string&) { return 0; }
     if (al_is_vec(r) && al_eq(al_at_c<0>(r), al_sym("ok"))) {
       return xa_fs_publish_staged(al_tail(staged));
     } else {
-      (void)(xa_fs_cleanup_tmps(xa_fs_fst_list(staged, nullptr)));
+      (void)(xa_fs_cleanup_tmps(xa_ffi_cstr_saved_regs(staged, nullptr)));
       throw std::runtime_error(al_str(al_cat("freestanding: failed publishing output ", al_cat(dst, al_cat(": ", al_str(al_if(al_is_vec(r), [&]() { return al_at_c<1>(r); }, [&]() { return r; })))))));
     }
   }
@@ -5877,19 +5761,6 @@ inline int64_t al_sys_unlink(const std::string&) { return 0; }
     return xa_fs_build_call_set(
       al_tail(leaves),
       is_x64,
-      al_put(m, al_nth(int64_t{0}, al_head(leaves)), true)
-    );
-  }
-}
-
-/// Build set of raw leaf names in the module.
-// local
-[[nodiscard]] AlVal xa_fs_build_leaf_set(auto leaves, auto m) {
-  if (al_is_null(leaves)) {
-    return m;
-  } else {
-    return xa_fs_build_leaf_set(
-      al_tail(leaves),
       al_put(m, al_nth(int64_t{0}, al_head(leaves)), true)
     );
   }
@@ -6088,7 +5959,7 @@ inline int64_t al_sys_unlink(const std::string&) { return 0; }
       return xa_fs_a64_prep_leaves(raw_irs, nullptr);
     }
   }();
-  const auto audit_irs = xa_fs_cdr_list(prepped, nullptr);
+  const auto audit_irs = xa_air_opt_par_strip_idx(prepped, nullptr);
   [[maybe_unused]] const auto _ma = xa_fs_audit_mir(audit_irs, leaves, isa, call_m, allow_priv, allow_fp, ext_trap_p);
   const auto has_oob = xa_fs_any_oob_p(prepped, is_x64);
   const auto lay_res = xa_fs_layout_leaves(
@@ -6112,16 +5983,6 @@ inline int64_t al_sys_unlink(const std::string&) { return 0; }
     trap_sym
   );
   return al_list(prepped, has_oob, al_nth(int64_t{1}, lay_res), enc);
-}
-
-/// Extract list of `cdr`s from a list of pairs in order.
-// local
-[[nodiscard]] AlVal xa_fs_cdr_list(auto ps, auto acc) {
-  if (al_is_null(ps)) {
-    return al_reverse(acc);
-  } else {
-    return xa_fs_cdr_list(al_tail(ps), al_cons(al_tail(al_head(ps)), acc));
-  }
 }
 
 /// Assemble all requested output `(path . bytes)` pairs before any file is written.
@@ -6379,7 +6240,7 @@ inline int64_t al_sys_unlink(const std::string&) { return 0; }
     const auto k = [&]() -> AlVal {
       if (al_equal(op, "l.add") &&
         al_is_pair(dsts) &&
-        al_equal(al_str(xa_air_v_dst_type(al_head(dsts))), "i64") &&
+        al_equal(al_str(xa_air_v_param_type(al_head(dsts))), "i64") &&
         al_is_pair(args) &&
         al_is_pair(al_tail(args)) &&
         al_equal(al_nth(int64_t{1}, args), sexp(al_sym("imm-i"), int64_t{0})) &&
@@ -6849,7 +6710,7 @@ inline int64_t al_sys_unlink(const std::string&) { return 0; }
     const auto k = [&]() -> AlVal {
       if (al_equal(op, "l.add") &&
         al_is_pair(dsts) &&
-        al_equal(al_str(xa_air_v_dst_type(al_head(dsts))), "i64") &&
+        al_equal(al_str(xa_air_v_param_type(al_head(dsts))), "i64") &&
         al_is_pair(args) &&
         al_is_pair(al_tail(args)) &&
         al_equal(al_nth(int64_t{1}, args), sexp(al_sym("imm-i"), int64_t{0})) &&
@@ -7157,7 +7018,13 @@ inline int64_t al_sys_unlink(const std::string&) { return 0; }
       throw std::runtime_error(al_str(al_cat("freestanding AIR verify failed: ", xa_air_drv_join_errs(al_nth(int64_t{1}, vr), ""))));
     }
   }();
-  const auto priv_m = xa_fs_audit_lmod(lmod, isa, xa_fs_build_leaf_set(leaves, AlMap{}), allow_priv, allow_fp);
+  const auto priv_m = xa_fs_audit_lmod(
+    lmod,
+    isa,
+    xa_air_sroa_defs_dsts(leaves, AlMap{}),
+    allow_priv,
+    allow_fp
+  );
   const auto be = xa_fs_compile_backend(lmod, leaves, priv_m, cfg);
   const auto outs = xa_fs_build_outputs(
     cfg,

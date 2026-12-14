@@ -979,7 +979,7 @@ xa_air_v_last_arg(Args) ->
 xa_air_v_any_ptr_dst_p(Dsts) ->
     case (Dsts =:= nil orelse Dsts =:= []) of
         true -> nil;
-        false -> case al_truthy(xa_air_v_type_is_p(xa_air_v_dst_type(al_car(Dsts)), "ptr")) of
+        false -> case al_truthy(xa_air_v_type_is_p(xa_air_v_param_type(al_car(Dsts)), "ptr")) of
             true -> true;
             false -> xa_air_v_any_ptr_dst_p(al_cdr(Dsts))
         end
@@ -1065,7 +1065,7 @@ xa_air_v_check_tc_op(Opstr, Args, Dsts, Valtbl, PrivP, FnName, BlkName, Src, Err
                                         true ->
                                             case (is_list(Dsts) andalso Dsts =/= []) of
                                                 true ->
-                                                    xa_air_v_type_is_p(xa_air_v_dst_type(al_car(Dsts)), "i64");
+                                                    xa_air_v_type_is_p(xa_air_v_param_type(al_car(Dsts)), "i64");
                                                 false -> nil
                                             end;
                                         false -> nil
@@ -1095,7 +1095,7 @@ xa_air_v_check_tc_op(Opstr, Args, Dsts, Valtbl, PrivP, FnName, BlkName, Src, Err
                             end,
                             E2 = case (is_list(Dsts) andalso Dsts =/= []) of
                                 true ->
-                                    Dty = xa_air_v_dst_type(al_car(Dsts)),
+                                    Dty = xa_air_v_param_type(al_car(Dsts)),
                                     Ea = case ((not al_truthy(xa_air_v_type_is_p(Dty, "ptr"))) andalso
                                         ((Mty =:= nil orelse Mty =:= []) orelse al_truthy(xa_air_type_eq_p(Dty, Mty)))) of
                                         true -> E1;
@@ -1580,7 +1580,7 @@ xa_air_v_check_call_sig_rets(Dsts, Frets, Idx, Cname, FnName, BlkName, Src, Opst
                 Src,
                 xa_cat4(Opstr, " to ", Cname, " return arity mismatch")
             );
-            false -> Dty = xa_air_v_dst_type(al_car(Dsts)),
+            false -> Dty = xa_air_v_param_type(al_car(Dsts)),
             Rty = al_car(Frets),
             E1 = case ((not (Dty =:= nil orelse Dty =:= [])) andalso
                 (not (Rty =:= nil orelse Rty =:= [])) andalso
@@ -1810,7 +1810,7 @@ xa_air_v_check_inst_typing_mem(Inst, Valtbl, Blocks, DataMap, FnMap, PrivP, FnNa
     Src = xa_air_inst_src(Inst),
     Ndsts = xa_list_len(Dsts),
     D0ty = case (is_list(Dsts) andalso Dsts =/= []) of
-        true -> xa_air_v_dst_type(al_car(Dsts));
+        true -> xa_air_v_param_type(al_car(Dsts));
         false -> nil
     end,
     case ((Opstr =:= "l.load") orelse
@@ -2133,7 +2133,7 @@ xa_air_v_check_inst_typing_conv(Inst, Valtbl, Blocks, DataMap, FnMap, PrivP, FnN
     Src = xa_air_inst_src(Inst),
     Ndsts = xa_list_len(Dsts),
     D0ty = case (is_list(Dsts) andalso Dsts =/= []) of
-        true -> xa_air_v_dst_type(al_car(Dsts));
+        true -> xa_air_v_param_type(al_car(Dsts));
         false -> nil
     end,
     case (Opstr =:= "l.bitcast") of
@@ -2393,8 +2393,8 @@ xa_air_v_check_inst_typing_conv(Inst, Valtbl, Blocks, DataMap, FnMap, PrivP, FnN
                                         (Opstr =:= "l.add.c") orelse
                                         (Opstr =:= "l.sub.c")) of
                                         true -> E1_8 = case ((Ndsts =:= 2) andalso
-                                            al_truthy(xa_air_v_type_is_p(xa_air_v_dst_type(al_nth(0, Dsts)), "i64")) andalso
-                                            al_truthy(xa_air_v_type_is_p(xa_air_v_dst_type(al_nth(1, Dsts)), "b1"))) of
+                                            al_truthy(xa_air_v_type_is_p(xa_air_v_param_type(al_nth(0, Dsts)), "i64")) andalso
+                                            al_truthy(xa_air_v_type_is_p(xa_air_v_param_type(al_nth(1, Dsts)), "b1"))) of
                                             true -> Errs;
                                             false -> xa_air_v_push_err(Errs, FnName, BlkName, Src, (Opstr ++ " must have dsts (i64 b1)"))
                                         end,
@@ -2453,7 +2453,7 @@ xa_air_v_check_inst_typing_cmp(Inst, Valtbl, Blocks, DataMap, FnMap, PrivP, FnNa
     Src = xa_air_inst_src(Inst),
     Ndsts = xa_list_len(Dsts),
     D0ty = case (is_list(Dsts) andalso Dsts =/= []) of
-        true -> xa_air_v_dst_type(al_car(Dsts));
+        true -> xa_air_v_param_type(al_car(Dsts));
         false -> nil
     end,
     case ((Opstr =:= "l.eq") orelse
@@ -2736,7 +2736,7 @@ xa_air_v_check_inst_typing_h(Inst, Valtbl, Blocks, DataMap, FnMap, PrivP, FnName
     Src = xa_air_inst_src(Inst),
     Ndsts = xa_list_len(Dsts),
     D0ty = case (is_list(Dsts) andalso Dsts =/= []) of
-        true -> xa_air_v_dst_type(al_car(Dsts));
+        true -> xa_air_v_param_type(al_car(Dsts));
         false -> nil
     end,
     case (Opstr =:= "h.refine") of
@@ -2953,7 +2953,7 @@ xa_air_v_check_inst_typing_vec_a(Inst, Valtbl, Blocks, DataMap, FnMap, PrivP, Fn
     Src = xa_air_inst_src(Inst),
     Ndsts = xa_list_len(Dsts),
     D0ty = case (is_list(Dsts) andalso Dsts =/= []) of
-        true -> xa_air_v_dst_type(al_car(Dsts));
+        true -> xa_air_v_param_type(al_car(Dsts));
         false -> nil
     end,
     case (Opstr =:= "v.load") of
@@ -3183,7 +3183,7 @@ xa_air_v_check_inst_typing_vec_b(Inst, Valtbl, Blocks, DataMap, FnMap, PrivP, Fn
     Src = xa_air_inst_src(Inst),
     Ndsts = xa_list_len(Dsts),
     D0ty = case (is_list(Dsts) andalso Dsts =/= []) of
-        true -> xa_air_v_dst_type(al_car(Dsts));
+        true -> xa_air_v_param_type(al_car(Dsts));
         false -> nil
     end,
     case (Opstr =:= "v.extract") of
@@ -3379,7 +3379,7 @@ xa_air_v_check_inst_typing_misc(Inst, Valtbl, Blocks, DataMap, FnMap, PrivP, FnN
     Src = xa_air_inst_src(Inst),
     Ndsts = xa_list_len(Dsts),
     D0ty = case (is_list(Dsts) andalso Dsts =/= []) of
-        true -> xa_air_v_dst_type(al_car(Dsts));
+        true -> xa_air_v_param_type(al_car(Dsts));
         false -> nil
     end,
     case (Opstr =:= "l.clo.self") of
@@ -3564,7 +3564,7 @@ xa_air_v_check_inst_typing_sys(Inst, Valtbl, Blocks, DataMap, FnMap, PrivP, FnNa
     Src = xa_air_inst_src(Inst),
     Ndsts = xa_list_len(Dsts),
     D0ty = case (is_list(Dsts) andalso Dsts =/= []) of
-        true -> xa_air_v_dst_type(al_car(Dsts));
+        true -> xa_air_v_param_type(al_car(Dsts));
         false -> nil
     end,
     case (Opstr =:= "l.sys") of
@@ -3733,7 +3733,7 @@ xa_air_v_check_inst_typing_sys(Inst, Valtbl, Blocks, DataMap, FnMap, PrivP, FnNa
 xa_air_v_uniform_dsts_p(Dsts, Ty) ->
     case (Dsts =:= nil orelse Dsts =:= []) of
         true -> true;
-        false -> case al_truthy(xa_air_v_type_is_p(xa_air_v_dst_type(al_car(Dsts)), Ty)) of
+        false -> case al_truthy(xa_air_v_type_is_p(xa_air_v_param_type(al_car(Dsts)), Ty)) of
             true -> xa_air_v_uniform_dsts_p(al_cdr(Dsts), Ty);
             false -> nil
         end
@@ -4021,7 +4021,7 @@ xa_air_v_extra_typing_p(Op, Args, Dsts, Valtbl, DataMap, FnMap) ->
                                                                     case al_null(al_cdr(Dsts)) of
                                                                         true ->
                                                                             begin
-                                                                                Ty = xa_air_v_dst_type(al_car(Dsts)),
+                                                                                Ty = xa_air_v_param_type(al_car(Dsts)),
                                                                                 case xa_air_v_type_is_p(Ty, "b1") of
                                                                                     AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
                                                                                     _ ->
@@ -4236,7 +4236,7 @@ xa_air_v_check_ext_call(Args, Dsts, Valtbl, FnName, BlkName, Src, Opstr, Errs) -
     E2 = case ((is_list(Dsts) andalso Dsts =/= []) andalso al_pairp(al_cdr(Dsts))) of
         true -> xa_air_v_push_err(E1, FnName, BlkName, Src, (Opstr ++ " supports at most 1 return value"));
         false -> case (is_list(Dsts) andalso Dsts =/= []) of
-            true -> Rty = xa_air_v_dst_type(al_car(Dsts)),
+            true -> Rty = xa_air_v_param_type(al_car(Dsts)),
             case (al_truthy(xa_air_v_type_is_p(Rty, "i64")) orelse
                 al_truthy(xa_air_v_type_is_p(Rty, "ptr")) orelse
                 al_truthy(xa_air_v_type_is_p(Rty, "f64")) orelse
@@ -4385,7 +4385,7 @@ xa_air_v_reg_check_dsts(Dsts, B, I, Valtbl, SeenDefs, Fmask, FnName, BlkName, Sr
         false ->
             D = al_car(Dsts),
             Nm = xa_air_v_dst_name(D),
-            Ty = xa_air_v_dst_type(D),
+            Ty = xa_air_v_param_type(D),
             E0 = case (not al_truthy(xa_sb_has_p(Nm, SeenDefs))) of
                 true -> Errs;
                 false -> xa_air_v_push_err(Errs, FnName, BlkName, Src, ("Duplicate SSA definition of " ++ al_str(Nm)))

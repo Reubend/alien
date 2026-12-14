@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 258 fns, 0 structs | 3 effectful]
+// [Alien pure view (cpp) | 251 fns, 0 structs | 3 effectful]
 
 #include <any>
 #include <cstddef>
@@ -413,7 +413,6 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
 [[nodiscard]] AlVal xa_tr_all_supers(auto tlow, auto ctx);
 [[nodiscard]] AlVal xa_tr_add_trait_1(auto f, auto ctx);
 [[nodiscard]] AlVal xa_tr_ctr_binds(auto tps, auto ips, auto acc);
-[[nodiscard]] AlVal xa_tr_rev_onto(auto acc, auto tail);
 [[nodiscard]] AlVal xa_tr_chk_ctr_capture(auto cs, auto tps, auto ips, auto mdisp, auto tdisp, auto tydisp, auto tn);
 [[nodiscard]] AlVal xa_tr_pname_set(auto tps, auto acc);
 [[nodiscard]] AlVal xa_tr_ctr_capture_hit(auto cs, auto tset, auto iset, auto refs, auto tn);
@@ -438,8 +437,6 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
 [[nodiscard]] AlVal xa_tr_psuper_ok_p(auto slow, auto ty, auto cps, auto ctx);
 [[nodiscard]] AlVal xa_tr_entail_args(auto stps, auto targs, auto cps, auto ctx);
 [[nodiscard]] AlVal xa_tr_entail_one(auto need, auto a, auto cps, auto ctx);
-[[nodiscard]] AlVal xa_tr_cp_assoc(auto nm, auto cps);
-[[nodiscard]] AlVal xa_tr_traits_cover_p(auto need, auto have);
 [[nodiscard]] AlVal xa_tr_meta_params(auto ps, auto acc);
 [[nodiscard]] AlVal xa_tr_impl_meta_methods(auto ds, auto tlow, auto tylow, auto bp, auto acc);
 [[nodiscard]] AlVal xa_tr_cons_meta(auto m, auto acc);
@@ -453,7 +450,6 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
 [[nodiscard]] AlVal xa_tgx_frees_keep(auto ks, auto dtab, auto acc);
 [[nodiscard]] AlVal xa_tgx_iface_records_core(auto forms0, auto ifm, auto pins, auto privmap);
 [[nodiscard]] AlVal xa_tgx_meta_p(auto m);
-[[nodiscard]] AlVal xa_tgx_all_syms_p(auto xs);
 [[nodiscard]] AlVal xa_tgx_valid_name_p(auto nm);
 [[nodiscard]] AlVal xa_tgx_has_body_p(auto xs);
 [[nodiscard]] AlVal xa_tgx_cap_spec_p(auto x);
@@ -780,7 +776,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
   if (al_is_null(xs)) {
     return al_reverse(acc);
   } else if (al_is_null(al_is_pair(xs))) {
-    return xa_tr_rev_onto(acc, xs);
+    return xa_obj_wasm_bs(acc, xs);
   } else {
     return xa_tr_unstruct_list(al_tail(xs), tvs, al_cons(xa_tr_unstruct(al_head(xs), tvs), acc));
   }
@@ -822,7 +818,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
   } else if (al_truthy(xa_rec_type_p(ty)) && al_is_null(al_tail(ty))) {
     return xa_tr_zenc(al_string_downcase(al_str(al_head(ty))));
   } else if (al_is_pair(ty) &&
-    al_truthy(xa_proper_list_p(ty)) &&
+    al_truthy(xa_asm_proper_list_p(ty)) &&
     al_is_sym(al_head(ty)) &&
     (!al_is_null(al_head(ty))) &&
     al_is_pair(al_tail(ty))) {
@@ -1132,22 +1128,11 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
   }
 }
 
-/// Tests membership of one effect name inside a normalized clause.
-[[nodiscard]] AlVal xa_tr_eff_member_p(auto e, auto xs) {
-  if (al_is_null(xs)) {
-    return nullptr;
-  } else if (al_equal(e, al_head(xs))) {
-    return true;
-  } else {
-    return xa_tr_eff_member_p(e, al_tail(xs));
-  }
-}
-
 /// Tests that every effect of the first clause appears in the second.
 [[nodiscard]] AlVal xa_tr_eff_subset_p(auto as, auto bs) {
   if (al_is_null(as)) {
     return true;
-  } else if (al_truthy(xa_tr_eff_member_p(al_head(as), bs))) {
+  } else if (al_truthy(xa_air_dual_str_mem_p(al_head(as), bs))) {
     return xa_tr_eff_subset_p(al_tail(as), bs);
   } else {
     return nullptr;
@@ -1163,7 +1148,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
 /// the name a contract gives the return value: carried onto an impl, an `ensures` clause would read the argument.
 [[nodiscard]] AlVal xa_tr_parse_param(auto p, auto mdisp, auto tdisp) {
   if (al_is_pair(p) &&
-    al_truthy(xa_proper_list_p(p)) &&
+    al_truthy(xa_asm_proper_list_p(p)) &&
     al_is_sym(al_head(p)) &&
     al_is_pair(al_tail(p)) &&
     al_is_null(al_tail(al_tail(p)))) {
@@ -1295,7 +1280,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
     return true;
   } else if (al_is_pair(cs) &&
     al_is_pair(al_head(cs)) &&
-    al_truthy(xa_proper_list_p(al_head(cs))) &&
+    al_truthy(xa_asm_proper_list_p(al_head(cs))) &&
     al_is_sym(al_head(al_head(cs))) &&
     al_is_pair(al_tail(al_head(cs))) &&
     al_truthy(xa_str_in(
@@ -1316,7 +1301,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
 [[nodiscard]] AlVal xa_tr_parse_method(auto m, auto tdisp, auto tp) {
   [[maybe_unused]] const auto _sh = [&]() -> AlVal {
     if (al_is_pair(m) &&
-      al_truthy(xa_proper_list_p(m)) &&
+      al_truthy(xa_asm_proper_list_p(m)) &&
       al_is_sym(al_head(m)) &&
       (!al_is_null(al_head(m))) &&
       al_is_pair(al_tail(m))) {
@@ -1389,7 +1374,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
     al_is_pair(m),
     [&]() -> AlVal {
       return al_and(
-        xa_proper_list_p(m),
+        xa_asm_proper_list_p(m),
         [&]() -> AlVal {
           return al_and(
             al_is_sym(al_head(m)),
@@ -1595,7 +1580,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
     }();
     const auto spec = al_nth(int64_t{1}, xs);
     [[maybe_unused]] const auto _s = [&]() -> AlVal {
-      if (al_is_pair(spec) && al_truthy(xa_proper_list_p(spec))) {
+      if (al_is_pair(spec) && al_truthy(xa_asm_proper_list_p(spec))) {
         return true;
       } else {
         throw std::runtime_error(al_str(al_cat("Trait error: trait ", al_cat(disp, " has a malformed :super clause"))));
@@ -1612,7 +1597,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
 [[nodiscard]] AlVal xa_tr_super_name(auto e, auto disp, auto tp, auto low, auto ctx) {
   [[maybe_unused]] const auto _sh = [&]() -> AlVal {
     if (al_is_pair(e) &&
-      al_truthy(xa_proper_list_p(e)) &&
+      al_truthy(xa_asm_proper_list_p(e)) &&
       al_is_sym(al_head(e)) &&
       (!al_is_null(al_head(e))) &&
       al_is_pair(al_tail(e)) &&
@@ -1648,7 +1633,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
     }
   }();
   [[maybe_unused]] const auto _cy = [&]() -> AlVal {
-    if (al_truthy(xa_tr_eff_member_p(low, xa_tr_all_supers(slow, ctx)))) {
+    if (al_truthy(xa_air_dual_str_mem_p(low, xa_tr_all_supers(slow, ctx)))) {
       throw std::runtime_error(al_str(al_cat("Trait error: supertrait cycle between ", al_cat(disp, al_cat(" and ", sdisp)))));
     } else {
       return true;
@@ -1669,7 +1654,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
       tp,
       low,
       ctx,
-      al_if(al_truthy(xa_tr_eff_member_p(s, acc)), [&]() { return acc; }, [&]() { return al_cons(s, acc); })
+      al_if(al_truthy(xa_air_dual_str_mem_p(s, acc)), [&]() { return acc; }, [&]() { return al_cons(s, acc); })
     );
   }
 }
@@ -1737,9 +1722,9 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
 [[nodiscard]] AlVal xa_tr_add_trait_1(auto f, auto ctx) {
   const auto hdr = al_if(al_is_pair(al_tail(f)), [&]() { return al_nth(int64_t{1}, f); }, [&]() { return nullptr; });
   [[maybe_unused]] const auto _sh = [&]() -> AlVal {
-    if (al_truthy(xa_proper_list_p(f)) &&
+    if (al_truthy(xa_asm_proper_list_p(f)) &&
       al_is_pair(hdr) &&
-      al_truthy(xa_proper_list_p(hdr)) &&
+      al_truthy(xa_asm_proper_list_p(hdr)) &&
       al_is_sym(al_head(hdr))) {
       return true;
     } else {
@@ -2018,7 +2003,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
     const auto want = xa_tr_subst_tp(al_tail(al_head(tps)), tp, tysym);
     [[maybe_unused]] const auto _sh = [&]() -> AlVal {
       if (al_is_pair(ip) &&
-        al_truthy(xa_proper_list_p(ip)) &&
+        al_truthy(xa_asm_proper_list_p(ip)) &&
         al_is_sym(al_head(ip)) &&
         al_is_pair(al_tail(ip))) {
         return true;
@@ -2069,7 +2054,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
   [[maybe_unused]] const auto _sh = [&]() -> AlVal {
     if (al_is_pair(d) &&
       al_is_sym(al_head(d)) &&
-      al_truthy(xa_proper_list_p(d)) &&
+      al_truthy(xa_asm_proper_list_p(d)) &&
       al_truthy(xa_str_in(al_string_downcase(al_str(al_head(d))), "def", "defun", "def-", "defun-local")) &&
       al_is_pair(al_tail(d)) &&
       al_is_sym(al_nth(int64_t{1}, d)) &&
@@ -2203,15 +2188,6 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
         }
       }()
     );
-  }
-}
-
-/// Pushes the reversed prefix back onto a list tail, rebuilding a list in source order.
-[[nodiscard]] AlVal xa_tr_rev_onto(auto acc, auto tail) {
-  if (al_is_null(acc)) {
-    return tail;
-  } else {
-    return xa_tr_rev_onto(al_tail(acc), al_cons(al_head(acc), tail));
   }
 }
 
@@ -2399,7 +2375,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
   if (al_is_null(xs)) {
     return al_reverse(acc);
   } else if (al_is_null(al_is_pair(xs))) {
-    return xa_tr_rev_onto(acc, xs);
+    return xa_obj_wasm_bs(acc, xs);
   } else {
     return xa_tr_dm_list(
       al_tail(xs),
@@ -2476,7 +2452,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
   if (al_is_null(ps)) {
     return al_reverse(acc);
   } else if (al_is_null(al_is_pair(ps))) {
-    return xa_tr_rev_onto(acc, ps);
+    return xa_obj_wasm_bs(acc, ps);
   } else {
     return xa_tr_dm_binders(
       al_tail(ps),
@@ -2512,7 +2488,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
   } else if (al_is_null(al_tail(effs))) {
     return al_sym(al_head(effs));
   } else {
-    return xa_tr_syms(effs, nullptr);
+    return xa_mac_strs_to_syms(effs, nullptr);
   }
 }
 
@@ -2648,9 +2624,9 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
 [[nodiscard]] AlVal xa_tr_lower_impl(auto f, auto ctx) {
   const auto hdr = al_if(al_is_pair(al_tail(f)), [&]() { return al_nth(int64_t{1}, f); }, [&]() { return nullptr; });
   [[maybe_unused]] const auto _sh = [&]() -> AlVal {
-    if (al_truthy(xa_proper_list_p(f)) &&
+    if (al_truthy(xa_asm_proper_list_p(f)) &&
       al_is_pair(hdr) &&
-      al_truthy(xa_proper_list_p(hdr)) &&
+      al_truthy(xa_asm_proper_list_p(hdr)) &&
       al_is_sym(al_head(hdr)) &&
       al_is_pair(al_tail(hdr)) &&
       al_is_null(al_tail(al_tail(hdr)))) {
@@ -2760,7 +2736,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
       if (al_is_sym(p) && (!al_is_null(p))) {
         return p;
       } else if (al_is_pair(p) &&
-        al_truthy(xa_proper_list_p(p)) &&
+        al_truthy(xa_asm_proper_list_p(p)) &&
         al_is_sym(al_head(p)) &&
         (!al_is_null(al_head(p)))) {
         return al_head(p);
@@ -2797,7 +2773,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
     const auto p = al_head(tps);
     return xa_tr_pimpl_hps(
       al_tail(tps),
-      al_cons(al_if(al_is_null(al_tail(p)), [&]() { return al_sym(al_head(p)); }, [&]() { return al_cons(al_sym(al_head(p)), xa_tr_syms(al_tail(p), nullptr)); }), acc)
+      al_cons(al_if(al_is_null(al_tail(p)), [&]() { return al_sym(al_head(p)); }, [&]() { return al_cons(al_sym(al_head(p)), xa_mac_strs_to_syms(al_tail(p), nullptr)); }), acc)
     );
   }
 }
@@ -2813,7 +2789,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
     return nullptr;
   } else {
     const auto nm = al_string_downcase(al_str(al_head(xs)));
-    if (al_is_null(xa_tr_cp_member_p(nm, tps)) || al_truthy(xa_sb_has_p(nm, seen))) {
+    if (al_is_null(xa_air_h2l_fp_pair_name_p(nm, tps)) || al_truthy(xa_sb_has_p(nm, seen))) {
       return nullptr;
     } else {
       return xa_tr_targ_names(al_tail(xs), tps, xa_avl_put(nm, true, seen), al_cons(nm, acc));
@@ -2843,8 +2819,8 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
   const auto tpsraw = al_nth(int64_t{1}, f);
   const auto hdr = al_nth(int64_t{2}, f);
   [[maybe_unused]] const auto _sh = [&]() -> AlVal {
-    if (al_truthy(xa_proper_list_p(f)) &&
-      al_truthy(xa_proper_list_p(hdr)) &&
+    if (al_truthy(xa_asm_proper_list_p(f)) &&
+      al_truthy(xa_asm_proper_list_p(hdr)) &&
       al_is_sym(al_head(hdr)) &&
       al_is_pair(al_tail(hdr)) &&
       al_is_null(al_tail(al_tail(hdr)))) {
@@ -2881,7 +2857,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
   const auto tydisp = xa_tr_ty_show(tysym);
   [[maybe_unused]] const auto _tc = [&]() -> AlVal {
     if (al_is_pair(tysym) &&
-      al_truthy(xa_proper_list_p(tysym)) &&
+      al_truthy(xa_asm_proper_list_p(tysym)) &&
       al_is_sym(al_head(tysym)) &&
       (!al_is_null(al_head(tysym))) &&
       al_is_pair(al_tail(tysym))) {
@@ -2978,7 +2954,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
 
 /// Tests whether a `def` header declares at least one trait-constrained type parameter.
 [[nodiscard]] AlVal xa_tr_cparam_hdr_p(auto hdr) {
-  if (al_is_pair(hdr) && al_truthy(xa_proper_list_p(hdr))) {
+  if (al_is_pair(hdr) && al_truthy(xa_asm_proper_list_p(hdr))) {
     return xa_tr_cparam_list_p(al_tail(hdr));
   } else {
     return nullptr;
@@ -3371,7 +3347,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
 /// promise the `Eq a` the supertrait's impl demands, so no `Eq (list a)` exists for every `a`.
 [[nodiscard]] AlVal xa_tr_psuper_ok_p(auto slow, auto ty, auto cps, auto ctx) {
   const auto ident = xa_tr_ty_ident(ty);
-  const auto head = al_if((al_is_pair(ty) && al_truthy(xa_proper_list_p(ty))), [&]() { return xa_tr_ty_head(ty); }, [&]() { return nullptr; });
+  const auto head = al_if((al_is_pair(ty) && al_truthy(xa_asm_proper_list_p(ty))), [&]() { return xa_tr_ty_head(ty); }, [&]() { return nullptr; });
   const auto hit = al_if(al_is_null(head), [&]() { return nullptr; }, [&]() { return xa_avl_get(al_cat("p:", xa_tr_k2(slow, head)), ctx); });
   if (al_truthy(ident) && al_truthy(xa_sb_has_p(al_cat("i:", xa_tr_k2(slow, ident)), ctx))) {
     return true;
@@ -3400,31 +3376,9 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
 /// supertrait closure of those bounds included.
 [[nodiscard]] AlVal xa_tr_entail_one(auto need, auto a, auto cps, auto ctx) {
   const auto nm = al_if((al_is_sym(a) && (!al_is_null(a))), [&]() { return al_string_downcase(al_str(a)); }, [&]() { return nullptr; });
-  const auto hit = al_if(al_is_null(nm), [&]() { return nullptr; }, [&]() { return xa_tr_cp_assoc(nm, cps); });
+  const auto hit = al_if(al_is_null(nm), [&]() { return nullptr; }, [&]() { return xa_upd_assoc_get(nm, cps); });
   const auto have = al_if(al_is_null(hit), [&]() { return nullptr; }, [&]() { return xa_tr_low_list(xa_tr_close_bounds(al_tail(hit), ctx), nullptr); });
-  return xa_tr_traits_cover_p(xa_tr_low_list(need, nullptr), have);
-}
-
-/// The `(name . bounds)` entry one type parameter has in a constraint list, or nil when it is not there.
-[[nodiscard]] AlVal xa_tr_cp_assoc(auto nm, auto cps) {
-  if (al_is_null(cps)) {
-    return nullptr;
-  } else if (al_equal(nm, al_head(al_head(cps)))) {
-    return al_head(cps);
-  } else {
-    return xa_tr_cp_assoc(nm, al_tail(cps));
-  }
-}
-
-/// Tests that every lowercase trait name of `need` occurs in `have`.
-[[nodiscard]] AlVal xa_tr_traits_cover_p(auto need, auto have) {
-  if (al_is_null(need)) {
-    return true;
-  } else if (al_truthy(xa_tr_eff_member_p(al_head(need), have))) {
-    return xa_tr_traits_cover_p(al_tail(need), have);
-  } else {
-    return nullptr;
-  }
+  return xa_tr_eff_subset_p(xa_tr_low_list(need, nullptr), have);
 }
 
 /// Checks the supertrait obligation of every impl the unit lowered, concrete and parameterized alike. It runs
@@ -3762,7 +3716,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
   } else if (al_is_null(al_is_pair(ps))) {
     return nullptr;
   } else if (al_is_pair(al_head(ps)) &&
-    al_truthy(xa_proper_list_p(al_head(ps))) &&
+    al_truthy(xa_asm_proper_list_p(al_head(ps))) &&
     al_equal(xa_list_len(al_head(ps)), int64_t{2}) &&
     al_truthy(xa_tr_meta_str_p(al_head(al_head(ps))))) {
     return xa_tr_valid_params_p(al_tail(ps));
@@ -3792,7 +3746,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
   } else if (al_is_null(al_is_pair(cs))) {
     return nullptr;
   } else if (al_is_pair(al_head(cs)) &&
-    al_truthy(xa_proper_list_p(al_head(cs))) &&
+    al_truthy(xa_asm_proper_list_p(al_head(cs))) &&
     al_is_sym(al_head(al_head(cs))) &&
     al_is_pair(al_tail(al_head(cs))) &&
     al_truthy(xa_str_in(
@@ -3807,21 +3761,6 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
   }
 }
 
-/// Validates the optional supertrait slot of a seeded `__xa_trait_meta` record: a proper list of non-empty
-/// trait names. It mirrors `xal-xif-trait-supers-p` in `tools/xa_xao_linker.aln` exactly, so both ends of the
-/// XIF1 interface accept the same records.
-[[nodiscard]] AlVal xa_tr_valid_supers_p(auto ss) {
-  if (al_is_null(ss)) {
-    return true;
-  } else if (al_is_null(al_is_pair(ss))) {
-    return nullptr;
-  } else if (al_truthy(xa_tr_meta_str_p(al_head(ss)))) {
-    return xa_tr_valid_supers_p(al_tail(ss));
-  } else {
-    return nullptr;
-  }
-}
-
 /// Validates the method list of a seeded `__xa_trait_meta` record (four slots, or five with contracts).
 [[nodiscard]] AlVal xa_tr_valid_methods_p(auto ms) {
   if (al_is_null(ms)) {
@@ -3829,7 +3768,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
   } else if (al_is_null(al_is_pair(ms))) {
     return nullptr;
   } else if (al_is_pair(al_head(ms)) &&
-    al_truthy(xa_proper_list_p(al_head(ms))) &&
+    al_truthy(xa_asm_proper_list_p(al_head(ms))) &&
     (al_equal(xa_list_len(al_head(ms)), int64_t{4}) ||
       (al_equal(xa_list_len(al_head(ms)), int64_t{5}) &&
         al_is_pair(al_nth(int64_t{4}, al_head(ms))) &&
@@ -3851,7 +3790,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
   } else if (al_is_null(al_is_pair(ms))) {
     return nullptr;
   } else if (al_is_pair(al_head(ms)) &&
-    al_truthy(xa_proper_list_p(al_head(ms))) &&
+    al_truthy(xa_asm_proper_list_p(al_head(ms))) &&
     al_equal(xa_list_len(al_head(ms)), int64_t{2}) &&
     al_truthy(xa_tr_meta_str_p(al_nth(int64_t{0}, al_head(ms)))) &&
     al_truthy(xa_tr_meta_str_p(al_nth(int64_t{1}, al_head(ms))))) {
@@ -3870,7 +3809,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
     return xa_trmp_valid_meta_p(m);
   } else if (al_equal(h, "__xa_trait_meta")) {
     return al_and(
-      xa_proper_list_p(m),
+      xa_asm_proper_list_p(m),
       [&]() -> AlVal {
         return al_and(
           (xa_list_len(m) >= int64_t{5}),
@@ -3891,7 +3830,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
                               al_is_pair(al_nth(int64_t{4}, m)),
                               [&]() -> AlVal {
                                 return al_and(
-                                  xa_proper_list_p(al_nth(int64_t{4}, m)),
+                                  xa_asm_proper_list_p(al_nth(int64_t{4}, m)),
                                   [&]() -> AlVal {
                                     return al_and(
                                       xa_tr_valid_methods_p(al_nth(int64_t{4}, m)),
@@ -3900,9 +3839,9 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
                                           al_equal(xa_list_len(m), int64_t{5}),
                                           [&]() -> AlVal {
                                             return al_and(
-                                              xa_proper_list_p(al_nth(int64_t{5}, m)),
+                                              xa_asm_proper_list_p(al_nth(int64_t{5}, m)),
                                               [&]() -> AlVal {
-                                                return xa_tr_valid_supers_p(al_nth(int64_t{5}, m));
+                                                return xa_tr_valid_effs_p(al_nth(int64_t{5}, m));
                                               }
                                             );
                                           }
@@ -3927,7 +3866,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
     );
   } else if (al_equal(h, "__xa_impl_meta")) {
     return al_and(
-      xa_proper_list_p(m),
+      xa_asm_proper_list_p(m),
       [&]() -> AlVal {
         return al_and(
           (xa_list_len(m) >= int64_t{4}),
@@ -3945,7 +3884,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
                           al_is_pair(al_nth(int64_t{3}, m)),
                           [&]() -> AlVal {
                             return al_and(
-                              xa_proper_list_p(al_nth(int64_t{3}, m)),
+                              xa_asm_proper_list_p(al_nth(int64_t{3}, m)),
                               [&]() -> AlVal {
                                 return al_and(
                                   xa_tr_valid_impl_methods_p(al_nth(int64_t{3}, m)),
@@ -4188,7 +4127,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
   const auto hdr = al_nth(int64_t{1}, f);
   const auto ps = al_nth(int64_t{2}, f);
   return al_and(
-    xa_proper_list_p(ps),
+    xa_asm_proper_list_p(ps),
     [&]() -> AlVal {
       return al_and(
         (xa_rest_marker_idx(ps, int64_t{0}) < int64_t{0}),
@@ -4208,15 +4147,6 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
       );
     }
   );
-}
-
-/// Adds every name of a list to an AVL set.
-[[nodiscard]] AlVal xa_tgx_union(auto ks, auto set) {
-  if (al_is_null(ks)) {
-    return set;
-  } else {
-    return xa_tgx_union(al_tail(ks), xa_avl_put(al_head(ks), true, set));
-  }
 }
 
 /// Names of the public constrained generics of a unit, the roots of everything it publishes.
@@ -4247,8 +4177,8 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
       al_tail(roots),
       dtab,
       privmap,
-      al_if(al_is_null(nk), [&]() { return xa_tgx_union(xa_avl_keys_stk(al_list(al_head(c)), nullptr), ts); }, [&]() { return ts; }),
-      al_if(al_is_null(nk), [&]() { return xa_tgx_union(fks, fs); }, [&]() { return fs; }),
+      al_if(al_is_null(nk), [&]() { return xa_str_list_to_avl(xa_avl_keys_stk(al_list(al_head(c)), nullptr), ts); }, [&]() { return ts; }),
+      al_if(al_is_null(nk), [&]() { return xa_str_list_to_avl(fks, fs); }, [&]() { return fs; }),
       al_if(al_is_null(nk), [&]() { return bad; }, [&]() { return al_cons(al_cons(al_head(roots), nk), bad); })
     );
   }
@@ -4459,7 +4389,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
       return true;
     } else if (al_truthy(xa_trxu_maybe_form_p(hn, al_head(forms)))) {
       return true;
-    } else if (al_equal(hn, "module") && al_truthy(xa_proper_list_p(al_head(forms)))) {
+    } else if (al_equal(hn, "module") && al_truthy(xa_asm_proper_list_p(al_head(forms)))) {
       return xa_tgx_maybe_p(xa_append_fast(al_tail(al_tail(al_head(forms))), al_tail(forms)));
     } else {
       return xa_tgx_maybe_p(al_tail(forms));
@@ -4567,7 +4497,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
     const auto m = al_if((al_truthy(xa_xif_item_kind_p(it, "xif-meta")) && al_is_pair(al_tail(it))), [&]() { return al_nth(int64_t{1}, it); }, [&]() { return nullptr; });
     return xa_tgx_pick_items(
       al_tail(items),
-      al_if((al_truthy(xa_tgx_meta_p(m)) || al_truthy(xa_trxu_tdef_head_p(xa_trxu_head(m)))), [&]() { return al_cons(m, acc); }, [&]() { return acc; })
+      al_if((al_truthy(xa_tgx_meta_p(m)) || al_truthy(xa_trxu_tdef_head_p(xa_mpat_hn(m)))), [&]() { return al_cons(m, acc); }, [&]() { return acc; })
     );
   }
 }
@@ -4637,7 +4567,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
     al_is_pair(m),
     [&]() -> AlVal {
       return al_and(
-        xa_proper_list_p(m),
+        xa_asm_proper_list_p(m),
         [&]() -> AlVal {
           return al_and(
             al_equal(xa_list_len(m), int64_t{3}),
@@ -4865,26 +4795,15 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
         al_is_pair(x),
         [&]() -> AlVal {
           return al_and(
-            xa_proper_list_p(x),
+            xa_asm_proper_list_p(x),
             [&]() -> AlVal {
-              return al_and(al_is_pair(al_tail(x)), [&]() -> AlVal { return xa_tgx_all_syms_p(x); });
+              return al_and(al_is_pair(al_tail(x)), [&]() -> AlVal { return xa_mtp_syms_p(x); });
             }
           );
         }
       );
     }
   );
-}
-
-/// Tests whether a proper list holds only non-nil symbols.
-[[nodiscard]] AlVal xa_tgx_all_syms_p(auto xs) {
-  if (al_is_null(xs)) {
-    return true;
-  } else if (al_is_sym(al_head(xs)) && (!al_is_null(al_head(xs)))) {
-    return xa_tgx_all_syms_p(al_tail(xs));
-  } else {
-    return nullptr;
-  }
 }
 
 /// Tests every entry of a generic header tail with `xa-tgx-valid-tp-p`.
@@ -4915,7 +4834,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
     al_is_pair(f),
     [&]() -> AlVal {
       return al_and(
-        xa_proper_list_p(f),
+        xa_asm_proper_list_p(f),
         [&]() -> AlVal {
           return al_and(
             (xa_list_len(f) >= int64_t{4}),
@@ -4933,7 +4852,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
                             al_is_pair(al_nth(int64_t{1}, f)),
                             [&]() -> AlVal {
                               return al_and(
-                                xa_proper_list_p(al_nth(int64_t{1}, f)),
+                                xa_asm_proper_list_p(al_nth(int64_t{1}, f)),
                                 [&]() -> AlVal {
                                   return al_and(
                                     al_is_sym(al_head(al_nth(int64_t{1}, f))),
@@ -4951,7 +4870,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
                                                     xa_tr_cparam_hdr_p(al_nth(int64_t{1}, f)),
                                                     [&]() -> AlVal {
                                                       return al_and(
-                                                        xa_proper_list_p(al_nth(int64_t{2}, f)),
+                                                        xa_asm_proper_list_p(al_nth(int64_t{2}, f)),
                                                         [&]() -> AlVal {
                                                           return xa_tgx_has_body_p(al_tail(al_tail(al_tail(f))));
                                                         }
@@ -5007,7 +4926,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
       al_is_pair(e),
       [&]() -> AlVal {
         return al_and(
-          xa_proper_list_p(e),
+          xa_asm_proper_list_p(e),
           [&]() -> AlVal {
             return al_and(
               al_equal(xa_list_len(e), int64_t{6}),
@@ -5095,7 +5014,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
       return al_and(
         al_is_pair(x),
         [&]() -> AlVal {
-          return al_and(xa_proper_list_p(x), [&]() -> AlVal { return xa_tgx_all_bang_p(x); });
+          return al_and(xa_asm_proper_list_p(x), [&]() -> AlVal { return xa_tgx_all_bang_p(x); });
         }
       );
     }
@@ -5118,7 +5037,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
     al_is_pair(st),
     [&]() -> AlVal {
       return al_and(
-        xa_proper_list_p(st),
+        xa_asm_proper_list_p(st),
         [&]() -> AlVal {
           return al_and(
             al_is_sym(al_head(st)),
@@ -5142,7 +5061,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
                                     al_is_pair(hdr),
                                     [&]() -> AlVal {
                                       return al_and(
-                                        xa_proper_list_p(hdr),
+                                        xa_asm_proper_list_p(hdr),
                                         [&]() -> AlVal {
                                           return al_and(
                                             al_is_sym(al_head(hdr)),
@@ -5153,7 +5072,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
                                                   return al_and(
                                                     al_equal(al_string_downcase(al_str(al_head(hdr))), nm),
                                                     [&]() -> AlVal {
-                                                      return xa_tgx_all_syms_p(al_tail(hdr));
+                                                      return xa_mtp_syms_p(al_tail(hdr));
                                                     }
                                                   );
                                                 }
@@ -5169,7 +5088,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
                             }(),
                             [&]() -> AlVal {
                               return al_and(
-                                xa_proper_list_p(al_nth(int64_t{2}, st)),
+                                xa_asm_proper_list_p(al_nth(int64_t{2}, st)),
                                 [&]() -> AlVal {
                                   return ((xa_rest_marker_idx(al_nth(int64_t{2}, st), int64_t{0}) < int64_t{0}) &&
                                     al_equal(xa_xif_param_count(al_nth(int64_t{2}, st), int64_t{0}), ar));
@@ -5198,7 +5117,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
     al_is_pair(m),
     [&]() -> AlVal {
       return al_and(
-        xa_proper_list_p(m),
+        xa_asm_proper_list_p(m),
         [&]() -> AlVal {
           return al_and(
             al_equal(xa_list_len(m), int64_t{6}),
@@ -5303,7 +5222,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
     ctx
   );
   const auto hps = xa_append_fast(
-    xa_tr_syms(al_nth(int64_t{10}, g), nullptr),
+    xa_mac_strs_to_syms(al_nth(int64_t{10}, g), nullptr),
     xa_append_fast(al_tail(ab), xa_tr_eff_syms(al_nth(int64_t{11}, g), nullptr))
   );
   const auto nhdr = al_cons(al_sym(xa_tr_chk_name(nm)), hps);

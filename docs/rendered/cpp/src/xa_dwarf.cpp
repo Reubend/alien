@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 191 fns, 0 structs | 7 effectful]
+// [Alien pure view (cpp) | 185 fns, 0 structs | 7 effectful]
 
 #include <any>
 #include <cstddef>
@@ -504,10 +504,7 @@ inline std::string al_read_file(const std::string&) { return {}; }
 [[nodiscard]] AlVal xa_dw_variant_names(auto v, auto fields, auto acc);
 [[nodiscard]] AlVal xa_dw_impl_entries(auto s, auto n, auto he, auto acc);
 [[nodiscard]] AlVal xa_dw_impl_methods(auto s, auto i, auto n, auto tr, auto ty, auto acc);
-[[nodiscard]] AlVal xa_dw_forms_offs(auto fofs, auto acc);
 [[nodiscard]] AlVal xa_dw_forms_lines(auto fofs, auto lm, auto acc);
-[[nodiscard]] AlVal xa_dw_ents_offs(auto ents, auto acc);
-[[nodiscard]] AlVal xa_dw_ents_names(auto ents, auto acc);
 [[nodiscard]] AlVal xa_dw_ents_lines(auto ents, auto lm, auto acc);
 [[nodiscard]] AlVal xa_dw_off_line_map(auto offs, auto lines, auto m);
 [[nodiscard]] AlVal xa_dw_lam_key(auto pfx, auto idx);
@@ -521,9 +518,7 @@ inline std::string al_read_file(const std::string&) { return {}; }
 [[nodiscard]] AlVal xa_dw_collect_inl_callees(auto nodes, auto seen, auto acc);
 [[nodiscard]] AlVal xa_dw_inl_dies(auto nodes, auto abs_map, auto acc);
 [[nodiscard]] AlVal xa_dw_aranges_tuples(auto runs, auto acc);
-[[nodiscard]] AlVal xa_dw_label_syms(auto lbls, auto addr, auto size, auto acc);
 [[nodiscard]] AlVal xa_dw_butlast(auto xs, auto acc);
-[[nodiscard]] AlVal xa_dw_last(auto xs);
 [[nodiscard]] AlVal xa_dw_set_data(auto s, auto d);
 
 /// One-byte string.
@@ -1088,7 +1083,7 @@ inline std::string al_read_file(const std::string&) { return {}; }
   const auto r = xa_dw_scan_top(s, start, n, nullptr, int64_t{-1}, nullptr);
   const auto ents = al_reverse(al_at_c<0>(r));
   const auto fofs = al_reverse(al_at_c<2>(r));
-  const auto offs = al_append(xa_dw_ents_offs(ents, nullptr), xa_dw_forms_offs(fofs, nullptr));
+  const auto offs = al_append(xa_air_opt_par_strip_idx(ents, nullptr), xa_air_wproof_term_idxs(fofs, nullptr));
   const auto sorted = xa_dwc_dedup(xa_dwc_isort(offs), int64_t{-1}, nullptr);
   const auto lm = xa_dw_off_line_map(
     sorted,
@@ -1097,7 +1092,7 @@ inline std::string al_read_file(const std::string&) { return {}; }
   );
   return std::vector<AlVal>{
     xa_dw_lines_map(
-      xa_dw_ents_names(ents, nullptr),
+      xa_air_wproof_term_idxs(ents, nullptr),
       xa_dw_ents_lines(ents, lm, nullptr),
       file,
       m
@@ -1105,15 +1100,6 @@ inline std::string al_read_file(const std::string&) { return {}; }
     al_if((al_at_c<1>(r) < int64_t{0}), [&]() { return int64_t{-1}; }, [&]() { return al_get(lm, al_at_c<1>(r)); }),
     xa_dw_forms_lines(fofs, lm, nullptr),
   };
-}
-
-/// Offsets of `(offset . declaration-p)` forms, in order.
-[[nodiscard]] AlVal xa_dw_forms_offs(auto fofs, auto acc) {
-  if (al_is_null(fofs)) {
-    return al_reverse(acc);
-  } else {
-    return xa_dw_forms_offs(al_tail(fofs), al_cons(al_head(al_head(fofs)), acc));
-  }
 }
 
 /// `(line . declaration-p)` of each `(offset . declaration-p)` form, in order.
@@ -1126,24 +1112,6 @@ inline std::string al_read_file(const std::string&) { return {}; }
       lm,
       al_cons(al_cons(al_get(lm, al_head(al_head(fofs))), al_tail(al_head(fofs))), acc)
     );
-  }
-}
-
-/// Offsets of scanner entries, in order.
-[[nodiscard]] AlVal xa_dw_ents_offs(auto ents, auto acc) {
-  if (al_is_null(ents)) {
-    return al_reverse(acc);
-  } else {
-    return xa_dw_ents_offs(al_tail(ents), al_cons(al_tail(al_head(ents)), acc));
-  }
-}
-
-/// Names of scanner entries, in order.
-[[nodiscard]] AlVal xa_dw_ents_names(auto ents, auto acc) {
-  if (al_is_null(ents)) {
-    return al_reverse(acc);
-  } else {
-    return xa_dw_ents_names(al_tail(ents), al_cons(al_head(al_head(ents)), acc));
   }
 }
 
@@ -1758,14 +1726,14 @@ inline std::string al_read_file(const std::string&) { return {}; }
 /// (a later definition of a name replaces an earlier one, as `xa-dw-lines-map` adds them).
 [[nodiscard]] AlVal xa_dw_scan_rt_source(auto s, auto file, auto m, auto a64) {
   const auto ents = xa_dw_rt_entries(s, int64_t{0}, al_len(s), a64, nullptr);
-  const auto offs = xa_dw_ents_offs(ents, nullptr);
+  const auto offs = xa_air_opt_par_strip_idx(ents, nullptr);
   const auto lm = xa_dw_off_line_map(
     offs,
     xa_dw_offs_lines(s, offs, int64_t{0}, int64_t{1}, nullptr),
     AlMap{}
   );
   return xa_dw_lines_map(
-    xa_dw_ents_names(ents, nullptr),
+    xa_air_wproof_term_idxs(ents, nullptr),
     xa_dw_ents_lines(ents, lm, nullptr),
     file,
     m
@@ -2125,15 +2093,6 @@ inline std::string al_read_file(const std::string&) { return {}; }
   }
 }
 
-/// Build a map of generic type parameter names from `(Name a ...)` header items `cdr-items`.
-[[nodiscard]] AlVal xa_dw_tparams_map(auto items, auto m) {
-  if (al_is_null(items)) {
-    return m;
-  } else {
-    return xa_dw_tparams_map(al_tail(items), al_put(m, al_head(al_head(items)), true));
-  }
-}
-
 /// Append untyped `(name . "val")` pairs for each `(sym . is-list-p)` item in `xs` onto `acc`.
 [[nodiscard]] AlVal xa_dw_untyped_items(auto xs, auto acc) {
   if (al_is_null(xs)) {
@@ -2300,7 +2259,7 @@ inline std::string al_read_file(const std::string&) { return {}; }
     const auto nm = xa_dw_read_def_name(s, he, n);
     const auto tpset = [&]() -> AlVal {
       if (al_truthy(is_gen)) {
-        return xa_dw_tparams_map(
+        return xa_air_opt_sb_add_ps(
           al_tail(xa_dw_list_items(s, al_fx_add(k, int64_t{1}), n, nullptr)),
           AlMap{}
         );
@@ -3734,7 +3693,7 @@ inline std::string al_read_file(const std::string&) { return {}; }
         if (al_truthy(al_at_c<3>(f))) {
           return al_cons(al_list(al_at_c<2>(f), al_at_c<0>(f), al_fx_sub(al_at_c<1>(f), al_at_c<0>(f))), acc);
         } else {
-          return xa_dw_label_syms(
+          return xa_pure_push_items(
             al_at_c<7>(f),
             al_at_c<0>(f),
             al_fx_sub(al_at_c<1>(f), al_at_c<0>(f)),
@@ -3742,20 +3701,6 @@ inline std::string al_read_file(const std::string&) { return {}; }
           );
         }
       }()
-    );
-  }
-}
-
-/// One symbol per label of a non-user function.
-[[nodiscard]] AlVal xa_dw_label_syms(auto lbls, auto addr, auto size, auto acc) {
-  if (al_is_null(lbls)) {
-    return acc;
-  } else {
-    return xa_dw_label_syms(
-      al_tail(lbls),
-      addr,
-      size,
-      al_cons(al_list(al_head(lbls), addr, size), acc)
     );
   }
 }
@@ -3779,7 +3724,7 @@ inline std::string al_read_file(const std::string&) { return {}; }
 /// after it (8-aligned), and patch the ELF header to point at the table. The last section must be `.shstrtab`.
 [[nodiscard]] AlVal xa_dw_assemble(auto img, auto secs0) {
   const auto names = xa_dw_shstrtab(secs0, int64_t{0}, nullptr, nullptr);
-  const auto secs1 = al_append(xa_dw_butlast(secs0, nullptr), al_list(xa_dw_set_data(xa_dw_last(secs0), al_head(names))));
+  const auto secs1 = al_append(xa_dw_butlast(secs0, nullptr), al_list(xa_dw_set_data(xa_word_ziv_last(secs0), al_head(names))));
   const auto pl = xa_dw_place(secs1, al_len(img), nullptr, nullptr);
   const auto endpos = al_fx_add(al_len(img), al_len(al_head(pl)));
   const auto pad = xa_dw_pad(endpos, int64_t{8});
@@ -3801,15 +3746,6 @@ inline std::string al_read_file(const std::string&) { return {}; }
     return al_reverse(acc);
   } else {
     return xa_dw_butlast(al_tail(xs), al_cons(al_head(xs), acc));
-  }
-}
-
-/// Last element of a non-empty list.
-[[nodiscard]] AlVal xa_dw_last(auto xs) {
-  if (al_is_null(al_tail(xs))) {
-    return al_head(xs);
-  } else {
-    return xa_dw_last(al_tail(xs));
   }
 }
 
@@ -4403,26 +4339,26 @@ inline std::string al_read_file(const std::string&) { return {}; }
   const auto n = al_fx_add(int64_t{4}, al_len(body));
   const auto padded = xa_dwc_pad8(n, body);
   const auto total = al_fx_add(n, al_fx_sub(al_len(padded), al_len(body)));
-  return xa_dwc_bytes(al_append(padded, xa_dwc_uint(al_fx_sub(total, int64_t{4}), int64_t{4}, nullptr)));
+  return xa_dwc_bytes(al_append(padded, xa_obj_unpack_pk(al_fx_sub(total, int64_t{4}), int64_t{4}, nullptr)));
 }
 
 /// One `.eh_frame` FDE (self-relative `cie-ptr`, 4-byte PC-relative `pc_begin` zeroed for RELA, 4-byte `flen`, aug len 0).
 [[nodiscard]] AlVal xa_dw_eh_fde(auto cie_ptr, auto flen, auto ops) {
   const auto n = al_fx_add(int64_t{17}, al_len(ops));
   const auto pad = (al_fx_sub(int64_t{8}, (n & int64_t{7})) & int64_t{7});
-  const auto hdr = xa_dwc_uint(
+  const auto hdr = xa_obj_unpack_pk(
     int64_t{0},
     int64_t{1},
-    xa_dwc_uint(
+    xa_obj_unpack_pk(
       flen,
       int64_t{4},
-      xa_dwc_uint(
+      xa_obj_unpack_pk(
         int64_t{0},
         int64_t{4},
-        xa_dwc_uint(
+        xa_obj_unpack_pk(
           cie_ptr,
           int64_t{4},
-          xa_dwc_uint(al_fx_sub(al_fx_add(n, pad), int64_t{4}), int64_t{4}, nullptr)
+          xa_obj_unpack_pk(al_fx_sub(al_fx_add(n, pad), int64_t{4}), int64_t{4}, nullptr)
         )
       )
     )

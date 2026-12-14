@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 72 fns, 0 structs | 10 effectful]
+// [Alien pure view (cpp) | 70 fns, 0 structs | 10 effectful]
 
 #include <any>
 #include <cstddef>
@@ -189,7 +189,6 @@ template <typename T> inline bool al_is_null(const T& x) {
   else { (void)x; return false; }
 }
 template <typename T> inline bool al_truthy(const T& x) { return !al_is_null(x); }
-template <typename A, typename F> inline AlVal al_and(const A& a, F&& b) { return al_truthy(a) ? AlVal(b()) : AlVal(nullptr); }
 template <typename A, typename F> inline AlVal al_or(const A& a, F&& b) { return al_truthy(a) ? AlVal(a) : AlVal(b()); }
 template <typename F1, typename F2> inline auto al_if(bool c, F1&& a, F2&& b) {
   using R1 = std::decay_t<std::invoke_result_t<F1>>;
@@ -456,37 +455,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 [[nodiscard]] AlVal xa_acr_compile_x64_obj_td_fpc(auto forms, auto td, auto o2_p, auto preempt_p, auto lib_p, auto lib_pfx, auto nursery_bytes, auto fp_contract);
 [[nodiscard]] AlVal xa_acr_obj_write_outputs(auto opts, auto out_obj, auto res);
 
-/// Verify lowered SSA argument types match the exact expected native ABI parameter types.
-// local
-[[nodiscard]] AlVal xa_acr_c_asm_args_match(auto args, auto types, auto table) {
-  if (al_is_null(args)) {
-    return al_is_null(types);
-  } else if (al_is_null(types)) {
-    return nullptr;
-  } else if (al_equal(xa_air_v_op_type(al_head(args), table), al_head(types))) {
-    return xa_acr_c_asm_args_match(al_tail(args), al_tail(types), table);
-  } else {
-    return nullptr;
-  }
-}
-
-/// Check a lowered call or tailcall against the indexed handwritten ASM root signature map.
-// local
-[[nodiscard]] AlVal xa_acr_c_asm_sig_ok(auto args, auto rets, auto table, auto roots_m) {
-  const auto root = xa_sb_get_val(xa_air_v_callee_name(args), roots_m);
-  return al_or(
-    al_is_null(root),
-    [&]() -> AlVal {
-      return al_and(
-        al_equal(al_nth(int64_t{2}, root), rets),
-        [&]() -> AlVal {
-          return xa_acr_c_asm_args_match(al_tail(args), al_nth(int64_t{1}, root), table);
-        }
-      );
-    }
-  );
-}
-
 /// Walk all instructions in one AIR-L block and fail closed on any ASM root signature mismatch.
 // local
 [[nodiscard]] AlVal xa_acr_c_check_asm_insts(auto is, auto i, auto n, auto table, auto roots_m) {
@@ -496,9 +464,9 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     const auto ins = xa_air_v_inst_at(is, i);
     const auto op = xa_air_inst_op(ins);
     if (al_truthy(xa_air_v_any_call_op_p(op)) &&
-      (!(al_truthy(xa_acr_c_asm_sig_ok(
+      (!(al_truthy(xa_acr_asm_signature_ok(
         xa_air_inst_args(ins),
-        xa_acr_param_types(xa_air_inst_dsts(ins), nullptr),
+        xa_o2_collect_rhss(xa_air_inst_dsts(ins), nullptr),
         table,
         roots_m
       ))))) {
@@ -521,7 +489,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     const auto op = xa_air_term_op(term);
     (void)(xa_acr_c_check_asm_insts(is, int64_t{0}, xa_air_v_ninsts(is), table, roots_m));
     if ((al_equal(op, "tailcall.rt") || al_equal(op, "tailcall") || al_equal(op, "tailcall.u")) &&
-      (!(al_truthy(xa_acr_c_asm_sig_ok(xa_air_term_args(term), rets, table, roots_m))))) {
+      (!(al_truthy(xa_acr_asm_signature_ok(xa_air_term_args(term), rets, table, roots_m))))) {
       throw std::runtime_error(al_str(al_cat("acr-compile: ASM tailcall signature mismatch: ", xa_air_v_callee_name(xa_air_term_args(term)))));
     } else {
       return xa_acr_c_check_asm_blocks(bs, al_fx_add(i, int64_t{1}), n, table, rets, roots_m);
@@ -7456,9 +7424,9 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       );
       const auto ncode = xa_norm_insts(code_all);
       const auto ndata = xa_norm_insts(xa_append_fast(al_head(rt_split), xa_append_fast(acr_data, udata)));
-      const auto watch = xa_obj_str_set_loop(
+      const auto watch = xa_obj_x64_str_set(
         al_if(al_truthy(lib_p), [&]() { return xa_ffi_lifecycle_names_for_tgt(pfx, td1); }, [&]() { return al_list("main"); }),
-        xa_obj_str_set_loop(xa_obj_export_c_syms(exps, nullptr), AlMap{})
+        xa_obj_x64_str_set(xa_obj_export_c_syms(exps, nullptr), AlMap{})
       );
       [[maybe_unused]] const auto _dup = xa_obj_x64_check_dup_labels(
         ndata,
@@ -7476,7 +7444,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       const auto acr_exts = xa_air_rt_pal_ext_names_loop(opt_rforms0, nullptr);
       [[maybe_unused]] const auto _xchk = xa_obj_check_exts(
         ext_syms,
-        xa_obj_str_set_loop(acr_exts, xa_obj_allowed_exts_td(exts, td1))
+        xa_obj_x64_str_set(acr_exts, xa_obj_allowed_exts_td(exts, td1))
       );
       const auto exp_csyms = xa_obj_export_c_syms(exps, nullptr);
       const auto gdefs = al_if(al_truthy(lib_p), [&]() { return xa_append_fast(xa_ffi_lifecycle_names_for_tgt(pfx, td1), exp_csyms); }, [&]() { return al_cons("main", exp_csyms); });

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 200 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 188 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -559,7 +559,7 @@ def xa_air_opt_gvn_cands_blks_p(blocks, b, nb, seen, hi):
 
 # Records a value and its guaranteed facts so reuse cannot discard a stronger SSA fact.
 def xa_air_opt_gvn_def(dst, facts):
-    return [xa_air_v_dst_name(dst), xa_air_v_dst_type(dst), facts]
+    return [xa_air_v_dst_name(dst), xa_air_v_param_type(dst), facts]
 
 # Copies an unchanged prefix into a reverse accumulator once GVN first edits a block.
 def xa_air_opt_gvn_prefix(insts, i, end, acc):
@@ -878,7 +878,7 @@ def xa_air_opt_gvn_insts(insts: list[Any], i: int, n: int, av, cold, subst, test
                 else known0
             )
             if ((not (known is None)) and
-                (al_truthy(hi) or al_truthy(xa_air_v_type_is_p(xa_air_v_dst_type(dst), "b1")))):
+                (al_truthy(hi) or al_truthy(xa_air_v_type_is_p(xa_air_v_param_type(dst), "b1")))):
                 src = xa_air_inst_src(ins)
                 truth = al_eq(known, sym("true"))
                 prefix = (acc if al_truthy(chg) else xa_air_opt_gvn_prefix(insts, 0, i, None))
@@ -891,7 +891,7 @@ def xa_air_opt_gvn_insts(insts: list[Any], i: int, n: int, av, cold, subst, test
                     prefix
                 ), True, hi, valtbl, vctx1, lb1)
             elif (pairp(hit) and
-                al_truthy(xa_air_type_eq_p(xa_air_v_dst_type(dst), nth(1, hit))) and
+                al_truthy(xa_air_type_eq_p(xa_air_v_param_type(dst), nth(1, hit))) and
                 (al_truthy(hi) or (not al_truthy(pred)) or (head(hit) in lb1)) and
                 ((facts is None) or al_equal(facts, nth(2, hit)))):
                 return xa_air_opt_gvn_insts(insts, al_wrap((i + 1)), n, av, cold, map_put(subst, name, [sym("var"), head(hit)]), tests, (acc if al_truthy(chg) else xa_air_opt_gvn_prefix(insts, 0, i, None)), True, hi, valtbl, vctx1, lb1)
@@ -1363,7 +1363,7 @@ def xa_air_opt_jt_inst_info(insts, i, n, cst):
     else:
         ins = al_vec_ref(insts, i)
         dsts = xa_air_inst_dsts(ins)
-        dty = (str(xa_air_v_dst_type(head(dsts))) if (pairp(dsts) and (tail(dsts) is None)) else "")
+        dty = (str(xa_air_v_param_type(head(dsts))) if (pairp(dsts) and (tail(dsts) is None)) else "")
         inf = (xa_air_opt_jt_def_info(ins) if al_equal(dty, "val") else (xa_air_opt_jt_imm_info(head(xa_air_inst_args(ins)), True) if (al_equal(dty, "i64") and
             al_equal(str(xa_air_inst_op(ins)), "l.add") and
             pairp(xa_air_inst_args(ins)) and
@@ -1630,7 +1630,7 @@ def xa_air_opt_jt_eval_insts(insts, i, n, sig, kap, st, bname, hi, valtbl, cst):
         info = (
             None
             if (d0 is None)
-            else xa_air_opt_jt_eval_op(op, args, kap, cst, (xa_air_v_dst_type(head(dsts)) if al_truthy(raw_p) else None), (xa_air_opt_jt_opnd_ty(args0, valtbl) if al_truthy(raw_p) else None))
+            else xa_air_opt_jt_eval_op(op, args, kap, cst, (xa_air_v_param_type(head(dsts)) if al_truthy(raw_p) else None), (xa_air_opt_jt_opnd_ty(args0, valtbl) if al_truthy(raw_p) else None))
         )
         key = (
             xa_air_opt_gvn_key(op, args, xa_air_inst_attrs(ins), hi, valtbl)
@@ -2132,13 +2132,6 @@ def xa_air_opt_jt_valid_loop(decs, blocks, blkidx, defs_m, uses_m, inst_uses_m, 
             else:
                 return xa_air_opt_jt_valid_loop(tail(decs), blocks, blkidx, defs_m, uses_m, inst_uses_m, cr, hi, valtbl, oks, lifts_m, lift_tgts_m)
 
-# Substitutes renamed parameters across all instructions of a lifted join block.
-def xa_air_opt_jt_subst_insts_vec(insts, i, n, sm, acc):
-    if (i >= n):
-        return xa_air_list_to_vec(reverse(acc))
-    else:
-        return xa_air_opt_jt_subst_insts_vec(insts, al_wrap((i + 1)), n, sm, cons(xa_air_opt_subst_inst(al_vec_ref(insts, i), sm), acc))
-
 # Builds `target-id -> orig-params` from `lifts-m` so `xa-air-opt-jt-apply` installs lifted parameters in O(1).
 def xa_air_opt_jt_lift_tgts_map(ks, lifts_m, m):
     if (ks is None):
@@ -2154,20 +2147,11 @@ def xa_air_opt_jt_rewrite_args(args, reps, acc):
     else:
         a = head(args)
         hit = (
-            xa_air_opt_jt_rep_get(reps, xa_air_v_op_arg1(a))
+            xa_air_opt_jt_aget(reps, xa_air_v_op_arg1(a))
             if al_eq(xa_air_v_op_tag(a), sym("blk-ref"))
             else None
         )
         return xa_air_opt_jt_rewrite_args(tail(args), reps, cons((a if (hit is None) else hit), acc))
-
-# Looks up the replacement blk-ref recorded for a bypassed join name in a (name . ref) list.
-def xa_air_opt_jt_rep_get(reps, nm):
-    if (reps is None):
-        return None
-    elif al_equal(head(head(reps)), nm):
-        return tail(head(reps))
-    else:
-        return xa_air_opt_jt_rep_get(tail(reps), nm)
 
 # Groups threading rewrites by predecessor id: p -> assoc list (join-name . new-ref).
 def xa_air_opt_jt_group(oks, m):
@@ -2227,7 +2211,7 @@ def xa_air_opt_jt_apply(blocks, b, nb, grp, lifts_m, ltgt_m, acc):
                                                                             ))
                                                                 )(cons(cons(sname, [sym("blk-ref"), sname, vargs]), reps))
                                                         )(xa_air_blk_term(blk))
-                                                )(xa_air_opt_jt_subst_insts_vec(insts, 0, al_len(insts), sm, None))
+                                                )(xa_air_opt_subst_insts_loop(insts, 0, al_len(insts), sm, None))
                                         )(xa_air_blk_insts(blk))
                                 )(nth(4, lift))
                         )(nth(3, lift))
@@ -2355,20 +2339,6 @@ def xa_air_opt_h_pre_preds_ok_p(preds, s, touched):
     else:
         return xa_air_opt_h_pre_preds_ok_p(tail(preds), s, touched)
 
-# Marks every predecessor id in `preds` in `touched`.
-def xa_air_opt_h_pre_mark(preds, touched):
-    if (preds is None):
-        return touched
-    else:
-        return xa_air_opt_h_pre_mark(tail(preds), map_put(touched, head(preds), True))
-
-# Slices instructions `i..n` of `insts` into a fresh vector (dropping instruction 0 after PRE).
-def xa_air_opt_h_pre_drop0(insts, i, n, acc):
-    if (i >= n):
-        return xa_air_list_to_vec(reverse(acc))
-    else:
-        return xa_air_opt_h_pre_drop0(insts, al_wrap((i + 1)), n, cons(al_vec_ref(insts, i), acc))
-
 # Records terminator rewrites for every HIT predecessor of a PRE join (appending `(var vhit)` to the edge args).
 def xa_air_opt_h_pre_hit_reps(hits, sname, grp):
     if (hits is None):
@@ -2424,7 +2394,7 @@ def xa_air_opt_h_pre_scan(blocks, b, nb, blkidx, valtbl, pred_m, exit_m, touched
             else:
                 dst0 = head(dsts)
                 d0 = xa_air_v_dst_name(dst0)
-                dty = xa_air_v_dst_type(dst0)
+                dty = xa_air_v_param_type(dst0)
                 sname = xa_air_blk_name(blk)
                 cls = xa_air_opt_h_pre_classify(preds, sname, sparams, xa_list_len(sparams), op, iargs0, dty, f0, attrs, blocks, exit_m, valtbl, None, None)
                 if ((cls is None) or (head(cls) is None) or (tail(cls) is None) or (not (tail(tail(cls)) is None))):
@@ -2449,13 +2419,13 @@ def xa_air_opt_h_pre_scan(blocks, b, nb, blkidx, valtbl, pred_m, exit_m, touched
                             xa_air_blk_id(blk),
                             sname,
                             xa_append_fast(sparams, [new_par]),
-                            xa_air_opt_h_pre_drop0(insts, 1, al_len(insts), None),
+                            xa_air_opt_l_sl_slice_insts(insts, 1, al_len(insts), None),
                             xa_air_blk_term(blk),
                             sattrs
                         )
                         grp1 = xa_air_opt_h_pre_hit_reps(hits, sname, grp)
                         grp2 = map_put(grp1, pm, cons(cons(sname, [sym("blk-ref"), pre_name, None]), grp1.get(pm)))
-                        touched1 = xa_air_opt_h_pre_mark(preds, map_put(touched, b, True))
+                        touched1 = xa_obj_x64_str_set(preds, map_put(touched, b, True))
                         return xa_air_opt_h_pre_scan(blocks, al_wrap((b + 1)), nb, blkidx, valtbl, pred_m, exit_m, touched1, grp2, map_put(mod_s, b, s_nblk), cons(pre_blk, new_blks), al_wrap((next_id + 1)))
 
 # Rebuilds the block vector with PRE terminator rewrites, updated joins, and appended edge-split blocks.
@@ -2618,13 +2588,6 @@ def xa_air_opt_l_sc_protected_fact_p(facts):
     else:
         return xa_air_opt_l_sc_protected_fact_p(tail(facts))
 
-# Builds a membership set of a block's formal parameter names to prevent simultaneous-param substitution cycles.
-def xa_air_opt_l_sc_bparam_set(bparams, acc):
-    if (bparams is None):
-        return acc
-    else:
-        return xa_air_opt_l_sc_bparam_set(tail(bparams), map_put(acc, xa_air_v_param_name(head(bparams)), True))
-
 # Checks whether every incoming edge slot j passes either self (pname) or a single agreeing 'var name; returns rep or nil.
 def xa_air_opt_l_sc_check_param(edges, j, pname, rep):
     if (edges is None):
@@ -2693,19 +2656,12 @@ def xa_air_opt_l_sc_find_elim(rpo, blocks, orig_blocks, in_edges_m, abnormal_m, 
             if (edges is None):
                 return xa_air_opt_l_sc_find_elim(tail(rpo), blocks, orig_blocks, in_edges_m, abnormal_m, rpo_num, valtbl, mut_m, drop_m, new_bp_m, subst)
             else:
-                bp_set = xa_air_opt_l_sc_bparam_set(bparams, {})
+                bp_set = xa_be_leaf_nnz_pmap(bparams, {})
                 pr = xa_air_opt_l_sc_params_loop(bparams, 0, edges, bp_set, xa_air_opt_rn_get(rpo_num, b), rpo_num, valtbl, orig_blocks, mut_m, None, None, subst, None)
                 if (nth(3, pr) is None):
                     return xa_air_opt_l_sc_find_elim(tail(rpo), blocks, orig_blocks, in_edges_m, abnormal_m, rpo_num, valtbl, mut_m, drop_m, new_bp_m, subst)
                 else:
                     return xa_air_opt_l_sc_find_elim(tail(rpo), blocks, orig_blocks, in_edges_m, abnormal_m, rpo_num, valtbl, mut_m, map_put(drop_m, xa_air_blk_name(blk), nth(1, pr)), map_put(new_bp_m, b, nth(0, pr)), nth(2, pr))
-
-# Filters a block-reference argument list according to a boolean keep-mask.
-def xa_air_opt_l_sc_filter_mask(args, mask, acc):
-    if ((args is None) or (mask is None)):
-        return reverse(acc)
-    else:
-        return xa_air_opt_l_sc_filter_mask(tail(args), tail(mask), (cons(head(args), acc) if al_truthy(head(mask)) else acc))
 
 # Strips eliminated parameter slots from a single 'blk-ref operand without self-recursion.
 def xa_air_opt_l_sc_strip_blkref(opnd, drop_m):
@@ -2714,7 +2670,7 @@ def xa_air_opt_l_sc_strip_blkref(opnd, drop_m):
         if (mask is None):
             return opnd
         else:
-            return [sym("blk-ref"), nth(1, opnd), xa_air_opt_l_sc_filter_mask(nth(2, opnd), mask, None)]
+            return [sym("blk-ref"), nth(1, opnd), xa_air_dbp_filter(nth(2, opnd), mask, None)]
     else:
         return opnd
 
@@ -2861,10 +2817,10 @@ def xa_air_opt_l_sc_merge_chain(b, cur_term, cur_cold, cur_has_ce, rev_acc, bloc
                 if al_truthy(merged_any)
                 else (
                     lambda bi:
-                        xa_air_opt_vec_to_rev_list(bi, 0, al_len(bi), None)
+                        xa_air_l_small_vec_push(bi, 0, al_len(bi), None)
                 )(xa_air_blk_insts(xa_air_opt_l_sc_blk_at(b, blocks, blks_m)))
             )
-            nrev = xa_air_opt_vec_to_rev_list(ti, 0, al_len(ti), base_rev)
+            nrev = xa_air_l_small_vec_push(ti, 0, al_len(ti), base_rev)
             return xa_air_opt_l_sc_merge_chain(b, xa_air_blk_term(tblk), cur_cold, al_bool((tid in has_ce_m)), nrev, blocks, blks_m, blkidx, in_cnt_m, abnormal_m, has_ce_m, map_put(absorbed, tid, True), True)
 
 # Merges single-predecessor unconditional-jump blocks in forward RPO order (always starting at chain heads).
@@ -3221,13 +3177,6 @@ def xa_air_opt_l_fd_split_j1(insts, i, n, c2, um, uh2, uc2, h_acc, c_acc):
             else:
                 return None
 
-# Builds substitution map `param-name -> arg-op` from block parameters and edge arguments.
-def xa_air_opt_l_fd_subst_map(params, args, sm):
-    if ((params is None) or (args is None)):
-        return sm
-    else:
-        return xa_air_opt_l_fd_subst_map(tail(params), tail(args), map_put(sm, xa_air_v_param_name(head(params)), head(args)))
-
 # Appends vector `v` of instructions onto reverse accumulator `acc` (optionally substituting with `sm`).
 def xa_air_opt_l_fd_append_vec(v, i, n, sm, acc):
     if (i >= n):
@@ -3268,23 +3217,6 @@ def xa_air_opt_l_fd_plain_blk_p(blk):
         al_bool((not al_truthy(xa_air_opt_tags_has_p(a, "handler")))) and
         al_bool((not al_truthy(xa_air_opt_tags_has_p(a, "loop-header"))))
     )
-
-# Looks up current version of block `id` in `blks-m` fallback `blocks`.
-def xa_air_opt_l_fd_get_blk(id, blocks, blks_m):
-    b = blks_m.get(id)
-    if (b is None):
-        return al_vec_ref(blocks, id)
-    else:
-        return b
-
-# True when every edge argument in `args` is a `'var` operand (preserving var-only ops and `h.refine` dominance).
-def xa_air_opt_l_fd_all_vars_p(args):
-    if (args is None):
-        return True
-    elif al_eq(xa_air_v_op_tag(head(args)), sym("var")):
-        return xa_air_opt_l_fd_all_vars_p(tail(args))
-    else:
-        return None
 
 # Rejects a join parameter whose value cannot be carried across the second diamond's arms once fused:
 # a `ptr` param would be re-read after an intervening safepoint (Rule P1) and any non-droppable fact
@@ -3338,15 +3270,15 @@ def xa_air_opt_l_fd_arms_kill_p(h2i, c2i):
 # Attempts to fuse consecutive same-condition diamonds starting at header `p` (`c1`, `h1`, `c1b` -> `j1` -> ...).
 # Returns `(list blks-m dead-m fused-p)`.
 def xa_air_opt_l_fd_fuse_from(p, c1, h1, c1b, blocks, blkidx, ic, um, eq_m, blks_m, dead_m, fused):
-    bh1 = xa_air_opt_l_fd_get_blk(h1, blocks, blks_m)
-    bc1 = xa_air_opt_l_fd_get_blk(c1b, blocks, blks_m)
+    bh1 = xa_air_opt_l_sc_blk_at(h1, blocks, blks_m)
+    bc1 = xa_air_opt_l_sc_blk_at(c1b, blocks, blks_m)
     j1a = xa_air_opt_l_fd_jump(bh1, blkidx)
     j1b = (None if (j1a is None) else xa_air_opt_l_fd_jump(bc1, blkidx))
     if ((j1b is None) or (not al_num_eq(head(j1a), head(j1b)))):
         return [blks_m, dead_m, fused]
     else:
         j1 = head(j1a)
-        bj1 = xa_air_opt_l_fd_get_blk(j1, blocks, blks_m)
+        bj1 = xa_air_opt_l_sc_blk_at(j1, blocks, blks_m)
         j1i = xa_air_blk_insts(bj1)
         br2 = (
             None
@@ -3365,8 +3297,8 @@ def xa_air_opt_l_fd_fuse_from(p, c1, h1, c1b, blocks, blkidx, ic, um, eq_m, blks
             c2 = nth(0, br2)
             h2 = nth(1, br2)
             c2b = nth(2, br2)
-            bh2 = xa_air_opt_l_fd_get_blk(h2, blocks, blks_m)
-            bc2 = xa_air_opt_l_fd_get_blk(c2b, blocks, blks_m)
+            bh2 = xa_air_opt_l_sc_blk_at(h2, blocks, blks_m)
+            bc2 = xa_air_opt_l_sc_blk_at(c2b, blocks, blks_m)
             j2a = (
                 None
                 if ((h2 in dead_m) or
@@ -3392,7 +3324,7 @@ def xa_air_opt_l_fd_fuse_from(p, c1, h1, c1b, blocks, blkidx, ic, um, eq_m, blks
                 return [blks_m, dead_m, fused]
             else:
                 j2 = head(j2a)
-                bj2 = xa_air_opt_l_fd_get_blk(j2, blocks, blks_m)
+                bj2 = xa_air_opt_l_sc_blk_at(j2, blocks, blks_m)
                 j1p = xa_air_blk_params(bj1)
                 j2p = xa_air_blk_params(bj2)
                 if ((j2 in dead_m) or
@@ -3414,8 +3346,8 @@ def xa_air_opt_l_fd_fuse_from(p, c1, h1, c1b, blocks, blkidx, ic, um, eq_m, blks
                     (pairp(j1p) and
                         ((not al_truthy(xa_air_opt_l_fd_params_fusable_p(j1p))) or
                             al_truthy(xa_air_opt_l_fd_arms_kill_p(xa_air_blk_insts(bh2), xa_air_blk_insts(bc2))) or
-                            (not (al_truthy(xa_air_opt_l_fd_all_vars_p(tail(j1a))) and
-                                al_truthy(xa_air_opt_l_fd_all_vars_p(tail(j1b)))))))):
+                            (not (al_truthy(xa_air_h2l_fp_all_vars_p(tail(j1a))) and
+                                al_truthy(xa_air_h2l_fp_all_vars_p(tail(j1b)))))))):
                     return [blks_m, dead_m, fused]
                 else:
                     ni = al_len(j1i)
@@ -3427,8 +3359,8 @@ def xa_air_opt_l_fd_fuse_from(p, c1, h1, c1b, blocks, blkidx, ic, um, eq_m, blks
                     if (sp is None):
                         return [blks_m, dead_m, fused]
                     else:
-                        sm_h = (None if (j1p is None) else xa_air_opt_l_fd_subst_map(j1p, tail(j1a), {}))
-                        sm_c = (None if (j1p is None) else xa_air_opt_l_fd_subst_map(j1p, tail(j1b), {}))
+                        sm_h = (None if (j1p is None) else xa_air_r2j_bind_params(j1p, tail(j1a), {}))
+                        sm_c = (None if (j1p is None) else xa_air_r2j_bind_params(j1p, tail(j1b), {}))
                         h1i = xa_air_blk_insts(bh1)
                         h2i = xa_air_blk_insts(bh2)
                         c1i = xa_air_blk_insts(bc1)
@@ -3483,15 +3415,15 @@ def xa_air_opt_l_fd_loop(blocks, b, nb, blkidx, ic, um, eq_m, blks_m, dead_m, ch
     elif (b in dead_m):
         return xa_air_opt_l_fd_loop(blocks, al_wrap((b + 1)), nb, blkidx, ic, um, eq_m, blks_m, dead_m, chg)
     else:
-        blk = xa_air_opt_l_fd_get_blk(b, blocks, blks_m)
+        blk = xa_air_opt_l_sc_blk_at(b, blocks, blks_m)
         br = xa_air_opt_l_fd_br(blk, b, blkidx)
         if (br is None):
             return xa_air_opt_l_fd_loop(blocks, al_wrap((b + 1)), nb, blkidx, ic, um, eq_m, blks_m, dead_m, chg)
         else:
             h1 = nth(1, br)
             c1b = nth(2, br)
-            bh1 = xa_air_opt_l_fd_get_blk(h1, blocks, blks_m)
-            bc1 = xa_air_opt_l_fd_get_blk(c1b, blocks, blks_m)
+            bh1 = xa_air_opt_l_sc_blk_at(h1, blocks, blks_m)
+            bc1 = xa_air_opt_l_sc_blk_at(c1b, blocks, blks_m)
             if ((h1 in dead_m) or
                 (c1b in dead_m) or
                 (not al_equal(ic.get(h1), 1)) or
@@ -3504,14 +3436,6 @@ def xa_air_opt_l_fd_loop(blocks, b, nb, blkidx, ic, um, eq_m, blks_m, dead_m, ch
             else:
                 fr = xa_air_opt_l_fd_fuse_from(b, nth(0, br), h1, c1b, blocks, blkidx, ic, um, eq_m, blks_m, dead_m, None)
                 return xa_air_opt_l_fd_loop(blocks, al_wrap((b + 1)), nb, blkidx, ic, um, eq_m, nth(0, fr), nth(1, fr), (chg if al_truthy(chg) else nth(2, fr)))
-
-# Rebuilds the block vector applying fused diamond updates from `blks-m`.
-def xa_air_opt_l_fd_rebuild(blocks, b, nb, blks_m, acc):
-    if (b >= nb):
-        return xa_air_list_to_vec(reverse(acc))
-    else:
-        u = blks_m.get(b)
-        return xa_air_opt_l_fd_rebuild(blocks, al_wrap((b + 1)), nb, blks_m, cons((al_vec_ref(blocks, b) if (u is None) else u), acc))
 
 # Fuses consecutive same-condition AIR-L diamonds (such as repeated `vec-ref` mutable-vs-immutable kind checks)
 # into a single branch with straight-line hot loads and a unified cold fallback; zero-map fast exit when absent.
@@ -3536,7 +3460,7 @@ def xa_air_opt_l_fuse_diamonds_core(blocks, blkidx, has_hnd, has_hcase):
             if (tail(lr) is None):
                 return cons(blocks, None)
             else:
-                return cons(xa_air_opt_l_fd_rebuild(blocks, 0, nb, head(lr), None), True)
+                return cons(xa_air_opt_h_merge_blks(blocks, 0, nb, head(lr), None), True)
 
 # Kind-Contradicted Guard Folding
 # Defining instruction of SSA value `vname` from its valtbl block/index, or nil for params and unknown names.
@@ -3596,15 +3520,6 @@ def xa_air_opt_l_kgf_hdr_base(args):
     else:
         return None
 
-# True when integer `x` is one of the subtag codes in `xs`.
-def xa_air_opt_l_kgf_memq(x, xs):
-    if (xs is None):
-        return None
-    elif al_equal(x, head(xs)):
-        return True
-    else:
-        return xa_air_opt_l_kgf_memq(x, tail(xs))
-
 # True when every value admitted by kind spec `spec` (xa-air-h2l-kind-spec, the representation test `h.is`/`h.check`
 # lower to) fails a guard comparing the masked low tag (`mask` 7) or header subtag (`mask` 248) with `want`. A family
 # kind admits each of its members: "vec" and "struct" cover subtags 104, 120 and 152 (raw structs pass `vec` checks
@@ -3624,7 +3539,7 @@ def xa_air_opt_l_kgf_contra_p(spec, mask, want):
     else:
         return (
             al_eq(head(spec), sym("subtags")) and
-            al_bool((not al_truthy(xa_air_opt_l_kgf_memq(want, tail(spec)))))
+            al_bool((not al_truthy(xa_air_dual_str_mem_p(want, tail(spec)))))
         )
 
 # Static value of branch condition `cname` when it is an H-to-L fast-path guard that the tested value's `kind`
@@ -3716,13 +3631,6 @@ def xa_air_opt_l_kgf_rebuild(blocks, b, nb, fm, acc):
             acc
         ))
 
-# Converts a `(block-index . term)` list into a block-index -> term map.
-def xa_air_opt_l_kgf_pairs_map(fl, m):
-    if (fl is None):
-        return m
-    else:
-        return xa_air_opt_l_kgf_pairs_map(tail(fl), map_put(m, head(head(fl)), tail(head(fl))))
-
 # Folds fast-path guards whose tested tag or header subtag contradicts the operand's kind fact into jumps to the
 # generic path, so statically dead inline fast paths (fixed-offset loads past the known kind's bounds, e.g. `at`
 # on a map or a symbol-key `get` with an f64 key) are pruned before the AIR verifier sees them. Only contradicted
@@ -3743,7 +3651,7 @@ def xa_air_opt_l_kind_guard_fold(fn):
             return xa_air_opt_l_cfg_dce(
                 xa_air_opt_rebuild_fn(
                     fn,
-                    xa_air_opt_l_kgf_rebuild(blocks, 0, nb, xa_air_opt_l_kgf_pairs_map(fl, {}), None)
+                    xa_air_opt_l_kgf_rebuild(blocks, 0, nb, xa_be_leaf_ut_al_map(fl, {}), None)
                 )
             )
 
@@ -3804,7 +3712,7 @@ def xa_air_opt_l_fn_core(fn0):
     sp_blks = head(sp)
     sp_nb = al_len(sp_blks)
     sp_grown = al_bool((not al_num_eq(sp_nb, nb)))
-    blkidx1 = (xa_air_opt_l_build_blkidx(sp_blks, 0, sp_nb, {}) if al_truthy(sp_grown) else blkidx0)
+    blkidx1 = (xa_air_opt_efp_bidx(sp_blks, 0, sp_nb, {}) if al_truthy(sp_grown) else blkidx0)
     valtbl1 = (
         (
             lambda vr1:
@@ -3821,7 +3729,7 @@ def xa_air_opt_l_fn_core(fn0):
     sp_blks2a = head(sp2)
     sp2a_nb = al_len(sp_blks2a)
     sp2_grown = al_bool((not al_num_eq(sp2a_nb, sp_nb)))
-    blkidx2a = (xa_air_opt_l_build_blkidx(sp_blks2a, 0, sp2a_nb, {}) if al_truthy(sp2_grown) else blkidx1)
+    blkidx2a = (xa_air_opt_efp_bidx(sp_blks2a, 0, sp2a_nb, {}) if al_truthy(sp2_grown) else blkidx1)
     sp3 = (
         xa_air_opt_l_sb_pos_core(sp_blks2a, blkidx2a, None, has_hnd, has_hcase)
         if al_truthy(sp2_grown)
@@ -3830,7 +3738,7 @@ def xa_air_opt_l_fn_core(fn0):
     sp_blks2 = head(sp3)
     sp2_nb = al_len(sp_blks2)
     sp3_grown = al_bool((not al_num_eq(sp2_nb, sp2a_nb)))
-    blkidx2 = (xa_air_opt_l_build_blkidx(sp_blks2, 0, sp2_nb, {}) if al_truthy(sp3_grown) else blkidx2a)
+    blkidx2 = (xa_air_opt_efp_bidx(sp_blks2, 0, sp2_nb, {}) if al_truthy(sp3_grown) else blkidx2a)
     valtbl2 = (
         (
             lambda vr2:

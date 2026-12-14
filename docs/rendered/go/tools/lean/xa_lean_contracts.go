@@ -1377,17 +1377,19 @@ func xalContractTermCore(expr any, vt any, tsigs any, tenv any, expectedK any) a
 		aop := xalTypedArithOp(hd)
 		fxop := xalFxBinIntFn(hd)
 		cop := xalContractCmpPropOp(hd)
+		fxOk := (!(alGet(vt, 19) == nil))
+		vt_2 := func() any { if alTruthy(fxOk) { return alDel(vt, 19) }; return vt }()
 		vmap := xalTenvVmap(tenv)
 		sop := xalTenvSop(tenv)
 		smap := xalTenvSmap(tenv)
 		dmap := xalTenvDmap(tenv)
 		if (!(aop == nil)) {
 			if (alEqual(aop, "Int.fdiv") || alEqual(aop, "Int.fmod")) {
-				if ((!(len_2 == 2)) || (!(alTruthy(xalDivDivisorSafeP(nth(1, args), vt, nil))))) {
+				if ((!(len_2 == 2)) || (!(alTruthy(xalDivDivisorSafeP(nth(1, args), vt_2, nil))))) {
 					return nil
 				} else {
 					return xalLetOkNil(
-						(ir(xalIntArgsContract(args, vt, tsigs, tenv, nil, nil)))(),
+						(ir(xalIntArgsContract(args, vt_2, tsigs, tenv, nil, nil)))(),
 						alCons(xalIntArithKind(alHead(ir)), xalIntArithTerm(aop, alHead(ir), alTail(ir))),
 					)
 				}
@@ -1400,7 +1402,7 @@ func xalContractTermCore(expr any, vt any, tsigs any, tenv any, expectedK any) a
 					return nil
 				}
 			} else if (len_2 == 1) {
-				r := xalContractTerm(alHead(args), vt, tsigs, tenv, alSym("int"))
+				r := xalContractTerm(alHead(args), vt_2, tsigs, tenv, alSym("int"))
 				if ((r == nil) || (!(alTruthy(xalnTagP(r, alSym("int"))) || alTruthy(xalUtdIntP(alHead(r)))))) {
 					return nil
 				} else if alEqual(aop, "-") {
@@ -1410,61 +1412,64 @@ func xalContractTermCore(expr any, vt any, tsigs any, tenv any, expectedK any) a
 				}
 			} else {
 				return xalLetOkNil(
-					(ir(xalIntArgsContract(args, vt, tsigs, tenv, nil, nil)))(),
+					(ir(xalIntArgsContract(args, vt_2, tsigs, tenv, nil, nil)))(),
 					alCons(xalIntArithKind(alHead(ir)), xalIntArithTerm(aop, alHead(ir), alTail(ir))),
 				)
 			}
 		} else if (!(fxop == nil)) {
-			if (!(alTruthy(xalFix61ExprListP(args, vt)))) {
+			if ((!alTruthy(fxOk)) && (!(alTruthy(xalFix61ExprListP(args, vt_2))))) {
 				return nil
-			} else if (alEq(hd, alSym("fx-")) && (len_2 == 1)) {
-				r := xalContractTerm(alHead(args), vt, tsigs, tenv, alSym("int"))
-				if ((r == nil) || (!(alTruthy(xalnTagP(r, alSym("int")))))) {
-					return nil
-				} else {
-					return alCons(alSym("int"), alCat("(aFxSubInt 0 ", alTail(r), ")"))
-				}
-			} else if ((alEq(hd, alSym("fx+")) || alEq(hd, alSym("fx*"))) && (len_2 == 1)) {
-				r := xalContractTerm(alHead(args), vt, tsigs, tenv, alSym("int"))
-				if ((r == nil) || (!(alTruthy(xalnTagP(r, alSym("int")))))) {
-					return nil
-				} else {
-					return alCons(alSym("int"), alCat("(aFxWrap ", alTail(r), ")"))
-				}
-			} else if alTruthy(xalFxDivOpP(hd)) {
-				if ((!(len_2 == 2)) || (!(alTruthy(xalDivDivisorSafeP(nth(1, args), vt, true))))) {
-					return nil
-				} else {
+			} else {
+				vtFx := alPut(vt_2, 19, true)
+				if (alEq(hd, alSym("fx-")) && (len_2 == 1)) {
+					r := xalContractTerm(alHead(args), vtFx, tsigs, tenv, alSym("int"))
+					if ((r == nil) || (!(alTruthy(xalnTagP(r, alSym("int")))))) {
+						return nil
+					} else {
+						return alCons(alSym("int"), alCat("(aFxSubInt 0 ", alTail(r), ")"))
+					}
+				} else if ((alEq(hd, alSym("fx+")) || alEq(hd, alSym("fx*"))) && (len_2 == 1)) {
+					r := xalContractTerm(alHead(args), vtFx, tsigs, tenv, alSym("int"))
+					if ((r == nil) || (!(alTruthy(xalnTagP(r, alSym("int")))))) {
+						return nil
+					} else {
+						return alCons(alSym("int"), alCat("(aFxWrap ", alTail(r), ")"))
+					}
+				} else if alTruthy(xalFxDivOpP(hd)) {
+					if ((!(len_2 == 2)) || (!(alTruthy(xalDivDivisorSafeP(nth(1, args), vt_2, true))))) {
+						return nil
+					} else {
+						return xalLetOkNil(
+							(rs(xalContractTermList(args, vtFx, tsigs, tenv, alSym("int"), nil)))(),
+							alCons(alSym("int"), xalFoldLeft(fxop, alTail(rs), alHead(rs))),
+						)
+					}
+				} else if alTruthy(func() any { if alTruthy(xalIntBinOnlyOpP(hd)) { return (len_2 == 2) }; return (len_2 >= 2) }()) {
 					return xalLetOkNil(
-						(rs(xalContractTermList(args, vt, tsigs, tenv, alSym("int"), nil)))(),
+						(rs(xalContractTermList(args, vtFx, tsigs, tenv, alSym("int"), nil)))(),
 						alCons(alSym("int"), xalFoldLeft(fxop, alTail(rs), alHead(rs))),
 					)
+				} else {
+					return nil
 				}
-			} else if alTruthy(func() any { if alTruthy(xalIntBinOnlyOpP(hd)) { return (len_2 == 2) }; return (len_2 >= 2) }()) {
-				return xalLetOkNil(
-					(rs(xalContractTermList(args, vt, tsigs, tenv, alSym("int"), nil)))(),
-					alCons(alSym("int"), xalFoldLeft(fxop, alTail(rs), alHead(rs))),
-				)
-			} else {
-				return nil
 			}
 		} else if (!(cop == nil)) {
-			p := xalContractProp(expr, vt, tsigs, tenv)
+			p := xalContractProp(expr, vt_2, tsigs, tenv)
 			if (p == nil) {
 				return nil
 			} else {
 				return alCons(alSym("bool"), alCat("(decide (", p, "))"))
 			}
 		} else if (alEq(hd, alSym("and")) || alEq(hd, alSym("or")) || alEq(hd, alSym("not"))) {
-			p := xalContractProp(expr, vt, tsigs, tenv)
-			ko := func() any { if alEq(hd, alSym("not")) { return alCons(true, []any{alSym("bool")}) }; return xalContractBoolOperands(args, vt, tsigs, tenv, nil) }()
+			p := xalContractProp(expr, vt_2, tsigs, tenv)
+			ko := func() any { if alEq(hd, alSym("not")) { return alCons(true, []any{alSym("bool")}) }; return xalContractBoolOperands(args, vt_2, tsigs, tenv, nil) }()
 			if ((p == nil) || (alHead(ko) == nil)) {
 				return nil
 			} else {
 				return alCons(func() any { if alEq(hd, alSym("not")) { return alSym("bool") }; return xalAndorKind(hd, alTail(ko)) }(), alCat("(decide (", p, "))"))
 			}
 		} else {
-			return xalContractTermI64Vectors(hd, args, len_2, vt, tsigs, tenv, expectedK, vmap, sop, smap, dmap)
+			return xalContractTermI64Vectors(hd, args, len_2, vt_2, tsigs, tenv, expectedK, vmap, sop, smap, dmap)
 		}
 	}
 }

@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 234 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 229 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_trmp_budget/0, xa_trmp_trec_tps/1, xa_trmp_trec_n/1, xa_trmp_trec_smaps/1, xa_trmp_ident_smaps/2, xa_trmp_trec_assocs/1, xa_trmp_trec/2, xa_trmp_mp_trec_p/1, xa_trmp_kw_p/1, xa_trmp_type_kw_p/1, xa_trmp_assoc_entry_p/1, xa_trmp_index_of/3, xa_trmp_pick/3, xa_trmp_zip_avl/3, xa_trmp_join/3, xa_trmp_tuple_show/1, xa_trmp_tuple_ident/1, xa_trmp_keys/2, xa_trmp_tuple_comp/2, xa_trmp_chk_tparams/4, xa_trmp_trait_form_p/1, xa_trmp_has_assoc_p/1, xa_trmp_nonident_super_p/2, xa_trmp_nonident_loop/2, xa_trmp_super_entry/5, xa_trmp_chk_arity/3, xa_trmp_super_idxs/5, xa_trmp_super_names_close/2, xa_trmp_snc_loop/5, xa_trmp_smap_names/2, xa_trmp_super_entries/6, xa_trmp_entry_member_p/2, xa_trmp_ident_names/3, xa_trmp_split_assocs/3, xa_trmp_add_trait/2, xa_trmp_method_dets/5, xa_trmp_dets_of/7, xa_trmp_param_mention/4, xa_trmp_mentions_p/3, xa_trmp_mentions_loop/3, xa_trmp_subst_mode/2, xa_trmp_pimpl_form_p/1, xa_trmp_impl_hdr/1, xa_trmp_impl_targets/1, xa_trmp_chk_rec_targets/2, xa_trmp_chk_rec_targets_loop/3, xa_trmp_rec_ivars/2, xa_trmp_impl_form_p/2, xa_trmp_parse_pattern/5, xa_trmp_all_in_p/2, xa_trmp_parse_patterns/6, xa_trmp_pattern_vars/2, xa_trmp_chk_linear/3, xa_trmp_chk_used/3, xa_trmp_chk_anchor/2, xa_trmp_pattern_comp/1, xa_trmp_patterns_comp/2, xa_trmp_pat_overlap_p/2, xa_trmp_overlap_p/2, xa_trmp_ip_of/2, xa_trmp_chk_overlap/4, xa_trmp_note_ip/4, xa_trmp_cars/2, xa_trmp_impl_env/6, xa_trmp_lower_impl/2, xa_trmp_reg_impl/3, xa_trmp_reg_pimpl/2, xa_trmp_notes/1, xa_trmp_note_dc/3, xa_trmp_cons_of/3, xa_trmp_unary_cons/2, xa_trmp_unary_cons_1/3, xa_trmp_close_cons/2, xa_trmp_close_loop/5, xa_trmp_con_key/1, xa_trmp_super_insts/3, xa_trmp_chk_supers/2, xa_trmp_chk_assoc_bounds/3, xa_trmp_first_unmet/4, xa_trmp_super_ok_p/4, xa_trmp_entail_pcps/4, xa_trmp_entail_ty/4, xa_trmp_mentions_cps_p/2, xa_trmp_ty_mentions_p/2, xa_trmp_chk_super_list/3, xa_trmp_pp_of/2, xa_trmp_closed_tuple_p/1, xa_trmp_pats_match/3, xa_trmp_match_pimpl/2, xa_trmp_wild/0, xa_trmp_want_get/1, xa_trmp_want_put/2, xa_trmp_want_clear/1, xa_trmp_want_hyg/2, xa_trmp_want_hyg1/2, xa_trmp_wild_p/1, xa_trmp_ptys/2, xa_trmp_want_ctor/4, xa_trmp_repeat/3, xa_trmp_map_wants/4, xa_trmp_want_fields/3, xa_trmp_want_owner_p/2, xa_trmp_unopt/1, xa_trmp_want_hyg_list/4, xa_trmp_note_fields/5, xa_trmp_field_tys/5, xa_trmp_field_ty_head_p/2, xa_trmp_rw_args_w/10, xa_trmp_want_hyg_unbound/3, xa_trmp_want_hyg_unbound1/3, xa_trmp_rw_call_args/6, xa_trmp_pair_tys/2, xa_trmp_match/5, xa_trmp_match_loop/4, xa_trmp_match_sym/6, xa_trmp_zip_pairs/3, xa_trmp_rec_pairs/3, xa_trmp_rec_pairs_loop/5, xa_trmp_match_args/7, xa_trmp_match_want/5, xa_trmp_opt_ty_p/1, xa_trmp_unbound/3, xa_trmp_scope_resolve/4, xa_trmp_scope_hits/5, xa_trmp_con_in_p/2, xa_trmp_agree_p/3, xa_trmp_tuple_of/4, xa_trmp_env_vals/3, xa_trmp_cur_fn/1, xa_trmp_tuple_open_p/2, xa_trmp_con_show/2, xa_trmp_chk_entailed/5, xa_trmp_entailed_p/5, xa_trmp_entail_tcps/5, xa_trmp_entail_traits/5, xa_trmp_entailed_p1/5, xa_trmp_entail_unary/5, xa_trmp_chk_proj_args/7, xa_trmp_inst_ptys/5, xa_trmp_rw_method/6, xa_trmp_rw_open_live/11, xa_trmp_erase_env/5, xa_trmp_open_c_p/3, xa_trmp_erase_loop/3, xa_trmp_pats_inst/3, xa_trmp_stub_call/4, xa_trmp_rw_conc/9, xa_trmp_no_impl/3, xa_trmp_has_impl_p/4, xa_trmp_chk_conc_supers/4, xa_trmp_split_where/1, xa_trmp_eq_con_p/1, xa_trmp_where_cons/7, xa_trmp_cons_vars/3, xa_trmp_vars_in/3, xa_trmp_merge_cps/5, xa_trmp_un_traits/3, xa_trmp_chk_hdr_determined/5, xa_trmp_chk_proj_entail/4, xa_trmp_chk_no_proj/4, xa_trmp_first_proj/2, xa_trmp_generic_cons/7, xa_trmp_generic_cons_1/7, xa_trmp_eq_types/2, xa_trmp_rw_if_args/5, xa_trmp_values_want/1, xa_trmp_nil_marks/2, xa_trmp_rw_keep/7, xa_trmp_match_gargs/7, xa_trmp_chk_gcons/6, xa_trmp_chk_gcons_mu/4, xa_trmp_fix_list/5, xa_trmp_chk_gcons_eq/5, xa_trmp_skolems_bound_p/2, xa_trmp_rw_generic/6, xa_trmp_ret_only_set/4, xa_trmp_scope_cons/3, xa_trmp_put_some/3, xa_trmp_def_tps/3, xa_trmp_eq_keys/4, xa_trmp_chk_tps/4, xa_trmp_cons_projs/3, xa_trmp_assoc_apps/3, xa_trmp_eq_rhs/2, xa_trmp_norm_list/4, xa_trmp_norm_prot/3, xa_trmp_tv_pfx/0, xa_trmp_tv_hide/2, xa_trmp_tv_hide1/2, xa_trmp_tv_unhide/1, xa_trmp_tv_unhide1/1, xa_trmp_fix_params/4, xa_trmp_spec_env/2, xa_trmp_spec_tps/5, xa_trmp_subst_cons/3, xa_trmp_subst_all/3, xa_trmp_meta2_trait/2, xa_trmp_meta2_methods/2, xa_trmp_meta2_assocs/2, xa_trmp_defaulted/2, xa_trmp_meta2_impl_p/2, xa_trmp_meta2_impl/2, xa_trmp_iface_inh_methods/5, xa_trmp_inh_loop/5, xa_trmp_ms_has_p/2, xa_trmp_iface_add_inherited/2, xa_trmp_inh_defs/3, xa_trmp_find_trait_form/2, xa_trmp_inh_stubs/3, xa_trmp_bind_env/2, xa_trmp_inh_stub_loop/7, xa_trmp_iface_ivars/2, xa_trmp_iface_pats/3, xa_trmp_iface_pcomp/2, xa_trmp_iface_methods/5, xa_trmp_iface_binds/2, xa_trmp_impl_meta_any/3, xa_trmp_trait_meta_any/2, xa_trmp_has_meta2_p/1, xa_trmp_seed_trait2/2, xa_trmp_seed_methods2/3, xa_trmp_seed_assocs/2, xa_trmp_unpub_pat/1, xa_trmp_unpub_pats/2, xa_trmp_pat_type/1, xa_trmp_pat_types/2, xa_trmp_seed_impl2/2, xa_trmp_super_spec_names/2, xa_trmp_super_spec_list/2, xa_trmp_seed_note_old/3, xa_trmp_seed_ivars/2, xa_trmp_seed_binds/2, xa_trmp_chk_not_seeded/4, xa_trmp_chk_seeded_defaults/5]).
+-export([xa_trmp_budget/0, xa_trmp_trec_tps/1, xa_trmp_trec_n/1, xa_trmp_trec_smaps/1, xa_trmp_ident_smaps/2, xa_trmp_trec_assocs/1, xa_trmp_trec/2, xa_trmp_mp_trec_p/1, xa_trmp_kw_p/1, xa_trmp_type_kw_p/1, xa_trmp_assoc_entry_p/1, xa_trmp_index_of/3, xa_trmp_pick/3, xa_trmp_join/3, xa_trmp_tuple_show/1, xa_trmp_tuple_ident/1, xa_trmp_keys/2, xa_trmp_tuple_comp/2, xa_trmp_chk_tparams/4, xa_trmp_trait_form_p/1, xa_trmp_has_assoc_p/1, xa_trmp_nonident_super_p/2, xa_trmp_nonident_loop/2, xa_trmp_super_entry/5, xa_trmp_chk_arity/3, xa_trmp_super_idxs/5, xa_trmp_super_names_close/2, xa_trmp_snc_loop/5, xa_trmp_super_entries/6, xa_trmp_entry_member_p/2, xa_trmp_ident_names/3, xa_trmp_split_assocs/3, xa_trmp_add_trait/2, xa_trmp_method_dets/5, xa_trmp_dets_of/7, xa_trmp_param_mention/4, xa_trmp_mentions_p/3, xa_trmp_mentions_loop/3, xa_trmp_subst_mode/2, xa_trmp_pimpl_form_p/1, xa_trmp_impl_hdr/1, xa_trmp_impl_targets/1, xa_trmp_chk_rec_targets/2, xa_trmp_chk_rec_targets_loop/3, xa_trmp_rec_ivars/2, xa_trmp_impl_form_p/2, xa_trmp_parse_pattern/5, xa_trmp_all_in_p/2, xa_trmp_parse_patterns/6, xa_trmp_pattern_vars/2, xa_trmp_chk_linear/3, xa_trmp_chk_used/3, xa_trmp_chk_anchor/2, xa_trmp_pattern_comp/1, xa_trmp_patterns_comp/2, xa_trmp_pat_overlap_p/2, xa_trmp_overlap_p/2, xa_trmp_ip_of/2, xa_trmp_chk_overlap/4, xa_trmp_note_ip/4, xa_trmp_impl_env/6, xa_trmp_lower_impl/2, xa_trmp_reg_impl/3, xa_trmp_reg_pimpl/2, xa_trmp_notes/1, xa_trmp_note_dc/3, xa_trmp_cons_of/3, xa_trmp_unary_cons/2, xa_trmp_unary_cons_1/3, xa_trmp_close_cons/2, xa_trmp_close_loop/5, xa_trmp_con_key/1, xa_trmp_super_insts/3, xa_trmp_chk_supers/2, xa_trmp_chk_assoc_bounds/3, xa_trmp_first_unmet/4, xa_trmp_super_ok_p/4, xa_trmp_entail_pcps/4, xa_trmp_entail_ty/4, xa_trmp_mentions_cps_p/2, xa_trmp_ty_mentions_p/2, xa_trmp_chk_super_list/3, xa_trmp_pp_of/2, xa_trmp_closed_tuple_p/1, xa_trmp_pats_match/3, xa_trmp_match_pimpl/2, xa_trmp_wild/0, xa_trmp_want_get/1, xa_trmp_want_put/2, xa_trmp_want_clear/1, xa_trmp_want_hyg/2, xa_trmp_want_hyg1/2, xa_trmp_wild_p/1, xa_trmp_ptys/2, xa_trmp_want_ctor/4, xa_trmp_map_wants/4, xa_trmp_want_fields/3, xa_trmp_want_owner_p/2, xa_trmp_unopt/1, xa_trmp_want_hyg_list/4, xa_trmp_note_fields/5, xa_trmp_field_tys/5, xa_trmp_field_ty_head_p/2, xa_trmp_rw_args_w/10, xa_trmp_want_hyg_unbound/3, xa_trmp_want_hyg_unbound1/3, xa_trmp_rw_call_args/6, xa_trmp_pair_tys/2, xa_trmp_match/5, xa_trmp_match_loop/4, xa_trmp_match_sym/6, xa_trmp_rec_pairs/3, xa_trmp_rec_pairs_loop/5, xa_trmp_match_args/7, xa_trmp_match_want/5, xa_trmp_opt_ty_p/1, xa_trmp_unbound/3, xa_trmp_scope_resolve/4, xa_trmp_scope_hits/5, xa_trmp_con_in_p/2, xa_trmp_agree_p/3, xa_trmp_tuple_of/4, xa_trmp_env_vals/3, xa_trmp_cur_fn/1, xa_trmp_tuple_open_p/2, xa_trmp_con_show/2, xa_trmp_chk_entailed/5, xa_trmp_entailed_p/5, xa_trmp_entail_tcps/5, xa_trmp_entail_traits/5, xa_trmp_entailed_p1/5, xa_trmp_entail_unary/5, xa_trmp_chk_proj_args/7, xa_trmp_inst_ptys/5, xa_trmp_rw_method/6, xa_trmp_rw_open_live/11, xa_trmp_erase_env/5, xa_trmp_open_c_p/3, xa_trmp_erase_loop/3, xa_trmp_pats_inst/3, xa_trmp_stub_call/4, xa_trmp_rw_conc/9, xa_trmp_no_impl/3, xa_trmp_has_impl_p/4, xa_trmp_chk_conc_supers/4, xa_trmp_split_where/1, xa_trmp_eq_con_p/1, xa_trmp_where_cons/7, xa_trmp_cons_vars/3, xa_trmp_vars_in/3, xa_trmp_merge_cps/5, xa_trmp_un_traits/3, xa_trmp_chk_hdr_determined/5, xa_trmp_chk_proj_entail/4, xa_trmp_chk_no_proj/4, xa_trmp_first_proj/2, xa_trmp_generic_cons/7, xa_trmp_generic_cons_1/7, xa_trmp_eq_types/2, xa_trmp_rw_if_args/5, xa_trmp_values_want/1, xa_trmp_nil_marks/2, xa_trmp_rw_keep/7, xa_trmp_match_gargs/7, xa_trmp_chk_gcons/6, xa_trmp_chk_gcons_mu/4, xa_trmp_fix_list/5, xa_trmp_chk_gcons_eq/5, xa_trmp_skolems_bound_p/2, xa_trmp_rw_generic/6, xa_trmp_ret_only_set/4, xa_trmp_scope_cons/3, xa_trmp_put_some/3, xa_trmp_def_tps/3, xa_trmp_eq_keys/4, xa_trmp_chk_tps/4, xa_trmp_cons_projs/3, xa_trmp_assoc_apps/3, xa_trmp_eq_rhs/2, xa_trmp_norm_list/4, xa_trmp_norm_prot/3, xa_trmp_tv_pfx/0, xa_trmp_tv_hide/2, xa_trmp_tv_hide1/2, xa_trmp_tv_unhide/1, xa_trmp_tv_unhide1/1, xa_trmp_fix_params/4, xa_trmp_spec_env/2, xa_trmp_spec_tps/5, xa_trmp_subst_cons/3, xa_trmp_subst_all/3, xa_trmp_meta2_trait/2, xa_trmp_meta2_methods/2, xa_trmp_meta2_assocs/2, xa_trmp_defaulted/2, xa_trmp_meta2_impl_p/2, xa_trmp_meta2_impl/2, xa_trmp_iface_inh_methods/5, xa_trmp_inh_loop/5, xa_trmp_ms_has_p/2, xa_trmp_iface_add_inherited/2, xa_trmp_inh_defs/3, xa_trmp_find_trait_form/2, xa_trmp_inh_stubs/3, xa_trmp_bind_env/2, xa_trmp_inh_stub_loop/7, xa_trmp_iface_ivars/2, xa_trmp_iface_pats/3, xa_trmp_iface_pcomp/2, xa_trmp_iface_methods/5, xa_trmp_iface_binds/2, xa_trmp_impl_meta_any/3, xa_trmp_trait_meta_any/2, xa_trmp_has_meta2_p/1, xa_trmp_seed_trait2/2, xa_trmp_seed_methods2/3, xa_trmp_seed_assocs/2, xa_trmp_unpub_pat/1, xa_trmp_unpub_pats/2, xa_trmp_pat_type/1, xa_trmp_pat_types/2, xa_trmp_seed_impl2/2, xa_trmp_super_spec_names/2, xa_trmp_super_spec_list/2, xa_trmp_seed_note_old/3, xa_trmp_seed_ivars/2, xa_trmp_seed_binds/2, xa_trmp_chk_not_seeded/4, xa_trmp_chk_seeded_defaults/5]).
 
 %% Work budget shared by projection normalization, bound checking and parameterized-impl search per resolution.
 xa_trmp_budget() ->
@@ -81,13 +81,6 @@ xa_trmp_pick(Xs, Is, Acc) ->
     case al_null((is_list(Is) andalso Is =/= [])) of
         true -> lists:reverse(Acc);
         false -> xa_trmp_pick(Xs, al_cdr(Is), al_cons(xa_nth_safe(al_car(Is), Xs), Acc))
-    end.
-
-%% AVL substitution binding each name of `ns` to the element of `tys` in the same position.
-xa_trmp_zip_avl(Ns, Tys, Acc) ->
-    case (al_null((is_list(Ns) andalso Ns =/= [])) orelse al_null((is_list(Tys) andalso Tys =/= []))) of
-        true -> Acc;
-        false -> xa_trmp_zip_avl(al_cdr(Ns), al_cdr(Tys), xa_avl_put(al_car(Ns), al_car(Tys), Acc))
     end.
 
 %% Joins a list of strings with a separator.
@@ -176,7 +169,7 @@ xa_trmp_trait_form_p(F) ->
     end,
     case (is_list(Hdr) andalso Hdr =/= []) of
         true ->
-            case al_truthy(xa_proper_list_p(Hdr)) of
+            case al_truthy(xa_asm_proper_list_p(Hdr)) of
                 true ->
                     case al_pairp(al_cdr(Hdr)) of
                         true ->
@@ -259,7 +252,7 @@ xa_trmp_nonident_loop(Es, Tp) ->
 %% arguments, Wave-T18 rule 15, are validated and recorded by `xa-tref-super-effs`).
 xa_trmp_super_entry(E, Disp, Low, Tps, Ctx) ->
     _Sh = case ((is_list(E) andalso E =/= []) andalso
-        al_truthy(xa_proper_list_p(E)) andalso
+        al_truthy(xa_asm_proper_list_p(E)) andalso
         is_atom(al_car(E)) andalso
         (not al_null(al_car(E))) andalso
         al_pairp(al_cdr(E))) of
@@ -284,7 +277,7 @@ xa_trmp_super_entry(E, Disp, Low, Tps, Ctx) ->
         false -> xa_trmp_chk_arity(Sdisp, xa_trmp_trec_n(Srec), xa_list_len(Targs))
     end,
     Idx = xa_trmp_super_idxs(Targs, Tps, Sdisp, Disp, nil),
-    _Cy = case al_truthy(xa_tr_eff_member_p(Low, xa_trmp_super_names_close([Slow], Ctx))) of
+    _Cy = case al_truthy(xa_air_dual_str_mem_p(Low, xa_trmp_super_names_close([Slow], Ctx))) of
         true -> error(("Trait error: supertrait cycle between " ++ (Disp ++ (" and " ++ Sdisp))));
         false -> true
     end,
@@ -333,7 +326,7 @@ xa_trmp_snc_loop(Work, Ctx, Seen, Acc, N) ->
                     al_cdr(Work),
                     case (R =:= nil orelse R =:= []) of
                         true -> nil;
-                        false -> xa_trmp_smap_names(xa_trmp_trec_smaps(R), nil)
+                        false -> xa_tr_binder_syms(xa_trmp_trec_smaps(R), nil)
                     end
                 ),
                 Ctx,
@@ -342,13 +335,6 @@ xa_trmp_snc_loop(Work, Ctx, Seen, Acc, N) ->
                 (N + 1)
             )
         end
-    end.
-
-%% Supertrait names of a list of index-mapped entries.
-xa_trmp_smap_names(Sm, Acc) ->
-    case al_null((is_list(Sm) andalso Sm =/= [])) of
-        true -> lists:reverse(Acc);
-        false -> xa_trmp_smap_names(al_cdr(Sm), al_cons(al_car(al_car(Sm)), Acc))
     end.
 
 %% Validates every supertrait entry of a Wave-T15 trait, dropping an exact repeat.
@@ -404,9 +390,9 @@ xa_trmp_split_assocs(Xs, As, Ms) ->
 %% table, with its methods (`m:`) and associated type names (`at:`) in the program-wide member namespace.
 xa_trmp_add_trait(F, Ctx) ->
     Hdr = al_nth(1, F),
-    _Sh = case (al_truthy(xa_proper_list_p(F)) andalso
+    _Sh = case (al_truthy(xa_asm_proper_list_p(F)) andalso
         (is_list(Hdr) andalso Hdr =/= []) andalso
-        al_truthy(xa_proper_list_p(Hdr)) andalso
+        al_truthy(xa_asm_proper_list_p(Hdr)) andalso
         is_atom(al_car(Hdr)) andalso
         (not al_null(al_car(Hdr)))) of
         true -> true;
@@ -590,7 +576,7 @@ xa_trmp_pimpl_form_p(F) ->
                         true ->
                             case al_pairp(al_nth(2, F)) of
                                 true ->
-                                    case al_truthy(xa_proper_list_p(al_nth(2, F))) of
+                                    case al_truthy(xa_asm_proper_list_p(al_nth(2, F))) of
                                         true ->
                                             (is_atom(al_car(al_nth(2, F))) andalso
                                                 (not al_null(al_car(al_nth(2, F)))) andalso
@@ -647,7 +633,7 @@ xa_trmp_chk_rec_targets_loop(Tys, Ivs, Ctx) ->
         false -> case (al_truthy(xa_rec_type_p(al_car(Tys))) orelse
             (((is_atom(al_car(Tys)) andalso (not al_null(al_car(Tys)))) orelse
                     (al_pairp(al_car(Tys)) andalso
-                        al_truthy(xa_proper_list_p(al_car(Tys))) andalso
+                        al_truthy(xa_asm_proper_list_p(al_car(Tys))) andalso
                         is_atom(al_car(al_car(Tys))))) andalso
                 al_truthy(xa_rec_type_p(xa_tr_exp_ty(al_car(Tys), Ivs, Ctx))))) of
             true -> error("Impl error: a structural record type cannot be an impl target; wrap it in a struct");
@@ -699,7 +685,7 @@ xa_trmp_parse_pattern(Ty, Ivs, Tdisp, Tydisp, Ctx) ->
             (al_truthy(xa_tr_prim_type_p(Nm)) orelse al_truthy(xa_sb_has_p(("ty:" ++ Nm), Ctx)))) of
             true -> [c, Ty];
             false -> case ((is_list(Ty) andalso Ty =/= []) andalso
-                al_truthy(xa_proper_list_p(Ty)) andalso
+                al_truthy(xa_asm_proper_list_p(Ty)) andalso
                 is_atom(al_car(Ty)) andalso
                 (not al_null(al_car(Ty))) andalso
                 al_pairp(al_cdr(Ty)) andalso
@@ -752,7 +738,7 @@ xa_trmp_pattern_vars(Pats, Acc) ->
         false -> case (al_car(al_car(Pats)) =:= v) of
             true -> xa_trmp_pattern_vars(al_cdr(Pats), al_cons(al_nth(1, al_car(Pats)), Acc));
             false -> case (al_car(al_car(Pats)) =:= k) of
-                true -> xa_trmp_pattern_vars(al_cdr(Pats), xa_tr_rev_onto(lists:reverse(al_cdr(al_cdr(al_car(Pats)))), Acc));
+                true -> xa_trmp_pattern_vars(al_cdr(Pats), xa_obj_wasm_bs(lists:reverse(al_cdr(al_cdr(al_car(Pats)))), Acc));
                 false -> xa_trmp_pattern_vars(al_cdr(Pats), Acc)
             end
         end
@@ -858,27 +844,20 @@ xa_trmp_chk_overlap(Pats, Tydisp, Tdisp, Ips) ->
 xa_trmp_note_ip(Tlow, Pats, Tydisp, Ctx) ->
     xa_avl_put(("ip:" ++ Tlow), al_cons(al_cons(Pats, Tydisp), xa_trmp_ip_of(Tlow, Ctx)), Ctx).
 
-%% Names of an impl's `((name trait ...) ...)` variable declarations.
-xa_trmp_cars(Xs, Acc) ->
-    case al_null((is_list(Xs) andalso Xs =/= [])) of
-        true -> lists:reverse(Acc);
-        false -> xa_trmp_cars(al_cdr(Xs), al_cons(al_car(al_car(Xs)), Acc))
-    end.
-
 %% Substitution an impl of a Wave-T15 trait instantiates the trait's signatures with: every trait parameter
 %% bound to its target type, plus the `" ?norm"` entry through which `xa-trmp-subst-mode` normalizes the
 %% projections the substitution exposes (this impl's own bindings first, then every registered impl).
 xa_trmp_impl_env(Tps, Targets, Tlow, Pats, Binds, Ctx) ->
-    xa_avl_put(" ?norm", [Ctx, Tlow, Pats, Binds], xa_trmp_zip_avl(Tps, Targets, nil)).
+    xa_avl_put(" ?norm", [Ctx, Tlow, Pats, Binds], xa_tr_bind_ty_args(Tps, Targets, nil)).
 
 %% Validates and lowers one impl of a Wave-T15 trait, concrete `(impl (T A B) ...)` or parameterized
 %% `(impl (a (b Show)) (T (pair a b) str) ...)`, returning `(lowered-defs . ctx)`.
 xa_trmp_lower_impl(F, Ctx) ->
     Pimpl = xa_trmp_pimpl_form_p(F),
     Hdr = xa_trmp_impl_hdr(F),
-    _Sh = case (al_truthy(xa_proper_list_p(F)) andalso
+    _Sh = case (al_truthy(xa_asm_proper_list_p(F)) andalso
         (is_list(Hdr) andalso Hdr =/= []) andalso
-        al_truthy(xa_proper_list_p(Hdr)) andalso
+        al_truthy(xa_asm_proper_list_p(Hdr)) andalso
         is_atom(al_car(Hdr)) andalso
         (not al_null(al_car(Hdr))) andalso
         al_pairp(al_cdr(Hdr))) of
@@ -904,7 +883,7 @@ xa_trmp_lower_impl(F, Ctx) ->
     end,
     _Ct = xa_tr_chk_pimpl_tps(Ivars0, Tdisp, Ctx),
     _Cs = xa_tref_chk_shorthand(Ivars0, ("impl of trait " ++ Tdisp), Ctx),
-    Ivs = xa_trmp_cars(Ivars0, nil),
+    Ivs = xa_tr_binder_syms(Ivars0, nil),
     Tydisp = case al_null(al_cdr(Targets)) of
         true -> xa_tr_ty_show(al_car(Targets));
         false -> xa_trmp_tuple_show(Targets)
@@ -1182,7 +1161,7 @@ xa_trmp_entail_ty(Need, Ty, Cps, Ctx) ->
     end,
     case (Ty =:= nil orelse Ty =:= []) of
         true -> nil;
-        false -> case (al_truthy(Nm) andalso al_truthy(xa_tr_cp_assoc(Nm, Cps))) of
+        false -> case (al_truthy(Nm) andalso al_truthy(xa_upd_assoc_get(Nm, Cps))) of
             true -> xa_tr_entail_one(Need, Ty, Cps, Ctx);
             false -> case al_truthy(xa_trmp_mentions_cps_p(Ty, Cps)) of
                 true -> nil;
@@ -1284,10 +1263,10 @@ xa_trmp_pats_match(Pats, Tys, Env) ->
                             false -> fail
                         end;
                         false -> case ((is_list(Ty) andalso Ty =/= []) andalso
-                            al_truthy(xa_proper_list_p(Ty)) andalso
+                            al_truthy(xa_asm_proper_list_p(Ty)) andalso
                             (xa_tr_ty_head(Ty) =:= al_nth(1, P)) andalso
                             (xa_list_len(al_cdr(Ty)) =:= xa_list_len(al_cdr(al_cdr(P))))) of
-                            true -> xa_trmp_zip_avl(al_cdr(al_cdr(P)), al_cdr(Ty), Env);
+                            true -> xa_tr_bind_ty_args(al_cdr(al_cdr(P)), al_cdr(Ty), Env);
                             false -> fail
                         end
                     end
@@ -1412,7 +1391,7 @@ xa_trmp_want_ctor(Hn0, N, W0, Ctx) ->
             end;
             false -> case al_truthy(xa_str_in(Hn, "list", "vec")) of
                 true -> case al_truthy(xa_str_in(Wh, "list", "vec", "pvec")) of
-                    true -> xa_trmp_repeat(al_car(Wa), N, nil);
+                    true -> xa_air_rt_w1d_rep_rev(al_car(Wa), N, nil);
                     false -> case (Wh =:= "tuple") of
                         true -> Wa;
                         false -> nil
@@ -1439,13 +1418,6 @@ xa_trmp_want_ctor(Hn0, N, W0, Ctx) ->
                 end
             end
         end
-    end.
-
-%% `n` copies of one expected type.
-xa_trmp_repeat(X, N, Acc) ->
-    case (N =< 0) of
-        true -> Acc;
-        false -> xa_trmp_repeat(X, (N - 1), al_cons(X, Acc))
     end.
 
 %% Expected types of a `(map k v ...)` literal's arguments: nothing for each key, `v` for each value.
@@ -1476,7 +1448,7 @@ xa_trmp_want_fields(Hn, W, Ctx) ->
         true -> nil;
         false ->
             Tvs = al_car(al_cdr(al_cdr(H))),
-            Env = xa_trmp_zip_avl(
+            Env = xa_tr_bind_ty_args(
                 Tvs,
                 case (is_list(W) andalso W =/= []) of
                     true -> al_cdr(W);
@@ -1768,15 +1740,15 @@ xa_trmp_match_loop(Stk, Tpset, Env, Ctx) ->
                                         true -> Prs = xa_trmp_rec_pairs(Pat, Ty, true),
                                         case (Prs =:= fail) of
                                             true -> fail;
-                                            false -> xa_trmp_match_loop(xa_tr_rev_onto(Prs, Rem), Tpset, Env, Ctx)
+                                            false -> xa_trmp_match_loop(xa_obj_wasm_bs(Prs, Rem), Tpset, Env, Ctx)
                                         end;
                                         false -> case ((is_list(Pat) andalso Pat =/= []) andalso
                                             (is_list(Ty) andalso Ty =/= []) andalso
-                                            al_truthy(xa_proper_list_p(Pat)) andalso
-                                            al_truthy(xa_proper_list_p(Ty)) andalso
+                                            al_truthy(xa_asm_proper_list_p(Pat)) andalso
+                                            al_truthy(xa_asm_proper_list_p(Ty)) andalso
                                             (xa_tr_ty_head(Pat) =:= xa_tr_ty_head(Ty)) andalso
                                             (xa_list_len(Pat) =:= xa_list_len(Ty))) of
-                                            true -> xa_trmp_match_loop(xa_trmp_zip_pairs(al_cdr(Pat), al_cdr(Ty), Rem), Tpset, Env, Ctx);
+                                            true -> xa_trmp_match_loop(xa_nt_gref_zip(al_cdr(Pat), al_cdr(Ty), Rem), Tpset, Env, Ctx);
                                             false -> fail
                                         end
                                     end
@@ -1821,13 +1793,6 @@ xa_trmp_match_sym(Pat, Ty, Rem, Tpset, Env, Ctx) ->
         end
     end.
 
-%% Pushes the position-wise `(pattern . type)` pairs of two argument lists onto the stack.
-xa_trmp_zip_pairs(Ps, Ts, Rem) ->
-    case (al_null((is_list(Ps) andalso Ps =/= [])) orelse al_null((is_list(Ts) andalso Ts =/= []))) of
-        true -> Rem;
-        false -> xa_trmp_zip_pairs(al_cdr(Ps), al_cdr(Ts), al_cons(al_cons(al_car(Ps), al_car(Ts)), Rem))
-    end.
-
 %% Structural records are order-insensitive: the `(pattern-field-type . field-type)` pairs of two record types
 %% aligned by key label. With `strict` (the checked matcher) it is `'fail` on a different head, a required pattern
 %% field the type lacks, or a closed pattern the type has extra fields for; otherwise only shared labels pair.
@@ -1851,7 +1816,7 @@ xa_trmp_rec_pairs_loop(Pfs, Tfs, Strict, N, Acc) ->
     case (Pfs =:= nil orelse Pfs =:= []) of
         true -> al_cons(N, lists:reverse(Acc));
         false ->
-            F = xa_rec_field_of(Tfs, al_car(al_car(Pfs))),
+            F = xa_air_opt_bw_head_group(Tfs, al_car(al_car(Pfs))),
             case (not (F =:= nil orelse F =:= [])) of
                 true -> xa_trmp_rec_pairs_loop(
                     al_cdr(Pfs),
@@ -1930,7 +1895,7 @@ xa_trmp_scope_resolve(Tlow, Ttps, Env, Tps) ->
         false ->
             Hits = xa_trmp_scope_hits(Tlow, Ttps, Env, al_cdr(H), nil),
             case ((is_list(Hits) andalso Hits =/= []) andalso al_null(al_cdr(Hits))) of
-                true -> xa_trmp_zip_avl(Ttps, al_cdr(al_car(Hits)), Env);
+                true -> xa_tr_bind_ty_args(Ttps, al_cdr(al_car(Hits)), Env);
                 false -> Env
             end
     end.
@@ -2084,7 +2049,7 @@ xa_trmp_entailed_p1(Tlow, Tys, Tps, Ctx, D) ->
 %% the type's constructor (`p:`), or a matching Wave-T15 parameterized impl, exists AND each of its element
 %% constraints is entailed in turn at the type arguments it binds.
 xa_trmp_entail_unary(Tlow, Ty, Tps, Ctx, D) ->
-    Head = case ((is_list(Ty) andalso Ty =/= []) andalso al_truthy(xa_proper_list_p(Ty))) of
+    Head = case ((is_list(Ty) andalso Ty =/= []) andalso al_truthy(xa_asm_proper_list_p(Ty))) of
         true -> xa_tr_ty_head(Ty);
         false -> nil
     end,
@@ -2101,7 +2066,7 @@ xa_trmp_entail_unary(Tlow, Ty, Tps, Ctx, D) ->
             true ->
                 xa_trmp_entail_tcps(
                     al_nth(0, al_cdr(Pr)),
-                    xa_trmp_zip_avl(al_nth(1, al_cdr(Pr)), al_cdr(Ty), nil),
+                    xa_tr_bind_ty_args(al_nth(1, al_cdr(Pr)), al_cdr(Ty), nil),
                     Tps,
                     Ctx,
                     D
@@ -2424,7 +2389,7 @@ xa_trmp_where_cons(Cs, Fname, Alltp, Ctx, Un, Mu, Eqs) ->
         false ->
             C = al_car(Cs),
             case al_truthy(xa_trmp_eq_con_p(C)) of
-                true -> case (al_truthy(xa_proper_list_p(C)) andalso
+                true -> case (al_truthy(xa_asm_proper_list_p(C)) andalso
                     (xa_list_len(C) =:= 3) andalso
                     al_truthy(xa_trat_proj_p(al_nth(1, C), Ctx))) of
                     true ->
@@ -2441,7 +2406,7 @@ xa_trmp_where_cons(Cs, Fname, Alltp, Ctx, Un, Mu, Eqs) ->
                 end;
                 false -> case al_null(case (is_list(C) andalso C =/= []) of
                     true ->
-                        case al_truthy(xa_proper_list_p(C)) of
+                        case al_truthy(xa_asm_proper_list_p(C)) of
                             true ->
                                 (is_atom(al_car(C)) andalso (not al_null(al_car(C))) andalso al_pairp(al_cdr(C)));
                             false -> nil
@@ -2528,7 +2493,7 @@ xa_trmp_merge_cps(Alltp, Cps0, Un, Mvars, Acc) ->
         true -> lists:reverse(Acc);
         false ->
             V = al_car(Alltp),
-            H = xa_tr_cp_assoc(V, Cps0),
+            H = xa_upd_assoc_get(V, Cps0),
             Ts = xa_append_fast(
                 case (H =:= nil orelse H =:= []) of
                     true -> nil;
@@ -2684,7 +2649,7 @@ xa_trmp_rw_if_args(Args, Env, Tps, Ctx, St) ->
 
 %% Expected type of a `bind` / `mv-let` producer: `(values T1 ...)` when every binder is typed, else nil.
 xa_trmp_values_want(Bnds) ->
-    Ts = case al_truthy(xa_proper_list_p(Bnds)) of
+    Ts = case al_truthy(xa_asm_proper_list_p(Bnds)) of
         true -> xa_trmp_ptys(Bnds, nil);
         false -> nil
     end,
@@ -3262,7 +3227,7 @@ xa_trmp_meta2_impl(F, Ctx) ->
         true -> xa_trmp_iface_ivars(xa_tref_pimpl_tparams(al_nth(1, F)), nil);
         false -> nil
     end,
-    Ivs = xa_trmp_cars(Ivars, nil),
+    Ivs = xa_tr_binder_syms(Ivars, nil),
     Pats = xa_trmp_iface_pats(al_cdr(H), Ivs, nil),
     Comp = case al_truthy(Pimpl) of
         true -> xa_trmp_iface_pcomp(Pats, nil);
@@ -3397,7 +3362,7 @@ xa_trmp_find_trait_form(Tlow, Fs) ->
 xa_trmp_inh_stubs(F, H, Tf) ->
     Tlow = string:lowercase(al_str(al_car(H))),
     Comp = xa_trmp_tuple_comp(al_cdr(H), nil),
-    Env0 = xa_trmp_zip_avl(xa_tr_lows(xa_tref_hdr_types(al_cdr(al_nth(1, Tf)), nil), nil), al_cdr(H), nil),
+    Env0 = xa_tr_bind_ty_args(xa_tr_lows(xa_tref_hdr_types(al_cdr(al_nth(1, Tf)), nil), nil), al_cdr(H), nil),
     Env = xa_trmp_bind_env(
         xa_trmp_iface_binds(al_car(xa_trmp_split_assocs(al_cdr(al_cdr(F)), nil, nil)), nil),
         Env0
@@ -3432,7 +3397,7 @@ xa_trmp_inh_stub_loop(Ms, Have, Tlow, Comp, Env, Sg, Acc) ->
             D = al_car(Ms),
             Nm = case ((is_list(D) andalso D =/= []) andalso
                 is_atom(al_car(D)) andalso
-                al_truthy(xa_proper_list_p(D)) andalso
+                al_truthy(xa_asm_proper_list_p(D)) andalso
                 al_pairp(al_cdr(D)) andalso
                 al_pairp(al_cdr(al_cdr(D))) andalso
                 al_truthy(xa_trm_def_head_p(string:lowercase(al_str(al_car(D)))))) of
@@ -3460,7 +3425,7 @@ xa_trmp_iface_ivars(Ps, Acc) ->
         false -> case (is_atom(al_car(Ps)) andalso (not al_null(al_car(Ps)))) of
             true -> xa_trmp_iface_ivars(al_cdr(Ps), al_cons([string:lowercase(al_str(al_car(Ps)))], Acc));
             false -> case (al_pairp(al_car(Ps)) andalso
-                al_truthy(xa_proper_list_p(al_car(Ps))) andalso
+                al_truthy(xa_asm_proper_list_p(al_car(Ps))) andalso
                 is_atom(al_car(al_car(Ps)))) of
                 true -> xa_trmp_iface_ivars(al_cdr(Ps), al_cons(xa_tr_lows(al_car(Ps), nil), Acc));
                 false -> xa_trmp_iface_ivars(al_cdr(Ps), Acc)
@@ -3483,7 +3448,7 @@ xa_trmp_iface_pats(Tys, Ivs, Acc) ->
                     false -> case ((is_list(Ty) andalso Ty =/= []) andalso
                         (is_list(Ivs) andalso Ivs =/= []) andalso
                         is_atom(al_car(Ty))) of
-                        true -> xa_tr_syms(xa_tr_lows(Ty, nil), nil);
+                        true -> xa_mac_strs_to_syms(xa_tr_lows(Ty, nil), nil);
                         false -> xa_tr_ty_key(Ty)
                     end
                 end, Acc)
@@ -3550,7 +3515,7 @@ xa_trmp_iface_methods(Ds, Tlow, Comp, Pimpl, Acc) ->
 xa_trmp_iface_binds(Es, Acc) ->
     case (Es =:= nil orelse Es =:= []) of
         true -> lists:reverse(Acc);
-        false -> case (al_truthy(xa_proper_list_p(al_car(Es))) andalso
+        false -> case (al_truthy(xa_asm_proper_list_p(al_car(Es))) andalso
             (xa_list_len(al_car(Es)) =:= 3) andalso
             is_atom(al_nth(1, al_car(Es)))) of
             true -> xa_trmp_iface_binds(

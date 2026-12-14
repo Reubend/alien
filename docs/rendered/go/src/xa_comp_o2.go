@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 162 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 158 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -133,16 +133,6 @@ func alCons(h, t any) AlPair { return AlPair{Head: h, Tail: t} }
 func alHead(x any) any { return x.(AlPair).Head }
 func alTail(x any) any { return x.(AlPair).Tail }
 
-// Pushes `case` clause bodies onto the lexical-aware variable-use stack while skipping datum keys.
-func xaEuvPushCase(cls any, stk any) any {
-	if (cls == nil) {
-		return stk
-	} else {
-		cl := alHead(cls)
-		return xaEuvPushCase(alTail(cls), xaRevPrepend(alTail(cl), stk))
-	}
-}
-
 // Checks whether a variable name appears in a binder symbol list (`mv-let`/`lambda`) so shadowing stops search.
 func xaEuvSymInListP(syms any, vname any) any {
 	if (syms == nil) {
@@ -231,7 +221,7 @@ func xaEuvLoop(stk any, vname any) any {
 						return xaEuvLoop(xaRevPrepend(alTail(args), rem), vname)
 					}
 				} else if alEqual(hn, "case") {
-					return xaEuvLoop(alCons(alHead(args), xaEuvPushCase(alTail(args), rem)), vname)
+					return xaEuvLoop(alCons(alHead(args), xaRefScanPushCase(alTail(args), rem)), vname)
 				} else if alEqual(hn, "cond") {
 					return xaEuvLoop(xaLeafCondPush(args, rem), vname)
 				} else if alEqual(hn, "__xa_setq") {
@@ -392,7 +382,7 @@ func xaO2InlineShadowIdx(bnds any, fname any, i int64) any {
 // with a nil name (matching no symbol, not even `||`), keeping the node, self-call and user-call budgets exact.
 func xaO2InlineAstShadow(seq any, args any, rem any, fname any, funs any, nn any, selfcnt any, ucnt any) any {
 	bnds := alHead(args)
-	sp := func() any { if alTruthy(seq) { return xaTakeDrop(bnds, alWrap((xaO2InlineShadowIdx(bnds, fname, 0) + 1)), nil) }; return alCons(bnds, nil) }()
+	sp := func() any { if alTruthy(seq) { return xaBeA64ParTakeDrop(bnds, alWrap((xaO2InlineShadowIdx(bnds, fname, 0) + 1)), nil) }; return alCons(bnds, nil) }()
 	r := xaO2InlineAstLoop(xaPushMcRhss(alTail(sp), alTail(args)), nil, funs, nn, selfcnt, ucnt)
 	if (r == nil) {
 		return nil
@@ -886,7 +876,7 @@ func xaO2ScForm(hn any, args any, shads any, inLam any, kstk any, slname any, sn
 			return nil
 		} else {
 			bnds := alHead(args)
-			nshads := xaO2ScAddList(xaO2LetBndNames(bnds, nil), shads)
+			nshads := xaO2ScAddList(xaCapLetNames(bnds, nil), shads)
 			return xaO2ScSeq(
 				xaO2CollectRhss(bnds, nil),
 				alCons(0, 1),
@@ -1378,7 +1368,7 @@ func xaO2SrwCont(val any, kstk any, slname any, s any, i any, j any) any {
 			nshads := func() any { if alTruthy(isstar) { return xaO2ScAddOne(bname, cshads) }; return cshads }()
 			if (btodo == nil) {
 				rbnds := reverse(ndone)
-				fshads := func() any { if alTruthy(isstar) { return nshads }; return xaO2ScAddList(xaO2LetBndNames(rbnds, nil), cshads) }()
+				fshads := func() any { if alTruthy(isstar) { return nshads }; return xaO2ScAddList(xaCapLetNames(rbnds, nil), cshads) }()
 				return xaO2SrwList(body, fshads, alCons([]any{1, []any{hd, rbnds}}, rem), slname, s, i, j)
 			} else {
 				bn := alHead(btodo)
@@ -1868,7 +1858,7 @@ func xaO2BshadLoop(stk any, acc any) any {
 				} else if alEqual(hn, "cond") {
 					return xaO2BshadLoop(xaLeafCondPush(args, rem), acc)
 				} else if alEqual(hn, "case") {
-					return xaO2BshadLoop(alCons(alHead(args), xaEuvPushCase(alTail(args), rem)), acc)
+					return xaO2BshadLoop(alCons(alHead(args), xaRefScanPushCase(alTail(args), rem)), acc)
 				} else {
 					return xaO2BshadLoop(xaRevPrepend(args, rem), acc)
 				}
@@ -2132,7 +2122,7 @@ func xaO2SimplifyCase(hd any, keye any, cls any, shad any) any {
 			if (hit == nil) {
 				return alCons(hd, alCons(keye, cls))
 			} else {
-				return xaO2WrapBodyExprs(alTail(hit))
+				return xaMacMkProgn(alTail(hit))
 			}
 		}
 	}
@@ -2194,36 +2184,16 @@ func xaO2SimplifyCallCore(hd any, args any, shad any) any {
 	}
 }
 
-// Zips variable names and value expressions into `let` binding pairs for `(mv-let vars (values ...) ...)` lowering.
-func xaO2ZipBnds(vars any, exprs any, acc any) any {
-	if (vars == nil) {
-		return reverse(acc)
-	} else {
-		return xaO2ZipBnds(alTail(vars), alTail(exprs), alCons([]any{alHead(vars), alHead(exprs)}, acc))
-	}
-}
-
 // Lowers `(mv-let (v1 ... vn) (values e1 ... en) body...)` with matching arity directly into a plain `let`.
 func xaO2SimplifyMvlet(vars any, prod any, body any) any {
 	if (pairp(prod) && symbolp(alHead(prod)) && alEqual(alStr(alHead(prod)), "values")) {
 		if alEqual(xaListLen(vars), xaListLen(alTail(prod))) {
-			return alCons(alSym("let"), alCons(xaO2ZipBnds(vars, alTail(prod), nil), body))
+			return alCons(alSym("let"), alCons(xaAirLApBinds(vars, alTail(prod), nil), body))
 		} else {
 			return alCons(alSym("mv-let"), alCons(vars, alCons(prod, body)))
 		}
 	} else {
 		return alCons(alSym("mv-let"), alCons(vars, alCons(prod, body)))
-	}
-}
-
-// Wraps a list of body forms into `nil`, the lone expression, or `(progn ...)`.
-func xaO2WrapBodyExprs(xs any) any {
-	if (xs == nil) {
-		return nil
-	} else if (alTail(xs) == nil) {
-		return alHead(xs)
-	} else {
-		return alCons(alSym("progn"), xs)
 	}
 }
 
@@ -2472,7 +2442,7 @@ func xaO2SfCondExprs(cls any, lex any, funs any, globs any, acc any) any {
 		return nil
 	} else {
 		cl := alHead(cls)
-		if ((pairp(cl) == nil) || (xaProperListP(cl) == nil) || (pairp(alTail(cl)) == nil)) {
+		if ((pairp(cl) == nil) || (xaAsmProperListP(cl) == nil) || (pairp(alTail(cl)) == nil)) {
 			return nil
 		} else {
 			tst := alHead(cl)
@@ -2502,7 +2472,7 @@ func xaO2SfEval(expr any, sfenv any, lex any, tenv any, kstk any, sfctx any) any
 			kstk,
 			sfctx,
 		)
-	} else if ((pairp(expr) == nil) || (xaProperListP(expr) == nil) || (symbolp(alHead(expr)) == nil)) {
+	} else if ((pairp(expr) == nil) || (xaAsmProperListP(expr) == nil) || (symbolp(alHead(expr)) == nil)) {
 		return xaO2SfCont(nil, kstk, sfctx)
 	} else {
 		hn := alStr(alHead(expr))
@@ -2629,7 +2599,7 @@ func xaO2SfEval(expr any, sfenv any, lex any, tenv any, kstk any, sfctx any) any
 			if ((pairp(args) == nil) ||
 				(pairp(alTail(args)) == nil) ||
 				(pairp(alTail(alTail(args))) == nil) ||
-				(xaProperListP(alHead(args)) == nil) ||
+				(xaAsmProperListP(alHead(args)) == nil) ||
 				(xaO2ScAllSymsP(alHead(args)) == nil)) {
 				return xaO2SfCont(nil, kstk, sfctx)
 			} else {
@@ -2934,7 +2904,7 @@ func xaO2TfPushCond(cls any, lex any, tenv any, sfenv any, funs any, globs any, 
 		return alCons(true, stk)
 	} else {
 		cl := alHead(cls)
-		if ((pairp(cl) == nil) || (xaProperListP(cl) == nil)) {
+		if ((pairp(cl) == nil) || (xaAsmProperListP(cl) == nil)) {
 			return nil
 		} else {
 			s1 := func() any { if alTruthy(xaO2TfCondKwP(alHead(cl), lex, funs, globs)) { return xaO2TfPushXs(alTail(cl), lex, tenv, sfenv, stk) }; return xaO2TfPushXs(cl, lex, tenv, sfenv, stk) }()
@@ -2949,7 +2919,7 @@ func xaO2TfPushCase(cls any, lex any, tenv any, sfenv any, stk any) any {
 		return alCons(true, stk)
 	} else {
 		cl := alHead(cls)
-		if ((pairp(cl) == nil) || (xaProperListP(cl) == nil)) {
+		if ((pairp(cl) == nil) || (xaAsmProperListP(cl) == nil)) {
 			return nil
 		} else {
 			return xaO2TfPushCase(alTail(cls), lex, tenv, sfenv, xaO2TfPushXs(alTail(cl), lex, tenv, sfenv, stk))
@@ -2964,7 +2934,7 @@ func xaO2TfBindLet(bnds any, allb any, olex any, otenv any, osf any, nlex any, n
 	} else {
 		b0 := alHead(bnds)
 		if ((pairp(b0) == nil) ||
-			(xaProperListP(b0) == nil) ||
+			(xaAsmProperListP(b0) == nil) ||
 			(pairp(alTail(b0)) == nil) ||
 			(!(alTail(alTail(b0)) == nil)) ||
 			(symbolp(xaMacBndVar(b0)) == nil)) {
@@ -3003,7 +2973,7 @@ func xaO2TfPushLetstar(bnds any, body any, lex any, tenv any, sfenv any, tstate 
 	} else {
 		b0 := alHead(bnds)
 		if ((pairp(b0) == nil) ||
-			(xaProperListP(b0) == nil) ||
+			(xaAsmProperListP(b0) == nil) ||
 			(pairp(alTail(b0)) == nil) ||
 			(!(alTail(alTail(b0)) == nil)) ||
 			(symbolp(xaMacBndVar(b0)) == nil)) {
@@ -3050,7 +3020,7 @@ func xaO2TfLoop(stk any, totalset any, tstate any, funs any, ftypes any, stypes 
 			} else {
 				return nil
 			}
-		} else if ((pairp(expr) == nil) || (xaProperListP(expr) == nil) || (symbolp(alHead(expr)) == nil)) {
+		} else if ((pairp(expr) == nil) || (xaAsmProperListP(expr) == nil) || (symbolp(alHead(expr)) == nil)) {
 			return nil
 		} else {
 			hn := alStr(alHead(expr))
@@ -3113,7 +3083,7 @@ func xaO2TfLoop(stk any, totalset any, tstate any, funs any, ftypes any, stypes 
 					}
 				}
 			} else if alEqual(hn, "let") {
-				if ((pairp(args) == nil) || (xaProperListP(alHead(args)) == nil)) {
+				if ((pairp(args) == nil) || (xaAsmProperListP(alHead(args)) == nil)) {
 					return nil
 				} else {
 					lr := xaO2TfBindLet(
@@ -3147,7 +3117,7 @@ func xaO2TfLoop(stk any, totalset any, tstate any, funs any, ftypes any, stypes 
 					}
 				}
 			} else if alEqual(hn, "let*") {
-				if ((pairp(args) == nil) || (xaProperListP(alHead(args)) == nil)) {
+				if ((pairp(args) == nil) || (xaAsmProperListP(alHead(args)) == nil)) {
 					return nil
 				} else {
 					lr := xaO2TfPushLetstar(
@@ -3171,7 +3141,7 @@ func xaO2TfLoop(stk any, totalset any, tstate any, funs any, ftypes any, stypes 
 			} else if alEqual(hn, "mv-let") {
 				if ((pairp(args) == nil) ||
 					(pairp(alTail(args)) == nil) ||
-					(xaProperListP(alHead(args)) == nil) ||
+					(xaAsmProperListP(alHead(args)) == nil) ||
 					(xaO2ScAllSymsP(alHead(args)) == nil)) {
 					return nil
 				} else {
@@ -3618,7 +3588,7 @@ func xaO2CseOccursLoop(stk any, rhs any, watched any) any {
 					return xaO2CseOccursLoop(rem, rhs, watched)
 				} else if alEqual(hn, "let") {
 					bnds := alHead(args)
-					nshad := xaSymSetAddList(xaO2LetBndNames(bnds, nil), shad)
+					nshad := xaSymSetAddList(xaCapLetNames(bnds, nil), shad)
 					s1 := xaPushLetRhss(bnds, shad, rem)
 					s2 := func() any { if alTruthy(xaO2CseAnyShadP(watched, nshad)) { return s1 }; return xaPushExprsWith(nshad, s1, alTail(args)) }()
 					return xaO2CseOccursLoop(s2, rhs, watched)
@@ -3853,7 +3823,7 @@ func xaO2CseRwCont(val any, kstk any, rhs any, repl any, watched any) any {
 			nshad := func() any { if alTruthy(isstar) { return xaAvlPut(alStr(xaMacBndVar([]any{vsym, nil})), true, cshad) }; return cshad }()
 			if (btodo == nil) {
 				rbnds := reverse(ndone)
-				fshad := func() any { if alTruthy(isstar) { return nshad }; return xaSymSetAddList(xaO2LetBndNames(rbnds, nil), cshad) }()
+				fshad := func() any { if alTruthy(isstar) { return nshad }; return xaSymSetAddList(xaCapLetNames(rbnds, nil), cshad) }()
 				if alTruthy(xaO2CseAnyShadP(watched, fshad)) {
 					return xaO2CseRwCont(alCons(hd, alCons(rbnds, body)), rem, rhs, repl, watched)
 				} else {
@@ -4578,15 +4548,6 @@ func xaO2BndNamesHasP(bnds any, nm any) any {
 	}
 }
 
-// Extracts bound variable symbols from a `let`/`let*` binding list (handling typed binders via `xa-mac-bnd-var`).
-func xaO2LetBndNames(bnds any, acc any) any {
-	if (bnds == nil) {
-		return reverse(acc)
-	} else {
-		return xaO2LetBndNames(alTail(bnds), alCons(xaMacBndVar(alHead(bnds)), acc))
-	}
-}
-
 // Attempts `-O2` copy/constant propagation for a single parallel `let` binding, respecting shadowing and mutation.
 func xaO2TryCopyPropLet(vname any, rhs any, allb any, idx any, body any, mset any, globs any, tshad any, lex any) any {
 	if ((!(xaSbHasP(vname, mset) == nil)) || alTruthy(xaO2LetOtherBindsP(allb, idx, 0, vname))) {
@@ -4674,7 +4635,7 @@ func xaO2TrySinkSlice(vname any, rhs any, scope any, mset any, globs any, rhsSha
 
 // Lowercase constructor name of a parameterized impl's target `(C a ...)`, or nil when the target is not one.
 func xaTrBimplChead(ty any) any {
-	if (pairp(ty) && alTruthy(xaProperListP(ty)) && symbolp(alHead(ty)) && (!(alHead(ty) == nil))) {
+	if (pairp(ty) && alTruthy(xaAsmProperListP(ty)) && symbolp(alHead(ty)) && (!(alHead(ty) == nil))) {
 		return stringDowncase(alStr(alHead(ty)))
 	} else {
 		return nil

@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 45 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 44 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_be_x64_wide_ty_p/1, xa_be_x64_wide_ops_p/2, xa_be_x64_wide_params_p/1, xa_be_x64_wide_tys_p/1, xa_be_x64_wide_dsts_p/1, xa_be_x64_call_op_p/1, xa_be_x64_wide_abi_site/1, xa_be_x64_wide_abi_blks/4, xa_be_x64_wide_abi_insts/4, xa_be_x64_cas64_p/1, xa_be_x64_emit_cas64_core/10, xa_be_x64_lower_inst_op/8, xa_be_x64_sys_num/1, xa_be_x64_lower_inst_op_lr/19, xa_be_x64_lower_inst_op_lb/19, xa_be_x64_lower_inst_op_lc/19, xa_be_x64_lower_inst_op_lf/19, xa_be_x64_lower_inst_op_lm/19, xa_be_x64_lower_inst_op_lx/19, xa_be_x64_lower_inst_op_lz/19, xa_be_x64_lower_inst_op_lu/19, xa_be_x64_emit_divrem_signed/5, xa_be_x64_lower_inst_op_lp/19, xa_be_x64_lower_inst_op_ln/19, xa_be_x64_lower_inst_op_lt/19, xa_be_x64_lower_inst_op_ls/19, xa_be_x64_lower_inst_op_la/19, xa_be_x64_lower_inst_op_ll/19, xa_be_x64_lower_inst_op_v/19, xa_be_x64_lower_inst_op_h/19, xa_be_x64_scrub_unused_mv_regs/4, xa_be_x64_lower_call_op/11, xa_be_x64_lf_prep_mul_cnt/4, xa_be_x64_lf_build_sc32/6, xa_be_x64_st_try_avx512/13]).
+-export([xa_be_x64_wide_ty_p/1, xa_be_x64_wide_ops_p/2, xa_be_x64_wide_params_p/1, xa_be_x64_wide_tys_p/1, xa_be_x64_call_op_p/1, xa_be_x64_wide_abi_site/1, xa_be_x64_wide_abi_blks/4, xa_be_x64_wide_abi_insts/4, xa_be_x64_cas64_p/1, xa_be_x64_emit_cas64_core/10, xa_be_x64_lower_inst_op/8, xa_be_x64_sys_num/1, xa_be_x64_lower_inst_op_lr/19, xa_be_x64_lower_inst_op_lb/19, xa_be_x64_lower_inst_op_lc/19, xa_be_x64_lower_inst_op_lf/19, xa_be_x64_lower_inst_op_lm/19, xa_be_x64_lower_inst_op_lx/19, xa_be_x64_lower_inst_op_lz/19, xa_be_x64_lower_inst_op_lu/19, xa_be_x64_emit_divrem_signed/5, xa_be_x64_lower_inst_op_lp/19, xa_be_x64_lower_inst_op_ln/19, xa_be_x64_lower_inst_op_lt/19, xa_be_x64_lower_inst_op_ls/19, xa_be_x64_lower_inst_op_la/19, xa_be_x64_lower_inst_op_ll/19, xa_be_x64_lower_inst_op_v/19, xa_be_x64_lower_inst_op_h/19, xa_be_x64_scrub_unused_mv_regs/4, xa_be_x64_lower_call_op/11, xa_be_x64_lf_prep_mul_cnt/4, xa_be_x64_lf_build_sc32/6, xa_be_x64_st_try_avx512/13]).
 
 %% Whether an AIR type is a vector wider than 16 bytes (a 256-bit AVX value).
 xa_be_x64_wide_ty_p(Ty) ->
@@ -52,16 +52,6 @@ xa_be_x64_wide_tys_p(Ts) ->
         false -> case al_truthy(xa_be_x64_wide_ty_p(al_car(Ts))) of
             true -> true;
             false -> xa_be_x64_wide_tys_p(al_cdr(Ts))
-        end
-    end.
-
-%% Whether any (name type) destination has a 256-bit vector type.
-xa_be_x64_wide_dsts_p(Ds) ->
-    case (not (is_list(Ds) andalso Ds =/= [])) of
-        true -> nil;
-        false -> case al_truthy(xa_be_x64_wide_ty_p(xa_air_v_dst_type(al_car(Ds)))) of
-            true -> true;
-            false -> xa_be_x64_wide_dsts_p(al_cdr(Ds))
         end
     end.
 
@@ -121,7 +111,7 @@ xa_be_x64_wide_abi_insts(Insts, I, N, Valtbl) ->
             Ins = xa_air_v_inst_at(Insts, I),
             Opstr = al_str(xa_air_inst_op(Ins)),
             case (al_truthy(xa_be_x64_call_op_p(Opstr)) andalso
-                (al_truthy(xa_be_x64_wide_dsts_p(xa_air_inst_dsts(Ins))) orelse
+                (al_truthy(xa_be_x64_wide_params_p(xa_air_inst_dsts(Ins))) orelse
                     al_truthy(xa_be_x64_wide_ops_p(xa_air_inst_args(Ins), Valtbl)))) of
                 true -> ("a " ++ (Opstr ++ " argument or result"));
                 false -> xa_be_x64_wide_abi_insts(Insts, al_wrap((I + 1)), N, Valtbl)
@@ -136,7 +126,7 @@ xa_be_x64_cas64_p(Ins) ->
     Mty = case al_truthy(HasTy) of
         true -> al_str(xa_air_v_op_arg1(al_car(Args)));
         false -> case (is_list(Dsts) andalso Dsts =/= []) of
-            true -> al_str(xa_air_v_dst_type(al_car(Dsts)));
+            true -> al_str(xa_air_v_param_type(al_car(Dsts)));
             false -> "i64"
         end
     end,
@@ -227,7 +217,7 @@ xa_be_x64_lower_inst_op(Ins, Ipos, AirFn, Ctx, St, Opstr, C0, C2) ->
         false -> nil
     end,
     D0Ty = case al_truthy(HasD0) of
-        true -> xa_air_v_dst_type(D0);
+        true -> xa_air_v_param_type(D0);
         false -> "val"
     end,
     D0Xloc = case al_truthy(HasD0) of

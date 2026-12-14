@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 189 fns, 0 structs | 2 effectful]
+// [Alien pure view (js) | 185 fns, 0 structs | 2 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -143,16 +143,7 @@ function xaObjWasmLe(v, n, acc) {
 
 /** Prepend the raw bytes of a string (length-prefixed as a wasm `name`) onto a reversed accumulator. */
 function xaObjWasmName(s, acc) {
-  return xaObjWasmStrBytes(s, 0n, al_len(s), xaObjWasmUleb(al_len(s), acc));
-}
-
-/** Prepend the bytes of `s[i..n)` onto a reversed accumulator. */
-function xaObjWasmStrBytes(s, i, n, acc) {
-  if ((i >= n)) {
-    return acc;
-  } else {
-    return xaObjWasmStrBytes(s, al_wrap((i + 1n)), n, cons(al_at(s, i), acc));
-  }
+  return xaObjUnpackStr(s, 0n, al_len(s), xaObjWasmUleb(al_len(s), acc));
 }
 
 /** Return the length of a list without Stage-0 recursion. */
@@ -500,16 +491,7 @@ function xaObjWasmEncExports(es, acc) {
 
 /** Encode a list of unsigned indices (length-prefixed). */
 function xaObjWasmIdxVec(xs, acc) {
-  return xaObjWasmIdxLoop(xs, xaObjWasmUleb(xaObjWasmLen(xs), acc));
-}
-
-/** Encode each index of an index vector. */
-function xaObjWasmIdxLoop(xs, acc) {
-  if ((xs === null)) {
-    return acc;
-  } else {
-    return xaObjWasmIdxLoop(tail(xs), xaObjWasmUleb(head(xs), acc));
-  }
+  return xaObjWasmBrTableLoop(xs, xaObjWasmUleb(xaObjWasmLen(xs), acc));
 }
 
 /** Encode active element segments for table 0 (flags 0, i32.const offset). */
@@ -703,7 +685,7 @@ function xaObjWasmEncCustoms(cs, acc) {
     return acc;
   } else {
     const c = head(cs);
-    return xaObjWasmEncCustoms(tail(cs), xaObjWasmSection(0n, xaObjWasmStrBytes(nth(1n, c), 0n, al_len(nth(1n, c)), xaObjWasmName(nth(0n, c), null)), true, acc));
+    return xaObjWasmEncCustoms(tail(cs), xaObjWasmSection(0n, xaObjUnpackStr(nth(1n, c), 0n, al_len(nth(1n, c)), xaObjWasmName(nth(0n, c), null)), true, acc));
   }
 }
 
@@ -901,7 +883,7 @@ function xaObjWasmPpInvTopLoop(acc, ds) {
   if ((pairp(acc) && al_truthy(xaObjWasmPpDbgP(head(acc))))) {
     return xaObjWasmPpInvTopLoop(tail(acc), cons(head(acc), ds));
   } else {
-    return xaObjWasmPpRevcat(ds, cons(xaObjWasmPpInvCmp(head(acc)), tail(acc)));
+    return xaObjWasmBs(ds, cons(xaObjWasmPpInvCmp(head(acc)), tail(acc)));
   }
 }
 
@@ -915,7 +897,7 @@ function xaObjWasmPpDropTopLoop(acc, ds) {
   if ((pairp(acc) && al_truthy(xaObjWasmPpDbgP(head(acc))))) {
     return xaObjWasmPpDropTopLoop(tail(acc), cons(head(acc), ds));
   } else {
-    return xaObjWasmPpRevcat(ds, tail(acc));
+    return xaObjWasmBs(ds, tail(acc));
   }
 }
 
@@ -1163,7 +1145,7 @@ function xaObjWasmPpMatchSpg(xs, pend, lp) {
         if (((head(g) === pend) && pairp(r2) && (!pairp(head(r2))))) {
           const sw = xaObjWasmPpSwapBinop(head(r2));
           if ((sw >= 0n)) {
-            return [tail(r2), sw, xaObjWasmPpRevcat(reverse(tail(sk2)), tail(p))];
+            return [tail(r2), sw, xaObjWasmBs(reverse(tail(sk2)), tail(p))];
           } else {
             return null;
           }
@@ -1194,7 +1176,7 @@ function xaObjWasmPpRw(xs, lp, d, w, pend, lc, cs, acc) {
     const spg = xaObjWasmPpMatchSpg(xs, pend, lp);
     if ((!(spg === null))) {
       const sw = nth(1n, spg);
-      return xaObjWasmPpRw(nth(0n, spg), lp, d, w, -1n, ((xaObjWasmPpInvCmp(sw) >= 0n) ? 1n : 0n), cs, cons(sw, xaObjWasmPpRevcat(reverse(nth(2n, spg)), acc)));
+      return xaObjWasmPpRw(nth(0n, spg), lp, d, w, -1n, ((xaObjWasmPpInvCmp(sw) >= 0n) ? 1n : 0n), cs, cons(sw, xaObjWasmBs(reverse(nth(2n, spg)), acc)));
     } else {
       const op = head(xs);
       if ((op === 32n)) {
@@ -1353,7 +1335,7 @@ function xaObjWasmPpFix(rev, remap, lmap, out) {
           })()
           : (remap.get(v) ?? null)
       );
-      return xaObjWasmPpFix(tail(rev), remap, lmap, cons(nth(1n, x), xaObjWasmPpRevcat(xaObjWasmUleb(n, null), out)));
+      return xaObjWasmPpFix(tail(rev), remap, lmap, cons(nth(1n, x), xaObjWasmBs(xaObjWasmUleb(n, null), out)));
     }
   } else {
     return xaObjWasmPpFix(tail(rev), remap, lmap, cons(head(rev), out));
@@ -1402,19 +1384,10 @@ function xaObjWasmPpFixDbg(rev, remap, lmap, out, tlen, ds, luse) {
           ? mapPut(luse, n, cons([nth(1n, x), tlen1, tlen], (luse.get(n) ?? null)))
           : luse
       );
-      return xaObjWasmPpFixDbg(tail(rev), remap, lmap, cons(nth(1n, x), xaObjWasmPpRevcat(ub, out)), tlen1, ds, luse1);
+      return xaObjWasmPpFixDbg(tail(rev), remap, lmap, cons(nth(1n, x), xaObjWasmBs(ub, out)), tlen1, ds, luse1);
     }
   } else {
     return xaObjWasmPpFixDbg(tail(rev), remap, lmap, cons(head(rev), out), al_wrap((tlen + 1n)), ds, luse);
-  }
-}
-
-/** Prepend the reverse of xs onto acc. */
-function xaObjWasmPpRevcat(xs, acc) {
-  if ((xs === null)) {
-    return acc;
-  } else {
-    return xaObjWasmPpRevcat(tail(xs), cons(head(xs), acc));
   }
 }
 
@@ -1542,22 +1515,13 @@ function xaObjWasmPpHotLt(a, b) {
 /** Merge two sorted hot-entry lists preserving `(neg-cnt, old-idx)` order. */
 function xaObjWasmPpHotMerge(a, b, acc) {
   if ((a === null)) {
-    return xaObjWasmPpRevcat(b, acc);
+    return xaObjWasmBs(b, acc);
   } else if ((b === null)) {
-    return xaObjWasmPpRevcat(a, acc);
+    return xaObjWasmBs(a, acc);
   } else if (al_truthy(xaObjWasmPpHotLt(head(a), head(b)))) {
     return xaObjWasmPpHotMerge(tail(a), b, cons(head(a), acc));
   } else {
     return xaObjWasmPpHotMerge(a, tail(b), cons(head(b), acc));
-  }
-}
-
-/** Wrap each entry as a 1-element sorted run for tail-recursive bottom-up merge sort. */
-function xaObjWasmPpHotRuns(es, acc) {
-  if ((es === null)) {
-    return acc;
-  } else {
-    return xaObjWasmPpHotRuns(tail(es), cons([head(es)], acc));
   }
 }
 
@@ -1585,7 +1549,7 @@ function xaObjWasmPpHotFold(runs) {
 
 /** Deterministic tail-recursive merge sort of `(neg-cnt . (old-idx . fn-rec))` by `(neg-cnt, old-idx)` ascending. */
 function xaObjWasmPpSortHot(es) {
-  return xaObjWasmPpHotFold(xaObjWasmPpHotRuns(es, null));
+  return xaObjWasmPpHotFold(xaObjElfSingletons(es, null));
 }
 
 /**

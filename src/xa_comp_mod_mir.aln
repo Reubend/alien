@@ -18,12 +18,6 @@
                (opt (xa-peephole-for-mod (nth 0 payload) new-cmod)))
           (xa-air-lean-code-loop (cdr funcs) fn-lbl-map data-map new-cmod (cons (xa-norm-insts opt) acc)))))))
 
-;; Concatenate reversed per-function chunks into one forward instruction stream.
-(def xa-air-lean-concat-rev (chunks acc)
-  (if (null chunks)
-    acc
-    (xa-air-lean-concat-rev (cdr chunks) (xa-append-fast (car chunks) acc))))
-
 ;; Record every string operand of insts as a referenced name and every `(0 lbl)` as a defined label, returning
 ;; `(refs . defs)` sets (non-label strings such as condition codes are harmless extra references).
 (def xa-air-lean-label-sets (insts refs defs)
@@ -63,7 +57,7 @@
          (lfuncs (xa-air-mod-funcs lmod))
          (fn-lbl-map (xa-air-reg-lifted-lams-loop lfuncs fn-lbl-map0 0))
          (cmod0b (xa-air-emit-lam-clos lfuncs fn-lbl-map top-fn cmod0))
-         (code (xa-air-lean-concat-rev
+         (code (xa-air-rt-w1d-concat-rev
                  (xa-air-lean-code-loop lfuncs fn-lbl-map data-map cmod0b nil)
                  nil))
          (sets (xa-air-lean-label-sets code (map) (map)))
@@ -520,7 +514,7 @@
            (at index 1) (at index 2) (at index 3) lut (at index 5) (at index 6)))))
 
 ;; Direct-streaming template label decoder inserting `(label -> vbase + pos + off)` straight into `gtbl`
-;; (preserving first-definition precedence identically to `xa-par-shift-defs`).
+;; (preserving first-definition precedence identically to `xa-rt-bss-bind-labels`).
 (def- xa-comp-tmpl-defs-direct (lut s i end dict labels vbase pos gtbl)
   (cond
     ((or (fx>= i end) (not (fx= (char-code-at s i) 33))) (cons i gtbl))
@@ -849,16 +843,16 @@
                    "00010203040506070809101112131415161718192021222324252627282930313233343536373839404142434445464748495051525354555657585960616263646566676869707172737475767778798081828384858687888990919293949596979899"))
                nil visited nil acc em))
          (s1 (if (has visited "rt_d_w1n_i100_strs") (xa-comp-rt-add-raw "rt_d_w1n_i100_strs" (xa-air-rt-w1n-i100-strs-rev 99 nil) visited (car s0) (cdr s0)) s0))
-         (s2 (if (has visited "rt_d_f64_pow10") (xa-comp-rt-add-raw "rt_d_f64_pow10" (xa-air-rt-w1n-u64s-bytes (xa-air-rt-w1n-f64-pow10-list) nil) visited (car s1) (cdr s1)) s1))
-         (s3 (if (has visited "rt_d_w1n_ryu_hot_pos") (xa-comp-rt-add-raw "rt_d_w1n_ryu_hot_pos" (xa-air-rt-w1n-u64s-bytes (xa-air-rt-w1n-ryu-hot 0 1 1 nil nil) nil) visited (car s2) (cdr s2)) s2))
-         (s4 (if (has visited "rt_d_w1n_ryu_hot_inv") (xa-comp-rt-add-raw "rt_d_w1n_ryu_hot_inv" (xa-air-rt-w1n-u64s-bytes (xa-air-rt-w1n-ryu-hot 0 1 1 t nil) nil) visited (car s3) (cdr s3)) s3))
-         (s5 (if (has visited "rt_d_ryu_pow10_u64") (xa-comp-rt-add-raw "rt_d_ryu_pow10_u64" (xa-air-rt-w1n-u64s-bytes (xa-air-rt-w1n-pow10-u64-list) nil) visited (car s4) (cdr s4)) s4))
-         (s6 (if (has visited "rt_d_w1n_p5div") (xa-comp-rt-add-raw "rt_d_w1n_p5div" (xa-air-rt-w1n-u64s-bytes (xa-air-rt-w1n-p5div-list 0 1 1 nil) nil) visited (car s5) (cdr s5)) s5))
-         (s7 (if (has visited "rt_d_ryu_p5") (xa-comp-rt-add-raw "rt_d_ryu_p5" (xa-air-rt-w1n-u64s-bytes (xa-air-rt-w1n-p5-list-loop 26 1 nil) nil) visited (car s6) (cdr s6)) s6))
-         (s8 (if (has visited "rt_d_ryu_bsp") (xa-comp-rt-add-raw "rt_d_ryu_bsp" (xa-air-rt-w1n-u64s-bytes (xa-air-rt-w1n-ryu-bsp-list) nil) visited (car s7) (cdr s7)) s7))
-         (s9 (if (has visited "rt_d_ryu_binv") (xa-comp-rt-add-raw "rt_d_ryu_binv" (xa-air-rt-w1n-u64s-bytes (xa-air-rt-w1n-ryu-binv-list) nil) visited (car s8) (cdr s8)) s8))
-         (s10 (if (has visited "rt_d_ryu_csp") (xa-comp-rt-add-raw "rt_d_ryu_csp" (xa-air-rt-w1n-u64s-bytes (xa-air-rt-w1n-ryu-csp-list) nil) visited (car s9) (cdr s9)) s9)))
-    (if (has visited "rt_d_ryu_cinv") (xa-comp-rt-add-raw "rt_d_ryu_cinv" (xa-air-rt-w1n-u64s-bytes (xa-air-rt-w1n-ryu-cinv-list) nil) visited (car s10) (cdr s10)) s10)))
+         (s2 (if (has visited "rt_d_f64_pow10") (xa-comp-rt-add-raw "rt_d_f64_pow10" (xa-air-rt-pal-u64s-bytes (xa-air-rt-w1n-f64-pow10-list) nil) visited (car s1) (cdr s1)) s1))
+         (s3 (if (has visited "rt_d_w1n_ryu_hot_pos") (xa-comp-rt-add-raw "rt_d_w1n_ryu_hot_pos" (xa-air-rt-pal-u64s-bytes (xa-air-rt-w1n-ryu-hot 0 1 1 nil nil) nil) visited (car s2) (cdr s2)) s2))
+         (s4 (if (has visited "rt_d_w1n_ryu_hot_inv") (xa-comp-rt-add-raw "rt_d_w1n_ryu_hot_inv" (xa-air-rt-pal-u64s-bytes (xa-air-rt-w1n-ryu-hot 0 1 1 t nil) nil) visited (car s3) (cdr s3)) s3))
+         (s5 (if (has visited "rt_d_ryu_pow10_u64") (xa-comp-rt-add-raw "rt_d_ryu_pow10_u64" (xa-air-rt-pal-u64s-bytes (xa-air-rt-w1n-pow10-u64-list) nil) visited (car s4) (cdr s4)) s4))
+         (s6 (if (has visited "rt_d_w1n_p5div") (xa-comp-rt-add-raw "rt_d_w1n_p5div" (xa-air-rt-pal-u64s-bytes (xa-air-rt-w1n-p5div-list 0 1 1 nil) nil) visited (car s5) (cdr s5)) s5))
+         (s7 (if (has visited "rt_d_ryu_p5") (xa-comp-rt-add-raw "rt_d_ryu_p5" (xa-air-rt-pal-u64s-bytes (xa-air-rt-w1n-p5-list-loop 26 1 nil) nil) visited (car s6) (cdr s6)) s6))
+         (s8 (if (has visited "rt_d_ryu_bsp") (xa-comp-rt-add-raw "rt_d_ryu_bsp" (xa-air-rt-pal-u64s-bytes (xa-air-rt-w1n-ryu-bsp-list) nil) visited (car s7) (cdr s7)) s7))
+         (s9 (if (has visited "rt_d_ryu_binv") (xa-comp-rt-add-raw "rt_d_ryu_binv" (xa-air-rt-pal-u64s-bytes (xa-air-rt-w1n-ryu-binv-list) nil) visited (car s8) (cdr s8)) s8))
+         (s10 (if (has visited "rt_d_ryu_csp") (xa-comp-rt-add-raw "rt_d_ryu_csp" (xa-air-rt-pal-u64s-bytes (xa-air-rt-w1n-ryu-csp-list) nil) visited (car s9) (cdr s9)) s9)))
+    (if (has visited "rt_d_ryu_cinv") (xa-comp-rt-add-raw "rt_d_ryu_cinv" (xa-air-rt-pal-u64s-bytes (xa-air-rt-w1n-ryu-cinv-list) nil) visited (car s10) (cdr s10)) s10)))
 
 ;; Materialize only the live `w1d` primary raw tables in exact `xa-air-rt-w1d-data` order.
 (def- xa-comp-rt-live-w1d-raws (visited acc em)
@@ -1072,7 +1066,7 @@
   (if (>= k nworkers)
     (xa-air-list-to-vec (reverse acc))
     (let* ((ck (+ q (if (< k r) 1 0)))
-           (pr (xa-take-drop items ck nil))
+           (pr (xa-be-a64-par-take-drop items ck nil))
            (task (list (+ id0 (* (+ k 1) id-step))
                        (car pr)
                        a1
@@ -1183,7 +1177,7 @@
          (rels (nth 3 cres))
          (sdefs (nth 4 cres))
          (cvbase (fx+ vbase pos0a))
-         (gtbl1 (xa-par-shift-defs sdefs cvbase (nth 1 sst)))
+         (gtbl1 (xa-rt-bss-bind-labels sdefs cvbase (nth 1 sst)))
          (acc1 (if (fx= plen 0) acc0a (cons (vec pvec plen rels cvbase) acc0a))))
     (list (fx+ pos0a cpos) gtbl1 acc1)))
 
@@ -1611,14 +1605,6 @@
         (xa-air-m4b-collect-udata-lbls (cdr udata) (xa-sb-put (nth 1 it) t m))
         (xa-air-m4b-collect-udata-lbls (cdr udata) m)))))
 
-;; True when runtime `.data` label `nm` must be retained for `live-lbls` (referenced, zero-file-byte BSS buffer,
-;; `rt_clo_*`, or `rt_jit_symtab`).
-(def- xa-air-m4b-rt-data-keep-lbl-p (nm live-lbls)
-  (or (xa-sb-has-p nm live-lbls)
-      (xa-rt-bss-buffer-p nm)
-      (equal nm "rt_jit_symtab")
-      (and (fx>= (len nm) 7) (equal (sub nm 0 7) "rt_clo_"))))
-
 ;; Merge an incoming alignment directive `it` onto `pend-align`, keeping the stricter alignment (`51` > `50`).
 (def- xa-air-m4b-merge-align (pend-align it)
   (if (and (not (null pend-align)) (equal (car pend-align) 51)) pend-align it))
@@ -1652,7 +1638,7 @@
               (xa-air-m4b-shake-rt-data-loop (cdr xs) live-lbls 'roots t nil (cons it acc-a)))
              ((equal nm "rt_cli_argc")
               (xa-air-m4b-shake-rt-data-loop (cdr xs) live-lbls 'semi t nil (cons it acc-a)))
-             ((xa-air-m4b-rt-data-keep-lbl-p nm live-lbls)
+             ((xa-be-a64-rt-data-keep-lbl-p nm live-lbls)
               (xa-air-m4b-shake-rt-data-loop (cdr xs) live-lbls nil t nil (cons it acc-a)))
              (t
               (xa-air-m4b-shake-rt-data-loop (cdr xs) live-lbls nil nil nil acc)))))
@@ -2413,10 +2399,6 @@
            (pr (xa-m4b-reencode-rt-one index o2-p (nth 0 it) (nth 1 it) tbl ref-m)))
       (xa-m4b-reencode-rt-loop (cdr rt-items) index o2-p tbl (cdr pr) (cons (car pr) acc)))))
 
-;; Build kept runtime routine name set map from `rt-items` (`((nm st) ...)`).
-(def- xa-m4b-rt-kept-map (rt-items m)
-  (if (null rt-items) m (xa-m4b-rt-kept-map (cdr rt-items) (put m (nth 0 (car rt-items)) t))))
-
 ;; Extract `(stub-name stub-va)` pairs for every top-level label in `ir` from `tbl1`.
 (def- xa-m4b-collect-stub-vas (ir tbl1 seen acc)
   (if (null ir)
@@ -2454,7 +2436,7 @@
 ;; Regenerate the contiguous trampoline + non-JIT stub prefix from `(xa-elf-code-off)` using the trusted generators
 ;; and resolve against `tbl`, returning `((tramp-len tramp-sha256 stub-vas) . ref-m)`.
 (def- xa-m4b-pin-stubs (cli-main-p rt-items tbl vbase ref-m)
-  (let* ((rt-kept (xa-m4b-rt-kept-map rt-items (map)))
+  (let* ((rt-kept (xa-air-sroa-defs-dsts rt-items (map)))
          (tramp-ir (xa-air-m4b-trampoline-ir-mask (xa-m4b-pin-tramp-mask cli-main-p tbl)))
          (stub-ir (xa-air-m4b-nonjit-stubs-ir rt-kept))
          (code0 (xa-elf-code-off))
@@ -2468,12 +2450,6 @@
          (s0 (xa-m4b-collect-stub-vas tramp-ir tbl1 (map) nil))
          (s1 (xa-m4b-collect-stub-vas stub-ir tbl1 (map) nil)))
     (cons (list (fx- (nth 0 sst1) code0) (xa-m4b-sha256-hex bs) (xa-append-fast s0 s1)) ref-m1)))
-
-;; Convert `(lbl . off)` pairs from `xa-rt-bss-split` into `(lbl off)` lists for S-expression serialization.
-(def- xa-m4b-bss-pairs-to-lists (ps acc)
-  (if (null ps)
-    (reverse acc)
-    (xa-m4b-bss-pairs-to-lists (cdr ps) (cons (list (car (car ps)) (cdr (car ps))) acc))))
 
 ;; Validate that `ps` is a proper list of `(id . str)` pairs with non-negative integer ids and string values.
 (def- xa-m4b-init-pairs-ok-p (ps)
@@ -2497,13 +2473,6 @@
 (def- xa-m4b-init-pairs-to-map (ps m)
   (if (null ps) m (xa-m4b-init-pairs-to-map (cdr ps) (put m (cdr (car ps)) (car (car ps))))))
 
-;; True when `ufns` contains a verified user function with label `flbl`.
-(def- xa-m4b-ufn-has-p (ufns flbl)
-  (cond
-    ((null ufns) nil)
-    ((equal (nth 0 (car ufns)) flbl) t)
-    (t (xa-m4b-ufn-has-p (cdr ufns) flbl))))
-
 ;; Regenerate `xa_init_program` bytes from validated `init-args` using the trusted init generator and resolve against `tbl`.
 ;; Returns `((init-va init-len init-sha256) . ref-m)`.
 (def- xa-m4b-pin-init (init-args ufns o2-p tbl vbase ref-m)
@@ -2516,7 +2485,7 @@
         ((not (numberp init-va)) (error "missing xa_init_program label in grounding table"))
         ((not (and (numberp xcmid) (fx>= xcmid 0) (stringp top-fn) (or (null has-top) (eq has-top t))))
          (error "invalid init-args header fields"))
-        ((and has-top (not (xa-m4b-ufn-has-p ufns (cat "xfn_" top-fn))))
+        ((and has-top (not (xa-air-attr-has-key-p ufns (cat "xfn_" top-fn))))
          (error (cat "init-args top-fn is not a verified user function: " top-fn)))
         ((not (and (xa-m4b-init-pairs-ok-p symord) (xa-m4b-init-pairs-ok-p bigord)
                    (xa-m4b-init-pairs-ok-p strord) (xa-m4b-init-quos-ok-p quos)))
@@ -2570,7 +2539,7 @@
          (rtdsz (cadr prd))
          (rt-fb-objs (reverse (xa-m4b-data-objs-walk (car prd) 0 datavaddr nil 0 nil)))
          (rt-bss-size (cadr rt-split))
-         (rt-bss-lbls (xa-m4b-bss-pairs-to-lists (cddr rt-split) nil))
+         (rt-bss-lbls (xa-ffi-cb-params-2list (cddr rt-split) nil))
          (rt-fb-bytes (xa-chunks-to-bytes (reverse (xa-pass2-raw-loop (car rt-split) 0 datavaddr tbl nil))))
          (rt-fb-sha (xa-m4b-sha256-hex rt-fb-bytes)))
     (list rt-fb-objs rtdsz rt-bss-size rt-bss-lbls core-roots err-roots fpre-names reenc

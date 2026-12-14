@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 94 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 92 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -94,7 +94,7 @@ def xa_qq_mk_cons(a, b):
         al_eq(head(b), sym("quote")) and
         pairp(tail(b)) and
         (tail(tail(b)) is None) and
-        al_truthy(xa_proper_list_p(nth(1, b)))):
+        al_truthy(xa_asm_proper_list_p(nth(1, b)))):
         return [sym("__xa_b_append"), [sym("__xa_b_list"), a], b]
     else:
         return [sym("__xa_b_cons"), a, b]
@@ -144,7 +144,7 @@ def xa_qq_eval(form, depth, kstk):
         hd = head(form)
         tl = tail(form)
         if (symbolp(hd) and al_equal(string_downcase(str(hd)), "__xa_vec_lit")):
-            if (xa_proper_list_p(tl) is None):
+            if (xa_asm_proper_list_p(tl) is None):
                 raise RuntimeError("Malformed vector literal")
             else:
                 return xa_qq_vec_eval(tl, depth, cons([4, None], kstk))
@@ -612,7 +612,7 @@ def xa_mac_body_binders(stk, acc):
                     al_equal(hn, "for") or
                     al_equal(hn, "dotimes") or
                     al_equal(hn, "dolist")) else (xa_mac_cls_pat_syms_avl(tail(args), acc) if al_equal(hn, "match") else (xa_mac_cls_pat_syms_avl(args, acc) if al_equal(hn, "recv-match") else acc))))))))
-                return xa_mac_body_binders(xa_mod_push_any(e, rem), nacc)
+                return xa_mac_body_binders(xa_ffi_push_any(e, rem), nacc)
 
 # Collects `name -> raw type` for the typed parameters `(name T ...)` that the body never rebinds.
 def xa_mac_typed_params(params, rebound, acc):
@@ -910,15 +910,6 @@ def xa_chk_bad_op_head_opts(s, allow_stash):
     else:
         return None
 
-# Pushes all elements (including any improper dotted tail) of a list onto an explicit validation worklist.
-def xa_chk_push_list(xs, acc):
-    if (xs is None):
-        return acc
-    elif pairp(xs):
-        return xa_chk_push_list(tail(xs), cons(head(xs), acc))
-    else:
-        return cons(xs, acc)
-
 # Pushes expressions tagged with top-level flag onto the internal-op preflight validation stack.
 def xa_chk_push_exprs(xs, istop, acc):
     if (xs is None):
@@ -964,11 +955,11 @@ def xa_chk_decl_loop(dstk):
         elif al_truthy(xa_sym_type_quote_p(d)):
             return xa_chk_decl_loop(rem)
         elif (pairp(d) and symbolp(head(d)) and al_equal(str(head(d)), "__xa_vec_lit")):
-            return xa_chk_decl_loop(xa_chk_push_list(tail(d), rem))
+            return xa_chk_decl_loop(xa_ffi_push_any(tail(d), rem))
         elif vecp(d):
             return xa_chk_decl_loop(xa_append_fast(xa_qq_vec_to_list(d, (al_len(d) - 1), None), rem))
         elif pairp(d):
-            return xa_chk_decl_loop(xa_chk_push_list(d, rem))
+            return xa_chk_decl_loop(xa_ffi_push_any(d, rem))
         else:
             return xa_chk_decl_loop(rem)
 
@@ -992,7 +983,7 @@ def xa_chk_let_bnds(bnds, acc):
                     (
                         (
                             lambda _vok:
-                                xa_chk_decl_loop(xa_chk_push_list(tail(v), None))
+                                xa_chk_decl_loop(xa_ffi_push_any(tail(v), None))
                         )((
                                 raise_err(("Forbidden internal compiler op in user code: " + str(vn)))
                                 if al_truthy(xa_chk_bad_bind_p(str(vn), True))
@@ -1061,9 +1052,9 @@ def xa_chk_pat_loop(pstk):
                 elif al_truthy(xa_chk_bad_bind_p(hn, None)):
                     raise RuntimeError(("Forbidden internal compiler op in user code: " + str(hd)))
                 else:
-                    return xa_chk_pat_loop(xa_chk_push_list(tail(p), rem))
+                    return xa_chk_pat_loop(xa_ffi_push_any(tail(p), rem))
             else:
-                return xa_chk_pat_loop(xa_chk_push_list(p, rem))
+                return xa_chk_pat_loop(xa_ffi_push_any(p, rem))
 
 # Validates patterns and queues guard/body expressions for every clause of a `match` form.
 def xa_chk_match_cls(cls, acc):
@@ -1137,7 +1128,7 @@ def xa_chk_param_list_p(ps):
         p = head(ps)
         if symbolp(p):
             return xa_chk_param_list_p(tail(ps))
-        elif (pairp(p) and symbolp(head(p)) and al_truthy(xa_proper_list_p(p)) and pairp(tail(p))):
+        elif (pairp(p) and symbolp(head(p)) and al_truthy(xa_asm_proper_list_p(p)) and pairp(tail(p))):
             return xa_chk_param_list_p(tail(ps))
         else:
             return None
@@ -1201,7 +1192,7 @@ def xa_chk_rest_tail(rest):
         else:
             return True
     elif (pairp(head(rest)) and
-        al_truthy(xa_proper_list_p(head(rest))) and
+        al_truthy(xa_asm_proper_list_p(head(rest))) and
         symbolp(head(head(rest))) and
         pairp(tail(head(rest))) and
         (tail(tail(head(rest))) is None)):
@@ -1523,7 +1514,7 @@ def xa_chk_shape_form_b(hn, args, n):
             return xa_chk_shape_params(nth(1, args))
         elif ((n >= 3) and
             pairp(head(args)) and
-            al_truthy(xa_proper_list_p(head(args))) and
+            al_truthy(xa_asm_proper_list_p(head(args))) and
             symbolp(head(head(args))) and
             (al_bool((head(head(args)) is None)) is None)):
             hi = xa_parse_fn_hdr(head(args), "Function error")
@@ -1661,15 +1652,6 @@ def xa_chk_internal_form(hd, hn, args, istop, rem, allow_stash):
         _dup = xa_chk_dup_form(hn, args)
         return xa_chk_internal_form_b(hd, hn, args, istop, rem, allow_stash)
 
-# Pushes each element of a quasiquoted vector's element list onto a `(expr . depth)` worklist.
-def xa_chk_push_qq_list(xs, d, stk):
-    if (xs is None):
-        return stk
-    elif pairp(xs):
-        return xa_chk_push_qq_list(tail(xs), d, cons(cons(head(xs), d), stk))
-    else:
-        return cons(cons(xs, d), stk)
-
 # Extracts depth-0 `,` and `,@` unquoted expressions from a `quasiquote` template onto the top-level-tagged
 # check stack.
 def xa_chk_push_qq_unq(stk, out):
@@ -1686,7 +1668,7 @@ def xa_chk_push_qq_unq(stk, out):
             hd = head(e)
             tl = tail(e)
             if (symbolp(hd) and al_equal(string_downcase(str(hd)), "__xa_vec_lit")):
-                return xa_chk_push_qq_unq(xa_chk_push_qq_list(tl, d, rem), out)
+                return xa_chk_push_qq_unq(xa_ffi_push_env_exprs(tl, d, rem), out)
             elif (symbolp(hd) and
                 (al_equal(string_downcase(str(hd)), "unquote") or
                     al_equal(string_downcase(str(hd)), "unquote-splicing")) and
@@ -1719,7 +1701,7 @@ def xa_chk_push_qq_unq_raw(stk, out):
             hd = head(e)
             tl = tail(e)
             if (symbolp(hd) and al_equal(string_downcase(str(hd)), "__xa_vec_lit")):
-                return xa_chk_push_qq_unq_raw(xa_chk_push_qq_list(tl, d, rem), out)
+                return xa_chk_push_qq_unq_raw(xa_ffi_push_env_exprs(tl, d, rem), out)
             elif (symbolp(hd) and
                 (al_equal(string_downcase(str(hd)), "unquote") or
                     al_equal(string_downcase(str(hd)), "unquote-splicing")) and
@@ -1860,17 +1842,17 @@ def xa_chk_internal_form_b(hd, hn, args, istop, rem, allow_stash):
             al_equal(hn, "struct") or
             al_equal(hn, "data") or
             al_equal(hn, "type"))):
-        _dok = xa_chk_decl_loop(xa_chk_push_list(xa_nt_decl_args(hn, args), None))
+        _dok = xa_chk_decl_loop(xa_ffi_push_any(xa_nt_decl_args(hn, args), None))
         return xa_check_internal_loop(rem, allow_stash)
     elif (al_truthy(istop) and al_equal(hn, "export")):
         return xa_check_internal_loop(xa_chk_syms_or_exprs(args, None, rem), allow_stash)
     elif (al_truthy(istop) and (al_equal(hn, "extern-c") or al_equal(hn, "export-c"))):
-        _dok = xa_chk_decl_loop(xa_chk_push_list(args, None))
+        _dok = xa_chk_decl_loop(xa_ffi_push_any(args, None))
         return xa_check_internal_loop(rem, allow_stash)
     elif (al_truthy(istop) and
         al_equal(hn, "module") and
         pairp(args) and
-        al_truthy(xa_proper_list_p(args))):
+        al_truthy(xa_asm_proper_list_p(args))):
         return xa_check_internal_loop(cons(cons(head(args), None), xa_chk_push_exprs(tail(args), True, rem)), allow_stash)
     else:
         return xa_check_internal_loop(xa_chk_push_proper_exprs(args, None, rem), allow_stash)
@@ -1992,7 +1974,7 @@ def xa_chk_int_syms_loop(stk, allow_stash):
 # Post-module/macro guard ensuring expanded code introduces no forbidden `__xa_*` references
 # (optionally allowing host stash ops in trusted evaluator builds).
 def xa_check_no_internal_syms_only_opts(forms, allow_stash):
-    return xa_chk_int_syms_loop(xa_chk_push_list(forms, None), allow_stash)
+    return xa_chk_int_syms_loop(xa_ffi_push_any(forms, None), allow_stash)
 
 # Post-module/macro guard ensuring expanded code introduces no forbidden user-facing `__xa_*` symbol references.
 def xa_check_no_internal_syms_only(forms):

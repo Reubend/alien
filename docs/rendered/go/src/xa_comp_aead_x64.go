@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 279 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 276 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -90,20 +90,10 @@ func alCons(h, t any) AlPair { return AlPair{Head: h, Tail: t} }
 func alHead(x any) any { return x.(AlPair).Head }
 func alTail(x any) any { return x.(AlPair).Tail }
 
-// Concatenate a list of raw byte integers into a binary string for `(ascii ...)`.
-// local
-func xaAeadBytesLoop(bs any, acc any) any {
-	if (bs == nil) {
-		return bytesConcat(reverse(acc))
-	} else {
-		return xaAeadBytesLoop(alTail(bs), alCons(bytesByte(alHead(bs)), acc))
-	}
-}
-
 // Emit raw x86-64 instruction bytes onto an xa-asm accumulator.
 // local
 func xaAeadEmitBytes(acc any, bs any) any {
-	return xaAsm(acc, ascii(xaAeadBytesLoop(bs, nil)))
+	return xaAsm(acc, ascii(xaMdBytesLoop(bs, nil)))
 }
 
 // Store a list of 32-bit little-endian words to `[rsp + off]` using scratch GPR `tmp`.
@@ -127,29 +117,11 @@ func xaAeadLoadXmm128(acc any, xmm any, tmp any, off any, ws any) any {
 	return xaAsm(xaAeadStoreU32s(acc, tmp, off, ws), movdquXm(xmm, 4, off))
 }
 
-// Compute optional REX prefix (0 when unnecessary) for two register indices (reg, rm).
-// local
-func xaAeadRex(reg any, rm any) any {
-	r := func() any { if (reg >= 8) { return 4 }; return 0 }()
-	b := func() any { if (rm >= 8) { return 1 }; return 0 }()
-	if ((r == 0) && (b == 0)) {
-		return 0
-	} else {
-		return (64 + r + b)
-	}
-}
-
-// Compute register-to-register ModRM byte (`11 reg[2:0] rm[2:0]`).
-// local
-func xaAeadModrm(reg any, rm any) any {
-	return (192 + (alMod(reg, 8) * 8) + alMod(rm, 8))
-}
-
 // Emit `66 [REX] 0F opc2 ModRM` (e.g., pand=0xDB, por=0xEB).
 // local
 func xaAeadSse2(acc any, opc2 any, dst any, src any) any {
-	rex := xaAeadRex(dst, src)
-	m := xaAeadModrm(dst, src)
+	rex := xaMdRex(dst, src)
+	m := xaMdModrm(dst, src)
 	return xaAeadEmitBytes(
 		acc,
 		func() any { if (rex == 0) { return []any{102, 15, opc2, m} }; return []any{102, rex, 15, opc2, m} }(),
@@ -159,8 +131,8 @@ func xaAeadSse2(acc any, opc2 any, dst any, src any) any {
 // Emit `66 [REX] 0F 38 opc3 ModRM` (aesenc=0xDC, aesenclast=0xDD).
 // local
 func xaAeadSse38(acc any, opc3 any, dst any, src any) any {
-	rex := xaAeadRex(dst, src)
-	m := xaAeadModrm(dst, src)
+	rex := xaMdRex(dst, src)
+	m := xaMdModrm(dst, src)
 	return xaAeadEmitBytes(
 		acc,
 		func() any { if (rex == 0) { return []any{102, 15, 56, opc3, m} }; return []any{102, rex, 15, 56, opc3, m} }(),
@@ -170,8 +142,8 @@ func xaAeadSse38(acc any, opc3 any, dst any, src any) any {
 // Emit `66 [REX] 0F 3A opc3 ModRM imm8` (aeskeygenassist=0xDF, pclmulqdq=0x44).
 // local
 func xaAeadSse3aImm(acc any, opc3 any, dst any, src any, imm any) any {
-	rex := xaAeadRex(dst, src)
-	m := xaAeadModrm(dst, src)
+	rex := xaMdRex(dst, src)
+	m := xaMdModrm(dst, src)
 	return xaAeadEmitBytes(
 		acc,
 		func() any { if (rex == 0) { return []any{102, 15, 58, opc3, m, imm} }; return []any{102, rex, 15, 58, opc3, m, imm} }(),
@@ -181,8 +153,8 @@ func xaAeadSse3aImm(acc any, opc3 any, dst any, src any, imm any) any {
 // Emit `66 [REX.B] 0F opc /ext dst, imm8` (pslldq/psrldq/psllq/psrlq/psrad).
 // local
 func xaAeadSseShift(acc any, opc any, ext any, dst any, imm any) any {
-	rex := xaAeadRex(0, dst)
-	m := xaAeadModrm(ext, dst)
+	rex := xaMdRex(0, dst)
+	m := xaMdModrm(ext, dst)
 	return xaAeadEmitBytes(
 		acc,
 		func() any { if (rex == 0) { return []any{102, 15, opc, m, imm} }; return []any{102, rex, 15, opc, m, imm} }(),
@@ -196,7 +168,7 @@ func xaAeadVex256(acc any, mmmmm any, vvvv any, opc any, reg any, rm any, imm an
 	bInv := func() any { if (rm >= 8) { return 0 }; return 32 }()
 	b1 := (rInv + 64 + bInv + mmmmm)
 	b2 := (((15 - vvvv) * 8) + 5)
-	m := xaAeadModrm(reg, rm)
+	m := xaMdModrm(reg, rm)
 	return xaAeadEmitBytes(
 		acc,
 		func() any { if (imm < 0) { return []any{196, b1, b2, opc, m} }; return []any{196, b1, b2, opc, m, imm} }(),
@@ -400,7 +372,7 @@ func xaAeadAdcRi8(acc any, r any, imm any) any {
 func xaAeadVx(acc any, l any, pp any, mm any, v any, opc any, reg any, rm any, imm any) any {
 	b1 := (func() any { if (reg >= 8) { return 0 }; return 128 }() + 64 + func() any { if (rm >= 8) { return 0 }; return 32 }() + mm)
 	b2 := (((15 - v) * 8) + (l * 4) + pp)
-	m := xaAeadModrm(reg, rm)
+	m := xaMdModrm(reg, rm)
 	return xaAeadEmitBytes(
 		acc,
 		func() any { if (imm < 0) { return []any{196, b1, b2, opc, m} }; return []any{196, b1, b2, opc, m, imm} }(),
@@ -483,7 +455,6 @@ func xaAeadVprold(acc any, dst any, src any, imm any) any {
 // EVEX prefix bytes (62 P0 P1 P2, unmasked, no broadcast) for vector length `ll` (0 xmm, 1 ymm, 2 zmm), `pp`, map
 // `mm`, W bit `w`, second source `v` and ModRM.reg `reg` (registers 0..31); `rm` is a register, or a base GPR when
 // `mem` (EVEX.X stays set).
-// local
 func xaAeadEvp(ll any, pp any, mm any, w any, v any, reg any, rm any, mem any) any {
 	return []any{
 		98,
@@ -500,7 +471,7 @@ func xaAeadEv(acc any, ll any, pp any, mm any, w any, v any, opc any, reg any, r
 		acc,
 		append(
 			xaAeadEvp(ll, pp, mm, w, v, reg, rm, nil),
-			alCons(opc, alCons(xaAeadModrm(reg, rm), func() any { if (imm < 0) { return nil }; return []any{imm} }())),
+			alCons(opc, alCons(xaMdModrm(reg, rm), func() any { if (imm < 0) { return nil }; return []any{imm} }())),
 		),
 	)
 }
@@ -561,7 +532,7 @@ func xaAeadMulx(acc any, hi any, lo any, src any) any {
 			(func() any { if (hi >= 8) { return 0 }; return 128 }() + 64 + func() any { if (src >= 8) { return 0 }; return 32 }() + 2),
 			(128 + ((15 - lo) * 8) + 3),
 			246,
-			xaAeadModrm(hi, src),
+			xaMdModrm(hi, src),
 		},
 	)
 }
@@ -1241,7 +1212,6 @@ func xaAeadYghash8(acc any, c0 any, c1 any, c2 any, c3 any) any {
 }
 
 // Move up to `k` instructions from the forward list `xs` onto the reverse accumulator `acc`; returns (acc . rest).
-// local
 func xaAeadPushN(acc any, xs any, k any) any {
 	if ((k == 0) || (xs == nil)) {
 		return alCons(acc, xs)
@@ -2264,7 +2234,7 @@ func xaRtAeadGcmOnto(acc any, nr any, name any, p any) any {
 		movRm(1, 8, 40),
 		movRm(7, 8, 48),
 		xorRr(0, 0),
-		ascii(xaAeadBytesLoop([]any{243, 170}, nil)),
+		ascii(xaMdBytesLoop([]any{243, 170}, nil)),
 		xorRr(0, 0),
 		jmp(alCat(p, "_exit")),
 		label(alCat(p, "_store_tag")),
@@ -2840,7 +2810,7 @@ func xaAeadRorx(acc any, dst any, src any, imm any) any {
 			(func() any { if (dst >= 8) { return 0 }; return 128 }() + 64 + func() any { if (src >= 8) { return 0 }; return 32 }() + 3),
 			251,
 			240,
-			xaAeadModrm(dst, src),
+			xaMdModrm(dst, src),
 			imm,
 		},
 	)
@@ -2856,7 +2826,7 @@ func xaAeadAndn(acc any, dst any, a any, b any) any {
 			(func() any { if (dst >= 8) { return 0 }; return 128 }() + 64 + func() any { if (b >= 8) { return 0 }; return 32 }() + 2),
 			(128 + ((15 - a) * 8)),
 			242,
-			xaAeadModrm(dst, b),
+			xaMdModrm(dst, b),
 		},
 	)
 }
@@ -2976,7 +2946,6 @@ func xaAeadInterleave(acc any, r any, v any) any {
 }
 
 // State register names after one round: (h a b c d e f g).
-// local
 func xaAeadSha512Rot(sv any) any {
 	return []any{
 		nth(7, sv),
@@ -3219,7 +3188,6 @@ func xaPqBcast(acc any, y any, k any) any {
 }
 
 // Keccak rho rotation offset of lane i = x + 5y.
-// local
 func xaPqKkRho(i any) any {
 	return nth(
 		i,
@@ -4504,7 +4472,7 @@ func xaEccAdx(acc any, pfx any, dst any, src any) any {
 			15,
 			56,
 			246,
-			xaAeadModrm(dst, src),
+			xaMdModrm(dst, src),
 		},
 	)
 }
@@ -4532,7 +4500,7 @@ func xaEccCmovc(acc any, dst any, src any) any {
 			(72 + func() any { if (dst >= 8) { return 4 }; return 0 }() + func() any { if (src >= 8) { return 1 }; return 0 }()),
 			15,
 			66,
-			xaAeadModrm(dst, src),
+			xaMdModrm(dst, src),
 		},
 	)
 }
@@ -4877,7 +4845,7 @@ func xaEccVmovq(acc any, xmm any, gpr any) any {
 			(func() any { if (xmm >= 8) { return 0 }; return 128 }() + 64 + func() any { if (gpr >= 8) { return 0 }; return 32 }() + 1),
 			249,
 			110,
-			xaAeadModrm(xmm, gpr),
+			xaMdModrm(xmm, gpr),
 		},
 	)
 }

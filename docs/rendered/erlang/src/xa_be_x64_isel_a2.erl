@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 75 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 74 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_be_x64_emit_loadx/8, xa_be_x64_emit_storex/7, xa_be_x64_emit_store_wb/6, xa_be_x64_save_plan_map/2, xa_be_x64_csp_saves/2, xa_be_x64_pairs_max_raw/2, xa_be_x64_plan_max_raw/2, xa_be_x64_emit_csp_saves_cold/3, xa_be_x64_emit_csp_restores_cold/3, xa_be_x64_emit_in/3, xa_be_x64_emit_csp_saves_in/4, xa_be_x64_emit_csp_restores_in/4, xa_be_x64_lower_inst_op_c/19, xa_be_x64_try_fpx_alloca_call/7, xa_be_x64_try_fpx_scratch_call/7, xa_be_x64_emit_alloc_hdr/3, xa_be_x64_emit_alloc_const_fast/8, xa_be_x64_emit_alloc/11, xa_be_x64_emit_alloc_fill_post/10, xa_be_x64_emit_alloc_fill_wb/7, xa_be_x64_emit_fill_clo_env/4, xa_be_x64_stage_args_loop/8, xa_be_x64_stage_argv_loop/8, xa_be_x64_scrub_stage_slots/3, xa_be_x64_scrub_stage_slots_loop/4, xa_be_x64_emit_clo_new/8, xa_be_x64_split_call_args/10, xa_be_x64_store_extra_call_args/7, xa_be_x64_store_extra_call_args_loop/8, xa_be_x64_load_imm_call_args/6, xa_be_x64_emit_fixed_args_setup/8, xa_be_x64_mv_reg_for_idx/1, xa_be_x64_emit_recv_fill_nil_xlocs/3, xa_be_x64_mv_build_parcopy_123/4, xa_be_x64_mv_off_ok_p/1, xa_be_x64_fp_ret_count_ok_p/1, xa_be_x64_emit_recv_mv_extra_4plus/5, xa_be_x64_drop_first_n/2, xa_be_x64_emit_mv_gpr_recv_core/6, xa_be_x64_vname_live_p/3, xa_be_x64_split_recv_dsts/9, xa_be_x64_emit_recv_results/5, xa_be_x64_dsts_unused_p/2, xa_be_x64_mv_live_dsts/2, xa_be_x64_mv_post_clear/3, xa_be_x64_emit_recv_exact/5, xa_be_x64_emit_recv_exact_4plus/4, xa_be_x64_args_all_gpr_p/2, xa_be_x64_emit_call_clo/8, xa_be_x64_emit_wr_probe_br/10, xa_be_x64_emit_call_rt/8, xa_be_x64_count_c_args/4, xa_be_x64_emit_recv_c_ret/5, xa_be_x64_classify_c_args_loop/8, xa_be_x64_c_gpr_name/2, xa_be_x64_win64_gpr_id/1, xa_be_x64_c_fpr_name/1, xa_be_x64_store_c_stack_args/7, xa_be_x64_split_c_reg_args/6, xa_be_x64_win64_dup_var_floats/3, xa_be_x64_emit_c_reg_args/8, xa_be_x64_emit_call_ext_raw_td/9, xa_be_x64_emit_call_ext_td/9, xa_be_x64_emit_call_ext/8, xa_be_x64_emit_fminmax/8]).
+-export([xa_be_x64_emit_loadx/8, xa_be_x64_emit_storex/7, xa_be_x64_emit_store_wb/6, xa_be_x64_csp_saves/2, xa_be_x64_pairs_max_raw/2, xa_be_x64_plan_max_raw/2, xa_be_x64_emit_csp_saves_cold/3, xa_be_x64_emit_csp_restores_cold/3, xa_be_x64_emit_in/3, xa_be_x64_emit_csp_saves_in/4, xa_be_x64_emit_csp_restores_in/4, xa_be_x64_lower_inst_op_c/19, xa_be_x64_try_fpx_alloca_call/7, xa_be_x64_try_fpx_scratch_call/7, xa_be_x64_emit_alloc_hdr/3, xa_be_x64_emit_alloc_const_fast/8, xa_be_x64_emit_alloc/11, xa_be_x64_emit_alloc_fill_post/10, xa_be_x64_emit_alloc_fill_wb/7, xa_be_x64_emit_fill_clo_env/4, xa_be_x64_stage_args_loop/8, xa_be_x64_stage_argv_loop/8, xa_be_x64_scrub_stage_slots/3, xa_be_x64_scrub_stage_slots_loop/4, xa_be_x64_emit_clo_new/8, xa_be_x64_split_call_args/10, xa_be_x64_store_extra_call_args/7, xa_be_x64_store_extra_call_args_loop/8, xa_be_x64_load_imm_call_args/6, xa_be_x64_emit_fixed_args_setup/8, xa_be_x64_mv_reg_for_idx/1, xa_be_x64_emit_recv_fill_nil_xlocs/3, xa_be_x64_mv_build_parcopy_123/4, xa_be_x64_mv_off_ok_p/1, xa_be_x64_fp_ret_count_ok_p/1, xa_be_x64_emit_recv_mv_extra_4plus/5, xa_be_x64_drop_first_n/2, xa_be_x64_emit_mv_gpr_recv_core/6, xa_be_x64_vname_live_p/3, xa_be_x64_split_recv_dsts/9, xa_be_x64_emit_recv_results/5, xa_be_x64_dsts_unused_p/2, xa_be_x64_mv_live_dsts/2, xa_be_x64_mv_post_clear/3, xa_be_x64_emit_recv_exact/5, xa_be_x64_emit_recv_exact_4plus/4, xa_be_x64_args_all_gpr_p/2, xa_be_x64_emit_call_clo/8, xa_be_x64_emit_wr_probe_br/10, xa_be_x64_emit_call_rt/8, xa_be_x64_count_c_args/4, xa_be_x64_emit_recv_c_ret/5, xa_be_x64_classify_c_args_loop/8, xa_be_x64_c_gpr_name/2, xa_be_x64_win64_gpr_id/1, xa_be_x64_c_fpr_name/1, xa_be_x64_store_c_stack_args/7, xa_be_x64_split_c_reg_args/6, xa_be_x64_win64_dup_var_floats/3, xa_be_x64_emit_c_reg_args/8, xa_be_x64_emit_call_ext_raw_td/9, xa_be_x64_emit_call_ext_td/9, xa_be_x64_emit_call_ext/8, xa_be_x64_emit_fminmax/8]).
 
 %% Lower indexed `l.loadx` without forced zero-extension via `xa-be-x64-emit-loadx-ex`.
 xa_be_x64_emit_loadx(DstXloc, Args, Dty, LocMap, Vmap, Fr, DataMap, St) ->
@@ -248,13 +248,6 @@ xa_be_x64_emit_store_wb(Args, LocMap, Vmap, Fr, DataMap, St) ->
     _Th18 = xa_be_x64_emit_cold([0, Lcall], _Th17),
     _Th19 = xa_be_x64_emit_cold([9, "rt_rem_slot"], _Th18),
     xa_be_x64_emit_cold([7, Lskip], _Th19).
-
-%% Indexes the RA cold-safepoint save plan by linear instruction position.
-xa_be_x64_save_plan_map(Plan, M) ->
-    case (Plan =:= nil orelse Plan =:= []) of
-        true -> M;
-        false -> xa_be_x64_save_plan_map(al_cdr(Plan), al_put(M, al_car(al_car(Plan)), al_cdr(al_car(Plan))))
-    end.
 
 %% Save pairs `((reg save-loc rk) ...)` the RA planned for the cold safepoint at linear position `ipos`, or nil.
 xa_be_x64_csp_saves(Ctx, Ipos) ->
@@ -562,7 +555,7 @@ xa_be_x64_try_fpx_alloca_call(Insts, I, N, Bstart, AirFn, Ctx, St) ->
                                 (xa_be_x64_use_cnt(Uses, xa_air_v_dst_name(al_car(Dp))) =:= 1))) of
                                 true -> nil;
                                 false ->
-                                    DlTy = xa_air_v_dst_type(al_car(Dl)),
+                                    DlTy = xa_air_v_param_type(al_car(Dl)),
                                     Tb = al_nth(3, xa_be_x64_vec_info(DlTy)),
                                     case (Tb > 16) of
                                         true -> nil;
@@ -638,7 +631,7 @@ xa_be_x64_try_fpx_scratch_call(Insts, I, N, Bstart, AirFn, Ctx, St) ->
                 (xa_be_x64_use_cnt(al_at(Ctx, 8), xa_air_v_dst_name(al_car(D1))) =:= 1))) of
                 true -> nil;
                 false ->
-                    D2Ty = xa_air_v_dst_type(al_car(D2)),
+                    D2Ty = xa_air_v_param_type(al_car(D2)),
                     Tb = al_nth(3, xa_be_x64_vec_info(D2Ty)),
                     case (Tb > 16) of
                         true -> nil;
@@ -1580,7 +1573,7 @@ xa_be_x64_split_recv_dsts(Dsts, LocMap, Vmap, Fr, Fidx, GprRa, GprXl, GprLive, F
         false ->
             D = al_car(Dsts),
             Dname = xa_air_v_dst_name(D),
-            Dty = xa_air_v_dst_type(D),
+            Dty = xa_air_v_param_type(D),
             Rk = xa_air_ra_rep_kind(xa_air_ra_norm_rep(Dty)),
             FpOrSimd = ((Rk =:= fp) orelse (Rk =:= simd)),
             Vid = xa_air_ra_vmap_get(Vmap, Dname),
@@ -2054,7 +2047,7 @@ xa_be_x64_emit_recv_c_ret(Dsts, LocMap, Vmap, Fr, St) ->
         true -> St;
         false ->
             D0 = al_car(Dsts),
-            Dty = xa_air_v_dst_type(D0),
+            Dty = xa_air_v_param_type(D0),
             Xloc = xa_be_x64_vreg_loc(xa_air_v_dst_name(D0), LocMap, Vmap, Fr),
             case ((Dty =:= "f64") orelse (Dty =:= "f32")) of
                 true -> xa_be_x64_store_xmm(Xloc, 0, Fr, St);
@@ -2692,13 +2685,6 @@ al_at(L, I) when is_list(L) ->
     Len = length(L),
     K = case I < 0 of true -> Len + I; false -> I end,
     lists:nth(K + 1, L).
-
-al_put(M, K, V) when is_map(M) -> maps:put(K, V, M);
-al_put({al_vec, L}, I, V) ->
-    Len = length(L),
-    K = case I < 0 of true -> Len + I; false -> I end,
-    {Prefix, [_ | Suffix]} = lists:split(K, L),
-    {al_vec, Prefix ++ [V | Suffix]}.
 
 al_len(nil) -> 0;
 al_len({al_vec, L}) -> length(L);

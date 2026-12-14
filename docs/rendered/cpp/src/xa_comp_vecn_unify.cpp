@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 89 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 87 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -410,7 +410,6 @@ inline std::string al_string_downcase(std::string s) {
 [[nodiscard]] AlVal xa_vlu_ret_or_facts(auto ms, auto acc);
 [[nodiscard]] AlVal xa_vlu_tx_absorb_terms(auto ts, auto abs);
 [[nodiscard]] AlVal xa_vlu_tx_absorb_loop(auto stk, auto subst, auto abs, auto n);
-[[nodiscard]] AlVal xa_vlu_abs_merge_ks(auto ks, auto dst);
 [[nodiscard]] AlVal xa_vlu_le_eval(auto expr, auto env, auto state, auto subst, auto depth, auto nodes, auto kstk);
 [[nodiscard]] AlVal xa_vlu_le_cont(auto w, auto env, auto state, auto subst, auto depth, auto nodes, auto kstk);
 [[nodiscard]] AlVal xa_vlu_vec_info(auto t0, auto subst);
@@ -623,15 +622,6 @@ inline std::string al_string_downcase(std::string s) {
     return true;
   } else {
     return xa_vlu_terms_uv_in_p(al_tail(ts), uvset);
-  }
-}
-
-/// Pushes every variable term of a `"lin"` alist onto an explicit traversal stack.
-[[nodiscard]] AlVal xa_vlu_push_vars(auto ts, auto rem) {
-  if (al_is_null(ts)) {
-    return rem;
-  } else {
-    return xa_vlu_push_vars(al_tail(ts), al_cons(al_head(al_head(ts)), rem));
   }
 }
 
@@ -1370,16 +1360,7 @@ inline std::string al_string_downcase(std::string s) {
   } else if (al_is_null(dst)) {
     return src;
   } else {
-    return xa_vlu_abs_merge_ks(al_map_keys(src), dst);
-  }
-}
-
-/// Worker of `xa-vlu-abs-merge`.
-[[nodiscard]] AlVal xa_vlu_abs_merge_ks(auto ks, auto dst) {
-  if (al_is_null(ks)) {
-    return dst;
-  } else {
-    return xa_vlu_abs_merge_ks(al_tail(ks), xa_avl_put(al_head(ks), true, dst));
+    return xa_str_list_to_avl(al_map_keys(src), dst);
   }
 }
 
@@ -1906,7 +1887,7 @@ inline std::string al_string_downcase(std::string s) {
       } else {
         return nullptr;
       }
-    } else if (al_is_pair(expr) && al_is_sym(al_head(expr)) && al_truthy(xa_proper_list_p(expr))) {
+    } else if (al_is_pair(expr) && al_is_sym(al_head(expr)) && al_truthy(xa_asm_proper_list_p(expr))) {
       const auto raw_hn = al_string_downcase(al_str(al_head(expr)));
       const auto args = al_tail(expr);
       const auto argc = xa_list_len(args);

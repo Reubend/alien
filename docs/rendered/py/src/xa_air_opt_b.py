@@ -1934,7 +1934,7 @@ def xa_air_opt_l_dp_insts(insts: list[Any], i: int, n: int, st, gsubst, valtbl, 
         dsts = xa_air_inst_dsts(ins)
         one = (pairp(dsts) and al_bool((tail(dsts) is None)))
         d0 = (xa_air_v_dst_name(head(dsts)) if al_truthy(one) else None)
-        dty0 = (xa_air_v_dst_type(head(dsts)) if al_truthy(one) else "")
+        dty0 = (xa_air_v_param_type(head(dsts)) if al_truthy(one) else "")
         dty = (dty0 if stringp(dty0) else str(dty0))
         op0 = xa_air_inst_op(ins)
         op = (op0 if stringp(op0) else str(op0))
@@ -3125,7 +3125,7 @@ def xa_air_lv_fs_scan_body(insts: list[Any], i: int, n: int, iv_bits, bdefs, vt,
             return None
         else:
             dn = xa_air_v_dst_name(head(ds))
-            dt = str(xa_air_v_dst_type(head(ds)))
+            dt = str(xa_air_v_param_type(head(ds)))
             if al_num_eq(i, al_wrap((n - 1))):
                 if (al_equal(op, "l.fcmp") and
                     (nlds >= 1) and
@@ -4081,7 +4081,7 @@ def xa_air_opt_l_cbr_candidate(blk):
                     if (al_equal(str(xa_air_inst_op(i0)), "l.val.bits") and
                         pairp(d0s) and
                         (tail(d0s) is None) and
-                        al_equal(str(xa_air_v_dst_type(head(d0s))), "i64") and
+                        al_equal(str(xa_air_v_param_type(head(d0s))), "i64") and
                         al_equal(xa_air_inst_args(i0), [[sym("var"), p]]) and
                         pairp(d1s) and
                         (tail(d1s) is None) and
@@ -4982,7 +4982,6 @@ def xa_air_opt_sf_vfix60_p(q, blocks, nb, valtbl, inst_tgts, inc_m):
             return None
 
 # Returns the 0-based parameter slot index of `q` in `ps`, or -1 when absent.
-# local
 def xa_air_opt_sf_param_pos(ps, q, j: int):
     if (ps is None):
         return -1
@@ -5205,7 +5204,7 @@ def xa_air_opt_sf_insts(insts: list[Any], i: int, n: int, valtbl, uses_m, sar3_m
         facts = xa_air_inst_facts(ins)
         one = (pairp(dsts) and al_bool((tail(dsts) is None)))
         d0 = (xa_air_v_dst_name(head(dsts)) if al_truthy(one) else None)
-        dty = (str(xa_air_v_dst_type(head(dsts))) if al_truthy(one) else "")
+        dty = (str(xa_air_v_param_type(head(dsts))) if al_truthy(one) else "")
         shl0 = shl_m
         fp = (
             xa_air_opt_sf_track_fit61(d0, op, args, valtbl, fit61_m, fit60_m, lt_m, ge0_m)
@@ -5797,7 +5796,7 @@ def xa_air_ipa_chain_uniq_p(op, vt, blocks, inc1, uc, fuel: int) -> bool:
         elif al_equal(dop, "param"):
             blk = al_vec_ref(blocks, nth(3, ve))
             args = inc1.get(xa_air_blk_name(blk))
-            j = (-1 if (args is None) else xa_air_ipa_param_idx(xa_air_blk_params(blk), nm, 0))
+            j = (-1 if (args is None) else xa_air_opt_sf_param_pos(xa_air_blk_params(blk), nm, 0))
             if ((j < 0) or (j >= xa_list_len(args))):
                 return None
             else:

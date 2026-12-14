@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 151 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 148 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -237,7 +237,7 @@ func xaMtyMembersLoop(stk any, subst any, acc any) any {
 			return xaMtyMembersLoop(xaAppendFast(nth(1, d), rem), subst, acc)
 		} else if (pairp(d) && alEqual(alHead(d), "u")) {
 			return xaMtyMembersLoop(alCons(nth(1, d), alCons(nth(2, d), rem)), subst, acc)
-		} else if alTruthy(xaGtypOrMemberP(d, acc)) {
+		} else if alTruthy(xaAirH2lBceMemP(d, acc)) {
 			return xaMtyMembersLoop(rem, subst, acc)
 		} else {
 			return xaMtyMembersLoop(rem, subst, alCons(d, acc))
@@ -491,16 +491,12 @@ func xaMtyAtoms(ms any, i any, st0 any, acc any) any {
 	if (ms == nil) {
 		return reverse(acc)
 	} else {
-		return xaMtyAtoms(alTail(ms), (i + 1), st0, xaMtyAtomsOf(xaMtyClasses(alHead(ms), st0), i, acc))
-	}
-}
-
-// Prepends one member's atoms.
-func xaMtyAtomsOf(cs any, i any, acc any) any {
-	if (cs == nil) {
-		return acc
-	} else {
-		return xaMtyAtomsOf(alTail(cs), i, alCons(alCons(i, alHead(cs)), acc))
+		return xaMtyAtoms(
+			alTail(ms),
+			(i + 1),
+			st0,
+			xaAirRtQvalPushElems(xaMtyClasses(alHead(ms), st0), i, acc),
+		)
 	}
 }
 
@@ -567,14 +563,13 @@ func xaMtyHolesP(stk any, subst any, n any) any {
 			alTruthy(xaStrIn(alHead(d), "g", "h", "m")) &&
 			pairp(alTail(d)) &&
 			pairp(alTail(alTail(d)))) {
-			if (alTruthy(xaMpatMemberEqualP(nil, nth(2, d))) ||
-				alTruthy(xaMpatMemberEqualP("__het__", nth(2, d)))) {
+			if (alTruthy(xaAirDualStrMemP(nil, nth(2, d))) || alTruthy(xaAirDualStrMemP("__het__", nth(2, d)))) {
 				return true
 			} else {
 				return xaMtyHolesP(xaAppendFast(nth(2, d), rem), subst, (n + 1))
 			}
 		} else if (pairp(d) && alEqual(alHead(d), "fn")) {
-			if (alTruthy(xaMpatMemberEqualP(nil, nth(1, d))) || (nth(2, d) == nil)) {
+			if (alTruthy(xaAirDualStrMemP(nil, nth(1, d))) || (nth(2, d) == nil)) {
 				return true
 			} else {
 				return xaMtyHolesP(alCons(nth(2, d), xaAppendFast(nth(1, d), rem)), subst, (n + 1))
@@ -825,7 +820,8 @@ func xaMtyLacksReqP(fs any, fv any) any {
 		return nil
 	} else if (fs == nil) {
 		return nil
-	} else if (alTruthy(nth(1, alHead(fs))) && (xaGtrecField(xaGtrecFFields(fv), alHead(alHead(fs))) == nil)) {
+	} else if (alTruthy(nth(1, alHead(fs))) &&
+		(xaAirOptBwHeadGroup(xaGtrecFFields(fv), alHead(alHead(fs))) == nil)) {
 		return true
 	} else {
 		return xaMtyLacksReqP(alTail(fs), fv)
@@ -838,7 +834,7 @@ func xaMtySingClashP(as any, bs any, subst any) any {
 		return nil
 	} else {
 		f := alHead(as)
-		g := xaGtrecField(bs, alHead(f))
+		g := xaAirOptBwHeadGroup(bs, alHead(f))
 		x := xaGtypDeref(nth(2, f), subst)
 		y := func() any { if (g == nil) { return nil }; return xaGtypDeref(nth(2, g), subst) }()
 		if (alTruthy(xaSymLitP(x)) && alTruthy(xaSymLitP(y)) && (!(alEqual(x, y)))) {
@@ -981,7 +977,7 @@ func xaMtyPatKeyClashP(fs any, fv any, cx any) any {
 		return nil
 	} else {
 		pf := alHead(fs)
-		rf := xaGtrecField(xaGtrecFFields(fv), alHead(pf))
+		rf := xaAirOptBwHeadGroup(xaGtrecFFields(fv), alHead(pf))
 		sub := nth(2, pf)
 		ft := func() any { if (rf == nil) { return nil }; return xaGtypDeref(nth(2, rf), nth(0, cx)) }()
 		if ((rf == nil) && (xaGtrecFOpen(fv) == nil) && alEqual(nth(1, pf), "req")) {
@@ -1199,7 +1195,7 @@ func xaMtyRecFieldsOkP(fs any, fv any, cx any) any {
 	} else {
 		pf := alHead(fs)
 		mode := nth(1, pf)
-		rf := xaGtrecField(xaGtrecFFields(fv), alHead(pf))
+		rf := xaAirOptBwHeadGroup(xaGtrecFFields(fv), alHead(pf))
 		ok := func() any {
 			if (rf == nil) {
 				return (alEqual(mode, "dflt") ||
@@ -1429,7 +1425,7 @@ func xaMtyKeyType(m any, k any, cx any) any {
 		return nil
 	} else if (pairp(m) && alEqual(alHead(m), "g") && alTruthy(xaGtrecNameP(nth(1, m)))) {
 		fv := xaGtrecFlat(m, nth(0, cx))
-		rf := xaGtrecField(xaGtrecFFields(fv), k)
+		rf := xaAirOptBwHeadGroup(xaGtrecFFields(fv), k)
 		if (!(rf == nil)) {
 			return nth(2, rf)
 		} else if alTruthy(xaGtrecFOpen(fv)) {
@@ -1874,7 +1870,7 @@ func xaMtyChkRecSingle(fs any, r any, cx any) any {
 	} else {
 		pf := alHead(fs)
 		fv := xaGtrecFlat(r, nth(0, cx))
-		rf := xaGtrecField(xaGtrecFFields(fv), alHead(pf))
+		rf := xaAirOptBwHeadGroup(xaGtrecFFields(fv), alHead(pf))
 		if ((rf == nil) && (xaGtrecFOpen(fv) == nil)) {
 			return xaMtyErr(
 				cx,
@@ -1912,7 +1908,7 @@ func xaMtyChkRecOptOnly(fs any, r any, cx any) any {
 		return true
 	} else {
 		pf := alHead(fs)
-		rf := xaGtrecField(xaGtrecFFields(xaGtrecFlat(r, nth(0, cx))), alHead(pf))
+		rf := xaAirOptBwHeadGroup(xaGtrecFFields(xaGtrecFlat(r, nth(0, cx))), alHead(pf))
 		if ((!(rf == nil)) && alTruthy(nth(1, rf)) && (!(alEqual(nth(1, pf), "req")))) {
 			return xaMtyErr(
 				cx,
@@ -1984,7 +1980,7 @@ func xaMtyChkExhaust(res any, atoms any, ms any, st any, info any, cx any) any {
 		a := alHead(res)
 		cls := alTail(a)
 		miss := func() any { if alTruthy(xaMtyPfxP(cls, "D:")) { return xaMtyInfoMissing(xaMtyNom(nth(alHead(a), ms)), info) }; return alSym("all") }()
-		if ((!(alEq(miss, alSym("all")))) && (xaMpatMemberEqualP(alSub(cls, 2, alLen(cls)), miss) == nil)) {
+		if ((!(alEq(miss, alSym("all")))) && (xaAirDualStrMemP(alSub(cls, 2, alLen(cls)), miss) == nil)) {
 			return xaMtyChkExhaust(alTail(res), atoms, ms, st, info, cx)
 		} else {
 			return xaMtyErr(
@@ -2084,7 +2080,7 @@ func xaMtyChkLegacyUnkNom(vnm any, sum any, pat any, env any, state any, dyn any
 	} else {
 		st := xaGtypDeref(alTail(hit), alHead(dyn))
 		ms := xaMtyMembers(st, alHead(dyn))
-		if (xaMpatMemberEqualP("__unk__", ms) == nil) {
+		if (xaAirDualStrMemP("__unk__", ms) == nil) {
 			return true
 		} else {
 			cx := xaMtyCx(state, dyn)
@@ -2179,7 +2175,7 @@ func xaMtyChkLegacyCase(scrut any, cls any, env any, state any, dyn any) any {
 			} else {
 				st := xaGtypDeref(alTail(hit), alHead(dyn))
 				ms := xaMtyMembers(st, alHead(dyn))
-				if (xaMpatMemberEqualP("__unk__", ms) == nil) {
+				if (xaAirDualStrMemP("__unk__", ms) == nil) {
 					return true
 				} else {
 					cx := xaMtyCx(state, dyn)
@@ -2212,7 +2208,7 @@ func xaMtyResIdx(atoms any, ms any, tms any, cx any, acc any) any {
 			tms,
 			cx,
 			func() any {
-				if ((xaMpatMemberEqualP(alHead(a), acc) == nil) &&
+				if ((xaAirDualStrMemP(alHead(a), acc) == nil) &&
 					alTruthy(xaMtyTmsMayP(tms, nth(alHead(a), ms), alTail(a), cx))) {
 					return alCons(alHead(a), acc)
 				} else {
@@ -2226,22 +2222,11 @@ func xaMtyResIdx(atoms any, ms any, tms any, cx any, acc any) any {
 // Join of candidate types; a `nil` candidate makes the join of the others optional (`str` + `nil` = `(? str)`)
 // rather than leaving it to the gradual join.
 func xaMtyJoinAll(ts any, dflt any, dyn any) any {
-	if alTruthy(xaMpatMemberEqualP("nil", ts)) {
-		r := xaMtyJoinRaw(xaMtyDropNil(ts, nil), "nil", dyn)
+	if alTruthy(xaAirDualStrMemP("nil", ts)) {
+		r := xaMtyJoinRaw(xaGtypDropNilLoop(ts, nil), "nil", dyn)
 		return alCons(func() any { if alEqual(alHead(r), "nil") { return "nil" }; return xaGtypMkOpt(alHead(r)) }(), alTail(r))
 	} else {
 		return xaMtyJoinRaw(ts, dflt, dyn)
-	}
-}
-
-// Candidates other than `nil`.
-func xaMtyDropNil(ts any, acc any) any {
-	if (ts == nil) {
-		return reverse(acc)
-	} else if alEqual(alHead(ts), "nil") {
-		return xaMtyDropNil(alTail(ts), acc)
-	} else {
-		return xaMtyDropNil(alTail(ts), alCons(alHead(ts), acc))
 	}
 }
 
@@ -2255,7 +2240,7 @@ func xaMtyJoinRaw(ts any, dflt any, dyn any) any {
 		return alCons(dflt, dyn)
 	} else if (alTail(ts) == nil) {
 		return alCons(alHead(ts), dyn)
-	} else if alTruthy(xaMtyAnyCandP(ts, alHead(dyn))) {
+	} else if alTruthy(xaGtypAnyNilP(ts, alHead(dyn))) {
 		return xaMtyJoinFold(ts, dyn, nil)
 	} else {
 		r := xaMtyJoinFold(ts, dyn, true)
@@ -2294,7 +2279,7 @@ func xaMtyJoinFold(ts any, dyn any, bailP any) any {
 // `(record (:d i64))` is `(record (:d any))`, `(vec i64)` with a bare `vec` is `any`, `(vec OrderId 2)` with a bare
 // `vec` is the inferred `(vec OrderId 2)` the bare member never promised).
 func xaMtyJoinLossyP(r any, ts any, subst any) any {
-	if alTruthy(xaMtyAnyCandP(ts, subst)) {
+	if alTruthy(xaGtypAnyNilP(ts, subst)) {
 		return nil
 	} else if (xaGtypDeref(r, subst) == nil) {
 		return true
@@ -2302,17 +2287,6 @@ func xaMtyJoinLossyP(r any, ts any, subst any) any {
 		return nil
 	} else {
 		return (!(alTruthy(xaMtyAllSameP(ts, xaGtypResolveEval(r, subst, nil), subst))))
-	}
-}
-
-// True when some candidate of `ts` is `any` (their closed union is `any` too).
-func xaMtyAnyCandP(ts any, subst any) any {
-	if (ts == nil) {
-		return nil
-	} else if (xaGtypDeref(alHead(ts), subst) == nil) {
-		return true
-	} else {
-		return xaMtyAnyCandP(alTail(ts), subst)
 	}
 }
 
@@ -2590,7 +2564,7 @@ func xaMtyMemberField(m any, k any, mode any, cx any) any {
 		}
 	} else if (pairp(m) && alEqual(alHead(m), "g") && alTruthy(xaGtrecNameP(nth(1, m)))) {
 		fv := xaGtrecFlat(m, nth(0, cx))
-		rf := xaGtrecField(xaGtrecFFields(fv), k)
+		rf := xaAirOptBwHeadGroup(xaGtrecFFields(fv), k)
 		if (rf == nil) {
 			if alTruthy(xaGtrecFOpen(fv)) {
 				return xaMtyOpenField(m, k, cx)
@@ -2710,7 +2684,7 @@ func xaMtyFieldCands(atoms any, ms any, k any, mode any, cx any, seen any, acc a
 		return reverse(acc)
 	} else {
 		i := alHead(alHead(atoms))
-		if alTruthy(xaMpatMemberEqualP(i, seen)) {
+		if alTruthy(xaAirDualStrMemP(i, seen)) {
 			return xaMtyFieldCands(alTail(atoms), ms, k, mode, cx, seen, acc)
 		} else {
 			ft := xaMtyMemberField(nth(i, ms), k, mode, cx)

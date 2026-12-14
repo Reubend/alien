@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 228 fns, 0 structs | 1 effectful]
+% [Alien pure view (erlang) | 224 fns, 0 structs | 1 effectful]
 -module(alien_mod).
--export([xa_be_wasm_tc_base/0, xa_be_wasm_shadow_lo/0, xa_be_wasm_shadow_hi/1, xa_be_wasm_outbuf/1, xa_be_wasm_outbuf_cap/1, xa_be_wasm_lasterr/1, xa_be_wasm_scratch/1, xa_be_wasm_data_base/1, xa_be_wasm_ffi_size/1, xa_be_wasm_max_pages/0, xa_be_wasm_g_hp/0, xa_be_wasm_g_hl/0, xa_be_wasm_g_fp/0, xa_be_wasm_g_ssp/0, xa_be_wasm_g_clo/0, xa_be_wasm_g_mvn/0, xa_be_wasm_g_mv/1, xa_be_wasm_g_memlim/0, xa_be_wasm_g_inited/0, xa_be_wasm_g_gc_stress/0, xa_be_wasm_g_gc_stress_count/0, xa_be_wasm_g_act/0, xa_be_wasm_g_imp_rec/0, xa_be_wasm_g_lim/1, xa_be_wasm_g_tsb/0, xa_be_wasm_shadow_soft/0, xa_be_wasm_tc_arena_depth/0, xa_be_wasm_tc_ffi_top/0, xa_be_wasm_tc_cstr_top/0, xa_be_wasm_tc_arena_save/0, xa_be_wasm_host_rec_size/0, xa_be_wasm_msg_oob/0, xa_be_wasm_msg_stk/0, xa_be_wasm_clo_type/0, xa_be_wasm_void_type/0, xa_be_wasm_exit_tag/0, xa_be_wasm_align/2, xa_be_wasm_mput/3, xa_be_wasm_mg/2, xa_be_wasm_revcat/2, xa_be_wasm_acc_append/2, xa_be_wasm_vt/1, xa_be_wasm_tyname/1, xa_be_wasm_res_vts/1, xa_be_wasm_param_vts/2, xa_be_wasm_repeat/3, xa_be_wasm_addr64/3, xa_be_wasm_addr32/3, xa_be_wasm_resolve_body/4, xa_be_wasm_intrinsic_sigs/1, xa_be_wasm_rt_sys_routines/0, xa_be_wasm_rt_override_routines/0, xa_be_wasm_op_vars/2, xa_be_wasm_ops_vars/2, xa_be_wasm_op_brefs/2, xa_be_wasm_ops_brefs/2, xa_be_wasm_term_succs/1, xa_be_wasm_vty/2, xa_be_wasm_val_p/2, xa_be_wasm_rt_nogc_p/1, xa_be_wasm_safepoint_p/2, xa_be_wasm_gc_scan_fn/2, xa_be_wasm_gc_scan_blks/6, xa_be_wasm_gc_call/5, xa_be_wasm_gc_scan_insts/6, xa_be_wasm_gc_scan_term/4, xa_be_wasm_fn_name_set/2, xa_be_wasm_gc_summaries/4, xa_be_wasm_mg_list/2, xa_be_wasm_gc_add_callers/3, xa_be_wasm_gc_close/3, xa_be_wasm_gc_complement/3, xa_be_wasm_nogc_set/1, xa_be_wasm_post_uses/2, xa_be_wasm_filter_vals/3, xa_be_wasm_set_add_list/2, xa_be_wasm_set_del_list/2, xa_be_wasm_set_union/2, xa_be_wasm_dst_names/2, xa_be_wasm_param_names/2, xa_be_wasm_blk_genkill/2, xa_be_wasm_gen_add/3, xa_be_wasm_genkill_loop/6, xa_be_wasm_cfg_info/2, xa_be_wasm_bidx_loop/4, xa_be_wasm_blk_infos/6, xa_be_wasm_names_to_idx/3, xa_be_wasm_set_of/2, xa_be_wasm_live_out/3, xa_be_wasm_live_sweep/4, xa_be_wasm_live_fix/3, xa_be_wasm_across_blk/7, xa_be_wasm_across_all/8, xa_be_wasm_slot_mult/3, xa_be_wasm_assign_slots/4, xa_be_wasm_kconst_word/1, xa_be_wasm_kconst_uses/4, xa_be_wasm_kconst_uses_insts/4, xa_be_wasm_kconst_count/2, xa_be_wasm_static_const_p/2, xa_be_wasm_kconst_map/4, xa_be_wasm_kconst_blks/7, xa_be_wasm_kconst_insts/7, xa_be_wasm_kconst_valtbl/2, xa_be_wasm_alloc_imm_p/1, xa_be_wasm_ssync_step/5, xa_be_wasm_ssync_insts/8, xa_be_wasm_ssync_inter/3, xa_be_wasm_ssync_meet/4, xa_be_wasm_ssync_in/4, xa_be_wasm_ssync_preds/4, xa_be_wasm_ssync_sweep/9, xa_be_wasm_ssync_fix/7, xa_be_wasm_ssync_record/9, xa_be_wasm_ssync_skip/6, xa_be_wasm_rt_helper_routines/0, xa_be_wasm_fidx/2, xa_be_wasm_ld64_specs/0, xa_be_wasm_compact_specs/0, xa_be_wasm_stub_specs/0, xa_be_wasm_buf_append/8, xa_be_wasm_lasterr_append/5, xa_be_wasm_load_clo_index/4, xa_be_wasm_call_vector_body/1, xa_be_wasm_wasi_fd_io/4, xa_be_wasm_sync_memlim/1, xa_be_wasm_sync_lims/2, xa_be_wasm_stub_body/2, xa_be_wasm_chk_body/2, xa_be_wasm_ld64_k_body/2, xa_be_wasm_st64_k_body/2, xa_be_wasm_pro_body/3, xa_be_wasm_pro0_body/2, xa_be_wasm_compact_stub_body/2, xa_be_wasm_fatal_stub_body/3, xa_be_wasm_unwind_arena_to/3, xa_be_wasm_unwind_ffi_to/3, xa_be_wasm_set_cstr_top/3, xa_be_wasm_restore_state_body/1, xa_be_wasm_restore_imp_rec/2, xa_be_wasm_host_return_body/1, xa_be_wasm_poison_busy_handles/2, xa_be_wasm_reset_state_body/1, xa_be_wasm_thunk_var/4, xa_be_wasm_thunk_body/2, xa_be_wasm_thunk_args/3, xa_be_wasm_thunk_ret/2, xa_be_wasm_rt_ffi_routines/0, xa_be_wasm_gen_fx/2, xa_be_wasm_gen_locals/0, xa_be_wasm_slot_get/3, xa_be_wasm_slot_put/4, xa_be_wasm_q_intern/2, xa_be_wasm_q_intern_list/2, xa_be_wasm_q_intern_all/2, xa_be_wasm_q_pairs/3, xa_be_wasm_q_vector/3, xa_be_wasm_q_atom/2, xa_be_wasm_q_work/4, xa_be_wasm_qbuild/5, xa_be_wasm_init_quotes/4, xa_be_wasm_gen_rt_init/1, xa_be_wasm_init_call_prog/2, xa_be_wasm_init_try/2, xa_be_wasm_init_catch/2, xa_be_wasm_enter/2, xa_be_wasm_leave/1, xa_be_wasm_restore_state/3, xa_be_wasm_state_locals/0, xa_be_wasm_gen_main/2, xa_be_wasm_ffi_in/3, xa_be_wasm_ffi_out/3, xa_be_wasm_ffi_err_val/3, xa_be_wasm_push_slots/4, xa_be_wasm_gen_export/2, xa_be_wasm_o/2, xa_be_wasm_helper_guard/5, xa_be_wasm_exit_throw/2, xa_be_wasm_gen_helpers/2, xa_be_wasm_data_pass1/3, xa_be_wasm_data_pass2/5, xa_be_wasm_segments/2, xa_be_wasm_segments_loop/7, xa_be_wasm_drop_n/2, xa_be_wasm_own_data/0, xa_be_wasm_data_lbls/2, xa_be_wasm_reg_air/4, xa_be_wasm_ptypes/2, xa_be_wasm_reg_named/3, xa_be_wasm_lbl_map/3, xa_be_wasm_rt_lbl_map/3, xa_be_wasm_ext_imports/4, xa_be_wasm_type_idx/3, xa_be_wasm_name_by_new/4, xa_be_wasm_names_in_order/4, xa_be_wasm_keep_names/4, xa_be_wasm_debug_name/1, xa_be_wasm_remap_exports/3, xa_be_wasm_remap_idxs/3, xa_be_wasm_export_fidxs/2, xa_be_wasm_thunk_recs/3, xa_be_wasm_stub_recs/3, xa_be_wasm_exports_for/3, xa_be_wasm_rec_names/2, xa_be_wasm_entry_name/1, xa_be_wasm_gen_specs/2, xa_be_wasm_exp_specs/2, xa_be_wasm_gen_exports/3, xa_be_wasm_used_fnclos/4, xa_be_wasm_collect_data_refs/2, xa_be_wasm_used_strs/4, xa_be_wasm_data_ref_fix/4, xa_be_wasm_user_data_for/2, xa_be_wasm_user_data/1, xa_be_wasm_rt_data/1, xa_be_wasm_wasi_imports/1, xa_be_wasm_compile_mod_opts_v/13, xa_be_wasm_import_types/3, xa_be_wasm_import_names/2, xa_be_wasm_iota_from/3, xa_be_wasm_g64/1, xa_be_wasm_g32/1, xa_be_wasm_globals/4]).
+-export([xa_be_wasm_tc_base/0, xa_be_wasm_shadow_lo/0, xa_be_wasm_shadow_hi/1, xa_be_wasm_outbuf/1, xa_be_wasm_outbuf_cap/1, xa_be_wasm_lasterr/1, xa_be_wasm_scratch/1, xa_be_wasm_data_base/1, xa_be_wasm_ffi_size/1, xa_be_wasm_max_pages/0, xa_be_wasm_g_hp/0, xa_be_wasm_g_hl/0, xa_be_wasm_g_fp/0, xa_be_wasm_g_ssp/0, xa_be_wasm_g_clo/0, xa_be_wasm_g_mvn/0, xa_be_wasm_g_mv/1, xa_be_wasm_g_memlim/0, xa_be_wasm_g_inited/0, xa_be_wasm_g_gc_stress/0, xa_be_wasm_g_gc_stress_count/0, xa_be_wasm_g_act/0, xa_be_wasm_g_imp_rec/0, xa_be_wasm_g_lim/1, xa_be_wasm_g_tsb/0, xa_be_wasm_shadow_soft/0, xa_be_wasm_tc_arena_depth/0, xa_be_wasm_tc_ffi_top/0, xa_be_wasm_tc_cstr_top/0, xa_be_wasm_tc_arena_save/0, xa_be_wasm_host_rec_size/0, xa_be_wasm_msg_oob/0, xa_be_wasm_msg_stk/0, xa_be_wasm_clo_type/0, xa_be_wasm_void_type/0, xa_be_wasm_exit_tag/0, xa_be_wasm_align/2, xa_be_wasm_mput/3, xa_be_wasm_mg/2, xa_be_wasm_acc_append/2, xa_be_wasm_vt/1, xa_be_wasm_tyname/1, xa_be_wasm_res_vts/1, xa_be_wasm_param_vts/2, xa_be_wasm_repeat/3, xa_be_wasm_addr64/3, xa_be_wasm_addr32/3, xa_be_wasm_resolve_body/4, xa_be_wasm_intrinsic_sigs/1, xa_be_wasm_rt_sys_routines/0, xa_be_wasm_rt_override_routines/0, xa_be_wasm_op_vars/2, xa_be_wasm_ops_vars/2, xa_be_wasm_op_brefs/2, xa_be_wasm_ops_brefs/2, xa_be_wasm_term_succs/1, xa_be_wasm_vty/2, xa_be_wasm_val_p/2, xa_be_wasm_rt_nogc_p/1, xa_be_wasm_safepoint_p/2, xa_be_wasm_gc_scan_fn/2, xa_be_wasm_gc_scan_blks/6, xa_be_wasm_gc_call/5, xa_be_wasm_gc_scan_insts/6, xa_be_wasm_gc_scan_term/4, xa_be_wasm_fn_name_set/2, xa_be_wasm_gc_summaries/4, xa_be_wasm_mg_list/2, xa_be_wasm_gc_add_callers/3, xa_be_wasm_gc_close/3, xa_be_wasm_gc_complement/3, xa_be_wasm_nogc_set/1, xa_be_wasm_post_uses/2, xa_be_wasm_filter_vals/3, xa_be_wasm_set_del_list/2, xa_be_wasm_set_union/2, xa_be_wasm_dst_names/2, xa_be_wasm_blk_genkill/2, xa_be_wasm_gen_add/3, xa_be_wasm_genkill_loop/6, xa_be_wasm_cfg_info/2, xa_be_wasm_bidx_loop/4, xa_be_wasm_blk_infos/6, xa_be_wasm_names_to_idx/3, xa_be_wasm_set_of/2, xa_be_wasm_live_out/3, xa_be_wasm_live_sweep/4, xa_be_wasm_live_fix/3, xa_be_wasm_across_blk/7, xa_be_wasm_across_all/8, xa_be_wasm_slot_mult/3, xa_be_wasm_assign_slots/4, xa_be_wasm_kconst_word/1, xa_be_wasm_kconst_uses/4, xa_be_wasm_kconst_uses_insts/4, xa_be_wasm_kconst_count/2, xa_be_wasm_static_const_p/2, xa_be_wasm_kconst_map/4, xa_be_wasm_kconst_blks/7, xa_be_wasm_kconst_insts/7, xa_be_wasm_kconst_valtbl/2, xa_be_wasm_alloc_imm_p/1, xa_be_wasm_ssync_step/5, xa_be_wasm_ssync_insts/8, xa_be_wasm_ssync_inter/3, xa_be_wasm_ssync_meet/4, xa_be_wasm_ssync_in/4, xa_be_wasm_ssync_preds/4, xa_be_wasm_ssync_sweep/9, xa_be_wasm_ssync_fix/7, xa_be_wasm_ssync_record/9, xa_be_wasm_ssync_skip/6, xa_be_wasm_rt_helper_routines/0, xa_be_wasm_fidx/2, xa_be_wasm_ld64_specs/0, xa_be_wasm_compact_specs/0, xa_be_wasm_stub_specs/0, xa_be_wasm_buf_append/8, xa_be_wasm_lasterr_append/5, xa_be_wasm_load_clo_index/4, xa_be_wasm_call_vector_body/1, xa_be_wasm_wasi_fd_io/4, xa_be_wasm_sync_memlim/1, xa_be_wasm_sync_lims/2, xa_be_wasm_stub_body/2, xa_be_wasm_chk_body/2, xa_be_wasm_ld64_k_body/2, xa_be_wasm_st64_k_body/2, xa_be_wasm_pro_body/3, xa_be_wasm_pro0_body/2, xa_be_wasm_compact_stub_body/2, xa_be_wasm_fatal_stub_body/3, xa_be_wasm_unwind_arena_to/3, xa_be_wasm_unwind_ffi_to/3, xa_be_wasm_set_cstr_top/3, xa_be_wasm_restore_state_body/1, xa_be_wasm_restore_imp_rec/2, xa_be_wasm_host_return_body/1, xa_be_wasm_poison_busy_handles/2, xa_be_wasm_reset_state_body/1, xa_be_wasm_thunk_var/4, xa_be_wasm_thunk_body/2, xa_be_wasm_thunk_args/3, xa_be_wasm_thunk_ret/2, xa_be_wasm_rt_ffi_routines/0, xa_be_wasm_gen_fx/2, xa_be_wasm_gen_locals/0, xa_be_wasm_slot_get/3, xa_be_wasm_slot_put/4, xa_be_wasm_q_intern/2, xa_be_wasm_q_intern_list/2, xa_be_wasm_q_intern_all/2, xa_be_wasm_q_pairs/3, xa_be_wasm_q_vector/3, xa_be_wasm_q_atom/2, xa_be_wasm_q_work/4, xa_be_wasm_qbuild/5, xa_be_wasm_init_quotes/4, xa_be_wasm_gen_rt_init/1, xa_be_wasm_init_call_prog/2, xa_be_wasm_init_try/2, xa_be_wasm_init_catch/2, xa_be_wasm_enter/2, xa_be_wasm_leave/1, xa_be_wasm_restore_state/3, xa_be_wasm_state_locals/0, xa_be_wasm_gen_main/2, xa_be_wasm_ffi_in/3, xa_be_wasm_ffi_out/3, xa_be_wasm_ffi_err_val/3, xa_be_wasm_push_slots/4, xa_be_wasm_gen_export/2, xa_be_wasm_o/2, xa_be_wasm_helper_guard/5, xa_be_wasm_exit_throw/2, xa_be_wasm_gen_helpers/2, xa_be_wasm_data_pass1/3, xa_be_wasm_data_pass2/5, xa_be_wasm_segments/2, xa_be_wasm_segments_loop/7, xa_be_wasm_drop_n/2, xa_be_wasm_own_data/0, xa_be_wasm_data_lbls/2, xa_be_wasm_reg_air/4, xa_be_wasm_ptypes/2, xa_be_wasm_reg_named/3, xa_be_wasm_lbl_map/3, xa_be_wasm_rt_lbl_map/3, xa_be_wasm_ext_imports/4, xa_be_wasm_type_idx/3, xa_be_wasm_name_by_new/4, xa_be_wasm_names_in_order/4, xa_be_wasm_keep_names/4, xa_be_wasm_debug_name/1, xa_be_wasm_remap_exports/3, xa_be_wasm_remap_idxs/3, xa_be_wasm_export_fidxs/2, xa_be_wasm_thunk_recs/3, xa_be_wasm_stub_recs/3, xa_be_wasm_exports_for/3, xa_be_wasm_entry_name/1, xa_be_wasm_gen_specs/2, xa_be_wasm_exp_specs/2, xa_be_wasm_gen_exports/3, xa_be_wasm_used_fnclos/4, xa_be_wasm_collect_data_refs/2, xa_be_wasm_used_strs/4, xa_be_wasm_data_ref_fix/4, xa_be_wasm_user_data_for/2, xa_be_wasm_user_data/1, xa_be_wasm_rt_data/1, xa_be_wasm_wasi_imports/1, xa_be_wasm_compile_mod_opts_v/13, xa_be_wasm_import_types/3, xa_be_wasm_import_names/2, xa_be_wasm_iota_from/3, xa_be_wasm_g64/1, xa_be_wasm_g32/1, xa_be_wasm_globals/4]).
 
 %% Thread-context base address (TC slots of docs/AIR.md Appendix B, 128 KiB).
 xa_be_wasm_tc_base() ->
@@ -196,13 +196,6 @@ xa_be_wasm_mput(K, V, M) ->
 xa_be_wasm_mg(M, K) ->
     maps:get(K, M, nil).
 
-%% Prepend every element of a forward list onto a reversed accumulator.
-xa_be_wasm_revcat(Xs, Acc) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> Acc;
-        false -> xa_be_wasm_revcat(al_cdr(Xs), al_cons(al_car(Xs), Acc))
-    end.
-
 %% Expand a list of string keys into (equal v ...) tests for xa-be-wasm-str-case.
 % local
 xa_be_wasm_str_eqs(V, Ks, Acc) ->
@@ -275,7 +268,7 @@ xa_be_wasm_asm_step(Form) ->
 xa_be_wasm_asm_steps(Ops, Acc) ->
     case (Ops =:= nil orelse Ops =:= []) of
         true -> lists:reverse(Acc);
-        false -> xa_be_wasm_asm_steps(al_cdr(Ops), xa_be_wasm_revcat(xa_be_wasm_asm_step(al_car(Ops)), Acc))
+        false -> xa_be_wasm_asm_steps(al_cdr(Ops), xa_obj_wasm_bs(xa_be_wasm_asm_step(al_car(Ops)), Acc))
     end.
 
 %% Stage-0 macro threading concise Wasm instructions and helpers onto a reversed byte accumulator via ->>.
@@ -285,7 +278,7 @@ xa_be_wasm_asm(Acc, Ops) ->
 
 %% Append a reversed-accumulator fragment (newest first) onto another reversed accumulator.
 xa_be_wasm_acc_append(FragRev, Acc) ->
-    xa_be_wasm_revcat(lists:reverse(FragRev), Acc).
+    xa_obj_wasm_bs(lists:reverse(FragRev), Acc).
 
 %% Map an AIR type to its wasm valtype byte (126 i64 for val/int/ptr, 127 i32 for b1, 124 f64, 125 f32, 123 v128).
 xa_be_wasm_vt(Ty) ->
@@ -378,7 +371,7 @@ xa_be_wasm_resolve_body(Rev, Amap, Thunks, Out) ->
                     true -> xa_obj_wasm_i64_const(V, nil);
                     false -> xa_obj_wasm_i32_const(V, nil)
                 end,
-                xa_be_wasm_resolve_body(al_cdr(Rev), Amap, Thunks, xa_be_wasm_revcat(Bs, Out));
+                xa_be_wasm_resolve_body(al_cdr(Rev), Amap, Thunks, xa_obj_wasm_bs(Bs, Out));
                 false -> case ((is_list(X) andalso X =/= []) andalso (al_car(X) =:= tslot)) of
                     true -> Fnm = al_nth(1, X),
                     Sl = case (Thunks =:= nil orelse Thunks =:= []) of
@@ -390,7 +383,7 @@ xa_be_wasm_resolve_body(Rev, Amap, Thunks, Out) ->
                         false -> true
                     end,
                     Bs_1 = xa_obj_wasm_i64_const(Sl, nil),
-                    xa_be_wasm_resolve_body(al_cdr(Rev), Amap, Thunks, xa_be_wasm_revcat(Bs_1, Out));
+                    xa_be_wasm_resolve_body(al_cdr(Rev), Amap, Thunks, xa_obj_wasm_bs(Bs_1, Out));
                     false -> xa_be_wasm_resolve_body(al_cdr(Rev), Amap, Thunks, al_cons(X, Out))
                 end
             end
@@ -1045,13 +1038,6 @@ xa_be_wasm_filter_vals(Names, Valtbl, Acc) ->
         end
     end.
 
-%% Add a list of names to a set map.
-xa_be_wasm_set_add_list(Names, M) ->
-    case (Names =:= nil orelse Names =:= []) of
-        true -> M;
-        false -> xa_be_wasm_set_add_list(al_cdr(Names), al_put(M, al_car(Names), true))
-    end.
-
 %% Remove a list of names from a set map.
 xa_be_wasm_set_del_list(Names, M) ->
     case (Names =:= nil orelse Names =:= []) of
@@ -1061,7 +1047,7 @@ xa_be_wasm_set_del_list(Names, M) ->
 
 %% Union of set maps b into a.
 xa_be_wasm_set_union(A, B) ->
-    xa_be_wasm_set_add_list(maps:keys(B), A).
+    xa_obj_x64_str_set(maps:keys(B), A).
 
 %% Names of an instruction's destinations.
 xa_be_wasm_dst_names(Dsts, Acc) ->
@@ -1070,17 +1056,10 @@ xa_be_wasm_dst_names(Dsts, Acc) ->
         false -> xa_be_wasm_dst_names(al_cdr(Dsts), al_cons(xa_air_v_dst_name(al_car(Dsts)), Acc))
     end.
 
-%% Names of a block's parameters.
-xa_be_wasm_param_names(Ps, Acc) ->
-    case (Ps =:= nil orelse Ps =:= []) of
-        true -> lists:reverse(Acc);
-        false -> xa_be_wasm_param_names(al_cdr(Ps), al_cons(xa_air_v_param_name(al_car(Ps)), Acc))
-    end.
-
 %% Compute (gen . kill) val sets of one block (gen = upward-exposed val uses).
 xa_be_wasm_blk_genkill(Blk, Valtbl) ->
     Insts = xa_air_blk_insts(Blk),
-    Kill0 = xa_be_wasm_set_add_list(xa_be_wasm_param_names(xa_air_blk_params(Blk), nil), #{}),
+    Kill0 = xa_obj_x64_str_set(xa_be_x64_leaf_names(xa_air_blk_params(Blk), nil), #{}),
     R = xa_be_wasm_genkill_loop(Insts, 0, xa_air_v_ninsts(Insts), Valtbl, #{}, Kill0),
     Tm = xa_air_blk_term(Blk),
     Tuses = case (Tm =:= nil orelse Tm =:= []) of
@@ -1108,7 +1087,7 @@ xa_be_wasm_genkill_loop(Insts, I, N, Valtbl, Gen, Kill) ->
             Ins = xa_air_v_inst_at(Insts, I),
             Uses = xa_be_wasm_filter_vals(xa_be_wasm_ops_vars(xa_air_inst_args(Ins), nil), Valtbl, nil),
             Gen1 = xa_be_wasm_gen_add(Uses, Kill, Gen),
-            Kill1 = xa_be_wasm_set_add_list(xa_be_wasm_dst_names(xa_air_inst_dsts(Ins), nil), Kill),
+            Kill1 = xa_obj_x64_str_set(xa_be_wasm_dst_names(xa_air_inst_dsts(Ins), nil), Kill),
             xa_be_wasm_genkill_loop(Insts, al_wrap((I + 1)), N, Valtbl, Gen1, Kill1)
     end.
 
@@ -1215,12 +1194,12 @@ xa_be_wasm_across_blk(Insts, I, Live, Valtbl, Bi, Ng, Acc) ->
             After = xa_be_wasm_set_del_list(Dn, Live),
             Acc1 = case al_truthy(xa_be_wasm_safepoint_p(Ins, Ng)) of
                 true ->
-                    Xs = xa_be_wasm_set_add_list(xa_be_wasm_post_uses(Ins, Valtbl), After),
+                    Xs = xa_obj_x64_str_set(xa_be_wasm_post_uses(Ins, Valtbl), After),
                     al_put(Acc, al_wrap((al_wrap((Bi * 100000)) + I)), maps:keys(Xs));
                 false -> Acc
             end,
             Uses = xa_be_wasm_filter_vals(xa_be_wasm_ops_vars(xa_air_inst_args(Ins), nil), Valtbl, nil),
-            Before = xa_be_wasm_set_add_list(Uses, After),
+            Before = xa_obj_x64_str_set(Uses, After),
             xa_be_wasm_across_blk(Insts, al_wrap((I - 1)), Before, Valtbl, Bi, Ng, Acc1)
     end.
 
@@ -1237,7 +1216,7 @@ xa_be_wasm_across_all(Blks, Infos, Livein, I, N, Valtbl, Ng, Acc) ->
                 true -> nil;
                 false -> xa_be_wasm_filter_vals(xa_be_wasm_ops_vars(xa_air_term_args(Tm), nil), Valtbl, nil)
             end,
-            Live = xa_be_wasm_set_add_list(Tuses, Out),
+            Live = xa_obj_x64_str_set(Tuses, Out),
             Insts = xa_air_blk_insts(B),
             xa_be_wasm_across_all(
                 Blks,
@@ -1479,10 +1458,10 @@ xa_be_wasm_ssync_step(Ins, K, S, Across, Slots) ->
         false -> xa_be_wasm_ssync_kill_clob(maps:keys(S), S, Slots, xa_be_wasm_ssync_owners(Xs, Slots, #{}))
     end,
     S1 = case (Op =:= "h.arena.exit") of
-        true -> xa_be_wasm_set_add_list(Xs, #{});
+        true -> xa_obj_x64_str_set(Xs, #{});
         false -> case ((Op =:= "l.alloc") andalso al_truthy(xa_be_wasm_alloc_imm_p(al_car(xa_air_inst_args(Ins))))) of
             true -> S0;
-            false -> xa_be_wasm_set_add_list(Xs, S0)
+            false -> xa_obj_x64_str_set(Xs, S0)
         end
     end,
     xa_be_wasm_set_del_list(xa_be_wasm_dst_names(xa_air_inst_dsts(Ins), nil), S1).
@@ -2705,7 +2684,7 @@ xa_be_wasm_q_work(Tasks, Fx, Mc, Acc) ->
                                             Acc
                                         );
                                         false -> case (is_list(Qv) andalso Qv =/= []) of
-                                            true -> Sp = xa_qpair_split(Qv, nil),
+                                            true -> Sp = xa_be_a64_q_list_split(Qv, nil),
                                             xa_be_wasm_q_work(
                                                 al_cons([visit, D, al_cdr(Sp)], xa_be_wasm_q_pairs(lists:reverse(al_car(Sp)), D, Rest)),
                                                 Fx,
@@ -3209,7 +3188,7 @@ xa_be_wasm_data_pass2(Ins, Pos, Amap, Mc, Acc) ->
                                 al_wrap((Pos + al_len(al_nth(1, X)))),
                                 Amap,
                                 Mc,
-                                xa_obj_wasm_str_bytes(al_nth(1, X), 0, al_len(al_nth(1, X)), Acc)
+                                xa_obj_unpack_str(al_nth(1, X), 0, al_len(al_nth(1, X)), Acc)
                             );
                             false -> case (Op =:= 49) of
                                 true -> xa_be_wasm_data_pass2(
@@ -3601,13 +3580,6 @@ xa_be_wasm_exports_for(Names, Idx, Acc) ->
         false -> xa_be_wasm_exports_for(al_cdr(Names), al_wrap((Idx + 1)), al_cons([al_car(Names), 0, Idx], Acc))
     end.
 
-%% Record names of a record list.
-xa_be_wasm_rec_names(Recs, Acc) ->
-    case (Recs =:= nil orelse Recs =:= []) of
-        true -> lists:reverse(Acc);
-        false -> xa_be_wasm_rec_names(al_cdr(Recs), al_cons(al_nth(0, al_car(Recs)), Acc))
-    end.
-
 %% Entry function choice (xa-cli-main, else main) among compiled user functions.
 xa_be_wasm_entry_name(Mc) ->
     case (not al_null(xa_be_wasm_fn_info("xa-cli-main", Mc))) of
@@ -3963,7 +3935,7 @@ xa_be_wasm_compile_mod_opts_v(Cmod, Lmod, TopFn, FnLblMap, DataMap, LibP, LibPfx
             )
         )
     ),
-    GenNames = xa_be_wasm_rec_names(xa_append_fast(Gens, Helpers), nil),
+    GenNames = xa_air_opt_loop_ck_bids(xa_append_fast(Gens, Helpers), nil),
     Exports0 = al_cons(["memory", 2, 0], xa_be_wasm_exports_for(GenNames, al_wrap((GenBase + 2)), nil)),
     ExpFidxs = xa_be_wasm_export_fidxs(Exports0, nil),
     RootFidxs = case al_truthy(ShakeP) of

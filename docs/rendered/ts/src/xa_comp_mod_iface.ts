@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 243 fns, 0 structs | 32 effectful]
+// [Alien pure view (ts) | 238 fns, 0 structs | 32 effectful]
 // effects: sys-exec=2, xa-jit-call=1, io=5
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -576,7 +576,7 @@ export function xaCompileXaoAirX64CoreFmt(forms0: unknown, objid: unknown, extal
   const mres0 = (al_truthy(o2) ? xaO2MresBuild(xaCmodXcmfunord(mod1f), xaCmodXcmfuns(mod1f), null) : null);
   const mod1ty0 = (al_truthy(o2) ? xaAirPrepCmodCanonTail(mod1f, mres0, true) : xaInferTypesMod(mod1f));
   const mod1ty = xaXaoEtaWrapEffpolyMod(mod1ty0);
-  const localSet = xaBuildNameSet(xaCmodXcmfunord(mod1ty), null);
+  const localSet = xaAirLRccNameSet(xaCmodXcmfunord(mod1ty), null);
   const extalist1 = xaXaoGenRefExterns(genRefs, localSet, extalist);
   const aliasMetas = xaAppendFast(ifm, xaTaOwnMetas(mforms, ifm));
   const mvRetMap = xaXaoA64MvRetMap(xaTgxExtItems(ifitems), aliasMetas, new Map());
@@ -1028,7 +1028,7 @@ export function xaTrmHdrBareTail(ps: unknown, acc: unknown): unknown {
  * same shape whether or not the source constrained the parameters.
  */
 export function xaTrmHdrBare(hdr: unknown): unknown {
-  if ((pairp(hdr) && symbolp(head(hdr)) && al_truthy(xaProperListP(hdr)))) {
+  if ((pairp(hdr) && symbolp(head(hdr)) && al_truthy(xaAsmProperListP(hdr)))) {
     return cons(head(hdr), xaTrmHdrBareTail(tail(hdr), null));
   } else {
     return hdr;
@@ -1098,11 +1098,6 @@ export function xaTrmImplMethodForms(f: unknown): unknown {
   }
 }
 
-/** Test whether a trait body entry is the Wave-T11 `:super` keyword introducing a supertrait specification. */
-export function xaTrmSuperKwP(x: unknown): unknown {
-  return (symbolp(x) && (al_bool((!(x === null))) && al_equal(stringDowncase(al_str(x)), ":super")));
-}
-
 /**
  * Trait body entries with every `:super <spec>` pair removed, so method collection never reads a supertrait
  * specification as a method signature.
@@ -1110,7 +1105,7 @@ export function xaTrmSuperKwP(x: unknown): unknown {
 export function xaTrmTraitMembers(ms: unknown, acc: unknown): unknown {
   if ((pairp(ms) === null)) {
     return reverse(acc);
-  } else if (al_truthy(xaTrmSuperKwP(head(ms)))) {
+  } else if (al_truthy(xaTrSuperKwP(head(ms)))) {
     return xaTrmTraitMembers((pairp(tail(ms)) ? tail(tail(ms)) : null), acc);
   } else {
     return xaTrmTraitMembers(tail(ms), cons(head(ms), acc));
@@ -1124,7 +1119,7 @@ export function xaTrmTraitMembers(ms: unknown, acc: unknown): unknown {
 export function xaTrmTraitSuperNames(ms: unknown, acc: unknown): unknown {
   if ((pairp(ms) === null)) {
     return acc;
-  } else if (al_truthy(xaTrmSuperKwP(head(ms)))) {
+  } else if (al_truthy(xaTrSuperKwP(head(ms)))) {
     const sp = (pairp(tail(ms)) ? nth(1n, ms) : null);
     return xaTrmTraitSuperNames((pairp(tail(ms)) ? tail(tail(ms)) : null), xaTrmpSuperSpecNames(sp, acc));
   } else {
@@ -1216,7 +1211,7 @@ export function xaTrmImplHead(f: unknown): unknown {
 export function xaTrmLowerMethod(m: unknown, trait: unknown, type: unknown): unknown {
   if ((pairp(m) &&
     symbolp(head(m)) &&
-    al_truthy(xaProperListP(m)) &&
+    al_truthy(xaAsmProperListP(m)) &&
     pairp(tail(m)) &&
     pairp(tail(tail(m))) &&
     al_truthy(xaTrmDefHeadP(stringDowncase(al_str(head(m))))))) {
@@ -1341,20 +1336,9 @@ export function xaTrmKeepImpls(mod: unknown): unknown {
 export function xaXifHeadInP(f: unknown, names: unknown): unknown {
   if ((pairp(f) && symbolp(head(f)))) {
     const hn = stringDowncase(al_str(head(f)));
-    return xaXifNameInP(hn, names);
+    return xaAirDualStrMemP(hn, names);
   } else {
     return null;
-  }
-}
-
-/** Linear membership test for a lowercased string in a list of head names. */
-export function xaXifNameInP(hn: unknown, names: unknown): unknown {
-  if ((names === null)) {
-    return null;
-  } else if (al_equal(hn, head(names))) {
-    return true;
-  } else {
-    return xaXifNameInP(hn, tail(names));
   }
 }
 
@@ -1465,7 +1449,7 @@ export function xaXifLenIndexP(x: unknown): unknown {
       : (
         pairp(x)
           ? (
-            al_truthy(xaProperListP(x))
+            al_truthy(xaAsmProperListP(x))
               ? (
                 symbolp(head(x))
                   ? (
@@ -1493,7 +1477,7 @@ export function xaXifLenvecRetP(rawret: unknown): unknown {
   return (
     pairp(rawret)
       ? (
-        al_truthy(xaProperListP(rawret))
+        al_truthy(xaAsmProperListP(rawret))
           ? (
             pairp(tail(rawret))
               ? (
@@ -1533,7 +1517,7 @@ export function xaXifLenvecRetP(rawret: unknown): unknown {
  */
 export function xaXifStripRetRef(rawret: unknown, fntpset: unknown): unknown {
   if ((pairp(rawret) &&
-    al_truthy(xaProperListP(rawret)) &&
+    al_truthy(xaAsmProperListP(rawret)) &&
     pairp(tail(rawret)) &&
     (tail(tail(rawret)) === null) &&
     pairp(nth(1n, rawret)) &&
@@ -1765,7 +1749,7 @@ export function xaXifCanonVlinRec(items: unknown, acc: unknown): unknown {
     return xaAppendFast(reverse(acc), items);
   } else {
     const it = head(items);
-    if (((pairp(it) ? (al_truthy(xaProperListP(it)) ? pairp(tail(it)) : null) : null) === null)) {
+    if (((pairp(it) ? (al_truthy(xaAsmProperListP(it)) ? pairp(tail(it)) : null) : null) === null)) {
       return xaXifCanonVlinRec(tail(items), cons(it, acc));
     } else if (pairp(tail(tail(it)))) {
       const fty = nth(2n, it);
@@ -1792,7 +1776,7 @@ export function xaXifCanonVlinDyn(items: unknown, acc: unknown): unknown {
   if ((pairp(items) === null)) {
     return reverse(acc);
   } else if ((pairp(head(items)) &&
-    al_truthy(xaProperListP(head(items))) &&
+    al_truthy(xaAsmProperListP(head(items))) &&
     al_equal(xaListLen(head(items)), 3n) &&
     symbolp(head(head(items))) &&
     al_equal(al_str(head(head(items))), "="))) {
@@ -1806,7 +1790,11 @@ export function xaXifCanonVlinDyn(items: unknown, acc: unknown): unknown {
 export function xaXifCanonVlinRaw(ty: unknown): unknown {
   if (((
     pairp(ty)
-      ? (al_truthy(xaProperListP(ty)) ? (symbolp(head(ty)) && al_bool((!(head(ty) === null)))) : null)
+      ? (
+        al_truthy(xaAsmProperListP(ty))
+          ? (symbolp(head(ty)) && al_bool((!(head(ty) === null))))
+          : null
+      )
       : null
   ) === null)) {
     return ty;
@@ -1824,7 +1812,7 @@ export function xaXifCanonVlinRaw(ty: unknown): unknown {
     } else if (al_truthy(xaXaoT21RecHeadP(hs))) {
       return cons(head(ty), xaXifCanonVlinRec(tail(ty), null));
     } else if ((al_equal(hs, "fn") && pairp(tail(ty)) && pairp(tail(tail(ty))))) {
-      const ps = (al_truthy(xaProperListP(nth(1n, ty))) ? xaXifCanonVlinList(nth(1n, ty), null) : nth(1n, ty));
+      const ps = (al_truthy(xaAsmProperListP(nth(1n, ty))) ? xaXifCanonVlinList(nth(1n, ty), null) : nth(1n, ty));
       const rt = xaXifCanonVlinRaw1(nth(2n, ty));
       return cons(head(ty), cons(ps, cons(rt, tail(tail(tail(ty))))));
     } else if ((al_equal(hs, "dyn") && pairp(tail(ty)) && pairp(nth(1n, ty)))) {
@@ -2066,8 +2054,8 @@ export function xaXifSigLinesT21(defs: unknown, stypes: unknown, isgen: unknown,
  */
 export function xaXifDefShapeOkP(f: unknown): unknown {
   return (
-    al_truthy(xaProperListP(f))
-      ? (pairp(tail(f)) ? (pairp(tail(tail(f))) ? xaProperListP(nth(2n, f)) : null) : null)
+    al_truthy(xaAsmProperListP(f))
+      ? (pairp(tail(f)) ? (pairp(tail(tail(f))) ? xaAsmProperListP(nth(2n, f)) : null) : null)
       : null
   );
 }
@@ -2842,7 +2830,7 @@ export function xaXifScanUnit(forms: unknown, objid: unknown, items: unknown, if
   const linked = tail(xr);
   const xforms = xaTgxGlobalize(
     xaModLocalizePrivDefs(head(xr), privmap, null),
-    xaTgxUnion(nth(1n, linked), null),
+    xaStrListToAvl(nth(1n, linked), null),
     null
   );
   const _rsv = (al_equal(objid, "std_") ? true : xaXaoChkReservedDefs(xforms));
@@ -4116,40 +4104,13 @@ export function xaXifRotr(x: unknown, n: unknown): unknown {
   return ((x >> (n & 63n)) | al_wrap(((x & al_wrap((al_wrap((1n << (n & 63n))) - 1n))) << (al_wrap((32n - n)) & 63n))));
 }
 
-/** Message bytes of string `s` (positions `i..`) consed in reverse onto `acc`. */
-export function xaXifShaBytes(s: unknown, i: unknown, n: unknown, acc: unknown): unknown {
-  if ((i >= n)) {
-    return acc;
-  } else {
-    return xaXifShaBytes(s, al_wrap((i + 1n)), n, cons(al_at(s, i), acc));
-  }
-}
-
-/** `k` zero bytes consed onto `acc`. */
-export function xaXifShaZeros(k: unknown, acc: unknown): unknown {
-  if ((k <= 0n)) {
-    return acc;
-  } else {
-    return xaXifShaZeros(al_wrap((k - 1n)), cons(0n, acc));
-  }
-}
-
-/** Big-endian bytes of the 64-bit bit length `bits`, the last `k` of them consed onto `acc` (low byte first). */
-export function xaXifShaLen(bits: unknown, k: unknown, acc: unknown): unknown {
-  if ((k <= 0n)) {
-    return acc;
-  } else {
-    return xaXifShaLen((bits >> 8n), al_wrap((k - 1n)), cons((bits & 255n), acc));
-  }
-}
-
 /** Padded message of `s` as a byte vector (a multiple of 64 bytes). */
 export function xaXifShaPad(s: unknown): unknown {
   const n = al_len(s);
-  const r0 = cons(128n, xaXifShaBytes(s, 0n, n, null));
+  const r0 = cons(128n, xaObjUnpackStr(s, 0n, n, null));
   const z = (al_wrap((56n - al_mod(al_wrap((n + 1n)), 64n))) & 63n);
-  const r1 = xaXifShaZeros(z, r0);
-  return xaAirListToVec(xaRevPrepend(r1, xaXifShaLen(al_wrap((n * 8n)), 8n, null)));
+  const r1 = xaGcdZeros(z, r0);
+  return xaAirListToVec(xaRevPrepend(r1, xaObjUnpackPk(al_wrap((n * 8n)), 8n, null)));
 }
 
 /** Message schedule word `t` of the block at byte offset `off`, from the reversed list `ws` of words `0..t-1`. */
@@ -4405,7 +4366,7 @@ export function xaXifAbiEntryValidP(m: unknown): unknown {
   return (
     al_truthy(xaXifAbiEntryP(m))
       ? (
-        al_truthy(xaProperListP(m))
+        al_truthy(xaAsmProperListP(m))
           ? (
             stringp(nth(1n, m))
               ? (
@@ -4641,7 +4602,7 @@ export function xaXaoModBodyExpMacP(body: unknown, exps: unknown): unknown {
   } else {
     const f = head(body);
     if (al_truthy(xaUmacFormIsDefmacroP(f))) {
-      if (((xaProperListP(f) === null) || (xaListLen(f) < 4n) || (symbolp(nth(1n, f)) === null))) {
+      if (((xaAsmProperListP(f) === null) || (xaListLen(f) < 4n) || (symbolp(nth(1n, f)) === null))) {
         return true;
       } else {
         const mnm = stringDowncase(al_str(nth(1n, f)));
@@ -4723,7 +4684,7 @@ export function xaXaoCollectPubDefs(forms: unknown, acc: unknown): unknown {
     }
   } else {
     const f = head(forms);
-    if ((pairp(f) && al_truthy(xaProperListP(f)) && symbolp(head(f)) && pairp(tail(f)))) {
+    if ((pairp(f) && al_truthy(xaAsmProperListP(f)) && symbolp(head(f)) && pairp(tail(f)))) {
       const hn = stringDowncase(al_str(head(f)));
       if (((al_equal(hn, "def") || al_equal(hn, "defun")) && (!(xaDefHdrName(nth(1n, f)) === null)))) {
         return xaXaoCollectPubDefs(tail(forms), xaAvlPut(stringDowncase(al_str(xaDefHdrName(nth(1n, f)))), true, acc));
@@ -4821,7 +4782,7 @@ export function xaXaoCollectHelpersExtRefs(helpers: unknown, hmap: unknown, tmap
     const hlex = (al_truthy(isDef) ? xaUmacBindPsAvl(nth(2n, hf), null) : null);
     const hsyms0 = (
       al_truthy(isDef)
-        ? xaUmacTagValSyms(xaUmacScanEvalSyms(xaUmacPushLexList(hbody, hlex, null), null), null)
+        ? xaUmacTagValSyms(xaUmacScanEvalSyms(xaFfiPushEnvExprs(hbody, hlex, null), null), null)
         : null
     );
     const hsyms = xaRevPrepend(xaXaoTaggedExtraSyms(hf, hmap), hsyms0);

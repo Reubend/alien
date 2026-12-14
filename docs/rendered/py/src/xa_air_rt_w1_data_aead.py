@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 78 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 77 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -3268,16 +3268,12 @@ def xa_air_rt_w1d_kk_rc_halves():
         [2147516424, 2147483648]
     ]
 
-# Append the 4 little-endian bytes of the 32-bit word w to the reversed byte list acc.
-def xa_air_rt_w1d_kk_u32_rev(w, acc):
-    return cons(((w >> 24) & 255), cons(((w >> 16) & 255), cons(((w >> 8) & 255), cons((w & 255), acc))))
-
 # Flatten (low high) round-constant halves into the little-endian byte list of the `rt_d_keccak_rc` table.
 def xa_air_rt_w1d_kk_rc_bytes(hs, acc):
     if (hs is None):
         return reverse(acc)
     else:
-        return xa_air_rt_w1d_kk_rc_bytes(tail(hs), xa_air_rt_w1d_kk_u32_rev(nth(1, head(hs)), xa_air_rt_w1d_kk_u32_rev(head(head(hs)), acc)))
+        return xa_air_rt_w1d_kk_rc_bytes(tail(hs), xa_macho_push_u32(nth(1, head(hs)), xa_macho_push_u32(head(head(hs)), acc)))
 
 # Keccak rho rotation offsets for lane i = x + 5y.
 def xa_air_rt_w1d_kk_rho():
@@ -4876,7 +4872,7 @@ def xa_air_rt_w1d_pq_i32_bytes(xs, acc):
     if (xs is None):
         return reverse(acc)
     else:
-        return xa_air_rt_w1d_pq_i32_bytes(tail(xs), xa_air_rt_w1d_kk_u32_rev(((head(xs) + 4294967296) if (head(xs) < 0) else head(xs)), acc))
+        return xa_air_rt_w1d_pq_i32_bytes(tail(xs), xa_macho_push_u32(((head(xs) + 4294967296) if (head(xs) < 0) else head(xs)), acc))
 
 # The four twiddles (z0, z1, z2, z3) of one AVX2 small-step vector, appended reversed to acc.
 def xa_air_rt_w1d_pq_aux4(z0, z1, z2, z3, acc):

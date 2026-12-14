@@ -1,17 +1,10 @@
-% [Alien pure view (erlang) | 301 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 292 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_air_sroa_key/2, xa_air_sroa_vname/1, xa_air_sroa_imm_int/1, xa_air_sroa_imm_type/1, xa_air_sroa_dst1/1, xa_air_sroa_op_ok_p/2, xa_air_sroa_mk_root/8, xa_air_sroa_r_kind/1, xa_air_sroa_r_tag/1, xa_air_sroa_r_hdr/1, xa_air_sroa_r_slots/1, xa_air_sroa_r_elems/1, xa_air_sroa_hdr_kind/1, xa_air_sroa_kind_test/2, xa_air_sroa_fact_test/2, xa_air_sroa_count_refs/3, xa_air_sroa_scan_allocs/5, xa_air_sroa_scan_ptr_uses/6, xa_air_sroa_store_slots/8, xa_air_sroa_alloc_root/5, xa_air_sroa_vec_slots/3, xa_air_sroa_value_root/3, xa_air_sroa_scan_values/5, xa_air_sroa_add_alloc_roots/4, xa_air_sroa_values_loop/4, xa_air_sroa_ptr_loop/5, xa_air_sroa_allocs_loop/4, xa_air_sroa_discover/2, xa_air_sroa_edges/2, xa_air_sroa_inst_targets/4, xa_air_sroa_mark_edge_targets/2, xa_air_sroa_cfg_loop/5, xa_air_sroa_alias_fwds/3, xa_air_sroa_common_root/4, xa_air_sroa_alias_bparams/8, xa_air_sroa_arg_lens_p/2, xa_air_sroa_alias_blocks/8, xa_air_sroa_alias_fix/7, xa_air_sroa_seed_alias/2, xa_air_sroa_op_root/3, xa_air_sroa_ci_of/2, xa_air_sroa_cv_of/2, xa_air_sroa_fold_i64/3, xa_air_sroa_fold_cmp/3, xa_air_sroa_fold_vcmp/3, xa_air_sroa_field_op/5, xa_air_sroa_hdr_load_p/2, xa_air_sroa_vec_len/1, xa_air_sroa_const_inst/4, xa_air_sroa_const_insts/6, xa_air_sroa_consts/8, xa_air_sroa_succ_names/2, xa_air_sroa_inst_succs/4, xa_air_sroa_edge_names/2, xa_air_sroa_reach/5, xa_air_sroa_alias_args/5, xa_air_sroa_alias_nested/4, xa_air_sroa_mark_bad/2, xa_air_sroa_use_action/6, xa_air_sroa_classify_insts/9, xa_air_sroa_classify_edge/6, xa_air_sroa_grp_edge_p/4, xa_air_sroa_param_name_at/3, xa_air_sroa_classify_term/4, xa_air_sroa_classify/9, xa_air_sroa_drop_bad/4, xa_air_sroa_solve/3, xa_air_sroa_grp_prop/4, xa_air_sroa_all_in_p/2, xa_air_sroa_any_in_p/2, xa_air_sroa_del_all/2, xa_air_sroa_plan/5, xa_air_sroa_plan_dels/2, xa_air_sroa_plan_acts/3, xa_air_sroa_plan_aliases/5, xa_air_sroa_resolve/3, xa_air_sroa_int_in_p/2, xa_air_sroa_subst_ops/3, xa_air_sroa_subst_blk_ref/2, xa_air_sroa_drop_args/6, xa_air_sroa_assq/2, xa_air_sroa_expand/4, xa_air_sroa_facts/4, xa_air_sroa_remat/4, xa_air_sroa_rw_insts/6, xa_air_sroa_rw_params/6, xa_air_sroa_rw_blocks/7, xa_air_sroa_blkidx/4, xa_air_sroa_all_good/2, xa_air_sroa_round/2, xa_air_sroa_round_core/1, xa_air_sroa_apply/7, xa_air_sroa_plan_split/3, xa_air_sroa_spec_params/2, xa_air_sroa_cv_insts/4, xa_air_sroa_cv_scan/4, xa_air_sroa_op_const/2, xa_air_sroa_defs_insts/4, xa_air_sroa_defs_dsts/2, xa_air_sroa_defnames/4, xa_air_sroa_inc_edges/3, xa_air_sroa_inc_src/4, xa_air_sroa_src_lens_p/2, xa_air_sroa_gc_params/5, xa_air_sroa_gc_blocks/7, xa_air_sroa_arg_class/6, xa_air_sroa_gc_args_ok/6, xa_air_sroa_gc_sweep/7, xa_air_sroa_gc_fix/7, xa_air_sroa_gc_pairs_es/5, xa_air_sroa_gc_pairs/4, xa_air_sroa_lab_init/3, xa_air_sroa_lab_sweep/3, xa_air_sroa_lab_fix/3, xa_air_sroa_lab_groups/4, xa_air_sroa_gf_es/7, xa_air_sroa_gf/6, xa_air_sroa_slots_match/3, xa_air_sroa_shapes_ok/3, xa_air_sroa_slot_const/5, xa_air_sroa_slot_split/7, xa_air_sroa_on_cycle_p/3, xa_air_sroa_loop_grp_p/4, xa_air_sroa_mk_group/8, xa_air_sroa_mk_groups/10, xa_air_sroa_groups/8, xa_air_sroa_fnames/6, xa_air_sroa_spec_slots/2, xa_air_sroa_pseudo_root/3, xa_air_sroa_gx_params/6, xa_air_sroa_gx_feed/3, xa_air_sroa_gx_loop/5, xa_air_sroa_gx/5, xa_air_sroa_entry_split/1, xa_air_sroa_vp_map/3, xa_air_sroa_vp_params/4, xa_air_sroa_vplan/2, xa_air_sroa_vg_pure_p/3, xa_air_sroa_vg_tail/3, xa_air_sroa_vg_tails/5, xa_air_sroa_version_try/2, xa_air_sroa_insts_defs/4, xa_air_sroa_dst_names/2, xa_air_sroa_cl_names/4, xa_air_sroa_cl_maps/8, xa_air_sroa_cl_vars/3, xa_air_sroa_cl_ref/3, xa_air_sroa_cl_ops/4, xa_air_sroa_cl_dsts/3, xa_air_sroa_cl_insts/6, xa_air_sroa_cl_blocks/6, xa_air_sroa_vg_fresh/2, xa_air_sroa_vg_fresh_blk/1, xa_air_sroa_vg_emit/2, xa_air_sroa_vg_def/5, xa_air_sroa_vg_close/3, xa_air_sroa_vg_br/3, xa_air_sroa_vg_consts/5, xa_air_sroa_vg_loads/4, xa_air_sroa_vg_slot_op/4, xa_air_sroa_vg_stores/5, xa_air_sroa_vg_vec/6, xa_air_sroa_vg_build/3, xa_air_sroa_vg_ext/4, xa_air_sroa_ve_exts/5, xa_air_sroa_vg_exts/5, xa_air_sroa_ve_subargs/4, xa_air_sroa_ve_edge/4, xa_air_sroa_ve_ops/5, xa_air_sroa_ve_any_p/2, xa_air_sroa_chain_extend/2, xa_air_sroa_ce_blocks/6, xa_air_sroa_version/2, xa_air_sroa_fn_map/2, xa_air_sroa_clo_attrs_ok/1, xa_air_sroa_all_val_p/1, xa_air_sroa_lam_ok_p/1, xa_air_sroa_self_insts/4, xa_air_sroa_env_insts/8, xa_air_sroa_env_blocks/7, xa_air_sroa_keep_insts/6, xa_air_sroa_env_rebuild/6, xa_air_sroa_cap_params/5, xa_air_sroa_mk_like/4, xa_air_sroa_env_fn/3, xa_air_sroa_self_scan/4, xa_air_sroa_clo_kinds/1, xa_air_sroa_clo_name/4, xa_air_sroa_clo_insts/5, xa_air_sroa_clo_roots/5, xa_air_sroa_clo_alias_grps/7, xa_air_sroa_clo_alias_ps/3, xa_air_sroa_clo_pmap/3, xa_air_sroa_clo_alias/4, xa_air_sroa_clo_site/5, xa_air_sroa_clo_cls_insts/6, xa_air_sroa_clo_cls_term/4, xa_air_sroa_clo_cls/5, xa_air_sroa_clo_analyze/3, xa_air_sroa_clo_pick/2, xa_air_sroa_clo_hof_site/1, xa_air_sroa_inst_at/2, xa_air_sroa_drop_nth/3, xa_air_sroa_param_vars/2, xa_air_sroa_clo_call/4, xa_air_sroa_clo_reps/5, xa_air_sroa_clo_treps/8, xa_air_sroa_clo_drop/5, xa_air_sroa_clo_rw_insts/6, xa_air_sroa_clo_rw/7, xa_air_sroa_clo_apply/7, xa_air_sroa_no_tail_p/3, xa_air_sroa_has_tail_p/1, xa_air_sroa_hof_spec/7, xa_air_sroa_names_pend_p/2, xa_air_sroa_insts_pend_p/4, xa_air_sroa_refs_pend_p/4, xa_air_sroa_dead_clo_insts/6, xa_air_sroa_dead_clo_blks/6, xa_air_sroa_clo_hof/8, xa_air_sroa_clo_step/7, xa_air_sroa_clo_iter/7, xa_air_sroa_clo_fn/3, xa_air_sroa_clo_fns_loop/6, xa_air_sroa_clo_fns/2, xa_air_sroa_fn_loop/3, xa_air_sroa_has_vg_p/1, xa_air_sroa_vg_name_in_p/1, xa_air_opt_sroa_fn/1, xa_air_opt_sroa_inl_kinds/2, xa_air_sroa_n_insts/4, xa_air_sroa_traps_cold_p/3, xa_air_sroa_returns_fresh_p/3, xa_air_sroa_defined_fresh_p/4, xa_air_opt_sroa_inl_rt_p/2, xa_air_opt_sroa_fn_dk/2, xa_air_opt_h_fn_dk/2, xa_air_opt_h_fn_dk_lit/3, xa_air_opt_l_bswap_fn/1, xa_air_opt_dp_keep_ptr_inv2/1, xa_air_opt_dp_track_rel/6, xa_air_opt_dp_eval_rel_ult/3, xa_air_uiv2_edges/6, xa_air_sroa_inc_pos/3, xa_air_opt_uiv2_fn_ex/1, xa_air_opt_uiv2_one_fn_ex/3]).
+-export([xa_air_sroa_key/2, xa_air_sroa_imm_int/1, xa_air_sroa_imm_type/1, xa_air_sroa_dst1/1, xa_air_sroa_op_ok_p/2, xa_air_sroa_mk_root/8, xa_air_sroa_r_kind/1, xa_air_sroa_r_tag/1, xa_air_sroa_r_hdr/1, xa_air_sroa_r_slots/1, xa_air_sroa_r_elems/1, xa_air_sroa_hdr_kind/1, xa_air_sroa_kind_test/2, xa_air_sroa_fact_test/2, xa_air_sroa_count_refs/3, xa_air_sroa_scan_allocs/5, xa_air_sroa_scan_ptr_uses/6, xa_air_sroa_store_slots/8, xa_air_sroa_alloc_root/5, xa_air_sroa_vec_slots/3, xa_air_sroa_value_root/3, xa_air_sroa_scan_values/5, xa_air_sroa_add_alloc_roots/4, xa_air_sroa_values_loop/4, xa_air_sroa_ptr_loop/5, xa_air_sroa_allocs_loop/4, xa_air_sroa_discover/2, xa_air_sroa_edges/2, xa_air_sroa_inst_targets/4, xa_air_sroa_mark_edge_targets/2, xa_air_sroa_cfg_loop/5, xa_air_sroa_alias_fwds/3, xa_air_sroa_common_root/4, xa_air_sroa_alias_bparams/8, xa_air_sroa_arg_lens_p/2, xa_air_sroa_alias_blocks/8, xa_air_sroa_alias_fix/7, xa_air_sroa_seed_alias/2, xa_air_sroa_op_root/3, xa_air_sroa_ci_of/2, xa_air_sroa_cv_of/2, xa_air_sroa_fold_i64/3, xa_air_sroa_fold_cmp/3, xa_air_sroa_fold_vcmp/3, xa_air_sroa_field_op/5, xa_air_sroa_hdr_load_p/2, xa_air_sroa_vec_len/1, xa_air_sroa_const_inst/4, xa_air_sroa_const_insts/6, xa_air_sroa_consts/8, xa_air_sroa_succ_names/2, xa_air_sroa_inst_succs/4, xa_air_sroa_edge_names/2, xa_air_sroa_reach/5, xa_air_sroa_alias_args/5, xa_air_sroa_alias_nested/4, xa_air_sroa_mark_bad/2, xa_air_sroa_use_action/6, xa_air_sroa_classify_insts/9, xa_air_sroa_classify_edge/6, xa_air_sroa_grp_edge_p/4, xa_air_sroa_param_name_at/3, xa_air_sroa_classify_term/4, xa_air_sroa_classify/9, xa_air_sroa_drop_bad/4, xa_air_sroa_solve/3, xa_air_sroa_grp_prop/4, xa_air_sroa_any_in_p/2, xa_air_sroa_del_all/2, xa_air_sroa_plan/5, xa_air_sroa_plan_dels/2, xa_air_sroa_plan_acts/3, xa_air_sroa_plan_aliases/5, xa_air_sroa_resolve/3, xa_air_sroa_subst_ops/3, xa_air_sroa_subst_blk_ref/2, xa_air_sroa_drop_args/6, xa_air_sroa_assq/2, xa_air_sroa_expand/4, xa_air_sroa_facts/4, xa_air_sroa_remat/4, xa_air_sroa_rw_insts/6, xa_air_sroa_rw_params/6, xa_air_sroa_rw_blocks/7, xa_air_sroa_blkidx/4, xa_air_sroa_round/2, xa_air_sroa_round_core/1, xa_air_sroa_apply/7, xa_air_sroa_plan_split/3, xa_air_sroa_spec_params/2, xa_air_sroa_cv_insts/4, xa_air_sroa_cv_scan/4, xa_air_sroa_op_const/2, xa_air_sroa_defs_insts/4, xa_air_sroa_defs_dsts/2, xa_air_sroa_defnames/4, xa_air_sroa_inc_edges/3, xa_air_sroa_inc_src/4, xa_air_sroa_src_lens_p/2, xa_air_sroa_gc_params/5, xa_air_sroa_gc_blocks/7, xa_air_sroa_arg_class/6, xa_air_sroa_gc_args_ok/6, xa_air_sroa_gc_sweep/7, xa_air_sroa_gc_fix/7, xa_air_sroa_gc_pairs_es/5, xa_air_sroa_gc_pairs/4, xa_air_sroa_lab_init/3, xa_air_sroa_lab_sweep/3, xa_air_sroa_lab_fix/3, xa_air_sroa_lab_groups/4, xa_air_sroa_gf_es/7, xa_air_sroa_gf/6, xa_air_sroa_slots_match/3, xa_air_sroa_shapes_ok/3, xa_air_sroa_slot_const/5, xa_air_sroa_slot_split/7, xa_air_sroa_on_cycle_p/3, xa_air_sroa_loop_grp_p/4, xa_air_sroa_mk_group/8, xa_air_sroa_mk_groups/10, xa_air_sroa_groups/8, xa_air_sroa_fnames/6, xa_air_sroa_spec_slots/2, xa_air_sroa_pseudo_root/3, xa_air_sroa_gx_params/6, xa_air_sroa_gx_feed/3, xa_air_sroa_gx_loop/5, xa_air_sroa_gx/5, xa_air_sroa_entry_split/1, xa_air_sroa_vp_map/3, xa_air_sroa_vp_params/4, xa_air_sroa_vplan/2, xa_air_sroa_vg_pure_p/3, xa_air_sroa_vg_tail/3, xa_air_sroa_vg_tails/5, xa_air_sroa_version_try/2, xa_air_sroa_insts_defs/4, xa_air_sroa_cl_names/4, xa_air_sroa_cl_maps/8, xa_air_sroa_cl_vars/3, xa_air_sroa_cl_ref/3, xa_air_sroa_cl_ops/4, xa_air_sroa_cl_dsts/3, xa_air_sroa_cl_insts/6, xa_air_sroa_cl_blocks/6, xa_air_sroa_vg_fresh/2, xa_air_sroa_vg_fresh_blk/1, xa_air_sroa_vg_emit/2, xa_air_sroa_vg_def/5, xa_air_sroa_vg_close/3, xa_air_sroa_vg_br/3, xa_air_sroa_vg_consts/5, xa_air_sroa_vg_loads/4, xa_air_sroa_vg_slot_op/4, xa_air_sroa_vg_stores/5, xa_air_sroa_vg_vec/6, xa_air_sroa_vg_build/3, xa_air_sroa_vg_ext/4, xa_air_sroa_ve_exts/5, xa_air_sroa_vg_exts/5, xa_air_sroa_ve_subargs/4, xa_air_sroa_ve_edge/4, xa_air_sroa_ve_ops/5, xa_air_sroa_ve_any_p/2, xa_air_sroa_chain_extend/2, xa_air_sroa_ce_blocks/6, xa_air_sroa_version/2, xa_air_sroa_fn_map/2, xa_air_sroa_clo_attrs_ok/1, xa_air_sroa_all_val_p/1, xa_air_sroa_lam_ok_p/1, xa_air_sroa_self_insts/4, xa_air_sroa_env_insts/8, xa_air_sroa_env_blocks/7, xa_air_sroa_keep_insts/6, xa_air_sroa_env_rebuild/6, xa_air_sroa_cap_params/5, xa_air_sroa_mk_like/4, xa_air_sroa_env_fn/3, xa_air_sroa_self_scan/4, xa_air_sroa_clo_kinds/1, xa_air_sroa_clo_name/4, xa_air_sroa_clo_insts/5, xa_air_sroa_clo_roots/5, xa_air_sroa_clo_alias_grps/7, xa_air_sroa_clo_alias_ps/3, xa_air_sroa_clo_alias/4, xa_air_sroa_clo_site/5, xa_air_sroa_clo_cls_insts/6, xa_air_sroa_clo_cls_term/4, xa_air_sroa_clo_cls/5, xa_air_sroa_clo_analyze/3, xa_air_sroa_clo_pick/2, xa_air_sroa_clo_hof_site/1, xa_air_sroa_inst_at/2, xa_air_sroa_drop_nth/3, xa_air_sroa_param_vars/2, xa_air_sroa_clo_call/4, xa_air_sroa_clo_reps/5, xa_air_sroa_clo_treps/8, xa_air_sroa_clo_drop/5, xa_air_sroa_clo_rw_insts/6, xa_air_sroa_clo_rw/7, xa_air_sroa_clo_apply/7, xa_air_sroa_no_tail_p/3, xa_air_sroa_has_tail_p/1, xa_air_sroa_hof_spec/7, xa_air_sroa_names_pend_p/2, xa_air_sroa_insts_pend_p/4, xa_air_sroa_refs_pend_p/4, xa_air_sroa_dead_clo_insts/6, xa_air_sroa_dead_clo_blks/6, xa_air_sroa_clo_hof/8, xa_air_sroa_clo_step/7, xa_air_sroa_clo_iter/7, xa_air_sroa_clo_fn/3, xa_air_sroa_clo_fns_loop/6, xa_air_sroa_clo_fns/2, xa_air_sroa_fn_loop/3, xa_air_sroa_has_vg_p/1, xa_air_sroa_vg_name_in_p/1, xa_air_opt_sroa_fn/1, xa_air_opt_sroa_inl_kinds/2, xa_air_sroa_traps_cold_p/3, xa_air_sroa_returns_fresh_p/3, xa_air_sroa_defined_fresh_p/4, xa_air_opt_sroa_inl_rt_p/2, xa_air_opt_sroa_fn_dk/2, xa_air_opt_h_fn_dk/2, xa_air_opt_h_fn_dk_lit/3, xa_air_bsw_op/1, xa_air_opt_l_bswap_fn/1, xa_air_opt_dp_keep_ptr_inv2/1, xa_air_opt_dp_track_rel/6, xa_air_opt_dp_eval_rel_ult/3, xa_air_uiv2_edges/6, xa_air_sroa_inc_pos/3, xa_air_opt_uiv2_fn_ex/1, xa_air_opt_uiv2_one_fn_ex/3]).
 
 %% Integer key of instruction `i` of block `b` in the per-function action maps.
 xa_air_sroa_key(B, I) ->
     al_wrap((al_wrap((B * 1048576)) + I)).
-
-%% Variable name of a `(var name)` operand, or nil for any other operand.
-xa_air_sroa_vname(Op) ->
-    case ((is_list(Op) andalso Op =/= []) andalso (al_car(Op) =:= var)) of
-        true -> al_nth(1, Op);
-        false -> nil
-    end.
 
 %% Fixnum payload of an `(imm-i k)` operand, or nil (also for a 64-bit literal outside the fixnum range, so constant
 %% folding never feeds a BigInt to the `fx*` ops).
@@ -124,7 +117,7 @@ xa_air_sroa_kind_test(R, K) ->
                 false -> case (al_car(Spec) =:= subtags) of
                     true -> case ((Tag =:= 5) andalso
                         (not (Sub =:= nil orelse Sub =:= [])) andalso
-                        al_truthy(xa_air_sroa_int_in_p(Sub, al_cdr(Spec)))) of
+                        al_truthy(xa_air_l_dual_has_ix_p(Sub, al_cdr(Spec)))) of
                         true -> yes;
                         false -> no
                     end;
@@ -227,7 +220,7 @@ xa_air_sroa_scan_ptr_uses(Insts, I, N, B, Allocs, St) ->
             Args = xa_air_inst_args(Ins),
             P = case (is_list(Args) andalso Args =/= []) of
                 true ->
-                    xa_air_sroa_vname(
+                    xa_ffi_cstr_op_var(
                         case (Op =:= "l.tag") of
                             true -> al_car(Args);
                             false -> al_nth(1, Args)
@@ -388,9 +381,9 @@ xa_air_sroa_scan_values(Insts, I, N, B, Acc) ->
             Src = case (D0 =:= nil orelse D0 =:= []) of
                 true -> nil;
                 false -> case (Op =:= "h.refine") of
-                    true -> xa_air_sroa_vname(al_car(Args));
+                    true -> xa_ffi_cstr_op_var(al_car(Args));
                     false -> case (Op =:= "h.check") of
-                        true -> xa_air_sroa_vname(al_nth(1, Args));
+                        true -> xa_ffi_cstr_op_var(al_nth(1, Args));
                         false -> nil
                     end
                 end
@@ -589,7 +582,7 @@ xa_air_sroa_common_root(Arglists, J, Alias, Root) ->
     case (Arglists =:= nil orelse Arglists =:= []) of
         true -> Root;
         false ->
-            Nm = xa_air_sroa_vname(al_nth(J, al_car(Arglists))),
+            Nm = xa_ffi_cstr_op_var(al_nth(J, al_car(Arglists))),
             R = case (Nm =:= nil orelse Nm =:= []) of
                 true -> nil;
                 false -> maps:get(Nm, Alias, nil)
@@ -693,7 +686,7 @@ xa_air_sroa_seed_alias(Names, Alias) ->
 
 %% Active root record of an operand (an alias of a root in `good`), or nil.
 xa_air_sroa_op_root(Op, Ctx, Good) ->
-    Nm = xa_air_sroa_vname(Op),
+    Nm = xa_ffi_cstr_op_var(Op),
     Rn = case (Nm =:= nil orelse Nm =:= []) of
         true -> nil;
         false -> maps:get(Nm, al_nth(1, Ctx), nil)
@@ -709,7 +702,7 @@ xa_air_sroa_ci_of(Op, Ci) ->
     case (not (K =:= nil orelse K =:= [])) of
         true -> K;
         false ->
-            Nm = xa_air_sroa_vname(Op),
+            Nm = xa_ffi_cstr_op_var(Op),
             case (Nm =:= nil orelse Nm =:= []) of
                 true -> nil;
                 false -> maps:get(Nm, Ci, nil)
@@ -1127,7 +1120,7 @@ xa_air_sroa_alias_args(Args, J, Ctx, Good, Acc) ->
                 true -> al_car(Op);
                 false -> nil
             end,
-            Nm = xa_air_sroa_vname(Op),
+            Nm = xa_ffi_cstr_op_var(Op),
             Rn = case (Nm =:= nil orelse Nm =:= []) of
                 true -> nil;
                 false -> maps:get(Nm, al_nth(1, Ctx), nil)
@@ -1157,7 +1150,7 @@ xa_air_sroa_alias_nested(Ops, Ctx, Good, Acc) ->
                 true -> al_car(Op);
                 false -> nil
             end,
-            Nm = xa_air_sroa_vname(Op),
+            Nm = xa_ffi_cstr_op_var(Op),
             Rn = case (Nm =:= nil orelse Nm =:= []) of
                 true -> nil;
                 false -> maps:get(Nm, al_nth(1, Ctx), nil)
@@ -1313,7 +1306,7 @@ xa_air_sroa_classify_edge(Bname, Args, J, Ctx, Good, Bad) ->
     case (Args =:= nil orelse Args =:= []) of
         true -> Bad;
         false ->
-            Nm = xa_air_sroa_vname(al_car(Args)),
+            Nm = xa_ffi_cstr_op_var(al_car(Args)),
             Rn = case (Nm =:= nil orelse Nm =:= []) of
                 true -> nil;
                 false -> maps:get(Nm, al_nth(1, Ctx), nil)
@@ -1360,7 +1353,7 @@ xa_air_sroa_grp_edge_p(Ctx, Good, Pn, Rn) ->
                     case (maps:get(Rn, al_nth(6, Ctx), nil) =:= Gid) of
                         AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
                         _ ->
-                            xa_air_sroa_int_in_p(Gid, maps:get(Rn, al_nth(7, Ctx), nil))
+                            xa_air_l_dual_has_ix_p(Gid, maps:get(Rn, al_nth(7, Ctx), nil))
                     end;
                 false -> nil
             end;
@@ -1469,23 +1462,13 @@ xa_air_sroa_grp_prop(Gids, Gmem, Good, Chg) ->
         true -> al_cons(Good, Chg);
         false ->
             M = maps:get(al_car(Gids), Gmem, nil),
-            Dead = ((not al_truthy(xa_air_sroa_all_in_p(al_car(M), Good))) orelse
-                (not al_truthy(xa_air_sroa_all_in_p(al_cdr(M), Good)))),
+            Dead = ((not al_truthy(xa_air_pwf_ro_cs_in_p(al_car(M), Good))) orelse
+                (not al_truthy(xa_air_pwf_ro_cs_in_p(al_cdr(M), Good)))),
             Live = xa_air_sroa_any_in_p(al_car(M), Good),
             case (al_truthy(Dead) andalso al_truthy(Live)) of
                 true -> xa_air_sroa_grp_prop(al_cdr(Gids), Gmem, xa_air_sroa_del_all(al_car(M), Good), true);
                 false -> xa_air_sroa_grp_prop(al_cdr(Gids), Gmem, Good, Chg)
             end
-    end.
-
-%% True when the set `s` holds every name of `xs`.
-xa_air_sroa_all_in_p(Xs, S) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> true;
-        false -> case (not maps:is_key(al_car(Xs), S)) of
-            true -> nil;
-            false -> xa_air_sroa_all_in_p(al_cdr(Xs), S)
-        end
     end.
 
 %% True when the set `s` holds some name of `xs`.
@@ -1587,7 +1570,7 @@ xa_air_sroa_plan_aliases(Anames, Ctx, Good, Dead, Drop) ->
 %% Resolves an operand through the substitution map (bounded chain walk).
 % -spec xa_air_sroa_resolve(any(), any(), integer()) -> any().
 xa_air_sroa_resolve(Op, Subst, Fuel) ->
-    Nm = xa_air_sroa_vname(Op),
+    Nm = xa_ffi_cstr_op_var(Op),
     Rep = case (Nm =:= nil orelse Nm =:= []) of
         true -> nil;
         false -> maps:get(Nm, Subst, nil)
@@ -1595,16 +1578,6 @@ xa_air_sroa_resolve(Op, Subst, Fuel) ->
     case ((Rep =:= nil orelse Rep =:= []) orelse (Fuel =< 0)) of
         true -> Op;
         false -> xa_air_sroa_resolve(Rep, Subst, al_wrap((Fuel - 1)))
-    end.
-
-%% True when integer `j` occurs in list `xs`.
-xa_air_sroa_int_in_p(J, Xs) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> nil;
-        false -> case (al_car(Xs) =:= J) of
-            true -> true;
-            false -> xa_air_sroa_int_in_p(J, al_cdr(Xs))
-        end
     end.
 
 %% Substitutes operands under the plan `tbl`, dropping or expanding the arguments of removed or split parameters.
@@ -1656,7 +1629,7 @@ xa_air_sroa_drop_args(Args, J, Dj, Sp, Tbl, Acc) ->
     end,
     case (Args =:= nil orelse Args =:= []) of
         true -> lists:reverse(Acc);
-        false -> case al_truthy(xa_air_sroa_int_in_p(J, Dj)) of
+        false -> case al_truthy(xa_air_l_dual_has_ix_p(J, Dj)) of
             true -> xa_air_sroa_drop_args(al_cdr(Args), al_wrap((J + 1)), Dj, Sp, Tbl, Acc);
             false -> case (not (Se =:= nil orelse Se =:= [])) of
                 true -> xa_air_sroa_drop_args(
@@ -1695,7 +1668,7 @@ xa_air_sroa_expand(Op, Specs, Tbl, Acc) ->
         true -> Acc;
         false ->
             Ctx = al_nth(5, Tbl),
-            R = maps:get(maps:get(xa_air_sroa_vname(Op), al_nth(1, Ctx), nil), al_nth(0, Ctx), nil),
+            R = maps:get(maps:get(xa_ffi_cstr_op_var(Op), al_nth(1, Ctx), nil), al_nth(0, Ctx), nil),
             K = al_nth(0, al_car(Specs)),
             F = case (K =:= -1) of
                 true -> al_nth(0, xa_air_sroa_r_elems(R));
@@ -1787,7 +1760,7 @@ xa_air_sroa_rw_insts(Insts, I, N, B, Tbl, Acc) ->
 xa_air_sroa_rw_params(Ps, J, Dj, Sp, Tbl, Acc) ->
     case (Ps =:= nil orelse Ps =:= []) of
         true -> lists:reverse(Acc);
-        false -> case al_truthy(xa_air_sroa_int_in_p(J, Dj)) of
+        false -> case al_truthy(xa_air_l_dual_has_ix_p(J, Dj)) of
             true -> xa_air_sroa_rw_params(al_cdr(Ps), al_wrap((J + 1)), Dj, Sp, Tbl, Acc);
             false -> case (not al_null(xa_air_sroa_assq(J, Sp))) of
                 true -> xa_air_sroa_rw_params(
@@ -1858,13 +1831,6 @@ xa_air_sroa_blkidx(Blocks, B, Nb, Idx) ->
         false -> xa_air_sroa_blkidx(Blocks, al_wrap((B + 1)), Nb, al_put(Idx, xa_air_blk_name(al_at(Blocks, B)), B))
     end.
 
-%% Initial active set: every discovered root.
-xa_air_sroa_all_good(Names, Good) ->
-    case (Names =:= nil orelse Names =:= []) of
-        true -> Good;
-        false -> xa_air_sroa_all_good(al_cdr(Names), al_put(Good, al_car(Names), true))
-    end.
-
 %% One SROA round over a function, retried on a loop-versioned copy when nothing changes (extending the guard tails of
 %% this pass invocation only when `tails-ok`). Returns `fn` itself when no root survives.
 xa_air_sroa_round(Fn, TailsOk) ->
@@ -1922,7 +1888,7 @@ xa_air_sroa_round_core(Fn) ->
             ],
             Sv = xa_air_sroa_solve(
                 Ctx,
-                xa_air_sroa_all_good(al_nth(1, Gx), #{}),
+                xa_obj_x64_str_set(al_nth(1, Gx), #{}),
                 al_wrap((2 * al_wrap((xa_list_len(al_nth(1, Gx)) + 1))))
             ),
             case (al_len(al_nth(0, Sv)) =:= 0) of
@@ -2163,7 +2129,7 @@ xa_air_sroa_gc_blocks(Blocks, B, Nb, Inc, Badt, Alias, Cand) ->
 %% Class of an incoming argument of a candidate: 'param (a candidate), 'root (an alias of a discovered root), 'ext (a
 %% variable passed by a source block of the set `ext-ok`, or by any block when it is `t`), or nil.
 xa_air_sroa_arg_class(Op, Src, Alias, Roots, Cand, ExtOk) ->
-    Nm = xa_air_sroa_vname(Op),
+    Nm = xa_ffi_cstr_op_var(Op),
     case (Nm =:= nil orelse Nm =:= []) of
         true -> nil;
         false -> case maps:is_key(Nm, Cand) of
@@ -2228,7 +2194,7 @@ xa_air_sroa_gc_pairs_es(Es, J, P, Cand, Acc) ->
     case (Es =:= nil orelse Es =:= []) of
         true -> Acc;
         false ->
-            Q = xa_air_sroa_vname(al_nth(J, al_cdr(al_car(Es)))),
+            Q = xa_ffi_cstr_op_var(al_nth(J, al_cdr(al_car(Es)))),
             xa_air_sroa_gc_pairs_es(
                 al_cdr(Es),
                 J,
@@ -2323,7 +2289,7 @@ xa_air_sroa_gf_es(Es, J, Alias, Roots, Cand, Fs, Ext) ->
                 Roots,
                 Cand,
                 case (Cl =:= root) of
-                    true -> al_put(Fs, maps:get(xa_air_sroa_vname(Op), Alias, nil), true);
+                    true -> al_put(Fs, maps:get(xa_ffi_cstr_op_var(Op), Alias, nil), true);
                     false -> Fs
                 end,
                 case Ext of AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1; _ -> (Cl =:= ext) end
@@ -2848,7 +2814,7 @@ xa_air_sroa_version_try(Fn, TailsOk) ->
                     Full = xa_air_sroa_ve_any_p(xa_air_term_args(xa_air_blk_term(al_at(B1, 0))), Vx),
                     Vr = case (not al_truthy(Full)) of
                         true -> xa_air_sroa_chain_extend(Fn1, Vx);
-                        false -> case (xa_air_sroa_n_insts(B1, 0, al_len(B1), 0) =< 400) of
+                        false -> case (xa_air_opt_h_inline_count_insts_blks(B1, 0, al_len(B1), 0) =< 400) of
                             true -> xa_air_sroa_version(Fn1, Vx);
                             false -> nil
                         end
@@ -2876,15 +2842,8 @@ xa_air_sroa_insts_defs(Insts, I, N, Acc) ->
                 Insts,
                 al_wrap((I + 1)),
                 N,
-                xa_air_sroa_dst_names(xa_air_inst_dsts(al_at(Insts, I)), Acc)
+                xa_ffi_cstr_uc_lbls(xa_air_inst_dsts(al_at(Insts, I)), Acc)
             )
-    end.
-
-%% Destination (or parameter) names of `ds`, pushed onto `acc`.
-xa_air_sroa_dst_names(Ds, Acc) ->
-    case (Ds =:= nil orelse Ds =:= []) of
-        true -> Acc;
-        false -> xa_air_sroa_dst_names(al_cdr(Ds), al_cons(al_nth(0, al_car(Ds)), Acc))
     end.
 
 %% Renaming map entries `name -> (var fresh)` for the names `ns`. Returns (vm . taken).
@@ -2905,7 +2864,7 @@ xa_air_sroa_cl_maps(Blocks, B, Nb, Vt, Bi, Vm, Bm, Taken) ->
             Insts = xa_air_blk_insts(Blk),
             Bn = xa_air_opt_licm_fresh_blk((xa_air_blk_name(Blk) ++ "_ov"), 0, Bi),
             R = xa_air_sroa_cl_names(
-                xa_air_sroa_insts_defs(Insts, 0, al_len(Insts), xa_air_sroa_dst_names(xa_air_blk_params(Blk), nil)),
+                xa_air_sroa_insts_defs(Insts, 0, al_len(Insts), xa_ffi_cstr_uc_lbls(xa_air_blk_params(Blk), nil)),
                 Vt,
                 Vm,
                 Taken
@@ -3269,7 +3228,7 @@ xa_air_sroa_ve_exts(Args, J, Gm, Vx, Acc) ->
                 true -> nil;
                 false -> maps:get(J, Gm, nil)
             end,
-            Nm = xa_air_sroa_vname(al_car(Args)),
+            Nm = xa_ffi_cstr_op_var(al_car(Args)),
             Ext = ((not (G =:= nil orelse G =:= [])) andalso
                 (not (Nm =:= nil orelse Nm =:= [])) andalso
                 (not (maps:is_key(Nm, al_nth(1, Vx)) andalso
@@ -3599,7 +3558,7 @@ xa_air_sroa_env_insts(Insts, I, N, B, Selfs, Ncaps, Cps, St) ->
                 true ->
                     ((Op =:= "l.load") andalso
                         (xa_air_sroa_imm_type(al_car(Args)) =:= "val") andalso
-                        maps:is_key(xa_air_sroa_vname(al_nth(1, Args)), Selfs) andalso
+                        maps:is_key(xa_ffi_cstr_op_var(al_nth(1, Args)), Selfs) andalso
                         (not (Off =:= nil orelse Off =:= [])) andalso
                         (Off >= 36) andalso
                         (al_mod(al_wrap((Off - 36)), 8) =:= 0) andalso
@@ -3746,7 +3705,7 @@ xa_air_sroa_env_fn(Fn, Ncaps, Name) ->
     Selfs = xa_air_sroa_self_scan(Blocks, 0, Nb, #{}),
     Vt = xa_air_sroa_defnames(Blocks, 0, Nb, #{}),
     Pre = xa_air_sroa_cap_params(Ncaps, 0, Vt, #{}, nil),
-    Cps = xa_air_sroa_dst_names(lists:reverse(Pre), nil),
+    Cps = xa_ffi_cstr_uc_lbls(lists:reverse(Pre), nil),
     St = xa_air_sroa_env_blocks(Blocks, 0, Nb, Selfs, Ncaps, Cps, [#{}, #{}]),
     case (St =:= nil orelse St =:= []) of
         true -> nil;
@@ -3853,7 +3812,7 @@ xa_air_sroa_clo_alias_grps(Labs, Gm, Inc, Alias, Roots, Cand, Pmap) ->
                         xa_air_sroa_clo_alias_ps(Ps, al_car(Fs), Alias),
                         Roots,
                         Cand,
-                        xa_air_sroa_clo_pmap(Ps, Cand, Pmap)
+                        xa_air_r2m_merge_map(Ps, Cand, Pmap)
                     );
                 false -> xa_air_sroa_clo_alias_grps(al_cdr(Labs), Gm, Inc, Alias, Roots, Cand, Pmap)
             end
@@ -3864,13 +3823,6 @@ xa_air_sroa_clo_alias_ps(Ps, Rn, Alias) ->
     case (Ps =:= nil orelse Ps =:= []) of
         true -> Alias;
         false -> xa_air_sroa_clo_alias_ps(al_cdr(Ps), Rn, al_put(Alias, al_car(Ps), Rn))
-    end.
-
-%% Records the `(block . index)` of every parameter of `ps`.
-xa_air_sroa_clo_pmap(Ps, Cand, Pmap) ->
-    case (Ps =:= nil orelse Ps =:= []) of
-        true -> Pmap;
-        false -> xa_air_sroa_clo_pmap(al_cdr(Ps), Cand, al_put(Pmap, al_car(Ps), maps:get(al_car(Ps), Cand, nil)))
     end.
 
 %% Aliases of the closure roots through block parameters every edge feeds with one closure (greatest fixed point, so a
@@ -3903,7 +3855,7 @@ xa_air_sroa_clo_site(Ins, Pos, Info, Fm, Fname) ->
     Dsts = xa_air_inst_dsts(Ins),
     One = ((is_list(Dsts) andalso Dsts =/= []) andalso
         al_null(al_cdr(Dsts)) andalso
-        (al_str(xa_air_v_dst_type(al_car(Dsts))) =:= "val")),
+        (al_str(xa_air_v_param_type(al_car(Dsts))) =:= "val")),
     Aok = xa_air_sroa_clo_attrs_ok(xa_air_inst_attrs(Ins)),
     N = xa_list_len(Args),
     case (not (al_truthy(One) andalso al_truthy(Aok))) of
@@ -4662,23 +4614,10 @@ xa_air_opt_sroa_inl_kinds(Fn, DataKinds) ->
         true -> DataKinds;
         false -> case (al_truthy(xa_air_sroa_traps_cold_p(Blocks, 0, Nb)) orelse
             al_truthy(xa_air_sroa_returns_fresh_p(Blocks, 0, Nb)) orelse
-            (xa_air_sroa_n_insts(Blocks, 0, Nb, 0) =< 40)) of
+            (xa_air_opt_h_inline_count_insts_blks(Blocks, 0, Nb, 0) =< 40)) of
             true -> al_put(al_put(DataKinds, 'rt-ok', true), 'trap-ok', true);
             false -> al_put(DataKinds, 'rt-ok', true)
         end
-    end.
-
-%% Total instruction count of a block vector.
-xa_air_sroa_n_insts(Blocks, B, Nb, Acc) ->
-    case (B >= Nb) of
-        true -> Acc;
-        false ->
-            xa_air_sroa_n_insts(
-                Blocks,
-                al_wrap((B + 1)),
-                Nb,
-                al_wrap((Acc + al_len(xa_air_blk_insts(al_at(Blocks, B)))))
-            )
     end.
 
 %% True when every block ending in `trap` is marked `cold`.
@@ -4704,7 +4643,7 @@ xa_air_sroa_returns_fresh_p(Blocks, B, Nb) ->
             Blk = al_at(Blocks, B),
             Term = xa_air_blk_term(Blk),
             V = case ((not (Term =:= nil orelse Term =:= [])) andalso (al_str(xa_air_term_op(Term)) =:= "ret")) of
-                true -> xa_air_sroa_vname(al_car(xa_air_term_args(Term)));
+                true -> xa_ffi_cstr_op_var(al_car(xa_air_term_args(Term)));
                 false -> nil
             end,
             Insts = xa_air_blk_insts(Blk),
@@ -4814,7 +4753,6 @@ xa_air_opt_h_fn_dk_lit(Fn, Dk, Literals) ->
     end.
 
 %% Opcode string of an AIR-L instruction.
-% local
 xa_air_bsw_op(Ins) ->
     O = xa_air_inst_op(Ins),
     case is_list(O) of
@@ -4828,27 +4766,8 @@ xa_air_bsw_dst(Ins, Want) ->
     Ds = xa_air_inst_dsts(Ins),
     case ((is_list(Ds) andalso Ds =/= []) andalso
         al_null(al_cdr(Ds)) andalso
-        ((Want =:= nil orelse Want =:= []) orelse (al_str(xa_air_v_dst_type(al_car(Ds))) =:= Want))) of
+        ((Want =:= nil orelse Want =:= []) orelse (al_str(xa_air_v_param_type(al_car(Ds))) =:= Want))) of
         true -> xa_air_v_dst_name(al_car(Ds));
-        false -> nil
-    end.
-
-%% SSA variable name of operand `o`, or nil.
-% local
-xa_air_bsw_var(O) ->
-    case ((is_list(O) andalso O =/= []) andalso (xa_air_v_op_tag(O) =:= var)) of
-        true -> xa_air_v_op_arg1(O);
-        false -> nil
-    end.
-
-%% Integer immediate value of operand `o` (non-f64), or nil.
-% local
-xa_air_bsw_imm(O) ->
-    case ((is_list(O) andalso O =/= []) andalso
-        (xa_air_v_op_tag(O) =:= 'imm-i') andalso
-        is_number(xa_air_v_op_arg1(O)) andalso
-        (not is_float(xa_air_v_op_arg1(O)))) of
-        true -> xa_air_v_op_arg1(O);
         false -> nil
     end.
 
@@ -4860,19 +4779,19 @@ xa_air_bsw_and_vk(Ins) ->
         false ->
             As = xa_air_inst_args(Ins),
             V0 = case (xa_list_len(As) =:= 2) of
-                true -> xa_air_bsw_var(al_nth(0, As));
+                true -> xa_air_vsum_var(al_nth(0, As));
                 false -> nil
             end,
             V1 = case (xa_list_len(As) =:= 2) of
-                true -> xa_air_bsw_var(al_nth(1, As));
+                true -> xa_air_vsum_var(al_nth(1, As));
                 false -> nil
             end,
             K0 = case (xa_list_len(As) =:= 2) of
-                true -> xa_air_bsw_imm(al_nth(0, As));
+                true -> xa_air_vsum_imm(al_nth(0, As));
                 false -> nil
             end,
             K1 = case (xa_list_len(As) =:= 2) of
-                true -> xa_air_bsw_imm(al_nth(1, As));
+                true -> xa_air_vsum_imm(al_nth(1, As));
                 false -> nil
             end,
             case ((not (V0 =:= nil orelse V0 =:= [])) andalso (not (K1 =:= nil orelse K1 =:= []))) of
@@ -4896,11 +4815,11 @@ xa_air_bsw_sh_vk(Ins, Dir) ->
         false ->
             As = xa_air_inst_args(Ins),
             V = case (xa_list_len(As) =:= 2) of
-                true -> xa_air_bsw_var(al_nth(0, As));
+                true -> xa_air_vsum_var(al_nth(0, As));
                 false -> nil
             end,
             K = case (xa_list_len(As) =:= 2) of
-                true -> xa_air_bsw_imm(al_nth(1, As));
+                true -> xa_air_vsum_imm(al_nth(1, As));
                 false -> nil
             end,
             case ((not (V =:= nil orelse V =:= [])) andalso (not (K =:= nil orelse K =:= []))) of
@@ -4912,13 +4831,13 @@ xa_air_bsw_sh_vk(Ins, Dir) ->
 %% Type string of SSA operand `o`, checking newly emitted `defs` before `valtbl`.
 % local
 xa_air_bsw_op_ty(O, Defs, Valtbl) ->
-    Vn = xa_air_bsw_var(O),
+    Vn = xa_air_vsum_var(O),
     Di = case (Vn =:= nil orelse Vn =:= []) of
         true -> nil;
         false -> maps:get(Vn, Defs, nil)
     end,
     case (not (Di =:= nil orelse Di =:= [])) of
-        true -> al_str(xa_air_v_dst_type(al_car(xa_air_inst_dsts(Di))));
+        true -> al_str(xa_air_v_param_type(al_car(xa_air_inst_dsts(Di))));
         false -> al_str(xa_air_v_op_type(O, Valtbl))
     end.
 
@@ -4941,9 +4860,9 @@ xa_air_bsw_ubound_p(Vn, Lim, Defs, Valtbl) ->
                         ((St =:= "i32") andalso (Lim >= 4294967295)));
                     false -> case ((Op =:= "l.shl") andalso
                         (xa_list_len(As) =:= 2) andalso
-                        (xa_air_bsw_imm(al_nth(1, As)) =:= 3) andalso
-                        (not al_null(xa_air_bsw_var(al_nth(0, As))))) of
-                        true -> xa_air_bsw_ubound_p(xa_air_bsw_var(al_nth(0, As)), (Lim bsr 3), Defs, Valtbl);
+                        (xa_air_vsum_imm(al_nth(1, As)) =:= 3) andalso
+                        (not al_null(xa_air_vsum_var(al_nth(0, As))))) of
+                        true -> xa_air_bsw_ubound_p(xa_air_vsum_var(al_nth(0, As)), (Lim bsr 3), Defs, Valtbl);
                         false -> nil
                     end
                 end
@@ -4958,7 +4877,7 @@ xa_air_bsw_peel_bits(Vn, Defs) ->
         (xa_air_bsw_op(Di) =:= "l.val.bits") andalso
         al_pairp(xa_air_inst_args(Di))) of
         true ->
-            Fv = xa_air_bsw_var(al_car(xa_air_inst_args(Di))),
+            Fv = xa_air_vsum_var(al_car(xa_air_inst_args(Di))),
             Fi = case (Fv =:= nil orelse Fv =:= []) of
                 true -> nil;
                 false -> maps:get(Fv, Defs, nil)
@@ -4967,8 +4886,8 @@ xa_air_bsw_peel_bits(Vn, Defs) ->
                 (xa_air_bsw_op(Fi) =:= "l.fix.word") andalso
                 al_truthy(xa_air_opt_tags_has_p(xa_air_inst_attrs(Fi), "tag0")) andalso
                 al_pairp(xa_air_inst_args(Fi)) andalso
-                (not al_null(xa_air_bsw_var(al_car(xa_air_inst_args(Fi)))))) of
-                true -> xa_air_bsw_var(al_car(xa_air_inst_args(Fi)));
+                (not al_null(xa_air_vsum_var(al_car(xa_air_inst_args(Fi)))))) of
+                true -> xa_air_vsum_var(al_car(xa_air_inst_args(Fi)));
                 false -> Vn
             end;
         false -> Vn
@@ -5128,7 +5047,7 @@ xa_air_bsw_flat(Wl, Defs, Acc, N) ->
         true -> nil;
         false -> case (Wl =:= nil orelse Wl =:= []) of
             true -> Acc;
-            false -> Vn = xa_air_bsw_var(al_car(Wl)),
+            false -> Vn = xa_air_vsum_var(al_car(Wl)),
             Ins = case (Vn =:= nil orelse Vn =:= []) of
                 true -> nil;
                 false -> maps:get(Vn, Defs, nil)
@@ -5301,7 +5220,7 @@ xa_air_bsw_rw_insts(Insts, I, N, Defs, Valtbl, Nid, Sub, Acc, Chg) ->
             D = xa_air_bsw_dst(Ins, nil),
             Dty = case (D =:= nil orelse D =:= []) of
                 true -> "";
-                false -> al_str(xa_air_v_dst_type(al_car(xa_air_inst_dsts(Ins))))
+                false -> al_str(xa_air_v_param_type(al_car(xa_air_inst_dsts(Ins))))
             end,
             case ((not (D =:= nil orelse D =:= [])) andalso
                 (Dty =:= "i64") andalso
@@ -5348,9 +5267,9 @@ xa_air_bsw_rw_insts(Insts, I, N, Defs, Valtbl, Nid, Sub, Acc, Chg) ->
                 false -> case ((not (D =:= nil orelse D =:= [])) andalso
                     (Op =:= "l.sar") andalso
                     (xa_list_len(As) =:= 2) andalso
-                    (xa_air_bsw_imm(al_nth(1, As)) =:= 3) andalso
-                    (not al_null(xa_air_bsw_var(al_nth(0, As))))) of
-                    true -> Di = maps:get(xa_air_bsw_peel_bits(xa_air_bsw_var(al_nth(0, As)), Defs), Defs, nil),
+                    (xa_air_vsum_imm(al_nth(1, As)) =:= 3) andalso
+                    (not al_null(xa_air_vsum_var(al_nth(0, As))))) of
+                    true -> Di = maps:get(xa_air_bsw_peel_bits(xa_air_vsum_var(al_nth(0, As)), Defs), Defs, nil),
                     Sh = case (Di =:= nil orelse Di =:= []) of
                         true -> nil;
                         false -> xa_air_bsw_sh_vk(Di, 0)
@@ -5398,14 +5317,14 @@ xa_air_bsw_rw_insts(Insts, I, N, Defs, Valtbl, Nid, Sub, Acc, Chg) ->
                     false -> case ((not (D =:= nil orelse D =:= [])) andalso
                         (Op =:= "l.trunc") andalso
                         (xa_list_len(As) =:= 2) andalso
-                        (not al_null(xa_air_bsw_var(al_nth(1, As))))) of
-                        true -> Zi_1 = maps:get(xa_air_bsw_var(al_nth(1, As)), Defs, nil),
+                        (not al_null(xa_air_vsum_var(al_nth(1, As))))) of
+                        true -> Zi_1 = maps:get(xa_air_vsum_var(al_nth(1, As)), Defs, nil),
                         Zas = case ((not (Zi_1 =:= nil orelse Zi_1 =:= [])) andalso (xa_air_bsw_op(Zi_1) =:= "l.zext")) of
                             true -> xa_air_inst_args(Zi_1);
                             false -> nil
                         end,
                         Xv = case ((is_list(Zas) andalso Zas =/= []) andalso (xa_list_len(Zas) =:= 2)) of
-                            true -> xa_air_bsw_var(al_nth(1, Zas));
+                            true -> xa_air_vsum_var(al_nth(1, Zas));
                             false -> nil
                         end,
                         Xdi = case (Xv =:= nil orelse Xv =:= []) of
@@ -5415,7 +5334,7 @@ xa_air_bsw_rw_insts(Insts, I, N, Defs, Valtbl, Nid, Sub, Acc, Chg) ->
                         Xty = case (Xv =:= nil orelse Xv =:= []) of
                             true -> "";
                             false -> case (not (Xdi =:= nil orelse Xdi =:= [])) of
-                                true -> al_str(xa_air_v_dst_type(al_car(xa_air_inst_dsts(Xdi))));
+                                true -> al_str(xa_air_v_param_type(al_car(xa_air_inst_dsts(Xdi))));
                                 false -> al_str(xa_air_v_op_type([var, Xv], Valtbl))
                             end
                         end,
@@ -6697,7 +6616,7 @@ xa_air_uiv2_append_adds(Insts, Adds) ->
             Ds = xa_air_inst_dsts(Last),
             case ((is_list(Ds) andalso Ds =/= []) andalso
                 al_null(al_cdr(Ds)) andalso
-                (al_str(xa_air_v_dst_type(al_car(Ds))) =:= "b1")) of
+                (al_str(xa_air_v_param_type(al_car(Ds))) =:= "b1")) of
                 true -> xa_append_fast(lists:reverse(al_cdr(Rev)), xa_append_fast(Adds, [Last]));
                 false -> xa_append_fast(Insts, Adds)
             end

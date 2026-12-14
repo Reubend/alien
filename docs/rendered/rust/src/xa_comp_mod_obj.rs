@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 202 fns, 0 structs | 22 effectful]
+// [Alien pure view (rust) | 194 fns, 0 structs | 22 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -264,8 +264,8 @@ fn xa_obj_rt_roots_for_opts(cmod: Val, lib_p: Val, has_ffi_p: Val, exact_ffi_p: 
 /// Build the set of legitimate external symbols of a relocatable object: every libc/libSystem symbol the runtime
 /// imports (PAL call-ext targets) plus the user's extern-c C symbols.
 pub fn xa_obj_allowed_exts(exts: Val) -> Val {
-    let m0 = xa_obj_str_set_loop(xa_air_rt_pal_import_names(), HashMap::new());
-    xa_obj_str_set_loop(xa_obj_extern_c_syms(exts, None), m0)
+    let m0 = xa_obj_x64_str_set(xa_air_rt_pal_import_names(), HashMap::new());
+    xa_obj_x64_str_set(xa_obj_extern_c_syms(exts, None), m0)
 }
 
 /// Target-aware xa-obj-allowed-exts: Windows objects also import the Win32 PAL symbols (kernel32 and friends) and the
@@ -273,18 +273,9 @@ pub fn xa_obj_allowed_exts(exts: Val) -> Val {
 pub fn xa_obj_allowed_exts_td(exts: Val, td: Val) -> Val {
     let m = xa_obj_allowed_exts(exts);
     if ((!td.is_none()) && al_truthy(&(xa_air_rt_target_windows_p(td)))) {
-        xa_obj_str_set_loop(cons("GetLastError", cons("SetLastError", xa_air_rt_pal_win_import_names())), m)
+        xa_obj_x64_str_set(cons("GetLastError", cons("SetLastError", xa_air_rt_pal_win_import_names())), m)
     } else {
         m
-    }
-}
-
-/// Insert every string of xs into map m as a key mapped to t.
-pub fn xa_obj_str_set_loop(xs: Val, m: Val) -> Val {
-    if xs.is_none() {
-        m
-    } else {
-        xa_obj_str_set_loop(tail(xs), map_put(m, head(xs), true))
     }
 }
 
@@ -358,15 +349,6 @@ pub fn xa_obj_a64_check_dup_labels(forms: Val, watch: Val, seen: Val) -> Val {
         } else {
             xa_obj_a64_check_dup_labels(tail(forms), watch, seen)
         }
-    }
-}
-
-/// Insert the car of every (label . offset) pair (relocated .bss buffers) into map m as a key mapped to t.
-pub fn xa_obj_pair_key_set(pairs: Val, m: Val) -> Val {
-    if pairs.is_none() {
-        m
-    } else {
-        xa_obj_pair_key_set(tail(pairs), map_put(m, head(head(pairs)), true))
     }
 }
 
@@ -1335,16 +1317,6 @@ fn xa_obj_x64_sdefs_check_dup(sdefs: Val, watch: Val, seen: Val) -> Val {
     }
 }
 
-/// Insert all labels defined in template `sdefs` (`(lbl . off)`) into defined-label map `m`.
-// local
-fn xa_obj_x64_sdefs_add_defs(sdefs: Val, m: Val) -> Val {
-    if sdefs.is_none() {
-        m
-    } else {
-        xa_obj_x64_sdefs_add_defs(tail(sdefs), map_put(m, head(head(sdefs)), true))
-    }
-}
-
 /// Emit compact forwarding stubs using O(1) kept-name membership map `kept-m`.
 // local
 fn xa_obj_x64_compact_stubs_live_m(alts: Val, kept_m: Val, ref_m: Val, seen: Val, acc: Val) -> Val {
@@ -1550,17 +1522,6 @@ fn xa_obj_x64_compile_rt_hybrid(tgt_desc: Val, u_refs0: Val, extra_roots: Val, l
     let tmpl_bclos = xa_air_rt_bclo_refs_from_fn_lists(rt_bclo_lists, rt_mod_data, cmod0, bclo_tbl);
     let bclo_refs1 = xa_air_m4b_merge_bclos(bclo_refs0, xa_air_m4b_merge_bclos(tmpl_bclos, live_bclos));
     vec![head(rr), tail(rr), bclo_refs1, kept_m, rt_pos, rt_sdefs, rt_cacc, live_fns]
-}
-
-/// Insert each builtin closure's target function label from `bclo-refs` via `bclo-tbl` into label map `m`.
-// local
-fn xa_obj_add_bclo_flbls(bclo_refs: Val, bclo_tbl: Val, m: Val) -> Val {
-    if bclo_refs.is_none() {
-        m
-    } else {
-        let ent = xa_sb_get_val(head(bclo_refs), bclo_tbl);
-        xa_obj_add_bclo_flbls(tail(bclo_refs), bclo_tbl, (if pairp(ent) { xa_sb_put(head(ent), true, m) } else { m }))
-    }
 }
 
 /// Build shaken x86-64 object trampolines (omitting dead GC, tail-guard, call_clo_vec, try/unwind, clone, sandbox, HW leaves).
@@ -1783,7 +1744,7 @@ fn xa_obj_finish_x64_tmpl(cmod0: Val, top_fn: Val, lib_p: Val, lib_pfx: Val, exp
         let __th_6 = xa_obj_x64_collect_ref_lbls(init_ir, __th_5);
         let __th_7 = xa_obj_x64_irs_collect_ref_lbls(rt_irs, __th_6);
         let __th_8 = xa_obj_x64_irs_collect_ref_lbls(u_irs, __th_7);
-        xa_obj_add_bclo_flbls(bclo_refs, bclo_tbl, __th_8)
+        xa_be_a64_add_bclo_flbls(bclo_refs, bclo_tbl, __th_8)
     };
     let udata0 = xa_build_user_data_shaken_fns(modf, code_refs, kept_fns, kept_flbls);
     let udata = (if al_truthy(&(sa_p)) { xa_append_fast(udata0, xa_obj_x64_sa_anchor_data()) } else { udata0 });
@@ -1814,20 +1775,23 @@ fn xa_obj_finish_x64_tmpl(cmod0: Val, top_fn: Val, lib_p: Val, lib_pfx: Val, exp
     let rt_split = xa_rt_bss_split(xa_append_fast(rt_base, rt_pal), 0, 49);
     let rt_bss_labels = tail(tail(rt_split));
     let ndata = xa_norm_insts(xa_append_fast(head(rt_split), udata));
-    let watch = xa_obj_str_set_loop((if al_truthy(&(lib_p)) { xa_obj_life_names_opt(lib_pfx, eb_p) } else { vec!["main"] }), xa_obj_str_set_loop(xa_obj_export_c_syms(exps, None), HashMap::new()));
+    let watch = xa_obj_x64_str_set(
+        (if al_truthy(&(lib_p)) { xa_obj_life_names_opt(lib_pfx, eb_p) } else { vec!["main"] }),
+        xa_obj_x64_str_set(xa_obj_export_c_syms(exps, None), HashMap::new())
+    );
     let _dup = xa_obj_x64_sdefs_check_dup(rt_sdefs, watch, xa_obj_x64_check_dup_labels(ndata, watch, xa_obj_x64_check_dup_labels(ncode, watch, HashMap::new())));
     let def_m = {
         let __th_1 = map_put(HashMap::new(), "xa_bss_base", true);
         let __th_2 = xa_rt_bss_bind_labels(rt_bss_labels, 0, __th_1);
         let __th_3 = xa_obj_x64_collect_defs(ncode, __th_2);
         let __th_4 = xa_obj_x64_collect_defs(ndata, __th_3);
-        xa_obj_x64_sdefs_add_defs(rt_sdefs, __th_4)
+        xa_air_opt_sb_add_ps(rt_sdefs, __th_4)
     };
     let _xcol = xa_obj_check_extern_collisions(exts, def_m);
     let ext_syms0 = xa_obj_x64_collect_exts(ncode, def_m, HashMap::new(), None);
     let ext_syms = xa_append_fast(
         ext_syms0,
-        xa_obj_x64_cacc_collect_exts(reverse(rt_cacc), def_m, xa_obj_str_set_loop(ext_syms0, HashMap::new()), None)
+        xa_obj_x64_cacc_collect_exts(reverse(rt_cacc), def_m, xa_obj_x64_str_set(ext_syms0, HashMap::new()), None)
     );
     let _xchk = xa_obj_check_exts(ext_syms, xa_obj_allowed_exts_td(exts, tgt_desc));
     let exp_csyms = xa_obj_export_c_syms(exps, None);
@@ -2040,7 +2004,7 @@ pub fn xa_obj_finish_x64(cmod0: Val, lmod: Val, top_fn: Val, fn_lbl_map: Val, da
                     let __th_6 = xa_obj_x64_collect_ref_lbls(init_ir, __th_5);
                     let __th_7 = xa_obj_x64_irs_collect_ref_lbls(rt_irs, __th_6);
                     let __th_8 = xa_obj_x64_irs_collect_ref_lbls(u_irs, __th_7);
-                    xa_obj_add_bclo_flbls(bclo_refs, bclo_tbl, __th_8)
+                    xa_be_a64_add_bclo_flbls(bclo_refs, bclo_tbl, __th_8)
                 }
             } else {
                 None
@@ -2060,7 +2024,7 @@ pub fn xa_obj_finish_x64(cmod0: Val, lmod: Val, top_fn: Val, fn_lbl_map: Val, da
                 let __th_6 = xa_obj_x64_collect_ref_lbls(init_ir, __th_5);
                 let __th_7 = xa_obj_x64_irs_collect_ref_lbls(rt_irs, __th_6);
                 let __th_8 = xa_obj_x64_irs_collect_ref_lbls(u_irs, __th_7);
-                xa_obj_add_bclo_flbls(bclo_refs, bclo_tbl, __th_8)
+                xa_be_a64_add_bclo_flbls(bclo_refs, bclo_tbl, __th_8)
             };
             let rt_fns = xa_air_mod_funcs(rt_mod);
             let tramp_base = xa_obj_x64_tramps_shaken(tc_r15_p, android_p, win64_p, (if al_truthy(&(lib_p)) { lib_p } else { has_ffi }), uses_jit_p, xa_obj_a64_has_fn_p(rt_fns, "rt_gc_run"), xa_rt_ffi_bmi2_needed_p_fns(rt_fns), pre_refs, tail(pswap));
@@ -2106,7 +2070,10 @@ pub fn xa_obj_finish_x64(cmod0: Val, lmod: Val, top_fn: Val, fn_lbl_map: Val, da
             let rt_split = xa_rt_bss_split(xa_append_fast(xa_append_fast(rt_base, rt_pal), udata), 0, 49);
             let rt_bss_labels = tail(tail(rt_split));
             let ndata = xa_norm_insts(head(rt_split));
-            let watch = xa_obj_str_set_loop((if al_truthy(&(lib_p)) { xa_obj_life_names_opt(lib_pfx, eb_p) } else { vec!["main"] }), xa_obj_str_set_loop(xa_obj_export_c_syms(exps, None), HashMap::new()));
+            let watch = xa_obj_x64_str_set(
+                (if al_truthy(&(lib_p)) { xa_obj_life_names_opt(lib_pfx, eb_p) } else { vec!["main"] }),
+                xa_obj_x64_str_set(xa_obj_export_c_syms(exps, None), HashMap::new())
+            );
             let _dup = xa_obj_x64_check_dup_labels(ndata, watch, xa_obj_x64_check_dup_labels(ncode, watch, HashMap::new()));
             let def_m = {
                 let __th_1 = map_put(HashMap::new(), "xa_bss_base", true);
@@ -2248,25 +2215,6 @@ fn xa_obj_a64_par_rt_chunk(task: Val) -> Val {
     vec![tail(rr), head(rr)]
 }
 
-/// Build vector of fused AArch64 runtime worker tasks from round-robin buckets `bmap`.
-// local
-fn xa_obj_a64_build_rt_tasks(bmap: Val, k: Val, nworkers: Val, id0: Val, id_step: Val, tgt_desc: Val, sigs: Val, rt_lbl_map: Val, rt_dm: Val, cmodw: Val, acc: Val) -> Val {
-    if (k >= nworkers) {
-        xa_air_list_to_vec(reverse(acc))
-    } else {
-        let task = vec![
-            (id0 + ((k + 1) * id_step)),
-            reverse(xa_sb_get_val(k, bmap)),
-            tgt_desc,
-            sigs,
-            rt_lbl_map,
-            rt_dm,
-            cmodw
-        ];
-        xa_obj_a64_build_rt_tasks(bmap, al_wrap((k + 1)), nworkers, id0, id_step, tgt_desc, sigs, rt_lbl_map, rt_dm, cmodw, cons(task, acc))
-    }
-}
-
 /// Merge parallel AArch64 runtime IR chunks and cmod intern pools in deterministic worker order.
 // local
 fn xa_obj_a64_merge_rt_res(res_vec: Val, idx: Val, n: Val, cmod: Val, new_id: Val, irs_acc: Val, syms: Val, symord: Val, strs: Val, strord: Val, bigs: Val, bigord: Val, quos: Val, data: Val) -> Val {
@@ -2294,7 +2242,19 @@ fn xa_obj_a64_compile_rt_rforms(rforms: Val, tgt_desc: Val, sigs: Val, rt_lbl_ma
         let id0 = xa_cmod_xcmid(cmod);
         let id_step = 10000000;
         let bmap = xa_air_rr_deal_loop(rforms, 0, nworkers, HashMap::new());
-        let tasks = xa_obj_a64_build_rt_tasks(bmap, 0, nworkers, id0, id_step, tgt_desc, sigs, rt_lbl_map, rt_dm, cmod, None);
+        let tasks = xa_air_rr_build_chunks_loop(
+            bmap,
+            0,
+            nworkers,
+            id0,
+            id_step,
+            tgt_desc,
+            sigs,
+            rt_lbl_map,
+            rt_dm,
+            cmod,
+            None
+        );
         let res_vec = pmap_vec(xa_obj_a64_par_rt_chunk, tasks);
         let new_id = (id0 + ((nworkers + 1) * id_step));
         xa_obj_a64_merge_rt_res(res_vec, 0, nworkers, cmod, new_id, None, xa_cmod_xcmsyms(cmod), xa_cmod_xcmsymord(cmod), xa_cmod_xcmstrs(cmod), xa_cmod_xcmstrord(cmod), xa_cmod_xcmbigs(cmod), xa_cmod_xcmbigord(cmod), xa_cmod_xcmquos(cmod), xa_cmod_xcmdata(cmod))
@@ -2332,16 +2292,6 @@ fn xa_obj_a64_compact_stubs_live_m(alts: Val, names_m: Val, ref_m: Val, seen: Va
         };
         let seen1 = (if al_truthy(&(emit_p)) { xa_sb_put(orig, true, seen) } else { seen });
         xa_obj_a64_compact_stubs_live_m(tail(alts), names_m, ref_m, seen1, next)
-    }
-}
-
-/// Filter label list `ks` to those registered in `bclo-tbl`.
-// local
-fn xa_obj_a64_bclo_filter(ks: Val, bclo_tbl: Val, acc: Val) -> Val {
-    if ks.is_none() {
-        acc
-    } else {
-        xa_obj_a64_bclo_filter(tail(ks), bclo_tbl, (if al_truthy(&(xa_sb_has_p(head(ks), bclo_tbl))) { cons(head(ks), acc) } else { acc }))
     }
 }
 
@@ -2454,7 +2404,7 @@ pub fn xa_obj_a64_build_ir(cmod0: Val, lmod: Val, top_fn: Val, fn_lbl_map: Val, 
         let rt_sigs = nth(2, raw);
         let rt_lbl_map = nth(3, raw);
         let rt_names_m = xa_air_rt_rform_names_map(rt_rforms0, HashMap::new());
-        let rt_dm = xa_be_a64_build_data_map_loop(rt_mod_data, HashMap::new());
+        let rt_dm = xa_be_x64_build_data_map_loop(rt_mod_data, HashMap::new());
         let cmod2p = xa_air_preintern_data_loop(rt_mod_data, cmod2);
         let pswap = xa_obj_a64_apple_pthread_swap_rforms((if al_truthy(&(apple_p)) { apple_p } else { xa_tgt_android_p(tgt_desc) }), rt_rforms0, rt_names_m);
         let rr = xa_obj_a64_compile_rt_rforms(head(pswap), tgt_desc, rt_sigs, rt_lbl_map, rt_dm, cmod2p, ra_tgt);
@@ -2474,7 +2424,7 @@ pub fn xa_obj_a64_build_ir(cmod0: Val, lmod: Val, top_fn: Val, fn_lbl_map: Val, 
             xa_be_a64_merge_bclos(
                 bclo_refs0,
                 xa_be_a64_merge_bclos(
-                    xa_obj_a64_bclo_filter(map_keys(t_refs), bclo_tbl, None),
+                    xa_air_l_cwh_only_dm(map_keys(t_refs), bclo_tbl, None),
                     xa_air_rt_bclo_refs_from_fn_lists(None, rt_mod_data, modf, bclo_tbl)
                 )
             )
@@ -2488,7 +2438,7 @@ pub fn xa_obj_a64_build_ir(cmod0: Val, lmod: Val, top_fn: Val, fn_lbl_map: Val, 
                 let __th_3 = xa_obj_a64_collect_ref_lbls(exp_ir, __th_2);
                 let __th_4 = xa_obj_a64_collect_ref_lbls(cb_ir, __th_3);
                 let __th_5 = xa_obj_a64_collect_ref_lbls(init_ir, __th_4);
-                xa_obj_add_bclo_flbls(bclo_refs, bclo_tbl, __th_5)
+                xa_be_a64_add_bclo_flbls(bclo_refs, bclo_tbl, __th_5)
             }
         };
         let udata0 = xa_be_a64_x86data_to_a64_loop(
@@ -2560,9 +2510,9 @@ pub fn xa_obj_a64_build_ir(cmod0: Val, lmod: Val, top_fn: Val, fn_lbl_map: Val, 
         } else {
             cons("main", exp_csyms)
         };
-        let watch = xa_obj_str_set_loop(gdefs, HashMap::new());
+        let watch = xa_obj_x64_str_set(gdefs, HashMap::new());
         let _dup = xa_obj_a64_check_dup_labels(data_all, watch, xa_obj_a64_check_dup_labels(code_all, watch, HashMap::new()));
-        let _xcol = xa_obj_check_extern_collisions(exts, xa_obj_a64_label_set(data_all, xa_obj_a64_label_set(code_all, xa_obj_pair_key_set(tail(tail(rt_split)), HashMap::new()))));
+        let _xcol = xa_obj_check_extern_collisions(exts, xa_obj_a64_label_set(data_all, xa_obj_a64_label_set(code_all, xa_air_opt_sb_add_ps(tail(tail(rt_split)), HashMap::new()))));
         vec![code_all, data_all, head(tail(rt_split)), gdefs, tail(tail(rt_split)), xa_cmod_xcmdbg(modf)]
     }
 }
@@ -3787,15 +3737,6 @@ pub fn xa_mpm_reject(why: Val) -> Val {
     panic!("{}", concat("NOT_PRIVATE_MODULE: ", why));
 }
 
-/// Lowercase head name of a list form, or "" for anything that is not a pair headed by a non-nil symbol.
-pub fn xa_mpm_head(f: Val) -> Val {
-    if (pairp(f) && symbolp(head(f)) && (!head(f).is_none())) {
-        string_downcase(head(f).to_string())
-    } else {
-        ""
-    }
-}
-
 /// Split a module body into `(headers . rest)`: `(import ...)` / `(export ...)` clauses and every other form, both in
 /// source order; a nested `(module ...)` is rejected.
 pub fn xa_mpm_split_body(body: Val, hdrs: Val, rest: Val) -> Val {
@@ -3805,7 +3746,7 @@ pub fn xa_mpm_split_body(body: Val, hdrs: Val, rest: Val) -> Val {
         xa_mpm_reject("module body is not a proper list")
     } else {
         let f = head(body);
-        let hn = xa_mpm_head(f);
+        let hn = xa_mpat_hn(f);
         if (hn == "module") {
             xa_mpm_reject("nested (module ...) form")
         } else if ((hn == "import") || (hn == "export")) {
@@ -3822,7 +3763,7 @@ pub fn xa_mpm_macro_names(forms: Val, acc: Val) -> Val {
         acc
     } else {
         let f = head(forms);
-        if ((xa_mpm_head(f) == "defmacro") &&
+        if ((xa_mpat_hn(f) == "defmacro") &&
             pairp(tail(f)) &&
             symbolp(nth(1, f)) &&
             (!((nth(1, f)).is_none()))) {
@@ -3860,8 +3801,8 @@ pub fn xa_mpm_chk_headers(hdrs: Val, mset: Val) -> Val {
         true
     } else {
         let f = head(hdrs);
-        let hn = xa_mpm_head(f);
-        if xa_proper_list_p(f).is_none() {
+        let hn = xa_mpat_hn(f);
+        if xa_asm_proper_list_p(f).is_none() {
             xa_mpm_reject(concat("malformed (", concat(hn, " ...) clause")))
         } else if (hn == "export") {
             let _c = xa_mpm_chk_export_syms(tail(f), mset);
@@ -3880,7 +3821,7 @@ pub fn xa_mpm_export_set(hdrs: Val, acc: Val) -> Val {
         acc
     } else {
         let f = head(hdrs);
-        if (xa_mpm_head(f) == "export") {
+        if (xa_mpat_hn(f) == "export") {
             xa_mpm_export_set(tail(hdrs), xa_mpm_put_syms(tail(f), acc))
         } else {
             xa_mpm_export_set(tail(hdrs), acc)
@@ -3927,7 +3868,7 @@ pub fn xa_mpm_chk_no_decls(forms: Val) -> Val {
     if forms.is_none() {
         true
     } else {
-        let hn = xa_mpm_head(head(forms));
+        let hn = xa_mpat_hn(head(forms));
         if ((hn == "module") || (hn == "import") || (hn == "export")) {
             xa_mpm_reject(concat("macro expansion emitted (", concat(hn, " ...)")))
         } else {
@@ -4135,7 +4076,7 @@ pub fn xa_mpm_unwrap(what: Val, r: Val) -> Val {
 
 /// Validate one module form's shape (proper list, valid module name); `what` names it in the rejection.
 pub fn xa_mpm_chk_mod_shape(f: Val, what: Val) -> Val {
-    if ((!(xa_mpm_head(f) == "module")) || xa_proper_list_p(f).is_none()) {
+    if ((!(xa_mpat_hn(f) == "module")) || xa_asm_proper_list_p(f).is_none()) {
         xa_mpm_reject(concat(what, " must be a (module ...) form"))
     } else if (pairp(tail(f)).is_none() ||
         (symbolp(nth(1, f))).is_none() ||
@@ -4174,15 +4115,6 @@ pub fn xa_mpm_butlast(xs: Val, acc: Val) -> Val {
     }
 }
 
-/// Last element of a non-empty proper list.
-pub fn xa_mpm_last(xs: Val) -> Val {
-    if tail(xs).is_none() {
-        head(xs)
-    } else {
-        xa_mpm_last(tail(xs))
-    }
-}
-
 /// Expand only the private `defmacro`s of the last module of `(dep_1 ... dep_k target)` while keeping its
 /// `(module M (import ...) (export ...) ...)` wrapper, so a library module can be pre-expanded and cached
 /// independently of its importers. The `dep_i` are macro-free modules the target may import; every import must
@@ -4191,18 +4123,18 @@ pub fn xa_mpm_last(xs: Val) -> Val {
 /// standard flatten-then-expand frontend over the whole program up to gensym numbering. Returns only the target text.
 // !caps: (!try !jit)
 pub fn xa_expand_module_private_macros_source(forms0: Val) -> Val {
-    if (pairp(forms0).is_none() || xa_proper_list_p(forms0).is_none()) {
+    if (pairp(forms0).is_none() || xa_asm_proper_list_p(forms0).is_none()) {
         xa_mpm_reject("input must be a non-empty list of (module ...) forms ending in exactly one target module")
     } else {
         let _d = xa_mpm_chk_deps(forms0);
-        let _t = xa_mpm_chk_mod_shape(xa_mpm_last(forms0), "target");
+        let _t = xa_mpm_chk_mod_shape(xa_word_ziv_last(forms0), "target");
         let forms = xa_mpm_unwrap("reader", xa_try(
             (|| {
                 xa_norm_vec_lits(forms0)
             })
         ));
         let deps = xa_mpm_butlast(forms, None);
-        let mf = xa_mpm_last(forms);
+        let mf = xa_word_ziv_last(forms);
         let mname = nth(1, mf);
         let sp = xa_mpm_split_body(tail(tail(mf)), None, None);
         let hdrs = head(sp);

@@ -83,17 +83,17 @@
 (def xa-nt-nested-roots (forms acc)
   (cond
     ((null (pairp forms)) acc)
-    ((and (equal (xa-nt-head-cand (car forms)) "module") (pairp (cdr (car forms))) (xa-proper-list-p (car forms)))
+    ((and (equal (xa-nt-head-cand (car forms)) "module") (pairp (cdr (car forms))) (xa-asm-proper-list-p (car forms)))
      (xa-nt-nested-roots (xa-rev-prepend (cdr (cdr (car forms))) (cdr forms)) acc))
     ((xa-nt-head-any-p (xa-nt-head-cand (car forms))) (xa-nt-nested-roots (cdr forms) acc))
-    ((and (pairp (car forms)) (xa-proper-list-p (car forms))) (xa-nt-nested-roots (cdr forms) (xa-rev-prepend (cdr (car forms)) acc)))
+    ((and (pairp (car forms)) (xa-asm-proper-list-p (car forms))) (xa-nt-nested-roots (cdr forms) (xa-rev-prepend (cdr (car forms)) acc)))
     (t (xa-nt-nested-roots (cdr forms) acc))))
 
 ;; Pushes the bodies of `case` clauses (never their literal keys) onto `stk`.
 (def xa-nt-case-bodies (cls stk)
   (cond
     ((null (pairp cls)) stk)
-    ((and (pairp (car cls)) (xa-proper-list-p (car cls))) (xa-nt-case-bodies (cdr cls) (xa-rev-prepend (cdr (car cls)) stk)))
+    ((and (pairp (car cls)) (xa-asm-proper-list-p (car cls))) (xa-nt-case-bodies (cdr cls) (xa-rev-prepend (cdr (car cls)) stk)))
     (t (xa-nt-case-bodies (cdr cls) stk))))
 
 ;; Downcased head name of a symbol-headed form when its byte length could spell a head the declaration walks test
@@ -119,10 +119,10 @@
             (stk2 (if (null (cdr cur)) stk (cons (cdr cur) stk))))
        (cond
          ((xa-str-in hn "quote" "quasiquote") (xa-nt-chk-nested (cdr cur) stk))
-         ((and (equal hn "case") (pairp (cdr e)) (xa-proper-list-p e))
+         ((and (equal hn "case") (pairp (cdr e)) (xa-asm-proper-list-p e))
           (xa-nt-chk-nested (cons (nth 1 e) (xa-nt-case-bodies (cdr (cdr e)) nil)) stk2))
          ((and (xa-nt-head-any-p hn) (pairp (cdr e)) (pairp (cdr (cdr e)))) (xa-nt-nested-err))
-         ((xa-proper-list-p e) (xa-nt-chk-nested e stk2))
+         ((xa-asm-proper-list-p e) (xa-nt-chk-nested e stk2))
          (t (xa-nt-chk-nested (cdr cur) stk)))))))
 
 ;; Rewrites one scope's form list, recursing into directly nested module bodies.
@@ -218,7 +218,7 @@
   (cond
     ((symbolp hdr)
      (if (xa-nt-valid-type-ident-p hdr) t (xa-nt-err (cat "invalid type name " (format-sexp hdr)))))
-    ((and (pairp hdr) (xa-proper-list-p hdr) (xa-nt-valid-type-ident-p (car hdr)))
+    ((and (pairp hdr) (xa-asm-proper-list-p hdr) (xa-nt-valid-type-ident-p (car hdr)))
      (if (pairp (cdr hdr))
        (xa-nt-chk-tparams (cdr hdr) (list (string-downcase (str (car hdr)))))
        (xa-nt-err (cat "generic type header expects at least 1 type parameter " (format-sexp hdr)))))
@@ -227,7 +227,7 @@
 ;; Validates a base type with the old macro's rule: a valid type symbol or a proper application of one.
 (def xa-nt-chk-base (base)
   (if (or (xa-nt-valid-type-sym-p base)
-        (and (pairp base) (xa-proper-list-p base) (xa-nt-valid-type-sym-p (car base)) (pairp (cdr base))))
+        (and (pairp base) (xa-asm-proper-list-p base) (xa-nt-valid-type-sym-p (car base)) (pairp (cdr base))))
     t
     (xa-nt-err (cat "invalid base type " (format-sexp base)))))
 
@@ -270,7 +270,7 @@
     (let* ((t0 (car stk))
            (ls (xa-nt-len-slot t0))
            (_l (if (null ls) t (xa-nt-chk-len-expr (list ls) tps))))
-      (if (and (pairp t0) (xa-proper-list-p t0))
+      (if (and (pairp t0) (xa-asm-proper-list-p t0))
         (xa-nt-chk-no-len-param (xa-rev-prepend t0 (cdr stk)) tps)
         (xa-nt-chk-no-len-param (cdr stk) tps)))))
 
@@ -285,7 +285,7 @@
 ;; Validates one declaration and returns its carrier `(struct Hdr (field (__xa_ntbase Base)))`.
 (def xa-nt-desugar-form (f)
   (cond
-    ((null (and (xa-proper-list-p f) (pairp (cdr f)) (pairp (cdr (cdr f)))))
+    ((null (and (xa-asm-proper-list-p f) (pairp (cdr f)) (pairp (cdr (cdr f)))))
      (xa-nt-err "expected (newtype Name BaseType [field-name])"))
     (t
      (let* ((hdr (nth 1 f))
@@ -390,7 +390,7 @@
   (cond
     ((null stk) nil)
     ((and (symbolp (car stk)) (not (null (car stk))) (member (string-downcase (str (car stk))) tps)) t)
-    ((and (pairp (car stk)) (xa-proper-list-p (car stk))) (xa-nt-mentions-p (xa-rev-prepend (car stk) (cdr stk)) tps))
+    ((and (pairp (car stk)) (xa-asm-proper-list-p (car stk))) (xa-nt-mentions-p (xa-rev-prepend (car stk) (cdr stk)) tps))
     (t (xa-nt-mentions-p (cdr stk) tps))))
 
 ;; Plain (non-effect) parameter names of a newtype record.
@@ -532,11 +532,7 @@
 
 ;; Helper map `name -> newtype` of the imported newtypes `ns`: their helpers are as reserved in the unit as local ones.
 (def xa-nt-helper-seed (ns st hm)
-  (if (null ns) hm (xa-nt-helper-seed (cdr ns) st (xa-nt-helper-put (xa-nt-helper-names (car ns) st) (car ns) hm))))
-
-;; Adds helper names `hs` of newtype `n` to helper map `hm`.
-(def xa-nt-helper-put (hs n hm)
-  (if (null hs) hm (xa-nt-helper-put (cdr hs) n (xa-sb-put (car hs) n hm))))
+  (if (null ns) hm (xa-nt-helper-seed (cdr ns) st (xa-air-l-scc-store-eff (xa-nt-helper-names (car ns) st) (car ns) hm))))
 
 ;; Generated helper names of newtype `n` in emission order: `make-<n>`, `<n>-p` (not for an affine newtype),
 ;; `<n>-<field>` and `<n>-with-<field>`, the names `xa-nt-expand-decl` defines and `xa-nte-add-helpers` erases.
@@ -1087,7 +1083,7 @@
   (cond
     ((null (pairp dk)) rem)
     ((equal (car dk) "?") (cons (cons (if (and (pairp da) (equal (car da) "?")) (nth 1 da) da) (nth 1 dk)) rem))
-    ((and (pairp da) (equal (car da) "or")) (xa-nt-gref-each (nth 1 da) dk rem))
+    ((and (pairp da) (equal (car da) "or")) (xa-nt-gref-push-pol (nth 1 da) dk rem))
     ((equal (car dk) "or") (xa-nt-gref-to-each da (nth 1 dk) rem))
     ((null (pairp da)) rem)
     ((equal (car da) "?") (cons (cons (nth 1 da) dk) rem))
@@ -1118,7 +1114,7 @@
   (let* ((fa (xa-gtrec-flat da subst))
          (fk (xa-gtrec-flat dk subst))
          (c (xa-gtrec-cmp (xa-gtrec-f-fields fa) (xa-gtrec-f-fields fk) t nil nil nil)))
-    (xa-gtrec-push-pairs (nth 1 c)
+    (xa-obj-wasm-bs (nth 1 c)
       (if (and (nth 1 fa) (null (nth 2 fa))) (xa-nt-gref-unknown-fields (nth 3 c) rem) rem))))
 
 ;; Pushes `(any . T)` for the type `T` of every record field of `fs`.
@@ -1147,7 +1143,7 @@
     ((and (xa-nt-gref-app-p da "list") (xa-nt-gref-app-p dk "pair"))
      (cons (cons (car (nth 2 da)) (car (nth 2 dk))) (cons (cons da (xa-nth-safe 1 (nth 2 dk))) rem)))
     ((and (xa-gtrec-term-p da) (xa-nt-gref-app-p dk "map"))
-     (xa-nt-gref-each (xa-gtrec-field-types (xa-gtrec-f-fields (xa-gtrec-flat da subst)) nil) (xa-nth-safe 1 (nth 2 dk)) rem))
+     (xa-nt-gref-push-pol (xa-gtrec-field-types (xa-gtrec-f-fields (xa-gtrec-flat da subst)) nil) (xa-nth-safe 1 (nth 2 dk)) rem))
     ((and (xa-nt-gref-app-p da "map") (xa-gtrec-term-p dk))
      (xa-nt-gref-to-each (xa-nth-safe 1 (nth 2 da)) (xa-gtrec-field-types (xa-gtrec-f-fields (xa-gtrec-flat dk subst)) nil) rem))
     (t (xa-nt-gref-seq-pairs (xa-nt-gref-seq da) (xa-nt-gref-seq dk) rem))))
@@ -1160,14 +1156,10 @@
 (def xa-nt-gref-seq-pairs (sa sk rem)
   (cond
     ((or (null sa) (null sk)) rem)
-    ((equal (car sk) "hom") (xa-nt-gref-each (cdr sa) (nth 1 sk) rem))
+    ((equal (car sk) "hom") (xa-nt-gref-push-pol (cdr sa) (nth 1 sk) rem))
     ((equal (car sa) "hom") (xa-nt-gref-to-each (nth 1 sa) (cdr sk) rem))
     ((equal (xa-list-len (cdr sa)) (xa-list-len (cdr sk))) (xa-nt-gref-zip (cdr sa) (cdr sk) rem))
     (t rem)))
-
-;; Pushes `(a . k)` for every actual term `a` of `as` against expected term `k` onto `rem`.
-(def xa-nt-gref-each (as k rem)
-  (if (null (pairp as)) rem (xa-nt-gref-each (cdr as) k (cons (cons (car as) k) rem))))
 
 ;; Pushes `(a . k)` for actual term `a` against every expected term `k` of `ks` onto `rem`.
 (def xa-nt-gref-to-each (a ks rem)
@@ -1373,7 +1365,7 @@
 (def xa-nt-bang-of (b)
   (cond
     ((and (symbolp b) (not (null b))) (sym (cat "!" (str b))))
-    ((and (pairp b) (xa-proper-list-p b) (symbolp (car b)) (not (null (car b)))) (cons (sym (cat "!" (str (car b)))) (cdr b)))
+    ((and (pairp b) (xa-asm-proper-list-p b) (symbolp (car b)) (not (null (car b)))) (cons (sym (cat "!" (str (car b)))) (cdr b)))
     (t nil)))
 
 ;; The `&` base of a borrowable erased base: the `&` spelling of an affine `!B`, or of a plain `B` whose `!B` is a
@@ -1403,7 +1395,7 @@
     ((symbolp t0)
      (let ((r (xa-nt-head-ref t0 stbl)))
        (if (null r) t0 (xa-nt-rw-ref (car r) (if (equal (cdr r) "") t0 (sym (car r))) (cdr r) stbl))))
-    ((and (pairp t0) (xa-proper-list-p t0))
+    ((and (pairp t0) (xa-asm-proper-list-p t0))
      (let ((r (xa-nt-head-ref (car t0) stbl)))
        (if (null r)
          (xa-nt-rw-types t0 stbl nil)
@@ -1443,7 +1435,7 @@
          (cons (cons (cons (car lhs) (cons (xa-nt-rw-type (nth 1 lhs) stbl) (xa-nt-rw-list (cdr (cdr lhs)) stbl nil)))
                  (xa-nt-rw-list (cdr b) stbl nil))
            acc))))
-    ((and (pairp (car bs)) (xa-proper-list-p (car bs)) (equal (xa-list-len (car bs)) 3))
+    ((and (pairp (car bs)) (xa-asm-proper-list-p (car bs)) (equal (xa-list-len (car bs)) 3))
      (let ((b (car bs)))
        (xa-nt-rw-binds (cdr bs) stbl (cons (list (car b) (xa-nt-rw-type (nth 1 b) stbl) (xa-nt-rw-expr (nth 2 b) stbl)) acc))))
     ((pairp (car bs)) (xa-nt-rw-binds (cdr bs) stbl (cons (xa-nt-rw-list (car bs) stbl nil) acc)))
@@ -1451,8 +1443,8 @@
 
 ;; True for a typed `let` / `let*` / `par-let` binding `((name T ...) e)`: a proper 2-element list whose binder is `(symbol T ...)`.
 (def xa-nt-typed-bind-p (b)
-  (and (pairp b) (xa-proper-list-p b) (equal (xa-list-len b) 2)
-    (pairp (car b)) (xa-proper-list-p (car b)) (>= (xa-list-len (car b)) 2)
+  (and (pairp b) (xa-asm-proper-list-p b) (equal (xa-list-len b) 2)
+    (pairp (car b)) (xa-asm-proper-list-p (car b)) (>= (xa-list-len (car b)) 2)
     (symbolp (car (car b))) (not (null (car (car b))))))
 
 ;; Rewrites one form: definitions, lambdas, typed bindings (`let`/`let*`/`par-let`/`bind`/`mv-let`) and struct/ADT fields get their type slots rewritten.
@@ -1463,7 +1455,7 @@
       ((xa-str-in hn "quote" "quasiquote") e)
       ((and (xa-str-in hn "def" "def-" "defun" "defun-local") (pairp (cdr e)) (pairp (cdr (cdr e))))
        (cons (car e) (cons (nth 1 e) (cons (xa-nt-rw-params (nth 2 e) stbl nil) (xa-nt-rw-tail (cdr (cdr (cdr e))) stbl)))))
-      ((and (equal hn "lambda") (pairp (cdr e)) (xa-proper-list-p (nth 1 e)))
+      ((and (equal hn "lambda") (pairp (cdr e)) (xa-asm-proper-list-p (nth 1 e)))
        (cons (car e) (cons (xa-nt-rw-params (nth 1 e) stbl nil) (xa-nt-rw-tail (cdr (cdr e)) stbl))))
       ((and (xa-str-in hn "let" "let*" "par-let") (pairp (cdr e)))
        (cons (car e) (cons (xa-nt-rw-binds (nth 1 e) stbl nil) (xa-nt-rw-list (cdr (cdr e)) stbl nil))))
@@ -1471,7 +1463,7 @@
        (cons (car e) (cons (xa-nt-rw-params (nth 1 e) stbl nil) (xa-nt-rw-list (cdr (cdr e)) stbl nil))))
       ((and (xa-str-in hn "struct" "defstruct") (pairp (cdr e)) (null (xa-nt-carrier-p e)))
        (cons (car e) (cons (nth 1 e) (xa-nt-rw-params (cdr (cdr e)) stbl nil))))
-      ((and (xa-str-in hn "data" "defdata") (pairp (cdr e)) (xa-proper-list-p e))
+      ((and (xa-str-in hn "data" "defdata") (pairp (cdr e)) (xa-asm-proper-list-p e))
        (cons (car e) (cons (nth 1 e) (xa-nt-rw-variants (cdr (cdr e)) stbl nil))))
       (t (xa-nt-rw-list e stbl nil)))))
 
@@ -1479,7 +1471,7 @@
 (def xa-nt-rw-variants (vs stbl acc)
   (cond
     ((null vs) (reverse acc))
-    ((and (pairp (car vs)) (xa-proper-list-p (car vs)))
+    ((and (pairp (car vs)) (xa-asm-proper-list-p (car vs)))
      (xa-nt-rw-variants (cdr vs) stbl (cons (cons (car (car vs)) (xa-nt-rw-vfields (cdr (car vs)) stbl nil)) acc)))
     (t (xa-nt-rw-variants (cdr vs) stbl (cons (car vs) acc)))))
 
@@ -1510,11 +1502,11 @@
             (hn (xa-nt-head-name e))
             (ne
               (cond
-                ((and (xa-str-in hn "struct" "defstruct") (pairp (cdr e)) (xa-proper-list-p e) (null (xa-nt-carrier-p e)))
+                ((and (xa-str-in hn "struct" "defstruct") (pairp (cdr e)) (xa-asm-proper-list-p e) (null (xa-nt-carrier-p e)))
                  (let* ((tpset (xa-str-list-to-avl (nth 2 (xa-parse-type-hdr (nth 1 e) "Struct error")) nil))
                         (fs (xa-mac-rewrite-fields-type-promote (xa-mac-struct-fields-in-with e stbl tpset) stbl tpset nil)))
                    (cons (car e) (cons (nth 1 e) (xa-nt-rw-params fs stbl nil)))))
-                ((and (xa-str-in hn "data" "defdata") (pairp (cdr e)) (xa-proper-list-p e))
+                ((and (xa-str-in hn "data" "defdata") (pairp (cdr e)) (xa-asm-proper-list-p e))
                  (let* ((tpset (xa-str-list-to-avl (nth 2 (xa-parse-type-hdr (nth 1 e) "Data error")) nil)))
                    (cons (car e) (cons (nth 1 e) (xa-nt-rw-top-variants (cdr (cdr e)) stbl tpset nil)))))
                 (t (xa-nt-rw-expr e stbl)))))
@@ -1525,7 +1517,7 @@
   (cond
     ((null vs) (reverse acc))
     ((null (pairp vs)) (xa-rev-prepend acc vs))
-    ((and (pairp (car vs)) (xa-proper-list-p (car vs)))
+    ((and (pairp (car vs)) (xa-asm-proper-list-p (car vs)))
      (let ((fs (xa-mac-rewrite-fields-type-promote (cdr (car vs)) stbl tpset nil)))
        (xa-nt-rw-top-variants (cdr vs) stbl tpset
          (cons (cons (car (car vs)) (xa-nt-rw-vfields fs stbl nil)) acc))))

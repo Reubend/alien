@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 82 fns, 0 structs | 39 effectful]
+# [Alien pure view (python) | 83 fns, 0 structs | 39 effectful]
 # effects: spawn=1
 from __future__ import annotations
 # Alien semantics helpers used below
@@ -2489,16 +2489,28 @@ def xal_st_many_typed_defs(i: int, n: int, acc: list[str]) -> str:
     else:
         return xal_st_many_typed_defs(al_wrap((i + 1)), n, cons(("(def g" + str(i) + " ((x i64)) -> i64 (fx+ x " + str(i) + "))\n"), acc))
 
-# Verify wide `match` extraction (1500 arms) and 600 typed defs run in O(N) time with distinct Merkle arm tags.
+# Build a D-deep nested call string `open...open + leaf + close...close` in O(D) for regression tests.
+# local
+def xal_st_nest_str(open: str, d: int, leaf: str, close: str, pfxs: list[str], sfxs: list[str]) -> str:
+    if (d <= 0):
+        return bytes_concat(xal_rev_append(pfxs, cons(leaf, sfxs)))
+    else:
+        return xal_st_nest_str(open, al_wrap((d - 1)), leaf, close, cons(open, pfxs), cons(close, sfxs))
+
+# Verify wide `match` extraction (1500 arms), 600 typed defs, and 1500-deep arithmetic/fix61 trees run in O(N).
 # !caps: !io
 def xal_st_wide_match():
     arms = xal_st_wide_match_arms(0, 1500, None)
     s1 = ("(def wm ((x i64)) -> i64 (match x " + arms + "(_ 0)))\n")
     s2 = ("(def wm ((x i64)) -> i64 (match x " + arms + "(_ 1)))\n")
     s3 = xal_st_many_typed_defs(0, 600, None)
+    s4 = ("(def da (x) " + xal_st_nest_str("(+ 1 ", 1500, "x", ")", None, None) + ")\n" + "(def dfx ((x i64)) -> i64 " + xal_st_nest_str("(fx+ 1 ", 1500, "x", ")", None, None) + ")\n")
+    s5 = "(def bad ((x int)) -> i64 (fx+ (+ x 1) 2))\n"
     p1 = xal_parse_lisp(s1)
     p2 = xal_parse_lisp(s2)
     p3 = xal_parse_lisp(s3)
+    p4 = xal_parse_lisp(s4)
+    p5 = xal_parse_lisp(s5)
     ok = (
         (
             lambda ok1, c1, _d1, _l1:
@@ -2507,48 +2519,74 @@ def xal_st_wide_match():
                         (
                             lambda ok3, c3, d3, _l3:
                                 (
-                                    lambda i1, i2:
+                                    lambda ok4, c4, _d4, _l4:
                                         (
-                                            (
+                                            lambda ok5, e5, _d5, _l5:
                                                 (
-                                                    (
+                                                    lambda i1, i2:
                                                         (
                                                             (
-                                                                al_bool((i1 >= 0)) and
                                                                 (
-                                                                    al_bool((i2 >= 0)) and
-                                                                    al_bool((not al_equal(al_sub(c1, i1, al_wrap((i1 + 48))), al_sub(c2, i2, al_wrap((i2 + 48))))))
+                                                                    (
+                                                                        (
+                                                                            (
+                                                                                (
+                                                                                    (
+                                                                                        (
+                                                                                            (
+                                                                                                al_bool((i1 >= 0)) and
+                                                                                                (
+                                                                                                    al_bool((i2 >= 0)) and
+                                                                                                    al_bool((not al_equal(al_sub(c1, i1, al_wrap((i1 + 48))), al_sub(c2, i2, al_wrap((i2 + 48))))))
+                                                                                                )
+                                                                                            )
+                                                                                            if al_truthy(xal_str_contains_p(c4, "def dfx_typed"))
+                                                                                            else None
+                                                                                        )
+                                                                                        if al_truthy(xal_str_contains_p(c3, "def g599_typed"))
+                                                                                        else None
+                                                                                    )
+                                                                                    if al_num_eq(d3, 600)
+                                                                                    else None
+                                                                                )
+                                                                                if al_truthy(xal_str_contains_p(e5, "fixnum-only operator fx+"))
+                                                                                else None
+                                                                            )
+                                                                            if (not al_truthy(ok5))
+                                                                            else None
+                                                                        )
+                                                                        if al_truthy(ok4)
+                                                                        else None
+                                                                    )
+                                                                    if al_truthy(ok3)
+                                                                    else None
                                                                 )
+                                                                if al_truthy(ok2)
+                                                                else None
                                                             )
-                                                            if al_truthy(xal_str_contains_p(c3, "def g599_typed"))
+                                                            if al_truthy(ok1)
                                                             else None
                                                         )
-                                                        if al_num_eq(d3, 600)
-                                                        else None
-                                                    )
-                                                    if al_truthy(ok3)
-                                                    else None
-                                                )
-                                                if al_truthy(ok2)
-                                                else None
-                                            )
-                                            if al_truthy(ok1)
-                                            else None
-                                        )
-                                )((string_find(c1, "match:", 0) if al_truthy(ok1) else -1), (string_find(c2, "match:", 0) if al_truthy(ok2) else -1))
+                                                )((string_find(c1, "match:", 0) if al_truthy(ok1) else -1), (string_find(c2, "match:", 0) if al_truthy(ok2) else -1))
+                                        )(*(xal_translate_program_opts(tail(p5), "DeepArithNeg", True)))
+                                )(*(xal_translate_program_opts(tail(p4), "DeepArith", True)))
                         )(*(xal_translate_program_opts(tail(p3), "WideTyped", True)))
                 )(*(xal_translate_program_opts(tail(p2), "WideMatch2", True)))
         )(*(xal_translate_program_opts(tail(p1), "WideMatch1", True)))
-        if (al_truthy(head(p1)) and al_truthy(head(p2)) and al_truthy(head(p3)))
+        if (al_truthy(head(p1)) and
+            al_truthy(head(p2)) and
+            al_truthy(head(p3)) and
+            al_truthy(head(p4)) and
+            al_truthy(head(p5)))
         else None
     )
     return xal_st_report(
         "wide-match-linear-digest",
         ok,
         (
-            "1500-arm match and 600 typed defs extracted in O(N) with distinct Merkle fallthrough digests"
+            "1500-arm match, 600 typed defs, and 1500-deep arith/fx trees extracted in O(N) with distinct Merkle digests"
             if al_truthy(ok)
-            else "wide match or 600-def typed extraction failed"
+            else "wide match, 600-def typed, or deep arith/fx extraction failed"
         )
     )
 

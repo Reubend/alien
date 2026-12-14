@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 130 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 129 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -253,15 +253,7 @@ func xaBeLeafNojtSuccs(tm any) any {
 	if (tm == nil) {
 		return nil
 	} else {
-		return xaBeLeafNojtNames(xaBeLeafIvTermRefs(tm), nil)
-	}
-}
-
-func xaBeLeafNojtNames(refs any, acc any) any {
-	if (refs == nil) {
-		return acc
-	} else {
-		return xaBeLeafNojtNames(alTail(refs), alCons(nth(1, alHead(refs)), acc))
+		return xaAirIpaFwdNames(xaBeLeafIvTermRefs(tm), nil)
 	}
 }
 

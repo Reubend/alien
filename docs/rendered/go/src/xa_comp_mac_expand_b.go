@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 107 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 103 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1074,7 +1074,7 @@ func xaPureSyntaxLoop(stk any) any {
 				} else if (alEqual(hn, "let") || alEqual(hn, "par-let")) {
 					if (pairp(args) == nil) {
 						return xaPureSyntaxLoop(rem)
-					} else if alTruthy(xaProperListP(alHead(args))) {
+					} else if alTruthy(xaAsmProperListP(alHead(args))) {
 						return xaPureSyntaxLoop(xaPurePushLet(alHead(args), bnd, alTail(args), rem, nil))
 					} else {
 						return xaPureSyntaxLoop(xaPurePushItems(args, bnd, nil, rem))
@@ -1150,7 +1150,7 @@ func xaPureIdChkLoop(ps any) any {
 		if (symbolp(p) && ((p == nil) == nil)) {
 			return xaPureIdChkLoop(alTail(ps))
 		} else if (pairp(p) &&
-			alTruthy(xaProperListP(p)) &&
+			alTruthy(xaAsmProperListP(p)) &&
 			symbolp(alHead(p)) &&
 			((alHead(p) == nil) == nil) &&
 			pairp(alTail(p)) &&
@@ -1886,28 +1886,6 @@ func xaFevCollectHnames(helpers any, harity any) any {
 	}
 }
 
-// True when any helper parameter type list contains an explicit non-nil type annotation.
-// local
-func xaFevAnyTyP(tys any) any {
-	if (tys == nil) {
-		return nil
-	} else if (!(alHead(tys) == nil)) {
-		return true
-	} else {
-		return xaFevAnyTyP(alTail(tys))
-	}
-}
-
-// Convert a list of lowercase string names to interned symbols for zero-alloc symbol-keyed `xa-fev-eval` envs.
-// local
-func xaFevStrsToSyms(xs any, acc any) any {
-	if (xs == nil) {
-		return reverse(acc)
-	} else {
-		return xaFevStrsToSyms(alTail(xs), alCons(alSym(alHead(xs)), acc))
-	}
-}
-
 // Index eligible pure helpers into `(fn-map . has-typed-p)`, checking lexical scope, arity, and rejecting vector literals.
 // local
 func xaFevIndexHelpers(helpers any, harity any, fnMap any, typedP any) any {
@@ -1945,11 +1923,11 @@ func xaFevIndexHelpers(helpers any, harity any, fnMap any, typedP any) any {
 					return xaFevIndexHelpers(
 						alTail(helpers),
 						harity,
-						alPut(fnMap, alSym(hnm), []any{xaFevStrsToSyms(alHead(pinfo), nil), alTail(pinfo), rty1, alTail(bp)}),
+						alPut(fnMap, alSym(hnm), []any{xaMacStrsToSyms(alHead(pinfo), nil), alTail(pinfo), rty1, alTail(bp)}),
 						alOr(
 							typedP,
 							func() any {
-								return alOr((!(rty1 == nil)), func() any { return xaFevAnyTyP(alTail(pinfo)) })
+								return alOr((!(rty1 == nil)), func() any { return xaAirLHasNonnilP(alTail(pinfo)) })
 							},
 						),
 					)
@@ -1960,7 +1938,6 @@ func xaFevIndexHelpers(helpers any, harity any, fnMap any, typedP any) any {
 }
 
 // Lower symbolic names in a `defmacro` fixed parameter list to lowercase strings.
-// local
 func xaFevSymNames(xs any, acc any) any {
 	if (xs == nil) {
 		return reverse(acc)
@@ -1995,7 +1972,7 @@ func xaFevIndexMacros(ready any, harity any, macMap any) any {
 				alTail(ready),
 				harity,
 				alPut(macMap, mname, []any{
-					xaFevStrsToSyms(fixed, nil),
+					xaMacStrsToSyms(fixed, nil),
 					func() any { if (rname == nil) { return nil }; return alSym(rname) }(),
 					xaFevPlen(fixed, 0),
 					alTail(bp),
@@ -2748,16 +2725,6 @@ func xaFevTchkLamPenv(pnames any, env any) any {
 	}
 }
 
-// Push every element of list `xs` onto stack `stk` (elements only, never list tails).
-// local
-func xaFevPushElems(xs any, stk any) any {
-	if pairp(xs) {
-		return xaFevPushElems(alTail(xs), alCons(alHead(xs), stk))
-	} else {
-		return stk
-	}
-}
-
 // True when any non-quoted subexpression in element stack `stk` is a `(lambda ...)` form.
 // local
 func xaFevExprHasLamP(stk any) any {
@@ -2773,7 +2740,7 @@ func xaFevExprHasLamP(stk any) any {
 		} else if alEq(alHead(e), alSym("lambda")) {
 			return true
 		} else {
-			return xaFevExprHasLamP(xaFevPushElems(e, rem))
+			return xaFevExprHasLamP(xaAirLRccPushAll(e, rem))
 		}
 	}
 }
@@ -3236,16 +3203,6 @@ func xaFevEval(e any, env any, fnMap any, fuel any, mem any, depth any, kstk any
 	}
 }
 
-// Bind parallel `let` results `(name . val)` onto alist `env`.
-// local
-func xaFevBindPairs(ps any, env any) any {
-	if (ps == nil) {
-		return env
-	} else {
-		return xaFevBindPairs(alTail(ps), alCons(alHead(ps), env))
-	}
-}
-
 // Bind unannotated lambda parameter list `pnames` to `vals` on captured alist `env`, returning `'bad` on arity mismatch.
 // local
 func xaFevBindCargs(pnames any, vals any, env any) any {
@@ -3420,7 +3377,7 @@ func xaFevCo(val any, fnMap any, fuel any, mem any, depth any, kstk any) any {
 			if (td == nil) {
 				return xaFevEvalSeq(
 					nth(4, fr),
-					func() any { if alTruthy(isSt) { return nenv }; return xaFevBindPairs(reverse(nd), nth(5, fr)) }(),
+					func() any { if alTruthy(isSt) { return nenv }; return xaObjWasmBs(reverse(nd), nth(5, fr)) }(),
 					fnMap,
 					fuel,
 					mem,

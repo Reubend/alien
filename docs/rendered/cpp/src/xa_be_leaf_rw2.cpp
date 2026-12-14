@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 226 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 225 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -539,7 +539,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
 [[nodiscard]] AlVal xa_be_leaf_rw_r5u64a_step_nx(auto ref, auto refs, auto cn, auto jn, auto csig, auto seen, auto colds, auto wl);
 [[nodiscard]] AlVal xa_be_leaf_rw_r5u64a_jpreds_ok_p(auto ref, auto rs, auto okm, auto cm, auto st);
 [[nodiscard]] AlVal xa_be_leaf_rw_r5u64a_cpreds_ok_p(auto ref, auto cs, auto okm);
-[[nodiscard]] AlVal xa_be_leaf_rw_r5u64a_preds_ok_p(auto rs, auto okm);
 [[nodiscard]] AlVal xa_be_leaf_rw_r5u64a_any_br_pred_p(auto ref, auto rs);
 [[nodiscard]] AlVal xa_be_leaf_rw_r5u64a_sl_is(auto ref, auto an, auto tch, auto cm, auto hn, auto is);
 [[nodiscard]] AlVal xa_be_leaf_rw_r5u64a_fis_ok_p(auto is, auto div_p);
@@ -3889,18 +3888,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
 [[nodiscard]] AlVal xa_be_leaf_rw_r5u64a_cpreds_ok_p(auto ref, auto cs, auto okm) {
   if (al_is_null(cs)) {
     return true;
-  } else if (al_truthy(xa_be_leaf_rw_r5u64a_preds_ok_p(xa_be_leaf_rw_refs_to(ref, al_head(cs)), okm))) {
+  } else if (al_truthy(xa_be_leaf_rw_r5u64a_ss_in_p(xa_be_leaf_rw_refs_to(ref, al_head(cs)), okm))) {
     return xa_be_leaf_rw_r5u64a_cpreds_ok_p(ref, al_tail(cs), okm);
-  } else {
-    return nullptr;
-  }
-}
-
-[[nodiscard]] AlVal xa_be_leaf_rw_r5u64a_preds_ok_p(auto rs, auto okm) {
-  if (al_is_null(rs)) {
-    return true;
-  } else if (al_has(okm, al_nth(int64_t{0}, al_head(rs)))) {
-    return xa_be_leaf_rw_r5u64a_preds_ok_p(al_tail(rs), okm);
   } else {
     return nullptr;
   }

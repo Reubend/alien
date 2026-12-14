@@ -285,7 +285,7 @@
           ((and (equal op "call.clo") (pairp args)
                 (eq (xa-air-v-op-tag (car args)) 'var) (has aset (xa-air-v-op-arg1 (car args)))
                 (not (xa-air-ipa-ops-ref-p (cdr args) aset))
-                (pairp dsts) (null (cdr dsts)) (equal (str (xa-air-v-dst-type (car dsts))) "val")
+                (pairp dsts) (null (cdr dsts)) (equal (str (xa-air-v-param-type (car dsts))) "val")
                 (xa-air-sroa-clo-attrs-ok (xa-air-inst-attrs ins))
                 (fx= (xa-list-len (cdr args)) larity) (xa-air-ipa-ops-all-val-p (cdr args) vt))
            (put sites key 'clo))
@@ -293,7 +293,7 @@
                 (equal (xa-air-v-callee-name args) "rt_b_funcall")
                 (eq (xa-air-v-op-tag (nth 1 args)) 'var) (has aset (xa-air-v-op-arg1 (nth 1 args)))
                 (not (xa-air-ipa-ops-ref-p (cdr (cdr args)) aset))
-                (pairp dsts) (null (cdr dsts)) (equal (str (xa-air-v-dst-type (car dsts))) "val")
+                (pairp dsts) (null (cdr dsts)) (equal (str (xa-air-v-param-type (car dsts))) "val")
                 (xa-air-sroa-clo-attrs-ok (xa-air-inst-attrs ins))
                 (fx= (xa-list-len (cdr (cdr args))) larity) (xa-air-ipa-ops-all-val-p (cdr (cdr args)) vt))
            (put sites key 'fc))
@@ -873,10 +873,6 @@
     ((and (pairp (cdr (car ps))) (pairp (cdr (cdr (car ps)))) (xa-air-opt-h-facts-satisfy-p (nth 2 (car ps)) "f64"))
      (xa-air-sroa-bx-param-f64s (cdr ps) (put fs (nth 0 (car ps)) t)))
     (t (xa-air-sroa-bx-param-f64s (cdr ps) fs))))
-;; Adds every parameter of `ps` (a non-entry block's: H-to-L keeps an `f64` join or loop parameter unboxed, while a
-;; boxed function argument is reloaded) to the raw-available set `ra`.
-(def xa-air-sroa-bx-param-names (ps ra)
-  (if (null ps) ra (xa-air-sroa-bx-param-names (cdr ps) (put ra (nth 0 (car ps)) t))))
 ;; True when an instruction's result is a value whose raw payload H-to-L keeps in a register wherever it is used: an
 ;; `h.const`, an `h.f64.box`, or a proven `f64` result of an `f64` arithmetic or `f64` / `f32` vector read routine
 ;; (the box producers H-to-L may elide).
@@ -895,8 +891,8 @@
            (d0 (xa-air-sroa-dst1 ins))
            (opstr (str (xa-air-inst-op ins)))
            (args (xa-air-inst-args ins))
-           (a0 (if (pairp args) (xa-air-sroa-vname (car args)) nil))
-           (a1 (if (and (pairp args) (pairp (cdr args))) (xa-air-sroa-vname (nth 1 args)) nil))
+           (a0 (if (pairp args) (xa-ffi-cstr-op-var (car args)) nil))
+           (a1 (if (and (pairp args) (pairp (cdr args))) (xa-ffi-cstr-op-var (nth 1 args)) nil))
            (one (and (not (null a0)) (null (cdr args))))
            (rg (or (nth 4 st) (xa-air-sroa-bx-region-op-p opstr)))
            (f64-p (and (not (null d0)) (xa-air-sroa-bx-def-f64-p ins opstr args dk))))
@@ -922,7 +918,7 @@
            (insts (xa-air-blk-insts blk))
            (st1 (list (nth 0 st) (nth 1 st) (nth 2 st) (xa-air-sroa-bx-param-f64s ps (nth 3 st))
                       (or (nth 4 st) (xa-air-v-has-attr-p (xa-air-blk-attrs blk) "handler"))
-                      (if (fx= b 0) (nth 5 st) (xa-air-sroa-bx-param-names ps (nth 5 st))))))
+                      (if (fx= b 0) (nth 5 st) (xa-air-sroa-defs-dsts ps (nth 5 st))))))
       (xa-air-sroa-bx-scan blocks (fx+ b 1) nb dk (xa-air-sroa-bx-scan-insts insts 0 (vec-len insts) dk st1)
         (put bps (xa-air-blk-name blk) ps)))))
 ;; Marks every variable of `ops` (block-reference arguments included) in the set `bad`.
@@ -963,8 +959,8 @@
            (d0 (xa-air-sroa-dst1 ins))
            (w (cond
                 ((not (eq cls 'alias)) nil)
-                ((equal opstr "h.refine") (xa-air-sroa-vname (car args)))
-                (t (xa-air-sroa-vname (nth 1 args)))))
+                ((equal opstr "h.refine") (xa-ffi-cstr-op-var (car args)))
+                (t (xa-ffi-cstr-op-var (nth 1 args)))))
            (st1 (cond
                   ((or (eq cls 'value) (eq cls 'load)) st)
                   ((eq cls 'lane) (cons (xa-air-sroa-bx-bad-ops (list (nth 1 args) (nth 2 args)) (car st)) (cdr st)))
@@ -977,7 +973,7 @@
 (def xa-air-sroa-bx-use-edge (args ps st)
   (if (null args)
     st
-    (let ((an (xa-air-sroa-vname (car args)))
+    (let ((an (xa-ffi-cstr-op-var (car args)))
           (rest (if (pairp ps) (cdr ps) nil)))
       (cond
         ((null an) (xa-air-sroa-bx-use-edge (cdr args) rest st))
@@ -1059,17 +1055,14 @@
         (if (and (not (null w)) (not (has bad (car bs))) (xa-air-sroa-bx-proven-p w ctx) (xa-air-sroa-bx-raw-p w ctx))
           (put subst (car bs) (list 'var w))
           subst)))))
-;; Maps every name of `path` to the operand `op` in `out`.
-(def xa-air-sroa-bx-flat-put (path op out)
-  (if (null path) out (xa-air-sroa-bx-flat-put (cdr path) op (put out (car path) op))))
 ;; Follows the substitution chain from name `k` (`path` holds the names walked) to its first operand that is not
 ;; substituted, or to a name `out` already resolved, and maps the whole path there (`fuel` bounds the walk).
 (def xa-air-sroa-bx-flat-one (k subst out path (fuel i64))
   (let* ((op (get subst k))
-         (nm (xa-air-sroa-vname op)))
+         (nm (xa-ffi-cstr-op-var op)))
     (cond
-      ((has out k) (xa-air-sroa-bx-flat-put path (get out k) out))
-      ((or (null nm) (not (has subst nm)) (fx<= fuel 0)) (xa-air-sroa-bx-flat-put (cons k path) op out))
+      ((has out k) (xa-air-sroa-clo-alias-ps path (get out k) out))
+      ((or (null nm) (not (has subst nm)) (fx<= fuel 0)) (xa-air-sroa-clo-alias-ps (cons k path) op out))
       (t (xa-air-sroa-bx-flat-one nm subst out (cons k path) (fx- fuel 1))))))
 ;; `subst` with every chain resolved to its final operand (SSA keeps the chains acyclic), so each rewrite and use count
 ;; reads one step however long a chain of re-boxes is. Linear in the substituted names.
@@ -1084,7 +1077,7 @@
     (let* ((ins (vec-ref insts i))
            (args (xa-air-inst-args ins))
            (bn (if (eq (xa-air-sroa-bx-use-class (str (xa-air-inst-op ins)) args) 'load)
-                 (xa-air-sroa-vname (nth 1 args))
+                 (xa-ffi-cstr-op-var (nth 1 args))
                  nil)))
       (xa-air-sroa-bx-loads-insts insts (fx+ i 1) n (if (null bn) acc (cons bn acc))))))
 ;; Collects base variable names of all `f64` payload loads across `blocks` from `b` to `nb`.
@@ -1128,7 +1121,7 @@
                 (list kf2 tf2 crossed)
                 (let* ((p (car ri))
                        (hit (and (not (null p)) (has subst p)))
-                       (nxt (if hit (xa-air-sroa-vname (get subst p)) p))
+                       (nxt (if hit (xa-ffi-cstr-op-var (get subst p)) p))
                        (cr1 (if hit (cons p crossed) crossed)))
                   (xa-air-sroa-bx-walk nxt vt blocks subst kf2 tf2 cr1 (xa-sb-put cur t vis) (fx+ steps 1)))))))))))
 ;; Checks every payload load base in `lds` under flattened `subst`; drops the deepest crossed box from `subst0` for each
@@ -1138,7 +1131,7 @@
     (cons subst0 chg)
     (let* ((bn (car lds))
            (hit (has subst bn))
-           (cur (if hit (xa-air-sroa-vname (get subst bn)) bn))
+           (cur (if hit (xa-ffi-cstr-op-var (get subst bn)) bn))
            (cr0 (if hit (list bn) nil))
            (res (xa-air-sroa-bx-walk cur vt blocks subst nil nil cr0 (map) 0))
            (cr (nth 2 res)))
@@ -1173,7 +1166,7 @@
            (tag (if (pairp op) (car op) nil)))
       (cond
         ((eq tag 'var)
-         (let ((nm (xa-air-sroa-vname (xa-air-sroa-resolve op subst 64))))
+         (let ((nm (xa-ffi-cstr-op-var (xa-air-sroa-resolve op subst 64))))
            (xa-air-sroa-bx-count-ops (cdr ops) subst (if (null nm) cnt (put cnt nm (fx+ (xa-air-sroa-bx-nuse nm cnt) 1))))))
         ((eq tag 'blk-ref) (xa-air-sroa-bx-count-ops (xa-append-fast (nth 2 op) (cdr ops)) subst cnt))
         ((eq tag 'sw-arm) (xa-air-sroa-bx-count-ops (cons (nth 2 op) (cdr ops)) subst cnt))
@@ -1207,7 +1200,7 @@
              ((has (nth 0 ctx) nm) (get (nth 0 ctx) nm))
              ((has (nth 5 ctx) nm) (get (nth 5 ctx) nm))
              (t (get (nth 1 ctx) nm)))))
-    (if (null s) nil (xa-air-sroa-vname (xa-air-sroa-resolve (list 'var s) subst 64)))))
+    (if (null s) nil (xa-ffi-cstr-op-var (xa-air-sroa-resolve (list 'var s) subst 64)))))
 ;; True when `nm` is a box, or an unbox of a proven `f64` value (it cannot trap), that is not yet deleted.
 (def xa-air-sroa-bx-deletable-p (nm ctx subst dd)
   (and (not (null nm)) (not (has dd nm))
@@ -1236,7 +1229,7 @@
          ctx subst dd1 (if (null s) cnt (put cnt s (if (fx< c1 0) 0 c1))))))))
 ;; The deleted set: every substituted name, then the boxes and unboxes left without uses.
 (def xa-air-sroa-bx-dels (blocks nb ctx subst)
-  (let* ((del0 (xa-air-sroa-bx-flat-put (map-keys subst) t (map)))
+  (let* ((del0 (xa-air-sroa-clo-alias-ps (map-keys subst) t (map)))
          (cnt (xa-air-sroa-bx-count blocks 0 nb ctx subst del0 (map)))
          (ks (xa-append-fast (map-keys (nth 0 ctx)) (map-keys (nth 1 ctx)))))
     (xa-air-sroa-bx-dead (xa-air-sroa-bx-dead-seeds ks ctx subst del0 cnt nil) ctx subst del0 cnt)))
@@ -1315,9 +1308,9 @@
       (if (and (not (null p)) (equal (str (xa-air-inst-op a)) "l.alloc") (equal (xa-air-sroa-imm-int (nth 0 aa)) 16)
                (equal (xa-air-sroa-imm-int (nth 1 aa)) 4312) (fx= (xa-air-ipa-get-cnt uses p) 2)
                (equal (str (xa-air-inst-op s)) "l.store") (fx= (xa-list-len sa) 4) (equal (xa-air-sroa-imm-type (nth 0 sa)) "f64")
-               (equal (xa-air-sroa-vname (nth 1 sa)) p) (equal (xa-air-sroa-imm-int (nth 2 sa)) 8)
+               (equal (xa-ffi-cstr-op-var (nth 1 sa)) p) (equal (xa-air-sroa-imm-int (nth 2 sa)) 8)
                (equal (str (xa-air-inst-op t2)) "l.tag") (not (null (xa-air-sroa-dst1 t2))) (fx= (xa-list-len ta) 2)
-               (equal (xa-air-sroa-vname (nth 0 ta)) p) (equal (xa-air-sroa-imm-int (nth 1 ta)) 5))
+               (equal (xa-ffi-cstr-op-var (nth 0 ta)) p) (equal (xa-air-sroa-imm-int (nth 1 ta)) 5))
         (nth 3 sa)
         nil))))
 
@@ -1423,17 +1416,11 @@
     ((null (cdr runs)) (car runs))
     (t (xa-air-opt-par-merge-runs-idx (xa-air-opt-par-pass-idx runs nil)))))
 
-;; Split list into singleton runs for bottom-up `idx`-ascending merge sort.
-(def- xa-air-opt-par-singletons (xs acc)
-  (if (null xs)
-    (reverse acc)
-    (xa-air-opt-par-singletons (cdr xs) (cons (list (car xs)) acc))))
-
 ;; Stable deterministic sort of `(idx . payload)` pairs ascending by `idx`.
 (def- xa-air-opt-par-isort-asc (xs)
   (if (or (null xs) (null (cdr xs)))
     xs
-    (xa-air-opt-par-merge-runs-idx (xa-air-opt-par-singletons xs nil))))
+    (xa-air-opt-par-merge-runs-idx (xa-macho-wrap-runs xs nil))))
 
 ;; Sort each LPT bucket of `(idx . item)` pairs ascending by `idx` for O(n log k) ordered merge.
 (def- xa-air-opt-par-sort-buckets (buckets acc)
@@ -1926,12 +1913,6 @@
     (let ((insts (xa-air-blk-insts (vec-ref blocks b))))
       (xa-air-opt-shl3-vb-blks blocks (fx+ b 1) nb fw-m (xa-air-opt-shl3-vb-insts insts 0 (vec-len insts) fw-m watch-m)))))
 
-;; Merges `ks` from `src-m` into `dst-m`.
-(def- xa-air-opt-shl3-merge-m (ks src-m dst-m)
-  (if (null ks)
-    dst-m
-    (xa-air-opt-shl3-merge-m (cdr ks) src-m (put dst-m (car ks) (get src-m (car ks))))))
-
 ;; Marks `bad[watch[v]] = t` for any watched `(var v)` in flat operand list `ops`.
 (def- xa-air-opt-shl3-taint-flat (ops watch-m bad)
   (if (null ops)
@@ -1959,7 +1940,7 @@
           (t bad))))))
 
 ;; True when operand list `ops` (including nested `blk-ref`/`sw-arm` args) mentions any key of `watch-m`.
-(def- xa-air-opt-shl3-any-watched-flat-p (ops watch-m)
+(def xa-air-opt-shl3-any-watched-flat-p (ops watch-m)
   (cond
     ((null ops) nil)
     ((and (eq (xa-air-v-op-tag (car ops)) 'var) (has watch-m (xa-air-v-op-arg1 (car ops)))) t)
@@ -2230,10 +2211,6 @@
 
 ;;; ---- High-Arity x86-64 Overflow-Arg Optimizations (Caller Direct-Imm & Callee Leaf Direct-TC) ----
 
-;; True when `v` is an exact signed 32-bit integer immediate encodable in x86-64 `tc_store_imm` (op 150).
-(def- xa-be-x64-ovf-i32-p (v)
-  (and (numberp v) (not (f64p v)) (>= v -2147483648) (<= v 2147483647)))
-
 ;; Delete any `[rbp+k]` entry in `m` whose 8-byte range overlaps `[off, off+8)`.
 (def- xa-be-x64-ovf-del-overlap (keys off m)
   (if (null keys)
@@ -2244,7 +2221,7 @@
         (if (and (fx> d -8) (fx< d 8)) (del m k) m)))))
 
 ;; Collect all local label definitions `(0 lbl)` in `xs` into map `defs`.
-(def- xa-be-x64-ovf-collect-defs (xs defs)
+(def xa-be-x64-ovf-collect-defs (xs defs)
   (if (null xs)
     defs
     (let ((ins (car xs)))
@@ -2338,7 +2315,7 @@
          (let* ((off (nth 2 ins))
                 (imm (nth 3 ins))
                 (sm0 (xa-be-x64-ovf-del-overlap (map-keys slot-m) off slot-m))
-                (sm1 (if (xa-be-x64-ovf-i32-p imm) (put sm0 off imm) sm0)))
+                (sm1 (if (xa-air-rt-s-small-p imm) (put sm0 off imm) sm0)))
            (xa-be-x64-fwd-imm-ovf-loop r1 safe-slot-min defs reg-m sm1 (cons ins acc) chg)))
         ((and (fx= op 3) (fx= (nth 1 ins) 5) (fx< (nth 2 ins) 0) (fx>= (nth 2 ins) safe-slot-min))
          (let* ((off (nth 2 ins))
@@ -2349,7 +2326,7 @@
         ((and (fx= op 4) (not (fx= (nth 1 ins) 4)) (not (fx= (nth 1 ins) 5)))
          (let* ((r (nth 1 ins))
                 (imm (nth 2 ins))
-                (rm1 (if (xa-be-x64-ovf-i32-p imm) (put reg-m r imm) (del reg-m r))))
+                (rm1 (if (xa-air-rt-s-small-p imm) (put reg-m r imm) (del reg-m r))))
            (xa-be-x64-fwd-imm-ovf-loop r1 safe-slot-min defs rm1 slot-m (cons ins acc) chg)))
         ((and (fx= op 163) (fx= (nth 1 ins) (nth 2 ins)) (not (fx= (nth 1 ins) 4)) (not (fx= (nth 1 ins) 5)))
          (xa-be-x64-fwd-imm-ovf-loop r1 safe-slot-min defs (put reg-m (nth 1 ins) 0) slot-m (cons ins acc) chg))
@@ -2644,13 +2621,6 @@
      (xa-air-ipa-fix-edges-ok-p (cdr edges) pos blks vt inc-m fuel))
     (t nil)))
 
-;; Find 0-based index of `nm` in block parameter list `bparams`, or -1 if absent.
-(def- xa-air-ipa-fix-bp-pos (bparams nm (i i64))
-  (cond
-    ((null bparams) -1)
-    ((equal (xa-air-v-param-name (car bparams)) nm) i)
-    (t (xa-air-ipa-fix-bp-pos (cdr bparams) nm (fx+ i 1)))))
-
 ;; True when `opnd` is provably `"fix"` in `caller` (fixnum immediate, `"fix"` fact, fix-producing op, or all-fix phi).
 (def- xa-air-ipa-fix-op-p (opnd blks vt inc-m (fuel i64))
   (let ((tag (xa-air-v-op-tag opnd)))
@@ -2674,7 +2644,7 @@
                        (equal (xa-air-v-op-arg1 (car args)) "fix")))))
            ((and (fx> fuel 0) (fx> (nth 3 ve) 0) (fx< (nth 4 ve) 0))
             (let* ((blk (vec-ref blks (nth 3 ve)))
-                   (pos (xa-air-ipa-fix-bp-pos (xa-air-blk-params blk) vn 0))
+                   (pos (xa-air-opt-sf-param-pos (xa-air-blk-params blk) vn 0))
                    (eds (get inc-m (xa-air-blk-name blk))))
               (and (not (xa-air-v-has-attr-p (xa-air-blk-attrs blk) "handler"))
                    (fx>= pos 0) (pairp eds)

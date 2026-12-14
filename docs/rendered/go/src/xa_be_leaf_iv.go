@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 256 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 252 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -241,15 +241,7 @@ func xaBeLeafIvFloor8(x any) any {
 
 // Smallest 2^k - 1 >= max(a, b) for non-negative a, b (`bit_ceil_mask`).
 func xaBeLeafIvBcm(a any, b any) any {
-	return xaBeLeafIvBcmLoop(xaBeLeafIvMax(a, b), 0)
-}
-
-func xaBeLeafIvBcmLoop(m any, acc any) any {
-	if (m <= acc) {
-		return acc
-	} else {
-		return xaBeLeafIvBcmLoop(m, ((acc * 2) + 1))
-	}
+	return xaAirOptKbCoverLoop(xaBeLeafIvMax(a, b), 0)
 }
 
 // Put every `key value` pair of the flat list kvs into map m.
@@ -874,26 +866,22 @@ func xaBeLeafIvXfer(op any, a any, b any, oa any, ob any, sty any) any {
 	} else if (alEqual(op, "l.ctz") || alEqual(op, "l.clz")) {
 		if (!(alEqual(sty, "i64") && vecp(a))) {
 			return xaBeLeafIvTop()
+		} else if ((xaBeLeafIvUlo(a) == 0) && (xaBeLeafIvUhi(a) == 0)) {
+			return xaBeLeafIvConst(64)
+		} else if ((xaBeLeafIvUlo(a) >= 1) || (xaBeLeafIvHi(a) < 0)) {
+			return xaBeLeafIvNorm(0, 63, 0, 63, nil)
 		} else {
-			if ((xaBeLeafIvUlo(a) == 0) && (xaBeLeafIvUhi(a) == 0)) {
-				return xaBeLeafIvConst(64)
-			} else if ((xaBeLeafIvUlo(a) >= 1) || (xaBeLeafIvHi(a) < 0)) {
-				return xaBeLeafIvNorm(0, 63, 0, 63, nil)
-			} else {
-				return xaBeLeafIvNorm(0, 64, 0, 64, nil)
-			}
+			return xaBeLeafIvNorm(0, 64, 0, 64, nil)
 		}
 	} else if alEqual(op, "l.popcnt") {
 		if (!(alEqual(sty, "i64") && vecp(a))) {
 			return xaBeLeafIvTop()
+		} else if ((xaBeLeafIvUlo(a) == 0) && (xaBeLeafIvUhi(a) == 0)) {
+			return xaBeLeafIvConst(0)
+		} else if ((xaBeLeafIvUlo(a) >= 1) || (xaBeLeafIvHi(a) < 0)) {
+			return xaBeLeafIvNorm(1, 64, 1, 64, nil)
 		} else {
-			if ((xaBeLeafIvUlo(a) == 0) && (xaBeLeafIvUhi(a) == 0)) {
-				return xaBeLeafIvConst(0)
-			} else if ((xaBeLeafIvUlo(a) >= 1) || (xaBeLeafIvHi(a) < 0)) {
-				return xaBeLeafIvNorm(1, 64, 1, 64, nil)
-			} else {
-				return xaBeLeafIvNorm(0, 64, 0, 64, nil)
-			}
+			return xaBeLeafIvNorm(0, 64, 0, 64, nil)
 		}
 	} else if alEqual(op, "l.zext") {
 		w := xaBeLeafIvWidth(sty)
@@ -1173,7 +1161,7 @@ func xaBeLeafIvCfgBlks(blks any, b any, nb any, bi any, c any) any {
 		blk := xaAirVBlkAt(blks, b)
 		bps := xaAirBlkParams(blk)
 		ty1 := xaBeLeafIvCfgBpTys(bps, alGet(c, "ty"), map[any]any{}, (b == 0))
-		pb1 := xaBeLeafIvCfgPblks(bps, b, alGet(c, "pblk"))
+		pb1 := xaAirOptJtParamsPut(bps, b, alGet(c, "pblk"))
 		ii := func() any {
 			if alEq(ty1, alSym("fail")) {
 				return alSym("fail")
@@ -1201,15 +1189,6 @@ func xaBeLeafIvCfgBlks(blks any, b any, nb any, bi any, c any) any {
 				alPut(alPut(alPut(alPut(alPut(c, "ins", alHead(ii)), "ty", alTail(ii)), "pblk", pb1), "succ", alHead(e)), "pred", alTail(e)),
 			)
 		}
-	}
-}
-
-// Record `param-name -> defining block index` for every block parameter (including block 0 and spliced headers).
-func xaBeLeafIvCfgPblks(ps any, b any, m any) any {
-	if (ps == nil) {
-		return m
-	} else {
-		return xaBeLeafIvCfgPblks(alTail(ps), b, alPut(m, xaAirVParamName(alHead(ps)), b))
 	}
 }
 
@@ -1256,7 +1235,7 @@ func xaBeLeafIvCfgDsts(ds any, b any, ins any, im any, ty any) any {
 			b,
 			ins,
 			alPut(im, xaAirVDstName(alHead(ds)), alCons(b, ins)),
-			alPut(ty, xaAirVDstName(alHead(ds)), alStr(xaAirVDstType(alHead(ds)))),
+			alPut(ty, xaAirVDstName(alHead(ds)), alStr(xaAirVParamType(alHead(ds)))),
 		)
 	}
 }
@@ -1916,7 +1895,7 @@ func xaBeLeafIvInstEval(st any, env any, ins any) any {
 	op := alStr(xaAirInstOp(ins))
 	ds := xaAirInstDsts(ins)
 	d0 := func() any { if pairp(ds) { return xaAirVDstName(alHead(ds)) }; return nil }()
-	dty := func() any { if pairp(ds) { return alStr(xaAirVDstType(alHead(ds))) }; return "" }()
+	dty := func() any { if pairp(ds) { return alStr(xaAirVParamType(alHead(ds))) }; return "" }()
 	as := xaBeLeafIvVargs(ins)
 	oa := func() any { if pairp(as) { return alHead(as) }; return nil }()
 	ob := func() any { if (pairp(as) && pairp(alTail(as))) { return nth(1, as) }; return nil }()
@@ -2258,7 +2237,7 @@ func xaBeLeafIvGmShq(cfg any, sop any, qop any, subP any) any {
 // True when instruction `i` has exactly one destination and its type is `i64`.
 func xaBeLeafIvGmI64DstP(i any) any {
 	ds := xaAirInstDsts(i)
-	return (pairp(ds) && (alTail(ds) == nil) && alEqual(alStr(xaAirVDstType(alHead(ds))), "i64"))
+	return (pairp(ds) && (alTail(ds) == nil) && alEqual(alStr(xaAirVParamType(alHead(ds))), "i64"))
 }
 
 // True when SSA name q computes exact `floor(x / d)` for every u64 word x <= xhi by either the simple
@@ -2387,7 +2366,7 @@ func xaBeLeafIvSsrc(cfg any, nm any, fuel any) any {
 			return k
 		} else {
 			ps := xaAirBlkParams(xaAirVBlkAt(alGet(cfg, "blks"), b))
-			j := xaBeLeafIvPidxName(ps, k, 0)
+			j := xaBeLeafIvPidx(ps, k, 0)
 			src := func() any { if alTruthy(j) { return xaBeLeafIvSingleEdgeVar(xaBeLeafIvPreds(cfg, b), j, nil) }; return nil }()
 			if (alTruthy(src) && (!(alEqual(src, k)))) {
 				return xaBeLeafIvSsrc(cfg, src, alWrap((fuel - 1)))
@@ -2395,16 +2374,6 @@ func xaBeLeafIvSsrc(cfg any, nm any, fuel any) any {
 				return k
 			}
 		}
-	}
-}
-
-func xaBeLeafIvPidxName(ps any, nm any, j any) any {
-	if (ps == nil) {
-		return nil
-	} else if alEqual(xaAirVParamName(alHead(ps)), nm) {
-		return j
-	} else {
-		return xaBeLeafIvPidxName(alTail(ps), nm, alWrap((j + 1)))
 	}
 }
 
@@ -3718,15 +3687,6 @@ func xaBeLeafIvQstepOne(cfg any, idom any, h any, pass any, lb any, a any, qk an
 	}
 }
 
-// Lockstep step of header parameter q across all backedges: returns `('imm . c)`, `('var . k)`, or `('latches . pairs)`, or nil.
-func xaBeLeafIvQstepExpand(lbs any, sp any, acc any) any {
-	if (lbs == nil) {
-		return acc
-	} else {
-		return xaBeLeafIvQstepExpand(alTail(lbs), sp, alCons(alCons(alHead(lbs), sp), acc))
-	}
-}
-
 func xaBeLeafIvQstep(cfg any, idom any, h any, pass any, backs any, j any, qk any, valp any, prev any, prevLbs any) any {
 	if (backs == nil) {
 		return prev
@@ -3776,7 +3736,7 @@ func xaBeLeafIvQstep(cfg any, idom any, h any, pass any, backs any, j any, qk an
 				j,
 				qk,
 				valp,
-				alCons(alSym("latches"), alCons(p0, xaBeLeafIvQstepExpand(prevLbs, prev, nil))),
+				alCons(alSym("latches"), alCons(p0, xaAirOptKdAddRefAliases(prevLbs, prev, nil))),
 				nil,
 			)
 		}

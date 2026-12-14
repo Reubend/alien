@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 228 fns, 0 structs | 1 effectful]
+// [Alien pure view (ts) | 224 fns, 0 structs | 1 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -290,15 +290,6 @@ export function xaBeWasmMg(m: unknown, k: unknown): unknown {
   return (m.get(k) ?? null);
 }
 
-/** Prepend every element of a forward list onto a reversed accumulator. */
-export function xaBeWasmRevcat(xs: unknown, acc: unknown): unknown {
-  if ((xs === null)) {
-    return acc;
-  } else {
-    return xaBeWasmRevcat(tail(xs), cons(head(xs), acc));
-  }
-}
-
 /** Expand a list of string keys into (equal v ...) tests for xa-be-wasm-str-case. */
 // local
 function xaBeWasmStrEqs(v: unknown, ks: unknown, acc: unknown): unknown {
@@ -370,7 +361,7 @@ function xaBeWasmAsmSteps(ops: unknown, acc: unknown): unknown {
   if ((ops === null)) {
     return reverse(acc);
   } else {
-    return xaBeWasmAsmSteps(tail(ops), xaBeWasmRevcat(xaBeWasmAsmStep(head(ops)), acc));
+    return xaBeWasmAsmSteps(tail(ops), xaObjWasmBs(xaBeWasmAsmStep(head(ops)), acc));
   }
 }
 
@@ -382,7 +373,7 @@ export function xaBeWasmAsm(acc: unknown, ...ops: readonly unknown[]): unknown {
 
 /** Append a reversed-accumulator fragment (newest first) onto another reversed accumulator. */
 export function xaBeWasmAccAppend(fragRev: unknown, acc: unknown): unknown {
-  return xaBeWasmRevcat(reverse(fragRev), acc);
+  return xaObjWasmBs(reverse(fragRev), acc);
 }
 
 /** Map an AIR type to its wasm valtype byte (126 i64 for val/int/ptr, 127 i32 for b1, 124 f64, 125 f32, 123 v128). */
@@ -470,7 +461,7 @@ export function xaBeWasmResolveBody(rev: unknown, amap: unknown, thunks: unknown
       );
       const v = (a + nth(2n, x));
       const bs = (al_eq(head(x), sym("a64")) ? xaObjWasmI64Const(v, null) : xaObjWasmI32Const(v, null));
-      return xaBeWasmResolveBody(tail(rev), amap, thunks, xaBeWasmRevcat(bs, out));
+      return xaBeWasmResolveBody(tail(rev), amap, thunks, xaObjWasmBs(bs, out));
     } else if ((pairp(x) && al_eq(head(x), sym("tslot")))) {
       const fnm = nth(1n, x);
       const sl = ((thunks === null) ? null : (thunks.get(fnm) ?? null));
@@ -480,7 +471,7 @@ export function xaBeWasmResolveBody(rev: unknown, amap: unknown, thunks: unknown
           : true
       );
       const bs = xaObjWasmI64Const(sl, null);
-      return xaBeWasmResolveBody(tail(rev), amap, thunks, xaBeWasmRevcat(bs, out));
+      return xaBeWasmResolveBody(tail(rev), amap, thunks, xaObjWasmBs(bs, out));
     } else {
       return xaBeWasmResolveBody(tail(rev), amap, thunks, cons(x, out));
     }
@@ -1375,15 +1366,6 @@ export function xaBeWasmFilterVals(names: unknown, valtbl: unknown, acc: unknown
   }
 }
 
-/** Add a list of names to a set map. */
-export function xaBeWasmSetAddList(names: unknown, m: unknown): unknown {
-  if ((names === null)) {
-    return m;
-  } else {
-    return xaBeWasmSetAddList(tail(names), mapPut(m, head(names), true));
-  }
-}
-
 /** Remove a list of names from a set map. */
 export function xaBeWasmSetDelList(names: unknown, m: unknown): unknown {
   if ((names === null)) {
@@ -1395,7 +1377,7 @@ export function xaBeWasmSetDelList(names: unknown, m: unknown): unknown {
 
 /** Union of set maps b into a. */
 export function xaBeWasmSetUnion(a: unknown, b: unknown): unknown {
-  return xaBeWasmSetAddList(mapKeys(b), a);
+  return xaObjX64StrSet(mapKeys(b), a);
 }
 
 /** Names of an instruction's destinations. */
@@ -1407,19 +1389,10 @@ export function xaBeWasmDstNames(dsts: unknown, acc: unknown): unknown {
   }
 }
 
-/** Names of a block's parameters. */
-export function xaBeWasmParamNames(ps: unknown, acc: unknown): unknown {
-  if ((ps === null)) {
-    return reverse(acc);
-  } else {
-    return xaBeWasmParamNames(tail(ps), cons(xaAirVParamName(head(ps)), acc));
-  }
-}
-
 /** Compute (gen . kill) val sets of one block (gen = upward-exposed val uses). */
 export function xaBeWasmBlkGenkill(blk: unknown, valtbl: unknown): unknown {
   const insts = xaAirBlkInsts(blk);
-  const kill0 = xaBeWasmSetAddList(xaBeWasmParamNames(xaAirBlkParams(blk), null), new Map());
+  const kill0 = xaObjX64StrSet(xaBeX64LeafNames(xaAirBlkParams(blk), null), new Map());
   const r = xaBeWasmGenkillLoop(insts, 0n, xaAirVNinsts(insts), valtbl, new Map(), kill0);
   const tm = xaAirBlkTerm(blk);
   const tuses = (
@@ -1450,7 +1423,7 @@ export function xaBeWasmGenkillLoop(insts: unknown, i: unknown, n: unknown, valt
     const ins = xaAirVInstAt(insts, i);
     const uses = xaBeWasmFilterVals(xaBeWasmOpsVars(xaAirInstArgs(ins), null), valtbl, null);
     const gen1 = xaBeWasmGenAdd(uses, kill, gen);
-    const kill1 = xaBeWasmSetAddList(xaBeWasmDstNames(xaAirInstDsts(ins), null), kill);
+    const kill1 = xaObjX64StrSet(xaBeWasmDstNames(xaAirInstDsts(ins), null), kill);
     return xaBeWasmGenkillLoop(insts, al_wrap((i + 1n)), n, valtbl, gen1, kill1);
   }
 }
@@ -1555,13 +1528,13 @@ export function xaBeWasmAcrossBlk(insts: unknown, i: unknown, live: unknown, val
     const acc1 = (
       al_truthy(xaBeWasmSafepointP(ins, ng))
         ? (() => {
-          const xs = xaBeWasmSetAddList(xaBeWasmPostUses(ins, valtbl), after);
+          const xs = xaObjX64StrSet(xaBeWasmPostUses(ins, valtbl), after);
           return mapPut(acc, al_wrap((al_wrap((bi * 100000n)) + i)), mapKeys(xs));
         })()
         : acc
     );
     const uses = xaBeWasmFilterVals(xaBeWasmOpsVars(xaAirInstArgs(ins), null), valtbl, null);
-    const before = xaBeWasmSetAddList(uses, after);
+    const before = xaObjX64StrSet(uses, after);
     return xaBeWasmAcrossBlk(insts, al_wrap((i - 1n)), before, valtbl, bi, ng, acc1);
   }
 }
@@ -1580,7 +1553,7 @@ export function xaBeWasmAcrossAll(blks: unknown, infos: unknown, livein: unknown
         ? null
         : xaBeWasmFilterVals(xaBeWasmOpsVars(xaAirTermArgs(tm), null), valtbl, null)
     );
-    const live = xaBeWasmSetAddList(tuses, out);
+    const live = xaObjX64StrSet(tuses, out);
     const insts = xaAirBlkInsts(b);
     return xaBeWasmAcrossAll(blks, infos, livein, al_wrap((i + 1n)), n, valtbl, ng, xaBeWasmAcrossBlk(insts, al_wrap((xaAirVNinsts(insts) - 1n)), live, valtbl, i, ng, acc));
   }
@@ -1780,7 +1753,7 @@ export function xaBeWasmSsyncStep(ins: unknown, k: unknown, s: unknown, across: 
       ? s
       : xaBeWasmSsyncKillClob(mapKeys(s), s, slots, xaBeWasmSsyncOwners(xs, slots, new Map()))
   );
-  const s1 = (al_equal(op, "h.arena.exit") ? xaBeWasmSetAddList(xs, new Map()) : ((al_equal(op, "l.alloc") && al_truthy(xaBeWasmAllocImmP(head(xaAirInstArgs(ins))))) ? s0 : xaBeWasmSetAddList(xs, s0)));
+  const s1 = (al_equal(op, "h.arena.exit") ? xaObjX64StrSet(xs, new Map()) : ((al_equal(op, "l.alloc") && al_truthy(xaBeWasmAllocImmP(head(xaAirInstArgs(ins))))) ? s0 : xaObjX64StrSet(xs, s0)));
   return xaBeWasmSetDelList(xaBeWasmDstNames(xaAirInstDsts(ins), null), s1);
 }
 
@@ -3103,7 +3076,7 @@ export function xaBeWasmQWork(tasks: unknown, fx_2: unknown, mc: unknown, acc: u
     } else if ((pairp(qv) && al_eq(head(qv), sym("__xa_map_lit")))) {
       return xaBeWasmQWork(cons([sym("visit"), al_wrap((d + 1n)), tail(qv)], cons([sym("map"), d, null], rest)), fx_2, mc, acc);
     } else if (pairp(qv)) {
-      const sp = xaQpairSplit(qv, null);
+      const sp = xaBeA64QListSplit(qv, null);
       return xaBeWasmQWork(cons([sym("visit"), d, tail(sp)], xaBeWasmQPairs(reverse(head(sp)), d, rest)), fx_2, mc, acc);
     } else {
       const r = xaBeWasmQAtom(qv, mc);
@@ -3530,7 +3503,7 @@ export function xaBeWasmDataPass2(ins: unknown, pos: unknown, amap: unknown, mc:
         }
       }
     } else if ((op === 48n)) {
-      return xaBeWasmDataPass2(tail(ins), al_wrap((pos + al_len(nth(1n, x)))), amap, mc, xaObjWasmStrBytes(nth(1n, x), 0n, al_len(nth(1n, x)), acc));
+      return xaBeWasmDataPass2(tail(ins), al_wrap((pos + al_len(nth(1n, x)))), amap, mc, xaObjUnpackStr(nth(1n, x), 0n, al_len(nth(1n, x)), acc));
     } else if ((op === 49n)) {
       return xaBeWasmDataPass2(tail(ins), al_wrap((pos + nth(1n, x))), amap, mc, xaBeWasmRepeat(0n, nth(1n, x), acc));
     } else if ((op === 50n)) {
@@ -3853,15 +3826,6 @@ export function xaBeWasmExportsFor(names: unknown, idx: unknown, acc: unknown): 
   }
 }
 
-/** Record names of a record list. */
-export function xaBeWasmRecNames(recs: unknown, acc: unknown): unknown {
-  if ((recs === null)) {
-    return reverse(acc);
-  } else {
-    return xaBeWasmRecNames(tail(recs), cons(nth(0n, head(recs)), acc));
-  }
-}
-
 /** Entry function choice (xa-cli-main, else main) among compiled user functions. */
 export function xaBeWasmEntryName(mc: unknown): unknown {
   if ((!(xaBeWasmFnInfo("xa-cli-main", mc) === null))) {
@@ -4164,7 +4128,7 @@ export function xaBeWasmCompileModOptsV(cmod: unknown, lmod: unknown, topFn: unk
       )
     )
   );
-  const genNames = xaBeWasmRecNames(xaAppendFast(gens, helpers), null);
+  const genNames = xaAirOptLoopCkBids(xaAppendFast(gens, helpers), null);
   const exports0 = cons(["memory", 2n, 0n], xaBeWasmExportsFor(genNames, al_wrap((genBase + 2n)), null));
   const expFidxs = xaBeWasmExportFidxs(exports0, null);
   const rootFidxs = (

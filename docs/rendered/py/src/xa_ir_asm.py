@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 221 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 219 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1658,7 +1658,7 @@ def xa_peep_emit(ins, acc):
                 al_num_eq(head(tail(prev)), 5) and
                 al_num_eq(head(tail(tail(ins))), 5) and
                 al_num_eq(head(tail(tail(prev))), head(tail(tail(tail(ins)))))):
-                return xa_peep_fold_storeload(head(tail(tail(tail(prev)))), head(tail(ins)), acc)
+                return xa_peep_fold_pp(head(tail(tail(tail(prev)))), head(tail(ins)), acc)
             elif (al_num_eq(op1, 2) and
                 al_num_eq(head(tail(prev)), head(tail(ins))) and
                 al_num_eq(head(tail(tail(prev))), head(tail(tail(ins)))) and
@@ -1744,13 +1744,6 @@ def xa_peep_fold_pp(src, dst, acc):
         return acc
     else:
         return xa_peep_emit([1, dst, src], acc)
-
-# Forward a value stored to [rbp+off] directly into an immediate reload from the same stack slot.
-def xa_peep_fold_storeload(sreg, dreg, acc):
-    if al_num_eq(sreg, dreg):
-        return acc
-    else:
-        return xa_peep_emit([1, dreg, sreg], acc)
 
 # Detect flag-preserving no-op IR instructions (self-moves, shifts by 0) to drop anywhere. `add/sub/or/xor r, 0`
 # are NOT listed: they rewrite ZF/SF/PF/CF/OF, so they may only be elided when the next real instruction kills EFLAGS.
@@ -2178,7 +2171,7 @@ def xa_peep_o2_emit_op2(prev, op1, ins, acc, rem):
         al_num_eq(head(tail(prev)), 5) and
         al_num_eq(head(tail(tail(ins))), 5) and
         al_num_eq(head(tail(tail(prev))), head(tail(tail(tail(ins)))))):
-        return xa_peep_o2_fold_storeload(head(tail(tail(tail(prev)))), head(tail(ins)), acc, rem)
+        return xa_peep_o2_fold_pp(head(tail(tail(tail(prev)))), head(tail(ins)), acc, rem)
     elif (al_num_eq(op1, 2) and
         al_num_eq(head(tail(tail(ins))), 5) and
         al_num_eq(head(tail(prev)), head(tail(ins))) and
@@ -2549,13 +2542,6 @@ def xa_peep_o2_fold_pp(src, dst, acc, rem):
         return acc
     else:
         return xa_peep_o2_emit([1, dst, src], acc, rem)
-
-# Forward a stored rbp stack value directly into a subsequent reload during O2 peephole.
-def xa_peep_o2_fold_storeload(sreg, dreg, acc, rem):
-    if al_num_eq(sreg, dreg):
-        return acc
-    else:
-        return xa_peep_o2_emit([1, dreg, sreg], acc, rem)
 
 # Combine dead-code elimination, jump threading and folding. Return (insts . t) on change, else nil.
 # local

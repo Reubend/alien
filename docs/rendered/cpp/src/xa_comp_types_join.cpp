@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 149 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 146 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -437,7 +437,6 @@ inline std::string al_string_downcase(std::string s) {
 [[nodiscard]] AlVal xa_gtyp_join_cont(auto val, auto kstk, auto dyn, auto n, auto strict_p);
 [[nodiscard]] AlVal xa_gtyp_member_kind(auto m);
 [[nodiscard]] AlVal xa_gtyp_u_members(auto stk, auto acc);
-[[nodiscard]] AlVal xa_gtyp_u_unk_member_p(auto ms);
 [[nodiscard]] AlVal xa_gtyp_arg_pairs_fit_loop(auto args, auto exps, auto dyn, auto i);
 [[nodiscard]] AlVal xa_gtyp_nth_front_loop(auto i, auto xs, auto acc);
 [[nodiscard]] AlVal xa_gtyp_chk_arg_pairs_raise(auto hn, auto args, auto exps, auto state, auto dyn);
@@ -1348,7 +1347,7 @@ inline std::string al_string_downcase(std::string s) {
           const auto rawvars = al_nth(int64_t{2}, tm);
           if ((idx >= int64_t{0}) && (idx < xa_list_len(rawvars))) {
             const auto rawfields = al_tail(al_nth(idx, rawvars));
-            const auto tmap = al_if(al_truthy(isgen), [&]() { return xa_gtyp_bind_tmap(tparams, targs, nullptr); }, [&]() { return nullptr; });
+            const auto tmap = al_if(al_truthy(isgen), [&]() { return xa_ta_bind_submap(tparams, targs, nullptr); }, [&]() { return nullptr; });
             const auto vfields = xa_gtyp_raw_list(rawfields, tmap, st0, nullptr);
             const auto rt = [&]() -> AlVal {
               if (al_truthy(isgen)) {
@@ -1759,7 +1758,7 @@ inline std::string al_string_downcase(std::string s) {
     }
   } else if (al_is_pair(inner) && al_equal(al_head(inner), "u")) {
     const auto ms = xa_gtyp_u_members(al_list(inner), nullptr);
-    if (al_truthy(xa_gtyp_u_unk_member_p(ms))) {
+    if (al_truthy(xa_air_opt_bw_any_nil_p(ms))) {
       return nullptr;
     } else {
       return xa_gtyp_narrow_or_sp(base, ms, isopt, truth, boxed, subst, st0);
@@ -1884,24 +1883,13 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// True when a member list holds an unknown member (`any`), which would absorb a narrowed union into `any`.
-[[nodiscard]] AlVal xa_gtyp_u_unk_member_p(auto ms) {
-  if (al_is_null(ms)) {
-    return nullptr;
-  } else if (al_is_null(al_head(ms))) {
-    return true;
-  } else {
-    return xa_gtyp_u_unk_member_p(al_tail(ms));
-  }
-}
-
 /// Narrows a fold's two-sided union `u` through 1-arg builtin predicate `bn` member by member, as a closed union narrows
 /// (`xa-gtyp-narrow-or-pred`): a held `functionp` keeps `(fn (Port) i64)` rather than the bare `fn` that accepts every
 /// argument, and a held test no member can pass leaves the branch dead (bottom). A union with an unknown member stays
 /// as it is, so every use still checks it member by member.
 [[nodiscard]] AlVal xa_gtyp_narrow_u_pred(auto bn, auto u, auto isopt, auto truth, auto st0) {
   const auto ms = xa_gtyp_u_members(al_list(u), nullptr);
-  if (al_truthy(xa_gtyp_u_unk_member_p(ms))) {
+  if (al_truthy(xa_air_opt_bw_any_nil_p(ms))) {
     return nullptr;
   } else if (al_truthy(truth) && al_is_null(xa_gtyp_or_filter_may(bn, ms, st0, nullptr))) {
     return al_cons(true, "__err__");
@@ -2368,15 +2356,6 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Pushes every condition in `xs` paired with polarity `truth` onto narrowing worklist `stk`.
-[[nodiscard]] AlVal xa_gtyp_narrow_push(auto xs, auto truth, auto stk) {
-  if (al_is_null(xs)) {
-    return stk;
-  } else {
-    return xa_gtyp_narrow_push(al_tail(xs), truth, al_cons(al_cons(al_head(xs), truth), stk));
-  }
-}
-
 /// Polarity-aware flow-sensitive type narrowing for `if`, `cond`, `and`, `or` handling nullable vars,
 /// `(null x)`, `(not c)`, builtin type predicates, genuine `<struct>-p`/`<data>-p` predicates, and ADT tags.
 [[nodiscard]] AlVal xa_gtyp_narrow_env_loop(auto stk, auto env, auto state, auto dyn) {
@@ -2419,7 +2398,7 @@ inline std::string al_string_downcase(std::string s) {
       if (al_equal(xar_case_k, al_sym("and"))) {
         if (al_truthy(truth)) {
           return xa_gtyp_narrow_env_loop(
-            xa_gtyp_narrow_push(al_reverse(args), true, rem),
+            xa_air_opt_kd_add_ref_aliases(al_reverse(args), true, rem),
             env,
             state,
             dyn
@@ -2430,7 +2409,7 @@ inline std::string al_string_downcase(std::string s) {
       } else if (al_equal(xar_case_k, al_sym("or"))) {
         if (al_is_null(truth)) {
           return xa_gtyp_narrow_env_loop(
-            xa_gtyp_narrow_push(al_reverse(args), nullptr, rem),
+            xa_air_opt_kd_add_ref_aliases(al_reverse(args), nullptr, rem),
             env,
             state,
             dyn
@@ -2898,7 +2877,7 @@ inline std::string al_string_downcase(std::string s) {
     al_is_pair(e),
     [&]() -> AlVal {
       return al_and(
-        xa_proper_list_p(e),
+        xa_asm_proper_list_p(e),
         [&]() -> AlVal {
           return al_and(
             al_is_sym(al_head(e)),
@@ -2917,7 +2896,7 @@ inline std::string al_string_downcase(std::string s) {
                           return al_and(
                             al_is_pair(al_nth(int64_t{1}, e)),
                             [&]() -> AlVal {
-                              return xa_proper_list_p(al_nth(int64_t{1}, e));
+                              return xa_asm_proper_list_p(al_nth(int64_t{1}, e));
                             }
                           );
                         }
@@ -3767,13 +3746,13 @@ inline std::string al_string_downcase(std::string s) {
     al_equal(al_str(al_head(x)), "quote") &&
     al_equal(xa_list_len(al_tail(x)), int64_t{1})) {
     const auto q = al_nth(int64_t{1}, x);
-    if (al_is_pair(q) && al_truthy(xa_proper_list_p(q))) {
+    if (al_is_pair(q) && al_truthy(xa_asm_proper_list_p(q))) {
       return xa_list_len(q);
     } else {
       return nullptr;
     }
   } else if (al_is_sym(al_head(x)) &&
-    al_truthy(xa_proper_list_p(x)) &&
+    al_truthy(xa_asm_proper_list_p(x)) &&
     al_equal(xa_bi_name(al_str(al_head(x))), "list") &&
     al_truthy(xa_gtyp_unshadowed_bi_p(al_str(al_head(x)), env, state))) {
     return xa_list_len(al_tail(x));
@@ -4197,7 +4176,7 @@ inline std::string al_string_downcase(std::string s) {
     al_truthy(xa_fixnum_fits(idx)) &&
     (idx >= int64_t{1}) &&
     (idx <= xa_list_len(al_nth(int64_t{2}, tm)))) {
-    const auto tmap = xa_gtyp_bind_tmap(al_nth(int64_t{1}, tm), targs, nullptr);
+    const auto tmap = xa_ta_bind_submap(al_nth(int64_t{1}, tm), targs, nullptr);
     const auto expf = xa_gtyp_raw_eval(al_nth((idx - int64_t{1}), al_nth(int64_t{2}, tm)), tmap, st0, nullptr);
     if ((!(al_is_null(xa_gtyp_deref(expf, al_head(dyn1))))) &&
       al_is_null(xa_gtyp_deref(tval, al_head(dyn1)))) {
@@ -4321,7 +4300,11 @@ inline std::string al_string_downcase(std::string s) {
         al_equal(al_nth(int64_t{1}, b), "vec") &&
         al_equal(xa_list_len(al_nth(int64_t{2}, b)), int64_t{1})) {
         return xa_gtyp_slot_strict_fit_p(
-          xa_gtyp_push_all_to_one(al_nth(int64_t{2}, a), al_head(al_nth(int64_t{2}, b)), rem),
+          xa_air_opt_kd_add_ref_aliases(
+            al_nth(int64_t{2}, a),
+            al_head(al_nth(int64_t{2}, b)),
+            rem
+          ),
           subst
         );
       } else if (al_equal(al_nth(int64_t{1}, a), "pair") &&
@@ -4371,7 +4354,7 @@ inline std::string al_string_downcase(std::string s) {
       return xa_gtyp_het_obl_collect(al_list(t0), subst, nullptr);
     }
   }();
-  return xa_gtyp_het_obl_union(own, xa_gtyp_het_obl_collect(al_list(tval), subst, nullptr));
+  return xa_air_wproof_atoms_union(own, xa_gtyp_het_obl_collect(al_list(tval), subst, nullptr));
 }
 
 /// Type of a `vec-set`/`put` that widens `t0` to the bare vector `wide`: an element-less heterogeneous vector owing
@@ -4761,7 +4744,7 @@ inline std::string al_string_downcase(std::string s) {
     const auto d = al_if(al_is_null(subst), [&]() { return val; }, [&]() { return xa_gtyp_deref(val, subst); });
     if (al_is_null(d)) {
       return al_cons(al_sym("bad"), hn);
-    } else if (al_truthy(xa_gtyp_or_member_p(d, hds))) {
+    } else if (al_truthy(xa_air_h2l_bce_mem_p(d, hds))) {
       return al_cons(hds, hn);
     } else if (hn >= xa_gtyp_or_lim()) {
       return al_cons(al_sym("bad"), hn);
@@ -4866,7 +4849,7 @@ inline std::string al_string_downcase(std::string s) {
       const auto flat = xa_gtyp_quote_flat_list(qv, al_sym("init"), nullptr, nullptr);
       if (!(al_eq(flat, al_sym("fallback")))) {
         return xa_gtyp_quote_cont(flat, kstk, dyn);
-      } else if (al_truthy(xa_proper_list_p(qv))) {
+      } else if (al_truthy(xa_asm_proper_list_p(qv))) {
         return xa_gtyp_quote_eval(
           al_head(qv),
           al_cons(al_list(int64_t{3}, al_sym("init"), nullptr, nullptr, int64_t{0}, al_tail(qv), nullptr), kstk),
@@ -4892,7 +4875,7 @@ inline std::string al_string_downcase(std::string s) {
     const auto d = xa_gtyp_deref(val, subst);
     if (al_is_null(d)) {
       return al_cons(al_sym("bad"), hn);
-    } else if (al_truthy(xa_gtyp_or_member_p(d, hds))) {
+    } else if (al_truthy(xa_air_h2l_bce_mem_p(d, hds))) {
       return al_cons(hds, hn);
     } else if (hn >= xa_gtyp_or_lim()) {
       return al_cons(al_sym("bad"), hn);
@@ -4960,7 +4943,7 @@ inline std::string al_string_downcase(std::string s) {
     }
   }();
   if ((!al_is_null(sval)) && al_equal(sval, acc)) {
-    const auto hr = al_if((al_eq(hds, al_sym("bad")) || al_truthy(xa_gtyp_or_member_p(val, hds))), [&]() { return al_cons(hds, hn); }, [&]() { return xa_gtyp_quote_add_hds_raw(val, al_head(dyn), hds, hn); });
+    const auto hr = al_if((al_eq(hds, al_sym("bad")) || al_truthy(xa_air_h2l_bce_mem_p(val, hds))), [&]() { return al_cons(hds, hn); }, [&]() { return xa_gtyp_quote_add_hds_raw(val, al_head(dyn), hds, hn); });
     return xa_gtyp_quote_elem_next(acc, hasany, al_head(hr), al_tail(hr), todo, rem, dyn, nrm);
   } else {
     const auto subst = al_head(dyn);
@@ -5120,17 +5103,6 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Predicate returning `t` when every element in a raw parameter type list is `nil` (unannotated).
-[[nodiscard]] AlVal xa_gtyp_all_nil_p(auto xs) {
-  if (al_is_null(xs)) {
-    return true;
-  } else if (!al_is_null(al_head(xs))) {
-    return nullptr;
-  } else {
-    return xa_gtyp_all_nil_p(al_tail(xs));
-  }
-}
-
 /// Tests whether a recorded `" ?gfn:"` raw signature has no declared parameter or return type annotations.
 [[nodiscard]] AlVal xa_gtyp_rawsig_untyped_p(auto ghit) {
   return al_or(
@@ -5139,7 +5111,7 @@ inline std::string al_string_downcase(std::string s) {
       return al_and(
         al_is_null(al_tail(ghit)),
         [&]() -> AlVal {
-          return xa_gtyp_all_nil_p(al_head(ghit));
+          return xa_air_opt_kd_all_nil_p(al_head(ghit));
         }
       );
     }
@@ -5258,19 +5230,19 @@ inline std::string al_string_downcase(std::string s) {
       subst,
       [&]() -> AlVal {
         if (al_is_pair(d) && al_equal(al_head(d), "h")) {
-          return xa_gtyp_het_obl_union(acc, xa_gtyp_het_own_obl(d, subst));
+          return xa_air_wproof_atoms_union(acc, xa_gtyp_het_own_obl(d, subst));
         } else if (al_is_null(xa_gtyp_eff_claim_neg_p(d, subst))) {
           return acc;
         } else if (al_is_pair(d) &&
           al_equal(al_head(d), "g") &&
           al_equal(al_nth(int64_t{1}, d), "list") &&
           al_equal(xa_list_len(al_nth(int64_t{2}, d)), int64_t{1})) {
-          return xa_gtyp_het_obl_union(
+          return xa_air_wproof_atoms_union(
             acc,
             al_list(xa_gtyp_resolve_eval(al_head(al_nth(int64_t{2}, d)), subst, nullptr))
           );
         } else {
-          return xa_gtyp_het_obl_union(acc, al_list(xa_gtyp_resolve_eval(d, subst, nullptr)));
+          return xa_air_wproof_atoms_union(acc, al_list(xa_gtyp_resolve_eval(d, subst, nullptr)));
         }
       }()
     );

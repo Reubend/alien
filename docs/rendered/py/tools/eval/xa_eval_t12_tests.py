@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 26 fns, 0 structs | 26 effectful]
+# [Alien pure view (python) | 28 fns, 0 structs | 26 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -8,7 +8,6 @@ class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare sy
 _al_syms = {}
 def sym(s): return _al_syms.setdefault(s, _AlSym(s))
 def al_truthy(x): return x is not None and x is not False  # only nil is false (0, "", [] are true)
-def al_bool(x): return True if x else None  # Alien predicates return True or None (nil)
 def al_equal(a, b):  # equal: structural (bool != int, int != float, NaN != NaN, type-exact dict keys); returns True or None
     if (a is None or a is False) and (b is None or b is False): return True
     if type(a) is not type(b): return None
@@ -25,6 +24,7 @@ def al_equal(a, b):  # equal: structural (bool != int, int != float, NaN != NaN,
     return True if (a is b or a == b) else None
 def al_len(v):  # len: nil -> 0, strings are byte strings (UTF-8 length), vectors/lists by element count
     return 0 if v is None else (len(v.encode("utf-8", "surrogateescape")) if isinstance(v, str) else len(v))
+def al_wrap(x): return ((x + (1 << 60)) & ((1 << 61) - 1)) - (1 << 60)  # fixnum ops wrap at 61 bits
 
 # Suite 18: Wave-T12 evaluator surface features. Each part is a separate assertion group so no self-test
 # function approaches the function size cap.
@@ -2387,19 +2387,79 @@ def xae_test_t12_t21pc():
                                                                                     (
                                                                                         (
                                                                                             (
-                                                                                                al_bool((not al_truthy(xae_t12s_subset_p(["a", "d"], ["c", "b", "a"])))) and
                                                                                                 (
-                                                                                                    al_equal(xae_t12_missing(["a", "b", "c"], ["b"], None), ["a", "c"]) and
                                                                                                     (
-                                                                                                        al_equal(xae_pt_dedup(["str", 1, "str", "bool", 1], None), ["str", 1, "bool"]) and
-                                                                                                        al_equal(xae_xat_unsanitize_loop(
-                                                                                                            xae_xat_sanitize("m/foo-bar_z"),
-                                                                                                            0,
-                                                                                                            al_len(xae_xat_sanitize("m/foo-bar_z")),
-                                                                                                            ""
-                                                                                                        ), "m/foo-bar_z")
+                                                                                                        (
+                                                                                                            (
+                                                                                                                lambda v600:
+                                                                                                                    (
+                                                                                                                        lambda l600:
+                                                                                                                            (
+                                                                                                                                lambda p600:
+                                                                                                                                    (
+                                                                                                                                        lambda pr600:
+                                                                                                                                            (
+                                                                                                                                                (
+                                                                                                                                                    (
+                                                                                                                                                        (
+                                                                                                                                                            xae_assert_err_msg(
+                                                                                                                                                                "t12-lazy-vec-disp-err",
+                                                                                                                                                                "(def g ((x (vec (vec i64) 2))) -> i64 (len x)) (def f ((y (vec (vec i64)))) -> i64 (g y)) 0",
+                                                                                                                                                                "argument to g expected (vec (vec i64) 2), got (vec (vec i64))",
+                                                                                                                                                                xae_make_env()
+                                                                                                                                                            )
+                                                                                                                                                            if al_truthy(xae_assert_run(
+                                                                                                                                                                "t12-deep-pair-type-linear",
+                                                                                                                                                                ("(def f ((x " + pr600 + ")) -> i64 0) (f (cons 1 2))"),
+                                                                                                                                                                0,
+                                                                                                                                                                xae_make_env()
+                                                                                                                                                            ))
+                                                                                                                                                            else None
+                                                                                                                                                        )
+                                                                                                                                                        if al_truthy(xae_assert_run(
+                                                                                                                                                            "t12-deep-pvec-type-linear",
+                                                                                                                                                            ("(def f ((x " + p600 + ")) -> i64 0) (f (pvec-empty))"),
+                                                                                                                                                            0,
+                                                                                                                                                            xae_make_env()
+                                                                                                                                                        ))
+                                                                                                                                                        else None
+                                                                                                                                                    )
+                                                                                                                                                    if al_truthy(xae_assert_run(
+                                                                                                                                                        "t12-deep-list-type-linear",
+                                                                                                                                                        ("(def f ((x " + l600 + ")) -> i64 0) (f nil)"),
+                                                                                                                                                        0,
+                                                                                                                                                        xae_make_env()
+                                                                                                                                                    ))
+                                                                                                                                                    else None
+                                                                                                                                                )
+                                                                                                                                                if al_truthy(xae_assert_run(
+                                                                                                                                                    "t12-deep-vec-type-linear",
+                                                                                                                                                    ("(def f ((x " + v600 + ")) -> i64 0) (f (vec))"),
+                                                                                                                                                    0,
+                                                                                                                                                    xae_make_env()
+                                                                                                                                                ))
+                                                                                                                                                else None
+                                                                                                                                            )
+                                                                                                                                    )(xae_t12_nest_ty("(pair i64 ", 600, "i64", ")"))
+                                                                                                                            )(xae_t12_nest_ty("(pvec ", 600, "i64", ")"))
+                                                                                                                    )(xae_t12_nest_ty("(list ", 600, "i64", ")"))
+                                                                                                            )(xae_t12_nest_ty("(vec ", 600, "i64", ")"))
+                                                                                                            if al_equal(xae_xat_unsanitize_loop(
+                                                                                                                xae_xat_sanitize("m/foo-bar_z"),
+                                                                                                                0,
+                                                                                                                al_len(xae_xat_sanitize("m/foo-bar_z")),
+                                                                                                                ""
+                                                                                                            ), "m/foo-bar_z")
+                                                                                                            else None
+                                                                                                        )
+                                                                                                        if al_equal(xae_pt_dedup(["str", 1, "str", "bool", 1], None), ["str", 1, "bool"])
+                                                                                                        else None
                                                                                                     )
+                                                                                                    if al_equal(xae_t12_missing(["a", "b", "c"], ["b"], None), ["a", "c"])
+                                                                                                    else None
                                                                                                 )
+                                                                                                if (not al_truthy(xae_t12s_subset_p(["a", "d"], ["c", "b", "a"])))
+                                                                                                else None
                                                                                             )
                                                                                             if al_truthy(xae_t12s_subset_p(["a", "c"], ["c", "b", "a"]))
                                                                                             else None
@@ -2567,4 +2627,17 @@ def xae_test_t12_t21pc():
         ))
         else None
     )
+
+# Build a D-deep nested type expression string `pfx...pfx + leaf + sfx...sfx` in O(D) for regression tests.
+# local
+def xae_t12_nest_ty(pfx: str, d: int, leaf: str, sfx: str) -> str:
+    return xae_t12_nest_ty_loop(pfx, d, leaf, sfx, None, None)
+
+# Tail-recursive chunk accumulator for `xae-t12-nest-ty`.
+# local
+def xae_t12_nest_ty_loop(pfx: str, d: int, leaf: str, sfx: str, pfxs: list[str], sfxs: list[str]) -> str:
+    if (d <= 0):
+        return bytes_concat(xae_rev_append(pfxs, cons(leaf, sfxs)))
+    else:
+        return xae_t12_nest_ty_loop(pfx, al_wrap((d - 1)), leaf, sfx, cons(pfx, pfxs), cons(sfx, sfxs))
 

@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 162 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 158 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_mac_mk_progn/1, xa_mac_mk_and_loop/2, xa_mac_mk_and/1, xa_mac_has_true_p/1, xa_mac_mk_or_loop/2, xa_mac_mk_or/1, xa_mac_desugar_list_loop/2, xa_mac_desugar_list/1, xa_mac_pat_is_var_p/1, xa_mac_pat_has_vars_loop/1, xa_mac_pat_has_vars_p/1, xa_mac_pt_vec_items/4, xa_mac_pt_or_items/3, xa_mac_pt_quote/3, xa_mac_pt_eval/6, xa_mac_pt_compound/7, xa_mac_pt_compound_sym/7, xa_mac_pt_cont/5, xa_mac_pb_push_vec/4, xa_mac_adt_fld_proj/4, xa_mac_mfld_hint/5, xa_mac_ty_opaque_p/2, xa_mac_ty_subst_eval/4, xa_mac_ty_subst_cont/4, xa_mac_mvty_note/3, xa_mac_pb_push_adt/6, xa_mac_pb_loop/5, xa_mac_pb_compound/8, xa_mac_pb_compound_sym/8, xa_mac_bind_simple/6, xa_mac_norm_top_else/1, xa_mac_split_match_clause/1, xa_mac_avl_subset_p/2, xa_mac_avl_set_eq_p/2, xa_mac_pat_var_sym_p/3, xa_mac_pat_flat_vars_loop/4, xa_mac_avl_vals_collect/3, xa_mac_avl_vals_stk/2, xa_mac_collect_ors_loop/2, xa_mac_check_or_alts_loop/4, xa_mac_check_one_or/3, xa_mac_check_or_list_loop/3, xa_mac_check_or_vars_pat/3, xa_mac_pat_has_or_vars_loop/3, xa_mac_pat_has_or_vars_p/3, xa_mac_pat_plug_or_alts/3, xa_mac_pat_plug_ctx/2, xa_mac_pat_find_or/3, xa_mac_pat_find_or_cont/3, xa_mac_pat_dist_ors/3, xa_mac_strs_to_syms/2, xa_mac_mk_nils/2, xa_mac_vec_pack_bnds/4, xa_mac_or_vals_loop/7, xa_mac_adt_or_tests/5, xa_mac_or_mv_slots/4, xa_mac_or_selected_arm/6, xa_mac_or_bind_once/11, xa_mac_pat_bind/6, xa_mac_match_clause_one/9, xa_mac_match_scls_loop/6, xa_mac_split_all_clauses/2, xa_mac_proper_list_p/1, xa_mac_adt_detect_pat/2, xa_mac_adt_detect/2, xa_mac_has_any_adt_pat/2, xa_mac_has_any_adt_p/2, xa_mac_has_any_adt_recv/2, xa_mac_adt_pat_in_list_p/2, xa_mac_adt_simple_fields_p/2, xa_mac_adt_norm_scls/2, xa_mac_adt_build_bnds/6, xa_mac_mat_is_wild_p/2, xa_mac_mat_row_wild_p/2, xa_mac_mat_any_wild_row_p/2, xa_mac_mat_mk_wilds/2, xa_mac_mat_replace_col/4, xa_mac_mat_flat_ors/2, xa_mac_mat_expand_col_alts/4, xa_mac_mat_expand_col_rows/3, xa_mac_mat_col_has_nonwild_p/3, xa_mac_mat_find_col/4, xa_mac_fn_tparam_p/2, xa_mac_mat_resolve/2, xa_mac_mat_targ_for/4, xa_mac_mat_subst_eval/4, xa_mac_mat_subst_cont/4, xa_mac_mat_field_domains/5, xa_mac_mat_spec_rows/6, xa_mac_mat_push_vmeta/8, xa_mac_mat_exhaust_loop/2, xa_mac_adt_ung_vrows/3, xa_mac_adt_ung_subs_rows/2, xa_mac_scrut_rawt/2, xa_mac_scrut_targs/3, xa_mac_adt_check_exhaust/6, xa_mac_adt_or_check2/9, xa_mac_adt_validate_scls/8, xa_mac_adt_pat_has_wild_loop/2, xa_mac_adt_split_wilds/3, xa_mac_adt_collect_sub_or/6, xa_mac_adt_collect_subs/3, xa_mac_adt_fields_eval/6, xa_mac_adt_fields_push/6, xa_mac_adt_fields_bnds/4, xa_mac_adt_fields_has_or_vars_p/2, xa_mac_adt_sub_one_flat/8, xa_mac_adt_sub_or_vals/6, xa_mac_adt_sub_disj_args/2, xa_mac_adt_sub_one/8, xa_mac_count_nodes_spine/4, xa_mac_count_nodes_lim/3, xa_mac_sbx_chk/2, xa_mac_adt_subchain_loop/5, xa_mac_adt_build_arms/7, xa_mac_pat_dup_push_or/5, xa_mac_pat_dup_loop/8, xa_mac_check_clause_dups/3, xa_mac_adt_or_multi_p/2, xa_mac_adt_needs_sequential_or_p/2, xa_mac_count_sym_loop/3, xa_mac_subst_sym_eval/4, xa_mac_subst_sym_cont/4, xa_mac_expand_match/4, xa_mac_expand_match_base/4, xa_mac_rw_list/4, xa_mac_rw_clauses/4, xa_mac_rw_bnd_type_in/2, xa_mac_rw_bnd_unique_in/2, xa_mac_rw_let/5, xa_mac_rw_cond/5, xa_mac_parse_recv_raw/4, xa_mac_recv_to_clauses_loop/2, xa_mac_recv_to_clauses/1, xa_mac_adt_detect_recv/2, xa_mac_recv_split_after/2, xa_mac_recv_stash_expr/2, xa_mac_recv_guard_wrap/3, xa_mac_recv_has_guard_p/1, xa_mac_recv_pvars/3, xa_mac_recv_gen_caps/3, xa_mac_recv_cap_setqs/3, xa_mac_recv_acc_capbnds/2, xa_mac_recv_zip_bnds/3, xa_mac_recv_rebind_body/3, xa_mac_recv_build_dispatch_loop/3, xa_mac_recv_build_dispatch/4, xa_mac_recv_clauses_loop/10, xa_mac_recv_drain_exprs/8, xa_mac_expand_recv_match/3, xa_mac_par_validate_bnds/2, xa_mac_par_build_thunks/4, xa_mac_par_build_extracts/5, xa_mac_rw_par_let/4, xa_mac_rw_future/4, xa_mac_thread_bad_head_p/1, xa_chk_shape_thread_steps/1, xa_mac_thread_apply/2, xa_mac_thread_build/3, xa_mac_rw_thread/4, xa_mac_rw_clauses_mode/5]).
+-export([xa_mac_mk_progn/1, xa_mac_mk_and_loop/2, xa_mac_mk_and/1, xa_mac_has_true_p/1, xa_mac_mk_or_loop/2, xa_mac_mk_or/1, xa_mac_desugar_list_loop/2, xa_mac_desugar_list/1, xa_mac_pat_is_var_p/1, xa_mac_pat_has_vars_loop/1, xa_mac_pat_has_vars_p/1, xa_mac_pt_vec_items/4, xa_mac_pt_or_items/3, xa_mac_pt_quote/3, xa_mac_pt_eval/6, xa_mac_pt_compound/7, xa_mac_pt_compound_sym/7, xa_mac_pt_cont/5, xa_mac_pb_push_vec/4, xa_mac_adt_fld_proj/4, xa_mac_mfld_hint/5, xa_mac_ty_opaque_p/2, xa_mac_ty_subst_eval/4, xa_mac_ty_subst_cont/4, xa_mac_mvty_note/3, xa_mac_pb_push_adt/6, xa_mac_pb_loop/5, xa_mac_pb_compound/8, xa_mac_pb_compound_sym/8, xa_mac_bind_simple/6, xa_mac_norm_top_else/1, xa_mac_split_match_clause/1, xa_mac_avl_subset_p/2, xa_mac_avl_set_eq_p/2, xa_mac_pat_var_sym_p/3, xa_mac_pat_flat_vars_loop/4, xa_mac_avl_vals_collect/3, xa_mac_avl_vals_stk/2, xa_mac_collect_ors_loop/2, xa_mac_check_or_alts_loop/4, xa_mac_check_one_or/3, xa_mac_check_or_list_loop/3, xa_mac_check_or_vars_pat/3, xa_mac_pat_has_or_vars_loop/3, xa_mac_pat_has_or_vars_p/3, xa_mac_pat_plug_or_alts/3, xa_mac_pat_plug_ctx/2, xa_mac_pat_find_or/3, xa_mac_pat_find_or_cont/3, xa_mac_pat_dist_ors/3, xa_mac_strs_to_syms/2, xa_mac_mk_nils/2, xa_mac_vec_pack_bnds/4, xa_mac_or_vals_loop/7, xa_mac_adt_or_tests/5, xa_mac_or_mv_slots/4, xa_mac_or_selected_arm/6, xa_mac_or_bind_once/11, xa_mac_pat_bind/6, xa_mac_match_clause_one/9, xa_mac_match_scls_loop/6, xa_mac_split_all_clauses/2, xa_mac_adt_detect_pat/2, xa_mac_adt_detect/2, xa_mac_has_any_adt_pat/2, xa_mac_has_any_adt_p/2, xa_mac_has_any_adt_recv/2, xa_mac_adt_pat_in_list_p/2, xa_mac_adt_simple_fields_p/2, xa_mac_adt_norm_scls/2, xa_mac_adt_build_bnds/6, xa_mac_mat_is_wild_p/2, xa_mac_mat_row_wild_p/2, xa_mac_mat_any_wild_row_p/2, xa_mac_mat_mk_wilds/2, xa_mac_mat_replace_col/4, xa_mac_mat_flat_ors/2, xa_mac_mat_expand_col_alts/4, xa_mac_mat_expand_col_rows/3, xa_mac_mat_col_has_nonwild_p/3, xa_mac_mat_find_col/4, xa_mac_fn_tparam_p/2, xa_mac_mat_resolve/2, xa_mac_mat_targ_for/4, xa_mac_mat_subst_eval/4, xa_mac_mat_subst_cont/4, xa_mac_mat_field_domains/5, xa_mac_mat_spec_rows/6, xa_mac_mat_push_vmeta/8, xa_mac_mat_exhaust_loop/2, xa_mac_adt_ung_vrows/3, xa_mac_scrut_rawt/2, xa_mac_scrut_targs/3, xa_mac_adt_check_exhaust/6, xa_mac_adt_or_check2/9, xa_mac_adt_validate_scls/8, xa_mac_adt_pat_has_wild_loop/2, xa_mac_adt_split_wilds/3, xa_mac_adt_collect_sub_or/6, xa_mac_adt_collect_subs/3, xa_mac_adt_fields_eval/6, xa_mac_adt_fields_push/6, xa_mac_adt_fields_bnds/4, xa_mac_adt_fields_has_or_vars_p/2, xa_mac_adt_sub_one_flat/8, xa_mac_adt_sub_or_vals/6, xa_mac_adt_sub_one/8, xa_mac_count_nodes_spine/4, xa_mac_count_nodes_lim/3, xa_mac_sbx_chk/2, xa_mac_adt_subchain_loop/5, xa_mac_adt_build_arms/7, xa_mac_pat_dup_push_or/5, xa_mac_pat_dup_loop/8, xa_mac_check_clause_dups/3, xa_mac_adt_or_multi_p/2, xa_mac_adt_needs_sequential_or_p/2, xa_mac_count_sym_loop/3, xa_mac_subst_sym_eval/4, xa_mac_subst_sym_cont/4, xa_mac_expand_match/4, xa_mac_expand_match_base/4, xa_mac_rw_list/4, xa_mac_rw_clauses/4, xa_mac_rw_bnd_type_in/2, xa_mac_rw_bnd_unique_in/2, xa_mac_rw_let/5, xa_mac_rw_cond/5, xa_mac_parse_recv_raw/4, xa_mac_recv_to_clauses_loop/2, xa_mac_recv_to_clauses/1, xa_mac_adt_detect_recv/2, xa_mac_recv_split_after/2, xa_mac_recv_stash_expr/2, xa_mac_recv_guard_wrap/3, xa_mac_recv_has_guard_p/1, xa_mac_recv_pvars/3, xa_mac_recv_gen_caps/3, xa_mac_recv_cap_setqs/3, xa_mac_recv_acc_capbnds/2, xa_mac_recv_rebind_body/3, xa_mac_recv_build_dispatch_loop/3, xa_mac_recv_build_dispatch/4, xa_mac_recv_clauses_loop/10, xa_mac_recv_drain_exprs/8, xa_mac_expand_recv_match/3, xa_mac_par_validate_bnds/2, xa_mac_par_build_thunks/4, xa_mac_par_build_extracts/5, xa_mac_rw_par_let/4, xa_mac_rw_future/4, xa_mac_thread_bad_head_p/1, xa_chk_shape_thread_steps/1, xa_mac_thread_apply/2, xa_mac_thread_build/3, xa_mac_rw_thread/4, xa_mac_rw_clauses_mode/5]).
 
 %% Wraps multiple forms in `progn`, returning `nil` or the single form directly when no wrapper is needed.
 xa_mac_mk_progn(Xs) ->
@@ -710,7 +710,7 @@ xa_mac_norm_top_else(Pat) ->
 
 %% Splits a `match` clause `(pat [:when guard] body...)` into `(pat has-guard guard body)` and validates its shape.
 xa_mac_split_match_clause(Cl) ->
-    case (al_null((is_list(Cl) andalso Cl =/= [])) orelse al_null(xa_mac_proper_list_p(Cl))) of
+    case (al_null((is_list(Cl) andalso Cl =/= [])) orelse al_null(xa_asm_proper_list_p(Cl))) of
         true -> error("Match error: invalid match clause");
         false ->
             Pat = xa_mac_norm_top_else(al_car(Cl)),
@@ -862,7 +862,7 @@ xa_mac_check_or_alts_loop(Alts, Ref, AllowAdt, Stbl) ->
 
 %% Validates one `or`-pattern is a non-empty proper list whose alternatives all bind identical variables.
 xa_mac_check_one_or(Args, AllowAdt, Stbl) ->
-    case (al_null(xa_mac_proper_list_p(Args)) orelse (Args =:= nil orelse Args =:= [])) of
+    case (al_null(xa_asm_proper_list_p(Args)) orelse (Args =:= nil orelse Args =:= [])) of
         true -> error("Match error: invalid or-pattern");
         false ->
             Ref = xa_mac_pat_flat_vars_loop([al_car(Args)], AllowAdt, Stbl, nil),
@@ -1190,16 +1190,6 @@ xa_mac_split_all_clauses(Clauses, Acc) ->
         false -> xa_mac_split_all_clauses(al_cdr(Clauses), al_cons(xa_mac_split_match_clause(al_car(Clauses)), Acc))
     end.
 
-%% Tail-recursive proper-list predicate used across `match` and ADT pattern validation.
-xa_mac_proper_list_p(Xs) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> true;
-        false -> case (is_list(Xs) andalso Xs =/= []) of
-            true -> xa_mac_proper_list_p(al_cdr(Xs));
-            false -> nil
-        end
-    end.
-
 %% Explicit-stack scan finding whether a top-level pattern (including `or` branches) names an ADT variant.
 xa_mac_adt_detect_pat(Stk, Stbl) ->
     case (Stk =:= nil orelse Stk =:= []) of
@@ -1213,7 +1203,7 @@ xa_mac_adt_detect_pat(Stk, Stbl) ->
                     true ->
                         xa_mac_adt_detect_pat(
                             xa_append_fast(
-                                case al_truthy(xa_mac_proper_list_p(al_cdr(Pat))) of
+                                case al_truthy(xa_asm_proper_list_p(al_cdr(Pat))) of
                                     true -> al_cdr(Pat);
                                     false -> nil
                                 end,
@@ -1279,7 +1269,7 @@ xa_mac_has_any_adt_pat(Stk, Stbl) ->
                         true -> true;
                         false -> xa_mac_has_any_adt_pat(
                             xa_append_fast(
-                                case al_truthy(xa_mac_proper_list_p(al_cdr(Pat))) of
+                                case al_truthy(xa_asm_proper_list_p(al_cdr(Pat))) of
                                     true -> al_cdr(Pat);
                                     false -> nil
                                 end,
@@ -1544,7 +1534,7 @@ xa_mac_mat_resolve(Rt, Stbl) ->
             false -> case ((is_list(Rt) andalso Rt =/= []) andalso
                 is_atom(al_car(Rt)) andalso
                 (not al_null(al_car(Rt))) andalso
-                al_truthy(xa_proper_list_p(Rt))) of
+                al_truthy(xa_asm_proper_list_p(Rt))) of
                 true -> D_1 = xa_sb_get_val(("__data_type:" ++ string:lowercase(al_str(al_car(Rt)))), Stbl),
                 case (D_1 =:= nil orelse D_1 =:= []) of
                     true -> nil;
@@ -1596,7 +1586,7 @@ xa_mac_mat_subst_eval(Rt, Tps, Targs, Kstk) ->
         );
         false -> case ((is_list(Rt) andalso Rt =/= []) andalso
             al_pairp(al_cdr(Rt)) andalso
-            al_truthy(xa_proper_list_p(Rt))) of
+            al_truthy(xa_asm_proper_list_p(Rt))) of
             true -> xa_mac_mat_subst_eval(
                 al_car(al_cdr(Rt)),
                 Tps,
@@ -1739,15 +1729,8 @@ xa_mac_adt_ung_vrows(Scls, Vn, Acc) ->
                 true -> xa_mac_adt_ung_vrows(al_cdr(Scls), Vn, Acc);
                 false ->
                     Subs = xa_mac_adt_collect_subs([Scl], Vn, nil),
-                    xa_mac_adt_ung_vrows(al_cdr(Scls), Vn, xa_mac_adt_ung_subs_rows(Subs, Acc))
+                    xa_mac_adt_ung_vrows(al_cdr(Scls), Vn, xa_ffi_cstr_uc_lbls(Subs, Acc))
             end
-    end.
-
-%% Extracts field-pattern lists from collected unguarded variant sub-clauses into pattern-matrix rows.
-xa_mac_adt_ung_subs_rows(Subs, Acc) ->
-    case (Subs =:= nil orelse Subs =:= []) of
-        true -> Acc;
-        false -> xa_mac_adt_ung_subs_rows(al_cdr(Subs), al_cons(al_nth(0, al_car(Subs)), Acc))
     end.
 
 %% Declared raw type of a scrutinee naming a typed, never-rebound parameter of the enclosing definition (see
@@ -1817,7 +1800,7 @@ xa_mac_adt_or_check2(Stk, Tname, Stbl, Hasg, Preseen, Seen, Seenpats, Owild, Oha
                 false -> case ((is_list(P) andalso P =/= []) andalso is_atom(al_car(P))) of
                     true -> Hn = string:lowercase(al_str(al_car(P))),
                     Fargs = al_cdr(P),
-                    case al_null(xa_mac_proper_list_p(Fargs)) of
+                    case al_null(xa_asm_proper_list_p(Fargs)) of
                         true -> error("Match error: invalid pattern list in data match");
                         false -> case (Hn =:= "or") of
                             true -> case (Fargs =:= nil orelse Fargs =:= []) of
@@ -1926,7 +1909,7 @@ xa_mac_adt_validate_scls(Scls, Tname, Stbl, Seen, Seenpats, Haswild, Sawgwild, C
                 false -> case ((is_list(Pat) andalso Pat =/= []) andalso is_atom(al_car(Pat))) of
                     true -> Hn = string:lowercase(al_str(al_car(Pat))),
                     Fargs = al_cdr(Pat),
-                    case al_null(xa_mac_proper_list_p(Fargs)) of
+                    case al_null(xa_asm_proper_list_p(Fargs)) of
                         true -> error("Match error: invalid pattern list in data match");
                         false -> case (Hn =:= "or") of
                             true -> case (Fargs =:= nil orelse Fargs =:= []) of
@@ -2248,20 +2231,13 @@ xa_mac_adt_sub_or_vals(Rfpats, Vsym, SuccVals, Stbl, Gid, Acc) ->
             xa_mac_adt_sub_or_vals(al_cdr(Rfpats), Vsym, SuccVals, Stbl, Gid2, Nacc)
     end.
 
-%% Strips the temporary `__xa_flds` wrapper symbol from distributed ADT field-list disjuncts.
-xa_mac_adt_sub_disj_args(Fdisjs, Acc) ->
-    case (Fdisjs =:= nil orelse Fdisjs =:= []) of
-        true -> lists:reverse(Acc);
-        false -> xa_mac_adt_sub_disj_args(al_cdr(Fdisjs), al_cons(al_cdr(al_car(Fdisjs)), Acc))
-    end.
-
 %% Lowers one ADT variant sub-clause, routing variable-bearing field `or`-patterns through `xa-mac-or-bind-once`.
 xa_mac_adt_sub_one(Fargs, Hasg, Guard, Body, Vsym, Stbl, Gid, NextAcc) ->
     case al_null(xa_mac_adt_fields_has_or_vars_p(Fargs, Stbl)) of
         true -> xa_mac_adt_sub_one_flat(Fargs, Hasg, Guard, Body, Vsym, Stbl, Gid, NextAcc);
         false ->
             Fpat = al_cons('__xa_flds', Fargs),
-            Fdisjs = xa_mac_adt_sub_disj_args(xa_mac_pat_dist_ors([Fpat], nil, 0), nil),
+            Fdisjs = xa_air_opt_par_strip_idx(xa_mac_pat_dist_ors([Fpat], nil, 0), nil),
             Vnames = lists:reverse(xa_mac_avl_vals_stk([xa_mac_pat_flat_vars_loop(Fargs, true, Stbl, nil)], nil)),
             xa_mac_or_bind_once(Fdisjs, Vsym, true, Vnames, Hasg, Guard, Body, NextAcc, Stbl, Gid, true)
     end.
@@ -2426,7 +2402,7 @@ xa_mac_pat_dup_loop(Stk, Seen, Alts, AllowAdt, Stbl, Brcnt, Orsteps, Steps) ->
                                 true -> xa_mac_pat_dup_loop(Rem, Seen, Alts, AllowAdt, Stbl, Brcnt, Orsteps, Nsteps);
                                 false ->
                                     Hn = string:lowercase(al_str(Hd)),
-                                    case al_null(xa_proper_list_p(al_cdr(P))) of
+                                    case al_null(xa_asm_proper_list_p(al_cdr(P))) of
                                         true -> error(case (Hn =:= "or") of
     true -> "match: invalid or pattern";
     false -> "match: invalid pattern list"
@@ -2847,7 +2823,7 @@ xa_mac_parse_recv_raw(Clauses, SeenAfter, Pcls, AfterSpec) ->
         false -> case al_null((is_list(Clauses) andalso Clauses =/= [])) of
             true -> error("Malformed recv-match: improper argument list");
             false -> Cl = al_car(Clauses),
-            case (al_null((is_list(Cl) andalso Cl =/= [])) orelse al_null(xa_proper_list_p(Cl))) of
+            case (al_null((is_list(Cl) andalso Cl =/= [])) orelse al_null(xa_asm_proper_list_p(Cl))) of
                 true -> error("recv-match: invalid clause");
                 false -> case al_truthy(SeenAfter) of
                     true -> error("recv-match: :after clause must be last");
@@ -3078,18 +3054,11 @@ xa_mac_recv_acc_capbnds(Caps, Acc) ->
         false -> xa_mac_recv_acc_capbnds(al_cdr(Caps), al_cons([al_car(Caps), nil], Acc))
     end.
 
-%% Zips pattern variable symbols and capture temps into `((v1 cap1) ...)` let-bindings.
-xa_mac_recv_zip_bnds(Pvars, Caps, Acc) ->
-    case (Pvars =:= nil orelse Pvars =:= []) of
-        true -> lists:reverse(Acc);
-        false -> xa_mac_recv_zip_bnds(al_cdr(Pvars), al_cdr(Caps), al_cons([al_car(Pvars), al_car(Caps)], Acc))
-    end.
-
 %% Wraps a clause body in a `let` rebinding pattern variables from their capture temporaries.
 xa_mac_recv_rebind_body(Pvars, Caps, Bexpr) ->
     case (Pvars =:= nil orelse Pvars =:= []) of
         true -> Bexpr;
-        false -> ['let', xa_mac_recv_zip_bnds(Pvars, Caps, nil), Bexpr]
+        false -> ['let', xa_air_l_ap_binds(Pvars, Caps, nil), Bexpr]
     end.
 
 %% Tail-recursively folds reversed dispatch entries into an `if`-chain dispatching on `armsym`.
@@ -3465,7 +3434,7 @@ xa_mac_par_validate_bnds(Bnds, Stbl) ->
         false ->
             B = al_car(Bnds),
             case (al_null((is_list(B) andalso B =/= [])) orelse
-                al_null(xa_proper_list_p(B)) orelse
+                al_null(xa_asm_proper_list_p(B)) orelse
                 al_null(al_pairp(al_cdr(B))) orelse
                 (not al_null(al_cdr(al_cdr(B))))) of
                 true -> error("par-let: expected bindings and body");
@@ -3516,9 +3485,9 @@ xa_mac_par_build_extracts(Lhss, Gsym, Idx, Stbl, Acc) ->
 %% Explicit-stack macro rewriter lowering `par-let` into parallel thunk execution via `__xa_par_run`.
 xa_mac_rw_par_let(Args, Kstk, Stbl, Gid) ->
     case (al_null((is_list(Args) andalso Args =/= [])) orelse
-        al_null(xa_proper_list_p(Args)) orelse
+        al_null(xa_asm_proper_list_p(Args)) orelse
         al_null(al_pairp(al_cdr(Args))) orelse
-        al_null(xa_proper_list_p(al_car(Args)))) of
+        al_null(xa_asm_proper_list_p(al_car(Args)))) of
         true -> error("par-let: expected bindings and body");
         false ->
             Bnds = al_car(Args),
@@ -3535,7 +3504,7 @@ xa_mac_rw_par_let(Args, Kstk, Stbl, Gid) ->
 %% Explicit-stack macro rewriter validating 1-arg `(future e)` and lowering it to `(__xa_future (lambda () e))`.
 xa_mac_rw_future(Args, Kstk, Stbl, Gid) ->
     case (al_null((is_list(Args) andalso Args =/= [])) orelse
-        al_null(xa_proper_list_p(Args)) orelse
+        al_null(xa_asm_proper_list_p(Args)) orelse
         (not al_null(al_cdr(Args)))) of
         true -> error("future expects 1 argument");
         false -> xa_mac_rw_eval(al_car(Args), al_cons([10], Kstk), Stbl, Gid)
@@ -3638,7 +3607,7 @@ xa_mac_thread_build(Steps, Tsym, Acc) ->
 
 %% Expands `->>` thread-last pipelines with sandbox size checks and recursively expands the result.
 xa_mac_rw_thread(Args, Kstk, Stbl, Gid) ->
-    case (al_null((is_list(Args) andalso Args =/= [])) orelse al_null(xa_proper_list_p(Args))) of
+    case (al_null((is_list(Args) andalso Args =/= [])) orelse al_null(xa_asm_proper_list_p(Args))) of
         true -> error("Syntax error: ->> requires at least 1 argument");
         false ->
             _Chk = xa_chk_shape_thread_steps(al_cdr(Args)),

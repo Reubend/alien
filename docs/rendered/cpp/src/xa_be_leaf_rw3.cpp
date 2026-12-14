@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 179 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 178 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -479,7 +479,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
 [[nodiscard]] AlVal xa_be_leaf_rw_r5u64_cons_v(auto ref, auto an, auto v);
 [[nodiscard]] AlVal xa_be_leaf_rw_r5u64_words(auto ss, auto acc);
 [[nodiscard]] AlVal xa_be_leaf_rw_r5u64_guards(auto ref, auto ws, auto acc);
-[[nodiscard]] AlVal xa_be_leaf_rw_r5u64_guard_has_p(auto gs, auto hn);
 [[nodiscard]] AlVal xa_be_leaf_rw_r5u64_lt0s(auto ref, auto v, auto ns);
 [[nodiscard]] AlVal xa_be_leaf_rw_r5u64_mods(auto ref, auto an, auto v, auto ns);
 [[nodiscard]] AlVal xa_be_leaf_rw_r5u64_mods_sw(auto m);
@@ -4076,25 +4075,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
     return xa_be_leaf_rw_r5u64_guards(
       ref,
       al_tail(ws),
-      [&]() -> AlVal {
-        if (al_truthy(g) &&
-          (!(al_truthy(xa_be_leaf_rw_r5u64_guard_has_p(acc, al_nth(int64_t{0}, g)))))) {
-          return al_cons(g, acc);
-        } else {
-          return acc;
-        }
-      }()
+      al_if((al_truthy(g) && (!(al_truthy(xa_air_attr_has_key_p(acc, al_nth(int64_t{0}, g)))))), [&]() { return al_cons(g, acc); }, [&]() { return acc; })
     );
-  }
-}
-
-[[nodiscard]] AlVal xa_be_leaf_rw_r5u64_guard_has_p(auto gs, auto hn) {
-  if (al_is_null(gs)) {
-    return nullptr;
-  } else if (al_equal(al_nth(int64_t{0}, al_head(gs)), hn)) {
-    return true;
-  } else {
-    return xa_be_leaf_rw_r5u64_guard_has_p(al_tail(gs), hn);
   }
 }
 

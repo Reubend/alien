@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 178 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 175 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -75,17 +75,6 @@ fn xa_air_opt_h_rpreds(preds: Val, rpo_num: Val) -> Val {
         }
     } else {
         xa_air_opt_h_filter_rpreds(preds, rpo_num, None)
-    }
-}
-
-/// Checks whether every reachable predecessor has finished single-pass RPO fact propagation.
-pub fn xa_air_opt_h_all_done_p(preds: Val, done_m: Val) -> Val {
-    if preds.is_none() {
-        true
-    } else if (!done_m.contains_key(head(preds))) {
-        None
-    } else {
-        xa_air_opt_h_all_done_p(tail(preds), done_m)
     }
 }
 
@@ -1306,7 +1295,7 @@ pub fn xa_air_opt_h_lh_scan_rpo(rpo: Val, blocks: Val, preds_m: Val, in_edges_m:
         } else {
             xa_air_opt_h_rpreds(preds_m.get(b), rpo_num)
         };
-        let all_done = (if rpreds.is_none() { None } else { xa_air_opt_h_all_done_p(rpreds, exit_m) });
+        let all_done = (if rpreds.is_none() { None } else { xa_air_pwf_ro_cs_in_p(rpreds, exit_m) });
         let in_fm = (if (b == 0) { xa_air_opt_h_seed_params(bparams, xa_air_opt_fmap_empty()) } else { (if al_truthy(&(is_handler)) { {
             let epf = xa_air_opt_h_collect_in_param_facts(in_edges, bparams, exit_m, HashMap::new(), None);
             let pfm = xa_air_opt_h_apply_edge_pfacts(bparams, epf, xa_air_opt_fmap_empty());
@@ -1516,7 +1505,7 @@ fn xa_air_opt_h_facts_rpo_loop(rpo: Val, blocks: Vec<Val>, preds_m: Val, in_edge
         } else {
             xa_air_opt_h_rpreds(preds_m.get(b), rpo_num)
         };
-        let all_done = (if rpreds.is_none() { None } else { xa_air_opt_h_all_done_p(rpreds, exit_m) });
+        let all_done = (if rpreds.is_none() { None } else { xa_air_pwf_ro_cs_in_p(rpreds, exit_m) });
         let lpreds = if (al_truthy(&(all_done)) && (live_m.len() > 0)) {
             xa_air_opt_h_live_preds(rpreds, live_m, bname, None)
         } else {
@@ -3007,7 +2996,7 @@ pub fn xa_air_opt_h_inline_dsts_match_p(dsts: Val, frets: Val) -> Val {
     } else if (dsts.is_none() || frets.is_none()) {
         None
     } else {
-        if al_truthy(&(xa_air_type_eq_p(xa_air_v_dst_type(head(dsts)), head(frets)))) {
+        if al_truthy(&(xa_air_type_eq_p(xa_air_v_param_type(head(dsts)), head(frets)))) {
             xa_air_opt_h_inline_dsts_match_p(tail(dsts), tail(frets))
         } else {
             None
@@ -3093,7 +3082,7 @@ pub fn xa_air_opt_h_inline_rename_dsts(cdsts: Val, inst_facts: Val, op: Val, use
     } else {
         let d = head(cdsts);
         let dname = xa_air_v_dst_name(d);
-        let dty = xa_air_v_dst_type(d);
+        let dty = xa_air_v_param_type(d);
         let fr = xa_air_opt_fresh_var(concat(dname, "_i"), cnt, used_names);
         let ndname = head(fr);
         let ncnt = tail(fr);
@@ -3133,7 +3122,7 @@ pub fn xa_air_opt_h_inline_bind_rets(dsts: Val, srets: Val, src: Val, ret_subst:
     } else {
         let d = head(dsts);
         let dname = xa_air_v_dst_name(d);
-        let dty = xa_air_v_dst_type(d);
+        let dty = xa_air_v_param_type(d);
         let r = head(srets);
         if al_eq(xa_air_v_op_tag(r), sym("var")) {
             xa_air_opt_h_inline_bind_rets(tail(dsts), tail(srets), src, map_put(ret_subst, dname, r), acc, emitted)
@@ -3582,7 +3571,7 @@ pub fn xa_air_opt_h_inline_mv_slot_facts(fix_bs: Val, dsts: Val, acc: Val) -> Va
         xa_air_opt_h_inline_mv_slot_facts((if pairp(fix_bs) { tail(fix_bs) } else { None }), tail(dsts), cons(
             if (pairp(fix_bs) &&
                     al_truthy(&(head(fix_bs))) &&
-                    (xa_air_v_dst_type(head(dsts)).to_string() == "val")) {
+                    (xa_air_v_param_type(head(dsts)).to_string() == "val")) {
                 vec!["fix"]
             } else {
                 None
@@ -3613,7 +3602,7 @@ pub fn xa_air_opt_h_inline_post_params(dsts: Val, per_slot_facts: Val, acc: Val)
     } else {
         let d0 = head(dsts);
         let sf = (if pairp(per_slot_facts) { head(per_slot_facts) } else { None });
-        xa_air_opt_h_inline_post_params(tail(dsts), (if pairp(per_slot_facts) { tail(per_slot_facts) } else { None }), cons(vec![xa_air_v_dst_name(d0), xa_air_v_dst_type(d0), sf], acc))
+        xa_air_opt_h_inline_post_params(tail(dsts), (if pairp(per_slot_facts) { tail(per_slot_facts) } else { None }), cons(vec![xa_air_v_dst_name(d0), xa_air_v_param_type(d0), sf], acc))
     }
 }
 
@@ -3840,15 +3829,6 @@ pub fn xa_air_opt_h_inline_rpo_loop(rpo: Val, blocks: Val, orig_nb: Val, caller_
     }
 }
 
-/// Converts a block vector into a reversed list for O(N) appending of newly cloned inline blocks.
-pub fn xa_air_opt_vec_to_rev_list(v: Val, i: Val, n: Val, acc: Val) -> Val {
-    if (i >= n) {
-        acc
-    } else {
-        xa_air_opt_vec_to_rev_list(v, al_wrap((i + 1)), n, cons(al_vec_ref(v, i), acc))
-    }
-}
-
 /// Appends newly cloned callee and continuation blocks in ID order onto the caller's block vector.
 pub fn xa_air_opt_h_inline_append_extra(b: Val, end_b: Val, extra_blks_m: Val, acc: Val) -> Val {
     if (b >= end_b) {
@@ -3902,7 +3882,7 @@ pub fn xa_air_opt_h_inline_fn(fn_: Val, cand_map: Val, fn_fix_m: Val) -> Val {
             let blks1 = if (extra_blks_m.len() == 0) {
                 blks0
             } else {
-                xa_air_opt_h_inline_append_extra(nb, end_bid, extra_blks_m, xa_air_opt_vec_to_rev_list(blks0, 0, blks0.len(), None))
+                xa_air_opt_h_inline_append_extra(nb, end_bid, extra_blks_m, xa_air_l_small_vec_push(blks0, 0, blks0.len(), None))
             };
             let blks2 = if (ret_subst.len() == 0) {
                 blks1
@@ -4067,7 +4047,7 @@ pub fn xa_air_opt_h_tc_devirt_blk(blk: Val, caller_name: Val, caller_caps: Val, 
             let cattrs = (if (nr >= 2) { vec![vec!["mv-exact", true]] } else { None });
             let call_ins = xa_air_mk_inst(nth(0, dr), "call", targs, None, tsrc, cattrs);
             let old_insts = xa_air_blk_insts(blk);
-            let new_insts = xa_air_list_to_vec(reverse(cons(call_ins, xa_air_opt_vec_to_rev_list(old_insts, 0, old_insts.len(), None))));
+            let new_insts = xa_air_list_to_vec(reverse(cons(call_ins, xa_air_l_small_vec_push(old_insts, 0, old_insts.len(), None))));
             let new_term = xa_air_mk_term("ret", nth(1, dr), tsrc, None);
             let new_blk = xa_air_mk_blk(
                 xa_air_blk_id(blk),
@@ -4128,8 +4108,7 @@ pub fn xa_air_opt_h_tc_devirt_fn(fn_: Val, cand_map: Val) -> Val {
 }
 
 /// At -O2 (`loop-opt`), fold + simplify single-pred block params/merges on changed functions.
-// local
-fn xa_air_opt_h_inline_fold_one(fn_: Val) -> Val {
+pub fn xa_air_opt_h_inline_fold_one(fn_: Val) -> Val {
     let f1 = xa_air_opt_h_fn_with_literals(fn_, None);
     let bs = xa_air_fn_blocks(f1);
     let nb = bs.len();
@@ -4253,7 +4232,7 @@ pub fn xa_air_opt_h_known_clo_inst(ins: Val, caller: Val, targets: Val) -> Val {
         if (pairp(cargs) &&
             pairp(dsts) &&
             tail(dsts).is_none() &&
-            (xa_air_v_dst_type(head(dsts)) == "val") &&
+            (xa_air_v_param_type(head(dsts)) == "val") &&
             al_truthy(&(xa_air_opt_h_known_clo_attrs_p(xa_air_inst_attrs(ins))))) {
             let direct = xa_air_opt_h_known_clo_call(cargs, caller, targets);
             if direct.is_none() {
@@ -4590,15 +4569,6 @@ pub fn xa_air_opt_h_passthru_core(blocks: Val) -> Val {
     }
 }
 
-/// Registers newly appended PRE edge-split blocks into `blkidx` without scanning unchanged blocks.
-pub fn xa_air_opt_h_pre_blkidx(blocks: Val, i: Val, nb: Val, blkidx: Val) -> Val {
-    if (i >= nb) {
-        blkidx
-    } else {
-        xa_air_opt_h_pre_blkidx(blocks, al_wrap((i + 1)), nb, map_put(blkidx, xa_air_blk_name(al_vec_ref(blocks, i)), i))
-    }
-}
-
 /// Runs the full AIR-H optimization pipeline on a single function (passthrough cleanup, fact narrowing,
 /// GVN + jump threading, read-only PRE on threaded joins, constant folding, pruning, DCE, and iterative
 /// refolding over any CFG whose joins lost predecessors until no further branch folds).
@@ -4621,7 +4591,7 @@ pub fn xa_air_opt_h_fn_with_literals(fn_: Val, literals: Val) -> Val {
     let pre_chg = tail(pre);
     let pre_blks = head(pre);
     let blkidx1 = if (al_truthy(&(pre_chg)) && (pre_blks.len() > nbh)) {
-        xa_air_opt_h_pre_blkidx(pre_blks, nbh, pre_blks.len(), blkidx0)
+        xa_air_opt_efp_bidx(pre_blks, nbh, pre_blks.len(), blkidx0)
     } else {
         blkidx0
     };

@@ -831,11 +831,11 @@ pub fn xa_dwl_a64_fp_mem_ops(w: Val, x16o: Val, x17o: Val, load_p: Val) -> Val {
 /// Insert integer `x` into ascending deduplicated list `xs`.
 pub fn xa_dwl_slot_add(xs: Val, x: Val, acc: Val) -> Val {
     if xs.is_none() {
-        xa_dwc_rev_onto(acc, vec![x])
+        xa_obj_wasm_bs(acc, vec![x])
     } else if (head(xs) == x) {
-        xa_dwc_rev_onto(acc, xs)
+        xa_obj_wasm_bs(acc, xs)
     } else if (head(xs) > x) {
-        xa_dwc_rev_onto(acc, cons(x, xs))
+        xa_obj_wasm_bs(acc, cons(x, xs))
     } else {
         xa_dwl_slot_add(tail(xs), x, cons(head(xs), acc))
     }
@@ -2455,7 +2455,7 @@ pub fn xa_dwl_cu_all(fs: Val, funs: Val, ftypes: Val, img: Val, vb: Val, fn_loca
         let f = head(fs);
         let flo = al_at(f, 0);
         let fhi = al_at(f, 1);
-        let jts1 = xa_dws_skip_below(jts, flo);
+        let jts1 = xa_macho_adv_ints(jts, flo);
         let rec = if ((!funs.is_none()) &&
                 al_truthy(&(al_at(f, 3))) &&
                 (al_at(f, 6) == 0) &&

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 142 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 140 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1289,22 +1289,13 @@ func xaDwcEvPoints(evs any, fnlen any, acc any) any {
 // Merge two ascending integer lists onto a reversed accumulator, returning the merged ascending list.
 func xaDwcMergeAsc(a any, b any, acc any) any {
 	if (a == nil) {
-		return xaDwcRevOnto(acc, b)
+		return xaObjWasmBs(acc, b)
 	} else if (b == nil) {
-		return xaDwcRevOnto(acc, a)
+		return xaObjWasmBs(acc, a)
 	} else if (alHead(b) < alHead(a)) {
 		return xaDwcMergeAsc(a, alTail(b), alCons(alHead(b), acc))
 	} else {
 		return xaDwcMergeAsc(alTail(a), b, alCons(alHead(a), acc))
-	}
-}
-
-// Prepend the reverse of `rev` onto `tail`.
-func xaDwcRevOnto(rev any, tail any) any {
-	if (rev == nil) {
-		return tail
-	} else {
-		return xaDwcRevOnto(alTail(rev), alCons(alHead(rev), tail))
 	}
 }
 
@@ -2328,7 +2319,7 @@ func xaDwcCsSaves(acc any, out any) any {
 // Re-kind every push at an offset in ascending list `ps` as kind 26 (per-register rsp-frame callee-saved push).
 func xaDwcCsMarkRsp(evs any, ps any, acc any) any {
 	if ((evs == nil) || (ps == nil)) {
-		return xaDwcRevOnto(acc, evs)
+		return xaObjWasmBs(acc, evs)
 	} else if (alHead(alHead(evs)) == alHead(ps)) {
 		pk := alTail(alHead(evs))
 		return xaDwcCsMarkRsp(
@@ -2350,7 +2341,7 @@ func xaDwcCsMark(evs any, p any, acc any) any {
 	} else if (alHead(alHead(evs)) == p) {
 		pk := alTail(alHead(evs))
 		k2 := func() any { if (xaDwcPkKind(pk) == 23) { return 25 }; return 21 }()
-		return xaDwcRevOnto(alCons(alCons(p, xaDwcPk(xaDwcPkLen(pk), k2, xaDwcPkArg(pk))), acc), alTail(evs))
+		return xaObjWasmBs(alCons(alCons(p, xaDwcPk(xaDwcPkLen(pk), k2, xaDwcPkArg(pk))), acc), alTail(evs))
 	} else {
 		return xaDwcCsMark(alTail(evs), p, alCons(alHead(evs), acc))
 	}
@@ -2364,15 +2355,6 @@ func xaDwcUleb(v any, acc any) any {
 		return alCons(lo, acc)
 	} else {
 		return xaDwcUleb(hi, alCons((lo | 128), acc))
-	}
-}
-
-// Push a little-endian unsigned integer of `n` bytes onto a reversed byte list.
-func xaDwcUint(v any, n any, acc any) any {
-	if (n <= 0) {
-		return acc
-	} else {
-		return xaDwcUint(alShr(v, 8), alWrap((n - 1)), alCons((v & 255), acc))
 	}
 }
 
@@ -2556,9 +2538,9 @@ func xaDwcEmitAdvance(d any, acc any) any {
 	} else if (d < 256) {
 		return alCons(d, alCons(2, acc))
 	} else if (d < 65536) {
-		return xaDwcUint(d, 2, alCons(3, acc))
+		return xaObjUnpackPk(d, 2, alCons(3, acc))
 	} else {
-		return xaDwcUint(d, 4, alCons(4, acc))
+		return xaObjUnpackPk(d, 4, alCons(4, acc))
 	}
 }
 
@@ -2616,17 +2598,21 @@ func xaDwcCie(a64 any) any {
 	n := alWrap((4 + alLen(body)))
 	padded := xaDwcPad8(n, body)
 	total := alWrap((n + alWrap((alLen(padded) - alLen(body)))))
-	return xaDwcBytes(append(padded, xaDwcUint(alWrap((total - 4)), 4, nil)))
+	return xaDwcBytes(append(padded, xaObjUnpackPk(alWrap((total - 4)), 4, nil)))
 }
 
 // One FDE (CIE pointer 0) covering `flen` bytes at address `addr` with reversed instructions `ops`.
 func xaDwcFde(addr any, flen any, ops any) any {
 	n := alWrap((24 + alLen(ops)))
 	pad := (alWrap((8 - (n & 7))) & 7)
-	hdr := xaDwcUint(
+	hdr := xaObjUnpackPk(
 		flen,
 		8,
-		xaDwcUint(addr, 8, xaDwcUint(0, 4, xaDwcUint(alWrap((alWrap((n + pad)) - 4)), 4, nil))),
+		xaObjUnpackPk(
+			addr,
+			8,
+			xaObjUnpackPk(0, 4, xaObjUnpackPk(alWrap((alWrap((n + pad)) - 4)), 4, nil)),
+		),
 	)
 	return xaDwcBytes(xaDwcPad8(n, append(ops, hdr)))
 }

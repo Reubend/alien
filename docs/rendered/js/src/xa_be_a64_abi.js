@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 190 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 180 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1359,50 +1359,6 @@ function xaBeA64CountArgsKinds(args, gcnt, fcnt, valtbl) {
   }
 }
 
-/** Check whether a block contains any `call.ext.raw` instruction. */
-function xaBeA64BlkHasRawExtP(insts, i, n) {
-  if ((i >= n)) {
-    return null;
-  } else if (al_equal(al_str(xaAirInstOp(xaAirVInstAt(insts, i))), "call.ext.raw")) {
-    return true;
-  } else {
-    return xaBeA64BlkHasRawExtP(insts, al_wrap((i + 1n)), n);
-  }
-}
-
-/** Check whether any block in `blks` contains `call.ext.raw`. */
-function xaBeA64BlksHaveRawExtP(blks, i, n) {
-  if ((i >= n)) {
-    return null;
-  } else {
-    const insts = xaAirBlkInsts(xaAirVBlkAt(blks, i));
-    if (al_truthy(xaBeA64BlkHasRawExtP(insts, 0n, xaAirVNinsts(insts)))) {
-      return true;
-    } else {
-      return xaBeA64BlksHaveRawExtP(blks, al_wrap((i + 1n)), n);
-    }
-  }
-}
-
-/**
- * Return true when `air-fn` runs without an Alien TC (`no-tc` attr or `noguard` + `call.ext.raw`),
- * so `ret` must never touch `[x28 + 224]`.
- */
-function xaBeA64FnNoTcP(airFn) {
-  const fattrs = xaAirFnAttrs(airFn);
-  return al_or(
-    xaAirVHasAttrP(fattrs, "no-tc"),
-    () => (
-      al_truthy(xaAirVHasAttrP(fattrs, "noguard"))
-        ? (() => {
-          const blks = xaAirFnBlocks(airFn);
-          return xaBeA64BlksHaveRawExtP(blks, 0n, xaAirVNblks(blks));
-        })()
-        : null
-    )
-  );
-}
-
 /** Compute GC-rooted staging slots required by `tailcall.clo`, variadic `tailcall.rt`, or user `trap`. */
 function xaBeA64TermStageNeed(term) {
   if ((term === null)) {
@@ -1532,17 +1488,6 @@ function xaBeA64FnUsesTmpP(blks, i, n, valtbl, nojt) {
     } else {
       return xaBeA64FnUsesTmpP(blks, al_wrap((i + 1n)), n, valtbl, nojt);
     }
-  }
-}
-
-/** Build a lookup set of vreg ids with valid live-interval starts (filtering unused params/defs). */
-function xaBeA64LiveVidsMap(ivs, m) {
-  if ((ivs === null)) {
-    return m;
-  } else {
-    const iv = head(ivs);
-    const s = xaAirRaIvStart(iv);
-    return xaBeA64LiveVidsMap(tail(ivs), ((s >= 0n) ? mapPut(m, xaAirRaIvVid(iv), true) : m));
   }
 }
 
@@ -1687,7 +1632,7 @@ function xaBeA64BuildFrameWithScan(airFn, mfn, raRes, vrepM, fscan, forceFrameP)
   const maxStage = nth(0n, fscan1);
   const hasCall = nth(1n, fscan1);
   const hasSimd = xaBeA64VregsHasSimdP(vregs, 0n, nv);
-  const liveM = xaBeA64LiveVidsMap(xaAirRaIvinfoIvs(xaAirRaResIvinfo(raRes)), new Map());
+  const liveM = xaBeX64LiveVidsMap(xaAirRaIvinfoIvs(xaAirRaResIvinfo(raRes)), new Map());
   const savedRoots = xaBeA64ExtractRootRegs(xaAirRaResSavedRoots(raRes), null);
   const savedRawsave = xaAirRaResSavedRawsave(raRes);
   const savedFpsave = xaAirRaResSavedFpsave(raRes);
@@ -1966,15 +1911,6 @@ function xaBeA64EmitStoreOff(wk, rt, rn, off, tmpHint, st) {
 /** Emit a logical bitmask operation (immediate or materialized via `tmp`) onto codegen state. */
 function xaBeA64EmitBitm(bmOp, rrOp, rd, rn, val, tmp, st) {
   return cons(xaBeA64EmitBitmOpOnto(bmOp, rrOp, rd, rn, val, tmp, head(st)), tail(st));
-}
-
-/** Extract the GPR number (0..30) from a resolved operand, or -1 if memory/FPR. */
-function xaBeA64OpGprId(xloc) {
-  if ((pairp(xloc) && al_eq(head(xloc), sym("gpr")))) {
-    return tail(xloc);
-  } else {
-    return -1n;
-  }
 }
 
 /** Extract the FPR/SIMD register number (0..31) from a resolved operand, or -1 if memory/GPR. */
@@ -2272,15 +2208,6 @@ function xaBeA64EmitByteListData(xs, cm) {
   }
 }
 
-/** Emit a sequence of 64-bit integer words into the module data section. */
-function xaBeA64EmitI64ListData(xs, cm) {
-  if ((xs === null)) {
-    return cm;
-  } else {
-    return xaBeA64EmitI64ListData(tail(xs), xaCmodEmitData([46n, head(xs)], cm));
-  }
-}
-
 /** Pack pairs of 32-bit integers little-endian into 64-bit words in the module data section. */
 function xaBeA64EmitI32ListData(xs, cm) {
   if ((xs === null)) {
@@ -2335,7 +2262,7 @@ function xaBeA64LoadConstReg(op, reg, boxIntP, dataMap, st) {
       return xaBeA64Emit([sym("adr-lbl-add"), reg, lbl, 2n], st1);
     }
   } else if (al_eq(tag, sym("imm-f"))) {
-    const spbits = xaBeA64FloatSpecialBits(a1);
+    const spbits = xaBeX64FloatSpecialBits(a1);
     if ((!(spbits === null))) {
       if (al_truthy(boxIntP)) {
         return xaBeA64EmitStaticF64Box(spbits, reg, st);
@@ -2417,7 +2344,7 @@ function xaBeA64LoadConstReg(op, reg, boxIntP, dataMap, st) {
         return xaBeA64Emit([sym("adr-ldr-x"), reg, lbl], st1);
       } else if (al_equal(kind, "f64")) {
         const s = (f64p(payload) ? f64ToStr(payload) : al_str(payload));
-        if ((al_truthy(boxIntP) && f64p(payload) && (xaBeA64FloatSpecialBits(s) === null))) {
+        if ((al_truthy(boxIntP) && f64p(payload) && (xaBeX64FloatSpecialBits(s) === null))) {
           const pair = xaBeA64DataQuote(kind, a1, payload, nth(2n, st));
           const lbl = xaObjSym("xq_", head(pair), tail(pair));
           const st1 = [nth(0n, st), nth(1n, st), tail(pair)];
@@ -2442,7 +2369,7 @@ function xaBeA64LoadConstReg(op, reg, boxIntP, dataMap, st) {
           const __th_4 = xaCmodEmitData([46n, hdr], __th_3);
           return xaCmodEmitData([46n, n], __th_4);
         })();
-        const __th_1 = (al_equal(kind, "u8-vec") ? xaBeA64EmitByteListData(xs, cm1) : (al_equal(kind, "i32-vec") ? xaBeA64EmitI32ListData(xs, cm1) : xaBeA64EmitI64ListData(xs, cm1)));
+        const __th_1 = (al_equal(kind, "u8-vec") ? xaBeA64EmitByteListData(xs, cm1) : (al_equal(kind, "i32-vec") ? xaBeA64EmitI32ListData(xs, cm1) : xaBeX64EmitI64ListData(xs, cm1)));
         const __th_2 = [nth(0n, st1), nth(1n, st1), __th_1];
         return xaBeA64Emit([sym("adr-lbl-add"), reg, lbl, 5n], __th_2);
       } else if ((al_equal(kind, "pair") || al_equal(kind, "vec") || al_equal(kind, "map"))) {
@@ -2590,30 +2517,10 @@ function xaBeA64RepFpSimdP(rh) {
   );
 }
 
-/** Fast-path operand use builder for integer/val-only functions (no FP/SIMD vregs, skips `vrep-m` lookups). */
-// local
-function xaBeA64MirAddUsesNofixedInt(rawArgs, vmap, acc) {
-  if ((rawArgs === null)) {
-    return reverse(acc);
-  } else {
-    const a = head(rawArgs);
-    if ((!(al_eq(xaAirVOpTag(a), sym("var"))))) {
-      return xaBeA64MirAddUsesNofixedInt(tail(rawArgs), vmap, acc);
-    } else {
-      const vid = xaAirRaVmapGet(vmap, xaAirVOpArg1(a));
-      if ((vid === null)) {
-        return xaBeA64MirAddUsesNofixedInt(tail(rawArgs), vmap, acc);
-      } else {
-        return xaBeA64MirAddUsesNofixedInt(tail(rawArgs), vmap, cons(xaAirRaMkUse(vid, sym("any")), acc));
-      }
-    }
-  }
-}
-
 /** Fast path translating AIR operand uses with no fixed-register constraints into `'any`/`'fp` MIR use descriptors. */
 function xaBeA64MirAddUsesNofixed(rawArgs, vmap, vrepM, acc) {
   if ((vrepM === null)) {
-    return xaBeA64MirAddUsesNofixedInt(rawArgs, vmap, acc);
+    return xaBeX64MirAddUsesNofixedInt(rawArgs, vmap, acc);
   } else if ((rawArgs === null)) {
     return reverse(acc);
   } else {
@@ -3041,17 +2948,6 @@ function xaBeA64MirBlocksLoopCs(blocks, i, n, bmap, bpvids, vmap, vrepM, abnEdge
   }
 }
 
-/** Fast pre-check for any `handler` block so catch-reachability worklist is skipped in non-catching functions. */
-function xaBeA64AnyHandlerBlkP(blocks, i, n) {
-  if ((i >= n)) {
-    return null;
-  } else if (al_truthy(xaAirVHasAttrP(xaAirBlkAttrs(xaAirVBlkAt(blocks, i)), "handler"))) {
-    return true;
-  } else {
-    return xaBeA64AnyHandlerBlkP(blocks, al_wrap((i + 1n)), n);
-  }
-}
-
 /** Read vreg use count from either a dense `(vmap . i64-vec)` pair or a legacy HAMT map (nil when 0/absent). */
 function xaBeA64UseCntGet(useCnt, vname) {
   if (mapp(useCnt)) {
@@ -3473,7 +3369,7 @@ function xaBeA64BuildMirWithScanNhrCsp(airFn, target, fnLblMap, nhrM, cspOn) {
   const bmap = xaAirRaBridgeBlkMapLoop(blocks, 0n, nblks, new Map());
   const bpvids = xaAirRaBridgeBlkParamVidsLoop(blocks, 0n, nblks, vmap, null);
   const abnEdgesM = (
-    ((nblks === 0n) || (!(al_truthy(xaBeA64AnyHandlerBlkP(blocks, 0n, nblks)))))
+    ((nblks === 0n) || (!(al_truthy(xaAirRaBlocksHaveHandlerP(blocks, 0n, nblks)))))
       ? new Map()
       : xaAirRaBridgeCatchWl(
         xaAirRaQPush(0n, cons(null, null)),
@@ -3533,7 +3429,7 @@ function xaBeA64BuildMir(airFn, target) {
   const bmap = xaAirRaBridgeBlkMapLoop(blocks, 0n, nblks, new Map());
   const bpvids = xaAirRaBridgeBlkParamVidsLoop(blocks, 0n, nblks, vmap, null);
   const abnEdgesM = (
-    ((nblks === 0n) || (!(al_truthy(xaBeA64AnyHandlerBlkP(blocks, 0n, nblks)))))
+    ((nblks === 0n) || (!(al_truthy(xaAirRaBlocksHaveHandlerP(blocks, 0n, nblks)))))
       ? new Map()
       : xaAirRaBridgeCatchWl(
         xaAirRaQPush(0n, cons(null, null)),
@@ -3569,7 +3465,7 @@ function xaBeA64BuildMir(airFn, target) {
  * argument staging, then the ordinary call and result capture, then reloads and the GC save-slot nil scrub.
  */
 function xaBeA64LowerInstOpC(ins, ctx, st, opstr, args, dsts, valtbl) {
-  const saves = xaBeA64CspSiteSaves(xaBeA64FrCspCallSites(al_at(ctx, 4n)), ins);
+  const saves = xaObjWasmSpecGet(xaBeA64FrCspCallSites(al_at(ctx, 4n)), ins);
   if ((saves === null)) {
     return xaBeA64LowerCallCore(ins, ctx, st, opstr, args, dsts, valtbl);
   } else {
@@ -3782,17 +3678,6 @@ function xaBeA64MirColdCall(op, mi) {
   }
 }
 
-/** Save entries bound to the AIR call object `ins` in the frame's cold-safepoint call sites, or nil. */
-function xaBeA64CspSiteSaves(sites, ins) {
-  if ((sites === null)) {
-    return null;
-  } else if (al_eq(head(head(sites)), ins)) {
-    return tail(head(sites));
-  } else {
-    return xaBeA64CspSiteSaves(tail(sites), ins);
-  }
-}
-
 /**
  * Walk insts[i, n) of one block starting at linear position `bstart`: `(sites . bound)` with each call whose position
  * `bstart + 2*(i+1)` holds a plan entry in `pm` consed onto `sites`, and every bound position (call or `l.alloc`)
@@ -3844,7 +3729,7 @@ function xaBeA64CspCallSites(airFn, raRes) {
   if ((plan === null)) {
     return null;
   } else {
-    const pm = xaBeA64SavePlanMap(plan, new Map());
+    const pm = xaBeLeafUtAlMap(plan, new Map());
     const blocks = xaAirFnBlocks(airFn);
     const r = xaBeA64CspSitesBlks(blocks, 0n, xaAirVNblks(blocks), xaAirRaIvinfoBlkSpans(xaAirRaResIvinfo(raRes)), pm, cons(null, 0n));
     if ((tail(r) === al_len(pm))) {
@@ -4101,22 +3986,11 @@ function xaBeA64CspEvStSpan(ins) {
   }
 }
 
-/** Association pair of key `k` in alist `xs`, or nil. */
-function xaBeA64CspEvAssq(k, xs) {
-  if ((xs === null)) {
-    return null;
-  } else if (al_equal(head(head(xs)), k)) {
-    return head(xs);
-  } else {
-    return xaBeA64CspEvAssq(k, tail(xs));
-  }
-}
-
 /** `(lo . hi)` x29-relative span of store `ins` under the x29-derived address registers `xb`, or nil. */
 function xaBeA64CspEvFspan(ins, xb) {
   const sp = xaBeA64CspEvStSpan(ins);
   const base = (pairp(sp) ? head(sp) : -1n);
-  const hit = xaBeA64CspEvAssq(base, xb);
+  const hit = xaAirH2lTrapFind(base, xb);
   const adj = (al_equal(base, 29n) ? 0n : (pairp(hit) ? tail(hit) : null));
   if ((adj === null)) {
     return null;
@@ -4151,7 +4025,7 @@ function xaBeA64CspEvXbStep(ins, xb) {
   const d = nth(1n, ins);
   const sc = ((al_eq(op, sym("add-i12")) || al_eq(op, sym("sub-i12"))) ? 4096n : 1n);
   const b = ((!(numberp(nth(2n, ins)))) ? null : ((nth(2n, ins) === 29n) ? 0n : (() => {
-    const h = xaBeA64CspEvAssq(nth(2n, ins), xb);
+    const h = xaAirH2lTrapFind(nth(2n, ins), xb);
     if (pairp(h)) {
       return tail(h);
     } else {
@@ -4560,7 +4434,7 @@ function xaBeA64CspEvAxb(ins, xb) {
         (nth(2n, ins) === 29n)
           ? 0n
           : (() => {
-            const h = xaBeA64CspEvAssq(nth(2n, ins), xb);
+            const h = xaAirH2lTrapFind(nth(2n, ins), xb);
             if (pairp(h)) {
               return tail(h);
             } else {
@@ -4585,7 +4459,7 @@ function xaBeA64CspEvAxb(ins, xb) {
     (!(b === null)) &&
     (al_eq(op, sym("sub-i")) || al_eq(op, sym("sub-i12"))))) {
     return cons(cons(d, al_wrap((b - k))), xaBeA64CspEvXbDrop(d, xb));
-  } else if ((numberp(d) && pairp(xaBeA64CspEvAssq(d, xb)) && (!pairp(xaBeA64CspEvStSpan(ins))))) {
+  } else if ((numberp(d) && pairp(xaAirH2lTrapFind(d, xb)) && (!pairp(xaBeA64CspEvStSpan(ins))))) {
     return xaBeA64CspEvXbDrop(d, xb);
   } else {
     return xb;
@@ -4608,7 +4482,7 @@ function xaBeA64CspEvSpans(v, j, n, xb, sa, la) {
           al_equal(head(ss), 29n)
             ? 0n
             : (() => {
-              const h = xaBeA64CspEvAssq(head(ss), xb);
+              const h = xaAirH2lTrapFind(head(ss), xb);
               if (pairp(h)) {
                 return tail(h);
               } else {
@@ -4625,7 +4499,7 @@ function xaBeA64CspEvSpans(v, j, n, xb, sa, la) {
           al_equal(head(ls), 29n)
             ? 0n
             : (() => {
-              const h = xaBeA64CspEvAssq(head(ls), xb);
+              const h = xaAirH2lTrapFind(head(ls), xb);
               if (pairp(h)) {
                 return tail(h);
               } else {

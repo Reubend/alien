@@ -164,10 +164,6 @@
 ;; Fetch a string-keyed entry from a persistent map context, or nil.
 (def xa-be-wasm-mg (m k) (get m k))
 
-;; Prepend every element of a forward list onto a reversed accumulator.
-(def xa-be-wasm-revcat (xs acc)
-  (if (null xs) acc (xa-be-wasm-revcat (cdr xs) (cons (car xs) acc))))
-
 ;; Expand a list of string keys into (equal v ...) tests for xa-be-wasm-str-case.
 (def- xa-be-wasm-str-eqs (v ks acc)
   (if (null ks)
@@ -252,7 +248,7 @@
 (def- xa-be-wasm-asm-steps (ops acc)
   (if (null ops)
     (reverse acc)
-    (xa-be-wasm-asm-steps (cdr ops) (xa-be-wasm-revcat (xa-be-wasm-asm-step (car ops)) acc))))
+    (xa-be-wasm-asm-steps (cdr ops) (xa-obj-wasm-bs (xa-be-wasm-asm-step (car ops)) acc))))
 
 ;; Stage-0 macro threading concise Wasm instructions and helpers onto a reversed byte accumulator via ->>.
 (defmacro xa-be-wasm-asm (acc &rest ops)
@@ -260,7 +256,7 @@
 
 ;; Append a reversed-accumulator fragment (newest first) onto another reversed accumulator.
 (def xa-be-wasm-acc-append (frag-rev acc)
-  (xa-be-wasm-revcat (reverse frag-rev) acc))
+  (xa-obj-wasm-bs (reverse frag-rev) acc))
 
 ;; Map an AIR type to its wasm valtype byte (126 i64 for val/int/ptr, 127 i32 for b1, 124 f64, 125 f32, 123 v128).
 (def xa-be-wasm-vt (ty)
@@ -309,13 +305,13 @@
                 (_ (if (null a) (error (cat "xa-be-wasm: unresolved data label " (str lbl))) t))
                 (v (+ a (nth 2 x)))
                 (bs (if (eq (car x) 'a64) (xa-obj-wasm-i64-const v nil) (xa-obj-wasm-i32-const v nil))))
-           (xa-be-wasm-resolve-body (cdr rev) amap thunks (xa-be-wasm-revcat bs out))))
+           (xa-be-wasm-resolve-body (cdr rev) amap thunks (xa-obj-wasm-bs bs out))))
         ((and (pairp x) (eq (car x) 'tslot))
          (let* ((fnm (nth 1 x))
                 (sl (if (null thunks) nil (get thunks fnm)))
                 (_ (if (null sl) (error (cat "xa-be-wasm: unresolved thunk slot " (str fnm))) t))
                 (bs (xa-obj-wasm-i64-const sl nil)))
-           (xa-be-wasm-resolve-body (cdr rev) amap thunks (xa-be-wasm-revcat bs out))))
+           (xa-be-wasm-resolve-body (cdr rev) amap thunks (xa-obj-wasm-bs bs out))))
         (t (xa-be-wasm-resolve-body (cdr rev) amap thunks (cons x out)))))))
 
 ;;; ============================================================================
@@ -706,29 +702,21 @@
     ((xa-be-wasm-val-p (car names) valtbl) (xa-be-wasm-filter-vals (cdr names) valtbl (cons (car names) acc)))
     (t (xa-be-wasm-filter-vals (cdr names) valtbl acc))))
 
-;; Add a list of names to a set map.
-(def xa-be-wasm-set-add-list (names m)
-  (if (null names) m (xa-be-wasm-set-add-list (cdr names) (put m (car names) t))))
-
 ;; Remove a list of names from a set map.
 (def xa-be-wasm-set-del-list (names m)
   (if (null names) m (xa-be-wasm-set-del-list (cdr names) (del m (car names)))))
 
 ;; Union of set maps b into a.
-(def xa-be-wasm-set-union (a b) (xa-be-wasm-set-add-list (map-keys b) a))
+(def xa-be-wasm-set-union (a b) (xa-obj-x64-str-set (map-keys b) a))
 
 ;; Names of an instruction's destinations.
 (def xa-be-wasm-dst-names (dsts acc)
   (if (null dsts) (reverse acc) (xa-be-wasm-dst-names (cdr dsts) (cons (xa-air-v-dst-name (car dsts)) acc))))
 
-;; Names of a block's parameters.
-(def xa-be-wasm-param-names (ps acc)
-  (if (null ps) (reverse acc) (xa-be-wasm-param-names (cdr ps) (cons (xa-air-v-param-name (car ps)) acc))))
-
 ;; Compute (gen . kill) val sets of one block (gen = upward-exposed val uses).
 (def xa-be-wasm-blk-genkill (blk valtbl)
   (let* ((insts (xa-air-blk-insts blk))
-         (kill0 (xa-be-wasm-set-add-list (xa-be-wasm-param-names (xa-air-blk-params blk) nil) (map)))
+         (kill0 (xa-obj-x64-str-set (xa-be-x64-leaf-names (xa-air-blk-params blk) nil) (map)))
          (r (xa-be-wasm-genkill-loop insts 0 (xa-air-v-ninsts insts) valtbl (map) kill0))
          (tm (xa-air-blk-term blk))
          (tuses (if (null tm) nil (xa-be-wasm-filter-vals (xa-be-wasm-ops-vars (xa-air-term-args tm) nil) valtbl nil)))
@@ -749,7 +737,7 @@
     (let* ((ins (xa-air-v-inst-at insts i))
            (uses (xa-be-wasm-filter-vals (xa-be-wasm-ops-vars (xa-air-inst-args ins) nil) valtbl nil))
            (gen1 (xa-be-wasm-gen-add uses kill gen))
-           (kill1 (xa-be-wasm-set-add-list (xa-be-wasm-dst-names (xa-air-inst-dsts ins) nil) kill)))
+           (kill1 (xa-obj-x64-str-set (xa-be-wasm-dst-names (xa-air-inst-dsts ins) nil) kill)))
       (xa-be-wasm-genkill-loop insts (fx+ i 1) n valtbl gen1 kill1))))
 
 ;; Build per-block vectors: names, succ index lists, gen and kill sets.
@@ -814,11 +802,11 @@
            (dn (xa-be-wasm-dst-names (xa-air-inst-dsts ins) nil))
            (after (xa-be-wasm-set-del-list dn live))
            (acc1 (if (xa-be-wasm-safepoint-p ins ng)
-                   (let ((xs (xa-be-wasm-set-add-list (xa-be-wasm-post-uses ins valtbl) after)))
+                   (let ((xs (xa-obj-x64-str-set (xa-be-wasm-post-uses ins valtbl) after)))
                      (put acc (fx+ (fx* bi 100000) i) (map-keys xs)))
                    acc))
            (uses (xa-be-wasm-filter-vals (xa-be-wasm-ops-vars (xa-air-inst-args ins) nil) valtbl nil))
-           (before (xa-be-wasm-set-add-list uses after)))
+           (before (xa-obj-x64-str-set uses after)))
       (xa-be-wasm-across-blk insts (fx- i 1) before valtbl bi ng acc1))))
 
 ;; Compute the across map (key bi*100000+ii -> val names) over all blocks.
@@ -830,7 +818,7 @@
            (out (xa-be-wasm-live-out (nth 0 inf) livein (map)))
            (tm (xa-air-blk-term b))
            (tuses (if (null tm) nil (xa-be-wasm-filter-vals (xa-be-wasm-ops-vars (xa-air-term-args tm) nil) valtbl nil)))
-           (live (xa-be-wasm-set-add-list tuses out))
+           (live (xa-obj-x64-str-set tuses out))
            (insts (xa-air-blk-insts b)))
       (xa-be-wasm-across-all blks infos livein (fx+ i 1) n valtbl ng
         (xa-be-wasm-across-blk insts (fx- (xa-air-v-ninsts insts) 1) live valtbl i ng acc)))))
@@ -956,10 +944,10 @@
                s
                (xa-be-wasm-ssync-kill-clob (map-keys s) s slots (xa-be-wasm-ssync-owners xs slots (map)))))
          (s1 (cond
-               ((equal op "h.arena.exit") (xa-be-wasm-set-add-list xs (map)))
+               ((equal op "h.arena.exit") (xa-obj-x64-str-set xs (map)))
                ((and (equal op "l.alloc") (xa-be-wasm-alloc-imm-p (car (xa-air-inst-args ins))))
                 s0)
-               (t (xa-be-wasm-set-add-list xs s0)))))
+               (t (xa-obj-x64-str-set xs s0)))))
     (xa-be-wasm-set-del-list (xa-be-wasm-dst-names (xa-air-inst-dsts ins) nil) s1)))
 
 ;; Walk instructions i..n-1 of block bi from sync set s, returning the exit set; when skip is a map, also record at
@@ -1868,7 +1856,7 @@
         ((and (pairp qv) (eq (car qv) '__xa_map_lit))
          (xa-be-wasm-q-work (cons (list 'visit (fx+ d 1) (cdr qv)) (cons (list 'map d nil) rest)) fx mc acc))
         ((pairp qv)
-         (let ((sp (xa-qpair-split qv nil)))
+         (let ((sp (xa-be-a64-q-list-split qv nil)))
            (xa-be-wasm-q-work (cons (list 'visit d (cdr sp)) (xa-be-wasm-q-pairs (reverse (car sp)) d rest)) fx mc acc)))
         (t
          (let ((r (xa-be-wasm-q-atom qv mc)))
@@ -2173,7 +2161,7 @@
                  (error (cat "xa-be-wasm: unresolved data label " (str lbl)))
                  (xa-be-wasm-data-pass2 (cdr ins) (fx+ pos 8) amap mc (xa-obj-wasm-le a 8 acc)))))))
         ((fx= op 48) (xa-be-wasm-data-pass2 (cdr ins) (fx+ pos (len (nth 1 x))) amap mc
-                       (xa-obj-wasm-str-bytes (nth 1 x) 0 (len (nth 1 x)) acc)))
+                       (xa-obj-unpack-str (nth 1 x) 0 (len (nth 1 x)) acc)))
         ((fx= op 49) (xa-be-wasm-data-pass2 (cdr ins) (fx+ pos (nth 1 x)) amap mc (xa-be-wasm-repeat 0 (nth 1 x) acc)))
         ((fx= op 50) (let ((np (xa-be-wasm-align pos 8)))
                        (xa-be-wasm-data-pass2 (cdr ins) np amap mc (xa-be-wasm-repeat 0 (fx- np pos) acc))))
@@ -2368,10 +2356,6 @@
 ;; Export entries for generated helper and entry records.
 (def xa-be-wasm-exports-for (names idx acc)
   (if (null names) (reverse acc) (xa-be-wasm-exports-for (cdr names) (fx+ idx 1) (cons (list (car names) 0 idx) acc))))
-
-;; Record names of a record list.
-(def xa-be-wasm-rec-names (recs acc)
-  (if (null recs) (reverse acc) (xa-be-wasm-rec-names (cdr recs) (cons (nth 0 (car recs)) acc))))
 
 ;; Entry function choice (xa-cli-main, else main) among compiled user functions.
 (def xa-be-wasm-entry-name (mc)
@@ -2594,7 +2578,7 @@
                          (xa-append-fast (reverse (car co))
                            (xa-append-fast (list (car gi) rti)
                              (xa-append-fast gens helpers)))))))
-         (gen-names (xa-be-wasm-rec-names (xa-append-fast gens helpers) nil))
+         (gen-names (xa-air-opt-loop-ck-bids (xa-append-fast gens helpers) nil))
          (exports0 (cons (list "memory" 2 0)
                          (xa-be-wasm-exports-for gen-names (fx+ gen-base 2) nil)))
          (exp-fidxs (xa-be-wasm-export-fidxs exports0 nil))

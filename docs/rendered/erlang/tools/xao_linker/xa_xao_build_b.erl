@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 138 fns, 0 structs | 34 effectful]
+% [Alien pure view (erlang) | 139 fns, 0 structs | 34 effectful]
 % effects: sys-exec=10, spawn=1
 -module(alien_mod).
 -export([xal_parse_u60_tok/6, xal_parse_cg_mem_bytes/1, xal_parse_cg2_cpu_max/1, xal_parse_cg1_cpu_quota/2, xal_cg_sanitize_path/1, xal_cg_find_v2_path/1, xal_cg_find_v1_path_loop/4, xal_cg_find_v1_path/2, xal_compute_default_workers/4, xal_default_workers/0, xal_preflight_build/2, xal_cache_dir_access_err/1, xal_compiler_build_mode_ex/6, xal_o2_mode_p/1, xal_acr_mode_of/1, xal_build_dd_flags_ext/1, xal_rt_acr_key/3, xal_build_manifest_target_tc/7, xal_build_manifest_target/6, xal_rt_compile_worker/2, xal_join_rt_actor/1, xal_incr_pipeline/20, xal_run_miss_build/21, xal_ensure_cached_compiler_snap/3, xal_run_miss_with_compiler/22, xal_build_manifest_private/5, xal_tgen_mod_of/1, xal_tgen_name_p/1, xal_tgen_int_in_p/3, xal_tgen_tp_p/1, xal_tgen_tps_p/2, xal_tgen_def_p/2, xal_tgen_links_p/2, xal_tgen_stub_tail_p/1, xal_tgen_cap_spec_p/1, xal_tgen_bang_p/1, xal_tgen_all_bang_p/1, xal_tgen_has_body_p/1, xal_tgen_stub_p/3, xal_tgen_has_rest_p/1, xal_tgen_valid_p/1, xal_tgen_frees_p/1, xal_tgen_forms/2, xal_tgen_add_names/3, xal_tgen_add_links/3, xal_tgen_tokens/3, xal_tgen_ext_val/1, xal_tgen_link_map/2, xal_tgen_link_map_one/2, xal_tgen_extend/7, xal_tgen_bin_names/4, xal_tgen_add_externs/2, xal_tgen_ext_names/2, xal_tgen_add_externs_loop/4, xal_comdat_sym_p/1, xal_dup_sym_fn/1, xal_comdat_agree_p/3, xal_comdat_ident_p/3, xal_dup_syms_bin/7, xal_dup_syms_loop/3, xal_check_dup_syms/1, xal_stub_cap_mask/1, xal_stub_cap_list_mask/2, xal_xif_seed_impl_caps/3, xal_sig_stdlib_overrides/5, xal_sig_overrides_of/3, xal_sig_override_sigs/7, xal_build_ext_target_manifest/7, xal_dbg_mode_p/1, xal_build_linux_dbg_manifest/7]).
@@ -2919,11 +2919,12 @@ end)
 end)
     end.
 
-%% Collect all defined external symbol names (`SectionNumber > 0`, `StorageClass == 2`) from a COFF `.obj`.
+%% Collect defined external COFF symbol names (`SectionNumber > 0`, `StorageClass == 2`), deduplicating strtab offsets
+%% and symbol names and bounding total extracted bytes to O(N) against overlapping strtab OOM bombs.
 % local
-% -spec xal_coff_ext_syms_loop(string(), integer(), integer(), integer(), integer(), integer(), xal_strlist()) -> xal_strlist().
-xal_coff_ext_syms_loop(Bs, SymOff, Nsyms, StrtabOff, StrtabEnd, Idx, Acc) ->
-    case (Idx >= Nsyms) of
+% -spec xal_coff_ext_syms_go(string(), integer(), integer(), integer(), integer(), integer(), #{integer() => boolean()}, xal_strset(), integer(), xal_strlist()) -> xal_strlist().
+xal_coff_ext_syms_go(Bs, SymOff, Nsyms, StrtabOff, StrtabEnd, Idx, SeenRel, SeenNm, Rem, Acc) ->
+    case ((Idx >= Nsyms) orelse (Rem =< 0)) of
         true -> lists:reverse(Acc);
         false ->
             Pos = al_wrap((SymOff + al_wrap((Idx * 18)))),
@@ -2933,22 +2934,111 @@ xal_coff_ext_syms_loop(Bs, SymOff, Nsyms, StrtabOff, StrtabEnd, Idx, Acc) ->
             NextIdx = al_wrap((Idx + al_wrap((1 + Naux)))),
             case ((Sec > 0) andalso (Sec < 32768) andalso (Sclass =:= 2)) of
                 true ->
-                    Nm = xal_coff_sym_name(Bs, Pos, StrtabOff, StrtabEnd),
-                    xal_coff_ext_syms_loop(
-                        Bs,
-                        SymOff,
-                        Nsyms,
-                        StrtabOff,
-                        StrtabEnd,
-                        NextIdx,
-                        case (al_len(Nm) > 0) of
-                            true -> al_cons(Nm, Acc);
-                            false -> Acc
-                        end
-                    );
-                false -> xal_coff_ext_syms_loop(Bs, SymOff, Nsyms, StrtabOff, StrtabEnd, NextIdx, Acc)
+                    case (xal_u32_le(Bs, Pos) =:= 0) of
+                        true ->
+                            Rel = xal_u32_le(Bs, al_wrap((Pos + 4))),
+                            Soff = al_wrap((StrtabOff + Rel)),
+                            case ((Rel < 4) orelse (Soff >= StrtabEnd) orelse maps:is_key(Rel, SeenRel)) of
+                                true -> xal_coff_ext_syms_go(Bs, SymOff, Nsyms, StrtabOff, StrtabEnd, NextIdx, SeenRel, SeenNm, Rem, Acc);
+                                false ->
+                                    Nul = bytes_find_byte_in(Bs, Soff, StrtabEnd, 0),
+                                    S1 = case (Nul >= Soff) of
+                                        true -> Nul;
+                                        false -> StrtabEnd
+                                    end,
+                                    Slen = al_wrap((S1 - Soff)),
+                                    SeenRel1 = al_put(SeenRel, Rel, true),
+                                    case ((Slen =< 0) orelse (Slen > Rem)) of
+                                        true ->
+                                            xal_coff_ext_syms_go(
+                                                Bs,
+                                                SymOff,
+                                                Nsyms,
+                                                StrtabOff,
+                                                StrtabEnd,
+                                                NextIdx,
+                                                SeenRel1,
+                                                SeenNm,
+                                                case (Slen > Rem) of
+                                                    true -> 0;
+                                                    false -> Rem
+                                                end,
+                                                Acc
+                                            );
+                                        false ->
+                                            Nm = al_sub(Bs, Soff, S1),
+                                            case maps:is_key(Nm, SeenNm) of
+                                                true -> xal_coff_ext_syms_go(Bs, SymOff, Nsyms, StrtabOff, StrtabEnd, NextIdx, SeenRel1, SeenNm, Rem, Acc);
+                                                false ->
+                                                    xal_coff_ext_syms_go(
+                                                        Bs,
+                                                        SymOff,
+                                                        Nsyms,
+                                                        StrtabOff,
+                                                        StrtabEnd,
+                                                        NextIdx,
+                                                        SeenRel1,
+                                                        al_put(SeenNm, Nm, true),
+                                                        al_wrap((Rem - Slen)),
+                                                        al_cons(Nm, Acc)
+                                                    )
+                                            end
+                                    end
+                            end;
+                        false ->
+                            Nm_1 = xal_coff_sym_name(Bs, Pos, StrtabOff, StrtabEnd),
+                            case ((al_len(Nm_1) =< 0) orelse maps:is_key(Nm_1, SeenNm) orelse (al_len(Nm_1) > Rem)) of
+                                true ->
+                                    xal_coff_ext_syms_go(
+                                        Bs,
+                                        SymOff,
+                                        Nsyms,
+                                        StrtabOff,
+                                        StrtabEnd,
+                                        NextIdx,
+                                        SeenRel,
+                                        SeenNm,
+                                        case (al_len(Nm_1) > Rem) of
+                                            true -> 0;
+                                            false -> Rem
+                                        end,
+                                        Acc
+                                    );
+                                false ->
+                                    xal_coff_ext_syms_go(
+                                        Bs,
+                                        SymOff,
+                                        Nsyms,
+                                        StrtabOff,
+                                        StrtabEnd,
+                                        NextIdx,
+                                        SeenRel,
+                                        al_put(SeenNm, Nm_1, true),
+                                        al_wrap((Rem - al_len(Nm_1))),
+                                        al_cons(Nm_1, Acc)
+                                    )
+                            end
+                    end;
+                false -> xal_coff_ext_syms_go(Bs, SymOff, Nsyms, StrtabOff, StrtabEnd, NextIdx, SeenRel, SeenNm, Rem, Acc)
             end
     end.
+
+%% Collect all defined external symbol names (`SectionNumber > 0`, `StorageClass == 2`) from a COFF `.obj`.
+% local
+% -spec xal_coff_ext_syms_loop(string(), integer(), integer(), integer(), integer(), integer(), xal_strlist()) -> xal_strlist().
+xal_coff_ext_syms_loop(Bs, SymOff, Nsyms, StrtabOff, StrtabEnd, Idx, Acc) ->
+    xal_coff_ext_syms_go(
+        Bs,
+        SymOff,
+        Nsyms,
+        StrtabOff,
+        StrtabEnd,
+        Idx,
+        #{},
+        #{},
+        al_wrap((al_wrap((al_len(Bs) * 2)) + 65536)),
+        Acc
+    ).
 
 %% Right-pad `s` with ASCII spaces to exact width `w` (truncating if longer) for `ar` headers.
 % local

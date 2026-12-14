@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 64 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 63 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -534,23 +534,12 @@ export function xaAirRtW1dSha256BlockRoutine(): unknown {
   ];
 }
 
-/** Stage-0 tail-recursive membership test used when constructing static 256-byte lookup tables. */
-export function xaAirRtW1dInListP(x: unknown, xs: unknown): unknown {
-  if ((xs === null)) {
-    return null;
-  } else if (al_equal(x, head(xs))) {
-    return true;
-  } else {
-    return xaAirRtW1dInListP(x, tail(xs));
-  }
-}
-
 /** Builds a 256-byte 0/1 classification LUT (whitespace or S-exp delimiters) in reverse countdown order. */
 export function xaAirRtW1dLut256Rev(i: unknown, vals: unknown, acc: unknown): unknown {
   if ((i < 0n)) {
     return acc;
   } else {
-    const v = (al_truthy(xaAirRtW1dInListP(i, vals)) ? 1n : 0n);
+    const v = (al_truthy(xaAirDualStrMemP(i, vals)) ? 1n : 0n);
     return xaAirRtW1dLut256Rev((i - 1n), vals, cons(v, acc));
   }
 }
@@ -3137,7 +3126,7 @@ export function xaAirRtW1dShareX64Arms(names: unknown, forms: unknown, acc: unkn
     }
   } else {
     const f = head(forms);
-    return xaAirRtW1dShareX64Arms(names, tail(forms), cons((al_truthy(xaAirRtW1dInListP(nth(1n, f), names)) ? xaAirRtW1dAddA64Arm(f) : f), acc));
+    return xaAirRtW1dShareX64Arms(names, tail(forms), cons((al_truthy(xaAirDualStrMemP(nth(1n, f), names)) ? xaAirRtW1dAddA64Arm(f) : f), acc));
   }
 }
 

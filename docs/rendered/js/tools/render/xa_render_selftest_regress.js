@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 79 fns, 0 structs | 36 effectful]
+// [Alien pure view (js) | 82 fns, 0 structs | 36 effectful]
 // effects: sys-exec=14
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -3991,6 +3991,57 @@ function xarStRenderMalformed() {
   );
 }
 
+/** Build a D-deep nested form `open...open + leaf + close...close` in O(D) for deep-nesting renderer tests. */
+// local
+/** @param {string} open @param {bigint} d @param {string} leaf @param {string} close @param {XarStrlist} pfxs @param {XarStrlist} sfxs @returns {string} */
+function xarStNestSrc(open, d, leaf, close, pfxs, sfxs) {
+  if ((d <= 0n)) {
+    return bytesConcat(xarChainRevAppend(pfxs, cons(leaf, sfxs)));
+  } else {
+    return xarStNestSrc(open, al_wrap((d - 1n)), leaf, close, cons(open, pfxs), cons(close, sfxs));
+  }
+}
+
+/** Render SRC across every language in LANGS and verify each succeeds cleanly with non-empty output. */
+// local
+/** @param {string} src @param {XarStrlist} langs @returns {boolean} */
+function xarStDeepAllLangsOk(src, forms, langs) {
+  if ((langs === null)) {
+    return true;
+  } else {
+    const out = xarStMRs(src, forms, head(langs), null);
+    return (
+      stringp(out)
+        ? ((al_len(out) > 0n) ? xarStDeepAllLangsOk(src, forms, tail(langs)) : null)
+        : null
+    );
+  }
+}
+
+/** Verify 4000-deep then-nested `if` and 1500-deep nested `cond` render in O(1) stack & O(N) time across all 9 backends. */
+// local
+/** @returns {boolean} */
+function xarStDeepIfcondOk() {
+  const langs = ["py", "js", "ts", "rust", "go", "cpp", "swift", "kotlin", "erl"];
+  const sIf = ("(def f (x) " + xarStNestSrc("(if x ", 4000n, "1", " 0)", null, null) + ")\n");
+  const sCd = ("(def f (x) " + xarStNestSrc("(cond (x ", 1500n, "1", ") (t 0))", null, null) + ")\n");
+  const pIf = xarParseLisp(sIf);
+  const pCd = xarParseLisp(sCd);
+  return (
+    al_truthy(head(pIf))
+      ? (
+        al_truthy(head(pCd))
+          ? (
+            al_truthy(xarStDeepAllLangsOk(sIf, tail(pIf), langs))
+              ? xarStDeepAllLangsOk(sCd, tail(pCd), langs)
+              : null
+          )
+          : null
+      )
+      : null
+  );
+}
+
 /** Verify slash-containing trait/method names render cleanly across Py/TS/Rust/Go/C++20 and `xar-strip-blk-cmts` handles edge cases in O(N). */
 // local
 /** @returns {boolean} */
@@ -4015,36 +4066,40 @@ function xarStSlashTraitAndStripOk() {
   return (
     al_truthy(stOk)
       ? (
-        al_truthy(xarHasAll(py, "class M__SStarDivA[A](Protocol):", "class TopStarDivTr[A](Protocol):"))
+        al_truthy(xarStDeepIfcondOk())
           ? (
-            al_truthy(xarHasAll(
-              ts,
-              "export interface SStarDivA<A = unknown> {",
-              "export interface TopStarDivTr<A = unknown> {"
-            ))
+            al_truthy(xarHasAll(py, "class M__SStarDivA[A](Protocol):", "class TopStarDivTr[A](Protocol):"))
               ? (
-                (!(al_truthy(xarStrContainsP(ts, "sStar.A"))))
+                al_truthy(xarHasAll(
+                  ts,
+                  "export interface SStarDivA<A = unknown> {",
+                  "export interface TopStarDivTr<A = unknown> {"
+                ))
                   ? (
-                    (!(al_truthy(xarStrContainsP(ts, "topStar.TopStarDivTr"))))
+                    (!(al_truthy(xarStrContainsP(ts, "sStar.A"))))
                       ? (
-                        al_truthy(xarHasAll(rs, "pub trait SStarDivA {", "pub trait TopStarDivTr {"))
+                        (!(al_truthy(xarStrContainsP(ts, "topStar.TopStarDivTr"))))
                           ? (
-                            (!(al_truthy(xarStrContainsP(rs, "crate::s_star_::"))))
+                            al_truthy(xarHasAll(rs, "pub trait SStarDivA {", "pub trait TopStarDivTr {"))
                               ? (
-                                (!(al_truthy(xarStrContainsP(rs, "crate::top_star_::"))))
+                                (!(al_truthy(xarStrContainsP(rs, "crate::s_star_::"))))
                                   ? (
-                                    al_truthy(xarHasAll(go, "type M__SStarDivA[A any] interface {", "type TopStarDivTr[A any] interface {"))
+                                    (!(al_truthy(xarStrContainsP(rs, "crate::top_star_::"))))
                                       ? (
-                                        al_truthy(xarHasAll(
-                                          cpp,
-                                          "struct BStarDivA;",
-                                          "concept SStarDivA =",
-                                          "struct BoxStarDivS;",
-                                          "concept TopStarDivTr ="
-                                        ))
+                                        al_truthy(xarHasAll(go, "type M__SStarDivA[A any] interface {", "type TopStarDivTr[A any] interface {"))
                                           ? (
-                                            al_bool((!(al_truthy(xarStrContainsP(cpp, "s_star_::"))))) &&
-                                            al_bool((!(al_truthy(xarStrContainsP(cpp, "top_star_::")))))
+                                            al_truthy(xarHasAll(
+                                              cpp,
+                                              "struct BStarDivA;",
+                                              "concept SStarDivA =",
+                                              "struct BoxStarDivS;",
+                                              "concept TopStarDivTr ="
+                                            ))
+                                              ? (
+                                                al_bool((!(al_truthy(xarStrContainsP(cpp, "s_star_::"))))) &&
+                                                al_bool((!(al_truthy(xarStrContainsP(cpp, "top_star_::")))))
+                                              )
+                                              : null
                                           )
                                           : null
                                       )

@@ -1,34 +1,6 @@
-% [Alien pure view (erlang) | 72 fns, 0 structs | 10 effectful]
+% [Alien pure view (erlang) | 70 fns, 0 structs | 10 effectful]
 -module(alien_mod).
 -export([xa_acr_c_par_compile_user_chunk/1, xa_acr_cl_len_set_form/2, xa_acr_cl_owner_depth_form/2, xa_acr_cl_owner_empty_form/2, xa_acr_cl_push_ex_form/4, xa_acr_cl_push_form/3, xa_acr_cl_push_pub_form/3, xa_acr_cl_pop_bottom_form/2, xa_acr_cl_pop_top_form/2, xa_acr_cl_flush_load_locked_form/2, xa_acr_cl_drain_ovf_unlock_form/3, xa_acr_cl_steal_victim_form/6, xa_acr_cl_park_io_switch_form/0, xa_acr_cl_park_io_handoff_form/0, xa_acr_front_opts/7, xa_acr_lib_forms/0, xa_acr_lib_expected_sigs/0, xa_acr_lib_td/2, xa_acr_lib_user_refs/2, xa_acr_lib_rt_lbls/3, xa_acr_add_core_opt_roots/2, xa_acr_lib_lbls/2, xa_acr_all_bclo_fn_lbls/1, xa_acr_lib_shutdown_gate_x64/2, xa_acr_compile_x64_obj_td/7, xa_acr_compile_x64_obj_td_fpc/8, xa_acr_compile_x64_obj_cli/0, xa_acr_obj_write_outputs/3, xa_acr_compile_elf_packed/1, xa_acr_compile_elf_o2_packed/1, xa_acr_compile_elf_coop_packed/1, xa_acr_compile_elf_opts/7]).
-
-%% Verify lowered SSA argument types match the exact expected native ABI parameter types.
-% local
-xa_acr_c_asm_args_match(Args, Types, Table) ->
-    case (Args =:= nil orelse Args =:= []) of
-        true -> (Types =:= nil orelse Types =:= []);
-        false -> case (Types =:= nil orelse Types =:= []) of
-            true -> nil;
-            false -> case (xa_air_v_op_type(al_car(Args), Table) =:= al_car(Types)) of
-                true -> xa_acr_c_asm_args_match(al_cdr(Args), al_cdr(Types), Table);
-                false -> nil
-            end
-        end
-    end.
-
-%% Check a lowered call or tailcall against the indexed handwritten ASM root signature map.
-% local
-xa_acr_c_asm_sig_ok(Args, Rets, Table, RootsM) ->
-    Root = xa_sb_get_val(xa_air_v_callee_name(Args), RootsM),
-    case (Root =:= nil orelse Root =:= []) of
-        AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
-        _ ->
-            case (al_nth(2, Root) =:= Rets) of
-                true ->
-                    xa_acr_c_asm_args_match(al_cdr(Args), al_nth(1, Root), Table);
-                false -> nil
-            end
-    end.
 
 %% Walk all instructions in one AIR-L block and fail closed on any ASM root signature mismatch.
 % local
@@ -39,9 +11,9 @@ xa_acr_c_check_asm_insts(Is, I, N, Table, RootsM) ->
             Ins = xa_air_v_inst_at(Is, I),
             Op = xa_air_inst_op(Ins),
             case (al_truthy(xa_air_v_any_call_op_p(Op)) andalso
-                (not al_truthy(xa_acr_c_asm_sig_ok(
+                (not al_truthy(xa_acr_asm_signature_ok(
                     xa_air_inst_args(Ins),
-                    xa_acr_param_types(xa_air_inst_dsts(Ins), nil),
+                    xa_o2_collect_rhss(xa_air_inst_dsts(Ins), nil),
                     Table,
                     RootsM
                 )))) of
@@ -62,7 +34,7 @@ xa_acr_c_check_asm_blocks(Bs, I, N, Table, Rets, RootsM) ->
             Op = xa_air_term_op(Term),
             xa_acr_c_check_asm_insts(Is, 0, xa_air_v_ninsts(Is), Table, RootsM),
             case (((Op =:= "tailcall.rt") orelse (Op =:= "tailcall") orelse (Op =:= "tailcall.u")) andalso
-                (not al_truthy(xa_acr_c_asm_sig_ok(xa_air_term_args(Term), Rets, Table, RootsM)))) of
+                (not al_truthy(xa_acr_asm_signature_ok(xa_air_term_args(Term), Rets, Table, RootsM)))) of
                 true -> error(("acr-compile: ASM tailcall signature mismatch: " ++ xa_air_v_callee_name(xa_air_term_args(Term))));
                 false -> xa_acr_c_check_asm_blocks(Bs, al_wrap((I + 1)), N, Table, Rets, RootsM)
             end
@@ -2457,12 +2429,12 @@ xa_acr_compile_x64_obj_td_fpc(Forms, Td, O2P, PreemptP, LibP, LibPfx, NurseryByt
                     ),
                     Ncode = xa_norm_insts(CodeAll),
                     Ndata = xa_norm_insts(xa_append_fast(al_car(RtSplit), xa_append_fast(AcrData, Udata))),
-                    Watch = xa_obj_str_set_loop(
+                    Watch = xa_obj_x64_str_set(
                         case al_truthy(LibP) of
                             true -> xa_ffi_lifecycle_names_for_tgt(Pfx, Td1);
                             false -> ["main"]
                         end,
-                        xa_obj_str_set_loop(xa_obj_export_c_syms(Exps, nil), #{})
+                        xa_obj_x64_str_set(xa_obj_export_c_syms(Exps, nil), #{})
                     ),
                     _Dup = xa_obj_x64_check_dup_labels(Ndata, Watch, xa_obj_x64_check_dup_labels(Ncode, Watch, #{})),
                     DefM = begin
@@ -2474,7 +2446,7 @@ xa_acr_compile_x64_obj_td_fpc(Forms, Td, O2P, PreemptP, LibP, LibPfx, NurseryByt
                     _Xcol = xa_obj_check_extern_collisions(Exts, DefM),
                     ExtSyms = xa_obj_x64_collect_exts(Ncode, DefM, #{}, nil),
                     AcrExts = xa_air_rt_pal_ext_names_loop(OptRforms0, nil),
-                    _Xchk = xa_obj_check_exts(ExtSyms, xa_obj_str_set_loop(AcrExts, xa_obj_allowed_exts_td(Exts, Td1))),
+                    _Xchk = xa_obj_check_exts(ExtSyms, xa_obj_x64_str_set(AcrExts, xa_obj_allowed_exts_td(Exts, Td1))),
                     ExpCsyms = xa_obj_export_c_syms(Exps, nil),
                     Gdefs = case al_truthy(LibP) of
                         true -> xa_append_fast(xa_ffi_lifecycle_names_for_tgt(Pfx, Td1), ExpCsyms);

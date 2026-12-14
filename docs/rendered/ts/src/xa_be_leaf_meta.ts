@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 40 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 38 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -73,16 +73,7 @@ export function xaBeLeafGmUnpack(pks: unknown, acc: unknown): unknown {
   if ((pks === null)) {
     return acc;
   } else {
-    return xaBeLeafGmUnpack(tail(pks), xaBeLeafGmUnpack1((head(pks) & 72057594037927935n), (head(pks) >> 56n), acc));
-  }
-}
-
-/** Push the low cnt bytes of v (little-endian) onto reversed acc. */
-export function xaBeLeafGmUnpack1(v: unknown, cnt: unknown, acc: unknown): unknown {
-  if ((cnt <= 0n)) {
-    return acc;
-  } else {
-    return xaBeLeafGmUnpack1((v >> 8n), al_wrap((cnt - 1n)), cons((v & 255n), acc));
+    return xaBeLeafGmUnpack(tail(pks), xaObjUnpackPk((head(pks) & 72057594037927935n), (head(pks) >> 56n), acc));
   }
 }
 
@@ -211,24 +202,13 @@ export function xaBeLeafGmGoff(globals: unknown, nm: unknown): unknown {
  * bailout label, else 1.
  */
 export function xaBeLeafGmTier(bodies: unknown, cSym: unknown, isa: unknown): unknown {
-  const b = xaBeLeafGmBody(bodies, cSym);
+  const b = xaAirOptBwHeadGroup(bodies, cSym);
   if ((b === null)) {
     return 0n;
   } else if (al_truthy(xaBeLeafMdHasLblP(tail(b), isa, xaBeLeafBailLbl(cSym)))) {
     return 2n;
   } else {
     return 1n;
-  }
-}
-
-/** The `(c-sym . insts)` entry of bodies for c-sym, or nil. */
-export function xaBeLeafGmBody(bodies: unknown, cSym: unknown): unknown {
-  if ((bodies === null)) {
-    return null;
-  } else if (al_equal(head(head(bodies)), cSym)) {
-    return head(bodies);
-  } else {
-    return xaBeLeafGmBody(tail(bodies), cSym);
   }
 }
 

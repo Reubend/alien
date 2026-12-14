@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 150 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 149 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -876,17 +876,6 @@ func xaBeLeafUbKw2ArmOkP(ref any, bn any) any {
 	)
 }
 
-// Filter R1 `br` candidates against precomputed `keep-w2` map `km`.
-func xaBeLeafUbR1Cands(bs any, km any, acc any) any {
-	if (bs == nil) {
-		return reverse(acc)
-	} else if alHas(km, alHead(bs)) {
-		return xaBeLeafUbR1Cands(alTail(bs), km, acc)
-	} else {
-		return xaBeLeafUbR1Cands(alTail(bs), km, alCons(alHead(bs), acc))
-	}
-}
-
 // Non-entry blocks with non-empty params and pred-count == 1 (R10s single-predecessor param elimination candidates).
 func xaBeLeafUbSpBlks(ref any) any {
 	return xaBeLeafUbSpLoop(ref, alTail(alGet(ref, "order")), xaBeLeafRwPredCounts(ref), nil)
@@ -919,7 +908,7 @@ func xaBeLeafUbRound(s any, r any) any {
 		s0,
 		r,
 		alSym("r1"),
-		xaBeLeafUbR1Cands(xaBeLeafUbBlksByTop(nth(0, s0), alGet(nth(0, s0), "order"), "br"), km, nil),
+		xaBeLeafRwUnseen(xaBeLeafUbBlksByTop(nth(0, s0), alGet(nth(0, s0), "order"), "br"), km, nil),
 	)
 	hasSa := ((alLen(alGet(nth(0, s1), "bigs")) > 0) ||
 		pairp(xaBeLeafUbInstsWhere(nth(0, s1), alGet(nth(0, s1), "order"), []any{"l.alloc"}, "ptr", nil)))

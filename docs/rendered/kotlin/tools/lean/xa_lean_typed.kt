@@ -4334,6 +4334,8 @@ fun xalTypedExprCore(expr: Any?, vt: Any?, tsigs: Any?, tenv: Any?, propCtx: Any
             val aop = xalTypedArithOp(hd)
             val fxop = xalFxBinIntFn(hd)
             val cop = xalTypedCmpOp(hd)
+            val fxOk = vt[19L] != null
+            val vt_2 = if (fxOk != null) (vt - 19L) else vt
             val vmap = xalTenvVmap(tenv)
             val sop = xalTenvSop(tenv)
             val smap = xalTenvSmap(tenv)
@@ -4342,11 +4344,11 @@ fun xalTypedExprCore(expr: Any?, vt: Any?, tsigs: Any?, tenv: Any?, propCtx: Any
                 aop != null -> {
                     when {
                         (aop == "Int.fdiv" || aop == "Int.fmod") -> {
-                            if (!(len == 2L) || !((xalDivDivisorSafeP(nth(1L, args), vt, null)) != null)) {
+                            if (!(len == 2L) || !((xalDivDivisorSafeP(nth(1L, args), vt_2, null)) != null)) {
                                 return null
                             } else {
                                 return xalLetOkNil(
-                                    (ir(xalIntArgsTyped(args, vt, tsigs, tenv, null, null)))(),
+                                    (ir(xalIntArgsTyped(args, vt_2, tsigs, tenv, null, null)))(),
                                     Pair(xalIntArithKind(ir.first), xalIntArithTerm(aop, ir.first, ir.second))
                                 )
                             }
@@ -4365,7 +4367,7 @@ fun xalTypedExprCore(expr: Any?, vt: Any?, tsigs: Any?, tenv: Any?, propCtx: Any
                             }
                         }
                         len == 1L -> {
-                            val r = xalTypedExpr(args.first, vt, tsigs, tenv, null, "int")
+                            val r = xalTypedExpr(args.first, vt_2, tsigs, tenv, null, "int")
                             when {
                                 (r == null || !((xalnTagP(r, "int")) != null || xalUtdIntP(r.first) != null)) -> {
                                     return null
@@ -4380,60 +4382,62 @@ fun xalTypedExprCore(expr: Any?, vt: Any?, tsigs: Any?, tenv: Any?, propCtx: Any
                         }
                         else -> {
                             return xalLetOkNil(
-                                (ir(xalIntArgsTyped(args, vt, tsigs, tenv, null, null)))(),
+                                (ir(xalIntArgsTyped(args, vt_2, tsigs, tenv, null, null)))(),
                                 Pair(xalIntArithKind(ir.first), xalIntArithTerm(aop, ir.first, ir.second))
                             )
                         }
                     }
                 }
                 fxop != null -> {
-                    when {
-                        !((xalFix61ExprListP(args, vt)) != null) -> {
-                            return null
-                        }
-                        (hd == "fx-" && len == 1L) -> {
-                            val r = xalTypedExpr(args.first, vt, tsigs, tenv, null, "int")
-                            if (r == null || !((xalnTagP(r, "int")) != null)) {
-                                return null
-                            } else {
-                                return Pair("int", "(aFxSubInt 0 " + r.second + ")")
+                    if (!(fxOk != null) && !((xalFix61ExprListP(args, vt_2)) != null)) {
+                        return null
+                    } else {
+                        val vtFx = (vt_2 + (19L to true))
+                        when {
+                            (hd == "fx-" && len == 1L) -> {
+                                val r = xalTypedExpr(args.first, vtFx, tsigs, tenv, null, "int")
+                                if (r == null || !((xalnTagP(r, "int")) != null)) {
+                                    return null
+                                } else {
+                                    return Pair("int", "(aFxSubInt 0 " + r.second + ")")
+                                }
                             }
-                        }
-                        ((hd == "fx+" || hd == "fx*") && len == 1L) -> {
-                            val r = xalTypedExpr(args.first, vt, tsigs, tenv, null, "int")
-                            if (r == null || !((xalnTagP(r, "int")) != null)) {
-                                return null
-                            } else {
-                                return Pair("int", "(aFxWrap " + r.second + ")")
+                            ((hd == "fx+" || hd == "fx*") && len == 1L) -> {
+                                val r = xalTypedExpr(args.first, vtFx, tsigs, tenv, null, "int")
+                                if (r == null || !((xalnTagP(r, "int")) != null)) {
+                                    return null
+                                } else {
+                                    return Pair("int", "(aFxWrap " + r.second + ")")
+                                }
                             }
-                        }
-                        xalFxDivOpP(hd) != null -> {
-                            if (!(len == 2L) || !((xalDivDivisorSafeP(nth(1L, args), vt, true)) != null)) {
-                                return null
-                            } else {
+                            xalFxDivOpP(hd) != null -> {
+                                if (!(len == 2L) || !((xalDivDivisorSafeP(nth(1L, args), vt_2, true)) != null)) {
+                                    return null
+                                } else {
+                                    return xalLetOkNil(
+                                        (rs(xalTypedExprList(args, vtFx, tsigs, tenv, "int", null)))(),
+                                        Pair("int", xalFoldLeft(fxop, rs.second, rs.first))
+                                    )
+                                }
+                            }
+                            if (xalIntBinOnlyOpP(hd) != null) len == 2L else len >= 2L -> {
                                 return xalLetOkNil(
-                                    (rs(xalTypedExprList(args, vt, tsigs, tenv, "int", null)))(),
+                                    (rs(xalTypedExprList(args, vtFx, tsigs, tenv, "int", null)))(),
                                     Pair("int", xalFoldLeft(fxop, rs.second, rs.first))
                                 )
                             }
-                        }
-                        if (xalIntBinOnlyOpP(hd) != null) len == 2L else len >= 2L -> {
-                            return xalLetOkNil(
-                                (rs(xalTypedExprList(args, vt, tsigs, tenv, "int", null)))(),
-                                Pair("int", xalFoldLeft(fxop, rs.second, rs.first))
-                            )
-                        }
-                        else -> {
-                            return null
+                            else -> {
+                                return null
+                            }
                         }
                     }
                 }
                 cop != null -> {
-                    if (!(len == 2L) || (xalFxCmpOpP(hd) != null && !((xalFix61ExprListP(args, vt)) != null))) {
+                    if (!(len == 2L) || (xalFxCmpOpP(hd) != null && !((xalFix61ExprListP(args, vt_2)) != null))) {
                         return null
                     } else {
-                        val r0 = xalTypedExpr(nth(0L, args), vt, tsigs, tenv, null, null)
-                        val r1 = xalTypedExpr(nth(1L, args), vt, tsigs, tenv, null, null)
+                        val r0 = xalTypedExpr(nth(0L, args), vt_2, tsigs, tenv, null, null)
+                        val r1 = xalTypedExpr(nth(1L, args), vt_2, tsigs, tenv, null, null)
                         if (r0 != null &&
                             r1 != null &&
                             ((xalIntOperandPairOkP(r0.first, r1.first, xalFxCmpOpP(hd))) != null ||
@@ -4452,9 +4456,9 @@ fun xalTypedExprCore(expr: Any?, vt: Any?, tsigs: Any?, tenv: Any?, propCtx: Any
                     if (!(len == 2L)) {
                         return null
                     } else {
-                        val r0a = xalTypedExpr(nth(0L, args), vt, tsigs, tenv, null, null)
-                        val r1 = if (r0a != null) xalTypedExpr(nth(1L, args), vt, tsigs, tenv, null, r0a.first) else xalTypedExpr(nth(1L, args), vt, tsigs, tenv, null, null)
-                        val r0 = if (r0a == null && r1 != null) xalTypedExpr(nth(0L, args), vt, tsigs, tenv, null, r1.first) else r0a
+                        val r0a = xalTypedExpr(nth(0L, args), vt_2, tsigs, tenv, null, null)
+                        val r1 = if (r0a != null) xalTypedExpr(nth(1L, args), vt_2, tsigs, tenv, null, r0a.first) else xalTypedExpr(nth(1L, args), vt_2, tsigs, tenv, null, null)
+                        val r0 = if (r0a == null && r1 != null) xalTypedExpr(nth(0L, args), vt_2, tsigs, tenv, null, r1.first) else r0a
                         if (r0 != null &&
                             r1 != null &&
                             ((xalT12SymCmpOkP(r0.first, r1.first)) != null ||
@@ -4470,7 +4474,7 @@ fun xalTypedExprCore(expr: Any?, vt: Any?, tsigs: Any?, tenv: Any?, propCtx: Any
                     if (!(len == 1L)) {
                         return null
                     } else {
-                        val r = xalTypedExpr(args.first, vt, tsigs, tenv, null, "bool")
+                        val r = xalTypedExpr(args.first, vt_2, tsigs, tenv, null, "bool")
                         if (xalBoolishP(r) != null) {
                             return Pair("bool", "(!" + r.second + ")")
                         } else {
@@ -4480,7 +4484,7 @@ fun xalTypedExprCore(expr: Any?, vt: Any?, tsigs: Any?, tenv: Any?, propCtx: Any
                 }
                 else -> {
                     return xalTypedExprI64Vectors(
-                        hd, args, len, vt, tsigs, tenv, propCtx, expectedK, vmap, sop, smap, dmap
+                        hd, args, len, vt_2, tsigs, tenv, propCtx, expectedK, vmap, sop, smap, dmap
                     )
                 }
             }

@@ -149,7 +149,7 @@
      (xa-be-x64-ddb-seed-bits (cdr ks) (i64-vec-set sb (fx- (car ks) lo) 1) lo hi))
     (t (xa-be-x64-ddb-seed-bits (cdr ks) sb lo hi))))
 
-;; xa-be-x64-ddb-unreferenced-p over the referenced set of xa-be-x64-ddb-index-bs (`sb` for `lo..hi`, else `refs`).
+;; Check none of `candidates` occur in the referenced set of xa-be-x64-ddb-index-bs (`sb` for `lo..hi`, else `refs`).
 (def xa-be-x64-ddb-unreferenced-bs-p (candidates refs sb lo hi)
   (cond
     ((null candidates) nil)
@@ -157,10 +157,6 @@
        (not (if (and (numberp c) (fx>= c lo) (fx<= c hi)) (fx= (i64-vec-ref sb (fx- c lo)) 1) (has refs c))))
      t)
     (t (xa-be-x64-ddb-unreferenced-bs-p (cdr candidates) refs sb lo hi))))
-
-;; If every candidate is referenced, no local block can trigger dead-block reachability.
-(def- xa-be-x64-ddb-unreferenced-p (candidates refs)
-  (cond ((null candidates) nil) ((not (has refs (car candidates))) t) (t (xa-be-x64-ddb-unreferenced-p (cdr candidates) refs))))
 
 ;; True if any label in `lbls` is non-local or present in `root-m` (jump-table target or address-taken handler).
 (def xa-be-x64-ddb-root-lbls-p (lbls root-m)
@@ -270,7 +266,7 @@
       (if (not (or (cdr tr)
                    (if bs-p
                      (xa-be-x64-ddb-unreferenced-bs-p (nth 2 idx) (nth 0 idx) (nth 4 idx) lo hi)
-                     (xa-be-x64-ddb-unreferenced-p (nth 2 idx) (nth 0 idx)))))
+                     (xa-air-r2u-has-ext-p (nth 2 idx) (nth 0 idx)))))
         ir1
         (let* ((sp (xa-be-x64-lv-split ir1 nil nil 0 nil nil nil nil nil (map)))
                (blks-raw (nth 0 sp))
@@ -869,7 +865,7 @@
          (let ((d (nth 1 ins)) (b (nth 2 ins)) (disp (nth 3 ins)))
            (cond
              ((and (not (fx= d b)) (not (fx= b 4)) (not (fx= b 5))
-                   (let ((h (xa-be-x64-peep-al-get d lm))) (and (pairp h) (fx= (car h) b) (equal (cdr h) disp))))
+                   (let ((h (xa-air-ra-alist-get-int d lm))) (and (pairp h) (fx= (car h) b) (equal (cdr h) disp))))
               (xa-be-x64-lea-cse r1 ref lm acc))
              ((or (fx= d b) (fx= b 4) (fx= b 5) (fx= d 4) (fx= d 5))
               (xa-be-x64-lea-cse r1 ref (xa-be-x64-lcse-kill lm d nil) (cons ins acc)))
@@ -936,12 +932,6 @@
          (xa-be-x64-rot-last-back (cdr xs) h cold-first (fx+ i 1) (fx+ calls 1) best))
         (t (xa-be-x64-rot-last-back (cdr xs) h cold-first (fx+ i 1) calls best))))))
 
-;; Split `xs` after `n` elements, returning `(cons reversed-prefix suffix)`.
-(def xa-be-x64-rot-split (xs n acc)
-  (if (or (fx<= n 0) (null xs))
-    (cons acc xs)
-    (xa-be-x64-rot-split (cdr xs) (fx- n 1) (cons (car xs) acc))))
-
 ;; True when the last emitted instruction `(car acc)` can fall through into what follows it.
 (def xa-be-x64-rot-falls-p (acc)
   (if (null acc)
@@ -987,7 +977,7 @@
          (let* ((cc (nth 1 hdr))
                 (e-lbl (nth 2 hdr))
                 (b1 (nth 3 hdr))
-                (sp (xa-be-x64-rot-split (nth 4 hdr) (nth 0 lb) nil))
+                (sp (xa-air-l-cw-take (nth 4 hdr) (nth 0 lb) nil))
                 (tail (cdr (cdr sp)))
                 (acc1 (if (xa-be-x64-rot-falls-p acc) (cons (list 7 h) acc) acc))
                 (acc2 (cons (list 0 b1) (cons (list 51) acc1)))
@@ -1390,14 +1380,10 @@
     ((null xs) (reverse acc))
     ((not (null (xa-be-x64-fcs-epi-tail xs save-m 0)))
      (let ((et (xa-be-x64-fcs-epi-tail xs save-m 0)))
-       (xa-be-x64-fcs-rewrite-dup et dup-m save-m (xa-be-x64-fcs-push-until xs et acc))))
+       (xa-be-x64-fcs-rewrite-dup et dup-m save-m (xa-gcd-new-data xs et acc))))
     (t
      (let ((sr (xa-be-x64-fcs-subst-ins (car xs) dup-m)))
        (if (null (car sr)) nil (xa-be-x64-fcs-rewrite-dup (cdr xs) dup-m save-m (cons (cdr sr) acc)))))))
-
-;; Push elements of `xs` onto `acc` until `eq` to `stop`.
-(def- xa-be-x64-fcs-push-until (xs stop acc)
-  (if (or (null xs) (eq xs stop)) acc (xa-be-x64-fcs-push-until (cdr xs) stop (cons (car xs) acc))))
 
 ;; Drop entry `(1 cs1 src)` moves in reversed post-prologue `rev-ent` for eliminated duplicate regs in `dup-m`,
 ;; and substitute `cs1 -> cs2` in any remaining entry move/spill reading `cs1`.
@@ -2151,7 +2137,7 @@
         (xa-be-x64-lv-ls-scan ir-list (car pro) safe-slot-min (map) (map) (cdr pro))))))
 
 ;; True when `r` is one of the 8 SysV caller-saved scratch GPRs (`rax, rcx, rdx, rsi, rdi, r8, r9, r10`).
-(def- xa-be-x64-lv-caller-gpr-p (r)
+(def xa-be-x64-lv-caller-gpr-p (r)
   (or (fx= r 0) (fx= r 1) (fx= r 2) (fx= r 6) (fx= r 7) (fx= r 8) (fx= r 9) (fx= r 10)))
 
 ;; True when `ins` unconditionally overwrites `r` without reading `r`'s prior value.

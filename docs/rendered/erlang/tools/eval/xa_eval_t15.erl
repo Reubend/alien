@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 222 fns, 0 structs | 1 effectful]
+% [Alien pure view (erlang) | 224 fns, 0 structs | 1 effectful]
 -module(alien_mod).
 -export([xae_t15_kw_sym_p/1, xae_t15_record_head_p/1, xae_t15_record_form_p/1, xae_t15_assoc_form_p/1, xae_t15_chk_no_lead_space/1, xae_t15_chk_decl_type_name/2, xae_t15_impl_par_form_p/1, xae_t15_parse_where_tail/3, xae_t15_merge_unary_wcons/3, xae_t15_parse_record/1, xae_t15_validate_record/7, xae_t15_record_type_expr_p/3, xae_t15_alias_refs_record/4, xae_t15_expand_record_in/6, xae_t15_norm_record/3, xae_t15_rec_ok_p/3, xae_t15_rec_refine_preds/4, xae_t15_mod_add_trait_assocs/2, xae_t15_mod_rw_record/4, xae_t15_mod_rw_assoc_decl/4, xae_t15_mod_rw_assoc_bind/2, xae_t15_mod_rw_where_list/3, xae_t15_mp_trait_p/1, xae_t15_trec_tps/1, xae_t15_trec_assocs/1, xae_t15_trait_needs_mp_p/1, xae_t15_impl_needs_mp_p/2, xae_t15_prescan_assocs/2, xae_t15_lookup_assoc/2, xae_t15_assoc_proj_valid_p/5, xae_t15_assoc_proj_shape_p/4, xae_t15_eval_trait/2, xae_t15_tuple_key/1, xae_t15_eval_impl/2, xae_t15_disp_mp/7, xae_t15_chk_def_hdr_and_body/9, xae_t15_static_and_rewrite/2, xae_t15_ty_norm_str/1, xae_t15_infer_arg_tys/4, xae_t15_eval_assoc_proj/3]).
 
@@ -292,50 +292,55 @@ xae_t15_parse_record(Texpr) ->
     {values, Closed, Fields, Rvar} = xae_t15_parse_rec_args(al_cdr(Texpr), #{}, nil),
     al_vec([Closed, Fields, Rvar, Isb]).
 
+%% Checks record nesting depth on an already-expanded type expression against the 16-level cap.
+% local
+% -spec xae_t15_chk_rec_depth_exp(any(), any(), any(), integer()) -> boolean().
+xae_t15_chk_rec_depth_exp(Et, Smap, Tpset, Depth) ->
+    case (Depth > 16) of
+        true -> xae_raise("Type error: record type nests deeper than 16 levels");
+        false -> case al_truthy(xae_t15_record_form_p(Et)) of
+            true -> case (Depth >= 16) of
+                true -> xae_raise("Type error: record type nests deeper than 16 levels");
+                false -> xae_t15_chk_rec_fields_depth(al_at(xae_t15_parse_record(Et), 1), Smap, Tpset, al_wrap((Depth + 1)))
+            end;
+            false -> case al_truthy(xae_t12_refine_p(Et, Smap, Tpset)) of
+                true -> xae_t15_chk_rec_depth_exp(al_car(Et), Smap, Tpset, Depth);
+                false -> case al_truthy(xae_t12_quote_type_p(Et)) of
+                    true -> true;
+                    false -> case ((is_list(Et) andalso Et =/= []) andalso
+                        al_truthy(xae_case_proper_p(Et)) andalso
+                        is_atom(al_car(Et)) andalso
+                        (not al_null(al_car(Et))) andalso
+                        al_truthy(begin
+                            Hs = string:lowercase(al_str(al_car(Et))),
+                            ((Hs =:= "fn") orelse (Hs =:= "function"))
+                        end)) of
+                        true -> case (al_pairp(al_cdr(Et)) andalso al_pairp(al_cdr(al_cdr(Et)))) of
+                            true ->
+                                case (al_pairp(al_car(al_cdr(Et))) andalso al_truthy(xae_case_proper_p(al_car(al_cdr(Et))))) of
+                                    true -> xae_t15_chk_list_depth(al_car(al_cdr(Et)), Smap, Tpset, Depth);
+                                    false -> true
+                                end,
+                                xae_t15_chk_rec_depth_exp(al_nth(2, Et), Smap, Tpset, Depth);
+                            false -> true
+                        end;
+                        false -> case ((is_list(Et) andalso Et =/= []) andalso al_truthy(xae_case_proper_p(Et))) of
+                            true -> xae_t15_chk_list_depth(al_cdr(Et), Smap, Tpset, Depth);
+                            false -> true
+                        end
+                    end
+                end
+            end
+        end
+    end.
+
 %% Checks record nesting depth (including through expanded aliases) against the 16-level cap.
 % local
 % -spec xae_t15_chk_rec_depth(any(), any(), any(), integer()) -> boolean().
 xae_t15_chk_rec_depth(Texpr, Smap, Tpset, Depth) ->
     case (Depth > 16) of
         true -> xae_raise("Type error: record type nests deeper than 16 levels");
-        false ->
-            Et = xae_expand_type(Texpr, Smap, Tpset, #{}, #{}),
-            case al_truthy(xae_t15_record_form_p(Et)) of
-                true -> case (Depth >= 16) of
-                    true -> xae_raise("Type error: record type nests deeper than 16 levels");
-                    false ->
-                        Rec = xae_t15_parse_record(Et),
-                        xae_t15_chk_rec_fields_depth(al_at(Rec, 1), Smap, Tpset, al_wrap((Depth + 1)))
-                end;
-                false -> case al_truthy(xae_t12_refine_p(Et, Smap, Tpset)) of
-                    true -> xae_t15_chk_rec_depth(al_car(Et), Smap, Tpset, Depth);
-                    false -> case al_truthy(xae_t12_quote_type_p(Et)) of
-                        true -> true;
-                        false -> case ((is_list(Et) andalso Et =/= []) andalso
-                            al_truthy(xae_case_proper_p(Et)) andalso
-                            is_atom(al_car(Et)) andalso
-                            (not al_null(al_car(Et))) andalso
-                            al_truthy(begin
-                                Hs = string:lowercase(al_str(al_car(Et))),
-                                ((Hs =:= "fn") orelse (Hs =:= "function"))
-                            end)) of
-                            true -> case (al_pairp(al_cdr(Et)) andalso al_pairp(al_cdr(al_cdr(Et)))) of
-                                true ->
-                                    case (al_pairp(al_car(al_cdr(Et))) andalso al_truthy(xae_case_proper_p(al_car(al_cdr(Et))))) of
-                                        true -> xae_t15_chk_list_depth(al_car(al_cdr(Et)), Smap, Tpset, Depth);
-                                        false -> true
-                                    end,
-                                    xae_t15_chk_rec_depth(al_nth(2, Et), Smap, Tpset, Depth);
-                                false -> true
-                            end;
-                            false -> case ((is_list(Et) andalso Et =/= []) andalso al_truthy(xae_case_proper_p(Et))) of
-                                true -> xae_t15_chk_list_depth(al_cdr(Et), Smap, Tpset, Depth);
-                                false -> true
-                            end
-                        end
-                    end
-                end
-            end
+        false -> xae_t15_chk_rec_depth_exp(xae_expand_type(Texpr, Smap, Tpset, #{}, #{}), Smap, Tpset, Depth)
     end.
 
 %% Checks nesting depth across all parsed field types of a record.
@@ -345,7 +350,7 @@ xae_t15_chk_rec_fields_depth(Fields, Smap, Tpset, Depth) ->
     case (Fields =:= nil orelse Fields =:= []) of
         true -> true;
         false ->
-            xae_t15_chk_rec_depth(al_at(al_car(Fields), 2), Smap, Tpset, Depth),
+            xae_t15_chk_rec_depth_exp(al_at(al_car(Fields), 2), Smap, Tpset, Depth),
             xae_t15_chk_rec_fields_depth(al_cdr(Fields), Smap, Tpset, Depth)
     end.
 
@@ -356,7 +361,7 @@ xae_t15_chk_list_depth(Xs, Smap, Tpset, Depth) ->
     case (Xs =:= nil orelse Xs =:= []) of
         true -> true;
         false ->
-            xae_t15_chk_rec_depth(al_car(Xs), Smap, Tpset, Depth),
+            xae_t15_chk_rec_depth_exp(al_car(Xs), Smap, Tpset, Depth),
             xae_t15_chk_list_depth(al_cdr(Xs), Smap, Tpset, Depth)
     end.
 
@@ -2880,75 +2885,79 @@ xae_t15_rec_audit_impl_items(Items, Ctx) ->
             xae_t15_rec_audit_impl_items(al_cdr(Items), Ctx)
     end.
 
-%% Converts a surface type expression into a lightweight static record/map/scalar descriptor.
-%% Records become `#(rec closed fields-map rowvar rigidp)`; maps become `#(map k v)`; unknown/any is `'any`.
+%% Converts an already-expanded type expression into a lightweight static record/map/scalar descriptor in O(N).
+% local
+xae_t15_static_ty_exp(Et, Smap, Tpset) ->
+    case (Et =:= nil orelse Et =:= []) of
+        true -> any;
+        false -> case al_truthy(xae_t15_record_form_p(Et)) of
+            true -> R = xae_t15_parse_record(Et),
+            al_vec([rec, al_at(R, 0), xae_t15_fields_to_map(al_at(R, 1), Smap, Tpset, #{}), al_at(R, 2), true]);
+            false -> case ((is_list(Et) andalso Et =/= []) andalso is_atom(al_car(Et)) andalso (not al_null(al_car(Et)))) of
+                true -> Hs = xae_unbang_type_str(al_car(Et)),
+                case al_truthy(xae_t12_refine_p(Et, Smap, Tpset)) of
+                    true -> xae_t15_static_ty_exp(al_car(Et), Smap, Tpset);
+                    false -> case ((Hs =:= "map") andalso (xae_proper_list_len_loop(al_cdr(Et), 0) =:= 2)) of
+                        true -> al_vec([
+                            map,
+                            xae_t15_static_ty_exp(al_car(al_cdr(Et)), Smap, Tpset),
+                            xae_t15_static_ty_exp(al_nth(2, Et), Smap, Tpset)
+                        ]);
+                        false -> case ((Hs =:= "list") orelse (Hs =:= "vec") orelse (Hs =:= "pvec")) of
+                            true -> al_vec([
+                                cont,
+                                Hs,
+                                case al_pairp(al_cdr(Et)) of
+                                    true -> xae_t15_static_ty_exp(al_car(al_cdr(Et)), Smap, Tpset);
+                                    false -> any
+                                end
+                            ]);
+                            false -> case (Hs =:= "?") of
+                                true -> al_vec([
+                                    opt,
+                                    case al_pairp(al_cdr(Et)) of
+                                        true -> xae_t15_static_ty_exp(al_car(al_cdr(Et)), Smap, Tpset);
+                                        false -> any
+                                    end
+                                ]);
+                                false -> case ((Hs =:= "fn") orelse (Hs =:= "function")) of
+                                    true -> al_vec([fn, ((xae_proper_list_len_loop(al_cdr(Et), 0) =:= 3) andalso (not al_null(al_nth(3, Et))))]);
+                                    false -> any
+                                end
+                            end
+                        end
+                    end
+                end;
+                false -> case is_atom(Et) of
+                    true -> S = string:lowercase(al_str(Et)),
+                    case (S =:= "map") of
+                        true -> 'bare-map';
+                        false -> case (S =:= "any") of
+                            true -> any;
+                            false -> case ((S =:= "i64") orelse
+                                (S =:= "int") orelse
+                                (S =:= "f64") orelse
+                                (S =:= "num") orelse
+                                (S =:= "str") orelse
+                                (S =:= "bool") orelse
+                                (S =:= "sym")) of
+                                true -> S;
+                                false -> any
+                            end
+                        end
+                    end;
+                    false -> any
+                end
+            end
+        end
+    end.
+
+%% Converts a surface type expression into a lightweight static record/map/scalar descriptor, expanding aliases once.
 % local
 xae_t15_static_ty(Texpr, Smap, Tpset) ->
     case (Texpr =:= nil orelse Texpr =:= []) of
         true -> any;
-        false ->
-            Et = xae_expand_type(Texpr, Smap, Tpset, #{}, #{}),
-            case al_truthy(xae_t15_record_form_p(Et)) of
-                true -> R = xae_t15_parse_record(Et),
-                Fmap = xae_t15_fields_to_map(al_at(R, 1), Smap, Tpset, #{}),
-                al_vec([rec, al_at(R, 0), Fmap, al_at(R, 2), true]);
-                false -> case ((is_list(Et) andalso Et =/= []) andalso is_atom(al_car(Et)) andalso (not al_null(al_car(Et)))) of
-                    true -> Hs = xae_unbang_type_str(al_car(Et)),
-                    case al_truthy(xae_t12_refine_p(Et, Smap, Tpset)) of
-                        true -> xae_t15_static_ty(al_car(Et), Smap, Tpset);
-                        false -> case ((Hs =:= "map") andalso (xae_proper_list_len_loop(al_cdr(Et), 0) =:= 2)) of
-                            true -> al_vec([
-                                map,
-                                xae_t15_static_ty(al_car(al_cdr(Et)), Smap, Tpset),
-                                xae_t15_static_ty(al_nth(2, Et), Smap, Tpset)
-                            ]);
-                            false -> case ((Hs =:= "list") orelse (Hs =:= "vec") orelse (Hs =:= "pvec")) of
-                                true -> al_vec([
-                                    cont,
-                                    Hs,
-                                    case al_pairp(al_cdr(Et)) of
-                                        true -> xae_t15_static_ty(al_car(al_cdr(Et)), Smap, Tpset);
-                                        false -> any
-                                    end
-                                ]);
-                                false -> case (Hs =:= "?") of
-                                    true -> al_vec([
-                                        opt,
-                                        case al_pairp(al_cdr(Et)) of
-                                            true -> xae_t15_static_ty(al_car(al_cdr(Et)), Smap, Tpset);
-                                            false -> any
-                                        end
-                                    ]);
-                                    false -> case ((Hs =:= "fn") orelse (Hs =:= "function")) of
-                                        true -> al_vec([fn, ((xae_proper_list_len_loop(al_cdr(Et), 0) =:= 3) andalso (not al_null(al_nth(3, Et))))]);
-                                        false -> any
-                                    end
-                                end
-                            end
-                        end
-                    end;
-                    false -> case is_atom(Et) of
-                        true -> S = string:lowercase(al_str(Et)),
-                        case (S =:= "map") of
-                            true -> 'bare-map';
-                            false -> case (S =:= "any") of
-                                true -> any;
-                                false -> case ((S =:= "i64") orelse
-                                    (S =:= "int") orelse
-                                    (S =:= "f64") orelse
-                                    (S =:= "num") orelse
-                                    (S =:= "str") orelse
-                                    (S =:= "bool") orelse
-                                    (S =:= "sym")) of
-                                    true -> S;
-                                    false -> any
-                                end
-                            end
-                        end;
-                        false -> any
-                    end
-                end
-            end
+        false -> xae_t15_static_ty_exp(xae_expand_type(Texpr, Smap, Tpset, #{}, #{}), Smap, Tpset)
     end.
 
 %% Builds a key -> `#(optp fty)` map from parsed record field records.
@@ -2962,7 +2971,7 @@ xae_t15_fields_to_map(Fields, Smap, Tpset, Acc) ->
                 al_cdr(Fields),
                 Smap,
                 Tpset,
-                al_put(Acc, al_at(F, 0), al_vec([al_at(F, 1), xae_t15_static_ty(al_at(F, 2), Smap, Tpset)]))
+                al_put(Acc, al_at(F, 0), al_vec([al_at(F, 1), xae_t15_static_ty_exp(al_at(F, 2), Smap, Tpset)]))
             )
     end.
 

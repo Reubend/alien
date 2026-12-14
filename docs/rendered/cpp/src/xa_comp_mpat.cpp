@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 169 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 164 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -408,7 +408,6 @@ inline std::string al_string_downcase(std::string s) {
 [[nodiscard]] AlVal xa_mpat_count_expr(auto nreq, auto hs);
 [[nodiscard]] AlVal xa_mpat_tt_eval(auto rt, auto v, auto stbl, auto gid, auto kstk);
 [[nodiscard]] AlVal xa_mpat_tt_cont(auto val, auto stbl, auto gid, auto kstk);
-[[nodiscard]] AlVal xa_mpat_member_equal_p(auto x, auto xs);
 [[nodiscard]] AlVal xa_mpat_mv_wrap(auto code, auto sdxl, auto vnames, auto nv, auto hasg, auto guard, auto body, auto next, auto gid);
 [[nodiscard]] AlVal xa_mpat_mv_arm(auto alts, auto vnames, auto nv, auto hasg, auto guard, auto body, auto next, auto ctx, auto gid);
 [[nodiscard]] AlVal xa_mpat_sum_cont(auto val, auto allow_adt, auto stbl, auto kstk);
@@ -530,7 +529,7 @@ inline std::string al_string_downcase(std::string s) {
 /// Parses one record pattern field into `(key mode sub dflt [pun])` with mode "req", "opt" or "dflt"; a pun's
 /// sub-pattern is the binder named after the key, flagged so validation can reject a pun naming a variant.
 [[nodiscard]] AlVal xa_mpat_parse_field(auto it) {
-  if (al_is_null(al_is_pair(it)) || al_is_null(xa_proper_list_p(it))) {
+  if (al_is_null(al_is_pair(it)) || al_is_null(xa_asm_proper_list_p(it))) {
     return xa_mpat_bad_field(it);
   } else {
     const auto k = al_head(it);
@@ -580,7 +579,7 @@ inline std::string al_string_downcase(std::string s) {
 
 /// Validates a type pattern `(: p T)` and returns `(p . T)`.
 [[nodiscard]] AlVal xa_mpat_parse_ty(auto p) {
-  if (al_truthy(xa_proper_list_p(p)) && al_equal(xa_list_len(p), int64_t{3})) {
+  if (al_truthy(xa_asm_proper_list_p(p)) && al_equal(xa_list_len(p), int64_t{3})) {
     return al_cons(al_nth(int64_t{1}, p), al_nth(int64_t{2}, p));
   } else {
     throw std::runtime_error(al_str(al_cat("Match error: type pattern expects (: pattern type), got ", al_format_sexp(p))));
@@ -617,19 +616,10 @@ inline std::string al_string_downcase(std::string s) {
     return xa_mpat_field_subs(al_head(xa_mpat_parse_rec(p)), nullptr);
   } else if (al_equal(hn, ":")) {
     return al_list(al_head(xa_mpat_parse_ty(p)));
-  } else if (al_truthy(xa_proper_list_p(al_tail(p)))) {
+  } else if (al_truthy(xa_asm_proper_list_p(al_tail(p)))) {
     return al_tail(p);
   } else {
     return nullptr;
-  }
-}
-
-/// Pushes `(kid . flag)` frames so the first kid is processed first.
-[[nodiscard]] AlVal xa_mpat_push_kids(auto rks, auto flag, auto rem) {
-  if (al_is_null(rks)) {
-    return rem;
-  } else {
-    return xa_mpat_push_kids(al_tail(rks), flag, al_cons(al_cons(al_head(rks), flag), rem));
   }
 }
 
@@ -650,14 +640,20 @@ inline std::string al_string_downcase(std::string s) {
         throw std::runtime_error(al_str("Match error: record pattern defaults are not allowed inside an or pattern"));
       } else {
         return xa_mpat_validate_loop(
-          xa_mpat_push_kids(al_reverse(xa_mpat_field_subs(fs, nullptr)), inor, rem),
+          xa_air_opt_kd_add_ref_aliases(al_reverse(xa_mpat_field_subs(fs, nullptr)), inor, rem),
           stbl
         );
       }
     } else if (al_equal(hn, "or")) {
-      return xa_mpat_validate_loop(xa_mpat_push_kids(al_reverse(xa_mpat_kids(p)), true, rem), stbl);
+      return xa_mpat_validate_loop(
+        xa_air_opt_kd_add_ref_aliases(al_reverse(xa_mpat_kids(p)), true, rem),
+        stbl
+      );
     } else {
-      return xa_mpat_validate_loop(xa_mpat_push_kids(al_reverse(xa_mpat_kids(p)), inor, rem), stbl);
+      return xa_mpat_validate_loop(
+        xa_air_opt_kd_add_ref_aliases(al_reverse(xa_mpat_kids(p)), inor, rem),
+        stbl
+      );
     }
   }
 }
@@ -719,7 +715,7 @@ inline std::string al_string_downcase(std::string s) {
       }
     } else if (al_equal(hn, "") || al_equal(hn, "quote") || al_equal(hn, "__xa_vec_lit")) {
       return xa_mpat_has_loop(rem, want_rec);
-    } else if (al_truthy(xa_proper_list_p(al_tail(p)))) {
+    } else if (al_truthy(xa_asm_proper_list_p(al_tail(p)))) {
       return xa_mpat_has_loop(xa_rev_prepend(al_tail(p), rem), want_rec);
     } else {
       return xa_mpat_has_loop(rem, want_rec);
@@ -745,7 +741,7 @@ inline std::string al_string_downcase(std::string s) {
   if (al_equal(hn, "") ||
     al_equal(hn, "quote") ||
     al_equal(hn, "__xa_vec_lit") ||
-    al_is_null(xa_proper_list_p(p))) {
+    al_is_null(xa_asm_proper_list_p(p))) {
     return xa_mpat_view_cont(p, mode, kstk);
   } else if (al_equal(mode, "mat") && (al_equal(hn, "record") || al_equal(hn, ":"))) {
     return xa_mpat_view_cont(al_list(al_sym("quote"), al_sym("__xa_rich")), mode, kstk);
@@ -915,7 +911,7 @@ inline std::string al_string_downcase(std::string s) {
   if (al_equal(hn, "") ||
     al_equal(hn, "quote") ||
     al_equal(hn, "__xa_vec_lit") ||
-    al_is_null(xa_proper_list_p(p))) {
+    al_is_null(xa_asm_proper_list_p(p))) {
     return xa_mpat_alts_cont(al_list(p), kstk);
   } else if (al_equal(hn, "or")) {
     if (al_is_null(al_tail(p))) {
@@ -1055,15 +1051,6 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// A list of `n` wildcard patterns.
-[[nodiscard]] AlVal xa_mpat_wilds(auto n, auto acc) {
-  if (n <= int64_t{0}) {
-    return acc;
-  } else {
-    return xa_mpat_wilds((n - int64_t{1}), al_cons(al_sym("_"), acc));
-  }
-}
-
 /// Disjunction of the header tests of every variant of a data type record `drec` over symbol `v`.
 [[nodiscard]] AlVal xa_mpat_tt_variants(auto vmeta, auto v, auto stbl, auto gid, auto acc) {
   if (al_is_null(vmeta)) {
@@ -1073,7 +1060,7 @@ inline std::string al_string_downcase(std::string s) {
     const auto vs = al_sym(al_head(ent));
     const auto nf = xa_list_len(al_nth(int64_t{2}, ent));
     const auto tr = xa_mac_pt_eval(
-      al_if(al_equal(nf, int64_t{0}), [&]() { return vs; }, [&]() { return al_cons(vs, xa_mpat_wilds(nf, nullptr)); }),
+      al_if(al_equal(nf, int64_t{0}), [&]() { return vs; }, [&]() { return al_cons(vs, xa_mac_mat_mk_wilds(nf, nullptr)); }),
       v,
       true,
       nullptr,
@@ -1096,7 +1083,7 @@ inline std::string al_string_downcase(std::string s) {
     al_is_sym(al_head(al_tail(shit))) &&
     al_is_int(al_tail(al_tail(shit)))) {
     return xa_mac_pt_eval(
-      al_cons(al_sym(nm), xa_mpat_wilds(al_tail(al_tail(shit)), nullptr)),
+      al_cons(al_sym(nm), xa_mac_mat_mk_wilds(al_tail(al_tail(shit)), nullptr)),
       v,
       nullptr,
       nullptr,
@@ -1127,7 +1114,7 @@ inline std::string al_string_downcase(std::string s) {
 /// True for an inline refinement spec `(Base binder pred ...)` over a builtin base.
 [[nodiscard]] AlVal xa_mpat_refine_form_p(auto rt) {
   return al_and(
-    xa_proper_list_p(rt),
+    xa_asm_proper_list_p(rt),
     [&]() -> AlVal {
       return al_and(
         (xa_list_len(rt) >= int64_t{3}),
@@ -1488,15 +1475,6 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Reverses kid items so the first kid is processed first.
-[[nodiscard]] AlVal xa_mpat_rev_items(auto stk0, auto stk) {
-  if (al_is_null(stk0)) {
-    return stk;
-  } else {
-    return xa_mpat_rev_items(al_tail(stk0), al_cons(al_head(stk0), stk));
-  }
-}
-
 /// Compiles a struct or variant pattern: header test, then one temporary per non-wildcard field. The fields read a
 /// value narrowed by a marker naming the variant (or the struct) and the priors `apri` of a top-level position, so the
 /// checker decides its admissibility as it does a typed match's variant or struct arm (a vector forging the header, a
@@ -1521,7 +1499,7 @@ inline std::string al_string_downcase(std::string s) {
     return al_list(rem, steps, gid);
   } else {
     const auto hr = xa_mac_pt_eval(
-      al_cons(al_head(p), xa_mpat_wilds(nf, nullptr)),
+      al_cons(al_head(p), xa_mac_mat_mk_wilds(nf, nullptr)),
       v,
       true,
       nullptr,
@@ -1566,7 +1544,7 @@ inline std::string al_string_downcase(std::string s) {
     }();
     const auto r = xa_mpat_pc_slots(args, int64_t{1}, v, sdx, rds, sds, nullptr, steps1, al_tail(gp));
     return al_list(
-      xa_mpat_rev_items(al_nth(int64_t{0}, r), rem),
+      xa_obj_wasm_bs(al_nth(int64_t{0}, r), rem),
       al_nth(int64_t{1}, r),
       al_nth(int64_t{2}, r)
     );
@@ -1634,7 +1612,7 @@ inline std::string al_string_downcase(std::string s) {
         return nullptr;
       }
     } else if (al_is_pair(rt) &&
-      al_truthy(xa_proper_list_p(rt)) &&
+      al_truthy(xa_asm_proper_list_p(rt)) &&
       al_is_sym(al_head(rt)) &&
       (!al_is_null(al_head(rt)))) {
       const auto hs = al_string_downcase(al_str(al_head(rt)));
@@ -1741,7 +1719,7 @@ inline std::string al_string_downcase(std::string s) {
     } else if (al_equal(hn, "list")) {
       return al_is_pair(al_tail(p));
     } else if (al_equal(hn, ":")) {
-      if (al_truthy(xa_proper_list_p(p)) && al_equal(xa_list_len(p), int64_t{3})) {
+      if (al_truthy(xa_asm_proper_list_p(p)) && al_equal(xa_list_len(p), int64_t{3})) {
         if (al_truthy(xa_mpat_rawt_nonnil_p(al_nth(int64_t{2}, p), stbl))) {
           return true;
         } else {
@@ -1774,7 +1752,7 @@ inline std::string al_string_downcase(std::string s) {
     }
   } else {
     const auto it = al_head(items);
-    if (al_is_pair(it) && al_truthy(xa_proper_list_p(it))) {
+    if (al_is_pair(it) && al_truthy(xa_asm_proper_list_p(it))) {
       const auto kstr = xa_rec_kw_name(al_head(it));
       const auto n = xa_list_len(it);
       if (al_is_null(kstr)) {
@@ -1800,7 +1778,7 @@ inline std::string al_string_downcase(std::string s) {
 
 /// Parses `srt` when it is a `(record ...)` / `(!record ...)` / `(&record ...)` type into `(ok . fields)`, else nil.
 [[nodiscard]] AlVal xa_mpat_srt_rec(auto srt) {
-  if (al_truthy(xa_rec_type_p(srt)) && al_truthy(xa_proper_list_p(srt))) {
+  if (al_truthy(xa_rec_type_p(srt)) && al_truthy(xa_asm_proper_list_p(srt))) {
     const auto fs = xa_mpat_srt_fields_loop(al_tail(srt), nullptr);
     if ((!al_is_null(fs)) ||
       al_is_null(al_tail(srt)) ||
@@ -1820,7 +1798,7 @@ inline std::string al_string_downcase(std::string s) {
   const auto kstr = al_head(f);
   const auto mode = al_nth(int64_t{1}, f);
   const auto rinfo = al_if(al_truthy(top), [&]() { return al_nth(int64_t{4}, ctx); }, [&]() { return nullptr; });
-  const auto rf = al_if((al_is_pair(rinfo) && (!al_is_null(al_tail(rinfo)))), [&]() { return xa_rec_field_of(al_tail(rinfo), kstr); }, [&]() { return nullptr; });
+  const auto rf = al_if((al_is_pair(rinfo) && (!al_is_null(al_tail(rinfo)))), [&]() { return xa_air_opt_bw_head_group(al_tail(rinfo), kstr); }, [&]() { return nullptr; });
   const auto fnn = al_and(
     (!al_is_null(rf)),
     [&]() -> AlVal {
@@ -1938,7 +1916,7 @@ inline std::string al_string_downcase(std::string s) {
   );
   const auto tail = al_if(al_truthy(closed), [&]() { return al_cons(al_list(int64_t{2}, v, al_nth(int64_t{2}, fr), al_reverse(al_nth(int64_t{1}, fr))), rem); }, [&]() { return rem; });
   return al_list(
-    xa_mpat_rev_items(al_reverse(al_nth(int64_t{0}, fr)), tail),
+    xa_obj_wasm_bs(al_reverse(al_nth(int64_t{0}, fr)), tail),
     steps1,
     al_nth(int64_t{3}, fr)
   );
@@ -2096,7 +2074,7 @@ inline std::string al_string_downcase(std::string s) {
         gid
       );
       return al_list(
-        xa_mpat_rev_items(al_nth(int64_t{0}, r), rem),
+        xa_obj_wasm_bs(al_nth(int64_t{0}, r), rem),
         al_nth(int64_t{1}, r),
         outs,
         al_nth(int64_t{2}, r)
@@ -2121,7 +2099,7 @@ inline std::string al_string_downcase(std::string s) {
       gid
     );
     return al_list(
-      xa_mpat_rev_items(al_nth(int64_t{0}, r), rem),
+      xa_obj_wasm_bs(al_nth(int64_t{0}, r), rem),
       al_nth(int64_t{1}, r),
       outs,
       al_nth(int64_t{2}, r)
@@ -2441,19 +2419,8 @@ inline std::string al_string_downcase(std::string s) {
     return xa_mpat_msrc(
       al_tail(sdxl),
       i,
-      al_if(al_truthy(xa_mpat_member_equal_p(d, acc)), [&]() { return acc; }, [&]() { return al_cons(d, acc); })
+      al_if(al_truthy(xa_air_dual_str_mem_p(d, acc)), [&]() { return acc; }, [&]() { return al_cons(d, acc); })
     );
-  }
-}
-
-/// True when `x` is `equal` to an element of `xs`.
-[[nodiscard]] AlVal xa_mpat_member_equal_p(auto x, auto xs) {
-  if (al_is_null(xs)) {
-    return nullptr;
-  } else if (al_equal(x, al_head(xs))) {
-    return true;
-  } else {
-    return xa_mpat_member_equal_p(x, al_tail(xs));
   }
 }
 
@@ -2790,7 +2757,7 @@ inline std::string al_string_downcase(std::string s) {
     return xa_mpat_sum_cont(xa_mpat_sum_atom(p), allow_adt, stbl, kstk);
   } else if (al_equal(hn, "__xa_vec_lit")) {
     return xa_mpat_sum_cont(al_list("lit", "vec"), allow_adt, stbl, kstk);
-  } else if (al_is_null(xa_proper_list_p(p))) {
+  } else if (al_is_null(xa_asm_proper_list_p(p))) {
     return xa_mpat_sum_cont(al_list("other"), allow_adt, stbl, kstk);
   } else if (al_equal(hn, "list")) {
     return xa_mpat_sum_cont(
@@ -2932,7 +2899,7 @@ inline std::string al_string_downcase(std::string s) {
     const auto d = xa_mpat_sum_data(al_head(sums));
     return xa_mpat_sum_datas(
       al_tail(sums),
-      al_if((al_is_null(d) || al_truthy(xa_mpat_member_equal_p(d, acc))), [&]() { return acc; }, [&]() { return al_cons(d, acc); })
+      al_if((al_is_null(d) || al_truthy(xa_air_dual_str_mem_p(d, acc))), [&]() { return acc; }, [&]() { return al_cons(d, acc); })
     );
   }
 }
@@ -2983,15 +2950,6 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Variant names of a data type record.
-[[nodiscard]] AlVal xa_mpat_vnames(auto vmeta, auto acc) {
-  if (al_is_null(vmeta)) {
-    return al_reverse(acc);
-  } else {
-    return xa_mpat_vnames(al_tail(vmeta), al_cons(al_head(al_head(vmeta)), acc));
-  }
-}
-
 /// Per data type of the arms: `(data (variants ...) (uncovered-by-variant-arms ...))`.
 [[nodiscard]] AlVal xa_mpat_adt_info(auto datas, auto mscls, auto sums, auto stbl, auto acc) {
   if (al_is_null(datas)) {
@@ -3008,7 +2966,7 @@ inline std::string al_string_downcase(std::string s) {
       stbl,
       al_cons(al_list(
         d,
-        xa_mpat_vnames(vmeta, nullptr),
+        xa_air_wproof_term_idxs(vmeta, nullptr),
         xa_mpat_missing_vars(vmeta, drec, dscls, stbl, nullptr)
       ), acc)
     );
@@ -3054,7 +3012,7 @@ inline std::string al_string_downcase(std::string s) {
   if (al_is_null(stk) || (n > int64_t{4096})) {
     return al_reverse(acc);
   } else if (al_equal(xa_mpat_hn(al_head(stk)), "or") &&
-    al_truthy(xa_proper_list_p(al_tail(al_head(stk))))) {
+    al_truthy(xa_asm_proper_list_p(al_tail(al_head(stk))))) {
     return xa_mpat_top_alts(
       xa_append_fast(al_tail(al_head(stk)), al_tail(stk)),
       acc,
@@ -3106,7 +3064,7 @@ inline std::string al_string_downcase(std::string s) {
           return (al_is_null(p) || (al_is_sym(p) && al_equal(al_string_downcase(al_str(p)), "nil")));
         }
       ),
-      al_if((al_is_null(d) || al_truthy(xa_mpat_member_equal_p(d, datas))), [&]() { return datas; }, [&]() { return al_cons(d, datas); }),
+      al_if((al_is_null(d) || al_truthy(xa_air_dual_str_mem_p(d, datas))), [&]() { return datas; }, [&]() { return al_cons(d, datas); }),
       al_tail(alts)
     );
   }
@@ -3701,7 +3659,7 @@ inline std::string al_string_downcase(std::string s) {
     al_is_pair(b),
     [&]() -> AlVal {
       return al_and(
-        xa_proper_list_p(b),
+        xa_asm_proper_list_p(b),
         [&]() -> AlVal {
           return al_and(
             al_equal(xa_list_len(b), int64_t{2}),
@@ -3713,7 +3671,7 @@ inline std::string al_string_downcase(std::string s) {
                     al_is_pair(al_head(b)),
                     [&]() -> AlVal {
                       return al_and(
-                        xa_proper_list_p(al_head(b)),
+                        xa_asm_proper_list_p(al_head(b)),
                         [&]() -> AlVal {
                           return al_and(
                             al_equal(xa_list_len(al_head(b)), int64_t{2}),
@@ -3904,7 +3862,7 @@ inline std::string al_string_downcase(std::string s) {
 /// Slot of one record field item: a default `("D" e)` (also pushing its binder sub-pattern in full mode), a pun
 /// `("B" sym)` in full mode, or nil after pushing the field's sub-pattern; returns `(slot . stk)`.
 [[nodiscard]] AlVal xa_mpat_pslot_item(auto it, auto rem, auto full) {
-  if (al_is_null(xa_proper_list_p(it))) {
+  if (al_is_null(xa_asm_proper_list_p(it))) {
     return al_cons(nullptr, rem);
   } else if (al_equal(xa_list_len(it), int64_t{4})) {
     return al_cons(al_list("D", al_nth(int64_t{3}, it)), al_if(al_truthy(full), [&]() { return al_cons(al_cons(al_nth(int64_t{2}, it), "p"), rem); }, [&]() { return rem; }));
@@ -3947,7 +3905,7 @@ inline std::string al_string_downcase(std::string s) {
       } else if (al_equal(hn, "") ||
         al_equal(hn, "quote") ||
         al_equal(hn, "__xa_vec_lit") ||
-        al_is_null(xa_proper_list_p(p))) {
+        al_is_null(xa_asm_proper_list_p(p))) {
         return xa_mpat_pslots_loop(rem, acc, full);
       } else if (al_equal(hn, ":")) {
         if (al_equal(xa_list_len(p), int64_t{3})) {
@@ -3962,7 +3920,11 @@ inline std::string al_string_downcase(std::string s) {
       } else if (al_equal(hn, "record")) {
         return xa_mpat_pslots_loop(xa_mpat_push_items(al_reverse(al_tail(p)), rem), acc, full);
       } else {
-        return xa_mpat_pslots_loop(xa_mpat_push_kids(al_reverse(al_tail(p)), "p", rem), acc, full);
+        return xa_mpat_pslots_loop(
+          xa_air_opt_kd_add_ref_aliases(al_reverse(al_tail(p)), "p", rem),
+          acc,
+          full
+        );
       }
     }
   }
@@ -3981,7 +3943,7 @@ inline std::string al_string_downcase(std::string s) {
 /// Rebuilds a record field item, taking a new default (and its binder sub-pattern in full mode) or a pun slot in full
 /// mode from `vals`, or rebuilding its sub-pattern; returns `(item . vals)`.
 [[nodiscard]] AlVal xa_mpat_pfill_item(auto it, auto vals, auto full) {
-  if (al_is_null(xa_proper_list_p(it))) {
+  if (al_is_null(xa_asm_proper_list_p(it))) {
     return al_cons(it, vals);
   } else if (al_equal(xa_list_len(it), int64_t{4})) {
     if (al_truthy(full)) {
@@ -4028,7 +3990,7 @@ inline std::string al_string_downcase(std::string s) {
   } else if (al_equal(hn, "") ||
     al_equal(hn, "quote") ||
     al_equal(hn, "__xa_vec_lit") ||
-    al_is_null(xa_proper_list_p(p))) {
+    al_is_null(xa_asm_proper_list_p(p))) {
     return xa_mpat_pfill_cont(p, vals, kstk, full);
   } else if (al_equal(hn, ":")) {
     if (al_equal(xa_list_len(p), int64_t{3})) {
@@ -4164,7 +4126,7 @@ inline std::string al_string_downcase(std::string s) {
     return xa_mpat_ref_mark_cont(e, rtab, kstk);
   } else if (al_equal(xa_mpat_hn(e), "match") &&
     al_is_pair(al_tail(e)) &&
-    al_truthy(xa_proper_list_p(e))) {
+    al_truthy(xa_asm_proper_list_p(e))) {
     return xa_mpat_ref_mark_eval(
       al_cons(al_sym("__xa_mrm_match"), al_cons(al_nth(int64_t{1}, e), xa_mpat_ref_mark_cls(al_tail(al_tail(e)), rtab, nullptr))),
       rtab,
@@ -4172,7 +4134,7 @@ inline std::string al_string_downcase(std::string s) {
     );
   } else if (al_truthy(xa_str_in(xa_mpat_hn(e), "if-match", "when-match")) &&
     al_is_pair(al_tail(e)) &&
-    al_truthy(xa_proper_list_p(e))) {
+    al_truthy(xa_asm_proper_list_p(e))) {
     const auto p = al_nth(int64_t{1}, e);
     return xa_mpat_ref_mark_eval(
       al_cons((al_equal(xa_mpat_hn(e), "if-match") ? al_sym("__xa_mrm_if_match") : al_sym("__xa_mrm_when_match")), al_cons(al_if(al_truthy(xa_mpat_pslots_p(p)), [&]() { return xa_mpat_pfill(p, xa_mpat_ref_mark_slots(xa_mpat_pslots(p), rtab, nullptr)); }, [&]() { return p; }), al_tail(al_tail(e)))),
@@ -4268,7 +4230,7 @@ inline std::string al_string_downcase(std::string s) {
         al_cons(al_cons(al_string_downcase(al_str(xa_def_hdr_name(al_nth(int64_t{1}, f)))), al_nth(int64_t{2}, f)), acc),
         (n + int64_t{1})
       );
-    } else if (al_is_pair(f) && al_equal(xa_mpat_hn(f), "module") && al_truthy(xa_proper_list_p(f))) {
+    } else if (al_is_pair(f) && al_equal(xa_mpat_hn(f), "module") && al_truthy(xa_asm_proper_list_p(f))) {
       return xa_mpat_alias_defs(xa_append_fast(al_tail(f), al_tail(stk)), acc, (n + int64_t{1}));
     } else {
       return xa_mpat_alias_defs(al_tail(stk), acc, (n + int64_t{1}));

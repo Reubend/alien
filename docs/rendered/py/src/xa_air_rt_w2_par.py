@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 48 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 47 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -24,23 +24,16 @@ def al_equal(a, b):  # equal: structural (bool != int, int != float, NaN != NaN,
     if hasattr(a, "__dataclass_fields__"): return True if all(al_equal(getattr(a, f), getattr(b, f)) is True for f in a.__dataclass_fields__) else None
     return True if (a is b or a == b) else None
 
-# Stage-0 tail-recursive reverse-prepend helper used to flatten Wave 2 Parallel routine lists.
-def xa_air_rt_w2p_rev_prepend(rxs, acc):
-    if (rxs is None):
-        return acc
-    else:
-        return xa_air_rt_w2p_rev_prepend(tail(rxs), cons(head(rxs), acc))
-
 # Stage-0 tail-recursive list append preserving element order without stack growth.
 def xa_air_rt_w2p_append(xs, ys):
-    return xa_air_rt_w2p_rev_prepend(reverse(xs), ys)
+    return xa_obj_wasm_bs(reverse(xs), ys)
 
 # Tail-recursively folds a list of routine groups into a single reversed accumulator.
 def xa_air_rt_w2p_concat_rev(groups, acc):
     if (groups is None):
         return acc
     else:
-        return xa_air_rt_w2p_concat_rev(tail(groups), xa_air_rt_w2p_rev_prepend(head(groups), acc))
+        return xa_air_rt_w2p_concat_rev(tail(groups), xa_obj_wasm_bs(head(groups), acc))
 
 # Flattens Wave 2 Parallel routine-group lists in declaration order.
 def xa_air_rt_w2p_concat(groups):

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 39 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 38 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -358,7 +358,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   else return AlVal(xs);
 }
 
-[[nodiscard]] AlVal xa_air_rt_pal_str_in_p(auto s, auto xs);
 [[nodiscard]] AlVal xa_air_rt_pal_routines();
 
 /// Return the canonical PAL open-flag bit for the named flag (for cross-target translation).
@@ -414,7 +413,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
 }
 
 /// Extract k little-endian bytes from an unsigned 64-bit integer for static table emission.
-// local
 [[nodiscard]] AlVal xa_air_rt_pal_u64_bytes(auto v, auto k, auto acc) {
   if (k <= int64_t{0}) {
     return al_reverse(acc);
@@ -425,7 +423,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
 }
 
 /// Flatten a list of 64-bit unsigned words into contiguous little-endian raw bytes.
-// local
 [[nodiscard]] AlVal xa_air_rt_pal_u64s_bytes(auto xs, auto acc) {
   if (al_is_null(xs)) {
     return al_reverse(acc);
@@ -681,24 +678,13 @@ template <typename C> inline auto al_reverse(const C& xs) {
           return nullptr;
         }
       }();
-      const auto acc2 = al_if((al_is_str(nm) && al_is_null(xa_air_rt_pal_str_in_p(nm, acc))), [&]() { return al_cons(nm, acc); }, [&]() { return acc; });
+      const auto acc2 = al_if((al_is_str(nm) && al_is_null(xa_air_dual_str_mem_p(nm, acc))), [&]() { return al_cons(nm, acc); }, [&]() { return acc; });
       return xa_air_rt_pal_ext_names_loop(xa_rev_prepend(al_tail(f), rest), acc2);
     } else if (al_is_pair(f)) {
       return xa_air_rt_pal_ext_names_loop(xa_rev_prepend(f, rest), acc);
     } else {
       return xa_air_rt_pal_ext_names_loop(rest, acc);
     }
-  }
-}
-
-/// Test whether string s occurs in the string list xs.
-[[nodiscard]] AlVal xa_air_rt_pal_str_in_p(auto s, auto xs) {
-  if (al_is_null(xs)) {
-    return nullptr;
-  } else if (al_equal(s, al_head(xs))) {
-    return true;
-  } else {
-    return xa_air_rt_pal_str_in_p(s, al_tail(xs));
   }
 }
 

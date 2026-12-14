@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 151 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 148 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_mty_spec_p/1, xa_mty_marker_spec/1, xa_mty_legacy_inner_p/1, xa_mty_members_loop/3, xa_mty_members/2, xa_mty_nom/1, xa_mty_var_classes/2, xa_mty_nom_classes/2, xa_mty_base_classes/2, xa_mty_nt_classes/2, xa_mty_nt_cls_loop/3, xa_mty_nt_base_str/1, xa_mty_nt_may_p/4, xa_mty_nt_test_all_p/1, xa_mty_nt_rt_member/2, xa_mty_rt_nom_p/3, xa_mty_rt_nom_loop/2, xa_mty_nt_member_p/2, xa_mty_classes/2, xa_mty_atoms/4, xa_mty_atoms_of/3, xa_mty_has_any_p/1, xa_mty_pfx_p/2, xa_mty_ty_term/2, xa_mty_sub_p/3, xa_mty_holes_p/3, xa_mty_claim_p/2, xa_mty_exact_loop/2, xa_mty_field_types/2, xa_mty_exact_p/3, xa_mty_vecp_cls_p/1, xa_mty_vec_sym_p/3, xa_mty_hdr_mems_p/3, xa_mty_hdr_cls_p/2, xa_mty_hdr_kind/2, xa_mty_nom_may_p/4, xa_mty_str_may_p/4, xa_mty_recs_disjoint_p/3, xa_mty_lacks_req_p/2, xa_mty_sing_clash_p/3, xa_mty_tm_may_p/4, xa_mty_tm_covers_p/5, xa_mty_tms_may_p/4, xa_mty_tms_covers_p/5, xa_mty_ty_info/2, xa_mty_pat_rec_disjoint_p/4, xa_mty_omits_req_p/2, xa_mty_pat_key_clash_p/3, xa_mty_err/2, xa_mty_raw_disp/1, xa_mty_fmt/2, xa_mty_lit_may_p/2, xa_mty_sums_may_p/4, xa_mty_sum_may_p/4, xa_mty_sums_covers_p/4, xa_mty_sum_covers_p/4, xa_mty_sub_ok_p/3, xa_mty_ty_covers_all_p/3, xa_mty_covers_atoms_p/5, xa_mty_rec_fields_ok_p/3, xa_mty_all_listed_p/2, xa_mty_rec_covers_p/5, xa_mty_uncovered/5, xa_mty_any_may_p/4, xa_mty_atom_disp/3, xa_mty_chk_admissible/5, xa_mty_adm_loop/8, xa_mty_adm_bad_p/6, xa_mty_tms_forge_p/4, xa_mty_tm_forge_p/4, xa_mty_rec_fld_bad_p/3, xa_mty_rec_fld_loop/3, xa_mty_key_type/3, xa_mty_type_adm_bad_p/3, xa_mty_atoms_adm_bad_p/6, xa_mty_adm_hint/3, xa_mty_nt_tms_may_p/4, xa_mty_chk_nom_adm/6, xa_mty_nom_nt_hit/4, xa_mty_rec_nt_atom/4, xa_mty_nom_nt_atom/4, xa_mty_nom_forge_p/4, xa_mty_forge_p/5, xa_mty_payload_p/3, xa_mty_vars_payload_p/2, xa_mty_raw_struct_p/2, xa_mty_rigid_p/1, xa_mty_vec_forge_bad_p/4, xa_mty_vars_bad_p/6, xa_mty_flds_bad_p/4, xa_mty_vec_slots/3, xa_mty_rep_n/3, xa_mty_het_slots/4, xa_mty_slots_ok_p/3, xa_mty_slot_ok_p/3, xa_mty_rec_members/2, xa_mty_chk_rec_single/3, xa_mty_chk_rec_arm/7, xa_mty_chk_rec_opt_only/3, xa_mty_chk_reach/8, xa_mty_info_missing/2, xa_mty_gradual_any_p/2, xa_mty_chk_exhaust/6, xa_mty_arm_loop/8, xa_mty_analyze/4, xa_mty_nt_over_nom/3, xa_mty_nt_over_loop/3, xa_mty_chk_nom_member/3, xa_mty_tag_var_info/2, xa_mty_chk_legacy_unk_nom/6, xa_mty_chk_legacy_and/4, xa_mty_chk_legacy_case_arms/5, xa_mty_chk_legacy_case/5, xa_mty_cx/2, xa_mty_res_idx/5, xa_mty_join_all/3, xa_mty_drop_nil/2, xa_mty_join_raw/3, xa_mty_join_fold/3, xa_mty_join_lossy_p/3, xa_mty_any_cand_p/2, xa_mty_all_same_p/3, xa_mty_loose_p/2, xa_mty_open_or_inf_p/3, xa_mty_clip/5, xa_mty_clip_unk_eval/3, xa_mty_clip_unk_cont/3, xa_mty_chk_widen/3, xa_mty_same_adt_p/3, xa_mty_residual/3, xa_mty_chk_adm_at/3, xa_mty_chk_var_at/3, xa_mty_binder_type/4, xa_mty_open_adt/2, xa_mty_no_eff_params_p/1, xa_mty_nils/2, xa_mty_member_field/4, xa_mty_open_field/3, xa_mty_may_map_p/2, xa_mty_cls_map_p/1, xa_mty_unk_field/2, xa_mty_tp_field/3, xa_mty_nt_field/2, xa_mty_field_cands/7, xa_mty_filter_rec/5, xa_mty_field_type/6, xa_mty_nonnil/2, xa_mty_sync/4, xa_mty_msrc/5, xa_mty_eval_dflt/5, xa_mty_eval/6]).
+-export([xa_mty_spec_p/1, xa_mty_marker_spec/1, xa_mty_legacy_inner_p/1, xa_mty_members_loop/3, xa_mty_members/2, xa_mty_nom/1, xa_mty_var_classes/2, xa_mty_nom_classes/2, xa_mty_base_classes/2, xa_mty_nt_classes/2, xa_mty_nt_cls_loop/3, xa_mty_nt_base_str/1, xa_mty_nt_may_p/4, xa_mty_nt_test_all_p/1, xa_mty_nt_rt_member/2, xa_mty_rt_nom_p/3, xa_mty_rt_nom_loop/2, xa_mty_nt_member_p/2, xa_mty_classes/2, xa_mty_atoms/4, xa_mty_has_any_p/1, xa_mty_pfx_p/2, xa_mty_ty_term/2, xa_mty_sub_p/3, xa_mty_holes_p/3, xa_mty_claim_p/2, xa_mty_exact_loop/2, xa_mty_field_types/2, xa_mty_exact_p/3, xa_mty_vecp_cls_p/1, xa_mty_vec_sym_p/3, xa_mty_hdr_mems_p/3, xa_mty_hdr_cls_p/2, xa_mty_hdr_kind/2, xa_mty_nom_may_p/4, xa_mty_str_may_p/4, xa_mty_recs_disjoint_p/3, xa_mty_lacks_req_p/2, xa_mty_sing_clash_p/3, xa_mty_tm_may_p/4, xa_mty_tm_covers_p/5, xa_mty_tms_may_p/4, xa_mty_tms_covers_p/5, xa_mty_ty_info/2, xa_mty_pat_rec_disjoint_p/4, xa_mty_omits_req_p/2, xa_mty_pat_key_clash_p/3, xa_mty_err/2, xa_mty_raw_disp/1, xa_mty_fmt/2, xa_mty_lit_may_p/2, xa_mty_sums_may_p/4, xa_mty_sum_may_p/4, xa_mty_sums_covers_p/4, xa_mty_sum_covers_p/4, xa_mty_sub_ok_p/3, xa_mty_ty_covers_all_p/3, xa_mty_covers_atoms_p/5, xa_mty_rec_fields_ok_p/3, xa_mty_all_listed_p/2, xa_mty_rec_covers_p/5, xa_mty_uncovered/5, xa_mty_any_may_p/4, xa_mty_atom_disp/3, xa_mty_chk_admissible/5, xa_mty_adm_loop/8, xa_mty_adm_bad_p/6, xa_mty_tms_forge_p/4, xa_mty_tm_forge_p/4, xa_mty_rec_fld_bad_p/3, xa_mty_rec_fld_loop/3, xa_mty_key_type/3, xa_mty_type_adm_bad_p/3, xa_mty_atoms_adm_bad_p/6, xa_mty_adm_hint/3, xa_mty_nt_tms_may_p/4, xa_mty_chk_nom_adm/6, xa_mty_nom_nt_hit/4, xa_mty_rec_nt_atom/4, xa_mty_nom_nt_atom/4, xa_mty_nom_forge_p/4, xa_mty_forge_p/5, xa_mty_payload_p/3, xa_mty_vars_payload_p/2, xa_mty_raw_struct_p/2, xa_mty_rigid_p/1, xa_mty_vec_forge_bad_p/4, xa_mty_vars_bad_p/6, xa_mty_flds_bad_p/4, xa_mty_vec_slots/3, xa_mty_rep_n/3, xa_mty_het_slots/4, xa_mty_slots_ok_p/3, xa_mty_slot_ok_p/3, xa_mty_rec_members/2, xa_mty_chk_rec_single/3, xa_mty_chk_rec_arm/7, xa_mty_chk_rec_opt_only/3, xa_mty_chk_reach/8, xa_mty_info_missing/2, xa_mty_gradual_any_p/2, xa_mty_chk_exhaust/6, xa_mty_arm_loop/8, xa_mty_analyze/4, xa_mty_nt_over_nom/3, xa_mty_nt_over_loop/3, xa_mty_chk_nom_member/3, xa_mty_tag_var_info/2, xa_mty_chk_legacy_unk_nom/6, xa_mty_chk_legacy_and/4, xa_mty_chk_legacy_case_arms/5, xa_mty_chk_legacy_case/5, xa_mty_cx/2, xa_mty_res_idx/5, xa_mty_join_all/3, xa_mty_join_raw/3, xa_mty_join_fold/3, xa_mty_join_lossy_p/3, xa_mty_all_same_p/3, xa_mty_loose_p/2, xa_mty_open_or_inf_p/3, xa_mty_clip/5, xa_mty_clip_unk_eval/3, xa_mty_clip_unk_cont/3, xa_mty_chk_widen/3, xa_mty_same_adt_p/3, xa_mty_residual/3, xa_mty_chk_adm_at/3, xa_mty_chk_var_at/3, xa_mty_binder_type/4, xa_mty_open_adt/2, xa_mty_no_eff_params_p/1, xa_mty_nils/2, xa_mty_member_field/4, xa_mty_open_field/3, xa_mty_may_map_p/2, xa_mty_cls_map_p/1, xa_mty_unk_field/2, xa_mty_tp_field/3, xa_mty_nt_field/2, xa_mty_field_cands/7, xa_mty_filter_rec/5, xa_mty_field_type/6, xa_mty_nonnil/2, xa_mty_sync/4, xa_mty_msrc/5, xa_mty_eval_dflt/5, xa_mty_eval/6]).
 
 %% Marker spec heads the checker types itself.
 xa_mty_spec_p(Q) ->
@@ -73,7 +73,7 @@ xa_mty_members_loop(Stk, Subst, Acc) ->
                     true -> xa_mty_members_loop(xa_append_fast(al_nth(1, D), Rem), Subst, Acc);
                     false -> case ((is_list(D) andalso D =/= []) andalso (al_car(D) =:= "u")) of
                         true -> xa_mty_members_loop([al_nth(1, D) | al_cons(al_nth(2, D), Rem)], Subst, Acc);
-                        false -> case al_truthy(xa_gtyp_or_member_p(D, Acc)) of
+                        false -> case al_truthy(xa_air_h2l_bce_mem_p(D, Acc)) of
                             true -> xa_mty_members_loop(Rem, Subst, Acc);
                             false -> xa_mty_members_loop(Rem, Subst, al_cons(D, Acc))
                         end
@@ -349,14 +349,13 @@ xa_mty_classes(M, St0) ->
 xa_mty_atoms(Ms, I, St0, Acc) ->
     case (Ms =:= nil orelse Ms =:= []) of
         true -> lists:reverse(Acc);
-        false -> xa_mty_atoms(al_cdr(Ms), (I + 1), St0, xa_mty_atoms_of(xa_mty_classes(al_car(Ms), St0), I, Acc))
-    end.
-
-%% Prepends one member's atoms.
-xa_mty_atoms_of(Cs, I, Acc) ->
-    case (Cs =:= nil orelse Cs =:= []) of
-        true -> Acc;
-        false -> xa_mty_atoms_of(al_cdr(Cs), I, al_cons(al_cons(I, al_car(Cs)), Acc))
+        false ->
+            xa_mty_atoms(
+                al_cdr(Ms),
+                (I + 1),
+                St0,
+                xa_air_rt_qval_push_elems(xa_mty_classes(al_car(Ms), St0), I, Acc)
+            )
     end.
 
 %% True when an atom list holds an `"ANY"` atom.
@@ -418,13 +417,13 @@ xa_mty_holes_p(Stk, Subst, N) ->
                     al_truthy(xa_str_in(al_car(D), "g", "h", "m")) andalso
                     al_pairp(al_cdr(D)) andalso
                     al_pairp(al_cdr(al_cdr(D)))) of
-                    true -> case (al_truthy(xa_mpat_member_equal_p(nil, al_nth(2, D))) orelse
-                        al_truthy(xa_mpat_member_equal_p("__het__", al_nth(2, D)))) of
+                    true -> case (al_truthy(xa_air_dual_str_mem_p(nil, al_nth(2, D))) orelse
+                        al_truthy(xa_air_dual_str_mem_p("__het__", al_nth(2, D)))) of
                         true -> true;
                         false -> xa_mty_holes_p(xa_append_fast(al_nth(2, D), Rem), Subst, (N + 1))
                     end;
                     false -> case ((is_list(D) andalso D =/= []) andalso (al_car(D) =:= "fn")) of
-                        true -> case (al_truthy(xa_mpat_member_equal_p(nil, al_nth(1, D))) orelse al_null(al_nth(2, D))) of
+                        true -> case (al_truthy(xa_air_dual_str_mem_p(nil, al_nth(1, D))) orelse al_null(al_nth(2, D))) of
                             true -> true;
                             false -> xa_mty_holes_p(al_cons(al_nth(2, D), xa_append_fast(al_nth(1, D), Rem)), Subst, (N + 1))
                         end;
@@ -698,7 +697,7 @@ xa_mty_lacks_req_p(Fs, Fv) ->
         false -> case (Fs =:= nil orelse Fs =:= []) of
             true -> nil;
             false -> case (al_truthy(al_nth(1, al_car(Fs))) andalso
-                al_null(xa_gtrec_field(xa_gtrec_f_fields(Fv), al_car(al_car(Fs))))) of
+                al_null(xa_air_opt_bw_head_group(xa_gtrec_f_fields(Fv), al_car(al_car(Fs))))) of
                 true -> true;
                 false -> xa_mty_lacks_req_p(al_cdr(Fs), Fv)
             end
@@ -711,7 +710,7 @@ xa_mty_sing_clash_p(As, Bs, Subst) ->
         true -> nil;
         false ->
             F = al_car(As),
-            G = xa_gtrec_field(Bs, al_car(F)),
+            G = xa_air_opt_bw_head_group(Bs, al_car(F)),
             X = xa_gtyp_deref(al_nth(2, F), Subst),
             Y = case (G =:= nil orelse G =:= []) of
                 true -> nil;
@@ -865,7 +864,7 @@ xa_mty_pat_key_clash_p(Fs, Fv, Cx) ->
         true -> nil;
         false ->
             Pf = al_car(Fs),
-            Rf = xa_gtrec_field(xa_gtrec_f_fields(Fv), al_car(Pf)),
+            Rf = xa_air_opt_bw_head_group(xa_gtrec_f_fields(Fv), al_car(Pf)),
             Sub = al_nth(2, Pf),
             Ft = case (Rf =:= nil orelse Rf =:= []) of
                 true -> nil;
@@ -1101,7 +1100,7 @@ xa_mty_rec_fields_ok_p(Fs, Fv, Cx) ->
         false ->
             Pf = al_car(Fs),
             Mode = al_nth(1, Pf),
-            Rf = xa_gtrec_field(xa_gtrec_f_fields(Fv), al_car(Pf)),
+            Rf = xa_air_opt_bw_head_group(xa_gtrec_f_fields(Fv), al_car(Pf)),
             Ok = case (Rf =:= nil orelse Rf =:= []) of
                 true -> ((Mode =:= "dflt") orelse
                     ((Mode =:= "opt") andalso
@@ -1334,7 +1333,7 @@ xa_mty_key_type(M, K, Cx) ->
             (al_car(M) =:= "g") andalso
             al_truthy(xa_gtrec_name_p(al_nth(1, M)))) of
             true -> Fv = xa_gtrec_flat(M, al_nth(0, Cx)),
-            Rf = xa_gtrec_field(xa_gtrec_f_fields(Fv), K),
+            Rf = xa_air_opt_bw_head_group(xa_gtrec_f_fields(Fv), K),
             case (not (Rf =:= nil orelse Rf =:= [])) of
                 true -> al_nth(2, Rf);
                 false -> case al_truthy(xa_gtrec_f_open(Fv)) of
@@ -1767,7 +1766,7 @@ xa_mty_chk_rec_single(Fs, R, Cx) ->
         false ->
             Pf = al_car(Fs),
             Fv = xa_gtrec_flat(R, al_nth(0, Cx)),
-            Rf = xa_gtrec_field(xa_gtrec_f_fields(Fv), al_car(Pf)),
+            Rf = xa_air_opt_bw_head_group(xa_gtrec_f_fields(Fv), al_car(Pf)),
             case ((Rf =:= nil orelse Rf =:= []) andalso al_null(xa_gtrec_f_open(Fv))) of
                 true -> xa_mty_err(
                     Cx,
@@ -1805,7 +1804,7 @@ xa_mty_chk_rec_opt_only(Fs, R, Cx) ->
         true -> true;
         false ->
             Pf = al_car(Fs),
-            Rf = xa_gtrec_field(xa_gtrec_f_fields(xa_gtrec_flat(R, al_nth(0, Cx))), al_car(Pf)),
+            Rf = xa_air_opt_bw_head_group(xa_gtrec_f_fields(xa_gtrec_flat(R, al_nth(0, Cx))), al_car(Pf)),
             case ((not (Rf =:= nil orelse Rf =:= [])) andalso
                 al_truthy(al_nth(1, Rf)) andalso
                 (not (al_nth(1, Pf) =:= "req"))) of
@@ -1881,8 +1880,7 @@ xa_mty_chk_exhaust(Res, Atoms, Ms, St, Info, Cx) ->
                 true -> xa_mty_info_missing(xa_mty_nom(al_nth(al_car(A), Ms)), Info);
                 false -> all
             end,
-            case ((not (Miss =:= all)) andalso
-                al_null(xa_mpat_member_equal_p(al_sub(Cls, 2, al_len(Cls)), Miss))) of
+            case ((not (Miss =:= all)) andalso al_null(xa_air_dual_str_mem_p(al_sub(Cls, 2, al_len(Cls)), Miss))) of
                 true -> xa_mty_chk_exhaust(al_cdr(Res), Atoms, Ms, St, Info, Cx);
                 false ->
                     xa_mty_err(
@@ -1997,7 +1995,7 @@ xa_mty_chk_legacy_unk_nom(Vnm, Sum, Pat, Env, State, Dyn) ->
         false ->
             St = xa_gtyp_deref(al_cdr(Hit), al_car(Dyn)),
             Ms = xa_mty_members(St, al_car(Dyn)),
-            case al_null(xa_mpat_member_equal_p("__unk__", Ms)) of
+            case al_null(xa_air_dual_str_mem_p("__unk__", Ms)) of
                 true -> true;
                 false ->
                     Cx = xa_mty_cx(State, Dyn),
@@ -2097,7 +2095,7 @@ xa_mty_chk_legacy_case(Scrut, Cls, Env, State, Dyn) ->
                         false ->
                             St = xa_gtyp_deref(al_cdr(Hit), al_car(Dyn)),
                             Ms = xa_mty_members(St, al_car(Dyn)),
-                            case al_null(xa_mpat_member_equal_p("__unk__", Ms)) of
+                            case al_null(xa_air_dual_str_mem_p("__unk__", Ms)) of
                                 true -> true;
                                 false ->
                                     Cx = xa_mty_cx(State, Dyn),
@@ -2125,7 +2123,7 @@ xa_mty_res_idx(Atoms, Ms, Tms, Cx, Acc) ->
                 Ms,
                 Tms,
                 Cx,
-                case (al_null(xa_mpat_member_equal_p(al_car(A), Acc)) andalso
+                case (al_null(xa_air_dual_str_mem_p(al_car(A), Acc)) andalso
                     al_truthy(xa_mty_tms_may_p(Tms, al_nth(al_car(A), Ms), al_cdr(A), Cx))) of
                     true -> al_cons(al_car(A), Acc);
                     false -> Acc
@@ -2136,24 +2134,14 @@ xa_mty_res_idx(Atoms, Ms, Tms, Cx, Acc) ->
 %% Join of candidate types; a `nil` candidate makes the join of the others optional (`str` + `nil` = `(? str)`)
 %% rather than leaving it to the gradual join.
 xa_mty_join_all(Ts, Dflt, Dyn) ->
-    case al_truthy(xa_mpat_member_equal_p("nil", Ts)) of
+    case al_truthy(xa_air_dual_str_mem_p("nil", Ts)) of
         true ->
-            R = xa_mty_join_raw(xa_mty_drop_nil(Ts, nil), "nil", Dyn),
+            R = xa_mty_join_raw(xa_gtyp_drop_nil_loop(Ts, nil), "nil", Dyn),
             al_cons(case (al_car(R) =:= "nil") of
     true -> "nil";
     false -> xa_gtyp_mk_opt(al_car(R))
 end, al_cdr(R));
         false -> xa_mty_join_raw(Ts, Dflt, Dyn)
-    end.
-
-%% Candidates other than `nil`.
-xa_mty_drop_nil(Ts, Acc) ->
-    case (Ts =:= nil orelse Ts =:= []) of
-        true -> lists:reverse(Acc);
-        false -> case (al_car(Ts) =:= "nil") of
-            true -> xa_mty_drop_nil(al_cdr(Ts), Acc);
-            false -> xa_mty_drop_nil(al_cdr(Ts), al_cons(al_car(Ts), Acc))
-        end
     end.
 
 %% Joins a list of types into one `(type . dyn)`; an empty list yields `dflt`. The gradual join stands only when it
@@ -2166,7 +2154,7 @@ xa_mty_join_raw(Ts, Dflt, Dyn) ->
         true -> al_cons(Dflt, Dyn);
         false -> case al_null(al_cdr(Ts)) of
             true -> al_cons(al_car(Ts), Dyn);
-            false -> case al_truthy(xa_mty_any_cand_p(Ts, al_car(Dyn))) of
+            false -> case al_truthy(xa_gtyp_any_nil_p(Ts, al_car(Dyn))) of
                 true -> xa_mty_join_fold(Ts, Dyn, nil);
                 false -> R = xa_mty_join_fold(Ts, Dyn, true),
                 case al_truthy(xa_mty_join_lossy_p(al_car(R), Ts, al_car(al_cdr(R)))) of
@@ -2202,7 +2190,7 @@ xa_mty_join_fold(Ts, Dyn, BailP) ->
 %% `(record (:d i64))` is `(record (:d any))`, `(vec i64)` with a bare `vec` is `any`, `(vec OrderId 2)` with a bare
 %% `vec` is the inferred `(vec OrderId 2)` the bare member never promised).
 xa_mty_join_lossy_p(R, Ts, Subst) ->
-    case al_truthy(xa_mty_any_cand_p(Ts, Subst)) of
+    case al_truthy(xa_gtyp_any_nil_p(Ts, Subst)) of
         true -> nil;
         false -> case al_null(xa_gtyp_deref(R, Subst)) of
             true -> true;
@@ -2210,16 +2198,6 @@ xa_mty_join_lossy_p(R, Ts, Subst) ->
                 true -> nil;
                 false -> (not al_truthy(xa_mty_all_same_p(Ts, xa_gtyp_resolve_eval(R, Subst, nil), Subst)))
             end
-        end
-    end.
-
-%% True when some candidate of `ts` is `any` (their closed union is `any` too).
-xa_mty_any_cand_p(Ts, Subst) ->
-    case (Ts =:= nil orelse Ts =:= []) of
-        true -> nil;
-        false -> case al_null(xa_gtyp_deref(al_car(Ts), Subst)) of
-            true -> true;
-            false -> xa_mty_any_cand_p(al_cdr(Ts), Subst)
         end
     end.
 
@@ -2514,7 +2492,7 @@ xa_mty_member_field(M, K, Mode, Cx) ->
                 (al_car(M) =:= "g") andalso
                 al_truthy(xa_gtrec_name_p(al_nth(1, M)))) of
                 true -> Fv = xa_gtrec_flat(M, al_nth(0, Cx)),
-                Rf = xa_gtrec_field(xa_gtrec_f_fields(Fv), K),
+                Rf = xa_air_opt_bw_head_group(xa_gtrec_f_fields(Fv), K),
                 case (Rf =:= nil orelse Rf =:= []) of
                     true -> case al_truthy(xa_gtrec_f_open(Fv)) of
                         true -> xa_mty_open_field(M, K, Cx);
@@ -2631,7 +2609,7 @@ xa_mty_field_cands(Atoms, Ms, K, Mode, Cx, Seen, Acc) ->
         true -> lists:reverse(Acc);
         false ->
             I = al_car(al_car(Atoms)),
-            case al_truthy(xa_mpat_member_equal_p(I, Seen)) of
+            case al_truthy(xa_air_dual_str_mem_p(I, Seen)) of
                 true -> xa_mty_field_cands(al_cdr(Atoms), Ms, K, Mode, Cx, Seen, Acc);
                 false ->
                     Ft = xa_mty_member_field(al_nth(I, Ms), K, Mode, Cx),

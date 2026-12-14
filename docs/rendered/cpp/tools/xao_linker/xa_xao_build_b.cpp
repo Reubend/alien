@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 138 fns, 0 structs | 34 effectful]
+// [Alien pure view (cpp) | 139 fns, 0 structs | 34 effectful]
 // effects: sys-exec=10, spawn=1
 
 #include <any>
@@ -3428,10 +3428,11 @@ inline AlVal al_send(const AlVal&, const AlVal&) { return nullptr; }
   }
 }
 
-/// Collect all defined external symbol names (`SectionNumber > 0`, `StorageClass == 2`) from a COFF `.obj`.
+/// Collect defined external COFF symbol names (`SectionNumber > 0`, `StorageClass == 2`), deduplicating strtab offsets
+/// and symbol names and bounding total extracted bytes to O(N) against overlapping strtab OOM bombs.
 // local
-[[nodiscard]] XalStrlist xal_coff_ext_syms_loop(std::string bs, int64_t sym_off, int64_t nsyms, int64_t strtab_off, int64_t strtab_end, int64_t idx, XalStrlist acc) {
-  if (idx >= nsyms) {
+[[nodiscard]] XalStrlist xal_coff_ext_syms_go(std::string bs, int64_t sym_off, int64_t nsyms, int64_t strtab_off, int64_t strtab_end, int64_t idx, std::unordered_map<int64_t, bool> seen_rel, XalStrset seen_nm, int64_t rem, XalStrlist acc) {
+  if ((idx >= nsyms) || (rem <= int64_t{0})) {
     return al_reverse(acc);
   } else {
     const auto pos = al_fx_add(sym_off, al_fx_mul(idx, int64_t{18}));
@@ -3440,20 +3441,133 @@ inline AlVal al_send(const AlVal&, const AlVal&) { return nullptr; }
     const auto naux = al_at(bs, al_fx_add(pos, int64_t{17}));
     const auto next_idx = al_fx_add(idx, al_fx_add(int64_t{1}, naux));
     if ((sec > int64_t{0}) && (sec < int64_t{32768}) && (sclass == int64_t{2})) {
-      const auto nm = xal_coff_sym_name(bs, pos, strtab_off, strtab_end);
-      return xal_coff_ext_syms_loop(
+      if (xal_u32_le(bs, pos) == int64_t{0}) {
+        const auto rel = xal_u32_le(bs, al_fx_add(pos, int64_t{4}));
+        const auto soff = al_fx_add(strtab_off, rel);
+        if ((rel < int64_t{4}) || (soff >= strtab_end) || al_has(seen_rel, rel)) {
+          return xal_coff_ext_syms_go(
+            bs,
+            sym_off,
+            nsyms,
+            strtab_off,
+            strtab_end,
+            next_idx,
+            seen_rel,
+            seen_nm,
+            rem,
+            acc
+          );
+        } else {
+          const auto nul = bytes_find_byte_in(bs, soff, strtab_end, int64_t{0});
+          const auto s1 = al_if((nul >= soff), [&]() { return nul; }, [&]() { return strtab_end; });
+          const auto slen = al_fx_sub(s1, soff);
+          const auto seen_rel1 = al_put(seen_rel, rel, true);
+          if ((slen <= int64_t{0}) || (slen > rem)) {
+            return xal_coff_ext_syms_go(
+              bs,
+              sym_off,
+              nsyms,
+              strtab_off,
+              strtab_end,
+              next_idx,
+              seen_rel1,
+              seen_nm,
+              ((slen > rem) ? int64_t{0} : rem),
+              acc
+            );
+          } else {
+            const auto nm = al_sub(bs, soff, s1);
+            if (al_has(seen_nm, nm)) {
+              return xal_coff_ext_syms_go(
+                bs,
+                sym_off,
+                nsyms,
+                strtab_off,
+                strtab_end,
+                next_idx,
+                seen_rel1,
+                seen_nm,
+                rem,
+                acc
+              );
+            } else {
+              return xal_coff_ext_syms_go(
+                bs,
+                sym_off,
+                nsyms,
+                strtab_off,
+                strtab_end,
+                next_idx,
+                seen_rel1,
+                al_put(seen_nm, nm, true),
+                al_fx_sub(rem, slen),
+                al_cons(nm, acc)
+              );
+            }
+          }
+        }
+      } else {
+        const auto nm = xal_coff_sym_name(bs, pos, strtab_off, strtab_end);
+        if ((al_len(nm) <= int64_t{0}) || al_has(seen_nm, nm) || (al_len(nm) > rem)) {
+          return xal_coff_ext_syms_go(
+            bs,
+            sym_off,
+            nsyms,
+            strtab_off,
+            strtab_end,
+            next_idx,
+            seen_rel,
+            seen_nm,
+            ((al_len(nm) > rem) ? int64_t{0} : rem),
+            acc
+          );
+        } else {
+          return xal_coff_ext_syms_go(
+            bs,
+            sym_off,
+            nsyms,
+            strtab_off,
+            strtab_end,
+            next_idx,
+            seen_rel,
+            al_put(seen_nm, nm, true),
+            al_fx_sub(rem, al_len(nm)),
+            al_cons(nm, acc)
+          );
+        }
+      }
+    } else {
+      return xal_coff_ext_syms_go(
         bs,
         sym_off,
         nsyms,
         strtab_off,
         strtab_end,
         next_idx,
-        al_if((al_len(nm) > int64_t{0}), [&]() { return al_cons(nm, acc); }, [&]() { return acc; })
+        seen_rel,
+        seen_nm,
+        rem,
+        acc
       );
-    } else {
-      return xal_coff_ext_syms_loop(bs, sym_off, nsyms, strtab_off, strtab_end, next_idx, acc);
     }
   }
+}
+
+/// Collect all defined external symbol names (`SectionNumber > 0`, `StorageClass == 2`) from a COFF `.obj`.
+// local
+[[nodiscard]] XalStrlist xal_coff_ext_syms_loop(std::string bs, int64_t sym_off, int64_t nsyms, int64_t strtab_off, int64_t strtab_end, int64_t idx, XalStrlist acc) {
+  return xal_coff_ext_syms_go(
+    bs,
+    sym_off,
+    nsyms,
+    strtab_off,
+    strtab_end,
+    idx,
+    {},
+    AlMap{},
+    al_fx_add(al_fx_mul(al_len(bs), int64_t{2}), int64_t{65536}),
+    acc
+  );
 }
 
 /// Right-pad `s` with ASCII spaces to exact width `w` (truncating if longer) for `ar` headers.

@@ -188,10 +188,6 @@
                                     (list '__xa_b_< '__air_tag (+ base nvars))))))))))
          (t nil))))))
 
-;; True for a normalized union type `(cons 'or members)`: a value satisfying any member satisfies the union.
-(def xa-air-l-ty-or-p (pt)
-  (and (pairp pt) (eq (car pt) 'or)))
-
 ;; True for a normalized nullable type `(cons 'opt inner)`.
 (def xa-air-l-ty-opt-p (pt)
   (and (pairp pt) (eq (car pt) 'opt)))
@@ -212,7 +208,7 @@
 (def xa-air-l-ty-flatten-loop (stk nullable acc)
   (cond
     ((null stk) (cons nullable (reverse acc)))
-    ((xa-air-l-ty-or-p (car stk))
+    ((xa-air-l-gk-or-p (car stk))
      (let ((ms (cdr (car stk))))
        (if (xa-air-proper-list-p ms)
          (xa-air-l-ty-flatten-loop (xa-append-fast ms (cdr stk)) nullable acc)
@@ -266,7 +262,7 @@
 (def xa-air-l-cmod-struct-guard-expr (var-sym pt cmod)
   (cond
     ((stringp pt) (xa-air-l-cmod-str-guard-expr var-sym pt cmod))
-    ((or (xa-air-l-ty-or-p pt) (xa-air-l-ty-opt-p pt))
+    ((or (xa-air-l-gk-or-p pt) (xa-air-l-ty-opt-p pt))
      (let* ((fl (xa-air-l-ty-flatten pt))
             (gs (xa-air-l-cmod-or-guard-loop var-sym (cdr fl) cmod nil)))
        (cond
@@ -485,7 +481,7 @@
 ;; `(or ...)` union, or `(opt ...)` nullable return type.
 (def xa-air-l-cmod-struct-ret-guard (pt cmod)
   (cond
-    ((or (xa-air-l-ty-or-p pt) (xa-air-l-ty-opt-p pt))
+    ((or (xa-air-l-gk-or-p pt) (xa-air-l-ty-opt-p pt))
      (let* ((fl (xa-air-l-ty-flatten pt))
             (ds (xa-air-l-cmod-or-ret-guard-loop (cdr fl) cmod nil)))
        (cond
@@ -510,7 +506,7 @@
     ((xa-sym-lit-p rtype) "sym")
     ((xa-typ-rec-code-p rtype) "map")
     ((and (stringp rtype) (fx>= (len rtype) 8) (equal (sub rtype 0 8) "opt:rec:")) "opt:map")
-    ((or (xa-air-l-ty-or-p rtype) (xa-air-l-ty-opt-p rtype)
+    ((or (xa-air-l-gk-or-p rtype) (xa-air-l-ty-opt-p rtype)
          (and (stringp rtype) (fx>= (len rtype) 5) (equal (sub rtype 0 4) "opt:")))
      (let ((fl (xa-air-l-ty-flatten rtype)))
        (cond
@@ -540,7 +536,7 @@
             (rename-p (and guard-p (xa-air-l-cmod-any-reserved-param-p oparams0)))
             (params0 (if rename-p (xa-air-l-cmod-guard-fresh-params oparams0 0 nil) oparams0))
             (body1 (if rename-p
-                     (list (cons 'let (cons (xa-trace-param-bnds oparams0 params0 nil) obody1)))
+                     (list (cons 'let (cons (xa-air-l-ap-binds oparams0 params0 nil) obody1)))
                      obody1))
             (traced-p (and (not (null tfn)) (xa-trace-matches-p tfn fname)))
             (tr (if traced-p (xa-maybe-trace-fn fname params0 body1 cmod) (cons params0 body1)))
@@ -579,7 +575,7 @@
                                  ;; A union or nullable return type with no synthesizable guard (an `any` or
                                  ;; otherwise unguardable member) is still a declared single-value return.
                                  ((and (or (equal rtype 0) (equal rtype "bool")
-                                           (xa-air-l-ty-or-p rtype) (xa-air-l-ty-opt-p rtype))
+                                           (xa-air-l-gk-or-p rtype) (xa-air-l-ty-opt-p rtype))
                                        (equal (xa-cmod-declared-retcnt fname cmod) 1)) "any")
                                  (t (xa-air-l-cmod-type-sym-name rtype nil))))
                      (has-ret (or (not (null sguard)) (not (null rsym-str))))
@@ -1188,12 +1184,6 @@
     (cons acc vs)
     (xa-air-l-cw-take (cdr vs) (fx- n 1) (cons (car vs) acc))))
 
-;; Drop `n` kinds from the kind stack.
-(def xa-air-l-cw-drop (vs n)
-  (if (or (fx<= n 0) (null vs))
-    vs
-    (xa-air-l-cw-drop (cdr vs) (fx- n 1))))
-
 ;; Pop `n` kinds and push their join.
 (def xa-air-l-cw-pop-join (vs n acc)
   (if (or (fx<= n 0) (null vs))
@@ -1361,7 +1351,7 @@
     (xa-air-l-cw-run ks vs ctx)
     (let ((step (car steps)))
       (if (and (pairp step) (not (xa-air-proper-list-p step)))
-        (xa-air-l-cw-run ks (cons 'none (xa-air-l-cw-drop vs 1)) ctx)
+        (xa-air-l-cw-run ks (cons 'none (xa-obj-bss-drop vs 1)) ctx)
         (let* ((hd (if (pairp step) (car step) step))
                (eargs (if (pairp step) (cdr step) nil))
                (argc (fx+ (xa-list-len eargs) 1))
@@ -1590,7 +1580,7 @@
         ((eq tag 'one-nonnil) (xa-air-l-cw-run rem (cons (xa-air-l-cw-nonnil (car vs)) (cdr vs)) ctx))
         ((eq tag 'popn)
          (let ((d (cdr fr)))
-           (xa-air-l-cw-run rem (cons (car (cdr d)) (xa-air-l-cw-drop vs (car d))) ctx)))
+           (xa-air-l-cw-run rem (cons (car (cdr d)) (xa-obj-bss-drop vs (car d))) ctx)))
         ((eq tag 'join)
          (let ((pr (xa-air-l-cw-pop-join vs (car (cdr fr)) 'bot)))
            (xa-air-l-cw-run rem (cons (car pr) (cdr pr)) ctx)))
@@ -1602,17 +1592,17 @@
              (let ((pr (xa-air-l-cw-take vs n nil)))
                (xa-air-l-cw-run rem (cons (xa-air-l-cw-bi-kind bn n (xa-air-l-cw-k1-all (car pr) nil)) (cdr pr)) ctx))
              (let ((mk (xa-air-l-cw-bi-memo bn ctx)))
-               (xa-air-l-cw-run rem (cons (car mk) (xa-air-l-cw-drop vs n)) (cdr mk))))))
+               (xa-air-l-cw-run rem (cons (car mk) (xa-obj-bss-drop vs n)) (cdr mk))))))
         ((eq tag 'bit)
          (if (xa-air-l-cw-bi-dep-p (nth 1 fr))
            (let* ((pr (xa-air-l-cw-take vs (fx- (nth 2 fr) 1) nil))
                   (prev (if (pairp (cdr pr)) (car (cdr pr)) 'none)))
              (xa-air-l-cw-run rem
                (cons (xa-air-l-cw-bi-kind (nth 1 fr) (nth 2 fr) (xa-air-l-cw-k1-all (xa-append-fast (car pr) (list prev)) nil))
-                 (xa-air-l-cw-drop (cdr pr) 1))
+                 (xa-obj-bss-drop (cdr pr) 1))
                ctx))
            (let ((mk (xa-air-l-cw-bi-memo (nth 1 fr) ctx)))
-             (xa-air-l-cw-run rem (cons (car mk) (xa-air-l-cw-drop vs (nth 2 fr))) (cdr mk)))))
+             (xa-air-l-cw-run rem (cons (car mk) (xa-obj-bss-drop vs (nth 2 fr))) (cdr mk)))))
         ((eq tag 'call)
          ;; One read of the callee's inferred kind serves both its result kind and the caller-set update (recording
          ;; proofs never changes `ret-kinds`).
@@ -1625,7 +1615,7 @@
         ((eq tag 'callt)
          (let* ((pr (xa-air-l-cw-take vs (fx- (nth 2 fr) 1) nil))
                 (prev (if (pairp (cdr pr)) (car (cdr pr)) 'none)))
-           (xa-air-l-cw-run rem (cons (xa-air-l-cw-ret-kind (nth 1 fr) ctx) (xa-air-l-cw-drop (cdr pr) 1))
+           (xa-air-l-cw-run rem (cons (xa-air-l-cw-ret-kind (nth 1 fr) ctx) (xa-obj-bss-drop (cdr pr) 1))
              (xa-air-l-cw-note-call (nth 1 fr) (xa-air-l-cw-record (nth 1 fr) (xa-append-fast (car pr) (list prev)) ctx)))))
         ((eq tag 'values)
          (let ((pr (xa-air-l-cw-take vs (nth 1 fr) nil)))
@@ -1641,7 +1631,7 @@
                           (and (xa-air-l-cw-st-p obj) (equal (xa-air-l-cw-st-base obj) "raw-f64-struct")))
                       "f64")
                      (t 'none))
-               (xa-air-l-cw-drop vs 2))
+               (xa-obj-bss-drop vs 2))
              ctx)))
         ((eq tag 'letb)
          (let* ((names (nth 1 fr))
@@ -1707,7 +1697,7 @@
 (def xa-air-l-cw-strip-defs (defs acc)
   (if (null defs)
     (reverse acc)
-    (xa-air-l-cw-strip-defs (cdr defs) (cons (xa-dws-def-keep (car defs) (xa-air-l-cw-first-n (car defs) 12 nil)) acc))))
+    (xa-air-l-cw-strip-defs (cdr defs) (cons (xa-dws-def-keep (car defs) (xa-air-l-symcase-take (car defs) 12 nil)) acc))))
 
 ;; Definitions whose call results are inferred from their bodies: neither the entry function nor return-guarded.
 ;; Maps each such name to `(def . setq-set)` (`sqs` lists the setq sets of `defs`).
@@ -2010,12 +2000,6 @@
   (and (pairp rg) (null (cdr rg)) (equal rc 1) (not (null bk))
        (xa-air-l-cw-sat-p bk (if (stringp (car rg)) (car rg) (xa-air-l-cw-desc-kind (car rg))))))
 
-;; First `n` elements of a list.
-(def xa-air-l-cw-first-n (xs n acc)
-  (if (or (null xs) (fx<= n 0))
-    (reverse acc)
-    (xa-air-l-cw-first-n (cdr xs) (fx- n 1) (cons (car xs) acc))))
-
 ;; Append extra `kst` entries onto a 10..12-element def tail `(fbip-pn [kst])`.
 (def xa-air-l-cw-append-kst (tail extra)
   (cond
@@ -2033,7 +2017,7 @@
            (nm (nth 0 d))
            (live (and (xa-sb-has-p nm (vec-ref ctx 0)) (not (xa-sb-has-p nm (vec-ref ctx 3)))))
            (pf (if live (xa-sb-get-val nm (vec-ref ctx 2)) nil))
-           (d12 (xa-air-l-cw-first-n d 12 nil))
+           (d12 (xa-air-l-symcase-take d 12 nil))
            (rg-elide (and (null (nth 5 d)) (not (equal nm tfn))
                           (xa-air-l-cw-ret-proven-p (nth 7 d) (nth 2 d) (xa-sb-get-val nm bks))))
            (rg (if rg-elide nil (nth 7 d)))

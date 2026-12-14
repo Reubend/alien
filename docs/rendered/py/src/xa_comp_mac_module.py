@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 208 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 203 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -106,7 +106,7 @@ def xa_mod_rw_ret_sig(rawret, lex, env):
     typmap = xa_mod_all_types_env(env)
     fntps = xa_nth_safe(11, env)
     if (pairp(rawret) and
-        al_truthy(xa_proper_list_p(rawret)) and
+        al_truthy(xa_asm_proper_list_p(rawret)) and
         pairp(tail(rawret)) and
         (tail(tail(rawret)) is None)):
         t0 = head(rawret)
@@ -272,7 +272,7 @@ def xa_mod_rw_hdr_tnames(ts, env, acc):
 
 # Resolves the trait constraints of one header type parameter, leaving a plain or malformed one untouched.
 def xa_mod_rw_hdr_tcon(p, env):
-    if (pairp(p) and al_truthy(xa_proper_list_p(p)) and symbolp(head(p)) and pairp(tail(p))):
+    if (pairp(p) and al_truthy(xa_asm_proper_list_p(p)) and symbolp(head(p)) and pairp(tail(p))):
         return cons(head(p), xa_mod_rw_hdr_tnames(tail(p), env, None))
     else:
         return p
@@ -302,7 +302,10 @@ def xa_mod_rw_where_cons(cs, tpset, env, acc):
     else:
         c = head(cs)
         return xa_mod_rw_where_cons(tail(cs), tpset, env, cons(
-            (cons(head(c), xa_mod_rw_type_all(tail(c), tpset, env, None)) if al_truthy(xa_trmp_eq_con_p(c)) else (cons(xa_mod_rw_sym(head(c), None, None, env), xa_mod_rw_type_all(tail(c), tpset, env, None)) if (pairp(c) and al_truthy(xa_proper_list_p(c)) and symbolp(head(c)) and (not (head(c) is None))) else c)),
+            (cons(head(c), xa_mod_rw_type_all(tail(c), tpset, env, None)) if al_truthy(xa_trmp_eq_con_p(c)) else (cons(xa_mod_rw_sym(head(c), None, None, env), xa_mod_rw_type_all(tail(c), tpset, env, None)) if (pairp(c) and
+                al_truthy(xa_asm_proper_list_p(c)) and
+                symbolp(head(c)) and
+                (not (head(c) is None))) else c)),
             acc
         ))
 
@@ -315,7 +318,7 @@ def xa_mod_rw_type_all(ts, tpset, env, acc):
 
 # Resolves the trait constraints of a definition header before it is qualified.
 def xa_mod_rw_def_hdr_cons(hdr, env):
-    if (pairp(hdr) and al_truthy(xa_proper_list_p(hdr)) and symbolp(head(hdr))):
+    if (pairp(hdr) and al_truthy(xa_asm_proper_list_p(hdr)) and symbolp(head(hdr))):
         return cons(head(hdr), xa_mod_rw_hdr_tcons(tail(hdr), env, None))
     else:
         return hdr
@@ -443,7 +446,7 @@ def xa_mod_rw_def_copy(f, env):
 
 # Qualifies a `defmacro` name and rewrites its body in macro-time hygiene mode (`xa-mod-env-mt`).
 def xa_mod_rw_defmacro_form(f, env):
-    if ((xa_proper_list_p(f) is None) or (xa_list_len(f) < 4) or (symbolp(nth(1, f)) is None)):
+    if ((xa_asm_proper_list_p(f) is None) or (xa_list_len(f) < 4) or (symbolp(nth(1, f)) is None)):
         raise RuntimeError("Malformed defmacro: expected (defmacro name (params...) body...)")
     else:
         curmod = nth(0, env)
@@ -457,7 +460,7 @@ def xa_mod_rw_defmacro_form(f, env):
             if ((curmod is None) and (nth(4, env) is None) and (nth(5, env) is None))
             else xa_mod_env_mt(env)
         )
-        nbody = xa_mod_rw_exprs_rev(tail(tail(tail(f))), lex0, env2, None)
+        nbody = xa_mod_rw_exprs_loop(tail(tail(tail(f))), lex0, env2, None)
         return cons(sym("defmacro"), cons(nfnm, cons(ps, nbody)))
 
 # Qualifies the name a `trait` declaration binds inside a module (`Ord` -> `m/Ord`). A declared name is a
@@ -499,7 +502,7 @@ def xa_mod_rw_trait_ctrs(cs, lex, env, acc):
         return reverse(acc)
     else:
         c = head(cs)
-        if (pairp(c) and symbolp(head(c)) and al_truthy(xa_proper_list_p(c))):
+        if (pairp(c) and symbolp(head(c)) and al_truthy(xa_asm_proper_list_p(c))):
             elex = (xa_avl_put("result", True, lex) if al_equal(string_downcase(str(head(c))), "ensures") else lex)
             return xa_mod_rw_trait_ctrs(tail(cs), lex, env, cons(cons(head(c), xa_mod_rw_exprs(tail(c), elex, env)), acc))
         else:
@@ -535,7 +538,7 @@ def xa_mod_rw_trait_method(m, curmod, tpset, env, tdisp):
     elif ((
         (
             (
-                (pairp(tail(m)) if al_truthy(xa_proper_list_p(m)) else None)
+                (pairp(tail(m)) if al_truthy(xa_asm_proper_list_p(m)) else None)
                 if (not (head(m) is None))
                 else None
             )
@@ -573,7 +576,7 @@ def xa_mod_rw_trait_methods(ms, curmod, tpset, env, tdisp, acc):
 # whether the spec's first element is the trait name or a nested entry; a malformed spec is left for the
 # trait validator to report.
 def xa_mod_rw_super_spec(spec, env):
-    if ((xa_proper_list_p(spec) if pairp(spec) else None) is None):
+    if ((xa_asm_proper_list_p(spec) if pairp(spec) else None) is None):
         return spec
     elif symbolp(head(spec)):
         return xa_mod_rw_super_entry(spec, env)
@@ -592,7 +595,10 @@ def xa_mod_rw_super_list(es, env, acc):
 # Resolves one `(Super a)` entry of a `:super` clause: only the trait name is qualified, the declaring trait's
 # own type parameter stays exactly as written.
 def xa_mod_rw_super_entry(e, env):
-    if (pairp(e) and al_truthy(xa_proper_list_p(e)) and symbolp(head(e)) and (not (head(e) is None))):
+    if (pairp(e) and
+        al_truthy(xa_asm_proper_list_p(e)) and
+        symbolp(head(e)) and
+        (not (head(e) is None))):
         return cons(xa_mod_rw_sym(head(e), None, None, env), tail(e))
     else:
         return e
@@ -605,9 +611,9 @@ def xa_mod_rw_trait_form(f, env):
     hdr = (nth(1, f) if pairp(tail(f)) else None)
     _sh = (
         True
-        if (al_truthy(xa_proper_list_p(f)) and
+        if (al_truthy(xa_asm_proper_list_p(f)) and
             pairp(hdr) and
-            al_truthy(xa_proper_list_p(hdr)) and
+            al_truthy(xa_asm_proper_list_p(hdr)) and
             symbolp(head(hdr)))
         else raise_err("Trait error: expected (trait (Name a) (method ((x a) ...) -> R) ...)")
     )
@@ -631,7 +637,7 @@ def xa_mod_rw_impl_method(d, curmod, env, tdisp):
                     if al_truthy(xa_str_in(string_downcase(str(head(d))), "def", "defun", "def-", "defun-local"))
                     else None
                 )
-                if al_truthy(xa_proper_list_p(d))
+                if al_truthy(xa_asm_proper_list_p(d))
                 else None
             )
             if symbolp(head(d))
@@ -671,7 +677,7 @@ def xa_mod_rw_impl_methods(ds, curmod, env, tdisp, acc):
 # Qualifies a trait's `(:type Name Bound ...)` entry inside a module: the name becomes the member `m/Name` (the
 # spelling the module's type scope resolves `Name` to) and each bound resolves as a trait.
 def xa_mod_rw_assoc_decl(e, curmod, env, tdisp):
-    if (al_truthy(xa_proper_list_p(e)) and
+    if (al_truthy(xa_asm_proper_list_p(e)) and
         pairp(tail(e)) and
         symbolp(nth(1, e)) and
         (not (nth(1, e) is None))):
@@ -688,7 +694,7 @@ def xa_mod_rw_assoc_decl(e, curmod, env, tdisp):
 # Qualifies an impl's `(:type Name T)` binding: the name resolves as a type-scope member, `T` as a type (the
 # impl's own type parameters are already in the environment's type-parameter scope).
 def xa_mod_rw_assoc_bind(e, env):
-    if (al_truthy(xa_proper_list_p(e)) and
+    if (al_truthy(xa_asm_proper_list_p(e)) and
         al_equal(xa_list_len(e), 3) and
         symbolp(nth(1, e)) and
         (not (nth(1, e) is None))):
@@ -718,9 +724,9 @@ def xa_mod_rw_cimpl_form(f, env):
     hdr = (nth(1, f) if pairp(tail(f)) else None)
     _sh = (
         True
-        if (al_truthy(xa_proper_list_p(f)) and
+        if (al_truthy(xa_asm_proper_list_p(f)) and
             pairp(hdr) and
-            al_truthy(xa_proper_list_p(hdr)) and
+            al_truthy(xa_asm_proper_list_p(hdr)) and
             symbolp(head(hdr)) and
             pairp(tail(hdr)))
         else raise_err("Impl error: expected (impl (Trait Type) (def method ((x T) ...) -> R body) ...)")
@@ -742,9 +748,9 @@ def xa_mod_rw_pimpl_form(f, env):
     hdr = nth(2, f)
     _sh = (
         True
-        if (al_truthy(xa_proper_list_p(f)) and
-            al_truthy(xa_proper_list_p(tpsraw)) and
-            al_truthy(xa_proper_list_p(hdr)) and
+        if (al_truthy(xa_asm_proper_list_p(f)) and
+            al_truthy(xa_asm_proper_list_p(tpsraw)) and
+            al_truthy(xa_asm_proper_list_p(hdr)) and
             symbolp(head(hdr)) and
             pairp(tail(hdr)))
         else raise_err("Impl error: expected (impl ((a Trait) ...) (Trait (C a ...)) (def method ...) ...)")
@@ -752,7 +758,7 @@ def xa_mod_rw_pimpl_form(f, env):
     tpset = xa_mod_pimpl_tp_set(tpsraw, xa_nth_safe(11, env))
     env1 = xa_mod_env_with_tpset(env, tpset)
     tdisp = string_downcase(str(head(hdr)))
-    ntps = xa_mod_rw_pimpl_tps(tpsraw, env, None)
+    ntps = xa_mod_rw_hdr_tcons(tpsraw, env, None)
     ntr = xa_mod_rw_sym(head(hdr), None, None, env)
     ntys = xa_mod_rw_type_all(tail(hdr), tpset, env1, None)
     nds = xa_mod_rw_impl_methods(tail(tail(tail(f))), curmod, env1, tdisp, None)
@@ -768,25 +774,6 @@ def xa_mod_pimpl_tp_set(ps, acc):
             lambda p:
                 (xa_avl_put(string_downcase(str(p)), True, acc) if (symbolp(p) and (not (p is None))) else (xa_avl_put(string_downcase(str(head(p))), True, acc) if (pairp(p) and symbolp(head(p)) and (not (head(p) is None))) else acc))
         )(head(ps)))
-
-# Resolves the trait names constraining each type parameter of a parameterized impl through the module's
-# scope (and the `:where` constraints after a keyword, as in a generic header), leaving a bare or malformed
-# parameter for the trait validator to report.
-def xa_mod_rw_pimpl_tps(ps, env, acc):
-    if (ps is None):
-        return reverse(acc)
-    elif (not pairp(ps)):
-        return xa_rev_prepend(acc, ps)
-    elif al_truthy(xa_trmp_kw_p(head(ps))):
-        return xa_rev_prepend(
-            acc,
-            cons(
-                head(ps),
-                xa_mod_rw_where_cons(tail(ps), xa_mod_pimpl_tp_set(reverse(acc), xa_nth_safe(11, env)), env, None)
-            )
-        )
-    else:
-        return xa_mod_rw_pimpl_tps(tail(ps), env, cons(xa_mod_rw_hdr_tcon(head(ps), env), acc))
 
 # Explicit-stack Pass 2 of module expansion returning `(rewritten-forms . top-unqual)`: flattens `module` bodies,
 # processes `import`s, emits helper copies, and qualifies forms while preserving top-level unqualified imports.
@@ -865,7 +852,11 @@ def xa_mod_rw_top_list_u(global_decls, partial, forms, env, stk, acc):
                 return xa_mod_rw_top_list_u(global_decls, partial, tail(forms), env, stk, cons(xa_mod_rw_defmacro_form(f, env), acc))
             elif (al_equal(hn, "struct") or al_equal(hn, "defstruct")):
                 hinfo = xa_parse_type_hdr(nth(1, f), "Struct error")
-                _pchk = (True if al_truthy(xa_proper_list_p(f)) else raise_err("Struct error: malformed struct form"))
+                _pchk = (
+                    True
+                    if al_truthy(xa_asm_proper_list_p(f))
+                    else raise_err("Struct error: malformed struct form")
+                )
                 tpset = xa_str_list_to_avl(nth(2, hinfo), None)
                 alltypmap = xa_mod_all_types_env(env)
                 alltyps = xa_mod_put_tdecls(xa_avl_keys_stk([alltypmap], None), alltypmap, xa_avl_put("__all_tparams", tpset, global_decls))
@@ -885,7 +876,7 @@ def xa_mod_rw_top_list_u(global_decls, partial, forms, env, stk, acc):
                 nvs = xa_mod_rw_data_vars(tail(tail(f)), curmod, alltyps, tpset, env, None)
                 return xa_mod_rw_top_list_u(global_decls, partial, tail(forms), env, stk, cons(cons(sym("data"), cons(nhdr, nvs)), acc))
             elif al_equal(hn, "type"):
-                if ((xa_proper_list_p(f) is None) or (not al_equal(xa_list_len(f), 3))):
+                if ((xa_asm_proper_list_p(f) is None) or (not al_equal(xa_list_len(f), 3))):
                     raise RuntimeError("Type error: expected (type Name Target)")
                 else:
                     hinfo = xa_parse_type_hdr(nth(1, f), "Type error")
@@ -1076,7 +1067,9 @@ def xa_mod_imp_unqual_opts(opts, hasonly, onlyset):
         if al_equal(ks, ":as"):
             return None
         elif al_equal(ks, ":only"):
-            if (al_truthy(hasonly) or (pairp(tail(opts)) is None) or (xa_proper_list_p(nth(1, opts)) is None)):
+            if (al_truthy(hasonly) or
+                (pairp(tail(opts)) is None) or
+                (xa_asm_proper_list_p(nth(1, opts)) is None)):
                 return None
             else:
                 os = xa_mod_imp_only_set(nth(1, opts), None)
@@ -1103,7 +1096,7 @@ def xa_mod_imp_add_types(ks, expmap, typmap, hasonly, onlyset, stbl):
 
 # Extends `stbl` with exported type declarations brought into scope by an unqualified top-level `(import ...)`.
 def xa_mod_imp_types_step(impform, modmap, stbl):
-    if ((xa_proper_list_p(impform) is None) or
+    if ((xa_asm_proper_list_p(impform) is None) or
         (pairp(tail(impform)) is None) or
         (symbolp(nth(1, impform)) is None)):
         return stbl
@@ -1139,9 +1132,9 @@ def xa_mod_top_decl_defs(forms, modmap, stbl, defs):
                 d1 = (
                     (
                         lambda fields:
-                            (xa_mod_add_struct_defs(sname, fields, d0) if al_truthy(xa_proper_list_p(fields)) else d0)
+                            (xa_mod_add_struct_defs(sname, fields, d0) if al_truthy(xa_asm_proper_list_p(fields)) else d0)
                     )(xa_mac_struct_fields_in_with(f, stbl, xa_str_list_to_avl(nth(2, hinfo), None)))
-                    if al_truthy(xa_proper_list_p(f))
+                    if al_truthy(xa_asm_proper_list_p(f))
                     else d0
                 )
                 return xa_mod_top_decl_defs(tail(forms), modmap, stbl, d1)
@@ -1223,7 +1216,7 @@ def xa_mod_valid_meta_p(m):
                 if al_equal(xa_list_len(m), 6)
                 else None
             )
-            if al_truthy(xa_proper_list_p(m))
+            if al_truthy(xa_asm_proper_list_p(m))
             else None
         )
         if pairp(m)
@@ -1576,15 +1569,6 @@ def xa_mod_push_clause_bodies(cls, stk):
         )
         return xa_mod_push_clause_bodies(tail(cls), ns)
 
-# Pushes all elements (including improper tails) of a list onto a module-validation stack.
-def xa_mod_push_any(xs, stk):
-    if (xs is None):
-        return stk
-    elif pairp(xs):
-        return xa_mod_push_any(tail(xs), cons(head(xs), stk))
-    else:
-        return cons(xs, stk)
-
 # Pushes only compound `pairp` elements of a list onto a module-validation stack, skipping atoms inline.
 def xa_mod_push_pairs(xs, stk):
     if pairp(xs):
@@ -1818,7 +1802,7 @@ def xa_mod_chk_priv_loop_ex(stk, privmap, ownmod, chk_types_p):
                         if (al_truthy(chk_types_p) and pairp(args))
                         else True
                     )
-                    return xa_mod_chk_priv_loop_ex(xa_rev_prepend_safe(tail(args), xa_push_mc_rhss_safe(head(args), rem)), privmap, ownmod, chk_types_p)
+                    return xa_mod_chk_priv_loop_ex(xa_ffi_push_any(tail(args), xa_push_mc_rhss_safe(head(args), rem)), privmap, ownmod, chk_types_p)
                 elif al_equal(hn, "lambda"):
                     lh = xa_parse_lambda_hdr(args)
                     _tok = (
@@ -1832,14 +1816,14 @@ def xa_mod_chk_priv_loop_ex(stk, privmap, ownmod, chk_types_p):
                         if al_truthy(chk_types_p)
                         else True
                     )
-                    return xa_mod_chk_priv_loop_ex(xa_rev_prepend_safe(nth(4, lh), rem), privmap, ownmod, chk_types_p)
+                    return xa_mod_chk_priv_loop_ex(xa_ffi_push_any(nth(4, lh), rem), privmap, ownmod, chk_types_p)
                 elif (al_equal(hn, "mv-let") or al_equal(hn, "bind")):
                     _tok = (
                         xa_mod_chk_priv_quote(xa_mod_push_param_types(head(args), None), privmap, ownmod)
                         if (al_truthy(chk_types_p) and pairp(args))
                         else True
                     )
-                    return xa_mod_chk_priv_loop_ex(cons(nth(1, args), xa_rev_prepend_safe(tail(tail(args)), rem)), privmap, ownmod, chk_types_p)
+                    return xa_mod_chk_priv_loop_ex(cons(nth(1, args), xa_ffi_push_any(tail(tail(args)), rem)), privmap, ownmod, chk_types_p)
                 elif al_equal(hn, "case"):
                     return xa_mod_chk_priv_loop_ex(cons(head(args), xa_mod_push_clause_bodies(tail(args), rem)), privmap, ownmod, chk_types_p)
                 elif al_equal(hn, "__xa_setq"):
@@ -1847,9 +1831,9 @@ def xa_mod_chk_priv_loop_ex(stk, privmap, ownmod, chk_types_p):
                 elif al_equal(hn, "__xa_uniq"):
                     return xa_mod_chk_priv_uniq(args, rem, privmap, ownmod, chk_types_p)
                 else:
-                    return xa_mod_chk_priv_loop_ex(cons(hd, xa_rev_prepend_safe(args, rem)), privmap, ownmod, chk_types_p)
+                    return xa_mod_chk_priv_loop_ex(cons(hd, xa_ffi_push_any(args, rem)), privmap, ownmod, chk_types_p)
             else:
-                return xa_mod_chk_priv_loop_ex(cons(hd, xa_rev_prepend_safe(args, rem)), privmap, ownmod, chk_types_p)
+                return xa_mod_chk_priv_loop_ex(cons(hd, xa_ffi_push_any(args, rem)), privmap, ownmod, chk_types_p)
 
 # Rejects top-level `(export ...)` declarations that try to re-export a private module-qualified symbol (impl helpers
 # and specializations included, through `xa-mod-priv-hit`).
@@ -1898,7 +1882,7 @@ def xa_mod_chk_defun_priv_in_ex(f, privmap, ownmod, chk_types_p):
         else True
     )
     s1 = (cons(tail(sp), s0) if (not (tail(sp) is None)) else s0)
-    s2 = xa_rev_prepend_safe(nth(4, sig), s1)
+    s2 = xa_ffi_push_any(nth(4, sig), s1)
     return xa_mod_chk_priv_loop_ex(s2, privmap, ownmod, chk_types_p)
 
 # Scans expanded forms for `__xa_mod_priv_meta` and `__xa_mod_top` markers to recover `privmap` and `authcounts`.
@@ -2256,7 +2240,7 @@ def xa_mod_gen_units(stk, acc):
         hn = xa_mod_gen_head(f)
         if (al_equal(hn, "__xa_mod_top") and pairp(tail(tail(f)))):
             return xa_mod_gen_units(cons(cons(nth(1, f), nth(2, f)), tail(stk)), acc)
-        elif (al_equal(hn, "progn") and al_truthy(xa_proper_list_p(f))):
+        elif (al_equal(hn, "progn") and al_truthy(xa_asm_proper_list_p(f))):
             return xa_mod_gen_units(xa_mod_gen_own_all(head(u), tail(f), tail(stk)), acc)
         else:
             return xa_mod_gen_units(tail(stk), cons(u, acc))
@@ -2368,7 +2352,7 @@ def xa_mod_gen_sfields(hdr, r2, decls):
 # (`xa-mod-gen-builtin-type-p`), a declared type of `decls` or one of header `hdr`'s type parameters.
 def xa_mod_gen_sure_type_p(x, hdr, decls):
     if pairp(x):
-        return ((xa_proper_list_p(x) if (not (head(x) is None)) else None) if symbolp(head(x)) else None)
+        return ((xa_asm_proper_list_p(x) if (not (head(x) is None)) else None) if symbolp(head(x)) else None)
     elif (symbolp(x) and (not (x is None))):
         s = string_downcase(str(x))
         return (
@@ -2606,7 +2590,7 @@ def xa_mod_gen_pin_walk(stk, acc):
         elif (al_truthy(xa_str_in(hn, "unquote", "unquote-splicing")) and numberp(d)):
             return xa_mod_gen_pin_walk(cons(cons(tail(x), ((d - 1) if (d > 1) else None)), rem), acc)
         elif (al_equal(hn, "case") and pairp(tail(x))):
-            return xa_mod_gen_pin_walk(cons(cons(nth(1, x), d), xa_mod_gen_pin_clauses(tail(tail(x)), d, rem)), acc)
+            return xa_mod_gen_pin_walk(cons(cons(nth(1, x), d), xa_mod_gen_pin_rec(tail(tail(x)), d, rem)), acc)
         elif al_truthy(xa_str_in(hn, "record", "!record")):
             return xa_mod_gen_pin_walk(xa_mod_gen_pin_rec(tail(x), d, rem), acc)
         elif pairp(x):
@@ -2632,15 +2616,6 @@ def xa_mod_gen_pin_vec(v, i, n, rem):
         return rem
     else:
         return xa_mod_gen_pin_vec(v, (i + 1), n, cons(cons(al_at(v, i), True), rem))
-
-# Pushes the `case` clauses `cls` onto `rem` for `xa-mod-gen-pin-walk`: each clause's keys as data, its body as `d`.
-def xa_mod_gen_pin_clauses(cls, d, rem):
-    if (not pairp(cls)):
-        return cons(cons(cls, d), rem)
-    elif pairp(head(cls)):
-        return xa_mod_gen_pin_clauses(tail(cls), d, cons(cons(head(head(cls)), True), cons(cons(tail(head(cls)), d), rem)))
-    else:
-        return xa_mod_gen_pin_clauses(tail(cls), d, cons(cons(head(cls), d), rem))
 
 # Non-stripping pre-pass checking module privacy and `authcounts` before alias expansion or between macro waves.
 def xa_mod_chk_privs_pre(forms):
@@ -2801,7 +2776,7 @@ def xa_ta_valid_meta_p(m):
                 ))
                 else None
             )
-            if al_truthy(xa_proper_list_p(m))
+            if al_truthy(xa_asm_proper_list_p(m))
             else None
         )
         if pairp(m)
@@ -2842,7 +2817,7 @@ def xa_ta_collect_aliases(forms, sdmap, tamap, order):
     else:
         f = head(forms)
         if (pairp(f) and symbolp(head(f)) and al_equal(string_downcase(str(head(f))), "type")):
-            if ((xa_proper_list_p(f) is None) or (not al_equal(xa_list_len(f), 3))):
+            if ((xa_asm_proper_list_p(f) is None) or (not al_equal(xa_list_len(f), 3))):
                 raise RuntimeError("Type error: expected (type Name Target)")
             else:
                 hinfo = xa_parse_type_hdr(nth(1, f), "Type error")
@@ -2914,7 +2889,7 @@ def xa_ta_exp_eval_at(texpr, submap, vis, sdmap, tamap, kstk, steps):
                     raise RuntimeError(("Type error: cyclic type alias " + low))
                 else:
                     return xa_ta_exp_eval(tgt, None, xa_avl_put(low, True, vis), sdmap, tamap, kstk, (steps + 1))
-    elif (pairp(texpr) and al_truthy(xa_proper_list_p(texpr)) and symbolp(head(texpr))):
+    elif (pairp(texpr) and al_truthy(xa_asm_proper_list_p(texpr)) and symbolp(head(texpr))):
         hd = head(texpr)
         hs = string_downcase(str(hd))
         args = tail(texpr)
@@ -2922,7 +2897,7 @@ def xa_ta_exp_eval_at(texpr, submap, vis, sdmap, tamap, kstk, steps):
             return xa_ta_exp_cont(texpr, sdmap, tamap, kstk, steps)
         elif al_equal(hs, "fn"):
             alen = xa_list_len(args)
-            if ((al_equal(alen, 2) or al_equal(alen, 3)) and al_truthy(xa_proper_list_p(head(args)))):
+            if ((al_equal(alen, 2) or al_equal(alen, 3)) and al_truthy(xa_asm_proper_list_p(head(args)))):
                 fps = head(args)
                 fret = nth(1, args)
                 haseff = al_equal(alen, 3)
@@ -3437,7 +3412,7 @@ def xa_ta_rw_params(ps, submap, sdmap, tamap, tlim, acc):
 # application the alias arity check rejects instead of expanding to `(i64 'foo)`.
 def xa_ta_rw_ret(rawret, submap, sdmap, tamap, tlim):
     if (pairp(rawret) and
-        al_truthy(xa_proper_list_p(rawret)) and
+        al_truthy(xa_asm_proper_list_p(rawret)) and
         pairp(tail(rawret)) and
         (tail(tail(rawret)) is None) and
         pairp(nth(1, rawret)) and
@@ -3495,34 +3470,6 @@ def xa_ta_rw_ret(rawret, submap, sdmap, tamap, tlim):
     else:
         return xa_ta_rw_type(rawret, submap, sdmap, tamap, tlim)
 
-# Expands type aliases across `struct`/`defstruct` or ADT variant field type annotations and, as `xa-ta-rw-params` does
-# for a parameter, inside a `(field T pred)` invariant, whose nested `(lambda ((a Pos)) ...)` otherwise reached the
-# generated constructor and accessor contracts with `Pos` unexpanded ("got struct:pos" under `--check-contracts`).
-# Extra spec elements and an improper tail stay verbatim so `xa-mac-validate-fields` still rejects them after this pass.
-def xa_ta_rw_struct_fields(fields, submap, sdmap, tamap, tlim, acc):
-    if (fields is None):
-        return reverse(acc)
-    elif (not pairp(fields)):
-        return xa_rev_prepend(acc, fields)
-    else:
-        sp = head(fields)
-        if (pairp(sp) and pairp(tail(sp))):
-            nt = xa_ta_rw_type(nth(1, sp), submap, sdmap, tamap, tlim)
-            tl = tail(tail(sp))
-            return xa_ta_rw_struct_fields(tail(fields), submap, sdmap, tamap, tlim, cons(
-                (
-                    cons(
-                        head(sp),
-                        cons(nt, cons(xa_ta_rw_expr_eval(head(tl), submap, sdmap, tamap, tlim, None), tail(tl)))
-                    )
-                    if pairp(tl)
-                    else cons(head(sp), cons(nt, tl))
-                ),
-                acc
-            ))
-        else:
-            return xa_ta_rw_struct_fields(tail(fields), submap, sdmap, tamap, tlim, cons(sp, acc))
-
 # Expands type aliases across all variant field lists of a `data` declaration, auto-promoting bare 0-arity
 # declared/alias/builtin/type-param fields first (an improper variant or field tail is kept verbatim).
 def xa_ta_rw_data_vars(vars, declstbl, tpset, submap, sdmap, tamap, tlim, acc):
@@ -3534,7 +3481,7 @@ def xa_ta_rw_data_vars(vars, declstbl, tpset, submap, sdmap, tamap, tlim, acc):
         v = head(vars)
         if pairp(v):
             fspecs = xa_mac_rewrite_fields_type_promote(tail(v), declstbl, tpset, None)
-            return xa_ta_rw_data_vars(tail(vars), declstbl, tpset, submap, sdmap, tamap, tlim, cons(cons(head(v), xa_ta_rw_struct_fields(fspecs, submap, sdmap, tamap, tlim, None)), acc))
+            return xa_ta_rw_data_vars(tail(vars), declstbl, tpset, submap, sdmap, tamap, tlim, cons(cons(head(v), xa_ta_rw_params(fspecs, submap, sdmap, tamap, tlim, None)), acc))
         else:
             return xa_ta_rw_data_vars(tail(vars), declstbl, tpset, submap, sdmap, tamap, tlim, cons(v, acc))
 
@@ -3580,7 +3527,7 @@ def xa_ta_rw_top_loop(forms, sdmap, declstbl, tamap, tlim, acc):
                 sub0 = xa_ta_tpset_submap(tps, None)
                 fields0 = xa_mac_struct_fields_in_with(f, declstbl, tpset)
                 fields = xa_mac_rewrite_fields_type_promote(fields0, declstbl, tpset, None)
-                nfields = xa_ta_rw_struct_fields(fields, sub0, sdmap, tamap, tlim, None)
+                nfields = xa_ta_rw_params(fields, sub0, sdmap, tamap, tlim, None)
                 return xa_ta_rw_top_loop(tail(forms), sdmap, declstbl, tamap, tlim, cons(cons(head(f), cons(hdr, nfields)), acc))
             elif al_equal(hn, "data"):
                 hdr = nth(1, f)
@@ -3666,7 +3613,7 @@ def xa_ta_mark_refined_metas(metas, names, acc):
             (
                 xa_append_fast(m, [xa_sb_get_val(string_downcase(nth(1, m)), names)])
                 if (pairp(m) and
-                    al_truthy(xa_proper_list_p(m)) and
+                    al_truthy(xa_asm_proper_list_p(m)) and
                     al_equal(xa_list_len(m), 5) and
                     stringp(nth(1, m)) and
                     (not (xa_sb_get_val(string_downcase(nth(1, m)), names) is None)))
@@ -3768,15 +3715,6 @@ def xa_cmod_xcmqlbls(item):
 def xa_cmod_xcmdbg(item):
     return al_at(tail(tail(tail(item))), 23)
 
-# Finds the quote id recorded for the data entry whose payload object is `payload` (identity, not contents).
-def xa_cmod_qlbl_find(ents, payload):
-    if (ents is None):
-        return None
-    elif al_eq(head(head(ents)), payload):
-        return tail(head(ents))
-    else:
-        return xa_cmod_qlbl_find(tail(ents), payload)
-
 # Quote id already registered for `vec` data label `lbl` with this payload, or nil; matching the payload object too
 # keeps two data namespaces that reuse one label name inside a module apart.
 def xa_cmod_quote_lbl_get(lbl, payload, mod):
@@ -3784,7 +3722,7 @@ def xa_cmod_quote_lbl_get(lbl, payload, mod):
     if (tbl is None):
         return None
     else:
-        return xa_cmod_qlbl_find(xa_sb_get_val(str(lbl), tbl), payload)
+        return xa_obj_wasm_spec_get(xa_sb_get_val(str(lbl), tbl), payload)
 
 # Registers normalized datum `qval` of `vec` data label `lbl` once per module, returning `(quote-id . mod)`: inlined
 # copies, the out-of-line copy and other functions' references to the label share one `xq_` object, so `eq` holds.

@@ -1284,7 +1284,7 @@
     nil
     (let ((e (car stk))
           (rem (cdr stk)))
-      (if (and (pairp e) (symbolp (car e)) (xa-proper-list-p e))
+      (if (and (pairp e) (symbolp (car e)) (xa-asm-proper-list-p e))
         (let ((hn (str (car e)))
               (args (cdr e)))
           (cond
@@ -1297,24 +1297,20 @@
                        ((equal hn "progn") args)
                        ((pairp args) (cdr args))
                        (t nil))))
-               (xa-gtyp-tail-lambda-p (if (pairp body) (cons (xa-gtyp-last-elt body) rem) rem))))
+               (xa-gtyp-tail-lambda-p (if (pairp body) (cons (xa-word-ziv-last body) rem) rem))))
             ((or (equal hn "cond") (equal hn "case"))
              (xa-gtyp-tail-lambda-p (xa-gtyp-push-clause-tails (if (equal hn "case") (if (pairp args) (cdr args) nil) args) rem)))
             ((equal hn "or") (xa-gtyp-tail-lambda-p (xa-rev-prepend args rem)))
-            ((equal hn "and") (xa-gtyp-tail-lambda-p (if (pairp args) (cons (xa-gtyp-last-elt args) rem) rem)))
+            ((equal hn "and") (xa-gtyp-tail-lambda-p (if (pairp args) (cons (xa-word-ziv-last args) rem) rem)))
             (t (xa-gtyp-tail-lambda-p rem))))
         (xa-gtyp-tail-lambda-p rem)))))
-
-;; Returns the last element of a non-empty proper list.
-(def xa-gtyp-last-elt (xs)
-  (if (null (cdr xs)) (car xs) (xa-gtyp-last-elt (cdr xs))))
 
 ;; Pushes the final body expression of every well-formed `cond`/`case` clause onto worklist `rem`.
 (def xa-gtyp-push-clause-tails (cls rem)
   (cond
     ((null (pairp cls)) rem)
-    ((and (pairp (car cls)) (xa-proper-list-p (car cls)) (pairp (cdr (car cls))))
-     (xa-gtyp-push-clause-tails (cdr cls) (cons (xa-gtyp-last-elt (cdr (car cls))) rem)))
+    ((and (pairp (car cls)) (xa-asm-proper-list-p (car cls)) (pairp (cdr (car cls))))
+     (xa-gtyp-push-clause-tails (cdr cls) (cons (xa-word-ziv-last (cdr (car cls))) rem)))
     (t (xa-gtyp-push-clause-tails (cdr cls) rem))))
 
 ;; Evaluates sequence operands without propagating their final type, retaining each work charge.

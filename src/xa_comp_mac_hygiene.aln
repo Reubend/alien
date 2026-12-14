@@ -113,13 +113,6 @@
            (cons (xa-mod-check-no-slash-sym mh (cat "trait method in module " mname)) acc)
            acc))))))
 
-;; Registers a module trait and its methods in the module definition table, so they are qualified, exported,
-;; kept private and imported exactly as the module's functions and types are.
-(def xa-mod-add-trait-defs (names defmap)
-  (if (null names)
-    defmap
-    (xa-mod-add-trait-defs (cdr names) (xa-avl-put (car names) t defmap))))
-
 ;; Maps each trait a module declares to its method names, so `(export Ord)` exports the trait's methods with it.
 (def xa-mod-trait-exp-map (body mname acc)
   (if (null body)
@@ -274,7 +267,7 @@
     acc
     (let ((f (car forms)))
       (if (and (pairp f) (symbolp (car f)) (equal (string-downcase (str (car f))) "module")
-               (pairp (cdr f)) (symbolp (nth 1 f)) (xa-proper-list-p f))
+               (pairp (cdr f)) (symbolp (nth 1 f)) (xa-asm-proper-list-p f))
         (let ((mname (string-downcase (str (nth 1 f)))))
           (if (and (xa-mod-valid-name-p mname) (null (xa-avl-get mname acc)))
             (let* ((body (cdr (cdr f)))
@@ -299,7 +292,7 @@
                (xa-mod-scan-imp-opts (cdr (cdr opts)) t hasonly onlyset)
                (list t nil nil)))
             ((equal ks ":only")
-             (if (and (pairp (cdr opts)) (xa-proper-list-p (nth 1 opts)))
+             (if (and (pairp (cdr opts)) (xa-asm-proper-list-p (nth 1 opts)))
                (xa-mod-scan-imp-opts (cdr (cdr opts)) hasas t (xa-mod-prescan-exp-syms (nth 1 opts) onlyset))
                (list t nil nil)))
             (t (list t nil nil))))))))
@@ -316,7 +309,7 @@
 
 ;; Updates a module body's field-type declaration table when an unqualified `(import mod ...)` brings types in scope.
 (def xa-mod-scan-imp-decls (impform mod-exptyps decls)
-  (if (and (xa-proper-list-p impform) (pairp (cdr impform)) (symbolp (nth 1 impform)))
+  (if (and (xa-asm-proper-list-p impform) (pairp (cdr impform)) (symbolp (nth 1 impform)))
     (let* ((tname (string-downcase (str (nth 1 impform))))
            (mhit (xa-avl-get tname mod-exptyps)))
       (if (null mhit)
@@ -346,7 +339,7 @@
              (xa-mod-scan-body (cdr body) mname exps defmap typmap adtset
                (xa-mod-scan-imp-decls f mod-exptyps field-decls) mod-exptyps))
             ((equal hn "export")
-             (if (null (xa-proper-list-p f))
+             (if (null (xa-asm-proper-list-p f))
                (error (cat "Module error: invalid export form in module " mname))
                (xa-mod-scan-body (cdr body) mname (xa-mod-add-exports-loop (cdr f) mname exps) defmap typmap adtset field-decls mod-exptyps)))
             ((or (equal hn "def")
@@ -369,7 +362,7 @@
                       (sname (nth 0 hinfo))
                       (_chk (if (>= (string-find sname "/" 0) 0) (error (cat "Module error: struct name cannot contain '/': " sname)) t))
                       (_bchk (xa-mod-chk-type-name sname mname))
-                      (_pchk (if (xa-proper-list-p f) t (error "Struct error: malformed struct form")))
+                      (_pchk (if (xa-asm-proper-list-p f) t (error "Struct error: malformed struct form")))
                       (mp (xa-split-mod-prefix sname))
                       (tpset (xa-str-list-to-avl (nth 2 hinfo) nil))
                       (stbl (xa-mod-put-tdecls (xa-avl-keys-stk (list typmap) nil) typmap field-decls))
@@ -389,7 +382,7 @@
                       (res (xa-mod-add-data-vars tname (cdr (cdr f)) d0 adtset mname)))
                  (xa-mod-scan-body (cdr body) mname exps (car res) (xa-avl-put tname (nth 1 hinfo) typmap) (cdr res) field-decls mod-exptyps))))
             ((equal hn "type")
-             (if (or (null (xa-proper-list-p f)) (not (equal (xa-list-len f) 3)))
+             (if (or (null (xa-asm-proper-list-p f)) (not (equal (xa-list-len f) 3)))
                (error "Type error: expected (type Name Target)")
                (let* ((hinfo (xa-parse-type-hdr (nth 1 f) "Type error"))
                       (tname (nth 0 hinfo))
@@ -398,7 +391,7 @@
                  (xa-mod-scan-body (cdr body) mname exps (xa-avl-put tname t defmap) (xa-avl-put tname (nth 1 hinfo) typmap) adtset field-decls mod-exptyps))))
             ((equal hn "trait")
              (xa-mod-scan-body (cdr body) mname exps
-               (xa-mod-add-trait-defs
+               (xa-str-list-to-avl
                  (cons (xa-mod-trait-decl-name f mname) (xa-mod-trait-method-names (cdr (cdr f)) mname nil))
                  defmap)
                (xa-trat-mod-assoc-types f typmap) adtset field-decls mod-exptyps))
@@ -433,7 +426,7 @@
         (let ((hn (string-downcase (str (car f)))))
           (cond
             ((equal hn "module")
-             (if (or (null (xa-proper-list-p f))
+             (if (or (null (xa-asm-proper-list-p f))
                    (null (pairp (cdr f)))
                    (null (symbolp (nth 1 f))))
                (error "Module error: expected (module name ...)")
@@ -479,7 +472,7 @@
                     (res (xa-mod-add-data-vars tname (cdr (cdr f)) topdefs topadt "")))
                (xa-mod-collect-loop (cdr forms) modmap (car res) (xa-avl-put tname (nth 1 hinfo) toptypes) (cdr res) global-decls mod-exptyps)))
             ((equal hn "type")
-             (if (or (null (xa-proper-list-p f)) (not (equal (xa-list-len f) 3)))
+             (if (or (null (xa-asm-proper-list-p f)) (not (equal (xa-list-len f) 3)))
                (error "Type error: expected (type Name Target)")
                (let* ((hinfo (xa-parse-type-hdr (nth 1 f) "Type error"))
                       (tname (nth 0 hinfo))
@@ -522,7 +515,7 @@
             ((equal ks ":only")
              (if (or hasonly
                    (null (pairp (cdr opts)))
-                   (null (xa-proper-list-p (nth 1 opts))))
+                   (null (xa-asm-proper-list-p (nth 1 opts))))
                (error (cat "Module error: invalid :only option in import of " tname))
                (let ((os (xa-mod-parse-only-list (nth 1 opts) tname expmap nil)))
                  (xa-mod-parse-imp-opts (cdr (cdr opts)) tname expmap alias os t))))
@@ -549,12 +542,6 @@
             (error (cat "Module error: ambiguous unqualified import of " (cat k (cat " from " (cat (car (cdr prev)) (cat " and " tname))))))
             (xa-mod-bind-unqual-keys (cdr keys) tname curmod localdefs (xa-avl-put k (cons tname nq) unqual) macset partial)))))))
 
-;; Copies all keys from an AVL set `ks` into `dst` (used to union repeated `:as` `:only` import sets).
-(def xa-mod-avl-union (ks dst)
-  (if (null ks)
-    dst
-    (xa-mod-avl-union (cdr ks) (xa-avl-put (car ks) t dst))))
-
 ;; Parses `:as <alias>` and `:only (...)` options on a deferred Phase-1 sibling `(import ...)` without validating export membership yet.
 (def xa-mod-parse-deferred-imp-opts (opts tname alias hasonly)
   (if (null opts)
@@ -578,7 +565,7 @@
             ((equal ks ":only")
              (if (or hasonly
                    (null (pairp (cdr opts)))
-                   (null (xa-proper-list-p (nth 1 opts))))
+                   (null (xa-asm-proper-list-p (nth 1 opts))))
                (error (cat "Module error: invalid :only option in import of " tname))
                (xa-mod-parse-deferred-imp-opts (cdr (cdr opts)) tname alias t)))
             (t (error (cat "Module error: unknown import option " ks)))))))))
@@ -586,7 +573,7 @@
 ;; Processes one `(import mod [:as alias] [:only ...])` form, validating module existence and updating
 ;; alias/unqualified maps.
 (def xa-mod-process-import (impform curmod localdefs unqual aliases modmap partial)
-  (if (or (null (xa-proper-list-p impform))
+  (if (or (null (xa-asm-proper-list-p impform))
         (null (pairp (cdr impform)))
         (null (symbolp (nth 1 impform))))
     (error "Module error: invalid import declaration")
@@ -621,7 +608,7 @@
                  (error (cat "Module error: duplicate import alias " apfx))
                  (let* ((mqallowed (if (null aprev)
                                      qallowed
-                                     (xa-mod-avl-union (xa-avl-keys-stk (list (nth 1 (cdr aprev))) nil) qallowed)))
+                                     (xa-str-list-to-avl (xa-avl-keys-stk (list (nth 1 (cdr aprev))) nil) qallowed)))
                         (naliases (xa-avl-put apfx (list tname mqallowed expmap) aliases)))
                    (if (null alias)
                      (let* ((keys (xa-avl-keys-stk (list allowed) nil))
@@ -745,7 +732,7 @@
     ((and (pairp texpr) (symbolp (car texpr)) (equal (string-downcase (str (car texpr))) "dyn") (pairp (cdr texpr))
        (null (cdr (cdr texpr))))
      (xa-mod-rw-type-cont (list (car texpr) (xa-mod-rw-dyn-spec (nth 1 texpr) tpset env)) tpset env kstk))
-    ((and (pairp texpr) (xa-proper-list-p texpr))
+    ((and (pairp texpr) (xa-asm-proper-list-p texpr))
      (xa-mod-rw-type-list texpr tpset env kstk))
     (t (xa-mod-rw-type-cont texpr tpset env kstk))))
 
@@ -754,7 +741,7 @@
 (def xa-mod-rw-dyn-spec (spec tpset env)
   (cond
     ((symbolp spec) (xa-mod-rw-sym spec nil nil env))
-    ((and (pairp spec) (xa-proper-list-p spec) (symbolp (car spec)))
+    ((and (pairp spec) (xa-asm-proper-list-p spec) (symbolp (car spec)))
      (cons (xa-mod-rw-sym (car spec) nil nil env) (xa-mod-rw-type-all (cdr spec) tpset env nil)))
     (t spec)))
 
@@ -822,7 +809,7 @@
   (if (null (pairp items))
     (xa-rev-prepend acc items)
     (let* ((a (car items))
-           (n (if (and (pairp a) (xa-proper-list-p a)) (xa-list-len a) 0)))
+           (n (if (and (pairp a) (xa-asm-proper-list-p a)) (xa-list-len a) 0)))
       (xa-mod-rw-rec-items (cdr items) tpset env lex
         (cons
           (cond
@@ -837,7 +824,7 @@
 ;; call-shaped predicates), so ordinary type annotations never pay for the module type-arity map.
 (def xa-mod-rspec-shape-p (texpr)
   (and (pairp texpr) (symbolp (car texpr)) (pairp (cdr texpr)) (symbolp (nth 1 texpr))
-    (pairp (cdr (cdr texpr))) (xa-proper-list-p texpr) (xa-ref-preds-shape-p (cdr (cdr texpr)))))
+    (pairp (cdr (cdr texpr))) (xa-asm-proper-list-p texpr) (xa-ref-preds-shape-p (cdr (cdr texpr)))))
 
 ;; Qualifies a refinement spec annotation written inside lexical scope `lex`: the base as a type, and every predicate
 ;; as an EXPRESSION with `lex` and the binder in scope, so a predicate that calls a module function names that
@@ -894,11 +881,11 @@
 ;; `(,ty (i64 p (pos-p p)))` called a top-level `pos-p` at the use site.
 (def xa-mtp-rtype (texpr tpset mlex env sc)
   (cond
-    ((and (pairp texpr) (xa-proper-list-p texpr) (xa-mtp-hole-p (car texpr)) (xa-mtp-no-hole-tail-p (cdr texpr)))
+    ((and (pairp texpr) (xa-asm-proper-list-p texpr) (xa-mtp-hole-p (car texpr)) (xa-mtp-no-hole-tail-p (cdr texpr)))
      (cons (xa-mtp-hole (car texpr) mlex env) (xa-mtp-hole-items (cdr texpr) tpset mlex env sc nil)))
     ((and (xa-mod-wrap-type-p texpr) (xa-mtp-no-hole-tail-p (cdr texpr)))
      (cons (car texpr) (xa-mtp-wrap-types (cdr texpr) tpset mlex env sc nil)))
-    ((and (xa-rec-type-p texpr) (xa-proper-list-p texpr) (xa-mtp-no-hole-tail-p (cdr texpr)))
+    ((and (xa-rec-type-p texpr) (xa-asm-proper-list-p texpr) (xa-mtp-no-hole-tail-p (cdr texpr)))
      (cons (car texpr) (xa-mtp-rec-items (cdr texpr) tpset mlex env sc nil)))
     ((and (xa-mod-ctr-type-p texpr env) (xa-mtp-no-hole-tail-p (cdr texpr)))
      (cons (xa-mtp-type (car texpr) tpset mlex env) (xa-mtp-wrap-types (cdr texpr) tpset mlex env sc nil)))
@@ -915,7 +902,7 @@
     (reverse acc)
     (let ((a (car items)))
       (xa-mtp-hole-items (cdr items) tpset mlex env sc
-        (cons (if (and (pairp a) (xa-proper-list-p a) (not (null (xa-rec-kw-name (car a)))))
+        (cons (if (and (pairp a) (xa-asm-proper-list-p a) (not (null (xa-rec-kw-name (car a)))))
                 (car (xa-mtp-rec-items (list a) tpset mlex env sc nil))
                 (xa-mtp-rtype a tpset mlex env sc))
           acc)))))
@@ -927,7 +914,7 @@
   (if (null (pairp items))
     (reverse acc)
     (let* ((a (car items))
-           (n (if (and (pairp a) (null (xa-mtp-hole-p a)) (xa-proper-list-p a)) (xa-list-len a) 0)))
+           (n (if (and (pairp a) (null (xa-mtp-hole-p a)) (xa-asm-proper-list-p a)) (xa-list-len a) 0)))
       (xa-mtp-rec-items (cdr items) tpset mlex env sc
         (cons
           (cond
@@ -941,7 +928,7 @@
 ;; True for the nullable `(? T)` and multi-value `(values T ...)` type wrappers, through which the desugaring reads a
 ;; refinement spec (`xa-ref-unwrap-opt`, `xa-ref-rw-values-slots`), as proper lists.
 (def xa-mod-wrap-type-p (texpr)
-  (and (pairp texpr) (xa-proper-list-p texpr) (pairp (cdr texpr))
+  (and (pairp texpr) (xa-asm-proper-list-p texpr) (pairp (cdr texpr))
     (let ((hs (xa-ref-low2 (car texpr))))
       (or (and (equal hs "?") (null (cdr (cdr texpr)))) (equal hs "values")))))
 
@@ -996,7 +983,7 @@
            (cond
              ((or (equal hn "quote") (equal hn "__xa_vec_lit"))
               (xa-mod-pat-cont pat pvars env kstk))
-             ((null (xa-proper-list-p (cdr pat)))
+             ((null (xa-asm-proper-list-p (cdr pat)))
               (error (if (equal hn "or") "match: invalid or pattern" "match: invalid pattern list")))
              (t
               (let ((nhd
@@ -1275,7 +1262,7 @@
               (tl (cdr q)))
           (cond
             ((and (symbolp hd) (equal (string-downcase (str hd)) "__xa_vec_lit"))
-             (xa-mfl-qq-loop (xa-chk-push-qq-list tl depth rem) fl fv acc))
+             (xa-mfl-qq-loop (xa-ffi-push-env-exprs tl depth rem) fl fv acc))
             ((and (symbolp hd)
                   (or (equal (string-downcase (str hd)) "unquote")
                       (equal (string-downcase (str hd)) "unquote-splicing"))
@@ -1493,10 +1480,6 @@
       (xa-avl-put (string-downcase (str s)) t sc)
       sc)))
 
-;; Reverses accumulated prefix elements onto a dotted or unquoted tail during template list rewriting.
-(def xa-mtp-rev-onto (acc tail)
-  (if (null acc) tail (xa-mtp-rev-onto (cdr acc) (cons (car acc) tail))))
-
 ;; Thin dispatch helper invoking `xa-mtp-expr-tp` on a template subform with the active type-parameter set.
 (def xa-mtp-sub (f sc mlex env tpset)
   (xa-mtp-expr-tp f sc mlex env tpset))
@@ -1505,8 +1488,8 @@
 (def xa-mtp-list-loop (xs sc mlex env tpset acc)
   (cond
     ((null xs) (reverse acc))
-    ((null (pairp xs)) (xa-mtp-rev-onto acc xs))
-    ((xa-mtp-hole-p xs) (xa-mtp-rev-onto acc (xa-mtp-hole xs mlex env)))
+    ((null (pairp xs)) (xa-obj-wasm-bs acc xs))
+    ((xa-mtp-hole-p xs) (xa-obj-wasm-bs acc (xa-mtp-hole xs mlex env)))
     (t (xa-mtp-list-loop (cdr xs) sc mlex env tpset (cons (xa-mtp-sub (car xs) sc mlex env tpset) acc)))))
 
 ;; Entry point rewriting all elements of a code list inside a macro quasiquote template.
@@ -1524,7 +1507,7 @@
      (let ((p (car ps)))
        (if (or (symbolp p)
                (xa-mtp-hole-p p)
-               (and (pairp p) (or (symbolp (car p)) (xa-mtp-hole-p (car p))) (pairp (cdr p)) (xa-proper-list-p p) (<= (xa-list-len p) 3)))
+               (and (pairp p) (or (symbolp (car p)) (xa-mtp-hole-p (car p))) (pairp (cdr p)) (xa-asm-proper-list-p p) (<= (xa-list-len p) 3)))
          (xa-mtp-params-ok (cdr ps))
          nil)))))
 
@@ -1565,9 +1548,9 @@
         ((null todo)
          (xa-mtp-type-cont (reverse ndone) tpset mlex env rem))
         ((xa-mtp-hole-p todo)
-         (xa-mtp-type-cont (xa-mtp-rev-onto ndone (xa-mtp-hole todo mlex env)) tpset mlex env rem))
+         (xa-mtp-type-cont (xa-obj-wasm-bs ndone (xa-mtp-hole todo mlex env)) tpset mlex env rem))
         ((null (pairp todo))
-         (xa-mtp-type-cont (xa-mtp-rev-onto ndone todo) tpset mlex env rem))
+         (xa-mtp-type-cont (xa-obj-wasm-bs ndone todo) tpset mlex env rem))
         (t
          (xa-mtp-type-eval (car todo) tpset mlex env (cons (list 0 ndone (cdr todo)) rem)))))))
 
@@ -1586,8 +1569,8 @@
 (def xa-mtp-params-loop (ps sc mlex env tpset acc)
   (cond
     ((null ps) (reverse acc))
-    ((null (pairp ps)) (xa-mtp-rev-onto acc ps))
-    ((xa-mtp-hole-p ps) (xa-mtp-rev-onto acc (xa-mtp-hole ps mlex env)))
+    ((null (pairp ps)) (xa-obj-wasm-bs acc ps))
+    ((xa-mtp-hole-p ps) (xa-obj-wasm-bs acc (xa-mtp-hole ps mlex env)))
     (t
      (let ((p (car ps)))
        (xa-mtp-params-loop (cdr ps) sc mlex env tpset
@@ -1625,7 +1608,7 @@
   (cond
     ((symbolp hdr) (not (null hdr)))
     ((xa-mtp-hole-p hdr) t)
-    ((and (pairp hdr) (xa-proper-list-p hdr) (pairp (cdr hdr))
+    ((and (pairp hdr) (xa-asm-proper-list-p hdr) (pairp (cdr hdr))
           (or (and (symbolp (car hdr)) (not (null (car hdr)))) (xa-mtp-hole-p (car hdr))))
      (xa-mtp-syms-p (cdr hdr)))
     (t nil)))
@@ -1715,7 +1698,7 @@
 ;; does every type after a hole head, `(,ty T ...)` (`xa-mtp-rtype`), which `,ty` may make the `(? T)`, `(values T ...)`
 ;; or `(record ...)` wrapper a spec is read through: `-> (,ty (i64 p (pos-p p)))` left `pos-p` bare for `,ty` = `?`.
 (def xa-mtp-ret (rawret sc mlex env tpset)
-  (let ((two (and (pairp rawret) (xa-proper-list-p rawret) (pairp (cdr rawret)) (null (cdr (cdr rawret)))))
+  (let ((two (and (pairp rawret) (xa-asm-proper-list-p rawret) (pairp (cdr rawret)) (null (cdr (cdr rawret)))))
         (rsc (xa-avl-put "result" t sc)))
     (cond
       ((xa-mtp-hole-p rawret) (xa-mtp-hole rawret mlex env))
@@ -1728,8 +1711,8 @@
 (def xa-mtp-contracts-body (xs sc mlex env tpset acc)
   (cond
     ((null xs) (reverse acc))
-    ((null (pairp xs)) (xa-mtp-rev-onto acc xs))
-    ((xa-mtp-hole-p xs) (xa-mtp-rev-onto acc (xa-mtp-hole xs mlex env)))
+    ((null (pairp xs)) (xa-obj-wasm-bs acc xs))
+    ((xa-mtp-hole-p xs) (xa-obj-wasm-bs acc (xa-mtp-hole xs mlex env)))
     (t
      (let ((f (car xs)))
        (cond
@@ -1763,7 +1746,7 @@
                 (t (xa-split-defun-sig (cdr (cdr (cdr f))))))))
     (if shape-ok
       (let* ((genp (and (pairp hdr) (null (xa-mtp-hole-p hdr))))
-             (tpset1 (if genp (xa-str-list-to-avl (xa-mtp-tparam-names (cdr hdr) nil) tpset) tpset))
+             (tpset1 (if genp (xa-str-list-to-avl (xa-fev-sym-names (cdr hdr) nil) tpset) tpset))
              (pr (xa-mtp-params (nth 2 f) sc mlex env tpset1))
              (bsc (cdr pr))
              (nhdr (cond
@@ -1778,12 +1761,6 @@
         (cons (car f) (cons nhdr (cons (car pr) (if (nth 0 sig) (cons '-> (cons nret withcap)) withcap)))))
       (xa-mtp-opaque f mlex env))))
 
-;; Lowercase names of a template def's generic type parameter symbols.
-(def xa-mtp-tparam-names (tps acc)
-  (if (null tps)
-    (reverse acc)
-    (xa-mtp-tparam-names (cdr tps) (cons (string-downcase (str (car tps))) acc))))
-
 ;; Validates that a template `let`/`let*`/`par-let` binding list has recognizable binder shapes before
 ;; scope-aware rewriting.
 (def xa-mtp-bnds-ok (bnds)
@@ -1794,7 +1771,7 @@
      (let ((b (car bnds)))
        (if (or (and (symbolp b) (not (null b)))
                (xa-mtp-hole-p b)
-               (and (pairp b) (xa-proper-list-p b) (pairp (cdr b)) (null (cdr (cdr b)))
+               (and (pairp b) (xa-asm-proper-list-p b) (pairp (cdr b)) (null (cdr (cdr b)))
                     (or (symbolp (car b)) (xa-mtp-hole-p (car b))
                         (and (pairp (car b)) (or (symbolp (car (car b))) (xa-mtp-hole-p (car (car b)))) (pairp (cdr (car b)))
                              (null (cdr (cdr (car b))))))))
@@ -1851,8 +1828,8 @@
 (def xa-mtp-cond-cls (cls sc mlex env tpset acc)
   (cond
     ((null cls) (reverse acc))
-    ((null (pairp cls)) (xa-mtp-rev-onto acc cls))
-    ((xa-mtp-hole-p cls) (xa-mtp-rev-onto acc (xa-mtp-hole cls mlex env)))
+    ((null (pairp cls)) (xa-obj-wasm-bs acc cls))
+    ((xa-mtp-hole-p cls) (xa-obj-wasm-bs acc (xa-mtp-hole cls mlex env)))
     (t
      (let ((cl (car cls)))
        (xa-mtp-cond-cls (cdr cls) sc mlex env tpset
@@ -1862,8 +1839,8 @@
 (def xa-mtp-case-cls (cls sc mlex env tpset acc)
   (cond
     ((null cls) (reverse acc))
-    ((null (pairp cls)) (xa-mtp-rev-onto acc cls))
-    ((xa-mtp-hole-p cls) (xa-mtp-rev-onto acc (xa-mtp-hole cls mlex env)))
+    ((null (pairp cls)) (xa-obj-wasm-bs acc cls))
+    ((xa-mtp-hole-p cls) (xa-obj-wasm-bs acc (xa-mtp-hole cls mlex env)))
     (t
      (let ((cl (car cls)))
        (xa-mtp-case-cls (cdr cls) sc mlex env tpset
@@ -1922,8 +1899,8 @@
 (def xa-mtp-match-cls (cls isrecv sc mlex env tpset acc)
   (cond
     ((null cls) (reverse acc))
-    ((null (pairp cls)) (xa-mtp-rev-onto acc cls))
-    ((xa-mtp-hole-p cls) (xa-mtp-rev-onto acc (xa-mtp-hole cls mlex env)))
+    ((null (pairp cls)) (xa-obj-wasm-bs acc cls))
+    ((xa-mtp-hole-p cls) (xa-obj-wasm-bs acc (xa-mtp-hole cls mlex env)))
     (t
      (let ((cl (car cls)))
        (xa-mtp-match-cls (cdr cls) isrecv sc mlex env tpset
@@ -1965,7 +1942,7 @@
         ((xa-mtp-hole-p spec)
          (cons (car f) (cons (xa-mtp-hole spec mlex env) (xa-mtp-list rest sc mlex env tpset))))
         ((and (pairp spec) (or (symbolp (car spec)) (xa-mtp-hole-p (car spec)))
-              (xa-proper-list-p spec) (equal (xa-list-len spec) 2))
+              (xa-asm-proper-list-p spec) (equal (xa-list-len spec) 2))
          (let* ((br (xa-mtp-bnds-loop (list spec) sc t sc mlex env tpset nil))
                 (nspec (car (car br)))
                 (bsc (cdr br)))
@@ -2008,7 +1985,7 @@
        (xa-mtp-sym f sc env)
        f))
     ((xa-mtp-hole-p f) (xa-mtp-hole f mlex env))
-    ((null (xa-proper-list-p f)) (xa-mtp-opaque f mlex env))
+    ((null (xa-asm-proper-list-p f)) (xa-mtp-opaque f mlex env))
     ((null (symbolp (car f))) (xa-mtp-list f sc mlex env tpset))
     (t
      (let ((hn (string-downcase (str (car f)))))
@@ -2410,11 +2387,5 @@
                (xa-mod-rw-contracts-body (cdr xs) lex env (cons (cons (car f) (xa-mod-rw-exprs (cdr f) elex env)) acc))))
             ((or (equal hn "requires") (equal hn "decreases"))
              (xa-mod-rw-contracts-body (cdr xs) lex env (cons (cons (car f) (xa-mod-rw-exprs (cdr f) lex env)) acc)))
-            (t (xa-mod-rw-exprs-rev xs lex env acc))))
-        (xa-mod-rw-exprs-rev xs lex env acc)))))
-
-;; Tail-recursively qualifies remaining body forms onto an existing reversed accumulator.
-(def xa-mod-rw-exprs-rev (xs lex env acc)
-  (if (null xs)
-    (reverse acc)
-    (xa-mod-rw-exprs-rev (cdr xs) lex env (cons (xa-mod-rw-expr (car xs) lex env) acc))))
+            (t (xa-mod-rw-exprs-loop xs lex env acc))))
+        (xa-mod-rw-exprs-loop xs lex env acc)))))

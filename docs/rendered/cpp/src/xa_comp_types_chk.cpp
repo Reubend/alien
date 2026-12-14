@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 102 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 100 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -2765,16 +2765,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// Marks the exact names to retain after touring the full dependency graph.
-// !unique: acc: !map, -> !map
-[[nodiscard]] AlMap xa_gtyp_name_set_exact(auto names, AlMap acc) {
-  if (al_is_null(names)) {
-    return acc;
-  } else {
-    return xa_gtyp_name_set_exact(al_tail(names), al_put(acc, al_head(names), true));
-  }
-}
-
 /// Explicit-stack DFS in the original edge order, yielding only vertices with an inference step.
 // !unique: seen: !map
 [[nodiscard]] AlVal xa_gtyp_topo_loop(auto todo, auto stk, auto deps, AlMap seen, auto active, auto acc) {
@@ -3115,7 +3105,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     const auto rawret = al_tail(ghit);
     if ((al_truthy(tpidx) && al_has(tpidx, fn)) || (al_truthy(efidx) && al_has(efidx, fn))) {
       return xa_gtyp_build_mono(al_tail(ks), gidx, tpidx, efidx, alltp, st0, acc);
-    } else if (al_is_null(rawret) && al_truthy(xa_gtyp_all_nil_p(rawps))) {
+    } else if (al_is_null(rawret) && al_truthy(xa_air_opt_kd_all_nil_p(rawps))) {
       return xa_gtyp_build_mono(
         al_tail(ks),
         gidx,
@@ -3275,7 +3265,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   const auto deps = al_head(cg);
   const auto selfs = al_tail(cg);
   const auto full = ((!al_is_null(wlim)) || (!(al_len(nset) == nn)));
-  const auto active = al_if(al_eq(al_len(eligible), nn), [&]() { return nullptr; }, [&]() { return xa_gtyp_name_set_exact(eligible, {}); });
+  const auto active = al_if(al_eq(al_len(eligible), nn), [&]() { return nullptr; }, [&]() { return xa_air_opt_lca_to_set(eligible, AlMap{}); });
   const auto inames = xa_gtyp_topo_loop(names, nullptr, deps, {}, active, nullptr);
   const auto r1 = xa_gtyp_infer_round(
     inames,
@@ -4442,11 +4432,11 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         const auto args = al_tail(t0);
         const auto fps = al_if(al_is_pair(args), [&]() { return al_head(args); }, [&]() { return nullptr; });
         const auto fret = al_if((al_is_pair(args) && al_is_pair(al_tail(args))), [&]() { return al_nth(int64_t{1}, args); }, [&]() { return nullptr; });
-        const auto s1 = al_if(al_truthy(xa_proper_list_p(fps)), [&]() { return xa_rev_prepend(fps, rem); }, [&]() { return rem; });
+        const auto s1 = al_if(al_truthy(xa_asm_proper_list_p(fps)), [&]() { return xa_rev_prepend(fps, rem); }, [&]() { return rem; });
         return xa_strict_check_raw_type_loop(al_cons(fret, s1), st0, ctx, what);
       } else {
         return xa_strict_check_raw_type_loop(
-          al_if(al_truthy(xa_proper_list_p(al_tail(t0))), [&]() { return xa_rev_prepend(al_tail(t0), rem); }, [&]() { return al_cons(al_tail(t0), rem); }),
+          al_if(al_truthy(xa_asm_proper_list_p(al_tail(t0))), [&]() { return xa_rev_prepend(al_tail(t0), rem); }, [&]() { return al_cons(al_tail(t0), rem); }),
           st0,
           ctx,
           what
@@ -4462,20 +4452,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     } else {
       return xa_strict_check_raw_type_loop(rem, st0, ctx, what);
     }
-  }
-}
-
-/// Pushes post-expansion `let`/`let*` initializer expressions onto the `--strict-types` body walk stack without
-/// rejecting compiler-synthesized `__xa_*` bindings.
-[[nodiscard]] AlVal xa_strict_push_let_bnds(auto bnds, auto rem) {
-  if (al_is_null(al_is_pair(bnds))) {
-    return rem;
-  } else {
-    const auto b = al_head(bnds);
-    return xa_strict_push_let_bnds(
-      al_tail(bnds),
-      al_if((al_is_pair(b) && al_is_pair(al_tail(b))), [&]() { return al_cons(al_nth(int64_t{1}, b), rem); }, [&]() { return rem; })
-    );
   }
 }
 
@@ -4561,7 +4537,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
           );
         } else if ((al_equal(hn, "let") || al_equal(hn, "let*")) && al_is_pair(args)) {
           return xa_strict_check_body_loop(
-            xa_rev_prepend(al_tail(args), xa_strict_push_let_bnds(al_head(args), rem)),
+            xa_rev_prepend(al_tail(args), xa_mod_push_param_types(al_head(args), rem)),
             st0,
             fn
           );
@@ -5091,7 +5067,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
             } else {
               const auto tmset = xa_typ_scan_mset_loop(tops, nullptr);
               return xa_typ_chk_loop(
-                xa_typ_chk_push_all0(tops, nullptr, nullptr),
+                xa_air_rt_s_src_edges(tops, nullptr, nullptr),
                 al_list("<top>", ftc, st0, tmset, nullptr, funs)
               );
             }

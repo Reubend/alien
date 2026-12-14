@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 223 fns, 0 structs | 20 effectful]
+// [Alien pure view (rust) | 216 fns, 0 structs | 20 effectful]
 // effects: xa-jit-call=2
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
@@ -38,7 +38,7 @@ pub fn xa_umac_has_defmacro_loop(stk: Val) -> Val {
             (string_downcase(head(f).to_string()) == "module") &&
             pairp(tail(f)) &&
             pairp(tail(tail(f)))) {
-            xa_umac_has_defmacro_loop(xa_mod_push_any(tail(tail(f)), rem))
+            xa_umac_has_defmacro_loop(xa_ffi_push_any(tail(tail(f)), rem))
         } else {
             xa_umac_has_defmacro_loop(rem)
         }
@@ -734,15 +734,6 @@ pub fn xa_umac_mg_uniq_loop(stk: Val, seen: Val, acc: Val) -> Val {
     }
 }
 
-/// Insert a list of string keys into an AVL set for deduplicating gensym seed lists across batches.
-pub fn xa_umac_list_to_avl(xs: Val, acc: Val) -> Val {
-    if xs.is_none() {
-        acc
-    } else {
-        xa_umac_list_to_avl(tail(xs), xa_avl_put(head(xs), true, acc))
-    }
-}
-
 /// Collect all literal `__mg_<id>_*` symbol names embedded inside a `defmacro` body so hygiene checks allow them.
 pub fn xa_umac_mg_ids_loop(stk: Val, acc: Val) -> Val {
     if stk.is_none() {
@@ -878,7 +869,7 @@ fn xa_umac_fev_add_dvars(vs: Val, harity: Val) -> Val {
 pub fn xa_umac_fev_add_tdecl(hhd: Val, hf: Val, harity: Val) -> Val {
     if (hhd == "type") {
         harity
-    } else if (!(pairp(tail(hf)) && al_truthy(&(xa_proper_list_p(hf))))) {
+    } else if (!(pairp(tail(hf)) && al_truthy(&(xa_asm_proper_list_p(hf))))) {
         None
     } else {
         let hdr = nth(1, hf);
@@ -915,7 +906,7 @@ pub fn xa_umac_index_helpers_in(forms: Val, vmap: Val, tmap: Val, allow_pre: Val
         cons(vmap, tmap)
     } else {
         let f = head(forms);
-        if (pairp(f) && al_truthy(&(xa_proper_list_p(f))) && symbolp(head(f)) && pairp(tail(f))) {
+        if (pairp(f) && al_truthy(&(xa_asm_proper_list_p(f))) && symbolp(head(f)) && pairp(tail(f))) {
             let hn = string_downcase(head(f).to_string());
             if (((hn == "def") || (hn == "defun") || (hn == "def-") || (hn == "defun-local")) &&
                 (xa_list_len(f) >= 4) &&
@@ -1017,17 +1008,6 @@ pub fn xa_umac_clause_pat_lex_avl(pat: Val, lex: Val) -> Val {
     }
 }
 
-/// Push a proper or dotted list of expressions paired with a lexical-shadowing set onto the symbol-scanner worklist.
-pub fn xa_umac_push_lex_list(xs: Val, lex: Val, stk: Val) -> Val {
-    if xs.is_none() {
-        stk
-    } else if pairp(xs) {
-        xa_umac_push_lex_list(tail(xs), lex, cons(cons(head(xs), lex), stk))
-    } else {
-        cons(cons(xs, lex), stk)
-    }
-}
-
 /// Walk a `quasiquote` template tracking nesting depth and queue only evaluated `unquote`/`unquote-splicing` expressions.
 pub fn xa_umac_push_qq_unq(stk: Val, lex: Val, out: Val) -> Val {
     if stk.is_none() {
@@ -1043,7 +1023,7 @@ pub fn xa_umac_push_qq_unq(stk: Val, lex: Val, out: Val) -> Val {
             let hd = head(e);
             let tl = tail(e);
             if (symbolp(hd) && (string_downcase(hd.to_string()) == "__xa_vec_lit")) {
-                xa_umac_push_qq_unq(xa_chk_push_qq_list(tl, d, rem), lex, out)
+                xa_umac_push_qq_unq(xa_ffi_push_env_exprs(tl, d, rem), lex, out)
             } else if (symbolp(hd) &&
                 ((string_downcase(hd.to_string()) == "unquote") ||
                     (string_downcase(hd.to_string()) == "unquote-splicing")) &&
@@ -1090,7 +1070,7 @@ pub fn xa_umac_scan_case_cls(cls: Val, lex: Val, stk: Val) -> Val {
     } else {
         let cl = head(cls);
         if pairp(cl) {
-            xa_umac_scan_case_cls(tail(cls), lex, xa_umac_push_lex_list(tail(cl), lex, stk))
+            xa_umac_scan_case_cls(tail(cls), lex, xa_ffi_push_env_exprs(tail(cl), lex, stk))
         } else {
             xa_umac_scan_case_cls(tail(cls), lex, stk)
         }
@@ -1120,9 +1100,9 @@ pub fn xa_umac_push_pat_ctors(pstk: Val, lex: Val, stk: Val) -> Val {
                     (hn == "vec") ||
                     (hn == "and") ||
                     (hn == "as")) {
-                    xa_umac_push_pat_ctors(xa_mod_push_any(tail(p), rem), lex, stk)
+                    xa_umac_push_pat_ctors(xa_ffi_push_any(tail(p), rem), lex, stk)
                 } else {
-                    xa_umac_push_pat_ctors(xa_mod_push_any(tail(p), rem), lex, cons(cons(hd, lex), stk))
+                    xa_umac_push_pat_ctors(xa_ffi_push_any(tail(p), rem), lex, cons(cons(hd, lex), stk))
                 }
             }
         }
@@ -1145,10 +1125,10 @@ pub fn xa_umac_scan_match_cls(cls: Val, isrecv: Val, lex: Val, stk: Val) -> Val 
                 symbolp(head(pat)) &&
                 (string_downcase(head(pat).to_string()) == ":after") &&
                 pairp(tail(pat))) {
-                xa_umac_scan_match_cls(tail(cls), isrecv, lex, cons(cons(nth(1, pat), lex), xa_umac_push_lex_list(crem, lex, stk)))
+                xa_umac_scan_match_cls(tail(cls), isrecv, lex, cons(cons(nth(1, pat), lex), xa_ffi_push_env_exprs(crem, lex, stk)))
             } else {
                 let nlex = xa_umac_clause_pat_lex_avl(pat, lex);
-                let __th_1 = xa_umac_push_lex_list(xa_mpat_dflt_exprs(pat), lex, xa_umac_push_lex_list(crem, nlex, stk));
+                let __th_1 = xa_ffi_push_env_exprs(xa_mpat_dflt_exprs(pat), lex, xa_ffi_push_env_exprs(crem, nlex, stk));
                 let __th_2 = xa_umac_push_pat_ctors(vec![pat], lex, __th_1);
                 xa_umac_scan_match_cls(tail(cls), isrecv, lex, __th_2)
             }
@@ -1175,7 +1155,7 @@ fn xa_umac_scan_some(hn: Val, args: Val, lex: Val, rem: Val) -> Val {
             s1
         }
     } else {
-        xa_umac_push_lex_list(rest, tail(pr), head(pr))
+        xa_ffi_push_env_exprs(rest, tail(pr), head(pr))
     }
 }
 
@@ -1196,11 +1176,11 @@ fn xa_umac_scan_ifmatch(hn: Val, args: Val, lex: Val, rem: Val) -> Val {
             }
         }
     } else {
-        xa_umac_push_lex_list(rest, nlex, rem)
+        xa_ffi_push_env_exprs(rest, nlex, rem)
     };
     cons(
         cons(scr, lex),
-        xa_umac_push_pat_ctors(vec![pat], lex, xa_umac_push_lex_list(xa_mpat_dflt_exprs(pat), lex, s0))
+        xa_umac_push_pat_ctors(vec![pat], lex, xa_ffi_push_env_exprs(xa_mpat_dflt_exprs(pat), lex, s0))
     )
 }
 
@@ -1223,7 +1203,7 @@ pub fn xa_umac_scan_eval_syms(stk: Val, out: Val) -> Val {
         } else if pairp(e).is_none() {
             xa_umac_scan_eval_syms(rem, out)
         } else if symbolp(head(e)).is_none() {
-            xa_umac_scan_eval_syms(xa_umac_push_lex_list(e, lex, rem), out)
+            xa_umac_scan_eval_syms(xa_ffi_push_env_exprs(e, lex, rem), out)
         } else {
             let hd = head(e);
             let args = tail(e);
@@ -1234,13 +1214,13 @@ pub fn xa_umac_scan_eval_syms(stk: Val, out: Val) -> Val {
                 xa_umac_scan_eval_syms(xa_umac_push_qq_unq(vec![cons(head(args), 0)], lex, rem), out)
             } else if (((hn == "let") || (hn == "let*") || (hn == "par-let")) && pairp(args)) {
                 let pr = xa_umac_scan_let_bnds(head(args), lex, lex, (hn == "let*"), rem);
-                xa_umac_scan_eval_syms(xa_umac_push_lex_list(tail(args), tail(pr), head(pr)), out)
+                xa_umac_scan_eval_syms(xa_ffi_push_env_exprs(tail(args), tail(pr), head(pr)), out)
             } else if (((hn == "mv-let") || (hn == "bind")) && pairp(args) && pairp(tail(args))) {
                 let nlex = xa_umac_bind_ps_avl(head(args), lex);
-                xa_umac_scan_eval_syms(cons(cons(nth(1, args), lex), xa_umac_push_lex_list(tail(tail(args)), nlex, rem)), out)
+                xa_umac_scan_eval_syms(cons(cons(nth(1, args), lex), xa_ffi_push_env_exprs(tail(tail(args)), nlex, rem)), out)
             } else if ((hn == "lambda") && pairp(args)) {
                 let nlex = xa_umac_bind_ps_avl(head(args), lex);
-                xa_umac_scan_eval_syms(xa_umac_push_lex_list(tail(args), nlex, rem), out)
+                xa_umac_scan_eval_syms(xa_ffi_push_env_exprs(tail(args), nlex, rem), out)
             } else if ((hn == "case") && pairp(args)) {
                 xa_umac_scan_eval_syms(cons(cons(head(args), lex), xa_umac_scan_case_cls(tail(args), lex, rem)), out)
             } else if ((hn == "match") && pairp(args)) {
@@ -1252,7 +1232,7 @@ pub fn xa_umac_scan_eval_syms(stk: Val, out: Val) -> Val {
             } else if (al_truthy(&(xa_str_in(hn, "if-match", "when-match"))) && pairp(args) && pairp(tail(args))) {
                 xa_umac_scan_eval_syms(xa_umac_scan_ifmatch(hn, args, lex, rem), out)
             } else {
-                xa_umac_scan_eval_syms(cons(cons(hd, lex), xa_umac_push_lex_list(args, lex, rem)), out)
+                xa_umac_scan_eval_syms(cons(cons(hd, lex), xa_ffi_push_env_exprs(args, lex, rem)), out)
             }
         }
     }
@@ -1323,20 +1303,6 @@ pub fn xa_umac_data_var_type_syms(vars: Val, acc: Val) -> Val {
     }
 }
 
-/// Collect type-namespace symbols referenced in a function's parameter type annotations.
-pub fn xa_umac_param_type_syms(ps: Val, acc: Val) -> Val {
-    if pairp(ps).is_none() {
-        acc
-    } else {
-        let p = head(ps);
-        if (pairp(p) && pairp(tail(p))) {
-            xa_umac_param_type_syms(tail(ps), xa_umac_tag_type_syms(xa_umac_all_syms_loop(vec![nth(1, p)], None), acc))
-        } else {
-            xa_umac_param_type_syms(tail(ps), acc)
-        }
-    }
-}
-
 /// Queue parameter refinement-predicate expressions so helpers they invoke are pulled into the macro sandbox.
 pub fn xa_umac_param_ref_evals(ps: Val, lex: Val, stk: Val) -> Val {
     if pairp(ps).is_none() {
@@ -1400,7 +1366,7 @@ pub fn xa_umac_helper_extra_syms(hf: Val, vmap: Val) -> Val {
     } else if ((hhd == "def") || (hhd == "defun") || (hhd == "def-") || (hhd == "defun-local")) {
         let sig = xa_split_defun_sig(tail(tail(tail(hf))));
         let hlex = xa_umac_bind_ps_avl(nth(2, hf), None);
-        let ts1 = xa_umac_param_type_syms(nth(2, hf), None);
+        let ts1 = xa_umac_struct_field_type_syms(nth(2, hf), None);
         let ts2 = (if al_truthy(&(head(sig))) { xa_umac_ret_type_syms(nth(1, sig), ts1) } else { ts1 });
         let rstk0 = xa_umac_param_ref_evals(nth(2, hf), hlex, None);
         let rstk = (if al_truthy(&(head(sig))) { xa_umac_ret_ref_evals(nth(1, sig), hlex, rstk0) } else { rstk0 });
@@ -1477,7 +1443,7 @@ pub fn xa_umac_reach_loop(todo: Val, vmap: Val, tmap: Val, all_mset: Val, vseen:
                 let hsyms0 = if al_truthy(&(already)) {
                     None
                 } else {
-                    xa_umac_tag_val_syms(xa_umac_scan_eval_syms(xa_umac_push_lex_list(hbody, hlex, None), None), None)
+                    xa_umac_tag_val_syms(xa_umac_scan_eval_syms(xa_ffi_push_env_exprs(hbody, hlex, None), None), None)
                 };
                 let hsyms1 = if (al_truthy(&(is_def)) && already.is_none()) {
                     xa_umac_filter_type_syms(xa_umac_all_syms_loop(vec![hbody], None), tmap, hsyms0)
@@ -1527,7 +1493,7 @@ pub fn xa_umac_collect_macros(forms: Val, mset: Val, macs: Val) -> Val {
     } else {
         let f = head(forms);
         if al_truthy(&(xa_umac_form_is_defmacro_p(f))) {
-            if (xa_proper_list_p(f).is_none() || (xa_list_len(f) < 4) || (symbolp(nth(1, f))).is_none()) {
+            if (xa_asm_proper_list_p(f).is_none() || (xa_list_len(f) < 4) || (symbolp(nth(1, f))).is_none()) {
                 panic!("{}", "Malformed defmacro: expected (defmacro name (params...) body...)");
             } else {
                 let mnm = string_downcase((nth(1, f)).to_string());
@@ -1572,7 +1538,7 @@ pub fn xa_umac_split_ready(macs: Val, all_mset: Val, vmap: Val, tmap: Val, ready
         let body = tail(tail(tail(mf)));
         let mlex = xa_umac_bind_ps_avl(nth(2, mf), None);
         let all_s = xa_umac_all_syms_loop(vec![body], None);
-        let bsyms0 = xa_umac_tag_val_syms(xa_umac_scan_eval_syms(xa_umac_push_lex_list(body, mlex, None), None), None);
+        let bsyms0 = xa_umac_tag_val_syms(xa_umac_scan_eval_syms(xa_ffi_push_env_exprs(body, mlex, None), None), None);
         let bsyms1 = xa_umac_filter_data_syms(all_s, vmap, bsyms0);
         let bsyms = xa_umac_filter_type_syms(all_s, tmap, bsyms1);
         let rr = xa_umac_reach_loop(bsyms, vmap, tmap, all_mset, None, None, None);
@@ -1858,16 +1824,6 @@ pub fn xa_mres_split(nm: Val) -> Val {
     }
 }
 
-/// Member part of a lowercase, possibly `<mod>/`-qualified, name.
-pub fn xa_mres_member(nm: Val) -> Val {
-    let sl = xa_mod_last_slash(nm, 0, -1);
-    if (sl < 0) {
-        nm
-    } else {
-        (&nm[(sl + 1)..nm.len()] /* approximate: byte-string sub, panics off a UTF-8 boundary */)
-    }
-}
-
 /// The accessor and updater names `<s>-<field>` and `<s>-with-<field>` of a struct's fields, onto `acc`.
 pub fn xa_mres_field_names(s: Val, fields: Val, acc: Val) -> Val {
     if (!pairp(fields)) {
@@ -1907,7 +1863,7 @@ pub fn xa_mres_variant_names(vars: Val, acc: Val) -> Val {
         let v = head(vars);
         let vs = (if pairp(v) { head(v) } else { v });
         let vn = if (symbolp(vs) && (!vs.is_none())) {
-            xa_mres_member(string_downcase(vs.to_string()))
+            xa_tr_base_name(string_downcase(vs.to_string()))
         } else {
             None
         };
@@ -1969,8 +1925,8 @@ pub fn xa_mres_index(stk: Val, mods: Val) -> Val {
         } else {
             None
         };
-        if ((hn == "progn") && al_truthy(&(xa_proper_list_p(f)))) {
-            xa_mres_index(xa_mod_push_any(tail(f), rem), mods)
+        if ((hn == "progn") && al_truthy(&(xa_asm_proper_list_p(f)))) {
+            xa_mres_index(xa_ffi_push_any(tail(f), rem), mods)
         } else if sp.is_none() {
             xa_mres_index(rem, mods)
         } else {
@@ -2422,7 +2378,7 @@ pub fn xa_umac_shd_head_p(x: Val, name: Val) -> Val {
     if pairp(x) {
         if symbolp(head(x)) {
             if (!head(x).is_none()) {
-                if al_truthy(&(xa_proper_list_p(x))) {
+                if al_truthy(&(xa_asm_proper_list_p(x))) {
                     (string_downcase(head(x).to_string()) == name)
                 } else {
                     None
@@ -2475,7 +2431,7 @@ pub fn xa_umac_shd_bnds_ok_p(bs: Val) -> Val {
         true
     } else if (pairp(bs) &&
         pairp(head(bs)) &&
-        al_truthy(&(xa_proper_list_p(head(bs)))) &&
+        al_truthy(&(xa_asm_proper_list_p(head(bs)))) &&
         (xa_list_len(head(bs)) == 2) &&
         symbolp(head(head(bs))) &&
         (!head(head(bs)).is_none())) {
@@ -2489,19 +2445,10 @@ pub fn xa_umac_shd_bnds_ok_p(bs: Val) -> Val {
 pub fn xa_umac_shd_cls_ok_p(cls: Val) -> Val {
     if cls.is_none() {
         true
-    } else if (pairp(cls) && pairp(head(cls)) && al_truthy(&(xa_proper_list_p(head(cls))))) {
+    } else if (pairp(cls) && pairp(head(cls)) && al_truthy(&(xa_asm_proper_list_p(head(cls))))) {
         xa_umac_shd_cls_ok_p(tail(cls))
     } else {
         None
-    }
-}
-
-/// Reverse the list `racc` onto `tl`.
-pub fn xa_umac_shd_revon(racc: Val, tl: Val) -> Val {
-    if racc.is_none() {
-        tl
-    } else {
-        xa_umac_shd_revon(tail(racc), cons(head(racc), tl))
     }
 }
 
@@ -2510,16 +2457,7 @@ pub fn xa_umac_shd_seq(xs: Val, bnd: Val, tail_2: Val) -> Val {
     if xs.is_none() {
         tail_2
     } else {
-        xa_umac_shd_revon(xa_umac_shd_seq_rev(xs, bnd, None), tail_2)
-    }
-}
-
-/// The `(0 x bnd)` work items of `xs` in reverse order.
-pub fn xa_umac_shd_seq_rev(xs: Val, bnd: Val, acc: Val) -> Val {
-    if xs.is_none() {
-        acc
-    } else {
-        xa_umac_shd_seq_rev(tail(xs), bnd, cons(vec![0, head(xs), bnd], acc))
+        xa_obj_wasm_bs(xa_umac_fmr_xr(xs, bnd, None), tail_2)
     }
 }
 
@@ -2527,7 +2465,7 @@ pub fn xa_umac_shd_seq_rev(xs: Val, bnd: Val, acc: Val) -> Val {
 /// (`let*`), the earlier binders.
 pub fn xa_umac_shd_bwk(bs: Val, star: Val, bnd: Val, racc: Val, tail_2: Val) -> Val {
     if bs.is_none() {
-        xa_umac_shd_revon(racc, tail_2)
+        xa_obj_wasm_bs(racc, tail_2)
     } else {
         let b = head(bs);
         xa_umac_shd_bwk(tail(bs), star, (if al_truthy(&(star)) { xa_umac_shd_bind(vec![head(b)], bnd) } else { bnd }), cons(vec![2, 2], cons(vec![0, nth(1, b), bnd], cons(vec![1, head(b)], racc))), tail_2)
@@ -2557,7 +2495,7 @@ pub fn xa_umac_shd_ex(x: Val, bnd: Val, snames: Val, wk: Val) -> Val {
     if (pairp(x).is_none() ||
         symbolp(head(x)).is_none() ||
         head(x).is_none() ||
-        xa_proper_list_p(x).is_none()) {
+        xa_asm_proper_list_p(x).is_none()) {
         cons(vec![1, x], wk)
     } else {
         let hn = string_downcase(head(x).to_string());
@@ -2663,7 +2601,7 @@ pub fn xa_umac_shd_argbs_p(bs: Val) -> Val {
         true
     } else if (pairp(bs) &&
         pairp(head(bs)) &&
-        al_truthy(&(xa_proper_list_p(head(bs)))) &&
+        al_truthy(&(xa_asm_proper_list_p(head(bs)))) &&
         (xa_list_len(head(bs)) == 2) &&
         al_truthy(&({
             let e = nth(1, head(bs));
@@ -2726,7 +2664,7 @@ pub fn xa_umac_shd_top(f: Val, snames: Val) -> Val {
             (!head(f).is_none()) &&
             pairp(tail(f)) &&
             pairp(tail(tail(f))) &&
-            al_truthy(&(xa_proper_list_p(f)))) {
+            al_truthy(&(xa_asm_proper_list_p(f)))) {
         string_downcase(head(f).to_string())
     } else {
         ""
@@ -2999,15 +2937,6 @@ pub fn xa_umac_fuel_err_p(msg: Val) -> Val {
     (stringp(msg) && (msg == "Sandbox fuel limit exceeded"))
 }
 
-/// Strip lexical environments from `(expr . lex)` quasiquote-unquote pairs for macro call-site counting.
-pub fn xa_umac_unq_forms(ents: Val, acc: Val) -> Val {
-    if ents.is_none() {
-        acc
-    } else {
-        xa_umac_unq_forms(tail(ents), cons(head(head(ents)), acc))
-    }
-}
-
 /// (calls . pairs) of a batch: macro-name occurrences in CALL position outside quote/quasiquote data (the unquote
 /// operands of a quasiquote are code), and the number of code pairs (the source size the per-call bonus is bounded by)
 pub fn xa_umac_count_sites(stk: Val, rset: Val, n: Val, p: Val) -> Val {
@@ -3028,9 +2957,9 @@ pub fn xa_umac_count_sites(stk: Val, rset: Val, n: Val, p: Val) -> Val {
                 (string_downcase(hd.to_string()) == "quasiquote") &&
                 pairp(tail(x)) &&
                 tail(tail(x)).is_none()) {
-                xa_umac_count_sites(xa_umac_unq_forms(xa_umac_push_qq_unq(vec![cons(nth(1, x), 0)], None, None), rem), rset, n, (p + 1))
+                xa_umac_count_sites(xa_ffi_cstr_saved_regs(xa_umac_push_qq_unq(vec![cons(nth(1, x), 0)], None, None), rem), rset, n, (p + 1))
             } else {
-                xa_umac_count_sites(xa_mod_push_any(x, rem), rset, if (symbolp(hd) && (!((xa_avl_get(string_downcase(hd.to_string()), rset)).is_none()))) {
+                xa_umac_count_sites(xa_ffi_push_any(x, rem), rset, if (symbolp(hd) && (!((xa_avl_get(string_downcase(hd.to_string()), rset)).is_none()))) {
                     (n + 1)
                 } else {
                     n
@@ -3181,7 +3110,7 @@ pub fn xa_umac_exec_batches(bundle: Val, work: Val, cur_id: Val, cur_tot: Val, a
             let seed2 = if rem.is_none() {
                 seed_mgs
             } else {
-                xa_umac_mg_uniq_loop(vec![pairs], xa_umac_list_to_avl(seed_mgs, None), seed_mgs)
+                xa_umac_mg_uniq_loop(vec![pairs], xa_str_list_to_avl(seed_mgs, None), seed_mgs)
             };
             xa_umac_exec_batches(bundle, rem, nid, ntot, amap2, None, bsize, left2, rset, seed2)
         }
@@ -3205,9 +3134,9 @@ pub fn xa_umac_chk_no_xam_defs_loop(stk: Val) -> Val {
                     xa_umac_chk_no_xam_defs_loop(rem)
                 }
             } else if ((hn == "module") && pairp(tail(tail(f)))) {
-                xa_umac_chk_no_xam_defs_loop(xa_mod_push_any(tail(tail(f)), rem))
+                xa_umac_chk_no_xam_defs_loop(xa_ffi_push_any(tail(tail(f)), rem))
             } else if (hn == "progn") {
-                xa_umac_chk_no_xam_defs_loop(xa_mod_push_any(tail(f), rem))
+                xa_umac_chk_no_xam_defs_loop(xa_ffi_push_any(tail(f), rem))
             } else if ((hn == "__xa_mod_top") && pairp(tail(tail(f)))) {
                 xa_umac_chk_no_xam_defs_loop(cons(nth(2, f), rem))
             } else {
@@ -3683,12 +3612,12 @@ fn xa_umac_fw_let_step(hd: Val, nd: Val, td: Val, body: Val, blex: Val, is_st: V
     } else {
         let b0 = head(td);
         let nlex = (if al_truthy(&(is_st)) { blex } else { olex });
-        if (pairp(b0) && (xa_umac_fw_len(b0, 0) == 2)) {
+        if (pairp(b0) && (xa_ffi_list_len_loop(b0, 0) == 2)) {
             xa_umac_fw_ev(nth(1, b0), nlex, 0, ctx, st, cons(
                 vec![2, hd, nd, tail(td), body, head(b0), xa_umac_fw_bind_one(head(b0), blex), is_st, olex],
                 kstk
             ))
-        } else if (pairp(b0) && (xa_umac_fw_len(b0, 0) == 1)) {
+        } else if (pairp(b0) && (xa_ffi_list_len_loop(b0, 0) == 1)) {
             xa_umac_fw_let_step(hd, cons(b0, nd), tail(td), body, xa_umac_fw_bind_one(head(b0), blex), is_st, olex, ctx, st, kstk)
         } else if symbolp(b0) {
             xa_umac_fw_let_step(hd, cons(b0, nd), tail(td), body, xa_umac_fw_bind_one(b0, blex), is_st, olex, ctx, st, kstk)
@@ -3701,7 +3630,7 @@ fn xa_umac_fw_let_step(hd: Val, nd: Val, td: Val, body: Val, blex: Val, is_st: V
 /// Expand one `match`/`recv-match` clause in the compiled host walker; returns `nil` on `record` pattern (fallback).
 // local
 fn xa_umac_fw_match_cl(cl: Val, done: Val, rest: Val, isrecv: Val, lex: Val, ctx: Val, st: Val, kstk: Val) -> Val {
-    if (pairp(cl).is_none() || (xa_umac_fw_len(cl, 0) < 2)) {
+    if (pairp(cl).is_none() || (xa_ffi_list_len_loop(cl, 0) < 2)) {
         xa_umac_fw_co(cl, ctx, st, cons(vec![16, done, rest, isrecv, lex], kstk))
     } else {
         let pat = head(cl);
@@ -3731,7 +3660,7 @@ fn xa_umac_fw_match_cl(cl: Val, done: Val, rest: Val, isrecv: Val, lex: Val, ctx
 /// Expand one `->>` step in the compiled host walker.
 // local
 fn xa_umac_fw_tstep(tstep: Val, done: Val, rest: Val, lex: Val, ctx: Val, st: Val, kstk: Val) -> Val {
-    if (pairp(tstep) && (xa_umac_fw_len(tstep, 0) >= 1)) {
+    if (pairp(tstep) && (xa_ffi_list_len_loop(tstep, 0) >= 1)) {
         if symbolp(head(tstep)) {
             xa_umac_fw_ev_list(tail(tstep), lex, ctx, st, cons(vec![12, done, rest, head(tstep), true, lex], kstk))
         } else {
@@ -3749,7 +3678,7 @@ fn xa_umac_fw_ev(expr: Val, lex: Val, step: Val, ctx: Val, st: Val, kstk: Val) -
         xa_umac_fw_co(expr, ctx, st, kstk)
     } else if ((step == 0) && (xa_umac_mentions_fast_spine(expr, None, al_at(ctx, 6))).is_none()) {
         xa_umac_fw_co(expr, ctx, st, kstk)
-    } else if (xa_umac_fw_len(expr, 0) < 0) {
+    } else if (xa_ffi_list_len_loop(expr, 0) < 0) {
         if (symbolp(head(expr)) &&
             al_truthy(&(xa_sb_has_p(string_downcase(head(expr).to_string()), al_at(ctx, 1)))) &&
             (!lex.contains_key(string_downcase(head(expr).to_string())))) {
@@ -3812,7 +3741,7 @@ fn xa_umac_fw_ev(expr: Val, lex: Val, step: Val, ctx: Val, st: Val, kstk: Val) -
                     xa_umac_fw_co(vec![hd], ctx, st, kstk)
                 } else {
                     let cl = head(args);
-                    if (pairp(cl) && (xa_umac_fw_len(cl, 0) >= 1)) {
+                    if (pairp(cl) && (xa_ffi_list_len_loop(cl, 0) >= 1)) {
                         xa_umac_fw_ev_list(cl, lex, ctx, st, cons(vec![5, None, tail(args), lex], cons(vec![1, vec![hd]], kstk)))
                     } else {
                         xa_umac_fw_co(expr, ctx, st, kstk)
@@ -3880,7 +3809,7 @@ fn xa_umac_fw_co(val: Val, ctx: Val, st: Val, kstk: Val) -> Val {
                 xa_umac_fw_co(vec![nth(1, fr), val], ctx, st, rem)
             } else {
                 let cl = head(cls);
-                if (pairp(cl) && (xa_umac_fw_len(cl, 0) >= 1)) {
+                if (pairp(cl) && (xa_ffi_list_len_loop(cl, 0) >= 1)) {
                     xa_umac_fw_ev_list(tail(cl), nth(3, fr), ctx, st, cons(vec![6, None, tail(cls), head(cl), nth(3, fr)], cons(vec![1, vec![nth(1, fr), val]], rem)))
                 } else {
                     xa_umac_fw_co(xa_append_fast(vec![nth(1, fr), val], cls), ctx, st, rem)
@@ -3893,7 +3822,7 @@ fn xa_umac_fw_co(val: Val, ctx: Val, st: Val, kstk: Val) -> Val {
                 xa_umac_fw_co(reverse(nd), ctx, st, rem)
             } else {
                 let cl = head(td);
-                if (pairp(cl) && (xa_umac_fw_len(cl, 0) >= 1)) {
+                if (pairp(cl) && (xa_ffi_list_len_loop(cl, 0) >= 1)) {
                     xa_umac_fw_ev_list(cl, nth(3, fr), ctx, st, cons(vec![5, nd, tail(td), nth(3, fr)], rem))
                 } else {
                     xa_umac_fw_co(xa_append_fast(reverse(nd), td), ctx, st, rem)
@@ -3906,7 +3835,7 @@ fn xa_umac_fw_co(val: Val, ctx: Val, st: Val, kstk: Val) -> Val {
                 xa_umac_fw_co(reverse(nd), ctx, st, rem)
             } else {
                 let cl = head(td);
-                if (pairp(cl) && (xa_umac_fw_len(cl, 0) >= 1)) {
+                if (pairp(cl) && (xa_ffi_list_len_loop(cl, 0) >= 1)) {
                     xa_umac_fw_ev_list(tail(cl), nth(4, fr), ctx, st, cons(vec![6, nd, tail(td), head(cl), nth(4, fr)], rem))
                 } else {
                     xa_umac_fw_co(xa_append_fast(reverse(nd), td), ctx, st, rem)
@@ -4017,7 +3946,7 @@ fn xa_umac_fw_exp_ps(ps: Val, lex: Val, ctx: Val, st: Val, acc: Val) -> Val {
         cons(reverse(acc), st)
     } else {
         let p = head(ps);
-        if (pairp(p) && (xa_umac_fw_len(p, 0) == 3)) {
+        if (pairp(p) && (xa_ffi_list_len_loop(p, 0) == 3)) {
             let r = xa_umac_fw_ev(nth(2, p), lex, 0, ctx, st, None);
             if r.is_none() {
                 None
@@ -4062,7 +3991,7 @@ fn xa_umac_fw_has_res_l(stk: Val) -> Val {
 /// Exact mirror of `__xam_ret_ref_p`: true when a 2-element return type `(T pred)` carries an expandable refinement.
 // local
 fn xa_umac_fw_ret_ref_p(rt: Val) -> Val {
-    if (pairp(rt) && (xa_umac_fw_len(rt, 0) == 2) && pairp(nth(1, rt))) {
+    if (pairp(rt) && (xa_ffi_list_len_loop(rt, 0) == 2) && pairp(nth(1, rt))) {
         let t0 = head(rt);
         let p0 = nth(1, rt);
         if (symbolp(t0) && (!t0.is_none())) {
@@ -4181,7 +4110,7 @@ fn xa_umac_fw_top_mac(f: Val, step: Val, lex: Val, ctx: Val, st: Val) -> Val {
     if (pairp(f) &&
         symbolp(head(f)) &&
         al_truthy(&(xa_sb_has_p(string_downcase(head(f).to_string()), al_at(ctx, 1))))) {
-        if ((xa_umac_fw_len(f, 0) < 0) || (step >= 256)) {
+        if ((xa_ffi_list_len_loop(f, 0) < 0) || (step >= 256)) {
             None
         } else {
             let r = xa_umac_fw_invoke(string_downcase(head(f).to_string()), tail(f), lex, ctx, st);
@@ -4245,13 +4174,13 @@ fn xa_umac_fw_tl(todo: Val, acc: Val, own: Val, ctx: Val, st: Val, tk: Val) -> V
                     if (pairp(ef) &&
                         symbolp(head(ef)) &&
                         (string_downcase(head(ef).to_string()) == "progn") &&
-                        (xa_umac_fw_len(ef, 0) >= 1)) {
+                        (xa_ffi_list_len_loop(ef, 0) >= 1)) {
                         xa_umac_fw_tl(xa_append_fast(tail(ef), rem), acc, own, ctx, st1, tk)
                     } else {
                         xa_umac_fw_tl(cons(ef, rem), acc, own, ctx, st1, tk)
                     }
                 }
-            } else if ((hn == "progn") && (xa_umac_fw_len(f, 0) >= 1)) {
+            } else if ((hn == "progn") && (xa_ffi_list_len_loop(f, 0) >= 1)) {
                 xa_umac_fw_tl(xa_append_fast(tail(f), rem), acc, own, ctx, st, tk)
             } else if al_truthy(&(xa_str_in(
                 hn,
@@ -4270,10 +4199,10 @@ fn xa_umac_fw_tl(todo: Val, acc: Val, own: Val, ctx: Val, st: Val, tk: Val) -> V
                 xa_umac_fw_tl(rem, cons(f, acc), own, ctx, st, tk)
             } else if (xa_umac_mentions_fast_spine(f, None, al_at(ctx, 6))).is_none() {
                 xa_umac_fw_tl(rem, cons(f, acc), own, ctx, st, tk)
-            } else if ((hn == "impl") && (xa_umac_fw_len(f, 0) >= 2)) {
+            } else if ((hn == "impl") && (xa_ffi_list_len_loop(f, 0) >= 2)) {
                 xa_umac_fw_tl(tail(tail(f)), None, own, ctx, st, cons(vec![0, rem, head(f), nth(1, f), acc, own], tk))
             } else if (((hn == "def") || (hn == "defun") || (hn == "def-") || (hn == "defun-local")) &&
-                (xa_umac_fw_len(f, 0) >= 4)) {
+                (xa_ffi_list_len_loop(f, 0) >= 4)) {
                 let ps = nth(2, f);
                 let lex = xa_umac_fw_bind_ps(ps, xa_umac_fw_ctx(xa_umac_fw_def_ctx(own, nth(1, f))));
                 let pr = xa_umac_fw_exp_ps(ps, lex, ctx, st, None);
@@ -4287,7 +4216,7 @@ fn xa_umac_fw_tl(todo: Val, acc: Val, own: Val, ctx: Val, st: Val, tk: Val) -> V
                         xa_umac_fw_tl(rem, cons(cons(head(f), cons(nth(1, f), cons(head(pr), head(rr)))), acc), own, ctx, tail(rr), tk)
                     }
                 }
-            } else if ((hn == "__xa_mod_top") && (xa_umac_fw_len(f, 0) == 3)) {
+            } else if ((hn == "__xa_mod_top") && (xa_ffi_list_len_loop(f, 0) == 3)) {
                 xa_umac_fw_tl(vec![nth(2, f)], None, nth(1, f), ctx, st, cons(vec![1, rem, nth(1, f), acc, own], tk))
             } else {
                 let r = xa_umac_fw_ev(f, xa_umac_fw_ctx(own), 0, ctx, st, None);
@@ -4350,7 +4279,7 @@ fn xa_umac_fast_exec_wave(ready: Val, helpers: Val, work: Val, forms: Val, start
             let gm0 = if (!prev_gm.is_none()) {
                 prev_gm
             } else {
-                xa_umac_fw_ids_put(
+                xa_obj_x64_str_set(
                     xa_umac_mg_uniq_loop(vec![forms], None, None),
                     xa_umac_fw_mgc(work, None, HashMap::new())
                 )

@@ -169,7 +169,7 @@
 ;; returning `(kind elem-raw raw-N)` with the length argument still unvalidated, else `nil`. `raw-N` is an
 ;; integer literal or, since Wave-T12, a symbolic length parameter name.
 (def xa-vecn-parse (typ)
-  (if (or (null (pairp typ)) (null (symbolp (car typ))) (null (xa-proper-list-p typ)))
+  (if (or (null (pairp typ)) (null (symbolp (car typ))) (null (xa-asm-proper-list-p typ)))
     nil
     (let* ((raw (string-downcase (str (car typ))))
            (kind (if (and (> (len raw) 1) (or (equal (at raw 0) 33) (xa-bor-head-p raw))) (sub raw 1 (len raw)) raw))
@@ -202,7 +202,7 @@
        (let* ((l (nth 2 pr))
               (rem1 (if (pairp l) (xa-vlin-role-items (nth 1 (xa-vlin-parse-data l nil)) rem) (cons (cons l t) rem))))
          (if (null (nth 1 pr)) rem1 (cons (cons (nth 1 pr) nil) rem1))))
-      ((null (and (pairp typ) (xa-proper-list-p typ))) rem)
+      ((null (and (pairp typ) (xa-asm-proper-list-p typ))) rem)
       ((xa-rec-type-p typ) (xa-rec-roles-push (cdr typ) rem))
       ((and (symbolp (car typ)) (equal (string-downcase (str (car typ))) "fn") (pairp (cdr typ)))
        (xa-vecn-roles-push-args (xa-nth-safe 1 typ) (xa-vecn-roles-push-args (cdr (cdr typ)) rem)))
@@ -238,7 +238,7 @@
            (if (not (null (xa-sb-has-p s tpset)))
              (xa-vecn-roles-loop rem tpset lens (xa-avl-put s t vals))
              (xa-vecn-roles-loop rem tpset lens vals))))
-        ((and (pairp typ) (xa-proper-list-p typ))
+        ((and (pairp typ) (xa-asm-proper-list-p typ))
          (xa-vecn-roles-loop (xa-vecn-roles-push typ rem) tpset lens vals))
         (t (xa-vecn-roles-loop rem tpset lens vals))))))
 
@@ -253,7 +253,7 @@
 (def xa-vecn-sig-param-types (ps acc)
   (cond
     ((null ps) acc)
-    ((and (pairp (car ps)) (xa-proper-list-p (car ps)) (>= (xa-list-len (car ps)) 2))
+    ((and (pairp (car ps)) (xa-asm-proper-list-p (car ps)) (>= (xa-list-len (car ps)) 2))
      (xa-vecn-sig-param-types (cdr ps) (cons (cons (nth 1 (car ps)) nil) acc)))
     (t (xa-vecn-sig-param-types (cdr ps) acc))))
 
@@ -401,19 +401,19 @@
        ((and (equal (nth 1 t1) "vec") (pairp t2) (equal (car t2) "g")
           (equal (nth 1 t2) "tuple")
           (equal (xa-list-len (nth 2 t2)) (xa-vecn-deref-len (nth 3 t1) subst)))
-        (xa-gtyp-unify-loop-n (xa-gtyp-push-one-to-all (nth 2 t1) (nth 2 t2) rem) subst n))
+        (xa-gtyp-unify-loop-n (xa-trdyn-push-ms (nth 2 t1) (nth 2 t2) rem) subst n))
        (t (cons nil subst))))
     ((null (equal (nth 1 t2) "vec")) (cons nil subst))
     ((and (pairp t1) (equal (car t1) "h") (equal (nth 1 t1) "vec")
        (pairp (xa-nth-safe 2 t1)))
      (let ((lr (xa-vecn-unify-len (xa-list-len (xa-nth-safe 2 t1)) (nth 3 t2) subst)))
        (if (car lr)
-         (xa-gtyp-unify-loop-n (xa-gtyp-push-all-to-one (xa-nth-safe 2 t1) (nth 2 t2) rem) (cdr lr) n)
+         (xa-gtyp-unify-loop-n (xa-air-opt-kd-add-ref-aliases (xa-nth-safe 2 t1) (nth 2 t2) rem) (cdr lr) n)
          (cons nil subst))))
     ((and (pairp t1) (equal (car t1) "g") (equal (nth 1 t1) "tuple"))
      (let ((lr (xa-vecn-unify-len (xa-list-len (nth 2 t1)) (nth 3 t2) subst)))
        (if (car lr)
-         (xa-gtyp-unify-loop-n (xa-gtyp-push-all-to-one (nth 2 t1) (nth 2 t2) rem) (cdr lr) n)
+         (xa-gtyp-unify-loop-n (xa-air-opt-kd-add-ref-aliases (nth 2 t1) (nth 2 t2) rem) (cdr lr) n)
          (cons nil subst))))
     ((and (pairp t1) (equal (car t1) "g") (equal (nth 1 t1) "vec")
        (equal (xa-list-len (nth 2 t1)) 1)

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 104 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 101 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -571,17 +571,6 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
   }
 }
 
-/// Reverses elements of `xs` onto `acc`, tolerating improper dotted tails without crashing.
-[[nodiscard]] AlVal xa_rev_prepend_safe(auto xs, auto acc) {
-  if (al_is_null(xs)) {
-    return acc;
-  } else if (al_is_pair(xs)) {
-    return xa_rev_prepend_safe(al_tail(xs), al_cons(al_head(xs), acc));
-  } else {
-    return al_cons(xs, acc);
-  }
-}
-
 /// Desugars alternating key/value pairs from `(map ...)` into shadow-proof nested `(__xa_b_map-put ...)` calls.
 [[nodiscard]] AlVal xa_mac_build_map_put(auto kvs, auto acc) {
   if (al_is_null(kvs) || al_is_null(al_tail(kvs))) {
@@ -617,19 +606,19 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
     } else if (al_truthy(xa_mac_bnds_typed_p(al_head(args)))) {
       return true;
     } else {
-      return xa_mac_has_match_loop(xa_rev_prepend_safe(al_tail(args), xa_push_mc_rhss_safe(al_head(args), rem)));
+      return xa_mac_has_match_loop(xa_ffi_push_any(al_tail(args), xa_push_mc_rhss_safe(al_head(args), rem)));
     }
   } else if (al_equal(hn, "mv-let")) {
     if (al_is_null(al_is_pair(args))) {
       return xa_mac_has_match_loop(rem);
     } else {
-      return xa_mac_has_match_loop(xa_rev_prepend_safe(al_tail(args), rem));
+      return xa_mac_has_match_loop(xa_ffi_push_any(al_tail(args), rem));
     }
   } else if (al_equal(hn, "lambda")) {
     if (al_is_null(al_is_pair(args))) {
       return xa_mac_has_match_loop(rem);
     } else {
-      return xa_mac_has_match_loop(xa_rev_prepend_safe(al_nth(int64_t{4}, xa_parse_lambda_hdr(args)), rem));
+      return xa_mac_has_match_loop(xa_ffi_push_any(al_nth(int64_t{4}, xa_parse_lambda_hdr(args)), rem));
     }
   } else if (al_equal(hn, "case")) {
     if (al_is_null(al_is_pair(args))) {
@@ -646,7 +635,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
       return xa_mac_has_match_loop(rem);
     }
   } else {
-    return xa_mac_has_match_loop(xa_rev_prepend_safe(args, rem));
+    return xa_mac_has_match_loop(xa_ffi_push_any(args, rem));
   }
 }
 
@@ -663,7 +652,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
       const auto hd = al_head(expr);
       const auto args = al_tail(expr);
       if (al_is_null(al_is_sym(hd))) {
-        return xa_mac_has_match_loop(xa_rev_prepend_safe(expr, rem));
+        return xa_mac_has_match_loop(xa_ffi_push_any(expr, rem));
       } else if (al_truthy(xa_str_in(al_str(hd), "if-some", "when-some", "if-match", "when-match"))) {
         return true;
       } else {
@@ -676,7 +665,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
           if (al_truthy(xa_mac_even_len_p(args))) {
             return true;
           } else {
-            return xa_mac_has_match_loop(xa_rev_prepend_safe(args, rem));
+            return xa_mac_has_match_loop(xa_ffi_push_any(args, rem));
           }
         } else if (al_equal(xar_case_k, al_sym("let")) || al_equal(xar_case_k, al_sym("let*"))) {
           if (al_is_null(al_is_pair(args))) {
@@ -684,19 +673,19 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
           } else if (al_truthy(xa_mac_bnds_typed_p(al_head(args)))) {
             return true;
           } else {
-            return xa_mac_has_match_loop(xa_rev_prepend_safe(al_tail(args), xa_push_mc_rhss_safe(al_head(args), rem)));
+            return xa_mac_has_match_loop(xa_ffi_push_any(al_tail(args), xa_push_mc_rhss_safe(al_head(args), rem)));
           }
         } else if (al_equal(xar_case_k, al_sym("mv-let"))) {
           if (al_is_null(al_is_pair(args))) {
             return xa_mac_has_match_loop(rem);
           } else {
-            return xa_mac_has_match_loop(xa_rev_prepend_safe(al_tail(args), rem));
+            return xa_mac_has_match_loop(xa_ffi_push_any(al_tail(args), rem));
           }
         } else if (al_equal(xar_case_k, al_sym("lambda"))) {
           if (al_is_null(al_is_pair(args))) {
             return xa_mac_has_match_loop(rem);
           } else {
-            return xa_mac_has_match_loop(xa_rev_prepend_safe(al_nth(int64_t{4}, xa_parse_lambda_hdr(args)), rem));
+            return xa_mac_has_match_loop(xa_ffi_push_any(al_nth(int64_t{4}, xa_parse_lambda_hdr(args)), rem));
           }
         } else if (al_equal(xar_case_k, al_sym("case"))) {
           if (al_is_null(al_is_pair(args))) {
@@ -710,7 +699,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
           const auto raw = al_str(hd);
           const auto n = al_len(raw);
           if ((n < int64_t{3}) || (n > int64_t{16})) {
-            return xa_mac_has_match_loop(xa_rev_prepend_safe(args, rem));
+            return xa_mac_has_match_loop(xa_ffi_push_any(args, rem));
           } else {
             const auto xar_case_k_2 = al_at_c<0>(raw);
             if (al_is_int(xar_case_k_2)) {
@@ -741,13 +730,13 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
                   if (al_truthy(xa_str_has_upper_p(raw, int64_t{1}, n))) {
                     return xa_mac_has_match_str(al_string_downcase(raw), args, rem);
                   } else {
-                    return xa_mac_has_match_loop(xa_rev_prepend_safe(args, rem));
+                    return xa_mac_has_match_loop(xa_ffi_push_any(args, rem));
                   }
                 }
                 default: break;
               }
             }
-            return xa_mac_has_match_loop(xa_rev_prepend_safe(args, rem));
+            return xa_mac_has_match_loop(xa_ffi_push_any(args, rem));
           }
         }
       }
@@ -909,7 +898,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
                 al_equal(al_string_downcase(al_str(al_head(p0))), "or"),
                 [&]() -> AlVal {
                   return al_and(
-                    xa_proper_list_p(p0),
+                    xa_asm_proper_list_p(p0),
                     [&]() -> AlVal {
                       return (xa_list_len(al_tail(p0)) >= int64_t{2});
                     }
@@ -941,7 +930,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
     } else if (al_is_null(al_is_sym(al_head(a)))) {
       return nullptr;
     } else if (al_truthy(xa_ret_or_union_shape_p(a))) {
-      return xa_ret_or_type_args_loop(xa_rev_prepend_safe(al_tail(a), rem), ctx);
+      return xa_ret_or_type_args_loop(xa_ffi_push_any(al_tail(a), rem), ctx);
     } else if (al_truthy(xa_sym_type_quote_p(a))) {
       return xa_ret_or_type_args_loop(rem, ctx);
     } else if (al_truthy(xa_ret_pred_head_sym_p(al_head(a)))) {
@@ -1020,7 +1009,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
 /// always-true `'foo`, and `(i64 'foo)` compiled while every `lambda` return of that shape was rejected.
 [[nodiscard]] AlVal xa_split_ret_refinement_tp(auto rawret, auto stbl, auto isstypes, auto tpset) {
   if (al_is_pair(rawret) &&
-    al_truthy(xa_proper_list_p(rawret)) &&
+    al_truthy(xa_asm_proper_list_p(rawret)) &&
     al_is_pair(al_tail(rawret)) &&
     al_is_null(al_tail(al_tail(rawret)))) {
     const auto t0 = al_head(rawret);
@@ -1332,36 +1321,16 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
     al_is_null(al_tail(al_tail(al_tail(al_tail(e))))));
 }
 
-/// Tests whether parameter name `s` is already in a small provenance list `xs`.
-[[nodiscard]] AlVal xa_cc_str_mem_p(auto s, auto xs) {
-  if (al_is_null(xs)) {
-    return nullptr;
-  } else if (al_equal(s, al_head(xs))) {
-    return true;
-  } else {
-    return xa_cc_str_mem_p(s, al_tail(xs));
-  }
-}
-
 /// Unions two parameter-provenance string lists without duplicates.
 [[nodiscard]] AlVal xa_cc_pset_union(auto a, auto b) {
   if (al_is_null(a)) {
     return b;
   } else if (al_is_null(b)) {
     return a;
-  } else if (al_truthy(xa_cc_str_mem_p(al_head(a), b))) {
+  } else if (al_truthy(xa_air_dual_str_mem_p(al_head(a), b))) {
     return xa_cc_pset_union(al_tail(a), b);
   } else {
     return xa_cc_pset_union(al_tail(a), al_cons(al_head(a), b));
-  }
-}
-
-/// Marks every parameter name in provenance list `ps` as potentially mutated in AVL set `mut`.
-[[nodiscard]] AlVal xa_cc_mut_mark(auto ps, auto mut) {
-  if (al_is_null(ps)) {
-    return mut;
-  } else {
-    return xa_cc_mut_mark(al_tail(ps), xa_avl_put(al_head(ps), true, mut));
   }
 }
 
@@ -1399,7 +1368,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
   if (al_is_null(pvals) || al_is_null(pu)) {
     return mut;
   } else {
-    const auto mut1 = al_if(al_is_str(al_head(pu)), [&]() { return xa_cc_mut_mark(al_head(pvals), mut); }, [&]() { return mut; });
+    const auto mut1 = al_if(al_is_str(al_head(pu)), [&]() { return xa_str_list_to_avl(al_head(pvals), mut); }, [&]() { return mut; });
     return xa_cc_mut_mark_call(al_tail(pvals), al_tail(pu), mut1);
   }
 }
@@ -1549,9 +1518,9 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
       const auto tidx = al_if((tidx0 >= int64_t{0}), [&]() { return tidx0; }, [&]() { return xa_uq_ro_upd_idx(bhn, argc); });
       if (tidx >= int64_t{0}) {
         const auto tp = al_nth(tidx, pvals);
-        return xa_cc_mut_cont(tp, xa_cc_mut_mark(tp, mut), kstk, state);
+        return xa_cc_mut_cont(tp, xa_str_list_to_avl(tp, mut), kstk, state);
       } else if (al_equal(bhn, "send") && al_equal(xa_list_len(pvals), int64_t{2})) {
-        return xa_cc_mut_cont(nullptr, xa_cc_mut_mark(al_nth(int64_t{1}, pvals), mut), kstk, state);
+        return xa_cc_mut_cont(nullptr, xa_str_list_to_avl(al_nth(int64_t{1}, pvals), mut), kstk, state);
       } else {
         return xa_cc_mut_cont(nullptr, mut, kstk, state);
       }
@@ -2138,7 +2107,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
     true
   ))) {
     return true;
-  } else if (al_is_pair(texpr) && al_truthy(xa_proper_list_p(texpr)) && al_is_sym(al_head(texpr))) {
+  } else if (al_is_pair(texpr) && al_truthy(xa_asm_proper_list_p(texpr)) && al_is_sym(al_head(texpr))) {
     return true;
   } else if (al_is_sym(texpr)) {
     const auto nm = al_string_downcase(al_str(texpr));
@@ -2373,7 +2342,8 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
     throw std::runtime_error(al_str(al_cat("Data error: too many variants (max 64) in ", tname)));
   } else {
     const auto v = al_head(vars);
-    if (!(al_is_sym(v) || (al_is_pair(v) && al_truthy(xa_proper_list_p(v)) && al_is_sym(al_head(v))))) {
+    if (!(al_is_sym(v) ||
+      (al_is_pair(v) && al_truthy(xa_asm_proper_list_p(v)) && al_is_sym(al_head(v))))) {
       throw std::runtime_error(al_str(al_cat("Data error: invalid variant spec in ", tname)));
     } else {
       const auto vname = al_if(al_is_sym(v), [&]() { return al_string_downcase(al_str(v)); }, [&]() { return al_string_downcase(al_str(al_head(v))); });
@@ -2613,7 +2583,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
         return xa_mac_collect_bodies(al_tail(forms), stbl);
       } else if (al_equal(hn, "defstruct") || al_equal(hn, "struct")) {
         [[maybe_unused]] const auto _pchk = [&]() -> AlVal {
-          if (al_truthy(xa_proper_list_p(f)) && al_is_pair(al_tail(f))) {
+          if (al_truthy(xa_asm_proper_list_p(f)) && al_is_pair(al_tail(f))) {
             return true;
           } else {
             throw std::runtime_error(al_str("Struct error: malformed struct form"));

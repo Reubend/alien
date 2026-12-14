@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 135 fns, 0 structs | 1 effectful]
+# [Alien pure view (python) | 133 fns, 0 structs | 1 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -289,23 +289,9 @@ def xa_obj_elf_push_u64(v, acc):
         hi = (al_div((u - lo), 4294967296) % 4294967296)
         return xa_obj_elf_push_u32(hi, xa_obj_elf_push_u32(lo, acc))
 
-# Emit n zero bytes onto reversed byte accumulator.
-def xa_obj_elf_push_zeros(n, acc):
-    if (n <= 0):
-        return acc
-    else:
-        return xa_obj_elf_push_zeros(al_wrap((n - 1)), cons(0, acc))
-
-# Push ASCII/raw bytes of string s onto reversed byte accumulator, optionally followed by a NUL terminator.
-def xa_obj_elf_push_str_loop(s, i, n, acc):
-    if (i >= n):
-        return acc
-    else:
-        return xa_obj_elf_push_str_loop(s, al_wrap((i + 1)), n, cons(al_at(s, i), acc))
-
 # Push string bytes with a trailing NUL byte onto reversed byte accumulator.
 def xa_obj_elf_push_cstr(s, acc):
-    return cons(0, xa_obj_elf_push_str_loop(s, 0, al_len(s), acc))
+    return cons(0, xa_obj_unpack_str(s, 0, al_len(s), acc))
 
 # Close a reversed block of small byte strings into one string pushed onto the reversed done list (no-op when empty).
 def xa_obj_elf_close_blk(blk, done):
@@ -592,7 +578,7 @@ def xa_obj_elf_push_ehdr(e_machine, shoff, shnum, shstrndx, acc):
     __th_7 = cons(1, __th_6)
     __th_8 = cons(1, __th_7)
     __th_9 = cons(0, __th_8)
-    __th_10 = xa_obj_elf_push_zeros(8, __th_9)
+    __th_10 = xa_gcd_zeros(8, __th_9)
     __th_11 = xa_obj_elf_push_u16(1, __th_10)
     __th_12 = xa_obj_elf_push_u16(e_machine, __th_11)
     __th_13 = xa_obj_elf_push_u32(1, __th_12)
@@ -767,7 +753,6 @@ def xa_obj_has_bss_global_p(gdefs):
         return xa_obj_has_bss_global_p(tail(gdefs))
 
 # Drop the first `n` elements of list `xs`.
-# local
 def xa_obj_bss_drop(xs, n):
     if ((n <= 0) or (xs is None)):
         return xs
@@ -1467,7 +1452,6 @@ def xa_ffi_cstr_parse_prologue(xs):
         return [True, reverse(nth(1, p2)), reverse(nth(2, p2)), nth(0, p2)]
 
 # Extract just the register numbers from `saved-pairs` `((reg . off) ...)`.
-# local
 def xa_ffi_cstr_saved_regs(pairs, acc):
     if (pairs is None):
         return acc

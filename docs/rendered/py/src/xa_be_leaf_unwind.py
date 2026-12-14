@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 71 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 70 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -258,19 +258,12 @@ def xa_be_leaf_md_epis(code, ends, i, d, slow, acc):
                 [
                     (0 if al_truthy(ret_p) else 1),
                     (al_vec_ref(ends, al_wrap((al_wrap((i - m)) - 1))) if (al_wrap((i - m)) > 0) else 0),
-                    xa_be_leaf_md_slice(ends, al_wrap((i - m)), al_wrap((i + 1)), None)
+                    xa_air_w13b_vec_to_list(ends, al_wrap((i - m)), al_wrap((i + 1)), None)
                 ],
                 acc
             ))
         else:
             return xa_be_leaf_md_epis(code, ends, al_wrap((i + 1)), d, slow, acc)
-
-# Elements [i, j) of vector v as a list.
-def xa_be_leaf_md_slice(v, i, j, acc):
-    if (i >= j):
-        return reverse(acc)
-    else:
-        return xa_be_leaf_md_slice(v, al_wrap((i + 1)), j, cons(al_vec_ref(v, i), acc))
 
 # Offset of the text symbol named nm among ObjBundle symbol records defs, or -1.
 def xa_be_leaf_md_off(defs, nm):
@@ -376,7 +369,7 @@ def xa_be_leaf_md_record(c_sym, insts, defs, text_sz, isa, abi, text):
                 abi,
                 dt[1],
                 d,
-                xa_be_leaf_md_slice(ends, 0, xa_be_leaf_md_npro(d), None),
+                xa_air_w13b_vec_to_list(ends, 0, xa_be_leaf_md_npro(d), None),
                 (
                     xa_be_leaf_md_epis(code, ends, 0, d, xa_be_leaf_slow_lbl(c_sym), None)
                     if al_truthy(xa_be_leaf_desc_framed_p(d))

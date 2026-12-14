@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 185 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 183 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -40,7 +40,7 @@ fn xa_be_wasm_fma_helper(f32p: Val, sub_p: Val) -> Val {
 /// Lower scalar fused add or c - a*b without an intermediate floating-point operation or width change.
 pub fn xa_be_wasm_emit_fma(ins: Val, sub_p: Val, fx: Val, mc: Val, acc: Val) -> Val {
     let d = head(xa_air_inst_dsts(ins));
-    let f32p = (xa_be_wasm_tyname(xa_air_v_dst_type(d)) == "f32");
+    let f32p = (xa_be_wasm_tyname(xa_air_v_param_type(d)) == "f32");
     let vt = (if al_truthy(&(f32p)) { 125 } else { 124 });
     let r = xa_be_wasm_ops(xa_air_inst_args(ins), vec![vt, vt, vt], fx, mc, acc);
     let a = xa_obj_wasm_call(xa_be_wasm_fidx(xa_be_wasm_fma_helper(f32p, sub_p), tail(r)), head(r));
@@ -445,8 +445,7 @@ pub fn xa_be_wasm_split_data_blocks(ins: Val, al: Val, lbls: Val, body: Val, in_
 }
 
 /// True when any label in `lbls` is present in `ref`.
-// local
-fn xa_be_wasm_blk_live_p(lbls: Val, ref_: Val) -> Val {
+pub fn xa_be_wasm_blk_live_p(lbls: Val, ref_: Val) -> Val {
     if lbls.is_none() {
         None
     } else if (!ref_.get(head(lbls)).is_none()) {
@@ -485,23 +484,13 @@ pub fn xa_be_wasm_flatten_live_blks(blks: Val, ref_: Val, acc: Val) -> Val {
     }
 }
 
-/// Insert every string in `xs` into label-set map `m`.
-// local
-fn xa_be_wasm_put_lbls(xs: Val, m: Val) -> Val {
-    if xs.is_none() {
-        m
-    } else {
-        xa_be_wasm_put_lbls(tail(xs), map_put(m, head(xs), true))
-    }
-}
-
 /// Add all data-label references of reachable function indices `ks` from `rmap` into `ref`.
 // local
 fn xa_be_wasm_add_fidx_refs(ks: Val, rmap: Val, ref_: Val) -> Val {
     if ks.is_none() {
         ref_
     } else {
-        xa_be_wasm_add_fidx_refs(tail(ks), rmap, xa_be_wasm_put_lbls(rmap.get(head(ks)), ref_))
+        xa_be_wasm_add_fidx_refs(tail(ks), rmap, xa_obj_x64_str_set(rmap.get(head(ks)), ref_))
     }
 }
 
@@ -586,7 +575,7 @@ fn xa_be_wasm_joint_loop(roots: Val, seen: Val, seen_th: Val, ord_rev: Val, ref_
     let seen_th2 = nth(0, tr);
     let ord_rev2 = nth(1, tr);
     let new_tgs = xa_be_wasm_unseen_tgs(nth(2, tr), seen1, None);
-    let ref3 = xa_be_wasm_put_lbls(nth(3, tr), ref2);
+    let ref3 = xa_obj_x64_str_set(nth(3, tr), ref2);
     if (pairp(new_tgs) || (ref3.len() > ref2.len()) || (seen_th2.len() > seen_th.len())) {
         xa_be_wasm_joint_loop(new_tgs, seen1, seen_th2, ord_rev2, ref3, cmap, rmap, tmap, mod_, funord, strord, rt_blks, raw_blks, mc3, oob_fidx)
     } else {
@@ -972,16 +961,6 @@ fn xa_be_wasm_filter_air_fns(fns: Val, seen: Val, acc: Val) -> Val {
     }
 }
 
-/// Collect callback Alien target names from `cbs` into root list `acc`.
-// local
-fn xa_be_wasm_cb_targets(cbs: Val, acc: Val) -> Val {
-    if cbs.is_none() {
-        acc
-    } else {
-        xa_be_wasm_cb_targets(tail(cbs), cons(nth(1, head(cbs)), acc))
-    }
-}
-
 /// Map every live AIR function name in `kept` to its function code label `flbl` via `fn-lbl-map`.
 // local
 fn xa_obj_kept_flbls(kept: Val, flm: Val, m: Val) -> Val {
@@ -1002,7 +981,7 @@ pub fn xa_obj_shake_user_lmod_pair(lmod: Val, cmod: Val, top_fn: Val, fn_lbl_map
     let fn_m = head(idx);
     let ufn_set = tail(idx);
     let lbl_rev = xa_be_wasm_ufn_lbl_rev(fn_lbl_map, map_keys(fn_lbl_map), HashMap::new());
-    let r0 = xa_be_wasm_cb_targets(cbs, xa_be_wasm_exp_targets(exps, None));
+    let r0 = xa_air_ipa_fwd_names(cbs, xa_be_wasm_exp_targets(exps, None));
     let r1 = (if (stringp(top_fn) && (!ufn_set.get(top_fn).is_none())) { cons(top_fn, r0) } else { r0 });
     let r2 = if al_truthy(&(lib_p)) {
         r1
@@ -1298,8 +1277,7 @@ fn xa_be_wasm_caps_rt_name(nm: Val, m: Val) -> Val {
 }
 
 /// Push vector elements `0..i` of `v` onto worklist `wl`.
-// local
-fn xa_be_wasm_caps_push_vec(v: Val, i: Val, wl: Val) -> Val {
+pub fn xa_be_wasm_caps_push_vec(v: Val, i: Val, wl: Val) -> Val {
     if (i < 0) {
         wl
     } else {
@@ -1806,7 +1784,7 @@ fn xa_be_wasm_pconst_of(op: Val, cm: Val) -> Val {
 fn xa_be_wasm_pconst_bin(op: Val, ins: Val, args: Val, cm: Val) -> Val {
     let a = xa_be_wasm_pconst_of(nth(0, args), cm);
     let b = xa_be_wasm_pconst_of(nth(1, args), cm);
-    let dt = xa_be_wasm_tyname(xa_air_v_dst_type(head(xa_air_inst_dsts(ins))));
+    let dt = xa_be_wasm_tyname(xa_air_v_param_type(head(xa_air_inst_dsts(ins))));
     let cmp_p = (
         (op == "l.eq") ||
         ((op == "l.ne") || ((op == "l.lt") || ((op == "l.le") || ((op == "l.gt") || (op == "l.ge")))))
@@ -1935,7 +1913,7 @@ fn xa_be_wasm_pconst_inst(ins: Val, cm: Val, valtbl: Val) -> Val {
         let ty = xa_be_wasm_imm_type(args);
         let src = (if ty.is_none() { head(args) } else { nth(1, args) });
         let v = xa_be_wasm_pconst_of(src, cm);
-        let dt = xa_be_wasm_tyname(xa_air_v_dst_type(head(xa_air_inst_dsts(ins))));
+        let dt = xa_be_wasm_tyname(xa_air_v_param_type(head(xa_air_inst_dsts(ins))));
         let sty = xa_be_wasm_pconst_opty(src, valtbl);
         if (!numberp(v)) {
             None
@@ -1954,7 +1932,7 @@ fn xa_be_wasm_pconst_inst(ins: Val, cm: Val, valtbl: Val) -> Val {
         }
     } else if (op == "l.not") {
         let d = head(xa_air_inst_dsts(ins));
-        let dt = xa_be_wasm_tyname(xa_air_v_dst_type(d));
+        let dt = xa_be_wasm_tyname(xa_air_v_param_type(d));
         let v = xa_be_wasm_pconst_of(head(args), cm);
         if ((dt == "b1") && numberp(v)) {
             if (v == 0) {
@@ -1970,7 +1948,7 @@ fn xa_be_wasm_pconst_inst(ins: Val, cm: Val, valtbl: Val) -> Val {
         if numberp(c) {
             let v = xa_be_wasm_pconst_of((if (c == 0) { nth(2, args) } else { nth(1, args) }), cm);
             if numberp(v) {
-                xa_be_wasm_pconst_wrap(v, xa_be_wasm_tyname(xa_air_v_dst_type(head(xa_air_inst_dsts(ins)))))
+                xa_be_wasm_pconst_wrap(v, xa_be_wasm_tyname(xa_air_v_param_type(head(xa_air_inst_dsts(ins)))))
             } else {
                 None
             }
@@ -2396,7 +2374,7 @@ fn xa_be_wasm_tree_scan_insts(insts: Val, i: Val, n: Val, bi: Val, ep: Val, ust:
         let ds = xa_air_inst_dsts(ins);
         let dst1 = if (pairp(ds) &&
                 tail(ds).is_none() &&
-                al_truthy(&(xa_be_wasm_treeable_inst_p(op, xa_air_v_dst_type(head(ds))))) &&
+                al_truthy(&(xa_be_wasm_treeable_inst_p(op, xa_air_v_param_type(head(ds))))) &&
                 (!((op == "l.fix.word") &&
                     (!((xa_air_v_get_attr(xa_air_inst_attrs(ins), "tag0")).is_none())) &&
                     (!(al_truthy(&(xa_be_a64_attr_flag_p(xa_air_inst_attrs(ins), "tag0")))))))) {
@@ -2494,7 +2472,7 @@ fn xa_be_wasm_rot_half(opnd: Val, fx: Val) -> Val {
             let ds = xa_air_inst_dsts(tr);
             if (((op == "l.shl") || (op == "l.shr")) &&
                 pairp(ds) &&
-                (xa_be_wasm_tyname(xa_air_v_dst_type(head(ds))) == "i64") &&
+                (xa_be_wasm_tyname(xa_air_v_param_type(head(ds))) == "i64") &&
                 pairp(args) &&
                 pairp(tail(args)) &&
                 al_eq(xa_air_v_op_tag(head(args)), sym("var")) &&
@@ -2598,7 +2576,7 @@ fn xa_be_wasm_emit_b1_and_i32(bs: Val, first_p: Val, fx: Val, mc: Val, acc: Val)
 /// Push a binary integer ALU expression onto the Wasm stack (peepholes `i64.rotl`, `i32.and` of `zext b1`, `& 0xffffffff`, `+ 0`, `- 0`).
 pub fn xa_be_wasm_push_alu(ins: Val, op64: Val, op32: Val, fx: Val, mc: Val, acc: Val) -> Val {
     let d = head(xa_air_inst_dsts(ins));
-    let dt = xa_be_wasm_tyname(xa_air_v_dst_type(d));
+    let dt = xa_be_wasm_tyname(xa_air_v_param_type(d));
     let b1p = (dt == "b1");
     let args = xa_air_inst_args(ins);
     let a0 = nth(0, args);
@@ -2649,7 +2627,7 @@ pub fn xa_be_wasm_lh_match_v128(ins: Val, ii: Val, bi: Val, is_body: Val, iv_nm:
     let args = xa_air_inst_args(ins);
     let v128_ok = if (op == "v.load") {
         if pairp(xa_air_inst_dsts(ins)) {
-            xa_be_wasm_v128_ty_p(xa_air_v_dst_type(head(xa_air_inst_dsts(ins))))
+            xa_be_wasm_v128_ty_p(xa_air_v_param_type(head(xa_air_inst_dsts(ins))))
         } else {
             None
         }
@@ -3429,7 +3407,7 @@ pub fn xa_be_wasm_dtree_to_switch_fn(fn_: Val) -> Val {
                 nterm,
                 xa_air_blk_attrs(blk)
             );
-            let nb2 = xa_air_opt_l_fd_rebuild(blks, 0, nb, map_put(HashMap::new(), b0, nblk), None);
+            let nb2 = xa_air_opt_h_merge_blks(blks, 0, nb, map_put(HashMap::new(), b0, nblk), None);
             xa_air_opt_dce_fn(xa_air_opt_prune_unreachable(xa_air_opt_rebuild_fn_bi(fn_, nb2, bi)))
         }
     }
@@ -3509,7 +3487,7 @@ fn xa_be_wasm_peel_rebuild(ord: Val, idx: Val, blks: Val, body_bid: Val, fps: Va
         let is_e = (b == body_bid);
         let bi = xa_air_blk_insts(blk);
         let ni = if al_truthy(&(is_e)) {
-            xa_air_list_to_vec(xa_append_fast(al_i, reverse(xa_air_opt_l_ic_push_vec(bi, 0, bi.len(), None))))
+            xa_air_list_to_vec(xa_append_fast(al_i, reverse(xa_air_l_small_vec_push(bi, 0, bi.len(), None))))
         } else {
             bi
         };

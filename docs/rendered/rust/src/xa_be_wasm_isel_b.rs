@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 223 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 219 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -111,7 +111,7 @@ pub fn xa_be_wasm_nf_scan_insts(insts: Val, i: Val, n: Val, cold_p: Val, known: 
     } else {
         let ins = xa_air_v_inst_at(insts, i);
         let op = xa_air_inst_op(ins).to_string();
-        if (!al_truthy(&(xa_be_wasm_call_op_p(op)))) {
+        if (!al_truthy(&(xa_be_a64_ev_call_op_p(op)))) {
             xa_be_wasm_nf_scan_insts(insts, al_wrap((i + 1)), n, cold_p, known, nogc, ab, ac, hb, hc)
         } else {
             let dir_p = ((op == "call") || ((op == "call.u") || (op == "call.rt")));
@@ -1177,7 +1177,7 @@ pub fn xa_be_wasm_unsup_insts(insts: Val, i: Val, n: Val, mc: Val) -> Val {
             } else {
                 None
             }
-        } } else { (if ((op == "h.clo.new") && tail(args).is_none()) { if (xa_be_a64_clo_lbl(xa_air_v_callee_name(args), mc.get("flm-any"))).is_none() {
+        } } else { (if ((op == "h.clo.new") && tail(args).is_none()) { if (xa_be_x64_clo_lbl(xa_air_v_callee_name(args), mc.get("flm-any"))).is_none() {
             concat("closure of ", xa_air_v_callee_name(args))
         } else {
             None
@@ -1277,7 +1277,7 @@ pub fn xa_be_wasm_assign_dlist(ds: Val, loc: Val, lvt: Val, next: Val, lts: Val)
         vec![loc, lvt, next, lts]
     } else {
         let nm = xa_air_v_dst_name(head(ds));
-        let vt = xa_be_wasm_vt(xa_air_v_dst_type(head(ds)));
+        let vt = xa_be_wasm_vt(xa_air_v_param_type(head(ds)));
         if (!loc.get(nm).is_none()) {
             xa_be_wasm_assign_dlist(tail(ds), loc, lvt, next, lts)
         } else {
@@ -1400,21 +1400,6 @@ pub fn xa_be_wasm_scan_fn(blks: Val, i: Val, n: Val, fn_res: Val, mc: Val, s: Va
     }
 }
 
-/// True for the AIR ops lowered to a wasm call that keeps the caller's engine frame live while the callee runs
-/// (direct, runtime, closure and host import calls; tail calls are terminators and reuse the frame).
-pub fn xa_be_wasm_call_op_p(op: Val) -> Val {
-    (
-        (op == "call") ||
-        (
-            (op == "call.u") ||
-            (
-                (op == "call.rt") ||
-                ((op == "call.clo") || ((op == "h.mv.call") || ((op == "call.ext") || (op == "call.ext.raw"))))
-            )
-        )
-    )
-}
-
 /// Shadow-stack bytes a function that makes calls reserves for its own engine frame: 10 bytes per wasm param or local
 /// plus 128, 16-aligned. V8's baseline frames measure about 8.3 bytes per local, so the 960 KiB above the red zone
 /// holds less recursion than V8's default 984 KiB stack, and deep Alien recursion raises the recoverable Stack overflow
@@ -1432,7 +1417,7 @@ fn xa_be_wasm_nl_blk_calls_ok_p(insts: Val, i: Val, n: Val, ok_callees: Val) -> 
     } else {
         let ins = xa_air_v_inst_at(insts, i);
         let op = xa_air_inst_op(ins).to_string();
-        if (!al_truthy(&(xa_be_wasm_call_op_p(op)))) {
+        if (!al_truthy(&(xa_be_a64_ev_call_op_p(op)))) {
             xa_be_wasm_nl_blk_calls_ok_p(insts, al_wrap((i + 1)), n, ok_callees)
         } else {
             let nm = if ((op == "call") || (op == "call.u") || (op == "call.rt")) {
@@ -1559,7 +1544,7 @@ pub fn xa_be_wasm_scan_insts(insts: Val, i: Val, n: Val, mc: Val, s: Val, r: Val
         } else {
             am
         };
-        xa_be_wasm_scan_insts(insts, al_wrap((i + 1)), n, mc, s1, al_wrap((r + asz)), am1, (if al_truthy(&(fpp)) { fpp } else { (op == "l.fp.get") }), (if al_truthy(&(cp)) { cp } else { xa_be_wasm_call_op_p(op) }))
+        xa_be_wasm_scan_insts(insts, al_wrap((i + 1)), n, mc, s1, al_wrap((r + asz)), am1, (if al_truthy(&(fpp)) { fpp } else { (op == "l.fp.get") }), (if al_truthy(&(cp)) { cp } else { xa_be_a64_ev_call_op_p(op) }))
     }
 }
 
@@ -1568,7 +1553,7 @@ pub fn xa_be_wasm_bparams(blks: Val, i: Val, n: Val, m: Val) -> Val {
     if (i >= n) {
         m
     } else {
-        xa_be_wasm_bparams(blks, al_wrap((i + 1)), n, map_put(m, i, xa_be_wasm_param_names(xa_air_blk_params(xa_air_v_blk_at(blks, i)), None)))
+        xa_be_wasm_bparams(blks, al_wrap((i + 1)), n, map_put(m, i, xa_be_x64_leaf_names(xa_air_blk_params(xa_air_v_blk_at(blks, i)), None)))
     }
 }
 
@@ -1922,7 +1907,7 @@ pub fn xa_be_wasm_mk_fx(fn_: Val, dm: Val, flm: Val, rt_p: Val, mc: Val) -> Val 
     let __th_15 = xa_be_wasm_mput("lvtbl", lvtbl, __th_14);
     let __th_16 = xa_be_wasm_mput("loc", nth(0, al), __th_15);
     let __th_17 = xa_be_wasm_mput("lvt", nth(1, al), __th_16);
-    let __th_18 = xa_be_wasm_mput("ltypes", xa_be_wasm_revcat(temps, nth(3, al)), __th_17);
+    let __th_18 = xa_be_wasm_mput("ltypes", xa_obj_wasm_bs(temps, nth(3, al)), __th_17);
     let __th_19 = xa_be_wasm_mput("ta", next, __th_18);
     let __th_20 = xa_be_wasm_mput("tb", al_wrap((next + 1)), __th_19);
     let __th_21 = xa_be_wasm_mput("tc", al_wrap((next + 2)), __th_20);
@@ -2248,16 +2233,6 @@ pub fn xa_be_wasm_compile_fn(fn00: Val, dm: Val, flm: Val, rt_p: Val, mc: Val) -
     }
 }
 
-/// Add one reference to each of names in the count map m.
-pub fn xa_be_wasm_ns_bump(names: Val, m: Val) -> Val {
-    if names.is_none() {
-        m
-    } else {
-        let c = m.get(head(names));
-        xa_be_wasm_ns_bump(tail(names), map_put(m, head(names), (if c.is_none() { 1 } else { al_wrap((c + 1)) })))
-    }
-}
-
 /// --wasm-no-simd use counts of a block's instructions, threading (all references, v.store value references, names
 /// defined by 128-bit v.load).
 pub fn xa_be_wasm_ns_count_insts(insts: Val, i: Val, n: Val, c: Val) -> Val {
@@ -2270,13 +2245,13 @@ pub fn xa_be_wasm_ns_count_insts(insts: Val, i: Val, n: Val, c: Val) -> Val {
         let d = head(xa_air_inst_dsts(ins));
         let v = (if (op == "v.store") { nth(3, args) } else { None });
         xa_be_wasm_ns_count_insts(insts, al_wrap((i + 1)), n, vec![
-            xa_be_wasm_ns_bump(xa_be_wasm_ops_vars(args, None), nth(0, c)),
+            xa_air_ra_chk_cc_count_vids(xa_be_wasm_ops_vars(args, None), nth(0, c)),
             if al_eq(xa_air_v_op_tag(v), sym("var")) {
-                xa_be_wasm_ns_bump(vec![nth(1, v)], nth(1, c))
+                xa_air_ra_chk_cc_count_vids(vec![nth(1, v)], nth(1, c))
             } else {
                 nth(1, c)
             },
-            if ((op == "v.load") && al_truthy(&(xa_be_wasm_v128_ty_p(xa_air_v_dst_type(d))))) {
+            if ((op == "v.load") && al_truthy(&(xa_be_wasm_v128_ty_p(xa_air_v_param_type(d))))) {
                 map_put(nth(2, c), xa_air_v_dst_name(d), true)
             } else {
                 nth(2, c)
@@ -2297,7 +2272,10 @@ pub fn xa_be_wasm_ns_count(blks: Val, i: Val, n: Val, c: Val) -> Val {
         xa_be_wasm_ns_count(blks, al_wrap((i + 1)), n, if tm.is_none() {
             c1
         } else {
-            cons(xa_be_wasm_ns_bump(xa_be_wasm_ops_vars(xa_air_term_args(tm), None), head(c1)), tail(c1))
+            cons(
+                xa_air_ra_chk_cc_count_vids(xa_be_wasm_ops_vars(xa_air_term_args(tm), None), head(c1)),
+                tail(c1)
+            )
         })
     }
 }
@@ -2444,8 +2422,8 @@ pub fn xa_be_wasm_compile_fns(fns: Val, dm: Val, flm: Val, rt_p: Val, mc: Val, a
 /// (ety lanes lane-bytes bytes) of a 16-byte AIR vector type, failing closed on any other type or width: wasm32
 /// SIMD128 has only 128-bit vectors (256-bit AIR vectors are x86-64 AVX only).
 pub fn xa_be_wasm_vinfo(vty: Val) -> Val {
-    if (pairp(vty) && al_eq(head(vty), sym("vec")) && (nth(3, xa_be_a64_vec_info(vty)) == 16)) {
-        xa_be_a64_vec_info(vty)
+    if (pairp(vty) && al_eq(head(vty), sym("vec")) && (nth(3, xa_be_x64_vec_info(vty)) == 16)) {
+        xa_be_x64_vec_info(vty)
     } else {
         panic!("{}", concat("unsupported on wasm32: ", concat(format_sexp(vty), " is not a 128-bit vector type")));
     }
@@ -2648,7 +2626,7 @@ pub fn xa_be_wasm_emit_vbcast(ins: Val, fx: Val, mc: Val, acc: Val) -> Val {
     let has_ty = al_eq(xa_air_v_op_tag(head(args)), sym("imm-type"));
     let src = (if al_truthy(&(has_ty)) { nth(1, args) } else { head(args) });
     let d = head(xa_air_inst_dsts(ins));
-    let vi = xa_be_wasm_vinfo((if al_truthy(&(has_ty)) { xa_air_v_op_arg1(head(args)) } else { xa_air_v_dst_type(d) }));
+    let vi = xa_be_wasm_vinfo((if al_truthy(&(has_ty)) { xa_air_v_op_arg1(head(args)) } else { xa_air_v_param_type(d) }));
     let ety = nth(0, vi);
     let fl = xa_be_wasm_vfl_p(ety);
     let r = if (al_eq(xa_air_v_op_tag(src), sym("imm-i")) && (!al_truthy(&(fl)))) {
@@ -2689,7 +2667,7 @@ pub fn xa_be_wasm_emit_vextract(ins: Val, fx: Val, mc: Val, acc: Val) -> Val {
     let d = head(xa_air_inst_dsts(ins));
     let vi = xa_be_wasm_vinfo(xa_be_wasm_vop_ty(src, fx));
     let ety = nth(0, vi);
-    let chk = if (pairp(xa_air_v_dst_type(d)) || (!numberp(k)) || (k < 0) || (k >= nth(1, vi))) {
+    let chk = if (pairp(xa_air_v_param_type(d)) || (!numberp(k)) || (k < 0) || (k >= nth(1, vi))) {
         panic!("{}", concat("unsupported on wasm32: v.extract lane ", format_sexp(nth(1, rem))))
     } else {
         true
@@ -2731,7 +2709,7 @@ pub fn xa_be_wasm_emit_vwiden(ins: Val, fx: Val, mc: Val, acc: Val) -> Val {
     let d = head(xa_air_inst_dsts(ins));
     let dety = nth(
         0,
-        xa_be_wasm_vinfo((if al_truthy(&(has_ty)) { xa_air_v_op_arg1(head(args)) } else { xa_air_v_dst_type(d) }))
+        xa_be_wasm_vinfo((if al_truthy(&(has_ty)) { xa_air_v_op_arg1(head(args)) } else { xa_air_v_param_type(d) }))
     );
     let sety = nth(0, xa_be_wasm_vinfo(xa_be_wasm_vop_ty(src, fx)));
     let code = (if ((dety == "i64") && (sety == "i32")) { 199 } else { (if ((dety == "f64") && (sety == "f32")) { 95 } else { panic!("{}", concat("unsupported on wasm32: v.widen ", concat(sety, concat(" -> ", dety)))) }) });
@@ -2973,14 +2951,14 @@ pub fn xa_be_wasm_vop_p(op: Val) -> Val {
 
 /// Whether vector type ty is a 16-byte (vec T N), the only width SIMD128 holds in one v128.
 pub fn xa_be_wasm_v128_ty_p(ty: Val) -> Val {
-    (pairp(ty) && (al_eq(head(ty), sym("vec")) && (nth(3, xa_be_a64_vec_info(ty)) == 16)))
+    (pairp(ty) && (al_eq(head(ty), sym("vec")) && (nth(3, xa_be_x64_vec_info(ty)) == 16)))
 }
 
 /// Whether any vector type among the dsts types is not 16 bytes wide.
 pub fn xa_be_wasm_v_wide_dsts_p(dsts: Val) -> Val {
     if dsts.is_none() {
         None
-    } else if al_truthy(&(xa_be_wasm_v_wide_ty_p(xa_air_v_dst_type(head(dsts))))) {
+    } else if al_truthy(&(xa_be_wasm_v_wide_ty_p(xa_air_v_param_type(head(dsts))))) {
         true
     } else {
         xa_be_wasm_v_wide_dsts_p(tail(dsts))
@@ -3144,16 +3122,6 @@ pub fn xa_be_wasm_peep_narrow_unscale(after_prod: Val, acc_prod: Val) -> Val {
     }
 }
 
-/// Split list `xs` at `k`, returning `(cons prefix-rev tail)`.
-// local
-fn xa_be_wasm_split_at(xs: Val, k: Val, acc: Val) -> Val {
-    if (xs.is_none() || (k <= 0)) {
-        cons(reverse(acc), xs)
-    } else {
-        xa_be_wasm_split_at(tail(xs), al_wrap((k - 1)), cons(head(xs), acc))
-    }
-}
-
 /// Classify function name `nm` + approximate token count `ntok` into a 1-char LZ77 cluster prefix:
 /// "0" = runtime `rt_*`, "1" = small getters/stubs (`<= 45` tokens), "2" = `make-*` constructors, "3" = other.
 // local
@@ -3181,8 +3149,7 @@ fn xa_be_wasm_kind_pfx(nm: Val, ntok: Val) -> Val {
 }
 
 /// Build map `old-idx -> func-name` from `nms` starting at `i`.
-// local
-fn xa_be_wasm_nm_map(nms: Val, i: Val, m: Val) -> Val {
+pub fn xa_be_wasm_nm_map(nms: Val, i: Val, m: Val) -> Val {
     if nms.is_none() {
         m
     } else {
@@ -3224,9 +3191,9 @@ fn xa_be_wasm_nm_lt(a: Val, b: Val) -> Val {
 // local
 fn xa_be_wasm_nm_merge(a: Val, b: Val, acc: Val) -> Val {
     if a.is_none() {
-        xa_obj_wasm_pp_revcat(b, acc)
+        xa_obj_wasm_bs(b, acc)
     } else if b.is_none() {
-        xa_obj_wasm_pp_revcat(a, acc)
+        xa_obj_wasm_bs(a, acc)
     } else if al_truthy(&(xa_be_wasm_nm_lt(head(a), head(b)))) {
         xa_be_wasm_nm_merge(tail(a), b, cons(head(a), acc))
     } else {
@@ -3316,10 +3283,10 @@ fn xa_be_wasm_compact_order(fs: Val, nimp: Val, seen: Val, all_nms: Val) -> Val 
     let sorted = xa_obj_wasm_pp_sort_hot(xa_obj_wasm_pp_hot_ents(fs, nimp, seen, cnts, None));
     let nm_m = xa_be_wasm_nm_map(all_nms, 0, HashMap::new());
     let part = xa_be_wasm_split_named(sorted, nm_m, None, None);
-    let sp = xa_be_wasm_split_at(head(part), al_wrap((128 - nimp)), None);
+    let sp = xa_obj_wasm_pp_split(head(part), al_wrap((128 - nimp)), None);
     let hot = head(sp);
-    let cold = xa_be_wasm_nm_fold(xa_obj_wasm_pp_hot_runs(xa_be_wasm_rekey_nm(tail(sp), nm_m, None), None));
-    let thunks = xa_be_wasm_nm_fold(xa_obj_wasm_pp_hot_runs(tail(part), None));
+    let cold = xa_be_wasm_nm_fold(xa_obj_elf_singletons(xa_be_wasm_rekey_nm(tail(sp), nm_m, None), None));
+    let thunks = xa_be_wasm_nm_fold(xa_obj_elf_singletons(tail(part), None));
     xa_append_fast(hot, xa_append_fast(cold, thunks))
 }
 
@@ -3392,7 +3359,7 @@ fn xa_be_wasm_imm_insts(insts: Val, i: Val, n: Val, imm_m: Val, imm_fns: Val, bl
         let ins = xa_air_v_inst_at(insts, i);
         let op = xa_air_inst_op(ins).to_string();
         let args = xa_air_inst_args(ins);
-        let dst = xa_be_wasm_gd_dst(ins);
+        let dst = xa_air_sroa_dst1(ins);
         let m1 = (if (al_truthy(&(dst)) &&
             (op == "h.const") &&
             pairp(args) &&
@@ -3868,18 +3835,6 @@ fn xa_be_wasm_mvn_seed_data(ins: Val, l2n: Val, seeds: Val) -> Val {
     }
 }
 
-/// Forward BFS closing `$mvn`-observable functions along `tailcall` edges (`tadj`).
-// local
-fn xa_be_wasm_mvn_bfs(work: Val, tadj: Val, seen: Val) -> Val {
-    if work.is_none() {
-        seen
-    } else if (!seen.get(head(work)).is_none()) {
-        xa_be_wasm_mvn_bfs(tail(work), tadj, seen)
-    } else {
-        xa_be_wasm_mvn_bfs(xa_append_fast(tadj.get(head(work)), tail(work)), tadj, map_put(seen, head(work), true))
-    }
-}
-
 /// Compute closed-world set of AIR functions whose `$mvn` global can ever be read (`var-results`, thunks, tail-callees).
 pub fn xa_be_wasm_mvn_obs_set(fns: Val, bclo_flbls: Val, cmod: Val, flm: Val, rlm: Val) -> Val {
     let l0 = xa_be_wasm_mvn_fn_ids(fns, HashMap::new());
@@ -3892,7 +3847,7 @@ pub fn xa_be_wasm_mvn_obs_set(fns: Val, bclo_flbls: Val, cmod: Val, flm: Val, rl
     } else {
         xa_be_wasm_mvn_seed_data(xa_norm_insts(xa_cmod_xcmdata(cmod)), l2n, s1)
     };
-    xa_be_wasm_mvn_bfs(map_keys(s2), tail(sc), HashMap::new())
+    xa_obj_wasm_pp_reach(map_keys(s2), tail(sc), HashMap::new())
 }
 
 /// Build optional post-coloring `nat` patch descriptor for `xa-be-wasm-finish-one`, or nil when inapplicable.
@@ -4005,15 +3960,9 @@ fn xa_be_wasm_pn_ssp(xs: Val, old: Val, new: Val, pf: Val, ef: Val, pcnt: Val, a
             let mp = xa_be_wasm_pn_call(tail(sl), pf, None);
             let me = (if ef.is_none() { None } else { xa_be_wasm_pn_call(tail(sl), ef, None) });
             if (!mp.is_none()) {
-                xa_be_wasm_pn_ssp(head(mp), old, new, pf, ef, al_wrap((pcnt + 1)), cons(
-                    vec![sym("call"), 16, pf],
-                    xa_be_wasm_pcp_emit_dbg(reverse(tail(mp)), xa_obj_wasm_i32_const(new, acc))
-                ))
+                xa_be_wasm_pn_ssp(head(mp), old, new, pf, ef, al_wrap((pcnt + 1)), cons(vec![sym("call"), 16, pf], xa_obj_wasm_bs(reverse(tail(mp)), xa_obj_wasm_i32_const(new, acc))))
             } else if (!me.is_none()) {
-                xa_be_wasm_pn_ssp(head(me), old, new, pf, ef, pcnt, cons(
-                    vec![sym("call"), 16, ef],
-                    xa_be_wasm_pcp_emit_dbg(reverse(tail(me)), xa_obj_wasm_i32_const(new, acc))
-                ))
+                xa_be_wasm_pn_ssp(head(me), old, new, pf, ef, pcnt, cons(vec![sym("call"), 16, ef], xa_obj_wasm_bs(reverse(tail(me)), xa_obj_wasm_i32_const(new, acc))))
             } else {
                 let cp = xa_obj_wasm_pp_copy_imm(65, tail(xs), cons(65, acc));
                 xa_be_wasm_pn_ssp(head(cp), old, new, pf, ef, pcnt, tail(cp))
@@ -4043,9 +3992,9 @@ fn xa_be_wasm_pn_ssp(xs: Val, old: Val, new: Val, pf: Val, ef: Val, pcnt: Val, a
                 pairp(tail(r3)) &&
                 (!pairp(head(tail(r3)))) &&
                 (head(tail(r3)) == gs)) {
-                let a1 = xa_be_wasm_pcp_emit_dbg(reverse(tail(sk1)), cons(gs, cons(35, acc)));
-                let a2 = xa_be_wasm_pcp_emit_dbg(reverse(tail(sk2)), xa_obj_wasm_i64_const(new, a1));
-                let a3 = xa_be_wasm_pcp_emit_dbg(reverse(tail(sk3)), cons(124, a2));
+                let a1 = xa_obj_wasm_bs(reverse(tail(sk1)), cons(gs, cons(35, acc)));
+                let a2 = xa_obj_wasm_bs(reverse(tail(sk2)), xa_obj_wasm_i64_const(new, a1));
+                let a3 = xa_obj_wasm_bs(reverse(tail(sk3)), cons(124, a2));
                 xa_be_wasm_pn_ssp(tail(tail(r3)), old, new, pf, ef, pcnt, cons(gs, cons(36, a3)))
             } else {
                 let cp = xa_obj_wasm_pp_copy_imm(35, tail(xs), cons(35, acc));
@@ -4093,9 +4042,9 @@ fn xa_be_wasm_pn_pro(xs: Val, old_rb: Val, new_rb: Val, pf: Val, pfv: Val, has_a
                 let cp = xa_obj_wasm_pp_copy_imm(65, tail(xs), cons(65, acc));
                 xa_be_wasm_pn_pro(head(cp), old_rb, new_rb, pf, pfv, has_al, tail(cp))
             } else {
-                let a2 = xa_obj_wasm_i32_const(new_rb, xa_be_wasm_pcp_emit_dbg(reverse(tail(m2)), acc));
-                let a3 = xa_obj_wasm_i32_const(head(sl3), xa_be_wasm_pcp_emit_dbg(reverse(tail(sk3)), a2));
-                let a4 = cons(vec![sym("call"), 16, cf], xa_be_wasm_pcp_emit_dbg(reverse(tail(m4)), a3));
+                let a2 = xa_obj_wasm_i32_const(new_rb, xa_obj_wasm_bs(reverse(tail(m2)), acc));
+                let a3 = xa_obj_wasm_i32_const(head(sl3), xa_obj_wasm_bs(reverse(tail(sk3)), a2));
+                let a4 = cons(vec![sym("call"), 16, cf], xa_obj_wasm_bs(reverse(tail(m4)), a3));
                 if (!al_truthy(&(has_al))) {
                     xa_rev_prepend(head(m4), a4)
                 } else {
@@ -4341,9 +4290,9 @@ pub fn xa_be_wasm_peep_narrow_load(op: Val, rest: Val, acc: Val) -> Val {
             ((op == 50) && (head(r1) == 195)) ||
             ((op == 52) && (head(r1) == 196)))) { vec![op, tail(r1), d1] } else { None }) }) }) });
     if hit.is_none() {
-        xa_be_wasm_peep_narrow_unscale(after, xa_obj_wasm_pp_revcat(imm_fwd, cons(op, acc)))
+        xa_be_wasm_peep_narrow_unscale(after, xa_obj_wasm_bs(imm_fwd, cons(op, acc)))
     } else {
-        let a1 = xa_obj_wasm_pp_revcat(reverse(nth(2, hit)), xa_obj_wasm_pp_revcat(imm_fwd, cons(nth(0, hit), acc)));
+        let a1 = xa_obj_wasm_bs(reverse(nth(2, hit)), xa_obj_wasm_bs(imm_fwd, cons(nth(0, hit), acc)));
         let u = xa_be_wasm_peep_narrow_unscale(nth(1, hit), a1);
         if (!u.is_none()) {
             u
@@ -4464,8 +4413,7 @@ pub fn xa_be_wasm_peep_i64_const(rest: Val, acc: Val) -> Val {
 }
 
 /// Extend interval end `e` past every loop `(ls . le)` entered from before `ls`.
-// local
-fn xa_be_wasm_clr_ext_loops2(loops: Val, s: Val, e: Val) -> Val {
+pub fn xa_be_wasm_clr_ext_loops2(loops: Val, s: Val, e: Val) -> Val {
     if loops.is_none() {
         e
     } else {
@@ -4678,7 +4626,7 @@ fn xa_be_wasm_rskip_blk(insts: Val, i: Val, bi: Val, across: Val, ssync: Val, ur
         let rskip1 = if (pairp(xs) && (!next_sp.is_none())) {
             {
                 let post_m = if al_truthy(&(xa_be_wasm_rskip_post_read_p(op))) {
-                    xa_be_wasm_set_add_list(avars, HashMap::new())
+                    xa_obj_x64_str_set(avars, HashMap::new())
                 } else {
                     HashMap::new()
                 };
@@ -4694,11 +4642,11 @@ fn xa_be_wasm_rskip_blk(insts: Val, i: Val, bi: Val, across: Val, ssync: Val, ur
         };
         if (pairp(xs) && al_truthy(&(xa_be_wasm_rskip_uncond_p(ins)))) {
             let ss = ssync.get(k);
-            let nsp = cons(xa_be_wasm_set_add_list(xs, HashMap::new()), (if ss.is_none() { HashMap::new() } else { ss }));
-            let ur2 = xa_be_wasm_set_add_list(avars, HashMap::new());
+            let nsp = cons(xa_obj_x64_str_set(xs, HashMap::new()), (if ss.is_none() { HashMap::new() } else { ss }));
+            let ur2 = xa_obj_x64_str_set(avars, HashMap::new());
             xa_be_wasm_rskip_blk(insts, al_wrap((i - 1)), bi, across, ssync, ur2, nsp, rskip1)
         } else {
-            xa_be_wasm_rskip_blk(insts, al_wrap((i - 1)), bi, across, ssync, xa_be_wasm_set_add_list(avars, uread), next_sp, rskip1)
+            xa_be_wasm_rskip_blk(insts, al_wrap((i - 1)), bi, across, ssync, xa_obj_x64_str_set(avars, uread), next_sp, rskip1)
         }
     }
 }
@@ -4730,7 +4678,7 @@ fn xa_be_wasm_loop_use_insts(insts: Val, i: Val, n: Val, m: Val) -> Val {
     if (i >= n) {
         m
     } else {
-        xa_be_wasm_loop_use_insts(insts, al_wrap((i + 1)), n, xa_be_wasm_set_add_list(xa_be_wasm_ops_vars(xa_air_inst_args(xa_air_v_inst_at(insts, i)), None), m))
+        xa_be_wasm_loop_use_insts(insts, al_wrap((i + 1)), n, xa_obj_x64_str_set(xa_be_wasm_ops_vars(xa_air_inst_args(xa_air_v_inst_at(insts, i)), None), m))
     }
 }
 
@@ -4749,7 +4697,7 @@ fn xa_be_wasm_loop_uses(blks: Val, bi: Val, nb: Val, ilb: Val, m: Val) -> Val {
         let m2 = if tm.is_none() {
             m1
         } else {
-            xa_be_wasm_set_add_list(xa_be_wasm_ops_vars(xa_air_term_args(tm), None), m1)
+            xa_obj_x64_str_set(xa_be_wasm_ops_vars(xa_air_term_args(tm), None), m1)
         };
         xa_be_wasm_loop_uses(blks, al_wrap((bi + 1)), nb, ilb, m2)
     }

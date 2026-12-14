@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 135 fns, 0 structs | 1 effectful]
+// [Alien pure view (rust) | 133 fns, 0 structs | 1 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -311,27 +311,9 @@ pub fn xa_obj_elf_push_u64(v: Val, acc: Val) -> Val {
     }
 }
 
-/// Emit n zero bytes onto reversed byte accumulator.
-pub fn xa_obj_elf_push_zeros(n: Val, acc: Val) -> Val {
-    if (n <= 0) {
-        acc
-    } else {
-        xa_obj_elf_push_zeros(al_wrap((n - 1)), cons(0, acc))
-    }
-}
-
-/// Push ASCII/raw bytes of string s onto reversed byte accumulator, optionally followed by a NUL terminator.
-pub fn xa_obj_elf_push_str_loop(s: Val, i: Val, n: Val, acc: Val) -> Val {
-    if (i >= n) {
-        acc
-    } else {
-        xa_obj_elf_push_str_loop(s, al_wrap((i + 1)), n, cons(al_at(s, i), acc))
-    }
-}
-
 /// Push string bytes with a trailing NUL byte onto reversed byte accumulator.
 pub fn xa_obj_elf_push_cstr(s: Val, acc: Val) -> Val {
-    cons(0, xa_obj_elf_push_str_loop(s, 0, s.len(), acc))
+    cons(0, xa_obj_unpack_str(s, 0, s.len(), acc))
 }
 
 /// Close a reversed block of small byte strings into one string pushed onto the reversed done list (no-op when empty).
@@ -676,7 +658,7 @@ pub fn xa_obj_elf_push_ehdr(e_machine: Val, shoff: Val, shnum: Val, shstrndx: Va
     let __th_7 = cons(1, __th_6);
     let __th_8 = cons(1, __th_7);
     let __th_9 = cons(0, __th_8);
-    let __th_10 = xa_obj_elf_push_zeros(8, __th_9);
+    let __th_10 = xa_gcd_zeros(8, __th_9);
     let __th_11 = xa_obj_elf_push_u16(1, __th_10);
     let __th_12 = xa_obj_elf_push_u16(e_machine, __th_11);
     let __th_13 = xa_obj_elf_push_u32(1, __th_12);
@@ -871,8 +853,7 @@ fn xa_obj_has_bss_global_p(gdefs: Val) -> Val {
 }
 
 /// Drop the first `n` elements of list `xs`.
-// local
-fn xa_obj_bss_drop(xs: Val, n: Val) -> Val {
+pub fn xa_obj_bss_drop(xs: Val, n: Val) -> Val {
     if ((n <= 0) || xs.is_none()) {
         xs
     } else {
@@ -1618,8 +1599,7 @@ fn xa_ffi_cstr_parse_prologue(xs: Val) -> Val {
 }
 
 /// Extract just the register numbers from `saved-pairs` `((reg . off) ...)`.
-// local
-fn xa_ffi_cstr_saved_regs(pairs: Val, acc: Val) -> Val {
+pub fn xa_ffi_cstr_saved_regs(pairs: Val, acc: Val) -> Val {
     if pairs.is_none() {
         acc
     } else {

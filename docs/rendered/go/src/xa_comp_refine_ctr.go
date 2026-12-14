@@ -100,7 +100,7 @@ func xaRefLenIdxP(x any) any {
 						pairp(x),
 						func() any {
 							return alAnd(
-								xaProperListP(x),
+								xaAsmProperListP(x),
 								func() any {
 									return alAnd(
 										symbolp(alHead(x)),
@@ -124,7 +124,7 @@ func xaRefLenIdxP(x any) any {
 // other type, including a head the unit declares itself.
 func xaRefCtrParts(rawt any, tnames any) any {
 	if (pairp(rawt) &&
-		alTruthy(xaProperListP(rawt)) &&
+		alTruthy(xaAsmProperListP(rawt)) &&
 		symbolp(alHead(rawt)) &&
 		(!(alHead(rawt) == nil))) {
 		h := xaRefLow(alHead(rawt))
@@ -171,7 +171,7 @@ func xaRefTaliasTargetP(tgt any, tnames any) any {
 								pairp(tgt),
 								func() any {
 									return alAnd(
-										xaProperListP(tgt),
+										xaAsmProperListP(tgt),
 										func() any {
 											return alAnd(alEqual(xaListLen(tgt), 2), func() any { return xaRecSymIsP(alHead(tgt), "?") })
 										},
@@ -191,7 +191,7 @@ func xaRefCtrAliasEntry(f any, tnames any, acc any) any {
 	if (pairp(f) &&
 		symbolp(alHead(f)) &&
 		alEqual(xaRefLow(alHead(f)), "type") &&
-		alTruthy(xaProperListP(f)) &&
+		alTruthy(xaAsmProperListP(f)) &&
 		alEqual(xaListLen(f), 3) &&
 		symbolp(nth(1, f)) &&
 		(!(nth(1, f) == nil)) &&
@@ -481,7 +481,7 @@ func xaRefCtrScanLoop(stk any, n any) any {
 				alCons(alCons(nth(2, parts), true), alCons(alCons(nth(1, parts), true), rem)),
 				(n + 1),
 			)
-		} else if (alAnd(pairp(x), func() any { return xaProperListP(x) }) == nil) {
+		} else if (alAnd(pairp(x), func() any { return xaAsmProperListP(x) }) == nil) {
 			return xaRefCtrScanLoop(rem, (n + 1))
 		} else if (alEqual(xaListLen(x), 2) && alTruthy(xaRecSymIsP(alHead(x), "?"))) {
 			return xaRefCtrScanLoop(alCons(alCons(nth(1, x), inel), rem), (n + 1))
@@ -500,7 +500,7 @@ func xaRefCtrScanRec(items any, stk any) any {
 	if (pairp(items) == nil) {
 		return stk
 	} else if (pairp(alHead(items)) &&
-		alTruthy(xaProperListP(alHead(items))) &&
+		alTruthy(xaAsmProperListP(alHead(items))) &&
 		(xaListLen(alHead(items)) >= 2)) {
 		return xaRefCtrScanRec(alTail(items), alCons(alCons(alHead(reverse(alHead(items))), nil), stk))
 	} else {
@@ -757,7 +757,7 @@ func xaRefWrRecv(c any) any {
 		symbolp(alHead(c)) &&
 		alEqual(xaRefLow(alHead(c)), "progn") &&
 		pairp(alTail(c)) &&
-		alTruthy(xaProperListP(c))) {
+		alTruthy(xaAsmProperListP(c))) {
 		return xaRefWrRecv(alHead(reverse(c)))
 	} else {
 		return c
@@ -807,7 +807,7 @@ func xaRefWrEnvShadow(stk any, env any) any {
 			return xaRefWrEnvShadow(alTail(stk), env)
 		} else if alEqual(hn, "record") {
 			return xaRefWrEnvShadow(xaRefFvPushRecItems(alTail(p), alTail(stk)), env)
-		} else if (alEqual(hn, ":") && alTruthy(xaProperListP(p)) && alEqual(xaListLen(p), 3)) {
+		} else if (alEqual(hn, ":") && alTruthy(xaAsmProperListP(p)) && alEqual(xaListLen(p), 3)) {
 			return xaRefWrEnvShadow(alCons(nth(1, p), alTail(stk)), env)
 		} else {
 			return xaRefWrEnvShadow(alCons(alHead(p), alCons(alTail(p), alTail(stk))), env)
@@ -836,7 +836,9 @@ func xaRefWrLetItems(bs any, env any, acc any) any {
 		return reverse(acc)
 	} else if (pairp(bs) == nil) {
 		return xaRevPrepend(acc, []any{alCons(alSym("tail"), bs)})
-	} else if (pairp(alHead(bs)) && alTruthy(xaProperListP(alHead(bs))) && alEqual(xaListLen(alHead(bs)), 2)) {
+	} else if (pairp(alHead(bs)) &&
+		alTruthy(xaAsmProperListP(alHead(bs))) &&
+		alEqual(xaListLen(alHead(bs)), 2)) {
 		return xaRefWrLetItems(
 			alTail(bs),
 			env,
@@ -857,7 +859,9 @@ func xaRefWrLetstarItems(bs any, env any, acc any) any {
 		return alCons(reverse(acc), env)
 	} else if (pairp(bs) == nil) {
 		return alCons(xaRevPrepend(acc, []any{alCons(alSym("tail"), bs)}), env)
-	} else if (pairp(alHead(bs)) && alTruthy(xaProperListP(alHead(bs))) && alEqual(xaListLen(alHead(bs)), 2)) {
+	} else if (pairp(alHead(bs)) &&
+		alTruthy(xaAsmProperListP(alHead(bs))) &&
+		alEqual(xaListLen(alHead(bs)), 2)) {
 		return xaRefWrLetstarItems(
 			alTail(bs),
 			xaRefWrEnvAdd(env, xaRefWrLetBnd(alHead(bs), env)),
@@ -882,7 +886,7 @@ func xaRefWrClauseItems(cls any, env any, patP any, acc any) any {
 		return reverse(acc)
 	} else if (pairp(cls) == nil) {
 		return xaRevPrepend(acc, []any{alCons(alSym("tail"), cls)})
-	} else if (pairp(alHead(cls)) && alTruthy(xaProperListP(alHead(cls)))) {
+	} else if (pairp(alHead(cls)) && alTruthy(xaAsmProperListP(alHead(cls)))) {
 		cenv := func() any { if alTruthy(patP) { return xaRefWrEnvShadow([]any{alHead(alHead(cls))}, env) }; return env }()
 		hitem := func() any { if alTruthy(patP) { return []any{alSym("p"), alHead(alHead(cls)), env} }; return alCons(alSym("r"), alHead(alHead(cls))) }()
 		return xaRefWrClauseItems(
@@ -950,7 +954,7 @@ func xaRefWrPlanSome(x any, hs any, env any) any {
 	elseEs := func() any { if (alTruthy(isIf) && pairp(rest)) { return alTail(rest) }; return nil }()
 	if (pairp(bs0) &&
 		symbolp(alHead(bs0)) &&
-		alTruthy(xaProperListP(bs0)) &&
+		alTruthy(xaAsmProperListP(bs0)) &&
 		alEqual(xaListLen(bs0), 2)) {
 		benv := xaRefWrEnvAdd(env, xaRefWrLetBnd(bs0, env))
 		return alCons(alCons(alSym("r"), alHead(x)), alCons([]any{alSym("s"), []any{alCons(alSym("r"), alHead(bs0)), []any{alSym("e"), nth(1, bs0), env}}}, xaAppendFast(xaRefWrItems(thenEs, benv, nil), xaRefWrItems(elseEs, env, nil))))
@@ -979,7 +983,7 @@ func xaRefWrPlanIfm(x any, hs any, env any) any {
 // walked for record defaults, `s` a nested list of items, `tail` an improper tail). Quoted data is never walked.
 func xaRefWrPlan(x any, env any) any {
 	hs := func() any { if symbolp(alHead(x)) { return xaRefLow(alHead(x)) }; return "" }()
-	if (xaProperListP(x) == nil) {
+	if (xaAsmProperListP(x) == nil) {
 		return xaRefWrItems(x, env, nil)
 	} else if alTruthy(xaStrIn(hs, "quote", "quasiquote")) {
 		return nil
@@ -1177,7 +1181,7 @@ func xaRefWrPatRecItems(its any, env any, acc any) any {
 		return reverse(acc)
 	} else if (pairp(its) == nil) {
 		return xaRevPrepend(acc, []any{alCons(alSym("tail"), its)})
-	} else if ((pairp(alHead(its)) == nil) || (xaProperListP(alHead(its)) == nil)) {
+	} else if ((pairp(alHead(its)) == nil) || (xaAsmProperListP(alHead(its)) == nil)) {
 		return xaRefWrPatRecItems(alTail(its), env, alCons(alCons(alSym("r"), alHead(its)), acc))
 	} else {
 		it := alHead(its)
@@ -1229,7 +1233,7 @@ func xaRefWrPat(p any, env any, cx any, kstk any) any {
 					nil,
 				}, kstk),
 			)
-		} else if (alEqual(hn, ":") && alTruthy(xaProperListP(p)) && alEqual(xaListLen(p), 3)) {
+		} else if (alEqual(hn, ":") && alTruthy(xaAsmProperListP(p)) && alEqual(xaListLen(p), 3)) {
 			return xaRefWrStep(
 				cx,
 				alCons([]any{
@@ -1392,7 +1396,7 @@ func xaRefChkLevel(lv any, nm any) any {
 		pairp(lv),
 		func() any {
 			return alAnd(
-				xaProperListP(lv),
+				xaAsmProperListP(lv),
 				func() any {
 					return alAnd(
 						(xaListLen(lv) >= 2),
@@ -1431,7 +1435,7 @@ func xaRefChkMark(nm any, mark any) any {
 		pairp(mark),
 		func() any {
 			return alAnd(
-				xaProperListP(mark),
+				xaAsmProperListP(mark),
 				func() any {
 					return alAnd(pairp(alTail(mark)), func() any { return xaRefMarkCleanP([]any{mark}, 0) })
 				},
@@ -1485,7 +1489,7 @@ func xaRefChkTypeMark(stk any, nm any, n any) any {
 			return xaRefMarkErr(nm)
 		} else if (symbolp(x) || alTruthy(xaRefLenIdxP(x))) {
 			return xaRefChkTypeMark(rem, nm, (n + 1))
-		} else if (alAnd(pairp(x), func() any { return xaProperListP(x) }) == nil) {
+		} else if (alAnd(pairp(x), func() any { return xaAsmProperListP(x) }) == nil) {
 			return xaRefMarkErr(nm)
 		} else if (!(xaRefCtrParts(x, nil) == nil)) {
 			if alEqual(alHead(xaRefCtrParts(x, nil)), "uniq") {
@@ -1513,7 +1517,7 @@ func xaRefMarkShapeP(mark any) any {
 		pairp(mark),
 		func() any {
 			return alAnd(
-				xaProperListP(mark),
+				xaAsmProperListP(mark),
 				func() any {
 					return alAnd(
 						symbolp(alHead(mark)),
@@ -1543,7 +1547,7 @@ func xaRefForeignRaw(ifm any, at any, ct any) any {
 		if (pairp(m) &&
 			symbolp(alHead(m)) &&
 			alEqual(xaRefLow(alHead(m)), "__xa_type_meta") &&
-			alTruthy(xaProperListP(m)) &&
+			alTruthy(xaAsmProperListP(m)) &&
 			(xaListLen(m) >= 5) &&
 			stringp(nth(1, m))) {
 			nm := stringDowncase(nth(1, m))
@@ -1735,10 +1739,10 @@ func xaRefBuildTabs(forms any, ft any, ftn any) any {
 	_self := xaRefChkNoSelf(
 		nth(2, col),
 		rtab0,
-		xaRefSetUnion(cks, xaRefSetUnion(xaAvlKeysStk([]any{rset}, nil), rtab0)),
+		xaStrListToAvl(cks, xaStrListToAvl(xaAvlKeysStk([]any{rset}, nil), rtab0)),
 	)
 	_rself := xaRefChkRecSelf(forms, xaRefCtrRecSet(cks, ctab0, rset, ratab, tnames), tnames)
-	_cself := xaRefChkCtrSelf(forms, ctab0, xaRefSetUnion(cks, rset), tnames)
+	_cself := xaRefChkCtrSelf(forms, ctab0, xaStrListToAvl(cks, rset), tnames)
 	rtab1 := xaRefLowerLams(xaAppendFast(nth(2, col), xaAvlKeysStk([]any{lt}, nil)), rtab0, tnames, rtab0)
 	ctabl := func() any { if (ctab == nil) { return nil }; return xaRefLowerCtab(xaAvlKeysStk([]any{ctab}, nil), ctab, rtab1, tnames, nil) }()
 	rtab2 := func() any { if (ratab == nil) { return rtab1 }; return xaAvlPut(" ?recalias", ratab, rtab1) }()
@@ -1842,7 +1846,7 @@ func xaRefChkCtrSelf(forms any, ctab any, ban any, tn any) any {
 	} else if (pairp(alHead(forms)) &&
 		symbolp(alHead(alHead(forms))) &&
 		alEqual(xaRefLow2(alHead(alHead(forms))), "type") &&
-		alTruthy(xaProperListP(alHead(forms))) &&
+		alTruthy(xaAsmProperListP(alHead(forms))) &&
 		alEqual(xaListLen(alHead(forms)), 3) &&
 		symbolp(nth(1, alHead(forms))) &&
 		pairp(nth(2, alHead(forms))) &&
@@ -1867,7 +1871,7 @@ func xaRefFvChkTypeForms(forms any, tnames any) any {
 	} else if (pairp(alHead(forms)) &&
 		symbolp(alHead(alHead(forms))) &&
 		alEqual(xaRefLow(alHead(alHead(forms))), "type") &&
-		alTruthy(xaProperListP(alHead(forms))) &&
+		alTruthy(xaAsmProperListP(alHead(forms))) &&
 		alEqual(xaListLen(alHead(forms)), 3) &&
 		pairp(nth(2, alHead(forms))) &&
 		(!(alEqual(xaRefSpecKind(nth(2, alHead(forms)), tnames, nil), 2)))) {
@@ -1890,7 +1894,7 @@ func xaRefFvChkType(stk any, tnames any, ctx any, n any) any {
 	} else {
 		x := alHead(stk)
 		rem := alTail(stk)
-		if (alAnd(pairp(x), func() any { return xaProperListP(x) }) == nil) {
+		if (alAnd(pairp(x), func() any { return xaAsmProperListP(x) }) == nil) {
 			return xaRefFvChkType(rem, tnames, ctx, (n + 1))
 		} else if (!(xaRefCtrParts(x, tnames) == nil)) {
 			return xaRefFvChkType(xaAppendFast(alTail(x), rem), tnames, ctx, (n + 1))
@@ -1995,7 +1999,7 @@ func xaRefExportLoop(forms any, rtab any, tnames any, acc any) any {
 		if (pairp(f) &&
 			symbolp(alHead(f)) &&
 			alEqual(xaRefLow(alHead(f)), "type") &&
-			alTruthy(xaProperListP(f)) &&
+			alTruthy(xaAsmProperListP(f)) &&
 			alEqual(xaListLen(f), 3)) {
 			nm := stringDowncase(nth(0, xaParseTypeHdr(nth(1, f), "Type error")))
 			mk := xaRefOwnMark(nm, rtab, tnames)

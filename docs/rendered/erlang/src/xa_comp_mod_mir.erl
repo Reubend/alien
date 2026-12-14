@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 177 fns, 0 structs | 10 effectful]
+% [Alien pure view (erlang) | 172 fns, 0 structs | 10 effectful]
 -module(alien_mod).
--export([xa_air_lean_code_loop/5, xa_air_lean_concat_rev/2, xa_air_lean_label_sets/3, xa_air_lean_str_ops/2, xa_air_lean_seed_ext/4, xa_dump_air_lean_core/2, xa_dump_air_lean_to/2, xa_dump_air_lean_o2_to/2, xa_air_compile_fns_tgt_loop/7, xa_air_compile_fns_loop/6, xa_air_par_compile_chunk_loop/10, xa_air_par_compile_chunk/1, xa_air_rr_deal_loop/4, xa_air_rr_build_chunks_loop/11, xa_air_split_chunks_rr/9, xa_air_strip_cmod_worker/2, xa_air_par_compile_fns/7, xa_air_par_rt_compile_one/8, xa_air_par_rt_lower_compile_loop/12, xa_air_par_rt_lower_compile_chunk/1, xa_air_rr_unchunk_loop/5, xa_air_rr_chunk_vecs_loop/3, xa_comp_tmpl_skip_to_sp/3, xa_comp_tmpl_words/4, xa_comp_tmpl_run_tail/5, xa_comp_tmpl_run_direct/6, xa_comp_tmpl_pieces/5, xa_comp_tmpl_index/1, xa_comp_tmpl_index_fast/2, xa_comp_tmpl_materialize_pieces/2, xa_comp_tmpl_defs/8, xa_comp_tmpl_code/9, xa_comp_tmpl_link_fast/7, xa_comp_rt_reg_entry_key_names/2, xa_comp_rt_reg_alias_keys/2, xa_comp_rt_full_fast_loop/4, xa_comp_rt_full_fast/0, xa_comp_rt_tmpl_starts/4, xa_comp_rt_tmpl_chunk_loop/9, xa_comp_rt_par_tmpl_chunk/1, xa_comp_rt_live_data_select/1, xa_air_par_lower_compile_rt/10, xa_air_par_vhl_list/4, xa_air_split_chunks_loop/13, xa_air_par_lower_chunk/1, xa_air_merge_lower_chunks/4, xa_air_top_fn_p/3, xa_air_split_top_fn/5, xa_air_split_top_defs/4, xa_air_compile_top_irs/6, xa_air_stream_irs/2, xa_air_merge_chunk_cmod/2, xa_air_append_chunk_code/3, xa_compile_air_a64_to_elf_full_prof/8, xa_compile_air_a64_to_elf_full/5, xa_compile_air_a64_to_elf_o0/1, xa_compile_air_a64_to_elf_packed/1, xa_compile_air_a64_to_elf_eval/1, xa_compile_air_a64_to_elf_o2/1, xa_compile_air_a64_to_elf/1, xa_air_m4b_data_tstr/3, xa_air_m4b_data_bclos/3, xa_air_m4b_data_z/3, xa_air_m4b_rt_shani_needed_p/1, xa_air_m4b_rt_data_scalars/1, xa_air_m4b_rt_data_cstrs/1, xa_rt_detect_avx512_onto/1, xa_rt_detect_calls_onto/2, xa_rt_detect_defs_onto/2, xa_rt_detect_sse41_onto/1, xa_rt_x64_detect_sse41_onto/1, xa_air_m4b_rt_jsym_strs/3, xa_air_m4b_rt_jsym_ents/3, xa_air_m4b_rt_symtab_onto/2, xa_asm_lbl/2, xa_air_m4b_collect_data_lbls/2, xa_air_m4b_collect_codeacc_lbls/2, xa_air_m4b_collect_udata_lbls/2, xa_air_m4b_rt_data_opts_tbl/3, xa_air_m4b_rt_data_opts/2, xa_air_m4b_rt_data_shaken_tbl/4, xa_air_m4b_rt_data_shaken/3, xa_air_m4b_rt_data_pal/0, xa_air_m4b_rt_data_pal_for/1, xa_m4b_data_objs_from_parts/4, xa_m4b_ir_top_labels/4, xa_m4b_sha256_hex/1, xa_m4b_jtbls_to_map/2, xa_m4b_fmt_user_mir_irs/6, xa_m4b_build_rt_air_v1/1, xa_m4b_apply_zero_stub_lbls/2, xa_m4b_verify_grounding/1]).
+-export([xa_air_lean_code_loop/5, xa_air_lean_label_sets/3, xa_air_lean_str_ops/2, xa_air_lean_seed_ext/4, xa_dump_air_lean_core/2, xa_dump_air_lean_to/2, xa_dump_air_lean_o2_to/2, xa_air_compile_fns_tgt_loop/7, xa_air_compile_fns_loop/6, xa_air_par_compile_chunk_loop/10, xa_air_par_compile_chunk/1, xa_air_rr_deal_loop/4, xa_air_rr_build_chunks_loop/11, xa_air_split_chunks_rr/9, xa_air_strip_cmod_worker/2, xa_air_par_compile_fns/7, xa_air_par_rt_compile_one/8, xa_air_par_rt_lower_compile_loop/12, xa_air_par_rt_lower_compile_chunk/1, xa_air_rr_unchunk_loop/5, xa_air_rr_chunk_vecs_loop/3, xa_comp_tmpl_skip_to_sp/3, xa_comp_tmpl_words/4, xa_comp_tmpl_run_tail/5, xa_comp_tmpl_run_direct/6, xa_comp_tmpl_pieces/5, xa_comp_tmpl_index/1, xa_comp_tmpl_index_fast/2, xa_comp_tmpl_materialize_pieces/2, xa_comp_tmpl_defs/8, xa_comp_tmpl_code/9, xa_comp_tmpl_link_fast/7, xa_comp_rt_reg_entry_key_names/2, xa_comp_rt_reg_alias_keys/2, xa_comp_rt_full_fast_loop/4, xa_comp_rt_full_fast/0, xa_comp_rt_tmpl_starts/4, xa_comp_rt_tmpl_chunk_loop/9, xa_comp_rt_par_tmpl_chunk/1, xa_comp_rt_live_data_select/1, xa_air_par_lower_compile_rt/10, xa_air_par_vhl_list/4, xa_air_split_chunks_loop/13, xa_air_par_lower_chunk/1, xa_air_merge_lower_chunks/4, xa_air_top_fn_p/3, xa_air_split_top_fn/5, xa_air_split_top_defs/4, xa_air_compile_top_irs/6, xa_air_stream_irs/2, xa_air_merge_chunk_cmod/2, xa_air_append_chunk_code/3, xa_compile_air_a64_to_elf_full_prof/8, xa_compile_air_a64_to_elf_full/5, xa_compile_air_a64_to_elf_o0/1, xa_compile_air_a64_to_elf_packed/1, xa_compile_air_a64_to_elf_eval/1, xa_compile_air_a64_to_elf_o2/1, xa_compile_air_a64_to_elf/1, xa_air_m4b_data_tstr/3, xa_air_m4b_data_bclos/3, xa_air_m4b_data_z/3, xa_air_m4b_rt_shani_needed_p/1, xa_air_m4b_rt_data_scalars/1, xa_air_m4b_rt_data_cstrs/1, xa_rt_detect_avx512_onto/1, xa_rt_detect_calls_onto/2, xa_rt_detect_defs_onto/2, xa_rt_detect_sse41_onto/1, xa_rt_x64_detect_sse41_onto/1, xa_air_m4b_rt_jsym_strs/3, xa_air_m4b_rt_jsym_ents/3, xa_air_m4b_rt_symtab_onto/2, xa_asm_lbl/2, xa_air_m4b_collect_data_lbls/2, xa_air_m4b_collect_codeacc_lbls/2, xa_air_m4b_collect_udata_lbls/2, xa_air_m4b_rt_data_opts_tbl/3, xa_air_m4b_rt_data_opts/2, xa_air_m4b_rt_data_shaken_tbl/4, xa_air_m4b_rt_data_shaken/3, xa_air_m4b_rt_data_pal/0, xa_air_m4b_rt_data_pal_for/1, xa_m4b_data_objs_from_parts/4, xa_m4b_ir_top_labels/4, xa_m4b_sha256_hex/1, xa_m4b_jtbls_to_map/2, xa_m4b_fmt_user_mir_irs/6, xa_m4b_build_rt_air_v1/1, xa_m4b_apply_zero_stub_lbls/2, xa_m4b_verify_grounding/1]).
 
 %% Compile each AIR-L function through the x86-64 backend as the shipped build does (peephole, normalize), returning
 %% the reversed list of per-function instruction chunks.
@@ -18,13 +18,6 @@ xa_air_lean_code_loop(Funcs, FnLblMap, DataMap, Cmod, Acc) ->
                     Opt = xa_peephole_for_mod(al_nth(0, Payload), NewCmod),
                     xa_air_lean_code_loop(al_cdr(Funcs), FnLblMap, DataMap, NewCmod, al_cons(xa_norm_insts(Opt), Acc))
             end
-    end.
-
-%% Concatenate reversed per-function chunks into one forward instruction stream.
-xa_air_lean_concat_rev(Chunks, Acc) ->
-    case (Chunks =:= nil orelse Chunks =:= []) of
-        true -> Acc;
-        false -> xa_air_lean_concat_rev(al_cdr(Chunks), xa_append_fast(al_car(Chunks), Acc))
     end.
 
 %% Record every string operand of insts as a referenced name and every `(0 lbl)` as a defined label, returning
@@ -79,7 +72,7 @@ xa_dump_air_lean_core(Forms, O2) ->
     Lfuncs = xa_air_mod_funcs(Lmod),
     FnLblMap = xa_air_reg_lifted_lams_loop(Lfuncs, FnLblMap0, 0),
     Cmod0b = xa_air_emit_lam_clos(Lfuncs, FnLblMap, TopFn, Cmod0),
-    Code = xa_air_lean_concat_rev(xa_air_lean_code_loop(Lfuncs, FnLblMap, DataMap, Cmod0b, nil), nil),
+    Code = xa_air_rt_w1d_concat_rev(xa_air_lean_code_loop(Lfuncs, FnLblMap, DataMap, Cmod0b, nil), nil),
     Sets = xa_air_lean_label_sets(Code, #{}, #{}),
     Seed = xa_air_lean_seed_ext(maps:keys(al_car(Sets)), al_cdr(Sets), 71303168, nil),
     Rel = xa_relax_code_chunk(Code, xa_elf_code_off(), 4194304, Seed),
@@ -946,7 +939,7 @@ xa_comp_tmpl_materialize_pieces(Index, Starts) ->
     end.
 
 %% Direct-streaming template label decoder inserting `(label -> vbase + pos + off)` straight into `gtbl`
-%% (preserving first-definition precedence identically to `xa-par-shift-defs`).
+%% (preserving first-definition precedence identically to `xa-rt-bss-bind-labels`).
 % local
 xa_comp_tmpl_defs_direct(Lut, S, I, End, Dict, Labels, Vbase, Pos, Gtbl) ->
     case ((I >= End) orelse (not (al_at(S, I) =:= 33))) of
@@ -1732,7 +1725,7 @@ xa_comp_rt_live_w1n(Visited, Acc, Em) ->
         true ->
             xa_comp_rt_add_raw(
                 "rt_d_f64_pow10",
-                xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_f64_pow10_list(), nil),
+                xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_f64_pow10_list(), nil),
                 Visited,
                 al_car(S1),
                 al_cdr(S1)
@@ -1743,7 +1736,7 @@ xa_comp_rt_live_w1n(Visited, Acc, Em) ->
         true ->
             xa_comp_rt_add_raw(
                 "rt_d_w1n_ryu_hot_pos",
-                xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_ryu_hot(0, 1, 1, nil, nil), nil),
+                xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_ryu_hot(0, 1, 1, nil, nil), nil),
                 Visited,
                 al_car(S2),
                 al_cdr(S2)
@@ -1754,7 +1747,7 @@ xa_comp_rt_live_w1n(Visited, Acc, Em) ->
         true ->
             xa_comp_rt_add_raw(
                 "rt_d_w1n_ryu_hot_inv",
-                xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_ryu_hot(0, 1, 1, true, nil), nil),
+                xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_ryu_hot(0, 1, 1, true, nil), nil),
                 Visited,
                 al_car(S3),
                 al_cdr(S3)
@@ -1765,7 +1758,7 @@ xa_comp_rt_live_w1n(Visited, Acc, Em) ->
         true ->
             xa_comp_rt_add_raw(
                 "rt_d_ryu_pow10_u64",
-                xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_pow10_u64_list(), nil),
+                xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_pow10_u64_list(), nil),
                 Visited,
                 al_car(S4),
                 al_cdr(S4)
@@ -1776,7 +1769,7 @@ xa_comp_rt_live_w1n(Visited, Acc, Em) ->
         true ->
             xa_comp_rt_add_raw(
                 "rt_d_w1n_p5div",
-                xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_p5div_list(0, 1, 1, nil), nil),
+                xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_p5div_list(0, 1, 1, nil), nil),
                 Visited,
                 al_car(S5),
                 al_cdr(S5)
@@ -1787,7 +1780,7 @@ xa_comp_rt_live_w1n(Visited, Acc, Em) ->
         true ->
             xa_comp_rt_add_raw(
                 "rt_d_ryu_p5",
-                xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_p5_list_loop(26, 1, nil), nil),
+                xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_p5_list_loop(26, 1, nil), nil),
                 Visited,
                 al_car(S6),
                 al_cdr(S6)
@@ -1798,7 +1791,7 @@ xa_comp_rt_live_w1n(Visited, Acc, Em) ->
         true ->
             xa_comp_rt_add_raw(
                 "rt_d_ryu_bsp",
-                xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_ryu_bsp_list(), nil),
+                xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_ryu_bsp_list(), nil),
                 Visited,
                 al_car(S7),
                 al_cdr(S7)
@@ -1809,7 +1802,7 @@ xa_comp_rt_live_w1n(Visited, Acc, Em) ->
         true ->
             xa_comp_rt_add_raw(
                 "rt_d_ryu_binv",
-                xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_ryu_binv_list(), nil),
+                xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_ryu_binv_list(), nil),
                 Visited,
                 al_car(S8),
                 al_cdr(S8)
@@ -1820,7 +1813,7 @@ xa_comp_rt_live_w1n(Visited, Acc, Em) ->
         true ->
             xa_comp_rt_add_raw(
                 "rt_d_ryu_csp",
-                xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_ryu_csp_list(), nil),
+                xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_ryu_csp_list(), nil),
                 Visited,
                 al_car(S9),
                 al_cdr(S9)
@@ -1831,7 +1824,7 @@ xa_comp_rt_live_w1n(Visited, Acc, Em) ->
         true ->
             xa_comp_rt_add_raw(
                 "rt_d_ryu_cinv",
-                xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_ryu_cinv_list(), nil),
+                xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_ryu_cinv_list(), nil),
                 Visited,
                 al_car(S10),
                 al_cdr(S10)
@@ -2501,7 +2494,7 @@ xa_air_split_chunks_loop(Items, K, Nworkers, Q, R, Id0, IdStep, A1, A2, A3, A4, 
     true -> 1;
     false -> 0
 end),
-            Pr = xa_take_drop(Items, Ck, nil),
+            Pr = xa_be_a64_par_take_drop(Items, Ck, nil),
             Task = [(Id0 + ((K + 1) * IdStep)), al_car(Pr), A1, A2, A3, A4, A5],
             xa_air_split_chunks_loop(
                 al_cdr(Pr),
@@ -2679,7 +2672,7 @@ xa_air_append_chunk_code(Cres, Vbase, Sst) ->
     Rels = al_nth(3, Cres),
     Sdefs = al_nth(4, Cres),
     Cvbase = al_wrap((Vbase + Pos0a)),
-    Gtbl1 = xa_par_shift_defs(Sdefs, Cvbase, al_nth(1, Sst)),
+    Gtbl1 = xa_rt_bss_bind_labels(Sdefs, Cvbase, al_nth(1, Sst)),
     Acc1 = case (Plen =:= 0) of
         true -> Acc0a;
         false -> al_cons(al_vec([Pvec, Plen, Rels, Cvbase]), Acc0a)
@@ -3214,20 +3207,6 @@ xa_air_m4b_collect_udata_lbls(Udata, M) ->
             end
     end.
 
-%% True when runtime `.data` label `nm` must be retained for `live-lbls` (referenced, zero-file-byte BSS buffer,
-%% `rt_clo_*`, or `rt_jit_symtab`).
-% local
-xa_air_m4b_rt_data_keep_lbl_p(Nm, LiveLbls) ->
-    case xa_sb_has_p(Nm, LiveLbls) of
-        AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
-        _ ->
-            case xa_rt_bss_buffer_p(Nm) of
-                AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
-                _ ->
-                    ((Nm =:= "rt_jit_symtab") orelse ((al_len(Nm) >= 7) andalso (al_sub(Nm, 0, 7) =:= "rt_clo_")))
-            end
-    end.
-
 %% Merge an incoming alignment directive `it` onto `pend-align`, keeping the stricter alignment (`51` > `50`).
 % local
 xa_air_m4b_merge_align(PendAlign, It) ->
@@ -3282,7 +3261,7 @@ xa_air_m4b_shake_rt_data_loop(Xs, LiveLbls, Pin, Keep, PendAlign, Acc) ->
                                 true -> xa_air_m4b_shake_rt_data_loop(al_cdr(Xs), LiveLbls, roots, true, nil, al_cons(It, AccA));
                                 false -> case (Nm =:= "rt_cli_argc") of
                                     true -> xa_air_m4b_shake_rt_data_loop(al_cdr(Xs), LiveLbls, semi, true, nil, al_cons(It, AccA));
-                                    false -> case al_truthy(xa_air_m4b_rt_data_keep_lbl_p(Nm, LiveLbls)) of
+                                    false -> case al_truthy(xa_be_a64_rt_data_keep_lbl_p(Nm, LiveLbls)) of
                                         true -> xa_air_m4b_shake_rt_data_loop(al_cdr(Xs), LiveLbls, nil, true, nil, al_cons(It, AccA));
                                         false -> xa_air_m4b_shake_rt_data_loop(al_cdr(Xs), LiveLbls, nil, nil, nil, Acc)
                                     end
@@ -4714,14 +4693,6 @@ xa_m4b_reencode_rt_loop(RtItems, Index, O2P, Tbl, RefM, Acc) ->
             xa_m4b_reencode_rt_loop(al_cdr(RtItems), Index, O2P, Tbl, al_cdr(Pr), al_cons(al_car(Pr), Acc))
     end.
 
-%% Build kept runtime routine name set map from `rt-items` (`((nm st) ...)`).
-% local
-xa_m4b_rt_kept_map(RtItems, M) ->
-    case (RtItems =:= nil orelse RtItems =:= []) of
-        true -> M;
-        false -> xa_m4b_rt_kept_map(al_cdr(RtItems), al_put(M, al_nth(0, al_car(RtItems)), true))
-    end.
-
 %% Extract `(stub-name stub-va)` pairs for every top-level label in `ir` from `tbl1`.
 % local
 xa_m4b_collect_stub_vas(Ir, Tbl1, Seen, Acc) ->
@@ -4814,7 +4785,7 @@ xa_m4b_pin_tramp_mask(CliMainP, Tbl) ->
 %% and resolve against `tbl`, returning `((tramp-len tramp-sha256 stub-vas) . ref-m)`.
 % local
 xa_m4b_pin_stubs(CliMainP, RtItems, Tbl, Vbase, RefM) ->
-    RtKept = xa_m4b_rt_kept_map(RtItems, #{}),
+    RtKept = xa_air_sroa_defs_dsts(RtItems, #{}),
     TrampIr = xa_air_m4b_trampoline_ir_mask(xa_m4b_pin_tramp_mask(CliMainP, Tbl)),
     StubIr = xa_air_m4b_nonjit_stubs_ir(RtKept),
     Code0 = xa_elf_code_off(),
@@ -4831,14 +4802,6 @@ xa_m4b_pin_stubs(CliMainP, RtItems, Tbl, Vbase, RefM) ->
     S0 = xa_m4b_collect_stub_vas(TrampIr, Tbl1, #{}, nil),
     S1 = xa_m4b_collect_stub_vas(StubIr, Tbl1, #{}, nil),
     al_cons([al_wrap((al_nth(0, Sst1) - Code0)), xa_m4b_sha256_hex(Bs), xa_append_fast(S0, S1)], RefM1).
-
-%% Convert `(lbl . off)` pairs from `xa-rt-bss-split` into `(lbl off)` lists for S-expression serialization.
-% local
-xa_m4b_bss_pairs_to_lists(Ps, Acc) ->
-    case (Ps =:= nil orelse Ps =:= []) of
-        true -> lists:reverse(Acc);
-        false -> xa_m4b_bss_pairs_to_lists(al_cdr(Ps), al_cons([al_car(al_car(Ps)), al_cdr(al_car(Ps))], Acc))
-    end.
 
 %% Validate that `ps` is a proper list of `(id . str)` pairs with non-negative integer ids and string values.
 % local
@@ -4879,17 +4842,6 @@ xa_m4b_init_pairs_to_map(Ps, M) ->
         false -> xa_m4b_init_pairs_to_map(al_cdr(Ps), al_put(M, al_cdr(al_car(Ps)), al_car(al_car(Ps))))
     end.
 
-%% True when `ufns` contains a verified user function with label `flbl`.
-% local
-xa_m4b_ufn_has_p(Ufns, Flbl) ->
-    case (Ufns =:= nil orelse Ufns =:= []) of
-        true -> nil;
-        false -> case (al_nth(0, al_car(Ufns)) =:= Flbl) of
-            true -> true;
-            false -> xa_m4b_ufn_has_p(al_cdr(Ufns), Flbl)
-        end
-    end.
-
 %% Regenerate `xa_init_program` bytes from validated `init-args` using the trusted init generator and resolve against `tbl`.
 %% Returns `((init-va init-len init-sha256) . ref-m)`.
 % local
@@ -4912,7 +4864,7 @@ xa_m4b_pin_init(InitArgs, Ufns, O2P, Tbl, Vbase, RefM) ->
                     is_list(TopFn) andalso
                     ((HasTop =:= nil orelse HasTop =:= []) orelse (HasTop =:= true)))) of
                     true -> error("invalid init-args header fields");
-                    false -> case (al_truthy(HasTop) andalso (not al_truthy(xa_m4b_ufn_has_p(Ufns, ("xfn_" ++ TopFn))))) of
+                    false -> case (al_truthy(HasTop) andalso (not al_truthy(xa_air_attr_has_key_p(Ufns, ("xfn_" ++ TopFn))))) of
                         true -> error(("init-args top-fn is not a verified user function: " ++ TopFn));
                         false -> case (not (al_truthy(xa_m4b_init_pairs_ok_p(Symord)) andalso
                             al_truthy(xa_m4b_init_pairs_ok_p(Bigord)) andalso
@@ -4999,7 +4951,7 @@ xa_m4b_verify_grounding(Req) ->
     Rtdsz = al_car(al_cdr(Prd)),
     RtFbObjs = lists:reverse(xa_m4b_data_objs_walk(al_car(Prd), 0, Datavaddr, nil, 0, nil)),
     RtBssSize = al_car(al_cdr(RtSplit)),
-    RtBssLbls = xa_m4b_bss_pairs_to_lists(al_cdr(al_cdr(RtSplit)), nil),
+    RtBssLbls = xa_ffi_cb_params_2list(al_cdr(al_cdr(RtSplit)), nil),
     RtFbBytes = xa_chunks_to_bytes(lists:reverse(xa_pass2_raw_loop(al_car(RtSplit), 0, Datavaddr, Tbl, nil))),
     RtFbSha = xa_m4b_sha256_hex(RtFbBytes),
     [

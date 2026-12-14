@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 167 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 164 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -652,26 +652,6 @@ function xaBeX64ShLocs(moves, acc) {
   }
 }
 
-/** True when any key in `ks` is in `m`. */
-function xaBeX64ShAnyKeyP(ks, m) {
-  if ((ks === null)) {
-    return null;
-  } else if (m.has(head(ks))) {
-    return true;
-  } else {
-    return xaBeX64ShAnyKeyP(tail(ks), m);
-  }
-}
-
-/** Add every key in `ks` to `m`. */
-function xaBeX64ShPutKeys(ks, m) {
-  if ((ks === null)) {
-    return m;
-  } else {
-    return xaBeX64ShPutKeys(tail(ks), mapPut(m, head(ks), true));
-  }
-}
-
 /** Map each local label to its instruction index. */
 // local
 /** @param {ReadonlyMap<unknown, unknown>} m @unique m: !map @returns {ReadonlyMap<unknown, unknown>} */
@@ -917,9 +897,9 @@ function xaBeX64ShCollect(iv, i, n, lblPos, callArityM, safeMin, gcLo, hasSeteP,
         ((fm & xaBeX64ShMovesWmask(head(sb), 0n)) === 0n) &&
         al_truthy(xaBeX64ShMovesSafeP(head(sb), safeMin)) &&
         (!(al_truthy(xaBeX64ShGuardHazardP(iv, al_wrap((i - 1n)), head(sb), hasSeteP)))) &&
-        (!(al_truthy(xaBeX64ShAnyKeyP(ks, touched)))) &&
+        (!(al_truthy(xaAirSroaAnyInP(ks, touched)))) &&
         al_truthy(xaBeX64ShMovesDeadP(head(sb), iv, n, lblPos, al_wrap((i + 1n)), callArityM, gcLo)))) {
-        return xaBeX64ShCollect(iv, al_wrap((i + 1n)), n, lblPos, callArityM, safeMin, gcLo, hasSeteP, xaBeX64ShPutKeys(ks, touched), cons([al_wrap((i - 1n)), i, head(sb), tail(sb)], acc));
+        return xaBeX64ShCollect(iv, al_wrap((i + 1n)), n, lblPos, callArityM, safeMin, gcLo, hasSeteP, xaObjX64StrSet(ks, touched), cons([al_wrap((i - 1n)), i, head(sb), tail(sb)], acc));
       } else {
         return xaBeX64ShCollect(iv, al_wrap((i + 1n)), n, lblPos, callArityM, safeMin, gcLo, hasSeteP, touched, acc);
       }
@@ -1248,7 +1228,7 @@ function xaBeX64SteadyPrescan(xs, prev, stubs, jccs, flags) {
   if ((xs === null)) {
     if ((pairp(jccs) &&
       pairp(stubs) &&
-      al_truthy(xaBeX64ShAnyKeyP(jccs, xaBeX64ShPutKeys(stubs, new Map()))))) {
+      al_truthy(xaAirSroaAnyInP(jccs, xaObjX64StrSet(stubs, new Map()))))) {
       return (flags | 1n);
     } else {
       return flags;
@@ -1369,7 +1349,7 @@ function xaBeX64SteadyPeep(ir, fr, hasFpGetP, callArityM, safeMin, cmodOut) {
 
 /**
  * Runtime helpers `xa-be-x64-rt-tailcall` may tail-jump to: single-value allocators whose only failure, out of
- * memory, is a fatal exit (mirroring `xa-be-a64-tco-rt-ok-p`). Raising helpers (`rt_b_vec_ref`, `rt_add2`, ...)
+ * memory, is a fatal exit (shared with AArch64 TCO). Raising helpers (`rt_b_vec_ref`, `rt_add2`, ...)
  * stay calls so runtime backtraces preserve the calling frame.
  */
 function xaBeX64TcoRtOkP(lbl) {
@@ -2070,7 +2050,7 @@ function xaBeX64NzcDiffP(ins, v, k, vFixP) {
   const bV = (al_eq(xaAirVOpTag(b), sym("var")) && al_equal(xaAirVOpArg1(b), v));
   const aK = (al_eq(xaAirVOpTag(a), sym("imm-i")) && al_bool((xaAirVOpArg1(a) === k)));
   const bK = (al_eq(xaAirVOpTag(b), sym("imm-i")) && al_bool((xaAirVOpArg1(b) === k)));
-  if ((!(al_equal(al_str(xaAirVDstType(head(xaAirInstDsts(ins)))), "i64")))) {
+  if ((!(al_equal(al_str(xaAirVParamType(head(xaAirInstDsts(ins)))), "i64")))) {
     return null;
   } else if (al_equal(op, "l.xor")) {
     return al_or((al_truthy(aV) ? bK : null), () => (al_truthy(bV) ? aK : null));
@@ -2124,7 +2104,7 @@ function xaBeX64NzcScan(insts, i, n, v, k, vFixP, nzs, res) {
       return xaBeX64NzcScan(insts, al_wrap((i + 1n)), n, v, k, vFixP, nzs, res);
     } else if ((al_equal(al_str(xaAirInstOp(ins)), "l.ctz") &&
       al_eq(xaAirVOpTag(a), sym("var")) &&
-      al_equal(al_str(xaAirVDstType(d)), "i64") &&
+      al_equal(al_str(xaAirVParamType(d)), "i64") &&
       nzs.has(xaAirVOpArg1(a)))) {
       return xaBeX64NzcScan(insts, al_wrap((i + 1n)), n, v, k, vFixP, nzs, mapPut(res, xaAirVDstName(d), true));
     } else if (al_truthy(xaBeX64NzcDiffP(ins, v, k, vFixP))) {
@@ -2372,7 +2352,7 @@ function xaBeX64RmwAt(insts, i, n, ctx, m) {
   const ds = xaAirInstDsts(ld);
   if ((!(pairp(ds) &&
     (tail(ds) === null) &&
-    al_equal(al_str(xaAirVDstType(head(ds))), "i64") &&
+    al_equal(al_str(xaAirVParamType(head(ds))), "i64") &&
     al_truthy(xaBeX64RmwMemP(ld, "l.load", null, null))))) {
     return m;
   } else {
@@ -2388,7 +2368,7 @@ function xaBeX64RmwAt(insts, i, n, ctx, m) {
     const a = ((k >= 0n) ? xaAirVInstAt(insts, k) : null);
     const ads = ((a === null) ? null : xaAirInstDsts(a));
     const nw = (
-      (pairp(ads) && (tail(ads) === null) && al_equal(al_str(xaAirVDstType(head(ads))), "i64"))
+      (pairp(ads) && (tail(ads) === null) && al_equal(al_str(xaAirVParamType(head(ads))), "i64"))
         ? xaAirVDstName(head(ads))
         : null
     );
@@ -2615,7 +2595,7 @@ function xaBeX64EmitFnBodySvTd(airLFn, raRes, locMap, vmap, fr, fnLblMap, dataMa
     useCntM,
     bjoinM,
     xaBeX64FtAlignM(head(layout), blks, bmap, tail(layout)),
-    xaBeX64SavePlanMap(xaAirRaResSavePlan(raRes), new Map()),
+    xaBeLeafUtAlMap(xaAirRaResSavePlan(raRes), new Map()),
     jtblBlkM,
     td,
     xaBeX64NzCtzMap(airLFn),
@@ -2717,7 +2697,7 @@ function xaBeX64EmitFnBodySvTd(airLFn, raRes, locMap, vmap, fr, fnLblMap, dataMa
       : (() => {
         const noEhDbg = (
           al_bool((dbgM === null)) &&
-          al_bool((!(al_truthy(xaBeX64FnHasHandlerP(blks, 0n, xaAirVNblks(blks))))))
+          al_bool((!(al_truthy(xaAirRaBlocksHaveHandlerP(blks, 0n, xaAirVNblks(blks))))))
         );
         const rets = xaAirFnRets(airLFn);
         const sr0 = (
@@ -3586,18 +3566,6 @@ function xaBeX64PpHbmPickReg(cands, sm, um) {
 }
 
 // local
-/** @param {bigint} bcm @returns {bigint} */
-function xaBeX64PpHbmPickCm(cands, cm, bcm) {
-  if ((cands === null)) {
-    return -1n;
-  } else if ((cm.has(head(cands)) && ((bcm & al_wrap((1n << (head(cands) & 63n)))) === 0n))) {
-    return head(cands);
-  } else {
-    return xaBeX64PpHbmPickCm(tail(cands), cm, bcm);
-  }
-}
-
-// local
 /** @param {bigint} kreg @param {bigint} retMask */
 function xaBeX64PpHbmRw(xs, kreg, kv, cval, lblToBid, liveInM, retMask, acc) {
   if ((xs === null)) {
@@ -4031,7 +3999,7 @@ function xaBeX64PpHoistBtMask(ir, noMvRetP) {
               const fr = ((kv === null) ? -1n : xaBeX64PpHbmPickReg([14n, 15n, 3n, 12n, 13n], sm, nth(0n, sc)));
               const cr = (
                 ((fr < 0n) && (!(kv === null)) && (bc >= 5n) && (al_wrap((2n * bc)) > nth(3n, sc)))
-                  ? xaBeX64PpHbmPickCm([3n, 14n, 15n, 12n, 13n, 0n, 1n, 2n, 8n, 9n, 10n], cm, nth(2n, sc))
+                  ? xaBeX64PpHbmPickReg([3n, 14n, 15n, 12n, 13n, 0n, 1n, 2n, 8n, 9n, 10n], cm, nth(2n, sc))
                   : -1n
               );
               const kreg = ((fr >= 0n) ? fr : cr);

@@ -936,12 +936,12 @@ template <typename C> inline auto al_reverse(const C& xs) {
   if (al_is_null(evs)) {
     return al_reverse(al_cons(al_cons(p, xa_dwc_pk(int64_t{4}, int64_t{21}, int64_t{0})), acc));
   } else if (al_head(al_head(evs)) == p) {
-    return xa_dwc_rev_onto(
+    return xa_obj_wasm_bs(
       al_cons(al_cons(p, xa_dwc_pk(int64_t{4}, int64_t{21}, int64_t{0})), acc),
       al_tail(evs)
     );
   } else if (al_head(al_head(evs)) > p) {
-    return xa_dwc_rev_onto(
+    return xa_obj_wasm_bs(
       al_cons(al_cons(p, xa_dwc_pk(int64_t{4}, int64_t{21}, int64_t{0})), acc),
       evs
     );

@@ -86,7 +86,7 @@
 
 ;; Parses one field item into `(key req rawT)`, rejecting malformed shapes and non-keyword keys.
 (def xa-rec-parse-field (it)
-  (if (or (null (pairp it)) (null (xa-proper-list-p it)))
+  (if (or (null (pairp it)) (null (xa-asm-proper-list-p it)))
     (xa-rec-malformed it)
     (let ((n (xa-list-len it))
           (k (car it)))
@@ -156,12 +156,6 @@
     (error "Type error: record type nests deeper than 16 levels")
     t))
 
-;; Key names of a field list, in order.
-(def xa-rec-field-keys (fields acc)
-  (if (null fields)
-    (reverse acc)
-    (xa-rec-field-keys (cdr fields) (cons (car (car fields)) acc))))
-
 ;; Joins key names with `", "` for diagnostics (`:host, :port`).
 (def xa-rec-join-keys (ks acc)
   (cond
@@ -209,7 +203,7 @@
        (if (equal (nth 0 pr) "vec")
          (list (xa-rec-low-sym (car typ)) (car (xa-rec-canon-list (list (nth 1 pr)) tpctx depth nil)) (xa-rec-low-sym-or (nth 2 pr)))
          (list (xa-rec-low-sym (car typ)) (xa-rec-low-sym-or (nth 2 pr))))))
-    ((and (pairp typ) (xa-proper-list-p typ)) (xa-rec-canon-list typ tpctx depth nil))
+    ((and (pairp typ) (xa-asm-proper-list-p typ)) (xa-rec-canon-list typ tpctx depth nil))
     (t typ)))
 
 ;; A length argument kept verbatim (lowercased when it is a symbolic length parameter, never erased: the shared
@@ -340,7 +334,7 @@
      (let* ((x (car stk))
             (pr (xa-vecn-parse x))
             (nm (if (null pr) nil (xa-vecn-len-sym-name (nth 2 pr)))))
-       (xa-rec-len-names (xa-rev-prepend-safe x (cdr stk)) (if (null nm) acc (xa-avl-put nm t acc)))))))
+       (xa-rec-len-names (xa-ffi-push-any x (cdr stk)) (if (null nm) acc (xa-avl-put nm t acc)))))))
 
 ;;; ---------------------------------------------------------------------------
 ;;; Section 3: FNV-1a predicate naming
@@ -455,18 +449,11 @@
 (def xa-rec-mono-get (c k)
   (if (null (xa-typ-rec-code-p c))
     0
-    (let ((f (xa-rec-field-of (xa-rec-code-fields c) k)))
+    (let ((f (xa-air-opt-bw-head-group (xa-rec-code-fields c) k)))
       (if (or (null f) (null (nth 1 f)))
         0
         (let ((fc (xa-rec-field-code (nth 2 f))))
           (if (null (xa-sym-members-mono fc)) 0 fc))))))
-
-;; Field of key `k` in a parsed field list, or nil.
-(def xa-rec-field-of (fields k)
-  (cond
-    ((null fields) nil)
-    ((equal (car (car fields)) k) (car fields))
-    (t (xa-rec-field-of (cdr fields) k))))
 
 ;; Parsed record `(fields open-p rowvar unique-p)` of a record code: one canonical read and one in-order field pass
 ;; (xa-rec-push-field), shared by the field, open-flag and guard readers below.
@@ -497,7 +484,7 @@
     ((xa-typ-rec-code-p c) (cons c stk))
     ((and (stringp c) (>= (len c) 8) (string-eq-at c 0 "opt:rec:")) (cons (sub c 4 (len c)) stk))
     ((and (pairp c) (or (eq (car c) 'or) (eq (car c) 'or-inf)))
-     (if (xa-proper-list-p (cdr c)) (xa-rec-codes-push-list (cdr c) stk) stk))
+     (if (xa-asm-proper-list-p (cdr c)) (xa-rec-codes-push-list (cdr c) stk) stk))
     ((and (pairp c) (eq (car c) 'opt))
      (let ((d (cdr c)))
        (if (and (pairp d) (null (cdr d)) (not (symbolp (car d))))
@@ -532,7 +519,7 @@
     (let ((hit (xa-sb-get-val (car names) ft)))
       (xa-rec-sig-codes (cdr names) ft
         (if (pairp hit)
-          (xa-rec-codes-push (cdr hit) (if (xa-proper-list-p (car hit)) (xa-rec-codes-push-list (car hit) stk) stk))
+          (xa-rec-codes-push (cdr hit) (if (xa-asm-proper-list-p (car hit)) (xa-rec-codes-push-list (car hit) stk) stk))
           stk)))))
 
 ;; Inserts string `s` into sorted list `xs`.
@@ -632,13 +619,9 @@
     ((null (pairp items)) rem)
     ((and (symbolp (car items)) (not (null (car items))) (equal (string-downcase (str (car items))) "&open"))
      (if (and (pairp (cdr items)) (symbolp (car (cdr items)))) (cons (cons (car (cdr items)) 'row) rem) rem))
-    ((and (pairp (car items)) (xa-proper-list-p (car items)) (pairp (cdr (car items))))
-     (xa-rec-roles-push (cdr items) (cons (cons (xa-rec-list-last (car items)) nil) rem)))
+    ((and (pairp (car items)) (xa-asm-proper-list-p (car items)) (pairp (cdr (car items))))
+     (xa-rec-roles-push (cdr items) (cons (cons (xa-word-ziv-last (car items)) nil) rem)))
     (t (xa-rec-roles-push (cdr items) rem))))
-
-;; Last element of a non-empty proper list.
-(def xa-rec-list-last (xs)
-  (if (null (cdr xs)) (car xs) (xa-rec-list-last (cdr xs))))
 
 ;; Raises when a header name is used both as a row variable (`" row:<n>"` entries of the role scan) and as a value
 ;; type or a vector length in one signature.
@@ -693,13 +676,7 @@
 
 ;; Raw field types of a record form, in canonical order (used by the surface walkers).
 (def xa-rec-raw-field-types (typ)
-  (xa-rec-raw-field-types-loop (xa-rec-p-fields (xa-rec-parse typ)) nil))
-
-;; Worker of `xa-rec-raw-field-types`.
-(def xa-rec-raw-field-types-loop (fields acc)
-  (if (null fields)
-    (reverse acc)
-    (xa-rec-raw-field-types-loop (cdr fields) (cons (nth 2 (car fields)) acc))))
+  (xa-mpat-field-subs (xa-rec-p-fields (xa-rec-parse typ)) nil))
 
 ;; Interface spelling of a raw type: every record form inside it gets its fields sorted by key (row variable and
 ;; field spellings kept), so reordering a record's fields in the source leaves the export interface text unchanged.
@@ -713,7 +690,7 @@
              ((not (null (xa-rec-p-row pr))) (list '&open (string-to-symbol (xa-rec-p-row pr))))
              ((xa-rec-p-open pr) (list '&open))
              (t nil))))))
-    ((and (pairp typ) (xa-proper-list-p typ) (not (xa-rec-sym-is-p (car typ) "quote")))
+    ((and (pairp typ) (xa-asm-proper-list-p typ) (not (xa-rec-sym-is-p (car typ) "quote")))
      (xa-rec-sort-raw-list typ nil))
     (t typ)))
 
@@ -751,7 +728,7 @@
     acc
     (let ((f (car forms)))
       (if (and (pairp f) (symbolp (car f)) (equal (string-downcase (str (car f))) "type")
-               (xa-proper-list-p f) (equal (xa-list-len f) 3))
+               (xa-asm-proper-list-p f) (equal (xa-list-len f) 3))
         (xa-rec-collect-aliases (cdr forms) (xa-rec-alias-entry (nth 1 f) (nth 2 f) acc))
         (xa-rec-collect-aliases (cdr forms) acc)))))
 
@@ -761,8 +738,8 @@
   (cond
     ((and (symbolp hdr) (not (null hdr)) (or (xa-rec-type-p tgt) (and (symbolp tgt) (not (null tgt)))))
      (xa-avl-put (string-downcase (str hdr)) tgt acc))
-    ((and (pairp hdr) (xa-proper-list-p hdr) (symbolp (car hdr)) (not (null (car hdr))) (pairp (cdr hdr))
-          (or (xa-rec-type-p tgt) (and (symbolp tgt) (not (null tgt))) (and (pairp tgt) (xa-proper-list-p tgt))))
+    ((and (pairp hdr) (xa-asm-proper-list-p hdr) (symbolp (car hdr)) (not (null (car hdr))) (pairp (cdr hdr))
+          (or (xa-rec-type-p tgt) (and (symbolp tgt) (not (null tgt))) (and (pairp tgt) (xa-asm-proper-list-p tgt))))
      (xa-avl-put (string-downcase (str (car hdr))) (list " ?palias" (xa-rec-hdr-params (cdr hdr) nil) tgt) acc))
     (t acc)))
 
@@ -788,7 +765,7 @@
     ((and (symbolp x) (not (null x)))
      (let ((e (xa-sb-get-val (string-downcase (str x)) ratab)))
        (if (xa-rec-palias-p e) nil (xa-rec-refine-target-loop e ratab (+ n 1)))))
-    ((and (pairp x) (xa-proper-list-p x) (symbolp (car x)) (not (null (car x))))
+    ((and (pairp x) (xa-asm-proper-list-p x) (symbolp (car x)) (not (null (car x))))
      (xa-rec-refine-target-loop (xa-rec-palias-app (xa-sb-get-val (string-downcase (str (car x))) ratab) (cdr x)) ratab (+ n 1)))
     (t nil)))
 
@@ -800,12 +777,8 @@
 ;; entry or the arity differs.
 (def xa-rec-palias-app (e args)
   (if (and (xa-rec-palias-p e) (equal (xa-list-len (nth 1 e)) (xa-list-len args)))
-    (xa-rec-psubst (nth 2 e) (xa-rec-zip-env (nth 1 e) args nil))
+    (xa-rec-psubst (nth 2 e) (xa-ta-bind-submap (nth 1 e) args nil))
     nil))
-
-;; Lookup table parameter name -> type argument.
-(def xa-rec-zip-env (ps args acc)
-  (if (or (null ps) (null args)) acc (xa-rec-zip-env (cdr ps) (cdr args) (xa-avl-put (car ps) (car args) acc))))
 
 ;; Raw type `x` with every parameter symbol bound in `env` replaced by its argument (a row name after `&open`
 ;; stays verbatim, so the record form always parses).
@@ -813,7 +786,7 @@
   (cond
     ((and (symbolp x) (not (null x)) (not (eq x t)) (not (null (xa-sb-has-p (string-downcase (str x)) env))))
      (xa-sb-get-val (string-downcase (str x)) env))
-    ((and (pairp x) (xa-proper-list-p x)) (xa-rec-psubst-list x env nil))
+    ((and (pairp x) (xa-asm-proper-list-p x)) (xa-rec-psubst-list x env nil))
     (t x)))
 
 ;; Maps `xa-rec-psubst` over the elements of a raw type application.
@@ -845,10 +818,10 @@
   (cond
     ((null (pairp items)) (xa-rev-prepend acc items))
     ((xa-rec-sym-is-p (car items) "&open") (xa-rev-prepend acc items))
-    ((and (pairp (car items)) (xa-proper-list-p (car items)) (equal (xa-list-len (car items)) 2))
+    ((and (pairp (car items)) (xa-asm-proper-list-p (car items)) (equal (xa-list-len (car items)) 2))
      (xa-rec-strip-ref-items (cdr items) tnames tpset
        (cons (list (car (car items)) (xa-rec-strip-ref (nth 1 (car items)) tnames tpset)) acc)))
-    ((and (pairp (car items)) (xa-proper-list-p (car items)) (equal (xa-list-len (car items)) 3))
+    ((and (pairp (car items)) (xa-asm-proper-list-p (car items)) (equal (xa-list-len (car items)) 3))
      (xa-rec-strip-ref-items (cdr items) tnames tpset
        (cons (list (car (car items)) (nth 1 (car items)) (xa-rec-strip-ref (nth 2 (car items)) tnames tpset)) acc)))
     (t (xa-rec-strip-ref-items (cdr items) tnames tpset (cons (car items) acc)))))
@@ -912,7 +885,7 @@
     (let ((x (car stk)))
       (cond
         ((xa-rec-type-p x) (xa-rec-ref-scan-loop (xa-rec-ref-scan-items (cdr x) (cdr stk)) (+ n 1)))
-        ((and (pairp x) (xa-proper-list-p x) (equal (xa-list-len x) 2) (xa-rec-sym-is-p (car x) "?"))
+        ((and (pairp x) (xa-asm-proper-list-p x) (equal (xa-list-len x) 2) (xa-rec-sym-is-p (car x) "?"))
          (xa-rec-ref-scan-loop (cons (nth 1 x) (cdr stk)) (+ n 1)))
         ((and (> n 0) (xa-ref-spec-maybe-p x)) t)
         (t (xa-rec-ref-scan-loop (cdr stk) (+ n 1)))))))
@@ -921,7 +894,7 @@
 (def xa-rec-ref-scan-items (items stk)
   (cond
     ((null (pairp items)) stk)
-    ((and (pairp (car items)) (xa-proper-list-p (car items)) (>= (xa-list-len (car items)) 2))
+    ((and (pairp (car items)) (xa-asm-proper-list-p (car items)) (>= (xa-list-len (car items)) 2))
      (xa-rec-ref-scan-items (cdr items) (cons (car (reverse (car items))) stk)))
     (t (xa-rec-ref-scan-items (cdr items) stk))))
 
@@ -985,27 +958,13 @@
     ((eq fk 'none) nil)
     (t (xa-air-l-cw-sat-p vk fk))))
 
-;; Entry `(key . kind)` of key `k` in a literal kind's entry list, else nil.
-(def xa-rec-cw-ent (k ents)
-  (cond
-    ((null ents) nil)
-    ((equal (car (car ents)) k) (car ents))
-    (t (xa-rec-cw-ent k (cdr ents)))))
-
-;; Field `(key req fkind)` of key `k` in a closed-world field list, else nil.
-(def xa-rec-cw-field (k fs)
-  (cond
-    ((null fs) nil)
-    ((equal (car (car fs)) k) (car fs))
-    (t (xa-rec-cw-field k (cdr fs)))))
-
 ;; True when the literal entries `ents` satisfy every field of `fs`: a required field present, and each present field's
 ;; value kind passing its guard.
 (def xa-rec-cw-lit-fields-ok-p (fs ents)
   (if (null fs)
     t
     (let* ((f (car fs))
-           (hit (xa-rec-cw-ent (car f) ents)))
+           (hit (xa-air-h2l-trap-find (car f) ents)))
       (cond
         ((null hit) (if (nth 1 f) nil (xa-rec-cw-lit-fields-ok-p (cdr fs) ents)))
         ((xa-rec-cw-val-ok-p (cdr hit) (nth 2 f)) (xa-rec-cw-lit-fields-ok-p (cdr fs) ents))
@@ -1015,7 +974,7 @@
 (def xa-rec-cw-lit-keys-in-p (ents fs)
   (cond
     ((null ents) t)
-    ((null (xa-rec-cw-field (car (car ents)) fs)) nil)
+    ((null (xa-air-h2l-trap-find (car (car ents)) fs)) nil)
     (t (xa-rec-cw-lit-keys-in-p (cdr ents) fs))))
 
 ;; True when every map of literal kind `lk` passes the record predicate of `canon`.
@@ -1075,7 +1034,7 @@
   (if (or (null keys) (not (pairp kinds)) (not (pairp (cdr kinds))))
     (cons 'L ents)
     (xa-rec-cw-lit-kind (cdr keys) (cdr (cdr kinds))
-      (xa-append-fast (xa-rec-cw-drop-ent (car keys) ents nil) (list (cons (car keys) (xa-air-l-cw-k1 (nth 1 kinds))))))))
+      (xa-append-fast (xa-be-a64-csp-ev-xb-drop-acc (car keys) ents nil) (list (cons (car keys) (xa-air-l-cw-k1 (nth 1 kinds))))))))
 
 ;; Kind of a keyword `put` of a value of kind `kv` under key `k` into a map of kind `k0`: a record stays itself when the
 ;; value passes the field's guard (or the key is an extra key of an open record), a literal records the entry, and
@@ -1087,21 +1046,14 @@
       ((eq k0 'bot) 'bot)
       ((and (pairp k0) (eq (car k0) 'M))
        (let* ((tb (xa-rec-cw-fields-memo (nth 1 k0) ctx))
-              (f (xa-rec-cw-field k (cdr tb))))
+              (f (xa-air-h2l-trap-find k (cdr tb))))
          (cond
            ((null f) (if (car tb) k0 "map"))
            ((xa-rec-cw-val-ok-p kv (nth 2 f)) k0)
            (t "map"))))
       ((and (pairp k0) (eq (car k0) 'L))
-       (cons 'L (xa-append-fast (xa-rec-cw-drop-ent k (cdr k0) nil) (list (cons k kv)))))
+       (cons 'L (xa-append-fast (xa-be-a64-csp-ev-xb-drop-acc k (cdr k0) nil) (list (cons k kv)))))
       (t (xa-air-l-cw-bi-kind bn 3 ks)))))
-
-;; Literal entries without key `k`.
-(def xa-rec-cw-drop-ent (k ents acc)
-  (cond
-    ((null ents) (reverse acc))
-    ((equal (car (car ents)) k) (xa-rec-cw-drop-ent k (cdr ents) acc))
-    (t (xa-rec-cw-drop-ent k (cdr ents) (cons (car ents) acc)))))
 
 ;; Kind of a keyword `get` of key `k` from a map of kind `k0`: a required record field's guard kind (nullable for an
 ;; optional field), a literal entry's kind (`nil` when absent), else the builtin's own result kind.
@@ -1110,13 +1062,13 @@
     (cond
       ((eq k0 'bot) 'bot)
       ((and (pairp k0) (eq (car k0) 'M))
-       (let ((f (xa-rec-cw-field k (cdr (xa-rec-cw-fields-memo (nth 1 k0) ctx)))))
+       (let ((f (xa-air-h2l-trap-find k (cdr (xa-rec-cw-fields-memo (nth 1 k0) ctx)))))
          (cond
            ((or (null f) (eq (nth 2 f) 'any) (eq (nth 2 f) 'none)) 'none)
            ((nth 1 f) (nth 2 f))
            (t (xa-air-l-cw-join "nil" (nth 2 f))))))
       ((and (pairp k0) (eq (car k0) 'L))
-       (let ((e (xa-rec-cw-ent k (cdr k0)))) (if (null e) "nil" (cdr e))))
+       (let ((e (xa-air-h2l-trap-find k (cdr k0)))) (if (null e) "nil" (cdr e))))
       (t (xa-air-l-cw-bi-kind bn 2 ks)))))
 
 ;; Run one closed-world record frame (`rput`, `rget`, `rlit`) over kind stack `vs`, returning `(new-stack . ctx)` (the
@@ -1315,10 +1267,6 @@
             (cs (xa-sb-get-val nm callers)))
        (xa-cwh-aff-bfs (cdr wl) (if (null cs) nil (map-keys cs)) callers dm seen acc)))))
 
-;; Resets return kinds of affected defs `xs` to `'bot` while leaving all unaffected entries of `rk` intact.
-(def- xa-cwh-reset-rk (xs rk)
-  (if (null xs) rk (xa-cwh-reset-rk (cdr xs) (xa-sb-put (car xs) 'bot rk))))
-
 ;; Incremental closed-world walk under `hyps`: re-runs `xa-air-l-cw-fix` only on the backward-reachable affected subset
 ;; from `hyps` (reusing `base`'s converged return kinds, caller graph, memo caches, and logs for all unaffected defs).
 (def- xa-cwh-pass-inc (defs sqs ir cands fn-sigs elig hyps base)
@@ -1340,7 +1288,7 @@
           (let ((sctx (vec cands fn-sigs (xa-air-l-cw-init-proofs (map-keys cands) cands (map)) (map) rk0
                         (map) nil nil bcache0 rcache0 eh (map) (map))))
             (xa-air-l-cw-scan-logged defs sqs dm logs0 sctx (map)))
-          (let* ((rk-seed (xa-cwh-reset-rk aff-list rk0))
+          (let* ((rk-seed (xa-air-l-cw-bot-kinds aff-list rk0))
                  (ctx0 (vec cands fn-sigs (map) (map) rk-seed callers0 nil nil bcache0 rcache0 eh (map) (map)))
                  (fx (xa-air-l-cw-fix aff-list aff-set dm ctx0 (fx+ (fx* 8 (xa-list-len names)) 64) logs0))
                  (ctx1 (car fx))
@@ -1450,7 +1398,7 @@
            (f0 (if (and (pairp p) (pairp (cdr p)) (pairp (cdr (cdr p)))) (nth 2 p) nil))
            (h (if (pairp hs) (car hs) nil))
            (nf (cond ((xa-rec-cw-k-p h) (list "kind" "map")) ((equal h "plist") (list "kind" "list")) (t nil)))
-           (add-p (and (not (null nf)) (pairp p) (pairp (cdr p)) (not (xa-air-h2l-bce-mem-fact-p nf f0)))))
+           (add-p (and (not (null nf)) (pairp p) (pairp (cdr p)) (not (xa-air-h2l-bce-mem-p nf f0)))))
       (xa-cwh-map-facts (cdr ps) (if (pairp hs) (cdr hs) nil)
         (cons (if add-p (list (nth 0 p) (nth 1 p) (cons nf f0)) p) acc)))))
 
@@ -1697,7 +1645,7 @@
                 (cons (cons 'tc (cons (str (xa-air-v-op-arg1 (car targs))) (cdr targs))) (cdr ir))))
              (t (cons nil nil)))))))))
 
-(def- xa-air-ptw-has-loop-p (blocks b nb)
+(def xa-air-ptw-has-loop-p (blocks b nb)
   (cond
     ((fx>= b nb) nil)
     ((xa-air-v-has-attr-p (xa-air-blk-attrs (vec-ref blocks b)) "loop-header") t)
@@ -1710,9 +1658,6 @@
         ((null k) (xa-air-ptw-sites-kind (cdr sites) sk))
         ((eq k sk) (xa-air-ptw-sites-kind (cdr sites) k))
         (t 'mix)))))
-
-(def- xa-air-ptw-all-names (fns acc)
-  (if (null fns) acc (xa-air-ptw-all-names (cdr fns) (put acc (xa-air-fn-name (car fns)) t))))
 
 ;; Analyze one function into `#(fn plist avail-ps kind sites callees blkidx rr preds deadf)` or nil.
 (def- xa-air-ptw-analyze-fn (fn all-names)
@@ -1913,10 +1858,6 @@
     st
     (xa-air-ptw-kill-params (cdr params) (xa-air-pwf-kill st (xa-air-v-param-name (car params))))))
 
-(def- xa-air-ptw-merge-params (ks pm st)
-  (if (null ks) st
-    (xa-air-ptw-merge-params (cdr ks) pm (put st (car ks) (get pm (car ks))))))
-
 (def- xa-air-ptw-walk-pass (rpo blocks preds deadf cands ro-fns retp exits entry-st strict-p ok-p ret-k ret-seen)
   (if (or (null rpo) (not ok-p))
     (list ok-p exits ret-k ret-seen)
@@ -1932,7 +1873,7 @@
                        (cdr (xa-air-ptw-join-edges es exits bps entry-st (map) nil strict-p deadf)))
                       (t
                        (let ((jr (xa-air-ptw-join-edges es exits bps (map) (map) t strict-p deadf)))
-                         (xa-air-ptw-merge-params (map-keys (cdr jr)) (cdr jr)
+                         (xa-air-r2m-merge-map (map-keys (cdr jr)) (cdr jr)
                            (xa-air-ptw-kill-params bps (car jr)))))))
                (insts (xa-air-blk-insts blk))
                (xr (xa-air-ptw-xfer-insts insts 0 (xa-air-v-ninsts insts) st0 cands ro-fns retp)))
@@ -2053,11 +1994,6 @@
     (xa-air-ptw-count-var-ops (cdr ops) vnm
       (if (equal (xa-air-pwf-var (car ops)) vnm) (fx+ n 1) n))))
 
-;; Return the integer use count of SSA name `vnm` in `uses`, or 0 when absent.
-(def- xa-air-ptw-use-cnt (uses vnm)
-  (let ((c (get uses vnm)))
-    (if (null c) 0 c)))
-
 (def- xa-air-ptw-expand-cold-fbip (blk b sk b-st uses)
   (let* ((insts (xa-air-blk-insts blk))
          (term (xa-air-blk-term blk))
@@ -2080,7 +2016,7 @@
              (vnm (if (or is-i32 is-u8) (xa-air-pwf-var (nth 1 args)) nil))
              (jops (xa-air-v-op-arg2 (car targs))))
         (if (not (and (or is-i32 is-u8) (not (null vnm)) (not (null b-st)) (eq (xa-air-ptw-vk (get b-st vnm)) sk)
-                      (fx= (xa-air-ptw-use-cnt uses dst) (xa-air-ptw-count-var-ops jops dst 0))))
+                      (fx= (xa-air-ipa-get-cnt uses dst) (xa-air-ptw-count-var-ops jops dst 0))))
           nil
           (let* ((v-op (nth 1 args)) (idx-op (nth 2 args)) (val-op (nth 3 args))
                  (jbn (xa-air-v-op-arg1 (car targs)))
@@ -2167,9 +2103,9 @@
   (let* ((m (xa-air-ptw-match-fbox-cold blk))
          (vnm (if (null m) nil (xa-air-pwf-var (nth 1 m)))))
     (if (or (null m) (not (eq (nth 0 m) sk)) (null vnm) (null b-st) (not (eq (xa-air-ptw-vk (get b-st vnm)) sk))
-            (not (fx= (xa-air-ptw-use-cnt uses (nth 7 m)) 2))
-            (not (fx= (xa-air-ptw-use-cnt uses (nth 8 m)) 1))
-            (not (fx= (xa-air-ptw-use-cnt uses (nth 4 m)) (xa-air-ptw-count-var-ops (nth 6 m) (nth 4 m) 0))))
+            (not (fx= (xa-air-ipa-get-cnt uses (nth 7 m)) 2))
+            (not (fx= (xa-air-ipa-get-cnt uses (nth 8 m)) 1))
+            (not (fx= (xa-air-ipa-get-cnt uses (nth 4 m)) (xa-air-ptw-count-var-ops (nth 6 m) (nth 4 m) 0))))
       nil
       (let* ((is-f64 (eq (nth 0 m) 'f64))
              (v-op (nth 1 m)) (idx-op (nth 2 m)) (fv-op (nth 3 m)) (dst (nth 4 m))
@@ -2268,7 +2204,7 @@
              (vnm (if (fx> w 0) (xa-air-pwf-var (nth 1 args)) nil))
              (jops (xa-air-v-op-arg2 (car targs))))
         (if (not (and (fx> w 0) (not (null vnm)) (not (null b-st)) (eq (xa-air-ptw-vk (get b-st vnm)) 'u8)
-                      (fx= (xa-air-ptw-use-cnt uses dst) (xa-air-ptw-count-var-ops jops dst 0))))
+                      (fx= (xa-air-ipa-get-cnt uses dst) (xa-air-ptw-count-var-ops jops dst 0))))
           nil
           (let* ((v-op (nth 1 args)) (idx-op (nth 2 args)) (val-op (nth 3 args))
                  (jbn (xa-air-v-op-arg1 (car targs)))
@@ -2514,10 +2450,6 @@
       (xa-air-ptw-fresh-params (cdr ps) (fx+ idx 1)
         (cons (list (cat "ptw_p" (str idx)) (xa-air-v-param-type p) (xa-air-v-param-facts p)) acc)))))
 
-(def- xa-air-ptw-param-vars (ps acc)
-  (if (null ps) (reverse acc)
-    (xa-air-ptw-param-vars (cdr ps) (cons (list 'var (xa-air-v-param-name (car ps))) acc))))
-
 (def- xa-air-ptw-shift-blks (blocks i nb off acc)
   (if (fx>= i nb) (reverse acc)
     (let ((b (vec-ref blocks i)))
@@ -2532,7 +2464,7 @@
          (b0 (vec-ref blocks 0))
          (b0n (xa-air-blk-name b0))
          (wps (xa-air-ptw-fresh-params (xa-air-blk-params b0) 0 nil))
-         (wvs (xa-air-ptw-param-vars wps nil))
+         (wvs (xa-air-r16a4-pvars wps nil))
          (plist (vec-ref rec 1))
          (sub (xa-air-pwf-subtag (vec-ref rec 3)))
          (fbref (list 'blk-ref b0n wvs))
@@ -2555,20 +2487,22 @@
 (def- xa-air-ptw-apply-one (t0)
   (let* ((fn (nth 0 t0)) (twins (nth 1 t0)) (r (get twins (xa-air-fn-name fn))))
     (if (null r) (cons fn nil) (cons (xa-air-ptw-wrap-orig r) (xa-air-ptw-build-twin r twins (nth 2 t0) (nth 3 t0) (nth 4 t0))))))
-(def- xa-air-ptw-mk-tasks (fns twins conv ro-fns retp acc)
+(def xa-air-ptw-mk-tasks (fns twins conv ro-fns retp acc)
   (if (null fns) (xa-air-list-to-vec (reverse acc))
     (xa-air-ptw-mk-tasks (cdr fns) twins conv ro-fns retp (cons (list (car fns) twins conv ro-fns retp) acc))))
 (def- xa-air-ptw-unp ((v vec) (i i64) (n i64) acc extra)
   (if (fx>= i n) (xa-append-fast (reverse acc) (reverse extra))
     (let ((p (vec-ref v i))) (xa-air-ptw-unp v (fx+ i 1) n (cons (car p) acc) (if (null (cdr p)) extra (cons (cdr p) extra))))))
 (def- xa-air-ptw-apply-fns (fns twins conv ro-fns retp acc extra)
-  (if (and (null acc) (fx>= (map-len twins) 2))
-    (let ((rv (pmap-vec xa-air-ptw-apply-one (xa-air-ptw-mk-tasks fns twins conv ro-fns retp nil)))) (xa-air-ptw-unp rv 0 (vec-len rv) nil nil))
-    (if (null fns) (xa-append-fast (reverse acc) (reverse extra))
-      (let* ((fn (car fns)) (r (get twins (xa-air-fn-name fn))))
-        (if (null r) (xa-air-ptw-apply-fns (cdr fns) twins conv ro-fns retp (cons fn acc) extra)
-          (xa-air-ptw-apply-fns (cdr fns) twins conv ro-fns retp (cons (xa-air-ptw-wrap-orig r) acc)
-            (cons (xa-air-ptw-build-twin r twins conv ro-fns retp) extra)))))))
+  (cond
+    ((and (null acc) (fx>= (map-len twins) 2))
+     (let ((rv (pmap-vec xa-air-ptw-apply-one (xa-air-ptw-mk-tasks fns twins conv ro-fns retp nil)))) (xa-air-ptw-unp rv 0 (vec-len rv) nil nil)))
+    ((null fns) (xa-append-fast (reverse acc) (reverse extra)))
+    (t
+     (let* ((fn (car fns)) (r (get twins (xa-air-fn-name fn))))
+       (if (null r) (xa-air-ptw-apply-fns (cdr fns) twins conv ro-fns retp (cons fn acc) extra)
+         (xa-air-ptw-apply-fns (cdr fns) twins conv ro-fns retp (cons (xa-air-ptw-wrap-orig r) acc)
+           (cons (xa-air-ptw-build-twin r twins conv ro-fns retp) extra)))))))
 ;; True when `fn` is a large (>= 120 blks) PTW fallback wrapper whose `ptw_go` block still tail-calls `<fn>__pwf`.
 (def xa-air-ptw-cold-wrap-p (fn) -> bool
   (and (xa-air-v-has-attr-p (xa-air-fn-attrs fn) "ptw-wrap")
@@ -2636,7 +2570,7 @@
 (def xa-air-opt-l-fn-post (fn) (xa-air-opt-l-fn-post-ro fn nil))
 (def xa-air-opt-l-fns-pre-loop (fns acc)
   (if (null fns) (reverse acc) (xa-air-opt-l-fns-pre-loop (cdr fns) (cons (xa-air-opt-l-fn-pre (car fns)) acc))))
-(def- xa-air-wproof-l-check-pre-ipa (fns acc)
+(def xa-air-wproof-l-check-pre-ipa (fns acc)
   (if (null fns) (reverse acc)
     (let ((fn (car fns)))
       (xa-air-wproof-l-check-pre-ipa (cdr fns) (cons (if (null (xa-air-wproof-calls-of fn)) fn (xa-air-wproof-l-check fn)) acc)))))
@@ -2648,13 +2582,10 @@
          (p1 (xa-air-opt-l-inline-straight-mod (xa-air-ptw-post-fns-ro fns2 (xa-air-pwf-ro-fns fns2 (map)) nil))))
     (xa-air-wproof-l-check-pre-ipa (if o2-p (xa-air-opt-r2-post-mod-data p1 mod-data) p1) nil)))
 (def- xa-air-ptw-post-par-task (t0) (xa-air-opt-l-fn-post-ro (car t0) (cdr t0)))
-(def- xa-air-ptw-post-mk-tasks (fns ro-fns acc)
-  (if (null fns) (xa-air-list-to-vec (reverse acc))
-    (xa-air-ptw-post-mk-tasks (cdr fns) ro-fns (cons (cons (car fns) ro-fns) acc))))
 (def xa-air-ptw-post-fns-ro (fns ro-fns acc)
   (cond
     ((and (null acc) (fx>= (xa-list-len fns) 8))
-     (xa-be-x64-vec-to-list (pmap-vec xa-air-ptw-post-par-task (xa-air-ptw-post-mk-tasks fns ro-fns nil))))
+     (xa-be-x64-vec-to-list (pmap-vec xa-air-ptw-post-par-task (xa-air-opt-par-mk-tasks fns ro-fns nil))))
     ((null fns) (reverse acc))
     (t
      (xa-air-ptw-post-fns-ro (cdr fns) ro-fns (cons (xa-air-opt-l-fn-post-ro (car fns) ro-fns) acc)))))
@@ -2694,7 +2625,7 @@
 
 ;; Module-wide Proven-Writable Fast Twin pass on finalized AIR-L functions.
 (def xa-air-ptw-mod-pass (fns mod-data)
-  (let* ((all-names (xa-air-ptw-all-names fns (map)))
+  (let* ((all-names (xa-be-wasm-fn-name-set fns (map)))
          (ro-fns (xa-air-ptw-collect-leafs fns (xa-air-pwf-ro-fns fns (map))))
          (c0 (xa-air-ptw-collect fns all-names (map))))
     (if (fx= (map-len c0) 0) fns

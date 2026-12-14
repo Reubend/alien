@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 123 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 120 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1700,15 +1700,6 @@ pub fn xa_gtyp_push_eff_one_to_all(pt: Val, ats: Val, invp: Val, stk: Val) -> Va
     }
 }
 
-/// Pushes `(list pt_i at invp)` for every parameter type in `pts` onto `stk`.
-pub fn xa_gtyp_push_eff_all_to_one(pts: Val, at: Val, invp: Val, stk: Val) -> Val {
-    if pts.is_none() {
-        stk
-    } else {
-        xa_gtyp_push_eff_all_to_one(tail(pts), at, invp, cons(vec![head(pts), at, invp], stk))
-    }
-}
-
 /// Tests whether a union member has the same head shape as the actual argument type, so only the member
 /// that can really be instantiated at this call site contributes effect bindings.
 pub fn xa_gtyp_eff_or_shape_p(m: Val, at: Val) -> Val {
@@ -1780,15 +1771,6 @@ pub fn xa_gtyp_bind_eff_mark(evs: Val, fneff: Val, emap: Val, val: Val) -> Val {
     }
 }
 
-/// Tags every type in `pts` with invariant flag `invp`, prepending `(cons ty invp)` items onto `acc`.
-pub fn xa_gtyp_tag_inv_list(pts: Val, invp: Val, acc: Val) -> Val {
-    if pairp(pts).is_none() {
-        acc
-    } else {
-        xa_gtyp_tag_inv_list(tail(pts), invp, cons(cons(head(pts), invp), acc))
-    }
-}
-
 /// Tags each type argument of a `("g"/"m" name args)` term with per-position invariance (`'strict` and `'contra`
 /// force `t`), prepending `(cons arg ninv)` items onto `acc`.
 pub fn xa_gtyp_tag_inv_g(name: Val, mode: Val, args: Val, invp: Val, idx: Val, subst: Val, acc: Val) -> Val {
@@ -1831,7 +1813,7 @@ pub fn xa_gtyp_type_evars_split(stk: Val, fnevs: Val, nomevs: Val, subst: Val) -
             xa_gtyp_type_evars_split(rem, fnevs, xa_fncap_union_caps(nth(2, t0), nomevs), subst)
         } else if (head(t0) == "fn") {
             let ef = xa_gtyp_fn_eff(t0);
-            let r1 = cons(cons(nth(2, t0), invp), xa_gtyp_tag_inv_list(nth(1, t0), true, rem));
+            let r1 = cons(cons(nth(2, t0), invp), xa_nt_gref_push_pol(nth(1, t0), true, rem));
             if al_truthy(&(invp)) {
                 xa_gtyp_type_evars_split(r1, fnevs, (if pairp(ef) { xa_fncap_union_caps(nth(2, ef), nomevs) } else { nomevs }), subst)
             } else {
@@ -1840,12 +1822,12 @@ pub fn xa_gtyp_type_evars_split(stk: Val, fnevs: Val, nomevs: Val, subst: Val) -
         } else if ((head(t0) == "g") || (head(t0) == "m")) {
             let lits = xa_nth_safe(3, t0);
             let nm = nth(1, t0);
-            xa_gtyp_type_evars_split(xa_gtyp_tag_inv_g(nm, xa_gtyp_inv_mode(nm), nth(2, t0), invp, 0, subst, (if pairp(lits) { xa_gtyp_tag_inv_list(lits, invp, rem) } else { rem })), fnevs, nomevs, subst)
+            xa_gtyp_type_evars_split(xa_gtyp_tag_inv_g(nm, xa_gtyp_inv_mode(nm), nth(2, t0), invp, 0, subst, (if pairp(lits) { xa_nt_gref_push_pol(lits, invp, rem) } else { rem })), fnevs, nomevs, subst)
         } else if (head(t0) == "h") {
             let lits = xa_nth_safe(2, t0);
-            xa_gtyp_type_evars_split((if pairp(lits) { xa_gtyp_tag_inv_list(lits, invp, rem) } else { rem }), fnevs, nomevs, subst)
+            xa_gtyp_type_evars_split((if pairp(lits) { xa_nt_gref_push_pol(lits, invp, rem) } else { rem }), fnevs, nomevs, subst)
         } else if ((head(t0) == "or") || (head(t0) == "values")) {
-            xa_gtyp_type_evars_split(xa_gtyp_tag_inv_list(nth(1, t0), invp, rem), fnevs, nomevs, subst)
+            xa_gtyp_type_evars_split(xa_nt_gref_push_pol(nth(1, t0), invp, rem), fnevs, nomevs, subst)
         } else if (head(t0) == "?") {
             xa_gtyp_type_evars_split(cons(cons(nth(1, t0), invp), rem), fnevs, nomevs, subst)
         } else if (head(t0) == "u") {
@@ -1862,7 +1844,7 @@ pub fn xa_gtyp_type_evars_split(stk: Val, fnevs: Val, nomevs: Val, subst: Val) -
 /// to an unknown effect, updating `(emap . imap)`: covariant slots mark `'dyn` in `emap`, nominal/invariant/
 /// contravariant slots mark `'ndyn` in `imap`.
 pub fn xa_gtyp_bind_eff_unknown_pair(pts: Val, invp: Val, fneff: Val, subst: Val, emap: Val, imap: Val) -> Val {
-    let sp = xa_gtyp_type_evars_split(xa_gtyp_tag_inv_list(pts, invp, None), None, None, subst);
+    let sp = xa_gtyp_type_evars_split(xa_nt_gref_push_pol(pts, invp, None), None, None, subst);
     cons(
         xa_gtyp_bind_eff_mark(head(sp), fneff, emap, sym("dyn")),
         xa_gtyp_bind_eff_inv_unk(tail(sp), fneff, imap)
@@ -2092,7 +2074,7 @@ pub fn xa_gtyp_bind_eff_work(stk: Val, fneff: Val, subst: Val, emap: Val, imap: 
                 xa_gtyp_bind_eff_work(if (xa_list_len(es) == xa_list_len(nth(2, pt))) {
                     xa_gtyp_push_eff_pairs(nth(2, pt), es, invp, rem)
                 } else {
-                    xa_gtyp_push_eff_all_to_one(nth(2, pt), head(es), invp, rem)
+                    xa_pure_push_items(nth(2, pt), head(es), invp, rem)
                 }, fneff, subst, emap, imap)
             } else if ((tg == "g") &&
                 al_truthy(&(xa_gtyp_eff_seq_tag_p(nth(1, pt)))) &&
@@ -2103,7 +2085,7 @@ pub fn xa_gtyp_bind_eff_work(stk: Val, fneff: Val, subst: Val, emap: Val, imap: 
                 let ats = (if (pairp(at) && (head(at) == "or")) { nth(1, at) } else { vec![at] });
                 let sel = xa_gtyp_push_eff_or_ors(nth(1, pt), ats, invp, None);
                 xa_gtyp_bind_eff_work(xa_rev_prepend(
-                    (if sel.is_none() { xa_gtyp_push_eff_all_to_one(nth(1, pt), at, invp, None) } else { sel }),
+                    (if sel.is_none() { xa_pure_push_items(nth(1, pt), at, invp, None) } else { sel }),
                     rem
                 ), fneff, subst, emap, imap)
             } else if ((tg == "values") && pairp(at) && (head(at) == "values")) {
@@ -2205,17 +2187,17 @@ pub fn xa_gtyp_rawt_has_evar_p(stk: Val, efdecl: Val) -> Val {
     } else {
         let t0 = head(stk);
         let rem = tail(stk);
-        if (pairp(t0) && al_truthy(&(xa_proper_list_p(t0))) && symbolp(head(t0))) {
+        if (pairp(t0) && al_truthy(&(xa_asm_proper_list_p(t0))) && symbolp(head(t0))) {
             let hs = string_downcase(head(t0).to_string());
             let as_ = tail(t0);
-            if ((hs == "fn") && (xa_list_len(as_) == 3) && al_truthy(&(xa_proper_list_p(nth(0, as_))))) {
+            if ((hs == "fn") && (xa_list_len(as_) == 3) && al_truthy(&(xa_asm_proper_list_p(nth(0, as_))))) {
                 let pe = xa_parse_fn_type_eff(nth(2, as_), None, None);
                 if ((!pe.is_none()) && al_truthy(&(xa_fncap_any_in_list_p(nth(2, pe), efdecl)))) {
                     true
                 } else {
                     xa_gtyp_rawt_has_evar_p(cons(nth(1, as_), xa_rev_prepend(nth(0, as_), rem)), efdecl)
                 }
-            } else if ((hs == "fn") && (xa_list_len(as_) == 2) && al_truthy(&(xa_proper_list_p(nth(0, as_))))) {
+            } else if ((hs == "fn") && (xa_list_len(as_) == 2) && al_truthy(&(xa_asm_proper_list_p(nth(0, as_))))) {
                 xa_gtyp_rawt_has_evar_p(cons(nth(1, as_), xa_rev_prepend(nth(0, as_), rem)), efdecl)
             } else if al_truthy(&(xa_eff_list_targ_p(t0))) {
                 xa_gtyp_rawt_has_evar_p(xa_rev_prepend(t0, rem), efdecl)
@@ -2241,15 +2223,6 @@ pub fn xa_gtyp_rawps_cover_efdecl_p(efdecl: Val, rawps: Val) -> Val {
         xa_gtyp_rawps_cover_efdecl_p(tail(efdecl), rawps)
     } else {
         None
-    }
-}
-
-/// Pushes `(rawp . elem)` pairs for every element of `xs` onto a poly-arg matching worklist `stk`.
-pub fn xa_gtyp_lam_eff_push_one_to_all(rawp: Val, xs: Val, stk: Val) -> Val {
-    if xs.is_none() {
-        stk
-    } else {
-        xa_gtyp_lam_eff_push_one_to_all(rawp, tail(xs), cons(cons(rawp, head(xs)), stk))
     }
 }
 
@@ -2282,7 +2255,7 @@ pub fn xa_gtyp_lam_eff_ty_fold(stk: Val, efdecl: Val, subst: Val, mask: Val, evs
             } else {
                 None
             }
-        } else if (!(pairp(rawp) && al_truthy(&(xa_proper_list_p(rawp))) && symbolp(head(rawp)))) {
+        } else if (!(pairp(rawp) && al_truthy(&(xa_asm_proper_list_p(rawp))) && symbolp(head(rawp)))) {
             None
         } else {
             let hs0 = string_downcase(head(rawp).to_string());
@@ -2292,7 +2265,7 @@ pub fn xa_gtyp_lam_eff_ty_fold(stk: Val, efdecl: Val, subst: Val, mask: Val, evs
                 hs0
             };
             let as_ = tail(rawp);
-            if ((hs == "fn") && (xa_list_len(as_) == 3) && al_truthy(&(xa_proper_list_p(nth(0, as_))))) {
+            if ((hs == "fn") && (xa_list_len(as_) == 3) && al_truthy(&(xa_asm_proper_list_p(nth(0, as_))))) {
                 if (!(pairp(vt) && (head(vt) == "fn"))) {
                     None
                 } else {
@@ -2316,7 +2289,7 @@ pub fn xa_gtyp_lam_eff_ty_fold(stk: Val, efdecl: Val, subst: Val, mask: Val, evs
                         }
                     }
                 }
-            } else if ((hs == "fn") && (xa_list_len(as_) == 2) && al_truthy(&(xa_proper_list_p(nth(0, as_))))) {
+            } else if ((hs == "fn") && (xa_list_len(as_) == 2) && al_truthy(&(xa_asm_proper_list_p(nth(0, as_))))) {
                 if (pairp(vt) && (head(vt) == "fn") && (xa_list_len(nth(0, as_)) == xa_list_len(nth(1, vt)))) {
                     xa_gtyp_lam_eff_ty_fold(cons(cons(nth(1, as_), nth(2, vt)), xa_gtyp_push_type_pairs(nth(0, as_), nth(1, vt), rem)), efdecl, subst, mask, evs)
                 } else {
@@ -2344,7 +2317,7 @@ pub fn xa_gtyp_lam_eff_ty_fold(stk: Val, efdecl: Val, subst: Val, mask: Val, evs
                 pairp(vt) &&
                 (head(vt) == "g") &&
                 (nth(1, vt) == "tuple")) {
-                xa_gtyp_lam_eff_ty_fold(xa_gtyp_lam_eff_push_one_to_all(head(as_), nth(2, vt), rem), efdecl, subst, mask, evs)
+                xa_gtyp_lam_eff_ty_fold(xa_trdyn_push_ms(head(as_), nth(2, vt), rem), efdecl, subst, mask, evs)
             } else if ((hs == "tuple") &&
                 pairp(vt) &&
                 (head(vt) == "g") &&
@@ -2354,7 +2327,7 @@ pub fn xa_gtyp_lam_eff_ty_fold(stk: Val, efdecl: Val, subst: Val, mask: Val, evs
                 xa_gtyp_lam_eff_ty_fold(xa_gtyp_push_type_pairs(as_, nth(3, vt), rem), efdecl, subst, mask, evs)
             } else if (pairp(vt) && (head(vt) == "h") && pairp(xa_nth_safe(2, vt))) {
                 if ((hs == nth(1, vt)) && (xa_list_len(as_) == 1)) {
-                    xa_gtyp_lam_eff_ty_fold(xa_gtyp_lam_eff_push_one_to_all(head(as_), nth(2, vt), rem), efdecl, subst, mask, evs)
+                    xa_gtyp_lam_eff_ty_fold(xa_trdyn_push_ms(head(as_), nth(2, vt), rem), efdecl, subst, mask, evs)
                 } else if ((hs == "tuple") && (nth(1, vt) == "vec") && (xa_list_len(as_) == xa_list_len(nth(2, vt)))) {
                     xa_gtyp_lam_eff_ty_fold(xa_gtyp_push_type_pairs(as_, nth(2, vt), rem), efdecl, subst, mask, evs)
                 } else {
@@ -2385,19 +2358,19 @@ pub fn xa_gtyp_lam_eff_poly_work(stk: Val, efdecl: Val, shad: Val, env: Val, sta
         if (!(al_truthy(&(xa_gtyp_rawt_has_evar_p(vec![rawp], efdecl))))) {
             xa_gtyp_lam_eff_poly_work(srem, efdecl, shad, env, state, subst, cons(cons(arg, shad), rem), mask, evs)
         } else if (pairp(arg) &&
-            al_truthy(&(xa_proper_list_p(arg))) &&
+            al_truthy(&(xa_asm_proper_list_p(arg))) &&
             symbolp(head(arg)) &&
             (head(arg).to_string() == "if") &&
             (xa_list_len(tail(arg)) == 3)) {
             xa_gtyp_lam_eff_poly_work(cons(cons(rawp, nth(2, arg)), cons(cons(rawp, nth(3, arg)), srem)), efdecl, shad, env, state, subst, cons(cons(nth(1, arg), shad), rem), mask, evs)
         } else if (pairp(arg) &&
-            al_truthy(&(xa_proper_list_p(arg))) &&
+            al_truthy(&(xa_asm_proper_list_p(arg))) &&
             symbolp(head(arg)) &&
             (head(arg).to_string() == "progn") &&
             pairp(tail(arg))) {
             let pgr = xa_gtyp_lam_eff_push_progn(tail(arg), shad, rem);
             xa_gtyp_lam_eff_poly_work(cons(cons(rawp, head(pgr)), srem), efdecl, shad, env, state, subst, tail(pgr), mask, evs)
-        } else if (!(pairp(rawp) && al_truthy(&(xa_proper_list_p(rawp))) && symbolp(head(rawp)))) {
+        } else if (!(pairp(rawp) && al_truthy(&(xa_asm_proper_list_p(rawp))) && symbolp(head(rawp)))) {
             None
         } else {
             let hs0 = string_downcase(head(rawp).to_string());
@@ -2412,7 +2385,7 @@ pub fn xa_gtyp_lam_eff_poly_work(stk: Val, efdecl: Val, shad: Val, env: Val, sta
             } else {
                 None
             };
-            if ((hs == "fn") && (xa_list_len(as_) == 3) && al_truthy(&(xa_proper_list_p(nth(0, as_))))) {
+            if ((hs == "fn") && (xa_list_len(as_) == 3) && al_truthy(&(xa_asm_proper_list_p(nth(0, as_))))) {
                 if al_truthy(&(xa_gtyp_rawt_has_evar_p(cons(nth(1, as_), nth(0, as_)), efdecl))) {
                     if lhit.is_none() {
                         None
@@ -2455,7 +2428,7 @@ pub fn xa_gtyp_lam_eff_poly_work(stk: Val, efdecl: Val, shad: Val, env: Val, sta
                     } else {
                         xa_gtyp_lam_eff_poly_work(srem, efdecl, shad, env, state, subst, rem, head(tr), tail(tr))
                     }
-                } else if (pairp(arg) && al_truthy(&(xa_proper_list_p(arg))) && symbolp(head(arg))) {
+                } else if (pairp(arg) && al_truthy(&(xa_asm_proper_list_p(arg))) && symbolp(head(arg))) {
                     let ahn = head(arg).to_string();
                     let abn = xa_bi_name(ahn);
                     if (al_truthy(&(xa_sb_has_p(ahn, shad))) ||
@@ -2464,7 +2437,7 @@ pub fn xa_gtyp_lam_eff_poly_work(stk: Val, efdecl: Val, shad: Val, env: Val, sta
                         al_truthy(&(xa_extern_c_p(ahn, state[3])))) {
                         None
                     } else if (abn == "list") {
-                        xa_gtyp_lam_eff_poly_work(xa_gtyp_lam_eff_push_one_to_all(head(as_), tail(arg), srem), efdecl, shad, env, state, subst, rem, mask, evs)
+                        xa_gtyp_lam_eff_poly_work(xa_trdyn_push_ms(head(as_), tail(arg), srem), efdecl, shad, env, state, subst, rem, mask, evs)
                     } else if ((abn == "cons") && (xa_list_len(tail(arg)) == 2)) {
                         xa_gtyp_lam_eff_poly_work(cons(cons(head(as_), nth(1, arg)), cons(cons(rawp, nth(2, arg)), srem)), efdecl, shad, env, state, subst, rem, mask, evs)
                     } else {
@@ -2481,7 +2454,7 @@ pub fn xa_gtyp_lam_eff_poly_work(stk: Val, efdecl: Val, shad: Val, env: Val, sta
                     } else {
                         xa_gtyp_lam_eff_poly_work(srem, efdecl, shad, env, state, subst, rem, head(tr), tail(tr))
                     }
-                } else if (pairp(arg) && al_truthy(&(xa_proper_list_p(arg))) && symbolp(head(arg))) {
+                } else if (pairp(arg) && al_truthy(&(xa_asm_proper_list_p(arg))) && symbolp(head(arg))) {
                     let ahn = head(arg).to_string();
                     let abn = xa_bi_name(ahn);
                     if ((xa_sb_has_p(ahn, shad)).is_none() &&
@@ -2489,7 +2462,7 @@ pub fn xa_gtyp_lam_eff_poly_work(stk: Val, efdecl: Val, shad: Val, env: Val, sta
                         (xa_avl_get(ahn, head(env))).is_none() &&
                         (xa_extern_c_p(ahn, state[3])).is_none() &&
                         (abn == "vec")) {
-                        xa_gtyp_lam_eff_poly_work(xa_gtyp_lam_eff_push_one_to_all(head(as_), tail(arg), srem), efdecl, shad, env, state, subst, rem, mask, evs)
+                        xa_gtyp_lam_eff_poly_work(xa_trdyn_push_ms(head(as_), tail(arg), srem), efdecl, shad, env, state, subst, rem, mask, evs)
                     } else {
                         None
                     }
@@ -2505,7 +2478,7 @@ pub fn xa_gtyp_lam_eff_poly_work(stk: Val, efdecl: Val, shad: Val, env: Val, sta
                         xa_gtyp_lam_eff_poly_work(srem, efdecl, shad, env, state, subst, rem, head(tr), tail(tr))
                     }
                 } else if (pairp(arg) &&
-                    al_truthy(&(xa_proper_list_p(arg))) &&
+                    al_truthy(&(xa_asm_proper_list_p(arg))) &&
                     symbolp(head(arg)) &&
                     (xa_list_len(tail(arg)) == 2)) {
                     let ahn = head(arg).to_string();
@@ -2531,7 +2504,7 @@ pub fn xa_gtyp_lam_eff_poly_work(stk: Val, efdecl: Val, shad: Val, env: Val, sta
                         xa_gtyp_lam_eff_poly_work(srem, efdecl, shad, env, state, subst, rem, head(tr), tail(tr))
                     }
                 } else if (pairp(arg) &&
-                    al_truthy(&(xa_proper_list_p(arg))) &&
+                    al_truthy(&(xa_asm_proper_list_p(arg))) &&
                     symbolp(head(arg)) &&
                     (xa_list_len(tail(arg)) == xa_list_len(as_))) {
                     let ahn = head(arg).to_string();
@@ -2610,7 +2583,7 @@ pub fn xa_gtyp_lam_eff_loop(stk: Val, env: Val, state: Val, subst: Val, mask: Va
                     } else {
                         let bnds = head(args);
                         let s1 = xa_fncap_push_let_rhss(bnds, shad, rem);
-                        let nshad = xa_sym_set_add_list(xa_o2_let_bnd_names(bnds, None), shad);
+                        let nshad = xa_sym_set_add_list(xa_cap_let_names(bnds, None), shad);
                         xa_gtyp_lam_eff_loop(xa_push_exprs_with(nshad, s1, tail(args)), env, state, subst, mask, evs)
                     }
                 } else if (hn == "let*") {
@@ -3237,7 +3210,7 @@ pub fn xa_gtyp_count_uv(uid: Val, stk: Val, subst: Val, cnt: Val) -> Val {
         } else if al_truthy(&(xa_gtyp_vn_p(t0))) {
             xa_gtyp_count_uv(uid, cons(nth(2, t0), cons(nth(3, t0), rem)), subst, cnt)
         } else if al_truthy(&(xa_vlin_p(t0))) {
-            xa_gtyp_count_uv(uid, xa_vlu_push_vars(nth(2, t0), rem), subst, cnt)
+            xa_gtyp_count_uv(uid, xa_ffi_cstr_saved_regs(nth(2, t0), rem), subst, cnt)
         } else {
             xa_gtyp_count_uv(uid, rem, subst, cnt)
         }
@@ -3589,7 +3562,7 @@ pub fn xa_gtyp_chk_apply_rest_claims(hn: Val, lt: Val, lo: Val, ps: Val, env: Va
         symbolp(head(lo)) &&
         (xa_bi_name(head(lo).to_string()) == "list") &&
         al_truthy(&(xa_gtyp_builtin_head_p(head(lo).to_string(), env, state))) &&
-        al_truthy(&(xa_proper_list_p(lo)))) {
+        al_truthy(&(xa_asm_proper_list_p(lo)))) {
         xa_gtyp_chk_apply_lit_claims(hn, tail(lo), ps, env, state, dyn_)
     } else if (pairp(lt) && (head(lt) == "tp")) {
         let _n = if al_truthy(&(state[10])) {

@@ -1,5 +1,4 @@
-# [Alien pure view (python) | 168 fns, 0 structs | 0 effectful]
-from __future__ import annotations
+# [Alien pure view (python) | 163 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -34,7 +33,6 @@ def al_at(v, i):  # at: string -> byte code; negative i counts from the end (out
     return v.encode("utf-8", "surrogateescape")[i] if isinstance(v, str) else v[i]
 def al_len(v):  # len: nil -> 0, strings are byte strings (UTF-8 length), vectors/lists by element count
     return 0 if v is None else (len(v.encode("utf-8", "surrogateescape")) if isinstance(v, str) else len(v))
-def al_vec_ref(v, i): return v[i]  # negative i counts from the end; out of range is an error
 def al_wrap(x): return ((x + (1 << 60)) & ((1 << 61) - 1)) - (1 << 60)  # fixnum ops wrap at 61 bits
 
 # Scans all module functions to detect whether any raw unboxed struct is constructed.
@@ -241,7 +239,7 @@ def xa_o2_noalloc_body_loop(stk, funs, curset, hasraw):
                     else:
                         bnds = head(args)
                         s1 = xa_push_let_rhss(bnds, shad, rem)
-                        nshad = xa_sym_set_add_list(xa_o2_let_bnd_names(bnds, None), shad)
+                        nshad = xa_sym_set_add_list(xa_cap_let_names(bnds, None), shad)
                         return xa_o2_noalloc_body_loop(xa_push_exprs_with(nshad, s1, tail(args)), funs, curset, hasraw)
                 elif al_equal(hn, "let*"):
                     if ((pairp(args) is None) or (pairp(tail(args)) is None)):
@@ -380,7 +378,7 @@ def xa_o2_total_seed_cands_with(names, funs, fncaps, globs, tfn, ftypes, stypes,
             frec = xa_sb_get_val(fn, funs)
             params = nth(2, frec)
             body = nth(3, frec)
-            if (xa_proper_list_p(body) is None):
+            if (xa_asm_proper_list_p(body) is None):
                 return xa_o2_total_seed_cands_with(tail(names), funs, fncaps, globs, tfn, ftypes, stypes, mres_tbl, acc)
             else:
                 mhit = xa_sb_get_val(fn, mres_tbl)
@@ -860,13 +858,6 @@ def xa_o2_bce_narrow_cmp_eq(isfx, e1, e2, benv, funs, mset):
             else:
                 return benv
 
-# Pushes sub-conditions tagged with truth polarity `wt` onto the BCE branch-refinement worklist.
-def xa_o2_bce_narrow_push(xs, wt, wl):
-    if (xs is None):
-        return wl
-    else:
-        return xa_o2_bce_narrow_push(tail(xs), wt, cons(cons(head(xs), wt), wl))
-
 # Explicit-stack path-refiner propagating `and`/`or`/`not`, container predicates, and integer comparisons into `benv`.
 def xa_o2_bce_narrow_loop(wl, benv, funs, mset):
     if (wl is None):
@@ -883,9 +874,9 @@ def xa_o2_bce_narrow_loop(wl, benv, funs, mset):
             args = tail(e)
             shad = xa_o2_bce_env_shad(benv)
             if (al_truthy(wt) and al_equal(hn, "and")):
-                return xa_o2_bce_narrow_loop(xa_o2_bce_narrow_push(reverse(args), True, rem), benv, funs, mset)
+                return xa_o2_bce_narrow_loop(xa_air_opt_kd_add_ref_aliases(reverse(args), True, rem), benv, funs, mset)
             elif ((wt is None) and al_equal(hn, "or")):
-                return xa_o2_bce_narrow_loop(xa_o2_bce_narrow_push(reverse(args), None, rem), benv, funs, mset)
+                return xa_o2_bce_narrow_loop(xa_air_opt_kd_add_ref_aliases(reverse(args), None, rem), benv, funs, mset)
             elif ((al_equal(hn, "not") or al_equal(hn, "null")) and
                 pairp(args) and
                 (tail(args) is None) and
@@ -1462,13 +1453,6 @@ def xa_o2_bce_record_call(hn, args, curfn, mode, benv, pshad, mset, funs, finfo,
                     nseen = (oseen if al_truthy(oseen) else al_bool((not al_equal(hn, curfn))))
                     return xa_sb_put(hn, xa_append_fast([None, nseen, olel, nge0], rel), tbl)
 
-# Pushes expressions paired with `(benv pshad)` onto the BCE call-site scanner stack.
-def xa_o2_bce_push_list(xs, benv, pshad, stk):
-    if (xs is None):
-        return stk
-    else:
-        return xa_o2_bce_push_list(tail(xs), benv, pshad, cons([head(xs), benv, pshad], stk))
-
 # Pushes `and`/`or` operands onto the BCE stack, refining `benv` across short-circuiting left-to-right conditions.
 def xa_o2_bce_push_andor(args, isand, benv, pshad, funs, mset, stk):
     if (args is None):
@@ -1500,7 +1484,7 @@ def xa_o2_bce_push_cond(cls, benv, pshad, funs, globs, mset, stk):
                     al_truthy(xa_cond_is_default_p(tst, xa_avl_get("t", xa_o2_bce_env_shad(benv)))))
                 else xa_o2_bce_narrow(tst, None, benv, funs, mset)
             )
-            s1 = xa_o2_bce_push_list(cbody, tbenv, pshad, stk)
+            s1 = xa_pure_push_items(cbody, tbenv, pshad, stk)
             s2 = (s1 if al_truthy(isdef) else cons([tst, benv, pshad], s1))
             return xa_o2_bce_push_cond(tail(cls), nbenv, pshad, funs, globs, mset, s2)
 
@@ -1510,13 +1494,13 @@ def xa_o2_bce_push_case(cls, benv, pshad, stk):
         return stk
     else:
         cl = head(cls)
-        s1 = (xa_o2_bce_push_list(tail(cl), benv, pshad, stk) if pairp(cl) else stk)
+        s1 = (xa_pure_push_items(tail(cl), benv, pshad, stk) if pairp(cl) else stk)
         return xa_o2_bce_push_case(tail(cls), benv, pshad, s1)
 
 # Sequentially pushes `let*` RHSs, shadowing and propagating BCE facts into each subsequent binding and body.
 def xa_o2_bce_push_letstar(bnds, lbody, benv, pshad, tstate, funs, mset, stk):
     if (bnds is None):
-        return xa_o2_bce_push_list(lbody, benv, pshad, stk)
+        return xa_pure_push_items(lbody, benv, pshad, stk)
     else:
         b0 = head(bnds)
         if ((pairp(b0) is None) or (pairp(tail(b0)) is None) or (symbolp(xa_mac_bnd_var(b0)) is None)):
@@ -1621,7 +1605,7 @@ def xa_o2_bce_scan_loop(stk, curfn, mode, tstate, funs, globs, mset, finfo, tbl)
                         return xa_o2_bce_scan_loop(rem, curfn, mode, tstate, funs, globs, mset, finfo, tbl)
                     else:
                         bnds = head(args)
-                        bnames = xa_o2_let_bnd_names(bnds, None)
+                        bnames = xa_cap_let_names(bnds, None)
                         b1 = xa_o2_bce_shadow_names_benv(bnames, mset, benv)
                         nb0 = xa_o2_bce_bind_let_facts(bnds, bnds, benv, b1, tstate, funs, mset)
                         nb = xa_o2_bce_purge_targets_benv(bnames, nb0)
@@ -1635,7 +1619,7 @@ def xa_o2_bce_scan_loop(stk, curfn, mode, tstate, funs, globs, mset, finfo, tbl)
                 elif al_equal(__xar_case_k, sym("mv-let")):
                     if ((pairp(args) is None) or
                         (pairp(tail(args)) is None) or
-                        (xa_proper_list_p(head(args)) is None) or
+                        (xa_asm_proper_list_p(head(args)) is None) or
                         (xa_o2_sc_all_syms_p(head(args)) is None)):
                         return xa_o2_bce_scan_loop(rem, curfn, mode, tstate, funs, globs, mset, finfo, tbl)
                     else:
@@ -1648,7 +1632,7 @@ def xa_o2_bce_scan_loop(stk, curfn, mode, tstate, funs, globs, mset, finfo, tbl)
                         return xa_o2_bce_scan_loop(s1, curfn, mode, tstate, funs, globs, mset, finfo, tbl)
                 elif al_equal(__xar_case_k, sym("lambda")):
                     if ((pairp(args) is None) or
-                        (xa_proper_list_p(head(args)) is None) or
+                        (xa_asm_proper_list_p(head(args)) is None) or
                         (xa_o2_sc_all_syms_p(head(args)) is None)):
                         return xa_o2_bce_scan_loop(rem, curfn, mode, tstate, funs, globs, mset, finfo, tbl)
                     else:
@@ -1752,15 +1736,6 @@ def xa_o2_bce_seed_ge0(pnames, ptypes, mset, seen, acc):
         )
         return xa_o2_bce_seed_ge0(tail(pnames), rpt, mset, xa_avl_put(pn, True, seen), cons((1 if al_truthy(ok) else 0), acc))
 
-# Returns `t` if any entry in a BCE `ge0` flag list is `1` (candidate non-negative parameter).
-def xa_o2_bce_any_ge0_p(flags):
-    if (flags is None):
-        return None
-    elif al_equal(head(flags), 1):
-        return True
-    else:
-        return xa_o2_bce_any_ge0_p(tail(flags))
-
 # True for a parameter type that may hold a vector (untyped, an indexed container, or a length-indexed vector).
 def xa_o2_bce_vec_typ_p(pt):
     return (
@@ -1841,7 +1816,7 @@ def xa_o2_bce_caller_info(curfn, tstate, funs):
     if ((frec is None) or (fth is None)):
         return None
     else:
-        return cons(xa_param_names_list(nth(2, frec), None), head(fth))
+        return cons(xa_be_leaf_sp_ty_list(nth(2, frec), None), head(fth))
 
 # Declared type of the caller parameter that argument `arg` names, when the name is a unique caller parameter that
 # no inner binder (`pshad`) or assignment (`mset`) rebinds; else nil.
@@ -2015,14 +1990,14 @@ def xa_o2_bce_init_cands_with(names, mod, hasexps, expset, tfn, funs, ftypes, mr
                 mhit = xa_sb_get_val(fn, mres_tbl)
                 mres = (mhit if (not (mhit is None)) else xa_analyze_fn_body_with(params, body))
                 mset = nth(2, mres)
-                pnames = xa_param_names_list(params, None)
+                pnames = xa_be_leaf_sp_ty_list(params, None)
                 fthit = xa_sb_get_val(fn, ftypes)
                 ptypes = (None if (fthit is None) else head(fthit))
                 le0 = xa_o2_bce_seed_lelen(pnames, ptypes, 0, pnames, ptypes, mset, None, None)
                 ge0 = xa_o2_bce_seed_ge0(pnames, ptypes, mset, None, None)
                 eq0 = xa_o2_bce_seed_eql(pnames, ptypes, mset)
                 lk0 = xa_o2_bce_seed_lenk(pnames, ptypes, 0, pnames, mset, None)
-                if ((le0 is None) and (xa_o2_bce_any_ge0_p(ge0) is None) and (eq0 is None) and (lk0 is None)):
+                if ((le0 is None) and (xa_typ_has_one_p(ge0) is None) and (eq0 is None) and (lk0 is None)):
                     return xa_o2_bce_init_cands_with(tail(names), mod, hasexps, expset, tfn, funs, ftypes, mres_tbl, finfo, tbl)
                 else:
                     shad0 = xa_sym_set_add_list(params, None)
@@ -2088,7 +2063,7 @@ def xa_o2_bce_scan_defuns_with(names, mode, funs, globs, ftypes, stypes, finfo, 
             mset = (nth(2, fi) if (not (fi is None)) else (nth(2, xa_sb_get_val(fn, mres_tbl)) if (not (xa_sb_get_val(fn, mres_tbl) is None)) else nth(2, xa_analyze_fn_body_with(params, body))))
             benv0 = xa_o2_bce_fn_benv0(fn, funs, ftypes, tbl, finfo)
             tstate = [fn, ftypes, stypes, mset, sym("sound"), funs]
-            ntbl = xa_o2_bce_scan_loop(xa_o2_bce_push_list(body, benv0, None, None), fn, mode, tstate, funs, globs, mset, finfo, tbl)
+            ntbl = xa_o2_bce_scan_loop(xa_pure_push_items(body, benv0, None, None), fn, mode, tstate, funs, globs, mset, finfo, tbl)
             return xa_o2_bce_scan_defuns_with(tail(names), mode, funs, globs, ftypes, stypes, finfo, mres_tbl, ntbl)
 
 # Executes one full BCE analysis sweep across all module functions and top-level forms with optional `mres-tbl`.
@@ -2100,7 +2075,7 @@ def xa_o2_bce_run_pass_with(names, tops, mode, funs, globs, ftypes, stypes, finf
         tmset = xa_typ_scan_mset_loop(tops, None)
         benv0 = xa_o2_bce_env_mk(None, None, None, None, None, None)
         tstate = ["", ftypes, stypes, tmset, sym("sound"), funs]
-        return xa_o2_bce_scan_loop(xa_o2_bce_push_list(tops, benv0, None, None), "", mode, tstate, funs, globs, tmset, finfo, t1)
+        return xa_o2_bce_scan_loop(xa_pure_push_items(tops, benv0, None, None), "", mode, tstate, funs, globs, tmset, finfo, t1)
 
 # Diffs two BCE summary tables over the function list and returns names whose entry-env facts (`esc`, `lelen`, `ge0`)
 # actually changed (ignoring the `called` bit, which does not affect `xa-o2-bce-fn-benv0`).
@@ -2341,11 +2316,11 @@ def xa_o2_lintbl_fbip(mod, names, funs, tops, hasexps, expset, fseed, mres_tbl):
             lambda t1:
                 (
                     lambda t2:
-                        xa_o2_vlin_finalize(names, funs, t2, None)
+                        xa_o2_lin_finalize(names, funs, t2, None)
                 )((
                         t1
                         if ((tops is None) or (xa_o2_body_mentions_tbl_loop(tops, t1) is None))
-                        else xa_o2_vlin_scan_loop(xa_o2_rlin_push3(tops, None, None, None), "", mod, t1)
+                        else xa_o2_vlin_scan_loop(xa_pure_push_items(tops, None, None, None), "", mod, t1)
                     ))
         )(xa_o2_vlin_scan_defuns(scan_names, mod, vcand))
     )
@@ -2356,11 +2331,11 @@ def xa_o2_lintbl_fbip(mod, names, funs, tops, hasexps, expset, fseed, mres_tbl):
             lambda t1:
                 (
                     lambda t2:
-                        xa_o2_mlin_finalize(names, funs, t2, None)
+                        xa_o2_lin_finalize(names, funs, t2, None)
                 )((
                         t1
                         if ((tops is None) or (xa_o2_body_mentions_tbl_loop(tops, t1) is None))
-                        else xa_o2_mlin_scan_loop(xa_o2_rlin_push3(tops, None, None, None), "", mod, t1)
+                        else xa_o2_mlin_scan_loop(xa_pure_push_items(tops, None, None, None), "", mod, t1)
                     ))
         )(xa_o2_mlin_scan_defuns(scan_names, mod, mcand))
     )
@@ -2371,11 +2346,11 @@ def xa_o2_lintbl_fbip(mod, names, funs, tops, hasexps, expset, fseed, mres_tbl):
             lambda t1:
                 (
                     lambda t2:
-                        xa_o2_vlin_finalize(names, funs, t2, None)
+                        xa_o2_lin_finalize(names, funs, t2, None)
                 )((
                         t1
                         if ((tops is None) or (xa_o2_body_mentions_tbl_loop(tops, t1) is None))
-                        else xa_o2_rlin_scan_loop(xa_o2_rlin_push3(tops, None, None, None), "", mod, t1)
+                        else xa_o2_rlin_scan_loop(xa_pure_push_items(tops, None, None, None), "", mod, t1)
                     ))
         )(xa_o2_rlin_scan_defuns(scan_names, mod, rcand))
     )
@@ -2407,7 +2382,7 @@ def xa_o2_compute_lintbl_mres(mod, reuse, noalloc0, totaltbl0, fseed, hasraw, mr
     tops = xa_cmod_xcmtops(mod)
     exps = xa_cmod_xcmexports(mod)
     hasexps = al_bool((al_bool((exps is None)) is None))
-    expset = xa_fp_build_exp_set(exps, None)
+    expset = xa_str_list_to_avl(exps, None)
     par_p = (al_bool((xa_cmod_sandbox_p(mod) is None)) and al_bool((xa_list_len(names) >= 32)))
     rv = (
         pmap_vec(
@@ -2504,13 +2479,6 @@ def xa_ast_exceeds_depth_p(x, lim):
     else:
         return None
 
-# Pushes element pairs of two equal-length vectors onto the AST equality worklist.
-def xa_ast_equal_push_vec(a, b, i, stk):
-    if (i < 0):
-        return stk
-    else:
-        return xa_ast_equal_push_vec(a, b, al_wrap((i - 1)), cons(cons(al_vec_ref(a, i), al_vec_ref(b, i)), stk))
-
 # Explicit-stack structural equality step for arbitrarily deep ASTs, avoiding runtime `equal`'s 512-level cap.
 def xa_ast_equal_step(a, b, stk):
     if al_eq(a, b):
@@ -2555,7 +2523,7 @@ def xa_ast_equal_step(a, b, stk):
         if (not al_num_eq(na, al_len(b))):
             return None
         else:
-            nstk = xa_ast_equal_push_vec(a, b, al_wrap((na - 1)), stk)
+            nstk = xa_std_push_elems(a, b, al_wrap((na - 1)), stk)
             if (nstk is None):
                 return True
             else:
@@ -2709,7 +2677,7 @@ def xa_o2_split_names_loop(names, remk, q, r, acc):
         return reverse(acc)
     else:
         sz = al_wrap((q + (1 if (r > 0) else 0)))
-        sp = xa_take_drop(names, sz, None)
+        sp = xa_be_a64_par_take_drop(names, sz, None)
         return xa_o2_split_names_loop(tail(sp), al_wrap((remk - 1)), q, (al_wrap((r - 1)) if (r > 0) else 0), cons(head(sp), acc))
 
 # Build a vector of parallel worker tasks from split `(fn frec mres)` chunks and compact `stub-funs`.
@@ -2920,15 +2888,6 @@ def xa_o2_transform_mod_mres_opts(mod0, mres0, skip_gchk):
     )
     return [mod2, rwchg, mres1]
 
-# Linear string membership test used when querying FBIP linear-ownership parameter lists.
-def xa_o2_str_in_list_p(s: str, xs: XaCompAnaStrList) -> bool:
-    if (xs is None):
-        return None
-    elif al_equal(s, head(xs)):
-        return True
-    else:
-        return xa_o2_str_in_list_p(s, tail(xs))
-
 # Queries whether a function parameter is certified for FBIP in-place HAMT map updates in `lintbl` (never a `&`
 # borrow parameter, whose caller still owns the map).
 def xa_o2_param_mlin_p(fname, pname, mod):
@@ -2940,7 +2899,7 @@ def xa_o2_param_mlin_p(fname, pname, mod):
         return (
             (
                 al_bool((xa_o2_param_borrow_p(fname, pname, mod) is None))
-                if al_truthy(xa_o2_str_in_list_p(pname, hit))
+                if al_truthy(xa_str_in_list_p(pname, hit))
                 else None
             )
             if (not (hit is None))
@@ -2958,7 +2917,7 @@ def xa_o2_param_rlin_p(fname, pname, mod):
         return (
             (
                 al_bool((xa_o2_param_borrow_p(fname, pname, mod) is None))
-                if al_truthy(xa_o2_str_in_list_p(pname, hit))
+                if al_truthy(xa_str_in_list_p(pname, hit))
                 else None
             )
             if (not (hit is None))
@@ -3069,7 +3028,7 @@ def xa_o2_pre_let_bnds_ok_p(bnds):
     else:
         b = head(bnds)
         if (pairp(b) and
-            al_truthy(xa_proper_list_p(b)) and
+            al_truthy(xa_asm_proper_list_p(b)) and
             symbolp(head(b)) and
             pairp(tail(b)) and
             (tail(tail(b)) is None)):
@@ -3092,7 +3051,7 @@ def xa_o2_pre_push_cond(cls, lex, funs, globs, stk):
         return stk
     else:
         cl = head(cls)
-        if ((pairp(cl) is None) or (xa_proper_list_p(cl) is None)):
+        if ((pairp(cl) is None) or (xa_asm_proper_list_p(cl) is None)):
             raise RuntimeError("Malformed cond clause")
         else:
             tst = head(cl)
@@ -3116,7 +3075,7 @@ def xa_o2_pre_push_case(cls, lex, stk):
         return stk
     else:
         cl = head(cls)
-        if ((pairp(cl) is None) or (xa_proper_list_p(cl) is None)):
+        if ((pairp(cl) is None) or (xa_asm_proper_list_p(cl) is None)):
             raise RuntimeError("Malformed case clause")
         else:
             s1 = xa_push_exprs_with(lex, stk, tail(cl))
@@ -3247,7 +3206,7 @@ def xa_o2_pre_loop(stk, funs, globs, cspec, intop):
                     else:
                         bnds = head(args)
                         s1 = xa_push_let_rhss(bnds, lex, rem)
-                        nlex = xa_sym_set_add_list(xa_o2_let_bnd_names(bnds, None), lex)
+                        nlex = xa_sym_set_add_list(xa_cap_let_names(bnds, None), lex)
                         return xa_o2_pre_loop(xa_push_exprs_with(nlex, s1, tail(args)), funs, globs, cspec, intop)
                 elif al_equal(__xar_case_k, sym("let*")):
                     if ((argc < 1) or (xa_o2_pre_let_bnds_ok_p(head(args)) is None)):
@@ -3255,7 +3214,7 @@ def xa_o2_pre_loop(stk, funs, globs, cspec, intop):
                     else:
                         return xa_o2_pre_loop(xa_o2_pre_push_letstar(head(args), tail(args), lex, rem), funs, globs, cspec, intop)
                 elif al_equal(__xar_case_k, sym("mv-let")):
-                    if ((argc < 2) or (xa_proper_list_p(head(args)) is None)):
+                    if ((argc < 2) or (xa_asm_proper_list_p(head(args)) is None)):
                         raise RuntimeError("Malformed mv-let form")
                     else:
                         _idok = xa_pure_id_chk(head(args))
@@ -3263,7 +3222,7 @@ def xa_o2_pre_loop(stk, funs, globs, cspec, intop):
                         nlex = xa_sym_set_add_list(pns, lex)
                         return xa_o2_pre_loop(cons(cons(nth(1, args), lex), xa_push_exprs_with(nlex, rem, tail(tail(args)))), funs, globs, cspec, intop)
                 elif al_equal(__xar_case_k, sym("lambda")):
-                    if ((argc < 1) or (xa_proper_list_p(head(args)) is None)):
+                    if ((argc < 1) or (xa_asm_proper_list_p(head(args)) is None)):
                         raise RuntimeError("Malformed lambda form")
                     elif (xa_list_len(head(args)) > 1030):
                         raise RuntimeError("Too many function parameters (max 1030)")
@@ -3375,9 +3334,9 @@ def xa_o2_pre_check_defuns_with(names, funs, globs, cspec, mres_tbl):
                 return xa_o2_pre_check_defuns_with(tail(names), funs, globs, cspec, mres_tbl)
             elif (xa_list_len(params) > 1030):
                 raise RuntimeError("Too many function parameters (max 1030)")
-            elif ((xa_proper_list_p(params) is None) or
+            elif ((xa_asm_proper_list_p(params) is None) or
                 (xa_o2_sc_all_syms_p(params) is None) or
-                (xa_proper_list_p(body) is None)):
+                (xa_asm_proper_list_p(body) is None)):
                 raise RuntimeError(("Malformed defun form: " + fn))
             else:
                 mhit = xa_sb_get_val(fn, mres_tbl)

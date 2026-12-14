@@ -240,7 +240,7 @@ fun xaVecnIntLitP(n: Any?): Any? {
 // returning `(kind elem-raw raw-N)` with the length argument still unvalidated, else `nil`. `raw-N` is an
 // integer literal or, since Wave-T12, a symbolic length parameter name.
 fun xaVecnParse(typ: Any?): Any? {
-    if (pairp(typ) == null || symbolp(typ.first) == null || xaProperListP(typ) == null) {
+    if (pairp(typ) == null || symbolp(typ.first) == null || xaAsmProperListP(typ) == null) {
         return null
     } else {
         val raw = stringDowncase(typ.first.toString())
@@ -288,7 +288,7 @@ fun xaVecnRolesPush(typ: Any?, rem: Any?): Any? {
                 return Pair(Pair(nth(1L, pr), null), rem1)
             }
         }
-        (pairp(typ) && xaProperListP(typ) != null) == null -> {
+        (pairp(typ) && xaAsmProperListP(typ) != null) == null -> {
             return rem
         }
         xaRecTypeP(typ) != null -> {
@@ -351,7 +351,7 @@ fun xaVecnRolesLoop(stk: Any?, tpset: Any?, lens: Any?, vals: Any?): Any? {
                     return xaVecnRolesLoop(rem, tpset, lens, vals)
                 }
             }
-            (pairp(typ) && xaProperListP(typ) != null) -> {
+            (pairp(typ) && xaAsmProperListP(typ) != null) -> {
                 return xaVecnRolesLoop(xaVecnRolesPush(typ, rem), tpset, lens, vals)
             }
             else -> {
@@ -382,7 +382,7 @@ fun xaVecnSigParamTypes(ps: Any?, acc: Any?): Any? {
         ps == null -> {
             return acc
         }
-        (pairp(ps.first) && xaProperListP(ps.first) != null && xaListLen(ps.first) >= 2L) -> {
+        (pairp(ps.first) && xaAsmProperListP(ps.first) != null && xaListLen(ps.first) >= 2L) -> {
             return xaVecnSigParamTypes(ps.second, Pair(Pair(nth(1L, ps.first), null), acc))
         }
         else -> {
@@ -603,7 +603,7 @@ fun xaGtypUnifyVn(t1: Any?, t2: Any?, rem: Any?, subst: Any?, n: Any?): Any? {
                     t2.first == "g" &&
                     nth(1L, t2) == "tuple" &&
                     xaListLen(nth(2L, t2)) == xaVecnDerefLen(nth(3L, t1), subst)) -> {
-                    return xaGtypUnifyLoopN(xaGtypPushOneToAll(nth(2L, t1), nth(2L, t2), rem), subst, n)
+                    return xaGtypUnifyLoopN(xaTrdynPushMs(nth(2L, t1), nth(2L, t2), rem), subst, n)
                 }
                 else -> {
                     return Pair(null, subst)
@@ -616,7 +616,7 @@ fun xaGtypUnifyVn(t1: Any?, t2: Any?, rem: Any?, subst: Any?, n: Any?): Any? {
         (pairp(t1) && t1.first == "h" && nth(1L, t1) == "vec" && pairp(xaNthSafe(2L, t1))) -> {
             val lr = xaVecnUnifyLen(xaListLen(xaNthSafe(2L, t1)), nth(3L, t2), subst)
             if (lr.first != null) {
-                return xaGtypUnifyLoopN(xaGtypPushAllToOne(xaNthSafe(2L, t1), nth(2L, t2), rem), lr.second, n)
+                return xaGtypUnifyLoopN(xaAirOptKdAddRefAliases(xaNthSafe(2L, t1), nth(2L, t2), rem), lr.second, n)
             } else {
                 return Pair(null, subst)
             }
@@ -624,7 +624,7 @@ fun xaGtypUnifyVn(t1: Any?, t2: Any?, rem: Any?, subst: Any?, n: Any?): Any? {
         (pairp(t1) && t1.first == "g" && nth(1L, t1) == "tuple") -> {
             val lr = xaVecnUnifyLen(xaListLen(nth(2L, t1)), nth(3L, t2), subst)
             if (lr.first != null) {
-                return xaGtypUnifyLoopN(xaGtypPushAllToOne(nth(2L, t1), nth(2L, t2), rem), lr.second, n)
+                return xaGtypUnifyLoopN(xaAirOptKdAddRefAliases(nth(2L, t1), nth(2L, t2), rem), lr.second, n)
             } else {
                 return Pair(null, subst)
             }

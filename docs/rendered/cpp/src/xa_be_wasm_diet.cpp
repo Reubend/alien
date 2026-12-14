@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 126 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 122 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -453,7 +453,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xa_be_wasm_strip_eb_list(auto xs, auto acc, auto or_p, auto strip_eb, auto strip_mb, auto k);
 [[nodiscard]] AlVal xa_be_wasm_strip_eb_cont(auto v, auto strip_eb, auto strip_mb, auto k);
 [[nodiscard]] AlVal xa_be_wasm_eb_zb_loop(auto nms, auto base_fmap, auto ovrmap, auto strip_eb, auto strip_mb, auto acc);
-[[nodiscard]] AlVal xa_be_wasm_has_str_p(auto xs, auto s);
 [[nodiscard]] AlVal xa_be_wasm_find_fn(auto nm, auto fns);
 [[nodiscard]] AlVal xa_be_wasm_build_rt_general(auto td, auto cmod, auto roots, auto own_base, auto bclo_refs0, auto bclo_tbl, auto caps0, auto ffi_fix_p, auto mcu_p);
 [[nodiscard]] AlVal xa_be_wasm_insts_has_ps_p(auto insts, auto i, auto n);
@@ -11758,22 +11757,10 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// True when any routine name in `names` is retained in shaken runtime set `rt-set`.
-// local
-[[nodiscard]] AlVal xa_be_wasm_rt_any_p(auto names, auto rt_set) {
-  if (al_is_null(names)) {
-    return nullptr;
-  } else if (!(al_is_null(al_get(rt_set, al_head(names))))) {
-    return true;
-  } else {
-    return xa_be_wasm_rt_any_p(al_tail(names), rt_set);
-  }
-}
-
 /// Set capability key `k` in `m` when already set or any runtime producer in `prods` survived in `rt-set`.
 // local
 [[nodiscard]] AlVal xa_be_wasm_cap_or_rt(auto m, auto k, auto prods, auto rt_set) {
-  if ((!(al_is_null(al_get(m, k)))) || al_truthy(xa_be_wasm_rt_any_p(prods, rt_set))) {
+  if ((!(al_is_null(al_get(m, k)))) || al_truthy(xa_be_wasm_blk_live_p(prods, rt_set))) {
     return al_put(m, k, true);
   } else {
     return m;
@@ -12280,25 +12267,13 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// True when every key in `ks` is mapped to a non-nil value in `m2`.
-// local
-[[nodiscard]] AlVal xa_be_wasm_map_keys_in_p(auto ks, auto m2) {
-  if (al_is_null(ks)) {
-    return true;
-  } else if (al_is_null(al_get(m2, al_head(ks)))) {
-    return nullptr;
-  } else {
-    return xa_be_wasm_map_keys_in_p(al_tail(ks), m2);
-  }
-}
-
 /// True when maps `m1` and `m2` contain the exact same key set (used for monotonic fixpoint convergence).
 // local
 [[nodiscard]] AlVal xa_be_wasm_map_eq_p(auto m1, auto m2) {
   return al_and(
     (al_len(m1) == al_len(m2)),
     [&]() -> AlVal {
-      return xa_be_wasm_map_keys_in_p(al_map_keys(m1), m2);
+      return xa_be_wasm_nf_all_in_p(al_map_keys(m1), m2);
     }
   );
 }
@@ -12533,7 +12508,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           al_equal(xa_air_rt_kw_str(al_head(f)), "routine") &&
           al_is_pair(al_tail(f)) &&
           al_is_str(al_nth(int64_t{1}, f)) &&
-          al_truthy(xa_be_wasm_has_str_p(xa_be_wasm_eb_names(), al_nth(int64_t{1}, f)))) {
+          al_truthy(xa_tgt_impl_has_p(xa_be_wasm_eb_names(), al_nth(int64_t{1}, f)))) {
           return al_put(acc, al_nth(int64_t{1}, f), f);
         } else {
           return acc;
@@ -12634,18 +12609,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       ffi_fix_p,
       mcu_p
     );
-  }
-}
-
-/// True when string `s` appears in string list `xs` (Stage-0 tail-recursive).
-// local
-[[nodiscard]] AlVal xa_be_wasm_has_str_p(auto xs, auto s) {
-  if (al_is_null(xs)) {
-    return nullptr;
-  } else if (al_equal(al_head(xs), s)) {
-    return true;
-  } else {
-    return xa_be_wasm_has_str_p(al_tail(xs), s);
   }
 }
 
@@ -12884,8 +12847,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   const auto r2 = al_if(al_is_pair(exps), [&]() { return xa_be_wasm_exp_roots(exps, r1); }, [&]() { return r1; });
   const auto r3a = al_if((al_is_pair(exts) || al_truthy(al_get(caps_in, "uses-ffi-cleanup"))), [&]() { return al_cons("rt_ffi_cleanup_unwind", r2); }, [&]() { return r2; });
   const auto r3 = [&]() -> AlVal {
-    if (al_truthy(xa_be_wasm_has_str_p(r0, "rt_ffi_handle_take")) ||
-      al_truthy(xa_be_wasm_has_str_p(r0, "rt_ffi_handle_new"))) {
+    if (al_truthy(xa_tgt_impl_has_p(r0, "rt_ffi_handle_take")) ||
+      al_truthy(xa_tgt_impl_has_p(r0, "rt_ffi_handle_new"))) {
       return al_cons("rt_ffi_handle_poison_busy", r3a);
     } else {
       return r3a;
@@ -13353,16 +13316,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Prepend target block names of block-refs `brs` onto worklist `wl`.
-// local
-[[nodiscard]] AlVal xa_be_wasm_push_bref_tgts(auto brs, auto wl) {
-  if (al_is_null(brs)) {
-    return wl;
-  } else {
-    return xa_be_wasm_push_bref_tgts(al_tail(brs), al_cons(al_nth(int64_t{1}, al_head(brs)), wl));
-  }
-}
-
 /// Compute the exact set of block names reachable from entry worklist `wl` over `raw-edges`.
 // local
 [[nodiscard]] AlVal xa_be_wasm_cfg_reach(auto wl, auto reach, auto raw_edges) {
@@ -13373,7 +13326,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   } else {
     const auto bn = al_head(wl);
     return xa_be_wasm_cfg_reach(
-      xa_be_wasm_push_bref_tgts(al_get(raw_edges, bn), al_tail(wl)),
+      xa_air_ipa_fwd_names(al_get(raw_edges, bn), al_tail(wl)),
       al_put(reach, bn, true),
       raw_edges
     );
@@ -13547,7 +13500,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 }
 
 /// Intersect key sets of map `m1` (keys `ks`) and map `m2` into `acc`.
-// local
 [[nodiscard]] AlVal xa_be_wasm_map_inter(auto ks, auto m2, auto acc) {
   if (al_is_null(ks)) {
     return acc;

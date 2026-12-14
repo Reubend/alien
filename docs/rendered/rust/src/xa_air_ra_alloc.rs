@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 256 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 250 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -263,17 +263,6 @@ pub fn xa_air_ra_parcopy_find_ready(rem: Val, counts: Val, prev_rev: Val) -> Val
     }
 }
 
-/// True when some pending copy of `rem` reads location `d`.
-pub fn xa_air_ra_parcopy_read_p(rem: Val, d: Val) -> Val {
-    if rem.is_none() {
-        None
-    } else if (tail(head(rem)) == d) {
-        true
-    } else {
-        xa_air_ra_parcopy_read_p(tail(rem), d)
-    }
-}
-
 /// xa-air-ra-parcopy-find-ready for a short pending list `all`: a copy is ready when no pending copy reads its
 /// destination (a zero source count), found by scanning instead of building the count map; same pick and order.
 pub fn xa_air_ra_parcopy_find_ready_l(rem: Val, all: Val, prev_rev: Val) -> Val {
@@ -281,7 +270,7 @@ pub fn xa_air_ra_parcopy_find_ready_l(rem: Val, all: Val, prev_rev: Val) -> Val 
         None
     } else {
         let p = head(rem);
-        if al_truthy(&(xa_air_ra_parcopy_read_p(all, head(p)))) {
+        if al_truthy(&(xa_air_rt_alts_has_target_p(all, head(p)))) {
             xa_air_ra_parcopy_find_ready_l(tail(rem), all, cons(p, prev_rev))
         } else {
             cons(p, xa_rev_prepend(prev_rev, tail(rem)))
@@ -2372,17 +2361,8 @@ fn xa_air_ra_ls_loop_u(sorted_ivs: Val, cx: Val, loc_map: Val, active: Val, spil
 fn xa_air_ra_ls_run(sorted_ivs: Val, cx: Val, target: Val, wst: Val) -> Val {
     let n = xa_air_ra_tgt_reg_names(target).len();
     let ord_ivs = xa_air_ra_prio_same_start(sorted_ivs, None);
-    let st = xa_air_ra_ls_loop_u(ord_ivs, cx, HashMap::new(), xa_air_list_to_vec(xa_air_ra_lx_nils(n, None)), None, wst, 0, vec![-1; (n) as usize]);
+    let st = xa_air_ra_ls_loop_u(ord_ivs, cx, HashMap::new(), xa_air_list_to_vec(xa_air_w13b_n_nils(n, None)), None, wst, 0, vec![-1; (n) as usize]);
     xa_air_ra_lx_refill_spills(ord_ivs, cx, st)
-}
-
-/// A list of `n` nils.
-pub fn xa_air_ra_lx_nils(n: Val, acc: Val) -> Val {
-    if (n <= 0) {
-        acc
-    } else {
-        xa_air_ra_lx_nils(al_wrap((n - 1)), cons(None, acc))
-    }
 }
 
 /// Collects the set of all physical registers actually assigned to at least one vreg.
@@ -2712,15 +2692,6 @@ pub fn xa_air_ra_ae_mark_ecs(ecs: Val, pend: Val, live: Val) -> Val {
     }
 }
 
-/// Pushes `(succ . pend)` worklist entries for every successor of a block that still has pending candidates.
-pub fn xa_air_ra_ae_push_succs(succs: Val, pend: Val, wl: Val) -> Val {
-    if succs.is_none() {
-        wl
-    } else {
-        xa_air_ra_ae_push_succs(tail(succs), pend, cons(cons(head(succs), pend), wl))
-    }
-}
-
 /// Returns the keys `ks` of a pending set that were not yet propagated through a block entry (`seen-b` may be nil).
 pub fn xa_air_ra_ae_unseen(ks: Val, seen_b: Val, acc: Val) -> Val {
     if ks.is_none() {
@@ -2764,7 +2735,11 @@ pub fn xa_air_ra_ae_pass_loop(blks: Val, wl: Val, seen: Val, live: Val, ncand: V
             let sc = xa_air_ra_ae_mscan(minsts, 0, minsts.len(), p0, live, al_wrap((steps + 1)));
             let ec = xa_air_ra_ae_mark_ecs(blk[6], sc[0], sc[1]);
             let pend = ec[0];
-            xa_air_ra_ae_pass_loop(blks, (if (pend.len() == 0) { tail(wl) } else { xa_air_ra_ae_push_succs(blk[5], pend, tail(wl)) }), seen1, ec[1], ncand, sc[2], budget)
+            xa_air_ra_ae_pass_loop(blks, if (pend.len() == 0) {
+                tail(wl)
+            } else {
+                xa_air_opt_kd_add_ref_aliases(blk[5], pend, tail(wl))
+            }, seen1, ec[1], ncand, sc[2], budget)
         }
     }
 }
@@ -2820,33 +2795,13 @@ pub fn xa_air_ra_ae_post_succs(blk: Val, in_cstk: Val, i0: Val) -> Val {
     }
 }
 
-/// Adds every vreg in `vids` not in `excl` to live map `m`.
-pub fn xa_air_ra_ae_add_live_vids(vids: Val, excl: Val, m: Val) -> Val {
-    if vids.is_none() {
-        m
-    } else if excl.contains_key(head(vids)) {
-        xa_air_ra_ae_add_live_vids(tail(vids), excl, m)
-    } else {
-        xa_air_ra_ae_add_live_vids(tail(vids), excl, map_put(m, head(vids), true))
-    }
-}
-
-/// Adds edge-copy source vregs from `pairs` into live map `m`.
-pub fn xa_air_ra_ae_add_ec_pairs(pairs: Val, m: Val) -> Val {
-    if pairs.is_none() {
-        m
-    } else {
-        xa_air_ra_ae_add_ec_pairs(tail(pairs), map_put(m, tail(head(pairs)), true))
-    }
-}
-
 /// Adds outgoing edge-copy sources for edges targeting any block in `ps-m` into live map `m`.
 pub fn xa_air_ra_ae_add_ecs(ecs: Val, ps_m: Val, m: Val) -> Val {
     if ecs.is_none() {
         m
     } else {
         let e = head(ecs);
-        xa_air_ra_ae_add_ecs(tail(ecs), ps_m, (if ps_m.contains_key(nth(0, e)) { xa_air_ra_ae_add_ec_pairs(nth(1, e), m) } else { m }))
+        xa_air_ra_ae_add_ecs(tail(ecs), ps_m, (if ps_m.contains_key(nth(0, e)) { xa_air_sroa_mark_bad(nth(1, e), m) } else { m }))
     }
 }
 
@@ -2859,7 +2814,7 @@ pub fn xa_air_ra_ae_succs_live_out(succs: Val, blks: Val, nblks: Val, live_in: V
         if ((s >= 0) && (s < nblks) && (s < live_in.len())) {
             let lin = al_vec_ref(live_in, s);
             let pm = xa_air_ra_wl_set_loop((al_vec_ref(blks, s))[3], HashMap::new());
-            xa_air_ra_ae_succs_live_out(tail(succs), blks, nblks, live_in, xa_air_ra_ae_add_live_vids(lin, pm, m))
+            xa_air_ra_ae_succs_live_out(tail(succs), blks, nblks, live_in, xa_air_opt_licm_optional_loop(lin, pm, m))
         } else {
             xa_air_ra_ae_succs_live_out(tail(succs), blks, nblks, live_in, m)
         }
@@ -2874,7 +2829,7 @@ pub fn xa_air_ra_ae_bwd_scan(minsts: Val, i: Val, stop: Val, live: Val) -> Val {
         let mi = al_vec_ref(minsts, i);
         let __th_1 = live;
         let __th_2 = xa_air_ra_chk_live_kill(mi[2], __th_1);
-        let __th_3 = xa_air_ra_chk_live_gen(mi[1], __th_2);
+        let __th_3 = xa_air_ra_opnds_add_defs(mi[1], __th_2);
         xa_air_ra_ae_bwd_scan(minsts, al_wrap((i - 1)), stop, __th_3)
     }
 }
@@ -2892,7 +2847,7 @@ pub fn xa_air_ra_ae_exact_live_locs(blks: Val, bid: Val, i_ae: Val, live_in: Val
     let lo1 = xa_air_ra_ae_add_ecs(blk[6], ps_m, lo0);
     let live_after = xa_air_ra_ae_bwd_scan(minsts, al_wrap((n - 1)), i0, lo1);
     let dset = if ((i_ae >= 0) && (i_ae < n)) {
-        xa_air_ra_chk_live_gen((al_vec_ref(minsts, i_ae))[2], HashMap::new())
+        xa_air_ra_opnds_add_defs((al_vec_ref(minsts, i_ae))[2], HashMap::new())
     } else {
         HashMap::new()
     };
@@ -2959,7 +2914,7 @@ pub fn xa_air_ra_ae_live_pass(blks: Val, ae_bid: Val, ae_bs: Val, ae_pos: Val, c
         if ps.is_none() {
             vec![ec[1], sc[2]]
         } else {
-            xa_air_ra_ae_pass_loop(blks, xa_air_ra_ae_push_succs(ps, pend, None), HashMap::new(), ec[1], cands.len(), sc[2], budget)
+            xa_air_ra_ae_pass_loop(blks, xa_air_opt_kd_add_ref_aliases(ps, pend, None), HashMap::new(), ec[1], cands.len(), sc[2], budget)
         }
     }
 }
@@ -2982,15 +2937,6 @@ pub fn xa_air_ra_ae_span_cands(ivs: Val, ae_pos: Val, loc_map: Val, cands: Val, 
         } else {
             xa_air_ra_ae_span_cands(tail(ivs), ae_pos, loc_map, cands, locs)
         }
-    }
-}
-
-/// Maps the live candidate vids `ks` to the set of their locations.
-pub fn xa_air_ra_ae_live_locs(ks: Val, locs: Val, acc: Val) -> Val {
-    if ks.is_none() {
-        acc
-    } else {
-        xa_air_ra_ae_live_locs(tail(ks), locs, map_put(acc, locs.get(head(ks)), true))
     }
 }
 
@@ -3022,7 +2968,7 @@ pub fn xa_air_ra_build_scrub_plan_fast_cs(ae_list: Val, blks: Val, ord_rem: Val,
         } else {
             xa_air_ra_ae_live_pass(blks, ae_bid, head(blk_spans.get(ae_bid)), ae_pos, cands, cstk_in, steps, budget)
         };
-        let live_locs = (if (!pass.is_none()) { xa_air_ra_ae_live_locs(map_keys(pass[0]), cl[1], HashMap::new()) } else { (if (cands.len() == 0) { HashMap::new() } else { xa_air_ra_live_across_ae_locs(ivs, ae_pos, loc_map, HashMap::new()) }) });
+        let live_locs = (if (!pass.is_none()) { xa_obj_wasm_pp_aliased_srcs(map_keys(pass[0]), cl[1], HashMap::new()) } else { (if (cands.len() == 0) { HashMap::new() } else { xa_air_ra_live_across_ae_locs(ivs, ae_pos, loc_map, HashMap::new()) }) });
         let steps1 = (if (!pass.is_none()) { pass[1] } else { (if (ae_bid.is_none() || (cands.len() == 0)) { steps } else { al_wrap((budget + 1)) }) });
         let scrub_locs = xa_air_ra_scrub_locs_for_ae(ivs, closing_rid, res_vids, live_locs, loc_map, target, HashMap::new(), None);
         xa_air_ra_build_scrub_plan_fast_cs(tail(ae_list), blks, (if ord1.is_none() { ord_rem } else { ord1 }), blk_spans, ivs, loc_map, target, cstk_in, steps1, budget, cons(vec![ae_pos, scrub_locs], acc))

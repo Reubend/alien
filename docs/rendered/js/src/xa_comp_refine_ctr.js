@@ -32,7 +32,7 @@ function xaRefLenIdxP(x) {
           : (
             pairp(x)
               ? (
-                al_truthy(xaProperListP(x))
+                al_truthy(xaAsmProperListP(x))
                   ? (
                     symbolp(head(x))
                       ? ((!(head(x) === null)) ? xaStrIn(al_str(head(x)), "+", "-", "*") : null)
@@ -54,7 +54,7 @@ function xaRefLenIdxP(x) {
  */
 function xaRefCtrParts(rawt, tnames) {
   if ((pairp(rawt) &&
-    al_truthy(xaProperListP(rawt)) &&
+    al_truthy(xaAsmProperListP(rawt)) &&
     symbolp(head(rawt)) &&
     (!(head(rawt) === null)))) {
     const h = xaRefLow(head(rawt));
@@ -101,7 +101,7 @@ function xaRefTaliasTargetP(tgt, tnames) {
               : (
                 pairp(tgt)
                   ? (
-                    al_truthy(xaProperListP(tgt))
+                    al_truthy(xaAsmProperListP(tgt))
                       ? (al_equal(xaListLen(tgt), 2n) ? xaRecSymIsP(head(tgt), "?") : null)
                       : null
                   )
@@ -118,7 +118,7 @@ function xaRefCtrAliasEntry(f, tnames, acc) {
   if ((pairp(f) &&
     symbolp(head(f)) &&
     al_equal(xaRefLow(head(f)), "type") &&
-    al_truthy(xaProperListP(f)) &&
+    al_truthy(xaAsmProperListP(f)) &&
     al_equal(xaListLen(f), 3n) &&
     symbolp(nth(1n, f)) &&
     (!(nth(1n, f) === null)) &&
@@ -400,7 +400,7 @@ function xaRefCtrScanLoop(stk, n) {
     const parts = xaRefCtrParts(x, null);
     if ((!(parts === null))) {
       return xaRefCtrScanLoop(cons(cons(nth(2n, parts), true), cons(cons(nth(1n, parts), true), rem)), (n + 1n));
-    } else if (((pairp(x) ? xaProperListP(x) : null) === null)) {
+    } else if (((pairp(x) ? xaAsmProperListP(x) : null) === null)) {
       return xaRefCtrScanLoop(rem, (n + 1n));
     } else if ((al_equal(xaListLen(x), 2n) && al_truthy(xaRecSymIsP(head(x), "?")))) {
       return xaRefCtrScanLoop(cons(cons(nth(1n, x), inel), rem), (n + 1n));
@@ -418,7 +418,9 @@ function xaRefCtrScanLoop(stk, n) {
 function xaRefCtrScanRec(items, stk) {
   if ((pairp(items) === null)) {
     return stk;
-  } else if ((pairp(head(items)) && al_truthy(xaProperListP(head(items))) && (xaListLen(head(items)) >= 2n))) {
+  } else if ((pairp(head(items)) &&
+    al_truthy(xaAsmProperListP(head(items))) &&
+    (xaListLen(head(items)) >= 2n))) {
     return xaRefCtrScanRec(tail(items), cons(cons(head(reverse(head(items))), null), stk));
   } else {
     return xaRefCtrScanRec(tail(items), stk);
@@ -652,7 +654,7 @@ function xaRefWrRecv(c) {
     symbolp(head(c)) &&
     al_equal(xaRefLow(head(c)), "progn") &&
     pairp(tail(c)) &&
-    al_truthy(xaProperListP(c)))) {
+    al_truthy(xaAsmProperListP(c)))) {
     return xaRefWrRecv(head(reverse(c)));
   } else {
     return c;
@@ -710,7 +712,7 @@ function xaRefWrEnvShadow(stk, env) {
       return xaRefWrEnvShadow(tail(stk), env);
     } else if (al_equal(hn, "record")) {
       return xaRefWrEnvShadow(xaRefFvPushRecItems(tail(p), tail(stk)), env);
-    } else if ((al_equal(hn, ":") && al_truthy(xaProperListP(p)) && al_equal(xaListLen(p), 3n))) {
+    } else if ((al_equal(hn, ":") && al_truthy(xaAsmProperListP(p)) && al_equal(xaListLen(p), 3n))) {
       return xaRefWrEnvShadow(cons(nth(1n, p), tail(stk)), env);
     } else {
       return xaRefWrEnvShadow(cons(head(p), cons(tail(p), tail(stk))), env);
@@ -739,7 +741,7 @@ function xaRefWrLetItems(bs, env, acc) {
     return reverse(acc);
   } else if ((pairp(bs) === null)) {
     return xaRevPrepend(acc, [cons(sym("tail"), bs)]);
-  } else if ((pairp(head(bs)) && al_truthy(xaProperListP(head(bs))) && al_equal(xaListLen(head(bs)), 2n))) {
+  } else if ((pairp(head(bs)) && al_truthy(xaAsmProperListP(head(bs))) && al_equal(xaListLen(head(bs)), 2n))) {
     return xaRefWrLetItems(tail(bs), env, cons([sym("s"), [cons(sym("r"), head(head(bs))), [sym("e"), nth(1n, head(bs)), env]]], acc));
   } else {
     return xaRefWrLetItems(tail(bs), env, cons(cons(sym("r"), head(bs)), acc));
@@ -755,7 +757,7 @@ function xaRefWrLetstarItems(bs, env, acc) {
     return cons(reverse(acc), env);
   } else if ((pairp(bs) === null)) {
     return cons(xaRevPrepend(acc, [cons(sym("tail"), bs)]), env);
-  } else if ((pairp(head(bs)) && al_truthy(xaProperListP(head(bs))) && al_equal(xaListLen(head(bs)), 2n))) {
+  } else if ((pairp(head(bs)) && al_truthy(xaAsmProperListP(head(bs))) && al_equal(xaListLen(head(bs)), 2n))) {
     return xaRefWrLetstarItems(tail(bs), xaRefWrEnvAdd(env, xaRefWrLetBnd(head(bs), env)), cons([sym("s"), [cons(sym("r"), head(head(bs))), [sym("e"), nth(1n, head(bs)), env]]], acc));
   } else {
     return xaRefWrLetstarItems(tail(bs), xaRefWrEnvAdd(env, xaRefWrBnd(head(bs), true)), cons(cons(sym("r"), head(bs)), acc));
@@ -771,7 +773,7 @@ function xaRefWrClauseItems(cls, env, patP, acc) {
     return reverse(acc);
   } else if ((pairp(cls) === null)) {
     return xaRevPrepend(acc, [cons(sym("tail"), cls)]);
-  } else if ((pairp(head(cls)) && al_truthy(xaProperListP(head(cls))))) {
+  } else if ((pairp(head(cls)) && al_truthy(xaAsmProperListP(head(cls))))) {
     const cenv = (al_truthy(patP) ? xaRefWrEnvShadow([head(head(cls))], env) : env);
     const hitem = (al_truthy(patP) ? [sym("p"), head(head(cls)), env] : cons(sym("r"), head(head(cls))));
     return xaRefWrClauseItems(tail(cls), env, patP, cons([sym("s"), cons(hitem, xaRefWrItems(tail(head(cls)), cenv, null))], acc));
@@ -864,7 +866,7 @@ function xaRefWrPlanSome(x, hs, env) {
   const elseEs = ((al_truthy(isIf) && pairp(rest)) ? tail(rest) : null);
   if ((pairp(bs0) &&
     symbolp(head(bs0)) &&
-    al_truthy(xaProperListP(bs0)) &&
+    al_truthy(xaAsmProperListP(bs0)) &&
     al_equal(xaListLen(bs0), 2n))) {
     const benv = xaRefWrEnvAdd(env, xaRefWrLetBnd(bs0, env));
     return cons(
@@ -918,7 +920,7 @@ function xaRefWrPlanIfm(x, hs, env) {
  */
 function xaRefWrPlan(x, env) {
   const hs = (symbolp(head(x)) ? xaRefLow(head(x)) : "");
-  if ((xaProperListP(x) === null)) {
+  if ((xaAsmProperListP(x) === null)) {
     return xaRefWrItems(x, env, null);
   } else if (al_truthy(xaStrIn(hs, "quote", "quasiquote"))) {
     return null;
@@ -1149,7 +1151,7 @@ function xaRefWrPatRecItems(its, env, acc) {
     return reverse(acc);
   } else if ((pairp(its) === null)) {
     return xaRevPrepend(acc, [cons(sym("tail"), its)]);
-  } else if (((pairp(head(its)) === null) || (xaProperListP(head(its)) === null))) {
+  } else if (((pairp(head(its)) === null) || (xaAsmProperListP(head(its)) === null))) {
     return xaRefWrPatRecItems(tail(its), env, cons(cons(sym("r"), head(its)), acc));
   } else {
     const it = head(its);
@@ -1178,7 +1180,7 @@ function xaRefWrPat(p, env, cx, kstk) {
         [sym("s"), cons(cons(sym("r"), head(p)), xaRefWrPatRecItems(tail(p), env, null)), null, null, null],
         kstk
       ));
-    } else if ((al_equal(hn, ":") && al_truthy(xaProperListP(p)) && al_equal(xaListLen(p), 3n))) {
+    } else if ((al_equal(hn, ":") && al_truthy(xaAsmProperListP(p)) && al_equal(xaListLen(p), 3n))) {
       return xaRefWrStep(cx, cons(
         [
           sym("s"),
@@ -1326,7 +1328,7 @@ function xaRefChkLevel(lv, nm) {
   if (((
     pairp(lv)
       ? (
-        al_truthy(xaProperListP(lv))
+        al_truthy(xaAsmProperListP(lv))
           ? (
             (xaListLen(lv) >= 2n)
               ? (al_truthy(xaRefBinderSymP(head(lv))) ? xaRefPredsShapeP(tail(lv)) : null)
@@ -1364,7 +1366,7 @@ function xaRefChkMark(nm, mark) {
   if (((
     pairp(mark)
       ? (
-        al_truthy(xaProperListP(mark))
+        al_truthy(xaAsmProperListP(mark))
           ? (pairp(tail(mark)) ? xaRefMarkCleanP([mark], 0n) : null)
           : null
       )
@@ -1424,7 +1426,7 @@ function xaRefChkTypeMark(stk, nm, n) {
       return xaRefMarkErr(nm);
     } else if ((symbolp(x) || al_truthy(xaRefLenIdxP(x)))) {
       return xaRefChkTypeMark(rem, nm, (n + 1n));
-    } else if (((pairp(x) ? xaProperListP(x) : null) === null)) {
+    } else if (((pairp(x) ? xaAsmProperListP(x) : null) === null)) {
       return xaRefMarkErr(nm);
     } else if ((!(xaRefCtrParts(x, null) === null))) {
       if (al_equal(head(xaRefCtrParts(x, null)), "uniq")) {
@@ -1453,7 +1455,7 @@ function xaRefMarkShapeP(mark) {
   return (
     pairp(mark)
       ? (
-        al_truthy(xaProperListP(mark))
+        al_truthy(xaAsmProperListP(mark))
           ? (
             symbolp(head(mark))
               ? (pairp(tail(mark)) ? xaStrIn(xaRefLow(head(mark)), "refine", "ctr") : null)
@@ -1478,7 +1480,7 @@ function xaRefForeignRaw(ifm, at, ct) {
     if ((pairp(m) &&
       symbolp(head(m)) &&
       al_equal(xaRefLow(head(m)), "__xa_type_meta") &&
-      al_truthy(xaProperListP(m)) &&
+      al_truthy(xaAsmProperListP(m)) &&
       (xaListLen(m) >= 5n) &&
       stringp(nth(1n, m)))) {
       const nm = stringDowncase(nth(1n, m));
@@ -1644,10 +1646,10 @@ function xaRefBuildTabs(forms, ft, ftn) {
   const _self = xaRefChkNoSelf(
     nth(2n, col),
     rtab0,
-    xaRefSetUnion(cks, xaRefSetUnion(xaAvlKeysStk([rset], null), rtab0))
+    xaStrListToAvl(cks, xaStrListToAvl(xaAvlKeysStk([rset], null), rtab0))
   );
   const _rself = xaRefChkRecSelf(forms, xaRefCtrRecSet(cks, ctab0, rset, ratab, tnames), tnames);
-  const _cself = xaRefChkCtrSelf(forms, ctab0, xaRefSetUnion(cks, rset), tnames);
+  const _cself = xaRefChkCtrSelf(forms, ctab0, xaStrListToAvl(cks, rset), tnames);
   const rtab1 = xaRefLowerLams(xaAppendFast(nth(2n, col), xaAvlKeysStk([lt], null)), rtab0, tnames, rtab0);
   const ctabl = ((ctab === null) ? null : xaRefLowerCtab(xaAvlKeysStk([ctab], null), ctab, rtab1, tnames, null));
   const rtab2 = ((ratab === null) ? rtab1 : xaAvlPut(" ?recalias", ratab, rtab1));
@@ -1737,7 +1739,7 @@ function xaRefChkCtrSelf(forms, ctab, ban, tn) {
   } else if ((pairp(head(forms)) &&
     symbolp(head(head(forms))) &&
     al_equal(xaRefLow2(head(head(forms))), "type") &&
-    al_truthy(xaProperListP(head(forms))) &&
+    al_truthy(xaAsmProperListP(head(forms))) &&
     al_equal(xaListLen(head(forms)), 3n) &&
     symbolp(nth(1n, head(forms))) &&
     pairp(nth(2n, head(forms))) &&
@@ -1764,7 +1766,7 @@ function xaRefFvChkTypeForms(forms, tnames) {
   } else if ((pairp(head(forms)) &&
     symbolp(head(head(forms))) &&
     al_equal(xaRefLow(head(head(forms))), "type") &&
-    al_truthy(xaProperListP(head(forms))) &&
+    al_truthy(xaAsmProperListP(head(forms))) &&
     al_equal(xaListLen(head(forms)), 3n) &&
     pairp(nth(2n, head(forms))) &&
     (!(al_equal(xaRefSpecKind(nth(2n, head(forms)), tnames, null), 2n))))) {
@@ -1782,7 +1784,7 @@ function xaRefFvChkType(stk, tnames, ctx, n) {
   } else {
     const x = head(stk);
     const rem = tail(stk);
-    if (((pairp(x) ? xaProperListP(x) : null) === null)) {
+    if (((pairp(x) ? xaAsmProperListP(x) : null) === null)) {
       return xaRefFvChkType(rem, tnames, ctx, (n + 1n));
     } else if ((!(xaRefCtrParts(x, tnames) === null))) {
       return xaRefFvChkType(xaAppendFast(tail(x), rem), tnames, ctx, (n + 1n));
@@ -1893,7 +1895,7 @@ function xaRefExportLoop(forms, rtab, tnames, acc) {
     if ((pairp(f) &&
       symbolp(head(f)) &&
       al_equal(xaRefLow(head(f)), "type") &&
-      al_truthy(xaProperListP(f)) &&
+      al_truthy(xaAsmProperListP(f)) &&
       al_equal(xaListLen(f), 3n))) {
       const nm = stringDowncase(nth(0n, xaParseTypeHdr(nth(1n, f), "Type error")));
       const mk = xaRefOwnMark(nm, rtab, tnames);

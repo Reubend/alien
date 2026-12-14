@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 142 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 140 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1218,22 +1218,13 @@ export function xaDwcEvPoints(evs: unknown, fnlen: unknown, acc: unknown): unkno
 /** Merge two ascending integer lists onto a reversed accumulator, returning the merged ascending list. */
 export function xaDwcMergeAsc(a: unknown, b: unknown, acc: unknown): unknown {
   if ((a === null)) {
-    return xaDwcRevOnto(acc, b);
+    return xaObjWasmBs(acc, b);
   } else if ((b === null)) {
-    return xaDwcRevOnto(acc, a);
+    return xaObjWasmBs(acc, a);
   } else if ((head(b) < head(a))) {
     return xaDwcMergeAsc(a, tail(b), cons(head(b), acc));
   } else {
     return xaDwcMergeAsc(tail(a), b, cons(head(a), acc));
-  }
-}
-
-/** Prepend the reverse of `rev` onto `tail`. */
-export function xaDwcRevOnto(rev: unknown, tail_2: unknown): unknown {
-  if ((rev === null)) {
-    return tail_2;
-  } else {
-    return xaDwcRevOnto(tail(rev), cons(head(rev), tail_2));
   }
 }
 
@@ -2098,7 +2089,7 @@ export function xaDwcCsSaves(acc: unknown, out: unknown): unknown {
 /** Re-kind every push at an offset in ascending list `ps` as kind 26 (per-register rsp-frame callee-saved push). */
 export function xaDwcCsMarkRsp(evs: unknown, ps: unknown, acc: unknown): unknown {
   if (((evs === null) || (ps === null))) {
-    return xaDwcRevOnto(acc, evs);
+    return xaObjWasmBs(acc, evs);
   } else if ((head(head(evs)) === head(ps))) {
     const pk = tail(head(evs));
     return xaDwcCsMarkRsp(tail(evs), tail(ps), cons(cons(head(ps), xaDwcPk(xaDwcPkLen(pk), 26n, xaDwcPkArg(pk))), acc));
@@ -2116,7 +2107,7 @@ export function xaDwcCsMark(evs: unknown, p: unknown, acc: unknown): unknown {
   } else if ((head(head(evs)) === p)) {
     const pk = tail(head(evs));
     const k2 = ((xaDwcPkKind(pk) === 23n) ? 25n : 21n);
-    return xaDwcRevOnto(cons(cons(p, xaDwcPk(xaDwcPkLen(pk), k2, xaDwcPkArg(pk))), acc), tail(evs));
+    return xaObjWasmBs(cons(cons(p, xaDwcPk(xaDwcPkLen(pk), k2, xaDwcPkArg(pk))), acc), tail(evs));
   } else {
     return xaDwcCsMark(tail(evs), p, cons(head(evs), acc));
   }
@@ -2130,15 +2121,6 @@ export function xaDwcUleb(v: unknown, acc: unknown): unknown {
     return cons(lo, acc);
   } else {
     return xaDwcUleb(hi, cons((lo | 128n), acc));
-  }
-}
-
-/** Push a little-endian unsigned integer of `n` bytes onto a reversed byte list. */
-export function xaDwcUint(v: unknown, n: unknown, acc: unknown): unknown {
-  if ((n <= 0n)) {
-    return acc;
-  } else {
-    return xaDwcUint((v >> 8n), al_wrap((n - 1n)), cons((v & 255n), acc));
   }
 }
 
@@ -2297,9 +2279,9 @@ export function xaDwcEmitAdvance(d: unknown, acc: unknown): unknown {
   } else if ((d < 256n)) {
     return cons(d, cons(2n, acc));
   } else if ((d < 65536n)) {
-    return xaDwcUint(d, 2n, cons(3n, acc));
+    return xaObjUnpackPk(d, 2n, cons(3n, acc));
   } else {
-    return xaDwcUint(d, 4n, cons(4n, acc));
+    return xaObjUnpackPk(d, 4n, cons(4n, acc));
   }
 }
 
@@ -2361,14 +2343,22 @@ export function xaDwcCie(a64: unknown): unknown {
   const n = al_wrap((4n + al_len(body)));
   const padded = xaDwcPad8(n, body);
   const total = al_wrap((n + al_wrap((al_len(padded) - al_len(body)))));
-  return xaDwcBytes(append(padded, xaDwcUint(al_wrap((total - 4n)), 4n, null)));
+  return xaDwcBytes(append(padded, xaObjUnpackPk(al_wrap((total - 4n)), 4n, null)));
 }
 
 /** One FDE (CIE pointer 0) covering `flen` bytes at address `addr` with reversed instructions `ops`. */
 export function xaDwcFde(addr: unknown, flen: unknown, ops: unknown): unknown {
   const n = al_wrap((24n + al_len(ops)));
   const pad = (al_wrap((8n - (n & 7n))) & 7n);
-  const hdr = xaDwcUint(flen, 8n, xaDwcUint(addr, 8n, xaDwcUint(0n, 4n, xaDwcUint(al_wrap((al_wrap((n + pad)) - 4n)), 4n, null))));
+  const hdr = xaObjUnpackPk(
+    flen,
+    8n,
+    xaObjUnpackPk(
+      addr,
+      8n,
+      xaObjUnpackPk(0n, 4n, xaObjUnpackPk(al_wrap((al_wrap((n + pad)) - 4n)), 4n, null))
+    )
+  );
   return xaDwcBytes(xaDwcPad8(n, append(ops, hdr)));
 }
 

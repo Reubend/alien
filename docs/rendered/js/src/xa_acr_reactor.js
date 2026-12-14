@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 36 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 34 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -16,29 +16,9 @@ function al_equal(a, b) { // equal: structural (NaN != NaN even in shared contai
   return (ka.length === kb.length && ka.every((k) => Object.prototype.hasOwnProperty.call(b, k) && al_equal(a[k], b[k]) === true)) ? true : null;
 }
 
-/** Tail-recursively reverse-prepend elements of rxs onto acc. */
-// local
-function xaAcrReactorRevPrepend(rxs, acc) {
-  if ((rxs === null)) {
-    return acc;
-  } else {
-    return xaAcrReactorRevPrepend(tail(rxs), cons(head(rxs), acc));
-  }
-}
-
-/** Tail-recursively fold a list of form groups into a single reversed accumulator. */
-// local
-function xaAcrReactorConcatRev(groups, acc) {
-  if ((groups === null)) {
-    return acc;
-  } else {
-    return xaAcrReactorConcatRev(tail(groups), xaAcrReactorRevPrepend(head(groups), acc));
-  }
-}
-
 /** Flatten a list of Alien-S v2 form groups preserving declaration order. */
 function xaAcrReactorConcat(groups) {
-  return reverse(xaAcrReactorConcatRev(groups, null));
+  return reverse(xaAirRtW2pConcatRev(groups, null));
 }
 
 /** Append n cache lines (n * 8 zero quads) onto reversed static .data accumulator acc. */
@@ -488,7 +468,6 @@ function xaAcrReactorX64AsmIrAndroid() {
 }
 
 /** Drop AArch64 ASM IR up to and including the next (ret). */
-// local
 function xaAcrA64DropToRet(ir) {
   if ((ir === null)) {
     return null;

@@ -309,12 +309,6 @@
             (xa-gtyp-tvar-decls (cdr keys) st0 decls tbl)))
         (xa-gtyp-tvar-decls (cdr keys) st0 decls tbl)))))
 
-;; Seeds a per-declaration parameter->variance AVL map from formal names `tps` and their current variances `vs`.
-(def xa-gtyp-tvar-vmap-seed (tps vs acc)
-  (if (or (null tps) (null vs))
-    acc
-    (xa-gtyp-tvar-vmap-seed (cdr tps) (cdr vs) (xa-avl-put (car tps) (car vs) acc))))
-
 ;; Reads back the ordered variance list for `tps` from `vmap`.
 (def xa-gtyp-tvar-vmap-read (tps vmap acc)
   (if (null tps)
@@ -364,7 +358,7 @@
          ((null (pairp x)) (xa-gtyp-tvar-walk rem tps tbl vmap (+ n 1)))
          ((xa-eff-list-targ-p x)
           (xa-gtyp-tvar-walk (xa-gtyp-tvar-push-pol x pol rem) tps tbl vmap (+ n 1)))
-         ((and (xa-proper-list-p x) (symbolp (car x)))
+         ((and (xa-asm-proper-list-p x) (symbolp (car x)))
           (let ((hs (string-downcase (str (car x))))
                 (args (cdr x)))
             (cond
@@ -374,7 +368,7 @@
                       (feff (xa-nth-safe 2 args))
                       (r1 (if (null feff) rem (cons (cons feff (if (eq pol 'invt) 'cov pol)) rem)))
                       (r2 (cons (cons fret pol) r1))
-                      (r3 (if (xa-proper-list-p fps)
+                      (r3 (if (xa-asm-proper-list-p fps)
                             (xa-gtyp-tvar-push-pol fps (xa-gtyp-var-compose pol 'contra) r2)
                             r2)))
                  (xa-gtyp-tvar-walk r3 tps tbl vmap (+ n 1))))
@@ -406,7 +400,7 @@
            (tps (nth 1 d))
            (raws (nth 2 d))
            (old (cdr (xa-avl-get nm tbl)))
-           (vmap0 (xa-gtyp-tvar-vmap-seed tps old nil))
+           (vmap0 (xa-ta-bind-submap tps old nil))
            (vmap1 (xa-gtyp-tvar-walk (xa-gtyp-tvar-push-pol raws 'cov nil) tps tbl vmap0 0))
            (cur (xa-gtyp-tvar-vmap-read tps vmap1 nil)))
       (if (equal cur old)
@@ -525,7 +519,7 @@
   (cond
     ((null tps) (reverse acc))
     ((or (null ghit)
-         (xa-gtyp-raw-tp-out-p (car tps) (cons (cons (cdr ghit) 'pos) (xa-gtyp-raw-pol-push (car ghit) 'neg nil)) 0)
+         (xa-gtyp-raw-tp-out-p (car tps) (cons (cons (cdr ghit) 'pos) (xa-nt-gref-push-pol (car ghit) 'neg nil)) 0)
          (and (null (cdr ghit)) (xa-gtyp-inf-ret-tp-out-p (car tps) grhit)))
      (xa-gtyp-tp-out-filter (cdr tps) ghit grhit (cons (car tps) acc)))
     (t (xa-gtyp-tp-out-filter (cdr tps) ghit grhit acc))))
@@ -558,26 +552,22 @@
          ((xa-str-in (car x) "uv" "eff") (xa-gtyp-res-tp-out-p nm rem (+ n 1)))
          ((equal (car x) "fn")
           (xa-gtyp-res-tp-out-p nm
-            (cons (cons (nth 2 x) pol) (xa-gtyp-raw-pol-push (nth 1 x) (xa-gtyp-raw-pol-flip pol) rem)) (+ n 1)))
+            (cons (cons (nth 2 x) pol) (xa-nt-gref-push-pol (nth 1 x) (xa-gtyp-raw-pol-flip pol) rem)) (+ n 1)))
          ((or (equal (car x) "g") (equal (car x) "m"))
           (let* ((lits (xa-nth-safe 3 x))
                  (p1 (if (xa-str-in (nth 1 x) "list" "vec" "pvec" "pair" "tuple" "map" "future") pol 'both)))
-            (xa-gtyp-res-tp-out-p nm (xa-gtyp-raw-pol-push (nth 2 x) p1 (if (pairp lits) (xa-gtyp-raw-pol-push lits p1 rem) rem))
+            (xa-gtyp-res-tp-out-p nm (xa-nt-gref-push-pol (nth 2 x) p1 (if (pairp lits) (xa-nt-gref-push-pol lits p1 rem) rem))
               (+ n 1))))
          ((equal (car x) "h")
           (let ((lits (xa-nth-safe 2 x)))
-            (xa-gtyp-res-tp-out-p nm (if (pairp lits) (xa-gtyp-raw-pol-push lits pol rem) rem) (+ n 1))))
+            (xa-gtyp-res-tp-out-p nm (if (pairp lits) (xa-nt-gref-push-pol lits pol rem) rem) (+ n 1))))
          ((or (equal (car x) "or") (equal (car x) "values"))
-          (xa-gtyp-res-tp-out-p nm (xa-gtyp-raw-pol-push (nth 1 x) pol rem) (+ n 1)))
+          (xa-gtyp-res-tp-out-p nm (xa-nt-gref-push-pol (nth 1 x) pol rem) (+ n 1)))
          ((equal (car x) "?") (xa-gtyp-res-tp-out-p nm (cons (cons (nth 1 x) pol) rem) (+ n 1)))
          ((equal (car x) "u")
           (xa-gtyp-res-tp-out-p nm (cons (cons (nth 1 x) pol) (cons (cons (nth 2 x) pol) rem)) (+ n 1)))
          ((equal (car x) "vn") (xa-gtyp-res-tp-out-p nm (cons (cons (nth 2 x) pol) rem) (+ n 1)))
          (t t))))))
-
-;; Pushes each raw type of `xs` with polarity `pol` (`'pos`, `'neg` or `'both`) onto `rem`.
-(def xa-gtyp-raw-pol-push (xs pol rem)
-  (if (null (pairp xs)) rem (xa-gtyp-raw-pol-push (cdr xs) pol (cons (cons (car xs) pol) rem))))
 
 ;; Flips a raw-type polarity across a function parameter (`'both` stays).
 (def xa-gtyp-raw-pol-flip (pol)
@@ -599,17 +589,17 @@
           (if (and (not (null x)) (not (eq pol 'neg)) (equal (string-downcase (str x)) nm))
             t
             (xa-gtyp-raw-tp-out-p nm rem (+ n 1))))
-         ((or (null (pairp x)) (null (xa-proper-list-p x))) (xa-gtyp-raw-tp-out-p nm rem (+ n 1)))
+         ((or (null (pairp x)) (null (xa-asm-proper-list-p x))) (xa-gtyp-raw-tp-out-p nm rem (+ n 1)))
          ((and (symbolp (car x)) (equal (string-downcase (str (car x))) "fn"))
           (let ((ps (xa-nth-safe 1 x)))
             (xa-gtyp-raw-tp-out-p nm
               (cons (cons (xa-nth-safe 2 x) pol)
-                (if (xa-proper-list-p ps) (xa-gtyp-raw-pol-push ps (xa-gtyp-raw-pol-flip pol) rem) rem))
+                (if (xa-asm-proper-list-p ps) (xa-nt-gref-push-pol ps (xa-gtyp-raw-pol-flip pol) rem) rem))
               (+ n 1))))
          ((and (symbolp (car x))
                (xa-str-in (string-downcase (str (car x))) "list" "vec" "pvec" "pair" "tuple" "?" "or" "values" "map" "future"))
-          (xa-gtyp-raw-tp-out-p nm (xa-gtyp-raw-pol-push (cdr x) pol rem) (+ n 1)))
-         (t (xa-gtyp-raw-tp-out-p nm (xa-gtyp-raw-pol-push x 'both rem) (+ n 1))))))))
+          (xa-gtyp-raw-tp-out-p nm (xa-nt-gref-push-pol (cdr x) pol rem) (+ n 1)))
+         (t (xa-gtyp-raw-tp-out-p nm (xa-nt-gref-push-pol x 'both rem) (+ n 1))))))))
 
 ;; True when every type-parameter name in `tps` is in AVL set `done`.
 (def xa-gtyp-str-list-in-avl-p (tps done)
@@ -828,19 +818,6 @@
         ((equal (car t0) "u") (xa-gtyp-uv-ren-subst (cons (nth 1 t0) (cons (nth 2 t0) rem)) uvmap subst ren (+ n 1)))
         ((equal (car t0) "vn") (xa-gtyp-uv-ren-subst (cons (nth 2 t0) rem) uvmap subst ren (+ n 1)))
         (t (xa-gtyp-uv-ren-subst rem uvmap subst ren (+ n 1)))))))
-
-;; Pushes `(src . target_i)` pairs for every expected slot in `ys`, so one actual element type is checked
-;; against each slot of a wider expected tuple (`(vec T N)` widening to an N-slot tuple).
-(def xa-gtyp-push-one-to-all (src ys stk)
-  (if (null ys)
-    stk
-    (xa-gtyp-push-one-to-all src (cdr ys) (cons (cons src (car ys)) stk))))
-
-;; Pushes `(elem_i . target)` pairs for every element of `xs` onto constraint stack `stk` (used for tuple-to-vec checks).
-(def xa-gtyp-push-all-to-one (xs target stk)
-  (if (null xs)
-    stk
-    (xa-gtyp-push-all-to-one (cdr xs) target (cons (cons (car xs) target) stk))))
 
 ;; Tests whether a type term is a `vecp`-refined rigid type parameter `("tp" name "vec")`.
 (def xa-gtyp-vec-tp-p (tp)
@@ -1239,7 +1216,7 @@
          (xa-gtyp-unify-loop-n (xa-gtyp-push-pairs lits es rem) subst n)
          (cons nil subst))))
     ((xa-gtyp-het-or-elem-p t1 t2 subst)
-     (xa-gtyp-unify-loop-n (xa-gtyp-push-all-to-one (nth 2 t1) (car (nth 2 t2)) rem) subst n))
+     (xa-gtyp-unify-loop-n (xa-air-opt-kd-add-ref-aliases (nth 2 t1) (car (nth 2 t2)) rem) subst n))
     ((xa-gtyp-het-compat-g-p t1 t2 subst)
      (cond
        ((pairp (xa-nth-safe 3 t2)) (xa-gtyp-unify-lit-slots (xa-nth-safe 2 t1) (nth 3 t2) t2 rem subst n))
@@ -1297,7 +1274,7 @@
          (xa-gtyp-unify-loop-n (xa-gtyp-push-pairs lits es rem) subst n)
          (cons nil subst))))
     ((and (equal (nth 1 t1) "tuple") (equal (nth 1 t2) "vec") (equal (xa-list-len (nth 2 t2)) 1))
-     (xa-gtyp-unify-loop-n (xa-gtyp-push-all-to-one (nth 2 t1) (car (nth 2 t2)) rem) subst n))
+     (xa-gtyp-unify-loop-n (xa-air-opt-kd-add-ref-aliases (nth 2 t1) (car (nth 2 t2)) rem) subst n))
     ((and (equal (nth 1 t1) "list")
           (equal (xa-list-len (nth 2 t1)) 1)
           (equal (nth 1 t2) "pair")
@@ -1448,17 +1425,9 @@
            (r (xa-gtyp-unify-loop-n (list (cons (car ss) tk)) subst n)))
       (if (car r) (xa-gtyp-unify-or-every (cdr ss) tk (cdr r) (+ n 1)) (cons nil subst)))))
 
-;; Tests whether every member of `as` also appears in `bs` (closed unions compare as member sets, so
-;; source order never matters).
-(def xa-gtyp-or-subset-p (as bs)
-  (cond
-    ((null as) t)
-    ((xa-gtyp-or-member-p (car as) bs) (xa-gtyp-or-subset-p (cdr as) bs))
-    (t nil)))
-
 ;; Set equality of two closed-union member lists.
 (def xa-gtyp-or-set-eq-p (as bs)
-  (and (equal (xa-list-len as) (xa-list-len bs)) (xa-gtyp-or-subset-p as bs)))
+  (and (equal (xa-list-len as) (xa-list-len bs)) (xa-air-wproof-facts-sub-p as bs)))
 
 ;; Tests for an unbound unification variable left by `xa-gtyp-deref`: inference may still bind it to any
 ;; type, a closed union included.
@@ -1638,7 +1607,7 @@
       ((xa-gtyp-gradual-union-ok-p da db subst) t)
       ((and (pairp db) (equal (car db) "?")) (xa-gtyp-cov-arg-ok-p da (nth 1 db) subst))
       ((xa-sym-union-widen-ok-p da db) t)
-      ((and (xa-gtyp-or-p da) (xa-gtyp-or-p db)) (xa-gtyp-or-subset-p (nth 1 da) (nth 1 db)))
+      ((and (xa-gtyp-or-p da) (xa-gtyp-or-p db)) (xa-air-wproof-facts-sub-p (nth 1 da) (nth 1 db)))
       ((and (xa-gtyp-or-p da) (null (xa-gtyp-open-uv-p db))) nil)
       (t t))))
 
@@ -1762,12 +1731,6 @@
     ((eq pol 'neg) 'pos)
     (t 'inv)))
 
-;; Pushes every member of `xs` onto the variance walk stack at polarity `pol`.
-(def xa-gtyp-ev-push (xs pol rem)
-  (if (null (pairp xs))
-    rem
-    (xa-gtyp-ev-push (cdr xs) pol (cons (cons (car xs) pol) rem))))
-
 ;; Pushes a nominal application's type arguments at the polarity its own variance entry allows: a covariant
 ;; effect slot keeps `pol`, every other slot is invariant.
 (def xa-gtyp-ev-push-nom (args flags pol rem)
@@ -1795,11 +1758,11 @@
                (xa-sb-put sy t bad)
                bad)
              n1)))
-        ((or (null (pairp x)) (null (xa-proper-list-p x)))
+        ((or (null (pairp x)) (null (xa-asm-proper-list-p x)))
          (xa-gtyp-ev-scan rem tbl bad n1))
-        ((xa-eff-list-targ-p x) (xa-gtyp-ev-scan (xa-gtyp-ev-push x pol rem) tbl bad n1))
+        ((xa-eff-list-targ-p x) (xa-gtyp-ev-scan (xa-nt-gref-push-pol x pol rem) tbl bad n1))
         ((null (symbolp (car x)))
-         (xa-gtyp-ev-scan (xa-gtyp-ev-push x 'inv rem) tbl bad n1))
+         (xa-gtyp-ev-scan (xa-nt-gref-push-pol x 'inv rem) tbl bad n1))
         (t
          (let ((hs (string-downcase (str (car x))))
                (hit (xa-avl-get (string-downcase (str (car x))) tbl)))
@@ -1807,18 +1770,18 @@
              ((equal hs "fn")
               (let ((ps (xa-nth-safe 1 x)))
                 (xa-gtyp-ev-scan
-                  (xa-gtyp-ev-push (cdr (cdr x)) pol
-                    (if (xa-proper-list-p ps) (xa-gtyp-ev-push ps (xa-gtyp-ev-flip pol) rem) rem))
+                  (xa-nt-gref-push-pol (cdr (cdr x)) pol
+                    (if (xa-asm-proper-list-p ps) (xa-nt-gref-push-pol ps (xa-gtyp-ev-flip pol) rem) rem))
                   tbl bad n1)))
              ((xa-str-in hs "list" "vec" "pvec" "pair" "tuple" "?" "or" "values" "future")
-              (xa-gtyp-ev-scan (xa-gtyp-ev-push (cdr x) pol rem) tbl bad n1))
+              (xa-gtyp-ev-scan (xa-nt-gref-push-pol (cdr x) pol rem) tbl bad n1))
              ((equal hs "map")
               (xa-gtyp-ev-scan
-                (xa-gtyp-ev-push (cdr (cdr x)) pol (xa-gtyp-ev-push (list (xa-nth-safe 1 x)) 'inv rem))
+                (xa-nt-gref-push-pol (cdr (cdr x)) pol (xa-nt-gref-push-pol (list (xa-nth-safe 1 x)) 'inv rem))
                 tbl bad n1))
              ((not (null hit))
               (xa-gtyp-ev-scan (xa-gtyp-ev-push-nom (cdr x) (cdr hit) pol rem) tbl bad n1))
-             (t (xa-gtyp-ev-scan (xa-gtyp-ev-push (cdr x) 'inv rem) tbl bad n1)))))))))
+             (t (xa-gtyp-ev-scan (xa-nt-gref-push-pol (cdr x) 'inv rem) tbl bad n1)))))))))
 
 ;; Variance flags for one declaration: an effect parameter is covariant (`t`) unless `bad` holds its name,
 ;; and every value type parameter stays invariant (`nil`).
@@ -1838,7 +1801,7 @@
     (let* ((d (car decls))
            (nm (nth 0 d))
            (nf (xa-gtyp-ev-flags (nth 1 d)
-                 (xa-gtyp-ev-scan (xa-gtyp-ev-push (nth 2 d) 'pos nil) tbl nil 0) nil))
+                 (xa-gtyp-ev-scan (xa-nt-gref-push-pol (nth 2 d) 'pos nil) tbl nil 0) nil))
            (old (xa-avl-get nm tbl)))
       (if (equal (cdr old) nf)
         (xa-gtyp-ev-pass (cdr decls) tbl changed)

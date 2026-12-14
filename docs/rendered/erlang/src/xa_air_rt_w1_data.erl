@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 64 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 63 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_air_rt_w1d_byte_strs_rev/2, xa_air_rt_w1d_u32s_to_le_rev/2, xa_air_rt_w1d_u32s_to_le/1, xa_air_rt_w1d_crc32c_s8_bytes/0, xa_air_rt_w1d_mask8_bytes/0, xa_air_rt_w1d_u32s_to_u64_le_rev/2, xa_air_rt_w1d_u32s_to_u64_le/1, xa_air_rt_w1d_sha_round_form/3, xa_air_rt_w1d_sha_rounds_loop/5, xa_air_rt_w1d_sha256_block_routine/0, xa_air_rt_w1d_in_list_p/2, xa_air_rt_w1d_lut256_rev/3, xa_air_rt_w1d_splats32_rev/2, xa_air_rt_w1d_hmask_rev/2, xa_air_rt_w1d_rep_rev/3, xa_air_rt_w1d_concat/1, xa_air_rt_w1d_concat_rev/2, xa_air_rt_w1d_data/0, xa_air_rt_w1d_helper_routines/0, xa_air_rt_w1d_x64_ew_routine/11, xa_air_rt_w1d_x64_subst_off/2, xa_air_rt_w1d_x64_subst_sym/3, xa_air_rt_w1d_x64_subst_sym_list/3, xa_air_rt_w1d_x64_subst_walk/3, xa_air_rt_w1d_x64_ew_routines/0, xa_air_rt_w1d_a64_shared/0, xa_air_rt_w1d_share_x64_arms/3, xa_air_rt_w1d_name_count/3, xa_air_rt_w1d_all_once_p/2, xa_air_rt_w1d_has_arm_p/2, xa_air_rt_w1d_add_a64_arm/1, xa_air_rt_w1d_x64_simd_routines/0, xa_air_rt_w1d_routines/0]).
+-export([xa_air_rt_w1d_byte_strs_rev/2, xa_air_rt_w1d_u32s_to_le_rev/2, xa_air_rt_w1d_u32s_to_le/1, xa_air_rt_w1d_crc32c_s8_bytes/0, xa_air_rt_w1d_mask8_bytes/0, xa_air_rt_w1d_u32s_to_u64_le_rev/2, xa_air_rt_w1d_u32s_to_u64_le/1, xa_air_rt_w1d_sha_round_form/3, xa_air_rt_w1d_sha_rounds_loop/5, xa_air_rt_w1d_sha256_block_routine/0, xa_air_rt_w1d_lut256_rev/3, xa_air_rt_w1d_splats32_rev/2, xa_air_rt_w1d_hmask_rev/2, xa_air_rt_w1d_rep_rev/3, xa_air_rt_w1d_concat/1, xa_air_rt_w1d_concat_rev/2, xa_air_rt_w1d_data/0, xa_air_rt_w1d_helper_routines/0, xa_air_rt_w1d_x64_ew_routine/11, xa_air_rt_w1d_x64_subst_off/2, xa_air_rt_w1d_x64_subst_sym/3, xa_air_rt_w1d_x64_subst_sym_list/3, xa_air_rt_w1d_x64_subst_walk/3, xa_air_rt_w1d_x64_ew_routines/0, xa_air_rt_w1d_a64_shared/0, xa_air_rt_w1d_share_x64_arms/3, xa_air_rt_w1d_name_count/3, xa_air_rt_w1d_all_once_p/2, xa_air_rt_w1d_has_arm_p/2, xa_air_rt_w1d_add_a64_arm/1, xa_air_rt_w1d_x64_simd_routines/0, xa_air_rt_w1d_routines/0]).
 
 %% Builds the raw byte table of 256 pre-allocated 1-byte Alien string heap objects (255..0)
 %% so rt_d_byte_strs serves zero-allocation single-byte strings for byte and slice indexing.
@@ -344,22 +344,12 @@ xa_air_rt_w1d_sha256_block_routine() ->
         ]
     ].
 
-%% Stage-0 tail-recursive membership test used when constructing static 256-byte lookup tables.
-xa_air_rt_w1d_in_list_p(X, Xs) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> nil;
-        false -> case (X =:= al_car(Xs)) of
-            true -> true;
-            false -> xa_air_rt_w1d_in_list_p(X, al_cdr(Xs))
-        end
-    end.
-
 %% Builds a 256-byte 0/1 classification LUT (whitespace or S-exp delimiters) in reverse countdown order.
 xa_air_rt_w1d_lut256_rev(I, Vals, Acc) ->
     case (I < 0) of
         true -> Acc;
         false ->
-            V = case al_truthy(xa_air_rt_w1d_in_list_p(I, Vals)) of
+            V = case al_truthy(xa_air_dual_str_mem_p(I, Vals)) of
                 true -> 1;
                 false -> 0
             end,
@@ -2378,7 +2368,7 @@ xa_air_rt_w1d_share_x64_arms(Names, Forms, Acc) ->
             xa_air_rt_w1d_share_x64_arms(
                 Names,
                 al_cdr(Forms),
-                al_cons(case al_truthy(xa_air_rt_w1d_in_list_p(al_nth(1, F), Names)) of
+                al_cons(case al_truthy(xa_air_dual_str_mem_p(al_nth(1, F), Names)) of
                     true -> xa_air_rt_w1d_add_a64_arm(F);
                     false -> F
                 end, Acc)

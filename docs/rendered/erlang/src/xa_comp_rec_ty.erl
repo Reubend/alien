@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 246 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 238 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_gtrec_name_p/1, xa_gtrec_term_p/1, xa_gtrec_rigid/0, xa_gtrec_lit/0, xa_gtrec_shape_loop/2, xa_gtrec_req_tag/1, xa_gtrec_shape/2, xa_gtrec_field_types/2, xa_gtrec_mk/4, xa_gtrec_shape_fields/3, xa_gtrec_zip/3, xa_gtrec_view/1, xa_gtrec_row_name/1, xa_gtrec_merge_one/4, xa_gtrec_merge_fields/3, xa_gtrec_flat_loop/6, xa_gtrec_flat/2, xa_gtrec_f_fields/1, xa_gtrec_f_open/1, xa_gtrec_f_row/1, xa_gtrec_f_rigid_p/1, xa_gtrec_of_flat/1, xa_gtrec_resolved_fix/1, xa_gtrec_field/2, xa_gtrec_field_put/5, xa_gtrec_field_del/3, xa_gtrec_raw_row/3, xa_gtrec_raw_start/4, xa_gtrec_raw_cont/5, xa_gtrec_zip_types/3, xa_gtrec_from_code/1, xa_gtrec_cmp/6, xa_gtrec_all_opt_p/1, xa_gtrec_push_pairs/2, xa_gtrec_row_occurs_p/3, xa_gtrec_unify_rr/5, xa_gtrec_neg_claim_p/2, xa_gtrec_common_type/3, xa_gtrec_push_to_one/3, xa_gtrec_open_or_any_p/1, xa_gtrec_unify_rm/5, xa_gtrec_empty_builder_p/2, xa_gtrec_unify_mr/5, xa_gtrec_unify/5, xa_gtrec_claim_pairs/3, xa_gtrec_inv_eq_push/4, xa_gtrec_req_eq_p/2, xa_gtrec_cast_bad_loop/3, xa_gtrec_row_var_p/1, xa_gtrec_push_inside/3, xa_gtrec_cast_bad_p/2, xa_gtrec_top_rec_p/2, xa_gtrec_top_any_p/4, xa_gtrec_map_boundary_p/3, xa_gtrec_uncheck_actual_p/2, xa_gtrec_chk_binder_cast/4, xa_gtrec_join_closed/5, xa_gtrec_join_common/5, xa_gtrec_join_rr/4, xa_gtrec_join/4, xa_gtrec_op_name/1, xa_gtrec_op_arity/1, xa_gtrec_key_lit/2, xa_gtrec_empty_map_expr_p/1, xa_gtrec_op_site_p/6, xa_gtrec_err/2, xa_gtrec_no_key/3, xa_gtrec_read_type/1, xa_gtrec_join_all/4, xa_gtrec_key_union/2, xa_gtrec_lit_names/2, xa_gtrec_get_union/5, xa_gtrec_op_get/4, xa_gtrec_fits/3, xa_gtrec_op_get_or/5, xa_gtrec_bad_val/5, xa_gtrec_put_rigid_keys/5, xa_gtrec_widen_map/5, xa_gtrec_op_put/6, xa_gtrec_op_del/5, xa_gtrec_key_types/2, xa_gtrec_op_keys/2, xa_gtrec_merge_closed/4, xa_gtrec_opt_in_fields_p/2, xa_gtrec_op_merge/4, xa_gtrec_merge_widen/4, xa_gtrec_bind_widen/2, xa_gtrec_op/5, xa_gtrec_narrow_has/3, xa_gtrec_fmt_fields/3, xa_gtrec_fmt/2, xa_gtrec_why_pairs/3, xa_gtrec_why_missing/2, xa_gtrec_why_optreq/2, xa_gtrec_why_rr/3, xa_gtrec_why_neg_extra/2, xa_gtrec_why/3, xa_gtrec_raise_why/4, xa_gtrec_narrow_has_env/4, xa_air_ptw_pick_params/4, xa_air_ptw_vk/1, xa_air_ptw_vroot/1, xa_air_ptw_meet_val/2, xa_air_ptw_seed_est/3, xa_air_ptw_local_sites_ok_p/7, xa_air_ptw_wrap_checks/7, xa_air_ptw_ext_tc_set/4, xa_air_opt_br_select_fn/1, xa_air_s3_fixnum_p/1, xa_air_opt_unbox_sar_fn/1, xa_air_sbb_no_escape_p/5, xa_air_sbb_insts_uses_any_p/4, xa_air_opt_licm_cnt_opt_dconst/3, xa_air_opt_licm_drop_opt_dconst/4, xa_air_s3_try_op/5, xa_air_s3_emit_r/5, xa_air_s3_try_cmp/10, xa_air_bp_objlen_def_blk/5, xa_air_bp_apply_ins/2, xa_air_opt_bce_pair_fn/1, xa_air_r1_dom_p/4, xa_air_r1_scan_blks/7, xa_air_r1_prop_blks/6, xa_air_r1_collect_in/5, xa_air_r1_prop_bparams/5, xa_air_r1_ucnt_blks/5, xa_air_r1_shl3_var/3, xa_air_opt_r1_sar3_fn_ex/2, xa_air_opt_r1_sar3_fn/1]).
+-export([xa_gtrec_name_p/1, xa_gtrec_term_p/1, xa_gtrec_rigid/0, xa_gtrec_lit/0, xa_gtrec_shape_loop/2, xa_gtrec_req_tag/1, xa_gtrec_shape/2, xa_gtrec_field_types/2, xa_gtrec_mk/4, xa_gtrec_shape_fields/3, xa_gtrec_zip/3, xa_gtrec_view/1, xa_gtrec_row_name/1, xa_gtrec_merge_one/4, xa_gtrec_merge_fields/3, xa_gtrec_flat_loop/6, xa_gtrec_flat/2, xa_gtrec_f_fields/1, xa_gtrec_f_open/1, xa_gtrec_f_row/1, xa_gtrec_f_rigid_p/1, xa_gtrec_of_flat/1, xa_gtrec_resolved_fix/1, xa_gtrec_field_put/5, xa_gtrec_field_del/3, xa_gtrec_raw_row/3, xa_gtrec_raw_start/4, xa_gtrec_raw_cont/5, xa_gtrec_zip_types/3, xa_gtrec_from_code/1, xa_gtrec_cmp/6, xa_gtrec_all_opt_p/1, xa_gtrec_row_occurs_p/3, xa_gtrec_unify_rr/5, xa_gtrec_neg_claim_p/2, xa_gtrec_common_type/3, xa_gtrec_push_to_one/3, xa_gtrec_open_or_any_p/1, xa_gtrec_unify_rm/5, xa_gtrec_empty_builder_p/2, xa_gtrec_unify_mr/5, xa_gtrec_unify/5, xa_gtrec_claim_pairs/3, xa_gtrec_inv_eq_push/4, xa_gtrec_req_eq_p/2, xa_gtrec_cast_bad_loop/3, xa_gtrec_row_var_p/1, xa_gtrec_cast_bad_p/2, xa_gtrec_top_rec_p/2, xa_gtrec_top_any_p/4, xa_gtrec_map_boundary_p/3, xa_gtrec_uncheck_actual_p/2, xa_gtrec_chk_binder_cast/4, xa_gtrec_join_closed/5, xa_gtrec_join_common/5, xa_gtrec_join_rr/4, xa_gtrec_join/4, xa_gtrec_op_name/1, xa_gtrec_op_arity/1, xa_gtrec_key_lit/2, xa_gtrec_empty_map_expr_p/1, xa_gtrec_op_site_p/6, xa_gtrec_err/2, xa_gtrec_no_key/3, xa_gtrec_read_type/1, xa_gtrec_join_all/4, xa_gtrec_key_union/2, xa_gtrec_lit_names/2, xa_gtrec_get_union/5, xa_gtrec_op_get/4, xa_gtrec_fits/3, xa_gtrec_op_get_or/5, xa_gtrec_bad_val/5, xa_gtrec_put_rigid_keys/5, xa_gtrec_widen_map/5, xa_gtrec_op_put/6, xa_gtrec_op_del/5, xa_gtrec_key_types/2, xa_gtrec_op_keys/2, xa_gtrec_merge_closed/4, xa_gtrec_opt_in_fields_p/2, xa_gtrec_op_merge/4, xa_gtrec_merge_widen/4, xa_gtrec_bind_widen/2, xa_gtrec_op/5, xa_gtrec_narrow_has/3, xa_gtrec_fmt_fields/3, xa_gtrec_fmt/2, xa_gtrec_why_pairs/3, xa_gtrec_why_missing/2, xa_gtrec_why_optreq/2, xa_gtrec_why_rr/3, xa_gtrec_why_neg_extra/2, xa_gtrec_why/3, xa_gtrec_raise_why/4, xa_gtrec_narrow_has_env/4, xa_air_ptw_pick_params/4, xa_air_ptw_vk/1, xa_air_ptw_vroot/1, xa_air_ptw_meet_val/2, xa_air_ptw_seed_est/3, xa_air_ptw_local_sites_ok_p/7, xa_air_ptw_wrap_checks/7, xa_air_ptw_ext_tc_set/4, xa_air_opt_br_select_fn/1, xa_air_s3_fixnum_p/1, xa_air_opt_unbox_sar_fn/1, xa_air_sbb_no_escape_p/5, xa_air_sbb_insts_uses_any_p/4, xa_air_opt_licm_cnt_opt_dconst/3, xa_air_opt_licm_drop_opt_dconst/4, xa_air_s3_try_op/5, xa_air_s3_emit_r/5, xa_air_s3_try_cmp/10, xa_air_bp_objlen_def_blk/5, xa_air_bp_apply_ins/2, xa_air_opt_bce_pair_fn/1, xa_air_r1_dom_p/4, xa_air_r1_scan_blks/7, xa_air_r1_prop_blks/6, xa_air_r1_collect_in/5, xa_air_r1_prop_bparams/5, xa_air_r1_ucnt_blks/5, xa_air_r1_shl3_var/3, xa_air_opt_r1_sar3_fn_ex/2, xa_air_opt_r1_sar3_fn/1]).
 
 %% True for a reserved record term name (`" rec:<shape>"`).
 xa_gtrec_name_p(Nm) ->
@@ -248,16 +248,6 @@ xa_gtrec_resolved_fix(T0) ->
         false -> T0
     end.
 
-%% Field of key `k` in sorted fields, or nil.
-xa_gtrec_field(Fields, K) ->
-    case (Fields =:= nil orelse Fields =:= []) of
-        true -> nil;
-        false -> case (al_car(al_car(Fields)) =:= K) of
-            true -> al_car(Fields);
-            false -> xa_gtrec_field(al_cdr(Fields), K)
-        end
-    end.
-
 %% Fields with the entry of key `k` replaced (or inserted) by `(k req tp)`.
 xa_gtrec_field_put(Fields, K, Req, Tp, Pre) ->
     case (Fields =:= nil orelse Fields =:= []) of
@@ -402,13 +392,6 @@ xa_gtrec_all_opt_p(Fs) ->
         end
     end.
 
-%% Pushes every `(actual . expected)` pair onto the unifier worklist.
-xa_gtrec_push_pairs(Ps, Rem) ->
-    case (Ps =:= nil orelse Ps =:= []) of
-        true -> Rem;
-        false -> xa_gtrec_push_pairs(al_cdr(Ps), al_cons(al_car(Ps), Rem))
-    end.
-
 %% True when unbound row variable `rv` occurs in the actual's field types or row.
 xa_gtrec_row_occurs_p(Rv, Fa, Subst) ->
     case (is_list(Rv) andalso Rv =/= []) of
@@ -451,13 +434,13 @@ xa_gtrec_unify_rr(Fa, Fe, Rem, Subst, N) ->
                     false -> case al_truthy(xa_gtrec_neg_claim_p(Extra, Subst)) of
                         true -> al_cons(nil, Subst);
                         false -> case (Erow =:= nil orelse Erow =:= []) of
-                            true -> xa_gtyp_unify_loop_n(xa_gtrec_push_pairs(al_nth(1, C), Rem), Subst, N);
+                            true -> xa_gtyp_unify_loop_n(xa_obj_wasm_bs(al_nth(1, C), Rem), Subst, N);
                             false -> case (al_car(Erow) =:= "uv") of
                                 true -> case al_truthy(xa_gtrec_row_occurs_p(Erow, Fa, Subst)) of
                                     true -> al_cons(nil, Subst);
                                     false ->
                                         xa_gtyp_unify_loop_n(
-                                            xa_gtrec_push_pairs(al_nth(1, C), Rem),
+                                            xa_obj_wasm_bs(al_nth(1, C), Rem),
                                             xa_avl_put(
                                                 xa_gtyp_uv_key(al_nth(1, Erow)),
                                                 xa_gtrec_mk(Extra, al_nth(1, Fa), Arow, al_nth(3, Fa)),
@@ -469,7 +452,7 @@ xa_gtrec_unify_rr(Fa, Fe, Rem, Subst, N) ->
                                 false -> case ((Extra =:= nil orelse Extra =:= []) andalso
                                     (not (Arow =:= nil orelse Arow =:= [])) andalso
                                     (xa_gtyp_deref(Arow, Subst) =:= Erow)) of
-                                    true -> xa_gtyp_unify_loop_n(xa_gtrec_push_pairs(al_nth(1, C), Rem), Subst, N);
+                                    true -> xa_gtyp_unify_loop_n(xa_obj_wasm_bs(al_nth(1, C), Rem), Subst, N);
                                     false -> al_cons(nil, Subst)
                                 end
                             end
@@ -610,7 +593,7 @@ xa_gtrec_claim_pairs(A, B, Rem) ->
         true -> al_cons(al_cons(al_nth(2, Va), al_nth(2, Vb)), Rem);
         false -> Rem
     end,
-    xa_gtrec_push_pairs(al_nth(1, C), Rows).
+    xa_obj_wasm_bs(al_nth(1, C), Rows).
 
 %% Invariant (`(pid ...)`) equality of two records: same keys, requiredness and openness, identical row, field
 %% types compared pairwise; returns the extended worklist or `'fail`. The mode leaf is ignored, so a literal record
@@ -629,7 +612,7 @@ xa_gtrec_inv_eq_push(A, B, Subst, Rem) ->
         ((Ra =:= Rb) orelse
             ((is_list(Ra) andalso Ra =/= []) andalso (al_car(Ra) =:= "uv")) orelse
             ((is_list(Rb) andalso Rb =/= []) andalso (al_car(Rb) =:= "uv")))) of
-        true -> xa_gtrec_push_pairs(al_nth(1, C), Rem);
+        true -> xa_obj_wasm_bs(al_nth(1, C), Rem);
         false -> fail
     end.
 
@@ -663,7 +646,7 @@ xa_gtrec_cast_bad_loop(Stk, Subst, N) ->
                     true -> true;
                     false ->
                         xa_gtrec_cast_bad_loop(
-                            xa_gtrec_push_inside(xa_gtrec_field_types(xa_gtrec_f_fields(Fv), nil), nil, Rem),
+                            xa_nt_gref_push_pol(xa_gtrec_field_types(xa_gtrec_f_fields(Fv), nil), nil, Rem),
                             Subst,
                             (N + 1)
                         )
@@ -679,7 +662,7 @@ xa_gtrec_cast_bad_loop(Stk, Subst, N) ->
                                 false -> case ((is_list(T0) andalso T0 =/= []) andalso
                                     ((al_car(T0) =:= "g") orelse (al_car(T0) =:= "m") orelse (al_car(T0) =:= "h"))) of
                                     true -> xa_gtrec_cast_bad_loop(
-                                        xa_gtrec_push_inside(
+                                        xa_nt_gref_push_pol(
                                             case (al_car(T0) =:= "h") of
                                                 true -> xa_gtyp_het_elems(T0);
                                                 false -> al_nth(2, T0)
@@ -692,7 +675,7 @@ xa_gtrec_cast_bad_loop(Stk, Subst, N) ->
                                     );
                                     false -> case ((is_list(T0) andalso T0 =/= []) andalso
                                         ((al_car(T0) =:= "or") orelse (al_car(T0) =:= "values"))) of
-                                        true -> xa_gtrec_cast_bad_loop(xa_gtrec_push_inside(al_nth(1, T0), Inside, Rem), Subst, (N + 1));
+                                        true -> xa_gtrec_cast_bad_loop(xa_nt_gref_push_pol(al_nth(1, T0), Inside, Rem), Subst, (N + 1));
                                         false -> xa_gtrec_cast_bad_loop(Rem, Subst, (N + 1))
                                     end
                                 end
@@ -708,13 +691,6 @@ xa_gtrec_cast_bad_loop(Stk, Subst, N) ->
 xa_gtrec_row_var_p(Row) ->
     ((is_list(Row) andalso Row =/= []) andalso
         ((al_car(Row) =:= "uv") orelse (al_car(Row) =:= "tp"))).
-
-%% Pushes each type of `xs` with the inside-container flag.
-xa_gtrec_push_inside(Xs, Inside, Rem) ->
-    case al_null((is_list(Xs) andalso Xs =/= [])) of
-        true -> Rem;
-        false -> xa_gtrec_push_inside(al_cdr(Xs), Inside, al_cons(al_cons(al_car(Xs), Inside), Rem))
-    end.
 
 %% True when no unknown value may be cast to `t2` even at a guarded boundary (a named row, or a record nested in
 %% a container); joined into `xa-gtyp-eff-cast-bad-p`.
@@ -1042,7 +1018,7 @@ xa_gtrec_err(State, Msg) ->
 xa_gtrec_no_key(State, K, Fields) ->
     xa_gtrec_err(
         State,
-        ("record has no key " ++ (K ++ (" (declared keys: " ++ (xa_rec_join_keys(xa_rec_field_keys(Fields, nil), "") ++ ")"))))
+        ("record has no key " ++ (K ++ (" (declared keys: " ++ (xa_rec_join_keys(xa_air_wproof_term_idxs(Fields, nil), "") ++ ")"))))
     ).
 
 %% Value type of a field read: the field type, nullable when the key is optional.
@@ -1092,7 +1068,7 @@ xa_gtrec_get_union(Ks, Fv, Acc, State, Dyn) ->
     false -> Acc
 end, Dyn);
         false ->
-            F = xa_gtrec_field(xa_gtrec_f_fields(Fv), al_car(Ks)),
+            F = xa_air_opt_bw_head_group(xa_gtrec_f_fields(Fv), al_car(Ks)),
             Tp = case (not (F =:= nil orelse F =:= [])) of
                 true -> xa_gtrec_read_type(F);
                 false -> case al_truthy(xa_gtrec_f_rigid_p(Fv)) of
@@ -1116,7 +1092,7 @@ xa_gtrec_op_get(Fv, Kt, State, Dyn) ->
     end,
     Fs = xa_gtrec_f_fields(Fv),
     case (not (K =:= nil orelse K =:= [])) of
-        true -> F = xa_gtrec_field(Fs, K),
+        true -> F = xa_air_opt_bw_head_group(Fs, K),
         case (not (F =:= nil orelse F =:= [])) of
             true -> al_cons(xa_gtrec_read_type(F), Dyn);
             false -> case al_truthy(xa_gtrec_f_rigid_p(Fv)) of
@@ -1175,12 +1151,12 @@ xa_gtrec_op_get_or(Fv, Kt, Dt, State, Dyn) ->
                 true -> al_cons(nil, Dyn);
                 false -> xa_gtrec_join_all(Fs, Dt, Dyn, Sp)
             end;
-            false -> case al_null(xa_gtrec_field(Fs, K)) of
+            false -> case al_null(xa_air_opt_bw_head_group(Fs, K)) of
                 true -> case al_truthy(xa_gtrec_f_rigid_p(Fv)) of
                     true -> xa_gtrec_no_key(State, K, Fs);
                     false -> al_cons(Dt, Dyn)
                 end;
-                false -> F = xa_gtrec_field(Fs, K),
+                false -> F = xa_air_opt_bw_head_group(Fs, K),
                 Ft = al_nth(2, F),
                 Fit = case (Dd =:= "nil") of
                     true -> Dyn;
@@ -1220,7 +1196,7 @@ xa_gtrec_put_rigid_keys(Ks, Fv, Vt, State, Dyn) ->
     case (Ks =:= nil orelse Ks =:= []) of
         true -> Dyn;
         false ->
-            F = xa_gtrec_field(xa_gtrec_f_fields(Fv), al_car(Ks)),
+            F = xa_air_opt_bw_head_group(xa_gtrec_f_fields(Fv), al_car(Ks)),
             case (F =:= nil orelse F =:= []) of
                 true -> xa_gtrec_no_key(State, al_car(Ks), xa_gtrec_f_fields(Fv));
                 false ->
@@ -1281,7 +1257,7 @@ xa_gtrec_op_del(T0, Fv, Kt, State, Dyn) ->
     Fs = xa_gtrec_f_fields(Fv),
     F = case (K =:= nil orelse K =:= []) of
         true -> nil;
-        false -> xa_gtrec_field(Fs, K)
+        false -> xa_air_opt_bw_head_group(Fs, K)
     end,
     case ((K =:= nil orelse K =:= []) andalso al_truthy(xa_gtrec_f_rigid_p(Fv))) of
         true -> xa_gtrec_err(
@@ -1376,7 +1352,8 @@ xa_gtrec_merge_closed(As, Bs, Dyn, Acc) ->
 xa_gtrec_opt_in_fields_p(Bs, As) ->
     case (Bs =:= nil orelse Bs =:= []) of
         true -> true;
-        false -> case (al_truthy(al_nth(1, al_car(Bs))) orelse (not al_null(xa_gtrec_field(As, al_car(al_car(Bs)))))) of
+        false -> case (al_truthy(al_nth(1, al_car(Bs))) orelse
+            (not al_null(xa_air_opt_bw_head_group(As, al_car(al_car(Bs)))))) of
             true -> xa_gtrec_opt_in_fields_p(al_cdr(Bs), As);
             false -> nil
         end
@@ -1537,7 +1514,7 @@ xa_gtrec_narrow_has(Cur, K, Subst) ->
         true -> nil;
         false ->
             Fv = xa_gtrec_flat(D, Subst),
-            F = xa_gtrec_field(xa_gtrec_f_fields(Fv), K),
+            F = xa_air_opt_bw_head_group(xa_gtrec_f_fields(Fv), K),
             case ((F =:= nil orelse F =:= []) orelse al_truthy(al_nth(1, F))) of
                 true -> nil;
                 false ->
@@ -1892,7 +1869,7 @@ xa_air_ptw_local_pass(Rpo, Blocks, Preds, Deadf, Exits, EntrySt, StrictP) ->
                         false -> case (B =:= 0) of
                             true -> al_cdr(xa_air_ptw_join_edges(Es, Exits, Bps, EntrySt, #{}, nil, StrictP, Deadf));
                             false -> Jr = xa_air_ptw_join_edges(Es, Exits, Bps, #{}, #{}, true, StrictP, Deadf),
-                            xa_air_ptw_merge_params(maps:keys(al_cdr(Jr)), al_cdr(Jr), xa_air_ptw_kill_params(Bps, al_car(Jr)))
+                            xa_air_r2m_merge_map(maps:keys(al_cdr(Jr)), al_cdr(Jr), xa_air_ptw_kill_params(Bps, al_car(Jr)))
                         end
                     end,
                     Insts = xa_air_blk_insts(Blk),
@@ -2087,7 +2064,7 @@ xa_air_brs_taken_insts(Insts, I, N, Taken) ->
                 al_wrap((I + 1)),
                 N,
                 case (is_list(Ds) andalso Ds =/= []) of
-                    true -> xa_air_brs_taken_params(Ds, Taken);
+                    true -> xa_air_pwf_gc_def_dsts(Ds, Taken);
                     false -> Taken
                 end
             )
@@ -2101,7 +2078,7 @@ xa_air_brs_taken_blks(Blocks, I, Nb, Taken) ->
         true -> Taken;
         false ->
             Blk = al_at(Blocks, I),
-            T1 = xa_air_brs_taken_params(xa_air_blk_params(Blk), Taken),
+            T1 = xa_air_pwf_gc_def_dsts(xa_air_blk_params(Blk), Taken),
             Insts = xa_air_blk_insts(Blk),
             xa_air_brs_taken_blks(
                 Blocks,
@@ -2109,14 +2086,6 @@ xa_air_brs_taken_blks(Blocks, I, Nb, Taken) ->
                 Nb,
                 xa_air_brs_taken_insts(Insts, 0, xa_air_v_ninsts(Insts), T1)
             )
-    end.
-
-%% Insert block parameter names into `taken`.
-% local
-xa_air_brs_taken_params(Ps, Taken) ->
-    case (Ps =:= nil orelse Ps =:= []) of
-        true -> Taken;
-        false -> xa_air_brs_taken_params(al_cdr(Ps), al_put(Taken, xa_air_v_dst_name(al_car(Ps)), true))
     end.
 
 %% Build a map from block name to block vector for `blocks[i..nb-1]`.
@@ -2229,34 +2198,6 @@ xa_air_brs_count_in_ops(Ops, Nm, Acc) ->
             end
     end.
 
-%% Accumulate total SSA variable use counts across operand list `ops` into `uses-m` (Stage-0 tail-only worklist).
-% local
-xa_air_brs_add_uses_ops(Ops, UsesM) ->
-    case (Ops =:= nil orelse Ops =:= []) of
-        true -> UsesM;
-        false ->
-            A = al_car(Ops),
-            T0 = xa_air_v_op_tag(A),
-            case (T0 =:= var) of
-                true -> Nm = xa_air_v_op_arg1(A),
-                C = maps:get(Nm, UsesM, nil),
-                xa_air_brs_add_uses_ops(
-                    al_cdr(Ops),
-                    al_put(UsesM, Nm, case (C =:= nil orelse C =:= []) of
-                        true -> 1;
-                        false -> al_wrap((C + 1))
-                    end)
-                );
-                false -> case (T0 =:= 'blk-ref') of
-                    true -> xa_air_brs_add_uses_ops(xa_append_fast(al_nth(2, A), al_cdr(Ops)), UsesM);
-                    false -> case (T0 =:= 'sw-arm') of
-                        true -> xa_air_brs_add_uses_ops(al_cons(al_nth(2, A), al_cdr(Ops)), UsesM);
-                        false -> xa_air_brs_add_uses_ops(al_cdr(Ops), UsesM)
-                    end
-                end
-            end
-    end.
-
 %% Accumulate SSA variable uses across instructions `insts[i..n-1]`.
 % local
 % -spec xa_air_brs_add_uses_insts(any(), integer(), integer(), any()) -> any().
@@ -2268,7 +2209,7 @@ xa_air_brs_add_uses_insts(Insts, I, N, UsesM) ->
                 Insts,
                 al_wrap((I + 1)),
                 N,
-                xa_air_brs_add_uses_ops(xa_air_inst_args(xa_air_v_inst_at(Insts, I)), UsesM)
+                xa_air_r2u64_ucnt_ops(xa_air_inst_args(xa_air_v_inst_at(Insts, I)), UsesM)
             )
     end.
 
@@ -2289,7 +2230,7 @@ xa_air_brs_count_uses_blks(Blocks, I, Nb, UsesM) ->
                 Nb,
                 case (Tm =:= nil orelse Tm =:= []) of
                     true -> U1;
-                    false -> xa_air_brs_add_uses_ops(xa_air_term_args(Tm), U1)
+                    false -> xa_air_r2u64_ucnt_ops(xa_air_term_args(Tm), U1)
                 end
             )
     end.
@@ -2645,7 +2586,7 @@ xa_air_opt_br_select_loop(Fn, Rem, AnyChg) ->
         false ->
             Bmap = xa_air_brs_blk_map(Blocks, 0, Nb, #{}),
             UsesM = xa_air_brs_count_uses_blks(Blocks, 0, Nb, #{}),
-            Taken = xa_air_brs_taken_blks(Blocks, 0, Nb, xa_air_brs_taken_params(xa_air_fn_params(Fn), #{})),
+            Taken = xa_air_brs_taken_blks(Blocks, 0, Nb, xa_air_pwf_gc_def_dsts(xa_air_fn_params(Fn), #{})),
             Res = xa_air_brs_rewrite_blks(Blocks, 0, Nb, Bmap, UsesM, 0, Taken, nil, nil),
             case al_truthy(al_car(Res)) of
                 true ->
@@ -2673,18 +2614,6 @@ xa_air_s3_fixnum_p(X) ->
         (X >= -1152921504606846976) andalso
         (X =< 1152921504606846975)).
 
-%% Replace element `idx` of list `xs` with `val`.
-% local
-% -spec xa_air_usv_set_nth(any(), integer(), any(), any()) -> any().
-xa_air_usv_set_nth(Xs, Idx, Val, Acc) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> lists:reverse(Acc);
-        false -> case (Idx =:= 0) of
-            true -> xa_rev_prepend(Acc, al_cons(Val, al_cdr(Xs)));
-            false -> xa_air_usv_set_nth(al_cdr(Xs), al_wrap((Idx - 1)), Val, al_cons(al_car(Xs), Acc))
-        end
-    end.
-
 %% True when `nm` is a parameter of the function entry block (guaranteed to dominate every block including `eb`).
 % local
 xa_air_usv_in_params_p(Ps, Nm) ->
@@ -2700,7 +2629,7 @@ xa_air_usv_in_params_p(Ps, Nm) ->
 % local
 % -spec xa_air_usv_check(any(), any(), integer(), any(), any(), any(), integer(), any(), any()) -> any().
 xa_air_usv_check(Cblks, Fh, Pidx, Ivp, Ivx, Sar0, C, Valtbl, Eps) ->
-    Fblk = xa_air_opt_loop_find_blk(Cblks, Fh),
+    Fblk = xa_air_opt_loop_find_named(Cblks, Fh),
     Fi = case (Fblk =:= nil orelse Fblk =:= []) of
         true -> nil;
         false -> xa_air_blk_insts(Fblk)
@@ -2969,7 +2898,7 @@ xa_air_usv_term_ok_p(Tm, Fh, Pidx, Ivp, Bm, Am, Fm) ->
                                 true ->
                                     case maps:is_key(xa_air_v_op_arg1(al_nth(Pidx, Jargs)), Fm) of
                                         true ->
-                                            xa_air_usv_ops_free_p(xa_air_usv_set_nth(Jargs, Pidx, ['imm-i', 0], nil), Ivp, Bm, Am, Fm);
+                                            xa_air_usv_ops_free_p(xa_word_ziv_list_set(Jargs, Pidx, ['imm-i', 0], nil), Ivp, Bm, Am, Fm);
                                         false -> nil
                                     end;
                                 false -> nil
@@ -2991,7 +2920,7 @@ xa_air_usv_rw_blks(Cblks, Fh, Pidx, Sar0, Cu, Cid, LmOp, Sw, CmpOp, Bm, Am, Fm, 
             Bn = xa_air_blk_name(Blk),
             IsH = (Bn =:= Fh),
             Ps = case al_truthy(IsH) of
-                true -> xa_air_usv_set_nth(xa_air_blk_params(Blk), Pidx, [Sar0, "i64"], nil);
+                true -> xa_word_ziv_list_set(xa_air_blk_params(Blk), Pidx, [Sar0, "i64"], nil);
                 false -> xa_air_blk_params(Blk)
             end,
             Insts = xa_air_blk_insts(Blk),
@@ -3012,7 +2941,7 @@ xa_air_usv_rw_blks(Cblks, Fh, Pidx, Sar0, Cu, Cid, LmOp, Sw, CmpOp, Bm, Am, Fm, 
                     Fv = xa_air_v_op_arg1(al_nth(Pidx, Jargs)),
                     xa_air_mk_term(
                         "jump",
-                        [['blk-ref', Fh, xa_air_usv_set_nth(Jargs, Pidx, [var, maps:get(Fv, Fm, nil)], nil)]],
+                        [['blk-ref', Fh, xa_word_ziv_list_set(Jargs, Pidx, [var, maps:get(Fv, Fm, nil)], nil)]],
                         xa_air_term_src(Tm),
                         xa_air_term_attrs(Tm)
                     );
@@ -3230,7 +3159,7 @@ xa_air_usv_infer_stride(Backs, Blocks, Pidx, Ivp, C) ->
 % -spec xa_air_usv_back_step(list(), any(), any()) -> integer().
 xa_air_usv_back_step(Insts, Fv, Ivp) ->
     N = al_len(Insts),
-    Fi = xa_air_usv_find_def(Insts, 0, N, Fv),
+    Fi = xa_word_l_find_def(Insts, 0, N, Fv),
     Fop = case (Fi =:= nil orelse Fi =:= []) of
         true -> "";
         false -> al_str(xa_air_inst_op(Fi))
@@ -3245,7 +3174,7 @@ xa_air_usv_back_step(Insts, Fv, Ivp) ->
         (xa_air_v_op_tag(al_car(Fas)) =:= var))) of
         true -> -1;
         false ->
-            Ai = xa_air_usv_find_def(Insts, 0, N, xa_air_v_op_arg1(al_car(Fas))),
+            Ai = xa_word_l_find_def(Insts, 0, N, xa_air_v_op_arg1(al_car(Fas))),
             Aop = case (Ai =:= nil orelse Ai =:= []) of
                 true -> "";
                 false -> al_str(xa_air_inst_op(Ai))
@@ -3261,7 +3190,7 @@ xa_air_usv_back_step(Insts, Fv, Ivp) ->
                 al_truthy(xa_air_s3_fixnum_p(xa_air_v_op_arg1(al_nth(1, Aas)))))) of
                 true -> -1;
                 false ->
-                    Bi = xa_air_usv_find_def(Insts, 0, N, xa_air_v_op_arg1(al_nth(0, Aas))),
+                    Bi = xa_word_l_find_def(Insts, 0, N, xa_air_v_op_arg1(al_nth(0, Aas))),
                     Bop = case (Bi =:= nil orelse Bi =:= []) of
                         true -> "";
                         false -> al_str(xa_air_inst_op(Bi))
@@ -3278,22 +3207,6 @@ xa_air_usv_back_step(Insts, Fv, Ivp) ->
                         true -> xa_air_v_op_arg1(al_nth(1, Aas));
                         false -> -1
                     end
-            end
-    end.
-
-% local
-% -spec xa_air_usv_find_def(list(), integer(), integer(), any()) -> any().
-xa_air_usv_find_def(Insts, I, N, Nm) ->
-    case (I >= N) of
-        true -> nil;
-        false ->
-            Ins = al_at(Insts, I),
-            Ds = xa_air_inst_dsts(Ins),
-            case ((is_list(Ds) andalso Ds =/= []) andalso
-                al_null(al_cdr(Ds)) andalso
-                (xa_air_v_dst_name(al_car(Ds)) =:= Nm)) of
-                true -> Ins;
-                false -> xa_air_usv_find_def(Insts, al_wrap((I + 1)), N, Nm)
             end
     end.
 
@@ -3334,7 +3247,7 @@ xa_air_usv_lv_matches_p(Blocks, B, Nb, Lv, Lspec) ->
         false -> case (B >= Nb) of
             true -> nil;
             false -> Insts = xa_air_blk_insts(al_at(Blocks, B)),
-            Di = xa_air_usv_find_def(Insts, 0, al_len(Insts), Lv),
+            Di = xa_word_l_find_def(Insts, 0, al_len(Insts), Lv),
             case (Di =:= nil orelse Di =:= []) of
                 true -> xa_air_usv_lv_matches_p(Blocks, al_wrap((B + 1)), Nb, Lv, Lspec);
                 false ->
@@ -3361,7 +3274,7 @@ xa_air_usv_req_set(Einsts, N, Wl, Seen, Fuel) ->
                 true -> xa_air_usv_req_set(Einsts, N, al_cdr(Wl), Seen, Fuel);
                 false ->
                     Seen1 = al_put(Seen, V, true),
-                    Ins = xa_air_usv_find_def(Einsts, 0, N, V),
+                    Ins = xa_word_l_find_def(Einsts, 0, N, V),
                     Op = case (Ins =:= nil orelse Ins =:= []) of
                         true -> "";
                         false -> al_str(xa_air_inst_op(Ins))
@@ -3543,7 +3456,7 @@ xa_air_usv_try_params(Blocks, H, Nb, Hnm, Ps, Pidx, Hi, Blkidx, Valtbl) ->
         false ->
             P = al_car(Ps),
             Ivp = xa_air_v_dst_name(P),
-            IsFix = case (al_str(xa_air_v_dst_type(P)) =:= "val") of
+            IsFix = case (al_str(xa_air_v_param_type(P)) =:= "val") of
                 true ->
                     xa_air_opt_licm_tag_p(xa_air_v_param_facts(P), "fix");
                 false -> nil
@@ -3625,10 +3538,10 @@ xa_air_usv_try_params(Blocks, H, Nb, Hnm, Ps, Pidx, Hi, Blkidx, Valtbl) ->
                                             ]
                                     end,
                                     Etm = xa_air_blk_term(Eblk),
-                                    Etas = xa_air_usv_set_nth(
+                                    Etas = xa_word_ziv_list_set(
                                         xa_air_term_args(Etm),
                                         EargIdx,
-                                        ['blk-ref', Hnm, xa_air_usv_set_nth(Edps, Pidx, [var, B0U], nil)],
+                                        ['blk-ref', Hnm, xa_word_ziv_list_set(Edps, Pidx, [var, B0U], nil)],
                                         nil
                                     ),
                                     Neblk = xa_air_mk_blk(
@@ -3760,23 +3673,13 @@ xa_air_sbb_no_escape_p(Blocks, B, Nb, Bset, Dset) ->
     end.
 
 % local
-xa_air_sbb_bref_uses_any_p(As, Dset) ->
-    case (As =:= nil orelse As =:= []) of
-        true -> nil;
-        false -> case ((xa_air_v_op_tag(al_car(As)) =:= var) andalso maps:is_key(xa_air_v_op_arg1(al_car(As)), Dset)) of
-            true -> true;
-            false -> xa_air_sbb_bref_uses_any_p(al_cdr(As), Dset)
-        end
-    end.
-
-% local
 xa_air_sbb_ops_uses_any_p(As, Dset) ->
     case (As =:= nil orelse As =:= []) of
         true -> nil;
         false -> case ((xa_air_v_op_tag(al_car(As)) =:= var) andalso maps:is_key(xa_air_v_op_arg1(al_car(As)), Dset)) of
             true -> true;
             false -> case ((xa_air_v_op_tag(al_car(As)) =:= 'blk-ref') andalso
-                al_truthy(xa_air_sbb_bref_uses_any_p(xa_air_v_op_arg2(al_car(As)), Dset))) of
+                al_truthy(xa_air_opt_shl3_any_watched_flat_p(xa_air_v_op_arg2(al_car(As)), Dset))) of
                 true -> true;
                 false -> case ((xa_air_v_op_tag(al_car(As)) =:= 'sw-arm') andalso
                     al_truthy(begin
@@ -3784,7 +3687,7 @@ xa_air_sbb_ops_uses_any_p(As, Dset) ->
                         case (not (xa_air_v_op_tag(Bref) =:= 'blk-ref')) of
                             AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
                             _ ->
-                                xa_air_sbb_bref_uses_any_p(xa_air_v_op_arg2(Bref), Dset)
+                                xa_air_opt_shl3_any_watched_flat_p(xa_air_v_op_arg2(Bref), Dset)
                         end
                     end)) of
                     true -> true;
@@ -4130,7 +4033,7 @@ xa_air_s3_try_cmp(Ins, Op, Ds, As, DefM, UwM, Valtbl, Pfx, Taken, Acc) ->
     case (not (al_truthy(xa_air_s3_cmp_op_p(Op)) andalso
         (is_list(Ds) andalso Ds =/= []) andalso
         al_null(al_cdr(Ds)) andalso
-        (al_str(xa_air_v_dst_type(al_car(Ds))) =:= "b1") andalso
+        (al_str(xa_air_v_param_type(al_car(Ds))) =:= "b1") andalso
         (is_list(As) andalso As =/= []) andalso
         al_pairp(al_cdr(As)) andalso
         al_null(al_cdr(al_cdr(As))))) of
@@ -4257,7 +4160,7 @@ xa_air_bp_objlen_insts(Insts, I, N, B, Valtbl, M) ->
                         true ->
                             case al_null(al_cdr(Ds)) of
                                 true ->
-                                    case (al_str(xa_air_v_dst_type(al_car(Ds))) =:= "i64") of
+                                    case (al_str(xa_air_v_param_type(al_car(Ds))) =:= "i64") of
                                         true ->
                                             xa_air_opt_licm_vec_len_args_p(As, Valtbl);
                                         false -> nil
@@ -4957,7 +4860,7 @@ xa_air_r1_prop_blk(Insts, I, N, SwM, M8M, Vt) ->
             Ds = xa_air_inst_dsts(Ins),
             case (not ((is_list(Ds) andalso Ds =/= []) andalso
                 al_null(al_cdr(Ds)) andalso
-                (al_str(xa_air_v_dst_type(al_car(Ds))) =:= "i64"))) of
+                (al_str(xa_air_v_param_type(al_car(Ds))) =:= "i64"))) of
                 true -> xa_air_r1_prop_blk(Insts, al_wrap((I + 1)), N, SwM, M8M, Vt);
                 false ->
                     Dn = xa_air_v_dst_name(al_car(Ds)),
@@ -5085,7 +4988,7 @@ xa_air_r1_prop_bps_one(Ps, Pi, Edges, SwM) ->
         false ->
             P = al_car(Ps),
             Pnm = xa_air_v_dst_name(P),
-            Pty = al_str(xa_air_v_dst_type(P)),
+            Pty = al_str(xa_air_v_param_type(P)),
             case (not (Pty =:= "i64")) of
                 true -> xa_air_r1_prop_bps_one(al_cdr(Ps), al_wrap((Pi + 1)), Edges, SwM);
                 false ->

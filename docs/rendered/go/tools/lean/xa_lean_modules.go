@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 174 fns, 0 structs | 1 effectful]
+// [Alien pure view (go) | 170 fns, 0 structs | 1 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -704,77 +704,13 @@ func xalInJoinTy(a any, b any) any {
 	}
 }
 
-// Joins the static types of a list of alternatives.
-func xalInJoinList(es any, env any, acc any) any {
-	if (!pairp(es)) {
+// Joins a list of already-computed static types for an arithmetic operator result.
+// local
+func xalInJoinTys(tys any, acc any) any {
+	if (!pairp(tys)) {
 		return acc
 	} else {
-		return xalInJoinList(alTail(es), env, xalInJoinTy(acc, xalInTyOf(alHead(es), env)))
-	}
-}
-
-// Static type of the last expression of a body, the value a `let`, `progn` or clause produces.
-func xalInLastTy(es any, env any) any {
-	if (!pairp(es)) {
-		return nil
-	} else if (!pairp(alTail(es))) {
-		return xalInTyOf(alHead(es), env)
-	} else {
-		return xalInLastTy(alTail(es), env)
-	}
-}
-
-// Static types of the bodies of `cond`, `case` or `match` clauses, joined.
-func xalInClausesTy(cls any, env any, skip any, acc any) any {
-	if (!pairp(cls)) {
-		return acc
-	} else {
-		cl := alHead(cls)
-		return xalInClausesTy(
-			alTail(cls),
-			env,
-			skip,
-			func() any {
-				if (pairp(cl) && alTruthy(xalProperListP(cl))) {
-					return xalInJoinTy(
-						acc,
-						xalInLastTy(func() any { if alTruthy(skip) { return alTail(cl) }; return cl }(), env),
-					)
-				} else {
-					return acc
-				}
-			}(),
-		)
-	}
-}
-
-// Extends the variable-type environment with one `let`/`let*` binding list.
-func xalInBindEnv(binds any, env any, cur any, seqP any) any {
-	if (!pairp(binds)) {
-		return cur
-	} else {
-		b := alHead(binds)
-		if (!(pairp(b) && (xalProperListLen(b) == 2))) {
-			return xalInBindEnv(alTail(binds), env, cur, seqP)
-		} else {
-			lp := xalLetLhsParts(alHead(b))
-			return xalInBindEnv(
-				alTail(binds),
-				env,
-				func() any {
-					if (lp == nil) {
-						return cur
-					} else {
-						return xalInEnvPut(
-							cur,
-							alAt(lp, 0),
-							func() any { if alTruthy(alAt(lp, 1)) { return alAt(lp, 2) }; return xalInTyOf(alHead(alTail(b)), func() any { if alTruthy(seqP) { return cur }; return env }()) }(),
-						)
-					}
-				}(),
-				seqP,
-			)
-		}
+		return xalInJoinTys(alTail(tys), xalInJoinTy(acc, alHead(tys)))
 	}
 }
 
@@ -857,184 +793,62 @@ func xalInBindPatList(xs any, env any, vmap any) any {
 	}
 }
 
-// Static types of a `match`/`recv-match` arm body list, joined, with pattern binders bound.
-func xalInMatchTy(cls any, sty any, env any, acc any) any {
-	if (!pairp(cls)) {
-		return acc
-	} else {
-		cl := alHead(cls)
-		if (!(pairp(cl) && alTruthy(xalProperListP(cl)))) {
-			return xalInMatchTy(alTail(cls), sty, env, acc)
-		} else {
-			sr := xalSplitMatchClause(cl)
-			if (alAt(sr, 0) == nil) {
-				return xalInMatchTy(alTail(cls), sty, env, acc)
-			} else {
-				return xalInMatchTy(
-					alTail(cls),
-					sty,
-					env,
-					xalInJoinTy(acc, xalInLastTy(alAt(sr, 4), xalInBindPat(alAt(sr, 1), sty, env))),
-				)
-			}
-		}
-	}
-}
-
-// Binds the targets of a `bind`/`mv-let` to the component types of a direct `(values ...)` producer.
-func xalInBindMv(vars any, prod any, env any) any {
-	vs := xalMvBinderSyms(vars, nil)
-	if (pairp(prod) && alTruthy(xalnTagP(prod, alSym("values"))) && alTruthy(xalProperListP(prod))) {
-		return xalInBindMvLoop(vs, alTail(prod), env)
-	} else {
-		return xalInEnvClear(env, vs)
-	}
-}
-
-// Binds each `bind` target to the static type of the matching `(values ...)` component.
-func xalInBindMvLoop(vs any, es any, env any) any {
+// Binds each `bind`/`mv-let` target to the corresponding precomputed component type.
+// local
+func xalInBindMvTys(vs any, tys any, env any) any {
 	if (vs == nil) {
 		return env
 	} else {
-		return xalInBindMvLoop(
+		return xalInBindMvTys(
 			alTail(vs),
-			func() any { if pairp(es) { return alTail(es) }; return nil }(),
-			xalInEnvPut(
-				env,
-				alHead(vs),
-				func() any { if pairp(es) { return xalInTyOf(alHead(es), env) }; return nil }(),
-			),
+			func() any { if pairp(tys) { return alTail(tys) }; return nil }(),
+			xalInEnvPut(env, alHead(vs), func() any { if pairp(tys) { return alHead(tys) }; return nil }()),
 		)
 	}
 }
 
-// Static type of an applied lambda `((lambda (p ...) body) arg ...)`, with its parameters bound to the
-// argument types so a value passed into an untyped lambda keeps its type.
-func xalInLambdaAppTy(hd any, args any, env any) any {
-	if (!(alTruthy(xalProperListP(hd)) &&
-		(xalProperListLen(hd) >= 3) &&
-		alTruthy(xalProperListP(alHead(alTail(hd)))))) {
-		return nil
-	} else {
-		return xalInLastTy(alTail(alTail(hd)), xalInLambdaEnv(alHead(alTail(hd)), args, env))
-	}
-}
-
-// Binds an applied lambda's parameters to the static types of the arguments at the call.
-func xalInLambdaEnv(ps any, args any, env any) any {
+// Binds an applied lambda's parameters to precomputed argument types.
+// local
+func xalInLambdaEnvTys(ps any, atys any, env any) any {
 	if (!pairp(ps)) {
 		return env
 	} else {
 		p := alHead(ps)
 		nm := func() any { if pairp(p) { return alHead(p) }; return p }()
 		dty := func() any { if (pairp(p) && (xalProperListLen(p) >= 2)) { return alHead(alTail(p)) }; return nil }()
-		aty := func() any { if pairp(args) { return xalInTyOf(alHead(args), env) }; return nil }()
-		return xalInLambdaEnv(
+		aty := func() any { if pairp(atys) { return alHead(atys) }; return nil }()
+		return xalInLambdaEnvTys(
 			alTail(ps),
-			func() any { if pairp(args) { return alTail(args) }; return nil }(),
+			func() any { if pairp(atys) { return alTail(atys) }; return nil }(),
 			xalInEnvPut(env, nm, func() any { if (dty == nil) { return aty }; return dty }()),
 		)
 	}
 }
 
-// Static type of an expression: tracked variables, callee results, struct and variant field reads, element
-// reads, arithmetic joins and every control-flow merge.  nil means "not tracked", never "safe to wrap".
-func xalInTyOf(e any, env any) any {
-	if numberp(e) {
-		return nil
-	} else if (symbolp(e) && (!(e == nil)) && (!(alEq(e, true)))) {
-		return alMapGetOr(alAt(env, 0), e, nil)
-	} else if (!(pairp(e) && alTruthy(xalProperListP(e)))) {
-		return nil
-	} else if (pairp(alHead(e)) && alEq(alHead(alHead(e)), alSym("lambda"))) {
-		return xalInLambdaAppTy(alHead(e), alTail(e), env)
-	} else if (!(symbolp(alHead(e)) && (!(alHead(e) == nil)))) {
-		return nil
-	} else if alHas(alAt(env, 0), alHead(e)) {
+// Reports the first argument carrying a rejected tag using precomputed argument types.
+// local
+func xalInBadArgTys(args any, atys any, wantNumOnly any) any {
+	if ((!pairp(args)) || (!pairp(atys))) {
 		return nil
 	} else {
-		hd := alHead(e)
-		args := alTail(e)
-		n := xalProperListLen(alTail(e))
-		if (alEq(hd, alSym("quote")) || alEq(hd, alSym("quasiquote"))) {
-			return nil
-		} else if (alEq(hd, alSym("if")) && (n >= 3)) {
-			return xalInJoinTy(xalInTyOf(nth(2, e), env), xalInTyOf(nth(3, e), env))
-		} else if (alEq(hd, alSym("if")) && (n == 2)) {
-			return xalInTyOf(nth(2, e), env)
-		} else if alEq(hd, alSym("progn")) {
-			return xalInLastTy(args, env)
-		} else if ((alEq(hd, alSym("let")) || alEq(hd, alSym("let*")) || alEq(hd, alSym("par-let"))) &&
-			(n >= 1) &&
-			alTruthy(xalProperListP(alHead(args)))) {
-			return xalInLastTy(alTail(args), xalInBindEnv(alHead(args), env, env, (!(alEq(hd, alSym("let"))))))
-		} else if alEq(hd, alSym("cond")) {
-			return xalInClausesTy(args, env, true, nil)
-		} else if (alEq(hd, alSym("case")) && (n >= 1)) {
-			return xalInClausesTy(alTail(args), env, true, nil)
-		} else if ((alEq(hd, alSym("match")) || alEq(hd, alSym("recv-match"))) && (n >= 1)) {
-			return xalInMatchTy(alTail(args), xalInTyOf(alHead(args), env), env, nil)
-		} else if ((alEq(hd, alSym("bind")) || alEq(hd, alSym("mv-let"))) &&
-			(n >= 2) &&
-			alTruthy(xalProperListP(alHead(args)))) {
-			return xalInLastTy(alTail(alTail(args)), xalInBindMv(alHead(args), nth(1, args), env))
-		} else if (alEq(hd, alSym("with-arena")) && (n >= 1)) {
-			return xalInLastTy(args, env)
-		} else if (alEq(hd, alSym("catch-return")) && (n >= 1)) {
-			return xalInLastTy(args, env)
-		} else if alTruthy(xalInArithHeadP(hd)) {
-			return xalInJoinList(args, env, nil)
-		} else if (alTruthy(xalInElemReadP(hd)) && (n >= 1)) {
-			return xalInElemTy(
-				xalInTyOf(
-					func() any { if alEq(hd, alSym("nth")) { return nth(2, e) }; return alHead(args) }(),
-					env,
-				),
-			)
-		} else if alHas(alAt(env, 3), hd) {
-			rec := alGet(alAt(env, 3), hd)
-			if alEq(alAt(rec, 0), alSym("get")) {
-				return alAt(rec, 3)
-			} else if alEq(alAt(rec, 0), alSym("make")) {
-				return alAt(rec, 1)
-			} else {
-				return nil
-			}
-		} else if alHas(alAt(env, 1), hd) {
-			return alGet(alAt(env, 1), hd)
-		} else {
-			return nil
-		}
-	}
-}
-
-// The static tag of an expression: the only two tags this pass acts on.
-func xalInTag(e any, env any) any {
-	return xalInTagOfType(xalInTyOf(e, env))
-}
-
-// Reports the first argument carrying a rejected tag, or nil when every argument is acceptable.
-func xalInBadArg(args any, env any, wantNumOnly any) any {
-	if (!pairp(args)) {
-		return nil
-	} else {
-		tg := xalInTag(alHead(args), env)
+		tg := xalInTagOfType(alHead(atys))
 		if (alEq(tg, alSym("num")) || ((!alTruthy(wantNumOnly)) && alEq(tg, alSym("intx")))) {
 			return alCons(tg, alHead(args))
 		} else {
-			return xalInBadArg(alTail(args), env, wantNumOnly)
+			return xalInBadArgTys(alTail(args), alTail(atys), wantNumOnly)
 		}
 	}
 }
 
 // Rejects an operator application whose operand is statically `int` (fx ops) or `num` (all arithmetic).
-func xalInCheckOp(hd any, args any, env any, where any) any {
+// local
+func xalInCheckOpTys(hd any, args any, atys any, where any) any {
 	isFx := xalInFxOpP(hd)
 	isAr := xalInArithOpP(hd)
 	if (!(alTruthy(isFx) || alTruthy(isAr))) {
 		return alCons(true, nil)
 	} else {
-		bad := xalInBadArg(args, env, (!alTruthy(isFx)))
+		bad := xalInBadArgTys(args, atys, (!alTruthy(isFx)))
 		if (bad == nil) {
 			return alCons(true, nil)
 		} else if alEq(alHead(bad), alSym("intx")) {
@@ -1045,10 +859,10 @@ func xalInCheckOp(hd any, args any, env any, where any) any {
 	}
 }
 
-// Rejects an `int` or `num` value flowing into a position the runtime range-checks as `i64`: narrowing is
-// never free, so it fails closed instead of extracting an unchecked boundary.
-func xalInCheckNarrow(ty any, e any, env any, where any, what any) any {
-	tg := xalInTag(e, env)
+// Rejects an `int` or `num` value flowing into a position the runtime range-checks as `i64` or `f64`.
+// local
+func xalInCheckNarrowTy(ty any, e any, ety any, where any, what any) any {
+	tg := xalInTagOfType(ety)
 	if ((tg == nil) || (!(alTruthy(xalI64TypeP(ty)) || alTruthy(xalF64TypeP(ty))))) {
 		return alCons(true, nil)
 	} else {
@@ -1056,42 +870,85 @@ func xalInCheckNarrow(ty any, e any, env any, where any, what any) any {
 	}
 }
 
-// Checks every argument of a call against the callee's declared parameter types.
-func xalInCheckArgs(args any, ptypes any, env any, where any, callee any) any {
+// Checks every argument of a call against the callee's declared parameter types using precomputed types.
+// local
+func xalInCheckArgsTys(args any, atys any, ptypes any, where any, callee any) any {
 	if ((!pairp(args)) || (!pairp(ptypes))) {
 		return alCons(true, nil)
 	} else {
 		return xalLetOk(
-			(r(xalInCheckNarrow(alHead(ptypes), alHead(args), env, where, alCat("parameter of ", callee))))(),
-			xalInCheckArgs(alTail(args), alTail(ptypes), env, where, callee),
+			(r(
+				xalInCheckNarrowTy(
+					alHead(ptypes),
+					alHead(args),
+					alListHeadOr(atys, nil),
+					where,
+					alCat("parameter of ", callee),
+				),
+			))(),
+			xalInCheckArgsTys(
+				alTail(args),
+				func() any { if pairp(atys) { return alTail(atys) }; return nil }(),
+				alTail(ptypes),
+				where,
+				callee,
+			),
 		)
 	}
 }
 
-// Checks the element arguments of a packed-vector operation, whose values the runtime range-checks.
-func xalInCheckPacked(args any, env any, where any, op any) any {
+// Checks the element arguments of a packed-vector operation using precomputed types.
+// local
+func xalInCheckPackedTys(args any, atys any, where any, op any) any {
 	if (!pairp(args)) {
 		return alCons(true, nil)
 	} else {
-		tg := xalInTag(alHead(args), env)
+		tg := xalInTagOfType(alListHeadOr(atys, nil))
 		if (tg == nil) {
-			return xalInCheckPacked(alTail(args), env, where, op)
+			return xalInCheckPackedTys(
+				alTail(args),
+				func() any { if pairp(atys) { return alTail(atys) }; return nil }(),
+				where,
+				op,
+			)
 		} else {
 			return alCons(nil, alCat("Type error: ", func() any { if alEq(tg, alSym("intx")) { return "exact integer " }; return "num value " }(), formatSexp(alHead(args)), " passed to ", alStr(op), " in ", where, ": a packed vector element needs a proved 61-bit fixnum range"))
 		}
 	}
 }
 
-// Threads the audit across a list of expressions, stopping at the first rejection.
-func xalInCheckList(es any, env any, where any) any {
+// Checks a list of expressions once each and collects their static types in order.
+// local
+func xalInCheckListTys(es any, env any, where any, acc any) any {
 	if (!pairp(es)) {
-		return alCons(true, nil)
+		return alCons(true, reverse(acc))
 	} else {
-		return xalLetOk((r(xalInCheckExpr(alHead(es), env, where)))(), xalInCheckList(alTail(es), env, where))
+		return xalLetOk(
+			(ty(xalInCheckExpr(alHead(es), env, where)))(),
+			xalInCheckListTys(alTail(es), env, where, alCons(ty, acc)),
+		)
 	}
 }
 
-// Checks one `let`/`let*` binding list and returns the extended environment.
+// Checks a sequence of expressions once each and returns the static type of the last expression.
+// local
+func xalInCheckListLast(es any, env any, where any, lastTy any) any {
+	if (!pairp(es)) {
+		return alCons(true, lastTy)
+	} else {
+		return xalLetOk(
+			(ty(xalInCheckExpr(alHead(es), env, where)))(),
+			xalInCheckListLast(alTail(es), env, where, ty),
+		)
+	}
+}
+
+// Threads the audit across a list of expressions, stopping at the first rejection.
+func xalInCheckList(es any, env any, where any) any {
+	return xalInCheckListLast(es, env, where, nil)
+}
+
+// Checks one `let`/`let*` binding list in a single pass and returns the extended environment.
 func xalInCheckBinds(binds any, env any, cur any, seqP any, where any) any {
 	if (!pairp(binds)) {
 		return alCons(true, cur)
@@ -1103,7 +960,7 @@ func xalInCheckBinds(binds any, env any, cur any, seqP any, where any) any {
 			ev := func() any { if alTruthy(seqP) { return cur }; return env }()
 			lp := xalLetLhsParts(alHead(b))
 			return xalLetOk(
-				(r(xalInCheckExpr(alHead(alTail(b)), ev, where)))(_n(func() any { if ((!(lp == nil)) && alTruthy(alAt(lp, 1))) { return xalInCheckNarrow(alAt(lp, 2), alHead(alTail(b)), ev, where, "binder") }; return alCons(true, nil) }())),
+				(rty(xalInCheckExpr(alHead(alTail(b)), ev, where)))(_n(func() any { if ((!(lp == nil)) && alTruthy(alAt(lp, 1))) { return xalInCheckNarrowTy(alAt(lp, 2), alHead(alTail(b)), rty, where, "binder") }; return alCons(true, nil) }())),
 				xalInCheckBinds(
 					alTail(binds),
 					env,
@@ -1114,7 +971,7 @@ func xalInCheckBinds(binds any, env any, cur any, seqP any, where any) any {
 							return xalInEnvPut(
 								cur,
 								alAt(lp, 0),
-								func() any { if alTruthy(alAt(lp, 1)) { return alAt(lp, 2) }; return xalInTyOf(alHead(alTail(b)), ev) }(),
+								func() any { if alTruthy(alAt(lp, 1)) { return alAt(lp, 2) }; return rty }(),
 							)
 						}
 					}(),
@@ -1126,41 +983,59 @@ func xalInCheckBinds(binds any, env any, cur any, seqP any, where any) any {
 	}
 }
 
-// Audits every arm of a `match`/`recv-match` with its pattern binders bound.
-func xalInCheckMatch(cls any, sty any, env any, where any) any {
+// Audits every arm of a `match`/`recv-match` once and returns the joined arm result type.
+func xalInCheckMatch(cls any, sty any, env any, where any, acc any) any {
 	if (!pairp(cls)) {
-		return alCons(true, nil)
+		return alCons(true, acc)
 	} else {
 		cl := alHead(cls)
 		if (!(pairp(cl) && alTruthy(xalProperListP(cl)))) {
-			return xalInCheckMatch(alTail(cls), sty, env, where)
+			return xalInCheckMatch(alTail(cls), sty, env, where, acc)
 		} else {
 			sr := xalSplitMatchClause(cl)
 			if (alAt(sr, 0) == nil) {
-				return xalInCheckMatch(alTail(cls), sty, env, where)
+				return xalInCheckMatch(alTail(cls), sty, env, where, acc)
 			} else {
 				env2 := xalInBindPat(alAt(sr, 1), sty, env)
 				return xalLetOk(
-					(rg(func() any { if alTruthy(alAt(sr, 2)) { return xalInCheckExpr(alAt(sr, 3), env2, where) }; return alCons(true, nil) }()))(rb(xalInCheckList(alAt(sr, 4), env2, where))),
-					xalInCheckMatch(alTail(cls), sty, env, where),
+					(rg(func() any { if alTruthy(alAt(sr, 2)) { return xalInCheckExpr(alAt(sr, 3), env2, where) }; return alCons(true, nil) }()))(bty(xalInCheckListLast(alAt(sr, 4), env2, where, nil))),
+					xalInCheckMatch(alTail(cls), sty, env, where, xalInJoinTy(acc, bty)),
 				)
 			}
 		}
 	}
 }
 
-// Audits `case` clause bodies only: a clause head holds literal keys, never an applied operator.
-func xalInCheckCase(cls any, env any, where any) any {
+// Audits `case` clause bodies once and returns the joined result type.
+func xalInCheckCase(cls any, env any, where any, acc any) any {
 	if (!pairp(cls)) {
-		return alCons(true, nil)
+		return alCons(true, acc)
 	} else {
 		cl := alHead(cls)
 		if (!(pairp(cl) && alTruthy(xalProperListP(cl)))) {
-			return xalInCheckCase(alTail(cls), env, where)
+			return xalInCheckCase(alTail(cls), env, where, acc)
 		} else {
 			return xalLetOk(
-				(rb(xalInCheckList(alTail(cl), env, where)))(),
-				xalInCheckCase(alTail(cls), env, where),
+				(bty(xalInCheckListLast(alTail(cl), env, where, nil)))(),
+				xalInCheckCase(alTail(cls), env, where, xalInJoinTy(acc, bty)),
+			)
+		}
+	}
+}
+
+// Audits `cond` clauses once and returns the joined clause body result type.
+// local
+func xalInCheckCond(cls any, env any, where any, acc any) any {
+	if (!pairp(cls)) {
+		return alCons(true, acc)
+	} else {
+		cl := alHead(cls)
+		if (!(pairp(cl) && alTruthy(xalProperListP(cl)))) {
+			return xalInCheckCond(alTail(cls), env, where, acc)
+		} else {
+			return xalLetOk(
+				(_t(xalInCheckExpr(alHead(cl), env, where)))(bty(xalInCheckListLast(alTail(cl), env, where, nil))),
+				xalInCheckCond(alTail(cls), env, where, xalInJoinTy(acc, bty)),
 			)
 		}
 	}
@@ -1192,18 +1067,54 @@ func xalInFixnumpTestP(e any, env any) bool {
 		(!(alEq(alHead(alTail(e)), true))))
 }
 
-// Recursively audits one expression for every Wave-T11 fail-closed rule.
+// Computes the static result type of a verified operator/call application from its precomputed argument types.
+// local
+func xalInCallResTy(hd any, atys any, env any) any {
+	if alTruthy(xalInArithHeadP(hd)) {
+		return xalInJoinTys(atys, nil)
+	} else if (alTruthy(xalInElemReadP(hd)) && pairp(atys)) {
+		return xalInElemTy(func() any { if alEq(hd, alSym("nth")) { return alListHeadOr(alTail(atys), nil) }; return alHead(atys) }())
+	} else if alHas(alAt(env, 3), hd) {
+		rec := alGet(alAt(env, 3), hd)
+		if alEq(alAt(rec, 0), alSym("get")) {
+			return alAt(rec, 3)
+		} else if alEq(alAt(rec, 0), alSym("make")) {
+			return alAt(rec, 1)
+		} else {
+			return nil
+		}
+	} else if alHas(alAt(env, 1), hd) {
+		return alGet(alAt(env, 1), hd)
+	} else {
+		return nil
+	}
+}
+
+// Single-pass O(N) Wave-T11 audit over one expression, returning `(t . static-type)` or `(nil . err-msg)`.
 func xalInCheckExpr(e any, env any, where any) any {
-	if (!(pairp(e) && alTruthy(xalProperListP(e)))) {
+	if numberp(e) {
+		return alCons(true, nil)
+	} else if (symbolp(e) && (!(e == nil)) && (!(alEq(e, true)))) {
+		return alCons(true, alMapGetOr(alAt(env, 0), e, nil))
+	} else if (!(pairp(e) && alTruthy(xalProperListP(e)))) {
 		return alCons(true, nil)
 	} else if (pairp(alHead(e)) && alEq(alHead(alHead(e)), alSym("lambda"))) {
 		return xalLetOk(
-			(ra(xalInCheckList(alTail(e), env, where)))(),
-			xalInCheckList(
-				alTail(alTail(alHead(e))),
-				xalInLambdaEnv(alHead(alTail(alHead(e))), alTail(e), env),
-				where,
-			),
+			(atys(xalInCheckListTys(alTail(e), env, where, nil)))(),
+			func() any {
+				if (alTruthy(xalProperListP(alHead(e))) &&
+					(xalProperListLen(alHead(e)) >= 3) &&
+					alTruthy(xalProperListP(alHead(alTail(alHead(e)))))) {
+					return xalInCheckListLast(
+						alTail(alTail(alHead(e))),
+						xalInLambdaEnvTys(alHead(alTail(alHead(e))), atys, env),
+						where,
+						nil,
+					)
+				} else {
+					return xalInCheckListLast(alTail(alTail(alHead(e))), env, where, nil)
+				}
+			}(),
 		)
 	} else {
 		hd := alHead(e)
@@ -1216,66 +1127,95 @@ func xalInCheckExpr(e any, env any, where any) any {
 			alTruthy(xalProperListP(alHead(args)))) {
 			return xalLetOk(
 				(env2(xalInCheckBinds(alHead(args), env, env, (!(alEq(hd, alSym("let")))), where)))(),
-				xalInCheckList(alTail(args), env2, where),
+				xalInCheckListLast(alTail(args), env2, where, nil),
 			)
 		} else if (alEq(hd, alSym("lambda")) && (n >= 1) && alTruthy(xalProperListP(alHead(args)))) {
-			return xalInCheckList(
-				alTail(args),
-				xalInEnvParams(alHead(args), xalInEnvClear(env, xalInParamSyms(alHead(args), nil))),
-				where,
-			)
-		} else if (alEq(hd, alSym("if")) && (n >= 2) && alTruthy(xalInFixnumpTestP(alHead(args), env))) {
 			return xalLetOk(
-				(rc(xalInCheckExpr(alHead(args), env, where)))(
-					rt(
-						xalInCheckExpr(
-							nth(1, args),
-							xalInEnvPut(env, alHead(alTail(alHead(args))), alSym("i64")),
-							where,
-						),
+				(_b(
+					xalInCheckList(
+						alTail(args),
+						xalInEnvParams(alHead(args), xalInEnvClear(env, xalInParamSyms(alHead(args), nil))),
+						where,
 					),
-				),
-				xalInCheckList(alTail(alTail(args)), env, where),
+				))(),
+				alCons(true, nil),
 			)
+		} else if (alEq(hd, alSym("if")) && (n >= 2)) {
+			tenv := func() any { if alTruthy(xalInFixnumpTestP(alHead(args), env)) { return xalInEnvPut(env, alHead(alTail(alHead(args))), alSym("i64")) }; return env }()
+			return xalLetOk(
+				(_c(xalInCheckExpr(alHead(args), env, where)))(
+					tty(xalInCheckExpr(nth(1, args), tenv, where)),
+					ety(func() any { if (n >= 3) { return xalInCheckExpr(nth(2, args), env, where) }; return alCons(true, nil) }()),
+				),
+				alCons(true, func() any { if (n >= 3) { return xalInJoinTy(tty, ety) }; return tty }()),
+			)
+		} else if (alEq(hd, alSym("progn")) ||
+			((alEq(hd, alSym("with-arena")) || alEq(hd, alSym("catch-return"))) && (n >= 1))) {
+			return xalInCheckListLast(args, env, where, nil)
+		} else if alEq(hd, alSym("cond")) {
+			return xalInCheckCond(args, env, where, nil)
 		} else if ((alEq(hd, alSym("match")) || alEq(hd, alSym("recv-match"))) && (n >= 1)) {
 			return xalLetOk(
-				(rs(xalInCheckExpr(alHead(args), env, where)))(rn(func() any { if alTruthy(xalInPatsAllVarP(alTail(args))) { return alCons(true, nil) }; return xalInCheckNoNum(alHead(args), env, where, "match") }())),
-				xalInCheckMatch(alTail(args), xalInTyOf(alHead(args), env), env, where),
+				(sty(xalInCheckExpr(alHead(args), env, where)))(_rn(func() any { if alTruthy(xalInPatsAllVarP(alTail(args))) { return alCons(true, nil) }; return xalInCheckNoNumTy(alHead(args), sty, where, "match") }())),
+				xalInCheckMatch(alTail(args), sty, env, where, nil),
 			)
 		} else if (alEq(hd, alSym("case")) && (n >= 1)) {
 			return xalLetOk(
-				(rs(xalInCheckExpr(alHead(args), env, where)))(rn(xalInCheckNoNum(alHead(args), env, where, "case"))),
-				xalInCheckCase(alTail(args), env, where),
+				(sty(xalInCheckExpr(alHead(args), env, where)))(_rn(xalInCheckNoNumTy(alHead(args), sty, where, "case"))),
+				xalInCheckCase(alTail(args), env, where, nil),
 			)
 		} else if ((alEq(hd, alSym("bind")) || alEq(hd, alSym("mv-let"))) &&
 			(n >= 2) &&
 			alTruthy(xalProperListP(alHead(args)))) {
-			return xalLetOk(
-				(rp(xalInCheckExpr(nth(1, args), env, where)))(),
-				xalInCheckList(alTail(alTail(args)), xalInBindMv(alHead(args), nth(1, args), env), where),
-			)
+			prod := nth(1, args)
+			vs := xalMvBinderSyms(alHead(args), nil)
+			if (pairp(prod) && alTruthy(xalnTagP(prod, alSym("values"))) && alTruthy(xalProperListP(prod))) {
+				return xalLetOk(
+					(vtys(xalInCheckListTys(alTail(prod), env, where, nil)))(),
+					xalInCheckListLast(alTail(alTail(args)), xalInBindMvTys(vs, vtys, env), where, nil),
+				)
+			} else {
+				return xalLetOk(
+					(_p(xalInCheckExpr(prod, env, where)))(),
+					xalInCheckListLast(alTail(alTail(args)), xalInEnvClear(env, vs), where, nil),
+				)
+			}
 		} else if (!(symbolp(hd) && (!(hd == nil)) && (!(alEq(hd, true))))) {
-			return xalInCheckList(e, env, where)
+			return xalLetOk((_a(xalInCheckList(e, env, where)))(), alCons(true, nil))
 		} else if alHas(alAt(env, 0), hd) {
-			return xalInCheckList(args, env, where)
+			return xalLetOk((_a(xalInCheckList(args, env, where)))(), alCons(true, nil))
 		} else {
 			return xalLetOk(
-				(ro(xalInCheckOp(hd, args, env, where)))(
-					rp(func() any { if alTruthy(xalInPackedOpP(hd)) { return xalInCheckPacked(alTail(args), env, where, hd) }; return alCons(true, nil) }()),
-					rc(func() any { if alHas(alAt(env, 4), hd) { return xalInCheckArgs(args, alGet(alAt(env, 4), hd), env, where, alStr(hd)) }; return alCons(true, nil) }()),
-					rs(func() any { if alHas(alAt(env, 3), hd) { return xalInCheckSop(alGet(alAt(env, 3), hd), args, env, where, hd) }; return alCons(true, nil) }()),
-					rv(func() any { if alHas(alAt(env, 2), hd) { return xalInCheckArgs(args, alAt(alGet(alAt(env, 2), hd), 3), env, where, alStr(hd)) }; return alCons(true, nil) }()),
+				(atys(xalInCheckListTys(args, env, where, nil)))(
+					_ro(xalInCheckOpTys(hd, args, atys, where)),
+					_rp(
+						func() any {
+							if alTruthy(xalInPackedOpP(hd)) {
+								return xalInCheckPackedTys(
+									alTail(args),
+									func() any { if pairp(atys) { return alTail(atys) }; return nil }(),
+									where,
+									hd,
+								)
+							} else {
+								return alCons(true, nil)
+							}
+						}(),
+					),
+					_rc(func() any { if alHas(alAt(env, 4), hd) { return xalInCheckArgsTys(args, atys, alGet(alAt(env, 4), hd), where, alStr(hd)) }; return alCons(true, nil) }()),
+					_rs(func() any { if alHas(alAt(env, 3), hd) { return xalInCheckSopTys(alGet(alAt(env, 3), hd), args, atys, where, hd) }; return alCons(true, nil) }()),
+					_rv(func() any { if alHas(alAt(env, 2), hd) { return xalInCheckArgsTys(args, atys, alAt(alGet(alAt(env, 2), hd), 3), where, alStr(hd)) }; return alCons(true, nil) }()),
 				),
-				xalInCheckList(args, env, where),
+				alCons(true, xalInCallResTy(hd, atys, env)),
 			)
 		}
 	}
 }
 
-// Rejects dispatching on a `num` scrutinee: a literal key is compared with the runtime's `equal`, which
-// parts company with the model on a float value.
-func xalInCheckNoNum(e any, env any, where any, what any) any {
-	if (!(alEq(xalInTag(e, env), alSym("num")))) {
+// Rejects dispatching on a `num` scrutinee using its precomputed static type.
+// local
+func xalInCheckNoNumTy(e any, sty any, where any, what any) any {
+	if (!(alEq(xalInTagOfType(sty), alSym("num")))) {
 		return alCons(true, nil)
 	} else {
 		return alCons(nil, alCat("Type error: ", what, " dispatches on the num value ", formatSexp(e), " in ", where, ": a num key comparison is unmodelled float equality"))
@@ -1307,13 +1247,20 @@ func xalInPatsAllVarP(cls any) any {
 	}
 }
 
-// Checks a struct constructor or `-with-` updater argument against the declared field type.
-func xalInCheckSop(rec any, args any, env any, where any, op any) any {
+// Checks a struct constructor or `-with-` updater argument against the declared field type using precomputed types.
+// local
+func xalInCheckSopTys(rec any, args any, atys any, where any, op any) any {
 	if alEq(alAt(rec, 0), alSym("make")) {
-		return xalInCheckArgs(args, alAt(rec, 3), env, where, alStr(op))
+		return xalInCheckArgsTys(args, atys, alAt(rec, 3), where, alStr(op))
 	} else if alEq(alAt(rec, 0), alSym("set")) {
 		if (pairp(args) && pairp(alTail(args))) {
-			return xalInCheckNarrow(alAt(rec, 3), nth(1, args), env, where, alCat("field of ", alStr(op)))
+			return xalInCheckNarrowTy(
+				alAt(rec, 3),
+				nth(1, args),
+				alListHeadOr(func() any { if pairp(atys) { return alTail(atys) }; return nil }(), nil),
+				where,
+				alCat("field of ", alStr(op)),
+			)
 		} else {
 			return alCons(true, nil)
 		}
@@ -1368,8 +1315,8 @@ func xalInCheckDefuns(defuns any, env any) any {
 		env1 := xalInEnvParams(xalInZipParams(alAt(d, 1), alAt(d, 3), nil), env)
 		env2 := xalInEnvPut(env1, alSym("result"), ret)
 		return xalLetOk(
-			(rb(xalInCheckList(alAt(d, 2), env1, nm)))(
-				rr(func() any { if (ret == nil) { return alCons(true, nil) }; return xalInCheckNarrow(ret, xalInBodyExpr(alAt(d, 2)), env1, nm, "return") }()),
+			(bty(xalInCheckListLast(alAt(d, 2), env1, nm, nil)))(
+				rr(func() any { if (ret == nil) { return alCons(true, nil) }; return xalInCheckNarrowTy(ret, xalInBodyExpr(alAt(d, 2)), bty, nm, "return") }()),
 				rq(xalInCheckList(alAt(d, 6), env2, nm)),
 				re(xalInCheckList(alAt(d, 7), env2, nm)),
 				rd(xalInCheckList(alAt(d, 8), env2, nm)),

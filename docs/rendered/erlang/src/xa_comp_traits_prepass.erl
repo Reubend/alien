@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 165 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 159 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_vecn_packed_head_p/1, xa_raw_type_has_param_loop/1, xa_raw_type_has_param_p/1, xa_raw_data_vars_has_param_p/1, xa_scan_pre_params_has_param_p/1, xa_scan_pre_defun_has_param_p/2, xa_scan_pre_mark_gen/1, xa_scan_pre_struct_meta/2, xa_data_vars_raw_types/2, xa_scan_pre_data_meta/2, xa_scan_pre_mark_user_std/2, xa_scan_pre_has_typed_p/1, xa_scan_pre_ho_loop/2, xa_scan_pre_add_syms/2, xa_scan_pre_push_lex/3, xa_scan_pre_push_case/3, xa_scan_pre_push_cond/3, xa_scan_pre_ho_let/7, xa_scan_pre_defun_ho/1, xa_scan_pre_mark_ho/1, xa_scan_pre_mark_ho_strong/1, xa_scan_pre_mark_let_ann/1, xa_scan_pre_st_put/3, xa_scan_pre_st_cons/3, xa_data_genfn_count/2, xa_scan_pre_metas_loop/5, xa_scan_pre_metas/2, xa_cflags_drop_strict/1, xa_scan_top_loop_if/3, xa_scan_top_loop/2, xa_scan_top_loop_pre/2, xa_scan_top_raw/2, xa_scan_ffi_cb_spine/2, xa_scan_has_ffi_cb_p/1, xa_scan_cb_rewrite_top/1, xa_scan_cb_note/2, xa_scan_ffi_param_norms/2, xa_scan_extern_c/3, xa_scan_export_c/3, xa_scan_data_put_tags/3, xa_scan_export/3, xa_parse_typed_params_tp/8, xa_scan_record_fntype/5, xa_scan_record_rest/3, xa_rest_any_p/1, xa_scan_record_raw_fntype/5, xa_scan_record_fntparams/3, xa_parse_param_uniques/3, xa_scan_record_fnmeta/5, xa_cmod_declared_retcnt/2, xa_validate_fn_type_effs/2, xa_validate_tdecl_effs/2, xa_scan_record_fneff/4, xa_scan_record_ffi_raw_fntype/5, xa_scan_record_declared_retcnt/4, xa_scan_record_pending_contract/3, xa_contract_retcnt_defs/4, xa_wrap_pending_contracts_loop/6, xa_scan_finish_pending_contracts/1, xa_scan_record_raw_i64_fn/4, xa_list_has_nonnil_p/1, xa_scan_defun/4, xa_scan_defun_locflag/3, xa_scan_defun_update/7, xa_scan_defvar/3, xa_sym_set_add_list/2, xa_let_bind_names/2, xa_push_exprs_with/3, xa_push_let_rhss/3, xa_push_letstar/3, xa_push_cond_clauses/3, xa_free_vars_loop/4, xa_free_var_sym/6, xa_push_case_clauses/3, xa_free_var_form/7, xa_free_var_mvlet/6, xa_free_var_case/6, xa_free_var_let/6, xa_free_var_letstar/6, xa_free_var_lambda/6, xa_free_var_setq/6, xa_scan_mutcap_loop/3, xa_scan_mc_case/5, xa_scan_mc_case_cls/5, xa_scan_mc_setq/5, xa_scan_mc_lam/5, xa_add_names_to_set/2, xa_scan_mc_let/5, xa_scan_mc_letstar/5, xa_push_mc_rhss/2, xa_push_mc_rhss_safe/2, xa_scan_mc_cond/5, xa_intersect_sets/3, xa_avl_keys_stk/2, xa_analyze_fn_body_with/2, xa_param_names_list/2, xa_str_in_list_p/2, xa_op_required_cap/1, xa_op_stdio_fd_lit_p/1, xa_op_stdio_fd_call_p/2, xa_op_call_required_cap/2, xa_caps_drop_jit/2, xa_cap_allowed_p/2, xa_split_comma_loop/5, xa_split_comma/1, xa_caps_to_strs/2, xa_parse_caps_spec/1, xa_sandbox_caps_spec/1, xa_macro_scratch_caps/0, xa_macro_scratch_caps_p/1, xa_cap_let_names/2, xa_cap_push_letstar/3, xa_cap_check_let/7, xa_cap_check_letstar/7, xa_cap_check_mvlet/7, xa_cap_check_lambda/7, xa_cap_check_form/9, xa_cap_check_loop/5, xa_cap_check_funs/4, xa_caps_from_deny_mask/1, xa_caps_eff_deny_mask/1, xa_check_caps_mod/1, xa_leaf_cond_push/2, xa_inline_compound_quote_p/1, xa_ref_scan_push_case/2, xa_ref_scan_loop/4, xa_ref_scan_let/5, xa_ref_scan_sym/5, xa_shake_bfs_loop/3, xa_shake_seed_names/4, xa_shake_collect_pub/3, xa_shake_filter_ord/3, xa_shake_mod_opts/3, xa_shake_mod/2, xa_shake_mod_pub/2, xa_shake_mod_finish/3, xa_static_fix_expr_p/3, xa_fp_std_hook_p/1, xa_fp_build_exp_set/2, xa_fp_can_seed_p/4, xa_fp_seed_locals/5, xa_fp_init_flags/3, xa_fp_pfix_has_p/2, xa_fp_arg_fix_p/3, xa_fp_merge_args/7, xa_fp_mark_escape/2, xa_fp_record_call/6, xa_fp_shadow_syms/2, xa_fp_seed_pfix/3, xa_fp_let_body_pfix/5, xa_fp_push_letstar/5, xa_fp_push_exprs_tbl/4, xa_fp_scan_loop/5, xa_fp_scan_let/7, xa_fp_scan_letstar/7, xa_fp_scan_mvlet/7, xa_fp_scan_lam/7, xa_fp_prepare_defuns_with/5, xa_fp_scan_defuns/4, xa_fp_finalize/3, xa_fp_run_pass/6, xa_infer_fixparams_with/2, xa_infer_fixparams/1]).
+-export([xa_vecn_packed_head_p/1, xa_raw_type_has_param_loop/1, xa_raw_type_has_param_p/1, xa_raw_data_vars_has_param_p/1, xa_scan_pre_params_has_param_p/1, xa_scan_pre_defun_has_param_p/2, xa_scan_pre_mark_gen/1, xa_scan_pre_struct_meta/2, xa_data_vars_raw_types/2, xa_scan_pre_data_meta/2, xa_scan_pre_mark_user_std/2, xa_scan_pre_has_typed_p/1, xa_scan_pre_ho_loop/2, xa_scan_pre_add_syms/2, xa_scan_pre_push_case/3, xa_scan_pre_push_cond/3, xa_scan_pre_ho_let/7, xa_scan_pre_defun_ho/1, xa_scan_pre_mark_ho/1, xa_scan_pre_mark_ho_strong/1, xa_scan_pre_mark_let_ann/1, xa_scan_pre_st_put/3, xa_scan_pre_st_cons/3, xa_data_genfn_count/2, xa_scan_pre_metas_loop/5, xa_scan_pre_metas/2, xa_cflags_drop_strict/1, xa_scan_top_loop_if/3, xa_scan_top_loop/2, xa_scan_top_loop_pre/2, xa_scan_top_raw/2, xa_scan_ffi_cb_spine/2, xa_scan_has_ffi_cb_p/1, xa_scan_cb_rewrite_top/1, xa_scan_cb_note/2, xa_scan_ffi_param_norms/2, xa_scan_extern_c/3, xa_scan_export_c/3, xa_scan_data_put_tags/3, xa_scan_export/3, xa_parse_typed_params_tp/8, xa_scan_record_fntype/5, xa_scan_record_rest/3, xa_rest_any_p/1, xa_scan_record_raw_fntype/5, xa_scan_record_fntparams/3, xa_parse_param_uniques/3, xa_scan_record_fnmeta/5, xa_cmod_declared_retcnt/2, xa_validate_fn_type_effs/2, xa_validate_tdecl_effs/2, xa_scan_record_fneff/4, xa_scan_record_ffi_raw_fntype/5, xa_scan_record_declared_retcnt/4, xa_scan_record_pending_contract/3, xa_contract_retcnt_defs/4, xa_wrap_pending_contracts_loop/6, xa_scan_finish_pending_contracts/1, xa_scan_record_raw_i64_fn/4, xa_scan_defun/4, xa_scan_defun_locflag/3, xa_scan_defun_update/7, xa_scan_defvar/3, xa_sym_set_add_list/2, xa_let_bind_names/2, xa_push_exprs_with/3, xa_push_let_rhss/3, xa_push_letstar/3, xa_push_cond_clauses/3, xa_free_vars_loop/4, xa_free_var_sym/6, xa_push_case_clauses/3, xa_free_var_form/7, xa_free_var_mvlet/6, xa_free_var_case/6, xa_free_var_let/6, xa_free_var_letstar/6, xa_free_var_lambda/6, xa_free_var_setq/6, xa_scan_mutcap_loop/3, xa_scan_mc_case/5, xa_scan_mc_case_cls/5, xa_scan_mc_setq/5, xa_scan_mc_lam/5, xa_scan_mc_let/5, xa_scan_mc_letstar/5, xa_push_mc_rhss/2, xa_push_mc_rhss_safe/2, xa_scan_mc_cond/5, xa_intersect_sets/3, xa_avl_keys_stk/2, xa_analyze_fn_body_with/2, xa_str_in_list_p/2, xa_op_required_cap/1, xa_op_stdio_fd_lit_p/1, xa_op_stdio_fd_call_p/2, xa_op_call_required_cap/2, xa_caps_drop_jit/2, xa_cap_allowed_p/2, xa_split_comma_loop/5, xa_split_comma/1, xa_caps_to_strs/2, xa_parse_caps_spec/1, xa_sandbox_caps_spec/1, xa_macro_scratch_caps/0, xa_macro_scratch_caps_p/1, xa_cap_let_names/2, xa_cap_push_letstar/3, xa_cap_check_let/7, xa_cap_check_letstar/7, xa_cap_check_mvlet/7, xa_cap_check_lambda/7, xa_cap_check_form/9, xa_cap_check_loop/5, xa_cap_check_funs/4, xa_caps_from_deny_mask/1, xa_caps_eff_deny_mask/1, xa_check_caps_mod/1, xa_leaf_cond_push/2, xa_inline_compound_quote_p/1, xa_ref_scan_push_case/2, xa_ref_scan_loop/4, xa_ref_scan_let/5, xa_ref_scan_sym/5, xa_shake_bfs_loop/3, xa_shake_seed_names/4, xa_shake_collect_pub/3, xa_shake_filter_ord/3, xa_shake_mod_opts/3, xa_shake_mod/2, xa_shake_mod_pub/2, xa_shake_mod_finish/3, xa_static_fix_expr_p/3, xa_fp_std_hook_p/1, xa_fp_can_seed_p/4, xa_fp_seed_locals/5, xa_fp_init_flags/3, xa_fp_pfix_has_p/2, xa_fp_arg_fix_p/3, xa_fp_merge_args/7, xa_fp_mark_escape/2, xa_fp_record_call/6, xa_fp_seed_pfix/3, xa_fp_let_body_pfix/5, xa_fp_push_letstar/5, xa_fp_push_exprs_tbl/4, xa_fp_scan_loop/5, xa_fp_scan_let/7, xa_fp_scan_letstar/7, xa_fp_scan_mvlet/7, xa_fp_scan_lam/7, xa_fp_prepare_defuns_with/5, xa_fp_scan_defuns/4, xa_fp_finalize/3, xa_fp_run_pass/6, xa_infer_fixparams_with/2, xa_infer_fixparams/1]).
 
 %% Recognizes an applied packed vector head (`(f64-vec N)`, `(!u8-vec N)`), the only shape in which a packed
 %% vector carries a compile-time length index and therefore needs its raw signature kept.
@@ -38,7 +38,7 @@ xa_raw_type_has_param_loop(Stk) ->
                     al_truthy(xa_vecn_packed_head_p(Hs)) orelse
                     (Hs =:= "future")) of
                     true -> true;
-                    false -> xa_raw_type_has_param_loop(xa_rev_prepend_safe(al_cdr(X), Rem))
+                    false -> xa_raw_type_has_param_loop(xa_ffi_push_any(al_cdr(X), Rem))
                 end;
                 false -> case (is_list(X) andalso X =/= []) of
                     true -> xa_raw_type_has_param_loop([al_car(X) | al_cons(al_cdr(X), Rem)]);
@@ -317,7 +317,7 @@ xa_scan_pre_ho_loop(Stk, Best) ->
                                     false -> Best
                                 end
                             end,
-                            xa_scan_pre_ho_loop(al_cons(al_cons(Hd, Lex), xa_scan_pre_push_lex(Args, Lex, Rem)), Nb);
+                            xa_scan_pre_ho_loop(al_cons(al_cons(Hd, Lex), xa_nt_gref_push_pol(Args, Lex, Rem)), Nb);
                         false ->
                             Hn = xa_bi_name(al_str(Hd)),
                             case ((Hn =:= "quote") orelse (Hn =:= "__xa_vec_lit")) of
@@ -335,7 +335,7 @@ xa_scan_pre_ho_loop(Stk, Best) ->
                                             (Hn =:= "pmap-vec") orelse
                                             (Hn =:= "map-fold")) of
                                             true -> xa_scan_pre_ho_loop(
-                                                xa_scan_pre_push_lex(Args, Lex, Rem),
+                                                xa_nt_gref_push_pol(Args, Lex, Rem),
                                                 case (Best < 2) of
                                                     true -> 2;
                                                     false -> Best
@@ -343,7 +343,7 @@ xa_scan_pre_ho_loop(Stk, Best) ->
                                             );
                                             false -> case (not al_null(xa_sb_has_p(al_str(Hd), Lex))) of
                                                 true -> xa_scan_pre_ho_loop(
-                                                    xa_scan_pre_push_lex(Args, Lex, Rem),
+                                                    xa_nt_gref_push_pol(Args, Lex, Rem),
                                                     case (Best < 2) of
                                                         true -> 2;
                                                         false -> Best
@@ -358,7 +358,7 @@ xa_scan_pre_ho_loop(Stk, Best) ->
                                                                 false ->
                                                                     Nlex = xa_scan_pre_add_syms(al_nth(1, Lh), Lex),
                                                                     xa_scan_pre_ho_loop(
-                                                                        xa_scan_pre_push_lex(al_nth(4, Lh), Nlex, Rem),
+                                                                        xa_nt_gref_push_pol(al_nth(4, Lh), Nlex, Rem),
                                                                         case (Best < 1) of
                                                                             true -> 1;
                                                                             false -> Best
@@ -386,7 +386,7 @@ xa_scan_pre_ho_loop(Stk, Best) ->
                                                                     true -> 3;
                                                                     false -> Nlex_1 = xa_scan_pre_add_syms(al_car(Args), Lex),
                                                                     xa_scan_pre_ho_loop(
-                                                                        al_cons(al_cons(al_nth(1, Args), Lex), xa_scan_pre_push_lex(al_cdr(al_cdr(Args)), Nlex_1, Rem)),
+                                                                        al_cons(al_cons(al_nth(1, Args), Lex), xa_nt_gref_push_pol(al_cdr(al_cdr(Args)), Nlex_1, Rem)),
                                                                         Best
                                                                     )
                                                                 end
@@ -407,7 +407,7 @@ xa_scan_pre_ho_loop(Stk, Best) ->
                                                                         al_pairp(al_cdr(Args)) andalso
                                                                         al_null(al_cdr(al_cdr(Args)))) of
                                                                         true -> xa_scan_pre_ho_loop(
-                                                                            xa_scan_pre_push_lex(Args, Lex, Rem),
+                                                                            xa_nt_gref_push_pol(Args, Lex, Rem),
                                                                             case (Best < 1) of
                                                                                 true -> 1;
                                                                                 false -> Best
@@ -423,7 +423,7 @@ xa_scan_pre_ho_loop(Stk, Best) ->
                                                                                     true -> xa_scan_pre_ho_loop(al_cons(al_cons(al_nth(1, Args), Lex), Rem), Best);
                                                                                     false -> xa_scan_pre_ho_loop(Rem, Best)
                                                                                 end;
-                                                                                false -> xa_scan_pre_ho_loop(xa_scan_pre_push_lex(Args, Lex, Rem), Best)
+                                                                                false -> xa_scan_pre_ho_loop(xa_nt_gref_push_pol(Args, Lex, Rem), Best)
                                                                             end
                                                                         end
                                                                     end
@@ -460,13 +460,6 @@ xa_scan_pre_add_syms(Ps, Lex) ->
             )
     end.
 
-%% Pushes a list of expressions paired with `lex` onto the higher-order pre-scan stack.
-xa_scan_pre_push_lex(Xs, Lex, Stk) ->
-    case al_null((is_list(Xs) andalso Xs =/= [])) of
-        true -> Stk;
-        false -> xa_scan_pre_push_lex(al_cdr(Xs), Lex, al_cons(al_cons(al_car(Xs), Lex), Stk))
-    end.
-
 %% Pushes `case` clause bodies (skipping key datums) onto the higher-order pre-scan stack.
 xa_scan_pre_push_case(Cls, Lex, Stk) ->
     case al_null((is_list(Cls) andalso Cls =/= [])) of
@@ -477,7 +470,7 @@ xa_scan_pre_push_case(Cls, Lex, Stk) ->
                 al_cdr(Cls),
                 Lex,
                 case (is_list(Cl) andalso Cl =/= []) of
-                    true -> xa_scan_pre_push_lex(al_cdr(Cl), Lex, Stk);
+                    true -> xa_nt_gref_push_pol(al_cdr(Cl), Lex, Stk);
                     false -> Stk
                 end
             )
@@ -493,7 +486,7 @@ xa_scan_pre_push_cond(Cls, Lex, Stk) ->
                 al_cdr(Cls),
                 Lex,
                 case (is_list(Cl) andalso Cl =/= []) of
-                    true -> xa_scan_pre_push_lex(Cl, Lex, Stk);
+                    true -> xa_nt_gref_push_pol(Cl, Lex, Stk);
                     false -> Stk
                 end
             )
@@ -502,7 +495,7 @@ xa_scan_pre_push_cond(Cls, Lex, Stk) ->
 %% Pushes `let`/`let*` initializers and body onto the higher-order pre-scan stack with accurate local scoping.
 xa_scan_pre_ho_let(Bnds, Isstar, Olex, Clex, Body, Stk, Best) ->
     case al_null((is_list(Bnds) andalso Bnds =/= [])) of
-        true -> xa_scan_pre_ho_loop(xa_scan_pre_push_lex(Body, Clex, Stk), Best);
+        true -> xa_scan_pre_ho_loop(xa_nt_gref_push_pol(Body, Clex, Stk), Best);
         false ->
             B = al_car(Bnds),
             Vn = case (is_list(B) andalso B =/= []) of
@@ -533,7 +526,7 @@ xa_scan_pre_defun_ho(F) ->
         false ->
             Sig = xa_split_defun_sig(al_cdr(al_cdr(al_cdr(F)))),
             Lex0 = xa_scan_pre_add_syms(al_nth(2, F), nil),
-            xa_scan_pre_ho_loop(xa_scan_pre_push_lex(al_nth(4, Sig), Lex0, nil), 0)
+            xa_scan_pre_ho_loop(xa_nt_gref_push_pol(al_nth(4, Sig), Lex0, nil), 0)
     end.
 
 %% Records `" ?has_ho"` in the module's struct table so typed modules with lambdas/non-sym calls run `xa-gtyp-check-mod-lim`.
@@ -1176,7 +1169,7 @@ xa_parse_typed_params_tp(Ps, Stypes, Tpset, Nacc, Tacc, Reqacc, Rawacc, Hastyp) 
         false ->
             P = al_car(Ps),
             case (is_list(P) andalso P =/= []) of
-                true -> case (al_null(xa_proper_list_p(P)) orelse
+                true -> case (al_null(xa_asm_proper_list_p(P)) orelse
                     al_null(is_atom(al_car(P))) orelse
                     al_null(al_pairp(al_cdr(P)))) of
                     true -> error("Invalid parameter specification");
@@ -1404,19 +1397,19 @@ xa_validate_fn_type_effs(Stk, Effset) ->
             X = al_car(Stk),
             Rem = al_cdr(Stk),
             case ((is_list(X) andalso X =/= []) andalso
-                al_truthy(xa_proper_list_p(X)) andalso
+                al_truthy(xa_asm_proper_list_p(X)) andalso
                 is_atom(al_car(X))) of
                 true ->
                     Hs = string:lowercase(al_str(al_car(X))),
                     Args = al_cdr(X),
                     case ((Hs =:= "fn") andalso
                         (xa_list_len(Args) =:= 3) andalso
-                        al_truthy(xa_proper_list_p(al_car(Args)))) of
+                        al_truthy(xa_asm_proper_list_p(al_car(Args)))) of
                         true -> _Eok = xa_parse_fn_type_eff(al_nth(2, Args), Effset, true),
                         xa_validate_fn_type_effs(xa_rev_prepend(al_car(Args), al_cons(al_nth(1, Args), Rem)), Effset);
                         false -> case ((Hs =:= "fn") andalso
                             (xa_list_len(Args) =:= 2) andalso
-                            al_truthy(xa_proper_list_p(al_car(Args)))) of
+                            al_truthy(xa_asm_proper_list_p(al_car(Args)))) of
                             true -> xa_validate_fn_type_effs(xa_rev_prepend(al_car(Args), al_cons(al_nth(1, Args), Rem)), Effset);
                             false -> case al_truthy(xa_eff_list_targ_p(X)) of
                                 true -> _Eok_1 = xa_parse_fn_type_eff(X, Effset, true),
@@ -1625,7 +1618,7 @@ xa_contract_retcnt_defs(Names, Funs, Declarations, Acc) ->
             Fn = xa_sb_get_val(Name, Funs),
             Body = al_nth(3, Fn),
             ExternP = (Body =:= nil orelse Body =:= []),
-            Params = xa_param_names_list(al_nth(2, Fn), nil),
+            Params = xa_be_leaf_sp_ty_list(al_nth(2, Fn), nil),
             ScalarP = (xa_sb_get_val(Name, Declarations) =:= 1),
             Arity = case (al_truthy(ExternP) andalso (not al_truthy(ScalarP))) of
                 true -> -1;
@@ -1660,7 +1653,7 @@ xa_wrap_pending_contracts_loop(Names, Pend, Counts, Declarations, State, Funs) -
                     Params = al_nth(2, Frec),
                     RealBody = al_nth(3, Frec),
                     Decl = xa_sb_get_val(Fname, Declarations),
-                    InfRc = xa_air_l_retcnt_capacity(xa_air_l_infer_fn_retcnt(RealBody, xa_param_names_list(Params, nil), Counts)),
+                    InfRc = xa_air_l_retcnt_capacity(xa_air_l_infer_fn_retcnt(RealBody, xa_be_leaf_sp_ty_list(Params, nil), Counts)),
                     Retcnt = case (Decl =:= 1) of
                         true -> 1;
                         false -> case ((not (Decl =:= nil orelse Decl =:= [])) andalso (Decl > InfRc)) of
@@ -1812,16 +1805,6 @@ xa_scan_record_raw_i64_fn(Fname, Body, Rtype, Mod) ->
         end
     end.
 
-%% True when list `xs` contains at least one non-nil element (e.g. a raw parameter type normalizing to `any`).
-xa_list_has_nonnil_p(Xs) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> nil;
-        false -> case (not al_null(al_car(Xs))) of
-            true -> true;
-            false -> xa_list_has_nonnil_p(al_cdr(Xs))
-        end
-    end.
-
 %% Register a function after validating its name, parameters, contracts, and capabilities.
 xa_scan_defun(F, Isloc, Rem, Mod) ->
     Hdr = al_nth(1, F),
@@ -1895,7 +1878,7 @@ xa_scan_defun(F, Isloc, Rem, Mod) ->
     _Lin = xa_vlin_check_signature(Params, Ptypes, Rtype, Rawptypes, Rawret),
     _Effok = case (al_truthy(Hastyp) orelse
         al_truthy(al_car(Sig)) orelse
-        al_truthy(xa_list_has_nonnil_p(Rawptypes))) of
+        al_truthy(xa_air_l_has_nonnil_p(Rawptypes))) of
         true ->
             xa_validate_fn_type_effs(
                 case al_truthy(al_car(Sig)) of
@@ -2356,16 +2339,9 @@ xa_scan_mc_lam(Args, Outer, Rem, Mset, Cset) ->
     Bnd = xa_sym_set_add_list(Ps, nil),
     Fstk = xa_push_exprs_with(Bnd, nil, Body),
     Fres = xa_free_vars_loop(Fstk, Outer, nil, nil),
-    Ncset = xa_add_names_to_set(al_cdr(Fres), Cset),
+    Ncset = xa_str_list_to_avl(al_cdr(Fres), Cset),
     Nouter = xa_sym_set_add_list(Ps, Outer),
     xa_scan_mutcap_loop(xa_push_exprs_with(Nouter, Rem, Body), Mset, Ncset).
-
-%% Inserts a list of variable-name strings into an AVL set.
-xa_add_names_to_set(Names, Set) ->
-    case (Names =:= nil orelse Names =:= []) of
-        true -> Set;
-        false -> xa_add_names_to_set(al_cdr(Names), xa_avl_put(al_car(Names), true, Set))
-    end.
 
 %% Mutated/captured scan step for `let` tracking outer lexical scope across RHSs and body.
 xa_scan_mc_let(Args, Outer, Rem, Mset, Cset) ->
@@ -2455,13 +2431,6 @@ xa_analyze_fn_body_with(Params, Body) ->
                 true -> [nil, Cset, Mset];
                 false -> error("Pure error: TAG_CELL mutable closure box is not supported")
             end
-    end.
-
-%% Converts a list of formal parameter symbols into an ordered list of parameter name strings.
-xa_param_names_list(Params, Acc) ->
-    case (Params =:= nil orelse Params =:= []) of
-        true -> lists:reverse(Acc);
-        false -> xa_param_names_list(al_cdr(Params), al_cons(al_str(al_car(Params)), Acc))
     end.
 
 %% Linear string membership test used by capability allowlists and stdlib shadow detection.
@@ -3484,13 +3453,6 @@ xa_fp_std_hook_p(Fn) ->
         (Fn =:= "xa-std-format-program") orelse
         (Fn =:= "xa-std-f64-parse")).
 
-%% Builds an AVL set of exported function names whose calling conventions must stay polymorphic.
-xa_fp_build_exp_set(Exps, Set) ->
-    case (Exps =:= nil orelse Exps =:= []) of
-        true -> Set;
-        false -> xa_fp_build_exp_set(al_cdr(Exps), xa_avl_put(al_car(Exps), true, Set))
-    end.
-
 %% Decides whether a function has closed call sites (local or unexported in whole-program build) eligible
 %% for fixparam inference.
 xa_fp_can_seed_p(Fn, Mod, Hasexps, Expset) ->
@@ -3607,7 +3569,7 @@ xa_fp_record_call(Hname, Args, Curfn, Pfix, Mod, Tbl) ->
             case (not (xa_list_len(Args) =:= al_nth(1, Frec))) of
                 true -> xa_fp_mark_escape(Hname, Tbl);
                 false ->
-                    Pnames = xa_param_names_list(al_nth(2, Frec), nil),
+                    Pnames = xa_be_leaf_sp_ty_list(al_nth(2, Frec), nil),
                     Isself = (Hname =:= Curfn),
                     Nflags = xa_fp_merge_args(Args, Pnames, al_nth(2, Ent), Isself, Pfix, Funs, nil),
                     case ((al_car(Ent) =:= 1) andalso (Nflags =:= al_nth(2, Ent))) of
@@ -3616,13 +3578,6 @@ xa_fp_record_call(Hname, Args, Curfn, Pfix, Mod, Tbl) ->
                     end
             end
         end
-    end.
-
-%% Clears fixnum knowledge for newly bound local variables (`mv-let`/`lambda`) that shadow outer bindings.
-xa_fp_shadow_syms(Syms, Pfix) ->
-    case (Syms =:= nil orelse Syms =:= []) of
-        true -> Pfix;
-        false -> xa_fp_shadow_syms(al_cdr(Syms), xa_avl_put(al_str(al_car(Syms)), nil, Pfix))
     end.
 
 %% Seeds a function's local `pfix` map from the previous pass's proven fixnum-parameter flags.
@@ -3786,7 +3741,7 @@ xa_fp_scan_mvlet(Args, Pfix, Rem, Curfn, Mset, Mod, Tbl) ->
     Prod = al_nth(1, Args),
     Body = al_cdr(al_cdr(Args)),
     S1 = al_cons(al_cons(Prod, Pfix), Rem),
-    Npfix = xa_fp_shadow_syms(Vars, Pfix),
+    Npfix = xa_cc_mut_shadow_syms(Vars, Pfix),
     xa_fp_scan_loop(xa_push_exprs_with(Npfix, S1, Body), Curfn, Mset, Mod, Tbl).
 
 %% Fixparam scan step for `lambda`, shadowing parameter names to unknown in the body.
@@ -3794,7 +3749,7 @@ xa_fp_scan_lam(Args, Pfix, Rem, Curfn, Mset, Mod, Tbl) ->
     Lh = xa_parse_lambda_hdr(Args),
     Ps = al_nth(1, Lh),
     Body = al_nth(4, Lh),
-    Npfix = xa_fp_shadow_syms(Ps, Pfix),
+    Npfix = xa_cc_mut_shadow_syms(Ps, Pfix),
     xa_fp_scan_loop(xa_push_exprs_with(Npfix, Rem, Body), Curfn, Mset, Mod, Tbl).
 
 %% Precomputes `(fn params body mset)` records for functions mentioning any candidate in `raw0`, reusing `mres-tbl`.
@@ -3868,7 +3823,7 @@ xa_fp_run_pass(Names, Defs, Tops, Known, Mod, Raw0) ->
 xa_infer_fixparams_with(Mod, MresTbl) ->
     Exps = xa_cmod_xcmexports(Mod),
     Hasexps = al_null((Exps =:= nil orelse Exps =:= [])),
-    Expset = xa_fp_build_exp_set(Exps, nil),
+    Expset = xa_str_list_to_avl(Exps, nil),
     Names = xa_cmod_xcmfunord(Mod),
     Raw0 = xa_fp_seed_locals(Names, Mod, Hasexps, Expset, nil),
     case (Raw0 =:= nil orelse Raw0 =:= []) of

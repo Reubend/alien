@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 189 fns, 0 structs | 2 effectful]
+// [Alien pure view (cpp) | 185 fns, 0 structs | 2 effectful]
 
 #include <any>
 #include <cstddef>
@@ -453,11 +453,9 @@ template <typename C> inline auto al_reverse(const C& xs) {
 inline std::vector<std::string> al_sys_argv() { return {}; }
 
 [[nodiscard]] AlVal xa_obj_wasm_uleb_loop(auto v, auto acc);
-[[nodiscard]] AlVal xa_obj_wasm_str_bytes(auto s, auto i, auto n, auto acc);
 [[nodiscard]] AlVal xa_obj_wasm_len_loop(auto xs, auto n);
 [[nodiscard]] AlVal xa_obj_wasm_br_table_loop(auto ds, auto acc);
 [[nodiscard]] AlVal xa_obj_wasm_limits(auto mn, auto mx, auto acc);
-[[nodiscard]] AlVal xa_obj_wasm_idx_loop(auto xs, auto acc);
 [[nodiscard]] AlVal xa_obj_wasm_enc_customs(auto cs, auto acc);
 [[nodiscard]] AlVal xa_obj_wasm_enc_tags(auto ts, auto acc);
 [[nodiscard]] AlVal xa_obj_wasm_pp_inv_top_loop(auto acc, auto ds);
@@ -469,7 +467,6 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
 [[nodiscard]] AlVal xa_obj_wasm_pp_rw_set(auto op, auto r, auto lp, auto d, auto w, auto pend, auto lc, auto cs, auto acc);
 [[nodiscard]] AlVal xa_obj_wasm_pp_rw_get(auto xs, auto v, auto lp, auto d, auto w, auto pend, auto lc, auto cs, auto acc);
 [[nodiscard]] AlVal xa_obj_wasm_pp_rw_op(auto op, auto xs, auto lp, auto d, auto w, auto cs, auto acc);
-[[nodiscard]] AlVal xa_obj_wasm_pp_revcat(auto xs, auto acc);
 [[nodiscard]] AlVal xa_obj_wasm_dw_inl_dies(auto nodes, auto abs_map, auto acc);
 
 /// Valtype byte for i32 values.
@@ -564,16 +561,7 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
 
 /// Prepend the raw bytes of a string (length-prefixed as a wasm `name`) onto a reversed accumulator.
 [[nodiscard]] AlVal xa_obj_wasm_name(auto s, auto acc) {
-  return xa_obj_wasm_str_bytes(s, int64_t{0}, al_len(s), xa_obj_wasm_uleb(al_len(s), acc));
-}
-
-/// Prepend the bytes of `s[i..n)` onto a reversed accumulator.
-[[nodiscard]] AlVal xa_obj_wasm_str_bytes(auto s, auto i, auto n, auto acc) {
-  if (i >= n) {
-    return acc;
-  } else {
-    return xa_obj_wasm_str_bytes(s, al_fx_add(i, int64_t{1}), n, al_cons(al_at(s, i), acc));
-  }
+  return xa_obj_unpack_str(s, int64_t{0}, al_len(s), xa_obj_wasm_uleb(al_len(s), acc));
 }
 
 /// Return the length of a list without Stage-0 recursion.
@@ -966,16 +954,7 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
 
 /// Encode a list of unsigned indices (length-prefixed).
 [[nodiscard]] AlVal xa_obj_wasm_idx_vec(auto xs, auto acc) {
-  return xa_obj_wasm_idx_loop(xs, xa_obj_wasm_uleb(xa_obj_wasm_len(xs), acc));
-}
-
-/// Encode each index of an index vector.
-[[nodiscard]] AlVal xa_obj_wasm_idx_loop(auto xs, auto acc) {
-  if (al_is_null(xs)) {
-    return acc;
-  } else {
-    return xa_obj_wasm_idx_loop(al_tail(xs), xa_obj_wasm_uleb(al_head(xs), acc));
-  }
+  return xa_obj_wasm_br_table_loop(xs, xa_obj_wasm_uleb(xa_obj_wasm_len(xs), acc));
 }
 
 /// Encode active element segments for table 0 (flags 0, i32.const offset).
@@ -1309,7 +1288,7 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
       al_tail(cs),
       xa_obj_wasm_section(
         int64_t{0},
-        xa_obj_wasm_str_bytes(
+        xa_obj_unpack_str(
           al_nth(int64_t{1}, c),
           int64_t{0},
           al_len(al_nth(int64_t{1}, c)),
@@ -1523,7 +1502,7 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
   if (al_is_pair(acc) && al_truthy(xa_obj_wasm_pp_dbg_p(al_head(acc)))) {
     return xa_obj_wasm_pp_inv_top_loop(al_tail(acc), al_cons(al_head(acc), ds));
   } else {
-    return xa_obj_wasm_pp_revcat(ds, al_cons(xa_obj_wasm_pp_inv_cmp(al_head(acc)), al_tail(acc)));
+    return xa_obj_wasm_bs(ds, al_cons(xa_obj_wasm_pp_inv_cmp(al_head(acc)), al_tail(acc)));
   }
 }
 
@@ -1537,7 +1516,7 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
   if (al_is_pair(acc) && al_truthy(xa_obj_wasm_pp_dbg_p(al_head(acc)))) {
     return xa_obj_wasm_pp_drop_top_loop(al_tail(acc), al_cons(al_head(acc), ds));
   } else {
-    return xa_obj_wasm_pp_revcat(ds, al_tail(acc));
+    return xa_obj_wasm_bs(ds, al_tail(acc));
   }
 }
 
@@ -1851,7 +1830,7 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
         if ((al_head(g) == pend) && al_is_pair(r2) && (!al_is_pair(al_head(r2)))) {
           const auto sw = xa_obj_wasm_pp_swap_binop(al_head(r2));
           if (sw >= int64_t{0}) {
-            return al_list(al_tail(r2), sw, xa_obj_wasm_pp_revcat(al_reverse(al_tail(sk2)), al_tail(p)));
+            return al_list(al_tail(r2), sw, xa_obj_wasm_bs(al_reverse(al_tail(sk2)), al_tail(p)));
           } else {
             return nullptr;
           }
@@ -1900,7 +1879,7 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
         int64_t{-1},
         ((xa_obj_wasm_pp_inv_cmp(sw) >= int64_t{0}) ? int64_t{1} : int64_t{0}),
         cs,
-        al_cons(sw, xa_obj_wasm_pp_revcat(al_reverse(al_nth(int64_t{2}, spg)), acc))
+        al_cons(sw, xa_obj_wasm_bs(al_reverse(al_nth(int64_t{2}, spg)), acc))
       );
     } else {
       const auto op = al_head(xs);
@@ -2233,7 +2212,7 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
         al_tail(rev),
         remap,
         lmap,
-        al_cons(al_nth(int64_t{1}, x), xa_obj_wasm_pp_revcat(xa_obj_wasm_uleb(n, nullptr), out))
+        al_cons(al_nth(int64_t{1}, x), xa_obj_wasm_bs(xa_obj_wasm_uleb(n, nullptr), out))
       );
     }
   } else {
@@ -2293,7 +2272,7 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
         al_tail(rev),
         remap,
         lmap,
-        al_cons(al_nth(int64_t{1}, x), xa_obj_wasm_pp_revcat(ub, out)),
+        al_cons(al_nth(int64_t{1}, x), xa_obj_wasm_bs(ub, out)),
         tlen1,
         ds,
         luse1
@@ -2309,15 +2288,6 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
       ds,
       luse
     );
-  }
-}
-
-/// Prepend the reverse of xs onto acc.
-[[nodiscard]] AlVal xa_obj_wasm_pp_revcat(auto xs, auto acc) {
-  if (al_is_null(xs)) {
-    return acc;
-  } else {
-    return xa_obj_wasm_pp_revcat(al_tail(xs), al_cons(al_head(xs), acc));
   }
 }
 
@@ -2488,22 +2458,13 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
 /// Merge two sorted hot-entry lists preserving `(neg-cnt, old-idx)` order.
 [[nodiscard]] AlVal xa_obj_wasm_pp_hot_merge(auto a, auto b, auto acc) {
   if (al_is_null(a)) {
-    return xa_obj_wasm_pp_revcat(b, acc);
+    return xa_obj_wasm_bs(b, acc);
   } else if (al_is_null(b)) {
-    return xa_obj_wasm_pp_revcat(a, acc);
+    return xa_obj_wasm_bs(a, acc);
   } else if (al_truthy(xa_obj_wasm_pp_hot_lt(al_head(a), al_head(b)))) {
     return xa_obj_wasm_pp_hot_merge(al_tail(a), b, al_cons(al_head(a), acc));
   } else {
     return xa_obj_wasm_pp_hot_merge(a, al_tail(b), al_cons(al_head(b), acc));
-  }
-}
-
-/// Wrap each entry as a 1-element sorted run for tail-recursive bottom-up merge sort.
-[[nodiscard]] AlVal xa_obj_wasm_pp_hot_runs(auto es, auto acc) {
-  if (al_is_null(es)) {
-    return acc;
-  } else {
-    return xa_obj_wasm_pp_hot_runs(al_tail(es), al_cons(al_list(al_head(es)), acc));
   }
 }
 
@@ -2534,7 +2495,7 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
 
 /// Deterministic tail-recursive merge sort of `(neg-cnt . (old-idx . fn-rec))` by `(neg-cnt, old-idx)` ascending.
 [[nodiscard]] AlVal xa_obj_wasm_pp_sort_hot(auto es) {
-  return xa_obj_wasm_pp_hot_fold(xa_obj_wasm_pp_hot_runs(es, nullptr));
+  return xa_obj_wasm_pp_hot_fold(xa_obj_elf_singletons(es, nullptr));
 }
 
 /// Drop every defined function that the roots (exported, table and start function indices) cannot reach. Returns

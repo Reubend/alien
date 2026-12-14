@@ -1,43 +1,15 @@
-// [Alien pure view (go) | 21 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 19 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
 type AlSym string
 
-type AlPair struct {
-	Head any
-	Tail any
-}
-
 func alSym(s string) AlSym { return AlSym(s) }
-func alCons(h, t any) AlPair { return AlPair{Head: h, Tail: t} }
-func alHead(x any) any { return x.(AlPair).Head }
-func alTail(x any) any { return x.(AlPair).Tail }
-
-// Tail-recursively reverse-prepend elements of rxs onto acc.
-// local
-func xaAcrParRevPrepend(rxs any, acc any) any {
-	if (rxs == nil) {
-		return acc
-	} else {
-		return xaAcrParRevPrepend(alTail(rxs), alCons(alHead(rxs), acc))
-	}
-}
-
-// Tail-recursively fold a list of form groups into a single reversed accumulator.
-// local
-func xaAcrParConcatRev(groups any, acc any) any {
-	if (groups == nil) {
-		return acc
-	} else {
-		return xaAcrParConcatRev(alTail(groups), xaAcrParRevPrepend(alHead(groups), acc))
-	}
-}
 
 // Flatten a list of Alien-S v2 form groups preserving declaration order.
 // local
 func xaAcrParConcat(groups any) any {
-	return reverse(xaAcrParConcatRev(groups, nil))
+	return reverse(xaAirRtW2pConcatRev(groups, nil))
 }
 
 // Emit forward normalized x86-64 .data IR for the 6 ACR parallel builtin closures.

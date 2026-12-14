@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 205 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 197 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -357,7 +357,7 @@ pub fn xa_air_opt_lv_u_class(ins: Val, pb: Val, fx: Val) -> Val {
         if ((xa_list_len(args) == 6) &&
             pairp(nth(0, args)) &&
             al_eq(head(nth(0, args)), sym("imm-type")) &&
-            al_truthy(&(xa_air_opt_licm_str_in_p(
+            al_truthy(&(xa_air_dual_str_mem_p(
                 (nth(1, nth(0, args))).to_string(),
                 vec!["f64", "i64", "i32", "i16", "i8", "f32"]
             )))) {
@@ -1090,7 +1090,7 @@ pub fn xa_air_opt_lv_u_bconds(keys: Val, gm: Val, cx: Val, x0: Val, xl: Val, ms:
 pub fn xa_air_opt_lv_u_ults(is: Val, n: Val, ms: Val, fx: Val, conds: Val) -> Val {
     if is.is_none() {
         cons(conds, ms)
-    } else if al_truthy(&(xa_air_opt_lv_mem_op_p(head(is), tail(is)))) {
+    } else if al_truthy(&(xa_air_dual_str_mem_p(head(is), tail(is)))) {
         xa_air_opt_lv_u_ults(tail(is), n, ms, fx, conds)
     } else {
         let e = xa_air_opt_loop_emit(ms, "lv_bk", "b1", "l.ult", vec![head(is), n], fx);
@@ -2035,8 +2035,8 @@ pub fn xa_air_opt_lv_ms_same_p(x: Val, gr: Val, mode: Val, u: i64, eb: i64) -> V
 
 /// Vector pair list `ps` with the unordered pair (a . b) added unless present.
 pub fn xa_air_opt_lv_pair_plus_(a: Val, b: Val, ps: Val) -> Val {
-    if (al_truthy(&(xa_air_opt_lv_mem_op_p(cons(a, b), ps))) ||
-        al_truthy(&(xa_air_opt_lv_mem_op_p(cons(b, a), ps)))) {
+    if (al_truthy(&(xa_air_dual_str_mem_p(cons(a, b), ps))) ||
+        al_truthy(&(xa_air_dual_str_mem_p(cons(b, a), ps)))) {
         ps
     } else {
         cons(cons(a, b), ps)
@@ -2079,7 +2079,7 @@ pub fn xa_air_opt_lv_ms_x(x: Val, gs: Val, mode: Val, u: i64, eb: i64, vf: i64, 
             if nv.is_none() {
                 sym("no")
             } else {
-                xa_air_opt_lv_ms_x(x, tail(gs), mode, u, eb, vf, (if al_truthy(&(xa_air_opt_lv_mem_op_p(nv, ps))) { ps } else { cons(nv, ps) }))
+                xa_air_opt_lv_ms_x(x, tail(gs), mode, u, eb, vf, (if al_truthy(&(xa_air_dual_str_mem_p(nv, ps))) { ps } else { cons(nv, ps) }))
             }
         } else {
             sym("no")
@@ -2128,17 +2128,6 @@ pub fn xa_air_opt_lv_ms_trees(gs: Val, acc: Val) -> Val {
     }
 }
 
-/// True when a load leaf of `ls` reads vector `dterm`.
-pub fn xa_air_opt_lv_ms_ld_p(ls: Val, dterm: Val) -> Val {
-    if ls.is_none() {
-        None
-    } else if (nth(1, head(ls)) == dterm) {
-        true
-    } else {
-        xa_air_opt_lv_ms_ld_p(tail(ls), dterm)
-    }
-}
-
 /// Lane groups `gs` with field 7 set: true when a single-latch group's vector no later group's value trees load, so
 /// its stores may follow its own values at once (other vectors are proven distinct); two-latch groups store last.
 pub fn xa_air_opt_lv_ms_early(gs: Val, mode: Val, acc: Val) -> Val {
@@ -2148,7 +2137,10 @@ pub fn xa_air_opt_lv_ms_early(gs: Val, mode: Val, acc: Val) -> Val {
         let gr = head(gs);
         let ok = (
             al_eq(mode, sym("s")) &&
-            (!(al_truthy(&(xa_air_opt_lv_ms_ld_p(head(xa_air_opt_lv_vt_leaves(xa_air_opt_lv_ms_trees(tail(gs), None), None, None)), gr[2])))))
+            (!(al_truthy(&(xa_air_opt_lv_mmt_ref_p(
+                head(xa_air_opt_lv_vt_leaves(xa_air_opt_lv_ms_trees(tail(gs), None), None, None)),
+                gr[2]
+            )))))
         );
         xa_air_opt_lv_ms_early(tail(gs), mode, cons(vec![gr[0], gr[1], gr[2], gr[3], gr[4], gr[5], gr[6], ok], acc))
     }
@@ -2165,7 +2157,7 @@ pub fn xa_air_opt_lv_nn_scan(wl: Val, acc: Val) -> Val {
         let a = nth(2, x);
         let hit = (
             ((nth(1, x) == "v.add") || (nth(1, x) == "v.mul")) &&
-            (al_eq(head(a), sym("i")) && (!(al_truthy(&(xa_air_opt_lv_mem_op_p(nth(1, a), acc))))))
+            (al_eq(head(a), sym("i")) && (!(al_truthy(&(xa_air_dual_str_mem_p(nth(1, a), acc))))))
         );
         xa_air_opt_lv_nn_scan(cons(nth(2, x), cons(nth(3, x), tail(wl))), (if al_truthy(&(hit)) { cons(nth(1, a), acc) } else { acc }))
     } else if al_eq(head(head(wl)), sym("u")) {
@@ -2236,17 +2228,6 @@ pub fn xa_air_opt_lv_slp_st_chk_p(es: Val, chk: Val, pb: Val, fx: Val) -> Val {
         xa_air_opt_lv_slp_st_chk_p(tail(es), chk, pb, fx)
     } else {
         None
-    }
-}
-
-/// True when operand `a` is in the list `xs`.
-pub fn xa_air_opt_lv_mem_op_p(a: Val, xs: Val) -> Val {
-    if xs.is_none() {
-        None
-    } else if (a == head(xs)) {
-        true
-    } else {
-        xa_air_opt_lv_mem_op_p(a, tail(xs))
     }
 }
 
@@ -2687,34 +2668,14 @@ pub fn xa_air_opt_lv_slp_keep(items: Val, dropped: Val, acc: Val) -> Val {
             al_eq(head(it), sym("emit")) &&
             (
                 (!al_truthy(&(fconst))) &&
-                (!(al_truthy(&(xa_air_opt_lv_uses_any_p(xa_air_inst_args(ins), dropped)))))
+                (!(al_truthy(&(xa_air_opt_licm_reads_p(xa_air_inst_args(ins), dropped)))))
             )
         );
         if al_truthy(&(ok)) {
             xa_air_opt_lv_slp_keep(tail(items), dropped, cons(ins, acc))
         } else {
-            xa_air_opt_lv_slp_keep(tail(items), xa_air_opt_lv_put_ds(ds, dropped), acc)
+            xa_air_opt_lv_slp_keep(tail(items), xa_air_sroa_defs_dsts(ds, dropped), acc)
         }
-    }
-}
-
-/// True when an operand list names a variable of the map `m`.
-pub fn xa_air_opt_lv_uses_any_p(args: Val, m: Val) -> Val {
-    if args.is_none() {
-        None
-    } else if (al_truthy(&(xa_air_opt_licm_var_p(head(args)))) && m.contains_key(nth(1, head(args)))) {
-        true
-    } else {
-        xa_air_opt_lv_uses_any_p(tail(args), m)
-    }
-}
-
-/// The map `m` with every destination name of `ds` added.
-pub fn xa_air_opt_lv_put_ds(ds: Val, m: Val) -> Val {
-    if ds.is_none() {
-        m
-    } else {
-        xa_air_opt_lv_put_ds(tail(ds), map_put(m, nth(0, head(ds)), true))
     }
 }
 
@@ -3104,8 +3065,8 @@ pub fn xa_air_opt_lv_u_fold(its: Val, adds: Val, acc: Val) -> Val {
             xa_air_mk_inst(
                 xa_air_inst_dsts(ins),
                 xa_air_inst_op(ins),
-                xa_air_opt_lv_set_nth(
-                    xa_air_opt_lv_set_nth(args, 2, head(fo), 0, None),
+                xa_air_opt_l_fmm_put(
+                    xa_air_opt_l_fmm_put(args, 2, head(fo), 0, None),
                     4,
                     vec![sym("imm-i"), tail(fo)],
                     0,
@@ -3134,7 +3095,7 @@ pub fn xa_air_opt_lv_u_body(vb_nm: Val, vh: Val, wc: Val, plan: Val, cx: Val, bm
     let in_ = (if al_truthy(&(sv)) { xa_air_opt_lv_step_iv(nth(4, vh), iv, plan[1], ms, fx) } else { None });
     let ms2 = (if al_truthy(&(sv)) { tail(in_) } else { ms });
     let args = if al_truthy(&(sv)) {
-        xa_air_opt_lv_set_nth(nth(2, vh), iv[0], head(in_), 0, None)
+        xa_air_opt_l_fmm_put(nth(2, vh), iv[0], head(in_), 0, None)
     } else {
         wc[9]
     };
@@ -3163,7 +3124,7 @@ pub fn xa_air_opt_lv_u_body(vb_nm: Val, vh: Val, wc: Val, plan: Val, cx: Val, bm
 
 /// SLP body instructions `insts` (in order) with every pure integer instruction whose results only the latch jump.
 pub fn xa_air_opt_lv_u_sink(insts: Val, jargs: Val) -> Val {
-    let lat = xa_air_opt_lv_u_sink_scan(reverse(insts), xa_air_opt_lv_u_sink_names(jargs, HashMap::new()), HashMap::new(), HashMap::new());
+    let lat = xa_air_opt_lv_u_sink_scan(reverse(insts), xa_air_opt_licm_add_uses(jargs, HashMap::new()), HashMap::new(), HashMap::new());
     if (lat.len() == 0) {
         insts
     } else {
@@ -3171,17 +3132,6 @@ pub fn xa_air_opt_lv_u_sink(insts: Val, jargs: Val) -> Val {
             xa_air_opt_lv_u_sink_pick(insts, lat, None, None),
             xa_air_opt_lv_u_sink_pick(insts, lat, true, None)
         )
-    }
-}
-
-/// The map `m` with the variable names among operands `as` added.
-pub fn xa_air_opt_lv_u_sink_names(as_: Val, m: Val) -> Val {
-    if as_.is_none() {
-        m
-    } else if al_truthy(&(xa_air_opt_licm_var_p(head(as_)))) {
-        xa_air_opt_lv_u_sink_names(tail(as_), map_put(m, nth(1, head(as_)), true))
-    } else {
-        xa_air_opt_lv_u_sink_names(tail(as_), m)
     }
 }
 
@@ -3212,9 +3162,9 @@ pub fn xa_air_opt_lv_u_sink_scan(rv: Val, luse: Val, nuse: Val, lat: Val) -> Val
             None
         };
         if al_truthy(&(ok)) {
-            xa_air_opt_lv_u_sink_scan(tail(rv), xa_air_opt_lv_u_sink_names(xa_air_inst_args(ins), luse), nuse, map_put(lat, nm, true))
+            xa_air_opt_lv_u_sink_scan(tail(rv), xa_air_opt_licm_add_uses(xa_air_inst_args(ins), luse), nuse, map_put(lat, nm, true))
         } else {
-            xa_air_opt_lv_u_sink_scan(tail(rv), luse, xa_air_opt_lv_u_sink_names(xa_air_inst_args(ins), nuse), lat)
+            xa_air_opt_lv_u_sink_scan(tail(rv), luse, xa_air_opt_licm_add_uses(xa_air_inst_args(ins), nuse), lat)
         }
     }
 }
@@ -3341,16 +3291,7 @@ pub fn xa_air_opt_lv_u_rsel(ns: Val, rm: Val, c: Val, hps: Val, ms: Val, fx: Val
             fx
         );
         let j = xa_air_opt_loop_param_idx(hps, head(ns), 0);
-        xa_air_opt_lv_u_rsel(tail(ns), rm, c, hps, tail(e), fx, (if (j >= 0) { env } else { map_put(env, head(ns), head(e)) }), (if (j >= 0) { xa_air_opt_lv_set_nth(args, j, head(e), 0, None) } else { args }))
-    }
-}
-
-/// Environment `env` extended with the entries `ks` of map `m`.
-pub fn xa_air_opt_lv_u_env_plus_(ks: Val, m: Val, env: Val) -> Val {
-    if ks.is_none() {
-        env
-    } else {
-        xa_air_opt_lv_u_env_plus_(tail(ks), m, map_put(env, head(ks), m.get(head(ks))))
+        xa_air_opt_lv_u_rsel(tail(ns), rm, c, hps, tail(e), fx, (if (j >= 0) { env } else { map_put(env, head(ns), head(e)) }), (if (j >= 0) { xa_air_opt_l_fmm_put(args, j, head(e), 0, None) } else { args }))
     }
 }
 
@@ -3384,7 +3325,7 @@ pub fn xa_air_opt_lv_u_d2(fx: Val, lp: Val, dk: Val, cx: Val, wa: Val, conds: Va
     let a2 = (if conds.is_none() { None } else { xa_air_opt_loop_all(conds, ms, fx) });
     let ms2a = (if a2.is_none() { ms } else { tail(a2) });
     let hps = xa_air_blk_params(al_vec_ref(fx[0], lp[0]));
-    let dps = xa_air_opt_loop_param_vars(dk[1], None);
+    let dps = xa_air_sroa_param_vars(dk[1], None);
     let rm = xa_air_opt_lv_u_routes(map_keys(wa[3]), wa[3], wa[4], cx, hps, dps, HashMap::new());
     vec![
         a2,
@@ -3423,7 +3364,11 @@ pub fn xa_air_opt_lv_u_build(fn_: Val, fx: Val, lp: Val, iv: Val, dk: Val, cx: V
             None,
             map_put(map_put(ms2[1], d2_nm, true), vb_nm, true)
         );
-        let env0 = xa_air_opt_lv_u_env_plus_(map_keys(nth(0, rsel)), nth(0, rsel), xa_air_opt_loop_am_from(hps, nth(2, vh), HashMap::new()));
+        let env0 = xa_air_r2m_merge_map(
+            map_keys(nth(0, rsel)),
+            nth(0, rsel),
+            xa_air_vsum_bind_map(hps, nth(2, vh), HashMap::new())
+        );
         let wc = xa_air_opt_lv_u_run(lp, iv, fx, env0, nth(5, vh));
         let vbr = if wc.is_none() {
             None
@@ -3478,7 +3423,7 @@ pub fn xa_air_opt_lv_slp_nn(nn: Val, invs: Val, cx: Val, ms: Val, conds: Val, bm
     } else {
         let key = head(nn).to_string();
         let ri = if ((!(bm.contains_key(concat("nn:", key)))) &&
-                al_truthy(&(xa_air_opt_lv_mem_op_p(head(nn), invs)))) {
+                al_truthy(&(xa_air_dual_str_mem_p(head(nn), invs)))) {
             xa_air_opt_lv_ev(head(nn), cx, None, ms, None, 0)
         } else {
             None
@@ -3509,7 +3454,11 @@ pub fn xa_air_opt_lv_u_arm(fx: Val, lp: Val, iv: Val, cx: Val, plan: Val, w: i64
     let vh = xa_air_opt_lv_mk_vhdr(lp, iv, fx, lim, None, vb_nm, None, taken);
     let bc = xa_air_opt_lv_slp_bcast(plan[4], scmap, vec![sym("vec"), plan[0], w], vec![None, nth(5, vh), memo], bm0, fx);
     let bm = tail(bc);
-    let env0 = xa_air_opt_lv_u_env_plus_(map_keys(nth(0, rsel)), nth(0, rsel), xa_air_opt_loop_am_from(hps, nth(2, vh), HashMap::new()));
+    let env0 = xa_air_r2m_merge_map(
+        map_keys(nth(0, rsel)),
+        nth(0, rsel),
+        xa_air_vsum_bind_map(hps, nth(2, vh), HashMap::new())
+    );
     let wc = xa_air_opt_lv_u_run(lp, iv, fx, env0, head(bc)[1]);
     let vbr = (if wc.is_none() { None } else { xa_air_opt_lv_u_body(vb_nm, vh, wc, plan, cx, bm, iv, w) });
     let wide_p = (w > xa_air_opt_lv_vf(plan[0]));
@@ -3714,13 +3663,13 @@ pub fn xa_air_opt_lv_w4_ops_p(wl: Val, allow: Val) -> Val {
     } else if head(wl).is_none() {
         xa_air_opt_lv_w4_ops_p(tail(wl), allow)
     } else if al_eq(head(head(wl)), sym("o")) {
-        if al_truthy(&(xa_air_opt_licm_str_in_p(nth(1, head(wl)), allow))) {
+        if al_truthy(&(xa_air_dual_str_mem_p(nth(1, head(wl)), allow))) {
             xa_air_opt_lv_w4_ops_p(cons(nth(2, head(wl)), cons(nth(3, head(wl)), tail(wl))), allow)
         } else {
             None
         }
     } else if al_eq(head(head(wl)), sym("f")) {
-        if al_truthy(&(xa_air_opt_licm_str_in_p(nth(1, head(wl)), allow))) {
+        if al_truthy(&(xa_air_dual_str_mem_p(nth(1, head(wl)), allow))) {
             xa_air_opt_lv_w4_ops_p(append(tail(tail(head(wl))), tail(wl)), allow)
         } else {
             None
@@ -3803,7 +3752,7 @@ pub fn xa_air_opt_lv_press_scan(insts: Val, i: i64, bt: Val, pt: Val, bm: Val, f
         s
     } else {
         let ins = al_vec_ref(insts, al_wrap((i - 1)));
-        let ds = xa_air_opt_lv_press_dnames(xa_air_inst_dsts(ins), None);
+        let ds = xa_air_sroa_param_vars(xa_air_inst_dsts(ins), None);
         if (pairp(ds) && (!(al_truthy(&(xa_air_opt_lv_press_live_p(ds, s)))))) {
             xa_air_opt_lv_press_scan(insts, al_wrap((i - 1)), bt, pt, bm, fx, s)
         } else {
@@ -3876,15 +3825,6 @@ pub fn xa_air_opt_lv_ps_set(s: Val, j: i64, v: Val) -> Val {
         (if (j == 4) { v } else { s[4] }),
         (if (j == 5) { v } else { s[5] })
     ]
-}
-
-/// Operands `(var name)` of the destination list `ds`.
-pub fn xa_air_opt_lv_press_dnames(ds: Val, acc: Val) -> Val {
-    if ds.is_none() {
-        reverse(acc)
-    } else {
-        xa_air_opt_lv_press_dnames(tail(ds), cons(vec![sym("var"), nth(0, head(ds))], acc))
-    }
 }
 
 /// Type map (name -> type) of the destinations.
@@ -4104,7 +4044,7 @@ fn xa_air_opt_lv_sub_p(ps: Val, qs: Val) -> Val {
     if ps.is_none() {
         true
     } else {
-        if al_truthy(&(xa_air_opt_lv_mem_op_p(head(ps), qs))) {
+        if al_truthy(&(xa_air_dual_str_mem_p(head(ps), qs))) {
             xa_air_opt_lv_sub_p(tail(ps), qs)
         } else {
             None
@@ -4897,7 +4837,7 @@ fn xa_air_opt_lv_fr_b_steps(bspecs: Val, hvars: Val, off: Val, lmap: Val, smap: 
             (if al_truthy(&(af)) { vec![head(a1), head(e1)] } else { vec![head(e1), head(a1)] }),
             fx
         );
-        xa_air_opt_lv_fr_b_steps(tail(bspecs), xa_air_opt_lv_set_nth(hvars, k, head(a2), 0, None), off, lmap, smap, vty, tail(a2), fx)
+        xa_air_opt_lv_fr_b_steps(tail(bspecs), xa_air_opt_l_fmm_put(hvars, k, head(a2), 0, None), off, lmap, smap, vty, tail(a2), fx)
     }
 }
 
@@ -4907,7 +4847,7 @@ fn xa_air_opt_lv_fr_zero_caches(cidxs: Val, hvs: Val, nl: Val) -> Val {
     if cidxs.is_none() {
         hvs
     } else {
-        xa_air_opt_lv_fr_zero_caches(tail(cidxs), xa_air_opt_lv_set_nth(hvs, head(cidxs), nl, 0, None), nl)
+        xa_air_opt_lv_fr_zero_caches(tail(cidxs), xa_air_opt_l_fmm_put(hvs, head(cidxs), nl, 0, None), nl)
     }
 }
 
@@ -4934,25 +4874,14 @@ fn xa_air_opt_lv_fr_a_ex(prs: Val, evars: Val, hvs: Val, ms: Val, fx: Val) -> Va
             vec![vec![sym("imm-type"), "f64"], head(evars), vec![sym("imm-i"), 1]],
             fx
         );
-        let h1 = xa_air_opt_lv_set_nth(
-            xa_air_opt_lv_set_nth(hvs, nth(0, p), head(e0), 0, None),
+        let h1 = xa_air_opt_l_fmm_put(
+            xa_air_opt_l_fmm_put(hvs, nth(0, p), head(e0), 0, None),
             nth(1, p),
             head(e1),
             0,
             None
         );
         xa_air_opt_lv_fr_a_ex(tail(prs), tail(evars), h1, tail(e1), fx)
-    }
-}
-
-/// Allocate fresh `(name (vec f64 2))` header params for Mode A pairs: `(eps . taken)`.
-// local
-fn xa_air_opt_lv_fr_eps(prs: Val, vty: Val, fx: Val, taken: Val, acc: Val) -> Val {
-    if prs.is_none() {
-        cons(reverse(acc), taken)
-    } else {
-        let nm = xa_air_opt_licm_fresh("lv_va", "_", 0, fx[2], taken);
-        xa_air_opt_lv_fr_eps(tail(prs), vty, fx, map_put(taken, nm, true), cons(vec![nm, vty], acc))
     }
 }
 
@@ -5032,7 +4961,7 @@ fn xa_air_opt_lv_fr_emit(fn_: Val, fx: Val, lp: Val, iv: Val, mode: Val, specs: 
     if sb.is_none() {
         None
     } else {
-        let dps = xa_air_opt_loop_param_vars(dk[1], None);
+        let dps = xa_air_sroa_param_vars(dk[1], None);
         let ai = if al_eq(mode, sym("a")) {
             xa_air_opt_lv_fr_a_inits(specs, dps, vty, nth(0, cl), None, tail(sb), fx)
         } else {
@@ -5054,7 +4983,7 @@ fn xa_air_opt_lv_fr_emit(fn_: Val, fx: Val, lp: Val, iv: Val, mode: Val, specs: 
             map_put(map_put(tk0, d2_nm, true), vb_nm, true)
         };
         let epr = if al_eq(mode, sym("a")) {
-            xa_air_opt_lv_fr_eps(specs, vty, fx, tk1, None)
+            xa_air_opt_lv_fmm_eps(specs, vty, fx, tk1, None)
         } else {
             cons(None, tk1)
         };
@@ -5086,9 +5015,9 @@ fn xa_air_opt_lv_fr_emit(fn_: Val, fx: Val, lp: Val, iv: Val, mode: Val, specs: 
             fx
         );
         let jargs = if al_eq(mode, sym("a")) {
-            append(xa_air_opt_lv_set_nth(nth(2, vh), iv[0], head(in_), 0, None), head(st))
+            append(xa_air_opt_l_fmm_put(nth(2, vh), iv[0], head(in_), 0, None), head(st))
         } else {
-            xa_air_opt_lv_set_nth(head(st), iv[0], head(in_), 0, None)
+            xa_air_opt_l_fmm_put(head(st), iv[0], head(in_), 0, None)
         };
         let vbody = xa_air_mk_blk(
             -1,
@@ -5137,15 +5066,15 @@ fn xa_air_opt_lv_fr_mk_exit(ve_nm: Val, lp: Val, mode: Val, specs: Val, cidxs: V
     let hps = xa_air_blk_params(al_vec_ref(fx[0], lp[0]));
     let rn = xa_air_opt_loop_name_vals(hps, fx, HashMap::new(), taken);
     let eps0 = xa_air_opt_loop_ren_params(hps, head(rn), None);
-    let hvs0 = xa_air_opt_loop_param_vars(eps0, None);
+    let hvs0 = xa_air_sroa_param_vars(eps0, None);
     let epr = if al_eq(mode, sym("a")) {
-        xa_air_opt_lv_fr_eps(specs, vty, fx, tail(rn), None)
+        xa_air_opt_lv_fmm_eps(specs, vty, fx, tail(rn), None)
     } else {
         cons(None, tail(rn))
     };
     let ms0 = xa_air_opt_loop_ms(tail(epr));
     let ex1 = if al_eq(mode, sym("a")) {
-        xa_air_opt_lv_fr_a_ex(specs, xa_air_opt_loop_param_vars(head(epr), None), hvs0, ms0, fx)
+        xa_air_opt_lv_fr_a_ex(specs, xa_air_sroa_param_vars(head(epr), None), hvs0, ms0, fx)
     } else {
         cons(hvs0, ms0)
     };

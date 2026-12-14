@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 72 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 71 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -385,7 +385,6 @@ inline std::string al_string_downcase(std::string s) {
 }
 
 [[nodiscard]] AlVal xa_sym_wd_cont(auto val, auto kstk, auto n);
-[[nodiscard]] AlVal xa_sym_str_member_p(auto s, auto xs);
 [[nodiscard]] AlVal xa_sym_members_gen(auto tp);
 [[nodiscard]] AlVal xa_sym_disp_join(auto ms, auto acc);
 
@@ -429,7 +428,7 @@ inline std::string al_string_downcase(std::string s) {
     al_equal(al_head(db), "or") &&
     al_is_pair(al_tail(db)) &&
     al_is_pair(al_nth(int64_t{1}, db))) {
-    return xa_sym_str_member_p("sym", al_nth(int64_t{1}, db));
+    return xa_air_h2l_bce_mem_p("sym", al_nth(int64_t{1}, db));
   } else {
     return nullptr;
   }
@@ -497,7 +496,7 @@ inline std::string al_string_downcase(std::string s) {
                 al_is_pair(al_tail(al_tail(tp))),
                 [&]() -> AlVal {
                   return al_and(
-                    xa_proper_list_p(tp),
+                    xa_asm_proper_list_p(tp),
                     [&]() -> AlVal {
                       return al_and(
                         al_is_str(al_nth(int64_t{1}, tp)),
@@ -530,7 +529,7 @@ inline std::string al_string_downcase(std::string s) {
       return al_and(
         al_equal(al_head(tp), "?"),
         [&]() -> AlVal {
-          return al_and(al_is_pair(al_tail(tp)), [&]() -> AlVal { return xa_proper_list_p(tp); });
+          return al_and(al_is_pair(al_tail(tp)), [&]() -> AlVal { return xa_asm_proper_list_p(tp); });
         }
       );
     }
@@ -548,7 +547,12 @@ inline std::string al_string_downcase(std::string s) {
           return al_and(
             al_is_pair(al_tail(tp)),
             [&]() -> AlVal {
-              return al_and(xa_proper_list_p(tp), [&]() -> AlVal { return al_is_pair(al_nth(int64_t{1}, tp)); });
+              return al_and(
+                xa_asm_proper_list_p(tp),
+                [&]() -> AlVal {
+                  return al_is_pair(al_nth(int64_t{1}, tp));
+                }
+              );
             }
           );
         }
@@ -703,17 +707,6 @@ inline std::string al_string_downcase(std::string s) {
   );
 }
 
-/// Tests whether a string already occurs in a plain list of strings.
-[[nodiscard]] AlVal xa_sym_str_member_p(auto s, auto xs) {
-  if (al_is_null(xs)) {
-    return nullptr;
-  } else if (al_equal(al_head(xs), s)) {
-    return true;
-  } else {
-    return xa_sym_str_member_p(s, al_tail(xs));
-  }
-}
-
 /// Tests whether every member of a union member list is a singleton symbol type, which is what makes the
 /// union closed enough for exhaustive `case` checking.
 [[nodiscard]] AlVal xa_sym_all_lit_p(auto ms) {
@@ -794,7 +787,7 @@ inline std::string al_string_downcase(std::string s) {
 [[nodiscard]] AlVal xa_sym_union_add(auto ms, auto acc) {
   if (al_is_null(ms)) {
     return acc;
-  } else if (al_truthy(xa_sym_str_member_p(al_head(ms), acc))) {
+  } else if (al_truthy(xa_air_h2l_bce_mem_p(al_head(ms), acc))) {
     return xa_sym_union_add(al_tail(ms), acc);
   } else {
     return xa_sym_union_add(al_tail(ms), al_cons(al_head(ms), acc));
@@ -1203,7 +1196,7 @@ inline std::string al_string_downcase(std::string s) {
       return xa_sym_quoted_key_err(k);
     } else if (al_is_null(nm) || al_is_null(xa_sym_name_member_p(nm, ms))) {
       throw std::runtime_error(al_str(al_cat("Type error: unreachable case arm ", al_cat(xa_sym_key_disp(k), al_cat(" not in ", xa_sym_desc_disp(ms))))));
-    } else if (al_truthy(xa_sym_str_member_p(nm, covered))) {
+    } else if (al_truthy(xa_air_h2l_bce_mem_p(nm, covered))) {
       throw std::runtime_error(al_str(al_cat("Type error: duplicate case arm '", nm)));
     } else {
       return xa_sym_case_keys_scan(al_tail(ks), ms, al_cons(nm, covered));
@@ -1242,7 +1235,7 @@ inline std::string al_string_downcase(std::string s) {
       throw std::runtime_error(al_str(al_cat("Type error: unreachable case arm ", al_cat(xa_sym_key_disp(k), al_cat(" not in ", xa_sym_desc_disp(ms))))));
     } else if (al_is_null(nm)) {
       return xa_sym_case_keys_open(al_tail(ks), ms, covered);
-    } else if (al_truthy(xa_sym_str_member_p(nm, covered))) {
+    } else if (al_truthy(xa_air_h2l_bce_mem_p(nm, covered))) {
       throw std::runtime_error(al_str(al_cat("Type error: duplicate case arm '", nm)));
     } else {
       return xa_sym_case_keys_open(al_tail(ks), ms, al_cons(nm, covered));
@@ -1302,7 +1295,7 @@ inline std::string al_string_downcase(std::string s) {
 [[nodiscard]] AlVal xa_sym_case_missing(auto ms, auto covered) {
   if (al_is_null(ms)) {
     return nullptr;
-  } else if (al_truthy(xa_sym_str_member_p(xa_sym_lit_name(al_head(ms)), covered))) {
+  } else if (al_truthy(xa_air_h2l_bce_mem_p(xa_sym_lit_name(al_head(ms)), covered))) {
     return xa_sym_case_missing(al_tail(ms), covered);
   } else {
     return al_head(ms);

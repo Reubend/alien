@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 279 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 276 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -355,12 +355,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   if constexpr (requires { xs.rbegin(); xs.rend(); } && !std::is_same_v<D, std::string>) return D(xs.rbegin(), xs.rend());
   else return AlVal(xs);
 }
-template <typename C> inline std::string al_bytes_concat(const C& xs) {
-  if constexpr (requires { xs.begin(); xs.end(); } && !std::is_same_v<std::decay_t<C>, std::string>) {
-    std::string out; for (const auto& s : xs) out += al_str(s); return out;
-  } else { (void)xs; return {}; }
-}
-inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<char>(b & 255)); }
 
 [[nodiscard]] AlVal xa_aead_zround(auto acc, auto r, auto nr);
 [[nodiscard]] AlVal xa_aead_zwipe_frame(auto acc, auto off, auto n);
@@ -369,20 +363,10 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 [[nodiscard]] AlVal xa_aead_cc8_aad(auto acc, auto p);
 [[nodiscard]] AlVal xa_aead_cc8_io(auto acc);
 
-/// Concatenate a list of raw byte integers into a binary string for `(ascii ...)`.
-// local
-[[nodiscard]] AlVal xa_aead_bytes_loop(auto bs, auto acc) {
-  if (al_is_null(bs)) {
-    return al_bytes_concat(al_reverse(acc));
-  } else {
-    return xa_aead_bytes_loop(al_tail(bs), al_cons(al_bytes_byte(al_head(bs)), acc));
-  }
-}
-
 /// Emit raw x86-64 instruction bytes onto an xa-asm accumulator.
 // local
 [[nodiscard]] AlVal xa_aead_emit_bytes(auto acc, auto bs) {
-  return xa_asm(acc, ascii(xa_aead_bytes_loop(bs, nullptr)));
+  return xa_asm(acc, ascii(xa_md_bytes_loop(bs, nullptr)));
 }
 
 /// Store a list of 32-bit little-endian words to `[rsp + off]` using scratch GPR `tmp`.
@@ -406,29 +390,11 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   return xa_asm(xa_aead_store_u32s(acc, tmp, off, ws), movdqu_xm(xmm, int64_t{4}, off));
 }
 
-/// Compute optional REX prefix (0 when unnecessary) for two register indices (reg, rm).
-// local
-[[nodiscard]] AlVal xa_aead_rex(auto reg, auto rm) {
-  const auto r = ((reg >= int64_t{8}) ? int64_t{4} : int64_t{0});
-  const auto b = ((rm >= int64_t{8}) ? int64_t{1} : int64_t{0});
-  if ((r == int64_t{0}) && (b == int64_t{0})) {
-    return int64_t{0};
-  } else {
-    return (int64_t{64} + r + b);
-  }
-}
-
-/// Compute register-to-register ModRM byte (`11 reg[2:0] rm[2:0]`).
-// local
-[[nodiscard]] AlVal xa_aead_modrm(auto reg, auto rm) {
-  return (int64_t{192} + (al_mod(reg, int64_t{8}) * int64_t{8}) + al_mod(rm, int64_t{8}));
-}
-
 /// Emit `66 [REX] 0F opc2 ModRM` (e.g., pand=0xDB, por=0xEB).
 // local
 [[nodiscard]] AlVal xa_aead_sse2(auto acc, auto opc2, auto dst, auto src) {
-  const auto rex = xa_aead_rex(dst, src);
-  const auto m = xa_aead_modrm(dst, src);
+  const auto rex = xa_md_rex(dst, src);
+  const auto m = xa_md_modrm(dst, src);
   return xa_aead_emit_bytes(
     acc,
     al_if((rex == int64_t{0}), [&]() { return al_list(int64_t{102}, int64_t{15}, opc2, m); }, [&]() { return al_list(int64_t{102}, rex, int64_t{15}, opc2, m); })
@@ -438,8 +404,8 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 /// Emit `66 [REX] 0F 38 opc3 ModRM` (aesenc=0xDC, aesenclast=0xDD).
 // local
 [[nodiscard]] AlVal xa_aead_sse38(auto acc, auto opc3, auto dst, auto src) {
-  const auto rex = xa_aead_rex(dst, src);
-  const auto m = xa_aead_modrm(dst, src);
+  const auto rex = xa_md_rex(dst, src);
+  const auto m = xa_md_modrm(dst, src);
   return xa_aead_emit_bytes(
     acc,
     al_if((rex == int64_t{0}), [&]() { return al_list(int64_t{102}, int64_t{15}, int64_t{56}, opc3, m); }, [&]() { return al_list(int64_t{102}, rex, int64_t{15}, int64_t{56}, opc3, m); })
@@ -449,8 +415,8 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 /// Emit `66 [REX] 0F 3A opc3 ModRM imm8` (aeskeygenassist=0xDF, pclmulqdq=0x44).
 // local
 [[nodiscard]] AlVal xa_aead_sse3a_imm(auto acc, auto opc3, auto dst, auto src, auto imm) {
-  const auto rex = xa_aead_rex(dst, src);
-  const auto m = xa_aead_modrm(dst, src);
+  const auto rex = xa_md_rex(dst, src);
+  const auto m = xa_md_modrm(dst, src);
   return xa_aead_emit_bytes(
     acc,
     al_if((rex == int64_t{0}), [&]() { return al_list(int64_t{102}, int64_t{15}, int64_t{58}, opc3, m, imm); }, [&]() { return al_list(int64_t{102}, rex, int64_t{15}, int64_t{58}, opc3, m, imm); })
@@ -460,8 +426,8 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 /// Emit `66 [REX.B] 0F opc /ext dst, imm8` (pslldq/psrldq/psllq/psrlq/psrad).
 // local
 [[nodiscard]] AlVal xa_aead_sse_shift(auto acc, auto opc, auto ext, auto dst, auto imm) {
-  const auto rex = xa_aead_rex(int64_t{0}, dst);
-  const auto m = xa_aead_modrm(ext, dst);
+  const auto rex = xa_md_rex(int64_t{0}, dst);
+  const auto m = xa_md_modrm(ext, dst);
   return xa_aead_emit_bytes(
     acc,
     al_if((rex == int64_t{0}), [&]() { return al_list(int64_t{102}, int64_t{15}, opc, m, imm); }, [&]() { return al_list(int64_t{102}, rex, int64_t{15}, opc, m, imm); })
@@ -475,7 +441,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   const auto b_inv = ((rm >= int64_t{8}) ? int64_t{0} : int64_t{32});
   const auto b1 = (r_inv + int64_t{64} + b_inv + mmmmm);
   const auto b2 = (((int64_t{15} - vvvv) * int64_t{8}) + int64_t{5});
-  const auto m = xa_aead_modrm(reg, rm);
+  const auto m = xa_md_modrm(reg, rm);
   return xa_aead_emit_bytes(
     acc,
     al_if((imm < int64_t{0}), [&]() { return al_list(int64_t{196}, b1, b2, opc, m); }, [&]() { return al_list(int64_t{196}, b1, b2, opc, m, imm); })
@@ -684,7 +650,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 [[nodiscard]] AlVal xa_aead_vx(auto acc, auto l, auto pp, auto mm, auto v, auto opc, auto reg, auto rm, auto imm) {
   const auto b1 = (((reg >= int64_t{8}) ? int64_t{0} : int64_t{128}) + int64_t{64} + ((rm >= int64_t{8}) ? int64_t{0} : int64_t{32}) + mm);
   const auto b2 = (((int64_t{15} - v) * int64_t{8}) + (l * int64_t{4}) + pp);
-  const auto m = xa_aead_modrm(reg, rm);
+  const auto m = xa_md_modrm(reg, rm);
   return xa_aead_emit_bytes(
     acc,
     al_if((imm < int64_t{0}), [&]() { return al_list(int64_t{196}, b1, b2, opc, m); }, [&]() { return al_list(int64_t{196}, b1, b2, opc, m, imm); })
@@ -830,7 +796,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 /// EVEX prefix bytes (62 P0 P1 P2, unmasked, no broadcast) for vector length `ll` (0 xmm, 1 ymm, 2 zmm), `pp`, map
 /// `mm`, W bit `w`, second source `v` and ModRM.reg `reg` (registers 0..31); `rm` is a register, or a base GPR when
 /// `mem` (EVEX.X stays set).
-// local
 [[nodiscard]] AlVal xa_aead_evp(auto ll, auto pp, auto mm, auto w, auto v, auto reg, auto rm, auto mem) {
   return al_list(
     int64_t{98},
@@ -845,7 +810,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 [[nodiscard]] AlVal xa_aead_ev(auto acc, auto ll, auto pp, auto mm, auto w, auto v, auto opc, auto reg, auto rm, auto imm) {
   return xa_aead_emit_bytes(
     acc,
-    al_append(xa_aead_evp(ll, pp, mm, w, v, reg, rm, nullptr), al_cons(opc, al_cons(xa_aead_modrm(reg, rm), al_if((imm < int64_t{0}), [&]() { return nullptr; }, [&]() { return al_list(imm); }))))
+    al_append(xa_aead_evp(ll, pp, mm, w, v, reg, rm, nullptr), al_cons(opc, al_cons(xa_md_modrm(reg, rm), al_if((imm < int64_t{0}), [&]() { return nullptr; }, [&]() { return al_list(imm); }))))
   );
 }
 
@@ -938,7 +903,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
       (((hi >= int64_t{8}) ? int64_t{0} : int64_t{128}) + int64_t{64} + ((src >= int64_t{8}) ? int64_t{0} : int64_t{32}) + int64_t{2}),
       (int64_t{128} + ((int64_t{15} - lo) * int64_t{8}) + int64_t{3}),
       int64_t{246},
-      xa_aead_modrm(hi, src)
+      xa_md_modrm(hi, src)
     )
   );
 }
@@ -1986,7 +1951,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 }
 
 /// Move up to `k` instructions from the forward list `xs` onto the reverse accumulator `acc`; returns (acc . rest).
-// local
 [[nodiscard]] AlVal xa_aead_push_n(auto acc, auto xs, auto k) {
   if ((k == int64_t{0}) || al_is_null(xs)) {
     return al_cons(acc, xs);
@@ -3657,7 +3621,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     mov_rm(int64_t{1}, int64_t{8}, int64_t{40}),
     mov_rm(int64_t{7}, int64_t{8}, int64_t{48}),
     xor_rr(int64_t{0}, int64_t{0}),
-    ascii(xa_aead_bytes_loop(sexp(int64_t{243}, int64_t{170}), nullptr)),
+    ascii(xa_md_bytes_loop(sexp(int64_t{243}, int64_t{170}), nullptr)),
     xor_rr(int64_t{0}, int64_t{0}),
     jmp(al_cat(p, "_exit")),
     label(al_cat(p, "_store_tag")),
@@ -4852,7 +4816,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
       (((dst >= int64_t{8}) ? int64_t{0} : int64_t{128}) + int64_t{64} + ((src >= int64_t{8}) ? int64_t{0} : int64_t{32}) + int64_t{3}),
       int64_t{251},
       int64_t{240},
-      xa_aead_modrm(dst, src),
+      xa_md_modrm(dst, src),
       imm
     )
   );
@@ -4868,7 +4832,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
       (((dst >= int64_t{8}) ? int64_t{0} : int64_t{128}) + int64_t{64} + ((b >= int64_t{8}) ? int64_t{0} : int64_t{32}) + int64_t{2}),
       (int64_t{128} + ((int64_t{15} - a) * int64_t{8})),
       int64_t{242},
-      xa_aead_modrm(dst, b)
+      xa_md_modrm(dst, b)
     )
   );
 }
@@ -5142,7 +5106,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 }
 
 /// State register names after one round: (h a b c d e f g).
-// local
 [[nodiscard]] AlVal xa_aead_sha512_rot(auto sv) {
   return al_list(
     al_nth(int64_t{7}, sv),
@@ -5472,7 +5435,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 }
 
 /// Keccak rho rotation offset of lane i = x + 5y.
-// local
 [[nodiscard]] AlVal xa_pq_kk_rho(auto i) {
   return al_nth(i, sexp(
     int64_t{0},
@@ -7555,7 +7517,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
       int64_t{15},
       int64_t{56},
       int64_t{246},
-      xa_aead_modrm(dst, src)
+      xa_md_modrm(dst, src)
     )
   );
 }
@@ -7583,7 +7545,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
       (int64_t{72} + ((dst >= int64_t{8}) ? int64_t{4} : int64_t{0}) + ((src >= int64_t{8}) ? int64_t{1} : int64_t{0})),
       int64_t{15},
       int64_t{66},
-      xa_aead_modrm(dst, src)
+      xa_md_modrm(dst, src)
     )
   );
 }
@@ -8246,7 +8208,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
       (((xmm >= int64_t{8}) ? int64_t{0} : int64_t{128}) + int64_t{64} + ((gpr >= int64_t{8}) ? int64_t{0} : int64_t{32}) + int64_t{1}),
       int64_t{249},
       int64_t{110},
-      xa_aead_modrm(xmm, gpr)
+      xa_md_modrm(xmm, gpr)
     )
   );
 }

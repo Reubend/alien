@@ -2576,7 +2576,7 @@ func xalDecodeXao2(raw string) any {
 		lCr := alWrap((alAt(pv, 12) - alAt(pv, 11)))
 		uteRaw := bytesU32At(raw, alWrap((hdr - 4)))
 		ute := func() any { if (uteRaw == 4294967295) { return nil }; return uteRaw }()
-		nsyms := xalCountSymsBin(raw, alAt(pv, 12), alAt(pv, 13), 0)
+		nsyms := func() any { if (alAt(pv, last) == n) { return xalCountSymsBin(raw, alAt(pv, 12), alAt(pv, 13), 0) }; return -1 }()
 		secLens := []any{lTb, lGb, lMb, lCb}
 		if (!((flags & -32) == 0)) {
 			panic("Malformed XAO7 flags")
@@ -3729,10 +3729,11 @@ func xalMachoFindSymtab(bs string, off int64, rem int64, n int64) any {
 	}
 }
 
-// Extract all external defined (`N_SECT | N_EXT`, non-stab, non-private-ext) symbol names from a Mach-O 64-bit symtab.
+// Extract all external defined (`N_SECT | N_EXT`, non-stab, non-private-ext) symbol names from a Mach-O 64-bit symtab,
+// deduplicating `strx` offsets and bounding total extracted bytes to O(N) so hostile overlapping strtab bombs cannot OOM.
 // local
-func xalMachoCollectExtSyms(bs string, symoff int64, i int64, nsyms int64, stroff int64, strlim int64, n int64, acc XalStrList) XalStrList {
-	if (i >= nsyms) {
+func xalMachoCollectExtSyms(bs string, symoff int64, i int64, nsyms int64, stroff int64, strlim int64, n int64, seen map[int64]bool, rem int64, acc XalStrList) XalStrList {
+	if ((i >= nsyms) || (rem <= 0)) {
 		return acc
 	} else {
 		eoff := alWrap((symoff + alWrap((i * 16))))
@@ -3741,23 +3742,40 @@ func xalMachoCollectExtSyms(bs string, symoff int64, i int64, nsyms int64, strof
 		} else {
 			strx := xalU32Le(bs, eoff)
 			ntype := alAt(bs, alWrap((eoff + 4)))
-			if ((ntype == 15) && (strx > 0) && (alWrap((stroff + strx)) < strlim)) {
+			if ((ntype == 15) && (strx > 0) && (!(alHas(seen, strx))) && (alWrap((stroff + strx)) < strlim)) {
 				s0 := alWrap((stroff + strx))
 				nul := bytesFindByteIn(bs, s0, strlim, 0)
 				s1 := func() any { if (nul >= s0) { return nul }; return strlim }()
-				nm := alSub(bs, s0, s1)
-				return xalMachoCollectExtSyms(
-					bs,
-					symoff,
-					alWrap((i + 1)),
-					nsyms,
-					stroff,
-					strlim,
-					n,
-					func() any { if (alLen(nm) > 0) { return alCons(nm, acc) }; return acc }(),
-				)
+				slen := alWrap((s1 - s0))
+				if ((slen <= 0) || (slen > rem)) {
+					return xalMachoCollectExtSyms(
+						bs,
+						symoff,
+						alWrap((i + 1)),
+						nsyms,
+						stroff,
+						strlim,
+						n,
+						alPut(seen, strx, true),
+						func() any { if (slen > rem) { return 0 }; return rem }(),
+						acc,
+					)
+				} else {
+					return xalMachoCollectExtSyms(
+						bs,
+						symoff,
+						alWrap((i + 1)),
+						nsyms,
+						stroff,
+						strlim,
+						n,
+						alPut(seen, strx, true),
+						alWrap((rem - slen)),
+						alCons(alSub(bs, s0, s1), acc),
+					)
+				}
 			} else {
-				return xalMachoCollectExtSyms(bs, symoff, alWrap((i + 1)), nsyms, stroff, strlim, n, acc)
+				return xalMachoCollectExtSyms(bs, symoff, alWrap((i + 1)), nsyms, stroff, strlim, n, seen, rem, acc)
 			}
 		}
 	}
@@ -3802,7 +3820,20 @@ func xalMachoExtSyms(bs string) XalStrList {
 			}
 		}()
 		return xalDedupSortedStrs(
-			xalSortStrList(xalMachoCollectExtSyms(bs, alAt(st, 0), 0, alAt(st, 1), stroff, strlim, n, nil)),
+			xalSortStrList(
+				xalMachoCollectExtSyms(
+					bs,
+					alAt(st, 0),
+					0,
+					alAt(st, 1),
+					stroff,
+					strlim,
+					n,
+					map[any]any{},
+					alWrap((alWrap((n * 2)) + 65536)),
+					nil,
+				),
+			),
 			nil,
 			nil,
 		)

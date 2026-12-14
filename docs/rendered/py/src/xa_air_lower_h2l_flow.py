@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 232 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 226 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -258,13 +258,9 @@ def xa_air_h2l_mp_kind(k):
     else:
         return None
 
-# True for the members of the integer family (`fix`, `bigint`, `int`).
-def xa_air_h2l_mp_int_fam_p(k):
-    return (al_equal(k, "fix") or (al_equal(k, "bigint") or al_equal(k, "int")))
-
 # True for the members of the numeric family (`fix`, `bigint`, `int`, `f64`, `number`).
 def xa_air_h2l_mp_num_fam_p(k):
-    return al_or(xa_air_h2l_mp_int_fam_p(k), lambda: (al_equal(k, "f64") or al_equal(k, "number")))
+    return al_or(xa_air_l_int_kind_p(k), lambda: (al_equal(k, "f64") or al_equal(k, "number")))
 
 # True for the members of the list family (`pair`, `nil`, `list`).
 def xa_air_h2l_mp_list_fam_p(k):
@@ -323,7 +319,7 @@ def xa_air_h2l_mp_meet(acc, k):
         return "list"
     elif (al_truthy(xa_air_h2l_mp_vec_fam_p(acc)) and al_truthy(xa_air_h2l_mp_vec_fam_p(k))):
         return "vec"
-    elif (al_truthy(xa_air_h2l_mp_int_fam_p(acc)) and al_truthy(xa_air_h2l_mp_int_fam_p(k))):
+    elif (al_truthy(xa_air_l_int_kind_p(acc)) and al_truthy(xa_air_l_int_kind_p(k))):
         return "int"
     elif (al_truthy(xa_air_h2l_mp_num_fam_p(acc)) and al_truthy(xa_air_h2l_mp_num_fam_p(k))):
         return "number"
@@ -407,12 +403,15 @@ def xa_air_h2l_is_f64_consumer_op_p(op, args, dsts, attrs, valtbl):
         pairp(dsts) and
         (tail(dsts) is None) and
         al_equal(xa_air_v_op_type(nth(0, args), valtbl), "val") and
-        al_equal(xa_air_v_dst_type(head(dsts)), "f64")):
+        al_equal(xa_air_v_param_type(head(dsts)), "f64")):
         return sym("unbox")
     elif (al_equal(op, "call.rt") and
         pairp(dsts) and
         (tail(dsts) is None) and
-        al_truthy((lambda d0ty: (al_bool((d0ty is None)) or al_equal(d0ty, "val")))(xa_air_v_dst_type(head(dsts)))) and
+        al_truthy((
+            lambda d0ty:
+                (al_bool((d0ty is None)) or al_equal(d0ty, "val"))
+        )(xa_air_v_param_type(head(dsts)))) and
         pairp(args) and
         al_eq(xa_air_v_op_tag(nth(0, args)), sym("imm-sym"))):
         cname = str(xa_air_v_op_arg1(nth(0, args)))
@@ -468,7 +467,7 @@ def xa_air_h2l_is_f64_box_cand_p(op, args, orig_args, dsts, attrs, valtbl, block
     if (not (pairp(dsts) and (tail(dsts) is None))):
         return None
     else:
-        d0ty = xa_air_v_dst_type(head(dsts))
+        d0ty = xa_air_v_param_type(head(dsts))
         if (al_equal(op, "h.f64.box") and
             al_num_eq(xa_list_len(args), 1) and
             al_equal(xa_air_v_op_type(nth(0, args), valtbl), "f64") and
@@ -1036,7 +1035,7 @@ def xa_air_h2l_fp_er_reach(stk, blocks, bidx, er, seen):
 def xa_air_h2l_fp_evs(b, mat, r1):
     ms = xa_sb_get_val(b, mat)
     rv = xa_sb_get_val(b, r1)
-    if ((rv is None) or al_truthy(xa_air_h2l_fp_name_in_p(rv, ms))):
+    if ((rv is None) or al_truthy(xa_air_dual_str_mem_p(rv, ms))):
         return ms
     else:
         return cons(rv, ms)
@@ -1208,7 +1207,7 @@ def xa_air_h2l_fp_rdeps_pairs(prs, ncap, rb, acc):
     if (prs is None):
         return acc
     elif (al_truthy(xa_sb_has_p(tail(head(prs)), ncap)) and
-        (not al_truthy(xa_air_h2l_fp_name_in_p(tail(head(prs)), rb)))):
+        (not al_truthy(xa_air_dual_str_mem_p(tail(head(prs)), rb)))):
         return xa_air_h2l_fp_rdeps_pairs(tail(prs), ncap, rb, xa_sb_put(head(head(prs)), cons(tail(head(prs)), xa_sb_get_val(head(head(prs)), acc)), acc))
     else:
         return xa_air_h2l_fp_rdeps_pairs(tail(prs), ncap, rb, acc)
@@ -1220,7 +1219,7 @@ def xa_air_h2l_fp_al_get(al, x, y):
 # Add origin set `os` to the symmetric may-alias fact of `x` and `y`; returns `(al . changed)`.
 def xa_air_h2l_fp_al_add(al, x, y, os):
     old = xa_air_h2l_fp_al_get(al, x, y)
-    nw = xa_air_h2l_fp_set_add(map_keys(os), ({} if (old is None) else old))
+    nw = xa_air_l_rcc_name_set(map_keys(os), ({} if (old is None) else old))
     if ((not (old is None)) and al_num_eq(al_len(nw), al_len(old))):
         return cons(al, None)
     else:
@@ -1326,20 +1325,11 @@ def xa_air_h2l_fp_cand_blk_ps(ps, b, in_er, cands, dmap, ercs):
 # their box.
 def xa_air_h2l_fp_ev_bad(us, mat, r1, blocks, nb, blkidx, bpm, er, subst, cands, pdef, bad):
     es = xa_air_h2l_fp_edges(blocks, 0, nb, subst, None)
-    ncap = xa_air_h2l_fp_set_add(map_keys(pdef), xa_air_h2l_fp_set_add(map_keys(cands), {}))
+    ncap = xa_air_l_rcc_name_set(map_keys(pdef), xa_air_l_rcc_name_set(map_keys(cands), {}))
     cb = xa_air_h2l_fp_cand_blks(blocks, 0, nb, cands, er, xa_air_h2l_merge_maps(map_keys(pdef), pdef, {}), {})
     anc = xa_air_h2l_fp_anc_map(xa_air_h2l_fp_evs_of(us, mat, r1, None), xa_air_h2l_fp_rdeps(es, bpm, er, cands, ncap, mat, {}), {})
     al = xa_air_h2l_fp_al_fix(es, bpm, er, cands, ncap, head(cb), blkidx, nth(2, xa_air_opt_blks_pri(blocks, blkidx)), {})
     return xa_air_h2l_fp_mat_bad(us, mat, r1, anc, al, cands, tail(cb), blocks, blkidx, er, cons(bad, {}))
-
-# True when name `p` occurs in list `xs`.
-def xa_air_h2l_fp_name_in_p(p, xs):
-    if (xs is None):
-        return None
-    elif al_equal(p, head(xs)):
-        return True
-    else:
-        return xa_air_h2l_fp_name_in_p(p, tail(xs))
 
 # Scan every block for candidate uses, returning `(bad deps rets mat r1)`: `rets` holds the candidates a single-value
 # `ret` returns, `r1` maps each such block to the candidate it returns, and `mat` maps each final-region (`er`) block
@@ -1381,14 +1371,7 @@ def xa_air_h2l_fp_mat_cands(ks, mat, acc):
     if (ks is None):
         return acc
     else:
-        return xa_air_h2l_fp_mat_cands(tail(ks), mat, xa_air_h2l_fp_set_add(xa_sb_get_val(head(ks), mat), acc))
-
-# Add the names of a list to a set.
-def xa_air_h2l_fp_set_add(xs, acc):
-    if (xs is None):
-        return acc
-    else:
-        return xa_air_h2l_fp_set_add(tail(xs), xa_sb_put(head(xs), True, acc))
+        return xa_air_h2l_fp_mat_cands(tail(ks), mat, xa_air_l_rcc_name_set(xa_sb_get_val(head(ks), mat), acc))
 
 # Candidates that are neither bad nor (transitively) passed to a dropped candidate parameter.
 def xa_air_h2l_fp_keep(names, bad, deps, acc):
@@ -1480,7 +1463,7 @@ def xa_air_h2l_fp_select(blocks, nb, blkidx, escan, kmap, subst, valtbl, pdef):
         deps = nth(1, r)
         mat = nth(3, r)
         r1 = nth(4, r)
-        us = map_keys(xa_air_h2l_fp_set_add(map_keys(r1), xa_air_h2l_fp_set_add(map_keys(mat), {})))
+        us = map_keys(xa_air_l_rcc_name_set(map_keys(r1), xa_air_l_rcc_name_set(map_keys(mat), {})))
         bm = (
             cons(nth(0, r), {})
             if (us is None)
@@ -1881,7 +1864,9 @@ def xa_air_h2l_vs_desc(op, ins, subst, valtbl, blocks):
     else:
         args = xa_air_inst_args(ins)
         dsts = xa_air_inst_dsts(ins)
-        if ((not pairp(dsts)) or pairp(tail(dsts)) or (not al_equal(xa_air_v_dst_type(head(dsts)), "val"))):
+        if ((not pairp(dsts)) or
+            pairp(tail(dsts)) or
+            (not al_equal(xa_air_v_param_type(head(dsts)), "val"))):
             return None
         elif al_equal(op, "h.vec.len"):
             r = (xa_air_h2l_vs_root(head(args), subst) if pairp(args) else None)
@@ -2157,7 +2142,7 @@ def xa_air_h2l_vs_cmp_truth(op, ins, valtbl, blocks, lenof, ml):
         (not al_num_eq(xa_list_len(args), 2)) or
         (not pairp(dsts)) or
         pairp(tail(dsts)) or
-        (not al_equal(xa_air_v_dst_type(head(dsts)), "b1"))):
+        (not al_equal(xa_air_v_param_type(head(dsts)), "b1"))):
         return None
     else:
         a = nth(0, args)
@@ -2274,7 +2259,9 @@ def xa_air_h2l_vs_dyn_vec_root(ins, subst):
     op = (op0 if stringp(op0) else str(op0))
     args = xa_air_inst_args(ins)
     dsts = xa_air_inst_dsts(ins)
-    if ((not pairp(dsts)) or pairp(tail(dsts)) or (not al_equal(xa_air_v_dst_type(head(dsts)), "val"))):
+    if ((not pairp(dsts)) or
+        pairp(tail(dsts)) or
+        (not al_equal(xa_air_v_param_type(head(dsts)), "val"))):
         return None
     elif (al_equal(op, "h.vec.ref") and pairp(args)):
         return xa_air_h2l_vs_root(head(args), subst)
@@ -2307,7 +2294,7 @@ def xa_air_h2l_vs_vload_slot(ins, subst):
     if (al_equal(op, "l.load") and
         pairp(dsts) and
         (tail(dsts) is None) and
-        al_equal(xa_air_v_dst_type(head(dsts)), "val") and
+        al_equal(xa_air_v_param_type(head(dsts)), "val") and
         al_num_eq(xa_list_len(args), 3) and
         al_eq(xa_air_v_op_tag(nth(0, args)), sym("imm-type")) and
         al_equal(str(xa_air_v_op_arg1(nth(0, args))), "val") and
@@ -3416,7 +3403,7 @@ def xa_air_h2l_bce_kind_proven_p(k, ins, valtbl, blocks):
     kf = ["kind", k]
     if (vn is None):
         return None
-    elif al_truthy(xa_air_h2l_bce_mem_fact_p(kf, xa_air_v_val_facts(vn, valtbl))):
+    elif al_truthy(xa_air_h2l_bce_mem_p(kf, xa_air_v_val_facts(vn, valtbl))):
         return True
     else:
         d = xa_air_h2l_vs_def_inst(vn, valtbl, blocks)
@@ -3438,22 +3425,6 @@ def xa_air_h2l_bce_kind_proven_p(k, ins, valtbl, blocks):
             if (not (d is None))
             else None
         )
-
-# Member test of a fact in a fact list (`equal`).
-def xa_air_h2l_bce_mem_fact_p(f, fs):
-    if (fs is None):
-        return None
-    elif al_equal(head(fs), f):
-        return True
-    else:
-        return xa_air_h2l_bce_mem_fact_p(f, tail(fs))
-
-# Add every key of `bad` to the name set `deny`.
-def xa_air_h2l_bce_deny_add(ks, deny):
-    if (ks is None):
-        return deny
-    else:
-        return xa_air_h2l_bce_deny_add(tail(ks), xa_sb_put(head(ks), True, deny))
 
 # True when block `x`, which `d` (the immediate dominator of `b`) dominates, is dominated by `b`: `b` then lies on the
 # `idom` chain from `x` below `d`, so the walk stops at `d` instead of climbing to the entry (bounded by `n` steps).
@@ -3500,11 +3471,7 @@ def xa_air_h2l_vs_twin_seed(efs, ps, ml, plain):
         pn = (None if (p is None) else xa_air_v_param_name(p))
         as_ = (tail(tail(cn)) if (stringp(pn) and al_truthy(xa_air_wproof_shape_p(cn))) else None)
         is_p104 = (
-            (
-                xa_air_wproof_atom_mem_p("sub:104", as_)
-                if al_truthy(xa_air_wproof_atom_mem_p("tag5", as_))
-                else None
-            )
+            (xa_air_h2l_bce_mem_p("sub:104", as_) if al_truthy(xa_air_h2l_bce_mem_p("tag5", as_)) else None)
             if pairp(as_)
             else None
         )
@@ -3560,7 +3527,7 @@ def xa_air_h2l_vs_fix_walk(rpo, blocks, idom, preds_m, subst, valtbl, data_map, 
     elif (round >= 8):
         return xa_air_h2l_vs_fix_walk(rpo, blocks, idom, preds_m, subst, valtbl, data_map, cse_ok, True, round, tw_seed)
     else:
-        return xa_air_h2l_vs_fix_walk(rpo, blocks, idom, preds_m, subst, valtbl, data_map, cse_ok, xa_air_h2l_bce_deny_add(map_keys(bad), deny), al_wrap((round + 1)), tw_seed)
+        return xa_air_h2l_vs_fix_walk(rpo, blocks, idom, preds_m, subst, valtbl, data_map, cse_ok, xa_air_l_rcc_name_set(map_keys(bad), deny), al_wrap((round + 1)), tw_seed)
 
 # Vector shape facts of a region-free AIR-H function: `(cse . vs)` where `cse` maps each skipped read's result to the
 # reused one (merged into the substitution map) and `vs` is the 9-slot H->L state vector
@@ -3859,13 +3826,6 @@ def xa_air_h2l_vs_with(vs, i, v):
         (v if al_num_eq(i, 10) else vs[10])
     ]
 
-# Add each skipped read's `result -> reused result` pair to the refine/check substitution map.
-def xa_air_h2l_vs_merge_subst(ks, cse, subst):
-    if (ks is None):
-        return subst
-    else:
-        return xa_air_h2l_vs_merge_subst(tail(ks), cse, xa_sb_put(head(ks), xa_sb_get_val(head(ks), cse), subst))
-
 # Finish lowering block `b`: remember its published headers for the blocks it dominates.
 def xa_air_h2l_vs_leave(b, st):
     vs = xa_air_h2l_st_vs(st)
@@ -3904,11 +3864,7 @@ def xa_air_h2l_fn_core(fn, fn_base, data_map):
         if (al_truthy(has_reg) or (al_len(tail(escan)) > 0))
         else xa_air_h2l_vs_analyze(fn, head(sr), valtbl, data_map, nth(2, meta))
     )
-    subst0 = (
-        head(sr)
-        if (vsr is None)
-        else xa_air_h2l_vs_merge_subst(map_keys(head(vsr)), head(vsr), head(sr))
-    )
+    subst0 = (head(sr) if (vsr is None) else xa_air_h2l_merge_maps(map_keys(head(vsr)), head(vsr), head(sr)))
     em0 = {}
     finfo = (
         [em0, None, em0]

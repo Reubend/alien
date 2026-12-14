@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 235 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 234 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -508,7 +508,7 @@ func xaAirH2lTag0DefP(ins any, w any) any {
 						alEqual(xaAirVDstName(alHead(ds)), w),
 						func() any {
 							return alAnd(
-								alEqual(alStr(xaAirVDstType(alHead(ds))), "i64"),
+								alEqual(alStr(xaAirVParamType(alHead(ds))), "i64"),
 								func() any {
 									return alAnd(
 										pairp(args),
@@ -894,7 +894,7 @@ func xaAirLR1wTaintsP(insts any, j any, b any, fn any, preds any, tm any) any {
 		pairp(ds),
 		func() any {
 			return alAnd(
-				alEqual(alStr(xaAirVDstType(alHead(ds))), "i64"),
+				alEqual(alStr(xaAirVParamType(alHead(ds))), "i64"),
 				func() any {
 					return func() any {
 						if alTruthy(xaAirLR1wEq2(op, "l.mul", "l.mul.ovf")) {
@@ -4680,16 +4680,6 @@ func xaAirWproofSlAddTwins(ks any, fm any, nm any, slM any, acc any) any {
 	}
 }
 
-// Build `(name -> t)` set of callers already present in site list `sl`.
-// !unique: m: !map, -> !map
-func xaAirWproofSlKeys(sl any, m map[any]any) map[any]any {
-	if (sl == nil) {
-		return m
-	} else {
-		return xaAirWproofSlKeys(alTail(sl), alPut(m, alHead(alHead(sl)), true))
-	}
-}
-
 // Distribute `fns` across `nw` load-balanced buckets weighted by block count using uniquely owned `!i64-vec` / `!vec`;
 // `i < nw` scans for the lightest bucket `bi` with weight `bv`, `i = nw` assigns `(car fns)` to `bi` and advances.
 // local
@@ -4815,7 +4805,7 @@ func xaAirWproofSlAddExtraShape(fns any, fm any, nm any, tw any, sfsM any, sl an
 	if (alLen(tsh) == 0) {
 		return sl
 	} else {
-		return xaAirWproofSlAddShLoop(fns, fm, nm, tsh, xaAirWproofSlKeys(sl, map[any]any{}), sl)
+		return xaAirWproofSlAddShLoop(fns, fm, nm, tsh, xaAirLSeedParamUsed(sl, map[any]any{}), sl)
 	}
 }
 
@@ -5277,7 +5267,6 @@ func xaAirR2InstIv(op any, as any, rngM any, vt any) any {
 }
 
 // Build canonical upper-bound key for `(l.ult x L)` when `L < 2^56` is guaranteed (`len-m` var or small const).
-// local
 func xaAirR2UltKey(lim any, lenM any) any {
 	if (alEq(xaAirVOpTag(lim), alSym("var")) && alHas(lenM, xaAirVOpArg1(lim))) {
 		return alCat("v:", xaAirVOpArg1(lim))
@@ -5566,7 +5555,7 @@ func xaAirR2DomInsts(insts []any, i int64, n int64, rm any, um any, wm any, lenM
 		ds := xaAirInstDsts(ins)
 		as := xaAirInstArgs(ins)
 		one := (pairp(ds) && (alTail(ds) == nil))
-		dty := func() any { if alTruthy(one) { return alStr(xaAirVDstType(alHead(ds))) }; return "" }()
+		dty := func() any { if alTruthy(one) { return alStr(xaAirVParamType(alHead(ds))) }; return "" }()
 		ev := func() any { if (alTruthy(one) && alEqual(dty, "b1")) { return xaAirR2EvalCmp(op, as, rm, um, wm, lenM, defM) }; return -1 }()
 		if (ev >= 0) {
 			nins := xaAirMkInst(
@@ -5805,7 +5794,7 @@ func xaAirR2ChStrip(insts []any, i int64, n int64, kept any, hoisted any) any {
 		ins := alVecRef(insts, i)
 		as := xaAirInstArgs(ins)
 		ds := xaAirInstDsts(ins)
-		dty := func() any { if (pairp(ds) && (alTail(ds) == nil)) { return alStr(xaAirVDstType(alHead(ds))) }; return "" }()
+		dty := func() any { if (pairp(ds) && (alTail(ds) == nil)) { return alStr(xaAirVParamType(alHead(ds))) }; return "" }()
 		if (alEqual(alStr(xaAirInstOp(ins)), "l.trunc") &&
 			(xaListLen(as) == 2) &&
 			(xaAirInstFacts(ins) == nil) &&

@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 123 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 120 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_gtyp_eval_bi_poly/6, xa_gtyp_norm_list/2, xa_rest_fix_loop/4, xa_rest_fix_ptypes/3, xa_gtyp_fresh_uvs_cont/5, xa_gtyp_fresh_uvs_eval/5, xa_gtyp_inst_poly_cont/5, xa_gtyp_inst_poly_eval/5, xa_gtyp_has_uv_ge_p/3, xa_gtyp_curfn_untyped_p/1, xa_gtyp_widen_inf_opt_one/1, xa_gtyp_widen_inf_opt_list/2, xa_gtyp_widen_inf_opt/1, xa_gtyp_bind_val_type/6, xa_gtyp_env_lookup_inst/2, xa_gtyp_any_concrete_p/2, xa_gtyp_fn_has_concrete_p/2, xa_gtyp_fhit_untyped_p/1, xa_gtyp_all_zero_p/1, xa_gtyp_mk_nils/2, xa_gtyp_bi_ret_type/2, xa_gtyp_bi_arg_types/4, xa_gtyp_primary_type/2, xa_gtyp_primary_list_need_p/2, xa_gtyp_primary_list/3, xa_gtyp_primary_list_loop/3, xa_gtyp_fn_cap_eff/2, xa_gtyp_inst_eff_vars/3, xa_gtyp_evars_any_in_p/2, xa_gtyp_subst_eff_vars_loop/7, xa_gtyp_evars_minus/3, xa_gtyp_eff_subst_one/5, xa_gtyp_rw_eff_eval/5, xa_gtyp_rw_eff_cont/5, xa_gtyp_rw_eff_list/5, xa_gtyp_bind_eff_evars_k/5, xa_gtyp_chk_eff_invariant/4, xa_gtyp_bind_eff_inv_unk/3, xa_gtyp_bind_eff_evars/4, xa_gtyp_push_type_pairs/3, xa_gtyp_push_eff_pairs/4, xa_gtyp_push_eff_one_to_all/4, xa_gtyp_push_eff_all_to_one/4, xa_gtyp_eff_or_shape_p/2, xa_gtyp_push_eff_or/4, xa_gtyp_push_eff_or_ors/4, xa_gtyp_eff_vec_elems/1, xa_gtyp_eff_seq_tag_p/1, xa_gtyp_bind_eff_mark/4, xa_gtyp_tag_inv_list/3, xa_gtyp_tag_inv_g/7, xa_gtyp_push_eff_g_pairs/8, xa_gtyp_type_evars_split/4, xa_gtyp_bind_eff_unknown_pair/6, xa_gtyp_reconcile_eff_maps/3, xa_gtyp_ret_only_evars/2, xa_gtyp_ret_only_eff/4, xa_gtyp_bind_ro_loop/3, xa_gtyp_bind_ret_only/5, xa_gtyp_ret_only_tmap/4, xa_gtyp_ro_tmap_loop/3, xa_gtyp_eff_at_unknown_p/2, xa_gtyp_bind_eff_work/5, xa_gtyp_inst_eff_ptypes/3, xa_gtyp_unwrap_poly/1, xa_gtyp_lam_eff_ho_arg/8, xa_gtyp_rawt_has_evar_p/2, xa_gtyp_rawps_cover_efdecl_p/2, xa_gtyp_lam_eff_push_one_to_all/3, xa_gtyp_lam_eff_push_progn/3, xa_gtyp_lam_eff_ty_fold/5, xa_gtyp_lam_eff_poly_work/9, xa_gtyp_lam_eff_poly_args/10, xa_gtyp_lam_eff_par_vec/8, xa_gtyp_lam_eff_loop/6, xa_gtyp_lam_eff_body/4, xa_gtyp_validate_body_type/2, xa_gtyp_validate_binder_type/2, xa_gtyp_alloc_lam_params/6, xa_gtyp_bind_lam_expected/5, xa_gtyp_bind_mvlet_slots/5, xa_gtyp_bind_mvlet_any/5, xa_gtyp_bind_mvlet/5, xa_gtyp_raw_signature/2, xa_gtyp_fn_ref_type/3, xa_gtyp_chk_call_eff_allowed/3, xa_gtyp_scope_evars/1, xa_gtyp_call_fn_type/7, xa_gtyp_count_uv/4, xa_gtyp_clean_orphan_uvs/5, xa_gtyp_first_untyped_param/1, xa_gtyp_first_unconcrete_param/3, xa_gtyp_unwrap_opt/2, xa_gtyp_chk_strict_lam_args/4, xa_gtyp_refine_lambda_args/7, xa_gtyp_chk_worker_pure/4, xa_gtyp_chk_worker_eff/3, xa_gtyp_chk_workers_pure/4, xa_gtyp_apply_vec_elem/5, xa_gtyp_get_claim_val/2, xa_gtyp_chk_pure_ho_args/4, xa_gtyp_chk_pure_ho_idxs/5, xa_gtyp_chk_apply_claims/7, xa_gtyp_chk_claim_arg/5, xa_gtyp_chk_apply_rest_claims/7, xa_gtyp_chk_apply_rest_or/6, xa_gtyp_chk_apply_lit_claims/6, xa_gtyp_chk_apply_same_claims/5, xa_gtyp_chk_apply_each_claim/5, xa_gtyp_apply_neg_ets/4, xa_gtyp_chk_apply_sinks/5, xa_gtyp_chk_apply_hard_loop/5, xa_gtyp_apply_soft_loop/5]).
+-export([xa_gtyp_eval_bi_poly/6, xa_gtyp_norm_list/2, xa_rest_fix_loop/4, xa_rest_fix_ptypes/3, xa_gtyp_fresh_uvs_cont/5, xa_gtyp_fresh_uvs_eval/5, xa_gtyp_inst_poly_cont/5, xa_gtyp_inst_poly_eval/5, xa_gtyp_has_uv_ge_p/3, xa_gtyp_curfn_untyped_p/1, xa_gtyp_widen_inf_opt_one/1, xa_gtyp_widen_inf_opt_list/2, xa_gtyp_widen_inf_opt/1, xa_gtyp_bind_val_type/6, xa_gtyp_env_lookup_inst/2, xa_gtyp_any_concrete_p/2, xa_gtyp_fn_has_concrete_p/2, xa_gtyp_fhit_untyped_p/1, xa_gtyp_all_zero_p/1, xa_gtyp_mk_nils/2, xa_gtyp_bi_ret_type/2, xa_gtyp_bi_arg_types/4, xa_gtyp_primary_type/2, xa_gtyp_primary_list_need_p/2, xa_gtyp_primary_list/3, xa_gtyp_primary_list_loop/3, xa_gtyp_fn_cap_eff/2, xa_gtyp_inst_eff_vars/3, xa_gtyp_evars_any_in_p/2, xa_gtyp_subst_eff_vars_loop/7, xa_gtyp_evars_minus/3, xa_gtyp_eff_subst_one/5, xa_gtyp_rw_eff_eval/5, xa_gtyp_rw_eff_cont/5, xa_gtyp_rw_eff_list/5, xa_gtyp_bind_eff_evars_k/5, xa_gtyp_chk_eff_invariant/4, xa_gtyp_bind_eff_inv_unk/3, xa_gtyp_bind_eff_evars/4, xa_gtyp_push_type_pairs/3, xa_gtyp_push_eff_pairs/4, xa_gtyp_push_eff_one_to_all/4, xa_gtyp_eff_or_shape_p/2, xa_gtyp_push_eff_or/4, xa_gtyp_push_eff_or_ors/4, xa_gtyp_eff_vec_elems/1, xa_gtyp_eff_seq_tag_p/1, xa_gtyp_bind_eff_mark/4, xa_gtyp_tag_inv_g/7, xa_gtyp_push_eff_g_pairs/8, xa_gtyp_type_evars_split/4, xa_gtyp_bind_eff_unknown_pair/6, xa_gtyp_reconcile_eff_maps/3, xa_gtyp_ret_only_evars/2, xa_gtyp_ret_only_eff/4, xa_gtyp_bind_ro_loop/3, xa_gtyp_bind_ret_only/5, xa_gtyp_ret_only_tmap/4, xa_gtyp_ro_tmap_loop/3, xa_gtyp_eff_at_unknown_p/2, xa_gtyp_bind_eff_work/5, xa_gtyp_inst_eff_ptypes/3, xa_gtyp_unwrap_poly/1, xa_gtyp_lam_eff_ho_arg/8, xa_gtyp_rawt_has_evar_p/2, xa_gtyp_rawps_cover_efdecl_p/2, xa_gtyp_lam_eff_push_progn/3, xa_gtyp_lam_eff_ty_fold/5, xa_gtyp_lam_eff_poly_work/9, xa_gtyp_lam_eff_poly_args/10, xa_gtyp_lam_eff_par_vec/8, xa_gtyp_lam_eff_loop/6, xa_gtyp_lam_eff_body/4, xa_gtyp_validate_body_type/2, xa_gtyp_validate_binder_type/2, xa_gtyp_alloc_lam_params/6, xa_gtyp_bind_lam_expected/5, xa_gtyp_bind_mvlet_slots/5, xa_gtyp_bind_mvlet_any/5, xa_gtyp_bind_mvlet/5, xa_gtyp_raw_signature/2, xa_gtyp_fn_ref_type/3, xa_gtyp_chk_call_eff_allowed/3, xa_gtyp_scope_evars/1, xa_gtyp_call_fn_type/7, xa_gtyp_count_uv/4, xa_gtyp_clean_orphan_uvs/5, xa_gtyp_first_untyped_param/1, xa_gtyp_first_unconcrete_param/3, xa_gtyp_unwrap_opt/2, xa_gtyp_chk_strict_lam_args/4, xa_gtyp_refine_lambda_args/7, xa_gtyp_chk_worker_pure/4, xa_gtyp_chk_worker_eff/3, xa_gtyp_chk_workers_pure/4, xa_gtyp_apply_vec_elem/5, xa_gtyp_get_claim_val/2, xa_gtyp_chk_pure_ho_args/4, xa_gtyp_chk_pure_ho_idxs/5, xa_gtyp_chk_apply_claims/7, xa_gtyp_chk_claim_arg/5, xa_gtyp_chk_apply_rest_claims/7, xa_gtyp_chk_apply_rest_or/6, xa_gtyp_chk_apply_lit_claims/6, xa_gtyp_chk_apply_same_claims/5, xa_gtyp_chk_apply_each_claim/5, xa_gtyp_apply_neg_ets/4, xa_gtyp_chk_apply_sinks/5, xa_gtyp_chk_apply_hard_loop/5, xa_gtyp_apply_soft_loop/5]).
 
 %% Polymorphic type inference and checking for built-in length, list, pair, and map primitives (`vec-len`, `len`,
 %% `list`, `cons`, `car`/`cdr`/`cadr`/`cddr`, `nth`/`elt`, `reverse`, `append`, `make-map`/`map-*`); returns `nil` if unhandled.
@@ -2206,13 +2206,6 @@ xa_gtyp_push_eff_one_to_all(Pt, Ats, Invp, Stk) ->
         false -> xa_gtyp_push_eff_one_to_all(Pt, al_cdr(Ats), Invp, al_cons([Pt, al_car(Ats), Invp], Stk))
     end.
 
-%% Pushes `(list pt_i at invp)` for every parameter type in `pts` onto `stk`.
-xa_gtyp_push_eff_all_to_one(Pts, At, Invp, Stk) ->
-    case (Pts =:= nil orelse Pts =:= []) of
-        true -> Stk;
-        false -> xa_gtyp_push_eff_all_to_one(al_cdr(Pts), At, Invp, al_cons([al_car(Pts), At, Invp], Stk))
-    end.
-
 %% Tests whether a union member has the same head shape as the actual argument type, so only the member
 %% that can really be instantiated at this call site contributes effect bindings.
 xa_gtyp_eff_or_shape_p(M, At) ->
@@ -2286,13 +2279,6 @@ xa_gtyp_bind_eff_mark(Evs, Fneff, Emap, Val) ->
             end
     end.
 
-%% Tags every type in `pts` with invariant flag `invp`, prepending `(cons ty invp)` items onto `acc`.
-xa_gtyp_tag_inv_list(Pts, Invp, Acc) ->
-    case al_null((is_list(Pts) andalso Pts =/= [])) of
-        true -> Acc;
-        false -> xa_gtyp_tag_inv_list(al_cdr(Pts), Invp, al_cons(al_cons(al_car(Pts), Invp), Acc))
-    end.
-
 %% Tags each type argument of a `("g"/"m" name args)` term with per-position invariance (`'strict` and `'contra`
 %% force `t`), prepending `(cons arg ninv)` items onto `acc`.
 xa_gtyp_tag_inv_g(Name, Mode, Args, Invp, Idx, Subst, Acc) ->
@@ -2360,7 +2346,7 @@ xa_gtyp_type_evars_split(Stk, Fnevs, Nomevs, Subst) ->
                     true -> xa_gtyp_type_evars_split(Rem, Fnevs, xa_fncap_union_caps(al_nth(2, T0), Nomevs), Subst);
                     false -> case (al_car(T0) =:= "fn") of
                         true -> Ef = xa_gtyp_fn_eff(T0),
-                        R1 = al_cons(al_cons(al_nth(2, T0), Invp), xa_gtyp_tag_inv_list(al_nth(1, T0), true, Rem)),
+                        R1 = al_cons(al_cons(al_nth(2, T0), Invp), xa_nt_gref_push_pol(al_nth(1, T0), true, Rem)),
                         case al_truthy(Invp) of
                             true ->
                                 xa_gtyp_type_evars_split(
@@ -2395,7 +2381,7 @@ xa_gtyp_type_evars_split(Stk, Fnevs, Nomevs, Subst) ->
                                     0,
                                     Subst,
                                     case (is_list(Lits) andalso Lits =/= []) of
-                                        true -> xa_gtyp_tag_inv_list(Lits, Invp, Rem);
+                                        true -> xa_nt_gref_push_pol(Lits, Invp, Rem);
                                         false -> Rem
                                     end
                                 ),
@@ -2407,7 +2393,7 @@ xa_gtyp_type_evars_split(Stk, Fnevs, Nomevs, Subst) ->
                                 true -> Lits_1 = xa_nth_safe(2, T0),
                                 xa_gtyp_type_evars_split(
                                     case (is_list(Lits_1) andalso Lits_1 =/= []) of
-                                        true -> xa_gtyp_tag_inv_list(Lits_1, Invp, Rem);
+                                        true -> xa_nt_gref_push_pol(Lits_1, Invp, Rem);
                                         false -> Rem
                                     end,
                                     Fnevs,
@@ -2415,7 +2401,7 @@ xa_gtyp_type_evars_split(Stk, Fnevs, Nomevs, Subst) ->
                                     Subst
                                 );
                                 false -> case ((al_car(T0) =:= "or") orelse (al_car(T0) =:= "values")) of
-                                    true -> xa_gtyp_type_evars_split(xa_gtyp_tag_inv_list(al_nth(1, T0), Invp, Rem), Fnevs, Nomevs, Subst);
+                                    true -> xa_gtyp_type_evars_split(xa_nt_gref_push_pol(al_nth(1, T0), Invp, Rem), Fnevs, Nomevs, Subst);
                                     false -> case (al_car(T0) =:= "?") of
                                         true -> xa_gtyp_type_evars_split(al_cons(al_cons(al_nth(1, T0), Invp), Rem), Fnevs, Nomevs, Subst);
                                         false -> case (al_car(T0) =:= "u") of
@@ -2443,7 +2429,7 @@ xa_gtyp_type_evars_split(Stk, Fnevs, Nomevs, Subst) ->
 %% to an unknown effect, updating `(emap . imap)`: covariant slots mark `'dyn` in `emap`, nominal/invariant/
 %% contravariant slots mark `'ndyn` in `imap`.
 xa_gtyp_bind_eff_unknown_pair(Pts, Invp, Fneff, Subst, Emap, Imap) ->
-    Sp = xa_gtyp_type_evars_split(xa_gtyp_tag_inv_list(Pts, Invp, nil), nil, nil, Subst),
+    Sp = xa_gtyp_type_evars_split(xa_nt_gref_push_pol(Pts, Invp, nil), nil, nil, Subst),
     al_cons(xa_gtyp_bind_eff_mark(al_car(Sp), Fneff, Emap, dyn), xa_gtyp_bind_eff_inv_unk(al_cdr(Sp), Fneff, Imap)).
 
 %% Reconciles invariant (`imap`) and covariant (`emap`) effect bindings for every callee effect parameter:
@@ -2728,7 +2714,7 @@ xa_gtyp_bind_eff_work(Stk, Fneff, Subst, Emap, Imap) ->
                                                             xa_gtyp_bind_eff_work(
                                                                 case (xa_list_len(Es) =:= xa_list_len(al_nth(2, Pt))) of
                                                                     true -> xa_gtyp_push_eff_pairs(al_nth(2, Pt), Es, Invp, Rem);
-                                                                    false -> xa_gtyp_push_eff_all_to_one(al_nth(2, Pt), al_car(Es), Invp, Rem)
+                                                                    false -> xa_pure_push_items(al_nth(2, Pt), al_car(Es), Invp, Rem)
                                                                 end,
                                                                 Fneff,
                                                                 Subst,
@@ -2755,7 +2741,7 @@ xa_gtyp_bind_eff_work(Stk, Fneff, Subst, Emap, Imap) ->
                                                                     xa_gtyp_bind_eff_work(
                                                                         xa_rev_prepend(
                                                                             case (Sel =:= nil orelse Sel =:= []) of
-                                                                                true -> xa_gtyp_push_eff_all_to_one(al_nth(1, Pt), At, Invp, nil);
+                                                                                true -> xa_pure_push_items(al_nth(1, Pt), At, Invp, nil);
                                                                                 false -> Sel
                                                                             end,
                                                                             Rem
@@ -2926,14 +2912,14 @@ xa_gtyp_rawt_has_evar_p(Stk, Efdecl) ->
             T0 = al_car(Stk),
             Rem = al_cdr(Stk),
             case ((is_list(T0) andalso T0 =/= []) andalso
-                al_truthy(xa_proper_list_p(T0)) andalso
+                al_truthy(xa_asm_proper_list_p(T0)) andalso
                 is_atom(al_car(T0))) of
                 true ->
                     Hs = string:lowercase(al_str(al_car(T0))),
                     As = al_cdr(T0),
                     case ((Hs =:= "fn") andalso
                         (xa_list_len(As) =:= 3) andalso
-                        al_truthy(xa_proper_list_p(al_nth(0, As)))) of
+                        al_truthy(xa_asm_proper_list_p(al_nth(0, As)))) of
                         true -> Pe = xa_parse_fn_type_eff(al_nth(2, As), nil, nil),
                         case ((not (Pe =:= nil orelse Pe =:= [])) andalso
                             al_truthy(xa_fncap_any_in_list_p(al_nth(2, Pe), Efdecl))) of
@@ -2942,7 +2928,7 @@ xa_gtyp_rawt_has_evar_p(Stk, Efdecl) ->
                         end;
                         false -> case ((Hs =:= "fn") andalso
                             (xa_list_len(As) =:= 2) andalso
-                            al_truthy(xa_proper_list_p(al_nth(0, As)))) of
+                            al_truthy(xa_asm_proper_list_p(al_nth(0, As)))) of
                             true -> xa_gtyp_rawt_has_evar_p(al_cons(al_nth(1, As), xa_rev_prepend(al_nth(0, As), Rem)), Efdecl);
                             false -> case al_truthy(xa_eff_list_targ_p(T0)) of
                                 true -> xa_gtyp_rawt_has_evar_p(xa_rev_prepend(T0, Rem), Efdecl);
@@ -2967,13 +2953,6 @@ xa_gtyp_rawps_cover_efdecl_p(Efdecl, Rawps) ->
             true -> xa_gtyp_rawps_cover_efdecl_p(al_cdr(Efdecl), Rawps);
             false -> nil
         end
-    end.
-
-%% Pushes `(rawp . elem)` pairs for every element of `xs` onto a poly-arg matching worklist `stk`.
-xa_gtyp_lam_eff_push_one_to_all(Rawp, Xs, Stk) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> Stk;
-        false -> xa_gtyp_lam_eff_push_one_to_all(Rawp, al_cdr(Xs), al_cons(al_cons(Rawp, al_car(Xs)), Stk))
     end.
 
 %% Pushes all non-tail expressions of a non-empty `progn` onto `rem`, returning `(last-expr . new-rem)`.
@@ -3018,7 +2997,7 @@ xa_gtyp_lam_eff_ty_fold(Stk, Efdecl, Subst, Mask, Evs) ->
                             false -> nil
                         end;
                         false -> case (not ((is_list(Rawp) andalso Rawp =/= []) andalso
-                            al_truthy(xa_proper_list_p(Rawp)) andalso
+                            al_truthy(xa_asm_proper_list_p(Rawp)) andalso
                             is_atom(al_car(Rawp)))) of
                             true -> nil;
                             false -> Hs0 = string:lowercase(al_str(al_car(Rawp))),
@@ -3029,7 +3008,7 @@ xa_gtyp_lam_eff_ty_fold(Stk, Efdecl, Subst, Mask, Evs) ->
                             As = al_cdr(Rawp),
                             case ((Hs =:= "fn") andalso
                                 (xa_list_len(As) =:= 3) andalso
-                                al_truthy(xa_proper_list_p(al_nth(0, As)))) of
+                                al_truthy(xa_asm_proper_list_p(al_nth(0, As)))) of
                                 true -> case (not ((is_list(Vt) andalso Vt =/= []) andalso (al_car(Vt) =:= "fn"))) of
                                     true -> nil;
                                     false ->
@@ -3072,7 +3051,7 @@ xa_gtyp_lam_eff_ty_fold(Stk, Efdecl, Subst, Mask, Evs) ->
                                 end;
                                 false -> case ((Hs =:= "fn") andalso
                                     (xa_list_len(As) =:= 2) andalso
-                                    al_truthy(xa_proper_list_p(al_nth(0, As)))) of
+                                    al_truthy(xa_asm_proper_list_p(al_nth(0, As)))) of
                                     true -> case ((is_list(Vt) andalso Vt =/= []) andalso
                                         (al_car(Vt) =:= "fn") andalso
                                         (xa_list_len(al_nth(0, As)) =:= xa_list_len(al_nth(1, Vt)))) of
@@ -3114,13 +3093,7 @@ xa_gtyp_lam_eff_ty_fold(Stk, Efdecl, Subst, Mask, Evs) ->
                                                     (is_list(Vt) andalso Vt =/= []) andalso
                                                     (al_car(Vt) =:= "g") andalso
                                                     (al_nth(1, Vt) =:= "tuple")) of
-                                                    true -> xa_gtyp_lam_eff_ty_fold(
-                                                        xa_gtyp_lam_eff_push_one_to_all(al_car(As), al_nth(2, Vt), Rem),
-                                                        Efdecl,
-                                                        Subst,
-                                                        Mask,
-                                                        Evs
-                                                    );
+                                                    true -> xa_gtyp_lam_eff_ty_fold(xa_trdyn_push_ms(al_car(As), al_nth(2, Vt), Rem), Efdecl, Subst, Mask, Evs);
                                                     false -> case ((Hs =:= "tuple") andalso
                                                         (is_list(Vt) andalso Vt =/= []) andalso
                                                         (al_car(Vt) =:= "g") andalso
@@ -3132,13 +3105,7 @@ xa_gtyp_lam_eff_ty_fold(Stk, Efdecl, Subst, Mask, Evs) ->
                                                             (al_car(Vt) =:= "h") andalso
                                                             al_pairp(xa_nth_safe(2, Vt))) of
                                                             true -> case ((Hs =:= al_nth(1, Vt)) andalso (xa_list_len(As) =:= 1)) of
-                                                                true -> xa_gtyp_lam_eff_ty_fold(
-                                                                    xa_gtyp_lam_eff_push_one_to_all(al_car(As), al_nth(2, Vt), Rem),
-                                                                    Efdecl,
-                                                                    Subst,
-                                                                    Mask,
-                                                                    Evs
-                                                                );
+                                                                true -> xa_gtyp_lam_eff_ty_fold(xa_trdyn_push_ms(al_car(As), al_nth(2, Vt), Rem), Efdecl, Subst, Mask, Evs);
                                                                 false -> case ((Hs =:= "tuple") andalso
                                                                     (al_nth(1, Vt) =:= "vec") andalso
                                                                     (xa_list_len(As) =:= xa_list_len(al_nth(2, Vt)))) of
@@ -3190,7 +3157,7 @@ xa_gtyp_lam_eff_poly_work(Stk, Efdecl, Shad, Env, State, Subst, Rem, Mask, Evs) 
                     Evs
                 );
                 false -> case ((is_list(Arg) andalso Arg =/= []) andalso
-                    al_truthy(xa_proper_list_p(Arg)) andalso
+                    al_truthy(xa_asm_proper_list_p(Arg)) andalso
                     is_atom(al_car(Arg)) andalso
                     (al_str(al_car(Arg)) =:= "if") andalso
                     (xa_list_len(al_cdr(Arg)) =:= 3)) of
@@ -3206,7 +3173,7 @@ xa_gtyp_lam_eff_poly_work(Stk, Efdecl, Shad, Env, State, Subst, Rem, Mask, Evs) 
                         Evs
                     );
                     false -> case ((is_list(Arg) andalso Arg =/= []) andalso
-                        al_truthy(xa_proper_list_p(Arg)) andalso
+                        al_truthy(xa_asm_proper_list_p(Arg)) andalso
                         is_atom(al_car(Arg)) andalso
                         (al_str(al_car(Arg)) =:= "progn") andalso
                         al_pairp(al_cdr(Arg))) of
@@ -3223,7 +3190,7 @@ xa_gtyp_lam_eff_poly_work(Stk, Efdecl, Shad, Env, State, Subst, Rem, Mask, Evs) 
                             Evs
                         );
                         false -> case (not ((is_list(Rawp) andalso Rawp =/= []) andalso
-                            al_truthy(xa_proper_list_p(Rawp)) andalso
+                            al_truthy(xa_asm_proper_list_p(Rawp)) andalso
                             is_atom(al_car(Rawp)))) of
                             true -> nil;
                             false -> Hs0 = string:lowercase(al_str(al_car(Rawp))),
@@ -3240,7 +3207,7 @@ xa_gtyp_lam_eff_poly_work(Stk, Efdecl, Shad, Env, State, Subst, Rem, Mask, Evs) 
                             end,
                             case ((Hs =:= "fn") andalso
                                 (xa_list_len(As) =:= 3) andalso
-                                al_truthy(xa_proper_list_p(al_nth(0, As)))) of
+                                al_truthy(xa_asm_proper_list_p(al_nth(0, As)))) of
                                 true -> case al_truthy(xa_gtyp_rawt_has_evar_p(al_cons(al_nth(1, As), al_nth(0, As)), Efdecl)) of
                                     true ->
                                         case (Lhit =:= nil orelse Lhit =:= []) of
@@ -3302,7 +3269,7 @@ xa_gtyp_lam_eff_poly_work(Stk, Efdecl, Shad, Env, State, Subst, Rem, Mask, Evs) 
                                                     false -> xa_gtyp_lam_eff_poly_work(Srem, Efdecl, Shad, Env, State, Subst, Rem, al_car(Tr_2), al_cdr(Tr_2))
                                                 end;
                                                 false -> case ((is_list(Arg) andalso Arg =/= []) andalso
-                                                    al_truthy(xa_proper_list_p(Arg)) andalso
+                                                    al_truthy(xa_asm_proper_list_p(Arg)) andalso
                                                     is_atom(al_car(Arg))) of
                                                     true -> Ahn = al_str(al_car(Arg)),
                                                     Abn = xa_bi_name(Ahn),
@@ -3313,7 +3280,7 @@ xa_gtyp_lam_eff_poly_work(Stk, Efdecl, Shad, Env, State, Subst, Rem, Mask, Evs) 
                                                         true -> nil;
                                                         false -> case (Abn =:= "list") of
                                                             true -> xa_gtyp_lam_eff_poly_work(
-                                                                xa_gtyp_lam_eff_push_one_to_all(al_car(As), al_cdr(Arg), Srem),
+                                                                xa_trdyn_push_ms(al_car(As), al_cdr(Arg), Srem),
                                                                 Efdecl,
                                                                 Shad,
                                                                 Env,
@@ -3351,7 +3318,7 @@ xa_gtyp_lam_eff_poly_work(Stk, Efdecl, Shad, Env, State, Subst, Rem, Mask, Evs) 
                                                     false -> xa_gtyp_lam_eff_poly_work(Srem, Efdecl, Shad, Env, State, Subst, Rem, al_car(Tr_3), al_cdr(Tr_3))
                                                 end;
                                                 false -> case ((is_list(Arg) andalso Arg =/= []) andalso
-                                                    al_truthy(xa_proper_list_p(Arg)) andalso
+                                                    al_truthy(xa_asm_proper_list_p(Arg)) andalso
                                                     is_atom(al_car(Arg))) of
                                                     true -> Ahn_1 = al_str(al_car(Arg)),
                                                     Abn_1 = xa_bi_name(Ahn_1),
@@ -3362,7 +3329,7 @@ xa_gtyp_lam_eff_poly_work(Stk, Efdecl, Shad, Env, State, Subst, Rem, Mask, Evs) 
                                                         (Abn_1 =:= "vec")) of
                                                         true ->
                                                             xa_gtyp_lam_eff_poly_work(
-                                                                xa_gtyp_lam_eff_push_one_to_all(al_car(As), al_cdr(Arg), Srem),
+                                                                xa_trdyn_push_ms(al_car(As), al_cdr(Arg), Srem),
                                                                 Efdecl,
                                                                 Shad,
                                                                 Env,
@@ -3385,7 +3352,7 @@ xa_gtyp_lam_eff_poly_work(Stk, Efdecl, Shad, Env, State, Subst, Rem, Mask, Evs) 
                                                         false -> xa_gtyp_lam_eff_poly_work(Srem, Efdecl, Shad, Env, State, Subst, Rem, al_car(Tr_4), al_cdr(Tr_4))
                                                     end;
                                                     false -> case ((is_list(Arg) andalso Arg =/= []) andalso
-                                                        al_truthy(xa_proper_list_p(Arg)) andalso
+                                                        al_truthy(xa_asm_proper_list_p(Arg)) andalso
                                                         is_atom(al_car(Arg)) andalso
                                                         (xa_list_len(al_cdr(Arg)) =:= 2)) of
                                                         true -> Ahn_2 = al_str(al_car(Arg)),
@@ -3420,7 +3387,7 @@ xa_gtyp_lam_eff_poly_work(Stk, Efdecl, Shad, Env, State, Subst, Rem, Mask, Evs) 
                                                             false -> xa_gtyp_lam_eff_poly_work(Srem, Efdecl, Shad, Env, State, Subst, Rem, al_car(Tr_5), al_cdr(Tr_5))
                                                         end;
                                                         false -> case ((is_list(Arg) andalso Arg =/= []) andalso
-                                                            al_truthy(xa_proper_list_p(Arg)) andalso
+                                                            al_truthy(xa_asm_proper_list_p(Arg)) andalso
                                                             is_atom(al_car(Arg)) andalso
                                                             (xa_list_len(al_cdr(Arg)) =:= xa_list_len(As))) of
                                                             true -> Ahn_3 = al_str(al_car(Arg)),
@@ -3531,7 +3498,7 @@ xa_gtyp_lam_eff_loop(Stk, Env, State, Subst, Mask, Evs) ->
                                         false ->
                                             Bnds = al_car(Args),
                                             S1 = xa_fncap_push_let_rhss(Bnds, Shad, Rem),
-                                            Nshad = xa_sym_set_add_list(xa_o2_let_bnd_names(Bnds, nil), Shad),
+                                            Nshad = xa_sym_set_add_list(xa_cap_let_names(Bnds, nil), Shad),
                                             xa_gtyp_lam_eff_loop(xa_push_exprs_with(Nshad, S1, al_cdr(Args)), Env, State, Subst, Mask, Evs)
                                     end;
                                     false -> case (Hn =:= "let*") of
@@ -4374,7 +4341,7 @@ xa_gtyp_count_uv(Uid, Stk, Subst, Cnt) ->
                                             false -> case al_truthy(xa_gtyp_vn_p(T0)) of
                                                 true -> xa_gtyp_count_uv(Uid, [al_nth(2, T0) | al_cons(al_nth(3, T0), Rem)], Subst, Cnt);
                                                 false -> case al_truthy(xa_vlin_p(T0)) of
-                                                    true -> xa_gtyp_count_uv(Uid, xa_vlu_push_vars(al_nth(2, T0), Rem), Subst, Cnt);
+                                                    true -> xa_gtyp_count_uv(Uid, xa_ffi_cstr_saved_regs(al_nth(2, T0), Rem), Subst, Cnt);
                                                     false -> xa_gtyp_count_uv(Uid, Rem, Subst, Cnt)
                                                 end
                                             end
@@ -4807,7 +4774,7 @@ xa_gtyp_chk_apply_rest_claims(Hn, Lt, Lo, Ps, Env, State, Dyn) ->
                     is_atom(al_car(Lo)) andalso
                     (xa_bi_name(al_str(al_car(Lo))) =:= "list") andalso
                     al_truthy(xa_gtyp_builtin_head_p(al_str(al_car(Lo)), Env, State)) andalso
-                    al_truthy(xa_proper_list_p(Lo))) of
+                    al_truthy(xa_asm_proper_list_p(Lo))) of
                     true -> xa_gtyp_chk_apply_lit_claims(Hn, al_cdr(Lo), Ps, Env, State, Dyn);
                     false -> case ((is_list(Lt) andalso Lt =/= []) andalso (al_car(Lt) =:= "tp")) of
                         true -> _N = case al_truthy(al_at(State, 10)) of

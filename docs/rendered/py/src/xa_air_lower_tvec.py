@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 270 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 265 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -880,20 +880,11 @@ def xa_air_wproof_solve_at(d, r, i, pos):
         else:
             return cons(i, cons(k, cn))
 
-# Member test of a canonical `(I . canon)` fact in `fs`.
-def xa_air_wproof_fact_mem_p(f, fs):
-    if (fs is None):
-        return None
-    elif al_equal(head(fs), f):
-        return True
-    else:
-        return xa_air_wproof_fact_mem_p(f, tail(fs))
-
 # Facts of `a` that `b` also holds, in `a`'s order.
 def xa_air_wproof_facts_and(a, b, acc):
     if (a is None):
         return reverse(acc)
-    elif al_truthy(xa_air_wproof_fact_mem_p(head(a), b)):
+    elif al_truthy(xa_air_h2l_bce_mem_p(head(a), b)):
         return xa_air_wproof_facts_and(tail(a), b, cons(head(a), acc))
     else:
         return xa_air_wproof_facts_and(tail(a), b, acc)
@@ -902,7 +893,7 @@ def xa_air_wproof_facts_and(a, b, acc):
 def xa_air_wproof_facts_sub_p(need, have):
     if (need is None):
         return True
-    elif al_truthy(xa_air_wproof_fact_mem_p(head(need), have)):
+    elif al_truthy(xa_air_h2l_bce_mem_p(head(need), have)):
         return xa_air_wproof_facts_sub_p(tail(need), have)
     else:
         return None
@@ -911,7 +902,7 @@ def xa_air_wproof_facts_sub_p(need, have):
 def xa_air_wproof_facts_union(fs, xs):
     if ((xs is None) or (xa_list_len(fs) >= 16)):
         return fs
-    elif al_truthy(xa_air_wproof_fact_mem_p(head(xs), fs)):
+    elif al_truthy(xa_air_h2l_bce_mem_p(head(xs), fs)):
         return xa_air_wproof_facts_union(fs, tail(xs))
     else:
         return xa_air_wproof_facts_union(xa_append_fast(fs, [head(xs)]), tail(xs))
@@ -931,7 +922,7 @@ def xa_air_wproof_solve_rel(d, rs, i, pos, acc):
         return acc
     else:
         f = (xa_air_wproof_solve_at(d, head(rs), i, pos) if stringp(head(rs)) else None)
-        return xa_air_wproof_solve_rel(d, tail(rs), al_wrap((i + 1)), pos, (acc if ((f is None) or al_truthy(xa_air_wproof_fact_mem_p(f, acc))) else cons(f, acc)))
+        return xa_air_wproof_solve_rel(d, tail(rs), al_wrap((i + 1)), pos, (acc if ((f is None) or al_truthy(xa_air_h2l_bce_mem_p(f, acc))) else cons(f, acc)))
 
 # Facts every relation of `rels` gives the argument roots `roots` of one site.
 def xa_air_wproof_solve_rels(rels, roots, pos, acc):
@@ -1698,7 +1689,7 @@ def xa_air_wproof_w3_facts(gefs, cps, roots, pos, acc):
         )
         cn = (None if (ren is None) else xa_air_wproof_lin_canon(cons(head(tail(gf)), tail(tail(gf))), ren))
         f = (cons(i, tail(gf)) if (al_truthy(sh) and numberp(i)) else (cons(i, cn) if (pairp(cn) and al_truthy(xa_air_wproof_term_idx_free_p(tail(cn), i))) else None))
-        return xa_air_wproof_w3_facts(tail(gefs), cps, roots, pos, (acc if ((f is None) or al_truthy(xa_air_wproof_fact_mem_p(f, acc))) else cons(f, acc)))
+        return xa_air_wproof_w3_facts(tail(gefs), cps, roots, pos, (acc if ((f is None) or al_truthy(xa_air_h2l_bce_mem_p(f, acc))) else cons(f, acc)))
 
 # Peer renaming (caller parameter index -> callee position) of canonical terms `ts`, nil when a peer is not passed.
 def xa_air_wproof_peer_ren(ts, cps, pos, acc):
@@ -1806,7 +1797,7 @@ def xa_air_wproof_wits(efs, w12, acc):
         return xa_air_wproof_wits(tail(efs), w12, cons(
             [
                 head(head(efs)),
-                ("w12" if al_truthy(xa_air_wproof_fact_mem_p(head(efs), w12)) else "w3"),
+                ("w12" if al_truthy(xa_air_h2l_bce_mem_p(head(efs), w12)) else "w3"),
                 tail(head(efs))
             ],
             acc
@@ -1903,18 +1894,11 @@ def xa_air_wproof_map_targets(ks, m, acc):
 
 # Least set of live twins: those a checked body enters, then those a live twin's body enters, until stable.
 def xa_air_wproof_live(base_ks, sm, live):
-    nl = xa_air_wproof_targets(xa_air_wproof_live_bodies(map_keys(live), None), sm, xa_air_wproof_targets(base_ks, sm, {}))
+    nl = xa_air_wproof_targets(xa_obj_wasm_bs(map_keys(live), None), sm, xa_air_wproof_targets(base_ks, sm, {}))
     if al_num_eq(al_len(nl), al_len(live)):
         return live
     else:
         return xa_air_wproof_live(base_ks, sm, nl)
-
-# Twin names of `ks` as body keys.
-def xa_air_wproof_live_bodies(ks, acc):
-    if (ks is None):
-        return acc
-    else:
-        return xa_air_wproof_live_bodies(tail(ks), cons(head(ks), acc))
 
 # Output function list (the live twins after every original function) and certificate table over `fns`.
 def xa_air_wproof_assemble(fns, tw, sm, live, accf, tbl):
@@ -2041,7 +2025,7 @@ def xa_air_wproof_w3_rounds_inc(sl, sl_m, fm, dk, tw, k, nm):
     if (k <= 0):
         return cons(tw, sl1)
     else:
-        sl_m1 = xa_air_wproof_sl_keys(sl1, {})
+        sl_m1 = xa_air_l_seed_param_used(sl1, {})
         em = xa_air_wproof_w3_cands(sl1, fm, tw, {}, nm)
         ntw = (tw if al_num_eq(al_len(em), 0) else xa_air_wproof_pick_twins(map_keys(em), em, fm, dk, tw))
         if al_num_eq(al_len(ntw), al_len(tw)):
@@ -2084,7 +2068,7 @@ def xa_air_wproof_certify_core(fns, data_kinds, keep_fin):
                 rest = xa_air_wproof_unfinalized(fns, fin_m1, None)
                 fin_m2 = (fin_m1 if (rest is None) else xa_air_wproof_final_h_map(rest, data_kinds, fin_m1))
                 fns1 = xa_air_wproof_merge_final(fns, fin_m2, None)
-                wr = xa_air_wproof_w3_rounds_inc(sl_w, xa_air_wproof_sl_keys(sl_w, {}), fin_m2, data_kinds, tw0, 4, nm)
+                wr = xa_air_wproof_w3_rounds_inc(sl_w, xa_air_l_seed_param_used(sl_w, {}), fin_m2, data_kinds, tw0, 4, nm)
                 tw = head(wr)
                 sl = xa_air_wproof_sl_add_extra_shape(fns1, fin_m2, nm, tw, sfs_m, tail(wr))
                 sm = xa_air_wproof_all_sites(sl, fin_m2, tw, {})
@@ -2534,15 +2518,6 @@ def xa_air_wproof_seed_cert(pn, f, ml):
         else:
             return ml1
 
-# Value paired with `k` in the association list `al`, else nil.
-def xa_air_wproof_assoc(k, al):
-    if (al is None):
-        return None
-    elif al_equal(head(head(al)), k):
-        return tail(head(al))
-    else:
-        return xa_air_wproof_assoc(k, tail(al))
-
 # Record `len(p) >= len(q) + c` (`c >= 1`) under ` lin+:q` for the offset-aware bound of xa-air-wproof-lin-add-off.
 def xa_air_wproof_lin_put_off(p, q, c, ml):
     if ((p is None) or (q is None) or al_equal(p, q) or (not al_truthy(xa_air_lin_ok_p(c))) or (c < 1)):
@@ -2550,7 +2525,7 @@ def xa_air_wproof_lin_put_off(p, q, c, ml):
     else:
         k = (" lin+:" + q)
         cur = xa_sb_get_val(k, ml)
-        old = xa_air_wproof_assoc(p, cur)
+        old = xa_air_l_bce_assoc(p, cur)
         if ((numberp(old) and (old >= c)) or (xa_list_len(cur) >= 16)):
             return ml
         else:
@@ -2855,16 +2830,16 @@ def xa_air_wproof_l_vec_p(fi, x, b, steps):
 def xa_air_wproof_l_vec_kind_p(fi, x):
     fs = xa_air_v_val_facts(x, fi[2])
     return al_or(
-        xa_air_h2l_bce_mem_fact_p(["kind", "vec"], fs),
+        xa_air_h2l_bce_mem_p(["kind", "vec"], fs),
         lambda: al_or(
-            xa_air_h2l_bce_mem_fact_p(["kind", "f64-vec"], fs),
+            xa_air_h2l_bce_mem_p(["kind", "f64-vec"], fs),
             lambda: al_or(
-                xa_air_h2l_bce_mem_fact_p(["kind", "i64-vec"], fs),
+                xa_air_h2l_bce_mem_p(["kind", "i64-vec"], fs),
                 lambda: al_or(
-                    xa_air_h2l_bce_mem_fact_p(["kind", "f32-vec"], fs),
+                    xa_air_h2l_bce_mem_p(["kind", "f32-vec"], fs),
                     lambda: al_or(
-                        xa_air_h2l_bce_mem_fact_p(["kind", "i32-vec"], fs),
-                        lambda: xa_air_h2l_bce_mem_fact_p(["kind", "u8-vec"], fs)
+                        xa_air_h2l_bce_mem_p(["kind", "i32-vec"], fs),
+                        lambda: xa_air_h2l_bce_mem_p(["kind", "u8-vec"], fs)
                     )
                 )
             )
@@ -3418,7 +3393,7 @@ def xa_air_wproof_l_site_ok_p(fi, b, i, args, cl, ins):
     wits = (tail(nth(2, cl)) if (pairp(cl) and pairp(tail(cl)) and pairp(nth(2, cl))) else None)
     need = xa_air_wproof_wit_facts(wits, None)
     fn = fi[0]
-    if ((need is None) or al_truthy(xa_air_wproof_fact_mem_p(sym("bad"), need))):
+    if ((need is None) or al_truthy(xa_air_h2l_bce_mem_p(sym("bad"), need))):
         return None
     else:
         w12 = xa_air_wproof_site_facts(fi, b, i, args, ins, True)
@@ -4234,7 +4209,7 @@ def xa_air_wproof_store_atoms(fi, insts, i, n, x, acc):
             sv = xa_air_wproof_sym_of(fi, nth(3, args))
             at = (xa_air_wproof_w_atom(o, "i", str(iv)) if (numberp(iv) and al_eq(xa_air_v_op_tag(nth(3, args)), sym("imm-i"))) else (xa_air_wproof_w_atom(o, "s", sv) if stringp(sv) else None))
             return xa_air_wproof_store_atoms(fi, insts, al_wrap((i + 1)), n, x, (kept if (at is None) else cons(at, kept)))
-        elif al_truthy(xa_air_wproof_uses_p(args, x)):
+        elif al_truthy(xa_air_w13b_flat_ops_has_var_p(args, x)):
             return None
         else:
             return xa_air_wproof_store_atoms(fi, insts, al_wrap((i + 1)), n, x, acc)
@@ -4248,21 +4223,12 @@ def xa_air_wproof_drop_pfx(as_, pfx, acc):
     else:
         return xa_air_wproof_drop_pfx(tail(as_), pfx, cons(head(as_), acc))
 
-# True when an operand of `args` is the variable `x`.
-def xa_air_wproof_uses_p(args, x):
-    if (args is None):
-        return None
-    elif (al_eq(xa_air_v_op_tag(head(args)), sym("var")) and al_equal(xa_air_v_op_arg1(head(args)), x)):
-        return True
-    else:
-        return xa_air_wproof_uses_p(tail(args), x)
-
 # Element count `k` of a plain vector whose atoms `as` hold subtag 104 and the count word `w:3:i:k`, else nil.
 def xa_air_wproof_vec_count(as_):
     c = xa_air_wproof_atom_tail(as_, "w:3:i:")
     n = (
         string_to_number(c)
-        if (stringp(c) and al_truthy(xa_air_wproof_atom_mem_p("sub:104", as_)))
+        if (stringp(c) and al_truthy(xa_air_h2l_bce_mem_p("sub:104", as_)))
         else None
     )
     if (numberp(n) and (not f64p(n)) and (n >= 0) and al_truthy(xa_air_lin_ok_p(n))):
@@ -4279,20 +4245,11 @@ def xa_air_wproof_atom_tail(as_, pfx):
     else:
         return xa_air_wproof_atom_tail(tail(as_), pfx)
 
-# Member test of atom `a` in `as`.
-def xa_air_wproof_atom_mem_p(a, as_):
-    if (as_ is None):
-        return None
-    elif al_equal(head(as_), a):
-        return True
-    else:
-        return xa_air_wproof_atom_mem_p(a, tail(as_))
-
 # True when every atom of `as` is in `bs`.
 def xa_air_wproof_atoms_sub_p(as_, bs):
     if (as_ is None):
         return True
-    elif al_truthy(xa_air_wproof_atom_mem_p(head(as_), bs)):
+    elif al_truthy(xa_air_h2l_bce_mem_p(head(as_), bs)):
         return xa_air_wproof_atoms_sub_p(tail(as_), bs)
     else:
         return None
@@ -4301,7 +4258,7 @@ def xa_air_wproof_atoms_sub_p(as_, bs):
 def xa_air_wproof_atoms_union(acc, as_):
     if (as_ is None):
         return acc
-    elif al_truthy(xa_air_wproof_atom_mem_p(head(as_), acc)):
+    elif al_truthy(xa_air_h2l_bce_mem_p(head(as_), acc)):
         return xa_air_wproof_atoms_union(acc, tail(as_))
     else:
         return xa_air_wproof_atoms_union(xa_append_fast(acc, [head(as_)]), tail(as_))

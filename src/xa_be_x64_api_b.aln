@@ -44,13 +44,6 @@
           (if (null (cdr sr)) deps (cons (cons flbl (cdr sr)) deps)))
         (xa-be-x64-sv-init-loop (cdr funcs) fn-lbl-map sv-m deps)))))
 
-;; Check whether every tailcall dependency label in `ds` remains present in `sv-m`.
-(def xa-be-x64-sv-deps-ok-p (ds sv-m)
-  (cond
-    ((null ds) t)
-    ((not (has sv-m (car ds))) nil)
-    (t (xa-be-x64-sv-deps-ok-p (cdr ds) sv-m))))
-
 ;; One pruning pass of greatest-fixpoint single-value analysis over `deps`, returning `(list sv-m1 next-deps changed-p)`.
 (def xa-be-x64-sv-prune-pass (deps sv-m keep chg)
   (if (null deps)
@@ -60,7 +53,7 @@
       (cond
         ((not (has sv-m flbl))
          (xa-be-x64-sv-prune-pass (cdr deps) sv-m keep chg))
-        ((xa-be-x64-sv-deps-ok-p (cdr ent) sv-m)
+        ((xa-air-pwf-ro-cs-in-p (cdr ent) sv-m)
          (xa-be-x64-sv-prune-pass (cdr deps) sv-m (cons ent keep) chg))
         (t
          (xa-be-x64-sv-prune-pass (cdr deps) (del sv-m flbl) keep t))))))
@@ -275,13 +268,6 @@
     (let ((nhr (xa-be-x64-compute-nhr-fns funcs)))
       (if (null nhr) nil (cons nhr (xa-air-ra-target-x64-for-nhr target))))))
 
-;; True when every callee name in `deps` equals `self-nm` (for single-function self-only no-heap-regs checks).
-(def- xa-be-x64-nhr-all-self-p (deps self-nm)
-  (cond
-    ((null deps) t)
-    ((equal (car deps) self-nm) (xa-be-x64-nhr-all-self-p (cdr deps) self-nm))
-    (t nil)))
-
 ;; Single-function no-heap-regs check for callers without module-wide facts: succeeds on leaf, RT-nhr-only,
 ;; or purely self-recursive functions.
 (def xa-be-x64-fn-local-nhr-p (air-fn)
@@ -290,7 +276,7 @@
     (cond
       ((null deps) nil)
       ((eq deps t) t)
-      (t (xa-be-x64-nhr-all-self-p deps (xa-air-fn-name air-fn))))))
+      (t (xa-be-x64-jrf-all-p deps (xa-air-fn-name air-fn))))))
 
 ;;; ---- Interprocedural clobber sets for raw-ABI module leaves (IPRA) ----
 ;;; A module leaf (`no-tc`, proven no-heap-regs) compiled earlier in the same module records the caller-saved GPRs its
@@ -380,7 +366,7 @@
 ;; True when every `(name type)` destination has an integer or raw pointer type.
 (def xa-be-x64-ipra-int-dsts-p (ds)
   (cond ((null ds) t)
-        ((xa-be-x64-ipra-int-ty-p (xa-air-v-dst-type (car ds))) (xa-be-x64-ipra-int-dsts-p (cdr ds)))
+        ((xa-be-x64-ipra-int-ty-p (xa-air-v-param-type (car ds))) (xa-be-x64-ipra-int-dsts-p (cdr ds)))
         (t nil)))
 
 ;; Records the clobber mask of a just-compiled leaf under its name and every entry label of its IR.
@@ -451,10 +437,6 @@
     ((fx= (fxand mask (fxshl 1 (car regs))) 0) (xa-be-x64-ipra-mask-names (cdr regs) mask acc))
     (t (xa-be-x64-ipra-mask-names (cdr regs) mask (cons (xa-be-x64-ipra-gpr-name (car regs)) acc)))))
 
-;; Mask of the first `n` SysV integer argument registers (rdi rsi rdx rcx r8 r9), written by the call setup.
-(def xa-be-x64-ipra-arg-mask (n)
-  (case n (0 0) (1 128) (2 192) (3 196) (4 198) (5 454) (else 966)))
-
 ;; Narrow the MIR clobbers of every eligible raw leaf call (see xa-be-x64-ipra-site-mask) in `mir` (the
 ;; xa-be-x64-build-mir-nogc result). MIR block i and instruction j mirror AIR block i, instruction j.
 (def xa-be-x64-ipra-apply (mir air-fn ipra-m)
@@ -504,7 +486,7 @@
              (fx<= (xa-list-len (cdr args)) 6)
              (xa-be-x64-ipra-int-args-p (cdr args) valtbl) (xa-be-x64-ipra-int-dsts-p (xa-air-inst-dsts ins))
              (xa-be-x64-leaf-call-p (str (xa-air-inst-op ins)) callee (xa-air-inst-attrs ins) ipra-m))
-      (fxor (get ipra-m callee) (fxor 1 (xa-be-x64-ipra-arg-mask (xa-list-len (cdr args)))))
+      (fxor (get ipra-m callee) (fxor 1 (xa-be-x64-ccw-entry-mask (xa-list-len (cdr args)))))
       -1)))
 
 ;; Compile one AIR-L function with optional module-wide single-value, GC, and no-heap-regs facts.
@@ -728,7 +710,7 @@
                  (pds (xa-air-inst-dsts prev-ins))
                  (xname (if (and (equal pop "l.and") (pairp pds) (null (cdr pds))
                                  (equal (xa-air-v-dst-name (car pds)) mname)
-                                 (equal (str (xa-air-v-dst-type (car pds))) "i64"))
+                                 (equal (str (xa-air-v-param-type (car pds))) "i64"))
                           (xa-be-x64-r1w-var-imm-eq (xa-air-inst-args prev-ins) 7)
                           nil)))
             (if (null xname)
@@ -781,10 +763,6 @@
     (xa-be-x64-r1w-all-guards blocks (fx+ b 1) nb blkidx pm0 ucm vmap loc-map
       (cons (xa-be-x64-r1w-blk-guard (vec-ref blocks b) blocks blkidx pm0 ucm vmap loc-map) acc))))
 
-;; Insert all keys in list `ks` into map `m`.
-(def- xa-be-x64-r1w-put-all (ks m)
-  (if (null ks) m (xa-be-x64-r1w-put-all (cdr ks) (put m (car ks) t))))
-
 ;; Intersect map `m1` (whose keys are `ks`) with map `m2`.
 (def- xa-be-x64-r1w-map-inter (ks m1 m2 acc)
   (cond
@@ -798,7 +776,7 @@
          (gb (if (null gb0) (map) gb0))
          (gd (vec-ref guards src)))
     (if (and (not (null gd)) (fx= dst (car gd)))
-      (xa-be-x64-r1w-put-all (cdr gd) gb)
+      (xa-obj-x64-str-set (cdr gd) gb)
       gb)))
 
 ;; Propagate guard facts from block `b` across its terminator target operands `ops` into `g-in`, returning `(g-in . chg)`.
@@ -958,7 +936,7 @@
   (if (or (null ds) (fx>= idx 4))
     ok-val
     (let ((d (car ds)))
-      (if (equal (str (xa-air-v-dst-type d)) "val")
+      (if (equal (str (xa-air-v-param-type d)) "val")
         (xa-be-x64-r1w-seed-mv-vals (cdr ds) (fx+ idx 1) (put ok-val (xa-air-v-dst-name d) t))
         ok-val))))
 
@@ -998,7 +976,7 @@
            (op (str (xa-air-inst-op ins)))
            (as (xa-air-inst-args ins))
            (d0 (if (pairp ds) (xa-air-v-dst-name (car ds)) nil))
-           (dt (if (pairp ds) (str (xa-air-v-dst-type (car ds))) ""))
+           (dt (if (pairp ds) (str (xa-air-v-param-type (car ds))) ""))
            (ov1 (cond
                   ((and (pairp ds) (pairp (cdr ds))
                         (xa-be-x64-r1w-mv-call-vk1-p op as (xa-air-inst-attrs ins) ipra-m))
@@ -1057,7 +1035,7 @@
            (op (str (xa-air-inst-op ins)))
            (as (xa-air-inst-args ins))
            (d0 (if (pairp ds) (xa-air-v-dst-name (car ds)) nil))
-           (dt (if (pairp ds) (str (xa-air-v-dst-type (car ds))) ""))
+           (dt (if (pairp ds) (str (xa-air-v-param-type (car ds))) ""))
            (ov1 (cond
                   ((or (null d0) (not (equal dt "val")) (not (has ok-val d0))) ok-val)
                   ((or (equal op "h.const") (equal op "call") (equal op "call.u")
@@ -1255,7 +1233,7 @@
            (op (str (xa-air-inst-op ins)))
            (as (xa-air-inst-args ins))
            (d0 (if (pairp ds) (xa-air-v-dst-name (car ds)) nil))
-           (dty (if (pairp ds) (str (xa-air-v-dst-type (car ds))) ""))
+           (dty (if (pairp ds) (str (xa-air-v-param-type (car ds))) ""))
            (vtaint-p
              (and (not (null d0)) (equal dty "val")
                   (cond
@@ -1432,10 +1410,6 @@
     (xa-be-x64-compile-fn-legalized (xa-be-x64-legalize-fpx air-l-fn0 p (not (null rt)))
       fn-lbl-map data-map cmod fast-ra-p check-p target0 sv-m td nogc-fns nhr-ctx ipra-m)))
 
-;; Merge `nhr` function set keys into `nogc` map so every callee in a GFP `nhr` map is also known `nogc`.
-(def- xa-be-x64-nhr-union-nogc (ks acc)
-  (if (null ks) acc (xa-be-x64-nhr-union-nogc (cdr ks) (put acc (car ks) t))))
-
 ;; True when x86-64 MIR op `op` reads or writes the thread context (`gs:` / pinned-`r15` TC slot, `rd/wrgsbase`).
 (def- xa-be-x64-r15b-tc-op-p ((op i64)) -> bool
   (or (fx= op 70) (fx= op 71) (fx= op 150) (fx= op 177) (fx= op 178)))
@@ -1601,7 +1575,7 @@
          (eff-nogc (cond
                      ((not is-nhr) nogc-fns)
                      ((null nogc-fns) (if (xa-cmod-map-p nhr-tag) nhr-tag (put (map) fn0-name t)))
-                     ((xa-cmod-map-p nhr-tag) (xa-be-x64-nhr-union-nogc (map-keys nhr-tag) nogc-fns))
+                     ((xa-cmod-map-p nhr-tag) (xa-obj-x64-str-set (map-keys nhr-tag) nogc-fns))
                      ((has nogc-fns fn0-name) nogc-fns)
                      (t (put nogc-fns fn0-name t))))
          (rm (xa-be-x64-ra-remat-ipra air-l-fn0 fast-ra-p check-p target eff-nogc ipra-m fn-lbl-map))
@@ -2481,7 +2455,7 @@
                            (xa-be-x64-r3-tiny-latch-p (vec-ref blks f2) blks blkidx))))
           (cond ((and t2-ok (not f2-ok)) t2) ((and f2-ok (not t2-ok)) f2) (t nil)))))))
 
-(def- xa-be-x64-r3-drop-id (ord (mv i64) acc)
+(def xa-be-x64-r3-drop-id (ord (mv i64) acc)
   (cond ((null ord) (reverse acc))
         ((fx= (car ord) mv) (xa-be-x64-r3-drop-id (cdr ord) mv acc))
         (t (xa-be-x64-r3-drop-id (cdr ord) mv (cons (car ord) acc)))))

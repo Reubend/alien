@@ -1,20 +1,11 @@
-// [Alien pure view (rust) | 34 fns, 0 structs | 0 effectful]
-
-/// Stage-0 tail-recursive reverse-prepend helper for assembling Wave 2 Sandbox routine lists.
-pub fn xa_air_rt_w2s_rev_prepend(xs: Val, acc: Val) -> Val {
-    if xs.is_none() {
-        acc
-    } else {
-        xa_air_rt_w2s_rev_prepend(tail(xs), cons(head(xs), acc))
-    }
-}
+// [Alien pure view (rust) | 33 fns, 0 structs | 0 effectful]
 
 /// Tail-recursively flattens reversed routine-group lists while preserving routine order.
 pub fn xa_air_rt_w2s_concat_rev(rev_lists: Val, acc: Val) -> Val {
     if rev_lists.is_none() {
         acc
     } else {
-        xa_air_rt_w2s_concat_rev(tail(rev_lists), xa_air_rt_w2s_rev_prepend(reverse(head(rev_lists)), acc))
+        xa_air_rt_w2s_concat_rev(tail(rev_lists), xa_obj_wasm_bs(reverse(head(rev_lists)), acc))
     }
 }
 

@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 158 fns, 0 structs | 17 effectful]
+% [Alien pure view (erlang) | 153 fns, 0 structs | 17 effectful]
 -module(alien_mod).
--export([xa_mod_own_trait_methods/2, xa_mod_spec_heads/3, xa_mod_trait_elem_name/1, xa_mod_kw_name_p/1, xa_list_tail_safe/2, xa_list_nth_safe/2, xa_mod_uses_bind_names/2, xa_mod_uses_bind_name/1, xa_mod_uses_bind_one/2, xa_mod_uses_pat_names/2, xa_mod_pat_rec_fields/3, xa_mod_pat_bind_loop/2, xa_mod_clause_pat_bind_avl/2, xa_mod_uses_push/3, xa_mod_uses_clauses/5, xa_mod_uses_some/4, xa_mod_uses_ifmatch/4, xa_mod_uses_loop/2, xa_mod_uses_let/4, xa_mod_uses_let_inits/4, xa_mod_uses_steps/3, xa_mod_uses_cond_clauses/3, xa_mod_def_body/1, xa_mod_eff_form_p/1, xa_mod_bang_name_p/1, xa_mod_uses_param_names/2, xa_mod_form_uses/2, xa_mod_uses_specs/3, xa_mod_uses_variant_specs/2, xa_mod_trait_uses/2, xa_mod_impl_uses/2, xa_mod_body_uses/2, xa_mod_scope_binds/6, xa_mod_import_binds/5, xa_mod_scope_binds_all/3, xa_mod_scope_bind_map/2, xa_mod_chk_scope_traits/3, xa_umac_chk_scope_traits/2, xa_mod_trait_forms/2, xa_mod_unit_privmap/3, xa_mod_priv_union/3, xa_mod_privmeta_src_ex/3, xa_mod_priv_alist/3, xa_mod_has_privmeta_p/1, xa_mod_xao_xme_meta/1, xa_mod_xao_privmeta/1, xa_mod_xao_privmeta_loop/5, xa_mod_priv_from_src/2, xa_mod_priv_put_alist/2, xa_mpp_split/2, xa_mpp_no_mods_p/1, xa_mpp_keep_defs/4, xa_mpp_hdrs/3, xa_mpp_drop_syms/3, xa_mpp_expand_body/1, xa_mpp_module/2, xa_mpp_modules/3, xa_mpp_imports/2, xa_mpp_drop/2, xa_mpp_source/2, xa_mod_priv_hit/2, xa_xif_pub_trait_metas/4, xa_expand_program_source/1, xa_expand_program_source_cacheable/1, xa_expand_program_source_mode/2, xa_mod_flat_drops_privacy_p/2, xa_mod_priv_owners/3, xa_mod_flat_decl_p/2, xa_mod_decl_owner_p/2, xa_mod_nocache_marker/0, xa_mod_priv_fail/3, xa_expand_program_pm/2, xa_expand_program_if/2, xa_umac_chk_trait_names/2, xa_compile_xao_a64_xme/3, xa_compile_xao7_a64_xme/3, xa_compile_xao_air_x64_xme/3, xa_compile_xao7_air_x64_xme/3, xa_xao_iface_with_xme/2, xa_xao_iface_xme/1, xa_xme_vec_aliases/1, xa_xme_vec_p/1, xa_xme_vec_elems/1, xa_xme_raw_elems/3, xa_xme_alias_find/3, xa_xme_alias_scan/4, xa_xme_alias_index/3, xa_xme_restore_aliases/2, xa_xme_restore_kids/2, xa_xme_restore_loop/5, xa_xao_expand_unit_xme/3, xa_esq_find/3, xa_esq_plen/2, xa_esq_key/1, xa_esq_vec_p/1, xa_esq_note/2, xa_esq_loop/2, xa_mod_chk_priv_uniq/5, xa_obj_emit_x64_freestanding/10, xa_obj_build_a64_freestanding_ir/9]).
+-export([xa_mod_own_trait_methods/2, xa_mod_spec_heads/3, xa_mod_trait_elem_name/1, xa_mod_kw_name_p/1, xa_list_tail_safe/2, xa_list_nth_safe/2, xa_mod_uses_bind_names/2, xa_mod_uses_bind_name/1, xa_mod_uses_bind_one/2, xa_mod_uses_pat_names/2, xa_mod_pat_rec_fields/3, xa_mod_pat_bind_loop/2, xa_mod_clause_pat_bind_avl/2, xa_mod_uses_push/3, xa_mod_uses_clauses/5, xa_mod_uses_some/4, xa_mod_uses_ifmatch/4, xa_mod_uses_loop/2, xa_mod_uses_let/4, xa_mod_uses_let_inits/4, xa_mod_uses_steps/3, xa_mod_uses_cond_clauses/3, xa_mod_def_body/1, xa_mod_eff_form_p/1, xa_mod_bang_name_p/1, xa_mod_form_uses/2, xa_mod_uses_specs/3, xa_mod_uses_variant_specs/2, xa_mod_trait_uses/2, xa_mod_impl_uses/2, xa_mod_body_uses/2, xa_mod_scope_binds/6, xa_mod_import_binds/5, xa_mod_scope_binds_all/3, xa_mod_scope_bind_map/2, xa_mod_chk_scope_traits/3, xa_umac_chk_scope_traits/2, xa_mod_trait_forms/2, xa_mod_unit_privmap/3, xa_mod_priv_union/3, xa_mod_privmeta_src_ex/3, xa_mod_priv_alist/3, xa_mod_has_privmeta_p/1, xa_mod_xao_xme_meta/1, xa_mod_xao_privmeta/1, xa_mod_xao_privmeta_loop/5, xa_mod_priv_from_src/2, xa_mod_priv_put_alist/2, xa_mpp_split/2, xa_mpp_no_mods_p/1, xa_mpp_keep_defs/4, xa_mpp_hdrs/3, xa_mpp_drop_syms/3, xa_mpp_expand_body/1, xa_mpp_module/2, xa_mpp_modules/3, xa_mpp_imports/2, xa_mpp_drop/2, xa_mpp_source/2, xa_mod_priv_hit/2, xa_xif_pub_trait_metas/4, xa_expand_program_source/1, xa_expand_program_source_cacheable/1, xa_expand_program_source_mode/2, xa_mod_flat_drops_privacy_p/2, xa_mod_priv_owners/3, xa_mod_flat_decl_p/2, xa_mod_decl_owner_p/2, xa_mod_nocache_marker/0, xa_mod_priv_fail/3, xa_expand_program_pm/2, xa_expand_program_if/2, xa_umac_chk_trait_names/2, xa_compile_xao_a64_xme/3, xa_compile_xao7_a64_xme/3, xa_compile_xao_air_x64_xme/3, xa_compile_xao7_air_x64_xme/3, xa_xao_iface_with_xme/2, xa_xao_iface_xme/1, xa_xme_vec_aliases/1, xa_xme_vec_p/1, xa_xme_vec_elems/1, xa_xme_alias_find/3, xa_xme_alias_scan/4, xa_xme_alias_index/3, xa_xme_restore_aliases/2, xa_xme_restore_loop/5, xa_xao_expand_unit_xme/3, xa_esq_find/3, xa_esq_plen/2, xa_esq_key/1, xa_esq_vec_p/1, xa_esq_note/2, xa_esq_loop/2, xa_mod_chk_priv_uniq/5, xa_obj_emit_x64_freestanding/10, xa_obj_build_a64_freestanding_ir/9]).
 
 %% Lowercase method names of the `(trait ...)` forms in a module body, as an AVL set.
 xa_mod_own_trait_methods(Body, Acc) ->
@@ -9,7 +9,7 @@ xa_mod_own_trait_methods(Body, Acc) ->
         false ->
             xa_mod_own_trait_methods(
                 al_cdr(Body),
-                case (xa_mpm_head(al_car(Body)) =:= "trait") of
+                case (xa_mpat_hn(al_car(Body)) =:= "trait") of
                     true -> xa_mpm_put_syms(xa_mod_spec_heads(xa_list_tail_safe(al_car(Body), 2), nil, nil), Acc);
                     false -> Acc
                 end
@@ -131,7 +131,7 @@ xa_mod_pat_rec_fields(Fs, Stk, Bnd) ->
         true -> al_cons(Stk, Bnd);
         false ->
             It = al_car(Fs),
-            N = case ((is_list(It) andalso It =/= []) andalso al_truthy(xa_proper_list_p(It))) of
+            N = case ((is_list(It) andalso It =/= []) andalso al_truthy(xa_asm_proper_list_p(It))) of
                 true -> xa_list_len(It);
                 false -> 0
             end,
@@ -197,7 +197,7 @@ xa_mod_pat_bind_loop(Stk, Bnd) ->
                                 false -> case (Hn =:= "record") of
                                     true -> Pr = xa_mod_pat_rec_fields(al_cdr(P), Rem, Bnd),
                                     xa_mod_pat_bind_loop(al_car(Pr), al_cdr(Pr));
-                                    false -> xa_mod_pat_bind_loop(xa_mod_push_any(al_cdr(P), Rem), Bnd)
+                                    false -> xa_mod_pat_bind_loop(xa_ffi_push_any(al_cdr(P), Rem), Bnd)
                                 end
                             end
                         end;
@@ -317,7 +317,7 @@ xa_mod_uses_loop(Stk, Acc) ->
             Bnd = al_cdr(It),
             Rem = al_cdr(Stk),
             Hn = case (is_list(X) andalso X =/= []) of
-                true -> xa_mpm_head(X);
+                true -> xa_mpat_hn(X);
                 false -> ""
             end,
             case al_null((is_list(X) andalso X =/= [])) of
@@ -326,14 +326,14 @@ xa_mod_uses_loop(Stk, Acc) ->
                     true -> xa_mod_uses_loop(Rem, Acc);
                     false -> case (Hn =:= "quasiquote") of
                         true -> xa_mod_uses_loop(
-                            xa_mod_uses_push(xa_chk_push_qq_unq_raw([al_cons(xa_list_nth_safe(X, 1), 0)], nil), Bnd, Rem),
+                            xa_nt_gref_push_pol(xa_chk_push_qq_unq_raw([al_cons(xa_list_nth_safe(X, 1), 0)], nil), Bnd, Rem),
                             Acc
                         );
                         false -> case al_truthy(xa_str_in(Hn, "let", "let*", "par-let")) of
                             true -> xa_mod_uses_loop(xa_mod_uses_let(X, Hn, Bnd, Rem), Acc);
                             false -> case al_truthy(xa_str_in(Hn, "lambda", "bind", "mv-let")) of
                                 true -> xa_mod_uses_loop(
-                                    xa_mod_uses_push(
+                                    xa_nt_gref_push_pol(
                                         xa_list_tail_safe(
                                             X,
                                             case (Hn =:= "lambda") of
@@ -344,7 +344,7 @@ xa_mod_uses_loop(Stk, Acc) ->
                                         xa_mod_uses_pat_names([xa_list_nth_safe(X, 1)], Bnd),
                                         case (Hn =:= "lambda") of
                                             true -> Rem;
-                                            false -> xa_mod_uses_push([xa_list_nth_safe(X, 2)], Bnd, Rem)
+                                            false -> xa_nt_gref_push_pol([xa_list_nth_safe(X, 2)], Bnd, Rem)
                                         end
                                     ),
                                     Acc
@@ -391,7 +391,7 @@ xa_mod_uses_loop(Stk, Acc) ->
                                                                 false -> xa_avl_put(Nm, true, Acc)
                                                             end,
                                                             xa_mod_uses_loop(
-                                                                xa_mod_uses_push(
+                                                                xa_nt_gref_push_pol(
                                                                     case (is_list(H) andalso H =/= []) of
                                                                         true -> X;
                                                                         false -> xa_list_tail_safe(X, 1)
@@ -420,7 +420,12 @@ xa_mod_uses_loop(Stk, Acc) ->
 xa_mod_uses_let(X, Hn, Bnd, Rem) ->
     Bs = xa_list_nth_safe(X, 1),
     Nb = xa_mod_uses_bind_names(Bs, Bnd),
-    xa_mod_uses_let_inits(Bs, (Hn =:= "let*"), Bnd, xa_mod_uses_push(xa_list_tail_safe(X, 2), Nb, Rem)).
+    xa_mod_uses_let_inits(
+        Bs,
+        (Hn =:= "let*"),
+        Bnd,
+        xa_nt_gref_push_pol(xa_list_tail_safe(X, 2), Nb, Rem)
+    ).
 
 %% Pushes each initializer of a binding list under the binders in scope for it.
 xa_mod_uses_let_inits(Bs, Seq, Bnd, Stk) ->
@@ -434,7 +439,7 @@ xa_mod_uses_let_inits(Bs, Seq, Bnd, Stk) ->
                     true -> xa_mod_uses_bind_one(xa_mod_uses_bind_name(al_car(Bs)), Bnd);
                     false -> Bnd
                 end,
-                xa_mod_uses_push(xa_list_tail_safe(al_car(Bs), 1), Bnd, Stk)
+                xa_nt_gref_push_pol(xa_list_tail_safe(al_car(Bs), 1), Bnd, Stk)
             )
     end.
 
@@ -462,7 +467,7 @@ xa_mod_uses_cond_clauses(Cs, Bnd, Stk) ->
                 al_cdr(Cs),
                 Bnd,
                 case al_pairp(al_car(Cs)) of
-                    true -> xa_mod_uses_push(al_car(Cs), Bnd, Stk);
+                    true -> xa_nt_gref_push_pol(al_car(Cs), Bnd, Stk);
                     false -> Stk
                 end
             )
@@ -496,31 +501,11 @@ xa_mod_eff_form_p(X) ->
 xa_mod_bang_name_p(S) ->
     ((al_len(S) > 1) andalso (al_sub(S, 0, 1) =:= "!")).
 
-%% Adds the lowercase parameter names of a definition header's parameter list to `bnd`.
-xa_mod_uses_param_names(Ps, Bnd) ->
-    case al_null((is_list(Ps) andalso Ps =/= [])) of
-        true -> Bnd;
-        false ->
-            xa_mod_uses_param_names(
-                al_cdr(Ps),
-                begin
-                    P = al_car(Ps),
-                    case (is_atom(P) andalso (not (P =:= nil orelse P =:= []))) of
-                        true -> xa_avl_put(string:lowercase(al_str(P)), true, Bnd);
-                        false -> case ((is_list(P) andalso P =/= []) andalso is_atom(al_car(P)) andalso (not al_null(al_car(P)))) of
-                            true -> xa_avl_put(string:lowercase(al_str(al_car(P))), true, Bnd);
-                            false -> Bnd
-                        end
-                    end
-                end
-            )
-    end.
-
 %% Call heads of one module-body form: a definition's body under its parameter names, an impl block's methods, or a
 %% top-level expression. A `defmacro` body is walked raw (every symbol of a template can become a call head), and
 %% declarations and `import` / `export` clauses name nothing the body calls.
 xa_mod_form_uses(F, Acc) ->
-    Hn = xa_mpm_head(F),
+    Hn = xa_mpat_hn(F),
     case al_truthy(xa_str_in(Hn, "import", "export", "type")) of
         true -> Acc;
         false -> case al_truthy(xa_str_in(Hn, "struct", "defstruct")) of
@@ -532,9 +517,9 @@ xa_mod_form_uses(F, Acc) ->
                     false -> case ((Hn =:= "defmacro") andalso al_pairp(al_cdr(F))) of
                         true -> xa_mpm_sym_set_loop([xa_list_tail_safe(F, 2)], Acc);
                         false -> case (al_truthy(xa_str_in(Hn, "def", "def-", "defun", "defun-local")) andalso al_pairp(al_cdr(F))) of
-                            true -> Bnd = xa_mod_uses_param_names(xa_list_nth_safe(F, 2), nil),
+                            true -> Bnd = xa_mod_pimpl_tp_set(xa_list_nth_safe(F, 2), nil),
                             xa_mod_uses_loop(
-                                xa_mod_uses_push(
+                                xa_nt_gref_push_pol(
                                     xa_mod_def_body(xa_list_tail_safe(F, 3)),
                                     Bnd,
                                     xa_mod_uses_specs(xa_list_nth_safe(F, 2), Bnd, nil)
@@ -561,7 +546,7 @@ xa_mod_uses_specs(Ps, Bnd, Stk) ->
                 al_cdr(Ps),
                 Bnd,
                 case al_pairp(al_car(Ps)) of
-                    true -> xa_mod_uses_push(xa_list_tail_safe(al_car(Ps), 2), Bnd, Stk);
+                    true -> xa_nt_gref_push_pol(xa_list_tail_safe(al_car(Ps), 2), Bnd, Stk);
                     false -> Stk
                 end
             )
@@ -653,7 +638,7 @@ xa_mod_import_binds(Body, Modmap, Uses, Mname, Acc) ->
         true -> Acc;
         false ->
             F = al_car(Body),
-            Tname = case ((xa_mpm_head(F) =:= "import") andalso al_pairp(al_cdr(F)) andalso is_atom(al_nth(1, F))) of
+            Tname = case ((xa_mpat_hn(F) =:= "import") andalso al_pairp(al_cdr(F)) andalso is_atom(al_nth(1, F))) of
                 true -> string:lowercase(al_str(al_nth(1, F)));
                 false -> nil
             end,
@@ -698,7 +683,7 @@ xa_mod_scope_binds_all(Forms, Modmap, Acc) ->
         true -> Acc;
         false ->
             F = al_car(Forms),
-            Mname = case ((xa_mpm_head(F) =:= "module") andalso al_pairp(al_cdr(F)) andalso is_atom(al_nth(1, F))) of
+            Mname = case ((xa_mpat_hn(F) =:= "module") andalso al_pairp(al_cdr(F)) andalso is_atom(al_nth(1, F))) of
                 true -> string:lowercase(al_str(al_nth(1, F)));
                 false -> nil
             end,
@@ -790,7 +775,7 @@ xa_mod_trait_forms(Forms, Acc) ->
     case al_null((is_list(Forms) andalso Forms =/= [])) of
         true -> lists:reverse(Acc);
         false ->
-            Hn = xa_mpm_head(al_car(Forms)),
+            Hn = xa_mpat_hn(al_car(Forms)),
             xa_mod_trait_forms(
                 al_cdr(Forms),
                 case al_truthy(xa_str_in(Hn, "trait", "__xa_trait_meta", "__xa_trait_meta2")) of
@@ -859,7 +844,7 @@ xa_mod_priv_alist(Ks, Privmap, Acc) ->
 xa_mod_has_privmeta_p(Forms) ->
     case al_null((is_list(Forms) andalso Forms =/= [])) of
         true -> nil;
-        false -> case (xa_mpm_head(al_car(Forms)) =:= "__xa_mod_priv_meta") of
+        false -> case (xa_mpat_hn(al_car(Forms)) =:= "__xa_mod_priv_meta") of
             true -> true;
             false -> xa_mod_has_privmeta_p(al_cdr(Forms))
         end
@@ -883,7 +868,7 @@ xa_mod_xao_privmeta_loop(Forms, Pm, Aliases, Mods, Acc) ->
         true -> [xa_xme_restore_aliases(lists:reverse(Acc), Aliases), Pm, Mods];
         false ->
             F = al_car(Forms),
-            case (xa_mpm_head(F) =:= "__xa_mod_priv_meta") of
+            case (xa_mpat_hn(F) =:= "__xa_mod_priv_meta") of
                 true ->
                     A = xa_list_nth_safe(F, 2),
                     M = xa_list_nth_safe(F, 3),
@@ -909,7 +894,7 @@ xa_mod_xao_privmeta_loop(Forms, Pm, Aliases, Mods, Acc) ->
 %% are ignored, and a hand-written record can only make more names private, never fewer.
 xa_mod_priv_from_src(X, Pm) ->
     xa_mod_priv_put_alist(
-        case ((xa_mpm_head(X) =:= "quote") andalso al_pairp(al_cdr(X))) of
+        case ((xa_mpat_hn(X) =:= "quote") andalso al_pairp(al_cdr(X))) of
             true -> xa_list_nth_safe(X, 1);
             false -> X
         end,
@@ -935,7 +920,7 @@ xa_mod_priv_put_alist(Al, Pm) ->
 
 %% Leading `(module ...)` forms of `forms` and the forms after them: `(mods . rest)`.
 xa_mpp_split(Forms, Acc) ->
-    case ((is_list(Forms) andalso Forms =/= []) andalso (xa_mpm_head(al_car(Forms)) =:= "module")) of
+    case ((is_list(Forms) andalso Forms =/= []) andalso (xa_mpat_hn(al_car(Forms)) =:= "module")) of
         true -> xa_mpp_split(al_cdr(Forms), al_cons(al_car(Forms), Acc));
         false -> al_cons(lists:reverse(Acc), Forms)
     end.
@@ -944,7 +929,7 @@ xa_mpp_split(Forms, Acc) ->
 xa_mpp_no_mods_p(Forms) ->
     case al_null((is_list(Forms) andalso Forms =/= [])) of
         true -> true;
-        false -> case (xa_mpm_head(al_car(Forms)) =:= "module") of
+        false -> case (xa_mpat_hn(al_car(Forms)) =:= "module") of
             true -> nil;
             false -> xa_mpp_no_mods_p(al_cdr(Forms))
         end
@@ -977,7 +962,7 @@ xa_mpp_hdrs(Hdrs, Mset, Acc) ->
             xa_mpp_hdrs(
                 al_cdr(Hdrs),
                 Mset,
-                al_cons(case (xa_mpm_head(F) =:= "export") of
+                al_cons(case (xa_mpat_hn(F) =:= "export") of
                     true -> al_cons(al_car(F), xa_mpp_drop_syms(al_cdr(F), Mset, nil));
                     false -> F
                 end, Acc)
@@ -1245,7 +1230,7 @@ xa_mod_flat_decl_p(Forms, Owners) ->
 
 %% Whether one form declares a `struct`, `data`, `trait` or `impl` owned by a module of `owners`.
 xa_mod_decl_owner_p(F, Owners) ->
-    Hn = xa_mpm_head(F),
+    Hn = xa_mpat_hn(F),
     Hdr = case al_truthy(xa_str_in(Hn, "struct", "defstruct", "data", "trait", "impl")) of
         true -> xa_list_nth_safe(F, 1);
         false -> nil
@@ -1323,13 +1308,13 @@ xa_umac_chk_trait_names(Forms, Unqual) ->
         true -> true;
         false ->
             F0 = al_car(Forms),
-            F = case ((xa_mpm_head(F0) =:= "__xa_mod_top") andalso
+            F = case ((xa_mpat_hn(F0) =:= "__xa_mod_top") andalso
                 al_pairp(al_cdr(F0)) andalso
                 al_pairp(al_cdr(al_cdr(F0)))) of
                 true -> al_nth(2, F0);
                 false -> F0
             end,
-            Hdr = case ((xa_mpm_head(F) =:= "trait") andalso al_pairp(al_cdr(F))) of
+            Hdr = case ((xa_mpat_hn(F) =:= "trait") andalso al_pairp(al_cdr(F))) of
                 true -> al_nth(1, F);
                 false -> nil
             end,
@@ -1420,15 +1405,8 @@ xa_xme_vec_p(X) ->
 %% Return the vector's elements in source order regardless of its representation.
 xa_xme_vec_elems(X) ->
     case (is_tuple(X) andalso element(1, X) =:= al_vec) of
-        true -> xa_xme_raw_elems(X, al_wrap((al_len(X) - 1)), nil);
+        true -> xa_be_wasm_caps_push_vec(X, al_wrap((al_len(X) - 1)), nil);
         false -> al_cdr(X)
-    end.
-
-%% Build the sequence of children without recursion on vector depth.
-xa_xme_raw_elems(X, I, Acc) ->
-    case (I < 0) of
-        true -> Acc;
-        false -> xa_xme_raw_elems(X, al_wrap((I - 1)), al_cons(al_at(X, I), Acc))
     end.
 
 %% Search only as far as AIR's identity bucket window, keeping the cost bounded even for identical contents.
@@ -1504,13 +1482,6 @@ xa_xme_restore_aliases(Forms, Aliases) ->
             )
     end.
 
-%% Schedule vector children from right to left so the explicit worklist visits them in source order.
-xa_xme_restore_kids(Rev, Stk) ->
-    case (Rev =:= nil orelse Rev =:= []) of
-        true -> Stk;
-        false -> xa_xme_restore_kids(al_cdr(Rev), al_cons(al_cons(0, al_car(Rev)), Stk))
-    end.
-
 %% Rebuild just the paths to aliases, retaining the first vector object for each referenced ordinal.
 xa_xme_restore_loop(Stk, Vals, I, Pending, Saved) ->
     case (Stk =:= nil orelse Stk =:= []) of
@@ -1573,7 +1544,7 @@ xa_xme_restore_loop(Stk, Vals, I, Pending, Saved) ->
                         true -> Kids_1 = xa_xme_vec_elems(X),
                         Resume = al_cons([2 | [I, X, Kids_1]], Rest),
                         xa_xme_restore_loop(
-                            xa_xme_restore_kids(lists:reverse(Kids_1), Resume),
+                            xa_ref_ctr_acyc_push(lists:reverse(Kids_1), Resume),
                             Vals,
                             al_wrap((I + 1)),
                             Pending,
@@ -2052,13 +2023,6 @@ xa_obj_fs_air_closure(Todo, Idx, FnLblMap, Vis) ->
                             end
                     end
             end
-    end.
-
-% local
-xa_obj_fs_merge_keys(Ks, Dst) ->
-    case (Ks =:= nil orelse Ks =:= []) of
-        true -> Dst;
-        false -> xa_obj_fs_merge_keys(al_cdr(Ks), al_put(Dst, al_car(Ks), true))
     end.
 
 % local
@@ -2777,7 +2741,7 @@ xa_obj_fs_x64_tramp(D, Flbl, Idx, FnLblMap, Td, Need) ->
                     al_cons(xa_append_fast(
     [[18, 5], [9, Flbl], [19, 5]],
     xa_append_fast(xa_be_x64_leaf_ret_conv(RetTy), [[21]])
-), xa_obj_fs_merge_keys(maps:keys(Cl), Need))
+), xa_obj_x64_str_set(maps:keys(Cl), Need))
             end
         end
     end,
@@ -3075,21 +3039,6 @@ xa_obj_fs_a64_inst_ok_p(Ins) ->
             (not (al_nth(4, Ins) =:= 28)));
         otherwise -> nil;
         _ -> nil
-    end.
-
-% local
-xa_obj_fs_a64_local_defs(Xs, M) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> M;
-        false ->
-            Ins = al_car(Xs),
-            xa_obj_fs_a64_local_defs(
-                al_cdr(Xs),
-                case ((is_list(Ins) andalso Ins =/= []) andalso (al_car(Ins) =:= lbl)) of
-                    true -> al_put(M, al_nth(1, Ins), true);
-                    false -> M
-                end
-            )
     end.
 
 % local
@@ -3587,7 +3536,7 @@ xa_obj_fs_a64_strip_fn(Ir, Need) ->
         false ->
             Flbl = al_nth(1, al_car(Ir)),
             Body = xa_obj_fs_a64_strip_loop(al_cdr(Ir), nil),
-            CodeOk = xa_obj_fs_a64_local_defs(Ir, Need),
+            CodeOk = xa_obj_a64_label_set(Ir, Need),
             Blks = xa_obj_fs_a64_split_blks(Body, Flbl, nil, nil),
             Bmap = xa_be_x64_leaf_blk_map(Blks, #{}),
             Nmap = xa_be_x64_leaf_next_map(Blks, #{}),
@@ -3629,7 +3578,7 @@ xa_obj_fs_a64_tramp(D, Flbl, Idx, FnLblMap, Need) ->
             end,
             case (Cl =:= nil orelse Cl =:= []) of
                 true -> nil;
-                false -> al_cons(xa_append_fast([['stp-pre', 29, 30, 31, -2], [bl, Flbl], ['ldp-post', 29, 30, 31, 2]], Rc), xa_obj_fs_merge_keys(maps:keys(Cl), Need))
+                false -> al_cons(xa_append_fast([['stp-pre', 29, 30, 31, -2], [bl, Flbl], ['ldp-post', 29, 30, 31, 2]], Rc), xa_obj_x64_str_set(maps:keys(Cl), Need))
             end
         end
     end,
@@ -3769,7 +3718,7 @@ xa_obj_build_a64_freestanding_ir(Lmod1, Cmod0, TopFn, Exps, Exts, Cbs, LibPfx, F
     HelpIr = xa_obj_fs_a64_emit_helpers(UIrs, al_cdr(Tr), nil),
     CodeAll = xa_append_fast(xa_obj_fs_a64_lifecycle(LibPfx), xa_append_fast(al_car(Tr), HelpIr)),
     DataAll = xa_be_a64_x86data_to_a64_loop(xa_obj_fs_data_x64(), nil),
-    DefM = xa_obj_fs_a64_local_defs(DataAll, xa_obj_fs_a64_local_defs(CodeAll, #{})),
+    DefM = xa_obj_a64_label_set(DataAll, xa_obj_a64_label_set(CodeAll, #{})),
     ExtSyms = xa_obj_fs_a64_ext_refs(CodeAll, DefM, nil),
     _Z = case (ExtSyms =:= nil orelse ExtSyms =:= []) of
         true -> true;

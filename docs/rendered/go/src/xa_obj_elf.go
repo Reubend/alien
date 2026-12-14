@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 135 fns, 0 structs | 1 effectful]
+// [Alien pure view (go) | 133 fns, 0 structs | 1 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -474,27 +474,9 @@ func xaObjElfPushU64(v any, acc any) any {
 	}
 }
 
-// Emit n zero bytes onto reversed byte accumulator.
-func xaObjElfPushZeros(n any, acc any) any {
-	if (n <= 0) {
-		return acc
-	} else {
-		return xaObjElfPushZeros(alWrap((n - 1)), alCons(0, acc))
-	}
-}
-
-// Push ASCII/raw bytes of string s onto reversed byte accumulator, optionally followed by a NUL terminator.
-func xaObjElfPushStrLoop(s any, i any, n any, acc any) any {
-	if (i >= n) {
-		return acc
-	} else {
-		return xaObjElfPushStrLoop(s, alWrap((i + 1)), n, alCons(alAt(s, i), acc))
-	}
-}
-
 // Push string bytes with a trailing NUL byte onto reversed byte accumulator.
 func xaObjElfPushCstr(s any, acc any) any {
-	return alCons(0, xaObjElfPushStrLoop(s, 0, alLen(s), acc))
+	return alCons(0, xaObjUnpackStr(s, 0, alLen(s), acc))
 }
 
 // Close a reversed block of small byte strings into one string pushed onto the reversed done list (no-op when empty).
@@ -856,7 +838,7 @@ func xaObjElfPushEhdr(eMachine any, shoff any, shnum any, shstrndx any, acc any)
 	__th_7 := alCons(1, __th_6)
 	__th_8 := alCons(1, __th_7)
 	__th_9 := alCons(0, __th_8)
-	__th_10 := xaObjElfPushZeros(8, __th_9)
+	__th_10 := xaGcdZeros(8, __th_9)
 	__th_11 := xaObjElfPushU16(1, __th_10)
 	__th_12 := xaObjElfPushU16(eMachine, __th_11)
 	__th_13 := xaObjElfPushU32(1, __th_12)
@@ -1029,7 +1011,6 @@ func xaObjHasBssGlobalP(gdefs any) any {
 }
 
 // Drop the first `n` elements of list `xs`.
-// local
 func xaObjBssDrop(xs any, n any) any {
 	if ((n <= 0) || (xs == nil)) {
 		return xs
@@ -1956,7 +1937,6 @@ func xaFfiCstrParsePrologue(xs any) any {
 }
 
 // Extract just the register numbers from `saved-pairs` `((reg . off) ...)`.
-// local
 func xaFfiCstrSavedRegs(pairs any, acc any) any {
 	if (pairs == nil) {
 		return acc

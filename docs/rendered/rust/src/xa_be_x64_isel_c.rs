@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 45 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 44 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -76,17 +76,6 @@ pub fn xa_be_x64_wide_tys_p(ts: Val) -> Val {
     }
 }
 
-/// Whether any (name type) destination has a 256-bit vector type.
-pub fn xa_be_x64_wide_dsts_p(ds: Val) -> Val {
-    if (!pairp(ds)) {
-        None
-    } else if al_truthy(&(xa_be_x64_wide_ty_p(xa_air_v_dst_type(head(ds))))) {
-        true
-    } else {
-        xa_be_x64_wide_dsts_p(tail(ds))
-    }
-}
-
 /// Whether an AIR-L instruction op transfers values through the call ABI (arguments in registers or gs:[512..]).
 pub fn xa_be_x64_call_op_p(opstr: Val) -> Val {
     (
@@ -149,7 +138,7 @@ pub fn xa_be_x64_wide_abi_insts(insts: Val, i: Val, n: Val, valtbl: Val) -> Val 
         let ins = xa_air_v_inst_at(insts, i);
         let opstr = xa_air_inst_op(ins).to_string();
         if (al_truthy(&(xa_be_x64_call_op_p(opstr))) &&
-            (al_truthy(&(xa_be_x64_wide_dsts_p(xa_air_inst_dsts(ins)))) ||
+            (al_truthy(&(xa_be_x64_wide_params_p(xa_air_inst_dsts(ins)))) ||
                 al_truthy(&(xa_be_x64_wide_ops_p(xa_air_inst_args(ins), valtbl))))) {
             concat("a ", concat(opstr, " argument or result"))
         } else {
@@ -163,7 +152,7 @@ pub fn xa_be_x64_cas64_p(ins: Val) -> Val {
     let args = xa_air_inst_args(ins);
     let dsts = xa_air_inst_dsts(ins);
     let has_ty = (pairp(args) && al_eq(xa_air_v_op_tag(head(args)), sym("imm-type")));
-    let mty = (if al_truthy(&(has_ty)) { xa_air_v_op_arg1(head(args)).to_string() } else { (if pairp(dsts) { xa_air_v_dst_type(head(dsts)).to_string() } else { "i64" }) });
+    let mty = (if al_truthy(&(has_ty)) { xa_air_v_op_arg1(head(args)).to_string() } else { (if pairp(dsts) { xa_air_v_param_type(head(dsts)).to_string() } else { "i64" }) });
     (!((mty == "b1") || (mty == "i8") || (mty == "i16") || (mty == "i32") || (mty == "f32")))
 }
 
@@ -244,7 +233,7 @@ pub fn xa_be_x64_lower_inst_op(ins: Val, ipos: Val, air_fn: Val, ctx: Vec<Val>, 
     let valtbl = xa_air_fn_valtbl(air_fn);
     let has_d0 = pairp(dsts);
     let d0 = (if al_truthy(&(has_d0)) { head(dsts) } else { None });
-    let d0_ty = (if al_truthy(&(has_d0)) { xa_air_v_dst_type(d0) } else { "val" });
+    let d0_ty = (if al_truthy(&(has_d0)) { xa_air_v_param_type(d0) } else { "val" });
     let d0_xloc = if al_truthy(&(has_d0)) {
         xa_be_x64_vreg_loc(xa_air_v_dst_name(d0), loc_map, vmap, fr)
     } else {

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 106 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 102 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -16,67 +16,39 @@ fn al_truthy<T: AlienTruthy + ?Sized>(x: &T) -> bool { x.is_alien_truthy() }
 fn al_div(a: i64, b: i64) -> i64 { let q = a / b; if a % b != 0 && ((a < 0) != (b < 0)) { q - 1 } else { q } } // floored
 fn al_mod(a: i64, b: i64) -> i64 { let m = a % b; if m != 0 && ((m < 0) != (b < 0)) { m + b } else { m } } // floored
 
-/// Pack a list of byte integers into a raw byte string.
-// local
-fn xa_r5x_bytes(bs: Val, acc: Val) -> Val {
-    if bs.is_none() {
-        bytes_concat(reverse(acc))
-    } else {
-        xa_r5x_bytes(tail(bs), cons(bytes_byte(head(bs)), acc))
-    }
-}
-
 /// Emit raw x86-64 machine-code bytes onto an xa-asm accumulator.
 // local
 fn xa_r5x_raw(acc: Val, bs: Val) -> Val {
-    xa_asm(acc, ascii(xa_r5x_bytes(bs, None)))
-}
-
-/// Compute optional REX prefix (0 if unneeded) for (reg, rm).
-// local
-fn xa_r5x_rex(reg: Val, rm: Val) -> Val {
-    let r = (if (reg >= 8) { 4 } else { 0 });
-    let b = (if (rm >= 8) { 1 } else { 0 });
-    if ((r == 0) && (b == 0)) {
-        0
-    } else {
-        (64 + r + b)
-    }
-}
-
-/// Compute reg-reg ModRM byte.
-// local
-fn xa_r5x_mrm(reg: Val, rm: Val) -> Val {
-    (192 + (al_mod(reg, 8) * 8) + al_mod(rm, 8))
+    xa_asm(acc, ascii(xa_md_bytes_loop(bs, None)))
 }
 
 /// Emit legacy `66 [REX] 0F opc dst, src` (reg-reg).
 pub fn xa_r5x_sse2(acc: Val, opc: Val, dst: Val, src: Val) -> Val {
-    let rex = xa_r5x_rex(dst, src);
-    let m = xa_r5x_mrm(dst, src);
+    let rex = xa_md_rex(dst, src);
+    let m = xa_md_modrm(dst, src);
     xa_r5x_raw(acc, (if (rex == 0) { vec![102, 15, opc, m] } else { vec![102, rex, 15, opc, m] }))
 }
 
 /// Emit legacy `66 [REX] 0F 38 opc dst, src` (SSSE3 reg-reg, e.g. pshufb=0, pabsw=29).
 // local
 fn xa_r5x_sse38(acc: Val, opc: Val, dst: Val, src: Val) -> Val {
-    let rex = xa_r5x_rex(dst, src);
-    let m = xa_r5x_mrm(dst, src);
+    let rex = xa_md_rex(dst, src);
+    let m = xa_md_modrm(dst, src);
     xa_r5x_raw(acc, (if (rex == 0) { vec![102, 15, 56, opc, m] } else { vec![102, rex, 15, 56, opc, m] }))
 }
 
 /// Emit legacy `66 [REX.B] 0F opc /ext dst, imm8` (e.g. psrlw=113/2, psraw=113/4, psrad=114/4).
 // local
 fn xa_r5x_sse_imm(acc: Val, opc: Val, ext: Val, dst: Val, imm: Val) -> Val {
-    let rex = xa_r5x_rex(0, dst);
-    let m = xa_r5x_mrm(ext, dst);
+    let rex = xa_md_rex(0, dst);
+    let m = xa_md_modrm(ext, dst);
     xa_r5x_raw(acc, (if (rex == 0) { vec![102, 15, opc, m, imm] } else { vec![102, rex, 15, opc, m, imm] }))
 }
 
 /// Emit legacy `pfx [REX] 0F opc xmm/[base + disp8]` (base != rsp/rbp/r12/r13; disp=0 uses mod=0).
 // local
 fn xa_r5x_xmm_mem(acc: Val, pfx: Val, opc: Val, xmm: Val, base: Val, disp: Val) -> Val {
-    let rex = xa_r5x_rex(xmm, base);
+    let rex = xa_md_rex(xmm, base);
     let m0 = ((al_mod(xmm, 8) * 8) + al_mod(base, 8));
     let d = al_mod((disp + 256), 256);
     let m = (if (disp == 0) { m0 } else { (64 + m0) });
@@ -114,7 +86,7 @@ pub fn xa_r5x_movq_mx(acc: Val, base: Val, disp: Val, xmm: Val) -> Val {
 /// Emit exact 16-bit store `mov [base + disp8], r16` (r < 8, base != rsp/rbp/r12/r13).
 // local
 fn xa_r5x_st16(acc: Val, base: Val, disp: Val, r: Val) -> Val {
-    let rex = xa_r5x_rex(r, base);
+    let rex = xa_md_rex(r, base);
     let m0 = ((al_mod(r, 8) * 8) + al_mod(base, 8));
     let d = al_mod((disp + 256), 256);
     if (disp == 0) {
@@ -779,7 +751,7 @@ fn xa_r5x_vex(acc: Val, mmmmm: Val, w: Val, l: Val, vvvv: Val, opc: Val, reg: Va
     let b_inv = (if (rm >= 8) { 0 } else { 32 });
     let b1 = (r_inv + 64 + b_inv + mmmmm);
     let b2 = ((w * 128) + ((15 - vvvv) * 8) + (l * 4) + 1);
-    let m = xa_r5x_mrm(reg, rm);
+    let m = xa_md_modrm(reg, rm);
     xa_r5x_raw(acc, (if (imm < 0) { vec![196, b1, b2, opc, m] } else { vec![196, b1, b2, opc, m, imm] }))
 }
 
@@ -4068,8 +4040,7 @@ fn xa_r5x_tr8x8_i16(acc: Val, src_off: Val, dst_off: Val) -> Val {
 }
 
 /// Pack two signed 16-bit constants (a, b) into one 32-bit word for pmaddwd splat.
-// local
-fn xa_r5x_p16(a: Val, b: Val) -> Val {
+pub fn xa_r5x_p16(a: Val, b: Val) -> Val {
     (al_mod((a + 65536), 65536) + (al_mod((b + 65536), 65536) * 65536))
 }
 
@@ -4988,16 +4959,6 @@ pub fn xa_r5x_lpf_vstore_mb(acc: Val, r: Val) -> Val {
     }
 }
 
-/// Convert a list of byte integers (0..255) into a packed byte string for static data emission.
-// local
-fn xa_r5x_bytes_str(bs: Val, acc: Val) -> Val {
-    if bs.is_none() {
-        bytes_concat(reverse(acc))
-    } else {
-        xa_r5x_bytes_str(tail(bs), cons(bytes_byte(head(bs)), acc))
-    }
-}
-
 /// Repeat byte `b` 16 times onto `acc` for static 128-bit SIMD constant tables.
 // local
 fn xa_r5v_rep16(b: Val, k: Val, acc: Val) -> Val {
@@ -5012,7 +4973,7 @@ fn xa_r5v_rep16(b: Val, k: Val, acc: Val) -> Val {
 // local
 fn xa_r5v_lpf_consts_str(bs: Val, acc: Val) -> Val {
     if bs.is_none() {
-        xa_r5x_bytes_str(reverse(acc), None)
+        xa_md_bytes_loop(reverse(acc), None)
     } else {
         xa_r5v_lpf_consts_str(tail(bs), xa_r5v_rep16(head(bs), 0, acc))
     }
@@ -5026,264 +4987,267 @@ pub fn xa_r5x_vp8_p4_shuf_data(cmod: Val) -> Val {
     let __th_4 = xa_cmod_emit_data(
         vec![
             48,
-            xa_r5x_bytes_str(vec![
-                5,
-                6,
-                7,
-                8,
-                5,
-                6,
-                7,
-                8,
-                5,
-                6,
-                7,
-                8,
-                5,
-                6,
-                7,
-                8,
-                128,
-                128,
-                128,
-                128,
-                128,
-                128,
-                128,
-                128,
-                128,
-                128,
-                128,
-                128,
-                128,
-                128,
-                128,
-                128,
-                3,
-                3,
-                3,
-                3,
-                2,
-                2,
-                2,
-                2,
-                1,
-                1,
-                1,
-                1,
-                0,
-                0,
-                0,
-                0,
-                128,
-                128,
-                128,
-                128,
-                128,
-                128,
-                128,
-                128,
-                128,
-                128,
-                128,
-                128,
-                128,
-                128,
-                128,
-                128,
-                4,
-                5,
-                6,
-                7,
-                3,
-                4,
-                5,
-                6,
-                2,
-                3,
-                4,
-                5,
-                1,
-                2,
-                3,
-                4,
-                128,
-                128,
-                128,
-                128,
-                128,
-                128,
-                128,
-                128,
-                128,
-                128,
-                128,
-                128,
-                128,
-                128,
-                128,
-                128,
-                128,
-                128,
-                128,
-                128,
-                4,
-                5,
-                6,
-                7,
-                3,
-                128,
-                128,
-                128,
-                2,
-                4,
-                5,
-                6,
-                5,
-                6,
-                7,
-                8,
-                128,
-                128,
-                128,
-                128,
-                128,
-                5,
-                6,
-                7,
-                128,
-                128,
-                128,
-                128,
-                6,
-                7,
-                8,
-                9,
-                7,
-                8,
-                9,
-                10,
-                8,
-                9,
-                10,
-                11,
-                9,
-                10,
-                11,
-                12,
-                128,
-                128,
-                128,
-                128,
-                128,
-                128,
-                128,
-                128,
-                128,
-                128,
-                128,
-                128,
-                128,
-                128,
-                128,
-                128,
-                128,
-                128,
-                128,
-                128,
-                6,
-                7,
-                8,
-                9,
-                128,
-                128,
-                128,
-                10,
-                7,
-                8,
-                9,
-                11,
-                6,
-                7,
-                8,
-                9,
-                128,
-                128,
-                128,
-                128,
-                7,
-                8,
-                9,
-                128,
-                128,
-                128,
-                128,
-                128,
-                128,
-                4,
-                5,
-                6,
-                128,
-                3,
-                128,
-                4,
-                128,
-                2,
-                128,
-                3,
-                128,
-                1,
-                128,
-                2,
-                4,
-                128,
-                128,
-                128,
-                3,
-                128,
-                4,
-                128,
-                2,
-                128,
-                3,
-                128,
-                1,
-                128,
-                2,
-                128,
-                128,
-                2,
-                128,
-                1,
-                128,
-                1,
-                128,
-                0,
-                128,
-                0,
-                128,
-                128,
-                128,
-                128,
-                128,
-                128,
-                3,
-                128,
-                2,
-                128,
-                2,
-                128,
-                1,
-                128,
-                1,
-                128,
-                0,
-                0,
-                0,
-                0,
-                0,
-                0
-            ], None)
+            xa_md_bytes_loop(
+                vec![
+                    5,
+                    6,
+                    7,
+                    8,
+                    5,
+                    6,
+                    7,
+                    8,
+                    5,
+                    6,
+                    7,
+                    8,
+                    5,
+                    6,
+                    7,
+                    8,
+                    128,
+                    128,
+                    128,
+                    128,
+                    128,
+                    128,
+                    128,
+                    128,
+                    128,
+                    128,
+                    128,
+                    128,
+                    128,
+                    128,
+                    128,
+                    128,
+                    3,
+                    3,
+                    3,
+                    3,
+                    2,
+                    2,
+                    2,
+                    2,
+                    1,
+                    1,
+                    1,
+                    1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    128,
+                    128,
+                    128,
+                    128,
+                    128,
+                    128,
+                    128,
+                    128,
+                    128,
+                    128,
+                    128,
+                    128,
+                    128,
+                    128,
+                    128,
+                    128,
+                    4,
+                    5,
+                    6,
+                    7,
+                    3,
+                    4,
+                    5,
+                    6,
+                    2,
+                    3,
+                    4,
+                    5,
+                    1,
+                    2,
+                    3,
+                    4,
+                    128,
+                    128,
+                    128,
+                    128,
+                    128,
+                    128,
+                    128,
+                    128,
+                    128,
+                    128,
+                    128,
+                    128,
+                    128,
+                    128,
+                    128,
+                    128,
+                    128,
+                    128,
+                    128,
+                    128,
+                    4,
+                    5,
+                    6,
+                    7,
+                    3,
+                    128,
+                    128,
+                    128,
+                    2,
+                    4,
+                    5,
+                    6,
+                    5,
+                    6,
+                    7,
+                    8,
+                    128,
+                    128,
+                    128,
+                    128,
+                    128,
+                    5,
+                    6,
+                    7,
+                    128,
+                    128,
+                    128,
+                    128,
+                    6,
+                    7,
+                    8,
+                    9,
+                    7,
+                    8,
+                    9,
+                    10,
+                    8,
+                    9,
+                    10,
+                    11,
+                    9,
+                    10,
+                    11,
+                    12,
+                    128,
+                    128,
+                    128,
+                    128,
+                    128,
+                    128,
+                    128,
+                    128,
+                    128,
+                    128,
+                    128,
+                    128,
+                    128,
+                    128,
+                    128,
+                    128,
+                    128,
+                    128,
+                    128,
+                    128,
+                    6,
+                    7,
+                    8,
+                    9,
+                    128,
+                    128,
+                    128,
+                    10,
+                    7,
+                    8,
+                    9,
+                    11,
+                    6,
+                    7,
+                    8,
+                    9,
+                    128,
+                    128,
+                    128,
+                    128,
+                    7,
+                    8,
+                    9,
+                    128,
+                    128,
+                    128,
+                    128,
+                    128,
+                    128,
+                    4,
+                    5,
+                    6,
+                    128,
+                    3,
+                    128,
+                    4,
+                    128,
+                    2,
+                    128,
+                    3,
+                    128,
+                    1,
+                    128,
+                    2,
+                    4,
+                    128,
+                    128,
+                    128,
+                    3,
+                    128,
+                    4,
+                    128,
+                    2,
+                    128,
+                    3,
+                    128,
+                    1,
+                    128,
+                    2,
+                    128,
+                    128,
+                    2,
+                    128,
+                    1,
+                    128,
+                    1,
+                    128,
+                    0,
+                    128,
+                    0,
+                    128,
+                    128,
+                    128,
+                    128,
+                    128,
+                    128,
+                    3,
+                    128,
+                    2,
+                    128,
+                    2,
+                    128,
+                    1,
+                    128,
+                    1,
+                    128,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                ],
+                None
+            )
         ],
         __th_3
     );
@@ -5296,7 +5260,7 @@ pub fn xa_r5x_vp8_p4_shuf_data(cmod: Val) -> Val {
     let __th_8 = xa_cmod_emit_data(
         vec![
             48,
-            xa_r5x_bytes_str(vec![4, 6, 6, 2, 37, 39, 39, 35, 69, 71, 71, 67, 101, 103, 103, 99], None)
+            xa_md_bytes_loop(vec![4, 6, 6, 2, 37, 39, 39, 35, 69, 71, 71, 67, 101, 103, 103, 99], None)
         ],
         __th_7
     );
@@ -5304,72 +5268,75 @@ pub fn xa_r5x_vp8_p4_shuf_data(cmod: Val) -> Val {
     xa_cmod_emit_data(
         vec![
             48,
-            xa_r5x_bytes_str(vec![
-                0,
-                0,
-                0,
-                0,
-                0,
-                0,
-                0,
-                0,
-                1,
-                128,
-                128,
-                128,
-                128,
-                128,
-                128,
-                128,
-                1,
-                2,
-                4,
-                8,
-                16,
-                32,
-                64,
-                128,
-                1,
-                0,
-                0,
-                0,
-                0,
-                0,
-                0,
-                0,
-                11,
-                11,
-                11,
-                11,
-                11,
-                11,
-                11,
-                11,
-                11,
-                11,
-                11,
-                11,
-                11,
-                11,
-                11,
-                11,
-                4,
-                0,
-                4,
-                0,
-                4,
-                0,
-                4,
-                0,
-                4,
-                0,
-                4,
-                0,
-                4,
-                0,
-                4,
-                0
-            ], None)
+            xa_md_bytes_loop(
+                vec![
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    1,
+                    128,
+                    128,
+                    128,
+                    128,
+                    128,
+                    128,
+                    128,
+                    1,
+                    2,
+                    4,
+                    8,
+                    16,
+                    32,
+                    64,
+                    128,
+                    1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    11,
+                    11,
+                    11,
+                    11,
+                    11,
+                    11,
+                    11,
+                    11,
+                    11,
+                    11,
+                    11,
+                    11,
+                    11,
+                    11,
+                    11,
+                    11,
+                    4,
+                    0,
+                    4,
+                    0,
+                    4,
+                    0,
+                    4,
+                    0,
+                    4,
+                    0,
+                    4,
+                    0,
+                    4,
+                    0,
+                    4,
+                    0
+                ],
+                None
+            )
         ],
         __th_9
     )

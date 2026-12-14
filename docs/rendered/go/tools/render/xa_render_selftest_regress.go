@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 79 fns, 0 structs | 36 effectful]
+// [Alien pure view (go) | 82 fns, 0 structs | 36 effectful]
 // effects: sys-exec=14
 package alien
 
@@ -4366,6 +4366,41 @@ func xarStRenderMalformed() any {
 	)
 }
 
+// Build a D-deep nested form `open...open + leaf + close...close` in O(D) for deep-nesting renderer tests.
+// local
+func xarStNestSrc(open string, d int64, leaf string, close_2 string, pfxs XarStrlist, sfxs XarStrlist) string {
+	if (d <= 0) {
+		return bytesConcat(xarChainRevAppend(pfxs, alCons(leaf, sfxs)))
+	} else {
+		return xarStNestSrc(open, alWrap((d - 1)), leaf, close_2, alCons(open, pfxs), alCons(close_2, sfxs))
+	}
+}
+
+// Render SRC across every language in LANGS and verify each succeeds cleanly with non-empty output.
+// local
+func xarStDeepAllLangsOk(src string, forms any, langs XarStrlist) bool {
+	if (langs == nil) {
+		return true
+	} else {
+		out := xarStMRs(src, forms, alHead(langs), nil)
+		return (stringp(out) && (alLen(out) > 0) && alTruthy(xarStDeepAllLangsOk(src, forms, alTail(langs))))
+	}
+}
+
+// Verify 4000-deep then-nested `if` and 1500-deep nested `cond` render in O(1) stack & O(N) time across all 9 backends.
+// local
+func xarStDeepIfcondOk() bool {
+	langs := []any{"py", "js", "ts", "rust", "go", "cpp", "swift", "kotlin", "erl"}
+	sIf := alCat("(def f (x) ", xarStNestSrc("(if x ", 4000, "1", " 0)", nil, nil), ")\n")
+	sCd := alCat("(def f (x) ", xarStNestSrc("(cond (x ", 1500, "1", ") (t 0))", nil, nil), ")\n")
+	pIf := xarParseLisp(sIf)
+	pCd := xarParseLisp(sCd)
+	return (alTruthy(alHead(pIf)) &&
+		alTruthy(alHead(pCd)) &&
+		alTruthy(xarStDeepAllLangsOk(sIf, alTail(pIf), langs)) &&
+		alTruthy(xarStDeepAllLangsOk(sCd, alTail(pCd), langs)))
+}
+
 // Verify slash-containing trait/method names render cleanly across Py/TS/Rust/Go/C++20 and `xar-strip-blk-cmts` handles edge cases in O(N).
 // local
 func xarStSlashTraitAndStripOk() bool {
@@ -4381,6 +4416,7 @@ func xarStSlashTraitAndStripOk() bool {
 		alEqual(xarStripBlkCmts("  /* c1 */  b"), "  b") &&
 		alEqual(xarStripBlkCmts("a /* unclosed"), "a /* unclosed"))
 	return (alTruthy(stOk) &&
+		alTruthy(xarStDeepIfcondOk()) &&
 		alTruthy(xarHasAll(py, "class M__SStarDivA[A](Protocol):", "class TopStarDivTr[A](Protocol):")) &&
 		alTruthy(xarHasAll(
 			ts,

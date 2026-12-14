@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 256 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 252 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -126,15 +126,7 @@ function xaBeLeafIvFloor8(x) {
 
 /** Smallest 2^k - 1 >= max(a, b) for non-negative a, b (`bit_ceil_mask`). */
 function xaBeLeafIvBcm(a, b) {
-  return xaBeLeafIvBcmLoop(xaBeLeafIvMax(a, b), 0n);
-}
-
-function xaBeLeafIvBcmLoop(m, acc) {
-  if ((m <= acc)) {
-    return acc;
-  } else {
-    return xaBeLeafIvBcmLoop(m, ((acc * 2n) + 1n));
-  }
+  return xaAirOptKbCoverLoop(xaBeLeafIvMax(a, b), 0n);
 }
 
 /** Put every `key value` pair of the flat list kvs into map m. */
@@ -632,26 +624,22 @@ function xaBeLeafIvXfer(op, a, b, oa, ob, sty) {
   } else if ((al_equal(op, "l.ctz") || al_equal(op, "l.clz"))) {
     if ((!(al_equal(sty, "i64") && vecp(a)))) {
       return xaBeLeafIvTop();
+    } else if (((xaBeLeafIvUlo(a) === 0n) && (xaBeLeafIvUhi(a) === 0n))) {
+      return xaBeLeafIvConst(64n);
+    } else if (((xaBeLeafIvUlo(a) >= 1n) || (xaBeLeafIvHi(a) < 0n))) {
+      return xaBeLeafIvNorm(0n, 63n, 0n, 63n, null);
     } else {
-      if (((xaBeLeafIvUlo(a) === 0n) && (xaBeLeafIvUhi(a) === 0n))) {
-        return xaBeLeafIvConst(64n);
-      } else if (((xaBeLeafIvUlo(a) >= 1n) || (xaBeLeafIvHi(a) < 0n))) {
-        return xaBeLeafIvNorm(0n, 63n, 0n, 63n, null);
-      } else {
-        return xaBeLeafIvNorm(0n, 64n, 0n, 64n, null);
-      }
+      return xaBeLeafIvNorm(0n, 64n, 0n, 64n, null);
     }
   } else if (al_equal(op, "l.popcnt")) {
     if ((!(al_equal(sty, "i64") && vecp(a)))) {
       return xaBeLeafIvTop();
+    } else if (((xaBeLeafIvUlo(a) === 0n) && (xaBeLeafIvUhi(a) === 0n))) {
+      return xaBeLeafIvConst(0n);
+    } else if (((xaBeLeafIvUlo(a) >= 1n) || (xaBeLeafIvHi(a) < 0n))) {
+      return xaBeLeafIvNorm(1n, 64n, 1n, 64n, null);
     } else {
-      if (((xaBeLeafIvUlo(a) === 0n) && (xaBeLeafIvUhi(a) === 0n))) {
-        return xaBeLeafIvConst(0n);
-      } else if (((xaBeLeafIvUlo(a) >= 1n) || (xaBeLeafIvHi(a) < 0n))) {
-        return xaBeLeafIvNorm(1n, 64n, 1n, 64n, null);
-      } else {
-        return xaBeLeafIvNorm(0n, 64n, 0n, 64n, null);
-      }
+      return xaBeLeafIvNorm(0n, 64n, 0n, 64n, null);
     }
   } else if (al_equal(op, "l.zext")) {
     const w = xaBeLeafIvWidth(sty);
@@ -909,7 +897,7 @@ function xaBeLeafIvCfgBlks(blks, b, nb, bi, c) {
     const blk = xaAirVBlkAt(blks, b);
     const bps = xaAirBlkParams(blk);
     const ty1 = xaBeLeafIvCfgBpTys(bps, (c.get("ty") ?? null), new Map(), al_bool((b === 0n)));
-    const pb1 = xaBeLeafIvCfgPblks(bps, b, (c.get("pblk") ?? null));
+    const pb1 = xaAirOptJtParamsPut(bps, b, (c.get("pblk") ?? null));
     const ii = (
       al_eq(ty1, sym("fail"))
         ? sym("fail")
@@ -926,15 +914,6 @@ function xaBeLeafIvCfgBlks(blks, b, nb, bi, c) {
     } else {
       return xaBeLeafIvCfgBlks(blks, al_wrap((b + 1n)), nb, bi, mapPut(mapPut(mapPut(mapPut(mapPut(c, "ins", head(ii)), "ty", tail(ii)), "pblk", pb1), "succ", head(e)), "pred", tail(e)));
     }
-  }
-}
-
-/** Record `param-name -> defining block index` for every block parameter (including block 0 and spliced headers). */
-function xaBeLeafIvCfgPblks(ps, b, m) {
-  if ((ps === null)) {
-    return m;
-  } else {
-    return xaBeLeafIvCfgPblks(tail(ps), b, mapPut(m, xaAirVParamName(head(ps)), b));
   }
 }
 
@@ -971,7 +950,7 @@ function xaBeLeafIvCfgDsts(ds, b, ins, im, ty) {
   } else if (((xaAirVDstName(head(ds)) === null) || ty.has(xaAirVDstName(head(ds))))) {
     return sym("fail");
   } else {
-    return xaBeLeafIvCfgDsts(tail(ds), b, ins, mapPut(im, xaAirVDstName(head(ds)), cons(b, ins)), mapPut(ty, xaAirVDstName(head(ds)), al_str(xaAirVDstType(head(ds)))));
+    return xaBeLeafIvCfgDsts(tail(ds), b, ins, mapPut(im, xaAirVDstName(head(ds)), cons(b, ins)), mapPut(ty, xaAirVDstName(head(ds)), al_str(xaAirVParamType(head(ds)))));
   }
 }
 
@@ -1569,7 +1548,7 @@ function xaBeLeafIvInstEval(st, env, ins) {
   const op = al_str(xaAirInstOp(ins));
   const ds = xaAirInstDsts(ins);
   const d0 = (pairp(ds) ? xaAirVDstName(head(ds)) : null);
-  const dty = (pairp(ds) ? al_str(xaAirVDstType(head(ds))) : "");
+  const dty = (pairp(ds) ? al_str(xaAirVParamType(head(ds))) : "");
   const as = xaBeLeafIvVargs(ins);
   const oa = (pairp(as) ? head(as) : null);
   const ob = ((pairp(as) && pairp(tail(as))) ? nth(1n, as) : null);
@@ -1899,7 +1878,7 @@ function xaBeLeafIvGmI64DstP(i) {
   const ds = xaAirInstDsts(i);
   return (
     pairp(ds) &&
-    (al_bool((tail(ds) === null)) && al_equal(al_str(xaAirVDstType(head(ds))), "i64"))
+    (al_bool((tail(ds) === null)) && al_equal(al_str(xaAirVParamType(head(ds))), "i64"))
   );
 }
 
@@ -2051,7 +2030,7 @@ function xaBeLeafIvSsrc(cfg, nm, fuel) {
       return k;
     } else {
       const ps = xaAirBlkParams(xaAirVBlkAt((cfg.get("blks") ?? null), b));
-      const j = xaBeLeafIvPidxName(ps, k, 0n);
+      const j = xaBeLeafIvPidx(ps, k, 0n);
       const src = (al_truthy(j) ? xaBeLeafIvSingleEdgeVar(xaBeLeafIvPreds(cfg, b), j, null) : null);
       if ((al_truthy(src) && (!(al_equal(src, k))))) {
         return xaBeLeafIvSsrc(cfg, src, al_wrap((fuel - 1n)));
@@ -2059,16 +2038,6 @@ function xaBeLeafIvSsrc(cfg, nm, fuel) {
         return k;
       }
     }
-  }
-}
-
-function xaBeLeafIvPidxName(ps, nm, j) {
-  if ((ps === null)) {
-    return null;
-  } else if (al_equal(xaAirVParamName(head(ps)), nm)) {
-    return j;
-  } else {
-    return xaBeLeafIvPidxName(tail(ps), nm, al_wrap((j + 1n)));
   }
 }
 
@@ -3182,15 +3151,6 @@ function xaBeLeafIvQstepOne(cfg, idom, h, pass, lb, a, qk, valp) {
   }
 }
 
-/** Lockstep step of header parameter q across all backedges: returns `('imm . c)`, `('var . k)`, or `('latches . pairs)`, or nil. */
-function xaBeLeafIvQstepExpand(lbs, sp, acc) {
-  if ((lbs === null)) {
-    return acc;
-  } else {
-    return xaBeLeafIvQstepExpand(tail(lbs), sp, cons(cons(head(lbs), sp), acc));
-  }
-}
-
 function xaBeLeafIvQstep(cfg, idom, h, pass, backs, j, qk, valp, prev, prevLbs) {
   if ((backs === null)) {
     return prev;
@@ -3209,7 +3169,7 @@ function xaBeLeafIvQstep(cfg, idom, h, pass, backs, j, qk, valp, prev, prevLbs) 
       return xaBeLeafIvQstep(cfg, idom, h, pass, tail(backs), j, qk, valp, cons(sym("latches"), cons(p1, tail(prev))), null);
     } else {
       const p0 = (al_eq(head(st), sym("latch")) ? tail(st) : cons(lb, st));
-      return xaBeLeafIvQstep(cfg, idom, h, pass, tail(backs), j, qk, valp, cons(sym("latches"), cons(p0, xaBeLeafIvQstepExpand(prevLbs, prev, null))), null);
+      return xaBeLeafIvQstep(cfg, idom, h, pass, tail(backs), j, qk, valp, cons(sym("latches"), cons(p0, xaAirOptKdAddRefAliases(prevLbs, prev, null))), null);
     }
   }
 }

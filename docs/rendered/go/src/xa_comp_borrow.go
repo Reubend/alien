@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 57 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 56 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -224,7 +224,7 @@ func xaBorToBang(typ any) any {
 func xaBorValidBangP(bang any) any {
 	if pairp(bang) {
 		return alAnd(
-			xaProperListP(bang),
+			xaAsmProperListP(bang),
 			func() any {
 				return func() any {
 					s := stringDowncase(alStr(alHead(bang)))
@@ -838,15 +838,6 @@ func xaBorpShapeP(args any) any {
 	)
 }
 
-// Extracts the list of branch body expressions from a validated `__xa_par_vec` thunk list.
-func xaBorpThunkBodies(ths any, acc any) any {
-	if (ths == nil) {
-		return reverse(acc)
-	} else {
-		return xaBorpThunkBodies(alTail(ths), alCons(nth(2, alHead(ths)), acc))
-	}
-}
-
 // True when `kstk` contains an enclosing `par-branch` frame (lexically nested `par-let`).
 func xaBorpInBranchP(kstk any) any {
 	if (kstk == nil) {
@@ -886,7 +877,7 @@ func xaBorpEval(args any, env any, dead any, uid any, kstk any, state any) any {
 			state,
 		)
 	} else {
-		bodies := xaBorpThunkBodies(alTail(alHead(args)), nil)
+		bodies := xaMpatFieldSubs(alTail(alHead(args)), nil)
 		return xaUqEval(
 			alHead(bodies),
 			nil,

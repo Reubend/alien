@@ -329,7 +329,7 @@ function xaAirVAddArenaDsts(dsts, ad, avals, killed) {
   } else {
     const d = head(dsts);
     const nm = xaAirVDstName(d);
-    const ty = xaAirVDstType(d);
+    const ty = xaAirVParamType(d);
     const k2 = xaAirVSetDel(nm, killed);
     const a2 = (((ad > 0n) && al_truthy(xaAirVTypeIsP(ty, "val"))) ? xaSbPut(nm, ad, avals) : avals);
     return xaAirVAddArenaDsts(tail(dsts), ad, a2, k2);
@@ -716,7 +716,7 @@ function xaAirVInstDefinesHeapPtrP(inst, hptrs) {
     return null;
   } else if ((al_equal(opstr, "l.addr") || al_equal(opstr, "l.alloc") || al_equal(opstr, "l.alloc.fill"))) {
     return true;
-  } else if (al_truthy(xaAirVTypeIsP(xaAirVDstType(head(dsts)), "ptr"))) {
+  } else if (al_truthy(xaAirVTypeIsP(xaAirVParamType(head(dsts)), "ptr"))) {
     return xaAirVArgsAnyInMapP(xaAirInstArgs(inst), hptrs);
   } else {
     return null;

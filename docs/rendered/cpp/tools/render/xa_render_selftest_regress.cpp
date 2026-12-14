@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 79 fns, 0 structs | 36 effectful]
+// [Alien pure view (cpp) | 82 fns, 0 structs | 36 effectful]
 // effects: sys-exec=14
 
 #include <any>
@@ -4699,6 +4699,50 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
   );
 }
 
+/// Build a D-deep nested form `open...open + leaf + close...close` in O(D) for deep-nesting renderer tests.
+// local
+[[nodiscard]] std::string xar_st_nest_src(std::string open, int64_t d, std::string leaf, std::string close, XarStrlist pfxs, XarStrlist sfxs) {
+  if (d <= int64_t{0}) {
+    return al_bytes_concat(xar_chain_rev_append(pfxs, al_cons(leaf, sfxs)));
+  } else {
+    return xar_st_nest_src(
+      open,
+      al_fx_sub(d, int64_t{1}),
+      leaf,
+      close,
+      al_cons(open, pfxs),
+      al_cons(close, sfxs)
+    );
+  }
+}
+
+/// Render SRC across every language in LANGS and verify each succeeds cleanly with non-empty output.
+// local
+[[nodiscard]] bool xar_st_deep_all_langs_ok(std::string src, auto forms, XarStrlist langs) {
+  if (al_is_null(langs)) {
+    return true;
+  } else {
+    const auto out = xar_st_m_rs(src, forms, al_head(langs), nullptr);
+    return (al_is_str(out) &&
+      (al_len(out) > int64_t{0}) &&
+      xar_st_deep_all_langs_ok(src, forms, al_tail(langs)));
+  }
+}
+
+/// Verify 4000-deep then-nested `if` and 1500-deep nested `cond` render in O(1) stack & O(N) time across all 9 backends.
+// local
+[[nodiscard]] bool xar_st_deep_ifcond_ok() {
+  const auto langs = sexp("py", "js", "ts", "rust", "go", "cpp", "swift", "kotlin", "erl");
+  const auto s_if = al_cat("(def f (x) ", xar_st_nest_src("(if x ", int64_t{4000}, "1", " 0)", nullptr, nullptr), ")\n");
+  const auto s_cd = al_cat("(def f (x) ", xar_st_nest_src("(cond (x ", int64_t{1500}, "1", ") (t 0))", nullptr, nullptr), ")\n");
+  const auto p_if = xar_parse_lisp(s_if);
+  const auto p_cd = xar_parse_lisp(s_cd);
+  return (al_truthy(al_head(p_if)) &&
+    al_truthy(al_head(p_cd)) &&
+    xar_st_deep_all_langs_ok(s_if, al_tail(p_if), langs) &&
+    xar_st_deep_all_langs_ok(s_cd, al_tail(p_cd), langs));
+}
+
 /// Verify slash-containing trait/method names render cleanly across Py/TS/Rust/Go/C++20 and `xar-strip-blk-cmts` handles edge cases in O(N).
 // local
 [[nodiscard]] bool xar_st_slash_trait_and_strip_ok() {
@@ -4714,6 +4758,7 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
     al_equal(xar_strip_blk_cmts("  /* c1 */  b"), "  b") &&
     al_equal(xar_strip_blk_cmts("a /* unclosed"), "a /* unclosed"));
   return (al_truthy(st_ok) &&
+    xar_st_deep_ifcond_ok() &&
     al_truthy(xar_has_all(py, "class M__SStarDivA[A](Protocol):", "class TopStarDivTr[A](Protocol):")) &&
     al_truthy(xar_has_all(
       ts,

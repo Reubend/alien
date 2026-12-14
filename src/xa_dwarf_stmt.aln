@@ -66,16 +66,12 @@
 ;; lowering finds a form's line by structure: `#(def-src keymap)` per function, keymap sending a form's
 ;; `(head-name length)` key to its `(form . src)` candidates.
 
-;; Number of elements of the proper part of a list.
-(def xa-dws-plen (xs n)
-  (if (pairp xs) (xa-dws-plen (cdr xs) (fx+ n 1)) n))
-
 ;; Bucket key of a list form: `(head-name length signature)`, head-name "" for a non-symbol head, the signature
 ;; summarizing its first four arguments (symbols by name, numbers, a marker for anything else), so the structurally
 ;; equal forms the lookup needs share a key while unrelated forms of one shape (a deep `(fx+ (fx+ ...) v)` chain)
 ;; mostly do not.
 (def xa-dws-key (form)
-  (list (if (symbolp (car form)) (symbol-to-string (car form)) "") (xa-dws-plen form 0) (xa-dws-sig (cdr form) 4 nil)))
+  (list (if (symbolp (car form)) (symbol-to-string (car form)) "") (xa-esq-plen form 0) (xa-dws-sig (cdr form) 4 nil)))
 
 ;; Signature string of up to `k` elements of `xs`.
 (def xa-dws-sig (xs k acc)
@@ -298,17 +294,11 @@
     d
     (vec (at d 0) (at d 1) nil (vec (fx+ base-id 1) (map) (map)) (map))))
 
-;; Copy all key/value pairs from map `src` into map `dst`.
-(def xa-dws-merge-map-loop (ks src dst)
-  (if (null ks)
-    dst
-    (xa-dws-merge-map-loop (cdr ks) src (put dst (car ks) (get src (car ks))))))
-
 ;; Merge map `src` into map `dst` (nil-safe).
 (def xa-dws-merge-map (src dst)
   (if (or (not (mapp src)) (fx= (map-len src) 0))
     (if (mapp dst) dst (map))
-    (xa-dws-merge-map-loop (map-keys src) src (if (mapp dst) dst (map)))))
+    (xa-air-r2m-merge-map (map-keys src) src (if (mapp dst) dst (map)))))
 
 ;; True when `d` is a genuine `'xa-dwarf` `:dbg` metadata vector.
 (def xa-dws-dbg-vec-p (d)
@@ -1298,14 +1288,10 @@
     (let* ((f (car fs))
            (flo (at f 0))
            (fhi (at f 1))
-           (as1 (xa-dws-skip-below as flo))
+           (as1 (xa-macho-adv-ints as flo))
            (segs (xa-dws-fn-inl-segs as1 fhi m inl-map nil))
            (tree (xa-dws-inl-build-level segs 0 nil)))
       (xa-dws-inl-fns (cdr fs) as1 m inl-map (if (null tree) acc (put acc flo tree))))))
-
-;; Skip addresses strictly below `lo`.
-(def xa-dws-skip-below (as lo)
-  (if (and (pairp as) (fx< (car as) lo)) (xa-dws-skip-below (cdr as) lo) as))
 
 ;; Collect `(seg-lo seg-hi chain)` segments inside one function `[flo, fhi)` from ascending label addresses `as`.
 (def xa-dws-fn-inl-segs (as fhi m inl-map acc)
@@ -1335,7 +1321,7 @@
                (gsegs (car grp))
                (rest (cdr grp))
                (glo (at (car gsegs) 0))
-               (ghi (at (xa-dw-last gsegs) 1))
+               (ghi (at (xa-word-ziv-last gsegs) 1))
                (kids (xa-dws-inl-build-kids gsegs (fx+ depth 1)))
                (cpos (nth 1 frame)))
           (xa-dws-inl-build-level rest depth

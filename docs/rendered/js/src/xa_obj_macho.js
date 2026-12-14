@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 80 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 78 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -143,15 +143,6 @@ function xaMachoPushU64(v, acc) {
   return xaMachoPushU32(hi, xaMachoPushU32(lo, acc));
 }
 
-/** Push `cnt` zero bytes onto a reversed byte accumulator. */
-function xaMachoPushZeros(cnt, acc) {
-  if ((cnt <= 0n)) {
-    return acc;
-  } else {
-    return xaMachoPushZeros(al_wrap((cnt - 1n)), cons(0n, acc));
-  }
-}
-
 /** Push ASCII characters of string `s` onto a reversed byte accumulator starting at index `i`. */
 function xaMachoPushStrLoop(s, i, n, acc) {
   if ((i >= n)) {
@@ -166,7 +157,7 @@ function xaMachoPushFixedStr(s, width, acc) {
   const n = al_len(s);
   const take = ((n > width) ? width : n);
   const a1 = xaMachoPushStrLoop(s, 0n, take, acc);
-  return xaMachoPushZeros(al_wrap((width - take)), a1);
+  return xaGcdZeros(al_wrap((width - take)), a1);
 }
 
 /** Convert a vector of byte integers into a plain list of byte integers. */
@@ -175,15 +166,6 @@ function xaMachoVecToListLoop(v, i, n, acc) {
     return reverse(acc);
   } else {
     return xaMachoVecToListLoop(v, al_wrap((i + 1n)), n, cons((al_vec_ref(v, i) & 255n), acc));
-  }
-}
-
-/** Close a reversed block of small byte strings into one string pushed onto the reversed done list (no-op when empty). */
-function xaMachoCloseBlk(blk, done) {
-  if ((blk === null)) {
-    return done;
-  } else {
-    return cons(bytesConcat(reverse(blk)), done);
   }
 }
 
@@ -202,9 +184,9 @@ function xaMachoJoinDone(done) {
  */
 function xaMachoBlistStrLoop(bs, blk, nblk, done) {
   if ((bs === null)) {
-    return xaMachoJoinDone(xaMachoCloseBlk(blk, done));
+    return xaMachoJoinDone(xaObjElfCloseBlk(blk, done));
   } else if ((nblk >= 1024n)) {
-    return xaMachoBlistStrLoop(bs, null, 0n, xaMachoCloseBlk(blk, done));
+    return xaMachoBlistStrLoop(bs, null, 0n, xaObjElfCloseBlk(blk, done));
   } else if (((!(tail(bs) === null)) && (!(tail(tail(bs)) === null)) && (!(tail(tail(tail(bs))) === null)))) {
     const w = ((head(bs) & 255n) | (al_wrap(((head(tail(bs)) & 255n) << 8n)) | (al_wrap(((head(tail(tail(bs))) & 255n) << 16n)) | al_wrap(((head(tail(tail(tail(bs)))) & 255n) << 24n)))));
     return xaMachoBlistStrLoop(tail(tail(tail(tail(bs)))), cons(bytesU32(w), blk), al_wrap((nblk + 1n)), done);
@@ -230,7 +212,7 @@ function xaMachoBytesStr(bs) {
 
 /** Return a string of n zero bytes (n is a small alignment pad). */
 function xaMachoZerosStr(n) {
-  return xaMachoBlistStrLoop(xaMachoPushZeros(n, null), null, 0n, null);
+  return xaMachoBlistStrLoop(xaGcdZeros(n, null), null, 0n, null);
 }
 
 /** Return the 8-byte little-endian encoding of a 64-bit value (two's complement for negative addends). */
@@ -737,7 +719,7 @@ function xaMachoDrainTrelsGe(remTr, pos, hasEq, nTrel, rblk, rnblk, rdone) {
   if (((remTr === null) || (head(head(remTr)) < pos))) {
     return [remTr, hasEq, nTrel, rblk, rnblk, rdone];
   } else if ((rnblk >= 512n)) {
-    return xaMachoDrainTrelsGe(remTr, pos, hasEq, nTrel, null, 0n, xaMachoCloseBlk(rblk, rdone));
+    return xaMachoDrainTrelsGe(remTr, pos, hasEq, nTrel, null, 0n, xaObjElfCloseBlk(rblk, rdone));
   } else {
     const r = head(remTr);
     const ra = head(r);
@@ -764,7 +746,7 @@ function xaMachoStreamB26Back(s, pos, end, remTr, rootsVec, ridx, candsVec, offS
   if ((pos < 0n)) {
     const dr = xaMachoDrainTrelsGe(remTr, -1n, null, nTrel, rblk, rnblk, rdone);
     const nt1 = nth(2n, dr);
-    const trelStr = xaMachoJoinDone(xaMachoCloseBlk(nth(3n, dr), nth(5n, dr)));
+    const trelStr = xaMachoJoinDone(xaObjElfCloseBlk(nth(3n, dr), nth(5n, dr)));
     const textStr2 = (
       (nextEnd === end)
         ? s
@@ -800,7 +782,7 @@ function xaMachoStreamB26Back(s, pos, end, remTr, rootsVec, ridx, candsVec, offS
             const tblk0 = ((tnblk >= 1024n) ? null : tblk);
             const tnblk0 = ((tnblk >= 1024n) ? 0n : tnblk);
             const tblk1 = cons(bytesU32(w0), cons(al_sub(s, al_wrap((pos + 4n)), nextEnd), tblk0));
-            const rdone2 = ((rnblk1 >= 512n) ? xaMachoCloseBlk(rblk1, rdone1) : rdone1);
+            const rdone2 = ((rnblk1 >= 512n) ? xaObjElfCloseBlk(rblk1, rdone1) : rdone1);
             const rblk0 = ((rnblk1 >= 512n) ? null : rblk1);
             const rnblk0 = ((rnblk1 >= 512n) ? 0n : rnblk1);
             const rblk2 = cons(bytesU32((w1 & 4294967295n)), cons(bytesU32((pos & 4294967295n)), rblk0));
@@ -1189,9 +1171,9 @@ function xaMachoPushSect64(sectname, segname, addr, sz, off, align, reloff, nrel
 /** Encode Mach-O relocation_info (r_address . r_word1) pairs as a flat string in bounded 512-entry blocks. */
 function xaMachoRelocsStrLoop(rels, blk, nblk, done) {
   if ((rels === null)) {
-    return xaMachoJoinDone(xaMachoCloseBlk(blk, done));
+    return xaMachoJoinDone(xaObjElfCloseBlk(blk, done));
   } else if ((nblk >= 512n)) {
-    return xaMachoRelocsStrLoop(rels, null, 0n, xaMachoCloseBlk(blk, done));
+    return xaMachoRelocsStrLoop(rels, null, 0n, xaObjElfCloseBlk(blk, done));
   } else {
     const r = head(rels);
     return xaMachoRelocsStrLoop(tail(rels), cons(bytesU32((tail(r) & 4294967295n)), cons(bytesU32((head(r) & 4294967295n)), blk)), al_wrap((nblk + 1n)), done);
@@ -1201,9 +1183,9 @@ function xaMachoRelocsStrLoop(rels, blk, nblk, done) {
 /** Encode nlist_64 records (n_strx n_type n_sect n_desc n_value) as a flat string in bounded 512-entry blocks. */
 function xaMachoNlistsStrLoop(nlists, blk, nblk, done) {
   if ((nlists === null)) {
-    return xaMachoJoinDone(xaMachoCloseBlk(blk, done));
+    return xaMachoJoinDone(xaObjElfCloseBlk(blk, done));
   } else if ((nblk >= 512n)) {
-    return xaMachoNlistsStrLoop(nlists, null, 0n, xaMachoCloseBlk(blk, done));
+    return xaMachoNlistsStrLoop(nlists, null, 0n, xaObjElfCloseBlk(blk, done));
   } else {
     const nl = head(nlists);
     const ndesc = nth(3n, nl);
@@ -1294,9 +1276,9 @@ function xaMachoBuildHeader(plat, minos, sdk, textSz, dataAddr, dataSz, dataOff,
     const __th_7 = xaMachoPushU32(nExtdef, __th_6);
     const __th_8 = xaMachoPushU32(afterGlob, __th_7);
     const __th_9 = xaMachoPushU32(nUndef, __th_8);
-    return xaMachoPushZeros(48n, __th_9);
+    return xaGcdZeros(48n, __th_9);
   })();
-  return xaMachoBlistStrLoop(reverse(xaMachoPushZeros(8n, a5)), null, 0n, null);
+  return xaMachoBlistStrLoop(reverse(xaGcdZeros(8n, a5)), null, 0n, null);
 }
 
 /**

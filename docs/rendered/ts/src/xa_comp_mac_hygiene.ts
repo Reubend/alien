@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 175 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 170 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -224,18 +224,6 @@ export function xaModTraitMethodNames(ms: unknown, mname: unknown, acc: unknown)
         ? cons(xaModCheckNoSlashSym(mh, ("trait method in module " + mname)), acc)
         : acc
     ));
-  }
-}
-
-/**
- * Registers a module trait and its methods in the module definition table, so they are qualified, exported,
- * kept private and imported exactly as the module's functions and types are.
- */
-export function xaModAddTraitDefs(names: unknown, defmap: unknown): unknown {
-  if ((names === null)) {
-    return defmap;
-  } else {
-    return xaModAddTraitDefs(tail(names), xaAvlPut(head(names), true, defmap));
   }
 }
 
@@ -474,7 +462,7 @@ export function xaModPrescanModExptyps(forms: unknown, acc: unknown): unknown {
       al_equal(stringDowncase(al_str(head(f))), "module") &&
       pairp(tail(f)) &&
       symbolp(nth(1n, f)) &&
-      al_truthy(xaProperListP(f)))) {
+      al_truthy(xaAsmProperListP(f)))) {
       const mname = stringDowncase(al_str(nth(1n, f)));
       if ((al_truthy(xaModValidNameP(mname)) && (xaAvlGet(mname, acc) === null))) {
         const body = tail(tail(f));
@@ -508,7 +496,7 @@ export function xaModScanImpOpts(opts: unknown, hasas: unknown, hasonly: unknown
           return [true, null, null];
         }
       } else if (al_equal(ks, ":only")) {
-        if ((pairp(tail(opts)) && al_truthy(xaProperListP(nth(1n, opts))))) {
+        if ((pairp(tail(opts)) && al_truthy(xaAsmProperListP(nth(1n, opts))))) {
           return xaModScanImpOpts(tail(tail(opts)), hasas, true, xaModPrescanExpSyms(nth(1n, opts), onlyset));
         } else {
           return [true, null, null];
@@ -537,7 +525,7 @@ export function xaModPutImpTdecls(ks: unknown, typmap: unknown, hasonly: unknown
 
 /** Updates a module body's field-type declaration table when an unqualified `(import mod ...)` brings types in scope. */
 export function xaModScanImpDecls(impform: unknown, modExptyps: unknown, decls: unknown): unknown {
-  if ((al_truthy(xaProperListP(impform)) && pairp(tail(impform)) && symbolp(nth(1n, impform)))) {
+  if ((al_truthy(xaAsmProperListP(impform)) && pairp(tail(impform)) && symbolp(nth(1n, impform)))) {
     const tname = stringDowncase(al_str(nth(1n, impform)));
     const mhit = xaAvlGet(tname, modExptyps);
     if ((mhit === null)) {
@@ -575,7 +563,7 @@ export function xaModScanBody(body: unknown, mname: unknown, exps: unknown, defm
       } else if (al_equal(hn, "import")) {
         return xaModScanBody(tail(body), mname, exps, defmap, typmap, adtset, xaModScanImpDecls(f, modExptyps, fieldDecls), modExptyps);
       } else if (al_equal(hn, "export")) {
-        if ((xaProperListP(f) === null)) {
+        if ((xaAsmProperListP(f) === null)) {
           throw new Error(("Module error: invalid export form in module " + mname));
         } else {
           return xaModScanBody(tail(body), mname, xaModAddExportsLoop(tail(f), mname, exps), defmap, typmap, adtset, fieldDecls, modExptyps);
@@ -610,7 +598,7 @@ export function xaModScanBody(body: unknown, mname: unknown, exps: unknown, defm
           );
           const _bchk = xaModChkTypeName(sname, mname);
           const _pchk = (
-            al_truthy(xaProperListP(f))
+            al_truthy(xaAsmProperListP(f))
               ? true
               : (() => { throw new Error("Struct error: malformed struct form"); })()
           );
@@ -640,7 +628,7 @@ export function xaModScanBody(body: unknown, mname: unknown, exps: unknown, defm
           return xaModScanBody(tail(body), mname, exps, head(res), xaAvlPut(tname, nth(1n, hinfo), typmap), tail(res), fieldDecls, modExptyps);
         }
       } else if (al_equal(hn, "type")) {
-        if (((xaProperListP(f) === null) || (!(al_equal(xaListLen(f), 3n))))) {
+        if (((xaAsmProperListP(f) === null) || (!(al_equal(xaListLen(f), 3n))))) {
           throw new Error("Type error: expected (type Name Target)");
         } else {
           const hinfo = xaParseTypeHdr(nth(1n, f), "Type error");
@@ -654,7 +642,10 @@ export function xaModScanBody(body: unknown, mname: unknown, exps: unknown, defm
           return xaModScanBody(tail(body), mname, exps, xaAvlPut(tname, true, defmap), xaAvlPut(tname, nth(1n, hinfo), typmap), adtset, fieldDecls, modExptyps);
         }
       } else if (al_equal(hn, "trait")) {
-        return xaModScanBody(tail(body), mname, exps, xaModAddTraitDefs(cons(xaModTraitDeclName(f, mname), xaModTraitMethodNames(tail(tail(f)), mname, null)), defmap), xaTratModAssocTypes(f, typmap), adtset, fieldDecls, modExptyps);
+        return xaModScanBody(tail(body), mname, exps, xaStrListToAvl(
+          cons(xaModTraitDeclName(f, mname), xaModTraitMethodNames(tail(tail(f)), mname, null)),
+          defmap
+        ), xaTratModAssocTypes(f, typmap), adtset, fieldDecls, modExptyps);
       } else {
         return xaModScanBody(tail(body), mname, exps, defmap, typmap, adtset, fieldDecls, modExptyps);
       }
@@ -705,7 +696,7 @@ export function xaModCollectLoop(forms: unknown, modmap: unknown, topdefs: unkno
     if ((pairp(f) && symbolp(head(f)))) {
       const hn = stringDowncase(al_str(head(f)));
       if (al_equal(hn, "module")) {
-        if (((xaProperListP(f) === null) || (pairp(tail(f)) === null) || (symbolp(nth(1n, f)) === null))) {
+        if (((xaAsmProperListP(f) === null) || (pairp(tail(f)) === null) || (symbolp(nth(1n, f)) === null))) {
           throw new Error("Module error: expected (module name ...)");
         } else {
           const mname = stringDowncase(al_str(nth(1n, f)));
@@ -762,7 +753,7 @@ export function xaModCollectLoop(forms: unknown, modmap: unknown, topdefs: unkno
         const res = xaModAddDataVars(tname, tail(tail(f)), topdefs, topadt, "");
         return xaModCollectLoop(tail(forms), modmap, head(res), xaAvlPut(tname, nth(1n, hinfo), toptypes), tail(res), globalDecls, modExptyps);
       } else if (al_equal(hn, "type")) {
-        if (((xaProperListP(f) === null) || (!(al_equal(xaListLen(f), 3n))))) {
+        if (((xaAsmProperListP(f) === null) || (!(al_equal(xaListLen(f), 3n))))) {
           throw new Error("Type error: expected (type Name Target)");
         } else {
           const hinfo = xaParseTypeHdr(nth(1n, f), "Type error");
@@ -824,7 +815,9 @@ export function xaModParseImpOpts(opts: unknown, tname: unknown, expmap: unknown
           }
         }
       } else if (al_equal(ks, ":only")) {
-        if ((al_truthy(hasonly) || (pairp(tail(opts)) === null) || (xaProperListP(nth(1n, opts)) === null))) {
+        if ((al_truthy(hasonly) ||
+          (pairp(tail(opts)) === null) ||
+          (xaAsmProperListP(nth(1n, opts)) === null))) {
           throw new Error(("Module error: invalid :only option in import of " + tname));
         } else {
           const os = xaModParseOnlyList(nth(1n, opts), tname, expmap, null);
@@ -862,15 +855,6 @@ export function xaModBindUnqualKeys(keys: unknown, tname: unknown, curmod: unkno
   }
 }
 
-/** Copies all keys from an AVL set `ks` into `dst` (used to union repeated `:as` `:only` import sets). */
-export function xaModAvlUnion(ks: unknown, dst: unknown): unknown {
-  if ((ks === null)) {
-    return dst;
-  } else {
-    return xaModAvlUnion(tail(ks), xaAvlPut(head(ks), true, dst));
-  }
-}
-
 /** Parses `:as <alias>` and `:only (...)` options on a deferred Phase-1 sibling `(import ...)` without validating export membership yet. */
 export function xaModParseDeferredImpOpts(opts: unknown, tname: unknown, alias: unknown, hasonly: unknown): unknown {
   if ((opts === null)) {
@@ -895,7 +879,9 @@ export function xaModParseDeferredImpOpts(opts: unknown, tname: unknown, alias: 
           }
         }
       } else if (al_equal(ks, ":only")) {
-        if ((al_truthy(hasonly) || (pairp(tail(opts)) === null) || (xaProperListP(nth(1n, opts)) === null))) {
+        if ((al_truthy(hasonly) ||
+          (pairp(tail(opts)) === null) ||
+          (xaAsmProperListP(nth(1n, opts)) === null))) {
           throw new Error(("Module error: invalid :only option in import of " + tname));
         } else {
           return xaModParseDeferredImpOpts(tail(tail(opts)), tname, alias, true);
@@ -912,7 +898,7 @@ export function xaModParseDeferredImpOpts(opts: unknown, tname: unknown, alias: 
  * alias/unqualified maps.
  */
 export function xaModProcessImport(impform: unknown, curmod: unknown, localdefs: unknown, unqual: unknown, aliases: unknown, modmap: unknown, partial: unknown): unknown {
-  if (((xaProperListP(impform) === null) ||
+  if (((xaAsmProperListP(impform) === null) ||
     (pairp(tail(impform)) === null) ||
     (symbolp(nth(1n, impform)) === null))) {
     throw new Error("Module error: invalid import declaration");
@@ -954,7 +940,7 @@ export function xaModProcessImport(impform: unknown, curmod: unknown, localdefs:
           const mqallowed = (
             (aprev === null)
               ? qallowed
-              : xaModAvlUnion(xaAvlKeysStk([nth(1n, tail(aprev))], null), qallowed)
+              : xaStrListToAvl(xaAvlKeysStk([nth(1n, tail(aprev))], null), qallowed)
           );
           const naliases = xaAvlPut(apfx, [tname, mqallowed, expmap], aliases);
           if ((alias === null)) {
@@ -1139,7 +1125,7 @@ export function xaModRwTypeEval(texpr: unknown, tpset: unknown, env: unknown, ks
     pairp(tail(texpr)) &&
     (tail(tail(texpr)) === null))) {
     return xaModRwTypeCont([head(texpr), xaModRwDynSpec(nth(1n, texpr), tpset, env)], tpset, env, kstk);
-  } else if ((pairp(texpr) && al_truthy(xaProperListP(texpr)))) {
+  } else if ((pairp(texpr) && al_truthy(xaAsmProperListP(texpr)))) {
     return xaModRwTypeList(texpr, tpset, env, kstk);
   } else {
     return xaModRwTypeCont(texpr, tpset, env, kstk);
@@ -1153,7 +1139,7 @@ export function xaModRwTypeEval(texpr: unknown, tpset: unknown, env: unknown, ks
 export function xaModRwDynSpec(spec: unknown, tpset: unknown, env: unknown): unknown {
   if (symbolp(spec)) {
     return xaModRwSym(spec, null, null, env);
-  } else if ((pairp(spec) && al_truthy(xaProperListP(spec)) && symbolp(head(spec)))) {
+  } else if ((pairp(spec) && al_truthy(xaAsmProperListP(spec)) && symbolp(head(spec)))) {
     return cons(xaModRwSym(head(spec), null, null, env), xaModRwTypeAll(tail(spec), tpset, env, null));
   } else {
     return spec;
@@ -1261,7 +1247,7 @@ export function xaModRwRecItems(items: unknown, tpset: unknown, env: unknown, le
     return xaRevPrepend(acc, items);
   } else {
     const a = head(items);
-    const n = ((pairp(a) && al_truthy(xaProperListP(a))) ? xaListLen(a) : 0n);
+    const n = ((pairp(a) && al_truthy(xaAsmProperListP(a))) ? xaListLen(a) : 0n);
     return xaModRwRecItems(tail(items), tpset, env, lex, cons(
       (al_equal(n, 2n) ? [xaModRwTypeEval(head(a), tpset, env, null), xaModRwTypeLex(nth(1n, a), tpset, env, lex)] : (al_equal(n, 3n) ? [
         xaModRwTypeEval(head(a), tpset, env, null),
@@ -1288,7 +1274,7 @@ export function xaModRspecShapeP(texpr: unknown): unknown {
                 symbolp(nth(1n, texpr))
                   ? (
                     pairp(tail(tail(texpr)))
-                      ? (al_truthy(xaProperListP(texpr)) ? xaRefPredsShapeP(tail(tail(texpr))) : null)
+                      ? (al_truthy(xaAsmProperListP(texpr)) ? xaRefPredsShapeP(tail(tail(texpr))) : null)
                       : null
                   )
                   : null
@@ -1393,14 +1379,14 @@ export function xaModRwFieldTail(sp: unknown, env: unknown): unknown {
  */
 export function xaMtpRtype(texpr: unknown, tpset: unknown, mlex: unknown, env: unknown, sc: unknown): unknown {
   if ((pairp(texpr) &&
-    al_truthy(xaProperListP(texpr)) &&
+    al_truthy(xaAsmProperListP(texpr)) &&
     al_truthy(xaMtpHoleP(head(texpr))) &&
     al_truthy(xaMtpNoHoleTailP(tail(texpr))))) {
     return cons(xaMtpHole(head(texpr), mlex, env), xaMtpHoleItems(tail(texpr), tpset, mlex, env, sc, null));
   } else if ((al_truthy(xaModWrapTypeP(texpr)) && al_truthy(xaMtpNoHoleTailP(tail(texpr))))) {
     return cons(head(texpr), xaMtpWrapTypes(tail(texpr), tpset, mlex, env, sc, null));
   } else if ((al_truthy(xaRecTypeP(texpr)) &&
-    al_truthy(xaProperListP(texpr)) &&
+    al_truthy(xaAsmProperListP(texpr)) &&
     al_truthy(xaMtpNoHoleTailP(tail(texpr))))) {
     return cons(head(texpr), xaMtpRecItems(tail(texpr), tpset, mlex, env, sc, null));
   } else if ((al_truthy(xaModCtrTypeP(texpr, env)) && al_truthy(xaMtpNoHoleTailP(tail(texpr))))) {
@@ -1430,7 +1416,7 @@ export function xaMtpHoleItems(items: unknown, tpset: unknown, mlex: unknown, en
     const a = head(items);
     return xaMtpHoleItems(tail(items), tpset, mlex, env, sc, cons(
       (
-        (pairp(a) && al_truthy(xaProperListP(a)) && (!(xaRecKwName(head(a)) === null)))
+        (pairp(a) && al_truthy(xaAsmProperListP(a)) && (!(xaRecKwName(head(a)) === null)))
           ? head(xaMtpRecItems([a], tpset, mlex, env, sc, null))
           : xaMtpRtype(a, tpset, mlex, env, sc)
       ),
@@ -1449,7 +1435,7 @@ export function xaMtpRecItems(items: unknown, tpset: unknown, mlex: unknown, env
     return reverse(acc);
   } else {
     const a = head(items);
-    const n = ((pairp(a) && (xaMtpHoleP(a) === null) && al_truthy(xaProperListP(a))) ? xaListLen(a) : 0n);
+    const n = ((pairp(a) && (xaMtpHoleP(a) === null) && al_truthy(xaAsmProperListP(a))) ? xaListLen(a) : 0n);
     return xaMtpRecItems(tail(items), tpset, mlex, env, sc, cons(
       (al_equal(n, 2n) ? [xaMtpType(head(a), tpset, mlex, env), xaMtpRtype(nth(1n, a), tpset, mlex, env, sc)] : (al_equal(n, 3n) ? [
         xaMtpType(head(a), tpset, mlex, env),
@@ -1469,7 +1455,7 @@ export function xaModWrapTypeP(texpr: unknown): unknown {
   return (
     pairp(texpr)
       ? (
-        al_truthy(xaProperListP(texpr))
+        al_truthy(xaAsmProperListP(texpr))
           ? (
             pairp(tail(texpr))
               ? (() => {
@@ -1553,7 +1539,7 @@ export function xaModPatEval(pat: unknown, headp: unknown, env: unknown, pvars: 
       const hn = stringDowncase(al_str(hd));
       if ((al_equal(hn, "quote") || al_equal(hn, "__xa_vec_lit"))) {
         return xaModPatCont(pat, pvars, env, kstk);
-      } else if ((xaProperListP(tail(pat)) === null)) {
+      } else if ((xaAsmProperListP(tail(pat)) === null)) {
         throw new Error((al_equal(hn, "or") ? "match: invalid or pattern" : "match: invalid pattern list"));
       } else {
         const nhd = (
@@ -2066,7 +2052,7 @@ export function xaMflQqLoop(stk: unknown, fl: unknown, fv: unknown, acc: unknown
       const hd = head(q);
       const tl = tail(q);
       if ((symbolp(hd) && al_equal(stringDowncase(al_str(hd)), "__xa_vec_lit"))) {
-        return xaMflQqLoop(xaChkPushQqList(tl, depth, rem), fl, fv, acc);
+        return xaMflQqLoop(xaFfiPushEnvExprs(tl, depth, rem), fl, fv, acc);
       } else if ((symbolp(hd) &&
         (al_equal(stringDowncase(al_str(hd)), "unquote") ||
           al_equal(stringDowncase(al_str(hd)), "unquote-splicing")) &&
@@ -2424,15 +2410,6 @@ export function xaMtpBind(x: unknown, sc: unknown): unknown {
   }
 }
 
-/** Reverses accumulated prefix elements onto a dotted or unquoted tail during template list rewriting. */
-export function xaMtpRevOnto(acc: unknown, tail_2: unknown): unknown {
-  if ((acc === null)) {
-    return tail_2;
-  } else {
-    return xaMtpRevOnto(tail(acc), cons(head(acc), tail_2));
-  }
-}
-
 /** Thin dispatch helper invoking `xa-mtp-expr-tp` on a template subform with the active type-parameter set. */
 export function xaMtpSub(f: unknown, sc: unknown, mlex: unknown, env: unknown, tpset: unknown): unknown {
   return xaMtpExprTp(f, sc, mlex, env, tpset);
@@ -2443,9 +2420,9 @@ export function xaMtpListLoop(xs: unknown, sc: unknown, mlex: unknown, env: unkn
   if ((xs === null)) {
     return reverse(acc);
   } else if ((pairp(xs) === null)) {
-    return xaMtpRevOnto(acc, xs);
+    return xaObjWasmBs(acc, xs);
   } else if (al_truthy(xaMtpHoleP(xs))) {
-    return xaMtpRevOnto(acc, xaMtpHole(xs, mlex, env));
+    return xaObjWasmBs(acc, xaMtpHole(xs, mlex, env));
   } else {
     return xaMtpListLoop(tail(xs), sc, mlex, env, tpset, cons(xaMtpSub(head(xs), sc, mlex, env, tpset), acc));
   }
@@ -2474,7 +2451,7 @@ export function xaMtpParamsOk(ps: unknown): unknown {
       (pairp(p) &&
         (symbolp(head(p)) || al_truthy(xaMtpHoleP(head(p)))) &&
         pairp(tail(p)) &&
-        al_truthy(xaProperListP(p)) &&
+        al_truthy(xaAsmProperListP(p)) &&
         (xaListLen(p) <= 3n)))) {
       return xaMtpParamsOk(tail(ps));
     } else {
@@ -2530,9 +2507,9 @@ export function xaMtpTypeCont(val: unknown, tpset: unknown, mlex: unknown, env: 
     if ((todo === null)) {
       return xaMtpTypeCont(reverse(ndone), tpset, mlex, env, rem);
     } else if (al_truthy(xaMtpHoleP(todo))) {
-      return xaMtpTypeCont(xaMtpRevOnto(ndone, xaMtpHole(todo, mlex, env)), tpset, mlex, env, rem);
+      return xaMtpTypeCont(xaObjWasmBs(ndone, xaMtpHole(todo, mlex, env)), tpset, mlex, env, rem);
     } else if ((pairp(todo) === null)) {
-      return xaMtpTypeCont(xaMtpRevOnto(ndone, todo), tpset, mlex, env, rem);
+      return xaMtpTypeCont(xaObjWasmBs(ndone, todo), tpset, mlex, env, rem);
     } else {
       return xaMtpTypeEval(head(todo), tpset, mlex, env, cons([0n, ndone, tail(todo)], rem));
     }
@@ -2561,9 +2538,9 @@ export function xaMtpParamsLoop(ps: unknown, sc: unknown, mlex: unknown, env: un
   if ((ps === null)) {
     return reverse(acc);
   } else if ((pairp(ps) === null)) {
-    return xaMtpRevOnto(acc, ps);
+    return xaObjWasmBs(acc, ps);
   } else if (al_truthy(xaMtpHoleP(ps))) {
-    return xaMtpRevOnto(acc, xaMtpHole(ps, mlex, env));
+    return xaObjWasmBs(acc, xaMtpHole(ps, mlex, env));
   } else {
     const p = head(ps);
     return xaMtpParamsLoop(tail(ps), sc, mlex, env, tpset, cons(
@@ -2626,7 +2603,7 @@ export function xaMtpDefHdrOk(hdr: unknown): unknown {
   } else if (al_truthy(xaMtpHoleP(hdr))) {
     return true;
   } else if ((pairp(hdr) &&
-    al_truthy(xaProperListP(hdr)) &&
+    al_truthy(xaAsmProperListP(hdr)) &&
     pairp(tail(hdr)) &&
     ((symbolp(head(hdr)) && (!(head(hdr) === null))) || al_truthy(xaMtpHoleP(head(hdr)))))) {
     return xaMtpSymsP(tail(hdr));
@@ -2783,7 +2760,7 @@ export function xaMtpRet(rawret: unknown, sc: unknown, mlex: unknown, env: unkno
   const two = (
     pairp(rawret)
       ? (
-        al_truthy(xaProperListP(rawret))
+        al_truthy(xaAsmProperListP(rawret))
           ? (pairp(tail(rawret)) && al_bool((tail(tail(rawret)) === null)))
           : null
       )
@@ -2810,9 +2787,9 @@ export function xaMtpContractsBody(xs: unknown, sc: unknown, mlex: unknown, env:
   if ((xs === null)) {
     return reverse(acc);
   } else if ((pairp(xs) === null)) {
-    return xaMtpRevOnto(acc, xs);
+    return xaObjWasmBs(acc, xs);
   } else if (al_truthy(xaMtpHoleP(xs))) {
-    return xaMtpRevOnto(acc, xaMtpHole(xs, mlex, env));
+    return xaObjWasmBs(acc, xaMtpHole(xs, mlex, env));
   } else {
     const f = head(xs);
     if (al_truthy(xaMtpHoleP(f))) {
@@ -2867,7 +2844,7 @@ export function xaMtpDef(f: unknown, sc: unknown, mlex: unknown, env: unknown, t
   const sig = ((shapeOk === null) ? null : (al_truthy(isdm) ? [null, null, null, null, tail(tail(tail(f)))] : xaSplitDefunSig(tail(tail(tail(f))))));
   if (al_truthy(shapeOk)) {
     const genp = (pairp(hdr) && al_bool((xaMtpHoleP(hdr) === null)));
-    const tpset1 = (al_truthy(genp) ? xaStrListToAvl(xaMtpTparamNames(tail(hdr), null), tpset) : tpset);
+    const tpset1 = (al_truthy(genp) ? xaStrListToAvl(xaFevSymNames(tail(hdr), null), tpset) : tpset);
     const pr = xaMtpParams(nth(2n, f), sc, mlex, env, tpset1);
     const bsc = tail(pr);
     const nhdr = (al_truthy(xaMtpHoleP(hdr)) ? xaMtpHole(hdr, mlex, env) : ((al_truthy(genp) && al_truthy(xaMtpHoleP(head(hdr)))) ? cons(xaMtpHole(head(hdr), mlex, env), tail(hdr)) : hdr));
@@ -2890,15 +2867,6 @@ export function xaMtpDef(f: unknown, sc: unknown, mlex: unknown, env: unknown, t
   }
 }
 
-/** Lowercase names of a template def's generic type parameter symbols. */
-export function xaMtpTparamNames(tps: unknown, acc: unknown): unknown {
-  if ((tps === null)) {
-    return reverse(acc);
-  } else {
-    return xaMtpTparamNames(tail(tps), cons(stringDowncase(al_str(head(tps))), acc));
-  }
-}
-
 /**
  * Validates that a template `let`/`let*`/`par-let` binding list has recognizable binder shapes before
  * scope-aware rewriting.
@@ -2913,7 +2881,7 @@ export function xaMtpBndsOk(bnds: unknown): unknown {
     if (((symbolp(b) && (!(b === null))) ||
       al_truthy(xaMtpHoleP(b)) ||
       (pairp(b) &&
-        al_truthy(xaProperListP(b)) &&
+        al_truthy(xaAsmProperListP(b)) &&
         pairp(tail(b)) &&
         (tail(tail(b)) === null) &&
         (symbolp(head(b)) ||
@@ -2997,9 +2965,9 @@ export function xaMtpCondCls(cls: unknown, sc: unknown, mlex: unknown, env: unkn
   if ((cls === null)) {
     return reverse(acc);
   } else if ((pairp(cls) === null)) {
-    return xaMtpRevOnto(acc, cls);
+    return xaObjWasmBs(acc, cls);
   } else if (al_truthy(xaMtpHoleP(cls))) {
-    return xaMtpRevOnto(acc, xaMtpHole(cls, mlex, env));
+    return xaObjWasmBs(acc, xaMtpHole(cls, mlex, env));
   } else {
     const cl = head(cls);
     return xaMtpCondCls(tail(cls), sc, mlex, env, tpset, cons(
@@ -3014,9 +2982,9 @@ export function xaMtpCaseCls(cls: unknown, sc: unknown, mlex: unknown, env: unkn
   if ((cls === null)) {
     return reverse(acc);
   } else if ((pairp(cls) === null)) {
-    return xaMtpRevOnto(acc, cls);
+    return xaObjWasmBs(acc, cls);
   } else if (al_truthy(xaMtpHoleP(cls))) {
-    return xaMtpRevOnto(acc, xaMtpHole(cls, mlex, env));
+    return xaObjWasmBs(acc, xaMtpHole(cls, mlex, env));
   } else {
     const cl = head(cls);
     return xaMtpCaseCls(tail(cls), sc, mlex, env, tpset, cons(
@@ -3094,9 +3062,9 @@ export function xaMtpMatchCls(cls: unknown, isrecv: unknown, sc: unknown, mlex: 
   if ((cls === null)) {
     return reverse(acc);
   } else if ((pairp(cls) === null)) {
-    return xaMtpRevOnto(acc, cls);
+    return xaObjWasmBs(acc, cls);
   } else if (al_truthy(xaMtpHoleP(cls))) {
-    return xaMtpRevOnto(acc, xaMtpHole(cls, mlex, env));
+    return xaObjWasmBs(acc, xaMtpHole(cls, mlex, env));
   } else {
     const cl = head(cls);
     return xaMtpMatchCls(tail(cls), isrecv, sc, mlex, env, tpset, cons(
@@ -3145,7 +3113,7 @@ export function xaMtpSomeForm(f: unknown, isIf: unknown, sc: unknown, mlex: unkn
       return cons(head(f), cons(xaMtpHole(spec, mlex, env), xaMtpList(rest, sc, mlex, env, tpset)));
     } else if ((pairp(spec) &&
       (symbolp(head(spec)) || al_truthy(xaMtpHoleP(head(spec)))) &&
-      al_truthy(xaProperListP(spec)) &&
+      al_truthy(xaAsmProperListP(spec)) &&
       al_equal(xaListLen(spec), 2n))) {
       const br = xaMtpBndsLoop([spec], sc, true, sc, mlex, env, tpset, null);
       const nspec = head(head(br));
@@ -3226,7 +3194,7 @@ export function xaMtpExprTp(f: unknown, sc: unknown, mlex: unknown, env: unknown
     }
   } else if (al_truthy(xaMtpHoleP(f))) {
     return xaMtpHole(f, mlex, env);
-  } else if ((xaProperListP(f) === null)) {
+  } else if ((xaAsmProperListP(f) === null)) {
     return xaMtpOpaque(f, mlex, env);
   } else if ((symbolp(head(f)) === null)) {
     return xaMtpList(f, sc, mlex, env, tpset);
@@ -3786,20 +3754,11 @@ export function xaModRwContractsBody(xs: unknown, lex: unknown, env: unknown, ac
       } else if ((al_equal(hn, "requires") || al_equal(hn, "decreases"))) {
         return xaModRwContractsBody(tail(xs), lex, env, cons(cons(head(f), xaModRwExprs(tail(f), lex, env)), acc));
       } else {
-        return xaModRwExprsRev(xs, lex, env, acc);
+        return xaModRwExprsLoop(xs, lex, env, acc);
       }
     } else {
-      return xaModRwExprsRev(xs, lex, env, acc);
+      return xaModRwExprsLoop(xs, lex, env, acc);
     }
-  }
-}
-
-/** Tail-recursively qualifies remaining body forms onto an existing reversed accumulator. */
-export function xaModRwExprsRev(xs: unknown, lex: unknown, env: unknown, acc: unknown): unknown {
-  if ((xs === null)) {
-    return reverse(acc);
-  } else {
-    return xaModRwExprsRev(tail(xs), lex, env, cons(xaModRwExpr(head(xs), lex, env), acc));
   }
 }
 

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 80 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 78 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -561,15 +561,6 @@ inline std::string al_bytes_u64(int64_t) { return std::string(8, '\0'); }
   return xa_macho_push_u32(hi, xa_macho_push_u32(lo, acc));
 }
 
-/// Push `cnt` zero bytes onto a reversed byte accumulator.
-[[nodiscard]] AlVal xa_macho_push_zeros(auto cnt, auto acc) {
-  if (cnt <= int64_t{0}) {
-    return acc;
-  } else {
-    return xa_macho_push_zeros(al_fx_sub(cnt, int64_t{1}), al_cons(int64_t{0}, acc));
-  }
-}
-
 /// Push ASCII characters of string `s` onto a reversed byte accumulator starting at index `i`.
 [[nodiscard]] AlVal xa_macho_push_str_loop(auto s, auto i, auto n, auto acc) {
   if (i >= n) {
@@ -589,7 +580,7 @@ inline std::string al_bytes_u64(int64_t) { return std::string(8, '\0'); }
   const auto n = al_len(s);
   const auto take = al_if((n > width), [&]() { return width; }, [&]() { return n; });
   const auto a1 = xa_macho_push_str_loop(s, int64_t{0}, take, acc);
-  return xa_macho_push_zeros(al_fx_sub(width, take), a1);
+  return xa_gcd_zeros(al_fx_sub(width, take), a1);
 }
 
 /// Convert a vector of byte integers into a plain list of byte integers.
@@ -606,15 +597,6 @@ inline std::string al_bytes_u64(int64_t) { return std::string(8, '\0'); }
   }
 }
 
-/// Close a reversed block of small byte strings into one string pushed onto the reversed done list (no-op when empty).
-[[nodiscard]] AlVal xa_macho_close_blk(auto blk, auto done) {
-  if (al_is_null(blk)) {
-    return done;
-  } else {
-    return al_cons(al_bytes_concat(al_reverse(blk)), done);
-  }
-}
-
 /// Join a reversed list of finished chunk strings into one flat string ("" when empty).
 [[nodiscard]] AlVal xa_macho_join_done(auto done) {
   if (al_is_null(done)) {
@@ -628,9 +610,9 @@ inline std::string al_bytes_u64(int64_t) { return std::string(8, '\0'); }
 /// so the transient garbage stays bounded and only flat strings stay live (avoids OOM on multi-MB sections).
 [[nodiscard]] AlVal xa_macho_blist_str_loop(auto bs, auto blk, auto nblk, auto done) {
   if (al_is_null(bs)) {
-    return xa_macho_join_done(xa_macho_close_blk(blk, done));
+    return xa_macho_join_done(xa_obj_elf_close_blk(blk, done));
   } else if (nblk >= int64_t{1024}) {
-    return xa_macho_blist_str_loop(bs, nullptr, int64_t{0}, xa_macho_close_blk(blk, done));
+    return xa_macho_blist_str_loop(bs, nullptr, int64_t{0}, xa_obj_elf_close_blk(blk, done));
   } else if ((!al_is_null(al_tail(bs))) &&
     (!al_is_null(al_tail(al_tail(bs)))) &&
     (!al_is_null(al_tail(al_tail(al_tail(bs)))))) {
@@ -673,7 +655,7 @@ inline std::string al_bytes_u64(int64_t) { return std::string(8, '\0'); }
 
 /// Return a string of n zero bytes (n is a small alignment pad).
 [[nodiscard]] AlVal xa_macho_zeros_str(auto n) {
-  return xa_macho_blist_str_loop(xa_macho_push_zeros(n, nullptr), nullptr, int64_t{0}, nullptr);
+  return xa_macho_blist_str_loop(xa_gcd_zeros(n, nullptr), nullptr, int64_t{0}, nullptr);
 }
 
 /// Return the 8-byte little-endian encoding of a 64-bit value (two's complement for negative addends).
@@ -1219,7 +1201,7 @@ inline std::string al_bytes_u64(int64_t) { return std::string(8, '\0'); }
       n_trel,
       nullptr,
       int64_t{0},
-      xa_macho_close_blk(rblk, rdone)
+      xa_obj_elf_close_blk(rblk, rdone)
     );
   } else {
     const auto r = al_head(rem_tr);
@@ -1253,7 +1235,7 @@ inline std::string al_bytes_u64(int64_t) { return std::string(8, '\0'); }
   if (pos < int64_t{0}) {
     const auto dr = xa_macho_drain_trels_ge(rem_tr, int64_t{-1}, nullptr, n_trel, rblk, rnblk, rdone);
     const auto nt1 = al_nth(int64_t{2}, dr);
-    const auto trel_str = xa_macho_join_done(xa_macho_close_blk(al_nth(int64_t{3}, dr), al_nth(int64_t{5}, dr)));
+    const auto trel_str = xa_macho_join_done(xa_obj_elf_close_blk(al_nth(int64_t{3}, dr), al_nth(int64_t{5}, dr)));
     const auto text_str2 = al_if((next_end == end), [&]() { return s; }, [&]() { return al_bytes_concat(xa_macho_close_tblk(al_cons(al_sub(s, int64_t{0}, next_end), tblk), tdone)); });
     return al_list(text_str2, nt1, trel_str);
   } else {
@@ -1319,7 +1301,7 @@ inline std::string al_bytes_u64(int64_t) { return std::string(8, '\0'); }
             const auto tblk0 = al_if((tnblk >= int64_t{1024}), [&]() { return nullptr; }, [&]() { return tblk; });
             const auto tnblk0 = al_if((tnblk >= int64_t{1024}), [&]() { return int64_t{0}; }, [&]() { return tnblk; });
             const auto tblk1 = al_cons(al_bytes_u32(w0), al_cons(al_sub(s, al_fx_add(pos, int64_t{4}), next_end), tblk0));
-            const auto rdone2 = al_if((rnblk1 >= int64_t{512}), [&]() { return xa_macho_close_blk(rblk1, rdone1); }, [&]() { return rdone1; });
+            const auto rdone2 = al_if((rnblk1 >= int64_t{512}), [&]() { return xa_obj_elf_close_blk(rblk1, rdone1); }, [&]() { return rdone1; });
             const auto rblk0 = al_if((rnblk1 >= int64_t{512}), [&]() { return nullptr; }, [&]() { return rblk1; });
             const auto rnblk0 = al_if((rnblk1 >= int64_t{512}), [&]() { return int64_t{0}; }, [&]() { return rnblk1; });
             const auto rblk2 = al_cons(al_bytes_u32((w1 & int64_t{4294967295LL})), al_cons(al_bytes_u32((pos & int64_t{4294967295LL})), rblk0));
@@ -1876,9 +1858,9 @@ inline std::string al_bytes_u64(int64_t) { return std::string(8, '\0'); }
 /// Encode Mach-O relocation_info (r_address . r_word1) pairs as a flat string in bounded 512-entry blocks.
 [[nodiscard]] AlVal xa_macho_relocs_str_loop(auto rels, auto blk, auto nblk, auto done) {
   if (al_is_null(rels)) {
-    return xa_macho_join_done(xa_macho_close_blk(blk, done));
+    return xa_macho_join_done(xa_obj_elf_close_blk(blk, done));
   } else if (nblk >= int64_t{512}) {
-    return xa_macho_relocs_str_loop(rels, nullptr, int64_t{0}, xa_macho_close_blk(blk, done));
+    return xa_macho_relocs_str_loop(rels, nullptr, int64_t{0}, xa_obj_elf_close_blk(blk, done));
   } else {
     const auto r = al_head(rels);
     return xa_macho_relocs_str_loop(
@@ -1893,9 +1875,9 @@ inline std::string al_bytes_u64(int64_t) { return std::string(8, '\0'); }
 /// Encode nlist_64 records (n_strx n_type n_sect n_desc n_value) as a flat string in bounded 512-entry blocks.
 [[nodiscard]] AlVal xa_macho_nlists_str_loop(auto nlists, auto blk, auto nblk, auto done) {
   if (al_is_null(nlists)) {
-    return xa_macho_join_done(xa_macho_close_blk(blk, done));
+    return xa_macho_join_done(xa_obj_elf_close_blk(blk, done));
   } else if (nblk >= int64_t{512}) {
-    return xa_macho_nlists_str_loop(nlists, nullptr, int64_t{0}, xa_macho_close_blk(blk, done));
+    return xa_macho_nlists_str_loop(nlists, nullptr, int64_t{0}, xa_obj_elf_close_blk(blk, done));
   } else {
     const auto nl = al_head(nlists);
     const auto ndesc = al_nth(int64_t{3}, nl);
@@ -2023,10 +2005,10 @@ inline std::string al_bytes_u64(int64_t) { return std::string(8, '\0'); }
     [[maybe_unused]] const auto _x_th_7 = xa_macho_push_u32(n_extdef, _x_th_6);
     [[maybe_unused]] const auto _x_th_8 = xa_macho_push_u32(after_glob, _x_th_7);
     [[maybe_unused]] const auto _x_th_9 = xa_macho_push_u32(n_undef, _x_th_8);
-    return xa_macho_push_zeros(int64_t{48}, _x_th_9);
+    return xa_gcd_zeros(int64_t{48}, _x_th_9);
   }();
   return xa_macho_blist_str_loop(
-    al_reverse(xa_macho_push_zeros(int64_t{8}, a5)),
+    al_reverse(xa_gcd_zeros(int64_t{8}, a5)),
     nullptr,
     int64_t{0},
     nullptr

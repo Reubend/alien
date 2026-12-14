@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 183 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 177 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1753,15 +1753,6 @@ func xaAirH2lWordEmitMulhi(aOp any, bOp any, aFix any, bFix any, aConst any, bCo
 	)
 }
 
-// Continue in a fresh block when the `b1` comparison `cmp` holds, else branch to `fail`.
-func xaAirH2lWordGuard(cmp any, args any, fail any, src any, st any) any {
-	test := xaAirH2lEmitFresh("b1", cmp, args, st)
-	next := xaAirH2lFreshBlk(alTail(test))
-	__th_1 := alTail(next)
-	__th_2 := xaAirH2lCloseBlk(xaAirH2lBrTerm(alHead(test), alHead(next), nil, fail, nil, src), __th_1)
-	return xaAirH2lOpenBlk(alHead(next), nil, nil, __th_2)
-}
-
 // In-place ownership guard of the inline FBIP fast paths for a tagged heap object `v-op` (a string builder; the
 // packed-vector setters emit the same probe): `rt_w1d_vec_writable` on its base address, the nursery or current
 // arena, or old space outside arenas and the sandbox, exactly the test the runtime FBIP routines and
@@ -1782,7 +1773,7 @@ func xaAirH2lWordOwnerGuard(vOp any, fail any, src any, st any) any {
 		[]any{[]any{alSym("imm-sym"), "rt_w1d_vec_writable"}, []any{alSym("var"), alHead(obj)}},
 		alTail(obj),
 	)
-	return xaAirH2lWordGuard(
+	return xaAirH2lGuard(
 		"l.ne",
 		[]any{[]any{alSym("var"), alHead(own)}, []any{alSym("imm-i"), 0}},
 		fail,
@@ -1852,7 +1843,7 @@ func xaAirH2lWordEmitPush(args any, k any, kf any, float any, ksb any, dst any, 
 		[]any{[]any{alSym("imm-type"), "i64"}, []any{alSym("imm-sym"), "sandbox"}},
 		alTail(xr),
 	)
-	s0 := xaAirH2lWordGuard(
+	s0 := xaAirH2lGuard(
 		"l.ne",
 		[]any{[]any{alSym("var"), alHead(sbm)}, []any{alSym("imm-i"), 2}},
 		fail,
@@ -1882,7 +1873,7 @@ func xaAirH2lWordEmitPush(args any, k any, kf any, float any, ksb any, dst any, 
 		},
 		alTail(capr),
 	)
-	s4 := xaAirH2lWordGuard(
+	s4 := xaAirH2lGuard(
 		"l.ule",
 		[]any{[]any{alSym("var"), alHead(endr)}, []any{alSym("var"), alHead(capr)}},
 		fail,
@@ -2147,7 +2138,7 @@ func xaAirH2lWordStrGuards(sOp any, idxOp any, knownStr any, idxKnown any, sblk 
 func xaAirH2lWordFixCheck(ty any, raw any, sh any, sblk any, src any, st any) any {
 	if alEqual(ty, "i64s") {
 		back := xaAirH2lEmitFresh("i64", "l.sar", []any{[]any{alSym("var"), sh}, []any{alSym("imm-i"), 3}}, st)
-		return xaAirH2lWordGuard(
+		return xaAirH2lGuard(
 			"l.eq",
 			[]any{[]any{alSym("var"), alHead(back)}, []any{alSym("var"), raw}},
 			sblk,
@@ -2161,7 +2152,7 @@ func xaAirH2lWordFixCheck(ty any, raw any, sh any, sblk any, src any, st any) an
 			[]any{[]any{alSym("var"), raw}, []any{alSym("imm-i"), 60}},
 			st,
 		)
-		return xaAirH2lWordGuard(
+		return xaAirH2lGuard(
 			"l.eq",
 			[]any{[]any{alSym("var"), alHead(top)}, []any{alSym("imm-i"), 0}},
 			sblk,
@@ -2702,7 +2693,7 @@ func xaAirH2lWordB2fP(cname any, args any, valtbl any) any {
 // branches to `sblk`. Returns `(f64-var . state)`.
 func xaAirH2lWordB2fBig(xOp any, w any, sblk any, src any, st any) any {
 	tg := xaAirH2lEmitFresh("i64", "l.and", []any{[]any{alSym("var"), w}, []any{alSym("imm-i"), 7}}, st)
-	st1 := xaAirH2lWordGuard(
+	st1 := xaAirH2lGuard(
 		"l.eq",
 		[]any{[]any{alSym("var"), alHead(tg)}, []any{alSym("imm-i"), 6}},
 		sblk,
@@ -2715,7 +2706,7 @@ func xaAirH2lWordB2fBig(xOp any, w any, sblk any, src any, st any) any {
 		[]any{[]any{alSym("imm-type"), "i64"}, xOp, []any{alSym("imm-i"), 10}},
 		st1,
 	)
-	st2 := xaAirH2lWordGuard(
+	st2 := xaAirH2lGuard(
 		"l.eq",
 		[]any{[]any{alSym("var"), alHead(nl)}, []any{alSym("imm-i"), 2}},
 		sblk,
@@ -2734,7 +2725,7 @@ func xaAirH2lWordB2fBig(xOp any, w any, sblk any, src any, st any) any {
 		[]any{[]any{alSym("var"), alHead(sg)}, []any{alSym("imm-i"), 63}},
 		alTail(sg),
 	)
-	st3 := xaAirH2lWordGuard(
+	st3 := xaAirH2lGuard(
 		"l.eq",
 		[]any{[]any{alSym("var"), alHead(sh)}, []any{alSym("imm-i"), 0}},
 		sblk,
@@ -2802,7 +2793,7 @@ func xaAirH2lWordEmitB2f(xOp any, kf any, dst any, facts any, attrs any, st any)
 				)
 			}
 		}()
-		st1 := xaAirH2lWordGuard(
+		st1 := xaAirH2lGuard(
 			"l.eq",
 			[]any{[]any{alSym("var"), alHead(tr)}, []any{alSym("imm-i"), 0}},
 			bblk,
@@ -2919,7 +2910,7 @@ func xaAirH2lWordEmitBitop(cname any, xOp any, kf any, dst any, st any) any {
 			[]any{[]any{alSym("var"), alHead(wr)}, []any{alSym("imm-i"), 7}},
 			alTail(wr),
 		)
-		st1 := xaAirH2lWordGuard(
+		st1 := xaAirH2lGuard(
 			"l.eq",
 			[]any{[]any{alSym("var"), alHead(tg)}, []any{alSym("imm-i"), 0}},
 			sblk,
@@ -3400,7 +3391,7 @@ func xaAirH2lWordEmitU8set(width any, args any, knownV any, knownI any, knownX a
 		[]any{[]any{alSym("imm-type"), "i64"}, []any{alSym("imm-sym"), "sandbox"}},
 		alTail(join),
 	)
-	s0 := xaAirH2lWordGuard(
+	s0 := xaAirH2lGuard(
 		"l.ne",
 		[]any{[]any{alSym("var"), alHead(sbm)}, []any{alSym("imm-i"), 2}},
 		fail,
@@ -3418,7 +3409,7 @@ func xaAirH2lWordEmitU8set(width any, args any, knownV any, knownI any, knownX a
 	)
 	br := func() any {
 		if alTruthy(hasCk) {
-			return alCons(nil, xaAirH2lWordGuard(
+			return alCons(nil, xaAirH2lGuard(
 				"l.ult",
 				[]any{[]any{alSym("imm-i"), (constK + (width - 1))}, []any{alSym("var"), alHead(lenr)}},
 				fail,
@@ -3433,7 +3424,7 @@ func xaAirH2lWordEmitU8set(width any, args any, knownV any, knownI any, knownX a
 				[]any{[]any{alSym("var"), alHead(iw)}, []any{alSym("imm-i"), 3}},
 				alTail(iw),
 			)
-			sb1 := xaAirH2lWordGuard(
+			sb1 := xaAirH2lGuard(
 				"l.ule",
 				[]any{[]any{alSym("imm-i"), (width - 1)}, []any{alSym("var"), alHead(lenr)}},
 				fail,
@@ -3446,7 +3437,7 @@ func xaAirH2lWordEmitU8set(width any, args any, knownV any, knownI any, knownX a
 				[]any{[]any{alSym("var"), alHead(lenr)}, []any{alSym("imm-i"), (width - 1)}},
 				sb1,
 			)
-			return alCons([]any{alSym("var"), alHead(ui)}, xaAirH2lWordGuard(
+			return alCons([]any{alSym("var"), alHead(ui)}, xaAirH2lGuard(
 				"l.ult",
 				[]any{[]any{alSym("var"), alHead(ui)}, []any{alSym("var"), alHead(lim)}},
 				fail,
@@ -4065,20 +4056,7 @@ func xaWordU64PeelAddIs(insts any, i any, n any, sfx any, vmap any) any {
 			alWrap((i + 1)),
 			n,
 			sfx,
-			xaWordU64PeelAddDs(xaAirInstDsts(alVecRef(insts, i)), sfx, vmap),
-		)
-	}
-}
-
-// Add renamed destinations `ds` to `vmap`.
-func xaWordU64PeelAddDs(ds any, sfx any, vmap any) any {
-	if (ds == nil) {
-		return vmap
-	} else {
-		return xaWordU64PeelAddDs(
-			alTail(ds),
-			sfx,
-			xaSbPut(nth(0, alHead(ds)), alCat(nth(0, alHead(ds)), sfx), vmap),
+			xaWordU64PeelAddPs(xaAirInstDsts(alVecRef(insts, i)), sfx, vmap),
 		)
 	}
 }
@@ -4196,15 +4174,6 @@ func xaWordU64PeelPs(ps any, vmap any, acc any) any {
 	}
 }
 
-// Convert an instruction vector `v[i..n-1]` into a plain list for `xa-air-l-build-blks-loop`.
-func xaWordU64VecToList(v any, i any, n any, acc any) any {
-	if (i >= n) {
-		return reverse(acc)
-	} else {
-		return xaWordU64VecToList(v, alWrap((i + 1)), n, alCons(alVecRef(v, i), acc))
-	}
-}
-
 // Clone instruction vector `insts[i..n-1]` through `bmap` and `vmap`, returning an instruction list.
 func xaWordU64PeelIs(insts any, i any, n any, bmap any, vmap any, acc any) any {
 	if (i >= n) {
@@ -4240,17 +4209,6 @@ func xaWordU64PeelDs(ds any, vmap any, acc any) any {
 	}
 }
 
-// Drop `"loop-header"` from an attribute list when peeling block 0 into an entry preheader.
-func xaWordU64DropLh(attrs any, acc any) any {
-	if (attrs == nil) {
-		return reverse(acc)
-	} else if alEqual(alStr(alHead(attrs)), "loop-header") {
-		return xaWordU64DropLh(alTail(attrs), acc)
-	} else {
-		return xaWordU64DropLh(alTail(attrs), alCons(alHead(attrs), acc))
-	}
-}
-
 // Rewrite blocks `b..nb-1` for iteration 0 (redirecting `e-name` edges to cloned loop header), returning raw block list.
 func xaWordU64PeelOrig(blocks any, b any, nb any, bmap any, eName any, acc any) any {
 	if (b >= nb) {
@@ -4270,7 +4228,7 @@ func xaWordU64PeelOrig(blocks any, b any, nb any, bmap any, eName any, acc any) 
 				)
 			}
 		}()
-		ats := func() any { if alEqual(xaAirBlkName(blk), eName) { return xaWordU64DropLh(xaAirBlkAttrs(blk), nil) }; return xaAirBlkAttrs(blk) }()
+		ats := func() any { if alEqual(xaAirBlkName(blk), eName) { return xaAirOptLoopNoLh(xaAirBlkAttrs(blk), nil) }; return xaAirBlkAttrs(blk) }()
 		return xaWordU64PeelOrig(
 			blocks,
 			alWrap((b + 1)),
@@ -4280,7 +4238,7 @@ func xaWordU64PeelOrig(blocks any, b any, nb any, bmap any, eName any, acc any) 
 			alCons([]any{
 				xaAirBlkName(blk),
 				xaAirBlkParams(blk),
-				xaWordU64VecToList(xaAirBlkInsts(blk), 0, alLen(xaAirBlkInsts(blk)), nil),
+				xaAirW13bVecToList(xaAirBlkInsts(blk), 0, alLen(xaAirBlkInsts(blk)), nil),
 				ntm,
 				ats,
 			}, acc),
@@ -4381,7 +4339,7 @@ func xaWordU64PeelEntry(fn any, dkmap any) any {
 						return alCons([]any{
 							xaAirBlkName(b0),
 							xaAirBlkParams(b0),
-							xaWordU64VecToList(xaAirBlkInsts(b0), 0, alLen(xaAirBlkInsts(b0)), nil),
+							xaAirW13bVecToList(xaAirBlkInsts(b0), 0, alLen(xaAirBlkInsts(b0)), nil),
 							xaAirBlkTerm(b0),
 							xaAirBlkAttrs(b0),
 						}, orig0)
@@ -4418,7 +4376,7 @@ func xaWordU64ProdKind(ins any, subst any, kmap any, valtbl any) any {
 		pairp(dsts) &&
 		(alTail(dsts) == nil) &&
 		alTruthy(func() any {
-			ty := xaAirVDstType(alHead(dsts))
+			ty := xaAirVParamType(alHead(dsts))
 			return ((ty == nil) || alEqual(ty, "val"))
 		}()) &&
 		(xaAirVGetAttr(xaAirInstAttrs(ins), "cap") == nil))) {
@@ -5310,7 +5268,7 @@ func xaWordU64ScanElideIs(insts any, i any, n any, b any, valtbl any, subst any,
 // candidate also stays boxed (empty `ercs` to `fp-mat-bad`).
 func xaWordU64EvBad(us any, mat any, r1 any, blocks any, nb any, blkidx any, bpm any, er any, subst any, cands any, pdef any, bad any) any {
 	es := xaAirH2lFpEdges(blocks, 0, nb, subst, nil)
-	ncap := xaAirH2lFpSetAdd(mapKeys(pdef), xaAirH2lFpSetAdd(mapKeys(cands), map[any]any{}))
+	ncap := xaAirLRccNameSet(mapKeys(pdef), xaAirLRccNameSet(mapKeys(cands), map[any]any{}))
 	cb := xaAirH2lFpCandBlks(
 		blocks,
 		0,
@@ -5399,7 +5357,7 @@ func xaWordU64Init(blocks any, nb any, blkidx any, escan any, kmap any, subst an
 				)
 				mat := nth(3, ur)
 				r1 := nth(4, ur)
-				us := mapKeys(xaAirH2lFpSetAdd(mapKeys(r1), xaAirH2lFpSetAdd(mapKeys(mat), map[any]any{})))
+				us := mapKeys(xaAirLRccNameSet(mapKeys(r1), xaAirLRccNameSet(mapKeys(mat), map[any]any{})))
 				bm := func() any { if (us == nil) { return alCons(nth(0, ur), map[any]any{}) }; return xaWordU64EvBad(us, mat, r1, blocks, nb, blkidx, bpm, er, subst, uc1, defBlk, nth(0, ur)) }()
 				k0 := xaAirH2lFpPruneFix(
 					nth(1, ur),
@@ -6034,29 +5992,6 @@ func xaWordLAddcKey(addP any, a0 any, a1 any) any {
 	}
 }
 
-// True when `vn` is referenced by any instruction operand in `insts[i..hi)`.
-// local
-func xaWordLVarUsedInP(insts []any, i int64, hi int64, vn any) any {
-	if (i >= hi) {
-		return nil
-	} else if alTruthy(xaWordLOpsHasVarP(xaAirInstArgs(alVecRef(insts, i)), vn)) {
-		return true
-	} else {
-		return xaWordLVarUsedInP(insts, alWrap((i + 1)), hi, vn)
-	}
-}
-
-// True when operand list `ops` contains `(var vn)`.
-func xaWordLOpsHasVarP(ops any, vn any) any {
-	if (ops == nil) {
-		return nil
-	} else if (alEq(xaAirVOpTag(alHead(ops)), alSym("var")) && alEqual(xaAirVOpArg1(alHead(ops)), vn)) {
-		return true
-	} else {
-		return xaWordLOpsHasVarP(alTail(ops), vn)
-	}
-}
-
 // Zero-alloc scan: true when block vector contains any `l.add.c` or `l.sub.c` instruction.
 // local
 func xaWordLHasAddcInstsP(insts []any, i int64, n int64) any {
@@ -6101,7 +6036,7 @@ func xaWordLCseAddcScan(insts []any, i int64, n int64, addM any, availM any, dro
 		if ((alEqual(op, "l.add") || alEqual(op, "l.sub")) &&
 			pairp(dsts) &&
 			(alTail(dsts) == nil) &&
-			alEqual(alStr(xaAirVDstType(alHead(dsts))), "i64") &&
+			alEqual(alStr(xaAirVParamType(alHead(dsts))), "i64") &&
 			(xaAirInstFacts(ins) == nil) &&
 			(xaListLen(args) == 2)) {
 			dn := xaAirVDstName(alHead(dsts))
@@ -6138,7 +6073,7 @@ func xaWordLCseAddcScan(insts []any, i int64, n int64, addM any, availM any, dro
 			pairp(dsts) &&
 			pairp(alTail(dsts)) &&
 			(alTail(alTail(dsts)) == nil) &&
-			alEqual(alStr(xaAirVDstType(nth(0, dsts))), "i64") &&
+			alEqual(alStr(xaAirVParamType(nth(0, dsts))), "i64") &&
 			(xaListLen(args) == 2)) {
 			s2 := xaAirVDstName(nth(0, dsts))
 			k := xaWordLAddcKey(alEqual(op, "l.add.c"), nth(0, args), nth(1, args))
@@ -6159,7 +6094,7 @@ func xaWordLCseAddcScan(insts []any, i int64, n int64, addM any, availM any, dro
 				j := alHead(prev)
 				s1 := alTail(prev)
 				add1 := alDel(addM, k)
-				if (!(alTruthy(xaWordLVarUsedInP(insts, alWrap((j + 1)), i, s1)))) {
+				if (!(alTruthy(xaAirOptLFabsInstsHasP(insts, alWrap((j + 1)), i, s1)))) {
 					return xaWordLCseAddcScan(
 						insts,
 						alWrap((i + 1)),

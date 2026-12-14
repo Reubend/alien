@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 150 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 149 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -2085,7 +2085,7 @@ function xaAirRtSAtomicXadd(extra, vals, st) {
 
 /** Emits a non-GC leaf call with read/write/trap/div effects, plus sync only for I/O-bearing callees. */
 function xaAirRtSCallLeaf(callee, vals, st) {
-  const ops = xaAirRtCollectOps(vals, null);
+  const ops = xaAirWproofTermIdxs(vals, null);
   return xaAirRtEmit1Attrs("sl_", "i64", "call.rt", cons([sym("imm-sym"), head(callee)], ops), [["nogc", true], ["eff", (al_truthy(tail(callee)) ? 227n : 99n)]], st);
 }
 
@@ -2154,7 +2154,7 @@ function xaAirRtFinishExprCall(kind, extra, vals, st) {
   } else if (al_equal(kind, sym("load-vol"))) {
     return xaAirRtEmitLoadVol(extra, vals, st);
   } else if (al_equal(kind, sym("isa-expr"))) {
-    return xaAirRtEmit1Attrs("is_", "i64", "l.isa", xaAirRtCollectOps(vals, null), extra, st);
+    return xaAirRtEmit1Attrs("is_", "i64", "l.isa", xaAirWproofTermIdxs(vals, null), extra, st);
   } else if (al_equal(kind, sym("xadd"))) {
     return xaAirRtEmit1Attrs("xa_", extra, "l.xadd", [[sym("imm-type"), extra], head(nth(0n, vals)), head(nth(1n, vals)), head(nth(2n, vals))], [["ord", "sc"]], st);
   } else if (al_equal(kind, sym("xchg"))) {
@@ -2179,36 +2179,36 @@ function xaAirRtFinishExprCall(kind, extra, vals, st) {
         ? head(rets)
         : (() => { throw new Error(("xa-air-rt: void/unknown call in expr: " + fnm)); })()
     );
-    const ops = xaAirRtCollectOps(vals, null);
+    const ops = xaAirWproofTermIdxs(vals, null);
     if (al_truthy(xaAirRtNogcExtP(fnm))) {
       return xaAirRtEmit1Attrs("cr_", rty, "call.rt", cons([sym("imm-sym"), fnm], ops), [["nogc", true], ["eff", 3n]], st);
     } else {
       return xaAirRtEmit1("cr_", rty, "call", cons([sym("imm-sym"), fnm], ops), st);
     }
   } else if (al_equal(kind, sym("call-clo-expr"))) {
-    const ops = xaAirRtCollectOps(vals, null);
+    const ops = xaAirWproofTermIdxs(vals, null);
     return xaAirRtEmit1("cc_", "val", "call.clo", ops, st);
   } else if (al_equal(kind, sym("call-rt-expr"))) {
     const fnm = extra;
     const h = xaSbGet(fnm, xaAirRtStSigs(st));
     const rets = ((h === null) ? ["val"] : tail(h));
     const rty = (pairp(rets) ? head(rets) : "val");
-    const ops = xaAirRtCollectOps(vals, null);
+    const ops = xaAirWproofTermIdxs(vals, null);
     return xaAirRtEmit1("rt_", rty, "call.rt", cons([sym("imm-sym"), fnm], ops), st);
   } else if (al_equal(kind, sym("call-ext-expr"))) {
     const csym = nth(0n, extra);
     const nfixed = nth(1n, extra);
     const rty = nth(2n, extra);
-    const ops = xaAirRtCollectOps(vals, null);
+    const ops = xaAirWproofTermIdxs(vals, null);
     return xaAirRtEmit1("cx_", rty, "call.ext", cons([sym("imm-sym"), csym], cons([sym("imm-i"), nfixed], ops)), st);
   } else if (al_equal(kind, sym("call-ext-raw-expr"))) {
     const csym = nth(0n, extra);
     const nfixed = nth(1n, extra);
     const rty = nth(2n, extra);
-    const ops = xaAirRtCollectOps(vals, null);
+    const ops = xaAirWproofTermIdxs(vals, null);
     return xaAirRtEmit1("cr_", rty, "call.ext.raw", cons([sym("imm-sym"), csym], cons([sym("imm-i"), nfixed], ops)), st);
   } else if (al_equal(kind, sym("sys-expr"))) {
-    const ops = xaAirRtCollectOps(vals, null);
+    const ops = xaAirWproofTermIdxs(vals, null);
     if (al_truthy(xaAirRtTargetPalSysP(xaAirRtStTarget(st)))) {
       return xaAirRtEmit1("sy_", "i64", "call", cons([sym("imm-sym"), xaAirRtSysPalName(extra)], ops), st);
     } else {
@@ -2240,15 +2240,6 @@ function xaAirRtFinishExprCall(kind, extra, vals, st) {
     return xaAirRtEmit1("vg_", head(extra), "v.extract", [[sym("imm-type"), head(extra)], head(nth(0n, vals)), [sym("imm-i"), tail(extra)]], st);
   } else {
     throw new Error("xa-air-rt: unknown expr call kind");
-  }
-}
-
-/** Strips type tags from evaluated (operand . type) pairs to produce a flat AIR argument operand list. */
-function xaAirRtCollectOps(vals, acc) {
-  if ((vals === null)) {
-    return reverse(acc);
-  } else {
-    return xaAirRtCollectOps(tail(vals), cons(head(head(vals)), acc));
   }
 }
 
@@ -2289,26 +2280,26 @@ function xaAirRtFinishStmtCall(kind, extra, vals, st) {
   } else if (al_equal(kind, sym("tc-store"))) {
     const sname = extra;
     const sty = xaAirRtTcSlotTy(sname);
-    const ops = xaAirRtCollectOps(vals, null);
+    const ops = xaAirWproofTermIdxs(vals, null);
     return xaAirRtEmit0("l.tc.store", cons([sym("imm-type"), sty], cons([sym("imm-sym"), sname], ops)), st);
   } else if (al_equal(kind, sym("hp-set"))) {
     return xaAirRtEmit0("l.hp.set", [head(nth(0n, vals))], st);
   } else if (al_equal(kind, sym("hl-set"))) {
     return xaAirRtEmit0("l.hl.set", [head(nth(0n, vals))], st);
   } else if (al_equal(kind, sym("memcpy"))) {
-    return xaAirRtEmit0("l.memcpy", xaAirRtCollectOps(vals, null), st);
+    return xaAirRtEmit0("l.memcpy", xaAirWproofTermIdxs(vals, null), st);
   } else if (al_equal(kind, sym("memset"))) {
-    return xaAirRtEmit0("l.memset", xaAirRtCollectOps(vals, null), st);
+    return xaAirRtEmit0("l.memset", xaAirWproofTermIdxs(vals, null), st);
   } else if (al_equal(kind, sym("icache-flush"))) {
-    return xaAirRtEmit0("l.icache.flush", xaAirRtCollectOps(vals, null), st);
+    return xaAirRtEmit0("l.icache.flush", xaAirWproofTermIdxs(vals, null), st);
   } else if (al_equal(kind, sym("isa-void"))) {
-    return xaAirRtEmit0Attrs("l.isa", xaAirRtCollectOps(vals, null), extra, st);
+    return xaAirRtEmit0Attrs("l.isa", xaAirWproofTermIdxs(vals, null), extra, st);
   } else if (al_equal(kind, sym("let-mv"))) {
     const bs = nth(0n, extra);
     const aop = nth(1n, extra);
     const mty = nth(2n, extra);
     const attrs = nth(3n, extra);
-    const ops0 = xaAirRtCollectOps(vals, null);
+    const ops0 = xaAirWproofTermIdxs(vals, null);
     const ops = ((mty === null) ? ops0 : cons([sym("imm-type"), mty], ops0));
     const mr = xaAirRtFreshMvDsts(bs, "mv_", st, null, null);
     const dsts = nth(0n, mr);
@@ -2318,7 +2309,7 @@ function xaAirRtFinishStmtCall(kind, extra, vals, st) {
   } else if (al_equal(kind, sym("let-mv-call"))) {
     const bs = nth(0n, extra);
     const fnm = nth(1n, extra);
-    const ops = cons([sym("imm-sym"), fnm], xaAirRtCollectOps(vals, null));
+    const ops = cons([sym("imm-sym"), fnm], xaAirWproofTermIdxs(vals, null));
     const mr = xaAirRtFreshMvDsts(bs, "mv_", st, null, null);
     const dsts = nth(0n, mr);
     const vars = nth(1n, mr);
@@ -2326,14 +2317,14 @@ function xaAirRtFinishStmtCall(kind, extra, vals, st) {
     return xaAirRtBindListSlots(vars, st1);
   } else if (al_equal(kind, sym("let-mv-clo"))) {
     const bs = nth(0n, extra);
-    const ops = xaAirRtCollectOps(vals, null);
+    const ops = xaAirWproofTermIdxs(vals, null);
     const mr = xaAirRtFreshMvDsts(bs, "mv_", st, null, null);
     const dsts = nth(0n, mr);
     const vars = nth(1n, mr);
     const st1 = xaAirRtPushInst(xaAirMkInst(dsts, "call.clo", ops, null, null, null), nth(2n, mr));
     return xaAirRtBindListSlots(vars, st1);
   } else if (al_equal(kind, sym("sys-void"))) {
-    const ops = xaAirRtCollectOps(vals, null);
+    const ops = xaAirWproofTermIdxs(vals, null);
     if (al_truthy(xaAirRtTargetPalSysP(xaAirRtStTarget(st)))) {
       const pnm = xaAirRtSysPalName(extra);
       const h = xaSbGet(pnm, xaAirRtStSigs(st));
@@ -2349,18 +2340,18 @@ function xaAirRtFinishStmtCall(kind, extra, vals, st) {
   } else if (al_equal(kind, sym("call-ext-void"))) {
     const csym = nth(0n, extra);
     const nfixed = nth(1n, extra);
-    const ops = xaAirRtCollectOps(vals, null);
+    const ops = xaAirWproofTermIdxs(vals, null);
     return xaAirRtEmit0("call.ext", cons([sym("imm-sym"), csym], cons([sym("imm-i"), nfixed], ops)), st);
   } else if (al_equal(kind, sym("call-ext-raw-void"))) {
     const csym = nth(0n, extra);
     const nfixed = nth(1n, extra);
-    const ops = xaAirRtCollectOps(vals, null);
+    const ops = xaAirWproofTermIdxs(vals, null);
     return xaAirRtEmit0("call.ext.raw", cons([sym("imm-sym"), csym], cons([sym("imm-i"), nfixed], ops)), st);
   } else if (al_equal(kind, sym("call-void"))) {
     const fnm = extra;
     const h = xaSbGet(fnm, xaAirRtStSigs(st));
     const rets = ((h === null) ? null : tail(h));
-    const ops = xaAirRtCollectOps(vals, null);
+    const ops = xaAirWproofTermIdxs(vals, null);
     if (al_truthy(xaAirRtNogcExtP(fnm))) {
       return xaAirRtEmit0Attrs("call.rt", cons([sym("imm-sym"), fnm], ops), [["nogc", true], ["eff", 3n]], st);
     } else if (pairp(rets)) {
@@ -2369,19 +2360,19 @@ function xaAirRtFinishStmtCall(kind, extra, vals, st) {
       return xaAirRtEmit0("call", cons([sym("imm-sym"), fnm], ops), st);
     }
   } else if (al_equal(kind, sym("call-clo-void"))) {
-    const ops = xaAirRtCollectOps(vals, null);
+    const ops = xaAirWproofTermIdxs(vals, null);
     return tail(xaAirRtEmit1("cv_", "val", "call.clo", ops, st));
   } else if (al_equal(kind, sym("ret"))) {
-    return xaAirRtCloseBlk(xaAirMkTerm("ret", xaAirRtCollectOps(vals, null), null, null), st);
+    return xaAirRtCloseBlk(xaAirMkTerm("ret", xaAirWproofTermIdxs(vals, null), null, null), st);
   } else if (al_equal(kind, sym("tailcall"))) {
-    const ops = xaAirRtCollectOps(vals, null);
+    const ops = xaAirWproofTermIdxs(vals, null);
     if (al_truthy(xaAirRtNogcExtP(extra))) {
       return xaAirRtCloseBlk(xaAirMkTerm("tailcall.rt", cons([sym("imm-sym"), extra], ops), null, [["nogc", true], ["eff", 3n]]), st);
     } else {
       return xaAirRtCloseBlk(xaAirMkTerm("tailcall", cons([sym("imm-sym"), extra], ops), null, null), st);
     }
   } else if (al_equal(kind, sym("tailcall-clo"))) {
-    return xaAirRtCloseBlk(xaAirMkTerm("tailcall.clo", xaAirRtCollectOps(vals, null), null, null), st);
+    return xaAirRtCloseBlk(xaAirMkTerm("tailcall.clo", xaAirWproofTermIdxs(vals, null), null, null), st);
   } else if (al_equal(kind, sym("vstore"))) {
     return xaAirRtEmit0("v.store", [[sym("imm-type"), extra], head(nth(0n, vals)), head(nth(1n, vals)), head(nth(2n, vals))], st);
   } else {

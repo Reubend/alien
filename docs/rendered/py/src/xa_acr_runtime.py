@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 54 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 52 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -25,26 +25,10 @@ def al_equal(a, b):  # equal: structural (bool != int, int != float, NaN != NaN,
     return True if (a is b or a == b) else None
 def al_wrap(x): return ((x + (1 << 60)) & ((1 << 61) - 1)) - (1 << 60)  # fixnum ops wrap at 61 bits
 
-# Tail-recursively reverse-prepend elements of rxs onto acc.
-# local
-def xa_acr_rt_rev_prepend(rxs, acc):
-    if (rxs is None):
-        return acc
-    else:
-        return xa_acr_rt_rev_prepend(tail(rxs), cons(head(rxs), acc))
-
-# Tail-recursively fold a list of form groups into a single reversed accumulator.
-# local
-def xa_acr_rt_concat_rev(groups, acc):
-    if (groups is None):
-        return acc
-    else:
-        return xa_acr_rt_concat_rev(tail(groups), xa_acr_rt_rev_prepend(head(groups), acc))
-
 # Flatten a list of Alien-S v2 form groups preserving declaration order.
 # local
 def xa_acr_rt_concat(groups):
-    return reverse(xa_acr_rt_concat_rev(groups, None))
+    return reverse(xa_air_rt_w2p_concat_rev(groups, None))
 
 # Emit scheduler configuration, allocator state, and the pooled TC globals.
 # local

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 91 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 90 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
@@ -1654,17 +1654,6 @@ pub fn xa_be_leaf_a64_mem_unit_end(code: Val, j0: Val, off: Val, lbls: Val, bail
     }
 }
 
-/// True when any register id in list `rs` is already present in map `m`.
-pub fn xa_be_leaf_any_in_map_p(rs: Val, m: Val) -> Val {
-    if rs.is_none() {
-        None
-    } else if m.contains_key(head(rs)) {
-        true
-    } else {
-        xa_be_leaf_any_in_map_p(tail(rs), m)
-    }
-}
-
 /// Verify an x86-64 caller-stack access at index i (Section 3.5): returns 0 when code[i] does not touch [rbp + >=0]
 /// (and does not illegally touch rsp/rbp), `(list unit-len disp written-gprs home-gpr)` when it is a verified read-only
 /// caller-stack load unit (`raw-i32` mov-rm32+movsx-rr pair, spilled `raw-f64` r11 pair, spilled non-f64 unit with
@@ -1998,7 +1987,7 @@ pub fn xa_be_leaf_prefix_blk_ex(ctx: Val, i: Val, tin: Val, ie_p: Val, loaded: V
                 if (al_truthy(&(tin)) ||
                     (!al_truthy(&(ie_p))) ||
                     loaded.contains_key(disp) ||
-                    al_truthy(&(xa_be_leaf_any_in_map_p(wgprs, lgprs)))) {
+                    al_truthy(&(xa_air_sroa_any_in_p(wgprs, lgprs)))) {
                     sym("fail")
                 } else {
                     xa_be_leaf_prefix_blk_ex(ctx, al_wrap((i + ulen)), None, ie_p, map_put(loaded, disp, true), (if hgpr.is_none() { lgprs } else { map_put(lgprs, hgpr, true) }), wl)

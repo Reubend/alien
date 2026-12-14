@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 158 fns, 0 structs | 17 effectful]
+// [Alien pure view (rust) | 153 fns, 0 structs | 17 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -24,7 +24,7 @@ pub fn xa_mod_own_trait_methods(body: Val, acc: Val) -> Val {
     if pairp(body).is_none() {
         acc
     } else {
-        xa_mod_own_trait_methods(tail(body), if (xa_mpm_head(head(body)) == "trait") {
+        xa_mod_own_trait_methods(tail(body), if (xa_mpat_hn(head(body)) == "trait") {
             xa_mpm_put_syms(xa_mod_spec_heads(xa_list_tail_safe(head(body), 2), None, None), acc)
         } else {
             acc
@@ -150,7 +150,7 @@ pub fn xa_mod_pat_rec_fields(fs: Val, stk: Val, bnd: Val) -> Val {
         cons(stk, bnd)
     } else {
         let it = head(fs);
-        let n = (if (pairp(it) && al_truthy(&(xa_proper_list_p(it)))) { xa_list_len(it) } else { 0 });
+        let n = (if (pairp(it) && al_truthy(&(xa_asm_proper_list_p(it)))) { xa_list_len(it) } else { 0 });
         if (n == 1) {
             let ks = xa_rec_kw_name(head(it));
             if ks.is_none() {
@@ -196,7 +196,7 @@ pub fn xa_mod_pat_bind_loop(stk: Val, bnd: Val) -> Val {
                 let pr = xa_mod_pat_rec_fields(tail(p), rem, bnd);
                 xa_mod_pat_bind_loop(head(pr), tail(pr))
             } else {
-                xa_mod_pat_bind_loop(xa_mod_push_any(tail(p), rem), bnd)
+                xa_mod_pat_bind_loop(xa_ffi_push_any(tail(p), rem), bnd)
             }
         } else {
             xa_mod_pat_bind_loop(rem, bnd)
@@ -299,17 +299,25 @@ pub fn xa_mod_uses_loop(stk: Val, acc: Val) -> Val {
         let x = head(it);
         let bnd = tail(it);
         let rem = tail(stk);
-        let hn = (if pairp(x) { xa_mpm_head(x) } else { "" });
+        let hn = (if pairp(x) { xa_mpat_hn(x) } else { "" });
         if pairp(x).is_none() {
             xa_mod_uses_loop(rem, acc)
         } else if al_truthy(&(xa_str_in(hn, "quote", "__xa_vec_lit"))) {
             xa_mod_uses_loop(rem, acc)
         } else if (hn == "quasiquote") {
-            xa_mod_uses_loop(xa_mod_uses_push(xa_chk_push_qq_unq_raw(vec![cons(xa_list_nth_safe(x, 1), 0)], None), bnd, rem), acc)
+            xa_mod_uses_loop(xa_nt_gref_push_pol(xa_chk_push_qq_unq_raw(vec![cons(xa_list_nth_safe(x, 1), 0)], None), bnd, rem), acc)
         } else if al_truthy(&(xa_str_in(hn, "let", "let*", "par-let"))) {
             xa_mod_uses_loop(xa_mod_uses_let(x, hn, bnd, rem), acc)
         } else if al_truthy(&(xa_str_in(hn, "lambda", "bind", "mv-let"))) {
-            xa_mod_uses_loop(xa_mod_uses_push(xa_list_tail_safe(x, (if (hn == "lambda") { 2 } else { 3 })), xa_mod_uses_pat_names(vec![xa_list_nth_safe(x, 1)], bnd), (if (hn == "lambda") { rem } else { xa_mod_uses_push(vec![xa_list_nth_safe(x, 2)], bnd, rem) })), acc)
+            xa_mod_uses_loop(xa_nt_gref_push_pol(
+                xa_list_tail_safe(x, (if (hn == "lambda") { 2 } else { 3 })),
+                xa_mod_uses_pat_names(vec![xa_list_nth_safe(x, 1)], bnd),
+                if (hn == "lambda") {
+                    rem
+                } else {
+                    xa_nt_gref_push_pol(vec![xa_list_nth_safe(x, 2)], bnd, rem)
+                }
+            ), acc)
         } else if (hn == "match") {
             xa_mod_uses_loop(xa_mod_uses_clauses(xa_list_tail_safe(x, 2), bnd, true, None, xa_mod_uses_push(vec![xa_list_nth_safe(x, 1)], bnd, rem)), acc)
         } else if (hn == "recv-match") {
@@ -332,7 +340,7 @@ pub fn xa_mod_uses_loop(stk: Val, acc: Val) -> Val {
             } else {
                 xa_avl_put(nm, true, acc)
             };
-            xa_mod_uses_loop(xa_mod_uses_push((if pairp(h) { x } else { xa_list_tail_safe(x, 1) }), bnd, rem), acc2)
+            xa_mod_uses_loop(xa_nt_gref_push_pol((if pairp(h) { x } else { xa_list_tail_safe(x, 1) }), bnd, rem), acc2)
         }
     }
 }
@@ -342,7 +350,7 @@ pub fn xa_mod_uses_loop(stk: Val, acc: Val) -> Val {
 pub fn xa_mod_uses_let(x: Val, hn: Val, bnd: Val, rem: Val) -> Val {
     let bs = xa_list_nth_safe(x, 1);
     let nb = xa_mod_uses_bind_names(bs, bnd);
-    xa_mod_uses_let_inits(bs, (hn == "let*"), bnd, xa_mod_uses_push(xa_list_tail_safe(x, 2), nb, rem))
+    xa_mod_uses_let_inits(bs, (hn == "let*"), bnd, xa_nt_gref_push_pol(xa_list_tail_safe(x, 2), nb, rem))
 }
 
 /// Pushes each initializer of a binding list under the binders in scope for it.
@@ -354,7 +362,7 @@ pub fn xa_mod_uses_let_inits(bs: Val, seq: Val, bnd: Val, stk: Val) -> Val {
             xa_mod_uses_bind_one(xa_mod_uses_bind_name(head(bs)), bnd)
         } else {
             bnd
-        }, xa_mod_uses_push(xa_list_tail_safe(head(bs), 1), bnd, stk))
+        }, xa_nt_gref_push_pol(xa_list_tail_safe(head(bs), 1), bnd, stk))
     }
 }
 
@@ -376,7 +384,7 @@ pub fn xa_mod_uses_cond_clauses(cs: Val, bnd: Val, stk: Val) -> Val {
     if pairp(cs).is_none() {
         stk
     } else {
-        xa_mod_uses_cond_clauses(tail(cs), bnd, (if pairp(head(cs)) { xa_mod_uses_push(head(cs), bnd, stk) } else { stk }))
+        xa_mod_uses_cond_clauses(tail(cs), bnd, (if pairp(head(cs)) { xa_nt_gref_push_pol(head(cs), bnd, stk) } else { stk }))
     }
 }
 
@@ -413,29 +421,11 @@ pub fn xa_mod_bang_name_p(s: Val) -> Val {
     )
 }
 
-/// Adds the lowercase parameter names of a definition header's parameter list to `bnd`.
-pub fn xa_mod_uses_param_names(ps: Val, bnd: Val) -> Val {
-    if pairp(ps).is_none() {
-        bnd
-    } else {
-        xa_mod_uses_param_names(tail(ps), {
-            let p = head(ps);
-            if (symbolp(p) && (!p.is_none())) {
-                xa_avl_put(string_downcase(p.to_string()), true, bnd)
-            } else if (pairp(p) && symbolp(head(p)) && (!head(p).is_none())) {
-                xa_avl_put(string_downcase(head(p).to_string()), true, bnd)
-            } else {
-                bnd
-            }
-        })
-    }
-}
-
 /// Call heads of one module-body form: a definition's body under its parameter names, an impl block's methods, or a
 /// top-level expression. A `defmacro` body is walked raw (every symbol of a template can become a call head), and
 /// declarations and `import` / `export` clauses name nothing the body calls.
 pub fn xa_mod_form_uses(f: Val, acc: Val) -> Val {
-    let hn = xa_mpm_head(f);
+    let hn = xa_mpat_hn(f);
     if al_truthy(&(xa_str_in(hn, "import", "export", "type"))) {
         acc
     } else if al_truthy(&(xa_str_in(hn, "struct", "defstruct"))) {
@@ -447,8 +437,12 @@ pub fn xa_mod_form_uses(f: Val, acc: Val) -> Val {
     } else if ((hn == "defmacro") && pairp(tail(f))) {
         xa_mpm_sym_set_loop(vec![xa_list_tail_safe(f, 2)], acc)
     } else if (al_truthy(&(xa_str_in(hn, "def", "def-", "defun", "defun-local"))) && pairp(tail(f))) {
-        let bnd = xa_mod_uses_param_names(xa_list_nth_safe(f, 2), None);
-        xa_mod_uses_loop(xa_mod_uses_push(xa_mod_def_body(xa_list_tail_safe(f, 3)), bnd, xa_mod_uses_specs(xa_list_nth_safe(f, 2), bnd, None)), acc)
+        let bnd = xa_mod_pimpl_tp_set(xa_list_nth_safe(f, 2), None);
+        xa_mod_uses_loop(xa_nt_gref_push_pol(
+            xa_mod_def_body(xa_list_tail_safe(f, 3)),
+            bnd,
+            xa_mod_uses_specs(xa_list_nth_safe(f, 2), bnd, None)
+        ), acc)
     } else if ((hn == "impl") && pairp(tail(f))) {
         xa_mod_impl_uses(xa_list_tail_safe(f, 2), acc)
     } else {
@@ -461,7 +455,11 @@ pub fn xa_mod_uses_specs(ps: Val, bnd: Val, stk: Val) -> Val {
     if pairp(ps).is_none() {
         stk
     } else {
-        xa_mod_uses_specs(tail(ps), bnd, (if pairp(head(ps)) { xa_mod_uses_push(xa_list_tail_safe(head(ps), 2), bnd, stk) } else { stk }))
+        xa_mod_uses_specs(tail(ps), bnd, if pairp(head(ps)) {
+            xa_nt_gref_push_pol(xa_list_tail_safe(head(ps), 2), bnd, stk)
+        } else {
+            stk
+        })
     }
 }
 
@@ -541,7 +539,7 @@ pub fn xa_mod_import_binds(body: Val, modmap: Val, uses: Val, mname: Val, acc: V
         acc
     } else {
         let f = head(body);
-        let tname = if ((xa_mpm_head(f) == "import") && pairp(tail(f)) && symbolp(nth(1, f))) {
+        let tname = if ((xa_mpat_hn(f) == "import") && pairp(tail(f)) && symbolp(nth(1, f))) {
             string_downcase((nth(1, f)).to_string())
         } else {
             None
@@ -569,7 +567,7 @@ pub fn xa_mod_scope_binds_all(forms: Val, modmap: Val, acc: Val) -> Val {
         acc
     } else {
         let f = head(forms);
-        let mname = if ((xa_mpm_head(f) == "module") && pairp(tail(f)) && symbolp(nth(1, f))) {
+        let mname = if ((xa_mpat_hn(f) == "module") && pairp(tail(f)) && symbolp(nth(1, f))) {
             string_downcase((nth(1, f)).to_string())
         } else {
             None
@@ -632,7 +630,7 @@ pub fn xa_mod_trait_forms(forms: Val, acc: Val) -> Val {
     if pairp(forms).is_none() {
         reverse(acc)
     } else {
-        let hn = xa_mpm_head(head(forms));
+        let hn = xa_mpat_hn(head(forms));
         xa_mod_trait_forms(tail(forms), if al_truthy(&(xa_str_in(hn, "trait", "__xa_trait_meta", "__xa_trait_meta2"))) {
             cons(head(forms), acc)
         } else {
@@ -702,7 +700,7 @@ pub fn xa_mod_priv_alist(ks: Val, privmap: Val, acc: Val) -> Val {
 pub fn xa_mod_has_privmeta_p(forms: Val) -> Val {
     if pairp(forms).is_none() {
         None
-    } else if (xa_mpm_head(head(forms)) == "__xa_mod_priv_meta") {
+    } else if (xa_mpat_hn(head(forms)) == "__xa_mod_priv_meta") {
         true
     } else {
         xa_mod_has_privmeta_p(tail(forms))
@@ -730,7 +728,7 @@ pub fn xa_mod_xao_privmeta_loop(forms: Val, pm: Val, aliases: Val, mods: Val, ac
         vec![xa_xme_restore_aliases(reverse(acc), aliases), pm, mods]
     } else {
         let f = head(forms);
-        if (xa_mpm_head(f) == "__xa_mod_priv_meta") {
+        if (xa_mpat_hn(f) == "__xa_mod_priv_meta") {
             let a = xa_list_nth_safe(f, 2);
             let m = xa_list_nth_safe(f, 3);
             let nmods = if (pairp(m) && al_eq(head(m), sym("quote"))) {
@@ -748,7 +746,7 @@ pub fn xa_mod_xao_privmeta_loop(forms: Val, pm: Val, aliases: Val, mods: Val, ac
 /// Rebuilds a privacy map from the `((name . owner) ...)` alist a printed record carries; entries of any other shape
 /// are ignored, and a hand-written record can only make more names private, never fewer.
 pub fn xa_mod_priv_from_src(x: Val, pm: Val) -> Val {
-    xa_mod_priv_put_alist((if ((xa_mpm_head(x) == "quote") && pairp(tail(x))) { xa_list_nth_safe(x, 1) } else { x }), pm)
+    xa_mod_priv_put_alist((if ((xa_mpat_hn(x) == "quote") && pairp(tail(x))) { xa_list_nth_safe(x, 1) } else { x }), pm)
 }
 
 /// Accumulating half of `xa-mod-priv-from-src`.
@@ -769,7 +767,7 @@ pub fn xa_mod_priv_put_alist(al: Val, pm: Val) -> Val {
 
 /// Leading `(module ...)` forms of `forms` and the forms after them: `(mods . rest)`.
 pub fn xa_mpp_split(forms: Val, acc: Val) -> Val {
-    if (pairp(forms) && (xa_mpm_head(head(forms)) == "module")) {
+    if (pairp(forms) && (xa_mpat_hn(head(forms)) == "module")) {
         xa_mpp_split(tail(forms), cons(head(forms), acc))
     } else {
         cons(reverse(acc), forms)
@@ -780,7 +778,7 @@ pub fn xa_mpp_split(forms: Val, acc: Val) -> Val {
 pub fn xa_mpp_no_mods_p(forms: Val) -> Val {
     if pairp(forms).is_none() {
         true
-    } else if (xa_mpm_head(head(forms)) == "module") {
+    } else if (xa_mpat_hn(head(forms)) == "module") {
         None
     } else {
         xa_mpp_no_mods_p(tail(forms))
@@ -809,7 +807,7 @@ pub fn xa_mpp_hdrs(hdrs: Val, mset: Val, acc: Val) -> Val {
     } else {
         let f = head(hdrs);
         xa_mpp_hdrs(tail(hdrs), mset, cons(
-            if (xa_mpm_head(f) == "export") {
+            if (xa_mpat_hn(f) == "export") {
                 cons(head(f), xa_mpp_drop_syms(tail(f), mset, None))
             } else {
                 f
@@ -1109,7 +1107,7 @@ pub fn xa_mod_flat_decl_p(forms: Val, owners: Val) -> Val {
 
 /// Whether one form declares a `struct`, `data`, `trait` or `impl` owned by a module of `owners`.
 pub fn xa_mod_decl_owner_p(f: Val, owners: Val) -> Val {
-    let hn = xa_mpm_head(f);
+    let hn = xa_mpat_hn(f);
     let hdr = if al_truthy(&(xa_str_in(hn, "struct", "defstruct", "data", "trait", "impl"))) {
         xa_list_nth_safe(f, 1)
     } else {
@@ -1184,12 +1182,12 @@ pub fn xa_umac_chk_trait_names(forms: Val, unqual: Val) -> Val {
         true
     } else {
         let f0 = head(forms);
-        let f = if ((xa_mpm_head(f0) == "__xa_mod_top") && pairp(tail(f0)) && pairp(tail(tail(f0)))) {
+        let f = if ((xa_mpat_hn(f0) == "__xa_mod_top") && pairp(tail(f0)) && pairp(tail(tail(f0)))) {
             nth(2, f0)
         } else {
             f0
         };
-        let hdr = (if ((xa_mpm_head(f) == "trait") && pairp(tail(f))) { nth(1, f) } else { None });
+        let hdr = (if ((xa_mpat_hn(f) == "trait") && pairp(tail(f))) { nth(1, f) } else { None });
         let tn = if (pairp(hdr) && symbolp(head(hdr)) && (!head(hdr).is_none())) {
             string_downcase(head(hdr).to_string())
         } else {
@@ -1270,18 +1268,9 @@ pub fn xa_xme_vec_p(x: Val) -> Val {
 /// Return the vector's elements in source order regardless of its representation.
 pub fn xa_xme_vec_elems(x: Val) -> Val {
     if vecp(x) {
-        xa_xme_raw_elems(x, al_wrap((x.len() - 1)), None)
+        xa_be_wasm_caps_push_vec(x, al_wrap((x.len() - 1)), None)
     } else {
         tail(x)
-    }
-}
-
-/// Build the sequence of children without recursion on vector depth.
-pub fn xa_xme_raw_elems(x: Val, i: Val, acc: Val) -> Val {
-    if (i < 0) {
-        acc
-    } else {
-        xa_xme_raw_elems(x, al_wrap((i - 1)), cons(al_vec_ref(x, i), acc))
     }
 }
 
@@ -1354,15 +1343,6 @@ pub fn xa_xme_restore_aliases(forms: Val, aliases: Val) -> Val {
     }
 }
 
-/// Schedule vector children from right to left so the explicit worklist visits them in source order.
-pub fn xa_xme_restore_kids(rev: Val, stk: Val) -> Val {
-    if rev.is_none() {
-        stk
-    } else {
-        xa_xme_restore_kids(tail(rev), cons(cons(0, head(rev)), stk))
-    }
-}
-
 /// Rebuild just the paths to aliases, retaining the first vector object for each referenced ordinal.
 pub fn xa_xme_restore_loop(stk: Val, vals: Val, i: Val, pending: Val, saved: Val) -> Val {
     if stk.is_none() {
@@ -1405,7 +1385,7 @@ pub fn xa_xme_restore_loop(stk: Val, vals: Val, i: Val, pending: Val, saved: Val
         } else if al_truthy(&(xa_xme_vec_p(x))) {
             let kids = xa_xme_vec_elems(x);
             let resume = cons(cons(2, vec![i, x, kids]), rest);
-            xa_xme_restore_loop(xa_xme_restore_kids(reverse(kids), resume), vals, al_wrap((i + 1)), pending, saved)
+            xa_xme_restore_loop(xa_ref_ctr_acyc_push(reverse(kids), resume), vals, al_wrap((i + 1)), pending, saved)
         } else if pairp(x) {
             xa_xme_restore_loop(cons(cons(0, head(x)), cons(cons(0, tail(x)), cons(cons(1, x), rest))), vals, i, pending, saved)
         } else {
@@ -1831,15 +1811,6 @@ fn xa_obj_fs_air_closure(todo: Val, idx: Val, fn_lbl_map: Val, vis: Val) -> Val 
                 }
             }
         }
-    }
-}
-
-// local
-fn xa_obj_fs_merge_keys(ks: Val, dst: Val) -> Val {
-    if ks.is_none() {
-        dst
-    } else {
-        xa_obj_fs_merge_keys(tail(ks), map_put(dst, head(ks), true))
     }
 }
 
@@ -2413,7 +2384,7 @@ fn xa_obj_fs_x64_tramp(d: Val, flbl: Val, idx: Val, fn_lbl_map: Val, td: Val, ne
                     vec![vec![18, 5], vec![9, flbl], vec![19, 5]],
                     xa_append_fast(xa_be_x64_leaf_ret_conv(ret_ty), vec![vec![21]])
                 ),
-                xa_obj_fs_merge_keys(map_keys(cl), need)
+                xa_obj_x64_str_set(map_keys(cl), need)
             )
         }
     } }) });
@@ -2712,16 +2683,6 @@ fn xa_obj_fs_a64_inst_ok_p(ins: Val) -> Val {
         None
     } else {
         unreachable!("non-exhaustive case")
-    }
-}
-
-// local
-fn xa_obj_fs_a64_local_defs(xs: Val, m: Val) -> Val {
-    if xs.is_none() {
-        m
-    } else {
-        let ins = head(xs);
-        xa_obj_fs_a64_local_defs(tail(xs), (if (pairp(ins) && al_eq(head(ins), sym("lbl"))) { map_put(m, nth(1, ins), true) } else { m }))
     }
 }
 
@@ -3197,7 +3158,7 @@ fn xa_obj_fs_a64_strip_fn(ir: Val, need: Val) -> Val {
     } else {
         let flbl = nth(1, head(ir));
         let body = xa_obj_fs_a64_strip_loop(tail(ir), None);
-        let code_ok = xa_obj_fs_a64_local_defs(ir, need);
+        let code_ok = xa_obj_a64_label_set(ir, need);
         let blks = xa_obj_fs_a64_split_blks(body, flbl, None, None);
         let bmap = xa_be_x64_leaf_blk_map(blks, HashMap::new());
         let nmap = xa_be_x64_leaf_next_map(blks, HashMap::new());
@@ -3240,7 +3201,7 @@ fn xa_obj_fs_a64_tramp(d: Val, flbl: Val, idx: Val, fn_lbl_map: Val, need: Val) 
                     ],
                     rc
                 ),
-                xa_obj_fs_merge_keys(map_keys(cl), need)
+                xa_obj_x64_str_set(map_keys(cl), need)
             )
         }
     } }) });
@@ -3375,7 +3336,7 @@ pub fn xa_obj_build_a64_freestanding_ir(lmod1: Val, cmod0: Val, top_fn: Val, exp
     let help_ir = xa_obj_fs_a64_emit_helpers(u_irs, tail(tr), None);
     let code_all = xa_append_fast(xa_obj_fs_a64_lifecycle(lib_pfx), xa_append_fast(head(tr), help_ir));
     let data_all = xa_be_a64_x86data_to_a64_loop(xa_obj_fs_data_x64(), None);
-    let def_m = xa_obj_fs_a64_local_defs(data_all, xa_obj_fs_a64_local_defs(code_all, HashMap::new()));
+    let def_m = xa_obj_a64_label_set(data_all, xa_obj_a64_label_set(code_all, HashMap::new()));
     let ext_syms = xa_obj_fs_a64_ext_refs(code_all, def_m, None);
     let _z = if ext_syms.is_none() {
         true

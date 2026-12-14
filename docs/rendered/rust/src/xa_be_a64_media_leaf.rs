@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 59 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 57 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -19,14 +19,12 @@ fn al_div(a: i64, b: i64) -> i64 { let q = a / b; if a % b != 0 && ((a < 0) != (
 fn al_wrap(x: i64) -> i64 { (x << 3) >> 3 } // fixnum ops wrap at 61 bits
 
 /// Encode a 3-register ARMv8 instruction word `(base | rm<<16 | rn<<5 | rd)` as `(raw-u32 w)`.
-// local
-fn xa_r4a_r3(base: Val, rd: Val, rn: Val, rm: Val) -> Val {
+pub fn xa_r4a_r3(base: Val, rd: Val, rn: Val, rm: Val) -> Val {
     vec![sym("raw-u32"), (base | (al_wrap((rm << 16)) | (al_wrap((rn << 5)) | rd)))]
 }
 
 /// Encode a 2-register ARMv8 instruction word `(base | rn<<5 | rd)` as `(raw-u32 w)`.
-// local
-fn xa_r4a_r2(base: Val, rd: Val, rn: Val) -> Val {
+pub fn xa_r4a_r2(base: Val, rd: Val, rn: Val) -> Val {
     vec![sym("raw-u32"), (base | (al_wrap((rn << 5)) | rd))]
 }
 
@@ -1447,7 +1445,7 @@ pub fn xa_be_a64_cold_diam_info(v: Val, j: Val, n: Val, in_s: Val, src_hi: Val, 
                 vec![nth(1, sb), nth(2, sb), head(tail(al_vec_ref(v, al_wrap((j + 1)))))]
             } else if ((al_wrap((j + 2)) < n) &&
                 al_eq(head(al_vec_ref(v, al_wrap((j + 1)))), sym("bl")) &&
-                al_truthy(&(xa_be_a64_ab_trap_p(head(tail(al_vec_ref(v, al_wrap((j + 1)))))))) &&
+                al_truthy(&(xa_be_a64_compact_exit_trap_p(head(tail(al_vec_ref(v, al_wrap((j + 1)))))))) &&
                 al_eq(head(al_vec_ref(v, al_wrap((j + 2)))), sym("brk"))) {
                 vec![nth(1, sb), nth(2, sb), None]
             } else {
@@ -1644,7 +1642,7 @@ fn xa_be_a64_sb_collect(v: Val, i: Val, end: Val, n: Val, lbl_m: Val, lin_m: Val
                                                             let e2 = (if (al_wrap((p2 + 130)) < n) { al_wrap((p2 + 130)) } else { n });
                                                             xa_be_a64_pp_dead_after_p(
                                                                 16,
-                                                                xa_be_a64_lh_vec_tail(v, p2, e2, None),
+                                                                xa_air_opt_lv_vec_to_list(v, p2, e2, None),
                                                                 lbl_m,
                                                                 lin_m,
                                                                 call_use_m,
@@ -1732,26 +1730,6 @@ fn xa_be_a64_sb_find_free(r: Val, busy_m: Val, tail_2: Val, lbl_m: Val, lin_m: V
     }
 }
 
-/// Last element of a non-empty list `xs`.
-// local
-fn xa_be_a64_sb_last(xs: Val) -> Val {
-    if tail(xs).is_none() {
-        head(xs)
-    } else {
-        xa_be_a64_sb_last(tail(xs))
-    }
-}
-
-/// Mark all subsequent run indices `ps` into `drop-m` pointing to hoisted reg `xt`.
-// local
-fn xa_be_a64_sb_mark_drops(ps: Val, xt: Val, drop_m: Val) -> Val {
-    if ps.is_none() {
-        drop_m
-    } else {
-        xa_be_a64_sb_mark_drops(tail(ps), xt, map_put(drop_m, head(ps), xt))
-    }
-}
-
 /// Assign free caller-saved GPRs `x0..x15` to collected segment runs, returning `(list first-m drop-m seg-used)`.
 // local
 fn xa_be_a64_sb_assign(runs: Val, v: Val, n: Val, seg_s: Val, jcnt: Val, jsrc: Val, lbl_m: Val, lin_m: Val, call_use_m: Val, single_ret_p: Val, raw_mv_p: Val, seg_used: Val, first_m: Val, drop_m: Val) -> Val {
@@ -1762,19 +1740,19 @@ fn xa_be_a64_sb_assign(runs: Val, v: Val, n: Val, seg_s: Val, jcnt: Val, jsrc: V
         let base = head(run);
         let ps = tail(run);
         let p0 = head(ps);
-        let pl = xa_be_a64_sb_last(ps);
+        let pl = xa_word_ziv_last(ps);
         if (!(al_truthy(&(xa_be_a64_sb_base_inv_p(v, p0, pl, n, p0, jcnt, jsrc, lbl_m, lin_m, base))))) {
             xa_be_a64_sb_assign(tail(runs), v, n, seg_s, jcnt, jsrc, lbl_m, lin_m, call_use_m, single_ret_p, raw_mv_p, seg_used, first_m, drop_m)
         } else {
             let busy = (seg_used | xa_be_a64_sb_busy(v, p0, al_wrap((pl + 1)), n, p0, jcnt, jsrc, lbl_m, lin_m, 0));
             let p2 = al_wrap((pl + 2));
             let e2 = (if (al_wrap((p2 + 36)) < n) { al_wrap((p2 + 36)) } else { n });
-            let tail_2 = (if (p2 < n) { xa_be_a64_lh_vec_tail(v, p2, e2, None) } else { None });
+            let tail_2 = (if (p2 < n) { xa_air_opt_lv_vec_to_list(v, p2, e2, None) } else { None });
             let xt = xa_be_a64_sb_find_free(0, busy, tail_2, lbl_m, lin_m, call_use_m, single_ret_p, raw_mv_p);
             if (xt < 0) {
                 xa_be_a64_sb_assign(tail(runs), v, n, seg_s, jcnt, jsrc, lbl_m, lin_m, call_use_m, single_ret_p, raw_mv_p, seg_used, first_m, drop_m)
             } else {
-                xa_be_a64_sb_assign(tail(runs), v, n, seg_s, jcnt, jsrc, lbl_m, lin_m, call_use_m, single_ret_p, raw_mv_p, (seg_used | al_wrap((1 << (xt & 63)))), map_put(first_m, p0, xt), xa_be_a64_sb_mark_drops(tail(ps), xt, drop_m))
+                xa_be_a64_sb_assign(tail(runs), v, n, seg_s, jcnt, jsrc, lbl_m, lin_m, call_use_m, single_ret_p, raw_mv_p, (seg_used | al_wrap((1 << (xt & 63)))), map_put(first_m, p0, xt), xa_air_sroa_clo_alias_ps(tail(ps), xt, drop_m))
             }
         }
     }

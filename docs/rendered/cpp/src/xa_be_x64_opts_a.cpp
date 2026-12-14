@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 166 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 164 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -5258,7 +5258,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 }
 
 /// True when no block in `blks` forwards multi-value returns via tailcall or `h.catch-ret`.
-// local
 [[nodiscard]] AlVal xa_be_x64_no_mv_fwd_blks_p(auto blks, auto i, auto n) {
   if (i >= n) {
     return true;
@@ -6610,16 +6609,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Extract IV register numbers from `ivs` alist.
-// local
-[[nodiscard]] AlVal xa_be_x64_avx_iv_regs(auto ivs, auto acc) {
-  if (al_is_null(ivs)) {
-    return al_reverse(acc);
-  } else {
-    return xa_be_x64_avx_iv_regs(al_tail(ivs), al_cons(al_head(al_head(ivs)), acc));
-  }
-}
-
 /// Assign pinned YMM registers (starting at `ymm2`, keeping `ymm0`/`ymm1` always free) for `nv` (`1` or `2`) 4-lane groups.
 /// Returns a 10-slot vec: `0:inv-ys 1:mhi-m 2:ones-y 3:zero-y 4:delta-m 5:iv0 6:iv1 7:acc0 8:acc1 9:free`.
 // local
@@ -6638,7 +6627,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   const auto n1 = al_if(al_truthy(ones_p), [&]() { return al_fx_add(n0, int64_t{1}); }, [&]() { return n0; });
   const auto zero_y = al_if(al_truthy(zero_p), [&]() { return n1; }, [&]() { return int64_t{-1}; });
   const auto n2 = al_if(al_truthy(zero_p), [&]() { return al_fx_add(n1, int64_t{1}); }, [&]() { return n1; });
-  const auto rd = xa_be_x64_avx_alloc_map(xa_be_x64_avx_iv_regs(ivs, nullptr), n2, AlMap{});
+  const auto rd = xa_be_x64_avx_alloc_map(xa_air_wproof_term_idxs(ivs, nullptr), n2, AlMap{});
   const auto ri0 = xa_be_x64_avx_alloc_seq(iv_vecs, al_nth(int64_t{1}, rd), nullptr);
   const auto ri1 = al_if((nv == int64_t{2}), [&]() { return xa_be_x64_avx_alloc_seq(iv_vecs, al_nth(int64_t{1}, ri0), nullptr); }, [&]() { return al_list(nullptr, al_nth(int64_t{1}, ri0)); });
   const auto ra0 = xa_be_x64_avx_alloc_seq(acc_roots, al_nth(int64_t{1}, ri1), nullptr);
@@ -7963,16 +7952,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Compute bitmask of all GPRs in list `rs`.
-// local
-[[nodiscard]] AlVal xa_be_x64_avx_reg_list_mask(auto rs, auto m) {
-  if (al_is_null(rs)) {
-    return m;
-  } else {
-    return xa_be_x64_avx_reg_list_mask(al_tail(rs), (m | al_shl(int64_t{1}, al_head(rs))));
-  }
-}
-
 /// Emit a pair of zero-mov Mode-1 scalar lanes `(r0, stp0)` and `(r1, stp1)`; when `a1 < 0` and both results land in
 /// `r0`/`r1`, tree-fold `(r1 rop r0)` then `(a0 rop r1)` to halve the `a0` dependency chain with zero extra GPRs/insns.
 // local
@@ -8146,7 +8125,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       const auto st12 = al_nth(int64_t{3}, free_gs);
       const auto rest_gs = al_tail(al_tail(al_tail(al_tail(free_gs))));
       const auto need_st = al_fx_sub(int64_t{3}, xa_list_len(rest_gs));
-      const auto fb = (forbid_st | xa_be_x64_avx_reg_list_mask(free_gs, int64_t{0}));
+      const auto fb = (forbid_st | xa_air_ra_idx_list_mask(free_gs, int64_t{0}));
       const auto sr = [&]() -> AlVal {
         if (need_st > int64_t{0}) {
           return xa_be_x64_avx_stash_gprs(
@@ -8172,7 +8151,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       }();
       const auto stashes = al_nth(int64_t{0}, sr);
       const auto fys = al_nth(int64_t{1}, sr);
-      const auto pool = xa_append_fast(rest_gs, xa_be_x64_avx_iv_regs(stashes, nullptr));
+      const auto pool = xa_append_fast(rest_gs, xa_air_wproof_term_idxs(stashes, nullptr));
       if (xa_list_len(pool) < int64_t{2}) {
         return nullptr;
       } else {
@@ -8396,7 +8375,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       const auto st2 = al_nth(int64_t{1}, free_gs);
       const auto rest_gs = al_tail(al_tail(free_gs));
       const auto need_st = al_fx_sub(int64_t{4}, xa_list_len(rest_gs));
-      const auto fb = (forbid_st | xa_be_x64_avx_reg_list_mask(free_gs, int64_t{0}));
+      const auto fb = (forbid_st | xa_air_ra_idx_list_mask(free_gs, int64_t{0}));
       const auto sr = [&]() -> AlVal {
         if (need_st > int64_t{0}) {
           return xa_be_x64_avx_stash_gprs(
@@ -8422,7 +8401,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       }();
       const auto stashes = al_nth(int64_t{0}, sr);
       const auto fys = al_nth(int64_t{1}, sr);
-      const auto pool = xa_append_fast(rest_gs, xa_be_x64_avx_iv_regs(stashes, nullptr));
+      const auto pool = xa_append_fast(rest_gs, xa_air_wproof_term_idxs(stashes, nullptr));
       if (xa_list_len(pool) < int64_t{3}) {
         return nullptr;
       } else {
@@ -9590,7 +9569,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   const auto mode = al_nth(int64_t{11}, st);
   const auto inv_rm = al_nth(int64_t{12}, st);
   const auto pure_p = al_eq(al_head(mode), al_sym("pure"));
-  const auto v_m = xa_be_x64_avx_reg_list_mask(vs, int64_t{0});
+  const auto v_m = xa_air_ra_idx_list_mask(vs, int64_t{0});
   const auto lim_r = [&]() -> AlVal {
     if (al_eq(kind, al_sym("jl-r"))) {
       return lim;

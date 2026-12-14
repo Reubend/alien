@@ -36,7 +36,7 @@
                  (xa-vecn-packed-head-p hs)
                  (equal hs "future"))
              t
-             (xa-raw-type-has-param-loop (xa-rev-prepend-safe (cdr x) rem)))))
+             (xa-raw-type-has-param-loop (xa-ffi-push-any (cdr x) rem)))))
         ((pairp x)
          (xa-raw-type-has-param-loop (cons (car x) (cons (cdr x) rem))))
         (t (xa-raw-type-has-param-loop rem))))))
@@ -199,7 +199,7 @@
                        (if (< best 2) 2 best))
                       ((< best 1) 1)
                       (t best))))
-              (xa-scan-pre-ho-loop (cons (cons hd lex) (xa-scan-pre-push-lex args lex rem)) nb))
+              (xa-scan-pre-ho-loop (cons (cons hd lex) (xa-nt-gref-push-pol args lex rem)) nb))
             (let ((hn (xa-bi-name (str hd))))
               (cond
                 ((or (equal hn "quote") (equal hn "__xa_vec_lit"))
@@ -208,16 +208,16 @@
                 ((equal hn "xa-try")
                  (if (xa-scan-pre-has-typed-p args) 3 (xa-scan-pre-ho-loop rem best)))
                 ((or (equal hn "funcall") (equal hn "pfold") (equal hn "pmap") (equal hn "pmap-vec") (equal hn "map-fold"))
-                 (xa-scan-pre-ho-loop (xa-scan-pre-push-lex args lex rem) (if (< best 2) 2 best)))
+                 (xa-scan-pre-ho-loop (xa-nt-gref-push-pol args lex rem) (if (< best 2) 2 best)))
                 ((not (null (xa-sb-has-p (str hd) lex)))
-                 (xa-scan-pre-ho-loop (xa-scan-pre-push-lex args lex rem) (if (< best 2) 2 best)))
+                 (xa-scan-pre-ho-loop (xa-nt-gref-push-pol args lex rem) (if (< best 2) 2 best)))
                 ((equal hn "lambda")
                  (if (pairp args)
                    (let ((lh (xa-parse-lambda-hdr args)))
                      (if (or (xa-pure-typed-binder-p (nth 0 lh)) (nth 2 lh))
                        3
                        (let ((nlex (xa-scan-pre-add-syms (nth 1 lh) lex)))
-                         (xa-scan-pre-ho-loop (xa-scan-pre-push-lex (nth 4 lh) nlex rem) (if (< best 1) 1 best)))))
+                         (xa-scan-pre-ho-loop (xa-nt-gref-push-pol (nth 4 lh) nlex rem) (if (< best 1) 1 best)))))
                    (xa-scan-pre-ho-loop rem (if (< best 1) 1 best))))
                 ((or (equal hn "let") (equal hn "let*"))
                  (if (null (pairp args))
@@ -230,7 +230,7 @@
                    ((xa-pure-typed-binder-p (car args)) 3)
                    (t
                     (let ((nlex (xa-scan-pre-add-syms (car args) lex)))
-                      (xa-scan-pre-ho-loop (cons (cons (nth 1 args) lex) (xa-scan-pre-push-lex (cdr (cdr args)) nlex rem)) best)))))
+                      (xa-scan-pre-ho-loop (cons (cons (nth 1 args) lex) (xa-nt-gref-push-pol (cdr (cdr args)) nlex rem)) best)))))
                 ((equal hn "case")
                  (if (null (pairp args))
                    (xa-scan-pre-ho-loop rem best)
@@ -238,7 +238,7 @@
                 ((equal hn "cond")
                  (xa-scan-pre-ho-loop (xa-scan-pre-push-cond args lex rem) best))
                 ((and (equal hn "if") (pairp args) (pairp (cdr args)) (null (cdr (cdr args))))
-                 (xa-scan-pre-ho-loop (xa-scan-pre-push-lex args lex rem) (if (< best 1) 1 best)))
+                 (xa-scan-pre-ho-loop (xa-nt-gref-push-pol args lex rem) (if (< best 1) 1 best)))
                 ((equal hn "__xa_uniq")
                  (if (pairp (cdr args))
                    (xa-scan-pre-ho-loop (cons (cons (nth 1 args) lex) rem) best)
@@ -248,7 +248,7 @@
                    (xa-scan-pre-ho-loop (cons (cons (nth 1 args) lex) rem) best)
                    (xa-scan-pre-ho-loop rem best)))
                 (t
-                 (xa-scan-pre-ho-loop (xa-scan-pre-push-lex args lex rem) best))))))))))
+                 (xa-scan-pre-ho-loop (xa-nt-gref-push-pol args lex rem) best))))))))))
 
 ;; Adds bare or typed parameter names into an AVL lexical set for `xa-scan-pre-ho-loop`.
 (def xa-scan-pre-add-syms (ps lex)
@@ -258,30 +258,24 @@
            (s (if (pairp p) (car p) p)))
       (xa-scan-pre-add-syms (cdr ps) (if (symbolp s) (xa-avl-put (str s) t lex) lex)))))
 
-;; Pushes a list of expressions paired with `lex` onto the higher-order pre-scan stack.
-(def xa-scan-pre-push-lex (xs lex stk)
-  (if (null (pairp xs))
-    stk
-    (xa-scan-pre-push-lex (cdr xs) lex (cons (cons (car xs) lex) stk))))
-
 ;; Pushes `case` clause bodies (skipping key datums) onto the higher-order pre-scan stack.
 (def xa-scan-pre-push-case (cls lex stk)
   (if (null (pairp cls))
     stk
     (let ((cl (car cls)))
-      (xa-scan-pre-push-case (cdr cls) lex (if (pairp cl) (xa-scan-pre-push-lex (cdr cl) lex stk) stk)))))
+      (xa-scan-pre-push-case (cdr cls) lex (if (pairp cl) (xa-nt-gref-push-pol (cdr cl) lex stk) stk)))))
 
 ;; Pushes `cond` clause tests and bodies onto the higher-order pre-scan stack.
 (def xa-scan-pre-push-cond (cls lex stk)
   (if (null (pairp cls))
     stk
     (let ((cl (car cls)))
-      (xa-scan-pre-push-cond (cdr cls) lex (if (pairp cl) (xa-scan-pre-push-lex cl lex stk) stk)))))
+      (xa-scan-pre-push-cond (cdr cls) lex (if (pairp cl) (xa-nt-gref-push-pol cl lex stk) stk)))))
 
 ;; Pushes `let`/`let*` initializers and body onto the higher-order pre-scan stack with accurate local scoping.
 (def xa-scan-pre-ho-let (bnds isstar olex clex body stk best)
   (if (null (pairp bnds))
-    (xa-scan-pre-ho-loop (xa-scan-pre-push-lex body clex stk) best)
+    (xa-scan-pre-ho-loop (xa-nt-gref-push-pol body clex stk) best)
     (let* ((b (car bnds))
            (vn (if (pairp b) (xa-mac-bnd-var b) nil))
            (nlex (if (symbolp vn) (xa-avl-put (str vn) t clex) clex))
@@ -295,7 +289,7 @@
     0
     (let* ((sig (xa-split-defun-sig (cdr (cdr (cdr f)))))
            (lex0 (xa-scan-pre-add-syms (nth 2 f) nil)))
-      (xa-scan-pre-ho-loop (xa-scan-pre-push-lex (nth 4 sig) lex0 nil) 0))))
+      (xa-scan-pre-ho-loop (xa-nt-gref-push-pol (nth 4 sig) lex0 nil) 0))))
 
 ;; Records `" ?has_ho"` in the module's struct table so typed modules with lambdas/non-sym calls run `xa-gtyp-check-mod-lim`.
 (def xa-scan-pre-mark-ho (mod)
@@ -650,7 +644,7 @@
     (let ((p (car ps)))
       (cond
         ((pairp p)
-         (if (or (null (xa-proper-list-p p))
+         (if (or (null (xa-asm-proper-list-p p))
                (null (symbolp (car p)))
                (null (pairp (cdr p))))
            (error "Invalid parameter specification")
@@ -772,14 +766,14 @@
     t
     (let ((x (car stk))
           (rem (cdr stk)))
-      (if (and (pairp x) (xa-proper-list-p x) (symbolp (car x)))
+      (if (and (pairp x) (xa-asm-proper-list-p x) (symbolp (car x)))
         (let ((hs (string-downcase (str (car x))))
               (args (cdr x)))
           (cond
-            ((and (equal hs "fn") (equal (xa-list-len args) 3) (xa-proper-list-p (car args)))
+            ((and (equal hs "fn") (equal (xa-list-len args) 3) (xa-asm-proper-list-p (car args)))
              (let ((_eok (xa-parse-fn-type-eff (nth 2 args) effset t)))
                (xa-validate-fn-type-effs (xa-rev-prepend (car args) (cons (nth 1 args) rem)) effset)))
-            ((and (equal hs "fn") (equal (xa-list-len args) 2) (xa-proper-list-p (car args)))
+            ((and (equal hs "fn") (equal (xa-list-len args) 2) (xa-asm-proper-list-p (car args)))
              (xa-validate-fn-type-effs (xa-rev-prepend (car args) (cons (nth 1 args) rem)) effset))
             ((xa-eff-list-targ-p x)
              (let ((_eok (xa-parse-fn-type-eff x effset t)))
@@ -873,7 +867,7 @@
            (fn (xa-sb-get-val name funs))
            (body (nth 3 fn))
            (extern-p (null body))
-           (params (xa-param-names-list (nth 2 fn) nil))
+           (params (xa-be-leaf-sp-ty-list (nth 2 fn) nil))
            (scalar-p (equal (xa-sb-get-val name declarations) 1))
            (arity (if (and extern-p (not scalar-p)) -1 1))
            (item (list name nil arity 0 body nil nil nil (or extern-p scalar-p) params)))
@@ -892,7 +886,7 @@
                (real-body (nth 3 frec))
                (decl (xa-sb-get-val fname declarations))
                (inf-rc (xa-air-l-retcnt-capacity
-                         (xa-air-l-infer-fn-retcnt real-body (xa-param-names-list params nil) counts)))
+                         (xa-air-l-infer-fn-retcnt real-body (xa-be-leaf-sp-ty-list params nil) counts)))
                (retcnt (cond
                          ((equal decl 1) 1)
                          ((and (not (null decl)) (fx> decl inf-rc)) decl)
@@ -957,13 +951,6 @@
          (xa-cmod-set-typtbl mod (list ft st2))))
       (t mod))))
 
-;; True when list `xs` contains at least one non-nil element (e.g. a raw parameter type normalizing to `any`).
-(def xa-list-has-nonnil-p (xs)
-  (cond
-    ((null xs) nil)
-    ((not (null (car xs))) t)
-    (t (xa-list-has-nonnil-p (cdr xs)))))
-
 ;; Register a function after validating its name, parameters, contracts, and capabilities.
 (def xa-scan-defun (f isloc rem mod)
   (let* ((hdr (nth 1 f))
@@ -1004,7 +991,7 @@
          (retpred (cdr retsp))
          (rtype (if (car sig) (xa-norm-type-val-in rawret stypes t fntpset t) 0))
          (_lin (xa-vlin-check-signature params ptypes rtype rawptypes rawret))
-         (_effok (if (or hastyp (car sig) (xa-list-has-nonnil-p rawptypes))
+         (_effok (if (or hastyp (car sig) (xa-air-l-has-nonnil-p rawptypes))
                    (xa-validate-fn-type-effs (if (car sig) (cons rawret rawptypes) rawptypes) fneffset)
                    t))
          (runiq (if (and (car sig) (xa-type-is-unique-p rawret)) (xa-type-unique-base rawret) nil))
@@ -1323,13 +1310,9 @@
          (bnd (xa-sym-set-add-list ps nil))
          (fstk (xa-push-exprs-with bnd nil body))
          (fres (xa-free-vars-loop fstk outer nil nil))
-         (ncset (xa-add-names-to-set (cdr fres) cset))
+         (ncset (xa-str-list-to-avl (cdr fres) cset))
          (nouter (xa-sym-set-add-list ps outer)))
     (xa-scan-mutcap-loop (xa-push-exprs-with nouter rem body) mset ncset)))
-
-;; Inserts a list of variable-name strings into an AVL set.
-(def xa-add-names-to-set (names set)
-  (if (null names) set (xa-add-names-to-set (cdr names) (xa-avl-put (car names) t set))))
 
 ;; Mutated/captured scan step for `let` tracking outer lexical scope across RHSs and body.
 (def xa-scan-mc-let (args outer rem mset cset)
@@ -1401,12 +1384,6 @@
         (if (null boxed)
           (list nil cset mset)
           (error "Pure error: TAG_CELL mutable closure box is not supported"))))))
-
-;; Converts a list of formal parameter symbols into an ordered list of parameter name strings.
-(def xa-param-names-list (params acc)
-  (if (null params)
-    (reverse acc)
-    (xa-param-names-list (cdr params) (cons (str (car params)) acc))))
 
 ;; Linear string membership test used by capability allowlists and stdlib shadow detection.
 (def xa-str-in-list-p ((s str) (xs xa-comp-ana-str-list)) -> bool
@@ -2013,10 +1990,6 @@
     (equal fn "xa-std-format-program")
     (equal fn "xa-std-f64-parse")))
 
-;; Builds an AVL set of exported function names whose calling conventions must stay polymorphic.
-(def xa-fp-build-exp-set (exps set)
-  (if (null exps) set (xa-fp-build-exp-set (cdr exps) (xa-avl-put (car exps) t set))))
-
 ;; Decides whether a function has closed call sites (local or unexported in whole-program build) eligible
 ;; for fixparam inference.
 (def xa-fp-can-seed-p (fn mod hasexps expset)
@@ -2106,18 +2079,12 @@
               (frec (xa-sb-get-val hname funs)))
          (if (not (equal (xa-list-len args) (nth 1 frec)))
            (xa-fp-mark-escape hname tbl)
-           (let* ((pnames (xa-param-names-list (nth 2 frec) nil))
+           (let* ((pnames (xa-be-leaf-sp-ty-list (nth 2 frec) nil))
                   (isself (equal hname curfn))
                   (nflags (xa-fp-merge-args args pnames (nth 2 ent) isself pfix funs nil)))
              (if (and (equal (car ent) 1) (equal nflags (nth 2 ent)))
                tbl
                (xa-sb-put hname (list 1 0 nflags) tbl)))))))))
-
-;; Clears fixnum knowledge for newly bound local variables (`mv-let`/`lambda`) that shadow outer bindings.
-(def xa-fp-shadow-syms (syms pfix)
-  (if (null syms)
-    pfix
-    (xa-fp-shadow-syms (cdr syms) (xa-avl-put (str (car syms)) nil pfix))))
 
 ;; Seeds a function's local `pfix` map from the previous pass's proven fixnum-parameter flags.
 (def xa-fp-seed-pfix (params flags acc)
@@ -2225,7 +2192,7 @@
          (prod (nth 1 args))
          (body (cdr (cdr args)))
          (s1 (cons (cons prod pfix) rem))
-         (npfix (xa-fp-shadow-syms vars pfix)))
+         (npfix (xa-cc-mut-shadow-syms vars pfix)))
     (xa-fp-scan-loop (xa-push-exprs-with npfix s1 body) curfn mset mod tbl)))
 
 ;; Fixparam scan step for `lambda`, shadowing parameter names to unknown in the body.
@@ -2233,7 +2200,7 @@
   (let* ((lh (xa-parse-lambda-hdr args))
          (ps (nth 1 lh))
          (body (nth 4 lh))
-         (npfix (xa-fp-shadow-syms ps pfix)))
+         (npfix (xa-cc-mut-shadow-syms ps pfix)))
     (xa-fp-scan-loop (xa-push-exprs-with npfix rem body) curfn mset mod tbl)))
 
 ;; Precomputes `(fn params body mset)` records for functions mentioning any candidate in `raw0`, reusing `mres-tbl`.
@@ -2287,7 +2254,7 @@
 (def xa-infer-fixparams-with (mod mres-tbl)
   (let* ((exps (xa-cmod-xcmexports mod))
          (hasexps (null (null exps)))
-         (expset (xa-fp-build-exp-set exps nil))
+         (expset (xa-str-list-to-avl exps nil))
          (names (xa-cmod-xcmfunord mod))
          (raw0 (xa-fp-seed-locals names mod hasexps expset nil)))
     (if (null raw0)

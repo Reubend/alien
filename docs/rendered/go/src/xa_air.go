@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 293 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 292 fns, 0 structs | 0 effectful]
 // effects: pmap=3
 package alien
 
@@ -1325,7 +1325,6 @@ func xaTgtWin64AbiP(td any) any {
 }
 
 // Return true when target impl-chain list contains tag string.
-// local
 func xaTgtImplHasP(xs any, tag any) any {
 	if (xs == nil) {
 		return nil
@@ -2478,15 +2477,6 @@ func xaAirVDstName(d any) any {
 	}
 }
 
-// Safely extracts the AIR type from a (name type) instruction destination.
-func xaAirVDstType(d any) any {
-	if (pairp(d) && pairp(alTail(d))) {
-		return nth(1, d)
-	} else {
-		return nil
-	}
-}
-
 // Safely extracts the leading tag symbol (var, imm-i, blk-ref, etc.) from a parsed operand.
 func xaAirVOpTag(op any) any {
 	if pairp(op) {
@@ -2963,7 +2953,7 @@ func xaAirVCheckInstTypingW13(inst any, valtbl any, fnName any, blkName any, err
 	args := xaAirInstArgs(inst)
 	dsts := xaAirInstDsts(inst)
 	src := xaAirInstSrc(inst)
-	d0ty := func() any { if (pairp(dsts) && (alTail(dsts) == nil)) { return xaAirVDstType(alHead(dsts)) }; return nil }()
+	d0ty := func() any { if (pairp(dsts) && (alTail(dsts) == nil)) { return xaAirVParamType(alHead(dsts)) }; return nil }()
 	nargs := xaListLen(args)
 	t0 := func() any { if (nargs >= 1) { return xaAirVOpType(nth(0, args), valtbl) }; return nil }()
 	t1 := func() any { if (nargs >= 2) { return xaAirVOpType(nth(1, args), valtbl) }; return nil }()
@@ -3126,7 +3116,7 @@ func xaAirVCountMvDsts(dsts any, gcnt any, fcnt any) any {
 	if (dsts == nil) {
 		return alCons(gcnt, fcnt)
 	} else {
-		ty := xaAirVDstType(alHead(dsts))
+		ty := xaAirVParamType(alHead(dsts))
 		if alTruthy(xaAirVFpTypeP(ty)) {
 			return xaAirVCountMvDsts(alTail(dsts), gcnt, alWrap((fcnt + 1)))
 		} else {
@@ -3840,7 +3830,7 @@ func xaAirRotHalf(ins any, valtbl any) any {
 	if ((alEqual(op, "l.shl") || alEqual(op, "l.shr")) &&
 		pairp(ds) &&
 		(alTail(ds) == nil) &&
-		alTruthy(xaAirTypeEqP(xaAirVDstType(alHead(ds)), "i64")) &&
+		alTruthy(xaAirTypeEqP(xaAirVParamType(alHead(ds)), "i64")) &&
 		pairp(args) &&
 		pairp(alTail(args)) &&
 		(alTail(alTail(args)) == nil) &&
@@ -3870,7 +3860,7 @@ func xaAirRotComb(ins any, a any, b any) any {
 	if ((alEqual(op, "l.or") || alEqual(op, "l.xor") || alEqual(op, "l.add")) &&
 		pairp(ds) &&
 		(alTail(ds) == nil) &&
-		alTruthy(xaAirTypeEqP(xaAirVDstType(alHead(ds)), "i64")) &&
+		alTruthy(xaAirTypeEqP(xaAirVParamType(alHead(ds)), "i64")) &&
 		pairp(args) &&
 		pairp(alTail(args)) &&
 		(alTail(alTail(args)) == nil) &&
@@ -4798,7 +4788,7 @@ func xaAirVCheckIsaDsts(dsts any, fnName any, blkName any, src any, errs any) an
 	if (dsts == nil) {
 		return errs
 	} else {
-		ty := xaAirVDstType(alHead(dsts))
+		ty := xaAirVParamType(alHead(dsts))
 		e1 := func() any { if alTruthy(xaAirVTypeIsP(ty, "i64")) { return errs }; return xaAirVPushErr(errs, fnName, blkName, src, "l.isa destinations must have type i64") }()
 		return xaAirVCheckIsaDsts(alTail(dsts), fnName, blkName, src, e1)
 	}
@@ -5048,7 +5038,7 @@ func xaAirVP1ColAll(fparams any, blocks any, b int64, nb int64, bparams any, b0P
 		}
 	} else if pairp(dsts) {
 		d := alHead(dsts)
-		isP := xaAirVTypeIsP(xaAirVDstType(d), "ptr")
+		isP := xaAirVTypeIsP(xaAirVParamType(d), "ptr")
 		nm := func() any { if alTruthy(isP) { return xaAirVDstName(d) }; return nil }()
 		if (alTruthy(isP) && (!(alHas(pmap, nm)))) {
 			return xaAirVP1ColAll(
@@ -5191,7 +5181,7 @@ func xaAirVP1BsAddPtrs(dsts any, bs any, pmap any, nw int64) any {
 		return bs
 	} else {
 		d := alHead(dsts)
-		bit := func() any { if alTruthy(xaAirVTypeIsP(xaAirVDstType(d), "ptr")) { return alGet(pmap, xaAirVDstName(d)) }; return nil }()
+		bit := func() any { if alTruthy(xaAirVTypeIsP(xaAirVParamType(d), "ptr")) { return alGet(pmap, xaAirVDstName(d)) }; return nil }()
 		return xaAirVP1BsAddPtrs(
 			alTail(dsts),
 			func() any { if (bit == nil) { return bs }; return xaAirVBsSet(bs, bit, nw) }(),

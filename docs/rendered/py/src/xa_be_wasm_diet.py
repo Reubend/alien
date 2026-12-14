@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 126 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 122 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -7436,20 +7436,10 @@ def xa_be_wasm_raw_has_f64_prod_p(ks, body_m, td, bclo_tbl):
         else:
             return xa_be_wasm_raw_has_f64_prod_p(tail(ks), body_m, td, bclo_tbl)
 
-# True when any routine name in `names` is retained in shaken runtime set `rt-set`.
-# local
-def xa_be_wasm_rt_any_p(names, rt_set):
-    if (names is None):
-        return None
-    elif (not (rt_set.get(head(names)) is None)):
-        return True
-    else:
-        return xa_be_wasm_rt_any_p(tail(names), rt_set)
-
 # Set capability key `k` in `m` when already set or any runtime producer in `prods` survived in `rt-set`.
 # local
 def xa_be_wasm_cap_or_rt(m, k, prods, rt_set):
-    if ((not (m.get(k) is None)) or al_truthy(xa_be_wasm_rt_any_p(prods, rt_set))):
+    if ((not (m.get(k) is None)) or al_truthy(xa_be_wasm_blk_live_p(prods, rt_set))):
         return map_put(m, k, True)
     else:
         return m
@@ -7859,20 +7849,10 @@ def xa_be_wasm_pick_own(names, vis, form_m, seen, acc):
             f = form_m.get(nm)
             return xa_be_wasm_pick_own(tail(names), vis, form_m, map_put(seen, nm, True), (acc if (f is None) else cons(f, acc)))
 
-# True when every key in `ks` is mapped to a non-nil value in `m2`.
-# local
-def xa_be_wasm_map_keys_in_p(ks, m2):
-    if (ks is None):
-        return True
-    elif (m2.get(head(ks)) is None):
-        return None
-    else:
-        return xa_be_wasm_map_keys_in_p(tail(ks), m2)
-
 # True when maps `m1` and `m2` contain the exact same key set (used for monotonic fixpoint convergence).
 # local
 def xa_be_wasm_map_eq_p(m1, m2):
-    return (xa_be_wasm_map_keys_in_p(map_keys(m1), m2) if al_num_eq(al_len(m1), al_len(m2)) else None)
+    return (xa_be_wasm_nf_all_in_p(map_keys(m1), m2) if al_num_eq(al_len(m1), al_len(m2)) else None)
 
 # Compute exact raw-shaking roots for one fixpoint iteration given base `roots`, current `caps`, and previous `vis`.
 # local
@@ -8056,7 +8036,7 @@ def xa_be_wasm_eb_collect_forms(forms, acc):
                 al_equal(xa_air_rt_kw_str(head(f)), "routine") and
                 pairp(tail(f)) and
                 stringp(nth(1, f)) and
-                al_truthy(xa_be_wasm_has_str_p(xa_be_wasm_eb_names(), nth(1, f))))
+                al_truthy(xa_tgt_impl_has_p(xa_be_wasm_eb_names(), nth(1, f))))
             else acc
         ))
 
@@ -8111,16 +8091,6 @@ def xa_be_wasm_rt_fixpoint(rem, caps, vis, st0, rt_full_set, own_base, base_root
         raise RuntimeError("xa-be-wasm: runtime capability/shaking fixpoint did not converge")
     else:
         return xa_be_wasm_rt_fixpoint(al_wrap((rem - 1)), caps_next, vis_next, st0, rt_full_set, own_base, base_roots, td, bclo_tbl, compact_p, eb_fmap, ffi_fix_p, mcu_p)
-
-# True when string `s` appears in string list `xs` (Stage-0 tail-recursive).
-# local
-def xa_be_wasm_has_str_p(xs, s):
-    if (xs is None):
-        return None
-    elif al_equal(head(xs), s):
-        return True
-    else:
-        return xa_be_wasm_has_str_p(tail(xs), s)
 
 # Collect exact `rt_ffi_*` param marshalers for export-c parameter list `ps`.
 # local
@@ -8309,8 +8279,8 @@ def xa_be_wasm_build_rt_mode(td, lmod, cmod, dm, bclo_flbls, bclo_refs0, exps, e
     )
     r3 = (
         cons("rt_ffi_handle_poison_busy", r3a)
-        if (al_truthy(xa_be_wasm_has_str_p(r0, "rt_ffi_handle_take")) or
-            al_truthy(xa_be_wasm_has_str_p(r0, "rt_ffi_handle_new")))
+        if (al_truthy(xa_tgt_impl_has_p(r0, "rt_ffi_handle_take")) or
+            al_truthy(xa_tgt_impl_has_p(r0, "rt_ffi_handle_new")))
         else r3a
     )
     r4 = (
@@ -8667,14 +8637,6 @@ def xa_be_wasm_sf_blks(blks, bi, nb, dm, sm, fm, bmap, raw_edges):
         ebs = (eb0 if (tm is None) else xa_be_wasm_collect_brefs(xa_air_term_args(tm), eb0))
         return xa_be_wasm_sf_blks(blks, al_wrap((bi + 1)), nb, dm, head(sf), tail(sf), map_put(bmap, bn, b), map_put(raw_edges, bn, ebs))
 
-# Prepend target block names of block-refs `brs` onto worklist `wl`.
-# local
-def xa_be_wasm_push_bref_tgts(brs, wl):
-    if (brs is None):
-        return wl
-    else:
-        return xa_be_wasm_push_bref_tgts(tail(brs), cons(nth(1, head(brs)), wl))
-
 # Compute the exact set of block names reachable from entry worklist `wl` over `raw-edges`.
 # local
 def xa_be_wasm_cfg_reach(wl, reach, raw_edges):
@@ -8684,7 +8646,7 @@ def xa_be_wasm_cfg_reach(wl, reach, raw_edges):
         return xa_be_wasm_cfg_reach(tail(wl), reach, raw_edges)
     else:
         bn = head(wl)
-        return xa_be_wasm_cfg_reach(xa_be_wasm_push_bref_tgts(raw_edges.get(bn), tail(wl)), map_put(reach, bn, True), raw_edges)
+        return xa_be_wasm_cfg_reach(xa_air_ipa_fwd_names(raw_edges.get(bn), tail(wl)), map_put(reach, bn, True), raw_edges)
 
 # Record reachable outgoing edges `brs` from `src-bn` into `(list in-cnt rpreds rincs)` (counting multiplicity).
 # local
@@ -8800,7 +8762,6 @@ def xa_be_wasm_seed_guards(blks, bi, nb, entry, reach, in_cnt, sg):
             return xa_be_wasm_seed_guards(blks, al_wrap((bi + 1)), nb, entry, reach, in_cnt, sg1)
 
 # Intersect key sets of map `m1` (keys `ks`) and map `m2` into `acc`.
-# local
 def xa_be_wasm_map_inter(ks, m2, acc):
     if (ks is None):
         return acc

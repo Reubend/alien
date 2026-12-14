@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 40 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 38 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -28,16 +28,7 @@ pub fn xa_be_leaf_gm_unpack(pks: Val, acc: Val) -> Val {
     if pks.is_none() {
         acc
     } else {
-        xa_be_leaf_gm_unpack(tail(pks), xa_be_leaf_gm_unpack1((head(pks) & 72057594037927935), (head(pks) >> 56), acc))
-    }
-}
-
-/// Push the low cnt bytes of v (little-endian) onto reversed acc.
-pub fn xa_be_leaf_gm_unpack1(v: Val, cnt: Val, acc: Val) -> Val {
-    if (cnt <= 0) {
-        acc
-    } else {
-        xa_be_leaf_gm_unpack1((v >> 8), al_wrap((cnt - 1)), cons((v & 255), acc))
+        xa_be_leaf_gm_unpack(tail(pks), xa_obj_unpack_pk((head(pks) & 72057594037927935), (head(pks) >> 56), acc))
     }
 }
 
@@ -156,24 +147,13 @@ pub fn xa_be_leaf_gm_goff(globals: Val, nm: Val) -> Val {
 /// Tier of export c-sym from the final code: 0 when no `xa_lf_fast_<c-sym>` body exists, 2 when its body binds the
 /// bailout label, else 1.
 pub fn xa_be_leaf_gm_tier(bodies: Val, c_sym: Val, isa: Val) -> Val {
-    let b = xa_be_leaf_gm_body(bodies, c_sym);
+    let b = xa_air_opt_bw_head_group(bodies, c_sym);
     if b.is_none() {
         0
     } else if al_truthy(&(xa_be_leaf_md_has_lbl_p(tail(b), isa, xa_be_leaf_bail_lbl(c_sym)))) {
         2
     } else {
         1
-    }
-}
-
-/// The `(c-sym . insts)` entry of bodies for c-sym, or nil.
-pub fn xa_be_leaf_gm_body(bodies: Val, c_sym: Val) -> Val {
-    if bodies.is_none() {
-        None
-    } else if (head(head(bodies)) == c_sym) {
-        head(bodies)
-    } else {
-        xa_be_leaf_gm_body(tail(bodies), c_sym)
     }
 }
 

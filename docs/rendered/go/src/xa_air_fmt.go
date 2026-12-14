@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 208 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 207 fns, 0 structs | 0 effectful]
 // effects: pmap=1
 package alien
 
@@ -3568,7 +3568,6 @@ func xaAirR2uCloneAll(k int64, trip int64, lbids any, hbid int64, blocks any, hn
 	}
 }
 
-// local
 func xaAirR2NoFrefsP(ks any, frefs any) any {
 	if (ks == nil) {
 		return true
@@ -3946,7 +3945,7 @@ func xaAirR2mFwdInsts(insts []any, i int64, n int64, vt any, ents any, subM any,
 							return alAnd(
 								((sz == 8) || (sz == 16)),
 								func() any {
-									return xaAirTypeEqP(xaAirVOpType(nth(4, hit), vt), xaAirVDstType(alHead(ds)))
+									return xaAirTypeEqP(xaAirVOpType(nth(4, hit), vt), xaAirVParamType(alHead(ds)))
 								},
 							)
 						},
@@ -4630,7 +4629,7 @@ func xaAirR2rlApply(fn any, spec any, site any, seq int64) any {
 	idx := nth(1, site)
 	cins := nth(2, site)
 	cdst := alHead(xaAirInstDsts(cins))
-	rty := xaAirVDstType(cdst)
+	rty := xaAirVParamType(cdst)
 	cargs := alTail(xaAirInstArgs(cins))
 	blk := alVecRef(blocks, bid)
 	iv := xaAirBlkInsts(blk)
@@ -4888,7 +4887,6 @@ func xaAirR2rlSubInsts(insts []any, sm any) any {
 	return xaAirR2rlSubLoop(insts, 0, alLen(insts), sm, nil)
 }
 
-// local
 func xaAirR2rlSubLoop(insts []any, i int64, n int64, sm any, acc any) any {
 	if (i >= n) {
 		return xaAirListToVec(reverse(acc))
@@ -5188,16 +5186,6 @@ func xaAirR2eqClone(bids any, blocks any, vren any, bsetN any, sfx any, v any, k
 	}
 }
 
-func xaAirR2eqNoTgtsP(ks any, instTgts any) any {
-	if (ks == nil) {
-		return true
-	} else if alHas(instTgts, alHead(ks)) {
-		return nil
-	} else {
-		return xaAirR2eqNoTgtsP(alTail(ks), instTgts)
-	}
-}
-
 func xaAirOptR2SplitDomEqFn(fn any) any {
 	blocks := xaAirFnBlocks(fn)
 	nb := alLen(blocks)
@@ -5230,7 +5218,7 @@ func xaAirOptR2SplitDomEqFn(fn any) any {
 			rbids := nth(5, hit)
 			db := xaAirR2eqDset(rbids, blocks, map[any]any{}, map[any]any{})
 			if ((!(alEqual(alStr(xaAirVValType(v, vt)), "i64"))) ||
-				(!(alTruthy(xaAirR2eqNoTgtsP(mapKeys(alTail(db)), instTgts)))) ||
+				(!(alTruthy(xaAirR2NoFrefsP(mapKeys(alTail(db)), instTgts)))) ||
 				(!(alTruthy(xaAirR2uFactsCleanP(fn, blocks, alPut(alHead(db), v, true)))))) {
 				return fn
 			} else {

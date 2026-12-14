@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 104 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 101 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -165,15 +165,6 @@ def xa_mac_even_len_p(xs):
     else:
         return xa_mac_even_len_p(tail(tail(xs)))
 
-# Reverses elements of `xs` onto `acc`, tolerating improper dotted tails without crashing.
-def xa_rev_prepend_safe(xs, acc):
-    if (xs is None):
-        return acc
-    elif pairp(xs):
-        return xa_rev_prepend_safe(tail(xs), cons(head(xs), acc))
-    else:
-        return cons(xs, acc)
-
 # Desugars alternating key/value pairs from `(map ...)` into shadow-proof nested `(__xa_b_map-put ...)` calls.
 def xa_mac_build_map_put(kvs, acc):
     if ((kvs is None) or (tail(kvs) is None)):
@@ -204,17 +195,17 @@ def xa_mac_has_match_str(hn, args, rem):
         elif al_truthy(xa_mac_bnds_typed_p(head(args))):
             return True
         else:
-            return xa_mac_has_match_loop(xa_rev_prepend_safe(tail(args), xa_push_mc_rhss_safe(head(args), rem)))
+            return xa_mac_has_match_loop(xa_ffi_push_any(tail(args), xa_push_mc_rhss_safe(head(args), rem)))
     elif al_equal(hn, "mv-let"):
         if (pairp(args) is None):
             return xa_mac_has_match_loop(rem)
         else:
-            return xa_mac_has_match_loop(xa_rev_prepend_safe(tail(args), rem))
+            return xa_mac_has_match_loop(xa_ffi_push_any(tail(args), rem))
     elif al_equal(hn, "lambda"):
         if (pairp(args) is None):
             return xa_mac_has_match_loop(rem)
         else:
-            return xa_mac_has_match_loop(xa_rev_prepend_safe(nth(4, xa_parse_lambda_hdr(args)), rem))
+            return xa_mac_has_match_loop(xa_ffi_push_any(nth(4, xa_parse_lambda_hdr(args)), rem))
     elif al_equal(hn, "case"):
         if (pairp(args) is None):
             return xa_mac_has_match_loop(rem)
@@ -228,7 +219,7 @@ def xa_mac_has_match_str(hn, args, rem):
         else:
             return xa_mac_has_match_loop(rem)
     else:
-        return xa_mac_has_match_loop(xa_rev_prepend_safe(args, rem))
+        return xa_mac_has_match_loop(xa_ffi_push_any(args, rem))
 
 # Fast-path scan detecting whether an AST contains sugar forms (`match`, `bind`, `->>`, quasiquote, typed `let`, etc.).
 def xa_mac_has_match_loop(stk):
@@ -243,7 +234,7 @@ def xa_mac_has_match_loop(stk):
             hd = head(expr)
             args = tail(expr)
             if (symbolp(hd) is None):
-                return xa_mac_has_match_loop(xa_rev_prepend_safe(expr, rem))
+                return xa_mac_has_match_loop(xa_ffi_push_any(expr, rem))
             elif al_truthy(xa_str_in(str(hd), "if-some", "when-some", "if-match", "when-match")):
                 return True
             else:
@@ -256,24 +247,24 @@ def xa_mac_has_match_loop(stk):
                     if al_truthy(xa_mac_even_len_p(args)):
                         return True
                     else:
-                        return xa_mac_has_match_loop(xa_rev_prepend_safe(args, rem))
+                        return xa_mac_has_match_loop(xa_ffi_push_any(args, rem))
                 elif al_equal(__xar_case_k, sym("let")) or al_equal(__xar_case_k, sym("let*")):
                     if (pairp(args) is None):
                         return xa_mac_has_match_loop(rem)
                     elif al_truthy(xa_mac_bnds_typed_p(head(args))):
                         return True
                     else:
-                        return xa_mac_has_match_loop(xa_rev_prepend_safe(tail(args), xa_push_mc_rhss_safe(head(args), rem)))
+                        return xa_mac_has_match_loop(xa_ffi_push_any(tail(args), xa_push_mc_rhss_safe(head(args), rem)))
                 elif al_equal(__xar_case_k, sym("mv-let")):
                     if (pairp(args) is None):
                         return xa_mac_has_match_loop(rem)
                     else:
-                        return xa_mac_has_match_loop(xa_rev_prepend_safe(tail(args), rem))
+                        return xa_mac_has_match_loop(xa_ffi_push_any(tail(args), rem))
                 elif al_equal(__xar_case_k, sym("lambda")):
                     if (pairp(args) is None):
                         return xa_mac_has_match_loop(rem)
                     else:
-                        return xa_mac_has_match_loop(xa_rev_prepend_safe(nth(4, xa_parse_lambda_hdr(args)), rem))
+                        return xa_mac_has_match_loop(xa_ffi_push_any(nth(4, xa_parse_lambda_hdr(args)), rem))
                 elif al_equal(__xar_case_k, sym("case")):
                     if (pairp(args) is None):
                         return xa_mac_has_match_loop(rem)
@@ -285,7 +276,7 @@ def xa_mac_has_match_loop(stk):
                     raw = str(hd)
                     n = al_len(raw)
                     if ((n < 3) or (n > 16)):
-                        return xa_mac_has_match_loop(xa_rev_prepend_safe(args, rem))
+                        return xa_mac_has_match_loop(xa_ffi_push_any(args, rem))
                     else:
                         __xar_case_k_2 = al_at(raw, 0)
                         if al_equal(__xar_case_k_2, 95) or al_equal(__xar_case_k_2, 66) or al_equal(__xar_case_k_2, 67) or al_equal(__xar_case_k_2, 70) or al_equal(__xar_case_k_2, 76) or al_equal(__xar_case_k_2, 77) or al_equal(__xar_case_k_2, 80) or al_equal(__xar_case_k_2, 81) or al_equal(__xar_case_k_2, 82) or al_equal(__xar_case_k_2, 85):
@@ -294,9 +285,9 @@ def xa_mac_has_match_loop(stk):
                             if al_truthy(xa_str_has_upper_p(raw, 1, n)):
                                 return xa_mac_has_match_str(string_downcase(raw), args, rem)
                             else:
-                                return xa_mac_has_match_loop(xa_rev_prepend_safe(args, rem))
+                                return xa_mac_has_match_loop(xa_ffi_push_any(args, rem))
                         else:
-                            return xa_mac_has_match_loop(xa_rev_prepend_safe(args, rem))
+                            return xa_mac_has_match_loop(xa_ffi_push_any(args, rem))
 
 # Checks whether a `defun` signature tail begins with `-> <ret-type>` followed by body forms.
 def xa_defun_has_ret_p(rest):
@@ -427,7 +418,7 @@ def xa_ret_or_union_shape_p(p0):
         (
             (
                 (
-                    (al_bool((xa_list_len(tail(p0)) >= 2)) if al_truthy(xa_proper_list_p(p0)) else None)
+                    (al_bool((xa_list_len(tail(p0)) >= 2)) if al_truthy(xa_asm_proper_list_p(p0)) else None)
                     if al_equal(string_downcase(str(head(p0))), "or")
                     else None
                 )
@@ -458,7 +449,7 @@ def xa_ret_or_type_args_loop(stk, ctx):
         elif (symbolp(head(a)) is None):
             return None
         elif al_truthy(xa_ret_or_union_shape_p(a)):
-            return xa_ret_or_type_args_loop(xa_rev_prepend_safe(tail(a), rem), ctx)
+            return xa_ret_or_type_args_loop(xa_ffi_push_any(tail(a), rem), ctx)
         elif al_truthy(xa_sym_type_quote_p(a)):
             return xa_ret_or_type_args_loop(rem, ctx)
         elif al_truthy(xa_ret_pred_head_sym_p(head(a))):
@@ -524,7 +515,7 @@ def xa_ret_pred_head_p(p0):
 # always-true `'foo`, and `(i64 'foo)` compiled while every `lambda` return of that shape was rejected.
 def xa_split_ret_refinement_tp(rawret, stbl, isstypes, tpset):
     if (pairp(rawret) and
-        al_truthy(xa_proper_list_p(rawret)) and
+        al_truthy(xa_asm_proper_list_p(rawret)) and
         pairp(tail(rawret)) and
         (tail(tail(rawret)) is None)):
         t0 = head(rawret)
@@ -800,32 +791,16 @@ def xa_cc_borrow_read_p(e):
         )
     )
 
-# Tests whether parameter name `s` is already in a small provenance list `xs`.
-def xa_cc_str_mem_p(s, xs):
-    if (xs is None):
-        return None
-    elif al_equal(s, head(xs)):
-        return True
-    else:
-        return xa_cc_str_mem_p(s, tail(xs))
-
 # Unions two parameter-provenance string lists without duplicates.
 def xa_cc_pset_union(a, b):
     if (a is None):
         return b
     elif (b is None):
         return a
-    elif al_truthy(xa_cc_str_mem_p(head(a), b)):
+    elif al_truthy(xa_air_dual_str_mem_p(head(a), b)):
         return xa_cc_pset_union(tail(a), b)
     else:
         return xa_cc_pset_union(tail(a), cons(head(a), b))
-
-# Marks every parameter name in provenance list `ps` as potentially mutated in AVL set `mut`.
-def xa_cc_mut_mark(ps, mut):
-    if (ps is None):
-        return mut
-    else:
-        return xa_cc_mut_mark(tail(ps), xa_avl_put(head(ps), True, mut))
 
 # Initializes provenance env mapping each `!T` parameter name to `(name)` and non-unique params to `nil`.
 def xa_cc_mut_init_env(params, pu, env):
@@ -849,7 +824,7 @@ def xa_cc_mut_mark_call(pvals, pu, mut):
     if ((pvals is None) or (pu is None)):
         return mut
     else:
-        mut1 = (xa_cc_mut_mark(head(pvals), mut) if stringp(head(pu)) else mut)
+        mut1 = (xa_str_list_to_avl(head(pvals), mut) if stringp(head(pu)) else mut)
         return xa_cc_mut_mark_call(tail(pvals), tail(pu), mut1)
 
 # Evaluates a sequence of forms in the contract mutation-provenance scan, forwarding only the final provenance.
@@ -941,9 +916,9 @@ def xa_cc_mut_finish_call(hn, pvals, env, mut, kstk, state):
             tidx = (tidx0 if (tidx0 >= 0) else xa_uq_ro_upd_idx(bhn, argc))
             if (tidx >= 0):
                 tp = nth(tidx, pvals)
-                return xa_cc_mut_cont(tp, xa_cc_mut_mark(tp, mut), kstk, state)
+                return xa_cc_mut_cont(tp, xa_str_list_to_avl(tp, mut), kstk, state)
             elif (al_equal(bhn, "send") and al_equal(xa_list_len(pvals), 2)):
-                return xa_cc_mut_cont(None, xa_cc_mut_mark(nth(1, pvals), mut), kstk, state)
+                return xa_cc_mut_cont(None, xa_str_list_to_avl(nth(1, pvals), mut), kstk, state)
             else:
                 return xa_cc_mut_cont(None, mut, kstk, state)
 
@@ -1336,7 +1311,7 @@ def xa_chk_not_values_type(rawt):
 def xa_mac_field_texpr_p_in(texpr, stbl, tpset):
     if al_truthy(xa_is_type_expr_loop([cons(texpr, None)], stbl, None, tpset, None, True)):
         return True
-    elif (pairp(texpr) and al_truthy(xa_proper_list_p(texpr)) and symbolp(head(texpr))):
+    elif (pairp(texpr) and al_truthy(xa_asm_proper_list_p(texpr)) and symbolp(head(texpr))):
         return True
     elif symbolp(texpr):
         nm = string_downcase(str(texpr))
@@ -1513,7 +1488,7 @@ def xa_mac_data_build_vmeta_in(tname, vars, base, idx, acc, racc, stbl, tpset):
         raise RuntimeError(("Data error: too many variants (max 64) in " + tname))
     else:
         v = head(vars)
-        if (not (symbolp(v) or (pairp(v) and al_truthy(xa_proper_list_p(v)) and symbolp(head(v))))):
+        if (not (symbolp(v) or (pairp(v) and al_truthy(xa_asm_proper_list_p(v)) and symbolp(head(v))))):
             raise RuntimeError(("Data error: invalid variant spec in " + tname))
         else:
             vname = (string_downcase(str(v)) if symbolp(v) else string_downcase(str(head(v))))
@@ -1694,7 +1669,7 @@ def xa_mac_collect_bodies(forms, stbl):
             elif (al_equal(hn, "defstruct") or al_equal(hn, "struct")):
                 _pchk = (
                     True
-                    if (al_truthy(xa_proper_list_p(f)) and pairp(tail(f)))
+                    if (al_truthy(xa_asm_proper_list_p(f)) and pairp(tail(f)))
                     else raise_err("Struct error: malformed struct form")
                 )
                 hinfo = xa_parse_type_hdr(nth(1, f), "Struct error")

@@ -32,10 +32,6 @@
          (xa-be-wasm-scfg-dfs-kids u (cdr kids) vis on-stk (cons (cons 'enter v) push-rev) back))
         (t (xa-be-wasm-scfg-dfs-kids u (cdr kids) vis on-stk push-rev back))))))
 
-;; Prepend reversed list `xs` onto `ys` (preserving original order of `xs` at front of `ys`).
-(def- xa-be-wasm-scfg-push-rev (xs ys)
-  (if (null xs) ys (xa-be-wasm-scfg-push-rev (cdr xs) (cons (car xs) ys))))
-
 ;; Iterative DFS from block 0 producing `(list rpo vis back-edges)`.
 (def- xa-be-wasm-scfg-dfs (stk succs vis on-stk rpo back)
   (if (null stk)
@@ -53,19 +49,8 @@
          (let* ((vis1 (put vis u t))
                 (on1 (put on-stk u t))
                 (kr (xa-be-wasm-scfg-dfs-kids u (get succs u) vis1 on1 nil back))
-                (stk1 (xa-be-wasm-scfg-push-rev (reverse (car kr)) (cons (cons 'exit u) rem))))
+                (stk1 (xa-obj-wasm-bs (reverse (car kr)) (cons (cons 'exit u) rem))))
            (xa-be-wasm-scfg-dfs stk1 succs vis1 on1 rpo (cdr kr))))))))
-
-;; Map each reachable block index in `rpo` to its RPO number `0..nr-1`, returning the `orig-bi -> rpo-idx` map.
-(def- xa-be-wasm-scfg-rpo-pos (rpo i m)
-  (if (null rpo) m (xa-be-wasm-scfg-rpo-pos (cdr rpo) (fx+ i 1) (put m (car rpo) i))))
-
-;; Remap a single successor list from original block indices to RPO indices.
-(def- xa-be-wasm-scfg-map-idxs (xs rpos acc)
-  (if (null xs)
-    (reverse acc)
-    (let ((ri (get rpos (car xs))))
-      (xa-be-wasm-scfg-map-idxs (cdr xs) rpos (if (null ri) acc (cons ri acc))))))
 
 ;; Record RPO predecessor `u` onto every RPO successor in `vs` inside `rpreds`.
 (def- xa-be-wasm-scfg-add-preds (u vs rpreds)
@@ -79,7 +64,7 @@
 (def- xa-be-wasm-scfg-rgraph (rpo ri rpos succs rsuccs rpreds)
   (if (null rpo)
     (cons rsuccs rpreds)
-    (let ((vs (xa-be-wasm-scfg-map-idxs (get succs (car rpo)) rpos nil)))
+    (let ((vs (xa-air-wproof-lookup-fns (get succs (car rpo)) rpos nil)))
       (xa-be-wasm-scfg-rgraph (cdr rpo) (fx+ ri 1) rpos succs (put rsuccs ri vs)
         (xa-be-wasm-scfg-add-preds ri vs rpreds)))))
 
@@ -205,7 +190,7 @@
 (def- xa-be-wasm-scfg-del (xs target acc)
   (cond
     ((null xs) (reverse acc))
-    ((fx= (car xs) target) (xa-be-wasm-scfg-push-rev acc (cdr xs)))
+    ((fx= (car xs) target) (xa-obj-wasm-bs acc (cdr xs)))
     (t (xa-be-wasm-scfg-del (cdr xs) target (cons (car xs) acc)))))
 
 ;; Decrement DAG in-degrees of `vs` and enqueue newly zero-in-degree nodes into their scope's ready queue.
@@ -317,10 +302,6 @@
            (m1 (if is2 m (xa-be-wasm-scfg-mark-vs (get succs1 i) min-j (if (null il) nil (nth 1 il)) m))))
       (xa-be-wasm-scfg-need-lbls blks1 succs1 inlif (if is2 (fx+ i 3) (fx+ i 1)) nr m1))))
 
-;; Build a set of block indices that are the closing end of any loop in `lend`.
-(def- xa-be-wasm-scfg-end-set (hs lend m)
-  (if (null hs) m (xa-be-wasm-scfg-end-set (cdr hs) lend (put m (get lend (car hs)) t))))
-
 ;; True when `mid`'s terminator can be emitted cleanly inline inside `(if 64 ... end)` falling through to `join`.
 (def- xa-be-wasm-scfg-inlif-tm-ok-p (tm bidx1 mid join)
   (if (null tm)
@@ -372,7 +353,7 @@
 ;; Build `(cons inlif inlif-skip)` map of inlineable 1-block acyclic `if` diamonds for `blks1`.
 (def- xa-be-wasm-scfg-inlif-plan (blks1 bidx1 succs1 lend nr)
   (let* ((preds1 (xa-be-wasm-scfg-preds-from-succs 0 nr succs1 (map)))
-         (ends (xa-be-wasm-scfg-end-set (map-keys lend) lend (map))))
+         (ends (xa-obj-wasm-pp-aliased-srcs (map-keys lend) lend (map))))
     (xa-be-wasm-scfg-inlif-scan blks1 bidx1 preds1 lend ends 0 nr (map) (map))))
 
 ;; Build predecessor map `preds[v]` from successor map `succs[i]` across `i..nr-1`.
@@ -429,8 +410,8 @@
 ;; Insert integer `x` into descending-sorted list `xs`.
 (def- xa-be-wasm-scfg-ins-desc (x xs acc)
   (cond
-    ((null xs) (xa-be-wasm-scfg-push-rev acc (list x)))
-    ((fx> x (car xs)) (xa-be-wasm-scfg-push-rev acc (cons x xs)))
+    ((null xs) (xa-obj-wasm-bs acc (list x)))
+    ((fx> x (car xs)) (xa-obj-wasm-bs acc (cons x xs)))
     (t (xa-be-wasm-scfg-ins-desc x (cdr xs) (cons (car xs) acc)))))
 
 ;; Group forward target blocks `ts` into `scope-targets[owner]`, sorted descending (largest opened outermost).
@@ -466,7 +447,7 @@
            (dr (xa-be-wasm-scfg-dfs (list (cons 'enter 0)) succs0 (map) (map) nil nil))
            (rpo (nth 0 dr))
            (nr (xa-list-len rpo))
-           (rpos (xa-be-wasm-scfg-rpo-pos rpo 0 (map)))
+           (rpos (xa-be-leaf-iv-rpo-pos rpo 0 (map)))
            (rg (xa-be-wasm-scfg-rgraph rpo 0 rpos succs0 (map) (map)))
            (idom (xa-be-wasm-scfg-idom-fix nr (cdr rg) (put (map) 0 0))))
       (if (not (xa-be-wasm-scfg-red-p (nth 2 dr) rpos idom))
@@ -624,7 +605,7 @@
 ;; Record 64-bit SSA affine index aliases (`l.val.bits`, `l.val.from.i64`, `l.mov`, `(tag0)` `l.fix.word`, `l.add`/`l.sub` with small const) into `aff`.
 (def- xa-be-wasm-mchk-aff-inst (ins aff)
   (let ((dsts (xa-air-inst-dsts ins)))
-    (if (or (null dsts) (pairp (cdr dsts)) (not (xa-be-wasm-vlh-i64-ty-p (xa-air-v-dst-type (car dsts)))))
+    (if (or (null dsts) (pairp (cdr dsts)) (not (xa-be-wasm-vlh-i64-ty-p (xa-air-v-param-type (car dsts)))))
       aff
       (let ((dn (str (xa-air-v-dst-name (car dsts))))
             (op (str (xa-air-inst-op ins)))
@@ -689,7 +670,7 @@
               (bop (nth 0 rest))
               (off (if (pairp (cdr rest)) (nth 1 rest) (list 'imm-i 0)))
               (d (car (xa-air-inst-dsts ins)))
-              (mty (if (null ty) (xa-be-wasm-tyname (xa-air-v-dst-type d)) ty)))
+              (mty (if (null ty) (xa-be-wasm-tyname (xa-air-v-param-type d)) ty)))
          (if (and (eq (xa-air-v-op-tag bop) 'var) (eq (xa-air-v-op-tag off) 'imm-i)
                   (>= (xa-air-v-op-arg1 off) -2147483648) (<= (xa-air-v-op-arg1 off) 2147483647))
            (let ((k (xa-air-v-op-arg1 off)))
@@ -715,7 +696,7 @@
               (bop (nth 0 rest)) (iop (nth 1 rest)) (sop (nth 2 rest))
               (off (if (fx>= (xa-list-len rest) 4) (nth 3 rest) (list 'imm-i 0)))
               (d (car (xa-air-inst-dsts ins)))
-              (mty (if (null ty) (xa-be-wasm-tyname (xa-air-v-dst-type d)) ty)))
+              (mty (if (null ty) (xa-be-wasm-tyname (xa-air-v-param-type d)) ty)))
          (if (and (eq (xa-air-v-op-tag bop) 'var) (eq (xa-air-v-op-tag iop) 'var)
                   (eq (xa-air-v-op-tag sop) 'imm-i) (eq (xa-air-v-op-tag off) 'imm-i))
            (let* ((sc (xa-air-v-op-arg1 sop))
@@ -946,13 +927,13 @@
         nil))))
 
 ;; Find index of block parameter named `nm` in `ps`, or -1.
-(def- xa-be-wasm-lh-param-idx (ps nm i)
+(def xa-be-wasm-lh-param-idx (ps nm i)
   (cond ((null ps) -1)
         ((equal (str (xa-air-v-dst-name (car ps))) nm) i)
         (t (xa-be-wasm-lh-param-idx (cdr ps) nm (fx+ i 1)))))
 
 ;; Find instruction defining `nm` in `insts`, or `nil`.
-(def- xa-be-wasm-lh-find-def (insts ii n nm)
+(def xa-be-wasm-lh-find-def (insts ii n nm)
   (if (fx>= ii n)
     nil
     (let* ((ins (xa-air-v-inst-at insts ii))
@@ -971,7 +952,7 @@
     sar3
     (let ((ds (xa-air-inst-dsts ins))
           (args (xa-air-inst-args ins)))
-      (if (not (and (pairp ds) (null (cdr ds)) (xa-be-wasm-vlh-i64-ty-p (xa-air-v-dst-type (car ds)))
+      (if (not (and (pairp ds) (null (cdr ds)) (xa-be-wasm-vlh-i64-ty-p (xa-air-v-param-type (car ds)))
                     (pairp args) (pairp (cdr args))))
         sar3
         (let ((a0 (nth 0 args)) (a1 (nth 1 args)))
@@ -1022,7 +1003,7 @@
             nil))))))
 
 ;; Keep only header params in `inv-map` whose incoming back-edge arg is that exact same param var.
-(def- xa-be-wasm-lh-keep-inv (hps args inv-map)
+(def xa-be-wasm-lh-keep-inv (hps args inv-map)
   (if (or (null hps) (null args))
     inv-map
     (let* ((pn (str (xa-air-v-dst-name (car hps))))
@@ -1157,7 +1138,7 @@
                            (t (list 'imm-i 0))))
                 (mty (if (null ty)
                        (if (equal op "l.loadx")
-                         (xa-be-wasm-tyname (xa-air-v-dst-type (car (xa-air-inst-dsts ins))))
+                         (xa-be-wasm-tyname (xa-air-v-param-type (car (xa-air-inst-dsts ins))))
                          (xa-be-wasm-tyname (xa-air-v-op-type (nth (fx- rn 1) rest) valtbl)))
                        ty)))
            (if (not (and (eq (xa-air-v-op-tag bop) 'var) (eq (xa-air-v-op-tag iop) 'var)
@@ -1182,10 +1163,6 @@
                    (xa-be-wasm-lh-collect-insts insts (fx+ ii 1) n bi is-body iv-nm defs hpm inv-map valtbl aff sar3 vp-pos
                      (put cands ck ent)))
                  (xa-be-wasm-lh-collect-insts insts (fx+ ii 1) n bi is-body iv-nm defs hpm inv-map valtbl aff sar3 vp-pos cands))))))))))
-
-;; Mark all instruction keys in `ks` in `skip`.
-(def xa-be-wasm-lh-mark-skip (ks skip)
-  (if (null ks) skip (xa-be-wasm-lh-mark-skip (cdr ks) (put skip (car ks) t))))
 
 ;; Analyze one certified loop `lh..le` for Mode 1 or Mode 2 bounds-check hoisting, returning `(list skip vp-skip lhoist ghoist)`.
 (def- xa-be-wasm-lh-one-loop (blks lh le all-hs bidx ng valtbl aff sar3 vp-pos skip vp-skip lhoist ghoist)
@@ -1224,7 +1201,7 @@
                      (hps (xa-air-blk-params hb))
                      (iv-nm (if (and (not (null iv-ap)) (= (cdr iv-ap) 0)) (car iv-ap) nil))
                      (iv-pi (if (null iv-nm) -1 (xa-be-wasm-lh-param-idx hps iv-nm 0))))
-                (if (or (fx< iv-pi 0) (not (xa-be-wasm-vlh-i64-ty-p (xa-air-v-dst-type (nth iv-pi hps)))))
+                (if (or (fx< iv-pi 0) (not (xa-be-wasm-vlh-i64-ty-p (xa-air-v-param-type (nth iv-pi hps)))))
                   unch
                   (let* ((sc (xa-be-wasm-lh-scan-blks blks lh lh le bidx ng (map) nil nil nil 0))
                          (is-wfh (xa-air-v-has-attr-p (xa-air-blk-attrs hb) "lv-wfh")))
@@ -1272,7 +1249,7 @@
         (nth 0 r) (nth 1 r) (nth 2 r) (nth 3 r)))))
 
 ;; Map block name strings to block indices `0..nb-1`.
-(def- xa-be-wasm-lh-bidx (blks bi nb m)
+(def xa-be-wasm-lh-bidx (blks bi nb m)
   (if (fx>= bi nb) m (xa-be-wasm-lh-bidx blks (fx+ bi 1) nb (put m (str (xa-air-blk-name (xa-air-v-blk-at blks bi))) bi))))
 
 ;; Apply optional arithmetic shift right by 3 (`sh = 3`) and power-of-two stride `sc` (`1`, `2`, `4`, or `8`) to `i64`.
@@ -1532,7 +1509,7 @@
          (d (car (xa-air-inst-dsts ins)))
          (dn (xa-air-v-dst-name d))
          (sk (xa-be-wasm-slot-of dn fx))
-         (mty (if (null ty) (xa-be-wasm-tyname (xa-air-v-dst-type d)) ty))
+         (mty (if (null ty) (xa-be-wasm-tyname (xa-air-v-param-type d)) ty))
          (off (if (pairp (cdr rest)) (nth 1 rest) (list 'imm-i 0)))
          (key (fx+ (fx* bi 4294967296) ii))
          (skip (get fx "mchk-skip"))
@@ -1589,7 +1566,7 @@
          (d (car (xa-air-inst-dsts ins)))
          (dn (xa-air-v-dst-name d))
          (sk (xa-be-wasm-slot-of dn fx))
-         (mty (if (null ty) (xa-be-wasm-tyname (xa-air-v-dst-type d)) ty))
+         (mty (if (null ty) (xa-be-wasm-tyname (xa-air-v-param-type d)) ty))
          (off (if (fx>= (xa-list-len rest) 4) (nth 3 rest) (list 'imm-i 0)))
          (key (fx+ (fx* bi 4294967296) ii))
          (skip (get fx "mchk-skip"))
@@ -1726,7 +1703,7 @@
         ((and (pairp qv) (eq (car qv) '__xa_map_lit))
          (xa-be-wasm-q-need-loop (cons (cons (fx+ d 1) (cdr qv)) rem) mx1))
         ((pairp qv)
-         (let ((sp (xa-qpair-split qv nil)))
+         (let ((sp (xa-be-a64-q-list-split qv nil)))
            (xa-be-wasm-q-need-loop (cons (cons d (cdr sp)) (xa-be-wasm-q-need-list (car sp) d rem)) mx1)))
         (t (xa-be-wasm-q-need-loop rem mx1))))))
 
@@ -1800,7 +1777,7 @@
            (xa-be-wasm-qs-src-word (xa-obj-sym "xsym_" (car pr) (cdr pr)) 2 (put st 0 (cdr pr)))))))))
 
 ;; Append packed 8-byte little-endian `[car-w LE32][cdr-w LE32]` onto reversed chunk list `acc`.
-(def- xa-be-wasm-qs-push-cell (car-w cdr-w acc)
+(def xa-be-wasm-qs-push-cell (car-w cdr-w acc)
   (if (fx< cdr-w 268435456)
     (cons (bytes-u64 (fxor car-w (fxshl cdr-w 32))) acc)
     (cons (bytes-u32 cdr-w) (cons (bytes-u32 car-w) acc))))
@@ -1847,7 +1824,7 @@
       (xa-be-wasm-qs-images-loop (cdr sq) (cons (cons (car ent) (car r)) roots-rev) (cdr r)))))
 
 ;; Prepend wide-fixnum 8-byte slots onto reversed data accumulator `acc`.
-(def- xa-be-wasm-qs-wide-items (ws acc)
+(def xa-be-wasm-qs-wide-items (ws acc)
   (if (null ws)
     acc
     (let ((w (car ws)))
@@ -1862,7 +1839,7 @@
         (cons (list 46 (cdr f)) (cons (list 46 4312) (cons (list 0 (car f)) (cons (list 50) acc))))))))
 
 ;; Prepend `(root-byte-off+1, &xq_<qid>)` quad pairs onto reversed data accumulator `acc`.
-(def- xa-be-wasm-qs-root-items (roots mod acc)
+(def xa-be-wasm-qs-root-items (roots mod acc)
   (if (null roots)
     acc
     (let ((r (car roots)))
@@ -1875,7 +1852,7 @@
   (let ((sq (xa-qs-static-quos lquos nil)))
     (if (null sq)
       (list lquos nil nil 0 0 mc)
-      (let* ((sqm (xa-be-wasm-qs-qid-map sq (map)))
+      (let* ((sqm (xa-air-opt-sb-add-ps sq (map)))
              (equos (xa-qs-eager-quos lquos sqm nil))
              (st0 (vec (get mc "cmod") (map) nil 0 (map) nil 0 (map) nil 0 (map) (map) nil 0))
              (res (xa-be-wasm-qs-images-loop sq nil st0))
@@ -1898,10 +1875,6 @@
                       (cons (list 0 "xqp_all"))
                       (cons (list 48 packed)))))
         (list equos qbss qdata ncells nroots (put mc "cmod" mod))))))
-
-;; Build QID lookup map for static quote entries `sq`.
-(def- xa-be-wasm-qs-qid-map (sq m)
-  (if (null sq) m (xa-be-wasm-qs-qid-map (cdr sq) (put m (car (car sq)) t))))
 
 ;; Emit one field decode of `rt_wasm_qs_unpack`: load u32 `[xqp+src-off]`, decode tag 1/2/4/5/0/7, store at `[dst+dst-off]`.
 ;; Params: 0=cells_p, 1=xqp_p, 2=ncells, 3=src_p, 4=roots_p, 5=nroots. Locals: 6=dst, 7=w, 8=tag, 9=k.
@@ -2040,7 +2013,7 @@
       ((and (eq tag 'imm-i) boxed (not (xa-be-a64-fixnum-fits a1)))
        (cdr (xa-be-wasm-int-val a1 mc nil)))
       ((and (eq tag 'imm-f) boxed)
-       (cdr (xa-be-wasm-static-f64-box (xa-be-wasm-fbits a1) mc nil)))
+       (cdr (xa-be-wasm-static-f64-box (xa-be-a64-imm-f-bits a1) mc nil)))
       ((eq tag 'imm-sym) (cdr (xa-be-wasm-sym-const (str a1) mc nil)))
       ((eq tag 'imm-str) (cdr (xa-be-wasm-str-const a1 mc nil)))
       ((eq tag 'imm-data)
@@ -2337,12 +2310,6 @@
          (b2 (xa-be-wasm-peep-bytes b1 nil nil nil)))
     (xa-be-wasm-peep-dead-blocks b2)))
 
-;; Map local index `idx + k` -> valtype from declared local type list `locals`.
-(def- xa-be-wasm-clr-lvt-map (locals idx m)
-  (if (null locals)
-    m
-    (xa-be-wasm-clr-lvt-map (cdr locals) (fx+ idx 1) (put m idx (car locals)))))
-
 ;; Intersect keys `ks` of definite-assignment map `m1` against `m2` into `acc`.
 (def- xa-be-wasm-clr-inter-loop (ks m1 m2 acc)
   (if (null ks)
@@ -2476,16 +2443,6 @@
               (xa-be-wasm-clr-scan rest np (fx+ pos 1) stk (map) t loops linfo))
              (t (xa-be-wasm-clr-scan rest np (fx+ pos 1) stk cdef cdead loops linfo)))))))))
 
-;; Extend interval end `e` past every loop `(ls . le)` that the live range enters from before `ls`.
-(def- xa-be-wasm-clr-ext-loops (loops s e)
-  (if (null loops)
-    e
-    (let* ((lp (car loops))
-           (ls (car lp))
-           (le (cdr lp))
-           (e2 (if (and (fx< s ls) (fx>= e ls) (fx> le e)) le e)))
-      (xa-be-wasm-clr-ext-loops (cdr loops) s e2))))
-
 ;; Group exact definite-assignment `(sort-key . (s v e))` live intervals by valtype.
 (def- xa-be-wasm-clr-group-ivs (ks linfo loops lvt by-vt)
   (if (null ks)
@@ -2496,7 +2453,7 @@
       (if (null vt)
         (xa-be-wasm-clr-group-ivs (cdr ks) linfo loops lvt by-vt)
         (let* ((s (if (nth 2 info) -1 (nth 0 info)))
-               (e (xa-be-wasm-clr-ext-loops loops s (nth 1 info)))
+               (e (xa-be-wasm-clr-ext-loops2 loops s (nth 1 info)))
                (key (fx+ (fx* (fx+ s 1) 1048576) v))
                (cur (get by-vt vt)))
           (xa-be-wasm-clr-group-ivs (cdr ks) linfo loops lvt
@@ -2517,7 +2474,7 @@
 (def- xa-be-wasm-color-locals-map (body-rev np pvts locals)
   (if (or (null locals) (and (null (cdr locals)) (null pvts)))
     (cons body-rev nil)
-    (let* ((lvt (xa-be-wasm-clr-lvt-map locals np (map)))
+    (let* ((lvt (xa-be-wasm-nm-map locals np (map)))
            (sc (xa-be-wasm-clr-scan (reverse body-rev) np 0
                  (list (list 0 -1 (map) nil 'top 'top nil)) (map) nil nil (map)))
            (linfo (cdr sc)))
@@ -2606,15 +2563,9 @@
          (nw (xa-be-wasm-choose-workers live-cnt mc2))
          (live-pairs
            (if (or (fx< live-cnt 16) (fx<= nw 1))
-             (xa-be-wasm-finish-loop (xa-be-wasm-strip-weights witems nil) amap thunks trap-fn stub-m nil)
+             (xa-be-wasm-finish-loop (xa-air-opt-par-strip-idx witems nil) amap thunks trap-fn stub-m nil)
              (let* ((buckets (xa-air-opt-par-lpt-buckets witems nw))
                     (tasks (xa-air-opt-par-mk-tasks buckets (list amap thunks trap-fn stub-m) nil))
                     (res-vec (pmap-vec xa-be-wasm-finish-chunk tasks)))
                (xa-air-opt-par-merge-runs-idx (xa-be-wasm-par-collect-runs res-vec 0 (vec-len res-vec) nil))))))
     (list (xa-be-wasm-finish-assemble 0 total live-pairs nil) mc2 names)))
-
-;; Strip `(weight . item)` wrappers from `witems` while preserving sequential order.
-(def- xa-be-wasm-strip-weights (witems acc)
-  (if (null witems)
-    (reverse acc)
-    (xa-be-wasm-strip-weights (cdr witems) (cons (cdr (car witems)) acc))))

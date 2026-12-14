@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 132 fns, 0 structs | 1 effectful]
+# [Alien pure view (python) | 124 fns, 0 structs | 1 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -208,7 +208,7 @@ def xa_acr_p_val_dsts_p(dsts):
         True
         if (dsts is None)
         else (
-            (xa_acr_p_val_type_p(xa_air_v_dst_type(head(dsts))) if (tail(dsts) is None) else None)
+            (xa_acr_p_val_type_p(xa_air_v_param_type(head(dsts))) if (tail(dsts) is None) else None)
             if pairp(dsts)
             else None
         )
@@ -827,14 +827,6 @@ def xa_acr_p_forbidden_hclo_p(nm, user_fns):
                 )
             )
 
-# Push all elements of vector v onto an explicit iterative scan stack.
-# local
-def xa_acr_p_push_vec(v, i, n, stk):
-    if (i >= n):
-        return stk
-    else:
-        return xa_acr_p_push_vec(v, al_wrap((i + 1)), n, cons(al_at(v, i), stk))
-
 # Iteratively audit arbitrary S-expression data/quotes for forbidden rt_b_* or rt_clo_* symbols.
 # local
 def xa_acr_p_audit_sexp_stk(stk, where):
@@ -857,7 +849,7 @@ def xa_acr_p_audit_sexp_stk(stk, where):
         elif pairp(x):
             return xa_acr_p_audit_sexp_stk(cons(head(x), cons(tail(x), rest)), where)
         elif vecp(x):
-            return xa_acr_p_audit_sexp_stk(xa_acr_p_push_vec(x, 0, al_len(x), rest), where)
+            return xa_acr_p_audit_sexp_stk(xa_air_rt_push_vec_elems(x, 0, al_len(x), rest), where)
         else:
             return xa_acr_p_audit_sexp_stk(rest, where)
 
@@ -1522,14 +1514,6 @@ def xa_acr_pg_p(fns):
 def xa_acr_p_proc_chunk(task):
     return xa_acr_p_proc_fns(nth(0, task), nth(1, task), nth(2, task), nth(3, task), None, 0, 0, 0)
 
-# Build the proc-chunk task vector (group user-fns preempt-p poll-inst), one task per group in order.
-# local
-def xa_acr_p_mk_proc_tasks(groups, user_fns, preempt_p, poll_inst, acc):
-    if (groups is None):
-        return xa_air_list_to_vec(reverse(acc))
-    else:
-        return xa_acr_p_mk_proc_tasks(tail(groups), user_fns, preempt_p, poll_inst, cons([head(groups), user_fns, preempt_p, poll_inst], acc))
-
 # Concatenate proc-chunk results in group order and sum their function, rewrite and poll counts.
 # local
 def xa_acr_p_merge_proc(res_vec, i, n, acc_rev, n_fns, n_rw, n_polls):
@@ -1545,7 +1529,13 @@ def xa_acr_p_proc_fns_par(fns, user_fns, preempt_p, poll_inst):
     if (not al_truthy(xa_acr_pg_p(fns))):
         return xa_acr_p_proc_fns(fns, user_fns, preempt_p, poll_inst, None, 0, 0, 0)
     else:
-        tasks = xa_acr_p_mk_proc_tasks(xa_acr_pg_fn_groups(fns, xa_acr_pg_ntasks()), user_fns, preempt_p, poll_inst, None)
+        tasks = xa_init_mk_qtasks(
+            xa_acr_pg_fn_groups(fns, xa_acr_pg_ntasks()),
+            user_fns,
+            preempt_p,
+            poll_inst,
+            None
+        )
         res_vec = pmap_vec(xa_acr_p_proc_chunk, tasks)
         return xa_acr_p_merge_proc(res_vec, 0, al_len(res_vec), None, 0, 0, 0)
 
@@ -1561,14 +1551,6 @@ def xa_acr_verify_chunk(task):
         nth(4, task),
         None
     )
-
-# Build the verify-chunk task vector (group mod-attrs fn-map data-map allow-priv-p) in group order.
-# local
-def xa_acr_mk_verify_tasks(groups, mod_attrs, fn_map, data_map, allow_priv_p, acc):
-    if (groups is None):
-        return xa_air_list_to_vec(reverse(acc))
-    else:
-        return xa_acr_mk_verify_tasks(tail(groups), mod_attrs, fn_map, data_map, allow_priv_p, cons([head(groups), mod_attrs, fn_map, data_map, allow_priv_p], acc))
 
 # Stack the reversed per-group accumulators onto acc in group order, as the sequential loop would.
 # local
@@ -1597,7 +1579,14 @@ def xa_acr_verify_mod_par(mod, allow_priv_p):
         fm_res = xa_air_v_build_fn_map(funcs, {}, tail(dm_res))
         fn_map = xa_air_v_attach_eff_caps(funcs, head(fm_res), mod_priv_p)
         e1b = xa_air_v_check_all_entry_aliases(funcs, fn_map, {}, tail(fm_res))
-        tasks = xa_acr_mk_verify_tasks(xa_acr_pg_fn_groups(funcs, xa_acr_pg_ntasks()), mod_attrs, fn_map, data_map, allow_priv_p, None)
+        tasks = xa_air_ptw_mk_tasks(
+            xa_acr_pg_fn_groups(funcs, xa_acr_pg_ntasks()),
+            mod_attrs,
+            fn_map,
+            data_map,
+            allow_priv_p,
+            None
+        )
         res_vec = pmap_vec(xa_acr_verify_chunk, tasks)
         errs = reverse(xa_acr_verify_merge(res_vec, 0, al_len(res_vec), e1b))
         return [al_bool((errs is None)), errs]
@@ -1660,14 +1649,6 @@ def xa_acr_fr_all_data(chunks, acc_rev):
     else:
         return xa_acr_fr_all_data(tail(chunks), xa_rev_prepend(nth(1, head(chunks)), acc_rev))
 
-# Total size weight of one function group.
-# local
-def xa_acr_fr_group_weight(fns, acc):
-    if (fns is None):
-        return acc
-    else:
-        return xa_acr_fr_group_weight(tail(fns), al_wrap((acc + xa_air_hfn_weight(head(fns)))))
-
 # Push (weight . (canonical-index . task)) for every group of one chunk; returns (next-index . acc).
 # local
 def xa_acr_fr_push_groups(groups, dk, ctx, idx, acc):
@@ -1675,7 +1656,7 @@ def xa_acr_fr_push_groups(groups, dk, ctx, idx, acc):
         return cons(idx, acc)
     else:
         return xa_acr_fr_push_groups(tail(groups), dk, ctx, al_wrap((idx + 1)), cons(
-            cons(xa_acr_fr_group_weight(head(groups), 0), cons(idx, cons(head(groups), cons(dk, ctx)))),
+            cons(xa_air_m4b_count_fns_insts(head(groups), 0), cons(idx, cons(head(groups), cons(dk, ctx)))),
             acc
         ))
 
@@ -1746,16 +1727,6 @@ def xa_acr_fr_index_res(res_vec, p, idxs, m):
     else:
         return xa_acr_fr_index_res(res_vec, al_wrap((p + 1)), tail(idxs), xa_sb_put(head(idxs), al_at(res_vec, p), m))
 
-# Add the builtin-closure labels of one group (in first-use order) to the running first-use set.
-# local
-def xa_acr_fr_merge_refs(refs, seen, acc):
-    if (refs is None):
-        return cons(seen, acc)
-    elif al_truthy(xa_sb_has_p(head(refs), seen)):
-        return xa_acr_fr_merge_refs(tail(refs), seen, acc)
-    else:
-        return xa_acr_fr_merge_refs(tail(refs), xa_sb_put(head(refs), True, seen), cons(head(refs), acc))
-
 # Fold group results in canonical order: (rewritten-fns n-fns n-rw n-polls jit-p bclo-seen bclo-acc-rev).
 # local
 def xa_acr_fr_fold(rm, i, n, acc_rev, n_fns, n_rw, n_polls, jit_p, seen, bacc):
@@ -1763,7 +1734,7 @@ def xa_acr_fr_fold(rm, i, n, acc_rev, n_fns, n_rw, n_polls, jit_p, seen, bacc):
         return [reverse(acc_rev), n_fns, n_rw, n_polls, jit_p, seen, bacc]
     else:
         r = xa_sb_get_val(i, rm)
-        mr = xa_acr_fr_merge_refs(nth(5, r), seen, bacc)
+        mr = xa_air_rt_merge_bclo_list(nth(5, r), seen, bacc)
         return xa_acr_fr_fold(rm, al_wrap((i + 1)), n, xa_rev_prepend(nth(0, r), acc_rev), al_wrap((n_fns + nth(1, r))), al_wrap((n_rw + nth(2, r))), al_wrap((n_polls + nth(3, r))), (jit_p if al_truthy(jit_p) else nth(4, r)), head(mr), tail(mr))
 
 # Fused parallel front half for a parallel-size stage 1 (see the section comment); raises on any error, which
@@ -2385,14 +2356,6 @@ def xa_acr_cfg_resolve(raw_vec, i, nb, lbl_map, jtbl_map, fn_name, apfx, dpfx, i
         )((None if (jtbl_map is None) else xa_sb_get(targ, jtbl_map))) if al_eq(tkind, sym("jtbl")) else (cons(None, ("jmp-r:" + str(targ))) if al_eq(tkind, sym("jmp-r")) else cons(s0, None)))))
         return xa_acr_cfg_resolve(raw_vec, al_wrap((i + 1)), nb, lbl_map, jtbl_map, fn_name, apfx, dpfx, cons(icnt, ic_acc), cons(head(res), sc_acc), cons(tail(res), ex_acc))
 
-# Mark every target in succs as having at least one incoming CFG edge.
-# local
-def xa_acr_cfg_mark_succs(succs, has_in):
-    if (succs is None):
-        return has_in
-    else:
-        return xa_acr_cfg_mark_succs(tail(succs), xa_sb_put(head(succs), True, has_in))
-
 # Build set of blocks with at least one incoming edge (including fallthrough from poll blocks).
 # local
 def xa_acr_cfg_collect_indeg(raw_vec, succs_v, i, nb, has_in):
@@ -2401,7 +2364,7 @@ def xa_acr_cfg_collect_indeg(raw_vec, succs_v, i, nb, has_in):
     else:
         rb = al_at(raw_vec, i)
         poll_p = nth(2, rb)
-        has1 = xa_acr_cfg_mark_succs(al_at(succs_v, i), has_in)
+        has1 = xa_air_l_rcc_name_set(al_at(succs_v, i), has_in)
         has2 = (
             xa_sb_put(al_wrap((i + 1)), True, has1)
             if (al_truthy(poll_p) and (al_wrap((i + 1)) < nb))
@@ -2428,17 +2391,6 @@ def xa_acr_cfg_lbls_global_p(lbls, apfx, dpfx):
     else:
         return xa_acr_cfg_lbls_global_p(tail(lbls), apfx, dpfx)
 
-# Add every string operand of one instruction to refs. A string always names a label; a number in a non-label
-# op is a register or an immediate that the encoder never resolves as a label.
-# local
-def xa_acr_cfg_add_str_operands(ops, refs):
-    if (ops is None):
-        return refs
-    elif stringp(head(ops)):
-        return xa_acr_cfg_add_str_operands(tail(ops), xa_sb_put(head(ops), True, refs))
-    else:
-        return xa_acr_cfg_add_str_operands(tail(ops), refs)
-
 # Collect address-taken labels over every instruction, dead blocks included: the label operand of each non-branch
 # label op (call 9, lea/load/store-rip 15-17, quad-label 47) plus any string operand of other non-label ops. A
 # catch frame's handler lea makes its landing pad enterable by runtime unwind. Branch targets (ops 5-8) are CFG
@@ -2457,17 +2409,7 @@ def xa_acr_cfg_addr_refs(xs, refs):
         elif (al_num_eq(op, 9) or al_num_eq(op, 17) or al_num_eq(op, 47)):
             return xa_acr_cfg_addr_refs(tail(xs), xa_sb_put(nth(1, ins), True, refs))
         else:
-            return xa_acr_cfg_addr_refs(tail(xs), xa_acr_cfg_add_str_operands(tail(ins), refs))
-
-# True iff any label in lbls is in the address-taken label set refs.
-# local
-def xa_acr_cfg_lbls_in_refs_p(lbls, refs):
-    if (lbls is None):
-        return None
-    elif al_truthy(xa_sb_has_p(head(lbls), refs)):
-        return True
-    else:
-        return xa_acr_cfg_lbls_in_refs_p(tail(lbls), refs)
+            return xa_acr_cfg_addr_refs(tail(xs), xa_air_lean_str_ops(tail(ins), refs))
 
 # Collect the poll-free entry roots: block 0, every block with a global entry label, and every block with an
 # address-taken label, regardless of incoming edges. An edge from a dead block or a polled path never shields a
@@ -2481,7 +2423,7 @@ def xa_acr_cfg_collect_roots(raw_vec, i, nb, refs, apfx, dpfx, acc):
         lbls = nth(6, al_at(raw_vec, i))
         if (al_num_eq(i, 0) or
             al_truthy(xa_acr_cfg_lbls_global_p(lbls, apfx, dpfx)) or
-            al_truthy(xa_acr_cfg_lbls_in_refs_p(lbls, refs))):
+            al_truthy(xa_air_h2l_fp_any_in_p(lbls, refs))):
             return xa_acr_cfg_collect_roots(raw_vec, al_wrap((i + 1)), nb, refs, apfx, dpfx, cons(i, acc))
         else:
             return xa_acr_cfg_collect_roots(raw_vec, al_wrap((i + 1)), nb, refs, apfx, dpfx, acc)

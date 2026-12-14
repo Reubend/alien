@@ -1,19 +1,11 @@
-% [Alien pure view (erlang) | 279 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 276 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_rt_aead_needed_p/1, xa_rt_aead_x64_ir/0, xa_rt_ecc_needed_p/1, xa_rt_ecc_x64_ir/0, xa_rt_modexp_needed_p/1, xa_rt_modexp_x64_ir/0]).
-
-%% Concatenate a list of raw byte integers into a binary string for `(ascii ...)`.
-% local
-xa_aead_bytes_loop(Bs, Acc) ->
-    case (Bs =:= nil orelse Bs =:= []) of
-        true -> bytes_concat(lists:reverse(Acc));
-        false -> xa_aead_bytes_loop(al_cdr(Bs), al_cons(bytes_byte(al_car(Bs)), Acc))
-    end.
+-export([xa_aead_evp/8, xa_aead_push_n/3, xa_aead_sha512_rot/1, xa_pq_kk_rho/1, xa_rt_aead_needed_p/1, xa_rt_aead_x64_ir/0, xa_rt_ecc_needed_p/1, xa_rt_ecc_x64_ir/0, xa_rt_modexp_needed_p/1, xa_rt_modexp_x64_ir/0]).
 
 %% Emit raw x86-64 instruction bytes onto an xa-asm accumulator.
 % local
 xa_aead_emit_bytes(Acc, Bs) ->
-    xa_asm(Acc, ascii(xa_aead_bytes_loop(Bs, nil))).
+    xa_asm(Acc, ascii(xa_md_bytes_loop(Bs, nil))).
 
 %% Store a list of 32-bit little-endian words to `[rsp + off]` using scratch GPR `tmp`.
 % local
@@ -34,32 +26,11 @@ xa_aead_store_u32s(Acc, Tmp, Off, Ws) ->
 xa_aead_load_xmm128(Acc, Xmm, Tmp, Off, Ws) ->
     xa_asm(xa_aead_store_u32s(Acc, Tmp, Off, Ws), movdqu_xm(Xmm, 4, Off)).
 
-%% Compute optional REX prefix (0 when unnecessary) for two register indices (reg, rm).
-% local
-xa_aead_rex(Reg, Rm) ->
-    R = case (Reg >= 8) of
-        true -> 4;
-        false -> 0
-    end,
-    B = case (Rm >= 8) of
-        true -> 1;
-        false -> 0
-    end,
-    case ((R == 0) andalso (B == 0)) of
-        true -> 0;
-        false -> ((64 + R) + B)
-    end.
-
-%% Compute register-to-register ModRM byte (`11 reg[2:0] rm[2:0]`).
-% local
-xa_aead_modrm(Reg, Rm) ->
-    ((192 + (al_mod(Reg, 8) * 8)) + al_mod(Rm, 8)).
-
 %% Emit `66 [REX] 0F opc2 ModRM` (e.g., pand=0xDB, por=0xEB).
 % local
 xa_aead_sse2(Acc, Opc2, Dst, Src) ->
-    Rex = xa_aead_rex(Dst, Src),
-    M = xa_aead_modrm(Dst, Src),
+    Rex = xa_md_rex(Dst, Src),
+    M = xa_md_modrm(Dst, Src),
     xa_aead_emit_bytes(
         Acc,
         case (Rex == 0) of
@@ -71,8 +42,8 @@ xa_aead_sse2(Acc, Opc2, Dst, Src) ->
 %% Emit `66 [REX] 0F 38 opc3 ModRM` (aesenc=0xDC, aesenclast=0xDD).
 % local
 xa_aead_sse38(Acc, Opc3, Dst, Src) ->
-    Rex = xa_aead_rex(Dst, Src),
-    M = xa_aead_modrm(Dst, Src),
+    Rex = xa_md_rex(Dst, Src),
+    M = xa_md_modrm(Dst, Src),
     xa_aead_emit_bytes(
         Acc,
         case (Rex == 0) of
@@ -84,8 +55,8 @@ xa_aead_sse38(Acc, Opc3, Dst, Src) ->
 %% Emit `66 [REX] 0F 3A opc3 ModRM imm8` (aeskeygenassist=0xDF, pclmulqdq=0x44).
 % local
 xa_aead_sse3a_imm(Acc, Opc3, Dst, Src, Imm) ->
-    Rex = xa_aead_rex(Dst, Src),
-    M = xa_aead_modrm(Dst, Src),
+    Rex = xa_md_rex(Dst, Src),
+    M = xa_md_modrm(Dst, Src),
     xa_aead_emit_bytes(
         Acc,
         case (Rex == 0) of
@@ -97,8 +68,8 @@ xa_aead_sse3a_imm(Acc, Opc3, Dst, Src, Imm) ->
 %% Emit `66 [REX.B] 0F opc /ext dst, imm8` (pslldq/psrldq/psllq/psrlq/psrad).
 % local
 xa_aead_sse_shift(Acc, Opc, Ext, Dst, Imm) ->
-    Rex = xa_aead_rex(0, Dst),
-    M = xa_aead_modrm(Ext, Dst),
+    Rex = xa_md_rex(0, Dst),
+    M = xa_md_modrm(Ext, Dst),
     xa_aead_emit_bytes(
         Acc,
         case (Rex == 0) of
@@ -120,7 +91,7 @@ xa_aead_vex256(Acc, Mmmmm, Vvvv, Opc, Reg, Rm, Imm) ->
     end,
     B1 = (((RInv + 64) + BInv) + Mmmmm),
     B2 = (((15 - Vvvv) * 8) + 5),
-    M = xa_aead_modrm(Reg, Rm),
+    M = xa_md_modrm(Reg, Rm),
     xa_aead_emit_bytes(
         Acc,
         case (Imm < 0) of
@@ -324,7 +295,7 @@ end + 64) + case (Rm >= 8) of
     false -> 32
 end) + Mm),
     B2 = ((((15 - V) * 8) + (L * 4)) + Pp),
-    M = xa_aead_modrm(Reg, Rm),
+    M = xa_md_modrm(Reg, Rm),
     xa_aead_emit_bytes(
         Acc,
         case (Imm < 0) of
@@ -409,7 +380,6 @@ xa_aead_vprold(Acc, Dst, Src, Imm) ->
 %% EVEX prefix bytes (62 P0 P1 P2, unmasked, no broadcast) for vector length `ll` (0 xmm, 1 ymm, 2 zmm), `pp`, map
 %% `mm`, W bit `w`, second source `v` and ModRM.reg `reg` (registers 0..31); `rm` is a register, or a base GPR when
 %% `mem` (EVEX.X stays set).
-% local
 xa_aead_evp(Ll, Pp, Mm, W, V, Reg, Rm, Mem) ->
     [
         98,
@@ -438,7 +408,7 @@ xa_aead_evp(Ll, Pp, Mm, W, V, Reg, Rm, Mem) ->
 xa_aead_ev(Acc, Ll, Pp, Mm, W, V, Opc, Reg, Rm, Imm) ->
     xa_aead_emit_bytes(
         Acc,
-        (xa_aead_evp(Ll, Pp, Mm, W, V, Reg, Rm, nil) ++ [Opc | al_cons(xa_aead_modrm(Reg, Rm), case (Imm < 0) of
+        (xa_aead_evp(Ll, Pp, Mm, W, V, Reg, Rm, nil) ++ [Opc | al_cons(xa_md_modrm(Reg, Rm), case (Imm < 0) of
             true -> nil;
             false -> [Imm]
         end)])
@@ -497,7 +467,7 @@ xa_aead_mulx(Acc, Hi, Lo, Src) ->
             end) + 2),
             ((128 + ((15 - Lo) * 8)) + 3),
             246,
-            xa_aead_modrm(Hi, Src)
+            xa_md_modrm(Hi, Src)
         ]
     ).
 
@@ -1148,7 +1118,6 @@ xa_aead_yghash8(Acc, C0, C1, C2, C3) ->
     xa_aead_xvpxor(A10, 10, 13, 12).
 
 %% Move up to `k` instructions from the forward list `xs` onto the reverse accumulator `acc`; returns (acc . rest).
-% local
 xa_aead_push_n(Acc, Xs, K) ->
     case ((K == 0) orelse (Xs =:= nil orelse Xs =:= [])) of
         true -> al_cons(Acc, Xs);
@@ -2143,7 +2112,7 @@ xa_rt_aead_gcm_onto(Acc, Nr, Name, P) ->
         mov_rm(1, 8, 40),
         mov_rm(7, 8, 48),
         xor_rr(0, 0),
-        ascii(xa_aead_bytes_loop([243, 170], nil)),
+        ascii(xa_md_bytes_loop([243, 170], nil)),
         xor_rr(0, 0),
         jmp((P ++ "_exit")),
         label((P ++ "_store_tag")),
@@ -2716,7 +2685,7 @@ xa_aead_rorx(Acc, Dst, Src, Imm) ->
             end) + 3),
             251,
             240,
-            xa_aead_modrm(Dst, Src),
+            xa_md_modrm(Dst, Src),
             Imm
         ]
     ).
@@ -2737,7 +2706,7 @@ xa_aead_andn(Acc, Dst, A, B) ->
             end) + 2),
             (128 + ((15 - A) * 8)),
             242,
-            xa_aead_modrm(Dst, B)
+            xa_md_modrm(Dst, B)
         ]
     ).
 
@@ -2869,7 +2838,6 @@ xa_aead_interleave(Acc, R, V) ->
     end.
 
 %% State register names after one round: (h a b c d e f g).
-% local
 xa_aead_sha512_rot(Sv) ->
     [
         al_nth(7, Sv),
@@ -3114,7 +3082,6 @@ xa_pq_bcast(Acc, Y, K) ->
     ).
 
 %% Keccak rho rotation offset of lane i = x + 5y.
-% local
 xa_pq_kk_rho(I) ->
     al_nth(I, [0, 1, 62, 28, 27, 36, 44, 6, 55, 20, 3, 10, 43, 25, 39, 41, 45, 15, 21, 8, 18, 2, 61, 56, 14]).
 
@@ -4348,7 +4315,7 @@ xa_ecc_adx(Acc, Pfx, Dst, Src) ->
             15,
             56,
             246,
-            xa_aead_modrm(Dst, Src)
+            xa_md_modrm(Dst, Src)
         ]
     ).
 
@@ -4383,7 +4350,7 @@ xa_ecc_cmovc(Acc, Dst, Src) ->
             end),
             15,
             66,
-            xa_aead_modrm(Dst, Src)
+            xa_md_modrm(Dst, Src)
         ]
     ).
 
@@ -4746,7 +4713,7 @@ xa_ecc_vmovq(Acc, Xmm, Gpr) ->
             end) + 1),
             249,
             110,
-            xa_aead_modrm(Xmm, Gpr)
+            xa_md_modrm(Xmm, Gpr)
         ]
     ).
 

@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 216 fns, 0 structs | 3 effectful]
+// [Alien pure view (ts) | 211 fns, 0 structs | 3 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -121,17 +121,6 @@ export function xaBeX64SvInitLoop(funcs: unknown, fnLblMap: unknown, svM: unknow
   }
 }
 
-/** Check whether every tailcall dependency label in `ds` remains present in `sv-m`. */
-export function xaBeX64SvDepsOkP(ds: unknown, svM: unknown): unknown {
-  if ((ds === null)) {
-    return true;
-  } else if ((!svM.has(head(ds)))) {
-    return null;
-  } else {
-    return xaBeX64SvDepsOkP(tail(ds), svM);
-  }
-}
-
 /** One pruning pass of greatest-fixpoint single-value analysis over `deps`, returning `(list sv-m1 next-deps changed-p)`. */
 export function xaBeX64SvPrunePass(deps: unknown, svM: unknown, keep: unknown, chg: unknown): unknown {
   if ((deps === null)) {
@@ -141,7 +130,7 @@ export function xaBeX64SvPrunePass(deps: unknown, svM: unknown, keep: unknown, c
     const flbl = head(ent);
     if ((!svM.has(flbl))) {
       return xaBeX64SvPrunePass(tail(deps), svM, keep, chg);
-    } else if (al_truthy(xaBeX64SvDepsOkP(tail(ent), svM))) {
+    } else if (al_truthy(xaAirPwfRoCsInP(tail(ent), svM))) {
       return xaBeX64SvPrunePass(tail(deps), svM, cons(ent, keep), chg);
     } else {
       return xaBeX64SvPrunePass(tail(deps), mapDel(svM, flbl), keep, true);
@@ -490,18 +479,6 @@ export function xaBeX64MkNhrCtx(funcs: unknown, target: unknown): unknown {
   }
 }
 
-/** True when every callee name in `deps` equals `self-nm` (for single-function self-only no-heap-regs checks). */
-// local
-function xaBeX64NhrAllSelfP(deps: unknown, selfNm: unknown): unknown {
-  if ((deps === null)) {
-    return true;
-  } else if (al_equal(head(deps), selfNm)) {
-    return xaBeX64NhrAllSelfP(tail(deps), selfNm);
-  } else {
-    return null;
-  }
-}
-
 /**
  * Single-function no-heap-regs check for callers without module-wide facts: succeeds on leaf, RT-nhr-only,
  * or purely self-recursive functions.
@@ -514,7 +491,7 @@ export function xaBeX64FnLocalNhrP(airFn: unknown): unknown {
   } else if (al_eq(deps, true)) {
     return true;
   } else {
-    return xaBeX64NhrAllSelfP(deps, xaAirFnName(airFn));
+    return xaBeX64JrfAllP(deps, xaAirFnName(airFn));
   }
 }
 
@@ -651,7 +628,7 @@ export function xaBeX64IpraIntArgsP(args: unknown, valtbl: unknown): unknown {
 export function xaBeX64IpraIntDstsP(ds: unknown): unknown {
   if ((ds === null)) {
     return true;
-  } else if (al_truthy(xaBeX64IpraIntTyP(xaAirVDstType(head(ds))))) {
+  } else if (al_truthy(xaBeX64IpraIntTyP(xaAirVParamType(head(ds))))) {
     return xaBeX64IpraIntDstsP(tail(ds));
   } else {
     return null;
@@ -834,40 +811,6 @@ export function xaBeX64IpraMaskNames(regs: unknown, mask: unknown, acc: unknown)
   }
 }
 
-/** Mask of the first `n` SysV integer argument registers (rdi rsi rdx rcx r8 r9), written by the call setup. */
-export function xaBeX64IpraArgMask(n: unknown): unknown {
-  switch (n) {
-    case 0n:
-    {
-      return 0n;
-    }
-    case 1n:
-    {
-      return 128n;
-    }
-    case 2n:
-    {
-      return 192n;
-    }
-    case 3n:
-    {
-      return 196n;
-    }
-    case 4n:
-    {
-      return 198n;
-    }
-    case 5n:
-    {
-      return 454n;
-    }
-    default:
-    {
-      return 966n;
-    }
-  }
-}
-
 /**
  * Narrow the MIR clobbers of every eligible raw leaf call (see xa-be-x64-ipra-site-mask) in `mir` (the
  * xa-be-x64-build-mir-nogc result). MIR block i and instruction j mirror AIR block i, instruction j.
@@ -948,7 +891,7 @@ export function xaBeX64IpraSiteMask(ins: unknown, mi: unknown, ipraM: unknown, v
     al_truthy(xaBeX64IpraIntArgsP(tail(args), valtbl)) &&
     al_truthy(xaBeX64IpraIntDstsP(xaAirInstDsts(ins))) &&
     al_truthy(xaBeX64LeafCallP(al_str(xaAirInstOp(ins)), callee, xaAirInstAttrs(ins), ipraM)))) {
-    return ((ipraM.get(callee) ?? null) | (1n | xaBeX64IpraArgMask(xaListLen(tail(args)))));
+    return ((ipraM.get(callee) ?? null) | (1n | xaBeX64CcwEntryMask(xaListLen(tail(args)))));
   } else {
     return -1n;
   }
@@ -1363,7 +1306,7 @@ function xaBeX64R1wBlkGuard(blk: unknown, blocks: unknown, blkidx: unknown, pm0:
           pairp(pds) &&
           (tail(pds) === null) &&
           al_equal(xaAirVDstName(head(pds)), mname) &&
-          al_equal(al_str(xaAirVDstType(head(pds))), "i64"))
+          al_equal(al_str(xaAirVParamType(head(pds))), "i64"))
           ? xaBeX64R1wVarImmEq(xaAirInstArgs(prevIns), 7n)
           : null
       );
@@ -1446,16 +1389,6 @@ function xaBeX64R1wAllGuards(blocks: unknown, b: unknown, nb: unknown, blkidx: u
   }
 }
 
-/** Insert all keys in list `ks` into map `m`. */
-// local
-function xaBeX64R1wPutAll(ks: unknown, m: unknown): unknown {
-  if ((ks === null)) {
-    return m;
-  } else {
-    return xaBeX64R1wPutAll(tail(ks), mapPut(m, head(ks), true));
-  }
-}
-
 /** Intersect map `m1` (whose keys are `ks`) with map `m2`. */
 // local
 function xaBeX64R1wMapInter(ks: unknown, m1: unknown, m2: unknown, acc: unknown): unknown {
@@ -1475,7 +1408,7 @@ function xaBeX64R1wEdgeGuards(src: unknown, dst: unknown, gIn: unknown, guards: 
   const gb = ((gb0 === null) ? new Map() : gb0);
   const gd = al_vec_ref(guards, src);
   if (((!(gd === null)) && (dst === head(gd)))) {
-    return xaBeX64R1wPutAll(tail(gd), gb);
+    return xaObjX64StrSet(tail(gd), gb);
   } else {
     return gb;
   }
@@ -1830,7 +1763,7 @@ function xaBeX64R1wSeedMvVals(ds: unknown, idx: unknown, okVal: unknown): unknow
     return okVal;
   } else {
     const d = head(ds);
-    if (al_equal(al_str(xaAirVDstType(d)), "val")) {
+    if (al_equal(al_str(xaAirVParamType(d)), "val")) {
       return xaBeX64R1wSeedMvVals(tail(ds), al_wrap((idx + 1n)), mapPut(okVal, xaAirVDstName(d), true));
     } else {
       return okVal;
@@ -1914,7 +1847,7 @@ function xaBeX64R1wVk1SeedInsts(insts: unknown, j: unknown, n: unknown, vmap: un
     const op = al_str(xaAirInstOp(ins));
     const as = xaAirInstArgs(ins);
     const d0 = (pairp(ds) ? xaAirVDstName(head(ds)) : null);
-    const dt = (pairp(ds) ? al_str(xaAirVDstType(head(ds))) : "");
+    const dt = (pairp(ds) ? al_str(xaAirVParamType(head(ds))) : "");
     const ov1 = ((pairp(ds) &&
       pairp(tail(ds)) &&
       al_truthy(xaBeX64R1wMvCallVk1P(op, as, xaAirInstAttrs(ins), ipraM))) ? xaBeX64R1wSeedMvVals(ds, 0n, okVal) : (((!(d0 === null)) &&
@@ -1995,7 +1928,7 @@ function xaBeX64R1wVk1Insts(insts: unknown, j: unknown, n: unknown, gb: unknown,
     const op = al_str(xaAirInstOp(ins));
     const as = xaAirInstArgs(ins);
     const d0 = (pairp(ds) ? xaAirVDstName(head(ds)) : null);
-    const dt = (pairp(ds) ? al_str(xaAirVDstType(head(ds))) : "");
+    const dt = (pairp(ds) ? al_str(xaAirVParamType(head(ds))) : "");
     const ov1 = (((d0 === null) || (!(al_equal(dt, "val"))) || (!okVal.has(d0))) ? okVal : ((al_equal(op, "h.const") ||
       al_equal(op, "call") ||
       al_equal(op, "call.u") ||
@@ -2327,7 +2260,7 @@ export function xaBeX64R1wPtInsts(insts: unknown, j: unknown, n: unknown, vtm: u
     const op = al_str(xaAirInstOp(ins));
     const as = xaAirInstArgs(ins);
     const d0 = (pairp(ds) ? xaAirVDstName(head(ds)) : null);
-    const dty = (pairp(ds) ? al_str(xaAirVDstType(head(ds))) : "");
+    const dty = (pairp(ds) ? al_str(xaAirVParamType(head(ds))) : "");
     const vtaintP = (
       (!(d0 === null))
         ? (
@@ -2590,16 +2523,6 @@ export function xaBeX64CompileFnRaSvTdIpra(airLFn0: unknown, fnLblMap: unknown, 
       : (al_truthy(fnLblMap) ? (fnLblMap.get(sym("xa-fpx-preconditions")) ?? null) : null)
   );
   return xaBeX64CompileFnLegalized(xaBeX64LegalizeFpx(airLFn0, p, al_bool((!(rt === null)))), fnLblMap, dataMap, cmod, fastRaP, checkP, target0, svM, td, nogcFns, nhrCtx, ipraM);
-}
-
-/** Merge `nhr` function set keys into `nogc` map so every callee in a GFP `nhr` map is also known `nogc`. */
-// local
-function xaBeX64NhrUnionNogc(ks: unknown, acc: unknown): unknown {
-  if ((ks === null)) {
-    return acc;
-  } else {
-    return xaBeX64NhrUnionNogc(tail(ks), mapPut(acc, head(ks), true));
-  }
 }
 
 /** True when x86-64 MIR op `op` reads or writes the thread context (`gs:` / pinned-`r15` TC slot, `rd/wrgsbase`). */
@@ -3025,7 +2948,7 @@ function xaBeX64CompileFnLegalizedB(airLFn0: unknown, fnLblMap: unknown, dataMap
     const target1 = (al_truthy(isNhr) ? ((nhrTgt === null) ? xaAirRaTargetX64ForNhr(target0) : nhrTgt) : target0);
     const r15bP = (al_truthy(r15bOk) ? xaBeX64R15bCandP(airLFn0, target1, td, cmod, dataMap) : null);
     const target = (al_truthy(r15bP) ? xaBeX64R15bTarget(target1) : target1);
-    const effNogc = ((!al_truthy(isNhr)) ? nogcFns : ((nogcFns === null) ? (al_truthy(xaCmodMapP(nhrTag)) ? nhrTag : mapPut(new Map(), fn0Name, true)) : (al_truthy(xaCmodMapP(nhrTag)) ? xaBeX64NhrUnionNogc(mapKeys(nhrTag), nogcFns) : (nogcFns.has(fn0Name) ? nogcFns : mapPut(nogcFns, fn0Name, true)))));
+    const effNogc = ((!al_truthy(isNhr)) ? nogcFns : ((nogcFns === null) ? (al_truthy(xaCmodMapP(nhrTag)) ? nhrTag : mapPut(new Map(), fn0Name, true)) : (al_truthy(xaCmodMapP(nhrTag)) ? xaObjX64StrSet(mapKeys(nhrTag), nogcFns) : (nogcFns.has(fn0Name) ? nogcFns : mapPut(nogcFns, fn0Name, true)))));
     const rm = xaBeX64RaRematIpra(airLFn0, fastRaP, checkP, target, effNogc, ipraM, fnLblMap);
     const airLFn = nth(0n, rm);
     const mirRes = nth(1n, rm);
@@ -4512,8 +4435,7 @@ function xaBeX64R4FastGuardLatch(gid: bigint, b: bigint, blks: unknown, blkidx: 
   }
 }
 
-// local
-function xaBeX64R3DropId(ord: unknown, mv: bigint, acc: unknown): unknown {
+export function xaBeX64R3DropId(ord: unknown, mv: bigint, acc: unknown): unknown {
   if ((ord === null)) {
     return reverse(acc);
   } else if ((head(ord) === mv)) {

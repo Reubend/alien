@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 91 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 90 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -2413,17 +2413,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// True when any register id in list `rs` is already present in map `m`.
-[[nodiscard]] AlVal xa_be_leaf_any_in_map_p(auto rs, auto m) {
-  if (al_is_null(rs)) {
-    return nullptr;
-  } else if (al_has(m, al_head(rs))) {
-    return true;
-  } else {
-    return xa_be_leaf_any_in_map_p(al_tail(rs), m);
-  }
-}
-
 /// Verify an x86-64 caller-stack access at index i (Section 3.5): returns 0 when code[i] does not touch [rbp + >=0]
 /// (and does not illegally touch rsp/rbp), `(list unit-len disp written-gprs home-gpr)` when it is a verified read-only
 /// caller-stack load unit (`raw-i32` mov-rm32+movsx-rr pair, spilled `raw-f64` r11 pair, spilled non-f64 unit with
@@ -2817,7 +2806,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
         if (al_truthy(tin) ||
           (!al_truthy(ie_p)) ||
           al_has(loaded, disp) ||
-          al_truthy(xa_be_leaf_any_in_map_p(wgprs, lgprs))) {
+          al_truthy(xa_air_sroa_any_in_p(wgprs, lgprs))) {
           return al_sym("fail");
         } else {
           return xa_be_leaf_prefix_blk_ex(

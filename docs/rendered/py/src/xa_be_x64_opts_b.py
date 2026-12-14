@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 165 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 159 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -660,14 +660,6 @@ def xa_be_x64_rcs_assign(cs_list, interf, used_t, remap_m, drop_off_m):
         else:
             return xa_be_x64_rcs_assign(tail(cs_list), interf, (used_t | al_wrap((1 << (t_reg & 63)))), map_put(remap_m, cs, t_reg), map_put(drop_off_m, off, cs))
 
-# Lookup remapped GPR id for `r` in `remap-m`, returning `r` when unmapped.
-def xa_be_x64_rcs_r(r, remap_m):
-    h = remap_m.get(r)
-    if (h is None):
-        return r
-    else:
-        return h
-
 # Substitute all GPR operands of `ins` according to `remap-m` (returns `'drop` on self-move `(1 r r)`).
 def xa_be_x64_rcs_subst_ins(ins, remap_m):
     op = head(ins)
@@ -675,38 +667,38 @@ def xa_be_x64_rcs_subst_ins(ins, remap_m):
     if al_equal(__xar_case_k, 0) or al_equal(__xar_case_k, 5) or al_equal(__xar_case_k, 6) or al_equal(__xar_case_k, 7) or al_equal(__xar_case_k, 8) or al_equal(__xar_case_k, 9) or al_equal(__xar_case_k, 20) or al_equal(__xar_case_k, 21) or al_equal(__xar_case_k, 46) or al_equal(__xar_case_k, 47) or al_equal(__xar_case_k, 48) or al_equal(__xar_case_k, 49) or al_equal(__xar_case_k, 50) or al_equal(__xar_case_k, 51) or al_equal(__xar_case_k, 191) or al_equal(__xar_case_k, 52) or al_equal(__xar_case_k, 53) or al_equal(__xar_case_k, 54) or al_equal(__xar_case_k, 55) or al_equal(__xar_case_k, 243) or al_equal(__xar_case_k, 244) or al_equal(__xar_case_k, 68) or al_equal(__xar_case_k, 75) or al_equal(__xar_case_k, 186) or al_equal(__xar_case_k, 82) or al_equal(__xar_case_k, 83) or al_equal(__xar_case_k, 85) or al_equal(__xar_case_k, 86) or al_equal(__xar_case_k, 87) or al_equal(__xar_case_k, 88) or al_equal(__xar_case_k, 89) or al_equal(__xar_case_k, 90) or al_equal(__xar_case_k, 91) or al_equal(__xar_case_k, 94) or al_equal(__xar_case_k, 99) or al_equal(__xar_case_k, 100) or al_equal(__xar_case_k, 101) or al_equal(__xar_case_k, 102) or al_equal(__xar_case_k, 103) or al_equal(__xar_case_k, 104) or al_equal(__xar_case_k, 105) or al_equal(__xar_case_k, 108) or al_equal(__xar_case_k, 109) or al_equal(__xar_case_k, 110) or al_equal(__xar_case_k, 112) or al_equal(__xar_case_k, 113) or al_equal(__xar_case_k, 116) or al_equal(__xar_case_k, 117) or al_equal(__xar_case_k, 118) or al_equal(__xar_case_k, 119) or al_equal(__xar_case_k, 123) or al_equal(__xar_case_k, 124) or al_equal(__xar_case_k, 125) or al_equal(__xar_case_k, 129) or al_equal(__xar_case_k, 130) or al_equal(__xar_case_k, 131) or al_equal(__xar_case_k, 133) or al_equal(__xar_case_k, 150) or al_equal(__xar_case_k, 152) or al_equal(__xar_case_k, 153) or al_equal(__xar_case_k, 154) or al_equal(__xar_case_k, 155) or al_equal(__xar_case_k, 156) or al_equal(__xar_case_k, 157) or al_equal(__xar_case_k, 158) or al_equal(__xar_case_k, 159) or al_equal(__xar_case_k, 160) or al_equal(__xar_case_k, 161) or al_equal(__xar_case_k, 162) or al_equal(__xar_case_k, 164) or al_equal(__xar_case_k, 165) or al_equal(__xar_case_k, 166) or al_equal(__xar_case_k, 167) or al_equal(__xar_case_k, 168) or al_equal(__xar_case_k, 169) or al_equal(__xar_case_k, 170) or al_equal(__xar_case_k, 172) or al_equal(__xar_case_k, 173) or al_equal(__xar_case_k, 174) or al_equal(__xar_case_k, 175) or al_equal(__xar_case_k, 176) or al_equal(__xar_case_k, 179) or al_equal(__xar_case_k, 180) or al_equal(__xar_case_k, 181) or al_equal(__xar_case_k, 184) or al_equal(__xar_case_k, 185) or al_equal(__xar_case_k, 192) or al_equal(__xar_case_k, 193) or al_equal(__xar_case_k, 194) or al_equal(__xar_case_k, 195) or al_equal(__xar_case_k, 198) or al_equal(__xar_case_k, 199) or al_equal(__xar_case_k, 200) or al_equal(__xar_case_k, 201) or al_equal(__xar_case_k, 202) or al_equal(__xar_case_k, 203) or al_equal(__xar_case_k, 204) or al_equal(__xar_case_k, 205) or al_equal(__xar_case_k, 206) or al_equal(__xar_case_k, 208) or al_equal(__xar_case_k, 209) or al_equal(__xar_case_k, 212) or al_equal(__xar_case_k, 213) or al_equal(__xar_case_k, 214) or al_equal(__xar_case_k, 215) or al_equal(__xar_case_k, 216) or al_equal(__xar_case_k, 217) or al_equal(__xar_case_k, 218) or al_equal(__xar_case_k, 219) or al_equal(__xar_case_k, 220) or al_equal(__xar_case_k, 221) or al_equal(__xar_case_k, 222) or al_equal(__xar_case_k, 223) or al_equal(__xar_case_k, 224) or al_equal(__xar_case_k, 225) or al_equal(__xar_case_k, 226) or al_equal(__xar_case_k, 262) or al_equal(__xar_case_k, 264) or al_equal(__xar_case_k, 265):
         return ins
     elif al_equal(__xar_case_k, 1):
-        d = xa_be_x64_rcs_r(nth(1, ins), remap_m)
-        s = xa_be_x64_rcs_r(nth(2, ins), remap_m)
+        d = xa_air_ra_chk_cls(nth(1, ins), remap_m)
+        s = xa_air_ra_chk_cls(nth(2, ins), remap_m)
         if al_num_eq(d, s):
             return sym("drop")
         else:
             return [1, d, s]
     elif al_equal(__xar_case_k, 18) or al_equal(__xar_case_k, 19) or al_equal(__xar_case_k, 57) or al_equal(__xar_case_k, 58) or al_equal(__xar_case_k, 59) or al_equal(__xar_case_k, 60) or al_equal(__xar_case_k, 61) or al_equal(__xar_case_k, 62) or al_equal(__xar_case_k, 63) or al_equal(__xar_case_k, 64) or al_equal(__xar_case_k, 65) or al_equal(__xar_case_k, 66) or al_equal(__xar_case_k, 238) or al_equal(__xar_case_k, 67) or al_equal(__xar_case_k, 138) or al_equal(__xar_case_k, 207) or al_equal(__xar_case_k, 141):
-        return [op, xa_be_x64_rcs_r(nth(1, ins), remap_m)]
+        return [op, xa_air_ra_chk_cls(nth(1, ins), remap_m)]
     elif al_equal(__xar_case_k, 4) or al_equal(__xar_case_k, 10) or al_equal(__xar_case_k, 11) or al_equal(__xar_case_k, 12) or al_equal(__xar_case_k, 13) or al_equal(__xar_case_k, 15) or al_equal(__xar_case_k, 16) or al_equal(__xar_case_k, 31) or al_equal(__xar_case_k, 32) or al_equal(__xar_case_k, 33) or al_equal(__xar_case_k, 34) or al_equal(__xar_case_k, 35) or al_equal(__xar_case_k, 36) or al_equal(__xar_case_k, 70) or al_equal(__xar_case_k, 80) or al_equal(__xar_case_k, 84) or al_equal(__xar_case_k, 93) or al_equal(__xar_case_k, 132) or al_equal(__xar_case_k, 137) or al_equal(__xar_case_k, 183):
-        return [op, xa_be_x64_rcs_r(nth(1, ins), remap_m), nth(2, ins)]
+        return [op, xa_air_ra_chk_cls(nth(1, ins), remap_m), nth(2, ins)]
     elif al_equal(__xar_case_k, 17) or al_equal(__xar_case_k, 71) or al_equal(__xar_case_k, 79) or al_equal(__xar_case_k, 92):
-        return [op, nth(1, ins), xa_be_x64_rcs_r(nth(2, ins), remap_m)]
+        return [op, nth(1, ins), xa_air_ra_chk_cls(nth(2, ins), remap_m)]
     elif al_equal(__xar_case_k, 22) or al_equal(__xar_case_k, 23) or al_equal(__xar_case_k, 24) or al_equal(__xar_case_k, 25) or al_equal(__xar_case_k, 26) or al_equal(__xar_case_k, 27) or al_equal(__xar_case_k, 28) or al_equal(__xar_case_k, 263) or al_equal(__xar_case_k, 29) or al_equal(__xar_case_k, 30) or al_equal(__xar_case_k, 37) or al_equal(__xar_case_k, 56) or al_equal(__xar_case_k, 69) or al_equal(__xar_case_k, 78) or al_equal(__xar_case_k, 189) or al_equal(__xar_case_k, 139) or al_equal(__xar_case_k, 163):
-        return [op, xa_be_x64_rcs_r(nth(1, ins), remap_m), xa_be_x64_rcs_r(nth(2, ins), remap_m)]
+        return [op, xa_air_ra_chk_cls(nth(1, ins), remap_m), xa_air_ra_chk_cls(nth(2, ins), remap_m)]
     elif al_equal(__xar_case_k, 2) or al_equal(__xar_case_k, 14) or al_equal(__xar_case_k, 38) or al_equal(__xar_case_k, 77) or al_equal(__xar_case_k, 135) or al_equal(__xar_case_k, 143) or al_equal(__xar_case_k, 245) or al_equal(__xar_case_k, 261):
-        return [op, xa_be_x64_rcs_r(nth(1, ins), remap_m), xa_be_x64_rcs_r(nth(2, ins), remap_m), nth(3, ins)]
+        return [op, xa_air_ra_chk_cls(nth(1, ins), remap_m), xa_air_ra_chk_cls(nth(2, ins), remap_m), nth(3, ins)]
     elif al_equal(__xar_case_k, 3) or al_equal(__xar_case_k, 39) or al_equal(__xar_case_k, 72) or al_equal(__xar_case_k, 73) or al_equal(__xar_case_k, 74) or al_equal(__xar_case_k, 136) or al_equal(__xar_case_k, 144):
-        return [op, xa_be_x64_rcs_r(nth(1, ins), remap_m), nth(2, ins), xa_be_x64_rcs_r(nth(3, ins), remap_m)]
+        return [op, xa_air_ra_chk_cls(nth(1, ins), remap_m), nth(2, ins), xa_air_ra_chk_cls(nth(3, ins), remap_m)]
     elif al_equal(__xar_case_k, 142):
-        return [142, xa_be_x64_rcs_r(nth(1, ins), remap_m), nth(2, ins), nth(3, ins)]
+        return [142, xa_air_ra_chk_cls(nth(1, ins), remap_m), nth(2, ins), nth(3, ins)]
     elif al_equal(__xar_case_k, 76):
-        return [76, nth(1, ins), xa_be_x64_rcs_r(nth(2, ins), remap_m), xa_be_x64_rcs_r(nth(3, ins), remap_m)]
+        return [76, nth(1, ins), xa_air_ra_chk_cls(nth(2, ins), remap_m), xa_air_ra_chk_cls(nth(3, ins), remap_m)]
     elif al_equal(__xar_case_k, 140):
-        return [140, nth(1, ins), xa_be_x64_rcs_r(nth(2, ins), remap_m)]
+        return [140, nth(1, ins), xa_air_ra_chk_cls(nth(2, ins), remap_m)]
     elif al_equal(__xar_case_k, 145):
-        return [145, nth(1, ins), xa_be_x64_rcs_r(nth(2, ins), remap_m), xa_be_x64_rcs_r(nth(3, ins), remap_m)]
+        return [145, nth(1, ins), xa_air_ra_chk_cls(nth(2, ins), remap_m), xa_air_ra_chk_cls(nth(3, ins), remap_m)]
     elif al_equal(__xar_case_k, 148):
         return [
             148,
-            xa_be_x64_rcs_r(nth(1, ins), remap_m),
-            xa_be_x64_rcs_r(nth(2, ins), remap_m),
-            xa_be_x64_rcs_r(nth(3, ins), remap_m),
+            xa_air_ra_chk_cls(nth(1, ins), remap_m),
+            xa_air_ra_chk_cls(nth(2, ins), remap_m),
+            xa_air_ra_chk_cls(nth(3, ins), remap_m),
             nth(4, ins),
             nth(5, ins)
         ]
@@ -715,43 +707,43 @@ def xa_be_x64_rcs_subst_ins(ins, remap_m):
         if pairp(t4):
             return [
                 op,
-                xa_be_x64_rcs_r(nth(1, ins), remap_m),
-                xa_be_x64_rcs_r(nth(2, ins), remap_m),
-                xa_be_x64_rcs_r(nth(3, ins), remap_m),
+                xa_air_ra_chk_cls(nth(1, ins), remap_m),
+                xa_air_ra_chk_cls(nth(2, ins), remap_m),
+                xa_air_ra_chk_cls(nth(3, ins), remap_m),
                 head(t4)
             ]
         else:
             return [
                 op,
-                xa_be_x64_rcs_r(nth(1, ins), remap_m),
-                xa_be_x64_rcs_r(nth(2, ins), remap_m),
-                xa_be_x64_rcs_r(nth(3, ins), remap_m)
+                xa_air_ra_chk_cls(nth(1, ins), remap_m),
+                xa_air_ra_chk_cls(nth(2, ins), remap_m),
+                xa_air_ra_chk_cls(nth(3, ins), remap_m)
             ]
     elif al_equal(__xar_case_k, 41) or al_equal(__xar_case_k, 43) or al_equal(__xar_case_k, 45) or al_equal(__xar_case_k, 188) or al_equal(__xar_case_k, 248):
         t4 = tail(tail(tail(tail(ins))))
         if pairp(t4):
             return [
                 op,
-                xa_be_x64_rcs_r(nth(1, ins), remap_m),
-                xa_be_x64_rcs_r(nth(2, ins), remap_m),
-                xa_be_x64_rcs_r(nth(3, ins), remap_m),
+                xa_air_ra_chk_cls(nth(1, ins), remap_m),
+                xa_air_ra_chk_cls(nth(2, ins), remap_m),
+                xa_air_ra_chk_cls(nth(3, ins), remap_m),
                 head(t4)
             ]
         else:
             return [
                 op,
-                xa_be_x64_rcs_r(nth(1, ins), remap_m),
-                xa_be_x64_rcs_r(nth(2, ins), remap_m),
-                xa_be_x64_rcs_r(nth(3, ins), remap_m)
+                xa_air_ra_chk_cls(nth(1, ins), remap_m),
+                xa_air_ra_chk_cls(nth(2, ins), remap_m),
+                xa_air_ra_chk_cls(nth(3, ins), remap_m)
             ]
     elif al_equal(__xar_case_k, 81) or al_equal(__xar_case_k, 95) or al_equal(__xar_case_k, 97) or al_equal(__xar_case_k, 106) or al_equal(__xar_case_k, 111) or al_equal(__xar_case_k, 114) or al_equal(__xar_case_k, 121) or al_equal(__xar_case_k, 126) or al_equal(__xar_case_k, 127) or al_equal(__xar_case_k, 134) or al_equal(__xar_case_k, 171):
-        return [op, nth(1, ins), xa_be_x64_rcs_r(nth(2, ins), remap_m), nth(3, ins)]
+        return [op, nth(1, ins), xa_air_ra_chk_cls(nth(2, ins), remap_m), nth(3, ins)]
     elif al_equal(__xar_case_k, 196) or al_equal(__xar_case_k, 197):
         return [
             op,
             nth(1, ins),
-            xa_be_x64_rcs_r(nth(2, ins), remap_m),
-            xa_be_x64_rcs_r(nth(3, ins), remap_m),
+            xa_air_ra_chk_cls(nth(2, ins), remap_m),
+            xa_air_ra_chk_cls(nth(3, ins), remap_m),
             nth(4, ins),
             nth(5, ins)
         ]
@@ -759,8 +751,8 @@ def xa_be_x64_rcs_subst_ins(ins, remap_m):
         return [
             op,
             nth(1, ins),
-            xa_be_x64_rcs_r(nth(2, ins), remap_m),
-            xa_be_x64_rcs_r(nth(3, ins), remap_m),
+            xa_air_ra_chk_cls(nth(2, ins), remap_m),
+            xa_air_ra_chk_cls(nth(3, ins), remap_m),
             nth(4, ins),
             nth(5, ins),
             nth(6, ins)
@@ -768,21 +760,21 @@ def xa_be_x64_rcs_subst_ins(ins, remap_m):
     elif al_equal(__xar_case_k, 211):
         return [
             op,
-            xa_be_x64_rcs_r(nth(1, ins), remap_m),
-            xa_be_x64_rcs_r(nth(2, ins), remap_m),
+            xa_air_ra_chk_cls(nth(1, ins), remap_m),
+            xa_air_ra_chk_cls(nth(2, ins), remap_m),
             nth(3, ins),
             nth(4, ins),
             nth(5, ins),
             nth(6, ins)
         ]
     elif al_equal(__xar_case_k, 96) or al_equal(__xar_case_k, 98) or al_equal(__xar_case_k, 107) or al_equal(__xar_case_k, 115) or al_equal(__xar_case_k, 122) or al_equal(__xar_case_k, 128) or al_equal(__xar_case_k, 151):
-        return [op, xa_be_x64_rcs_r(nth(1, ins), remap_m), nth(2, ins), nth(3, ins)]
+        return [op, xa_air_ra_chk_cls(nth(1, ins), remap_m), nth(2, ins), nth(3, ins)]
     elif al_equal(__xar_case_k, 190):
         return [
             190,
-            xa_be_x64_rcs_r(nth(1, ins), remap_m),
-            xa_be_x64_rcs_r(nth(2, ins), remap_m),
-            xa_be_x64_rcs_r(nth(3, ins), remap_m),
+            xa_air_ra_chk_cls(nth(1, ins), remap_m),
+            xa_air_ra_chk_cls(nth(2, ins), remap_m),
+            xa_air_ra_chk_cls(nth(3, ins), remap_m),
             nth(4, ins),
             nth(5, ins)
         ]
@@ -1136,26 +1128,6 @@ def xa_be_x64_sw_cs_reg_p(r):
         )
     )
 
-# True when `r` is a caller-saved GPR (`rax,rcx,rdx,rsi,rdi,r8,r9,r10`, never `rsp`/`rbp`/`r11`/`r12`/`r13`) safe as
-# a sunk entry-copy source (none has low 3 bits == 4, so SIB substitution is always legal).
-def xa_be_x64_sw_caller_src_p(r):
-    return (
-        al_bool(al_num_eq(r, 0)) or
-        (
-            al_bool(al_num_eq(r, 1)) or
-            (
-                al_bool(al_num_eq(r, 2)) or
-                (
-                    al_bool(al_num_eq(r, 6)) or
-                    (
-                        al_bool(al_num_eq(r, 7)) or
-                        (al_bool(al_num_eq(r, 8)) or (al_bool(al_num_eq(r, 9)) or al_bool(al_num_eq(r, 10))))
-                    )
-                )
-            )
-        )
-    )
-
 # Verify every callee-saved GPR in `{3, 12, 13, 14, 15}` read by `rmask` has an active entry copy in `cs-copy-m`.
 def xa_be_x64_sw_cs_reads_ok_p(rmask, cs_copy_m):
     return (
@@ -1407,14 +1379,14 @@ def xa_be_x64_sw_prefix_cands(xs, cs_copy_m, forbid_wm, written, cand_m):
                 return cand_m
         elif (al_num_eq(op, 1) and
             al_truthy(xa_be_x64_sw_cs_reg_p(nth(1, ins))) and
-            al_truthy(xa_be_x64_sw_caller_src_p(nth(2, ins))) and
+            al_truthy(xa_be_x64_lv_caller_gpr_p(nth(2, ins))) and
             (not (nth(1, ins) in cs_copy_m)) and
             al_num_eq((written & al_wrap((1 << (nth(2, ins) & 63)))), 0)):
             return xa_be_x64_sw_prefix_cands(tail(xs), map_put(cs_copy_m, nth(1, ins), nth(2, ins)), (forbid_wm | al_wrap((1 << (nth(2, ins) & 63)))), written, cand_m)
         elif (al_num_eq(op, 3) and
             al_num_eq(nth(1, ins), 5) and
             (nth(2, ins) < -8) and
-            al_truthy(xa_be_x64_sw_caller_src_p(nth(3, ins))) and
+            al_truthy(xa_be_x64_lv_caller_gpr_p(nth(3, ins))) and
             al_num_eq((written & al_wrap((1 << (nth(3, ins) & 63)))), 0)):
             return xa_be_x64_sw_prefix_cands(tail(xs), cs_copy_m, (forbid_wm | al_wrap((1 << (nth(3, ins) & 63)))), written, cand_m)
         else:
@@ -1574,14 +1546,14 @@ def xa_be_x64_sw_scan_prefix(xs, clean_exits, cs_copy_m, sunk_movs, forbid_wm, w
                     return xa_be_x64_sw_scan_prefix(r1, clean_exits, cs_copy_m, sunk_movs, forbid_wm, written, allow_et, pfx1, nbest)
         elif (al_num_eq(op, 1) and
             al_truthy(xa_be_x64_sw_cs_reg_p(nth(1, ins))) and
-            al_truthy(xa_be_x64_sw_caller_src_p(nth(2, ins))) and
+            al_truthy(xa_be_x64_lv_caller_gpr_p(nth(2, ins))) and
             (not (nth(1, ins) in cs_copy_m)) and
             al_num_eq((written & al_wrap((1 << (nth(2, ins) & 63)))), 0)):
             return xa_be_x64_sw_scan_prefix(r1, clean_exits, map_put(cs_copy_m, nth(1, ins), nth(2, ins)), cons(ins, sunk_movs), (forbid_wm | al_wrap((1 << (nth(2, ins) & 63)))), written, allow_et, pfx_acc, best)
         elif (al_num_eq(op, 3) and
             al_num_eq(nth(1, ins), 5) and
             (nth(2, ins) < -8) and
-            al_truthy(xa_be_x64_sw_caller_src_p(nth(3, ins))) and
+            al_truthy(xa_be_x64_lv_caller_gpr_p(nth(3, ins))) and
             al_num_eq((written & al_wrap((1 << (nth(3, ins) & 63)))), 0)):
             return xa_be_x64_sw_scan_prefix(r1, clean_exits, cs_copy_m, cons(ins, sunk_movs), (forbid_wm | al_wrap((1 << (nth(3, ins) & 63)))), written, allow_et, pfx_acc, best)
         else:
@@ -1637,13 +1609,6 @@ def xa_be_x64_sw_save_args(ks, cs_map, vp_m, seen, acc):
             return xa_be_x64_sw_save_args(tail(ks), cs_map, vp_m, map_put(seen, ar, True), cons(ar, acc))
         else:
             return None
-
-# Compute the 16-bit register bitmask for a list of hardware GPR ids.
-def xa_be_x64_sw_args_mask(rs, m):
-    if (rs is None):
-        return m
-    else:
-        return xa_be_x64_sw_args_mask(tail(rs), (m | al_wrap((1 << (head(rs) & 63)))))
 
 # Extract the first `push-i N` (`op 20`) header value from prologue `pro`, or -1.
 def xa_be_x64_sw_pro_hdr(pro):
@@ -1843,7 +1808,7 @@ def xa_be_x64_sw_mini_save_args(cs_copy_m, air_l_fn, fr, pro, spill_m):
         nt = xa_be_x64_fr_n_tot(fr)
         ph = xa_be_x64_sw_pro_hdr(pro)
         if ((ka > 0) and
-            al_num_eq((spill_m & (65535 ^ xa_be_x64_sw_args_mask(sa, 0))), 0) and
+            al_num_eq((spill_m & (65535 ^ xa_air_ra_idx_list_mask(sa, 0))), 0) and
             ((al_num_eq(ka, nt) and al_num_eq(ph, nt)) or ((ka < nt) and (ph >= 0) and (ph < nt)))):
             return sa
         else:
@@ -1852,7 +1817,6 @@ def xa_be_x64_sw_mini_save_args(cs_copy_m, air_l_fn, fr, pro, spill_m):
         return None
 
 # Drop redundant `(150 224 0)` clears from a mini-frame fast return whose SV callee already zeroed `gs:[224]`.
-# local
 def xa_be_x64_sw_drop_mvclr(xs, acc):
     if (xs is None):
         return reverse(acc)
@@ -1919,7 +1883,7 @@ def xa_be_x64_sw_rewrite_pfx(xs, pro, rem, air_l_fn, fr, spill_m, sv_m, use_cnt_
                         else None
                     )
                     fc = (
-                        xa_be_x64_sw_parse_fast_call(rem, nth(3, built), cs_copy_m, sv_m, no_mv_rx_p, xa_be_x64_sw_args_mask(save_args, 0))
+                        xa_be_x64_sw_parse_fast_call(rem, nth(3, built), cs_copy_m, sv_m, no_mv_rx_p, xa_air_ra_idx_list_mask(save_args, 0))
                         if pairp(save_args)
                         else None
                     )
@@ -1991,7 +1955,7 @@ def xa_be_x64_sw_rl_peel_cs(xs, cs_m, sunk, forbid_wm):
         op = head(ins)
         if (al_num_eq(op, 1) and
             al_truthy(xa_be_x64_sw_cs_reg_p(nth(1, ins))) and
-            al_truthy(xa_be_x64_sw_caller_src_p(nth(2, ins))) and
+            al_truthy(xa_be_x64_lv_caller_gpr_p(nth(2, ins))) and
             (not (nth(1, ins) in cs_m)) and
             al_num_eq((forbid_wm & al_wrap((1 << (nth(2, ins) & 63)))), 0)):
             return xa_be_x64_sw_rl_peel_cs(tail(xs), map_put(cs_m, nth(1, ins), nth(2, ins)), cons(ins, sunk), (forbid_wm | al_wrap((1 << (nth(2, ins) & 63)))))
@@ -2698,21 +2662,6 @@ def xa_be_x64_ccw_unroll_gcd_pro(xs, n_tot, extra, acc):
         else:
             return xa_be_x64_ccw_unroll_gcd_pro(tail(xs), n_tot, extra, cons(ins, acc))
 
-# Collect all label definitions `(0 lbl)` in `xs` into map `m`.
-def xa_be_x64_ccw_collect_lbls(xs, m):
-    if (xs is None):
-        return m
-    else:
-        ins = head(xs)
-        return xa_be_x64_ccw_collect_lbls(tail(xs), (map_put(m, nth(1, ins), True) if al_num_eq(head(ins), 0) else m))
-
-# Build a lookup map of callee-saved GPR ids present in `cs-offs`.
-def xa_be_x64_ccw_cs_set(cs_offs, m):
-    if (cs_offs is None):
-        return m
-    else:
-        return xa_be_x64_ccw_cs_set(tail(cs_offs), map_put(m, head(head(cs_offs)), True))
-
 # Peel leading `(1 cs arg)` entry-parameter copies from `hot-body`, returning `(cons entry-copy-m rest)`.
 def xa_be_x64_ccw_peel_entry_copies(xs, cs_set, copy_m):
     if (xs is None):
@@ -3018,12 +2967,12 @@ def xa_be_x64_ccw_rw_hot(xs, cs_offs, cs_remap, raw_remap, hc_lbl_m, lv_l2b, lv_
                 return xa_be_x64_ccw_rw_hot(tail(xs), cs_offs, cs_remap, raw_remap, hc_lbl_m, lv_l2b, lv_in, cons([op, hc_lbl_m.get(nth(1, ins))], acc))
             elif (al_num_eq(op, 3) and al_num_eq(nth(1, ins), 5) and (nth(2, ins) in raw_remap)):
                 hr = raw_remap.get(nth(2, ins))
-                sr = xa_be_x64_rcs_r(nth(3, ins), cs_remap)
+                sr = xa_air_ra_chk_cls(nth(3, ins), cs_remap)
                 return xa_be_x64_ccw_rw_hot(tail(xs), cs_offs, cs_remap, raw_remap, hc_lbl_m, lv_l2b, lv_in, (acc if al_num_eq(hr, sr) else cons([1, hr, sr], acc)))
             elif (al_num_eq(op, 142) and al_num_eq(nth(1, ins), 5) and (nth(2, ins) in raw_remap)):
                 return xa_be_x64_ccw_rw_hot(tail(xs), cs_offs, cs_remap, raw_remap, hc_lbl_m, lv_l2b, lv_in, cons([4, raw_remap.get(nth(2, ins)), nth(3, ins)], acc))
             elif (al_num_eq(op, 2) and al_num_eq(nth(2, ins), 5) and (nth(3, ins) in raw_remap)):
-                dr = xa_be_x64_rcs_r(nth(1, ins), cs_remap)
+                dr = xa_air_ra_chk_cls(nth(1, ins), cs_remap)
                 hr = raw_remap.get(nth(3, ins))
                 if (al_num_eq(dr, 11) and
                     pairp(tail(xs)) and
@@ -3374,12 +3323,12 @@ def xa_be_x64_cold_call_wrap(ir, air_l_fn, fr, gcd_cold_m, clo_self_vids, has_jt
                         if (not (pro_use is None))
                         else None
                     )
-                    cs_set = xa_be_x64_ccw_cs_set(cs_offs, {})
+                    cs_set = xa_air_opt_sb_add_ps(cs_offs, {})
                     ec = xa_be_x64_ccw_peel_entry_copies(hot_body, cs_set, {})
                     entry_copy_m = head(ec)
                     hot_after_ec = tail(ec)
-                    hot_lbls = xa_be_x64_ccw_collect_lbls(hot_body, {})
-                    cold_lbls = xa_be_x64_ccw_collect_lbls(cold_ir, {})
+                    hot_lbls = xa_be_x64_ovf_collect_defs(hot_body, {})
+                    cold_lbls = xa_be_x64_ovf_collect_defs(cold_ir, {})
                     hs = (
                         xa_be_x64_ccw_scan_hot(hot_after_ec, cs_offs, gc_floor, cold_lbls, hot_lbls, 0, {}, {})
                         if al_truthy(extra_gc_ok)
@@ -3453,17 +3402,6 @@ def xa_be_x64_cold_call_wrap(ir, air_l_fn, fr, gcd_cold_m, clo_self_vids, has_jt
                                             )
                                             return cons(out_ir, cmod2)
 
-# True when GPR `r` is one of the five x86-64 callee-saved registers (rbx, r12..r15) in a `no-tc` function.
-# local
-def xa_be_x64_crf_cs_p(r):
-    return (
-        al_bool(al_num_eq(r, 3)) or
-        (
-            al_bool(al_num_eq(r, 12)) or
-            (al_bool(al_num_eq(r, 13)) or (al_bool(al_num_eq(r, 14)) or al_bool(al_num_eq(r, 15))))
-        )
-    )
-
 # Match consecutive prologue callee-saved stores `(3 5 off r)` (distinct cs regs, off < -8); returns `(saves . rest)`.
 # local
 def xa_be_x64_crf_match_saves(xs, seen, acc):
@@ -3472,7 +3410,7 @@ def xa_be_x64_crf_match_saves(xs, seen, acc):
         al_num_eq(head(head(xs)), 3) and
         al_num_eq(nth(1, head(xs)), 5) and
         (nth(2, head(xs)) < -8) and
-        al_truthy(xa_be_x64_crf_cs_p(nth(3, head(xs)))) and
+        al_truthy(xa_be_x64_sw_cs_reg_p(nth(3, head(xs)))) and
         (not (nth(3, head(xs)) in seen))):
         off = nth(2, head(xs))
         r = nth(3, head(xs))
@@ -3629,7 +3567,7 @@ def xa_be_x64_crf_args_cs_mask(args, op, p, mask):
         ) if al_equal(__xar_k, 15) or al_equal(__xar_k, 16) or al_equal(__xar_k, 17) else ((1 if (al_num_eq(p, 1) or al_num_eq(p, 2) or al_num_eq(p, 3)) else 0) if al_equal(__xar_k, 40) or al_equal(__xar_k, 42) or al_equal(__xar_k, 44) or al_equal(__xar_k, 120) or al_equal(__xar_k, 148) or al_equal(__xar_k, 187) or al_equal(__xar_k, 190) or al_equal(__xar_k, 246) or al_equal(__xar_k, 247) else ((1 if (al_num_eq(p, 1) or al_num_eq(p, 2) or al_num_eq(p, 3)) else 0) if al_equal(__xar_k, 41) or al_equal(__xar_k, 43) or al_equal(__xar_k, 45) or al_equal(__xar_k, 188) or al_equal(__xar_k, 248) else ((1 if (al_num_eq(p, 2) or al_num_eq(p, 3)) else 0) if al_equal(__xar_k, 76) or al_equal(__xar_k, 145) else ((1 if (al_num_eq(p, 1) or al_num_eq(p, 2)) else 0) if al_equal(__xar_k, 77) else ((1 if al_num_eq(p, 2) else 0) if al_equal(__xar_k, 71) or al_equal(__xar_k, 140) else 2)))))))))))(op)
         if al_num_eq(kind, 2):
             return 61448
-        elif (al_num_eq(kind, 1) and numberp(a) and al_truthy(xa_be_x64_crf_cs_p(a))):
+        elif (al_num_eq(kind, 1) and numberp(a) and al_truthy(xa_be_x64_sw_cs_reg_p(a))):
             return xa_be_x64_crf_args_cs_mask(tail(args), op, al_wrap((p + 1)), (mask | al_wrap((1 << (a & 63)))))
         else:
             return xa_be_x64_crf_args_cs_mask(tail(args), op, al_wrap((p + 1)), mask)

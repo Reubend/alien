@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 157 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 149 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -37,13 +37,6 @@ def al_len(v):  # len: nil -> 0, strings are byte strings (UTF-8 length), vector
 def al_sub(s, i, j):  # sub: byte-string slice; bytes that are not valid UTF-8 are kept as surrogate escapes
     if not isinstance(s, str): return s[i:j]
     return s.encode("utf-8", "surrogateescape")[i:j].decode("utf-8", "surrogateescape")
-
-# Concatenates a list of strings onto `acc`, for diagnostics with many parts.
-def xa_tref_cat_all(xs, acc):
-    if (xs is None):
-        return acc
-    else:
-        return xa_tref_cat_all(tail(xs), (acc + head(xs)))
 
 # Tests whether a lowercase effect token is the explicit empty effect set, which the effect normal form drops.
 def xa_tref_pure_tok_p(e):
@@ -104,7 +97,7 @@ def xa_tref_effarg_p(x):
     if symbolp(x):
         return xa_tref_efftok_p(x)
     elif pairp(x):
-        return (xa_tref_efflist_p(x) if al_truthy(xa_proper_list_p(x)) else None)
+        return (xa_tref_efflist_p(x) if al_truthy(xa_asm_proper_list_p(x)) else None)
     else:
         return None
 
@@ -139,11 +132,11 @@ def xa_tref_str_lt_loop(a, b, i, na, nb):
 # Inserts one string into a sorted, duplicate-free list.
 def xa_tref_ins(s, xs, acc):
     if (xs is None):
-        return xa_tr_rev_onto(acc, [s])
+        return xa_obj_wasm_bs(acc, [s])
     elif al_equal(s, head(xs)):
-        return xa_tr_rev_onto(acc, xs)
+        return xa_obj_wasm_bs(acc, xs)
     elif al_truthy(xa_tref_str_lt(s, head(xs))):
-        return xa_tr_rev_onto(acc, cons(s, xs))
+        return xa_obj_wasm_bs(acc, cons(s, xs))
     else:
         return xa_tref_ins(s, tail(xs), cons(head(xs), acc))
 
@@ -187,15 +180,6 @@ def xa_tref_union(as_, bs):
 # Tests whether two normal-form sets are equal.
 def xa_tref_set_eq_p(as_, bs):
     return al_equal(format_sexp(as_), format_sexp(bs))
-
-# The clause a definition or `fn` type takes for a normal-form set: `!pure`, one capability symbol, or a list.
-def xa_tref_render(set_2):
-    if (set_2 is None):
-        return sym("!pure")
-    elif (tail(set_2) is None):
-        return string_to_symbol(head(set_2))
-    else:
-        return xa_tr_syms(set_2, None)
 
 # Display text of a normal-form set for diagnostics: `!pure`, `!fs` or `(!fs !io)`.
 def xa_tref_show(set_2):
@@ -329,9 +313,13 @@ def xa_tref_occ_loop(stk, eps, acc):
             (al_truthy(xa_tref_cov_head_p(head(ty))) or
                 al_truthy(xa_tref_strs_p(ty)) or
                 al_truthy(xa_tref_efflist_p(ty)))):
-            return xa_tref_occ_loop(xa_tref_occ_push(ty, pol, rem), eps, acc)
+            return xa_tref_occ_loop(xa_ffi_push_env_exprs(ty, pol, rem), eps, acc)
         elif pairp(ty):
-            return xa_tref_occ_loop(xa_tref_occ_push(tail(ty), pol, xa_tref_occ_push(tail(ty), al_bool((not al_truthy(pol))), rem)), eps, acc)
+            return xa_tref_occ_loop(xa_ffi_push_env_exprs(
+                tail(ty),
+                pol,
+                xa_ffi_push_env_exprs(tail(ty), al_bool((not al_truthy(pol))), rem)
+            ), eps, acc)
         else:
             return xa_tref_occ_loop(rem, eps, acc)
 
@@ -375,16 +363,11 @@ def xa_tref_cov_head_p(h):
 def xa_tref_occ_fn(ty, pol, rem):
     args = nth(1, ty)
     tail_2 = tail(tail(ty))
-    return xa_tref_occ_push((args if al_truthy(xa_proper_list_p(args)) else [args]), al_bool((not al_truthy(pol))), xa_tref_occ_push(tail_2, pol, rem))
-
-# Pushes every element of a list at one polarity.
-def xa_tref_occ_push(xs, pol, rem):
-    if (xs is None):
-        return rem
-    elif pairp(xs):
-        return xa_tref_occ_push(tail(xs), pol, cons(cons(head(xs), pol), rem))
-    else:
-        return cons(cons(xs, pol), rem)
+    return xa_ffi_push_env_exprs(
+        (args if al_truthy(xa_asm_proper_list_p(args)) else [args]),
+        al_bool((not al_truthy(pol))),
+        xa_ffi_push_env_exprs(tail_2, pol, rem)
+    )
 
 # Seeds the polarity walk with each method: its clause and result positive, its parameters negative.
 def xa_tref_occ_seed(recs, acc):
@@ -394,15 +377,8 @@ def xa_tref_occ_seed(recs, acc):
         r = head(recs)
         return xa_tref_occ_seed(tail(recs), cons(
             cons(nth(4, r), True),
-            cons(cons(nth(3, r), True), xa_tref_occ_push(xa_tref_ptys(nth(2, r), None), None, acc))
+            cons(cons(nth(3, r), True), xa_ffi_push_env_exprs(xa_trmp_pair_tys(nth(2, r), None), None, acc))
         ))
-
-# Declared types of a parsed parameter list `((name . type) ...)`.
-def xa_tref_ptys(ps, acc):
-    if (pairp(ps) is None):
-        return reverse(acc)
-    else:
-        return xa_tref_ptys(tail(ps), cons(tail(head(ps)), acc))
 
 # Variance strings of each effect parameter from the polarity table, failing on a parameter no method uses.
 def xa_tref_variances(eps, occ, tdisp, acc):
@@ -436,7 +412,7 @@ def xa_tref_chk_recs(recs, eps, tdisp):
     else:
         r = head(recs)
         _c = xa_tref_chk_clause(nth(4, r), eps, nth(1, r), tdisp)
-        _s = xa_tref_chk_sig_vars([xa_tref_ptys(nth(2, r), None), nth(3, r)], eps, nth(1, r), tdisp)
+        _s = xa_tref_chk_sig_vars([xa_trmp_pair_tys(nth(2, r), None), nth(3, r)], eps, nth(1, r), tdisp)
         return xa_tref_chk_recs(tail(recs), eps, tdisp)
 
 # Effect slot `(eps variances)` of a trait record, or nil.
@@ -476,7 +452,7 @@ def xa_tref_subst(x, sigma):
     elif symbolp(x):
         h = xa_avl_get(string_downcase(str(x)), sigma)
         if (al_truthy(h) and al_truthy(xa_sym_bang_p(x))):
-            return xa_tref_render(tail(h))
+            return xa_tr_stub_caps(tail(h))
         else:
             return x
     elif pairp(x):
@@ -484,10 +460,10 @@ def xa_tref_subst(x, sigma):
             (not (head(x) is None)) and
             al_equal(string_downcase(str(head(x))), "quote")):
             return x
-        elif (al_truthy(xa_proper_list_p(x)) and
+        elif (al_truthy(xa_asm_proper_list_p(x)) and
             al_truthy(xa_tref_efflist_p(x)) and
             al_truthy(xa_tref_mentions_p(x, sigma))):
-            return xa_tref_render(xa_tref_norm(x, sigma))
+            return xa_tr_stub_caps(xa_tref_norm(x, sigma))
         elif (symbolp(head(x)) and
             (not (head(x) is None)) and
             al_equal(string_downcase(str(head(x))), "lambda")):
@@ -503,7 +479,7 @@ def xa_tref_subst_elems(xs, sigma, acc):
     if pairp(xs):
         return xa_tref_subst_elems(tail(xs), sigma, cons(xa_tref_subst1(head(xs), sigma), acc))
     else:
-        return xa_tr_rev_onto(acc, xs)
+        return xa_obj_wasm_bs(acc, xs)
 
 # Tests whether a datum is the `!pure` symbol, which a definition or lambda clause may not spell out.
 def xa_tref_pure_sym_p(x):
@@ -512,13 +488,13 @@ def xa_tref_pure_sym_p(x):
 # Removes a `!pure` clause written right after `-> R` in a lambda form (left there by substituting a pure set).
 def xa_tref_drop_pure_clause(xs, acc):
     if (pairp(xs) is None):
-        return xa_tr_rev_onto(acc, xs)
+        return xa_obj_wasm_bs(acc, xs)
     elif (symbolp(head(xs)) and
         al_equal(str(head(xs)), "->") and
         pairp(tail(xs)) and
         pairp(tail(tail(xs))) and
         al_truthy(xa_tref_pure_sym_p(nth(2, xs)))):
-        return xa_tr_rev_onto(acc, cons(head(xs), cons(nth(1, xs), tail(tail(tail(xs))))))
+        return xa_obj_wasm_bs(acc, cons(head(xs), cons(nth(1, xs), tail(tail(tail(xs))))))
     else:
         return xa_tref_drop_pure_clause(tail(xs), cons(head(xs), acc))
 
@@ -553,7 +529,7 @@ def xa_tref_put_nth(xs, i, v, acc):
     if (pairp(xs) is None):
         return reverse(acc)
     elif al_equal(i, 0):
-        return xa_tr_rev_onto(acc, cons(v, tail(xs)))
+        return xa_obj_wasm_bs(acc, cons(v, tail(xs)))
     else:
         return xa_tref_put_nth(tail(xs), (i - 1), v, cons(head(xs), acc))
 
@@ -583,7 +559,7 @@ def xa_tref_sig_tail(tl, sigma):
     else:
         sig = xa_split_defun_sig(tail(tl))
         set_2 = (xa_tref_norm(nth(3, sig), sigma) if al_truthy(nth(2, sig)) else None)
-        rest = (nth(4, sig) if (set_2 is None) else cons(xa_tref_render(set_2), nth(4, sig)))
+        rest = (nth(4, sig) if (set_2 is None) else cons(xa_tr_stub_caps(set_2), nth(4, sig)))
         return cons(
             xa_tref_subst(head(tl), sigma),
             (
@@ -809,15 +785,8 @@ def xa_tref_impl_eff(f, trec, tdisp, tydisp, pimpl, ieps, wcs, ctx):
 def xa_tref_pimpl_hps(hps, ieps, wcs):
     return xa_append_fast(
         hps,
-        xa_append_fast(xa_tref_sym_list(ieps, None), (cons(sym(":where"), wcs) if pairp(wcs) else None))
+        xa_append_fast(xa_mac_strs_to_syms(ieps, None), (cons(sym(":where"), wcs) if pairp(wcs) else None))
     )
-
-# Symbols of a list of strings.
-def xa_tref_sym_list(xs, acc):
-    if (xs is None):
-        return reverse(acc)
-    else:
-        return xa_tref_sym_list(tail(xs), cons(string_to_symbol(head(xs)), acc))
 
 # Registers one impl's effect record: `ie:<trait>|<ident>` -> sets for a concrete impl, `pe:<trait>|<comp>` ->
 # `(ieps sets wcons)` for a parameterized one; an impl of a trait without effect parameters records nothing.
@@ -970,23 +939,26 @@ def xa_tref_chk_positions(teps, vars, inst, sets, det, tdisp, tys, fname):
         if al_truthy(xa_tref_var_ok_p(var, eff, req)):
             return xa_tref_chk_positions(tail(teps), (tail(vars) if pairp(vars) else None), (tail(inst) if pairp(inst) else None), tail(sets), det, tdisp, tys, fname)
         else:
-            raise RuntimeError(xa_tref_cat_all([
-    "Type error: impl ",
-    tdisp,
-    " for ",
-    (xa_tr_ty_show(head(tys)) if (tail(tys) is None) else xa_trmp_tuple_show(tys)),
-    " has effects ",
-    xa_tref_show(eff),
-    " incompatible with ",
-    xa_tref_show(req),
-    " required by ",
-    fname,
-    " (",
-    xa_tref_var_word(var),
-    " effect parameter ",
-    head(teps),
-    ")"
-], ""))
+            raise RuntimeError(xa_ffi_join_strs(
+    [
+        "Type error: impl ",
+        tdisp,
+        " for ",
+        (xa_tr_ty_show(head(tys)) if (tail(tys) is None) else xa_trmp_tuple_show(tys)),
+        " has effects ",
+        xa_tref_show(eff),
+        " incompatible with ",
+        xa_tref_show(req),
+        " required by ",
+        fname,
+        " (",
+        xa_tref_var_word(var),
+        " effect parameter ",
+        head(teps),
+        ")"
+    ],
+    ""
+))
 
 # Effect constraints `((trait (type ...) (set ...)) ...)` of a definition header's `:where` tail, the variables
 # checked against the header's own effect parameters.
@@ -1016,23 +988,25 @@ def xa_tref_subst_body(x, sigma):
         return x
     elif (al_truthy(xa_trdyn_head_p(x, "pack-dyn")) and
         pairp(tail(x)) and
-        al_truthy(xa_proper_list_p(x))):
+        al_truthy(xa_asm_proper_list_p(x))):
         return cons(
             head(x),
             cons(xa_tref_subst(nth(1, x), sigma), xa_tref_subst_body_elems(tail(tail(x)), sigma, None))
         )
-    elif (al_truthy(xa_trdyn_head_p(x, "lambda")) and pairp(tail(x)) and al_truthy(xa_proper_list_p(x))):
+    elif (al_truthy(xa_trdyn_head_p(x, "lambda")) and
+        pairp(tail(x)) and
+        al_truthy(xa_asm_proper_list_p(x))):
         body = nth(4, xa_parse_lambda_hdr(tail(x)))
         nh = (xa_list_len(x) - xa_list_len(body))
         return xa_tref_drop_pure_clause(xa_append_fast(
-            xa_tref_subst(xa_tref_take(x, nh, None), sigma),
+            xa_tref_subst(xa_list_head_n_acc(x, nh, None), sigma),
             xa_tref_subst_body_elems(body, sigma, None)
         ), None)
     elif ((al_truthy(xa_trdyn_head_p(x, "let")) or
             al_truthy(xa_trdyn_head_p(x, "let*")) or
             al_truthy(xa_trdyn_head_p(x, "par-let"))) and
         pairp(tail(x)) and
-        al_truthy(xa_proper_list_p(nth(1, x)))):
+        al_truthy(xa_asm_proper_list_p(nth(1, x)))):
         return cons(
             head(x),
             cons(
@@ -1042,7 +1016,7 @@ def xa_tref_subst_body(x, sigma):
         )
     elif ((al_truthy(xa_trdyn_head_p(x, "bind")) or al_truthy(xa_trdyn_head_p(x, "mv-let"))) and
         pairp(tail(x)) and
-        al_truthy(xa_proper_list_p(nth(1, x)))):
+        al_truthy(xa_asm_proper_list_p(nth(1, x)))):
         return cons(
             head(x),
             cons(
@@ -1104,13 +1078,6 @@ def xa_tref_subst_bnds(bs, sigma, acc):
             acc
         ))
 
-# The first `n` elements of a list.
-def xa_tref_take(xs, n, acc):
-    if ((n <= 0) or (pairp(xs) is None)):
-        return reverse(acc)
-    else:
-        return xa_tref_take(tail(xs), (n - 1), cons(head(xs), acc))
-
 # Effect sets the in-scope constraint of the current template gives an effect-parameterized trait at a tuple
 # (rule 14), or `'none` when no constraint of the template matches it.
 def xa_tref_scope_sets(tlow, tuple_2, tps, ctx):
@@ -1118,7 +1085,7 @@ def xa_tref_scope_sets(tlow, tuple_2, tps, ctx):
     if (g is None):
         return sym("none")
     else:
-        keys = xa_tref_ty_keys(tuple_2, None)
+        keys = xa_trmp_keys(tuple_2, None)
         econs = xa_nth_safe(14, tail(g))
         r = xa_tref_find_econ(tlow, keys, econs)
         if al_eq(r, sym("none")):
@@ -1126,19 +1093,11 @@ def xa_tref_scope_sets(tlow, tuple_2, tps, ctx):
         else:
             return r
 
-# Structural keys of a type list.
-def xa_tref_ty_keys(tys, acc):
-    if (pairp(tys) is None):
-        return reverse(acc)
-    else:
-        return xa_tref_ty_keys(tail(tys), cons(xa_tr_ty_key(head(tys)), acc))
-
 # Sets of the first constraint of a list naming `tlow` at the type keys `keys`, or `'none`.
 def xa_tref_find_econ(tlow, keys, econs):
     if (econs is None):
         return sym("none")
-    elif (al_equal(head(head(econs)), tlow) and
-        al_equal(keys, xa_tref_ty_keys(nth(1, head(econs)), None))):
+    elif (al_equal(head(head(econs)), tlow) and al_equal(keys, xa_trmp_keys(nth(1, head(econs)), None))):
         return nth(2, head(econs))
     else:
         return xa_tref_find_econ(tlow, keys, tail(econs))
@@ -1170,7 +1129,7 @@ def xa_tref_wrap_charge(effs, form):
     if (effs is None):
         return form
     else:
-        fty = [sym("fn"), None, sym("i64"), xa_tref_render(effs)]
+        fty = [sym("fn"), None, sym("i64"), xa_tr_stub_caps(effs)]
         lam = [sym("lambda"), None, sym("->"), sym("i64"), [sym("error"), "unreachable effect charge"]]
         return [
             sym("progn"),
@@ -1247,7 +1206,7 @@ def xa_tref_stub_fn(tlow, m, ptys, rty, effs, tps, st):
             else cons(string_to_symbol(name), xa_append_fast(tvs, evs))
         )
         body = [[sym("error"), ("unreachable trait method stub " + m)]]
-        tail_2 = (body if (effs is None) else cons(xa_tref_render(effs), body))
+        tail_2 = (body if (effs is None) else cons(xa_tr_stub_caps(effs), body))
         f = cons(
             sym("defun-local"),
             cons(hdr, cons(xa_tr_stub_params(ptys, 0, None), cons(sym("->"), cons(rty, tail_2))))
@@ -1456,7 +1415,7 @@ def xa_tref_valid_trait_slot_p(m):
                     if al_equal(xa_list_len(s), 3)
                     else None
                 )
-                if al_truthy(xa_proper_list_p(s))
+                if al_truthy(xa_asm_proper_list_p(s))
                 else None
             )
             if pairp(s)
@@ -1497,7 +1456,7 @@ def xa_tref_meta_earg_p(e, eps):
                 if al_truthy(xa_tref_set_ok_p(e, eps))
                 else None
             )
-            if al_truthy(xa_proper_list_p(e))
+            if al_truthy(xa_asm_proper_list_p(e))
             else None
         )
 
@@ -1529,7 +1488,7 @@ def xa_tref_meta_wcon_p(c, eps, ivs):
                 if al_truthy(xa_trmp_meta_name_p(head(c)))
                 else None
             )
-            if al_truthy(xa_proper_list_p(c))
+            if al_truthy(xa_asm_proper_list_p(c))
             else None
         )
         if pairp(c)
@@ -1616,13 +1575,13 @@ def xa_tref_valid_impl_slot_p(m, ivs):
                                                         if al_truthy(xa_tref_meta_wcons_p(nth(3, s), nth(1, s), ivs))
                                                         else None
                                                     )
-                                                    if al_truthy(xa_proper_list_p(nth(3, s)))
+                                                    if al_truthy(xa_asm_proper_list_p(nth(3, s)))
                                                     else None
                                                 )
                                                 if al_truthy(xa_tref_meta_eargs_p(nth(2, s), nth(1, s)))
                                                 else None
                                             )
-                                            if al_truthy(xa_proper_list_p(nth(2, s)))
+                                            if al_truthy(xa_asm_proper_list_p(nth(2, s)))
                                             else None
                                         )
                                         if (pairp(nth(1, s)) or pairp(nth(2, s)))
@@ -1634,7 +1593,7 @@ def xa_tref_valid_impl_slot_p(m, ivs):
                                 if al_truthy(xa_tref_meta_eps_p(nth(1, s), None))
                                 else None
                             )
-                            if al_truthy(xa_proper_list_p(nth(1, s)))
+                            if al_truthy(xa_asm_proper_list_p(nth(1, s)))
                             else None
                         )
                         if al_truthy(xa_tref_eff_kw_p(head(s)))
@@ -1643,7 +1602,7 @@ def xa_tref_valid_impl_slot_p(m, ivs):
                     if al_equal(xa_list_len(s), 4)
                     else None
                 )
-                if al_truthy(xa_proper_list_p(s))
+                if al_truthy(xa_asm_proper_list_p(s))
                 else None
             )
             if pairp(s)
@@ -1782,15 +1741,18 @@ def xa_tref_super_effs(es, eps, disp, ctx, acc):
             slow = string_downcase(str(head(e)))
             srec = xa_trmp_trec(slow, ctx)
             _n = (
-                raise_err(xa_tref_cat_all([
-                    "Trait error: supertrait ",
-                    slow,
-                    " of trait ",
-                    string_downcase(disp),
-                    " gives more effect arguments than trait ",
-                    slow,
-                    " declares"
-                ], ""))
+                raise_err(xa_ffi_join_strs(
+                    [
+                        "Trait error: supertrait ",
+                        slow,
+                        " of trait ",
+                        string_downcase(disp),
+                        " gives more effect arguments than trait ",
+                        slow,
+                        " declares"
+                    ],
+                    ""
+                ))
                 if (xa_list_len(effs) > xa_list_len(xa_tref_trec_eps(srec)))
                 else True
             )
@@ -1869,10 +1831,10 @@ def xa_tref_super_scope(tlow, keys, econs, all, ctx):
     else:
         w = head(econs)
         trec = xa_trmp_trec(head(w), ctx)
-        hit = (None if (trec is None) else xa_tref_assoc_str(tlow, xa_tref_trec_seffs(trec)))
+        hit = (None if (trec is None) else xa_air_h2l_trap_find(tlow, xa_tref_trec_seffs(trec)))
         srec = (xa_trmp_trec(tlow, ctx) if al_truthy(hit) else None)
         ok = (
-            (al_equal(keys, xa_tref_ty_keys(nth(1, w), None)) if al_truthy(srec) else None)
+            (al_equal(keys, xa_trmp_keys(nth(1, w), None)) if al_truthy(srec) else None)
             if al_truthy(hit)
             else None
         )
@@ -1881,15 +1843,6 @@ def xa_tref_super_scope(tlow, keys, econs, all, ctx):
             return xa_tref_pad(xa_tref_effarg_sets_s(tail(hit), sigma, None), xa_list_len(xa_tref_trec_eps(srec)), None)
         else:
             return xa_tref_super_scope(tlow, keys, tail(econs), all, ctx)
-
-# `(name . data)` entry of an alist keyed by strings, or nil.
-def xa_tref_assoc_str(k, xs):
-    if (xs is None):
-        return None
-    elif al_equal(head(head(xs)), k):
-        return head(xs)
-    else:
-        return xa_tref_assoc_str(k, tail(xs))
 
 # Normal-form sets of raw effect arguments under `sigma`.
 def xa_tref_effarg_sets_s(es, sigma, acc):

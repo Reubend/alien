@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 112 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 113 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1347,81 +1347,211 @@ func xarCppStripOuterParens(s any) any {
 	}
 }
 
+// Tail-recursively render arbitrarily deep nested C++20 `if`/`cond` statements in O(1) stack and O(N) time.
+// local
+func xarCppIfcondLoop(work any, mode any, stbl any, multiRet any, acc any) string {
+	if (work == nil) {
+		return bytesConcat(reverse(acc))
+	} else {
+		fr := alHead(work)
+		rem := alTail(work)
+		tag := alAt(fr, 0)
+		if alEq(tag, alSym("raw")) {
+			return xarCppIfcondLoop(rem, mode, stbl, multiRet, alCons(alAt(fr, 1), acc))
+		} else if alEq(tag, alSym("stmts")) {
+			return xarCppIfcondLoop(
+				rem,
+				mode,
+				stbl,
+				multiRet,
+				alCons(xarCppRenderStmts(alAt(fr, 1), mode, alAt(fr, 2), alAt(fr, 3), stbl, multiRet, nil), acc),
+			)
+		} else if alEq(tag, alSym("stmt")) {
+			e := alAt(fr, 1)
+			lvl := alAt(fr, 2)
+			env := alAt(fr, 3)
+			ip := xarIfParts(e)
+			if (!(ip == nil)) {
+				return xarCppIfcondLoop(
+					alCons([]any{alSym("if-chain"), alAt(ip, 0), alAt(ip, 1), alAt(ip, 2), lvl, true, env}, rem),
+					mode,
+					stbl,
+					multiRet,
+					acc,
+				)
+			} else if (pairp(e) && symbolp(alHead(e)) && alEq(alHead(e), alSym("cond"))) {
+				return xarCppIfcondLoop(
+					alCons([]any{alSym("cond-chain"), alTail(e), lvl, true, env}, rem),
+					mode,
+					stbl,
+					multiRet,
+					acc,
+				)
+			} else {
+				return xarCppIfcondLoop(
+					rem,
+					mode,
+					stbl,
+					multiRet,
+					alCons(xarCppRenderStmts([]any{e}, mode, lvl, env, stbl, multiRet, nil), acc),
+				)
+			}
+		} else if alEq(tag, alSym("if-chain")) {
+			tst := alAt(fr, 1)
+			thn := alAt(fr, 2)
+			els := alAt(fr, 3)
+			lvl := alAt(fr, 4)
+			isFirst := alAt(fr, 5)
+			env := alAt(fr, 6)
+			pad := xarCppIndent(lvl)
+			cstr := xarIndentCont(xarCppStripOuterParens(xarCppRenderCond(tst, env, stbl)), pad)
+			hdr := alCat(pad, func() any { if alTruthy(isFirst) { return "if (" }; return "} else if (" }(), cstr, ") {\n")
+			eip := xarIfParts(els)
+			after := func() any {
+				if (!(eip == nil)) {
+					return alCons([]any{alSym("if-chain"), alAt(eip, 0), alAt(eip, 1), alAt(eip, 2), lvl, nil, env}, rem)
+				} else if ((els == nil) && alEqual(mode, "void")) {
+					return alCons([]any{alSym("raw"), alCat(pad, "}\n")}, rem)
+				} else if ((els == nil) && alEqual(mode, "ret-typed")) {
+					return alCons([]any{
+						alSym("raw"),
+						alCat(pad, "} else {\n", xarCppEmitNilFallback(mode, alWrap((lvl + 1)), env, stbl, multiRet), pad, "}\n"),
+					}, rem)
+				} else {
+					return alCons([]any{alSym("raw"), alCat(pad, "} else {\n")}, alCons([]any{alSym("stmt"), els, alWrap((lvl + 1)), env}, alCons([]any{alSym("raw"), alCat(pad, "}\n")}, rem)))
+				}
+			}()
+			return xarCppIfcondLoop(
+				alCons([]any{alSym("stmt"), thn, alWrap((lvl + 1)), env}, after),
+				mode,
+				stbl,
+				multiRet,
+				alCons(hdr, acc),
+			)
+		} else {
+			clauses := alAt(fr, 1)
+			lvl := alAt(fr, 2)
+			isFirst := alAt(fr, 3)
+			env := alAt(fr, 4)
+			if (!pairp(clauses)) {
+				tail := func() any {
+					if (!(alEqual(mode, "void"))) {
+						pad := xarCppIndent(lvl)
+						if alTruthy(isFirst) {
+							return xarCppEmitNilFallback(mode, lvl, env, stbl, multiRet)
+						} else {
+							return alCat(pad, "} else {\n", xarCppEmitNilFallback(mode, alWrap((lvl + 1)), env, stbl, multiRet), pad, "}\n")
+						}
+					} else if alTruthy(isFirst) {
+						return ""
+					} else {
+						return alCat(xarCppIndent(lvl), "}\n")
+					}
+				}()
+				return xarCppIfcondLoop(
+					rem,
+					mode,
+					stbl,
+					multiRet,
+					func() any { if (alLen(tail) == 0) { return acc }; return alCons(tail, acc) }(),
+				)
+			} else {
+				cl := alHead(clauses)
+				crem := alTail(clauses)
+				if (!pairp(cl)) {
+					return xarCppIfcondLoop(
+						alCons([]any{alSym("cond-chain"), crem, lvl, isFirst, env}, rem),
+						mode,
+						stbl,
+						multiRet,
+						acc,
+					)
+				} else {
+					tst := alHead(cl)
+					noBody := (alTail(cl) == nil)
+					body := func() any { if alTruthy(noBody) { return []any{tst} }; return alTail(cl) }()
+					isElse := ((alEq(tst, true) && (alGet(xarEnvRmap(env), "t") == nil)) ||
+						(pairp(tst) && alEq(alHead(tst), alSym("quote")) && alEq(alHead(alTail(tst)), true)))
+					pad := xarCppIndent(lvl)
+					bfr := func() any {
+						if (pairp(body) && (alTail(body) == nil)) {
+							return []any{
+								alSym("stmt"),
+								alHead(body),
+								func() any { if (alTruthy(isElse) && alTruthy(isFirst)) { return lvl }; return alWrap((lvl + 1)) }(),
+								env,
+							}
+						} else {
+							return []any{
+								alSym("stmts"),
+								body,
+								func() any { if (alTruthy(isElse) && alTruthy(isFirst)) { return lvl }; return alWrap((lvl + 1)) }(),
+								env,
+							}
+						}
+					}()
+					if alTruthy(isElse) {
+						if alTruthy(isFirst) {
+							return xarCppIfcondLoop(alCons(bfr, rem), mode, stbl, multiRet, acc)
+						} else {
+							return xarCppIfcondLoop(
+								alCons(bfr, alCons([]any{alSym("raw"), alCat(pad, "}\n")}, rem)),
+								mode,
+								stbl,
+								multiRet,
+								alCons(alCat(pad, "} else {\n"), acc),
+							)
+						}
+					} else if alTruthy(noBody) {
+						cv, env2 := xarCppEnvAlloc(alSym("xar_cond"), env)
+						tstr := xarIndentCont(xarCppRenderExpr(tst, env, stbl), pad)
+						tchk := func() any { if alTruthy(xarCppExprIsListP(tst, env, stbl)) { return alCat("!al_list_empty(", cv, ")") }; return alCat("al_truthy(", cv, ")") }()
+						hdr := alCat(pad, func() any { if alTruthy(isFirst) { return "if (" }; return "} else if (" }(), "const auto ", cv, " = ", tstr, "; ", tchk, ") {\n")
+						bstr := xarCppEmitRetStr(cv, mode, alWrap((lvl + 1)), multiRet)
+						return xarCppIfcondLoop(
+							alCons([]any{alSym("cond-chain"), crem, lvl, nil, env2}, rem),
+							mode,
+							stbl,
+							multiRet,
+							alCons(bstr, alCons(hdr, acc)),
+						)
+					} else {
+						cstr := xarIndentCont(xarCppStripOuterParens(xarCppRenderCond(tst, env, stbl)), pad)
+						hdr := alCat(pad, func() any { if alTruthy(isFirst) { return "if (" }; return "} else if (" }(), cstr, ") {\n")
+						return xarCppIfcondLoop(
+							alCons(bfr, alCons([]any{alSym("cond-chain"), crem, lvl, nil, env}, rem)),
+							mode,
+							stbl,
+							multiRet,
+							alCons(hdr, acc),
+						)
+					}
+				}
+			}
+		}
+	}
+}
+
 // Render nested `(if ...)` trees as flat C++20 `if (...) { ... } else if (...) { ... } else { ... }` chains.
 func xarCppRenderIfChain(tst any, thn any, els any, mode any, lvl any, env any, stbl any, isFirst any, multiRet any, acc any) any {
-	pad := xarCppIndent(lvl)
-	cstr := xarIndentCont(xarCppStripOuterParens(xarCppRenderCond(tst, env, stbl)), pad)
-	hdr := alCat(pad, func() any { if alTruthy(isFirst) { return "if (" }; return "} else if (" }(), cstr, ") {\n")
-	thnS := xarCppRenderStmts([]any{thn}, mode, alWrap((lvl + 1)), env, stbl, multiRet, nil)
-	acc1 := alCons(thnS, alCons(hdr, acc))
-	if (pairp(els) &&
-		symbolp(alHead(els)) &&
-		alEq(alHead(els), alSym("if")) &&
-		(xarProperListLen(alTail(els)) >= 2)) {
-		ea := alTail(els)
-		et := alHead(ea)
-		eth := alHead(alTail(ea))
-		eel := func() any { if pairp(alTail(alTail(ea))) { return alHead(alTail(alTail(ea))) }; return nil }()
-		return xarCppRenderIfChain(et, eth, eel, mode, lvl, env, stbl, nil, multiRet, acc1)
-	} else if ((els == nil) && alEqual(mode, "void")) {
-		return bytesConcat(reverse(alCons(alCat(pad, "}\n"), acc1)))
-	} else if ((els == nil) && alEqual(mode, "ret-typed")) {
-		ehdr := alCat(pad, "} else {\n")
-		return bytesConcat(reverse(alCons(alCat(pad, "}\n"), alCons(xarCppEmitNilFallback(mode, alWrap((lvl + 1)), env, stbl, multiRet), alCons(ehdr, acc1)))))
-	} else {
-		ehdr := alCat(pad, "} else {\n")
-		elsS := xarCppRenderStmts([]any{els}, mode, alWrap((lvl + 1)), env, stbl, multiRet, nil)
-		return bytesConcat(reverse(alCons(alCat(pad, "}\n"), alCons(elsS, alCons(ehdr, acc1)))))
-	}
+	return xarCppIfcondLoop(
+		[]any{[]any{alSym("if-chain"), tst, thn, els, lvl, isFirst, env}},
+		mode,
+		stbl,
+		multiRet,
+		acc,
+	)
 }
 
 // Render `(cond ...)` clauses as C++20 `if / else if / else` statements, preserving single-eval test-only clauses.
 func xarCppRenderCondChain(clauses any, mode any, lvl any, env any, stbl any, isFirst any, multiRet any, acc any) any {
-	if (!pairp(clauses)) {
-		if (!(alEqual(mode, "void"))) {
-			pad := xarCppIndent(lvl)
-			tail := func() any { if alTruthy(isFirst) { return xarCppEmitNilFallback(mode, lvl, env, stbl, multiRet) }; return alCat(pad, "} else {\n", xarCppEmitNilFallback(mode, alWrap((lvl + 1)), env, stbl, multiRet), pad, "}\n") }()
-			return bytesConcat(reverse(alCons(tail, acc)))
-		} else if alTruthy(isFirst) {
-			return bytesConcat(reverse(acc))
-		} else {
-			return bytesConcat(reverse(alCons(alCat(xarCppIndent(lvl), "}\n"), acc)))
-		}
-	} else {
-		cl := alHead(clauses)
-		rem := alTail(clauses)
-		if (!pairp(cl)) {
-			return xarCppRenderCondChain(rem, mode, lvl, env, stbl, isFirst, multiRet, acc)
-		} else {
-			tst := alHead(cl)
-			noBody := (alTail(cl) == nil)
-			body := func() any { if alTruthy(noBody) { return []any{tst} }; return alTail(cl) }()
-			isElse := ((alEq(tst, true) && (alGet(xarEnvRmap(env), "t") == nil)) ||
-				(pairp(tst) && alEq(alHead(tst), alSym("quote")) && alEq(alHead(alTail(tst)), true)))
-			pad := xarCppIndent(lvl)
-			if alTruthy(isElse) {
-				if alTruthy(isFirst) {
-					return bytesConcat(reverse(alCons(xarCppRenderStmts(body, mode, lvl, env, stbl, multiRet, nil), acc)))
-				} else {
-					hdr := alCat(pad, "} else {\n")
-					bstr := xarCppRenderStmts(body, mode, alWrap((lvl + 1)), env, stbl, multiRet, nil)
-					return bytesConcat(reverse(alCons(alCat(pad, "}\n"), alCons(bstr, alCons(hdr, acc)))))
-				}
-			} else if alTruthy(noBody) {
-				cv, env2 := xarCppEnvAlloc(alSym("xar_cond"), env)
-				tstr := xarIndentCont(xarCppRenderExpr(tst, env, stbl), pad)
-				tchk := func() any { if alTruthy(xarCppExprIsListP(tst, env, stbl)) { return alCat("!al_list_empty(", cv, ")") }; return alCat("al_truthy(", cv, ")") }()
-				hdr := alCat(pad, func() any { if alTruthy(isFirst) { return "if (" }; return "} else if (" }(), "const auto ", cv, " = ", tstr, "; ", tchk, ") {\n")
-				bstr := xarCppEmitRetStr(cv, mode, alWrap((lvl + 1)), multiRet)
-				return xarCppRenderCondChain(rem, mode, lvl, env2, stbl, nil, multiRet, alCons(bstr, alCons(hdr, acc)))
-			} else {
-				cstr := xarIndentCont(xarCppStripOuterParens(xarCppRenderCond(tst, env, stbl)), pad)
-				hdr := alCat(pad, func() any { if alTruthy(isFirst) { return "if (" }; return "} else if (" }(), cstr, ") {\n")
-				bstr := xarCppRenderStmts(body, mode, alWrap((lvl + 1)), env, stbl, multiRet, nil)
-				return xarCppRenderCondChain(rem, mode, lvl, env, stbl, nil, multiRet, alCons(bstr, alCons(hdr, acc)))
-			}
-		}
-	}
+	return xarCppIfcondLoop(
+		[]any{[]any{alSym("cond-chain"), clauses, lvl, isFirst, env}},
+		mode,
+		stbl,
+		multiRet,
+		acc,
+	)
 }
 
 // Check whether every non-default key in a `(case ...)` clause list is a unique 64-bit integer safe for C++ `switch`.

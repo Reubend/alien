@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 195 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 192 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -453,7 +453,6 @@ using XaCompAnaPairList = std::vector<std::pair<A, B>>;
 [[nodiscard]] AlVal xa_cmod_fncaps(auto mod);
 [[nodiscard]] AlVal xa_cmod_ffi(auto mod);
 [[nodiscard]] AlVal xa_builtin_info_fd(auto name);
-[[nodiscard]] AlVal xa_proper_list_p(auto xs);
 [[nodiscard]] AlVal xa_lookup_tdecl_info(auto nm, auto stbl, auto isstypes);
 [[nodiscard]] AlVal xa_norm_type_validate_core(auto stk, auto stbl, auto isstypes, auto tpset, auto allow_alltp, auto partial, auto pending);
 [[nodiscard]] AlVal xa_norm_type_validate_app(auto expr, auto intarg, auto rem, auto stbl, auto isstypes, auto tpset, auto allow_alltp, auto partial, auto pending);
@@ -2823,7 +2822,7 @@ using XaCompAnaPairList = std::vector<std::pair<A, B>>;
       throw std::runtime_error(al_str("Uniqueness annotation ! only supported on vec/map/i64-vec/f64-vec/f32-vec/i32-vec/u8-vec"));
     }
   } else if (al_is_pair(typ) && al_is_sym(al_head(typ))) {
-    if (al_is_null(xa_proper_list_p(typ))) {
+    if (al_is_null(xa_asm_proper_list_p(typ))) {
       throw std::runtime_error(al_str(al_cat("Type error: invalid unique parameterized type ", al_str(typ))));
     } else {
       const auto s = al_str(al_head(typ));
@@ -3009,17 +3008,6 @@ using XaCompAnaPairList = std::vector<std::pair<A, B>>;
   }
 }
 
-/// Tail-recursively checks that a list is nil-terminated (rejecting improper dotted lists).
-[[nodiscard]] AlVal xa_proper_list_p(auto xs) {
-  if (al_is_null(xs)) {
-    return true;
-  } else if (al_is_pair(xs)) {
-    return xa_proper_list_p(al_tail(xs));
-  } else {
-    return nullptr;
-  }
-}
-
 /// Validates the parameters of a `struct`/`data`/`type` header in declaration order, accepting generic type
 /// parameters and `!e` effect parameters (kept with their `!` prefix) while rejecting `/`-qualified names,
 /// builtin type names, concrete capabilities such as `!io` as binders, and duplicates in either namespace.
@@ -3110,7 +3098,7 @@ using XaCompAnaPairList = std::vector<std::pair<A, B>>;
     throw std::runtime_error(al_str(al_cat("Type error: invalid type name ", al_str(al_if(al_is_pair(hdr), [&]() { return al_head(hdr); }, [&]() { return hdr; })))));
   } else if (al_is_sym(hdr)) {
     return al_list(al_string_downcase(al_str(hdr)), int64_t{0}, nullptr, nullptr);
-  } else if (al_is_pair(hdr) && al_truthy(xa_proper_list_p(hdr)) && al_is_sym(al_head(hdr))) {
+  } else if (al_is_pair(hdr) && al_truthy(xa_asm_proper_list_p(hdr)) && al_is_sym(al_head(hdr))) {
     const auto nstr = al_string_downcase(al_str(al_head(hdr)));
     if (al_is_null(al_is_pair(al_tail(hdr)))) {
       throw std::runtime_error(al_str(al_cat("Type error: generic ", al_cat(nstr, " expects at least 1 type parameter"))));
@@ -3143,7 +3131,7 @@ using XaCompAnaPairList = std::vector<std::pair<A, B>>;
 [[nodiscard]] AlVal xa_tr_hdr_param_sym(auto p, auto nstr) {
   if (al_is_null(al_is_pair(p))) {
     return p;
-  } else if (al_truthy(xa_proper_list_p(p)) &&
+  } else if (al_truthy(xa_asm_proper_list_p(p)) &&
     al_is_sym(al_head(p)) &&
     al_is_null(al_is_null(al_head(p))) &&
     al_is_null(xa_sym_bang_p(al_head(p))) &&
@@ -3232,7 +3220,7 @@ using XaCompAnaPairList = std::vector<std::pair<A, B>>;
 [[nodiscard]] AlVal xa_parse_fn_hdr(auto hdr, auto errpfx) {
   if (al_is_sym(hdr)) {
     return al_list(al_string_downcase(al_str(hdr)), int64_t{0}, nullptr, nullptr);
-  } else if (al_is_pair(hdr) && al_truthy(xa_proper_list_p(hdr)) && al_is_sym(al_head(hdr))) {
+  } else if (al_is_pair(hdr) && al_truthy(xa_asm_proper_list_p(hdr)) && al_is_sym(al_head(hdr))) {
     const auto nstr = al_string_downcase(al_str(al_head(hdr)));
     if (al_is_null(al_is_pair(al_tail(hdr)))) {
       throw std::runtime_error(al_str(al_cat("Type error: generic ", al_cat(nstr, " expects at least 1 type parameter"))));
@@ -3330,7 +3318,7 @@ using XaCompAnaPairList = std::vector<std::pair<A, B>>;
         );
       }
     );
-  } else if (al_is_pair(eff) && al_truthy(xa_proper_list_p(eff))) {
+  } else if (al_is_pair(eff) && al_truthy(xa_asm_proper_list_p(eff))) {
     return xa_fn_eff_list_syntax_p(eff);
   } else {
     return nullptr;
@@ -3409,7 +3397,7 @@ using XaCompAnaPairList = std::vector<std::pair<A, B>>;
         return al_list("eff", int64_t{0}, al_list(low));
       }
     }
-  } else if (al_is_pair(eff) && al_truthy(xa_proper_list_p(eff))) {
+  } else if (al_is_pair(eff) && al_truthy(xa_asm_proper_list_p(eff))) {
     return xa_parse_fn_type_eff_list(eff, effset, check_scope, int64_t{0}, nullptr, nullptr);
   } else {
     throw std::runtime_error(al_str(al_cat("Type error: invalid fn effect specifier ", al_str(eff))));
@@ -3525,15 +3513,6 @@ using XaCompAnaPairList = std::vector<std::pair<A, B>>;
   );
 }
 
-/// Pushes type arguments onto an explicit validation worklist tagged with `intarg` context.
-[[nodiscard]] AlVal xa_push_targs_tag(auto xs, auto tag, auto stk) {
-  if (al_is_null(xs)) {
-    return stk;
-  } else {
-    return xa_push_targs_tag(al_tail(xs), tag, al_cons(al_cons(al_head(xs), tag), stk));
-  }
-}
-
 /// Explicit-stack walk checking whether an expression contains an unquoted reference to `result`.
 [[nodiscard]] AlVal xa_ret_mentions_result_loop(auto stk) {
   if (al_is_null(stk)) {
@@ -3574,7 +3553,7 @@ using XaCompAnaPairList = std::vector<std::pair<A, B>>;
     al_is_pair(expr),
     [&]() -> AlVal {
       return al_and(
-        xa_proper_list_p(expr),
+        xa_asm_proper_list_p(expr),
         [&]() -> AlVal {
           return al_and(al_is_sym(al_head(expr)), [&]() -> AlVal { return xa_fn_eff_list_syntax_p(expr); });
         }
@@ -3654,7 +3633,7 @@ using XaCompAnaPairList = std::vector<std::pair<A, B>>;
           return xa_is_type_expr_loop(rem, stbl, isstypes, tpset, allow_alltp, strict);
         }
       }
-    } else if (al_is_pair(expr) && al_truthy(xa_proper_list_p(expr)) && al_is_sym(al_head(expr))) {
+    } else if (al_is_pair(expr) && al_truthy(xa_asm_proper_list_p(expr)) && al_is_sym(al_head(expr))) {
       const auto s = al_string_downcase(al_str(al_head(expr)));
       const auto args = al_tail(expr);
       const auto argc = xa_list_len(args);
@@ -3664,7 +3643,7 @@ using XaCompAnaPairList = std::vector<std::pair<A, B>>;
           return nullptr;
         } else {
           return xa_is_type_expr_loop(
-            xa_push_targs_tag(al_reverse(xa_rec_raw_field_types(expr)), true, rem),
+            xa_air_opt_kd_add_ref_aliases(al_reverse(xa_rec_raw_field_types(expr)), true, rem),
             stbl,
             isstypes,
             tpset,
@@ -3683,7 +3662,7 @@ using XaCompAnaPairList = std::vector<std::pair<A, B>>;
       } else if ((!al_is_null(td)) && (al_nth(int64_t{1}, td) > int64_t{0})) {
         if (al_equal(al_nth(int64_t{1}, td), argc)) {
           return xa_is_type_expr_loop(
-            xa_push_targs_tag(al_reverse(args), true, rem),
+            xa_air_opt_kd_add_ref_aliases(al_reverse(args), true, rem),
             stbl,
             isstypes,
             tpset,
@@ -3714,7 +3693,7 @@ using XaCompAnaPairList = std::vector<std::pair<A, B>>;
       } else if (al_equal(s, "!vec")) {
         if (al_is_null(intarg) && al_equal(argc, int64_t{1})) {
           return xa_is_type_expr_loop(
-            xa_push_targs_tag(al_reverse(args), true, rem),
+            xa_air_opt_kd_add_ref_aliases(al_reverse(args), true, rem),
             stbl,
             isstypes,
             tpset,
@@ -3727,7 +3706,7 @@ using XaCompAnaPairList = std::vector<std::pair<A, B>>;
       } else if (al_equal(s, "!map")) {
         if (al_is_null(intarg) && al_equal(argc, int64_t{2})) {
           return xa_is_type_expr_loop(
-            xa_push_targs_tag(al_reverse(args), true, rem),
+            xa_air_opt_kd_add_ref_aliases(al_reverse(args), true, rem),
             stbl,
             isstypes,
             tpset,
@@ -3752,7 +3731,7 @@ using XaCompAnaPairList = std::vector<std::pair<A, B>>;
           al_equal(s, "pid")) {
           if (al_equal(argc, int64_t{1})) {
             return xa_is_type_expr_loop(
-              xa_push_targs_tag(al_reverse(args), true, rem),
+              xa_air_opt_kd_add_ref_aliases(al_reverse(args), true, rem),
               stbl,
               isstypes,
               tpset,
@@ -3766,7 +3745,7 @@ using XaCompAnaPairList = std::vector<std::pair<A, B>>;
           const auto nn = xa_or_nonnil_args(args, nullptr);
           if ((argc >= int64_t{2}) && al_is_pair(nn)) {
             return xa_is_type_expr_loop(
-              xa_push_targs_tag(al_reverse(nn), true, rem),
+              xa_air_opt_kd_add_ref_aliases(al_reverse(nn), true, rem),
               stbl,
               isstypes,
               tpset,
@@ -3779,7 +3758,7 @@ using XaCompAnaPairList = std::vector<std::pair<A, B>>;
         } else if (al_equal(s, "map") || al_equal(s, "pair")) {
           if (al_equal(argc, int64_t{2})) {
             return xa_is_type_expr_loop(
-              xa_push_targs_tag(al_reverse(args), true, rem),
+              xa_air_opt_kd_add_ref_aliases(al_reverse(args), true, rem),
               stbl,
               isstypes,
               tpset,
@@ -3792,7 +3771,7 @@ using XaCompAnaPairList = std::vector<std::pair<A, B>>;
         } else if (al_equal(s, "values") || al_equal(s, "tuple")) {
           if (argc >= int64_t{1}) {
             return xa_is_type_expr_loop(
-              xa_push_targs_tag(al_reverse(args), true, rem),
+              xa_air_opt_kd_add_ref_aliases(al_reverse(args), true, rem),
               stbl,
               isstypes,
               tpset,
@@ -3804,9 +3783,9 @@ using XaCompAnaPairList = std::vector<std::pair<A, B>>;
           }
         } else if ((al_equal(argc, int64_t{2}) ||
             (al_equal(argc, int64_t{3}) && al_truthy(xa_fn_eff_syntax_p(al_nth(int64_t{2}, args))))) &&
-          al_truthy(xa_proper_list_p(al_head(args)))) {
+          al_truthy(xa_asm_proper_list_p(al_head(args)))) {
           return xa_is_type_expr_loop(
-            xa_push_targs_tag(
+            xa_air_opt_kd_add_ref_aliases(
               al_reverse(al_head(args)),
               true,
               al_cons(al_cons(al_nth(int64_t{1}, args), true), rem)
@@ -3825,7 +3804,7 @@ using XaCompAnaPairList = std::vector<std::pair<A, B>>;
         return al_and(aar, [&]() -> AlVal { return al_equal(aar, argc); });
       }())) {
         return xa_is_type_expr_loop(
-          xa_push_targs_tag(al_reverse(args), true, rem),
+          xa_air_opt_kd_add_ref_aliases(al_reverse(args), true, rem),
           stbl,
           isstypes,
           tpset,
@@ -3936,7 +3915,7 @@ using XaCompAnaPairList = std::vector<std::pair<A, B>>;
           return xa_norm_type_validate_core(rem, stbl, isstypes, tpset, allow_alltp, partial, pending);
         }
       }
-    } else if (al_is_pair(expr) && al_truthy(xa_proper_list_p(expr)) && al_is_sym(al_head(expr))) {
+    } else if (al_is_pair(expr) && al_truthy(xa_asm_proper_list_p(expr)) && al_is_sym(al_head(expr))) {
       return xa_norm_type_validate_app(
         expr,
         intarg,
@@ -4034,7 +4013,7 @@ using XaCompAnaPairList = std::vector<std::pair<A, B>>;
     } else {
       [[maybe_unused]] const auto _ub = xa_type_unique_base(expr);
       return xa_norm_type_validate_core(
-        xa_push_targs_tag(al_reverse(args), true, rem),
+        xa_air_opt_kd_add_ref_aliases(al_reverse(args), true, rem),
         stbl,
         isstypes,
         tpset,
@@ -4049,7 +4028,7 @@ using XaCompAnaPairList = std::vector<std::pair<A, B>>;
       throw std::runtime_error(al_str(al_cat("Type error: Type ", al_cat(hs, al_cat(" expects ", al_cat(al_str(want), al_cat((al_equal(want, int64_t{1}) ? " type argument, got " : " type arguments, got "), al_str(got))))))));
     } else {
       return xa_norm_type_validate_core(
-        xa_push_targs_tag(al_reverse(args), true, rem),
+        xa_air_opt_kd_add_ref_aliases(al_reverse(args), true, rem),
         stbl,
         isstypes,
         tpset,
@@ -4075,7 +4054,7 @@ using XaCompAnaPairList = std::vector<std::pair<A, B>>;
         throw std::runtime_error(al_str(al_cat("Type error: Type ", al_cat(hs, al_cat(" expects 1 type argument, got ", al_str(got))))));
       } else {
         return xa_norm_type_validate_core(
-          xa_push_targs_tag(al_reverse(args), true, rem),
+          xa_air_opt_kd_add_ref_aliases(al_reverse(args), true, rem),
           stbl,
           isstypes,
           tpset,
@@ -4092,7 +4071,7 @@ using XaCompAnaPairList = std::vector<std::pair<A, B>>;
         throw std::runtime_error(al_str("Type error: union type or cannot contain only nil"));
       } else {
         return xa_norm_type_validate_core(
-          xa_push_targs_tag(al_reverse(nn), true, rem),
+          xa_air_opt_kd_add_ref_aliases(al_reverse(nn), true, rem),
           stbl,
           isstypes,
           tpset,
@@ -4106,7 +4085,7 @@ using XaCompAnaPairList = std::vector<std::pair<A, B>>;
         throw std::runtime_error(al_str(al_cat("Type error: Type ", al_cat(hs, al_cat(" expects 2 type arguments, got ", al_str(got))))));
       } else {
         return xa_norm_type_validate_core(
-          xa_push_targs_tag(al_reverse(args), true, rem),
+          xa_air_opt_kd_add_ref_aliases(al_reverse(args), true, rem),
           stbl,
           isstypes,
           tpset,
@@ -4122,7 +4101,7 @@ using XaCompAnaPairList = std::vector<std::pair<A, B>>;
         throw std::runtime_error(al_str(al_cat("Type error: (values ...) is only allowed as a return type, got ", al_format_sexp(expr))));
       } else {
         return xa_norm_type_validate_core(
-          xa_push_targs_tag(al_reverse(args), true, rem),
+          xa_air_opt_kd_add_ref_aliases(al_reverse(args), true, rem),
           stbl,
           isstypes,
           tpset,
@@ -4136,7 +4115,7 @@ using XaCompAnaPairList = std::vector<std::pair<A, B>>;
         throw std::runtime_error(al_str("Type error: tuple expects at least 1 type argument"));
       } else {
         return xa_norm_type_validate_core(
-          xa_push_targs_tag(al_reverse(args), true, rem),
+          xa_air_opt_kd_add_ref_aliases(al_reverse(args), true, rem),
           stbl,
           isstypes,
           tpset,
@@ -4147,12 +4126,12 @@ using XaCompAnaPairList = std::vector<std::pair<A, B>>;
       }
     } else if (al_equal(hs, "fn")) {
       if (((!(al_equal(got, int64_t{2}))) && (!(al_equal(got, int64_t{3})))) ||
-        al_is_null(xa_proper_list_p(al_head(args)))) {
+        al_is_null(xa_asm_proper_list_p(al_head(args)))) {
         throw std::runtime_error(al_str("Type error: invalid fn type specifier"));
       } else {
         [[maybe_unused]] const auto _eff = al_if(al_equal(got, int64_t{3}), [&]() { return xa_parse_fn_type_eff(al_nth(int64_t{2}, args), nullptr, nullptr); }, [&]() { return nullptr; });
         return xa_norm_type_validate_core(
-          xa_push_targs_tag(
+          xa_air_opt_kd_add_ref_aliases(
             al_reverse(al_head(args)),
             true,
             al_cons(al_cons(al_nth(int64_t{1}, args), al_sym("fnret")), rem)
@@ -4175,7 +4154,7 @@ using XaCompAnaPairList = std::vector<std::pair<A, B>>;
         throw std::runtime_error(al_str(al_cat("Type error: associated type ", al_cat(hs, al_cat(" expects ", al_cat(al_str(aar), al_cat((al_equal(aar, int64_t{1}) ? " type argument, got " : " type arguments, got "), al_str(got))))))));
       } else {
         return xa_norm_type_validate_core(
-          xa_push_targs_tag(al_reverse(args), true, rem),
+          xa_air_opt_kd_add_ref_aliases(al_reverse(args), true, rem),
           stbl,
           isstypes,
           tpset,
@@ -4188,7 +4167,7 @@ using XaCompAnaPairList = std::vector<std::pair<A, B>>;
       throw std::runtime_error(al_str(al_cat("Type error: Type ", al_cat(hs, al_cat(" expects 0 type arguments, got ", al_str(got))))));
     } else if (al_truthy(partial)) {
       return xa_norm_type_validate_core(
-        xa_push_targs_tag(al_reverse(args), true, rem),
+        xa_air_opt_kd_add_ref_aliases(al_reverse(args), true, rem),
         stbl,
         isstypes,
         tpset,
@@ -4205,7 +4184,7 @@ using XaCompAnaPairList = std::vector<std::pair<A, B>>;
       throw std::runtime_error(al_str(al_cat("Type error: Type ", al_cat(hs, al_cat(" expects ", al_cat(al_str(want), al_cat((al_equal(want, int64_t{1}) ? " type argument, got " : " type arguments, got "), al_str(got))))))));
     } else {
       return xa_norm_type_validate_core(
-        xa_push_targs_tag(al_reverse(args), true, rem),
+        xa_air_opt_kd_add_ref_aliases(al_reverse(args), true, rem),
         stbl,
         isstypes,
         tpset,
@@ -4233,7 +4212,7 @@ using XaCompAnaPairList = std::vector<std::pair<A, B>>;
     throw std::runtime_error(al_str(al_cat("Type error: row variable ", al_cat(rv, " is not declared in the header"))));
   } else {
     return xa_norm_type_validate_core(
-      xa_push_targs_tag(al_reverse(xa_rec_raw_field_types(expr)), true, rem),
+      xa_air_opt_kd_add_ref_aliases(al_reverse(xa_rec_raw_field_types(expr)), true, rem),
       stbl,
       isstypes,
       tpset,
@@ -4297,17 +4276,6 @@ using XaCompAnaPairList = std::vector<std::pair<A, B>>;
   return (al_equal(c, int64_t{0}) || al_equal(c, "any") || al_equal(c, "bool"));
 }
 
-/// Tail-recursive membership test deduplicating normalized union members by structural equality.
-[[nodiscard]] AlVal xa_norm_desc_member_p(auto c, auto xs) {
-  if (al_is_null(xs)) {
-    return nullptr;
-  } else if (al_equal(al_head(xs), c)) {
-    return true;
-  } else {
-    return xa_norm_desc_member_p(c, al_tail(xs));
-  }
-}
-
 /// Prepends one normalized member to a union accumulator `(reversed-members . nullable-flag)`, flattening
 /// nested `(or ...)` / `(opt ...)` descriptors, hoisting `"opt:<inner>"` nullability, and skipping duplicates.
 [[nodiscard]] AlVal xa_norm_or_add(auto c, auto acc) {
@@ -4317,7 +4285,7 @@ using XaCompAnaPairList = std::vector<std::pair<A, B>>;
     return xa_norm_or_add(al_tail(c), al_cons(al_head(acc), true));
   } else if (al_is_str(c) && al_truthy(xa_typ_is_opt_p(c))) {
     return xa_norm_or_add(xa_typ_opt_inner(c), al_cons(al_head(acc), true));
-  } else if (al_truthy(xa_norm_desc_member_p(c, al_head(acc)))) {
+  } else if (al_truthy(xa_air_h2l_bce_mem_p(c, al_head(acc)))) {
     return acc;
   } else {
     return al_cons(al_cons(c, al_head(acc)), al_tail(acc));

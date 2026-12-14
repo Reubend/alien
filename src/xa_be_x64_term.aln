@@ -670,7 +670,7 @@
         (let* ((args (xa-air-inst-args ins))
                (a1 (if (and (pairp args) (pairp (cdr args))) (nth 1 args) nil))
                (m (if (and (pairp a1) (eq (xa-air-v-op-tag a1) 'imm-i)) (xa-air-v-op-arg1 a1) nil))
-               (dty (str (xa-air-v-dst-type (car dsts))))
+               (dty (str (xa-air-v-param-type (car dsts))))
                (lim (cond
                       ((or (equal dty "i64") (equal dty "i32") (equal dty "i16")) span)
                       ((equal dty "i8") (if (< span 128) span 128))
@@ -1027,7 +1027,7 @@
             (not (equal (xa-be-x64-use-cnt use-cnt-m (car tk)) 1))
             (not (and (pairp pdsts) (null (cdr pdsts))
                       (equal (xa-air-v-dst-name (car pdsts)) (car tk))
-                      (xa-be-x64-w64-p (str (xa-air-v-dst-type (car pdsts)))))))
+                      (xa-be-x64-w64-p (str (xa-air-v-param-type (car pdsts)))))))
       nil
       (let* ((k (cdr tk))
              (pargs (xa-air-inst-args prev-ins))
@@ -1071,7 +1071,7 @@
           (let ((pdsts (xa-air-inst-dsts prev-ins)))
             (if (not (and (pairp pdsts) (null (cdr pdsts))
                           (equal (xa-air-v-dst-name (car pdsts)) tname)
-                          (xa-be-x64-w64-p (str (xa-air-v-dst-type (car pdsts))))))
+                          (xa-be-x64-w64-p (str (xa-air-v-param-type (car pdsts))))))
               nil
               (let* ((pargs (xa-air-inst-args prev-ins))
                      (p0 (nth 0 pargs))
@@ -1330,13 +1330,6 @@
                      (nth 0 largs) (nth 1 largs) loc-map vmap fr data-map st)))
          (xa-be-x64-emit-cc-br cc bid tbref fbref next-bid air-fn ctx st1))))))
 
-;; Return true if any block in `blks` carries the `"handler"` attribute (local `xa-try` catch landing pad).
-(def xa-be-x64-fn-has-handler-p (blks i n)
-  (cond
-    ((fx>= i n) nil)
-    ((xa-air-v-has-attr-p (xa-air-blk-attrs (xa-air-v-blk-at blks i)) "handler") t)
-    (t (xa-be-x64-fn-has-handler-p blks (fx+ i 1) n))))
-
 ;; Nil-fill counted GC spill slots `s .. lim - 1` inside a cold noreturn `(trap user ...)` block after staging
 ;; its `argv` so `xa-gcd-run` kills those slots locally instead of nil-filling them in the hot function prologue.
 (def xa-be-x64-emit-nil-gc-range (s lim st)
@@ -1526,7 +1519,7 @@
               (st2 (if (and (fx> argc 0) (xa-be-x64-fr-counted-p fr)
                             (xa-cmod-o2-p (nth 2 st1)) (fx<= (xa-be-x64-fr-n-tot fr) 50)
                             (let ((fblks (xa-air-fn-blocks air-fn)))
-                              (not (xa-be-x64-fn-has-handler-p fblks 0 (xa-air-v-nblks fblks)))))
+                              (not (xa-air-ra-blocks-have-handler-p fblks 0 (xa-air-v-nblks fblks)))))
                      (xa-be-x64-emit-nil-gc-range (xa-list-len (xa-be-x64-fr-saved-roots fr))
                        (xa-be-x64-fr-stage-start fr) st1)
                      st1)))
@@ -1603,14 +1596,14 @@
               nil
               (let* ((ld0 (car d0s))
                      (vname (xa-air-v-dst-name ld0))
-                     (dty0 (str (xa-air-v-dst-type ld0)))
+                     (dty0 (str (xa-air-v-param-type ld0)))
                      (args0 (xa-air-inst-args ins0))
                      (has-ty0 (and (pairp args0) (eq (xa-air-v-op-tag (car args0)) 'imm-type)))
                      (mty0 (if has-ty0 (str (xa-air-v-op-arg1 (car args0))) dty0))
                      (args1 (xa-air-inst-args ins1))
                      (has-ty1 (and (pairp args1) (eq (xa-air-v-op-tag (car args1)) 'imm-type)))
                      (src1 (if has-ty1 (nth 1 args1) (car args1)))
-                     (dty1 (str (xa-air-v-dst-type (car d1s)))))
+                     (dty1 (str (xa-air-v-param-type (car d1s)))))
                 (if (and (equal (xa-be-x64-use-cnt use-cnt-m vname) 1)
                          (eq (xa-air-v-op-tag src1) 'var)
                          (equal (xa-air-v-op-arg1 src1) vname)
@@ -1713,7 +1706,7 @@
          (fr (at ctx 4)))
     (cond
       ((and shl-p (pairp d0s) (null (cdr d0s))
-            (xa-be-x64-w64-p (str (xa-air-v-dst-type (car d0s)))))
+            (xa-be-x64-w64-p (str (xa-air-v-param-type (car d0s)))))
        (let* ((sname (xa-air-v-dst-name (car d0s)))
               (a0s (xa-air-inst-args ins0))
               (op-idx (nth 0 a0s))
@@ -1729,7 +1722,7 @@
                   (d1s (xa-air-inst-dsts ins1)))
              (if (not (and (or (equal op1 "l.add") (equal op1 "l.ptr.add"))
                            (pairp d1s) (null (cdr d1s))
-                           (xa-be-x64-w64-p (str (xa-air-v-dst-type (car d1s))))))
+                           (xa-be-x64-w64-p (str (xa-air-v-param-type (car d1s))))))
                nil
                (let* ((a1s (xa-air-inst-args ins1))
                       (x0 (nth 0 a1s))
@@ -1757,7 +1750,7 @@
                                    (xa-be-x64-store-gpr p-xloc rd)))))))))))))
       ((and (not shl-p)
             (pairp d0s) (null (cdr d0s))
-            (xa-be-x64-w64-p (str (xa-air-v-dst-type (car d0s)))))
+            (xa-be-x64-w64-p (str (xa-air-v-param-type (car d0s)))))
        (let* ((pname (xa-air-v-dst-name (car d0s)))
               (a0s (xa-air-inst-args ins0))
               (g0 (xa-be-x64-sel-op-gpr (nth 0 a0s) loc-map vmap fr))
@@ -1800,7 +1793,7 @@
       ((or (equal op "l.load") (equal op "l.load.imm"))
        (let* ((dsts (xa-air-inst-dsts ins))
               (d0 (car dsts))
-              (dty (str (xa-air-v-dst-type d0)))
+              (dty (str (xa-air-v-param-type d0)))
               (mty (if has-ty (str (xa-air-v-op-arg1 (car args))) dty)))
          (cond
            ((and (or (fx= k 3) (fx= k 0)) (xa-be-x64-w64-p mty) (xa-be-x64-w64-p dty))
@@ -1922,8 +1915,8 @@
       (let ((d0s (xa-air-inst-dsts ins0))
             (d1s (xa-air-inst-dsts ins1)))
         (if (not (and (pairp d0s) (null (cdr d0s)) (pairp d1s) (null (cdr d1s))
-                      (xa-be-x64-w64-p (str (xa-air-v-dst-type (car d0s))))
-                      (xa-be-x64-w64-p (str (xa-air-v-dst-type (car d1s))))))
+                      (xa-be-x64-w64-p (str (xa-air-v-param-type (car d0s))))
+                      (xa-be-x64-w64-p (str (xa-air-v-param-type (car d1s))))))
           nil
           (let* ((a0s (xa-air-inst-args ins0))
                  (a1s (xa-air-inst-args ins1))
@@ -2012,7 +2005,7 @@
          (let* ((zd0 (car (xa-air-inst-dsts ins1)))
                 (zext-p (eq lek 'zext))
                 (zd0-xloc (xa-be-x64-vreg-loc (xa-air-v-dst-name zd0) (at ctx 2) (at ctx 3) (at ctx 4)))
-                (dty0 (xa-air-v-dst-type (car (xa-air-inst-dsts ins))))
+                (dty0 (xa-air-v-param-type (car (xa-air-inst-dsts ins))))
                 (st1 (if (equal opstr "l.loadx")
                        (xa-be-x64-emit-loadx-ex zd0-xloc (xa-air-inst-args ins) dty0 zext-p
                          (at ctx 2) (at ctx 3) (at ctx 4) (at ctx 1) st)
@@ -2079,13 +2072,13 @@
                     (pairp src1) (eq (xa-air-v-op-tag src1) 'var)
                     (equal (xa-air-v-op-arg1 src1) (xa-air-v-dst-name (car d0s)))
                     (equal (xa-be-x64-use-cnt (at ctx 8) (xa-air-v-dst-name (car d0s))) 1)
-                    (fx= (xa-be-x64-v-bytes (xa-air-v-dst-type (car d0s))) 16)
-                    (fx= (xa-be-x64-v-bytes (xa-air-v-dst-type (car d1s))) 32)))
+                    (fx= (xa-be-x64-v-bytes (xa-air-v-param-type (car d0s))) 16)
+                    (fx= (xa-be-x64-v-bytes (xa-air-v-param-type (car d1s))) 32)))
         nil
         (let* ((loc-map (at ctx 2))
                (vmap (at ctx 3))
                (fr (at ctx 4))
-               (opc (if (equal (nth 0 (xa-be-x64-vec-info (xa-air-v-dst-type (car d1s)))) "f64") 134 171))
+               (opc (if (equal (nth 0 (xa-be-x64-vec-info (xa-air-v-param-type (car d1s)))) "f64") 134 171))
                (dx (xa-be-x64-op-xmm-id (xa-be-x64-vreg-loc (xa-air-v-dst-name (car d1s)) loc-map vmap fr)))
                (ad (if (fx< dx 0) nil (xa-be-x64-v-addr (nth 0 rem0) (nth 1 rem0) (cdr (cdr rem0)) loc-map vmap fr st))))
           (if (null ad) nil (xa-be-x64-emit (list opc dx (nth 0 ad) (nth 1 ad)) (nth 2 ad))))))))
@@ -2492,13 +2485,13 @@
      (if (and (xa-be-x64-chk-reg-p (nth 1 ins)) (xa-be-x64-chk-reg-p (nth 2 ins))) errs
        (cons (cat "invalid reg operand at #" (str idx)) errs)))
     ((235 236)
-     (if (and (xa-proper-list-p ins) (fx= (xa-list-len ins) 2) (xa-be-x64-chk-reg-p (nth 1 ins))) errs
+     (if (and (xa-asm-proper-list-p ins) (fx= (xa-list-len ins) 2) (xa-be-x64-chk-reg-p (nth 1 ins))) errs
        (cons (cat "invalid rdrand/rdseed operand at #" (str idx)) errs)))
     ((227 228 229 230 231 232 233 234 237 243 244)
-     (if (and (xa-proper-list-p ins) (fx= (xa-list-len ins) 1)) errs
+     (if (and (xa-asm-proper-list-p ins) (fx= (xa-list-len ins) 1)) errs
        (cons (cat "unexpected operand on 0-arg ISA op at #" (str idx)) errs)))
     ((215 216 217 218 219 220 221 222 223 224 225 226)
-     (if (and (xa-proper-list-p ins) (fx= (xa-list-len ins) (case op ((215 216 221 223 226) 4) (else 3)))
+     (if (and (xa-asm-proper-list-p ins) (fx= (xa-list-len ins) (case op ((215 216 221 223 226) 4) (else 3)))
               (not (f64p (nth 1 ins))) (xa-be-x64-chk-reg-p (nth 1 ins))
               (or (fx= op 220) (and (not (f64p (nth 2 ins))) (xa-be-x64-chk-reg-p (nth 2 ins))))
               (case op
@@ -2510,7 +2503,7 @@
      (if (and (xa-be-x64-chk-reg-p (nth 1 ins)) (xa-be-x64-chk-reg-p (nth 2 ins))
               (numberp (nth 3 ins)) (not (f64p (nth 3 ins))) (>= (nth 3 ins) 0) (<= (nth 3 ins) 255))
        errs (cons (cat "invalid xxi imm8 operand at #" (str idx)) errs)))
-    (261 (if (and (xa-proper-list-p ins) (fx= (xa-list-len ins) 4) (not (f64p (nth 1 ins))) (xa-be-x64-chk-reg-p (nth 1 ins)) (not (f64p (nth 2 ins))) (xa-be-x64-chk-reg-p (nth 2 ins)) (numberp (nth 3 ins)) (not (f64p (nth 3 ins))) (xa-be-x64-i32-fits (nth 3 ins))) errs (cons (cat "invalid movsxd-rm32 operand at #" (str idx)) errs)))
+    (261 (if (and (xa-asm-proper-list-p ins) (fx= (xa-list-len ins) 4) (not (f64p (nth 1 ins))) (xa-be-x64-chk-reg-p (nth 1 ins)) (not (f64p (nth 2 ins))) (xa-be-x64-chk-reg-p (nth 2 ins)) (numberp (nth 3 ins)) (not (f64p (nth 3 ins))) (xa-be-x64-i32-fits (nth 3 ins))) errs (cons (cat "invalid movsxd-rm32 operand at #" (str idx)) errs)))
     ((2 14 38 81 95 97 114 135 143 245 106 111 121 126 127 134 171)
      (if (and (xa-be-x64-chk-reg-p (nth 1 ins)) (xa-be-x64-chk-reg-p (nth 2 ins)) (numberp (nth 3 ins))) errs
        (cons (cat "invalid mem load operand at #" (str idx)) errs)))
@@ -2821,15 +2814,15 @@
         ((and (fx< smin 0) (fx= op 142) (fx= (nth 1 ins) 5) (not (null ks))
               (let ((off (nth 2 ins)))
                 (and (or (fx= off -8) (and (fx< off -8) (fx>= off smin)))
-                     (equal (xa-be-x64-peep-al-get off ks) (nth 3 ins)))))
+                     (equal (xa-air-ra-alist-get-int off ks) (nth 3 ins)))))
          (xa-be-x64-up-walk r1 smin ks sm acc))
         ((and (fx< smin 0) (fx= op 2) (fx= (nth 2 ins) 5) (fx< (nth 3 ins) -8) (fx>= (nth 3 ins) smin)
               (not (fx= (nth 1 ins) 4)) (not (fx= (nth 1 ins) 5))
-              (or (and (not (null ks)) (numberp (xa-be-x64-peep-al-get (nth 3 ins) ks)))
-                  (and (not (null sm)) (not (null (xa-be-x64-peep-al-get (nth 3 ins) sm))))))
+              (or (and (not (null ks)) (numberp (xa-air-ra-alist-get-int (nth 3 ins) ks)))
+                  (and (not (null sm)) (not (null (xa-air-ra-alist-get-int (nth 3 ins) sm))))))
          (let* ((d (nth 1 ins)) (off (nth 3 ins))
-                (kv (if (null ks) nil (xa-be-x64-peep-al-get off ks)))
-                (sr (if (numberp kv) nil (xa-be-x64-peep-al-get off sm))))
+                (kv (if (null ks) nil (xa-air-ra-alist-get-int off ks)))
+                (sr (if (numberp kv) nil (xa-air-ra-alist-get-int off sm))))
            (cond
              ((numberp kv) (xa-be-x64-up-walk r1 smin ks (if (null sm) nil (xa-be-x64-peep-al-del-slot-reg d sm nil)) (cons (list 4 d kv) acc)))
              ((fx= sr d) (xa-be-x64-up-walk r1 smin ks sm acc))

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 175 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 170 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -193,14 +193,6 @@ def xa_mod_trait_method_names(ms, mname, acc):
             if (symbolp(mh) and (not (mh is None)))
             else acc
         ))
-
-# Registers a module trait and its methods in the module definition table, so they are qualified, exported,
-# kept private and imported exactly as the module's functions and types are.
-def xa_mod_add_trait_defs(names, defmap):
-    if (names is None):
-        return defmap
-    else:
-        return xa_mod_add_trait_defs(tail(names), xa_avl_put(head(names), True, defmap))
 
 # Maps each trait a module declares to its method names, so `(export Ord)` exports the trait's methods with it.
 def xa_mod_trait_exp_map(body, mname, acc):
@@ -397,7 +389,7 @@ def xa_mod_prescan_mod_exptyps(forms, acc):
             al_equal(string_downcase(str(head(f))), "module") and
             pairp(tail(f)) and
             symbolp(nth(1, f)) and
-            al_truthy(xa_proper_list_p(f))):
+            al_truthy(xa_asm_proper_list_p(f))):
             mname = string_downcase(str(nth(1, f)))
             if (al_truthy(xa_mod_valid_name_p(mname)) and (xa_avl_get(mname, acc) is None)):
                 body = tail(tail(f))
@@ -426,7 +418,7 @@ def xa_mod_scan_imp_opts(opts, hasas, hasonly, onlyset):
                 else:
                     return [True, None, None]
             elif al_equal(ks, ":only"):
-                if (pairp(tail(opts)) and al_truthy(xa_proper_list_p(nth(1, opts)))):
+                if (pairp(tail(opts)) and al_truthy(xa_asm_proper_list_p(nth(1, opts)))):
                     return xa_mod_scan_imp_opts(tail(tail(opts)), hasas, True, xa_mod_prescan_exp_syms(nth(1, opts), onlyset))
                 else:
                     return [True, None, None]
@@ -447,7 +439,7 @@ def xa_mod_put_imp_tdecls(ks, typmap, hasonly, onlyset, stbl):
 
 # Updates a module body's field-type declaration table when an unqualified `(import mod ...)` brings types in scope.
 def xa_mod_scan_imp_decls(impform, mod_exptyps, decls):
-    if (al_truthy(xa_proper_list_p(impform)) and pairp(tail(impform)) and symbolp(nth(1, impform))):
+    if (al_truthy(xa_asm_proper_list_p(impform)) and pairp(tail(impform)) and symbolp(nth(1, impform))):
         tname = string_downcase(str(nth(1, impform)))
         mhit = xa_avl_get(tname, mod_exptyps)
         if (mhit is None):
@@ -479,7 +471,7 @@ def xa_mod_scan_body(body, mname, exps, defmap, typmap, adtset, field_decls, mod
             elif al_equal(hn, "import"):
                 return xa_mod_scan_body(tail(body), mname, exps, defmap, typmap, adtset, xa_mod_scan_imp_decls(f, mod_exptyps, field_decls), mod_exptyps)
             elif al_equal(hn, "export"):
-                if (xa_proper_list_p(f) is None):
+                if (xa_asm_proper_list_p(f) is None):
                     raise RuntimeError(("Module error: invalid export form in module " + mname))
                 else:
                     return xa_mod_scan_body(tail(body), mname, xa_mod_add_exports_loop(tail(f), mname, exps), defmap, typmap, adtset, field_decls, mod_exptyps)
@@ -512,7 +504,11 @@ def xa_mod_scan_body(body, mname, exps, defmap, typmap, adtset, field_decls, mod
                         else True
                     )
                     _bchk = xa_mod_chk_type_name(sname, mname)
-                    _pchk = (True if al_truthy(xa_proper_list_p(f)) else raise_err("Struct error: malformed struct form"))
+                    _pchk = (
+                        True
+                        if al_truthy(xa_asm_proper_list_p(f))
+                        else raise_err("Struct error: malformed struct form")
+                    )
                     mp = xa_split_mod_prefix(sname)
                     tpset = xa_str_list_to_avl(nth(2, hinfo), None)
                     stbl = xa_mod_put_tdecls(xa_avl_keys_stk([typmap], None), typmap, field_decls)
@@ -541,7 +537,7 @@ def xa_mod_scan_body(body, mname, exps, defmap, typmap, adtset, field_decls, mod
                     res = xa_mod_add_data_vars(tname, tail(tail(f)), d0, adtset, mname)
                     return xa_mod_scan_body(tail(body), mname, exps, head(res), xa_avl_put(tname, nth(1, hinfo), typmap), tail(res), field_decls, mod_exptyps)
             elif al_equal(hn, "type"):
-                if ((xa_proper_list_p(f) is None) or (not al_equal(xa_list_len(f), 3))):
+                if ((xa_asm_proper_list_p(f) is None) or (not al_equal(xa_list_len(f), 3))):
                     raise RuntimeError("Type error: expected (type Name Target)")
                 else:
                     hinfo = xa_parse_type_hdr(nth(1, f), "Type error")
@@ -554,7 +550,10 @@ def xa_mod_scan_body(body, mname, exps, defmap, typmap, adtset, field_decls, mod
                     _bchk = xa_mod_chk_type_name(tname, mname)
                     return xa_mod_scan_body(tail(body), mname, exps, xa_avl_put(tname, True, defmap), xa_avl_put(tname, nth(1, hinfo), typmap), adtset, field_decls, mod_exptyps)
             elif al_equal(hn, "trait"):
-                return xa_mod_scan_body(tail(body), mname, exps, xa_mod_add_trait_defs(cons(xa_mod_trait_decl_name(f, mname), xa_mod_trait_method_names(tail(tail(f)), mname, None)), defmap), xa_trat_mod_assoc_types(f, typmap), adtset, field_decls, mod_exptyps)
+                return xa_mod_scan_body(tail(body), mname, exps, xa_str_list_to_avl(
+                    cons(xa_mod_trait_decl_name(f, mname), xa_mod_trait_method_names(tail(tail(f)), mname, None)),
+                    defmap
+                ), xa_trat_mod_assoc_types(f, typmap), adtset, field_decls, mod_exptyps)
             else:
                 return xa_mod_scan_body(tail(body), mname, exps, defmap, typmap, adtset, field_decls, mod_exptyps)
         else:
@@ -595,7 +594,7 @@ def xa_mod_collect_loop(forms, modmap, topdefs, toptypes, topadt, global_decls, 
         if (pairp(f) and symbolp(head(f))):
             hn = string_downcase(str(head(f)))
             if al_equal(hn, "module"):
-                if ((xa_proper_list_p(f) is None) or (pairp(tail(f)) is None) or (symbolp(nth(1, f)) is None)):
+                if ((xa_asm_proper_list_p(f) is None) or (pairp(tail(f)) is None) or (symbolp(nth(1, f)) is None)):
                     raise RuntimeError("Module error: expected (module name ...)")
                 else:
                     mname = string_downcase(str(nth(1, f)))
@@ -647,7 +646,7 @@ def xa_mod_collect_loop(forms, modmap, topdefs, toptypes, topadt, global_decls, 
                 res = xa_mod_add_data_vars(tname, tail(tail(f)), topdefs, topadt, "")
                 return xa_mod_collect_loop(tail(forms), modmap, head(res), xa_avl_put(tname, nth(1, hinfo), toptypes), tail(res), global_decls, mod_exptyps)
             elif al_equal(hn, "type"):
-                if ((xa_proper_list_p(f) is None) or (not al_equal(xa_list_len(f), 3))):
+                if ((xa_asm_proper_list_p(f) is None) or (not al_equal(xa_list_len(f), 3))):
                     raise RuntimeError("Type error: expected (type Name Target)")
                 else:
                     hinfo = xa_parse_type_hdr(nth(1, f), "Type error")
@@ -697,7 +696,9 @@ def xa_mod_parse_imp_opts(opts, tname, expmap, alias, onlyset, hasonly):
                     else:
                         return xa_mod_parse_imp_opts(tail(tail(opts)), tname, expmap, al, onlyset, hasonly)
             elif al_equal(ks, ":only"):
-                if (al_truthy(hasonly) or (pairp(tail(opts)) is None) or (xa_proper_list_p(nth(1, opts)) is None)):
+                if (al_truthy(hasonly) or
+                    (pairp(tail(opts)) is None) or
+                    (xa_asm_proper_list_p(nth(1, opts)) is None)):
                     raise RuntimeError(("Module error: invalid :only option in import of " + tname))
                 else:
                     os = xa_mod_parse_only_list(nth(1, opts), tname, expmap, None)
@@ -724,13 +725,6 @@ def xa_mod_bind_unqual_keys(keys, tname, curmod, localdefs, unqual, macset, part
             else:
                 return xa_mod_bind_unqual_keys(tail(keys), tname, curmod, localdefs, xa_avl_put(k, cons(tname, nq), unqual), macset, partial)
 
-# Copies all keys from an AVL set `ks` into `dst` (used to union repeated `:as` `:only` import sets).
-def xa_mod_avl_union(ks, dst):
-    if (ks is None):
-        return dst
-    else:
-        return xa_mod_avl_union(tail(ks), xa_avl_put(head(ks), True, dst))
-
 # Parses `:as <alias>` and `:only (...)` options on a deferred Phase-1 sibling `(import ...)` without validating export membership yet.
 def xa_mod_parse_deferred_imp_opts(opts, tname, alias, hasonly):
     if (opts is None):
@@ -753,7 +747,9 @@ def xa_mod_parse_deferred_imp_opts(opts, tname, alias, hasonly):
                     else:
                         return xa_mod_parse_deferred_imp_opts(tail(tail(opts)), tname, al, hasonly)
             elif al_equal(ks, ":only"):
-                if (al_truthy(hasonly) or (pairp(tail(opts)) is None) or (xa_proper_list_p(nth(1, opts)) is None)):
+                if (al_truthy(hasonly) or
+                    (pairp(tail(opts)) is None) or
+                    (xa_asm_proper_list_p(nth(1, opts)) is None)):
                     raise RuntimeError(("Module error: invalid :only option in import of " + tname))
                 else:
                     return xa_mod_parse_deferred_imp_opts(tail(tail(opts)), tname, alias, True)
@@ -763,7 +759,7 @@ def xa_mod_parse_deferred_imp_opts(opts, tname, alias, hasonly):
 # Processes one `(import mod [:as alias] [:only ...])` form, validating module existence and updating
 # alias/unqualified maps.
 def xa_mod_process_import(impform, curmod, localdefs, unqual, aliases, modmap, partial):
-    if ((xa_proper_list_p(impform) is None) or
+    if ((xa_asm_proper_list_p(impform) is None) or
         (pairp(tail(impform)) is None) or
         (symbolp(nth(1, impform)) is None)):
         raise RuntimeError("Module error: invalid import declaration")
@@ -803,7 +799,7 @@ def xa_mod_process_import(impform, curmod, localdefs, unqual, aliases, modmap, p
                     mqallowed = (
                         qallowed
                         if (aprev is None)
-                        else xa_mod_avl_union(xa_avl_keys_stk([nth(1, tail(aprev))], None), qallowed)
+                        else xa_str_list_to_avl(xa_avl_keys_stk([nth(1, tail(aprev))], None), qallowed)
                     )
                     naliases = xa_avl_put(apfx, [tname, mqallowed, expmap], aliases)
                     if (alias is None):
@@ -957,7 +953,7 @@ def xa_mod_rw_type_eval(texpr, tpset, env, kstk):
         pairp(tail(texpr)) and
         (tail(tail(texpr)) is None)):
         return xa_mod_rw_type_cont([head(texpr), xa_mod_rw_dyn_spec(nth(1, texpr), tpset, env)], tpset, env, kstk)
-    elif (pairp(texpr) and al_truthy(xa_proper_list_p(texpr))):
+    elif (pairp(texpr) and al_truthy(xa_asm_proper_list_p(texpr))):
         return xa_mod_rw_type_list(texpr, tpset, env, kstk)
     else:
         return xa_mod_rw_type_cont(texpr, tpset, env, kstk)
@@ -967,7 +963,7 @@ def xa_mod_rw_type_eval(texpr, tpset, env, kstk):
 def xa_mod_rw_dyn_spec(spec, tpset, env):
     if symbolp(spec):
         return xa_mod_rw_sym(spec, None, None, env)
-    elif (pairp(spec) and al_truthy(xa_proper_list_p(spec)) and symbolp(head(spec))):
+    elif (pairp(spec) and al_truthy(xa_asm_proper_list_p(spec)) and symbolp(head(spec))):
         return cons(xa_mod_rw_sym(head(spec), None, None, env), xa_mod_rw_type_all(tail(spec), tpset, env, None))
     else:
         return spec
@@ -1056,7 +1052,7 @@ def xa_mod_rw_rec_items(items, tpset, env, lex, acc):
         return xa_rev_prepend(acc, items)
     else:
         a = head(items)
-        n = (xa_list_len(a) if (pairp(a) and al_truthy(xa_proper_list_p(a))) else 0)
+        n = (xa_list_len(a) if (pairp(a) and al_truthy(xa_asm_proper_list_p(a))) else 0)
         return xa_mod_rw_rec_items(tail(items), tpset, env, lex, cons(
             ([xa_mod_rw_type_eval(head(a), tpset, env, None), xa_mod_rw_type_lex(nth(1, a), tpset, env, lex)] if al_equal(n, 2) else ([
                 xa_mod_rw_type_eval(head(a), tpset, env, None),
@@ -1074,7 +1070,7 @@ def xa_mod_rspec_shape_p(texpr):
             (
                 (
                     (
-                        (xa_ref_preds_shape_p(tail(tail(texpr))) if al_truthy(xa_proper_list_p(texpr)) else None)
+                        (xa_ref_preds_shape_p(tail(tail(texpr))) if al_truthy(xa_asm_proper_list_p(texpr)) else None)
                         if pairp(tail(tail(texpr)))
                         else None
                     )
@@ -1167,7 +1163,7 @@ def xa_mod_rw_field_tail(sp, env):
 # `(,ty (i64 p (pos-p p)))` called a top-level `pos-p` at the use site.
 def xa_mtp_rtype(texpr, tpset, mlex, env, sc):
     if (pairp(texpr) and
-        al_truthy(xa_proper_list_p(texpr)) and
+        al_truthy(xa_asm_proper_list_p(texpr)) and
         al_truthy(xa_mtp_hole_p(head(texpr))) and
         al_truthy(xa_mtp_no_hole_tail_p(tail(texpr)))):
         return cons(
@@ -1177,7 +1173,7 @@ def xa_mtp_rtype(texpr, tpset, mlex, env, sc):
     elif (al_truthy(xa_mod_wrap_type_p(texpr)) and al_truthy(xa_mtp_no_hole_tail_p(tail(texpr)))):
         return cons(head(texpr), xa_mtp_wrap_types(tail(texpr), tpset, mlex, env, sc, None))
     elif (al_truthy(xa_rec_type_p(texpr)) and
-        al_truthy(xa_proper_list_p(texpr)) and
+        al_truthy(xa_asm_proper_list_p(texpr)) and
         al_truthy(xa_mtp_no_hole_tail_p(tail(texpr)))):
         return cons(head(texpr), xa_mtp_rec_items(tail(texpr), tpset, mlex, env, sc, None))
     elif (al_truthy(xa_mod_ctr_type_p(texpr, env)) and al_truthy(xa_mtp_no_hole_tail_p(tail(texpr)))):
@@ -1207,7 +1203,7 @@ def xa_mtp_hole_items(items, tpset, mlex, env, sc, acc):
         return xa_mtp_hole_items(tail(items), tpset, mlex, env, sc, cons(
             (
                 head(xa_mtp_rec_items([a], tpset, mlex, env, sc, None))
-                if (pairp(a) and al_truthy(xa_proper_list_p(a)) and (not (xa_rec_kw_name(head(a)) is None)))
+                if (pairp(a) and al_truthy(xa_asm_proper_list_p(a)) and (not (xa_rec_kw_name(head(a)) is None)))
                 else xa_mtp_rtype(a, tpset, mlex, env, sc)
             ),
             acc
@@ -1223,7 +1219,7 @@ def xa_mtp_rec_items(items, tpset, mlex, env, sc, acc):
         a = head(items)
         n = (
             xa_list_len(a)
-            if (pairp(a) and (xa_mtp_hole_p(a) is None) and al_truthy(xa_proper_list_p(a)))
+            if (pairp(a) and (xa_mtp_hole_p(a) is None) and al_truthy(xa_asm_proper_list_p(a)))
             else 0
         )
         return xa_mtp_rec_items(tail(items), tpset, mlex, env, sc, cons(
@@ -1248,7 +1244,7 @@ def xa_mod_wrap_type_p(texpr):
                 if pairp(tail(texpr))
                 else None
             )
-            if al_truthy(xa_proper_list_p(texpr))
+            if al_truthy(xa_asm_proper_list_p(texpr))
             else None
         )
         if pairp(texpr)
@@ -1313,7 +1309,7 @@ def xa_mod_pat_eval(pat, headp, env, pvars, kstk):
             hn = string_downcase(str(hd))
             if (al_equal(hn, "quote") or al_equal(hn, "__xa_vec_lit")):
                 return xa_mod_pat_cont(pat, pvars, env, kstk)
-            elif (xa_proper_list_p(tail(pat)) is None):
+            elif (xa_asm_proper_list_p(tail(pat)) is None):
                 raise RuntimeError(("match: invalid or pattern" if al_equal(hn, "or") else "match: invalid pattern list"))
             else:
                 nhd = (
@@ -1756,7 +1752,7 @@ def xa_mfl_qq_loop(stk, fl, fv, acc):
             hd = head(q)
             tl = tail(q)
             if (symbolp(hd) and al_equal(string_downcase(str(hd)), "__xa_vec_lit")):
-                return xa_mfl_qq_loop(xa_chk_push_qq_list(tl, depth, rem), fl, fv, acc)
+                return xa_mfl_qq_loop(xa_ffi_push_env_exprs(tl, depth, rem), fl, fv, acc)
             elif (symbolp(hd) and
                 (al_equal(string_downcase(str(hd)), "unquote") or
                     al_equal(string_downcase(str(hd)), "unquote-splicing")) and
@@ -2048,13 +2044,6 @@ def xa_mtp_bind(x, sc):
     else:
         return sc
 
-# Reverses accumulated prefix elements onto a dotted or unquoted tail during template list rewriting.
-def xa_mtp_rev_onto(acc, tail_2):
-    if (acc is None):
-        return tail_2
-    else:
-        return xa_mtp_rev_onto(tail(acc), cons(head(acc), tail_2))
-
 # Thin dispatch helper invoking `xa-mtp-expr-tp` on a template subform with the active type-parameter set.
 def xa_mtp_sub(f, sc, mlex, env, tpset):
     return xa_mtp_expr_tp(f, sc, mlex, env, tpset)
@@ -2064,9 +2053,9 @@ def xa_mtp_list_loop(xs, sc, mlex, env, tpset, acc):
     if (xs is None):
         return reverse(acc)
     elif (pairp(xs) is None):
-        return xa_mtp_rev_onto(acc, xs)
+        return xa_obj_wasm_bs(acc, xs)
     elif al_truthy(xa_mtp_hole_p(xs)):
-        return xa_mtp_rev_onto(acc, xa_mtp_hole(xs, mlex, env))
+        return xa_obj_wasm_bs(acc, xa_mtp_hole(xs, mlex, env))
     else:
         return xa_mtp_list_loop(tail(xs), sc, mlex, env, tpset, cons(xa_mtp_sub(head(xs), sc, mlex, env, tpset), acc))
 
@@ -2090,7 +2079,7 @@ def xa_mtp_params_ok(ps):
             (pairp(p) and
                 (symbolp(head(p)) or al_truthy(xa_mtp_hole_p(head(p)))) and
                 pairp(tail(p)) and
-                al_truthy(xa_proper_list_p(p)) and
+                al_truthy(xa_asm_proper_list_p(p)) and
                 (xa_list_len(p) <= 3))):
             return xa_mtp_params_ok(tail(ps))
         else:
@@ -2134,9 +2123,9 @@ def xa_mtp_type_cont(val, tpset, mlex, env, kstk):
         if (todo is None):
             return xa_mtp_type_cont(reverse(ndone), tpset, mlex, env, rem)
         elif al_truthy(xa_mtp_hole_p(todo)):
-            return xa_mtp_type_cont(xa_mtp_rev_onto(ndone, xa_mtp_hole(todo, mlex, env)), tpset, mlex, env, rem)
+            return xa_mtp_type_cont(xa_obj_wasm_bs(ndone, xa_mtp_hole(todo, mlex, env)), tpset, mlex, env, rem)
         elif (pairp(todo) is None):
-            return xa_mtp_type_cont(xa_mtp_rev_onto(ndone, todo), tpset, mlex, env, rem)
+            return xa_mtp_type_cont(xa_obj_wasm_bs(ndone, todo), tpset, mlex, env, rem)
         else:
             return xa_mtp_type_eval(head(todo), tpset, mlex, env, cons([0, ndone, tail(todo)], rem))
 
@@ -2157,9 +2146,9 @@ def xa_mtp_params_loop(ps, sc, mlex, env, tpset, acc):
     if (ps is None):
         return reverse(acc)
     elif (pairp(ps) is None):
-        return xa_mtp_rev_onto(acc, ps)
+        return xa_obj_wasm_bs(acc, ps)
     elif al_truthy(xa_mtp_hole_p(ps)):
-        return xa_mtp_rev_onto(acc, xa_mtp_hole(ps, mlex, env))
+        return xa_obj_wasm_bs(acc, xa_mtp_hole(ps, mlex, env))
     else:
         p = head(ps)
         return xa_mtp_params_loop(tail(ps), sc, mlex, env, tpset, cons(
@@ -2212,7 +2201,7 @@ def xa_mtp_def_hdr_ok(hdr):
     elif al_truthy(xa_mtp_hole_p(hdr)):
         return True
     elif (pairp(hdr) and
-        al_truthy(xa_proper_list_p(hdr)) and
+        al_truthy(xa_asm_proper_list_p(hdr)) and
         pairp(tail(hdr)) and
         ((symbolp(head(hdr)) and (not (head(hdr) is None))) or al_truthy(xa_mtp_hole_p(head(hdr))))):
         return xa_mtp_syms_p(tail(hdr))
@@ -2348,7 +2337,7 @@ def xa_mtp_ret(rawret, sc, mlex, env, tpset):
     two = (
         (
             (pairp(tail(rawret)) and al_bool((tail(tail(rawret)) is None)))
-            if al_truthy(xa_proper_list_p(rawret))
+            if al_truthy(xa_asm_proper_list_p(rawret))
             else None
         )
         if pairp(rawret)
@@ -2371,9 +2360,9 @@ def xa_mtp_contracts_body(xs, sc, mlex, env, tpset, acc):
     if (xs is None):
         return reverse(acc)
     elif (pairp(xs) is None):
-        return xa_mtp_rev_onto(acc, xs)
+        return xa_obj_wasm_bs(acc, xs)
     elif al_truthy(xa_mtp_hole_p(xs)):
-        return xa_mtp_rev_onto(acc, xa_mtp_hole(xs, mlex, env))
+        return xa_obj_wasm_bs(acc, xa_mtp_hole(xs, mlex, env))
     else:
         f = head(xs)
         if al_truthy(xa_mtp_hole_p(f)):
@@ -2422,7 +2411,7 @@ def xa_mtp_def(f, sc, mlex, env, tpset):
     sig = (None if (shape_ok is None) else ([None, None, None, None, tail(tail(tail(f)))] if al_truthy(isdm) else xa_split_defun_sig(tail(tail(tail(f))))))
     if al_truthy(shape_ok):
         genp = (pairp(hdr) and al_bool((xa_mtp_hole_p(hdr) is None)))
-        tpset1 = (xa_str_list_to_avl(xa_mtp_tparam_names(tail(hdr), None), tpset) if al_truthy(genp) else tpset)
+        tpset1 = (xa_str_list_to_avl(xa_fev_sym_names(tail(hdr), None), tpset) if al_truthy(genp) else tpset)
         pr = xa_mtp_params(nth(2, f), sc, mlex, env, tpset1)
         bsc = tail(pr)
         nhdr = (xa_mtp_hole(hdr, mlex, env) if al_truthy(xa_mtp_hole_p(hdr)) else (cons(xa_mtp_hole(head(hdr), mlex, env), tail(hdr)) if (al_truthy(genp) and al_truthy(xa_mtp_hole_p(head(hdr)))) else hdr))
@@ -2443,13 +2432,6 @@ def xa_mtp_def(f, sc, mlex, env, tpset):
     else:
         return xa_mtp_opaque(f, mlex, env)
 
-# Lowercase names of a template def's generic type parameter symbols.
-def xa_mtp_tparam_names(tps, acc):
-    if (tps is None):
-        return reverse(acc)
-    else:
-        return xa_mtp_tparam_names(tail(tps), cons(string_downcase(str(head(tps))), acc))
-
 # Validates that a template `let`/`let*`/`par-let` binding list has recognizable binder shapes before
 # scope-aware rewriting.
 def xa_mtp_bnds_ok(bnds):
@@ -2462,7 +2444,7 @@ def xa_mtp_bnds_ok(bnds):
         if ((symbolp(b) and (not (b is None))) or
             al_truthy(xa_mtp_hole_p(b)) or
             (pairp(b) and
-                al_truthy(xa_proper_list_p(b)) and
+                al_truthy(xa_asm_proper_list_p(b)) and
                 pairp(tail(b)) and
                 (tail(tail(b)) is None) and
                 (symbolp(head(b)) or
@@ -2532,9 +2514,9 @@ def xa_mtp_cond_cls(cls, sc, mlex, env, tpset, acc):
     if (cls is None):
         return reverse(acc)
     elif (pairp(cls) is None):
-        return xa_mtp_rev_onto(acc, cls)
+        return xa_obj_wasm_bs(acc, cls)
     elif al_truthy(xa_mtp_hole_p(cls)):
-        return xa_mtp_rev_onto(acc, xa_mtp_hole(cls, mlex, env))
+        return xa_obj_wasm_bs(acc, xa_mtp_hole(cls, mlex, env))
     else:
         cl = head(cls)
         return xa_mtp_cond_cls(tail(cls), sc, mlex, env, tpset, cons(
@@ -2551,9 +2533,9 @@ def xa_mtp_case_cls(cls, sc, mlex, env, tpset, acc):
     if (cls is None):
         return reverse(acc)
     elif (pairp(cls) is None):
-        return xa_mtp_rev_onto(acc, cls)
+        return xa_obj_wasm_bs(acc, cls)
     elif al_truthy(xa_mtp_hole_p(cls)):
-        return xa_mtp_rev_onto(acc, xa_mtp_hole(cls, mlex, env))
+        return xa_obj_wasm_bs(acc, xa_mtp_hole(cls, mlex, env))
     else:
         cl = head(cls)
         return xa_mtp_case_cls(tail(cls), sc, mlex, env, tpset, cons(
@@ -2618,9 +2600,9 @@ def xa_mtp_match_cls(cls, isrecv, sc, mlex, env, tpset, acc):
     if (cls is None):
         return reverse(acc)
     elif (pairp(cls) is None):
-        return xa_mtp_rev_onto(acc, cls)
+        return xa_obj_wasm_bs(acc, cls)
     elif al_truthy(xa_mtp_hole_p(cls)):
-        return xa_mtp_rev_onto(acc, xa_mtp_hole(cls, mlex, env))
+        return xa_obj_wasm_bs(acc, xa_mtp_hole(cls, mlex, env))
     else:
         cl = head(cls)
         return xa_mtp_match_cls(tail(cls), isrecv, sc, mlex, env, tpset, cons(
@@ -2664,7 +2646,7 @@ def xa_mtp_some_form(f, is_if, sc, mlex, env, tpset):
             return cons(head(f), cons(xa_mtp_hole(spec, mlex, env), xa_mtp_list(rest, sc, mlex, env, tpset)))
         elif (pairp(spec) and
             (symbolp(head(spec)) or al_truthy(xa_mtp_hole_p(head(spec)))) and
-            al_truthy(xa_proper_list_p(spec)) and
+            al_truthy(xa_asm_proper_list_p(spec)) and
             al_equal(xa_list_len(spec), 2)):
             br = xa_mtp_bnds_loop([spec], sc, True, sc, mlex, env, tpset, None)
             nspec = head(head(br))
@@ -2734,7 +2716,7 @@ def xa_mtp_expr_tp(f, sc, mlex, env, tpset):
             return f
     elif al_truthy(xa_mtp_hole_p(f)):
         return xa_mtp_hole(f, mlex, env)
-    elif (xa_proper_list_p(f) is None):
+    elif (xa_asm_proper_list_p(f) is None):
         return xa_mtp_opaque(f, mlex, env)
     elif (symbolp(head(f)) is None):
         return xa_mtp_list(f, sc, mlex, env, tpset)
@@ -3214,14 +3196,7 @@ def xa_mod_rw_contracts_body(xs, lex, env, acc):
             elif (al_equal(hn, "requires") or al_equal(hn, "decreases")):
                 return xa_mod_rw_contracts_body(tail(xs), lex, env, cons(cons(head(f), xa_mod_rw_exprs(tail(f), lex, env)), acc))
             else:
-                return xa_mod_rw_exprs_rev(xs, lex, env, acc)
+                return xa_mod_rw_exprs_loop(xs, lex, env, acc)
         else:
-            return xa_mod_rw_exprs_rev(xs, lex, env, acc)
-
-# Tail-recursively qualifies remaining body forms onto an existing reversed accumulator.
-def xa_mod_rw_exprs_rev(xs, lex, env, acc):
-    if (xs is None):
-        return reverse(acc)
-    else:
-        return xa_mod_rw_exprs_rev(tail(xs), lex, env, cons(xa_mod_rw_expr(head(xs), lex, env), acc))
+            return xa_mod_rw_exprs_loop(xs, lex, env, acc)
 

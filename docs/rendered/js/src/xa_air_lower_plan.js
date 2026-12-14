@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 153 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 151 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -3062,7 +3062,7 @@ function xaAirLUniqFormStep(hn, args, sh, env, st) {
     }
   } else if (al_equal(hn, "progn")) {
     if ((argc >= 1n)) {
-      return [cons(xaAirLUniqLast(args), sh)];
+      return [cons(xaAirLLastCar(args), sh)];
     } else {
       return null;
     }
@@ -3119,9 +3119,9 @@ function xaAirLUniqCondArms(cls, sh, env, st, acc) {
     pairp(tail(head(cls)))))) {
     return null;
   } else if (pairp(tail(cls))) {
-    return xaAirLUniqCondArms(tail(cls), sh, env, st, cons(cons(xaAirLUniqLast(tail(head(cls))), sh), acc));
+    return xaAirLUniqCondArms(tail(cls), sh, env, st, cons(cons(xaAirLLastCar(tail(head(cls))), sh), acc));
   } else if (al_truthy(xaAirLUniqCatchAllP(head(head(cls)), sh, env, st))) {
-    return cons(cons(xaAirLUniqLast(tail(head(cls))), sh), acc);
+    return cons(cons(xaAirLLastCar(tail(head(cls))), sh), acc);
   } else {
     return null;
   }
@@ -3155,9 +3155,9 @@ function xaAirLUniqCaseArms(cls, sh, acc) {
     pairp(tail(head(cls)))))) {
     return null;
   } else if (pairp(tail(cls))) {
-    return xaAirLUniqCaseArms(tail(cls), sh, cons(cons(xaAirLUniqLast(tail(head(cls))), sh), acc));
+    return xaAirLUniqCaseArms(tail(cls), sh, cons(cons(xaAirLLastCar(tail(head(cls))), sh), acc));
   } else if (al_truthy(xaAirLIsCaseDefaultP(head(head(cls))))) {
-    return cons(cons(xaAirLUniqLast(tail(head(cls))), sh), acc);
+    return cons(cons(xaAirLLastCar(tail(head(cls))), sh), acc);
   } else {
     return null;
   }
@@ -3170,7 +3170,7 @@ function xaAirLUniqLetArm(args, sh, st) {
     if (al_eq(sh2, sym("bad"))) {
       return null;
     } else {
-      return [cons(xaAirLUniqLast(tail(args)), sh2)];
+      return [cons(xaAirLLastCar(tail(args)), sh2)];
     }
   } else {
     return null;
@@ -3190,7 +3190,7 @@ function xaAirLUniqMvletArm(args, sh) {
     if (al_eq(sh2, sym("bad"))) {
       return null;
     } else {
-      return [cons(xaAirLUniqLast(tail(tail(args))), sh2)];
+      return [cons(xaAirLLastCar(tail(tail(args))), sh2)];
     }
   } else {
     return null;
@@ -3242,15 +3242,6 @@ function xaAirLUniqInitKind(rhs) {
     return nth(1n, rhs);
   } else {
     return "";
-  }
-}
-
-/** Last element of a non-empty proper list. */
-function xaAirLUniqLast(xs) {
-  if (pairp(tail(xs))) {
-    return xaAirLUniqLast(tail(xs));
-  } else {
-    return head(xs);
   }
 }
 
@@ -4244,15 +4235,6 @@ function xaAirLSymcaseEmitPhf(nm, ln, subj, symSpec, abMap, missB, st) {
   return xaAirLSymcaseEmitSlotBlks(sblks, subj, missB, st3);
 }
 
-/** Wrap each `(key . arm-idx)` pair into a singleton sorted run for bottom-up tail-recursive merge sort. */
-function xaAirLCaseFxRuns(xs, acc) {
-  if ((xs === null)) {
-    return reverse(acc);
-  } else {
-    return xaAirLCaseFxRuns(tail(xs), cons([head(xs)], acc));
-  }
-}
-
 /** Merge two sorted lists of `(key . arm-idx)` pairs by ascending fixnum key. */
 function xaAirLCaseFxMerge(a, b, acc) {
   if ((a === null)) {
@@ -4366,7 +4348,7 @@ function xaAirLCaseFxEmit(intB, subj, bitsOpt, fxSpec, abMap, defB, st) {
     );
     return xaAirLCloseBlk(swTerm, tail(kr));
   } else {
-    const sorted = xaAirLCaseFxSortLoop(xaAirLCaseFxRuns(fxItems, null));
+    const sorted = xaAirLCaseFxSortLoop(xaMachoWrapRuns(fxItems, null));
     const arr = xaAirListToVec(sorted);
     return xaAirLCaseFxEmitBst([[intB, 0n, fxCnt, true]], arr, head(kr), abMap, defB, tail(kr));
   }

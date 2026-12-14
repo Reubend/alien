@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 40 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 39 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -432,27 +432,18 @@ func xaGtypChkApplyUnkCallee(hn any, arg_vals any, args_orig any, env any, state
 			return ((ft0 == nil) || alEqual(ft0, "fn") || alEqual(xaGtypTpRefKind(ft0), "fn"))
 		}())) {
 		lo := func() any { if pairp(args_orig) { return alHead(reverse(args_orig)) }; return nil }()
-		n := (xaListLen(arg_vals) + func() any { if (pairp(lo) && alTruthy(xaProperListP(lo))) { return xaListLen(lo) }; return 1 }())
+		n := (xaListLen(arg_vals) + func() any { if (pairp(lo) && alTruthy(xaAsmProperListP(lo))) { return xaListLen(lo) }; return 1 }())
 		return xaGtypChkApplyClaims(
 			hn,
 			alTail(arg_vals),
 			func() any { if pairp(args_orig) { return alTail(args_orig) }; return nil }(),
-			xaGtypAnyParams(n, nil),
+			xaMacMkNils(n, nil),
 			env,
 			state,
 			dyn,
 		)
 	} else {
 		return dyn
-	}
-}
-
-// `n` parameters of unknown type (`any`), as a parameter type list.
-func xaGtypAnyParams(n any, acc any) any {
-	if (n <= 0) {
-		return acc
-	} else {
-		return xaGtypAnyParams((n - 1), alCons(nil, acc))
 	}
 }
 
@@ -652,7 +643,7 @@ func xaGtypJaP(tp any) any {
 func xaGtypJaAddNil(acc any) any {
 	if (alEq(acc, alSym("ea")) || alEq(acc, alSym("any")) || alEq(acc, alSym("over"))) {
 		return acc
-	} else if alTruthy(xaGtypOrMemberP("nil", alHead(acc))) {
+	} else if alTruthy(xaAirH2lBceMemP("nil", alHead(acc))) {
 		return acc
 	} else {
 		return alCons(alCons("nil", alHead(acc)), alTail(acc))
@@ -684,7 +675,7 @@ func xaGtypJaAdd(m any, acc any) any {
 		return xaGtypJaAdd(nth(1, m), xaGtypJaAddNil(acc))
 	} else if (pairp(m) && alEqual(alHead(m), "or")) {
 		return xaGtypJaAddList(nth(1, m), acc)
-	} else if alTruthy(xaGtypOrMemberP(m, alHead(acc))) {
+	} else if alTruthy(xaAirH2lBceMemP(m, alHead(acc))) {
 		return acc
 	} else if alEqual(m, "nil") {
 		return alCons(alCons("nil", alHead(acc)), alTail(acc))
@@ -746,7 +737,6 @@ func xaGtypSexpN(stk any, n any, lim any) any {
 }
 
 // Drops `"nil"` entries from a member list tail-recursively.
-// local
 func xaGtypDropNilLoop(ms any, acc any) any {
 	if (ms == nil) {
 		return reverse(acc)

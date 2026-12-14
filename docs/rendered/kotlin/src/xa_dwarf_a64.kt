@@ -559,10 +559,10 @@ fun xaDwaCsMark(evs: Any?, p: Any?, acc: Any?): Any? {
             return reverse(Pair(Pair(p, xaDwcPk(4L, 21L, 0L)), acc))
         }
         evs.first.first == p -> {
-            return xaDwcRevOnto(Pair(Pair(p, xaDwcPk(4L, 21L, 0L)), acc), evs.second)
+            return xaObjWasmBs(Pair(Pair(p, xaDwcPk(4L, 21L, 0L)), acc), evs.second)
         }
         evs.first.first > p -> {
-            return xaDwcRevOnto(Pair(Pair(p, xaDwcPk(4L, 21L, 0L)), acc), evs)
+            return xaObjWasmBs(Pair(Pair(p, xaDwcPk(4L, 21L, 0L)), acc), evs)
         }
         else -> {
             return xaDwaCsMark(evs.second, p, Pair(evs.first, acc))

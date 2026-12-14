@@ -812,11 +812,11 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       return al_cons(al_head(e), xa_nte_cond_cls(al_tail(e), cx, nullptr));
     } else if (al_equal(hn, "let") &&
       al_is_pair(al_tail(e)) &&
-      al_truthy(xa_proper_list_p(al_nth(int64_t{1}, e)))) {
+      al_truthy(xa_asm_proper_list_p(al_nth(int64_t{1}, e)))) {
       return xa_nte_let(e, cx);
     } else if (al_equal(hn, "let*") &&
       al_is_pair(al_tail(e)) &&
-      al_truthy(xa_proper_list_p(al_nth(int64_t{1}, e)))) {
+      al_truthy(xa_asm_proper_list_p(al_nth(int64_t{1}, e)))) {
       const auto r = xa_nte_letstar_binds(al_nth(int64_t{1}, e), cx, nullptr);
       return al_cons(al_head(e), al_cons(al_head(r), xa_nte_list(al_tail(al_tail(e)), al_tail(r), nullptr)));
     } else if (al_truthy(xa_str_in(hn, "lambda", "fn-lambda")) && al_is_pair(al_tail(e))) {
@@ -848,7 +848,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     return al_reverse(acc);
   } else if (al_is_null(al_is_pair(cls))) {
     return xa_rev_prepend(acc, cls);
-  } else if (al_is_pair(al_head(cls)) && al_truthy(xa_proper_list_p(al_head(cls)))) {
+  } else if (al_is_pair(al_head(cls)) && al_truthy(xa_asm_proper_list_p(al_head(cls)))) {
     return xa_nte_case_cls(
       al_tail(cls),
       cx,
@@ -865,7 +865,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     return al_reverse(acc);
   } else if (al_is_null(al_is_pair(cls))) {
     return xa_rev_prepend(acc, cls);
-  } else if (al_is_pair(al_head(cls)) && al_truthy(xa_proper_list_p(al_head(cls)))) {
+  } else if (al_is_pair(al_head(cls)) && al_truthy(xa_asm_proper_list_p(al_head(cls)))) {
     return xa_nte_cond_cls(al_tail(cls), cx, al_cons(xa_nte_list(al_head(cls), cx, nullptr), acc));
   } else {
     return xa_nte_cond_cls(al_tail(cls), cx, al_cons(al_head(cls), acc));
@@ -901,7 +901,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xa_nte_letstar_binds(auto bs, auto cx, auto acc) {
   if (al_is_null(al_is_pair(bs))) {
     return al_cons(xa_rev_prepend(acc, bs), cx);
-  } else if (al_is_pair(al_head(bs)) && al_truthy(xa_proper_list_p(al_head(bs)))) {
+  } else if (al_is_pair(al_head(bs)) && al_truthy(xa_asm_proper_list_p(al_head(bs)))) {
     const auto b = al_cons(al_head(al_head(bs)), xa_nte_list(al_tail(al_head(bs)), cx, nullptr));
     const auto nenv = xa_nte_let_env(al_list(b), al_nth(int64_t{4}, cx), cx);
     const auto nshad = xa_nte_bind_names(al_list(b), al_nth(int64_t{6}, cx));
@@ -945,7 +945,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xa_nte_let_binds(auto bs, auto cx, auto acc) {
   if (al_is_null(bs)) {
     return al_reverse(acc);
-  } else if (al_is_pair(al_head(bs)) && al_truthy(xa_proper_list_p(al_head(bs)))) {
+  } else if (al_is_pair(al_head(bs)) && al_truthy(xa_asm_proper_list_p(al_head(bs)))) {
     return xa_nte_let_binds(
       al_tail(bs),
       cx,
@@ -1109,7 +1109,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       return xa_nte_syms(al_tail(cur), stk, acc);
     } else if (al_is_sym(al_head(e)) && al_equal(al_str(al_head(e)), "quote")) {
       return xa_nte_syms(al_tail(cur), stk, acc);
-    } else if (al_truthy(xa_proper_list_p(e))) {
+    } else if (al_truthy(xa_asm_proper_list_p(e))) {
       return xa_nte_syms(
         e,
         al_if(al_is_null(al_tail(cur)), [&]() { return stk; }, [&]() { return al_cons(al_tail(cur), stk); }),
@@ -1253,7 +1253,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       return xa_nte_cast_left_p(al_tail(cur), stk);
     } else if (al_truthy(hs) && al_truthy(xa_nt_cast_head_p(hs))) {
       return true;
-    } else if (al_truthy(xa_proper_list_p(e))) {
+    } else if (al_truthy(xa_asm_proper_list_p(e))) {
       return xa_nte_cast_left_p(
         e,
         al_if(al_is_null(al_tail(cur)), [&]() { return stk; }, [&]() { return al_cons(al_tail(cur), stk); })
@@ -1337,7 +1337,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     al_is_pair(m),
     [&]() -> AlVal {
       return al_and(
-        xa_proper_list_p(m),
+        xa_asm_proper_list_p(m),
         [&]() -> AlVal {
           return al_and(
             al_equal(xa_list_len(m), int64_t{7}),
@@ -1352,7 +1352,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
                         (al_nth(int64_t{2}, m) >= int64_t{0}),
                         [&]() -> AlVal {
                           return al_and(
-                            xa_proper_list_p(al_nth(int64_t{3}, m)),
+                            xa_asm_proper_list_p(al_nth(int64_t{3}, m)),
                             [&]() -> AlVal {
                               return al_and(
                                 al_equal(xa_list_len(al_nth(int64_t{3}, m)), al_nth(int64_t{2}, m)),
@@ -1368,7 +1368,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
                                               al_is_pair(al_nth(int64_t{4}, m)),
                                               [&]() -> AlVal {
                                                 return al_and(
-                                                  xa_proper_list_p(al_nth(int64_t{4}, m)),
+                                                  xa_asm_proper_list_p(al_nth(int64_t{4}, m)),
                                                   [&]() -> AlVal {
                                                     return al_is_sym(al_head(al_nth(int64_t{4}, m)));
                                                   }
@@ -1388,7 +1388,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
                                                     xa_nte_lc_name_p(al_nth(int64_t{5}, m)),
                                                     [&]() -> AlVal {
                                                       return al_and(
-                                                        xa_proper_list_p(al_nth(int64_t{6}, m)),
+                                                        xa_asm_proper_list_p(al_nth(int64_t{6}, m)),
                                                         [&]() -> AlVal {
                                                           return xa_nte_clean_p(al_list(al_nth(int64_t{6}, m)));
                                                         }

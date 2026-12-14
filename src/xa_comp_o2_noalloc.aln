@@ -119,7 +119,7 @@
                    nil
                    (let* ((bnds (car args))
                           (s1 (xa-push-let-rhss bnds shad rem))
-                          (nshad (xa-sym-set-add-list (xa-o2-let-bnd-names bnds nil) shad)))
+                          (nshad (xa-sym-set-add-list (xa-cap-let-names bnds nil) shad)))
                      (xa-o2-noalloc-body-loop (xa-push-exprs-with nshad s1 (cdr args)) funs curset hasraw))))
                 ((equal hn "let*")
                  (if (or (null (pairp args)) (null (pairp (cdr args))))
@@ -239,7 +239,7 @@
         (let* ((frec (xa-sb-get-val fn funs))
                (params (nth 2 frec))
                (body (nth 3 frec)))
-          (if (null (xa-proper-list-p body))
+          (if (null (xa-asm-proper-list-p body))
             (xa-o2-total-seed-cands-with (cdr names) funs fncaps globs tfn ftypes stypes mres-tbl acc)
             (let* ((mhit (xa-sb-get-val fn mres-tbl))
                    (mres (if (not (null mhit)) mhit (xa-analyze-fn-body-with params body))))
@@ -605,10 +605,6 @@
                    benv))
                benv))))))))
 
-;; Pushes sub-conditions tagged with truth polarity `wt` onto the BCE branch-refinement worklist.
-(def xa-o2-bce-narrow-push (xs wt wl)
-  (if (null xs) wl (xa-o2-bce-narrow-push (cdr xs) wt (cons (cons (car xs) wt) wl))))
-
 ;; Explicit-stack path-refiner propagating `and`/`or`/`not`, container predicates, and integer comparisons into `benv`.
 (def xa-o2-bce-narrow-loop (wl benv funs mset)
   (if (null wl)
@@ -624,9 +620,9 @@
                (shad (xa-o2-bce-env-shad benv)))
           (cond
             ((and wt (equal hn "and"))
-             (xa-o2-bce-narrow-loop (xa-o2-bce-narrow-push (reverse args) t rem) benv funs mset))
+             (xa-o2-bce-narrow-loop (xa-air-opt-kd-add-ref-aliases (reverse args) t rem) benv funs mset))
             ((and (null wt) (equal hn "or"))
-             (xa-o2-bce-narrow-loop (xa-o2-bce-narrow-push (reverse args) nil rem) benv funs mset))
+             (xa-o2-bce-narrow-loop (xa-air-opt-kd-add-ref-aliases (reverse args) nil rem) benv funs mset))
             ((and (or (equal hn "not") (equal hn "null"))
                (pairp args)
                (null (cdr args))
@@ -1128,12 +1124,6 @@
                            (nseen (or oseen (not (equal hn curfn)))))
                       (xa-sb-put hn (xa-append-fast (list nil nseen olel nge0) rel) tbl)))))))))))))
 
-;; Pushes expressions paired with `(benv pshad)` onto the BCE call-site scanner stack.
-(def xa-o2-bce-push-list (xs benv pshad stk)
-  (if (null xs)
-    stk
-    (xa-o2-bce-push-list (cdr xs) benv pshad (cons (list (car xs) benv pshad) stk))))
-
 ;; Pushes `and`/`or` operands onto the BCE stack, refining `benv` across short-circuiting left-to-right conditions.
 (def xa-o2-bce-push-andor (args isand benv pshad funs mset stk)
   (cond
@@ -1159,7 +1149,7 @@
                (nbenv (if (or isdef (xa-cond-is-default-p tst (xa-avl-get "t" (xa-o2-bce-env-shad benv))))
                         benv
                         (xa-o2-bce-narrow tst nil benv funs mset)))
-               (s1 (xa-o2-bce-push-list cbody tbenv pshad stk))
+               (s1 (xa-pure-push-items cbody tbenv pshad stk))
                (s2 (if isdef s1 (cons (list tst benv pshad) s1))))
           (xa-o2-bce-push-cond (cdr cls) nbenv pshad funs globs mset s2))))))
 
@@ -1168,13 +1158,13 @@
   (if (null cls)
     stk
     (let* ((cl (car cls))
-           (s1 (if (pairp cl) (xa-o2-bce-push-list (cdr cl) benv pshad stk) stk)))
+           (s1 (if (pairp cl) (xa-pure-push-items (cdr cl) benv pshad stk) stk)))
       (xa-o2-bce-push-case (cdr cls) benv pshad s1))))
 
 ;; Sequentially pushes `let*` RHSs, shadowing and propagating BCE facts into each subsequent binding and body.
 (def xa-o2-bce-push-letstar (bnds lbody benv pshad tstate funs mset stk)
   (if (null bnds)
-    (xa-o2-bce-push-list lbody benv pshad stk)
+    (xa-pure-push-items lbody benv pshad stk)
     (let ((b0 (car bnds)))
       (if (or (null (pairp b0))
             (null (pairp (cdr b0)))
@@ -1261,7 +1251,7 @@
                       (null (xa-o2-sc-let-bnds-ok-p (car args))))
                   (xa-o2-bce-scan-loop rem curfn mode tstate funs globs mset finfo tbl)
                   (let* ((bnds (car args))
-                         (bnames (xa-o2-let-bnd-names bnds nil))
+                         (bnames (xa-cap-let-names bnds nil))
                          (b1 (xa-o2-bce-shadow-names-benv bnames mset benv))
                          (nb0 (xa-o2-bce-bind-let-facts bnds bnds benv b1 tstate funs mset))
                          (nb (xa-o2-bce-purge-targets-benv bnames nb0))
@@ -1274,7 +1264,7 @@
                (mv-let
                 (if (or (null (pairp args))
                       (null (pairp (cdr args)))
-                      (null (xa-proper-list-p (car args)))
+                      (null (xa-asm-proper-list-p (car args)))
                       (null (xa-o2-sc-all-syms-p (car args))))
                   (xa-o2-bce-scan-loop rem curfn mode tstate funs globs mset finfo tbl)
                   (let* ((vars (car args))
@@ -1283,7 +1273,7 @@
                     (xa-o2-bce-scan-loop s1 curfn mode tstate funs globs mset finfo tbl))))
                (lambda
                 (if (or (null (pairp args))
-                      (null (xa-proper-list-p (car args)))
+                      (null (xa-asm-proper-list-p (car args)))
                       (null (xa-o2-sc-all-syms-p (car args))))
                   (xa-o2-bce-scan-loop rem curfn mode tstate funs globs mset finfo tbl)
                   (let* ((ps (car args))
@@ -1359,14 +1349,6 @@
                (or (equal pt 0) (equal pt 1)))))
       (xa-o2-bce-seed-ge0 (cdr pnames) rpt mset (xa-avl-put pn t seen) (cons (if ok 1 0) acc)))))
 
-;; Returns `t` if any entry in a BCE `ge0` flag list is `1` (candidate non-negative parameter).
-(def xa-o2-bce-any-ge0-p (flags)
-  (cond
-    ((null flags) nil)
-    ((equal (car flags) 1) t)
-    (t (xa-o2-bce-any-ge0-p (cdr flags)))))
-
-
 ;; --- -O2 Inter-Procedural def- Length Relations (bcetbl slots 4 and 5) ---
 ;; Beside `ge0` and `lelen`, each candidate keeps `eql`, the `(j . k)` parameter pairs (`j < k`) every call passes
 ;; equally long values, and `lenk`, the `(j . K)` parameters every call passes a value of exactly `K` elements (`K`
@@ -1425,7 +1407,7 @@
 (def xa-o2-bce-caller-info (curfn tstate funs)
   (let* ((frec (if (equal curfn "") nil (xa-sb-get-val curfn funs)))
          (fth (if (null frec) nil (xa-sb-get-val curfn (nth 1 tstate)))))
-    (if (or (null frec) (null fth)) nil (cons (xa-param-names-list (nth 2 frec) nil) (car fth)))))
+    (if (or (null frec) (null fth)) nil (cons (xa-be-leaf-sp-ty-list (nth 2 frec) nil) (car fth)))))
 
 ;; Declared type of the caller parameter that argument `arg` names, when the name is a unique caller parameter that
 ;; no inner binder (`pshad`) or assignment (`mset`) rebinds; else nil.
@@ -1554,14 +1536,14 @@
             (let* ((mhit (xa-sb-get-val fn mres-tbl))
                    (mres (if (not (null mhit)) mhit (xa-analyze-fn-body-with params body)))
                    (mset (nth 2 mres))
-                   (pnames (xa-param-names-list params nil))
+                   (pnames (xa-be-leaf-sp-ty-list params nil))
                    (fthit (xa-sb-get-val fn ftypes))
                    (ptypes (if (null fthit) nil (car fthit)))
                    (le0 (xa-o2-bce-seed-lelen pnames ptypes 0 pnames ptypes mset nil nil))
                    (ge0 (xa-o2-bce-seed-ge0 pnames ptypes mset nil nil))
                    (eq0 (xa-o2-bce-seed-eql pnames ptypes mset))
                    (lk0 (xa-o2-bce-seed-lenk pnames ptypes 0 pnames mset nil)))
-              (if (and (null le0) (null (xa-o2-bce-any-ge0-p ge0)) (null eq0) (null lk0))
+              (if (and (null le0) (null (xa-typ-has-one-p ge0)) (null eq0) (null lk0))
                 (xa-o2-bce-init-cands-with (cdr names) mod hasexps expset tfn funs ftypes mres-tbl finfo tbl)
                 (let* ((shad0 (xa-sym-set-add-list params nil))
                        (tenv0 (xa-typ-env-bind-params params ptypes nil))
@@ -1624,7 +1606,7 @@
                    (t (nth 2 (xa-analyze-fn-body-with params body)))))
                (benv0 (xa-o2-bce-fn-benv0 fn funs ftypes tbl finfo))
                (tstate (list fn ftypes stypes mset 'sound funs))
-               (ntbl (xa-o2-bce-scan-loop (xa-o2-bce-push-list body benv0 nil nil) fn mode tstate funs globs mset finfo tbl)))
+               (ntbl (xa-o2-bce-scan-loop (xa-pure-push-items body benv0 nil nil) fn mode tstate funs globs mset finfo tbl)))
           (xa-o2-bce-scan-defuns-with (cdr names) mode funs globs ftypes stypes finfo mres-tbl ntbl))))))
 
 ;; Executes one full BCE analysis sweep across all module functions and top-level forms with optional `mres-tbl`.
@@ -1635,7 +1617,7 @@
       (let* ((tmset (xa-typ-scan-mset-loop tops nil))
              (benv0 (xa-o2-bce-env-mk nil nil nil nil nil nil))
              (tstate (list "" ftypes stypes tmset 'sound funs)))
-        (xa-o2-bce-scan-loop (xa-o2-bce-push-list tops benv0 nil nil) "" mode tstate funs globs tmset finfo t1)))))
+        (xa-o2-bce-scan-loop (xa-pure-push-items tops benv0 nil nil) "" mode tstate funs globs tmset finfo t1)))))
 
 ;; Diffs two BCE summary tables over the function list and returns names whose entry-env facts (`esc`, `lelen`, `ge0`)
 ;; actually changed (ignoring the `called` bit, which does not affect `xa-o2-bce-fn-benv0`).
@@ -1824,22 +1806,22 @@
                  (let* ((t1 (xa-o2-vlin-scan-defuns scan-names mod vcand))
                         (t2 (if (or (null tops) (null (xa-o2-body-mentions-tbl-loop tops t1)))
                               t1
-                              (xa-o2-vlin-scan-loop (xa-o2-rlin-push3 tops nil nil nil) "" mod t1))))
-                   (xa-o2-vlin-finalize names funs t2 nil))))
+                              (xa-o2-vlin-scan-loop (xa-pure-push-items tops nil nil nil) "" mod t1))))
+                   (xa-o2-lin-finalize names funs t2 nil))))
          (mtbl (if (null mcand)
                  nil
                  (let* ((t1 (xa-o2-mlin-scan-defuns scan-names mod mcand))
                         (t2 (if (or (null tops) (null (xa-o2-body-mentions-tbl-loop tops t1)))
                               t1
-                              (xa-o2-mlin-scan-loop (xa-o2-rlin-push3 tops nil nil nil) "" mod t1))))
-                   (xa-o2-mlin-finalize names funs t2 nil))))
+                              (xa-o2-mlin-scan-loop (xa-pure-push-items tops nil nil nil) "" mod t1))))
+                   (xa-o2-lin-finalize names funs t2 nil))))
          (rtbl (if (null rcand)
                  nil
                  (let* ((t1 (xa-o2-rlin-scan-defuns scan-names mod rcand))
                         (t2 (if (or (null tops) (null (xa-o2-body-mentions-tbl-loop tops t1)))
                               t1
-                              (xa-o2-rlin-scan-loop (xa-o2-rlin-push3 tops nil nil nil) "" mod t1))))
-                   (xa-o2-vlin-finalize names funs t2 nil)))))
+                              (xa-o2-rlin-scan-loop (xa-pure-push-items tops nil nil nil) "" mod t1))))
+                   (xa-o2-lin-finalize names funs t2 nil)))))
     (list ctbl vtbl mtbl rtbl)))
 
 ;; `pmap-vec` worker running one independent `-O2` lintbl analysis: the FBIP tables, `noalloc`, `totaltbl`, the
@@ -1864,7 +1846,7 @@
          (tops (xa-cmod-xcmtops mod))
          (exps (xa-cmod-xcmexports mod))
          (hasexps (null (null exps)))
-         (expset (xa-fp-build-exp-set exps nil))
+         (expset (xa-str-list-to-avl exps nil))
          (par-p (and (null (xa-cmod-sandbox-p mod)) (fx>= (xa-list-len names) 32)))
          (rv (if par-p
                (pmap-vec xa-o2-lintbl-task
@@ -1937,12 +1919,6 @@
     (xa-ast-depth-loop (list (cons x 0)) lim)
     nil))
 
-;; Pushes element pairs of two equal-length vectors onto the AST equality worklist.
-(def xa-ast-equal-push-vec (a b i stk)
-  (if (fx< i 0)
-    stk
-    (xa-ast-equal-push-vec a b (fx- i 1) (cons (cons (vec-ref a i) (vec-ref b i)) stk))))
-
 ;; Explicit-stack structural equality step for arbitrarily deep ASTs, avoiding runtime `equal`'s 512-level cap.
 (def xa-ast-equal-step (a b stk)
   (cond
@@ -1975,7 +1951,7 @@
      (let ((na (vec-len a)))
        (if (not (fx= na (vec-len b)))
          nil
-         (let ((nstk (xa-ast-equal-push-vec a b (fx- na 1) stk)))
+         (let ((nstk (xa-std-push-elems a b (fx- na 1) stk)))
            (if (null nstk)
              t
              (xa-ast-equal-step (car (car nstk)) (cdr (car nstk)) (cdr nstk)))))))
@@ -2097,7 +2073,7 @@
   (if (fx<= remk 0)
     (reverse acc)
     (let* ((sz (fx+ q (if (fx> r 0) 1 0)))
-           (sp (xa-take-drop names sz nil)))
+           (sp (xa-be-a64-par-take-drop names sz nil)))
       (xa-o2-split-names-loop (cdr sp) (fx- remk 1) q (if (fx> r 0) (fx- r 1) 0) (cons (car sp) acc)))))
 
 ;; Build a vector of parallel worker tasks from split `(fn frec mres)` chunks and compact `stub-funs`.
@@ -2207,13 +2183,6 @@
          (mod2 (xa-cmod-set-lintbl (xa-cmod-set-o2 mod1 (list t nil (xa-cmod-typtbl mod1) (xa-cmod-cflags mod1) (xa-cmod-retguard mod1) (xa-cmod-extra mod1))) lintbl)))
     (list mod2 rwchg mres1)))
 
-;; Linear string membership test used when querying FBIP linear-ownership parameter lists.
-(def xa-o2-str-in-list-p ((s str) (xs xa-comp-ana-str-list)) -> bool
-  (cond
-    ((null xs) nil)
-    ((equal s (car xs)) t)
-    (t (xa-o2-str-in-list-p s (cdr xs)))))
-
 ;; Queries whether a function parameter is certified for FBIP in-place HAMT map updates in `lintbl` (never a `&`
 ;; borrow parameter, whose caller still owns the map).
 (def xa-o2-param-mlin-p (fname pname mod)
@@ -2221,7 +2190,7 @@
     (if (null mtbl)
       nil
       (let ((hit (xa-sb-get-val fname mtbl)))
-        (and (not (null hit)) (xa-o2-str-in-list-p pname hit) (null (xa-o2-param-borrow-p fname pname mod)))))))
+        (and (not (null hit)) (xa-str-in-list-p pname hit) (null (xa-o2-param-borrow-p fname pname mod)))))))
 
 ;; Queries whether a function parameter is certified for FBIP in-place destructive `reverse` in `lintbl` (never a `&`
 ;; borrow parameter).
@@ -2230,7 +2199,7 @@
     (if (null rtbl)
       nil
       (let ((hit (xa-sb-get-val fname rtbl)))
-        (and (not (null hit)) (xa-o2-str-in-list-p pname hit) (null (xa-o2-param-borrow-p fname pname mod)))))))
+        (and (not (null hit)) (xa-str-in-list-p pname hit) (null (xa-o2-param-borrow-p fname pname mod)))))))
 
 ;; True when a declared raw parameter type is a `&` borrow (Wave-T18): a symbol named exactly one of the borrow
 ;; container types, or a list headed by one. Whole names only, so `&rest`, `&open` and other markers never match.
@@ -2305,7 +2274,7 @@
     (t
      (let ((b (car bnds)))
        (if (and (pairp b)
-             (xa-proper-list-p b)
+             (xa-asm-proper-list-p b)
              (symbolp (car b))
              (pairp (cdr b))
              (null (cdr (cdr b))))
@@ -2325,7 +2294,7 @@
   (if (null cls)
     stk
     (let ((cl (car cls)))
-      (if (or (null (pairp cl)) (null (xa-proper-list-p cl)))
+      (if (or (null (pairp cl)) (null (xa-asm-proper-list-p cl)))
         (error "Malformed cond clause")
         (let* ((tst (car cl))
                (iscatch (or (and (equal tst 't) (null (xa-sb-has-p "t" lex)))
@@ -2340,7 +2309,7 @@
   (if (null cls)
     stk
     (let ((cl (car cls)))
-      (if (or (null (pairp cl)) (null (xa-proper-list-p cl)))
+      (if (or (null (pairp cl)) (null (xa-asm-proper-list-p cl)))
         (error "Malformed case clause")
         (let ((s1 (xa-push-exprs-with lex stk (cdr cl))))
           (if (xa-case-is-def-head-p (car cl))
@@ -2449,7 +2418,7 @@
                    (error "Malformed let form")
                    (let* ((bnds (car args))
                           (s1 (xa-push-let-rhss bnds lex rem))
-                          (nlex (xa-sym-set-add-list (xa-o2-let-bnd-names bnds nil) lex)))
+                          (nlex (xa-sym-set-add-list (xa-cap-let-names bnds nil) lex)))
                      (xa-o2-pre-loop (xa-push-exprs-with nlex s1 (cdr args)) funs globs cspec intop))))
                 (let*
                  (if (or (fx< argc 1) (null (xa-o2-pre-let-bnds-ok-p (car args))))
@@ -2457,7 +2426,7 @@
                    (xa-o2-pre-loop (xa-o2-pre-push-letstar (car args) (cdr args) lex rem) funs globs cspec intop)))
                 (mv-let
                  (if (or (fx< argc 2)
-                       (null (xa-proper-list-p (car args))))
+                       (null (xa-asm-proper-list-p (car args))))
                    (error "Malformed mv-let form")
                    (let* ((_idok (xa-pure-id-chk (car args)))
                           (pns (xa-pure-param-names (car args) nil))
@@ -2466,7 +2435,7 @@
                 (lambda
                  (cond
                    ((or (fx< argc 1)
-                      (null (xa-proper-list-p (car args))))
+                      (null (xa-asm-proper-list-p (car args))))
                     (error "Malformed lambda form"))
                    ((> (xa-list-len (car args)) 1030)
                     (error "Too many function parameters (max 1030)"))
@@ -2563,9 +2532,9 @@
              (xa-o2-pre-check-defuns-with (cdr names) funs globs cspec mres-tbl))
             ((> (xa-list-len params) 1030)
              (error "Too many function parameters (max 1030)"))
-            ((or (null (xa-proper-list-p params))
+            ((or (null (xa-asm-proper-list-p params))
                (null (xa-o2-sc-all-syms-p params))
-               (null (xa-proper-list-p body)))
+               (null (xa-asm-proper-list-p body)))
              (error (cat "Malformed defun form: " fn)))
             (t
              (let* ((mhit (xa-sb-get-val fn mres-tbl))

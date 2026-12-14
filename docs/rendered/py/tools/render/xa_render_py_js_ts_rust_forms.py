@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 95 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 98 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -455,99 +455,128 @@ def xar_emit_mvlet(vars, prod, lvl, env, stbl, lang):
         ))))
         return (env2, line)
 
+# Return `(tst thn els)` when EXPR is a statement-position `(if ...)` with >= 2 args, else nil.
+def xar_if_parts(expr):
+    if (pairp(expr) and
+        symbolp(head(expr)) and
+        al_eq(head(expr), sym("if")) and
+        (xar_proper_list_len(tail(expr)) >= 2)):
+        ea = tail(expr)
+        return [head(ea), head(tail(ea)), (head(tail(tail(ea))) if pairp(tail(tail(ea))) else None)]
+    else:
+        return None
+
+# Push statement(s) onto the tail-recursive if/cond worklist, unpacking single nested `if`/`cond` forms.
+def xar_ifcond_push_body(body, lvl: int, rest):
+    if (pairp(body) and (tail(body) is None)):
+        return cons([sym("stmt"), head(body), lvl], rest)
+    else:
+        return cons([sym("stmts"), body, lvl], rest)
+
+# Tail-recursively render arbitrarily deep nested `if`/`cond` statements in O(1) stack and O(N) time.
+# local
+def xar_render_ifcond_loop(work, mode, env, stbl, lang, acc) -> str:
+    if (work is None):
+        return bytes_concat(reverse(acc))
+    else:
+        fr = head(work)
+        rem = tail(work)
+        tag = al_at(fr, 0)
+        if al_eq(tag, sym("raw")):
+            return xar_render_ifcond_loop(rem, mode, env, stbl, lang, cons(al_at(fr, 1), acc))
+        elif al_eq(tag, sym("stmts")):
+            return xar_render_ifcond_loop(rem, mode, env, stbl, lang, cons(xar_render_stmts(al_at(fr, 1), mode, al_at(fr, 2), env, stbl, lang, None), acc))
+        elif al_eq(tag, sym("stmt")):
+            e = al_at(fr, 1)
+            lvl = al_at(fr, 2)
+            ip = xar_if_parts(e)
+            if (not (ip is None)):
+                return xar_render_ifcond_loop(cons([sym("if-chain"), al_at(ip, 0), al_at(ip, 1), al_at(ip, 2), lvl, True], rem), mode, env, stbl, lang, acc)
+            elif (pairp(e) and symbolp(head(e)) and al_eq(head(e), sym("cond"))):
+                return xar_render_ifcond_loop(cons([sym("cond-chain"), tail(e), lvl, True], rem), mode, env, stbl, lang, acc)
+            else:
+                return xar_render_ifcond_loop(rem, mode, env, stbl, lang, cons(xar_render_stmts([e], mode, lvl, env, stbl, lang, None), acc))
+        elif al_eq(tag, sym("if-chain")):
+            tst = al_at(fr, 1)
+            thn = al_at(fr, 2)
+            els = al_at(fr, 3)
+            lvl = al_at(fr, 4)
+            is_first = al_at(fr, 5)
+            pad = xar_lang_indent(lang, lvl)
+            cstr = xar_render_cond(tst, env, stbl, lang)
+            hdr = xar_fmt_if_hdr(
+                pad,
+                ("if" if al_truthy(is_first) else ("elif" if al_equal(lang, "py") else "} else if")),
+                cstr,
+                lang
+            )
+            eip = xar_if_parts(els)
+            after = (cons([sym("if-chain"), al_at(eip, 0), al_at(eip, 1), al_at(eip, 2), lvl, None], rem) if (not (eip is None)) else ((rem if al_equal(lang, "py") else cons([sym("raw"), (pad + "}\n")], rem)) if ((els is None) and al_equal(mode, "void")) else (
+                lambda ehdr, r1:
+                    cons([sym("raw"), ehdr], cons([sym("stmt"), els, al_wrap((lvl + 1))], r1))
+            )(((pad + "else:\n") if al_equal(lang, "py") else (pad + "} else {\n")), (rem if al_equal(lang, "py") else cons([sym("raw"), (pad + "}\n")], rem)))))
+            return xar_render_ifcond_loop(cons([sym("stmt"), thn, al_wrap((lvl + 1))], after), mode, env, stbl, lang, cons(hdr, acc))
+        else:
+            clauses = al_at(fr, 1)
+            lvl = al_at(fr, 2)
+            is_first = al_at(fr, 3)
+            if (not pairp(clauses)):
+                tail_2 = ((
+                    lambda pad:
+                        (
+                            lambda ret_s:
+                                ((
+                                    xar_emit_ret_str(xar_lit_nil(lang), mode, lvl, lang)
+                                    if al_truthy(is_first)
+                                    else (pad + "else:\n" + ret_s)
+                                ) if al_equal(lang, "py") else (
+                                    xar_emit_ret_str(xar_lit_nil(lang), mode, lvl, lang)
+                                    if al_truthy(is_first)
+                                    else (pad + "} else {\n" + ret_s + pad + "}\n")
+                                ))
+                        )(xar_emit_ret_str(xar_lit_nil(lang), mode, al_wrap((lvl + 1)), lang))
+                )(xar_lang_indent(lang, lvl)) if (not al_equal(mode, "void")) else ("" if (al_truthy(is_first) or al_equal(lang, "py")) else (xar_lang_indent(lang, lvl) + "}\n")))
+                return xar_render_ifcond_loop(rem, mode, env, stbl, lang, (acc if al_num_eq(al_len(tail_2), 0) else cons(tail_2, acc)))
+            else:
+                cl = head(clauses)
+                crem = tail(clauses)
+                if (not pairp(cl)):
+                    return xar_render_ifcond_loop(cons([sym("cond-chain"), crem, lvl, is_first], rem), mode, env, stbl, lang, acc)
+                else:
+                    tst = head(cl)
+                    body = ([tst] if (tail(cl) is None) else tail(cl))
+                    is_else = (
+                        (al_eq(tst, True) and al_bool((xar_env_rmap(env).get("t") is None))) or
+                        (pairp(tst) and (al_eq(head(tst), sym("quote")) and al_eq(head(tail(tst)), True)))
+                    )
+                    pad = xar_lang_indent(lang, lvl)
+                    if al_truthy(is_else):
+                        if al_truthy(is_first):
+                            return xar_render_ifcond_loop(xar_ifcond_push_body(body, lvl, rem), mode, env, stbl, lang, acc)
+                        else:
+                            hdr = ((pad + "else:\n") if al_equal(lang, "py") else (pad + "} else {\n"))
+                            r1 = (rem if al_equal(lang, "py") else cons([sym("raw"), (pad + "}\n")], rem))
+                            return xar_render_ifcond_loop(xar_ifcond_push_body(body, al_wrap((lvl + 1)), r1), mode, env, stbl, lang, cons(hdr, acc))
+                    else:
+                        cstr = xar_render_cond(tst, env, stbl, lang)
+                        hdr = xar_fmt_if_hdr(
+                            pad,
+                            ("if" if al_truthy(is_first) else ("elif" if al_equal(lang, "py") else "} else if")),
+                            cstr,
+                            lang
+                        )
+                        return xar_render_ifcond_loop(xar_ifcond_push_body(body, al_wrap((lvl + 1)), cons([sym("cond-chain"), crem, lvl, None], rem)), mode, env, stbl, lang, cons(hdr, acc))
+
 # If / Cond statement renderer (with elif / else if flattening!)
 # Render nested `(if c a (if c2 b d))` statements as flat `if`/`elif`/`else` (or `if`/`else
-# if`/`else`) chains.
+# if`/`else`) chains in O(1) stack and O(N) time.
 def xar_render_if_chain(tst, thn, els, mode, lvl, env, stbl, lang, is_first, acc):
-    pad = xar_lang_indent(lang, lvl)
-    cstr = xar_render_cond(tst, env, stbl, lang)
-    hdr = xar_fmt_if_hdr(
-        pad,
-        ("if" if al_truthy(is_first) else ("elif" if al_equal(lang, "py") else "} else if")),
-        cstr,
-        lang
-    )
-    thn_s = xar_render_stmts([thn], mode, al_wrap((lvl + 1)), env, stbl, lang, None)
-    acc1 = cons(thn_s, cons(hdr, acc))
-    if (pairp(els) and
-        symbolp(head(els)) and
-        al_eq(head(els), sym("if")) and
-        (xar_proper_list_len(tail(els)) >= 2)):
-        ea = tail(els)
-        et = head(ea)
-        eth = head(tail(ea))
-        eel = (head(tail(tail(ea))) if pairp(tail(tail(ea))) else None)
-        return xar_render_if_chain(et, eth, eel, mode, lvl, env, stbl, lang, None, acc1)
-    elif ((els is None) and al_equal(mode, "void")):
-        if al_equal(lang, "py"):
-            return bytes_concat(reverse(acc1))
-        else:
-            return bytes_concat(reverse(cons((pad + "}\n"), acc1)))
-    else:
-        ehdr = ((pad + "else:\n") if al_equal(lang, "py") else (pad + "} else {\n"))
-        els_s = xar_render_stmts([els], mode, al_wrap((lvl + 1)), env, stbl, lang, None)
-        acc2 = cons(els_s, cons(ehdr, acc1))
-        if al_equal(lang, "py"):
-            return bytes_concat(reverse(acc2))
-        else:
-            return bytes_concat(reverse(cons((pad + "}\n"), acc2)))
+    return xar_render_ifcond_loop([[sym("if-chain"), tst, thn, els, lvl, is_first]], mode, env, stbl, lang, acc)
 
 # Lower a statement-position `(cond ...)` into a flat `if`/`elif`/`else` chain, treating `(t ...)` as
-# the final `else` branch.
+# the final `else` branch in O(1) stack and O(N) time.
 def xar_render_cond_chain(clauses, mode, lvl, env, stbl, lang, is_first, acc):
-    if (not pairp(clauses)):
-        if (not al_equal(mode, "void")):
-            pad = xar_lang_indent(lang, lvl)
-            ret_s = xar_emit_ret_str(xar_lit_nil(lang), mode, al_wrap((lvl + 1)), lang)
-            tail_2 = ((
-                xar_emit_ret_str(xar_lit_nil(lang), mode, lvl, lang)
-                if al_truthy(is_first)
-                else (pad + "else:\n" + ret_s)
-            ) if al_equal(lang, "py") else (
-                xar_emit_ret_str(xar_lit_nil(lang), mode, lvl, lang)
-                if al_truthy(is_first)
-                else (pad + "} else {\n" + ret_s + pad + "}\n")
-            ))
-            return bytes_concat(reverse(cons(tail_2, acc)))
-        elif (al_truthy(is_first) or al_equal(lang, "py")):
-            return bytes_concat(reverse(acc))
-        else:
-            return bytes_concat(reverse(cons((xar_lang_indent(lang, lvl) + "}\n"), acc)))
-    else:
-        cl = head(clauses)
-        rem = tail(clauses)
-        if (not pairp(cl)):
-            return xar_render_cond_chain(rem, mode, lvl, env, stbl, lang, is_first, acc)
-        else:
-            tst = head(cl)
-            body = ([tst] if (tail(cl) is None) else tail(cl))
-            is_else = (
-                (al_eq(tst, True) and al_bool((xar_env_rmap(env).get("t") is None))) or
-                (pairp(tst) and (al_eq(head(tst), sym("quote")) and al_eq(head(tail(tst)), True)))
-            )
-            pad = xar_lang_indent(lang, lvl)
-            if al_truthy(is_else):
-                if al_truthy(is_first):
-                    b0 = xar_render_stmts(body, mode, lvl, env, stbl, lang, None)
-                    return bytes_concat(reverse(cons(b0, acc)))
-                else:
-                    hdr = ((pad + "else:\n") if al_equal(lang, "py") else (pad + "} else {\n"))
-                    bstr = xar_render_stmts(body, mode, al_wrap((lvl + 1)), env, stbl, lang, None)
-                    acc2 = cons(bstr, cons(hdr, acc))
-                    if al_equal(lang, "py"):
-                        return bytes_concat(reverse(acc2))
-                    else:
-                        return bytes_concat(reverse(cons((pad + "}\n"), acc2)))
-            else:
-                cstr = xar_render_cond(tst, env, stbl, lang)
-                hdr = xar_fmt_if_hdr(
-                    pad,
-                    ("if" if al_truthy(is_first) else ("elif" if al_equal(lang, "py") else "} else if")),
-                    cstr,
-                    lang
-                )
-                bstr = xar_render_stmts(body, mode, al_wrap((lvl + 1)), env, stbl, lang, None)
-                return xar_render_cond_chain(rem, mode, lvl, env, stbl, lang, None, cons(bstr, cons(hdr, acc)))
+    return xar_render_ifcond_loop([[sym("cond-chain"), clauses, lvl, is_first]], mode, env, stbl, lang, acc)
 
 # `case` statement helpers
 # Check whether a `case` key is a literal (`nil`, `t`, integer, finite f64, or string) directly

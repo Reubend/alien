@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 178 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 175 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -83,15 +83,6 @@ def xa_air_opt_h_rpreds(preds, rpo_num):
             return None
     else:
         return xa_air_opt_h_filter_rpreds(preds, rpo_num, None)
-
-# Checks whether every reachable predecessor has finished single-pass RPO fact propagation.
-def xa_air_opt_h_all_done_p(preds, done_m):
-    if (preds is None):
-        return True
-    elif (not (head(preds) in done_m)):
-        return None
-    else:
-        return xa_air_opt_h_all_done_p(tail(preds), done_m)
 
 # Read a saved block exit or pre-catch field. An unprocessed predecessor has no snapshot.
 # local
@@ -1197,7 +1188,7 @@ def xa_air_opt_h_lh_scan_rpo(rpo, blocks, preds_m, in_edges_m, rpo_num, idom, lh
             if (al_num_eq(b, 0) or al_truthy(is_handler))
             else xa_air_opt_h_rpreds(preds_m.get(b), rpo_num)
         )
-        all_done = (None if (rpreds is None) else xa_air_opt_h_all_done_p(rpreds, exit_m))
+        all_done = (None if (rpreds is None) else xa_air_pwf_ro_cs_in_p(rpreds, exit_m))
         in_fm = (xa_air_opt_h_seed_params(bparams, xa_air_opt_fmap_empty()) if al_num_eq(b, 0) else ((
             lambda epf:
                 (
@@ -1403,7 +1394,7 @@ def xa_air_opt_h_facts_rpo_loop(rpo, blocks: list[Any], preds_m, in_edges_m, rpo
             if (al_num_eq(b, 0) or al_truthy(is_handler))
             else xa_air_opt_h_rpreds(preds_m.get(b), rpo_num)
         )
-        all_done = (None if (rpreds is None) else xa_air_opt_h_all_done_p(rpreds, exit_m))
+        all_done = (None if (rpreds is None) else xa_air_pwf_ro_cs_in_p(rpreds, exit_m))
         lpreds = (
             xa_air_opt_h_live_preds(rpreds, live_m, bname, None)
             if (al_truthy(all_done) and (al_len(live_m) > 0))
@@ -2767,7 +2758,7 @@ def xa_air_opt_h_inline_dsts_match_p(dsts, frets):
     elif ((dsts is None) or (frets is None)):
         return None
     else:
-        if al_truthy(xa_air_type_eq_p(xa_air_v_dst_type(head(dsts)), head(frets))):
+        if al_truthy(xa_air_type_eq_p(xa_air_v_param_type(head(dsts)), head(frets))):
             return xa_air_opt_h_inline_dsts_match_p(tail(dsts), tail(frets))
         else:
             return None
@@ -2837,7 +2828,7 @@ def xa_air_opt_h_inline_rename_dsts(cdsts, inst_facts, op, used_names, cur_vt, c
     else:
         d = head(cdsts)
         dname = xa_air_v_dst_name(d)
-        dty = xa_air_v_dst_type(d)
+        dty = xa_air_v_param_type(d)
         fr = xa_air_opt_fresh_var((dname + "_i"), cnt, used_names)
         ndname = head(fr)
         ncnt = tail(fr)
@@ -2873,7 +2864,7 @@ def xa_air_opt_h_inline_bind_rets(dsts, srets, src, ret_subst, acc, emitted):
     else:
         d = head(dsts)
         dname = xa_air_v_dst_name(d)
-        dty = xa_air_v_dst_type(d)
+        dty = xa_air_v_param_type(d)
         r = head(srets)
         if al_eq(xa_air_v_op_tag(r), sym("var")):
             return xa_air_opt_h_inline_bind_rets(tail(dsts), tail(srets), src, map_put(ret_subst, dname, r), acc, emitted)
@@ -3273,7 +3264,7 @@ def xa_air_opt_h_inline_mv_slot_facts(fix_bs, dsts, acc):
                 ["fix"]
                 if (pairp(fix_bs) and
                     al_truthy(head(fix_bs)) and
-                    al_equal(str(xa_air_v_dst_type(head(dsts))), "val"))
+                    al_equal(str(xa_air_v_param_type(head(dsts))), "val"))
                 else None
             ),
             acc
@@ -3298,7 +3289,7 @@ def xa_air_opt_h_inline_post_params(dsts, per_slot_facts, acc):
     else:
         d0 = head(dsts)
         sf = (head(per_slot_facts) if pairp(per_slot_facts) else None)
-        return xa_air_opt_h_inline_post_params(tail(dsts), (tail(per_slot_facts) if pairp(per_slot_facts) else None), cons([xa_air_v_dst_name(d0), xa_air_v_dst_type(d0), sf], acc))
+        return xa_air_opt_h_inline_post_params(tail(dsts), (tail(per_slot_facts) if pairp(per_slot_facts) else None), cons([xa_air_v_dst_name(d0), xa_air_v_param_type(d0), sf], acc))
 
 # Splices eligible direct calls or splits the caller block around a cloned DAG, enforcing call guards,
 # types and a caller growth budget of 360 for pure callees or 200 for impure ones.
@@ -3502,13 +3493,6 @@ def xa_air_opt_h_inline_rpo_loop(rpo, blocks, orig_nb, caller_name, caller_caps,
         nex = (map_put(ex1, fin_bid, fin_blk) if (fin_bid >= orig_nb) else ex1)
         return xa_air_opt_h_inline_rpo_loop(tail(rpo), blocks, orig_nb, caller_name, caller_caps, cand_map, fn_fix_m, u1, vt1, cnt1, ub1, bc1, nbid1, rsub1, add1, nblks_m, nex)
 
-# Converts a block vector into a reversed list for O(N) appending of newly cloned inline blocks.
-def xa_air_opt_vec_to_rev_list(v, i, n, acc):
-    if (i >= n):
-        return acc
-    else:
-        return xa_air_opt_vec_to_rev_list(v, al_wrap((i + 1)), n, cons(al_vec_ref(v, i), acc))
-
 # Appends newly cloned callee and continuation blocks in ID order onto the caller's block vector.
 def xa_air_opt_h_inline_append_extra(b, end_b, extra_blks_m, acc):
     if (b >= end_b):
@@ -3548,7 +3532,7 @@ def xa_air_opt_h_inline_fn(fn, cand_map, fn_fix_m):
             blks1 = (
                 blks0
                 if al_num_eq(al_len(extra_blks_m), 0)
-                else xa_air_opt_h_inline_append_extra(nb, end_bid, extra_blks_m, xa_air_opt_vec_to_rev_list(blks0, 0, al_len(blks0), None))
+                else xa_air_opt_h_inline_append_extra(nb, end_bid, extra_blks_m, xa_air_l_small_vec_push(blks0, 0, al_len(blks0), None))
             )
             blks2 = (
                 blks1
@@ -3687,7 +3671,7 @@ def xa_air_opt_h_tc_devirt_blk(blk, caller_name, caller_caps, caller_rets, cand_
             cattrs = ([["mv-exact", True]] if (nr >= 2) else None)
             call_ins = xa_air_mk_inst(nth(0, dr), "call", targs, None, tsrc, cattrs)
             old_insts = xa_air_blk_insts(blk)
-            new_insts = xa_air_list_to_vec(reverse(cons(call_ins, xa_air_opt_vec_to_rev_list(old_insts, 0, al_len(old_insts), None))))
+            new_insts = xa_air_list_to_vec(reverse(cons(call_ins, xa_air_l_small_vec_push(old_insts, 0, al_len(old_insts), None))))
             new_term = xa_air_mk_term("ret", nth(1, dr), tsrc, None)
             new_blk = xa_air_mk_blk(
                 xa_air_blk_id(blk),
@@ -3726,7 +3710,6 @@ def xa_air_opt_h_tc_devirt_fn(fn, cand_map):
             return xa_air_opt_rebuild_fn(fn, nth(0, dr))
 
 # At -O2 (`loop-opt`), fold + simplify single-pred block params/merges on changed functions.
-# local
 def xa_air_opt_h_inline_fold_one(fn):
     f1 = xa_air_opt_h_fn_with_literals(fn, None)
     bs = xa_air_fn_blocks(f1)
@@ -3838,7 +3821,7 @@ def xa_air_opt_h_known_clo_inst(ins, caller, targets):
         if (pairp(cargs) and
             pairp(dsts) and
             (tail(dsts) is None) and
-            al_equal(xa_air_v_dst_type(head(dsts)), "val") and
+            al_equal(xa_air_v_param_type(head(dsts)), "val") and
             al_truthy(xa_air_opt_h_known_clo_attrs_p(xa_air_inst_attrs(ins)))):
             direct = xa_air_opt_h_known_clo_call(cargs, caller, targets)
             if (direct is None):
@@ -4125,13 +4108,6 @@ def xa_air_opt_h_passthru_core(blocks):
     else:
         return xa_air_opt_l_thread_blks_opt(blocks, 0, nb, pt_m, {}, True, None, None)
 
-# Registers newly appended PRE edge-split blocks into `blkidx` without scanning unchanged blocks.
-def xa_air_opt_h_pre_blkidx(blocks, i, nb, blkidx):
-    if (i >= nb):
-        return blkidx
-    else:
-        return xa_air_opt_h_pre_blkidx(blocks, al_wrap((i + 1)), nb, map_put(blkidx, xa_air_blk_name(al_vec_ref(blocks, i)), i))
-
 # Runs the full AIR-H optimization pipeline on a single function (passthrough cleanup, fact narrowing,
 # GVN + jump threading, read-only PRE on threaded joins, constant folding, pruning, DCE, and iterative
 # refolding over any CFG whose joins lost predecessors until no further branch folds).
@@ -4154,7 +4130,7 @@ def xa_air_opt_h_fn_with_literals(fn, literals):
     pre_chg = tail(pre)
     pre_blks = head(pre)
     blkidx1 = (
-        xa_air_opt_h_pre_blkidx(pre_blks, nbh, al_len(pre_blks), blkidx0)
+        xa_air_opt_efp_bidx(pre_blks, nbh, al_len(pre_blks), blkidx0)
         if (al_truthy(pre_chg) and (al_len(pre_blks) > nbh))
         else blkidx0
     )

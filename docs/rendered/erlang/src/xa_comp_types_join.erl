@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 149 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 146 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_gtyp_join_unk/3, xa_gtyp_join_eval/6, xa_gtyp_join_het_keep/3, xa_gtyp_join_cont/5, xa_gtyp_join2/3, xa_gtyp_join2_strict/4, xa_gtyp_env_rebind/4, xa_gtyp_env_put/3, xa_gtyp_env_put_alias/6, xa_gtyp_refine_alias_chain/6, xa_gtyp_env_bind_params/3, xa_gtyp_adt_of_tag_p/2, xa_gtyp_adt_tag_other_safe_p/1, xa_gtyp_adt_tag_member_loop/5, xa_gtyp_adt_tag_member/4, xa_gtyp_refine_adt_var/5, xa_gtyp_unshadowed_bi_p/3, xa_gtyp_tag_eq_pair/3, xa_gtyp_fn_arity_pos_p/2, xa_gtyp_builtin_head_p/3, xa_gtyp_member_kind/1, xa_gtyp_member_kind_st/2, xa_gtyp_pred_kind_must_p/2, xa_gtyp_pred_kind_may_p/2, xa_gtyp_or_filter_may/4, xa_gtyp_or_filter_keep/4, xa_gtyp_narrow_or_pred/5, xa_gtyp_sp_member_must_p/2, xa_gtyp_sp_member_may_p/5, xa_gtyp_struct_boxed_p/2, xa_gtyp_or_filter_sp_may/6, xa_gtyp_or_filter_sp_keep/3, xa_gtyp_narrow_or_sp/7, xa_gtyp_narrow_struct_type/7, xa_gtyp_narrow_scalar_ok_p/2, xa_gtyp_vn_pred_match_p/2, xa_gtyp_narrow_pred_bn_p/1, xa_gtyp_u_members/2, xa_gtyp_u_unk_member_p/1, xa_gtyp_narrow_u_pred/5, xa_gtyp_narrow_nt_pred/5, xa_gtyp_narrow_pred_type/4, xa_gtyp_gen_pred_p/4, xa_gtyp_narrow_push/3, xa_gtyp_narrow_env_loop/4, xa_gtyp_if_then_env/4, xa_gtyp_if_else_env/4, xa_gtyp_case_arm_env/5, xa_gtyp_has_noncov_pos_p/5, xa_gtyp_arg_pairs_fit/4, xa_gtyp_arg_pairs_fit_loop/4, xa_gtyp_nth_front/2, xa_gtyp_nth_front_loop/3, xa_gtyp_chk_arg_pairs/5, xa_gtyp_chk_arg_pairs_raise/5, xa_gtyp_chk_arg_pairs_raise_loop/5, xa_gtyp_lit_ctor_expr_p/3, xa_gtyp_lit_elems_fit/3, xa_gtyp_lit_elem_fit/3, xa_gtyp_lit_fit/6, xa_gtyp_lit_fit_obl_list/6, xa_gtyp_lit_fit_obl/5, xa_gtyp_lit_args/7, xa_gtyp_lam_arg_provisional/4, xa_gtyp_chk_bi_args/6, xa_gtyp_is_list_like_p/1, xa_gtyp_is_vec_like_p/1, xa_gtyp_join_list_loop/5, xa_gtyp_typed_pids_p/1, xa_gtyp_typed_pid_all_p/1, xa_gtyp_join_list/3, xa_gtyp_join_list_keep_neg/2, xa_gtyp_eval_vec_elems/3, xa_gtyp_erase_unbound_uvs/3, xa_gtyp_vec_fields_fit_loop/3, xa_gtyp_vec_fields_fit_p/3, xa_gtyp_eval_vec/5, xa_gtyp_eval_vecref_prim/2, xa_gtyp_put_inferred_map/5, xa_gtyp_is_pvec_type_p/1, xa_gtyp_packed_vec_str_p/1, xa_gtyp_scalar_str_p/1, xa_gtyp_lit_list_len/3, xa_gtyp_type_has_eff_p/1, xa_gtyp_eff_nonempty_p/1, xa_gtyp_adt_slot_types/5, xa_gtyp_adt_slot_type/4, xa_gtyp_nonvec_known_p/1, xa_gtyp_nolen_known_p/1, xa_gtyp_noidx_known_p/1, xa_gtyp_gen_ctx_p/1, xa_gtyp_eval_vecref/6, xa_gtyp_eval_vecset_struct/9, xa_gtyp_slot_strict_fit_p/2, xa_gtyp_fits_all_slots/3, xa_gtyp_vecset_obl/3, xa_gtyp_vecset_widen/4, xa_gtyp_first_neg/2, xa_gtyp_neg_kept_chk/5, xa_gtyp_upd_keep_neg/4, xa_gtyp_has_err_p/1, xa_gtyp_rec_upd_keep_neg/4, xa_gtyp_put_inferred_map_chk/6, xa_gtyp_merge_inferred_maps/5, xa_gtyp_eval_vecset/5, xa_gtyp_quote_atom_type/1, xa_gtyp_quote_flat_list/4, xa_gtyp_quote_add_hds/4, xa_gtyp_quote_wd/2, xa_gtyp_quote_join1/4, xa_gtyp_quote_eval/3, xa_gtyp_quote_add_hds_raw/4, xa_gtyp_quote_close_hds/2, xa_gtyp_quote_elem_next/8, xa_gtyp_quote_cont_elem/4, xa_gtyp_quote_join_elem/9, xa_gtyp_quote_cont/3, xa_gtyp_all_nil_p/1, xa_gtyp_rawsig_untyped_p/1, xa_gtyp_own_uv_or_nil/2, xa_gtyp_eval_append_loop/3, xa_gtyp_eval_append/3, xa_gtyp_append_keep_neg/3, xa_gtyp_append_obl/3, xa_gtyp_non_pair_loop/1, xa_gtyp_non_pair_any_p/1, xa_gtyp_non_pair_p/1, xa_gtyp_unwrap_opt_loop/3, xa_gtyp_opt_res/3, xa_gtyp_non_num_loop/1, xa_gtyp_non_num_all_p/1, xa_gtyp_non_num_p/1, xa_gtyp_chk_num_args/4, xa_gtyp_num_res_join/2, xa_gtyp_num_res_type/3, xa_gtyp_std_poly_p/1, xa_gtyp_getor_elem_any_p/4, xa_gtyp_chk_getor_def/6, xa_gtyp_tuple_getor_slot/5, xa_gtyp_eval_std_poly/6, xa_gtyp_lit_nil_p/1, xa_gtyp_all_pid_p/1, xa_gtyp_send_or_msg/4]).
+-export([xa_gtyp_join_unk/3, xa_gtyp_join_eval/6, xa_gtyp_join_het_keep/3, xa_gtyp_join_cont/5, xa_gtyp_join2/3, xa_gtyp_join2_strict/4, xa_gtyp_env_rebind/4, xa_gtyp_env_put/3, xa_gtyp_env_put_alias/6, xa_gtyp_refine_alias_chain/6, xa_gtyp_env_bind_params/3, xa_gtyp_adt_of_tag_p/2, xa_gtyp_adt_tag_other_safe_p/1, xa_gtyp_adt_tag_member_loop/5, xa_gtyp_adt_tag_member/4, xa_gtyp_refine_adt_var/5, xa_gtyp_unshadowed_bi_p/3, xa_gtyp_tag_eq_pair/3, xa_gtyp_fn_arity_pos_p/2, xa_gtyp_builtin_head_p/3, xa_gtyp_member_kind/1, xa_gtyp_member_kind_st/2, xa_gtyp_pred_kind_must_p/2, xa_gtyp_pred_kind_may_p/2, xa_gtyp_or_filter_may/4, xa_gtyp_or_filter_keep/4, xa_gtyp_narrow_or_pred/5, xa_gtyp_sp_member_must_p/2, xa_gtyp_sp_member_may_p/5, xa_gtyp_struct_boxed_p/2, xa_gtyp_or_filter_sp_may/6, xa_gtyp_or_filter_sp_keep/3, xa_gtyp_narrow_or_sp/7, xa_gtyp_narrow_struct_type/7, xa_gtyp_narrow_scalar_ok_p/2, xa_gtyp_vn_pred_match_p/2, xa_gtyp_narrow_pred_bn_p/1, xa_gtyp_u_members/2, xa_gtyp_narrow_u_pred/5, xa_gtyp_narrow_nt_pred/5, xa_gtyp_narrow_pred_type/4, xa_gtyp_gen_pred_p/4, xa_gtyp_narrow_env_loop/4, xa_gtyp_if_then_env/4, xa_gtyp_if_else_env/4, xa_gtyp_case_arm_env/5, xa_gtyp_has_noncov_pos_p/5, xa_gtyp_arg_pairs_fit/4, xa_gtyp_arg_pairs_fit_loop/4, xa_gtyp_nth_front/2, xa_gtyp_nth_front_loop/3, xa_gtyp_chk_arg_pairs/5, xa_gtyp_chk_arg_pairs_raise/5, xa_gtyp_chk_arg_pairs_raise_loop/5, xa_gtyp_lit_ctor_expr_p/3, xa_gtyp_lit_elems_fit/3, xa_gtyp_lit_elem_fit/3, xa_gtyp_lit_fit/6, xa_gtyp_lit_fit_obl_list/6, xa_gtyp_lit_fit_obl/5, xa_gtyp_lit_args/7, xa_gtyp_lam_arg_provisional/4, xa_gtyp_chk_bi_args/6, xa_gtyp_is_list_like_p/1, xa_gtyp_is_vec_like_p/1, xa_gtyp_join_list_loop/5, xa_gtyp_typed_pids_p/1, xa_gtyp_typed_pid_all_p/1, xa_gtyp_join_list/3, xa_gtyp_join_list_keep_neg/2, xa_gtyp_eval_vec_elems/3, xa_gtyp_erase_unbound_uvs/3, xa_gtyp_vec_fields_fit_loop/3, xa_gtyp_vec_fields_fit_p/3, xa_gtyp_eval_vec/5, xa_gtyp_eval_vecref_prim/2, xa_gtyp_put_inferred_map/5, xa_gtyp_is_pvec_type_p/1, xa_gtyp_packed_vec_str_p/1, xa_gtyp_scalar_str_p/1, xa_gtyp_lit_list_len/3, xa_gtyp_type_has_eff_p/1, xa_gtyp_eff_nonempty_p/1, xa_gtyp_adt_slot_types/5, xa_gtyp_adt_slot_type/4, xa_gtyp_nonvec_known_p/1, xa_gtyp_nolen_known_p/1, xa_gtyp_noidx_known_p/1, xa_gtyp_gen_ctx_p/1, xa_gtyp_eval_vecref/6, xa_gtyp_eval_vecset_struct/9, xa_gtyp_slot_strict_fit_p/2, xa_gtyp_fits_all_slots/3, xa_gtyp_vecset_obl/3, xa_gtyp_vecset_widen/4, xa_gtyp_first_neg/2, xa_gtyp_neg_kept_chk/5, xa_gtyp_upd_keep_neg/4, xa_gtyp_has_err_p/1, xa_gtyp_rec_upd_keep_neg/4, xa_gtyp_put_inferred_map_chk/6, xa_gtyp_merge_inferred_maps/5, xa_gtyp_eval_vecset/5, xa_gtyp_quote_atom_type/1, xa_gtyp_quote_flat_list/4, xa_gtyp_quote_add_hds/4, xa_gtyp_quote_wd/2, xa_gtyp_quote_join1/4, xa_gtyp_quote_eval/3, xa_gtyp_quote_add_hds_raw/4, xa_gtyp_quote_close_hds/2, xa_gtyp_quote_elem_next/8, xa_gtyp_quote_cont_elem/4, xa_gtyp_quote_join_elem/9, xa_gtyp_quote_cont/3, xa_gtyp_rawsig_untyped_p/1, xa_gtyp_own_uv_or_nil/2, xa_gtyp_eval_append_loop/3, xa_gtyp_eval_append/3, xa_gtyp_append_keep_neg/3, xa_gtyp_append_obl/3, xa_gtyp_non_pair_loop/1, xa_gtyp_non_pair_any_p/1, xa_gtyp_non_pair_p/1, xa_gtyp_unwrap_opt_loop/3, xa_gtyp_opt_res/3, xa_gtyp_non_num_loop/1, xa_gtyp_non_num_all_p/1, xa_gtyp_non_num_p/1, xa_gtyp_chk_num_args/4, xa_gtyp_num_res_join/2, xa_gtyp_num_res_type/3, xa_gtyp_std_poly_p/1, xa_gtyp_getor_elem_any_p/4, xa_gtyp_chk_getor_def/6, xa_gtyp_tuple_getor_slot/5, xa_gtyp_eval_std_poly/6, xa_gtyp_lit_nil_p/1, xa_gtyp_all_pid_p/1, xa_gtyp_send_or_msg/4]).
 
 %% Joins opaque `"__unk__"` with `other`, preserving closed union only when `other` carries a negative effect obligation or typed pid.
 xa_gtyp_join_unk(D1, D2, Subst) ->
@@ -868,7 +868,7 @@ xa_gtyp_refine_adt_var(Vnm, Tagk, Env0, State, Dyn) ->
                                         true ->
                                             Rawfields = al_cdr(al_nth(Idx, Rawvars)),
                                             Tmap = case al_truthy(Isgen) of
-                                                true -> xa_gtyp_bind_tmap(Tparams, Targs, nil);
+                                                true -> xa_ta_bind_submap(Tparams, Targs, nil);
                                                 false -> nil
                                             end,
                                             Vfields = xa_gtyp_raw_list(Rawfields, Tmap, St0, nil),
@@ -1308,7 +1308,7 @@ xa_gtyp_narrow_struct_type(Base, Cur, Truth, Strict, Boxed, Subst, St0) ->
             end;
             false -> case ((is_list(Inner) andalso Inner =/= []) andalso (al_car(Inner) =:= "u")) of
                 true -> Ms = xa_gtyp_u_members([Inner], nil),
-                case al_truthy(xa_gtyp_u_unk_member_p(Ms)) of
+                case al_truthy(xa_air_opt_bw_any_nil_p(Ms)) of
                     true -> nil;
                     false -> xa_gtyp_narrow_or_sp(Base, Ms, Isopt, Truth, Boxed, Subst, St0)
                 end;
@@ -1415,23 +1415,13 @@ xa_gtyp_u_members(Stk, Acc) ->
         end
     end.
 
-%% True when a member list holds an unknown member (`any`), which would absorb a narrowed union into `any`.
-xa_gtyp_u_unk_member_p(Ms) ->
-    case (Ms =:= nil orelse Ms =:= []) of
-        true -> nil;
-        false -> case al_null(al_car(Ms)) of
-            true -> true;
-            false -> xa_gtyp_u_unk_member_p(al_cdr(Ms))
-        end
-    end.
-
 %% Narrows a fold's two-sided union `u` through 1-arg builtin predicate `bn` member by member, as a closed union narrows
 %% (`xa-gtyp-narrow-or-pred`): a held `functionp` keeps `(fn (Port) i64)` rather than the bare `fn` that accepts every
 %% argument, and a held test no member can pass leaves the branch dead (bottom). A union with an unknown member stays
 %% as it is, so every use still checks it member by member.
 xa_gtyp_narrow_u_pred(Bn, U, Isopt, Truth, St0) ->
     Ms = xa_gtyp_u_members([U], nil),
-    case al_truthy(xa_gtyp_u_unk_member_p(Ms)) of
+    case al_truthy(xa_air_opt_bw_any_nil_p(Ms)) of
         true -> nil;
         false -> case (al_truthy(Truth) andalso al_null(xa_gtyp_or_filter_may(Bn, Ms, St0, nil))) of
             true -> al_cons(true, "__err__");
@@ -1917,13 +1907,6 @@ xa_gtyp_gen_pred_p(Rhn, Base, Funs, St0) ->
             end
     end.
 
-%% Pushes every condition in `xs` paired with polarity `truth` onto narrowing worklist `stk`.
-xa_gtyp_narrow_push(Xs, Truth, Stk) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> Stk;
-        false -> xa_gtyp_narrow_push(al_cdr(Xs), Truth, al_cons(al_cons(al_car(Xs), Truth), Stk))
-    end.
-
 %% Polarity-aware flow-sensitive type narrowing for `if`, `cond`, `and`, `or` handling nullable vars,
 %% `(null x)`, `(not c)`, builtin type predicates, genuine `<struct>-p`/`<data>-p` predicates, and ADT tags.
 xa_gtyp_narrow_env_loop(Stk, Env, State, Dyn) ->
@@ -1969,11 +1952,22 @@ xa_gtyp_narrow_env_loop(Stk, Env, State, Dyn) ->
                     Args = al_cdr(C),
                     case Hd of
                         'and' -> case al_truthy(Truth) of
-                            true -> xa_gtyp_narrow_env_loop(xa_gtyp_narrow_push(lists:reverse(Args), true, Rem), Env, State, Dyn);
+                            true ->
+                                xa_gtyp_narrow_env_loop(
+                                    xa_air_opt_kd_add_ref_aliases(lists:reverse(Args), true, Rem),
+                                    Env,
+                                    State,
+                                    Dyn
+                                );
                             false -> xa_gtyp_narrow_env_loop(Rem, Env, State, Dyn)
                         end;
                         'or' -> case (Truth =:= nil orelse Truth =:= []) of
-                            true -> xa_gtyp_narrow_env_loop(xa_gtyp_narrow_push(lists:reverse(Args), nil, Rem), Env, State, Dyn);
+                            true -> xa_gtyp_narrow_env_loop(
+                                xa_air_opt_kd_add_ref_aliases(lists:reverse(Args), nil, Rem),
+                                Env,
+                                State,
+                                Dyn
+                            );
                             false -> case ((is_list(Args) andalso Args =/= []) andalso al_null(al_cdr(Args))) of
                                 true -> xa_gtyp_narrow_env_loop(al_cons(al_cons(al_car(Args), true), Rem), Env, State, Dyn);
                                 false -> xa_gtyp_narrow_env_loop(Rem, Env, State, Dyn)
@@ -2417,7 +2411,7 @@ xa_gtyp_chk_arg_pairs_raise_loop(Hn, Args, Exps, State, Dyn) ->
 xa_gtyp_lit_ctor_expr_p(E, Env, State) ->
     case (is_list(E) andalso E =/= []) of
         true ->
-            case al_truthy(xa_proper_list_p(E)) of
+            case al_truthy(xa_asm_proper_list_p(E)) of
                 true ->
                     case is_atom(al_car(E)) of
                         true ->
@@ -2430,7 +2424,7 @@ xa_gtyp_lit_ctor_expr_p(E, Env, State) ->
                                             false -> case (Hs =:= "quote") of
                                                 true -> case al_pairp(al_cdr(E)) of
                                                     true ->
-                                                        case al_pairp(al_nth(1, E)) of true -> xa_proper_list_p(al_nth(1, E)); false -> nil end;
+                                                        case al_pairp(al_nth(1, E)) of true -> xa_asm_proper_list_p(al_nth(1, E)); false -> nil end;
                                                     false -> nil
                                                 end;
                                                 false -> case (Hs =:= "__xa_vec_lit") of
@@ -3246,12 +3240,12 @@ xa_gtyp_lit_list_len(X, Env, State) ->
                     (al_str(al_car(X)) =:= "quote") andalso
                     (xa_list_len(al_cdr(X)) =:= 1)) of
                     true -> Q = al_nth(1, X),
-                    case ((is_list(Q) andalso Q =/= []) andalso al_truthy(xa_proper_list_p(Q))) of
+                    case ((is_list(Q) andalso Q =/= []) andalso al_truthy(xa_asm_proper_list_p(Q))) of
                         true -> xa_list_len(Q);
                         false -> nil
                     end;
                     false -> case (is_atom(al_car(X)) andalso
-                        al_truthy(xa_proper_list_p(X)) andalso
+                        al_truthy(xa_asm_proper_list_p(X)) andalso
                         (xa_bi_name(al_str(al_car(X))) =:= "list") andalso
                         al_truthy(xa_gtyp_unshadowed_bi_p(al_str(al_car(X)), Env, State))) of
                         true -> xa_list_len(al_cdr(X));
@@ -3630,7 +3624,7 @@ xa_gtyp_eval_vecset_struct(Hn, Tp, Name, Targs, Idx, Tidx, Tval, State, Dyn) ->
         (Idx >= 1) andalso
         (Idx =< xa_list_len(al_nth(2, Tm)))) of
         true ->
-            Tmap = xa_gtyp_bind_tmap(al_nth(1, Tm), Targs, nil),
+            Tmap = xa_ta_bind_submap(al_nth(1, Tm), Targs, nil),
             Expf = xa_gtyp_raw_eval(al_nth((Idx - 1), al_nth(2, Tm)), Tmap, St0, nil),
             case ((not al_null(xa_gtyp_deref(Expf, al_car(Dyn1)))) andalso
                 al_null(xa_gtyp_deref(Tval, al_car(Dyn1)))) of
@@ -3755,7 +3749,10 @@ xa_gtyp_slot_strict_fit_p(Stk, Subst) ->
                                                                     false -> case ((al_nth(1, A) =:= "tuple") andalso
                                                                         (al_nth(1, B) =:= "vec") andalso
                                                                         (xa_list_len(al_nth(2, B)) =:= 1)) of
-                                                                        true -> xa_gtyp_slot_strict_fit_p(xa_gtyp_push_all_to_one(al_nth(2, A), al_car(al_nth(2, B)), Rem), Subst);
+                                                                        true -> xa_gtyp_slot_strict_fit_p(
+                                                                            xa_air_opt_kd_add_ref_aliases(al_nth(2, A), al_car(al_nth(2, B)), Rem),
+                                                                            Subst
+                                                                        );
                                                                         false -> case ((al_nth(1, A) =:= "pair") andalso
                                                                             (xa_list_len(al_nth(2, A)) =:= 2) andalso
                                                                             (al_nth(1, B) =:= "list") andalso
@@ -3812,7 +3809,7 @@ xa_gtyp_vecset_obl(T0, Tval, Subst) ->
             false -> xa_gtyp_het_obl_collect([T0], Subst, nil)
         end
     end,
-    xa_gtyp_het_obl_union(Own, xa_gtyp_het_obl_collect([Tval], Subst, nil)).
+    xa_air_wproof_atoms_union(Own, xa_gtyp_het_obl_collect([Tval], Subst, nil)).
 
 %% Type of a `vec-set`/`put` that widens `t0` to the bare vector `wide`: an element-less heterogeneous vector owing
 %% the obligations `xa-gtyp-vecset-obl` collects, so `(vec-set (vec 1 "a") 0 pure-g)` reads back no `any`.
@@ -4184,7 +4181,7 @@ xa_gtyp_quote_add_hds(Val, Subst, Hds, Hn) ->
             end,
             case (D =:= nil orelse D =:= []) of
                 true -> al_cons(bad, Hn);
-                false -> case al_truthy(xa_gtyp_or_member_p(D, Hds)) of
+                false -> case al_truthy(xa_air_h2l_bce_mem_p(D, Hds)) of
                     true -> al_cons(Hds, Hn);
                     false -> case (Hn >= xa_gtyp_or_lim()) of
                         true -> al_cons(bad, Hn);
@@ -4288,7 +4285,7 @@ xa_gtyp_quote_eval(Qv, Kstk, Dyn) ->
                                     false -> Flat = xa_gtyp_quote_flat_list(Qv, init, nil, nil),
                                     case (not (Flat =:= fallback)) of
                                         true -> xa_gtyp_quote_cont(Flat, Kstk, Dyn);
-                                        false -> case al_truthy(xa_proper_list_p(Qv)) of
+                                        false -> case al_truthy(xa_asm_proper_list_p(Qv)) of
                                             true -> xa_gtyp_quote_eval(al_car(Qv), al_cons([3, init, nil, nil, 0, al_cdr(Qv), nil], Kstk), Dyn);
                                             false -> xa_gtyp_quote_eval(al_car(Qv), al_cons([1, al_cdr(Qv)], Kstk), Dyn)
                                         end
@@ -4315,7 +4312,7 @@ xa_gtyp_quote_add_hds_raw(Val, Subst, Hds, Hn) ->
             D = xa_gtyp_deref(Val, Subst),
             case (D =:= nil orelse D =:= []) of
                 true -> al_cons(bad, Hn);
-                false -> case al_truthy(xa_gtyp_or_member_p(D, Hds)) of
+                false -> case al_truthy(xa_air_h2l_bce_mem_p(D, Hds)) of
                     true -> al_cons(Hds, Hn);
                     false -> case (Hn >= xa_gtyp_or_lim()) of
                         true -> al_cons(bad, Hn);
@@ -4377,7 +4374,7 @@ xa_gtyp_quote_cont_elem(Fr, Rem, Val, Dyn) ->
     end,
     case ((not (Sval =:= nil orelse Sval =:= [])) andalso (Sval =:= Acc)) of
         true ->
-            Hr = case ((Hds =:= bad) orelse al_truthy(xa_gtyp_or_member_p(Val, Hds))) of
+            Hr = case ((Hds =:= bad) orelse al_truthy(xa_air_h2l_bce_mem_p(Val, Hds))) of
                 true -> al_cons(Hds, Hn);
                 false -> xa_gtyp_quote_add_hds_raw(Val, al_car(Dyn), Hds, Hn)
             end,
@@ -4535,22 +4532,12 @@ xa_gtyp_quote_cont(Val, Kstk, Dyn) ->
             end
     end.
 
-%% Predicate returning `t` when every element in a raw parameter type list is `nil` (unannotated).
-xa_gtyp_all_nil_p(Xs) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> true;
-        false -> case (not al_null(al_car(Xs))) of
-            true -> nil;
-            false -> xa_gtyp_all_nil_p(al_cdr(Xs))
-        end
-    end.
-
 %% Tests whether a recorded `" ?gfn:"` raw signature has no declared parameter or return type annotations.
 xa_gtyp_rawsig_untyped_p(Ghit) ->
     case (Ghit =:= nil orelse Ghit =:= []) of
         AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
         _ ->
-            case al_null(al_cdr(Ghit)) of true -> xa_gtyp_all_nil_p(al_car(Ghit)); false -> nil end
+            case al_null(al_cdr(Ghit)) of true -> xa_air_opt_kd_all_nil_p(al_car(Ghit)); false -> nil end
     end.
 
 %% Erases a freshly allocated unification variable `("uv" gid)` to `nil` (`any`) when it remained unconstrained.
@@ -4656,15 +4643,15 @@ xa_gtyp_append_obl(Ts, Subst, Acc) ->
                 al_cdr(Ts),
                 Subst,
                 case ((is_list(D) andalso D =/= []) andalso (al_car(D) =:= "h")) of
-                    true -> xa_gtyp_het_obl_union(Acc, xa_gtyp_het_own_obl(D, Subst));
+                    true -> xa_air_wproof_atoms_union(Acc, xa_gtyp_het_own_obl(D, Subst));
                     false -> case al_null(xa_gtyp_eff_claim_neg_p(D, Subst)) of
                         true -> Acc;
                         false -> case ((is_list(D) andalso D =/= []) andalso
                             (al_car(D) =:= "g") andalso
                             (al_nth(1, D) =:= "list") andalso
                             (xa_list_len(al_nth(2, D)) =:= 1)) of
-                            true -> xa_gtyp_het_obl_union(Acc, [xa_gtyp_resolve_eval(al_car(al_nth(2, D)), Subst, nil)]);
-                            false -> xa_gtyp_het_obl_union(Acc, [xa_gtyp_resolve_eval(D, Subst, nil)])
+                            true -> xa_air_wproof_atoms_union(Acc, [xa_gtyp_resolve_eval(al_car(al_nth(2, D)), Subst, nil)]);
+                            false -> xa_air_wproof_atoms_union(Acc, [xa_gtyp_resolve_eval(D, Subst, nil)])
                         end
                     end
                 end

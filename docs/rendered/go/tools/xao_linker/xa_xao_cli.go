@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 65 fns, 0 structs | 38 effectful]
+// [Alien pure view (go) | 66 fns, 0 structs | 38 effectful]
 // effects: sys-exec=23
 package alien
 
@@ -3009,6 +3009,77 @@ func xalStXao7HostileDecode() any {
 		},
 	)
 	csyms := xalCoffExtSymsLoop(cobj, 20, 2, 56, 72, 0, nil)
+	badXao7Oob := bytesConcat(
+		[]any{
+			"XAO7",
+			xalZeros(4),
+			bytesU32(1),
+			xalZeros(44),
+			bytesU32(16),
+			xalZeros(28),
+			bytesU32(4294967295),
+		},
+	)
+	badXao8Oob := bytesConcat(
+		[]any{
+			"XAO8",
+			xalZeros(4),
+			bytesU32(1),
+			xalZeros(44),
+			bytesU32(16),
+			xalZeros(36),
+			bytesU32(4294967295),
+		},
+	)
+	x7Err := func() any {
+		_, e := xalDecodeXao2Safe(badXao7Oob)
+		return e
+	}()
+	x8Err := func() any {
+		_, e := xalDecodeXao2Safe(badXao8Oob)
+		return e
+	}()
+	mbRec := bytesConcat([]any{bytesU32(1), bytesByte(15), bytesByte(1), xalBytesOf([]any{0, 0}), xalZeros(8)})
+	mbNlists := xalRepeatChunk(mbRec, 512, nil)
+	mbStr := alCat(bytesByte(0), xalRepeatChunk("AAAAAAAA", 256, nil))
+	mbLc := bytesConcat(
+		[]any{
+			bytesU32(2),
+			bytesU32(24),
+			bytesU32(56),
+			bytesU32(512),
+			bytesU32(alWrap((56 + alLen(mbNlists)))),
+			bytesU32(alLen(mbStr)),
+		},
+	)
+	mbSyms := xalMachoExtSyms(bytesConcat([]any{mh, mbLc, mbNlists, mbStr}))
+	cbRec := bytesConcat([]any{bytesU32(0), bytesU32(4), bytesU32(0), xalBytesOf([]any{1, 0, 0, 0, 2, 0})})
+	cbSymsBin := xalRepeatChunk(cbRec, 512, nil)
+	cbStr := alCat(bytesU32(2052), xalRepeatChunk("BBBBBBBB", 256, nil))
+	cbObj := bytesConcat(
+		[]any{
+			xalBytesOf([]any{100, 134, 1, 0}),
+			xalZeros(4),
+			bytesU32(20),
+			bytesU32(512),
+			xalZeros(4),
+			cbSymsBin,
+			cbStr,
+		},
+	)
+	cbSyms := xalCoffExtSymsLoop(cbObj, 20, 512, alWrap((20 + alLen(cbSymsBin))), alLen(cbObj), 0, nil)
+	moNlists := xalStMakeMachoOverlapNlists(1, 257, nil)
+	moLc := bytesConcat(
+		[]any{
+			bytesU32(2),
+			bytesU32(24),
+			bytesU32(56),
+			bytesU32(256),
+			bytesU32(alWrap((56 + alLen(moNlists)))),
+			bytesU32(alLen(mbStr)),
+		},
+	)
+	moSyms := xalMachoExtSyms(bytesConcat([]any{mh, moLc, moNlists, mbStr}))
 	if (func() any {
 		_, e := xalDecodeXao2Safe(badExpTrunc)
 		return e
@@ -3039,6 +3110,16 @@ func xalStXao7HostileDecode() any {
 		return e
 	}() == nil) {
 		return "Hostile OOB XAO7 crel patch site accepted"
+	} else if (!(stringp(x7Err) && (stringFind(x7Err, "payload length mismatch", 0) >= 0))) {
+		return alCat("Hostile XAO7 OOB rel_syms gave wrong error: ", alStr(x7Err))
+	} else if (!(stringp(x8Err) && (stringFind(x8Err, "payload length mismatch", 0) >= 0))) {
+		return alCat("Hostile XAO8 OOB rel_syms gave wrong error: ", alStr(x8Err))
+	} else if (!((xalListLen(mbSyms) == 1) && (alLen(alHead(mbSyms)) == 2048))) {
+		return "Mach-O duplicate strx symtab bomb did not deduplicate to 1 symbol"
+	} else if (!((xalListLen(cbSyms) == 1) && (alLen(alHead(cbSyms)) == 2048))) {
+		return "COFF duplicate strtab-offset symtab bomb did not deduplicate to 1 symbol"
+	} else if (xalListLen(moSyms) > 48) {
+		return "Mach-O overlapping-suffix symtab bomb exceeded O(N) byte cap"
 	} else if (!(xalListLen(msyms) == 512)) {
 		return "Mach-O ext sym sort/dedup count mismatch"
 	} else if (!(alEqual(alHead(msyms), "_s1"))) {
@@ -3047,6 +3128,17 @@ func xalStXao7HostileDecode() any {
 		return "COFF ext-syms failed strtab boundary/header-offset check"
 	} else {
 		return nil
+	}
+}
+
+// Build Mach-O nlist_64 records with distinct strx offsets k..lim-1 for overlapping-suffix OOM-cap testing.
+// local
+func xalStMakeMachoOverlapNlists(k int64, lim int64, acc XalStrlist) string {
+	if (k >= lim) {
+		return bytesConcat(reverse(acc))
+	} else {
+		rec := bytesConcat([]any{bytesU32(k), bytesByte(15), bytesByte(1), xalBytesOf([]any{0, 0}), xalZeros(8)})
+		return xalStMakeMachoOverlapNlists(alWrap((k + 1)), lim, alCons(rec, acc))
 	}
 }
 

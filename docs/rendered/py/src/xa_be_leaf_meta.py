@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 40 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 38 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -56,14 +56,7 @@ def xa_be_leaf_gm_unpack(pks, acc):
     if (pks is None):
         return acc
     else:
-        return xa_be_leaf_gm_unpack(tail(pks), xa_be_leaf_gm_unpack1((head(pks) & 72057594037927935), (head(pks) >> 56), acc))
-
-# Push the low cnt bytes of v (little-endian) onto reversed acc.
-def xa_be_leaf_gm_unpack1(v, cnt, acc):
-    if (cnt <= 0):
-        return acc
-    else:
-        return xa_be_leaf_gm_unpack1((v >> 8), al_wrap((cnt - 1)), cons((v & 255), acc))
+        return xa_be_leaf_gm_unpack(tail(pks), xa_obj_unpack_pk((head(pks) & 72057594037927935), (head(pks) >> 56), acc))
 
 # Round p up to a multiple of a.
 def xa_be_leaf_gm_up(p, a):
@@ -164,22 +157,13 @@ def xa_be_leaf_gm_goff(globals, nm):
 # Tier of export c-sym from the final code: 0 when no `xa_lf_fast_<c-sym>` body exists, 2 when its body binds the
 # bailout label, else 1.
 def xa_be_leaf_gm_tier(bodies, c_sym, isa):
-    b = xa_be_leaf_gm_body(bodies, c_sym)
+    b = xa_air_opt_bw_head_group(bodies, c_sym)
     if (b is None):
         return 0
     elif al_truthy(xa_be_leaf_md_has_lbl_p(tail(b), isa, xa_be_leaf_bail_lbl(c_sym))):
         return 2
     else:
         return 1
-
-# The `(c-sym . insts)` entry of bodies for c-sym, or nil.
-def xa_be_leaf_gm_body(bodies, c_sym):
-    if (bodies is None):
-        return None
-    elif al_equal(head(head(bodies)), c_sym):
-        return head(bodies)
-    else:
-        return xa_be_leaf_gm_body(tail(bodies), c_sym)
 
 # One record `#(name tier c-off c-len fast-off fast-len slow-off slow-len)` for export c-sym, or nil when an extent
 # cannot be derived exactly (the gate then reports the missing record).

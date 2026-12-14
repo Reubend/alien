@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 95 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 91 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_air_ra_fast_mark_ecs/2, xa_air_ra_fast_mark_ec_pairs/2, xa_air_ra_fast_scan_uses/13, xa_air_ra_fast_scan_defs/13, xa_air_ra_fast_scan_insts/25, xa_air_ra_fast_scan_params/12, xa_air_ra_fast_scan_blks/21, xa_air_ra_fast_pick_local/4, xa_air_ra_fast_assign_safe/19, xa_air_ra_allocate_fast_opts/3, xa_air_ra_allocate_fast/2, xa_air_ra_chk_loc_allowed_p/6, xa_air_ra_chk_saved_roots_set/3, xa_air_ra_chk_all_present/4, xa_air_ra_chk_loc_vec/6, xa_air_ra_chk_ivs_loop/13, xa_air_ra_chk_bucket_sorted/6, xa_air_ra_chk_adj_pairs/2, xa_air_ra_chk_adj_blks/4, xa_air_ra_chk_adj_ecs/2, xa_air_ra_chk_all_buckets/5, xa_air_ra_chk_saved_root_slots_order/3, xa_air_ra_chk_moves_flags/3, xa_air_ra_chk_flag_clobs/2, xa_air_ra_chk_index_moves/2, xa_air_ra_chk_inst_uses_con/5, xa_air_ra_chk_inst_defs_con/6, xa_air_ra_chk_constraints_insts/7, xa_air_ra_chk_constraints_blks/6, xa_air_ra_chk_ae_find/2, xa_air_ra_chk_ae_missing/4, xa_air_ra_chk_ae_live/4, xa_air_ra_chk_arena_h_edges/5, xa_air_ra_chk_arena_succ_edges/6, xa_air_ra_chk_arena_cfg_blks/7, xa_air_ra_chk_arena_exits/7, xa_air_ra_chk_parcopy_movs/2, xa_air_ra_chk_parcopies/2, xa_air_ra_chk_sum_raw_sizes/4, xa_air_ra_chk_plan_has_p/3, xa_air_ra_chk_precise_vids/13, xa_air_ra_chk_live_kill/2, xa_air_ra_chk_live_gen/2, xa_air_ra_chk_cc_count_opnds/2, xa_air_ra_chk_cc_count_vids/2, xa_air_ra_chk_cc_count_insts/4, xa_air_ra_chk_cc_count/3, xa_air_ra_chk_cc_src_insts/5, xa_air_ra_chk_cc_src/4, xa_air_ra_chk_cc_follow/4, xa_air_ra_chk_cc_roots_loop/3, xa_air_ra_chk_cc_roots/2, xa_air_ra_chk_cls/2, xa_air_ra_chk_occ_foe/6, xa_air_ra_chk_live_count/3, xa_air_ra_chk_def_interf/9, xa_air_ra_chk_early_uses/6, xa_air_ra_chk_early_interf/5, xa_air_ra_chk_list_drop/3, xa_air_ra_chk_occ_kill/3, xa_air_ra_chk_occ_gen/7, xa_air_ra_chk_opnd_vids/2, xa_air_ra_chk_param_interf/8, xa_air_ra_chk_coloc/6, xa_air_ra_chk_plan_ents/8, xa_air_ra_chk_ae_live_locs/5, xa_air_ra_chk_precise_insts/15, xa_air_ra_chk_precise_blks/14, xa_air_ra_chk_csp_insts/5, xa_air_ra_chk_csp_map/4, xa_air_ra_chk_gc_csp_p/2, xa_air_ra_chk_save_plan/8, xa_air_ra_chk_save_slots/9, xa_air_ra_chk_plan_raw_sizes/2, xa_air_ra_chk_pairs_raw_sizes/2, xa_air_ra_chk_owned_slots/5, xa_air_ra_chk_gc_floor/5, xa_air_ra_chk_plan_map/2, xa_air_ra_check_result/3, xa_air_ra_check_result_core/4, xa_air_ra_chk_a64_csp_blks/6, xa_air_ra_chk_a64_csp_insts/4, xa_air_ra_chk_plan_has_gc_p/1, xa_air_ra_chk_ents_have_gc_p/1, xa_air_ra_lx_recoal_loop/5, xa_air_ra_compute_weights_impl/4]).
+-export([xa_air_ra_fast_mark_ecs/2, xa_air_ra_fast_mark_ec_pairs/2, xa_air_ra_fast_scan_uses/13, xa_air_ra_fast_scan_defs/13, xa_air_ra_fast_scan_insts/25, xa_air_ra_fast_scan_params/12, xa_air_ra_fast_scan_blks/21, xa_air_ra_fast_pick_local/4, xa_air_ra_fast_assign_safe/19, xa_air_ra_allocate_fast_opts/3, xa_air_ra_allocate_fast/2, xa_air_ra_chk_loc_allowed_p/6, xa_air_ra_chk_saved_roots_set/3, xa_air_ra_chk_all_present/4, xa_air_ra_chk_loc_vec/6, xa_air_ra_chk_ivs_loop/13, xa_air_ra_chk_bucket_sorted/6, xa_air_ra_chk_adj_pairs/2, xa_air_ra_chk_adj_blks/4, xa_air_ra_chk_adj_ecs/2, xa_air_ra_chk_all_buckets/5, xa_air_ra_chk_saved_root_slots_order/3, xa_air_ra_chk_moves_flags/3, xa_air_ra_chk_flag_clobs/2, xa_air_ra_chk_index_moves/2, xa_air_ra_chk_inst_uses_con/5, xa_air_ra_chk_inst_defs_con/6, xa_air_ra_chk_constraints_insts/7, xa_air_ra_chk_constraints_blks/6, xa_air_ra_chk_ae_find/2, xa_air_ra_chk_ae_missing/4, xa_air_ra_chk_ae_live/4, xa_air_ra_chk_arena_h_edges/5, xa_air_ra_chk_arena_succ_edges/6, xa_air_ra_chk_arena_cfg_blks/7, xa_air_ra_chk_arena_exits/7, xa_air_ra_chk_parcopy_movs/2, xa_air_ra_chk_parcopies/2, xa_air_ra_chk_sum_raw_sizes/4, xa_air_ra_chk_plan_has_p/3, xa_air_ra_chk_precise_vids/13, xa_air_ra_chk_live_kill/2, xa_air_ra_chk_cc_count_opnds/2, xa_air_ra_chk_cc_count_vids/2, xa_air_ra_chk_cc_count_insts/4, xa_air_ra_chk_cc_count/3, xa_air_ra_chk_cc_src_insts/5, xa_air_ra_chk_cc_src/4, xa_air_ra_chk_cc_follow/4, xa_air_ra_chk_cc_roots_loop/3, xa_air_ra_chk_cc_roots/2, xa_air_ra_chk_cls/2, xa_air_ra_chk_occ_foe/6, xa_air_ra_chk_live_count/3, xa_air_ra_chk_def_interf/9, xa_air_ra_chk_early_uses/6, xa_air_ra_chk_early_interf/5, xa_air_ra_chk_occ_kill/3, xa_air_ra_chk_occ_gen/7, xa_air_ra_chk_param_interf/8, xa_air_ra_chk_coloc/6, xa_air_ra_chk_plan_ents/8, xa_air_ra_chk_ae_live_locs/5, xa_air_ra_chk_precise_insts/15, xa_air_ra_chk_precise_blks/14, xa_air_ra_chk_csp_insts/5, xa_air_ra_chk_csp_map/4, xa_air_ra_chk_gc_csp_p/2, xa_air_ra_chk_save_plan/8, xa_air_ra_chk_save_slots/9, xa_air_ra_chk_plan_raw_sizes/2, xa_air_ra_chk_pairs_raw_sizes/2, xa_air_ra_chk_owned_slots/5, xa_air_ra_chk_gc_floor/5, xa_air_ra_check_result/3, xa_air_ra_check_result_core/4, xa_air_ra_chk_a64_csp_blks/6, xa_air_ra_chk_a64_csp_insts/4, xa_air_ra_chk_plan_has_gc_p/1, xa_air_ra_chk_ents_have_gc_p/1, xa_air_ra_lx_recoal_loop/5, xa_air_ra_compute_weights_impl/4]).
 
 %% Marks all vregs participating in a block's edge copies as cross-block so the fast allocator assigns them slots.
 xa_air_ra_fast_mark_ecs(Ecs, CrossM) ->
@@ -1590,13 +1590,6 @@ xa_air_ra_chk_live_kill(Opnds, Live) ->
         false -> xa_air_ra_chk_live_kill(al_cdr(Opnds), maps:remove(al_at(al_car(Opnds), 1), Live))
     end.
 
-%% Adds the vregs of `opnds` to the live set map.
-xa_air_ra_chk_live_gen(Opnds, Live) ->
-    case (Opnds =:= nil orelse Opnds =:= []) of
-        true -> Live;
-        false -> xa_air_ra_chk_live_gen(al_cdr(Opnds), al_put(Live, al_at(al_car(Opnds), 1), true))
-    end.
-
 %% Checker definition counts: adds one definition to the count of every operand vreg in `opnds`.
 xa_air_ra_chk_cc_count_opnds(Opnds, M) ->
     case (Opnds =:= nil orelse Opnds =:= []) of
@@ -1849,16 +1842,6 @@ xa_air_ra_chk_early_interf(Defs, Uses, LocMap, Ipos, Errs) ->
             )
     end.
 
-%% List `ws` without `v`.
-xa_air_ra_chk_list_drop(Ws, V, Acc) ->
-    case (Ws =:= nil orelse Ws =:= []) of
-        true -> Acc;
-        false -> case (al_car(Ws) =:= V) of
-            true -> xa_air_ra_chk_list_drop(al_cdr(Ws), V, Acc);
-            false -> xa_air_ra_chk_list_drop(al_cdr(Ws), V, al_cons(al_car(Ws), Acc))
-        end
-    end.
-
 %% Removes defs from the location occupancy map (going backward a def ends its vreg's liveness).
 xa_air_ra_chk_occ_kill(Defs, Occ, LocMap) ->
     case (Defs =:= nil orelse Defs =:= []) of
@@ -1875,7 +1858,7 @@ xa_air_ra_chk_occ_kill(Defs, Occ, LocMap) ->
                 case (Ws =:= nil orelse Ws =:= []) of
                     true -> Occ;
                     false ->
-                        Ws1 = xa_air_ra_chk_list_drop(Ws, D, nil),
+                        Ws1 = xa_air_opt_l_dp_back_preds(Ws, D, nil),
                         case (Ws1 =:= nil orelse Ws1 =:= []) of
                             true -> maps:remove(Loc, Occ);
                             false -> al_put(Occ, Loc, Ws1)
@@ -1915,13 +1898,6 @@ xa_air_ra_chk_occ_gen(Vids, Live, Occ, LocMap, Ccm, Ipos, Errs) ->
                         end
                     )
             end
-    end.
-
-%% Use-operand vreg IDs of `opnds`.
-xa_air_ra_chk_opnd_vids(Opnds, Acc) ->
-    case (Opnds =:= nil orelse Opnds =:= []) of
-        true -> Acc;
-        false -> xa_air_ra_chk_opnd_vids(al_cdr(Opnds), al_cons(al_at(al_car(Opnds), 1), Acc))
     end.
 
 %% Reports block parameters sharing a location with each other or with another vreg live at the block start.
@@ -2069,7 +2045,7 @@ xa_air_ra_chk_precise_insts(Minsts, I, BlkStart, Live, Occ, LocMap, VrepM, Targe
             end,
             Defs = al_at(Mi, 2),
             Uses = al_at(Mi, 1),
-            Dset = xa_air_ra_chk_live_gen(Defs, #{}),
+            Dset = xa_air_ra_opnds_add_defs(Defs, #{}),
             SpecialP = case (not (Clobs =:= nil orelse Clobs =:= [])) of
                 AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
                 _ ->
@@ -2149,9 +2125,9 @@ xa_air_ra_chk_precise_insts(Minsts, I, BlkStart, Live, Occ, LocMap, VrepM, Targe
 end)
             end,
             Live1 = xa_air_ra_chk_live_kill(Defs, Live),
-            Live2 = xa_air_ra_chk_live_gen(Uses, Live1),
+            Live2 = xa_air_ra_opnds_add_defs(Uses, Live1),
             Og = xa_air_ra_chk_occ_gen(
-                xa_air_ra_chk_opnd_vids(Uses, nil),
+                xa_air_ra_liv_opnds_vids(Uses, nil),
                 Live2,
                 xa_air_ra_chk_occ_kill(Defs, Occ, LocMap),
                 LocMap,
@@ -2434,13 +2410,6 @@ xa_air_ra_chk_gc_floor(Vregs, I, N, LocMap, Floor) ->
             )
     end.
 
-%% Indexes a save plan by position.
-xa_air_ra_chk_plan_map(Plan, M) ->
-    case (Plan =:= nil orelse Plan =:= []) of
-        true -> M;
-        false -> xa_air_ra_chk_plan_map(al_cdr(Plan), al_put(M, al_car(al_car(Plan)), al_cdr(al_car(Plan))))
-    end.
-
 %% Independent post-allocation soundness verifier checking liveness, R1/R2/R4 invariants, overlaps, alignment, constraints, flags, parcopies, and scrubs.
 %% Post-RA soundness checker entry point. The arena region pass refuses an ambiguous function by raising, which
 %% must not escape a verifier whose contract is `(ok-p errs)`, so that case is reported here as an ordinary error.
@@ -2616,7 +2585,7 @@ end + al_wrap((xa_list_len(SavedRawsave) + xa_list_len(SavedFpsave))))))),
         xa_air_ra_build_vrep_map(Vregs, 0, Nv, #{}),
         Target,
         CountedP,
-        xa_air_ra_chk_plan_map(Plan, #{}),
+        xa_be_leaf_ut_al_map(Plan, #{}),
         xa_air_ra_chk_cc_roots(Mfn, Order),
         #{},
         Errs15

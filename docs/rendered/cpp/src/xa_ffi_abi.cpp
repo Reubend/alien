@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 201 fns, 0 structs | 1 effectful]
+// [Alien pure view (cpp) | 196 fns, 0 structs | 1 effectful]
 
 #include <any>
 #include <cstddef>
@@ -484,7 +484,6 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
 [[nodiscard]] AlVal xa_ffi_cb_rw_clauses(auto cls, auto keep_head, auto out, auto afns);
 [[nodiscard]] AlVal xa_ffi_cb_rw_list(auto xs, auto out, auto afns);
 [[nodiscard]] AlVal xa_ffi_append_tail(auto xs, auto tl);
-[[nodiscard]] AlVal xa_ffi_append_tail_loop(auto rxs, auto acc);
 [[nodiscard]] AlVal xa_ffi_push_any_ltr(auto xs, auto stk);
 [[nodiscard]] AlVal xa_ffi_cmod_cb_used_p(auto cmod);
 [[nodiscard]] AlVal xa_ffi_push_case_bodies(auto cls, auto cb_env, auto stk);
@@ -671,17 +670,6 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
 /// Return the length of proper list `xs`, or -1 if `xs` is improper.
 [[nodiscard]] AlVal xa_ffi_list_len(auto xs) {
   return xa_ffi_list_len_loop(xs, int64_t{0});
-}
-
-/// Test whether string `s` appears in string list `xs`.
-[[nodiscard]] AlVal xa_ffi_str_in_p(auto s, auto xs) {
-  if (al_is_null(xs)) {
-    return nullptr;
-  } else if (al_equal(s, al_head(xs))) {
-    return true;
-  } else {
-    return xa_ffi_str_in_p(s, al_tail(xs));
-  }
 }
 
 /// Normalize an FFI type token to its ABI spelling, including `int` as an alias for `i64`.
@@ -874,7 +862,7 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
     } else {
       const auto pnm = al_str(al_head(p));
       const auto raw_ty = al_nth(int64_t{1}, p);
-      if (al_truthy(xa_ffi_str_in_p(pnm, seen))) {
+      if (al_truthy(xa_air_dual_str_mem_p(pnm, seen))) {
         throw std::runtime_error(al_str(al_cat("FFI error in ", al_cat(ctx, al_cat(": duplicate parameter name ", pnm)))));
       } else if (al_truthy(xa_ffi_raw_c_fn_form_p(raw_ty))) {
         if (al_truthy(in_cfn)) {
@@ -920,7 +908,7 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
 /// `let`, `quote`, `lambda`, `setq`, `while`, `def`, `defmacro`, `match`, `fn`, ...): such a form is dispatched before
 /// any call, so an extern-c binding of that name could never be called.
 [[nodiscard]] AlVal xa_ffi_special_form_name_p(auto low) {
-  return xa_ffi_str_in_p(
+  return xa_air_dual_str_mem_p(
     low,
     al_list(
       "quote",
@@ -1266,7 +1254,7 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
 
 /// Test whether s is a core libc/libm/loader symbol that a library export must never interpose process-wide.
 [[nodiscard]] AlVal xa_ffi_libc_reserved_p(auto s) {
-  return xa_ffi_str_in_p(
+  return xa_air_dual_str_mem_p(
     s,
     al_list(
       "malloc",
@@ -1363,7 +1351,7 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
     return "a reserved C identifier (leading _ and an uppercase letter)";
   } else if ((al_len(s) >= int64_t{8}) && al_equal(al_sub(s, int64_t{0}, int64_t{8}), "pthread_")) {
     return "the pthread namespace the runtime imports";
-  } else if (al_truthy(xa_ffi_str_in_p(s, pal_imports))) {
+  } else if (al_truthy(xa_air_dual_str_mem_p(s, pal_imports))) {
     return "a libc/libSystem symbol the Alien runtime imports";
   } else if (al_truthy(xa_ffi_libc_reserved_p(s))) {
     return "a core libc/loader symbol (a global definition would interpose it)";
@@ -1482,7 +1470,7 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
 
 /// Return true when object-CLI flag `a` consumes a following value argument after `--`.
 [[nodiscard]] AlVal xa_ffi_cli_obj_val_flag_p(auto a) {
-  return xa_ffi_str_in_p(
+  return xa_air_dual_str_mem_p(
     a,
     al_list(
       "--target",
@@ -1849,15 +1837,6 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
   }
 }
 
-/// Push elements of proper list `xs` onto worklist `stk` in left-to-right evaluation order.
-[[nodiscard]] AlVal xa_ffi_push_list_ltr(auto xs, auto stk) {
-  if (al_is_null(xs)) {
-    return stk;
-  } else {
-    return xa_ffi_push_list_ltr(al_tail(xs), al_cons(al_head(xs), stk));
-  }
-}
-
 /// Push every element (including an improper dotted tail) of `xs` onto worklist `stk`.
 [[nodiscard]] AlVal xa_ffi_push_any(auto xs, auto stk) {
   if (al_is_null(xs)) {
@@ -1989,16 +1968,7 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
   if (al_is_null(xs)) {
     return tl;
   } else {
-    return xa_ffi_append_tail_loop(al_reverse(xs), tl);
-  }
-}
-
-/// Tail-recursively cons reversed elements `rxs` onto tail `acc`.
-[[nodiscard]] AlVal xa_ffi_append_tail_loop(auto rxs, auto acc) {
-  if (al_is_null(rxs)) {
-    return acc;
-  } else {
-    return xa_ffi_append_tail_loop(al_tail(rxs), al_cons(al_head(rxs), acc));
+    return xa_obj_wasm_bs(al_reverse(xs), tl);
   }
 }
 
@@ -2049,7 +2019,7 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
 
 /// Push all elements (and any dotted tail) of `xs` onto `stk` so they pop in left-to-right order.
 [[nodiscard]] AlVal xa_ffi_push_any_ltr(auto xs, auto stk) {
-  return xa_ffi_push_list_ltr(xa_ffi_push_any(xs, nullptr), stk);
+  return xa_obj_wasm_bs(xa_ffi_push_any(xs, nullptr), stk);
 }
 
 /// Collect expression roots from all compiled functions in `funord` followed by top-level forms `tops`.
@@ -2064,7 +2034,7 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
       return xa_ffi_cmod_all_exprs_loop(
         al_tail(names),
         funs,
-        xa_ffi_push_list_ltr(al_nth(int64_t{3}, al_tail(hit)), acc)
+        xa_obj_wasm_bs(al_nth(int64_t{3}, al_tail(hit)), acc)
       );
     }
   }
@@ -2076,7 +2046,7 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
     return al_cons(nullptr, AlMap{});
   } else {
     const auto fexprs = xa_ffi_cmod_all_exprs_loop(xa_cmod_xcmfunord(cmod), xa_cmod_xcmfuns(cmod), nullptr);
-    const auto all_rev = xa_ffi_push_list_ltr(xa_cmod_xcmtops(cmod), fexprs);
+    const auto all_rev = xa_obj_wasm_bs(xa_cmod_xcmtops(cmod), fexprs);
     const auto stk0 = al_reverse(all_rev);
     return xa_ffi_collect_cbs_loop(stk0, AlMap{}, int64_t{0}, nullptr);
   }
@@ -2759,7 +2729,7 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
 
 /// Recognize C/C++ keywords, predefined tokens and names supplied by the header's standard includes.
 [[nodiscard]] AlVal xa_ffi_c_keyword_p(auto s) {
-  return xa_ffi_str_in_p(
+  return xa_air_dual_str_mem_p(
     s,
     al_list(
       "auto",
@@ -2881,7 +2851,10 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
   return al_and(
     p,
     [&]() -> AlVal {
-      return xa_ffi_str_in_p(al_sub(s, al_len(p), al_len(s)), al_list("8_t", "16_t", "32_t", "64_t"));
+      return xa_air_dual_str_mem_p(
+        al_sub(s, al_len(p), al_len(s)),
+        al_list("8_t", "16_t", "32_t", "64_t")
+      );
     }
   );
 }
@@ -3010,27 +2983,13 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
   }
 }
 
-/// Collect all callback typedef names recorded in `cb-map` into a set so parameter names never shadow typedefs.
-// local
-[[nodiscard]] AlVal xa_ffi_cb_typedef_set_loop(auto ks, auto cb_map, auto acc) {
-  if (al_is_null(ks)) {
-    return acc;
-  } else {
-    return xa_ffi_cb_typedef_set_loop(
-      al_tail(ks),
-      cb_map,
-      al_put(acc, al_get(cb_map, al_head(ks)), true)
-    );
-  }
-}
-
 /// Build a lookup set of emitted callback typedef names from `cb-map` (empty map when `cb-map` is nil).
 // local
 [[nodiscard]] AlVal xa_ffi_cb_typedef_set(auto cb_map) {
   if (al_is_null(cb_map)) {
     return AlMap{};
   } else {
-    return xa_ffi_cb_typedef_set_loop(al_map_keys(cb_map), cb_map, AlMap{});
+    return xa_obj_wasm_pp_aliased_srcs(al_map_keys(cb_map), cb_map, AlMap{});
   }
 }
 
@@ -3715,7 +3674,7 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
   return al_and(
     xa_ffi_c_ident_p(mod_name),
     [&]() -> AlVal {
-      return (!(al_truthy(xa_ffi_str_in_p(
+      return (!(al_truthy(xa_air_dual_str_mem_p(
         mod_name,
         al_list(
           "module",
@@ -3851,7 +3810,6 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
 }
 
 /// Extract SSA variable name from operand `o`, or nil.
-// local
 [[nodiscard]] AlVal xa_ffi_cstr_op_var(auto o) {
   if (al_is_pair(o) && al_eq(al_head(o), al_sym("var"))) {
     return al_nth(int64_t{1}, o);
@@ -4879,18 +4837,7 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
   }
 }
 
-/// Seed `fn-fm` with `t` for every function label in `order`.
-// local
-[[nodiscard]] AlVal xa_ffi_cstr_init_fn_fm(auto order, auto m) {
-  if (al_is_null(order)) {
-    return m;
-  } else {
-    return xa_ffi_cstr_init_fn_fm(al_tail(order), al_put(m, al_head(order), true));
-  }
-}
-
 /// Collect direct callee labels from call-site list `ucalls`.
-// local
 [[nodiscard]] AlVal xa_ffi_cstr_uc_lbls(auto ucalls, auto acc) {
   if (al_is_null(ucalls)) {
     return acc;
@@ -5032,7 +4979,7 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
       const auto fn_fm = xa_ffi_cstr_fn_fix_all(
         order,
         sums,
-        xa_ffi_cstr_init_fn_fm(order, AlMap{}),
+        xa_obj_x64_str_set(order, AlMap{}),
         al_fx_add(xa_list_len(order), int64_t{2})
       );
       if (al_truthy(al_get(fn_fm, flbl))) {

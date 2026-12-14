@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 126 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 122 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -8295,22 +8295,10 @@ fn xa_be_wasm_raw_has_f64_prod_p(ks: Val, body_m: Val, td: Val, bclo_tbl: Val) -
     }
 }
 
-/// True when any routine name in `names` is retained in shaken runtime set `rt-set`.
-// local
-fn xa_be_wasm_rt_any_p(names: Val, rt_set: Val) -> Val {
-    if names.is_none() {
-        None
-    } else if (!rt_set.get(head(names)).is_none()) {
-        true
-    } else {
-        xa_be_wasm_rt_any_p(tail(names), rt_set)
-    }
-}
-
 /// Set capability key `k` in `m` when already set or any runtime producer in `prods` survived in `rt-set`.
 // local
 fn xa_be_wasm_cap_or_rt(m: Val, k: Val, prods: Val, rt_set: Val) -> Val {
-    if ((!m.get(k).is_none()) || al_truthy(&(xa_be_wasm_rt_any_p(prods, rt_set)))) {
+    if ((!m.get(k).is_none()) || al_truthy(&(xa_be_wasm_blk_live_p(prods, rt_set)))) {
         map_put(m, k, true)
     } else {
         m
@@ -8757,22 +8745,10 @@ fn xa_be_wasm_pick_own(names: Val, vis: Val, form_m: Val, seen: Val, acc: Val) -
     }
 }
 
-/// True when every key in `ks` is mapped to a non-nil value in `m2`.
-// local
-fn xa_be_wasm_map_keys_in_p(ks: Val, m2: Val) -> Val {
-    if ks.is_none() {
-        true
-    } else if m2.get(head(ks)).is_none() {
-        None
-    } else {
-        xa_be_wasm_map_keys_in_p(tail(ks), m2)
-    }
-}
-
 /// True when maps `m1` and `m2` contain the exact same key set (used for monotonic fixpoint convergence).
 // local
 fn xa_be_wasm_map_eq_p(m1: Val, m2: Val) -> Val {
-    (if (m1.len() == m2.len()) { xa_be_wasm_map_keys_in_p(map_keys(m1), m2) } else { None })
+    (if (m1.len() == m2.len()) { xa_be_wasm_nf_all_in_p(map_keys(m1), m2) } else { None })
 }
 
 /// Compute exact raw-shaking roots for one fixpoint iteration given base `roots`, current `caps`, and previous `vis`.
@@ -8969,7 +8945,7 @@ fn xa_be_wasm_eb_collect_forms(forms: Val, acc: Val) -> Val {
                 (xa_air_rt_kw_str(head(f)) == "routine") &&
                 pairp(tail(f)) &&
                 stringp(nth(1, f)) &&
-                al_truthy(&(xa_be_wasm_has_str_p(xa_be_wasm_eb_names(), nth(1, f))))) {
+                al_truthy(&(xa_tgt_impl_has_p(xa_be_wasm_eb_names(), nth(1, f))))) {
             map_put(acc, nth(1, f), f)
         } else {
             acc
@@ -9032,18 +9008,6 @@ fn xa_be_wasm_rt_fixpoint(rem: Val, caps: Val, vis: Val, st0: Val, rt_full_set: 
         panic!("{}", "xa-be-wasm: runtime capability/shaking fixpoint did not converge");
     } else {
         xa_be_wasm_rt_fixpoint(al_wrap((rem - 1)), caps_next, vis_next, st0, rt_full_set, own_base, base_roots, td, bclo_tbl, compact_p, eb_fmap, ffi_fix_p, mcu_p)
-    }
-}
-
-/// True when string `s` appears in string list `xs` (Stage-0 tail-recursive).
-// local
-fn xa_be_wasm_has_str_p(xs: Val, s: Val) -> Val {
-    if xs.is_none() {
-        None
-    } else if (head(xs) == s) {
-        true
-    } else {
-        xa_be_wasm_has_str_p(tail(xs), s)
     }
 }
 
@@ -9257,8 +9221,8 @@ pub fn xa_be_wasm_build_rt_mode(td: Val, lmod: Val, cmod: Val, dm: Val, bclo_flb
     } else {
         r2
     };
-    let r3 = if (al_truthy(&(xa_be_wasm_has_str_p(r0, "rt_ffi_handle_take"))) ||
-            al_truthy(&(xa_be_wasm_has_str_p(r0, "rt_ffi_handle_new")))) {
+    let r3 = if (al_truthy(&(xa_tgt_impl_has_p(r0, "rt_ffi_handle_take"))) ||
+            al_truthy(&(xa_tgt_impl_has_p(r0, "rt_ffi_handle_new")))) {
         cons("rt_ffi_handle_poison_busy", r3a)
     } else {
         r3a
@@ -9645,16 +9609,6 @@ fn xa_be_wasm_sf_blks(blks: Val, bi: Val, nb: Val, dm: Val, sm: Val, fm: Val, bm
     }
 }
 
-/// Prepend target block names of block-refs `brs` onto worklist `wl`.
-// local
-fn xa_be_wasm_push_bref_tgts(brs: Val, wl: Val) -> Val {
-    if brs.is_none() {
-        wl
-    } else {
-        xa_be_wasm_push_bref_tgts(tail(brs), cons(nth(1, head(brs)), wl))
-    }
-}
-
 /// Compute the exact set of block names reachable from entry worklist `wl` over `raw-edges`.
 // local
 fn xa_be_wasm_cfg_reach(wl: Val, reach: Val, raw_edges: Val) -> Val {
@@ -9664,7 +9618,7 @@ fn xa_be_wasm_cfg_reach(wl: Val, reach: Val, raw_edges: Val) -> Val {
         xa_be_wasm_cfg_reach(tail(wl), reach, raw_edges)
     } else {
         let bn = head(wl);
-        xa_be_wasm_cfg_reach(xa_be_wasm_push_bref_tgts(raw_edges.get(bn), tail(wl)), map_put(reach, bn, true), raw_edges)
+        xa_be_wasm_cfg_reach(xa_air_ipa_fwd_names(raw_edges.get(bn), tail(wl)), map_put(reach, bn, true), raw_edges)
     }
 }
 
@@ -9794,8 +9748,7 @@ fn xa_be_wasm_seed_guards(blks: Val, bi: Val, nb: Val, entry: Val, reach: Val, i
 }
 
 /// Intersect key sets of map `m1` (keys `ks`) and map `m2` into `acc`.
-// local
-fn xa_be_wasm_map_inter(ks: Val, m2: Val, acc: Val) -> Val {
+pub fn xa_be_wasm_map_inter(ks: Val, m2: Val, acc: Val) -> Val {
     if ks.is_none() {
         acc
     } else {

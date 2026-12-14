@@ -45,15 +45,15 @@
 (def xa-obj-coff-push-name8 (s acc)
   (let* ((n (len s))
          (k (if (fx> n 8) 8 n))
-         (a1 (xa-obj-elf-push-str-loop s 0 k acc)))
-    (xa-obj-elf-push-zeros (fx- 8 k) a1)))
+         (a1 (xa-obj-unpack-str s 0 k acc)))
+    (xa-gcd-zeros (fx- 8 k) a1)))
 
 ;; Intern symbol name into COFF string table if len > 8, returning (inline-p off str-rev str-off).
 (def xa-obj-coff-intern-str (name str-rev str-off)
   (if (fx<= (len name) 8)
     (list t 0 str-rev str-off)
     (let* ((n (len name))
-           (s1 (cons 0 (xa-obj-elf-push-str-loop name 0 n str-rev))))
+           (s1 (cons 0 (xa-obj-unpack-str name 0 n str-rev))))
       (list nil str-off s1 (fx+ str-off (fx+ n 1))))))
 
 ;; Push one 18-byte COFF symbol table entry onto reversed byte accumulator.
@@ -84,7 +84,7 @@
       (xa-obj-elf-push-u16 0)
       (xa-obj-elf-push-u32 0)
       (xa-obj-elf-push-u16 sec-num)
-      (xa-obj-elf-push-zeros 4))))
+      (xa-gcd-zeros 4))))
 
 ;; Push one 10-byte COFF relocation entry (VirtualAddress:u32, SymbolTableIndex:u32, Type:u16).
 (def xa-obj-coff-push-reloc (vaddr sym-idx rtype acc)
@@ -569,12 +569,12 @@
                     (xa-obj-coff-push-dw-shdrs dw-shnames dw-lays)
                     (xa-obj-coff-push-payload-patched text-payload tpatch-m)
                     (xa-obj-coff-push-reloc-tbl trelocs nt-rels)
-                    (xa-obj-elf-push-zeros pad-data)
+                    (xa-gcd-zeros pad-data)
                     (xa-obj-coff-push-payload-patched data-payload dpatch-m)
                     (xa-obj-coff-push-reloc-tbl drelocs nd-rels)
-                    (xa-obj-elf-push-zeros pad-xdata)
+                    (xa-gcd-zeros pad-xdata)
                     (xa-obj-elf-push-bytes-list xdata-bytes)
-                    (xa-obj-elf-push-zeros pad-pdata)
+                    (xa-gcd-zeros pad-pdata)
                     (xa-obj-elf-push-bytes-list pdata-bytes)
                     (xa-obj-coff-push-reloc-tbl prelocs np-rels)
                     (xa-obj-coff-push-dw-bodies dsecs dw-lays)
@@ -827,7 +827,7 @@
     (let* ((ds (car dsecs))
            (l (car lays)))
       (->> acc
-        (xa-obj-elf-push-zeros (nth 4 l))
+        (xa-gcd-zeros (nth 4 l))
         (xa-obj-coff-push-payload-patched (nth 1 ds) (nth 2 ds))
         (xa-obj-coff-push-reloc-tbl (nth 3 ds) (nth 3 l))
         (xa-obj-coff-push-dw-bodies (cdr dsecs) (cdr lays))))))
@@ -1554,9 +1554,6 @@
             (xa-be-leaf-ut-dag-eval insts (fx+ i 1) n seen rx xlo xhi fdef p-al (put ivm dn iv))
             nil))))))
 
-(def- xa-be-leaf-ut-mark-set (ks m)
-  (if (null ks) m (xa-be-leaf-ut-mark-set (cdr ks) (put m (car ks) t))))
-
 ;; Rule 6a: scan `l.select` pairs in block `insts[i..n-1]` for window-clamped linear DAGs.
 (def- xa-be-leaf-ut-try-clamp-arm (c2 wt2 s1-var insts n bdef fdef p-al uc aok)
   (let* ((s1 (get bdef s1-var)) (s1-op (if (null s1) "" (str (xa-air-inst-op s1))))
@@ -1590,7 +1587,7 @@
                        (iuc (xa-be-leaf-ut-dag-iuc ord bdef seen (put (map) ev 1))))
                   (if (and (xa-be-leaf-ut-dag-closed-p ord uc iuc)
                            (xa-be-leaf-ut-dag-eval insts 0 n seen rx lo hi fdef p-al (map)))
-                    (xa-be-leaf-ut-mark-set ord aok)
+                    (xa-obj-x64-str-set ord aok)
                     aok))))))))))
 
 ;; Try pairing a single `l.select` arm (`c1`, `wt1`, `ev-op`) with every dominating `br` bound in `dbs`.
@@ -1940,7 +1937,7 @@
               (xa-be-leaf-ut-rw-blks (cdr ord) (fx+ idx 1) blks body-bid nfps nil
                 (nth 1 r) (nth 2 r) (nth 3 r) (nth 4 r) aok (cons nb acc)))))))))
 
-(def- xa-be-leaf-ut-al-map (aliases m)
+(def xa-be-leaf-ut-al-map (aliases m)
   (if (null aliases) m (xa-be-leaf-ut-al-map (cdr aliases) (put m (car (car aliases)) (cdr (car aliases))))))
 
 ;; Sound untagged `i64 -> i64` AIR-L specialization for pure-scalar `i64`/`int` leaf exports.
@@ -1975,7 +1972,7 @@
               (if (car chk) fn2 nil))))))))
 
 ;; Build parameter-name set `pm` (`name -> t`) for an untagged `i64` leaf.
-(def- xa-be-leaf-nnz-pmap (fps m)
+(def xa-be-leaf-nnz-pmap (fps m)
   (if (null fps) m (xa-be-leaf-nnz-pmap (cdr fps) (put m (xa-air-v-param-name (car fps)) t))))
 
 ;; True when every parameter name in `fps` appears in non-negative root set `nn`.
@@ -1986,7 +1983,7 @@
     (t nil)))
 
 ;; True when every root name in `rks` belongs to entry parameter map `pm` (rejects non-param `select`/`fxxor`/imm leaves).
-(def- xa-be-leaf-nnz-roots-in-pm-p (rks pm)
+(def xa-be-leaf-nnz-roots-in-pm-p (rks pm)
   (cond
     ((null rks) t)
     ((has pm (car rks)) (xa-be-leaf-nnz-roots-in-pm-p (cdr rks) pm))

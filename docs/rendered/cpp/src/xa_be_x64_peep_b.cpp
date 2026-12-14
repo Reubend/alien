@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 175 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 172 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -504,7 +504,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xa_be_x64_sp_vec_tail(auto v, auto i, auto n, auto acc);
 [[nodiscard]] AlVal xa_be_x64_sp_scan_slot_uses(auto v, auto i, auto n, auto lt_m, auto off, auto sidx, auto scnt, auto base_r, auto lcnt);
 [[nodiscard]] AlVal xa_be_x64_sp_min_off(auto saves, auto cur);
-[[nodiscard]] AlVal xa_be_x64_sp_merge_keys(auto ks, auto m);
 [[nodiscard]] AlVal xa_be_x64_sp_trap_lbl_p(auto lbl, auto lt_m);
 [[nodiscard]] AlVal xa_be_x64_sp_drop_src_map(auto ks, auto dm, auto m);
 [[nodiscard]] AlVal xa_be_x64_sp_try_add_lea_fold(auto v, auto i, auto n, auto lt_m);
@@ -601,7 +600,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     const auto cm1 = al_if(al_is_null(copy_m), [&]() { return nullptr; }, [&]() { return xa_be_x64_peep_al_del_copy(d, copy_m, nullptr); });
     const auto am1 = al_if(al_is_null(and_m), [&]() { return nullptr; }, [&]() { return xa_be_x64_peep_al_del_and(d, and_m, nullptr); });
     const auto sm1 = xa_be_x64_peep_al_xfer_slot_reg(d, copy_m, slot_m);
-    const auto km1 = al_if(al_is_null(const_m), [&]() { return nullptr; }, [&]() { return xa_be_x64_peep_al_del_const(d, const_m, nullptr); });
+    const auto km1 = al_if(al_is_null(const_m), [&]() { return nullptr; }, [&]() { return xa_be_x64_peep_al_del_slot_off(d, const_m, nullptr); });
     return xa_be_x64_peep_run_ex(
       r1,
       ref_m,
@@ -3005,7 +3004,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           return ir;
         } else {
           const auto sm = xa_be_x64_fcs_save_maps(saves, AlMap{}, AlMap{});
-          const auto used_offs = xa_be_x64_sp_merge_keys(al_map_keys(al_tail(scan)), al_tail(sm));
+          const auto used_offs = xa_obj_x64_str_set(al_map_keys(al_tail(scan)), al_tail(sm));
           const auto save_off = xa_be_x64_sp_free_save_slot(
             sexp(int64_t{-16}, int64_t{-24}, int64_t{-32}, int64_t{-40}, int64_t{-48}),
             used_offs,
@@ -3041,18 +3040,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Insert every key of list `ks` into map `m` with value `t`.
-// local
-[[nodiscard]] AlVal xa_be_x64_sp_merge_keys(auto ks, auto m) {
-  if (al_is_null(ks)) {
-    return m;
-  } else {
-    return xa_be_x64_sp_merge_keys(al_tail(ks), al_put(m, al_head(ks), true));
-  }
-}
-
 /// Maximum numeric local label in `xs` (used to mint guaranteed-fresh local labels without `cmod`).
-// local
 [[nodiscard]] AlVal xa_be_x64_sp_max_lbl(auto xs, auto cur) {
   if (al_is_null(xs)) {
     return cur;
@@ -6003,24 +5991,12 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Look up affine delta of IV register `r` in alist `ivs`, or nil.
-// local
-[[nodiscard]] AlVal xa_be_x64_avx_iv_delta(auto r, auto ivs) {
-  if (al_is_null(ivs)) {
-    return nullptr;
-  } else if (al_head(al_head(ivs)) == r) {
-    return al_tail(al_head(ivs));
-  } else {
-    return xa_be_x64_avx_iv_delta(r, al_tail(ivs));
-  }
-}
-
 /// Build a 4-lane `(iv-vec r o0 o1 o2 o3)` tuple from `u` (`1`, `2`, or `4`) affine nodes of IV `r`, or nil.
 // local
 [[nodiscard]] AlVal xa_be_x64_avx_make_iv_key(auto ts, auto u, auto affs, auto ivs) {
   const auto a0 = al_vec_ref(affs, al_nth(int64_t{0}, ts));
   const auto r = al_if(al_is_null(a0), [&]() { return nullptr; }, [&]() { return al_nth(int64_t{0}, a0); });
-  const auto d = al_if(al_is_null(r), [&]() { return nullptr; }, [&]() { return xa_be_x64_avx_iv_delta(r, ivs); });
+  const auto d = al_if(al_is_null(r), [&]() { return nullptr; }, [&]() { return xa_air_ra_alist_get_int(r, ivs); });
   if (al_is_null(d)) {
     return nullptr;
   } else {
@@ -7377,7 +7353,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 /// Validate arity, register bounds, and imm8/lane bounds for 256-bit AVX2 integer & VEX.128 vmovq MIR opcodes 249..260.
 [[nodiscard]] AlVal xa_be_x64_chk_avx2_int_ok(auto op, auto ins) {
   return al_and(
-    xa_proper_list_p(ins),
+    xa_asm_proper_list_p(ins),
     [&]() -> AlVal {
       return al_and(
         (xa_list_len(ins) == [&]() -> AlVal {
@@ -7720,16 +7696,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Copy length-`n` vector `v` into a fresh `vec`.
-// local
-[[nodiscard]] AlVal xa_be_x64_avx_copy_vec(auto v, auto i, auto n, auto acc) {
-  if (i >= n) {
-    return xa_air_list_to_vec(al_reverse(acc));
-  } else {
-    return xa_be_x64_avx_copy_vec(v, al_fx_add(i, int64_t{1}), n, al_cons(al_vec_ref(v, i), acc));
-  }
-}
-
 /// Symbolically execute one body instruction for Mode 5; state `s` = `(vec env st def-m use-m base tagged loads mid-env senv wslots)`.
 // local
 [[nodiscard]] AlVal xa_be_x64_st_sym_step(auto ins, auto s, auto cnt) {
@@ -7847,7 +7813,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           al_nth(int64_t{1}, bsp),
           is_t,
           al_cons(al_cons((al_nth(int64_t{1}, isp) + xa_be_x64_avx_imm4(ins)), al_head(n)), lds),
-          al_if((nl == int64_t{4}), [&]() { return xa_be_x64_avx_copy_vec(env, int64_t{0}, int64_t{16}, nullptr); }, [&]() { return menv; }),
+          al_if((nl == int64_t{4}), [&]() { return xa_air_opt_l_sl_slice_insts(env, int64_t{0}, int64_t{16}, nullptr); }, [&]() { return menv; }),
           senv,
           wsl,
         };

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 36 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 34 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -14,29 +14,9 @@ macro_rules! alien_truthy_always { ($($t:ty),+) => { $(impl AlienTruthy for $t {
 alien_truthy_always!(i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, f32, f64, char, str, String);
 fn al_truthy<T: AlienTruthy + ?Sized>(x: &T) -> bool { x.is_alien_truthy() }
 
-/// Tail-recursively reverse-prepend elements of rxs onto acc.
-// local
-fn xa_acr_reactor_rev_prepend(rxs: Val, acc: Val) -> Val {
-    if rxs.is_none() {
-        acc
-    } else {
-        xa_acr_reactor_rev_prepend(tail(rxs), cons(head(rxs), acc))
-    }
-}
-
-/// Tail-recursively fold a list of form groups into a single reversed accumulator.
-// local
-fn xa_acr_reactor_concat_rev(groups: Val, acc: Val) -> Val {
-    if groups.is_none() {
-        acc
-    } else {
-        xa_acr_reactor_concat_rev(tail(groups), xa_acr_reactor_rev_prepend(head(groups), acc))
-    }
-}
-
 /// Flatten a list of Alien-S v2 form groups preserving declaration order.
 pub fn xa_acr_reactor_concat(groups: Val) -> Val {
-    reverse(xa_acr_reactor_concat_rev(groups, None))
+    reverse(xa_air_rt_w2p_concat_rev(groups, None))
 }
 
 /// Append n cache lines (n * 8 zero quads) onto reversed static .data accumulator acc.
@@ -478,8 +458,7 @@ pub fn xa_acr_reactor_x64_asm_ir_android() -> Val {
 }
 
 /// Drop AArch64 ASM IR up to and including the next (ret).
-// local
-fn xa_acr_a64_drop_to_ret(ir: Val) -> Val {
+pub fn xa_acr_a64_drop_to_ret(ir: Val) -> Val {
     if ir.is_none() {
         None
     } else if (head(ir) == vec![sym("ret")]) {

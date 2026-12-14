@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 130 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 120 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -100,52 +100,9 @@ pub fn xa_be_a64_in_list_p<A>(x: A, xs: Vec<A>) -> bool {
     }
 }
 
-/// Tail-recursive helper concatenating diagnostic entries with "; " separators.
-pub fn xa_be_a64_join_errs_loop(errs: Val, acc: Val) -> Val {
-    if errs.is_none() {
-        acc
-    } else if pairp(errs) {
-        let s = (if stringp(head(errs)) { head(errs) } else { format_sexp(head(errs)) });
-        xa_be_a64_join_errs_loop(tail(errs), (if (acc == "") { s } else { xa_cat3(acc, "; ", s) }))
-    } else {
-        if stringp(errs) {
-            errs
-        } else {
-            format_sexp(errs)
-        }
-    }
-}
-
 /// Format a list of verifier or IR-checker error values into a single message string.
 pub fn xa_be_a64_join_errs(errs: Val) -> Val {
-    xa_be_a64_join_errs_loop(errs, "")
-}
-
-/// Decode an ASCII hex character ('0'-'9', 'a'-'f', 'A'-'F') to 0..15, or -1.
-pub fn xa_be_a64_hex_digit(cc: i64) -> i64 {
-    if ((cc >= 48) && (cc <= 57)) {
-        al_wrap((cc - 48))
-    } else if ((cc >= 97) && (cc <= 102)) {
-        al_wrap((10 + al_wrap((cc - 97))))
-    } else if ((cc >= 65) && (cc <= 70)) {
-        al_wrap((10 + al_wrap((cc - 65))))
-    } else {
-        -1
-    }
-}
-
-/// Tail-recursively parse hexadecimal digits into an unsigned integer accumulator.
-pub fn xa_be_a64_parse_hex_loop(s: Val, i: Val, n: Val, acc: Val) -> Val {
-    if (i >= n) {
-        acc
-    } else {
-        let d = xa_be_a64_hex_digit(al_at(s, i));
-        if (d < 0) {
-            acc
-        } else {
-            xa_be_a64_parse_hex_loop(s, al_wrap((i + 1)), n, ((acc * 16) + d))
-        }
-    }
+    xa_be_x64_join_errs_loop(errs, "")
 }
 
 /// Reinterpret an unsigned 64-bit value above INT64_MAX as a signed two's-complement i64.
@@ -159,30 +116,7 @@ pub fn xa_be_a64_u64_to_i64(u: Val) -> Val {
 
 /// Parse a "0x..." float bit-pattern literal into a signed 64-bit integer.
 pub fn xa_be_a64_parse_hex_i64(s: Val) -> Val {
-    xa_be_a64_u64_to_i64(xa_be_a64_parse_hex_loop(s, 2, s.len(), 0))
-}
-
-/// Map symbolic IEEE-754 special literals (+inf, -inf, nan) to their signed 64-bit encodings.
-pub fn xa_be_a64_float_special_bits(s: Val) -> Val {
-    let low = string_downcase(s);
-    if ((low == "inf") || (low == "+inf")) {
-        9218868437227405312
-    } else if (low == "-inf") {
-        -4503599627370496
-    } else if (low == "nan") {
-        9221120237041090560
-    } else {
-        None
-    }
-}
-
-/// Push vector elements in reverse index order onto the quote-normalizer work stack.
-pub fn xa_be_a64_norm_qval_push_vec(v: Val, i: Val, n: Val, stk: Val) -> Val {
-    if (i < 0) {
-        stk
-    } else {
-        xa_be_a64_norm_qval_push_vec(v, al_wrap((i - 1)), n, cons(vec![sym("eval"), al_vec_ref(v, i)], stk))
-    }
+    xa_be_a64_u64_to_i64(xa_be_x64_parse_hex_loop(s, 2, s.len(), 0))
 }
 
 /// Convert a compile-time map literal into an association list for quote initialization.
@@ -215,7 +149,7 @@ pub fn xa_be_a64_norm_qval_loop(stk: Val, valstk: Val) -> Val {
                 xa_be_a64_norm_qval_loop(cons(vec![sym("eval"), alist], cons(vec![sym("mkmap")], rem)), valstk)
             } else if vecp(x) {
                 let n = x.len();
-                xa_be_a64_norm_qval_loop(xa_be_a64_norm_qval_push_vec(x, al_wrap((n - 1)), n, cons(vec![sym("mkvec"), n], rem)), valstk)
+                xa_be_a64_norm_qval_loop(xa_be_x64_norm_qval_push_vec(x, al_wrap((n - 1)), n, cons(vec![sym("mkvec"), n], rem)), valstk)
             } else if pairp(x) {
                 xa_be_a64_norm_qval_loop(cons(vec![sym("eval"), head(x)], cons(vec![sym("eval"), tail(x)], cons(vec![sym("mkcons")], rem))), valstk)
             } else {
@@ -256,32 +190,6 @@ pub fn xa_be_a64_fn_lbl(fname: Val, fn_lbl_map: Val) -> Val {
         concat("xfn_", fname)
     } else {
         nth(0, h)
-    }
-}
-
-/// Resolve a function or __xa_b_ builtin name to its static closure label, keeping
-/// builtin closures protected from user function-map overrides.
-pub fn xa_be_a64_clo_lbl(fname: Val, fn_lbl_map: Val) -> Val {
-    if ((fname.len() >= 7) &&
-        ((&fname[0..7] /* approximate: byte-string sub, panics off a UTF-8 boundary */) == "__xa_b_")) {
-        let bi = xa_builtin_info((&fname[7..fname.len()] /* approximate: byte-string sub, panics off a UTF-8 boundary */));
-        if (!bi.is_none()) {
-            nth(2, bi)
-        } else {
-            None
-        }
-    } else {
-        let h = (if fn_lbl_map.is_none() { None } else { fn_lbl_map.get(fname) });
-        if (!h.is_none()) {
-            nth(1, h)
-        } else {
-            let bi = xa_builtin_info(fname);
-            if (!bi.is_none()) {
-                nth(2, bi)
-            } else {
-                concat("xclo_", fname)
-            }
-        }
     }
 }
 
@@ -1743,22 +1651,13 @@ pub fn xa_be_a64_fx_ctz_shift(w: Val, r: Val) -> Val {
     }
 }
 
-/// Fast fixnum bit-length counter for all-ones positive fixnum `(1<<k)-1`.
-pub fn xa_be_a64_fx_ones_len(w: Val, acc: Val) -> Val {
-    if (w == 0) {
-        acc
-    } else {
-        xa_be_a64_fx_ones_len((w >> 1), al_wrap((acc + 1)))
-    }
-}
-
 /// Fast N=1 bitmask encoder for positive 32-bit integers (`0 < u < 2^32`) using pure fixnum ops.
 pub fn xa_be_a64_encode_bm_u32(u: Val) -> Val {
     let p = xa_be_a64_fx_ctz_shift(u, 0);
     let r = head(p);
     let s = tail(p);
     if ((s & al_wrap((s + 1))) == 0) {
-        vec![1, (al_wrap((64 - r)) & 63), al_wrap((xa_be_a64_fx_ones_len(s, 0) - 1))]
+        vec![1, (al_wrap((64 - r)) & 63), al_wrap((xa_gcd_hibit(s, 0) - 1))]
     } else {
         None
     }
@@ -1771,7 +1670,7 @@ pub fn xa_be_a64_encode_bm_neg32(val: Val) -> Val {
     let r0 = head(p);
     let s0 = tail(p);
     if ((s0 & al_wrap((s0 + 1))) == 0) {
-        let k0 = xa_be_a64_fx_ones_len(s0, 0);
+        let k0 = xa_gcd_hibit(s0, 0);
         let k = al_wrap((64 - k0));
         let r = (al_wrap((r0 + k0)) & 63);
         vec![1, (al_wrap((64 - r)) & 63), al_wrap((k - 1))]
@@ -2291,8 +2190,7 @@ pub fn xa_be_a64_align_pad(pos: Val, align: Val) -> Val {
 }
 
 /// Push `n` AArch64 `nop` (`0xd503201f`) 4-byte chunks onto `acc` (in reverse order).
-// local
-fn xa_be_a64_push_nops_enc(n: Val, acc: Val) -> Val {
+pub fn xa_be_a64_push_nops_enc(n: Val, acc: Val) -> Val {
     if (n <= 0) {
         acc
     } else {
@@ -2649,25 +2547,6 @@ pub fn xa_be_a64_obj_opt(opts: Val, key: Val, default: Val) -> Val {
     }
 }
 
-/// Build a name -> t membership map from a list of external symbol name strings.
-pub fn xa_be_a64_obj_ext_set(exts: Val, m: Val) -> Val {
-    if exts.is_none() {
-        m
-    } else {
-        xa_be_a64_obj_ext_set(tail(exts), map_put(m, head(exts), true))
-    }
-}
-
-/// Build a name -> offset map for extra .bss labels supplied via opts.
-pub fn xa_be_a64_obj_bss_map(pairs: Val, m: Val) -> Val {
-    if pairs.is_none() {
-        m
-    } else {
-        let p = head(pairs);
-        xa_be_a64_obj_bss_map(tail(pairs), map_put(m, head(p), tail(p)))
-    }
-}
-
 /// Classify a symbolic relocation target into its section/binding kind (text, data, bss, or ext).
 pub fn xa_be_a64_obj_sym_kind(name: Val, text_lbls: Val, data_lbls: Val, bss_lbls: Val, ext_set: Val) -> Val {
     if ((!text_lbls.is_none()) && text_lbls.contains_key(name)) {
@@ -2910,16 +2789,6 @@ pub fn xa_be_a64_obj_encode_data(forms: Val, pos: Val, text_lbls: Val, data_lbls
         } else {
             panic!("{}", concat("xa-be-a64-emit-obj-bundle: unsupported .data form: ", op.to_string()));
         }
-    }
-}
-
-/// Build a map of static quote IDs from `(qid . datum)` list `sq` for O(1) filtering.
-// local
-fn xa_be_a64_qs_qid_set(sq: Val, m: Val) -> Val {
-    if sq.is_none() {
-        m
-    } else {
-        xa_be_a64_qs_qid_set(tail(sq), map_put(m, head(head(sq)), true))
     }
 }
 
@@ -3187,7 +3056,7 @@ pub fn xa_be_a64_init_program_qs(cmod: Val, sq: Val, top_fn: Val, fn_lbl_map: Va
     let qmod1 = al_at(st1, 0);
     let ncells = al_at(st1, 10);
     let packed = bytes_concat(reverse(al_at(st1, 9)));
-    let eager = xa_qs_eager_quos(reverse(xa_cmod_xcmquos(qmod1)), xa_be_a64_qs_qid_set(sq, HashMap::new()), None);
+    let eager = xa_qs_eager_quos(reverse(xa_cmod_xcmquos(qmod1)), xa_air_opt_sb_add_ps(sq, HashMap::new()), None);
     let ipr = xa_be_a64_init_program_core("xa_init_program", true, qmod1, eager, top_fn, fn_lbl_map);
     let mod1 = head(ipr);
     let qs_data = xa_qs_data(al_at(ir, 0), al_at(st1, 5), reverse(al_at(st1, 2)), packed, ncells, mod1);
@@ -3220,8 +3089,8 @@ pub fn xa_be_a64_emit_obj_bundle(code_forms0: Val, data_forms0: Val, bss_size0: 
         extra_bss0
     };
     let bss_pairs = cons(cons("xa_bss_base", 0), extra_bss);
-    let bss_lbls = xa_be_a64_obj_bss_map(bss_pairs, HashMap::new());
-    let ext_set0 = xa_be_a64_obj_ext_set(ext_syms, HashMap::new());
+    let bss_lbls = xa_o2_fwd_alist_to_map(bss_pairs, HashMap::new());
+    let ext_set0 = xa_obj_x64_str_set(ext_syms, HashMap::new());
     let apple_p = (if (!tgt_desc.is_none()) { xa_tgt_apple_p(tgt_desc) } else { None });
     let cres = xa_be_a64_obj_encode_code(wcode, 0, text_lbls, data_lbls, bss_lbls, ext_set0, apple_p, None, None, ext_syms);
     let text_bytes = nth(0, cres);

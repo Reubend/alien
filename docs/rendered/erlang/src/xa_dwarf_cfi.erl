@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 142 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 140 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_dwc_op1_tbl/0, xa_dwc_op2_tbl/0, xa_dwc_pk/3, xa_dwc_pk_len/1, xa_dwc_pk_kind/1, xa_dwc_pk_arg/1, xa_dwc_no_target/0, xa_dwc_simm/3, xa_dwc_modrm_size/3, xa_dwc_imm_size/5, xa_dwc_mreg/2, xa_dwc_mrm/2, xa_dwc_dest_mask/3, xa_dwc_rm_dest_mask/3, xa_dwc_clobber/2, xa_dwc_cls_grp1/7, xa_dwc_cls_mov/5, xa_dwc_cls_store/5, xa_dwc_mem_disp/2, xa_dwc_mem_rsp_p/3, xa_dwc_mem_rbp_p/3, xa_dwc_cls_lea/5, xa_dwc_cls_alu/4, xa_dwc_cls_ff/3, xa_dwc_cls_1b_mid/8, xa_dwc_cls_1b_hi/7, xa_dwc_cls_1b/7, xa_dwc_cls_0f/8, xa_dwc_cls_vex/7, xa_dwc_dec_1b/6, xa_dwc_dec_0f3/6, xa_dwc_dec_0f/6, xa_dwc_vex_imm_p/2, xa_dwc_dec_vex_body/8, xa_dwc_dec_vex/5, xa_dwc_legacy_pfx_p/1, xa_dwc_dec_pfx/6, xa_dwc_decode/3, xa_dwc_st_fld/1, xa_dwc_st_sv_fld/1, xa_dwc_st/3, xa_dwc_st_sp/1, xa_dwc_st_fp/1, xa_dwc_st_sv/1, xa_dwc_st_weak_p/1, xa_dwc_st_strip/1, xa_dwc_st_csm/1, xa_dwc_st_cs_p/1, xa_dwc_st_with_csm/2, xa_dwc_st_weak/1, xa_dwc_cs_bit/1, xa_dwc_st_entry/0, xa_dwc_st_frame/0, xa_dwc_st_push/4, xa_dwc_st_pop/4, xa_dwc_step/3, xa_dwc_st_pair_push/4, xa_dwc_st_pair_pop/4, xa_dwc_st_pair_pop_nested/4, xa_dwc_step_strong/3, xa_dwc_step_frame/3, xa_dwc_path_end_p/1, xa_dwc_meet/2, xa_dwc_merge/2, xa_dwc_fn_decode/6, xa_dwc_fn_check_targets/6, xa_dwc_ev_target/3, xa_dwc_fn_targets/4, xa_dwc_ev_points/3, xa_dwc_merge_asc/3, xa_dwc_rev_onto/2, xa_dwc_merge_pass/2, xa_dwc_merge_runs/1, xa_dwc_runs/3, xa_dwc_isort/1, xa_dwc_dedup/3, xa_dwc_join_in/2, xa_dwc_record_edge/6, xa_dwc_sp_lookahead/5, xa_dwc_sp_walk/5, xa_dwc_sp_merge/2, xa_dwc_evs_from/2, xa_dwc_step_ev/7, xa_dwc_body_next/2, xa_dwc_prune_csm_loop/3, xa_dwc_prune_csm/2, xa_dwc_sweep/13, xa_dwc_sweep_fix/8, xa_dwc_fn_rows/5, xa_dwc_cs_reg_p/1, xa_dwc_evs_has_rbp_p/1, xa_dwc_cs_phase_tag/1, xa_dwc_cs_scan_acc/6, xa_dwc_cs_scan/6, xa_dwc_cs_scan_checked/5, xa_dwc_cs_match_save_p/3, xa_dwc_cs_slot_hit_p/3, xa_dwc_cs_slot_clob_p/2, xa_dwc_cs_keep_clean/3, xa_dwc_mem_rbp_sib_p/4, xa_dwc_rbp_wr_modrm/5, xa_dwc_wr_w_1b/2, xa_dwc_wr_w_0f/3, xa_dwc_wr_w_vex/3, xa_dwc_rbp_wr_pfx/6, xa_dwc_rbp_wr_0f/5, xa_dwc_rbp_wr_vex/4, xa_dwc_cs_raw_clobbers/6, xa_dwc_cs_consumes_p/5, xa_dwc_cs_has_reg_p/2, xa_dwc_cs_has_slot_p/2, xa_dwc_cs_target_in_p/2, xa_dwc_cs_result/1, xa_dwc_cs_result_rsp/1, xa_dwc_cs_offs/2, xa_dwc_cs_saves/2, xa_dwc_cs_mark_rsp/3, xa_dwc_cs_mark/3, xa_dwc_uleb/2, xa_dwc_uint/3, xa_dwc_rule/1, xa_dwc_rule_csm/1, xa_dwc_rule_cs_p/1, xa_dwc_rule_sv/1, xa_dwc_emit_cs/3, xa_dwc_emit_cs_diff_x64/4, xa_dwc_emit_cs_diff/5, xa_dwc_rule_entry/1, xa_dwc_st_entry_a64/0, xa_dwc_emit_a64_reg/3, xa_dwc_emit_a64_pair/2, xa_dwc_emit_rbp/2, xa_dwc_emit_rule/5, xa_dwc_emit_advance/2, xa_dwc_fn_ops/5, xa_dwc_bytes/1, xa_dwc_bytes_loop/2, xa_dwc_pad8/2, xa_dwc_cie/1, xa_dwc_fde/3, xa_dwc_frames_loop/9, xa_dwc_debug_frame/4]).
+-export([xa_dwc_op1_tbl/0, xa_dwc_op2_tbl/0, xa_dwc_pk/3, xa_dwc_pk_len/1, xa_dwc_pk_kind/1, xa_dwc_pk_arg/1, xa_dwc_no_target/0, xa_dwc_simm/3, xa_dwc_modrm_size/3, xa_dwc_imm_size/5, xa_dwc_mreg/2, xa_dwc_mrm/2, xa_dwc_dest_mask/3, xa_dwc_rm_dest_mask/3, xa_dwc_clobber/2, xa_dwc_cls_grp1/7, xa_dwc_cls_mov/5, xa_dwc_cls_store/5, xa_dwc_mem_disp/2, xa_dwc_mem_rsp_p/3, xa_dwc_mem_rbp_p/3, xa_dwc_cls_lea/5, xa_dwc_cls_alu/4, xa_dwc_cls_ff/3, xa_dwc_cls_1b_mid/8, xa_dwc_cls_1b_hi/7, xa_dwc_cls_1b/7, xa_dwc_cls_0f/8, xa_dwc_cls_vex/7, xa_dwc_dec_1b/6, xa_dwc_dec_0f3/6, xa_dwc_dec_0f/6, xa_dwc_vex_imm_p/2, xa_dwc_dec_vex_body/8, xa_dwc_dec_vex/5, xa_dwc_legacy_pfx_p/1, xa_dwc_dec_pfx/6, xa_dwc_decode/3, xa_dwc_st_fld/1, xa_dwc_st_sv_fld/1, xa_dwc_st/3, xa_dwc_st_sp/1, xa_dwc_st_fp/1, xa_dwc_st_sv/1, xa_dwc_st_weak_p/1, xa_dwc_st_strip/1, xa_dwc_st_csm/1, xa_dwc_st_cs_p/1, xa_dwc_st_with_csm/2, xa_dwc_st_weak/1, xa_dwc_cs_bit/1, xa_dwc_st_entry/0, xa_dwc_st_frame/0, xa_dwc_st_push/4, xa_dwc_st_pop/4, xa_dwc_step/3, xa_dwc_st_pair_push/4, xa_dwc_st_pair_pop/4, xa_dwc_st_pair_pop_nested/4, xa_dwc_step_strong/3, xa_dwc_step_frame/3, xa_dwc_path_end_p/1, xa_dwc_meet/2, xa_dwc_merge/2, xa_dwc_fn_decode/6, xa_dwc_fn_check_targets/6, xa_dwc_ev_target/3, xa_dwc_fn_targets/4, xa_dwc_ev_points/3, xa_dwc_merge_asc/3, xa_dwc_merge_pass/2, xa_dwc_merge_runs/1, xa_dwc_runs/3, xa_dwc_isort/1, xa_dwc_dedup/3, xa_dwc_join_in/2, xa_dwc_record_edge/6, xa_dwc_sp_lookahead/5, xa_dwc_sp_walk/5, xa_dwc_sp_merge/2, xa_dwc_evs_from/2, xa_dwc_step_ev/7, xa_dwc_body_next/2, xa_dwc_prune_csm_loop/3, xa_dwc_prune_csm/2, xa_dwc_sweep/13, xa_dwc_sweep_fix/8, xa_dwc_fn_rows/5, xa_dwc_cs_reg_p/1, xa_dwc_evs_has_rbp_p/1, xa_dwc_cs_phase_tag/1, xa_dwc_cs_scan_acc/6, xa_dwc_cs_scan/6, xa_dwc_cs_scan_checked/5, xa_dwc_cs_match_save_p/3, xa_dwc_cs_slot_hit_p/3, xa_dwc_cs_slot_clob_p/2, xa_dwc_cs_keep_clean/3, xa_dwc_mem_rbp_sib_p/4, xa_dwc_rbp_wr_modrm/5, xa_dwc_wr_w_1b/2, xa_dwc_wr_w_0f/3, xa_dwc_wr_w_vex/3, xa_dwc_rbp_wr_pfx/6, xa_dwc_rbp_wr_0f/5, xa_dwc_rbp_wr_vex/4, xa_dwc_cs_raw_clobbers/6, xa_dwc_cs_consumes_p/5, xa_dwc_cs_has_reg_p/2, xa_dwc_cs_has_slot_p/2, xa_dwc_cs_target_in_p/2, xa_dwc_cs_result/1, xa_dwc_cs_result_rsp/1, xa_dwc_cs_offs/2, xa_dwc_cs_saves/2, xa_dwc_cs_mark_rsp/3, xa_dwc_cs_mark/3, xa_dwc_uleb/2, xa_dwc_rule/1, xa_dwc_rule_csm/1, xa_dwc_rule_cs_p/1, xa_dwc_rule_sv/1, xa_dwc_emit_cs/3, xa_dwc_emit_cs_diff_x64/4, xa_dwc_emit_cs_diff/5, xa_dwc_rule_entry/1, xa_dwc_st_entry_a64/0, xa_dwc_emit_a64_reg/3, xa_dwc_emit_a64_pair/2, xa_dwc_emit_rbp/2, xa_dwc_emit_rule/5, xa_dwc_emit_advance/2, xa_dwc_fn_ops/5, xa_dwc_bytes/1, xa_dwc_bytes_loop/2, xa_dwc_pad8/2, xa_dwc_cie/1, xa_dwc_fde/3, xa_dwc_frames_loop/9, xa_dwc_debug_frame/4]).
 
 %% One-byte opcode map. Immediate kinds: 0 none, 1 imm8, 2 imm16/32 (`66` selects 16), 3 imm16, 4 imm16/32/64
 %% (`B8`-`BF`), 5 moffs (8 bytes, 4 with `67`), 6 imm16+imm8 (`enter`), 7 group (`F6`/`F7` /0 and /1 only).
@@ -1301,21 +1301,14 @@ xa_dwc_ev_points(Evs, Fnlen, Acc) ->
 %% Merge two ascending integer lists onto a reversed accumulator, returning the merged ascending list.
 xa_dwc_merge_asc(A, B, Acc) ->
     case (A =:= nil orelse A =:= []) of
-        true -> xa_dwc_rev_onto(Acc, B);
+        true -> xa_obj_wasm_bs(Acc, B);
         false -> case (B =:= nil orelse B =:= []) of
-            true -> xa_dwc_rev_onto(Acc, A);
+            true -> xa_obj_wasm_bs(Acc, A);
             false -> case (al_car(B) < al_car(A)) of
                 true -> xa_dwc_merge_asc(A, al_cdr(B), al_cons(al_car(B), Acc));
                 false -> xa_dwc_merge_asc(al_cdr(A), B, al_cons(al_car(A), Acc))
             end
         end
-    end.
-
-%% Prepend the reverse of `rev` onto `tail`.
-xa_dwc_rev_onto(Rev, Tail) ->
-    case (Rev =:= nil orelse Rev =:= []) of
-        true -> Tail;
-        false -> xa_dwc_rev_onto(al_cdr(Rev), al_cons(al_car(Rev), Tail))
     end.
 
 %% One pairwise merge pass over a list of ascending runs.
@@ -2360,7 +2353,7 @@ xa_dwc_cs_saves(Acc, Out) ->
 %% Re-kind every push at an offset in ascending list `ps` as kind 26 (per-register rsp-frame callee-saved push).
 xa_dwc_cs_mark_rsp(Evs, Ps, Acc) ->
     case ((Evs =:= nil orelse Evs =:= []) orelse (Ps =:= nil orelse Ps =:= [])) of
-        true -> xa_dwc_rev_onto(Acc, Evs);
+        true -> xa_obj_wasm_bs(Acc, Evs);
         false -> case (al_car(al_car(Evs)) =:= al_car(Ps)) of
             true -> Pk = al_cdr(al_car(Evs)),
             xa_dwc_cs_mark_rsp(
@@ -2384,7 +2377,7 @@ xa_dwc_cs_mark(Evs, P, Acc) ->
                     true -> 25;
                     false -> 21
                 end,
-                xa_dwc_rev_onto(
+                xa_obj_wasm_bs(
                     al_cons(al_cons(P, xa_dwc_pk(xa_dwc_pk_len(Pk), K2, xa_dwc_pk_arg(Pk))), Acc),
                     al_cdr(Evs)
                 );
@@ -2400,13 +2393,6 @@ xa_dwc_uleb(V, Acc) ->
     case (Hi =:= 0) of
         true -> al_cons(Lo, Acc);
         false -> xa_dwc_uleb(Hi, al_cons((Lo bor 128), Acc))
-    end.
-
-%% Push a little-endian unsigned integer of `n` bytes onto a reversed byte list.
-xa_dwc_uint(V, N, Acc) ->
-    case (N =< 0) of
-        true -> Acc;
-        false -> xa_dwc_uint((V bsr 8), al_wrap((N - 1)), al_cons((V band 255), Acc))
     end.
 
 %% Visible CFA rule of a state: 0 when the CFA is unknown, else `reg | off << 3 | (sv-rule + 1) << 24 | csm << 44`,
@@ -2606,8 +2592,8 @@ xa_dwc_emit_advance(D, Acc) ->
             false -> case (D < 256) of
                 true -> [D | al_cons(2, Acc)];
                 false -> case (D < 65536) of
-                    true -> xa_dwc_uint(D, 2, al_cons(3, Acc));
-                    false -> xa_dwc_uint(D, 4, al_cons(4, Acc))
+                    true -> xa_obj_unpack_pk(D, 2, al_cons(3, Acc));
+                    false -> xa_obj_unpack_pk(D, 4, al_cons(4, Acc))
                 end
             end
         end
@@ -2672,16 +2658,20 @@ end),
     N = al_wrap((4 + al_len(Body))),
     Padded = xa_dwc_pad8(N, Body),
     Total = al_wrap((N + al_wrap((al_len(Padded) - al_len(Body))))),
-    xa_dwc_bytes((Padded ++ xa_dwc_uint(al_wrap((Total - 4)), 4, nil))).
+    xa_dwc_bytes((Padded ++ xa_obj_unpack_pk(al_wrap((Total - 4)), 4, nil))).
 
 %% One FDE (CIE pointer 0) covering `flen` bytes at address `addr` with reversed instructions `ops`.
 xa_dwc_fde(Addr, Flen, Ops) ->
     N = al_wrap((24 + al_len(Ops))),
     Pad = (al_wrap((8 - (N band 7))) band 7),
-    Hdr = xa_dwc_uint(
+    Hdr = xa_obj_unpack_pk(
         Flen,
         8,
-        xa_dwc_uint(Addr, 8, xa_dwc_uint(0, 4, xa_dwc_uint(al_wrap((al_wrap((N + Pad)) - 4)), 4, nil)))
+        xa_obj_unpack_pk(
+            Addr,
+            8,
+            xa_obj_unpack_pk(0, 4, xa_obj_unpack_pk(al_wrap((al_wrap((N + Pad)) - 4)), 4, nil))
+        )
     ),
     xa_dwc_bytes(xa_dwc_pad8(N, (Ops ++ Hdr))).
 

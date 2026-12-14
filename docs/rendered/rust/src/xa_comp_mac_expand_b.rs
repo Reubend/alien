@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 107 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 103 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -904,7 +904,7 @@ pub fn xa_pure_syntax_loop(stk: Val) -> Val {
                 } else if ((hn == "let") || (hn == "par-let")) {
                     if pairp(args).is_none() {
                         xa_pure_syntax_loop(rem)
-                    } else if al_truthy(&(xa_proper_list_p(head(args)))) {
+                    } else if al_truthy(&(xa_asm_proper_list_p(head(args)))) {
                         xa_pure_syntax_loop(xa_pure_push_let(head(args), bnd, tail(args), rem, None))
                     } else {
                         xa_pure_syntax_loop(xa_pure_push_items(args, bnd, None, rem))
@@ -984,7 +984,7 @@ pub fn xa_pure_id_chk_loop(ps: Val) -> Val {
         if (symbolp(p) && p.is_none().is_none()) {
             xa_pure_id_chk_loop(tail(ps))
         } else if (pairp(p) &&
-            al_truthy(&(xa_proper_list_p(p))) &&
+            al_truthy(&(xa_asm_proper_list_p(p))) &&
             symbolp(head(p)) &&
             head(p).is_none().is_none() &&
             pairp(tail(p)) &&
@@ -1674,28 +1674,6 @@ fn xa_fev_collect_hnames(helpers: Val, harity: Val) -> Val {
     }
 }
 
-/// True when any helper parameter type list contains an explicit non-nil type annotation.
-// local
-fn xa_fev_any_ty_p(tys: Val) -> Val {
-    if tys.is_none() {
-        None
-    } else if (!head(tys).is_none()) {
-        true
-    } else {
-        xa_fev_any_ty_p(tail(tys))
-    }
-}
-
-/// Convert a list of lowercase string names to interned symbols for zero-alloc symbol-keyed `xa-fev-eval` envs.
-// local
-fn xa_fev_strs_to_syms(xs: Val, acc: Val) -> Val {
-    if xs.is_none() {
-        reverse(acc)
-    } else {
-        xa_fev_strs_to_syms(tail(xs), cons(string_to_symbol(head(xs)), acc))
-    }
-}
-
 /// Index eligible pure helpers into `(fn-map . has-typed-p)`, checking lexical scope, arity, and rejecting vector literals.
 // local
 fn xa_fev_index_helpers(helpers: Val, harity: Val, fn_map: Val, typed_p: Val) -> Val {
@@ -1730,10 +1708,10 @@ fn xa_fev_index_helpers(helpers: Val, harity: Val, fn_map: Val, typed_p: Val) ->
                     None
                 } else {
                     let rty1 = (if al_eq(rty, sym("none")) { None } else { rty });
-                    xa_fev_index_helpers(tail(helpers), harity, map_put(fn_map, string_to_symbol(hnm), vec![xa_fev_strs_to_syms(head(pinfo), None), tail(pinfo), rty1, tail(bp)]), if al_truthy(&(typed_p)) {
+                    xa_fev_index_helpers(tail(helpers), harity, map_put(fn_map, string_to_symbol(hnm), vec![xa_mac_strs_to_syms(head(pinfo), None), tail(pinfo), rty1, tail(bp)]), if al_truthy(&(typed_p)) {
                         typed_p
                     } else {
-                        (if (!rty1.is_none()) { true } else { xa_fev_any_ty_p(tail(pinfo)) })
+                        (if (!rty1.is_none()) { true } else { xa_air_l_has_nonnil_p(tail(pinfo)) })
                     })
                 }
             }
@@ -1742,8 +1720,7 @@ fn xa_fev_index_helpers(helpers: Val, harity: Val, fn_map: Val, typed_p: Val) ->
 }
 
 /// Lower symbolic names in a `defmacro` fixed parameter list to lowercase strings.
-// local
-fn xa_fev_sym_names(xs: Val, acc: Val) -> Val {
+pub fn xa_fev_sym_names(xs: Val, acc: Val) -> Val {
     if xs.is_none() {
         reverse(acc)
     } else {
@@ -1779,7 +1756,7 @@ fn xa_fev_index_macros(ready: Val, harity: Val, mac_map: Val) -> Val {
             None
         } else {
             xa_fev_index_macros(tail(ready), harity, map_put(mac_map, mname, vec![
-                xa_fev_strs_to_syms(fixed, None),
+                xa_mac_strs_to_syms(fixed, None),
                 (if rname.is_none() { None } else { string_to_symbol(rname) }),
                 xa_fev_plen(fixed, 0),
                 tail(bp)
@@ -2396,16 +2373,6 @@ fn xa_fev_tchk_lam_penv(pnames: Val, env: Val) -> Val {
     }
 }
 
-/// Push every element of list `xs` onto stack `stk` (elements only, never list tails).
-// local
-fn xa_fev_push_elems(xs: Val, stk: Val) -> Val {
-    if pairp(xs) {
-        xa_fev_push_elems(tail(xs), cons(head(xs), stk))
-    } else {
-        stk
-    }
-}
-
 /// True when any non-quoted subexpression in element stack `stk` is a `(lambda ...)` form.
 // local
 fn xa_fev_expr_has_lam_p(stk: Val) -> Val {
@@ -2421,7 +2388,7 @@ fn xa_fev_expr_has_lam_p(stk: Val) -> Val {
         } else if al_eq(head(e), sym("lambda")) {
             true
         } else {
-            xa_fev_expr_has_lam_p(xa_fev_push_elems(e, rem))
+            xa_fev_expr_has_lam_p(xa_air_l_rcc_push_all(e, rem))
         }
     }
 }
@@ -2837,16 +2804,6 @@ fn xa_fev_eval(e: Val, env: Val, fn_map: Val, fuel: Val, mem: Val, depth: Val, k
     }
 }
 
-/// Bind parallel `let` results `(name . val)` onto alist `env`.
-// local
-fn xa_fev_bind_pairs(ps: Val, env: Val) -> Val {
-    if ps.is_none() {
-        env
-    } else {
-        xa_fev_bind_pairs(tail(ps), cons(head(ps), env))
-    }
-}
-
 /// Bind unannotated lambda parameter list `pnames` to `vals` on captured alist `env`, returning `'bad` on arity mismatch.
 // local
 fn xa_fev_bind_cargs(pnames: Val, vals: Val, env: Val) -> Val {
@@ -2970,7 +2927,7 @@ fn xa_fev_co(val: Val, fn_map: Val, fuel: Val, mem: Val, depth: Val, kstk: Val) 
             let nenv = (if al_truthy(&(is_st)) { cons(cons(nth(1, fr), val), nth(6, fr)) } else { nth(6, fr) });
             let nd = (if al_truthy(&(is_st)) { None } else { cons(cons(nth(1, fr), val), nth(2, fr)) });
             if td.is_none() {
-                xa_fev_eval_seq(nth(4, fr), (if al_truthy(&(is_st)) { nenv } else { xa_fev_bind_pairs(reverse(nd), nth(5, fr)) }), fn_map, fuel, mem, depth, rem)
+                xa_fev_eval_seq(nth(4, fr), (if al_truthy(&(is_st)) { nenv } else { xa_obj_wasm_bs(reverse(nd), nth(5, fr)) }), fn_map, fuel, mem, depth, rem)
             } else {
                 let b = head(td);
                 xa_fev_eval(nth(1, b), (if al_truthy(&(is_st)) { nenv } else { nth(5, fr) }), fn_map, fuel, mem, depth, cons(vec![5, head(b), nd, tail(td), nth(4, fr), nth(5, fr), nenv, is_st], rem))

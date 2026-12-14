@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 162 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 158 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -39,16 +39,6 @@ function al_sub(s: any, i: any, j: any): any { // sub: byte-string slice. APPROX
   return new TextDecoder().decode(al_bytes(s).slice(al_idx(i), al_idx(j)));
 }
 const al_wrap = (x: any): any => BigInt.asIntN(61, x); // fixnum ops wrap at 61 bits (BigInt operand required)
-
-/** Pushes `case` clause bodies onto the lexical-aware variable-use stack while skipping datum keys. */
-export function xaEuvPushCase(cls: unknown, stk: unknown): unknown {
-  if ((cls === null)) {
-    return stk;
-  } else {
-    const cl = head(cls);
-    return xaEuvPushCase(tail(cls), xaRevPrepend(tail(cl), stk));
-  }
-}
 
 /** Checks whether a variable name appears in a binder symbol list (`mv-let`/`lambda`) so shadowing stops search. */
 export function xaEuvSymInListP(syms: unknown, vname: unknown): unknown {
@@ -138,7 +128,7 @@ export function xaEuvLoop(stk: unknown, vname: unknown): unknown {
             return xaEuvLoop(xaRevPrepend(tail(args), rem), vname);
           }
         } else if (al_equal(hn, "case")) {
-          return xaEuvLoop(cons(head(args), xaEuvPushCase(tail(args), rem)), vname);
+          return xaEuvLoop(cons(head(args), xaRefScanPushCase(tail(args), rem)), vname);
         } else if (al_equal(hn, "cond")) {
           return xaEuvLoop(xaLeafCondPush(args, rem), vname);
         } else if (al_equal(hn, "__xa_setq")) {
@@ -300,7 +290,7 @@ export function xaO2InlineAstShadow(seq: unknown, args: unknown, rem: unknown, f
   const bnds = head(args);
   const sp = (
     al_truthy(seq)
-      ? xaTakeDrop(bnds, al_wrap((xaO2InlineShadowIdx(bnds, fname, 0n) + 1n)), null)
+      ? xaBeA64ParTakeDrop(bnds, al_wrap((xaO2InlineShadowIdx(bnds, fname, 0n) + 1n)), null)
       : cons(bnds, null)
   );
   const r = xaO2InlineAstLoop(xaPushMcRhss(tail(sp), tail(args)), null, funs, nn, selfcnt, ucnt);
@@ -693,7 +683,7 @@ export function xaO2ScForm(hn: unknown, args: unknown, shads: unknown, inLam: un
       return null;
     } else {
       const bnds = head(args);
-      const nshads = xaO2ScAddList(xaO2LetBndNames(bnds, null), shads);
+      const nshads = xaO2ScAddList(xaCapLetNames(bnds, null), shads);
       return xaO2ScSeq(xaO2CollectRhss(bnds, null), cons(0n, 1n), shads, inLam, null, null, cons([5n, tail(args), nshads, inLam], kstk), slname, sn, in_, jn);
     }
   } else if (al_equal(hn, "let*")) {
@@ -981,7 +971,7 @@ export function xaO2SrwCont(val: unknown, kstk: unknown, slname: unknown, s: unk
       const nshads = (al_truthy(isstar) ? xaO2ScAddOne(bname, cshads) : cshads);
       if ((btodo === null)) {
         const rbnds = reverse(ndone);
-        const fshads = (al_truthy(isstar) ? nshads : xaO2ScAddList(xaO2LetBndNames(rbnds, null), cshads));
+        const fshads = (al_truthy(isstar) ? nshads : xaO2ScAddList(xaCapLetNames(rbnds, null), cshads));
         return xaO2SrwList(body, fshads, cons([1n, [hd, rbnds]], rem), slname, s, i, j);
       } else {
         const bn = head(btodo);
@@ -1424,7 +1414,7 @@ export function xaO2BshadLoop(stk: unknown, acc: unknown): unknown {
         } else if (al_equal(hn, "cond")) {
           return xaO2BshadLoop(xaLeafCondPush(args, rem), acc);
         } else if (al_equal(hn, "case")) {
-          return xaO2BshadLoop(cons(head(args), xaEuvPushCase(tail(args), rem)), acc);
+          return xaO2BshadLoop(cons(head(args), xaRefScanPushCase(tail(args), rem)), acc);
         } else {
           return xaO2BshadLoop(xaRevPrepend(args, rem), acc);
         }
@@ -1686,7 +1676,7 @@ export function xaO2SimplifyCase(hd: unknown, keye: unknown, cls: unknown, shad:
       if ((hit === null)) {
         return cons(hd, cons(keye, cls));
       } else {
-        return xaO2WrapBodyExprs(tail(hit));
+        return xaMacMkProgn(tail(hit));
       }
     }
   }
@@ -1748,36 +1738,16 @@ export function xaO2SimplifyCallCore(hd: unknown, args: unknown, shad: unknown):
   }
 }
 
-/** Zips variable names and value expressions into `let` binding pairs for `(mv-let vars (values ...) ...)` lowering. */
-export function xaO2ZipBnds(vars: unknown, exprs: unknown, acc: unknown): unknown {
-  if ((vars === null)) {
-    return reverse(acc);
-  } else {
-    return xaO2ZipBnds(tail(vars), tail(exprs), cons([head(vars), head(exprs)], acc));
-  }
-}
-
 /** Lowers `(mv-let (v1 ... vn) (values e1 ... en) body...)` with matching arity directly into a plain `let`. */
 export function xaO2SimplifyMvlet(vars: unknown, prod: unknown, body: unknown): unknown {
   if ((pairp(prod) && symbolp(head(prod)) && al_equal(al_str(head(prod)), "values"))) {
     if (al_equal(xaListLen(vars), xaListLen(tail(prod)))) {
-      return cons(sym("let"), cons(xaO2ZipBnds(vars, tail(prod), null), body));
+      return cons(sym("let"), cons(xaAirLApBinds(vars, tail(prod), null), body));
     } else {
       return cons(sym("mv-let"), cons(vars, cons(prod, body)));
     }
   } else {
     return cons(sym("mv-let"), cons(vars, cons(prod, body)));
-  }
-}
-
-/** Wraps a list of body forms into `nil`, the lone expression, or `(progn ...)`. */
-export function xaO2WrapBodyExprs(xs: unknown): unknown {
-  if ((xs === null)) {
-    return null;
-  } else if ((tail(xs) === null)) {
-    return head(xs);
-  } else {
-    return cons(sym("progn"), xs);
   }
 }
 
@@ -2009,7 +1979,7 @@ export function xaO2SfCondExprs(cls: unknown, lex: unknown, funs: unknown, globs
     return null;
   } else {
     const cl = head(cls);
-    if (((pairp(cl) === null) || (xaProperListP(cl) === null) || (pairp(tail(cl)) === null))) {
+    if (((pairp(cl) === null) || (xaAsmProperListP(cl) === null) || (pairp(tail(cl)) === null))) {
       return null;
     } else {
       const tst = head(cl);
@@ -2037,7 +2007,7 @@ export function xaO2SfEval(expr: unknown, sfenv: unknown, lex: unknown, tenv: un
     const nm = al_str(expr);
     const mset = nth(3n, nth(1n, sfctx));
     return xaO2SfCont(((xaSbHasP(nm, mset) === null) ? xaO2BceAvlTrue(nm, sfenv) : null), kstk, sfctx);
-  } else if (((pairp(expr) === null) || (xaProperListP(expr) === null) || (symbolp(head(expr)) === null))) {
+  } else if (((pairp(expr) === null) || (xaAsmProperListP(expr) === null) || (symbolp(head(expr)) === null))) {
     return xaO2SfCont(null, kstk, sfctx);
   } else {
     const hn = al_str(head(expr));
@@ -2120,7 +2090,7 @@ export function xaO2SfEval(expr: unknown, sfenv: unknown, lex: unknown, tenv: un
       if (((pairp(args) === null) ||
         (pairp(tail(args)) === null) ||
         (pairp(tail(tail(args))) === null) ||
-        (xaProperListP(head(args)) === null) ||
+        (xaAsmProperListP(head(args)) === null) ||
         (xaO2ScAllSymsP(head(args)) === null))) {
         return xaO2SfCont(null, kstk, sfctx);
       } else {
@@ -2380,7 +2350,7 @@ export function xaO2TfPushCond(cls: unknown, lex: unknown, tenv: unknown, sfenv:
     return cons(true, stk);
   } else {
     const cl = head(cls);
-    if (((pairp(cl) === null) || (xaProperListP(cl) === null))) {
+    if (((pairp(cl) === null) || (xaAsmProperListP(cl) === null))) {
       return null;
     } else {
       const s1 = (
@@ -2399,7 +2369,7 @@ export function xaO2TfPushCase(cls: unknown, lex: unknown, tenv: unknown, sfenv:
     return cons(true, stk);
   } else {
     const cl = head(cls);
-    if (((pairp(cl) === null) || (xaProperListP(cl) === null))) {
+    if (((pairp(cl) === null) || (xaAsmProperListP(cl) === null))) {
       return null;
     } else {
       return xaO2TfPushCase(tail(cls), lex, tenv, sfenv, xaO2TfPushXs(tail(cl), lex, tenv, sfenv, stk));
@@ -2414,7 +2384,7 @@ export function xaO2TfBindLet(bnds: unknown, allb: unknown, olex: unknown, otenv
   } else {
     const b0 = head(bnds);
     if (((pairp(b0) === null) ||
-      (xaProperListP(b0) === null) ||
+      (xaAsmProperListP(b0) === null) ||
       (pairp(tail(b0)) === null) ||
       (!(tail(tail(b0)) === null)) ||
       (symbolp(xaMacBndVar(b0)) === null))) {
@@ -2445,7 +2415,7 @@ export function xaO2TfPushLetstar(bnds: unknown, body: unknown, lex: unknown, te
   } else {
     const b0 = head(bnds);
     if (((pairp(b0) === null) ||
-      (xaProperListP(b0) === null) ||
+      (xaAsmProperListP(b0) === null) ||
       (pairp(tail(b0)) === null) ||
       (!(tail(tail(b0)) === null)) ||
       (symbolp(xaMacBndVar(b0)) === null))) {
@@ -2481,7 +2451,7 @@ export function xaO2TfLoop(stk: unknown, totalset: unknown, tstate: unknown, fun
       } else {
         return null;
       }
-    } else if (((pairp(expr) === null) || (xaProperListP(expr) === null) || (symbolp(head(expr)) === null))) {
+    } else if (((pairp(expr) === null) || (xaAsmProperListP(expr) === null) || (symbolp(head(expr)) === null))) {
       return null;
     } else {
       const hn = al_str(head(expr));
@@ -2520,7 +2490,7 @@ export function xaO2TfLoop(stk: unknown, totalset: unknown, tstate: unknown, fun
           }
         }
       } else if (al_equal(hn, "let")) {
-        if (((pairp(args) === null) || (xaProperListP(head(args)) === null))) {
+        if (((pairp(args) === null) || (xaAsmProperListP(head(args)) === null))) {
           return null;
         } else {
           const lr = xaO2TfBindLet(head(args), head(args), lex, tenv, sfenv, lex, tenv, sfenv, tstate, mset, totalset, globs, rem);
@@ -2531,7 +2501,7 @@ export function xaO2TfLoop(stk: unknown, totalset: unknown, tstate: unknown, fun
           }
         }
       } else if (al_equal(hn, "let*")) {
-        if (((pairp(args) === null) || (xaProperListP(head(args)) === null))) {
+        if (((pairp(args) === null) || (xaAsmProperListP(head(args)) === null))) {
           return null;
         } else {
           const lr = xaO2TfPushLetstar(head(args), tail(args), lex, tenv, sfenv, tstate, mset, totalset, globs, rem);
@@ -2544,7 +2514,7 @@ export function xaO2TfLoop(stk: unknown, totalset: unknown, tstate: unknown, fun
       } else if (al_equal(hn, "mv-let")) {
         if (((pairp(args) === null) ||
           (pairp(tail(args)) === null) ||
-          (xaProperListP(head(args)) === null) ||
+          (xaAsmProperListP(head(args)) === null) ||
           (xaO2ScAllSymsP(head(args)) === null))) {
           return null;
         } else {
@@ -2946,7 +2916,7 @@ export function xaO2CseOccursLoop(stk: unknown, rhs: unknown, watched: unknown):
           return xaO2CseOccursLoop(rem, rhs, watched);
         } else if (al_equal(hn, "let")) {
           const bnds = head(args);
-          const nshad = xaSymSetAddList(xaO2LetBndNames(bnds, null), shad);
+          const nshad = xaSymSetAddList(xaCapLetNames(bnds, null), shad);
           const s1 = xaPushLetRhss(bnds, shad, rem);
           const s2 = (al_truthy(xaO2CseAnyShadP(watched, nshad)) ? s1 : xaPushExprsWith(nshad, s1, tail(args)));
           return xaO2CseOccursLoop(s2, rhs, watched);
@@ -3103,7 +3073,7 @@ export function xaO2CseRwCont(val: unknown, kstk: unknown, rhs: unknown, repl: u
       const nshad = (al_truthy(isstar) ? xaAvlPut(al_str(xaMacBndVar([vsym, null])), true, cshad) : cshad);
       if ((btodo === null)) {
         const rbnds = reverse(ndone);
-        const fshad = (al_truthy(isstar) ? nshad : xaSymSetAddList(xaO2LetBndNames(rbnds, null), cshad));
+        const fshad = (al_truthy(isstar) ? nshad : xaSymSetAddList(xaCapLetNames(rbnds, null), cshad));
         if (al_truthy(xaO2CseAnyShadP(watched, fshad))) {
           return xaO2CseRwCont(cons(hd, cons(rbnds, body)), rem, rhs, repl, watched);
         } else {
@@ -3713,15 +3683,6 @@ export function xaO2BndNamesHasP(bnds: unknown, nm: unknown): unknown {
   }
 }
 
-/** Extracts bound variable symbols from a `let`/`let*` binding list (handling typed binders via `xa-mac-bnd-var`). */
-export function xaO2LetBndNames(bnds: unknown, acc: unknown): unknown {
-  if ((bnds === null)) {
-    return reverse(acc);
-  } else {
-    return xaO2LetBndNames(tail(bnds), cons(xaMacBndVar(head(bnds)), acc));
-  }
-}
-
 /** Attempts `-O2` copy/constant propagation for a single parallel `let` binding, respecting shadowing and mutation. */
 export function xaO2TryCopyPropLet(vname: unknown, rhs: unknown, allb: unknown, idx: unknown, body: unknown, mset: unknown, globs: unknown, tshad: unknown, lex: unknown): unknown {
   if (((!(xaSbHasP(vname, mset) === null)) || al_truthy(xaO2LetOtherBindsP(allb, idx, 0n, vname)))) {
@@ -3811,7 +3772,7 @@ export function xaO2TrySinkSlice(vname: unknown, rhs: unknown, scope: unknown, m
 
 /** Lowercase constructor name of a parameterized impl's target `(C a ...)`, or nil when the target is not one. */
 export function xaTrBimplChead(ty: unknown): unknown {
-  if ((pairp(ty) && al_truthy(xaProperListP(ty)) && symbolp(head(ty)) && (!(head(ty) === null)))) {
+  if ((pairp(ty) && al_truthy(xaAsmProperListP(ty)) && symbolp(head(ty)) && (!(head(ty) === null)))) {
     return stringDowncase(al_str(head(ty)));
   } else {
     return null;

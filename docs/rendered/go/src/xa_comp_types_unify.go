@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 171 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 165 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -712,15 +712,6 @@ func xaGtypTvarDecls(keys any, st0 any, decls any, tbl any) any {
 	}
 }
 
-// Seeds a per-declaration parameter->variance AVL map from formal names `tps` and their current variances `vs`.
-func xaGtypTvarVmapSeed(tps any, vs any, acc any) any {
-	if ((tps == nil) || (vs == nil)) {
-		return acc
-	} else {
-		return xaGtypTvarVmapSeed(alTail(tps), alTail(vs), xaAvlPut(alHead(tps), alHead(vs), acc))
-	}
-}
-
 // Reads back the ordered variance list for `tps` from `vmap`.
 func xaGtypTvarVmapRead(tps any, vmap any, acc any) any {
 	if (tps == nil) {
@@ -811,7 +802,7 @@ func xaGtypTvarWalk(stk any, tps any, tbl any, vmap any, n any) any {
 			return xaGtypTvarWalk(rem, tps, tbl, vmap, (n + 1))
 		} else if alTruthy(xaEffListTargP(x)) {
 			return xaGtypTvarWalk(xaGtypTvarPushPol(x, pol, rem), tps, tbl, vmap, (n + 1))
-		} else if (alTruthy(xaProperListP(x)) && symbolp(alHead(x))) {
+		} else if (alTruthy(xaAsmProperListP(x)) && symbolp(alHead(x))) {
 			hs := stringDowncase(alStr(alHead(x)))
 			args := alTail(x)
 			if alEqual(hs, "fn") {
@@ -820,7 +811,7 @@ func xaGtypTvarWalk(stk any, tps any, tbl any, vmap any, n any) any {
 				feff := xaNthSafe(2, args)
 				r1 := func() any { if (feff == nil) { return rem }; return alCons(alCons(feff, func() any { if alEq(pol, alSym("invt")) { return alSym("cov") }; return pol }()), rem) }()
 				r2 := alCons(alCons(fret, pol), r1)
-				r3 := func() any { if alTruthy(xaProperListP(fps)) { return xaGtypTvarPushPol(fps, xaGtypVarCompose(pol, alSym("contra")), r2) }; return r2 }()
+				r3 := func() any { if alTruthy(xaAsmProperListP(fps)) { return xaGtypTvarPushPol(fps, xaGtypVarCompose(pol, alSym("contra")), r2) }; return r2 }()
 				return xaGtypTvarWalk(r3, tps, tbl, vmap, (n + 1))
 			} else if alTruthy(xaStrIn(hs, "pid", "!vec", "!map")) {
 				return xaGtypTvarWalk(xaGtypTvarPushPol(args, alSym("inv"), rem), tps, tbl, vmap, (n + 1))
@@ -874,7 +865,7 @@ func xaGtypTvarPass(decls any, tbl any, changed any) any {
 		tps := nth(1, d)
 		raws := nth(2, d)
 		old := alTail(xaAvlGet(nm, tbl))
-		vmap0 := xaGtypTvarVmapSeed(tps, old, nil)
+		vmap0 := xaTaBindSubmap(tps, old, nil)
 		vmap1 := xaGtypTvarWalk(xaGtypTvarPushPol(raws, alSym("cov"), nil), tps, tbl, vmap0, 0)
 		cur := xaGtypTvarVmapRead(tps, vmap1, nil)
 		if alEqual(cur, old) {
@@ -1084,7 +1075,7 @@ func xaGtypTpOutFilter(tps any, ghit any, grhit any, acc any) any {
 	} else if ((ghit == nil) ||
 		alTruthy(xaGtypRawTpOutP(
 			alHead(tps),
-			alCons(alCons(alTail(ghit), alSym("pos")), xaGtypRawPolPush(alHead(ghit), alSym("neg"), nil)),
+			alCons(alCons(alTail(ghit), alSym("pos")), xaNtGrefPushPol(alHead(ghit), alSym("neg"), nil)),
 			0,
 		)) ||
 		((alTail(ghit) == nil) && alTruthy(xaGtypInfRetTpOutP(alHead(tps), grhit)))) {
@@ -1140,7 +1131,7 @@ func xaGtypResTpOutP(nm any, stk any, n any) any {
 		} else if alEqual(alHead(x), "fn") {
 			return xaGtypResTpOutP(
 				nm,
-				alCons(alCons(nth(2, x), pol), xaGtypRawPolPush(nth(1, x), xaGtypRawPolFlip(pol), rem)),
+				alCons(alCons(nth(2, x), pol), xaNtGrefPushPol(nth(1, x), xaGtypRawPolFlip(pol), rem)),
 				(n + 1),
 			)
 		} else if (alEqual(alHead(x), "g") || alEqual(alHead(x), "m")) {
@@ -1148,10 +1139,10 @@ func xaGtypResTpOutP(nm any, stk any, n any) any {
 			p1 := func() any { if alTruthy(xaStrIn(nth(1, x), "list", "vec", "pvec", "pair", "tuple", "map", "future")) { return pol }; return alSym("both") }()
 			return xaGtypResTpOutP(
 				nm,
-				xaGtypRawPolPush(
+				xaNtGrefPushPol(
 					nth(2, x),
 					p1,
-					func() any { if pairp(lits) { return xaGtypRawPolPush(lits, p1, rem) }; return rem }(),
+					func() any { if pairp(lits) { return xaNtGrefPushPol(lits, p1, rem) }; return rem }(),
 				),
 				(n + 1),
 			)
@@ -1159,11 +1150,11 @@ func xaGtypResTpOutP(nm any, stk any, n any) any {
 			lits := xaNthSafe(2, x)
 			return xaGtypResTpOutP(
 				nm,
-				func() any { if pairp(lits) { return xaGtypRawPolPush(lits, pol, rem) }; return rem }(),
+				func() any { if pairp(lits) { return xaNtGrefPushPol(lits, pol, rem) }; return rem }(),
 				(n + 1),
 			)
 		} else if (alEqual(alHead(x), "or") || alEqual(alHead(x), "values")) {
-			return xaGtypResTpOutP(nm, xaGtypRawPolPush(nth(1, x), pol, rem), (n + 1))
+			return xaGtypResTpOutP(nm, xaNtGrefPushPol(nth(1, x), pol, rem), (n + 1))
 		} else if alEqual(alHead(x), "?") {
 			return xaGtypResTpOutP(nm, alCons(alCons(nth(1, x), pol), rem), (n + 1))
 		} else if alEqual(alHead(x), "u") {
@@ -1177,15 +1168,6 @@ func xaGtypResTpOutP(nm any, stk any, n any) any {
 		} else {
 			return true
 		}
-	}
-}
-
-// Pushes each raw type of `xs` with polarity `pol` (`'pos`, `'neg` or `'both`) onto `rem`.
-func xaGtypRawPolPush(xs any, pol any, rem any) any {
-	if (pairp(xs) == nil) {
-		return rem
-	} else {
-		return xaGtypRawPolPush(alTail(xs), pol, alCons(alCons(alHead(xs), pol), rem))
 	}
 }
 
@@ -1218,13 +1200,13 @@ func xaGtypRawTpOutP(nm any, stk any, n any) any {
 			} else {
 				return xaGtypRawTpOutP(nm, rem, (n + 1))
 			}
-		} else if ((pairp(x) == nil) || (xaProperListP(x) == nil)) {
+		} else if ((pairp(x) == nil) || (xaAsmProperListP(x) == nil)) {
 			return xaGtypRawTpOutP(nm, rem, (n + 1))
 		} else if (symbolp(alHead(x)) && alEqual(stringDowncase(alStr(alHead(x))), "fn")) {
 			ps := xaNthSafe(1, x)
 			return xaGtypRawTpOutP(
 				nm,
-				alCons(alCons(xaNthSafe(2, x), pol), func() any { if alTruthy(xaProperListP(ps)) { return xaGtypRawPolPush(ps, xaGtypRawPolFlip(pol), rem) }; return rem }()),
+				alCons(alCons(xaNthSafe(2, x), pol), func() any { if alTruthy(xaAsmProperListP(ps)) { return xaNtGrefPushPol(ps, xaGtypRawPolFlip(pol), rem) }; return rem }()),
 				(n + 1),
 			)
 		} else if (symbolp(alHead(x)) &&
@@ -1241,9 +1223,9 @@ func xaGtypRawTpOutP(nm any, stk any, n any) any {
 				"map",
 				"future",
 			))) {
-			return xaGtypRawTpOutP(nm, xaGtypRawPolPush(alTail(x), pol, rem), (n + 1))
+			return xaGtypRawTpOutP(nm, xaNtGrefPushPol(alTail(x), pol, rem), (n + 1))
 		} else {
-			return xaGtypRawTpOutP(nm, xaGtypRawPolPush(x, alSym("both"), rem), (n + 1))
+			return xaGtypRawTpOutP(nm, xaNtGrefPushPol(x, alSym("both"), rem), (n + 1))
 		}
 	}
 }
@@ -1614,25 +1596,6 @@ func xaGtypUvRenSubst(stk any, uvmap any, subst any, ren any, n any) any {
 		} else {
 			return xaGtypUvRenSubst(rem, uvmap, subst, ren, (n + 1))
 		}
-	}
-}
-
-// Pushes `(src . target_i)` pairs for every expected slot in `ys`, so one actual element type is checked
-// against each slot of a wider expected tuple (`(vec T N)` widening to an N-slot tuple).
-func xaGtypPushOneToAll(src any, ys any, stk any) any {
-	if (ys == nil) {
-		return stk
-	} else {
-		return xaGtypPushOneToAll(src, alTail(ys), alCons(alCons(src, alHead(ys)), stk))
-	}
-}
-
-// Pushes `(elem_i . target)` pairs for every element of `xs` onto constraint stack `stk` (used for tuple-to-vec checks).
-func xaGtypPushAllToOne(xs any, target any, stk any) any {
-	if (xs == nil) {
-		return stk
-	} else {
-		return xaGtypPushAllToOne(alTail(xs), target, alCons(alCons(alHead(xs), target), stk))
 	}
 }
 
@@ -2237,7 +2200,7 @@ func xaGtypUnifyHG(t1 any, t2 any, rem any, subst any, n any) any {
 			return alCons(nil, subst)
 		}
 	} else if alTruthy(xaGtypHetOrElemP(t1, t2, subst)) {
-		return xaGtypUnifyLoopN(xaGtypPushAllToOne(nth(2, t1), alHead(nth(2, t2)), rem), subst, n)
+		return xaGtypUnifyLoopN(xaAirOptKdAddRefAliases(nth(2, t1), alHead(nth(2, t2)), rem), subst, n)
 	} else if alTruthy(xaGtypHetCompatGP(t1, t2, subst)) {
 		if pairp(xaNthSafe(3, t2)) {
 			return xaGtypUnifyLitSlots(xaNthSafe(2, t1), nth(3, t2), t2, rem, subst, n)
@@ -2349,7 +2312,7 @@ func xaGtypUnifyGmGm(t1 any, t2 any, rem any, subst any, n any) any {
 	} else if (alEqual(nth(1, t1), "tuple") &&
 		alEqual(nth(1, t2), "vec") &&
 		alEqual(xaListLen(nth(2, t2)), 1)) {
-		return xaGtypUnifyLoopN(xaGtypPushAllToOne(nth(2, t1), alHead(nth(2, t2)), rem), subst, n)
+		return xaGtypUnifyLoopN(xaAirOptKdAddRefAliases(nth(2, t1), alHead(nth(2, t2)), rem), subst, n)
 	} else if (alEqual(nth(1, t1), "list") &&
 		alEqual(xaListLen(nth(2, t1)), 1) &&
 		alEqual(nth(1, t2), "pair") &&
@@ -2587,21 +2550,9 @@ func xaGtypUnifyOrEvery(ss any, tk any, subst any, n any) any {
 	}
 }
 
-// Tests whether every member of `as` also appears in `bs` (closed unions compare as member sets, so
-// source order never matters).
-func xaGtypOrSubsetP(as any, bs any) any {
-	if (as == nil) {
-		return true
-	} else if alTruthy(xaGtypOrMemberP(alHead(as), bs)) {
-		return xaGtypOrSubsetP(alTail(as), bs)
-	} else {
-		return nil
-	}
-}
-
 // Set equality of two closed-union member lists.
 func xaGtypOrSetEqP(as any, bs any) any {
-	return alAnd(alEqual(xaListLen(as), xaListLen(bs)), func() any { return xaGtypOrSubsetP(as, bs) })
+	return alAnd(alEqual(xaListLen(as), xaListLen(bs)), func() any { return xaAirWproofFactsSubP(as, bs) })
 }
 
 // Tests for an unbound unification variable left by `xa-gtyp-deref`: inference may still bind it to any
@@ -2872,7 +2823,7 @@ func xaGtypCovArgOkP(a any, b any, subst any) any {
 	} else if alTruthy(xaSymUnionWidenOkP(da, db)) {
 		return true
 	} else if (alTruthy(xaGtypOrP(da)) && alTruthy(xaGtypOrP(db))) {
-		return xaGtypOrSubsetP(nth(1, da), nth(1, db))
+		return xaAirWproofFactsSubP(nth(1, da), nth(1, db))
 	} else if (alTruthy(xaGtypOrP(da)) && (xaGtypOpenUvP(db) == nil)) {
 		return nil
 	} else {
@@ -3070,15 +3021,6 @@ func xaGtypEvFlip(pol any) any {
 	}
 }
 
-// Pushes every member of `xs` onto the variance walk stack at polarity `pol`.
-func xaGtypEvPush(xs any, pol any, rem any) any {
-	if (pairp(xs) == nil) {
-		return rem
-	} else {
-		return xaGtypEvPush(alTail(xs), pol, alCons(alCons(alHead(xs), pol), rem))
-	}
-}
-
 // Pushes a nominal application's type arguments at the polarity its own variance entry allows: a covariant
 // effect slot keeps `pol`, every other slot is invariant.
 func xaGtypEvPushNom(args any, flags any, pol any, rem any) any {
@@ -3114,32 +3056,36 @@ func xaGtypEvScan(stk any, tbl any, bad any, n any) any {
 				func() any { if ((alLen(sy) > 1) && (alAt(sy, 0) == 33) && (alEq(pol, alSym("pos")) == nil)) { return xaSbPut(sy, true, bad) }; return bad }(),
 				n1,
 			)
-		} else if ((pairp(x) == nil) || (xaProperListP(x) == nil)) {
+		} else if ((pairp(x) == nil) || (xaAsmProperListP(x) == nil)) {
 			return xaGtypEvScan(rem, tbl, bad, n1)
 		} else if alTruthy(xaEffListTargP(x)) {
-			return xaGtypEvScan(xaGtypEvPush(x, pol, rem), tbl, bad, n1)
+			return xaGtypEvScan(xaNtGrefPushPol(x, pol, rem), tbl, bad, n1)
 		} else if (symbolp(alHead(x)) == nil) {
-			return xaGtypEvScan(xaGtypEvPush(x, alSym("inv"), rem), tbl, bad, n1)
+			return xaGtypEvScan(xaNtGrefPushPol(x, alSym("inv"), rem), tbl, bad, n1)
 		} else {
 			hs := stringDowncase(alStr(alHead(x)))
 			hit := xaAvlGet(stringDowncase(alStr(alHead(x))), tbl)
 			if alEqual(hs, "fn") {
 				ps := xaNthSafe(1, x)
 				return xaGtypEvScan(
-					xaGtypEvPush(
+					xaNtGrefPushPol(
 						alTail(alTail(x)),
 						pol,
-						func() any { if alTruthy(xaProperListP(ps)) { return xaGtypEvPush(ps, xaGtypEvFlip(pol), rem) }; return rem }(),
+						func() any { if alTruthy(xaAsmProperListP(ps)) { return xaNtGrefPushPol(ps, xaGtypEvFlip(pol), rem) }; return rem }(),
 					),
 					tbl,
 					bad,
 					n1,
 				)
 			} else if alTruthy(xaStrIn(hs, "list", "vec", "pvec", "pair", "tuple", "?", "or", "values", "future")) {
-				return xaGtypEvScan(xaGtypEvPush(alTail(x), pol, rem), tbl, bad, n1)
+				return xaGtypEvScan(xaNtGrefPushPol(alTail(x), pol, rem), tbl, bad, n1)
 			} else if alEqual(hs, "map") {
 				return xaGtypEvScan(
-					xaGtypEvPush(alTail(alTail(x)), pol, xaGtypEvPush([]any{xaNthSafe(1, x)}, alSym("inv"), rem)),
+					xaNtGrefPushPol(
+						alTail(alTail(x)),
+						pol,
+						xaNtGrefPushPol([]any{xaNthSafe(1, x)}, alSym("inv"), rem),
+					),
 					tbl,
 					bad,
 					n1,
@@ -3147,7 +3093,7 @@ func xaGtypEvScan(stk any, tbl any, bad any, n any) any {
 			} else if (!(hit == nil)) {
 				return xaGtypEvScan(xaGtypEvPushNom(alTail(x), alTail(hit), pol, rem), tbl, bad, n1)
 			} else {
-				return xaGtypEvScan(xaGtypEvPush(alTail(x), alSym("inv"), rem), tbl, bad, n1)
+				return xaGtypEvScan(xaNtGrefPushPol(alTail(x), alSym("inv"), rem), tbl, bad, n1)
 			}
 		}
 	}
@@ -3179,7 +3125,7 @@ func xaGtypEvPass(decls any, tbl any, changed any) any {
 		nm := nth(0, d)
 		nf := xaGtypEvFlags(
 			nth(1, d),
-			xaGtypEvScan(xaGtypEvPush(nth(2, d), alSym("pos"), nil), tbl, nil, 0),
+			xaGtypEvScan(xaNtGrefPushPol(nth(2, d), alSym("pos"), nil), tbl, nil, 0),
 			nil,
 		)
 		old := xaAvlGet(nm, tbl)

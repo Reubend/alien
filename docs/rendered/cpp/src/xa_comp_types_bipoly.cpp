@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 123 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 120 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -2922,20 +2922,6 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Pushes `(list pt_i at invp)` for every parameter type in `pts` onto `stk`.
-[[nodiscard]] AlVal xa_gtyp_push_eff_all_to_one(auto pts, auto at, auto invp, auto stk) {
-  if (al_is_null(pts)) {
-    return stk;
-  } else {
-    return xa_gtyp_push_eff_all_to_one(
-      al_tail(pts),
-      at,
-      invp,
-      al_cons(al_list(al_head(pts), at, invp), stk)
-    );
-  }
-}
-
 /// Tests whether a union member has the same head shape as the actual argument type, so only the member
 /// that can really be instantiated at this call site contributes effect bindings.
 [[nodiscard]] AlVal xa_gtyp_eff_or_shape_p(auto m, auto at) {
@@ -3011,15 +2997,6 @@ inline std::string al_string_downcase(std::string s) {
     } else {
       return xa_gtyp_bind_eff_mark(al_tail(evs), fneff, emap, val);
     }
-  }
-}
-
-/// Tags every type in `pts` with invariant flag `invp`, prepending `(cons ty invp)` items onto `acc`.
-[[nodiscard]] AlVal xa_gtyp_tag_inv_list(auto pts, auto invp, auto acc) {
-  if (al_is_null(al_is_pair(pts))) {
-    return acc;
-  } else {
-    return xa_gtyp_tag_inv_list(al_tail(pts), invp, al_cons(al_cons(al_head(pts), invp), acc));
   }
 }
 
@@ -3100,7 +3077,7 @@ inline std::string al_string_downcase(std::string s) {
       );
     } else if (al_equal(al_head(t0), "fn")) {
       const auto ef = xa_gtyp_fn_eff(t0);
-      const auto r1 = al_cons(al_cons(al_nth(int64_t{2}, t0), invp), xa_gtyp_tag_inv_list(al_nth(int64_t{1}, t0), true, rem));
+      const auto r1 = al_cons(al_cons(al_nth(int64_t{2}, t0), invp), xa_nt_gref_push_pol(al_nth(int64_t{1}, t0), true, rem));
       if (al_truthy(invp)) {
         return xa_gtyp_type_evars_split(
           r1,
@@ -3127,7 +3104,7 @@ inline std::string al_string_downcase(std::string s) {
           invp,
           int64_t{0},
           subst,
-          al_if(al_is_pair(lits), [&]() { return xa_gtyp_tag_inv_list(lits, invp, rem); }, [&]() { return rem; })
+          al_if(al_is_pair(lits), [&]() { return xa_nt_gref_push_pol(lits, invp, rem); }, [&]() { return rem; })
         ),
         fnevs,
         nomevs,
@@ -3136,14 +3113,14 @@ inline std::string al_string_downcase(std::string s) {
     } else if (al_equal(al_head(t0), "h")) {
       const auto lits = xa_nth_safe(int64_t{2}, t0);
       return xa_gtyp_type_evars_split(
-        al_if(al_is_pair(lits), [&]() { return xa_gtyp_tag_inv_list(lits, invp, rem); }, [&]() { return rem; }),
+        al_if(al_is_pair(lits), [&]() { return xa_nt_gref_push_pol(lits, invp, rem); }, [&]() { return rem; }),
         fnevs,
         nomevs,
         subst
       );
     } else if (al_equal(al_head(t0), "or") || al_equal(al_head(t0), "values")) {
       return xa_gtyp_type_evars_split(
-        xa_gtyp_tag_inv_list(al_nth(int64_t{1}, t0), invp, rem),
+        xa_nt_gref_push_pol(al_nth(int64_t{1}, t0), invp, rem),
         fnevs,
         nomevs,
         subst
@@ -3180,7 +3157,7 @@ inline std::string al_string_downcase(std::string s) {
 /// contravariant slots mark `'ndyn` in `imap`.
 [[nodiscard]] AlVal xa_gtyp_bind_eff_unknown_pair(auto pts, auto invp, auto fneff, auto subst, auto emap, auto imap) {
   const auto sp = xa_gtyp_type_evars_split(
-    xa_gtyp_tag_inv_list(pts, invp, nullptr),
+    xa_nt_gref_push_pol(pts, invp, nullptr),
     nullptr,
     nullptr,
     subst
@@ -3511,7 +3488,7 @@ inline std::string al_string_downcase(std::string s) {
         al_is_pair(xa_gtyp_eff_vec_elems(at))) {
         const auto es = xa_gtyp_eff_vec_elems(at);
         return xa_gtyp_bind_eff_work(
-          al_if(al_equal(xa_list_len(es), xa_list_len(al_nth(int64_t{2}, pt))), [&]() { return xa_gtyp_push_eff_pairs(al_nth(int64_t{2}, pt), es, invp, rem); }, [&]() { return xa_gtyp_push_eff_all_to_one(al_nth(int64_t{2}, pt), al_head(es), invp, rem); }),
+          al_if(al_equal(xa_list_len(es), xa_list_len(al_nth(int64_t{2}, pt))), [&]() { return xa_gtyp_push_eff_pairs(al_nth(int64_t{2}, pt), es, invp, rem); }, [&]() { return xa_pure_push_items(al_nth(int64_t{2}, pt), al_head(es), invp, rem); }),
           fneff,
           subst,
           emap,
@@ -3538,7 +3515,7 @@ inline std::string al_string_downcase(std::string s) {
         const auto sel = xa_gtyp_push_eff_or_ors(al_nth(int64_t{1}, pt), ats, invp, nullptr);
         return xa_gtyp_bind_eff_work(
           xa_rev_prepend(
-            al_if(al_is_null(sel), [&]() { return xa_gtyp_push_eff_all_to_one(al_nth(int64_t{1}, pt), at, invp, nullptr); }, [&]() { return sel; }),
+            al_if(al_is_null(sel), [&]() { return xa_pure_push_items(al_nth(int64_t{1}, pt), at, invp, nullptr); }, [&]() { return sel; }),
             rem
           ),
           fneff,
@@ -3694,12 +3671,12 @@ inline std::string al_string_downcase(std::string s) {
   } else {
     const auto t0 = al_head(stk);
     const auto rem = al_tail(stk);
-    if (al_is_pair(t0) && al_truthy(xa_proper_list_p(t0)) && al_is_sym(al_head(t0))) {
+    if (al_is_pair(t0) && al_truthy(xa_asm_proper_list_p(t0)) && al_is_sym(al_head(t0))) {
       const auto hs = al_string_downcase(al_str(al_head(t0)));
       const auto as = al_tail(t0);
       if (al_equal(hs, "fn") &&
         al_equal(xa_list_len(as), int64_t{3}) &&
-        al_truthy(xa_proper_list_p(al_nth(int64_t{0}, as)))) {
+        al_truthy(xa_asm_proper_list_p(al_nth(int64_t{0}, as)))) {
         const auto pe = xa_parse_fn_type_eff(al_nth(int64_t{2}, as), nullptr, nullptr);
         if ((!al_is_null(pe)) && al_truthy(xa_fncap_any_in_list_p(al_nth(int64_t{2}, pe), efdecl))) {
           return true;
@@ -3711,7 +3688,7 @@ inline std::string al_string_downcase(std::string s) {
         }
       } else if (al_equal(hs, "fn") &&
         al_equal(xa_list_len(as), int64_t{2}) &&
-        al_truthy(xa_proper_list_p(al_nth(int64_t{0}, as)))) {
+        al_truthy(xa_asm_proper_list_p(al_nth(int64_t{0}, as)))) {
         return xa_gtyp_rawt_has_evar_p(
           al_cons(al_nth(int64_t{1}, as), xa_rev_prepend(al_nth(int64_t{0}, as), rem)),
           efdecl
@@ -3740,19 +3717,6 @@ inline std::string al_string_downcase(std::string s) {
     return xa_gtyp_rawps_cover_efdecl_p(al_tail(efdecl), rawps);
   } else {
     return nullptr;
-  }
-}
-
-/// Pushes `(rawp . elem)` pairs for every element of `xs` onto a poly-arg matching worklist `stk`.
-[[nodiscard]] AlVal xa_gtyp_lam_eff_push_one_to_all(auto rawp, auto xs, auto stk) {
-  if (al_is_null(xs)) {
-    return stk;
-  } else {
-    return xa_gtyp_lam_eff_push_one_to_all(
-      rawp,
-      al_tail(xs),
-      al_cons(al_cons(rawp, al_head(xs)), stk)
-    );
   }
 }
 
@@ -3799,7 +3763,7 @@ inline std::string al_string_downcase(std::string s) {
       } else {
         return nullptr;
       }
-    } else if (!(al_is_pair(rawp) && al_truthy(xa_proper_list_p(rawp)) && al_is_sym(al_head(rawp)))) {
+    } else if (!(al_is_pair(rawp) && al_truthy(xa_asm_proper_list_p(rawp)) && al_is_sym(al_head(rawp)))) {
       return nullptr;
     } else {
       const auto hs0 = al_string_downcase(al_str(al_head(rawp)));
@@ -3807,7 +3771,7 @@ inline std::string al_string_downcase(std::string s) {
       const auto as = al_tail(rawp);
       if (al_equal(hs, "fn") &&
         al_equal(xa_list_len(as), int64_t{3}) &&
-        al_truthy(xa_proper_list_p(al_nth(int64_t{0}, as)))) {
+        al_truthy(xa_asm_proper_list_p(al_nth(int64_t{0}, as)))) {
         if (!(al_is_pair(vt) && al_equal(al_head(vt), "fn"))) {
           return nullptr;
         } else {
@@ -3845,7 +3809,7 @@ inline std::string al_string_downcase(std::string s) {
         }
       } else if (al_equal(hs, "fn") &&
         al_equal(xa_list_len(as), int64_t{2}) &&
-        al_truthy(xa_proper_list_p(al_nth(int64_t{0}, as)))) {
+        al_truthy(xa_asm_proper_list_p(al_nth(int64_t{0}, as)))) {
         if (al_is_pair(vt) &&
           al_equal(al_head(vt), "fn") &&
           al_equal(xa_list_len(al_nth(int64_t{0}, as)), xa_list_len(al_nth(int64_t{1}, vt)))) {
@@ -3900,7 +3864,7 @@ inline std::string al_string_downcase(std::string s) {
         al_equal(al_head(vt), "g") &&
         al_equal(al_nth(int64_t{1}, vt), "tuple")) {
         return xa_gtyp_lam_eff_ty_fold(
-          xa_gtyp_lam_eff_push_one_to_all(al_head(as), al_nth(int64_t{2}, vt), rem),
+          xa_trdyn_push_ms(al_head(as), al_nth(int64_t{2}, vt), rem),
           efdecl,
           subst,
           mask,
@@ -3922,7 +3886,7 @@ inline std::string al_string_downcase(std::string s) {
       } else if (al_is_pair(vt) && al_equal(al_head(vt), "h") && al_is_pair(xa_nth_safe(int64_t{2}, vt))) {
         if (al_equal(hs, al_nth(int64_t{1}, vt)) && al_equal(xa_list_len(as), int64_t{1})) {
           return xa_gtyp_lam_eff_ty_fold(
-            xa_gtyp_lam_eff_push_one_to_all(al_head(as), al_nth(int64_t{2}, vt), rem),
+            xa_trdyn_push_ms(al_head(as), al_nth(int64_t{2}, vt), rem),
             efdecl,
             subst,
             mask,
@@ -3982,7 +3946,7 @@ inline std::string al_string_downcase(std::string s) {
         evs
       );
     } else if (al_is_pair(arg) &&
-      al_truthy(xa_proper_list_p(arg)) &&
+      al_truthy(xa_asm_proper_list_p(arg)) &&
       al_is_sym(al_head(arg)) &&
       al_equal(al_str(al_head(arg)), "if") &&
       al_equal(xa_list_len(al_tail(arg)), int64_t{3})) {
@@ -3998,7 +3962,7 @@ inline std::string al_string_downcase(std::string s) {
         evs
       );
     } else if (al_is_pair(arg) &&
-      al_truthy(xa_proper_list_p(arg)) &&
+      al_truthy(xa_asm_proper_list_p(arg)) &&
       al_is_sym(al_head(arg)) &&
       al_equal(al_str(al_head(arg)), "progn") &&
       al_is_pair(al_tail(arg))) {
@@ -4014,7 +3978,7 @@ inline std::string al_string_downcase(std::string s) {
         mask,
         evs
       );
-    } else if (!(al_is_pair(rawp) && al_truthy(xa_proper_list_p(rawp)) && al_is_sym(al_head(rawp)))) {
+    } else if (!(al_is_pair(rawp) && al_truthy(xa_asm_proper_list_p(rawp)) && al_is_sym(al_head(rawp)))) {
       return nullptr;
     } else {
       const auto hs0 = al_string_downcase(al_str(al_head(rawp)));
@@ -4023,7 +3987,7 @@ inline std::string al_string_downcase(std::string s) {
       const auto lhit = al_if((al_is_sym(arg) && (!al_is_null(arg)) && al_is_null(xa_sb_has_p(al_str(arg), shad))), [&]() { return xa_avl_get(al_str(arg), al_head(env)); }, [&]() { return nullptr; });
       if (al_equal(hs, "fn") &&
         al_equal(xa_list_len(as), int64_t{3}) &&
-        al_truthy(xa_proper_list_p(al_nth(int64_t{0}, as)))) {
+        al_truthy(xa_asm_proper_list_p(al_nth(int64_t{0}, as)))) {
         if (al_truthy(xa_gtyp_rawt_has_evar_p(al_cons(al_nth(int64_t{1}, as), al_nth(int64_t{0}, as)), efdecl))) {
           if (al_is_null(lhit)) {
             return nullptr;
@@ -4116,7 +4080,7 @@ inline std::string al_string_downcase(std::string s) {
               al_tail(tr)
             );
           }
-        } else if (al_is_pair(arg) && al_truthy(xa_proper_list_p(arg)) && al_is_sym(al_head(arg))) {
+        } else if (al_is_pair(arg) && al_truthy(xa_asm_proper_list_p(arg)) && al_is_sym(al_head(arg))) {
           const auto ahn = al_str(al_head(arg));
           const auto abn = xa_bi_name(ahn);
           if (al_truthy(xa_sb_has_p(ahn, shad)) ||
@@ -4126,7 +4090,7 @@ inline std::string al_string_downcase(std::string s) {
             return nullptr;
           } else if (al_equal(abn, "list")) {
             return xa_gtyp_lam_eff_poly_work(
-              xa_gtyp_lam_eff_push_one_to_all(al_head(as), al_tail(arg), srem),
+              xa_trdyn_push_ms(al_head(as), al_tail(arg), srem),
               efdecl,
               shad,
               env,
@@ -4172,7 +4136,7 @@ inline std::string al_string_downcase(std::string s) {
               al_tail(tr)
             );
           }
-        } else if (al_is_pair(arg) && al_truthy(xa_proper_list_p(arg)) && al_is_sym(al_head(arg))) {
+        } else if (al_is_pair(arg) && al_truthy(xa_asm_proper_list_p(arg)) && al_is_sym(al_head(arg))) {
           const auto ahn = al_str(al_head(arg));
           const auto abn = xa_bi_name(ahn);
           if (al_is_null(xa_sb_has_p(ahn, shad)) &&
@@ -4181,7 +4145,7 @@ inline std::string al_string_downcase(std::string s) {
             al_is_null(xa_extern_c_p(ahn, al_at_c<3>(state))) &&
             al_equal(abn, "vec")) {
             return xa_gtyp_lam_eff_poly_work(
-              xa_gtyp_lam_eff_push_one_to_all(al_head(as), al_tail(arg), srem),
+              xa_trdyn_push_ms(al_head(as), al_tail(arg), srem),
               efdecl,
               shad,
               env,
@@ -4216,7 +4180,7 @@ inline std::string al_string_downcase(std::string s) {
             );
           }
         } else if (al_is_pair(arg) &&
-          al_truthy(xa_proper_list_p(arg)) &&
+          al_truthy(xa_asm_proper_list_p(arg)) &&
           al_is_sym(al_head(arg)) &&
           al_equal(xa_list_len(al_tail(arg)), int64_t{2})) {
           const auto ahn = al_str(al_head(arg));
@@ -4262,7 +4226,7 @@ inline std::string al_string_downcase(std::string s) {
             );
           }
         } else if (al_is_pair(arg) &&
-          al_truthy(xa_proper_list_p(arg)) &&
+          al_truthy(xa_asm_proper_list_p(arg)) &&
           al_is_sym(al_head(arg)) &&
           al_equal(xa_list_len(al_tail(arg)), xa_list_len(as))) {
           const auto ahn = al_str(al_head(arg));
@@ -4380,7 +4344,7 @@ inline std::string al_string_downcase(std::string s) {
           } else {
             const auto bnds = al_head(args);
             const auto s1 = xa_fncap_push_let_rhss(bnds, shad, rem);
-            const auto nshad = xa_sym_set_add_list(xa_o2_let_bnd_names(bnds, nullptr), shad);
+            const auto nshad = xa_sym_set_add_list(xa_cap_let_names(bnds, nullptr), shad);
             return xa_gtyp_lam_eff_loop(
               xa_push_exprs_with(nshad, s1, al_tail(args)),
               env,
@@ -5232,7 +5196,7 @@ inline std::string al_string_downcase(std::string s) {
         cnt
       );
     } else if (al_truthy(xa_vlin_p(t0))) {
-      return xa_gtyp_count_uv(uid, xa_vlu_push_vars(al_nth(int64_t{2}, t0), rem), subst, cnt);
+      return xa_gtyp_count_uv(uid, xa_ffi_cstr_saved_regs(al_nth(int64_t{2}, t0), rem), subst, cnt);
     } else {
       return xa_gtyp_count_uv(uid, rem, subst, cnt);
     }
@@ -5732,7 +5696,7 @@ inline std::string al_string_downcase(std::string s) {
     al_is_sym(al_head(lo)) &&
     al_equal(xa_bi_name(al_str(al_head(lo))), "list") &&
     al_truthy(xa_gtyp_builtin_head_p(al_str(al_head(lo)), env, state)) &&
-    al_truthy(xa_proper_list_p(lo))) {
+    al_truthy(xa_asm_proper_list_p(lo))) {
     return xa_gtyp_chk_apply_lit_claims(hn, al_tail(lo), ps, env, state, dyn);
   } else if (al_is_pair(lt) && al_equal(al_head(lt), "tp")) {
     [[maybe_unused]] const auto _n = al_if(al_truthy(al_at_c<10>(state)), [&]() { return true; }, [&]() { return xa_gtyp_vecref_neg_chk(hn, lt, nullptr, state, al_cons(nullptr, dyn)); });

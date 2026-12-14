@@ -6,13 +6,6 @@
 ;;; -O2 Free-Variable Check, Parameter Ordering, Leaf-Loop, Inline & Transform
 ;;; ============================================================================
 
-;; Pushes `case` clause bodies onto the lexical-aware variable-use stack while skipping datum keys.
-(def xa-euv-push-case (cls stk)
-  (if (null cls)
-    stk
-    (let ((cl (car cls)))
-      (xa-euv-push-case (cdr cls) (xa-rev-prepend (cdr cl) stk)))))
-
 ;; Checks whether a variable name appears in a binder symbol list (`mv-let`/`lambda`) so shadowing stops search.
 (def xa-euv-sym-in-list-p (syms vname)
   (cond
@@ -76,7 +69,7 @@
                     (xa-euv-loop rem vname)
                     (xa-euv-loop (xa-rev-prepend (cdr args) rem) vname)))
                  ((equal hn "case")
-                  (xa-euv-loop (cons (car args) (xa-euv-push-case (cdr args) rem)) vname))
+                  (xa-euv-loop (cons (car args) (xa-ref-scan-push-case (cdr args) rem)) vname))
                  ((equal hn "cond")
                   (xa-euv-loop (xa-leaf-cond-push args rem) vname))
                  ((equal hn "__xa_setq")
@@ -200,7 +193,7 @@
 ;; with a nil name (matching no symbol, not even `||`), keeping the node, self-call and user-call budgets exact.
 (def xa-o2-inline-ast-shadow (seq args rem fname funs nn selfcnt ucnt)
   (let* ((bnds (car args))
-         (sp (if seq (xa-take-drop bnds (fx+ (xa-o2-inline-shadow-idx bnds fname 0) 1) nil) (cons bnds nil)))
+         (sp (if seq (xa-be-a64-par-take-drop bnds (fx+ (xa-o2-inline-shadow-idx bnds fname 0) 1) nil) (cons bnds nil)))
          (r (xa-o2-inline-ast-loop (xa-push-mc-rhss (cdr sp) (cdr args)) nil funs nn selfcnt ucnt)))
     (if (null r)
       nil
@@ -500,7 +493,7 @@
              (null (xa-o2-sc-let-bnds-ok-p (car args))))
          nil
          (let* ((bnds (car args))
-                (nshads (xa-o2-sc-add-list (xa-o2-let-bnd-names bnds nil) shads)))
+                (nshads (xa-o2-sc-add-list (xa-cap-let-names bnds nil) shads)))
            (xa-o2-sc-seq (xa-o2-collect-rhss bnds nil) (cons 0 1) shads in-lam nil nil (cons (list 5 (cdr args) nshads in-lam) kstk) slname sn in jn))))
       ((equal hn "let*")
        (if (or (null (pairp args)) (null (pairp (cdr args))))
@@ -731,7 +724,7 @@
                 (nshads (if isstar (xa-o2-sc-add-one bname cshads) cshads)))
            (if (null btodo)
              (let* ((rbnds (reverse ndone))
-                    (fshads (if isstar nshads (xa-o2-sc-add-list (xa-o2-let-bnd-names rbnds nil) cshads))))
+                    (fshads (if isstar nshads (xa-o2-sc-add-list (xa-cap-let-names rbnds nil) cshads))))
                (xa-o2-srw-list body fshads (cons (list 1 (list hd rbnds)) rem) slname s i j))
              (let ((bn (car btodo)))
                (xa-o2-srw-eval (nth 1 bn) nshads (cons (list 2 hd ndone (cdr btodo) body (car bn) nshads isstar) rem) slname s i j)))))
@@ -1017,7 +1010,7 @@
                 ((equal hn "cond")
                  (xa-o2-bshad-loop (xa-leaf-cond-push args rem) acc))
                 ((equal hn "case")
-                 (xa-o2-bshad-loop (cons (car args) (xa-euv-push-case (cdr args) rem)) acc))
+                 (xa-o2-bshad-loop (cons (car args) (xa-ref-scan-push-case (cdr args) rem)) acc))
                 (t (xa-o2-bshad-loop (xa-rev-prepend args rem) acc))))))))))
 
 ;; Matches a 3-arg `(slice s i j)` subexpression only when neither the consumer op nor `slice` is shadowed.
@@ -1177,7 +1170,7 @@
         (let ((hit (xa-o2-case-find-loop k cls)))
           (if (null hit)
             (cons hd (cons keye cls))
-            (xa-o2-wrap-body-exprs (cdr hit))))))))
+            (xa-mac-mk-progn (cdr hit))))))))
 
 ;; Entry point for `-O2` bottom-up call simplification, bypassing non-special calls when the head is shadowed.
 (def xa-o2-simplify-call (hd args shad)
@@ -1225,26 +1218,13 @@
        (xa-o2-simplify-sra hd hn args argc shad))
       (t (xa-o2-simplify-slice-call hd hn args argc shad)))))
 
-;; Zips variable names and value expressions into `let` binding pairs for `(mv-let vars (values ...) ...)` lowering.
-(def xa-o2-zip-bnds (vars exprs acc)
-  (if (null vars)
-    (reverse acc)
-    (xa-o2-zip-bnds (cdr vars) (cdr exprs) (cons (list (car vars) (car exprs)) acc))))
-
 ;; Lowers `(mv-let (v1 ... vn) (values e1 ... en) body...)` with matching arity directly into a plain `let`.
 (def xa-o2-simplify-mvlet (vars prod body)
   (if (and (pairp prod) (symbolp (car prod)) (equal (str (car prod)) "values"))
     (if (equal (xa-list-len vars) (xa-list-len (cdr prod)))
-      (cons 'let (cons (xa-o2-zip-bnds vars (cdr prod) nil) body))
+      (cons 'let (cons (xa-air-l-ap-binds vars (cdr prod) nil) body))
       (cons 'mv-let (cons vars (cons prod body))))
     (cons 'mv-let (cons vars (cons prod body)))))
-
-;; Wraps a list of body forms into `nil`, the lone expression, or `(progn ...)`.
-(def xa-o2-wrap-body-exprs (xs)
-  (cond
-    ((null xs) nil)
-    ((null (cdr xs)) (car xs))
-    (t (cons 'progn xs))))
 
 ;; Checks whether any sibling `let` binding other than index `idx` binds `nm` (guarding against
 ;; duplicate-binder hazards).
@@ -1384,7 +1364,7 @@
     nil
     (let ((cl (car cls)))
       (if (or (null (pairp cl))
-            (null (xa-proper-list-p cl))
+            (null (xa-asm-proper-list-p cl))
             (null (pairp (cdr cl))))
         nil
         (let* ((tst (car cl))
@@ -1406,7 +1386,7 @@
             (mset (nth 3 (nth 1 sfctx))))
        (xa-o2-sf-cont (and (null (xa-sb-has-p nm mset)) (xa-o2-bce-avl-true nm sfenv)) kstk sfctx)))
     ((or (null (pairp expr))
-       (null (xa-proper-list-p expr))
+       (null (xa-asm-proper-list-p expr))
        (null (symbolp (car expr))))
      (xa-o2-sf-cont nil kstk sfctx))
     (t
@@ -1476,7 +1456,7 @@
           (if (or (null (pairp args))
                 (null (pairp (cdr args)))
                 (null (pairp (cdr (cdr args))))
-                (null (xa-proper-list-p (car args)))
+                (null (xa-asm-proper-list-p (car args)))
                 (null (xa-o2-sc-all-syms-p (car args))))
             (xa-o2-sf-cont nil kstk sfctx)
             (let* ((vars (car args))
@@ -1658,7 +1638,7 @@
   (if (null cls)
     (cons t stk)
     (let ((cl (car cls)))
-      (if (or (null (pairp cl)) (null (xa-proper-list-p cl)))
+      (if (or (null (pairp cl)) (null (xa-asm-proper-list-p cl)))
         nil
         (let ((s1 (if (xa-o2-tf-cond-kw-p (car cl) lex funs globs)
                     (xa-o2-tf-push-xs (cdr cl) lex tenv sfenv stk)
@@ -1670,7 +1650,7 @@
   (if (null cls)
     (cons t stk)
     (let ((cl (car cls)))
-      (if (or (null (pairp cl)) (null (xa-proper-list-p cl)))
+      (if (or (null (pairp cl)) (null (xa-asm-proper-list-p cl)))
         nil
         (xa-o2-tf-push-case (cdr cls) lex tenv sfenv (xa-o2-tf-push-xs (cdr cl) lex tenv sfenv stk))))))
 
@@ -1680,7 +1660,7 @@
     (list t nlex ntenv nsf stk)
     (let ((b0 (car bnds)))
       (if (or (null (pairp b0))
-            (null (xa-proper-list-p b0))
+            (null (xa-asm-proper-list-p b0))
             (null (pairp (cdr b0)))
             (not (null (cdr (cdr b0))))
             (null (symbolp (xa-mac-bnd-var b0))))
@@ -1700,7 +1680,7 @@
     (cons t (xa-o2-tf-push-xs body lex tenv sfenv stk))
     (let ((b0 (car bnds)))
       (if (or (null (pairp b0))
-            (null (xa-proper-list-p b0))
+            (null (xa-asm-proper-list-p b0))
             (null (pairp (cdr b0)))
             (not (null (cdr (cdr b0))))
             (null (symbolp (xa-mac-bnd-var b0))))
@@ -1733,7 +1713,7 @@
              (xa-o2-tf-loop rem totalset tstate funs ftypes stypes globs mset)
              nil)))
         ((or (null (pairp expr))
-           (null (xa-proper-list-p expr))
+           (null (xa-asm-proper-list-p expr))
            (null (symbolp (car expr))))
          nil)
         (t
@@ -1763,21 +1743,21 @@
                 (let ((cr (xa-o2-tf-push-case (cdr args) lex tenv sfenv (cons (list (car args) lex tenv sfenv) rem))))
                   (if (null cr) nil (xa-o2-tf-loop (cdr cr) totalset tstate funs ftypes stypes globs mset)))))
              ((equal hn "let")
-              (if (or (null (pairp args)) (null (xa-proper-list-p (car args))))
+              (if (or (null (pairp args)) (null (xa-asm-proper-list-p (car args))))
                 nil
                 (let ((lr (xa-o2-tf-bind-let (car args) (car args) lex tenv sfenv lex tenv sfenv tstate mset totalset globs rem)))
                   (if (null lr)
                     nil
                     (xa-o2-tf-loop (xa-o2-tf-push-xs (cdr args) (nth 1 lr) (nth 2 lr) (nth 3 lr) (nth 4 lr)) totalset tstate funs ftypes stypes globs mset)))))
              ((equal hn "let*")
-              (if (or (null (pairp args)) (null (xa-proper-list-p (car args))))
+              (if (or (null (pairp args)) (null (xa-asm-proper-list-p (car args))))
                 nil
                 (let ((lr (xa-o2-tf-push-letstar (car args) (cdr args) lex tenv sfenv tstate mset totalset globs rem)))
                   (if (null lr) nil (xa-o2-tf-loop (cdr lr) totalset tstate funs ftypes stypes globs mset)))))
              ((equal hn "mv-let")
               (if (or (null (pairp args))
                     (null (pairp (cdr args)))
-                    (null (xa-proper-list-p (car args)))
+                    (null (xa-asm-proper-list-p (car args)))
                     (null (xa-o2-sc-all-syms-p (car args))))
                 nil
                 (let* ((vars (car args))
@@ -2030,7 +2010,7 @@
                   (xa-o2-cse-occurs-loop rem rhs watched))
                  ((equal hn "let")
                   (let* ((bnds (car args))
-                         (nshad (xa-sym-set-add-list (xa-o2-let-bnd-names bnds nil) shad))
+                         (nshad (xa-sym-set-add-list (xa-cap-let-names bnds nil) shad))
                          (s1 (xa-push-let-rhss bnds shad rem))
                          (s2 (if (xa-o2-cse-any-shad-p watched nshad) s1 (xa-push-exprs-with nshad s1 (cdr args)))))
                     (xa-o2-cse-occurs-loop s2 rhs watched)))
@@ -2152,7 +2132,7 @@
                 (nshad (if isstar (xa-avl-put (str (xa-mac-bnd-var (list vsym nil))) t cshad) cshad)))
            (if (null btodo)
              (let* ((rbnds (reverse ndone))
-                    (fshad (if isstar nshad (xa-sym-set-add-list (xa-o2-let-bnd-names rbnds nil) cshad))))
+                    (fshad (if isstar nshad (xa-sym-set-add-list (xa-cap-let-names rbnds nil) cshad))))
                (if (xa-o2-cse-any-shad-p watched fshad)
                  (xa-o2-cse-rw-cont (cons hd (cons rbnds body)) rem rhs repl watched)
                  (xa-o2-cse-rw-list body fshad (cons (list 1 (list hd rbnds)) rem) rhs repl watched)))
@@ -2570,12 +2550,6 @@
     ((equal (str (xa-mac-bnd-var (car bnds))) nm) t)
     (t (xa-o2-bnd-names-has-p (cdr bnds) nm))))
 
-;; Extracts bound variable symbols from a `let`/`let*` binding list (handling typed binders via `xa-mac-bnd-var`).
-(def xa-o2-let-bnd-names (bnds acc)
-  (if (null bnds)
-    (reverse acc)
-    (xa-o2-let-bnd-names (cdr bnds) (cons (xa-mac-bnd-var (car bnds)) acc))))
-
 ;; Attempts `-O2` copy/constant propagation for a single parallel `let` binding, respecting shadowing and mutation.
 (def xa-o2-try-copy-prop-let (vname rhs allb idx body mset globs tshad lex)
   (cond
@@ -2637,7 +2611,7 @@
 
 ;; Lowercase constructor name of a parameterized impl's target `(C a ...)`, or nil when the target is not one.
 (def xa-tr-bimpl-chead (ty)
-  (if (and (pairp ty) (xa-proper-list-p ty) (symbolp (car ty)) (not (null (car ty))))
+  (if (and (pairp ty) (xa-asm-proper-list-p ty) (symbolp (car ty)) (not (null (car ty))))
     (string-downcase (str (car ty)))
     nil))
 

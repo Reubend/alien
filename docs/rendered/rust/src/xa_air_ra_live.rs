@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 241 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 234 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -69,33 +69,13 @@ pub fn xa_air_ra_liv_blk_ud_insts(minsts: Val, i: Val, n: Val, use_m: Val, def_m
     }
 }
 
-/// True when integer `x` occurs in list `xs`.
-pub fn xa_air_ra_memq_int(x: Val, xs: Val) -> Val {
-    if xs.is_none() {
-        None
-    } else if (head(xs) == x) {
-        true
-    } else {
-        xa_air_ra_memq_int(x, tail(xs))
-    }
-}
-
 /// Prepends the use operands of `opnds` not defined earlier in the block (`defs`, a plain list) to `acc`.
 pub fn xa_air_ra_liv_small_uses(opnds: Val, defs: Val, acc: Val) -> Val {
     if opnds.is_none() {
         acc
     } else {
         let v = head(opnds)[1];
-        xa_air_ra_liv_small_uses(tail(opnds), defs, (if al_truthy(&(xa_air_ra_memq_int(v, defs))) { acc } else { cons(v, acc) }))
-    }
-}
-
-/// Prepends the def operands of `opnds` to `acc`.
-pub fn xa_air_ra_liv_small_defs(opnds: Val, acc: Val) -> Val {
-    if opnds.is_none() {
-        acc
-    } else {
-        xa_air_ra_liv_small_defs(tail(opnds), cons(head(opnds)[1], acc))
+        xa_air_ra_liv_small_uses(tail(opnds), defs, (if al_truthy(&(xa_air_l_dual_has_ix_p(v, defs))) { acc } else { cons(v, acc) }))
     }
 }
 
@@ -106,7 +86,7 @@ pub fn xa_air_ra_liv_small_ud_insts(minsts: Val, i: Val, n: Val, use_acc: Val, d
         cons(xa_air_ra_iset_from_list(use_acc), xa_air_ra_iset_from_list(def_acc))
     } else {
         let mi = al_vec_ref(minsts, i);
-        xa_air_ra_liv_small_ud_insts(minsts, al_wrap((i + 1)), n, xa_air_ra_liv_small_uses(mi[1], def_acc, use_acc), xa_air_ra_liv_small_defs(mi[2], def_acc))
+        xa_air_ra_liv_small_ud_insts(minsts, al_wrap((i + 1)), n, xa_air_ra_liv_small_uses(mi[1], def_acc, use_acc), xa_air_ra_liv_opnds_vids(mi[2], def_acc))
     }
 }
 
@@ -321,7 +301,7 @@ pub fn xa_air_ra_lp_edges_succs(succs: Val, b: Val, n: Val, seen: Val, acc: Val)
         acc
     } else {
         let s = head(succs);
-        if ((s >= 0) && (s < n) && (!(al_truthy(&(xa_air_ra_memq_int(s, seen)))))) {
+        if ((s >= 0) && (s < n) && (!(al_truthy(&(xa_air_l_dual_has_ix_p(s, seen)))))) {
             xa_air_ra_lp_edges_succs(tail(succs), b, n, cons(s, seen), cons(cons(s, b), acc))
         } else {
             xa_air_ra_lp_edges_succs(tail(succs), b, n, seen, acc)
@@ -395,7 +375,7 @@ fn xa_air_ra_bset_fill(bs: Val, w: Vec<i64>) -> Vec<i64> {
 /// Persistent block-indexed arrays of the general liveness solver: a vector of 32-slot chunk vectors, so an update
 /// copies one chunk and the chunk vector instead of a map path. `n` nil entries, all chunks sharing one empty chunk.
 pub fn xa_air_ra_pa_new(n: Val) -> Val {
-    xa_air_list_to_vec(xa_air_ra_pa_rep(xa_air_list_to_vec(xa_air_ra_lx_nils(32, None)), (al_wrap((n + 31)) >> 5), None))
+    xa_air_list_to_vec(xa_air_ra_pa_rep(xa_air_list_to_vec(xa_air_w13b_n_nils(32, None)), (al_wrap((n + 31)) >> 5), None))
 }
 
 /// `k` copies of `x` consed onto `acc`.
@@ -2319,7 +2299,7 @@ fn xa_air_ra_iv_walk_insts(minsts: Vec<Val>, i: i64, n: i64, blk_start: i64, bid
                 tied2_ev
             };
             let cand_new_p = (if al_truthy(&(copy_p)) { (!(head(defs)[1] == head(uses)[1])) } else { None });
-            xa_air_ra_iv_walk_insts(minsts, al_wrap((i + 1)), n, blk_start, bid, id_map, astk, st_p, (if dr.is_none() { sp1 } else { dr[0] }), (if dr.is_none() { fm1 } else { dr[1] }), tm2, (if dr.is_none() { arena_m } else { dr[3] }), (if al_truthy(&(cand_new_p)) { map_put(cand, head(defs)[1], head(uses)[1]) } else { cand }), flag_open, fr_acc, sp_acc, call_acc, clob_acc, ae_acc, fclob_acc, csp_acc, (if ur.is_none() { soft_acc } else { xa_air_ra_walk_soft_uses(uses, ipos, soft_acc) }), (if defs.is_none() { dlist } else { (if al_truthy(&(one_def)) { cons(head(defs)[1], dlist) } else { xa_air_ra_liv_small_defs(defs, dlist) }) }), (if al_truthy(&(cand_new_p)) { cons(head(defs)[1], cand_l) } else { cand_l }), x64_p, cold_p, t2e)
+            xa_air_ra_iv_walk_insts(minsts, al_wrap((i + 1)), n, blk_start, bid, id_map, astk, st_p, (if dr.is_none() { sp1 } else { dr[0] }), (if dr.is_none() { fm1 } else { dr[1] }), tm2, (if dr.is_none() { arena_m } else { dr[3] }), (if al_truthy(&(cand_new_p)) { map_put(cand, head(defs)[1], head(uses)[1]) } else { cand }), flag_open, fr_acc, sp_acc, call_acc, clob_acc, ae_acc, fclob_acc, csp_acc, (if ur.is_none() { soft_acc } else { xa_air_ra_walk_soft_uses(uses, ipos, soft_acc) }), (if defs.is_none() { dlist } else { (if al_truthy(&(one_def)) { cons(head(defs)[1], dlist) } else { xa_air_ra_liv_opnds_vids(defs, dlist) }) }), (if al_truthy(&(cand_new_p)) { cons(head(defs)[1], cand_l) } else { cand_l }), x64_p, cold_p, t2e)
         } else {
             xa_air_ra_iv_walk_inst_full(minsts, i, n, blk_start, bid, id_map, astk, st_p, spans, fixed_ev, tied_ev, arena_m, cand, flag_open, fr_acc, sp_acc, call_acc, clob_acc, ae_acc, fclob_acc, csp_acc, soft_acc, dlist, cand_l, x64_p, cold_p, tied2_ev)
         }
@@ -2428,7 +2408,7 @@ fn xa_air_ra_iv_walk_inst_full(minsts: Vec<Val>, i: i64, n: i64, blk_start: i64,
     } else {
         xa_air_ra_walk_soft_uses(uses, ipos, soft_acc)
     };
-    let dlist1 = (if defs.is_none() { dlist } else { (if al_truthy(&(one_def)) { cons(head(defs)[1], dlist) } else { xa_air_ra_liv_small_defs(defs, dlist) }) });
+    let dlist1 = (if defs.is_none() { dlist } else { (if al_truthy(&(one_def)) { cons(head(defs)[1], dlist) } else { xa_air_ra_liv_opnds_vids(defs, dlist) }) });
     xa_air_ra_iv_walk_insts(minsts, al_wrap((i + 1)), n, blk_start, bid, id_map, astk_next, st_p, sp2, fm2, tm2, am2, cand1, flag_open1, fr_acc1, sp_acc1, call_acc1, clob_acc1, ae_acc1, fclob_acc1, csp_acc1, soft_acc1, dlist1, (if al_truthy(&(cand_new_p)) { cons(head(defs)[1], cand_l) } else { cand_l }), x64_p, cold_p, t2e)
 }
 
@@ -2660,30 +2640,12 @@ pub fn xa_air_ra_iv_rev_blks(rord: Val, blks: Val, live_in: Val, live_out: Val, 
     }
 }
 
-/// Positions of the `(pos . regs)` explicit clobber records, in record order.
-pub fn xa_air_ra_xp_clob_poss(clob_list: Val, acc: Val) -> Val {
-    if clob_list.is_none() {
-        reverse(acc)
-    } else {
-        xa_air_ra_xp_clob_poss(tail(clob_list), cons(head(head(clob_list)), acc))
-    }
-}
-
 /// Sorted, deduplicated positions of every instruction that is a call, a safepoint or declares register clobbers.
 pub fn xa_air_ra_xp_positions(sp_list: Val, call_list: Val, clob_list: Val) -> Val {
     xa_air_ra_iset_union(
         xa_air_ra_iset_union(xa_air_ra_ensure_iset(sp_list), xa_air_ra_ensure_iset(call_list)),
-        xa_air_ra_ensure_iset(xa_air_ra_xp_clob_poss(clob_list, None))
+        xa_air_ra_ensure_iset(xa_air_wproof_term_idxs(clob_list, None))
     )
-}
-
-/// Drops the elements below `p` from the front of an ascending list.
-pub fn xa_air_ra_xp_drop_below(xs: Val, p: Val) -> Val {
-    if (pairp(xs) && (head(xs) < p)) {
-        xa_air_ra_xp_drop_below(tail(xs), p)
-    } else {
-        xs
-    }
 }
 
 /// Merges position kinds: bit 0 is a safepoint, bit 1 a call, bit 2 a cold safepoint, and bit 3 any crossing.
@@ -2693,9 +2655,9 @@ pub fn xa_air_ra_xp_kinds(ips: Val, sps: Val, calls: Val, csps: Val, acc: Val) -
         reverse(acc)
     } else {
         let p = head(ips);
-        let s1 = xa_air_ra_xp_drop_below(sps, p);
-        let c1 = xa_air_ra_xp_drop_below(calls, p);
-        let k1 = xa_air_ra_xp_drop_below(csps, p);
+        let s1 = xa_macho_adv_ints(sps, p);
+        let c1 = xa_macho_adv_ints(calls, p);
+        let k1 = xa_macho_adv_ints(csps, p);
         xa_air_ra_xp_kinds(tail(ips), s1, c1, k1, cons(
             (((if (pairp(s1) && (head(s1) == p)) { 9 } else { 8 }) | (if (pairp(c1) && (head(c1) == p)) { 2 } else { 0 })) | (if (pairp(k1) && (head(k1) == p)) { 4 } else { 0 })),
             acc
@@ -2860,15 +2822,6 @@ pub fn xa_air_ra_alist_del_int(k: Val, al: Val, acc: Val) -> Val {
     }
 }
 
-/// Converts a small `(vid . pos)` association list into a map once local open runs exceed 16.
-pub fn xa_air_ra_lm_alist_to_map(al: Val, m: Val) -> Val {
-    if al.is_none() {
-        m
-    } else {
-        xa_air_ra_lm_alist_to_map(tail(al), map_put(m, head(head(al)), tail(head(al))))
-    }
-}
-
 /// Looks up `vid` in hybrid block-local map `lm` (nil, small assoc list, or map).
 pub fn xa_air_ra_lm_get(lm: Val, vid: Val) -> Val {
     if lm.is_none() {
@@ -2886,7 +2839,7 @@ pub fn xa_air_ra_lm_put(lm: Val, nlm: Val, vid: Val, pos: Val) -> Val {
         if (nlm < 16) {
             cons(cons(vid, pos), lm)
         } else {
-            map_put(xa_air_ra_lm_alist_to_map(lm, HashMap::new()), vid, pos)
+            map_put(xa_be_leaf_ut_al_map(lm, HashMap::new()), vid, pos)
         }
     } else {
         map_put(lm, vid, pos)
@@ -2904,21 +2857,12 @@ pub fn xa_air_ra_lm_del(lm: Val, vid: Val) -> Val {
     }
 }
 
-/// Collects the vreg keys of the association-list form `al` of a hybrid block-local map onto `acc`.
-pub fn xa_air_ra_lm_keys_al(al: Val, acc: Val) -> Val {
-    if al.is_none() {
-        acc
-    } else {
-        xa_air_ra_lm_keys_al(tail(al), cons(head(head(al)), acc))
-    }
-}
-
 /// Returns all keys currently held in hybrid block-local map `lm`.
 pub fn xa_air_ra_lm_keys(lm: Val) -> Val {
     if lm.is_none() {
         None
     } else if pairp(lm) {
-        xa_air_ra_lm_keys_al(lm, None)
+        xa_ffi_cstr_saved_regs(lm, None)
     } else {
         map_keys(lm)
     }
@@ -2995,7 +2939,7 @@ pub fn xa_air_ra_rngl_close_ins(a: Val, bs: Val, params: Val, rng: Val, lm: Val,
         let h = (if lm.is_none() { None } else { xa_air_ra_lm_get(lm, v) });
         if (!h.is_none()) {
             xa_air_ra_rngl_close_ins(tail(a), bs, params, rng, lm, cons(cons(v, cons(bs, h)), lout), al_wrap((nloc + 1)))
-        } else if ((!params.is_none()) && al_truthy(&(xa_air_ra_memq_int(v, params)))) {
+        } else if ((!params.is_none()) && al_truthy(&(xa_air_l_dual_has_ix_p(v, params)))) {
             xa_air_ra_rngl_close_ins(tail(a), bs, params, rng, lm, lout, nloc)
         } else {
             xa_air_ra_rngl_close_ins(tail(a), bs, params, xa_air_ra_rng_close(v, bs, bs, rng), lm, lout, nloc)
@@ -3049,7 +2993,7 @@ pub fn xa_air_ra_rngl_boundary(a: Val, b: Val, bs: Val, hi: Val, params: Val, rn
         let h = (if lm.is_none() { None } else { xa_air_ra_lm_get(lm, v) });
         if (!h.is_none()) {
             xa_air_ra_rngl_boundary(tail(a), tail(b), bs, hi, params, xa_air_ra_rngl_transfer(v, h, rng), lm, lout, al_wrap((nloc + 1)))
-        } else if ((!params.is_none()) && al_truthy(&(xa_air_ra_memq_int(v, params)))) {
+        } else if ((!params.is_none()) && al_truthy(&(xa_air_l_dual_has_ix_p(v, params)))) {
             xa_air_ra_rngl_boundary(tail(a), tail(b), bs, hi, params, xa_air_ra_rng_open(v, hi, rng), lm, lout, nloc)
         } else {
             xa_air_ra_rngl_boundary(tail(a), tail(b), bs, hi, params, rng, lm, lout, nloc)
@@ -3059,7 +3003,7 @@ pub fn xa_air_ra_rngl_boundary(a: Val, b: Val, bs: Val, hi: Val, params: Val, rn
         let h = (if lm.is_none() { None } else { xa_air_ra_lm_get(lm, v) });
         if (!h.is_none()) {
             xa_air_ra_rngl_boundary(tail(a), b, bs, hi, params, rng, lm, cons(cons(v, cons(bs, h)), lout), al_wrap((nloc + 1)))
-        } else if ((!params.is_none()) && al_truthy(&(xa_air_ra_memq_int(v, params)))) {
+        } else if ((!params.is_none()) && al_truthy(&(xa_air_l_dual_has_ix_p(v, params)))) {
             xa_air_ra_rngl_boundary(tail(a), b, bs, hi, params, rng, lm, lout, nloc)
         } else {
             xa_air_ra_rngl_boundary(tail(a), b, bs, hi, params, xa_air_ra_rng_close(v, bs, bs, rng), lm, lout, nloc)
@@ -3074,7 +3018,7 @@ pub fn xa_air_ra_rngl_boundary(a: Val, b: Val, bs: Val, hi: Val, params: Val, rn
 pub fn xa_air_ra_rngl_leftovers(ks: Val, ins: Val, lm: Val, entry_p: Val, rng: Val, lout: Val) -> Val {
     if ks.is_none() {
         cons(rng, lout)
-    } else if al_truthy(&(xa_air_ra_memq_int(head(ks), ins))) {
+    } else if al_truthy(&(xa_air_l_dual_has_ix_p(head(ks), ins))) {
         xa_air_ra_rngl_leftovers(tail(ks), ins, lm, entry_p, rng, lout)
     } else if al_truthy(&(entry_p)) {
         xa_air_ra_rngl_leftovers(tail(ks), ins, lm, entry_p, rng, cons(cons(head(ks), cons(0, xa_air_ra_lm_get(lm, head(ks)))), lout))
@@ -3168,7 +3112,7 @@ fn xa_air_ra_rngd_close_ins(a: Val, bs: i64, params: Val, nv: i64, nxt: Val, ctx
         xa_air_ra_rngd_blks(nxt, nv, ctx, rh, rr)
     } else {
         let v = head(a);
-        if ((!params.is_none()) && al_truthy(&(xa_air_ra_memq_int(v, params)))) {
+        if ((!params.is_none()) && al_truthy(&(xa_air_l_dual_has_ix_p(v, params)))) {
             xa_air_ra_rngd_close_ins(tail(a), bs, params, nv, nxt, ctx, rh, rr)
         } else {
             let oh = al_vec_ref(rh, v);
@@ -3197,7 +3141,9 @@ fn xa_air_ra_rngd_boundary(a: Val, b: Val, bs: i64, hi: i64, params: Val, nv: i6
         xa_air_ra_rngd_close_ins(a, bs, params, nv, nxt, ctx, rh, rr)
     } else if (head(a) == head(b)) {
         let v = head(a);
-        if ((!params.is_none()) && al_truthy(&(xa_air_ra_memq_int(v, params))) && (al_vec_ref(rh, v) < 0)) {
+        if ((!params.is_none()) &&
+            al_truthy(&(xa_air_l_dual_has_ix_p(v, params))) &&
+            (al_vec_ref(rh, v) < 0)) {
             let rh1: Vec<i64> = i64_vec_set(rh, v, hi); // !unique
             let ek = al_wrap((nv + v));
             xa_air_ra_rngd_boundary(tail(a), tail(b), bs, hi, params, nv, nxt, ctx, (if (al_vec_ref(rh1, ek) < hi) { i64_vec_set(rh1, ek, hi) } else { rh1 }), rr)
@@ -3206,7 +3152,7 @@ fn xa_air_ra_rngd_boundary(a: Val, b: Val, bs: i64, hi: i64, params: Val, nv: i6
         }
     } else if (head(a) < head(b)) {
         let v = head(a);
-        if ((!params.is_none()) && al_truthy(&(xa_air_ra_memq_int(v, params)))) {
+        if ((!params.is_none()) && al_truthy(&(xa_air_l_dual_has_ix_p(v, params)))) {
             xa_air_ra_rngd_boundary(tail(a), b, bs, hi, params, nv, nxt, ctx, rh, rr)
         } else {
             let oh = al_vec_ref(rh, v);
@@ -3346,7 +3292,7 @@ pub fn xa_air_ra_rngd_build(rord: Val, blks: Val, live_in: Val, live_out: Val, b
     let b0 = head(rord);
     let ctx = vec![blks, live_in, live_out, blk_spans];
     let rh0: Vec<i64> = xa_air_ra_rngd_open_vids(al_vec_ref(live_out, b0), al_wrap((tail(blk_spans.get(b0)) - 1)), nv, vec![-1; (al_wrap((2 * nv))) as usize]); // !unique
-    cons(xa_air_ra_rngd_blks(rord, nv, ctx, rh0, apply(vec, xa_air_ra_lx_nils(nv, None))), None)
+    cons(xa_air_ra_rngd_blks(rord, nv, ctx, rh0, apply(vec, xa_air_w13b_n_nils(nv, None))), None)
 }
 
 /// Dense equivalent of `xa-air-ra-rng-join` reading directly from `(vec 'dense nv rh rr)` in O(1).
@@ -4220,18 +4166,9 @@ pub fn xa_air_ra_lx_reloc_fixed(fi: i64, rs: Val, s: i64, cx: Val, active: Val, 
 /// Runs post-scan edge-copy recoalescing when eviction did not run, using only already-used registers.
 pub fn xa_air_ra_lx_recoal_only(sorted_ivs: Val, cx: Val, st: Val) -> Val {
     let n = cx[4].len();
-    let occ = xa_air_ra_lx_refill_occ(sorted_ivs, st[0], cx[5], xa_air_list_to_vec(xa_air_ra_lx_nils(n, None)));
+    let occ = xa_air_ra_lx_refill_occ(sorted_ivs, st[0], cx[5], xa_air_list_to_vec(xa_air_w13b_n_nils(n, None)));
     let lm1 = xa_air_ra_lx_recoal_loop(sorted_ivs, cx, st[0], occ, st[4]);
     vec![lm1, st[1], st[2], st[3], st[4], st[5]]
-}
-
-/// Splits weight-sorted refill pairs into the first `k` (refill attempts) and the rest, returned as `(first . rest)`.
-pub fn xa_air_ra_lx_refill_split(pairs: Val, k: i64, acc: Val) -> Val {
-    if (pairs.is_none() || (k <= 0)) {
-        cons(reverse(acc), pairs)
-    } else {
-        xa_air_ra_lx_refill_split(tail(pairs), al_wrap((k - 1)), cons(head(pairs), acc))
-    }
 }
 
 /// Prepends the intervals of untried refill pairs to the remaining-spill list `rem`.

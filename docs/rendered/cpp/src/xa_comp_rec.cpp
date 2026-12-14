@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 276 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 262 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -523,14 +523,11 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 [[nodiscard]] AlVal xa_rec_nonnil_code_p(auto fc);
 [[nodiscard]] AlVal xa_rec_exact_guard(auto v, auto nreq, auto opts);
 [[nodiscard]] AlVal xa_rec_exact_count(auto v, auto acc, auto opts);
-[[nodiscard]] AlVal xa_rec_field_of(auto fields, auto k);
 [[nodiscard]] AlVal xa_rec_code_fields(auto c);
 [[nodiscard]] AlVal xa_rec_codes_push_list(auto cs, auto stk);
 [[nodiscard]] AlVal xa_rec_unique_name(auto base, auto used, auto i);
 [[nodiscard]] AlVal xa_rec_len_occs_loop(auto stk, auto acc);
-[[nodiscard]] AlVal xa_rec_list_last(auto xs);
 [[nodiscard]] AlVal xa_rec_forms_use_loop(auto stk, auto n);
-[[nodiscard]] AlVal xa_rec_raw_field_types_loop(auto fields, auto acc);
 [[nodiscard]] AlVal xa_rec_sort_raw_list(auto xs, auto acc);
 [[nodiscard]] AlVal xa_rec_sort_raw_fields(auto fields, auto acc);
 [[nodiscard]] AlVal xa_rec_alias_entry(auto hdr, auto tgt, auto acc);
@@ -538,7 +535,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 [[nodiscard]] AlVal xa_rec_refine_target_loop(auto x, auto ratab, auto n);
 [[nodiscard]] AlVal xa_rec_palias_p(auto e);
 [[nodiscard]] AlVal xa_rec_palias_app(auto e, auto args);
-[[nodiscard]] AlVal xa_rec_zip_env(auto ps, auto args, auto acc);
 [[nodiscard]] AlVal xa_rec_psubst(auto x, auto env);
 [[nodiscard]] AlVal xa_rec_psubst_list(auto xs, auto env, auto acc);
 [[nodiscard]] AlVal xa_rec_strip_ref_core(auto typ, auto tnames, auto tpset);
@@ -549,7 +545,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 [[nodiscard]] AlVal xa_rec_cw_fkind_nonopt(auto fc);
 [[nodiscard]] AlVal xa_rec_cw_fields_loop(auto fs, auto acc);
 [[nodiscard]] AlVal xa_rec_cw_lit_keys(auto args, auto acc);
-[[nodiscard]] AlVal xa_rec_cw_drop_ent(auto k, auto ents, auto acc);
 [[nodiscard]] AlVal xa_rec_cw_fields_memo(auto canon, auto ctx);
 [[nodiscard]] AlVal xa_rec_cw_memo_fill(auto canon, auto ctx);
 [[nodiscard]] AlVal xa_cwh_zip_guards(auto hs, auto gs, auto acc);
@@ -682,7 +677,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 
 /// Parses one field item into `(key req rawT)`, rejecting malformed shapes and non-keyword keys.
 [[nodiscard]] AlVal xa_rec_parse_field(auto it) {
-  if (al_is_null(al_is_pair(it)) || al_is_null(xa_proper_list_p(it))) {
+  if (al_is_null(al_is_pair(it)) || al_is_null(xa_asm_proper_list_p(it))) {
     return xa_rec_malformed(it);
   } else {
     const auto n = xa_list_len(it);
@@ -790,15 +785,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// Key names of a field list, in order.
-[[nodiscard]] AlVal xa_rec_field_keys(auto fields, auto acc) {
-  if (al_is_null(fields)) {
-    return al_reverse(acc);
-  } else {
-    return xa_rec_field_keys(al_tail(fields), al_cons(al_head(al_head(fields)), acc));
-  }
-}
-
 /// Joins key names with `", "` for diagnostics (`:host, :port`).
 [[nodiscard]] AlVal xa_rec_join_keys(auto ks, auto acc) {
   if (al_is_null(ks)) {
@@ -885,7 +871,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     } else {
       return al_list(xa_rec_low_sym(al_head(typ)), xa_rec_low_sym_or(al_nth(int64_t{2}, pr)));
     }
-  } else if (al_is_pair(typ) && al_truthy(xa_proper_list_p(typ))) {
+  } else if (al_is_pair(typ) && al_truthy(xa_asm_proper_list_p(typ))) {
     return xa_rec_canon_list(typ, tpctx, depth, nullptr);
   } else {
     return typ;
@@ -1092,7 +1078,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     const auto pr = xa_vecn_parse(x);
     const auto nm = al_if(al_is_null(pr), [&]() { return nullptr; }, [&]() { return xa_vecn_len_sym_name(al_nth(int64_t{2}, pr)); });
     return xa_rec_len_names(
-      xa_rev_prepend_safe(x, al_tail(stk)),
+      xa_ffi_push_any(x, al_tail(stk)),
       al_if(al_is_null(nm), [&]() { return acc; }, [&]() { return xa_avl_put(nm, true, acc); })
     );
   }
@@ -1327,7 +1313,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   if (al_is_null(xa_typ_rec_code_p(c))) {
     return int64_t{0};
   } else {
-    const auto f = xa_rec_field_of(xa_rec_code_fields(c), k);
+    const auto f = xa_air_opt_bw_head_group(xa_rec_code_fields(c), k);
     if (al_is_null(f) || al_is_null(al_nth(int64_t{1}, f))) {
       return int64_t{0};
     } else {
@@ -1338,17 +1324,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         return fc;
       }
     }
-  }
-}
-
-/// Field of key `k` in a parsed field list, or nil.
-[[nodiscard]] AlVal xa_rec_field_of(auto fields, auto k) {
-  if (al_is_null(fields)) {
-    return nullptr;
-  } else if (al_equal(al_head(al_head(fields)), k)) {
-    return al_head(fields);
-  } else {
-    return xa_rec_field_of(al_tail(fields), k);
   }
 }
 
@@ -1393,7 +1368,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   } else if (al_is_str(c) && (al_len(c) >= int64_t{8}) && al_string_eq_at(c, int64_t{0}, "opt:rec:")) {
     return al_cons(al_sub(c, int64_t{4}, al_len(c)), stk);
   } else if (al_is_pair(c) && (al_eq(al_head(c), al_sym("or")) || al_eq(al_head(c), al_sym("or-inf")))) {
-    if (al_truthy(xa_proper_list_p(al_tail(c)))) {
+    if (al_truthy(xa_asm_proper_list_p(al_tail(c)))) {
       return xa_rec_codes_push_list(al_tail(c), stk);
     } else {
       return stk;
@@ -1458,7 +1433,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         if (al_is_pair(hit)) {
           return xa_rec_codes_push(
             al_tail(hit),
-            al_if(al_truthy(xa_proper_list_p(al_head(hit))), [&]() { return xa_rec_codes_push_list(al_head(hit), stk); }, [&]() { return stk; })
+            al_if(al_truthy(xa_asm_proper_list_p(al_head(hit))), [&]() { return xa_rec_codes_push_list(al_head(hit), stk); }, [&]() { return stk; })
           );
         } else {
           return stk;
@@ -1655,23 +1630,14 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       return rem;
     }
   } else if (al_is_pair(al_head(items)) &&
-    al_truthy(xa_proper_list_p(al_head(items))) &&
+    al_truthy(xa_asm_proper_list_p(al_head(items))) &&
     al_is_pair(al_tail(al_head(items)))) {
     return xa_rec_roles_push(
       al_tail(items),
-      al_cons(al_cons(xa_rec_list_last(al_head(items)), nullptr), rem)
+      al_cons(al_cons(xa_word_ziv_last(al_head(items)), nullptr), rem)
     );
   } else {
     return xa_rec_roles_push(al_tail(items), rem);
-  }
-}
-
-/// Last element of a non-empty proper list.
-[[nodiscard]] AlVal xa_rec_list_last(auto xs) {
-  if (al_is_null(al_tail(xs))) {
-    return al_head(xs);
-  } else {
-    return xa_rec_list_last(al_tail(xs));
   }
 }
 
@@ -1774,19 +1740,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 
 /// Raw field types of a record form, in canonical order (used by the surface walkers).
 [[nodiscard]] AlVal xa_rec_raw_field_types(auto typ) {
-  return xa_rec_raw_field_types_loop(xa_rec_p_fields(xa_rec_parse(typ)), nullptr);
-}
-
-/// Worker of `xa-rec-raw-field-types`.
-[[nodiscard]] AlVal xa_rec_raw_field_types_loop(auto fields, auto acc) {
-  if (al_is_null(fields)) {
-    return al_reverse(acc);
-  } else {
-    return xa_rec_raw_field_types_loop(
-      al_tail(fields),
-      al_cons(al_nth(int64_t{2}, al_head(fields)), acc)
-    );
-  }
+  return xa_mpat_field_subs(xa_rec_p_fields(xa_rec_parse(typ)), nullptr);
 }
 
 /// Interface spelling of a raw type: every record form inside it gets its fields sorted by key (row variable and
@@ -1807,7 +1761,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       }()
     ));
   } else if (al_is_pair(typ) &&
-    al_truthy(xa_proper_list_p(typ)) &&
+    al_truthy(xa_asm_proper_list_p(typ)) &&
     (!(al_truthy(xa_rec_sym_is_p(al_head(typ), "quote"))))) {
     return xa_rec_sort_raw_list(typ, nullptr);
   } else {
@@ -1866,7 +1820,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     if (al_is_pair(f) &&
       al_is_sym(al_head(f)) &&
       al_equal(al_string_downcase(al_str(al_head(f))), "type") &&
-      al_truthy(xa_proper_list_p(f)) &&
+      al_truthy(xa_asm_proper_list_p(f)) &&
       al_equal(xa_list_len(f), int64_t{3})) {
       return xa_rec_collect_aliases(
         al_tail(forms),
@@ -1886,13 +1840,13 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     (al_truthy(xa_rec_type_p(tgt)) || (al_is_sym(tgt) && (!al_is_null(tgt))))) {
     return xa_avl_put(al_string_downcase(al_str(hdr)), tgt, acc);
   } else if (al_is_pair(hdr) &&
-    al_truthy(xa_proper_list_p(hdr)) &&
+    al_truthy(xa_asm_proper_list_p(hdr)) &&
     al_is_sym(al_head(hdr)) &&
     (!al_is_null(al_head(hdr))) &&
     al_is_pair(al_tail(hdr)) &&
     (al_truthy(xa_rec_type_p(tgt)) ||
       (al_is_sym(tgt) && (!al_is_null(tgt))) ||
-      (al_is_pair(tgt) && al_truthy(xa_proper_list_p(tgt))))) {
+      (al_is_pair(tgt) && al_truthy(xa_asm_proper_list_p(tgt))))) {
     return xa_avl_put(
       al_string_downcase(al_str(al_head(hdr))),
       al_list(" ?palias", xa_rec_hdr_params(al_tail(hdr), nullptr), tgt),
@@ -1940,7 +1894,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       return xa_rec_refine_target_loop(e, ratab, (n + int64_t{1}));
     }
   } else if (al_is_pair(x) &&
-    al_truthy(xa_proper_list_p(x)) &&
+    al_truthy(xa_asm_proper_list_p(x)) &&
     al_is_sym(al_head(x)) &&
     (!al_is_null(al_head(x)))) {
     return xa_rec_refine_target_loop(
@@ -1968,19 +1922,10 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     al_equal(xa_list_len(al_nth(int64_t{1}, e)), xa_list_len(args))) {
     return xa_rec_psubst(
       al_nth(int64_t{2}, e),
-      xa_rec_zip_env(al_nth(int64_t{1}, e), args, nullptr)
+      xa_ta_bind_submap(al_nth(int64_t{1}, e), args, nullptr)
     );
   } else {
     return nullptr;
-  }
-}
-
-/// Lookup table parameter name -> type argument.
-[[nodiscard]] AlVal xa_rec_zip_env(auto ps, auto args, auto acc) {
-  if (al_is_null(ps) || al_is_null(args)) {
-    return acc;
-  } else {
-    return xa_rec_zip_env(al_tail(ps), al_tail(args), xa_avl_put(al_head(ps), al_head(args), acc));
   }
 }
 
@@ -1992,7 +1937,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     (!(al_eq(x, true))) &&
     (!(al_is_null(xa_sb_has_p(al_string_downcase(al_str(x)), env))))) {
     return xa_sb_get_val(al_string_downcase(al_str(x)), env);
-  } else if (al_is_pair(x) && al_truthy(xa_proper_list_p(x))) {
+  } else if (al_is_pair(x) && al_truthy(xa_asm_proper_list_p(x))) {
     return xa_rec_psubst_list(x, env, nullptr);
   } else {
     return x;
@@ -2042,7 +1987,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   } else if (al_truthy(xa_rec_sym_is_p(al_head(items), "&open"))) {
     return xa_rev_prepend(acc, items);
   } else if (al_is_pair(al_head(items)) &&
-    al_truthy(xa_proper_list_p(al_head(items))) &&
+    al_truthy(xa_asm_proper_list_p(al_head(items))) &&
     al_equal(xa_list_len(al_head(items)), int64_t{2})) {
     return xa_rec_strip_ref_items(
       al_tail(items),
@@ -2054,7 +1999,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       ), acc)
     );
   } else if (al_is_pair(al_head(items)) &&
-    al_truthy(xa_proper_list_p(al_head(items))) &&
+    al_truthy(xa_asm_proper_list_p(al_head(items))) &&
     al_equal(xa_list_len(al_head(items)), int64_t{3})) {
     return xa_rec_strip_ref_items(
       al_tail(items),
@@ -2200,7 +2145,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     if (al_truthy(xa_rec_type_p(x))) {
       return xa_rec_ref_scan_loop(xa_rec_ref_scan_items(al_tail(x), al_tail(stk)), (n + int64_t{1}));
     } else if (al_is_pair(x) &&
-      al_truthy(xa_proper_list_p(x)) &&
+      al_truthy(xa_asm_proper_list_p(x)) &&
       al_equal(xa_list_len(x), int64_t{2}) &&
       al_truthy(xa_rec_sym_is_p(al_head(x), "?"))) {
       return xa_rec_ref_scan_loop(al_cons(al_nth(int64_t{1}, x), al_tail(stk)), (n + int64_t{1}));
@@ -2217,7 +2162,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   if (al_is_null(al_is_pair(items))) {
     return stk;
   } else if (al_is_pair(al_head(items)) &&
-    al_truthy(xa_proper_list_p(al_head(items))) &&
+    al_truthy(xa_asm_proper_list_p(al_head(items))) &&
     (xa_list_len(al_head(items)) >= int64_t{2})) {
     return xa_rec_ref_scan_items(al_tail(items), al_cons(al_head(al_reverse(al_head(items))), stk));
   } else {
@@ -2330,28 +2275,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// Entry `(key . kind)` of key `k` in a literal kind's entry list, else nil.
-[[nodiscard]] AlVal xa_rec_cw_ent(auto k, auto ents) {
-  if (al_is_null(ents)) {
-    return nullptr;
-  } else if (al_equal(al_head(al_head(ents)), k)) {
-    return al_head(ents);
-  } else {
-    return xa_rec_cw_ent(k, al_tail(ents));
-  }
-}
-
-/// Field `(key req fkind)` of key `k` in a closed-world field list, else nil.
-[[nodiscard]] AlVal xa_rec_cw_field(auto k, auto fs) {
-  if (al_is_null(fs)) {
-    return nullptr;
-  } else if (al_equal(al_head(al_head(fs)), k)) {
-    return al_head(fs);
-  } else {
-    return xa_rec_cw_field(k, al_tail(fs));
-  }
-}
-
 /// True when the literal entries `ents` satisfy every field of `fs`: a required field present, and each present field's
 /// value kind passing its guard.
 [[nodiscard]] AlVal xa_rec_cw_lit_fields_ok_p(auto fs, auto ents) {
@@ -2359,7 +2282,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     return true;
   } else {
     const auto f = al_head(fs);
-    const auto hit = xa_rec_cw_ent(al_head(f), ents);
+    const auto hit = xa_air_h2l_trap_find(al_head(f), ents);
     if (al_is_null(hit)) {
       if (al_truthy(al_nth(int64_t{1}, f))) {
         return nullptr;
@@ -2378,7 +2301,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 [[nodiscard]] AlVal xa_rec_cw_lit_keys_in_p(auto ents, auto fs) {
   if (al_is_null(ents)) {
     return true;
-  } else if (al_is_null(xa_rec_cw_field(al_head(al_head(ents)), fs))) {
+  } else if (al_is_null(xa_air_h2l_trap_find(al_head(al_head(ents)), fs))) {
     return nullptr;
   } else {
     return xa_rec_cw_lit_keys_in_p(al_tail(ents), fs);
@@ -2496,7 +2419,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       al_tail(keys),
       al_tail(al_tail(kinds)),
       xa_append_fast(
-        xa_rec_cw_drop_ent(al_head(keys), ents, nullptr),
+        xa_be_a64_csp_ev_xb_drop_acc(al_head(keys), ents, nullptr),
         al_list(al_cons(al_head(keys), xa_air_l_cw_k1(al_nth(int64_t{1}, kinds))))
       )
     );
@@ -2513,7 +2436,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     return al_sym("bot");
   } else if (al_is_pair(k0) && al_eq(al_head(k0), al_sym("m"))) {
     const auto tb = xa_rec_cw_fields_memo(al_nth(int64_t{1}, k0), ctx);
-    const auto f = xa_rec_cw_field(k, al_tail(tb));
+    const auto f = xa_air_h2l_trap_find(k, al_tail(tb));
     if (al_is_null(f)) {
       if (al_truthy(al_head(tb))) {
         return k0;
@@ -2526,20 +2449,12 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       return "map";
     }
   } else if (al_is_pair(k0) && al_eq(al_head(k0), al_sym("l"))) {
-    return al_cons(al_sym("l"), xa_append_fast(xa_rec_cw_drop_ent(k, al_tail(k0), nullptr), al_list(al_cons(k, kv))));
+    return al_cons(al_sym("l"), xa_append_fast(
+      xa_be_a64_csp_ev_xb_drop_acc(k, al_tail(k0), nullptr),
+      al_list(al_cons(k, kv))
+    ));
   } else {
     return xa_air_l_cw_bi_kind(bn, int64_t{3}, ks);
-  }
-}
-
-/// Literal entries without key `k`.
-[[nodiscard]] AlVal xa_rec_cw_drop_ent(auto k, auto ents, auto acc) {
-  if (al_is_null(ents)) {
-    return al_reverse(acc);
-  } else if (al_equal(al_head(al_head(ents)), k)) {
-    return xa_rec_cw_drop_ent(k, al_tail(ents), acc);
-  } else {
-    return xa_rec_cw_drop_ent(k, al_tail(ents), al_cons(al_head(ents), acc));
   }
 }
 
@@ -2550,7 +2465,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   if (al_eq(k0, al_sym("bot"))) {
     return al_sym("bot");
   } else if (al_is_pair(k0) && al_eq(al_head(k0), al_sym("m"))) {
-    const auto f = xa_rec_cw_field(k, al_tail(xa_rec_cw_fields_memo(al_nth(int64_t{1}, k0), ctx)));
+    const auto f = xa_air_h2l_trap_find(k, al_tail(xa_rec_cw_fields_memo(al_nth(int64_t{1}, k0), ctx)));
     if (al_is_null(f) ||
       al_eq(al_nth(int64_t{2}, f), al_sym("any")) ||
       al_eq(al_nth(int64_t{2}, f), al_sym("none"))) {
@@ -2561,7 +2476,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       return xa_air_l_cw_join("nil", al_nth(int64_t{2}, f));
     }
   } else if (al_is_pair(k0) && al_eq(al_head(k0), al_sym("l"))) {
-    const auto e = xa_rec_cw_ent(k, al_tail(k0));
+    const auto e = xa_air_h2l_trap_find(k, al_tail(k0));
     if (al_is_null(e)) {
       return "nil";
     } else {
@@ -2942,16 +2857,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// Resets return kinds of affected defs `xs` to `'bot` while leaving all unaffected entries of `rk` intact.
-// local
-[[nodiscard]] AlVal xa_cwh_reset_rk(auto xs, auto rk) {
-  if (al_is_null(xs)) {
-    return rk;
-  } else {
-    return xa_cwh_reset_rk(al_tail(xs), xa_sb_put(al_head(xs), al_sym("bot"), rk));
-  }
-}
-
 /// Incremental closed-world walk under `hyps`: re-runs `xa-air-l-cw-fix` only on the backward-reachable affected subset
 /// from `hyps` (reusing `base`'s converged return kinds, caller graph, memo caches, and logs for all unaffected defs).
 // local
@@ -2989,7 +2894,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       };
       return xa_air_l_cw_scan_logged(defs, sqs, dm, logs0, sctx, AlMap{});
     } else {
-      const auto rk_seed = xa_cwh_reset_rk(aff_list, rk0);
+      const auto rk_seed = xa_air_l_cw_bot_kinds(aff_list, rk0);
       const auto ctx0 = std::vector<AlVal>{
         cands,
         fn_sigs,
@@ -3270,7 +3175,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     const auto add_p = ((!al_is_null(nf)) &&
       al_is_pair(p) &&
       al_is_pair(al_tail(p)) &&
-      (!(al_truthy(xa_air_h2l_bce_mem_fact_p(nf, f0)))));
+      (!(al_truthy(xa_air_h2l_bce_mem_p(nf, f0)))));
     return xa_cwh_map_facts(
       al_tail(ps),
       al_if(al_is_pair(hs), [&]() { return al_tail(hs); }, [&]() { return nullptr; }),
@@ -3733,7 +3638,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-// local
 [[nodiscard]] AlVal xa_air_ptw_has_loop_p(auto blocks, auto b, auto nb) {
   if (b >= nb) {
     return nullptr;
@@ -3757,15 +3661,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     } else {
       return al_sym("mix");
     }
-  }
-}
-
-// local
-[[nodiscard]] AlVal xa_air_ptw_all_names(auto fns, auto acc) {
-  if (al_is_null(fns)) {
-    return acc;
-  } else {
-    return xa_air_ptw_all_names(al_tail(fns), al_put(acc, xa_air_fn_name(al_head(fns)), true));
   }
 }
 
@@ -4192,19 +4087,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 }
 
 // local
-[[nodiscard]] AlVal xa_air_ptw_merge_params(auto ks, auto pm, auto st) {
-  if (al_is_null(ks)) {
-    return st;
-  } else {
-    return xa_air_ptw_merge_params(
-      al_tail(ks),
-      pm,
-      al_put(st, al_head(ks), al_get(pm, al_head(ks)))
-    );
-  }
-}
-
-// local
 [[nodiscard]] AlVal xa_air_ptw_walk_pass(auto rpo, auto blocks, auto preds, auto deadf, auto cands, auto ro_fns, auto retp, auto exits, auto entry_st, auto strict_p, auto ok_p, auto ret_k, auto ret_seen) {
   if (al_is_null(rpo) || (!al_truthy(ok_p))) {
     return al_list(ok_p, exits, ret_k, ret_seen);
@@ -4237,7 +4119,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
           return al_tail(xa_air_ptw_join_edges(es, exits, bps, entry_st, AlMap{}, nullptr, strict_p, deadf));
         } else {
           const auto jr = xa_air_ptw_join_edges(es, exits, bps, AlMap{}, AlMap{}, true, strict_p, deadf);
-          return xa_air_ptw_merge_params(
+          return xa_air_r2m_merge_map(
             al_map_keys(al_tail(jr)),
             al_tail(jr),
             xa_air_ptw_kill_params(bps, al_head(jr))
@@ -4578,17 +4460,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// Return the integer use count of SSA name `vnm` in `uses`, or 0 when absent.
-// local
-[[nodiscard]] AlVal xa_air_ptw_use_cnt(auto uses, auto vnm) {
-  const auto c = al_get(uses, vnm);
-  if (al_is_null(c)) {
-    return int64_t{0};
-  } else {
-    return c;
-  }
-}
-
 // local
 [[nodiscard]] AlVal xa_air_ptw_expand_cold_fbip(auto blk, auto b, auto sk, auto b_st, auto uses) {
   const auto insts = xa_air_blk_insts(blk);
@@ -4625,7 +4496,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       (!al_is_null(vnm)) &&
       (!al_is_null(b_st)) &&
       al_eq(xa_air_ptw_vk(al_get(b_st, vnm)), sk) &&
-      (xa_air_ptw_use_cnt(uses, dst) == xa_air_ptw_count_var_ops(jops, dst, int64_t{0})))) {
+      (xa_air_ipa_get_cnt(uses, dst) == xa_air_ptw_count_var_ops(jops, dst, int64_t{0})))) {
       return nullptr;
     } else {
       const auto v_op = al_nth(int64_t{1}, args);
@@ -5071,9 +4942,9 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     al_is_null(vnm) ||
     al_is_null(b_st) ||
     (!(al_eq(xa_air_ptw_vk(al_get(b_st, vnm)), sk))) ||
-    (!(xa_air_ptw_use_cnt(uses, al_nth(int64_t{7}, m)) == int64_t{2})) ||
-    (!(xa_air_ptw_use_cnt(uses, al_nth(int64_t{8}, m)) == int64_t{1})) ||
-    (!(xa_air_ptw_use_cnt(uses, al_nth(int64_t{4}, m)) == xa_air_ptw_count_var_ops(al_nth(int64_t{6}, m), al_nth(int64_t{4}, m), int64_t{0})))) {
+    (!(xa_air_ipa_get_cnt(uses, al_nth(int64_t{7}, m)) == int64_t{2})) ||
+    (!(xa_air_ipa_get_cnt(uses, al_nth(int64_t{8}, m)) == int64_t{1})) ||
+    (!(xa_air_ipa_get_cnt(uses, al_nth(int64_t{4}, m)) == xa_air_ptw_count_var_ops(al_nth(int64_t{6}, m), al_nth(int64_t{4}, m), int64_t{0})))) {
     return nullptr;
   } else {
     const auto is_f64 = al_eq(al_nth(int64_t{0}, m), al_sym("f64"));
@@ -5525,7 +5396,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       (!al_is_null(vnm)) &&
       (!al_is_null(b_st)) &&
       al_eq(xa_air_ptw_vk(al_get(b_st, vnm)), al_sym("u8")) &&
-      (xa_air_ptw_use_cnt(uses, dst) == xa_air_ptw_count_var_ops(jops, dst, int64_t{0})))) {
+      (xa_air_ipa_get_cnt(uses, dst) == xa_air_ptw_count_var_ops(jops, dst, int64_t{0})))) {
       return nullptr;
     } else {
       const auto v_op = al_nth(int64_t{1}, args);
@@ -6241,18 +6112,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 }
 
 // local
-[[nodiscard]] AlVal xa_air_ptw_param_vars(auto ps, auto acc) {
-  if (al_is_null(ps)) {
-    return al_reverse(acc);
-  } else {
-    return xa_air_ptw_param_vars(
-      al_tail(ps),
-      al_cons(al_list(al_sym("var"), xa_air_v_param_name(al_head(ps))), acc)
-    );
-  }
-}
-
-// local
 [[nodiscard]] AlVal xa_air_ptw_shift_blks(auto blocks, auto i, auto nb, auto off, auto acc) {
   if (i >= nb) {
     return al_reverse(acc);
@@ -6283,7 +6142,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   const auto b0 = al_at_c<0>(blocks);
   const auto b0n = xa_air_blk_name(b0);
   const auto wps = xa_air_ptw_fresh_params(xa_air_blk_params(b0), int64_t{0}, nullptr);
-  const auto wvs = xa_air_ptw_param_vars(wps, nullptr);
+  const auto wvs = xa_air_r16a4_pvars(wps, nullptr);
   const auto plist = al_at_c<1>(rec);
   const auto sub = xa_air_pwf_subtag(al_at_c<3>(rec));
   const auto fbref = al_list(al_sym("blk-ref"), b0n, wvs);
@@ -6379,7 +6238,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-// local
 [[nodiscard]] AlVal xa_air_ptw_mk_tasks(auto fns, auto twins, auto conv, auto ro_fns, auto retp, auto acc) {
   if (al_is_null(fns)) {
     return xa_air_list_to_vec(al_reverse(acc));
@@ -6608,7 +6466,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-// local
 [[nodiscard]] AlVal xa_air_wproof_l_check_pre_ipa(auto fns, auto acc) {
   if (al_is_null(fns)) {
     return al_reverse(acc);
@@ -6638,22 +6495,9 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   return xa_air_opt_l_fn_post_ro(al_head(t0), al_tail(t0));
 }
 
-// local
-[[nodiscard]] AlVal xa_air_ptw_post_mk_tasks(auto fns, auto ro_fns, auto acc) {
-  if (al_is_null(fns)) {
-    return xa_air_list_to_vec(al_reverse(acc));
-  } else {
-    return xa_air_ptw_post_mk_tasks(
-      al_tail(fns),
-      ro_fns,
-      al_cons(al_cons(al_head(fns), ro_fns), acc)
-    );
-  }
-}
-
 [[nodiscard]] AlVal xa_air_ptw_post_fns_ro(auto fns, auto ro_fns, auto acc) {
   if (al_is_null(acc) && (xa_list_len(fns) >= int64_t{8})) {
-    return xa_be_x64_vec_to_list(al_pmap(xa_air_ptw_post_par_task, xa_air_ptw_post_mk_tasks(fns, ro_fns, nullptr)));
+    return xa_be_x64_vec_to_list(al_pmap(xa_air_ptw_post_par_task, xa_air_opt_par_mk_tasks(fns, ro_fns, nullptr)));
   } else if (al_is_null(fns)) {
     return al_reverse(acc);
   } else {
@@ -6717,7 +6561,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 
 /// Module-wide Proven-Writable Fast Twin pass on finalized AIR-L functions.
 [[nodiscard]] AlVal xa_air_ptw_mod_pass(auto fns, [[maybe_unused]] auto mod_data) {
-  const auto all_names = xa_air_ptw_all_names(fns, AlMap{});
+  const auto all_names = xa_be_wasm_fn_name_set(fns, AlMap{});
   const auto ro_fns = xa_air_ptw_collect_leafs(fns, xa_air_pwf_ro_fns(fns, AlMap{}));
   const auto c0 = xa_air_ptw_collect(fns, all_names, AlMap{});
   if (al_len(c0) == int64_t{0}) {

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 166 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 164 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -2417,7 +2417,6 @@ def xa_be_x64_post_peep_raw(ir):
     return xa_be_x64_post_peep_raw_opts(ir, None, None)
 
 # True when no block in `blks` forwards multi-value returns via tailcall or `h.catch-ret`.
-# local
 def xa_be_x64_no_mv_fwd_blks_p(blks, i, n):
     if (i >= n):
         return True
@@ -3270,14 +3269,6 @@ def xa_be_x64_avx_alloc_map(ks, nxt, m):
     else:
         return xa_be_x64_avx_alloc_map(tail(ks), al_wrap((nxt + 1)), map_put(m, head(ks), nxt))
 
-# Extract IV register numbers from `ivs` alist.
-# local
-def xa_be_x64_avx_iv_regs(ivs, acc):
-    if (ivs is None):
-        return reverse(acc)
-    else:
-        return xa_be_x64_avx_iv_regs(tail(ivs), cons(head(head(ivs)), acc))
-
 # Assign pinned YMM registers (starting at `ymm2`, keeping `ymm0`/`ymm1` always free) for `nv` (`1` or `2`) 4-lane groups.
 # Returns a 10-slot vec: `0:inv-ys 1:mhi-m 2:ones-y 3:zero-y 4:delta-m 5:iv0 6:iv1 7:acc0 8:acc1 9:free`.
 # local
@@ -3296,7 +3287,7 @@ def xa_be_x64_avx_alloc_pins(plan, info, nv: int):
     n1 = (al_wrap((n0 + 1)) if al_truthy(ones_p) else n0)
     zero_y = (n1 if al_truthy(zero_p) else -1)
     n2 = (al_wrap((n1 + 1)) if al_truthy(zero_p) else n1)
-    rd = xa_be_x64_avx_alloc_map(xa_be_x64_avx_iv_regs(ivs, None), n2, {})
+    rd = xa_be_x64_avx_alloc_map(xa_air_wproof_term_idxs(ivs, None), n2, {})
     ri0 = xa_be_x64_avx_alloc_seq(iv_vecs, nth(1, rd), None)
     ri1 = (
         xa_be_x64_avx_alloc_seq(iv_vecs, nth(1, ri0), None)
@@ -4049,14 +4040,6 @@ def xa_be_x64_avx_count_iv_nodes(tdag, i, n, acc):
     else:
         return xa_be_x64_avx_count_iv_nodes(tdag, al_wrap((i + 1)), n, (al_wrap((acc + 1)) if al_eq(head(al_vec_ref(tdag, i)), sym("iv")) else acc))
 
-# Compute bitmask of all GPRs in list `rs`.
-# local
-def xa_be_x64_avx_reg_list_mask(rs, m):
-    if (rs is None):
-        return m
-    else:
-        return xa_be_x64_avx_reg_list_mask(tail(rs), (m | al_wrap((1 << (head(rs) & 63)))))
-
 # Emit a pair of zero-mov Mode-1 scalar lanes `(r0, stp0)` and `(r1, stp1)`; when `a1 < 0` and both results land in
 # `r0`/`r1`, tree-fold `(r1 rop r0)` then `(a0 rop r1)` to halve the `a0` dependency chain with zero extra GPRs/insns.
 # local
@@ -4171,7 +4154,7 @@ def xa_be_x64_avx_try_hyb_pp(l_hdr, latch, plan, info, orig_rev, free_gs, forbid
             st12 = nth(3, free_gs)
             rest_gs = tail(tail(tail(tail(free_gs))))
             need_st = al_wrap((3 - xa_list_len(rest_gs)))
-            fb = (forbid_st | xa_be_x64_avx_reg_list_mask(free_gs, 0))
+            fb = (forbid_st | xa_air_ra_idx_list_mask(free_gs, 0))
             sr = (
                 xa_be_x64_avx_stash_gprs([7, 8, 9, 10, 11, 0, 1, 2, 6], fb, pins[9], need_st, None)
                 if (need_st > 0)
@@ -4179,7 +4162,7 @@ def xa_be_x64_avx_try_hyb_pp(l_hdr, latch, plan, info, orig_rev, free_gs, forbid
             )
             stashes = nth(0, sr)
             fys = nth(1, sr)
-            pool = xa_append_fast(rest_gs, xa_be_x64_avx_iv_regs(stashes, None))
+            pool = xa_append_fast(rest_gs, xa_air_wproof_term_idxs(stashes, None))
             if (xa_list_len(pool) < 2):
                 return None
             else:
@@ -4315,7 +4298,7 @@ def xa_be_x64_avx_try_hyb_heavy_nv(l_hdr, latch, plan, info, orig_rev, free_gs, 
             st2 = nth(1, free_gs)
             rest_gs = tail(tail(free_gs))
             need_st = al_wrap((4 - xa_list_len(rest_gs)))
-            fb = (forbid_st | xa_be_x64_avx_reg_list_mask(free_gs, 0))
+            fb = (forbid_st | xa_air_ra_idx_list_mask(free_gs, 0))
             sr = (
                 xa_be_x64_avx_stash_gprs([10, 8, 9, 11, 0, 1, 2, 6, 7], fb, pins[9], need_st, None)
                 if (need_st > 0)
@@ -4323,7 +4306,7 @@ def xa_be_x64_avx_try_hyb_heavy_nv(l_hdr, latch, plan, info, orig_rev, free_gs, 
             )
             stashes = nth(0, sr)
             fys = nth(1, sr)
-            pool = xa_append_fast(rest_gs, xa_be_x64_avx_iv_regs(stashes, None))
+            pool = xa_append_fast(rest_gs, xa_air_wproof_term_idxs(stashes, None))
             if (xa_list_len(pool) < 3):
                 return None
             else:
@@ -4960,7 +4943,7 @@ def xa_be_x64_st_build(lh, st, entry_live, exit_live, orig_rev, cmod):
     mode = nth(11, st)
     inv_rm = nth(12, st)
     pure_p = al_eq(head(mode), sym("pure"))
-    v_m = xa_be_x64_avx_reg_list_mask(vs, 0)
+    v_m = xa_air_ra_idx_list_mask(vs, 0)
     lim_r = (lim if al_eq(kind, sym("jl-r")) else (tail(lim) if al_eq(kind, sym("jl-m")) else -1))
     ci_m = ((al_wrap((1 << (copy_r & 63))) if (copy_r >= 0) else 0) | (al_wrap((1 << (idx_r & 63))) if (idx_r >= 0) else 0))
     core_m = (48 | (al_wrap((1 << (base & 63))) | (al_wrap((1 << (cnt & 63))) | (v_m | (inv_rm | (al_wrap((1 << (lim & 63))) if al_eq(kind, sym("jl-r")) else 0))))))

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 48 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 47 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -14,18 +14,9 @@ macro_rules! alien_truthy_always { ($($t:ty),+) => { $(impl AlienTruthy for $t {
 alien_truthy_always!(i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, f32, f64, char, str, String);
 fn al_truthy<T: AlienTruthy + ?Sized>(x: &T) -> bool { x.is_alien_truthy() }
 
-/// Stage-0 tail-recursive reverse-prepend helper used to flatten Wave 2 Parallel routine lists.
-pub fn xa_air_rt_w2p_rev_prepend(rxs: Val, acc: Val) -> Val {
-    if rxs.is_none() {
-        acc
-    } else {
-        xa_air_rt_w2p_rev_prepend(tail(rxs), cons(head(rxs), acc))
-    }
-}
-
 /// Stage-0 tail-recursive list append preserving element order without stack growth.
 pub fn xa_air_rt_w2p_append(xs: Val, ys: Val) -> Val {
-    xa_air_rt_w2p_rev_prepend(reverse(xs), ys)
+    xa_obj_wasm_bs(reverse(xs), ys)
 }
 
 /// Tail-recursively folds a list of routine groups into a single reversed accumulator.
@@ -33,7 +24,7 @@ pub fn xa_air_rt_w2p_concat_rev(groups: Val, acc: Val) -> Val {
     if groups.is_none() {
         acc
     } else {
-        xa_air_rt_w2p_concat_rev(tail(groups), xa_air_rt_w2p_rev_prepend(head(groups), acc))
+        xa_air_rt_w2p_concat_rev(tail(groups), xa_obj_wasm_bs(head(groups), acc))
     }
 }
 

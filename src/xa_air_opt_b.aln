@@ -979,7 +979,7 @@
            (dsts (xa-air-inst-dsts ins))
            (one (and (pairp dsts) (null (cdr dsts))))
            (d0 (if one (xa-air-v-dst-name (car dsts)) nil))
-           (dty0 (if one (xa-air-v-dst-type (car dsts)) ""))
+           (dty0 (if one (xa-air-v-param-type (car dsts)) ""))
            (dty (if (stringp dty0) dty0 (str dty0)))
            (op0 (xa-air-inst-op ins))
            (op (if (stringp op0) op0 (str op0)))
@@ -1635,7 +1635,7 @@
            (as (xa-air-inst-args ins)) (ds (xa-air-inst-dsts ins)))
       (if (or (null ds) (pairp (cdr ds)))
         nil
-        (let ((dn (xa-air-v-dst-name (car ds))) (dt (str (xa-air-v-dst-type (car ds)))))
+        (let ((dn (xa-air-v-dst-name (car ds))) (dt (str (xa-air-v-param-type (car ds)))))
           (cond
             ((fx= i (fx- n 1))
              (if (and (equal op "l.fcmp") (fx>= nlds 1) (fx= (xa-list-len as) 3)
@@ -2097,7 +2097,7 @@
                       (d1s (xa-air-inst-dsts i1)))
                  (if (and (equal (str (xa-air-inst-op i0)) "l.val.bits")
                           (pairp d0s) (null (cdr d0s))
-                          (equal (str (xa-air-v-dst-type (car d0s))) "i64")
+                          (equal (str (xa-air-v-param-type (car d0s))) "i64")
                           (equal (xa-air-inst-args i0) (list (list 'var p)))
                           (pairp d1s) (null (cdr d1s))
                           (equal (xa-air-v-dst-name (car d1s)) cname))
@@ -2561,7 +2561,7 @@
               (t nil))))))
 
 ;; Returns the 0-based parameter slot index of `q` in `ps`, or -1 when absent.
-(def- xa-air-opt-sf-param-pos (ps q (j i64))
+(def xa-air-opt-sf-param-pos (ps q (j i64))
   (cond ((null ps) -1) ((equal (xa-air-v-param-name (car ps)) q) j) (t (xa-air-opt-sf-param-pos (cdr ps) q (fx+ j 1)))))
 
 ;; Verifies every non-self incoming edge of a `val (fix)` join param satisfies the `[-2^58, 2^58-1]` bound.
@@ -2642,7 +2642,7 @@
            (op (xa-air-opt-licm-opstr (xa-air-inst-op ins))) (dsts (xa-air-inst-dsts ins))
            (args (xa-air-inst-args ins)) (attrs (xa-air-inst-attrs ins)) (facts (xa-air-inst-facts ins))
            (one (and (pairp dsts) (null (cdr dsts)))) (d0 (if one (xa-air-v-dst-name (car dsts)) nil))
-           (dty (if one (str (xa-air-v-dst-type (car dsts))) ""))
+           (dty (if one (str (xa-air-v-param-type (car dsts))) ""))
            (shl0 shl-m)
            (fp (if (and one (equal dty "i64")) (xa-air-opt-sf-track-fit61 d0 op args valtbl fit61-m fit60-m lt-m ge0-m) (cons fit61-m fit60-m)))
            (fit1 (car fp)) (fit01 (cdr fp))
@@ -2956,7 +2956,7 @@
          ((equal dop "param")
           (let* ((blk (vec-ref blocks (nth 3 ve)))
                  (args (get inc1 (xa-air-blk-name blk)))
-                 (j (if (null args) -1 (xa-air-ipa-param-idx (xa-air-blk-params blk) nm 0))))
+                 (j (if (null args) -1 (xa-air-opt-sf-param-pos (xa-air-blk-params blk) nm 0))))
             (if (or (fx< j 0) (fx>= j (xa-list-len args))) nil
               (xa-air-ipa-chain-uniq-p (nth j args) vt blocks inc1 uc (fx- fuel 1)))))
          ((or (equal dop "h.check") (equal dop "h.refine"))

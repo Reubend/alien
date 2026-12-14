@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 54 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 52 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -64,30 +64,10 @@ func alQuasiquote(x any) any { return x }
 func alUnquote(x any) any { return x }
 func alUnquoteSplice(x any) any { return x }
 
-// Tail-recursively reverse-prepend elements of rxs onto acc.
-// local
-func xaAcrRtRevPrepend(rxs any, acc any) any {
-	if (rxs == nil) {
-		return acc
-	} else {
-		return xaAcrRtRevPrepend(alTail(rxs), alCons(alHead(rxs), acc))
-	}
-}
-
-// Tail-recursively fold a list of form groups into a single reversed accumulator.
-// local
-func xaAcrRtConcatRev(groups any, acc any) any {
-	if (groups == nil) {
-		return acc
-	} else {
-		return xaAcrRtConcatRev(alTail(groups), xaAcrRtRevPrepend(alHead(groups), acc))
-	}
-}
-
 // Flatten a list of Alien-S v2 form groups preserving declaration order.
 // local
 func xaAcrRtConcat(groups any) any {
-	return reverse(xaAcrRtConcatRev(groups, nil))
+	return reverse(xaAirRtW2pConcatRev(groups, nil))
 }
 
 // Emit scheduler configuration, allocator state, and the pooled TC globals.

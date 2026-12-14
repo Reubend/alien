@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 207 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 200 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -72,15 +72,6 @@ pub fn xa_air_opt_pow2_exp(n: Val) -> i64 {
         -1
     } else {
         xa_air_opt_pow2_exp_loop(n, 2, 1)
-    }
-}
-
-/// Computes 2^k via tail-recursive doubling for AIR-L constant left-shift folding.
-pub fn xa_air_opt_pow2_val(k: i64, acc: Val) -> Val {
-    if (k <= 0) {
-        acc
-    } else {
-        xa_air_opt_pow2_val(al_wrap((k - 1)), (acc * 2))
     }
 }
 
@@ -277,8 +268,7 @@ pub fn xa_air_opt_lca_walk(l1: Val, d1: i64, l2: Val, d2: i64, k1s: XaAirOptStrL
 }
 
 /// Linear membership test for tiny LCA delta lists (<= 4 keys), avoiding map allocation on common if/else joins.
-// local
-fn xa_air_opt_lca_mem_p(k: String, xs: Val) -> bool {
+pub fn xa_air_opt_lca_mem_p(k: String, xs: Val) -> bool {
     if xs.is_none() {
         None
     } else if (head(xs) == k) {
@@ -289,9 +279,8 @@ fn xa_air_opt_lca_mem_p(k: String, xs: Val) -> bool {
 }
 
 /// Builds a `!map` membership set from `xs` in place when an LCA delta list exceeds the linear scan threshold.
-// local
 // !unique: acc: !map, -> !map
-fn xa_air_opt_lca_to_set(xs: Val, acc: HashMap<Val, Val>) -> HashMap<Val, Val> {
+pub fn xa_air_opt_lca_to_set(xs: Val, acc: HashMap<Val, Val>) -> HashMap<Val, Val> {
     if xs.is_none() {
         acc
     } else {
@@ -605,16 +594,6 @@ pub fn xa_air_opt_subst_op(opnd: Val, subst: Val) -> Val {
     }
 }
 
-/// Copies the known-unchanged prefix onto a reversed operand accumulator without looking up any substitutions.
-// local
-fn xa_air_opt_subst_ops_prefix_rev(ops: Val, until: Val, acc: Val) -> Val {
-    if al_eq(ops, until) {
-        acc
-    } else {
-        xa_air_opt_subst_ops_prefix_rev(tail(ops), until, cons(head(ops), acc))
-    }
-}
-
 /// Reuses unchanged operands, copying the prefix only at the first replacement.
 // local
 fn xa_air_opt_subst_ops_if_changed(ops: Val, orig: Val, subst: Val) -> Val {
@@ -626,7 +605,7 @@ fn xa_air_opt_subst_ops_if_changed(ops: Val, orig: Val, subst: Val) -> Val {
         if al_eq(op, next) {
             xa_air_opt_subst_ops_if_changed(tail(ops), orig, subst)
         } else {
-            xa_air_opt_subst_ops(tail(ops), subst, cons(next, xa_air_opt_subst_ops_prefix_rev(orig, ops, None)))
+            xa_air_opt_subst_ops(tail(ops), subst, cons(next, xa_x64_compact_tc_prefix(orig, ops, None)))
         }
     }
 }
@@ -987,27 +966,6 @@ pub fn xa_air_opt_rebuild_fn_bi(fn_: Val, blocks: Val, blkidx: Val) -> Val {
     }
 }
 
-/// Fast RPO-only CFG helper (skips preds, in-edges, htargets, and idom)
-/// Fast fixnum membership check over a short list of block IDs.
-pub fn xa_air_opt_int_in_list_p(x: Val, xs: Val) -> Val {
-    if xs.is_none() {
-        None
-    } else if (head(xs) == x) {
-        true
-    } else {
-        xa_air_opt_int_in_list_p(x, tail(xs))
-    }
-}
-
-/// Populates a hash set from a list of block IDs when a block exceeds the linear dedup threshold.
-pub fn xa_air_opt_ints_to_map(xs: Val, m: Val) -> Val {
-    if xs.is_none() {
-        m
-    } else {
-        xa_air_opt_ints_to_map(tail(xs), map_put(m, head(xs), true))
-    }
-}
-
 /// Scans terminator or h.catch.enter operands for blk-ref and sw-arm targets, deduplicating in first-seen order.
 pub fn xa_air_opt_blk_succs_args(args: Val, blkidx: Val, acc: Val, seen: Val, cnt: Val) -> Val {
     if args.is_none() {
@@ -1026,12 +984,12 @@ pub fn xa_air_opt_blk_succs_args(args: Val, blkidx: Val, acc: Val, seen: Val, cn
         if bid.is_none() {
             xa_air_opt_blk_succs_args(tail(args), blkidx, acc, seen, cnt)
         } else if seen.is_none() {
-            if al_truthy(&(xa_air_opt_int_in_list_p(bid, acc))) {
+            if al_truthy(&(xa_air_l_dual_has_ix_p(bid, acc))) {
                 xa_air_opt_blk_succs_args(tail(args), blkidx, acc, None, cnt)
             } else {
                 let nacc = cons(bid, acc);
                 let ncnt = al_wrap((cnt + 1));
-                let nseen = (if (ncnt >= 8) { xa_air_opt_ints_to_map(nacc, HashMap::new()) } else { None });
+                let nseen = (if (ncnt >= 8) { xa_obj_x64_str_set(nacc, HashMap::new()) } else { None });
                 xa_air_opt_blk_succs_args(tail(args), blkidx, nacc, nseen, ncnt)
             }
         } else if seen.contains_key(bid) {
@@ -1062,8 +1020,7 @@ pub fn xa_air_opt_blk_succs_insts(insts: Val, i: Val, n: Val, blkidx: Val, acc: 
 }
 
 /// Checks whether any instruction in insts[i..n) is an h.case body-level dispatch.
-// local
-fn xa_air_opt_insts_has_hcase_p(insts: Vec<Val>, i: i64, n: i64) -> bool {
+pub fn xa_air_opt_insts_has_hcase_p(insts: Vec<Val>, i: i64, n: i64) -> bool {
     if (i >= n) {
         None
     } else {
@@ -1128,8 +1085,7 @@ pub fn xa_air_opt_edge_fed_params(blocks: Val, nb: Val, bps: Val, ok: Val) -> Va
 }
 
 /// Block-name to index map over `blocks` from `b` to `nb`.
-// local
-fn xa_air_opt_efp_bidx(blocks: Val, b: Val, nb: Val, acc: Val) -> Val {
+pub fn xa_air_opt_efp_bidx(blocks: Val, b: Val, nb: Val, acc: Val) -> Val {
     if (b >= nb) {
         acc
     } else {
@@ -2145,30 +2101,15 @@ pub fn xa_air_opt_h_facts_known_tag(flist: Val) -> Val {
     }
 }
 
-/// Normalizes shorthand AIR-H kind aliases (str/sym/clo/struct) to canonical kind names.
-pub fn xa_air_opt_h_kind_norm(k: Val) -> Val {
-    if (k == "str") {
-        "string"
-    } else if (k == "sym") {
-        "symbol"
-    } else if (k == "clo") {
-        "closure"
-    } else if (k == "struct") {
-        "vec"
-    } else {
-        k
-    }
-}
-
 /// Checks whether a kind belongs to the vec family (vec, raw-f64-struct, or raw-i64-struct).
 pub fn xa_air_opt_h_vec_subkind_p(k: Val) -> Val {
-    let kn = xa_air_opt_h_kind_norm(k);
+    let kn = xa_air_h2l_norm_kind(k);
     ((kn == "vec") || ((kn == "raw-f64-struct") || (kn == "raw-i64-struct")))
 }
 
 /// Maps a normalized AIR-H kind name to its runtime 3-bit value tag, or -1 if union/unknown.
 pub fn xa_air_opt_h_kind_tag(k: Val) -> Val {
-    let kn = xa_air_opt_h_kind_norm(k);
+    let kn = xa_air_h2l_norm_kind(k);
     if (kn == "fix") {
         0
     } else if (kn == "nil") {
@@ -2185,14 +2126,14 @@ pub fn xa_air_opt_h_kind_tag(k: Val) -> Val {
 
 /// Verifies that a kind name is recognized (concrete tag or number/list union) before claiming disjointness.
 pub fn xa_air_opt_h_known_kind_p(k: Val) -> Val {
-    let kn = xa_air_opt_h_kind_norm(k);
+    let kn = xa_air_h2l_norm_kind(k);
     ((kn == "number") || ((kn == "list") || (xa_air_opt_h_kind_tag(kn) >= 0)))
 }
 
 /// Tests whether a proven kind satisfies a target kind check, respecting vec/list/number subkinds.
 pub fn xa_air_opt_h_kind_satisfy_p(kk: Val, kind: Val) -> Val {
-    let k1 = xa_air_opt_h_kind_norm(kk);
-    let k2 = xa_air_opt_h_kind_norm(kind);
+    let k1 = xa_air_h2l_norm_kind(kk);
+    let k2 = xa_air_h2l_norm_kind(kind);
     if (k1 == k2) {
         true
     } else if (k2 == "vec") {
@@ -2208,7 +2149,7 @@ pub fn xa_air_opt_h_kind_satisfy_p(kk: Val, kind: Val) -> Val {
 
 /// Tests whether a single proven fact ("fix", tag, or kind) entails a target kind check.
 pub fn xa_air_opt_h_fact_satisfy_p(f: Val, kind: Val) -> Val {
-    let k2 = xa_air_opt_h_kind_norm(kind);
+    let k2 = xa_air_h2l_norm_kind(kind);
     if (f == "fix") {
         ((k2 == "fix") || (k2 == "number"))
     } else if (pairp(f) && (head(f) == "tag")) {
@@ -2251,8 +2192,8 @@ pub fn xa_air_opt_h_facts_satisfy_p(flist: Val, kind: Val) -> Val {
 /// Tests whether two recognized AIR-H kinds are provably disjoint (handling union kinds and tag-5 subkinds)
 /// so h.is can safely fold to false.
 pub fn xa_air_opt_h_kind_disjoint_p(kk: Val, kind: Val) -> Val {
-    let k1 = xa_air_opt_h_kind_norm(kk);
-    let k2 = xa_air_opt_h_kind_norm(kind);
+    let k1 = xa_air_h2l_norm_kind(kk);
+    let k2 = xa_air_h2l_norm_kind(kind);
     if ((!al_truthy(&(xa_air_opt_h_known_kind_p(k1)))) ||
         (!al_truthy(&(xa_air_opt_h_known_kind_p(k2))))) {
         None
@@ -2287,7 +2228,7 @@ pub fn xa_air_opt_h_kind_disjoint_p(kk: Val, kind: Val) -> Val {
 
 /// Tests whether a single fact rules out a queried kind while keeping generic tag-5 heap objects conservative.
 pub fn xa_air_opt_h_fact_disjoint_p(f: Val, kind: Val) -> Val {
-    let k2 = xa_air_opt_h_kind_norm(kind);
+    let k2 = xa_air_h2l_norm_kind(kind);
     if (f == "fix") {
         xa_air_opt_h_kind_disjoint_p("fix", k2)
     } else if (pairp(f) && (head(f) == "kind")) {
@@ -2677,16 +2618,6 @@ fn xa_air_pwf_chain_next(s: Val, blocks: Val, blkidx: Val, preds: Val, irr: Val,
     }
 }
 
-/// Map `h -> site` for all sites.
-// local
-fn xa_air_pwf_hsite_map(sites: Val, m: Val) -> Val {
-    if sites.is_none() {
-        m
-    } else {
-        xa_air_pwf_hsite_map(tail(sites), map_put(m, nth(0, head(sites)), head(sites)))
-    }
-}
-
 /// Build edge maps `(next-m . prev-m)` over `sites` keyed by site `h`.
 // local
 fn xa_air_pwf_chain_edges(sites: Val, blocks: Val, blkidx: Val, preds: Val, irr: Val, uses: Val, hsite: Val, nm: Val, pm: Val) -> Val {
@@ -2805,7 +2736,7 @@ fn xa_air_pwf_clone_insts(insts: Val, i: Val, n: Val, sub: Val, fl: Val, acc: Va
             let fr = xa_air_pwf_fresh("pfc_", fl);
             let nw = head(fr);
             let ni = xa_air_mk_inst(
-                vec![vec![nw, xa_air_v_dst_type(d0)]],
+                vec![vec![nw, xa_air_v_param_type(d0)]],
                 xa_air_inst_op(ins),
                 nargs,
                 nfs,
@@ -2909,7 +2840,7 @@ fn xa_air_pwf_fuse_loop(sites: Val, blocks: Val, blkidx: Val, preds: Val, irr: V
 /// Fuse straight-line chains of `>= 3` inline FBIP updates on one container into a single check-free fast block
 /// (slow path falls through the untouched original chain, marked `"pwf-cold"`). Returns `fn` unchanged if none match.
 pub fn xa_air_pwf_fuse_chains(fn_: Val, blocks: Val, nb: Val, blkidx: Val, preds: Val, irr: Val, uses: Val, sites: Val) -> Val {
-    let hsite = xa_air_pwf_hsite_map(sites, HashMap::new());
+    let hsite = xa_obj_x64_sym_map(sites, HashMap::new());
     let ep = xa_air_pwf_chain_edges(sites, blocks, blkidx, preds, irr, uses, hsite, HashMap::new(), HashMap::new());
     if (head(ep).len() == 0) {
         fn_
@@ -3170,8 +3101,7 @@ fn xa_air_sbb_strbuf_p(v: Val, valtbl: Val) -> Val {
     xa_air_sbb_has_kind_p(xa_air_v_val_facts(v, valtbl), "strbuf")
 }
 
-// local
-fn xa_air_sbb_has_kind_p(fs: Val, k: Val) -> Val {
+pub fn xa_air_sbb_has_kind_p(fs: Val, k: Val) -> Val {
     if fs.is_none() {
         None
     } else if (pairp(head(fs)) &&
@@ -3275,19 +3205,6 @@ fn xa_air_sbb_imm_str_p(v: Val, valtbl: Val) -> Val {
     xa_air_opt_licm_str_kind_p(xa_air_v_val_facts(v, valtbl))
 }
 
-/// True when instruction `ins` uses no variable in `forbid` (map `name -> t`).
-// local
-fn xa_air_sbb_uses_none_p(as_: Val, forbid: Val) -> Val {
-    if as_.is_none() {
-        true
-    } else if (al_eq(xa_air_v_op_tag(head(as_)), sym("var")) &&
-        forbid.contains_key(xa_air_v_op_arg1(head(as_)))) {
-        None
-    } else {
-        xa_air_sbb_uses_none_p(tail(as_), forbid)
-    }
-}
-
 /// Parse fast-store block `fblk` matching `cap`: pure prep insts (never reading `sb`, `cap`'s defs `{ln, cp, nx, ok}`,
 /// or `extra-forb`) + `(l.storex T sb ln 1 19 val)` + `ln1 = (l.add ln W)` + `(l.store i64 sb 3 ln1)` + `(jump J sb [(i 1)])`.
 // local
@@ -3327,7 +3244,7 @@ fn xa_air_sbb_match_fast(fblk: Val, cap: Val, blkidx: Val, valtbl: Val, extra_fo
             (xa_air_v_op_arg1(nth(3, sxa)) == 1) &&
             al_eq(xa_air_v_op_tag(nth(4, sxa)), sym("imm-i")) &&
             (xa_air_v_op_arg1(nth(4, sxa)) == 19) &&
-            al_truthy(&(xa_air_sbb_uses_none_p(vec![nth(5, sxa)], forb))) &&
+            al_truthy(&(xa_air_r2u_no_esc_bargs(vec![nth(5, sxa)], forb))) &&
             (xa_air_inst_op(ad).to_string() == "l.add") &&
             pairp(add) &&
             (xa_list_len(ada) == 2) &&
@@ -3404,7 +3321,7 @@ fn xa_air_sbb_pure_slice_p(insts: Vec<Val>, i: i64, n: i64, forbid: Val, valtbl:
             al_eq(xa_air_v_op_tag(nth(1, as_)), sym("var")) &&
             (!(al_truthy(&(xa_air_opt_licm_tag_p(xa_air_inst_attrs(ins), "volatile"))))) &&
             al_truthy(&(xa_air_sbb_imm_str_p(xa_air_v_op_arg1(nth(1, as_)), valtbl)))) { true } else { None }) });
-        if (al_truthy(&(ok_op)) && al_truthy(&(xa_air_sbb_uses_none_p(as_, forbid)))) {
+        if (al_truthy(&(ok_op)) && al_truthy(&(xa_air_r2u_no_esc_bargs(as_, forbid)))) {
             xa_air_sbb_pure_slice_p(insts, al_wrap((i + 1)), n, forbid, valtbl)
         } else {
             None
@@ -3642,7 +3559,7 @@ fn xa_air_sbb_clone_insts(is: Val, pfx: Val, vm: Val, valtbl: Val, taken: Val, a
             None
         };
         let tk1 = (if al_truthy(&(has_d)) { map_put(taken, nnm, true) } else { taken });
-        let nds = (if al_truthy(&(has_d)) { vec![vec![nnm, xa_air_v_dst_type(head(ds))]] } else { ds });
+        let nds = (if al_truthy(&(has_d)) { vec![vec![nnm, xa_air_v_param_type(head(ds))]] } else { ds });
         let nins = xa_air_mk_inst(
             nds,
             xa_air_inst_op(ins),

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 177 fns, 0 structs | 10 effectful]
+# [Alien pure view (python) | 172 fns, 0 structs | 10 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -11,7 +11,6 @@ def raise_err(message): raise AlienError(message)
 def al_truthy(x): return x is not None and x is not False  # only nil is false (0, "", [] are true)
 def al_bool(x): return True if x else None  # Alien predicates return True or None (nil)
 def al_num_eq(a, b): return type(a) is type(b) and type(a) in (int, float) and a == b  # =: strict numeric equality (bool != int, int != float)
-def al_or(a, b): return a if al_truthy(a) else b()  # Alien `or`: first non-nil operand
 def al_eq(a, b):  # eq: identity (integers by value; bool != int, int != float); returns True or None
     if a is b: return True
     if (a is None or a is False) and (b is None or b is False): return True
@@ -65,13 +64,6 @@ def xa_air_lean_code_loop(funcs, fn_lbl_map, data_map, cmod, acc):
             opt = xa_peephole_for_mod(nth(0, payload), new_cmod)
             return xa_air_lean_code_loop(tail(funcs), fn_lbl_map, data_map, new_cmod, cons(xa_norm_insts(opt), acc))
 
-# Concatenate reversed per-function chunks into one forward instruction stream.
-def xa_air_lean_concat_rev(chunks, acc):
-    if (chunks is None):
-        return acc
-    else:
-        return xa_air_lean_concat_rev(tail(chunks), xa_append_fast(head(chunks), acc))
-
 # Record every string operand of insts as a referenced name and every `(0 lbl)` as a defined label, returning
 # `(refs . defs)` sets (non-label strings such as condition codes are harmless extra references).
 def xa_air_lean_label_sets(insts, refs, defs):
@@ -118,7 +110,7 @@ def xa_dump_air_lean_core(forms, o2):
     lfuncs = xa_air_mod_funcs(lmod)
     fn_lbl_map = xa_air_reg_lifted_lams_loop(lfuncs, fn_lbl_map0, 0)
     cmod0b = xa_air_emit_lam_clos(lfuncs, fn_lbl_map, top_fn, cmod0)
-    code = xa_air_lean_concat_rev(xa_air_lean_code_loop(lfuncs, fn_lbl_map, data_map, cmod0b, None), None)
+    code = xa_air_rt_w1d_concat_rev(xa_air_lean_code_loop(lfuncs, fn_lbl_map, data_map, cmod0b, None), None)
     sets = xa_air_lean_label_sets(code, {}, {})
     seed = xa_air_lean_seed_ext(map_keys(head(sets)), tail(sets), 71303168, None)
     rel = xa_relax_code_chunk(code, xa_elf_code_off(), 4194304, seed)
@@ -740,7 +732,7 @@ def xa_comp_tmpl_materialize_pieces(index, starts):
         ]
 
 # Direct-streaming template label decoder inserting `(label -> vbase + pos + off)` straight into `gtbl`
-# (preserving first-definition precedence identically to `xa-par-shift-defs`).
+# (preserving first-definition precedence identically to `xa-rt-bss-bind-labels`).
 # local
 def xa_comp_tmpl_defs_direct(lut, s, i, end, dict_2, labels, vbase, pos, gtbl):
     if ((i >= end) or (not al_num_eq(al_at(s, i), 33))):
@@ -1186,52 +1178,52 @@ def xa_comp_rt_live_w1n(visited, acc, em):
         else s0
     )
     s2 = (
-        xa_comp_rt_add_raw("rt_d_f64_pow10", xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_f64_pow10_list(), None), visited, head(s1), tail(s1))
+        xa_comp_rt_add_raw("rt_d_f64_pow10", xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_f64_pow10_list(), None), visited, head(s1), tail(s1))
         if ("rt_d_f64_pow10" in visited)
         else s1
     )
     s3 = (
-        xa_comp_rt_add_raw("rt_d_w1n_ryu_hot_pos", xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_ryu_hot(0, 1, 1, None, None), None), visited, head(s2), tail(s2))
+        xa_comp_rt_add_raw("rt_d_w1n_ryu_hot_pos", xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_ryu_hot(0, 1, 1, None, None), None), visited, head(s2), tail(s2))
         if ("rt_d_w1n_ryu_hot_pos" in visited)
         else s2
     )
     s4 = (
-        xa_comp_rt_add_raw("rt_d_w1n_ryu_hot_inv", xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_ryu_hot(0, 1, 1, True, None), None), visited, head(s3), tail(s3))
+        xa_comp_rt_add_raw("rt_d_w1n_ryu_hot_inv", xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_ryu_hot(0, 1, 1, True, None), None), visited, head(s3), tail(s3))
         if ("rt_d_w1n_ryu_hot_inv" in visited)
         else s3
     )
     s5 = (
-        xa_comp_rt_add_raw("rt_d_ryu_pow10_u64", xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_pow10_u64_list(), None), visited, head(s4), tail(s4))
+        xa_comp_rt_add_raw("rt_d_ryu_pow10_u64", xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_pow10_u64_list(), None), visited, head(s4), tail(s4))
         if ("rt_d_ryu_pow10_u64" in visited)
         else s4
     )
     s6 = (
-        xa_comp_rt_add_raw("rt_d_w1n_p5div", xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_p5div_list(0, 1, 1, None), None), visited, head(s5), tail(s5))
+        xa_comp_rt_add_raw("rt_d_w1n_p5div", xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_p5div_list(0, 1, 1, None), None), visited, head(s5), tail(s5))
         if ("rt_d_w1n_p5div" in visited)
         else s5
     )
     s7 = (
-        xa_comp_rt_add_raw("rt_d_ryu_p5", xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_p5_list_loop(26, 1, None), None), visited, head(s6), tail(s6))
+        xa_comp_rt_add_raw("rt_d_ryu_p5", xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_p5_list_loop(26, 1, None), None), visited, head(s6), tail(s6))
         if ("rt_d_ryu_p5" in visited)
         else s6
     )
     s8 = (
-        xa_comp_rt_add_raw("rt_d_ryu_bsp", xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_ryu_bsp_list(), None), visited, head(s7), tail(s7))
+        xa_comp_rt_add_raw("rt_d_ryu_bsp", xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_ryu_bsp_list(), None), visited, head(s7), tail(s7))
         if ("rt_d_ryu_bsp" in visited)
         else s7
     )
     s9 = (
-        xa_comp_rt_add_raw("rt_d_ryu_binv", xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_ryu_binv_list(), None), visited, head(s8), tail(s8))
+        xa_comp_rt_add_raw("rt_d_ryu_binv", xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_ryu_binv_list(), None), visited, head(s8), tail(s8))
         if ("rt_d_ryu_binv" in visited)
         else s8
     )
     s10 = (
-        xa_comp_rt_add_raw("rt_d_ryu_csp", xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_ryu_csp_list(), None), visited, head(s9), tail(s9))
+        xa_comp_rt_add_raw("rt_d_ryu_csp", xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_ryu_csp_list(), None), visited, head(s9), tail(s9))
         if ("rt_d_ryu_csp" in visited)
         else s9
     )
     if ("rt_d_ryu_cinv" in visited):
-        return xa_comp_rt_add_raw("rt_d_ryu_cinv", xa_air_rt_w1n_u64s_bytes(xa_air_rt_w1n_ryu_cinv_list(), None), visited, head(s10), tail(s10))
+        return xa_comp_rt_add_raw("rt_d_ryu_cinv", xa_air_rt_pal_u64s_bytes(xa_air_rt_w1n_ryu_cinv_list(), None), visited, head(s10), tail(s10))
     else:
         return s10
 
@@ -1741,7 +1733,7 @@ def xa_air_split_chunks_loop(items, k, nworkers, q, r, id0, id_step, a1, a2, a3,
         return xa_air_list_to_vec(reverse(acc))
     else:
         ck = (q + (1 if (k < r) else 0))
-        pr = xa_take_drop(items, ck, None)
+        pr = xa_be_a64_par_take_drop(items, ck, None)
         task = [(id0 + ((k + 1) * id_step)), head(pr), a1, a2, a3, a4, a5]
         return xa_air_split_chunks_loop(tail(pr), (k + 1), nworkers, q, r, id0, id_step, a1, a2, a3, a4, a5, cons(task, acc))
 
@@ -1882,7 +1874,7 @@ def xa_air_append_chunk_code(cres, vbase, sst):
     rels = nth(3, cres)
     sdefs = nth(4, cres)
     cvbase = al_wrap((vbase + pos0a))
-    gtbl1 = xa_par_shift_defs(sdefs, cvbase, nth(1, sst))
+    gtbl1 = xa_rt_bss_bind_labels(sdefs, cvbase, nth(1, sst))
     acc1 = (acc0a if al_num_eq(plen, 0) else cons([pvec, plen, rels, cvbase], acc0a))
     return [al_wrap((pos0a + cpos)), gtbl1, acc1]
 
@@ -2379,21 +2371,6 @@ def xa_air_m4b_collect_udata_lbls(udata, m):
         else:
             return xa_air_m4b_collect_udata_lbls(tail(udata), m)
 
-# True when runtime `.data` label `nm` must be retained for `live-lbls` (referenced, zero-file-byte BSS buffer,
-# `rt_clo_*`, or `rt_jit_symtab`).
-# local
-def xa_air_m4b_rt_data_keep_lbl_p(nm, live_lbls):
-    return al_or(
-        xa_sb_has_p(nm, live_lbls),
-        lambda: al_or(
-            xa_rt_bss_buffer_p(nm),
-            lambda: (
-                al_equal(nm, "rt_jit_symtab") or
-                (al_bool((al_len(nm) >= 7)) and al_equal(al_sub(nm, 0, 7), "rt_clo_"))
-            )
-        )
-    )
-
 # Merge an incoming alignment directive `it` onto `pend-align`, keeping the stricter alignment (`51` > `50`).
 # local
 def xa_air_m4b_merge_align(pend_align, it):
@@ -2434,7 +2411,7 @@ def xa_air_m4b_shake_rt_data_loop(xs, live_lbls, pin, keep, pend_align, acc):
                 return xa_air_m4b_shake_rt_data_loop(tail(xs), live_lbls, sym("roots"), True, None, cons(it, acc_a))
             elif al_equal(nm, "rt_cli_argc"):
                 return xa_air_m4b_shake_rt_data_loop(tail(xs), live_lbls, sym("semi"), True, None, cons(it, acc_a))
-            elif al_truthy(xa_air_m4b_rt_data_keep_lbl_p(nm, live_lbls)):
+            elif al_truthy(xa_be_a64_rt_data_keep_lbl_p(nm, live_lbls)):
                 return xa_air_m4b_shake_rt_data_loop(tail(xs), live_lbls, None, True, None, cons(it, acc_a))
             else:
                 return xa_air_m4b_shake_rt_data_loop(tail(xs), live_lbls, None, None, None, acc)
@@ -3445,14 +3422,6 @@ def xa_m4b_reencode_rt_loop(rt_items, index, o2_p, tbl, ref_m, acc):
         pr = xa_m4b_reencode_rt_one(index, o2_p, nth(0, it), nth(1, it), tbl, ref_m)
         return xa_m4b_reencode_rt_loop(tail(rt_items), index, o2_p, tbl, tail(pr), cons(head(pr), acc))
 
-# Build kept runtime routine name set map from `rt-items` (`((nm st) ...)`).
-# local
-def xa_m4b_rt_kept_map(rt_items, m):
-    if (rt_items is None):
-        return m
-    else:
-        return xa_m4b_rt_kept_map(tail(rt_items), map_put(m, nth(0, head(rt_items)), True))
-
 # Extract `(stub-name stub-va)` pairs for every top-level label in `ir` from `tbl1`.
 # local
 def xa_m4b_collect_stub_vas(ir, tbl1, seen, acc):
@@ -3495,7 +3464,7 @@ def xa_m4b_pin_tramp_mask(cli_main_p, tbl):
 # and resolve against `tbl`, returning `((tramp-len tramp-sha256 stub-vas) . ref-m)`.
 # local
 def xa_m4b_pin_stubs(cli_main_p, rt_items, tbl, vbase, ref_m):
-    rt_kept = xa_m4b_rt_kept_map(rt_items, {})
+    rt_kept = xa_air_sroa_defs_dsts(rt_items, {})
     tramp_ir = xa_air_m4b_trampoline_ir_mask(xa_m4b_pin_tramp_mask(cli_main_p, tbl))
     stub_ir = xa_air_m4b_nonjit_stubs_ir(rt_kept)
     code0 = xa_elf_code_off()
@@ -3509,14 +3478,6 @@ def xa_m4b_pin_stubs(cli_main_p, rt_items, tbl, vbase, ref_m):
     s0 = xa_m4b_collect_stub_vas(tramp_ir, tbl1, {}, None)
     s1 = xa_m4b_collect_stub_vas(stub_ir, tbl1, {}, None)
     return cons([al_wrap((nth(0, sst1) - code0)), xa_m4b_sha256_hex(bs), xa_append_fast(s0, s1)], ref_m1)
-
-# Convert `(lbl . off)` pairs from `xa-rt-bss-split` into `(lbl off)` lists for S-expression serialization.
-# local
-def xa_m4b_bss_pairs_to_lists(ps, acc):
-    if (ps is None):
-        return reverse(acc)
-    else:
-        return xa_m4b_bss_pairs_to_lists(tail(ps), cons([head(head(ps)), tail(head(ps))], acc))
 
 # Validate that `ps` is a proper list of `(id . str)` pairs with non-negative integer ids and string values.
 # local
@@ -3553,16 +3514,6 @@ def xa_m4b_init_pairs_to_map(ps, m):
     else:
         return xa_m4b_init_pairs_to_map(tail(ps), map_put(m, tail(head(ps)), head(head(ps))))
 
-# True when `ufns` contains a verified user function with label `flbl`.
-# local
-def xa_m4b_ufn_has_p(ufns, flbl):
-    if (ufns is None):
-        return None
-    elif al_equal(nth(0, head(ufns)), flbl):
-        return True
-    else:
-        return xa_m4b_ufn_has_p(tail(ufns), flbl)
-
 # Regenerate `xa_init_program` bytes from validated `init-args` using the trusted init generator and resolve against `tbl`.
 # Returns `((init-va init-len init-sha256) . ref-m)`.
 # local
@@ -3585,7 +3536,7 @@ def xa_m4b_pin_init(init_args, ufns, o2_p, tbl, vbase, ref_m):
             stringp(top_fn) and
             ((has_top is None) or al_eq(has_top, True)))):
             raise RuntimeError("invalid init-args header fields")
-        elif (al_truthy(has_top) and (not al_truthy(xa_m4b_ufn_has_p(ufns, ("xfn_" + top_fn))))):
+        elif (al_truthy(has_top) and (not al_truthy(xa_air_attr_has_key_p(ufns, ("xfn_" + top_fn))))):
             raise RuntimeError(("init-args top-fn is not a verified user function: " + top_fn))
         elif (not (al_truthy(xa_m4b_init_pairs_ok_p(symord)) and
             al_truthy(xa_m4b_init_pairs_ok_p(bigord)) and
@@ -3665,7 +3616,7 @@ def xa_m4b_verify_grounding(req):
     rtdsz = head(tail(prd))
     rt_fb_objs = reverse(xa_m4b_data_objs_walk(head(prd), 0, datavaddr, None, 0, None))
     rt_bss_size = head(tail(rt_split))
-    rt_bss_lbls = xa_m4b_bss_pairs_to_lists(tail(tail(rt_split)), None)
+    rt_bss_lbls = xa_ffi_cb_params_2list(tail(tail(rt_split)), None)
     rt_fb_bytes = xa_chunks_to_bytes(reverse(xa_pass2_raw_loop(head(rt_split), 0, datavaddr, tbl, None)))
     rt_fb_sha = xa_m4b_sha256_hex(rt_fb_bytes)
     return [

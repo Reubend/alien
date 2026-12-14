@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 71 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 70 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_be_leaf_md_prefix_p/2, xa_be_leaf_md_lbl/2, xa_be_leaf_md_bodies/3, xa_be_leaf_md_until/4, xa_be_leaf_md_after/3, xa_be_x64_leaf_md_restores/2, xa_be_a64_leaf_md_restores/2, xa_be_x64_leaf_md_pushes/2, xa_be_a64_leaf_md_pairs/2, xa_be_leaf_md_desc/4, xa_be_leaf_md_has_lbl_p/3, xa_be_leaf_md_nth/2, xa_be_leaf_md_starts_p/2, xa_be_leaf_md_size/3, xa_be_leaf_md_ends/5, xa_be_leaf_md_npro/1, xa_be_leaf_md_epi_n/1, xa_be_leaf_md_epis/6, xa_be_leaf_md_slice/4, xa_be_leaf_md_off/2, xa_be_leaf_md_next/3, xa_be_leaf_md_x64_ends/6, xa_be_leaf_md_x64_pad/3, xa_be_leaf_md_record/7, xa_be_leaf_md_records/7, xa_be_leaf_md_text_len/1, xa_obj_leaf_attach/4, xa_be_leaf_md_set_nth/5, xa_obj_b_leaf_meta/1, xa_be_leaf_md_u/3, xa_be_leaf_md_u16s/2, xa_be_leaf_md_str/3, xa_be_leaf_md_pad4/2, xa_be_leaf_md_enc_rec/2, xa_be_leaf_md_enc_bytes/2, xa_be_leaf_md_enc_saves/2, xa_be_leaf_md_enc_epis/2, xa_be_leaf_md_encode/1, xa_be_leaf_md_enc_recs/2, xa_be_leaf_md_rd/3, xa_be_leaf_md_rd_loop/4, xa_be_leaf_md_decode/1, xa_be_leaf_md_dec_recs/4, xa_be_leaf_md_dec_bytes/4, xa_be_leaf_md_dec_u16s/4, xa_be_leaf_md_dec_saves/4, xa_be_leaf_md_dec_epis/5, xa_be_leaf_cfi_x64_dw/1, xa_be_leaf_cfi_uleb/2, xa_be_leaf_cfi_same/2, xa_be_leaf_cfi_off/3, xa_be_leaf_cfi_adv/4, xa_be_leaf_cfi_ops/1, xa_be_leaf_cfi_x64/1, xa_be_leaf_cfi_x64_dws/2, xa_be_leaf_cfi_x64_pushes/5, xa_be_leaf_cfi_x64_epis/4, xa_be_leaf_cfi_x64_pops/4, xa_be_leaf_md_drop/2, xa_be_leaf_cfi_a64/1, xa_be_leaf_cfi_a64_pairs/5, xa_be_leaf_cfi_a64_epis/4, xa_be_leaf_cfi_a64_lpairs/4, xa_be_leaf_cfi_funcs/3, xa_be_leaf_cfi_find/3, xa_be_leaf_cfi_guard_ops/1, xa_obj_leaf_elf_note/1, xa_obj_leaf_coff_dsecs/2, xa_be_leaf_elf_note_shdr/4, xa_be_leaf_drop_nils/2, xa_be_leaf_extra_recs/1]).
+-export([xa_be_leaf_md_prefix_p/2, xa_be_leaf_md_lbl/2, xa_be_leaf_md_bodies/3, xa_be_leaf_md_until/4, xa_be_leaf_md_after/3, xa_be_x64_leaf_md_restores/2, xa_be_a64_leaf_md_restores/2, xa_be_x64_leaf_md_pushes/2, xa_be_a64_leaf_md_pairs/2, xa_be_leaf_md_desc/4, xa_be_leaf_md_has_lbl_p/3, xa_be_leaf_md_nth/2, xa_be_leaf_md_starts_p/2, xa_be_leaf_md_size/3, xa_be_leaf_md_ends/5, xa_be_leaf_md_npro/1, xa_be_leaf_md_epi_n/1, xa_be_leaf_md_epis/6, xa_be_leaf_md_off/2, xa_be_leaf_md_next/3, xa_be_leaf_md_x64_ends/6, xa_be_leaf_md_x64_pad/3, xa_be_leaf_md_record/7, xa_be_leaf_md_records/7, xa_be_leaf_md_text_len/1, xa_obj_leaf_attach/4, xa_be_leaf_md_set_nth/5, xa_obj_b_leaf_meta/1, xa_be_leaf_md_u/3, xa_be_leaf_md_u16s/2, xa_be_leaf_md_str/3, xa_be_leaf_md_pad4/2, xa_be_leaf_md_enc_rec/2, xa_be_leaf_md_enc_bytes/2, xa_be_leaf_md_enc_saves/2, xa_be_leaf_md_enc_epis/2, xa_be_leaf_md_encode/1, xa_be_leaf_md_enc_recs/2, xa_be_leaf_md_rd/3, xa_be_leaf_md_rd_loop/4, xa_be_leaf_md_decode/1, xa_be_leaf_md_dec_recs/4, xa_be_leaf_md_dec_bytes/4, xa_be_leaf_md_dec_u16s/4, xa_be_leaf_md_dec_saves/4, xa_be_leaf_md_dec_epis/5, xa_be_leaf_cfi_x64_dw/1, xa_be_leaf_cfi_uleb/2, xa_be_leaf_cfi_same/2, xa_be_leaf_cfi_off/3, xa_be_leaf_cfi_adv/4, xa_be_leaf_cfi_ops/1, xa_be_leaf_cfi_x64/1, xa_be_leaf_cfi_x64_dws/2, xa_be_leaf_cfi_x64_pushes/5, xa_be_leaf_cfi_x64_epis/4, xa_be_leaf_cfi_x64_pops/4, xa_be_leaf_md_drop/2, xa_be_leaf_cfi_a64/1, xa_be_leaf_cfi_a64_pairs/5, xa_be_leaf_cfi_a64_epis/4, xa_be_leaf_cfi_a64_lpairs/4, xa_be_leaf_cfi_funcs/3, xa_be_leaf_cfi_find/3, xa_be_leaf_cfi_guard_ops/1, xa_obj_leaf_elf_note/1, xa_obj_leaf_coff_dsecs/2, xa_be_leaf_elf_note_shdr/4, xa_be_leaf_drop_nils/2, xa_be_leaf_extra_recs/1]).
 
 %% True when string s starts with prefix p.
 xa_be_leaf_md_prefix_p(S, P) ->
@@ -317,18 +317,11 @@ end),
                                 true -> al_at(Ends, al_wrap((al_wrap((I - M)) - 1)));
                                 false -> 0
                             end,
-                            xa_be_leaf_md_slice(Ends, al_wrap((I - M)), al_wrap((I + 1)), nil)
+                            xa_air_w13b_vec_to_list(Ends, al_wrap((I - M)), al_wrap((I + 1)), nil)
                         ], Acc)
                     );
                 false -> xa_be_leaf_md_epis(Code, Ends, al_wrap((I + 1)), D, Slow, Acc)
             end
-    end.
-
-%% Elements [i, j) of vector v as a list.
-xa_be_leaf_md_slice(V, I, J, Acc) ->
-    case (I >= J) of
-        true -> lists:reverse(Acc);
-        false -> xa_be_leaf_md_slice(V, al_wrap((I + 1)), J, al_cons(al_at(V, I), Acc))
     end.
 
 %% Offset of the text symbol named nm among ObjBundle symbol records defs, or -1.
@@ -468,7 +461,7 @@ xa_be_leaf_md_record(CSym, Insts, Defs, TextSz, Isa, Abi, Text) ->
                         Abi,
                         al_at(Dt, 1),
                         D,
-                        xa_be_leaf_md_slice(Ends, 0, xa_be_leaf_md_npro(D), nil),
+                        xa_air_w13b_vec_to_list(Ends, 0, xa_be_leaf_md_npro(D), nil),
                         case al_truthy(xa_be_leaf_desc_framed_p(D)) of
                             true -> xa_be_leaf_md_epis(Code, Ends, 0, D, xa_be_leaf_slow_lbl(CSym), nil);
                             false -> nil

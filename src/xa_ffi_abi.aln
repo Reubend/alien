@@ -100,13 +100,6 @@
 (def xa-ffi-list-len (xs)
   (xa-ffi-list-len-loop xs 0))
 
-;; Test whether string `s` appears in string list `xs`.
-(def xa-ffi-str-in-p (s xs)
-  (cond
-    ((null xs) nil)
-    ((equal s (car xs)) t)
-    (t (xa-ffi-str-in-p s (cdr xs)))))
-
 ;; Normalize an FFI type token to its ABI spelling, including `int` as an alias for `i64`.
 (def xa-ffi-type-tok (x)
   (let ((ty (cond
@@ -242,7 +235,7 @@
         (let* ((pnm (str (car p)))
                (raw-ty (nth 1 p)))
           (cond
-            ((xa-ffi-str-in-p pnm seen)
+            ((xa-air-dual-str-mem-p pnm seen)
              (error (cat "FFI error in " (cat ctx (cat ": duplicate parameter name " pnm)))))
             ((xa-ffi-raw-c-fn-form-p raw-ty)
              (cond
@@ -269,7 +262,7 @@
 ;; `let`, `quote`, `lambda`, `setq`, `while`, `def`, `defmacro`, `match`, `fn`, ...): such a form is dispatched before
 ;; any call, so an extern-c binding of that name could never be called.
 (def xa-ffi-special-form-name-p (low)
-  (xa-ffi-str-in-p low
+  (xa-air-dual-str-mem-p low
     (list "quote" "quasiquote" "unquote" "unquote-splicing" "if" "cond" "case" "match" "recv-match" "let" "let*"
           "par-let" "mv-let" "bind" "lambda" "fn" "progn" "and" "or" "def" "def-" "defun" "defun-local" "defmacro"
           "struct" "defstruct" "data" "module" "import" "export" "setq" "defvar" "while" "with-arena" "catch-return"
@@ -516,7 +509,7 @@
 
 ;; Test whether s is a core libc/libm/loader symbol that a library export must never interpose process-wide.
 (def xa-ffi-libc-reserved-p (s)
-  (xa-ffi-str-in-p s
+  (xa-air-dual-str-mem-p s
     (list "malloc" "free" "calloc" "realloc" "reallocarray" "posix_memalign" "aligned_alloc" "memalign"
           "valloc" "pvalloc" "malloc_usable_size" "memcpy" "memmove" "memset" "memcmp" "memchr"
           "strlen" "strnlen" "strcmp" "strncmp" "strcpy" "strncpy" "strcat" "strdup" "strndup"
@@ -537,7 +530,7 @@
       ((and (fx>= (len s) 2) (fx= (at s 0) 95) (fx>= (at s 1) 65) (fx<= (at s 1) 90))
        "a reserved C identifier (leading _ and an uppercase letter)")
       ((and (fx>= (len s) 8) (equal (sub s 0 8) "pthread_")) "the pthread namespace the runtime imports")
-      ((xa-ffi-str-in-p s pal-imports) "a libc/libSystem symbol the Alien runtime imports")
+      ((xa-air-dual-str-mem-p s pal-imports) "a libc/libSystem symbol the Alien runtime imports")
       ((xa-ffi-libc-reserved-p s) "a core libc/loader symbol (a global definition would interpose it)")
       ((and (fx>= (len s) 1) (fx= (at s 0) 95) (not (equal s "_start")))
        "a reserved C file-scope identifier (leading _)")
@@ -611,7 +604,7 @@
 
 ;; Return true when object-CLI flag `a` consumes a following value argument after `--`.
 (def xa-ffi-cli-obj-val-flag-p (a)
-  (xa-ffi-str-in-p a
+  (xa-air-dual-str-mem-p a
     (list "--target" "--out-obj" "--gc-size" "--lib-prefix" "--emit-header" "--emit-modulemap"
           "--minos" "--sdk-version" "--caps" "--file" "--aln-manifest" "--wasm-min-pages" "--wasm-max-pages" "--wasm-stack-size"
           "--debug-comp-dir" "--debug-src" "--debug-rt" "--debug-rt-root")))
@@ -836,12 +829,6 @@
           (error (cat "FFI error: invalid ffi-callback return type " rty))
           (list 'ffi-callback afn ps rty))))))
 
-;; Push elements of proper list `xs` onto worklist `stk` in left-to-right evaluation order.
-(def xa-ffi-push-list-ltr (xs stk)
-  (if (null xs)
-    stk
-    (xa-ffi-push-list-ltr (cdr xs) (cons (car xs) stk))))
-
 ;; Push every element (including an improper dotted tail) of `xs` onto worklist `stk`.
 (def xa-ffi-push-any (xs stk)
   (cond
@@ -928,11 +915,7 @@
 
 ;; Rebuild proper list `xs` with improper dotted tail `tl` (used for dotted forms during callback rewriting).
 (def xa-ffi-append-tail (xs tl)
-  (if (null xs) tl (xa-ffi-append-tail-loop (reverse xs) tl)))
-
-;; Tail-recursively cons reversed elements `rxs` onto tail `acc`.
-(def xa-ffi-append-tail-loop (rxs acc)
-  (if (null rxs) acc (xa-ffi-append-tail-loop (cdr rxs) (cons (car rxs) acc))))
+  (if (null xs) tl (xa-obj-wasm-bs (reverse xs) tl)))
 
 ;; Rewrite all raw `(ffi-callback ...)` forms in expression list `body`; returns `(new-body . target-fn-names)`.
 (def xa-ffi-cb-rewrite-body (body)
@@ -967,7 +950,7 @@
 
 ;; Push all elements (and any dotted tail) of `xs` onto `stk` so they pop in left-to-right order.
 (def xa-ffi-push-any-ltr (xs stk)
-  (xa-ffi-push-list-ltr (xa-ffi-push-any xs nil) stk))
+  (xa-obj-wasm-bs (xa-ffi-push-any xs nil) stk))
 
 ;; Collect expression roots from all compiled functions in `funord` followed by top-level forms `tops`.
 (def xa-ffi-cmod-all-exprs-loop (names funs acc)
@@ -977,14 +960,14 @@
       (if (null hit)
         (xa-ffi-cmod-all-exprs-loop (cdr names) funs acc)
         (xa-ffi-cmod-all-exprs-loop (cdr names) funs
-          (xa-ffi-push-list-ltr (nth 3 (cdr hit)) acc))))))
+          (xa-obj-wasm-bs (nth 3 (cdr hit)) acc))))))
 
 ;; Collect `(descs . key-to-label-map)` deterministically across all functions and top-level forms in `cmod`.
 (def xa-ffi-collect-callbacks-full (cmod)
   (if (or (null cmod) (null (xa-ffi-cmod-cb-used-p cmod)))
     (cons nil (map))
     (let* ((fexprs (xa-ffi-cmod-all-exprs-loop (xa-cmod-xcmfunord cmod) (xa-cmod-xcmfuns cmod) nil))
-           (all-rev (xa-ffi-push-list-ltr (xa-cmod-xcmtops cmod) fexprs))
+           (all-rev (xa-obj-wasm-bs (xa-cmod-xcmtops cmod) fexprs))
            (stk0 (reverse all-rev)))
       (xa-ffi-collect-cbs-loop stk0 (map) 0 nil))))
 
@@ -1394,7 +1377,7 @@
 
 ;; Recognize C/C++ keywords, predefined tokens and names supplied by the header's standard includes.
 (def xa-ffi-c-keyword-p (s)
-  (xa-ffi-str-in-p s
+  (xa-air-dual-str-mem-p s
     (list "auto" "break" "case" "char" "const" "continue" "default" "do" "double" "else"
           "enum" "extern" "float" "for" "goto" "if" "inline" "int" "long" "register"
           "restrict" "return" "short" "signed" "sizeof" "static" "struct" "switch"
@@ -1412,7 +1395,7 @@
 ;; Recognize stdint typedef families without blocking unrelated private identifiers ending in `_t`.
 (def xa-ffi-c-stdint-name-p (s)
   (let ((p (xa-ffi-internal-sym-prefix s (list "uint_fast" "int_fast" "uint_least" "int_least" "uint" "int"))))
-    (and p (xa-ffi-str-in-p (sub s (len p) (len s)) (list "8_t" "16_t" "32_t" "64_t")))))
+    (and p (xa-air-dual-str-mem-p (sub s (len p) (len s)) (list "8_t" "16_t" "32_t" "64_t")))))
 
 ;; Reject implementation-reserved names, header typedefs/macros (`ExtBytesRegistry`, `EXT_BYTES_*`), and standard macros.
 (def xa-ffi-c-header-reserved-p (s)
@@ -1474,15 +1457,9 @@
         "void *"))
     (xa-ffi-type-to-c99 ty)))
 
-;; Collect all callback typedef names recorded in `cb-map` into a set so parameter names never shadow typedefs.
-(def- xa-ffi-cb-typedef-set-loop (ks cb-map acc)
-  (if (null ks)
-    acc
-    (xa-ffi-cb-typedef-set-loop (cdr ks) cb-map (put acc (get cb-map (car ks)) t))))
-
 ;; Build a lookup set of emitted callback typedef names from `cb-map` (empty map when `cb-map` is nil).
 (def- xa-ffi-cb-typedef-set (cb-map)
-  (if (null cb-map) (map) (xa-ffi-cb-typedef-set-loop (map-keys cb-map) cb-map (map))))
+  (if (null cb-map) (map) (xa-obj-wasm-pp-aliased-srcs (map-keys cb-map) cb-map (map))))
 
 ;; Format a typed FFI parameter list into a C99 parameter list string (emitting `"void"` when empty), resolving `c-fn` via `cb-map`.
 (def xa-ffi-c99-params-loop-cb (ps idx seen cb-map acc)
@@ -1858,7 +1835,7 @@
 ;; Return true when `mod-name` is a valid C identifier and not a reserved Clang/Swift modulemap directive keyword.
 (def xa-ffi-modulemap-name-valid-p (mod-name)
   (and (xa-ffi-c-ident-p mod-name)
-       (not (xa-ffi-str-in-p mod-name
+       (not (xa-air-dual-str-mem-p mod-name
               (list "module" "explicit" "framework" "extern" "export" "export_as" "use" "requires"
                     "header" "umbrella" "textual" "private" "exclude" "link" "config_macros" "conflict")))))
 
@@ -1927,7 +1904,7 @@
     (t (xa-ffi-cstr-facts-str-p (cdr facts)))))
 
 ;; Extract SSA variable name from operand `o`, or nil.
-(def- xa-ffi-cstr-op-var (o)
+(def xa-ffi-cstr-op-var (o)
   (if (and (pairp o) (eq (car o) 'var)) (nth 1 o) nil))
 
 ;; Extract integer immediate value from operand `o`, or nil.
@@ -2402,12 +2379,8 @@
       ((fx<= fuel 0) (map))
       (t (xa-ffi-cstr-fn-fix-all order summaries (car r) (fx- fuel 1))))))
 
-;; Seed `fn-fm` with `t` for every function label in `order`.
-(def- xa-ffi-cstr-init-fn-fm (order m)
-  (if (null order) m (xa-ffi-cstr-init-fn-fm (cdr order) (put m (car order) t))))
-
 ;; Collect direct callee labels from call-site list `ucalls`.
-(def- xa-ffi-cstr-uc-lbls (ucalls acc)
+(def xa-ffi-cstr-uc-lbls (ucalls acc)
   (if (null ucalls) acc (xa-ffi-cstr-uc-lbls (cdr ucalls) (cons (nth 0 (car ucalls)) acc))))
 
 ;; Report whether `target` is reachable from `wl` along call graph `cg` (all tail and non-tail edges).
@@ -2466,5 +2439,5 @@
           ((not (xa-ffi-cstr-cg-acyclic-p order cg)) nil)
           ((not (xa-ffi-cstr-ret-fix-p ret-ty)) (list order has-lit rcalled))
           (t
-           (let ((fn-fm (xa-ffi-cstr-fn-fix-all order sums (xa-ffi-cstr-init-fn-fm order (map)) (fx+ (xa-list-len order) 2))))
+           (let ((fn-fm (xa-ffi-cstr-fn-fix-all order sums (xa-obj-x64-str-set order (map)) (fx+ (xa-list-len order) 2))))
              (if (get fn-fm flbl) (list order has-lit rcalled) nil))))))))

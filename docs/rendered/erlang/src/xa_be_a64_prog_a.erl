@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 63 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 62 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_be_a64_cmod_set_data/2, xa_be_a64_cmod_reset_code/1, xa_be_a64_x86data_to_a64_loop/2, xa_be_a64_flatten_irs/2, xa_be_a64_rt_str_data/2, xa_be_a64_rt_cstr_data/2, xa_be_a64_rt_packed_cstr_data/2, xa_be_a64_rt_bclo_data_loop/4, xa_be_a64_rt_data_strs/0, xa_be_a64_rt_data_globals_base_tgt/2, xa_be_a64_rt_jsym_strs_loop/3, xa_be_a64_rt_jsym_ents_loop/3, xa_be_a64_rt_jit_symtab_data/1, xa_be_a64_rt_data_for_opts_tgt/4, xa_be_a64_rt_data_for_opts/2, xa_be_a64_rt_data_pal/1, xa_be_a64_rt_data_for/1, xa_be_a64_tramp_start_ir/0, xa_be_a64_tramp_start_ir_opts_dd/2, xa_be_a64_tramp_start_ir_opts/1, xa_be_a64_tramp_core_ir/0, xa_be_a64_tramp_try_ir/0, xa_be_a64_tramp_try_ir_opts/1, xa_be_a64_tramp_try_ffi_unwind/0, xa_be_a64_tramp_try_ir_a/0, xa_be_a64_tramp_try_ir_b/0, xa_be_a64_tramp_try_ir_c/0, xa_be_a64_tramp_sb_raw_ir/4, xa_be_a64_tramp_sb_ir_opts_cpu/3, xa_be_a64_tramp_sb_ir_opts/2]).
+-export([xa_be_a64_cmod_set_data/2, xa_be_a64_cmod_reset_code/1, xa_be_a64_x86data_to_a64_loop/2, xa_be_a64_rt_str_data/2, xa_be_a64_rt_cstr_data/2, xa_be_a64_rt_packed_cstr_data/2, xa_be_a64_rt_bclo_data_loop/4, xa_be_a64_rt_data_strs/0, xa_be_a64_rt_data_globals_base_tgt/2, xa_be_a64_rt_jsym_strs_loop/3, xa_be_a64_rt_jsym_ents_loop/3, xa_be_a64_rt_jit_symtab_data/1, xa_be_a64_rt_data_for_opts_tgt/4, xa_be_a64_rt_data_for_opts/2, xa_be_a64_rt_data_pal/1, xa_be_a64_rt_data_for/1, xa_be_a64_tramp_start_ir/0, xa_be_a64_tramp_start_ir_opts_dd/2, xa_be_a64_tramp_start_ir_opts/1, xa_be_a64_tramp_core_ir/0, xa_be_a64_tramp_try_ir/0, xa_be_a64_tramp_try_ir_opts/1, xa_be_a64_tramp_try_ffi_unwind/0, xa_be_a64_tramp_try_ir_a/0, xa_be_a64_tramp_try_ir_b/0, xa_be_a64_tramp_try_ir_c/0, xa_be_a64_tramp_sb_raw_ir/4, xa_be_a64_tramp_sb_ir_opts_cpu/3, xa_be_a64_tramp_sb_ir_opts/2]).
 
 %% Update cmod :data slot (index 16) cleanly without forward macro xa-cmod-upd
 xa_be_a64_cmod_set_data(Mod, Dacc) ->
@@ -35,13 +35,6 @@ xa_be_a64_x86data_to_a64_loop(Xs, Acc) ->
                 false -> F
             end,
             xa_be_a64_x86data_to_a64_loop(al_cdr(Xs), al_cons(Nf, Acc))
-    end.
-
-%% Concatenate a list of IR instruction lists in reverse accumulator order.
-xa_be_a64_flatten_irs(Irs, Acc) ->
-    case (Irs =:= nil orelse Irs =:= []) of
-        true -> Acc;
-        false -> xa_be_a64_flatten_irs(al_cdr(Irs), xa_rev_prepend(al_car(Irs), Acc))
     end.
 
 %% Build static AArch64 data forms for an Alien heap-formatted string object (header + len + bytes + 8B pad).
@@ -94,7 +87,7 @@ xa_be_a64_rt_bclo_data_loop(Refs, BcloTbl, Seen, Acc) ->
 
 %% Emit static runtime error messages, CLI flag strings, and benchmark/GC-stats formatting labels.
 xa_be_a64_rt_data_strs() ->
-    lists:reverse(xa_be_a64_flatten_irs(
+    lists:reverse(xa_air_rt_pal_concat_rev(
     [
         xa_be_a64_rt_str_data("a64_d_msg_bad_try", "xa-try expects a 0-arg function\n"),
         xa_be_a64_rt_str_data("a64_d_msg_sb_try", "xa-try is not available inside a sandbox"),

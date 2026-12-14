@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 40 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 39 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_gtyp_eff_claim_neg_p/2, xa_gtyp_any_claim_push/3, xa_gtyp_any_claim_pair_bad_p/3, xa_gtyp_eff_cast_bad_at_p/3, xa_gtyp_claim_any_args_bad_p/6, xa_gtyp_inv_args_claim_ok_p/5, xa_gtyp_tvar_push_map/3, xa_gtyp_eff_claim_either_p/2, xa_gtyp_arg_skip_p/3, xa_gtyp_erase_neg_p/2, xa_gtyp_erase_neg_args_p/5, xa_gtyp_any_neg_p/2, xa_gtyp_join_keep_neg/4, xa_gtyp_join_top_keep_neg/3, xa_gtyp_vecref_neg_chk/5, xa_gtyp_nom_at_type/5, xa_gtyp_adt_held_slots/5, xa_gtyp_chk_apply_unk_callee/6, xa_gtyp_any_params/2, xa_gtyp_join_ea/3, xa_gtyp_join_any_claim/3, xa_gtyp_join_any_keep/2, xa_gtyp_fold_unk_join/3, xa_gtyp_tp_fn_neg_chk/4, xa_gtyp_or_refine_mem/3, xa_gtyp_gen_pred_call_p/3, xa_gtyp_chk_any_args/4, xa_gtyp_chk_any_args_loop/4, xa_gtyp_ea_p/1, xa_gtyp_ja_p/1, xa_gtyp_ja_add/2, xa_gtyp_ja_add_list/2, xa_gtyp_mk_ja/1, xa_gtyp_ja_deep_lim/0, xa_gtyp_sexp_n/3, xa_gtyp_ja_strip_nil/1, xa_gtyp_join_ja/3, xa_gtyp_narrow_ja_pred/5]).
+-export([xa_gtyp_eff_claim_neg_p/2, xa_gtyp_any_claim_push/3, xa_gtyp_any_claim_pair_bad_p/3, xa_gtyp_eff_cast_bad_at_p/3, xa_gtyp_claim_any_args_bad_p/6, xa_gtyp_inv_args_claim_ok_p/5, xa_gtyp_tvar_push_map/3, xa_gtyp_eff_claim_either_p/2, xa_gtyp_arg_skip_p/3, xa_gtyp_erase_neg_p/2, xa_gtyp_erase_neg_args_p/5, xa_gtyp_any_neg_p/2, xa_gtyp_join_keep_neg/4, xa_gtyp_join_top_keep_neg/3, xa_gtyp_vecref_neg_chk/5, xa_gtyp_nom_at_type/5, xa_gtyp_adt_held_slots/5, xa_gtyp_chk_apply_unk_callee/6, xa_gtyp_join_ea/3, xa_gtyp_join_any_claim/3, xa_gtyp_join_any_keep/2, xa_gtyp_fold_unk_join/3, xa_gtyp_tp_fn_neg_chk/4, xa_gtyp_or_refine_mem/3, xa_gtyp_gen_pred_call_p/3, xa_gtyp_chk_any_args/4, xa_gtyp_chk_any_args_loop/4, xa_gtyp_ea_p/1, xa_gtyp_ja_p/1, xa_gtyp_ja_add/2, xa_gtyp_ja_add_list/2, xa_gtyp_mk_ja/1, xa_gtyp_ja_deep_lim/0, xa_gtyp_sexp_n/3, xa_gtyp_drop_nil_loop/2, xa_gtyp_ja_strip_nil/1, xa_gtyp_join_ja/3, xa_gtyp_narrow_ja_pred/5]).
 
 %% True when `t0` claims in the NEGATIVE reading: its holder must SUPPLY a value carrying a definite effect contract, so letting it flow into `any` or a bare `fn` hands that obligation to code nothing checks. A bare
 %% nominal name claims through the negative table (`xa-gtyp-nom-negclaim-p`).
@@ -304,7 +304,7 @@ xa_gtyp_chk_apply_unk_callee(Hn, ArgVals, ArgsOrig, Env, State, Dyn) ->
                 true -> al_car(lists:reverse(ArgsOrig));
                 false -> nil
             end,
-            N = (xa_list_len(ArgVals) + case ((is_list(Lo) andalso Lo =/= []) andalso al_truthy(xa_proper_list_p(Lo))) of
+            N = (xa_list_len(ArgVals) + case ((is_list(Lo) andalso Lo =/= []) andalso al_truthy(xa_asm_proper_list_p(Lo))) of
     true -> xa_list_len(Lo);
     false -> 1
 end),
@@ -315,19 +315,12 @@ end),
                     true -> al_cdr(ArgsOrig);
                     false -> nil
                 end,
-                xa_gtyp_any_params(N, nil),
+                xa_mac_mk_nils(N, nil),
                 Env,
                 State,
                 Dyn
             );
         false -> Dyn
-    end.
-
-%% `n` parameters of unknown type (`any`), as a parameter type list.
-xa_gtyp_any_params(N, Acc) ->
-    case (N =< 0) of
-        true -> Acc;
-        false -> xa_gtyp_any_params((N - 1), al_cons(nil, Acc))
     end.
 
 %% Join of an explicit user-written `any` (`("ea")`) with the other branch's type: keeps the claiming side when it owes
@@ -509,7 +502,7 @@ xa_gtyp_ja_p(Tp) ->
 xa_gtyp_ja_add_nil(Acc) ->
     case ((Acc =:= ea) orelse (Acc =:= any) orelse (Acc =:= over)) of
         true -> Acc;
-        false -> case al_truthy(xa_gtyp_or_member_p("nil", al_car(Acc))) of
+        false -> case al_truthy(xa_air_h2l_bce_mem_p("nil", al_car(Acc))) of
             true -> Acc;
             false -> al_cons(al_cons("nil", al_car(Acc)), al_cdr(Acc))
         end
@@ -539,7 +532,7 @@ xa_gtyp_ja_add(M, Acc) ->
                                     true -> xa_gtyp_ja_add(al_nth(1, M), xa_gtyp_ja_add_nil(Acc));
                                     false -> case ((is_list(M) andalso M =/= []) andalso (al_car(M) =:= "or")) of
                                         true -> xa_gtyp_ja_add_list(al_nth(1, M), Acc);
-                                        false -> case al_truthy(xa_gtyp_or_member_p(M, al_car(Acc))) of
+                                        false -> case al_truthy(xa_air_h2l_bce_mem_p(M, al_car(Acc))) of
                                             true -> Acc;
                                             false -> case (M =:= "nil") of
                                                 true -> al_cons(al_cons("nil", al_car(Acc)), al_cdr(Acc));
@@ -607,7 +600,6 @@ xa_gtyp_sexp_n(Stk, N, Lim) ->
     end.
 
 %% Drops `"nil"` entries from a member list tail-recursively.
-% local
 xa_gtyp_drop_nil_loop(Ms, Acc) ->
     case (Ms =:= nil orelse Ms =:= []) of
         true -> lists:reverse(Acc);

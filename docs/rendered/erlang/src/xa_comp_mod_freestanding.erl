@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 195 fns, 0 structs | 8 effectful]
+% [Alien pure view (erlang) | 185 fns, 0 structs | 8 effectful]
 -module(alien_mod).
 -export([xa_fs_argv_freestanding_p/1, xa_fs_audit_lmod/5, xa_fs_audit_mir/7, xa_fs_compile_cli/1]).
 
@@ -416,22 +416,6 @@ xa_fs_norm_segs(Segs, Acc) ->
             end
     end.
 
-%% Find the last `/` index in `s`, or `-1` if absent.
-% local
-xa_fs_last_slash(S, I, Last) ->
-    case (I >= al_len(S)) of
-        true -> Last;
-        false ->
-            xa_fs_last_slash(
-                S,
-                al_wrap((I + 1)),
-                case (al_at(S, I) =:= 47) of
-                    true -> I;
-                    false -> Last
-                end
-            )
-    end.
-
 %% Try to resolve symlink target of `p` via `sys-readlink` up to `fuel` hops, returning normalized path.
 % local
 % !caps: (!fs-ro !try)
@@ -450,7 +434,7 @@ xa_fs_resolve_link(P, Fuel) ->
                     Abs = case (al_at(Tgt, 0) =:= 47) of
                         true -> Tgt;
                         false ->
-                            Sl = xa_fs_last_slash(P, 0, -1),
+                            Sl = xa_obj_last_slash_loop(P, 0, -1),
                             (case (Sl =< 0) of
     true -> "/";
     false -> al_sub(P, 0, Sl)
@@ -470,7 +454,7 @@ xa_fs_canon_path(P, Cwd) ->
         false -> (Cwd ++ ("/" ++ P))
     end,
     Norm = xa_fs_norm_segs(xa_fs_split_byte(Abs, 47, true), nil),
-    Sl = xa_fs_last_slash(Norm, 0, -1),
+    Sl = xa_obj_last_slash_loop(Norm, 0, -1),
     Dir = case (Sl =< 0) of
         true -> "/";
         false -> al_sub(Norm, 0, Sl)
@@ -547,14 +531,6 @@ xa_fs_qdef_append_args(Args, Acc) ->
             end
     end.
 
-%% Push `(name . (depth . vis))` worklist entries in reverse so they pop in exact argument order.
-% local
-xa_fs_qdef_push_work(Names, Depth, Vis, Stk) ->
-    case (Names =:= nil orelse Names =:= []) of
-        true -> Stk;
-        false -> xa_fs_qdef_push_work(al_cdr(Names), Depth, Vis, al_cons([al_car(Names), Depth, Vis], Stk))
-    end.
-
 %% Resolve `--quoted-def` names via closed 2-shape syntactic extraction (depth <= 16, expanded forms <= 4096).
 % local
 xa_fs_extract_qdefs_loop(Stk, Dm, Dups, Cnt, Acc) ->
@@ -609,7 +585,7 @@ xa_fs_extract_qdefs_loop(Stk, Dm, Dups, Cnt, Acc) ->
                                                 true -> error("freestanding: --quoted-def expansion budget exceeded (4096)");
                                                 false ->
                                                     xa_fs_extract_qdefs_loop(
-                                                        xa_fs_qdef_push_work(lists:reverse(Subs), al_wrap((Depth + 1)), al_put(Vis, Nm, true), Rest),
+                                                        xa_pure_push_items(lists:reverse(Subs), al_wrap((Depth + 1)), al_put(Vis, Nm, true), Rest),
                                                         Dm,
                                                         Dups,
                                                         Ncnt_1,
@@ -631,7 +607,7 @@ xa_fs_extract_qdefs_loop(Stk, Dm, Dups, Cnt, Acc) ->
 % local
 xa_fs_extract_qdefs(AllForms, Qnames) ->
     Ix = xa_fs_index_defs(AllForms, #{}, #{}),
-    Stk = xa_fs_qdef_push_work(lists:reverse(Qnames), 0, #{}, nil),
+    Stk = xa_pure_push_items(lists:reverse(Qnames), 0, #{}, nil),
     xa_fs_extract_qdefs_loop(Stk, al_car(Ix), al_cdr(Ix), 0, nil).
 
 %% Iterative worklist scan rejecting `(popcnt ...)` unless `allow-fp-simd` is true and leaf is non-ISR.
@@ -1248,14 +1224,6 @@ xa_fs_x64_isr_epi_restores(RevPrev, SeenPop, SeenMov, Rm) ->
             end
     end.
 
-%% Build set of saved byte offsets from `saved-m` (`reg -> off`) for ISR body save-slot write protection.
-% local
-xa_fs_saved_off_set(Ks, SavedM, Acc) ->
-    case (Ks =:= nil orelse Ks =:= []) of
-        true -> Acc;
-        false -> xa_fs_saved_off_set(al_cdr(Ks), SavedM, al_put(Acc, maps:get(al_car(Ks), SavedM, nil), true))
-    end.
-
 %% True when x86-64 instruction `ins` writes memory through `rbp` (reg 5) at offset `off` in `soff-m` (or indexed `rbp`).
 % local
 xa_fs_x64_clobbers_slot_p(Ins, SoffM) ->
@@ -1492,7 +1460,7 @@ xa_fs_audit_x64_mir(Irs, Leaves, CallM, AllowPriv, AllowFp, ExtTrapP) ->
                 false -> #{}
             end,
             SoffM = case al_truthy(IsrP) of
-                true -> xa_fs_saved_off_set(maps:keys(SavedM), SavedM, #{});
+                true -> xa_obj_wasm_pp_aliased_srcs(maps:keys(SavedM), SavedM, #{});
                 false -> #{}
             end,
             BodyXs = case al_truthy(IsrP) of
@@ -1588,22 +1556,6 @@ xa_fs_a64_priv_ok_p(Ins) ->
         _ -> nil
     end.
 
-%% Collect local label definitions `(lbl L)` inside one AArch64 leaf IR list.
-% local
-xa_fs_a64_local_lbls(Xs, M) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> M;
-        false ->
-            Ins = al_car(Xs),
-            xa_fs_a64_local_lbls(
-                al_cdr(Xs),
-                case ((is_list(Ins) andalso Ins =/= []) andalso (al_car(Ins) =:= lbl)) of
-                    true -> al_put(M, al_nth(1, Ins), true);
-                    false -> M
-                end
-            )
-    end.
-
 %% Return list of GPR register numbers touched by AArch64 instruction `ins` (excluding immediates/labels/FP regs).
 % local
 xa_fs_a64_gpr_ops(Ins) ->
@@ -1629,17 +1581,6 @@ xa_fs_a64_def_gprs(Ins) ->
         AlCase_4 when AlCase_4 =:= 'casal-x'; AlCase_4 =:= 'casal-w'; AlCase_4 =:= 'casal-h'; AlCase_4 =:= 'casal-b' -> [al_nth(1, Ins)];
         AlCase_5 when AlCase_5 =:= 'ldaddal-x'; AlCase_5 =:= 'ldaddal-w'; AlCase_5 =:= 'ldaddal-h'; AlCase_5 =:= 'ldaddal-b'; AlCase_5 =:= 'swpal-x'; AlCase_5 =:= 'swpal-w'; AlCase_5 =:= 'swpal-h'; AlCase_5 =:= 'swpal-b'; AlCase_5 =:= 'ldsetal-x'; AlCase_5 =:= 'ldsetal-w'; AlCase_5 =:= 'ldclral-x'; AlCase_5 =:= 'ldclral-w' -> [al_nth(2, Ins)];
         _ -> [al_nth(1, Ins)]
-    end.
-
-%% True when any integer in `rs` equals `target-r`.
-% local
-xa_fs_int_in_p(Rs, TargetR) ->
-    case (Rs =:= nil orelse Rs =:= []) of
-        true -> nil;
-        false -> case (al_car(Rs) =:= TargetR) of
-            true -> true;
-            false -> xa_fs_int_in_p(al_cdr(Rs), TargetR)
-        end
     end.
 
 %% Add register numbers `rs` (0..30) into 31-bit bitmask `acc`.
@@ -1882,11 +1823,11 @@ xa_fs_audit_a64_fn_loop(Xs, FnNm, LocM, CallM, IsrP, AllowPriv, AllowFp, ExtTrap
                 end
             end,
             Gops = xa_fs_a64_gpr_ops(Ins),
-            _X28 = case al_truthy(xa_fs_int_in_p(Gops, 28)) of
+            _X28 = case al_truthy(xa_tgt_impl_has_p(Gops, 28)) of
                 true -> error(("freestanding MIR audit: TC register x28 forbidden in " ++ FnNm));
                 false -> true
             end,
-            _X18 = case (al_truthy(IsrP) andalso al_truthy(xa_fs_int_in_p(Gops, 18))) of
+            _X18 = case (al_truthy(IsrP) andalso al_truthy(xa_tgt_impl_has_p(Gops, 18))) of
                 true -> error(("freestanding MIR audit: x18 forbidden in (attrs isr) leaf " ++ FnNm));
                 false -> true
             end,
@@ -1998,7 +1939,7 @@ xa_fs_audit_a64_mir(Irs, Leaves, CallM, AllowPriv, AllowFp, ExtTrapP) ->
                 true -> true;
                 false -> error(("freestanding MIR audit: AArch64 leaf entry label mismatch for " ++ FnNm))
             end,
-            LocM = xa_fs_a64_local_lbls(Ir, #{}),
+            LocM = xa_obj_a64_label_set(Ir, #{}),
             Pro = case al_truthy(IsrP) of
                 true -> xa_fs_a64_isr_pro(Ir, #{}, 0);
                 false -> nil
@@ -2008,7 +1949,7 @@ xa_fs_audit_a64_mir(Irs, Leaves, CallM, AllowPriv, AllowFp, ExtTrapP) ->
                 false -> #{}
             end,
             SoffM = case al_truthy(IsrP) of
-                true -> xa_fs_saved_off_set(maps:keys(SavedM), SavedM, #{});
+                true -> xa_obj_wasm_pp_aliased_srcs(maps:keys(SavedM), SavedM, #{});
                 false -> #{}
             end,
             BodyXs = case al_truthy(IsrP) of
@@ -2591,28 +2532,12 @@ xa_fs_x64_merge_dup_rets(Xs, DupM, PrevTerm, Acc) ->
             end
     end.
 
-%% Find the maximum integer local label in `xs` (so synthetic labels for fallthrough return-stub merging never collide).
-% local
-xa_fs_x64_max_lbl(Xs, Mx) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> Mx;
-        false ->
-            Ins = al_car(Xs),
-            xa_fs_x64_max_lbl(
-                al_cdr(Xs),
-                case ((al_car(Ins) =:= 0) andalso is_number(al_nth(1, Ins)) andalso (al_nth(1, Ins) > Mx)) of
-                    true -> al_nth(1, Ins);
-                    false -> Mx
-                end
-            )
-    end.
-
 %% Find the maximum integer local label across all x86-64 leaf IR lists in `irs`.
 % local
 xa_fs_x64_max_lbl_all(Irs, Mx) ->
     case (Irs =:= nil orelse Irs =:= []) of
         true -> Mx;
-        false -> xa_fs_x64_max_lbl_all(al_cdr(Irs), xa_fs_x64_max_lbl(al_car(Irs), Mx))
+        false -> xa_fs_x64_max_lbl_all(al_cdr(Irs), xa_be_x64_sp_max_lbl(al_car(Irs), Mx))
     end.
 
 %% Insert synthetic labels before unlabeled 1..3-instruction fallthrough return stubs after conditional branches
@@ -3740,21 +3665,10 @@ xa_fs_build_elf(IsX64, CodeBytes, Layout, OobOff, LeafAlign, Base, Phys, EntryOf
         ]
     ).
 
-%% True when string `s` appears in string list `xs`.
-% local
-xa_fs_str_in_p(S, Xs) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> nil;
-        false -> case (S =:= al_car(Xs)) of
-            true -> true;
-            false -> xa_fs_str_in_p(S, al_cdr(Xs))
-        end
-    end.
-
 %% True when `s` is a C99 or C++20 reserved keyword.
 % local
 xa_fs_c_keyword_p(S) ->
-    xa_fs_str_in_p(
+    xa_air_dual_str_mem_p(
         S,
         [
             "alignas",
@@ -3861,7 +3775,7 @@ xa_fs_c_keyword_p(S) ->
 %% True when `s` collides with a standard `<stdint.h>` typedef or macro name.
 % local
 xa_fs_stdint_ident_p(S) ->
-    xa_fs_str_in_p(
+    xa_air_dual_str_mem_p(
         S,
         [
             "int8_t",
@@ -4033,7 +3947,7 @@ xa_fs_guard_tok_loop(S, I, N, PrevUs, Acc) ->
 %% Derive header include guard `ALIEN_S_<GUARD>_H` from header output path `hdr-path`.
 % local
 xa_fs_header_guard(HdrPath) ->
-    Sl = xa_fs_last_slash(HdrPath, 0, -1),
+    Sl = xa_obj_last_slash_loop(HdrPath, 0, -1),
     Base = case (Sl < 0) of
         true -> HdrPath;
         false -> al_sub(HdrPath, al_wrap((Sl + 1)), al_len(HdrPath))
@@ -4504,7 +4418,7 @@ xa_fs_build_mir(Isa, Prepped, Leaves, Lfuncs) ->
             bytes_concat(
                 [
                     "(xa-air-mir-dump \"x64-alien-s\" nil nil\n(\n",
-                    xa_fs_mir_x64_entries(Prepped, Leaves, xa_fs_build_leaf_set(Leaves, #{}), nil),
+                    xa_fs_mir_x64_entries(Prepped, Leaves, xa_air_sroa_defs_dsts(Leaves, #{}), nil),
                     "))\n"
                 ]
             );
@@ -4545,20 +4459,12 @@ xa_fs_stage_files(Outputs, Ts, Idx, Staged) ->
             case ((is_tuple(R) andalso element(1, R) =:= al_vec) andalso (al_at(R, 0) =:= ok)) of
                 true -> xa_fs_stage_files(al_cdr(Outputs), Ts, al_wrap((Idx + 1)), al_cons(al_cons(Tmp, Dst), Staged));
                 false ->
-                    xa_fs_cleanup_tmps(al_cons(Tmp, xa_fs_fst_list(Staged, nil))),
+                    xa_fs_cleanup_tmps(al_cons(Tmp, xa_ffi_cstr_saved_regs(Staged, nil))),
                     error(("freestanding: failed staging output " ++ (Dst ++ (": " ++ al_str(case (is_tuple(R) andalso element(1, R) =:= al_vec) of
     true -> al_at(R, 1);
     false -> R
 end)))))
             end
-    end.
-
-%% Extract list of `car`s from a list of pairs.
-% local
-xa_fs_fst_list(Ps, Acc) ->
-    case (Ps =:= nil orelse Ps =:= []) of
-        true -> Acc;
-        false -> xa_fs_fst_list(al_cdr(Ps), al_cons(al_car(al_car(Ps)), Acc))
     end.
 
 %% Atomically publish all staged `(tmp . dst)` files via `sys-rename`, cleaning up remaining temps on error.
@@ -4575,7 +4481,7 @@ xa_fs_publish_staged(Staged) ->
             case ((is_tuple(R) andalso element(1, R) =:= al_vec) andalso (al_at(R, 0) =:= ok)) of
                 true -> xa_fs_publish_staged(al_cdr(Staged));
                 false ->
-                    xa_fs_cleanup_tmps(xa_fs_fst_list(Staged, nil)),
+                    xa_fs_cleanup_tmps(xa_ffi_cstr_saved_regs(Staged, nil)),
                     error(("freestanding: failed publishing output " ++ (Dst ++ (": " ++ al_str(case (is_tuple(R) andalso element(1, R) =:= al_vec) of
     true -> al_at(R, 1);
     false -> R
@@ -4601,14 +4507,6 @@ xa_fs_build_call_set(Leaves, IsX64, M) ->
     case (Leaves =:= nil orelse Leaves =:= []) of
         true -> al_put(M, "rt_prim_oob", true);
         false -> xa_fs_build_call_set(al_cdr(Leaves), IsX64, al_put(M, al_nth(0, al_car(Leaves)), true))
-    end.
-
-%% Build set of raw leaf names in the module.
-% local
-xa_fs_build_leaf_set(Leaves, M) ->
-    case (Leaves =:= nil orelse Leaves =:= []) of
-        true -> M;
-        false -> xa_fs_build_leaf_set(al_cdr(Leaves), al_put(M, al_nth(0, al_car(Leaves)), true))
     end.
 
 %% Validate all parsed freestanding options and return normalized configuration vector.
@@ -4755,7 +4653,7 @@ xa_fs_compile_backend(Lmod, Leaves, PrivM, Cfg) ->
             );
         false -> xa_fs_a64_prep_leaves(RawIrs, nil)
     end,
-    AuditIrs = xa_fs_cdr_list(Prepped, nil),
+    AuditIrs = xa_air_opt_par_strip_idx(Prepped, nil),
     _Ma = xa_fs_audit_mir(AuditIrs, Leaves, Isa, CallM, AllowPriv, AllowFp, ExtTrapP),
     HasOob = xa_fs_any_oob_p(Prepped, IsX64),
     LayRes = xa_fs_layout_leaves(Prepped, Leaves, Isa, LeafAlign, PrivM, 0, 0, nil, nil),
@@ -4769,14 +4667,6 @@ xa_fs_compile_backend(Lmod, Leaves, PrivM, Cfg) ->
         TrapSym
     ),
     [Prepped, HasOob, al_nth(1, LayRes), Enc].
-
-%% Extract list of `cdr`s from a list of pairs in order.
-% local
-xa_fs_cdr_list(Ps, Acc) ->
-    case (Ps =:= nil orelse Ps =:= []) of
-        true -> lists:reverse(Acc);
-        false -> xa_fs_cdr_list(al_cdr(Ps), al_cons(al_cdr(al_car(Ps)), Acc))
-    end.
 
 %% Assemble all requested output `(path . bytes)` pairs before any file is written.
 % local
@@ -5007,7 +4897,7 @@ xa_fs_hl_pre_defs(Iv, I, N, M) ->
             Args = xa_air_inst_args(Ins),
             K = case ((Op =:= "l.add") andalso
                 (is_list(Dsts) andalso Dsts =/= []) andalso
-                (al_str(xa_air_v_dst_type(al_car(Dsts))) =:= "i64") andalso
+                (al_str(xa_air_v_param_type(al_car(Dsts))) =:= "i64") andalso
                 (is_list(Args) andalso Args =/= []) andalso
                 al_pairp(al_cdr(Args)) andalso
                 (al_nth(1, Args) =:= ['imm-i', 0]) andalso
@@ -5394,7 +5284,7 @@ xa_fs_hl_drop_dups(Iv, I, N, Km, Acc, Subst) ->
             Args = xa_air_inst_args(Ins),
             K = case ((Op =:= "l.add") andalso
                 (is_list(Dsts) andalso Dsts =/= []) andalso
-                (al_str(xa_air_v_dst_type(al_car(Dsts))) =:= "i64") andalso
+                (al_str(xa_air_v_param_type(al_car(Dsts))) =:= "i64") andalso
                 (is_list(Args) andalso Args =/= []) andalso
                 al_pairp(al_cdr(Args)) andalso
                 (al_nth(1, Args) =:= ['imm-i', 0]) andalso
@@ -5646,7 +5536,7 @@ xa_fs_compile_cli(Av) ->
         true -> true;
         false -> error(("freestanding AIR verify failed: " ++ xa_air_drv_join_errs(al_nth(1, Vr), "")))
     end,
-    PrivM = xa_fs_audit_lmod(Lmod, Isa, xa_fs_build_leaf_set(Leaves, #{}), AllowPriv, AllowFp),
+    PrivM = xa_fs_audit_lmod(Lmod, Isa, xa_air_sroa_defs_dsts(Leaves, #{}), AllowPriv, AllowFp),
     Be = xa_fs_compile_backend(Lmod, Leaves, PrivM, Cfg),
     Outs = xa_fs_build_outputs(
         Cfg,

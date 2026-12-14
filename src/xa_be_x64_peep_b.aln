@@ -30,7 +30,7 @@
        (let* ((cm1 (if (null copy-m) nil (xa-be-x64-peep-al-del-copy d copy-m nil)))
               (am1 (if (null and-m) nil (xa-be-x64-peep-al-del-and d and-m nil)))
               (sm1 (xa-be-x64-peep-al-xfer-slot-reg d copy-m slot-m))
-              (km1 (if (null const-m) nil (xa-be-x64-peep-al-del-const d const-m nil))))
+              (km1 (if (null const-m) nil (xa-be-x64-peep-al-del-slot-off d const-m nil))))
          (xa-be-x64-peep-run-ex r1 ref-m safe-slot-min has-jtbl-p cm1 am1 sm1 km1 nil back-m edge-cm (cons ins acc)))))))
 
 ;; Scan all blocks of an AIR function and return `(has-switch-p . has-fp-get-p)` for peephole safety bounds.
@@ -1021,7 +1021,7 @@
                 (if (null scan)
                   ir
                   (let* ((sm (xa-be-x64-fcs-save-maps saves (map) (map)))
-                         (used-offs (xa-be-x64-sp-merge-keys (map-keys (cdr scan)) (cdr sm)))
+                         (used-offs (xa-obj-x64-str-set (map-keys (cdr scan)) (cdr sm)))
                          (save-off (xa-be-x64-sp-free-save-slot '(-16 -24 -32 -40 -48) used-offs (fx- -8 (cdr nhr-info)))))
                     (if (null save-off)
                       ir
@@ -1036,12 +1036,8 @@
                                  (nb1 (xa-be-x64-sp-cleanup-reg nb0 free-r (xa-be-x64-pp-lbl-tails nb0 (map)) nil)))
                             (xa-rev-prepend npro-rev nb1)))))))))))))))
 
-;; Insert every key of list `ks` into map `m` with value `t`.
-(def- xa-be-x64-sp-merge-keys (ks m)
-  (if (null ks) m (xa-be-x64-sp-merge-keys (cdr ks) (put m (car ks) t))))
-
 ;; Maximum numeric local label in `xs` (used to mint guaranteed-fresh local labels without `cmod`).
-(def- xa-be-x64-sp-max-lbl (xs cur)
+(def xa-be-x64-sp-max-lbl (xs cur)
   (if (null xs)
     cur
     (let ((ins (car xs)))
@@ -2105,15 +2101,11 @@
     ((not (xa-be-x64-avx-no-bits-p (nth 2 (car accs)) rmasks acc-m)) nil)
     (t (xa-be-x64-avx-accs-clean-p (cdr accs) rmasks acc-m))))
 
-;; Look up affine delta of IV register `r` in alist `ivs`, or nil.
-(def- xa-be-x64-avx-iv-delta (r ivs)
-  (cond ((null ivs) nil) ((fx= (car (car ivs)) r) (cdr (car ivs))) (t (xa-be-x64-avx-iv-delta r (cdr ivs)))))
-
 ;; Build a 4-lane `(iv-vec r o0 o1 o2 o3)` tuple from `u` (`1`, `2`, or `4`) affine nodes of IV `r`, or nil.
 (def- xa-be-x64-avx-make-iv-key (ts u affs ivs)
   (let* ((a0 (vec-ref affs (nth 0 ts)))
          (r (if (null a0) nil (nth 0 a0)))
-         (d (if (null r) nil (xa-be-x64-avx-iv-delta r ivs))))
+         (d (if (null r) nil (xa-air-ra-alist-get-int r ivs))))
     (if (null d)
       nil
       (let ((o0 (list nil (nth 1 a0) (nth 2 a0) (nth 3 a0))))
@@ -2659,7 +2651,7 @@
 
 ;; Validate arity, register bounds, and imm8/lane bounds for 256-bit AVX2 integer & VEX.128 vmovq MIR opcodes 249..260.
 (def xa-be-x64-chk-avx2-int-ok (op ins)
-  (and (xa-proper-list-p ins)
+  (and (xa-asm-proper-list-p ins)
        (fx= (xa-list-len ins) (case op ((256 259 260) 3) (257 5) (else 4)))
        (xa-be-x64-chk-reg-p (nth 1 ins))
        (xa-be-x64-chk-reg-p (nth 2 ins))
@@ -2753,10 +2745,6 @@
          (xa-be-x64-st-slots-dead-p (cdr ws) after ir-all lh raw-hi))
         (t nil)))
 
-;; Copy length-`n` vector `v` into a fresh `vec`.
-(def- xa-be-x64-avx-copy-vec (v i n acc)
-  (if (fx>= i n) (xa-air-list-to-vec (reverse acc)) (xa-be-x64-avx-copy-vec v (fx+ i 1) n (cons (vec-ref v i) acc))))
-
 ;; Symbolically execute one body instruction for Mode 5; state `s` = `(vec env st def-m use-m base tagged loads mid-env senv wslots)`.
 (def- xa-be-x64-st-sym-step (ins s cnt)
   (let* ((op (car ins)) (env (vec-ref s 0)) (st (vec-ref s 1)) (dm (vec-ref s 2)) (um (vec-ref s 3))
@@ -2788,7 +2776,7 @@
                      (u1 (xa-be-x64-avx-read-bit b dm (xa-be-x64-avx-read-bit ix dm um))))
                  (vec (vec-set env d (car n)) (cdr n) (fxor dm (fxshl 1 d)) u1 (nth 1 bsp) is-t
                       (cons (cons (+ (nth 1 isp) (xa-be-x64-avx-imm4 ins)) (car n)) lds)
-                      (if (fx= nl 4) (xa-be-x64-avx-copy-vec env 0 16 nil) menv) senv wsl)))))))
+                      (if (fx= nl 4) (xa-air-opt-l-sl-slice-insts env 0 16 nil) menv) senv wsl)))))))
       ((or (fx= op 11) (fx= op 12) (fx= op 14))
        (let* ((d (nth 1 ins)) (sr (if (fx= op 14) (nth 2 ins) d)) (k (if (fx= op 14) (nth 3 ins) (nth 2 ins)))
               (ssp (if (or (fx= d 4) (fx= d 5) (fx= sr 4) (fx= sr 5) (not (numberp k)) (f64p k))

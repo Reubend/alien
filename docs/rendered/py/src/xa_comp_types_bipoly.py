@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 123 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 120 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1548,13 +1548,6 @@ def xa_gtyp_push_eff_one_to_all(pt, ats, invp, stk):
     else:
         return xa_gtyp_push_eff_one_to_all(pt, tail(ats), invp, cons([pt, head(ats), invp], stk))
 
-# Pushes `(list pt_i at invp)` for every parameter type in `pts` onto `stk`.
-def xa_gtyp_push_eff_all_to_one(pts, at, invp, stk):
-    if (pts is None):
-        return stk
-    else:
-        return xa_gtyp_push_eff_all_to_one(tail(pts), at, invp, cons([head(pts), at, invp], stk))
-
 # Tests whether a union member has the same head shape as the actual argument type, so only the member
 # that can really be instantiated at this call site contributes effect bindings.
 def xa_gtyp_eff_or_shape_p(m, at):
@@ -1611,13 +1604,6 @@ def xa_gtyp_bind_eff_mark(evs, fneff, emap, val):
         else:
             return xa_gtyp_bind_eff_mark(tail(evs), fneff, emap, val)
 
-# Tags every type in `pts` with invariant flag `invp`, prepending `(cons ty invp)` items onto `acc`.
-def xa_gtyp_tag_inv_list(pts, invp, acc):
-    if (pairp(pts) is None):
-        return acc
-    else:
-        return xa_gtyp_tag_inv_list(tail(pts), invp, cons(cons(head(pts), invp), acc))
-
 # Tags each type argument of a `("g"/"m" name args)` term with per-position invariance (`'strict` and `'contra`
 # force `t`), prepending `(cons arg ninv)` items onto `acc`.
 def xa_gtyp_tag_inv_g(name, mode, args, invp, idx, subst, acc):
@@ -1656,7 +1642,7 @@ def xa_gtyp_type_evars_split(stk, fnevs, nomevs, subst):
             return xa_gtyp_type_evars_split(rem, fnevs, xa_fncap_union_caps(nth(2, t0), nomevs), subst)
         elif al_equal(head(t0), "fn"):
             ef = xa_gtyp_fn_eff(t0)
-            r1 = cons(cons(nth(2, t0), invp), xa_gtyp_tag_inv_list(nth(1, t0), True, rem))
+            r1 = cons(cons(nth(2, t0), invp), xa_nt_gref_push_pol(nth(1, t0), True, rem))
             if al_truthy(invp):
                 return xa_gtyp_type_evars_split(r1, fnevs, (xa_fncap_union_caps(nth(2, ef), nomevs) if pairp(ef) else nomevs), subst)
             else:
@@ -1664,12 +1650,12 @@ def xa_gtyp_type_evars_split(stk, fnevs, nomevs, subst):
         elif (al_equal(head(t0), "g") or al_equal(head(t0), "m")):
             lits = xa_nth_safe(3, t0)
             nm = nth(1, t0)
-            return xa_gtyp_type_evars_split(xa_gtyp_tag_inv_g(nm, xa_gtyp_inv_mode(nm), nth(2, t0), invp, 0, subst, (xa_gtyp_tag_inv_list(lits, invp, rem) if pairp(lits) else rem)), fnevs, nomevs, subst)
+            return xa_gtyp_type_evars_split(xa_gtyp_tag_inv_g(nm, xa_gtyp_inv_mode(nm), nth(2, t0), invp, 0, subst, (xa_nt_gref_push_pol(lits, invp, rem) if pairp(lits) else rem)), fnevs, nomevs, subst)
         elif al_equal(head(t0), "h"):
             lits = xa_nth_safe(2, t0)
-            return xa_gtyp_type_evars_split((xa_gtyp_tag_inv_list(lits, invp, rem) if pairp(lits) else rem), fnevs, nomevs, subst)
+            return xa_gtyp_type_evars_split((xa_nt_gref_push_pol(lits, invp, rem) if pairp(lits) else rem), fnevs, nomevs, subst)
         elif (al_equal(head(t0), "or") or al_equal(head(t0), "values")):
-            return xa_gtyp_type_evars_split(xa_gtyp_tag_inv_list(nth(1, t0), invp, rem), fnevs, nomevs, subst)
+            return xa_gtyp_type_evars_split(xa_nt_gref_push_pol(nth(1, t0), invp, rem), fnevs, nomevs, subst)
         elif al_equal(head(t0), "?"):
             return xa_gtyp_type_evars_split(cons(cons(nth(1, t0), invp), rem), fnevs, nomevs, subst)
         elif al_equal(head(t0), "u"):
@@ -1683,7 +1669,7 @@ def xa_gtyp_type_evars_split(stk, fnevs, nomevs, subst):
 # to an unknown effect, updating `(emap . imap)`: covariant slots mark `'dyn` in `emap`, nominal/invariant/
 # contravariant slots mark `'ndyn` in `imap`.
 def xa_gtyp_bind_eff_unknown_pair(pts, invp, fneff, subst, emap, imap):
-    sp = xa_gtyp_type_evars_split(xa_gtyp_tag_inv_list(pts, invp, None), None, None, subst)
+    sp = xa_gtyp_type_evars_split(xa_nt_gref_push_pol(pts, invp, None), None, None, subst)
     return cons(
         xa_gtyp_bind_eff_mark(head(sp), fneff, emap, sym("dyn")),
         xa_gtyp_bind_eff_inv_unk(tail(sp), fneff, imap)
@@ -1889,7 +1875,7 @@ def xa_gtyp_bind_eff_work(stk, fneff, subst, emap, imap):
                 return xa_gtyp_bind_eff_work((
                     xa_gtyp_push_eff_pairs(nth(2, pt), es, invp, rem)
                     if al_equal(xa_list_len(es), xa_list_len(nth(2, pt)))
-                    else xa_gtyp_push_eff_all_to_one(nth(2, pt), head(es), invp, rem)
+                    else xa_pure_push_items(nth(2, pt), head(es), invp, rem)
                 ), fneff, subst, emap, imap)
             elif (al_equal(tg, "g") and
                 al_truthy(xa_gtyp_eff_seq_tag_p(nth(1, pt))) and
@@ -1899,10 +1885,7 @@ def xa_gtyp_bind_eff_work(stk, fneff, subst, emap, imap):
             elif al_equal(tg, "or"):
                 ats = (nth(1, at) if (pairp(at) and al_equal(head(at), "or")) else [at])
                 sel = xa_gtyp_push_eff_or_ors(nth(1, pt), ats, invp, None)
-                return xa_gtyp_bind_eff_work(xa_rev_prepend(
-                    (xa_gtyp_push_eff_all_to_one(nth(1, pt), at, invp, None) if (sel is None) else sel),
-                    rem
-                ), fneff, subst, emap, imap)
+                return xa_gtyp_bind_eff_work(xa_rev_prepend((xa_pure_push_items(nth(1, pt), at, invp, None) if (sel is None) else sel), rem), fneff, subst, emap, imap)
             elif (al_equal(tg, "values") and pairp(at) and al_equal(head(at), "values")):
                 return xa_gtyp_bind_eff_work(xa_gtyp_push_eff_pairs(nth(1, pt), nth(1, at), invp, rem), fneff, subst, emap, imap)
             elif al_equal(tg, "vn"):
@@ -1990,12 +1973,12 @@ def xa_gtyp_rawt_has_evar_p(stk, efdecl):
     else:
         t0 = head(stk)
         rem = tail(stk)
-        if (pairp(t0) and al_truthy(xa_proper_list_p(t0)) and symbolp(head(t0))):
+        if (pairp(t0) and al_truthy(xa_asm_proper_list_p(t0)) and symbolp(head(t0))):
             hs = string_downcase(str(head(t0)))
             as_ = tail(t0)
             if (al_equal(hs, "fn") and
                 al_equal(xa_list_len(as_), 3) and
-                al_truthy(xa_proper_list_p(nth(0, as_)))):
+                al_truthy(xa_asm_proper_list_p(nth(0, as_)))):
                 pe = xa_parse_fn_type_eff(nth(2, as_), None, None)
                 if ((not (pe is None)) and al_truthy(xa_fncap_any_in_list_p(nth(2, pe), efdecl))):
                     return True
@@ -2003,7 +1986,7 @@ def xa_gtyp_rawt_has_evar_p(stk, efdecl):
                     return xa_gtyp_rawt_has_evar_p(cons(nth(1, as_), xa_rev_prepend(nth(0, as_), rem)), efdecl)
             elif (al_equal(hs, "fn") and
                 al_equal(xa_list_len(as_), 2) and
-                al_truthy(xa_proper_list_p(nth(0, as_)))):
+                al_truthy(xa_asm_proper_list_p(nth(0, as_)))):
                 return xa_gtyp_rawt_has_evar_p(cons(nth(1, as_), xa_rev_prepend(nth(0, as_), rem)), efdecl)
             elif al_truthy(xa_eff_list_targ_p(t0)):
                 return xa_gtyp_rawt_has_evar_p(xa_rev_prepend(t0, rem), efdecl)
@@ -2024,13 +2007,6 @@ def xa_gtyp_rawps_cover_efdecl_p(efdecl, rawps):
         return xa_gtyp_rawps_cover_efdecl_p(tail(efdecl), rawps)
     else:
         return None
-
-# Pushes `(rawp . elem)` pairs for every element of `xs` onto a poly-arg matching worklist `stk`.
-def xa_gtyp_lam_eff_push_one_to_all(rawp, xs, stk):
-    if (xs is None):
-        return stk
-    else:
-        return xa_gtyp_lam_eff_push_one_to_all(rawp, tail(xs), cons(cons(rawp, head(xs)), stk))
 
 # Pushes all non-tail expressions of a non-empty `progn` onto `rem`, returning `(last-expr . new-rem)`.
 def xa_gtyp_lam_eff_push_progn(xs, shad, rem):
@@ -2058,7 +2034,7 @@ def xa_gtyp_lam_eff_ty_fold(stk, efdecl, subst, mask, evs):
                 return xa_gtyp_lam_eff_ty_fold(rem, efdecl, subst, (mask | nth(1, vt)), xa_fncap_union_caps(nth(2, vt), evs))
             else:
                 return None
-        elif (not (pairp(rawp) and al_truthy(xa_proper_list_p(rawp)) and symbolp(head(rawp)))):
+        elif (not (pairp(rawp) and al_truthy(xa_asm_proper_list_p(rawp)) and symbolp(head(rawp)))):
             return None
         else:
             hs0 = string_downcase(str(head(rawp)))
@@ -2066,7 +2042,7 @@ def xa_gtyp_lam_eff_ty_fold(stk, efdecl, subst, mask, evs):
             as_ = tail(rawp)
             if (al_equal(hs, "fn") and
                 al_equal(xa_list_len(as_), 3) and
-                al_truthy(xa_proper_list_p(nth(0, as_)))):
+                al_truthy(xa_asm_proper_list_p(nth(0, as_)))):
                 if (not (pairp(vt) and al_equal(head(vt), "fn"))):
                     return None
                 else:
@@ -2088,7 +2064,7 @@ def xa_gtyp_lam_eff_ty_fold(stk, efdecl, subst, mask, evs):
                             return xa_gtyp_lam_eff_ty_fold(rem, efdecl, subst, m1, e1)
             elif (al_equal(hs, "fn") and
                 al_equal(xa_list_len(as_), 2) and
-                al_truthy(xa_proper_list_p(nth(0, as_)))):
+                al_truthy(xa_asm_proper_list_p(nth(0, as_)))):
                 if (pairp(vt) and
                     al_equal(head(vt), "fn") and
                     al_equal(xa_list_len(nth(0, as_)), xa_list_len(nth(1, vt)))):
@@ -2116,7 +2092,7 @@ def xa_gtyp_lam_eff_ty_fold(stk, efdecl, subst, mask, evs):
                 pairp(vt) and
                 al_equal(head(vt), "g") and
                 al_equal(nth(1, vt), "tuple")):
-                return xa_gtyp_lam_eff_ty_fold(xa_gtyp_lam_eff_push_one_to_all(head(as_), nth(2, vt), rem), efdecl, subst, mask, evs)
+                return xa_gtyp_lam_eff_ty_fold(xa_trdyn_push_ms(head(as_), nth(2, vt), rem), efdecl, subst, mask, evs)
             elif (al_equal(hs, "tuple") and
                 pairp(vt) and
                 al_equal(head(vt), "g") and
@@ -2126,7 +2102,7 @@ def xa_gtyp_lam_eff_ty_fold(stk, efdecl, subst, mask, evs):
                 return xa_gtyp_lam_eff_ty_fold(xa_gtyp_push_type_pairs(as_, nth(3, vt), rem), efdecl, subst, mask, evs)
             elif (pairp(vt) and al_equal(head(vt), "h") and pairp(xa_nth_safe(2, vt))):
                 if (al_equal(hs, nth(1, vt)) and al_equal(xa_list_len(as_), 1)):
-                    return xa_gtyp_lam_eff_ty_fold(xa_gtyp_lam_eff_push_one_to_all(head(as_), nth(2, vt), rem), efdecl, subst, mask, evs)
+                    return xa_gtyp_lam_eff_ty_fold(xa_trdyn_push_ms(head(as_), nth(2, vt), rem), efdecl, subst, mask, evs)
                 elif (al_equal(hs, "tuple") and
                     al_equal(nth(1, vt), "vec") and
                     al_equal(xa_list_len(as_), xa_list_len(nth(2, vt)))):
@@ -2154,19 +2130,19 @@ def xa_gtyp_lam_eff_poly_work(stk, efdecl, shad, env, state, subst, rem, mask, e
         if (not al_truthy(xa_gtyp_rawt_has_evar_p([rawp], efdecl))):
             return xa_gtyp_lam_eff_poly_work(srem, efdecl, shad, env, state, subst, cons(cons(arg, shad), rem), mask, evs)
         elif (pairp(arg) and
-            al_truthy(xa_proper_list_p(arg)) and
+            al_truthy(xa_asm_proper_list_p(arg)) and
             symbolp(head(arg)) and
             al_equal(str(head(arg)), "if") and
             al_equal(xa_list_len(tail(arg)), 3)):
             return xa_gtyp_lam_eff_poly_work(cons(cons(rawp, nth(2, arg)), cons(cons(rawp, nth(3, arg)), srem)), efdecl, shad, env, state, subst, cons(cons(nth(1, arg), shad), rem), mask, evs)
         elif (pairp(arg) and
-            al_truthy(xa_proper_list_p(arg)) and
+            al_truthy(xa_asm_proper_list_p(arg)) and
             symbolp(head(arg)) and
             al_equal(str(head(arg)), "progn") and
             pairp(tail(arg))):
             pgr = xa_gtyp_lam_eff_push_progn(tail(arg), shad, rem)
             return xa_gtyp_lam_eff_poly_work(cons(cons(rawp, head(pgr)), srem), efdecl, shad, env, state, subst, tail(pgr), mask, evs)
-        elif (not (pairp(rawp) and al_truthy(xa_proper_list_p(rawp)) and symbolp(head(rawp)))):
+        elif (not (pairp(rawp) and al_truthy(xa_asm_proper_list_p(rawp)) and symbolp(head(rawp)))):
             return None
         else:
             hs0 = string_downcase(str(head(rawp)))
@@ -2179,7 +2155,7 @@ def xa_gtyp_lam_eff_poly_work(stk, efdecl, shad, env, state, subst, rem, mask, e
             )
             if (al_equal(hs, "fn") and
                 al_equal(xa_list_len(as_), 3) and
-                al_truthy(xa_proper_list_p(nth(0, as_)))):
+                al_truthy(xa_asm_proper_list_p(nth(0, as_)))):
                 if al_truthy(xa_gtyp_rawt_has_evar_p(cons(nth(1, as_), nth(0, as_)), efdecl)):
                     if (lhit is None):
                         return None
@@ -2215,7 +2191,7 @@ def xa_gtyp_lam_eff_poly_work(stk, efdecl, shad, env, state, subst, rem, mask, e
                         return None
                     else:
                         return xa_gtyp_lam_eff_poly_work(srem, efdecl, shad, env, state, subst, rem, head(tr), tail(tr))
-                elif (pairp(arg) and al_truthy(xa_proper_list_p(arg)) and symbolp(head(arg))):
+                elif (pairp(arg) and al_truthy(xa_asm_proper_list_p(arg)) and symbolp(head(arg))):
                     ahn = str(head(arg))
                     abn = xa_bi_name(ahn)
                     if (al_truthy(xa_sb_has_p(ahn, shad)) or
@@ -2224,7 +2200,7 @@ def xa_gtyp_lam_eff_poly_work(stk, efdecl, shad, env, state, subst, rem, mask, e
                         al_truthy(xa_extern_c_p(ahn, state[3]))):
                         return None
                     elif al_equal(abn, "list"):
-                        return xa_gtyp_lam_eff_poly_work(xa_gtyp_lam_eff_push_one_to_all(head(as_), tail(arg), srem), efdecl, shad, env, state, subst, rem, mask, evs)
+                        return xa_gtyp_lam_eff_poly_work(xa_trdyn_push_ms(head(as_), tail(arg), srem), efdecl, shad, env, state, subst, rem, mask, evs)
                     elif (al_equal(abn, "cons") and al_equal(xa_list_len(tail(arg)), 2)):
                         return xa_gtyp_lam_eff_poly_work(cons(cons(head(as_), nth(1, arg)), cons(cons(rawp, nth(2, arg)), srem)), efdecl, shad, env, state, subst, rem, mask, evs)
                     else:
@@ -2238,7 +2214,7 @@ def xa_gtyp_lam_eff_poly_work(stk, efdecl, shad, env, state, subst, rem, mask, e
                         return None
                     else:
                         return xa_gtyp_lam_eff_poly_work(srem, efdecl, shad, env, state, subst, rem, head(tr), tail(tr))
-                elif (pairp(arg) and al_truthy(xa_proper_list_p(arg)) and symbolp(head(arg))):
+                elif (pairp(arg) and al_truthy(xa_asm_proper_list_p(arg)) and symbolp(head(arg))):
                     ahn = str(head(arg))
                     abn = xa_bi_name(ahn)
                     if ((xa_sb_has_p(ahn, shad) is None) and
@@ -2246,7 +2222,7 @@ def xa_gtyp_lam_eff_poly_work(stk, efdecl, shad, env, state, subst, rem, mask, e
                         (xa_avl_get(ahn, head(env)) is None) and
                         (xa_extern_c_p(ahn, state[3]) is None) and
                         al_equal(abn, "vec")):
-                        return xa_gtyp_lam_eff_poly_work(xa_gtyp_lam_eff_push_one_to_all(head(as_), tail(arg), srem), efdecl, shad, env, state, subst, rem, mask, evs)
+                        return xa_gtyp_lam_eff_poly_work(xa_trdyn_push_ms(head(as_), tail(arg), srem), efdecl, shad, env, state, subst, rem, mask, evs)
                     else:
                         return None
                 else:
@@ -2259,7 +2235,7 @@ def xa_gtyp_lam_eff_poly_work(stk, efdecl, shad, env, state, subst, rem, mask, e
                     else:
                         return xa_gtyp_lam_eff_poly_work(srem, efdecl, shad, env, state, subst, rem, head(tr), tail(tr))
                 elif (pairp(arg) and
-                    al_truthy(xa_proper_list_p(arg)) and
+                    al_truthy(xa_asm_proper_list_p(arg)) and
                     symbolp(head(arg)) and
                     al_equal(xa_list_len(tail(arg)), 2)):
                     ahn = str(head(arg))
@@ -2282,7 +2258,7 @@ def xa_gtyp_lam_eff_poly_work(stk, efdecl, shad, env, state, subst, rem, mask, e
                     else:
                         return xa_gtyp_lam_eff_poly_work(srem, efdecl, shad, env, state, subst, rem, head(tr), tail(tr))
                 elif (pairp(arg) and
-                    al_truthy(xa_proper_list_p(arg)) and
+                    al_truthy(xa_asm_proper_list_p(arg)) and
                     symbolp(head(arg)) and
                     al_equal(xa_list_len(tail(arg)), xa_list_len(as_))):
                     ahn = str(head(arg))
@@ -2349,7 +2325,7 @@ def xa_gtyp_lam_eff_loop(stk, env, state, subst, mask, evs):
                     else:
                         bnds = head(args)
                         s1 = xa_fncap_push_let_rhss(bnds, shad, rem)
-                        nshad = xa_sym_set_add_list(xa_o2_let_bnd_names(bnds, None), shad)
+                        nshad = xa_sym_set_add_list(xa_cap_let_names(bnds, None), shad)
                         return xa_gtyp_lam_eff_loop(xa_push_exprs_with(nshad, s1, tail(args)), env, state, subst, mask, evs)
                 elif al_equal(hn, "let*"):
                     if ((pairp(args) is None) or (pairp(tail(args)) is None)):
@@ -2895,7 +2871,7 @@ def xa_gtyp_count_uv(uid, stk, subst, cnt):
         elif al_truthy(xa_gtyp_vn_p(t0)):
             return xa_gtyp_count_uv(uid, cons(nth(2, t0), cons(nth(3, t0), rem)), subst, cnt)
         elif al_truthy(xa_vlin_p(t0)):
-            return xa_gtyp_count_uv(uid, xa_vlu_push_vars(nth(2, t0), rem), subst, cnt)
+            return xa_gtyp_count_uv(uid, xa_ffi_cstr_saved_regs(nth(2, t0), rem), subst, cnt)
         else:
             return xa_gtyp_count_uv(uid, rem, subst, cnt)
 
@@ -3199,7 +3175,7 @@ def xa_gtyp_chk_apply_rest_claims(hn, lt, lo, ps, env, state, dyn):
         symbolp(head(lo)) and
         al_equal(xa_bi_name(str(head(lo))), "list") and
         al_truthy(xa_gtyp_builtin_head_p(str(head(lo)), env, state)) and
-        al_truthy(xa_proper_list_p(lo))):
+        al_truthy(xa_asm_proper_list_p(lo))):
         return xa_gtyp_chk_apply_lit_claims(hn, tail(lo), ps, env, state, dyn)
     elif (pairp(lt) and al_equal(head(lt), "tp")):
         _n = (True if al_truthy(state[10]) else xa_gtyp_vecref_neg_chk(hn, lt, None, state, cons(None, dyn)))

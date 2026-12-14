@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 132 fns, 0 structs | 1 effectful]
+% [Alien pure view (erlang) | 124 fns, 0 structs | 1 effectful]
 -module(alien_mod).
 -export([xa_acr_p_starts_with_p/2, xa_acr_p_actor_stock_clo_p/1, xa_acr_pg_min_fns/0, xa_acr_pg_ntasks/0, xa_acr_pg_weigh_fns/3, xa_acr_pg_group_loop/5, xa_acr_pg_cap/2, xa_acr_pg_fn_groups/2, xa_acr_pg_p/1, xa_acr_verify_mod_par/2, xa_acr_audit_and_rewrite_mod/4, xa_acr_fr_fast/5, xa_acr_fr_seq/6, xa_acr_front/4, xa_acr_inline_dec_bytes_gs/0, xa_acr_inline_dec_bytes_r15/0, xa_acr_inline_poll_x64/3, xa_acr_inline_poll_a64/2, xa_acr_extract_jtbls_pfx/5, xa_acr_extract_jtbls/4, xa_acr_cfg_all_paths/8, xa_acr_verify_post_ra_cfg_norm_pfx/5, xa_acr_verify_post_ra_cfg_norm/4, xa_acr_verify_post_ra_cfg_opts/3]).
 
@@ -204,7 +204,7 @@ xa_acr_p_val_dsts_p(Dsts) ->
                 true ->
                     case al_null(al_cdr(Dsts)) of
                         true ->
-                            xa_acr_p_val_type_p(xa_air_v_dst_type(al_car(Dsts)));
+                            xa_acr_p_val_type_p(xa_air_v_param_type(al_car(Dsts)));
                         false -> nil
                     end;
                 false -> nil
@@ -844,14 +844,6 @@ xa_acr_p_forbidden_hclo_p(Nm, UserFns) ->
             end
     end.
 
-%% Push all elements of vector v onto an explicit iterative scan stack.
-% local
-xa_acr_p_push_vec(V, I, N, Stk) ->
-    case (I >= N) of
-        true -> Stk;
-        false -> xa_acr_p_push_vec(V, al_wrap((I + 1)), N, al_cons(al_at(V, I), Stk))
-    end.
-
 %% Iteratively audit arbitrary S-expression data/quotes for forbidden rt_b_* or rt_clo_* symbols.
 % local
 xa_acr_p_audit_sexp_stk(Stk, Where) ->
@@ -874,7 +866,7 @@ xa_acr_p_audit_sexp_stk(Stk, Where) ->
                     false -> case (is_list(X) andalso X =/= []) of
                         true -> xa_acr_p_audit_sexp_stk([al_car(X) | al_cons(al_cdr(X), Rest)], Where);
                         false -> case (is_tuple(X) andalso element(1, X) =:= al_vec) of
-                            true -> xa_acr_p_audit_sexp_stk(xa_acr_p_push_vec(X, 0, al_len(X), Rest), Where);
+                            true -> xa_acr_p_audit_sexp_stk(xa_air_rt_push_vec_elems(X, 0, al_len(X), Rest), Where);
                             false -> xa_acr_p_audit_sexp_stk(Rest, Where)
                         end
                     end
@@ -1793,21 +1785,6 @@ xa_acr_pg_p(Fns) ->
 xa_acr_p_proc_chunk(Task) ->
     xa_acr_p_proc_fns(al_nth(0, Task), al_nth(1, Task), al_nth(2, Task), al_nth(3, Task), nil, 0, 0, 0).
 
-%% Build the proc-chunk task vector (group user-fns preempt-p poll-inst), one task per group in order.
-% local
-xa_acr_p_mk_proc_tasks(Groups, UserFns, PreemptP, PollInst, Acc) ->
-    case (Groups =:= nil orelse Groups =:= []) of
-        true -> xa_air_list_to_vec(lists:reverse(Acc));
-        false ->
-            xa_acr_p_mk_proc_tasks(
-                al_cdr(Groups),
-                UserFns,
-                PreemptP,
-                PollInst,
-                al_cons([al_car(Groups), UserFns, PreemptP, PollInst], Acc)
-            )
-    end.
-
 %% Concatenate proc-chunk results in group order and sum their function, rewrite and poll counts.
 % local
 xa_acr_p_merge_proc(ResVec, I, N, AccRev, NFns, NRw, NPolls) ->
@@ -1832,13 +1809,7 @@ xa_acr_p_proc_fns_par(Fns, UserFns, PreemptP, PollInst) ->
     case (not al_truthy(xa_acr_pg_p(Fns))) of
         true -> xa_acr_p_proc_fns(Fns, UserFns, PreemptP, PollInst, nil, 0, 0, 0);
         false ->
-            Tasks = xa_acr_p_mk_proc_tasks(
-                xa_acr_pg_fn_groups(Fns, xa_acr_pg_ntasks()),
-                UserFns,
-                PreemptP,
-                PollInst,
-                nil
-            ),
+            Tasks = xa_init_mk_qtasks(xa_acr_pg_fn_groups(Fns, xa_acr_pg_ntasks()), UserFns, PreemptP, PollInst, nil),
             ResVec = pmap_vec(fun xa_acr_p_proc_chunk/1, Tasks),
             xa_acr_p_merge_proc(ResVec, 0, al_len(ResVec), nil, 0, 0, 0)
     end.
@@ -1855,22 +1826,6 @@ xa_acr_verify_chunk(Task) ->
         al_nth(4, Task),
         nil
     ).
-
-%% Build the verify-chunk task vector (group mod-attrs fn-map data-map allow-priv-p) in group order.
-% local
-xa_acr_mk_verify_tasks(Groups, ModAttrs, FnMap, DataMap, AllowPrivP, Acc) ->
-    case (Groups =:= nil orelse Groups =:= []) of
-        true -> xa_air_list_to_vec(lists:reverse(Acc));
-        false ->
-            xa_acr_mk_verify_tasks(
-                al_cdr(Groups),
-                ModAttrs,
-                FnMap,
-                DataMap,
-                AllowPrivP,
-                al_cons([al_car(Groups), ModAttrs, FnMap, DataMap, AllowPrivP], Acc)
-            )
-    end.
 
 %% Stack the reversed per-group accumulators onto acc in group order, as the sequential loop would.
 % local
@@ -1903,7 +1858,7 @@ xa_acr_verify_mod_par(Mod, AllowPrivP) ->
             FmRes = xa_air_v_build_fn_map(Funcs, #{}, al_cdr(DmRes)),
             FnMap = xa_air_v_attach_eff_caps(Funcs, al_car(FmRes), ModPrivP),
             E1b = xa_air_v_check_all_entry_aliases(Funcs, FnMap, #{}, al_cdr(FmRes)),
-            Tasks = xa_acr_mk_verify_tasks(
+            Tasks = xa_air_ptw_mk_tasks(
                 xa_acr_pg_fn_groups(Funcs, xa_acr_pg_ntasks()),
                 ModAttrs,
                 FnMap,
@@ -1986,14 +1941,6 @@ xa_acr_fr_all_data(Chunks, AccRev) ->
         false -> xa_acr_fr_all_data(al_cdr(Chunks), xa_rev_prepend(al_nth(1, al_car(Chunks)), AccRev))
     end.
 
-%% Total size weight of one function group.
-% local
-xa_acr_fr_group_weight(Fns, Acc) ->
-    case (Fns =:= nil orelse Fns =:= []) of
-        true -> Acc;
-        false -> xa_acr_fr_group_weight(al_cdr(Fns), al_wrap((Acc + xa_air_hfn_weight(al_car(Fns)))))
-    end.
-
 %% Push (weight . (canonical-index . task)) for every group of one chunk; returns (next-index . acc).
 % local
 xa_acr_fr_push_groups(Groups, Dk, Ctx, Idx, Acc) ->
@@ -2005,7 +1952,7 @@ xa_acr_fr_push_groups(Groups, Dk, Ctx, Idx, Acc) ->
                 Dk,
                 Ctx,
                 al_wrap((Idx + 1)),
-                al_cons([xa_acr_fr_group_weight(al_car(Groups), 0) | [Idx | [al_car(Groups) | al_cons(Dk, Ctx)]]], Acc)
+                al_cons([xa_air_m4b_count_fns_insts(al_car(Groups), 0) | [Idx | [al_car(Groups) | al_cons(Dk, Ctx)]]], Acc)
             )
     end.
 
@@ -2097,17 +2044,6 @@ xa_acr_fr_index_res(ResVec, P, Idxs, M) ->
             )
     end.
 
-%% Add the builtin-closure labels of one group (in first-use order) to the running first-use set.
-% local
-xa_acr_fr_merge_refs(Refs, Seen, Acc) ->
-    case (Refs =:= nil orelse Refs =:= []) of
-        true -> al_cons(Seen, Acc);
-        false -> case al_truthy(xa_sb_has_p(al_car(Refs), Seen)) of
-            true -> xa_acr_fr_merge_refs(al_cdr(Refs), Seen, Acc);
-            false -> xa_acr_fr_merge_refs(al_cdr(Refs), xa_sb_put(al_car(Refs), true, Seen), al_cons(al_car(Refs), Acc))
-        end
-    end.
-
 %% Fold group results in canonical order: (rewritten-fns n-fns n-rw n-polls jit-p bclo-seen bclo-acc-rev).
 % local
 xa_acr_fr_fold(Rm, I, N, AccRev, NFns, NRw, NPolls, JitP, Seen, Bacc) ->
@@ -2115,7 +2051,7 @@ xa_acr_fr_fold(Rm, I, N, AccRev, NFns, NRw, NPolls, JitP, Seen, Bacc) ->
         true -> [lists:reverse(AccRev), NFns, NRw, NPolls, JitP, Seen, Bacc];
         false ->
             R = xa_sb_get_val(I, Rm),
-            Mr = xa_acr_fr_merge_refs(al_nth(5, R), Seen, Bacc),
+            Mr = xa_air_rt_merge_bclo_list(al_nth(5, R), Seen, Bacc),
             xa_acr_fr_fold(
                 Rm,
                 al_wrap((I + 1)),
@@ -2941,14 +2877,6 @@ xa_acr_cfg_resolve(RawVec, I, Nb, LblMap, JtblMap, FnName, Apfx, Dpfx, IcAcc, Sc
             )
     end.
 
-%% Mark every target in succs as having at least one incoming CFG edge.
-% local
-xa_acr_cfg_mark_succs(Succs, HasIn) ->
-    case (Succs =:= nil orelse Succs =:= []) of
-        true -> HasIn;
-        false -> xa_acr_cfg_mark_succs(al_cdr(Succs), xa_sb_put(al_car(Succs), true, HasIn))
-    end.
-
 %% Build set of blocks with at least one incoming edge (including fallthrough from poll blocks).
 % local
 xa_acr_cfg_collect_indeg(RawVec, SuccsV, I, Nb, HasIn) ->
@@ -2957,7 +2885,7 @@ xa_acr_cfg_collect_indeg(RawVec, SuccsV, I, Nb, HasIn) ->
         false ->
             Rb = al_at(RawVec, I),
             PollP = al_nth(2, Rb),
-            Has1 = xa_acr_cfg_mark_succs(al_at(SuccsV, I), HasIn),
+            Has1 = xa_air_l_rcc_name_set(al_at(SuccsV, I), HasIn),
             Has2 = case (al_truthy(PollP) andalso (al_wrap((I + 1)) < Nb)) of
                 true -> xa_sb_put(al_wrap((I + 1)), true, Has1);
                 false -> Has1
@@ -2989,18 +2917,6 @@ xa_acr_cfg_lbls_global_p(Lbls, Apfx, Dpfx) ->
         end
     end.
 
-%% Add every string operand of one instruction to refs. A string always names a label; a number in a non-label
-%% op is a register or an immediate that the encoder never resolves as a label.
-% local
-xa_acr_cfg_add_str_operands(Ops, Refs) ->
-    case (Ops =:= nil orelse Ops =:= []) of
-        true -> Refs;
-        false -> case is_list(al_car(Ops)) of
-            true -> xa_acr_cfg_add_str_operands(al_cdr(Ops), xa_sb_put(al_car(Ops), true, Refs));
-            false -> xa_acr_cfg_add_str_operands(al_cdr(Ops), Refs)
-        end
-    end.
-
 %% Collect address-taken labels over every instruction, dead blocks included: the label operand of each non-branch
 %% label op (call 9, lea/load/store-rip 15-17, quad-label 47) plus any string operand of other non-label ops. A
 %% catch frame's handler lea makes its landing pad enterable by runtime unwind. Branch targets (ops 5-8) are CFG
@@ -3021,21 +2937,10 @@ xa_acr_cfg_addr_refs(Xs, Refs) ->
                     true -> xa_acr_cfg_addr_refs(al_cdr(Xs), xa_sb_put(al_nth(2, Ins), true, Refs));
                     false -> case ((Op =:= 9) orelse (Op =:= 17) orelse (Op =:= 47)) of
                         true -> xa_acr_cfg_addr_refs(al_cdr(Xs), xa_sb_put(al_nth(1, Ins), true, Refs));
-                        false -> xa_acr_cfg_addr_refs(al_cdr(Xs), xa_acr_cfg_add_str_operands(al_cdr(Ins), Refs))
+                        false -> xa_acr_cfg_addr_refs(al_cdr(Xs), xa_air_lean_str_ops(al_cdr(Ins), Refs))
                     end
                 end
             end
-    end.
-
-%% True iff any label in lbls is in the address-taken label set refs.
-% local
-xa_acr_cfg_lbls_in_refs_p(Lbls, Refs) ->
-    case (Lbls =:= nil orelse Lbls =:= []) of
-        true -> nil;
-        false -> case al_truthy(xa_sb_has_p(al_car(Lbls), Refs)) of
-            true -> true;
-            false -> xa_acr_cfg_lbls_in_refs_p(al_cdr(Lbls), Refs)
-        end
     end.
 
 %% Collect the poll-free entry roots: block 0, every block with a global entry label, and every block with an
@@ -3050,7 +2955,7 @@ xa_acr_cfg_collect_roots(RawVec, I, Nb, Refs, Apfx, Dpfx, Acc) ->
             Lbls = al_nth(6, al_at(RawVec, I)),
             case ((I =:= 0) orelse
                 al_truthy(xa_acr_cfg_lbls_global_p(Lbls, Apfx, Dpfx)) orelse
-                al_truthy(xa_acr_cfg_lbls_in_refs_p(Lbls, Refs))) of
+                al_truthy(xa_air_h2l_fp_any_in_p(Lbls, Refs))) of
                 true -> xa_acr_cfg_collect_roots(RawVec, al_wrap((I + 1)), Nb, Refs, Apfx, Dpfx, al_cons(I, Acc));
                 false -> xa_acr_cfg_collect_roots(RawVec, al_wrap((I + 1)), Nb, Refs, Apfx, Dpfx, Acc)
             end

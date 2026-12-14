@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 196 fns, 0 structs | 34 effectful]
+% [Alien pure view (erlang) | 192 fns, 0 structs | 34 effectful]
 -module(alien_mod).
--export([xa_xao_add_mod_exps/3, xa_xao_scan_mod_exps/3, xa_xao_unit_mod_exports/2, xa_xao_collect_priv_rmap/3, xa_xao_arw_list/4, xa_xao_arw_qq_vec/5, xa_xao_arw_qq/5, xa_xao_arw_let_step/9, xa_xao_arw_case/4, xa_xao_arw_match_cl/7, xa_xao_arw_ev/4, xa_xao_arw_co/2, xa_xao_append_dotted/2, xa_xao_rev_dotted/2, xa_xao_arw_exprs/4, xa_xao_arw_params_loop/4, xa_xao_arw_ret/3, xa_xao_arw_def_form/2, xa_xao_arw_mac_form/2, xa_xao_mac_exported_p/2, xa_xao_collect_pub_rmap/3, xa_xao_merge_avl_keys/3, xa_xao_merge_avl/2, xa_xao_split_unit_macs/5, xa_xao_pick_mset_macs/3, xa_xao_run_base_waves/6, xa_xao_expand_priv_mod_macs_with/3, xa_xao_expand_priv_mod_macs/2, xa_xao_index_unit_helpers/7, xa_xao_collect_unit_macs/6, xa_xao_prescan_types/2, xa_xao_mod_metas_to_entries/2, xa_xao_merge_unit_mods/3, xa_xao_prescan_mods/3, xa_xao_other_mod_metas/3, xa_xao_other_mods_for_unit/3, xa_xao_unit_defines_mod_p/2, xa_xao_collect_unit_priv_macs/5, xa_xao_filter_other_uid/3, xa_xao_strip_alias_defs/2, xa_xao_dedup_tagged_helpers/3, xa_xao_pass1a_units/6, xa_xao_index_pass1a/5, xa_xao_mark_uids/3, xa_xao_pass1b_needed_uids/5, xa_xao_arw_mac_list/4, xa_xao_has_pending_sib_p/3, xa_xao_pass1b_pending_init/3, xa_xao_pass1b_wave/10, xa_xao_pass1b_finish/3, xa_xao_pass1b_fixpt/7, xa_xao_pass1_units/6, xa_xao_collect_priv_ext_helpers/7, xa_xao_priv_mac_ext_refs/2, xa_xao_unit_has_unqual_import_stk/1, xa_xao_imp_has_as_p/1, xa_xao_pass2_units/8, xa_xao_index_mac_map/2, xa_xao_sym_in_list_p/2, xa_xao_filter_tagged_data_syms/3, xa_xao_seed_mac_syms/4, xa_xao_tagged_extra_syms/2, xa_xao_reach_all_ext/10, xa_xao_reach_all/8, xa_xao_macgen_set/2, xa_xao_pick_top_calls/3, xa_xao_strip_tags/2, xa_xao_pick_gen_macs/6, xa_xao_harvest_macgen_units/7, xa_xao_param_names_only/2, xa_xao_param_args_only/2, xa_xao_alias_call/3, xa_xao_collect_mg_pub_syms/5, xa_xao_collect_mg_pub/6, xa_xao_collect_mg_priv_syms/8, xa_xao_collect_mg_priv/8, xa_xao_collect_mg_aliases/4, xa_xao_wrap_pre_items/2, xa_xao_mac_names_set/2, xa_xao_mangled_orig_name/1, xa_xao_collect_pub_aliases/4, xa_xao_pre_type_entries/3, xa_xao_macro_prelude/1, xa_xao_macro_prelude_with_types/3, xa_xao_check_unit_srcs/2, xa_xao_parse_unit_worker/1, xa_xao_vec_to_list_rev/4, xa_xao_parse_unit_srcs/2, xa_xao_parse_unit_srcs_seq/2, xa_xao_macro_prelude_srcs/1, xa_xao_alias_names_set/2, xa_xao_after_sep/1, xa_xao_unit_fn_names/2, xa_xao_is_mangled_helper_p/1, xa_xao_extract_other_prelude/4, xa_xao_read_pre_types/2, xa_xao_read_pre_mods/2, xa_xao_expand_unit_core/3, xa_xao_put_type_ext_syms/4, xa_xao_alias_hit_p/1, xa_xao_collect_mac_type_ext_refs/4, xa_xao_add_data_type_tags/2, xa_xao_expand_unit/3, xa_air_drv_join_errs/2, xa_air_pick_top_fn/2, xa_air_pick_top_fn_pfx/4, xa_air_build_fn_lbl_map_loop/3, xa_air_build_fn_lbl_map/2, xa_air_add_scan_def_lbls/2, xa_air_add_def_lbls_loop/3, xa_air_build_data_map_loop/2, xa_air_extra_pub_std_p/1, xa_air_embedded_std_fn_p/2, xa_air_collect_user_roots/3, xa_air_hook_mask_sym/2, xa_air_hook_mask_walk/5, xa_air_needed_hook_mask/3, xa_air_has_apply_loop/1, xa_air_rest_apply_plp_p/1, xa_air_std_roots/3, xa_air_shake_all_std/1, xa_air_shake_pub_roots/4, xa_air_shake_mod/4, xa_air_dropped_user_fns/5, xa_air_check_dropped_user_fns/2, xa_air_cli_tc_mode/0, xa_air_prep_cmod_opts/9, xa_air_prep_cmod_tc/11, xa_air_prep_cmod_core/13, xa_air_prep_cmod_canon_tail/3, xa_air_prep_cmod_head/13, xa_air_mt_std_roots/3, xa_air_prep_cmod_tail/5, xa_air_prep_cmod/8, xa_air_opt_hl_fns_loop/4, xa_air_opt_hl_par_chunk/1, xa_air_ptw_forbid_attr_p/1, xa_air_ptw_mod_pass_safe/2, xa_air_opt_hl_fns_opts/5, xa_air_opt_hl_fns/3, xa_air_opt_compile_hmod_opts/3, xa_air_opt_compile_hmod/2, xa_air_opt_verify_hmod_opts/3, xa_air_opt_verify_hmod/2, xa_str_last_byte/3, xa_str_digits_from_p/3, xa_air_strip_sroa_env/1, xa_air_lam_owner/1, xa_air_lbl_user_fid/2, xa_air_fn_bt_owner/2, xa_air_reg_lifted_lams_pfx_loop/4, xa_air_reg_lifted_lams_loop/3, xa_air_emit_lam_clos_loop/5, xa_air_lam_pair_p/1, xa_air_emit_lam_clos/4, xa_air_attach_prof_fid_one/3, xa_air_attach_prof_fids_loop/4, xa_air_preintern_data_loop/2, xa_emit_air_text/4, xa_emit_air_l_text/4, xa_dump_air_mir_extract_jtbls/5, xa_dump_air_mir_jtbl_strs/2, xa_dump_air_mir_jtbls_sexp_loop/2, xa_dump_air_mir_jtbls_sexp/1, xa_dump_air_mir_fns_loop/7, xa_dump_air_mir_sexp_chunks/3, xa_dump_air_mir_to/2, xa_dump_air_mir_o2_to/2, xa_dump_air_m4b_mir_to/2, xa_dump_air_m4b_mir_o2_to/2, xa_dump_air_a64_inst/1, xa_dump_air_a64_insts_loop/2, xa_dump_air_a64_insts/1, xa_dump_air_a64_fns_loop/8, xa_dump_air_a64_fns_ev_loop/9, xa_dump_air_a64_mir_sexp_core/2, xa_dump_air_a64_write/2, xa_dump_air_a64_append/2, xa_dump_air_a64_mir_to/2, xa_dump_air_a64_mir_o2_to/2, xa_dump_air_a64_s_lbls/2, xa_dump_air_a64_s_mir_to/2]).
+-export([xa_xao_add_mod_exps/3, xa_xao_scan_mod_exps/3, xa_xao_unit_mod_exports/2, xa_xao_collect_priv_rmap/3, xa_xao_arw_list/4, xa_xao_arw_qq_vec/5, xa_xao_arw_qq/5, xa_xao_arw_let_step/9, xa_xao_arw_case/4, xa_xao_arw_match_cl/7, xa_xao_arw_ev/4, xa_xao_arw_co/2, xa_xao_append_dotted/2, xa_xao_arw_exprs/4, xa_xao_arw_params_loop/4, xa_xao_arw_ret/3, xa_xao_arw_def_form/2, xa_xao_arw_mac_form/2, xa_xao_mac_exported_p/2, xa_xao_collect_pub_rmap/3, xa_xao_merge_avl_keys/3, xa_xao_merge_avl/2, xa_xao_split_unit_macs/5, xa_xao_pick_mset_macs/3, xa_xao_run_base_waves/6, xa_xao_expand_priv_mod_macs_with/3, xa_xao_expand_priv_mod_macs/2, xa_xao_index_unit_helpers/7, xa_xao_collect_unit_macs/6, xa_xao_prescan_types/2, xa_xao_mod_metas_to_entries/2, xa_xao_merge_unit_mods/3, xa_xao_prescan_mods/3, xa_xao_other_mod_metas/3, xa_xao_other_mods_for_unit/3, xa_xao_unit_defines_mod_p/2, xa_xao_collect_unit_priv_macs/5, xa_xao_filter_other_uid/3, xa_xao_strip_alias_defs/2, xa_xao_dedup_tagged_helpers/3, xa_xao_pass1a_units/6, xa_xao_index_pass1a/5, xa_xao_mark_uids/3, xa_xao_pass1b_needed_uids/5, xa_xao_arw_mac_list/4, xa_xao_has_pending_sib_p/3, xa_xao_pass1b_pending_init/3, xa_xao_pass1b_wave/10, xa_xao_pass1b_finish/3, xa_xao_pass1b_fixpt/7, xa_xao_pass1_units/6, xa_xao_collect_priv_ext_helpers/7, xa_xao_priv_mac_ext_refs/2, xa_xao_unit_has_unqual_import_stk/1, xa_xao_imp_has_as_p/1, xa_xao_pass2_units/8, xa_xao_index_mac_map/2, xa_xao_sym_in_list_p/2, xa_xao_filter_tagged_data_syms/3, xa_xao_seed_mac_syms/4, xa_xao_tagged_extra_syms/2, xa_xao_reach_all_ext/10, xa_xao_reach_all/8, xa_xao_macgen_set/2, xa_xao_pick_top_calls/3, xa_xao_pick_gen_macs/6, xa_xao_harvest_macgen_units/7, xa_xao_param_names_only/2, xa_xao_param_args_only/2, xa_xao_alias_call/3, xa_xao_collect_mg_pub_syms/5, xa_xao_collect_mg_pub/6, xa_xao_collect_mg_priv_syms/8, xa_xao_collect_mg_priv/8, xa_xao_collect_mg_aliases/4, xa_xao_wrap_pre_items/2, xa_xao_mac_names_set/2, xa_xao_mangled_orig_name/1, xa_xao_collect_pub_aliases/4, xa_xao_pre_type_entries/3, xa_xao_macro_prelude/1, xa_xao_macro_prelude_with_types/3, xa_xao_check_unit_srcs/2, xa_xao_parse_unit_worker/1, xa_xao_vec_to_list_rev/4, xa_xao_parse_unit_srcs/2, xa_xao_parse_unit_srcs_seq/2, xa_xao_macro_prelude_srcs/1, xa_xao_alias_names_set/2, xa_xao_after_sep/1, xa_xao_unit_fn_names/2, xa_xao_is_mangled_helper_p/1, xa_xao_extract_other_prelude/4, xa_xao_read_pre_types/2, xa_xao_read_pre_mods/2, xa_xao_expand_unit_core/3, xa_xao_put_type_ext_syms/4, xa_xao_alias_hit_p/1, xa_xao_collect_mac_type_ext_refs/4, xa_xao_add_data_type_tags/2, xa_xao_expand_unit/3, xa_air_drv_join_errs/2, xa_air_pick_top_fn/2, xa_air_pick_top_fn_pfx/4, xa_air_build_fn_lbl_map_loop/3, xa_air_build_fn_lbl_map/2, xa_air_add_scan_def_lbls/2, xa_air_add_def_lbls_loop/3, xa_air_build_data_map_loop/2, xa_air_extra_pub_std_p/1, xa_air_embedded_std_fn_p/2, xa_air_collect_user_roots/3, xa_air_hook_mask_sym/2, xa_air_hook_mask_walk/5, xa_air_needed_hook_mask/3, xa_air_has_apply_loop/1, xa_air_rest_apply_plp_p/1, xa_air_std_roots/3, xa_air_shake_all_std/1, xa_air_shake_pub_roots/4, xa_air_shake_mod/4, xa_air_dropped_user_fns/5, xa_air_check_dropped_user_fns/2, xa_air_cli_tc_mode/0, xa_air_prep_cmod_opts/9, xa_air_prep_cmod_tc/11, xa_air_prep_cmod_core/13, xa_air_prep_cmod_canon_tail/3, xa_air_prep_cmod_head/13, xa_air_mt_std_roots/3, xa_air_prep_cmod_tail/5, xa_air_prep_cmod/8, xa_air_opt_hl_fns_loop/4, xa_air_opt_hl_par_chunk/1, xa_air_ptw_forbid_attr_p/1, xa_air_ptw_mod_pass_safe/2, xa_air_opt_hl_fns_opts/5, xa_air_opt_hl_fns/3, xa_air_opt_compile_hmod_opts/3, xa_air_opt_compile_hmod/2, xa_air_opt_verify_hmod_opts/3, xa_air_opt_verify_hmod/2, xa_str_last_byte/3, xa_str_digits_from_p/3, xa_air_strip_sroa_env/1, xa_air_lam_owner/1, xa_air_lbl_user_fid/2, xa_air_fn_bt_owner/2, xa_air_reg_lifted_lams_pfx_loop/4, xa_air_reg_lifted_lams_loop/3, xa_air_emit_lam_clos_loop/5, xa_air_lam_pair_p/1, xa_air_emit_lam_clos/4, xa_air_attach_prof_fid_one/3, xa_air_attach_prof_fids_loop/4, xa_air_preintern_data_loop/2, xa_emit_air_text/4, xa_emit_air_l_text/4, xa_dump_air_mir_extract_jtbls/5, xa_dump_air_mir_jtbl_strs/2, xa_dump_air_mir_jtbls_sexp_loop/2, xa_dump_air_mir_jtbls_sexp/1, xa_dump_air_mir_fns_loop/7, xa_dump_air_mir_sexp_chunks/3, xa_dump_air_mir_to/2, xa_dump_air_mir_o2_to/2, xa_dump_air_m4b_mir_to/2, xa_dump_air_m4b_mir_o2_to/2, xa_dump_air_a64_inst/1, xa_dump_air_a64_insts_loop/2, xa_dump_air_a64_insts/1, xa_dump_air_a64_fns_loop/8, xa_dump_air_a64_fns_ev_loop/9, xa_dump_air_a64_mir_sexp_core/2, xa_dump_air_a64_write/2, xa_dump_air_a64_append/2, xa_dump_air_a64_mir_to/2, xa_dump_air_a64_mir_o2_to/2, xa_dump_air_a64_s_lbls/2, xa_dump_air_a64_s_mir_to/2]).
 
 %% Record `<mod>/<sym>` entries from a module `(export ...)` clause into the unit's exported-symbol AVL set.
 xa_xao_add_mod_exps(Mname, Syms, Acc) ->
@@ -60,7 +60,7 @@ xa_xao_collect_priv_rmap(Forms, Uid, Rmap) ->
         false ->
             F = al_car(Forms),
             Fn = case ((is_list(F) andalso F =/= []) andalso
-                al_truthy(xa_proper_list_p(F)) andalso
+                al_truthy(xa_asm_proper_list_p(F)) andalso
                 is_atom(al_car(F)) andalso
                 (xa_list_len(F) >= 4)) of
                 true -> xa_def_hdr_name(al_nth(1, F));
@@ -451,14 +451,7 @@ xa_xao_arw_co(Val, Kstk) ->
 
 %% Prepend a proper list prefix onto an arbitrary (possibly dotted) tail.
 xa_xao_append_dotted(Xs, Tl) ->
-    xa_xao_rev_dotted(lists:reverse(Xs), Tl).
-
-%% Tail-recursive helper reversing a prefix onto a possibly improper tail.
-xa_xao_rev_dotted(Rxs, Acc) ->
-    case (Rxs =:= nil orelse Rxs =:= []) of
-        true -> Acc;
-        false -> xa_xao_rev_dotted(al_cdr(Rxs), al_cons(al_car(Rxs), Acc))
-    end.
+    xa_obj_wasm_bs(lists:reverse(Xs), Tl).
 
 %% Alpha-rename a sequence of expressions under a unit's mangling map and lexical scope.
 xa_xao_arw_exprs(Exprs, Rmap, Lex, Acc) ->
@@ -565,7 +558,7 @@ xa_xao_collect_pub_rmap(Forms, Uid, Rmap) ->
         false ->
             F = al_car(Forms),
             Fn = case ((is_list(F) andalso F =/= []) andalso
-                al_truthy(xa_proper_list_p(F)) andalso
+                al_truthy(xa_asm_proper_list_p(F)) andalso
                 is_atom(al_car(F)) andalso
                 (xa_list_len(F) >= 4)) of
                 true -> xa_def_hdr_name(al_nth(1, F));
@@ -621,7 +614,7 @@ xa_xao_split_unit_macs(Forms, ModExps, PrivMacs, ExpMacs, OtherForms) ->
         false ->
             F = al_car(Forms),
             case (al_truthy(xa_umac_form_is_defmacro_p(F)) andalso
-                al_truthy(xa_proper_list_p(F)) andalso
+                al_truthy(xa_asm_proper_list_p(F)) andalso
                 (xa_list_len(F) >= 4) andalso
                 is_atom(al_nth(1, F))) of
                 true ->
@@ -769,7 +762,7 @@ xa_xao_index_unit_helpers(Forms, Uid, Rmap, Hmap, Tmap, PrivRaw, PubRaw) ->
         false ->
             F = al_car(Forms),
             case ((is_list(F) andalso F =/= []) andalso
-                al_truthy(xa_proper_list_p(F)) andalso
+                al_truthy(xa_asm_proper_list_p(F)) andalso
                 is_atom(al_car(F)) andalso
                 al_pairp(al_cdr(F))) of
                 true ->
@@ -852,7 +845,9 @@ xa_xao_collect_unit_macs(Forms, Uid, ModExps, Rmap, Mset, MacsAcc) ->
             F = al_car(Forms),
             case al_truthy(xa_umac_form_is_defmacro_p(F)) of
                 true ->
-                    case (al_null(xa_proper_list_p(F)) orelse (xa_list_len(F) < 4) orelse al_null(is_atom(al_nth(1, F)))) of
+                    case (al_null(xa_asm_proper_list_p(F)) orelse
+                        (xa_list_len(F) < 4) orelse
+                        al_null(is_atom(al_nth(1, F)))) of
                         true -> error("Malformed defmacro: expected (defmacro name (params...) body...)");
                         false ->
                             Mnm = string:lowercase(al_str(al_nth(1, F))),
@@ -970,7 +965,7 @@ xa_xao_collect_unit_priv_macs(Forms, Uid, ModExps, Rmap, Acc) ->
         false ->
             F = al_car(Forms),
             case (al_truthy(xa_umac_form_is_defmacro_p(F)) andalso
-                al_truthy(xa_proper_list_p(F)) andalso
+                al_truthy(xa_asm_proper_list_p(F)) andalso
                 (xa_list_len(F) >= 4) andalso
                 is_atom(al_nth(1, F)) andalso
                 al_null(xa_xao_mac_exported_p(F, ModExps))) of
@@ -1245,7 +1240,7 @@ xa_xao_pass1b_wave(Uinfos, PubRmap0, Hmap, Tmap, PubRaw, Pending, Force, PendAcc
                                 true -> nil;
                                 false ->
                                     Pal = al_cdr(xa_xao_collect_pub_aliases(SibH, PubRaw, nil, nil)),
-                                    xa_append_fast(xa_xao_strip_tags(SibH, nil), xa_xao_strip_alias_defs(Pal, nil))
+                                    xa_append_fast(xa_air_opt_par_strip_idx(SibH, nil), xa_xao_strip_alias_defs(Pal, nil))
                             end,
                             Um = xa_xao_expand_priv_mod_macs_with(Um0, ModExps, SibForms),
                             PrivRmap1 = case (Um =:= Um0) of
@@ -1500,7 +1495,7 @@ xa_xao_seed_mac_syms(Tmacs, Hmap, Tmap, Acc) ->
             Mf = al_cdr(al_car(Tmacs)),
             Body = al_cdr(al_cdr(al_cdr(Mf))),
             Mlex = xa_umac_bind_ps_avl(al_nth(2, Mf), nil),
-            Bsyms = xa_umac_scan_eval_syms(xa_umac_push_lex_list(Body, Mlex, nil), nil),
+            Bsyms = xa_umac_scan_eval_syms(xa_ffi_push_env_exprs(Body, Mlex, nil), nil),
             AllS = xa_umac_all_syms_loop([Body], nil),
             Acc0 = xa_umac_tag_val_syms(Bsyms, Acc),
             Acc1 = xa_xao_filter_tagged_data_syms(AllS, Hmap, Acc0),
@@ -1527,7 +1522,7 @@ xa_xao_tagged_extra_syms(Hf, Hmap) ->
                     (Hhd =:= "defun-local")) of
                     true -> Sig = xa_split_defun_sig(al_cdr(al_cdr(al_cdr(Hf)))),
                     Hlex = xa_umac_bind_ps_avl(al_nth(2, Hf), nil),
-                    Ts1 = xa_umac_param_type_syms(al_nth(2, Hf), nil),
+                    Ts1 = xa_umac_struct_field_type_syms(al_nth(2, Hf), nil),
                     Ts2 = case al_truthy(al_car(Sig)) of
                         true -> xa_umac_ret_type_syms(al_nth(1, Sig), Ts1);
                         false -> Ts1
@@ -1786,7 +1781,7 @@ end)),
                                                     end,
                                                     Hsyms0 = case al_truthy(Already_2) of
                                                         true -> nil;
-                                                        false -> xa_umac_tag_val_syms(xa_umac_scan_eval_syms(xa_umac_push_lex_list(Hbody, Hlex, nil), nil), nil)
+                                                        false -> xa_umac_tag_val_syms(xa_umac_scan_eval_syms(xa_ffi_push_env_exprs(Hbody, Hlex, nil), nil), nil)
                                                     end,
                                                     Hsyms_2 = case al_truthy(Already_2) of
                                                         true -> nil;
@@ -1843,13 +1838,6 @@ xa_xao_pick_top_calls(Forms, Mgset, Acc) ->
             end
     end.
 
-%% Strip leading unit-id tags from `(uid . form)` pairs.
-xa_xao_strip_tags(Tforms, Acc) ->
-    case (Tforms =:= nil orelse Tforms =:= []) of
-        true -> lists:reverse(Acc);
-        false -> xa_xao_strip_tags(al_cdr(Tforms), al_cons(al_cdr(al_car(Tforms)), Acc))
-    end.
-
 %% Validate and collect exported `defmacro` forms produced by expanding macro-generating calls in a unit.
 xa_xao_pick_gen_macs(Forms, Uid, ModExps, Rmap, Mset, Acc) ->
     case (Forms =:= nil orelse Forms =:= []) of
@@ -1858,7 +1846,9 @@ xa_xao_pick_gen_macs(Forms, Uid, ModExps, Rmap, Mset, Acc) ->
             F = al_car(Forms),
             case al_truthy(xa_umac_form_is_defmacro_p(F)) of
                 true ->
-                    case (al_null(xa_proper_list_p(F)) orelse (xa_list_len(F) < 4) orelse al_null(is_atom(al_nth(1, F)))) of
+                    case (al_null(xa_asm_proper_list_p(F)) orelse
+                        (xa_list_len(F) < 4) orelse
+                        al_null(is_atom(al_nth(1, F)))) of
                         true -> error("Malformed defmacro: expected (defmacro name (params...) body...)");
                         false ->
                             Mnm = string:lowercase(al_str(al_nth(1, F))),
@@ -2249,7 +2239,7 @@ xa_xao_macro_prelude_with_types(Units, OuterTypes, OuterMods) ->
                     Alr = xa_xao_collect_mg_aliases(Tmacs0, Mgset, PrivRaw, PubRaw),
                     AlTodo = al_car(Alr),
                     MgAliases = al_cdr(Alr),
-                    BaseForms = xa_append_fast(xa_xao_strip_tags(Helpers0, nil), xa_xao_strip_tags(Tmacs0, nil)),
+                    BaseForms = xa_append_fast(xa_air_opt_par_strip_idx(Helpers0, nil), xa_air_opt_par_strip_idx(Tmacs0, nil)),
                     Mset0 = xa_xao_mac_names_set(Tmacs0, nil),
                     ExtraTmacs = xa_xao_harvest_macgen_units(Uinfos, Mgset, BaseForms, Mset0, Rmaps, Mset0, nil),
                     Tmacs1 = case (ExtraTmacs =:= nil orelse ExtraTmacs =:= []) of
@@ -2366,7 +2356,7 @@ xa_xao_unit_fn_names(Forms, Acc) ->
         false ->
             F = al_car(Forms),
             case ((is_list(F) andalso F =/= []) andalso
-                al_truthy(xa_proper_list_p(F)) andalso
+                al_truthy(xa_asm_proper_list_p(F)) andalso
                 is_atom(al_car(F)) andalso
                 al_pairp(al_cdr(F))) of
                 true ->
@@ -2425,7 +2415,7 @@ xa_xao_extract_other_prelude(Pitems, UidStr, UfnNames, Acc) ->
         false ->
             It = al_car(Pitems),
             case ((is_list(It) andalso It =/= []) andalso
-                al_truthy(xa_proper_list_p(It)) andalso
+                al_truthy(xa_asm_proper_list_p(It)) andalso
                 is_atom(al_car(It))) of
                 true ->
                     Tag = string:lowercase(al_str(al_car(It))),
@@ -3488,24 +3478,6 @@ xa_air_ptw_mask_fns(Fns, Acc, Origs) ->
             end
     end.
 
-%% Restore the original untouched function records for every function masked by `xa-air-ptw-mask-fns`.
-% local
-xa_air_ptw_unmask_fns(Fns, Origs, Acc) ->
-    case (Fns =:= nil orelse Fns =:= []) of
-        true -> lists:reverse(Acc);
-        false ->
-            Fn = al_car(Fns),
-            Orig = maps:get(xa_air_fn_name(Fn), Origs, nil),
-            xa_air_ptw_unmask_fns(
-                al_cdr(Fns),
-                Origs,
-                al_cons(case (Orig =:= nil orelse Orig =:= []) of
-                    true -> Fn;
-                    false -> Orig
-                end, Acc)
-            )
-    end.
-
 %% Guarded entry to `xa-air-ptw-mod-pass` that keeps non-legacy ABI (`raw-f64-v2`/`raw-mv`), W13-C `wproof-body`
 %% twins, and TC-free/instrumented functions untouched so synthesized `ptw_go` tailcalls never violate ABI or wproof rules.
 xa_air_ptw_mod_pass_safe(Fns, ModData) ->
@@ -3513,7 +3485,7 @@ xa_air_ptw_mod_pass_safe(Fns, ModData) ->
     Origs = al_cdr(Mr),
     case (al_len(Origs) =:= 0) of
         true -> xa_air_ptw_mod_pass(Fns, ModData);
-        false -> xa_air_ptw_unmask_fns(xa_air_ptw_mod_pass(al_car(Mr), ModData), Origs, nil)
+        false -> xa_air_wproof_merge_final(xa_air_ptw_mod_pass(al_car(Mr), ModData), Origs, nil)
     end.
 
 %% Run fused AIR-H opt -> H-to-L -> AIR-L opt across functions with configurable LPT parallel thresholds.
@@ -4349,14 +4321,6 @@ xa_dump_air_a64_s_mir_to(SForms, OutPath) ->
     _ = write_file(OutPath, Src),
     "OK".
 
-%% Push every element of `xs` onto `stk` without reversing (order-independent reachability walk).
-% local
-xa_air_shake_push_all(Xs, Stk) ->
-    case (is_list(Xs) andalso Xs =/= []) of
-        true -> xa_air_shake_push_all(al_cdr(Xs), al_cons(al_car(Xs), Stk));
-        false -> Stk
-    end.
-
 %% Push `case` clause bodies onto `stk`, skipping datum keys.
 % local
 xa_air_shake_push_case(Cls, Stk) ->
@@ -4366,7 +4330,7 @@ xa_air_shake_push_case(Cls, Stk) ->
             xa_air_shake_push_case(
                 al_cdr(Cls),
                 case (is_list(Cl) andalso Cl =/= []) of
-                    true -> xa_air_shake_push_all(al_cdr(Cl), Stk);
+                    true -> xa_air_l_rcc_push_all(al_cdr(Cl), Stk);
                     false -> Stk
                 end
             );
@@ -4382,7 +4346,7 @@ xa_air_shake_push_cond(Cls, Stk) ->
             xa_air_shake_push_cond(
                 al_cdr(Cls),
                 case (is_list(Cl) andalso Cl =/= []) of
-                    true -> xa_air_shake_push_all(Cl, Stk);
+                    true -> xa_air_l_rcc_push_all(Cl, Stk);
                     false -> Stk
                 end
             );
@@ -4432,7 +4396,7 @@ xa_air_shake_scan_u(Stk, Work, Funs, Vis, Seen, StopAt) ->
                     false -> Hd = al_car(Expr),
                     Args = al_cdr(Expr),
                     case (not is_atom(Hd)) of
-                        true -> xa_air_shake_scan_u(xa_air_shake_push_all(Expr, Rem), Work, Funs, Vis, Seen, StopAt);
+                        true -> xa_air_shake_scan_u(xa_air_l_rcc_push_all(Expr, Rem), Work, Funs, Vis, Seen, StopAt);
                         false -> case ((Hd =:= quote) orelse (Hd =:= '__xa_vec_lit')) of
                             true -> xa_air_shake_scan_u(Rem, Work, Funs, Vis, Seen, StopAt);
                             false -> case ((Hd =:= '__xa_ffi_cb') andalso
@@ -4466,7 +4430,7 @@ xa_air_shake_scan_u(Stk, Work, Funs, Vis, Seen, StopAt) ->
                                         );
                                         false -> case ((Hd =:= 'let') orelse (Hd =:= 'let*')) of
                                             true -> xa_air_shake_scan_u(
-                                                xa_air_shake_push_all(al_cdr(Args), xa_air_shake_push_let_rhss(al_car(Args), Rem)),
+                                                xa_air_l_rcc_push_all(al_cdr(Args), xa_air_shake_push_let_rhss(al_car(Args), Rem)),
                                                 Work,
                                                 Funs,
                                                 Vis,
@@ -4474,10 +4438,10 @@ xa_air_shake_scan_u(Stk, Work, Funs, Vis, Seen, StopAt) ->
                                                 StopAt
                                             );
                                             false -> case (Hd =:= 'mv-let') of
-                                                true -> xa_air_shake_scan_u(xa_air_shake_push_all(al_cdr(Args), Rem), Work, Funs, Vis, Seen, StopAt);
+                                                true -> xa_air_shake_scan_u(xa_air_l_rcc_push_all(al_cdr(Args), Rem), Work, Funs, Vis, Seen, StopAt);
                                                 false -> case (Hd =:= lambda) of
                                                     true -> xa_air_shake_scan_u(
-                                                        xa_air_shake_push_all(al_nth(4, xa_parse_lambda_hdr(Args)), Rem),
+                                                        xa_air_l_rcc_push_all(al_nth(4, xa_parse_lambda_hdr(Args)), Rem),
                                                         Work,
                                                         Funs,
                                                         Vis,
@@ -4486,7 +4450,7 @@ xa_air_shake_scan_u(Stk, Work, Funs, Vis, Seen, StopAt) ->
                                                     );
                                                     false -> case (Hd =:= 'cond') of
                                                         true -> xa_air_shake_scan_u(xa_air_shake_push_cond(Args, Rem), Work, Funs, Vis, Seen, StopAt);
-                                                        false -> S1 = xa_air_shake_push_all(Args, Rem),
+                                                        false -> S1 = xa_air_l_rcc_push_all(Args, Rem),
                                                         case ((Hd =:= nil orelse Hd =:= []) orelse maps:is_key(Hd, Seen)) of
                                                             true -> xa_air_shake_scan_u(S1, Work, Funs, Vis, Seen, StopAt);
                                                             false ->

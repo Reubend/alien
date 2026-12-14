@@ -10,13 +10,6 @@
 ;;; Exports:
 ;;;   (xa-air-rt-w1r5-routines) -> list of Alien-S v2 (routine ...) forms
 
-;; Append 4 little-endian bytes of unsigned 32-bit word w onto reversed accumulator acc.
-(def- xa-air-rt-w1r5-push-u32 (w acc)
-  (cons (fxand (fxshr w 24) 255)
-    (cons (fxand (fxshr w 16) 255)
-      (cons (fxand (fxshr w 8) 255)
-        (cons (fxand w 255) acc)))))
-
 ;; Map natural 8x8 index (0..63) to JPEG zigzag index (0..63) for the read-only FDCT table.
 (def- xa-air-rt-w1r5-n2z-one (nat)
   (let* ((r (fxshr nat 3)) (c (fxand nat 7)) (s (fx+ r c)))
@@ -38,7 +31,7 @@
   (if (fx>= q 256)
     (xa-air-rt-w1r5-n2z-loop 0 acc)
     (let ((r (if (fx= q 0) 0 (/ (fx+ 16777215 q) q))))
-      (xa-air-rt-w1r5-qrecip-loop (fx+ q 1) (xa-air-rt-w1r5-push-u32 r acc)))))
+      (xa-air-rt-w1r5-qrecip-loop (fx+ q 1) (xa-macho-push-u32 r acc)))))
 
 ;; Returns the 1088-byte read-only FDCT table (1024B 24-bit reciprocals + 64B nat->zz at offset 1024).
 (def xa-air-rt-w1r5-qrecip-bytes ()

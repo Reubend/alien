@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 127 fns, 0 structs | 11 effectful]
+// [Alien pure view (cpp) | 122 fns, 0 structs | 11 effectful]
 
 #include <any>
 #include <cstddef>
@@ -611,20 +611,6 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
   }
 }
 
-/// Relocate a worker chunk's label definitions by adding `chunk-vbase` into the global assembler label table.
-[[nodiscard]] AlVal xa_par_shift_defs(auto sdefs, auto chunk_vbase, auto gtbl) {
-  if (al_is_null(sdefs)) {
-    return gtbl;
-  } else {
-    const auto d = al_head(sdefs);
-    return xa_par_shift_defs(
-      al_tail(sdefs),
-      chunk_vbase,
-      xa_lbl_put(al_head(d), al_fx_add(chunk_vbase, al_tail(d)), gtbl)
-    );
-  }
-}
-
 /// Unpack a worker's packed `i64-vec` and shift its relocations by `chunk-vbase` back into the master code accumulator.
 [[nodiscard]] AlVal xa_par_unpack_pvec(auto pvec, auto idx, auto plen, auto last, auto rels, auto chunk_vbase, auto acc) {
   if (idx >= plen) {
@@ -898,7 +884,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
     const auto rels = al_nth(int64_t{3}, cres);
     const auto sdefs = al_nth(int64_t{4}, cres);
     const auto cvbase = al_fx_add(vbase, pos);
-    const auto gtbl1 = xa_par_shift_defs(sdefs, cvbase, gtbl);
+    const auto gtbl1 = xa_rt_bss_bind_labels(sdefs, cvbase, gtbl);
     const auto acc1 = [&]() -> AlVal {
       if (al_truthy(keep_vec_p)) {
         if (plen == int64_t{0}) {
@@ -1166,7 +1152,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
   }
 }
 
-/// Push the elements of a quoted list spine and its tail onto `stk`, stopping like `xa-qpair-split` at a cell headed
+/// Push the elements of a quoted list spine and its tail onto `stk`, stopping like `xa-be-a64-q-list-split` at a cell headed
 /// by a literal tag (the init builder decodes that tail as a vector or map literal).
 [[nodiscard]] AlVal xa_jit_aln_qspine(auto xs, auto stk) {
   if (!al_is_pair(xs)) {
@@ -1826,15 +1812,6 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
   }
 }
 
-/// Add every key of the `call.rt` target set `m` to `acc`.
-[[nodiscard]] AlVal xa_jit_aln_need_union(auto ks, auto m, auto acc) {
-  if (al_is_null(ks)) {
-    return acc;
-  } else {
-    return xa_jit_aln_need_union(al_tail(ks), m, al_put(acc, al_head(ks), true));
-  }
-}
-
 /// `xa-jit-aln-whole-p` over the per-slice evidence `rs` of `xa-jit-aln-diag-chunk`: t on an FFI call, on data the init
 /// could reject, or when the slices' `call.rt` targets are not all bound in `symalist`.
 [[nodiscard]] AlVal xa_jit_aln_diag_whole_p(auto rs, auto symalist, auto need) {
@@ -1852,7 +1829,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
     return xa_jit_aln_diag_whole_p(
       al_tail(rs),
       symalist,
-      xa_jit_aln_need_union(al_map_keys(al_head(al_head(rs))), al_head(al_head(rs)), need)
+      xa_be_wasm_vlh_merge_skip(al_map_keys(al_head(al_head(rs))), al_head(al_head(rs)), need)
     );
   }
 }
@@ -2020,17 +1997,6 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
   }
 }
 
-/// Proper-list length >= 0, or -1 if improper (shared by direct host macro walker and module resolver).
-[[nodiscard]] AlVal xa_umac_fw_len(auto xs, auto acc) {
-  if (al_is_null(xs)) {
-    return acc;
-  } else if (al_is_pair(xs)) {
-    return xa_umac_fw_len(al_tail(xs), al_fx_add(acc, int64_t{1}));
-  } else {
-    return int64_t{-1};
-  }
-}
-
 /// Bind one parameter spec `p` into lexical map `lex` (mirror of `__xam_bind_one`).
 [[nodiscard]] AlVal xa_umac_fw_bind_one(auto p, auto lex) {
   const auto s = al_if(al_is_pair(p), [&]() { return al_head(p); }, [&]() { return p; });
@@ -2083,10 +2049,10 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
         return nullptr;
       } else if (al_is_sym(hd) &&
         al_equal(al_str(hd), ":") &&
-        (xa_umac_fw_len(p, int64_t{0}) == int64_t{3})) {
+        (xa_ffi_list_len_loop(p, int64_t{0}) == int64_t{3})) {
         return xa_umac_fw_pat_lex_l(al_cons(al_nth(int64_t{1}, p), rem), lex);
       } else {
-        return xa_umac_fw_pat_lex_l(xa_mod_push_any(al_tail(p), rem), lex);
+        return xa_umac_fw_pat_lex_l(xa_ffi_push_any(al_tail(p), rem), lex);
       }
     } else {
       return xa_umac_fw_pat_lex_l(rem, lex);
@@ -2135,7 +2101,6 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
 }
 
 /// Queue reversed expressions `rxs` under scope `sc` onto module-resolution worklist `wk`.
-// local
 [[nodiscard]] AlVal xa_umac_fmr_xr(auto rxs, auto sc, auto wk) {
   if (al_is_null(rxs)) {
     return wk;
@@ -2174,12 +2139,12 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
       al_cons(al_list(int64_t{2}, nb, nullptr), xa_umac_fmr_xs(
         al_tail(al_tail(x)),
         nsc,
-        al_cons(al_list(int64_t{2}, xa_umac_fw_len(x, int64_t{0}), nullptr), wk)
+        al_cons(al_list(int64_t{2}, xa_ffi_list_len_loop(x, int64_t{0}), nullptr), wk)
       ))
     );
   } else {
     const auto b = al_head(bs);
-    if (al_is_pair(b) && (xa_umac_fw_len(b, int64_t{0}) == int64_t{2})) {
+    if (al_is_pair(b) && (xa_ffi_list_len_loop(b, int64_t{0}) == int64_t{2})) {
       return xa_umac_fmr_bn(
         al_tail(bs),
         osc,
@@ -2216,7 +2181,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
     return wk;
   } else {
     const auto cl = al_head(rcls);
-    if (xa_umac_fw_len(cl, int64_t{0}) < int64_t{1}) {
+    if (xa_ffi_list_len_loop(cl, int64_t{0}) < int64_t{1}) {
       return xa_umac_fmr_clr(al_tail(rcls), sc, mode, al_cons(al_list(int64_t{1}, cl), wk));
     } else if (mode == int64_t{0}) {
       return xa_umac_fmr_clr(al_tail(rcls), sc, mode, al_cons(al_list(int64_t{5}, cl, sc), wk));
@@ -2228,7 +2193,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
         al_cons(al_list(int64_t{1}, al_head(cl)), xa_umac_fmr_xs(
           al_tail(cl),
           sc,
-          al_cons(al_list(int64_t{2}, xa_umac_fw_len(cl, int64_t{0}), nullptr), wk)
+          al_cons(al_list(int64_t{2}, xa_ffi_list_len_loop(cl, int64_t{0}), nullptr), wk)
         ))
       );
     } else if ((mode == int64_t{3}) &&
@@ -2244,7 +2209,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
         al_cons(al_list(int64_t{1}, al_head(al_head(cl))), al_cons(al_list(int64_t{0}, al_nth(int64_t{1}, al_head(cl)), sc), al_cons(al_list(int64_t{1}, al_tail(al_tail(al_head(cl)))), al_cons(al_list(int64_t{4}), al_cons(al_list(int64_t{4}), xa_umac_fmr_xs(
           al_tail(cl),
           sc,
-          al_cons(al_list(int64_t{2}, xa_umac_fw_len(cl, int64_t{0}), nullptr), wk)
+          al_cons(al_list(int64_t{2}, xa_ffi_list_len_loop(cl, int64_t{0}), nullptr), wk)
         ))))))
       );
     } else {
@@ -2259,7 +2224,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
           al_cons(al_list(int64_t{1}, al_head(cl)), xa_umac_fmr_xs(
             al_tail(cl),
             nsc,
-            al_cons(al_list(int64_t{2}, xa_umac_fw_len(cl, int64_t{0}), nullptr), wk)
+            al_cons(al_list(int64_t{2}, xa_ffi_list_len_loop(cl, int64_t{0}), nullptr), wk)
           ))
         );
       }
@@ -2277,7 +2242,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
     );
   } else {
     const auto b = al_head(bs);
-    if (al_is_pair(b) && (xa_umac_fw_len(b, int64_t{0}) == int64_t{2})) {
+    if (al_is_pair(b) && (xa_ffi_list_len_loop(b, int64_t{0}) == int64_t{2})) {
       return xa_umac_fmr_sbn(
         al_tail(bs),
         osc,
@@ -2308,16 +2273,16 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
 /// Queue `if-some`/`when-some` onto the module-output resolution stack.
 // local
 [[nodiscard]] AlVal xa_umac_fmr_some(auto x, auto isif, auto sc, auto wk) {
-  const auto lx = xa_umac_fw_len(x, int64_t{0});
+  const auto lx = xa_ffi_list_len_loop(x, int64_t{0});
   if ((lx < int64_t{3}) || al_is_null(al_is_pair(al_nth(int64_t{1}, x)))) {
     return al_cons(al_list(int64_t{1}, x), wk);
   } else {
     const auto sp = al_nth(int64_t{1}, x);
     const auto rest = al_tail(al_tail(x));
-    if (al_is_sym(al_head(sp)) && (xa_umac_fw_len(sp, int64_t{0}) == int64_t{2})) {
+    if (al_is_sym(al_head(sp)) && (xa_ffi_list_len_loop(sp, int64_t{0}) == int64_t{2})) {
       const auto bsc = xa_umac_fw_bind_one(al_head(sp), sc);
       return al_cons(al_list(int64_t{1}, al_head(x)), al_cons(al_list(int64_t{1}, al_head(sp)), al_cons(al_list(int64_t{0}, al_nth(int64_t{1}, sp), sc), al_cons(al_list(int64_t{2}, int64_t{2}, nullptr), al_if((al_truthy(isif) && al_is_pair(rest)), [&]() { return al_cons(al_list(int64_t{0}, al_head(rest), bsc), xa_umac_fmr_xs(al_tail(rest), sc, al_cons(al_list(int64_t{2}, lx, nullptr), wk))); }, [&]() { return xa_umac_fmr_xs(rest, bsc, al_cons(al_list(int64_t{2}, lx, nullptr), wk)); })))));
-    } else if (xa_umac_fw_len(sp, int64_t{0}) >= int64_t{0}) {
+    } else if (xa_ffi_list_len_loop(sp, int64_t{0}) >= int64_t{0}) {
       return xa_umac_fmr_sbn(
         sp,
         sc,
@@ -2338,7 +2303,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
 /// Queue `if-match`/`when-match` onto the module-output resolution stack; returns `nil` on `record` patterns.
 // local
 [[nodiscard]] AlVal xa_umac_fmr_ifm(auto x, auto isif, auto sc, auto wk) {
-  const auto lx = xa_umac_fw_len(x, int64_t{0});
+  const auto lx = xa_ffi_list_len_loop(x, int64_t{0});
   if (lx < int64_t{4}) {
     return al_cons(al_list(int64_t{1}, x), wk);
   } else {
@@ -2382,14 +2347,14 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
       (al_string_find(hn, "meta", int64_t{0}) >= int64_t{0}))) {
     return al_cons(al_list(int64_t{1}, x), wk);
   } else if (al_equal(hn, "quasiquote")) {
-    if (xa_umac_fw_len(x, int64_t{0}) == int64_t{2}) {
+    if (xa_ffi_list_len_loop(x, int64_t{0}) == int64_t{2}) {
       return al_cons(al_list(int64_t{1}, al_head(x)), al_cons(al_list(int64_t{3}, al_nth(int64_t{1}, x), int64_t{0}, sc), al_cons(al_list(int64_t{2}, int64_t{2}, nullptr), wk)));
     } else {
       return al_cons(al_list(int64_t{1}, x), wk);
     }
   } else if (al_equal(hn, "let") || al_equal(hn, "let*") || al_equal(hn, "par-let")) {
-    if ((xa_umac_fw_len(x, int64_t{0}) < int64_t{2}) ||
-      (xa_umac_fw_len(al_nth(int64_t{1}, x), int64_t{0}) < int64_t{0})) {
+    if ((xa_ffi_list_len_loop(x, int64_t{0}) < int64_t{2}) ||
+      (xa_ffi_list_len_loop(al_nth(int64_t{1}, x), int64_t{0}) < int64_t{0})) {
       return al_cons(al_list(int64_t{1}, x), wk);
     } else {
       return xa_umac_fmr_bn(
@@ -2404,7 +2369,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
       );
     }
   } else if (al_equal(hn, "lambda")) {
-    if (xa_umac_fw_len(x, int64_t{0}) < int64_t{2}) {
+    if (xa_ffi_list_len_loop(x, int64_t{0}) < int64_t{2}) {
       return al_cons(al_list(int64_t{1}, x), wk);
     } else {
       const auto ps = al_nth(int64_t{1}, x);
@@ -2417,27 +2382,27 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
       const auto tl = xa_umac_fmr_xs(
         al_if(al_truthy(hasr), [&]() { return al_tail(al_tail(aft)); }, [&]() { return aft; }),
         psc,
-        al_cons(al_list(int64_t{2}, xa_umac_fw_len(x, int64_t{0}), nullptr), wk)
+        al_cons(al_list(int64_t{2}, xa_ffi_list_len_loop(x, int64_t{0}), nullptr), wk)
       );
       const auto tl2 = al_if(al_truthy(hasr), [&]() { return al_cons(al_list(int64_t{1}, al_head(aft)), al_cons(al_list(int64_t{1}, al_nth(int64_t{1}, aft)), tl)); }, [&]() { return tl; });
       return al_cons(al_list(int64_t{1}, al_head(x)), [&]() -> AlVal {
-        if (xa_umac_fw_len(ps, int64_t{0}) < int64_t{0}) {
+        if (xa_ffi_list_len_loop(ps, int64_t{0}) < int64_t{0}) {
           return al_cons(al_list(int64_t{1}, ps), tl2);
         } else {
           return xa_umac_fmr_pr(
             al_reverse(ps),
             psc,
-            al_cons(al_list(int64_t{2}, xa_umac_fw_len(ps, int64_t{0}), nullptr), tl2)
+            al_cons(al_list(int64_t{2}, xa_ffi_list_len_loop(ps, int64_t{0}), nullptr), tl2)
           );
         }
       }());
     }
   } else if (al_equal(hn, "bind") || al_equal(hn, "mv-let")) {
-    if (xa_umac_fw_len(x, int64_t{0}) >= int64_t{3}) {
+    if (xa_ffi_list_len_loop(x, int64_t{0}) >= int64_t{3}) {
       return al_cons(al_list(int64_t{1}, al_head(x)), al_cons(al_list(int64_t{1}, al_nth(int64_t{1}, x)), al_cons(al_list(int64_t{0}, al_nth(int64_t{2}, x), sc), xa_umac_fmr_xs(
         al_tail(al_tail(al_tail(x))),
         xa_umac_fw_bind_ps(al_nth(int64_t{1}, x), sc),
-        al_cons(al_list(int64_t{2}, xa_umac_fw_len(x, int64_t{0}), nullptr), wk)
+        al_cons(al_list(int64_t{2}, xa_ffi_list_len_loop(x, int64_t{0}), nullptr), wk)
       ))));
     } else {
       return al_cons(al_list(int64_t{1}, x), wk);
@@ -2456,7 +2421,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
       al_reverse(al_tail(x)),
       sc,
       int64_t{0},
-      al_cons(al_list(int64_t{2}, xa_umac_fw_len(x, int64_t{0}), nullptr), wk)
+      al_cons(al_list(int64_t{2}, xa_ffi_list_len_loop(x, int64_t{0}), nullptr), wk)
     );
     if (al_is_null(w1)) {
       return nullptr;
@@ -2464,12 +2429,12 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
       return al_cons(al_list(int64_t{1}, al_head(x)), w1);
     }
   } else if (al_equal(hn, "case") || al_equal(hn, "match")) {
-    if (xa_umac_fw_len(x, int64_t{0}) >= int64_t{2}) {
+    if (xa_ffi_list_len_loop(x, int64_t{0}) >= int64_t{2}) {
       const auto w1 = xa_umac_fmr_clr(
         al_reverse(al_tail(al_tail(x))),
         sc,
         (al_equal(hn, "case") ? int64_t{1} : int64_t{2}),
-        al_cons(al_list(int64_t{2}, xa_umac_fw_len(x, int64_t{0}), nullptr), wk)
+        al_cons(al_list(int64_t{2}, xa_ffi_list_len_loop(x, int64_t{0}), nullptr), wk)
       );
       if (al_is_null(w1)) {
         return nullptr;
@@ -2484,7 +2449,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
       al_reverse(al_tail(x)),
       sc,
       int64_t{3},
-      al_cons(al_list(int64_t{2}, xa_umac_fw_len(x, int64_t{0}), nullptr), wk)
+      al_cons(al_list(int64_t{2}, xa_ffi_list_len_loop(x, int64_t{0}), nullptr), wk)
     );
     if (al_is_null(w1)) {
       return nullptr;
@@ -2543,7 +2508,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
           }
         }();
         return xa_umac_fmr_run(rem, al_cons(res, vs), mm);
-      } else if (al_is_null(al_is_pair(x)) || (xa_umac_fw_len(x, int64_t{0}) < int64_t{0})) {
+      } else if (al_is_null(al_is_pair(x)) || (xa_ffi_list_len_loop(x, int64_t{0}) < int64_t{0})) {
         return xa_umac_fmr_run(rem, al_cons(x, vs), mm);
       } else if (al_is_null(al_head(x)) || al_is_null(al_is_sym(al_head(x)))) {
         return xa_umac_fmr_run(al_cons(al_list(int64_t{5}, x, sc), rem), vs, mm);
@@ -2604,7 +2569,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
         xa_umac_fmr_xs(
           al_nth(int64_t{1}, it),
           al_nth(int64_t{2}, it),
-          al_cons(al_list(int64_t{2}, xa_umac_fw_len(al_nth(int64_t{1}, it), int64_t{0}), nullptr), rem)
+          al_cons(al_list(int64_t{2}, xa_ffi_list_len_loop(al_nth(int64_t{1}, it), int64_t{0}), nullptr), rem)
         ),
         vs,
         mm
@@ -2614,7 +2579,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
         al_cons(al_list(int64_t{1}, al_head(al_nth(int64_t{1}, it))), xa_umac_fmr_xs(
           al_tail(al_nth(int64_t{1}, it)),
           al_nth(int64_t{2}, it),
-          al_cons(al_list(int64_t{2}, xa_umac_fw_len(al_nth(int64_t{1}, it), int64_t{0}), nullptr), rem)
+          al_cons(al_list(int64_t{2}, xa_ffi_list_len_loop(al_nth(int64_t{1}, it), int64_t{0}), nullptr), rem)
         )),
         vs,
         mm
@@ -2669,22 +2634,12 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
   }
 }
 
-/// Prepend reversed proper lists `rev-lists` onto `tail` in order.
-// local
-[[nodiscard]] AlVal xa_fev_append_rev(auto rev_lists, auto tail) {
-  if (al_is_null(rev_lists)) {
-    return tail;
-  } else {
-    return xa_fev_append_rev(al_tail(rev_lists), xa_append_fast(al_head(rev_lists), tail));
-  }
-}
-
 /// Tail-recursive safe `append` charging fuel and allocation bytes per copied element and requiring EVERY argument
 /// (including the last) to be a proper list; returns `(list t val rem-fuel rem-mem)` or `nil`.
 // local
 [[nodiscard]] AlVal xa_fev_safe_append_loop(auto args, auto rev_lists, auto fuel, auto mem) {
   if (al_is_null(args)) {
-    return al_list(true, xa_fev_append_rev(rev_lists, nullptr), fuel, mem);
+    return al_list(true, xa_air_rt_w1d_concat_rev(rev_lists, nullptr), fuel, mem);
   } else {
     const auto pl = xa_fev_plen_lim(al_head(args), int64_t{0}, fuel);
     if (pl < int64_t{0}) {
@@ -2695,7 +2650,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
         if (f1 <= int64_t{0}) {
           return nullptr;
         } else {
-          return al_list(true, xa_fev_append_rev(rev_lists, al_head(args)), f1, mem);
+          return al_list(true, xa_air_rt_w1d_concat_rev(rev_lists, al_head(args)), f1, mem);
         }
       } else {
         const auto m1 = al_fx_sub(mem, al_fx_mul(pl, int64_t{32}));
@@ -3643,15 +3598,6 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
   }
 }
 
-/// Insert a list of gensym name strings into map `am`.
-[[nodiscard]] AlVal xa_umac_fw_ids_put(auto ids, auto am) {
-  if (al_is_null(ids)) {
-    return am;
-  } else {
-    return xa_umac_fw_ids_put(al_tail(ids), al_put(am, al_head(ids), true));
-  }
-}
-
 /// Add `__mg_<id>_*` symbol `x` to `am` when valid (generic `>=` handles bignum ids safely).
 // local
 [[nodiscard]] AlVal xa_umac_fw_mg_add(auto x, auto am) {
@@ -3833,7 +3779,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
         } else if (al_equal(id, mid)) {
           return xa_umac_fchk_out_l(rem, args, mid, am, hn, ctx, al_put(gm, s, mid), b1);
         } else {
-          const auto am2 = al_if(al_is_int(am), [&]() { return xa_umac_fw_ids_put(al_get(al_at_c<4>(ctx), hn), xa_umac_fw_mgc(args, nullptr, AlMap{})); }, [&]() { return am; });
+          const auto am2 = al_if(al_is_int(am), [&]() { return xa_obj_x64_str_set(al_get(al_at_c<4>(ctx), hn), xa_umac_fw_mgc(args, nullptr, AlMap{})); }, [&]() { return am; });
           if (al_has(am2, s)) {
             return xa_umac_fchk_out_l(rem, args, mid, am2, hn, ctx, gm, b1);
           } else {

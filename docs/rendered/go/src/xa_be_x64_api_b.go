@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 216 fns, 0 structs | 3 effectful]
+// [Alien pure view (go) | 211 fns, 0 structs | 3 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -238,17 +238,6 @@ func xaBeX64SvInitLoop(funcs any, fnLblMap any, svM any, deps any) any {
 	}
 }
 
-// Check whether every tailcall dependency label in `ds` remains present in `sv-m`.
-func xaBeX64SvDepsOkP(ds any, svM any) any {
-	if (ds == nil) {
-		return true
-	} else if (!(alHas(svM, alHead(ds)))) {
-		return nil
-	} else {
-		return xaBeX64SvDepsOkP(alTail(ds), svM)
-	}
-}
-
 // One pruning pass of greatest-fixpoint single-value analysis over `deps`, returning `(list sv-m1 next-deps changed-p)`.
 func xaBeX64SvPrunePass(deps any, svM any, keep any, chg any) any {
 	if (deps == nil) {
@@ -258,7 +247,7 @@ func xaBeX64SvPrunePass(deps any, svM any, keep any, chg any) any {
 		flbl := alHead(ent)
 		if (!(alHas(svM, flbl))) {
 			return xaBeX64SvPrunePass(alTail(deps), svM, keep, chg)
-		} else if alTruthy(xaBeX64SvDepsOkP(alTail(ent), svM)) {
+		} else if alTruthy(xaAirPwfRoCsInP(alTail(ent), svM)) {
 			return xaBeX64SvPrunePass(alTail(deps), svM, alCons(ent, keep), chg)
 		} else {
 			return xaBeX64SvPrunePass(alTail(deps), alDel(svM, flbl), keep, true)
@@ -611,18 +600,6 @@ func xaBeX64MkNhrCtx(funcs any, target any) any {
 	}
 }
 
-// True when every callee name in `deps` equals `self-nm` (for single-function self-only no-heap-regs checks).
-// local
-func xaBeX64NhrAllSelfP(deps any, selfNm any) any {
-	if (deps == nil) {
-		return true
-	} else if alEqual(alHead(deps), selfNm) {
-		return xaBeX64NhrAllSelfP(alTail(deps), selfNm)
-	} else {
-		return nil
-	}
-}
-
 // Single-function no-heap-regs check for callers without module-wide facts: succeeds on leaf, RT-nhr-only,
 // or purely self-recursive functions.
 func xaBeX64FnLocalNhrP(airFn any) any {
@@ -633,7 +610,7 @@ func xaBeX64FnLocalNhrP(airFn any) any {
 	} else if alEq(deps, true) {
 		return true
 	} else {
-		return xaBeX64NhrAllSelfP(deps, xaAirFnName(airFn))
+		return xaBeX64JrfAllP(deps, xaAirFnName(airFn))
 	}
 }
 
@@ -782,7 +759,7 @@ func xaBeX64IpraIntArgsP(args any, valtbl any) any {
 func xaBeX64IpraIntDstsP(ds any) any {
 	if (ds == nil) {
 		return true
-	} else if alTruthy(xaBeX64IpraIntTyP(xaAirVDstType(alHead(ds)))) {
+	} else if alTruthy(xaBeX64IpraIntTyP(xaAirVParamType(alHead(ds)))) {
 		return xaBeX64IpraIntDstsP(alTail(ds))
 	} else {
 		return nil
@@ -922,27 +899,6 @@ func xaBeX64IpraMaskNames(regs any, mask any, acc any) any {
 	}
 }
 
-// Mask of the first `n` SysV integer argument registers (rdi rsi rdx rcx r8 r9), written by the call setup.
-func xaBeX64IpraArgMask(n any) any {
-	__xar_case_k := n
-	switch __xar_case_k {
-	case 0:
-		return 0
-	case 1:
-		return 128
-	case 2:
-		return 192
-	case 3:
-		return 196
-	case 4:
-		return 198
-	case 5:
-		return 454
-	default:
-		return 966
-	}
-}
-
 // Narrow the MIR clobbers of every eligible raw leaf call (see xa-be-x64-ipra-site-mask) in `mir` (the
 // xa-be-x64-build-mir-nogc result). MIR block i and instruction j mirror AIR block i, instruction j.
 func xaBeX64IpraApply(mir any, airFn any, ipraM any) any {
@@ -1037,7 +993,7 @@ func xaBeX64IpraSiteMask(ins any, mi any, ipraM any, valtbl any) any {
 		alTruthy(xaBeX64IpraIntArgsP(alTail(args), valtbl)) &&
 		alTruthy(xaBeX64IpraIntDstsP(xaAirInstDsts(ins))) &&
 		alTruthy(xaBeX64LeafCallP(alStr(xaAirInstOp(ins)), callee, xaAirInstAttrs(ins), ipraM))) {
-		return (alGet(ipraM, callee) | (1 | xaBeX64IpraArgMask(xaListLen(alTail(args)))))
+		return (alGet(ipraM, callee) | (1 | xaBeX64CcwEntryMask(xaListLen(alTail(args)))))
 	} else {
 		return -1
 	}
@@ -1453,7 +1409,7 @@ func xaBeX64R1wBlkGuard(blk any, blocks any, blkidx any, pm0 any, ucm any, vmap 
 					pairp(pds) &&
 					(alTail(pds) == nil) &&
 					alEqual(xaAirVDstName(alHead(pds)), mname) &&
-					alEqual(alStr(xaAirVDstType(alHead(pds))), "i64")) {
+					alEqual(alStr(xaAirVParamType(alHead(pds))), "i64")) {
 					return xaBeX64R1wVarImmEq(xaAirInstArgs(prevIns), 7)
 				} else {
 					return nil
@@ -1553,16 +1509,6 @@ func xaBeX64R1wAllGuards(blocks any, b any, nb any, blkidx any, pm0 any, ucm any
 	}
 }
 
-// Insert all keys in list `ks` into map `m`.
-// local
-func xaBeX64R1wPutAll(ks any, m any) any {
-	if (ks == nil) {
-		return m
-	} else {
-		return xaBeX64R1wPutAll(alTail(ks), alPut(m, alHead(ks), true))
-	}
-}
-
 // Intersect map `m1` (whose keys are `ks`) with map `m2`.
 // local
 func xaBeX64R1wMapInter(ks any, m1 any, m2 any, acc any) any {
@@ -1582,7 +1528,7 @@ func xaBeX64R1wEdgeGuards(src any, dst any, gIn any, guards any) any {
 	gb := func() any { if (gb0 == nil) { return map[any]any{} }; return gb0 }()
 	gd := alVecRef(guards, src)
 	if ((!(gd == nil)) && (dst == alHead(gd))) {
-		return xaBeX64R1wPutAll(alTail(gd), gb)
+		return xaObjX64StrSet(alTail(gd), gb)
 	} else {
 		return gb
 	}
@@ -1908,7 +1854,7 @@ func xaBeX64R1wSeedMvVals(ds any, idx any, okVal any) any {
 		return okVal
 	} else {
 		d := alHead(ds)
-		if alEqual(alStr(xaAirVDstType(d)), "val") {
+		if alEqual(alStr(xaAirVParamType(d)), "val") {
 			return xaBeX64R1wSeedMvVals(alTail(ds), alWrap((idx + 1)), alPut(okVal, xaAirVDstName(d), true))
 		} else {
 			return okVal
@@ -1978,7 +1924,7 @@ func xaBeX64R1wVk1SeedInsts(insts any, j any, n any, vmap any, locMap any, ipraM
 		op := alStr(xaAirInstOp(ins))
 		as := xaAirInstArgs(ins)
 		d0 := func() any { if pairp(ds) { return xaAirVDstName(alHead(ds)) }; return nil }()
-		dt := func() any { if pairp(ds) { return alStr(xaAirVDstType(alHead(ds))) }; return "" }()
+		dt := func() any { if pairp(ds) { return alStr(xaAirVParamType(alHead(ds))) }; return "" }()
 		ov1 := func() any {
 			if (pairp(ds) &&
 				pairp(alTail(ds)) &&
@@ -2056,7 +2002,7 @@ func xaBeX64R1wVk1Insts(insts any, j any, n any, gb any, vmap any, locMap any, r
 		op := alStr(xaAirInstOp(ins))
 		as := xaAirInstArgs(ins)
 		d0 := func() any { if pairp(ds) { return xaAirVDstName(alHead(ds)) }; return nil }()
-		dt := func() any { if pairp(ds) { return alStr(xaAirVDstType(alHead(ds))) }; return "" }()
+		dt := func() any { if pairp(ds) { return alStr(xaAirVParamType(alHead(ds))) }; return "" }()
 		ov1 := func() any {
 			if ((d0 == nil) || (!(alEqual(dt, "val"))) || (!(alHas(okVal, d0)))) {
 				return okVal
@@ -2501,7 +2447,7 @@ func xaBeX64R1wPtInsts(insts any, j any, n any, vtm any, tm any) any {
 		op := alStr(xaAirInstOp(ins))
 		as := xaAirInstArgs(ins)
 		d0 := func() any { if pairp(ds) { return xaAirVDstName(alHead(ds)) }; return nil }()
-		dty := func() any { if pairp(ds) { return alStr(xaAirVDstType(alHead(ds))) }; return "" }()
+		dty := func() any { if pairp(ds) { return alStr(xaAirVParamType(alHead(ds))) }; return "" }()
 		vtaintP := alAnd(
 			(!(d0 == nil)),
 			func() any {
@@ -2867,16 +2813,6 @@ func xaBeX64CompileFnRaSvTdIpra(airLFn0 any, fnLblMap any, dataMap any, cmod any
 		nhrCtx,
 		ipraM,
 	)
-}
-
-// Merge `nhr` function set keys into `nogc` map so every callee in a GFP `nhr` map is also known `nogc`.
-// local
-func xaBeX64NhrUnionNogc(ks any, acc any) any {
-	if (ks == nil) {
-		return acc
-	} else {
-		return xaBeX64NhrUnionNogc(alTail(ks), alPut(acc, alHead(ks), true))
-	}
 }
 
 // True when x86-64 MIR op `op` reads or writes the thread context (`gs:` / pinned-`r15` TC slot, `rd/wrgsbase`).
@@ -3329,7 +3265,7 @@ func xaBeX64CompileFnLegalizedB(airLFn0 any, fnLblMap any, dataMap any, cmod any
 					return alPut(map[any]any{}, fn0Name, true)
 				}
 			} else if alTruthy(xaCmodMapP(nhrTag)) {
-				return xaBeX64NhrUnionNogc(mapKeys(nhrTag), nogcFns)
+				return xaObjX64StrSet(mapKeys(nhrTag), nogcFns)
 			} else if alHas(nogcFns, fn0Name) {
 				return nogcFns
 			} else {
@@ -4961,7 +4897,6 @@ func xaBeX64R4FastGuardLatch(gid int64, b int64, blks any, blkidx any, predCnt a
 	}
 }
 
-// local
 func xaBeX64R3DropId(ord any, mv int64, acc any) any {
 	if (ord == nil) {
 		return reverse(acc)

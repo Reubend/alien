@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 228 fns, 0 structs | 1 effectful]
+// [Alien pure view (cpp) | 224 fns, 0 structs | 1 effectful]
 
 #include <any>
 #include <cstddef>
@@ -753,15 +753,6 @@ inline std::string al_string_downcase(std::string s) {
   return al_get(m, k);
 }
 
-/// Prepend every element of a forward list onto a reversed accumulator.
-[[nodiscard]] AlVal xa_be_wasm_revcat(auto xs, auto acc) {
-  if (al_is_null(xs)) {
-    return acc;
-  } else {
-    return xa_be_wasm_revcat(al_tail(xs), al_cons(al_head(xs), acc));
-  }
-}
-
 /// Expand a list of string keys into (equal v ...) tests for xa-be-wasm-str-case.
 // local
 [[nodiscard]] AlVal xa_be_wasm_str_eqs(auto v, auto ks, auto acc) {
@@ -897,7 +888,7 @@ inline std::string al_string_downcase(std::string s) {
   } else {
     return xa_be_wasm_asm_steps(
       al_tail(ops),
-      xa_be_wasm_revcat(xa_be_wasm_asm_step(al_head(ops)), acc)
+      xa_obj_wasm_bs(xa_be_wasm_asm_step(al_head(ops)), acc)
     );
   }
 }
@@ -910,7 +901,7 @@ inline std::string al_string_downcase(std::string s) {
 
 /// Append a reversed-accumulator fragment (newest first) onto another reversed accumulator.
 [[nodiscard]] AlVal xa_be_wasm_acc_append(auto frag_rev, auto acc) {
-  return xa_be_wasm_revcat(al_reverse(frag_rev), acc);
+  return xa_obj_wasm_bs(al_reverse(frag_rev), acc);
 }
 
 /// Map an AIR type to its wasm valtype byte (126 i64 for val/int/ptr, 127 i32 for b1, 124 f64, 125 f32, 123 v128).
@@ -1011,7 +1002,7 @@ inline std::string al_string_downcase(std::string s) {
       }());
       const auto v = (a + al_nth(int64_t{2}, x));
       const auto bs = al_if(al_eq(al_head(x), al_sym("a64")), [&]() { return xa_obj_wasm_i64_const(v, nullptr); }, [&]() { return xa_obj_wasm_i32_const(v, nullptr); });
-      return xa_be_wasm_resolve_body(al_tail(rev), amap, thunks, xa_be_wasm_revcat(bs, out));
+      return xa_be_wasm_resolve_body(al_tail(rev), amap, thunks, xa_obj_wasm_bs(bs, out));
     } else if (al_is_pair(x) && al_eq(al_head(x), al_sym("tslot"))) {
       const auto fnm = al_nth(int64_t{1}, x);
       const auto sl = al_if(al_is_null(thunks), [&]() { return nullptr; }, [&]() { return al_get(thunks, fnm); });
@@ -1023,7 +1014,7 @@ inline std::string al_string_downcase(std::string s) {
         }
       }());
       const auto bs = xa_obj_wasm_i64_const(sl, nullptr);
-      return xa_be_wasm_resolve_body(al_tail(rev), amap, thunks, xa_be_wasm_revcat(bs, out));
+      return xa_be_wasm_resolve_body(al_tail(rev), amap, thunks, xa_obj_wasm_bs(bs, out));
     } else {
       return xa_be_wasm_resolve_body(al_tail(rev), amap, thunks, al_cons(x, out));
     }
@@ -2319,15 +2310,6 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Add a list of names to a set map.
-[[nodiscard]] AlVal xa_be_wasm_set_add_list(auto names, auto m) {
-  if (al_is_null(names)) {
-    return m;
-  } else {
-    return xa_be_wasm_set_add_list(al_tail(names), al_put(m, al_head(names), true));
-  }
-}
-
 /// Remove a list of names from a set map.
 [[nodiscard]] AlVal xa_be_wasm_set_del_list(auto names, auto m) {
   if (al_is_null(names)) {
@@ -2339,7 +2321,7 @@ inline std::string al_string_downcase(std::string s) {
 
 /// Union of set maps b into a.
 [[nodiscard]] AlVal xa_be_wasm_set_union(auto a, auto b) {
-  return xa_be_wasm_set_add_list(al_map_keys(b), a);
+  return xa_obj_x64_str_set(al_map_keys(b), a);
 }
 
 /// Names of an instruction's destinations.
@@ -2351,22 +2333,10 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Names of a block's parameters.
-[[nodiscard]] AlVal xa_be_wasm_param_names(auto ps, auto acc) {
-  if (al_is_null(ps)) {
-    return al_reverse(acc);
-  } else {
-    return xa_be_wasm_param_names(al_tail(ps), al_cons(xa_air_v_param_name(al_head(ps)), acc));
-  }
-}
-
 /// Compute (gen . kill) val sets of one block (gen = upward-exposed val uses).
 [[nodiscard]] AlVal xa_be_wasm_blk_genkill(auto blk, auto valtbl) {
   const auto insts = xa_air_blk_insts(blk);
-  const auto kill0 = xa_be_wasm_set_add_list(
-    xa_be_wasm_param_names(xa_air_blk_params(blk), nullptr),
-    AlMap{}
-  );
+  const auto kill0 = xa_obj_x64_str_set(xa_be_x64_leaf_names(xa_air_blk_params(blk), nullptr), AlMap{});
   const auto r = xa_be_wasm_genkill_loop(
     insts,
     int64_t{0},
@@ -2414,7 +2384,7 @@ inline std::string al_string_downcase(std::string s) {
       nullptr
     );
     const auto gen1 = xa_be_wasm_gen_add(uses, kill, gen);
-    const auto kill1 = xa_be_wasm_set_add_list(xa_be_wasm_dst_names(xa_air_inst_dsts(ins), nullptr), kill);
+    const auto kill1 = xa_obj_x64_str_set(xa_be_wasm_dst_names(xa_air_inst_dsts(ins), nullptr), kill);
     return xa_be_wasm_genkill_loop(insts, al_fx_add(i, int64_t{1}), n, valtbl, gen1, kill1);
   }
 }
@@ -2537,7 +2507,7 @@ inline std::string al_string_downcase(std::string s) {
     const auto after = xa_be_wasm_set_del_list(dn, live);
     const auto acc1 = [&]() -> AlVal {
       if (al_truthy(xa_be_wasm_safepoint_p(ins, ng))) {
-        const auto xs = xa_be_wasm_set_add_list(xa_be_wasm_post_uses(ins, valtbl), after);
+        const auto xs = xa_obj_x64_str_set(xa_be_wasm_post_uses(ins, valtbl), after);
         return al_put(acc, al_fx_add(al_fx_mul(bi, int64_t{100000}), i), al_map_keys(xs));
       } else {
         return acc;
@@ -2548,7 +2518,7 @@ inline std::string al_string_downcase(std::string s) {
       valtbl,
       nullptr
     );
-    const auto before = xa_be_wasm_set_add_list(uses, after);
+    const auto before = xa_obj_x64_str_set(uses, after);
     return xa_be_wasm_across_blk(insts, al_fx_sub(i, int64_t{1}), before, valtbl, bi, ng, acc1);
   }
 }
@@ -2573,7 +2543,7 @@ inline std::string al_string_downcase(std::string s) {
         );
       }
     }();
-    const auto live = xa_be_wasm_set_add_list(tuses, out);
+    const auto live = xa_obj_x64_str_set(tuses, out);
     const auto insts = xa_air_blk_insts(b);
     return xa_be_wasm_across_all(
       blks,
@@ -2850,12 +2820,12 @@ inline std::string al_string_downcase(std::string s) {
   }();
   const auto s1 = [&]() -> AlVal {
     if (al_equal(op, "h.arena.exit")) {
-      return xa_be_wasm_set_add_list(xs, AlMap{});
+      return xa_obj_x64_str_set(xs, AlMap{});
     } else if (al_equal(op, "l.alloc") &&
       al_truthy(xa_be_wasm_alloc_imm_p(al_head(xa_air_inst_args(ins))))) {
       return s0;
     } else {
-      return xa_be_wasm_set_add_list(xs, s0);
+      return xa_obj_x64_str_set(xs, s0);
     }
   }();
   return xa_be_wasm_set_del_list(xa_be_wasm_dst_names(xa_air_inst_dsts(ins), nullptr), s1);
@@ -5554,7 +5524,7 @@ inline std::string al_string_downcase(std::string s) {
         acc
       );
     } else if (al_is_pair(qv)) {
-      const auto sp = xa_qpair_split(qv, nullptr);
+      const auto sp = xa_be_a64_q_list_split(qv, nullptr);
       return xa_be_wasm_q_work(
         al_cons(al_list(al_sym("visit"), d, al_tail(sp)), xa_be_wasm_q_pairs(al_reverse(al_head(sp)), d, rest)),
         fx,
@@ -6340,12 +6310,7 @@ inline std::string al_string_downcase(std::string s) {
         al_fx_add(pos, al_len(al_nth(int64_t{1}, x))),
         amap,
         mc,
-        xa_obj_wasm_str_bytes(
-          al_nth(int64_t{1}, x),
-          int64_t{0},
-          al_len(al_nth(int64_t{1}, x)),
-          acc
-        )
+        xa_obj_unpack_str(al_nth(int64_t{1}, x), int64_t{0}, al_len(al_nth(int64_t{1}, x)), acc)
       );
     } else if (op == int64_t{49}) {
       return xa_be_wasm_data_pass2(
@@ -6807,15 +6772,6 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Record names of a record list.
-[[nodiscard]] AlVal xa_be_wasm_rec_names(auto recs, auto acc) {
-  if (al_is_null(recs)) {
-    return al_reverse(acc);
-  } else {
-    return xa_be_wasm_rec_names(al_tail(recs), al_cons(al_nth(int64_t{0}, al_head(recs)), acc));
-  }
-}
-
 /// Entry function choice (xa-cli-main, else main) among compiled user functions.
 [[nodiscard]] AlVal xa_be_wasm_entry_name(auto mc) {
   if (!(al_is_null(xa_be_wasm_fn_info("xa-cli-main", mc)))) {
@@ -7214,7 +7170,7 @@ inline std::string al_string_downcase(std::string s) {
       )
     )
   );
-  const auto gen_names = xa_be_wasm_rec_names(xa_append_fast(gens, helpers), nullptr);
+  const auto gen_names = xa_air_opt_loop_ck_bids(xa_append_fast(gens, helpers), nullptr);
   const auto exports0 = al_cons(al_list("memory", int64_t{2}, int64_t{0}), xa_be_wasm_exports_for(gen_names, al_fx_add(gen_base, int64_t{2}), nullptr));
   const auto exp_fidxs = xa_be_wasm_export_fidxs(exports0, nullptr);
   const auto root_fidxs = [&]() -> AlVal {

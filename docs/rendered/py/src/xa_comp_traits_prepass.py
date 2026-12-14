@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 165 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 159 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -78,7 +78,7 @@ def xa_raw_type_has_param_loop(stk):
                 al_equal(hs, "future")):
                 return True
             else:
-                return xa_raw_type_has_param_loop(xa_rev_prepend_safe(tail(x), rem))
+                return xa_raw_type_has_param_loop(xa_ffi_push_any(tail(x), rem))
         elif pairp(x):
             return xa_raw_type_has_param_loop(cons(head(x), cons(tail(x), rem)))
         else:
@@ -253,7 +253,7 @@ def xa_scan_pre_ho_loop(stk, best):
             args = tail(e)
             if (symbolp(hd) is None):
                 nb = ((2 if (best < 2) else best) if (pairp(hd) and symbolp(head(hd)) and al_equal(str(head(hd)), "lambda")) else (1 if (best < 1) else best))
-                return xa_scan_pre_ho_loop(cons(cons(hd, lex), xa_scan_pre_push_lex(args, lex, rem)), nb)
+                return xa_scan_pre_ho_loop(cons(cons(hd, lex), xa_nt_gref_push_pol(args, lex, rem)), nb)
             else:
                 hn = xa_bi_name(str(hd))
                 if (al_equal(hn, "quote") or al_equal(hn, "__xa_vec_lit")):
@@ -270,9 +270,9 @@ def xa_scan_pre_ho_loop(stk, best):
                     al_equal(hn, "pmap") or
                     al_equal(hn, "pmap-vec") or
                     al_equal(hn, "map-fold")):
-                    return xa_scan_pre_ho_loop(xa_scan_pre_push_lex(args, lex, rem), (2 if (best < 2) else best))
+                    return xa_scan_pre_ho_loop(xa_nt_gref_push_pol(args, lex, rem), (2 if (best < 2) else best))
                 elif (not (xa_sb_has_p(str(hd), lex) is None)):
-                    return xa_scan_pre_ho_loop(xa_scan_pre_push_lex(args, lex, rem), (2 if (best < 2) else best))
+                    return xa_scan_pre_ho_loop(xa_nt_gref_push_pol(args, lex, rem), (2 if (best < 2) else best))
                 elif al_equal(hn, "lambda"):
                     if pairp(args):
                         lh = xa_parse_lambda_hdr(args)
@@ -280,7 +280,7 @@ def xa_scan_pre_ho_loop(stk, best):
                             return 3
                         else:
                             nlex = xa_scan_pre_add_syms(nth(1, lh), lex)
-                            return xa_scan_pre_ho_loop(xa_scan_pre_push_lex(nth(4, lh), nlex, rem), (1 if (best < 1) else best))
+                            return xa_scan_pre_ho_loop(xa_nt_gref_push_pol(nth(4, lh), nlex, rem), (1 if (best < 1) else best))
                     else:
                         return xa_scan_pre_ho_loop(rem, (1 if (best < 1) else best))
                 elif (al_equal(hn, "let") or al_equal(hn, "let*")):
@@ -295,7 +295,7 @@ def xa_scan_pre_ho_loop(stk, best):
                         return 3
                     else:
                         nlex = xa_scan_pre_add_syms(head(args), lex)
-                        return xa_scan_pre_ho_loop(cons(cons(nth(1, args), lex), xa_scan_pre_push_lex(tail(tail(args)), nlex, rem)), best)
+                        return xa_scan_pre_ho_loop(cons(cons(nth(1, args), lex), xa_nt_gref_push_pol(tail(tail(args)), nlex, rem)), best)
                 elif al_equal(hn, "case"):
                     if (pairp(args) is None):
                         return xa_scan_pre_ho_loop(rem, best)
@@ -304,7 +304,7 @@ def xa_scan_pre_ho_loop(stk, best):
                 elif al_equal(hn, "cond"):
                     return xa_scan_pre_ho_loop(xa_scan_pre_push_cond(args, lex, rem), best)
                 elif (al_equal(hn, "if") and pairp(args) and pairp(tail(args)) and (tail(tail(args)) is None)):
-                    return xa_scan_pre_ho_loop(xa_scan_pre_push_lex(args, lex, rem), (1 if (best < 1) else best))
+                    return xa_scan_pre_ho_loop(xa_nt_gref_push_pol(args, lex, rem), (1 if (best < 1) else best))
                 elif al_equal(hn, "__xa_uniq"):
                     if pairp(tail(args)):
                         return xa_scan_pre_ho_loop(cons(cons(nth(1, args), lex), rem), best)
@@ -316,7 +316,7 @@ def xa_scan_pre_ho_loop(stk, best):
                     else:
                         return xa_scan_pre_ho_loop(rem, best)
                 else:
-                    return xa_scan_pre_ho_loop(xa_scan_pre_push_lex(args, lex, rem), best)
+                    return xa_scan_pre_ho_loop(xa_nt_gref_push_pol(args, lex, rem), best)
 
 # Adds bare or typed parameter names into an AVL lexical set for `xa-scan-pre-ho-loop`.
 def xa_scan_pre_add_syms(ps, lex):
@@ -327,20 +327,13 @@ def xa_scan_pre_add_syms(ps, lex):
         s = (head(p) if pairp(p) else p)
         return xa_scan_pre_add_syms(tail(ps), (xa_avl_put(str(s), True, lex) if symbolp(s) else lex))
 
-# Pushes a list of expressions paired with `lex` onto the higher-order pre-scan stack.
-def xa_scan_pre_push_lex(xs, lex, stk):
-    if (pairp(xs) is None):
-        return stk
-    else:
-        return xa_scan_pre_push_lex(tail(xs), lex, cons(cons(head(xs), lex), stk))
-
 # Pushes `case` clause bodies (skipping key datums) onto the higher-order pre-scan stack.
 def xa_scan_pre_push_case(cls, lex, stk):
     if (pairp(cls) is None):
         return stk
     else:
         cl = head(cls)
-        return xa_scan_pre_push_case(tail(cls), lex, (xa_scan_pre_push_lex(tail(cl), lex, stk) if pairp(cl) else stk))
+        return xa_scan_pre_push_case(tail(cls), lex, (xa_nt_gref_push_pol(tail(cl), lex, stk) if pairp(cl) else stk))
 
 # Pushes `cond` clause tests and bodies onto the higher-order pre-scan stack.
 def xa_scan_pre_push_cond(cls, lex, stk):
@@ -348,12 +341,12 @@ def xa_scan_pre_push_cond(cls, lex, stk):
         return stk
     else:
         cl = head(cls)
-        return xa_scan_pre_push_cond(tail(cls), lex, (xa_scan_pre_push_lex(cl, lex, stk) if pairp(cl) else stk))
+        return xa_scan_pre_push_cond(tail(cls), lex, (xa_nt_gref_push_pol(cl, lex, stk) if pairp(cl) else stk))
 
 # Pushes `let`/`let*` initializers and body onto the higher-order pre-scan stack with accurate local scoping.
 def xa_scan_pre_ho_let(bnds, isstar, olex, clex, body, stk, best):
     if (pairp(bnds) is None):
-        return xa_scan_pre_ho_loop(xa_scan_pre_push_lex(body, clex, stk), best)
+        return xa_scan_pre_ho_loop(xa_nt_gref_push_pol(body, clex, stk), best)
     else:
         b = head(bnds)
         vn = (xa_mac_bnd_var(b) if pairp(b) else None)
@@ -369,7 +362,7 @@ def xa_scan_pre_defun_ho(f):
     else:
         sig = xa_split_defun_sig(tail(tail(tail(f))))
         lex0 = xa_scan_pre_add_syms(nth(2, f), None)
-        return xa_scan_pre_ho_loop(xa_scan_pre_push_lex(nth(4, sig), lex0, None), 0)
+        return xa_scan_pre_ho_loop(xa_nt_gref_push_pol(nth(4, sig), lex0, None), 0)
 
 # Records `" ?has_ho"` in the module's struct table so typed modules with lambdas/non-sym calls run `xa-gtyp-check-mod-lim`.
 def xa_scan_pre_mark_ho(mod):
@@ -811,7 +804,7 @@ def xa_parse_typed_params_tp(ps, stypes, tpset, nacc, tacc, reqacc, rawacc, hast
     else:
         p = head(ps)
         if pairp(p):
-            if ((xa_proper_list_p(p) is None) or (symbolp(head(p)) is None) or (pairp(tail(p)) is None)):
+            if ((xa_asm_proper_list_p(p) is None) or (symbolp(head(p)) is None) or (pairp(tail(p)) is None)):
                 raise RuntimeError("Invalid parameter specification")
             else:
                 nm = head(p)
@@ -945,17 +938,17 @@ def xa_validate_fn_type_effs(stk, effset):
     else:
         x = head(stk)
         rem = tail(stk)
-        if (pairp(x) and al_truthy(xa_proper_list_p(x)) and symbolp(head(x))):
+        if (pairp(x) and al_truthy(xa_asm_proper_list_p(x)) and symbolp(head(x))):
             hs = string_downcase(str(head(x)))
             args = tail(x)
             if (al_equal(hs, "fn") and
                 al_equal(xa_list_len(args), 3) and
-                al_truthy(xa_proper_list_p(head(args)))):
+                al_truthy(xa_asm_proper_list_p(head(args)))):
                 _eok = xa_parse_fn_type_eff(nth(2, args), effset, True)
                 return xa_validate_fn_type_effs(xa_rev_prepend(head(args), cons(nth(1, args), rem)), effset)
             elif (al_equal(hs, "fn") and
                 al_equal(xa_list_len(args), 2) and
-                al_truthy(xa_proper_list_p(head(args)))):
+                al_truthy(xa_asm_proper_list_p(head(args)))):
                 return xa_validate_fn_type_effs(xa_rev_prepend(head(args), cons(nth(1, args), rem)), effset)
             elif al_truthy(xa_eff_list_targ_p(x)):
                 _eok = xa_parse_fn_type_eff(x, effset, True)
@@ -1117,7 +1110,7 @@ def xa_contract_retcnt_defs(names, funs, declarations, acc):
         fn = xa_sb_get_val(name, funs)
         body = nth(3, fn)
         extern_p = al_bool((body is None))
-        params = xa_param_names_list(nth(2, fn), None)
+        params = xa_be_leaf_sp_ty_list(nth(2, fn), None)
         scalar_p = al_equal(xa_sb_get_val(name, declarations), 1)
         arity = (-1 if (al_truthy(extern_p) and (not al_truthy(scalar_p))) else 1)
         item = [
@@ -1148,7 +1141,7 @@ def xa_wrap_pending_contracts_loop(names, pend, counts, declarations, state, fun
             params = nth(2, frec)
             real_body = nth(3, frec)
             decl = xa_sb_get_val(fname, declarations)
-            inf_rc = xa_air_l_retcnt_capacity(xa_air_l_infer_fn_retcnt(real_body, xa_param_names_list(params, None), counts))
+            inf_rc = xa_air_l_retcnt_capacity(xa_air_l_infer_fn_retcnt(real_body, xa_be_leaf_sp_ty_list(params, None), counts))
             retcnt = (1 if al_equal(decl, 1) else (decl if ((not (decl is None)) and (decl > inf_rc)) else inf_rc))
             enss = nth(1, spec)
             results = xa_contract_result_names((8 if (retcnt > 8) else retcnt), 0, None)
@@ -1248,15 +1241,6 @@ def xa_scan_record_raw_i64_fn(fname, body, rtype, mod):
     else:
         return mod
 
-# True when list `xs` contains at least one non-nil element (e.g. a raw parameter type normalizing to `any`).
-def xa_list_has_nonnil_p(xs):
-    if (xs is None):
-        return None
-    elif (not (head(xs) is None)):
-        return True
-    else:
-        return xa_list_has_nonnil_p(tail(xs))
-
 # Register a function after validating its name, parameters, contracts, and capabilities.
 def xa_scan_defun(f, isloc, rem, mod):
     hdr = nth(1, f)
@@ -1304,7 +1288,7 @@ def xa_scan_defun(f, isloc, rem, mod):
     _lin = xa_vlin_check_signature(params, ptypes, rtype, rawptypes, rawret)
     _effok = (
         xa_validate_fn_type_effs((cons(rawret, rawptypes) if al_truthy(head(sig)) else rawptypes), fneffset)
-        if (al_truthy(hastyp) or al_truthy(head(sig)) or al_truthy(xa_list_has_nonnil_p(rawptypes)))
+        if (al_truthy(hastyp) or al_truthy(head(sig)) or al_truthy(xa_air_l_has_nonnil_p(rawptypes)))
         else True
     )
     runiq = (
@@ -1694,16 +1678,9 @@ def xa_scan_mc_lam(args, outer, rem, mset, cset):
     bnd = xa_sym_set_add_list(ps, None)
     fstk = xa_push_exprs_with(bnd, None, body)
     fres = xa_free_vars_loop(fstk, outer, None, None)
-    ncset = xa_add_names_to_set(tail(fres), cset)
+    ncset = xa_str_list_to_avl(tail(fres), cset)
     nouter = xa_sym_set_add_list(ps, outer)
     return xa_scan_mutcap_loop(xa_push_exprs_with(nouter, rem, body), mset, ncset)
-
-# Inserts a list of variable-name strings into an AVL set.
-def xa_add_names_to_set(names, set_2):
-    if (names is None):
-        return set_2
-    else:
-        return xa_add_names_to_set(tail(names), xa_avl_put(head(names), True, set_2))
 
 # Mutated/captured scan step for `let` tracking outer lexical scope across RHSs and body.
 def xa_scan_mc_let(args, outer, rem, mset, cset):
@@ -1785,13 +1762,6 @@ def xa_analyze_fn_body_with(params, body):
             return [None, cset, mset]
         else:
             raise RuntimeError("Pure error: TAG_CELL mutable closure box is not supported")
-
-# Converts a list of formal parameter symbols into an ordered list of parameter name strings.
-def xa_param_names_list(params, acc):
-    if (params is None):
-        return reverse(acc)
-    else:
-        return xa_param_names_list(tail(params), cons(str(head(params)), acc))
 
 # Linear string membership test used by capability allowlists and stdlib shadow detection.
 def xa_str_in_list_p(s: str, xs: XaCompAnaStrList) -> bool:
@@ -2692,13 +2662,6 @@ def xa_fp_std_hook_p(fn):
         )
     )
 
-# Builds an AVL set of exported function names whose calling conventions must stay polymorphic.
-def xa_fp_build_exp_set(exps, set_2):
-    if (exps is None):
-        return set_2
-    else:
-        return xa_fp_build_exp_set(tail(exps), xa_avl_put(head(exps), True, set_2))
-
 # Decides whether a function has closed call sites (local or unexported in whole-program build) eligible
 # for fixparam inference.
 def xa_fp_can_seed_p(fn, mod, hasexps, expset):
@@ -2805,20 +2768,13 @@ def xa_fp_record_call(hname, args, curfn, pfix, mod, tbl):
         if (not al_equal(xa_list_len(args), nth(1, frec))):
             return xa_fp_mark_escape(hname, tbl)
         else:
-            pnames = xa_param_names_list(nth(2, frec), None)
+            pnames = xa_be_leaf_sp_ty_list(nth(2, frec), None)
             isself = al_equal(hname, curfn)
             nflags = xa_fp_merge_args(args, pnames, nth(2, ent), isself, pfix, funs, None)
             if (al_equal(head(ent), 1) and al_equal(nflags, nth(2, ent))):
                 return tbl
             else:
                 return xa_sb_put(hname, [1, 0, nflags], tbl)
-
-# Clears fixnum knowledge for newly bound local variables (`mv-let`/`lambda`) that shadow outer bindings.
-def xa_fp_shadow_syms(syms, pfix):
-    if (syms is None):
-        return pfix
-    else:
-        return xa_fp_shadow_syms(tail(syms), xa_avl_put(str(head(syms)), None, pfix))
 
 # Seeds a function's local `pfix` map from the previous pass's proven fixnum-parameter flags.
 def xa_fp_seed_pfix(params, flags, acc):
@@ -2949,7 +2905,7 @@ def xa_fp_scan_mvlet(args, pfix, rem, curfn, mset, mod, tbl):
     prod = nth(1, args)
     body = tail(tail(args))
     s1 = cons(cons(prod, pfix), rem)
-    npfix = xa_fp_shadow_syms(vars, pfix)
+    npfix = xa_cc_mut_shadow_syms(vars, pfix)
     return xa_fp_scan_loop(xa_push_exprs_with(npfix, s1, body), curfn, mset, mod, tbl)
 
 # Fixparam scan step for `lambda`, shadowing parameter names to unknown in the body.
@@ -2957,7 +2913,7 @@ def xa_fp_scan_lam(args, pfix, rem, curfn, mset, mod, tbl):
     lh = xa_parse_lambda_hdr(args)
     ps = nth(1, lh)
     body = nth(4, lh)
-    npfix = xa_fp_shadow_syms(ps, pfix)
+    npfix = xa_cc_mut_shadow_syms(ps, pfix)
     return xa_fp_scan_loop(xa_push_exprs_with(npfix, rem, body), curfn, mset, mod, tbl)
 
 # Precomputes `(fn params body mset)` records for functions mentioning any candidate in `raw0`, reusing `mres-tbl`.
@@ -3018,7 +2974,7 @@ def xa_fp_run_pass(names, defs, tops, known, mod, raw0):
 def xa_infer_fixparams_with(mod, mres_tbl):
     exps = xa_cmod_xcmexports(mod)
     hasexps = al_bool((al_bool((exps is None)) is None))
-    expset = xa_fp_build_exp_set(exps, None)
+    expset = xa_str_list_to_avl(exps, None)
     names = xa_cmod_xcmfunord(mod)
     raw0 = xa_fp_seed_locals(names, mod, hasexps, expset, None)
     if (raw0 is None):

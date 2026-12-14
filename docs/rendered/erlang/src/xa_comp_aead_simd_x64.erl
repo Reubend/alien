@@ -1,17 +1,10 @@
-% [Alien pure view (erlang) | 340 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 334 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xa_aead_gcm_copy16/6, xa_aead_gcm_zhpow_to/2, xa_aead_gcm_zghash_k_pair/7, xa_aead_gcm_ztail11_stitched/4, xa_aead_gcm_ztail/3, xa_rt_aead_simd_needed_p/1, xa_rt_aead_simd_x64_ir/0, xa_rt_p384_x64_ir/0]).
 
 % local
-xa_simd_bytes_loop(Bs, Acc) ->
-    case (Bs =:= nil orelse Bs =:= []) of
-        true -> bytes_concat(lists:reverse(Acc));
-        false -> xa_simd_bytes_loop(al_cdr(Bs), al_cons(bytes_byte(al_car(Bs)), Acc))
-    end.
-
-% local
 xa_simd_emit(Acc, Bs) ->
-    xa_asm(Acc, ascii(xa_simd_bytes_loop(Bs, nil))).
+    xa_asm(Acc, ascii(xa_md_bytes_loop(Bs, nil))).
 
 % local
 xa_simd_le_loop(V, N, Acc) ->
@@ -23,10 +16,6 @@ xa_simd_le_loop(V, N, Acc) ->
 % local
 xa_simd_le(V, N) ->
     xa_simd_le_loop(V, N, nil).
-
-% local
-xa_simd_modrm(Reg, Rm) ->
-    ((192 + (al_mod(Reg, 8) * 8)) + al_mod(Rm, 8)).
 
 % local
 xa_simd_memopn(Reg, Base, Disp, Sc) ->
@@ -122,36 +111,11 @@ xa_simd_store_u32s(Acc, Tmp, Off, Ws) ->
             )
     end.
 
-%% EVEX prefix bytes (62 P0 P1 P2, unmasked, no broadcast) for vector length `ll` (0 xmm, 1 ymm, 2 zmm).
-% local
-xa_simd_evp(Ll, Pp, Mm, W, V, Reg, Rm, Mem) ->
-    [
-        98,
-        ((((case ((Reg band 8) == 0) of
-            true -> 128;
-            false -> 0
-        end + case (al_truthy(Mem) orelse (Rm < 16)) of
-            true -> 64;
-            false -> 0
-        end) + case ((Rm band 8) == 0) of
-            true -> 32;
-            false -> 0
-        end) + case (Reg < 16) of
-            true -> 16;
-            false -> 0
-        end) + Mm),
-        ((((W * 128) + ((15 - (V band 15)) * 8)) + 4) + Pp),
-        ((Ll * 32) + case (V < 16) of
-            true -> 8;
-            false -> 0
-        end)
-    ].
-
 % local
 xa_simd_ev(Acc, Ll, Pp, Mm, W, V, Opc, Reg, Rm, Imm) ->
     xa_simd_emit(
         Acc,
-        (xa_simd_evp(Ll, Pp, Mm, W, V, Reg, Rm, nil) ++ [Opc | al_cons(xa_simd_modrm(Reg, Rm), case (Imm < 0) of
+        (xa_aead_evp(Ll, Pp, Mm, W, V, Reg, Rm, nil) ++ [Opc | al_cons(xa_md_modrm(Reg, Rm), case (Imm < 0) of
             true -> nil;
             false -> [Imm]
         end)])
@@ -161,7 +125,7 @@ xa_simd_ev(Acc, Ll, Pp, Mm, W, V, Opc, Reg, Rm, Imm) ->
 xa_simd_evm(Acc, Ll, Pp, Mm, W, V, Opc, Reg, Base, Disp, N, Imm) ->
     xa_simd_emit(
         Acc,
-        (xa_simd_evp(Ll, Pp, Mm, W, V, Reg, Base, true) ++ al_cons(Opc, (xa_simd_memopn(Reg, Base, Disp, N) ++ case (Imm < 0) of
+        (xa_aead_evp(Ll, Pp, Mm, W, V, Reg, Base, true) ++ al_cons(Opc, (xa_simd_memopn(Reg, Base, Disp, N) ++ case (Imm < 0) of
             true -> nil;
             false -> [Imm]
         end)))
@@ -418,7 +382,7 @@ xa_simd_sse2(Acc, Opc2, Dst, Src) ->
         (case (Rx == 64) of
             true -> [102, 15];
             false -> [102, Rx, 15]
-        end ++ [Opc2, xa_simd_modrm(Dst, Src)])
+        end ++ [Opc2, xa_md_modrm(Dst, Src)])
     ).
 
 % local
@@ -429,7 +393,7 @@ xa_simd_sse38(Acc, Opc3, Dst, Src) ->
         (case (Rx == 64) of
             true -> [102, 15, 56];
             false -> [102, Rx, 15, 56]
-        end ++ [Opc3, xa_simd_modrm(Dst, Src)])
+        end ++ [Opc3, xa_md_modrm(Dst, Src)])
     ).
 
 % local
@@ -440,7 +404,7 @@ xa_simd_sse3a(Acc, Opc3, Dst, Src, Imm) ->
         (case (Rx == 64) of
             true -> [102, 15, 58];
             false -> [102, Rx, 15, 58]
-        end ++ [Opc3, xa_simd_modrm(Dst, Src), Imm])
+        end ++ [Opc3, xa_md_modrm(Dst, Src), Imm])
     ).
 
 % local
@@ -479,7 +443,7 @@ xa_simd_pslldq(Acc, Dst, Imm) ->
         (case (Rx == 64) of
             true -> [102, 15];
             false -> [102, Rx, 15]
-        end ++ [115, xa_simd_modrm(7, Dst), Imm])
+        end ++ [115, xa_md_modrm(7, Dst), Imm])
     ).
 
 % local
@@ -513,7 +477,7 @@ xa_simd_rorx(Acc, Dst, Src, Imm) ->
             end) + 3),
             251,
             240,
-            xa_simd_modrm(Dst, Src),
+            xa_md_modrm(Dst, Src),
             Imm
         ]
     ).
@@ -533,7 +497,7 @@ xa_simd_mulx(Acc, Hi, Lo, Src) ->
             end) + 2),
             ((128 + ((15 - Lo) * 8)) + 3),
             246,
-            xa_simd_modrm(Hi, Src)
+            xa_md_modrm(Hi, Src)
         ]
     ).
 
@@ -2196,8 +2160,8 @@ xa_simd_vcc_qr2(Acc, X0, X1, Y0, Y1, Z0, Z1, Rot) ->
 
 % local
 xa_simd_vcc_qr2_st(Acc, X0, X1, Y0, Y1, Z0, Z1, Rot, Pv) ->
-    P1 = xa_simd_push_n(xa_simd_zaddd(xa_simd_zaddd(Acc, X0, X0, Y0), X1, X1, Y1), Pv, 1),
-    P2 = xa_simd_push_n(xa_simd_zxor(xa_simd_zxor(al_car(P1), Z0, Z0, X0), Z1, Z1, X1), al_cdr(P1), 1),
+    P1 = xa_aead_push_n(xa_simd_zaddd(xa_simd_zaddd(Acc, X0, X0, Y0), X1, X1, Y1), Pv, 1),
+    P2 = xa_aead_push_n(xa_simd_zxor(xa_simd_zxor(al_car(P1), Z0, Z0, X0), Z1, Z1, X1), al_cdr(P1), 1),
     al_cons(xa_simd_zprold(xa_simd_zprold(al_car(P2), Z0, Z0, Rot), Z1, Z1, Rot), al_cdr(P2)).
 
 %% Emit one full staggered 16-block vertical ChaCha20 double round (96 ZMM ops, hides vprold latency).
@@ -2231,7 +2195,7 @@ xa_simd_vcc_dround_st(Acc, Pv) ->
     P13 = xa_simd_vcc_qr2_st(al_car(P12), 10, 11, 15, 12, 5, 6, 7, al_cdr(P12)),
     P14 = xa_simd_vcc_qr2_st(al_car(P13), 2, 3, 7, 4, 13, 14, 8, al_cdr(P13)),
     P15 = xa_simd_vcc_qr2_st(al_car(P14), 8, 9, 13, 14, 7, 4, 7, al_cdr(P14)),
-    al_car(xa_simd_push_n(al_car(P15), al_cdr(P15), 64)).
+    al_car(xa_aead_push_n(al_car(P15), al_cdr(P15), 64)).
 
 %% Load initial vertical ChaCha20 state zmm0..15 from S_INIT + counter zmm30.
 % local
@@ -3144,32 +3108,12 @@ xa_simd_sha512_rnd(Acc, T, Sv, Bc, Ab) ->
     A6.
 
 % local
-xa_simd_sha512_rot(Sv) ->
-    [
-        al_nth(7, Sv),
-        al_nth(0, Sv),
-        al_nth(1, Sv),
-        al_nth(2, Sv),
-        al_nth(3, Sv),
-        al_nth(4, Sv),
-        al_nth(5, Sv),
-        al_nth(6, Sv)
-    ].
-
-% local
-xa_simd_push_n(Acc, Xs, N) ->
-    case ((N == 0) orelse (Xs =:= nil orelse Xs =:= [])) of
-        true -> al_cons(Acc, Xs);
-        false -> xa_simd_push_n(al_cons(al_car(Xs), Acc), al_cdr(Xs), (N - 1))
-    end.
-
-% local
 xa_simd_interleave(Acc, R, V) ->
     case ((R =:= nil orelse R =:= []) andalso (V =:= nil orelse V =:= [])) of
         true -> Acc;
         false ->
-            Pr = xa_simd_push_n(Acc, R, 4),
-            Pv = xa_simd_push_n(al_car(Pr), V, 1),
+            Pr = xa_aead_push_n(Acc, R, 4),
+            Pv = xa_aead_push_n(al_car(Pr), V, 1),
             xa_simd_interleave(al_car(Pv), al_cdr(Pr), al_cdr(Pv))
     end.
 
@@ -3180,10 +3124,10 @@ xa_simd_sha512_16(Acc, S, Sv, Bc, Ab, Sched) ->
         true -> Acc;
         false ->
             T0 = (4 * S),
-            Sv1 = xa_simd_sha512_rot(Sv),
-            Sv2 = xa_simd_sha512_rot(Sv1),
-            Sv3 = xa_simd_sha512_rot(Sv2),
-            Sv4 = xa_simd_sha512_rot(Sv3),
+            Sv1 = xa_aead_sha512_rot(Sv),
+            Sv2 = xa_aead_sha512_rot(Sv1),
+            Sv3 = xa_aead_sha512_rot(Sv2),
+            Sv4 = xa_aead_sha512_rot(Sv3),
             R = lists:reverse(xa_simd_sha512_rnd(
     xa_simd_sha512_rnd(
         xa_simd_sha512_rnd(xa_simd_sha512_rnd(nil, T0, Sv, Bc, Ab), (T0 + 1), Sv1, Ab, Bc),
@@ -4281,9 +4225,9 @@ xa_simd_zrnd3_stitch(Acc, R, Nr, G, K) ->
         Rk,
         -1
     ),
-    Pr = xa_simd_push_n(A0, G, K),
+    Pr = xa_aead_push_n(A0, G, K),
     case (R == Nr) of
-        true -> al_car(xa_simd_push_n(al_car(Pr), al_cdr(Pr), 1000000));
+        true -> al_car(xa_aead_push_n(al_car(Pr), al_cdr(Pr), 1000000));
         false -> xa_simd_zrnd3_stitch(al_car(Pr), (R + 1), Nr, al_cdr(Pr), K)
     end.
 
@@ -4430,11 +4374,6 @@ xa_aead_gcm_ztail(Acc, Nr, P) ->
         label((P ++ "_zt_done"))
     ).
 
-%% Keccak rho rotation count of lane i = x + 5y.
-% local
-xa_simd_kk_rho(I) ->
-    al_nth(I, [0, 1, 62, 28, 27, 36, 44, 6, 55, 20, 3, 10, 43, 25, 39, 41, 45, 15, 21, 8, 18, 2, 61, 56, 14]).
-
 %% Load lanes i..24 into xmm(i..24) from [base + 8*i] via EVEX vmovq.
 % local
 xa_simd_kk_load(Acc, Base, I) ->
@@ -4497,7 +4436,7 @@ xa_simd_kk_rhopi_lp(Acc, Cyc) ->
             Dst = al_car(Cyc),
             Src = al_car(al_cdr(Cyc)),
             A0 = xa_simd_xxorq(Acc, 31, Src, xa_simd_kk_dreg(Src)),
-            xa_simd_kk_rhopi_lp(xa_simd_xprolq(A0, Dst, 31, xa_simd_kk_rho(Src)), al_cdr(Cyc))
+            xa_simd_kk_rhopi_lp(xa_simd_xprolq(A0, Dst, 31, xa_pq_kk_rho(Src)), al_cdr(Cyc))
     end.
 
 %% Apply D[0] to lane 0, save A[1]^D[1] in xmm30, then run fused Theta-XOR + Rho + Pi across lanes 1..24.
@@ -4807,7 +4746,7 @@ xa_simd_vxp(L, Pp, Mm, W, V, Reg, Rm) ->
 xa_simd_vx(Acc, L, Pp, Mm, W, V, Opc, Reg, Rm, Imm) ->
     xa_simd_emit(
         Acc,
-        (xa_simd_vxp(L, Pp, Mm, W, V, Reg, Rm) ++ [Opc | al_cons(xa_simd_modrm(Reg, Rm), case (Imm < 0) of
+        (xa_simd_vxp(L, Pp, Mm, W, V, Reg, Rm) ++ [Opc | al_cons(xa_md_modrm(Reg, Rm), case (Imm < 0) of
             true -> nil;
             false -> [Imm]
         end)])
@@ -5600,7 +5539,7 @@ xa_p384_adx(Acc, Pfx, Dst, Src) ->
             15,
             56,
             246,
-            xa_simd_modrm(Dst, Src)
+            xa_md_modrm(Dst, Src)
         ]
     ).
 

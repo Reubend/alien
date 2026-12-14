@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 276 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 271 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -834,17 +834,7 @@ pub fn xa_air_ra_tgt_idx_pools(pools: Val, idx_m: Val, acc: Val) -> Val {
     if pools.is_none() {
         reverse(acc)
     } else {
-        xa_air_ra_tgt_idx_pools(tail(pools), idx_m, cons(xa_air_ra_tgt_idx_list(head(pools), idx_m, None), acc))
-    }
-}
-
-/// Register indices of a name list, in order.
-pub fn xa_air_ra_tgt_idx_list(regs: Val, idx_m: Val, acc: Val) -> Val {
-    if regs.is_none() {
-        reverse(acc)
-    } else {
-        let i = idx_m.get(head(regs));
-        xa_air_ra_tgt_idx_list(tail(regs), idx_m, (if i.is_none() { acc } else { cons(i, acc) }))
+        xa_air_ra_tgt_idx_pools(tail(pools), idx_m, cons(xa_air_wproof_lookup_fns(head(pools), idx_m, None), acc))
     }
 }
 
@@ -1437,7 +1427,7 @@ pub fn xa_air_ra_bridge_vregs_v(vars: Val, valtbl: Val) -> Val {
         if (al_truthy(&(r[0])) && (!valtbl.is_none()) && (valtbl.len() == r[1])) {
             valtbl
         } else {
-            xa_air_ra_bridge_vmap_loop(vars, 0, HashMap::new())
+            xa_air_opt_build_rpo_num(vars, 0, HashMap::new())
         },
         xa_air_list_to_vec(reverse(r[2])),
         xa_air_list_to_vec(reverse(r[3]))
@@ -1455,16 +1445,6 @@ pub fn xa_air_ra_bridge_vregs_scan(vars: Val, valtbl: Val, vid: Val, ok: Val, re
         let ty = nth(1, ent);
         let rep = xa_air_ra_norm_rep((if ty.is_none() { "val" } else { ty }));
         xa_air_ra_bridge_vregs_scan(tail(vars), valtbl, al_wrap((vid + 1)), (if al_truthy(&(ok)) { (pairp(ent) && al_eq(head(ent), vid)) } else { None }), cons(rep, reps), cons(vec![vid, nm, rep], acc))
-    }
-}
-
-/// Name -> vreg id map of the ordered variables `vars` (a later duplicate name keeps the later id).
-// !unique: vmap: !map, -> !map
-pub fn xa_air_ra_bridge_vmap_loop(vars: Val, vid: Val, vmap: HashMap<Val, Val>) -> HashMap<Val, Val> {
-    if vars.is_none() {
-        vmap
-    } else {
-        xa_air_ra_bridge_vmap_loop(tail(vars), al_wrap((vid + 1)), map_put(vmap, head(vars), vid))
     }
 }
 
@@ -2228,20 +2208,6 @@ pub fn xa_air_ra_str_has_p(hay: Val, needle: Val) -> Val {
     (string_find(hay, needle, 0) >= 0)
 }
 
-/// True when all bytes of `s` from index `i` to `n` are ASCII digits `0..9`.
-pub fn xa_air_ra_all_digits_p(s: Val, i: Val, n: Val) -> Val {
-    if (i >= n) {
-        true
-    } else {
-        let c = al_at(s, i);
-        if ((c >= 48) && (c <= 57)) {
-            xa_air_ra_all_digits_p(s, al_wrap((i + 1)), n)
-        } else {
-            None
-        }
-    }
-}
-
 /// Fast negative filter for compiler-generated `<2..3 lowercase letters>_<digits>` block names (such as `lb_0`,
 /// `cth_1`, `cel_2`, `thn_0`, `els_1`, `ifj_3`, `and_2`, `or_3`, `entry`) that cannot contain slow/err/trap/oob/fail.
 pub fn xa_air_ra_cold_name_p(nm: Val) -> Val {
@@ -2250,11 +2216,11 @@ pub fn xa_air_ra_cold_name_p(nm: Val) -> Val {
         None
     } else if ((n == 5) && (nm == "entry")) {
         None
-    } else if ((n >= 4) && (al_at(nm, 2) == 95) && al_truthy(&(xa_air_ra_all_digits_p(nm, 3, n)))) {
+    } else if ((n >= 4) && (al_at(nm, 2) == 95) && al_truthy(&(xa_air_rt_s_digits_p(nm, 3, n)))) {
         None
     } else if ((n >= 5) &&
         (al_at(nm, 3) == 95) &&
-        al_truthy(&(xa_air_ra_all_digits_p(nm, 4, n))) &&
+        al_truthy(&(xa_air_rt_s_digits_p(nm, 4, n))) &&
         al_truthy(&({
             let c0 = al_at(nm, 0);
             ((!(c0 == 101)) && ((!(c0 == 69)) && ((!(c0 == 111)) && (!(c0 == 79)))))
@@ -2738,21 +2704,12 @@ pub fn xa_air_ra_xc_blocks(blocks: Val, i: Val, n: Val, bm: Val, succs: Val, cal
     }
 }
 
-/// Adds block `b` to the predecessor list of each successor in `ss` (`preds`: index -> list, one entry per edge).
-pub fn xa_air_ra_xc_add_preds(ss: Val, b: Val, preds: Val) -> Val {
-    if ss.is_none() {
-        preds
-    } else {
-        xa_air_ra_xc_add_preds(tail(ss), b, map_put(preds, head(ss), cons(b, preds.get(head(ss)))))
-    }
-}
-
 /// `(preds . degs)` of the successor vector `sv` from index i: predecessor lists and out-degrees by block index.
 pub fn xa_air_ra_xc_preds(sv: Val, i: Val, n: Val, preds: Val, degs: Val) -> Val {
     if (i >= n) {
         cons(preds, degs)
     } else {
-        xa_air_ra_xc_preds(sv, al_wrap((i + 1)), n, xa_air_ra_xc_add_preds(al_vec_ref(sv, i), i, preds), map_put(degs, i, xa_list_len(al_vec_ref(sv, i))))
+        xa_air_ra_xc_preds(sv, al_wrap((i + 1)), n, xa_air_sroa_gx_feed(al_vec_ref(sv, i), i, preds), map_put(degs, i, xa_list_len(al_vec_ref(sv, i))))
     }
 }
 
@@ -2875,15 +2832,6 @@ pub fn xa_air_ra_xc_cands(blocks: Val, i: Val, n: Val, calls: Val, done: Val, se
     }
 }
 
-/// Adds the names of the (name type) entries `ps` (block parameters or instruction destinations) to the set `d`.
-pub fn xa_air_ra_xc_name_set(ps: Val, d: Val) -> Val {
-    if ps.is_none() {
-        d
-    } else {
-        xa_air_ra_xc_name_set(tail(ps), map_put(d, xa_air_v_param_name(head(ps)), true))
-    }
-}
-
 /// The set `d` plus every name defined in the `done` blocks of [i, n): the values the exit region computes itself.
 pub fn xa_air_ra_xc_region_defs(blocks: Val, i: Val, n: Val, done: Val, d: Val) -> Val {
     if (i >= n) {
@@ -2892,7 +2840,7 @@ pub fn xa_air_ra_xc_region_defs(blocks: Val, i: Val, n: Val, done: Val, d: Val) 
         xa_air_ra_xc_region_defs(blocks, al_wrap((i + 1)), n, done, d)
     } else {
         let insts = xa_air_blk_insts(al_vec_ref(blocks, i));
-        xa_air_ra_xc_region_defs(blocks, al_wrap((i + 1)), n, done, xa_air_ra_xc_inst_defs(insts, 0, xa_air_v_ninsts(insts), xa_air_ra_xc_name_set(xa_air_blk_params(al_vec_ref(blocks, i)), d)))
+        xa_air_ra_xc_region_defs(blocks, al_wrap((i + 1)), n, done, xa_air_ra_xc_inst_defs(insts, 0, xa_air_v_ninsts(insts), xa_be_leaf_nnz_pmap(xa_air_blk_params(al_vec_ref(blocks, i)), d)))
     }
 }
 
@@ -2901,7 +2849,7 @@ pub fn xa_air_ra_xc_inst_defs(insts: Val, i: Val, n: Val, d: Val) -> Val {
     if (i >= n) {
         d
     } else {
-        xa_air_ra_xc_inst_defs(insts, al_wrap((i + 1)), n, xa_air_ra_xc_name_set(xa_air_inst_dsts(xa_air_v_inst_at(insts, i)), d))
+        xa_air_ra_xc_inst_defs(insts, al_wrap((i + 1)), n, xa_be_leaf_nnz_pmap(xa_air_inst_dsts(xa_air_v_inst_at(insts, i)), d))
     }
 }
 
@@ -3292,7 +3240,7 @@ pub fn xa_air_ra_chain_walk(q: Val, nq: Val, seen: Val, k: Val, ch: Val, eo: Val
         } else {
             xa_air_ra_chain_walk(reverse(nq), None, seen, k, ch, eo, ecw, eligible, active, rs, s, loc_map, idx_m)
         }
-    } else if al_truthy(&(xa_air_ra_memq_int(head(q), seen))) {
+    } else if al_truthy(&(xa_air_l_dual_has_ix_p(head(q), seen))) {
         xa_air_ra_chain_walk(tail(q), nq, seen, k, ch, eo, ecw, eligible, active, rs, s, loc_map, idx_m)
     } else {
         let v = head(q);
@@ -3767,8 +3715,8 @@ pub fn xa_air_ra_lx_refill_spills(sorted_ivs: Val, cx: Val, st: Val) -> Val {
         }
     } else {
         let n = cx[4].len();
-        let occ = xa_air_ra_lx_refill_occ(sorted_ivs, st[0], cx[5], xa_air_list_to_vec(xa_air_ra_lx_nils(n, None)));
-        let hk = xa_air_ra_lx_refill_split(xa_air_ra_lx_refill_tag(spills, wm, None), 256, None);
+        let occ = xa_air_ra_lx_refill_occ(sorted_ivs, st[0], cx[5], xa_air_list_to_vec(xa_air_w13b_n_nils(n, None)));
+        let hk = xa_air_opt_loop_split(xa_air_ra_lx_refill_tag(spills, wm, None), 256, None);
         let res0 = xa_air_ra_lx_refill_loop(head(hk), cx, st[0], occ, st[4], None);
         let res = vec![nth(0, res0), xa_air_ra_lx_refill_rest(tail(hk), nth(1, res0)), nth(2, res0), nth(3, res0)];
         let lm1 = xa_air_ra_lx_recoal_loop(sorted_ivs, cx, nth(0, res), nth(3, res), nth(2, res));

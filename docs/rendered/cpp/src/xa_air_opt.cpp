@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 207 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 200 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -607,15 +607,6 @@ using XaAirOptStrMap = std::unordered_map<std::string, std::string>;
   }
 }
 
-/// Computes 2^k via tail-recursive doubling for AIR-L constant left-shift folding.
-[[nodiscard]] AlVal xa_air_opt_pow2_val(int64_t k, auto acc) {
-  if (k <= int64_t{0}) {
-    return acc;
-  } else {
-    return xa_air_opt_pow2_val(al_fx_sub(k, int64_t{1}), (acc * int64_t{2}));
-  }
-}
-
 /// Unsigned 64-bit less-than comparison on signed two's-complement integers.
 /// Used to constant-fold AIR-L unsigned comparisons (l.ult/l.ule/l.ugt/l.uge).
 [[nodiscard]] bool xa_air_opt_u64_lt(auto a, auto b) {
@@ -846,7 +837,6 @@ using XaAirOptStrMap = std::unordered_map<std::string, std::string>;
 }
 
 /// Linear membership test for tiny LCA delta lists (<= 4 keys), avoiding map allocation on common if/else joins.
-// local
 [[nodiscard]] bool xa_air_opt_lca_mem_p(std::string k, auto xs) {
   if (al_is_null(xs)) {
     return false;
@@ -858,7 +848,6 @@ using XaAirOptStrMap = std::unordered_map<std::string, std::string>;
 }
 
 /// Builds a `!map` membership set from `xs` in place when an LCA delta list exceeds the linear scan threshold.
-// local
 // !unique: acc: !map, -> !map
 [[nodiscard]] AlMap xa_air_opt_lca_to_set(auto xs, AlMap acc) {
   if (al_is_null(xs)) {
@@ -1202,16 +1191,6 @@ using XaAirOptStrMap = std::unordered_map<std::string, std::string>;
   }
 }
 
-/// Copies the known-unchanged prefix onto a reversed operand accumulator without looking up any substitutions.
-// local
-[[nodiscard]] AlVal xa_air_opt_subst_ops_prefix_rev(auto ops, auto until, auto acc) {
-  if (al_eq(ops, until)) {
-    return acc;
-  } else {
-    return xa_air_opt_subst_ops_prefix_rev(al_tail(ops), until, al_cons(al_head(ops), acc));
-  }
-}
-
 /// Reuses unchanged operands, copying the prefix only at the first replacement.
 // local
 [[nodiscard]] AlVal xa_air_opt_subst_ops_if_changed(auto ops, auto orig, auto subst) {
@@ -1226,7 +1205,7 @@ using XaAirOptStrMap = std::unordered_map<std::string, std::string>;
       return xa_air_opt_subst_ops(
         al_tail(ops),
         subst,
-        al_cons(next, xa_air_opt_subst_ops_prefix_rev(orig, ops, nullptr))
+        al_cons(next, xa_x64_compact_tc_prefix(orig, ops, nullptr))
       );
     }
   }
@@ -1803,27 +1782,6 @@ using XaAirOptStrMap = std::unordered_map<std::string, std::string>;
   }
 }
 
-/// Fast RPO-only CFG helper (skips preds, in-edges, htargets, and idom)
-/// Fast fixnum membership check over a short list of block IDs.
-[[nodiscard]] AlVal xa_air_opt_int_in_list_p(auto x, auto xs) {
-  if (al_is_null(xs)) {
-    return nullptr;
-  } else if (al_head(xs) == x) {
-    return true;
-  } else {
-    return xa_air_opt_int_in_list_p(x, al_tail(xs));
-  }
-}
-
-/// Populates a hash set from a list of block IDs when a block exceeds the linear dedup threshold.
-[[nodiscard]] AlVal xa_air_opt_ints_to_map(auto xs, auto m) {
-  if (al_is_null(xs)) {
-    return m;
-  } else {
-    return xa_air_opt_ints_to_map(al_tail(xs), al_put(m, al_head(xs), true));
-  }
-}
-
 /// Scans terminator or h.catch.enter operands for blk-ref and sw-arm targets, deduplicating in first-seen order.
 [[nodiscard]] AlVal xa_air_opt_blk_succs_args(auto args, auto blkidx, auto acc, auto seen, auto cnt) {
   if (al_is_null(args)) {
@@ -1848,12 +1806,12 @@ using XaAirOptStrMap = std::unordered_map<std::string, std::string>;
     if (al_is_null(bid)) {
       return xa_air_opt_blk_succs_args(al_tail(args), blkidx, acc, seen, cnt);
     } else if (al_is_null(seen)) {
-      if (al_truthy(xa_air_opt_int_in_list_p(bid, acc))) {
+      if (al_truthy(xa_air_l_dual_has_ix_p(bid, acc))) {
         return xa_air_opt_blk_succs_args(al_tail(args), blkidx, acc, nullptr, cnt);
       } else {
         const auto nacc = al_cons(bid, acc);
         const auto ncnt = al_fx_add(cnt, int64_t{1});
-        const auto nseen = al_if((ncnt >= int64_t{8}), [&]() { return xa_air_opt_ints_to_map(nacc, AlMap{}); }, [&]() { return nullptr; });
+        const auto nseen = al_if((ncnt >= int64_t{8}), [&]() { return xa_obj_x64_str_set(nacc, AlMap{}); }, [&]() { return nullptr; });
         return xa_air_opt_blk_succs_args(al_tail(args), blkidx, nacc, nseen, ncnt);
       }
     } else if (al_has(seen, bid)) {
@@ -1898,7 +1856,6 @@ using XaAirOptStrMap = std::unordered_map<std::string, std::string>;
 }
 
 /// Checks whether any instruction in insts[i..n) is an h.case body-level dispatch.
-// local
 [[nodiscard]] bool xa_air_opt_insts_has_hcase_p(std::vector<AlVal> insts, int64_t i, int64_t n) {
   if (i >= n) {
     return false;
@@ -1969,7 +1926,6 @@ using XaAirOptStrMap = std::unordered_map<std::string, std::string>;
 }
 
 /// Block-name to index map over `blocks` from `b` to `nb`.
-// local
 [[nodiscard]] AlVal xa_air_opt_efp_bidx(auto blocks, auto b, auto nb, auto acc) {
   if (b >= nb) {
     return acc;
@@ -3255,30 +3211,15 @@ using XaAirOptStrMap = std::unordered_map<std::string, std::string>;
   }
 }
 
-/// Normalizes shorthand AIR-H kind aliases (str/sym/clo/struct) to canonical kind names.
-[[nodiscard]] AlVal xa_air_opt_h_kind_norm(auto k) {
-  if (al_equal(k, "str")) {
-    return "string";
-  } else if (al_equal(k, "sym")) {
-    return "symbol";
-  } else if (al_equal(k, "clo")) {
-    return "closure";
-  } else if (al_equal(k, "struct")) {
-    return "vec";
-  } else {
-    return k;
-  }
-}
-
 /// Checks whether a kind belongs to the vec family (vec, raw-f64-struct, or raw-i64-struct).
 [[nodiscard]] AlVal xa_air_opt_h_vec_subkind_p(auto k) {
-  const auto kn = xa_air_opt_h_kind_norm(k);
+  const auto kn = xa_air_h2l_norm_kind(k);
   return (al_equal(kn, "vec") || al_equal(kn, "raw-f64-struct") || al_equal(kn, "raw-i64-struct"));
 }
 
 /// Maps a normalized AIR-H kind name to its runtime 3-bit value tag, or -1 if union/unknown.
 [[nodiscard]] AlVal xa_air_opt_h_kind_tag(auto k) {
-  const auto kn = xa_air_opt_h_kind_norm(k);
+  const auto kn = xa_air_h2l_norm_kind(k);
   if (al_equal(kn, "fix")) {
     return int64_t{0};
   } else if (al_equal(kn, "nil")) {
@@ -3295,7 +3236,7 @@ using XaAirOptStrMap = std::unordered_map<std::string, std::string>;
 
 /// Verifies that a kind name is recognized (concrete tag or number/list union) before claiming disjointness.
 [[nodiscard]] AlVal xa_air_opt_h_known_kind_p(auto k) {
-  const auto kn = xa_air_opt_h_kind_norm(k);
+  const auto kn = xa_air_h2l_norm_kind(k);
   return (al_equal(kn, "number") ||
     al_equal(kn, "list") ||
     (xa_air_opt_h_kind_tag(kn) >= int64_t{0}));
@@ -3303,8 +3244,8 @@ using XaAirOptStrMap = std::unordered_map<std::string, std::string>;
 
 /// Tests whether a proven kind satisfies a target kind check, respecting vec/list/number subkinds.
 [[nodiscard]] AlVal xa_air_opt_h_kind_satisfy_p(auto kk, auto kind) {
-  const auto k1 = xa_air_opt_h_kind_norm(kk);
-  const auto k2 = xa_air_opt_h_kind_norm(kind);
+  const auto k1 = xa_air_h2l_norm_kind(kk);
+  const auto k2 = xa_air_h2l_norm_kind(kind);
   if (al_equal(k1, k2)) {
     return true;
   } else if (al_equal(k2, "vec")) {
@@ -3320,7 +3261,7 @@ using XaAirOptStrMap = std::unordered_map<std::string, std::string>;
 
 /// Tests whether a single proven fact ("fix", tag, or kind) entails a target kind check.
 [[nodiscard]] AlVal xa_air_opt_h_fact_satisfy_p(auto f, auto kind) {
-  const auto k2 = xa_air_opt_h_kind_norm(kind);
+  const auto k2 = xa_air_h2l_norm_kind(kind);
   if (al_equal(f, "fix")) {
     return (al_equal(k2, "fix") || al_equal(k2, "number"));
   } else if (al_is_pair(f) && al_equal(al_head(f), "tag")) {
@@ -3363,8 +3304,8 @@ using XaAirOptStrMap = std::unordered_map<std::string, std::string>;
 /// Tests whether two recognized AIR-H kinds are provably disjoint (handling union kinds and tag-5 subkinds)
 /// so h.is can safely fold to false.
 [[nodiscard]] AlVal xa_air_opt_h_kind_disjoint_p(auto kk, auto kind) {
-  const auto k1 = xa_air_opt_h_kind_norm(kk);
-  const auto k2 = xa_air_opt_h_kind_norm(kind);
+  const auto k1 = xa_air_h2l_norm_kind(kk);
+  const auto k2 = xa_air_h2l_norm_kind(kind);
   if ((!al_truthy(xa_air_opt_h_known_kind_p(k1))) || (!al_truthy(xa_air_opt_h_known_kind_p(k2)))) {
     return nullptr;
   } else if (al_equal(k1, k2)) {
@@ -3398,7 +3339,7 @@ using XaAirOptStrMap = std::unordered_map<std::string, std::string>;
 
 /// Tests whether a single fact rules out a queried kind while keeping generic tag-5 heap objects conservative.
 [[nodiscard]] AlVal xa_air_opt_h_fact_disjoint_p(auto f, auto kind) {
-  const auto k2 = xa_air_opt_h_kind_norm(kind);
+  const auto k2 = xa_air_h2l_norm_kind(kind);
   if (al_equal(f, "fix")) {
     return xa_air_opt_h_kind_disjoint_p("fix", k2);
   } else if (al_is_pair(f) && al_equal(al_head(f), "kind")) {
@@ -3785,19 +3726,6 @@ using XaAirOptStrMap = std::unordered_map<std::string, std::string>;
   }
 }
 
-/// Map `h -> site` for all sites.
-// local
-[[nodiscard]] AlVal xa_air_pwf_hsite_map(auto sites, auto m) {
-  if (al_is_null(sites)) {
-    return m;
-  } else {
-    return xa_air_pwf_hsite_map(
-      al_tail(sites),
-      al_put(m, al_nth(int64_t{0}, al_head(sites)), al_head(sites))
-    );
-  }
-}
-
 /// Build edge maps `(next-m . prev-m)` over `sites` keyed by site `h`.
 // local
 [[nodiscard]] AlVal xa_air_pwf_chain_edges(auto sites, auto blocks, auto blkidx, auto preds, auto irr, auto uses, auto hsite, auto nm, auto pm) {
@@ -3942,7 +3870,7 @@ using XaAirOptStrMap = std::unordered_map<std::string, std::string>;
       const auto fr = xa_air_pwf_fresh("pfc_", fl);
       const auto nw = al_head(fr);
       const auto ni = xa_air_mk_inst(
-        al_list(al_list(nw, xa_air_v_dst_type(d0))),
+        al_list(al_list(nw, xa_air_v_param_type(d0))),
         xa_air_inst_op(ins),
         nargs,
         nfs,
@@ -4113,7 +4041,7 @@ using XaAirOptStrMap = std::unordered_map<std::string, std::string>;
 /// Fuse straight-line chains of `>= 3` inline FBIP updates on one container into a single check-free fast block
 /// (slow path falls through the untouched original chain, marked `"pwf-cold"`). Returns `fn` unchanged if none match.
 [[nodiscard]] AlVal xa_air_pwf_fuse_chains(auto fn, auto blocks, auto nb, auto blkidx, auto preds, auto irr, auto uses, auto sites) {
-  const auto hsite = xa_air_pwf_hsite_map(sites, AlMap{});
+  const auto hsite = xa_obj_x64_sym_map(sites, AlMap{});
   const auto ep = xa_air_pwf_chain_edges(sites, blocks, blkidx, preds, irr, uses, hsite, AlMap{}, AlMap{});
   if (al_len(al_head(ep)) == int64_t{0}) {
     return fn;
@@ -4467,7 +4395,6 @@ using XaAirOptStrMap = std::unordered_map<std::string, std::string>;
   return xa_air_sbb_has_kind_p(xa_air_v_val_facts(v, valtbl), "strbuf");
 }
 
-// local
 [[nodiscard]] AlVal xa_air_sbb_has_kind_p(auto fs, auto k) {
   if (al_is_null(fs)) {
     return nullptr;
@@ -4574,19 +4501,6 @@ using XaAirOptStrMap = std::unordered_map<std::string, std::string>;
   return xa_air_opt_licm_str_kind_p(xa_air_v_val_facts(v, valtbl));
 }
 
-/// True when instruction `ins` uses no variable in `forbid` (map `name -> t`).
-// local
-[[nodiscard]] AlVal xa_air_sbb_uses_none_p(auto as, auto forbid) {
-  if (al_is_null(as)) {
-    return true;
-  } else if (al_eq(xa_air_v_op_tag(al_head(as)), al_sym("var")) &&
-    al_has(forbid, xa_air_v_op_arg1(al_head(as)))) {
-    return nullptr;
-  } else {
-    return xa_air_sbb_uses_none_p(al_tail(as), forbid);
-  }
-}
-
 /// Parse fast-store block `fblk` matching `cap`: pure prep insts (never reading `sb`, `cap`'s defs `{ln, cp, nx, ok}`,
 /// or `extra-forb`) + `(l.storex T sb ln 1 19 val)` + `ln1 = (l.add ln W)` + `(l.store i64 sb 3 ln1)` + `(jump J sb [(i 1)])`.
 // local
@@ -4630,7 +4544,7 @@ using XaAirOptStrMap = std::unordered_map<std::string, std::string>;
       al_equal(xa_air_v_op_arg1(al_nth(int64_t{3}, sxa)), int64_t{1}) &&
       al_eq(xa_air_v_op_tag(al_nth(int64_t{4}, sxa)), al_sym("imm-i")) &&
       al_equal(xa_air_v_op_arg1(al_nth(int64_t{4}, sxa)), int64_t{19}) &&
-      al_truthy(xa_air_sbb_uses_none_p(al_list(al_nth(int64_t{5}, sxa)), forb)) &&
+      al_truthy(xa_air_r2u_no_esc_bargs(al_list(al_nth(int64_t{5}, sxa)), forb)) &&
       al_equal(al_str(xa_air_inst_op(ad)), "l.add") &&
       al_is_pair(add) &&
       (xa_list_len(ada) == int64_t{2}) &&
@@ -4716,7 +4630,7 @@ using XaAirOptStrMap = std::unordered_map<std::string, std::string>;
         return nullptr;
       }
     }();
-    if (al_truthy(ok_op) && al_truthy(xa_air_sbb_uses_none_p(as, forbid))) {
+    if (al_truthy(ok_op) && al_truthy(xa_air_r2u_no_esc_bargs(as, forbid))) {
       return xa_air_sbb_pure_slice_p(insts, al_fx_add(i, int64_t{1}), n, forbid, valtbl);
     } else {
       return nullptr;
@@ -4958,7 +4872,7 @@ using XaAirOptStrMap = std::unordered_map<std::string, std::string>;
     const auto onm = al_if(al_truthy(has_d), [&]() { return xa_air_v_dst_name(al_head(ds)); }, [&]() { return nullptr; });
     const auto nnm = al_if(al_truthy(has_d), [&]() { return xa_air_opt_loop_fresh_blk(al_cat(pfx, onm), "_", int64_t{0}, valtbl, taken); }, [&]() { return nullptr; });
     const auto tk1 = al_if(al_truthy(has_d), [&]() { return al_put(taken, nnm, true); }, [&]() { return taken; });
-    const auto nds = al_if(al_truthy(has_d), [&]() { return al_list(al_list(nnm, xa_air_v_dst_type(al_head(ds)))); }, [&]() { return ds; });
+    const auto nds = al_if(al_truthy(has_d), [&]() { return al_list(al_list(nnm, xa_air_v_param_type(al_head(ds)))); }, [&]() { return ds; });
     const auto nins = xa_air_mk_inst(
       nds,
       xa_air_inst_op(ins),

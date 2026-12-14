@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 165 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 159 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1293,16 +1293,6 @@ function xaBeX64RcsAssign(csList, interf, usedT, remapM, dropOffM) {
   }
 }
 
-/** Lookup remapped GPR id for `r` in `remap-m`, returning `r` when unmapped. */
-function xaBeX64RcsR(r, remapM) {
-  const h = (remapM.get(r) ?? null);
-  if ((h === null)) {
-    return r;
-  } else {
-    return h;
-  }
-}
-
 /** Substitute all GPR operands of `ins` according to `remap-m` (returns `'drop` on self-move `(1 r r)`). */
 function xaBeX64RcsSubstIns(ins, remapM) {
   const op = head(ins);
@@ -1431,8 +1421,8 @@ function xaBeX64RcsSubstIns(ins, remapM) {
     }
     case 1n:
     {
-      const d = xaBeX64RcsR(nth(1n, ins), remapM);
-      const s = xaBeX64RcsR(nth(2n, ins), remapM);
+      const d = xaAirRaChkCls(nth(1n, ins), remapM);
+      const s = xaAirRaChkCls(nth(2n, ins), remapM);
       if ((d === s)) {
         return sym("drop");
       } else {
@@ -1457,7 +1447,7 @@ function xaBeX64RcsSubstIns(ins, remapM) {
     case 207n:
     case 141n:
     {
-      return [op, xaBeX64RcsR(nth(1n, ins), remapM)];
+      return [op, xaAirRaChkCls(nth(1n, ins), remapM)];
     }
     case 4n:
     case 10n:
@@ -1480,14 +1470,14 @@ function xaBeX64RcsSubstIns(ins, remapM) {
     case 137n:
     case 183n:
     {
-      return [op, xaBeX64RcsR(nth(1n, ins), remapM), nth(2n, ins)];
+      return [op, xaAirRaChkCls(nth(1n, ins), remapM), nth(2n, ins)];
     }
     case 17n:
     case 71n:
     case 79n:
     case 92n:
     {
-      return [op, nth(1n, ins), xaBeX64RcsR(nth(2n, ins), remapM)];
+      return [op, nth(1n, ins), xaAirRaChkCls(nth(2n, ins), remapM)];
     }
     case 22n:
     case 23n:
@@ -1507,7 +1497,7 @@ function xaBeX64RcsSubstIns(ins, remapM) {
     case 139n:
     case 163n:
     {
-      return [op, xaBeX64RcsR(nth(1n, ins), remapM), xaBeX64RcsR(nth(2n, ins), remapM)];
+      return [op, xaAirRaChkCls(nth(1n, ins), remapM), xaAirRaChkCls(nth(2n, ins), remapM)];
     }
     case 2n:
     case 14n:
@@ -1518,7 +1508,7 @@ function xaBeX64RcsSubstIns(ins, remapM) {
     case 245n:
     case 261n:
     {
-      return [op, xaBeX64RcsR(nth(1n, ins), remapM), xaBeX64RcsR(nth(2n, ins), remapM), nth(3n, ins)];
+      return [op, xaAirRaChkCls(nth(1n, ins), remapM), xaAirRaChkCls(nth(2n, ins), remapM), nth(3n, ins)];
     }
     case 3n:
     case 39n:
@@ -1528,31 +1518,31 @@ function xaBeX64RcsSubstIns(ins, remapM) {
     case 136n:
     case 144n:
     {
-      return [op, xaBeX64RcsR(nth(1n, ins), remapM), nth(2n, ins), xaBeX64RcsR(nth(3n, ins), remapM)];
+      return [op, xaAirRaChkCls(nth(1n, ins), remapM), nth(2n, ins), xaAirRaChkCls(nth(3n, ins), remapM)];
     }
     case 142n:
     {
-      return [142n, xaBeX64RcsR(nth(1n, ins), remapM), nth(2n, ins), nth(3n, ins)];
+      return [142n, xaAirRaChkCls(nth(1n, ins), remapM), nth(2n, ins), nth(3n, ins)];
     }
     case 76n:
     {
-      return [76n, nth(1n, ins), xaBeX64RcsR(nth(2n, ins), remapM), xaBeX64RcsR(nth(3n, ins), remapM)];
+      return [76n, nth(1n, ins), xaAirRaChkCls(nth(2n, ins), remapM), xaAirRaChkCls(nth(3n, ins), remapM)];
     }
     case 140n:
     {
-      return [140n, nth(1n, ins), xaBeX64RcsR(nth(2n, ins), remapM)];
+      return [140n, nth(1n, ins), xaAirRaChkCls(nth(2n, ins), remapM)];
     }
     case 145n:
     {
-      return [145n, nth(1n, ins), xaBeX64RcsR(nth(2n, ins), remapM), xaBeX64RcsR(nth(3n, ins), remapM)];
+      return [145n, nth(1n, ins), xaAirRaChkCls(nth(2n, ins), remapM), xaAirRaChkCls(nth(3n, ins), remapM)];
     }
     case 148n:
     {
       return [
         148n,
-        xaBeX64RcsR(nth(1n, ins), remapM),
-        xaBeX64RcsR(nth(2n, ins), remapM),
-        xaBeX64RcsR(nth(3n, ins), remapM),
+        xaAirRaChkCls(nth(1n, ins), remapM),
+        xaAirRaChkCls(nth(2n, ins), remapM),
+        xaAirRaChkCls(nth(3n, ins), remapM),
         nth(4n, ins),
         nth(5n, ins)
       ];
@@ -1569,17 +1559,17 @@ function xaBeX64RcsSubstIns(ins, remapM) {
       if (pairp(t4)) {
         return [
           op,
-          xaBeX64RcsR(nth(1n, ins), remapM),
-          xaBeX64RcsR(nth(2n, ins), remapM),
-          xaBeX64RcsR(nth(3n, ins), remapM),
+          xaAirRaChkCls(nth(1n, ins), remapM),
+          xaAirRaChkCls(nth(2n, ins), remapM),
+          xaAirRaChkCls(nth(3n, ins), remapM),
           head(t4)
         ];
       } else {
         return [
           op,
-          xaBeX64RcsR(nth(1n, ins), remapM),
-          xaBeX64RcsR(nth(2n, ins), remapM),
-          xaBeX64RcsR(nth(3n, ins), remapM)
+          xaAirRaChkCls(nth(1n, ins), remapM),
+          xaAirRaChkCls(nth(2n, ins), remapM),
+          xaAirRaChkCls(nth(3n, ins), remapM)
         ];
       }
     }
@@ -1593,17 +1583,17 @@ function xaBeX64RcsSubstIns(ins, remapM) {
       if (pairp(t4)) {
         return [
           op,
-          xaBeX64RcsR(nth(1n, ins), remapM),
-          xaBeX64RcsR(nth(2n, ins), remapM),
-          xaBeX64RcsR(nth(3n, ins), remapM),
+          xaAirRaChkCls(nth(1n, ins), remapM),
+          xaAirRaChkCls(nth(2n, ins), remapM),
+          xaAirRaChkCls(nth(3n, ins), remapM),
           head(t4)
         ];
       } else {
         return [
           op,
-          xaBeX64RcsR(nth(1n, ins), remapM),
-          xaBeX64RcsR(nth(2n, ins), remapM),
-          xaBeX64RcsR(nth(3n, ins), remapM)
+          xaAirRaChkCls(nth(1n, ins), remapM),
+          xaAirRaChkCls(nth(2n, ins), remapM),
+          xaAirRaChkCls(nth(3n, ins), remapM)
         ];
       }
     }
@@ -1619,7 +1609,7 @@ function xaBeX64RcsSubstIns(ins, remapM) {
     case 134n:
     case 171n:
     {
-      return [op, nth(1n, ins), xaBeX64RcsR(nth(2n, ins), remapM), nth(3n, ins)];
+      return [op, nth(1n, ins), xaAirRaChkCls(nth(2n, ins), remapM), nth(3n, ins)];
     }
     case 196n:
     case 197n:
@@ -1627,8 +1617,8 @@ function xaBeX64RcsSubstIns(ins, remapM) {
       return [
         op,
         nth(1n, ins),
-        xaBeX64RcsR(nth(2n, ins), remapM),
-        xaBeX64RcsR(nth(3n, ins), remapM),
+        xaAirRaChkCls(nth(2n, ins), remapM),
+        xaAirRaChkCls(nth(3n, ins), remapM),
         nth(4n, ins),
         nth(5n, ins)
       ];
@@ -1638,8 +1628,8 @@ function xaBeX64RcsSubstIns(ins, remapM) {
       return [
         op,
         nth(1n, ins),
-        xaBeX64RcsR(nth(2n, ins), remapM),
-        xaBeX64RcsR(nth(3n, ins), remapM),
+        xaAirRaChkCls(nth(2n, ins), remapM),
+        xaAirRaChkCls(nth(3n, ins), remapM),
         nth(4n, ins),
         nth(5n, ins),
         nth(6n, ins)
@@ -1649,8 +1639,8 @@ function xaBeX64RcsSubstIns(ins, remapM) {
     {
       return [
         op,
-        xaBeX64RcsR(nth(1n, ins), remapM),
-        xaBeX64RcsR(nth(2n, ins), remapM),
+        xaAirRaChkCls(nth(1n, ins), remapM),
+        xaAirRaChkCls(nth(2n, ins), remapM),
         nth(3n, ins),
         nth(4n, ins),
         nth(5n, ins),
@@ -1665,15 +1655,15 @@ function xaBeX64RcsSubstIns(ins, remapM) {
     case 128n:
     case 151n:
     {
-      return [op, xaBeX64RcsR(nth(1n, ins), remapM), nth(2n, ins), nth(3n, ins)];
+      return [op, xaAirRaChkCls(nth(1n, ins), remapM), nth(2n, ins), nth(3n, ins)];
     }
     case 190n:
     {
       return [
         190n,
-        xaBeX64RcsR(nth(1n, ins), remapM),
-        xaBeX64RcsR(nth(2n, ins), remapM),
-        xaBeX64RcsR(nth(3n, ins), remapM),
+        xaAirRaChkCls(nth(1n, ins), remapM),
+        xaAirRaChkCls(nth(2n, ins), remapM),
+        xaAirRaChkCls(nth(3n, ins), remapM),
         nth(4n, ins),
         nth(5n, ins)
       ];
@@ -2132,26 +2122,6 @@ function xaBeX64SwCsRegP(r) {
   );
 }
 
-/**
- * True when `r` is a caller-saved GPR (`rax,rcx,rdx,rsi,rdi,r8,r9,r10`, never `rsp`/`rbp`/`r11`/`r12`/`r13`) safe as
- * a sunk entry-copy source (none has low 3 bits == 4, so SIB substitution is always legal).
- */
-function xaBeX64SwCallerSrcP(r) {
-  return (
-    al_bool((r === 0n)) ||
-    (
-      al_bool((r === 1n)) ||
-      (
-        al_bool((r === 2n)) ||
-        (
-          al_bool((r === 6n)) ||
-          (al_bool((r === 7n)) || (al_bool((r === 8n)) || (al_bool((r === 9n)) || al_bool((r === 10n)))))
-        )
-      )
-    )
-  );
-}
-
 /** Verify every callee-saved GPR in `{3, 12, 13, 14, 15}` read by `rmask` has an active entry copy in `cs-copy-m`. */
 function xaBeX64SwCsReadsOkP(rmask, csCopyM) {
   return (
@@ -2453,14 +2423,14 @@ function xaBeX64SwPrefixCands(xs, csCopyM, forbidWm, written, candM) {
       }
     } else if (((op === 1n) &&
       al_truthy(xaBeX64SwCsRegP(nth(1n, ins))) &&
-      al_truthy(xaBeX64SwCallerSrcP(nth(2n, ins))) &&
+      al_truthy(xaBeX64LvCallerGprP(nth(2n, ins))) &&
       (!(csCopyM.has(nth(1n, ins)))) &&
       ((written & al_wrap((1n << (nth(2n, ins) & 63n)))) === 0n))) {
       return xaBeX64SwPrefixCands(tail(xs), mapPut(csCopyM, nth(1n, ins), nth(2n, ins)), (forbidWm | al_wrap((1n << (nth(2n, ins) & 63n)))), written, candM);
     } else if (((op === 3n) &&
       (nth(1n, ins) === 5n) &&
       (nth(2n, ins) < -8n) &&
-      al_truthy(xaBeX64SwCallerSrcP(nth(3n, ins))) &&
+      al_truthy(xaBeX64LvCallerGprP(nth(3n, ins))) &&
       ((written & al_wrap((1n << (nth(3n, ins) & 63n)))) === 0n))) {
       return xaBeX64SwPrefixCands(tail(xs), csCopyM, (forbidWm | al_wrap((1n << (nth(3n, ins) & 63n)))), written, candM);
     } else {
@@ -2633,14 +2603,14 @@ function xaBeX64SwScanPrefix(xs, cleanExits, csCopyM, sunkMovs, forbidWm, writte
       }
     } else if (((op === 1n) &&
       al_truthy(xaBeX64SwCsRegP(nth(1n, ins))) &&
-      al_truthy(xaBeX64SwCallerSrcP(nth(2n, ins))) &&
+      al_truthy(xaBeX64LvCallerGprP(nth(2n, ins))) &&
       (!(csCopyM.has(nth(1n, ins)))) &&
       ((written & al_wrap((1n << (nth(2n, ins) & 63n)))) === 0n))) {
       return xaBeX64SwScanPrefix(r1, cleanExits, mapPut(csCopyM, nth(1n, ins), nth(2n, ins)), cons(ins, sunkMovs), (forbidWm | al_wrap((1n << (nth(2n, ins) & 63n)))), written, allowEt, pfxAcc, best);
     } else if (((op === 3n) &&
       (nth(1n, ins) === 5n) &&
       (nth(2n, ins) < -8n) &&
-      al_truthy(xaBeX64SwCallerSrcP(nth(3n, ins))) &&
+      al_truthy(xaBeX64LvCallerGprP(nth(3n, ins))) &&
       ((written & al_wrap((1n << (nth(3n, ins) & 63n)))) === 0n))) {
       return xaBeX64SwScanPrefix(r1, cleanExits, csCopyM, cons(ins, sunkMovs), (forbidWm | al_wrap((1n << (nth(3n, ins) & 63n)))), written, allowEt, pfxAcc, best);
     } else {
@@ -2722,15 +2692,6 @@ function xaBeX64SwSaveArgs(ks, csMap, vpM, seen, acc) {
     } else {
       return null;
     }
-  }
-}
-
-/** Compute the 16-bit register bitmask for a list of hardware GPR ids. */
-function xaBeX64SwArgsMask(rs, m) {
-  if ((rs === null)) {
-    return m;
-  } else {
-    return xaBeX64SwArgsMask(tail(rs), (m | al_wrap((1n << (head(rs) & 63n)))));
   }
 }
 
@@ -2976,7 +2937,7 @@ function xaBeX64SwMiniSaveArgs(csCopyM, airLFn, fr, pro, spillM) {
     const nt = xaBeX64FrNTot(fr);
     const ph = xaBeX64SwProHdr(pro);
     if (((ka > 0n) &&
-      ((spillM & (65535n ^ xaBeX64SwArgsMask(sa, 0n))) === 0n) &&
+      ((spillM & (65535n ^ xaAirRaIdxListMask(sa, 0n))) === 0n) &&
       (((ka === nt) && (ph === nt)) || ((ka < nt) && (ph >= 0n) && (ph < nt))))) {
       return sa;
     } else {
@@ -2988,7 +2949,6 @@ function xaBeX64SwMiniSaveArgs(csCopyM, airLFn, fr, pro, spillM) {
 }
 
 /** Drop redundant `(150 224 0)` clears from a mini-frame fast return whose SV callee already zeroed `gs:[224]`. */
-// local
 function xaBeX64SwDropMvclr(xs, acc) {
   if ((xs === null)) {
     return reverse(acc);
@@ -3061,7 +3021,7 @@ function xaBeX64SwRewritePfx(xs, pro, rem, airLFn, fr, spillM, svM, useCntM, stu
           );
           const fc = (
             pairp(saveArgs)
-              ? xaBeX64SwParseFastCall(rem, nth(3n, built), csCopyM, svM, noMvRxP, xaBeX64SwArgsMask(saveArgs, 0n))
+              ? xaBeX64SwParseFastCall(rem, nth(3n, built), csCopyM, svM, noMvRxP, xaAirRaIdxListMask(saveArgs, 0n))
               : null
           );
           if ((!(fc === null))) {
@@ -3140,7 +3100,7 @@ function xaBeX64SwRlPeelCs(xs, csM, sunk, forbidWm) {
     const op = head(ins);
     if (((op === 1n) &&
       al_truthy(xaBeX64SwCsRegP(nth(1n, ins))) &&
-      al_truthy(xaBeX64SwCallerSrcP(nth(2n, ins))) &&
+      al_truthy(xaBeX64LvCallerGprP(nth(2n, ins))) &&
       (!(csM.has(nth(1n, ins)))) &&
       ((forbidWm & al_wrap((1n << (nth(2n, ins) & 63n)))) === 0n))) {
       return xaBeX64SwRlPeelCs(tail(xs), mapPut(csM, nth(1n, ins), nth(2n, ins)), cons(ins, sunk), (forbidWm | al_wrap((1n << (nth(2n, ins) & 63n)))));
@@ -3953,25 +3913,6 @@ function xaBeX64CcwUnrollGcdPro(xs, nTot, extra, acc) {
   }
 }
 
-/** Collect all label definitions `(0 lbl)` in `xs` into map `m`. */
-function xaBeX64CcwCollectLbls(xs, m) {
-  if ((xs === null)) {
-    return m;
-  } else {
-    const ins = head(xs);
-    return xaBeX64CcwCollectLbls(tail(xs), ((head(ins) === 0n) ? mapPut(m, nth(1n, ins), true) : m));
-  }
-}
-
-/** Build a lookup map of callee-saved GPR ids present in `cs-offs`. */
-function xaBeX64CcwCsSet(csOffs, m) {
-  if ((csOffs === null)) {
-    return m;
-  } else {
-    return xaBeX64CcwCsSet(tail(csOffs), mapPut(m, head(head(csOffs)), true));
-  }
-}
-
 /** Peel leading `(1 cs arg)` entry-parameter copies from `hot-body`, returning `(cons entry-copy-m rest)`. */
 function xaBeX64CcwPeelEntryCopies(xs, csSet, copyM) {
   if ((xs === null)) {
@@ -4410,12 +4351,12 @@ function xaBeX64CcwRwHot(xs, csOffs, csRemap, rawRemap, hcLblM, lvL2b, lvIn, acc
         return xaBeX64CcwRwHot(tail(xs), csOffs, csRemap, rawRemap, hcLblM, lvL2b, lvIn, cons([op, (hcLblM.get(nth(1n, ins)) ?? null)], acc));
       } else if (((op === 3n) && (nth(1n, ins) === 5n) && rawRemap.has(nth(2n, ins)))) {
         const hr = (rawRemap.get(nth(2n, ins)) ?? null);
-        const sr = xaBeX64RcsR(nth(3n, ins), csRemap);
+        const sr = xaAirRaChkCls(nth(3n, ins), csRemap);
         return xaBeX64CcwRwHot(tail(xs), csOffs, csRemap, rawRemap, hcLblM, lvL2b, lvIn, ((hr === sr) ? acc : cons([1n, hr, sr], acc)));
       } else if (((op === 142n) && (nth(1n, ins) === 5n) && rawRemap.has(nth(2n, ins)))) {
         return xaBeX64CcwRwHot(tail(xs), csOffs, csRemap, rawRemap, hcLblM, lvL2b, lvIn, cons([4n, (rawRemap.get(nth(2n, ins)) ?? null), nth(3n, ins)], acc));
       } else if (((op === 2n) && (nth(2n, ins) === 5n) && rawRemap.has(nth(3n, ins)))) {
-        const dr = xaBeX64RcsR(nth(1n, ins), csRemap);
+        const dr = xaAirRaChkCls(nth(1n, ins), csRemap);
         const hr = (rawRemap.get(nth(3n, ins)) ?? null);
         if (((dr === 11n) &&
           pairp(tail(xs)) &&
@@ -4867,12 +4808,12 @@ function xaBeX64ColdCallWrap(ir, airLFn, fr, gcdColdM, cloSelfVids, hasJtblP, ha
               )
               : null
           );
-          const csSet = xaBeX64CcwCsSet(csOffs, new Map());
+          const csSet = xaAirOptSbAddPs(csOffs, new Map());
           const ec = xaBeX64CcwPeelEntryCopies(hotBody, csSet, new Map());
           const entryCopyM = head(ec);
           const hotAfterEc = tail(ec);
-          const hotLbls = xaBeX64CcwCollectLbls(hotBody, new Map());
-          const coldLbls = xaBeX64CcwCollectLbls(coldIr, new Map());
+          const hotLbls = xaBeX64OvfCollectDefs(hotBody, new Map());
+          const coldLbls = xaBeX64OvfCollectDefs(coldIr, new Map());
           const hs = (
             al_truthy(extraGcOk)
               ? xaBeX64CcwScanHot(hotAfterEc, csOffs, gcFloor, coldLbls, hotLbls, 0n, new Map(), new Map())
@@ -4950,18 +4891,6 @@ function xaBeX64ColdCallWrap(ir, airLFn, fr, gcdColdM, cloSelfVids, hasJtblP, ha
   }
 }
 
-/** True when GPR `r` is one of the five x86-64 callee-saved registers (rbx, r12..r15) in a `no-tc` function. */
-// local
-function xaBeX64CrfCsP(r) {
-  return (
-    al_bool((r === 3n)) ||
-    (
-      al_bool((r === 12n)) ||
-      (al_bool((r === 13n)) || (al_bool((r === 14n)) || al_bool((r === 15n))))
-    )
-  );
-}
-
 /** Match consecutive prologue callee-saved stores `(3 5 off r)` (distinct cs regs, off < -8); returns `(saves . rest)`. */
 // local
 function xaBeX64CrfMatchSaves(xs, seen, acc) {
@@ -4970,7 +4899,7 @@ function xaBeX64CrfMatchSaves(xs, seen, acc) {
     (head(head(xs)) === 3n) &&
     (nth(1n, head(xs)) === 5n) &&
     (nth(2n, head(xs)) < -8n) &&
-    al_truthy(xaBeX64CrfCsP(nth(3n, head(xs)))) &&
+    al_truthy(xaBeX64SwCsRegP(nth(3n, head(xs)))) &&
     (!(seen.has(nth(3n, head(xs))))))) {
     const off = nth(2n, head(xs));
     const r = nth(3n, head(xs));
@@ -5423,7 +5352,7 @@ function xaBeX64CrfArgsCsMask(args, op, p, mask) {
     })();
     if ((kind === 2n)) {
       return 61448n;
-    } else if (((kind === 1n) && numberp(a) && al_truthy(xaBeX64CrfCsP(a)))) {
+    } else if (((kind === 1n) && numberp(a) && al_truthy(xaBeX64SwCsRegP(a)))) {
       return xaBeX64CrfArgsCsMask(tail(args), op, al_wrap((p + 1n)), (mask | al_wrap((1n << (a & 63n)))));
     } else {
       return xaBeX64CrfArgsCsMask(tail(args), op, al_wrap((p + 1n)), mask);

@@ -977,8 +977,7 @@ export function xaAirRtRefsUseParP(refs: unknown): unknown {
 }
 
 /** True when any `(orig . alt)` edge in `alts` targets routine `tgt`. */
-// local
-function xaAirRtAltsHasTargetP(alts: unknown, tgt: unknown): unknown {
+export function xaAirRtAltsHasTargetP(alts: unknown, tgt: unknown): unknown {
   if ((alts === null)) {
     return null;
   } else if (al_equal(tail(head(alts)), tgt)) {

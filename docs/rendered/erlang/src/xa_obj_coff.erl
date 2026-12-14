@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 145 fns, 0 structs | 2 effectful]
+% [Alien pure view (erlang) | 144 fns, 0 structs | 2 effectful]
 -module(alien_mod).
--export([xa_obj_coff_payload_len/1, xa_obj_coff_patch_u32/3, xa_obj_coff_patch_u64/3, xa_obj_coff_push_list_patched/4, xa_obj_coff_push_str_patched/5, xa_obj_coff_push_payload_patched/3, xa_obj_coff_push_name8/2, xa_obj_coff_intern_str/3, xa_obj_coff_push_sym/9, xa_obj_coff_push_aux_sec/4, xa_obj_coff_push_reloc/4, xa_obj_coff_push_fhdr/4, xa_obj_coff_push_shdr/7, xa_obj_coff_has_post_fp_rsp_p/2, xa_obj_coff_pick_fpreg_loop/1, xa_obj_coff_pick_fpreg/1, xa_obj_coff_encode_uop/3, xa_obj_coff_encode_uops_loop/3, xa_obj_coff_push_u16_list/2, xa_obj_coff_uop_offs_ok_p/2, xa_obj_coff_check_unwind/3, xa_obj_coff_build_unwind_loop/6, xa_obj_coff_sec_num/1, xa_obj_coff_sec_sym_idx/1, xa_obj_coff_global_set/2, xa_obj_coff_index_locals/2, xa_obj_coff_filter_locals/3, xa_obj_coff_emit_def_syms/6, xa_obj_coff_emit_ext_syms/6, xa_obj_coff_proc_trelocs/6, xa_obj_coff_proc_drelocs/6, xa_obj_coff_push_relocs_loop/2, xa_obj_coff_push_reloc_tbl/3, xa_obj_coff_reloc_tbl_sz/1, xa_obj_coff_emit/1, xa_obj_coff_qs_routines_ir/0, xa_obj_coff_init_program_ir_qs/3, xa_obj_coff_emit_dbg/3, xa_be_leaf_has_f64_p/1, xa_be_leaf_count_regs/3, xa_be_leaf_op_ty_p/2, xa_be_x64_leaf_ra_tgt_sysv/0, xa_be_x64_leaf_ra_tgt_win64/0, xa_be_x64_leaf_sig_ok_td_p/5, xa_be_x64_leaf_fix_regs_td/4, xa_be_x64_leaf_cnt_i64/2, xa_be_x64_leaf_chk_loop_td/6, xa_be_x64_leaf_chk_nn_args/2, xa_be_x64_leaf_nn_test_rax/4, xa_be_x64_leaf_chk_args_td/3, xa_be_x64_leaf_tag_args_td/6, xa_be_x64_leaf_emit_tramp_td/7, xa_be_x64_leaf_emit_tramp_tags/8, xa_be_x64_leaf_clone_try_tags/4, xa_be_x64_leaf_clone_try/4, xa_be_x64_leaf_tramp_try/4, xa_be_x64_leaf_compile_clone_tags/7, xa_be_x64_leaf_fix_regs_tags/4, xa_be_x64_leaf_pure_def_p/2, xa_be_x64_leaf_r11_dead_wl/4, xa_be_x64_leaf_r11_dead_p/4, xa_be_x64_leaf_compile_clone_opts/8, xa_be_x64_leaf_compile_clone/7, xa_be_a64_leaf_ra_tgt/0, xa_be_a64_leaf_compile_clone_opts/6, xa_be_a64_leaf_compile_clone_tags/5, xa_be_leaf_ut_peel/7, xa_be_leaf_ut_reach/5, xa_be_leaf_ut_cfg_ok_p/3, xa_be_leaf_untag_air/3, xa_be_leaf_untag_nnz_air/1, xa_be_x64_leaf_untag_clone_try_ex/4, xa_be_a64_leaf_untag_clone_try/3]).
+-export([xa_obj_coff_payload_len/1, xa_obj_coff_patch_u32/3, xa_obj_coff_patch_u64/3, xa_obj_coff_push_list_patched/4, xa_obj_coff_push_str_patched/5, xa_obj_coff_push_payload_patched/3, xa_obj_coff_push_name8/2, xa_obj_coff_intern_str/3, xa_obj_coff_push_sym/9, xa_obj_coff_push_aux_sec/4, xa_obj_coff_push_reloc/4, xa_obj_coff_push_fhdr/4, xa_obj_coff_push_shdr/7, xa_obj_coff_has_post_fp_rsp_p/2, xa_obj_coff_pick_fpreg_loop/1, xa_obj_coff_pick_fpreg/1, xa_obj_coff_encode_uop/3, xa_obj_coff_encode_uops_loop/3, xa_obj_coff_push_u16_list/2, xa_obj_coff_uop_offs_ok_p/2, xa_obj_coff_check_unwind/3, xa_obj_coff_build_unwind_loop/6, xa_obj_coff_sec_num/1, xa_obj_coff_sec_sym_idx/1, xa_obj_coff_global_set/2, xa_obj_coff_index_locals/2, xa_obj_coff_filter_locals/3, xa_obj_coff_emit_def_syms/6, xa_obj_coff_emit_ext_syms/6, xa_obj_coff_proc_trelocs/6, xa_obj_coff_proc_drelocs/6, xa_obj_coff_push_relocs_loop/2, xa_obj_coff_push_reloc_tbl/3, xa_obj_coff_reloc_tbl_sz/1, xa_obj_coff_emit/1, xa_obj_coff_qs_routines_ir/0, xa_obj_coff_init_program_ir_qs/3, xa_obj_coff_emit_dbg/3, xa_be_leaf_has_f64_p/1, xa_be_leaf_count_regs/3, xa_be_leaf_op_ty_p/2, xa_be_x64_leaf_ra_tgt_sysv/0, xa_be_x64_leaf_ra_tgt_win64/0, xa_be_x64_leaf_sig_ok_td_p/5, xa_be_x64_leaf_fix_regs_td/4, xa_be_x64_leaf_cnt_i64/2, xa_be_x64_leaf_chk_loop_td/6, xa_be_x64_leaf_chk_nn_args/2, xa_be_x64_leaf_nn_test_rax/4, xa_be_x64_leaf_chk_args_td/3, xa_be_x64_leaf_tag_args_td/6, xa_be_x64_leaf_emit_tramp_td/7, xa_be_x64_leaf_emit_tramp_tags/8, xa_be_x64_leaf_clone_try_tags/4, xa_be_x64_leaf_clone_try/4, xa_be_x64_leaf_tramp_try/4, xa_be_x64_leaf_compile_clone_tags/7, xa_be_x64_leaf_fix_regs_tags/4, xa_be_x64_leaf_pure_def_p/2, xa_be_x64_leaf_r11_dead_wl/4, xa_be_x64_leaf_r11_dead_p/4, xa_be_x64_leaf_compile_clone_opts/8, xa_be_x64_leaf_compile_clone/7, xa_be_a64_leaf_ra_tgt/0, xa_be_a64_leaf_compile_clone_opts/6, xa_be_a64_leaf_compile_clone_tags/5, xa_be_leaf_ut_peel/7, xa_be_leaf_ut_reach/5, xa_be_leaf_ut_cfg_ok_p/3, xa_be_leaf_ut_al_map/2, xa_be_leaf_untag_air/3, xa_be_leaf_nnz_pmap/2, xa_be_leaf_nnz_roots_in_pm_p/2, xa_be_leaf_untag_nnz_air/1, xa_be_x64_leaf_untag_clone_try_ex/4, xa_be_a64_leaf_untag_clone_try/3]).
 
 %% Return byte length of a raw section payload (list of byte ints or binary string).
 xa_obj_coff_payload_len(Payload) ->
@@ -69,8 +69,8 @@ xa_obj_coff_push_name8(S, Acc) ->
         true -> 8;
         false -> N
     end,
-    A1 = xa_obj_elf_push_str_loop(S, 0, K, Acc),
-    xa_obj_elf_push_zeros(al_wrap((8 - K)), A1).
+    A1 = xa_obj_unpack_str(S, 0, K, Acc),
+    xa_gcd_zeros(al_wrap((8 - K)), A1).
 
 %% Intern symbol name into COFF string table if len > 8, returning (inline-p off str-rev str-off).
 xa_obj_coff_intern_str(Name, StrRev, StrOff) ->
@@ -78,7 +78,7 @@ xa_obj_coff_intern_str(Name, StrRev, StrOff) ->
         true -> [true, 0, StrRev, StrOff];
         false ->
             N = al_len(Name),
-            S1 = al_cons(0, xa_obj_elf_push_str_loop(Name, 0, N, StrRev)),
+            S1 = al_cons(0, xa_obj_unpack_str(Name, 0, N, StrRev)),
             [nil, StrOff, S1, al_wrap((StrOff + al_wrap((N + 1))))]
     end.
 
@@ -115,7 +115,7 @@ xa_obj_coff_push_aux_sec(SecLen, Nrelocs, SecNum, Acc) ->
     _Th4 = xa_obj_elf_push_u16(0, _Th3),
     _Th5 = xa_obj_elf_push_u32(0, _Th4),
     _Th6 = xa_obj_elf_push_u16(SecNum, _Th5),
-    xa_obj_elf_push_zeros(4, _Th6).
+    xa_gcd_zeros(4, _Th6).
 
 %% Push one 10-byte COFF relocation entry (VirtualAddress:u32, SymbolTableIndex:u32, Type:u16).
 xa_obj_coff_push_reloc(Vaddr, SymIdx, Rtype, Acc) ->
@@ -823,12 +823,12 @@ xa_obj_coff_emit_with_dsecs(Bundle, Dsecs) ->
         _Th9 = xa_obj_coff_push_dw_shdrs(DwShnames, DwLays, _Th8),
         _Th10 = xa_obj_coff_push_payload_patched(TextPayload, TpatchM, _Th9),
         _Th11 = xa_obj_coff_push_reloc_tbl(Trelocs, NtRels, _Th10),
-        _Th12 = xa_obj_elf_push_zeros(PadData, _Th11),
+        _Th12 = xa_gcd_zeros(PadData, _Th11),
         _Th13 = xa_obj_coff_push_payload_patched(DataPayload, DpatchM, _Th12),
         _Th14 = xa_obj_coff_push_reloc_tbl(Drelocs, NdRels, _Th13),
-        _Th15 = xa_obj_elf_push_zeros(PadXdata, _Th14),
+        _Th15 = xa_gcd_zeros(PadXdata, _Th14),
         _Th16 = xa_obj_elf_push_bytes_list(XdataBytes, _Th15),
-        _Th17 = xa_obj_elf_push_zeros(PadPdata, _Th16),
+        _Th17 = xa_gcd_zeros(PadPdata, _Th16),
         _Th18 = xa_obj_elf_push_bytes_list(PdataBytes, _Th17),
         _Th19 = xa_obj_coff_push_reloc_tbl(Prelocs, NpRels, _Th18),
         _Th20 = xa_obj_coff_push_dw_bodies(Dsecs, DwLays, _Th19),
@@ -1196,7 +1196,7 @@ xa_obj_coff_push_dw_bodies(Dsecs, Lays, Acc) ->
             Ds = al_car(Dsecs),
             L = al_car(Lays),
             _Th1 = Acc,
-            _Th2 = xa_obj_elf_push_zeros(al_nth(4, L), _Th1),
+            _Th2 = xa_gcd_zeros(al_nth(4, L), _Th1),
             _Th3 = xa_obj_coff_push_payload_patched(al_nth(1, Ds), al_nth(2, Ds), _Th2),
             _Th4 = xa_obj_coff_push_reloc_tbl(al_nth(3, Ds), al_nth(3, L), _Th3),
             xa_obj_coff_push_dw_bodies(al_cdr(Dsecs), al_cdr(Lays), _Th4)
@@ -2676,13 +2676,6 @@ xa_be_leaf_ut_dag_eval(Insts, I, N, Seen, Rx, Xlo, Xhi, Fdef, PAl, Ivm) ->
             end
     end.
 
-% local
-xa_be_leaf_ut_mark_set(Ks, M) ->
-    case (Ks =:= nil orelse Ks =:= []) of
-        true -> M;
-        false -> xa_be_leaf_ut_mark_set(al_cdr(Ks), al_put(M, al_car(Ks), true))
-    end.
-
 %% Rule 6a: scan `l.select` pairs in block `insts[i..n-1]` for window-clamped linear DAGs.
 % local
 xa_be_leaf_ut_try_clamp_arm(C2, Wt2, S1Var, Insts, N, Bdef, Fdef, PAl, Uc, Aok) ->
@@ -2744,7 +2737,7 @@ xa_be_leaf_ut_try_clamp_ev(B2, C1, Wt1, EvOp, Insts, N, Bdef, Fdef, PAl, Uc, Aok
                                     Iuc = xa_be_leaf_ut_dag_iuc(Ord, Bdef, Seen, al_put(#{}, Ev, 1)),
                                     case (al_truthy(xa_be_leaf_ut_dag_closed_p(Ord, Uc, Iuc)) andalso
                                         al_truthy(xa_be_leaf_ut_dag_eval(Insts, 0, N, Seen, Rx, Lo, Hi, Fdef, PAl, #{}))) of
-                                        true -> xa_be_leaf_ut_mark_set(Ord, Aok);
+                                        true -> xa_obj_x64_str_set(Ord, Aok);
                                         false -> Aok
                                     end
                             end
@@ -3620,7 +3613,6 @@ xa_be_leaf_ut_rw_blks(Ord, Idx, Blks, BodyBid, Nfps, AlInsts, ScM, B01M, SarM, U
             end
     end.
 
-% local
 xa_be_leaf_ut_al_map(Aliases, M) ->
     case (Aliases =:= nil orelse Aliases =:= []) of
         true -> M;
@@ -3694,7 +3686,6 @@ xa_be_leaf_untag_air(Fn, Params, RetTy) ->
     end.
 
 %% Build parameter-name set `pm` (`name -> t`) for an untagged `i64` leaf.
-% local
 xa_be_leaf_nnz_pmap(Fps, M) ->
     case (Fps =:= nil orelse Fps =:= []) of
         true -> M;
@@ -3713,7 +3704,6 @@ xa_be_leaf_nnz_all_ps_p(Fps, Nn) ->
     end.
 
 %% True when every root name in `rks` belongs to entry parameter map `pm` (rejects non-param `select`/`fxxor`/imm leaves).
-% local
 xa_be_leaf_nnz_roots_in_pm_p(Rks, Pm) ->
     case (Rks =:= nil orelse Rks =:= []) of
         true -> true;

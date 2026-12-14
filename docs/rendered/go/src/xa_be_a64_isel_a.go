@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 128 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 121 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -88,7 +88,6 @@ func alAt(v any, i int64) any {
 		return nil
 	}
 }
-func alVecRef(v any, i int64) any { return alAt(v, i) }
 func alLen(v any) int64 {
 	switch x := v.(type) {
 	case string:
@@ -152,15 +151,6 @@ func alCons(h, t any) AlPair { return AlPair{Head: h, Tail: t} }
 func alHead(x any) any { return x.(AlPair).Head }
 func alTail(x any) any { return x.(AlPair).Tail }
 func alGet(m any, k any) any { if mp, ok := m.(map[any]any); ok { return mp[k] }; panic("get: expected map[any]any") }
-func alPut(m any, k, v any) any {
-	if mp, ok := m.(map[any]any); ok {
-		out := make(map[any]any, len(mp)+1)
-		for mk, mv := range mp { out[mk] = mv }
-		out[k] = v
-		return out
-	}
-	return m
-}
 func alHas(m any, k any) bool { if mp, ok := m.(map[any]any); ok { _, ok := mp[k]; return ok }; panic("map-has: expected map") }
 
 // Save callee-saved root GPRs into counted GC slots, pairing adjacent slots into `stp-off` when in simm7 range.
@@ -399,28 +389,6 @@ func xaBeA64EmitProfExit(fr any, st any) any {
 	}
 }
 
-// Flatten string/symbol/list entry alias specs into assembly label names.
-func xaBeA64CollectEntryNames(xs any, acc any) any {
-	if (xs == nil) {
-		return acc
-	} else {
-		x := alHead(xs)
-		if stringp(x) {
-			return xaBeA64CollectEntryNames(alTail(xs), alCons(x, acc))
-		} else if symbolp(x) {
-			return xaBeA64CollectEntryNames(alTail(xs), alCons(alStr(x), acc))
-		} else if pairp(x) {
-			if alTruthy(xaAirProperListP(x)) {
-				return xaBeA64CollectEntryNames(xaAppendFast(x, alTail(xs)), acc)
-			} else {
-				return xaBeA64CollectEntryNames(alTail(xs), acc)
-			}
-		} else {
-			return xaBeA64CollectEntryNames(alTail(xs), acc)
-		}
-	}
-}
-
 // Extract additional public entry labels declared via `(entry ...)` function attributes.
 func xaBeA64FnEntryAliases(attrs any, acc any) any {
 	if (attrs == nil) {
@@ -428,7 +396,7 @@ func xaBeA64FnEntryAliases(attrs any, acc any) any {
 	} else {
 		it := alHead(attrs)
 		if (pairp(it) && alEqual(alStr(alHead(it)), "entry") && pairp(alTail(it))) {
-			return xaBeA64FnEntryAliases(alTail(attrs), xaBeA64CollectEntryNames(alTail(it), acc))
+			return xaBeA64FnEntryAliases(alTail(attrs), xaBeX64CollectEntryNames(alTail(it), acc))
 		} else {
 			return xaBeA64FnEntryAliases(alTail(attrs), acc)
 		}
@@ -965,9 +933,9 @@ func xaBeA64EmitAluGpr(rrOp any, kind any, dstXloc any, opA any, opB any, dty an
 	rVarP := alEq(xaAirVOpTag(rhs), alSym("var"))
 	lXloc := func() any { if alTruthy(lVarP) { return xaBeA64VregLoc(xaAirVOpArg1(lhs), locMap, vmap, fr) }; return nil }()
 	rXloc := func() any { if alTruthy(rVarP) { return xaBeA64VregLoc(xaAirVOpArg1(rhs), locMap, vmap, fr) }; return nil }()
-	dg := xaBeA64OpGprId(dstXloc)
-	lg := func() any { if alTruthy(lVarP) { return xaBeA64OpGprId(lXloc) }; return -1 }()
-	rg := func() any { if alTruthy(rVarP) { return xaBeA64OpGprId(rXloc) }; return -1 }()
+	dg := xaBeX64OpGprId(dstXloc)
+	lg := func() any { if alTruthy(lVarP) { return xaBeX64OpGprId(lXloc) }; return -1 }()
+	rg := func() any { if alTruthy(rVarP) { return xaBeX64OpGprId(rXloc) }; return -1 }()
 	rImmP := alEq(xaAirVOpTag(rhs), alSym("imm-i"))
 	rImm := func() any { if alTruthy(rImmP) { return xaAirVOpArg1(rhs) }; return 0 }()
 	isAddsub := (alEq(kind, alSym("add")) || alEq(kind, alSym("sub")))
@@ -1097,8 +1065,8 @@ func xaBeA64EmitAluGpr(rrOp any, kind any, dstXloc any, opA any, opB any, dty an
 
 // Overflow & Carry arithmetic: sets res_dst and NZCV; optionally materializes flag_dst
 func xaBeA64EmitAluOvfCore(opKind any, dRes any, dFlag any, matFlagP any, opA any, opB any, locMap any, vmap any, fr any, dataMap any, st any) any {
-	dg := xaBeA64OpGprId(dRes)
-	fg := func() any { if alTruthy(matFlagP) { return xaBeA64OpGprId(dFlag) }; return 0 }()
+	dg := xaBeX64OpGprId(dRes)
+	fg := func() any { if alTruthy(matFlagP) { return xaBeX64OpGprId(dFlag) }; return 0 }()
 	isMul := alEq(opKind, alSym("mul-ovf"))
 	commP := alAnd(
 		alOr(
@@ -1117,8 +1085,8 @@ func xaBeA64EmitAluOvfCore(opKind any, dRes any, dFlag any, matFlagP any, opA an
 	bVarP := alEq(xaAirVOpTag(rhs), alSym("var"))
 	aXloc := func() any { if alTruthy(aVarP) { return xaBeA64VregLoc(xaAirVOpArg1(lhs), locMap, vmap, fr) }; return nil }()
 	bXloc := func() any { if alTruthy(bVarP) { return xaBeA64VregLoc(xaAirVOpArg1(rhs), locMap, vmap, fr) }; return nil }()
-	ag := func() any { if alTruthy(aVarP) { return xaBeA64OpGprId(aXloc) }; return -1 }()
-	bg := func() any { if alTruthy(bVarP) { return xaBeA64OpGprId(bXloc) }; return -1 }()
+	ag := func() any { if alTruthy(aVarP) { return xaBeX64OpGprId(aXloc) }; return -1 }()
+	bg := func() any { if alTruthy(bVarP) { return xaBeX64OpGprId(bXloc) }; return -1 }()
 	cc := func() any {
 		__xar_case_k := opKind
 		switch __xar_case_k {
@@ -1286,8 +1254,8 @@ func xaBeA64EmitCmpFlags(forbid any, opA any, opB any, locMap any, vmap any, fr 
 	bVarP := alEq(xaAirVOpTag(opB), alSym("var"))
 	aXloc := func() any { if alTruthy(aVarP) { return xaBeA64VregLoc(xaAirVOpArg1(opA), locMap, vmap, fr) }; return nil }()
 	bXloc := func() any { if alTruthy(bVarP) { return xaBeA64VregLoc(xaAirVOpArg1(opB), locMap, vmap, fr) }; return nil }()
-	ag := func() any { if alTruthy(aVarP) { return xaBeA64OpGprId(aXloc) }; return -1 }()
-	bg := func() any { if alTruthy(bVarP) { return xaBeA64OpGprId(bXloc) }; return -1 }()
+	ag := func() any { if alTruthy(aVarP) { return xaBeX64OpGprId(aXloc) }; return -1 }()
+	bg := func() any { if alTruthy(bVarP) { return xaBeX64OpGprId(bXloc) }; return -1 }()
 	bImmP := alEq(xaAirVOpTag(opB), alSym("imm-i"))
 	bImm := func() any { if alTruthy(bImmP) { return xaAirVOpArg1(opB) }; return 0 }()
 	cImm := func() any { if (alTruthy(bImmP) && numberp(bImm) && (!f64p(bImm))) { return xaBeA64MkCmpImm(func() any { if (ag >= 0) { return ag }; return 16 }(), bImm) }; return nil }()
@@ -1317,7 +1285,7 @@ func xaBeA64EmitCmpFlags(forbid any, opA any, opB any, locMap any, vmap any, fr 
 
 // Emit an integer comparison and materialize a 0/1 boolean via `cset`.
 func xaBeA64EmitCmpB1(cc any, dXloc any, opA any, opB any, locMap any, vmap any, fr any, dataMap any, st any) any {
-	dg := xaBeA64OpGprId(dXloc)
+	dg := xaBeX64OpGprId(dXloc)
 	cres := xaBeA64EmitCmpFlagsCc(
 		cc,
 		func() any { if (dg >= 0) { return []any{dg} }; return nil }(),
@@ -1339,7 +1307,7 @@ func xaBeA64EmitCmpB1(cc any, dXloc any, opA any, opB any, locMap any, vmap any,
 
 // Lower shifts with direct GPR sources when no input width normalization is needed.
 func xaBeA64EmitShift(skind any, dty any, dstXloc any, opA any, opB any, locMap any, vmap any, fr any, dataMap any, st any) any {
-	dg := xaBeA64OpGprId(dstXloc)
+	dg := xaBeX64OpGprId(dstXloc)
 	rD := func() any { if (dg >= 0) { return dg }; return 16 }()
 	isShr := alEqual(skind, "shr")
 	isSar := alEqual(skind, "sar")
@@ -1351,8 +1319,8 @@ func xaBeA64EmitShift(skind any, dty any, dstXloc any, opA any, opB any, locMap 
 	)
 	aVarP := alEq(xaAirVOpTag(opA), alSym("var"))
 	bVarP := alEq(xaAirVOpTag(opB), alSym("var"))
-	ag := func() any { if alTruthy(aVarP) { return xaBeA64OpGprId(xaBeA64VregLoc(xaAirVOpArg1(opA), locMap, vmap, fr)) }; return -1 }()
-	bg := func() any { if alTruthy(bVarP) { return xaBeA64OpGprId(xaBeA64VregLoc(xaAirVOpArg1(opB), locMap, vmap, fr)) }; return -1 }()
+	ag := func() any { if alTruthy(aVarP) { return xaBeX64OpGprId(xaBeA64VregLoc(xaAirVOpArg1(opA), locMap, vmap, fr)) }; return -1 }()
+	bg := func() any { if alTruthy(bVarP) { return xaBeX64OpGprId(xaBeA64VregLoc(xaAirVOpArg1(opB), locMap, vmap, fr)) }; return -1 }()
 	if alEq(xaAirVOpTag(opB), alSym("imm-i")) {
 		cnt := alMod(xaAirVOpArg1(opB), 64)
 		direct := ((ag >= 0) && (!alTruthy(sub64Rshift)) && (cnt > 0))
@@ -1434,9 +1402,9 @@ func xaBeA64EmitDivrem(opstr any, d0Ty any, dstXloc any, opA any, opB any, attrs
 	)
 	wty := alStr(d0Ty)
 	sub64P := (alEqual(wty, "i8") || alEqual(wty, "i16") || alEqual(wty, "i32"))
-	dg := xaBeA64OpGprId(dstXloc)
-	ag := func() any { if alEq(xaAirVOpTag(opA), alSym("var")) { return xaBeA64OpGprId(xaBeA64VregLoc(xaAirVOpArg1(opA), locMap, vmap, fr)) }; return -1 }()
-	bg := func() any { if alEq(xaAirVOpTag(opB), alSym("var")) { return xaBeA64OpGprId(xaBeA64VregLoc(xaAirVOpArg1(opB), locMap, vmap, fr)) }; return -1 }()
+	dg := xaBeX64OpGprId(dstXloc)
+	ag := func() any { if alEq(xaAirVOpTag(opA), alSym("var")) { return xaBeX64OpGprId(xaBeA64VregLoc(xaAirVOpArg1(opA), locMap, vmap, fr)) }; return -1 }()
+	bg := func() any { if alEq(xaAirVOpTag(opB), alSym("var")) { return xaBeX64OpGprId(xaBeA64VregLoc(xaAirVOpArg1(opB), locMap, vmap, fr)) }; return -1 }()
 	aConstP := alEq(xaAirVOpTag(opA), alSym("imm-i"))
 	bConstP := alEq(xaAirVOpTag(opB), alSym("imm-i"))
 	forb := func() any {
@@ -1542,7 +1510,7 @@ func xaBeA64EmitDivrem(opstr any, d0Ty any, dstXloc any, opA any, opB any, attrs
 func xaBeA64EmitAddrAdd(addrReg any, opBase any, opOff any, locMap any, vmap any, fr any, dataMap any, st any) any {
 	bVarP := alEq(xaAirVOpTag(opBase), alSym("var"))
 	bXloc := func() any { if alTruthy(bVarP) { return xaBeA64VregLoc(xaAirVOpArg1(opBase), locMap, vmap, fr) }; return nil }()
-	bg := func() any { if alTruthy(bVarP) { return xaBeA64OpGprId(bXloc) }; return -1 }()
+	bg := func() any { if alTruthy(bVarP) { return xaBeX64OpGprId(bXloc) }; return -1 }()
 	offImmP := alEq(xaAirVOpTag(opOff), alSym("imm-i"))
 	immOff := func() any { if alTruthy(offImmP) { return xaAirVOpArg1(opOff) }; return 0 }()
 	if ((bg >= 0) && alTruthy(offImmP)) {
@@ -1565,7 +1533,7 @@ func xaBeA64EmitAddrAdd(addrReg any, opBase any, opOff any, locMap any, vmap any
 		)
 	} else {
 		oVarP := alEq(xaAirVOpTag(opOff), alSym("var"))
-		og := func() any { if alTruthy(oVarP) { return xaBeA64OpGprId(xaBeA64VregLoc(xaAirVOpArg1(opOff), locMap, vmap, fr)) }; return -1 }()
+		og := func() any { if alTruthy(oVarP) { return xaBeX64OpGprId(xaBeA64VregLoc(xaAirVOpArg1(opOff), locMap, vmap, fr)) }; return -1 }()
 		if (alTruthy(oVarP) && (og >= 0) && (!(og == addrReg))) {
 			__th_1 := st
 			__th_2 := xaBeA64LoadOpGpr(opBase, addrReg, locMap, vmap, fr, nil, dataMap, __th_1)
@@ -1609,7 +1577,7 @@ func xaBeA64LoadFromMem(dstXloc any, ty any, baseReg any, disp any, fr any, st a
 			return xaBeA64StoreGpr(dstXloc, 16, __th_2)
 		}
 	} else if alEqual(ty, "b1") {
-		dg := xaBeA64OpGprId(dstXloc)
+		dg := xaBeX64OpGprId(dstXloc)
 		rd := func() any { if (dg >= 0) { return dg }; return 16 }()
 		__th_1 := st
 		__th_2 := xaBeA64EmitLoadOff(alSym("b"), rd, baseReg, disp, 17, __th_1)
@@ -1617,7 +1585,7 @@ func xaBeA64LoadFromMem(dstXloc any, ty any, baseReg any, disp any, fr any, st a
 		__th_4 := xaBeA64Emit([]any{alSym("cset"), rd, "ne"}, __th_3)
 		return xaBeA64StoreGpr(dstXloc, rd, __th_4)
 	} else if (alEqual(ty, "i8") || alEqual(ty, "i16") || alEqual(ty, "i32")) {
-		dg := xaBeA64OpGprId(dstXloc)
+		dg := xaBeX64OpGprId(dstXloc)
 		rd := func() any { if (dg >= 0) { return dg }; return 16 }()
 		wk := func() any {
 			if alEqual(ty, "i8") {
@@ -1632,7 +1600,7 @@ func xaBeA64LoadFromMem(dstXloc any, ty any, baseReg any, disp any, fr any, st a
 		__th_2 := xaBeA64EmitLoadOff(wk, rd, baseReg, disp, 17, __th_1)
 		return xaBeA64StoreGpr(dstXloc, rd, __th_2)
 	} else {
-		dg := xaBeA64OpGprId(dstXloc)
+		dg := xaBeX64OpGprId(dstXloc)
 		rd := func() any { if (dg >= 0) { return dg }; return 16 }()
 		__th_1 := st
 		__th_2 := xaBeA64EmitLoadOff(alSym("x"), rd, baseReg, disp, 17, __th_1)
@@ -1659,7 +1627,7 @@ func xaBeA64EmitRegoffLoad(dstXloc any, mty any, zextP any, base any, idx any, s
 			return xaBeA64StoreGpr(dstXloc, 16, __th_2)
 		}
 	} else if alEqual(mty, "b1") {
-		dg := xaBeA64OpGprId(dstXloc)
+		dg := xaBeX64OpGprId(dstXloc)
 		rd := func() any { if (dg >= 0) { return dg }; return 16 }()
 		__th_1 := st
 		__th_2 := xaBeA64Emit([]any{alSym("ldr-rb"), rd, base, idx, 0}, __th_1)
@@ -1667,7 +1635,7 @@ func xaBeA64EmitRegoffLoad(dstXloc any, mty any, zextP any, base any, idx any, s
 		__th_4 := xaBeA64Emit([]any{alSym("cset"), rd, "ne"}, __th_3)
 		return xaBeA64StoreGpr(dstXloc, rd, __th_4)
 	} else {
-		dg := xaBeA64OpGprId(dstXloc)
+		dg := xaBeX64OpGprId(dstXloc)
 		rd := func() any { if (dg >= 0) { return dg }; return 16 }()
 		lop := func() any {
 			if alEqual(mty, "i8") {
@@ -1708,12 +1676,12 @@ func xaBeA64EmitLoadEx(dstXloc any, args any, dty any, atomP any, zextP any, loc
 	opOff := nth(1, rem)
 	bVarP := alEq(xaAirVOpTag(opBase), alSym("var"))
 	bXloc := func() any { if alTruthy(bVarP) { return xaBeA64VregLoc(xaAirVOpArg1(opBase), locMap, vmap, fr) }; return nil }()
-	bg := func() any { if alTruthy(bVarP) { return xaBeA64OpGprId(bXloc) }; return -1 }()
+	bg := func() any { if alTruthy(bVarP) { return xaBeX64OpGprId(bXloc) }; return -1 }()
 	offImmP := alEq(xaAirVOpTag(opOff), alSym("imm-i"))
 	oVarP := alEq(xaAirVOpTag(opOff), alSym("var"))
-	og := func() any { if alTruthy(oVarP) { return xaBeA64OpGprId(xaBeA64VregLoc(xaAirVOpArg1(opOff), locMap, vmap, fr)) }; return -1 }()
+	og := func() any { if alTruthy(oVarP) { return xaBeX64OpGprId(xaBeA64VregLoc(xaAirVOpArg1(opOff), locMap, vmap, fr)) }; return -1 }()
 	if alTruthy(atomP) {
-		dg := xaBeA64OpGprId(dstXloc)
+		dg := xaBeX64OpGprId(dstXloc)
 		rd := func() any { if (dg >= 0) { return dg }; return 16 }()
 		ldarOp := func() any {
 			if (alEqual(mty, "b1") || alEqual(mty, "i8")) {
@@ -1746,7 +1714,7 @@ func xaBeA64EmitLoadEx(dstXloc any, args any, dty any, atomP any, zextP any, loc
 	} else if ((bg >= 0) && alTruthy(offImmP)) {
 		disp := xaAirVOpArg1(opOff)
 		if (alTruthy(zextP) && (alEqual(mty, "i8") || alEqual(mty, "i16") || alEqual(mty, "i32"))) {
-			dg := xaBeA64OpGprId(dstXloc)
+			dg := xaBeX64OpGprId(dstXloc)
 			rd := func() any { if (dg >= 0) { return dg }; return 16 }()
 			wk := func() any {
 				if alEqual(mty, "i8") {
@@ -1767,7 +1735,7 @@ func xaBeA64EmitLoadEx(dstXloc any, args any, dty any, atomP any, zextP any, loc
 		disp := xaAirVOpArg1(opOff)
 		s1 := xaBeA64LoadOpGpr(opBase, 16, locMap, vmap, fr, nil, dataMap, st)
 		if (alTruthy(zextP) && (alEqual(mty, "i8") || alEqual(mty, "i16") || alEqual(mty, "i32"))) {
-			dg := xaBeA64OpGprId(dstXloc)
+			dg := xaBeX64OpGprId(dstXloc)
 			rd := func() any { if (dg >= 0) { return dg }; return 16 }()
 			wk := func() any {
 				if alEqual(mty, "i8") {
@@ -1797,7 +1765,7 @@ func xaBeA64EmitLoadEx(dstXloc any, args any, dty any, atomP any, zextP any, loc
 	} else {
 		s1 := xaBeA64EmitAddrAdd(16, opBase, opOff, locMap, vmap, fr, dataMap, st)
 		if (alTruthy(zextP) && (alEqual(mty, "i8") || alEqual(mty, "i16") || alEqual(mty, "i32"))) {
-			dg := xaBeA64OpGprId(dstXloc)
+			dg := xaBeX64OpGprId(dstXloc)
 			rd := func() any { if (dg >= 0) { return dg }; return 16 }()
 			wk := func() any {
 				if alEqual(mty, "i8") {
@@ -1841,7 +1809,7 @@ func xaBeA64LoadOpFprTyped(op any, ety any, freg any, locMap any, vmap any, fr a
 func xaBeA64StoreToMem(ty any, baseReg any, disp any, opVal any, atomP any, locMap any, vmap any, fr any, dataMap any, st any) any {
 	vVarP := alEq(xaAirVOpTag(opVal), alSym("var"))
 	vXloc := func() any { if alTruthy(vVarP) { return xaBeA64VregLoc(xaAirVOpArg1(opVal), locMap, vmap, fr) }; return nil }()
-	vg := func() any { if alTruthy(vVarP) { return xaBeA64OpGprId(vXloc) }; return -1 }()
+	vg := func() any { if alTruthy(vVarP) { return xaBeX64OpGprId(vXloc) }; return -1 }()
 	vx := func() any { if alTruthy(vVarP) { return xaBeA64OpFprId(vXloc) }; return -1 }()
 	ctmp := func() any { if (baseReg == 16) { return 17 }; return 16 }()
 	if alTruthy(atomP) {
@@ -2058,10 +2026,10 @@ func xaBeA64EmitStore(args any, atomP any, locMap any, vmap any, fr any, dataMap
 	}())
 	bVarP := alEq(xaAirVOpTag(opBase), alSym("var"))
 	bXloc := func() any { if alTruthy(bVarP) { return xaBeA64VregLoc(xaAirVOpArg1(opBase), locMap, vmap, fr) }; return nil }()
-	bg := func() any { if alTruthy(bVarP) { return xaBeA64OpGprId(bXloc) }; return -1 }()
+	bg := func() any { if alTruthy(bVarP) { return xaBeX64OpGprId(bXloc) }; return -1 }()
 	offImmP := alEq(xaAirVOpTag(opOff), alSym("imm-i"))
 	oVarP := alEq(xaAirVOpTag(opOff), alSym("var"))
-	og := func() any { if alTruthy(oVarP) { return xaBeA64OpGprId(xaBeA64VregLoc(xaAirVOpArg1(opOff), locMap, vmap, fr)) }; return -1 }()
+	og := func() any { if alTruthy(oVarP) { return xaBeX64OpGprId(xaBeA64VregLoc(xaAirVOpArg1(opOff), locMap, vmap, fr)) }; return -1 }()
 	if ((bg >= 0) && alTruthy(offImmP) && (!alTruthy(atomP))) {
 		return xaBeA64StoreToMem(mty, bg, xaAirVOpArg1(opOff), opVal, nil, locMap, vmap, fr, dataMap, st)
 	} else if (alTruthy(offImmP) && (!alTruthy(atomP))) {
@@ -2074,7 +2042,7 @@ func xaBeA64EmitStore(args any, atomP any, locMap any, vmap any, fr any, dataMap
 		(!(alEqual(mty, "f32"))) &&
 		(alTruthy(xaBeA64RegOkP(bg)) || alTruthy(xaBeA64RegOkP(og)))) {
 		vVarP := alEq(xaAirVOpTag(opVal), alSym("var"))
-		vg := func() any { if alTruthy(vVarP) { return xaBeA64OpGprId(xaBeA64VregLoc(xaAirVOpArg1(opVal), locMap, vmap, fr)) }; return -1 }()
+		vg := func() any { if alTruthy(vVarP) { return xaBeX64OpGprId(xaBeA64VregLoc(xaAirVOpArg1(opVal), locMap, vmap, fr)) }; return -1 }()
 		zP := (alEq(xaAirVOpTag(opVal), alSym("imm-i")) && alEqual(xaAirVOpArg1(opVal), 0))
 		sop := func() any {
 			if alEqual(mty, "i8") {
@@ -2126,12 +2094,12 @@ func xaBeA64EmitStore(args any, atomP any, locMap any, vmap any, fr any, dataMap
 // Compute indexed byte address `base + idx * scale + disp` into `areg` without clobbering live vregs.
 func xaBeA64EmitIdxAddr(areg any, opBase any, opIdx any, opSc any, opDisp any, locMap any, vmap any, fr any, dataMap any, st any) any {
 	bVarP := alEq(xaAirVOpTag(opBase), alSym("var"))
-	bg := func() any { if alTruthy(bVarP) { return xaBeA64OpGprId(xaBeA64VregLoc(xaAirVOpArg1(opBase), locMap, vmap, fr)) }; return -1 }()
-	ig := func() any { if alEq(xaAirVOpTag(opIdx), alSym("var")) { return xaBeA64OpGprId(xaBeA64VregLoc(xaAirVOpArg1(opIdx), locMap, vmap, fr)) }; return -1 }()
+	bg := func() any { if alTruthy(bVarP) { return xaBeX64OpGprId(xaBeA64VregLoc(xaAirVOpArg1(opBase), locMap, vmap, fr)) }; return -1 }()
+	ig := func() any { if alEq(xaAirVOpTag(opIdx), alSym("var")) { return xaBeX64OpGprId(xaBeA64VregLoc(xaAirVOpArg1(opIdx), locMap, vmap, fr)) }; return -1 }()
 	scVarP := ((!(opSc == nil)) && alEq(xaAirVOpTag(opSc), alSym("var")))
-	sg := func() any { if alTruthy(scVarP) { return xaBeA64OpGprId(xaBeA64VregLoc(xaAirVOpArg1(opSc), locMap, vmap, fr)) }; return -1 }()
+	sg := func() any { if alTruthy(scVarP) { return xaBeX64OpGprId(xaBeA64VregLoc(xaAirVOpArg1(opSc), locMap, vmap, fr)) }; return -1 }()
 	dispVarP := ((!(opDisp == nil)) && alEq(xaAirVOpTag(opDisp), alSym("var")))
-	dg := func() any { if alTruthy(dispVarP) { return xaBeA64OpGprId(xaBeA64VregLoc(xaAirVOpArg1(opDisp), locMap, vmap, fr)) }; return -1 }()
+	dg := func() any { if alTruthy(dispVarP) { return xaBeX64OpGprId(xaBeA64VregLoc(xaAirVOpArg1(opDisp), locMap, vmap, fr)) }; return -1 }()
 	scImmP := ((!(opSc == nil)) && alEq(xaAirVOpTag(opSc), alSym("imm-i")))
 	scVal := func() any {
 		if (opSc == nil) {
@@ -2225,17 +2193,6 @@ func xaBeA64DispImm(opDisp any) any {
 	}
 }
 
-// Extract an immediate index scale factor (defaulting to 8 when omitted), or -1 if dynamic.
-func xaBeA64ImmScale(opSc any) any {
-	if (opSc == nil) {
-		return 8
-	} else if alEq(xaAirVOpTag(opSc), alSym("imm-i")) {
-		return xaAirVOpArg1(opSc)
-	} else {
-		return -1
-	}
-}
-
 // Verify base and index GPRs are valid non-scratch registers (0..30 excluding x16/x17) for register-offset loads/stores.
 func xaBeA64RegOffRegsOkP(bg any, ig any) any {
 	return ((bg >= 0) &&
@@ -2274,9 +2231,9 @@ func xaBeA64EmitLoadxEx(dstXloc any, args any, dty any, zextP any, locMap any, v
 	nrem := xaListLen(rem)
 	opSc := func() any { if (nrem >= 3) { return nth(2, rem) }; return nil }()
 	opDisp := func() any { if (nrem >= 4) { return nth(3, rem) }; return nil }()
-	bg := func() any { if alEq(xaAirVOpTag(opBase), alSym("var")) { return xaBeA64OpGprId(xaBeA64VregLoc(xaAirVOpArg1(opBase), locMap, vmap, fr)) }; return -1 }()
-	ig := func() any { if alEq(xaAirVOpTag(opIdx), alSym("var")) { return xaBeA64OpGprId(xaBeA64VregLoc(xaAirVOpArg1(opIdx), locMap, vmap, fr)) }; return -1 }()
-	scVal := xaBeA64ImmScale(opSc)
+	bg := func() any { if alEq(xaAirVOpTag(opBase), alSym("var")) { return xaBeX64OpGprId(xaBeA64VregLoc(xaAirVOpArg1(opBase), locMap, vmap, fr)) }; return -1 }()
+	ig := func() any { if alEq(xaAirVOpTag(opIdx), alSym("var")) { return xaBeX64OpGprId(xaBeA64VregLoc(xaAirVOpArg1(opIdx), locMap, vmap, fr)) }; return -1 }()
+	scVal := xaBeX64ImmScale(opSc)
 	asz := xaBeA64MtyAccessSize(mty)
 	dispVal := xaBeA64DispImm(opDisp)
 	scOk := ((!(dispVal == nil)) && ((scVal == 1) || (scVal == asz)))
@@ -2297,7 +2254,7 @@ func xaBeA64EmitLoadxEx(dstXloc any, args any, dty any, zextP any, locMap any, v
 	} else {
 		s1 := xaBeA64EmitIdxAddr(16, opBase, opIdx, opSc, opDisp, locMap, vmap, fr, dataMap, st)
 		if (alTruthy(zextP) && (alEqual(mty, "i8") || alEqual(mty, "i16") || alEqual(mty, "i32"))) {
-			dg := xaBeA64OpGprId(dstXloc)
+			dg := xaBeX64OpGprId(dstXloc)
 			rd := func() any { if (dg >= 0) { return dg }; return 16 }()
 			wk := func() any {
 				if alEqual(mty, "i8") {
@@ -2343,16 +2300,16 @@ func xaBeA64EmitStorex(args any, valtbl any, locMap any, vmap any, fr any, dataM
 	}())
 	opSc := func() any { if (nrem >= 4) { return nth(2, rem) }; return nil }()
 	opDisp := func() any { if (nrem >= 5) { return nth(3, rem) }; return nil }()
-	bg := func() any { if alEq(xaAirVOpTag(opBase), alSym("var")) { return xaBeA64OpGprId(xaBeA64VregLoc(xaAirVOpArg1(opBase), locMap, vmap, fr)) }; return -1 }()
-	ig := func() any { if alEq(xaAirVOpTag(opIdx), alSym("var")) { return xaBeA64OpGprId(xaBeA64VregLoc(xaAirVOpArg1(opIdx), locMap, vmap, fr)) }; return -1 }()
-	scVal := xaBeA64ImmScale(opSc)
+	bg := func() any { if alEq(xaAirVOpTag(opBase), alSym("var")) { return xaBeX64OpGprId(xaBeA64VregLoc(xaAirVOpArg1(opBase), locMap, vmap, fr)) }; return -1 }()
+	ig := func() any { if alEq(xaAirVOpTag(opIdx), alSym("var")) { return xaBeX64OpGprId(xaBeA64VregLoc(xaAirVOpArg1(opIdx), locMap, vmap, fr)) }; return -1 }()
+	scVal := xaBeX64ImmScale(opSc)
 	asz := xaBeA64MtyAccessSize(mty)
 	dispVal := xaBeA64DispImm(opDisp)
 	scOk := ((!(dispVal == nil)) && ((scVal == 1) || (scVal == asz)))
 	sbit := func() any { if (scVal == 1) { return 0 }; return 1 }()
 	vVarP := alEq(xaAirVOpTag(opVal), alSym("var"))
 	vXloc := func() any { if alTruthy(vVarP) { return xaBeA64VregLoc(xaAirVOpArg1(opVal), locMap, vmap, fr) }; return nil }()
-	vg := func() any { if alTruthy(vVarP) { return xaBeA64OpGprId(vXloc) }; return -1 }()
+	vg := func() any { if alTruthy(vVarP) { return xaBeX64OpGprId(vXloc) }; return -1 }()
 	vx := func() any { if alTruthy(vVarP) { return xaBeA64OpFprId(vXloc) }; return -1 }()
 	zP := (alEq(xaAirVOpTag(opVal), alSym("imm-i")) && alEqual(xaAirVOpArg1(opVal), 0))
 	if (alTruthy(scOk) && alTruthy(xaBeA64RegOffRegsOkP(bg, ig))) {
@@ -2492,7 +2449,7 @@ func xaBeA64EmitStoreWb(args any, locMap any, vmap any, fr any, dataMap any, st 
 	opOff := nth(1, rem)
 	opVal := nth(2, rem)
 	vVarP := alEq(xaAirVOpTag(opVal), alSym("var"))
-	vg := func() any { if alTruthy(vVarP) { return xaBeA64OpGprId(xaBeA64VregLoc(xaAirVOpArg1(opVal), locMap, vmap, fr)) }; return -1 }()
+	vg := func() any { if alTruthy(vVarP) { return xaBeX64OpGprId(xaBeA64VregLoc(xaAirVOpArg1(opVal), locMap, vmap, fr)) }; return -1 }()
 	tmp0 := xaBeA64FrTmp0(fr)
 	lskipR := xaBeA64NewLbl(".Lwbs_", st)
 	lskip := alHead(lskipR)
@@ -2527,15 +2484,6 @@ func xaBeA64EmitStoreWb(args any, locMap any, vmap any, fr any, dataMap any, st 
 	__th_15 := xaBeA64EmitCold([]any{alSym("lbl"), lcall}, __th_14)
 	__th_16 := xaBeA64EmitCold([]any{alSym("bl"), "rt_rem_slot"}, __th_15)
 	return xaBeA64EmitCold([]any{alSym("b"), lskip}, __th_16)
-}
-
-// Index the RA cold-safepoint save plan by linear instruction position.
-func xaBeA64SavePlanMap(plan any, m any) any {
-	if (plan == nil) {
-		return m
-	} else {
-		return xaBeA64SavePlanMap(alTail(plan), alPut(m, alHead(alHead(plan)), alTail(alHead(plan))))
-	}
 }
 
 // Look up RA cold-safepoint save entries `((reg save-loc rk) ...)` for linear position `ipos`, or nil.
@@ -2643,7 +2591,7 @@ func xaBeA64EmitCspRestoresCold(saves any, fr any, st any) any {
 // Emit fast bump-pointer allocation (`x27`/`x26`) for constant 8B-aligned sizes, supporting batched
 // nursery checks (`alloc-batch-total` / `alloc-batch-member`) and cold-safepoint `rt_alloc` fallback.
 func xaBeA64EmitAllocConstFast(dstXloc any, n any, ntot any, hdr any, batchMemberP any, saves any, fr any, st any) any {
-	dg := xaBeA64OpGprId(dstXloc)
+	dg := xaBeX64OpGprId(dstXloc)
 	rDst := func() any { if (dg >= 0) { return dg }; return 17 }()
 	if alTruthy(batchMemberP) {
 		__th_1 := st
@@ -3103,11 +3051,11 @@ func xaBeA64EmitCloNew(dstXloc any, args any, fnLblMap any, locMap any, vmap any
 	envs := alTail(args)
 	nenv := xaListLen(envs)
 	if (nenv == 0) {
-		clbl := xaBeA64CloLbl(fname, fnLblMap)
+		clbl := xaBeX64CloLbl(fname, fnLblMap)
 		if (clbl == nil) {
 			panic(alCat("Unknown builtin closure: ", fname))
 		} else {
-			rD := func() any { if (xaBeA64OpGprId(dstXloc) >= 0) { return xaBeA64OpGprId(dstXloc) }; return 16 }()
+			rD := func() any { if (xaBeX64OpGprId(dstXloc) >= 0) { return xaBeX64OpGprId(dstXloc) }; return 16 }()
 			__th_1 := st
 			__th_2 := xaBeA64Emit([]any{alSym("adr-lbl-add"), rD, clbl, 4}, __th_1)
 			return xaBeA64StoreGpr(dstXloc, rD, __th_2)
@@ -3534,22 +3482,13 @@ func xaBeA64EmitRecvMvExtra8plus(xlocs any, lives any, idx any, fr any, st any) 
 	}
 }
 
-// Skip the first `n` elements of a list (used to slice return destinations 8+).
-func xaBeA64DropFirstN(xs any, n any) any {
-	if ((xs == nil) || (n <= 0)) {
-		return xs
-	} else {
-		return xaBeA64DropFirstN(alTail(xs), alWrap((n - 1)))
-	}
-}
-
 // Return true when `dsts` has any used GPR destination beyond the first GPR return lane (requiring full MV receive).
 func xaBeA64DstsNeedMvP(dsts any, useCntM any, seenG0 any) any {
 	if (dsts == nil) {
 		return nil
 	} else {
 		d := alHead(dsts)
-		rk := xaAirRaRepKind(xaAirRaNormRep(xaAirVDstType(d)))
+		rk := xaAirRaRepKind(xaAirRaNormRep(xaAirVParamType(d)))
 		if (alEq(rk, alSym("fp")) || alEq(rk, alSym("simd"))) {
 			return xaBeA64DstsNeedMvP(alTail(dsts), useCntM, seenG0)
 		} else if (!alTruthy(seenG0)) {
@@ -3594,8 +3533,8 @@ func xaBeA64EmitMvGprRecvCore(raLocs any, xlocs any, liveFlags any, fr any, skip
 	xloc0 := alHead(xlocs)
 	live0 := alHead(liveFlags)
 	maxReg := func() any { if (n > 8) { return 7 }; return alWrap((n - 1)) }()
-	rest8 := xaBeA64DropFirstN(xlocs, 8)
-	rest8L := xaBeA64DropFirstN(liveFlags, 8)
+	rest8 := xaBeX64DropFirstN(xlocs, 8)
+	rest8L := xaBeX64DropFirstN(liveFlags, 8)
 	need8plus := alOr((xaListLen(rest8) > 4), func() any { return xaBeA64AnyLiveInNP(rest8L, 4) })
 	needClamp := xaBeA64AnyLiveInNP(alTail(liveFlags), maxReg)
 	if ((!alTruthy(needClamp)) && (!alTruthy(need8plus))) {
@@ -3681,7 +3620,7 @@ func xaBeA64SplitRecvDstsEx(dsts any, locMap any, vmap any, fr any, useCntM any,
 	} else {
 		d := alHead(dsts)
 		dname := xaAirVDstName(d)
-		dty := xaAirVDstType(d)
+		dty := xaAirVParamType(d)
 		rk := xaAirRaRepKind(xaAirRaNormRep(dty))
 		fpOrSimd := (alEq(rk, alSym("fp")) || alEq(rk, alSym("simd")))
 		vid := xaAirRaVmapGet(vmap, dname)
@@ -3793,21 +3732,6 @@ func xaBeA64EmitArgvPtr(reg any, argc any, fr any, st any) any {
 	}
 }
 
-// Check whether all closure-call arguments are GPR/val (eligible for the inline direct `blr` fast path).
-func xaBeA64ArgsAllGprP(args any, valtbl any) any {
-	if (args == nil) {
-		return true
-	} else {
-		oty := xaAirVOpType(alHead(args), valtbl)
-		rk := xaAirRaRepKind(xaAirRaNormRep(func() any { if (oty == nil) { return "val" }; return oty }()))
-		if (alEq(rk, alSym("fp")) || alEq(rk, alSym("simd"))) {
-			return nil
-		} else {
-			return xaBeA64ArgsAllGprP(alTail(args), valtbl)
-		}
-	}
-}
-
 // Stage already-materialized AAPCS64 argument registers `x0..x(argc-1)` into GC staging slots for the `call.clo` slow path.
 // local
 func xaBeA64StageArgvRegsLoop(j any, argc any, fr any, st any) any {
@@ -3830,7 +3754,7 @@ func xaBeA64EmitCallCloEx(dsts any, args any, locMap any, vmap any, fr any, valt
 	opClo := alHead(args)
 	cargs := alTail(args)
 	argc := xaListLen(cargs)
-	if ((argc <= 8) && (xaListLen(dsts) <= 1) && alTruthy(xaBeA64ArgsAllGprP(cargs, valtbl))) {
+	if ((argc <= 8) && (xaListLen(dsts) <= 1) && alTruthy(xaBeX64ArgsAllGprP(cargs, valtbl))) {
 		lslowR := xaBeA64NewLbl(".Lccslw_", st)
 		lslow := alHead(lslowR)
 		ldoneR := xaBeA64NewLbl(".Lccdn_", alTail(lslowR))
@@ -3940,35 +3864,6 @@ func xaBeA64CallRecv(ins any, dsts any, locMap any, vmap any, fr any, useCntM an
 	}
 }
 
-// Maximum Tier-2 outgoing slot count across all instructions of block `insts` from `i` to `n`.
-func xaBeA64Tier2MaxInsts(insts any, i any, n any, tgt any, acc any) any {
-	if (i >= n) {
-		return acc
-	} else {
-		ins := alVecRef(insts, i)
-		op := alStr(xaAirInstOp(ins))
-		m := func() any { if (alEqual(op, "call") || alEqual(op, "call.u")) { return xaAirIntTier2Count(xaAirIntCallLayout(ins, tgt)) }; return 0 }()
-		return xaBeA64Tier2MaxInsts(
-			insts,
-			alWrap((i + 1)),
-			n,
-			tgt,
-			func() any { if (m > acc) { return m }; return acc }(),
-		)
-	}
-}
-
-// Maximum Tier-2 outgoing slot count across all blocks of `blks` from `b` to `nb`.
-func xaBeA64Tier2MaxBlks(blks any, b any, nb any, tgt any, acc any) any {
-	if (b >= nb) {
-		return acc
-	} else {
-		insts := xaAirBlkInsts(alVecRef(blks, b))
-		acc1 := xaBeA64Tier2MaxInsts(insts, 0, alLen(insts), tgt, acc)
-		return xaBeA64Tier2MaxBlks(blks, alWrap((b + 1)), nb, tgt, acc1)
-	}
-}
-
 // Bytes of the outgoing Tier-2 argument area reserved at the bottom of the frame of AIR function `x`: the 16-byte
 // rounded maximum over its Tier-2 call sites, stored in the frame record (`fr-tier2-out-bytes`).
 func xaBeA64Tier2OutBytes(x any) any {
@@ -3976,7 +3871,7 @@ func xaBeA64Tier2OutBytes(x any) any {
 		return 0
 	} else {
 		blks := xaAirFnBlocks(x)
-		return xaAirIntTier2Bytes(xaBeA64Tier2MaxBlks(blks, 0, alLen(blks), xaAirRaTargetA64(), 0))
+		return xaAirIntTier2Bytes(xaBeX64Tier2MaxBlks(blks, 0, alLen(blks), xaAirRaTargetA64(), 0))
 	}
 }
 

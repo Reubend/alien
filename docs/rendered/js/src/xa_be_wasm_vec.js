@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 185 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 183 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -74,7 +74,7 @@ function xaBeWasmFmaHelper(f32p, subP) {
 /** Lower scalar fused add or c - a*b without an intermediate floating-point operation or width change. */
 function xaBeWasmEmitFma(ins, subP, fx, mc, acc) {
   const d = head(xaAirInstDsts(ins));
-  const f32p = al_equal(xaBeWasmTyname(xaAirVDstType(d)), "f32");
+  const f32p = al_equal(xaBeWasmTyname(xaAirVParamType(d)), "f32");
   const vt = (al_truthy(f32p) ? 125n : 124n);
   const r = xaBeWasmOps(xaAirInstArgs(ins), [vt, vt, vt], fx, mc, acc);
   const a = xaObjWasmCall(xaBeWasmFidx(xaBeWasmFmaHelper(f32p, subP), tail(r)), head(r));
@@ -478,7 +478,6 @@ function xaBeWasmSplitDataBlocks(ins, al, lbls, body, inRoots, acc) {
 }
 
 /** True when any label in `lbls` is present in `ref`. */
-// local
 function xaBeWasmBlkLiveP(lbls, ref) {
   if ((lbls === null)) {
     return null;
@@ -510,23 +509,13 @@ function xaBeWasmFlattenLiveBlks(blks, ref, acc) {
   }
 }
 
-/** Insert every string in `xs` into label-set map `m`. */
-// local
-function xaBeWasmPutLbls(xs, m) {
-  if ((xs === null)) {
-    return m;
-  } else {
-    return xaBeWasmPutLbls(tail(xs), mapPut(m, head(xs), true));
-  }
-}
-
 /** Add all data-label references of reachable function indices `ks` from `rmap` into `ref`. */
 // local
 function xaBeWasmAddFidxRefs(ks, rmap, ref) {
   if ((ks === null)) {
     return ref;
   } else {
-    return xaBeWasmAddFidxRefs(tail(ks), rmap, xaBeWasmPutLbls((rmap.get(head(ks)) ?? null), ref));
+    return xaBeWasmAddFidxRefs(tail(ks), rmap, xaObjX64StrSet((rmap.get(head(ks)) ?? null), ref));
   }
 }
 
@@ -608,7 +597,7 @@ function xaBeWasmJointLoop(roots, seen, seenTh, ordRev, ref, cmap, rmap, tmap, m
   const seenTh2 = nth(0n, tr);
   const ordRev2 = nth(1n, tr);
   const newTgs = xaBeWasmUnseenTgs(nth(2n, tr), seen1, null);
-  const ref3 = xaBeWasmPutLbls(nth(3n, tr), ref2);
+  const ref3 = xaObjX64StrSet(nth(3n, tr), ref2);
   if ((pairp(newTgs) || (al_len(ref3) > al_len(ref2)) || (al_len(seenTh2) > al_len(seenTh)))) {
     return xaBeWasmJointLoop(newTgs, seen1, seenTh2, ordRev2, ref3, cmap, rmap, tmap, mod, funord, strord, rtBlks, rawBlks, mc3, oobFidx);
   } else {
@@ -996,16 +985,6 @@ function xaBeWasmFilterAirFns(fns, seen, acc) {
   }
 }
 
-/** Collect callback Alien target names from `cbs` into root list `acc`. */
-// local
-function xaBeWasmCbTargets(cbs, acc) {
-  if ((cbs === null)) {
-    return acc;
-  } else {
-    return xaBeWasmCbTargets(tail(cbs), cons(nth(1n, head(cbs)), acc));
-  }
-}
-
 /** Map every live AIR function name in `kept` to its function code label `flbl` via `fn-lbl-map`. */
 // local
 function xaObjKeptFlbls(kept, flm, m) {
@@ -1028,7 +1007,7 @@ function xaObjShakeUserLmodPair(lmod, cmod, topFn, fnLblMap, libP, exps, cbs) {
   const fnM = head(idx);
   const ufnSet = tail(idx);
   const lblRev = xaBeWasmUfnLblRev(fnLblMap, mapKeys(fnLblMap), new Map());
-  const r0 = xaBeWasmCbTargets(cbs, xaBeWasmExpTargets(exps, null));
+  const r0 = xaAirIpaFwdNames(cbs, xaBeWasmExpTargets(exps, null));
   const r1 = ((stringp(topFn) && (!((ufnSet.get(topFn) ?? null) === null))) ? cons(topFn, r0) : r0);
   const r2 = (
     al_truthy(libP)
@@ -1306,7 +1285,6 @@ function xaBeWasmCapsRtName(nm, m) {
 }
 
 /** Push vector elements `0..i` of `v` onto worklist `wl`. */
-// local
 function xaBeWasmCapsPushVec(v, i, wl) {
   if ((i < 0n)) {
     return wl;
@@ -1801,7 +1779,7 @@ function xaBeWasmPconstOf(op, cm) {
 function xaBeWasmPconstBin(op, ins, args, cm) {
   const a = xaBeWasmPconstOf(nth(0n, args), cm);
   const b = xaBeWasmPconstOf(nth(1n, args), cm);
-  const dt = xaBeWasmTyname(xaAirVDstType(head(xaAirInstDsts(ins))));
+  const dt = xaBeWasmTyname(xaAirVParamType(head(xaAirInstDsts(ins))));
   const cmpP = (
     al_equal(op, "l.eq") ||
     (
@@ -1933,7 +1911,7 @@ function xaBeWasmPconstInst(ins, cm, valtbl) {
     const ty = xaBeWasmImmType(args);
     const src = ((ty === null) ? head(args) : nth(1n, args));
     const v = xaBeWasmPconstOf(src, cm);
-    const dt = xaBeWasmTyname(xaAirVDstType(head(xaAirInstDsts(ins))));
+    const dt = xaBeWasmTyname(xaAirVParamType(head(xaAirInstDsts(ins))));
     const sty = xaBeWasmPconstOpty(src, valtbl);
     if ((!numberp(v))) {
       return null;
@@ -1952,7 +1930,7 @@ function xaBeWasmPconstInst(ins, cm, valtbl) {
     }
   } else if (al_equal(op, "l.not")) {
     const d = head(xaAirInstDsts(ins));
-    const dt = xaBeWasmTyname(xaAirVDstType(d));
+    const dt = xaBeWasmTyname(xaAirVParamType(d));
     const v = xaBeWasmPconstOf(head(args), cm);
     if ((al_equal(dt, "b1") && numberp(v))) {
       if ((v === 0n)) {
@@ -1968,7 +1946,7 @@ function xaBeWasmPconstInst(ins, cm, valtbl) {
     if (numberp(c)) {
       const v = xaBeWasmPconstOf(((c === 0n) ? nth(2n, args) : nth(1n, args)), cm);
       if (numberp(v)) {
-        return xaBeWasmPconstWrap(v, xaBeWasmTyname(xaAirVDstType(head(xaAirInstDsts(ins)))));
+        return xaBeWasmPconstWrap(v, xaBeWasmTyname(xaAirVParamType(head(xaAirInstDsts(ins)))));
       } else {
         return null;
       }
@@ -2398,7 +2376,7 @@ function xaBeWasmTreeScanInsts(insts, i, n, bi, ep, ust, dst) {
     const dst1 = (
       (pairp(ds) &&
         (tail(ds) === null) &&
-        al_truthy(xaBeWasmTreeableInstP(op, xaAirVDstType(head(ds)))) &&
+        al_truthy(xaBeWasmTreeableInstP(op, xaAirVParamType(head(ds)))) &&
         (!(al_equal(op, "l.fix.word") &&
           (!(xaAirVGetAttr(xaAirInstAttrs(ins), "tag0") === null)) &&
           (!(al_truthy(xaBeA64AttrFlagP(xaAirInstAttrs(ins), "tag0")))))))
@@ -2498,7 +2476,7 @@ function xaBeWasmRotHalf(opnd, fx) {
       const ds = xaAirInstDsts(tr);
       if (((al_equal(op, "l.shl") || al_equal(op, "l.shr")) &&
         pairp(ds) &&
-        al_equal(xaBeWasmTyname(xaAirVDstType(head(ds))), "i64") &&
+        al_equal(xaBeWasmTyname(xaAirVParamType(head(ds))), "i64") &&
         pairp(args) &&
         pairp(tail(args)) &&
         al_eq(xaAirVOpTag(head(args)), sym("var")) &&
@@ -2600,7 +2578,7 @@ function xaBeWasmEmitB1AndI32(bs, firstP, fx, mc, acc) {
 /** Push a binary integer ALU expression onto the Wasm stack (peepholes `i64.rotl`, `i32.and` of `zext b1`, `& 0xffffffff`, `+ 0`, `- 0`). */
 function xaBeWasmPushAlu(ins, op64, op32, fx, mc, acc) {
   const d = head(xaAirInstDsts(ins));
-  const dt = xaBeWasmTyname(xaAirVDstType(d));
+  const dt = xaBeWasmTyname(xaAirVParamType(d));
   const b1p = al_equal(dt, "b1");
   const args = xaAirInstArgs(ins);
   const a0 = nth(0n, args);
@@ -2649,7 +2627,7 @@ function xaBeWasmLhMatchV128(ins, ii, bi, isBody, ivNm, defs, hpm, invMap, valtb
   const args = xaAirInstArgs(ins);
   const v128Ok = (
     al_equal(op, "v.load")
-      ? (pairp(xaAirInstDsts(ins)) ? xaBeWasmV128TyP(xaAirVDstType(head(xaAirInstDsts(ins)))) : null)
+      ? (pairp(xaAirInstDsts(ins)) ? xaBeWasmV128TyP(xaAirVParamType(head(xaAirInstDsts(ins)))) : null)
       : ((xaListLen(args) >= 4n) ? xaBeWasmV128TyP(xaAirVOpType(nth(3n, args), valtbl)) : null)
   );
   if (((!al_truthy(v128Ok)) || (xaListLen(args) < 3n))) {
@@ -3410,7 +3388,7 @@ function xaBeWasmDtreeToSwitchFn(fn) {
         nterm,
         xaAirBlkAttrs(blk)
       );
-      const nb2 = xaAirOptLFdRebuild(blks, 0n, nb, mapPut(new Map(), b0, nblk), null);
+      const nb2 = xaAirOptHMergeBlks(blks, 0n, nb, mapPut(new Map(), b0, nblk), null);
       return xaAirOptDceFn(xaAirOptPruneUnreachable(xaAirOptRebuildFnBi(fn, nb2, bi)));
     }
   }
@@ -3470,7 +3448,7 @@ function xaBeWasmPeelRebuild(ord, idx, blks, bodyBid, fps, alI, acc) {
     const bi = xaAirBlkInsts(blk);
     const ni = (
       al_truthy(isE)
-        ? xaAirListToVec(xaAppendFast(alI, reverse(xaAirOptLIcPushVec(bi, 0n, al_len(bi), null))))
+        ? xaAirListToVec(xaAppendFast(alI, reverse(xaAirLSmallVecPush(bi, 0n, al_len(bi), null))))
         : bi
     );
     const nb = xaAirMkBlk(

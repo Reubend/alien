@@ -779,10 +779,6 @@
 (def xa-air-ra-chk-live-kill (opnds live)
   (if (null opnds) live (xa-air-ra-chk-live-kill (cdr opnds) (del live (vec-ref (car opnds) 1)))))
 
-;; Adds the vregs of `opnds` to the live set map.
-(def xa-air-ra-chk-live-gen (opnds live)
-  (if (null opnds) live (xa-air-ra-chk-live-gen (cdr opnds) (put live (vec-ref (car opnds) 1) t))))
-
 ;; ---------------------------------------------------------------------------
 ;; Precise interference. Registers are shared through lifetime holes, so overlap is checked on exact per-instruction
 ;; liveness instead of spans: `occ` maps each location to the vregs live there. No def may overwrite a location another
@@ -925,13 +921,6 @@
           ipos errs)
         errs))))
 
-;; List `ws` without `v`.
-(def xa-air-ra-chk-list-drop (ws v acc)
-  (cond
-    ((null ws) acc)
-    ((fx= (car ws) v) (xa-air-ra-chk-list-drop (cdr ws) v acc))
-    (t (xa-air-ra-chk-list-drop (cdr ws) v (cons (car ws) acc)))))
-
 ;; Removes defs from the location occupancy map (going backward a def ends its vreg's liveness).
 (def xa-air-ra-chk-occ-kill (defs occ loc-map)
   (if (null defs)
@@ -942,7 +931,7 @@
       (xa-air-ra-chk-occ-kill (cdr defs)
         (if (null ws)
           occ
-          (let ((ws1 (xa-air-ra-chk-list-drop ws d nil)))
+          (let ((ws1 (xa-air-opt-l-dp-back-preds ws d nil)))
             (if (null ws1) (del occ loc) (put occ loc ws1))))
         loc-map))))
 
@@ -964,10 +953,6 @@
               (cons (cat "interference: live vregs " (cat (str w) (cat " and " (cat (str v)
                       (cat " share " (cat (format-sexp loc) (cat " at pos " (str ipos))))))))
                     errs))))))))
-
-;; Use-operand vreg IDs of `opnds`.
-(def xa-air-ra-chk-opnd-vids (opnds acc)
-  (if (null opnds) acc (xa-air-ra-chk-opnd-vids (cdr opnds) (cons (vec-ref (car opnds) 1) acc))))
 
 ;; Reports block parameters sharing a location with each other or with another vreg live at the block start.
 (def xa-air-ra-chk-param-interf (params live occ loc-map ccm seen bstart errs)
@@ -1050,7 +1035,7 @@
            (clobs (if (or call-p (and sp-p (null clobs0))) all-caller clobs0))
            (defs (vec-ref mi 2))
            (uses (vec-ref mi 1))
-           (dset (xa-air-ra-chk-live-gen defs (map)))
+           (dset (xa-air-ra-opnds-add-defs defs (map)))
            (special-p (or (not (null clobs)) sp-p call-p csp-p (not (fx= (fxand fl 32) 0))))
            (coloc-p (or sp-p csp-p (not (fx= (fxand fl 32) 0))))
            (errs1a (if (not special-p)
@@ -1072,8 +1057,8 @@
                           loc-map vrep-m)
                         (xa-air-ra-chk-ae-live-locs (map-keys live) dset loc-map vrep-m (map))))))
            (live1 (xa-air-ra-chk-live-kill defs live))
-           (live2 (xa-air-ra-chk-live-gen uses live1))
-           (og (xa-air-ra-chk-occ-gen (xa-air-ra-chk-opnd-vids uses nil) live2 (xa-air-ra-chk-occ-kill defs occ loc-map)
+           (live2 (xa-air-ra-opnds-add-defs uses live1))
+           (og (xa-air-ra-chk-occ-gen (xa-air-ra-liv-opnds-vids uses nil) live2 (xa-air-ra-chk-occ-kill defs occ loc-map)
                  loc-map ccm ipos errs3)))
       (xa-air-ra-chk-precise-insts minsts (fx- i 1) blk-start live2 (car og)
         loc-map vrep-m target counted-p all-caller plan-m ccm ae-m1 abn-ctx (cdr og)))))
@@ -1203,10 +1188,6 @@
       (xa-air-ra-chk-gc-floor vregs (fx+ i 1) n loc-map
         (if (and (xa-air-ra-gc-slot-p loc) (fx>= (nth 1 loc) floor)) (fx+ (nth 1 loc) 1) floor)))))
 
-;; Indexes a save plan by position.
-(def xa-air-ra-chk-plan-map (plan m)
-  (if (null plan) m (xa-air-ra-chk-plan-map (cdr plan) (put m (car (car plan)) (cdr (car plan))))))
-
 ;; Independent post-allocation soundness verifier checking liveness, R1/R2/R4 invariants, overlaps, alignment, constraints, flags, parcopies, and scrubs.
 ;; Post-RA soundness checker entry point. The arena region pass refuses an ambiguous function by raising, which
 ;; must not escape a verifier whose contract is `(ok-p errs)`, so that case is reported here as an ordinary error.
@@ -1327,7 +1308,7 @@
          (acfg-cstk-in (nth 3 pr))
          (prec (xa-air-ra-chk-precise-blks order (vec-ref mfn 3) (xa-air-ra-ivinfo-blk-spans ivinfo)
                  (nth 0 liv) (nth 1 liv) acfg-cstk-in loc-map (xa-air-ra-build-vrep-map vregs 0 nv (map)) target
-                 counted-p (xa-air-ra-chk-plan-map plan (map)) (xa-air-ra-chk-cc-roots mfn order) (map) errs15))
+                 counted-p (xa-be-leaf-ut-al-map plan (map)) (xa-air-ra-chk-cc-roots mfn order) (map) errs15))
          (errs16a (xa-air-ra-chk-arena-exits
                     (xa-air-ra-ivinfo-arena-exits ivinfo)
                     (xa-air-ra-res-scrub-plan res)

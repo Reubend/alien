@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 65 fns, 0 structs | 38 effectful]
+# [Alien pure view (python) | 66 fns, 0 structs | 38 effectful]
 # effects: sys-exec=23
 from __future__ import annotations
 # Alien semantics helpers used below
@@ -2373,6 +2373,79 @@ def xal_st_xao7_hostile_decode() -> Any:
         ]
     )
     csyms = xal_coff_ext_syms_loop(cobj, 20, 2, 56, 72, 0, None)
+    bad_xao7_oob = bytes_concat(
+        [
+            "XAO7",
+            xal_zeros(4),
+            bytes_u32(1),
+            xal_zeros(44),
+            bytes_u32(16),
+            xal_zeros(28),
+            bytes_u32(4294967295)
+        ]
+    )
+    bad_xao8_oob = bytes_concat(
+        [
+            "XAO8",
+            xal_zeros(4),
+            bytes_u32(1),
+            xal_zeros(44),
+            bytes_u32(16),
+            xal_zeros(36),
+            bytes_u32(4294967295)
+        ]
+    )
+    x7_err = (lambda _o, e: e)(*(xal_decode_xao2_safe(bad_xao7_oob)))
+    x8_err = (lambda _o, e: e)(*(xal_decode_xao2_safe(bad_xao8_oob)))
+    mb_rec = bytes_concat([bytes_u32(1), bytes_byte(15), bytes_byte(1), xal_bytes_of([0, 0]), xal_zeros(8)])
+    mb_nlists = xal_repeat_chunk(mb_rec, 512, None)
+    mb_str = (bytes_byte(0) + xal_repeat_chunk("AAAAAAAA", 256, None))
+    mb_lc = bytes_concat(
+        [
+            bytes_u32(2),
+            bytes_u32(24),
+            bytes_u32(56),
+            bytes_u32(512),
+            bytes_u32(al_wrap((56 + al_len(mb_nlists)))),
+            bytes_u32(al_len(mb_str))
+        ]
+    )
+    mb_syms = xal_macho_ext_syms(bytes_concat([mh, mb_lc, mb_nlists, mb_str]))
+    cb_rec = bytes_concat([bytes_u32(0), bytes_u32(4), bytes_u32(0), xal_bytes_of([1, 0, 0, 0, 2, 0])])
+    cb_syms_bin = xal_repeat_chunk(cb_rec, 512, None)
+    cb_str = (bytes_u32(2052) + xal_repeat_chunk("BBBBBBBB", 256, None))
+    cb_obj = bytes_concat(
+        [
+            xal_bytes_of([100, 134, 1, 0]),
+            xal_zeros(4),
+            bytes_u32(20),
+            bytes_u32(512),
+            xal_zeros(4),
+            cb_syms_bin,
+            cb_str
+        ]
+    )
+    cb_syms = xal_coff_ext_syms_loop(
+        cb_obj,
+        20,
+        512,
+        al_wrap((20 + al_len(cb_syms_bin))),
+        al_len(cb_obj),
+        0,
+        None
+    )
+    mo_nlists = xal_st_make_macho_overlap_nlists(1, 257, None)
+    mo_lc = bytes_concat(
+        [
+            bytes_u32(2),
+            bytes_u32(24),
+            bytes_u32(56),
+            bytes_u32(256),
+            bytes_u32(al_wrap((56 + al_len(mo_nlists)))),
+            bytes_u32(al_len(mb_str))
+        ]
+    )
+    mo_syms = xal_macho_ext_syms(bytes_concat([mh, mo_lc, mo_nlists, mb_str]))
     if ((lambda _o, e: e)(*(xal_decode_xao2_safe(bad_exp_trunc))) is None):
         return "Hostile truncated XAO7 exports accepted"
     elif ((lambda _o, e: e)(*(xal_decode_xao2_safe(bad_exp_clo))) is None):
@@ -2385,6 +2458,16 @@ def xal_st_xao7_hostile_decode() -> Any:
         return "Hostile OOB XAO7 ext reloc index accepted"
     elif ((lambda _o, e: e)(*(xal_decode_xao2_safe(bad_crel_off))) is None):
         return "Hostile OOB XAO7 crel patch site accepted"
+    elif (not (stringp(x7_err) and (string_find(x7_err, "payload length mismatch", 0) >= 0))):
+        return ("Hostile XAO7 OOB rel_syms gave wrong error: " + str(x7_err))
+    elif (not (stringp(x8_err) and (string_find(x8_err, "payload length mismatch", 0) >= 0))):
+        return ("Hostile XAO8 OOB rel_syms gave wrong error: " + str(x8_err))
+    elif (not (al_num_eq(xal_list_len(mb_syms), 1) and al_num_eq(al_len(head(mb_syms)), 2048))):
+        return "Mach-O duplicate strx symtab bomb did not deduplicate to 1 symbol"
+    elif (not (al_num_eq(xal_list_len(cb_syms), 1) and al_num_eq(al_len(head(cb_syms)), 2048))):
+        return "COFF duplicate strtab-offset symtab bomb did not deduplicate to 1 symbol"
+    elif (xal_list_len(mo_syms) > 48):
+        return "Mach-O overlapping-suffix symtab bomb exceeded O(N) byte cap"
     elif (not al_num_eq(xal_list_len(msyms), 512)):
         return "Mach-O ext sym sort/dedup count mismatch"
     elif (not al_equal(head(msyms), "_s1")):
@@ -2393,6 +2476,15 @@ def xal_st_xao7_hostile_decode() -> Any:
         return "COFF ext-syms failed strtab boundary/header-offset check"
     else:
         return None
+
+# Build Mach-O nlist_64 records with distinct strx offsets k..lim-1 for overlapping-suffix OOM-cap testing.
+# local
+def xal_st_make_macho_overlap_nlists(k: int, lim: int, acc: XalStrlist) -> str:
+    if (k >= lim):
+        return bytes_concat(reverse(acc))
+    else:
+        rec = bytes_concat([bytes_u32(k), bytes_byte(15), bytes_byte(1), xal_bytes_of([0, 0]), xal_zeros(8)])
+        return xal_st_make_macho_overlap_nlists(al_wrap((k + 1)), lim, cons(rec, acc))
 
 # Run all AArch64, init-freeze-top, and XAO7/BTBL linker self-test suites in sequence.
 # !caps: (!fs !exec !actors !try)

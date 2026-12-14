@@ -208,7 +208,7 @@ xa_vecn_int_lit_p(N) ->
 xa_vecn_parse(Typ) ->
     case (al_null((is_list(Typ) andalso Typ =/= [])) orelse
         al_null(is_atom(al_car(Typ))) orelse
-        al_null(xa_proper_list_p(Typ))) of
+        al_null(xa_asm_proper_list_p(Typ))) of
         true -> nil;
         false ->
             Raw = string:lowercase(al_str(al_car(Typ))),
@@ -254,7 +254,7 @@ xa_vecn_roles_push(Typ, Rem) ->
             true -> Rem1;
             false -> al_cons([al_nth(1, Pr)], Rem1)
         end;
-        false -> case al_null(case (is_list(Typ) andalso Typ =/= []) of true -> xa_proper_list_p(Typ); false -> nil end) of
+        false -> case al_null(case (is_list(Typ) andalso Typ =/= []) of true -> xa_asm_proper_list_p(Typ); false -> nil end) of
             true -> Rem;
             false -> case al_truthy(xa_rec_type_p(Typ)) of
                 true -> xa_rec_roles_push(al_cdr(Typ), Rem);
@@ -311,7 +311,7 @@ xa_vecn_roles_loop(Stk, Tpset, Lens, Vals) ->
                             true -> xa_vecn_roles_loop(Rem, Tpset, Lens, xa_avl_put(S_1, true, Vals));
                             false -> xa_vecn_roles_loop(Rem, Tpset, Lens, Vals)
                         end;
-                        false -> case ((is_list(Typ) andalso Typ =/= []) andalso al_truthy(xa_proper_list_p(Typ))) of
+                        false -> case ((is_list(Typ) andalso Typ =/= []) andalso al_truthy(xa_asm_proper_list_p(Typ))) of
                             true -> xa_vecn_roles_loop(xa_vecn_roles_push(Typ, Rem), Tpset, Lens, Vals);
                             false -> xa_vecn_roles_loop(Rem, Tpset, Lens, Vals)
                         end
@@ -335,7 +335,7 @@ xa_vecn_sig_param_types(Ps, Acc) ->
     case (Ps =:= nil orelse Ps =:= []) of
         true -> Acc;
         false -> case (al_pairp(al_car(Ps)) andalso
-            al_truthy(xa_proper_list_p(al_car(Ps))) andalso
+            al_truthy(xa_asm_proper_list_p(al_car(Ps))) andalso
             (xa_list_len(al_car(Ps)) >= 2)) of
             true -> xa_vecn_sig_param_types(al_cdr(Ps), al_cons([al_nth(1, al_car(Ps))], Acc));
             false -> xa_vecn_sig_param_types(al_cdr(Ps), Acc)
@@ -515,7 +515,7 @@ xa_gtyp_unify_vn(T1, T2, Rem, Subst, N) ->
                         (al_car(T2) =:= "g") andalso
                         (al_nth(1, T2) =:= "tuple") andalso
                         (xa_list_len(al_nth(2, T2)) =:= xa_vecn_deref_len(al_nth(3, T1), Subst))) of
-                        true -> xa_gtyp_unify_loop_n(xa_gtyp_push_one_to_all(al_nth(2, T1), al_nth(2, T2), Rem), Subst, N);
+                        true -> xa_gtyp_unify_loop_n(xa_trdyn_push_ms(al_nth(2, T1), al_nth(2, T2), Rem), Subst, N);
                         false -> al_cons(nil, Subst)
                     end
                 end
@@ -530,7 +530,7 @@ xa_gtyp_unify_vn(T1, T2, Rem, Subst, N) ->
                     case al_truthy(al_car(Lr_1)) of
                         true ->
                             xa_gtyp_unify_loop_n(
-                                xa_gtyp_push_all_to_one(xa_nth_safe(2, T1), al_nth(2, T2), Rem),
+                                xa_air_opt_kd_add_ref_aliases(xa_nth_safe(2, T1), al_nth(2, T2), Rem),
                                 al_cdr(Lr_1),
                                 N
                             );
@@ -541,7 +541,12 @@ xa_gtyp_unify_vn(T1, T2, Rem, Subst, N) ->
                         (al_nth(1, T1) =:= "tuple")) of
                         true -> Lr_2 = xa_vecn_unify_len(xa_list_len(al_nth(2, T1)), al_nth(3, T2), Subst),
                         case al_truthy(al_car(Lr_2)) of
-                            true -> xa_gtyp_unify_loop_n(xa_gtyp_push_all_to_one(al_nth(2, T1), al_nth(2, T2), Rem), al_cdr(Lr_2), N);
+                            true ->
+                                xa_gtyp_unify_loop_n(
+                                    xa_air_opt_kd_add_ref_aliases(al_nth(2, T1), al_nth(2, T2), Rem),
+                                    al_cdr(Lr_2),
+                                    N
+                                );
                             false -> al_cons(nil, Subst)
                         end;
                         false -> case ((is_list(T1) andalso T1 =/= []) andalso

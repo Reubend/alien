@@ -1021,11 +1021,11 @@ func xaDwlA64FpMemOps(w any, x16o any, x17o any, loadP any) any {
 // Insert integer `x` into ascending deduplicated list `xs`.
 func xaDwlSlotAdd(xs any, x any, acc any) any {
 	if (xs == nil) {
-		return xaDwcRevOnto(acc, []any{x})
+		return xaObjWasmBs(acc, []any{x})
 	} else if (alHead(xs) == x) {
-		return xaDwcRevOnto(acc, xs)
+		return xaObjWasmBs(acc, xs)
 	} else if (alHead(xs) > x) {
-		return xaDwcRevOnto(acc, alCons(x, xs))
+		return xaObjWasmBs(acc, alCons(x, xs))
 	} else {
 		return xaDwlSlotAdd(alTail(xs), x, alCons(alHead(xs), acc))
 	}
@@ -2785,7 +2785,7 @@ func xaDwlCuAll(fs any, funs any, ftypes any, img any, vb any, fnLocalsMap any, 
 		f := alHead(fs)
 		flo := alAt(f, 0)
 		fhi := alAt(f, 1)
-		jts1 := xaDwsSkipBelow(jts, flo)
+		jts1 := xaMachoAdvInts(jts, flo)
 		rec := func() any {
 			if ((!(funs == nil)) &&
 				alTruthy(alAt(f, 3)) &&

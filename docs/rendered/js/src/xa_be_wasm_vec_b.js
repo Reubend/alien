@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 126 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 123 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -61,7 +61,7 @@ function xaBeWasmPushUnary(ins, op, fx, mc, acc) {
   const ty = xaBeWasmImmType(args);
   const src = ((ty === null) ? head(args) : nth(1n, args));
   const d = head(xaAirInstDsts(ins));
-  const dt = xaBeWasmTyname(xaAirVDstType(d));
+  const dt = xaBeWasmTyname(xaAirVParamType(d));
   const sty = xaBeWasmOpty(src, fx);
   return xaBeWasmStrCase(
     op,
@@ -267,7 +267,7 @@ function xaBeWasmPushBrCond(condOp, invertP, fx, mc, acc) {
   const tr = (al_eq(xaAirVOpTag(condOp), sym("var")) ? xaBeWasmTreeOf(xaAirVOpArg1(condOp), fx) : null);
   const top = ((tr === null) ? "" : al_str(xaAirInstOp(tr)));
   if ((al_equal(top, "l.not") &&
-    al_equal(xaBeWasmTyname(xaAirVDstType(head(xaAirInstDsts(tr)))), "b1"))) {
+    al_equal(xaBeWasmTyname(xaAirVParamType(head(xaAirInstDsts(tr)))), "b1"))) {
     return xaBeWasmPushBrCond(head(xaAirInstArgs(tr)), al_bool((!al_truthy(invertP))), fx, mc, acc);
   } else if ((al_equal(top, "l.eq") ||
     al_equal(top, "l.ne") ||
@@ -292,7 +292,7 @@ function xaBeWasmEmitTree(ins, want, fx, mc, acc) {
   const args = xaAirInstArgs(ins);
   const d = head(xaAirInstDsts(ins));
   const dn = xaAirVDstName(d);
-  const dt = xaBeWasmTyname(xaAirVDstType(d));
+  const dt = xaBeWasmTyname(xaAirVParamType(d));
   const res = xaBeWasmStrCase(
     op,
     "l.add"(xaBeWasmPushAlu(ins, 124n, 106n, fx, mc, acc)),
@@ -908,7 +908,7 @@ function xaBeWasmDivremNorm(unsigned, dt, zm, acc) {
 function xaBeWasmDivremDiet(ins, kind, fx, mc, acc) {
   const args = xaAirInstArgs(ins);
   const d = head(xaAirInstDsts(ins));
-  const dt = xaBeWasmTyname(xaAirVDstType(d));
+  const dt = xaBeWasmTyname(xaAirVParamType(d));
   const zm = xaBeWasmZmask(dt);
   const unsigned = (al_equal(kind, "udiv") || al_equal(kind, "urem"));
   const bop = nth(1n, args);
@@ -950,7 +950,7 @@ function xaBeWasmEmitLoadxDiet(ins, fx, mc, acc) {
   const dn = xaAirVDstName(d);
   const dsk = xaBeWasmSlotOf(dn, fx);
   const a0 = xaBeWasmSlotPre(dsk, fx, acc);
-  const mty = ((ty === null) ? xaBeWasmTyname(xaAirVDstType(d)) : ty);
+  const mty = ((ty === null) ? xaBeWasmTyname(xaAirVParamType(d)) : ty);
   const scale = nth(2n, rest);
   const off = ((xaListLen(rest) >= 4n) ? nth(3n, rest) : [sym("imm-i"), 0n]);
   const sk = (al_eq(xaAirVOpTag(scale), sym("imm-i")) ? xaAirVOpArg1(scale) : 0n);
@@ -1118,7 +1118,7 @@ function xaBeWasmW256InstOkP(ins, valtbl, mc) {
   const op = al_str(xaAirInstOp(ins));
   const ds = xaAirInstDsts(ins);
   const d0 = (pairp(ds) ? head(ds) : null);
-  const dty = ((d0 === null) ? null : xaAirVDstType(d0));
+  const dty = ((d0 === null) ? null : xaAirVParamType(d0));
   const hasW = al_or(xaBeA64VWideTyP(dty), () => xaBeA64VWideOpsP(xaAirInstArgs(ins), valtbl));
   if ((!al_truthy(hasW))) {
     return true;
@@ -1211,7 +1211,7 @@ function xaBeWasmVpairBlkAdd16(insts, i, n, lvt, m) {
       (al_equal(op, "l.add") &&
         pairp(ds) &&
         (tail(ds) === null) &&
-        al_equal(xaBeWasmTyname(xaAirVDstType(head(ds))), "i64") &&
+        al_equal(xaBeWasmTyname(xaAirVParamType(head(ds))), "i64") &&
         pairp(args) &&
         pairp(tail(args)))
         ? (() => {
@@ -1269,9 +1269,9 @@ function xaBeWasmVpairMatchP(ins0, ins1, add16, valtbl) {
         ? (
           al_truthy(xaBeWasmVpairOff16P(nth(2n, a0), nth(2n, a1), add16))
             ? (
-              al_truthy(xaBeWasmV128TyP(xaAirVDstType(d0)))
+              al_truthy(xaBeWasmV128TyP(xaAirVParamType(d0)))
                 ? (
-                  al_truthy(xaBeWasmV128TyP(xaAirVDstType(d1)))
+                  al_truthy(xaBeWasmV128TyP(xaAirVParamType(d1)))
                     ? al_bool((!(al_equal(xaAirVDstName(d0), xaAirVDstName(d1)))))
                     : null
                 )
@@ -1598,16 +1598,6 @@ function xaBeWasmGdScanBlks(blks, bi, nb, bmap, uc) {
   }
 }
 
-/** Return single destination var name of instruction `ins`, or nil. */
-function xaBeWasmGdDst(ins) {
-  const ds = xaAirInstDsts(ins);
-  if ((pairp(ds) && (tail(ds) === null))) {
-    return xaAirVDstName(head(ds));
-  } else {
-    return null;
-  }
-}
-
 /** True when `dm[dlbl]` is the canonical `"Runtime type error\n"` string. */
 // local
 function xaBeWasmGdIsRtypeErrP(dlbl, dm) {
@@ -1623,9 +1613,9 @@ function xaBeWasmGdTagTail(insts, ni) {
     const i0 = xaAirVInstAt(insts, al_wrap((ni - 3n)));
     const i1 = xaAirVInstAt(insts, al_wrap((ni - 2n)));
     const i2 = xaAirVInstAt(insts, al_wrap((ni - 1n)));
-    const bv = xaBeWasmGdDst(i0);
-    const av = xaBeWasmGdDst(i1);
-    const cv = xaBeWasmGdDst(i2);
+    const bv = xaAirSroaDst1(i0);
+    const av = xaAirSroaDst1(i1);
+    const cv = xaAirSroaDst1(i2);
     const a0 = xaAirInstArgs(i0);
     const a1 = xaAirInstArgs(i1);
     const a2 = xaAirInstArgs(i2);
@@ -1664,7 +1654,7 @@ function xaBeWasmGdErrStr(eb) {
     const tm = xaAirBlkTerm(eb);
     if (((xaAirVNinsts(is) === 1n) && (!(tm === null)) && al_equal(al_str(xaAirTermOp(tm)), "trap"))) {
       const i0 = xaAirVInstAt(is, 0n);
-      const dn = xaBeWasmGdDst(i0);
+      const dn = xaAirSroaDst1(i0);
       const a0 = xaAirInstArgs(i0);
       const ta = xaAirTermArgs(tm);
       if ((al_truthy(dn) &&
@@ -1734,9 +1724,9 @@ function xaBeWasmGdMatchSub104(b_sub, v, err, bmap, uc) {
     const i0 = xaAirVInstAt(is, 0n);
     const i1 = xaAirVInstAt(is, 1n);
     const i2 = xaAirVInstAt(is, 2n);
-    const hv = xaBeWasmGdDst(i0);
-    const sv = xaBeWasmGdDst(i1);
-    const c1 = xaBeWasmGdDst(i2);
+    const hv = xaAirSroaDst1(i0);
+    const sv = xaAirSroaDst1(i1);
+    const c1 = xaAirSroaDst1(i2);
     const a0 = xaAirInstArgs(i0);
     const a1 = xaAirInstArgs(i1);
     const a2 = xaAirInstArgs(i2);
@@ -1784,7 +1774,7 @@ function xaBeWasmGdMatchSub104(b_sub, v, err, bmap, uc) {
           (xaAirVNinsts(xaAirBlkInsts(b120)) === 1n) &&
           (!(xaAirBlkTerm(b120) === null)))) {
           const j0 = xaAirVInstAt(xaAirBlkInsts(b120), 0n);
-          const c2 = xaBeWasmGdDst(j0);
+          const c2 = xaAirSroaDst1(j0);
           const ja = xaAirInstArgs(j0);
           const jtm = xaAirBlkTerm(b120);
           const jop = al_str(xaAirTermOp(jtm));
@@ -1857,7 +1847,7 @@ function xaBeWasmGdMatchSub104(b_sub, v, err, bmap, uc) {
               (xaAirVNinsts(xaAirBlkInsts(b152)) === 1n) &&
               al_equal(al_str(xaAirTermOp(xaAirBlkTerm(b152))), "br"))) {
               const k0 = xaAirVInstAt(xaAirBlkInsts(b152), 0n);
-              const c3 = xaBeWasmGdDst(k0);
+              const c3 = xaAirSroaDst1(k0);
               const ka = xaAirInstArgs(k0);
               const kta = xaAirTermArgs(xaAirBlkTerm(b152));
               if ((al_truthy(c3) &&
@@ -1915,7 +1905,7 @@ function xaBeWasmGdMatchStruct(b_len, v, err, bmap, uc) {
     const tm = xaAirBlkTerm(b_len);
     const i0 = xaAirVInstAt(is, 0n);
     const a0 = xaAirInstArgs(i0);
-    const lv = xaBeWasmGdDst(i0);
+    const lv = xaAirSroaDst1(i0);
     const ta = (((!(tm === null)) && al_equal(al_str(xaAirTermOp(tm)), "br")) ? xaAirTermArgs(tm) : null);
     const lenFx = (
       (al_truthy(lv) &&
@@ -1937,8 +1927,8 @@ function xaBeWasmGdMatchStruct(b_len, v, err, bmap, uc) {
             ? (() => {
               const i1 = xaAirVInstAt(is, 1n);
               const i2 = xaAirVInstAt(is, 2n);
-              const lfx = xaBeWasmGdDst(i1);
-              const cl = xaBeWasmGdDst(i2);
+              const lfx = xaAirSroaDst1(i1);
+              const cl = xaAirSroaDst1(i2);
               const a1 = xaAirInstArgs(i1);
               const a2 = xaAirInstArgs(i2);
               if ((al_truthy(lfx) &&
@@ -1969,7 +1959,7 @@ function xaBeWasmGdMatchStruct(b_len, v, err, bmap, uc) {
             })()
             : (() => {
               const i1 = xaAirVInstAt(is, 1n);
-              const cl = xaBeWasmGdDst(i1);
+              const cl = xaAirSroaDst1(i1);
               const a1 = xaAirInstArgs(i1);
               const rl = ((xaListLen(a1) === 2n) ? xaAirVOpArg1(nth(1n, a1)) : null);
               if ((al_truthy(cl) &&
@@ -2006,11 +1996,11 @@ function xaBeWasmGdMatchStruct(b_len, v, err, bmap, uc) {
         const t2 = xaAirVInstAt(tis, 2n);
         const t3 = xaAirVInstAt(tis, 3n);
         const t4 = xaAirVInstAt(tis, 4n);
-        const tv = xaBeWasmGdDst(t0);
-        const sv = xaBeWasmGdDst(t1);
-        const tb = xaBeWasmGdDst(t2);
-        const sb = xaBeWasmGdDst(t3);
-        const ct = xaBeWasmGdDst(t4);
+        const tv = xaAirSroaDst1(t0);
+        const sv = xaAirSroaDst1(t1);
+        const tb = xaAirSroaDst1(t2);
+        const sb = xaAirSroaDst1(t3);
+        const ct = xaAirSroaDst1(t4);
         if ((al_truthy(tv) &&
           al_truthy(sv) &&
           al_truthy(tb) &&
@@ -2075,7 +2065,7 @@ function xaBeWasmGdMatchAdt(b_len, v, err, bmap, uc) {
     const tm = xaAirBlkTerm(b_len);
     const i0 = xaAirVInstAt(is, 0n);
     const a0 = xaAirInstArgs(i0);
-    const lv = xaBeWasmGdDst(i0);
+    const lv = xaAirSroaDst1(i0);
     const ta = (((!(tm === null)) && al_equal(al_str(xaAirTermOp(tm)), "br")) ? xaAirTermArgs(tm) : null);
     const lenOk = (
       al_truthy(lv)
@@ -2116,8 +2106,8 @@ function xaBeWasmGdMatchAdt(b_len, v, err, bmap, uc) {
     const lfxRes = ((!al_truthy(lenOk)) ? null : ((ni === 3n) ? (() => {
       const i1 = xaAirVInstAt(is, 1n);
       const i2 = xaAirVInstAt(is, 2n);
-      const lfx = xaBeWasmGdDst(i1);
-      const cl = xaBeWasmGdDst(i2);
+      const lfx = xaAirSroaDst1(i1);
+      const cl = xaAirSroaDst1(i2);
       const a1 = xaAirInstArgs(i1);
       const a2 = xaAirInstArgs(i2);
       if ((al_truthy(lfx) &&
@@ -2150,7 +2140,7 @@ function xaBeWasmGdMatchAdt(b_len, v, err, bmap, uc) {
       }
     })() : (() => {
       const i1 = xaAirVInstAt(is, 1n);
-      const cl = xaBeWasmGdDst(i1);
+      const cl = xaAirSroaDst1(i1);
       const a1 = xaAirInstArgs(i1);
       if ((al_truthy(cl) &&
         (lvU >= 1n) &&
@@ -2182,10 +2172,10 @@ function xaBeWasmGdMatchAdt(b_len, v, err, bmap, uc) {
         const t1 = xaAirVInstAt(tis, 1n);
         const t2 = xaAirVInstAt(tis, 2n);
         const t3 = xaAirVInstAt(tis, 3n);
-        const tv = xaBeWasmGdDst(t0);
-        const tb = xaBeWasmGdDst(t1);
-        const ta_v = xaBeWasmGdDst(t2);
-        const ct0 = xaBeWasmGdDst(t3);
+        const tv = xaAirSroaDst1(t0);
+        const tb = xaAirSroaDst1(t1);
+        const ta_v = xaAirSroaDst1(t2);
+        const ct0 = xaAirSroaDst1(t3);
         const cseCt = (al_truthy(ct0) ? al_equal((uc.get(ct0) ?? null), 4n) : null);
         const lb1Ct = (al_truthy(ct0) ? al_equal((uc.get(ct0) ?? null), 1n) : null);
         const blo = (
@@ -2226,7 +2216,7 @@ function xaBeWasmGdMatchAdt(b_len, v, err, bmap, uc) {
           (xaAirVNinsts(xaAirBlkInsts(blo)) === 1n) &&
           al_equal(al_str(xaAirTermOp(xaAirBlkTerm(blo))), "br"))) {
           const lo0 = xaAirVInstAt(xaAirBlkInsts(blo), 0n);
-          const clo = xaBeWasmGdDst(lo0);
+          const clo = xaAirSroaDst1(lo0);
           const lota = xaAirTermArgs(xaAirBlkTerm(blo));
           const lo_w = xaAirVOpArg1(nth(1n, xaAirInstArgs(lo0)));
           const loFa = ((xaListLen(lota) === 3n) ? nth(2n, nth(2n, lota)) : null);
@@ -2261,7 +2251,7 @@ function xaBeWasmGdMatchAdt(b_len, v, err, bmap, uc) {
             (xaAirVNinsts(xaAirBlkInsts(bhi)) === 1n) &&
             al_equal(al_str(xaAirTermOp(xaAirBlkTerm(bhi))), "br"))) {
             const hi0 = xaAirVInstAt(xaAirBlkInsts(bhi), 0n);
-            const chi = xaBeWasmGdDst(hi0);
+            const chi = xaAirSroaDst1(hi0);
             const hita = xaAirTermArgs(xaAirBlkTerm(bhi));
             const hi_w = xaAirVOpArg1(nth(1n, xaAirInstArgs(hi0)));
             const hiFa = ((xaListLen(hita) === 3n) ? nth(2n, nth(2n, hita)) : null);
@@ -2431,7 +2421,7 @@ function xaBeWasmGdAllocInsts(insts, i, n, uc, acc) {
   } else {
     const i0 = xaAirVInstAt(insts, i);
     const op0 = al_str(xaAirInstOp(i0));
-    const p = (al_equal(op0, "l.alloc") ? xaBeWasmGdDst(i0) : null);
+    const p = (al_equal(op0, "l.alloc") ? xaAirSroaDst1(i0) : null);
     const a0 = ((p === null) ? null : xaAirInstArgs(i0));
     const sz = (
       ((xaListLen(a0) === 2n) &&
@@ -2797,7 +2787,7 @@ function xaBeWasmGdMatchChkSub(b_sub, v, err, uc) {
     const tm = xaAirBlkTerm(b_sub);
     const o = al_wrap((ni - 3n));
     const rf = ((ni === 4n) ? xaAirVInstAt(is, 0n) : null);
-    const rfd = ((rf === null) ? v : xaBeWasmGdDst(rf));
+    const rfd = ((rf === null) ? v : xaAirSroaDst1(rf));
     const rfOk = (
       (rf === null)
         ? true
@@ -2822,9 +2812,9 @@ function xaBeWasmGdMatchChkSub(b_sub, v, err, uc) {
     const i0 = xaAirVInstAt(is, o);
     const i1 = xaAirVInstAt(is, al_wrap((o + 1n)));
     const i2 = xaAirVInstAt(is, al_wrap((o + 2n)));
-    const hv = xaBeWasmGdDst(i0);
-    const sv = xaBeWasmGdDst(i1);
-    const c1 = xaBeWasmGdDst(i2);
+    const hv = xaAirSroaDst1(i0);
+    const sv = xaAirSroaDst1(i1);
+    const c1 = xaAirSroaDst1(i2);
     const a0 = xaAirInstArgs(i0);
     const a1 = xaAirInstArgs(i1);
     const a2 = xaAirInstArgs(i2);
@@ -2900,7 +2890,7 @@ function xaBeWasmGdCollectHconsts(insts, i, end, cm) {
     return cm;
   } else {
     const ins = xaAirVInstAt(insts, i);
-    const dn = xaBeWasmGdDst(ins);
+    const dn = xaAirSroaDst1(ins);
     const a = xaAirInstArgs(ins);
     const k = (
       (al_truthy(dn) && al_equal(al_str(xaAirInstOp(ins)), "h.const") && (xaListLen(a) === 1n))
@@ -2958,7 +2948,7 @@ function xaBeWasmGdConstRetKey(b) {
     const la = ((last === null) ? null : xaAirInstArgs(last));
     const rnm = (
       ((!(last === null)) &&
-        al_equal(xaBeWasmGdDst(last), rv) &&
+        al_equal(xaAirSroaDst1(last), rv) &&
         al_equal(al_str(xaAirInstOp(last)), "call.rt") &&
         pairp(la) &&
         al_eq(xaAirVOpTag(head(la)), sym("imm-sym")))
@@ -3132,9 +3122,9 @@ function xaBeWasmGdMatchMapRaw(insts, ni, tm, bmap, uc, blks, nb) {
     const i0 = xaAirVInstAt(insts, al_wrap((ni - 3n)));
     const i1 = xaAirVInstAt(insts, al_wrap((ni - 2n)));
     const i2 = xaAirVInstAt(insts, al_wrap((ni - 1n)));
-    const r0 = xaBeWasmGdDst(i0);
-    const r1 = xaBeWasmGdDst(i1);
-    const r2 = xaBeWasmGdDst(i2);
+    const r0 = xaAirSroaDst1(i0);
+    const r1 = xaAirSroaDst1(i1);
+    const r2 = xaAirSroaDst1(i2);
     const a0 = xaAirInstArgs(i0);
     const a1 = xaAirInstArgs(i1);
     const a2 = xaAirInstArgs(i2);
@@ -3189,14 +3179,14 @@ function xaBeWasmGdMatchMapRaw(insts, ni, tm, bmap, uc, blks, nb) {
         const sops = nth(2n, head(sa));
         const sc = xaAirVInstAt(xaAirBlkInsts(sb), 0n);
         const scn = (al_equal(al_str(xaAirInstOp(sc)), "call.rt") ? xaAirVCalleeName(xaAirInstArgs(sc)) : null);
-        const sdst = xaBeWasmGdDst(sc);
+        const sdst = xaAirSroaDst1(sc);
         const eni = xaAirVNinsts(xaAirBlkInsts(eb));
         const eNilP = (((eni === 0n) && (xaListLen(eops) === 1n) && al_eq(xaAirVOpTag(head(eops)), sym("imm-nil"))) ? true : (((eni === 1n) && (xaListLen(eops) === 1n) && al_eq(xaAirVOpTag(head(eops)), sym("var"))) ? (() => {
           const ei0 = xaAirVInstAt(xaAirBlkInsts(eb), 0n);
           return (
             al_equal(al_str(xaAirInstOp(ei0)), "h.const") &&
             (
-              al_equal(xaBeWasmGdDst(ei0), xaAirVOpArg1(head(eops))) &&
+              al_equal(xaAirSroaDst1(ei0), xaAirVOpArg1(head(eops))) &&
               al_eq(xaAirVOpTag(head(xaAirInstArgs(ei0))), sym("imm-nil"))
             )
           );
@@ -3251,10 +3241,10 @@ function xaBeWasmGdSgetBlks(fn, blks) {
       const i0 = xaAirVInstAt(insts, 0n);
       const i1 = xaAirVInstAt(insts, 1n);
       const i2 = xaAirVInstAt(insts, 2n);
-      const svar = xaBeWasmGdDst(i0);
+      const svar = xaAirSroaDst1(i0);
       const a1 = xaAirInstArgs(i1);
       const a2 = xaAirInstArgs(i2);
-      const fv = xaBeWasmGdDst(i2);
+      const fv = xaAirSroaDst1(i2);
       const ok0 = (
         al_truthy(svar)
           ? (
@@ -3477,17 +3467,6 @@ function xaBeWasmVSecRank(id) {
     return 13n;
   } else {
     return -1n;
-  }
-}
-
-/** Read integer counter `k` from binary-verifier state map `st` (defaulting to 0). */
-// local
-function xaBeWasmVSget(st, k) {
-  const v = (st.get(k) ?? null);
-  if ((v === null)) {
-    return 0n;
-  } else {
-    return v;
   }
 }
 
@@ -3758,16 +3737,6 @@ function xaBeWasmVSkipName(bv, pos, end) {
   }
 }
 
-/** Collect bytes `bv[pos..end)` into a forward byte list for injective export-name deduplication. */
-// local
-function xaBeWasmVSliceBs(bv, pos, end, acc) {
-  if ((pos >= end)) {
-    return reverse(acc);
-  } else {
-    return xaBeWasmVSliceBs(bv, al_wrap((pos + 1n)), end, cons(al_vec_ref(bv, pos), acc));
-  }
-}
-
 /** Verify a Custom section (`id == 0`) name framing and `--wasm-strip` `"name"` omission. */
 // local
 function xaBeWasmVCustom(bv, p0, p1, wo) {
@@ -3815,7 +3784,7 @@ function xaBeWasmVImports(bv, pos, end, rem, st, wo) {
       } else {
         const kind = al_vec_ref(bv, p2);
         const p3 = al_wrap((p2 + 1n));
-        const ntypes = xaBeWasmVSget(st, "ntypes");
+        const ntypes = xaAirIpaGetCnt(st, "ntypes");
         if ((kind === 0n)) {
           const tr = xaBeWasmVUleb(bv, p3, end, 0n, 0n);
           if (stringp(tr)) {
@@ -3823,7 +3792,7 @@ function xaBeWasmVImports(bv, pos, end, rem, st, wo) {
           } else if ((head(tr) >= ntypes)) {
             return "function import type index out of bounds";
           } else {
-            return xaBeWasmVImports(bv, tail(tr), end, al_wrap((rem - 1n)), mapPut(st, "nimp-fn", al_wrap((xaBeWasmVSget(st, "nimp-fn") + 1n))), wo);
+            return xaBeWasmVImports(bv, tail(tr), end, al_wrap((rem - 1n)), mapPut(st, "nimp-fn", al_wrap((xaAirIpaGetCnt(st, "nimp-fn") + 1n))), wo);
           }
         } else if ((kind === 1n)) {
           if ((p3 >= end)) {
@@ -3835,11 +3804,11 @@ function xaBeWasmVImports(bv, pos, end, rem, st, wo) {
             if (stringp(lr)) {
               return lr;
             } else {
-              return xaBeWasmVImports(bv, tail(lr), end, al_wrap((rem - 1n)), mapPut(st, "nimp-tab", al_wrap((xaBeWasmVSget(st, "nimp-tab") + 1n))), wo);
+              return xaBeWasmVImports(bv, tail(lr), end, al_wrap((rem - 1n)), mapPut(st, "nimp-tab", al_wrap((xaAirIpaGetCnt(st, "nimp-tab") + 1n))), wo);
             }
           }
         } else if ((kind === 2n)) {
-          if ((xaBeWasmVSget(st, "nmem") > 0n)) {
+          if ((xaAirIpaGetCnt(st, "nmem") > 0n)) {
             return "multiple linear memories declared/imported";
           } else {
             const lr = xaBeWasmVLimits(bv, p3, end, true, 65536n);
@@ -3858,7 +3827,7 @@ function xaBeWasmVImports(bv, pos, end, rem, st, wo) {
             (!(al_vec_ref(bv, al_wrap((p3 + 1n))) === 1n)))) {
             return "invalid global import mutability flag";
           } else {
-            return xaBeWasmVImports(bv, al_wrap((p3 + 2n)), end, al_wrap((rem - 1n)), mapPut(st, "nimp-glob", al_wrap((xaBeWasmVSget(st, "nimp-glob") + 1n))), wo);
+            return xaBeWasmVImports(bv, al_wrap((p3 + 2n)), end, al_wrap((rem - 1n)), mapPut(st, "nimp-glob", al_wrap((xaAirIpaGetCnt(st, "nimp-glob") + 1n))), wo);
           }
         } else if ((kind === 4n)) {
           if (al_truthy(xaBeWasmVWo(wo, "no-eh"))) {
@@ -3874,7 +3843,7 @@ function xaBeWasmVImports(bv, pos, end, rem, st, wo) {
             } else if ((head(tr) >= ntypes)) {
               return "tag import type index out of bounds";
             } else {
-              return xaBeWasmVImports(bv, tail(tr), end, al_wrap((rem - 1n)), mapPut(st, "ntag", al_wrap((xaBeWasmVSget(st, "ntag") + 1n))), wo);
+              return xaBeWasmVImports(bv, tail(tr), end, al_wrap((rem - 1n)), mapPut(st, "ntag", al_wrap((xaAirIpaGetCnt(st, "ntag") + 1n))), wo);
             }
           }
         } else {
@@ -3975,7 +3944,7 @@ function xaBeWasmVConstExpr(bv, pos, end, st, wo) {
       const r = xaBeWasmVUleb(bv, p1, end, 0n, 0n);
       if (stringp(r)) {
         return r;
-      } else if ((head(r) >= xaBeWasmVSget(st, "nimp-glob"))) {
+      } else if ((head(r) >= xaAirIpaGetCnt(st, "nimp-glob"))) {
         return "const expr global.get out of imported-global bounds";
       } else {
         return xaBeWasmVConstExpr(bv, tail(r), end, st, wo);
@@ -3988,7 +3957,7 @@ function xaBeWasmVConstExpr(bv, pos, end, st, wo) {
       }
     } else if ((op === 210n)) {
       const r = xaBeWasmVUleb(bv, p1, end, 0n, 0n);
-      const nf = al_wrap((xaBeWasmVSget(st, "nimp-fn") + xaBeWasmVSget(st, "nfunc")));
+      const nf = al_wrap((xaAirIpaGetCnt(st, "nimp-fn") + xaAirIpaGetCnt(st, "nfunc")));
       if (stringp(r)) {
         return r;
       } else if ((head(r) >= nf)) {
@@ -4057,7 +4026,7 @@ function xaBeWasmVExports(bv, pos, end, rem, st, seen) {
       } else if ((ne >= end)) {
         return "truncated Export descriptor";
       } else {
-        const nk = formatSexp(xaBeWasmVSliceBs(bv, ns, ne, null));
+        const nk = formatSexp(xaAirW13bVecToList(bv, ns, ne, null));
         const kind = al_vec_ref(bv, ne);
         const ir = xaBeWasmVUleb(bv, al_wrap((ne + 1n)), end, 0n, 0n);
         if ((!((seen.get(nk) ?? null) === null))) {
@@ -4066,7 +4035,7 @@ function xaBeWasmVExports(bv, pos, end, rem, st, seen) {
           return ("Export index: " + ir);
         } else {
           const idx = head(ir);
-          const lim = ((kind === 0n) ? al_wrap((xaBeWasmVSget(st, "nimp-fn") + xaBeWasmVSget(st, "nfunc"))) : ((kind === 1n) ? al_wrap((xaBeWasmVSget(st, "nimp-tab") + xaBeWasmVSget(st, "ntab"))) : ((kind === 2n) ? xaBeWasmVSget(st, "nmem") : ((kind === 3n) ? al_wrap((xaBeWasmVSget(st, "nimp-glob") + xaBeWasmVSget(st, "nglob"))) : ((kind === 4n) ? xaBeWasmVSget(st, "ntag") : -1n)))));
+          const lim = ((kind === 0n) ? al_wrap((xaAirIpaGetCnt(st, "nimp-fn") + xaAirIpaGetCnt(st, "nfunc"))) : ((kind === 1n) ? al_wrap((xaAirIpaGetCnt(st, "nimp-tab") + xaAirIpaGetCnt(st, "ntab"))) : ((kind === 2n) ? xaAirIpaGetCnt(st, "nmem") : ((kind === 3n) ? al_wrap((xaAirIpaGetCnt(st, "nimp-glob") + xaAirIpaGetCnt(st, "nglob"))) : ((kind === 4n) ? xaAirIpaGetCnt(st, "ntag") : -1n)))));
           if ((lim < 0n)) {
             return ("unknown Export kind " + al_str(kind));
           } else if ((idx >= lim)) {
@@ -4106,7 +4075,7 @@ function xaBeWasmVElems(bv, pos, end, rem, st) {
     } else {
       return "trailing bytes in Element section";
     }
-  } else if ((al_wrap((xaBeWasmVSget(st, "nimp-tab") + xaBeWasmVSget(st, "ntab"))) <= 0n)) {
+  } else if ((al_wrap((xaAirIpaGetCnt(st, "nimp-tab") + xaAirIpaGetCnt(st, "ntab"))) <= 0n)) {
     return "Element segment present without table";
   } else {
     const fr = xaBeWasmVUleb(bv, pos, end, 0n, 0n);
@@ -4127,7 +4096,7 @@ function xaBeWasmVElems(bv, pos, end, rem, st) {
         if (stringp(nr)) {
           return ("Element func count: " + nr);
         } else {
-          const p2 = xaBeWasmVElemFidxs(bv, tail(nr), end, head(nr), al_wrap((xaBeWasmVSget(st, "nimp-fn") + xaBeWasmVSget(st, "nfunc"))));
+          const p2 = xaBeWasmVElemFidxs(bv, tail(nr), end, head(nr), al_wrap((xaAirIpaGetCnt(st, "nimp-fn") + xaAirIpaGetCnt(st, "nfunc"))));
           if (stringp(p2)) {
             return p2;
           } else {
@@ -4204,7 +4173,7 @@ function xaBeWasmVInstSimd(bv, pos, end, st, wo) {
     } else {
       const sub = head(sr);
       const p = tail(sr);
-      const nmem = xaBeWasmVSget(st, "nmem");
+      const nmem = xaAirIpaGetCnt(st, "nmem");
       if (((sub <= 11n) || (sub === 92n) || (sub === 93n))) {
         if ((nmem <= 0n)) {
           return "SIMD memory op without linear memory";
@@ -4275,7 +4244,7 @@ function xaBeWasmVInstFc(bv, pos, end, st) {
   } else {
     const sub = head(sr);
     const p = tail(sr);
-    const nmem = xaBeWasmVSget(st, "nmem");
+    const nmem = xaAirIpaGetCnt(st, "nmem");
     if ((sub <= 7n)) {
       return p;
     } else if ((sub === 8n)) {
@@ -4337,7 +4306,7 @@ function xaBeWasmVBlocktype(bv, pos, end, st, wo) {
       const sr = xaBeWasmVSleb32(bv, pos, end, 0n, 0n);
       if (stringp(sr)) {
         return ("blocktype: " + sr);
-      } else if (((head(sr) < 0n) || (head(sr) >= xaBeWasmVSget(st, "ntypes")))) {
+      } else if (((head(sr) < 0n) || (head(sr) >= xaAirIpaGetCnt(st, "ntypes")))) {
         return "blocktype type index out of bounds";
       } else {
         return tail(sr);
@@ -4349,11 +4318,11 @@ function xaBeWasmVBlocktype(bv, pos, end, st, wo) {
 /** Decode and verify one non-structural Wasm instruction at `bv[pos..end)` with opcode `op`; returns next offset or error string. */
 // local
 function xaBeWasmVInstStep(op, bv, p1, end, depth, st, wo) {
-  const nf = al_wrap((xaBeWasmVSget(st, "nimp-fn") + xaBeWasmVSget(st, "nfunc")));
-  const ntab = al_wrap((xaBeWasmVSget(st, "nimp-tab") + xaBeWasmVSget(st, "ntab")));
-  const nglob = al_wrap((xaBeWasmVSget(st, "nimp-glob") + xaBeWasmVSget(st, "nglob")));
-  const ntypes = xaBeWasmVSget(st, "ntypes");
-  const ntag = xaBeWasmVSget(st, "ntag");
+  const nf = al_wrap((xaAirIpaGetCnt(st, "nimp-fn") + xaAirIpaGetCnt(st, "nfunc")));
+  const ntab = al_wrap((xaAirIpaGetCnt(st, "nimp-tab") + xaAirIpaGetCnt(st, "ntab")));
+  const nglob = al_wrap((xaAirIpaGetCnt(st, "nimp-glob") + xaAirIpaGetCnt(st, "nglob")));
+  const ntypes = xaAirIpaGetCnt(st, "ntypes");
+  const ntag = xaAirIpaGetCnt(st, "ntag");
   if (((op <= 1n) ||
     (op === 15n) ||
     (op === 26n) ||
@@ -4460,7 +4429,7 @@ function xaBeWasmVInstStep(op, bv, p1, end, depth, st, wo) {
       return tail(r);
     }
   } else if (((op >= 40n) && (op <= 62n))) {
-    if ((xaBeWasmVSget(st, "nmem") <= 0n)) {
+    if ((xaAirIpaGetCnt(st, "nmem") <= 0n)) {
       return "memory load/store without linear memory";
     } else {
       const r1 = xaBeWasmVUleb(bv, p1, end, 0n, 0n);
@@ -4476,7 +4445,7 @@ function xaBeWasmVInstStep(op, bv, p1, end, depth, st, wo) {
       }
     }
   } else if (((op === 63n) || (op === 64n))) {
-    if ((xaBeWasmVSget(st, "nmem") <= 0n)) {
+    if ((xaAirIpaGetCnt(st, "nmem") <= 0n)) {
       return "memory.size/grow without linear memory";
     } else if (((p1 >= end) || (!(al_vec_ref(bv, p1) === 0n)))) {
       return "invalid memory.size/grow index";
@@ -4558,7 +4527,7 @@ function xaBeWasmVCodeInsts(bv, pos, end, depth, st, wo) {
         const r = xaBeWasmVUleb(bv, p1, end, 0n, 0n);
         if (stringp(r)) {
           return r;
-        } else if ((head(r) >= xaBeWasmVSget(st, "ntag"))) {
+        } else if ((head(r) >= xaAirIpaGetCnt(st, "ntag"))) {
           return "catch tag index out of bounds";
         } else {
           return xaBeWasmVCodeInsts(bv, tail(r), end, depth, st, wo);
@@ -4651,7 +4620,7 @@ function xaBeWasmVCodeBodies(bv, pos, end, rem, idx, st, wo) {
 function xaBeWasmVMemory(bv, pos, end, st, wo) {
   if (al_truthy(xaBeWasmVWo(wo, "import-memory"))) {
     return "Memory section emitted under --wasm-import-memory";
-  } else if ((xaBeWasmVSget(st, "nmem") > 0n)) {
+  } else if ((xaAirIpaGetCnt(st, "nmem") > 0n)) {
     return "Memory section present alongside imported linear memory";
   } else {
     const cr = xaBeWasmVUleb(bv, pos, end, 0n, 0n);
@@ -4754,7 +4723,7 @@ function xaBeWasmVSecBody(id, bv, p0, p1, st, wo) {
     if (stringp(r)) {
       return ("Function section: " + r);
     } else {
-      const e = xaBeWasmVFuncSec(bv, tail(r), p1, head(r), xaBeWasmVSget(st, "ntypes"));
+      const e = xaBeWasmVFuncSec(bv, tail(r), p1, head(r), xaAirIpaGetCnt(st, "ntypes"));
       if ((e === null)) {
         return mapPut(st, "nfunc", head(r));
       } else {
@@ -4780,9 +4749,9 @@ function xaBeWasmVSecBody(id, bv, p0, p1, st, wo) {
     if (stringp(r)) {
       return ("Tag section: " + r);
     } else {
-      const e = xaBeWasmVTags(bv, tail(r), p1, head(r), xaBeWasmVSget(st, "ntypes"), wo);
+      const e = xaBeWasmVTags(bv, tail(r), p1, head(r), xaAirIpaGetCnt(st, "ntypes"), wo);
       if ((e === null)) {
-        return mapPut(st, "ntag", al_wrap((xaBeWasmVSget(st, "ntag") + head(r))));
+        return mapPut(st, "ntag", al_wrap((xaAirIpaGetCnt(st, "ntag") + head(r))));
       } else {
         return e;
       }
@@ -4813,7 +4782,7 @@ function xaBeWasmVSecBody(id, bv, p0, p1, st, wo) {
     }
   } else if ((id === 8n)) {
     const r = xaBeWasmVUleb(bv, p0, p1, 0n, 0n);
-    const nf = al_wrap((xaBeWasmVSget(st, "nimp-fn") + xaBeWasmVSget(st, "nfunc")));
+    const nf = al_wrap((xaAirIpaGetCnt(st, "nimp-fn") + xaAirIpaGetCnt(st, "nfunc")));
     if (stringp(r)) {
       return ("Start section: " + r);
     } else if ((!(tail(r) === p1))) {
@@ -4864,8 +4833,8 @@ function xaBeWasmVSecBody(id, bv, p0, p1, st, wo) {
     } else if (((!(ndcnt === null)) && (!(head(r) === ndcnt)))) {
       return "DataCount section count != Data section count";
     } else {
-      const nmem = xaBeWasmVSget(st, "nmem");
-      const mb = ((nmem > 0n) ? (xaBeWasmVSget(st, "min-pages") * 65536n) : -1n);
+      const nmem = xaAirIpaGetCnt(st, "nmem");
+      const mb = ((nmem > 0n) ? (xaAirIpaGetCnt(st, "min-pages") * 65536n) : -1n);
       const e = xaBeWasmVDatas(bv, tail(r), p1, head(r), mb, 0n);
       if ((e === null)) {
         return mapPut(st, "ndata", head(r));
@@ -4882,15 +4851,15 @@ function xaBeWasmVSecBody(id, bv, p0, p1, st, wo) {
 // local
 function xaBeWasmVSecs(bv, pos, n, prevRk, st, wo) {
   if ((pos === n)) {
-    const nfunc = xaBeWasmVSget(st, "nfunc");
-    const ncode = xaBeWasmVSget(st, "ncode");
+    const nfunc = xaAirIpaGetCnt(st, "nfunc");
+    const ncode = xaAirIpaGetCnt(st, "ncode");
     const ndcnt = (st.get("ndcnt") ?? null);
-    const ndata = xaBeWasmVSget(st, "ndata");
+    const ndata = xaAirIpaGetCnt(st, "ndata");
     if ((!(nfunc === ncode))) {
       return ("Function section count (" + (al_str(nfunc) + (") != Code section count (" + (al_str(ncode) + ")"))));
     } else if (((!(ndcnt === null)) && (!(ndcnt === ndata)))) {
       return "DataCount section count != Data section count";
-    } else if ((al_truthy(xaBeWasmVWo(wo, "import-memory")) && (xaBeWasmVSget(st, "nmem") <= 0n))) {
+    } else if ((al_truthy(xaBeWasmVWo(wo, "import-memory")) && (xaAirIpaGetCnt(st, "nmem") <= 0n))) {
       return "--wasm-import-memory enabled but no imported linear memory found";
     } else {
       return null;

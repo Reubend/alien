@@ -31,22 +31,9 @@
 ;;; 1. Stage-0 List Helpers
 ;;; ============================================================================
 
-;; Tail-recursively reverse-prepend elements of rxs onto acc.
-(def- xa-acr-reactor-rev-prepend (rxs acc)
-  (if (null rxs)
-    acc
-    (xa-acr-reactor-rev-prepend (cdr rxs) (cons (car rxs) acc))))
-
-;; Tail-recursively fold a list of form groups into a single reversed accumulator.
-(def- xa-acr-reactor-concat-rev (groups acc)
-  (if (null groups)
-    acc
-    (xa-acr-reactor-concat-rev (cdr groups)
-      (xa-acr-reactor-rev-prepend (car groups) acc))))
-
 ;; Flatten a list of Alien-S v2 form groups preserving declaration order.
 (def xa-acr-reactor-concat (groups)
-  (reverse (xa-acr-reactor-concat-rev groups nil)))
+  (reverse (xa-air-rt-w2p-concat-rev groups nil)))
 
 ;; Append n cache lines (n * 8 zero quads) onto reversed static .data accumulator acc.
 (def- xa-acr-reactor-zero-lines (n acc)
@@ -402,7 +389,7 @@
   (xa-acr-x64-android-stub-loop (xa-acr-reactor-x64-asm-ir) nil))
 
 ;; Drop AArch64 ASM IR up to and including the next (ret).
-(def- xa-acr-a64-drop-to-ret (ir)
+(def xa-acr-a64-drop-to-ret (ir)
   (cond
     ((null ir) nil)
     ((equal (car ir) (list 'ret)) (cdr ir))

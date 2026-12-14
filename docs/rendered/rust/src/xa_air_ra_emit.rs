@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 95 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 91 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1079,15 +1079,6 @@ pub fn xa_air_ra_chk_live_kill(opnds: Val, live: Val) -> Val {
     }
 }
 
-/// Adds the vregs of `opnds` to the live set map.
-pub fn xa_air_ra_chk_live_gen(opnds: Val, live: Val) -> Val {
-    if opnds.is_none() {
-        live
-    } else {
-        xa_air_ra_chk_live_gen(tail(opnds), map_put(live, head(opnds)[1], true))
-    }
-}
-
 /// Checker definition counts: adds one definition to the count of every operand vreg in `opnds`.
 pub fn xa_air_ra_chk_cc_count_opnds(opnds: Val, m: Val) -> Val {
     if opnds.is_none() {
@@ -1276,17 +1267,6 @@ pub fn xa_air_ra_chk_early_interf(defs: Val, uses: Val, loc_map: Val, ipos: Val,
     }
 }
 
-/// List `ws` without `v`.
-pub fn xa_air_ra_chk_list_drop(ws: Val, v: Val, acc: Val) -> Val {
-    if ws.is_none() {
-        acc
-    } else if (head(ws) == v) {
-        xa_air_ra_chk_list_drop(tail(ws), v, acc)
-    } else {
-        xa_air_ra_chk_list_drop(tail(ws), v, cons(head(ws), acc))
-    }
-}
-
 /// Removes defs from the location occupancy map (going backward a def ends its vreg's liveness).
 pub fn xa_air_ra_chk_occ_kill(defs: Val, occ: Val, loc_map: Val) -> Val {
     if defs.is_none() {
@@ -1299,7 +1279,7 @@ pub fn xa_air_ra_chk_occ_kill(defs: Val, occ: Val, loc_map: Val) -> Val {
             occ
         } else {
             {
-                let ws1 = xa_air_ra_chk_list_drop(ws, d, None);
+                let ws1 = xa_air_opt_l_dp_back_preds(ws, d, None);
                 if ws1.is_none() {
                     map_del(occ, loc)
                 } else {
@@ -1333,15 +1313,6 @@ pub fn xa_air_ra_chk_occ_gen(vids: Val, live: Val, occ: Val, loc_map: Val, ccm: 
                 )
             })
         }
-    }
-}
-
-/// Use-operand vreg IDs of `opnds`.
-pub fn xa_air_ra_chk_opnd_vids(opnds: Val, acc: Val) -> Val {
-    if opnds.is_none() {
-        acc
-    } else {
-        xa_air_ra_chk_opnd_vids(tail(opnds), cons(head(opnds)[1], acc))
     }
 }
 
@@ -1449,7 +1420,7 @@ pub fn xa_air_ra_chk_precise_insts(minsts: Val, i: Val, blk_start: Val, live: Va
         };
         let defs = mi[2];
         let uses = mi[1];
-        let dset = xa_air_ra_chk_live_gen(defs, HashMap::new());
+        let dset = xa_air_ra_opnds_add_defs(defs, HashMap::new());
         let special_p = if (!clobs.is_none()) {
             true
         } else {
@@ -1506,8 +1477,8 @@ pub fn xa_air_ra_chk_precise_insts(minsts: Val, i: Val, blk_start: Val, live: Va
             })
         };
         let live1 = xa_air_ra_chk_live_kill(defs, live);
-        let live2 = xa_air_ra_chk_live_gen(uses, live1);
-        let og = xa_air_ra_chk_occ_gen(xa_air_ra_chk_opnd_vids(uses, None), live2, xa_air_ra_chk_occ_kill(defs, occ, loc_map), loc_map, ccm, ipos, errs3);
+        let live2 = xa_air_ra_opnds_add_defs(uses, live1);
+        let og = xa_air_ra_chk_occ_gen(xa_air_ra_liv_opnds_vids(uses, None), live2, xa_air_ra_chk_occ_kill(defs, occ, loc_map), loc_map, ccm, ipos, errs3);
         xa_air_ra_chk_precise_insts(minsts, al_wrap((i - 1)), blk_start, live2, head(og), loc_map, vrep_m, target, counted_p, all_caller, plan_m, ccm, ae_m1, abn_ctx, tail(og))
     }
 }
@@ -1663,15 +1634,6 @@ pub fn xa_air_ra_chk_gc_floor(vregs: Val, i: Val, n: Val, loc_map: Val, floor: V
     }
 }
 
-/// Indexes a save plan by position.
-pub fn xa_air_ra_chk_plan_map(plan: Val, m: Val) -> Val {
-    if plan.is_none() {
-        m
-    } else {
-        xa_air_ra_chk_plan_map(tail(plan), map_put(m, head(head(plan)), tail(head(plan))))
-    }
-}
-
 /// Independent post-allocation soundness verifier checking liveness, R1/R2/R4 invariants, overlaps, alignment, constraints, flags, parcopies, and scrubs.
 /// Post-RA soundness checker entry point. The arena region pass refuses an ambiguous function by raising, which
 /// must not escape a verifier whose contract is `(ok-p errs)`, so that case is reported here as an ordinary error.
@@ -1808,7 +1770,7 @@ pub fn xa_air_ra_check_result_core(mfn: Val, target: Val, res: Val, pr: Val) -> 
     let acfg_id_map = nth(0, pr);
     let acfg_arena_in = nth(1, pr);
     let acfg_cstk_in = nth(3, pr);
-    let prec = xa_air_ra_chk_precise_blks(order, mfn[3], xa_air_ra_ivinfo_blk_spans(ivinfo), nth(0, liv), nth(1, liv), acfg_cstk_in, loc_map, xa_air_ra_build_vrep_map(vregs, 0, nv, HashMap::new()), target, counted_p, xa_air_ra_chk_plan_map(plan, HashMap::new()), xa_air_ra_chk_cc_roots(mfn, order), HashMap::new(), errs15);
+    let prec = xa_air_ra_chk_precise_blks(order, mfn[3], xa_air_ra_ivinfo_blk_spans(ivinfo), nth(0, liv), nth(1, liv), acfg_cstk_in, loc_map, xa_air_ra_build_vrep_map(vregs, 0, nv, HashMap::new()), target, counted_p, xa_be_leaf_ut_al_map(plan, HashMap::new()), xa_air_ra_chk_cc_roots(mfn, order), HashMap::new(), errs15);
     let errs16a = xa_air_ra_chk_arena_exits(xa_air_ra_ivinfo_arena_exits(ivinfo), xa_air_ra_res_scrub_plan(res), ivs, loc_map, target, tail(prec), head(prec));
     let errs16 = if (acfg_id_map.len() == 0) {
         errs16a

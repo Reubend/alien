@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 231 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 227 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_air_ipa_find_def_idx/4, xa_air_ipa_const_sym_of/2, xa_air_ipa_scan_raw_stores/11, xa_air_ipa_slots_list/4, xa_air_ipa_match_raw_ret/5, xa_air_ipa_ops_are_params_p/2, xa_air_ipa_rj_role/3, xa_air_ipa_inc_ops/4, xa_air_ipa_inc_blks/4, xa_air_ipa_inc_insts/3, xa_air_ipa_all_jumps_p/1, xa_air_ipa_rj_cands/6, xa_air_ipa_rj_rooted_p/3, xa_air_ipa_rj_keep/4, xa_air_ipa_ret_sites/6, xa_air_ipa_inc1/4, xa_air_ipa_param_idx/3, xa_air_ipa_def_inst/3, xa_air_ipa_resolve/5, xa_air_ipa_f64_class/2, xa_air_ipa_unboxable_p/1, xa_air_ipa_const_imm/2, xa_air_ipa_site_rec/4, xa_air_ipa_site_recs/5, xa_air_ipa_field_ops/3, xa_air_ipa_all_same_p/2, xa_air_ipa_all_some_p/1, xa_air_ipa_map_const/3, xa_air_ipa_map_f64/3, xa_air_ipa_mix_tags/4, xa_air_ipa_field_cls/6, xa_air_ipa_fields_cls/8, xa_air_ipa_distinct/2, xa_air_ipa_has_mix_p/1, xa_air_ipa_spec_rets/1, xa_air_ipa_mv_rets/2, xa_air_ipa_agg_rets/2, xa_air_ipa_count_lanes/3, xa_air_ipa_lanes_ok_p/1, xa_air_ipa_fix_tags/2, xa_air_ipa_agg_spec/2, xa_air_ipa_mv_cls/5, xa_air_ipa_sites_fresh_p/3, xa_air_ipa_sites_arity_p/2, xa_air_ipa_sites_spec/5, xa_air_ipa_ret_local/2, xa_air_ipa_all_val_p/1, xa_air_ipa_fn_spec/5, xa_air_ipa_fwd_spec/6, xa_air_ipa_called_names/2, xa_air_ipa_called_blks/4, xa_air_ipa_called_insts/4, xa_air_ipa_ret_locals/5, xa_air_ipa_fwd_names/2, xa_air_ipa_spec_round/5, xa_air_ipa_spec_fix/5, xa_air_ipa_spec_settle/2, xa_air_ipa_fresh/3, xa_air_ipa_unbox_lane/5, xa_air_ipa_zero_lane/4, xa_air_ipa_mv_lanes/7, xa_air_ipa_agg_lanes/8, xa_air_ipa_clone_site/7, xa_air_ipa_join_params/5, xa_air_ipa_clone_join/5, xa_air_ipa_by_blk/2, xa_air_ipa_clone_blks/12, xa_air_ipa_ret_clone/6, xa_air_ipa_spec_unbox_p/1, xa_air_ipa_fcls_unbox_p/1, xa_air_ipa_memq_sym/2, xa_air_ipa_drop_inst_idxs/5, xa_air_ipa_clone_closure/5, xa_air_ipa_names_insts/3, xa_air_ipa_alloc_names/4, xa_air_ipa_build_clones/6, xa_air_ipa_get_ret_spec/3, xa_air_ipa_var_escapes_insts_p/4, xa_air_ipa_var_escapes_p/4, xa_air_ipa_fresh_dsts/5, xa_air_ipa_recon_elem/6, xa_air_ipa_recon_elems/8, xa_air_ipa_emit_raw_stores/6, xa_air_ipa_recon_rec/7, xa_air_ipa_mv_dsts/7, xa_air_ipa_site_spec/5, xa_air_ipa_rc_push/2, xa_air_ipa_rc_push_all/2, xa_air_ipa_rc_close/2, xa_air_ipa_fresh_blks/4, xa_air_ipa_rc_arm/9, xa_air_ipa_rc_test/8, xa_air_ipa_rc_chain/12, xa_air_ipa_rc_site/8, xa_air_ipa_take/3, xa_air_ipa_drop/2, xa_air_ipa_agg_site_ok_p/3, xa_air_ipa_rc_insts/11, xa_air_ipa_rc_blks/9, xa_air_ipa_split_ok_p/3, xa_air_ipa_region_insts_p/2, xa_air_ipa_blk_names/4, xa_air_ipa_ret_caller/2, xa_air_ipa_loop_fn_p/3, xa_air_ipa_ret_sroa_loop/5, xa_air_ipa_any_spec_p/2, xa_air_ipa_ret_sroa/2, xa_air_ipa_st_new_fns/2, xa_air_sroa_tt_imm/1, xa_air_sroa_tt_val/3, xa_air_sroa_tt_eq/2, xa_air_sroa_tt_insts/5, xa_air_sroa_tt_args/3, xa_air_sroa_tt_next/2, xa_air_sroa_tt_bind/3, xa_air_sroa_tt_walk/7, xa_air_sroa_tt_defs/3, xa_air_sroa_tt_ops_use_p/2, xa_air_sroa_tt_facts_use_p/2, xa_air_sroa_tt_insts_use_p/4, xa_air_sroa_tt_params_use_p/2, xa_air_sroa_tt_unsafe_p/5, xa_air_sroa_tt_edge/3, xa_air_sroa_tt_term_ops/4, xa_air_sroa_tt_scan/4, xa_air_sroa_tt_loop/6, xa_air_sroa_tt_fn/1, xa_air_sroa_f1_params/5, xa_air_sroa_f1_plan/6, xa_air_sroa_f1_final/3, xa_air_sroa_f1_flatten/3, xa_air_sroa_f1_fn/1, xa_air_sroa_tt_settle/2, xa_air_sroa_tt_clean/1, xa_air_opt_ll_params_ok_p/1, xa_air_opt_ll_insts_ok_p/7, xa_air_opt_ll_cnt_fns/2, xa_air_opt_ll_facts_cover_p/2, xa_air_opt_ll_args_ok_p/4, xa_air_opt_ll_pick_pfx/3, xa_air_opt_ll_ren_maps/6, xa_air_opt_ll_prep_args/7, xa_air_opt_ll_merge_eff/2, xa_air_opt_ll_find_site_ex/11, xa_air_opt_ll_splice_blks/7, xa_air_opt_ll_apply_pub/2, xa_air_opt_ll_fn_loop/4, xa_air_opt_ll_map_fns/3, xa_air_opt_h_inline_leaf_loops_fns/2, xa_air_opt_l_pair_first/4, xa_air_opt_l_str_bypass_fn/1, xa_air_ipa_hrel_mod/2, xa_air_ipa_hrel_apply_one/3]).
+-export([xa_air_ipa_find_def_idx/4, xa_air_ipa_const_sym_of/2, xa_air_ipa_scan_raw_stores/11, xa_air_ipa_slots_list/4, xa_air_ipa_match_raw_ret/5, xa_air_ipa_ops_are_params_p/2, xa_air_ipa_rj_role/3, xa_air_ipa_inc_ops/4, xa_air_ipa_inc_blks/4, xa_air_ipa_inc_insts/3, xa_air_ipa_all_jumps_p/1, xa_air_ipa_rj_cands/6, xa_air_ipa_rj_rooted_p/3, xa_air_ipa_rj_keep/4, xa_air_ipa_ret_sites/6, xa_air_ipa_inc1/4, xa_air_ipa_def_inst/3, xa_air_ipa_resolve/5, xa_air_ipa_f64_class/2, xa_air_ipa_unboxable_p/1, xa_air_ipa_const_imm/2, xa_air_ipa_site_rec/4, xa_air_ipa_site_recs/5, xa_air_ipa_field_ops/3, xa_air_ipa_all_same_p/2, xa_air_ipa_all_some_p/1, xa_air_ipa_map_const/3, xa_air_ipa_map_f64/3, xa_air_ipa_mix_tags/4, xa_air_ipa_field_cls/6, xa_air_ipa_fields_cls/8, xa_air_ipa_distinct/2, xa_air_ipa_has_mix_p/1, xa_air_ipa_spec_rets/1, xa_air_ipa_mv_rets/2, xa_air_ipa_agg_rets/2, xa_air_ipa_count_lanes/3, xa_air_ipa_lanes_ok_p/1, xa_air_ipa_fix_tags/2, xa_air_ipa_agg_spec/2, xa_air_ipa_mv_cls/5, xa_air_ipa_sites_fresh_p/3, xa_air_ipa_sites_arity_p/2, xa_air_ipa_sites_spec/5, xa_air_ipa_ret_local/2, xa_air_ipa_all_val_p/1, xa_air_ipa_fn_spec/5, xa_air_ipa_fwd_spec/6, xa_air_ipa_called_names/2, xa_air_ipa_called_blks/4, xa_air_ipa_called_insts/4, xa_air_ipa_ret_locals/5, xa_air_ipa_fwd_names/2, xa_air_ipa_spec_round/5, xa_air_ipa_spec_fix/5, xa_air_ipa_spec_settle/2, xa_air_ipa_fresh/3, xa_air_ipa_unbox_lane/5, xa_air_ipa_zero_lane/4, xa_air_ipa_mv_lanes/7, xa_air_ipa_agg_lanes/8, xa_air_ipa_clone_site/7, xa_air_ipa_join_params/5, xa_air_ipa_clone_join/5, xa_air_ipa_clone_blks/12, xa_air_ipa_ret_clone/6, xa_air_ipa_spec_unbox_p/1, xa_air_ipa_fcls_unbox_p/1, xa_air_ipa_memq_sym/2, xa_air_ipa_drop_inst_idxs/5, xa_air_ipa_clone_closure/5, xa_air_ipa_names_insts/3, xa_air_ipa_alloc_names/4, xa_air_ipa_build_clones/6, xa_air_ipa_get_ret_spec/3, xa_air_ipa_var_escapes_insts_p/4, xa_air_ipa_var_escapes_p/4, xa_air_ipa_fresh_dsts/5, xa_air_ipa_recon_elem/6, xa_air_ipa_recon_elems/8, xa_air_ipa_emit_raw_stores/6, xa_air_ipa_recon_rec/7, xa_air_ipa_mv_dsts/7, xa_air_ipa_site_spec/5, xa_air_ipa_rc_push/2, xa_air_ipa_rc_push_all/2, xa_air_ipa_rc_close/2, xa_air_ipa_fresh_blks/4, xa_air_ipa_rc_arm/9, xa_air_ipa_rc_test/8, xa_air_ipa_rc_chain/12, xa_air_ipa_rc_site/8, xa_air_ipa_take/3, xa_air_ipa_drop/2, xa_air_ipa_agg_site_ok_p/3, xa_air_ipa_rc_insts/11, xa_air_ipa_rc_blks/9, xa_air_ipa_split_ok_p/3, xa_air_ipa_region_insts_p/2, xa_air_ipa_blk_names/4, xa_air_ipa_ret_caller/2, xa_air_ipa_loop_fn_p/3, xa_air_ipa_ret_sroa_loop/5, xa_air_ipa_any_spec_p/2, xa_air_ipa_ret_sroa/2, xa_air_ipa_st_new_fns/2, xa_air_sroa_tt_imm/1, xa_air_sroa_tt_val/3, xa_air_sroa_tt_eq/2, xa_air_sroa_tt_insts/5, xa_air_sroa_tt_args/3, xa_air_sroa_tt_next/2, xa_air_sroa_tt_walk/7, xa_air_sroa_tt_defs/3, xa_air_sroa_tt_ops_use_p/2, xa_air_sroa_tt_facts_use_p/2, xa_air_sroa_tt_insts_use_p/4, xa_air_sroa_tt_params_use_p/2, xa_air_sroa_tt_unsafe_p/5, xa_air_sroa_tt_edge/3, xa_air_sroa_tt_term_ops/4, xa_air_sroa_tt_scan/4, xa_air_sroa_tt_loop/6, xa_air_sroa_tt_fn/1, xa_air_sroa_f1_params/5, xa_air_sroa_f1_plan/6, xa_air_sroa_f1_final/3, xa_air_sroa_f1_flatten/3, xa_air_sroa_f1_fn/1, xa_air_sroa_tt_settle/2, xa_air_sroa_tt_clean/1, xa_air_opt_ll_params_ok_p/1, xa_air_opt_ll_insts_ok_p/7, xa_air_opt_ll_cnt_fns/2, xa_air_opt_ll_facts_cover_p/2, xa_air_opt_ll_args_ok_p/4, xa_air_opt_ll_pick_pfx/3, xa_air_opt_ll_ren_maps/6, xa_air_opt_ll_prep_args/7, xa_air_opt_ll_vec_slice/4, xa_air_opt_ll_merge_eff/2, xa_air_opt_ll_find_site_ex/11, xa_air_opt_ll_splice_blks/7, xa_air_opt_ll_apply_pub/2, xa_air_opt_ll_fn_loop/4, xa_air_opt_ll_map_fns/3, xa_air_opt_h_inline_leaf_loops_fns/2, xa_air_opt_l_pair_first/4, xa_air_opt_sb_add_ps/2, xa_air_opt_sb_hot_args_uses_p/2, xa_air_opt_l_str_bypass_fn/1, xa_air_ipa_hrel_mod/2, xa_air_ipa_hrel_apply_one/3]).
 
 %% Finds the instruction index defining SSA variable `nm` in `insts`, or -1.
 % -spec xa_air_ipa_find_def_idx(any(), integer(), integer(), any()) -> any().
@@ -458,17 +458,6 @@ xa_air_ipa_inc1(Ks, Inc, Entry, Acc) ->
             )
     end.
 
-%% Index of parameter `nm` in `ps`, or -1.
-% -spec xa_air_ipa_param_idx(any(), any(), integer()) -> any().
-xa_air_ipa_param_idx(Ps, Nm, J) ->
-    case (Ps =:= nil orelse Ps =:= []) of
-        true -> -1;
-        false -> case (xa_air_v_param_name(al_car(Ps)) =:= Nm) of
-            true -> J;
-            false -> xa_air_ipa_param_idx(al_cdr(Ps), Nm, al_wrap((J + 1)))
-        end
-    end.
-
 %% Defining instruction of variable `nm` under value table `vt` (nil for a parameter or an unknown name).
 xa_air_ipa_def_inst(Nm, Vt, Blocks) ->
     Ve = maps:get(Nm, Vt, nil),
@@ -503,7 +492,7 @@ xa_air_ipa_resolve(Op, Vt, Blocks, Inc1, Fuel) ->
                 Args = maps:get(xa_air_blk_name(Blk), Inc1, nil),
                 J = case (Args =:= nil orelse Args =:= []) of
                     true -> -1;
-                    false -> xa_air_ipa_param_idx(xa_air_blk_params(Blk), Nm, 0)
+                    false -> xa_air_opt_sf_param_pos(xa_air_blk_params(Blk), Nm, 0)
                 end,
                 case ((J < 0) orelse (J >= xa_list_len(Args))) of
                     true -> Op;
@@ -1392,13 +1381,6 @@ xa_air_ipa_clone_join(Blk, Role, Tys, Vt, Taken) ->
     xa_air_blk_attrs(Blk)
 ), al_nth(2, Jp)).
 
-%% Map of the blocks of `xs` (`(b ...)` records) by block index.
-xa_air_ipa_by_blk(Xs, Acc) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> Acc;
-        false -> xa_air_ipa_by_blk(al_cdr(Xs), al_put(Acc, al_nth(0, al_car(Xs)), al_car(Xs)))
-    end.
-
 %% Rewrites every block of `fn` from `b` for its clone: sites (`sm`), return joins (`joins`) and forwarding tail calls
 %% (`fwm`, retargeted through `names`). Returns the block list (reversed in `acc`).
 % -spec xa_air_ipa_clone_blks(any(), integer(), integer(), any(), any(), any(), any(), any(), any(), any(), any(), any()) -> any().
@@ -1461,8 +1443,8 @@ xa_air_ipa_ret_clone(Fn, NewName, Sp, Lc, Names, CallerAttrs) ->
         Fn,
         Sp,
         Lc,
-        xa_air_ipa_by_blk(al_nth(0, Lc), #{}),
-        xa_air_ipa_by_blk(al_nth(1, Lc), #{}),
+        xa_obj_x64_sym_map(al_nth(0, Lc), #{}),
+        xa_obj_x64_sym_map(al_nth(1, Lc), #{}),
         Names,
         Tys,
         #{},
@@ -2432,7 +2414,7 @@ xa_air_sroa_tt_imm(Op) ->
 %% Value of operand `op` during a thread walk: its binding in `env` (an operand, `(cst imm)` for a skipped `h.const`, or
 %% 'true / 'false for a decided test), then the `h.const` immediate `cvm` records for a variable, else the operand.
 xa_air_sroa_tt_val(Op, Env, Cvm) ->
-    Nm = xa_air_sroa_vname(Op),
+    Nm = xa_ffi_cstr_op_var(Op),
     V0 = case ((not (Nm =:= nil orelse Nm =:= [])) andalso maps:is_key(Nm, Env)) of
         true -> maps:get(Nm, Env, nil);
         false -> Op
@@ -2443,7 +2425,7 @@ xa_air_sroa_tt_val(Op, Env, Cvm) ->
     end,
     Vn = case is_atom(V) of
         true -> nil;
-        false -> xa_air_sroa_vname(V)
+        false -> xa_ffi_cstr_op_var(V)
     end,
     case ((not (Vn =:= nil orelse Vn =:= [])) andalso maps:is_key(Vn, Cvm)) of
         true -> maps:get(Vn, Cvm, nil);
@@ -2534,7 +2516,7 @@ xa_air_sroa_tt_args(Args, Env, Acc) ->
         true -> lists:reverse(Acc);
         false ->
             A = al_car(Args),
-            Nm = xa_air_sroa_vname(A),
+            Nm = xa_ffi_cstr_op_var(A),
             V = case ((not (Nm =:= nil orelse Nm =:= [])) andalso maps:is_key(Nm, Env)) of
                 true -> maps:get(Nm, Env, nil);
                 false -> A
@@ -2573,18 +2555,6 @@ xa_air_sroa_tt_next(Term, Env) ->
         false -> nil
     end.
 
-%% Binds block parameters to the walk values of their edge arguments.
-xa_air_sroa_tt_bind(Ps, Args, Env) ->
-    case ((Ps =:= nil orelse Ps =:= []) orelse (Args =:= nil orelse Args =:= [])) of
-        true -> Env;
-        false ->
-            xa_air_sroa_tt_bind(
-                al_cdr(Ps),
-                al_cdr(Args),
-                al_put(Env, xa_air_v_param_name(al_car(Ps)), al_car(Args))
-            )
-    end.
-
 %% Follows the edge into block `name` carrying `args` (`cx` = `(blocks blkidx inc badt cvm)`). The first block (the
 %% join) may have any number of predecessors; each later one is skipped only when the previous block is its sole
 %% predecessor and it holds nothing but constants and tests. Returns `(target targs decided region)` for the first block
@@ -2613,7 +2583,7 @@ xa_air_sroa_tt_walk(Name, Args, Env, Cx, Steps, Decided, Region) ->
                     (xa_list_len(maps:get(Name, al_nth(2, Cx), nil)) =:= 1)
             end,
             Insts = xa_air_blk_insts(Blk),
-            Env1 = xa_air_sroa_tt_bind(xa_air_blk_params(Blk), Args, Env),
+            Env1 = xa_air_r2j_bind_params(xa_air_blk_params(Blk), Args, Env),
             Env2 = case al_truthy(Single) of
                 true -> xa_air_sroa_tt_insts(Insts, 0, al_len(Insts), Env1, al_nth(4, Cx));
                 false -> nil
@@ -2872,8 +2842,8 @@ xa_air_sroa_f1_params(Ps, Args, J, Bname, Acc) ->
                     true -> al_nth(2, P);
                     false -> nil
                 end) andalso
-                (not al_null(xa_air_sroa_vname(A))) andalso
-                (not (xa_air_sroa_vname(A) =:= xa_air_v_param_name(P)))),
+                (not al_null(xa_ffi_cstr_op_var(A))) andalso
+                (not (xa_ffi_cstr_op_var(A) =:= xa_air_v_param_name(P)))),
             xa_air_sroa_f1_params(
                 al_cdr(Ps),
                 al_cdr(Args),
@@ -2916,7 +2886,7 @@ xa_air_sroa_f1_plan(Blocks, B, Nb, Inc, Badt, Acc) ->
 %% them (a cycle).
 % -spec xa_air_sroa_f1_final(any(), any(), integer()) -> any().
 xa_air_sroa_f1_final(Op, Subst, Fuel) ->
-    Nm = xa_air_sroa_vname(Op),
+    Nm = xa_ffi_cstr_op_var(Op),
     Rep = case (Nm =:= nil orelse Nm =:= []) of
         true -> nil;
         false -> maps:get(Nm, Subst, nil)
@@ -3735,7 +3705,6 @@ xa_air_opt_ll_clone_blks(Cblocks, B, Nb, Vren, Bren, PostName, CallSrc, Acc) ->
     end.
 
 %% Copies instructions `insts[i..end)` into a fresh vector.
-% local
 % -spec xa_air_opt_ll_vec_slice(list(), integer(), integer(), any()) -> any().
 xa_air_opt_ll_vec_slice(Insts, I, End, Acc) ->
     case (I >= End) of
@@ -3885,7 +3854,7 @@ xa_air_opt_ll_find_inst(Insts, I, N, B, CallerNm, Ceff, Blocks, Valtbl, Cands, B
                         al_truthy(xa_air_opt_ll_eff_ok_p(Cfn, Ceff)) andalso
                         (al_wrap((Nb + al_wrap((al_len(Cblks) + 1)))) =< MaxNb) andalso
                         al_truthy(xa_air_opt_h_inline_dsts_match_p(Ds, xa_air_fn_rets(Cfn))) andalso
-                        al_truthy(xa_air_opt_ll_params_ok_p([[xa_air_v_dst_name(al_car(Ds)), xa_air_v_dst_type(al_car(Ds)), xa_air_inst_facts(Ins)]])) andalso
+                        al_truthy(xa_air_opt_ll_params_ok_p([[xa_air_v_dst_name(al_car(Ds)), xa_air_v_param_type(al_car(Ds)), xa_air_inst_facts(Ins)]])) andalso
                         al_truthy(xa_air_opt_ll_args_ok_p(al_cdr(As), xa_air_fn_params(Cfn), Valtbl, Blocks)) andalso
                         al_truthy(xa_air_r19ll_rets_cover_p(Cfn, Cblks, al_cdr(As), Valtbl, Blocks, xa_air_inst_facts(Ins)))) of
                         true -> [call, B, I, Cfn, al_cdr(Cent)];
@@ -3966,7 +3935,7 @@ xa_air_opt_ll_splice_blks(Blocks, I, Nb, B, NewB, Extra, Acc) ->
                 B,
                 NewB,
                 Extra,
-                xa_air_opt_bw_rev_onto(Extra, al_cons(NewB, Acc))
+                xa_obj_wasm_bs(Extra, al_cons(NewB, Acc))
             );
             false -> xa_air_opt_ll_splice_blks(
                 Blocks,
@@ -4021,8 +3990,8 @@ xa_air_opt_ll_apply_pub(Fn, Hit) ->
             D0 = al_car(xa_air_inst_dsts(Ins)),
             Dfacts = xa_air_inst_facts(Ins),
             Pdef = case (Dfacts =:= nil orelse Dfacts =:= []) of
-                true -> [xa_air_v_dst_name(D0), xa_air_v_dst_type(D0)];
-                false -> [xa_air_v_dst_name(D0), xa_air_v_dst_type(D0), Dfacts]
+                true -> [xa_air_v_dst_name(D0), xa_air_v_param_type(D0)];
+                false -> [xa_air_v_dst_name(D0), xa_air_v_param_type(D0), Dfacts]
             end,
             Pa_1 = xa_air_opt_ll_prep_args(
                 al_cdr(xa_air_inst_args(Ins)),
@@ -4184,7 +4153,7 @@ xa_air_opt_l_guard_def_p(Ins, Name, Op, Ty) ->
     ((is_list(Ds) andalso Ds =/= []) andalso
         al_null(al_cdr(Ds)) andalso
         (xa_air_v_dst_name(al_car(Ds)) =:= Name) andalso
-        (xa_air_v_dst_type(al_car(Ds)) =:= Ty) andalso
+        (xa_air_v_param_type(al_car(Ds)) =:= Ty) andalso
         (xa_air_inst_op(Ins) =:= Op) andalso
         al_null(xa_air_inst_facts(Ins)) andalso
         al_null(xa_air_inst_attrs(Ins))).
@@ -4240,7 +4209,7 @@ xa_air_opt_l_pair_first_rewrite(B, P, Pi, Pn, Pa, N, S, Si, St, Blocks, Blkidx, 
         true ->
             Src = xa_air_term_src(St),
             Si1 = al_vec([NilTest]),
-            Pi1 = xa_air_list_to_vec(lists:reverse(xa_air_opt_vec_to_rev_list(Si, 0, Sn, xa_air_opt_vec_to_rev_list(Pi, 0, al_wrap((Pn - 1)), nil)))),
+            Pi1 = xa_air_list_to_vec(lists:reverse(xa_air_l_small_vec_push(Si, 0, Sn, xa_air_l_small_vec_push(Pi, 0, al_wrap((Pn - 1)), nil)))),
             Pt1 = xa_air_mk_term("br", [al_car(Sa), al_nth(1, Sa), al_nth(2, Pa)], Src, nil),
             St1 = xa_air_mk_term("br", [al_car(Pa), al_nth(1, Pa), Err], Src, nil),
             P1 = xa_air_mk_blk(B, xa_air_blk_name(P), xa_air_blk_params(P), Pi1, Pt1, xa_air_blk_attrs(P)),
@@ -5064,7 +5033,6 @@ xa_air_opt_sb_collect_defs(Bids, Blocks, Acc) ->
     end.
 
 %% Adds param/dst names in `ps` to set `acc`.
-% local
 xa_air_opt_sb_add_ps(Ps, Acc) ->
     case (Ps =:= nil orelse Ps =:= []) of
         true -> Acc;
@@ -5532,7 +5500,7 @@ xa_air_opt_sb_pick_hot(J, P0, BRng, BChk, Chkm, RngInfo, Blocks, Blkidx) ->
         true -> [J, BRng, BChk, BLoad];
         false -> [J, BChk, BLoad]
     end,
-    SpineM = xa_air_opt_sb_list_set(Sbids, #{}),
+    SpineM = xa_obj_x64_str_set(Sbids, #{}),
     DefSet = xa_air_opt_sb_collect_defs(Sbids, Blocks, #{}),
     Rf = xa_air_opt_sb_arm_ok(Fref, J, P0, Bval, DefSet, Blocks, Blkidx),
     Rt = case (not (Rf =:= nil orelse Rf =:= [])) of
@@ -5545,14 +5513,6 @@ xa_air_opt_sb_pick_hot(J, P0, BRng, BChk, Chkm, RngInfo, Blocks, Blkidx) ->
             true -> al_vec([J, P0, SNm, RngInfo, BLoad, KVal, true, Tref, Rt, Bval, SpineM]);
             false -> nil
         end
-    end.
-
-%% Builds a membership map from integer list `xs`.
-% local
-xa_air_opt_sb_list_set(Xs, Acc) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> Acc;
-        false -> xa_air_opt_sb_list_set(al_cdr(Xs), al_put(Acc, al_car(Xs), true))
     end.
 
 %% True when `hot-ref` is a clean bypass target (reads zero SSA defs from `def-set`); returns `hot-tgt` or nil.
@@ -5862,7 +5822,6 @@ xa_air_opt_sb_mk_bypass(Ed, Idx, Plan, Pfx) ->
     end.
 
 %% True when operand list `eas` references `vn`.
-% local
 xa_air_opt_sb_hot_args_uses_p(Eas, Vn) ->
     case (Eas =:= nil orelse Eas =:= []) of
         true -> nil;
@@ -5977,7 +5936,7 @@ xa_air_opt_sb_emit_blks(Blocks, B, Nb, RedirM, BlksM, Acc) ->
             Extra = maps:get(B, BlksM, nil),
             Acc1 = case (Extra =:= nil orelse Extra =:= []) of
                 true -> al_cons(Nblk, Acc);
-                false -> xa_air_opt_bw_rev_onto(Extra, al_cons(Nblk, Acc))
+                false -> xa_obj_wasm_bs(Extra, al_cons(Nblk, Acc))
             end,
             xa_air_opt_sb_emit_blks(Blocks, al_wrap((B + 1)), Nb, RedirM, BlksM, Acc1)
     end.

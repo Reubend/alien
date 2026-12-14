@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 72 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 71 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -63,7 +63,7 @@ def xa_sym_target_accepts_sym_p(db):
     elif (pairp(db) and al_equal(head(db), "?") and pairp(tail(db))):
         return xa_sym_target_accepts_sym_p(nth(1, db))
     elif (pairp(db) and al_equal(head(db), "or") and pairp(tail(db)) and pairp(nth(1, db))):
-        return xa_sym_str_member_p("sym", nth(1, db))
+        return xa_air_h2l_bce_mem_p("sym", nth(1, db))
     else:
         return None
 
@@ -119,7 +119,7 @@ def xa_sym_wd_cont_node_p(tp):
                             if stringp(nth(1, tp))
                             else None
                         )
-                        if al_truthy(xa_proper_list_p(tp))
+                        if al_truthy(xa_asm_proper_list_p(tp))
                         else None
                     )
                     if pairp(tail(tail(tp)))
@@ -138,7 +138,7 @@ def xa_sym_wd_cont_node_p(tp):
 # Tests whether a type term is a nullable `("?" T ...)` node, whose inner type is a covariant position.
 def xa_sym_wd_opt_node_p(tp):
     return (
-        ((xa_proper_list_p(tp) if pairp(tail(tp)) else None) if al_equal(head(tp), "?") else None)
+        ((xa_asm_proper_list_p(tp) if pairp(tail(tp)) else None) if al_equal(head(tp), "?") else None)
         if pairp(tp)
         else None
     )
@@ -147,7 +147,11 @@ def xa_sym_wd_opt_node_p(tp):
 def xa_sym_wd_values_node_p(tp):
     return (
         (
-            ((pairp(nth(1, tp)) if al_truthy(xa_proper_list_p(tp)) else None) if pairp(tail(tp)) else None)
+            (
+                (pairp(nth(1, tp)) if al_truthy(xa_asm_proper_list_p(tp)) else None)
+                if pairp(tail(tp))
+                else None
+            )
             if al_equal(head(tp), "values")
             else None
         )
@@ -244,15 +248,6 @@ def xa_sym_mono_compat_p(t1, t2):
         lambda: (xa_sym_lit_p(t2) if al_equal(t1, "sym") else None)
     )
 
-# Tests whether a string already occurs in a plain list of strings.
-def xa_sym_str_member_p(s, xs):
-    if (xs is None):
-        return None
-    elif al_equal(head(xs), s):
-        return True
-    else:
-        return xa_sym_str_member_p(s, tail(xs))
-
 # Tests whether every member of a union member list is a singleton symbol type, which is what makes the
 # union closed enough for exhaustive `case` checking.
 def xa_sym_all_lit_p(ms):
@@ -317,7 +312,7 @@ def xa_sym_join_lim():
 def xa_sym_union_add(ms, acc):
     if (ms is None):
         return acc
-    elif al_truthy(xa_sym_str_member_p(head(ms), acc)):
+    elif al_truthy(xa_air_h2l_bce_mem_p(head(ms), acc)):
         return xa_sym_union_add(tail(ms), acc)
     else:
         return xa_sym_union_add(tail(ms), cons(head(ms), acc))
@@ -643,7 +638,7 @@ def xa_sym_case_keys_scan(ks, ms, covered):
             return xa_sym_quoted_key_err(k)
         elif ((nm is None) or (xa_sym_name_member_p(nm, ms) is None)):
             raise RuntimeError(("Type error: unreachable case arm " + (xa_sym_key_disp(k) + (" not in " + xa_sym_desc_disp(ms)))))
-        elif al_truthy(xa_sym_str_member_p(nm, covered)):
+        elif al_truthy(xa_air_h2l_bce_mem_p(nm, covered)):
             raise RuntimeError(("Type error: duplicate case arm '" + nm))
         else:
             return xa_sym_case_keys_scan(tail(ks), ms, cons(nm, covered))
@@ -677,7 +672,7 @@ def xa_sym_case_keys_open(ks, ms, covered):
             raise RuntimeError(("Type error: unreachable case arm " + (xa_sym_key_disp(k) + (" not in " + xa_sym_desc_disp(ms)))))
         elif (nm is None):
             return xa_sym_case_keys_open(tail(ks), ms, covered)
-        elif al_truthy(xa_sym_str_member_p(nm, covered)):
+        elif al_truthy(xa_air_h2l_bce_mem_p(nm, covered)):
             raise RuntimeError(("Type error: duplicate case arm '" + nm))
         else:
             return xa_sym_case_keys_open(tail(ks), ms, cons(nm, covered))
@@ -716,7 +711,7 @@ def xa_sym_case_any_def_p(cls):
 def xa_sym_case_missing(ms, covered):
     if (ms is None):
         return None
-    elif al_truthy(xa_sym_str_member_p(xa_sym_lit_name(head(ms)), covered)):
+    elif al_truthy(xa_air_h2l_bce_mem_p(xa_sym_lit_name(head(ms)), covered)):
         return xa_sym_case_missing(tail(ms), covered)
     else:
         return head(ms)

@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 123 fns, 0 structs | 2 effectful]
+% [Alien pure view (erlang) | 120 fns, 0 structs | 2 effectful]
 -module(alien_mod).
--export([xa_dws_src/2, xa_dws_src_pos/1, xa_dws_src_chain/1, xa_dws_src_file/1, xa_dws_src_line/1, xa_dws_inl_ctx/3, xa_dws_inl_merge/2, xa_dws_plen/2, xa_dws_key/1, xa_dws_sig/3, xa_dws_same_p/2, xa_dws_same_loop/2, xa_dws_same_level/4, xa_dws_line_at/4, xa_dws_sym_name/1, xa_dws_def_name/1, xa_dws_child_ctx/2, xa_dws_quote_p/2, xa_dws_visit/10, xa_dws_step/8, xa_dws_bare_dot_p/3, xa_dws_walk_top/8, xa_dws_source_recs/2, xa_dws_add_recs/2, xa_dws_tables/3, xa_dws_ctx/1, xa_dws_dbg_with_ckpts/2, xa_dws_dbg_worker/2, xa_dws_merge_map_loop/3, xa_dws_merge_map/2, xa_dws_dbg_vec_p/1, xa_dws_merge_dbg/2, xa_dws_merge_dbg_cm/2, xa_dws_merge_dbg_cmod/3, xa_dws_intern_inl/2, xa_dws_l_user_local_p/1, xa_dws_l_record_local/3, xa_dws_h2l_remap_locs/3, xa_dws_h2l_remap_attrs/3, xa_dws_h2l_remap_locals/2, xa_dws_l_dedup_locals/3, xa_dws_l_attach_locals/2, xa_dws_def_info/2, xa_dws_def_with_info/3, xa_dws_def_keep/2, xa_dws_pad13/4, xa_dws_pick/5, xa_dws_l_src/2, xa_dws_l_eval_call/6, xa_dws_l_eval_cond/8, xa_dws_l_restore/2, xa_dws_l_stamp/2, xa_dws_l_stamp_term/2, xa_dws_x64_reset/1, xa_dws_dst_names/2, xa_dws_x64_ckpt_at/3, xa_dws_x64_ckpt_end/3, xa_dws_x64_assign/4, xa_dws_x64_bucket/2, xa_dws_x64_map/1, xa_dws_take_eq/3, xa_dws_cs_gpr_p/2, xa_dws_nofall_ir_p/2, xa_dws_unbox_scan_insts/6, xa_dws_unbox_scan_blks/6, xa_dws_unbox_scan/1, xa_dws_airl_remap_locs/4, xa_dws_h_subst_one/3, xa_dws_h_subst_locs/4, xa_dws_h_subst_locals/2, xa_dws_airl_set_locs/3, xa_dws_airl_unbox_locals/1, xa_dws_dwarf_type/1, xa_dws_resolve_one_xloc/8, xa_dws_local_cands/4, xa_dws_resolve_locals/12, xa_dws_mark_defs/4, xa_dws_match_ir_ex/7, xa_dws_a64_dst_reg/1, xa_dws_x64_dst_loc/1, xa_dws_dst_key/2, xa_dws_vloc_map/2, xa_dws_a64_miss_dnames/7, xa_dws_a64_rem_bucket/6, xa_dws_a64_rem_by_reg/7, xa_dws_a64_pick_in_span/4, xa_dws_a64_pick_miss/3, xa_dws_a64_pick_by_src/3, xa_dws_a64_next_src/2, xa_dws_a64_fused_walk/6, xa_dws_recover_fused/6, xa_dws_seq_vars/4, xa_dws_emit_vs_lbls/4, xa_dws_mk_stmt_lbl/4, xa_dws_emit_labels/10, xa_dws_x64_finish_fn/10, xa_dws_a64_finish_fn/11, xa_dws_dbg_label_p/1, xa_dws_ir_marked_p/1, xa_dws_next_is_lbl_p/2, xa_dws_fall_jmp_p/2, xa_dws_split/4, xa_dws_merge/3, xa_dws_split_align_prefix/2, xa_dws_peep/2, xa_dws_a64_ckpt_end/4, xa_dws_a64_save_map/2, xa_dws_a64_non_ins_p/1, xa_dws_parse_label/1, xa_dws_parse_vs_label/1, xa_dws_last_us/2, xa_dws_label_map/5, xa_dws_label_rows/3, xa_dws_rows_of/3, xa_dws_var_starts/5, xa_dws_inline_spans/5, xa_dws_inl_fns/5, xa_dws_skip_below/2, xa_dws_fn_inl_segs/5, xa_dws_inl_build_kids/2, xa_dws_inl_build_level/3, xa_dws_nth_or_nil/2, xa_dws_take_same_frame/4]).
+-export([xa_dws_src/2, xa_dws_src_pos/1, xa_dws_src_chain/1, xa_dws_src_file/1, xa_dws_src_line/1, xa_dws_inl_ctx/3, xa_dws_inl_merge/2, xa_dws_key/1, xa_dws_sig/3, xa_dws_same_p/2, xa_dws_same_loop/2, xa_dws_same_level/4, xa_dws_line_at/4, xa_dws_sym_name/1, xa_dws_def_name/1, xa_dws_child_ctx/2, xa_dws_quote_p/2, xa_dws_visit/10, xa_dws_step/8, xa_dws_bare_dot_p/3, xa_dws_walk_top/8, xa_dws_source_recs/2, xa_dws_add_recs/2, xa_dws_tables/3, xa_dws_ctx/1, xa_dws_dbg_with_ckpts/2, xa_dws_dbg_worker/2, xa_dws_merge_map/2, xa_dws_dbg_vec_p/1, xa_dws_merge_dbg/2, xa_dws_merge_dbg_cm/2, xa_dws_merge_dbg_cmod/3, xa_dws_intern_inl/2, xa_dws_l_user_local_p/1, xa_dws_l_record_local/3, xa_dws_h2l_remap_locs/3, xa_dws_h2l_remap_attrs/3, xa_dws_h2l_remap_locals/2, xa_dws_l_dedup_locals/3, xa_dws_l_attach_locals/2, xa_dws_def_info/2, xa_dws_def_with_info/3, xa_dws_def_keep/2, xa_dws_pad13/4, xa_dws_pick/5, xa_dws_l_src/2, xa_dws_l_eval_call/6, xa_dws_l_eval_cond/8, xa_dws_l_restore/2, xa_dws_l_stamp/2, xa_dws_l_stamp_term/2, xa_dws_x64_reset/1, xa_dws_dst_names/2, xa_dws_x64_ckpt_at/3, xa_dws_x64_ckpt_end/3, xa_dws_x64_assign/4, xa_dws_x64_bucket/2, xa_dws_x64_map/1, xa_dws_take_eq/3, xa_dws_cs_gpr_p/2, xa_dws_nofall_ir_p/2, xa_dws_unbox_scan_insts/6, xa_dws_unbox_scan_blks/6, xa_dws_unbox_scan/1, xa_dws_airl_remap_locs/4, xa_dws_h_subst_one/3, xa_dws_h_subst_locs/4, xa_dws_h_subst_locals/2, xa_dws_airl_set_locs/3, xa_dws_airl_unbox_locals/1, xa_dws_dwarf_type/1, xa_dws_resolve_one_xloc/8, xa_dws_local_cands/4, xa_dws_resolve_locals/12, xa_dws_mark_defs/4, xa_dws_match_ir_ex/7, xa_dws_a64_dst_reg/1, xa_dws_x64_dst_loc/1, xa_dws_dst_key/2, xa_dws_vloc_map/2, xa_dws_a64_miss_dnames/7, xa_dws_a64_rem_bucket/6, xa_dws_a64_rem_by_reg/7, xa_dws_a64_pick_in_span/4, xa_dws_a64_pick_miss/3, xa_dws_a64_pick_by_src/3, xa_dws_a64_next_src/2, xa_dws_a64_fused_walk/6, xa_dws_recover_fused/6, xa_dws_seq_vars/4, xa_dws_emit_vs_lbls/4, xa_dws_mk_stmt_lbl/4, xa_dws_emit_labels/10, xa_dws_x64_finish_fn/10, xa_dws_a64_finish_fn/11, xa_dws_dbg_label_p/1, xa_dws_ir_marked_p/1, xa_dws_next_is_lbl_p/2, xa_dws_fall_jmp_p/2, xa_dws_split/4, xa_dws_merge/3, xa_dws_split_align_prefix/2, xa_dws_peep/2, xa_dws_a64_ckpt_end/4, xa_dws_a64_save_map/2, xa_dws_a64_non_ins_p/1, xa_dws_parse_label/1, xa_dws_parse_vs_label/1, xa_dws_last_us/2, xa_dws_label_map/5, xa_dws_label_rows/3, xa_dws_rows_of/3, xa_dws_var_starts/5, xa_dws_inline_spans/5, xa_dws_inl_fns/5, xa_dws_fn_inl_segs/5, xa_dws_inl_build_kids/2, xa_dws_inl_build_level/3, xa_dws_nth_or_nil/2, xa_dws_take_same_frame/4]).
 
 %% Pack a file index and a 1-based line into a source position.
 xa_dws_src(File, Line) ->
@@ -76,13 +76,6 @@ xa_dws_inl_merge(InstSrc, CallSrc) ->
         end
     end.
 
-%% Number of elements of the proper part of a list.
-xa_dws_plen(Xs, N) ->
-    case (is_list(Xs) andalso Xs =/= []) of
-        true -> xa_dws_plen(al_cdr(Xs), al_wrap((N + 1)));
-        false -> N
-    end.
-
 %% Bucket key of a list form: `(head-name length signature)`, head-name "" for a non-symbol head, the signature
 %% summarizing its first four arguments (symbols by name, numbers, a marker for anything else), so the structurally
 %% equal forms the lookup needs share a key while unrelated forms of one shape (a deep `(fx+ (fx+ ...) v)` chain)
@@ -93,7 +86,7 @@ xa_dws_key(Form) ->
             true -> al_str(al_car(Form));
             false -> ""
         end,
-        xa_dws_plen(Form, 0),
+        xa_esq_plen(Form, 0),
         xa_dws_sig(al_cdr(Form), 4, nil)
     ].
 
@@ -523,13 +516,6 @@ xa_dws_dbg_worker(D, BaseId) ->
         false -> al_vec([al_at(D, 0), al_at(D, 1), nil, al_vec([al_wrap((BaseId + 1)), #{}, #{}]), #{}])
     end.
 
-%% Copy all key/value pairs from map `src` into map `dst`.
-xa_dws_merge_map_loop(Ks, Src, Dst) ->
-    case (Ks =:= nil orelse Ks =:= []) of
-        true -> Dst;
-        false -> xa_dws_merge_map_loop(al_cdr(Ks), Src, al_put(Dst, al_car(Ks), maps:get(al_car(Ks), Src, nil)))
-    end.
-
 %% Merge map `src` into map `dst` (nil-safe).
 xa_dws_merge_map(Src, Dst) ->
     case ((not is_map(Src)) orelse (al_len(Src) =:= 0)) of
@@ -539,7 +525,7 @@ xa_dws_merge_map(Src, Dst) ->
                 false -> #{}
             end;
         false ->
-            xa_dws_merge_map_loop(
+            xa_air_r2m_merge_map(
                 maps:keys(Src),
                 Src,
                 case is_map(Dst) of
@@ -2556,7 +2542,7 @@ xa_dws_inl_fns(Fs, As, M, InlMap, Acc) ->
             F = al_car(Fs),
             Flo = al_at(F, 0),
             Fhi = al_at(F, 1),
-            As1 = xa_dws_skip_below(As, Flo),
+            As1 = xa_macho_adv_ints(As, Flo),
             Segs = xa_dws_fn_inl_segs(As1, Fhi, M, InlMap, nil),
             Tree = xa_dws_inl_build_level(Segs, 0, nil),
             xa_dws_inl_fns(
@@ -2569,13 +2555,6 @@ xa_dws_inl_fns(Fs, As, M, InlMap, Acc) ->
                     false -> al_put(Acc, Flo, Tree)
                 end
             )
-    end.
-
-%% Skip addresses strictly below `lo`.
-xa_dws_skip_below(As, Lo) ->
-    case ((is_list(As) andalso As =/= []) andalso (al_car(As) < Lo)) of
-        true -> xa_dws_skip_below(al_cdr(As), Lo);
-        false -> As
     end.
 
 %% Collect `(seg-lo seg-hi chain)` segments inside one function `[flo, fhi)` from ascending label addresses `as`.
@@ -2627,7 +2606,7 @@ xa_dws_inl_build_level(Segs, Depth, Acc) ->
                     Gsegs = al_car(Grp),
                     Rest = al_cdr(Grp),
                     Glo = al_at(al_car(Gsegs), 0),
-                    Ghi = al_at(xa_dw_last(Gsegs), 1),
+                    Ghi = al_at(xa_word_ziv_last(Gsegs), 1),
                     Kids = xa_dws_inl_build_kids(Gsegs, al_wrap((Depth + 1))),
                     Cpos = al_nth(1, Frame),
                     xa_dws_inl_build_level(

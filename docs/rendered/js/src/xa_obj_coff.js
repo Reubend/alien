@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 145 fns, 0 structs | 2 effectful]
+// [Alien pure view (js) | 144 fns, 0 structs | 2 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -121,8 +121,8 @@ function xaObjCoffPushPayloadPatched(payload, patchM, acc) {
 function xaObjCoffPushName8(s, acc) {
   const n = al_len(s);
   const k = ((n > 8n) ? 8n : n);
-  const a1 = xaObjElfPushStrLoop(s, 0n, k, acc);
-  return xaObjElfPushZeros(al_wrap((8n - k)), a1);
+  const a1 = xaObjUnpackStr(s, 0n, k, acc);
+  return xaGcdZeros(al_wrap((8n - k)), a1);
 }
 
 /** Intern symbol name into COFF string table if len > 8, returning (inline-p off str-rev str-off). */
@@ -131,7 +131,7 @@ function xaObjCoffInternStr(name, strRev, strOff) {
     return [true, 0n, strRev, strOff];
   } else {
     const n = al_len(name);
-    const s1 = cons(0n, xaObjElfPushStrLoop(name, 0n, n, strRev));
+    const s1 = cons(0n, xaObjUnpackStr(name, 0n, n, strRev));
     return [null, strOff, s1, al_wrap((strOff + al_wrap((n + 1n))))];
   }
 }
@@ -169,7 +169,7 @@ function xaObjCoffPushAuxSec(secLen, nrelocs, secNum, acc) {
   const __th_4 = xaObjElfPushU16(0n, __th_3);
   const __th_5 = xaObjElfPushU32(0n, __th_4);
   const __th_6 = xaObjElfPushU16(secNum, __th_5);
-  return xaObjElfPushZeros(4n, __th_6);
+  return xaGcdZeros(4n, __th_6);
 }
 
 /** Push one 10-byte COFF relocation entry (VirtualAddress:u32, SymbolTableIndex:u32, Type:u16). */
@@ -782,12 +782,12 @@ function xaObjCoffEmitWithDsecs(bundle, dsecs) {
     const __th_9 = xaObjCoffPushDwShdrs(dwShnames, dwLays, __th_8);
     const __th_10 = xaObjCoffPushPayloadPatched(textPayload, tpatchM, __th_9);
     const __th_11 = xaObjCoffPushRelocTbl(trelocs, ntRels, __th_10);
-    const __th_12 = xaObjElfPushZeros(padData, __th_11);
+    const __th_12 = xaGcdZeros(padData, __th_11);
     const __th_13 = xaObjCoffPushPayloadPatched(dataPayload, dpatchM, __th_12);
     const __th_14 = xaObjCoffPushRelocTbl(drelocs, ndRels, __th_13);
-    const __th_15 = xaObjElfPushZeros(padXdata, __th_14);
+    const __th_15 = xaGcdZeros(padXdata, __th_14);
     const __th_16 = xaObjElfPushBytesList(xdataBytes, __th_15);
-    const __th_17 = xaObjElfPushZeros(padPdata, __th_16);
+    const __th_17 = xaGcdZeros(padPdata, __th_16);
     const __th_18 = xaObjElfPushBytesList(pdataBytes, __th_17);
     const __th_19 = xaObjCoffPushRelocTbl(prelocs, npRels, __th_18);
     const __th_20 = xaObjCoffPushDwBodies(dsecs, dwLays, __th_19);
@@ -1113,7 +1113,7 @@ function xaObjCoffPushDwBodies(dsecs, lays, acc) {
     const ds = head(dsecs);
     const l = head(lays);
     const __th_1 = acc;
-    const __th_2 = xaObjElfPushZeros(nth(4n, l), __th_1);
+    const __th_2 = xaGcdZeros(nth(4n, l), __th_1);
     const __th_3 = xaObjCoffPushPayloadPatched(nth(1n, ds), nth(2n, ds), __th_2);
     const __th_4 = xaObjCoffPushRelocTbl(nth(3n, ds), nth(3n, l), __th_3);
     return xaObjCoffPushDwBodies(tail(dsecs), tail(lays), __th_4);
@@ -2433,15 +2433,6 @@ function xaBeLeafUtDagEval(insts, i, n, seen, rx, xlo, xhi, fdef, pAl, ivm) {
   }
 }
 
-// local
-function xaBeLeafUtMarkSet(ks, m) {
-  if ((ks === null)) {
-    return m;
-  } else {
-    return xaBeLeafUtMarkSet(tail(ks), mapPut(m, head(ks), true));
-  }
-}
-
 /** Rule 6a: scan `l.select` pairs in block `insts[i..n-1]` for window-clamped linear DAGs. */
 // local
 function xaBeLeafUtTryClampArm(c2, wt2, s1Var, insts, n, bdef, fdef, pAl, uc, aok) {
@@ -2490,7 +2481,7 @@ function xaBeLeafUtTryClampEv(b2, c1, wt1, evOp, insts, n, bdef, fdef, pAl, uc, 
           const iuc = xaBeLeafUtDagIuc(ord, bdef, seen, mapPut(new Map(), ev, 1n));
           if ((al_truthy(xaBeLeafUtDagClosedP(ord, uc, iuc)) &&
             al_truthy(xaBeLeafUtDagEval(insts, 0n, n, seen, rx, lo, hi, fdef, pAl, new Map())))) {
-            return xaBeLeafUtMarkSet(ord, aok);
+            return xaObjX64StrSet(ord, aok);
           } else {
             return aok;
           }
@@ -3175,7 +3166,6 @@ function xaBeLeafUtRwBlks(ord, idx, blks, bodyBid, nfps, alInsts, scM, b01M, sar
   }
 }
 
-// local
 function xaBeLeafUtAlMap(aliases, m) {
   if ((aliases === null)) {
     return m;
@@ -3242,7 +3232,6 @@ function xaBeLeafUntagAir(fn, params, retTy) {
 }
 
 /** Build parameter-name set `pm` (`name -> t`) for an untagged `i64` leaf. */
-// local
 function xaBeLeafNnzPmap(fps, m) {
   if ((fps === null)) {
     return m;
@@ -3264,7 +3253,6 @@ function xaBeLeafNnzAllPsP(fps, nn) {
 }
 
 /** True when every root name in `rks` belongs to entry parameter map `pm` (rejects non-param `select`/`fxxor`/imm leaves). */
-// local
 function xaBeLeafNnzRootsInPmP(rks, pm) {
   if ((rks === null)) {
     return true;

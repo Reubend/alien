@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 157 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 156 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -3674,7 +3674,6 @@ func xaAirLRccCurRty(st any) any {
 }
 
 // Populate reserved SSA parameter-name set using in-place `!map` without allocating an unused identity env map.
-// local
 // !unique: used: !map, -> !map
 func xaAirLSeedParamUsed(params any, used map[any]any) map[any]any {
 	if (params == nil) {
@@ -4110,15 +4109,6 @@ func xaAirLS1OwnCopy(names any, olds any, news any, st any) any {
 	}
 }
 
-// Environment with each name rebound to its new SSA value.
-func xaAirLS1Rebind(names any, news any, env any) any {
-	if ((names == nil) || (news == nil)) {
-		return env
-	} else {
-		return xaAirLS1Rebind(alTail(names), alTail(news), xaSbPut(alHead(names), alHead(news), env))
-	}
-}
-
 // Lower the `(__xa_self_hdr core)` marker: jump to a fresh `s1_*` header taking the unguarded parameters (raw `f64` ones
 // unboxed, as `body_0` takes them), rebind those, record the guarded parameters' SSA values in the plan, and lower `core`
 // in tail position there. Without an installed plan, outside a constant-stack tail position, or for a second marker,
@@ -4155,7 +4145,7 @@ func xaAirLS1Open(x any, env any, inTail any, wantMv any, kstk any, st any) any 
 		gvals := xaAirLS1PickSet(vals, gm, nil)
 		return xaAirLEval(
 			x,
-			xaAirLS1Rebind(ngn, alHead(bxr), env),
+			xaAirLPutMutParams(ngn, alHead(bxr), env),
 			inTail,
 			wantMv,
 			kstk,
@@ -4212,7 +4202,7 @@ func xaAirLS1SelfJump(vnames any, cvargs any, selfTgt any, st any) any {
 				nil,
 				nil,
 			),
-			xaAirLStSetSelf1(st, xaAppendFast(xaAirLCwFirstN(plan, 7, nil), []any{true})),
+			xaAirLStSetSelf1(st, xaAppendFast(xaAirLSymcaseTake(plan, 7, nil), []any{true})),
 		)
 	} else {
 		return xaAirLCloseBlk(

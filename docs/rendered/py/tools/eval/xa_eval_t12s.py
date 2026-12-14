@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 119 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 122 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -166,14 +166,9 @@ def xae_t12s_ety_app(et, hd, smap, tpset):
         else:
             return [sym("syms"), xae_t12s_uniq(ms, None)]
     elif (al_equal(hd, "vec") and al_num_eq(n, 2)):
-        return xae_t12s_vn_sty("vec", xae_t12s_fmt(head(args)), head(tail(args)), tpset, xae_t12s_ety_sty(head(args), smap, tpset))
+        return xae_t12s_vn_sty("vec", cons(sym("raw"), head(args)), head(tail(args)), tpset, xae_t12s_ety_sty(head(args), smap, tpset))
     elif (al_equal(hd, "vec") and al_num_eq(n, 1)):
-        return [
-            sym("bare"),
-            ("(vec " + xae_t12s_fmt(head(args)) + ")"),
-            "vec",
-            xae_t12s_ety_sty(head(args), smap, tpset)
-        ]
+        return [sym("bare"), cons(sym("vec"), head(args)), "vec", xae_t12s_ety_sty(head(args), smap, tpset)]
     elif (al_truthy(xae_typed_vec_head_p(hd)) and al_num_eq(n, 1)):
         return xae_t12s_vn_sty(hd, None, head(args), tpset, None)
     elif (al_equal(hd, "pid") and al_num_eq(n, 1)):
@@ -250,17 +245,49 @@ def xae_t12s_resolve_all(xs, smap, tpset, acc):
 def xae_t12s_decl_sty(texpr, smap, tpset):
     return xae_t12s_ety_sty(texpr, smap, tpset)
 
-# Collect formatted type expressions in O(N) time for `xae-t12s-fmt-list`.
+# Tail-recursively push reversed elements of XS onto STK with space separators for O(N) O(1)-stack formatting.
 # local
-def xae_t12s_fmt_parts(xs, acc):
-    if (not pairp(xs)):
-        return reverse(acc)
+def xae_t12s_fmt_push_rev(rxs, stk):
+    if (not pairp(rxs)):
+        return stk
     else:
-        return xae_t12s_fmt_parts(tail(xs), cons(xae_t12s_fmt(head(xs)), acc))
+        s1 = cons(cons(1, head(rxs)), stk)
+        s2 = (cons(cons(0, " "), s1) if pairp(tail(rxs)) else s1)
+        return xae_t12s_fmt_push_rev(tail(rxs), s2)
+
+# Iterative O(N) chunk builder for `xae-t12s-fmt`: work items are `(0 . literal-str)` or `(1 . type-expr)`.
+# local
+def xae_t12s_fmt_work(stk, acc) -> str:
+    if (not pairp(stk)):
+        return bytes_concat(reverse(acc))
+    else:
+        item = head(stk)
+        rem = tail(stk)
+        if al_num_eq(head(item), 0):
+            return xae_t12s_fmt_work(rem, cons(tail(item), acc))
+        else:
+            t0 = tail(item)
+            if al_truthy(xae_t12_quote_type_p(t0)):
+                return xae_t12s_fmt_work(rem, cons(string_downcase(xae_format_sexp(head(tail(t0)))), cons("'", acc)))
+            elif symbolp(t0):
+                s = (
+                    "nil"
+                    if (t0 is None)
+                    else (lambda d: ("()" if al_equal(d, "!pure") else d))(string_downcase(str(t0)))
+                )
+                return xae_t12s_fmt_work(rem, cons(s, acc))
+            elif (not (pairp(t0) and al_truthy(xae_case_proper_p(t0)))):
+                return xae_t12s_fmt_work(rem, cons(string_downcase(xae_format_sexp(t0)), acc))
+            elif (al_equal(xae_t12s_hd(t0), "fn") and
+                al_num_eq(xae_proper_list_len_loop(t0, 0), 4) and
+                al_truthy(xae_t12s_pure_eff_p(nth(3, t0)))):
+                return xae_t12s_fmt_work(xae_t12s_fmt_push_rev([nth(2, t0), head(tail(t0)), head(t0)], cons(cons(0, ")"), rem)), cons("(", acc))
+            else:
+                return xae_t12s_fmt_work(xae_t12s_fmt_push_rev(reverse(t0), cons(cons(0, ")"), rem)), cons("(", acc))
 
 # Space-separated display of a list of type expressions.
 def xae_t12s_fmt_list(xs, acc: str) -> str:
-    joined = string_join(xae_t12s_fmt_parts(xs, None), " ")
+    joined = xae_t12s_fmt_work(xae_t12s_fmt_push_rev(reverse(xs), None), None)
     if al_equal(acc, ""):
         return joined
     elif al_equal(joined, ""):
@@ -275,25 +302,25 @@ def xae_t12s_pure_eff_p(x) -> bool:
 # Compiler-style display of a type expression: lowercase names, `'s` singletons, `()` for a `!pure` effect
 # argument and no effect clause on a pure `fn` type, so diagnostics read like the compiler's.
 def xae_t12s_fmt(t0) -> str:
-    if al_truthy(xae_t12_quote_type_p(t0)):
-        return ("'" + string_downcase(xae_format_sexp(head(tail(t0)))))
-    elif symbolp(t0):
-        if (t0 is None):
-            return "nil"
-        else:
-            s = string_downcase(str(t0))
-            if al_equal(s, "!pure"):
-                return "()"
-            else:
-                return s
-    elif (not (pairp(t0) and al_truthy(xae_case_proper_p(t0)))):
-        return string_downcase(xae_format_sexp(t0))
-    elif (al_equal(xae_t12s_hd(t0), "fn") and
-        al_num_eq(xae_proper_list_len_loop(t0, 0), 4) and
-        al_truthy(xae_t12s_pure_eff_p(nth(3, t0)))):
-        return ("(" + xae_t12s_fmt_list([head(t0), head(tail(t0)), nth(2, t0)], "") + ")")
+    return xae_t12s_fmt_work([cons(1, t0)], None)
+
+# Lazily format a `'bare` display slot (string or deferred `(vec . elem-ast)`).
+# local
+def xae_t12s_bare_disp(d) -> str:
+    if stringp(d):
+        return d
     else:
-        return ("(" + xae_t12s_fmt_list(t0, "") + ")")
+        return ("(vec " + xae_t12s_fmt(tail(d)) + ")")
+
+# Lazily format a `'vn` element display slot (nil, string, or deferred `(raw . elem-ast)`).
+# local
+def xae_t12s_vn_edisp(d):
+    if (d is None):
+        return None
+    elif stringp(d):
+        return d
+    else:
+        return xae_t12s_fmt(tail(d))
 
 # Display of one length slot: a count, a rigid parameter name, or `_` for an unbound flexible one.
 def xae_t12s_len_disp(l) -> str:
@@ -306,10 +333,11 @@ def xae_t12s_len_disp(l) -> str:
 
 # Display of a length-indexed vector type with an explicit length slot.
 def xae_t12s_vn_disp(s, l) -> str:
-    if (al_at(s, 2) is None):
+    ed = xae_t12s_vn_edisp(al_at(s, 2))
+    if (ed is None):
         return ("(" + al_at(s, 1) + " " + xae_t12s_len_disp(l) + ")")
     else:
-        return ("(" + al_at(s, 1) + " " + al_at(s, 2) + " " + xae_t12s_len_disp(l) + ")")
+        return ("(" + al_at(s, 1) + " " + ed + " " + xae_t12s_len_disp(l) + ")")
 
 # Display of a closed singleton member list: `'get` for one member, `(or 'get 'post)` for several.
 def xae_t12s_syms_disp(ms) -> str:
@@ -343,7 +371,7 @@ def xae_t12s_disp(s) -> str:
     elif al_eq(tg, sym("vn")):
         return xae_t12s_vn_disp(s, al_at(s, 3))
     elif al_eq(tg, sym("bare")):
-        return al_at(s, 1)
+        return xae_t12s_bare_disp(al_at(s, 1))
     elif al_eq(tg, sym("pid")):
         return ("(pid " + xae_t12s_disp(al_at(s, 1)) + ")")
     elif al_eq(tg, sym("lst")):
@@ -371,6 +399,11 @@ def xae_t12s_join(a, b):
     if ((ta is None) or (tb is None)):
         return None
     elif al_equal(a, b):
+        return a
+    elif (al_eq(ta, sym("bare")) and
+        al_eq(tb, sym("bare")) and
+        al_equal(al_at(a, 2), al_at(b, 2)) and
+        al_equal(xae_t12s_bare_disp(al_at(a, 1)), xae_t12s_bare_disp(al_at(b, 1)))):
         return a
     elif (al_eq(ta, sym("syms")) and al_eq(tb, sym("syms"))):
         return [sym("syms"), xae_t12s_uniq(append(al_at(a, 1), al_at(b, 1)), None)]
@@ -410,7 +443,7 @@ def xae_t12s_vn_arg(p, s, binds):
     tg = xae_t12s_tag(s)
     pl = al_at(p, 3)
     if (al_eq(tg, sym("bare")) and al_equal(al_at(s, 2), al_at(p, 1))):
-        return (("expected " + xae_t12s_vn_disp(p, (binds.get(pl) if stringp(pl) else pl)) + ", got " + al_at(s, 1)), binds)
+        return (("expected " + xae_t12s_vn_disp(p, (binds.get(pl) if stringp(pl) else pl)) + ", got " + xae_t12s_bare_disp(al_at(s, 1))), binds)
     elif (al_eq(tg, sym("vn")) and al_equal(al_at(s, 1), al_at(p, 1))):
         cur = (binds.get(pl) if stringp(pl) else pl)
         sl = al_at(s, 3)
@@ -437,7 +470,7 @@ def xae_t12s_ret_bad(r, s):
     elif (not al_eq(tr, sym("vn"))):
         return None
     elif (al_eq(ts, sym("bare")) and al_equal(al_at(s, 2), al_at(r, 1))):
-        return ("expected " + xae_t12s_disp(r) + ", got " + al_at(s, 1))
+        return ("expected " + xae_t12s_disp(r) + ", got " + xae_t12s_bare_disp(al_at(s, 1)))
     elif (al_eq(ts, sym("vn")) and
         al_equal(al_at(s, 1), al_at(r, 1)) and
         (not al_equal(al_at(s, 3), al_at(r, 3)))):

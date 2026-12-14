@@ -11,22 +11,6 @@
 (def- xa-acr-a64-starts-with-p (s pfx)
   (and (stringp s) (string-eq-at s 0 pfx)))
 
-;; Verify lowered SSA argument types match the exact expected native ABI parameter types.
-(def- xa-acr-a64-asm-args-match (args types table)
-  (cond
-    ((null args) (null types))
-    ((null types) nil)
-    ((equal (xa-air-v-op-type (car args) table) (car types))
-     (xa-acr-a64-asm-args-match (cdr args) (cdr types) table))
-    (t nil)))
-
-;; Check a lowered call or tailcall against the indexed handwritten ASM root signature map.
-(def- xa-acr-a64-asm-sig-ok (args rets table roots-m)
-  (let ((root (xa-sb-get-val (xa-air-v-callee-name args) roots-m)))
-    (or (null root)
-        (and (equal (nth 2 root) rets)
-             (xa-acr-a64-asm-args-match (cdr args) (nth 1 root) table)))))
-
 ;; Walk all instructions in one AIR-L block and fail closed on any ASM root signature mismatch.
 (def- xa-acr-a64-check-asm-insts (is i n table roots-m)
   (if (fx>= i n)
@@ -34,8 +18,8 @@
     (let* ((ins (xa-air-v-inst-at is i))
            (op (xa-air-inst-op ins)))
       (if (and (xa-air-v-any-call-op-p op)
-               (not (xa-acr-a64-asm-sig-ok (xa-air-inst-args ins)
-                      (xa-acr-param-types (xa-air-inst-dsts ins) nil) table roots-m)))
+               (not (xa-acr-asm-signature-ok (xa-air-inst-args ins)
+                      (xa-o2-collect-rhss (xa-air-inst-dsts ins) nil) table roots-m)))
         (error (cat "acr-compile-a64: ASM call signature mismatch: " (xa-air-v-callee-name (xa-air-inst-args ins))))
         (xa-acr-a64-check-asm-insts is (fx+ i 1) n table roots-m)))))
 
@@ -49,7 +33,7 @@
            (op (xa-air-term-op term)))
       (xa-acr-a64-check-asm-insts is 0 (xa-air-v-ninsts is) table roots-m)
       (if (and (or (equal op "tailcall.rt") (equal op "tailcall") (equal op "tailcall.u"))
-               (not (xa-acr-a64-asm-sig-ok (xa-air-term-args term) rets table roots-m)))
+               (not (xa-acr-asm-signature-ok (xa-air-term-args term) rets table roots-m)))
         (error (cat "acr-compile-a64: ASM tailcall signature mismatch: " (xa-air-v-callee-name (xa-air-term-args term))))
         (xa-acr-a64-check-asm-blocks bs (fx+ i 1) n table rets roots-m)))))
 
@@ -97,7 +81,7 @@
     ;; Replace Linux SYS_madvise (233) with libSystem madvise(addr, len, MADV_FREE = 5) on Apple (any Linux advice
     ;; releases the pages lazily); returns the sign-extended int result (0, or -1 on failure).
     ((equal (car ir) (list 'lbl "rt_acr_madvise"))
-     (xa-acr-a64-strip-svc-apple (xa-acr-a64-skip-to-ret (cdr ir))
+     (xa-acr-a64-strip-svc-apple (xa-acr-a64-drop-to-ret (cdr ir))
        (xa-rev-prepend
          (list (list 'lbl "rt_acr_madvise")
                (list 'stp-pre 29 30 31 -2)
@@ -111,7 +95,7 @@
     ;; Darwin has no mremap: rt_acr_sys_mremap returns -EINVAL (-22), which both linear-send callers treat as "nothing
     ;; moved or unmapped" and fall back to copying.
     ((equal (car ir) (list 'lbl "rt_acr_sys_mremap"))
-     (xa-acr-a64-strip-svc-apple (xa-acr-a64-skip-to-ret (cdr ir))
+     (xa-acr-a64-strip-svc-apple (xa-acr-a64-drop-to-ret (cdr ir))
        (cons (list 'ret) (cons (list 'movn 0 21 0) (cons (list 'lbl "rt_acr_sys_mremap") acc)))))
     ;; Replace Linux SYS_exit_group (94) + svc 0 with public libSystem _exit(x0).
     ((and (equal (car ir) (list 'movz 8 94 0))
@@ -119,13 +103,6 @@
           (equal (car (cdr ir)) (list 'svc 0)))
      (xa-acr-a64-strip-svc-apple (cdr (cdr ir)) (cons (list 'bl "_exit") acc)))
     (t (xa-acr-a64-strip-svc-apple (cdr ir) (cons (car ir) acc)))))
-
-;; Skip instructions up to and including the next (ret) instruction.
-(def- xa-acr-a64-skip-to-ret (ir)
-  (cond
-    ((null ir) nil)
-    ((equal (car ir) (list 'ret)) (cdr ir))
-    (t (xa-acr-a64-skip-to-ret (cdr ir)))))
 
 ;; Drop every `msr TPIDR_EL0` from AArch64 ACR ASM IR for Android: Bionic owns TPIDR_EL0 (its TLS, errno and
 ;; pthread_self), and the green-context switch only needs x28 to name the incoming TC.
@@ -478,7 +455,7 @@
       (xa-acr-a64-cfg-resolve raw-vec (fx+ i 1) nb lbl-map jtbl-map fn-name
         (cons icnt ic-acc) (cons (car res) sc-acc) (cons (cdr res) ex-acc)))))
 
-;; True iff an AArch64 label is function-local: a number or a ".L" string (as xa-be-a64-peep-local-lbl-p);
+;; True iff an AArch64 label is function-local: a number or a ".L" string (as xa-be-x64-peep-local-lbl-p);
 ;; any other string label is global and can be entered from outside the function.
 (def- xa-acr-a64-local-lbl-p (lbl)
   (or (numberp lbl) (xa-acr-a64-starts-with-p lbl ".L")))
@@ -495,13 +472,6 @@
      t)
     (t (xa-acr-a64-lbls-global-p (cdr lbls)))))
 
-;; True iff any label in lbls is in the address-taken label set refs.
-(def- xa-acr-a64-lbls-in-refs-p (lbls refs)
-  (cond
-    ((null lbls) nil)
-    ((xa-sb-has-p (car lbls) refs) t)
-    (t (xa-acr-a64-lbls-in-refs-p (cdr lbls) refs))))
-
 ;; Collect the poll-free entry roots: block 0, every block with a global entry label, and every block with an
 ;; address-taken label, regardless of incoming edges (an edge from a dead block or a polled path never shields a
 ;; landing pad that runtime unwind enters directly). An unreferenced local label never executes: not a root.
@@ -509,7 +479,7 @@
   (if (fx>= i nb)
     (reverse acc)
     (let ((lbls (nth 6 (at raw-vec i))))
-      (if (or (fx= i 0) (xa-acr-a64-lbls-global-p lbls) (xa-acr-a64-lbls-in-refs-p lbls refs))
+      (if (or (fx= i 0) (xa-acr-a64-lbls-global-p lbls) (xa-air-h2l-fp-any-in-p lbls refs))
         (xa-acr-a64-collect-roots raw-vec (fx+ i 1) nb refs (cons i acc))
         (xa-acr-a64-collect-roots raw-vec (fx+ i 1) nb refs acc)))))
 
@@ -824,14 +794,14 @@
                   (bclo-refs3 (xa-be-a64-merge-bclos bclo-refs2 (xa-air-rt-collect-bclo-refs rt-mod cmod0c)))
                   ;; Compile shaken stock AArch64 runtime.
                   (rt-mod-data (xa-air-mod-data rt-mod))
-                  (rt-dm (xa-be-a64-build-data-map-loop rt-mod-data (map)))
+                  (rt-dm (xa-be-x64-build-data-map-loop rt-mod-data (map)))
                   (cmod0r (xa-air-preintern-data-loop rt-mod-data cmod0c))
                   (rt-res (xa-be-a64-compile-mod-packed-par (xa-air-mod-funcs rt-mod) rt-fn-lbl-map rt-dm cmod0r nil nil))
                   (rt-pl (if (xa-air-err-p rt-res) (error (cdr rt-res)) (cdr rt-res)))
                   (rt-chunks (nth 0 rt-pl))
                   (cmod1 (xa-be-a64-cmod-reset-code (nth 1 rt-pl)))
                   ;; Compile optional ACR + dirty-I/O AArch64 runtime.
-                  (opt-dm (xa-be-a64-build-data-map-loop opt-data (map)))
+                  (opt-dm (xa-be-x64-build-data-map-loop opt-data (map)))
                   (cmod1p (xa-air-preintern-data-loop opt-data cmod1))
                   (opt-res (xa-be-a64-compile-mod-packed-par opt-fns merged-lbls opt-dm cmod1p nil nil))
                   (opt-pl (if (xa-air-err-p opt-res) (error (cdr opt-res)) (cdr opt-res)))
@@ -921,7 +891,7 @@
                     (xa-air-rt-lower-routines (xa-air-rt-pal-routines) td merged-sigs)
                     nil))
          (all-fns (xa-air-l-fix-effects-opts (xa-append-fast opt-fns0 pal-fns) t))
-         (opt-fns (xa-acr-a64-take-n all-fns (xa-list-len opt-fns0) nil))
+         (opt-fns (xa-xao-take-n all-fns (xa-list-len opt-fns0) nil))
          (_asm-ok (xa-acr-a64-check-asm-calls opt-fns (xa-acr-man-asm-roots man)))
          (vdata (if (xa-air-rt-target-pal-sys-p td)
                   ;; PAL routines also reference W1 sys strings (e.g. the /usr/bin/ search prefixes)
@@ -937,12 +907,6 @@
       (error (cat "acr-compile-a64: optional AIR verification failed: "
                (xa-be-a64-join-errs (nth 1 ver))))
       (cons opt-fns (xa-air-mk-mod (xa-acr-man-name man) opt-data opt-fns (list "privileged"))))))
-
-;; Return the first n elements of xs tail-recursively.
-(def- xa-acr-a64-take-n (xs n acc)
-  (if (or (fx<= n 0) (null xs))
-    (reverse acc)
-    (xa-acr-a64-take-n (cdr xs) (fx- n 1) (cons (car xs) acc))))
 
 ;; Compile user AIR-L functions to AArch64 IR lists for an ACR object, verifying the post-RA preemption CFG
 ;; when preempt-p is set. Returns (list cmod irs-rev max-frame-bytes).
@@ -1079,7 +1043,7 @@
                   (rt-fn-lbl-map (xa-acr-lib-rt-lbls lib-p1 merged-lbls (cdr rt-pr)))
                   (bclo-refs3 (xa-be-a64-merge-bclos bclo-refs2 (xa-air-rt-collect-bclo-refs rt-mod cmod0c)))
                   (rt-mod-data (xa-air-mod-data rt-mod))
-                  (rt-dm (xa-be-a64-build-data-map-loop rt-mod-data (map)))
+                  (rt-dm (xa-be-x64-build-data-map-loop rt-mod-data (map)))
                   (cmod0r (xa-air-preintern-data-loop rt-mod-data cmod0c))
                   ;; Apple and Android: the machine-level pthread trampoline replaces the fail-closed AIR placeholder, only when the
                   ;; shaker kept it (objects that never start a thread must not reference its prep/fini helpers).
@@ -1088,7 +1052,7 @@
                   (rr (xa-obj-a64-compile-fns rt-fns rt-fn-lbl-map rt-dm cmod0r ra-tgt nil))
                   (cmod1 (car rr))
                   (rt-irs (cdr rr))
-                  (opt-dm (xa-be-a64-build-data-map-loop opt-data (map)))
+                  (opt-dm (xa-be-x64-build-data-map-loop opt-data (map)))
                   (cmod1p (xa-air-preintern-data-loop opt-data cmod1))
                   (or1 (xa-obj-a64-compile-fns opt-fns merged-lbls opt-dm cmod1p ra-tgt nil))
                   (cmod2 (car or1))
@@ -1146,7 +1110,7 @@
                   ;; the madvise/_exit calls xa-acr-a64-strip-svc-apple substitutes for Linux svc traps.
                   (acr-exts (xa-air-rt-pal-ext-names-loop opt-rforms0 (list "madvise" "_exit")))
                   (_xchk (xa-obj-check-exts (xa-obj-b-exts bundle)
-                           (xa-obj-str-set-loop acr-exts (xa-obj-allowed-exts-td exts td1)))))
+                           (xa-obj-x64-str-set acr-exts (xa-obj-allowed-exts-td exts td1)))))
              (cons (if apple-p (xa-obj-macho-emit bundle) (xa-obj-elf-emit bundle)) ffi))))))))
 
 ;; CLI entrypoint compiling an AArch64 ACR source file to a relocatable .o (e.g. Apple Mach-O with kqueue reactor);

@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 174 fns, 0 structs | 1 effectful]
+% [Alien pure view (erlang) | 170 fns, 0 structs | 1 effectful]
 -module(alien_mod).
--export([xal_check_i64vec_expr/4, xal_check_i64vec_reqs/4, xal_has_vec_safe_op_loop/1, xal_check_i64vec_defuns/4, xal_check_i64vec_laws/2, xal_check_i64vec_top_other/2, xal_check_i64vec_parsed/4, xal_in_tag_of_type/1, xal_in_tag_of_list/2, xal_in_elem_ty/1, xal_in_fx_op_p/1, xal_in_arith_op_p/1, xal_in_arith_head_p/1, xal_in_elem_read_p/1, xal_in_packed_op_p/1, xal_in_join_ty/2, xal_in_join_list/3, xal_in_last_ty/2, xal_in_clauses_ty/4, xal_in_bind_env/4, xal_in_env_put/3, xal_in_env_clear/2, xal_in_env_params/2, xal_in_bind_pat/3, xal_in_bind_pat_fields/3, xal_in_bind_pat_args/4, xal_in_bind_pat_list/3, xal_in_match_ty/4, xal_in_bind_mv/3, xal_in_bind_mv_loop/3, xal_in_lambda_app_ty/3, xal_in_lambda_env/3, xal_in_ty_of/2, xal_in_tag/2, xal_in_bad_arg/3, xal_in_check_op/4, xal_in_check_narrow/5, xal_in_check_args/5, xal_in_check_packed/4, xal_in_check_list/3, xal_in_check_binds/5, xal_in_check_match/4, xal_in_check_case/3, xal_in_param_syms/2, xal_in_fixnump_test_p/2, xal_in_check_expr/3, xal_in_check_no_num/4, xal_in_pats_all_var_p/1, xal_in_check_sop/5, xal_in_collect_sigs/3, xal_in_zip_params/3, xal_in_check_defuns/2, xal_in_body_expr/1, xal_in_check_laws/2, xal_check_intnum_parsed/4, xal_mod_seg_start_p/1, xal_mod_seg_char_p/1, xal_mod_valid_seg_loop/3, xal_mod_valid_seg_p/1, xal_mod_valid_name_loop/5, xal_mod_valid_name_p/1, xal_mod_has_forms_p/1, xal_mod_check_no_slash_sym/2, xal_mod_str_list_to_map/2, xal_mod_sym_list_to_str_map/2, xal_mod_merge_maps/3, xal_mod_collect_body_tnames/2, xal_mod_field_name_sym/1, xal_mod_add_struct_defs/3, xal_mod_add_data_var_defs/3, xal_mod_add_data_vars/5, xal_mod_add_exports_loop/3, xal_mod_scan_trait_methods/3, xal_mod_scan_body/8, xal_mod_trait_methods_map/2, xal_mod_trait_method_names/2, xal_mod_add_trait_exports/3, xal_mod_verify_exports/4, xal_mod_collect_loop/7, xal_mod_fmt_cycle_loop/3, xal_mod_push_cycle_deps/3, xal_mod_cycle_dfs_loop/5, xal_mod_init_cycle_stk/2, xal_mod_check_cycles/2, xal_mod_parse_only_list/4, xal_mod_parse_imp_opts/6, xal_mod_bind_unqual_keys/5, xal_mod_process_import/6, xal_mod_type_arity_in_mod/3, xal_mod_is_exported_type_p/3, xal_mod_is_nullary_adt_p/2, xal_mod_is_adt_ctor_p/3, xal_mod_rw_sym/4, xal_mod_collect_typs_unqual/4, xal_mod_all_types_env/1, xal_mod_to_sym_tmap/3, xal_mod_type_arity_sym/2, xal_mod_type_expr_list_p/3, xal_mod_or_member_list_p/3, xal_mod_type_expr_p_with/4, xal_mod_rw_type_list/4, xal_mod_rw_type_eval/4, xal_mod_rw_type_cont/4, xal_mod_rw_type/3, xal_mod_pat_eval/5, xal_mod_pat_list/4, xal_mod_pat_cont/4, xal_mod_rw_mv_binders/4, xal_mod_rw_bnd_pair/3, xal_mod_bnd_var_name/1, xal_mod_add_bnds_lex/2, xal_mod_rw_params_loop/4, xal_mod_rw_params/3, xal_mod_rw_expr_list/4, xal_mod_rw_cond_step/5, xal_mod_rw_case_step/5, xal_mod_rw_match_step/5, xal_mod_rw_expr_eval/4, xal_mod_rw_expr_cont/4, xal_mod_rw_expr/3, xal_mod_rw_exprs_loop/4, xal_mod_ret_is_refinement_p/2, xal_mod_rw_ret_sig/3, xal_mod_split_defun_sig/1, xal_mod_rw_contracts_body/4, xal_mod_rw_struct_fields/4, xal_mod_rw_data_vars/5, xal_mod_rw_top_hdr/2, xal_mod_rw_def_form/2, xal_mod_rw_law_form/2, xal_mod_qual_name/2, xal_mod_env_with_tpset/2, xal_mod_super_kw_p/1, xal_mod_rw_super_one/2, xal_mod_rw_super_many/3, xal_mod_rw_super_list/2, xal_mod_check_trait_name/4, xal_mod_rw_trait_spec/3, xal_mod_rw_trait_body/4, xal_mod_tyvar_list_p/1, xal_mod_assoc_entry_p/1, xal_mod_assoc_typmap/3, xal_mod_rw_assoc_decl/3, xal_mod_rw_assoc_bind/3, xal_mod_rw_trait_form/2, xal_mod_rw_impl_member/3, xal_mod_rw_impl_members/4, xal_mod_trait_prefix/1, xal_mod_rw_impl_head/3, xal_mod_rw_type_all/4, xal_mod_impl_cstr_tvs/2, xal_mod_rw_impl_cstrs/3, xal_mod_rw_impl_form/2, xal_mod_rw_gen_hdr/4, xal_mod_rev_onto/2, xal_mod_rw_where_cons/3, xal_mod_gen_tvs/2, xal_mod_rw_generic_def/2, xal_mod_where_def_p/1, xal_mod_constrained_def_p/1, xal_mod_rw_top_list/4, xal_expand_modules/1, xal_t18c_lean_bor_head_p/1, xal_t18c_lean_erase_type/1, xal_t18c_lean_rev_tail/2, xal_t18c_lean_erase_params/2, xal_t18c_lean_erase_form/1, xal_t18c_lean_erase_forms/2, xal_t18c_lean_st_src/1, xal_st_t18c_lean_erasure/0]).
+-export([xal_check_i64vec_expr/4, xal_check_i64vec_reqs/4, xal_has_vec_safe_op_loop/1, xal_check_i64vec_defuns/4, xal_check_i64vec_laws/2, xal_check_i64vec_top_other/2, xal_check_i64vec_parsed/4, xal_in_tag_of_type/1, xal_in_tag_of_list/2, xal_in_elem_ty/1, xal_in_fx_op_p/1, xal_in_arith_op_p/1, xal_in_arith_head_p/1, xal_in_elem_read_p/1, xal_in_packed_op_p/1, xal_in_join_ty/2, xal_in_env_put/3, xal_in_env_clear/2, xal_in_env_params/2, xal_in_bind_pat/3, xal_in_bind_pat_fields/3, xal_in_bind_pat_args/4, xal_in_bind_pat_list/3, xal_in_check_list/3, xal_in_check_binds/5, xal_in_check_match/5, xal_in_check_case/4, xal_in_param_syms/2, xal_in_fixnump_test_p/2, xal_in_check_expr/3, xal_in_pats_all_var_p/1, xal_in_collect_sigs/3, xal_in_zip_params/3, xal_in_check_defuns/2, xal_in_body_expr/1, xal_in_check_laws/2, xal_check_intnum_parsed/4, xal_mod_seg_start_p/1, xal_mod_seg_char_p/1, xal_mod_valid_seg_loop/3, xal_mod_valid_seg_p/1, xal_mod_valid_name_loop/5, xal_mod_valid_name_p/1, xal_mod_has_forms_p/1, xal_mod_check_no_slash_sym/2, xal_mod_str_list_to_map/2, xal_mod_sym_list_to_str_map/2, xal_mod_merge_maps/3, xal_mod_collect_body_tnames/2, xal_mod_field_name_sym/1, xal_mod_add_struct_defs/3, xal_mod_add_data_var_defs/3, xal_mod_add_data_vars/5, xal_mod_add_exports_loop/3, xal_mod_scan_trait_methods/3, xal_mod_scan_body/8, xal_mod_trait_methods_map/2, xal_mod_trait_method_names/2, xal_mod_add_trait_exports/3, xal_mod_verify_exports/4, xal_mod_collect_loop/7, xal_mod_fmt_cycle_loop/3, xal_mod_push_cycle_deps/3, xal_mod_cycle_dfs_loop/5, xal_mod_init_cycle_stk/2, xal_mod_check_cycles/2, xal_mod_parse_only_list/4, xal_mod_parse_imp_opts/6, xal_mod_bind_unqual_keys/5, xal_mod_process_import/6, xal_mod_type_arity_in_mod/3, xal_mod_is_exported_type_p/3, xal_mod_is_nullary_adt_p/2, xal_mod_is_adt_ctor_p/3, xal_mod_rw_sym/4, xal_mod_collect_typs_unqual/4, xal_mod_all_types_env/1, xal_mod_to_sym_tmap/3, xal_mod_type_arity_sym/2, xal_mod_type_expr_list_p/3, xal_mod_or_member_list_p/3, xal_mod_type_expr_p_with/4, xal_mod_rw_type_list/4, xal_mod_rw_type_eval/4, xal_mod_rw_type_cont/4, xal_mod_rw_type/3, xal_mod_pat_eval/5, xal_mod_pat_list/4, xal_mod_pat_cont/4, xal_mod_rw_mv_binders/4, xal_mod_rw_bnd_pair/3, xal_mod_bnd_var_name/1, xal_mod_add_bnds_lex/2, xal_mod_rw_params_loop/4, xal_mod_rw_params/3, xal_mod_rw_expr_list/4, xal_mod_rw_cond_step/5, xal_mod_rw_case_step/5, xal_mod_rw_match_step/5, xal_mod_rw_expr_eval/4, xal_mod_rw_expr_cont/4, xal_mod_rw_expr/3, xal_mod_rw_exprs_loop/4, xal_mod_ret_is_refinement_p/2, xal_mod_rw_ret_sig/3, xal_mod_split_defun_sig/1, xal_mod_rw_contracts_body/4, xal_mod_rw_struct_fields/4, xal_mod_rw_data_vars/5, xal_mod_rw_top_hdr/2, xal_mod_rw_def_form/2, xal_mod_rw_law_form/2, xal_mod_qual_name/2, xal_mod_env_with_tpset/2, xal_mod_super_kw_p/1, xal_mod_rw_super_one/2, xal_mod_rw_super_many/3, xal_mod_rw_super_list/2, xal_mod_check_trait_name/4, xal_mod_rw_trait_spec/3, xal_mod_rw_trait_body/4, xal_mod_tyvar_list_p/1, xal_mod_assoc_entry_p/1, xal_mod_assoc_typmap/3, xal_mod_rw_assoc_decl/3, xal_mod_rw_assoc_bind/3, xal_mod_rw_trait_form/2, xal_mod_rw_impl_member/3, xal_mod_rw_impl_members/4, xal_mod_trait_prefix/1, xal_mod_rw_impl_head/3, xal_mod_rw_type_all/4, xal_mod_impl_cstr_tvs/2, xal_mod_rw_impl_cstrs/3, xal_mod_rw_impl_form/2, xal_mod_rw_gen_hdr/4, xal_mod_rev_onto/2, xal_mod_rw_where_cons/3, xal_mod_gen_tvs/2, xal_mod_rw_generic_def/2, xal_mod_where_def_p/1, xal_mod_constrained_def_p/1, xal_mod_rw_top_list/4, xal_expand_modules/1, xal_t18c_lean_bor_head_p/1, xal_t18c_lean_erase_type/1, xal_t18c_lean_rev_tail/2, xal_t18c_lean_erase_params/2, xal_t18c_lean_erase_form/1, xal_t18c_lean_erase_forms/2, xal_t18c_lean_st_src/1, xal_st_t18c_lean_erasure/0]).
 
 %% Recursively verifies that every typed-vector op (`i64`/`i32`/`u8`/`f32`) has provable bounds, ranges, or matching lengths.
 xal_check_i64vec_expr(Expr, Vt, FnName, Vmap) ->
@@ -474,85 +474,12 @@ xal_in_join_ty(A, B) ->
         end
     end.
 
-%% Joins the static types of a list of alternatives.
-xal_in_join_list(Es, Env, Acc) ->
-    case (not (is_list(Es) andalso Es =/= [])) of
+%% Joins a list of already-computed static types for an arithmetic operator result.
+% local
+xal_in_join_tys(Tys, Acc) ->
+    case (not (is_list(Tys) andalso Tys =/= [])) of
         true -> Acc;
-        false -> xal_in_join_list(al_cdr(Es), Env, xal_in_join_ty(Acc, xal_in_ty_of(al_car(Es), Env)))
-    end.
-
-%% Static type of the last expression of a body, the value a `let`, `progn` or clause produces.
-xal_in_last_ty(Es, Env) ->
-    case (not (is_list(Es) andalso Es =/= [])) of
-        true -> nil;
-        false -> case (not al_pairp(al_cdr(Es))) of
-            true -> xal_in_ty_of(al_car(Es), Env);
-            false -> xal_in_last_ty(al_cdr(Es), Env)
-        end
-    end.
-
-%% Static types of the bodies of `cond`, `case` or `match` clauses, joined.
-xal_in_clauses_ty(Cls, Env, Skip, Acc) ->
-    case (not (is_list(Cls) andalso Cls =/= [])) of
-        true -> Acc;
-        false ->
-            Cl = al_car(Cls),
-            xal_in_clauses_ty(
-                al_cdr(Cls),
-                Env,
-                Skip,
-                case ((is_list(Cl) andalso Cl =/= []) andalso al_truthy(xal_proper_list_p(Cl))) of
-                    true ->
-                        xal_in_join_ty(
-                            Acc,
-                            xal_in_last_ty(
-                                case al_truthy(Skip) of
-                                    true -> al_cdr(Cl);
-                                    false -> Cl
-                                end,
-                                Env
-                            )
-                        );
-                    false -> Acc
-                end
-            )
-    end.
-
-%% Extends the variable-type environment with one `let`/`let*` binding list.
-xal_in_bind_env(Binds, Env, Cur, SeqP) ->
-    case (not (is_list(Binds) andalso Binds =/= [])) of
-        true -> Cur;
-        false ->
-            B = al_car(Binds),
-            case (not ((is_list(B) andalso B =/= []) andalso (xal_proper_list_len(B) =:= 2))) of
-                true -> xal_in_bind_env(al_cdr(Binds), Env, Cur, SeqP);
-                false ->
-                    Lp = xal_let_lhs_parts(al_car(B)),
-                    xal_in_bind_env(
-                        al_cdr(Binds),
-                        Env,
-                        case (Lp =:= nil orelse Lp =:= []) of
-                            true -> Cur;
-                            false ->
-                                xal_in_env_put(
-                                    Cur,
-                                    al_at(Lp, 0),
-                                    case al_truthy(al_at(Lp, 1)) of
-                                        true -> al_at(Lp, 2);
-                                        false ->
-                                            xal_in_ty_of(
-                                                al_car(al_cdr(B)),
-                                                case al_truthy(SeqP) of
-                                                    true -> Cur;
-                                                    false -> Env
-                                                end
-                                            )
-                                    end
-                                )
-                        end,
-                        SeqP
-                    )
-            end
+        false -> xal_in_join_tys(al_cdr(Tys), xal_in_join_ty(Acc, al_car(Tys)))
     end.
 
 %% Records one variable's static type (nil clears a shadowed outer binding).
@@ -638,73 +565,32 @@ xal_in_bind_pat_list(Xs, Env, Vmap) ->
         false -> xal_in_bind_pat_list(al_cdr(Xs), xal_in_bind_pat_fields(al_car(Xs), Env, Vmap), Vmap)
     end.
 
-%% Static types of a `match`/`recv-match` arm body list, joined, with pattern binders bound.
-xal_in_match_ty(Cls, Sty, Env, Acc) ->
-    case (not (is_list(Cls) andalso Cls =/= [])) of
-        true -> Acc;
-        false ->
-            Cl = al_car(Cls),
-            case (not ((is_list(Cl) andalso Cl =/= []) andalso al_truthy(xal_proper_list_p(Cl)))) of
-                true -> xal_in_match_ty(al_cdr(Cls), Sty, Env, Acc);
-                false ->
-                    Sr = xal_split_match_clause(Cl),
-                    case al_null(al_at(Sr, 0)) of
-                        true -> xal_in_match_ty(al_cdr(Cls), Sty, Env, Acc);
-                        false ->
-                            xal_in_match_ty(
-                                al_cdr(Cls),
-                                Sty,
-                                Env,
-                                xal_in_join_ty(Acc, xal_in_last_ty(al_at(Sr, 4), xal_in_bind_pat(al_at(Sr, 1), Sty, Env)))
-                            )
-                    end
-            end
-    end.
-
-%% Binds the targets of a `bind`/`mv-let` to the component types of a direct `(values ...)` producer.
-xal_in_bind_mv(Vars, Prod, Env) ->
-    Vs = xal_mv_binder_syms(Vars, nil),
-    case ((is_list(Prod) andalso Prod =/= []) andalso
-        al_truthy(xaln_tag_p(Prod, values)) andalso
-        al_truthy(xal_proper_list_p(Prod))) of
-        true -> xal_in_bind_mv_loop(Vs, al_cdr(Prod), Env);
-        false -> xal_in_env_clear(Env, Vs)
-    end.
-
-%% Binds each `bind` target to the static type of the matching `(values ...)` component.
-xal_in_bind_mv_loop(Vs, Es, Env) ->
+%% Binds each `bind`/`mv-let` target to the corresponding precomputed component type.
+% local
+xal_in_bind_mv_tys(Vs, Tys, Env) ->
     case (Vs =:= nil orelse Vs =:= []) of
         true -> Env;
         false ->
-            xal_in_bind_mv_loop(
+            xal_in_bind_mv_tys(
                 al_cdr(Vs),
-                case (is_list(Es) andalso Es =/= []) of
-                    true -> al_cdr(Es);
+                case (is_list(Tys) andalso Tys =/= []) of
+                    true -> al_cdr(Tys);
                     false -> nil
                 end,
                 xal_in_env_put(
                     Env,
                     al_car(Vs),
-                    case (is_list(Es) andalso Es =/= []) of
-                        true -> xal_in_ty_of(al_car(Es), Env);
+                    case (is_list(Tys) andalso Tys =/= []) of
+                        true -> al_car(Tys);
                         false -> nil
                     end
                 )
             )
     end.
 
-%% Static type of an applied lambda `((lambda (p ...) body) arg ...)`, with its parameters bound to the
-%% argument types so a value passed into an untyped lambda keeps its type.
-xal_in_lambda_app_ty(Hd, Args, Env) ->
-    case (not (al_truthy(xal_proper_list_p(Hd)) andalso
-        (xal_proper_list_len(Hd) >= 3) andalso
-        al_truthy(xal_proper_list_p(al_car(al_cdr(Hd)))))) of
-        true -> nil;
-        false -> xal_in_last_ty(al_cdr(al_cdr(Hd)), xal_in_lambda_env(al_car(al_cdr(Hd)), Args, Env))
-    end.
-
-%% Binds an applied lambda's parameters to the static types of the arguments at the call.
-xal_in_lambda_env(Ps, Args, Env) ->
+%% Binds an applied lambda's parameters to precomputed argument types.
+% local
+xal_in_lambda_env_tys(Ps, Atys, Env) ->
     case (not (is_list(Ps) andalso Ps =/= [])) of
         true -> Env;
         false ->
@@ -717,14 +603,14 @@ xal_in_lambda_env(Ps, Args, Env) ->
                 true -> al_car(al_cdr(P));
                 false -> nil
             end,
-            Aty = case (is_list(Args) andalso Args =/= []) of
-                true -> xal_in_ty_of(al_car(Args), Env);
+            Aty = case (is_list(Atys) andalso Atys =/= []) of
+                true -> al_car(Atys);
                 false -> nil
             end,
-            xal_in_lambda_env(
+            xal_in_lambda_env_tys(
                 al_cdr(Ps),
-                case (is_list(Args) andalso Args =/= []) of
-                    true -> al_cdr(Args);
+                case (is_list(Atys) andalso Atys =/= []) of
+                    true -> al_cdr(Atys);
                     false -> nil
                 end,
                 xal_in_env_put(
@@ -738,120 +624,28 @@ xal_in_lambda_env(Ps, Args, Env) ->
             )
     end.
 
-%% Static type of an expression: tracked variables, callee results, struct and variant field reads, element
-%% reads, arithmetic joins and every control-flow merge.  nil means "not tracked", never "safe to wrap".
-xal_in_ty_of(E, Env) ->
-    case is_number(E) of
-        true -> nil;
-        false -> case (is_atom(E) andalso (not (E =:= nil orelse E =:= [])) andalso (not (E =:= true))) of
-            true -> al_map_get_or(al_at(Env, 0), E, nil);
-            false -> case (not ((is_list(E) andalso E =/= []) andalso al_truthy(xal_proper_list_p(E)))) of
-                true -> nil;
-                false -> case (al_pairp(al_car(E)) andalso (al_car(al_car(E)) =:= lambda)) of
-                    true -> xal_in_lambda_app_ty(al_car(E), al_cdr(E), Env);
-                    false -> case (not (is_atom(al_car(E)) andalso (not al_null(al_car(E))))) of
-                        true -> nil;
-                        false -> case maps:is_key(al_car(E), al_at(Env, 0)) of
-                            true -> nil;
-                            false -> Hd = al_car(E),
-                            Args = al_cdr(E),
-                            N = xal_proper_list_len(al_cdr(E)),
-                            case ((Hd =:= quote) orelse (Hd =:= quasiquote)) of
-                                true -> nil;
-                                false -> case ((Hd =:= 'if') andalso (N >= 3)) of
-                                    true -> xal_in_join_ty(xal_in_ty_of(al_nth(2, E), Env), xal_in_ty_of(al_nth(3, E), Env));
-                                    false -> case ((Hd =:= 'if') andalso (N =:= 2)) of
-                                        true -> xal_in_ty_of(al_nth(2, E), Env);
-                                        false -> case (Hd =:= progn) of
-                                            true -> xal_in_last_ty(Args, Env);
-                                            false -> case (((Hd =:= 'let') orelse (Hd =:= 'let*') orelse (Hd =:= 'par-let')) andalso
-                                                (N >= 1) andalso
-                                                al_truthy(xal_proper_list_p(al_car(Args)))) of
-                                                true -> xal_in_last_ty(al_cdr(Args), xal_in_bind_env(al_car(Args), Env, Env, (not (Hd =:= 'let'))));
-                                                false -> case (Hd =:= 'cond') of
-                                                    true -> xal_in_clauses_ty(Args, Env, true, nil);
-                                                    false -> case ((Hd =:= 'case') andalso (N >= 1)) of
-                                                        true -> xal_in_clauses_ty(al_cdr(Args), Env, true, nil);
-                                                        false -> case (((Hd =:= match) orelse (Hd =:= 'recv-match')) andalso (N >= 1)) of
-                                                            true -> xal_in_match_ty(al_cdr(Args), xal_in_ty_of(al_car(Args), Env), Env, nil);
-                                                            false -> case (((Hd =:= bind) orelse (Hd =:= 'mv-let')) andalso
-                                                                (N >= 2) andalso
-                                                                al_truthy(xal_proper_list_p(al_car(Args)))) of
-                                                                true -> xal_in_last_ty(al_cdr(al_cdr(Args)), xal_in_bind_mv(al_car(Args), al_nth(1, Args), Env));
-                                                                false -> case ((Hd =:= 'with-arena') andalso (N >= 1)) of
-                                                                    true -> xal_in_last_ty(Args, Env);
-                                                                    false -> case ((Hd =:= 'catch-return') andalso (N >= 1)) of
-                                                                        true -> xal_in_last_ty(Args, Env);
-                                                                        false -> case al_truthy(xal_in_arith_head_p(Hd)) of
-                                                                            true -> xal_in_join_list(Args, Env, nil);
-                                                                            false -> case (al_truthy(xal_in_elem_read_p(Hd)) andalso (N >= 1)) of
-                                                                                true -> xal_in_elem_ty(
-                                                                                    xal_in_ty_of(
-                                                                                        case (Hd =:= nth) of
-                                                                                            true -> al_nth(2, E);
-                                                                                            false -> al_car(Args)
-                                                                                        end,
-                                                                                        Env
-                                                                                    )
-                                                                                );
-                                                                                false -> case maps:is_key(Hd, al_at(Env, 3)) of
-                                                                                    true -> Rec = maps:get(Hd, al_at(Env, 3), nil),
-                                                                                    case (al_at(Rec, 0) =:= get) of
-                                                                                        true -> al_at(Rec, 3);
-                                                                                        false -> case (al_at(Rec, 0) =:= make) of
-                                                                                            true -> al_at(Rec, 1);
-                                                                                            false -> nil
-                                                                                        end
-                                                                                    end;
-                                                                                    false -> case maps:is_key(Hd, al_at(Env, 1)) of
-                                                                                        true -> maps:get(Hd, al_at(Env, 1), nil);
-                                                                                        false -> nil
-                                                                                    end
-                                                                                end
-                                                                            end
-                                                                        end
-                                                                    end
-                                                                end
-                                                            end
-                                                        end
-                                                    end
-                                                end
-                                            end
-                                        end
-                                    end
-                                end
-                            end
-                        end
-                    end
-                end
-            end
-        end
-    end.
-
-%% The static tag of an expression: the only two tags this pass acts on.
-xal_in_tag(E, Env) ->
-    xal_in_tag_of_type(xal_in_ty_of(E, Env)).
-
-%% Reports the first argument carrying a rejected tag, or nil when every argument is acceptable.
-xal_in_bad_arg(Args, Env, WantNumOnly) ->
-    case (not (is_list(Args) andalso Args =/= [])) of
+%% Reports the first argument carrying a rejected tag using precomputed argument types.
+% local
+xal_in_bad_arg_tys(Args, Atys, WantNumOnly) ->
+    case ((not (is_list(Args) andalso Args =/= [])) orelse (not (is_list(Atys) andalso Atys =/= []))) of
         true -> nil;
         false ->
-            Tg = xal_in_tag(al_car(Args), Env),
+            Tg = xal_in_tag_of_type(al_car(Atys)),
             case ((Tg =:= num) orelse ((not al_truthy(WantNumOnly)) andalso (Tg =:= intx))) of
                 true -> al_cons(Tg, al_car(Args));
-                false -> xal_in_bad_arg(al_cdr(Args), Env, WantNumOnly)
+                false -> xal_in_bad_arg_tys(al_cdr(Args), al_cdr(Atys), WantNumOnly)
             end
     end.
 
 %% Rejects an operator application whose operand is statically `int` (fx ops) or `num` (all arithmetic).
-xal_in_check_op(Hd, Args, Env, Where) ->
+% local
+xal_in_check_op_tys(Hd, Args, Atys, Where) ->
     IsFx = xal_in_fx_op_p(Hd),
     IsAr = xal_in_arith_op_p(Hd),
     case (not (al_truthy(IsFx) orelse al_truthy(IsAr))) of
         true -> [true];
         false ->
-            Bad = xal_in_bad_arg(Args, Env, (not al_truthy(IsFx))),
+            Bad = xal_in_bad_arg_tys(Args, Atys, (not al_truthy(IsFx))),
             case (Bad =:= nil orelse Bad =:= []) of
                 true -> [true];
                 false -> case (al_car(Bad) =:= intx) of
@@ -861,10 +655,10 @@ xal_in_check_op(Hd, Args, Env, Where) ->
             end
     end.
 
-%% Rejects an `int` or `num` value flowing into a position the runtime range-checks as `i64`: narrowing is
-%% never free, so it fails closed instead of extracting an unchecked boundary.
-xal_in_check_narrow(Ty, E, Env, Where, What) ->
-    Tg = xal_in_tag(E, Env),
+%% Rejects an `int` or `num` value flowing into a position the runtime range-checks as `i64` or `f64`.
+% local
+xal_in_check_narrow_ty(Ty, E, Ety, Where, What) ->
+    Tg = xal_in_tag_of_type(Ety),
     case ((Tg =:= nil orelse Tg =:= []) orelse
         (not (al_truthy(xal_i64_type_p(Ty)) orelse al_truthy(xal_f64_type_p(Ty))))) of
         true -> [true];
@@ -875,25 +669,53 @@ xal_in_check_narrow(Ty, E, Env, Where, What) ->
 end ++ format_sexp(E) ++ " flows into the " ++ xal_unbang_type_str(Ty) ++ " " ++ What ++ " in " ++ Where ++ ": narrowing needs a proved 61-bit fixnum range"))
     end.
 
-%% Checks every argument of a call against the callee's declared parameter types.
-xal_in_check_args(Args, Ptypes, Env, Where, Callee) ->
+%% Checks every argument of a call against the callee's declared parameter types using precomputed types.
+% local
+xal_in_check_args_tys(Args, Atys, Ptypes, Where, Callee) ->
     case ((not (is_list(Args) andalso Args =/= [])) orelse (not (is_list(Ptypes) andalso Ptypes =/= []))) of
         true -> [true];
         false ->
             xal_let_ok(
-                (r(xal_in_check_narrow(al_car(Ptypes), al_car(Args), Env, Where, ("parameter of " ++ Callee))))(),
-                xal_in_check_args(al_cdr(Args), al_cdr(Ptypes), Env, Where, Callee)
+                (r(
+                    xal_in_check_narrow_ty(
+                        al_car(Ptypes),
+                        al_car(Args),
+                        al_list_head_or(Atys, nil),
+                        Where,
+                        ("parameter of " ++ Callee)
+                    )
+                ))(),
+                xal_in_check_args_tys(
+                    al_cdr(Args),
+                    case (is_list(Atys) andalso Atys =/= []) of
+                        true -> al_cdr(Atys);
+                        false -> nil
+                    end,
+                    al_cdr(Ptypes),
+                    Where,
+                    Callee
+                )
             )
     end.
 
-%% Checks the element arguments of a packed-vector operation, whose values the runtime range-checks.
-xal_in_check_packed(Args, Env, Where, Op) ->
+%% Checks the element arguments of a packed-vector operation using precomputed types.
+% local
+xal_in_check_packed_tys(Args, Atys, Where, Op) ->
     case (not (is_list(Args) andalso Args =/= [])) of
         true -> [true];
         false ->
-            Tg = xal_in_tag(al_car(Args), Env),
+            Tg = xal_in_tag_of_type(al_list_head_or(Atys, nil)),
             case (Tg =:= nil orelse Tg =:= []) of
-                true -> xal_in_check_packed(al_cdr(Args), Env, Where, Op);
+                true ->
+                    xal_in_check_packed_tys(
+                        al_cdr(Args),
+                        case (is_list(Atys) andalso Atys =/= []) of
+                            true -> al_cdr(Atys);
+                            false -> nil
+                        end,
+                        Where,
+                        Op
+                    );
                 false ->
                     al_cons(nil, ("Type error: " ++ case (Tg =:= intx) of
     true -> "exact integer ";
@@ -902,18 +724,35 @@ end ++ format_sexp(al_car(Args)) ++ " passed to " ++ al_str(Op) ++ " in " ++ Whe
             end
     end.
 
-%% Threads the audit across a list of expressions, stopping at the first rejection.
-xal_in_check_list(Es, Env, Where) ->
+%% Checks a list of expressions once each and collects their static types in order.
+% local
+xal_in_check_list_tys(Es, Env, Where, Acc) ->
     case (not (is_list(Es) andalso Es =/= [])) of
-        true -> [true];
+        true -> al_cons(true, lists:reverse(Acc));
         false ->
             xal_let_ok(
-                (r(xal_in_check_expr(al_car(Es), Env, Where)))(),
-                xal_in_check_list(al_cdr(Es), Env, Where)
+                (ty(xal_in_check_expr(al_car(Es), Env, Where)))(),
+                xal_in_check_list_tys(al_cdr(Es), Env, Where, al_cons(ty, Acc))
             )
     end.
 
-%% Checks one `let`/`let*` binding list and returns the extended environment.
+%% Checks a sequence of expressions once each and returns the static type of the last expression.
+% local
+xal_in_check_list_last(Es, Env, Where, LastTy) ->
+    case (not (is_list(Es) andalso Es =/= [])) of
+        true -> al_cons(true, LastTy);
+        false ->
+            xal_let_ok(
+                (ty(xal_in_check_expr(al_car(Es), Env, Where)))(),
+                xal_in_check_list_last(al_cdr(Es), Env, Where, ty)
+            )
+    end.
+
+%% Threads the audit across a list of expressions, stopping at the first rejection.
+xal_in_check_list(Es, Env, Where) ->
+    xal_in_check_list_last(Es, Env, Where, nil).
+
+%% Checks one `let`/`let*` binding list in a single pass and returns the extended environment.
 xal_in_check_binds(Binds, Env, Cur, SeqP, Where) ->
     case (not (is_list(Binds) andalso Binds =/= [])) of
         true -> al_cons(true, Cur);
@@ -928,9 +767,9 @@ xal_in_check_binds(Binds, Env, Cur, SeqP, Where) ->
                     end,
                     Lp = xal_let_lhs_parts(al_car(B)),
                     xal_let_ok(
-                        (r(xal_in_check_expr(al_car(al_cdr(B)), Ev, Where)))(a__n(
+                        (rty(xal_in_check_expr(al_car(al_cdr(B)), Ev, Where)))(a__n(
                             case ((not (Lp =:= nil orelse Lp =:= [])) andalso al_truthy(al_at(Lp, 1))) of
-                                true -> xal_in_check_narrow(al_at(Lp, 2), al_car(al_cdr(B)), Ev, Where, "binder");
+                                true -> xal_in_check_narrow_ty(al_at(Lp, 2), al_car(al_cdr(B)), rty, Where, "binder");
                                 false -> [true]
                             end
                         )),
@@ -945,7 +784,7 @@ xal_in_check_binds(Binds, Env, Cur, SeqP, Where) ->
                                         al_at(Lp, 0),
                                         case al_truthy(al_at(Lp, 1)) of
                                             true -> al_at(Lp, 2);
-                                            false -> xal_in_ty_of(al_car(al_cdr(B)), Ev)
+                                            false -> rty
                                         end
                                     )
                             end,
@@ -956,18 +795,18 @@ xal_in_check_binds(Binds, Env, Cur, SeqP, Where) ->
             end
     end.
 
-%% Audits every arm of a `match`/`recv-match` with its pattern binders bound.
-xal_in_check_match(Cls, Sty, Env, Where) ->
+%% Audits every arm of a `match`/`recv-match` once and returns the joined arm result type.
+xal_in_check_match(Cls, Sty, Env, Where, Acc) ->
     case (not (is_list(Cls) andalso Cls =/= [])) of
-        true -> [true];
+        true -> al_cons(true, Acc);
         false ->
             Cl = al_car(Cls),
             case (not ((is_list(Cl) andalso Cl =/= []) andalso al_truthy(xal_proper_list_p(Cl)))) of
-                true -> xal_in_check_match(al_cdr(Cls), Sty, Env, Where);
+                true -> xal_in_check_match(al_cdr(Cls), Sty, Env, Where, Acc);
                 false ->
                     Sr = xal_split_match_clause(Cl),
                     case al_null(al_at(Sr, 0)) of
-                        true -> xal_in_check_match(al_cdr(Cls), Sty, Env, Where);
+                        true -> xal_in_check_match(al_cdr(Cls), Sty, Env, Where, Acc);
                         false ->
                             Env2 = xal_in_bind_pat(al_at(Sr, 1), Sty, Env),
                             xal_let_ok(
@@ -976,25 +815,42 @@ xal_in_check_match(Cls, Sty, Env, Where) ->
                                         true -> xal_in_check_expr(al_at(Sr, 3), Env2, Where);
                                         false -> [true]
                                     end
-                                ))(rb(xal_in_check_list(al_at(Sr, 4), Env2, Where))),
-                                xal_in_check_match(al_cdr(Cls), Sty, Env, Where)
+                                ))(bty(xal_in_check_list_last(al_at(Sr, 4), Env2, Where, nil))),
+                                xal_in_check_match(al_cdr(Cls), Sty, Env, Where, xal_in_join_ty(Acc, bty))
                             )
                     end
             end
     end.
 
-%% Audits `case` clause bodies only: a clause head holds literal keys, never an applied operator.
-xal_in_check_case(Cls, Env, Where) ->
+%% Audits `case` clause bodies once and returns the joined result type.
+xal_in_check_case(Cls, Env, Where, Acc) ->
     case (not (is_list(Cls) andalso Cls =/= [])) of
-        true -> [true];
+        true -> al_cons(true, Acc);
         false ->
             Cl = al_car(Cls),
             case (not ((is_list(Cl) andalso Cl =/= []) andalso al_truthy(xal_proper_list_p(Cl)))) of
-                true -> xal_in_check_case(al_cdr(Cls), Env, Where);
+                true -> xal_in_check_case(al_cdr(Cls), Env, Where, Acc);
                 false ->
                     xal_let_ok(
-                        (rb(xal_in_check_list(al_cdr(Cl), Env, Where)))(),
-                        xal_in_check_case(al_cdr(Cls), Env, Where)
+                        (bty(xal_in_check_list_last(al_cdr(Cl), Env, Where, nil)))(),
+                        xal_in_check_case(al_cdr(Cls), Env, Where, xal_in_join_ty(Acc, bty))
+                    )
+            end
+    end.
+
+%% Audits `cond` clauses once and returns the joined clause body result type.
+% local
+xal_in_check_cond(Cls, Env, Where, Acc) ->
+    case (not (is_list(Cls) andalso Cls =/= [])) of
+        true -> al_cons(true, Acc);
+        false ->
+            Cl = al_car(Cls),
+            case (not ((is_list(Cl) andalso Cl =/= []) andalso al_truthy(xal_proper_list_p(Cl)))) of
+                true -> xal_in_check_cond(al_cdr(Cls), Env, Where, Acc);
+                false ->
+                    xal_let_ok(
+                        (a__t(xal_in_check_expr(al_car(Cl), Env, Where)))(bty(xal_in_check_list_last(al_cdr(Cl), Env, Where, nil))),
+                        xal_in_check_cond(al_cdr(Cls), Env, Where, xal_in_join_ty(Acc, bty))
                     )
             end
     end.
@@ -1036,92 +892,179 @@ xal_in_fixnump_test_p(E, Env) ->
         false -> nil
     end.
 
-%% Recursively audits one expression for every Wave-T11 fail-closed rule.
-xal_in_check_expr(E, Env, Where) ->
-    case (not ((is_list(E) andalso E =/= []) andalso al_truthy(xal_proper_list_p(E)))) of
-        true -> [true];
-        false -> case (al_pairp(al_car(E)) andalso (al_car(al_car(E)) =:= lambda)) of
-            true -> xal_let_ok(
-                (ra(xal_in_check_list(al_cdr(E), Env, Where)))(),
-                xal_in_check_list(
-                    al_cdr(al_cdr(al_car(E))),
-                    xal_in_lambda_env(al_car(al_cdr(al_car(E))), al_cdr(E), Env),
-                    Where
-                )
+%% Computes the static result type of a verified operator/call application from its precomputed argument types.
+% local
+xal_in_call_res_ty(Hd, Atys, Env) ->
+    case al_truthy(xal_in_arith_head_p(Hd)) of
+        true -> xal_in_join_tys(Atys, nil);
+        false -> case (al_truthy(xal_in_elem_read_p(Hd)) andalso (is_list(Atys) andalso Atys =/= [])) of
+            true -> xal_in_elem_ty(
+                case (Hd =:= nth) of
+                    true -> al_list_head_or(al_cdr(Atys), nil);
+                    false -> al_car(Atys)
+                end
             );
-            false -> Hd = al_car(E),
-            Args = al_cdr(E),
-            N = xal_proper_list_len(al_cdr(E)),
-            case ((Hd =:= quote) orelse (Hd =:= quasiquote)) of
+            false -> case maps:is_key(Hd, al_at(Env, 3)) of
+                true -> Rec = maps:get(Hd, al_at(Env, 3), nil),
+                case (al_at(Rec, 0) =:= get) of
+                    true -> al_at(Rec, 3);
+                    false -> case (al_at(Rec, 0) =:= make) of
+                        true -> al_at(Rec, 1);
+                        false -> nil
+                    end
+                end;
+                false -> case maps:is_key(Hd, al_at(Env, 1)) of
+                    true -> maps:get(Hd, al_at(Env, 1), nil);
+                    false -> nil
+                end
+            end
+        end
+    end.
+
+%% Single-pass O(N) Wave-T11 audit over one expression, returning `(t . static-type)` or `(nil . err-msg)`.
+xal_in_check_expr(E, Env, Where) ->
+    case is_number(E) of
+        true -> [true];
+        false -> case (is_atom(E) andalso (not (E =:= nil orelse E =:= [])) andalso (not (E =:= true))) of
+            true -> al_cons(true, al_map_get_or(al_at(Env, 0), E, nil));
+            false -> case (not ((is_list(E) andalso E =/= []) andalso al_truthy(xal_proper_list_p(E)))) of
                 true -> [true];
-                false -> case (((Hd =:= 'let') orelse (Hd =:= 'let*') orelse (Hd =:= 'par-let')) andalso
-                    (N >= 1) andalso
-                    al_truthy(xal_proper_list_p(al_car(Args)))) of
+                false -> case (al_pairp(al_car(E)) andalso (al_car(al_car(E)) =:= lambda)) of
                     true -> xal_let_ok(
-                        (env2(xal_in_check_binds(al_car(Args), Env, Env, (not (Hd =:= 'let')), Where)))(),
-                        xal_in_check_list(al_cdr(Args), env2, Where)
-                    );
-                    false -> case ((Hd =:= lambda) andalso (N >= 1) andalso al_truthy(xal_proper_list_p(al_car(Args)))) of
-                        true -> xal_in_check_list(
-                            al_cdr(Args),
-                            xal_in_env_params(al_car(Args), xal_in_env_clear(Env, xal_in_param_syms(al_car(Args), nil))),
-                            Where
-                        );
-                        false -> case ((Hd =:= 'if') andalso (N >= 2) andalso al_truthy(xal_in_fixnump_test_p(al_car(Args), Env))) of
-                            true -> xal_let_ok(
-                                (rc(xal_in_check_expr(al_car(Args), Env, Where)))(rt(xal_in_check_expr(al_nth(1, Args), xal_in_env_put(Env, al_car(al_cdr(al_car(Args))), i64), Where))),
-                                xal_in_check_list(al_cdr(al_cdr(Args)), Env, Where)
-                            );
-                            false -> case (((Hd =:= match) orelse (Hd =:= 'recv-match')) andalso (N >= 1)) of
-                                true -> xal_let_ok(
-                                    (rs(xal_in_check_expr(al_car(Args), Env, Where)))(rn(
-                                        case al_truthy(xal_in_pats_all_var_p(al_cdr(Args))) of
-                                            true -> [true];
-                                            false -> xal_in_check_no_num(al_car(Args), Env, Where, "match")
-                                        end
-                                    )),
-                                    xal_in_check_match(al_cdr(Args), xal_in_ty_of(al_car(Args), Env), Env, Where)
+                        (atys(xal_in_check_list_tys(al_cdr(E), Env, Where, nil)))(),
+                        case (al_truthy(xal_proper_list_p(al_car(E))) andalso
+                            (xal_proper_list_len(al_car(E)) >= 3) andalso
+                            al_truthy(xal_proper_list_p(al_car(al_cdr(al_car(E)))))) of
+                            true ->
+                                xal_in_check_list_last(
+                                    al_cdr(al_cdr(al_car(E))),
+                                    xal_in_lambda_env_tys(al_car(al_cdr(al_car(E))), atys, Env),
+                                    Where,
+                                    nil
                                 );
-                                false -> case ((Hd =:= 'case') andalso (N >= 1)) of
-                                    true -> xal_let_ok(
-                                        (rs(xal_in_check_expr(al_car(Args), Env, Where)))(rn(xal_in_check_no_num(al_car(Args), Env, Where, "case"))),
-                                        xal_in_check_case(al_cdr(Args), Env, Where)
+                            false -> xal_in_check_list_last(al_cdr(al_cdr(al_car(E))), Env, Where, nil)
+                        end
+                    );
+                    false -> Hd = al_car(E),
+                    Args = al_cdr(E),
+                    N = xal_proper_list_len(al_cdr(E)),
+                    case ((Hd =:= quote) orelse (Hd =:= quasiquote)) of
+                        true -> [true];
+                        false -> case (((Hd =:= 'let') orelse (Hd =:= 'let*') orelse (Hd =:= 'par-let')) andalso
+                            (N >= 1) andalso
+                            al_truthy(xal_proper_list_p(al_car(Args)))) of
+                            true -> xal_let_ok(
+                                (env2(xal_in_check_binds(al_car(Args), Env, Env, (not (Hd =:= 'let')), Where)))(),
+                                xal_in_check_list_last(al_cdr(Args), env2, Where, nil)
+                            );
+                            false -> case ((Hd =:= lambda) andalso (N >= 1) andalso al_truthy(xal_proper_list_p(al_car(Args)))) of
+                                true -> xal_let_ok(
+                                    (a__b(
+                                        xal_in_check_list(
+                                            al_cdr(Args),
+                                            xal_in_env_params(al_car(Args), xal_in_env_clear(Env, xal_in_param_syms(al_car(Args), nil))),
+                                            Where
+                                        )
+                                    ))(),
+                                    [true]
+                                );
+                                false -> case ((Hd =:= 'if') andalso (N >= 2)) of
+                                    true -> Tenv = case al_truthy(xal_in_fixnump_test_p(al_car(Args), Env)) of
+                                        true -> xal_in_env_put(Env, al_car(al_cdr(al_car(Args))), i64);
+                                        false -> Env
+                                    end,
+                                    xal_let_ok(
+                                        (a__c(xal_in_check_expr(al_car(Args), Env, Where)))(tty(xal_in_check_expr(al_nth(1, Args), Tenv, Where)), ety(
+                                            case (N >= 3) of
+                                                true -> xal_in_check_expr(al_nth(2, Args), Env, Where);
+                                                false -> [true]
+                                            end
+                                        )),
+                                        al_cons(true, case (N >= 3) of
+                                            true -> xal_in_join_ty(tty, ety);
+                                            false -> tty
+                                        end)
                                     );
-                                    false -> case (((Hd =:= bind) orelse (Hd =:= 'mv-let')) andalso
-                                        (N >= 2) andalso
-                                        al_truthy(xal_proper_list_p(al_car(Args)))) of
-                                        true -> xal_let_ok(
-                                            (rp(xal_in_check_expr(al_nth(1, Args), Env, Where)))(),
-                                            xal_in_check_list(al_cdr(al_cdr(Args)), xal_in_bind_mv(al_car(Args), al_nth(1, Args), Env), Where)
-                                        );
-                                        false -> case (not (is_atom(Hd) andalso (not (Hd =:= nil orelse Hd =:= [])) andalso (not (Hd =:= true)))) of
-                                            true -> xal_in_check_list(E, Env, Where);
-                                            false -> case maps:is_key(Hd, al_at(Env, 0)) of
-                                                true -> xal_in_check_list(Args, Env, Where);
-                                                false -> xal_let_ok(
-                                                    (ro(xal_in_check_op(Hd, Args, Env, Where)))(rp(
-                                                        case al_truthy(xal_in_packed_op_p(Hd)) of
-                                                            true -> xal_in_check_packed(al_cdr(Args), Env, Where, Hd);
-                                                            false -> [true]
-                                                        end
-                                                    ), rc(
-                                                        case maps:is_key(Hd, al_at(Env, 4)) of
-                                                            true -> xal_in_check_args(Args, maps:get(Hd, al_at(Env, 4), nil), Env, Where, al_str(Hd));
-                                                            false -> [true]
-                                                        end
-                                                    ), rs(
-                                                        case maps:is_key(Hd, al_at(Env, 3)) of
-                                                            true -> xal_in_check_sop(maps:get(Hd, al_at(Env, 3), nil), Args, Env, Where, Hd);
-                                                            false -> [true]
-                                                        end
-                                                    ), rv(
-                                                        case maps:is_key(Hd, al_at(Env, 2)) of
-                                                            true -> xal_in_check_args(Args, al_at(maps:get(Hd, al_at(Env, 2), nil), 3), Env, Where, al_str(Hd));
-                                                            false -> [true]
+                                    false -> case ((Hd =:= progn) orelse
+                                        (((Hd =:= 'with-arena') orelse (Hd =:= 'catch-return')) andalso (N >= 1))) of
+                                        true -> xal_in_check_list_last(Args, Env, Where, nil);
+                                        false -> case (Hd =:= 'cond') of
+                                            true -> xal_in_check_cond(Args, Env, Where, nil);
+                                            false -> case (((Hd =:= match) orelse (Hd =:= 'recv-match')) andalso (N >= 1)) of
+                                                true -> xal_let_ok(
+                                                    (sty(xal_in_check_expr(al_car(Args), Env, Where)))(a__rn(
+                                                        case al_truthy(xal_in_pats_all_var_p(al_cdr(Args))) of
+                                                            true -> [true];
+                                                            false -> xal_in_check_no_num_ty(al_car(Args), sty, Where, "match")
                                                         end
                                                     )),
-                                                    xal_in_check_list(Args, Env, Where)
-                                                )
+                                                    xal_in_check_match(al_cdr(Args), sty, Env, Where, nil)
+                                                );
+                                                false -> case ((Hd =:= 'case') andalso (N >= 1)) of
+                                                    true -> xal_let_ok(
+                                                        (sty(xal_in_check_expr(al_car(Args), Env, Where)))(a__rn(xal_in_check_no_num_ty(al_car(Args), sty, Where, "case"))),
+                                                        xal_in_check_case(al_cdr(Args), Env, Where, nil)
+                                                    );
+                                                    false -> case (((Hd =:= bind) orelse (Hd =:= 'mv-let')) andalso
+                                                        (N >= 2) andalso
+                                                        al_truthy(xal_proper_list_p(al_car(Args)))) of
+                                                        true -> Prod = al_nth(1, Args),
+                                                        Vs = xal_mv_binder_syms(al_car(Args), nil),
+                                                        case ((is_list(Prod) andalso Prod =/= []) andalso
+                                                            al_truthy(xaln_tag_p(Prod, values)) andalso
+                                                            al_truthy(xal_proper_list_p(Prod))) of
+                                                            true ->
+                                                                xal_let_ok(
+                                                                    (vtys(xal_in_check_list_tys(al_cdr(Prod), Env, Where, nil)))(),
+                                                                    xal_in_check_list_last(al_cdr(al_cdr(Args)), xal_in_bind_mv_tys(Vs, vtys, Env), Where, nil)
+                                                                );
+                                                            false ->
+                                                                xal_let_ok(
+                                                                    (a__p(xal_in_check_expr(Prod, Env, Where)))(),
+                                                                    xal_in_check_list_last(al_cdr(al_cdr(Args)), xal_in_env_clear(Env, Vs), Where, nil)
+                                                                )
+                                                        end;
+                                                        false -> case (not (is_atom(Hd) andalso (not (Hd =:= nil orelse Hd =:= [])) andalso (not (Hd =:= true)))) of
+                                                            true -> xal_let_ok((a__a(xal_in_check_list(E, Env, Where)))(), [true]);
+                                                            false -> case maps:is_key(Hd, al_at(Env, 0)) of
+                                                                true -> xal_let_ok((a__a(xal_in_check_list(Args, Env, Where)))(), [true]);
+                                                                false -> xal_let_ok(
+                                                                    (atys(xal_in_check_list_tys(Args, Env, Where, nil)))(a__ro(xal_in_check_op_tys(Hd, Args, atys, Where)), a__rp(
+                                                                        case al_truthy(xal_in_packed_op_p(Hd)) of
+                                                                            true ->
+                                                                                xal_in_check_packed_tys(
+                                                                                    al_cdr(Args),
+                                                                                    case (is_list(atys) andalso atys =/= []) of
+                                                                                        true -> al_cdr(atys);
+                                                                                        false -> nil
+                                                                                    end,
+                                                                                    Where,
+                                                                                    Hd
+                                                                                );
+                                                                            false -> [true]
+                                                                        end
+                                                                    ), a__rc(
+                                                                        case maps:is_key(Hd, al_at(Env, 4)) of
+                                                                            true -> xal_in_check_args_tys(Args, atys, maps:get(Hd, al_at(Env, 4), nil), Where, al_str(Hd));
+                                                                            false -> [true]
+                                                                        end
+                                                                    ), a__rs(
+                                                                        case maps:is_key(Hd, al_at(Env, 3)) of
+                                                                            true -> xal_in_check_sop_tys(maps:get(Hd, al_at(Env, 3), nil), Args, atys, Where, Hd);
+                                                                            false -> [true]
+                                                                        end
+                                                                    ), a__rv(
+                                                                        case maps:is_key(Hd, al_at(Env, 2)) of
+                                                                            true -> xal_in_check_args_tys(Args, atys, al_at(maps:get(Hd, al_at(Env, 2), nil), 3), Where, al_str(Hd));
+                                                                            false -> [true]
+                                                                        end
+                                                                    )),
+                                                                    al_cons(true, xal_in_call_res_ty(Hd, atys, Env))
+                                                                )
+                                                            end
+                                                        end
+                                                    end
+                                                end
                                             end
                                         end
                                     end
@@ -1134,10 +1077,10 @@ xal_in_check_expr(E, Env, Where) ->
         end
     end.
 
-%% Rejects dispatching on a `num` scrutinee: a literal key is compared with the runtime's `equal`, which
-%% parts company with the model on a float value.
-xal_in_check_no_num(E, Env, Where, What) ->
-    case (not (xal_in_tag(E, Env) =:= num)) of
+%% Rejects dispatching on a `num` scrutinee using its precomputed static type.
+% local
+xal_in_check_no_num_ty(E, Sty, Where, What) ->
+    case (not (xal_in_tag_of_type(Sty) =:= num)) of
         true -> [true];
         false -> al_cons(nil, ("Type error: " ++ What ++ " dispatches on the num value " ++ format_sexp(E) ++ " in " ++ Where ++ ": a num key comparison is unmodelled float equality"))
     end.
@@ -1161,13 +1104,24 @@ xal_in_pats_all_var_p(Cls) ->
         end
     end.
 
-%% Checks a struct constructor or `-with-` updater argument against the declared field type.
-xal_in_check_sop(Rec, Args, Env, Where, Op) ->
+%% Checks a struct constructor or `-with-` updater argument against the declared field type using precomputed types.
+% local
+xal_in_check_sop_tys(Rec, Args, Atys, Where, Op) ->
     case (al_at(Rec, 0) =:= make) of
-        true -> xal_in_check_args(Args, al_at(Rec, 3), Env, Where, al_str(Op));
+        true -> xal_in_check_args_tys(Args, Atys, al_at(Rec, 3), Where, al_str(Op));
         false -> case (al_at(Rec, 0) =:= set) of
             true -> case ((is_list(Args) andalso Args =/= []) andalso al_pairp(al_cdr(Args))) of
-                true -> xal_in_check_narrow(al_at(Rec, 3), al_nth(1, Args), Env, Where, ("field of " ++ al_str(Op)));
+                true ->
+                    xal_in_check_narrow_ty(
+                        al_at(Rec, 3),
+                        al_nth(1, Args),
+                        al_list_head_or(case (is_list(Atys) andalso Atys =/= []) of
+                            true -> al_cdr(Atys);
+                            false -> nil
+                        end, nil),
+                        Where,
+                        ("field of " ++ al_str(Op))
+                    );
                 false -> [true]
             end;
             false -> [true]
@@ -1220,10 +1174,10 @@ xal_in_check_defuns(Defuns, Env) ->
             Env1 = xal_in_env_params(xal_in_zip_params(al_at(D, 1), al_at(D, 3), nil), Env),
             Env2 = xal_in_env_put(Env1, result, Ret),
             xal_let_ok(
-                (rb(xal_in_check_list(al_at(D, 2), Env1, Nm)))(rr(
+                (bty(xal_in_check_list_last(al_at(D, 2), Env1, Nm, nil)))(rr(
                     case (Ret =:= nil orelse Ret =:= []) of
                         true -> [true];
-                        false -> xal_in_check_narrow(Ret, xal_in_body_expr(al_at(D, 2)), Env1, Nm, "return")
+                        false -> xal_in_check_narrow_ty(Ret, xal_in_body_expr(al_at(D, 2)), bty, Nm, "return")
                     end
                 ), rq(xal_in_check_list(al_at(D, 6), Env2, Nm)), re(xal_in_check_list(al_at(D, 7), Env2, Nm)), rd(xal_in_check_list(al_at(D, 8), Env2, Nm))),
                 xal_in_check_defuns(al_cdr(Defuns), Env)

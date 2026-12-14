@@ -2249,7 +2249,7 @@ func xalDecodeXao2(_ raw: String) -> Any? {
         let lCr = pv[12] - pv[11]
         let uteRaw = bytesU32At(raw, hdr - 4)
         let ute = (uteRaw == 4294967295 ? nil : uteRaw)
-        let nsyms = xalCountSymsBin(raw, pv[12], pv[13], 0)
+        let nsyms = (pv[Int(last)] == n ? xalCountSymsBin(raw, pv[12], pv[13], 0) : -1)
         let secLens = [lTb, lGb, lMb, lCb]
         if !((flags & -32) == 0) {
             fatalError("Malformed XAO7 flags")
@@ -3341,9 +3341,10 @@ private func xalMachoFindSymtab(_ bs: String, _ off: Int64, _ rem: Int64, _ n: I
     }
 }
 
-/// Extract all external defined (`N_SECT | N_EXT`, non-stab, non-private-ext) symbol names from a Mach-O 64-bit symtab.
-private func xalMachoCollectExtSyms(_ bs: String, _ symoff: Int64, _ i: Int64, _ nsyms: Int64, _ stroff: Int64, _ strlim: Int64, _ n: Int64, _ acc: XalStrList) -> XalStrList {
-    if i >= nsyms {
+/// Extract all external defined (`N_SECT | N_EXT`, non-stab, non-private-ext) symbol names from a Mach-O 64-bit symtab,
+/// deduplicating `strx` offsets and bounding total extracted bytes to O(N) so hostile overlapping strtab bombs cannot OOM.
+private func xalMachoCollectExtSyms(_ bs: String, _ symoff: Int64, _ i: Int64, _ nsyms: Int64, _ stroff: Int64, _ strlim: Int64, _ n: Int64, _ seen: [Int64: Bool], _ rem: Int64, _ acc: XalStrList) -> XalStrList {
+    if (i >= nsyms || rem <= 0) {
         return acc
     } else {
         let eoff = symoff + (i * 16)
@@ -3352,23 +3353,40 @@ private func xalMachoCollectExtSyms(_ bs: String, _ symoff: Int64, _ i: Int64, _
         } else {
             let strx = xalU32Le(bs, eoff)
             let ntype = bs[Int(eoff + 4)]
-            if (ntype == 15 && strx > 0 && (stroff + strx) < strlim) {
+            if (ntype == 15 && strx > 0 && !(seen.index(forKey: strx) != nil) && (stroff + strx) < strlim) {
                 let s0 = stroff + strx
                 let nul = bytesFindByteIn(bs, s0, strlim, 0)
                 let s1 = (nul >= s0 ? nul : strlim)
-                let nm = sub(bs, s0, s1)
-                return xalMachoCollectExtSyms(
-                    bs,
-                    symoff,
-                    i + 1,
-                    nsyms,
-                    stroff,
-                    strlim,
-                    n,
-                    (Int64(nm.count) > 0 ? (nm, acc) : acc)
-                )
+                let slen = s1 - s0
+                if (slen <= 0 || slen > rem) {
+                    return xalMachoCollectExtSyms(
+                        bs,
+                        symoff,
+                        i + 1,
+                        nsyms,
+                        stroff,
+                        strlim,
+                        n,
+                        seen.merging([strx: true]) { _, new in new },
+                        (slen > rem ? 0 : rem),
+                        acc
+                    )
+                } else {
+                    return xalMachoCollectExtSyms(
+                        bs,
+                        symoff,
+                        i + 1,
+                        nsyms,
+                        stroff,
+                        strlim,
+                        n,
+                        seen.merging([strx: true]) { _, new in new },
+                        rem - slen,
+                        (sub(bs, s0, s1), acc)
+                    )
+                }
             } else {
-                return xalMachoCollectExtSyms(bs, symoff, i + 1, nsyms, stroff, strlim, n, acc)
+                return xalMachoCollectExtSyms(bs, symoff, i + 1, nsyms, stroff, strlim, n, seen, rem, acc)
             }
         }
     }
@@ -3411,7 +3429,7 @@ private func xalMachoExtSyms(_ bs: String) -> XalStrList {
             }
         }())
         return xalDedupSortedStrs(
-            xalSortStrList(xalMachoCollectExtSyms(bs, st[0], 0, st[1], stroff, strlim, n, nil)),
+            xalSortStrList(xalMachoCollectExtSyms(bs, st[0], 0, st[1], stroff, strlim, n, [:], (n * 2) + 65536, nil)),
             nil,
             nil
         )

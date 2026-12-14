@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 107 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 103 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1558,7 +1558,7 @@ inline std::string al_string_downcase(std::string s) {
         } else if (al_equal(hn, "let") || al_equal(hn, "par-let")) {
           if (al_is_null(al_is_pair(args))) {
             return xa_pure_syntax_loop(rem);
-          } else if (al_truthy(xa_proper_list_p(al_head(args)))) {
+          } else if (al_truthy(xa_asm_proper_list_p(al_head(args)))) {
             return xa_pure_syntax_loop(xa_pure_push_let(al_head(args), bnd, al_tail(args), rem, nullptr));
           } else {
             return xa_pure_syntax_loop(xa_pure_push_items(args, bnd, nullptr, rem));
@@ -1641,7 +1641,7 @@ inline std::string al_string_downcase(std::string s) {
     if (al_is_sym(p) && al_is_null(al_is_null(p))) {
       return xa_pure_id_chk_loop(al_tail(ps));
     } else if (al_is_pair(p) &&
-      al_truthy(xa_proper_list_p(p)) &&
+      al_truthy(xa_asm_proper_list_p(p)) &&
       al_is_sym(al_head(p)) &&
       al_is_null(al_is_null(al_head(p))) &&
       al_is_pair(al_tail(p)) &&
@@ -2464,28 +2464,6 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// True when any helper parameter type list contains an explicit non-nil type annotation.
-// local
-[[nodiscard]] AlVal xa_fev_any_ty_p(auto tys) {
-  if (al_is_null(tys)) {
-    return nullptr;
-  } else if (!al_is_null(al_head(tys))) {
-    return true;
-  } else {
-    return xa_fev_any_ty_p(al_tail(tys));
-  }
-}
-
-/// Convert a list of lowercase string names to interned symbols for zero-alloc symbol-keyed `xa-fev-eval` envs.
-// local
-[[nodiscard]] AlVal xa_fev_strs_to_syms(auto xs, auto acc) {
-  if (al_is_null(xs)) {
-    return al_reverse(acc);
-  } else {
-    return xa_fev_strs_to_syms(al_tail(xs), al_cons(al_sym(al_head(xs)), acc));
-  }
-}
-
 /// Index eligible pure helpers into `(fn-map . has-typed-p)`, checking lexical scope, arity, and rejecting vector literals.
 // local
 [[nodiscard]] AlVal xa_fev_index_helpers(auto helpers, auto harity, auto fn_map, auto typed_p) {
@@ -2523,11 +2501,11 @@ inline std::string al_string_downcase(std::string s) {
           return xa_fev_index_helpers(
             al_tail(helpers),
             harity,
-            al_put(fn_map, al_sym(hnm), al_list(xa_fev_strs_to_syms(al_head(pinfo), nullptr), al_tail(pinfo), rty1, al_tail(bp))),
+            al_put(fn_map, al_sym(hnm), al_list(xa_mac_strs_to_syms(al_head(pinfo), nullptr), al_tail(pinfo), rty1, al_tail(bp))),
             al_or(
               typed_p,
               [&]() -> AlVal {
-                return al_or((!al_is_null(rty1)), [&]() -> AlVal { return xa_fev_any_ty_p(al_tail(pinfo)); });
+                return al_or((!al_is_null(rty1)), [&]() -> AlVal { return xa_air_l_has_nonnil_p(al_tail(pinfo)); });
               }
             )
           );
@@ -2538,7 +2516,6 @@ inline std::string al_string_downcase(std::string s) {
 }
 
 /// Lower symbolic names in a `defmacro` fixed parameter list to lowercase strings.
-// local
 [[nodiscard]] AlVal xa_fev_sym_names(auto xs, auto acc) {
   if (al_is_null(xs)) {
     return al_reverse(acc);
@@ -2581,7 +2558,7 @@ inline std::string al_string_downcase(std::string s) {
         al_tail(ready),
         harity,
         al_put(mac_map, mname, al_list(
-          xa_fev_strs_to_syms(fixed, nullptr),
+          xa_mac_strs_to_syms(fixed, nullptr),
           al_if(al_is_null(rname), [&]() { return nullptr; }, [&]() { return al_sym(rname); }),
           xa_fev_plen(fixed, int64_t{0}),
           al_tail(bp)
@@ -3463,16 +3440,6 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Push every element of list `xs` onto stack `stk` (elements only, never list tails).
-// local
-[[nodiscard]] AlVal xa_fev_push_elems(auto xs, auto stk) {
-  if (al_is_pair(xs)) {
-    return xa_fev_push_elems(al_tail(xs), al_cons(al_head(xs), stk));
-  } else {
-    return stk;
-  }
-}
-
 /// True when any non-quoted subexpression in element stack `stk` is a `(lambda ...)` form.
 // local
 [[nodiscard]] AlVal xa_fev_expr_has_lam_p(auto stk) {
@@ -3488,7 +3455,7 @@ inline std::string al_string_downcase(std::string s) {
     } else if (al_eq(al_head(e), al_sym("lambda"))) {
       return true;
     } else {
-      return xa_fev_expr_has_lam_p(xa_fev_push_elems(e, rem));
+      return xa_fev_expr_has_lam_p(xa_air_l_rcc_push_all(e, rem));
     }
   }
 }
@@ -4026,16 +3993,6 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Bind parallel `let` results `(name . val)` onto alist `env`.
-// local
-[[nodiscard]] AlVal xa_fev_bind_pairs(auto ps, auto env) {
-  if (al_is_null(ps)) {
-    return env;
-  } else {
-    return xa_fev_bind_pairs(al_tail(ps), al_cons(al_head(ps), env));
-  }
-}
-
 /// Bind unannotated lambda parameter list `pnames` to `vals` on captured alist `env`, returning `'bad` on arity mismatch.
 // local
 [[nodiscard]] AlVal xa_fev_bind_cargs(auto pnames, auto vals, auto env) {
@@ -4232,7 +4189,7 @@ inline std::string al_string_downcase(std::string s) {
       if (al_is_null(td)) {
         return xa_fev_eval_seq(
           al_nth(int64_t{4}, fr),
-          al_if(al_truthy(is_st), [&]() { return nenv; }, [&]() { return xa_fev_bind_pairs(al_reverse(nd), al_nth(int64_t{5}, fr)); }),
+          al_if(al_truthy(is_st), [&]() { return nenv; }, [&]() { return xa_obj_wasm_bs(al_reverse(nd), al_nth(int64_t{5}, fr)); }),
           fn_map,
           fuel,
           mem,

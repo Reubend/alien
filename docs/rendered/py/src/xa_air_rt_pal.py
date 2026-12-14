@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 39 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 38 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -82,7 +82,6 @@ def xa_air_rt_pal_concat(groups):
     return reverse(xa_air_rt_pal_concat_rev(groups, None))
 
 # Extract k little-endian bytes from an unsigned 64-bit integer for static table emission.
-# local
 def xa_air_rt_pal_u64_bytes(v, k, acc):
     if (k <= 0):
         return reverse(acc)
@@ -91,7 +90,6 @@ def xa_air_rt_pal_u64_bytes(v, k, acc):
         return xa_air_rt_pal_u64_bytes(q, (k - 1), cons((v - (q * 256)), acc))
 
 # Flatten a list of 64-bit unsigned words into contiguous little-endian raw bytes.
-# local
 def xa_air_rt_pal_u64s_bytes(xs, acc):
     if (xs is None):
         return reverse(acc)
@@ -195,21 +193,12 @@ def xa_air_rt_pal_ext_names_loop(stk, acc):
             hd = str(head(f))
             ext_p = (al_bool((al_len(hd) >= 8)) and (al_equal(al_sub(hd, 0, 8), "call-ext") and pairp(tail(f))))
             nm = (None if (not al_truthy(ext_p)) else (nth(1, f) if stringp(nth(1, f)) else (nth(2, f) if (pairp(tail(tail(f))) and stringp(nth(2, f))) else None)))
-            acc2 = (cons(nm, acc) if (stringp(nm) and (xa_air_rt_pal_str_in_p(nm, acc) is None)) else acc)
+            acc2 = (cons(nm, acc) if (stringp(nm) and (xa_air_dual_str_mem_p(nm, acc) is None)) else acc)
             return xa_air_rt_pal_ext_names_loop(xa_rev_prepend(tail(f), rest), acc2)
         elif pairp(f):
             return xa_air_rt_pal_ext_names_loop(xa_rev_prepend(f, rest), acc)
         else:
             return xa_air_rt_pal_ext_names_loop(rest, acc)
-
-# Test whether string s occurs in the string list xs.
-def xa_air_rt_pal_str_in_p(s, xs):
-    if (xs is None):
-        return None
-    elif al_equal(s, head(xs)):
-        return True
-    else:
-        return xa_air_rt_pal_str_in_p(s, tail(xs))
 
 # Return the deduplicated libc/libSystem symbols the runtime itself imports (every PAL call-ext target): the
 # complete set of legitimate non-user external references of a relocatable object, also reserved from export-c.

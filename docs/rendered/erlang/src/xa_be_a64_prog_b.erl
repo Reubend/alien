@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 141 fns, 0 structs | 8 effectful]
+% [Alien pure view (erlang) | 138 fns, 0 structs | 8 effectful]
 -module(alien_mod).
--export([xa_be_a64_trampoline_ir/0, xa_be_a64_tramp_catch_only_ir/0, xa_be_a64_tramp_core_ir_shaken/5, xa_be_a64_trampoline_ir_shaken_ext/12, xa_be_a64_trampoline_ir_shaken/3, xa_be_a64_trampoline_ir_opts/1, xa_be_a64_init_syms_loop/3, xa_be_a64_init_bigs_loop/3, xa_be_a64_q_list_split/2, xa_be_a64_f64_two64/0, xa_be_a64_f64_ldexp/2, xa_be_a64_f64_scale_step/4, xa_be_a64_f64_to_bits/1, xa_be_a64_q_init_vec_loop/6, xa_be_a64_init_qvec_heap/6, xa_be_a64_q_init_vec_heap_loop/7, xa_be_a64_q_init_list_loop/6, xa_be_a64_init_qmap/5, xa_be_a64_init_qlist/5, xa_be_a64_init_qval/5, xa_be_a64_init_quotes_loop/4, xa_be_a64_init_program_core/6, xa_be_a64_init_program_ir/3, xa_be_a64_collect_bclo_flbls/3, xa_be_a64_merge_bclos_loop/3, xa_be_a64_merge_bclos/2, xa_be_a64_collect_lbls_into/2, xa_be_a64_extra_roots/3, xa_be_a64_unused_jit_cli_stubs/1, xa_be_a64_collect_sdefs_into/2, xa_be_a64_collect_chunks_lbls/2, xa_be_a64_finish_elf_from_user_opts/8, xa_be_a64_merge_top_fused/3, xa_be_a64_build_elf_from_air_opts/8, xa_be_a64_build_elf_from_cmod/2, xa_be_a64_cmod_with_tgt/1, xa_be_a64_build_elf_from_cmod_tgt/2, xa_be_a64_build_elf_from_air/5, xa_be_a64_compile_elf_packed/1, xa_be_a64_compile_elf_eval/1, xa_be_a64_jit_ext_tbl/2, xa_be_a64_jit_lookup_ext/2, xa_be_a64_jit_emit_mov64_onto/3, xa_be_a64_jit_add_veneer/5, xa_be_a64_jit_rewrite_code/7, xa_be_a64_jit_rewrite_data/4, xa_be_a64_emit_jit/4, xa_be_a64_data_quote/4, xa_be_a64_compile_jit_from_cmod/3, xa_be_a64_compile_jit/3, xa_be_a64_compile_jit_sandbox/4, xa_be_a64_xao_widen_ext_bcond/3, xa_be_a64_enc_text_xao_bcond_far/6, xa_be_a64_enc_text_xao_cbz_far/7, xa_be_a64_enc_text_xao_tbz_far/8, xa_be_a64_enc_text_xao_loop/6, xa_be_a64_enc_text_xao_chs/1, xa_be_a64_enc_text_xao/1, xa_be_a64_enc_text_xao_bin/1, xa_be_a64_enc_data_xao_loop/5, xa_be_a64_enc_data_xao/1, xa_be_a64_enc_data_xao_bin/1, xa_be_a64_tramp_save_regs/3, xa_be_a64_tramp_load_regs/3, xa_be_a64_tramp_reg_pairs/4, xa_be_a64_tramp_save_tc_loop/3, xa_be_a64_tramp_restore_tc_loop/3, xa_be_a64_tramp_tc_specs/0, xa_be_a64_tramp_init_gc_slots/3, xa_be_a64_tramp_marshal_args_cls/5, xa_be_a64_tramp_load_alien_args/3, xa_be_a64_tramp_marshal_ret/3, xa_be_a64_tramp_err_ret/3, xa_be_a64_tramp_sa_tc_onto/3, xa_be_a64_tramp_clear_err_onto/5, xa_be_a64_emit_c_tramp_core_lse_err_opt/9, xa_be_a64_emit_c_tramp_core_lse_err/8, xa_be_a64_emit_c_tramp_core_lse/7, xa_be_a64_leaf_sig_ok_2/4, xa_be_a64_leaf_sig_ok_p/3, xa_be_a64_leaf_fix_regs/3, xa_be_a64_leaf_stack_tail/1, xa_be_a64_leaf_strip_head/3, xa_be_a64_leaf_labels/4, xa_be_a64_leaf_cc_mask/1, xa_be_a64_leaf_read_p/3, xa_be_a64_leaf_reads_p/4, xa_be_a64_leaf_transfer/8, xa_be_a64_leaf_fpr_ok_p/1, xa_be_a64_leaf_fread_p/2, xa_be_a64_leaf_freads_p/3, xa_be_a64_leaf_ftransfer/9, xa_be_a64_leaf_mins/2, xa_be_a64_leaf_branch_pos/1, xa_be_a64_leaf_mir_ok_p/5, xa_be_a64_leaf_label/2, xa_be_a64_leaf_emit/7, xa_be_a64_leaf_strip_mv/2, xa_be_a64_leaf_strip_dbg/2, xa_be_a64_leaf_clone_fp/7, xa_be_a64_leaf_clone/6, xa_be_a64_leaf_check_args/4, xa_be_a64_leaf_tag_args/3, xa_be_a64_leaf_first_lbl/1, xa_be_a64_leaf_index/3, xa_be_a64_leaf_clone_try_tags/3, xa_be_a64_leaf_clone_try/3, xa_be_a64_leaf_tramp_td/5, xa_a64_media_leaf_ir/2]).
+-export([xa_be_a64_trampoline_ir/0, xa_be_a64_tramp_catch_only_ir/0, xa_be_a64_tramp_core_ir_shaken/5, xa_be_a64_trampoline_ir_shaken_ext/12, xa_be_a64_trampoline_ir_shaken/3, xa_be_a64_trampoline_ir_opts/1, xa_be_a64_init_syms_loop/3, xa_be_a64_init_bigs_loop/3, xa_be_a64_q_list_split/2, xa_be_a64_f64_two64/0, xa_be_a64_f64_ldexp/2, xa_be_a64_f64_scale_step/4, xa_be_a64_f64_to_bits/1, xa_be_a64_q_init_vec_loop/6, xa_be_a64_init_qvec_heap/6, xa_be_a64_q_init_vec_heap_loop/7, xa_be_a64_q_init_list_loop/6, xa_be_a64_init_qmap/5, xa_be_a64_init_qlist/5, xa_be_a64_init_qval/5, xa_be_a64_init_quotes_loop/4, xa_be_a64_init_program_core/6, xa_be_a64_init_program_ir/3, xa_be_a64_collect_bclo_flbls/3, xa_be_a64_merge_bclos_loop/3, xa_be_a64_merge_bclos/2, xa_be_a64_collect_lbls_into/2, xa_be_a64_extra_roots/3, xa_be_a64_unused_jit_cli_stubs/1, xa_be_a64_rt_data_keep_lbl_p/2, xa_be_a64_collect_chunks_lbls/2, xa_be_a64_add_bclo_flbls/3, xa_be_a64_finish_elf_from_user_opts/8, xa_be_a64_merge_top_fused/3, xa_be_a64_build_elf_from_air_opts/8, xa_be_a64_build_elf_from_cmod/2, xa_be_a64_cmod_with_tgt/1, xa_be_a64_build_elf_from_cmod_tgt/2, xa_be_a64_build_elf_from_air/5, xa_be_a64_compile_elf_packed/1, xa_be_a64_compile_elf_eval/1, xa_be_a64_jit_lookup_ext/2, xa_be_a64_jit_emit_mov64_onto/3, xa_be_a64_jit_add_veneer/5, xa_be_a64_jit_rewrite_code/7, xa_be_a64_jit_rewrite_data/4, xa_be_a64_emit_jit/4, xa_be_a64_data_quote/4, xa_be_a64_compile_jit_from_cmod/3, xa_be_a64_compile_jit/3, xa_be_a64_compile_jit_sandbox/4, xa_be_a64_xao_widen_ext_bcond/3, xa_be_a64_enc_text_xao_bcond_far/6, xa_be_a64_enc_text_xao_cbz_far/7, xa_be_a64_enc_text_xao_tbz_far/8, xa_be_a64_enc_text_xao_loop/6, xa_be_a64_enc_text_xao_chs/1, xa_be_a64_enc_text_xao/1, xa_be_a64_enc_text_xao_bin/1, xa_be_a64_enc_data_xao_loop/5, xa_be_a64_enc_data_xao/1, xa_be_a64_enc_data_xao_bin/1, xa_be_a64_tramp_save_regs/3, xa_be_a64_tramp_load_regs/3, xa_be_a64_tramp_reg_pairs/4, xa_be_a64_tramp_save_tc_loop/3, xa_be_a64_tramp_restore_tc_loop/3, xa_be_a64_tramp_tc_specs/0, xa_be_a64_tramp_init_gc_slots/3, xa_be_a64_tramp_marshal_args_cls/5, xa_be_a64_tramp_load_alien_args/3, xa_be_a64_tramp_marshal_ret/3, xa_be_a64_tramp_err_ret/3, xa_be_a64_tramp_sa_tc_onto/3, xa_be_a64_tramp_clear_err_onto/5, xa_be_a64_emit_c_tramp_core_lse_err_opt/9, xa_be_a64_emit_c_tramp_core_lse_err/8, xa_be_a64_emit_c_tramp_core_lse/7, xa_be_a64_leaf_sig_ok_2/4, xa_be_a64_leaf_sig_ok_p/3, xa_be_a64_leaf_fix_regs/3, xa_be_a64_leaf_stack_tail/1, xa_be_a64_leaf_strip_head/3, xa_be_a64_leaf_labels/4, xa_be_a64_leaf_cc_mask/1, xa_be_a64_leaf_read_p/3, xa_be_a64_leaf_reads_p/4, xa_be_a64_leaf_transfer/8, xa_be_a64_leaf_fpr_ok_p/1, xa_be_a64_leaf_fread_p/2, xa_be_a64_leaf_freads_p/3, xa_be_a64_leaf_ftransfer/9, xa_be_a64_leaf_mins/2, xa_be_a64_leaf_branch_pos/1, xa_be_a64_leaf_mir_ok_p/5, xa_be_a64_leaf_label/2, xa_be_a64_leaf_emit/7, xa_be_a64_leaf_strip_mv/2, xa_be_a64_leaf_strip_dbg/2, xa_be_a64_leaf_clone_fp/7, xa_be_a64_leaf_clone/6, xa_be_a64_leaf_check_args/4, xa_be_a64_leaf_tag_args/3, xa_be_a64_leaf_first_lbl/1, xa_be_a64_leaf_index/3, xa_be_a64_leaf_clone_try_tags/3, xa_be_a64_leaf_clone_try/3, xa_be_a64_leaf_tramp_td/5, xa_a64_media_leaf_ir/2]).
 
 %% Concatenate all hand-written AArch64 startup, GC, closure, thread, try/catch, and sandbox trampolines.
 xa_be_a64_trampoline_ir() ->
@@ -891,7 +891,6 @@ xa_be_a64_collect_udata_lbls(Udata, M) ->
     end.
 
 %% True when AArch64 runtime `.data` label `nm` must be retained for `live-lbls`.
-% local
 xa_be_a64_rt_data_keep_lbl_p(Nm, LiveLbls) ->
     case xa_sb_has_p(Nm, LiveLbls) of
         AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
@@ -1015,22 +1014,11 @@ xa_be_a64_standalone_jit_stubs_live(Alts, Fns, RefM, Seen, Acc) ->
             xa_be_a64_standalone_jit_stubs_live(al_cdr(Alts), Fns, RefM, Seen1, Next)
     end.
 
-%% Insert a chunk's string symbol definitions into a defined-label lookup set.
-xa_be_a64_collect_sdefs_into(Sdefs, Tbl) ->
-    case (Sdefs =:= nil orelse Sdefs =:= []) of
-        true -> Tbl;
-        false -> xa_be_a64_collect_sdefs_into(al_cdr(Sdefs), al_put(Tbl, al_car(al_car(Sdefs)), true))
-    end.
-
 %% Gather all string symbol definitions across a list of packed code chunks.
 xa_be_a64_collect_chunks_lbls(Chunks, Tbl) ->
     case (Chunks =:= nil orelse Chunks =:= []) of
         true -> Tbl;
-        false ->
-            xa_be_a64_collect_chunks_lbls(
-                al_cdr(Chunks),
-                xa_be_a64_collect_sdefs_into(al_nth(3, al_car(Chunks)), Tbl)
-            )
+        false -> xa_be_a64_collect_chunks_lbls(al_cdr(Chunks), xa_air_opt_sb_add_ps(al_nth(3, al_car(Chunks)), Tbl))
     end.
 
 %% Route original ABI entries to retained standalone alternatives using O(1) membership map `names-m` and `ref-m`.
@@ -1090,24 +1078,7 @@ xa_be_a64_unused_jit_cli_stubs_live_m(NamesM, RefM) ->
     Alts = xa_append_fast(xa_air_rt_standalone_jit_alts(), xa_air_rt_zero_stub_alts()),
     xa_be_a64_standalone_jit_stubs_live_m(Alts, NamesM, RefM, #{}, S2).
 
-%% Filter label list `ks` to those registered in builtin closure table `bclo-tbl`.
-% local
-xa_be_a64_bclo_filter(Ks, BcloTbl, Acc) ->
-    case (Ks =:= nil orelse Ks =:= []) of
-        true -> Acc;
-        false ->
-            xa_be_a64_bclo_filter(
-                al_cdr(Ks),
-                BcloTbl,
-                case al_truthy(xa_sb_has_p(al_car(Ks), BcloTbl)) of
-                    true -> al_cons(al_car(Ks), Acc);
-                    false -> Acc
-                end
-            )
-    end.
-
 %% Insert each builtin closure's target function label from `bclo-refs` via `bclo-tbl` into label map `m`.
-% local
 xa_be_a64_add_bclo_flbls(BcloRefs, BcloTbl, M) ->
     case (BcloRefs =:= nil orelse BcloRefs =:= []) of
         true -> M;
@@ -1141,7 +1112,7 @@ xa_be_a64_finish_elf_from_user_opts(UChunks, TopChunks, Cmod0c, UsesJitP, BcloRe
         true -> al_car(RtPr);
         false -> xa_air_mod_data(RtMod)
     end,
-    RtDm = xa_be_a64_build_data_map_loop(RtModData, #{}),
+    RtDm = xa_be_x64_build_data_map_loop(RtModData, #{}),
     Cmod0p = xa_air_preintern_data_loop(RtModData, Cmod0c),
     RtRes = case al_truthy(RawP) of
         true -> xa_be_a64_compile_full_rt_packed(al_nth(1, RtPr), al_nth(2, RtPr), RtFnLblMap, RtDm, Cmod0p);
@@ -1177,7 +1148,7 @@ xa_be_a64_finish_elf_from_user_opts(UChunks, TopChunks, Cmod0c, UsesJitP, BcloRe
             true -> xa_be_a64_merge_bclos(
                 BcloRefs0,
                 xa_be_a64_merge_bclos(
-                    xa_be_a64_bclo_filter(maps:keys(RtRefs0), BcloTbl, nil),
+                    xa_air_l_cwh_only_dm(maps:keys(RtRefs0), BcloTbl, nil),
                     xa_air_rt_bclo_refs_from_fn_lists(nil, RtModData, Modf, BcloTbl)
                 )
             );
@@ -1312,7 +1283,7 @@ xa_be_a64_finish_elf_from_user_opts(UChunks, TopChunks, Cmod0c, UsesJitP, BcloRe
             RtData0 = xa_be_a64_rt_data_for_opts(BcloRefsF, nil),
             DefLbls = begin
                 _Th1_1 = al_put(#{}, "xa_bss_base", true),
-                _Th2_1 = xa_be_a64_collect_sdefs_into(al_nth(3, PfxChunk), _Th1_1),
+                _Th2_1 = xa_air_opt_sb_add_ps(al_nth(3, PfxChunk), _Th1_1),
                 _Th3_1 = xa_be_a64_collect_chunks_lbls(RtChunks, _Th2_1),
                 xa_be_a64_collect_lbls_into(RtData0, _Th3_1)
             end,
@@ -1575,7 +1546,7 @@ xa_be_a64_build_elf_from_cmod_tgt(Cmod0, Prof) ->
             end,
             Hmod = xa_obj_add_fn_attr_mod(Hmod0, "tgt-a64"),
             ModData = xa_air_mod_data(Hmod),
-            DataMap = xa_be_a64_build_data_map_loop(ModData, #{}),
+            DataMap = xa_be_x64_build_data_map_loop(ModData, #{}),
             O0P = (Prof =:= o0),
             ProfReal = case al_truthy(O0P) of
                 true -> nil;
@@ -1686,15 +1657,6 @@ xa_be_a64_compile_elf_eval(Forms) ->
         ),
         nil
     ).
-
-%% Build a fast lookup map from host runtime symbol names to absolute 64-bit addresses for JIT linking.
-xa_be_a64_jit_ext_tbl(Symalist, Tbl) ->
-    case (Symalist =:= nil orelse Symalist =:= []) of
-        true -> Tbl;
-        false ->
-            Ent = al_car(Symalist),
-            xa_be_a64_jit_ext_tbl(al_cdr(Symalist), al_put(Tbl, al_car(Ent), al_cdr(Ent)))
-    end.
 
 %% Look up an external host runtime symbol address in `ext-tbl`, erroring if unresolved.
 xa_be_a64_jit_lookup_ext(Sym, ExtTbl) ->
@@ -1871,7 +1833,7 @@ xa_be_a64_data_quote(Kind, Lbl, Payload, Cm) ->
     case ((Kind =:= "vec") orelse
         ((Kind =:= "f64") andalso
             is_float(Payload) andalso
-            al_null(xa_be_a64_float_special_bits(al_str(Payload))))) of
+            al_null(xa_be_x64_float_special_bits(al_str(Payload))))) of
         true ->
             Hit = xa_cmod_quote_lbl_get(Lbl, Payload, Cm),
             case (Hit =:= nil orelse Hit =:= []) of
@@ -1891,7 +1853,7 @@ xa_be_a64_compile_jit_from_cmod(Cmod0, Symalist, Jitvbase) ->
         false -> al_cdr(Lr)
     end,
     ModData = xa_air_mod_data(Hmod),
-    DataMap = xa_be_a64_build_data_map_loop(ModData, #{}),
+    DataMap = xa_be_x64_build_data_map_loop(ModData, #{}),
     Sb = xa_cmod_sandbox_p(Cmod0),
     Lmod = case al_truthy(Sb) of
         true -> xa_air_opt_verify_hmod(true, Hmod);
@@ -1928,9 +1890,9 @@ xa_be_a64_compile_jit_from_cmod(Cmod0, Symalist, Jitvbase) ->
     Ipr = xa_be_a64_init_program_ir_as("xa_init_program", nil, Cmod0c, TopFn, FnLblMap),
     Modf = al_car(Ipr),
     InitIr = al_cdr(Ipr),
-    CodeForms = lists:reverse(xa_be_a64_flatten_irs(TopIrs, xa_rev_prepend(InitIr, xa_be_a64_flatten_irs(UIrs, nil)))),
+    CodeForms = lists:reverse(xa_air_rt_pal_concat_rev(TopIrs, xa_rev_prepend(InitIr, xa_air_rt_pal_concat_rev(UIrs, nil)))),
     Udata = xa_be_a64_x86data_to_a64_loop(xa_build_user_data(Modf), nil),
-    ExtTbl = xa_be_a64_jit_ext_tbl(Symalist, #{}),
+    ExtTbl = xa_o2_fwd_alist_to_map(Symalist, #{}),
     xa_be_a64_emit_jit(CodeForms, Udata, ExtTbl, Jitvbase).
 
 %% Compile raw Alien AST forms (with macro/std expansion and type inference) into an in-process AArch64 JIT image.

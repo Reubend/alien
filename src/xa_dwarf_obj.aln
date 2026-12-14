@@ -115,7 +115,7 @@
   (let ((sp (xa-dwo-split-xdbg-locals (xa-obj-b-locals bundle) nil (map))))
     (if (fx= (map-len (cdr sp)) 0)
       (cons bundle (cdr sp))
-      (cons (xa-dwo-set-nth bundle 12 (car sp) 0 nil) (cdr sp)))))
+      (cons (xa-be-leaf-md-set-nth bundle 12 (car sp) 0 nil) (cdr sp)))))
 
 ;; Parameter DIEs with `DW_FORM_strp` and optional `.debug_loc` / `.debug_str` relocations (`elf-rel` true for
 ;; ELF64/COFF, nil for Mach-O 64): returns `#(bytes st1 rels1)`.
@@ -497,11 +497,11 @@
 ;; header table and point the header at it.
 (def xa-dwo-assemble (ehdr secs0)
   (let* ((names (xa-dw-shstrtab secs0 0 nil nil))
-         (secs1 (xa-dwo-set-nth secs0 8 (xa-dw-set-data (nth 8 secs0) (car names)) 0 nil))
+         (secs1 (xa-be-leaf-md-set-nth secs0 8 (xa-dw-set-data (nth 8 secs0) (car names)) 0 nil))
          (pl (xa-dw-place secs1 64 nil nil))
          (data (nth 2 (cdr pl)))
          (bss (nth 3 (cdr pl)))
-         (secs2 (xa-dwo-set-nth (cdr pl) 3
+         (secs2 (xa-be-leaf-md-set-nth (cdr pl) 3
                   (xa-dw-sec (at bss 0) (at bss 1) (at bss 2) (at bss 3) (fx+ (at data 4) (at data 5)) (at bss 5) (at bss 6)
                     (at bss 7) (at bss 8) (at bss 9) nil)
                   0 nil))
@@ -509,10 +509,6 @@
          (pad (xa-dw-pad endpos 8))
          (shoff (fx+ endpos (string-length pad))))
     (xa-dw-join (list (xa-dw-patch-ehdr-n ehdr shoff (length secs2) 8) (car pl) pad (xa-dw-shdrs secs2 (cdr names) nil)))))
-
-;; List `xs` with element `n` replaced by `v`.
-(def xa-dwo-set-nth (xs n v i acc)
-  (if (null xs) (reverse acc) (xa-dwo-set-nth (cdr xs) n v (fx+ i 1) (cons (if (fx= i n) v (car xs)) acc))))
 
 ;; ELF header bytes with e_shoff, e_shnum and e_shstrndx replaced (e_shentsize kept).
 (def xa-dw-patch-ehdr-n (h shoff shnum shstrndx)
@@ -824,10 +820,6 @@
        (xa-dwo-m-shift-bss-syms (cdr sym-list) delta
          (cons (if in-bss (list (nth 0 s) nty nsec (nth 3 s) (fx+ (nth 4 s) delta)) s) acc))))))
 
-;; Drop the first `k` elements of list `xs`.
-(def xa-dwo-m-drop (xs k)
-  (if (or (fx<= k 0) (null xs)) xs (xa-dwo-m-drop (cdr xs) (fx- k 1))))
-
 ;; Convert parsed `#(name n_type n_sect n_desc n_value)` records to `(name n_type n_sect n_desc n_value)` for
 ;; `xa-macho-build-strtab`, applying local symbol renames from `rmap` without changing any index.
 (def xa-dwo-m-syms-to-list (syms i rmap acc)
@@ -1037,7 +1029,7 @@
                   (append (at disp 3) (list "<alien-runtime>")) (at disp 0) (at disp 2) rel1))
            (n-anc (if (pairp sym-info) (fx- n-loc (xa-list-len (car sym-info))) -1))
            (rmap (if (and (pairp sym-info) (fx>= n-anc 0))
-                   (xa-dwo-m-rename-map (car sym-info) (xa-dwo-m-drop syms n-anc) n-anc 0 (xa-dwo-rec-map fs (map))
+                   (xa-dwo-m-rename-map (car sym-info) (xa-obj-bss-drop syms n-anc) n-anc 0 (xa-dwo-rec-map fs (map))
                      (xa-dwo-m-sym-name-set syms (map)) (map))
                    (map)))
            (sym-list (xa-dwo-m-syms-to-list syms 0 rmap nil))

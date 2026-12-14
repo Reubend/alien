@@ -3226,7 +3226,7 @@ template <typename V = AlVal>
     const auto l_cr = al_fx_sub(al_at_c<12>(pv), al_at_c<11>(pv));
     const auto ute_raw = al_bytes_u32_at(raw, al_fx_sub(hdr, int64_t{4}));
     const auto ute = al_if((ute_raw == int64_t{4294967295LL}), [&]() { return nullptr; }, [&]() { return ute_raw; });
-    const auto nsyms = xal_count_syms_bin(raw, al_at_c<12>(pv), al_at_c<13>(pv), int64_t{0});
+    const auto nsyms = al_if((al_at(pv, last) == n), [&]() { return xal_count_syms_bin(raw, al_at_c<12>(pv), al_at_c<13>(pv), int64_t{0}); }, [&]() { return int64_t{-1}; });
     const auto sec_lens = std::vector<AlVal>{l_tb, l_gb, l_mb, l_cb};
     if (!((flags & int64_t{-32}) == int64_t{0})) {
       throw std::runtime_error(al_str("Malformed XAO7 flags"));
@@ -4430,10 +4430,11 @@ template <typename V = AlVal>
   }
 }
 
-/// Extract all external defined (`N_SECT | N_EXT`, non-stab, non-private-ext) symbol names from a Mach-O 64-bit symtab.
+/// Extract all external defined (`N_SECT | N_EXT`, non-stab, non-private-ext) symbol names from a Mach-O 64-bit symtab,
+/// deduplicating `strx` offsets and bounding total extracted bytes to O(N) so hostile overlapping strtab bombs cannot OOM.
 // local
-[[nodiscard]] XalStrList xal_macho_collect_ext_syms(std::string bs, int64_t symoff, int64_t i, int64_t nsyms, int64_t stroff, int64_t strlim, int64_t n, XalStrList acc) {
-  if (i >= nsyms) {
+[[nodiscard]] XalStrList xal_macho_collect_ext_syms(std::string bs, int64_t symoff, int64_t i, int64_t nsyms, int64_t stroff, int64_t strlim, int64_t n, std::unordered_map<int64_t, bool> seen, int64_t rem, XalStrList acc) {
+  if ((i >= nsyms) || (rem <= int64_t{0})) {
     return acc;
   } else {
     const auto eoff = al_fx_add(symoff, al_fx_mul(i, int64_t{16}));
@@ -4442,21 +4443,41 @@ template <typename V = AlVal>
     } else {
       const auto strx = xal_u32_le(bs, eoff);
       const auto ntype = al_at(bs, al_fx_add(eoff, int64_t{4}));
-      if ((ntype == int64_t{15}) && (strx > int64_t{0}) && (al_fx_add(stroff, strx) < strlim)) {
+      if ((ntype == int64_t{15}) &&
+        (strx > int64_t{0}) &&
+        (!(al_has(seen, strx))) &&
+        (al_fx_add(stroff, strx) < strlim)) {
         const auto s0 = al_fx_add(stroff, strx);
         const auto nul = bytes_find_byte_in(bs, s0, strlim, int64_t{0});
         const auto s1 = al_if((nul >= s0), [&]() { return nul; }, [&]() { return strlim; });
-        const auto nm = al_sub(bs, s0, s1);
-        return xal_macho_collect_ext_syms(
-          bs,
-          symoff,
-          al_fx_add(i, int64_t{1}),
-          nsyms,
-          stroff,
-          strlim,
-          n,
-          al_if((al_len(nm) > int64_t{0}), [&]() { return al_cons(nm, acc); }, [&]() { return acc; })
-        );
+        const auto slen = al_fx_sub(s1, s0);
+        if ((slen <= int64_t{0}) || (slen > rem)) {
+          return xal_macho_collect_ext_syms(
+            bs,
+            symoff,
+            al_fx_add(i, int64_t{1}),
+            nsyms,
+            stroff,
+            strlim,
+            n,
+            al_put(seen, strx, true),
+            ((slen > rem) ? int64_t{0} : rem),
+            acc
+          );
+        } else {
+          return xal_macho_collect_ext_syms(
+            bs,
+            symoff,
+            al_fx_add(i, int64_t{1}),
+            nsyms,
+            stroff,
+            strlim,
+            n,
+            al_put(seen, strx, true),
+            al_fx_sub(rem, slen),
+            al_cons(al_sub(bs, s0, s1), acc)
+          );
+        }
       } else {
         return xal_macho_collect_ext_syms(
           bs,
@@ -4466,6 +4487,8 @@ template <typename V = AlVal>
           stroff,
           strlim,
           n,
+          seen,
+          rem,
           acc
         );
       }
@@ -4521,6 +4544,8 @@ template <typename V = AlVal>
           stroff,
           strlim,
           n,
+          {},
+          al_fx_add(al_fx_mul(n, int64_t{2}), int64_t{65536}),
           {}
         )
       ),

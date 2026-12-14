@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 202 fns, 0 structs | 22 effectful]
+// [Alien pure view (ts) | 194 fns, 0 structs | 22 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -291,8 +291,8 @@ function xaObjRtRootsForOpts(cmod: unknown, libP: unknown, hasFfiP: unknown, exa
  * imports (PAL call-ext targets) plus the user's extern-c C symbols.
  */
 export function xaObjAllowedExts(exts: unknown): unknown {
-  const m0 = xaObjStrSetLoop(xaAirRtPalImportNames(), new Map());
-  return xaObjStrSetLoop(xaObjExternCSyms(exts, null), m0);
+  const m0 = xaObjX64StrSet(xaAirRtPalImportNames(), new Map());
+  return xaObjX64StrSet(xaObjExternCSyms(exts, null), m0);
 }
 
 /**
@@ -302,18 +302,9 @@ export function xaObjAllowedExts(exts: unknown): unknown {
 export function xaObjAllowedExtsTd(exts: unknown, td: unknown): unknown {
   const m = xaObjAllowedExts(exts);
   if (((!(td === null)) && al_truthy(xaAirRtTargetWindowsP(td)))) {
-    return xaObjStrSetLoop(cons("GetLastError", cons("SetLastError", xaAirRtPalWinImportNames())), m);
+    return xaObjX64StrSet(cons("GetLastError", cons("SetLastError", xaAirRtPalWinImportNames())), m);
   } else {
     return m;
-  }
-}
-
-/** Insert every string of xs into map m as a key mapped to t. */
-export function xaObjStrSetLoop(xs: unknown, m: unknown): unknown {
-  if ((xs === null)) {
-    return m;
-  } else {
-    return xaObjStrSetLoop(tail(xs), mapPut(m, head(xs), true));
   }
 }
 
@@ -393,15 +384,6 @@ export function xaObjA64CheckDupLabels(forms: unknown, watch: unknown, seen: unk
     } else {
       return xaObjA64CheckDupLabels(tail(forms), watch, seen);
     }
-  }
-}
-
-/** Insert the car of every (label . offset) pair (relocated .bss buffers) into map m as a key mapped to t. */
-export function xaObjPairKeySet(pairs: unknown, m: unknown): unknown {
-  if ((pairs === null)) {
-    return m;
-  } else {
-    return xaObjPairKeySet(tail(pairs), mapPut(m, head(head(pairs)), true));
   }
 }
 
@@ -1337,16 +1319,6 @@ function xaObjX64SdefsCheckDup(sdefs: unknown, watch: unknown, seen: unknown): u
   }
 }
 
-/** Insert all labels defined in template `sdefs` (`(lbl . off)`) into defined-label map `m`. */
-// local
-function xaObjX64SdefsAddDefs(sdefs: unknown, m: unknown): unknown {
-  if ((sdefs === null)) {
-    return m;
-  } else {
-    return xaObjX64SdefsAddDefs(tail(sdefs), mapPut(m, head(head(sdefs)), true));
-  }
-}
-
 /** Emit compact forwarding stubs using O(1) kept-name membership map `kept-m`. */
 // local
 function xaObjX64CompactStubsLiveM(alts: unknown, keptM: unknown, refM: unknown, seen: unknown, acc: unknown): unknown {
@@ -1522,17 +1494,6 @@ function xaObjX64CompileRtHybrid(tgtDesc: unknown, uRefs0: unknown, extraRoots: 
   const tmplBclos = xaAirRtBcloRefsFromFnLists(rtBcloLists, rtModData, cmod0, bcloTbl);
   const bcloRefs1 = xaAirM4bMergeBclos(bcloRefs0, xaAirM4bMergeBclos(tmplBclos, liveBclos));
   return [head(rr), tail(rr), bcloRefs1, keptM, rtPos, rtSdefs, rtCacc, liveFns];
-}
-
-/** Insert each builtin closure's target function label from `bclo-refs` via `bclo-tbl` into label map `m`. */
-// local
-function xaObjAddBcloFlbls(bcloRefs: unknown, bcloTbl: unknown, m: unknown): unknown {
-  if ((bcloRefs === null)) {
-    return m;
-  } else {
-    const ent = xaSbGetVal(head(bcloRefs), bcloTbl);
-    return xaObjAddBcloFlbls(tail(bcloRefs), bcloTbl, (pairp(ent) ? xaSbPut(head(ent), true, m) : m));
-  }
 }
 
 /** Build shaken x86-64 object trampolines (omitting dead GC, tail-guard, call_clo_vec, try/unwind, clone, sandbox, HW leaves). */
@@ -1746,7 +1707,7 @@ function xaObjFinishX64Tmpl(cmod0: unknown, topFn: unknown, libP: unknown, libPf
     const __th_6 = xaObjX64CollectRefLbls(initIr, __th_5);
     const __th_7 = xaObjX64IrsCollectRefLbls(rtIrs, __th_6);
     const __th_8 = xaObjX64IrsCollectRefLbls(uIrs, __th_7);
-    return xaObjAddBcloFlbls(bcloRefs, bcloTbl, __th_8);
+    return xaBeA64AddBcloFlbls(bcloRefs, bcloTbl, __th_8);
   })();
   const udata0 = xaBuildUserDataShakenFns(modf, codeRefs, keptFns, keptFlbls);
   const udata = (al_truthy(saP) ? xaAppendFast(udata0, xaObjX64SaAnchorData()) : udata0);
@@ -1777,20 +1738,23 @@ function xaObjFinishX64Tmpl(cmod0: unknown, topFn: unknown, libP: unknown, libPf
   const rtSplit = xaRtBssSplit(xaAppendFast(rtBase, rtPal), 0n, 49n);
   const rtBssLabels = tail(tail(rtSplit));
   const ndata = xaNormInsts(xaAppendFast(head(rtSplit), udata));
-  const watch = xaObjStrSetLoop((al_truthy(libP) ? xaObjLifeNamesOpt(libPfx, ebP) : ["main"]), xaObjStrSetLoop(xaObjExportCSyms(exps, null), new Map()));
+  const watch = xaObjX64StrSet(
+    (al_truthy(libP) ? xaObjLifeNamesOpt(libPfx, ebP) : ["main"]),
+    xaObjX64StrSet(xaObjExportCSyms(exps, null), new Map())
+  );
   const _dup = xaObjX64SdefsCheckDup(rtSdefs, watch, xaObjX64CheckDupLabels(ndata, watch, xaObjX64CheckDupLabels(ncode, watch, new Map())));
   const defM = (() => {
     const __th_1 = mapPut(new Map(), "xa_bss_base", true);
     const __th_2 = xaRtBssBindLabels(rtBssLabels, 0n, __th_1);
     const __th_3 = xaObjX64CollectDefs(ncode, __th_2);
     const __th_4 = xaObjX64CollectDefs(ndata, __th_3);
-    return xaObjX64SdefsAddDefs(rtSdefs, __th_4);
+    return xaAirOptSbAddPs(rtSdefs, __th_4);
   })();
   const _xcol = xaObjCheckExternCollisions(exts, defM);
   const extSyms0 = xaObjX64CollectExts(ncode, defM, new Map(), null);
   const extSyms = xaAppendFast(
     extSyms0,
-    xaObjX64CaccCollectExts(reverse(rtCacc), defM, xaObjStrSetLoop(extSyms0, new Map()), null)
+    xaObjX64CaccCollectExts(reverse(rtCacc), defM, xaObjX64StrSet(extSyms0, new Map()), null)
   );
   const _xchk = xaObjCheckExts(extSyms, xaObjAllowedExtsTd(exts, tgtDesc));
   const expCsyms = xaObjExportCSyms(exps, null);
@@ -1968,7 +1932,7 @@ export function xaObjFinishX64(cmod0: unknown, lmod: unknown, topFn: unknown, fn
             const __th_6 = xaObjX64CollectRefLbls(initIr, __th_5);
             const __th_7 = xaObjX64IrsCollectRefLbls(rtIrs, __th_6);
             const __th_8 = xaObjX64IrsCollectRefLbls(uIrs, __th_7);
-            return xaObjAddBcloFlbls(bcloRefs, bcloTbl, __th_8);
+            return xaBeA64AddBcloFlbls(bcloRefs, bcloTbl, __th_8);
           })()
           : null
       );
@@ -1987,7 +1951,7 @@ export function xaObjFinishX64(cmod0: unknown, lmod: unknown, topFn: unknown, fn
         const __th_6 = xaObjX64CollectRefLbls(initIr, __th_5);
         const __th_7 = xaObjX64IrsCollectRefLbls(rtIrs, __th_6);
         const __th_8 = xaObjX64IrsCollectRefLbls(uIrs, __th_7);
-        return xaObjAddBcloFlbls(bcloRefs, bcloTbl, __th_8);
+        return xaBeA64AddBcloFlbls(bcloRefs, bcloTbl, __th_8);
       })();
       const rtFns = xaAirModFuncs(rtMod);
       const trampBase = xaObjX64TrampsShaken(tcR15P, androidP, win64P, (al_truthy(libP) ? libP : hasFfi), usesJitP, xaObjA64HasFnP(rtFns, "rt_gc_run"), xaRtFfiBmi2NeededPFns(rtFns), preRefs, tail(pswap));
@@ -2029,7 +1993,10 @@ export function xaObjFinishX64(cmod0: unknown, lmod: unknown, topFn: unknown, fn
       const rtSplit = xaRtBssSplit(xaAppendFast(xaAppendFast(rtBase, rtPal), udata), 0n, 49n);
       const rtBssLabels = tail(tail(rtSplit));
       const ndata = xaNormInsts(head(rtSplit));
-      const watch = xaObjStrSetLoop((al_truthy(libP) ? xaObjLifeNamesOpt(libPfx, ebP) : ["main"]), xaObjStrSetLoop(xaObjExportCSyms(exps, null), new Map()));
+      const watch = xaObjX64StrSet(
+        (al_truthy(libP) ? xaObjLifeNamesOpt(libPfx, ebP) : ["main"]),
+        xaObjX64StrSet(xaObjExportCSyms(exps, null), new Map())
+      );
       const _dup = xaObjX64CheckDupLabels(ndata, watch, xaObjX64CheckDupLabels(ncode, watch, new Map()));
       const defM = (() => {
         const __th_1 = mapPut(new Map(), "xa_bss_base", true);
@@ -2163,17 +2130,6 @@ function xaObjA64ParRtChunk(task: unknown): unknown {
   return [tail(rr), head(rr)];
 }
 
-/** Build vector of fused AArch64 runtime worker tasks from round-robin buckets `bmap`. */
-// local
-function xaObjA64BuildRtTasks(bmap: unknown, k: unknown, nworkers: unknown, id0: unknown, idStep: unknown, tgtDesc: unknown, sigs: unknown, rtLblMap: unknown, rtDm: unknown, cmodw: unknown, acc: unknown): unknown {
-  if ((k >= nworkers)) {
-    return xaAirListToVec(reverse(acc));
-  } else {
-    const task = [(id0 + ((k + 1n) * idStep)), reverse(xaSbGetVal(k, bmap)), tgtDesc, sigs, rtLblMap, rtDm, cmodw];
-    return xaObjA64BuildRtTasks(bmap, al_wrap((k + 1n)), nworkers, id0, idStep, tgtDesc, sigs, rtLblMap, rtDm, cmodw, cons(task, acc));
-  }
-}
-
 /** Merge parallel AArch64 runtime IR chunks and cmod intern pools in deterministic worker order. */
 // local
 function xaObjA64MergeRtRes(resVec: unknown, idx: unknown, n: unknown, cmod: unknown, newId: unknown, irsAcc: unknown, syms: unknown, symord: unknown, strs: unknown, strord: unknown, bigs: unknown, bigord: unknown, quos: unknown, data: unknown): unknown {
@@ -2201,7 +2157,7 @@ function xaObjA64CompileRtRforms(rforms: unknown, tgtDesc: unknown, sigs: unknow
     const id0 = xaCmodXcmid(cmod);
     const idStep = 10000000n;
     const bmap = xaAirRrDealLoop(rforms, 0n, nworkers, new Map());
-    const tasks = xaObjA64BuildRtTasks(bmap, 0n, nworkers, id0, idStep, tgtDesc, sigs, rtLblMap, rtDm, cmod, null);
+    const tasks = xaAirRrBuildChunksLoop(bmap, 0n, nworkers, id0, idStep, tgtDesc, sigs, rtLblMap, rtDm, cmod, null);
     const resVec = pmapVec(xaObjA64ParRtChunk, tasks);
     const newId = (id0 + ((nworkers + 1n) * idStep));
     return xaObjA64MergeRtRes(resVec, 0n, nworkers, cmod, newId, null, xaCmodXcmsyms(cmod), xaCmodXcmsymord(cmod), xaCmodXcmstrs(cmod), xaCmodXcmstrord(cmod), xaCmodXcmbigs(cmod), xaCmodXcmbigord(cmod), xaCmodXcmquos(cmod), xaCmodXcmdata(cmod));
@@ -2231,16 +2187,6 @@ function xaObjA64CompactStubsLiveM(alts: unknown, namesM: unknown, refM: unknown
     const next = (al_truthy(emitP) ? cons([sym("lbl"), orig], cons([sym("b"), alt], acc)) : acc);
     const seen1 = (al_truthy(emitP) ? xaSbPut(orig, true, seen) : seen);
     return xaObjA64CompactStubsLiveM(tail(alts), namesM, refM, seen1, next);
-  }
-}
-
-/** Filter label list `ks` to those registered in `bclo-tbl`. */
-// local
-function xaObjA64BcloFilter(ks: unknown, bcloTbl: unknown, acc: unknown): unknown {
-  if ((ks === null)) {
-    return acc;
-  } else {
-    return xaObjA64BcloFilter(tail(ks), bcloTbl, (al_truthy(xaSbHasP(head(ks), bcloTbl)) ? cons(head(ks), acc) : acc));
   }
 }
 
@@ -2342,7 +2288,7 @@ export function xaObjA64BuildIr(cmod0: unknown, lmod: unknown, topFn: unknown, f
     const rtSigs = nth(2n, raw);
     const rtLblMap = nth(3n, raw);
     const rtNamesM = xaAirRtRformNamesMap(rtRforms0, new Map());
-    const rtDm = xaBeA64BuildDataMapLoop(rtModData, new Map());
+    const rtDm = xaBeX64BuildDataMapLoop(rtModData, new Map());
     const cmod2p = xaAirPreinternDataLoop(rtModData, cmod2);
     const pswap = xaObjA64ApplePthreadSwapRforms((al_truthy(appleP) ? appleP : xaTgtAndroidP(tgtDesc)), rtRforms0, rtNamesM);
     const rr = xaObjA64CompileRtRforms(head(pswap), tgtDesc, rtSigs, rtLblMap, rtDm, cmod2p, raTgt);
@@ -2362,7 +2308,7 @@ export function xaObjA64BuildIr(cmod0: unknown, lmod: unknown, topFn: unknown, f
         : xaBeA64MergeBclos(
           bcloRefs0,
           xaBeA64MergeBclos(
-            xaObjA64BcloFilter(mapKeys(tRefs), bcloTbl, null),
+            xaAirLCwhOnlyDm(mapKeys(tRefs), bcloTbl, null),
             xaAirRtBcloRefsFromFnLists(null, rtModData, modf, bcloTbl)
           )
         )
@@ -2376,7 +2322,7 @@ export function xaObjA64BuildIr(cmod0: unknown, lmod: unknown, topFn: unknown, f
           const __th_3 = xaObjA64CollectRefLbls(expIr, __th_2);
           const __th_4 = xaObjA64CollectRefLbls(cbIr, __th_3);
           const __th_5 = xaObjA64CollectRefLbls(initIr, __th_4);
-          return xaObjAddBcloFlbls(bcloRefs, bcloTbl, __th_5);
+          return xaBeA64AddBcloFlbls(bcloRefs, bcloTbl, __th_5);
         })()
     );
     const udata0 = xaBeA64X86dataToA64Loop(xaBuildUserDataShakenFns(modf, codeRefs, keptFns, keptFlbls), null);
@@ -2440,9 +2386,9 @@ export function xaObjA64BuildIr(cmod0: unknown, lmod: unknown, topFn: unknown, f
         ? xaAppendFast(xaObjLifeNamesOpt(libPfx, ebP), expCsyms)
         : cons("main", expCsyms)
     );
-    const watch = xaObjStrSetLoop(gdefs, new Map());
+    const watch = xaObjX64StrSet(gdefs, new Map());
     const _dup = xaObjA64CheckDupLabels(dataAll, watch, xaObjA64CheckDupLabels(codeAll, watch, new Map()));
-    const _xcol = xaObjCheckExternCollisions(exts, xaObjA64LabelSet(dataAll, xaObjA64LabelSet(codeAll, xaObjPairKeySet(tail(tail(rtSplit)), new Map()))));
+    const _xcol = xaObjCheckExternCollisions(exts, xaObjA64LabelSet(dataAll, xaObjA64LabelSet(codeAll, xaAirOptSbAddPs(tail(tail(rtSplit)), new Map()))));
     return [codeAll, dataAll, head(tail(rtSplit)), gdefs, tail(tail(rtSplit)), xaCmodXcmdbg(modf)];
   }
 }
@@ -3660,15 +3606,6 @@ export function xaMpmReject(why: unknown): unknown {
   throw new Error(("NOT_PRIVATE_MODULE: " + why));
 }
 
-/** Lowercase head name of a list form, or "" for anything that is not a pair headed by a non-nil symbol. */
-export function xaMpmHead(f: unknown): unknown {
-  if ((pairp(f) && symbolp(head(f)) && (!(head(f) === null)))) {
-    return stringDowncase(al_str(head(f)));
-  } else {
-    return "";
-  }
-}
-
 /**
  * Split a module body into `(headers . rest)`: `(import ...)` / `(export ...)` clauses and every other form, both in
  * source order; a nested `(module ...)` is rejected.
@@ -3680,7 +3617,7 @@ export function xaMpmSplitBody(body: unknown, hdrs: unknown, rest: unknown): unk
     return xaMpmReject("module body is not a proper list");
   } else {
     const f = head(body);
-    const hn = xaMpmHead(f);
+    const hn = xaMpatHn(f);
     if (al_equal(hn, "module")) {
       return xaMpmReject("nested (module ...) form");
     } else if ((al_equal(hn, "import") || al_equal(hn, "export"))) {
@@ -3697,7 +3634,7 @@ export function xaMpmMacroNames(forms: unknown, acc: unknown): unknown {
     return acc;
   } else {
     const f = head(forms);
-    if ((al_equal(xaMpmHead(f), "defmacro") &&
+    if ((al_equal(xaMpatHn(f), "defmacro") &&
       pairp(tail(f)) &&
       symbolp(nth(1n, f)) &&
       (!(nth(1n, f) === null)))) {
@@ -3735,8 +3672,8 @@ export function xaMpmChkHeaders(hdrs: unknown, mset: unknown): unknown {
     return true;
   } else {
     const f = head(hdrs);
-    const hn = xaMpmHead(f);
-    if ((xaProperListP(f) === null)) {
+    const hn = xaMpatHn(f);
+    if ((xaAsmProperListP(f) === null)) {
       return xaMpmReject(("malformed (" + (hn + " ...) clause")));
     } else if (al_equal(hn, "export")) {
       const _c = xaMpmChkExportSyms(tail(f), mset);
@@ -3755,7 +3692,7 @@ export function xaMpmExportSet(hdrs: unknown, acc: unknown): unknown {
     return acc;
   } else {
     const f = head(hdrs);
-    if (al_equal(xaMpmHead(f), "export")) {
+    if (al_equal(xaMpatHn(f), "export")) {
       return xaMpmExportSet(tail(hdrs), xaMpmPutSyms(tail(f), acc));
     } else {
       return xaMpmExportSet(tail(hdrs), acc);
@@ -3802,7 +3739,7 @@ export function xaMpmChkNoDecls(forms: unknown): unknown {
   if ((forms === null)) {
     return true;
   } else {
-    const hn = xaMpmHead(head(forms));
+    const hn = xaMpatHn(head(forms));
     if ((al_equal(hn, "module") || al_equal(hn, "import") || al_equal(hn, "export"))) {
       return xaMpmReject(("macro expansion emitted (" + (hn + " ...)")));
     } else {
@@ -4024,7 +3961,7 @@ export function xaMpmUnwrap(what: unknown, r: unknown): unknown {
 
 /** Validate one module form's shape (proper list, valid module name); `what` names it in the rejection. */
 export function xaMpmChkModShape(f: unknown, what: unknown): unknown {
-  if (((!(al_equal(xaMpmHead(f), "module"))) || (xaProperListP(f) === null))) {
+  if (((!(al_equal(xaMpatHn(f), "module"))) || (xaAsmProperListP(f) === null))) {
     return xaMpmReject((what + " must be a (module ...) form"));
   } else if (((pairp(tail(f)) === null) ||
     (symbolp(nth(1n, f)) === null) ||
@@ -4065,15 +4002,6 @@ export function xaMpmButlast(xs: unknown, acc: unknown): unknown {
   }
 }
 
-/** Last element of a non-empty proper list. */
-export function xaMpmLast(xs: unknown): unknown {
-  if ((tail(xs) === null)) {
-    return head(xs);
-  } else {
-    return xaMpmLast(tail(xs));
-  }
-}
-
 /**
  * Expand only the private `defmacro`s of the last module of `(dep_1 ... dep_k target)` while keeping its
  * `(module M (import ...) (export ...) ...)` wrapper, so a library module can be pre-expanded and cached
@@ -4084,18 +4012,18 @@ export function xaMpmLast(xs: unknown): unknown {
  */
 /** @caps (!try !jit) */
 export function xaExpandModulePrivateMacrosSource(forms0: unknown): unknown {
-  if (((pairp(forms0) === null) || (xaProperListP(forms0) === null))) {
+  if (((pairp(forms0) === null) || (xaAsmProperListP(forms0) === null))) {
     return xaMpmReject("input must be a non-empty list of (module ...) forms ending in exactly one target module");
   } else {
     const _d = xaMpmChkDeps(forms0);
-    const _t = xaMpmChkModShape(xaMpmLast(forms0), "target");
+    const _t = xaMpmChkModShape(xaWordZivLast(forms0), "target");
     const forms = xaMpmUnwrap("reader", xaTry(
       (() => {
         return xaNormVecLits(forms0);
       })
     ));
     const deps = xaMpmButlast(forms, null);
-    const mf = xaMpmLast(forms);
+    const mf = xaWordZivLast(forms);
     const mname = nth(1n, mf);
     const sp = xaMpmSplitBody(tail(tail(mf)), null, null);
     const hdrs = head(sp);

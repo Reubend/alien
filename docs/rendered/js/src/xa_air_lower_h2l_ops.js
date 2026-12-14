@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 145 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 142 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -107,16 +107,6 @@ function xaAirH2lSubstOp(opnd, subst) {
   }
 }
 
-/** Copy the checked prefix only after finding a changed operand. */
-// local
-function xaAirH2lSubstPrefix(ops, stop, acc) {
-  if (al_eq(ops, stop)) {
-    return acc;
-  } else {
-    return xaAirH2lSubstPrefix(tail(ops), stop, cons(head(ops), acc));
-  }
-}
-
 /** Rewrite the suffix once the first alias is found. */
 // local
 function xaAirH2lSubstTail(ops, subst, acc) {
@@ -137,7 +127,7 @@ function xaAirH2lSubstScan(ops, orig, subst) {
     if (al_eq(next, head(ops))) {
       return xaAirH2lSubstScan(tail(ops), orig, subst);
     } else {
-      return xaAirH2lSubstTail(tail(ops), subst, cons(next, xaAirH2lSubstPrefix(orig, ops, null)));
+      return xaAirH2lSubstTail(tail(ops), subst, cons(next, xaX64CompactTcPrefix(orig, ops, null)));
     }
   }
 }
@@ -1566,23 +1556,12 @@ function xaAirH2lShortStrConst(opnd, valtbl, blocks, dkmap) {
           ? xaSbGetVal(("$s:" + al_str(xaAirVOpArg1(head(iargs)))), dkmap)
           : null
       );
-      if ((stringp(s) && al_truthy(xaAirH2lAsciiP(s, 0n, al_len(s))))) {
+      if ((stringp(s) && al_truthy(xaAirLSymcaseAsciiP(s, 0n, al_len(s))))) {
         return s;
       } else {
         return null;
       }
     }
-  }
-}
-
-/** True when every byte of `s` from index `i` is 7-bit ASCII. */
-function xaAirH2lAsciiP(s, i, n) {
-  if ((i >= n)) {
-    return true;
-  } else if ((al_at(s, i) >= 128n)) {
-    return null;
-  } else {
-    return xaAirH2lAsciiP(s, al_wrap((i + 1n)), n);
   }
 }
 
@@ -2626,7 +2605,7 @@ function xaAirH2lGetorCallee(args, dsts, attrs, valtbl, blocks, st) {
     (xaListLen(args) === 4n) &&
     pairp(dsts) &&
     (tail(dsts) === null) &&
-    ((xaAirVDstType(head(dsts)) === null) || al_equal(xaAirVDstType(head(dsts)), "val")) &&
+    ((xaAirVParamType(head(dsts)) === null) || al_equal(xaAirVParamType(head(dsts)), "val")) &&
     al_eq(xaAirVOpTag(nth(1n, args)), sym("var")) &&
     al_eq(xaAirVOpTag(nth(2n, args)), sym("var")) &&
     al_eq(xaAirVOpTag(nth(3n, args)), sym("var")) &&
@@ -2933,7 +2912,7 @@ function xaAirH2lEmitF64ToInt(rtn, xOp, kf, dst, st) {
   const ir = xaAirH2lEmitFresh("i64", "l.cvt.i64.f64", [[sym("var"), head(fr)]], tail(fr));
   const shr = xaAirH2lEmitFresh("i64", "l.shl", [[sym("var"), head(ir)], [sym("imm-i"), 3n]], tail(ir));
   const bkr = xaAirH2lEmitFresh("i64", "l.sar", [[sym("var"), head(shr)], [sym("imm-i"), 3n]], tail(shr));
-  const st1 = xaAirH2lWordGuard("l.eq", [[sym("var"), head(bkr)], [sym("var"), head(ir)]], sblk, src, tail(bkr));
+  const st1 = xaAirH2lGuard("l.eq", [[sym("var"), head(bkr)], [sym("var"), head(ir)]], sblk, src, tail(bkr));
   const wr = xaAirH2lEmitFreshAttrs("val", "l.fix.word", [[sym("var"), head(shr)]], [["tag0", true]], st1);
   const st2 = xaAirH2lCloseBlk(xaAirH2lJumpTerm(jblk, [head(wr)], src), tail(wr));
   const st3 = xaAirH2lOpenBlk(sblk, null, ["cold"], st2);
@@ -3272,7 +3251,6 @@ function xaAirH2lPhiBlksNumP(blocks, b, nb, bname, pos, valtbl, kmap, fuel, seen
 }
 
 /** Return 0-based index of parameter `vn` in `bparams`, or -1 if absent. */
-// local
 function xaAirH2lBparamPos(bparams, vn, i) {
   if ((bparams === null)) {
     return -1n;
@@ -3779,7 +3757,7 @@ function xaAirH2lInstH(ins, op0, op, dsts, origArgs, args, facts, src, attrs, su
     } else if (al_eq(xaAirVOpTag(a0), sym("var"))) {
       return st0;
     } else {
-      const d0ty = (pairp(dsts) ? xaAirVDstType(head(dsts)) : null);
+      const d0ty = (pairp(dsts) ? xaAirVParamType(head(dsts)) : null);
       const ty = ((d0ty === null) ? "val" : d0ty);
       if (al_equal(ty, "i64")) {
         return xaAirH2lEmitFacts(dsts, "l.add", [a0, [sym("imm-i"), 0n]], facts, attrs, st0);
@@ -4893,7 +4871,7 @@ function xaAirH2lLowerArithOrRt(ins, op, dsts, origArgs, args, facts, src, attrs
 function xaAirH2lInstSlow(ins, op, dsts, origArgs, args, facts, src, attrs, valtbl, blocks, st0) {
   const kmap = xaAirH2lStKmap(st0);
   const dst = (pairp(dsts) ? nth(0n, head(dsts)) : null);
-  const d0ty = (pairp(dsts) ? xaAirVDstType(head(dsts)) : null);
+  const d0ty = (pairp(dsts) ? xaAirVParamType(head(dsts)) : null);
   const hasA0 = pairp(args);
   const hasA1 = (al_truthy(hasA0) ? pairp(tail(args)) : null);
   const ak0 = ((attrs === null) ? null : tail(xaAirVGetAttr(attrs, "k0")));
@@ -5043,18 +5021,6 @@ function xaAirH2lVsAction(dsts, vs) {
   }
 }
 
-/** True when operand list `args` references SSA variable `vn`. */
-// local
-function xaAirH2lArgsHasVarP(args, vn) {
-  if ((args === null)) {
-    return null;
-  } else if ((al_eq(xaAirVOpTag(head(args)), sym("var")) && al_equal(xaAirVOpArg1(head(args)), vn))) {
-    return true;
-  } else {
-    return xaAirH2lArgsHasVarP(tail(args), vn);
-  }
-}
-
 /** True when `insts[j..lim)` reaches an `h.fx.*` instruction consuming `dst` after only pure non-trapping `h.const`/`copy` ops. */
 // local
 function xaAirH2lFxNextP(insts, j, lim, dst) {
@@ -5073,7 +5039,7 @@ function xaAirH2lFxNextP(insts, j, lim, dst) {
         al_equal(nop, "h.fx.shr") ||
         al_equal(nop, "h.fx.div") ||
         al_equal(nop, "h.fx.mod")) &&
-      al_truthy(xaAirH2lArgsHasVarP(xaAirInstArgs(ni), dst)))) {
+      al_truthy(xaAirW13bFlatOpsHasVarP(xaAirInstArgs(ni), dst)))) {
       return true;
     } else {
       return null;

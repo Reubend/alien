@@ -1,29 +1,9 @@
-// [Alien pure view (rust) | 23 fns, 0 structs | 0 effectful]
-
-/// Tail-recursively reverse-prepend elements of rxs onto acc.
-// local
-fn xa_acr_dio_rev_prepend(rxs: Val, acc: Val) -> Val {
-    if rxs.is_none() {
-        acc
-    } else {
-        xa_acr_dio_rev_prepend(tail(rxs), cons(head(rxs), acc))
-    }
-}
-
-/// Tail-recursively fold a list of form groups into a single reversed accumulator.
-// local
-fn xa_acr_dio_concat_rev(groups: Val, acc: Val) -> Val {
-    if groups.is_none() {
-        acc
-    } else {
-        xa_acr_dio_concat_rev(tail(groups), xa_acr_dio_rev_prepend(head(groups), acc))
-    }
-}
+// [Alien pure view (rust) | 21 fns, 0 structs | 0 effectful]
 
 /// Flatten a list of Alien-S v2 form groups preserving declaration order.
 // local
 fn xa_acr_dio_concat(groups: Val) -> Val {
-    reverse(xa_acr_dio_concat_rev(groups, None))
+    reverse(xa_air_rt_w2p_concat_rev(groups, None))
 }
 
 /// Emit forward normalized .data IR for dirty I/O pool state and first-class builtin closures.

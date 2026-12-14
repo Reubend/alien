@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 110 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 106 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -363,7 +363,7 @@ func xaBeA64PeepFoldSelectEx(br any, r1 any, tgt any, refM any, backM any, flagM
 		} else {
 			return alCons([]any{sel0}, alTail(r1))
 		}
-	} else if (alTruthy(xaBeA64PeepLocalLblP(tgt)) &&
+	} else if (alTruthy(xaBeX64PeepLocalLblP(tgt)) &&
 		alEqual(alGet(refM, tgt), 1) &&
 		(!(alHas(backM, tgt))) &&
 		pairp(alTail(r1)) &&
@@ -528,21 +528,6 @@ func xaBeA64PeepBranchSelect(br any, rest any, tgt any) any {
 	}
 }
 
-// Exact key-value intersection of two association lists `a1` and `a2`.
-func xaBeA64PeepAlIsect(a1 any, a2 any, acc any) any {
-	if ((a1 == nil) || (a2 == nil)) {
-		return acc
-	} else {
-		p := alHead(a1)
-		hit := xaBeA64PeepAlGet(alHead(p), a2)
-		if ((!(hit == nil)) && alEqual(hit, alTail(p))) {
-			return xaBeA64PeepAlIsect(alTail(a1), a2, alCons(p, acc))
-		} else {
-			return xaBeA64PeepAlIsect(alTail(a1), a2, acc)
-		}
-	}
-}
-
 // Intersect two constant-fact alists `(reg . int|'nz)`, preserving exact constants and joining distinct non-zero facts to `'nz`.
 func xaBeA64PeepConstIsect(c1 any, c2 any, acc any) any {
 	if ((c1 == nil) || (c2 == nil)) {
@@ -551,7 +536,7 @@ func xaBeA64PeepConstIsect(c1 any, c2 any, acc any) any {
 		p := alHead(c1)
 		k := alHead(p)
 		v1 := alTail(p)
-		v2 := xaBeA64PeepAlGet(k, c2)
+		v2 := xaAirRaAlistGetInt(k, c2)
 		if (v2 == nil) {
 			return xaBeA64PeepConstIsect(alTail(c1), c2, acc)
 		} else if alEqual(v1, v2) {
@@ -565,37 +550,12 @@ func xaBeA64PeepConstIsect(c1 any, c2 any, acc any) any {
 	}
 }
 
-// Read-only key presence check for single-key alists (`const-m`, `tag-m`).
-func xaBeA64PeepAlHasKeyP(k any, al any) any {
-	if (al == nil) {
-		return nil
-	} else if (alHead(alHead(al)) == k) {
-		return true
-	} else {
-		return xaBeA64PeepAlHasKeyP(k, alTail(al))
-	}
-}
-
-// Tail-recursive single-key filter for `const-m`/`tag-m`.
-func xaBeA64PeepAlDelKeyLoop(k any, al any, acc any) any {
-	if (al == nil) {
-		return acc
-	} else {
-		p := alHead(al)
-		if (alHead(p) == k) {
-			return xaBeA64PeepAlDelKeyLoop(k, alTail(al), acc)
-		} else {
-			return xaBeA64PeepAlDelKeyLoop(k, alTail(al), alCons(p, acc))
-		}
-	}
-}
-
 // Remove key `k` from a single-key alist without allocating when `k` is absent.
 func xaBeA64PeepAlDelKey(k any, al any) any {
-	if ((al == nil) || (!(alTruthy(xaBeA64PeepAlHasKeyP(k, al))))) {
+	if ((al == nil) || (!(alTruthy(xaBeX64PeepAlHasSlotOffP(k, al))))) {
 		return al
 	} else {
-		return xaBeA64PeepAlDelKeyLoop(k, al, nil)
+		return xaBeA64PeepAlDelExtLoop(k, al, nil)
 	}
 }
 
@@ -1072,7 +1032,7 @@ func xaBeA64PeepSkipLbls(xs any) any {
 func xaBeA64PeepBrFallTgt(xs any) any {
 	if (!pairp(xs)) {
 		return nil
-	} else if (alEq(alHead(alHead(xs)), alSym("lbl")) && alTruthy(xaBeA64PeepLocalLblP(nth(1, alHead(xs))))) {
+	} else if (alEq(alHead(alHead(xs)), alSym("lbl")) && alTruthy(xaBeX64PeepLocalLblP(nth(1, alHead(xs))))) {
 		return nth(1, alHead(xs))
 	} else if alEq(alHead(alHead(xs)), alSym("b")) {
 		return nth(1, alHead(xs))
@@ -1091,7 +1051,7 @@ func xaBeA64PeepBuildCmpbr(xs any, backM any, m any) any {
 		ins := alHead(xs)
 		r1 := alTail(xs)
 		if (alEq(alHead(ins), alSym("lbl")) &&
-			alTruthy(xaBeA64PeepLocalLblP(nth(1, ins))) &&
+			alTruthy(xaBeX64PeepLocalLblP(nth(1, ins))) &&
 			(!(alHas(backM, nth(1, ins))))) {
 			lbl := nth(1, ins)
 			body := xaBeA64PeepSkipLbls(r1)
@@ -1177,8 +1137,8 @@ func xaBeA64PeepThreadCmpbr(tgt any, kt any, cmpbrM any, flagM any) any {
 		cc := nth(3, ent)
 		btgt := nth(4, ent)
 		fl := nth(5, ent)
-		cv := func() any { if (alHead(kt) == nil) { return nil }; return xaBeA64PeepAlGet(r, alHead(kt)) }()
-		tv := func() any { if (alTail(kt) == nil) { return nil }; return xaBeA64PeepAlGet(r, alTail(kt)) }()
+		cv := func() any { if (alHead(kt) == nil) { return nil }; return xaAirRaAlistGetInt(r, alHead(kt)) }()
+		tv := func() any { if (alTail(kt) == nil) { return nil }; return xaAirRaAlistGetInt(r, alTail(kt)) }()
 		stat := func() any {
 			if alEq(kind, alSym("cmp")) {
 				if numberp(cv) {
@@ -1212,12 +1172,12 @@ func xaBeA64PeepThreadCmpbr(tgt any, kt any, cmpbrM any, flagM any) any {
 		}()
 		if (alEq(stat, true) &&
 			(!(alEqual(btgt, tgt))) &&
-			((!(alEq(kind, alSym("cmp")))) || (!alTruthy(xaBeA64PeepLocalLblP(btgt))) || alHas(flagM, btgt))) {
+			((!(alEq(kind, alSym("cmp")))) || (!alTruthy(xaBeX64PeepLocalLblP(btgt))) || alHas(flagM, btgt))) {
 			return btgt
 		} else if (alEq(stat, alSym("f")) &&
 			(!(fl == nil)) &&
 			(!(alEqual(fl, tgt))) &&
-			((!(alEq(kind, alSym("cmp")))) || (!alTruthy(xaBeA64PeepLocalLblP(fl))) || alHas(flagM, fl))) {
+			((!(alEq(kind, alSym("cmp")))) || (!alTruthy(xaBeX64PeepLocalLblP(fl))) || alHas(flagM, fl))) {
 			return fl
 		} else {
 			return nil
@@ -1232,7 +1192,7 @@ func xaBeA64PeepCfgRetarget(cfg any, oldTgt any, newTgt any) any {
 	rm0 := alVecRef(cfg, 0)
 	rc := alGet(rm0, oldTgt)
 	rm1 := func() any { if alEqual(rc, 1) { return alDel(rm0, oldTgt) }; return rm0 }()
-	rm2 := func() any { if alTruthy(xaBeA64PeepLocalLblP(newTgt)) { return alPut(rm1, newTgt, func() any { if alHas(rm1, newTgt) { return 2 }; return 1 }()) }; return rm1 }()
+	rm2 := func() any { if alTruthy(xaBeX64PeepLocalLblP(newTgt)) { return alPut(rm1, newTgt, func() any { if alHas(rm1, newTgt) { return 2 }; return 1 }()) }; return rm1 }()
 	return []any{
 		rm2,
 		alVecRef(cfg, 1),
@@ -1253,7 +1213,7 @@ func xaBeA64PeepRegTag(r any, kt any) any {
 	} else if (alTail(kt) == nil) {
 		return nil
 	} else {
-		return xaBeA64PeepAlGet(r, alTail(kt))
+		return xaAirRaAlistGetInt(r, alTail(kt))
 	}
 }
 
@@ -1298,7 +1258,7 @@ func xaBeA64PeepKtForOp(op any, ins any, d any, kt any, userFnP any) any {
 			}
 		case alSym("add-i"), alSym("sub-i"):
 			rn := nth(2, ins)
-			ta := func() any { if ((rn < 31) && (!(alTail(kt) == nil))) { return xaBeA64PeepAlGet(rn, alTail(kt)) }; return nil }()
+			ta := func() any { if ((rn < 31) && (!(alTail(kt) == nil))) { return xaAirRaAlistGetInt(rn, alTail(kt)) }; return nil }()
 			if (ta == nil) {
 				return xaBeA64PeepKtKill(d, kt)
 			} else {
@@ -1683,7 +1643,7 @@ func xaBeA64PeepTrapNonbrRefs(xs any, m any) any {
 		case alSym("bl"):
 			return xaBeA64PeepTrapNonbrRefs(
 				alTail(xs),
-				func() any { if alTruthy(xaBeA64PeepLocalLblP(nth(1, ins))) { return alPut(m, nth(1, ins), true) }; return m }(),
+				func() any { if alTruthy(xaBeX64PeepLocalLblP(nth(1, ins))) { return alPut(m, nth(1, ins), true) }; return m }(),
 			)
 		case alSym("adr-lbl"), alSym("adr-lbl-add"), alSym("adr-ldr-x"), alSym("adr-ldr-w"), alSym("adr-ldr-h"), alSym("adr-ldr-b"), alSym("adrp-lbl"), alSym("adrp-add-lbl"), alSym("adrp-ldr-lbl"):
 			return xaBeA64PeepTrapNonbrRefs(alTail(xs), alPut(m, nth(2, ins), true))
@@ -1772,7 +1732,7 @@ func xaBeA64PeepTrapScan(xs any, deadFt any, nonbrM any, seenM any, dupM any) an
 		r1 := alTail(xs)
 		if (alTruthy(deadFt) &&
 			alEq(op, alSym("lbl")) &&
-			alTruthy(xaBeA64PeepLocalLblP(nth(1, ins))) &&
+			alTruthy(xaBeX64PeepLocalLblP(nth(1, ins))) &&
 			(!(alHas(nonbrM, nth(1, ins))))) {
 			tk := xaBeA64PeepTrapTake(r1, nil, 0)
 			if (tk == nil) {
@@ -1919,7 +1879,7 @@ func xaBeA64PeepDedupTraps(xs any) any {
 // Record/intersect forward-only incoming edge state `(copy and slot ext const tag csig mvclr)` at local label `tgt`.
 // Strip `x16`/`x17` from every register-tracked map to preserve strict intra-block scratch register discipline.
 func xaBeA64PeepRecordEdge(tgt any, copyM any, andM any, slotM any, extM any, kt any, cmpSig any, mvclrP any, backM any, edgeM any) any {
-	if ((!alTruthy(xaBeA64PeepLocalLblP(tgt))) || alHas(backM, tgt)) {
+	if ((!alTruthy(xaBeX64PeepLocalLblP(tgt))) || alHas(backM, tgt)) {
 		return edgeM
 	} else {
 		cm0 := func() any { if (copyM == nil) { return nil }; return xaBeA64PeepAlDelCopy(17, xaBeA64PeepAlDelCopy(16, copyM, nil), nil) }()
@@ -1934,12 +1894,12 @@ func xaBeA64PeepRecordEdge(tgt any, copyM any, andM any, slotM any, extM any, kt
 		} else {
 			prev := alGet(edgeM, tgt)
 			return alPut(edgeM, tgt, []any{
-				xaBeA64PeepAlIsect(nth(0, prev), cm0, nil),
-				xaBeA64PeepAlIsect(nth(1, prev), am0, nil),
-				xaBeA64PeepAlIsect(nth(2, prev), sm0, nil),
-				xaBeA64PeepAlIsect(nth(3, prev), em0, nil),
+				xaBeX64PeepAlIsect(nth(0, prev), cm0, nil),
+				xaBeX64PeepAlIsect(nth(1, prev), am0, nil),
+				xaBeX64PeepAlIsect(nth(2, prev), sm0, nil),
+				xaBeX64PeepAlIsect(nth(3, prev), em0, nil),
 				xaBeA64PeepConstIsect(nth(4, prev), kc0, nil),
-				xaBeA64PeepAlIsect(nth(5, prev), kt0, nil),
+				xaBeX64PeepAlIsect(nth(5, prev), kt0, nil),
 				func() any { if alEqual(nth(6, prev), cs0) { return cs0 }; return nil }(),
 				alAnd(nth(7, prev), func() any { return mvclrP }),
 			})
@@ -1957,7 +1917,7 @@ func xaBeA64PeepRefineBcond(cc any, cmpSig any, andM any, kt any) any {
 		if (alEq(cop, alSym("cmp-i")) && (nth(1, ci) < 31)) {
 			r := nth(1, ci)
 			imm := nth(2, ci)
-			amHit := func() any { if ((imm >= 0) && (imm <= 7) && (!(andM == nil))) { return xaBeA64PeepAlGet(r, andM) }; return nil }()
+			amHit := func() any { if ((imm >= 0) && (imm <= 7) && (!(andM == nil))) { return xaAirRaAlistGetInt(r, andM) }; return nil }()
 			tagBase := func() any {
 				if (pairp(amHit) &&
 					alEq(nth(1, amHit), alSym("and-bm")) &&
@@ -1969,8 +1929,8 @@ func xaBeA64PeepRefineBcond(cc any, cmpSig any, andM any, kt any) any {
 				}
 			}()
 			eqKt0 := xaBeA64PeepKtSet(r, imm, (imm & 7), kt)
-			eqKt := func() any { if (tagBase >= 0) { return xaBeA64PeepKtSet(tagBase, xaBeA64PeepAlGet(tagBase, alHead(eqKt0)), imm, eqKt0) }; return eqKt0 }()
-			neKt := func() any { if ((imm == 0) && (xaBeA64PeepAlGet(r, alHead(kt)) == nil)) { return xaBeA64PeepKtSet(r, alSym("nz"), xaBeA64PeepAlGet(r, alTail(kt)), kt) }; return kt }()
+			eqKt := func() any { if (tagBase >= 0) { return xaBeA64PeepKtSet(tagBase, xaAirRaAlistGetInt(tagBase, alHead(eqKt0)), imm, eqKt0) }; return eqKt0 }()
+			neKt := func() any { if ((imm == 0) && (xaAirRaAlistGetInt(r, alHead(kt)) == nil)) { return xaBeA64PeepKtSet(r, alSym("nz"), xaAirRaAlistGetInt(r, alTail(kt)), kt) }; return kt }()
 			if (alEqual(cc, "eq") || alEqual(cc, "e")) {
 				return alCons(eqKt, neKt)
 			} else if alEqual(cc, "ne") {
@@ -1983,14 +1943,14 @@ func xaBeA64PeepRefineBcond(cc any, cmpSig any, andM any, kt any) any {
 			alEqual(nth(2, ci), 0) &&
 			alEqual(nth(3, ci), 2)) {
 			r := nth(1, ci)
-			zKt0 := xaBeA64PeepKtSet(r, xaBeA64PeepAlGet(r, alHead(kt)), 0, kt)
-			ohit := func() any { if (andM == nil) { return nil }; return xaBeA64PeepAlGet(r, andM) }()
+			zKt0 := xaBeA64PeepKtSet(r, xaAirRaAlistGetInt(r, alHead(kt)), 0, kt)
+			ohit := func() any { if (andM == nil) { return nil }; return xaAirRaAlistGetInt(r, andM) }()
 			zKt := func() any {
 				if (pairp(ohit) && alEq(nth(1, ohit), alSym("orr-r"))) {
 					ra := nth(0, ohit)
 					rb := nth(2, ohit)
-					kt1 := xaBeA64PeepKtSet(ra, xaBeA64PeepAlGet(ra, alHead(zKt0)), 0, zKt0)
-					return xaBeA64PeepKtSet(rb, xaBeA64PeepAlGet(rb, alHead(kt1)), 0, kt1)
+					kt1 := xaBeA64PeepKtSet(ra, xaAirRaAlistGetInt(ra, alHead(zKt0)), 0, zKt0)
+					return xaBeA64PeepKtSet(rb, xaAirRaAlistGetInt(rb, alHead(kt1)), 0, kt1)
 				} else {
 					return zKt0
 				}
@@ -2011,7 +1971,7 @@ func xaBeA64PeepRefineBcond(cc any, cmpSig any, andM any, kt any) any {
 // Update `kt` after an `and-bm`/`and-bm0` instruction (propagating tag-extract constants, cleared low-3-bit tag0, or preserved low tags).
 // local
 func xaBeA64PeepKtAndBm(op any, d any, rn any, immr any, imms any, kt any) any {
-	rt := func() any { if ((rn < 31) && (!(alTail(kt) == nil))) { return xaBeA64PeepAlGet(rn, alTail(kt)) }; return nil }()
+	rt := func() any { if ((rn < 31) && (!(alTail(kt) == nil))) { return xaAirRaAlistGetInt(rn, alTail(kt)) }; return nil }()
 	if (alEq(op, alSym("and-bm")) && (immr == 0) && (imms == 2) && (!(rt == nil))) {
 		return xaBeA64PeepKtSet(d, rt, rt, kt)
 	} else if (alEq(op, alSym("and-bm")) && (immr >= 1) && (immr <= 61) && (imms == alWrap((immr - 1)))) {
@@ -2074,7 +2034,7 @@ func xaBeA64PeepRunR6(xs any, cfg any, safeSlotMin any, fpdEnv any, fpd any, cop
 					}
 				}()))))
 			acc1 := xaBeA64PeepTrimAccLbl(acc, lbl)
-			if (alTruthy(xaBeA64PeepLocalLblP(lbl)) && (!(alHas(refM, lbl)))) {
+			if (alTruthy(xaBeX64PeepLocalLblP(lbl)) && (!(alHas(refM, lbl)))) {
 				return xaBeA64PeepRunR6(
 					r1,
 					cfg,
@@ -2092,14 +2052,14 @@ func xaBeA64PeepRunR6(xs any, cfg any, safeSlotMin any, fpdEnv any, fpd any, cop
 					edgeM,
 					acc1,
 				)
-			} else if (alTruthy(xaBeA64PeepLocalLblP(lbl)) && (!(alHas(backM, lbl))) && alHas(edgeM, lbl)) {
+			} else if (alTruthy(xaBeX64PeepLocalLblP(lbl)) && (!(alHas(backM, lbl))) && alHas(edgeM, lbl)) {
 				ec := alGet(edgeM, lbl)
-				cmIn := func() any { if alTruthy(fallP) { return xaBeA64PeepAlIsect(copyM, nth(0, ec), nil) }; return nth(0, ec) }()
-				amIn := func() any { if alTruthy(fallP) { return xaBeA64PeepAlIsect(andM, nth(1, ec), nil) }; return nth(1, ec) }()
-				smIn := func() any { if alTruthy(fallP) { return xaBeA64PeepAlIsect(slotM, nth(2, ec), nil) }; return nth(2, ec) }()
-				emIn := func() any { if alTruthy(fallP) { return xaBeA64PeepAlIsect(extM, nth(3, ec), nil) }; return nth(3, ec) }()
+				cmIn := func() any { if alTruthy(fallP) { return xaBeX64PeepAlIsect(copyM, nth(0, ec), nil) }; return nth(0, ec) }()
+				amIn := func() any { if alTruthy(fallP) { return xaBeX64PeepAlIsect(andM, nth(1, ec), nil) }; return nth(1, ec) }()
+				smIn := func() any { if alTruthy(fallP) { return xaBeX64PeepAlIsect(slotM, nth(2, ec), nil) }; return nth(2, ec) }()
+				emIn := func() any { if alTruthy(fallP) { return xaBeX64PeepAlIsect(extM, nth(3, ec), nil) }; return nth(3, ec) }()
 				kcIn := func() any { if alTruthy(fallP) { return xaBeA64PeepConstIsect(alHead(kt), nth(4, ec), nil) }; return nth(4, ec) }()
-				ktIn := func() any { if alTruthy(fallP) { return xaBeA64PeepAlIsect(alTail(kt), nth(5, ec), nil) }; return nth(5, ec) }()
+				ktIn := func() any { if alTruthy(fallP) { return xaBeX64PeepAlIsect(alTail(kt), nth(5, ec), nil) }; return nth(5, ec) }()
 				csIn := func() any { if alTruthy(fallP) { return func() any { if alEqual(cmpSig, nth(6, ec)) { return cmpSig }; return nil }() }; return nth(6, ec) }()
 				mvIn := func() any { if alTruthy(fallP) { return alAnd(mvclrP, func() any { return nth(7, ec) }) }; return nth(7, ec) }()
 				return xaBeA64PeepRunR6(
@@ -2230,8 +2190,8 @@ func xaBeA64PeepRunR6(xs any, cfg any, safeSlotMin any, fpdEnv any, fpd any, cop
 				(s < 31) &&
 				(!(copyM == nil)) &&
 				alTruthy(func() any {
-					c1 := xaBeA64PeepAlGet(d, copyM)
-					c2 := xaBeA64PeepAlGet(s, copyM)
+					c1 := xaAirRaAlistGetInt(d, copyM)
+					c2 := xaAirRaAlistGetInt(s, copyM)
 					return (((!(c1 == nil)) && (c1 == s)) || ((!(c2 == nil)) && (c2 == d)))
 				}())) {
 				return xaBeA64PeepRunR6(
@@ -2265,11 +2225,11 @@ func xaBeA64PeepRunR6(xs any, cfg any, safeSlotMin any, fpdEnv any, fpd any, cop
 					}
 				}()
 				qsm1 := func() any { if alTruthy(fpRef) { return nil }; return qslotM }()
-				sext := func() any { if (extM == nil) { return nil }; return xaBeA64PeepAlGet(s, extM) }()
+				sext := func() any { if (extM == nil) { return nil }; return xaAirRaAlistGetInt(s, extM) }()
 				em0 := func() any { if (extM == nil) { return nil }; return xaBeA64PeepAlDelExt(d, extM, nil) }()
 				em1 := func() any { if (sext == nil) { return em0 }; return alCons(alCons(d, sext), em0) }()
-				sc := func() any { if (alHead(kt) == nil) { return nil }; return xaBeA64PeepAlGet(s, alHead(kt)) }()
-				st := func() any { if (alTail(kt) == nil) { return nil }; return xaBeA64PeepAlGet(s, alTail(kt)) }()
+				sc := func() any { if (alHead(kt) == nil) { return nil }; return xaAirRaAlistGetInt(s, alHead(kt)) }()
+				st := func() any { if (alTail(kt) == nil) { return nil }; return xaAirRaAlistGetInt(s, alTail(kt)) }()
 				kt1 := xaBeA64PeepKtSet(d, sc, st, kt)
 				cs1 := xaBeA64PeepCsigKill(d, cmpSig)
 				return xaBeA64PeepRunR6(
@@ -2463,7 +2423,7 @@ func xaBeA64PeepRunR6G2(cfg any, safeSlotMin any, fpdEnv any, copyM any, andM an
 		td := func() any { if ((selectEx == nil) && (tbr == nil) && (ccmp == nil)) { return xaBeA64PeepFoldTailDiamond(ins, r1, tgt, refM, backM) }; return nil }()
 		stat := func() any {
 			if (alEq(op, alSym("cbz")) || alEq(op, alSym("cbnz"))) {
-				cv := func() any { if (alHead(kt) == nil) { return nil }; return xaBeA64PeepAlGet(nth(1, ins), alHead(kt)) }()
+				cv := func() any { if (alHead(kt) == nil) { return nil }; return xaAirRaAlistGetInt(nth(1, ins), alHead(kt)) }()
 				if (cv == nil) {
 					return alSym("unk")
 				} else if alEqual(cv, 0) {
@@ -2482,8 +2442,8 @@ func xaBeA64PeepRunR6G2(cfg any, safeSlotMin any, fpdEnv any, copyM any, andM an
 			} else if (alEq(op, alSym("tbz")) || alEq(op, alSym("tbnz"))) {
 				r := nth(1, ins)
 				bit := nth(2, ins)
-				cv := func() any { if (alHead(kt) == nil) { return nil }; return xaBeA64PeepAlGet(r, alHead(kt)) }()
-				tv := func() any { if ((bit <= 2) && (!(alTail(kt) == nil))) { return xaBeA64PeepAlGet(r, alTail(kt)) }; return nil }()
+				cv := func() any { if (alHead(kt) == nil) { return nil }; return xaAirRaAlistGetInt(r, alHead(kt)) }()
+				tv := func() any { if ((bit <= 2) && (!(alTail(kt) == nil))) { return xaAirRaAlistGetInt(r, alTail(kt)) }; return nil }()
 				if (numberp(cv) && ((bit <= 59) || (bit == 63))) {
 					setP := func() any { if (bit == 63) { return (cv < 0) }; return (!((cv & alWrap(alShl(1, bit))) == 0)) }()
 					if alEq(op, alSym("tbnz")) {
@@ -2518,8 +2478,8 @@ func xaBeA64PeepRunR6G2(cfg any, safeSlotMin any, fpdEnv any, copyM any, andM an
 				r := nth(1, ci)
 				imm := nth(2, ci)
 				cc := nth(1, ins)
-				cv := func() any { if (alHead(kt) == nil) { return nil }; return xaBeA64PeepAlGet(r, alHead(kt)) }()
-				tv := func() any { if (alTail(kt) == nil) { return nil }; return xaBeA64PeepAlGet(r, alTail(kt)) }()
+				cv := func() any { if (alHead(kt) == nil) { return nil }; return xaAirRaAlistGetInt(r, alHead(kt)) }()
+				tv := func() any { if (alTail(kt) == nil) { return nil }; return xaAirRaAlistGetInt(r, alTail(kt)) }()
 				if numberp(cv) {
 					return xaBeA64PeepEvalCmpCc(cc, cv, imm)
 				} else if (alEq(cv, alSym("nz")) && (imm == 0) && (alEqual(cc, "eq") || alEqual(cc, "e"))) {
@@ -2730,10 +2690,10 @@ func xaBeA64PeepRunR6G2(cfg any, safeSlotMin any, fpdEnv any, copyM any, andM an
 			refPr := func() any {
 				if alEq(op, alSym("cbz")) {
 					r := nth(1, ins)
-					return alCons(xaBeA64PeepKtSet(r, 0, 0, kt), func() any { if (xaBeA64PeepAlGet(r, alHead(kt)) == nil) { return xaBeA64PeepKtSet(r, alSym("nz"), xaBeA64PeepAlGet(r, alTail(kt)), kt) }; return kt }())
+					return alCons(xaBeA64PeepKtSet(r, 0, 0, kt), func() any { if (xaAirRaAlistGetInt(r, alHead(kt)) == nil) { return xaBeA64PeepKtSet(r, alSym("nz"), xaAirRaAlistGetInt(r, alTail(kt)), kt) }; return kt }())
 				} else if alEq(op, alSym("cbnz")) {
 					r := nth(1, ins)
-					return alCons(func() any { if (xaBeA64PeepAlGet(r, alHead(kt)) == nil) { return xaBeA64PeepKtSet(r, alSym("nz"), xaBeA64PeepAlGet(r, alTail(kt)), kt) }; return kt }(), xaBeA64PeepKtSet(r, 0, 0, kt))
+					return alCons(func() any { if (xaAirRaAlistGetInt(r, alHead(kt)) == nil) { return xaBeA64PeepKtSet(r, alSym("nz"), xaAirRaAlistGetInt(r, alTail(kt)), kt) }; return kt }(), xaBeA64PeepKtSet(r, 0, 0, kt))
 				} else if alEq(op, alSym("bcond")) {
 					return xaBeA64PeepRefineBcond(nth(1, ins), cmpSig, andM, kt)
 				} else {
@@ -2806,8 +2766,8 @@ func xaBeA64PeepRunR6G3(cfg any, safeSlotMin any, fpdEnv any, copyM any, andM an
 		nextBcond := (pairp(r1) && alEq(alHead(alHead(r1)), alSym("bcond")))
 		stBr := func() any {
 			if (alTruthy(nextBcond) && (r < 31) && ((!(alHead(kt) == nil)) || (!(alTail(kt) == nil)))) {
-				cv := func() any { if (alHead(kt) == nil) { return nil }; return xaBeA64PeepAlGet(r, alHead(kt)) }()
-				tv := func() any { if (alTail(kt) == nil) { return nil }; return xaBeA64PeepAlGet(r, alTail(kt)) }()
+				cv := func() any { if (alHead(kt) == nil) { return nil }; return xaAirRaAlistGetInt(r, alHead(kt)) }()
+				tv := func() any { if (alTail(kt) == nil) { return nil }; return xaAirRaAlistGetInt(r, alTail(kt)) }()
 				if ((!(cv == nil)) || (!(tv == nil))) {
 					cc1 := nth(1, alHead(r1))
 					raw := func() any {
@@ -2830,7 +2790,7 @@ func xaBeA64PeepRunR6G3(cfg any, safeSlotMin any, fpdEnv any, copyM any, andM an
 					} else if (alEq(raw, true) &&
 						alTruthy(func() any {
 							btgt := nth(2, alHead(r1))
-							return ((!alTruthy(xaBeA64PeepLocalLblP(btgt))) || alHas(flagM, btgt))
+							return ((!alTruthy(xaBeX64PeepLocalLblP(btgt))) || alHas(flagM, btgt))
 						}())) {
 						return true
 					} else {
@@ -3011,7 +2971,7 @@ func xaBeA64PeepRunR6G3(cfg any, safeSlotMin any, fpdEnv any, copyM any, andM an
 					)
 				}
 			} else if (alEqual(cc1, "cs") || alEqual(cc1, "hs") || alEqual(cc1, "ae")) {
-				if ((!alTruthy(xaBeA64PeepLocalLblP(tgt1))) || alHas(flagM, tgt1)) {
+				if ((!alTruthy(xaBeX64PeepLocalLblP(tgt1))) || alHas(flagM, tgt1)) {
 					return xaBeA64PeepRunR6(
 						alCons([]any{alSym("b"), tgt1}, alTail(r1)),
 						cfg,
@@ -3146,13 +3106,13 @@ func xaBeA64PeepRunR6G3(cfg any, safeSlotMin any, fpdEnv any, copyM any, andM an
 				(alEqual(nth(1, alHead(r1)), "eq") ||
 					alEqual(nth(1, alHead(r1)), "e") ||
 					alEqual(nth(1, alHead(r1)), "ne"))) {
-				tv := xaBeA64PeepAlGet(r, alTail(kt))
+				tv := xaAirRaAlistGetInt(r, alTail(kt))
 				if (tv == nil) {
 					return alSym("unk")
 				} else {
 					taken := func() any { if alEqual(nth(1, alHead(r1)), "ne") { return (!(tv == 0)) }; return (tv == 0) }()
 					btgt := nth(2, alHead(r1))
-					if (alTruthy(taken) && ((!alTruthy(xaBeA64PeepLocalLblP(btgt))) || alHas(flagM, btgt))) {
+					if (alTruthy(taken) && ((!alTruthy(xaBeX64PeepLocalLblP(btgt))) || alHas(flagM, btgt))) {
 						return true
 					} else if ((!alTruthy(taken)) && alTruthy(xaBeA64PeepFlagsDeadNextP(alTail(r1), flagM, 16))) {
 						return alSym("f")
@@ -3472,7 +3432,7 @@ func xaBeA64PeepRunR6G4(cfg any, safeSlotMin any, fpdEnv any, copyM any, andM an
 					rn := nth(2, ins)
 					imm := nth(3, ins)
 					sig := func() any { if ((d < 31) && (rn < 31) && (!(d == rn)) && (!(rn == 29))) { return []any{rn, op, imm} }; return nil }()
-					cur := func() any { if ((sig == nil) || (andM == nil)) { return nil }; return xaBeA64PeepAlGet(d, andM) }()
+					cur := func() any { if ((sig == nil) || (andM == nil)) { return nil }; return xaAirRaAlistGetInt(d, andM) }()
 					if ((!(sig == nil)) && alEqual(cur, sig)) {
 						return xaBeA64PeepRunR6(
 							r1,
@@ -3561,7 +3521,7 @@ func xaBeA64PeepRunR6G4(cfg any, safeSlotMin any, fpdEnv any, copyM any, andM an
 			(d < 31) &&
 			(rn < 31) &&
 			(!(extM == nil)) &&
-			alTruthy(xaBeA64PeepExtRedundantP(xaBeA64PeepAlGet(rn, extM), alEq(op, alSym("sbfm")), imms))) {
+			alTruthy(xaBeA64PeepExtRedundantP(xaAirRaAlistGetInt(rn, extM), alEq(op, alSym("sbfm")), imms))) {
 			if (d == rn) {
 				return xaBeA64PeepRunR6(
 					r1,
@@ -3843,7 +3803,7 @@ func xaBeA64PeepRunR6G5(cfg any, safeSlotMin any, fpdEnv any, copyM any, andM an
 			(d < 31) &&
 			(rn < 31) &&
 			(!(extM == nil)) &&
-			alTruthy(xaBeA64PeepExtRedundantP(xaBeA64PeepAlGet(rn, extM), nil, imms))) {
+			alTruthy(xaBeA64PeepExtRedundantP(xaAirRaAlistGetInt(rn, extM), nil, imms))) {
 			if (d == rn) {
 				return xaBeA64PeepRunR6(
 					r1,
@@ -3926,7 +3886,7 @@ func xaBeA64PeepRunR6G5(cfg any, safeSlotMin any, fpdEnv any, copyM any, andM an
 			}
 		} else if ((d < 31) && (rn < 31)) {
 			sig := []any{rn, op, immr, imms}
-			cur := func() any { if (andM == nil) { return nil }; return xaBeA64PeepAlGet(d, andM) }()
+			cur := func() any { if (andM == nil) { return nil }; return xaAirRaAlistGetInt(d, andM) }()
 			if alEqual(cur, sig) {
 				return xaBeA64PeepRunR6(
 					r1,
@@ -4106,7 +4066,7 @@ func xaBeA64PeepRunR6G5(cfg any, safeSlotMin any, fpdEnv any, copyM any, andM an
 			rn := nth(2, ins)
 			off := nth(3, ins)
 			if (alEqual(rn, 29) && (rt < 31) && (off < 0) && (off >= safeSlotMin)) {
-				cached := func() any { if (slotM == nil) { return nil }; return xaBeA64PeepAlGet(off, slotM) }()
+				cached := func() any { if (slotM == nil) { return nil }; return xaAirRaAlistGetInt(off, slotM) }()
 				if ((!(cached == nil)) && (cached == rt)) {
 					return xaBeA64PeepRunR6(
 						r1,
@@ -4218,7 +4178,7 @@ func xaBeA64PeepRunR6G5(cfg any, safeSlotMin any, fpdEnv any, copyM any, andM an
 				alCons(ins, acc),
 			)
 		} else if ((off < 0) && (off >= safeSlotMin)) {
-			cached := func() any { if (slotM == nil) { return nil }; return xaBeA64PeepAlGet(off, slotM) }()
+			cached := func() any { if (slotM == nil) { return nil }; return xaAirRaAlistGetInt(off, slotM) }()
 			if ((rt < 31) && (!(cached == nil)) && (cached == rt)) {
 				return xaBeA64PeepRunR6(
 					r1,
@@ -4282,7 +4242,7 @@ func xaBeA64PeepRunR6G5(cfg any, safeSlotMin any, fpdEnv any, copyM any, andM an
 		rn := nth(2, ins)
 		off := nth(3, ins)
 		if (alEqual(rn, 29) && (off < 0) && (off >= safeSlotMin)) {
-			cached := func() any { if (qslotM == nil) { return nil }; return xaBeA64PeepAlGet(off, qslotM) }()
+			cached := func() any { if (qslotM == nil) { return nil }; return xaAirRaAlistGetInt(off, qslotM) }()
 			if ((!(cached == nil)) && (cached == rt)) {
 				return xaBeA64PeepRunR6(
 					r1,
@@ -4384,7 +4344,7 @@ func xaBeA64PeepRunR6G5(cfg any, safeSlotMin any, fpdEnv any, copyM any, andM an
 				alCons(ins, acc),
 			)
 		} else if ((off < 0) && (off >= safeSlotMin)) {
-			cached := func() any { if (qslotM == nil) { return nil }; return xaBeA64PeepAlGet(off, qslotM) }()
+			cached := func() any { if (qslotM == nil) { return nil }; return xaAirRaAlistGetInt(off, qslotM) }()
 			if ((!(cached == nil)) && (cached == rt)) {
 				return xaBeA64PeepRunR6(
 					r1,
@@ -4889,9 +4849,9 @@ func xaBeA64PeepRunR6G6(cfg any, safeSlotMin any, fpdEnv any, copyM any, andM an
 			hw := nth(3, ins)
 			cval := func() any { if (hw == 0) { return func() any { if alEq(op, alSym("movz")) { return imm }; return alWrap((-1 - imm)) }() }; return nil }()
 			hasMovk := (pairp(r1) && alEq(alHead(alHead(r1)), alSym("movk")) && alEqual(nth(1, alHead(r1)), d))
-			curC := func() any { if ((!alTruthy(hasMovk)) && (!(cval == nil)) && (d < 31) && (!(alHead(kt) == nil))) { return xaBeA64PeepAlGet(d, alHead(kt)) }; return nil }()
+			curC := func() any { if ((!alTruthy(hasMovk)) && (!(cval == nil)) && (d < 31) && (!(alHead(kt) == nil))) { return xaAirRaAlistGetInt(d, alHead(kt)) }; return nil }()
 			sig := func() any { if ((d < 31) && (!(d == 29))) { return []any{-1, op, imm, hw} }; return nil }()
-			cur := func() any { if ((sig == nil) || (andM == nil)) { return nil }; return xaBeA64PeepAlGet(d, andM) }()
+			cur := func() any { if ((sig == nil) || (andM == nil)) { return nil }; return xaAirRaAlistGetInt(d, andM) }()
 			if ((!(alEq(op, alSym("movz")) &&
 					(d == 0) &&
 					pairp(r1) &&
@@ -6147,12 +6107,12 @@ func xaBeA64PeepSplitBlksEx(xs any, bid any, curRev any, curNonlbl any, seenClr 
 				hasLadr,
 				func() any {
 					return alOr(
-						alAnd(alEq(op, alSym("adr-lbl")), func() any { return xaBeA64PeepLocalLblP(nth(2, ins)) }),
+						alAnd(alEq(op, alSym("adr-lbl")), func() any { return xaBeX64PeepLocalLblP(nth(2, ins)) }),
 						func() any {
 							return alAnd(
 								(alEq(op, alSym("bl")) || alEq(op, alSym("u64-lbl")) || alEq(op, alSym("addr"))),
 								func() any {
-									return xaBeA64PeepLocalLblP(alHead(alTail(ins)))
+									return xaBeX64PeepLocalLblP(alHead(alTail(ins)))
 								},
 							)
 						},
@@ -6398,7 +6358,7 @@ func xaBeA64PostPureFtP(fwd any, refM any) any {
 	} else if alEq(alHead(alHead(fwd)), alSym("lbl")) {
 		l := nth(1, alHead(fwd))
 		return alAnd(
-			xaBeA64PeepLocalLblP(l),
+			xaBeX64PeepLocalLblP(l),
 			func() any {
 				return alAnd((!(alHas(refM, l))), func() any { return xaBeA64PostPureFtP(alTail(fwd), refM) })
 			},
@@ -6475,16 +6435,6 @@ func xaBeA64PostFindZldLsl3(fwd any, prefRev any) any {
 		} else {
 			return xaBeA64PostFindZldLsl3(alTail(fwd), alCons(i0, prefRev))
 		}
-	}
-}
-
-// Flatten a list of forward instruction lists onto `acc` (reversed).
-// local
-func xaBeA64PostFlatBlks(lists any, acc any) any {
-	if (lists == nil) {
-		return acc
-	} else {
-		return xaBeA64PostFlatBlks(alTail(lists), xaRevPrepend(alHead(lists), acc))
 	}
 }
 
@@ -6574,7 +6524,7 @@ func xaBeA64PostLiveWalk(blks any, lblM any, lin any, refM any, flagM any, b1M a
 					)
 				} else {
 					nfwd0 := xaAppendFast(reverse(prefRev), alTail(r0))
-					acc1 := xaBeA64PostFlatBlks(alHead(ch), xaRevPrepend(nfwd0, acc))
+					acc1 := xaAirRtPalConcatRev(alHead(ch), xaRevPrepend(nfwd0, acc))
 					return xaBeA64PostLiveWalk(alTail(ch), lblM, lin, refM, flagM, b1M, tcM, trapLive, acc1, true)
 				}
 			} else {
@@ -6653,7 +6603,7 @@ func xaBeA64PostAdd16PairP(i0 any, i1 any) any {
 func xaBeA64PostBlkEntryLbl(fwd any) any {
 	if (pairp(fwd) &&
 		alEq(alHead(alHead(fwd)), alSym("lbl")) &&
-		alTruthy(xaBeA64PeepLocalLblP(nth(1, alHead(fwd))))) {
+		alTruthy(xaBeX64PeepLocalLblP(nth(1, alHead(fwd))))) {
 		return nth(1, alHead(fwd))
 	} else {
 		return nil
@@ -7131,7 +7081,7 @@ func xaBeA64PostUnsafeCfgP(xs any, firstP any) any {
 			return true
 		} else if (alEq(op, alSym("lbl")) &&
 			(!alTruthy(firstP)) &&
-			(!(alTruthy(xaBeA64PeepLocalLblP(nth(1, ins)))))) {
+			(!(alTruthy(xaBeX64PeepLocalLblP(nth(1, ins)))))) {
 			return true
 		} else {
 			return xaBeA64PostUnsafeCfgP(alTail(xs), nil)

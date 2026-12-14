@@ -8,20 +8,6 @@
 ;;; 0. Stage-0 Byte-Table Helpers (xa-air-rt-w1n-*)
 ;;; ============================================================================
 
-;; Stage-0 tail-recursive helper extracting fixed-width little-endian bytes from an integer.
-(def xa-air-rt-w1n-u64-bytes (v k acc)
-  (if (<= k 0)
-    (reverse acc)
-    (let ((q (/ v 256)))
-      (xa-air-rt-w1n-u64-bytes q (- k 1) (cons (- v (* q 256)) acc)))))
-
-;; Flattens a list of 64-bit unsigned table entries into contiguous little-endian raw bytes.
-(def xa-air-rt-w1n-u64s-bytes (xs acc)
-  (if (null xs)
-    (reverse acc)
-    (let ((bs (xa-air-rt-w1n-u64-bytes (car xs) 8 nil)))
-      (xa-air-rt-w1n-u64s-bytes (cdr xs) (xa-rev-prepend bs acc)))))
-
 ;; Returns the Ryu compressed 128-bit positive power-of-5 base table (26 u64 words) for f64 formatting.
 (def xa-air-rt-w1n-ryu-bsp-list ()
   '(0 1152921504606846976 0 1490116119384765625
@@ -155,16 +141,16 @@
     '(data "rt_d_digits100" "string"
       "00010203040506070809101112131415161718192021222324252627282930313233343536373839404142434445464748495051525354555657585960616263646566676869707172737475767778798081828384858687888990919293949596979899")
     (list 'data "rt_d_w1n_i100_strs" "raw" (xa-air-rt-w1n-i100-strs-rev 99 nil))
-    (list 'data "rt_d_f64_pow10" "raw" (xa-air-rt-w1n-u64s-bytes (xa-air-rt-w1n-f64-pow10-list) nil))
-    (list 'data "rt_d_w1n_ryu_hot_pos" "raw" (xa-air-rt-w1n-u64s-bytes (xa-air-rt-w1n-ryu-hot 0 1 1 nil nil) nil))
-    (list 'data "rt_d_w1n_ryu_hot_inv" "raw" (xa-air-rt-w1n-u64s-bytes (xa-air-rt-w1n-ryu-hot 0 1 1 t nil) nil))
-    (list 'data "rt_d_ryu_pow10_u64" "raw" (xa-air-rt-w1n-u64s-bytes (xa-air-rt-w1n-pow10-u64-list) nil))
-    (list 'data "rt_d_w1n_p5div" "raw" (xa-air-rt-w1n-u64s-bytes (xa-air-rt-w1n-p5div-list 0 1 1 nil) nil))
-    (list 'data "rt_d_ryu_p5" "raw" (xa-air-rt-w1n-u64s-bytes (xa-air-rt-w1n-p5-list-loop 26 1 nil) nil))
-    (list 'data "rt_d_ryu_bsp" "raw" (xa-air-rt-w1n-u64s-bytes (xa-air-rt-w1n-ryu-bsp-list) nil))
-    (list 'data "rt_d_ryu_binv" "raw" (xa-air-rt-w1n-u64s-bytes (xa-air-rt-w1n-ryu-binv-list) nil))
-    (list 'data "rt_d_ryu_csp" "raw" (xa-air-rt-w1n-u64s-bytes (xa-air-rt-w1n-ryu-csp-list) nil))
-    (list 'data "rt_d_ryu_cinv" "raw" (xa-air-rt-w1n-u64s-bytes (xa-air-rt-w1n-ryu-cinv-list) nil))))
+    (list 'data "rt_d_f64_pow10" "raw" (xa-air-rt-pal-u64s-bytes (xa-air-rt-w1n-f64-pow10-list) nil))
+    (list 'data "rt_d_w1n_ryu_hot_pos" "raw" (xa-air-rt-pal-u64s-bytes (xa-air-rt-w1n-ryu-hot 0 1 1 nil nil) nil))
+    (list 'data "rt_d_w1n_ryu_hot_inv" "raw" (xa-air-rt-pal-u64s-bytes (xa-air-rt-w1n-ryu-hot 0 1 1 t nil) nil))
+    (list 'data "rt_d_ryu_pow10_u64" "raw" (xa-air-rt-pal-u64s-bytes (xa-air-rt-w1n-pow10-u64-list) nil))
+    (list 'data "rt_d_w1n_p5div" "raw" (xa-air-rt-pal-u64s-bytes (xa-air-rt-w1n-p5div-list 0 1 1 nil) nil))
+    (list 'data "rt_d_ryu_p5" "raw" (xa-air-rt-pal-u64s-bytes (xa-air-rt-w1n-p5-list-loop 26 1 nil) nil))
+    (list 'data "rt_d_ryu_bsp" "raw" (xa-air-rt-pal-u64s-bytes (xa-air-rt-w1n-ryu-bsp-list) nil))
+    (list 'data "rt_d_ryu_binv" "raw" (xa-air-rt-pal-u64s-bytes (xa-air-rt-w1n-ryu-binv-list) nil))
+    (list 'data "rt_d_ryu_csp" "raw" (xa-air-rt-pal-u64s-bytes (xa-air-rt-w1n-ryu-csp-list) nil))
+    (list 'data "rt_d_ryu_cinv" "raw" (xa-air-rt-pal-u64s-bytes (xa-air-rt-w1n-ryu-cinv-list) nil))))
 
 ;;; ============================================================================
 ;;; 2. Typed Alien-S Numeric Parsing Leaves & Public Routines Export

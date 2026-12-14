@@ -3885,17 +3885,19 @@ pub fn xal_typed_expr_core(expr: Val, vt: Val, tsigs: Val, tenv: Val, prop_ctx: 
         let aop = xal_typed_arith_op(hd);
         let fxop = xal_fx_bin_int_fn(hd);
         let cop = xal_typed_cmp_op(hd);
+        let fx_ok = (!vt.get(19).is_none());
+        let vt_2 = (if al_truthy(&(fx_ok)) { map_del(vt, 19) } else { vt });
         let vmap = xal_tenv_vmap(tenv);
         let sop = xal_tenv_sop(tenv);
         let smap = xal_tenv_smap(tenv);
         let dmap = xal_tenv_dmap(tenv);
         if (!aop.is_none()) {
             if ((aop == "Int.fdiv") || (aop == "Int.fmod")) {
-                if ((!(len_2 == 2)) || (!(al_truthy(&(xal_div_divisor_safe_p(nth(1, args), vt, None)))))) {
+                if ((!(len_2 == 2)) || (!(al_truthy(&(xal_div_divisor_safe_p(nth(1, args), vt_2, None)))))) {
                     None
                 } else {
                     xal_let_ok_nil(
-                        (ir(xal_int_args_typed(args, vt, tsigs, tenv, None, None)))(),
+                        (ir(xal_int_args_typed(args, vt_2, tsigs, tenv, None, None)))(),
                         cons(xal_int_arith_kind(head(ir)), xal_int_arith_term(aop, head(ir), tail(ir)))
                     )
                 }
@@ -3908,7 +3910,7 @@ pub fn xal_typed_expr_core(expr: Val, vt: Val, tsigs: Val, tenv: Val, prop_ctx: 
                     None
                 }
             } else if (len_2 == 1) {
-                let r = xal_typed_expr(head(args), vt, tsigs, tenv, None, sym("int"));
+                let r = xal_typed_expr(head(args), vt_2, tsigs, tenv, None, sym("int"));
                 if (r.is_none() ||
                     (!(al_truthy(&(xaln_tag_p(r, sym("int")))) || al_truthy(&(xal_utd_int_p(head(r))))))) {
                     None
@@ -3919,51 +3921,54 @@ pub fn xal_typed_expr_core(expr: Val, vt: Val, tsigs: Val, tenv: Val, prop_ctx: 
                 }
             } else {
                 xal_let_ok_nil(
-                    (ir(xal_int_args_typed(args, vt, tsigs, tenv, None, None)))(),
+                    (ir(xal_int_args_typed(args, vt_2, tsigs, tenv, None, None)))(),
                     cons(xal_int_arith_kind(head(ir)), xal_int_arith_term(aop, head(ir), tail(ir)))
                 )
             }
         } else if (!fxop.is_none()) {
-            if (!(al_truthy(&(xal_fix61_expr_list_p(args, vt))))) {
+            if ((!al_truthy(&(fx_ok))) && (!(al_truthy(&(xal_fix61_expr_list_p(args, vt_2)))))) {
                 None
-            } else if (al_eq(hd, sym("fx-")) && (len_2 == 1)) {
-                let r = xal_typed_expr(head(args), vt, tsigs, tenv, None, sym("int"));
-                if (r.is_none() || (!(al_truthy(&(xaln_tag_p(r, sym("int"))))))) {
-                    None
-                } else {
-                    cons(sym("int"), concat("(aFxSubInt 0 ", tail(r), ")"))
-                }
-            } else if ((al_eq(hd, sym("fx+")) || al_eq(hd, sym("fx*"))) && (len_2 == 1)) {
-                let r = xal_typed_expr(head(args), vt, tsigs, tenv, None, sym("int"));
-                if (r.is_none() || (!(al_truthy(&(xaln_tag_p(r, sym("int"))))))) {
-                    None
-                } else {
-                    cons(sym("int"), concat("(aFxWrap ", tail(r), ")"))
-                }
-            } else if al_truthy(&(xal_fx_div_op_p(hd))) {
-                if ((!(len_2 == 2)) || (!(al_truthy(&(xal_div_divisor_safe_p(nth(1, args), vt, true)))))) {
-                    None
-                } else {
+            } else {
+                let vt_fx = map_put(vt_2, 19, true);
+                if (al_eq(hd, sym("fx-")) && (len_2 == 1)) {
+                    let r = xal_typed_expr(head(args), vt_fx, tsigs, tenv, None, sym("int"));
+                    if (r.is_none() || (!(al_truthy(&(xaln_tag_p(r, sym("int"))))))) {
+                        None
+                    } else {
+                        cons(sym("int"), concat("(aFxSubInt 0 ", tail(r), ")"))
+                    }
+                } else if ((al_eq(hd, sym("fx+")) || al_eq(hd, sym("fx*"))) && (len_2 == 1)) {
+                    let r = xal_typed_expr(head(args), vt_fx, tsigs, tenv, None, sym("int"));
+                    if (r.is_none() || (!(al_truthy(&(xaln_tag_p(r, sym("int"))))))) {
+                        None
+                    } else {
+                        cons(sym("int"), concat("(aFxWrap ", tail(r), ")"))
+                    }
+                } else if al_truthy(&(xal_fx_div_op_p(hd))) {
+                    if ((!(len_2 == 2)) || (!(al_truthy(&(xal_div_divisor_safe_p(nth(1, args), vt_2, true)))))) {
+                        None
+                    } else {
+                        xal_let_ok_nil(
+                            (rs(xal_typed_expr_list(args, vt_fx, tsigs, tenv, sym("int"), None)))(),
+                            cons(sym("int"), xal_fold_left(fxop, tail(rs), head(rs)))
+                        )
+                    }
+                } else if al_truthy(&((if al_truthy(&(xal_int_bin_only_op_p(hd))) { (len_2 == 2) } else { (len_2 >= 2) }))) {
                     xal_let_ok_nil(
-                        (rs(xal_typed_expr_list(args, vt, tsigs, tenv, sym("int"), None)))(),
+                        (rs(xal_typed_expr_list(args, vt_fx, tsigs, tenv, sym("int"), None)))(),
                         cons(sym("int"), xal_fold_left(fxop, tail(rs), head(rs)))
                     )
+                } else {
+                    None
                 }
-            } else if al_truthy(&((if al_truthy(&(xal_int_bin_only_op_p(hd))) { (len_2 == 2) } else { (len_2 >= 2) }))) {
-                xal_let_ok_nil(
-                    (rs(xal_typed_expr_list(args, vt, tsigs, tenv, sym("int"), None)))(),
-                    cons(sym("int"), xal_fold_left(fxop, tail(rs), head(rs)))
-                )
-            } else {
-                None
             }
         } else if (!cop.is_none()) {
             if ((!(len_2 == 2)) ||
-                (al_truthy(&(xal_fx_cmp_op_p(hd))) && (!(al_truthy(&(xal_fix61_expr_list_p(args, vt))))))) {
+                (al_truthy(&(xal_fx_cmp_op_p(hd))) && (!(al_truthy(&(xal_fix61_expr_list_p(args, vt_2))))))) {
                 None
             } else {
-                let r0 = xal_typed_expr(nth(0, args), vt, tsigs, tenv, None, None);
-                let r1 = xal_typed_expr(nth(1, args), vt, tsigs, tenv, None, None);
+                let r0 = xal_typed_expr(nth(0, args), vt_2, tsigs, tenv, None, None);
+                let r1 = xal_typed_expr(nth(1, args), vt_2, tsigs, tenv, None, None);
                 if ((!r0.is_none()) &&
                     (!r1.is_none()) &&
                     (al_truthy(&(xal_int_operand_pair_ok_p(head(r0), head(r1), xal_fx_cmp_op_p(hd)))) ||
@@ -3989,14 +3994,14 @@ pub fn xal_typed_expr_core(expr: Val, vt: Val, tsigs: Val, tenv: Val, prop_ctx: 
             if (!(len_2 == 2)) {
                 None
             } else {
-                let r0a = xal_typed_expr(nth(0, args), vt, tsigs, tenv, None, None);
+                let r0a = xal_typed_expr(nth(0, args), vt_2, tsigs, tenv, None, None);
                 let r1 = if (!r0a.is_none()) {
-                    xal_typed_expr(nth(1, args), vt, tsigs, tenv, None, head(r0a))
+                    xal_typed_expr(nth(1, args), vt_2, tsigs, tenv, None, head(r0a))
                 } else {
-                    xal_typed_expr(nth(1, args), vt, tsigs, tenv, None, None)
+                    xal_typed_expr(nth(1, args), vt_2, tsigs, tenv, None, None)
                 };
                 let r0 = if (r0a.is_none() && (!r1.is_none())) {
-                    xal_typed_expr(nth(0, args), vt, tsigs, tenv, None, head(r1))
+                    xal_typed_expr(nth(0, args), vt_2, tsigs, tenv, None, head(r1))
                 } else {
                     r0a
                 };
@@ -4014,7 +4019,7 @@ pub fn xal_typed_expr_core(expr: Val, vt: Val, tsigs: Val, tenv: Val, prop_ctx: 
             if (!(len_2 == 1)) {
                 None
             } else {
-                let r = xal_typed_expr(head(args), vt, tsigs, tenv, None, sym("bool"));
+                let r = xal_typed_expr(head(args), vt_2, tsigs, tenv, None, sym("bool"));
                 if al_truthy(&(xal_boolish_p(r))) {
                     cons(sym("bool"), concat("(!", tail(r), ")"))
                 } else {
@@ -4022,7 +4027,7 @@ pub fn xal_typed_expr_core(expr: Val, vt: Val, tsigs: Val, tenv: Val, prop_ctx: 
                 }
             }
         } else {
-            xal_typed_expr_i64_vectors(hd, args, len_2, vt, tsigs, tenv, prop_ctx, expected_k, vmap, sop, smap, dmap)
+            xal_typed_expr_i64_vectors(hd, args, len_2, vt_2, tsigs, tenv, prop_ctx, expected_k, vmap, sop, smap, dmap)
         }
     }
 }

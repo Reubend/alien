@@ -704,79 +704,178 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   }
 }
 
-/// Render nested `(if ...)` trees as flat Kotlin `if (...) { ... } else if (...) { ... } else { ... }` chains.
+/// Tail-recursively render arbitrarily deep nested Kotlin `if`/`when` statements in O(1) stack and O(N) time.
 // local
-[[nodiscard]] std::string xar_kt_render_if_chain(auto tst, auto thn, auto els, std::string mode, int64_t lvl, auto env, auto stbl, bool is_first, auto acc) {
-  const auto pad = xar_kt_indent(lvl);
-  const auto cstr = xar_indent_cont(xar_kt_strip_outer_parens(xar_kt_render_cond(tst, env, stbl)), pad);
-  const auto hdr = al_cat(pad, (is_first ? "if (" : "} else if ("), cstr, ") {\n");
-  const auto thn_s = xar_kt_render_stmts(al_list(thn), mode, al_fx_add(lvl, int64_t{1}), env, stbl, nullptr);
-  const auto acc1 = al_cons(thn_s, al_cons(hdr, acc));
-  if (al_is_pair(els) &&
-    al_is_sym(al_head(els)) &&
-    al_eq(al_head(els), al_sym("if")) &&
-    (xar_proper_list_len(al_tail(els)) >= int64_t{2})) {
-    const auto ea = al_tail(els);
-    const auto et = al_head(ea);
-    const auto eth = al_head(al_tail(ea));
-    const auto eel = al_if(al_is_pair(al_tail(al_tail(ea))), [&]() { return al_head(al_tail(al_tail(ea))); }, [&]() { return nullptr; });
-    return xar_kt_render_if_chain(et, eth, eel, mode, lvl, env, stbl, false, acc1);
-  } else if (al_is_null(els) && al_equal(mode, "void")) {
-    return al_bytes_concat(al_reverse(al_cons(al_cat(pad, "}\n"), acc1)));
+[[nodiscard]] std::string xar_kt_ifcond_loop(auto work, std::string mode, auto env, auto stbl, auto acc) {
+  if (al_is_null(work)) {
+    return al_bytes_concat(al_reverse(acc));
   } else {
-    const auto els_s = xar_kt_render_stmts(al_list(els), mode, al_fx_add(lvl, int64_t{1}), env, stbl, nullptr);
-    return al_bytes_concat(al_reverse(al_cons(al_cat(pad, "}\n"), al_cons(els_s, al_cons(al_cat(pad, "} else {\n"), acc1)))));
-  }
-}
-
-/// Emit Kotlin `when { ... }` branches for `(cond ...)` clauses.
-// local
-[[nodiscard]] std::string xar_kt_render_cond_branches(auto clauses, std::string mode, int64_t lvl, auto env, auto stbl, bool has_def, auto acc) {
-  if (!al_is_pair(clauses)) {
-    const auto pad = xar_kt_indent(lvl);
-    const auto acc2 = al_if((has_def || al_equal(mode, "void")), [&]() { return acc; }, [&]() { return al_cons(al_cat(pad, "else -> {\n", xar_kt_emit_pass(mode, al_fx_add(lvl, int64_t{1})), pad, "}\n"), acc); });
-    return al_bytes_concat(al_reverse(acc2));
-  } else {
-    const auto cl = al_head(clauses);
-    const auto rem = al_tail(clauses);
-    if (!al_is_pair(cl)) {
-      return xar_kt_render_cond_branches(rem, mode, lvl, env, stbl, has_def, acc);
-    } else {
-      const auto tst = al_head(cl);
-      const auto body = al_if(al_is_null(al_tail(cl)), [&]() { return al_list(tst); }, [&]() { return al_tail(cl); });
-      const auto is_else = ((al_eq(tst, true) && al_is_null(al_get(xar_env_rmap(env), "t"))) ||
-        (al_is_pair(tst) &&
-          al_eq(al_head(tst), al_sym("quote")) &&
-          al_eq(al_head(al_tail(tst)), true)));
-      const auto pad = xar_kt_indent(lvl);
-      const auto lhs = al_if(al_truthy(is_else), [&]() { return "else"; }, [&]() { return xar_indent_cont(xar_kt_render_cond(tst, env, stbl), pad); });
-      const auto bstr = xar_kt_render_stmts(body, mode, al_fx_add(lvl, int64_t{1}), env, stbl, nullptr);
-      return xar_kt_render_cond_branches(
-        al_if(al_truthy(is_else), [&]() { return nullptr; }, [&]() { return rem; }),
+    const auto fr = al_head(work);
+    const auto rem = al_tail(work);
+    const auto tag = al_at_c<0>(fr);
+    if (al_eq(tag, al_sym("raw"))) {
+      return xar_kt_ifcond_loop(rem, mode, env, stbl, al_cons(al_at_c<1>(fr), acc));
+    } else if (al_eq(tag, al_sym("stmts"))) {
+      return xar_kt_ifcond_loop(
+        rem,
         mode,
-        lvl,
         env,
         stbl,
-        (has_def || al_truthy(is_else)),
-        al_cons(al_cat(pad, lhs, " -> {\n", bstr, pad, "}\n"), acc)
+        al_cons(xar_kt_render_stmts(al_at_c<1>(fr), mode, al_at_c<2>(fr), env, stbl, nullptr), acc)
       );
+    } else if (al_eq(tag, al_sym("stmt"))) {
+      const auto e = al_at_c<1>(fr);
+      const auto lvl = al_at_c<2>(fr);
+      const auto ip = xar_if_parts(e);
+      if (!al_is_null(ip)) {
+        return xar_kt_ifcond_loop(
+          al_cons(std::vector<AlVal>{
+            al_sym("if-chain"),
+            al_at_c<0>(ip),
+            al_at_c<1>(ip),
+            al_at_c<2>(ip),
+            lvl,
+            true,
+          }, rem),
+          mode,
+          env,
+          stbl,
+          acc
+        );
+      } else if (al_is_pair(e) && al_is_sym(al_head(e)) && al_eq(al_head(e), al_sym("cond"))) {
+        const auto pad = xar_kt_indent(lvl);
+        return xar_kt_ifcond_loop(
+          al_cons(std::vector<AlVal>{al_sym("cond-br"), al_tail(e), al_fx_add(lvl, int64_t{1}), nullptr}, al_cons(std::vector<AlVal>{al_sym("raw"), al_cat(pad, "}\n")}, rem)),
+          mode,
+          env,
+          stbl,
+          al_cons(al_cat(pad, "when {\n"), acc)
+        );
+      } else {
+        return xar_kt_ifcond_loop(
+          rem,
+          mode,
+          env,
+          stbl,
+          al_cons(xar_kt_render_stmts(al_list(e), mode, lvl, env, stbl, nullptr), acc)
+        );
+      }
+    } else if (al_eq(tag, al_sym("if-chain"))) {
+      const auto tst = al_at_c<1>(fr);
+      const auto thn = al_at_c<2>(fr);
+      const auto els = al_at_c<3>(fr);
+      const auto lvl = al_at_c<4>(fr);
+      const auto is_first = al_at_c<5>(fr);
+      const auto pad = xar_kt_indent(lvl);
+      const auto cstr = xar_indent_cont(xar_kt_strip_outer_parens(xar_kt_render_cond(tst, env, stbl)), pad);
+      const auto hdr = al_cat(pad, (al_truthy(is_first) ? "if (" : "} else if ("), cstr, ") {\n");
+      const auto eip = xar_if_parts(els);
+      const auto after = [&]() -> AlVal {
+        if (!al_is_null(eip)) {
+          return al_cons(std::vector<AlVal>{
+            al_sym("if-chain"),
+            al_at_c<0>(eip),
+            al_at_c<1>(eip),
+            al_at_c<2>(eip),
+            lvl,
+            nullptr,
+          }, rem);
+        } else if (al_is_null(els) && al_equal(mode, "void")) {
+          return al_cons(std::vector<AlVal>{al_sym("raw"), al_cat(pad, "}\n")}, rem);
+        } else {
+          return al_cons(std::vector<AlVal>{al_sym("raw"), al_cat(pad, "} else {\n")}, al_cons(std::vector<AlVal>{al_sym("stmt"), els, al_fx_add(lvl, int64_t{1})}, al_cons(std::vector<AlVal>{al_sym("raw"), al_cat(pad, "}\n")}, rem)));
+        }
+      }();
+      return xar_kt_ifcond_loop(
+        al_cons(std::vector<AlVal>{al_sym("stmt"), thn, al_fx_add(lvl, int64_t{1})}, after),
+        mode,
+        env,
+        stbl,
+        al_cons(hdr, acc)
+      );
+    } else {
+      const auto clauses = al_at_c<1>(fr);
+      const auto lvl = al_at_c<2>(fr);
+      const auto has_def = al_at_c<3>(fr);
+      if (!al_is_pair(clauses)) {
+        const auto acc2 = [&]() -> AlVal {
+          if (al_truthy(has_def) || al_equal(mode, "void")) {
+            return acc;
+          } else {
+            const auto pad = xar_kt_indent(lvl);
+            return al_cons(al_cat(pad, "else -> {\n", xar_kt_emit_pass(mode, al_fx_add(lvl, int64_t{1})), pad, "}\n"), acc);
+          }
+        }();
+        return xar_kt_ifcond_loop(rem, mode, env, stbl, acc2);
+      } else {
+        const auto cl = al_head(clauses);
+        const auto crem = al_tail(clauses);
+        if (!al_is_pair(cl)) {
+          return xar_kt_ifcond_loop(
+            al_cons(std::vector<AlVal>{al_sym("cond-br"), crem, lvl, has_def}, rem),
+            mode,
+            env,
+            stbl,
+            acc
+          );
+        } else {
+          const auto tst = al_head(cl);
+          const auto body = al_if(al_is_null(al_tail(cl)), [&]() { return al_list(tst); }, [&]() { return al_tail(cl); });
+          const auto is_else = ((al_eq(tst, true) && al_is_null(al_get(xar_env_rmap(env), "t"))) ||
+            (al_is_pair(tst) &&
+              al_eq(al_head(tst), al_sym("quote")) &&
+              al_eq(al_head(al_tail(tst)), true)));
+          const auto pad = xar_kt_indent(lvl);
+          const auto lhs = al_if(al_truthy(is_else), [&]() { return "else"; }, [&]() { return xar_indent_cont(xar_kt_render_cond(tst, env, stbl), pad); });
+          const auto next_br = std::vector<AlVal>{
+            al_sym("cond-br"),
+            al_if(al_truthy(is_else), [&]() { return nullptr; }, [&]() { return crem; }),
+            lvl,
+            al_or(has_def, [&]() -> AlVal { return is_else; }),
+          };
+          return xar_kt_ifcond_loop(
+            xar_ifcond_push_body(
+              body,
+              al_fx_add(lvl, int64_t{1}),
+              al_cons(std::vector<AlVal>{al_sym("raw"), al_cat(pad, "}\n")}, al_cons(next_br, rem))
+            ),
+            mode,
+            env,
+            stbl,
+            al_cons(al_cat(pad, lhs, " -> {\n"), acc)
+          );
+        }
+      }
     }
   }
 }
 
-/// Render `(cond ...)` as an idiomatic Kotlin `when { ... }` block.
+/// Render nested `(if ...)` trees as flat Kotlin `if (...) { ... } else if (...) { ... } else { ... }` chains.
+// local
+[[nodiscard]] std::string xar_kt_render_if_chain(auto tst, auto thn, auto els, std::string mode, int64_t lvl, auto env, auto stbl, bool is_first, auto acc) {
+  return xar_kt_ifcond_loop(
+    al_list(std::vector<AlVal>{al_sym("if-chain"), tst, thn, els, lvl, is_first}),
+    mode,
+    env,
+    stbl,
+    acc
+  );
+}
+
+/// Render `(cond ...)` as an idiomatic Kotlin `when { ... }` block in O(1) stack and O(N) time.
 // local
 [[nodiscard]] std::string xar_kt_render_cond_stmt(auto clauses, std::string mode, int64_t lvl, auto env, auto stbl) {
   const auto pad = xar_kt_indent(lvl);
-  return al_cat(pad, "when {\n", xar_kt_render_cond_branches(
-    clauses,
+  return xar_kt_ifcond_loop(
+    al_list(
+      std::vector<AlVal>{al_sym("cond-br"), clauses, al_fx_add(lvl, int64_t{1}), nullptr},
+      std::vector<AlVal>{al_sym("raw"), al_cat(pad, "}\n")}
+    ),
     mode,
-    al_fx_add(lvl, int64_t{1}),
     env,
     stbl,
-    false,
-    nullptr
-  ), pad, "}\n");
+    al_list(al_cat(pad, "when {\n"))
+  );
 }
 
 /// Render a list of `(case ...)` datum keys as comma-separated Kotlin `when` branch keys.

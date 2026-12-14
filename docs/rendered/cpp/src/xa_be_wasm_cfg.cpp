@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 192 fns, 0 structs | 2 effectful]
+// [Alien pure view (cpp) | 183 fns, 0 structs | 2 effectful]
 // effects: sys-exec=2
 
 #include <any>
@@ -516,9 +516,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 [[nodiscard]] AlVal xa_be_wasm_lhoist_emit_list(auto hlst, auto fx, auto mc, auto acc);
 [[nodiscard]] AlVal xa_be_wasm_chk_limit_fx(auto nb, auto fx, auto acc);
 [[nodiscard]] AlVal xa_be_wasm_q_need_all(auto quos, auto mx);
-[[nodiscard]] AlVal xa_be_wasm_qs_qid_map(auto sq, auto m);
 [[nodiscard]] AlVal xa_be_wasm_peep_split_if(auto xs, auto d, auto has_else, auto a_rev, auto cur);
-[[nodiscard]] AlVal xa_be_wasm_strip_weights(auto witems, auto acc);
 
 /// Append unique elements of `xs` onto `acc` (preserving order of first appearance).
 // local
@@ -585,16 +583,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// Prepend reversed list `xs` onto `ys` (preserving original order of `xs` at front of `ys`).
-// local
-[[nodiscard]] AlVal xa_be_wasm_scfg_push_rev(auto xs, auto ys) {
-  if (al_is_null(xs)) {
-    return ys;
-  } else {
-    return xa_be_wasm_scfg_push_rev(al_tail(xs), al_cons(al_head(xs), ys));
-  }
-}
-
 /// Iterative DFS from block 0 producing `(list rpo vis back-edges)`.
 // local
 [[nodiscard]] AlVal xa_be_wasm_scfg_dfs(auto stk, auto succs, auto vis, auto on_stk, auto rpo, auto back) {
@@ -613,41 +601,9 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       const auto vis1 = al_put(vis, u, true);
       const auto on1 = al_put(on_stk, u, true);
       const auto kr = xa_be_wasm_scfg_dfs_kids(u, al_get(succs, u), vis1, on1, nullptr, back);
-      const auto stk1 = xa_be_wasm_scfg_push_rev(
-        al_reverse(al_head(kr)),
-        al_cons(al_cons(al_sym("exit"), u), rem)
-      );
+      const auto stk1 = xa_obj_wasm_bs(al_reverse(al_head(kr)), al_cons(al_cons(al_sym("exit"), u), rem));
       return xa_be_wasm_scfg_dfs(stk1, succs, vis1, on1, rpo, al_tail(kr));
     }
-  }
-}
-
-/// Map each reachable block index in `rpo` to its RPO number `0..nr-1`, returning the `orig-bi -> rpo-idx` map.
-// local
-[[nodiscard]] AlVal xa_be_wasm_scfg_rpo_pos(auto rpo, auto i, auto m) {
-  if (al_is_null(rpo)) {
-    return m;
-  } else {
-    return xa_be_wasm_scfg_rpo_pos(
-      al_tail(rpo),
-      al_fx_add(i, int64_t{1}),
-      al_put(m, al_head(rpo), i)
-    );
-  }
-}
-
-/// Remap a single successor list from original block indices to RPO indices.
-// local
-[[nodiscard]] AlVal xa_be_wasm_scfg_map_idxs(auto xs, auto rpos, auto acc) {
-  if (al_is_null(xs)) {
-    return al_reverse(acc);
-  } else {
-    const auto ri = al_get(rpos, al_head(xs));
-    return xa_be_wasm_scfg_map_idxs(
-      al_tail(xs),
-      rpos,
-      al_if(al_is_null(ri), [&]() { return acc; }, [&]() { return al_cons(ri, acc); })
-    );
   }
 }
 
@@ -673,7 +629,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   if (al_is_null(rpo)) {
     return al_cons(rsuccs, rpreds);
   } else {
-    const auto vs = xa_be_wasm_scfg_map_idxs(al_get(succs, al_head(rpo)), rpos, nullptr);
+    const auto vs = xa_air_wproof_lookup_fns(al_get(succs, al_head(rpo)), rpos, nullptr);
     return xa_be_wasm_scfg_rgraph(
       al_tail(rpo),
       al_fx_add(ri, int64_t{1}),
@@ -936,7 +892,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   if (al_is_null(xs)) {
     return al_reverse(acc);
   } else if (al_head(xs) == target) {
-    return xa_be_wasm_scfg_push_rev(acc, al_tail(xs));
+    return xa_obj_wasm_bs(acc, al_tail(xs));
   } else {
     return xa_be_wasm_scfg_del(al_tail(xs), target, al_cons(al_head(xs), acc));
   }
@@ -1174,16 +1130,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// Build a set of block indices that are the closing end of any loop in `lend`.
-// local
-[[nodiscard]] AlVal xa_be_wasm_scfg_end_set(auto hs, auto lend, auto m) {
-  if (al_is_null(hs)) {
-    return m;
-  } else {
-    return xa_be_wasm_scfg_end_set(al_tail(hs), lend, al_put(m, al_get(lend, al_head(hs)), true));
-  }
-}
-
 /// True when `mid`'s terminator can be emitted cleanly inline inside `(if 64 ... end)` falling through to `join`.
 // local
 [[nodiscard]] AlVal xa_be_wasm_scfg_inlif_tm_ok_p(auto tm, auto bidx1, auto mid, auto join) {
@@ -1347,7 +1293,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 // local
 [[nodiscard]] AlVal xa_be_wasm_scfg_inlif_plan(auto blks1, auto bidx1, auto succs1, auto lend, auto nr) {
   const auto preds1 = xa_be_wasm_scfg_preds_from_succs(int64_t{0}, nr, succs1, AlMap{});
-  const auto ends = xa_be_wasm_scfg_end_set(al_map_keys(lend), lend, AlMap{});
+  const auto ends = xa_obj_wasm_pp_aliased_srcs(al_map_keys(lend), lend, AlMap{});
   return xa_be_wasm_scfg_inlif_scan(
     blks1,
     bidx1,
@@ -1462,9 +1408,9 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 // local
 [[nodiscard]] AlVal xa_be_wasm_scfg_ins_desc(auto x, auto xs, auto acc) {
   if (al_is_null(xs)) {
-    return xa_be_wasm_scfg_push_rev(acc, al_list(x));
+    return xa_obj_wasm_bs(acc, al_list(x));
   } else if (x > al_head(xs)) {
-    return xa_be_wasm_scfg_push_rev(acc, al_cons(x, xs));
+    return xa_obj_wasm_bs(acc, al_cons(x, xs));
   } else {
     return xa_be_wasm_scfg_ins_desc(x, al_tail(xs), al_cons(al_head(xs), acc));
   }
@@ -1543,7 +1489,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     );
     const auto rpo = al_nth(int64_t{0}, dr);
     const auto nr = xa_list_len(rpo);
-    const auto rpos = xa_be_wasm_scfg_rpo_pos(rpo, int64_t{0}, AlMap{});
+    const auto rpos = xa_be_leaf_iv_rpo_pos(rpo, int64_t{0}, AlMap{});
     const auto rg = xa_be_wasm_scfg_rgraph(rpo, int64_t{0}, rpos, succs0, AlMap{}, AlMap{});
     const auto idom = xa_be_wasm_scfg_idom_fix(nr, al_tail(rg), al_put(AlMap{}, int64_t{0}, int64_t{0}));
     if (!(al_truthy(xa_be_wasm_scfg_red_p(al_nth(int64_t{2}, dr), rpos, idom)))) {
@@ -1916,7 +1862,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   const auto dsts = xa_air_inst_dsts(ins);
   if (al_is_null(dsts) ||
     al_is_pair(al_tail(dsts)) ||
-    (!al_truthy(xa_be_wasm_vlh_i64_ty_p(xa_air_v_dst_type(al_head(dsts)))))) {
+    (!al_truthy(xa_be_wasm_vlh_i64_ty_p(xa_air_v_param_type(al_head(dsts)))))) {
     return aff;
   } else {
     const auto dn = al_str(xa_air_v_dst_name(al_head(dsts)));
@@ -2045,7 +1991,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     const auto bop = al_nth(int64_t{0}, rest);
     const auto off = al_if(al_is_pair(al_tail(rest)), [&]() { return al_nth(int64_t{1}, rest); }, [&]() { return al_list(al_sym("imm-i"), int64_t{0}); });
     const auto d = al_head(xa_air_inst_dsts(ins));
-    const auto mty = al_if(al_is_null(ty), [&]() { return xa_be_wasm_tyname(xa_air_v_dst_type(d)); }, [&]() { return ty; });
+    const auto mty = al_if(al_is_null(ty), [&]() { return xa_be_wasm_tyname(xa_air_v_param_type(d)); }, [&]() { return ty; });
     if (al_eq(xa_air_v_op_tag(bop), al_sym("var")) &&
       al_eq(xa_air_v_op_tag(off), al_sym("imm-i")) &&
       (xa_air_v_op_arg1(off) >= int64_t{-2147483648}) &&
@@ -2081,7 +2027,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     const auto sop = al_nth(int64_t{2}, rest);
     const auto off = al_if((xa_list_len(rest) >= int64_t{4}), [&]() { return al_nth(int64_t{3}, rest); }, [&]() { return al_list(al_sym("imm-i"), int64_t{0}); });
     const auto d = al_head(xa_air_inst_dsts(ins));
-    const auto mty = al_if(al_is_null(ty), [&]() { return xa_be_wasm_tyname(xa_air_v_dst_type(d)); }, [&]() { return ty; });
+    const auto mty = al_if(al_is_null(ty), [&]() { return xa_be_wasm_tyname(xa_air_v_param_type(d)); }, [&]() { return ty; });
     if (al_eq(xa_air_v_op_tag(bop), al_sym("var")) &&
       al_eq(xa_air_v_op_tag(iop), al_sym("var")) &&
       al_eq(xa_air_v_op_tag(sop), al_sym("imm-i")) &&
@@ -2641,7 +2587,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 }
 
 /// Find index of block parameter named `nm` in `ps`, or -1.
-// local
 [[nodiscard]] AlVal xa_be_wasm_lh_param_idx(auto ps, auto nm, auto i) {
   if (al_is_null(ps)) {
     return int64_t{-1};
@@ -2653,7 +2598,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 }
 
 /// Find instruction defining `nm` in `insts`, or `nil`.
-// local
 [[nodiscard]] AlVal xa_be_wasm_lh_find_def(auto insts, auto ii, auto n, auto nm) {
   if (ii >= n) {
     return nullptr;
@@ -2684,7 +2628,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     const auto args = xa_air_inst_args(ins);
     if (!(al_is_pair(ds) &&
       al_is_null(al_tail(ds)) &&
-      al_truthy(xa_be_wasm_vlh_i64_ty_p(xa_air_v_dst_type(al_head(ds)))) &&
+      al_truthy(xa_be_wasm_vlh_i64_ty_p(xa_air_v_param_type(al_head(ds)))) &&
       al_is_pair(args) &&
       al_is_pair(al_tail(args)))) {
       return sar3;
@@ -2784,7 +2728,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 }
 
 /// Keep only header params in `inv-map` whose incoming back-edge arg is that exact same param var.
-// local
 [[nodiscard]] AlVal xa_be_wasm_lh_keep_inv(auto hps, auto args, auto inv_map) {
   if (al_is_null(hps) || al_is_null(args)) {
     return inv_map;
@@ -3126,7 +3069,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       const auto mty = [&]() -> AlVal {
         if (al_is_null(ty)) {
           if (al_equal(op, "l.loadx")) {
-            return xa_be_wasm_tyname(xa_air_v_dst_type(al_head(xa_air_inst_dsts(ins))));
+            return xa_be_wasm_tyname(xa_air_v_param_type(al_head(xa_air_inst_dsts(ins))));
           } else {
             return xa_be_wasm_tyname(xa_air_v_op_type(al_nth(al_fx_sub(rn, int64_t{1}), rest), valtbl));
           }
@@ -3234,15 +3177,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// Mark all instruction keys in `ks` in `skip`.
-[[nodiscard]] AlVal xa_be_wasm_lh_mark_skip(auto ks, auto skip) {
-  if (al_is_null(ks)) {
-    return skip;
-  } else {
-    return xa_be_wasm_lh_mark_skip(al_tail(ks), al_put(skip, al_head(ks), true));
-  }
-}
-
 /// Analyze one certified loop `lh..le` for Mode 1 or Mode 2 bounds-check hoisting, returning `(list skip vp-skip lhoist ghoist)`.
 // local
 [[nodiscard]] AlVal xa_be_wasm_lh_one_loop(auto blks, auto lh, auto le, auto all_hs, auto bidx, auto ng, auto valtbl, auto aff, auto sar3, auto vp_pos, auto skip, auto vp_skip, auto lhoist, auto ghoist) {
@@ -3311,7 +3245,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         const auto iv_nm = al_if(((!al_is_null(iv_ap)) && (al_tail(iv_ap) == int64_t{0})), [&]() { return al_head(iv_ap); }, [&]() { return nullptr; });
         const auto iv_pi = al_if(al_is_null(iv_nm), [&]() { return int64_t{-1}; }, [&]() { return xa_be_wasm_lh_param_idx(hps, iv_nm, int64_t{0}); });
         if ((iv_pi < int64_t{0}) ||
-          (!(al_truthy(xa_be_wasm_vlh_i64_ty_p(xa_air_v_dst_type(al_nth(iv_pi, hps))))))) {
+          (!(al_truthy(xa_be_wasm_vlh_i64_ty_p(xa_air_v_param_type(al_nth(iv_pi, hps))))))) {
           return unch;
         } else {
           const auto sc = xa_be_wasm_lh_scan_blks(
@@ -3482,7 +3416,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 }
 
 /// Map block name strings to block indices `0..nb-1`.
-// local
 [[nodiscard]] AlVal xa_be_wasm_lh_bidx(auto blks, auto bi, auto nb, auto m) {
   if (bi >= nb) {
     return m;
@@ -3907,7 +3840,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   const auto d = al_head(xa_air_inst_dsts(ins));
   const auto dn = xa_air_v_dst_name(d);
   const auto sk = xa_be_wasm_slot_of(dn, fx);
-  const auto mty = al_if(al_is_null(ty), [&]() { return xa_be_wasm_tyname(xa_air_v_dst_type(d)); }, [&]() { return ty; });
+  const auto mty = al_if(al_is_null(ty), [&]() { return xa_be_wasm_tyname(xa_air_v_param_type(d)); }, [&]() { return ty; });
   const auto off = al_if(al_is_pair(al_tail(rest)), [&]() { return al_nth(int64_t{1}, rest); }, [&]() { return al_list(al_sym("imm-i"), int64_t{0}); });
   const auto key = al_fx_add(al_fx_mul(bi, int64_t{4294967296LL}), ii);
   const auto skip = al_get(fx, "mchk-skip");
@@ -4011,7 +3944,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   const auto d = al_head(xa_air_inst_dsts(ins));
   const auto dn = xa_air_v_dst_name(d);
   const auto sk = xa_be_wasm_slot_of(dn, fx);
-  const auto mty = al_if(al_is_null(ty), [&]() { return xa_be_wasm_tyname(xa_air_v_dst_type(d)); }, [&]() { return ty; });
+  const auto mty = al_if(al_is_null(ty), [&]() { return xa_be_wasm_tyname(xa_air_v_param_type(d)); }, [&]() { return ty; });
   const auto off = al_if((xa_list_len(rest) >= int64_t{4}), [&]() { return al_nth(int64_t{3}, rest); }, [&]() { return al_list(al_sym("imm-i"), int64_t{0}); });
   const auto key = al_fx_add(al_fx_mul(bi, int64_t{4294967296LL}), ii);
   const auto skip = al_get(fx, "mchk-skip");
@@ -4285,7 +4218,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         mx1
       );
     } else if (al_is_pair(qv)) {
-      const auto sp = xa_qpair_split(qv, nullptr);
+      const auto sp = xa_be_a64_q_list_split(qv, nullptr);
       return xa_be_wasm_q_need_loop(
         al_cons(al_cons(d, al_tail(sp)), xa_be_wasm_q_need_list(al_head(sp), d, rem)),
         mx1
@@ -4409,7 +4342,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 }
 
 /// Append packed 8-byte little-endian `[car-w LE32][cdr-w LE32]` onto reversed chunk list `acc`.
-// local
 [[nodiscard]] AlVal xa_be_wasm_qs_push_cell(auto car_w, auto cdr_w, auto acc) {
   if (cdr_w < int64_t{268435456}) {
     return al_cons(al_bytes_u64((car_w | al_shl(cdr_w, int64_t{32}))), acc);
@@ -4486,7 +4418,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 }
 
 /// Prepend wide-fixnum 8-byte slots onto reversed data accumulator `acc`.
-// local
 [[nodiscard]] AlVal xa_be_wasm_qs_wide_items(auto ws, auto acc) {
   if (al_is_null(ws)) {
     return acc;
@@ -4514,7 +4445,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 }
 
 /// Prepend `(root-byte-off+1, &xq_<qid>)` quad pairs onto reversed data accumulator `acc`.
-// local
 [[nodiscard]] AlVal xa_be_wasm_qs_root_items(auto roots, auto mod, auto acc) {
   if (al_is_null(roots)) {
     return acc;
@@ -4535,7 +4465,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   if (al_is_null(sq)) {
     return al_list(lquos, nullptr, nullptr, int64_t{0}, int64_t{0}, mc);
   } else {
-    const auto sqm = xa_be_wasm_qs_qid_map(sq, AlMap{});
+    const auto sqm = xa_air_opt_sb_add_ps(sq, AlMap{});
     const auto equos = xa_qs_eager_quos(lquos, sqm, nullptr);
     const auto st0 = std::vector<AlVal>{
       al_get(mc, "cmod"),
@@ -4579,16 +4509,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       return al_cons(al_list(int64_t{48}, packed), _x_th_9);
     }();
     return al_list(equos, qbss, qdata, ncells, nroots, al_put(mc, "cmod", mod));
-  }
-}
-
-/// Build QID lookup map for static quote entries `sq`.
-// local
-[[nodiscard]] AlVal xa_be_wasm_qs_qid_map(auto sq, auto m) {
-  if (al_is_null(sq)) {
-    return m;
-  } else {
-    return xa_be_wasm_qs_qid_map(al_tail(sq), al_put(m, al_head(al_head(sq)), true));
   }
 }
 
@@ -4876,7 +4796,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   if (al_eq(tag, al_sym("imm-i")) && al_truthy(boxed) && (!al_truthy(xa_be_a64_fixnum_fits(a1)))) {
     return al_tail(xa_be_wasm_int_val(a1, mc, nullptr));
   } else if (al_eq(tag, al_sym("imm-f")) && al_truthy(boxed)) {
-    return al_tail(xa_be_wasm_static_f64_box(xa_be_wasm_fbits(a1), mc, nullptr));
+    return al_tail(xa_be_wasm_static_f64_box(xa_be_a64_imm_f_bits(a1), mc, nullptr));
   } else if (al_eq(tag, al_sym("imm-sym"))) {
     return al_tail(xa_be_wasm_sym_const(al_str(a1), mc, nullptr));
   } else if (al_eq(tag, al_sym("imm-str"))) {
@@ -5476,20 +5396,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   return xa_be_wasm_peep_dead_blocks(b2);
 }
 
-/// Map local index `idx + k` -> valtype from declared local type list `locals`.
-// local
-[[nodiscard]] AlVal xa_be_wasm_clr_lvt_map(auto locals, auto idx, auto m) {
-  if (al_is_null(locals)) {
-    return m;
-  } else {
-    return xa_be_wasm_clr_lvt_map(
-      al_tail(locals),
-      al_fx_add(idx, int64_t{1}),
-      al_put(m, idx, al_head(locals))
-    );
-  }
-}
-
 /// Intersect keys `ks` of definite-assignment map `m1` against `m2` into `acc`.
 // local
 [[nodiscard]] AlVal xa_be_wasm_clr_inter_loop(auto ks, auto m1, auto m2, auto acc) {
@@ -5837,20 +5743,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// Extend interval end `e` past every loop `(ls . le)` that the live range enters from before `ls`.
-// local
-[[nodiscard]] AlVal xa_be_wasm_clr_ext_loops(auto loops, auto s, auto e) {
-  if (al_is_null(loops)) {
-    return e;
-  } else {
-    const auto lp = al_head(loops);
-    const auto ls = al_head(lp);
-    const auto le = al_tail(lp);
-    const auto e2 = al_if(((s < ls) && (e >= ls) && (le > e)), [&]() { return le; }, [&]() { return e; });
-    return xa_be_wasm_clr_ext_loops(al_tail(loops), s, e2);
-  }
-}
-
 /// Group exact definite-assignment `(sort-key . (s v e))` live intervals by valtype.
 // local
 [[nodiscard]] AlVal xa_be_wasm_clr_group_ivs(auto ks, auto linfo, auto loops, auto lvt, auto by_vt) {
@@ -5864,7 +5756,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       return xa_be_wasm_clr_group_ivs(al_tail(ks), linfo, loops, lvt, by_vt);
     } else {
       const auto s = al_if(al_truthy(al_nth(int64_t{2}, info)), [&]() { return int64_t{-1}; }, [&]() { return al_nth(int64_t{0}, info); });
-      const auto e = xa_be_wasm_clr_ext_loops(loops, s, al_nth(int64_t{1}, info));
+      const auto e = xa_be_wasm_clr_ext_loops2(loops, s, al_nth(int64_t{1}, info));
       const auto key = al_fx_add(al_fx_mul(al_fx_add(s, int64_t{1}), int64_t{1048576}), v);
       const auto cur = al_get(by_vt, vt);
       return xa_be_wasm_clr_group_ivs(
@@ -5905,7 +5797,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   if (al_is_null(locals) || (al_is_null(al_tail(locals)) && al_is_null(pvts))) {
     return al_cons(body_rev, nullptr);
   } else {
-    const auto lvt = xa_be_wasm_clr_lvt_map(locals, np, AlMap{});
+    const auto lvt = xa_be_wasm_nm_map(locals, np, AlMap{});
     const auto sc = xa_be_wasm_clr_scan(
       al_reverse(body_rev),
       np,
@@ -6144,7 +6036,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   const auto live_pairs = [&]() -> AlVal {
     if ((live_cnt < int64_t{16}) || (nw <= int64_t{1})) {
       return xa_be_wasm_finish_loop(
-        xa_be_wasm_strip_weights(witems, nullptr),
+        xa_air_opt_par_strip_idx(witems, nullptr),
         amap,
         thunks,
         trap_fn,
@@ -6159,15 +6051,5 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     }
   }();
   return al_list(xa_be_wasm_finish_assemble(int64_t{0}, total, live_pairs, nullptr), mc2, names);
-}
-
-/// Strip `(weight . item)` wrappers from `witems` while preserving sequential order.
-// local
-[[nodiscard]] AlVal xa_be_wasm_strip_weights(auto witems, auto acc) {
-  if (al_is_null(witems)) {
-    return al_reverse(acc);
-  } else {
-    return xa_be_wasm_strip_weights(al_tail(witems), al_cons(al_tail(al_head(witems)), acc));
-  }
 }
 

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 89 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 87 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -299,15 +299,6 @@ func xaVluTermsUvInP(ts any, uvset any) any {
 		return true
 	} else {
 		return xaVluTermsUvInP(alTail(ts), uvset)
-	}
-}
-
-// Pushes every variable term of a `"lin"` alist onto an explicit traversal stack.
-func xaVluPushVars(ts any, rem any) any {
-	if (ts == nil) {
-		return rem
-	} else {
-		return xaVluPushVars(alTail(ts), alCons(alHead(alHead(ts)), rem))
 	}
 }
 
@@ -938,16 +929,7 @@ func xaVluAbsMerge(src any, dst any) any {
 	} else if (dst == nil) {
 		return src
 	} else {
-		return xaVluAbsMergeKs(mapKeys(src), dst)
-	}
-}
-
-// Worker of `xa-vlu-abs-merge`.
-func xaVluAbsMergeKs(ks any, dst any) any {
-	if (ks == nil) {
-		return dst
-	} else {
-		return xaVluAbsMergeKs(alTail(ks), xaAvlPut(alHead(ks), true, dst))
+		return xaStrListToAvl(mapKeys(src), dst)
 	}
 }
 
@@ -1376,7 +1358,7 @@ func xaVluLeEval(expr any, env any, state any, subst any, depth any, nodes any, 
 			} else {
 				return nil
 			}
-		} else if (pairp(expr) && symbolp(alHead(expr)) && alTruthy(xaProperListP(expr))) {
+		} else if (pairp(expr) && symbolp(alHead(expr)) && alTruthy(xaAsmProperListP(expr))) {
 			rawHn := stringDowncase(alStr(alHead(expr)))
 			args := alTail(expr)
 			argc := xaListLen(args)

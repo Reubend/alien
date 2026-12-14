@@ -109,7 +109,7 @@
          ((= a 0) (cons t 0))
          ((fx> s 60) (xa-air-opt-l-eval-bin64 opstr a b))
          (t
-          (let ((r (* a (xa-air-opt-pow2-val s 1))))
+          (let ((r (* a (xa-air-h2l-pow2-val-loop s 1))))
             (if (xa-air-l-fixnum-fits r) (cons t r) (xa-air-opt-l-eval-bin64 opstr a b)))))))
     (t nil)))
 
@@ -710,11 +710,11 @@
              (let ((ndef (put def-m d0 (list 'tag (nth 0 args) (xa-air-v-op-arg1 (nth 1 args))))))
                (xa-air-opt-l-sr-insts insts (fx+ i 1) n valtbl blocks tag0-m ci64-m cb1-m not-b1-m ndef subst ext1 tmp-id acc-keep nchg-keep)))
 
-            ((and (fx= c2 108) (equal opstr "l.load") (not (null fstore1)) (equal (str (xa-air-v-dst-type (car dsts))) "f64") (pairp args))
+            ((and (fx= c2 108) (equal opstr "l.load") (not (null fstore1)) (equal (str (xa-air-v-param-type (car dsts))) "f64") (pairp args))
              (xa-air-opt-l-sr-f64-load insts i n valtbl blocks tag0-m ci64-m cb1-m not-b1-m def-m subst ext1
                tmp-id acc chg acc-keep nchg-keep d0 args ins fit61-m fstore1))
 
-            ((and (fx= c2 108) (equal opstr "l.load") (xa-air-v-type-is-p (xa-air-v-dst-type (car dsts)) "i64")
+            ((and (fx= c2 108) (equal opstr "l.load") (xa-air-v-type-is-p (xa-air-v-param-type (car dsts)) "i64")
                   (pairp (cddr args)) (xa-air-opt-l-sr-len-load-fit61-p args valtbl))
              (xa-air-opt-l-sr-insts insts (fx+ i 1) n valtbl blocks tag0-m ci64-m cb1-m not-b1-m def-m subst (list (put fit61-m d0 t) alloc-m fstore1) tmp-id acc-keep nchg-keep))
 
@@ -724,7 +724,7 @@
                (xa-air-opt-l-sr-insts insts (fx+ i 1) n valtbl blocks tag0-m ci64-m cb1-m not-b1-m def-m subst ext1 tmp-id
                  (if (null lxf) acc-keep (xa-air-opt-l-sr-acc insts i lxf acc chg t)) (or nchg-keep (not (null lxf))))))
             ;; Unsigned i64 div/rem/umulh by constant
-            ((and (fx= c2 117) (equal (str (xa-air-v-dst-type (car dsts))) "i64")
+            ((and (fx= c2 117) (equal (str (xa-air-v-param-type (car dsts))) "i64")
                   (or (equal opstr "l.udiv") (equal opstr "l.urem") (equal opstr "l.umulh"))
                   (pairp args) (pairp (cdr args))
                   (equal (str (xa-air-v-op-type (nth 0 args) valtbl)) "i64"))
@@ -732,13 +732,13 @@
                ext1 tmp-id acc chg acc-keep nchg-keep d0 dsts opstr args facts isrc attrs fit61-m alloc-m fstore1))
 
             ;; Signed i64 div/rem by positive constant
-            ((and (fx= c2 115) (equal (str (xa-air-v-dst-type (car dsts))) "i64") (or (equal opstr "l.sdiv") (equal opstr "l.srem"))
+            ((and (fx= c2 115) (equal (str (xa-air-v-param-type (car dsts))) "i64") (or (equal opstr "l.sdiv") (equal opstr "l.srem"))
                   (pairp args) (pairp (cdr args))
                   (equal (str (xa-air-v-op-type (nth 0 args) valtbl)) "i64"))
              (xa-air-opt-l-sr-signed-divrem insts i n valtbl blocks tag0-m ci64-m cb1-m not-b1-m def-m subst ext1
                tmp-id acc chg acc-keep nchg-keep d0 dsts opstr args facts isrc attrs fit61-m alloc-m fstore1))
             ;; Binary raw integer arithmetic / bitwise / shifts
-            ((and (equal (str (xa-air-v-dst-type (car dsts))) "i64") (pairp args) (pairp (cdr args)) (xa-air-opt-l-bin-op-p opstr))
+            ((and (equal (str (xa-air-v-param-type (car dsts))) "i64") (pairp args) (pairp (cdr args)) (xa-air-opt-l-bin-op-p opstr))
              (xa-air-opt-l-sr-binop insts i n valtbl blocks tag0-m ci64-m cb1-m not-b1-m def-m subst ext1 tmp-id
                acc chg acc-keep nchg-keep d0 dsts opstr args facts isrc attrs ins fit61-m alloc-m fstore1))
             ;; Overflow ops constant zero-identity folding and tag0 propagation
@@ -757,16 +757,16 @@
                acc chg acc-keep nchg-keep d0 dsts args ins fit61-m alloc-m fstore1))
 
             ;; l.zext from constant b1 -> 0 / 1, and track fit61 from b1/i8/i16/i32
-            ((and (fx= c2 122) (equal opstr "l.zext") (equal (str (xa-air-v-dst-type (car dsts))) "i64") (pairp args))
+            ((and (fx= c2 122) (equal opstr "l.zext") (equal (str (xa-air-v-param-type (car dsts))) "i64") (pairp args))
              (xa-air-opt-l-sr-zext insts i n valtbl blocks tag0-m ci64-m cb1-m not-b1-m def-m subst ext1 tmp-id
                acc chg acc-keep nchg-keep d0 dsts args facts isrc attrs fit61-m alloc-m fstore1))
 
             ;; l.sext from i8/i16/i32 -> fit61
-            ((and (fx= c2 115) (equal opstr "l.sext") (equal (str (xa-air-v-dst-type (car dsts))) "i64") (pairp args))
+            ((and (fx= c2 115) (equal opstr "l.sext") (equal (str (xa-air-v-param-type (car dsts))) "i64") (pairp args))
              (xa-air-opt-l-sr-sext insts i n valtbl blocks tag0-m ci64-m cb1-m not-b1-m def-m subst ext1 tmp-id
                acc-keep nchg-keep d0 args fit61-m alloc-m fstore1))
 
-            ((and (equal (str (xa-air-v-dst-type (car dsts))) "i64") (pairp args)
+            ((and (equal (str (xa-air-v-param-type (car dsts))) "i64") (pairp args)
                   (or (equal opstr "l.ctz") (equal opstr "l.not")))
              (xa-air-opt-l-sr-insts insts (fx+ i 1) n valtbl blocks tag0-m ci64-m cb1-m not-b1-m
                (put def-m d0 (list (if (equal opstr "l.ctz") 'ctz 'not) (nth 0 args))) subst ext1 tmp-id acc-keep nchg-keep))
@@ -1401,11 +1401,11 @@
          (cv (if (eq (xa-air-v-op-tag c-op) 'var) (get cb1-m (xa-air-v-op-arg1 c-op)) nil)))
     (if (not (null cv))
       (let* ((arm (if (eq cv 'true) (nth 1 args) (nth 2 args)))
-             (cr (xa-air-opt-l-copy-to-op d0 arm (str (xa-air-v-dst-type (car dsts))) valtbl tag0-m ci64-m def-m fit61-m subst)))
+             (cr (xa-air-opt-l-copy-to-op d0 arm (str (xa-air-v-param-type (car dsts))) valtbl tag0-m ci64-m def-m fit61-m subst)))
         (xa-air-opt-l-sr-insts insts (fx+ i 1) n valtbl blocks
           (nth 1 cr) (nth 2 cr) cb1-m not-b1-m (nth 3 cr) (nth 0 cr) (list (nth 4 cr) alloc-m fstore1) tmp-id
           (xa-air-opt-l-sr-acc insts i ins acc chg t) t))
-      (let* ((dty (str (xa-air-v-dst-type (car dsts))))
+      (let* ((dty (str (xa-air-v-param-type (car dsts))))
              (tk (xa-air-opt-val-kind (nth 1 args) def-m))
              (fk (xa-air-opt-val-kind (nth 2 args) def-m))
              (ndef (cond
@@ -1644,10 +1644,6 @@
   (if (not (xa-uq-utbl-nonempty-p utbl)) nil
     (xa-air-pwf-utbl-ks-p (if (xa-sb-has-p " ?saw_fnmeta" utbl) (xa-sb-get-val " ?uq_pfns" utbl) (map-keys utbl)) utbl)))
 
-;; Map of newly emitted twin names in `fns` (names absent from `all-m`), plus `nm -> fn` lookup from `pre`.
-(def- xa-air-pwf-ptw-fn-map (fns acc)
-  (if (null fns) acc (xa-air-pwf-ptw-fn-map (cdr fns) (put acc (xa-air-fn-name (car fns)) (car fns)))))
-
 ;; Mark twin `nm` and every callee in `cs` that is also in `twm` as chained twins in `acc`.
 (def- xa-air-pwf-ptw-mark-cs (cs nm twm acc)
   (if (null cs) acc
@@ -1713,7 +1709,7 @@
 ;; ---- 6. Dead Self-Only Block-Param Elimination (`xa-air-opt-drop-dead-bp-fn`) ----
 
 ;; Record all `var` names appearing in operand list `ops` into `used-m`.
-(def- xa-air-dbp-mark-ops (ops used-m)
+(def xa-air-dbp-mark-ops (ops used-m)
   (if (null ops) used-m
     (let* ((op (car ops)) (tg (xa-air-v-op-tag op)))
       (cond
@@ -1745,7 +1741,7 @@
     (xa-air-dbp-inst-tgts-is insts (fx+ i 1) n (xa-air-dbp-inst-tgts-ops (xa-air-inst-args (vec-ref insts i)) m))))
 
 ;; Mark every string/symbol name referenced inside relational `facts` (e.g. `len-of`, `len-lin`) as used.
-(def- xa-air-dbp-mark-facts (stk used-m)
+(def xa-air-dbp-mark-facts (stk used-m)
   (if (null stk) used-m
     (let ((x (car stk)) (r (cdr stk)))
       (cond
@@ -1818,7 +1814,7 @@
       (xa-air-dbp-keep-list (cdr ps) used-m (cons k acc) (or any-drop (not k))))))
 
 ;; Filter list `xs` by parallel boolean list `ks`.
-(def- xa-air-dbp-filter (xs ks acc)
+(def xa-air-dbp-filter (xs ks acc)
   (if (or (null xs) (null ks)) (reverse acc)
     (xa-air-dbp-filter (cdr xs) (cdr ks) (if (car ks) (cons (car xs) acc) acc))))
 
@@ -1990,13 +1986,6 @@
          (xa-air-uiv-chk-insts insts (fx+ i 1) n iv iv-bits back-var valtbl blks (cons d0 (nth 1 args)) sub8-m cmps sars))
         (t nil)))))
 
-;; Lookup `vn` in `sub8-m` alist `((name . kind) ...)`, returning `'sub1`/`'dbl` or nil.
-(def- xa-air-uiv-sub8-kind (vn sub8-m)
-  (cond ((null sub8-m) nil) ((equal (car (car sub8-m)) vn) (cdr (car sub8-m))) (t (xa-air-uiv-sub8-kind vn (cdr sub8-m)))))
-
-(def- xa-air-uiv-sub8-names (sub8-m acc)
-  (if (null sub8-m) acc (xa-air-uiv-sub8-names (cdr sub8-m) (cons (car (car sub8-m)) acc))))
-
 ;; Verify that every use of each `sub8` temp in `sub8-m` is strictly `(l.sar sub8 3)` (no other uses).
 (def- xa-air-uiv-check-sub8s (blks (b i64) (nb i64) sub8-m sar-m)
   (if (fx>= b nb) sar-m
@@ -2004,7 +1993,7 @@
            (r (xa-air-uiv-chk-sub8-insts insts 0 (vec-len insts) sub8-m sar-m)))
       (if (null r) nil
         (let* ((tm (xa-air-blk-term blk)) (targs (if (null tm) nil (xa-air-term-args tm))))
-          (if (xa-air-uiv-any-in-ops-p targs (xa-air-uiv-sub8-names sub8-m nil)) nil
+          (if (xa-air-uiv-any-in-ops-p targs (xa-ffi-cstr-saved-regs sub8-m nil)) nil
             (xa-air-uiv-check-sub8s blks (fx+ b 1) nb sub8-m r)))))))
 
 ;; True when any variable name in list `vs` appears in operand list `ops`.
@@ -2022,16 +2011,16 @@
            (op (str (xa-air-inst-op ins)))
            (args (xa-air-inst-args ins))
            (dsts (xa-air-inst-dsts ins))
-           (snames (xa-air-uiv-sub8-names sub8-m nil)))
+           (snames (xa-ffi-cstr-saved-regs sub8-m nil)))
       (cond
         ((not (xa-air-uiv-any-in-ops-p args snames))
          (xa-air-uiv-chk-sub8-insts insts (fx+ i 1) n sub8-m sar-m))
         ((and (pairp dsts) (null (cdr dsts)) (equal op "l.sar") (pairp args) (pairp (cdr args))
               (eq (xa-air-v-op-tag (nth 0 args)) 'var)
-              (not (null (xa-air-uiv-sub8-kind (xa-air-v-op-arg1 (nth 0 args)) sub8-m)))
+              (not (null (xa-air-l-bce-assoc (xa-air-v-op-arg1 (nth 0 args)) sub8-m)))
               (eq (xa-air-v-op-tag (nth 1 args)) 'imm-i) (= (xa-air-v-op-arg1 (nth 1 args)) 3))
          (xa-air-uiv-chk-sub8-insts insts (fx+ i 1) n sub8-m
-           (put sar-m (xa-air-v-dst-name (car dsts)) (xa-air-uiv-sub8-kind (xa-air-v-op-arg1 (nth 0 args)) sub8-m))))
+           (put sar-m (xa-air-v-dst-name (car dsts)) (xa-air-l-bce-assoc (xa-air-v-op-arg1 (nth 0 args)) sub8-m))))
         (t nil)))))
 
 ;; Count total mentions of `vn` across operand list `ops` (recursing into `blk-ref`/`sw-arm`).
@@ -2106,7 +2095,7 @@
                (t
                 (let* ((svn (xa-air-v-op-arg1 src-op))
                        (hblk (vec-ref blks hbid)) (hps (xa-air-blk-params hblk))
-                       (idx (xa-air-uiv-bp-idx hps svn 0)))
+                       (idx (xa-air-opt-sf-param-pos hps svn 0)))
                   (if (fx< idx 0) nil
                     (let ((eds (xa-air-uiv-in-edges blks 0 (vec-len blks) (str (xa-air-blk-name hblk)) idx nil)))
                       (if (and (fx= (xa-list-len eds) 2)
@@ -2116,13 +2105,6 @@
                         (cons 'pre-val (cdr (nth 0 eds)))
                         nil))))))))))
       (t nil))))
-
-;; Return 0-based index of parameter `nm` in `ps`, or -1 if absent.
-(def- xa-air-uiv-bp-idx (ps nm (i i64))
-  (cond
-    ((null ps) -1)
-    ((equal (xa-air-v-param-name (car ps)) nm) i)
-    (t (xa-air-uiv-bp-idx (cdr ps) nm (fx+ i 1)))))
 
 ;; Emit preheader untagging `(val -> bits -> sar 3)` for a loop-invariant `inv-src`, returning `(opnd . insts-rev)`.
 (def- xa-air-uiv-emit-pre (src pfx pre-rev)
@@ -2145,7 +2127,7 @@
            (one (and (pairp dsts) (null (cdr dsts))))
            (d0 (if one (xa-air-v-dst-name (car dsts)) nil)))
       (cond
-        ((and one (or (equal d0 iv-bits) (equal d0 back-var) (not (null (xa-air-uiv-sub8-kind d0 sub8-m)))))
+        ((and one (or (equal d0 iv-bits) (equal d0 back-var) (not (null (xa-air-l-bce-assoc d0 sub8-m)))))
          (xa-air-uiv-rw-insts insts (fx+ i 1) n iv-bits iv-u add-var step-u back-var sub8-m sar-m cmp-m acc))
         ((and one (equal d0 add-var))
          (let ((nins (xa-air-mk-inst dsts (xa-air-inst-op ins) (list (list 'var iv-u) step-u) nil (xa-air-inst-src ins) nil)))
@@ -2210,10 +2192,6 @@
   (if (fx>= i n) acc
     (xa-air-uiv-fact-refs-is insts (fx+ i 1) n (xa-air-dbp-mark-facts (xa-air-inst-facts (vec-ref insts i)) acc))))
 
-;; True when none of the variable names in `vs` appear in fact-reference map `fm`.
-(def- xa-air-uiv-no-fact-refs-p (vs fm)
-  (cond ((null vs) t) ((has fm (car vs)) nil) (t (xa-air-uiv-no-fact-refs-p (cdr vs) fm))))
-
 ;; Insert bare `(l.sar iv-bits 3)` dsts into `sar-m` mapped to `'id`.
 (def- xa-air-uiv-add-id-sars (sars m)
   (if (null sars) m (xa-air-uiv-add-id-sars (cdr sars) (put m (car sars) 'id))))
@@ -2247,7 +2225,7 @@
                      (frefs (xa-air-uiv-fact-refs fn blks 0 (vec-len blks) (xa-air-dbp-mark-pfacts (xa-air-fn-params fn) (map)))))
                 (if (or (null sar-m) (null step-src) (null lim-r)
                         (not (xa-air-uiv-nowrap-p iv-fs step-src valtbl (xa-air-uiv-has-dbl-p sub8-m)))
-                        (not (xa-air-uiv-no-fact-refs-p (cons iv (cons iv-bits (cons add-var (cons back-var (xa-air-uiv-sub8-names sub8-m nil))))) frefs))
+                        (not (xa-air-r2-no-frefs-p (cons iv (cons iv-bits (cons add-var (cons back-var (xa-ffi-cstr-saved-regs sub8-m nil))))) frefs))
                         (not (xa-air-uiv-fresh-names-p iv (cdr lim-r) valtbl))
                         (not (xa-air-uiv-single-use-p blks 0 (vec-len blks) add-var back-var 0 0)))
                   nil

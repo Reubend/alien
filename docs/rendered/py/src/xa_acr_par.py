@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 21 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 19 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -7,26 +7,10 @@ class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare sy
 _al_syms = {}
 def sym(s): return _al_syms.setdefault(s, _AlSym(s))
 
-# Tail-recursively reverse-prepend elements of rxs onto acc.
-# local
-def xa_acr_par_rev_prepend(rxs, acc):
-    if (rxs is None):
-        return acc
-    else:
-        return xa_acr_par_rev_prepend(tail(rxs), cons(head(rxs), acc))
-
-# Tail-recursively fold a list of form groups into a single reversed accumulator.
-# local
-def xa_acr_par_concat_rev(groups, acc):
-    if (groups is None):
-        return acc
-    else:
-        return xa_acr_par_concat_rev(tail(groups), xa_acr_par_rev_prepend(head(groups), acc))
-
 # Flatten a list of Alien-S v2 form groups preserving declaration order.
 # local
 def xa_acr_par_concat(groups):
-    return reverse(xa_acr_par_concat_rev(groups, None))
+    return reverse(xa_air_rt_w2p_concat_rev(groups, None))
 
 # Emit forward normalized x86-64 .data IR for the 6 ACR parallel builtin closures.
 def xa_acr_par_data_ir():

@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 121 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 114 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -58,15 +58,6 @@ export function xaTrxuTdefNameP(nm: unknown): unknown {
   return (stringp(nm) && (al_bool((al_len(nm) > 11n)) && al_equal(al_sub(nm, 0n, 11n), "__xat_tdef_")));
 }
 
-/** Lowercase head of a metadata form, or "" for anything else. */
-export function xaTrxuHead(m: unknown): unknown {
-  if ((pairp(m) && symbolp(head(m)) && (!(head(m) === null)))) {
-    return stringDowncase(al_str(head(m)));
-  } else {
-    return "";
-  }
-}
-
 /** Tests whether a head names a parameterized-impl transport record or its refusal. */
 export function xaTrxuPimplHeadP(h: unknown): unknown {
   return xaStrIn(h, "__xa_pimpl_meta", "__xa_pimpl_none");
@@ -90,11 +81,11 @@ export function xaTrxuSeedVfields(f: unknown, tlow: unknown, ctx: unknown): unkn
   const tps = xaNthSafe(5n, f);
   if (((pairp(vs) === null) ||
     (pairp(raws) === null) ||
-    (xaProperListP(tps) === null) ||
+    (xaAsmProperListP(tps) === null) ||
     (xaTrxuStrsP(tps) === null))) {
     return ctx;
   } else {
-    return xaTrxuNoteVfields(tlow, xaTrxuMetaVdecls(vs, raws, null), xaTrxuLows(tps, null), ctx);
+    return xaTrxuNoteVfields(tlow, xaTrxuMetaVdecls(vs, raws, null), xaTrLowList(tps, null), ctx);
   }
 }
 
@@ -104,15 +95,6 @@ export function xaTrxuNoteVfields(tlow: unknown, vds: unknown, tvs: unknown, ctx
     return ctx;
   } else {
     return xaTrxuNoteVfields(tlow, tail(vds), tvs, xaTrmpNoteFields(("vf:" + stringDowncase(al_str(head(head(vds))))), tlow, tvs, tail(head(vds)), ctx));
-  }
-}
-
-/** Lowercased copies of the strings `xs`. */
-export function xaTrxuLows(xs: unknown, acc: unknown): unknown {
-  if ((xs === null)) {
-    return reverse(acc);
-  } else {
-    return xaTrxuLows(tail(xs), cons(stringDowncase(head(xs)), acc));
   }
 }
 
@@ -139,9 +121,9 @@ export function xaTrxuMetaVdecls(vs: unknown, raws: unknown, acc: unknown): unkn
                         ? (
                           al_equal(head(v), head(r))
                             ? (
-                              al_truthy(xaProperListP(xaNthSafe(2n, v)))
+                              al_truthy(xaAsmProperListP(xaNthSafe(2n, v)))
                                 ? (
-                                  al_truthy(xaProperListP(tail(r)))
+                                  al_truthy(xaAsmProperListP(tail(r)))
                                     ? al_equal(xaListLen(xaNthSafe(2n, v)), xaListLen(tail(r)))
                                     : null
                                 )
@@ -178,7 +160,7 @@ export function xaTrxuZipFields(ns: unknown, ts: unknown, acc: unknown): unknown
 
 /** Tests whether a metadata form is any Wave-T18E transport record. */
 export function xaTrxuMetaP(m: unknown): unknown {
-  const h = xaTrxuHead(m);
+  const h = xaMpatHn(m);
   return al_or(xaTrxuPimplHeadP(h), () => xaTrxuTdefHeadP(h));
 }
 
@@ -188,7 +170,7 @@ export function xaTrxuOwnTraits(forms: unknown, acc: unknown): unknown {
     return reverse(acc);
   } else if ((pairp(head(forms)) &&
     symbolp(head(head(forms))) &&
-    al_equal(xaTrxuHead(head(forms)), "trait") &&
+    al_equal(xaMpatHn(head(forms)), "trait") &&
     pairp(tail(head(forms))) &&
     pairp(nth(1n, head(forms))) &&
     symbolp(head(nth(1n, head(forms)))) &&
@@ -254,7 +236,7 @@ export function xaTrxuTdefMethods(recs: unknown, tlow: unknown, trec: unknown, d
 export function xaTrxuTdefDef(nm: unknown, tlow: unknown, trec: unknown, mrec: unknown): unknown {
   const tps = xaTrmpTrecTps(trec);
   const eps = xaTrefTrecEps(trec);
-  const vs = xaAppendFast(xaTrSyms(tps, null), xaTrefSymList(eps, null));
+  const vs = xaAppendFast(xaMacStrsToSyms(tps, null), xaMacStrsToSyms(eps, null));
   const hdr = (
     ((tail(tps) === null) && (eps === null))
       ? [stringToSymbol(nm), [stringToSymbol(head(tps)), stringToSymbol(tlow)]]
@@ -421,19 +403,10 @@ export function xaTrxuRootsClosure(defs: unknown, dtab: unknown, work: unknown, 
   }
 }
 
-/** Pushes the parameter, signature and body parts of each definition onto a walk stack. */
-export function xaTrxuDefsStk(defs: unknown, acc: unknown): unknown {
-  if ((defs === null)) {
-    return acc;
-  } else {
-    return xaTrxuDefsStk(tail(defs), cons(tail(tail(head(defs))), acc));
-  }
-}
-
 /** Link list of a group of templates: one entry per ordinary unit function any of their bodies names. */
 export function xaTrxuGroupLinks(defs: unknown, dtab: unknown, privmap: unknown): unknown {
   return xaTgxLinks(
-    xaAvlKeysStk([xaTgxSyms(xaTrxuDefsStk(defs, null), null)], null),
+    xaAvlKeysStk([xaTgxSyms(xaStdUndecoRev(defs, null), null)], null),
     "",
     dtab,
     privmap,
@@ -446,7 +419,7 @@ export function xaTrxuGroupFrees(defs: unknown, dtab: unknown, acc: unknown): un
   if ((defs === null)) {
     return xaAvlKeysStk([acc], null);
   } else {
-    return xaTrxuGroupFrees(tail(defs), dtab, xaTgxUnion(xaTgxFrees(head(defs), dtab), acc));
+    return xaTrxuGroupFrees(tail(defs), dtab, xaStrListToAvl(xaTgxFrees(head(defs), dtab), acc));
   }
 }
 
@@ -469,7 +442,7 @@ export function xaTrxuPlanPimpls(pis: unknown, stab: unknown, dtab: unknown, pri
       const fks = xaAvlKeysStk([tail(c)], null);
       const nk = xaTgxFirstUnlinkable(fks, dtab, privmap);
       const own = xaAvlGet(("io:" + head(names)), ctx);
-      return xaTrxuPlanPimpls(tail(pis), stab, dtab, privmap, ctx, ((nk === null) ? xaTgxUnion(xaAvlKeysStk([head(c)], null), ts) : ts), ((nk === null) ? xaTgxUnion(fks, fs) : fs), cons(
+      return xaTrxuPlanPimpls(tail(pis), stab, dtab, privmap, ctx, ((nk === null) ? xaStrListToAvl(xaAvlKeysStk([head(c)], null), ts) : ts), ((nk === null) ? xaStrListToAvl(fks, fs) : fs), cons(
         ((xaTrxuPimplShapeOkP(nth(1n, pi), nth(2n, pi), nth(3n, pi)) === null) ? [sym("__xa_pimpl_none"), nth(0n, pi), nth(1n, pi), "its target types have no transportable shape"] : ((nk === null) ? [
           sym("__xa_pimpl_meta"),
           nth(0n, pi),
@@ -507,7 +480,7 @@ export function xaTrxuPlanTdefs(tds: unknown, stab: unknown, dtab: unknown, priv
       const fks = xaAvlKeysStk([tail(c)], null);
       const nk = xaTgxFirstUnlinkable(fks, dtab, privmap);
       const own = xaTrNameMod(nth(0n, td));
-      return xaTrxuPlanTdefs(tail(tds), stab, dtab, privmap, ((nk === null) ? xaTgxUnion(xaAvlKeysStk([head(c)], null), ts) : ts), ((nk === null) ? xaTgxUnion(fks, fs) : fs), cons(
+      return xaTrxuPlanTdefs(tail(tds), stab, dtab, privmap, ((nk === null) ? xaStrListToAvl(xaAvlKeysStk([head(c)], null), ts) : ts), ((nk === null) ? xaStrListToAvl(fks, fs) : fs), cons(
         (
           (nk === null)
             ? [
@@ -550,7 +523,7 @@ export function xaTrxuPlanXu(forms: unknown, dtab: unknown, privmap: unknown, ct
  */
 export function xaTrxuSeedTdef(f: unknown, ctx: unknown): unknown {
   const k = xaTrK2(nth(1n, f), nth(2n, f));
-  if (al_equal(xaTrxuHead(f), "__xa_tdef_meta")) {
+  if (al_equal(xaMpatHn(f), "__xa_tdef_meta")) {
     return xaAvlPut(("td:" + k), [xaTrxuTdefName(nth(1n, f), nth(2n, f)), nth(3n, f)], ctx);
   } else {
     return xaAvlPut(("tdn:" + k), nth(3n, f), ctx);
@@ -614,7 +587,7 @@ export function xaTrxuNormRecs(recs: unknown, acc: unknown): unknown {
     return reverse(acc);
   } else {
     const r = head(recs);
-    const h = xaTrxuHead(r);
+    const h = xaMpatHn(r);
     return xaTrxuNormRecs(tail(recs), (al_equal(h, "__xa_pimpl_meta") ? xaTrxuNormDefs(nth(6n, r), nth(7n, r), nth(8n, r), acc) : (al_equal(h, "__xa_tdef_meta") ? cons(
       [sym("__xa_tgen_meta"), xaTgxDefName(nth(4n, r)), true, nth(4n, r), nth(5n, r), nth(6n, r)],
       acc
@@ -642,7 +615,7 @@ export function xaTrxuSeedB(recs: unknown, ctx: unknown): unknown {
     return ctx;
   } else {
     const r = head(recs);
-    const h = xaTrxuHead(r);
+    const h = xaMpatHn(r);
     return xaTrxuSeedB(tail(recs), (al_equal(h, "__xa_pimpl_meta") ? xaTrxuOwners(nth(6n, r), nth(5n, r), xaTrxuSeedPimpl(r, ctx)) : (al_equal(h, "__xa_pimpl_none") ? xaAvlPut(("pn:" + xaTrK2(nth(1n, r), nth(2n, r))), nth(3n, r), ctx) : ((al_equal(h, "__xa_tdef_meta") && (al_len(nth(3n, r)) > 0n)) ? xaAvlPut(("io:" + xaTgxDefName(nth(4n, r))), nth(3n, r), ctx) : ctx))));
   }
 }
@@ -733,7 +706,7 @@ export function xaTrxuSeedPp(tlow: unknown, r: unknown, ctx: unknown): unknown {
 export function xaTrxuFindOldPimpl(tlow: unknown, chead: unknown, ifm: unknown): unknown {
   if (((chead === null) || (pairp(ifm) === null))) {
     return null;
-  } else if ((al_equal(xaTrxuHead(head(ifm)), "__xa_impl_meta") &&
+  } else if ((al_equal(xaMpatHn(head(ifm)), "__xa_impl_meta") &&
     al_equal(xaListLen(head(ifm)), 5n) &&
     al_equal(nth(1n, head(ifm)), tlow) &&
     al_equal(nth(2n, head(ifm)), chead))) {
@@ -761,7 +734,7 @@ export function xaTrxuSeedPpOld(tlow: unknown, r: unknown, ctx: unknown): unknow
     (vs === null) ||
     (xaTrxuSymListP(tail(ty)) === null) ||
     (al_equal(xaListLen(vs), xaListLen(ivars)) === null) ||
-    (xaTrmpAllInP(xaTrxuIvarNames(ivars, null), vs) === null) ||
+    (xaTrmpAllInP(xaTrBinderSyms(ivars, null), vs) === null) ||
     (al_equal(xaTrmpPatternsComp(pats, null), nth(2n, r)) === null))) {
     throw new Error(("Impl error: malformed parameterized impl record of trait " + tlow));
   } else {
@@ -863,7 +836,7 @@ export function xaTrxuIvarsP(es: unknown, seen: unknown): unknown {
   } else if ((pairp(es) === null)) {
     return null;
   } else if ((pairp(head(es)) &&
-    al_truthy(xaProperListP(head(es))) &&
+    al_truthy(xaAsmProperListP(head(es))) &&
     al_truthy(xaTrxuStrsP(head(es))) &&
     al_truthy(xaTrxuMethP(head(head(es)))) &&
     al_truthy(xaTrxuTnamesP(tail(head(es)))) &&
@@ -890,7 +863,7 @@ export function xaTrxuStrsP(xs: unknown): unknown {
 
 /** Validates the target slot: a non-empty proper list of type expressions. */
 export function xaTrxuTargetsP(ts: unknown): unknown {
-  return (pairp(ts) ? (al_truthy(xaProperListP(ts)) ? xaTrmpTgxTyxP([ts]) : null) : null);
+  return (pairp(ts) ? (al_truthy(xaAsmProperListP(ts)) ? xaTrmpTgxTyxP([ts]) : null) : null);
 }
 
 /**
@@ -901,7 +874,7 @@ export function xaTrxuBdefP(f: unknown, pfx: unknown): unknown {
   return (
     pairp(f)
       ? (
-        al_truthy(xaProperListP(f))
+        al_truthy(xaAsmProperListP(f))
           ? (
             (xaListLen(f) >= 4n)
               ? (
@@ -913,7 +886,7 @@ export function xaTrxuBdefP(f: unknown, pfx: unknown): unknown {
                           ? (
                             pairp(nth(1n, f))
                               ? (
-                                al_truthy(xaProperListP(nth(1n, f)))
+                                al_truthy(xaAsmProperListP(nth(1n, f)))
                                   ? (
                                     symbolp(head(nth(1n, f)))
                                       ? (
@@ -935,7 +908,7 @@ export function xaTrxuBdefP(f: unknown, pfx: unknown): unknown {
                                                 pairp(tail(nth(1n, f)))
                                                   ? (
                                                     al_truthy(xaTgxValidTpsP(tail(nth(1n, f))))
-                                                      ? (al_truthy(xaProperListP(nth(2n, f))) ? xaTgxHasBodyP(tail(tail(tail(f)))) : null)
+                                                      ? (al_truthy(xaAsmProperListP(nth(2n, f))) ? xaTgxHasBodyP(tail(tail(tail(f)))) : null)
                                                       : null
                                                   )
                                                   : null
@@ -987,7 +960,7 @@ export function xaTrxuLinksP(ls: unknown, own: unknown): unknown {
   } else if ((pairp(ls) === null)) {
     return null;
   } else if ((pairp(head(ls)) &&
-    al_truthy(xaProperListP(head(ls))) &&
+    al_truthy(xaAsmProperListP(head(ls))) &&
     al_equal(xaListLen(head(ls)), 6n) &&
     al_truthy(xaTgxValidNameP(nth(0n, head(ls)))) &&
     al_truthy(xaTgxValidLinksP([head(ls)], xaTrNameMod(nth(0n, head(ls))))) &&
@@ -1007,9 +980,9 @@ export function xaTrxuLinksP(ls: unknown, own: unknown): unknown {
  * the unit that publishes the trait or impl.
  */
 export function xaTrxuValidMetaP(m: unknown): unknown {
-  const h = xaTrxuHead(m);
+  const h = xaMpatHn(m);
   return (
-    al_truthy(xaProperListP(m))
+    al_truthy(xaAsmProperListP(m))
       ? (
         al_truthy(xaTrxuTnameP(nth(1n, m)))
           ? (al_equal(h, "__xa_pimpl_meta") ? (
@@ -1019,7 +992,7 @@ export function xaTrxuValidMetaP(m: unknown): unknown {
                   ? (
                     al_truthy(xaTrxuTargetsP(nth(3n, m)))
                       ? (
-                        al_truthy(xaProperListP(nth(4n, m)))
+                        al_truthy(xaAsmProperListP(nth(4n, m)))
                           ? (
                             al_truthy(xaTrxuIvarsP(nth(4n, m), null))
                               ? (
@@ -1027,7 +1000,7 @@ export function xaTrxuValidMetaP(m: unknown): unknown {
                                   ? (
                                     al_truthy(xaTrxuIvarsInP(nth(4n, m), nth(3n, m)))
                                       ? (
-                                        al_equal(xaTrxuTargetsComp(nth(3n, m), xaTrxuIvarNames(nth(4n, m), null), null), nth(2n, m))
+                                        al_equal(xaTrxuTargetsComp(nth(3n, m), xaTrBinderSyms(nth(4n, m), null), null), nth(2n, m))
                                           ? (
                                             pairp(nth(6n, m))
                                               ? (
@@ -1148,7 +1121,7 @@ export function xaTrxuInhWalk(fs: unknown, forms: unknown, ifm: unknown, acc: un
 export function xaTrxuFindTraitMeta(tlow: unknown, ifm: unknown): unknown {
   if ((pairp(ifm) === null)) {
     return null;
-  } else if ((al_truthy(xaStrIn(xaTrxuHead(head(ifm)), "__xa_trait_meta", "__xa_trait_meta2")) &&
+  } else if ((al_truthy(xaStrIn(xaMpatHn(head(ifm)), "__xa_trait_meta", "__xa_trait_meta2")) &&
     al_equal(nth(1n, head(ifm)), tlow))) {
     return head(ifm);
   } else {
@@ -1160,7 +1133,7 @@ export function xaTrxuFindTraitMeta(tlow: unknown, ifm: unknown): unknown {
 export function xaTrxuTdefMethodsOf(tlow: unknown, ifm: unknown, acc: unknown): unknown {
   if ((pairp(ifm) === null)) {
     return acc;
-  } else if ((al_equal(xaTrxuHead(head(ifm)), "__xa_tdef_meta") && al_equal(nth(1n, head(ifm)), tlow))) {
+  } else if ((al_equal(xaMpatHn(head(ifm)), "__xa_tdef_meta") && al_equal(nth(1n, head(ifm)), tlow))) {
     return xaTrxuTdefMethodsOf(tlow, tail(ifm), cons(nth(2n, head(ifm)), acc));
   } else {
     return xaTrxuTdefMethodsOf(tlow, tail(ifm), acc);
@@ -1178,9 +1151,9 @@ export function xaTrxuXinhStubs(f: unknown, h: unknown, tlow: unknown, ifm: unkn
   if ((dms === null)) {
     return null;
   } else {
-    const mp = al_equal(xaTrxuHead(tm), "__xa_trait_meta2");
+    const mp = al_equal(xaMpatHn(tm), "__xa_trait_meta2");
     const tps = (al_truthy(mp) ? nth(3n, tm) : [nth(3n, tm)]);
-    const env = xaTrmpZipAvl(xaTrLowList(tps, null), tail(h), null);
+    const env = xaTrBindTyArgs(xaTrLowList(tps, null), tail(h), null);
     const body = tail(tail(f));
     const bm = xaTrmpIfaceBinds(head(xaTrmpSplitAssocs(body, null, null)), null);
     const comp = (al_truthy(mp) ? xaTrmpTupleComp(tail(h), null) : xaTrZenc(xaTrTyname(nth(1n, h))));
@@ -1320,7 +1293,7 @@ export function xaTrxuMetasInh(metas: unknown, forms: unknown, ifm: unknown, acc
 
 /** One record of `xa-trxu-metas-inh`. */
 export function xaTrxuMetaInh(m: unknown, forms: unknown, ifm: unknown): unknown {
-  const h = xaTrxuHead(m);
+  const h = xaMpatHn(m);
   const conc = (
     (al_equal(h, "__xa_impl_meta") && al_equal(xaListLen(m), 4n)) ||
     (al_equal(h, "__xa_impl_meta2") && al_bool((nth(4n, m) === null)))
@@ -1473,7 +1446,7 @@ export function xaTrxuReach(work: unknown, rmap: unknown, seen: unknown): unknow
     return seen;
   } else {
     const h = xaAvlGet(head(work), rmap);
-    return xaTrxuReach(xaTrxuPushNew(((h === null) ? null : tail(h)), seen, tail(work)), rmap, xaTrxuAddAll(((h === null) ? null : tail(h)), seen));
+    return xaTrxuReach(xaTrxuPushNew(((h === null) ? null : tail(h)), seen, tail(work)), rmap, xaStrListToAvl(((h === null) ? null : tail(h)), seen));
   }
 }
 
@@ -1485,15 +1458,6 @@ export function xaTrxuPushNew(xs: unknown, seen: unknown, work: unknown): unknow
     return xaTrxuPushNew(tail(xs), seen, work);
   } else {
     return xaTrxuPushNew(tail(xs), seen, cons(head(xs), work));
-  }
-}
-
-/** Adds every name of a list to a set. */
-export function xaTrxuAddAll(xs: unknown, set_2: unknown): unknown {
-  if ((xs === null)) {
-    return set_2;
-  } else {
-    return xaTrxuAddAll(tail(xs), xaAvlPut(head(xs), true, set_2));
   }
 }
 
@@ -1555,7 +1519,7 @@ export function xaTrxuGroupPut(mem: unknown, tbl: unknown): unknown {
  */
 export function xaTrxuOrder(mem: unknown): unknown {
   const km = xaTrxuOrderKeys(mem, mem, null);
-  return xaTrxuOrderVals(xaAvlKeysStk([km], null), km, null);
+  return xaTrmpEnvVals(xaAvlKeysStk([km], null), km, null);
 }
 
 /** AVL map from each member's sort key to its entry. */
@@ -1569,15 +1533,6 @@ export function xaTrxuOrderKeys(ms: unknown, all: unknown, acc: unknown): unknow
       e,
       acc
     ));
-  }
-}
-
-/** Entries of an AVL map in key order. */
-export function xaTrxuOrderVals(ks: unknown, mp: unknown, acc: unknown): unknown {
-  if ((ks === null)) {
-    return reverse(acc);
-  } else {
-    return xaTrxuOrderVals(tail(ks), mp, cons(tail(xaAvlGet(head(ks), mp)), acc));
   }
 }
 
@@ -1666,15 +1621,6 @@ export function xaTrxuTnamesP(xs: unknown): unknown {
   }
 }
 
-/** Variable names of a validated impl variable slot. */
-export function xaTrxuIvarNames(es: unknown, acc: unknown): unknown {
-  if ((pairp(es) === null)) {
-    return reverse(acc);
-  } else {
-    return xaTrxuIvarNames(tail(es), cons(head(head(es)), acc));
-  }
-}
-
 /** Tests whether every impl variable of a slot occurs in the targets. */
 export function xaTrxuIvarsInP(es: unknown, ts: unknown): unknown {
   if ((pairp(es) === null)) {
@@ -1711,7 +1657,7 @@ export function xaTrxuTargetsComp(ts: unknown, ivs: unknown, acc: unknown): unkn
  * `xa-trxu-targets-comp` (an exotic target such as a record type is refused instead).
  */
 export function xaTrxuPimplShapeOkP(comp: unknown, targets: unknown, ivars: unknown): unknown {
-  return al_equal(xaTrxuTargetsComp(targets, xaTrLowList(xaTrmpCars(ivars, null), null), null), comp);
+  return al_equal(xaTrxuTargetsComp(targets, xaTrLowList(xaTrBinderSyms(ivars, null), null), null), comp);
 }
 
 /**
@@ -1811,7 +1757,7 @@ export function xaTrxuSeedSig(nm: unknown, stub0: unknown, ifm: unknown, ctx: un
 /** `(params ret-or-nil tpset ret)` of a stub with a declared return, the `f:` record shape; nil otherwise. */
 export function xaTrxuStubSig(stub: unknown, hdr: unknown): unknown {
   const sig = (pairp(tail(tail(stub))) ? xaSplitDefunSig(tail(tail(tail(stub)))) : null);
-  const tpset = (pairp(hdr) ? xaStrListToAvl(xaTrxuHdrNames(tail(hdr), null), null) : null);
+  const tpset = (pairp(hdr) ? xaStrListToAvl(xaFevSymNames(tail(hdr), null), null) : null);
   const ret = ((al_truthy(sig) && al_truthy(nth(0n, sig))) ? nth(1n, sig) : null);
   if ((ret === null)) {
     return null;
@@ -1828,18 +1774,6 @@ export function xaTrxuPlainHdrP(xs: unknown): unknown {
     return xaTrxuPlainHdrP(tail(xs));
   } else {
     return null;
-  }
-}
-
-/**
- * Lowercase names of a plain header's type and effect parameters: a result mentioning either stays open, so it is
- * instantiated from the call's argument types or left unknown, never recorded with a free `!e`.
- */
-export function xaTrxuHdrNames(xs: unknown, acc: unknown): unknown {
-  if ((xs === null)) {
-    return reverse(acc);
-  } else {
-    return xaTrxuHdrNames(tail(xs), cons(stringDowncase(al_str(head(xs))), acc));
   }
 }
 

@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 126 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 122 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -7629,22 +7629,10 @@ function xaBeWasmRawHasF64ProdP(ks: unknown, bodyM: unknown, td: unknown, bcloTb
   }
 }
 
-/** True when any routine name in `names` is retained in shaken runtime set `rt-set`. */
-// local
-function xaBeWasmRtAnyP(names: unknown, rtSet: unknown): unknown {
-  if ((names === null)) {
-    return null;
-  } else if ((!((rtSet.get(head(names)) ?? null) === null))) {
-    return true;
-  } else {
-    return xaBeWasmRtAnyP(tail(names), rtSet);
-  }
-}
-
 /** Set capability key `k` in `m` when already set or any runtime producer in `prods` survived in `rt-set`. */
 // local
 function xaBeWasmCapOrRt(m: unknown, k: unknown, prods: unknown, rtSet: unknown): unknown {
-  if (((!((m.get(k) ?? null) === null)) || al_truthy(xaBeWasmRtAnyP(prods, rtSet)))) {
+  if (((!((m.get(k) ?? null) === null)) || al_truthy(xaBeWasmBlkLiveP(prods, rtSet)))) {
     return mapPut(m, k, true);
   } else {
     return m;
@@ -8102,22 +8090,10 @@ function xaBeWasmPickOwn(names: unknown, vis: unknown, formM: unknown, seen: unk
   }
 }
 
-/** True when every key in `ks` is mapped to a non-nil value in `m2`. */
-// local
-function xaBeWasmMapKeysInP(ks: unknown, m2: unknown): unknown {
-  if ((ks === null)) {
-    return true;
-  } else if (((m2.get(head(ks)) ?? null) === null)) {
-    return null;
-  } else {
-    return xaBeWasmMapKeysInP(tail(ks), m2);
-  }
-}
-
 /** True when maps `m1` and `m2` contain the exact same key set (used for monotonic fixpoint convergence). */
 // local
 function xaBeWasmMapEqP(m1: unknown, m2: unknown): unknown {
-  return ((al_len(m1) === al_len(m2)) ? xaBeWasmMapKeysInP(mapKeys(m1), m2) : null);
+  return ((al_len(m1) === al_len(m2)) ? xaBeWasmNfAllInP(mapKeys(m1), m2) : null);
 }
 
 /** Compute exact raw-shaking roots for one fixpoint iteration given base `roots`, current `caps`, and previous `vis`. */
@@ -8319,7 +8295,7 @@ function xaBeWasmEbCollectForms(forms: unknown, acc: unknown): unknown {
         al_equal(xaAirRtKwStr(head(f)), "routine") &&
         pairp(tail(f)) &&
         stringp(nth(1n, f)) &&
-        al_truthy(xaBeWasmHasStrP(xaBeWasmEbNames(), nth(1n, f))))
+        al_truthy(xaTgtImplHasP(xaBeWasmEbNames(), nth(1n, f))))
         ? mapPut(acc, nth(1n, f), f)
         : acc
     ));
@@ -8381,18 +8357,6 @@ function xaBeWasmRtFixpoint(rem: unknown, caps: unknown, vis: unknown, st0: unkn
     throw new Error("xa-be-wasm: runtime capability/shaking fixpoint did not converge");
   } else {
     return xaBeWasmRtFixpoint(al_wrap((rem - 1n)), capsNext, visNext, st0, rtFullSet, ownBase, baseRoots, td, bcloTbl, compactP, ebFmap, ffiFixP, mcuP);
-  }
-}
-
-/** True when string `s` appears in string list `xs` (Stage-0 tail-recursive). */
-// local
-function xaBeWasmHasStrP(xs: unknown, s: unknown): unknown {
-  if ((xs === null)) {
-    return null;
-  } else if (al_equal(head(xs), s)) {
-    return true;
-  } else {
-    return xaBeWasmHasStrP(tail(xs), s);
   }
 }
 
@@ -8600,8 +8564,8 @@ export function xaBeWasmBuildRtMode(td: unknown, lmod: unknown, cmod: unknown, d
       : r2
   );
   const r3 = (
-    (al_truthy(xaBeWasmHasStrP(r0, "rt_ffi_handle_take")) ||
-      al_truthy(xaBeWasmHasStrP(r0, "rt_ffi_handle_new")))
+    (al_truthy(xaTgtImplHasP(r0, "rt_ffi_handle_take")) ||
+      al_truthy(xaTgtImplHasP(r0, "rt_ffi_handle_new")))
       ? cons("rt_ffi_handle_poison_busy", r3a)
       : r3a
   );
@@ -8972,16 +8936,6 @@ function xaBeWasmSfBlks(blks: unknown, bi: unknown, nb: unknown, dm: unknown, sm
   }
 }
 
-/** Prepend target block names of block-refs `brs` onto worklist `wl`. */
-// local
-function xaBeWasmPushBrefTgts(brs: unknown, wl: unknown): unknown {
-  if ((brs === null)) {
-    return wl;
-  } else {
-    return xaBeWasmPushBrefTgts(tail(brs), cons(nth(1n, head(brs)), wl));
-  }
-}
-
 /** Compute the exact set of block names reachable from entry worklist `wl` over `raw-edges`. */
 // local
 function xaBeWasmCfgReach(wl: unknown, reach: unknown, rawEdges: unknown): unknown {
@@ -8991,7 +8945,7 @@ function xaBeWasmCfgReach(wl: unknown, reach: unknown, rawEdges: unknown): unkno
     return xaBeWasmCfgReach(tail(wl), reach, rawEdges);
   } else {
     const bn = head(wl);
-    return xaBeWasmCfgReach(xaBeWasmPushBrefTgts((rawEdges.get(bn) ?? null), tail(wl)), mapPut(reach, bn, true), rawEdges);
+    return xaBeWasmCfgReach(xaAirIpaFwdNames((rawEdges.get(bn) ?? null), tail(wl)), mapPut(reach, bn, true), rawEdges);
   }
 }
 
@@ -9123,8 +9077,7 @@ function xaBeWasmSeedGuards(blks: unknown, bi: unknown, nb: unknown, entry: unkn
 }
 
 /** Intersect key sets of map `m1` (keys `ks`) and map `m2` into `acc`. */
-// local
-function xaBeWasmMapInter(ks: unknown, m2: unknown, acc: unknown): unknown {
+export function xaBeWasmMapInter(ks: unknown, m2: unknown, acc: unknown): unknown {
   if ((ks === null)) {
     return acc;
   } else {

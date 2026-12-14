@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 45 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 44 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_be_a64_ir_has_exact_op_p/2, xa_be_a64_ir_count_op_loop/3, xa_be_a64_neon_cat_irs/2, xa_be_a64_emit_export_c_tramp_lbl_opts_lse_out/7, xa_be_a64_emit_export_c_tramp_lbl_opts_lse/6, xa_be_a64_emit_export_c_tramp_lbl_opts/5, xa_be_a64_emit_export_c_tramp_lbl/4, xa_be_a64_emit_callback_tramps_loop/6, xa_be_a64_emit_callback_tramps_lse/5, xa_be_a64_emit_export_c_tramp/3, xa_be_a64_emit_lib_lifecycle_wrappers_opt/2, xa_be_a64_emit_lib_lifecycle_wrappers/1, xa_be_a64_emit_pthread_start_tramp/0, xa_be_a64_emit_darwin_main_sized/3, xa_be_a64_emit_darwin_main/2, xa_be_a64_emit_linux_c_main/2, xa_be_a64_compile_mod_par/6, xa_be_a64_compile_fns_packed_loop_sv/9, xa_be_a64_compile_fns_packed_loop_nhr/10, xa_be_a64_par_compile_packed_chunk/1, xa_be_a64_par_merge_packed_res/14, xa_be_a64_compile_mod_packed_par/6, xa_be_a64_compile_mod_packed_par_nhr/7, xa_be_a64_compile_full_rt_packed/5, xa_be_a64_ast_sv_builtin_p/1, xa_be_a64_ast_sv_push_cond/3, xa_be_a64_ast_sv_push_case/3, xa_be_a64_ast_sv_push_all/3, xa_be_a64_ast_sv_expr_loop/4, xa_be_a64_ast_sv_init/5, xa_be_a64_compute_ast_sv_lbls/3, xa_be_a64_split_fused_chunks_loop/13, xa_be_a64_dedup_refs_loop/3, xa_be_a64_par_fused_chunk_loop/17, xa_be_a64_par_fused_chunk/1, xa_be_a64_par_merge_fused_res/17, xa_be_a64_compile_mod_par_opts/7, xa_be_a64_compile_mod_full_opts/7, xa_be_a64_compile_mod_opts/5]).
+-export([xa_be_a64_ir_has_exact_op_p/2, xa_be_a64_ir_count_op_loop/3, xa_be_a64_neon_cat_irs/2, xa_be_a64_emit_export_c_tramp_lbl_opts_lse_out/7, xa_be_a64_emit_export_c_tramp_lbl_opts_lse/6, xa_be_a64_emit_export_c_tramp_lbl_opts/5, xa_be_a64_emit_export_c_tramp_lbl/4, xa_be_a64_emit_callback_tramps_loop/6, xa_be_a64_emit_callback_tramps_lse/5, xa_be_a64_emit_export_c_tramp/3, xa_be_a64_emit_lib_lifecycle_wrappers_opt/2, xa_be_a64_emit_lib_lifecycle_wrappers/1, xa_be_a64_emit_pthread_start_tramp/0, xa_be_a64_emit_darwin_main_sized/3, xa_be_a64_emit_darwin_main/2, xa_be_a64_emit_linux_c_main/2, xa_be_a64_compile_mod_par/6, xa_be_a64_compile_fns_packed_loop_sv/9, xa_be_a64_compile_fns_packed_loop_nhr/10, xa_be_a64_par_compile_packed_chunk/1, xa_be_a64_par_merge_packed_res/14, xa_be_a64_compile_mod_packed_par/6, xa_be_a64_compile_mod_packed_par_nhr/7, xa_be_a64_compile_full_rt_packed/5, xa_be_a64_ast_sv_builtin_p/1, xa_be_a64_ast_sv_push_cond/3, xa_be_a64_ast_sv_push_case/3, xa_be_a64_ast_sv_expr_loop/4, xa_be_a64_ast_sv_init/5, xa_be_a64_compute_ast_sv_lbls/3, xa_be_a64_split_fused_chunks_loop/13, xa_be_a64_dedup_refs_loop/3, xa_be_a64_par_fused_chunk_loop/17, xa_be_a64_par_fused_chunk/1, xa_be_a64_par_merge_fused_res/17, xa_be_a64_compile_mod_par_opts/7, xa_be_a64_compile_mod_full_opts/7, xa_be_a64_compile_mod_opts/5]).
 
 %% Selftest helper: check whether an AArch64 IR list contains an instruction matching an exact tuple.
 xa_be_a64_ir_has_exact_op_p(Ir, Pat) ->
@@ -713,7 +713,7 @@ xa_be_a64_rt_sv_body(Xs, Next, Deps, FnLblMap) ->
 % local
 xa_be_a64_rt_sv_init(Rforms, FnLblMap, SvM, Deps) ->
     case (Rforms =:= nil orelse Rforms =:= []) of
-        true -> xa_be_a64_sv_fixpoint(Deps, SvM);
+        true -> xa_be_x64_sv_fixpoint(Deps, SvM);
         false ->
             Hdr = xa_air_rt_parse_routine_hdr(al_car(Rforms)),
             Nm = xa_be_a64_fn_lbl(al_car(Hdr), FnLblMap),
@@ -743,7 +743,7 @@ xa_be_a64_rt_sv_matches_p(Fns, FnLblMap, SvM) ->
             Blks = xa_air_fn_blocks(Fn),
             Nm = xa_be_a64_fn_lbl(xa_air_fn_name(Fn), FnLblMap),
             R = xa_be_a64_sv_scan_blks(Blks, 0, xa_air_v_nblks(Blks), FnLblMap, nil),
-            Ok = case al_truthy(al_car(R)) of true -> xa_be_a64_sv_deps_ok_p(al_cdr(R), SvM); false -> nil end,
+            Ok = case al_truthy(al_car(R)) of true -> xa_air_pwf_ro_cs_in_p(al_cdr(R), SvM); false -> nil end,
             case ((not (Ok =:= nil orelse Ok =:= [])) =:= maps:is_key(Nm, SvM)) of
                 true ->
                     xa_be_a64_rt_sv_matches_p(al_cdr(Fns), FnLblMap, SvM);
@@ -1022,13 +1022,6 @@ xa_be_a64_ast_sv_push_case(Cls, Env, Stk) ->
             end
     end.
 
-%% Push every expression in `es` onto the AST single-value scan stack (used for `or`, where any arm may return).
-xa_be_a64_ast_sv_push_all(Es, Env, Stk) ->
-    case (Es =:= nil orelse Es =:= []) of
-        true -> Stk;
-        false -> xa_be_a64_ast_sv_push_all(al_cdr(Es), Env, al_cons(al_cons(al_car(Es), Env), Stk))
-    end.
-
 %% Iteratively scan tail AST expressions of one function to verify single-value return; returns `(cons ok-p dep-lbls)`.
 xa_be_a64_ast_sv_expr_loop(Stk, FnSigs, FnLblMap, Deps) ->
     case (Stk =:= nil orelse Stk =:= []) of
@@ -1088,7 +1081,7 @@ xa_be_a64_ast_sv_expr_loop(Stk, FnSigs, FnLblMap, Deps) ->
                                         Deps
                                     );
                                     false -> case (Hn =:= "or") of
-                                        true -> xa_be_a64_ast_sv_expr_loop(xa_be_a64_ast_sv_push_all(Args, Env, Rem), FnSigs, FnLblMap, Deps);
+                                        true -> xa_be_a64_ast_sv_expr_loop(xa_air_opt_kd_add_ref_aliases(Args, Env, Rem), FnSigs, FnLblMap, Deps);
                                         false -> case (Hn =:= "if") of
                                             true -> case al_null(al_cdr(Args)) of
                                                 true -> xa_be_a64_ast_sv_expr_loop(Rem, FnSigs, FnLblMap, Deps);
@@ -1247,7 +1240,7 @@ xa_be_a64_compute_ast_sv_lbls(Defs, FnSigs, FnLblMap) ->
     Ir = xa_be_a64_ast_sv_init(Defs, FnSigs, FnLblMap, #{}, nil),
     case al_null(al_cdr(Ir)) of
         true -> al_car(Ir);
-        false -> xa_be_a64_sv_fixpoint(al_cdr(Ir), al_car(Ir))
+        false -> xa_be_x64_sv_fixpoint(al_cdr(Ir), al_car(Ir))
     end.
 
 %% Partition top-level AST definitions into parallel tasks with disjoint label-id and data-id ranges
@@ -1527,7 +1520,7 @@ xa_be_a64_compile_mod_par_opts(AirLMod, FnLblMap, Cmod, FastRaP, AllowPrivP, Ver
     case al_null(al_nth(0, Vres)) of
         true -> xa_air_err(("AIR module verification failed: " ++ xa_be_a64_join_errs(al_nth(1, Vres))));
         false ->
-            Dm = xa_be_a64_build_data_map_loop(xa_air_mod_data(AirLMod), #{}),
+            Dm = xa_be_x64_build_data_map_loop(xa_air_mod_data(AirLMod), #{}),
             xa_be_a64_compile_mod_par(xa_air_mod_funcs(AirLMod), FnLblMap, Dm, Cmod, FastRaP, CheckP)
     end.
 
@@ -1540,7 +1533,7 @@ xa_be_a64_compile_mod_full_opts(AirLMod, FnLblMap, Cmod, FastRaP, AllowPrivP, Ve
     case al_null(al_nth(0, Vres)) of
         true -> xa_air_err(("AIR module verification failed: " ++ xa_be_a64_join_errs(al_nth(1, Vres))));
         false ->
-            Dm = xa_be_a64_build_data_map_loop(xa_air_mod_data(AirLMod), #{}),
+            Dm = xa_be_x64_build_data_map_loop(xa_air_mod_data(AirLMod), #{}),
             xa_be_a64_compile_mod_loop_opts(xa_air_mod_funcs(AirLMod), FnLblMap, Dm, Cmod, FastRaP, CheckP, nil)
     end.
 

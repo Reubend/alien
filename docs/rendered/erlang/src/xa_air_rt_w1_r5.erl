@@ -1,11 +1,6 @@
-% [Alien pure view (erlang) | 61 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 60 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xa_air_rt_w1r5_qrecip_bytes/0, xa_air_rt_w1r5_routines/0]).
-
-%% Append 4 little-endian bytes of unsigned 32-bit word w onto reversed accumulator acc.
-% local
-xa_air_rt_w1r5_push_u32(W, Acc) ->
-    [((W bsr 24) band 255) | [((W bsr 16) band 255) | [((W bsr 8) band 255) | al_cons((W band 255), Acc)]]].
 
 %% Map natural 8x8 index (0..63) to JPEG zigzag index (0..63) for the read-only FDCT table.
 % local
@@ -48,7 +43,7 @@ xa_air_rt_w1r5_qrecip_loop(Q, Acc) ->
                 true -> 0;
                 false -> al_div(al_wrap((16777215 + Q)), Q)
             end,
-            xa_air_rt_w1r5_qrecip_loop(al_wrap((Q + 1)), xa_air_rt_w1r5_push_u32(R, Acc))
+            xa_air_rt_w1r5_qrecip_loop(al_wrap((Q + 1)), xa_macho_push_u32(R, Acc))
     end.
 
 %% Returns the 1088-byte read-only FDCT table (1024B 24-bit reciprocals + 64B nat->zz at offset 1024).

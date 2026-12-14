@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 172 fns, 0 structs | 19 effectful]
+// [Alien pure view (go) | 169 fns, 0 structs | 19 effectful]
 // effects: sys-exec=1
 package alien
 
@@ -1259,22 +1259,13 @@ func xaXao6TagOff29(rps any, acc any) any {
 	}
 }
 
-// Strip the temporary 29-bit sort-key wrapper after sorting AArch64 relocations.
-func xaXao6UntagRelPairs(tagged any, acc any) any {
-	if (tagged == nil) {
-		return reverse(acc)
-	} else {
-		return xaXao6UntagRelPairs(alTail(tagged), alCons(alTail(alHead(tagged)), acc))
-	}
-}
-
 // Sort AArch64 relocations by their 29-bit byte offset and pack them into `XAO7` binary format.
 func xaXao6PackRelPairsA64(rps any) any {
 	if (rps == nil) {
 		return ""
 	} else {
 		return xaXao6PackRelPairsLoop(
-			xaXao6UntagRelPairs(xaXao6SortByCarFx(xaXao6TagOff29(rps, nil)), nil),
+			xaAirOptParStripIdx(xaXao6SortByCarFx(xaXao6TagOff29(rps, nil)), nil),
 			nil,
 		)
 	}
@@ -1447,16 +1438,6 @@ func xaXao6GlobFlagP(mod any, key any) any {
 	return ((!(hit == nil)) && alEqual(alTail(hit), 1))
 }
 
-// Build a lookup map from every `.cdata` label to its local byte offset for compact `XAO7` `btbl` packing.
-func xaXao7BuildCdataMap(defs any, mp any) any {
-	if (defs == nil) {
-		return mp
-	} else {
-		d := alHead(defs)
-		return xaXao7BuildCdataMap(alTail(defs), alPut(mp, alHead(d), alTail(d)))
-	}
-}
-
 // Pack one `BTBL` symbol field as a direct `.cdata` offset when local (rejecting out-of-bounds local defs), else as an external symbol name.
 func xaXao7PackBtblField(sym any, cmap any, clen any, need any, acc any) any {
 	off := alGet(cmap, sym)
@@ -1555,7 +1536,7 @@ func xaXao7Format(objid any, initsym any, isRt any, tres any, gres any, mres any
 	srev2 := nth(2, ir2)
 	rsBin := func() any { if (srev2 == nil) { return "" }; return xaXao6PackSymsLoop(reverse(srev2), nil) }()
 	exBin := func() any { if (expnames == nil) { return "" }; return xaXao6PackExportsLoop(expnames, mod, lm4, xcloMap, nil) }()
-	cmap := xaXao7BuildCdataMap(cdefs, map[any]any{})
+	cmap := xaO2FwdAlistToMap(cdefs, map[any]any{})
 	btAcc0 := xaXao7PackBtblFuns(xaCmodXcmfunord(mod), mod, cmap, alLen(cb), nil)
 	btAcc1 := xaXao7PackBtblLams(xaCmodXcmdata(mod), mod, cmap, alLen(cb), btAcc0)
 	btBin := func() any { if (btAcc1 == nil) { return "" }; return bytesConcat(reverse(btAcc1)) }()
@@ -1794,11 +1775,13 @@ func xaXaoEtaEval(expr any, shad any, funs any, globs any, stypes any, kstk any)
 			if (alEqual(hn, "quote") || alEqual(hn, "__xa_vec_lit")) {
 				return xaXaoEtaCont(expr, funs, globs, stypes, kstk)
 			} else if (alEqual(hn, "let") || alEqual(hn, "par-let")) {
-				if ((pairp(args) == nil) || (pairp(alTail(args)) == nil) || (xaProperListP(alHead(args)) == nil)) {
+				if ((pairp(args) == nil) ||
+					(pairp(alTail(args)) == nil) ||
+					(xaAsmProperListP(alHead(args)) == nil)) {
 					return xaXaoEtaCont(expr, funs, globs, stypes, kstk)
 				} else {
 					bnds := alHead(args)
-					bnames := xaO2LetBndNames(bnds, nil)
+					bnames := xaCapLetNames(bnds, nil)
 					nshad := xaSymSetAddList(bnames, shad)
 					if (bnds == nil) {
 						return xaXaoEtaEval(
@@ -1826,7 +1809,9 @@ func xaXaoEtaEval(expr any, shad any, funs any, globs any, stypes any, kstk any)
 					}
 				}
 			} else if alEqual(hn, "let*") {
-				if ((pairp(args) == nil) || (pairp(alTail(args)) == nil) || (xaProperListP(alHead(args)) == nil)) {
+				if ((pairp(args) == nil) ||
+					(pairp(alTail(args)) == nil) ||
+					(xaAsmProperListP(alHead(args)) == nil)) {
 					return xaXaoEtaCont(expr, funs, globs, stypes, kstk)
 				} else {
 					bnds := alHead(args)
@@ -1860,7 +1845,7 @@ func xaXaoEtaEval(expr any, shad any, funs any, globs any, stypes any, kstk any)
 					return xaXaoEtaCont(expr, funs, globs, stypes, kstk)
 				} else {
 					bvars := alHead(args)
-					bnames := func() any { if alTruthy(xaProperListP(bvars)) { return xaXaoMvBndNames(bvars, nil) }; return nil }()
+					bnames := func() any { if alTruthy(xaAsmProperListP(bvars)) { return xaXaoMvBndNames(bvars, nil) }; return nil }()
 					nshad := xaSymSetAddList(bnames, shad)
 					return xaXaoEtaEval(
 						nth(1, args),
@@ -1972,7 +1957,7 @@ func xaXaoEtaCondStart(cls any, shad any, done any, funs any, globs any, stypes 
 		return xaXaoEtaCont(alCons(alSym("cond"), reverse(done)), funs, globs, stypes, kstk)
 	} else {
 		cl := alHead(cls)
-		if (pairp(cl) && alTruthy(xaProperListP(cl))) {
+		if (pairp(cl) && alTruthy(xaAsmProperListP(cl))) {
 			return xaXaoEtaEval(
 				alHead(cl),
 				shad,
@@ -2037,7 +2022,7 @@ func xaXaoEtaCont(val any, funs any, globs any, stypes any, kstk any) any {
 			bdone := alCons([]any{nth(3, fr), val}, nth(2, fr))
 			btodo := nth(4, fr)
 			isstar := nth(8, fr)
-			evalshad := func() any { if alTruthy(isstar) { return xaSymSetAddList(xaO2LetBndNames([]any{[]any{nth(3, fr), nil}}, nil), nth(5, fr)) }; return nth(5, fr) }()
+			evalshad := func() any { if alTruthy(isstar) { return xaSymSetAddList(xaCapLetNames([]any{[]any{nth(3, fr), nil}}, nil), nth(5, fr)) }; return nth(5, fr) }()
 			nshad := func() any { if alTruthy(isstar) { return evalshad }; return nth(6, fr) }()
 			body := nth(7, fr)
 			if (btodo == nil) {
@@ -2392,7 +2377,7 @@ func xaXaoT21RecHeadP(hs any) any {
 
 // Returns the compound length AST of a direct length-indexed vector type, or nil when atomic or not a vector type.
 func xaXaoT21DirectVlinLen(ty any) any {
-	if (pairp(ty) && alTruthy(xaProperListP(ty)) && symbolp(alHead(ty)) && (!(alHead(ty) == nil))) {
+	if (pairp(ty) && alTruthy(xaAsmProperListP(ty)) && symbolp(alHead(ty)) && (!(alHead(ty) == nil))) {
 		hs := stringDowncase(alStr(alHead(ty)))
 		if (alTruthy(xaXaoT21VecHeadP(hs)) && alEqual(xaListLen(ty), 3) && pairp(nth(2, ty))) {
 			return nth(2, ty)
@@ -2442,7 +2427,7 @@ func xaXaoT21DynPush(items any, stk any) any {
 	if (pairp(items) == nil) {
 		return stk
 	} else if (pairp(alHead(items)) &&
-		alTruthy(xaProperListP(alHead(items))) &&
+		alTruthy(xaAsmProperListP(alHead(items))) &&
 		alEqual(xaListLen(alHead(items)), 3) &&
 		symbolp(alHead(alHead(items))) &&
 		alEqual(alStr(alHead(alHead(items))), "=")) {
@@ -2476,7 +2461,7 @@ func xaXaoT21TypesChk(stk any, found any) any {
 		rem := alTail(stk)
 		if stringp(x) {
 			return xaXaoT21TypesChk(rem, alOr(found, func() any { return xaXaoT21DescStrP(x) }))
-		} else if (alAnd(pairp(x), func() any { return xaProperListP(x) }) == nil) {
+		} else if (alAnd(pairp(x), func() any { return xaAsmProperListP(x) }) == nil) {
 			return xaXaoT21TypesChk(rem, found)
 		} else if ((symbolp(alHead(x)) && (!(alHead(x) == nil))) == nil) {
 			return xaXaoT21TypesChk(xaAppendFast(x, rem), found)
@@ -2503,7 +2488,7 @@ func xaXaoT21TypesChk(stk any, found any) any {
 			} else if (alEqual(hs, "fn") && pairp(alTail(x)) && pairp(alTail(alTail(x)))) {
 				rem1 := alCons(nth(2, x), rem)
 				return xaXaoT21TypesChk(
-					func() any { if alTruthy(xaProperListP(nth(1, x))) { return xaAppendFast(nth(1, x), rem1) }; return rem1 }(),
+					func() any { if alTruthy(xaAsmProperListP(nth(1, x))) { return xaAppendFast(nth(1, x), rem1) }; return rem1 }(),
 					found,
 				)
 			} else if (alEqual(hs, "dyn") && pairp(alTail(x)) && pairp(nth(1, x))) {
@@ -3128,7 +3113,7 @@ func xaCompileXaoA64CoreFmt(forms0 any, objid any, extalist any, forcehooks any,
 	mres0 := func() any { if alTruthy(o2) { return xaO2MresBuild(xaCmodXcmfunord(mod1f), xaCmodXcmfuns(mod1f), nil) }; return nil }()
 	mod1ty0 := func() any { if alTruthy(o2) { return xaAirPrepCmodCanonTail(mod1f, mres0, true) }; return xaInferTypesMod(mod1f) }()
 	mod1ty := xaXaoEtaWrapEffpolyMod(mod1ty0)
-	localSet := xaBuildNameSet(xaCmodXcmfunord(mod1ty), nil)
+	localSet := xaAirLRccNameSet(xaCmodXcmfunord(mod1ty), nil)
 	extalist1 := xaXaoGenRefExterns(genRefs, localSet, extalist)
 	aliasMetas := xaAppendFast(ifm, xaTaOwnMetas(mforms, ifm))
 	mvRetMap := xaXaoA64MvRetMap(xaTgxExtItems(ifitems), aliasMetas, map[any]any{})
@@ -3140,7 +3125,7 @@ func xaCompileXaoA64CoreFmt(forms0 any, objid any, extalist any, forcehooks any,
 	modData := xaAirModData(hmod)
 	fnLblMapLoc := xaAirBuildFnLblMap(mod1ty, topFn)
 	fnLblMap0 := xaXaoA64OverlayMap(mapKeys(fnLblMapLoc), fnLblMapLoc, fnLblMapExt)
-	dataMap := xaBeA64BuildDataMapLoop(modData, map[any]any{})
+	dataMap := xaBeX64BuildDataMapLoop(modData, map[any]any{})
 	lmod := xaAirOptCompileHmod(nil, hmod)
 	verifyIr := xaCliVerifyIrP()
 	_verify := func() any { if alTruthy(verifyIr) { return xaAirM4bRequireVerified(xaAirVerifyModExtOpts(lmod, nil, extSigs)) }; return true }()
@@ -3168,7 +3153,7 @@ func xaCompileXaoA64CoreFmt(forms0 any, objid any, extalist any, forcehooks any,
 			initIr,
 			xaRevPrepend(
 				hookIr,
-				xaBeA64FlattenIrs(tIrs, alCons([]any{alSym("lbl"), btEndLbl}, xaBeA64FlattenIrs(uIrs, nil))),
+				xaAirRtPalConcatRev(tIrs, alCons([]any{alSym("lbl"), btEndLbl}, xaAirRtPalConcatRev(uIrs, nil))),
 			),
 		),
 	)
@@ -3226,7 +3211,7 @@ func xaCompileRtXaoA64Fmt(xao7P any) any {
 	rtPl := func() any { if alTruthy(xaAirErrP(rtRes)) { return func() any { panic(alTail(rtRes)) }() }; return alTail(rtRes) }()
 	rtIrs := nth(0, rtPl)
 	cmod1 := xaBeA64CmodResetCode(nth(1, rtPl))
-	rtCode := reverse(xaBeA64FlattenIrs(rtIrs, xaRevPrepend(xaBeA64TrampolineIr(), nil)))
+	rtCode := reverse(xaAirRtPalConcatRev(rtIrs, xaRevPrepend(xaBeA64TrampolineIr(), nil)))
 	bcloRefs := mapKeys(xaAirRtBcloTable())
 	extraC := xaBeA64X86dataToA64Loop(
 		reverse(
@@ -3527,16 +3512,6 @@ func xaModcacheWrite(mcDir any, path any, key any, payload any) any {
 	}
 }
 
-// Scan a vector's elements onto the explicit non-finite `f64` check worklist.
-// local
-func xaMcPushVec(v any, i any, n any, stk any) any {
-	if (i >= n) {
-		return stk
-	} else {
-		return xaMcPushVec(v, alWrap((i + 1)), n, alCons(alVecRef(v, i), stk))
-	}
-}
-
 // Return true if `stk` contains any non-finite `f64` (`+Inf`, `-Inf`, `NaN`) that `xa-std-format-sexp` cannot round-trip.
 // local
 func xaMcNonfiniteF64P(stk any) any {
@@ -3554,7 +3529,7 @@ func xaMcNonfiniteF64P(stk any) any {
 		} else if pairp(x) {
 			return xaMcNonfiniteF64P(alCons(alHead(x), alCons(alTail(x), rem)))
 		} else if vecp(x) {
-			return xaMcNonfiniteF64P(xaMcPushVec(x, 0, alLen(x), rem))
+			return xaMcNonfiniteF64P(xaAirLSmallVecPush(x, 0, alLen(x), rem))
 		} else {
 			return xaMcNonfiniteF64P(rem)
 		}

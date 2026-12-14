@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 123 fns, 0 structs | 2 effectful]
+# [Alien pure view (python) | 120 fns, 0 structs | 2 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -98,13 +98,6 @@ def xa_dws_inl_merge(inst_src, call_src):
         else:
             return inst_src
 
-# Number of elements of the proper part of a list.
-def xa_dws_plen(xs, n):
-    if pairp(xs):
-        return xa_dws_plen(tail(xs), al_wrap((n + 1)))
-    else:
-        return n
-
 # Bucket key of a list form: `(head-name length signature)`, head-name "" for a non-symbol head, the signature
 # summarizing its first four arguments (symbols by name, numbers, a marker for anything else), so the structurally
 # equal forms the lookup needs share a key while unrelated forms of one shape (a deep `(fx+ (fx+ ...) v)` chain)
@@ -112,7 +105,7 @@ def xa_dws_plen(xs, n):
 def xa_dws_key(form):
     return [
         (symbol_to_string(head(form)) if symbolp(head(form)) else ""),
-        xa_dws_plen(form, 0),
+        xa_esq_plen(form, 0),
         xa_dws_sig(tail(form), 4, None)
     ]
 
@@ -428,13 +421,6 @@ def xa_dws_dbg_worker(d, base_id):
     else:
         return [al_at(d, 0), al_at(d, 1), None, [al_wrap((base_id + 1)), {}, {}], {}]
 
-# Copy all key/value pairs from map `src` into map `dst`.
-def xa_dws_merge_map_loop(ks, src, dst):
-    if (ks is None):
-        return dst
-    else:
-        return xa_dws_merge_map_loop(tail(ks), src, map_put(dst, head(ks), src.get(head(ks))))
-
 # Merge map `src` into map `dst` (nil-safe).
 def xa_dws_merge_map(src, dst):
     if ((not mapp(src)) or al_num_eq(al_len(src), 0)):
@@ -443,7 +429,7 @@ def xa_dws_merge_map(src, dst):
         else:
             return {}
     else:
-        return xa_dws_merge_map_loop(map_keys(src), src, (dst if mapp(dst) else {}))
+        return xa_air_r2m_merge_map(map_keys(src), src, (dst if mapp(dst) else {}))
 
 # True when `d` is a genuine `'xa-dwarf` `:dbg` metadata vector.
 def xa_dws_dbg_vec_p(d):
@@ -1908,17 +1894,10 @@ def xa_dws_inl_fns(fs, as_, m, inl_map, acc):
         f = head(fs)
         flo = al_at(f, 0)
         fhi = al_at(f, 1)
-        as1 = xa_dws_skip_below(as_, flo)
+        as1 = xa_macho_adv_ints(as_, flo)
         segs = xa_dws_fn_inl_segs(as1, fhi, m, inl_map, None)
         tree = xa_dws_inl_build_level(segs, 0, None)
         return xa_dws_inl_fns(tail(fs), as1, m, inl_map, (acc if (tree is None) else map_put(acc, flo, tree)))
-
-# Skip addresses strictly below `lo`.
-def xa_dws_skip_below(as_, lo):
-    if (pairp(as_) and (head(as_) < lo)):
-        return xa_dws_skip_below(tail(as_), lo)
-    else:
-        return as_
 
 # Collect `(seg-lo seg-hi chain)` segments inside one function `[flo, fhi)` from ascending label addresses `as`.
 def xa_dws_fn_inl_segs(as_, fhi, m, inl_map, acc):
@@ -1953,7 +1932,7 @@ def xa_dws_inl_build_level(segs, depth, acc):
             gsegs = head(grp)
             rest = tail(grp)
             glo = al_at(head(gsegs), 0)
-            ghi = al_at(xa_dw_last(gsegs), 1)
+            ghi = al_at(xa_word_ziv_last(gsegs), 1)
             kids = xa_dws_inl_build_kids(gsegs, al_wrap((depth + 1)))
             cpos = nth(1, frame)
             return xa_dws_inl_build_level(rest, depth, (

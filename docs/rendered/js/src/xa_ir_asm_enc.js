@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 247 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 246 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -3725,7 +3725,6 @@ function xaX64TcStoreSrc(prev, ins) {
 }
 
 /** Copy just the prefix leading up to a rewrite. The unchanged tail can be shared with the original IR. */
-// local
 function xaX64CompactTcPrefix(xs, end, acc) {
   if (al_eq(xs, end)) {
     return acc;
@@ -5061,15 +5060,6 @@ function xaObjUnpackPk(val, cnt, acc) {
   }
 }
 
-/** Push n zero bytes onto reversed byte list acc. */
-function xaObjUnpackZeros(n, acc) {
-  if ((n <= 0n)) {
-    return acc;
-  } else {
-    return xaObjUnpackZeros(al_wrap((n - 1n)), cons(0n, acc));
-  }
-}
-
 /** Push raw bytes of string s[i..lim) onto reversed byte list acc. */
 function xaObjUnpackStr(s, i, lim, acc) {
   if ((i >= lim)) {
@@ -5085,7 +5075,7 @@ function xaObjUnpackChunksLoop(xs, acc) {
     return reverse(acc);
   } else {
     const ch = head(xs);
-    return xaObjUnpackChunksLoop(tail(xs), (stringp(ch) ? xaObjUnpackStr(ch, 0n, al_len(ch), acc) : ((ch < 0n) ? xaObjUnpackZeros((0n - ch), acc) : xaObjUnpackPk(ch, (ch >> 56n), acc))));
+    return xaObjUnpackChunksLoop(tail(xs), (stringp(ch) ? xaObjUnpackStr(ch, 0n, al_len(ch), acc) : ((ch < 0n) ? xaGcdZeros((0n - ch), acc) : xaObjUnpackPk(ch, (ch >> 56n), acc))));
   }
 }
 

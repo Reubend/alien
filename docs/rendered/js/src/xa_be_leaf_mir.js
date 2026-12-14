@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 91 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 90 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1695,17 +1695,6 @@ function xaBeLeafA64MemUnitEnd(code, j0, off, lbls, bail) {
   }
 }
 
-/** True when any register id in list `rs` is already present in map `m`. */
-function xaBeLeafAnyInMapP(rs, m) {
-  if ((rs === null)) {
-    return null;
-  } else if (m.has(head(rs))) {
-    return true;
-  } else {
-    return xaBeLeafAnyInMapP(tail(rs), m);
-  }
-}
-
 /**
  * Verify an x86-64 caller-stack access at index i (Section 3.5): returns 0 when code[i] does not touch [rbp + >=0]
  * (and does not illegally touch rsp/rbp), `(list unit-len disp written-gprs home-gpr)` when it is a verified read-only
@@ -2042,7 +2031,7 @@ function xaBeLeafPrefixBlkEx(ctx, i, tin, ieP, loaded, lgprs, wl) {
         if ((al_truthy(tin) ||
           (!al_truthy(ieP)) ||
           loaded.has(disp) ||
-          al_truthy(xaBeLeafAnyInMapP(wgprs, lgprs)))) {
+          al_truthy(xaAirSroaAnyInP(wgprs, lgprs)))) {
           return sym("fail");
         } else {
           return xaBeLeafPrefixBlkEx(ctx, al_wrap((i + ulen)), null, ieP, mapPut(loaded, disp, true), ((hgpr === null) ? lgprs : mapPut(lgprs, hgpr, true)), wl);

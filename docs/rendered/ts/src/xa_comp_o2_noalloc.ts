@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 168 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 163 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -40,11 +40,6 @@ function al_at(v: any, i: any): any { // at: string -> byte code; negative i cou
 function al_len(v: any): any { // len: nil -> 0n, strings are byte strings (UTF-8 byte count), vectors by element count (BigInt)
   if (v === null) return 0n;
   return BigInt(typeof v === "string" ? al_bytes(v).length : (v instanceof Map ? v.size : v.length));
-}
-function al_vec_ref(v: any, i: any): any { // negative i counts from the end; out of range is an error
-  const k = i < 0 ? v.length + al_idx(i) : al_idx(i);
-  if (k < 0 || k >= v.length) throw new Error("Index out of bounds");
-  return (v instanceof Uint8Array || v instanceof Int32Array) ? BigInt(v[k]) : v[k]; // integer-typed arrays hold Numbers: widen to BigInt
 }
 function al_div(a: any, b: any): any { // integers (BigInt): floored division (rounds toward -infinity); f64: true division; mixing is an error
   if (typeof a === "bigint" && typeof b === "bigint") {
@@ -291,7 +286,7 @@ export function xaO2NoallocBodyLoop(stk: unknown, funs: unknown, curset: unknown
           } else {
             const bnds = head(args);
             const s1 = xaPushLetRhss(bnds, shad, rem);
-            const nshad = xaSymSetAddList(xaO2LetBndNames(bnds, null), shad);
+            const nshad = xaSymSetAddList(xaCapLetNames(bnds, null), shad);
             return xaO2NoallocBodyLoop(xaPushExprsWith(nshad, s1, tail(args)), funs, curset, hasraw);
           }
         } else if (al_equal(hn, "let*")) {
@@ -463,7 +458,7 @@ export function xaO2TotalSeedCandsWith(names: unknown, funs: unknown, fncaps: un
       const frec = xaSbGetVal(fn, funs);
       const params = nth(2n, frec);
       const body = nth(3n, frec);
-      if ((xaProperListP(body) === null)) {
+      if ((xaAsmProperListP(body) === null)) {
         return xaO2TotalSeedCandsWith(tail(names), funs, fncaps, globs, tfn, ftypes, stypes, mresTbl, acc);
       } else {
         const mhit = xaSbGetVal(fn, mresTbl);
@@ -1031,15 +1026,6 @@ export function xaO2BceNarrowCmpEq(isfx: unknown, e1: unknown, e2: unknown, benv
   }
 }
 
-/** Pushes sub-conditions tagged with truth polarity `wt` onto the BCE branch-refinement worklist. */
-export function xaO2BceNarrowPush(xs: unknown, wt: unknown, wl: unknown): unknown {
-  if ((xs === null)) {
-    return wl;
-  } else {
-    return xaO2BceNarrowPush(tail(xs), wt, cons(cons(head(xs), wt), wl));
-  }
-}
-
 /** Explicit-stack path-refiner propagating `and`/`or`/`not`, container predicates, and integer comparisons into `benv`. */
 export function xaO2BceNarrowLoop(wl: unknown, benv: unknown, funs: unknown, mset: unknown): unknown {
   if ((wl === null)) {
@@ -1056,9 +1042,9 @@ export function xaO2BceNarrowLoop(wl: unknown, benv: unknown, funs: unknown, mse
       const args = tail(e);
       const shad = xaO2BceEnvShad(benv);
       if ((al_truthy(wt) && al_equal(hn, "and"))) {
-        return xaO2BceNarrowLoop(xaO2BceNarrowPush(reverse(args), true, rem), benv, funs, mset);
+        return xaO2BceNarrowLoop(xaAirOptKdAddRefAliases(reverse(args), true, rem), benv, funs, mset);
       } else if (((wt === null) && al_equal(hn, "or"))) {
-        return xaO2BceNarrowLoop(xaO2BceNarrowPush(reverse(args), null, rem), benv, funs, mset);
+        return xaO2BceNarrowLoop(xaAirOptKdAddRefAliases(reverse(args), null, rem), benv, funs, mset);
       } else if (((al_equal(hn, "not") || al_equal(hn, "null")) &&
         pairp(args) &&
         (tail(args) === null) &&
@@ -1738,15 +1724,6 @@ export function xaO2BceRecordCall(hn: unknown, args: unknown, curfn: unknown, mo
   }
 }
 
-/** Pushes expressions paired with `(benv pshad)` onto the BCE call-site scanner stack. */
-export function xaO2BcePushList(xs: unknown, benv: unknown, pshad: unknown, stk: unknown): unknown {
-  if ((xs === null)) {
-    return stk;
-  } else {
-    return xaO2BcePushList(tail(xs), benv, pshad, cons([head(xs), benv, pshad], stk));
-  }
-}
-
 /** Pushes `and`/`or` operands onto the BCE stack, refining `benv` across short-circuiting left-to-right conditions. */
 export function xaO2BcePushAndor(args: unknown, isand: unknown, benv: unknown, pshad: unknown, funs: unknown, mset: unknown, stk: unknown): unknown {
   if ((args === null)) {
@@ -1781,7 +1758,7 @@ export function xaO2BcePushCond(cls: unknown, benv: unknown, pshad: unknown, fun
           ? benv
           : xaO2BceNarrow(tst, null, benv, funs, mset)
       );
-      const s1 = xaO2BcePushList(cbody, tbenv, pshad, stk);
+      const s1 = xaPurePushItems(cbody, tbenv, pshad, stk);
       const s2 = (al_truthy(isdef) ? s1 : cons([tst, benv, pshad], s1));
       return xaO2BcePushCond(tail(cls), nbenv, pshad, funs, globs, mset, s2);
     }
@@ -1794,7 +1771,7 @@ export function xaO2BcePushCase(cls: unknown, benv: unknown, pshad: unknown, stk
     return stk;
   } else {
     const cl = head(cls);
-    const s1 = (pairp(cl) ? xaO2BcePushList(tail(cl), benv, pshad, stk) : stk);
+    const s1 = (pairp(cl) ? xaPurePushItems(tail(cl), benv, pshad, stk) : stk);
     return xaO2BcePushCase(tail(cls), benv, pshad, s1);
   }
 }
@@ -1802,7 +1779,7 @@ export function xaO2BcePushCase(cls: unknown, benv: unknown, pshad: unknown, stk
 /** Sequentially pushes `let*` RHSs, shadowing and propagating BCE facts into each subsequent binding and body. */
 export function xaO2BcePushLetstar(bnds: unknown, lbody: unknown, benv: unknown, pshad: unknown, tstate: unknown, funs: unknown, mset: unknown, stk: unknown): unknown {
   if ((bnds === null)) {
-    return xaO2BcePushList(lbody, benv, pshad, stk);
+    return xaPurePushItems(lbody, benv, pshad, stk);
   } else {
     const b0 = head(bnds);
     if (((pairp(b0) === null) || (pairp(tail(b0)) === null) || (symbolp(xaMacBndVar(b0)) === null))) {
@@ -1929,7 +1906,7 @@ export function xaO2BceScanLoop(stk: unknown, curfn: unknown, mode: unknown, tst
               return xaO2BceScanLoop(rem, curfn, mode, tstate, funs, globs, mset, finfo, tbl);
             } else {
               const bnds = head(args);
-              const bnames = xaO2LetBndNames(bnds, null);
+              const bnames = xaCapLetNames(bnds, null);
               const b1 = xaO2BceShadowNamesBenv(bnames, mset, benv);
               const nb0 = xaO2BceBindLetFacts(bnds, bnds, benv, b1, tstate, funs, mset);
               const nb = xaO2BcePurgeTargetsBenv(bnames, nb0);
@@ -1949,7 +1926,7 @@ export function xaO2BceScanLoop(stk: unknown, curfn: unknown, mode: unknown, tst
           {
             if (((pairp(args) === null) ||
               (pairp(tail(args)) === null) ||
-              (xaProperListP(head(args)) === null) ||
+              (xaAsmProperListP(head(args)) === null) ||
               (xaO2ScAllSymsP(head(args)) === null))) {
               return xaO2BceScanLoop(rem, curfn, mode, tstate, funs, globs, mset, finfo, tbl);
             } else {
@@ -1965,7 +1942,7 @@ export function xaO2BceScanLoop(stk: unknown, curfn: unknown, mode: unknown, tst
           case sym("lambda"):
           {
             if (((pairp(args) === null) ||
-              (xaProperListP(head(args)) === null) ||
+              (xaAsmProperListP(head(args)) === null) ||
               (xaO2ScAllSymsP(head(args)) === null))) {
               return xaO2BceScanLoop(rem, curfn, mode, tstate, funs, globs, mset, finfo, tbl);
             } else {
@@ -2085,17 +2062,6 @@ export function xaO2BceSeedGe0(pnames: unknown, ptypes: unknown, mset: unknown, 
   }
 }
 
-/** Returns `t` if any entry in a BCE `ge0` flag list is `1` (candidate non-negative parameter). */
-export function xaO2BceAnyGe0P(flags: unknown): unknown {
-  if ((flags === null)) {
-    return null;
-  } else if (al_equal(head(flags), 1n)) {
-    return true;
-  } else {
-    return xaO2BceAnyGe0P(tail(flags));
-  }
-}
-
 /** True for a parameter type that may hold a vector (untyped, an indexed container, or a length-indexed vector). */
 export function xaO2BceVecTypP(pt: unknown): unknown {
   return (
@@ -2188,7 +2154,7 @@ export function xaO2BceCallerInfo(curfn: unknown, tstate: unknown, funs: unknown
   if (((frec === null) || (fth === null))) {
     return null;
   } else {
-    return cons(xaParamNamesList(nth(2n, frec), null), head(fth));
+    return cons(xaBeLeafSpTyList(nth(2n, frec), null), head(fth));
   }
 }
 
@@ -2393,14 +2359,14 @@ export function xaO2BceInitCandsWith(names: unknown, mod: unknown, hasexps: unkn
         const mhit = xaSbGetVal(fn, mresTbl);
         const mres = ((!(mhit === null)) ? mhit : xaAnalyzeFnBodyWith(params, body));
         const mset = nth(2n, mres);
-        const pnames = xaParamNamesList(params, null);
+        const pnames = xaBeLeafSpTyList(params, null);
         const fthit = xaSbGetVal(fn, ftypes);
         const ptypes = ((fthit === null) ? null : head(fthit));
         const le0 = xaO2BceSeedLelen(pnames, ptypes, 0n, pnames, ptypes, mset, null, null);
         const ge0 = xaO2BceSeedGe0(pnames, ptypes, mset, null, null);
         const eq0 = xaO2BceSeedEql(pnames, ptypes, mset);
         const lk0 = xaO2BceSeedLenk(pnames, ptypes, 0n, pnames, mset, null);
-        if (((le0 === null) && (xaO2BceAnyGe0P(ge0) === null) && (eq0 === null) && (lk0 === null))) {
+        if (((le0 === null) && (xaTypHasOneP(ge0) === null) && (eq0 === null) && (lk0 === null))) {
           return xaO2BceInitCandsWith(tail(names), mod, hasexps, expset, tfn, funs, ftypes, mresTbl, finfo, tbl);
         } else {
           const shad0 = xaSymSetAddList(params, null);
@@ -2480,7 +2446,7 @@ export function xaO2BceScanDefunsWith(names: unknown, mode: unknown, funs: unkno
       const mset = ((!(fi === null)) ? nth(2n, fi) : ((!(xaSbGetVal(fn, mresTbl) === null)) ? nth(2n, xaSbGetVal(fn, mresTbl)) : nth(2n, xaAnalyzeFnBodyWith(params, body))));
       const benv0 = xaO2BceFnBenv0(fn, funs, ftypes, tbl, finfo);
       const tstate = [fn, ftypes, stypes, mset, sym("sound"), funs];
-      const ntbl = xaO2BceScanLoop(xaO2BcePushList(body, benv0, null, null), fn, mode, tstate, funs, globs, mset, finfo, tbl);
+      const ntbl = xaO2BceScanLoop(xaPurePushItems(body, benv0, null, null), fn, mode, tstate, funs, globs, mset, finfo, tbl);
       return xaO2BceScanDefunsWith(tail(names), mode, funs, globs, ftypes, stypes, finfo, mresTbl, ntbl);
     }
   }
@@ -2495,7 +2461,7 @@ export function xaO2BceRunPassWith(names: unknown, tops: unknown, mode: unknown,
     const tmset = xaTypScanMsetLoop(tops, null);
     const benv0 = xaO2BceEnvMk(null, null, null, null, null, null);
     const tstate = ["", ftypes, stypes, tmset, sym("sound"), funs];
-    return xaO2BceScanLoop(xaO2BcePushList(tops, benv0, null, null), "", mode, tstate, funs, globs, tmset, finfo, t1);
+    return xaO2BceScanLoop(xaPurePushItems(tops, benv0, null, null), "", mode, tstate, funs, globs, tmset, finfo, t1);
   }
 }
 
@@ -2784,9 +2750,9 @@ export function xaO2LintblFbip(mod: unknown, names: unknown, funs: unknown, tops
         const t2 = (
           ((tops === null) || (xaO2BodyMentionsTblLoop(tops, t1) === null))
             ? t1
-            : xaO2VlinScanLoop(xaO2RlinPush3(tops, null, null, null), "", mod, t1)
+            : xaO2VlinScanLoop(xaPurePushItems(tops, null, null, null), "", mod, t1)
         );
-        return xaO2VlinFinalize(names, funs, t2, null);
+        return xaO2LinFinalize(names, funs, t2, null);
       })()
   );
   const mtbl = (
@@ -2797,9 +2763,9 @@ export function xaO2LintblFbip(mod: unknown, names: unknown, funs: unknown, tops
         const t2 = (
           ((tops === null) || (xaO2BodyMentionsTblLoop(tops, t1) === null))
             ? t1
-            : xaO2MlinScanLoop(xaO2RlinPush3(tops, null, null, null), "", mod, t1)
+            : xaO2MlinScanLoop(xaPurePushItems(tops, null, null, null), "", mod, t1)
         );
-        return xaO2MlinFinalize(names, funs, t2, null);
+        return xaO2LinFinalize(names, funs, t2, null);
       })()
   );
   const rtbl = (
@@ -2810,9 +2776,9 @@ export function xaO2LintblFbip(mod: unknown, names: unknown, funs: unknown, tops
         const t2 = (
           ((tops === null) || (xaO2BodyMentionsTblLoop(tops, t1) === null))
             ? t1
-            : xaO2RlinScanLoop(xaO2RlinPush3(tops, null, null, null), "", mod, t1)
+            : xaO2RlinScanLoop(xaPurePushItems(tops, null, null, null), "", mod, t1)
         );
-        return xaO2VlinFinalize(names, funs, t2, null);
+        return xaO2LinFinalize(names, funs, t2, null);
       })()
   );
   return [ctbl, vtbl, mtbl, rtbl];
@@ -2850,7 +2816,7 @@ export function xaO2ComputeLintblMres(mod: unknown, reuse: unknown, noalloc0: un
   const tops = xaCmodXcmtops(mod);
   const exps = xaCmodXcmexports(mod);
   const hasexps = al_bool((al_bool((exps === null)) === null));
-  const expset = xaFpBuildExpSet(exps, null);
+  const expset = xaStrListToAvl(exps, null);
   const parP = (al_bool((xaCmodSandboxP(mod) === null)) && al_bool((xaListLen(names) >= 32n)));
   const rv = (
     al_truthy(parP)
@@ -2960,15 +2926,6 @@ export function xaAstExceedsDepthP(x: unknown, lim: unknown): unknown {
   }
 }
 
-/** Pushes element pairs of two equal-length vectors onto the AST equality worklist. */
-export function xaAstEqualPushVec(a: unknown, b: unknown, i: unknown, stk: unknown): unknown {
-  if ((i < 0n)) {
-    return stk;
-  } else {
-    return xaAstEqualPushVec(a, b, al_wrap((i - 1n)), cons(cons(al_vec_ref(a, i), al_vec_ref(b, i)), stk));
-  }
-}
-
 /** Explicit-stack structural equality step for arbitrarily deep ASTs, avoiding runtime `equal`'s 512-level cap. */
 export function xaAstEqualStep(a: unknown, b: unknown, stk: unknown): unknown {
   if (al_eq(a, b)) {
@@ -3020,7 +2977,7 @@ export function xaAstEqualStep(a: unknown, b: unknown, stk: unknown): unknown {
     if ((!(na === al_len(b)))) {
       return null;
     } else {
-      const nstk = xaAstEqualPushVec(a, b, al_wrap((na - 1n)), stk);
+      const nstk = xaStdPushElems(a, b, al_wrap((na - 1n)), stk);
       if ((nstk === null)) {
         return true;
       } else {
@@ -3203,7 +3160,7 @@ export function xaO2SplitNamesLoop(names: unknown, remk: unknown, q: unknown, r:
     return reverse(acc);
   } else {
     const sz = al_wrap((q + ((r > 0n) ? 1n : 0n)));
-    const sp = xaTakeDrop(names, sz, null);
+    const sp = xaBeA64ParTakeDrop(names, sz, null);
     return xaO2SplitNamesLoop(tail(sp), al_wrap((remk - 1n)), q, ((r > 0n) ? al_wrap((r - 1n)) : 0n), cons(head(sp), acc));
   }
 }
@@ -3417,17 +3374,6 @@ export function xaO2TransformModMresOpts(mod0: unknown, mres0: unknown, skipGchk
   return [mod2, rwchg, mres1];
 }
 
-/** Linear string membership test used when querying FBIP linear-ownership parameter lists. */
-export function xaO2StrInListP(s: string, xs: XaCompAnaStrList): boolean {
-  if ((xs === null)) {
-    return null;
-  } else if (al_equal(s, head(xs))) {
-    return true;
-  } else {
-    return xaO2StrInListP(s, tail(xs));
-  }
-}
-
 /**
  * Queries whether a function parameter is certified for FBIP in-place HAMT map updates in `lintbl` (never a `&`
  * borrow parameter, whose caller still owns the map).
@@ -3441,7 +3387,7 @@ export function xaO2ParamMlinP(fname: unknown, pname: unknown, mod: unknown): un
     return (
       (!(hit === null))
         ? (
-          al_truthy(xaO2StrInListP(pname, hit))
+          al_truthy(xaStrInListP(pname, hit))
             ? al_bool((xaO2ParamBorrowP(fname, pname, mod) === null))
             : null
         )
@@ -3463,7 +3409,7 @@ export function xaO2ParamRlinP(fname: unknown, pname: unknown, mod: unknown): un
     return (
       (!(hit === null))
         ? (
-          al_truthy(xaO2StrInListP(pname, hit))
+          al_truthy(xaStrInListP(pname, hit))
             ? al_bool((xaO2ParamBorrowP(fname, pname, mod) === null))
             : null
         )
@@ -3596,7 +3542,7 @@ export function xaO2PreLetBndsOkP(bnds: unknown): unknown {
   } else {
     const b = head(bnds);
     if ((pairp(b) &&
-      al_truthy(xaProperListP(b)) &&
+      al_truthy(xaAsmProperListP(b)) &&
       symbolp(head(b)) &&
       pairp(tail(b)) &&
       (tail(tail(b)) === null))) {
@@ -3624,7 +3570,7 @@ export function xaO2PrePushCond(cls: unknown, lex: unknown, funs: unknown, globs
     return stk;
   } else {
     const cl = head(cls);
-    if (((pairp(cl) === null) || (xaProperListP(cl) === null))) {
+    if (((pairp(cl) === null) || (xaAsmProperListP(cl) === null))) {
       throw new Error("Malformed cond clause");
     } else {
       const tst = head(cl);
@@ -3652,7 +3598,7 @@ export function xaO2PrePushCase(cls: unknown, lex: unknown, stk: unknown): unkno
     return stk;
   } else {
     const cl = head(cls);
-    if (((pairp(cl) === null) || (xaProperListP(cl) === null))) {
+    if (((pairp(cl) === null) || (xaAsmProperListP(cl) === null))) {
       throw new Error("Malformed case clause");
     } else {
       const s1 = xaPushExprsWith(lex, stk, tail(cl));
@@ -3807,7 +3753,7 @@ export function xaO2PreLoop(stk: unknown, funs: unknown, globs: unknown, cspec: 
             } else {
               const bnds = head(args);
               const s1 = xaPushLetRhss(bnds, lex, rem);
-              const nlex = xaSymSetAddList(xaO2LetBndNames(bnds, null), lex);
+              const nlex = xaSymSetAddList(xaCapLetNames(bnds, null), lex);
               return xaO2PreLoop(xaPushExprsWith(nlex, s1, tail(args)), funs, globs, cspec, intop);
             }
           }
@@ -3821,7 +3767,7 @@ export function xaO2PreLoop(stk: unknown, funs: unknown, globs: unknown, cspec: 
           }
           case sym("mv-let"):
           {
-            if (((argc < 2n) || (xaProperListP(head(args)) === null))) {
+            if (((argc < 2n) || (xaAsmProperListP(head(args)) === null))) {
               throw new Error("Malformed mv-let form");
             } else {
               const _idok = xaPureIdChk(head(args));
@@ -3832,7 +3778,7 @@ export function xaO2PreLoop(stk: unknown, funs: unknown, globs: unknown, cspec: 
           }
           case sym("lambda"):
           {
-            if (((argc < 1n) || (xaProperListP(head(args)) === null))) {
+            if (((argc < 1n) || (xaAsmProperListP(head(args)) === null))) {
               throw new Error("Malformed lambda form");
             } else if ((xaListLen(head(args)) > 1030n)) {
               throw new Error("Too many function parameters (max 1030)");
@@ -3987,9 +3933,9 @@ export function xaO2PreCheckDefunsWith(names: unknown, funs: unknown, globs: unk
         return xaO2PreCheckDefunsWith(tail(names), funs, globs, cspec, mresTbl);
       } else if ((xaListLen(params) > 1030n)) {
         throw new Error("Too many function parameters (max 1030)");
-      } else if (((xaProperListP(params) === null) ||
+      } else if (((xaAsmProperListP(params) === null) ||
         (xaO2ScAllSymsP(params) === null) ||
-        (xaProperListP(body) === null))) {
+        (xaAsmProperListP(body) === null))) {
         throw new Error(("Malformed defun form: " + fn));
       } else {
         const mhit = xaSbGetVal(fn, mresTbl);

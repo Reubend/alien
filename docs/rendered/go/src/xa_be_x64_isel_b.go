@@ -405,7 +405,7 @@ func xaBeX64ImmSeedInsts(insts any, i int64, n int64, nmM any) any {
 		m1 := func() any {
 			if (pairp(ds) &&
 				(alTail(ds) == nil) &&
-				alEqual(alStr(xaAirVDstType(alHead(ds))), "val") &&
+				alEqual(alStr(xaAirVParamType(alHead(ds))), "val") &&
 				alTruthy(xaBeX64InstImmValP(ins))) {
 				return alPut(nmM, xaAirVDstName(alHead(ds)), true)
 			} else {

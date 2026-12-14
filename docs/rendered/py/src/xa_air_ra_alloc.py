@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 256 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 250 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -244,15 +244,6 @@ def xa_air_ra_parcopy_find_ready(rem, counts, prev_rev):
         else:
             return xa_air_ra_parcopy_find_ready(tail(rem), counts, cons(p, prev_rev))
 
-# True when some pending copy of `rem` reads location `d`.
-def xa_air_ra_parcopy_read_p(rem, d):
-    if (rem is None):
-        return None
-    elif al_equal(tail(head(rem)), d):
-        return True
-    else:
-        return xa_air_ra_parcopy_read_p(tail(rem), d)
-
 # xa-air-ra-parcopy-find-ready for a short pending list `all`: a copy is ready when no pending copy reads its
 # destination (a zero source count), found by scanning instead of building the count map; same pick and order.
 def xa_air_ra_parcopy_find_ready_l(rem, all, prev_rev):
@@ -260,7 +251,7 @@ def xa_air_ra_parcopy_find_ready_l(rem, all, prev_rev):
         return None
     else:
         p = head(rem)
-        if al_truthy(xa_air_ra_parcopy_read_p(all, head(p))):
+        if al_truthy(xa_air_rt_alts_has_target_p(all, head(p))):
             return xa_air_ra_parcopy_find_ready_l(tail(rem), all, cons(p, prev_rev))
         else:
             return cons(p, xa_rev_prepend(prev_rev, tail(rem)))
@@ -2030,15 +2021,8 @@ def xa_air_ra_ls_loop_u(sorted_ivs, cx, loc_map, active, spills, wst, used: int,
 def xa_air_ra_ls_run(sorted_ivs, cx, target, wst):
     n = al_len(xa_air_ra_tgt_reg_names(target))
     ord_ivs = xa_air_ra_prio_same_start(sorted_ivs, None)
-    st = xa_air_ra_ls_loop_u(ord_ivs, cx, {}, xa_air_list_to_vec(xa_air_ra_lx_nils(n, None)), None, wst, 0, ([-1] * n))
+    st = xa_air_ra_ls_loop_u(ord_ivs, cx, {}, xa_air_list_to_vec(xa_air_w13b_n_nils(n, None)), None, wst, 0, ([-1] * n))
     return xa_air_ra_lx_refill_spills(ord_ivs, cx, st)
-
-# A list of `n` nils.
-def xa_air_ra_lx_nils(n, acc):
-    if (n <= 0):
-        return acc
-    else:
-        return xa_air_ra_lx_nils(al_wrap((n - 1)), cons(None, acc))
 
 # Collects the set of all physical registers actually assigned to at least one vreg.
 def xa_air_ra_collect_used_regs_map(vregs: list[Any], i: int, n: int, loc_map: dict[Any, Any], used_m: XaAirRaStrSet) -> XaAirRaStrSet:
@@ -2325,13 +2309,6 @@ def xa_air_ra_ae_mark_ecs(ecs, pend, live):
         r = xa_air_ra_ae_mark_ec_pairs(nth(1, head(ecs)), pend, live)
         return xa_air_ra_ae_mark_ecs(tail(ecs), r[0], r[1])
 
-# Pushes `(succ . pend)` worklist entries for every successor of a block that still has pending candidates.
-def xa_air_ra_ae_push_succs(succs, pend, wl):
-    if (succs is None):
-        return wl
-    else:
-        return xa_air_ra_ae_push_succs(tail(succs), pend, cons(cons(head(succs), pend), wl))
-
 # Returns the keys `ks` of a pending set that were not yet propagated through a block entry (`seen-b` may be nil).
 def xa_air_ra_ae_unseen(ks, seen_b, acc):
     if (ks is None):
@@ -2371,7 +2348,11 @@ def xa_air_ra_ae_pass_loop(blks, wl, seen, live, ncand, steps, budget):
             sc = xa_air_ra_ae_mscan(minsts, 0, al_len(minsts), p0, live, al_wrap((steps + 1)))
             ec = xa_air_ra_ae_mark_ecs(blk[6], sc[0], sc[1])
             pend = ec[0]
-            return xa_air_ra_ae_pass_loop(blks, (tail(wl) if al_num_eq(al_len(pend), 0) else xa_air_ra_ae_push_succs(blk[5], pend, tail(wl))), seen1, ec[1], ncand, sc[2], budget)
+            return xa_air_ra_ae_pass_loop(blks, (
+                tail(wl)
+                if al_num_eq(al_len(pend), 0)
+                else xa_air_opt_kd_add_ref_aliases(blk[5], pend, tail(wl))
+            ), seen1, ec[1], ncand, sc[2], budget)
 
 # Steps the active catch stack through `minsts[i..lim-1]` (before an arena exit) and returns `(cstk . ce-rem)`.
 def xa_air_ra_ae_post_cstk_pre(minsts, i, lim, cstk, ce_rem):
@@ -2418,29 +2399,13 @@ def xa_air_ra_ae_post_succs(blk, in_cstk, i0):
     else:
         return xa_air_ra_iset_union(ns, xa_air_ra_iset_from_list(abn))
 
-# Adds every vreg in `vids` not in `excl` to live map `m`.
-def xa_air_ra_ae_add_live_vids(vids, excl, m):
-    if (vids is None):
-        return m
-    elif (head(vids) in excl):
-        return xa_air_ra_ae_add_live_vids(tail(vids), excl, m)
-    else:
-        return xa_air_ra_ae_add_live_vids(tail(vids), excl, map_put(m, head(vids), True))
-
-# Adds edge-copy source vregs from `pairs` into live map `m`.
-def xa_air_ra_ae_add_ec_pairs(pairs, m):
-    if (pairs is None):
-        return m
-    else:
-        return xa_air_ra_ae_add_ec_pairs(tail(pairs), map_put(m, tail(head(pairs)), True))
-
 # Adds outgoing edge-copy sources for edges targeting any block in `ps-m` into live map `m`.
 def xa_air_ra_ae_add_ecs(ecs, ps_m, m):
     if (ecs is None):
         return m
     else:
         e = head(ecs)
-        return xa_air_ra_ae_add_ecs(tail(ecs), ps_m, (xa_air_ra_ae_add_ec_pairs(nth(1, e), m) if (nth(0, e) in ps_m) else m))
+        return xa_air_ra_ae_add_ecs(tail(ecs), ps_m, (xa_air_sroa_mark_bad(nth(1, e), m) if (nth(0, e) in ps_m) else m))
 
 # Builds the exact live-out map for successors `succs` (excluding each successor's formal block parameters).
 def xa_air_ra_ae_succs_live_out(succs, blks, nblks, live_in, m):
@@ -2451,7 +2416,7 @@ def xa_air_ra_ae_succs_live_out(succs, blks, nblks, live_in, m):
         if ((s >= 0) and (s < nblks) and (s < al_len(live_in))):
             lin = al_vec_ref(live_in, s)
             pm = xa_air_ra_wl_set_loop((al_vec_ref(blks, s))[3], {})
-            return xa_air_ra_ae_succs_live_out(tail(succs), blks, nblks, live_in, xa_air_ra_ae_add_live_vids(lin, pm, m))
+            return xa_air_ra_ae_succs_live_out(tail(succs), blks, nblks, live_in, xa_air_opt_licm_optional_loop(lin, pm, m))
         else:
             return xa_air_ra_ae_succs_live_out(tail(succs), blks, nblks, live_in, m)
 
@@ -2463,7 +2428,7 @@ def xa_air_ra_ae_bwd_scan(minsts, i, stop, live):
         mi = al_vec_ref(minsts, i)
         __th_1 = live
         __th_2 = xa_air_ra_chk_live_kill(mi[2], __th_1)
-        __th_3 = xa_air_ra_chk_live_gen(mi[1], __th_2)
+        __th_3 = xa_air_ra_opnds_add_defs(mi[1], __th_2)
         return xa_air_ra_ae_bwd_scan(minsts, al_wrap((i - 1)), stop, __th_3)
 
 # Exact locations of `val` vregs truly live across `h.arena.exit` at index `i-ae` in a block carrying abnormal catch
@@ -2479,7 +2444,7 @@ def xa_air_ra_ae_exact_live_locs(blks, bid, i_ae, live_in, cstk_in, loc_map, vre
     lo1 = xa_air_ra_ae_add_ecs(blk[6], ps_m, lo0)
     live_after = xa_air_ra_ae_bwd_scan(minsts, al_wrap((n - 1)), i0, lo1)
     dset = (
-        xa_air_ra_chk_live_gen((al_vec_ref(minsts, i_ae))[2], {})
+        xa_air_ra_opnds_add_defs((al_vec_ref(minsts, i_ae))[2], {})
         if ((i_ae >= 0) and (i_ae < n))
         else {}
     )
@@ -2541,7 +2506,7 @@ def xa_air_ra_ae_live_pass(blks, ae_bid, ae_bs, ae_pos, cands, cstk_in, steps, b
         if (ps is None):
             return [ec[1], sc[2]]
         else:
-            return xa_air_ra_ae_pass_loop(blks, xa_air_ra_ae_push_succs(ps, pend, None), {}, ec[1], al_len(cands), sc[2], budget)
+            return xa_air_ra_ae_pass_loop(blks, xa_air_opt_kd_add_ref_aliases(ps, pend, None), {}, ec[1], al_len(cands), sc[2], budget)
 
 # Collects the `val` vregs whose linear span crosses `ae-pos` as `(vec cands vid->loc)` liveness candidates.
 def xa_air_ra_ae_span_cands(ivs, ae_pos, loc_map, cands, locs):
@@ -2560,13 +2525,6 @@ def xa_air_ra_ae_span_cands(ivs, ae_pos, loc_map, cands, locs):
             return xa_air_ra_ae_span_cands(tail(ivs), ae_pos, loc_map, map_put(cands, vid, True), map_put(locs, vid, loc))
         else:
             return xa_air_ra_ae_span_cands(tail(ivs), ae_pos, loc_map, cands, locs)
-
-# Maps the live candidate vids `ks` to the set of their locations.
-def xa_air_ra_ae_live_locs(ks, locs, acc):
-    if (ks is None):
-        return acc
-    else:
-        return xa_air_ra_ae_live_locs(tail(ks), locs, map_put(acc, locs.get(head(ks)), True))
 
 # Total MIR instruction count of `blks[i..n-1]`, sizing the fast scrub-plan step budget.
 def xa_air_ra_ae_count_insts(blks, i, n, acc):
@@ -2594,7 +2552,7 @@ def xa_air_ra_build_scrub_plan_fast_cs(ae_list, blks, ord_rem, blk_spans, ivs, l
             if ((ae_bid is None) or (steps > budget) or al_num_eq(al_len(cands), 0))
             else xa_air_ra_ae_live_pass(blks, ae_bid, head(blk_spans.get(ae_bid)), ae_pos, cands, cstk_in, steps, budget)
         )
-        live_locs = (xa_air_ra_ae_live_locs(map_keys(pass_[0]), cl[1], {}) if (not (pass_ is None)) else ({} if al_num_eq(al_len(cands), 0) else xa_air_ra_live_across_ae_locs(ivs, ae_pos, loc_map, {})))
+        live_locs = (xa_obj_wasm_pp_aliased_srcs(map_keys(pass_[0]), cl[1], {}) if (not (pass_ is None)) else ({} if al_num_eq(al_len(cands), 0) else xa_air_ra_live_across_ae_locs(ivs, ae_pos, loc_map, {})))
         steps1 = (pass_[1] if (not (pass_ is None)) else (steps if ((ae_bid is None) or al_num_eq(al_len(cands), 0)) else al_wrap((budget + 1))))
         scrub_locs = xa_air_ra_scrub_locs_for_ae(ivs, closing_rid, res_vids, live_locs, loc_map, target, {}, None)
         return xa_air_ra_build_scrub_plan_fast_cs(tail(ae_list), blks, (ord_rem if (ord1 is None) else ord1), blk_spans, ivs, loc_map, target, cstk_in, steps1, budget, cons([ae_pos, scrub_locs], acc))

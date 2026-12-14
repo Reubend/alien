@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 79 fns, 0 structs | 36 effectful]
+// [Alien pure view (rust) | 82 fns, 0 structs | 36 effectful]
 // effects: sys-exec=14
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
@@ -4020,6 +4020,54 @@ pub fn xar_st_render_malformed() -> Val {
     )
 }
 
+/// Build a D-deep nested form `open...open + leaf + close...close` in O(D) for deep-nesting renderer tests.
+// local
+fn xar_st_nest_src(open: String, d: i64, leaf: String, close: String, pfxs: XarStrlist, sfxs: XarStrlist) -> String {
+    if (d <= 0) {
+        bytes_concat(xar_chain_rev_append(pfxs, cons(leaf, sfxs)))
+    } else {
+        xar_st_nest_src(open, al_wrap((d - 1)), leaf, close, cons(open, pfxs), cons(close, sfxs))
+    }
+}
+
+/// Render SRC across every language in LANGS and verify each succeeds cleanly with non-empty output.
+// local
+fn xar_st_deep_all_langs_ok(src: String, forms: Val, langs: XarStrlist) -> bool {
+    if langs.is_none() {
+        true
+    } else {
+        let out = xar_st_m_rs(src, forms, head(langs), None);
+        if stringp(out) {
+            (if (out.len() > 0) { xar_st_deep_all_langs_ok(src, forms, tail(langs)) } else { None })
+        } else {
+            None
+        }
+    }
+}
+
+/// Verify 4000-deep then-nested `if` and 1500-deep nested `cond` render in O(1) stack & O(N) time across all 9 backends.
+// local
+fn xar_st_deep_ifcond_ok() -> bool {
+    let langs = vec!["py", "js", "ts", "rust", "go", "cpp", "swift", "kotlin", "erl"];
+    let s_if = concat("(def f (x) ", xar_st_nest_src("(if x ", 4000, "1", " 0)", None, None), ")\n");
+    let s_cd = concat("(def f (x) ", xar_st_nest_src("(cond (x ", 1500, "1", ") (t 0))", None, None), ")\n");
+    let p_if = xar_parse_lisp(s_if);
+    let p_cd = xar_parse_lisp(s_cd);
+    if al_truthy(&(head(p_if))) {
+        if al_truthy(&(head(p_cd))) {
+            if al_truthy(&(xar_st_deep_all_langs_ok(s_if, tail(p_if), langs))) {
+                xar_st_deep_all_langs_ok(s_cd, tail(p_cd), langs)
+            } else {
+                None
+            }
+        } else {
+            None
+        }
+    } else {
+        None
+    }
+}
+
 /// Verify slash-containing trait/method names render cleanly across Py/TS/Rust/Go/C++20 and `xar-strip-blk-cmts` handles edge cases in O(N).
 // local
 fn xar_st_slash_trait_and_strip_ok() -> bool {
@@ -4041,29 +4089,33 @@ fn xar_st_slash_trait_and_strip_ok() -> bool {
         )
     );
     if al_truthy(&(st_ok)) {
-        if al_truthy(&(xar_has_all(py, "class M__SStarDivA[A](Protocol):", "class TopStarDivTr[A](Protocol):"))) {
-            if al_truthy(&(xar_has_all(
-                    ts,
-                    "export interface SStarDivA<A = unknown> {",
-                    "export interface TopStarDivTr<A = unknown> {"
-                ))) {
-                if (!(al_truthy(&(xar_str_contains_p(ts, "sStar.A"))))) {
-                    if (!(al_truthy(&(xar_str_contains_p(ts, "topStar.TopStarDivTr"))))) {
-                        if al_truthy(&(xar_has_all(rs, "pub trait SStarDivA {", "pub trait TopStarDivTr {"))) {
-                            if (!(al_truthy(&(xar_str_contains_p(rs, "crate::s_star_::"))))) {
-                                if (!(al_truthy(&(xar_str_contains_p(rs, "crate::top_star_::"))))) {
-                                    if al_truthy(&(xar_has_all(go, "type M__SStarDivA[A any] interface {", "type TopStarDivTr[A any] interface {"))) {
-                                        if al_truthy(&(xar_has_all(
-                                                cpp,
-                                                "struct BStarDivA;",
-                                                "concept SStarDivA =",
-                                                "struct BoxStarDivS;",
-                                                "concept TopStarDivTr ="
-                                            ))) {
-                                            (
-                                                (!(al_truthy(&(xar_str_contains_p(cpp, "s_star_::"))))) &&
-                                                (!(al_truthy(&(xar_str_contains_p(cpp, "top_star_::")))))
-                                            )
+        if al_truthy(&(xar_st_deep_ifcond_ok())) {
+            if al_truthy(&(xar_has_all(py, "class M__SStarDivA[A](Protocol):", "class TopStarDivTr[A](Protocol):"))) {
+                if al_truthy(&(xar_has_all(
+                        ts,
+                        "export interface SStarDivA<A = unknown> {",
+                        "export interface TopStarDivTr<A = unknown> {"
+                    ))) {
+                    if (!(al_truthy(&(xar_str_contains_p(ts, "sStar.A"))))) {
+                        if (!(al_truthy(&(xar_str_contains_p(ts, "topStar.TopStarDivTr"))))) {
+                            if al_truthy(&(xar_has_all(rs, "pub trait SStarDivA {", "pub trait TopStarDivTr {"))) {
+                                if (!(al_truthy(&(xar_str_contains_p(rs, "crate::s_star_::"))))) {
+                                    if (!(al_truthy(&(xar_str_contains_p(rs, "crate::top_star_::"))))) {
+                                        if al_truthy(&(xar_has_all(go, "type M__SStarDivA[A any] interface {", "type TopStarDivTr[A any] interface {"))) {
+                                            if al_truthy(&(xar_has_all(
+                                                    cpp,
+                                                    "struct BStarDivA;",
+                                                    "concept SStarDivA =",
+                                                    "struct BoxStarDivS;",
+                                                    "concept TopStarDivTr ="
+                                                ))) {
+                                                (
+                                                    (!(al_truthy(&(xar_str_contains_p(cpp, "s_star_::"))))) &&
+                                                    (!(al_truthy(&(xar_str_contains_p(cpp, "top_star_::")))))
+                                                )
+                                            } else {
+                                                None
+                                            }
                                         } else {
                                             None
                                         }

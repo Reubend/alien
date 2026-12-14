@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 172 fns, 0 structs | 19 effectful]
+# [Alien pure view (python) | 169 fns, 0 structs | 19 effectful]
 # effects: sys-exec=1
 from __future__ import annotations
 # Alien semantics helpers used below
@@ -897,19 +897,12 @@ def xa_xao6_tag_off29(rps, acc):
         p = head(rps)
         return xa_xao6_tag_off29(tail(rps), cons(cons((head(p) & 536870911), p), acc))
 
-# Strip the temporary 29-bit sort-key wrapper after sorting AArch64 relocations.
-def xa_xao6_untag_rel_pairs(tagged, acc):
-    if (tagged is None):
-        return reverse(acc)
-    else:
-        return xa_xao6_untag_rel_pairs(tail(tagged), cons(tail(head(tagged)), acc))
-
 # Sort AArch64 relocations by their 29-bit byte offset and pack them into `XAO7` binary format.
 def xa_xao6_pack_rel_pairs_a64(rps):
     if (rps is None):
         return ""
     else:
-        return xa_xao6_pack_rel_pairs_loop(xa_xao6_untag_rel_pairs(xa_xao6_sort_by_car_fx(xa_xao6_tag_off29(rps, None)), None), None)
+        return xa_xao6_pack_rel_pairs_loop(xa_air_opt_par_strip_idx(xa_xao6_sort_by_car_fx(xa_xao6_tag_off29(rps, None)), None), None)
 
 # Serialize the deduplicated external relocation symbol table as length-prefixed binary strings.
 def xa_xao6_pack_syms_loop(syms, acc):
@@ -1031,14 +1024,6 @@ def xa_xao6_glob_flag_p(mod, key):
     hit = (None if (globs is None) else xa_sb_get(key, globs))
     return (al_bool((not (hit is None))) and al_equal(tail(hit), 1))
 
-# Build a lookup map from every `.cdata` label to its local byte offset for compact `XAO7` `btbl` packing.
-def xa_xao7_build_cdata_map(defs, mp):
-    if (defs is None):
-        return mp
-    else:
-        d = head(defs)
-        return xa_xao7_build_cdata_map(tail(defs), map_put(mp, head(d), tail(d)))
-
 # Pack one `BTBL` symbol field as a direct `.cdata` offset when local (rejecting out-of-bounds local defs), else as an external symbol name.
 def xa_xao7_pack_btbl_field(sym_2, cmap, clen, need, acc):
     off = cmap.get(sym_2)
@@ -1129,7 +1114,7 @@ def xa_xao7_format(objid, initsym, is_rt, tres, gres, mres, cres, expnames, mod,
     srev2 = nth(2, ir2)
     rs_bin = ("" if (srev2 is None) else xa_xao6_pack_syms_loop(reverse(srev2), None))
     ex_bin = ("" if (expnames is None) else xa_xao6_pack_exports_loop(expnames, mod, lm4, xclo_map, None))
-    cmap = xa_xao7_build_cdata_map(cdefs, {})
+    cmap = xa_o2_fwd_alist_to_map(cdefs, {})
     bt_acc0 = xa_xao7_pack_btbl_funs(xa_cmod_xcmfunord(mod), mod, cmap, al_len(cb), None)
     bt_acc1 = xa_xao7_pack_btbl_lams(xa_cmod_xcmdata(mod), mod, cmap, al_len(cb), bt_acc0)
     bt_bin = ("" if (bt_acc1 is None) else bytes_concat(reverse(bt_acc1)))
@@ -1328,11 +1313,13 @@ def xa_xao_eta_eval(expr, shad, funs, globs, stypes, kstk):
             if (al_equal(hn, "quote") or al_equal(hn, "__xa_vec_lit")):
                 return xa_xao_eta_cont(expr, funs, globs, stypes, kstk)
             elif (al_equal(hn, "let") or al_equal(hn, "par-let")):
-                if ((pairp(args) is None) or (pairp(tail(args)) is None) or (xa_proper_list_p(head(args)) is None)):
+                if ((pairp(args) is None) or
+                    (pairp(tail(args)) is None) or
+                    (xa_asm_proper_list_p(head(args)) is None)):
                     return xa_xao_eta_cont(expr, funs, globs, stypes, kstk)
                 else:
                     bnds = head(args)
-                    bnames = xa_o2_let_bnd_names(bnds, None)
+                    bnames = xa_cap_let_names(bnds, None)
                     nshad = xa_sym_set_add_list(bnames, shad)
                     if (bnds is None):
                         return xa_xao_eta_eval(head(tail(args)), nshad, funs, globs, stypes, cons([2, hd, None, nshad, None, tail(tail(args))], kstk))
@@ -1343,7 +1330,9 @@ def xa_xao_eta_eval(expr, shad, funs, globs, stypes, kstk):
                         else:
                             return xa_xao_eta_cont(expr, funs, globs, stypes, kstk)
             elif al_equal(hn, "let*"):
-                if ((pairp(args) is None) or (pairp(tail(args)) is None) or (xa_proper_list_p(head(args)) is None)):
+                if ((pairp(args) is None) or
+                    (pairp(tail(args)) is None) or
+                    (xa_asm_proper_list_p(head(args)) is None)):
                     return xa_xao_eta_cont(expr, funs, globs, stypes, kstk)
                 else:
                     bnds = head(args)
@@ -1360,7 +1349,7 @@ def xa_xao_eta_eval(expr, shad, funs, globs, stypes, kstk):
                     return xa_xao_eta_cont(expr, funs, globs, stypes, kstk)
                 else:
                     bvars = head(args)
-                    bnames = (xa_xao_mv_bnd_names(bvars, None) if al_truthy(xa_proper_list_p(bvars)) else None)
+                    bnames = (xa_xao_mv_bnd_names(bvars, None) if al_truthy(xa_asm_proper_list_p(bvars)) else None)
                     nshad = xa_sym_set_add_list(bnames, shad)
                     return xa_xao_eta_eval(nth(1, args), shad, funs, globs, stypes, cons([3, hd, bvars, nshad, tail(tail(args))], kstk))
             elif al_equal(hn, "lambda"):
@@ -1454,7 +1443,7 @@ def xa_xao_eta_cond_start(cls, shad, done, funs, globs, stypes, kstk):
         return xa_xao_eta_cont(cons(sym("cond"), reverse(done)), funs, globs, stypes, kstk)
     else:
         cl = head(cls)
-        if (pairp(cl) and al_truthy(xa_proper_list_p(cl))):
+        if (pairp(cl) and al_truthy(xa_asm_proper_list_p(cl))):
             return xa_xao_eta_eval(head(cl), shad, funs, globs, stypes, cons([5, shad, done, tail(cls), None, tail(cl)], kstk))
         else:
             return xa_xao_eta_cond_start(tail(cls), shad, cons(cl, done), funs, globs, stypes, kstk)
@@ -1492,7 +1481,7 @@ def xa_xao_eta_cont(val, funs, globs, stypes, kstk):
             btodo = nth(4, fr)
             isstar = nth(8, fr)
             evalshad = (
-                xa_sym_set_add_list(xa_o2_let_bnd_names([[nth(3, fr), None]], None), nth(5, fr))
+                xa_sym_set_add_list(xa_cap_let_names([[nth(3, fr), None]], None), nth(5, fr))
                 if al_truthy(isstar)
                 else nth(5, fr)
             )
@@ -1749,7 +1738,7 @@ def xa_xao_t21_rec_head_p(hs):
 # Returns the compound length AST of a direct length-indexed vector type, or nil when atomic or not a vector type.
 def xa_xao_t21_direct_vlin_len(ty):
     if (pairp(ty) and
-        al_truthy(xa_proper_list_p(ty)) and
+        al_truthy(xa_asm_proper_list_p(ty)) and
         symbolp(head(ty)) and
         (not (head(ty) is None))):
         hs = string_downcase(str(head(ty)))
@@ -1784,7 +1773,7 @@ def xa_xao_t21_dyn_push(items, stk):
     if (pairp(items) is None):
         return stk
     elif (pairp(head(items)) and
-        al_truthy(xa_proper_list_p(head(items))) and
+        al_truthy(xa_asm_proper_list_p(head(items))) and
         al_equal(xa_list_len(head(items)), 3) and
         symbolp(head(head(items))) and
         al_equal(str(head(head(items))), "=")):
@@ -1813,7 +1802,7 @@ def xa_xao_t21_types_chk(stk, found):
         rem = tail(stk)
         if stringp(x):
             return xa_xao_t21_types_chk(rem, (found if al_truthy(found) else xa_xao_t21_desc_str_p(x)))
-        elif ((xa_proper_list_p(x) if pairp(x) else None) is None):
+        elif ((xa_asm_proper_list_p(x) if pairp(x) else None) is None):
             return xa_xao_t21_types_chk(rem, found)
         elif ((symbolp(head(x)) and al_bool((not (head(x) is None)))) is None):
             return xa_xao_t21_types_chk(xa_append_fast(x, rem), found)
@@ -1837,7 +1826,7 @@ def xa_xao_t21_types_chk(stk, found):
                 return xa_xao_t21_types_chk(xa_xao_t21_rec_fields_push(tail(x), rem), found)
             elif (al_equal(hs, "fn") and pairp(tail(x)) and pairp(tail(tail(x)))):
                 rem1 = cons(nth(2, x), rem)
-                return xa_xao_t21_types_chk((xa_append_fast(nth(1, x), rem1) if al_truthy(xa_proper_list_p(nth(1, x))) else rem1), found)
+                return xa_xao_t21_types_chk((xa_append_fast(nth(1, x), rem1) if al_truthy(xa_asm_proper_list_p(nth(1, x))) else rem1), found)
             elif (al_equal(hs, "dyn") and pairp(tail(x)) and pairp(nth(1, x))):
                 return xa_xao_t21_types_chk(xa_xao_t21_dyn_push(tail(nth(1, x)), rem), found)
             else:
@@ -2358,7 +2347,7 @@ def xa_compile_xao_a64_core_fmt(forms0, objid, extalist, forcehooks, ifitems, xa
         else xa_infer_types_mod(mod1f)
     )
     mod1ty = xa_xao_eta_wrap_effpoly_mod(mod1ty0)
-    local_set = xa_build_name_set(xa_cmod_xcmfunord(mod1ty), None)
+    local_set = xa_air_l_rcc_name_set(xa_cmod_xcmfunord(mod1ty), None)
     extalist1 = xa_xao_gen_ref_externs(gen_refs, local_set, extalist)
     alias_metas = xa_append_fast(ifm, xa_ta_own_metas(mforms, ifm))
     mv_ret_map = xa_xao_a64_mv_ret_map(xa_tgx_ext_items(ifitems), alias_metas, {})
@@ -2370,7 +2359,7 @@ def xa_compile_xao_a64_core_fmt(forms0, objid, extalist, forcehooks, ifitems, xa
     mod_data = xa_air_mod_data(hmod)
     fn_lbl_map_loc = xa_air_build_fn_lbl_map(mod1ty, top_fn)
     fn_lbl_map0 = xa_xao_a64_overlay_map(map_keys(fn_lbl_map_loc), fn_lbl_map_loc, fn_lbl_map_ext)
-    data_map = xa_be_a64_build_data_map_loop(mod_data, {})
+    data_map = xa_be_x64_build_data_map_loop(mod_data, {})
     lmod = xa_air_opt_compile_hmod(None, hmod)
     verify_ir = xa_cli_verify_ir_p()
     _verify = (
@@ -2412,7 +2401,10 @@ def xa_compile_xao_a64_core_fmt(forms0, objid, extalist, forcehooks, ifitems, xa
             init_ir,
             xa_rev_prepend(
                 hook_ir,
-                xa_be_a64_flatten_irs(t_irs, cons([sym("lbl"), bt_end_lbl], xa_be_a64_flatten_irs(u_irs, None)))
+                xa_air_rt_pal_concat_rev(
+                    t_irs,
+                    cons([sym("lbl"), bt_end_lbl], xa_air_rt_pal_concat_rev(u_irs, None))
+                )
             )
         )
     )
@@ -2470,7 +2462,7 @@ def xa_compile_rt_xao_a64_fmt(xao7_p):
     rt_pl = (raise_err(tail(rt_res)) if al_truthy(xa_air_err_p(rt_res)) else tail(rt_res))
     rt_irs = nth(0, rt_pl)
     cmod1 = xa_be_a64_cmod_reset_code(nth(1, rt_pl))
-    rt_code = reverse(xa_be_a64_flatten_irs(rt_irs, xa_rev_prepend(xa_be_a64_trampoline_ir(), None)))
+    rt_code = reverse(xa_air_rt_pal_concat_rev(rt_irs, xa_rev_prepend(xa_be_a64_trampoline_ir(), None)))
     bclo_refs = map_keys(xa_air_rt_bclo_table())
     extra_c = xa_be_a64_x86data_to_a64_loop(
         reverse(
@@ -2704,14 +2696,6 @@ def xa_modcache_write(mc_dir, path, key, payload):
             xa_try((lambda : sys_unlink(tmp)))
             return None
 
-# Scan a vector's elements onto the explicit non-finite `f64` check worklist.
-# local
-def xa_mc_push_vec(v, i, n, stk):
-    if (i >= n):
-        return stk
-    else:
-        return xa_mc_push_vec(v, al_wrap((i + 1)), n, cons(al_vec_ref(v, i), stk))
-
 # Return true if `stk` contains any non-finite `f64` (`+Inf`, `-Inf`, `NaN`) that `xa-std-format-sexp` cannot round-trip.
 # local
 def xa_mc_nonfinite_f64_p(stk):
@@ -2728,7 +2712,7 @@ def xa_mc_nonfinite_f64_p(stk):
         elif pairp(x):
             return xa_mc_nonfinite_f64_p(cons(head(x), cons(tail(x), rem)))
         elif vecp(x):
-            return xa_mc_nonfinite_f64_p(xa_mc_push_vec(x, 0, al_len(x), rem))
+            return xa_mc_nonfinite_f64_p(xa_air_l_small_vec_push(x, 0, al_len(x), rem))
         else:
             return xa_mc_nonfinite_f64_p(rem)
 

@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 227 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 217 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -78,7 +78,7 @@ function xaBeA64FmovImm8(bits) {
 
 /** Decode the raw IEEE-754 bit pattern of an `imm-f` AIR operand payload (special names, `#x` hex, or decimal). */
 function xaBeA64ImmFBits(a1) {
-  const spbits = xaBeA64FloatSpecialBits(a1);
+  const spbits = xaBeX64FloatSpecialBits(a1);
   if ((!(spbits === null))) {
     return spbits;
   } else if (al_truthy(xaAirHexImmP(a1))) {
@@ -333,22 +333,11 @@ function xaBeA64NhrInit(funcs, candidates, edges) {
  */
 function xaBeA64ComputeNhrFns(funcs) {
   const init = xaBeA64NhrInit(funcs, new Map(), null);
-  const m = xaBeA64SvFixpoint(tail(init), head(init));
+  const m = xaBeX64SvFixpoint(tail(init), head(init));
   if ((al_len(m) === 0n)) {
     return null;
   } else {
     return m;
-  }
-}
-
-/** True when every callee in `deps` is `self-nm` (self-recursion is the only call-graph edge a local check can close). */
-function xaBeA64NhrAllSelfP(deps, selfNm) {
-  if ((deps === null)) {
-    return true;
-  } else if (al_equal(head(deps), selfNm)) {
-    return xaBeA64NhrAllSelfP(tail(deps), selfNm);
-  } else {
-    return null;
   }
 }
 
@@ -360,7 +349,7 @@ function xaBeA64FnLocalNhrP(airFn) {
   } else if (al_eq(deps, true)) {
     return true;
   } else {
-    return xaBeA64NhrAllSelfP(deps, xaAirFnName(airFn));
+    return xaBeX64JrfAllP(deps, xaAirFnName(airFn));
   }
 }
 
@@ -609,15 +598,6 @@ function xaBeA64PeepToAlus(op) {
   }
 }
 
-/** True when ARMv8 condition `cc` depends strictly on Z and/or N flags (never C or V), exact for `adds`/`subs` vs `cmp #0`. */
-// local
-function xaBeA64PeepZnCcP(cc) {
-  return (
-    al_equal(cc, "eq") ||
-    (al_equal(cc, "e") || (al_equal(cc, "ne") || (al_equal(cc, "mi") || al_equal(cc, "pl"))))
-  );
-}
-
 /** Try folding `(add/sub d rn x); (cmp-i d 0); <Z/N-only cset/csel/csinc/csinv/csneg or b.mi/b.pl>` into `adds`/`subs`. */
 // local
 function xaBeA64PeepFoldAlus(ins, ins1, rest, flagM) {
@@ -651,7 +631,7 @@ function xaBeA64PeepFoldAlus(ins, ins1, rest, flagM) {
         al_eq(op2, sym("csinc")) ||
         al_eq(op2, sym("csinv")) ||
         al_eq(op2, sym("csneg"))) &&
-      al_truthy(xaBeA64PeepZnCcP((al_eq(op2, sym("cset")) ? nth(2n, ins2) : nth(4n, ins2)))) &&
+      al_truthy(xaBeA64PpZnCcP((al_eq(op2, sym("cset")) ? nth(2n, ins2) : nth(4n, ins2)))) &&
       al_truthy(xaBeA64PeepFlagsDeadNextP(tail(rest), flagM, 16n)))) {
       return cons(cons(sop, tail(ins)), rest);
     } else {
@@ -980,7 +960,7 @@ function xaBeA64PeepPostLoopEx(xs, refM, flagM, backM, x16OkP, copyM, acc, chg) 
     const ins1 = (pairp(rest) ? head(rest) : null);
     if ((al_eq(op, sym("lbl")) &&
       (!(refM === null)) &&
-      al_truthy(xaBeA64PeepLocalLblP(head(tail(ins)))) &&
+      al_truthy(xaBeX64PeepLocalLblP(head(tail(ins)))) &&
       (!refM.has(head(tail(ins)))))) {
       return xaBeA64PeepPostLoopEx(rest, refM, flagM, backM, x16OkP, copyM, acc, true);
     } else if ((al_eq(op, sym("mov-rr")) && al_equal(nth(1n, ins), nth(2n, ins)))) {
@@ -990,8 +970,8 @@ function xaBeA64PeepPostLoopEx(xs, refM, flagM, backM, x16OkP, copyM, acc, chg) 
       (nth(2n, ins) < 31n) &&
       (!(copyM === null)) &&
       al_truthy((() => {
-        const c1 = xaBeA64PeepAlGet(nth(1n, ins), copyM);
-        const c2 = xaBeA64PeepAlGet(nth(2n, ins), copyM);
+        const c1 = xaAirRaAlistGetInt(nth(1n, ins), copyM);
+        const c2 = xaAirRaAlistGetInt(nth(2n, ins), copyM);
         return (
           (al_bool((!(c1 === null))) && al_bool((c1 === nth(2n, ins)))) ||
           (al_bool((!(c2 === null))) && al_bool((c2 === nth(1n, ins))))
@@ -1907,9 +1887,9 @@ function xaBeA64HcCountInsts(insts, i, n, valtbl, cntM, ks) {
     const i64Ok = (
       pairp(dsts) &&
       (
-        al_equal(al_str(xaAirVDstType(head(dsts))), "i64") ||
+        al_equal(al_str(xaAirVParamType(head(dsts))), "i64") ||
         (
-          al_equal(al_str(xaAirVDstType(head(dsts))), "b1") &&
+          al_equal(al_str(xaAirVParamType(head(dsts))), "b1") &&
           (
             pairp(args) &&
             (
@@ -1958,28 +1938,12 @@ function xaBeA64HcCountBlks(bids, bm, valtbl, cntM, ks) {
 }
 
 // local
-/** @param {bigint} bestW */
-function xaBeA64HcPickBest(ks, cntM, taken, bestK, bestW) {
-  if ((ks === null)) {
-    return bestK;
-  } else {
-    const k = head(ks);
-    const w = (cntM.get(k) ?? null);
-    if (((!taken.has(k)) && (w > bestW))) {
-      return xaBeA64HcPickBest(tail(ks), cntM, taken, k, w);
-    } else {
-      return xaBeA64HcPickBest(tail(ks), cntM, taken, bestK, bestW);
-    }
-  }
-}
-
-// local
 /** @param {bigint} rem @param {bigint} id */
 function xaBeA64HcPickN(ks, cntM, valtbl, rem, id, km, insAcc) {
   if ((rem <= 0n)) {
     return [km, reverse(insAcc), id];
   } else {
-    const bk = xaBeA64HcPickBest(ks, cntM, km, null, 3n);
+    const bk = xaAirOptLhPickBest(ks, cntM, km, null, 3n);
     if ((bk === null)) {
       return [km, reverse(insAcc), id];
     } else {
@@ -2008,9 +1972,9 @@ function xaBeA64HcRwInsts(insts, i, n, valtbl, km, acc, chg) {
     const i64Ok = (
       pairp(dsts) &&
       (
-        al_equal(al_str(xaAirVDstType(head(dsts))), "i64") ||
+        al_equal(al_str(xaAirVParamType(head(dsts))), "i64") ||
         (
-          al_equal(al_str(xaAirVDstType(head(dsts))), "b1") &&
+          al_equal(al_str(xaAirVParamType(head(dsts))), "b1") &&
           (
             pairp(args) &&
             (
@@ -2645,7 +2609,7 @@ function xaBeA64EvRegOpP(op) {
  * labels, which a pass may create or retarget, are left to the fill), unmatched ones nil.
  */
 function xaBeA64EvSwPrefix(v, os, ev, evo) {
-  const pp = xaBeA64EvPushAt(v, 0n, al_len(v));
+  const pp = xaBeA64CspEvPush(v, 0n, al_len(v));
   const b0 = xaBeA64EvFirstOwned(evo, 0n, al_len(evo));
   if (((pp <= 4n) || (b0 < 0n) || al_truthy(xaBeA64EvExitInP(v, 4n, pp)))) {
     return os;
@@ -2665,17 +2629,6 @@ function xaBeA64EvExitInP(v, i, e) {
     return true;
   } else {
     return xaBeA64EvExitInP(v, al_wrap((i + 1n)), e);
-  }
-}
-
-/** Index of the first frame push `(stp-pre 29 30 31 -2)` of v[i, n), or -1. */
-function xaBeA64EvPushAt(v, i, n) {
-  if ((i >= n)) {
-    return -1n;
-  } else if (al_equal(al_at(v, i), [sym("stp-pre"), 29n, 30n, 31n, -2n])) {
-    return i;
-  } else {
-    return xaBeA64EvPushAt(v, al_wrap((i + 1n)), n);
   }
 }
 
@@ -2784,23 +2737,13 @@ function xaBeA64EvKey(o, pos) {
   } else if ((al_at(o, 0n) < 0n)) {
     return 1099511627776n;
   } else {
-    return al_wrap(((al_truthy(al_at(o, 2n)) ? 1099511627776n : 0n) + al_wrap((al_wrap((al_wrap((xaBeA64EvPosOf(pos, al_at(o, 0n)) + 1n)) * 65536n)) + al_wrap((al_at(o, 1n) + 1n))))));
+    return al_wrap(((al_truthy(al_at(o, 2n)) ? 1099511627776n : 0n) + al_wrap((al_wrap((al_wrap((xaAirIpaGetCnt(pos, al_at(o, 0n)) + 1n)) * 65536n)) + al_wrap((al_at(o, 1n) + 1n))))));
   }
 }
 
 /** Hot order key of the position of owner `o` (xa-be-a64-ev-key of its main owner). */
 function xaBeA64EvHotKey(o, pos) {
-  return al_wrap((al_wrap((al_wrap((xaBeA64EvPosOf(pos, al_at(o, 0n)) + 1n)) * 65536n)) + al_wrap((al_at(o, 1n) + 1n))));
-}
-
-/** Emitted position of block `bid` in the position map `pos` (0 when absent). */
-function xaBeA64EvPosOf(pos, bid) {
-  const p = (pos.get(bid) ?? null);
-  if ((p === null)) {
-    return 0n;
-  } else {
-    return p;
-  }
+  return al_wrap((al_wrap((al_wrap((xaAirIpaGetCnt(pos, al_at(o, 0n)) + 1n)) * 65536n)) + al_wrap((al_at(o, 1n) + 1n))));
 }
 
 /**
@@ -3115,12 +3058,12 @@ function xaBeA64EvReown(ov, j, o, nw) {
   }
 }
 
-/** Map `block label -> bid` of the blocks of the emitted order `ord` (labels `lm`, xa-be-a64-block-label). */
+/** Map `block label -> bid` of the blocks of the emitted order `ord` (labels `lm`, xa-be-x64-block-label). */
 function xaBeA64EvBlkLbls(lm, ord, m) {
   if ((ord === null)) {
     return m;
   } else {
-    return xaBeA64EvBlkLbls(lm, tail(ord), mapPut(m, xaBeA64BlockLabel(lm, head(ord)), head(ord)));
+    return xaBeA64EvBlkLbls(lm, tail(ord), mapPut(m, xaBeX64BlockLabel(lm, head(ord)), head(ord)));
   }
 }
 
@@ -3233,7 +3176,7 @@ function xaBeA64EvMarkDups(ir, os) {
  * that no label precedes: the prefix falls into it), or -1 (a push at the entry, or only trap-stub pushes).
  */
 function xaBeA64EvSwPush(iv) {
-  const p = xaBeA64EvPushAt(iv, 0n, al_len(iv));
+  const p = xaBeA64CspEvPush(iv, 0n, al_len(iv));
   if (al_truthy(xaBeA64EvSwJoinP(iv, p, al_len(iv)))) {
     return p;
   } else {
@@ -3568,7 +3511,7 @@ function xaBeA64EvDupOverlay(iv, bv, dv, j, n, acc, pp) {
         )
         : null
     );
-    return xaBeA64EvDupOverlay(iv, bv, dv, e, n, xaBeA64EvPushRange((al_truthy(ok) ? dv : bv), j, e, acc), pp);
+    return xaBeA64EvDupOverlay(iv, bv, dv, e, n, xaAirRtPushVecElems((al_truthy(ok) ? dv : bv), j, e, acc), pp);
   }
 }
 
@@ -3594,7 +3537,7 @@ function xaBeA64EvDupCheck(iv, ov, j, n, acc) {
         : null
     );
     const pv = ((acc === null) ? sym("pro") : (al_truthy(xaBeA64EvDupP(head(acc))) ? [-1n, -1n, null, 0n] : head(acc)));
-    return xaBeA64EvDupCheck(iv, ov, e, n, (al_truthy(ok) ? xaBeA64EvPushRange(ov, j, e, acc) : xaBeA64EvReps(al_wrap((e - j)), pv, acc)));
+    return xaBeA64EvDupCheck(iv, ov, e, n, (al_truthy(ok) ? xaAirRtPushVecElems(ov, j, e, acc) : xaAirOptHMkbs(al_wrap((e - j)), pv, acc)));
   }
 }
 
@@ -3627,8 +3570,8 @@ function xaBeA64EvFinalOwners(v, ir, os, pos) {
   const dv = xaAirListToVec(xaBeA64EvDupExt(ir, xaBeA64EvMarkDups(ir, os), os, null, null));
   const bv = xaAirListToVec(
     xaAppendFast(
-      xaBeA64EvNils(re, null),
-      xaBeA64EvColdLbl(xaBeA64EvDrop(ir, re), xaBeA64EvMono(xaBeA64EvDrop(f1l, re), pos, sym("pro"), null, new Map(), null), sym("pro"), null)
+      xaAirW13bNNils(re, null),
+      xaBeA64EvColdLbl(xaObjBssDrop(ir, re), xaBeA64EvMono(xaObjBssDrop(f1l, re), pos, sym("pro"), null, new Map(), null), sym("pro"), null)
     )
   );
   const body = xaBeA64EvDupOverlay(v, bv, dv, re, n, null, -1n);
@@ -3639,8 +3582,8 @@ function xaBeA64EvFinalOwners(v, ir, os, pos) {
         xaAppendFast(
           xaBeA64EvMono(xaBeA64EvPrefixDups(v, f1, xaAirListToVec(os1), 0n, pp, xaBeA64EvHotKeys(v, f1, re, n, new Map()), xaBeA64EvHotBlks(body, 0n, al_len(body), new Map()), new Map(), null), pos, sym("pro"), null, new Map(), null),
           xaAppendFast(
-            xaBeA64EvReps(al_wrap((re - pp)), [-1n, -1n, null, 0n], null),
-            reverse(xaBeA64EvPushRange(body, 0n, al_len(body), null))
+            xaAirOptHMkbs(al_wrap((re - pp)), [-1n, -1n, null, 0n], null),
+            reverse(xaAirRtPushVecElems(body, 0n, al_len(body), null))
           )
         )
       )
@@ -3874,7 +3817,7 @@ function xaBeA64EvFixColdOwners(v, ov, j, n, cset, bmap, acc) {
           ? mapPut(cset, cons(al_at(no, 0n), al_at(no, 1n)), true)
           : cset
       );
-      return xaBeA64EvFixColdOwners(v, ov, e, n, cset1, bmap, xaBeA64EvReps(al_wrap((e - j)), no, acc));
+      return xaBeA64EvFixColdOwners(v, ov, e, n, cset1, bmap, xaAirOptHMkbs(al_wrap((e - j)), no, acc));
     }
   }
 }
@@ -3959,33 +3902,6 @@ function xaBeA64EvTwinOpsP(a, b, eqP) {
   }
 }
 
-/** `xs` without its first `k` elements. */
-function xaBeA64EvDrop(xs, k) {
-  if (((k <= 0n) || (xs === null))) {
-    return xs;
-  } else {
-    return xaBeA64EvDrop(tail(xs), al_wrap((k - 1n)));
-  }
-}
-
-/** `k` nils on `acc`. */
-function xaBeA64EvNils(k, acc) {
-  if ((k <= 0n)) {
-    return acc;
-  } else {
-    return xaBeA64EvNils(al_wrap((k - 1n)), cons(null, acc));
-  }
-}
-
-/** `k` copies of `x` on `acc`. */
-function xaBeA64EvReps(k, x, acc) {
-  if ((k <= 0n)) {
-    return acc;
-  } else {
-    return xaBeA64EvReps(al_wrap((k - 1n)), x, cons(x, acc));
-  }
-}
-
 /**
  * Set of the hot position keys of the owners ov[j, n) of computing instructions (no label, branch or register move:
  * the glue a pass attaches to a position is no copy of its code).
@@ -4065,15 +3981,6 @@ function xaBeA64EvSameRun(dv, j, n, o) {
   }
 }
 
-/** `acc` with v[s, e) pushed in order. */
-function xaBeA64EvPushRange(v, s, e, acc) {
-  if ((s >= e)) {
-    return acc;
-  } else {
-    return xaBeA64EvPushRange(v, al_wrap((s + 1n)), e, cons(al_at(v, s), acc));
-  }
-}
-
 /**
  * True when the last instruction of ov[0, j] with an owner (an unowned label skipped) is owned by the prologue (`pro`,
  * nil, or its cold code `(-1 ...)`): code a shrink-wrapped prefix reaches stays in the prologue's code.
@@ -4119,15 +4026,6 @@ function xaBeA64EvRuns(ov, kv, j, n, s, acc) {
     return xaBeA64EvRuns(ov, kv, al_wrap((j + 1n)), n, s, acc);
   } else {
     return xaBeA64EvRuns(ov, kv, al_wrap((j + 1n)), n, j, cons([al_at(ov, s), s, j], acc));
-  }
-}
-
-/** Map `bid -> emitted position` of the block order `ord` from position `i`. */
-function xaBeA64EvPosMap(ord, i, m) {
-  if ((ord === null)) {
-    return m;
-  } else {
-    return xaBeA64EvPosMap(tail(ord), al_wrap((i + 1n)), mapPut(m, head(ord), i));
   }
 }
 
@@ -4577,7 +4475,7 @@ function xaBeA64EvAnchor(v, h, hs, loc, afn, bind) {
   if ((j0a >= 0n)) {
     return j0a;
   } else if (al_truthy(codeP)) {
-    const pp = xaBeA64EvPushAt(v, s, e);
+    const pp = xaBeA64CspEvPush(v, s, e);
     if ((pp > s)) {
       return xaBeA64EvSpillDef(v, s, pp);
     } else {
@@ -4951,7 +4849,7 @@ function xaBeA64EvDefsLoop(hr, hs, v, afn, bound, acc, bind, claimed, pass) {
     );
     const op = ((ins === null) ? "" : xaBeA64OpStr(xaAirInstOp(ins)));
     const d0 = (pairp(dsts) ? head(dsts) : null);
-    const fpP = ((!(d0 === null)) ? member(al_str(xaAirVDstType(d0)), ["f64", "f32"]) : null);
+    const fpP = ((!(d0 === null)) ? member(al_str(xaAirVParamType(d0)), ["f64", "f32"]) : null);
     const rloc = ((d0 === null) ? "" : xaBeA64EvRaReg(bind, xaAirVDstName(d0)));
     const fpv = (
       ((pass === 1n) &&
@@ -4962,7 +4860,7 @@ function xaBeA64EvDefsLoop(hr, hs, v, afn, bound, acc, bind, claimed, pass) {
         : -1n
     );
     const j0 = (((d0 === null) || al_truthy(xaBeA64EvCallOpP(op))) ? -1n : (((!(al_truthy(xaBeA64EvLocP(bind, xaAirVDstName(d0))))) &&
-      ((pass === 1n) || al_equal(al_str(xaAirVDstType(d0)), "b1"))) ? fpv : ((al_equal(al_str(xaAirVDstType(d0)), "b1") && (nth(1n, head(hr)) >= nth(2n, head(hr)))) ? -1n : (((pass === 0n) && al_truthy(xaBeA64EvFusedNextP(afn, hs, bind, o, rloc, v, head(hr)))) ? -1n : (() => {
+      ((pass === 1n) || al_equal(al_str(xaAirVParamType(d0)), "b1"))) ? fpv : ((al_equal(al_str(xaAirVParamType(d0)), "b1") && (nth(1n, head(hr)) >= nth(2n, head(hr)))) ? -1n : (((pass === 0n) && al_truthy(xaBeA64EvFusedNextP(afn, hs, bind, o, rloc, v, head(hr)))) ? -1n : (() => {
       const ja = xaBeA64EvAnchor(v, head(hr), hs, rloc, afn, bind);
       if ((ja >= 0n)) {
         return ja;
@@ -5116,7 +5014,7 @@ function xaBeA64EvMvDefs(h, v, dsts, hc, bind, i, g, f, acc, claimed) {
   } else {
     const cj = head(hc);
     const d = head(dsts);
-    const fpP = member(al_str(xaAirVDstType(d)), ["f64", "f32"]);
+    const fpP = member(al_str(xaAirVParamType(d)), ["f64", "f32"]);
     const k = (al_truthy(fpP) ? f : g);
     const abi = ((al_truthy(fpP) ? "d" : "x") + al_str(k));
     const rloc = xaBeA64EvRaReg(bind, xaAirVDstName(d));
@@ -5219,7 +5117,7 @@ function xaBeA64EvFusedNextP(afn, hs, bind, o, rloc, v, h) {
               ? (
                 (xaBeA64EvCopySrc(nx) === null)
                   ? (
-                    (!(al_equal(al_str(xaAirVDstType(head(ds))), "b1")))
+                    (!(al_equal(al_str(xaAirVParamType(head(ds))), "b1")))
                       ? (
                         (!al_truthy(xaBeA64EvCallOpP(xaBeA64OpStr(xaAirInstOp(nx)))))
                           ? (
@@ -5355,7 +5253,7 @@ function xaBeA64CspBindEv(irList, bind, xcmdata) {
   const n = al_len(v);
   const sp = xaBeA64EvSplit(al_at(bind, 5n), -1n, -1n, null, null, null, null);
   const ev = xaAirListToVec(head(sp));
-  const pos = xaBeA64EvPosMap(al_at(bind, 3n), 0n, new Map());
+  const pos = xaBeLeafIvRpoPos(al_at(bind, 3n), 0n, new Map());
   const evo = xaAirListToVec(tail(sp));
   const own0 = xaBeA64EvSwPrefix(v, al_at(bind, 10n), ev, evo);
   const blM = xaBeA64EvBlkLbls(al_at(bind, 9n), al_at(bind, 3n), new Map());

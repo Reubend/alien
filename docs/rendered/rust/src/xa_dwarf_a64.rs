@@ -457,9 +457,9 @@ pub fn xa_dwa_cs_mark(evs: Val, p: Val, acc: Val) -> Val {
     if evs.is_none() {
         reverse(cons(cons(p, xa_dwc_pk(4, 21, 0)), acc))
     } else if (head(head(evs)) == p) {
-        xa_dwc_rev_onto(cons(cons(p, xa_dwc_pk(4, 21, 0)), acc), tail(evs))
+        xa_obj_wasm_bs(cons(cons(p, xa_dwc_pk(4, 21, 0)), acc), tail(evs))
     } else if (head(head(evs)) > p) {
-        xa_dwc_rev_onto(cons(cons(p, xa_dwc_pk(4, 21, 0)), acc), evs)
+        xa_obj_wasm_bs(cons(cons(p, xa_dwc_pk(4, 21, 0)), acc), evs)
     } else {
         xa_dwa_cs_mark(tail(evs), p, cons(head(evs), acc))
     }

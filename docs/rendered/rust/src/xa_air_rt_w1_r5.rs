@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 61 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 60 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -15,12 +15,6 @@ alien_truthy_always!(i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, us
 fn al_truthy<T: AlienTruthy + ?Sized>(x: &T) -> bool { x.is_alien_truthy() }
 fn al_div(a: i64, b: i64) -> i64 { let q = a / b; if a % b != 0 && ((a < 0) != (b < 0)) { q - 1 } else { q } } // floored
 fn al_wrap(x: i64) -> i64 { (x << 3) >> 3 } // fixnum ops wrap at 61 bits
-
-/// Append 4 little-endian bytes of unsigned 32-bit word w onto reversed accumulator acc.
-// local
-fn xa_air_rt_w1r5_push_u32(w: Val, acc: Val) -> Val {
-    cons(((w >> 24) & 255), cons(((w >> 16) & 255), cons(((w >> 8) & 255), cons((w & 255), acc))))
-}
 
 /// Map natural 8x8 index (0..63) to JPEG zigzag index (0..63) for the read-only FDCT table.
 // local
@@ -64,7 +58,7 @@ fn xa_air_rt_w1r5_qrecip_loop(q: Val, acc: Val) -> Val {
         xa_air_rt_w1r5_n2z_loop(0, acc)
     } else {
         let r = (if (q == 0) { 0 } else { al_div(al_wrap((16777215 + q)), q) });
-        xa_air_rt_w1r5_qrecip_loop(al_wrap((q + 1)), xa_air_rt_w1r5_push_u32(r, acc))
+        xa_air_rt_w1r5_qrecip_loop(al_wrap((q + 1)), xa_macho_push_u32(r, acc))
     }
 }
 

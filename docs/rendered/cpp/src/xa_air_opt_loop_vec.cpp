@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 189 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 187 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -481,7 +481,6 @@ inline std::string al_string_downcase(std::string s) {
 [[nodiscard]] AlVal xa_air_opt_lv_probe_of_p(auto w, auto dst, auto fx);
 [[nodiscard]] AlVal xa_air_opt_lv_safe_map_insts_p(auto insts, int64_t i, int64_t n);
 [[nodiscard]] AlVal xa_air_opt_lv_expr_vecs(auto expr);
-[[nodiscard]] AlVal xa_air_opt_lv_mmt_bases(auto vs, auto acc);
 [[nodiscard]] AlVal xa_air_opt_lv_map_sc_val(auto ety, auto expr, auto lp, auto fx, auto am, auto conds, auto ms);
 [[nodiscard]] AlVal xa_air_opt_lv_emit_map_build(auto fn, auto fx, auto lp, auto iv, auto spec, auto dk, auto pr, auto mdst, auto msrcs, auto conds, auto ms);
 [[nodiscard]] AlVal xa_air_opt_lv_map_wide(auto spec);
@@ -659,21 +658,6 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Replaces element at index `idx` of list `xs` with `val`.
-[[nodiscard]] AlVal xa_air_opt_lv_set_nth(auto xs, int64_t idx, auto val, int64_t k, auto acc) {
-  if (al_is_null(xs)) {
-    return al_reverse(acc);
-  } else {
-    return xa_air_opt_lv_set_nth(
-      al_tail(xs),
-      idx,
-      val,
-      al_fx_add(k, int64_t{1}),
-      al_cons(al_if((k == idx), [&]() { return val; }, [&]() { return al_head(xs); }), acc)
-    );
-  }
-}
-
 /// True when `op` is a pure integer/unsigned/float comparison producing `b1`.
 [[nodiscard]] AlVal xa_air_opt_lv_cmp_op_p(auto op) {
   return (al_equal(op, "l.eq") ||
@@ -754,8 +738,8 @@ inline std::string al_string_downcase(std::string s) {
   const auto vn = xa_air_opt_loop_fresh_blk(al_at_c<5>(lp), "_vec", int64_t{0}, al_at_c<1>(fx), taken);
   const auto r = xa_air_opt_loop_name_vals(hps, fx, AlMap{}, al_put(taken, vn, true));
   const auto vps = xa_air_opt_loop_ren_params(hps, al_head(r), nullptr);
-  const auto hvars = xa_air_opt_loop_param_vars(vps, nullptr);
-  const auto evars = xa_air_opt_loop_param_vars(extra_ps, nullptr);
+  const auto hvars = xa_air_sroa_param_vars(vps, nullptr);
+  const auto evars = xa_air_sroa_param_vars(extra_ps, nullptr);
   const auto ms0 = xa_air_opt_loop_ms(al_tail(r));
   const auto ivop = al_nth(al_at_c<0>(iv), hvars);
   const auto xv = al_if(al_truthy(al_at_c<2>(iv)), [&]() { return xa_air_opt_loop_emit(ms0, "lv_vx", "i64", "l.val.bits", al_list(ivop), fx); }, [&]() { return al_cons(ivop, ms0); });
@@ -1584,7 +1568,7 @@ inline std::string al_string_downcase(std::string s) {
       fx,
       al_nth(int64_t{5}, vh)
     );
-    const auto dps = xa_air_opt_loop_param_vars(al_at_c<1>(dk), nullptr);
+    const auto dps = xa_air_sroa_param_vars(al_at_c<1>(dk), nullptr);
     const auto dterm = xa_air_mk_term(
       "br",
       al_list(
@@ -1698,8 +1682,8 @@ inline std::string al_string_downcase(std::string s) {
     }
   }();
   const auto in = xa_air_opt_lv_step_iv(xv, iv, int64_t{16}, al_tail(an), fx);
-  const auto args1 = xa_air_opt_lv_set_nth(hvars, al_at_c<0>(iv), al_head(in), int64_t{0}, nullptr);
-  const auto args2 = xa_air_opt_lv_set_nth(args1, aidx, al_head(an), int64_t{0}, nullptr);
+  const auto args1 = xa_air_opt_l_fmm_put(hvars, al_at_c<0>(iv), al_head(in), int64_t{0}, nullptr);
+  const auto args2 = xa_air_opt_l_fmm_put(args1, aidx, al_head(an), int64_t{0}, nullptr);
   return xa_air_mk_blk(
     int64_t{-1},
     vb_nm,
@@ -2176,7 +2160,7 @@ inline std::string al_string_downcase(std::string s) {
       fx,
       al_nth(int64_t{5}, vh)
     );
-    const auto dps = xa_air_opt_loop_param_vars(al_at_c<1>(dk), nullptr);
+    const auto dps = xa_air_sroa_param_vars(al_at_c<1>(dk), nullptr);
     const auto vexit = xa_air_opt_lv_i64_red_exit(
       ve_nm,
       lp,
@@ -2287,7 +2271,7 @@ inline std::string al_string_downcase(std::string s) {
     }
   }();
   const auto in = xa_air_opt_lv_step_iv(xv, iv, int64_t{2}, al_tail(vo2), fx);
-  const auto args1 = xa_air_opt_lv_set_nth(hvars, al_at_c<0>(iv), al_head(in), int64_t{0}, nullptr);
+  const auto args1 = xa_air_opt_l_fmm_put(hvars, al_at_c<0>(iv), al_head(in), int64_t{0}, nullptr);
   const auto eargs = al_if(al_truthy(al_at_c<4>(spec)), [&]() { return al_list(al_head(va2), al_head(vo2)); }, [&]() { return al_list(al_head(va2)); });
   const auto blk = xa_air_mk_blk(
     int64_t{-1},
@@ -2305,7 +2289,7 @@ inline std::string al_string_downcase(std::string s) {
   const auto hps = xa_air_blk_params(al_vec_ref(al_at_c<0>(fx), al_at_c<0>(lp)));
   const auto r = xa_air_opt_loop_name_vals(hps, fx, AlMap{}, taken);
   const auto eps0 = xa_air_opt_loop_ren_params(hps, al_head(r), nullptr);
-  const auto hvs = xa_air_opt_loop_param_vars(eps0, nullptr);
+  const auto hvs = xa_air_sroa_param_vars(eps0, nullptr);
   const auto va_n = xa_air_opt_licm_fresh("lv_ea", "_", int64_t{0}, al_at_c<2>(fx), al_tail(r));
   const auto tk1 = al_put(al_tail(r), va_n, true);
   const auto vo_n = al_if(al_truthy(al_at_c<4>(spec)), [&]() { return xa_air_opt_licm_fresh("lv_eo", "_", int64_t{0}, al_at_c<2>(fx), tk1); }, [&]() { return nullptr; });
@@ -2387,7 +2371,7 @@ inline std::string al_string_downcase(std::string s) {
       return xa_air_opt_loop_emit(al_tail(rd), "lv_ac", "i64", rop, al_list(av, al_head(rd)), fx);
     }
   }();
-  const auto rem_args = xa_air_opt_lv_set_nth(hvs, aidx, al_head(comb), int64_t{0}, nullptr);
+  const auto rem_args = xa_air_opt_l_fmm_put(hvs, aidx, al_head(comb), int64_t{0}, nullptr);
   if (!al_truthy(al_at_c<4>(spec))) {
     return xa_air_mk_blk(
       int64_t{-1},
@@ -3463,7 +3447,7 @@ inline std::string al_string_downcase(std::string s) {
   } else if (al_eq(al_head(expr), al_sym("fused"))) {
     return xa_air_opt_lv_fused_bases(al_nth(int64_t{2}, expr), nullptr);
   } else if (al_eq(al_head(expr), al_sym("mmt"))) {
-    return xa_air_opt_lv_mmt_bases(
+    return xa_air_ipa_fwd_names(
       xa_air_opt_lv_mmt_leaves(al_nth(int64_t{1}, expr), al_sym("vec"), nullptr),
       nullptr
     );
@@ -3471,15 +3455,6 @@ inline std::string al_string_downcase(std::string s) {
     const auto l0 = al_nth(int64_t{2}, expr);
     const auto l1 = al_nth(int64_t{3}, expr);
     return al_append(al_if(al_eq(al_head(l0), al_sym("vec")), [&]() { return al_list(al_nth(int64_t{1}, l0)); }, [&]() { return nullptr; }), al_if(al_eq(al_head(l1), al_sym("vec")), [&]() { return al_list(al_nth(int64_t{1}, l1)); }, [&]() { return nullptr; }));
-  }
-}
-
-/// Base operands of `('vec base)` leaves vs (in reverse leaf order), prepended to acc so the result is in leaf order.
-[[nodiscard]] AlVal xa_air_opt_lv_mmt_bases(auto vs, auto acc) {
-  if (al_is_null(vs)) {
-    return acc;
-  } else {
-    return xa_air_opt_lv_mmt_bases(al_tail(vs), al_cons(al_nth(int64_t{1}, al_head(vs)), acc));
   }
 }
 
@@ -3840,7 +3815,7 @@ inline std::string al_string_downcase(std::string s) {
   const auto hps = xa_air_blk_params(al_vec_ref(al_at_c<0>(fx), al_at_c<0>(lp)));
   const auto r = xa_air_opt_loop_name_vals(hps, fx, AlMap{}, taken);
   const auto eps0 = xa_air_opt_loop_ren_params(hps, al_head(r), nullptr);
-  const auto hvs = xa_air_opt_loop_param_vars(eps0, nullptr);
+  const auto hvs = xa_air_sroa_param_vars(eps0, nullptr);
   const auto vo_n = xa_air_opt_licm_fresh("lv_eo", "_", int64_t{0}, al_at_c<2>(fx), al_tail(r));
   const auto epx = al_list(al_list(vo_n, al_list(al_sym("vec"), "i32", int64_t{4})));
   const auto ms0 = xa_air_opt_loop_ms(al_put(al_tail(r), vo_n, true));
@@ -4087,11 +4062,11 @@ inline std::string al_string_downcase(std::string s) {
     );
     const auto all = xa_air_opt_loop_all(al_nth(int64_t{1}, scv), al_tail(l4), fx);
     const auto nm = xa_air_opt_lv_u_dual_names(lp, fx, al_at_c<1>(al_tail(all)));
-    const auto dps = xa_air_opt_loop_param_vars(al_at_c<1>(dk), nullptr);
+    const auto dps = xa_air_sroa_param_vars(al_at_c<1>(dk), nullptr);
     const auto pwf_idx = al_at_c<6>(spec);
     const auto vh_args = [&]() -> AlVal {
       if (pwf_idx >= int64_t{0}) {
-        return xa_air_opt_lv_set_nth(
+        return xa_air_opt_l_fmm_put(
           dps,
           pwf_idx,
           al_list(al_sym("imm-i"), int64_t{1}),
@@ -4273,11 +4248,11 @@ inline std::string al_string_downcase(std::string s) {
       fx,
       al_nth(int64_t{5}, vh)
     );
-    const auto dps = xa_air_opt_loop_param_vars(al_at_c<1>(dk), nullptr);
+    const auto dps = xa_air_sroa_param_vars(al_at_c<1>(dk), nullptr);
     const auto pwf_idx = al_at_c<6>(spec);
     const auto vh_args0 = [&]() -> AlVal {
       if (pwf_idx >= int64_t{0}) {
-        return xa_air_opt_lv_set_nth(
+        return xa_air_opt_l_fmm_put(
           dps,
           pwf_idx,
           al_list(al_sym("imm-i"), int64_t{1}),
@@ -4676,7 +4651,7 @@ inline std::string al_string_downcase(std::string s) {
     }
   }();
   const auto in = xa_air_opt_lv_step_iv(xv, iv, lanes, al_tail(vo2), fx);
-  const auto args1 = xa_air_opt_lv_set_nth(hvars, al_at_c<0>(iv), al_head(in), int64_t{0}, nullptr);
+  const auto args1 = xa_air_opt_l_fmm_put(hvars, al_at_c<0>(iv), al_head(in), int64_t{0}, nullptr);
   const auto args2 = al_if((!al_is_null(ovf_k)), [&]() { return al_append(args1, al_list(al_head(vo2))); }, [&]() { return args1; });
   const auto blk = xa_air_mk_blk(
     int64_t{-1},
@@ -4922,7 +4897,7 @@ inline std::string al_string_downcase(std::string s) {
       fx,
       al_nth(int64_t{5}, vh)
     );
-    const auto dps = xa_air_opt_loop_param_vars(al_at_c<1>(dk), nullptr);
+    const auto dps = xa_air_sroa_param_vars(al_at_c<1>(dk), nullptr);
     const auto vexit = xa_air_opt_lv_i32_sd_exit(ve_nm, lp, dps, spec, fx, al_tail(vbody));
     const auto init_e = al_if(al_truthy(dot_p), [&]() { return al_list(al_head(vz), al_head(vz), al_head(vz)); }, [&]() { return al_list(al_head(vz), al_head(vz)); });
     const auto dterm = xa_air_mk_term(
@@ -5044,7 +5019,7 @@ inline std::string al_string_downcase(std::string s) {
     }
   }();
   const auto in = xa_air_opt_lv_step_iv(xv, iv, int64_t{4}, al_nth(int64_t{1}, step), fx);
-  const auto args1 = xa_air_opt_lv_set_nth(hvars, al_at_c<0>(iv), al_head(in), int64_t{0}, nullptr);
+  const auto args1 = xa_air_opt_l_fmm_put(hvars, al_at_c<0>(iv), al_head(in), int64_t{0}, nullptr);
   const auto blk = xa_air_mk_blk(
     int64_t{-1},
     vb_nm,
@@ -5096,7 +5071,7 @@ inline std::string al_string_downcase(std::string s) {
   const auto hps = xa_air_blk_params(al_vec_ref(al_at_c<0>(fx), al_at_c<0>(lp)));
   const auto r = xa_air_opt_loop_name_vals(hps, fx, AlMap{}, taken);
   const auto eps0 = xa_air_opt_loop_ren_params(hps, al_head(r), nullptr);
-  const auto hvs = xa_air_opt_loop_param_vars(eps0, nullptr);
+  const auto hvs = xa_air_sroa_param_vars(eps0, nullptr);
   const auto va_n = xa_air_opt_licm_fresh("lv_ea", "_", int64_t{0}, al_at_c<2>(fx), al_tail(r));
   const auto vo_n = xa_air_opt_licm_fresh(
     "lv_eo",
@@ -5125,7 +5100,7 @@ inline std::string al_string_downcase(std::string s) {
   const auto aidx = al_at_c<3>(spec);
   const auto av = al_nth(aidx, hvs);
   const auto comb = xa_air_opt_lv_add_acc(al_head(sm), av, al_at_c<4>(spec), al_tail(sm), fx);
-  const auto rem_args = xa_air_opt_lv_set_nth(hvs, aidx, al_head(comb), int64_t{0}, nullptr);
+  const auto rem_args = xa_air_opt_l_fmm_put(hvs, aidx, al_head(comb), int64_t{0}, nullptr);
   const auto oo = xa_air_opt_lv_red4_i32(al_list(al_sym("var"), vo_n), "l.or", al_tail(comb), fx);
   const auto om = xa_air_opt_loop_emit(
     al_tail(oo),
@@ -5573,7 +5548,7 @@ inline std::string al_string_downcase(std::string s) {
     return nullptr;
   } else {
     const auto cl = xa_air_opt_lv_chk_len(al_head(msrc), int64_t{3}, al_at_c<3>(pr), al_tail(msrc), fx);
-    const auto dps = xa_air_opt_loop_param_vars(al_at_c<1>(dk), nullptr);
+    const auto dps = xa_air_sroa_param_vars(al_at_c<1>(dk), nullptr);
     const auto va0 = [&]() -> AlVal {
       if (al_truthy(i32_p)) {
         return xa_air_opt_loop_emit(
@@ -5747,7 +5722,7 @@ inline std::string al_string_downcase(std::string s) {
     }
   }();
   const auto in = xa_air_opt_lv_step_iv(xv, iv, lanes, al_tail(vo2), fx);
-  const auto args1 = xa_air_opt_lv_set_nth(hvars, al_at_c<0>(iv), al_head(in), int64_t{0}, nullptr);
+  const auto args1 = xa_air_opt_l_fmm_put(hvars, al_at_c<0>(iv), al_head(in), int64_t{0}, nullptr);
   const auto eargs = al_if(al_truthy(al_at_c<5>(spec)), [&]() { return al_list(al_head(va2), al_head(vo2)); }, [&]() { return al_list(al_head(va2)); });
   const auto blk = xa_air_mk_blk(
     int64_t{-1},
@@ -5788,7 +5763,7 @@ inline std::string al_string_downcase(std::string s) {
   const auto hps = xa_air_blk_params(al_vec_ref(al_at_c<0>(fx), al_at_c<0>(lp)));
   const auto r = xa_air_opt_loop_name_vals(hps, fx, AlMap{}, taken);
   const auto eps0 = xa_air_opt_loop_ren_params(hps, al_head(r), nullptr);
-  const auto hvs = xa_air_opt_loop_param_vars(eps0, nullptr);
+  const auto hvs = xa_air_sroa_param_vars(eps0, nullptr);
   const auto va_n = xa_air_opt_licm_fresh("lv_ea", "_", int64_t{0}, al_at_c<2>(fx), al_tail(r));
   const auto tk1 = al_put(al_tail(r), va_n, true);
   const auto vo_n = al_if(al_truthy(chk61), [&]() { return xa_air_opt_licm_fresh("lv_eo", "_", int64_t{0}, al_at_c<2>(fx), tk1); }, [&]() { return nullptr; });
@@ -5867,7 +5842,7 @@ inline std::string al_string_downcase(std::string s) {
       return xa_air_opt_lv_sc_imm(min_p, al_head(rd), av, al_tail(rd), fx);
     }
   }();
-  const auto rem_args = xa_air_opt_lv_set_nth(hvs, aidx, al_head(comb), int64_t{0}, nullptr);
+  const auto rem_args = xa_air_opt_l_fmm_put(hvs, aidx, al_head(comb), int64_t{0}, nullptr);
   if (!al_truthy(chk61)) {
     return xa_air_mk_blk(
       int64_t{-1},
@@ -6787,7 +6762,6 @@ inline std::string al_string_downcase(std::string s) {
 }
 
 /// Allocate fresh `(name vty)` params for `items`: `(eps . taken)`.
-// local
 [[nodiscard]] AlVal xa_air_opt_lv_fmm_eps(auto items, auto vty, auto fx, auto taken, auto acc) {
   if (al_is_null(items)) {
     return al_cons(al_reverse(acc), taken);
@@ -6878,7 +6852,7 @@ inline std::string al_string_downcase(std::string s) {
   if (al_is_null(sr)) {
     return nullptr;
   } else {
-    const auto dps = xa_air_opt_loop_param_vars(al_at_c<1>(dk), nullptr);
+    const auto dps = xa_air_sroa_param_vars(al_at_c<1>(dk), nullptr);
     const auto prep = xa_air_opt_lv_fmm_inits(
       items,
       dps,
@@ -7021,7 +6995,7 @@ inline std::string al_string_downcase(std::string s) {
     nullptr
   );
   const auto in = xa_air_opt_lv_step_iv(xv, iv, al_at_c<3>(spec), al_tail(st), fx);
-  const auto args1 = xa_air_opt_lv_set_nth(hvars, al_at_c<0>(iv), al_head(in), int64_t{0}, nullptr);
+  const auto args1 = xa_air_opt_l_fmm_put(hvars, al_at_c<0>(iv), al_head(in), int64_t{0}, nullptr);
   const auto blk = xa_air_mk_blk(
     int64_t{-1},
     vb_nm,
@@ -7088,7 +7062,7 @@ inline std::string al_string_downcase(std::string s) {
       al_tail(items),
       al_tail(evars),
       f32_p,
-      xa_air_opt_lv_set_nth(hvs, aidx, al_head(rf), int64_t{0}, nullptr),
+      xa_air_opt_l_fmm_put(hvs, aidx, al_head(rf), int64_t{0}, nullptr),
       al_cons(al_head(rf), rfs),
       al_tail(rf),
       fx
@@ -7139,7 +7113,7 @@ inline std::string al_string_downcase(std::string s) {
     return xa_air_opt_lv_fmm_upd_cs(
       al_tail(cprs),
       hvs0,
-      xa_air_opt_lv_set_nth(hvs1, ci, al_head(sv), int64_t{0}, nullptr),
+      xa_air_opt_l_fmm_put(hvs1, ci, al_head(sv), int64_t{0}, nullptr),
       nl,
       al_tail(sv),
       fx
@@ -7155,11 +7129,11 @@ inline std::string al_string_downcase(std::string s) {
   const auto hps = xa_air_blk_params(al_vec_ref(al_at_c<0>(fx), al_at_c<0>(lp)));
   const auto r = xa_air_opt_loop_name_vals(hps, fx, AlMap{}, taken);
   const auto eps0 = xa_air_opt_loop_ren_params(hps, al_head(r), nullptr);
-  const auto hvs = xa_air_opt_loop_param_vars(eps0, nullptr);
+  const auto hvs = xa_air_sroa_param_vars(eps0, nullptr);
   const auto epr = xa_air_opt_lv_fmm_eps(items, vty, fx, al_tail(r), nullptr);
   const auto ex = xa_air_opt_lv_fmm_ex_all(
     items,
-    xa_air_opt_loop_param_vars(al_head(epr), nullptr),
+    xa_air_sroa_param_vars(al_head(epr), nullptr),
     f32_p,
     hvs,
     nullptr,
@@ -7713,7 +7687,7 @@ inline std::string al_string_downcase(std::string s) {
       al_list(
         al_sym("blk-ref"),
         vh_nm,
-        xa_air_opt_lv_set_nth(hvars, al_at_c<0>(iv), al_head(in), int64_t{0}, nullptr)
+        xa_air_opt_l_fmm_put(hvars, al_at_c<0>(iv), al_head(in), int64_t{0}, nullptr)
       )
     ),
     nullptr
@@ -7767,11 +7741,11 @@ inline std::string al_string_downcase(std::string s) {
       fx,
       al_nth(int64_t{5}, vh)
     );
-    const auto dps = xa_air_opt_loop_param_vars(al_at_c<1>(dk), nullptr);
+    const auto dps = xa_air_sroa_param_vars(al_at_c<1>(dk), nullptr);
     const auto pwf_idx = al_at_c<6>(spec);
     const auto vh_args = [&]() -> AlVal {
       if (pwf_idx >= int64_t{0}) {
-        return xa_air_opt_lv_set_nth(
+        return xa_air_opt_l_fmm_put(
           dps,
           pwf_idx,
           al_list(al_sym("imm-i"), int64_t{1}),
@@ -8143,7 +8117,7 @@ inline std::string al_string_downcase(std::string s) {
       [&]() -> AlVal {
         if (al_is_pair(ds) &&
           al_is_null(al_tail(ds)) &&
-          al_equal(al_str(xa_air_v_dst_type(al_head(ds))), "i64")) {
+          al_equal(al_str(xa_air_v_param_type(al_head(ds))), "i64")) {
           return al_put(def_m, xa_air_v_dst_name(al_head(ds)), ins);
         } else {
           return def_m;
@@ -8192,7 +8166,7 @@ inline std::string al_string_downcase(std::string s) {
     const auto ds = xa_air_inst_dsts(ins);
     if (al_is_pair(ds) &&
       al_is_null(al_tail(ds)) &&
-      al_equal(al_str(xa_air_v_dst_type(al_head(ds))), "i64")) {
+      al_equal(al_str(xa_air_v_param_type(al_head(ds))), "i64")) {
       const auto d0 = xa_air_v_dst_name(al_head(ds));
       const auto nw = xa_air_s3_inst_uw(al_str(xa_air_inst_op(ins)), xa_air_inst_args(ins), uw_m, valtbl);
       const auto cur = al_get(uw_m, d0);
@@ -8536,7 +8510,7 @@ inline std::string al_string_downcase(std::string s) {
       const auto lk = al_cons(al_nth(int64_t{1}, nd), al_nth(int64_t{2}, nd));
       return xa_air_opt_lv_fr_scan(
         al_tail(wl),
-        al_if(al_truthy(xa_air_opt_lv_mem_op_p(lk, lds)), [&]() { return lds; }, [&]() { return al_cons(lk, lds); }),
+        al_if(al_truthy(xa_air_dual_str_mem_p(lk, lds)), [&]() { return lds; }, [&]() { return al_cons(lk, lds); }),
         scs,
         true,
         nops
@@ -8546,7 +8520,7 @@ inline std::string al_string_downcase(std::string s) {
       return xa_air_opt_lv_fr_scan(
         al_tail(wl),
         lds,
-        al_if(al_truthy(xa_air_opt_lv_mem_op_p(s, scs)), [&]() { return scs; }, [&]() { return al_cons(s, scs); }),
+        al_if(al_truthy(xa_air_dual_str_mem_p(s, scs)), [&]() { return scs; }, [&]() { return al_cons(s, scs); }),
         has_ld,
         nops
       );

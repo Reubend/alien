@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 235 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 234 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -396,7 +396,7 @@ function xaAirH2lTag0DefP(ins, w) {
           ? (
             al_equal(xaAirVDstName(head(ds)), w)
               ? (
-                al_equal(al_str(xaAirVDstType(head(ds))), "i64")
+                al_equal(al_str(xaAirVParamType(head(ds))), "i64")
                   ? (
                     pairp(args)
                       ? (
@@ -758,7 +758,7 @@ function xaAirLR1wTaintsP(insts, j, b, fn, preds, tm) {
   return (
     pairp(ds)
       ? (
-        al_equal(al_str(xaAirVDstType(head(ds))), "i64")
+        al_equal(al_str(xaAirVParamType(head(ds))), "i64")
           ? (al_truthy(xaAirLR1wEq2(op, "l.mul", "l.mul.ovf")) ? al_bool((!(al_truthy(xaAirLR1wMulOkP(insts, j, b, fn, preds))))) : (al_truthy(xaAirLR1wClearsP(ins)) ? null : (al_truthy(stringEqAt(op, 0n, "l.")) ? xaAirLR1wAnyTaintedP(xaAirInstArgs(ins), tm) : null)))
           : null
       )
@@ -4393,16 +4393,6 @@ function xaAirWproofSlAddTwins(ks, fm, nm, slM, acc) {
   }
 }
 
-/** Build `(name -> t)` set of callers already present in site list `sl`. */
-/** @param {ReadonlyMap<unknown, unknown>} m @unique m: !map, -> !map @returns {ReadonlyMap<unknown, unknown>} */
-function xaAirWproofSlKeys(sl, m) {
-  if ((sl === null)) {
-    return m;
-  } else {
-    return xaAirWproofSlKeys(tail(sl), mapPut(m, head(head(sl)), true));
-  }
-}
-
 /**
  * Distribute `fns` across `nw` load-balanced buckets weighted by block count using uniquely owned `!i64-vec` / `!vec`;
  * `i < nw` scans for the lightest bucket `bi` with weight `bv`, `i = nw` assigns `(car fns)` to `bi` and advances.
@@ -4517,7 +4507,7 @@ function xaAirWproofSlAddExtraShape(fns, fm, nm, tw, sfsM, sl) {
   if ((al_len(tsh) === 0n)) {
     return sl;
   } else {
-    return xaAirWproofSlAddShLoop(fns, fm, nm, tsh, xaAirWproofSlKeys(sl, new Map()), sl);
+    return xaAirWproofSlAddShLoop(fns, fm, nm, tsh, xaAirLSeedParamUsed(sl, new Map()), sl);
   }
 }
 
@@ -4886,7 +4876,6 @@ function xaAirR2InstIv(op, as, rngM, vt) {
 }
 
 /** Build canonical upper-bound key for `(l.ult x L)` when `L < 2^56` is guaranteed (`len-m` var or small const). */
-// local
 function xaAirR2UltKey(lim, lenM) {
   if ((al_eq(xaAirVOpTag(lim), sym("var")) && lenM.has(xaAirVOpArg1(lim)))) {
     return ("v:" + xaAirVOpArg1(lim));
@@ -5162,7 +5151,7 @@ function xaAirR2DomInsts(insts, i, n, rm, um, wm, lenM, defM, vt, acc, chg) {
     const ds = xaAirInstDsts(ins);
     const as = xaAirInstArgs(ins);
     const one = (pairp(ds) && al_bool((tail(ds) === null)));
-    const dty = (al_truthy(one) ? al_str(xaAirVDstType(head(ds))) : "");
+    const dty = (al_truthy(one) ? al_str(xaAirVParamType(head(ds))) : "");
     const ev = ((al_truthy(one) && al_equal(dty, "b1")) ? xaAirR2EvalCmp(op, as, rm, um, wm, lenM, defM) : -1n);
     if ((ev >= 0n)) {
       const nins = xaAirMkInst(
@@ -5354,7 +5343,7 @@ function xaAirR2ChStrip(insts, i, n, kept, hoisted) {
     const ins = al_vec_ref(insts, i);
     const as = xaAirInstArgs(ins);
     const ds = xaAirInstDsts(ins);
-    const dty = ((pairp(ds) && (tail(ds) === null)) ? al_str(xaAirVDstType(head(ds))) : "");
+    const dty = ((pairp(ds) && (tail(ds) === null)) ? al_str(xaAirVParamType(head(ds))) : "");
     if ((al_equal(al_str(xaAirInstOp(ins)), "l.trunc") &&
       (xaListLen(as) === 2n) &&
       (xaAirInstFacts(ins) === null) &&

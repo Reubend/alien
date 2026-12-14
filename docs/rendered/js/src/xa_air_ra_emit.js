@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 95 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 91 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1067,15 +1067,6 @@ function xaAirRaChkLiveKill(opnds, live) {
   }
 }
 
-/** Adds the vregs of `opnds` to the live set map. */
-function xaAirRaChkLiveGen(opnds, live) {
-  if ((opnds === null)) {
-    return live;
-  } else {
-    return xaAirRaChkLiveGen(tail(opnds), mapPut(live, al_vec_ref(head(opnds), 1n), true));
-  }
-}
-
 /** Checker definition counts: adds one definition to the count of every operand vreg in `opnds`. */
 function xaAirRaChkCcCountOpnds(opnds, m) {
   if ((opnds === null)) {
@@ -1267,17 +1258,6 @@ function xaAirRaChkEarlyInterf(defs, uses, locMap, ipos, errs) {
   }
 }
 
-/** List `ws` without `v`. */
-function xaAirRaChkListDrop(ws, v, acc) {
-  if ((ws === null)) {
-    return acc;
-  } else if ((head(ws) === v)) {
-    return xaAirRaChkListDrop(tail(ws), v, acc);
-  } else {
-    return xaAirRaChkListDrop(tail(ws), v, cons(head(ws), acc));
-  }
-}
-
 /** Removes defs from the location occupancy map (going backward a def ends its vreg's liveness). */
 function xaAirRaChkOccKill(defs, occ, locMap) {
   if ((defs === null)) {
@@ -1290,7 +1270,7 @@ function xaAirRaChkOccKill(defs, occ, locMap) {
       (ws === null)
         ? occ
         : (() => {
-          const ws1 = xaAirRaChkListDrop(ws, d, null);
+          const ws1 = xaAirOptLDpBackPreds(ws, d, null);
           if ((ws1 === null)) {
             return mapDel(occ, loc);
           } else {
@@ -1326,15 +1306,6 @@ function xaAirRaChkOccGen(vids, live, occ, locMap, ccm, ipos, errs) {
           )
       ));
     }
-  }
-}
-
-/** Use-operand vreg IDs of `opnds`. */
-function xaAirRaChkOpndVids(opnds, acc) {
-  if ((opnds === null)) {
-    return acc;
-  } else {
-    return xaAirRaChkOpndVids(tail(opnds), cons(al_vec_ref(head(opnds), 1n), acc));
   }
 }
 
@@ -1446,7 +1417,7 @@ function xaAirRaChkPreciseInsts(minsts, i, blkStart, live, occ, locMap, vrepM, t
     const clobs = ((al_truthy(callP) || (al_truthy(spP) && (clobs0 === null))) ? allCaller : clobs0);
     const defs = al_vec_ref(mi, 2n);
     const uses = al_vec_ref(mi, 1n);
-    const dset = xaAirRaChkLiveGen(defs, new Map());
+    const dset = xaAirRaOpndsAddDefs(defs, new Map());
     const specialP = (
       (!(clobs === null))
         ? true
@@ -1495,8 +1466,8 @@ function xaAirRaChkPreciseInsts(minsts, i, blkStart, live, occ, locMap, vrepM, t
         ))
     );
     const live1 = xaAirRaChkLiveKill(defs, live);
-    const live2 = xaAirRaChkLiveGen(uses, live1);
-    const og = xaAirRaChkOccGen(xaAirRaChkOpndVids(uses, null), live2, xaAirRaChkOccKill(defs, occ, locMap), locMap, ccm, ipos, errs3);
+    const live2 = xaAirRaOpndsAddDefs(uses, live1);
+    const og = xaAirRaChkOccGen(xaAirRaLivOpndsVids(uses, null), live2, xaAirRaChkOccKill(defs, occ, locMap), locMap, ccm, ipos, errs3);
     return xaAirRaChkPreciseInsts(minsts, al_wrap((i - 1n)), blkStart, live2, head(og), locMap, vrepM, target, countedP, allCaller, planM, ccm, aeM1, abnCtx, tail(og));
   }
 }
@@ -1650,15 +1621,6 @@ function xaAirRaChkGcFloor(vregs, i, n, locMap, floor) {
   }
 }
 
-/** Indexes a save plan by position. */
-function xaAirRaChkPlanMap(plan, m) {
-  if ((plan === null)) {
-    return m;
-  } else {
-    return xaAirRaChkPlanMap(tail(plan), mapPut(m, head(head(plan)), tail(head(plan))));
-  }
-}
-
 /**
  * Independent post-allocation soundness verifier checking liveness, R1/R2/R4 invariants, overlaps, alignment, constraints, flags, parcopies, and scrubs.
  * Post-RA soundness checker entry point. The arena region pass refuses an ambiguous function by raising, which
@@ -1786,7 +1748,7 @@ function xaAirRaCheckResultCore(mfn, target, res, pr) {
   const acfgIdMap = nth(0n, pr);
   const acfgArenaIn = nth(1n, pr);
   const acfgCstkIn = nth(3n, pr);
-  const prec = xaAirRaChkPreciseBlks(order, al_vec_ref(mfn, 3n), xaAirRaIvinfoBlkSpans(ivinfo), nth(0n, liv), nth(1n, liv), acfgCstkIn, locMap, xaAirRaBuildVrepMap(vregs, 0n, nv, new Map()), target, countedP, xaAirRaChkPlanMap(plan, new Map()), xaAirRaChkCcRoots(mfn, order), new Map(), errs15);
+  const prec = xaAirRaChkPreciseBlks(order, al_vec_ref(mfn, 3n), xaAirRaIvinfoBlkSpans(ivinfo), nth(0n, liv), nth(1n, liv), acfgCstkIn, locMap, xaAirRaBuildVrepMap(vregs, 0n, nv, new Map()), target, countedP, xaBeLeafUtAlMap(plan, new Map()), xaAirRaChkCcRoots(mfn, order), new Map(), errs15);
   const errs16a = xaAirRaChkArenaExits(xaAirRaIvinfoArenaExits(ivinfo), xaAirRaResScrubPlan(res), ivs, locMap, target, tail(prec), head(prec));
   const errs16 = (
     (al_len(acfgIdMap) === 0n)

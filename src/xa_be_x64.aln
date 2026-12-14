@@ -704,7 +704,7 @@
                (equal (str (xa-air-inst-op dins)) "l.shl")
                (pairp dds) (null (cdr dds))
                (equal (xa-air-v-dst-name (car dds)) (xa-air-v-op-arg1 op))
-               (equal (str (xa-air-v-dst-type (car dds))) "i64")
+               (equal (str (xa-air-v-param-type (car dds))) "i64")
                (pairp a) (pairp (cdr a))
                (eq (xa-air-v-op-tag (nth 1 a)) 'imm-i)
                (numberp (xa-air-v-op-arg1 (nth 1 a)))
@@ -1989,7 +1989,7 @@
          (equal opstr "v.max") (equal opstr "v.cmpeq") (equal opstr "v.cmpgt") (equal opstr "v.or")
          (equal opstr "v.and") (equal opstr "v.xor") (equal opstr "v.div"))
      (if (and (pairp raw-args) (eq (xa-air-v-op-tag (car raw-args)) 'var)
-              (pairp dsts) (fx<= (xa-air-type-bytes (xa-air-v-dst-type (car dsts))) 16))
+              (pairp dsts) (fx<= (xa-air-type-bytes (xa-air-v-param-type (car dsts))) 16))
        0 nil))
     ((or (equal opstr "v.extract") (equal opstr "v.widen") (equal opstr "v.sqrt") (equal opstr "v.pack") (equal opstr "v.packh"))
      (let ((src (if (and (pairp raw-args) (eq (xa-air-v-op-tag (car raw-args)) 'imm-type)) (cdr raw-args) raw-args)))
@@ -2205,8 +2205,8 @@
       nil
       (let ((d0s (xa-air-inst-dsts ins0)) (d1s (xa-air-inst-dsts ins1)))
         (if (not (and (pairp d0s) (null (cdr d0s)) (pairp d1s) (null (cdr d1s))
-                      (xa-be-x64-w64-p (str (xa-air-v-dst-type (car d0s))))
-                      (xa-be-x64-w64-p (str (xa-air-v-dst-type (car d1s))))))
+                      (xa-be-x64-w64-p (str (xa-air-v-param-type (car d0s))))
+                      (xa-be-x64-w64-p (str (xa-air-v-param-type (car d1s))))))
           nil
           (let* ((a0s (xa-air-inst-args ins0)) (a1s (xa-air-inst-args ins1))
                  (x0 (nth 0 a0s)) (y0 (nth 1 a0s)) (x1 (nth 0 a1s)) (y1 (nth 1 a1s)))
@@ -2444,10 +2444,6 @@
   (cond ((equal label "rt_has_avx2_fma") "avx2-fma") ((equal label "rt_has_f16c") "f16c")
         ((equal label "rt_has_sse41") "sse41") ((equal label "rt_has_avx512vl_dq") "avx512vl-dq") (t nil)))
 
-;; Recover the SSA name of an operand, without mistaking a symbolic immediate for a use.
-(def xa-be-x64-fpx-var (op)
-  (if (eq (xa-air-v-op-tag op) 'var) (xa-air-v-op-arg1 op) nil))
-
 ;; Index the two permitted intermediates in separate passes, allowing shared casts and loads after CSE.
 (def- xa-be-x64-fpx-chain (ins phase addrs acc)
   (let* ((op (xa-air-inst-op ins))
@@ -2458,11 +2454,11 @@
          (feature
            (cond
              ((fx= phase 0)
-              (if (and one (equal op "l.sym.addr") (equal (xa-air-v-dst-type d) "i64")
+              (if (and one (equal op "l.sym.addr") (equal (xa-air-v-param-type d) "i64")
                        (eq (xa-air-v-op-tag (car args)) 'imm-sym))
                 (xa-be-x64-fpx-feature (xa-air-v-op-arg1 (car args))) nil))
-             ((and one (equal op "l.i64.to.ptr") (equal (xa-air-v-dst-type d) "ptr"))
-              (xa-sb-get-val (xa-be-x64-fpx-var (car args)) addrs))
+             ((and one (equal op "l.i64.to.ptr") (equal (xa-air-v-param-type d) "ptr"))
+              (xa-sb-get-val (xa-air-pwf-var (car args)) addrs))
              (t nil))))
     (if feature (xa-sb-put (xa-air-v-dst-name d) feature acc) acc)))
 
@@ -2499,13 +2495,13 @@
   (let* ((op (xa-air-inst-op ins)) (a (xa-air-inst-args ins)) (ds (xa-air-inst-dsts ins))
          (dn (if (pairp ds) (xa-air-v-dst-name (car ds)) nil))
          (addr (and dn (xa-sb-get-val dn addrs))) (cast (and dn (xa-sb-get-val dn casts)))
-         (base (xa-be-x64-fpx-var (nth 1 a)))
+         (base (xa-air-pwf-var (nth 1 a)))
          (load (and (equal op "l.load") base (equal (nth 0 a) '(imm-type "i64")) (fx= (xa-list-len a) 3)
-                    (equal (nth 2 a) '(imm-i 0)) (null (cdr ds)) (equal (xa-air-v-dst-type (car ds)) "i64")
+                    (equal (nth 2 a) '(imm-i 0)) (null (cdr ds)) (equal (xa-air-v-param-type (car ds)) "i64")
                     (xa-sb-get-val base casts)))
          (_sym (if addr t (xa-be-x64-fpx-check-symbols a)))
          (_use (if addrs (xa-be-x64-fpx-check-uses (xa-air-v-inst-vars ins)
-                  (cond (cast (xa-be-x64-fpx-var (car a))) (load base) (t nil)) addrs casts) t)))
+                  (cond (cast (xa-air-pwf-var (car a))) (load base) (t nil)) addrs casts) t)))
     (cond ((or addr cast) nil)
           (load (xa-air-mk-inst ds "l.cpu.has" (list (list 'imm-sym load)) nil (xa-air-inst-src ins) nil))
           (t ins))))
@@ -2547,7 +2543,7 @@
 (def xa-be-x64-fpx-width (ins)
   (if (not (equal (xa-air-inst-op ins) "v.fma"))
     0
-    (let ((ty (xa-air-v-dst-type (car (xa-air-inst-dsts ins)))))
+    (let ((ty (xa-air-v-param-type (car (xa-air-inst-dsts ins)))))
       (if (and (xa-air-v-vec-type-p ty) (xa-air-v-float-type-p (nth 1 ty)))
         (fx* (if (equal (str (nth 1 ty)) "f32") 4 8) (nth 2 ty))
         0))))
@@ -2573,7 +2569,7 @@
          (w (equal op "v.f16.widen"))
          (f (equal op "v.fma"))
          (size (cond (w 16) (f 48) (t 32)))
-         (ty (xa-air-v-dst-type (car ds)))
+         (ty (xa-air-v-param-type (car ds)))
          (stype
            (cond
              (f ty)
@@ -2682,10 +2678,10 @@
               (a2s (xa-air-inst-args ins2)) (a3s (xa-air-inst-args ins3)))
           (if (not (and (pairp d0s) (pairp (cdr d0s)) (null (cddr d0s))
                         (pairp d1s) (null (cdr d1s)) (pairp d2s) (null (cdr d2s)) (pairp d3s) (null (cdr d3s))
-                        (equal (str (xa-air-v-dst-type (nth 0 d0s))) "i64")
-                        (equal (str (xa-air-v-dst-type (nth 0 d1s))) "i64")
-                        (equal (str (xa-air-v-dst-type (nth 0 d2s))) "i64")
-                        (equal (str (xa-air-v-dst-type (nth 0 d3s))) "i64")
+                        (equal (str (xa-air-v-param-type (nth 0 d0s))) "i64")
+                        (equal (str (xa-air-v-param-type (nth 0 d1s))) "i64")
+                        (equal (str (xa-air-v-param-type (nth 0 d2s))) "i64")
+                        (equal (str (xa-air-v-param-type (nth 0 d3s))) "i64")
                         (fx= (xa-list-len a0s) 2) (fx= (xa-list-len a1s) 2)
                         (fx= (xa-list-len a2s) 2) (fx= (xa-list-len a3s) 2)))
             nil

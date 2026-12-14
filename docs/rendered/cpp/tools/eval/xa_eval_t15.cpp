@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 222 fns, 0 structs | 1 effectful]
+// [Alien pure view (cpp) | 224 fns, 0 structs | 1 effectful]
 
 #include <any>
 #include <cstddef>
@@ -890,47 +890,63 @@ inline AlVal al_parse_lisp(const std::string&) { return {}; }
   return std::vector<AlVal>{closed, fields, rvar, isb};
 }
 
+/// Checks record nesting depth on an already-expanded type expression against the 16-level cap.
+// local
+[[nodiscard]] bool xae_t15_chk_rec_depth_exp(auto et, auto smap, auto tpset, int64_t depth) {
+  if (depth > int64_t{16}) {
+    return al_truthy(xae_raise("Type error: record type nests deeper than 16 levels"));
+  } else if (xae_t15_record_form_p(et)) {
+    if (depth >= int64_t{16}) {
+      return al_truthy(xae_raise("Type error: record type nests deeper than 16 levels"));
+    } else {
+      return xae_t15_chk_rec_fields_depth(
+        al_at_c<1>(xae_t15_parse_record(et)),
+        smap,
+        tpset,
+        al_fx_add(depth, int64_t{1})
+      );
+    }
+  } else if (al_truthy(xae_t12_refine_p(et, smap, tpset))) {
+    return xae_t15_chk_rec_depth_exp(al_head(et), smap, tpset, depth);
+  } else if (al_truthy(xae_t12_quote_type_p(et))) {
+    return true;
+  } else if (al_is_pair(et) &&
+    al_truthy(xae_case_proper_p(et)) &&
+    al_is_sym(al_head(et)) &&
+    (!al_is_null(al_head(et))) &&
+    al_truthy([&]() -> AlVal {
+      const auto hs = al_string_downcase(al_str(al_head(et)));
+      return (al_equal(hs, "fn") || al_equal(hs, "function"));
+    }())) {
+    if (al_is_pair(al_tail(et)) && al_is_pair(al_tail(al_tail(et)))) {
+      if (al_is_pair(al_head(al_tail(et))) && al_truthy(xae_case_proper_p(al_head(al_tail(et))))) {
+        (void)(xae_t15_chk_list_depth(al_head(al_tail(et)), smap, tpset, depth));
+      } else {
+        (void)(true);
+      }
+      return xae_t15_chk_rec_depth_exp(al_nth(int64_t{2}, et), smap, tpset, depth);
+    } else {
+      return true;
+    }
+  } else if (al_is_pair(et) && al_truthy(xae_case_proper_p(et))) {
+    return xae_t15_chk_list_depth(al_tail(et), smap, tpset, depth);
+  } else {
+    return true;
+  }
+}
+
 /// Checks record nesting depth (including through expanded aliases) against the 16-level cap.
 // local
 [[nodiscard]] bool xae_t15_chk_rec_depth(auto texpr, auto smap, auto tpset, int64_t depth) {
   if (depth > int64_t{16}) {
     return al_truthy(xae_raise("Type error: record type nests deeper than 16 levels"));
   } else {
-    const auto et = xae_expand_type(texpr, smap, tpset, AlMap{}, AlMap{});
-    if (xae_t15_record_form_p(et)) {
-      if (depth >= int64_t{16}) {
-        return al_truthy(xae_raise("Type error: record type nests deeper than 16 levels"));
-      } else {
-        const auto rec = xae_t15_parse_record(et);
-        return xae_t15_chk_rec_fields_depth(al_at_c<1>(rec), smap, tpset, al_fx_add(depth, int64_t{1}));
-      }
-    } else if (al_truthy(xae_t12_refine_p(et, smap, tpset))) {
-      return xae_t15_chk_rec_depth(al_head(et), smap, tpset, depth);
-    } else if (al_truthy(xae_t12_quote_type_p(et))) {
-      return true;
-    } else if (al_is_pair(et) &&
-      al_truthy(xae_case_proper_p(et)) &&
-      al_is_sym(al_head(et)) &&
-      (!al_is_null(al_head(et))) &&
-      al_truthy([&]() -> AlVal {
-        const auto hs = al_string_downcase(al_str(al_head(et)));
-        return (al_equal(hs, "fn") || al_equal(hs, "function"));
-      }())) {
-      if (al_is_pair(al_tail(et)) && al_is_pair(al_tail(al_tail(et)))) {
-        if (al_is_pair(al_head(al_tail(et))) && al_truthy(xae_case_proper_p(al_head(al_tail(et))))) {
-          (void)(xae_t15_chk_list_depth(al_head(al_tail(et)), smap, tpset, depth));
-        } else {
-          (void)(true);
-        }
-        return xae_t15_chk_rec_depth(al_nth(int64_t{2}, et), smap, tpset, depth);
-      } else {
-        return true;
-      }
-    } else if (al_is_pair(et) && al_truthy(xae_case_proper_p(et))) {
-      return xae_t15_chk_list_depth(al_tail(et), smap, tpset, depth);
-    } else {
-      return true;
-    }
+    return xae_t15_chk_rec_depth_exp(
+      xae_expand_type(texpr, smap, tpset, AlMap{}, AlMap{}),
+      smap,
+      tpset,
+      depth
+    );
   }
 }
 
@@ -940,7 +956,7 @@ inline AlVal al_parse_lisp(const std::string&) { return {}; }
   if (al_is_null(fields)) {
     return true;
   } else {
-    (void)(xae_t15_chk_rec_depth(al_at_c<2>(al_head(fields)), smap, tpset, depth));
+    (void)(xae_t15_chk_rec_depth_exp(al_at_c<2>(al_head(fields)), smap, tpset, depth));
     return xae_t15_chk_rec_fields_depth(al_tail(fields), smap, tpset, depth);
   }
 }
@@ -951,7 +967,7 @@ inline AlVal al_parse_lisp(const std::string&) { return {}; }
   if (al_is_null(xs)) {
     return true;
   } else {
-    (void)(xae_t15_chk_rec_depth(al_head(xs), smap, tpset, depth));
+    (void)(xae_t15_chk_rec_depth_exp(al_head(xs), smap, tpset, depth));
     return xae_t15_chk_list_depth(al_tail(xs), smap, tpset, depth);
   }
 }
@@ -3367,68 +3383,83 @@ inline AlVal al_parse_lisp(const std::string&) { return {}; }
   }
 }
 
-/// Converts a surface type expression into a lightweight static record/map/scalar descriptor.
-/// Records become `#(rec closed fields-map rowvar rigidp)`; maps become `#(map k v)`; unknown/any is `'any`.
+/// Converts an already-expanded type expression into a lightweight static record/map/scalar descriptor in O(N).
+// local
+[[nodiscard]] AlVal xae_t15_static_ty_exp(auto et, auto smap, auto tpset) {
+  if (al_is_null(et)) {
+    return al_sym("any");
+  } else if (xae_t15_record_form_p(et)) {
+    const auto r = xae_t15_parse_record(et);
+    return std::vector<AlVal>{
+      al_sym("rec"),
+      al_at_c<0>(r),
+      xae_t15_fields_to_map(al_at_c<1>(r), smap, tpset, AlMap{}),
+      al_at_c<2>(r),
+      true,
+    };
+  } else if (al_is_pair(et) && al_is_sym(al_head(et)) && (!al_is_null(al_head(et)))) {
+    const auto hs = xae_unbang_type_str(al_head(et));
+    if (al_truthy(xae_t12_refine_p(et, smap, tpset))) {
+      return xae_t15_static_ty_exp(al_head(et), smap, tpset);
+    } else if (al_equal(hs, "map") && (xae_proper_list_len_loop(al_tail(et), int64_t{0}) == int64_t{2})) {
+      return std::vector<AlVal>{
+        al_sym("map"),
+        xae_t15_static_ty_exp(al_head(al_tail(et)), smap, tpset),
+        xae_t15_static_ty_exp(al_nth(int64_t{2}, et), smap, tpset),
+      };
+    } else if (al_equal(hs, "list") || al_equal(hs, "vec") || al_equal(hs, "pvec")) {
+      return std::vector<AlVal>{
+        al_sym("cont"),
+        hs,
+        al_if(al_is_pair(al_tail(et)), [&]() { return xae_t15_static_ty_exp(al_head(al_tail(et)), smap, tpset); }, [&]() { return al_sym("any"); }),
+      };
+    } else if (al_equal(hs, "?")) {
+      return std::vector<AlVal>{
+        al_sym("opt"),
+        al_if(al_is_pair(al_tail(et)), [&]() { return xae_t15_static_ty_exp(al_head(al_tail(et)), smap, tpset); }, [&]() { return al_sym("any"); }),
+      };
+    } else if (al_equal(hs, "fn") || al_equal(hs, "function")) {
+      return std::vector<AlVal>{
+        al_sym("fn"),
+        ((xae_proper_list_len_loop(al_tail(et), int64_t{0}) == int64_t{3}) &&
+          (!(al_is_null(al_nth(int64_t{3}, et))))),
+      };
+    } else {
+      return al_sym("any");
+    }
+  } else if (al_is_sym(et)) {
+    const auto s = al_string_downcase(al_str(et));
+    if (al_equal(s, "map")) {
+      return al_sym("bare-map");
+    } else if (al_equal(s, "any")) {
+      return al_sym("any");
+    } else if (al_equal(s, "i64") ||
+      al_equal(s, "int") ||
+      al_equal(s, "f64") ||
+      al_equal(s, "num") ||
+      al_equal(s, "str") ||
+      al_equal(s, "bool") ||
+      al_equal(s, "sym")) {
+      return s;
+    } else {
+      return al_sym("any");
+    }
+  } else {
+    return al_sym("any");
+  }
+}
+
+/// Converts a surface type expression into a lightweight static record/map/scalar descriptor, expanding aliases once.
 // local
 [[nodiscard]] AlVal xae_t15_static_ty(auto texpr, auto smap, auto tpset) {
   if (al_is_null(texpr)) {
     return al_sym("any");
   } else {
-    const auto et = xae_expand_type(texpr, smap, tpset, AlMap{}, AlMap{});
-    if (xae_t15_record_form_p(et)) {
-      const auto r = xae_t15_parse_record(et);
-      const auto fmap = xae_t15_fields_to_map(al_at_c<1>(r), smap, tpset, AlMap{});
-      return std::vector<AlVal>{al_sym("rec"), al_at_c<0>(r), fmap, al_at_c<2>(r), true};
-    } else if (al_is_pair(et) && al_is_sym(al_head(et)) && (!al_is_null(al_head(et)))) {
-      const auto hs = xae_unbang_type_str(al_head(et));
-      if (al_truthy(xae_t12_refine_p(et, smap, tpset))) {
-        return xae_t15_static_ty(al_head(et), smap, tpset);
-      } else if (al_equal(hs, "map") && (xae_proper_list_len_loop(al_tail(et), int64_t{0}) == int64_t{2})) {
-        return std::vector<AlVal>{
-          al_sym("map"),
-          xae_t15_static_ty(al_head(al_tail(et)), smap, tpset),
-          xae_t15_static_ty(al_nth(int64_t{2}, et), smap, tpset),
-        };
-      } else if (al_equal(hs, "list") || al_equal(hs, "vec") || al_equal(hs, "pvec")) {
-        return std::vector<AlVal>{
-          al_sym("cont"),
-          hs,
-          al_if(al_is_pair(al_tail(et)), [&]() { return xae_t15_static_ty(al_head(al_tail(et)), smap, tpset); }, [&]() { return al_sym("any"); }),
-        };
-      } else if (al_equal(hs, "?")) {
-        return std::vector<AlVal>{
-          al_sym("opt"),
-          al_if(al_is_pair(al_tail(et)), [&]() { return xae_t15_static_ty(al_head(al_tail(et)), smap, tpset); }, [&]() { return al_sym("any"); }),
-        };
-      } else if (al_equal(hs, "fn") || al_equal(hs, "function")) {
-        return std::vector<AlVal>{
-          al_sym("fn"),
-          ((xae_proper_list_len_loop(al_tail(et), int64_t{0}) == int64_t{3}) &&
-            (!(al_is_null(al_nth(int64_t{3}, et))))),
-        };
-      } else {
-        return al_sym("any");
-      }
-    } else if (al_is_sym(et)) {
-      const auto s = al_string_downcase(al_str(et));
-      if (al_equal(s, "map")) {
-        return al_sym("bare-map");
-      } else if (al_equal(s, "any")) {
-        return al_sym("any");
-      } else if (al_equal(s, "i64") ||
-        al_equal(s, "int") ||
-        al_equal(s, "f64") ||
-        al_equal(s, "num") ||
-        al_equal(s, "str") ||
-        al_equal(s, "bool") ||
-        al_equal(s, "sym")) {
-        return s;
-      } else {
-        return al_sym("any");
-      }
-    } else {
-      return al_sym("any");
-    }
+    return xae_t15_static_ty_exp(
+      xae_expand_type(texpr, smap, tpset, AlMap{}, AlMap{}),
+      smap,
+      tpset
+    );
   }
 }
 
@@ -3443,7 +3474,7 @@ inline AlVal al_parse_lisp(const std::string&) { return {}; }
       al_tail(fields),
       smap,
       tpset,
-      al_put(acc, al_at_c<0>(f), std::vector<AlVal>{al_at_c<1>(f), xae_t15_static_ty(al_at_c<2>(f), smap, tpset)})
+      al_put(acc, al_at_c<0>(f), std::vector<AlVal>{al_at_c<1>(f), xae_t15_static_ty_exp(al_at_c<2>(f), smap, tpset)})
     );
   }
 }

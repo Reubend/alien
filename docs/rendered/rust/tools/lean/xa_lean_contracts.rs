@@ -1183,17 +1183,19 @@ pub fn xal_contract_term_core(expr: Val, vt: Val, tsigs: Val, tenv: Val, expecte
         let aop = xal_typed_arith_op(hd);
         let fxop = xal_fx_bin_int_fn(hd);
         let cop = xal_contract_cmp_prop_op(hd);
+        let fx_ok = (!vt.get(19).is_none());
+        let vt_2 = (if al_truthy(&(fx_ok)) { map_del(vt, 19) } else { vt });
         let vmap = xal_tenv_vmap(tenv);
         let sop = xal_tenv_sop(tenv);
         let smap = xal_tenv_smap(tenv);
         let dmap = xal_tenv_dmap(tenv);
         if (!aop.is_none()) {
             if ((aop == "Int.fdiv") || (aop == "Int.fmod")) {
-                if ((!(len_2 == 2)) || (!(al_truthy(&(xal_div_divisor_safe_p(nth(1, args), vt, None)))))) {
+                if ((!(len_2 == 2)) || (!(al_truthy(&(xal_div_divisor_safe_p(nth(1, args), vt_2, None)))))) {
                     None
                 } else {
                     xal_let_ok_nil(
-                        (ir(xal_int_args_contract(args, vt, tsigs, tenv, None, None)))(),
+                        (ir(xal_int_args_contract(args, vt_2, tsigs, tenv, None, None)))(),
                         cons(xal_int_arith_kind(head(ir)), xal_int_arith_term(aop, head(ir), tail(ir)))
                     )
                 }
@@ -1206,7 +1208,7 @@ pub fn xal_contract_term_core(expr: Val, vt: Val, tsigs: Val, tenv: Val, expecte
                     None
                 }
             } else if (len_2 == 1) {
-                let r = xal_contract_term(head(args), vt, tsigs, tenv, sym("int"));
+                let r = xal_contract_term(head(args), vt_2, tsigs, tenv, sym("int"));
                 if (r.is_none() ||
                     (!(al_truthy(&(xaln_tag_p(r, sym("int")))) || al_truthy(&(xal_utd_int_p(head(r))))))) {
                     None
@@ -1217,57 +1219,60 @@ pub fn xal_contract_term_core(expr: Val, vt: Val, tsigs: Val, tenv: Val, expecte
                 }
             } else {
                 xal_let_ok_nil(
-                    (ir(xal_int_args_contract(args, vt, tsigs, tenv, None, None)))(),
+                    (ir(xal_int_args_contract(args, vt_2, tsigs, tenv, None, None)))(),
                     cons(xal_int_arith_kind(head(ir)), xal_int_arith_term(aop, head(ir), tail(ir)))
                 )
             }
         } else if (!fxop.is_none()) {
-            if (!(al_truthy(&(xal_fix61_expr_list_p(args, vt))))) {
+            if ((!al_truthy(&(fx_ok))) && (!(al_truthy(&(xal_fix61_expr_list_p(args, vt_2)))))) {
                 None
-            } else if (al_eq(hd, sym("fx-")) && (len_2 == 1)) {
-                let r = xal_contract_term(head(args), vt, tsigs, tenv, sym("int"));
-                if (r.is_none() || (!(al_truthy(&(xaln_tag_p(r, sym("int"))))))) {
-                    None
-                } else {
-                    cons(sym("int"), concat("(aFxSubInt 0 ", tail(r), ")"))
-                }
-            } else if ((al_eq(hd, sym("fx+")) || al_eq(hd, sym("fx*"))) && (len_2 == 1)) {
-                let r = xal_contract_term(head(args), vt, tsigs, tenv, sym("int"));
-                if (r.is_none() || (!(al_truthy(&(xaln_tag_p(r, sym("int"))))))) {
-                    None
-                } else {
-                    cons(sym("int"), concat("(aFxWrap ", tail(r), ")"))
-                }
-            } else if al_truthy(&(xal_fx_div_op_p(hd))) {
-                if ((!(len_2 == 2)) || (!(al_truthy(&(xal_div_divisor_safe_p(nth(1, args), vt, true)))))) {
-                    None
-                } else {
+            } else {
+                let vt_fx = map_put(vt_2, 19, true);
+                if (al_eq(hd, sym("fx-")) && (len_2 == 1)) {
+                    let r = xal_contract_term(head(args), vt_fx, tsigs, tenv, sym("int"));
+                    if (r.is_none() || (!(al_truthy(&(xaln_tag_p(r, sym("int"))))))) {
+                        None
+                    } else {
+                        cons(sym("int"), concat("(aFxSubInt 0 ", tail(r), ")"))
+                    }
+                } else if ((al_eq(hd, sym("fx+")) || al_eq(hd, sym("fx*"))) && (len_2 == 1)) {
+                    let r = xal_contract_term(head(args), vt_fx, tsigs, tenv, sym("int"));
+                    if (r.is_none() || (!(al_truthy(&(xaln_tag_p(r, sym("int"))))))) {
+                        None
+                    } else {
+                        cons(sym("int"), concat("(aFxWrap ", tail(r), ")"))
+                    }
+                } else if al_truthy(&(xal_fx_div_op_p(hd))) {
+                    if ((!(len_2 == 2)) || (!(al_truthy(&(xal_div_divisor_safe_p(nth(1, args), vt_2, true)))))) {
+                        None
+                    } else {
+                        xal_let_ok_nil(
+                            (rs(xal_contract_term_list(args, vt_fx, tsigs, tenv, sym("int"), None)))(),
+                            cons(sym("int"), xal_fold_left(fxop, tail(rs), head(rs)))
+                        )
+                    }
+                } else if al_truthy(&((if al_truthy(&(xal_int_bin_only_op_p(hd))) { (len_2 == 2) } else { (len_2 >= 2) }))) {
                     xal_let_ok_nil(
-                        (rs(xal_contract_term_list(args, vt, tsigs, tenv, sym("int"), None)))(),
+                        (rs(xal_contract_term_list(args, vt_fx, tsigs, tenv, sym("int"), None)))(),
                         cons(sym("int"), xal_fold_left(fxop, tail(rs), head(rs)))
                     )
+                } else {
+                    None
                 }
-            } else if al_truthy(&((if al_truthy(&(xal_int_bin_only_op_p(hd))) { (len_2 == 2) } else { (len_2 >= 2) }))) {
-                xal_let_ok_nil(
-                    (rs(xal_contract_term_list(args, vt, tsigs, tenv, sym("int"), None)))(),
-                    cons(sym("int"), xal_fold_left(fxop, tail(rs), head(rs)))
-                )
-            } else {
-                None
             }
         } else if (!cop.is_none()) {
-            let p = xal_contract_prop(expr, vt, tsigs, tenv);
+            let p = xal_contract_prop(expr, vt_2, tsigs, tenv);
             if p.is_none() {
                 None
             } else {
                 cons(sym("bool"), concat("(decide (", p, "))"))
             }
         } else if (al_eq(hd, sym("and")) || al_eq(hd, sym("or")) || al_eq(hd, sym("not"))) {
-            let p = xal_contract_prop(expr, vt, tsigs, tenv);
+            let p = xal_contract_prop(expr, vt_2, tsigs, tenv);
             let ko = if al_eq(hd, sym("not")) {
                 cons(true, vec![sym("bool")])
             } else {
-                xal_contract_bool_operands(args, vt, tsigs, tenv, None)
+                xal_contract_bool_operands(args, vt_2, tsigs, tenv, None)
             };
             if (p.is_none() || head(ko).is_none()) {
                 None
@@ -1278,7 +1283,7 @@ pub fn xal_contract_term_core(expr: Val, vt: Val, tsigs: Val, tenv: Val, expecte
                 )
             }
         } else {
-            xal_contract_term_i64_vectors(hd, args, len_2, vt, tsigs, tenv, expected_k, vmap, sop, smap, dmap)
+            xal_contract_term_i64_vectors(hd, args, len_2, vt_2, tsigs, tenv, expected_k, vmap, sop, smap, dmap)
         }
     }
 }

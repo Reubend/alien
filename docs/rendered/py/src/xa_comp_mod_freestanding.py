@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 195 fns, 0 structs | 8 effectful]
+# [Alien pure view (python) | 185 fns, 0 structs | 8 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -356,14 +356,6 @@ def xa_fs_norm_segs(segs, acc):
         else:
             return xa_fs_norm_segs(tail(segs), cons(s, acc))
 
-# Find the last `/` index in `s`, or `-1` if absent.
-# local
-def xa_fs_last_slash(s, i, last):
-    if (i >= al_len(s)):
-        return last
-    else:
-        return xa_fs_last_slash(s, al_wrap((i + 1)), (i if al_num_eq(al_at(s, i), 47) else last))
-
 # Try to resolve symlink target of `p` via `sys-readlink` up to `fuel` hops, returning normalized path.
 # local
 # !caps: (!fs-ro !try)
@@ -385,7 +377,7 @@ def xa_fs_resolve_link(p, fuel):
                 else (
                     lambda sl:
                         (("/" if (sl <= 0) else al_sub(p, 0, sl)) + ("/" + tgt))
-                )(xa_fs_last_slash(p, 0, -1))
+                )(xa_obj_last_slash_loop(p, 0, -1))
             )
             norm = xa_fs_norm_segs(xa_fs_split_byte(abs_2, 47, True), None)
             return xa_fs_resolve_link(norm, al_wrap((fuel - 1)))
@@ -396,7 +388,7 @@ def xa_fs_resolve_link(p, fuel):
 def xa_fs_canon_path(p, cwd):
     abs_2 = (p if ((al_len(p) > 0) and al_num_eq(al_at(p, 0), 47)) else (cwd + ("/" + p)))
     norm = xa_fs_norm_segs(xa_fs_split_byte(abs_2, 47, True), None)
-    sl = xa_fs_last_slash(norm, 0, -1)
+    sl = xa_obj_last_slash_loop(norm, 0, -1)
     dir = ("/" if (sl <= 0) else al_sub(norm, 0, sl))
     base = (norm if (sl < 0) else al_sub(norm, al_wrap((sl + 1)), al_len(norm)))
     rdir = xa_fs_resolve_link(dir, 8)
@@ -458,14 +450,6 @@ def xa_fs_qdef_append_args(args, acc):
         else:
             raise RuntimeError(("freestanding: --quoted-def append arg must be (<def-name>), got: " + str(a)))
 
-# Push `(name . (depth . vis))` worklist entries in reverse so they pop in exact argument order.
-# local
-def xa_fs_qdef_push_work(names, depth, vis, stk):
-    if (names is None):
-        return stk
-    else:
-        return xa_fs_qdef_push_work(tail(names), depth, vis, cons([head(names), depth, vis], stk))
-
 # Resolve `--quoted-def` names via closed 2-shape syntactic extraction (depth <= 16, expanded forms <= 4096).
 # local
 def xa_fs_extract_qdefs_loop(stk, dm, dups, cnt, acc):
@@ -517,7 +501,7 @@ def xa_fs_extract_qdefs_loop(stk, dm, dups, cnt, acc):
                 if (ncnt > 4096):
                     raise RuntimeError("freestanding: --quoted-def expansion budget exceeded (4096)")
                 else:
-                    return xa_fs_extract_qdefs_loop(xa_fs_qdef_push_work(reverse(subs), al_wrap((depth + 1)), map_put(vis, nm, True), rest), dm, dups, ncnt, acc)
+                    return xa_fs_extract_qdefs_loop(xa_pure_push_items(reverse(subs), al_wrap((depth + 1)), map_put(vis, nm, True), rest), dm, dups, ncnt, acc)
             else:
                 raise RuntimeError(("freestanding: --quoted-def " + (nm + " uses disallowed non-syntactic body")))
 
@@ -525,7 +509,7 @@ def xa_fs_extract_qdefs_loop(stk, dm, dups, cnt, acc):
 # local
 def xa_fs_extract_qdefs(all_forms, qnames):
     ix = xa_fs_index_defs(all_forms, {}, {})
-    stk = xa_fs_qdef_push_work(reverse(qnames), 0, {}, None)
+    stk = xa_pure_push_items(reverse(qnames), 0, {}, None)
     return xa_fs_extract_qdefs_loop(stk, head(ix), tail(ix), 0, None)
 
 # Iterative worklist scan rejecting `(popcnt ...)` unless `allow-fp-simd` is true and leaf is non-ISR.
@@ -1056,14 +1040,6 @@ def xa_fs_x64_isr_epi_restores(rev_prev, seen_pop, seen_mov, rm):
             else:
                 return None
 
-# Build set of saved byte offsets from `saved-m` (`reg -> off`) for ISR body save-slot write protection.
-# local
-def xa_fs_saved_off_set(ks, saved_m, acc):
-    if (ks is None):
-        return acc
-    else:
-        return xa_fs_saved_off_set(tail(ks), saved_m, map_put(acc, saved_m.get(head(ks)), True))
-
 # True when x86-64 instruction `ins` writes memory through `rbp` (reg 5) at offset `off` in `soff-m` (or indexed `rbp`).
 # local
 def xa_fs_x64_clobbers_slot_p(ins, soff_m):
@@ -1204,7 +1180,7 @@ def xa_fs_audit_x64_mir(irs, leaves, call_m, allow_priv, allow_fp, ext_trap_p):
         loc_m = xa_fs_x64_local_lbls(ir, {})
         pro = (xa_fs_x64_isr_pro(ir, 0, {}, 0) if al_truthy(isr_p) else None)
         saved_m = (nth(1, pro) if al_truthy(isr_p) else {})
-        soff_m = (xa_fs_saved_off_set(map_keys(saved_m), saved_m, {}) if al_truthy(isr_p) else {})
+        soff_m = (xa_obj_wasm_pp_aliased_srcs(map_keys(saved_m), saved_m, {}) if al_truthy(isr_p) else {})
         body_xs = (nth(2, pro) if al_truthy(isr_p) else None)
         ar = xa_fs_audit_x64_fn_loop(ir, fn_nm, loc_m, call_m, isr_p, allow_priv, allow_fp, ext_trap_p, None, 0, 0, 0, -1, -1, None, 0, None, soff_m, body_xs)
         _isr = (
@@ -1266,15 +1242,6 @@ def xa_fs_a64_priv_ok_p(ins):
     else:
         return None
 
-# Collect local label definitions `(lbl L)` inside one AArch64 leaf IR list.
-# local
-def xa_fs_a64_local_lbls(xs, m):
-    if (xs is None):
-        return m
-    else:
-        ins = head(xs)
-        return xa_fs_a64_local_lbls(tail(xs), (map_put(m, nth(1, ins), True) if (pairp(ins) and al_eq(head(ins), sym("lbl"))) else m))
-
 # Return list of GPR register numbers touched by AArch64 instruction `ins` (excluding immediates/labels/FP regs).
 # local
 def xa_fs_a64_gpr_ops(ins):
@@ -1312,16 +1279,6 @@ def xa_fs_a64_def_gprs(ins):
         return [nth(2, ins)]
     else:
         return [nth(1, ins)]
-
-# True when any integer in `rs` equals `target-r`.
-# local
-def xa_fs_int_in_p(rs, target_r):
-    if (rs is None):
-        return None
-    elif al_equal(head(rs), target_r):
-        return True
-    else:
-        return xa_fs_int_in_p(tail(rs), target_r)
 
 # Add register numbers `rs` (0..30) into 31-bit bitmask `acc`.
 # local
@@ -1510,12 +1467,12 @@ def xa_fs_audit_a64_fn_loop(xs, fn_nm, loc_m, call_m, isr_p, allow_priv, allow_f
         gops = xa_fs_a64_gpr_ops(ins)
         _x28 = (
             raise_err(("freestanding MIR audit: TC register x28 forbidden in " + fn_nm))
-            if al_truthy(xa_fs_int_in_p(gops, 28))
+            if al_truthy(xa_tgt_impl_has_p(gops, 28))
             else True
         )
         _x18 = (
             raise_err(("freestanding MIR audit: x18 forbidden in (attrs isr) leaf " + fn_nm))
-            if (al_truthy(isr_p) and al_truthy(xa_fs_int_in_p(gops, 18)))
+            if (al_truthy(isr_p) and al_truthy(xa_tgt_impl_has_p(gops, 18)))
             else True
         )
         framed1 = (framed if al_truthy(framed) else al_equal(ins, [sym("mov-rr"), 29, 31]))
@@ -1577,10 +1534,10 @@ def xa_fs_audit_a64_mir(irs, leaves, call_m, allow_priv, allow_fp, ext_trap_p):
             if (pairp(ir) and al_eq(head(head(ir)), sym("lbl")) and al_equal(nth(1, head(ir)), fn_nm))
             else raise_err(("freestanding MIR audit: AArch64 leaf entry label mismatch for " + fn_nm))
         )
-        loc_m = xa_fs_a64_local_lbls(ir, {})
+        loc_m = xa_obj_a64_label_set(ir, {})
         pro = (xa_fs_a64_isr_pro(ir, {}, 0) if al_truthy(isr_p) else None)
         saved_m = (head(pro) if al_truthy(isr_p) else {})
-        soff_m = (xa_fs_saved_off_set(map_keys(saved_m), saved_m, {}) if al_truthy(isr_p) else {})
+        soff_m = (xa_obj_wasm_pp_aliased_srcs(map_keys(saved_m), saved_m, {}) if al_truthy(isr_p) else {})
         body_xs = (tail(pro) if al_truthy(isr_p) else None)
         clob = xa_fs_audit_a64_fn_loop(ir, fn_nm, loc_m, call_m, isr_p, allow_priv, allow_fp, ext_trap_p, None, 0, 0, 0, soff_m, body_xs)
         _isr = (True if (not al_truthy(isr_p)) else xa_fs_audit_a64_isr_rets(ir, fn_nm, clob, saved_m, None))
@@ -2116,26 +2073,13 @@ def xa_fs_x64_merge_dup_rets(xs, dup_m, prev_term, acc):
                 (al_bool(al_num_eq(op, 8)) or (al_bool(al_num_eq(op, 21)) or al_bool(al_num_eq(op, 75))))
             ), cons(ins, acc))
 
-# Find the maximum integer local label in `xs` (so synthetic labels for fallthrough return-stub merging never collide).
-# local
-def xa_fs_x64_max_lbl(xs, mx):
-    if (xs is None):
-        return mx
-    else:
-        ins = head(xs)
-        return xa_fs_x64_max_lbl(tail(xs), (
-            nth(1, ins)
-            if (al_num_eq(head(ins), 0) and numberp(nth(1, ins)) and (nth(1, ins) > mx))
-            else mx
-        ))
-
 # Find the maximum integer local label across all x86-64 leaf IR lists in `irs`.
 # local
 def xa_fs_x64_max_lbl_all(irs, mx):
     if (irs is None):
         return mx
     else:
-        return xa_fs_x64_max_lbl_all(tail(irs), xa_fs_x64_max_lbl(head(irs), mx))
+        return xa_fs_x64_max_lbl_all(tail(irs), xa_be_x64_sp_max_lbl(head(irs), mx))
 
 # Insert synthetic labels before unlabeled 1..3-instruction fallthrough return stubs after conditional branches
 # so duplicate labeled return stubs can tail-merge into them; returns `(cons rewritten-ir next-lbl)`.
@@ -3053,214 +2997,210 @@ def xa_fs_build_elf(is_x64, code_bytes, layout, oob_off, leaf_align, base, phys,
         ]
     )
 
-# True when string `s` appears in string list `xs`.
-# local
-def xa_fs_str_in_p(s, xs):
-    if (xs is None):
-        return None
-    elif al_equal(s, head(xs)):
-        return True
-    else:
-        return xa_fs_str_in_p(s, tail(xs))
-
 # True when `s` is a C99 or C++20 reserved keyword.
 # local
 def xa_fs_c_keyword_p(s):
-    return xa_fs_str_in_p(s, [
-        "alignas",
-        "alignof",
-        "and",
-        "and_eq",
-        "asm",
-        "auto",
-        "bitand",
-        "bitor",
-        "bool",
-        "break",
-        "case",
-        "catch",
-        "char",
-        "char8_t",
-        "char16_t",
-        "char32_t",
-        "class",
-        "compl",
-        "concept",
-        "const",
-        "consteval",
-        "constexpr",
-        "constinit",
-        "const_cast",
-        "continue",
-        "co_await",
-        "co_return",
-        "co_yield",
-        "decltype",
-        "default",
-        "delete",
-        "do",
-        "double",
-        "dynamic_cast",
-        "else",
-        "enum",
-        "explicit",
-        "export",
-        "extern",
-        "false",
-        "float",
-        "for",
-        "friend",
-        "goto",
-        "if",
-        "inline",
-        "int",
-        "long",
-        "mutable",
-        "namespace",
-        "new",
-        "noexcept",
-        "not",
-        "not_eq",
-        "nullptr",
-        "operator",
-        "or",
-        "or_eq",
-        "private",
-        "protected",
-        "public",
-        "register",
-        "reinterpret_cast",
-        "requires",
-        "restrict",
-        "return",
-        "short",
-        "signed",
-        "sizeof",
-        "static",
-        "static_assert",
-        "static_cast",
-        "struct",
-        "switch",
-        "template",
-        "this",
-        "thread_local",
-        "throw",
-        "true",
-        "try",
-        "typedef",
-        "typeid",
-        "typename",
-        "union",
-        "unsigned",
-        "using",
-        "virtual",
-        "void",
-        "volatile",
-        "wchar_t",
-        "while",
-        "xor",
-        "xor_eq",
-        "typeof",
-        "typeof_unqual",
-        "_Bool",
-        "_Complex",
-        "_Imaginary"
-    ])
+    return xa_air_dual_str_mem_p(
+        s,
+        [
+            "alignas",
+            "alignof",
+            "and",
+            "and_eq",
+            "asm",
+            "auto",
+            "bitand",
+            "bitor",
+            "bool",
+            "break",
+            "case",
+            "catch",
+            "char",
+            "char8_t",
+            "char16_t",
+            "char32_t",
+            "class",
+            "compl",
+            "concept",
+            "const",
+            "consteval",
+            "constexpr",
+            "constinit",
+            "const_cast",
+            "continue",
+            "co_await",
+            "co_return",
+            "co_yield",
+            "decltype",
+            "default",
+            "delete",
+            "do",
+            "double",
+            "dynamic_cast",
+            "else",
+            "enum",
+            "explicit",
+            "export",
+            "extern",
+            "false",
+            "float",
+            "for",
+            "friend",
+            "goto",
+            "if",
+            "inline",
+            "int",
+            "long",
+            "mutable",
+            "namespace",
+            "new",
+            "noexcept",
+            "not",
+            "not_eq",
+            "nullptr",
+            "operator",
+            "or",
+            "or_eq",
+            "private",
+            "protected",
+            "public",
+            "register",
+            "reinterpret_cast",
+            "requires",
+            "restrict",
+            "return",
+            "short",
+            "signed",
+            "sizeof",
+            "static",
+            "static_assert",
+            "static_cast",
+            "struct",
+            "switch",
+            "template",
+            "this",
+            "thread_local",
+            "throw",
+            "true",
+            "try",
+            "typedef",
+            "typeid",
+            "typename",
+            "union",
+            "unsigned",
+            "using",
+            "virtual",
+            "void",
+            "volatile",
+            "wchar_t",
+            "while",
+            "xor",
+            "xor_eq",
+            "typeof",
+            "typeof_unqual",
+            "_Bool",
+            "_Complex",
+            "_Imaginary"
+        ]
+    )
 
 # True when `s` collides with a standard `<stdint.h>` typedef or macro name.
 # local
 def xa_fs_stdint_ident_p(s):
-    return xa_fs_str_in_p(s, [
-        "int8_t",
-        "int16_t",
-        "int32_t",
-        "int64_t",
-        "uint8_t",
-        "uint16_t",
-        "uint32_t",
-        "uint64_t",
-        "intptr_t",
-        "uintptr_t",
-        "intmax_t",
-        "uintmax_t",
-        "int_least8_t",
-        "int_least16_t",
-        "int_least32_t",
-        "int_least64_t",
-        "uint_least8_t",
-        "uint_least16_t",
-        "uint_least32_t",
-        "uint_least64_t",
-        "int_fast8_t",
-        "int_fast16_t",
-        "int_fast32_t",
-        "int_fast64_t",
-        "uint_fast8_t",
-        "uint_fast16_t",
-        "uint_fast32_t",
-        "uint_fast64_t",
-        "INT8_MIN",
-        "INT16_MIN",
-        "INT32_MIN",
-        "INT64_MIN",
-        "INT8_MAX",
-        "INT16_MAX",
-        "INT32_MAX",
-        "INT64_MAX",
-        "UINT8_MAX",
-        "UINT16_MAX",
-        "UINT32_MAX",
-        "UINT64_MAX",
-        "INT_LEAST8_MIN",
-        "INT_LEAST16_MIN",
-        "INT_LEAST32_MIN",
-        "INT_LEAST64_MIN",
-        "INT_LEAST8_MAX",
-        "INT_LEAST16_MAX",
-        "INT_LEAST32_MAX",
-        "INT_LEAST64_MAX",
-        "UINT_LEAST8_MAX",
-        "UINT_LEAST16_MAX",
-        "UINT_LEAST32_MAX",
-        "UINT_LEAST64_MAX",
-        "INT_FAST8_MIN",
-        "INT_FAST16_MIN",
-        "INT_FAST32_MIN",
-        "INT_FAST64_MIN",
-        "INT_FAST8_MAX",
-        "INT_FAST16_MAX",
-        "INT_FAST32_MAX",
-        "INT_FAST64_MAX",
-        "UINT_FAST8_MAX",
-        "UINT_FAST16_MAX",
-        "UINT_FAST32_MAX",
-        "UINT_FAST64_MAX",
-        "INTPTR_MIN",
-        "INTPTR_MAX",
-        "UINTPTR_MAX",
-        "INTMAX_MIN",
-        "INTMAX_MAX",
-        "UINTMAX_MAX",
-        "PTRDIFF_MIN",
-        "PTRDIFF_MAX",
-        "SIZE_MAX",
-        "WCHAR_MIN",
-        "WCHAR_MAX",
-        "WINT_MIN",
-        "WINT_MAX",
-        "SIG_ATOMIC_MIN",
-        "SIG_ATOMIC_MAX",
-        "INT8_C",
-        "INT16_C",
-        "INT32_C",
-        "INT64_C",
-        "UINT8_C",
-        "UINT16_C",
-        "UINT32_C",
-        "UINT64_C",
-        "INTMAX_C",
-        "UINTMAX_C"
-    ])
+    return xa_air_dual_str_mem_p(
+        s,
+        [
+            "int8_t",
+            "int16_t",
+            "int32_t",
+            "int64_t",
+            "uint8_t",
+            "uint16_t",
+            "uint32_t",
+            "uint64_t",
+            "intptr_t",
+            "uintptr_t",
+            "intmax_t",
+            "uintmax_t",
+            "int_least8_t",
+            "int_least16_t",
+            "int_least32_t",
+            "int_least64_t",
+            "uint_least8_t",
+            "uint_least16_t",
+            "uint_least32_t",
+            "uint_least64_t",
+            "int_fast8_t",
+            "int_fast16_t",
+            "int_fast32_t",
+            "int_fast64_t",
+            "uint_fast8_t",
+            "uint_fast16_t",
+            "uint_fast32_t",
+            "uint_fast64_t",
+            "INT8_MIN",
+            "INT16_MIN",
+            "INT32_MIN",
+            "INT64_MIN",
+            "INT8_MAX",
+            "INT16_MAX",
+            "INT32_MAX",
+            "INT64_MAX",
+            "UINT8_MAX",
+            "UINT16_MAX",
+            "UINT32_MAX",
+            "UINT64_MAX",
+            "INT_LEAST8_MIN",
+            "INT_LEAST16_MIN",
+            "INT_LEAST32_MIN",
+            "INT_LEAST64_MIN",
+            "INT_LEAST8_MAX",
+            "INT_LEAST16_MAX",
+            "INT_LEAST32_MAX",
+            "INT_LEAST64_MAX",
+            "UINT_LEAST8_MAX",
+            "UINT_LEAST16_MAX",
+            "UINT_LEAST32_MAX",
+            "UINT_LEAST64_MAX",
+            "INT_FAST8_MIN",
+            "INT_FAST16_MIN",
+            "INT_FAST32_MIN",
+            "INT_FAST64_MIN",
+            "INT_FAST8_MAX",
+            "INT_FAST16_MAX",
+            "INT_FAST32_MAX",
+            "INT_FAST64_MAX",
+            "UINT_FAST8_MAX",
+            "UINT_FAST16_MAX",
+            "UINT_FAST32_MAX",
+            "UINT_FAST64_MAX",
+            "INTPTR_MIN",
+            "INTPTR_MAX",
+            "UINTPTR_MAX",
+            "INTMAX_MIN",
+            "INTMAX_MAX",
+            "UINTMAX_MAX",
+            "PTRDIFF_MIN",
+            "PTRDIFF_MAX",
+            "SIZE_MAX",
+            "WCHAR_MIN",
+            "WCHAR_MAX",
+            "WINT_MIN",
+            "WINT_MAX",
+            "SIG_ATOMIC_MIN",
+            "SIG_ATOMIC_MAX",
+            "INT8_C",
+            "INT16_C",
+            "INT32_C",
+            "INT64_C",
+            "UINT8_C",
+            "UINT16_C",
+            "UINT32_C",
+            "UINT64_C",
+            "INTMAX_C",
+            "UINTMAX_C"
+        ]
+    )
 
 # Convert ASCII lowercase letters in `s` to uppercase for case-insensitive macro/header collision checks.
 # local
@@ -3316,7 +3256,7 @@ def xa_fs_guard_tok_loop(s, i, n, prev_us, acc):
 # Derive header include guard `ALIEN_S_<GUARD>_H` from header output path `hdr-path`.
 # local
 def xa_fs_header_guard(hdr_path):
-    sl = xa_fs_last_slash(hdr_path, 0, -1)
+    sl = xa_obj_last_slash_loop(hdr_path, 0, -1)
     base = (hdr_path if (sl < 0) else al_sub(hdr_path, al_wrap((sl + 1)), al_len(hdr_path)))
     raw = xa_fs_guard_tok_loop(base, 0, al_len(base), None, None)
     trim = (
@@ -3700,7 +3640,7 @@ def xa_fs_build_mir(isa, prepped, leaves, lfuncs):
         return bytes_concat(
             [
                 "(xa-air-mir-dump \"x64-alien-s\" nil nil\n(\n",
-                xa_fs_mir_x64_entries(prepped, leaves, xa_fs_build_leaf_set(leaves, {}), None),
+                xa_fs_mir_x64_entries(prepped, leaves, xa_air_sroa_defs_dsts(leaves, {}), None),
                 "))\n"
             ]
         )
@@ -3739,16 +3679,8 @@ def xa_fs_stage_files(outputs, ts, idx, staged):
         if (vecp(r) and al_eq(r[0], sym("ok"))):
             return xa_fs_stage_files(tail(outputs), ts, al_wrap((idx + 1)), cons(cons(tmp, dst), staged))
         else:
-            xa_fs_cleanup_tmps(cons(tmp, xa_fs_fst_list(staged, None)))
+            xa_fs_cleanup_tmps(cons(tmp, xa_ffi_cstr_saved_regs(staged, None)))
             raise RuntimeError(("freestanding: failed staging output " + (dst + (": " + str((r[1] if vecp(r) else r))))))
-
-# Extract list of `car`s from a list of pairs.
-# local
-def xa_fs_fst_list(ps, acc):
-    if (ps is None):
-        return acc
-    else:
-        return xa_fs_fst_list(tail(ps), cons(head(head(ps)), acc))
 
 # Atomically publish all staged `(tmp . dst)` files via `sys-rename`, cleaning up remaining temps on error.
 # local
@@ -3764,7 +3696,7 @@ def xa_fs_publish_staged(staged):
         if (vecp(r) and al_eq(r[0], sym("ok"))):
             return xa_fs_publish_staged(tail(staged))
         else:
-            xa_fs_cleanup_tmps(xa_fs_fst_list(staged, None))
+            xa_fs_cleanup_tmps(xa_ffi_cstr_saved_regs(staged, None))
             raise RuntimeError(("freestanding: failed publishing output " + (dst + (": " + str((r[1] if vecp(r) else r))))))
 
 # Build direct `fn-lbl-map` mapping each leaf raw name to `(list raw nil abi-words)` for both x86-64 and AArch64.
@@ -3785,14 +3717,6 @@ def xa_fs_build_call_set(leaves, is_x64, m):
         return map_put(m, "rt_prim_oob", True)
     else:
         return xa_fs_build_call_set(tail(leaves), is_x64, map_put(m, nth(0, head(leaves)), True))
-
-# Build set of raw leaf names in the module.
-# local
-def xa_fs_build_leaf_set(leaves, m):
-    if (leaves is None):
-        return m
-    else:
-        return xa_fs_build_leaf_set(tail(leaves), map_put(m, nth(0, head(leaves)), True))
 
 # Validate all parsed freestanding options and return normalized configuration vector.
 # local
@@ -3927,20 +3851,12 @@ def xa_fs_compile_backend(lmod, leaves, priv_m, cfg):
         if al_truthy(is_x64)
         else xa_fs_a64_prep_leaves(raw_irs, None)
     )
-    audit_irs = xa_fs_cdr_list(prepped, None)
+    audit_irs = xa_air_opt_par_strip_idx(prepped, None)
     _ma = xa_fs_audit_mir(audit_irs, leaves, isa, call_m, allow_priv, allow_fp, ext_trap_p)
     has_oob = xa_fs_any_oob_p(prepped, is_x64)
     lay_res = xa_fs_layout_leaves(prepped, leaves, isa, leaf_align, priv_m, 0, 0, None, None)
     enc = xa_fs_encode_authoritative(nth(0, lay_res), nth(2, lay_res), isa, leaf_align, has_oob, trap_mode, trap_sym)
     return [prepped, has_oob, nth(1, lay_res), enc]
-
-# Extract list of `cdr`s from a list of pairs in order.
-# local
-def xa_fs_cdr_list(ps, acc):
-    if (ps is None):
-        return reverse(acc)
-    else:
-        return xa_fs_cdr_list(tail(ps), cons(tail(head(ps)), acc))
 
 # Assemble all requested output `(path . bytes)` pairs before any file is written.
 # local
@@ -4155,7 +4071,7 @@ def xa_fs_hl_pre_defs(iv, i, n, m):
             xa_air_v_op_arg1(nth(0, args))
             if (al_equal(op, "l.add") and
                 pairp(dsts) and
-                al_equal(str(xa_air_v_dst_type(head(dsts))), "i64") and
+                al_equal(str(xa_air_v_param_type(head(dsts))), "i64") and
                 pairp(args) and
                 pairp(tail(args)) and
                 al_equal(nth(1, args), [sym("imm-i"), 0]) and
@@ -4386,7 +4302,7 @@ def xa_fs_hl_drop_dups(iv, i, n, km, acc, subst):
             xa_air_v_op_arg1(nth(0, args))
             if (al_equal(op, "l.add") and
                 pairp(dsts) and
-                al_equal(str(xa_air_v_dst_type(head(dsts))), "i64") and
+                al_equal(str(xa_air_v_param_type(head(dsts))), "i64") and
                 pairp(args) and
                 pairp(tail(args)) and
                 al_equal(nth(1, args), [sym("imm-i"), 0]) and
@@ -4597,7 +4513,7 @@ def xa_fs_compile_cli(av):
         if al_truthy(head(vr))
         else raise_err(("freestanding AIR verify failed: " + xa_air_drv_join_errs(nth(1, vr), "")))
     )
-    priv_m = xa_fs_audit_lmod(lmod, isa, xa_fs_build_leaf_set(leaves, {}), allow_priv, allow_fp)
+    priv_m = xa_fs_audit_lmod(lmod, isa, xa_air_sroa_defs_dsts(leaves, {}), allow_priv, allow_fp)
     be = xa_fs_compile_backend(lmod, leaves, priv_m, cfg)
     outs = xa_fs_build_outputs(cfg, structs, leaves, xa_air_mod_funcs(lmod), nth(0, be), nth(1, be), nth(2, be), nth(3, be))
     staged = xa_fs_stage_files(outs, al_sub(xa_xif_sha256_hex(sys_random_bytes(16)), 0, 16), 0, None)

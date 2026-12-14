@@ -977,7 +977,6 @@ function xaAirRtRefsUseParP(refs) {
 }
 
 /** True when any `(orig . alt)` edge in `alts` targets routine `tgt`. */
-// local
 function xaAirRtAltsHasTargetP(alts, tgt) {
   if ((alts === null)) {
     return null;

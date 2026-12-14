@@ -2439,7 +2439,7 @@ fun xalDecodeXao2(raw: String): Any? {
         val lCr = pv[12] - pv[11]
         val uteRaw = bytesU32At(raw, hdr - 4L)
         val ute = if (uteRaw == 4294967295L) null else uteRaw
-        val nsyms = xalCountSymsBin(raw, pv[12], pv[13], 0L)
+        val nsyms = if (pv[last.toInt()] == n) xalCountSymsBin(raw, pv[12], pv[13], 0L) else -1L
         val secLens = listOf(lTb, lGb, lMb, lCb)
         when {
             !((flags and -32L) == 0L) -> {
@@ -3630,9 +3630,10 @@ private fun xalMachoFindSymtab(bs: String, off: Long, rem: Long, n: Long): Any? 
     }
 }
 
-// Extract all external defined (`N_SECT | N_EXT`, non-stab, non-private-ext) symbol names from a Mach-O 64-bit symtab.
-private fun xalMachoCollectExtSyms(bs: String, symoff: Long, i: Long, nsyms: Long, stroff: Long, strlim: Long, n: Long, acc: XalStrList): XalStrList {
-    if (i >= nsyms) {
+// Extract all external defined (`N_SECT | N_EXT`, non-stab, non-private-ext) symbol names from a Mach-O 64-bit symtab,
+// deduplicating `strx` offsets and bounding total extracted bytes to O(N) so hostile overlapping strtab bombs cannot OOM.
+private fun xalMachoCollectExtSyms(bs: String, symoff: Long, i: Long, nsyms: Long, stroff: Long, strlim: Long, n: Long, seen: Map<Long, Boolean>, rem: Long, acc: XalStrList): XalStrList {
+    if (i >= nsyms || rem <= 0L) {
         return acc
     } else {
         val eoff = symoff + (i * 16L)
@@ -3641,23 +3642,40 @@ private fun xalMachoCollectExtSyms(bs: String, symoff: Long, i: Long, nsyms: Lon
         } else {
             val strx = xalU32Le(bs, eoff)
             val ntype = bs[(eoff + 4L).toInt()]
-            if (ntype == 15L && strx > 0L && (stroff + strx) < strlim) {
+            if (ntype == 15L && strx > 0L && !seen.containsKey(strx) && (stroff + strx) < strlim) {
                 val s0 = stroff + strx
                 val nul = bytesFindByteIn(bs, s0, strlim, 0L)
                 val s1 = if (nul >= s0) nul else strlim
-                val nm = sub(bs, s0, s1)
-                return xalMachoCollectExtSyms(
-                    bs,
-                    symoff,
-                    i + 1L,
-                    nsyms,
-                    stroff,
-                    strlim,
-                    n,
-                    if (nm.length > 0L) Pair(nm, acc) else acc
-                )
+                val slen = s1 - s0
+                if (slen <= 0L || slen > rem) {
+                    return xalMachoCollectExtSyms(
+                        bs,
+                        symoff,
+                        i + 1L,
+                        nsyms,
+                        stroff,
+                        strlim,
+                        n,
+                        (seen + (strx to true)),
+                        if (slen > rem) 0L else rem,
+                        acc
+                    )
+                } else {
+                    return xalMachoCollectExtSyms(
+                        bs,
+                        symoff,
+                        i + 1L,
+                        nsyms,
+                        stroff,
+                        strlim,
+                        n,
+                        (seen + (strx to true)),
+                        rem - slen,
+                        Pair(sub(bs, s0, s1), acc)
+                    )
+                }
             } else {
-                return xalMachoCollectExtSyms(bs, symoff, i + 1L, nsyms, stroff, strlim, n, acc)
+                return xalMachoCollectExtSyms(bs, symoff, i + 1L, nsyms, stroff, strlim, n, seen, rem, acc)
             }
         }
     }
@@ -3700,7 +3718,20 @@ private fun xalMachoExtSyms(bs: String): XalStrList {
             }
         }
         return xalDedupSortedStrs(
-            xalSortStrList(xalMachoCollectExtSyms(bs, st[0], 0L, st[1], stroff, strlim, n, null)),
+            xalSortStrList(
+                xalMachoCollectExtSyms(
+                    bs,
+                    st[0],
+                    0L,
+                    st[1],
+                    stroff,
+                    strlim,
+                    n,
+                    emptyMap(),
+                    (n * 2L) + 65536L,
+                    null
+                )
+            ),
             null,
             null
         )

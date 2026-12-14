@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 157 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 149 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -44,15 +44,6 @@ function al_len(v) { // len: nil -> 0n, strings are byte strings (UTF-8 byte cou
 function al_sub(s, i, j) { // sub: byte-string slice. APPROXIMATE: a cut inside a multi-byte character decodes to U+FFFD (JS strings cannot hold raw bytes)
   if (typeof s !== "string") return s.slice(al_idx(i), al_idx(j));
   return new TextDecoder().decode(al_bytes(s).slice(al_idx(i), al_idx(j)));
-}
-
-/** Concatenates a list of strings onto `acc`, for diagnostics with many parts. */
-function xaTrefCatAll(xs, acc) {
-  if ((xs === null)) {
-    return acc;
-  } else {
-    return xaTrefCatAll(tail(xs), (acc + head(xs)));
-  }
 }
 
 /** Tests whether a lowercase effect token is the explicit empty effect set, which the effect normal form drops. */
@@ -129,7 +120,7 @@ function xaTrefEffargP(x) {
   if (symbolp(x)) {
     return xaTrefEfftokP(x);
   } else if (pairp(x)) {
-    return (al_truthy(xaProperListP(x)) ? xaTrefEfflistP(x) : null);
+    return (al_truthy(xaAsmProperListP(x)) ? xaTrefEfflistP(x) : null);
   } else {
     return null;
   }
@@ -172,11 +163,11 @@ function xaTrefStrLtLoop(a, b, i, na, nb) {
 /** Inserts one string into a sorted, duplicate-free list. */
 function xaTrefIns(s, xs, acc) {
   if ((xs === null)) {
-    return xaTrRevOnto(acc, [s]);
+    return xaObjWasmBs(acc, [s]);
   } else if (al_equal(s, head(xs))) {
-    return xaTrRevOnto(acc, xs);
+    return xaObjWasmBs(acc, xs);
   } else if (al_truthy(xaTrefStrLt(s, head(xs)))) {
-    return xaTrRevOnto(acc, cons(s, xs));
+    return xaObjWasmBs(acc, cons(s, xs));
   } else {
     return xaTrefIns(s, tail(xs), cons(head(xs), acc));
   }
@@ -231,17 +222,6 @@ function xaTrefUnion(as, bs) {
 /** Tests whether two normal-form sets are equal. */
 function xaTrefSetEqP(as, bs) {
   return al_equal(formatSexp(as), formatSexp(bs));
-}
-
-/** The clause a definition or `fn` type takes for a normal-form set: `!pure`, one capability symbol, or a list. */
-function xaTrefRender(set_2) {
-  if ((set_2 === null)) {
-    return sym("!pure");
-  } else if ((tail(set_2) === null)) {
-    return stringToSymbol(head(set_2));
-  } else {
-    return xaTrSyms(set_2, null);
-  }
 }
 
 /** Display text of a normal-form set for diagnostics: `!pure`, `!fs` or `(!fs !io)`. */
@@ -406,9 +386,9 @@ function xaTrefOccLoop(stk, eps, acc) {
       (al_truthy(xaTrefCovHeadP(head(ty))) ||
         al_truthy(xaTrefStrsP(ty)) ||
         al_truthy(xaTrefEfflistP(ty))))) {
-      return xaTrefOccLoop(xaTrefOccPush(ty, pol, rem), eps, acc);
+      return xaTrefOccLoop(xaFfiPushEnvExprs(ty, pol, rem), eps, acc);
     } else if (pairp(ty)) {
-      return xaTrefOccLoop(xaTrefOccPush(tail(ty), pol, xaTrefOccPush(tail(ty), al_bool((!al_truthy(pol))), rem)), eps, acc);
+      return xaTrefOccLoop(xaFfiPushEnvExprs(tail(ty), pol, xaFfiPushEnvExprs(tail(ty), al_bool((!al_truthy(pol))), rem)), eps, acc);
     } else {
       return xaTrefOccLoop(rem, eps, acc);
     }
@@ -462,18 +442,11 @@ function xaTrefCovHeadP(h) {
 function xaTrefOccFn(ty, pol, rem) {
   const args = nth(1n, ty);
   const tail_2 = tail(tail(ty));
-  return xaTrefOccPush((al_truthy(xaProperListP(args)) ? args : [args]), al_bool((!al_truthy(pol))), xaTrefOccPush(tail_2, pol, rem));
-}
-
-/** Pushes every element of a list at one polarity. */
-function xaTrefOccPush(xs, pol, rem) {
-  if ((xs === null)) {
-    return rem;
-  } else if (pairp(xs)) {
-    return xaTrefOccPush(tail(xs), pol, cons(cons(head(xs), pol), rem));
-  } else {
-    return cons(cons(xs, pol), rem);
-  }
+  return xaFfiPushEnvExprs(
+    (al_truthy(xaAsmProperListP(args)) ? args : [args]),
+    al_bool((!al_truthy(pol))),
+    xaFfiPushEnvExprs(tail_2, pol, rem)
+  );
 }
 
 /** Seeds the polarity walk with each method: its clause and result positive, its parameters negative. */
@@ -484,17 +457,8 @@ function xaTrefOccSeed(recs, acc) {
     const r = head(recs);
     return xaTrefOccSeed(tail(recs), cons(
       cons(nth(4n, r), true),
-      cons(cons(nth(3n, r), true), xaTrefOccPush(xaTrefPtys(nth(2n, r), null), null, acc))
+      cons(cons(nth(3n, r), true), xaFfiPushEnvExprs(xaTrmpPairTys(nth(2n, r), null), null, acc))
     ));
-  }
-}
-
-/** Declared types of a parsed parameter list `((name . type) ...)`. */
-function xaTrefPtys(ps, acc) {
-  if ((pairp(ps) === null)) {
-    return reverse(acc);
-  } else {
-    return xaTrefPtys(tail(ps), cons(tail(head(ps)), acc));
   }
 }
 
@@ -534,7 +498,7 @@ function xaTrefChkRecs(recs, eps, tdisp) {
   } else {
     const r = head(recs);
     const _c = xaTrefChkClause(nth(4n, r), eps, nth(1n, r), tdisp);
-    const _s = xaTrefChkSigVars([xaTrefPtys(nth(2n, r), null), nth(3n, r)], eps, nth(1n, r), tdisp);
+    const _s = xaTrefChkSigVars([xaTrmpPairTys(nth(2n, r), null), nth(3n, r)], eps, nth(1n, r), tdisp);
     return xaTrefChkRecs(tail(recs), eps, tdisp);
   }
 }
@@ -585,7 +549,7 @@ function xaTrefSubst(x, sigma) {
   } else if (symbolp(x)) {
     const h = xaAvlGet(stringDowncase(al_str(x)), sigma);
     if ((al_truthy(h) && al_truthy(xaSymBangP(x)))) {
-      return xaTrefRender(tail(h));
+      return xaTrStubCaps(tail(h));
     } else {
       return x;
     }
@@ -594,10 +558,10 @@ function xaTrefSubst(x, sigma) {
       (!(head(x) === null)) &&
       al_equal(stringDowncase(al_str(head(x))), "quote"))) {
       return x;
-    } else if ((al_truthy(xaProperListP(x)) &&
+    } else if ((al_truthy(xaAsmProperListP(x)) &&
       al_truthy(xaTrefEfflistP(x)) &&
       al_truthy(xaTrefMentionsP(x, sigma)))) {
-      return xaTrefRender(xaTrefNorm(x, sigma));
+      return xaTrStubCaps(xaTrefNorm(x, sigma));
     } else if ((symbolp(head(x)) &&
       (!(head(x) === null)) &&
       al_equal(stringDowncase(al_str(head(x))), "lambda"))) {
@@ -618,7 +582,7 @@ function xaTrefSubstElems(xs, sigma, acc) {
   if (pairp(xs)) {
     return xaTrefSubstElems(tail(xs), sigma, cons(xaTrefSubst1(head(xs), sigma), acc));
   } else {
-    return xaTrRevOnto(acc, xs);
+    return xaObjWasmBs(acc, xs);
   }
 }
 
@@ -630,13 +594,13 @@ function xaTrefPureSymP(x) {
 /** Removes a `!pure` clause written right after `-> R` in a lambda form (left there by substituting a pure set). */
 function xaTrefDropPureClause(xs, acc) {
   if ((pairp(xs) === null)) {
-    return xaTrRevOnto(acc, xs);
+    return xaObjWasmBs(acc, xs);
   } else if ((symbolp(head(xs)) &&
     al_equal(al_str(head(xs)), "->") &&
     pairp(tail(xs)) &&
     pairp(tail(tail(xs))) &&
     al_truthy(xaTrefPureSymP(nth(2n, xs))))) {
-    return xaTrRevOnto(acc, cons(head(xs), cons(nth(1n, xs), tail(tail(tail(xs))))));
+    return xaObjWasmBs(acc, cons(head(xs), cons(nth(1n, xs), tail(tail(tail(xs))))));
   } else {
     return xaTrefDropPureClause(tail(xs), cons(head(xs), acc));
   }
@@ -679,7 +643,7 @@ function xaTrefPutNth(xs, i, v, acc) {
   if ((pairp(xs) === null)) {
     return reverse(acc);
   } else if (al_equal(i, 0n)) {
-    return xaTrRevOnto(acc, cons(v, tail(xs)));
+    return xaObjWasmBs(acc, cons(v, tail(xs)));
   } else {
     return xaTrefPutNth(tail(xs), (i - 1n), v, cons(head(xs), acc));
   }
@@ -713,7 +677,7 @@ function xaTrefSigTail(tl, sigma) {
   } else {
     const sig = xaSplitDefunSig(tail(tl));
     const set_2 = (al_truthy(nth(2n, sig)) ? xaTrefNorm(nth(3n, sig), sigma) : null);
-    const rest = ((set_2 === null) ? nth(4n, sig) : cons(xaTrefRender(set_2), nth(4n, sig)));
+    const rest = ((set_2 === null) ? nth(4n, sig) : cons(xaTrStubCaps(set_2), nth(4n, sig)));
     return cons(
       xaTrefSubst(head(tl), sigma),
       (al_truthy(head(sig)) ? cons(sym("->"), cons(xaTrefSubst(nth(1n, sig), sigma), rest)) : rest)
@@ -989,17 +953,8 @@ function xaTrefImplEff(f, trec, tdisp, tydisp, pimpl, ieps, wcs, ctx) {
 function xaTrefPimplHps(hps, ieps, wcs) {
   return xaAppendFast(
     hps,
-    xaAppendFast(xaTrefSymList(ieps, null), (pairp(wcs) ? cons(sym(":where"), wcs) : null))
+    xaAppendFast(xaMacStrsToSyms(ieps, null), (pairp(wcs) ? cons(sym(":where"), wcs) : null))
   );
-}
-
-/** Symbols of a list of strings. */
-function xaTrefSymList(xs, acc) {
-  if ((xs === null)) {
-    return reverse(acc);
-  } else {
-    return xaTrefSymList(tail(xs), cons(stringToSymbol(head(xs)), acc));
-  }
 }
 
 /**
@@ -1188,23 +1143,26 @@ function xaTrefChkPositions(teps, vars, inst, sets, det, tdisp, tys, fname) {
     if (al_truthy(xaTrefVarOkP(var_, eff, req))) {
       return xaTrefChkPositions(tail(teps), (pairp(vars) ? tail(vars) : null), (pairp(inst) ? tail(inst) : null), tail(sets), det, tdisp, tys, fname);
     } else {
-      throw new Error(xaTrefCatAll([
-  "Type error: impl ",
-  tdisp,
-  " for ",
-  ((tail(tys) === null) ? xaTrTyShow(head(tys)) : xaTrmpTupleShow(tys)),
-  " has effects ",
-  xaTrefShow(eff),
-  " incompatible with ",
-  xaTrefShow(req),
-  " required by ",
-  fname,
-  " (",
-  xaTrefVarWord(var_),
-  " effect parameter ",
-  head(teps),
-  ")"
-], ""));
+      throw new Error(xaFfiJoinStrs(
+  [
+    "Type error: impl ",
+    tdisp,
+    " for ",
+    ((tail(tys) === null) ? xaTrTyShow(head(tys)) : xaTrmpTupleShow(tys)),
+    " has effects ",
+    xaTrefShow(eff),
+    " incompatible with ",
+    xaTrefShow(req),
+    " required by ",
+    fname,
+    " (",
+    xaTrefVarWord(var_),
+    " effect parameter ",
+    head(teps),
+    ")"
+  ],
+  ""
+));
     }
   }
 }
@@ -1242,27 +1200,30 @@ function xaTrefSubstBody(x, sigma) {
     return x;
   } else if (al_truthy(xaTrdynHeadP(x, "quote"))) {
     return x;
-  } else if ((al_truthy(xaTrdynHeadP(x, "pack-dyn")) && pairp(tail(x)) && al_truthy(xaProperListP(x)))) {
+  } else if ((al_truthy(xaTrdynHeadP(x, "pack-dyn")) && pairp(tail(x)) && al_truthy(xaAsmProperListP(x)))) {
     return cons(
       head(x),
       cons(xaTrefSubst(nth(1n, x), sigma), xaTrefSubstBodyElems(tail(tail(x)), sigma, null))
     );
-  } else if ((al_truthy(xaTrdynHeadP(x, "lambda")) && pairp(tail(x)) && al_truthy(xaProperListP(x)))) {
+  } else if ((al_truthy(xaTrdynHeadP(x, "lambda")) && pairp(tail(x)) && al_truthy(xaAsmProperListP(x)))) {
     const body = nth(4n, xaParseLambdaHdr(tail(x)));
     const nh = (xaListLen(x) - xaListLen(body));
-    return xaTrefDropPureClause(xaAppendFast(xaTrefSubst(xaTrefTake(x, nh, null), sigma), xaTrefSubstBodyElems(body, sigma, null)), null);
+    return xaTrefDropPureClause(xaAppendFast(
+      xaTrefSubst(xaListHeadNAcc(x, nh, null), sigma),
+      xaTrefSubstBodyElems(body, sigma, null)
+    ), null);
   } else if (((al_truthy(xaTrdynHeadP(x, "let")) ||
       al_truthy(xaTrdynHeadP(x, "let*")) ||
       al_truthy(xaTrdynHeadP(x, "par-let"))) &&
     pairp(tail(x)) &&
-    al_truthy(xaProperListP(nth(1n, x))))) {
+    al_truthy(xaAsmProperListP(nth(1n, x))))) {
     return cons(
       head(x),
       cons(xaTrefSubstBnds(nth(1n, x), sigma, null), xaTrefSubstBodyElems(tail(tail(x)), sigma, null))
     );
   } else if (((al_truthy(xaTrdynHeadP(x, "bind")) || al_truthy(xaTrdynHeadP(x, "mv-let"))) &&
     pairp(tail(x)) &&
-    al_truthy(xaProperListP(nth(1n, x))))) {
+    al_truthy(xaAsmProperListP(nth(1n, x))))) {
     return cons(
       head(x),
       cons(xaTrefSubstParams(nth(1n, x), sigma, null), xaTrefSubstBodyElems(tail(tail(x)), sigma, null))
@@ -1330,15 +1291,6 @@ function xaTrefSubstBnds(bs, sigma, acc) {
   }
 }
 
-/** The first `n` elements of a list. */
-function xaTrefTake(xs, n, acc) {
-  if (((n <= 0n) || (pairp(xs) === null))) {
-    return reverse(acc);
-  } else {
-    return xaTrefTake(tail(xs), (n - 1n), cons(head(xs), acc));
-  }
-}
-
 /**
  * Effect sets the in-scope constraint of the current template gives an effect-parameterized trait at a tuple
  * (rule 14), or `'none` when no constraint of the template matches it.
@@ -1348,7 +1300,7 @@ function xaTrefScopeSets(tlow, tuple_2, tps, ctx) {
   if ((g === null)) {
     return sym("none");
   } else {
-    const keys = xaTrefTyKeys(tuple_2, null);
+    const keys = xaTrmpKeys(tuple_2, null);
     const econs = xaNthSafe(14n, tail(g));
     const r = xaTrefFindEcon(tlow, keys, econs);
     if (al_eq(r, sym("none"))) {
@@ -1359,20 +1311,11 @@ function xaTrefScopeSets(tlow, tuple_2, tps, ctx) {
   }
 }
 
-/** Structural keys of a type list. */
-function xaTrefTyKeys(tys, acc) {
-  if ((pairp(tys) === null)) {
-    return reverse(acc);
-  } else {
-    return xaTrefTyKeys(tail(tys), cons(xaTrTyKey(head(tys)), acc));
-  }
-}
-
 /** Sets of the first constraint of a list naming `tlow` at the type keys `keys`, or `'none`. */
 function xaTrefFindEcon(tlow, keys, econs) {
   if ((econs === null)) {
     return sym("none");
-  } else if ((al_equal(head(head(econs)), tlow) && al_equal(keys, xaTrefTyKeys(nth(1n, head(econs)), null)))) {
+  } else if ((al_equal(head(head(econs)), tlow) && al_equal(keys, xaTrmpKeys(nth(1n, head(econs)), null)))) {
     return nth(2n, head(econs));
   } else {
     return xaTrefFindEcon(tlow, keys, tail(econs));
@@ -1408,7 +1351,7 @@ function xaTrefWrapCharge(effs, form) {
   if ((effs === null)) {
     return form;
   } else {
-    const fty = [sym("fn"), null, sym("i64"), xaTrefRender(effs)];
+    const fty = [sym("fn"), null, sym("i64"), xaTrStubCaps(effs)];
     const lam = [sym("lambda"), null, sym("->"), sym("i64"), [sym("error"), "unreachable effect charge"]];
     return [
       sym("progn"),
@@ -1508,7 +1451,7 @@ function xaTrefStubFn(tlow, m, ptys, rty, effs, tps, st) {
         : cons(stringToSymbol(name), xaAppendFast(tvs, evs))
     );
     const body = [[sym("error"), ("unreachable trait method stub " + m)]];
-    const tail_2 = ((effs === null) ? body : cons(xaTrefRender(effs), body));
+    const tail_2 = ((effs === null) ? body : cons(xaTrStubCaps(effs), body));
     const f = cons(
       sym("defun-local"),
       cons(hdr, cons(xaTrStubParams(ptys, 0n, null), cons(sym("->"), cons(rty, tail_2))))
@@ -1721,7 +1664,7 @@ function xaTrefValidTraitSlotP(m) {
     return (
       pairp(s)
         ? (
-          al_truthy(xaProperListP(s))
+          al_truthy(xaAsmProperListP(s))
             ? (
               al_equal(xaListLen(s), 3n)
                 ? (
@@ -1785,7 +1728,7 @@ function xaTrefMetaEargP(e, eps) {
     return xaStrInListP(e, eps);
   } else {
     return (
-      al_truthy(xaProperListP(e))
+      al_truthy(xaAsmProperListP(e))
         ? (
           al_truthy(xaTrefSetOkP(e, eps))
             ? ((xaStrInListP("!pure", e) === null) ? xaTrefSetEqP(e, xaTrefNorm(e, null)) : null)
@@ -1814,7 +1757,7 @@ function xaTrefMetaWconP(c, eps, ivs) {
   return (
     pairp(c)
       ? (
-        al_truthy(xaProperListP(c))
+        al_truthy(xaAsmProperListP(c))
           ? (
             al_truthy(xaTrmpMetaNameP(head(c)))
               ? (
@@ -1914,13 +1857,13 @@ function xaTrefValidImplSlotP(m, ivs) {
     return (
       pairp(s)
         ? (
-          al_truthy(xaProperListP(s))
+          al_truthy(xaAsmProperListP(s))
             ? (
               al_equal(xaListLen(s), 4n)
                 ? (
                   al_truthy(xaTrefEffKwP(head(s)))
                     ? (
-                      al_truthy(xaProperListP(nth(1n, s)))
+                      al_truthy(xaAsmProperListP(nth(1n, s)))
                         ? (
                           al_truthy(xaTrefMetaEpsP(nth(1n, s), null))
                             ? (
@@ -1928,11 +1871,11 @@ function xaTrefValidImplSlotP(m, ivs) {
                                 ? (
                                   (pairp(nth(1n, s)) || pairp(nth(2n, s)))
                                     ? (
-                                      al_truthy(xaProperListP(nth(2n, s)))
+                                      al_truthy(xaAsmProperListP(nth(2n, s)))
                                         ? (
                                           al_truthy(xaTrefMetaEargsP(nth(2n, s), nth(1n, s)))
                                             ? (
-                                              al_truthy(xaProperListP(nth(3n, s)))
+                                              al_truthy(xaAsmProperListP(nth(3n, s)))
                                                 ? (
                                                   al_truthy(xaTrefMetaWconsP(nth(3n, s), nth(1n, s), ivs))
                                                     ? xaTrefMetaDetP(nth(1n, s), nth(3n, s))
@@ -2122,15 +2065,18 @@ function xaTrefSuperEffs(es, eps, disp, ctx, acc) {
       const srec = xaTrmpTrec(slow, ctx);
       const _n = (
         (xaListLen(effs) > xaListLen(xaTrefTrecEps(srec)))
-          ? (() => { throw new Error(xaTrefCatAll([
-            "Trait error: supertrait ",
-            slow,
-            " of trait ",
-            stringDowncase(disp),
-            " gives more effect arguments than trait ",
-            slow,
-            " declares"
-          ], "")); })()
+          ? (() => { throw new Error(xaFfiJoinStrs(
+            [
+              "Trait error: supertrait ",
+              slow,
+              " of trait ",
+              stringDowncase(disp),
+              " gives more effect arguments than trait ",
+              slow,
+              " declares"
+            ],
+            ""
+          )); })()
           : true
       );
       const _v = xaTrefChkSuperArgs(effs, eps, disp);
@@ -2224,11 +2170,11 @@ function xaTrefSuperScope(tlow, keys, econs, all, ctx) {
   } else {
     const w = head(econs);
     const trec = xaTrmpTrec(head(w), ctx);
-    const hit = ((trec === null) ? null : xaTrefAssocStr(tlow, xaTrefTrecSeffs(trec)));
+    const hit = ((trec === null) ? null : xaAirH2lTrapFind(tlow, xaTrefTrecSeffs(trec)));
     const srec = (al_truthy(hit) ? xaTrmpTrec(tlow, ctx) : null);
     const ok = (
       al_truthy(hit)
-        ? (al_truthy(srec) ? al_equal(keys, xaTrefTyKeys(nth(1n, w), null)) : null)
+        ? (al_truthy(srec) ? al_equal(keys, xaTrmpKeys(nth(1n, w), null)) : null)
         : null
     );
     if (al_truthy(ok)) {
@@ -2237,17 +2183,6 @@ function xaTrefSuperScope(tlow, keys, econs, all, ctx) {
     } else {
       return xaTrefSuperScope(tlow, keys, tail(econs), all, ctx);
     }
-  }
-}
-
-/** `(name . data)` entry of an alist keyed by strings, or nil. */
-function xaTrefAssocStr(k, xs) {
-  if ((xs === null)) {
-    return null;
-  } else if (al_equal(head(head(xs)), k)) {
-    return head(xs);
-  } else {
-    return xaTrefAssocStr(k, tail(xs));
   }
 }
 

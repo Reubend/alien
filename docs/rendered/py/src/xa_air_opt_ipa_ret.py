@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 231 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 227 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -339,15 +339,6 @@ def xa_air_ipa_inc1(ks, inc, entry, acc):
             else acc
         ))
 
-# Index of parameter `nm` in `ps`, or -1.
-def xa_air_ipa_param_idx(ps, nm, j: int):
-    if (ps is None):
-        return -1
-    elif al_equal(xa_air_v_param_name(head(ps)), nm):
-        return j
-    else:
-        return xa_air_ipa_param_idx(tail(ps), nm, al_wrap((j + 1)))
-
 # Defining instruction of variable `nm` under value table `vt` (nil for a parameter or an unknown name).
 def xa_air_ipa_def_inst(nm, vt, blocks):
     ve = vt.get(nm)
@@ -375,7 +366,7 @@ def xa_air_ipa_resolve(op, vt, blocks, inc1, fuel: int):
         if al_equal(dop, "param"):
             blk = al_vec_ref(blocks, nth(3, ve))
             args = inc1.get(xa_air_blk_name(blk))
-            j = (-1 if (args is None) else xa_air_ipa_param_idx(xa_air_blk_params(blk), nm, 0))
+            j = (-1 if (args is None) else xa_air_opt_sf_param_pos(xa_air_blk_params(blk), nm, 0))
             if ((j < 0) or (j >= xa_list_len(args))):
                 return op
             else:
@@ -1031,13 +1022,6 @@ def xa_air_ipa_clone_join(blk, role, tys, vt, taken):
         nth(2, jp)
     )
 
-# Map of the blocks of `xs` (`(b ...)` records) by block index.
-def xa_air_ipa_by_blk(xs, acc):
-    if (xs is None):
-        return acc
-    else:
-        return xa_air_ipa_by_blk(tail(xs), map_put(acc, nth(0, head(xs)), head(xs)))
-
 # Rewrites every block of `fn` from `b` for its clone: sites (`sm`), return joins (`joins`) and forwarding tail calls
 # (`fwm`, retargeted through `names`). Returns the block list (reversed in `acc`).
 def xa_air_ipa_clone_blks(blocks, b: int, nb: int, fn, sp, lc, sm, fwm, names, tys, taken, acc):
@@ -1074,7 +1058,7 @@ def xa_air_ipa_clone_blks(blocks, b: int, nb: int, fn, sp, lc, sm, fwm, names, t
 def xa_air_ipa_ret_clone(fn, new_name, sp, lc, names, caller_attrs):
     blocks = xa_air_fn_blocks(fn)
     tys = xa_air_ipa_spec_rets(sp)
-    nblks = xa_air_ipa_clone_blks(blocks, 0, al_len(blocks), fn, sp, lc, xa_air_ipa_by_blk(nth(0, lc), {}), xa_air_ipa_by_blk(nth(1, lc), {}), names, tys, {}, None)
+    nblks = xa_air_ipa_clone_blks(blocks, 0, al_len(blocks), fn, sp, lc, xa_obj_x64_sym_map(nth(0, lc), {}), xa_obj_x64_sym_map(nth(1, lc), {}), names, tys, {}, None)
     nattrs = xa_air_ipa_clone_attrs(xa_air_fn_attrs(fn), caller_attrs, xa_air_ipa_origin_name(fn))
     return xa_air_opt_rebuild_fn(
         xa_air_mk_fn(
@@ -1697,10 +1681,10 @@ def xa_air_sroa_tt_imm(op):
 # Value of operand `op` during a thread walk: its binding in `env` (an operand, `(cst imm)` for a skipped `h.const`, or
 # 'true / 'false for a decided test), then the `h.const` immediate `cvm` records for a variable, else the operand.
 def xa_air_sroa_tt_val(op, env, cvm):
-    nm = xa_air_sroa_vname(op)
+    nm = xa_ffi_cstr_op_var(op)
     v0 = (env.get(nm) if ((not (nm is None)) and (nm in env)) else op)
     v = (nth(1, v0) if (pairp(v0) and al_eq(head(v0), sym("cst"))) else v0)
-    vn = (None if symbolp(v) else xa_air_sroa_vname(v))
+    vn = (None if symbolp(v) else xa_ffi_cstr_op_var(v))
     if ((not (vn is None)) and (vn in cvm)):
         return cvm.get(vn)
     else:
@@ -1752,7 +1736,7 @@ def xa_air_sroa_tt_args(args, env, acc):
         return reverse(acc)
     else:
         a = head(args)
-        nm = xa_air_sroa_vname(a)
+        nm = xa_ffi_cstr_op_var(a)
         v = (env.get(nm) if ((not (nm is None)) and (nm in env)) else a)
         return xa_air_sroa_tt_args(tail(args), env, cons((a if (symbolp(v) or al_eq(head(v), sym("cst"))) else v), acc))
 
@@ -1767,13 +1751,6 @@ def xa_air_sroa_tt_next(term, env):
         return [nth(1, e), xa_air_sroa_tt_args(nth(2, e), env, None), al_bool((not al_equal(op, "jump")))]
     else:
         return None
-
-# Binds block parameters to the walk values of their edge arguments.
-def xa_air_sroa_tt_bind(ps, args, env):
-    if ((ps is None) or (args is None)):
-        return env
-    else:
-        return xa_air_sroa_tt_bind(tail(ps), tail(args), map_put(env, xa_air_v_param_name(head(ps)), head(args)))
 
 # Follows the edge into block `name` carrying `args` (`cx` = `(blocks blkidx inc badt cvm)`). The first block (the
 # join) may have any number of predecessors; each later one is skipped only when the previous block is its sole
@@ -1795,7 +1772,7 @@ def xa_air_sroa_tt_walk(name, args, env, cx, steps: int, decided, region):
     else:
         single = (first if al_truthy(first) else al_bool(al_num_eq(xa_list_len((nth(2, cx)).get(name)), 1)))
         insts = xa_air_blk_insts(blk)
-        env1 = xa_air_sroa_tt_bind(xa_air_blk_params(blk), args, env)
+        env1 = xa_air_r2j_bind_params(xa_air_blk_params(blk), args, env)
         env2 = (xa_air_sroa_tt_insts(insts, 0, al_len(insts), env1, nth(4, cx)) if al_truthy(single) else None)
         nx = (None if (env2 is None) else xa_air_sroa_tt_next(xa_air_blk_term(blk), env2))
         if (not (nx is None)):
@@ -1990,8 +1967,8 @@ def xa_air_sroa_f1_params(ps, args, j: int, bname, acc):
         ok = (
             al_bool(((nth(2, p) if (pairp(tail(p)) and pairp(tail(tail(p)))) else None) is None)) and
             (
-                al_bool((not (xa_air_sroa_vname(a) is None))) and
-                al_bool((not al_equal(xa_air_sroa_vname(a), xa_air_v_param_name(p))))
+                al_bool((not (xa_ffi_cstr_op_var(a) is None))) and
+                al_bool((not al_equal(xa_ffi_cstr_op_var(a), xa_air_v_param_name(p))))
             )
         )
         return xa_air_sroa_f1_params(tail(ps), tail(args), al_wrap((j + 1)), bname, (
@@ -2024,7 +2001,7 @@ def xa_air_sroa_f1_plan(blocks, b: int, nb: int, inc, badt, acc):
 # Final operand of the substitution chain from `op` (at most `fuel` steps), or nil when the chain does not end within
 # them (a cycle).
 def xa_air_sroa_f1_final(op, subst, fuel: int):
-    nm = xa_air_sroa_vname(op)
+    nm = xa_ffi_cstr_op_var(op)
     rep = (None if (nm is None) else subst.get(nm))
     if (rep is None):
         return op
@@ -2636,7 +2613,6 @@ def xa_air_opt_ll_clone_blks(cblocks: list[Any], b: int, nb: int, vren, bren, po
         return xa_air_opt_ll_clone_blks(cblocks, al_wrap((b + 1)), nb, vren, bren, post_name, call_src, cons(nblk, acc))
 
 # Copies instructions `insts[i..end)` into a fresh vector.
-# local
 def xa_air_opt_ll_vec_slice(insts: list[Any], i: int, end: int, acc):
     if (i >= end):
         return xa_air_list_to_vec(reverse(acc))
@@ -2731,7 +2707,7 @@ def xa_air_opt_ll_find_inst(insts: list[Any], i: int, n: int, b: int, caller_nm,
                 al_truthy(xa_air_opt_ll_eff_ok_p(cfn, ceff)) and
                 (al_wrap((nb + al_wrap((al_len(cblks) + 1)))) <= max_nb) and
                 al_truthy(xa_air_opt_h_inline_dsts_match_p(ds, xa_air_fn_rets(cfn))) and
-                al_truthy(xa_air_opt_ll_params_ok_p([[xa_air_v_dst_name(head(ds)), xa_air_v_dst_type(head(ds)), xa_air_inst_facts(ins)]])) and
+                al_truthy(xa_air_opt_ll_params_ok_p([[xa_air_v_dst_name(head(ds)), xa_air_v_param_type(head(ds)), xa_air_inst_facts(ins)]])) and
                 al_truthy(xa_air_opt_ll_args_ok_p(tail(as_), xa_air_fn_params(cfn), valtbl, blocks)) and
                 al_truthy(xa_air_r19ll_rets_cover_p(cfn, cblks, tail(as_), valtbl, blocks, xa_air_inst_facts(ins)))):
                 return [sym("call"), b, i, cfn, tail(cent)]
@@ -2761,7 +2737,7 @@ def xa_air_opt_ll_splice_blks(blocks: list[Any], i: int, nb: int, b: int, new_b,
     if (i >= nb):
         return xa_air_list_to_vec(reverse(acc))
     elif al_num_eq(i, b):
-        return xa_air_opt_ll_splice_blks(blocks, al_wrap((i + 1)), nb, b, new_b, extra, xa_air_opt_bw_rev_onto(extra, cons(new_b, acc)))
+        return xa_air_opt_ll_splice_blks(blocks, al_wrap((i + 1)), nb, b, new_b, extra, xa_obj_wasm_bs(extra, cons(new_b, acc)))
     else:
         return xa_air_opt_ll_splice_blks(blocks, al_wrap((i + 1)), nb, b, new_b, extra, cons(al_vec_ref(blocks, i), acc))
 
@@ -2803,9 +2779,9 @@ def xa_air_opt_ll_apply_pub(fn, hit):
         d0 = head(xa_air_inst_dsts(ins))
         dfacts = xa_air_inst_facts(ins)
         pdef = (
-            [xa_air_v_dst_name(d0), xa_air_v_dst_type(d0)]
+            [xa_air_v_dst_name(d0), xa_air_v_param_type(d0)]
             if (dfacts is None)
-            else [xa_air_v_dst_name(d0), xa_air_v_dst_type(d0), dfacts]
+            else [xa_air_v_dst_name(d0), xa_air_v_param_type(d0), dfacts]
         )
         pa = xa_air_opt_ll_prep_args(tail(xa_air_inst_args(ins)), xa_air_fn_params(cfn), pfx, 0, csrc, None, None)
         pre0 = xa_air_opt_ll_vec_slice(insts, 0, k, None)
@@ -2925,7 +2901,7 @@ def xa_air_opt_l_guard_def_p(ins, name, op, ty):
             (
                 al_equal(xa_air_v_dst_name(head(ds)), name) and
                 (
-                    al_equal(xa_air_v_dst_type(head(ds)), ty) and
+                    al_equal(xa_air_v_param_type(head(ds)), ty) and
                     (
                         al_equal(xa_air_inst_op(ins), op) and
                         (al_bool((xa_air_inst_facts(ins) is None)) and al_bool((xa_air_inst_attrs(ins) is None)))
@@ -2990,7 +2966,7 @@ def xa_air_opt_l_pair_first_rewrite(b, p, pi, pn, pa, n, s, si, st, blocks, blki
         )(xa_air_v_op_arg1(head(pa))))):
         src = xa_air_term_src(st)
         si1 = [nil_test]
-        pi1 = xa_air_list_to_vec(reverse(xa_air_opt_vec_to_rev_list(si, 0, sn, xa_air_opt_vec_to_rev_list(pi, 0, al_wrap((pn - 1)), None))))
+        pi1 = xa_air_list_to_vec(reverse(xa_air_l_small_vec_push(si, 0, sn, xa_air_l_small_vec_push(pi, 0, al_wrap((pn - 1)), None))))
         pt1 = xa_air_mk_term("br", [head(sa), nth(1, sa), nth(2, pa)], src, None)
         st1 = xa_air_mk_term("br", [head(pa), nth(1, pa), err], src, None)
         p1 = xa_air_mk_blk(b, xa_air_blk_name(p), xa_air_blk_params(p), pi1, pt1, xa_air_blk_attrs(p))
@@ -3678,7 +3654,6 @@ def xa_air_opt_sb_collect_defs(bids, blocks: list[Any], acc):
         return xa_air_opt_sb_collect_defs(tail(bids), blocks, xa_air_opt_sb_add_is(insts, 0, al_len(insts), a1))
 
 # Adds param/dst names in `ps` to set `acc`.
-# local
 def xa_air_opt_sb_add_ps(ps, acc):
     if (ps is None):
         return acc
@@ -4113,7 +4088,7 @@ def xa_air_opt_sb_pick_hot(j: int, p0, b_rng: int, b_chk: int, chkm, rng_info, b
     fref = nth(3, lm)
     bval = nth(4, lm)
     sbids = ([j, b_rng, b_chk, b_load] if (b_rng >= 0) else [j, b_chk, b_load])
-    spine_m = xa_air_opt_sb_list_set(sbids, {})
+    spine_m = xa_obj_x64_str_set(sbids, {})
     def_set = xa_air_opt_sb_collect_defs(sbids, blocks, {})
     rf = xa_air_opt_sb_arm_ok(fref, j, p0, bval, def_set, blocks, blkidx)
     rt = (
@@ -4127,14 +4102,6 @@ def xa_air_opt_sb_pick_hot(j: int, p0, b_rng: int, b_chk: int, chkm, rng_info, b
         return [j, p0, s_nm, rng_info, b_load, k_val, True, tref, rt, bval, spine_m]
     else:
         return None
-
-# Builds a membership map from integer list `xs`.
-# local
-def xa_air_opt_sb_list_set(xs, acc):
-    if (xs is None):
-        return acc
-    else:
-        return xa_air_opt_sb_list_set(tail(xs), map_put(acc, head(xs), True))
 
 # True when `hot-ref` is a clean bypass target (reads zero SSA defs from `def-set`); returns `hot-tgt` or nil.
 # local
@@ -4341,7 +4308,6 @@ def xa_air_opt_sb_mk_bypass(ed, idx: int, plan, pfx):
         return cons(b0_nm, [blk0, blk1, fb_blk])
 
 # True when operand list `eas` references `vn`.
-# local
 def xa_air_opt_sb_hot_args_uses_p(eas, vn):
     if (eas is None):
         return None
@@ -4432,7 +4398,7 @@ def xa_air_opt_sb_emit_blks(blocks: list[Any], b: int, nb: int, redir_m, blks_m,
             xa_air_blk_attrs(blk)
         )
         extra = blks_m.get(b)
-        acc1 = (cons(nblk, acc) if (extra is None) else xa_air_opt_bw_rev_onto(extra, cons(nblk, acc)))
+        acc1 = (cons(nblk, acc) if (extra is None) else xa_obj_wasm_bs(extra, cons(nblk, acc)))
         return xa_air_opt_sb_emit_blks(blocks, al_wrap((b + 1)), nb, redir_m, blks_m, acc1)
 
 # Tries each RPO block not in `done-j` as a bypassable string-byte join; returns `(updated-fn . jname)` or nil.

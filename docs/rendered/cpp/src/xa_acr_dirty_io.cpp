@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 23 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 21 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -158,13 +158,6 @@ template <> struct std::hash<AlVal> {
   }
 };
 
-struct AlPair {
-  AlVal head;
-  AlVal tail;
-  template <typename A, typename B>
-  operator std::pair<A, B>() const { return {static_cast<A>(head), static_cast<B>(tail)}; }
-};
-
 inline AlSym al_sym(std::string s) { return AlSym{std::move(s)}; }
 template <typename... Args> inline AlVal sexp(Args&&...) { return {}; }
 template <typename T> using al_list_decay_t = std::conditional_t<std::is_same_v<std::decay_t<T>, const char*>, std::string, std::decay_t<T>>;
@@ -175,74 +168,16 @@ template <typename... Args> inline auto al_list(Args&&... xs) {  // same-typed e
   if constexpr (std::is_void_v<E>) { ((void)xs, ...); return AlVal{}; }
   else return std::vector<E>{E(std::forward<Args>(xs))...};
 }
-template <typename T> inline bool al_is_null(const T& x) {
-  using D = std::decay_t<T>;
-  if constexpr (std::is_same_v<D, std::nullptr_t>) { (void)x; return true; }
-  else if constexpr (std::is_same_v<D, bool>) return !x;
-  else if constexpr (requires { x.is_null(); }) return x.is_null();
-  else if constexpr (requires { x.has_value(); *x; }) return !x.has_value() || al_is_null(*x);
-  else if constexpr (requires { x.has_value(); }) return !x.has_value();
-  else if constexpr (std::is_pointer_v<std::remove_cv_t<std::remove_reference_t<T>>>) return x == nullptr;
-  else { (void)x; return false; }
-}
-template <typename H, typename T> inline auto al_cons(H&& h, const T& t) {
-  using DT = std::decay_t<T>;
-  if constexpr (requires { t.begin(); t.end(); t.size(); typename DT::value_type; requires !std::is_same_v<DT, std::string>; }) {
-    using E = typename DT::value_type;
-    if constexpr (std::is_constructible_v<E, H>) {
-      DT r; r.reserve(t.size() + 1); r.push_back(E(std::forward<H>(h))); r.insert(r.end(), t.begin(), t.end()); return r;
-    } else if constexpr (requires { h.has_value(); *h; requires std::is_constructible_v<E, decltype(*h)>; }) {
-      DT r; r.reserve(t.size() + 1); r.push_back(h.has_value() ? E(*h) : E{}); r.insert(r.end(), t.begin(), t.end()); return r;
-    } else { return AlPair{AlVal(std::forward<H>(h)), AlVal(t)}; }
-  } else { return AlPair{AlVal(std::forward<H>(h)), AlVal(t)}; }
-}
-template <typename C> inline auto al_head(const C& xs) {
-  using D = std::decay_t<C>;
-  if constexpr (requires { xs.first; xs.second; }) return xs.first;
-  else if constexpr (requires { xs.head; }) return xs.head;
-  else if constexpr (requires { xs.front(); xs.empty(); } && !std::is_same_v<D, std::string>) return xs.empty() ? typename D::value_type{} : static_cast<typename D::value_type>(xs.front());
-  else { (void)xs; return AlVal{}; }
-}
-template <typename C> inline auto al_tail(const C& xs) {
-  using D = std::decay_t<C>;
-  if constexpr (requires { xs.first; xs.second; }) return xs.second;
-  else if constexpr (requires { xs.tail; }) return xs.tail;
-  else if constexpr (requires { xs.begin(); xs.end(); xs.empty(); } && !std::is_same_v<D, std::string>) {
-    if (xs.empty()) return D{};
-    auto it = xs.begin(); ++it;
-    return D(it, xs.end());
-  } else { (void)xs; return AlVal{}; }
-}
 template <typename C> inline auto al_reverse(const C& xs) {
   using D = std::decay_t<C>;
   if constexpr (requires { xs.rbegin(); xs.rend(); } && !std::is_same_v<D, std::string>) return D(xs.rbegin(), xs.rend());
   else return AlVal(xs);
 }
 
-/// Tail-recursively reverse-prepend elements of rxs onto acc.
-// local
-[[nodiscard]] AlVal xa_acr_dio_rev_prepend(auto rxs, auto acc) {
-  if (al_is_null(rxs)) {
-    return acc;
-  } else {
-    return xa_acr_dio_rev_prepend(al_tail(rxs), al_cons(al_head(rxs), acc));
-  }
-}
-
-/// Tail-recursively fold a list of form groups into a single reversed accumulator.
-// local
-[[nodiscard]] AlVal xa_acr_dio_concat_rev(auto groups, auto acc) {
-  if (al_is_null(groups)) {
-    return acc;
-  } else {
-    return xa_acr_dio_concat_rev(al_tail(groups), xa_acr_dio_rev_prepend(al_head(groups), acc));
-  }
-}
-
 /// Flatten a list of Alien-S v2 form groups preserving declaration order.
 // local
 [[nodiscard]] AlVal xa_acr_dio_concat(auto groups) {
-  return al_reverse(xa_acr_dio_concat_rev(groups, nullptr));
+  return al_reverse(xa_air_rt_w2p_concat_rev(groups, nullptr));
 }
 
 /// Emit forward normalized .data IR for dirty I/O pool state and first-class builtin closures.

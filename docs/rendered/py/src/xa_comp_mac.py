@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 195 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 192 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -2026,7 +2026,7 @@ def xa_type_unique_base(typ):
         else:
             raise RuntimeError("Uniqueness annotation ! only supported on vec/map/i64-vec/f64-vec/f32-vec/i32-vec/u8-vec")
     elif (pairp(typ) and symbolp(head(typ))):
-        if (xa_proper_list_p(typ) is None):
+        if (xa_asm_proper_list_p(typ) is None):
             raise RuntimeError(("Type error: invalid unique parameterized type " + str(typ)))
         else:
             s = str(head(typ))
@@ -2165,15 +2165,6 @@ def xa_str_list_to_avl(xs, acc):
     else:
         return xa_str_list_to_avl(tail(xs), xa_avl_put(head(xs), True, acc))
 
-# Tail-recursively checks that a list is nil-terminated (rejecting improper dotted lists).
-def xa_proper_list_p(xs):
-    if (xs is None):
-        return True
-    elif pairp(xs):
-        return xa_proper_list_p(tail(xs))
-    else:
-        return None
-
 # Validates the parameters of a `struct`/`data`/`type` header in declaration order, accepting generic type
 # parameters and `!e` effect parameters (kept with their `!` prefix) while rejecting `/`-qualified names,
 # builtin type names, concrete capabilities such as `!io` as binders, and duplicates in either namespace.
@@ -2244,7 +2235,7 @@ def xa_parse_type_hdr(hdr, errpfx):
         raise RuntimeError(("Type error: invalid type name " + str((head(hdr) if pairp(hdr) else hdr))))
     elif symbolp(hdr):
         return [string_downcase(str(hdr)), 0, None, None]
-    elif (pairp(hdr) and al_truthy(xa_proper_list_p(hdr)) and symbolp(head(hdr))):
+    elif (pairp(hdr) and al_truthy(xa_asm_proper_list_p(hdr)) and symbolp(head(hdr))):
         nstr = string_downcase(str(head(hdr)))
         if (pairp(tail(hdr)) is None):
             raise RuntimeError(("Type error: generic " + (nstr + " expects at least 1 type parameter")))
@@ -2272,7 +2263,7 @@ def xa_tr_cnames_ok_p(xs):
 def xa_tr_hdr_param_sym(p, nstr):
     if (pairp(p) is None):
         return p
-    elif (al_truthy(xa_proper_list_p(p)) and
+    elif (al_truthy(xa_asm_proper_list_p(p)) and
         symbolp(head(p)) and
         (al_bool((head(p) is None)) is None) and
         (xa_sym_bang_p(head(p)) is None) and
@@ -2339,7 +2330,7 @@ def xa_parse_fn_tparams_loop(ps, nstr, seen_tp, seen_eff, tp_acc, eff_acc):
 def xa_parse_fn_hdr(hdr, errpfx):
     if symbolp(hdr):
         return [string_downcase(str(hdr)), 0, None, None]
-    elif (pairp(hdr) and al_truthy(xa_proper_list_p(hdr)) and symbolp(head(hdr))):
+    elif (pairp(hdr) and al_truthy(xa_asm_proper_list_p(hdr)) and symbolp(head(hdr))):
         nstr = string_downcase(str(head(hdr)))
         if (pairp(tail(hdr)) is None):
             raise RuntimeError(("Type error: generic " + (nstr + " expects at least 1 type parameter")))
@@ -2416,7 +2407,7 @@ def xa_fn_eff_syntax_p(eff):
             if (al_len(raw) > 1)
             else None
         )
-    elif (pairp(eff) and al_truthy(xa_proper_list_p(eff))):
+    elif (pairp(eff) and al_truthy(xa_asm_proper_list_p(eff))):
         return xa_fn_eff_list_syntax_p(eff)
     else:
         return None
@@ -2468,7 +2459,7 @@ def xa_parse_fn_type_eff(eff, effset, check_scope):
                 raise RuntimeError(("Capability error: undeclared effect variable " + raw))
             else:
                 return ["eff", 0, [low]]
-    elif (pairp(eff) and al_truthy(xa_proper_list_p(eff))):
+    elif (pairp(eff) and al_truthy(xa_asm_proper_list_p(eff))):
         return xa_parse_fn_type_eff_list(eff, effset, check_scope, 0, None, None)
     else:
         raise RuntimeError(("Type error: invalid fn effect specifier " + str(eff)))
@@ -2563,13 +2554,6 @@ def xa_all_tparams_type_p(low, stbl, isstypes):
         else None
     )
 
-# Pushes type arguments onto an explicit validation worklist tagged with `intarg` context.
-def xa_push_targs_tag(xs, tag, stk):
-    if (xs is None):
-        return stk
-    else:
-        return xa_push_targs_tag(tail(xs), tag, cons(cons(head(xs), tag), stk))
-
 # Explicit-stack walk checking whether an expression contains an unquoted reference to `result`.
 def xa_ret_mentions_result_loop(stk):
     if (stk is None):
@@ -2603,7 +2587,7 @@ def xa_eff_list_targ_p(expr):
     return (
         (
             (xa_fn_eff_list_syntax_p(expr) if symbolp(head(expr)) else None)
-            if al_truthy(xa_proper_list_p(expr))
+            if al_truthy(xa_asm_proper_list_p(expr))
             else None
         )
         if pairp(expr)
@@ -2662,7 +2646,7 @@ def xa_is_type_expr_loop(stk, stbl, isstypes, tpset, allow_alltp, strict):
                     return None
                 else:
                     return xa_is_type_expr_loop(rem, stbl, isstypes, tpset, allow_alltp, strict)
-        elif (pairp(expr) and al_truthy(xa_proper_list_p(expr)) and symbolp(head(expr))):
+        elif (pairp(expr) and al_truthy(xa_asm_proper_list_p(expr)) and symbolp(head(expr))):
             s = string_downcase(str(head(expr)))
             args = tail(expr)
             argc = xa_list_len(args)
@@ -2671,7 +2655,7 @@ def xa_is_type_expr_loop(stk, stbl, isstypes, tpset, allow_alltp, strict):
                 if ((not (intarg is None)) and al_truthy(xa_rec_unique_p(expr))):
                     return None
                 else:
-                    return xa_is_type_expr_loop(xa_push_targs_tag(reverse(xa_rec_raw_field_types(expr)), True, rem), stbl, isstypes, tpset, allow_alltp, strict)
+                    return xa_is_type_expr_loop(xa_air_opt_kd_add_ref_aliases(reverse(xa_rec_raw_field_types(expr)), True, rem), stbl, isstypes, tpset, allow_alltp, strict)
             elif al_truthy(xa_sym_type_quote_p(expr)):
                 if (xa_sym_quote_expr_name(expr) is None):
                     return None
@@ -2681,7 +2665,7 @@ def xa_is_type_expr_loop(stk, stbl, isstypes, tpset, allow_alltp, strict):
                 return xa_is_type_expr_loop(rem, stbl, isstypes, tpset, allow_alltp, strict)
             elif ((not (td is None)) and (nth(1, td) > 0)):
                 if al_equal(nth(1, td), argc):
-                    return xa_is_type_expr_loop(xa_push_targs_tag(reverse(args), True, rem), stbl, isstypes, tpset, allow_alltp, strict)
+                    return xa_is_type_expr_loop(xa_air_opt_kd_add_ref_aliases(reverse(args), True, rem), stbl, isstypes, tpset, allow_alltp, strict)
                 else:
                     return None
             elif (not (xa_vecn_parse(expr) is None)):
@@ -2696,12 +2680,12 @@ def xa_is_type_expr_loop(stk, stbl, isstypes, tpset, allow_alltp, strict):
                     return xa_is_type_expr_loop(rem, stbl, isstypes, tpset, allow_alltp, strict)
             elif al_equal(s, "!vec"):
                 if ((intarg is None) and al_equal(argc, 1)):
-                    return xa_is_type_expr_loop(xa_push_targs_tag(reverse(args), True, rem), stbl, isstypes, tpset, allow_alltp, strict)
+                    return xa_is_type_expr_loop(xa_air_opt_kd_add_ref_aliases(reverse(args), True, rem), stbl, isstypes, tpset, allow_alltp, strict)
                 else:
                     return None
             elif al_equal(s, "!map"):
                 if ((intarg is None) and al_equal(argc, 2)):
-                    return xa_is_type_expr_loop(xa_push_targs_tag(reverse(args), True, rem), stbl, isstypes, tpset, allow_alltp, strict)
+                    return xa_is_type_expr_loop(xa_air_opt_kd_add_ref_aliases(reverse(args), True, rem), stbl, isstypes, tpset, allow_alltp, strict)
                 else:
                     return None
             elif al_truthy(xa_builtin_type_ctor_p(s)):
@@ -2717,35 +2701,35 @@ def xa_is_type_expr_loop(stk, stbl, isstypes, tpset, allow_alltp, strict):
                     al_equal(s, "future") or
                     al_equal(s, "pid")):
                     if al_equal(argc, 1):
-                        return xa_is_type_expr_loop(xa_push_targs_tag(reverse(args), True, rem), stbl, isstypes, tpset, allow_alltp, strict)
+                        return xa_is_type_expr_loop(xa_air_opt_kd_add_ref_aliases(reverse(args), True, rem), stbl, isstypes, tpset, allow_alltp, strict)
                     else:
                         return None
                 elif al_equal(s, "or"):
                     nn = xa_or_nonnil_args(args, None)
                     if ((argc >= 2) and pairp(nn)):
-                        return xa_is_type_expr_loop(xa_push_targs_tag(reverse(nn), True, rem), stbl, isstypes, tpset, allow_alltp, strict)
+                        return xa_is_type_expr_loop(xa_air_opt_kd_add_ref_aliases(reverse(nn), True, rem), stbl, isstypes, tpset, allow_alltp, strict)
                     else:
                         return None
                 elif (al_equal(s, "map") or al_equal(s, "pair")):
                     if al_equal(argc, 2):
-                        return xa_is_type_expr_loop(xa_push_targs_tag(reverse(args), True, rem), stbl, isstypes, tpset, allow_alltp, strict)
+                        return xa_is_type_expr_loop(xa_air_opt_kd_add_ref_aliases(reverse(args), True, rem), stbl, isstypes, tpset, allow_alltp, strict)
                     else:
                         return None
                 elif (al_equal(s, "values") or al_equal(s, "tuple")):
                     if (argc >= 1):
-                        return xa_is_type_expr_loop(xa_push_targs_tag(reverse(args), True, rem), stbl, isstypes, tpset, allow_alltp, strict)
+                        return xa_is_type_expr_loop(xa_air_opt_kd_add_ref_aliases(reverse(args), True, rem), stbl, isstypes, tpset, allow_alltp, strict)
                     else:
                         return None
                 elif ((al_equal(argc, 2) or (al_equal(argc, 3) and al_truthy(xa_fn_eff_syntax_p(nth(2, args))))) and
-                    al_truthy(xa_proper_list_p(head(args)))):
-                    return xa_is_type_expr_loop(xa_push_targs_tag(reverse(head(args)), True, cons(cons(nth(1, args), True), rem)), stbl, isstypes, tpset, allow_alltp, strict)
+                    al_truthy(xa_asm_proper_list_p(head(args)))):
+                    return xa_is_type_expr_loop(xa_air_opt_kd_add_ref_aliases(reverse(head(args)), True, cons(cons(nth(1, args), True), rem)), stbl, isstypes, tpset, allow_alltp, strict)
                 else:
                     return None
             elif al_truthy((
                 lambda aar:
                     (al_equal(aar, argc) if al_truthy(aar) else None)
             )(xa_mac_assoc_arity(s, stbl, isstypes))):
-                return xa_is_type_expr_loop(xa_push_targs_tag(reverse(args), True, rem), stbl, isstypes, tpset, allow_alltp, strict)
+                return xa_is_type_expr_loop(xa_air_opt_kd_add_ref_aliases(reverse(args), True, rem), stbl, isstypes, tpset, allow_alltp, strict)
             else:
                 return None
         else:
@@ -2827,7 +2811,7 @@ def xa_norm_type_validate_core(stk, stbl, isstypes, tpset, allow_alltp, partial,
                         raise RuntimeError(("Type error: unknown type argument " + s))
                 else:
                     return xa_norm_type_validate_core(rem, stbl, isstypes, tpset, allow_alltp, partial, pending)
-        elif (pairp(expr) and al_truthy(xa_proper_list_p(expr)) and symbolp(head(expr))):
+        elif (pairp(expr) and al_truthy(xa_asm_proper_list_p(expr)) and symbolp(head(expr))):
             return xa_norm_type_validate_app(expr, intarg, rem, stbl, isstypes, tpset, allow_alltp, partial, pending)
         else:
             raise RuntimeError(("Type error: invalid type expression " + str(expr)))
@@ -2874,13 +2858,13 @@ def xa_norm_type_validate_app(expr, intarg, rem, stbl, isstypes, tpset, allow_al
             raise RuntimeError("Type error: uniqueness annotation ! is only allowed at top level")
         else:
             _ub = xa_type_unique_base(expr)
-            return xa_norm_type_validate_core(xa_push_targs_tag(reverse(args), True, rem), stbl, isstypes, tpset, allow_alltp, partial, pending)
+            return xa_norm_type_validate_core(xa_air_opt_kd_add_ref_aliases(reverse(args), True, rem), stbl, isstypes, tpset, allow_alltp, partial, pending)
     elif ((not (td is None)) and (nth(1, td) > 0)):
         want = nth(1, td)
         if (not al_equal(want, got)):
             raise RuntimeError(("Type error: Type " + (hs + (" expects " + (str(want) + ((" type argument, got " if al_equal(want, 1) else " type arguments, got ") + str(got)))))))
         else:
-            return xa_norm_type_validate_core(xa_push_targs_tag(reverse(args), True, rem), stbl, isstypes, tpset, allow_alltp, partial, pending)
+            return xa_norm_type_validate_core(xa_air_opt_kd_add_ref_aliases(reverse(args), True, rem), stbl, isstypes, tpset, allow_alltp, partial, pending)
     elif al_truthy(xa_builtin_type_ctor_p(hs)):
         if al_equal(hs, "struct"):
             if ((not al_equal(got, 1)) or (symbolp(head(args)) is None)):
@@ -2896,7 +2880,7 @@ def xa_norm_type_validate_app(expr, intarg, rem, stbl, isstypes, tpset, allow_al
             if (not al_equal(got, 1)):
                 raise RuntimeError(("Type error: Type " + (hs + (" expects 1 type argument, got " + str(got)))))
             else:
-                return xa_norm_type_validate_core(xa_push_targs_tag(reverse(args), True, rem), stbl, isstypes, tpset, allow_alltp, partial, pending)
+                return xa_norm_type_validate_core(xa_air_opt_kd_add_ref_aliases(reverse(args), True, rem), stbl, isstypes, tpset, allow_alltp, partial, pending)
         elif al_equal(hs, "or"):
             nn = xa_or_nonnil_args(args, None)
             if (got < 2):
@@ -2904,30 +2888,35 @@ def xa_norm_type_validate_app(expr, intarg, rem, stbl, isstypes, tpset, allow_al
             elif (nn is None):
                 raise RuntimeError("Type error: union type or cannot contain only nil")
             else:
-                return xa_norm_type_validate_core(xa_push_targs_tag(reverse(nn), True, rem), stbl, isstypes, tpset, allow_alltp, partial, pending)
+                return xa_norm_type_validate_core(xa_air_opt_kd_add_ref_aliases(reverse(nn), True, rem), stbl, isstypes, tpset, allow_alltp, partial, pending)
         elif (al_equal(hs, "map") or al_equal(hs, "pair")):
             if (not al_equal(got, 2)):
                 raise RuntimeError(("Type error: Type " + (hs + (" expects 2 type arguments, got " + str(got)))))
             else:
-                return xa_norm_type_validate_core(xa_push_targs_tag(reverse(args), True, rem), stbl, isstypes, tpset, allow_alltp, partial, pending)
+                return xa_norm_type_validate_core(xa_air_opt_kd_add_ref_aliases(reverse(args), True, rem), stbl, isstypes, tpset, allow_alltp, partial, pending)
         elif al_equal(hs, "values"):
             if (got < 1):
                 raise RuntimeError("Type error: Type values expects at least 1 type argument, got 0")
             elif (al_truthy(intarg) and (not al_eq(intarg, sym("fnret")))):
                 raise RuntimeError(("Type error: (values ...) is only allowed as a return type, got " + format_sexp(expr)))
             else:
-                return xa_norm_type_validate_core(xa_push_targs_tag(reverse(args), True, rem), stbl, isstypes, tpset, allow_alltp, partial, pending)
+                return xa_norm_type_validate_core(xa_air_opt_kd_add_ref_aliases(reverse(args), True, rem), stbl, isstypes, tpset, allow_alltp, partial, pending)
         elif al_equal(hs, "tuple"):
             if (got < 1):
                 raise RuntimeError("Type error: tuple expects at least 1 type argument")
             else:
-                return xa_norm_type_validate_core(xa_push_targs_tag(reverse(args), True, rem), stbl, isstypes, tpset, allow_alltp, partial, pending)
+                return xa_norm_type_validate_core(xa_air_opt_kd_add_ref_aliases(reverse(args), True, rem), stbl, isstypes, tpset, allow_alltp, partial, pending)
         elif al_equal(hs, "fn"):
-            if (((not al_equal(got, 2)) and (not al_equal(got, 3))) or (xa_proper_list_p(head(args)) is None)):
+            if (((not al_equal(got, 2)) and (not al_equal(got, 3))) or
+                (xa_asm_proper_list_p(head(args)) is None)):
                 raise RuntimeError("Type error: invalid fn type specifier")
             else:
                 _eff = (xa_parse_fn_type_eff(nth(2, args), None, None) if al_equal(got, 3) else None)
-                return xa_norm_type_validate_core(xa_push_targs_tag(reverse(head(args)), True, cons(cons(nth(1, args), sym("fnret")), rem)), stbl, isstypes, tpset, allow_alltp, partial, pending)
+                return xa_norm_type_validate_core(xa_air_opt_kd_add_ref_aliases(
+                    reverse(head(args)),
+                    True,
+                    cons(cons(nth(1, args), sym("fnret")), rem)
+                ), stbl, isstypes, tpset, allow_alltp, partial, pending)
         else:
             raise RuntimeError(("Type error: invalid type expression " + str(expr)))
     elif (td is None):
@@ -2936,11 +2925,11 @@ def xa_norm_type_validate_app(expr, intarg, rem, stbl, isstypes, tpset, allow_al
             if (not al_equal(aar, got)):
                 raise RuntimeError(("Type error: associated type " + (hs + (" expects " + (str(aar) + ((" type argument, got " if al_equal(aar, 1) else " type arguments, got ") + str(got)))))))
             else:
-                return xa_norm_type_validate_core(xa_push_targs_tag(reverse(args), True, rem), stbl, isstypes, tpset, allow_alltp, partial, pending)
+                return xa_norm_type_validate_core(xa_air_opt_kd_add_ref_aliases(reverse(args), True, rem), stbl, isstypes, tpset, allow_alltp, partial, pending)
         elif al_truthy(xa_prim_type_name_p(hs)):
             raise RuntimeError(("Type error: Type " + (hs + (" expects 0 type arguments, got " + str(got)))))
         elif al_truthy(partial):
-            return xa_norm_type_validate_core(xa_push_targs_tag(reverse(args), True, rem), stbl, isstypes, tpset, allow_alltp, partial, True)
+            return xa_norm_type_validate_core(xa_air_opt_kd_add_ref_aliases(reverse(args), True, rem), stbl, isstypes, tpset, allow_alltp, partial, True)
         else:
             raise RuntimeError(("Type error: unknown parameterized type " + hs))
     else:
@@ -2948,7 +2937,7 @@ def xa_norm_type_validate_app(expr, intarg, rem, stbl, isstypes, tpset, allow_al
         if (not al_equal(want, got)):
             raise RuntimeError(("Type error: Type " + (hs + (" expects " + (str(want) + ((" type argument, got " if al_equal(want, 1) else " type arguments, got ") + str(got)))))))
         else:
-            return xa_norm_type_validate_core(xa_push_targs_tag(reverse(args), True, rem), stbl, isstypes, tpset, allow_alltp, partial, pending)
+            return xa_norm_type_validate_core(xa_air_opt_kd_add_ref_aliases(reverse(args), True, rem), stbl, isstypes, tpset, allow_alltp, partial, pending)
 
 # Record arm of `xa-norm-type-validate-app`: parses the field grammar (keys, duplicates, `&open` placement),
 # rejects `!record` below the top level and an undeclared row variable, and queues every field type as a type
@@ -2965,7 +2954,7 @@ def xa_norm_type_validate_rec(expr, intarg, rem, stbl, isstypes, tpset, allow_al
         ((xa_all_tparams_has_p(rv, stbl, isstypes) if al_truthy(allow_alltp) else None) is None)):
         raise RuntimeError(("Type error: row variable " + (rv + " is not declared in the header")))
     else:
-        return xa_norm_type_validate_core(xa_push_targs_tag(reverse(xa_rec_raw_field_types(expr)), True, rem), stbl, isstypes, tpset, allow_alltp, partial, pending)
+        return xa_norm_type_validate_core(xa_air_opt_kd_add_ref_aliases(reverse(xa_rec_raw_field_types(expr)), True, rem), stbl, isstypes, tpset, allow_alltp, partial, pending)
 
 # Validates a surface type expression against declared types and normalizes it to internal gradual-type form.
 def xa_norm_type_val_in(typ, stbl, isstypes, tpset, allow_alltp):
@@ -3006,15 +2995,6 @@ def xa_norm_or_desc_p(c):
 def xa_norm_or_trivial_p(c):
     return (al_equal(c, 0) or (al_equal(c, "any") or al_equal(c, "bool")))
 
-# Tail-recursive membership test deduplicating normalized union members by structural equality.
-def xa_norm_desc_member_p(c, xs):
-    if (xs is None):
-        return None
-    elif al_equal(head(xs), c):
-        return True
-    else:
-        return xa_norm_desc_member_p(c, tail(xs))
-
 # Prepends one normalized member to a union accumulator `(reversed-members . nullable-flag)`, flattening
 # nested `(or ...)` / `(opt ...)` descriptors, hoisting `"opt:<inner>"` nullability, and skipping duplicates.
 def xa_norm_or_add(c, acc):
@@ -3024,7 +3004,7 @@ def xa_norm_or_add(c, acc):
         return xa_norm_or_add(tail(c), cons(head(acc), True))
     elif (stringp(c) and al_truthy(xa_typ_is_opt_p(c))):
         return xa_norm_or_add(xa_typ_opt_inner(c), cons(head(acc), True))
-    elif al_truthy(xa_norm_desc_member_p(c, head(acc))):
+    elif al_truthy(xa_air_h2l_bce_mem_p(c, head(acc))):
         return acc
     else:
         return cons(cons(c, head(acc)), tail(acc))

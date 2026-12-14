@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 223 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 217 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -644,7 +644,7 @@ func xaAirIpaHofClsInst(ins any, key any, hofName any, hofParams any, hofRets an
 			(!(alTruthy(xaAirIpaOpsRefP(alTail(args), aset)))) &&
 			pairp(dsts) &&
 			(alTail(dsts) == nil) &&
-			alEqual(alStr(xaAirVDstType(alHead(dsts))), "val") &&
+			alEqual(alStr(xaAirVParamType(alHead(dsts))), "val") &&
 			alTruthy(xaAirSroaCloAttrsOk(xaAirInstAttrs(ins))) &&
 			(xaListLen(alTail(args)) == larity) &&
 			alTruthy(xaAirIpaOpsAllValP(alTail(args), vt))) {
@@ -658,7 +658,7 @@ func xaAirIpaHofClsInst(ins any, key any, hofName any, hofParams any, hofRets an
 			(!(alTruthy(xaAirIpaOpsRefP(alTail(alTail(args)), aset)))) &&
 			pairp(dsts) &&
 			(alTail(dsts) == nil) &&
-			alEqual(alStr(xaAirVDstType(alHead(dsts))), "val") &&
+			alEqual(alStr(xaAirVParamType(alHead(dsts))), "val") &&
 			alTruthy(xaAirSroaCloAttrsOk(xaAirInstAttrs(ins))) &&
 			(xaListLen(alTail(alTail(args))) == larity) &&
 			alTruthy(xaAirIpaOpsAllValP(alTail(alTail(args)), vt))) {
@@ -1787,16 +1787,6 @@ func xaAirSroaBxParamF64s(ps any, fs any) any {
 	}
 }
 
-// Adds every parameter of `ps` (a non-entry block's: H-to-L keeps an `f64` join or loop parameter unboxed, while a
-// boxed function argument is reloaded) to the raw-available set `ra`.
-func xaAirSroaBxParamNames(ps any, ra any) any {
-	if (ps == nil) {
-		return ra
-	} else {
-		return xaAirSroaBxParamNames(alTail(ps), alPut(ra, nth(0, alHead(ps)), true))
-	}
-}
-
 // True when an instruction's result is a value whose raw payload H-to-L keeps in a register wherever it is used: an
 // `h.const`, an `h.f64.box`, or a proven `f64` result of an `f64` arithmetic or `f64` / `f32` vector read routine
 // (the box producers H-to-L may elide).
@@ -1848,8 +1838,8 @@ func xaAirSroaBxScanInsts(insts any, i any, n any, dk any, st any) any {
 		d0 := xaAirSroaDst1(ins)
 		opstr := alStr(xaAirInstOp(ins))
 		args := xaAirInstArgs(ins)
-		a0 := func() any { if pairp(args) { return xaAirSroaVname(alHead(args)) }; return nil }()
-		a1 := func() any { if (pairp(args) && pairp(alTail(args))) { return xaAirSroaVname(nth(1, args)) }; return nil }()
+		a0 := func() any { if pairp(args) { return xaFfiCstrOpVar(alHead(args)) }; return nil }()
+		a1 := func() any { if (pairp(args) && pairp(alTail(args))) { return xaFfiCstrOpVar(nth(1, args)) }; return nil }()
 		one := ((!(a0 == nil)) && (alTail(args) == nil))
 		rg := alOr(nth(4, st), func() any { return xaAirSroaBxRegionOpP(opstr) })
 		f64P := alAnd((!(d0 == nil)), func() any { return xaAirSroaBxDefF64P(ins, opstr, args, dk) })
@@ -1899,7 +1889,7 @@ func xaAirSroaBxScan(blocks any, b any, nb any, dk any, st any, bps any) any {
 			nth(2, st),
 			xaAirSroaBxParamF64s(ps, nth(3, st)),
 			alOr(nth(4, st), func() any { return xaAirVHasAttrP(xaAirBlkAttrs(blk), "handler") }),
-			func() any { if (b == 0) { return nth(5, st) }; return xaAirSroaBxParamNames(ps, nth(5, st)) }(),
+			func() any { if (b == 0) { return nth(5, st) }; return xaAirSroaDefsDsts(ps, nth(5, st)) }(),
 		}
 		return xaAirSroaBxScan(
 			blocks,
@@ -1971,9 +1961,9 @@ func xaAirSroaBxUseInsts(insts any, i any, n any, st any) any {
 			if (!(alEq(cls, alSym("alias")))) {
 				return nil
 			} else if alEqual(opstr, "h.refine") {
-				return xaAirSroaVname(alHead(args))
+				return xaFfiCstrOpVar(alHead(args))
 			} else {
-				return xaAirSroaVname(nth(1, args))
+				return xaFfiCstrOpVar(nth(1, args))
 			}
 		}()
 		st1 := func() any {
@@ -2002,7 +1992,7 @@ func xaAirSroaBxUseEdge(args any, ps any, st any) any {
 	if (args == nil) {
 		return st
 	} else {
-		an := xaAirSroaVname(alHead(args))
+		an := xaFfiCstrOpVar(alHead(args))
 		rest := func() any { if pairp(ps) { return alTail(ps) }; return nil }()
 		if (an == nil) {
 			return xaAirSroaBxUseEdge(alTail(args), rest, st)
@@ -2165,24 +2155,15 @@ func xaAirSroaBxPlanBx(bs any, ctx any, bad any, subst any) any {
 	}
 }
 
-// Maps every name of `path` to the operand `op` in `out`.
-func xaAirSroaBxFlatPut(path any, op any, out any) any {
-	if (path == nil) {
-		return out
-	} else {
-		return xaAirSroaBxFlatPut(alTail(path), op, alPut(out, alHead(path), op))
-	}
-}
-
 // Follows the substitution chain from name `k` (`path` holds the names walked) to its first operand that is not
 // substituted, or to a name `out` already resolved, and maps the whole path there (`fuel` bounds the walk).
 func xaAirSroaBxFlatOne(k any, subst any, out any, path any, fuel int64) any {
 	op := alGet(subst, k)
-	nm := xaAirSroaVname(op)
+	nm := xaFfiCstrOpVar(op)
 	if alHas(out, k) {
-		return xaAirSroaBxFlatPut(path, alGet(out, k), out)
+		return xaAirSroaCloAliasPs(path, alGet(out, k), out)
 	} else if ((nm == nil) || (!(alHas(subst, nm))) || (fuel <= 0)) {
-		return xaAirSroaBxFlatPut(alCons(k, path), op, out)
+		return xaAirSroaCloAliasPs(alCons(k, path), op, out)
 	} else {
 		return xaAirSroaBxFlatOne(nm, subst, out, alCons(k, path), alWrap((fuel - 1)))
 	}
@@ -2209,7 +2190,7 @@ func xaAirSroaBxLoadsInsts(insts any, i any, n any, acc any) any {
 	} else {
 		ins := alVecRef(insts, i)
 		args := xaAirInstArgs(ins)
-		bn := func() any { if alEq(xaAirSroaBxUseClass(alStr(xaAirInstOp(ins)), args), alSym("load")) { return xaAirSroaVname(nth(1, args)) }; return nil }()
+		bn := func() any { if alEq(xaAirSroaBxUseClass(alStr(xaAirInstOp(ins)), args), alSym("load")) { return xaFfiCstrOpVar(nth(1, args)) }; return nil }()
 		return xaAirSroaBxLoadsInsts(
 			insts,
 			alWrap((i + 1)),
@@ -2283,7 +2264,7 @@ func xaAirSroaBxWalk(cur any, vt any, blocks any, subst any, kf any, tf any, cro
 				} else {
 					p := alHead(ri)
 					hit := ((!(p == nil)) && alHas(subst, p))
-					nxt := func() any { if alTruthy(hit) { return xaAirSroaVname(alGet(subst, p)) }; return p }()
+					nxt := func() any { if alTruthy(hit) { return xaFfiCstrOpVar(alGet(subst, p)) }; return p }()
 					cr1 := func() any { if alTruthy(hit) { return alCons(p, crossed) }; return crossed }()
 					return xaAirSroaBxWalk(
 						nxt,
@@ -2310,7 +2291,7 @@ func xaAirSroaBxCheckLoads(lds any, vt any, blocks any, subst any, subst0 any, c
 	} else {
 		bn := alHead(lds)
 		hit := alHas(subst, bn)
-		cur := func() any { if alTruthy(hit) { return xaAirSroaVname(alGet(subst, bn)) }; return bn }()
+		cur := func() any { if alTruthy(hit) { return xaFfiCstrOpVar(alGet(subst, bn)) }; return bn }()
 		cr0 := func() any { if alTruthy(hit) { return []any{bn} }; return nil }()
 		res := xaAirSroaBxWalk(cur, vt, blocks, subst, nil, nil, cr0, map[any]any{}, 0)
 		cr := nth(2, res)
@@ -2367,7 +2348,7 @@ func xaAirSroaBxCountOps(ops any, subst any, cnt any) any {
 		op := alHead(ops)
 		tag := func() any { if pairp(op) { return alHead(op) }; return nil }()
 		if alEq(tag, alSym("var")) {
-			nm := xaAirSroaVname(xaAirSroaResolve(op, subst, 64))
+			nm := xaFfiCstrOpVar(xaAirSroaResolve(op, subst, 64))
 			return xaAirSroaBxCountOps(
 				alTail(ops),
 				subst,
@@ -2448,7 +2429,7 @@ func xaAirSroaBxSrc(nm any, ctx any, subst any) any {
 	if (s == nil) {
 		return nil
 	} else {
-		return xaAirSroaVname(xaAirSroaResolve([]any{alSym("var"), s}, subst, 64))
+		return xaFfiCstrOpVar(xaAirSroaResolve([]any{alSym("var"), s}, subst, 64))
 	}
 }
 
@@ -2513,7 +2494,7 @@ func xaAirSroaBxDead(work any, ctx any, subst any, dd any, cnt any) any {
 
 // The deleted set: every substituted name, then the boxes and unboxes left without uses.
 func xaAirSroaBxDels(blocks any, nb any, ctx any, subst any) any {
-	del0 := xaAirSroaBxFlatPut(mapKeys(subst), true, map[any]any{})
+	del0 := xaAirSroaCloAliasPs(mapKeys(subst), true, map[any]any{})
 	cnt := xaAirSroaBxCount(blocks, 0, nb, ctx, subst, del0, map[any]any{})
 	ks := xaAppendFast(mapKeys(nth(0, ctx)), mapKeys(nth(1, ctx)))
 	return xaAirSroaBxDead(xaAirSroaBxDeadSeeds(ks, ctx, subst, del0, cnt, nil), ctx, subst, del0, cnt)
@@ -2676,12 +2657,12 @@ func xaAirSroaBxRawBoxOp(insts any, i int64, n int64, uses any) any {
 			alEqual(alStr(xaAirInstOp(s)), "l.store") &&
 			(xaListLen(sa) == 4) &&
 			alEqual(xaAirSroaImmType(nth(0, sa)), "f64") &&
-			alEqual(xaAirSroaVname(nth(1, sa)), p) &&
+			alEqual(xaFfiCstrOpVar(nth(1, sa)), p) &&
 			alEqual(xaAirSroaImmInt(nth(2, sa)), 8) &&
 			alEqual(alStr(xaAirInstOp(t2)), "l.tag") &&
 			(!(xaAirSroaDst1(t2) == nil)) &&
 			(xaListLen(ta) == 2) &&
-			alEqual(xaAirSroaVname(nth(0, ta)), p) &&
+			alEqual(xaFfiCstrOpVar(nth(0, ta)), p) &&
 			alEqual(xaAirSroaImmInt(nth(1, ta)), 5)) {
 			return nth(3, sa)
 		} else {
@@ -2887,23 +2868,13 @@ func xaAirOptParMergeRunsIdx(runs any) any {
 	}
 }
 
-// Split list into singleton runs for bottom-up `idx`-ascending merge sort.
-// local
-func xaAirOptParSingletons(xs any, acc any) any {
-	if (xs == nil) {
-		return reverse(acc)
-	} else {
-		return xaAirOptParSingletons(alTail(xs), alCons([]any{alHead(xs)}, acc))
-	}
-}
-
 // Stable deterministic sort of `(idx . payload)` pairs ascending by `idx`.
 // local
 func xaAirOptParIsortAsc(xs any) any {
 	if ((xs == nil) || (alTail(xs) == nil)) {
 		return xs
 	} else {
-		return xaAirOptParMergeRunsIdx(xaAirOptParSingletons(xs, nil))
+		return xaAirOptParMergeRunsIdx(xaMachoWrapRuns(xs, nil))
 	}
 }
 
@@ -3887,16 +3858,6 @@ func xaAirOptShl3VbBlks(blocks []any, b int64, nb int64, fwM any, watchM any) an
 	}
 }
 
-// Merges `ks` from `src-m` into `dst-m`.
-// local
-func xaAirOptShl3MergeM(ks any, srcM any, dstM any) any {
-	if (ks == nil) {
-		return dstM
-	} else {
-		return xaAirOptShl3MergeM(alTail(ks), srcM, alPut(dstM, alHead(ks), alGet(srcM, alHead(ks))))
-	}
-}
-
 // Marks `bad[watch[v]] = t` for any watched `(var v)` in flat operand list `ops`.
 // local
 func xaAirOptShl3TaintFlat(ops any, watchM any, bad any) any {
@@ -3955,7 +3916,6 @@ func xaAirOptShl3TaintOps(ops any, watchM any, bad any) any {
 }
 
 // True when operand list `ops` (including nested `blk-ref`/`sw-arm` args) mentions any key of `watch-m`.
-// local
 func xaAirOptShl3AnyWatchedFlatP(ops any, watchM any) any {
 	if (ops == nil) {
 		return nil
@@ -4471,12 +4431,6 @@ func xaAirOptLPostDceCascade(blks any, blkidx any, chg any, hasHnd any, hasHcase
 	}
 }
 
-// True when `v` is an exact signed 32-bit integer immediate encodable in x86-64 `tc_store_imm` (op 150).
-// local
-func xaBeX64OvfI32P(v any) any {
-	return (numberp(v) && (!f64p(v)) && (v >= -2147483648) && (v <= 2147483647))
-}
-
 // Delete any `[rbp+k]` entry in `m` whose 8-byte range overlaps `[off, off+8)`.
 // local
 func xaBeX64OvfDelOverlap(keys any, off any, m any) any {
@@ -4494,7 +4448,6 @@ func xaBeX64OvfDelOverlap(keys any, off any, m any) any {
 }
 
 // Collect all local label definitions `(0 lbl)` in `xs` into map `defs`.
-// local
 func xaBeX64OvfCollectDefs(xs any, defs any) any {
 	if (xs == nil) {
 		return defs
@@ -4677,7 +4630,7 @@ func xaBeX64FwdImmOvfLoop(xs any, safeSlotMin any, defs any, regM any, slotM any
 			off := nth(2, ins)
 			imm := nth(3, ins)
 			sm0 := xaBeX64OvfDelOverlap(mapKeys(slotM), off, slotM)
-			sm1 := func() any { if alTruthy(xaBeX64OvfI32P(imm)) { return alPut(sm0, off, imm) }; return sm0 }()
+			sm1 := func() any { if alTruthy(xaAirRtSSmallP(imm)) { return alPut(sm0, off, imm) }; return sm0 }()
 			return xaBeX64FwdImmOvfLoop(r1, safeSlotMin, defs, regM, sm1, alCons(ins, acc), chg)
 		} else if ((op == 3) && (nth(1, ins) == 5) && (nth(2, ins) < 0) && (nth(2, ins) >= safeSlotMin)) {
 			off := nth(2, ins)
@@ -4688,7 +4641,7 @@ func xaBeX64FwdImmOvfLoop(xs any, safeSlotMin any, defs any, regM any, slotM any
 		} else if ((op == 4) && (!(nth(1, ins) == 4)) && (!(nth(1, ins) == 5))) {
 			r := nth(1, ins)
 			imm := nth(2, ins)
-			rm1 := func() any { if alTruthy(xaBeX64OvfI32P(imm)) { return alPut(regM, r, imm) }; return alDel(regM, r) }()
+			rm1 := func() any { if alTruthy(xaAirRtSSmallP(imm)) { return alPut(regM, r, imm) }; return alDel(regM, r) }()
 			return xaBeX64FwdImmOvfLoop(r1, safeSlotMin, defs, rm1, slotM, alCons(ins, acc), chg)
 		} else if ((op == 163) && (nth(1, ins) == nth(2, ins)) && (!(nth(1, ins) == 4)) && (!(nth(1, ins) == 5))) {
 			return xaBeX64FwdImmOvfLoop(
@@ -5251,18 +5204,6 @@ func xaAirIpaFixEdgesOkP(edges any, pos int64, blks any, vt any, incM any, fuel 
 	}
 }
 
-// Find 0-based index of `nm` in block parameter list `bparams`, or -1 if absent.
-// local
-func xaAirIpaFixBpPos(bparams any, nm any, i int64) any {
-	if (bparams == nil) {
-		return -1
-	} else if alEqual(xaAirVParamName(alHead(bparams)), nm) {
-		return i
-	} else {
-		return xaAirIpaFixBpPos(alTail(bparams), nm, alWrap((i + 1)))
-	}
-}
-
 // True when `opnd` is provably `"fix"` in `caller` (fixnum immediate, `"fix"` fact, fix-producing op, or all-fix phi).
 // local
 func xaAirIpaFixOpP(opnd any, blks any, vt any, incM any, fuel int64) any {
@@ -5293,7 +5234,7 @@ func xaAirIpaFixOpP(opnd any, blks any, vt any, incM any, fuel int64) any {
 					alEqual(xaAirVOpArg1(alHead(args)), "fix")))
 		} else if ((fuel > 0) && (nth(3, ve) > 0) && (nth(4, ve) < 0)) {
 			blk := alVecRef(blks, nth(3, ve))
-			pos := xaAirIpaFixBpPos(xaAirBlkParams(blk), vn, 0)
+			pos := xaAirOptSfParamPos(xaAirBlkParams(blk), vn, 0)
 			eds := alGet(incM, xaAirBlkName(blk))
 			return alAnd(
 				(!(alTruthy(xaAirVHasAttrP(xaAirBlkAttrs(blk), "handler")))),

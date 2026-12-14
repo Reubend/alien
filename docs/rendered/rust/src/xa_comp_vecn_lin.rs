@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 119 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 118 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -227,22 +227,13 @@ pub fn xa_vlin_scan(pending: Val, count: Val, names: Val, expr: Val, signed: Val
         let depth = tail(head(pending));
         let r = tail(pending);
         let nm = xa_vecn_len_sym_name(node);
-        if (pairp(node) && al_truthy(&(xa_proper_list_p(node)))) {
-            xa_vlin_scan(xa_vlin_push_nodes(tail(node), (depth + 1), r), (count + 1), names, expr, signed)
+        if (pairp(node) && al_truthy(&(xa_asm_proper_list_p(node)))) {
+            xa_vlin_scan(xa_air_opt_kd_add_ref_aliases(tail(node), (depth + 1), r), (count + 1), names, expr, signed)
         } else if (al_truthy(&(xa_vecn_int_lit_p(node))) && (!al_truthy(&(signed))) && (node < 0)) {
             xa_vlin_negative_error(node)
         } else {
             xa_vlin_scan(r, (count + 1), (if al_truthy(&(nm)) { xa_avl_put(nm, true, names) } else { names }), expr, signed)
         }
-    }
-}
-
-/// Adds the operands of one application to the bounded parser worklist.
-pub fn xa_vlin_push_nodes(xs: Val, depth: Val, acc: Val) -> Val {
-    if xs.is_none() {
-        acc
-    } else {
-        xa_vlin_push_nodes(tail(xs), depth, cons(cons(head(xs), depth), acc))
     }
 }
 
@@ -255,7 +246,7 @@ pub fn xa_vlin_parse_work(x: Val, expr: Val, signed: Val) -> Val {
         xa_vlin_budget_error(expr)
     } else if al_truthy(&(nm)) {
         vec![0, vec![cons(nm, 1)]]
-    } else if (pairp(x) && al_truthy(&(xa_proper_list_p(x)))) {
+    } else if (pairp(x) && al_truthy(&(xa_asm_proper_list_p(x)))) {
         xa_vlin_parse_op(x, expr, signed)
     } else {
         panic!("{}", concat("Type error: ", concat(xa_std_format_sexp(x), " is not a length operator; lengths use +, - and * by an integer literal")));
@@ -562,7 +553,7 @@ pub fn xa_vlin_ptype_lin(pt: Val) -> Val {
 
 /// Recognizes normalized unions, including nullable unions represented as a pair.
 pub fn xa_vlin_ptype_union_p(pt: Val) -> Val {
-    al_or(xa_air_l_ty_or_p(pt), || xa_air_l_ty_opt_p(pt))
+    al_or(xa_air_l_gk_or_p(pt), || xa_air_l_ty_opt_p(pt))
 }
 
 /// Collects normalized compound members from a type with runtime union dispatch.
@@ -1322,9 +1313,9 @@ pub fn xa_vlin_sv_mark_notc_defs(defs: Val, acc: Val) -> Val {
         reverse(acc)
     } else {
         let d = head(defs);
-        let d12 = xa_air_l_cw_first_n(d, 12, None);
+        let d12 = xa_air_l_symcase_take(d, 12, None);
         let nd = xa_append_fast(
-            xa_air_l_cw_first_n(d12, 10, None),
+            xa_air_l_symcase_take(d12, 10, None),
             xa_air_l_cw_append_kst(xa_air_l_def_tail(d12, 10), vec![vec![" ?notc", sym("notc"), true]])
         );
         xa_vlin_sv_mark_notc_defs(tail(defs), cons(xa_dws_def_keep(d, nd), acc))

@@ -172,12 +172,6 @@
       (null (xa-air-rt-in-list-p "windows" ch))
       (not (xa-air-rt-target-apple-p target)))))
 
-;; True when `target` (string or target descriptor) uses x86-64 SysV ABI for BMI2 LEB128 HW leaves.
-(def xa-air-rt-target-x64-sysv-bmi2-p (target)
-  (let ((ch (xa-air-rt-target-chain target)))
-    (and (not (null (xa-air-rt-in-list-p "x86-64" ch)))
-         (null (xa-air-rt-in-list-p "windows" ch)))))
-
 ;; Assembles merged runtime forms for a specific target, layering Win32 PAL overrides and non-x64 HW stubs.
 (def xa-air-rt-full-merged-forms-for (target)
   (cond
@@ -215,7 +209,7 @@
                   ((xa-air-rt-target-a64-hw-aead-p target)
                    (xa-append-fast (xa-append-fast f0 (xa-air-rt-w1d-aead-a64-stubs)) (xa-air-rt-w1d-modexp-nonx64-stubs)))
                   (t (xa-append-fast (xa-append-fast f0 (xa-air-rt-w1d-aead-nonx64-stubs)) (xa-air-rt-w1d-modexp-nonx64-stubs))))))
-       (if (xa-air-rt-target-x64-sysv-bmi2-p target) f1 (xa-append-fast f1 (xa-air-rt-pal-ffi-bmi2-nonx64-stubs)))))))
+       (if (xa-air-rt-target-x64-sysv-p target) f1 (xa-append-fast f1 (xa-air-rt-pal-ffi-bmi2-nonx64-stubs)))))))
 
 ;; Lowers the complete merged portable runtime (xa_rt_full) with effect inference for the requested target.
 (def xa-air-rt-full-mod (target)
@@ -818,7 +812,7 @@
     (xa-air-rt-qval-push-vec v (fx- i 1) slot (cons (cons slot (vec-ref v i)) stk))))
 
 ;; Push every element of proper list `xs` onto quote-root worklist `stk` at `slot`.
-(def- xa-air-rt-qval-push-elems (xs slot stk)
+(def xa-air-rt-qval-push-elems (xs slot stk)
   (if (null xs)
     stk
     (xa-air-rt-qval-push-elems (cdr xs) slot (cons (cons slot (car xs)) stk))))
@@ -1012,12 +1006,6 @@
           (xa-air-rt-shake-collect-entry-names (cdr it) canon alias-m))
         (xa-air-rt-shake-reg-attr-aliases (cdr attrs) canon alias-m)))))
 
-;; Pushes a list of raw Alien-S v2 AST subforms onto the pre-lowering reachability scan stack.
-(def xa-air-rt-raw-push-list (xs stk)
-  (if (null xs)
-    stk
-    (xa-air-rt-raw-push-list (cdr xs) (cons (car xs) stk))))
-
 ;; Enqueues only initializer expressions from let/let* bindings during raw AST dependency scanning.
 (def xa-air-rt-raw-push-let-inits (bs stk)
   (if (null bs)
@@ -1071,32 +1059,32 @@
              ((equal hd "impl")
               (let ((branch (xa-air-rt-pick-impl (cdr form) target)))
                 (xa-air-rt-raw-scan-body
-                  (if (null branch) rem (xa-air-rt-raw-push-list branch rem))
+                  (if (null branch) rem (xa-obj-wasm-bs branch rem))
                   target bclo-tbl acc)))
              ((or (equal hd "let") (equal hd "let*"))
-              (let* ((stk1 (xa-air-rt-raw-push-list (cdr (cdr form)) rem))
+              (let* ((stk1 (xa-obj-wasm-bs (cdr (cdr form)) rem))
                      (stk2 (xa-air-rt-raw-push-let-inits (nth 1 form) stk1)))
                 (xa-air-rt-raw-scan-body stk2 target bclo-tbl acc)))
              ((equal hd "let-mv")
-              (let* ((stk1 (xa-air-rt-raw-push-list (cdr (cdr (cdr form))) rem))
+              (let* ((stk1 (xa-obj-wasm-bs (cdr (cdr (cdr form))) rem))
                      (stk2 (cons (nth 2 form) stk1)))
                 (xa-air-rt-raw-scan-body stk2 target bclo-tbl acc)))
              ((or (equal hd "call") (equal hd "call-void") (equal hd "call-rt") (equal hd "tailcall"))
               (let ((nm (xa-air-rt-lbl-str (nth 1 form)))
-                    (stk1 (xa-air-rt-raw-push-list (cdr (cdr form)) rem)))
+                    (stk1 (xa-obj-wasm-bs (cdr (cdr form)) rem)))
                 (xa-air-rt-raw-scan-body stk1 target bclo-tbl
                   (if (stringp nm) (cons nm acc) acc))))
              ((or (equal hd "call-ext") (equal hd "call-ext-raw")
                   (equal hd "call-ext-void") (equal hd "call-ext-raw-void"))
               (xa-air-rt-raw-scan-body
-                (xa-air-rt-raw-push-list (cdr (cdr (cdr form))) rem)
+                (xa-obj-wasm-bs (cdr (cdr (cdr form))) rem)
                 target bclo-tbl acc))
              ((or (equal hd "call-ext-ty") (equal hd "call-ext-raw-ty"))
               (xa-air-rt-raw-scan-body
-                (xa-air-rt-raw-push-list (cdr (cdr (cdr (cdr form)))) rem)
+                (xa-obj-wasm-bs (cdr (cdr (cdr (cdr form)))) rem)
                 target bclo-tbl acc))
              ((or (equal hd "sys") (equal hd "sys-void"))
-              (let ((stk1 (xa-air-rt-raw-push-list (cdr (cdr form)) rem)))
+              (let ((stk1 (xa-obj-wasm-bs (cdr (cdr form)) rem)))
                 (if (xa-air-rt-target-pal-sys-p target)
                   (xa-air-rt-raw-scan-body stk1 target bclo-tbl
                     (cons (xa-air-rt-sys-pal-name (xa-air-rt-lbl-str (nth 1 form))) acc))
@@ -1106,28 +1094,28 @@
                 (xa-air-rt-raw-scan-body rem target bclo-tbl
                   (if (stringp nm) (cons nm acc) acc))))
              ((or (equal hd "call-clo") (equal hd "tailcall-clo"))
-              (xa-air-rt-raw-scan-body (xa-air-rt-raw-push-list (cdr form) rem) target bclo-tbl
+              (xa-air-rt-raw-scan-body (xa-obj-wasm-bs (cdr form) rem) target bclo-tbl
                 (cons "rt_call_clo" acc)))
              ((or (equal hd "sdiv") (equal hd "udiv") (equal hd "srem") (equal hd "urem"))
-              (xa-air-rt-raw-scan-body (xa-air-rt-raw-push-list (cdr form) rem) target bclo-tbl
+              (xa-air-rt-raw-scan-body (xa-obj-wasm-bs (cdr form) rem) target bclo-tbl
                 (cons "rt_div_zero" acc)))
              ((or (equal hd "xa-s-byte-at") (equal hd "xa-s-load-u64") (equal hd "xa-s-byte-put")
                   (equal hd "xa-s-mmio-load") (equal hd "xa-s-mmio-put")
                   (equal hd "xa-s-atomic-load") (equal hd "xa-s-atomic-store")
                   (equal hd "xa-s-atomic-cas") (equal hd "xa-s-atomic-xadd"))
-              (xa-air-rt-raw-scan-body (xa-air-rt-raw-push-list (cdr (cdr form)) rem) target bclo-tbl
+              (xa-air-rt-raw-scan-body (xa-obj-wasm-bs (cdr (cdr form)) rem) target bclo-tbl
                 (cons "rt_prim_oob" acc)))
              ((or (equal hd "xa-s-load-w") (equal hd "xa-s-put-w"))
               (let ((mode (xa-air-rt-kw-str (nth 3 form)))
                     (w (nth 1 form))
                     (args-rem (cdr (cdr (cdr (cdr form))))))
-                (xa-air-rt-raw-scan-body (xa-air-rt-raw-push-list args-rem rem) target bclo-tbl
+                (xa-air-rt-raw-scan-body (xa-obj-wasm-bs args-rem rem) target bclo-tbl
                   (if (and (equal mode "none") (or (equal hd "xa-s-load-w") (= w 8)))
                     acc
                     (cons "rt_prim_oob" acc)))))
              ((or (equal hd "xa-s-call-leaf") (equal hd "xa-s-call-leaf-sync"))
               (let ((nm (xa-air-rt-lbl-str (nth 1 form))))
-                (xa-air-rt-raw-scan-body (xa-air-rt-raw-push-list (cdr (cdr form)) rem) target bclo-tbl
+                (xa-air-rt-raw-scan-body (xa-obj-wasm-bs (cdr (cdr form)) rem) target bclo-tbl
                   (if (stringp nm) (cons nm acc) acc))))
              ((equal hd "f")
               (xa-air-rt-raw-scan-body rem target bclo-tbl acc))
@@ -1136,7 +1124,7 @@
                 (xa-air-rt-raw-scan-body rem target bclo-tbl
                   (cons (if (equal kind "user") "rt_b_error" (xa-air-rt-trap-label kind)) acc))))
              (t
-              (xa-air-rt-raw-scan-body (xa-air-rt-raw-push-list (cdr form) rem) target bclo-tbl acc)))))))))
+              (xa-air-rt-raw-scan-body (xa-obj-wasm-bs (cdr form) rem) target bclo-tbl acc)))))))))
 
 ;; Indexes raw merged runtime routines into body, alias, signature, error-root, and label maps in one pass.
 (def xa-air-rt-raw-build-maps-and-lbls (forms body-m alias-m sigs err-acc lbl-m)

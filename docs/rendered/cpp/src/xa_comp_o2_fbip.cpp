@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 136 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 121 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -426,9 +426,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
 [[nodiscard]] AlVal xa_o2_join_case(auto cls, auto sh, auto arms, auto checks);
 [[nodiscard]] AlVal xa_o2_join_let(auto args, auto sh, auto active);
 [[nodiscard]] AlVal xa_o2_join_bnds_ok_p(auto bnds, auto active);
-[[nodiscard]] AlVal xa_o2_join_last(auto xs);
 [[nodiscard]] AlVal xa_o2_join_butlast(auto xs, auto acc);
-[[nodiscard]] AlVal xa_o2_rlin_push3(auto xs, auto shad, auto lshad, auto stk);
 [[nodiscard]] AlVal xa_o2_rlin_push_rhss3(auto bnds, auto shad, auto lshad, auto stk);
 [[nodiscard]] AlVal xa_o2_rlin_push_cond3(auto cls, auto shad, auto lshad, auto stk);
 [[nodiscard]] AlVal xa_o2_rlin_push_case3(auto cls, auto shad, auto lshad, auto stk);
@@ -553,7 +551,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
   } else {
     const auto bnds = al_head(args);
     const auto lbody = al_tail(args);
-    const auto nshad = xa_sym_set_add_list(xa_o2_let_bnd_names(bnds, nullptr), shad);
+    const auto nshad = xa_sym_set_add_list(xa_cap_let_names(bnds, nullptr), shad);
     const auto ahit = al_if(al_truthy(active), [&]() { return xa_o2_lin_find_cdr_alias(bnds, active, shad, int64_t{0}); }, [&]() { return nullptr; });
     if (al_is_null(ahit)) {
       const auto isshad = al_if(al_truthy(active), [&]() { return xa_o2_bnd_names_has_p(bnds, active); }, [&]() { return nullptr; });
@@ -1179,7 +1177,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
         } else if (al_equal(hn, "let")) {
           const auto bnds = al_head(args);
           const auto s1 = xa_push_let_rhss(bnds, shad, rem);
-          const auto nshad = xa_sym_set_add_list(xa_o2_let_bnd_names(bnds, nullptr), shad);
+          const auto nshad = xa_sym_set_add_list(xa_cap_let_names(bnds, nullptr), shad);
           return xa_o2_lin_scan_loop(xa_push_exprs_with(nshad, s1, al_tail(args)), curfn, mod, tbl);
         } else if (al_equal(hn, "let*")) {
           const auto res = xa_o2_ord_push_letstar(al_head(args), shad, rem);
@@ -1366,55 +1364,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// Pushes a sequence onto the FBIP flat-vector linear-ownership stack, forwarding `tail` only to the last form.
-[[nodiscard]] AlVal xa_o2_vlin_push_seq(auto xs, auto tail, auto active, auto shad, auto stk) {
-  if (al_is_null(xs)) {
-    return stk;
-  } else if (al_is_null(al_tail(xs))) {
-    return al_cons(al_list(al_head(xs), tail, active, shad), stk);
-  } else {
-    return xa_o2_vlin_push_seq(
-      al_tail(xs),
-      tail,
-      active,
-      shad,
-      al_cons(al_list(al_head(xs), nullptr, active, shad), stk)
-    );
-  }
-}
-
-/// Pushes non-tail expressions onto the FBIP flat-vector linear-ownership stack.
-[[nodiscard]] AlVal xa_o2_vlin_push_nontail(auto xs, auto active, auto shad, auto stk) {
-  if (al_is_null(xs)) {
-    return stk;
-  } else {
-    return xa_o2_vlin_push_nontail(
-      al_tail(xs),
-      active,
-      shad,
-      al_cons(al_list(al_head(xs), nullptr, active, shad), stk)
-    );
-  }
-}
-
-/// Pushes all self-TCO arguments except flat-vector parameter `k` as non-tail non-escape checks.
-[[nodiscard]] AlVal xa_o2_vlin_push_other_args(auto args, auto idx, auto k, auto active, auto shad, auto stk) {
-  if (al_is_null(args)) {
-    return stk;
-  } else if (al_equal(idx, k)) {
-    return xa_o2_vlin_push_other_args(al_tail(args), (idx + int64_t{1}), k, active, shad, stk);
-  } else {
-    return xa_o2_vlin_push_other_args(
-      al_tail(args),
-      (idx + int64_t{1}),
-      k,
-      active,
-      shad,
-      al_cons(al_list(al_head(args), nullptr, active, shad), stk)
-    );
-  }
-}
-
 /// Validates and pushes `cond` tests (non-tail) and clause bodies onto the FBIP flat-vector linearity stack.
 [[nodiscard]] AlVal xa_o2_vlin_push_cond(auto cls, auto tail, auto active, auto shad, auto stk) {
   if (al_is_null(cls)) {
@@ -1424,33 +1373,13 @@ template <typename C> inline auto al_reverse(const C& xs) {
     if (al_is_null(al_is_pair(cl))) {
       return nullptr;
     } else {
-      const auto s1 = al_if(al_is_pair(al_tail(cl)), [&]() { return xa_o2_vlin_push_seq(al_tail(cl), tail, active, shad, stk); }, [&]() { return stk; });
+      const auto s1 = al_if(al_is_pair(al_tail(cl)), [&]() { return xa_o2_lin_push_seq(al_tail(cl), tail, active, shad, stk); }, [&]() { return stk; });
       return xa_o2_vlin_push_cond(
         al_tail(cls),
         tail,
         active,
         shad,
         al_cons(al_list(al_head(cl), nullptr, active, shad), s1)
-      );
-    }
-  }
-}
-
-/// Validates and pushes `case` clause bodies onto the FBIP flat-vector linearity stack.
-[[nodiscard]] AlVal xa_o2_vlin_push_case(auto cls, auto tail, auto active, auto shad, auto stk) {
-  if (al_is_null(cls)) {
-    return al_cons(true, stk);
-  } else {
-    const auto cl = al_head(cls);
-    if (al_is_null(al_is_pair(cl))) {
-      return nullptr;
-    } else {
-      return xa_o2_vlin_push_case(
-        al_tail(cls),
-        tail,
-        active,
-        shad,
-        xa_o2_vlin_push_seq(al_tail(cl), tail, active, shad, stk)
       );
     }
   }
@@ -1473,7 +1402,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
 /// Sequentially queues `let*` RHSs and tracks shadowing of the active FBIP flat-vector variable.
 [[nodiscard]] AlVal xa_o2_vlin_letstar_step(auto bnds, auto lbody, auto tail, auto active, auto shad, auto rem) {
   if (al_is_null(bnds)) {
-    return al_cons(true, xa_o2_vlin_push_seq(lbody, tail, active, shad, rem));
+    return al_cons(true, xa_o2_lin_push_seq(lbody, tail, active, shad, rem));
   } else {
     const auto b0 = al_head(bnds);
     if (al_is_null(al_is_pair(b0)) ||
@@ -1661,7 +1590,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       const auto args = al_tail(expr);
       if (al_is_null(al_is_sym(hd))) {
         return xa_o2_vlin_loop(
-          xa_o2_vlin_push_nontail(expr, active, shad, rem),
+          xa_o2_lin_push_all_nontail(expr, active, shad, rem),
           fname,
           arity,
           k,
@@ -1679,7 +1608,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
             return nullptr;
           } else {
             return xa_o2_vlin_loop(
-              xa_o2_vlin_push_nontail(args, nullptr, shad, rem),
+              xa_o2_lin_push_all_nontail(args, nullptr, shad, rem),
               fname,
               arity,
               k,
@@ -1721,7 +1650,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
             );
           } else {
             return xa_o2_vlin_loop(
-              xa_o2_vlin_push_nontail(args, active, shad, rem),
+              xa_o2_lin_push_all_nontail(args, active, shad, rem),
               fname,
               arity,
               k,
@@ -1731,7 +1660,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
           }
         } else if (al_equal(hn, "and") || al_equal(hn, "or") || al_equal(hn, "progn")) {
           return xa_o2_vlin_loop(
-            xa_o2_vlin_push_seq(args, tail, active, shad, rem),
+            xa_o2_lin_push_seq(args, tail, active, shad, rem),
             fname,
             arity,
             k,
@@ -1749,7 +1678,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
           if (al_is_null(al_is_pair(args)) || al_is_null(al_is_pair(al_tail(args)))) {
             return nullptr;
           } else {
-            const auto cr = xa_o2_vlin_push_case(
+            const auto cr = xa_o2_lin_push_case(
               al_tail(args),
               tail,
               active,
@@ -1771,9 +1700,9 @@ template <typename C> inline auto al_reverse(const C& xs) {
             const auto bnds = al_head(args);
             const auto nact = al_if((al_truthy(active) && al_truthy(xa_euv_bnds_has_p(bnds, active))), [&]() { return nullptr; }, [&]() { return active; });
             const auto nshad = xa_sym_set_add_list(xa_let_bind_names(bnds, nullptr), shad);
-            const auto s1 = xa_o2_vlin_push_seq(al_tail(args), tail, nact, nshad, rem);
+            const auto s1 = xa_o2_lin_push_seq(al_tail(args), tail, nact, nshad, rem);
             return xa_o2_vlin_loop(
-              xa_o2_vlin_push_nontail(xa_o2_collect_rhss(bnds, nullptr), active, shad, s1),
+              xa_o2_lin_push_all_nontail(xa_o2_collect_rhss(bnds, nullptr), active, shad, s1),
               fname,
               arity,
               k,
@@ -1800,7 +1729,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
           } else {
             const auto nact = al_if((al_truthy(active) && al_truthy(xa_euv_sym_in_list_p(al_head(args), active))), [&]() { return nullptr; }, [&]() { return active; });
             const auto nshad = xa_sym_set_add_list(al_head(args), shad);
-            const auto s1 = xa_o2_vlin_push_seq(al_tail(al_tail(args)), tail, nact, nshad, rem);
+            const auto s1 = xa_o2_lin_push_seq(al_tail(al_tail(args)), tail, nact, nshad, rem);
             return xa_o2_vlin_loop(
               al_cons(al_list(al_nth(int64_t{1}, args), nullptr, active, shad), s1),
               fname,
@@ -1819,7 +1748,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
           } else {
             const auto nshad = xa_sym_set_add_list(al_head(args), shad);
             return xa_o2_vlin_loop(
-              xa_o2_vlin_push_nontail(al_tail(args), nullptr, nshad, rem),
+              xa_o2_lin_push_all_nontail(al_tail(args), nullptr, nshad, rem),
               fname,
               arity,
               k,
@@ -1858,14 +1787,14 @@ template <typename C> inline auto al_reverse(const C& xs) {
               } else {
                 const auto kind = al_head(akres);
                 const auto nreuse = al_if(al_equal(kind, int64_t{1}), [&]() { return true; }, [&]() { return has_reuse; });
-                const auto s1 = xa_o2_vlin_push_other_args(args, int64_t{0}, k, active, shad, rem);
-                const auto s2 = al_if(al_equal(kind, int64_t{0}), [&]() { return s1; }, [&]() { return xa_o2_vlin_push_nontail(al_tail(akres), active, shad, s1); });
+                const auto s1 = xa_o2_lin_push_other_args(args, int64_t{0}, k, active, shad, rem);
+                const auto s2 = al_if(al_equal(kind, int64_t{0}), [&]() { return s1; }, [&]() { return xa_o2_lin_push_all_nontail(al_tail(akres), active, shad, s1); });
                 return xa_o2_vlin_loop(s2, fname, arity, k, funs, nreuse);
               }
             }
           } else {
             return xa_o2_vlin_loop(
-              xa_o2_vlin_push_nontail(args, active, shad, rem),
+              xa_o2_lin_push_all_nontail(args, active, shad, rem),
               fname,
               arity,
               k,
@@ -1883,7 +1812,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
 [[nodiscard]] AlVal xa_o2_check_vlin_body(auto fname, auto arity, auto k, auto pname, auto params, auto body, auto funs) {
   const auto shad0 = xa_sym_set_add_list(params, nullptr);
   return xa_o2_vlin_loop(
-    xa_o2_vlin_push_seq(body, true, pname, shad0, nullptr),
+    xa_o2_lin_push_seq(body, true, pname, shad0, nullptr),
     fname,
     arity,
     k,
@@ -2049,7 +1978,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       const auto hd = al_head(expr);
       const auto args = al_tail(expr);
       if (al_is_null(al_is_sym(hd))) {
-        return xa_o2_vlin_scan_loop(xa_o2_rlin_push3(expr, shad, lshad, rem), curfn, mod, tbl);
+        return xa_o2_vlin_scan_loop(xa_pure_push_items(expr, shad, lshad, rem), curfn, mod, tbl);
       } else {
         const auto xar_case_k = hd;
         if (al_equal(xar_case_k, al_sym("quote"))) {
@@ -2064,11 +1993,11 @@ template <typename C> inline auto al_reverse(const C& xs) {
         } else if (al_equal(xar_case_k, al_sym("let"))) {
           const auto bnds = al_head(args);
           const auto s1 = xa_o2_rlin_push_rhss3(bnds, shad, lshad, rem);
-          const auto bnames = xa_o2_let_bnd_names(bnds, nullptr);
+          const auto bnames = xa_cap_let_names(bnds, nullptr);
           const auto nshad = xa_sym_set_add_list(bnames, shad);
           const auto nlshad = xa_sym_set_add_list(bnames, lshad);
           return xa_o2_vlin_scan_loop(
-            xa_o2_rlin_push3(al_tail(args), nshad, nlshad, s1),
+            xa_pure_push_items(al_tail(args), nshad, nlshad, s1),
             curfn,
             mod,
             tbl
@@ -2076,7 +2005,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
         } else if (al_equal(xar_case_k, al_sym("let*"))) {
           const auto res = xa_o2_rlin_scan_letstar(al_head(args), shad, lshad, rem);
           return xa_o2_vlin_scan_loop(
-            xa_o2_rlin_push3(
+            xa_pure_push_items(
               al_tail(args),
               al_nth(int64_t{0}, res),
               al_nth(int64_t{1}, res),
@@ -2091,7 +2020,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
           const auto nshad = xa_sym_set_add_list(al_head(args), shad);
           const auto nlshad = xa_sym_set_add_list(al_head(args), lshad);
           return xa_o2_vlin_scan_loop(
-            xa_o2_rlin_push3(al_tail(al_tail(args)), nshad, nlshad, s1),
+            xa_pure_push_items(al_tail(al_tail(args)), nshad, nlshad, s1),
             curfn,
             mod,
             tbl
@@ -2100,7 +2029,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
           const auto nshad = xa_sym_set_add_list(al_head(args), shad);
           const auto nlshad = xa_sym_set_add_list(al_head(args), lshad);
           return xa_o2_vlin_scan_loop(
-            xa_o2_rlin_push3(al_tail(args), nshad, nlshad, rem),
+            xa_pure_push_items(al_tail(args), nshad, nlshad, rem),
             curfn,
             mod,
             tbl
@@ -2121,11 +2050,11 @@ template <typename C> inline auto al_reverse(const C& xs) {
               );
             } else {
               const auto tbl2 = al_if(al_is_null(xa_sb_has_p(hn, shad)), [&]() { return xa_o2_vlin_record_call(hn, args, curfn, shad, lshad, mod, tbl); }, [&]() { return tbl; });
-              return xa_o2_vlin_scan_loop(xa_o2_rlin_push3(args, shad, lshad, rem), curfn, mod, tbl2);
+              return xa_o2_vlin_scan_loop(xa_pure_push_items(args, shad, lshad, rem), curfn, mod, tbl2);
             }
           } else {
             const auto tbl2 = al_if(al_is_null(xa_sb_has_p(hn, shad)), [&]() { return xa_o2_vlin_record_call(hn, args, curfn, shad, lshad, mod, tbl); }, [&]() { return tbl; });
-            return xa_o2_vlin_scan_loop(xa_o2_rlin_push3(args, shad, lshad, rem), curfn, mod, tbl2);
+            return xa_o2_vlin_scan_loop(xa_pure_push_items(args, shad, lshad, rem), curfn, mod, tbl2);
           }
         }
       }
@@ -2145,7 +2074,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       return xa_o2_vlin_scan_defuns(al_tail(names), mod, tbl);
     } else {
       const auto shad0 = xa_sym_set_add_list(al_nth(int64_t{2}, frec), nullptr);
-      const auto stk0 = xa_o2_rlin_push3(body, shad0, nullptr, nullptr);
+      const auto stk0 = xa_pure_push_items(body, shad0, nullptr, nullptr);
       const auto tbl2 = xa_o2_vlin_scan_loop(stk0, fn, mod, tbl);
       return xa_o2_vlin_scan_defuns(al_tail(names), mod, tbl2);
     }
@@ -2212,34 +2141,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
 /// Extracts the inter-procedural bounds-check-elimination table (`bcetbl`) from slot 6 of `lintbl`.
 [[nodiscard]] AlVal xa_lintbl_bce(auto lt) {
   return xa_nth_safe(int64_t{6}, lt);
-}
-
-/// Extracts proven linear-ownership parameter name lists for called, non-escaped functions (shared by `vlin`
-/// and `rlin`).
-[[nodiscard]] AlVal xa_o2_vlin_finalize(auto names, auto funs, auto rawtbl, auto out) {
-  if (al_is_null(names)) {
-    return out;
-  } else {
-    const auto fn = al_head(names);
-    const auto hit = xa_sb_get(fn, rawtbl);
-    if (al_is_null(hit)) {
-      return xa_o2_vlin_finalize(al_tail(names), funs, rawtbl, out);
-    } else {
-      const auto ent = al_tail(hit);
-      if (al_equal(al_nth(int64_t{0}, ent), int64_t{1}) &&
-        al_equal(al_nth(int64_t{1}, ent), int64_t{0})) {
-        const auto params = al_nth(int64_t{2}, al_tail(xa_sb_get(fn, funs)));
-        const auto pnames = xa_o2_lin_collect_names(params, al_nth(int64_t{2}, ent), nullptr);
-        if (al_is_null(pnames)) {
-          return xa_o2_vlin_finalize(al_tail(names), funs, rawtbl, out);
-        } else {
-          return xa_o2_vlin_finalize(al_tail(names), funs, rawtbl, xa_sb_put(fn, pnames, out));
-        }
-      } else {
-        return xa_o2_vlin_finalize(al_tail(names), funs, rawtbl, out);
-      }
-    }
-  }
 }
 
 /// Verifies an external call-site argument allocates a fresh empty map (`make-map` or `map`).
@@ -2466,7 +2367,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
     } else if (!(al_is_pair(e) &&
       al_is_sym(al_head(e)) &&
       (!al_is_null(al_head(e))) &&
-      al_truthy(xa_proper_list_p(e)))) {
+      al_truthy(xa_asm_proper_list_p(e)))) {
       return nullptr;
     } else {
       const auto r = xa_o2_join_form_step(al_str(al_head(e)), al_tail(e), sh, mode, active, funs);
@@ -2504,7 +2405,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
   } else if (al_equal(hn, "progn")) {
     if (argc > int64_t{0}) {
       return al_list(
-        al_list(al_cons(xa_o2_join_last(args), sh)),
+        al_list(al_cons(xa_air_l_last_car(args), sh)),
         nullptr,
         xa_o2_join_butlast(args, nullptr)
       );
@@ -2552,7 +2453,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
 [[nodiscard]] AlVal xa_o2_join_cond(auto cls, auto sh, auto funs, auto arms, auto checks) {
   if (!(al_is_pair(cls) &&
     al_is_pair(al_head(cls)) &&
-    al_truthy(xa_proper_list_p(al_head(cls))) &&
+    al_truthy(xa_asm_proper_list_p(al_head(cls))) &&
     al_is_pair(al_tail(al_head(cls))))) {
     return nullptr;
   } else if (al_is_pair(al_tail(cls))) {
@@ -2560,7 +2461,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       al_tail(cls),
       sh,
       funs,
-      al_cons(al_cons(xa_o2_join_last(al_tail(al_head(cls))), sh), arms),
+      al_cons(al_cons(xa_air_l_last_car(al_tail(al_head(cls))), sh), arms),
       al_cons(al_head(al_head(cls)), xa_o2_join_butlast(al_tail(al_head(cls)), checks))
     );
   } else if (al_truthy(xa_typ_cond_catch_all_p(
@@ -2569,7 +2470,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
     al_if(al_eq(funs, al_sym("none")), [&]() { return nullptr; }, [&]() { return funs; })
   ))) {
     return al_list(
-      al_cons(al_cons(xa_o2_join_last(al_tail(al_head(cls))), sh), arms),
+      al_cons(al_cons(xa_air_l_last_car(al_tail(al_head(cls))), sh), arms),
       nullptr,
       xa_o2_join_butlast(al_tail(al_head(cls)), checks)
     );
@@ -2583,19 +2484,19 @@ template <typename C> inline auto al_reverse(const C& xs) {
 [[nodiscard]] AlVal xa_o2_join_case(auto cls, auto sh, auto arms, auto checks) {
   if (!(al_is_pair(cls) &&
     al_is_pair(al_head(cls)) &&
-    al_truthy(xa_proper_list_p(al_head(cls))) &&
+    al_truthy(xa_asm_proper_list_p(al_head(cls))) &&
     al_is_pair(al_tail(al_head(cls))))) {
     return nullptr;
   } else if (al_is_pair(al_tail(cls))) {
     return xa_o2_join_case(
       al_tail(cls),
       sh,
-      al_cons(al_cons(xa_o2_join_last(al_tail(al_head(cls))), sh), arms),
+      al_cons(al_cons(xa_air_l_last_car(al_tail(al_head(cls))), sh), arms),
       xa_o2_join_butlast(al_tail(al_head(cls)), checks)
     );
   } else if (al_truthy(xa_case_is_def_head_p(al_head(al_head(cls))))) {
     return al_list(
-      al_cons(al_cons(xa_o2_join_last(al_tail(al_head(cls))), sh), arms),
+      al_cons(al_cons(xa_air_l_last_car(al_tail(al_head(cls))), sh), arms),
       nullptr,
       xa_o2_join_butlast(al_tail(al_head(cls)), checks)
     );
@@ -2609,11 +2510,11 @@ template <typename C> inline auto al_reverse(const C& xs) {
 [[nodiscard]] AlVal xa_o2_join_let(auto args, auto sh, auto active) {
   if (al_is_pair(args) &&
     al_is_pair(al_tail(args)) &&
-    al_truthy(xa_proper_list_p(al_head(args))) &&
+    al_truthy(xa_asm_proper_list_p(al_head(args))) &&
     al_truthy(xa_o2_join_bnds_ok_p(al_head(args), active))) {
-    const auto nsh = xa_sym_set_add_list(xa_o2_let_bnd_names(al_head(args), nullptr), sh);
+    const auto nsh = xa_sym_set_add_list(xa_cap_let_names(al_head(args), nullptr), sh);
     return al_list(
-      al_list(al_cons(xa_o2_join_last(al_tail(args)), nsh)),
+      al_list(al_cons(xa_air_l_last_car(al_tail(args)), nsh)),
       nullptr,
       xa_o2_collect_rhss(al_head(args), xa_o2_join_butlast(al_tail(args), nullptr))
     );
@@ -2635,15 +2536,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
     return xa_o2_join_bnds_ok_p(al_tail(bnds), active);
   } else {
     return nullptr;
-  }
-}
-
-/// Last element of a non-empty proper list.
-[[nodiscard]] AlVal xa_o2_join_last(auto xs) {
-  if (al_is_pair(al_tail(xs))) {
-    return xa_o2_join_last(al_tail(xs));
-  } else {
-    return al_head(xs);
   }
 }
 
@@ -3111,7 +3003,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       const auto hd = al_head(expr);
       const auto args = al_tail(expr);
       if (al_is_null(al_is_sym(hd))) {
-        return xa_o2_mlin_scan_loop(xa_o2_rlin_push3(expr, shad, lshad, rem), curfn, mod, tbl);
+        return xa_o2_mlin_scan_loop(xa_pure_push_items(expr, shad, lshad, rem), curfn, mod, tbl);
       } else {
         const auto hn = al_str(hd);
         if (al_equal(hn, "quote") || al_equal(hn, "__xa_vec_lit")) {
@@ -3126,11 +3018,11 @@ template <typename C> inline auto al_reverse(const C& xs) {
         } else if (al_equal(hn, "let")) {
           const auto bnds = al_head(args);
           const auto s1 = xa_o2_rlin_push_rhss3(bnds, shad, lshad, rem);
-          const auto bnames = xa_o2_let_bnd_names(bnds, nullptr);
+          const auto bnames = xa_cap_let_names(bnds, nullptr);
           const auto nshad = xa_sym_set_add_list(bnames, shad);
           const auto nlshad = xa_sym_set_add_list(bnames, lshad);
           return xa_o2_mlin_scan_loop(
-            xa_o2_rlin_push3(al_tail(args), nshad, nlshad, s1),
+            xa_pure_push_items(al_tail(args), nshad, nlshad, s1),
             curfn,
             mod,
             tbl
@@ -3138,7 +3030,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
         } else if (al_equal(hn, "let*")) {
           const auto res = xa_o2_rlin_scan_letstar(al_head(args), shad, lshad, rem);
           return xa_o2_mlin_scan_loop(
-            xa_o2_rlin_push3(
+            xa_pure_push_items(
               al_tail(args),
               al_nth(int64_t{0}, res),
               al_nth(int64_t{1}, res),
@@ -3153,7 +3045,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
           const auto nshad = xa_sym_set_add_list(al_head(args), shad);
           const auto nlshad = xa_sym_set_add_list(al_head(args), lshad);
           return xa_o2_mlin_scan_loop(
-            xa_o2_rlin_push3(al_tail(al_tail(args)), nshad, nlshad, s1),
+            xa_pure_push_items(al_tail(al_tail(args)), nshad, nlshad, s1),
             curfn,
             mod,
             tbl
@@ -3162,7 +3054,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
           const auto nshad = xa_sym_set_add_list(al_head(args), shad);
           const auto nlshad = xa_sym_set_add_list(al_head(args), lshad);
           return xa_o2_mlin_scan_loop(
-            xa_o2_rlin_push3(al_tail(args), nshad, nlshad, rem),
+            xa_pure_push_items(al_tail(args), nshad, nlshad, rem),
             curfn,
             mod,
             tbl
@@ -3178,7 +3070,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
           );
         } else {
           const auto tbl2 = al_if(al_is_null(xa_sb_has_p(hn, shad)), [&]() { return xa_o2_mlin_record_call(hn, args, curfn, shad, lshad, mod, tbl); }, [&]() { return tbl; });
-          return xa_o2_mlin_scan_loop(xa_o2_rlin_push3(args, shad, lshad, rem), curfn, mod, tbl2);
+          return xa_o2_mlin_scan_loop(xa_pure_push_items(args, shad, lshad, rem), curfn, mod, tbl2);
         }
       }
     }
@@ -3197,36 +3089,9 @@ template <typename C> inline auto al_reverse(const C& xs) {
       return xa_o2_mlin_scan_defuns(al_tail(names), mod, tbl);
     } else {
       const auto shad0 = xa_sym_set_add_list(al_nth(int64_t{2}, frec), nullptr);
-      const auto stk0 = xa_o2_rlin_push3(body, shad0, nullptr, nullptr);
+      const auto stk0 = xa_pure_push_items(body, shad0, nullptr, nullptr);
       const auto tbl2 = xa_o2_mlin_scan_loop(stk0, fn, mod, tbl);
       return xa_o2_mlin_scan_defuns(al_tail(names), mod, tbl2);
-    }
-  }
-}
-
-/// Extracts proven HAMT map linear-ownership parameter lists for called, non-escaped functions.
-[[nodiscard]] AlVal xa_o2_mlin_finalize(auto names, auto funs, auto rawtbl, auto out) {
-  if (al_is_null(names)) {
-    return out;
-  } else {
-    const auto fn = al_head(names);
-    const auto hit = xa_sb_get(fn, rawtbl);
-    if (al_is_null(hit)) {
-      return xa_o2_mlin_finalize(al_tail(names), funs, rawtbl, out);
-    } else {
-      const auto ent = al_tail(hit);
-      if (al_equal(al_nth(int64_t{0}, ent), int64_t{1}) &&
-        al_equal(al_nth(int64_t{1}, ent), int64_t{0})) {
-        const auto params = al_nth(int64_t{2}, al_tail(xa_sb_get(fn, funs)));
-        const auto pnames = xa_o2_lin_collect_names(params, al_nth(int64_t{2}, ent), nullptr);
-        if (al_is_null(pnames)) {
-          return xa_o2_mlin_finalize(al_tail(names), funs, rawtbl, out);
-        } else {
-          return xa_o2_mlin_finalize(al_tail(names), funs, rawtbl, xa_sb_put(fn, pnames, out));
-        }
-      } else {
-        return xa_o2_mlin_finalize(al_tail(names), funs, rawtbl, out);
-      }
     }
   }
 }
@@ -3242,37 +3107,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
     (!(al_is_null(xa_sb_get("values", funs)))));
 }
 
-/// Pushes a sequence onto the FBIP `rlin` stack, passing `tail` only to the last expression.
-[[nodiscard]] AlVal xa_o2_rlin_push_seq(auto xs, auto tail, auto active, auto shad, auto stk) {
-  if (al_is_null(xs)) {
-    return stk;
-  } else if (al_is_null(al_tail(xs))) {
-    return al_cons(al_list(al_head(xs), tail, active, shad), stk);
-  } else {
-    return xa_o2_rlin_push_seq(
-      al_tail(xs),
-      tail,
-      active,
-      shad,
-      al_cons(al_list(al_head(xs), nullptr, active, shad), stk)
-    );
-  }
-}
-
-/// Pushes non-tail expressions onto the FBIP `rlin` stack.
-[[nodiscard]] AlVal xa_o2_rlin_push_nontail(auto xs, auto active, auto shad, auto stk) {
-  if (al_is_null(xs)) {
-    return stk;
-  } else {
-    return xa_o2_rlin_push_nontail(
-      al_tail(xs),
-      active,
-      shad,
-      al_cons(al_list(al_head(xs), nullptr, active, shad), stk)
-    );
-  }
-}
-
 /// Collects all arguments of a self-TCO call except the accumulator at parameter index `k`.
 [[nodiscard]] AlVal xa_o2_rlin_other_args(auto args, auto idx, auto k, auto acc) {
   if (al_is_null(args)) {
@@ -3281,73 +3115,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
     return xa_o2_rlin_other_args(al_tail(args), (idx + int64_t{1}), k, acc);
   } else {
     return xa_o2_rlin_other_args(al_tail(args), (idx + int64_t{1}), k, al_cons(al_head(args), acc));
-  }
-}
-
-/// Validates and pushes `cond` tests (non-tail) and clause bodies onto the FBIP `rlin` stack.
-[[nodiscard]] AlVal xa_o2_rlin_push_cond(auto cls, auto tail, auto active, auto shad, auto stk) {
-  if (al_is_null(cls)) {
-    return al_cons(true, stk);
-  } else {
-    const auto cl = al_head(cls);
-    if (al_is_null(al_is_pair(cl))) {
-      return nullptr;
-    } else {
-      const auto s1 = al_if(al_is_pair(al_tail(cl)), [&]() { return xa_o2_rlin_push_seq(al_tail(cl), tail, active, shad, stk); }, [&]() { return stk; });
-      return xa_o2_rlin_push_cond(
-        al_tail(cls),
-        tail,
-        active,
-        shad,
-        al_cons(al_list(al_head(cl), nullptr, active, shad), s1)
-      );
-    }
-  }
-}
-
-/// Validates and pushes `case` clause bodies onto the FBIP `rlin` stack.
-[[nodiscard]] AlVal xa_o2_rlin_push_case(auto cls, auto tail, auto active, auto shad, auto stk) {
-  if (al_is_null(cls)) {
-    return al_cons(true, stk);
-  } else {
-    const auto cl = al_head(cls);
-    if (al_is_null(al_is_pair(cl))) {
-      return nullptr;
-    } else {
-      return xa_o2_rlin_push_case(
-        al_tail(cls),
-        tail,
-        active,
-        shad,
-        xa_o2_rlin_push_seq(al_tail(cl), tail, active, shad, stk)
-      );
-    }
-  }
-}
-
-/// Sequentially queues `let*` RHSs and tracks shadowing of the active FBIP `rlin` accumulator.
-[[nodiscard]] AlVal xa_o2_rlin_letstar_step(auto bnds, auto lbody, auto tail, auto active, auto shad, auto rem) {
-  if (al_is_null(bnds)) {
-    return al_cons(true, xa_o2_rlin_push_seq(lbody, tail, active, shad, rem));
-  } else {
-    const auto b0 = al_head(bnds);
-    if (al_is_null(al_is_pair(b0)) ||
-      al_is_null(al_is_sym(al_head(b0))) ||
-      al_is_null(al_is_pair(al_tail(b0)))) {
-      return nullptr;
-    } else {
-      const auto v0 = al_str(al_head(b0));
-      const auto nact = al_if((al_truthy(active) && al_equal(v0, active)), [&]() { return nullptr; }, [&]() { return active; });
-      const auto nshad = xa_avl_put(v0, true, shad);
-      return xa_o2_rlin_letstar_step(
-        al_tail(bnds),
-        lbody,
-        tail,
-        nact,
-        nshad,
-        al_cons(al_list(al_nth(int64_t{1}, b0), nullptr, active, shad), rem)
-      );
-    }
   }
 }
 
@@ -3443,7 +3210,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       const auto args = al_tail(expr);
       if (al_is_null(al_is_sym(hd))) {
         return xa_o2_rlin_loop(
-          xa_o2_rlin_push_nontail(expr, active, shad, rem),
+          xa_o2_lin_push_all_nontail(expr, active, shad, rem),
           fname,
           arity,
           k,
@@ -3495,14 +3262,14 @@ template <typename C> inline auto al_reverse(const C& xs) {
           }
         } else if (al_equal(hn, "progn")) {
           return xa_o2_rlin_loop(
-            xa_o2_rlin_push_seq(args, tail, active, shad, rem),
+            xa_o2_lin_push_seq(args, tail, active, shad, rem),
             fname,
             arity,
             k,
             has_rev
           );
         } else if (al_equal(hn, "cond")) {
-          const auto cr = xa_o2_rlin_push_cond(args, tail, active, shad, rem);
+          const auto cr = xa_o2_vlin_push_cond(args, tail, active, shad, rem);
           if (al_is_null(cr)) {
             return nullptr;
           } else {
@@ -3512,7 +3279,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
           if (al_is_null(al_is_pair(args)) || al_is_null(al_is_pair(al_tail(args)))) {
             return nullptr;
           } else {
-            const auto cr = xa_o2_rlin_push_case(
+            const auto cr = xa_o2_lin_push_case(
               al_tail(args),
               tail,
               active,
@@ -3532,12 +3299,12 @@ template <typename C> inline auto al_reverse(const C& xs) {
             return nullptr;
           } else {
             const auto bnds = al_head(args);
-            const auto bnames = xa_o2_let_bnd_names(bnds, nullptr);
+            const auto bnames = xa_cap_let_names(bnds, nullptr);
             const auto nact = al_if(al_truthy(xa_euv_sym_in_list_p(bnames, active)), [&]() { return nullptr; }, [&]() { return active; });
             const auto nshad = xa_sym_set_add_list(bnames, shad);
-            const auto s1 = xa_o2_rlin_push_seq(al_tail(args), tail, nact, nshad, rem);
+            const auto s1 = xa_o2_lin_push_seq(al_tail(args), tail, nact, nshad, rem);
             return xa_o2_rlin_loop(
-              xa_o2_rlin_push_nontail(xa_o2_collect_rhss(bnds, nullptr), active, shad, s1),
+              xa_o2_lin_push_all_nontail(xa_o2_collect_rhss(bnds, nullptr), active, shad, s1),
               fname,
               arity,
               k,
@@ -3548,7 +3315,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
           if (al_is_null(al_is_pair(args)) || al_is_null(al_is_pair(al_tail(args)))) {
             return nullptr;
           } else {
-            const auto lr = xa_o2_rlin_letstar_step(al_head(args), al_tail(args), tail, active, shad, rem);
+            const auto lr = xa_o2_vlin_letstar_step(al_head(args), al_tail(args), tail, active, shad, rem);
             if (al_is_null(lr)) {
               return nullptr;
             } else {
@@ -3565,7 +3332,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
             const auto vars = al_head(args);
             const auto nact = al_if(al_truthy(xa_euv_sym_in_list_p(vars, active)), [&]() { return nullptr; }, [&]() { return active; });
             const auto nshad = xa_sym_set_add_list(vars, shad);
-            const auto s1 = xa_o2_rlin_push_seq(al_tail(al_tail(args)), tail, nact, nshad, rem);
+            const auto s1 = xa_o2_lin_push_seq(al_tail(al_tail(args)), tail, nact, nshad, rem);
             return xa_o2_rlin_loop(
               al_cons(al_list(al_nth(int64_t{1}, args), nullptr, active, shad), s1),
               fname,
@@ -3620,7 +3387,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
               return nullptr;
             } else {
               return xa_o2_rlin_loop(
-                xa_o2_rlin_push_nontail(al_tail(vr), active, shad, rem),
+                xa_o2_lin_push_all_nontail(al_tail(vr), active, shad, rem),
                 fname,
                 arity,
                 k,
@@ -3629,7 +3396,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
             }
           } else {
             return xa_o2_rlin_loop(
-              xa_o2_rlin_push_nontail(args, active, shad, rem),
+              xa_o2_lin_push_all_nontail(args, active, shad, rem),
               fname,
               arity,
               k,
@@ -3650,7 +3417,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
               return nullptr;
             } else {
               return xa_o2_rlin_loop(
-                xa_o2_rlin_push_nontail(chk, active, shad, rem),
+                xa_o2_lin_push_all_nontail(chk, active, shad, rem),
                 fname,
                 arity,
                 k,
@@ -3660,7 +3427,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
           }
         } else {
           return xa_o2_rlin_loop(
-            xa_o2_rlin_push_nontail(args, active, shad, rem),
+            xa_o2_lin_push_all_nontail(args, active, shad, rem),
             fname,
             arity,
             k,
@@ -3676,7 +3443,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
 [[nodiscard]] AlVal xa_o2_check_rlin_body(auto fname, auto arity, auto k, auto pname, auto params, auto body) {
   const auto shad0 = xa_sym_set_add_list(params, nullptr);
   return xa_o2_rlin_loop(
-    xa_o2_rlin_push_seq(body, true, pname, shad0, nullptr),
+    xa_o2_lin_push_seq(body, true, pname, shad0, nullptr),
     fname,
     arity,
     k,
@@ -3748,20 +3515,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// Pushes expressions paired with `(shad lshad)` onto the `rlin` call-site scanner stack.
-[[nodiscard]] AlVal xa_o2_rlin_push3(auto xs, auto shad, auto lshad, auto stk) {
-  if (al_is_null(xs)) {
-    return stk;
-  } else {
-    return xa_o2_rlin_push3(
-      al_tail(xs),
-      shad,
-      lshad,
-      al_cons(al_list(al_head(xs), shad, lshad), stk)
-    );
-  }
-}
-
 /// Pushes `let` initializer RHSs paired with `(shad lshad)` onto the `rlin` call-site scanner stack.
 [[nodiscard]] AlVal xa_o2_rlin_push_rhss3(auto bnds, auto shad, auto lshad, auto stk) {
   if (al_is_null(bnds)) {
@@ -3788,7 +3541,12 @@ template <typename C> inline auto al_reverse(const C& xs) {
   } else {
     const auto cl = al_head(cls);
     if (al_is_pair(cl)) {
-      return xa_o2_rlin_push_cond3(al_tail(cls), shad, lshad, xa_o2_rlin_push3(cl, shad, lshad, stk));
+      return xa_o2_rlin_push_cond3(
+        al_tail(cls),
+        shad,
+        lshad,
+        xa_pure_push_items(cl, shad, lshad, stk)
+      );
     } else {
       return xa_o2_rlin_push_cond3(al_tail(cls), shad, lshad, stk);
     }
@@ -3806,7 +3564,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
         al_tail(cls),
         shad,
         lshad,
-        xa_o2_rlin_push3(al_tail(cl), shad, lshad, stk)
+        xa_pure_push_items(al_tail(cl), shad, lshad, stk)
       );
     } else {
       return xa_o2_rlin_push_case3(al_tail(cls), shad, lshad, stk);
@@ -3971,7 +3729,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       const auto hd = al_head(expr);
       const auto args = al_tail(expr);
       if (al_is_null(al_is_sym(hd))) {
-        return xa_o2_rlin_scan_loop(xa_o2_rlin_push3(expr, shad, lshad, rem), curfn, mod, tbl);
+        return xa_o2_rlin_scan_loop(xa_pure_push_items(expr, shad, lshad, rem), curfn, mod, tbl);
       } else {
         const auto hn = al_str(hd);
         if (al_equal(hn, "quote") || al_equal(hn, "__xa_vec_lit")) {
@@ -3986,11 +3744,11 @@ template <typename C> inline auto al_reverse(const C& xs) {
         } else if (al_equal(hn, "let")) {
           const auto bnds = al_head(args);
           const auto s1 = xa_o2_rlin_push_rhss3(bnds, shad, lshad, rem);
-          const auto bnames = xa_o2_let_bnd_names(bnds, nullptr);
+          const auto bnames = xa_cap_let_names(bnds, nullptr);
           const auto nshad = xa_sym_set_add_list(bnames, shad);
           const auto nlshad = xa_sym_set_add_list(bnames, lshad);
           return xa_o2_rlin_scan_loop(
-            xa_o2_rlin_push3(al_tail(args), nshad, nlshad, s1),
+            xa_pure_push_items(al_tail(args), nshad, nlshad, s1),
             curfn,
             mod,
             tbl
@@ -3998,7 +3756,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
         } else if (al_equal(hn, "let*")) {
           const auto res = xa_o2_rlin_scan_letstar(al_head(args), shad, lshad, rem);
           return xa_o2_rlin_scan_loop(
-            xa_o2_rlin_push3(
+            xa_pure_push_items(
               al_tail(args),
               al_nth(int64_t{0}, res),
               al_nth(int64_t{1}, res),
@@ -4013,7 +3771,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
           const auto nshad = xa_sym_set_add_list(al_head(args), shad);
           const auto nlshad = xa_sym_set_add_list(al_head(args), lshad);
           return xa_o2_rlin_scan_loop(
-            xa_o2_rlin_push3(al_tail(al_tail(args)), nshad, nlshad, s1),
+            xa_pure_push_items(al_tail(al_tail(args)), nshad, nlshad, s1),
             curfn,
             mod,
             tbl
@@ -4022,7 +3780,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
           const auto nshad = xa_sym_set_add_list(al_head(args), shad);
           const auto nlshad = xa_sym_set_add_list(al_head(args), lshad);
           return xa_o2_rlin_scan_loop(
-            xa_o2_rlin_push3(al_tail(args), nshad, nlshad, rem),
+            xa_pure_push_items(al_tail(args), nshad, nlshad, rem),
             curfn,
             mod,
             tbl
@@ -4038,7 +3796,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
           );
         } else {
           const auto tbl2 = al_if(al_is_null(xa_sb_has_p(hn, shad)), [&]() { return xa_o2_rlin_record_call(hn, args, curfn, shad, lshad, mod, tbl); }, [&]() { return tbl; });
-          return xa_o2_rlin_scan_loop(xa_o2_rlin_push3(args, shad, lshad, rem), curfn, mod, tbl2);
+          return xa_o2_rlin_scan_loop(xa_pure_push_items(args, shad, lshad, rem), curfn, mod, tbl2);
         }
       }
     }
@@ -4057,7 +3815,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       return xa_o2_rlin_scan_defuns(al_tail(names), mod, tbl);
     } else {
       const auto shad0 = xa_sym_set_add_list(al_nth(int64_t{2}, frec), nullptr);
-      const auto stk0 = xa_o2_rlin_push3(body, shad0, nullptr, nullptr);
+      const auto stk0 = xa_pure_push_items(body, shad0, nullptr, nullptr);
       const auto tbl2 = xa_o2_rlin_scan_loop(stk0, fn, mod, tbl);
       return xa_o2_rlin_scan_defuns(al_tail(names), mod, tbl2);
     }
@@ -4258,16 +4016,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   return xa_air_r1_pinned_uses_var_p(insts, int64_t{0}, al_len(insts), dn);
 }
 
-/// Append remaining instructions `v[i..n)` onto reverse accumulator `acc` and return a forward vector.
-// local
-[[nodiscard]] AlVal xa_air_r1_copy_tail(std::vector<AlVal> v, int64_t i, int64_t n, auto acc) {
-  if (i >= n) {
-    return xa_air_list_to_vec(al_reverse(acc));
-  } else {
-    return xa_air_r1_copy_tail(v, al_fx_add(i, int64_t{1}), n, al_cons(al_vec_ref(v, i), acc));
-  }
-}
-
 /// Push leading pinned instructions `v[i..p)` in reverse onto `acc`, returning `(cons p acc)`.
 // local
 [[nodiscard]] AlVal xa_air_r1_push_pinned(std::vector<AlVal> v, int64_t i, int64_t n, auto acc) {
@@ -4351,7 +4099,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       const auto dn2 = xa_air_opt_loop_fresh_blk(al_cat("_r1c_", dn, "_"), "", t1, vt, taken);
       const auto d0 = al_head(ds);
       const auto ins2 = xa_air_mk_inst(
-        al_list(al_list(dn2, xa_air_v_dst_type(d0))),
+        al_list(al_list(dn2, xa_air_v_param_type(d0))),
         op,
         xa_air_inst_args(ins),
         xa_air_inst_facts(ins),
@@ -4503,7 +4251,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
   const auto pr = xa_air_r1_push_pinned(v, i, n, nullptr);
   const auto p = al_head(pr);
   const auto a1 = xa_rev_prepend(xs, al_tail(pr));
-  return xa_air_r1_copy_tail(v, p, n, a1);
+  return xa_air_opt_ll_vec_slice(v, p, n, a1);
 }
 
 // local
@@ -4803,22 +4551,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// Compute map of all blocks dominated by `root` under `idom` (for SSA-dominance checks).
-[[nodiscard]] AlVal xa_air_r1_dom_set(std::vector<AlVal> blocks, int64_t b, int64_t nb, int64_t root, auto idom, auto m) {
-  if (b >= nb) {
-    return m;
-  } else {
-    return xa_air_r1_dom_set(
-      blocks,
-      al_fx_add(b, int64_t{1}),
-      nb,
-      root,
-      idom,
-      al_if(al_truthy(xa_air_r1_dom_p(root, b, idom, nb)), [&]() { return al_put(m, b, true); }, [&]() { return m; })
-    );
-  }
-}
-
 /// Scan blocks for C1 (const-const same-trap `l.ult`) and C2 (different-fallback `x <u ln` + `x+d <u ln`).
 /// Tracks bypassed inner blocks in `skip-m` so a bypassed `B2` can never be chained as a new outer block.
 // local
@@ -4895,7 +4627,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
             (!al_is_null(mc)),
             [&]() -> AlVal {
               return al_and(
-                (!(al_truthy(xa_air_sbb_bref_uses_any_p(
+                (!(al_truthy(xa_air_opt_shl3_any_watched_flat_p(
                   xa_air_v_op_arg2(al_nth(int64_t{2}, mc)),
                   al_put(al_put(AlMap{}, c1nm, true), al_nth(int64_t{1}, mc), true)
                 )))),
@@ -4963,7 +4695,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       } else if (al_truthy(b2_ok) &&
         al_eq(xa_air_v_op_tag(al_nth(int64_t{0}, la)), al_sym("var")) &&
         al_has(len_m, ln) &&
-        (!(al_truthy(xa_air_sbb_bref_uses_any_p(
+        (!(al_truthy(xa_air_opt_shl3_any_watched_flat_p(
           xa_air_v_op_arg2(al_nth(int64_t{2}, tas)),
           al_put(AlMap{}, c1nm, true)
         )))) &&
@@ -4978,7 +4710,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
             const auto v2nm = al_nth(int64_t{1}, mb);
             const auto c2nm = al_nth(int64_t{2}, mb);
             const auto f2r = al_nth(int64_t{4}, mb);
-            const auto f2_clean = (!(al_truthy(xa_air_sbb_bref_uses_any_p(
+            const auto f2_clean = (!(al_truthy(xa_air_opt_shl3_any_watched_flat_p(
               xa_air_v_op_arg2(f2r),
               al_put(al_put(al_put(AlMap{}, v2nm, true), c2nm, true), c1nm, true)
             ))));
@@ -5017,7 +4749,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
                                               blocks,
                                               int64_t{0},
                                               nb,
-                                              al_put(xa_air_r1_dom_set(blocks, int64_t{0}, nb, b3id, idom, AlMap{}), b2id, true),
+                                              al_put(xa_air_r1_ua_safe_blks(blocks, int64_t{0}, nb, b3id, idom, AlMap{}), b2id, true),
                                               al_put(AlMap{}, v2nm, true)
                                             );
                                           }

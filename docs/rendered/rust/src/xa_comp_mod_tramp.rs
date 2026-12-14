@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 83 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 81 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -1892,15 +1892,6 @@ pub fn xa_air_m4b_tramp_try_ir_c(acc: Val) -> Val {
     )
 }
 
-/// Drop the first n elements of list xs (tail-recursive).
-pub fn xa_air_m4b_drop_n(n: Val, xs: Val) -> Val {
-    if ((n <= 0) || xs.is_none()) {
-        xs
-    } else {
-        xa_air_m4b_drop_n((n - 1), tail(xs))
-    }
-}
-
 /// Patch forward numeric M4b try/unwind IR for tc-r15: push 15 (18 15) becomes push-i 7 (20 7); r15 save/reload is dropped.
 /// The 14-instruction realigned arena-unwind call of rt_unwind_return (push rdi; push r9; ...; pop rdi) becomes a call
 /// to rt_m4b_ur_arena_r15, an rbp-framed helper whose Win64 SEH record can describe its dynamic stack alignment.
@@ -1916,7 +1907,7 @@ pub fn xa_air_m4b_patch_r15_try_loop(ir: Val, acc: Val) -> Val {
             (head(tail(ir)) == vec![18, 9]) &&
             (nth(8, ir) == vec![9, "rt_arena_unwind_to"]) &&
             (nth(13, ir) == vec![19, 7])) {
-            xa_air_m4b_patch_r15_try_loop(xa_air_m4b_drop_n(14, ir), cons(vec![9, "rt_m4b_ur_arena_r15"], acc))
+            xa_air_m4b_patch_r15_try_loop(xa_gtyp_drop_n(14, ir), cons(vec![9, "rt_m4b_ur_arena_r15"], acc))
         } else if ((ins == vec![71, 392, 15]) || (ins == vec![2, 15, 5, -32])) {
             xa_air_m4b_patch_r15_try_loop(tail(ir), acc)
         } else {
@@ -2591,16 +2582,6 @@ pub fn xa_air_m4b_trampoline_ir() -> Val {
     xa_air_m4b_trampoline_ir_opts(None)
 }
 
-/// Concatenate a list of raw byte integers into a binary string for `(ascii ...)`.
-// local
-fn xa_rt_bmi2_bytes(bs: Val, acc: Val) -> Val {
-    if bs.is_none() {
-        bytes_concat(reverse(acc))
-    } else {
-        xa_rt_bmi2_bytes(tail(bs), cons(bytes_byte(head(bs)), acc))
-    }
-}
-
 /// Environment key whose value `1` makes `rt_ffi_bmi2_probe` pick the portable LEB128/ZigZag path (14 bytes).
 pub fn xa_rt_bmi2_env_key() -> Val {
     "ALIEN_NO_BMI2="
@@ -2689,8 +2670,8 @@ fn xa_rt_ffi_bmi2_probe_onto(acc: Val) -> Val {
 /// Emit `rt_ffi_leb128_dec_bmi2` part A: frameless 1-byte single fast path + bulk ZigZag array PEXT loop.
 // local
 fn xa_rt_ffi_bmi2_dec_arr_onto(acc: Val) -> Val {
-    let pext_rax_r11 = xa_rt_bmi2_bytes(vec![196, 194, 250, 245, 195], None);
-    let pext_rax_rbx = xa_rt_bmi2_bytes(vec![196, 226, 250, 245, 195], None);
+    let pext_rax_r11 = xa_md_bytes_loop(vec![196, 194, 250, 245, 195], None);
+    let pext_rax_rbx = xa_md_bytes_loop(vec![196, 226, 250, 245, 195], None);
     xa_asm(
         acc,
         label("rt_ffi_leb128_dec_bmi2"),
@@ -2817,8 +2798,8 @@ fn xa_rt_ffi_bmi2_dec_arr_onto(acc: Val) -> Val {
 /// Emit `rt_ffi_leb128_dec_bmi2` part B: multi-byte single scalar PEXT decoder (-1 unsigned, -2 zigzag) + exit.
 // local
 fn xa_rt_ffi_bmi2_dec_one_onto(acc: Val) -> Val {
-    let pext_rax_r11 = xa_rt_bmi2_bytes(vec![196, 194, 250, 245, 195], None);
-    let pext_rax_rbx = xa_rt_bmi2_bytes(vec![196, 226, 250, 245, 195], None);
+    let pext_rax_r11 = xa_md_bytes_loop(vec![196, 194, 250, 245, 195], None);
+    let pext_rax_rbx = xa_md_bytes_loop(vec![196, 226, 250, 245, 195], None);
     xa_asm(
         acc,
         label(".Lbd_one"),

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 157 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 156 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -2857,7 +2857,6 @@ def xa_air_l_rcc_cur_rty(st):
         return tail(rcc)
 
 # Populate reserved SSA parameter-name set using in-place `!map` without allocating an unused identity env map.
-# local
 # !unique: used: !map, -> !map
 def xa_air_l_seed_param_used(params, used: dict[Any, Any]) -> dict[Any, Any]:
     if (params is None):
@@ -3246,13 +3245,6 @@ def xa_air_l_s1_own_copy(names, olds, news, st):
     else:
         return xa_air_l_s1_own_copy(tail(names), tail(olds), tail(news), xa_air_l_s1_km_copy(head(olds), head(news), xa_air_l_refine_own_copy(head(names), head(olds), head(news), st)))
 
-# Environment with each name rebound to its new SSA value.
-def xa_air_l_s1_rebind(names, news, env):
-    if ((names is None) or (news is None)):
-        return env
-    else:
-        return xa_air_l_s1_rebind(tail(names), tail(news), xa_sb_put(head(names), head(news), env))
-
 # Lower the `(__xa_self_hdr core)` marker: jump to a fresh `s1_*` header taking the unguarded parameters (raw `f64` ones
 # unboxed, as `body_0` takes them), rebind those, record the guarded parameters' SSA values in the plan, and lower `core`
 # in tail position there. Without an installed plan, outside a constant-stack tail position, or for a second marker,
@@ -3287,7 +3279,7 @@ def xa_air_l_s1_open(x, env, in_tail, want_mv, kstk, st):
         )
         st3 = xa_air_l_s1_own_copy(ngn, ngv, head(bxr), xa_air_l_rcc_emit_boxes(head(pr), head(bxr), ngt, st2))
         gvals = xa_air_l_s1_pick_set(vals, gm, None)
-        return xa_air_l_eval(x, xa_air_l_s1_rebind(ngn, head(bxr), env), in_tail, want_mv, kstk, xa_air_l_st_set_self1(
+        return xa_air_l_eval(x, xa_air_l_put_mut_params(ngn, head(bxr), env), in_tail, want_mv, kstk, xa_air_l_st_set_self1(
             st3,
             [sym("self1"), gm, nth(2, plan), nth(3, plan), nth(4, plan), head(br), gvals, None]
         ))
@@ -3325,7 +3317,7 @@ def xa_air_l_s1_self_jump(vnames, cvargs, self_tgt, st):
                 None,
                 None
             ),
-            xa_air_l_st_set_self1(st, xa_append_fast(xa_air_l_cw_first_n(plan, 7, None), [True]))
+            xa_air_l_st_set_self1(st, xa_append_fast(xa_air_l_symcase_take(plan, 7, None), [True]))
         )
     else:
         return xa_air_l_close_blk(

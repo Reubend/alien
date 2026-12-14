@@ -1,7 +1,7 @@
-% [Alien pure view (erlang) | 172 fns, 0 structs | 19 effectful]
+% [Alien pure view (erlang) | 169 fns, 0 structs | 19 effectful]
 % effects: sys-exec=1
 -module(alien_mod).
--export([xa_xao_text_rel5/8, xa_xao_text_jcc/8, xa_xao_text_jcc_ext/8, xa_xao_text_ripop/9, xa_xao_text_ripop_ext/9, xa_xao_text_movdqu_xrip/8, xa_xao_text_loop/6, xa_xao_text_lbl/7, xa_xao_enc_text_chs/1, xa_xao_enc_text/1, xa_xao_enc_text_bin/1, xa_xao_data_loop/5, xa_xao_data_lbl/6, xa_xao_enc_data_chs/1, xa_xao_enc_data/1, xa_xao_enc_data_bin/1, xa_xao_esc_rep/1, xa_xao_esc_loop/5, xa_xao_esc/1, xa_xao_fmt_defs/3, xa_xao_fmt_rels/3, xa_xao_fmt_exports/3, xa_xao_extract_user_text_end/3, xa_xao_fmt_btbl_funs/3, xa_xao_fmt_btbl_lams/3, xa_xao_fmt_user_text_end/2, xa_xao_pu_mask/3, xa_xao_fmt_uniq_exports/3, xa_xao_ins_pair_loop/3, xa_xao_sort_pairs/2, xa_xao_collect_checked_uniq/3, xa_xao_emit_uniq_checked/2, xa_xao_fmt_uniq_checked/2, xa_xao_fmt_cap_exports/3, xa_xao_collect_checked_caps_map/3, xa_xao_map_to_pairs/3, xa_xao_collect_checked_caps/3, xa_xao_emit_cap_checked/2, xa_xao_fmt_cap_checked/2, xa_xao_fmt_glob_flag/4, xa_xao_format/9, xa_xao_gen_std_refs/1, xa_xao_seed_gen_refs/2, xa_xao_gen_ref_externs/3, xa_xao_seed_externs/2, xa_xao_ext_name/1, xa_zero_bytes_loop/2, xa_pk_bytes_loop/3, xa_chunks_to_bytes_loop/2, xa_chunks_to_bytes/1, xa_xao6_str_cmp_loop/4, xa_xao6_str_lt_/2, xa_xao6_merge_str/3, xa_xao6_merge_str_pass/2, xa_xao6_runs_str/3, xa_xao6_msort_str_runs/1, xa_xao6_sort_str_list/1, xa_xao6_merge_fx/3, xa_xao6_merge_fx_pass/2, xa_xao6_runs_fx/3, xa_xao6_msort_fx_runs/1, xa_xao6_sort_by_car_fx/1, xa_xao6_has_start_def/1, xa_xao6_obj_has_local_pfx/1, xa_xao6_is_private_sym/4, xa_xao6_split_defs_loop/7, xa_xao6_split_cdata_defs_loop/8, xa_xao6_a64_rel_kind/1, xa_xao6_pack_a64_trels/2, xa_xao6_intern_rels_loop/6, xa_xao6_pack_rel_pairs_loop/2, xa_xao6_pack_rel_pairs/1, xa_xao6_tag_off29/2, xa_xao6_untag_rel_pairs/2, xa_xao6_pack_rel_pairs_a64/1, xa_xao6_pack_syms_loop/2, xa_xao6_pack_exports_loop/5, xa_xao6_pack_u64_map_loop/3, xa_xao6_pack_u64_map/1, xa_xao6_collect_uexp/3, xa_xao6_pairs_to_map/2, xa_xao6_collect_uchk/1, xa_xao6_collect_cexp/3, xa_xao6_collect_cchk/1, xa_xao6_glob_flag_p/2, xa_xao7_build_cdata_map/2, xa_xao7_pack_btbl_field/5, xa_xao7_pack_btbl_funs/5, xa_xao7_pack_btbl_lams/5, xa_xao7_format/11, xa_xao_mv_bnd_names/2, xa_xao_mk_eta_params/3, xa_xao_effpoly_param_mask/3, xa_xao_fn_cap_mask/2, xa_xao_eff_fn_arity/4, xa_xao_eta_wrap_fn/4, xa_xao_eta_wrap_call_args/6, xa_xao_eta_wrap_apply_args/7, xa_xao_callee_eff_mask/5, xa_xao_eta_eval/6, xa_xao_eta_cond_start/7, xa_xao_eta_case_start/9, xa_xao_eta_cont/5, xa_xao_eta_expr_list/6, xa_xao_eta_funs_loop/5, xa_xao_eta_wrap_effpoly_mod/1, xa_xao_std_conflict/2, xa_xao_chk_reserved_defs/1, xa_xao_has_xa_def_p/1, xa_xao_chk_extalist/1, xa_xao_dbase_pin_ok_p/1, xa_xao_t21_vec_head_p/1, xa_xao_t21_lenvec_head_p/1, xa_xao_t21_rec_head_p/1, xa_xao_t21_direct_vlin_len/1, xa_xao_t21_rec_fields_push/2, xa_xao_t21_dyn_push/2, xa_xao_t21_desc_str_p/1, xa_xao_t21_types_chk/2, xa_xao_t21_where_types/2, xa_xao_t21_def_types/2, xa_xao_t21_tmethods_types/2, xa_xao_t21_binds_types/2, xa_xao_t21_data_types/3, xa_xao_t21_defs_links_types/3, xa_xao_t21_meta_types/1, xa_xao_t21_meta_needs_p/1, xa_xao_t21_stub_needs_p/1, xa_xao_t21_unit_ok_p/1, xa_xao_t21_chk_marker/4, xa_xao_chk_meta_item_p/3, xa_xao_chk_ifitems_grp/5, xa_xao_chk_ifitems/1, xa_xao_unpack_extforms/1, xa_xao_fmt_rels_a64/2, xa_xao_format_a64/9, xa_xao_a64_mv_ret_map/3, xa_xao_a64_ext_sigs_loop/4, xa_xao_a64_ext_lbls_loop/3, xa_xao_a64_overlay_map/3, xa_xao_opt_hooks_a64/2, xa_compile_xao_a64_core_fmt/7, xa_compile_xao_a64_core/5, xa_compile_xao7_a64_core/5, xa_compile_rt_xao_a64_fmt/1, xa_compile_rt_xao_a64/0, xa_compile_rt_xao7_a64/0, xa_compile_stdlib_xao_a64/0, xa_compile_stdlib_xao7_a64/0, xa_compile_xao_a64/3, xa_compile_xao7_a64/3, xa_cli_fp_contract/0, xa_cli_fp_contract_loop/2, xa_xao_fp_contract_key/1, xa_xao_cmod_fp_contract_mode/2, xa_xao_cmod_fp_contract/1, xa_xao_cflags_put11/4, xa_cmod_fp_contract_key/1, xa_xao_abi_desc_emit/4, xa_xao_abi_entry_stale_rebuild/1, xa_mc_hex64_loop/2, xa_mc_valid_fp_p/1, xa_mc_dir_safe_p/1, xa_mc_rand_uuid/0, xa_modcache_read/2, xa_modcache_write/4, xa_modcache_read_forms_file/3, xa_modcache_read_forms_loop/4]).
+-export([xa_xao_text_rel5/8, xa_xao_text_jcc/8, xa_xao_text_jcc_ext/8, xa_xao_text_ripop/9, xa_xao_text_ripop_ext/9, xa_xao_text_movdqu_xrip/8, xa_xao_text_loop/6, xa_xao_text_lbl/7, xa_xao_enc_text_chs/1, xa_xao_enc_text/1, xa_xao_enc_text_bin/1, xa_xao_data_loop/5, xa_xao_data_lbl/6, xa_xao_enc_data_chs/1, xa_xao_enc_data/1, xa_xao_enc_data_bin/1, xa_xao_esc_rep/1, xa_xao_esc_loop/5, xa_xao_esc/1, xa_xao_fmt_defs/3, xa_xao_fmt_rels/3, xa_xao_fmt_exports/3, xa_xao_extract_user_text_end/3, xa_xao_fmt_btbl_funs/3, xa_xao_fmt_btbl_lams/3, xa_xao_fmt_user_text_end/2, xa_xao_pu_mask/3, xa_xao_fmt_uniq_exports/3, xa_xao_ins_pair_loop/3, xa_xao_sort_pairs/2, xa_xao_collect_checked_uniq/3, xa_xao_emit_uniq_checked/2, xa_xao_fmt_uniq_checked/2, xa_xao_fmt_cap_exports/3, xa_xao_collect_checked_caps_map/3, xa_xao_map_to_pairs/3, xa_xao_collect_checked_caps/3, xa_xao_emit_cap_checked/2, xa_xao_fmt_cap_checked/2, xa_xao_fmt_glob_flag/4, xa_xao_format/9, xa_xao_gen_std_refs/1, xa_xao_seed_gen_refs/2, xa_xao_gen_ref_externs/3, xa_xao_seed_externs/2, xa_xao_ext_name/1, xa_zero_bytes_loop/2, xa_pk_bytes_loop/3, xa_chunks_to_bytes_loop/2, xa_chunks_to_bytes/1, xa_xao6_str_cmp_loop/4, xa_xao6_str_lt_/2, xa_xao6_merge_str/3, xa_xao6_merge_str_pass/2, xa_xao6_runs_str/3, xa_xao6_msort_str_runs/1, xa_xao6_sort_str_list/1, xa_xao6_merge_fx/3, xa_xao6_merge_fx_pass/2, xa_xao6_runs_fx/3, xa_xao6_msort_fx_runs/1, xa_xao6_sort_by_car_fx/1, xa_xao6_has_start_def/1, xa_xao6_obj_has_local_pfx/1, xa_xao6_is_private_sym/4, xa_xao6_split_defs_loop/7, xa_xao6_split_cdata_defs_loop/8, xa_xao6_a64_rel_kind/1, xa_xao6_pack_a64_trels/2, xa_xao6_intern_rels_loop/6, xa_xao6_pack_rel_pairs_loop/2, xa_xao6_pack_rel_pairs/1, xa_xao6_tag_off29/2, xa_xao6_pack_rel_pairs_a64/1, xa_xao6_pack_syms_loop/2, xa_xao6_pack_exports_loop/5, xa_xao6_pack_u64_map_loop/3, xa_xao6_pack_u64_map/1, xa_xao6_collect_uexp/3, xa_xao6_pairs_to_map/2, xa_xao6_collect_uchk/1, xa_xao6_collect_cexp/3, xa_xao6_collect_cchk/1, xa_xao6_glob_flag_p/2, xa_xao7_pack_btbl_field/5, xa_xao7_pack_btbl_funs/5, xa_xao7_pack_btbl_lams/5, xa_xao7_format/11, xa_xao_mv_bnd_names/2, xa_xao_mk_eta_params/3, xa_xao_effpoly_param_mask/3, xa_xao_fn_cap_mask/2, xa_xao_eff_fn_arity/4, xa_xao_eta_wrap_fn/4, xa_xao_eta_wrap_call_args/6, xa_xao_eta_wrap_apply_args/7, xa_xao_callee_eff_mask/5, xa_xao_eta_eval/6, xa_xao_eta_cond_start/7, xa_xao_eta_case_start/9, xa_xao_eta_cont/5, xa_xao_eta_expr_list/6, xa_xao_eta_funs_loop/5, xa_xao_eta_wrap_effpoly_mod/1, xa_xao_std_conflict/2, xa_xao_chk_reserved_defs/1, xa_xao_has_xa_def_p/1, xa_xao_chk_extalist/1, xa_xao_dbase_pin_ok_p/1, xa_xao_t21_vec_head_p/1, xa_xao_t21_lenvec_head_p/1, xa_xao_t21_rec_head_p/1, xa_xao_t21_direct_vlin_len/1, xa_xao_t21_rec_fields_push/2, xa_xao_t21_dyn_push/2, xa_xao_t21_desc_str_p/1, xa_xao_t21_types_chk/2, xa_xao_t21_where_types/2, xa_xao_t21_def_types/2, xa_xao_t21_tmethods_types/2, xa_xao_t21_binds_types/2, xa_xao_t21_data_types/3, xa_xao_t21_defs_links_types/3, xa_xao_t21_meta_types/1, xa_xao_t21_meta_needs_p/1, xa_xao_t21_stub_needs_p/1, xa_xao_t21_unit_ok_p/1, xa_xao_t21_chk_marker/4, xa_xao_chk_meta_item_p/3, xa_xao_chk_ifitems_grp/5, xa_xao_chk_ifitems/1, xa_xao_unpack_extforms/1, xa_xao_fmt_rels_a64/2, xa_xao_format_a64/9, xa_xao_a64_mv_ret_map/3, xa_xao_a64_ext_sigs_loop/4, xa_xao_a64_ext_lbls_loop/3, xa_xao_a64_overlay_map/3, xa_xao_opt_hooks_a64/2, xa_compile_xao_a64_core_fmt/7, xa_compile_xao_a64_core/5, xa_compile_xao7_a64_core/5, xa_compile_rt_xao_a64_fmt/1, xa_compile_rt_xao_a64/0, xa_compile_rt_xao7_a64/0, xa_compile_stdlib_xao_a64/0, xa_compile_stdlib_xao7_a64/0, xa_compile_xao_a64/3, xa_compile_xao7_a64/3, xa_cli_fp_contract/0, xa_cli_fp_contract_loop/2, xa_xao_fp_contract_key/1, xa_xao_cmod_fp_contract_mode/2, xa_xao_cmod_fp_contract/1, xa_xao_cflags_put11/4, xa_cmod_fp_contract_key/1, xa_xao_abi_desc_emit/4, xa_xao_abi_entry_stale_rebuild/1, xa_mc_hex64_loop/2, xa_mc_valid_fp_p/1, xa_mc_dir_safe_p/1, xa_mc_rand_uuid/0, xa_modcache_read/2, xa_modcache_write/4, xa_modcache_read_forms_file/3, xa_modcache_read_forms_loop/4]).
 
 %% Encode a 5-byte relative `jmp`/`call` in an XAO `.text` stream, emitting a 32-bit relocation when `lbl` is external.
 xa_xao_text_rel5(Opc, Lbl, Pos, Rem, Tbl, Chs, Defs, Rels) ->
@@ -1133,20 +1133,13 @@ xa_xao6_tag_off29(Rps, Acc) ->
             xa_xao6_tag_off29(al_cdr(Rps), al_cons(al_cons((al_car(P) band 536870911), P), Acc))
     end.
 
-%% Strip the temporary 29-bit sort-key wrapper after sorting AArch64 relocations.
-xa_xao6_untag_rel_pairs(Tagged, Acc) ->
-    case (Tagged =:= nil orelse Tagged =:= []) of
-        true -> lists:reverse(Acc);
-        false -> xa_xao6_untag_rel_pairs(al_cdr(Tagged), al_cons(al_cdr(al_car(Tagged)), Acc))
-    end.
-
 %% Sort AArch64 relocations by their 29-bit byte offset and pack them into `XAO7` binary format.
 xa_xao6_pack_rel_pairs_a64(Rps) ->
     case (Rps =:= nil orelse Rps =:= []) of
         true -> "";
         false ->
             xa_xao6_pack_rel_pairs_loop(
-                xa_xao6_untag_rel_pairs(xa_xao6_sort_by_car_fx(xa_xao6_tag_off29(Rps, nil)), nil),
+                xa_air_opt_par_strip_idx(xa_xao6_sort_by_car_fx(xa_xao6_tag_off29(Rps, nil)), nil),
                 nil
             )
     end.
@@ -1327,15 +1320,6 @@ xa_xao6_glob_flag_p(Mod, Key) ->
     end,
     ((not (Hit =:= nil orelse Hit =:= [])) andalso (al_cdr(Hit) =:= 1)).
 
-%% Build a lookup map from every `.cdata` label to its local byte offset for compact `XAO7` `btbl` packing.
-xa_xao7_build_cdata_map(Defs, Mp) ->
-    case (Defs =:= nil orelse Defs =:= []) of
-        true -> Mp;
-        false ->
-            D = al_car(Defs),
-            xa_xao7_build_cdata_map(al_cdr(Defs), al_put(Mp, al_car(D), al_cdr(D)))
-    end.
-
 %% Pack one `BTBL` symbol field as a direct `.cdata` offset when local (rejecting out-of-bounds local defs), else as an external symbol name.
 xa_xao7_pack_btbl_field(Sym, Cmap, Clen, Need, Acc) ->
     Off = maps:get(Sym, Cmap, nil),
@@ -1446,7 +1430,7 @@ xa_xao7_format(Objid, Initsym, IsRt, Tres, Gres, Mres, Cres, Expnames, Mod, IsA6
         true -> "";
         false -> xa_xao6_pack_exports_loop(Expnames, Mod, Lm4, XcloMap, nil)
     end,
-    Cmap = xa_xao7_build_cdata_map(Cdefs, #{}),
+    Cmap = xa_o2_fwd_alist_to_map(Cdefs, #{}),
     BtAcc0 = xa_xao7_pack_btbl_funs(xa_cmod_xcmfunord(Mod), Mod, Cmap, al_len(Cb), nil),
     BtAcc1 = xa_xao7_pack_btbl_lams(xa_cmod_xcmdata(Mod), Mod, Cmap, al_len(Cb), BtAcc0),
     BtBin = case (BtAcc1 =:= nil orelse BtAcc1 =:= []) of
@@ -1727,11 +1711,11 @@ xa_xao_eta_eval(Expr, Shad, Funs, Globs, Stypes, Kstk) ->
                         false -> case ((Hn =:= "let") orelse (Hn =:= "par-let")) of
                             true -> case (al_null((is_list(Args) andalso Args =/= [])) orelse
                                 al_null(al_pairp(al_cdr(Args))) orelse
-                                al_null(xa_proper_list_p(al_car(Args)))) of
+                                al_null(xa_asm_proper_list_p(al_car(Args)))) of
                                 true -> xa_xao_eta_cont(Expr, Funs, Globs, Stypes, Kstk);
                                 false ->
                                     Bnds = al_car(Args),
-                                    Bnames = xa_o2_let_bnd_names(Bnds, nil),
+                                    Bnames = xa_cap_let_names(Bnds, nil),
                                     Nshad = xa_sym_set_add_list(Bnames, Shad),
                                     case (Bnds =:= nil orelse Bnds =:= []) of
                                         true ->
@@ -1762,7 +1746,7 @@ xa_xao_eta_eval(Expr, Shad, Funs, Globs, Stypes, Kstk) ->
                             false -> case (Hn =:= "let*") of
                                 true -> case (al_null((is_list(Args) andalso Args =/= [])) orelse
                                     al_null(al_pairp(al_cdr(Args))) orelse
-                                    al_null(xa_proper_list_p(al_car(Args)))) of
+                                    al_null(xa_asm_proper_list_p(al_car(Args)))) of
                                     true -> xa_xao_eta_cont(Expr, Funs, Globs, Stypes, Kstk);
                                     false ->
                                         Bnds_1 = al_car(Args),
@@ -1799,7 +1783,7 @@ xa_xao_eta_eval(Expr, Shad, Funs, Globs, Stypes, Kstk) ->
                                         true -> xa_xao_eta_cont(Expr, Funs, Globs, Stypes, Kstk);
                                         false ->
                                             Bvars = al_car(Args),
-                                            Bnames_1 = case al_truthy(xa_proper_list_p(Bvars)) of
+                                            Bnames_1 = case al_truthy(xa_asm_proper_list_p(Bvars)) of
                                                 true -> xa_xao_mv_bnd_names(Bvars, nil);
                                                 false -> nil
                                             end,
@@ -1918,7 +1902,7 @@ xa_xao_eta_cond_start(Cls, Shad, Done, Funs, Globs, Stypes, Kstk) ->
         true -> xa_xao_eta_cont(al_cons('cond', lists:reverse(Done)), Funs, Globs, Stypes, Kstk);
         false ->
             Cl = al_car(Cls),
-            case ((is_list(Cl) andalso Cl =/= []) andalso al_truthy(xa_proper_list_p(Cl))) of
+            case ((is_list(Cl) andalso Cl =/= []) andalso al_truthy(xa_asm_proper_list_p(Cl))) of
                 true ->
                     xa_xao_eta_eval(
                         al_car(Cl),
@@ -1982,7 +1966,7 @@ xa_xao_eta_cont(Val, Funs, Globs, Stypes, Kstk) ->
                     Btodo = al_nth(4, Fr),
                     Isstar = al_nth(8, Fr),
                     Evalshad = case al_truthy(Isstar) of
-                        true -> xa_sym_set_add_list(xa_o2_let_bnd_names([[al_nth(3, Fr), nil]], nil), al_nth(5, Fr));
+                        true -> xa_sym_set_add_list(xa_cap_let_names([[al_nth(3, Fr), nil]], nil), al_nth(5, Fr));
                         false -> al_nth(5, Fr)
                     end,
                     Nshad = case al_truthy(Isstar) of
@@ -2352,7 +2336,7 @@ xa_xao_t21_rec_head_p(Hs) ->
 %% Returns the compound length AST of a direct length-indexed vector type, or nil when atomic or not a vector type.
 xa_xao_t21_direct_vlin_len(Ty) ->
     case ((is_list(Ty) andalso Ty =/= []) andalso
-        al_truthy(xa_proper_list_p(Ty)) andalso
+        al_truthy(xa_asm_proper_list_p(Ty)) andalso
         is_atom(al_car(Ty)) andalso
         (not al_null(al_car(Ty)))) of
         true ->
@@ -2407,7 +2391,7 @@ xa_xao_t21_dyn_push(Items, Stk) ->
     case al_null((is_list(Items) andalso Items =/= [])) of
         true -> Stk;
         false -> case (al_pairp(al_car(Items)) andalso
-            al_truthy(xa_proper_list_p(al_car(Items))) andalso
+            al_truthy(xa_asm_proper_list_p(al_car(Items))) andalso
             (xa_list_len(al_car(Items)) =:= 3) andalso
             is_atom(al_car(al_car(Items))) andalso
             (al_str(al_car(al_car(Items))) =:= "=")) of
@@ -2445,7 +2429,7 @@ xa_xao_t21_types_chk(Stk, Found) ->
                             xa_xao_t21_desc_str_p(X)
                     end
                 );
-                false -> case al_null(case (is_list(X) andalso X =/= []) of true -> xa_proper_list_p(X); false -> nil end) of
+                false -> case al_null(case (is_list(X) andalso X =/= []) of true -> xa_asm_proper_list_p(X); false -> nil end) of
                     true -> xa_xao_t21_types_chk(Rem, Found);
                     false -> case al_null((is_atom(al_car(X)) andalso (not al_null(al_car(X))))) of
                         true -> xa_xao_t21_types_chk(xa_append_fast(X, Rem), Found);
@@ -2471,7 +2455,7 @@ xa_xao_t21_types_chk(Stk, Found) ->
                                         false -> case ((Hs =:= "fn") andalso al_pairp(al_cdr(X)) andalso al_pairp(al_cdr(al_cdr(X)))) of
                                             true -> Rem1 = al_cons(al_nth(2, X), Rem),
                                             xa_xao_t21_types_chk(
-                                                case al_truthy(xa_proper_list_p(al_nth(1, X))) of
+                                                case al_truthy(xa_asm_proper_list_p(al_nth(1, X))) of
                                                     true -> xa_append_fast(al_nth(1, X), Rem1);
                                                     false -> Rem1
                                                 end,
@@ -3185,7 +3169,7 @@ xa_compile_xao_a64_core_fmt(Forms0, Objid, Extalist, Forcehooks, Ifitems, Xao7P,
         false -> xa_infer_types_mod(Mod1f)
     end,
     Mod1ty = xa_xao_eta_wrap_effpoly_mod(Mod1ty0),
-    LocalSet = xa_build_name_set(xa_cmod_xcmfunord(Mod1ty), nil),
+    LocalSet = xa_air_l_rcc_name_set(xa_cmod_xcmfunord(Mod1ty), nil),
     Extalist1 = xa_xao_gen_ref_externs(GenRefs, LocalSet, Extalist),
     AliasMetas = xa_append_fast(Ifm, xa_ta_own_metas(Mforms, Ifm)),
     MvRetMap = xa_xao_a64_mv_ret_map(xa_tgx_ext_items(Ifitems), AliasMetas, #{}),
@@ -3200,7 +3184,7 @@ xa_compile_xao_a64_core_fmt(Forms0, Objid, Extalist, Forcehooks, Ifitems, Xao7P,
     ModData = xa_air_mod_data(Hmod),
     FnLblMapLoc = xa_air_build_fn_lbl_map(Mod1ty, TopFn),
     FnLblMap0 = xa_xao_a64_overlay_map(maps:keys(FnLblMapLoc), FnLblMapLoc, FnLblMapExt),
-    DataMap = xa_be_a64_build_data_map_loop(ModData, #{}),
+    DataMap = xa_be_x64_build_data_map_loop(ModData, #{}),
     Lmod = xa_air_opt_compile_hmod(nil, Hmod),
     VerifyIr = xa_cli_verify_ir_p(),
     _Verify = case al_truthy(VerifyIr) of
@@ -3239,7 +3223,7 @@ xa_compile_xao_a64_core_fmt(Forms0, Objid, Extalist, Forcehooks, Ifitems, Xao7P,
     InitIr,
     xa_rev_prepend(
         HookIr,
-        xa_be_a64_flatten_irs(TIrs, al_cons([lbl, BtEndLbl], xa_be_a64_flatten_irs(UIrs, nil)))
+        xa_air_rt_pal_concat_rev(TIrs, al_cons([lbl, BtEndLbl], xa_air_rt_pal_concat_rev(UIrs, nil)))
     )
 )),
     Tres0 = case al_truthy(Xao7P) of
@@ -3311,7 +3295,7 @@ xa_compile_rt_xao_a64_fmt(Xao7P) ->
     end,
     RtIrs = al_nth(0, RtPl),
     Cmod1 = xa_be_a64_cmod_reset_code(al_nth(1, RtPl)),
-    RtCode = lists:reverse(xa_be_a64_flatten_irs(RtIrs, xa_rev_prepend(xa_be_a64_trampoline_ir(), nil))),
+    RtCode = lists:reverse(xa_air_rt_pal_concat_rev(RtIrs, xa_rev_prepend(xa_be_a64_trampoline_ir(), nil))),
     BcloRefs = maps:keys(xa_air_rt_bclo_table()),
     ExtraC = xa_be_a64_x86data_to_a64_loop(
         lists:reverse(xa_rev_prepend(
@@ -3565,14 +3549,6 @@ xa_modcache_write(McDir, Path, Key, Payload) ->
             end
     end.
 
-%% Scan a vector's elements onto the explicit non-finite `f64` check worklist.
-% local
-xa_mc_push_vec(V, I, N, Stk) ->
-    case (I >= N) of
-        true -> Stk;
-        false -> xa_mc_push_vec(V, al_wrap((I + 1)), N, al_cons(al_at(V, I), Stk))
-    end.
-
 %% Return true if `stk` contains any non-finite `f64` (`+Inf`, `-Inf`, `NaN`) that `xa-std-format-sexp` cannot round-trip.
 % local
 xa_mc_nonfinite_f64_p(Stk) ->
@@ -3589,7 +3565,7 @@ xa_mc_nonfinite_f64_p(Stk) ->
                 false -> case (is_list(X) andalso X =/= []) of
                     true -> xa_mc_nonfinite_f64_p([al_car(X) | al_cons(al_cdr(X), Rem)]);
                     false -> case (is_tuple(X) andalso element(1, X) =:= al_vec) of
-                        true -> xa_mc_nonfinite_f64_p(xa_mc_push_vec(X, 0, al_len(X), Rem));
+                        true -> xa_mc_nonfinite_f64_p(xa_air_l_small_vec_push(X, 0, al_len(X), Rem));
                         false -> xa_mc_nonfinite_f64_p(Rem)
                     end
                 end

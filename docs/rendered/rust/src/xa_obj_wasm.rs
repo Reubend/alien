@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 189 fns, 0 structs | 2 effectful]
+// [Alien pure view (rust) | 185 fns, 0 structs | 2 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -104,16 +104,7 @@ pub fn xa_obj_wasm_le(v: Val, n: Val, acc: Val) -> Val {
 
 /// Prepend the raw bytes of a string (length-prefixed as a wasm `name`) onto a reversed accumulator.
 pub fn xa_obj_wasm_name(s: Val, acc: Val) -> Val {
-    xa_obj_wasm_str_bytes(s, 0, s.len(), xa_obj_wasm_uleb(s.len(), acc))
-}
-
-/// Prepend the bytes of `s[i..n)` onto a reversed accumulator.
-pub fn xa_obj_wasm_str_bytes(s: Val, i: Val, n: Val, acc: Val) -> Val {
-    if (i >= n) {
-        acc
-    } else {
-        xa_obj_wasm_str_bytes(s, al_wrap((i + 1)), n, cons(al_at(s, i), acc))
-    }
+    xa_obj_unpack_str(s, 0, s.len(), xa_obj_wasm_uleb(s.len(), acc))
 }
 
 /// Return the length of a list without Stage-0 recursion.
@@ -464,16 +455,7 @@ pub fn xa_obj_wasm_enc_exports(es: Val, acc: Val) -> Val {
 
 /// Encode a list of unsigned indices (length-prefixed).
 pub fn xa_obj_wasm_idx_vec(xs: Val, acc: Val) -> Val {
-    xa_obj_wasm_idx_loop(xs, xa_obj_wasm_uleb(xa_obj_wasm_len(xs), acc))
-}
-
-/// Encode each index of an index vector.
-pub fn xa_obj_wasm_idx_loop(xs: Val, acc: Val) -> Val {
-    if xs.is_none() {
-        acc
-    } else {
-        xa_obj_wasm_idx_loop(tail(xs), xa_obj_wasm_uleb(head(xs), acc))
-    }
+    xa_obj_wasm_br_table_loop(xs, xa_obj_wasm_uleb(xa_obj_wasm_len(xs), acc))
 }
 
 /// Encode active element segments for table 0 (flags 0, i32.const offset).
@@ -679,7 +661,7 @@ pub fn xa_obj_wasm_enc_customs(cs: Val, acc: Val) -> Val {
         acc
     } else {
         let c = head(cs);
-        xa_obj_wasm_enc_customs(tail(cs), xa_obj_wasm_section(0, xa_obj_wasm_str_bytes(nth(1, c), 0, (nth(1, c)).len(), xa_obj_wasm_name(nth(0, c), None)), true, acc))
+        xa_obj_wasm_enc_customs(tail(cs), xa_obj_wasm_section(0, xa_obj_unpack_str(nth(1, c), 0, (nth(1, c)).len(), xa_obj_wasm_name(nth(0, c), None)), true, acc))
     }
 }
 
@@ -867,7 +849,7 @@ pub fn xa_obj_wasm_pp_inv_top_loop(acc: Val, ds: Val) -> Val {
     if (pairp(acc) && al_truthy(&(xa_obj_wasm_pp_dbg_p(head(acc))))) {
         xa_obj_wasm_pp_inv_top_loop(tail(acc), cons(head(acc), ds))
     } else {
-        xa_obj_wasm_pp_revcat(ds, cons(xa_obj_wasm_pp_inv_cmp(head(acc)), tail(acc)))
+        xa_obj_wasm_bs(ds, cons(xa_obj_wasm_pp_inv_cmp(head(acc)), tail(acc)))
     }
 }
 
@@ -881,7 +863,7 @@ pub fn xa_obj_wasm_pp_drop_top_loop(acc: Val, ds: Val) -> Val {
     if (pairp(acc) && al_truthy(&(xa_obj_wasm_pp_dbg_p(head(acc))))) {
         xa_obj_wasm_pp_drop_top_loop(tail(acc), cons(head(acc), ds))
     } else {
-        xa_obj_wasm_pp_revcat(ds, tail(acc))
+        xa_obj_wasm_bs(ds, tail(acc))
     }
 }
 
@@ -1115,7 +1097,7 @@ pub fn xa_obj_wasm_pp_match_spg(xs: Val, pend: Val, lp: Val) -> Val {
                 if ((head(g) == pend) && pairp(r2) && (!pairp(head(r2)))) {
                     let sw = xa_obj_wasm_pp_swap_binop(head(r2));
                     if (sw >= 0) {
-                        vec![tail(r2), sw, xa_obj_wasm_pp_revcat(reverse(tail(sk2)), tail(p))]
+                        vec![tail(r2), sw, xa_obj_wasm_bs(reverse(tail(sk2)), tail(p))]
                     } else {
                         None
                     }
@@ -1144,7 +1126,7 @@ pub fn xa_obj_wasm_pp_rw(xs: Val, lp: Val, d: Val, w: Val, pend: Val, lc: Val, c
         let spg = xa_obj_wasm_pp_match_spg(xs, pend, lp);
         if (!spg.is_none()) {
             let sw = nth(1, spg);
-            xa_obj_wasm_pp_rw(nth(0, spg), lp, d, w, -1, (if (xa_obj_wasm_pp_inv_cmp(sw) >= 0) { 1 } else { 0 }), cs, cons(sw, xa_obj_wasm_pp_revcat(reverse(nth(2, spg)), acc)))
+            xa_obj_wasm_pp_rw(nth(0, spg), lp, d, w, -1, (if (xa_obj_wasm_pp_inv_cmp(sw) >= 0) { 1 } else { 0 }), cs, cons(sw, xa_obj_wasm_bs(reverse(nth(2, spg)), acc)))
         } else {
             let op = head(xs);
             if (op == 32) {
@@ -1296,7 +1278,7 @@ pub fn xa_obj_wasm_pp_fix(rev: Val, remap: Val, lmap: Val, out: Val) -> Val {
             } else {
                 remap.get(v)
             };
-            xa_obj_wasm_pp_fix(tail(rev), remap, lmap, cons(nth(1, x), xa_obj_wasm_pp_revcat(xa_obj_wasm_uleb(n, None), out)))
+            xa_obj_wasm_pp_fix(tail(rev), remap, lmap, cons(nth(1, x), xa_obj_wasm_bs(xa_obj_wasm_uleb(n, None), out)))
         }
     } else {
         xa_obj_wasm_pp_fix(tail(rev), remap, lmap, cons(head(rev), out))
@@ -1343,19 +1325,10 @@ pub fn xa_obj_wasm_pp_fix_dbg(rev: Val, remap: Val, lmap: Val, out: Val, tlen: V
             } else {
                 luse
             };
-            xa_obj_wasm_pp_fix_dbg(tail(rev), remap, lmap, cons(nth(1, x), xa_obj_wasm_pp_revcat(ub, out)), tlen1, ds, luse1)
+            xa_obj_wasm_pp_fix_dbg(tail(rev), remap, lmap, cons(nth(1, x), xa_obj_wasm_bs(ub, out)), tlen1, ds, luse1)
         }
     } else {
         xa_obj_wasm_pp_fix_dbg(tail(rev), remap, lmap, cons(head(rev), out), al_wrap((tlen + 1)), ds, luse)
-    }
-}
-
-/// Prepend the reverse of xs onto acc.
-pub fn xa_obj_wasm_pp_revcat(xs: Val, acc: Val) -> Val {
-    if xs.is_none() {
-        acc
-    } else {
-        xa_obj_wasm_pp_revcat(tail(xs), cons(head(xs), acc))
     }
 }
 
@@ -1478,22 +1451,13 @@ pub fn xa_obj_wasm_pp_hot_lt(a: Val, b: Val) -> Val {
 /// Merge two sorted hot-entry lists preserving `(neg-cnt, old-idx)` order.
 pub fn xa_obj_wasm_pp_hot_merge(a: Val, b: Val, acc: Val) -> Val {
     if a.is_none() {
-        xa_obj_wasm_pp_revcat(b, acc)
+        xa_obj_wasm_bs(b, acc)
     } else if b.is_none() {
-        xa_obj_wasm_pp_revcat(a, acc)
+        xa_obj_wasm_bs(a, acc)
     } else if al_truthy(&(xa_obj_wasm_pp_hot_lt(head(a), head(b)))) {
         xa_obj_wasm_pp_hot_merge(tail(a), b, cons(head(a), acc))
     } else {
         xa_obj_wasm_pp_hot_merge(a, tail(b), cons(head(b), acc))
-    }
-}
-
-/// Wrap each entry as a 1-element sorted run for tail-recursive bottom-up merge sort.
-pub fn xa_obj_wasm_pp_hot_runs(es: Val, acc: Val) -> Val {
-    if es.is_none() {
-        acc
-    } else {
-        xa_obj_wasm_pp_hot_runs(tail(es), cons(vec![head(es)], acc))
     }
 }
 
@@ -1521,7 +1485,7 @@ pub fn xa_obj_wasm_pp_hot_fold(runs: Val) -> Val {
 
 /// Deterministic tail-recursive merge sort of `(neg-cnt . (old-idx . fn-rec))` by `(neg-cnt, old-idx)` ascending.
 pub fn xa_obj_wasm_pp_sort_hot(es: Val) -> Val {
-    xa_obj_wasm_pp_hot_fold(xa_obj_wasm_pp_hot_runs(es, None))
+    xa_obj_wasm_pp_hot_fold(xa_obj_elf_singletons(es, None))
 }
 
 /// Drop every defined function that the roots (exported, table and start function indices) cannot reach. Returns

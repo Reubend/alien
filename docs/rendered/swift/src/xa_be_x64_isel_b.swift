@@ -202,7 +202,7 @@ private func xaBeX64ImmSeedInsts(_ insts: Any?, _ i: Int64, _ n: Int64, _ nmM: A
         let m1 = ({
             if (pairp(ds) &&
                 ds.1 == nil &&
-                String(xaAirVDstType(ds.0)) == "val" &&
+                String(xaAirVParamType(ds.0)) == "val" &&
                 xaBeX64InstImmValP(ins) != nil) {
                 return nmM.merging([xaAirVDstName(ds.0): true]) { _, new in new }
             } else {

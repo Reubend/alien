@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 208 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 203 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -244,7 +244,7 @@ func xaModRwRetSig(rawret any, lex any, env any) any {
 	typmap := xaModAllTypesEnv(env)
 	fntps := xaNthSafe(11, env)
 	if (pairp(rawret) &&
-		alTruthy(xaProperListP(rawret)) &&
+		alTruthy(xaAsmProperListP(rawret)) &&
 		pairp(alTail(rawret)) &&
 		(alTail(alTail(rawret)) == nil)) {
 		t0 := alHead(rawret)
@@ -427,7 +427,7 @@ func xaModRwHdrTnames(ts any, env any, acc any) any {
 
 // Resolves the trait constraints of one header type parameter, leaving a plain or malformed one untouched.
 func xaModRwHdrTcon(p any, env any) any {
-	if (pairp(p) && alTruthy(xaProperListP(p)) && symbolp(alHead(p)) && pairp(alTail(p))) {
+	if (pairp(p) && alTruthy(xaAsmProperListP(p)) && symbolp(alHead(p)) && pairp(alTail(p))) {
 		return alCons(alHead(p), xaModRwHdrTnames(alTail(p), env, nil))
 	} else {
 		return p
@@ -464,7 +464,7 @@ func xaModRwWhereCons(cs any, tpset any, env any, acc any) any {
 			alCons(func() any {
 				if alTruthy(xaTrmpEqConP(c)) {
 					return alCons(alHead(c), xaModRwTypeAll(alTail(c), tpset, env, nil))
-				} else if (pairp(c) && alTruthy(xaProperListP(c)) && symbolp(alHead(c)) && (!(alHead(c) == nil))) {
+				} else if (pairp(c) && alTruthy(xaAsmProperListP(c)) && symbolp(alHead(c)) && (!(alHead(c) == nil))) {
 					return alCons(xaModRwSym(alHead(c), nil, nil, env), xaModRwTypeAll(alTail(c), tpset, env, nil))
 				} else {
 					return c
@@ -485,7 +485,7 @@ func xaModRwTypeAll(ts any, tpset any, env any, acc any) any {
 
 // Resolves the trait constraints of a definition header before it is qualified.
 func xaModRwDefHdrCons(hdr any, env any) any {
-	if (pairp(hdr) && alTruthy(xaProperListP(hdr)) && symbolp(alHead(hdr))) {
+	if (pairp(hdr) && alTruthy(xaAsmProperListP(hdr)) && symbolp(alHead(hdr))) {
 		return alCons(alHead(hdr), xaModRwHdrTcons(alTail(hdr), env, nil))
 	} else {
 		return hdr
@@ -626,7 +626,7 @@ func xaModRwDefCopy(f any, env any) any {
 
 // Qualifies a `defmacro` name and rewrites its body in macro-time hygiene mode (`xa-mod-env-mt`).
 func xaModRwDefmacroForm(f any, env any) any {
-	if ((xaProperListP(f) == nil) || (xaListLen(f) < 4) || (symbolp(nth(1, f)) == nil)) {
+	if ((xaAsmProperListP(f) == nil) || (xaListLen(f) < 4) || (symbolp(nth(1, f)) == nil)) {
 		panic("Malformed defmacro: expected (defmacro name (params...) body...)")
 	} else {
 		curmod := nth(0, env)
@@ -636,7 +636,7 @@ func xaModRwDefmacroForm(f any, env any) any {
 		ps := nth(2, f)
 		lex0 := xaModMacParamLex(ps, nil)
 		env2 := func() any { if ((curmod == nil) && (nth(4, env) == nil) && (nth(5, env) == nil)) { return env }; return xaModEnvMt(env) }()
-		nbody := xaModRwExprsRev(alTail(alTail(alTail(f))), lex0, env2, nil)
+		nbody := xaModRwExprsLoop(alTail(alTail(alTail(f))), lex0, env2, nil)
 		return alCons(alSym("defmacro"), alCons(nfnm, alCons(ps, nbody)))
 	}
 }
@@ -689,7 +689,7 @@ func xaModRwTraitCtrs(cs any, lex any, env any, acc any) any {
 		return reverse(acc)
 	} else {
 		c := alHead(cs)
-		if (pairp(c) && symbolp(alHead(c)) && alTruthy(xaProperListP(c))) {
+		if (pairp(c) && symbolp(alHead(c)) && alTruthy(xaAsmProperListP(c))) {
 			elex := func() any { if alEqual(stringDowncase(alStr(alHead(c))), "ensures") { return xaAvlPut("result", true, lex) }; return lex }()
 			return xaModRwTraitCtrs(
 				alTail(cs),
@@ -746,7 +746,7 @@ func xaModRwTraitMethod(m any, curmod any, tpset any, env any, tdisp any) any {
 					return alAnd(
 						(!(alHead(m) == nil)),
 						func() any {
-							return alAnd(xaProperListP(m), func() any { return pairp(alTail(m)) })
+							return alAnd(xaAsmProperListP(m), func() any { return pairp(alTail(m)) })
 						},
 					)
 				},
@@ -806,7 +806,7 @@ func xaModRwTraitMethods(ms any, curmod any, tpset any, env any, tdisp any, acc 
 // whether the spec's first element is the trait name or a nested entry; a malformed spec is left for the
 // trait validator to report.
 func xaModRwSuperSpec(spec any, env any) any {
-	if (alAnd(pairp(spec), func() any { return xaProperListP(spec) }) == nil) {
+	if (alAnd(pairp(spec), func() any { return xaAsmProperListP(spec) }) == nil) {
 		return spec
 	} else if symbolp(alHead(spec)) {
 		return xaModRwSuperEntry(spec, env)
@@ -829,7 +829,7 @@ func xaModRwSuperList(es any, env any, acc any) any {
 // Resolves one `(Super a)` entry of a `:super` clause: only the trait name is qualified, the declaring trait's
 // own type parameter stays exactly as written.
 func xaModRwSuperEntry(e any, env any) any {
-	if (pairp(e) && alTruthy(xaProperListP(e)) && symbolp(alHead(e)) && (!(alHead(e) == nil))) {
+	if (pairp(e) && alTruthy(xaAsmProperListP(e)) && symbolp(alHead(e)) && (!(alHead(e) == nil))) {
 		return alCons(xaModRwSym(alHead(e), nil, nil, env), alTail(e))
 	} else {
 		return e
@@ -843,9 +843,9 @@ func xaModRwTraitForm(f any, env any) any {
 	curmod := nth(0, env)
 	hdr := func() any { if pairp(alTail(f)) { return nth(1, f) }; return nil }()
 	_sh := func() any {
-		if (alTruthy(xaProperListP(f)) &&
+		if (alTruthy(xaAsmProperListP(f)) &&
 			pairp(hdr) &&
-			alTruthy(xaProperListP(hdr)) &&
+			alTruthy(xaAsmProperListP(hdr)) &&
 			symbolp(alHead(hdr))) {
 			return true
 		} else {
@@ -869,7 +869,7 @@ func xaModRwImplMethod(d any, curmod any, env any, tdisp any) any {
 				symbolp(alHead(d)),
 				func() any {
 					return alAnd(
-						xaProperListP(d),
+						xaAsmProperListP(d),
 						func() any {
 							return alAnd(
 								xaStrIn(stringDowncase(alStr(alHead(d))), "def", "defun", "def-", "defun-local"),
@@ -917,7 +917,10 @@ func xaModRwImplMethods(ds any, curmod any, env any, tdisp any, acc any) any {
 // Qualifies a trait's `(:type Name Bound ...)` entry inside a module: the name becomes the member `m/Name` (the
 // spelling the module's type scope resolves `Name` to) and each bound resolves as a trait.
 func xaModRwAssocDecl(e any, curmod any, env any, tdisp any) any {
-	if (alTruthy(xaProperListP(e)) && pairp(alTail(e)) && symbolp(nth(1, e)) && (!(nth(1, e) == nil))) {
+	if (alTruthy(xaAsmProperListP(e)) &&
+		pairp(alTail(e)) &&
+		symbolp(nth(1, e)) &&
+		(!(nth(1, e) == nil))) {
 		return alCons(alHead(e), alCons(xaModRwMethodName(nth(1, e), curmod, tdisp), xaModRwHdrTnames(alTail(alTail(e)), env, nil)))
 	} else {
 		return e
@@ -927,7 +930,7 @@ func xaModRwAssocDecl(e any, curmod any, env any, tdisp any) any {
 // Qualifies an impl's `(:type Name T)` binding: the name resolves as a type-scope member, `T` as a type (the
 // impl's own type parameters are already in the environment's type-parameter scope).
 func xaModRwAssocBind(e any, env any) any {
-	if (alTruthy(xaProperListP(e)) &&
+	if (alTruthy(xaAsmProperListP(e)) &&
 		alEqual(xaListLen(e), 3) &&
 		symbolp(nth(1, e)) &&
 		(!(nth(1, e) == nil))) {
@@ -960,9 +963,9 @@ func xaModRwCimplForm(f any, env any) any {
 	curmod := nth(0, env)
 	hdr := func() any { if pairp(alTail(f)) { return nth(1, f) }; return nil }()
 	_sh := func() any {
-		if (alTruthy(xaProperListP(f)) &&
+		if (alTruthy(xaAsmProperListP(f)) &&
 			pairp(hdr) &&
-			alTruthy(xaProperListP(hdr)) &&
+			alTruthy(xaAsmProperListP(hdr)) &&
 			symbolp(alHead(hdr)) &&
 			pairp(alTail(hdr))) {
 			return true
@@ -987,9 +990,9 @@ func xaModRwPimplForm(f any, env any) any {
 	tpsraw := nth(1, f)
 	hdr := nth(2, f)
 	_sh := func() any {
-		if (alTruthy(xaProperListP(f)) &&
-			alTruthy(xaProperListP(tpsraw)) &&
-			alTruthy(xaProperListP(hdr)) &&
+		if (alTruthy(xaAsmProperListP(f)) &&
+			alTruthy(xaAsmProperListP(tpsraw)) &&
+			alTruthy(xaAsmProperListP(hdr)) &&
 			symbolp(alHead(hdr)) &&
 			pairp(alTail(hdr))) {
 			return true
@@ -1000,7 +1003,7 @@ func xaModRwPimplForm(f any, env any) any {
 	tpset := xaModPimplTpSet(tpsraw, xaNthSafe(11, env))
 	env1 := xaModEnvWithTpset(env, tpset)
 	tdisp := stringDowncase(alStr(alHead(hdr)))
-	ntps := xaModRwPimplTps(tpsraw, env, nil)
+	ntps := xaModRwHdrTcons(tpsraw, env, nil)
 	ntr := xaModRwSym(alHead(hdr), nil, nil, env)
 	ntys := xaModRwTypeAll(alTail(hdr), tpset, env1, nil)
 	nds := xaModRwImplMethods(alTail(alTail(alTail(f))), curmod, env1, tdisp, nil)
@@ -1026,24 +1029,6 @@ func xaModPimplTpSet(ps any, acc any) any {
 				}
 			}(),
 		)
-	}
-}
-
-// Resolves the trait names constraining each type parameter of a parameterized impl through the module's
-// scope (and the `:where` constraints after a keyword, as in a generic header), leaving a bare or malformed
-// parameter for the trait validator to report.
-func xaModRwPimplTps(ps any, env any, acc any) any {
-	if (ps == nil) {
-		return reverse(acc)
-	} else if (!pairp(ps)) {
-		return xaRevPrepend(acc, ps)
-	} else if alTruthy(xaTrmpKwP(alHead(ps))) {
-		return xaRevPrepend(
-			acc,
-			alCons(alHead(ps), xaModRwWhereCons(alTail(ps), xaModPimplTpSet(reverse(acc), xaNthSafe(11, env)), env, nil)),
-		)
-	} else {
-		return xaModRwPimplTps(alTail(ps), env, alCons(xaModRwHdrTcon(alHead(ps), env), acc))
 	}
 }
 
@@ -1157,7 +1142,7 @@ func xaModRwTopListU(globalDecls any, partial any, forms any, env any, stk any, 
 				)
 			} else if (alEqual(hn, "struct") || alEqual(hn, "defstruct")) {
 				hinfo := xaParseTypeHdr(nth(1, f), "Struct error")
-				_pchk := func() any { if alTruthy(xaProperListP(f)) { return true }; return func() any { panic("Struct error: malformed struct form") }() }()
+				_pchk := func() any { if alTruthy(xaAsmProperListP(f)) { return true }; return func() any { panic("Struct error: malformed struct form") }() }()
 				tpset := xaStrListToAvl(nth(2, hinfo), nil)
 				alltypmap := xaModAllTypesEnv(env)
 				alltyps := xaModPutTdecls(
@@ -1199,7 +1184,7 @@ func xaModRwTopListU(globalDecls any, partial any, forms any, env any, stk any, 
 					alCons(alCons(alSym("data"), alCons(nhdr, nvs)), acc),
 				)
 			} else if alEqual(hn, "type") {
-				if ((xaProperListP(f) == nil) || (!(alEqual(xaListLen(f), 3)))) {
+				if ((xaAsmProperListP(f) == nil) || (!(alEqual(xaListLen(f), 3)))) {
 					panic("Type error: expected (type Name Target)")
 				} else {
 					hinfo := xaParseTypeHdr(nth(1, f), "Type error")
@@ -1451,7 +1436,7 @@ func xaModImpUnqualOpts(opts any, hasonly any, onlyset any) any {
 		if alEqual(ks, ":as") {
 			return nil
 		} else if alEqual(ks, ":only") {
-			if (alTruthy(hasonly) || (pairp(alTail(opts)) == nil) || (xaProperListP(nth(1, opts)) == nil)) {
+			if (alTruthy(hasonly) || (pairp(alTail(opts)) == nil) || (xaAsmProperListP(nth(1, opts)) == nil)) {
 				return nil
 			} else {
 				os := xaModImpOnlySet(nth(1, opts), nil)
@@ -1492,7 +1477,7 @@ func xaModImpAddTypes(ks any, expmap any, typmap any, hasonly any, onlyset any, 
 
 // Extends `stbl` with exported type declarations brought into scope by an unqualified top-level `(import ...)`.
 func xaModImpTypesStep(impform any, modmap any, stbl any) any {
-	if ((xaProperListP(impform) == nil) ||
+	if ((xaAsmProperListP(impform) == nil) ||
 		(pairp(alTail(impform)) == nil) ||
 		(symbolp(nth(1, impform)) == nil)) {
 		return stbl
@@ -1541,9 +1526,9 @@ func xaModTopDeclDefs(forms any, modmap any, stbl any, defs any) any {
 					xaAvlPut(alCat("make-", sname), true, xaAvlPut(alCat(sname, "-p"), true, defs)),
 				)
 				d1 := func() any {
-					if alTruthy(xaProperListP(f)) {
+					if alTruthy(xaAsmProperListP(f)) {
 						fields := xaMacStructFieldsInWith(f, stbl, xaStrListToAvl(nth(2, hinfo), nil))
-						if alTruthy(xaProperListP(fields)) {
+						if alTruthy(xaAsmProperListP(fields)) {
 							return xaModAddStructDefs(sname, fields, d0)
 						} else {
 							return d0
@@ -1623,7 +1608,7 @@ func xaModValidMetaP(m any) any {
 		pairp(m),
 		func() any {
 			return alAnd(
-				xaProperListP(m),
+				xaAsmProperListP(m),
 				func() any {
 					return alAnd(
 						alEqual(xaListLen(m), 6),
@@ -2100,17 +2085,6 @@ func xaModPushClauseBodies(cls any, stk any) any {
 	}
 }
 
-// Pushes all elements (including improper tails) of a list onto a module-validation stack.
-func xaModPushAny(xs any, stk any) any {
-	if (xs == nil) {
-		return stk
-	} else if pairp(xs) {
-		return xaModPushAny(alTail(xs), alCons(alHead(xs), stk))
-	} else {
-		return alCons(xs, stk)
-	}
-}
-
 // Pushes only compound `pairp` elements of a list onto a module-validation stack, skipping atoms inline.
 func xaModPushPairs(xs any, stk any) any {
 	if pairp(xs) {
@@ -2391,7 +2365,7 @@ func xaModChkPrivLoopEx(stk any, privmap any, ownmod any, chkTypesP any) any {
 				} else if (alEqual(hn, "let") || alEqual(hn, "let*") || alEqual(hn, "par-let")) {
 					_tok := func() any { if (alTruthy(chkTypesP) && pairp(args)) { return xaModChkPrivQuote(xaModPushLetLhsTypes(alHead(args), nil), privmap, ownmod) }; return true }()
 					return xaModChkPrivLoopEx(
-						xaRevPrependSafe(alTail(args), xaPushMcRhssSafe(alHead(args), rem)),
+						xaFfiPushAny(alTail(args), xaPushMcRhssSafe(alHead(args), rem)),
 						privmap,
 						ownmod,
 						chkTypesP,
@@ -2407,11 +2381,11 @@ func xaModChkPrivLoopEx(stk any, privmap any, ownmod any, chkTypesP any) any {
 							return true
 						}
 					}()
-					return xaModChkPrivLoopEx(xaRevPrependSafe(nth(4, lh), rem), privmap, ownmod, chkTypesP)
+					return xaModChkPrivLoopEx(xaFfiPushAny(nth(4, lh), rem), privmap, ownmod, chkTypesP)
 				} else if (alEqual(hn, "mv-let") || alEqual(hn, "bind")) {
 					_tok := func() any { if (alTruthy(chkTypesP) && pairp(args)) { return xaModChkPrivQuote(xaModPushParamTypes(alHead(args), nil), privmap, ownmod) }; return true }()
 					return xaModChkPrivLoopEx(
-						alCons(nth(1, args), xaRevPrependSafe(alTail(alTail(args)), rem)),
+						alCons(nth(1, args), xaFfiPushAny(alTail(alTail(args)), rem)),
 						privmap,
 						ownmod,
 						chkTypesP,
@@ -2428,10 +2402,10 @@ func xaModChkPrivLoopEx(stk any, privmap any, ownmod any, chkTypesP any) any {
 				} else if alEqual(hn, "__xa_uniq") {
 					return xaModChkPrivUniq(args, rem, privmap, ownmod, chkTypesP)
 				} else {
-					return xaModChkPrivLoopEx(alCons(hd, xaRevPrependSafe(args, rem)), privmap, ownmod, chkTypesP)
+					return xaModChkPrivLoopEx(alCons(hd, xaFfiPushAny(args, rem)), privmap, ownmod, chkTypesP)
 				}
 			} else {
-				return xaModChkPrivLoopEx(alCons(hd, xaRevPrependSafe(args, rem)), privmap, ownmod, chkTypesP)
+				return xaModChkPrivLoopEx(alCons(hd, xaFfiPushAny(args, rem)), privmap, ownmod, chkTypesP)
 			}
 		}
 	}
@@ -2476,7 +2450,7 @@ func xaModChkDefunPrivInEx(f any, privmap any, ownmod any, chkTypesP any) any {
 		}
 	}()
 	s1 := func() any { if (!(alTail(sp) == nil)) { return alCons(alTail(sp), s0) }; return s0 }()
-	s2 := xaRevPrependSafe(nth(4, sig), s1)
+	s2 := xaFfiPushAny(nth(4, sig), s1)
 	return xaModChkPrivLoopEx(s2, privmap, ownmod, chkTypesP)
 }
 
@@ -2875,7 +2849,7 @@ func xaModGenUnits(stk any, acc any) any {
 		hn := xaModGenHead(f)
 		if (alEqual(hn, "__xa_mod_top") && pairp(alTail(alTail(f)))) {
 			return xaModGenUnits(alCons(alCons(nth(1, f), nth(2, f)), alTail(stk)), acc)
-		} else if (alEqual(hn, "progn") && alTruthy(xaProperListP(f))) {
+		} else if (alEqual(hn, "progn") && alTruthy(xaAsmProperListP(f))) {
 			return xaModGenUnits(xaModGenOwnAll(alHead(u), alTail(f), alTail(stk)), acc)
 		} else {
 			return xaModGenUnits(alTail(stk), alCons(u, acc))
@@ -3024,7 +2998,7 @@ func xaModGenSureTypeP(x any, hdr any, decls any) any {
 		return alAnd(
 			symbolp(alHead(x)),
 			func() any {
-				return alAnd((!(alHead(x) == nil)), func() any { return xaProperListP(x) })
+				return alAnd((!(alHead(x) == nil)), func() any { return xaAsmProperListP(x) })
 			},
 		)
 	} else if (symbolp(x) && (!(x == nil))) {
@@ -3348,10 +3322,7 @@ func xaModGenPinWalk(stk any, acc any) any {
 				acc,
 			)
 		} else if (alEqual(hn, "case") && pairp(alTail(x))) {
-			return xaModGenPinWalk(
-				alCons(alCons(nth(1, x), d), xaModGenPinClauses(alTail(alTail(x)), d, rem)),
-				acc,
-			)
+			return xaModGenPinWalk(alCons(alCons(nth(1, x), d), xaModGenPinRec(alTail(alTail(x)), d, rem)), acc)
 		} else if alTruthy(xaStrIn(hn, "record", "!record")) {
 			return xaModGenPinWalk(xaModGenPinRec(alTail(x), d, rem), acc)
 		} else if pairp(x) {
@@ -3386,21 +3357,6 @@ func xaModGenPinVec(v any, i any, n any, rem any) any {
 		return rem
 	} else {
 		return xaModGenPinVec(v, (i + 1), n, alCons(alCons(alAt(v, i), true), rem))
-	}
-}
-
-// Pushes the `case` clauses `cls` onto `rem` for `xa-mod-gen-pin-walk`: each clause's keys as data, its body as `d`.
-func xaModGenPinClauses(cls any, d any, rem any) any {
-	if (!pairp(cls)) {
-		return alCons(alCons(cls, d), rem)
-	} else if pairp(alHead(cls)) {
-		return xaModGenPinClauses(
-			alTail(cls),
-			d,
-			alCons(alCons(alHead(alHead(cls)), true), alCons(alCons(alTail(alHead(cls)), d), rem)),
-		)
-	} else {
-		return xaModGenPinClauses(alTail(cls), d, alCons(alCons(alHead(cls), d), rem))
 	}
 }
 
@@ -3542,7 +3498,7 @@ func xaTaValidMetaP(m any) any {
 		pairp(m),
 		func() any {
 			return alAnd(
-				xaProperListP(m),
+				xaAsmProperListP(m),
 				func() any {
 					return alAnd(
 						alOr(
@@ -3651,7 +3607,7 @@ func xaTaCollectAliases(forms any, sdmap any, tamap any, order any) any {
 	} else {
 		f := alHead(forms)
 		if (pairp(f) && symbolp(alHead(f)) && alEqual(stringDowncase(alStr(alHead(f))), "type")) {
-			if ((xaProperListP(f) == nil) || (!(alEqual(xaListLen(f), 3)))) {
+			if ((xaAsmProperListP(f) == nil) || (!(alEqual(xaListLen(f), 3)))) {
 				panic("Type error: expected (type Name Target)")
 			} else {
 				hinfo := xaParseTypeHdr(nth(1, f), "Type error")
@@ -3742,7 +3698,7 @@ func xaTaExpEvalAt(texpr any, submap any, vis any, sdmap any, tamap any, kstk an
 				}
 			}
 		}
-	} else if (pairp(texpr) && alTruthy(xaProperListP(texpr)) && symbolp(alHead(texpr))) {
+	} else if (pairp(texpr) && alTruthy(xaAsmProperListP(texpr)) && symbolp(alHead(texpr))) {
 		hd := alHead(texpr)
 		hs := stringDowncase(alStr(hd))
 		args := alTail(texpr)
@@ -3750,7 +3706,7 @@ func xaTaExpEvalAt(texpr any, submap any, vis any, sdmap any, tamap any, kstk an
 			return xaTaExpCont(texpr, sdmap, tamap, kstk, steps)
 		} else if alEqual(hs, "fn") {
 			alen := xaListLen(args)
-			if ((alEqual(alen, 2) || alEqual(alen, 3)) && alTruthy(xaProperListP(alHead(args)))) {
+			if ((alEqual(alen, 2) || alEqual(alen, 3)) && alTruthy(xaAsmProperListP(alHead(args)))) {
 				fps := alHead(args)
 				fret := nth(1, args)
 				haseff := alEqual(alen, 3)
@@ -4542,7 +4498,7 @@ func xaTaRwParams(ps any, submap any, sdmap any, tamap any, tlim any, acc any) a
 // application the alias arity check rejects instead of expanding to `(i64 'foo)`.
 func xaTaRwRet(rawret any, submap any, sdmap any, tamap any, tlim any) any {
 	if (pairp(rawret) &&
-		alTruthy(xaProperListP(rawret)) &&
+		alTruthy(xaAsmProperListP(rawret)) &&
 		pairp(alTail(rawret)) &&
 		(alTail(alTail(rawret)) == nil) &&
 		pairp(nth(1, rawret)) &&
@@ -4607,34 +4563,6 @@ func xaTaRwRet(rawret any, submap any, sdmap any, tamap any, tlim any) any {
 	}
 }
 
-// Expands type aliases across `struct`/`defstruct` or ADT variant field type annotations and, as `xa-ta-rw-params` does
-// for a parameter, inside a `(field T pred)` invariant, whose nested `(lambda ((a Pos)) ...)` otherwise reached the
-// generated constructor and accessor contracts with `Pos` unexpanded ("got struct:pos" under `--check-contracts`).
-// Extra spec elements and an improper tail stay verbatim so `xa-mac-validate-fields` still rejects them after this pass.
-func xaTaRwStructFields(fields any, submap any, sdmap any, tamap any, tlim any, acc any) any {
-	if (fields == nil) {
-		return reverse(acc)
-	} else if (!pairp(fields)) {
-		return xaRevPrepend(acc, fields)
-	} else {
-		sp := alHead(fields)
-		if (pairp(sp) && pairp(alTail(sp))) {
-			nt := xaTaRwType(nth(1, sp), submap, sdmap, tamap, tlim)
-			tl := alTail(alTail(sp))
-			return xaTaRwStructFields(
-				alTail(fields),
-				submap,
-				sdmap,
-				tamap,
-				tlim,
-				alCons(func() any { if pairp(tl) { return alCons(alHead(sp), alCons(nt, alCons(xaTaRwExprEval(alHead(tl), submap, sdmap, tamap, tlim, nil), alTail(tl)))) }; return alCons(alHead(sp), alCons(nt, tl)) }(), acc),
-			)
-		} else {
-			return xaTaRwStructFields(alTail(fields), submap, sdmap, tamap, tlim, alCons(sp, acc))
-		}
-	}
-}
-
 // Expands type aliases across all variant field lists of a `data` declaration, auto-promoting bare 0-arity
 // declared/alias/builtin/type-param fields first (an improper variant or field tail is kept verbatim).
 func xaTaRwDataVars(vars any, declstbl any, tpset any, submap any, sdmap any, tamap any, tlim any, acc any) any {
@@ -4654,7 +4582,7 @@ func xaTaRwDataVars(vars any, declstbl any, tpset any, submap any, sdmap any, ta
 				sdmap,
 				tamap,
 				tlim,
-				alCons(alCons(alHead(v), xaTaRwStructFields(fspecs, submap, sdmap, tamap, tlim, nil)), acc),
+				alCons(alCons(alHead(v), xaTaRwParams(fspecs, submap, sdmap, tamap, tlim, nil)), acc),
 			)
 		} else {
 			return xaTaRwDataVars(alTail(vars), declstbl, tpset, submap, sdmap, tamap, tlim, alCons(v, acc))
@@ -4718,7 +4646,7 @@ func xaTaRwTopLoop(forms any, sdmap any, declstbl any, tamap any, tlim any, acc 
 				sub0 := xaTaTpsetSubmap(tps, nil)
 				fields0 := xaMacStructFieldsInWith(f, declstbl, tpset)
 				fields := xaMacRewriteFieldsTypePromote(fields0, declstbl, tpset, nil)
-				nfields := xaTaRwStructFields(fields, sub0, sdmap, tamap, tlim, nil)
+				nfields := xaTaRwParams(fields, sub0, sdmap, tamap, tlim, nil)
 				return xaTaRwTopLoop(
 					alTail(forms),
 					sdmap,
@@ -4839,7 +4767,7 @@ func xaTaMarkRefinedMetas(metas any, names any, acc any) any {
 			names,
 			alCons(func() any {
 				if (pairp(m) &&
-					alTruthy(xaProperListP(m)) &&
+					alTruthy(xaAsmProperListP(m)) &&
 					alEqual(xaListLen(m), 5) &&
 					stringp(nth(1, m)) &&
 					(!(xaSbGetVal(stringDowncase(nth(1, m)), names) == nil))) {
@@ -4968,17 +4896,6 @@ func xaCmodXcmdbg(item any) any {
 	return alAt(alTail(alTail(alTail(item))), 23)
 }
 
-// Finds the quote id recorded for the data entry whose payload object is `payload` (identity, not contents).
-func xaCmodQlblFind(ents any, payload any) any {
-	if (ents == nil) {
-		return nil
-	} else if alEq(alHead(alHead(ents)), payload) {
-		return alTail(alHead(ents))
-	} else {
-		return xaCmodQlblFind(alTail(ents), payload)
-	}
-}
-
 // Quote id already registered for `vec` data label `lbl` with this payload, or nil; matching the payload object too
 // keeps two data namespaces that reuse one label name inside a module apart.
 func xaCmodQuoteLblGet(lbl any, payload any, mod any) any {
@@ -4986,7 +4903,7 @@ func xaCmodQuoteLblGet(lbl any, payload any, mod any) any {
 	if (tbl == nil) {
 		return nil
 	} else {
-		return xaCmodQlblFind(xaSbGetVal(alStr(lbl), tbl), payload)
+		return xaObjWasmSpecGet(xaSbGetVal(alStr(lbl), tbl), payload)
 	}
 }
 

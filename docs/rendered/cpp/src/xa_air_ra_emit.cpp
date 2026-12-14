@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 95 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 91 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -2096,15 +2096,6 @@ inline std::string al_format_sexp(const AlVal&) { return {}; }
   }
 }
 
-/// Adds the vregs of `opnds` to the live set map.
-[[nodiscard]] AlVal xa_air_ra_chk_live_gen(auto opnds, auto live) {
-  if (al_is_null(opnds)) {
-    return live;
-  } else {
-    return xa_air_ra_chk_live_gen(al_tail(opnds), al_put(live, al_at_c<1>(al_head(opnds)), true));
-  }
-}
-
 /// Checker definition counts: adds one definition to the count of every operand vreg in `opnds`.
 [[nodiscard]] AlVal xa_air_ra_chk_cc_count_opnds(auto opnds, auto m) {
   if (al_is_null(opnds)) {
@@ -2361,17 +2352,6 @@ inline std::string al_format_sexp(const AlVal&) { return {}; }
   }
 }
 
-/// List `ws` without `v`.
-[[nodiscard]] AlVal xa_air_ra_chk_list_drop(auto ws, auto v, auto acc) {
-  if (al_is_null(ws)) {
-    return acc;
-  } else if (al_head(ws) == v) {
-    return xa_air_ra_chk_list_drop(al_tail(ws), v, acc);
-  } else {
-    return xa_air_ra_chk_list_drop(al_tail(ws), v, al_cons(al_head(ws), acc));
-  }
-}
-
 /// Removes defs from the location occupancy map (going backward a def ends its vreg's liveness).
 [[nodiscard]] AlVal xa_air_ra_chk_occ_kill(auto defs, auto occ, auto loc_map) {
   if (al_is_null(defs)) {
@@ -2386,7 +2366,7 @@ inline std::string al_format_sexp(const AlVal&) { return {}; }
         if (al_is_null(ws)) {
           return occ;
         } else {
-          const auto ws1 = xa_air_ra_chk_list_drop(ws, d, nullptr);
+          const auto ws1 = xa_air_opt_l_dp_back_preds(ws, d, nullptr);
           if (al_is_null(ws1)) {
             return al_del(occ, loc);
           } else {
@@ -2423,15 +2403,6 @@ inline std::string al_format_sexp(const AlVal&) { return {}; }
         al_if(al_is_null(w), [&]() { return errs; }, [&]() { return al_cons(al_cat("interference: live vregs ", al_cat(al_str(w), al_cat(" and ", al_cat(al_str(v), al_cat(" share ", al_cat(al_format_sexp(loc), al_cat(" at pos ", al_str(ipos)))))))), errs); })
       );
     }
-  }
-}
-
-/// Use-operand vreg IDs of `opnds`.
-[[nodiscard]] AlVal xa_air_ra_chk_opnd_vids(auto opnds, auto acc) {
-  if (al_is_null(opnds)) {
-    return acc;
-  } else {
-    return xa_air_ra_chk_opnd_vids(al_tail(opnds), al_cons(al_at_c<1>(al_head(opnds)), acc));
   }
 }
 
@@ -2571,7 +2542,7 @@ inline std::string al_format_sexp(const AlVal&) { return {}; }
     const auto clobs = al_if((al_truthy(call_p) || (al_truthy(sp_p) && al_is_null(clobs0))), [&]() { return all_caller; }, [&]() { return clobs0; });
     const auto defs = al_at_c<2>(mi);
     const auto uses = al_at_c<1>(mi);
-    const auto dset = xa_air_ra_chk_live_gen(defs, AlMap{});
+    const auto dset = xa_air_ra_opnds_add_defs(defs, AlMap{});
     const auto special_p = al_or(
       (!al_is_null(clobs)),
       [&]() -> AlVal {
@@ -2672,9 +2643,9 @@ inline std::string al_format_sexp(const AlVal&) { return {}; }
       }
     }();
     const auto live1 = xa_air_ra_chk_live_kill(defs, live);
-    const auto live2 = xa_air_ra_chk_live_gen(uses, live1);
+    const auto live2 = xa_air_ra_opnds_add_defs(uses, live1);
     const auto og = xa_air_ra_chk_occ_gen(
-      xa_air_ra_chk_opnd_vids(uses, nullptr),
+      xa_air_ra_liv_opnds_vids(uses, nullptr),
       live2,
       xa_air_ra_chk_occ_kill(defs, occ, loc_map),
       loc_map,
@@ -2974,18 +2945,6 @@ inline std::string al_format_sexp(const AlVal&) { return {}; }
   }
 }
 
-/// Indexes a save plan by position.
-[[nodiscard]] AlVal xa_air_ra_chk_plan_map(auto plan, auto m) {
-  if (al_is_null(plan)) {
-    return m;
-  } else {
-    return xa_air_ra_chk_plan_map(
-      al_tail(plan),
-      al_put(m, al_head(al_head(plan)), al_tail(al_head(plan)))
-    );
-  }
-}
-
 /// Independent post-allocation soundness verifier checking liveness, R1/R2/R4 invariants, overlaps, alignment, constraints, flags, parcopies, and scrubs.
 /// Post-RA soundness checker entry point. The arena region pass refuses an ambiguous function by raising, which
 /// must not escape a verifier whose contract is `(ok-p errs)`, so that case is reported here as an ordinary error.
@@ -3171,7 +3130,7 @@ inline std::string al_format_sexp(const AlVal&) { return {}; }
     xa_air_ra_build_vrep_map(vregs, int64_t{0}, nv, AlMap{}),
     target,
     counted_p,
-    xa_air_ra_chk_plan_map(plan, AlMap{}),
+    xa_be_leaf_ut_al_map(plan, AlMap{}),
     xa_air_ra_chk_cc_roots(mfn, order),
     AlMap{},
     errs15

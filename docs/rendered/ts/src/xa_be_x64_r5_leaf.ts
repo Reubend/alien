@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 106 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 102 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -28,67 +28,39 @@ function al_mod(a: any, b: any): any { // integer floored modulo: result has the
   return (m !== 0n && (m < 0n) !== (b < 0n)) ? m + b : m;
 }
 
-/** Pack a list of byte integers into a raw byte string. */
-// local
-function xaR5xBytes(bs: unknown, acc: unknown): unknown {
-  if ((bs === null)) {
-    return bytesConcat(reverse(acc));
-  } else {
-    return xaR5xBytes(tail(bs), cons(bytesByte(head(bs)), acc));
-  }
-}
-
 /** Emit raw x86-64 machine-code bytes onto an xa-asm accumulator. */
 // local
 function xaR5xRaw(acc: unknown, bs: unknown): unknown {
-  return xaAsm(acc, ascii(xaR5xBytes(bs, null)));
-}
-
-/** Compute optional REX prefix (0 if unneeded) for (reg, rm). */
-// local
-function xaR5xRex(reg: unknown, rm: unknown): unknown {
-  const r = ((reg >= 8n) ? 4n : 0n);
-  const b = ((rm >= 8n) ? 1n : 0n);
-  if (((r === 0n) && (b === 0n))) {
-    return 0n;
-  } else {
-    return (64n + r + b);
-  }
-}
-
-/** Compute reg-reg ModRM byte. */
-// local
-function xaR5xMrm(reg: unknown, rm: unknown): unknown {
-  return (192n + (al_mod(reg, 8n) * 8n) + al_mod(rm, 8n));
+  return xaAsm(acc, ascii(xaMdBytesLoop(bs, null)));
 }
 
 /** Emit legacy `66 [REX] 0F opc dst, src` (reg-reg). */
 export function xaR5xSse2(acc: unknown, opc: unknown, dst: unknown, src: unknown): unknown {
-  const rex = xaR5xRex(dst, src);
-  const m = xaR5xMrm(dst, src);
+  const rex = xaMdRex(dst, src);
+  const m = xaMdModrm(dst, src);
   return xaR5xRaw(acc, ((rex === 0n) ? [102n, 15n, opc, m] : [102n, rex, 15n, opc, m]));
 }
 
 /** Emit legacy `66 [REX] 0F 38 opc dst, src` (SSSE3 reg-reg, e.g. pshufb=0, pabsw=29). */
 // local
 function xaR5xSse38(acc: unknown, opc: unknown, dst: unknown, src: unknown): unknown {
-  const rex = xaR5xRex(dst, src);
-  const m = xaR5xMrm(dst, src);
+  const rex = xaMdRex(dst, src);
+  const m = xaMdModrm(dst, src);
   return xaR5xRaw(acc, ((rex === 0n) ? [102n, 15n, 56n, opc, m] : [102n, rex, 15n, 56n, opc, m]));
 }
 
 /** Emit legacy `66 [REX.B] 0F opc /ext dst, imm8` (e.g. psrlw=113/2, psraw=113/4, psrad=114/4). */
 // local
 function xaR5xSseImm(acc: unknown, opc: unknown, ext: unknown, dst: unknown, imm: unknown): unknown {
-  const rex = xaR5xRex(0n, dst);
-  const m = xaR5xMrm(ext, dst);
+  const rex = xaMdRex(0n, dst);
+  const m = xaMdModrm(ext, dst);
   return xaR5xRaw(acc, ((rex === 0n) ? [102n, 15n, opc, m, imm] : [102n, rex, 15n, opc, m, imm]));
 }
 
 /** Emit legacy `pfx [REX] 0F opc xmm/[base + disp8]` (base != rsp/rbp/r12/r13; disp=0 uses mod=0). */
 // local
 function xaR5xXmmMem(acc: unknown, pfx: unknown, opc: unknown, xmm: unknown, base: unknown, disp: unknown): unknown {
-  const rex = xaR5xRex(xmm, base);
+  const rex = xaMdRex(xmm, base);
   const m0 = ((al_mod(xmm, 8n) * 8n) + al_mod(base, 8n));
   const d = al_mod((disp + 256n), 256n);
   const m = ((disp === 0n) ? m0 : (64n + m0));
@@ -126,7 +98,7 @@ export function xaR5xMovqMx(acc: unknown, base: unknown, disp: unknown, xmm: unk
 /** Emit exact 16-bit store `mov [base + disp8], r16` (r < 8, base != rsp/rbp/r12/r13). */
 // local
 function xaR5xSt16(acc: unknown, base: unknown, disp: unknown, r: unknown): unknown {
-  const rex = xaR5xRex(r, base);
+  const rex = xaMdRex(r, base);
   const m0 = ((al_mod(r, 8n) * 8n) + al_mod(base, 8n));
   const d = al_mod((disp + 256n), 256n);
   if ((disp === 0n)) {
@@ -795,7 +767,7 @@ function xaR5xVex(acc: unknown, mmmmm: unknown, w: unknown, l: unknown, vvvv: un
   const bInv = ((rm >= 8n) ? 0n : 32n);
   const b1 = (rInv + 64n + bInv + mmmmm);
   const b2 = ((w * 128n) + ((15n - vvvv) * 8n) + (l * 4n) + 1n);
-  const m = xaR5xMrm(reg, rm);
+  const m = xaMdModrm(reg, rm);
   return xaR5xRaw(acc, ((imm < 0n) ? [196n, b1, b2, opc, m] : [196n, b1, b2, opc, m, imm]));
 }
 
@@ -4129,8 +4101,7 @@ function xaR5xTr8x8I16(acc: unknown, srcOff: unknown, dstOff: unknown): unknown 
 }
 
 /** Pack two signed 16-bit constants (a, b) into one 32-bit word for pmaddwd splat. */
-// local
-function xaR5xP16(a: unknown, b: unknown): unknown {
+export function xaR5xP16(a: unknown, b: unknown): unknown {
   return (al_mod((a + 65536n), 65536n) + (al_mod((b + 65536n), 65536n) * 65536n));
 }
 
@@ -5073,16 +5044,6 @@ export function xaR5xLpfVstoreMb(acc: unknown, r: unknown): unknown {
   }
 }
 
-/** Convert a list of byte integers (0..255) into a packed byte string for static data emission. */
-// local
-function xaR5xBytesStr(bs: unknown, acc: unknown): unknown {
-  if ((bs === null)) {
-    return bytesConcat(reverse(acc));
-  } else {
-    return xaR5xBytesStr(tail(bs), cons(bytesByte(head(bs)), acc));
-  }
-}
-
 /** Repeat byte `b` 16 times onto `acc` for static 128-bit SIMD constant tables. */
 // local
 function xaR5vRep16(b: unknown, k: unknown, acc: unknown): unknown {
@@ -5097,7 +5058,7 @@ function xaR5vRep16(b: unknown, k: unknown, acc: unknown): unknown {
 // local
 function xaR5vLpfConstsStr(bs: unknown, acc: unknown): unknown {
   if ((bs === null)) {
-    return xaR5xBytesStr(reverse(acc), null);
+    return xaMdBytesLoop(reverse(acc), null);
   } else {
     return xaR5vLpfConstsStr(tail(bs), xaR5vRep16(head(bs), 0n, acc));
   }
@@ -5111,264 +5072,267 @@ export function xaR5xVp8P4ShufData(cmod: unknown): unknown {
   const __th_4 = xaCmodEmitData(
     [
       48n,
-      xaR5xBytesStr([
-        5n,
-        6n,
-        7n,
-        8n,
-        5n,
-        6n,
-        7n,
-        8n,
-        5n,
-        6n,
-        7n,
-        8n,
-        5n,
-        6n,
-        7n,
-        8n,
-        128n,
-        128n,
-        128n,
-        128n,
-        128n,
-        128n,
-        128n,
-        128n,
-        128n,
-        128n,
-        128n,
-        128n,
-        128n,
-        128n,
-        128n,
-        128n,
-        3n,
-        3n,
-        3n,
-        3n,
-        2n,
-        2n,
-        2n,
-        2n,
-        1n,
-        1n,
-        1n,
-        1n,
-        0n,
-        0n,
-        0n,
-        0n,
-        128n,
-        128n,
-        128n,
-        128n,
-        128n,
-        128n,
-        128n,
-        128n,
-        128n,
-        128n,
-        128n,
-        128n,
-        128n,
-        128n,
-        128n,
-        128n,
-        4n,
-        5n,
-        6n,
-        7n,
-        3n,
-        4n,
-        5n,
-        6n,
-        2n,
-        3n,
-        4n,
-        5n,
-        1n,
-        2n,
-        3n,
-        4n,
-        128n,
-        128n,
-        128n,
-        128n,
-        128n,
-        128n,
-        128n,
-        128n,
-        128n,
-        128n,
-        128n,
-        128n,
-        128n,
-        128n,
-        128n,
-        128n,
-        128n,
-        128n,
-        128n,
-        128n,
-        4n,
-        5n,
-        6n,
-        7n,
-        3n,
-        128n,
-        128n,
-        128n,
-        2n,
-        4n,
-        5n,
-        6n,
-        5n,
-        6n,
-        7n,
-        8n,
-        128n,
-        128n,
-        128n,
-        128n,
-        128n,
-        5n,
-        6n,
-        7n,
-        128n,
-        128n,
-        128n,
-        128n,
-        6n,
-        7n,
-        8n,
-        9n,
-        7n,
-        8n,
-        9n,
-        10n,
-        8n,
-        9n,
-        10n,
-        11n,
-        9n,
-        10n,
-        11n,
-        12n,
-        128n,
-        128n,
-        128n,
-        128n,
-        128n,
-        128n,
-        128n,
-        128n,
-        128n,
-        128n,
-        128n,
-        128n,
-        128n,
-        128n,
-        128n,
-        128n,
-        128n,
-        128n,
-        128n,
-        128n,
-        6n,
-        7n,
-        8n,
-        9n,
-        128n,
-        128n,
-        128n,
-        10n,
-        7n,
-        8n,
-        9n,
-        11n,
-        6n,
-        7n,
-        8n,
-        9n,
-        128n,
-        128n,
-        128n,
-        128n,
-        7n,
-        8n,
-        9n,
-        128n,
-        128n,
-        128n,
-        128n,
-        128n,
-        128n,
-        4n,
-        5n,
-        6n,
-        128n,
-        3n,
-        128n,
-        4n,
-        128n,
-        2n,
-        128n,
-        3n,
-        128n,
-        1n,
-        128n,
-        2n,
-        4n,
-        128n,
-        128n,
-        128n,
-        3n,
-        128n,
-        4n,
-        128n,
-        2n,
-        128n,
-        3n,
-        128n,
-        1n,
-        128n,
-        2n,
-        128n,
-        128n,
-        2n,
-        128n,
-        1n,
-        128n,
-        1n,
-        128n,
-        0n,
-        128n,
-        0n,
-        128n,
-        128n,
-        128n,
-        128n,
-        128n,
-        128n,
-        3n,
-        128n,
-        2n,
-        128n,
-        2n,
-        128n,
-        1n,
-        128n,
-        1n,
-        128n,
-        0n,
-        0n,
-        0n,
-        0n,
-        0n,
-        0n
-      ], null)
+      xaMdBytesLoop(
+        [
+          5n,
+          6n,
+          7n,
+          8n,
+          5n,
+          6n,
+          7n,
+          8n,
+          5n,
+          6n,
+          7n,
+          8n,
+          5n,
+          6n,
+          7n,
+          8n,
+          128n,
+          128n,
+          128n,
+          128n,
+          128n,
+          128n,
+          128n,
+          128n,
+          128n,
+          128n,
+          128n,
+          128n,
+          128n,
+          128n,
+          128n,
+          128n,
+          3n,
+          3n,
+          3n,
+          3n,
+          2n,
+          2n,
+          2n,
+          2n,
+          1n,
+          1n,
+          1n,
+          1n,
+          0n,
+          0n,
+          0n,
+          0n,
+          128n,
+          128n,
+          128n,
+          128n,
+          128n,
+          128n,
+          128n,
+          128n,
+          128n,
+          128n,
+          128n,
+          128n,
+          128n,
+          128n,
+          128n,
+          128n,
+          4n,
+          5n,
+          6n,
+          7n,
+          3n,
+          4n,
+          5n,
+          6n,
+          2n,
+          3n,
+          4n,
+          5n,
+          1n,
+          2n,
+          3n,
+          4n,
+          128n,
+          128n,
+          128n,
+          128n,
+          128n,
+          128n,
+          128n,
+          128n,
+          128n,
+          128n,
+          128n,
+          128n,
+          128n,
+          128n,
+          128n,
+          128n,
+          128n,
+          128n,
+          128n,
+          128n,
+          4n,
+          5n,
+          6n,
+          7n,
+          3n,
+          128n,
+          128n,
+          128n,
+          2n,
+          4n,
+          5n,
+          6n,
+          5n,
+          6n,
+          7n,
+          8n,
+          128n,
+          128n,
+          128n,
+          128n,
+          128n,
+          5n,
+          6n,
+          7n,
+          128n,
+          128n,
+          128n,
+          128n,
+          6n,
+          7n,
+          8n,
+          9n,
+          7n,
+          8n,
+          9n,
+          10n,
+          8n,
+          9n,
+          10n,
+          11n,
+          9n,
+          10n,
+          11n,
+          12n,
+          128n,
+          128n,
+          128n,
+          128n,
+          128n,
+          128n,
+          128n,
+          128n,
+          128n,
+          128n,
+          128n,
+          128n,
+          128n,
+          128n,
+          128n,
+          128n,
+          128n,
+          128n,
+          128n,
+          128n,
+          6n,
+          7n,
+          8n,
+          9n,
+          128n,
+          128n,
+          128n,
+          10n,
+          7n,
+          8n,
+          9n,
+          11n,
+          6n,
+          7n,
+          8n,
+          9n,
+          128n,
+          128n,
+          128n,
+          128n,
+          7n,
+          8n,
+          9n,
+          128n,
+          128n,
+          128n,
+          128n,
+          128n,
+          128n,
+          4n,
+          5n,
+          6n,
+          128n,
+          3n,
+          128n,
+          4n,
+          128n,
+          2n,
+          128n,
+          3n,
+          128n,
+          1n,
+          128n,
+          2n,
+          4n,
+          128n,
+          128n,
+          128n,
+          3n,
+          128n,
+          4n,
+          128n,
+          2n,
+          128n,
+          3n,
+          128n,
+          1n,
+          128n,
+          2n,
+          128n,
+          128n,
+          2n,
+          128n,
+          1n,
+          128n,
+          1n,
+          128n,
+          0n,
+          128n,
+          0n,
+          128n,
+          128n,
+          128n,
+          128n,
+          128n,
+          128n,
+          3n,
+          128n,
+          2n,
+          128n,
+          2n,
+          128n,
+          1n,
+          128n,
+          1n,
+          128n,
+          0n,
+          0n,
+          0n,
+          0n,
+          0n,
+          0n
+        ],
+        null
+      )
     ],
     __th_3
   );
@@ -5378,7 +5342,7 @@ export function xaR5xVp8P4ShufData(cmod: unknown): unknown {
   const __th_8 = xaCmodEmitData(
     [
       48n,
-      xaR5xBytesStr([4n, 6n, 6n, 2n, 37n, 39n, 39n, 35n, 69n, 71n, 71n, 67n, 101n, 103n, 103n, 99n], null)
+      xaMdBytesLoop([4n, 6n, 6n, 2n, 37n, 39n, 39n, 35n, 69n, 71n, 71n, 67n, 101n, 103n, 103n, 99n], null)
     ],
     __th_7
   );
@@ -5386,72 +5350,75 @@ export function xaR5xVp8P4ShufData(cmod: unknown): unknown {
   return xaCmodEmitData(
     [
       48n,
-      xaR5xBytesStr([
-        0n,
-        0n,
-        0n,
-        0n,
-        0n,
-        0n,
-        0n,
-        0n,
-        1n,
-        128n,
-        128n,
-        128n,
-        128n,
-        128n,
-        128n,
-        128n,
-        1n,
-        2n,
-        4n,
-        8n,
-        16n,
-        32n,
-        64n,
-        128n,
-        1n,
-        0n,
-        0n,
-        0n,
-        0n,
-        0n,
-        0n,
-        0n,
-        11n,
-        11n,
-        11n,
-        11n,
-        11n,
-        11n,
-        11n,
-        11n,
-        11n,
-        11n,
-        11n,
-        11n,
-        11n,
-        11n,
-        11n,
-        11n,
-        4n,
-        0n,
-        4n,
-        0n,
-        4n,
-        0n,
-        4n,
-        0n,
-        4n,
-        0n,
-        4n,
-        0n,
-        4n,
-        0n,
-        4n,
-        0n
-      ], null)
+      xaMdBytesLoop(
+        [
+          0n,
+          0n,
+          0n,
+          0n,
+          0n,
+          0n,
+          0n,
+          0n,
+          1n,
+          128n,
+          128n,
+          128n,
+          128n,
+          128n,
+          128n,
+          128n,
+          1n,
+          2n,
+          4n,
+          8n,
+          16n,
+          32n,
+          64n,
+          128n,
+          1n,
+          0n,
+          0n,
+          0n,
+          0n,
+          0n,
+          0n,
+          0n,
+          11n,
+          11n,
+          11n,
+          11n,
+          11n,
+          11n,
+          11n,
+          11n,
+          11n,
+          11n,
+          11n,
+          11n,
+          11n,
+          11n,
+          11n,
+          11n,
+          4n,
+          0n,
+          4n,
+          0n,
+          4n,
+          0n,
+          4n,
+          0n,
+          4n,
+          0n,
+          4n,
+          0n,
+          4n,
+          0n,
+          4n,
+          0n
+        ],
+        null
+      )
     ],
     __th_9
   );

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 188 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 181 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -497,15 +497,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xa_gtyp_het_own_obl(auto h, auto subst);
 [[nodiscard]] AlVal xa_gtyp_het_elems(auto h);
 
-/// Builds a list of `n` `0` (`any`) gradual-type tags.
-[[nodiscard]] AlVal xa_typ_mk_zeros(auto n, auto acc) {
-  if (n <= int64_t{0}) {
-    return acc;
-  } else {
-    return xa_typ_mk_zeros((n - int64_t{1}), al_cons(int64_t{0}, acc));
-  }
-}
-
 /// Returns the tail (result-producing) expression of a `progn`/`let`/clause body list.
 [[nodiscard]] AlVal xa_typ_last_expr(auto xs) {
   if (al_is_null(xs)) {
@@ -607,19 +598,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Queues short-circuit operands that must have the selected truth value.
-[[nodiscard]] AlVal xa_typ_f64_push_tests(auto tests, auto truth, auto stk) {
-  if (al_is_pair(tests)) {
-    return xa_typ_f64_push_tests(
-      al_tail(tests),
-      truth,
-      al_cons(al_cons(al_head(tests), truth), stk)
-    );
-  } else {
-    return stk;
-  }
-}
-
 /// Names the scalar type a 1-argument numeric predicate proves about its argument, or `nil` for every other
 /// builtin: `f64p` proves `f64`, `integerp` proves the exact `int`, and `fixnump` proves the 61-bit `i64`.
 [[nodiscard]] AlVal xa_typ_scalar_pred_target(auto name) {
@@ -648,7 +626,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       const auto args = al_tail(test);
       if ((al_truthy(truth) && (c0 == int64_t{97}) && al_equal(hn, "and")) ||
         (al_is_null(truth) && (c0 == int64_t{111}) && al_equal(hn, "or"))) {
-        return xa_typ_f64_test_vars(xa_typ_f64_push_tests(args, truth, rem), env, funs, mset, acc);
+        return xa_typ_f64_test_vars(xa_air_l_cw_tself_seq_all(args, truth, rem), env, funs, mset, acc);
       } else if (((c0 == int64_t{101}) || (c0 == int64_t{95})) &&
         al_is_pair(args) &&
         al_is_pair(al_tail(args)) &&
@@ -2361,7 +2339,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         if (al_equal(inf, int64_t{0}) || al_equal(inf, "nil")) {
           return xa_typ_infer_round(al_tail(names), funs, ftypes, stypes, msets);
         } else {
-          const auto nptypes = al_if(al_is_null(ptypes), [&]() { return xa_typ_mk_zeros(xa_list_len(params), nullptr); }, [&]() { return ptypes; });
+          const auto nptypes = al_if(al_is_null(ptypes), [&]() { return xa_air_rt_pal_zeros(xa_list_len(params), nullptr); }, [&]() { return ptypes; });
           return xa_typ_infer_round(
             al_tail(names),
             funs,
@@ -3101,19 +3079,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Pushes a list of expressions onto the typecheck stack with unconstrained (`0`) expected return type.
-[[nodiscard]] AlVal xa_typ_chk_push_all0(auto exprs, auto env, auto stk) {
-  if (al_is_null(exprs)) {
-    return stk;
-  } else {
-    return xa_typ_chk_push_all0(
-      al_tail(exprs),
-      env,
-      al_cons(al_list(al_head(exprs), env, int64_t{0}), stk)
-    );
-  }
-}
-
 /// Defers an `opt:*` mismatch against a nil-accepting target to `xa-gtyp-check-mod-lim` when `?has_gen` is set,
 /// because flow-sensitive nullable narrowing runs in `xa-gtyp-check-mod-lim` rather than the legacy mono pass.
 [[nodiscard]] AlVal xa_typ_opt_defer_p(auto ta, auto exp_, auto stypes) {
@@ -3416,7 +3381,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     }
   }();
   if (al_truthy(ok1) && al_truthy(ok2)) {
-    return xa_typ_chk_loop(xa_typ_chk_push_all0(args, env, rem), state);
+    return xa_typ_chk_loop(xa_air_rt_s_src_edges(args, env, rem), state);
   } else {
     return nullptr;
   }
@@ -3478,7 +3443,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       const auto hd = al_head(expr);
       const auto args = al_tail(expr);
       if (al_is_null(al_is_sym(hd))) {
-        return xa_typ_chk_loop(xa_typ_chk_push_all0(expr, env, rem), state);
+        return xa_typ_chk_loop(xa_air_rt_s_src_edges(expr, env, rem), state);
       } else {
         const auto xar_case_k = hd;
         if (al_equal(xar_case_k, al_sym("quote"))) {
@@ -3509,7 +3474,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           if (al_truthy(xa_typ_chk_ret(expr, env, exp_, state))) {
             const auto lh = xa_parse_lambda_hdr(args);
             const auto nenv = xa_typ_env_shadow(al_nth(int64_t{1}, lh), env);
-            return xa_typ_chk_loop(xa_typ_chk_push_all0(al_nth(int64_t{4}, lh), nenv, rem), state);
+            return xa_typ_chk_loop(xa_air_rt_s_src_edges(al_nth(int64_t{4}, lh), nenv, rem), state);
           } else {
             return nullptr;
           }
@@ -3586,7 +3551,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         } else if (al_equal(xar_case_k, al_sym("error"))) {
           if (al_is_null(xa_sb_has_p("error", env)) &&
             al_is_null(xa_sb_has_p("error", al_nth(int64_t{5}, state)))) {
-            return xa_typ_chk_loop(xa_typ_chk_push_all0(args, env, rem), state);
+            return xa_typ_chk_loop(xa_air_rt_s_src_edges(args, env, rem), state);
           } else {
             return xa_typ_chk_call("error", args, expr, env, exp_, rem, state);
           }
@@ -3600,7 +3565,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
                 return nullptr;
               }
             } else if (al_equal(hn, "__xa_contract_fail")) {
-              return xa_typ_chk_loop(xa_typ_chk_push_all0(args, env, rem), state);
+              return xa_typ_chk_loop(xa_air_rt_s_src_edges(args, env, rem), state);
             } else if (al_equal(hn, "__xa_uniq")) {
               if (al_truthy(xa_mty_marker_spec(args))) {
                 if (al_truthy(xa_mty_legacy_inner_p(args))) {
@@ -3765,17 +3730,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   return xa_gtyp_mk_opt_k(t0, nullptr);
 }
 
-/// Tail-recursive structural membership test deduplicating closed-union members.
-[[nodiscard]] AlVal xa_gtyp_or_member_p(auto m, auto xs) {
-  if (al_is_null(xs)) {
-    return nullptr;
-  } else if (al_equal(al_head(xs), m)) {
-    return true;
-  } else {
-    return xa_gtyp_or_member_p(m, al_tail(xs));
-  }
-}
-
 /// Adds one member to a closed-union accumulator `(reversed-members . nullable-flag)`, flattening nested
 /// `("or" ...)` and join-synthesized `("ja" ...)`, extracting `"nil"` / `("?" T)` nullability, dropping bottom
 /// and duplicates; explicit `("ea")` yields `'ea`, inferred `nil` yields `'any`, and an overflowing `"ja"` yields `'over`.
@@ -3804,7 +3758,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     return xa_gtyp_or_add(al_nth(int64_t{1}, m), al_cons(al_head(acc), true));
   } else if (al_is_pair(m) && al_equal(al_head(m), "or")) {
     return xa_gtyp_or_add_list(al_nth(int64_t{1}, m), acc);
-  } else if (al_truthy(xa_gtyp_or_member_p(m, al_head(acc)))) {
+  } else if (al_truthy(xa_air_h2l_bce_mem_p(m, al_head(acc)))) {
     return acc;
   } else {
     return al_cons(al_cons(m, al_head(acc)), al_tail(acc));
@@ -4142,22 +4096,11 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Tests whether an effect variable token (string or `("euv" id)`) already appears in `xs`.
-[[nodiscard]] AlVal xa_gtyp_eff_var_mem_p(auto v, auto xs) {
-  if (al_is_null(xs)) {
-    return nullptr;
-  } else if (al_equal(v, al_head(xs))) {
-    return true;
-  } else {
-    return xa_gtyp_eff_var_mem_p(v, al_tail(xs));
-  }
-}
-
 /// Prepends each effect variable of `xs` not already present in `acc`, keeping substituted effect sets duplicate-free.
 [[nodiscard]] AlVal xa_gtyp_eff_add_uniq(auto xs, auto acc) {
   if (al_is_null(xs)) {
     return acc;
-  } else if (al_truthy(xa_gtyp_eff_var_mem_p(al_head(xs), acc))) {
+  } else if (al_truthy(xa_air_dual_str_mem_p(al_head(xs), acc))) {
     return xa_gtyp_eff_add_uniq(al_tail(xs), acc);
   } else {
     return xa_gtyp_eff_add_uniq(al_tail(xs), al_cons(al_head(xs), acc));
@@ -4194,7 +4137,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         al_tail(evs),
         tmap,
         mask,
-        al_if(al_truthy(xa_gtyp_eff_var_mem_p(ev, acc)), [&]() { return acc; }, [&]() { return al_cons(ev, acc); })
+        al_if(al_truthy(xa_air_dual_str_mem_p(ev, acc)), [&]() { return acc; }, [&]() { return al_cons(ev, acc); })
       );
     }
   }
@@ -4410,7 +4353,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       const auto args = al_tail(rawt);
       const auto alen = xa_list_len(args);
       if ((al_equal(alen, int64_t{2}) || al_equal(alen, int64_t{3})) &&
-        al_truthy(xa_proper_list_p(al_head(args)))) {
+        al_truthy(xa_asm_proper_list_p(al_head(args)))) {
         const auto fps = al_head(args);
         const auto fret = al_nth(int64_t{1}, args);
         const auto feff = [&]() -> AlVal {
@@ -4611,19 +4554,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Zips formal generic type-parameter names with concrete type arguments into an AVL substitution map.
-[[nodiscard]] AlVal xa_gtyp_bind_tmap(auto tps, auto targs, auto tmap) {
-  if (al_is_null(tps) || al_is_null(targs)) {
-    return tmap;
-  } else {
-    return xa_gtyp_bind_tmap(
-      al_tail(tps),
-      al_tail(targs),
-      xa_avl_put(al_head(tps), al_head(targs), tmap)
-    );
-  }
-}
-
 /// Allocates fresh unification variables `("uv" id)` for every generic type parameter referenced in a signature.
 /// With the module's `st0` (an implicit module-wide parameter set), a name a declared nullary type shadows stays
 /// that type in a type-name position (`xa-tparam-shadowed-p`), but a vector length or record row variable spelled
@@ -4744,7 +4674,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       } else {
         return xa_gtyp_fresh_lr_loop(rem, shd, tmap, gid, st0);
       }
-    } else if (al_is_pair(typ) && al_truthy(xa_proper_list_p(typ))) {
+    } else if (al_is_pair(typ) && al_truthy(xa_asm_proper_list_p(typ))) {
       return xa_gtyp_fresh_lr_loop(xa_gtyp_lr_push(typ, rem, st0), shd, tmap, gid, st0);
     } else {
       return xa_gtyp_fresh_lr_loop(rem, shd, tmap, gid, st0);
@@ -4875,7 +4805,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       );
     } else if (al_is_sym(typ)) {
       return xa_gtyp_trole_loop(frs1, vis, st0, ln, rw, al_equal(al_string_downcase(al_str(typ)), p));
-    } else if (al_is_pair(typ) && al_truthy(xa_proper_list_p(typ))) {
+    } else if (al_is_pair(typ) && al_truthy(xa_asm_proper_list_p(typ))) {
       const auto tm = xa_gtyp_gen_app_tm(typ, st0);
       if (al_is_null(tm)) {
         return xa_gtyp_trole_loop(
@@ -5854,7 +5784,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         n1
       );
     } else if (al_truthy(xa_vlin_p(t0))) {
-      return xa_gtyp_occurs_n(uid, xa_vlu_push_vars(al_nth(int64_t{2}, t0), rem), subst, n1);
+      return xa_gtyp_occurs_n(uid, xa_ffi_cstr_saved_regs(al_nth(int64_t{2}, t0), rem), subst, n1);
     } else {
       return xa_gtyp_occurs_n(uid, rem, subst, n1);
     }
@@ -5977,22 +5907,11 @@ template <typename A = AlVal, typename B = AlVal>
       return xa_gtyp_het_obl_collect(
         al_tail(ts),
         subst,
-        al_if(al_truthy(xa_gtyp_or_member_p(r, acc)), [&]() { return acc; }, [&]() { return al_cons(r, acc); })
+        al_if(al_truthy(xa_air_h2l_bce_mem_p(r, acc)), [&]() { return acc; }, [&]() { return al_cons(r, acc); })
       );
     } else {
       return xa_gtyp_het_obl_collect(al_tail(ts), subst, acc);
     }
-  }
-}
-
-/// Union of two obligation slots (`xa-gtyp-het-obl`), keeping the order of `a` then the new members of `b`.
-[[nodiscard]] AlVal xa_gtyp_het_obl_union(auto a, auto b) {
-  if (al_is_null(b)) {
-    return a;
-  } else if (al_truthy(xa_gtyp_or_member_p(al_head(b), a))) {
-    return xa_gtyp_het_obl_union(a, al_tail(b));
-  } else {
-    return xa_gtyp_het_obl_union(xa_append_fast(a, al_list(al_head(b))), al_tail(b));
   }
 }
 
@@ -6003,7 +5922,7 @@ template <typename A = AlVal, typename B = AlVal>
     return al_reverse(acc);
   } else {
     const auto d = xa_gtyp_deref(al_head(ts), subst);
-    if (al_truthy(xa_gtyp_or_member_p(d, acc))) {
+    if (al_truthy(xa_air_h2l_bce_mem_p(d, acc))) {
       return xa_gtyp_het_distinct(al_tail(ts), subst, acc, n);
     } else if (n >= xa_gtyp_or_lim()) {
       return nullptr;
@@ -6134,14 +6053,17 @@ template <typename A = AlVal, typename B = AlVal>
     return xa_gtyp_mk_h(
       "list",
       nullptr,
-      xa_gtyp_het_obl_union(xa_gtyp_het_own_obl(h1, subst), xa_gtyp_het_own_obl(h2, subst))
+      xa_air_wproof_atoms_union(
+        xa_gtyp_het_own_obl(h1, subst),
+        xa_gtyp_het_own_obl(h2, subst)
+      )
     );
   }
 }
 
 /// Obligations a heterogeneous type owes: its slot 3, or the obligated members of its recorded element types.
 [[nodiscard]] AlVal xa_gtyp_het_own_obl(auto h, auto subst) {
-  return xa_gtyp_het_obl_union(
+  return xa_air_wproof_atoms_union(
     xa_gtyp_het_obl(h),
     xa_gtyp_het_obl_collect(xa_gtyp_het_elems(h), subst, nullptr)
   );

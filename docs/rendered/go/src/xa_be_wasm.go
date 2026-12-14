@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 228 fns, 0 structs | 1 effectful]
+// [Alien pure view (go) | 224 fns, 0 structs | 1 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -384,15 +384,6 @@ func xaBeWasmMg(m any, k any) any {
 	return alGet(m, k)
 }
 
-// Prepend every element of a forward list onto a reversed accumulator.
-func xaBeWasmRevcat(xs any, acc any) any {
-	if (xs == nil) {
-		return acc
-	} else {
-		return xaBeWasmRevcat(alTail(xs), alCons(alHead(xs), acc))
-	}
-}
-
 // Expand a list of string keys into (equal v ...) tests for xa-be-wasm-str-case.
 // local
 func xaBeWasmStrEqs(v any, ks any, acc any) any {
@@ -508,7 +499,7 @@ func xaBeWasmAsmSteps(ops any, acc any) any {
 	if (ops == nil) {
 		return reverse(acc)
 	} else {
-		return xaBeWasmAsmSteps(alTail(ops), xaBeWasmRevcat(xaBeWasmAsmStep(alHead(ops)), acc))
+		return xaBeWasmAsmSteps(alTail(ops), xaObjWasmBs(xaBeWasmAsmStep(alHead(ops)), acc))
 	}
 }
 
@@ -520,7 +511,7 @@ func xaBeWasmAsm(acc any, ops ...any) any {
 
 // Append a reversed-accumulator fragment (newest first) onto another reversed accumulator.
 func xaBeWasmAccAppend(fragRev any, acc any) any {
-	return xaBeWasmRevcat(reverse(fragRev), acc)
+	return xaObjWasmBs(reverse(fragRev), acc)
 }
 
 // Map an AIR type to its wasm valtype byte (126 i64 for val/int/ptr, 127 i32 for b1, 124 f64, 125 f32, 123 v128).
@@ -612,13 +603,13 @@ func xaBeWasmResolveBody(rev any, amap any, thunks any, out any) any {
 			_ = func() any { if (a == nil) { return func() any { panic(alCat("xa-be-wasm: unresolved data label ", alStr(lbl))) }() }; return true }()
 			v := (a + nth(2, x))
 			bs := func() any { if alEq(alHead(x), alSym("a64")) { return xaObjWasmI64Const(v, nil) }; return xaObjWasmI32Const(v, nil) }()
-			return xaBeWasmResolveBody(alTail(rev), amap, thunks, xaBeWasmRevcat(bs, out))
+			return xaBeWasmResolveBody(alTail(rev), amap, thunks, xaObjWasmBs(bs, out))
 		} else if (pairp(x) && alEq(alHead(x), alSym("tslot"))) {
 			fnm := nth(1, x)
 			sl := func() any { if (thunks == nil) { return nil }; return alGet(thunks, fnm) }()
 			_ = func() any { if (sl == nil) { return func() any { panic(alCat("xa-be-wasm: unresolved thunk slot ", alStr(fnm))) }() }; return true }()
 			bs := xaObjWasmI64Const(sl, nil)
-			return xaBeWasmResolveBody(alTail(rev), amap, thunks, xaBeWasmRevcat(bs, out))
+			return xaBeWasmResolveBody(alTail(rev), amap, thunks, xaObjWasmBs(bs, out))
 		} else {
 			return xaBeWasmResolveBody(alTail(rev), amap, thunks, alCons(x, out))
 		}
@@ -1657,15 +1648,6 @@ func xaBeWasmFilterVals(names any, valtbl any, acc any) any {
 	}
 }
 
-// Add a list of names to a set map.
-func xaBeWasmSetAddList(names any, m any) any {
-	if (names == nil) {
-		return m
-	} else {
-		return xaBeWasmSetAddList(alTail(names), alPut(m, alHead(names), true))
-	}
-}
-
 // Remove a list of names from a set map.
 func xaBeWasmSetDelList(names any, m any) any {
 	if (names == nil) {
@@ -1677,7 +1659,7 @@ func xaBeWasmSetDelList(names any, m any) any {
 
 // Union of set maps b into a.
 func xaBeWasmSetUnion(a any, b any) any {
-	return xaBeWasmSetAddList(mapKeys(b), a)
+	return xaObjX64StrSet(mapKeys(b), a)
 }
 
 // Names of an instruction's destinations.
@@ -1689,19 +1671,10 @@ func xaBeWasmDstNames(dsts any, acc any) any {
 	}
 }
 
-// Names of a block's parameters.
-func xaBeWasmParamNames(ps any, acc any) any {
-	if (ps == nil) {
-		return reverse(acc)
-	} else {
-		return xaBeWasmParamNames(alTail(ps), alCons(xaAirVParamName(alHead(ps)), acc))
-	}
-}
-
 // Compute (gen . kill) val sets of one block (gen = upward-exposed val uses).
 func xaBeWasmBlkGenkill(blk any, valtbl any) any {
 	insts := xaAirBlkInsts(blk)
-	kill0 := xaBeWasmSetAddList(xaBeWasmParamNames(xaAirBlkParams(blk), nil), map[any]any{})
+	kill0 := xaObjX64StrSet(xaBeX64LeafNames(xaAirBlkParams(blk), nil), map[any]any{})
 	r := xaBeWasmGenkillLoop(insts, 0, xaAirVNinsts(insts), valtbl, map[any]any{}, kill0)
 	tm := xaAirBlkTerm(blk)
 	tuses := func() any { if (tm == nil) { return nil }; return xaBeWasmFilterVals(xaBeWasmOpsVars(xaAirTermArgs(tm), nil), valtbl, nil) }()
@@ -1728,7 +1701,7 @@ func xaBeWasmGenkillLoop(insts any, i any, n any, valtbl any, gen any, kill any)
 		ins := xaAirVInstAt(insts, i)
 		uses := xaBeWasmFilterVals(xaBeWasmOpsVars(xaAirInstArgs(ins), nil), valtbl, nil)
 		gen1 := xaBeWasmGenAdd(uses, kill, gen)
-		kill1 := xaBeWasmSetAddList(xaBeWasmDstNames(xaAirInstDsts(ins), nil), kill)
+		kill1 := xaObjX64StrSet(xaBeWasmDstNames(xaAirInstDsts(ins), nil), kill)
 		return xaBeWasmGenkillLoop(insts, alWrap((i + 1)), n, valtbl, gen1, kill1)
 	}
 }
@@ -1843,14 +1816,14 @@ func xaBeWasmAcrossBlk(insts any, i any, live any, valtbl any, bi any, ng any, a
 		after := xaBeWasmSetDelList(dn, live)
 		acc1 := func() any {
 			if alTruthy(xaBeWasmSafepointP(ins, ng)) {
-				xs := xaBeWasmSetAddList(xaBeWasmPostUses(ins, valtbl), after)
+				xs := xaObjX64StrSet(xaBeWasmPostUses(ins, valtbl), after)
 				return alPut(acc, alWrap((alWrap((bi * 100000)) + i)), mapKeys(xs))
 			} else {
 				return acc
 			}
 		}()
 		uses := xaBeWasmFilterVals(xaBeWasmOpsVars(xaAirInstArgs(ins), nil), valtbl, nil)
-		before := xaBeWasmSetAddList(uses, after)
+		before := xaObjX64StrSet(uses, after)
 		return xaBeWasmAcrossBlk(insts, alWrap((i - 1)), before, valtbl, bi, ng, acc1)
 	}
 }
@@ -1865,7 +1838,7 @@ func xaBeWasmAcrossAll(blks any, infos any, livein any, i any, n any, valtbl any
 		out := xaBeWasmLiveOut(nth(0, inf), livein, map[any]any{})
 		tm := xaAirBlkTerm(b)
 		tuses := func() any { if (tm == nil) { return nil }; return xaBeWasmFilterVals(xaBeWasmOpsVars(xaAirTermArgs(tm), nil), valtbl, nil) }()
-		live := xaBeWasmSetAddList(tuses, out)
+		live := xaObjX64StrSet(tuses, out)
 		insts := xaAirBlkInsts(b)
 		return xaBeWasmAcrossAll(
 			blks,
@@ -2086,11 +2059,11 @@ func xaBeWasmSsyncStep(ins any, k any, s any, across any, slots any) any {
 	s0 := func() any { if ((xs == nil) || (slots == nil) || (alLen(s) == 0)) { return s }; return xaBeWasmSsyncKillClob(mapKeys(s), s, slots, xaBeWasmSsyncOwners(xs, slots, map[any]any{})) }()
 	s1 := func() any {
 		if alEqual(op, "h.arena.exit") {
-			return xaBeWasmSetAddList(xs, map[any]any{})
+			return xaObjX64StrSet(xs, map[any]any{})
 		} else if (alEqual(op, "l.alloc") && alTruthy(xaBeWasmAllocImmP(alHead(xaAirInstArgs(ins))))) {
 			return s0
 		} else {
-			return xaBeWasmSetAddList(xs, s0)
+			return xaObjX64StrSet(xs, s0)
 		}
 	}()
 	return xaBeWasmSetDelList(xaBeWasmDstNames(xaAirInstDsts(ins), nil), s1)
@@ -4229,7 +4202,7 @@ func xaBeWasmQWork(tasks any, fx_2 any, mc any, acc any) any {
 				acc,
 			)
 		} else if pairp(qv) {
-			sp := xaQpairSplit(qv, nil)
+			sp := xaBeA64QListSplit(qv, nil)
 			return xaBeWasmQWork(
 				alCons([]any{alSym("visit"), d, alTail(sp)}, xaBeWasmQPairs(reverse(alHead(sp)), d, rest)),
 				fx_2,
@@ -4841,7 +4814,7 @@ func xaBeWasmDataPass2(ins any, pos any, amap any, mc any, acc any) any {
 				alWrap((pos + alLen(nth(1, x)))),
 				amap,
 				mc,
-				xaObjWasmStrBytes(nth(1, x), 0, alLen(nth(1, x)), acc),
+				xaObjUnpackStr(nth(1, x), 0, alLen(nth(1, x)), acc),
 			)
 		} else if (op == 49) {
 			return xaBeWasmDataPass2(
@@ -5238,15 +5211,6 @@ func xaBeWasmExportsFor(names any, idx any, acc any) any {
 	}
 }
 
-// Record names of a record list.
-func xaBeWasmRecNames(recs any, acc any) any {
-	if (recs == nil) {
-		return reverse(acc)
-	} else {
-		return xaBeWasmRecNames(alTail(recs), alCons(nth(0, alHead(recs)), acc))
-	}
-}
-
 // Entry function choice (xa-cli-main, else main) among compiled user functions.
 func xaBeWasmEntryName(mc any) any {
 	if (!(xaBeWasmFnInfo("xa-cli-main", mc) == nil)) {
@@ -5582,7 +5546,7 @@ func xaBeWasmCompileModOptsV(cmod any, lmod any, topFn any, fnLblMap any, dataMa
 			),
 		),
 	)
-	genNames := xaBeWasmRecNames(xaAppendFast(gens, helpers), nil)
+	genNames := xaAirOptLoopCkBids(xaAppendFast(gens, helpers), nil)
 	exports0 := alCons([]any{"memory", 2, 0}, xaBeWasmExportsFor(genNames, alWrap((genBase + 2)), nil))
 	expFidxs := xaBeWasmExportFidxs(exports0, nil)
 	rootFidxs := func() any { if alTruthy(shakeP) { return expFidxs }; return xaAppendFast(expFidxs, xaBeWasmIotaFrom(alTail(r0), alWrap((alTail(r1) - alTail(r0))), nil)) }()

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 238 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 237 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -3598,7 +3598,6 @@ using XaAirLEffMap = std::unordered_map<std::string, int64_t>;
 }
 
 /// Last proper element of non-empty list `xs` without reversing.
-// local
 [[nodiscard]] AlVal xa_air_l_last_car(auto xs) {
   if (al_is_pair(al_tail(xs))) {
     return xa_air_l_last_car(al_tail(xs));
@@ -5512,15 +5511,6 @@ using XaAirLEffMap = std::unordered_map<std::string, int64_t>;
   }
 }
 
-/// Mint a guard's failure block: the caller's next-member block for a union member, else a private trap block.
-[[nodiscard]] AlVal xa_air_l_guard_fail_blk(auto pfx, auto bfail, auto st) {
-  if (al_is_null(bfail)) {
-    return xa_air_l_fresh_blk(pfx, st);
-  } else {
-    return al_cons(bfail, st);
-  }
-}
-
 /// Close a guard emitted in trapping mode by raising `Type error` on the cold failure block and opening the
 /// success block; a union member (non-nil `bfail`) leaves both blocks to the chain that owns them.
 [[nodiscard]] AlVal xa_air_l_finish_guard_blks(auto bok, auto btr, auto bfail, auto st) {
@@ -5543,7 +5533,7 @@ using XaAirLEffMap = std::unordered_map<std::string, int64_t>;
 [[nodiscard]] AlVal xa_air_l_emit_tup_retguard(auto v, auto n, auto bok0, auto bfail, auto st) {
   const auto bl = xa_air_l_fresh_blk("tgl_", st);
   const auto okr = xa_air_l_guard_ok_blk("tgok_", bok0, al_tail(bl));
-  const auto trr = xa_air_l_guard_fail_blk("tgtr_", bfail, al_tail(okr));
+  const auto trr = xa_air_l_guard_ok_blk("tgtr_", bfail, al_tail(okr));
   const auto bok = al_head(okr);
   const auto btr = al_head(trr);
   if (al_is_null(n)) {
@@ -5591,7 +5581,7 @@ using XaAirLEffMap = std::unordered_map<std::string, int64_t>;
 [[nodiscard]] AlVal xa_air_l_emit_tvec_retguard(auto v, auto kind, auto n, auto bok0, auto bfail, auto st) {
   const auto bl = xa_air_l_fresh_blk("tvl_", st);
   const auto okr = xa_air_l_guard_ok_blk("tvok_", bok0, al_tail(bl));
-  const auto trr = xa_air_l_guard_fail_blk("tvtr_", bfail, al_tail(okr));
+  const auto trr = xa_air_l_guard_ok_blk("tvtr_", bfail, al_tail(okr));
   const auto bok = al_head(okr);
   const auto btr = al_head(trr);
   const auto kr = xa_air_l_emit1(
@@ -5641,7 +5631,7 @@ using XaAirLEffMap = std::unordered_map<std::string, int64_t>;
   const auto blo = xa_air_l_fresh_blk("aglo_", al_tail(bt));
   const auto bhi = xa_air_l_fresh_blk("aghi_", al_tail(blo));
   const auto okr = xa_air_l_guard_ok_blk("agok_", bok0, al_tail(bhi));
-  const auto trr = xa_air_l_guard_fail_blk("agtr_", bfail, al_tail(okr));
+  const auto trr = xa_air_l_guard_ok_blk("agtr_", bfail, al_tail(okr));
   const auto bok = al_head(okr);
   const auto btr = al_head(trr);
   const auto st1 = xa_air_l_emit_plain_vec_guard_br(v, al_head(bl), btr, al_tail(trr));
@@ -5749,7 +5739,7 @@ using XaAirLEffMap = std::unordered_map<std::string, int64_t>;
   const auto bl = xa_air_l_fresh_blk("sgl_", st);
   const auto bt = xa_air_l_fresh_blk("sgt_", al_tail(bl));
   const auto okr = xa_air_l_guard_ok_blk("sgok_", bok0, al_tail(bt));
-  const auto trr = xa_air_l_guard_fail_blk("sgtr_", bfail, al_tail(okr));
+  const auto trr = xa_air_l_guard_ok_blk("sgtr_", bfail, al_tail(okr));
   const auto bok = al_head(okr);
   const auto btr = al_head(trr);
   const auto st1 = [&]() -> AlVal {
@@ -5922,7 +5912,7 @@ using XaAirLEffMap = std::unordered_map<std::string, int64_t>;
 /// is one member of a `(or ...)` union guard.
 [[nodiscard]] AlVal xa_air_l_emit_symlit_retguard(auto v, auto nm, auto bok0, auto bfail, auto st) {
   const auto okr = xa_air_l_guard_ok_blk("ylok_", bok0, st);
-  const auto trr = xa_air_l_guard_fail_blk("yltr_", bfail, al_tail(okr));
+  const auto trr = xa_air_l_guard_ok_blk("yltr_", bfail, al_tail(okr));
   const auto bok = al_head(okr);
   const auto btr = al_head(trr);
   const auto sr = xa_air_l_emit_sym(nm, al_tail(trr));
@@ -5954,7 +5944,7 @@ using XaAirLEffMap = std::unordered_map<std::string, int64_t>;
 /// guard and name the chain's blocks inside a `(or ...)` / `(opt ...)` guard.
 [[nodiscard]] AlVal xa_air_l_emit_rec_retguard(auto v, auto pname, auto bok0, auto bfail, auto st) {
   const auto okr = xa_air_l_guard_ok_blk("rcok_", bok0, st);
-  const auto trr = xa_air_l_guard_fail_blk("rctr_", bfail, al_tail(okr));
+  const auto trr = xa_air_l_guard_ok_blk("rctr_", bfail, al_tail(okr));
   const auto bok = al_head(okr);
   const auto btr = al_head(trr);
   const auto cr = xa_air_l_emit1(
@@ -6308,7 +6298,7 @@ using XaAirLEffMap = std::unordered_map<std::string, int64_t>;
   const auto brv = xa_air_l_fresh_blk("pvrv_", al_tail(br));
   const auto brvl = xa_air_l_fresh_blk("pvrvl_", al_tail(brv));
   const auto okr = xa_air_l_guard_ok_blk("pvok_", bok0, al_tail(brvl));
-  const auto trr = xa_air_l_guard_fail_blk("pvtr_", bfail, al_tail(okr));
+  const auto trr = xa_air_l_guard_ok_blk("pvtr_", bfail, al_tail(okr));
   const auto bok = al_head(okr);
   const auto btr = al_head(trr);
   const auto st1 = xa_air_l_emit_plain_vec_guard_br(v, al_head(bl), btr, al_tail(trr));

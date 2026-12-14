@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 180 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 179 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -2166,7 +2166,7 @@ template <typename Tk = AlVal, typename Tv = AlVal>
         al_is_pair(dds) &&
         al_is_null(al_tail(dds)) &&
         al_equal(xa_air_v_dst_name(al_head(dds)), xa_air_v_op_arg1(op)) &&
-        al_equal(al_str(xa_air_v_dst_type(al_head(dds))), "i64") &&
+        al_equal(al_str(xa_air_v_param_type(al_head(dds))), "i64") &&
         al_is_pair(a) &&
         al_is_pair(al_tail(a)) &&
         al_eq(xa_air_v_op_tag(al_nth(int64_t{1}, a)), al_sym("imm-i")) &&
@@ -4438,7 +4438,7 @@ template <typename A = AlVal>
     if (al_is_pair(raw_args) &&
       al_eq(xa_air_v_op_tag(al_head(raw_args)), al_sym("var")) &&
       al_is_pair(dsts) &&
-      (xa_air_type_bytes(xa_air_v_dst_type(al_head(dsts))) <= int64_t{16})) {
+      (xa_air_type_bytes(xa_air_v_param_type(al_head(dsts))) <= int64_t{16})) {
       return int64_t{0};
     } else {
       return nullptr;
@@ -5008,8 +5008,8 @@ template <typename A = AlVal>
       al_is_null(al_tail(d0s)) &&
       al_is_pair(d1s) &&
       al_is_null(al_tail(d1s)) &&
-      al_truthy(xa_be_x64_w64_p(al_str(xa_air_v_dst_type(al_head(d0s))))) &&
-      al_truthy(xa_be_x64_w64_p(al_str(xa_air_v_dst_type(al_head(d1s))))))) {
+      al_truthy(xa_be_x64_w64_p(al_str(xa_air_v_param_type(al_head(d0s))))) &&
+      al_truthy(xa_be_x64_w64_p(al_str(xa_air_v_param_type(al_head(d1s))))))) {
       return nullptr;
     } else {
       const auto a0s = xa_air_inst_args(ins0);
@@ -5517,15 +5517,6 @@ template <typename A = AlVal>
   }
 }
 
-/// Recover the SSA name of an operand, without mistaking a symbolic immediate for a use.
-[[nodiscard]] AlVal xa_be_x64_fpx_var(auto op) {
-  if (al_eq(xa_air_v_op_tag(op), al_sym("var"))) {
-    return xa_air_v_op_arg1(op);
-  } else {
-    return nullptr;
-  }
-}
-
 /// Index the two permitted intermediates in separate passes, allowing shared casts and loads after CSE.
 // local
 [[nodiscard]] AlVal xa_be_x64_fpx_chain(auto ins, auto phase, auto addrs, auto acc) {
@@ -5538,14 +5529,14 @@ template <typename A = AlVal>
     if (phase == int64_t{0}) {
       if (al_truthy(one) &&
         al_equal(op, "l.sym.addr") &&
-        al_equal(xa_air_v_dst_type(d), "i64") &&
+        al_equal(xa_air_v_param_type(d), "i64") &&
         al_eq(xa_air_v_op_tag(al_head(args)), al_sym("imm-sym"))) {
         return xa_be_x64_fpx_feature(xa_air_v_op_arg1(al_head(args)));
       } else {
         return nullptr;
       }
-    } else if (al_truthy(one) && al_equal(op, "l.i64.to.ptr") && al_equal(xa_air_v_dst_type(d), "ptr")) {
-      return xa_sb_get_val(xa_be_x64_fpx_var(al_head(args)), addrs);
+    } else if (al_truthy(one) && al_equal(op, "l.i64.to.ptr") && al_equal(xa_air_v_param_type(d), "ptr")) {
+      return xa_sb_get_val(xa_air_pwf_var(al_head(args)), addrs);
     } else {
       return nullptr;
     }
@@ -5623,7 +5614,7 @@ template <typename A = AlVal>
   const auto dn = al_if(al_is_pair(ds), [&]() { return xa_air_v_dst_name(al_head(ds)); }, [&]() { return nullptr; });
   const auto addr = al_and(dn, [&]() -> AlVal { return xa_sb_get_val(dn, addrs); });
   const auto cast = al_and(dn, [&]() -> AlVal { return xa_sb_get_val(dn, casts); });
-  const auto base = xa_be_x64_fpx_var(al_nth(int64_t{1}, a));
+  const auto base = xa_air_pwf_var(al_nth(int64_t{1}, a));
   const auto load = al_and(
     al_equal(op, "l.load"),
     [&]() -> AlVal {
@@ -5643,7 +5634,7 @@ template <typename A = AlVal>
                         al_is_null(al_tail(ds)),
                         [&]() -> AlVal {
                           return al_and(
-                            al_equal(xa_air_v_dst_type(al_head(ds)), "i64"),
+                            al_equal(xa_air_v_param_type(al_head(ds)), "i64"),
                             [&]() -> AlVal {
                               return xa_sb_get_val(base, casts);
                             }
@@ -5667,7 +5658,7 @@ template <typename A = AlVal>
         xa_air_v_inst_vars(ins),
         [&]() -> AlVal {
           if (al_truthy(cast)) {
-            return xa_be_x64_fpx_var(al_head(a));
+            return xa_air_pwf_var(al_head(a));
           } else if (al_truthy(load)) {
             return base;
           } else {
@@ -5804,7 +5795,7 @@ template <typename A = AlVal>
   if (!(al_equal(xa_air_inst_op(ins), "v.fma"))) {
     return int64_t{0};
   } else {
-    const auto ty = xa_air_v_dst_type(al_head(xa_air_inst_dsts(ins)));
+    const auto ty = xa_air_v_param_type(al_head(xa_air_inst_dsts(ins)));
     if (al_truthy(xa_air_v_vec_type_p(ty)) &&
       al_truthy(xa_air_v_float_type_p(al_nth(int64_t{1}, ty)))) {
       return al_fx_mul((al_equal(al_str(al_nth(int64_t{1}, ty)), "f32") ? int64_t{4} : int64_t{8}), al_nth(int64_t{2}, ty));
@@ -5857,7 +5848,7 @@ template <typename A = AlVal>
       return int64_t{32};
     }
   }();
-  const auto ty = xa_air_v_dst_type(al_head(ds));
+  const auto ty = xa_air_v_param_type(al_head(ds));
   const auto stype = [&]() -> AlVal {
     if (al_truthy(f)) {
       return ty;
@@ -6131,10 +6122,10 @@ template <typename A = AlVal>
         al_is_null(al_tail(d2s)) &&
         al_is_pair(d3s) &&
         al_is_null(al_tail(d3s)) &&
-        al_equal(al_str(xa_air_v_dst_type(al_nth(int64_t{0}, d0s))), "i64") &&
-        al_equal(al_str(xa_air_v_dst_type(al_nth(int64_t{0}, d1s))), "i64") &&
-        al_equal(al_str(xa_air_v_dst_type(al_nth(int64_t{0}, d2s))), "i64") &&
-        al_equal(al_str(xa_air_v_dst_type(al_nth(int64_t{0}, d3s))), "i64") &&
+        al_equal(al_str(xa_air_v_param_type(al_nth(int64_t{0}, d0s))), "i64") &&
+        al_equal(al_str(xa_air_v_param_type(al_nth(int64_t{0}, d1s))), "i64") &&
+        al_equal(al_str(xa_air_v_param_type(al_nth(int64_t{0}, d2s))), "i64") &&
+        al_equal(al_str(xa_air_v_param_type(al_nth(int64_t{0}, d3s))), "i64") &&
         (xa_list_len(a0s) == int64_t{2}) &&
         (xa_list_len(a1s) == int64_t{2}) &&
         (xa_list_len(a2s) == int64_t{2}) &&

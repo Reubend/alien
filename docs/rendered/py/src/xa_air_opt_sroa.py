@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 301 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 292 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -57,13 +57,6 @@ def al_wrap(x): return ((x + (1 << 60)) & ((1 << 61) - 1)) - (1 << 60)  # fixnum
 # Integer key of instruction `i` of block `b` in the per-function action maps.
 def xa_air_sroa_key(b, i):
     return al_wrap((al_wrap((b * 1048576)) + i))
-
-# Variable name of a `(var name)` operand, or nil for any other operand.
-def xa_air_sroa_vname(op):
-    if (pairp(op) and al_eq(head(op), sym("var"))):
-        return nth(1, op)
-    else:
-        return None
 
 # Fixnum payload of an `(imm-i k)` operand, or nil (also for a 64-bit literal outside the fixnum range, so constant
 # folding never feeds a BigInt to the `fx*` ops).
@@ -164,7 +157,9 @@ def xa_air_sroa_kind_test(r, k):
         else:
             return sym("no")
     elif al_eq(head(spec), sym("subtags")):
-        if (al_equal(tag, 5) and (not (sub is None)) and al_truthy(xa_air_sroa_int_in_p(sub, tail(spec)))):
+        if (al_equal(tag, 5) and
+            (not (sub is None)) and
+            al_truthy(xa_air_l_dual_has_ix_p(sub, tail(spec)))):
             return sym("yes")
         else:
             return sym("no")
@@ -245,7 +240,7 @@ def xa_air_sroa_scan_ptr_uses(insts, i, n, b, allocs, st):
         op = str(xa_air_inst_op(ins))
         args = xa_air_inst_args(ins)
         p = (
-            xa_air_sroa_vname((head(args) if al_equal(op, "l.tag") else nth(1, args)))
+            xa_ffi_cstr_op_var((head(args) if al_equal(op, "l.tag") else nth(1, args)))
             if pairp(args)
             else None
         )
@@ -365,7 +360,7 @@ def xa_air_sroa_scan_values(insts, i, n, b, acc):
         args = xa_air_inst_args(ins)
         d0 = xa_air_sroa_dst1(ins)
         r = (None if (d0 is None) else xa_air_sroa_value_root(op, args, xa_air_sroa_key(b, i)))
-        src = (None if (d0 is None) else (xa_air_sroa_vname(head(args)) if al_equal(op, "h.refine") else (xa_air_sroa_vname(nth(1, args)) if al_equal(op, "h.check") else None)))
+        src = (None if (d0 is None) else (xa_ffi_cstr_op_var(head(args)) if al_equal(op, "h.refine") else (xa_ffi_cstr_op_var(nth(1, args)) if al_equal(op, "h.check") else None)))
         return xa_air_sroa_scan_values(insts, al_wrap((i + 1)), n, b, [
             (nth(0, acc) if (r is None) else map_put(nth(0, acc), d0, r)),
             (nth(1, acc) if (r is None) else cons(d0, nth(1, acc))),
@@ -488,7 +483,7 @@ def xa_air_sroa_common_root(arglists, j, alias, root):
     if (arglists is None):
         return root
     else:
-        nm = xa_air_sroa_vname(nth(j, head(arglists)))
+        nm = xa_ffi_cstr_op_var(nth(j, head(arglists)))
         r = (None if (nm is None) else alias.get(nm))
         if ((r is None) or ((not (root is None)) and (not al_equal(r, root)))):
             return None
@@ -555,7 +550,7 @@ def xa_air_sroa_seed_alias(names, alias):
 
 # Active root record of an operand (an alias of a root in `good`), or nil.
 def xa_air_sroa_op_root(op, ctx, good):
-    nm = xa_air_sroa_vname(op)
+    nm = xa_ffi_cstr_op_var(op)
     rn = (None if (nm is None) else (nth(1, ctx)).get(nm))
     if ((not (rn is None)) and (rn in good)):
         return (nth(0, ctx)).get(rn)
@@ -568,7 +563,7 @@ def xa_air_sroa_ci_of(op, ci):
     if (not (k is None)):
         return k
     else:
-        nm = xa_air_sroa_vname(op)
+        nm = xa_ffi_cstr_op_var(op)
         if (nm is None):
             return None
         else:
@@ -872,7 +867,7 @@ def xa_air_sroa_alias_args(args, j, ctx, good, acc):
     else:
         op = head(args)
         tag = (head(op) if pairp(op) else None)
-        nm = xa_air_sroa_vname(op)
+        nm = xa_ffi_cstr_op_var(op)
         rn = (None if (nm is None) else (nth(1, ctx)).get(nm))
         return xa_air_sroa_alias_args(tail(args), al_wrap((j + 1)), ctx, good, (xa_air_sroa_alias_nested([op], ctx, good, acc) if (al_eq(tag, sym("blk-ref")) or al_eq(tag, sym("sw-arm"))) else (cons(cons(j, rn), acc) if ((not (rn is None)) and (rn in good)) else acc)))
 
@@ -883,7 +878,7 @@ def xa_air_sroa_alias_nested(ops, ctx, good, acc):
     else:
         op = head(ops)
         tag = (head(op) if pairp(op) else None)
-        nm = xa_air_sroa_vname(op)
+        nm = xa_ffi_cstr_op_var(op)
         rn = (None if (nm is None) else (nth(1, ctx)).get(nm))
         if al_eq(tag, sym("blk-ref")):
             return xa_air_sroa_alias_nested(xa_append_fast(nth(2, op), tail(ops)), ctx, good, acc)
@@ -995,7 +990,7 @@ def xa_air_sroa_classify_edge(bname, args, j, ctx, good, bad):
     if (args is None):
         return bad
     else:
-        nm = xa_air_sroa_vname(head(args))
+        nm = xa_ffi_cstr_op_var(head(args))
         rn = (None if (nm is None) else (nth(1, ctx)).get(nm))
         pn = xa_air_sroa_param_name_at(ctx, bname, j)
         ok = (
@@ -1021,7 +1016,7 @@ def xa_air_sroa_grp_edge_p(ctx, good, pn, rn):
             (
                 True
                 if al_equal((nth(6, ctx)).get(rn), gid)
-                else xa_air_sroa_int_in_p(gid, (nth(7, ctx)).get(rn))
+                else xa_air_l_dual_has_ix_p(gid, (nth(7, ctx)).get(rn))
             )
             if (pn in good)
             else None
@@ -1104,23 +1099,14 @@ def xa_air_sroa_grp_prop(gids, gmem, good, chg):
     else:
         m = gmem.get(head(gids))
         dead = (
-            al_bool((not al_truthy(xa_air_sroa_all_in_p(head(m), good)))) or
-            al_bool((not al_truthy(xa_air_sroa_all_in_p(tail(m), good))))
+            al_bool((not al_truthy(xa_air_pwf_ro_cs_in_p(head(m), good)))) or
+            al_bool((not al_truthy(xa_air_pwf_ro_cs_in_p(tail(m), good))))
         )
         live = xa_air_sroa_any_in_p(head(m), good)
         if (al_truthy(dead) and al_truthy(live)):
             return xa_air_sroa_grp_prop(tail(gids), gmem, xa_air_sroa_del_all(head(m), good), True)
         else:
             return xa_air_sroa_grp_prop(tail(gids), gmem, good, chg)
-
-# True when the set `s` holds every name of `xs`.
-def xa_air_sroa_all_in_p(xs, s):
-    if (xs is None):
-        return True
-    elif (not (head(xs) in s)):
-        return None
-    else:
-        return xa_air_sroa_all_in_p(tail(xs), s)
 
 # True when the set `s` holds some name of `xs`.
 def xa_air_sroa_any_in_p(xs, s):
@@ -1189,21 +1175,12 @@ def xa_air_sroa_plan_aliases(anames, ctx, good, dead, drop):
 
 # Resolves an operand through the substitution map (bounded chain walk).
 def xa_air_sroa_resolve(op, subst, fuel: int):
-    nm = xa_air_sroa_vname(op)
+    nm = xa_ffi_cstr_op_var(op)
     rep = (None if (nm is None) else subst.get(nm))
     if ((rep is None) or (fuel <= 0)):
         return op
     else:
         return xa_air_sroa_resolve(rep, subst, al_wrap((fuel - 1)))
-
-# True when integer `j` occurs in list `xs`.
-def xa_air_sroa_int_in_p(j, xs):
-    if (xs is None):
-        return None
-    elif al_num_eq(head(xs), j):
-        return True
-    else:
-        return xa_air_sroa_int_in_p(j, tail(xs))
 
 # Substitutes operands under the plan `tbl`, dropping or expanding the arguments of removed or split parameters.
 def xa_air_sroa_subst_ops(ops, tbl, acc):
@@ -1230,7 +1207,7 @@ def xa_air_sroa_drop_args(args, j, dj, sp, tbl, acc):
     se = (None if (args is None) else xa_air_sroa_assq(j, sp))
     if (args is None):
         return reverse(acc)
-    elif al_truthy(xa_air_sroa_int_in_p(j, dj)):
+    elif al_truthy(xa_air_l_dual_has_ix_p(j, dj)):
         return xa_air_sroa_drop_args(tail(args), al_wrap((j + 1)), dj, sp, tbl, acc)
     elif (not (se is None)):
         return xa_air_sroa_drop_args(tail(args), al_wrap((j + 1)), dj, sp, tbl, xa_air_sroa_expand(head(args), tail(se), tbl, acc))
@@ -1252,7 +1229,7 @@ def xa_air_sroa_expand(op, specs, tbl, acc):
         return acc
     else:
         ctx = nth(5, tbl)
-        r = (nth(0, ctx)).get((nth(1, ctx)).get(xa_air_sroa_vname(op)))
+        r = (nth(0, ctx)).get((nth(1, ctx)).get(xa_ffi_cstr_op_var(op)))
         k = nth(0, head(specs))
         f = (nth(0, xa_air_sroa_r_elems(r)) if al_num_eq(k, -1) else (nth(1, xa_air_sroa_r_elems(r)) if al_num_eq(k, -2) else tail(xa_air_sroa_r_slots(r).get(k))))
         return xa_air_sroa_expand(op, tail(specs), tbl, cons(xa_air_sroa_resolve(f, nth(1, tbl), 64), acc))
@@ -1315,7 +1292,7 @@ def xa_air_sroa_rw_insts(insts, i, n, b, tbl, acc):
 def xa_air_sroa_rw_params(ps, j, dj, sp, tbl, acc):
     if (ps is None):
         return reverse(acc)
-    elif al_truthy(xa_air_sroa_int_in_p(j, dj)):
+    elif al_truthy(xa_air_l_dual_has_ix_p(j, dj)):
         return xa_air_sroa_rw_params(tail(ps), al_wrap((j + 1)), dj, sp, tbl, acc)
     elif (not (xa_air_sroa_assq(j, sp) is None)):
         return xa_air_sroa_rw_params(tail(ps), al_wrap((j + 1)), dj, sp, tbl, xa_air_sroa_spec_params(tail(xa_air_sroa_assq(j, sp)), acc))
@@ -1365,13 +1342,6 @@ def xa_air_sroa_blkidx(blocks, b, nb, idx):
     else:
         return xa_air_sroa_blkidx(blocks, al_wrap((b + 1)), nb, map_put(idx, xa_air_blk_name(al_vec_ref(blocks, b)), b))
 
-# Initial active set: every discovered root.
-def xa_air_sroa_all_good(names, good):
-    if (names is None):
-        return good
-    else:
-        return xa_air_sroa_all_good(tail(names), map_put(good, head(names), True))
-
 # One SROA round over a function, retried on a loop-versioned copy when nothing changes (extending the guard tails of
 # this pass invocation only when `tails-ok`). Returns `fn` itself when no root survives.
 def xa_air_sroa_round(fn, tails_ok):
@@ -1401,7 +1371,7 @@ def xa_air_sroa_round_core(fn):
         )
         blkidx = xa_air_sroa_blkidx(blocks, 0, nb, {})
         ctx = [nth(0, gx), head(af), blocks, blkidx, tail(af), nth(1, gx), nth(2, gx), nth(3, gx), nth(4, gx)]
-        sv = xa_air_sroa_solve(ctx, xa_air_sroa_all_good(nth(1, gx), {}), al_wrap((2 * al_wrap((xa_list_len(nth(1, gx)) + 1)))))
+        sv = xa_air_sroa_solve(ctx, xa_obj_x64_str_set(nth(1, gx), {}), al_wrap((2 * al_wrap((xa_list_len(nth(1, gx)) + 1)))))
         if al_num_eq(al_len(nth(0, sv)), 0):
             return fn
         else:
@@ -1565,7 +1535,7 @@ def xa_air_sroa_gc_blocks(blocks, b, nb, inc, badt, alias, cand):
 # Class of an incoming argument of a candidate: 'param (a candidate), 'root (an alias of a discovered root), 'ext (a
 # variable passed by a source block of the set `ext-ok`, or by any block when it is `t`), or nil.
 def xa_air_sroa_arg_class(op, src, alias, roots, cand, ext_ok):
-    nm = xa_air_sroa_vname(op)
+    nm = xa_ffi_cstr_op_var(op)
     if (nm is None):
         return None
     elif (nm in cand):
@@ -1613,7 +1583,7 @@ def xa_air_sroa_gc_pairs_es(es, j, p, cand, acc):
     if (es is None):
         return acc
     else:
-        q = xa_air_sroa_vname(nth(j, tail(head(es))))
+        q = xa_ffi_cstr_op_var(nth(j, tail(head(es))))
         return xa_air_sroa_gc_pairs_es(tail(es), j, p, cand, (cons(cons(p, q), acc) if ((not (q is None)) and (q in cand)) else acc))
 
 # Parameter flow pairs `(p . q)`: candidate `q` passed into candidate `p`.
@@ -1676,7 +1646,7 @@ def xa_air_sroa_gf_es(es, j, alias, roots, cand, fs, ext):
     else:
         op = nth(j, tail(head(es)))
         cl = xa_air_sroa_arg_class(op, head(head(es)), alias, roots, cand, True)
-        return xa_air_sroa_gf_es(tail(es), j, alias, roots, cand, (map_put(fs, alias.get(xa_air_sroa_vname(op)), True) if al_eq(cl, sym("root")) else fs), (ext if al_truthy(ext) else al_eq(cl, sym("ext"))))
+        return xa_air_sroa_gf_es(tail(es), j, alias, roots, cand, (map_put(fs, alias.get(xa_ffi_cstr_op_var(op)), True) if al_eq(cl, sym("root")) else fs), (ext if al_truthy(ext) else al_eq(cl, sym("ext"))))
 
 # Feeding roots and entry-value flag of the parameters `ps` of one group. Returns (fs . ext).
 def xa_air_sroa_gf(ps, inc, alias, roots, cand, acc):
@@ -2020,7 +1990,7 @@ def xa_air_sroa_version_try(fn, tails_ok):
         else:
             b1 = xa_air_fn_blocks(fn1)
             full = xa_air_sroa_ve_any_p(xa_air_term_args(xa_air_blk_term(b1[0])), vx)
-            vr = (xa_air_sroa_chain_extend(fn1, vx) if (not al_truthy(full)) else (xa_air_sroa_version(fn1, vx) if (xa_air_sroa_n_insts(b1, 0, al_len(b1), 0) <= 400) else None))
+            vr = (xa_air_sroa_chain_extend(fn1, vx) if (not al_truthy(full)) else (xa_air_sroa_version(fn1, vx) if (xa_air_opt_h_inline_count_insts_blks(b1, 0, al_len(b1), 0) <= 400) else None))
             r = (fn if (vr is None) else xa_air_sroa_round_core(head(vr)))
             bs = xa_air_fn_blocks(r)
             if ((not (vr is None)) and
@@ -2035,14 +2005,7 @@ def xa_air_sroa_insts_defs(insts, i, n, acc):
     if (i >= n):
         return acc
     else:
-        return xa_air_sroa_insts_defs(insts, al_wrap((i + 1)), n, xa_air_sroa_dst_names(xa_air_inst_dsts(al_vec_ref(insts, i)), acc))
-
-# Destination (or parameter) names of `ds`, pushed onto `acc`.
-def xa_air_sroa_dst_names(ds, acc):
-    if (ds is None):
-        return acc
-    else:
-        return xa_air_sroa_dst_names(tail(ds), cons(nth(0, head(ds)), acc))
+        return xa_air_sroa_insts_defs(insts, al_wrap((i + 1)), n, xa_ffi_cstr_uc_lbls(xa_air_inst_dsts(al_vec_ref(insts, i)), acc))
 
 # Renaming map entries `name -> (var fresh)` for the names `ns`. Returns (vm . taken).
 def xa_air_sroa_cl_names(ns, vt, vm, taken):
@@ -2060,7 +2023,7 @@ def xa_air_sroa_cl_maps(blocks, b, nb, vt, bi, vm, bm, taken):
         blk = al_vec_ref(blocks, b)
         insts = xa_air_blk_insts(blk)
         bn = xa_air_opt_licm_fresh_blk((xa_air_blk_name(blk) + "_ov"), 0, bi)
-        r = xa_air_sroa_cl_names(xa_air_sroa_insts_defs(insts, 0, al_len(insts), xa_air_sroa_dst_names(xa_air_blk_params(blk), None)), vt, vm, taken)
+        r = xa_air_sroa_cl_names(xa_air_sroa_insts_defs(insts, 0, al_len(insts), xa_ffi_cstr_uc_lbls(xa_air_blk_params(blk), None)), vt, vm, taken)
         return xa_air_sroa_cl_maps(blocks, al_wrap((b + 1)), nb, vt, map_put(bi, bn, True), head(r), map_put(bm, xa_air_blk_name(blk), bn), tail(r))
 
 # Variable operands renamed through `vm`.
@@ -2308,7 +2271,7 @@ def xa_air_sroa_ve_exts(args, j: int, gm, vx, acc):
         return reverse(acc)
     else:
         g = (None if (gm is None) else gm.get(j))
-        nm = xa_air_sroa_vname(head(args))
+        nm = xa_ffi_cstr_op_var(head(args))
         ext = (
             al_bool((not (g is None))) and
             (
@@ -2549,7 +2512,7 @@ def xa_air_sroa_env_insts(insts, i, n, b, selfs, ncaps, cps, st):
                 (
                     al_equal(xa_air_sroa_imm_type(head(args)), "val") and
                     (
-                        al_bool((xa_air_sroa_vname(nth(1, args)) in selfs)) and
+                        al_bool((xa_ffi_cstr_op_var(nth(1, args)) in selfs)) and
                         (
                             al_bool((not (off is None))) and
                             (
@@ -2648,7 +2611,7 @@ def xa_air_sroa_env_fn(fn, ncaps, name):
     selfs = xa_air_sroa_self_scan(blocks, 0, nb, {})
     vt = xa_air_sroa_defnames(blocks, 0, nb, {})
     pre = xa_air_sroa_cap_params(ncaps, 0, vt, {}, None)
-    cps = xa_air_sroa_dst_names(reverse(pre), None)
+    cps = xa_ffi_cstr_uc_lbls(reverse(pre), None)
     st = xa_air_sroa_env_blocks(blocks, 0, nb, selfs, ncaps, cps, [{}, {}])
     if (st is None):
         return None
@@ -2727,7 +2690,7 @@ def xa_air_sroa_clo_alias_grps(labs, gm, inc, alias, roots, cand, pmap):
         fe = xa_air_sroa_gf(ps, inc, alias, roots, cand, cons({}, None))
         fs = map_keys(head(fe))
         if (pairp(fs) and (tail(fs) is None) and (not al_truthy(tail(fe)))):
-            return xa_air_sroa_clo_alias_grps(tail(labs), gm, inc, xa_air_sroa_clo_alias_ps(ps, head(fs), alias), roots, cand, xa_air_sroa_clo_pmap(ps, cand, pmap))
+            return xa_air_sroa_clo_alias_grps(tail(labs), gm, inc, xa_air_sroa_clo_alias_ps(ps, head(fs), alias), roots, cand, xa_air_r2m_merge_map(ps, cand, pmap))
         else:
             return xa_air_sroa_clo_alias_grps(tail(labs), gm, inc, alias, roots, cand, pmap)
 
@@ -2737,13 +2700,6 @@ def xa_air_sroa_clo_alias_ps(ps, rn, alias):
         return alias
     else:
         return xa_air_sroa_clo_alias_ps(tail(ps), rn, map_put(alias, head(ps), rn))
-
-# Records the `(block . index)` of every parameter of `ps`.
-def xa_air_sroa_clo_pmap(ps, cand, pmap):
-    if (ps is None):
-        return pmap
-    else:
-        return xa_air_sroa_clo_pmap(tail(ps), cand, map_put(pmap, head(ps), cand.get(head(ps))))
 
 # Aliases of the closure roots through block parameters every edge feeds with one closure (greatest fixed point, so a
 # closure carried unchanged around a loop stays known). Returns (alias . pmap).
@@ -2769,7 +2725,7 @@ def xa_air_sroa_clo_site(ins, pos, info, fm, fname):
     dsts = xa_air_inst_dsts(ins)
     one = (
         pairp(dsts) and
-        (al_bool((tail(dsts) is None)) and al_equal(str(xa_air_v_dst_type(head(dsts))), "val"))
+        (al_bool((tail(dsts) is None)) and al_equal(str(xa_air_v_param_type(head(dsts))), "val"))
     )
     aok = xa_air_sroa_clo_attrs_ok(xa_air_inst_attrs(ins))
     n = xa_list_len(args)
@@ -3278,17 +3234,10 @@ def xa_air_opt_sroa_inl_kinds(fn, data_kinds):
         return data_kinds
     elif (al_truthy(xa_air_sroa_traps_cold_p(blocks, 0, nb)) or
         al_truthy(xa_air_sroa_returns_fresh_p(blocks, 0, nb)) or
-        (xa_air_sroa_n_insts(blocks, 0, nb, 0) <= 40)):
+        (xa_air_opt_h_inline_count_insts_blks(blocks, 0, nb, 0) <= 40)):
         return map_put(map_put(data_kinds, sym("rt-ok"), True), sym("trap-ok"), True)
     else:
         return map_put(data_kinds, sym("rt-ok"), True)
-
-# Total instruction count of a block vector.
-def xa_air_sroa_n_insts(blocks, b, nb, acc):
-    if (b >= nb):
-        return acc
-    else:
-        return xa_air_sroa_n_insts(blocks, al_wrap((b + 1)), nb, al_wrap((acc + al_len(xa_air_blk_insts(al_vec_ref(blocks, b))))))
 
 # True when every block ending in `trap` is marked `cold`.
 def xa_air_sroa_traps_cold_p(blocks, b, nb):
@@ -3312,7 +3261,7 @@ def xa_air_sroa_returns_fresh_p(blocks, b, nb):
         blk = al_vec_ref(blocks, b)
         term = xa_air_blk_term(blk)
         v = (
-            xa_air_sroa_vname(head(xa_air_term_args(term)))
+            xa_ffi_cstr_op_var(head(xa_air_term_args(term)))
             if ((not (term is None)) and al_equal(str(xa_air_term_op(term)), "ret"))
             else None
         )
@@ -3469,7 +3418,6 @@ def xa_air_opt_h_fn_dk_lit(fn, dk, literals):
                 return xa_air_opt_h_fn_with_literals(xa_air_opt_sroa_fn_dk(t1, dk), literals)
 
 # Opcode string of an AIR-L instruction.
-# local
 def xa_air_bsw_op(ins):
     o = xa_air_inst_op(ins)
     if stringp(o):
@@ -3483,27 +3431,8 @@ def xa_air_bsw_dst(ins, want):
     ds = xa_air_inst_dsts(ins)
     if (pairp(ds) and
         (tail(ds) is None) and
-        ((want is None) or al_equal(str(xa_air_v_dst_type(head(ds))), want))):
+        ((want is None) or al_equal(str(xa_air_v_param_type(head(ds))), want))):
         return xa_air_v_dst_name(head(ds))
-    else:
-        return None
-
-# SSA variable name of operand `o`, or nil.
-# local
-def xa_air_bsw_var(o):
-    if (pairp(o) and al_eq(xa_air_v_op_tag(o), sym("var"))):
-        return xa_air_v_op_arg1(o)
-    else:
-        return None
-
-# Integer immediate value of operand `o` (non-f64), or nil.
-# local
-def xa_air_bsw_imm(o):
-    if (pairp(o) and
-        al_eq(xa_air_v_op_tag(o), sym("imm-i")) and
-        numberp(xa_air_v_op_arg1(o)) and
-        (not f64p(xa_air_v_op_arg1(o)))):
-        return xa_air_v_op_arg1(o)
     else:
         return None
 
@@ -3514,10 +3443,10 @@ def xa_air_bsw_and_vk(ins):
         return None
     else:
         as_ = xa_air_inst_args(ins)
-        v0 = (xa_air_bsw_var(nth(0, as_)) if al_num_eq(xa_list_len(as_), 2) else None)
-        v1 = (xa_air_bsw_var(nth(1, as_)) if al_num_eq(xa_list_len(as_), 2) else None)
-        k0 = (xa_air_bsw_imm(nth(0, as_)) if al_num_eq(xa_list_len(as_), 2) else None)
-        k1 = (xa_air_bsw_imm(nth(1, as_)) if al_num_eq(xa_list_len(as_), 2) else None)
+        v0 = (xa_air_vsum_var(nth(0, as_)) if al_num_eq(xa_list_len(as_), 2) else None)
+        v1 = (xa_air_vsum_var(nth(1, as_)) if al_num_eq(xa_list_len(as_), 2) else None)
+        k0 = (xa_air_vsum_imm(nth(0, as_)) if al_num_eq(xa_list_len(as_), 2) else None)
+        k1 = (xa_air_vsum_imm(nth(1, as_)) if al_num_eq(xa_list_len(as_), 2) else None)
         if ((not (v0 is None)) and (not (k1 is None))):
             return cons(v0, k1)
         elif ((not (v1 is None)) and (not (k0 is None))):
@@ -3537,8 +3466,8 @@ def xa_air_bsw_sh_vk(ins, dir):
         return None
     else:
         as_ = xa_air_inst_args(ins)
-        v = (xa_air_bsw_var(nth(0, as_)) if al_num_eq(xa_list_len(as_), 2) else None)
-        k = (xa_air_bsw_imm(nth(1, as_)) if al_num_eq(xa_list_len(as_), 2) else None)
+        v = (xa_air_vsum_var(nth(0, as_)) if al_num_eq(xa_list_len(as_), 2) else None)
+        k = (xa_air_vsum_imm(nth(1, as_)) if al_num_eq(xa_list_len(as_), 2) else None)
         if ((not (v is None)) and (not (k is None))):
             return cons(v, k)
         else:
@@ -3547,10 +3476,10 @@ def xa_air_bsw_sh_vk(ins, dir):
 # Type string of SSA operand `o`, checking newly emitted `defs` before `valtbl`.
 # local
 def xa_air_bsw_op_ty(o, defs, valtbl):
-    vn = xa_air_bsw_var(o)
+    vn = xa_air_vsum_var(o)
     di = (None if (vn is None) else defs.get(vn))
     if (not (di is None)):
-        return str(xa_air_v_dst_type(head(xa_air_inst_dsts(di))))
+        return str(xa_air_v_param_type(head(xa_air_inst_dsts(di))))
     else:
         return str(xa_air_v_op_type(o, valtbl))
 
@@ -3577,9 +3506,9 @@ def xa_air_bsw_ubound_p(vn, lim, defs, valtbl):
             )
         elif (al_equal(op, "l.shl") and
             al_num_eq(xa_list_len(as_), 2) and
-            al_equal(xa_air_bsw_imm(nth(1, as_)), 3) and
-            (not (xa_air_bsw_var(nth(0, as_)) is None))):
-            return xa_air_bsw_ubound_p(xa_air_bsw_var(nth(0, as_)), (lim >> 3), defs, valtbl)
+            al_equal(xa_air_vsum_imm(nth(1, as_)), 3) and
+            (not (xa_air_vsum_var(nth(0, as_)) is None))):
+            return xa_air_bsw_ubound_p(xa_air_vsum_var(nth(0, as_)), (lim >> 3), defs, valtbl)
         else:
             return None
 
@@ -3590,14 +3519,14 @@ def xa_air_bsw_peel_bits(vn, defs):
     if ((not (di is None)) and
         al_equal(xa_air_bsw_op(di), "l.val.bits") and
         pairp(xa_air_inst_args(di))):
-        fv = xa_air_bsw_var(head(xa_air_inst_args(di)))
+        fv = xa_air_vsum_var(head(xa_air_inst_args(di)))
         fi = (None if (fv is None) else defs.get(fv))
         if ((not (fi is None)) and
             al_equal(xa_air_bsw_op(fi), "l.fix.word") and
             al_truthy(xa_air_opt_tags_has_p(xa_air_inst_attrs(fi), "tag0")) and
             pairp(xa_air_inst_args(fi)) and
-            (not (xa_air_bsw_var(head(xa_air_inst_args(fi))) is None))):
-            return xa_air_bsw_var(head(xa_air_inst_args(fi)))
+            (not (xa_air_vsum_var(head(xa_air_inst_args(fi))) is None))):
+            return xa_air_vsum_var(head(xa_air_inst_args(fi)))
         else:
             return vn
     else:
@@ -3710,7 +3639,7 @@ def xa_air_bsw_flat(wl, defs, acc, n: int):
     elif (wl is None):
         return acc
     else:
-        vn = xa_air_bsw_var(head(wl))
+        vn = xa_air_vsum_var(head(wl))
         ins = (None if (vn is None) else defs.get(vn))
         op = ("" if (ins is None) else xa_air_bsw_op(ins))
         as_ = (None if (ins is None) else xa_air_inst_args(ins))
@@ -3843,7 +3772,7 @@ def xa_air_bsw_rw_insts(insts: list[Any], i: int, n: int, defs, valtbl, nid: int
         op = xa_air_bsw_op(ins)
         as_ = xa_air_inst_args(ins)
         d = xa_air_bsw_dst(ins, None)
-        dty = ("" if (d is None) else str(xa_air_v_dst_type(head(xa_air_inst_dsts(ins)))))
+        dty = ("" if (d is None) else str(xa_air_v_param_type(head(xa_air_inst_dsts(ins)))))
         if ((not (d is None)) and
             al_equal(dty, "i64") and
             (al_equal(op, "l.or") or al_equal(op, "l.xor")) and
@@ -3863,9 +3792,9 @@ def xa_air_bsw_rw_insts(insts: list[Any], i: int, n: int, defs, valtbl, nid: int
         elif ((not (d is None)) and
             al_equal(op, "l.sar") and
             al_num_eq(xa_list_len(as_), 2) and
-            al_equal(xa_air_bsw_imm(nth(1, as_)), 3) and
-            (not (xa_air_bsw_var(nth(0, as_)) is None))):
-            di = defs.get(xa_air_bsw_peel_bits(xa_air_bsw_var(nth(0, as_)), defs))
+            al_equal(xa_air_vsum_imm(nth(1, as_)), 3) and
+            (not (xa_air_vsum_var(nth(0, as_)) is None))):
+            di = defs.get(xa_air_bsw_peel_bits(xa_air_vsum_var(nth(0, as_)), defs))
             sh = (None if (di is None) else xa_air_bsw_sh_vk(di, 0))
             zv = (head(sh) if ((not (sh is None)) and al_num_eq(tail(sh), 3)) else None)
             zi = (None if (zv is None) else defs.get(zv))
@@ -3878,16 +3807,16 @@ def xa_air_bsw_rw_insts(insts: list[Any], i: int, n: int, defs, valtbl, nid: int
         elif ((not (d is None)) and
             al_equal(op, "l.trunc") and
             al_num_eq(xa_list_len(as_), 2) and
-            (not (xa_air_bsw_var(nth(1, as_)) is None))):
-            zi = defs.get(xa_air_bsw_var(nth(1, as_)))
+            (not (xa_air_vsum_var(nth(1, as_)) is None))):
+            zi = defs.get(xa_air_vsum_var(nth(1, as_)))
             zas = (
                 xa_air_inst_args(zi)
                 if ((not (zi is None)) and al_equal(xa_air_bsw_op(zi), "l.zext"))
                 else None
             )
-            xv = (xa_air_bsw_var(nth(1, zas)) if (pairp(zas) and al_num_eq(xa_list_len(zas), 2)) else None)
+            xv = (xa_air_vsum_var(nth(1, zas)) if (pairp(zas) and al_num_eq(xa_list_len(zas), 2)) else None)
             xdi = (None if (xv is None) else defs.get(xv))
-            xty = ("" if (xv is None) else (str(xa_air_v_dst_type(head(xa_air_inst_dsts(xdi)))) if (not (xdi is None)) else str(xa_air_v_op_type([sym("var"), xv], valtbl))))
+            xty = ("" if (xv is None) else (str(xa_air_v_param_type(head(xa_air_inst_dsts(xdi)))) if (not (xdi is None)) else str(xa_air_v_op_type([sym("var"), xv], valtbl))))
             if ((not (xv is None)) and al_equal(xty, dty)):
                 return xa_air_bsw_rw_insts(insts, al_wrap((i + 1)), n, defs, valtbl, nid, map_put(sub, d, [sym("var"), xv]), acc, True)
             else:
@@ -4647,7 +4576,7 @@ def xa_air_uiv2_append_adds(insts, adds):
         rev = reverse(insts)
         last = head(rev)
         ds = xa_air_inst_dsts(last)
-        if (pairp(ds) and (tail(ds) is None) and al_equal(str(xa_air_v_dst_type(head(ds))), "b1")):
+        if (pairp(ds) and (tail(ds) is None) and al_equal(str(xa_air_v_param_type(head(ds))), "b1")):
             return xa_append_fast(reverse(tail(rev)), xa_append_fast(adds, [last]))
         else:
             return xa_append_fast(insts, adds)

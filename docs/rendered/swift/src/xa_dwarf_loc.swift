@@ -817,11 +817,11 @@ func xaDwlA64FpMemOps(_ w: Any?, _ x16o: Any?, _ x17o: Any?, _ loadP: Any?) -> A
 /// Insert integer `x` into ascending deduplicated list `xs`.
 func xaDwlSlotAdd(_ xs: Any?, _ x: Any?, _ acc: Any?) -> Any? {
     if xs == nil {
-        return xaDwcRevOnto(acc, [x])
+        return xaObjWasmBs(acc, [x])
     } else if xs.0 == x {
-        return xaDwcRevOnto(acc, xs)
+        return xaObjWasmBs(acc, xs)
     } else if xs.0 > x {
-        return xaDwcRevOnto(acc, (x, xs))
+        return xaObjWasmBs(acc, (x, xs))
     } else {
         return xaDwlSlotAdd(xs.1, x, (xs.0, acc))
     }
@@ -2447,7 +2447,7 @@ func xaDwlCuAll(_ fs: Any?, _ funs: Any?, _ ftypes: Any?, _ img: Any?, _ vb: Any
         let f = fs.0
         let flo = f[0]
         let fhi = f[1]
-        let jts1 = xaDwsSkipBelow(jts, flo)
+        let jts1 = xaMachoAdvInts(jts, flo)
         let rec = ((funs != nil && f[3] != nil && f[6] == 0 && !((xaDwlF64FnP(f[2], ftypes)) != nil)) ? xaSbGetVal(f[2], funs) : nil)
         let pnames = (rec == nil ? nil : xaDwlParams(rec))
         let ptys = (pnames == nil ? nil : xaDwlFnPtypes(f[2], ftypes))

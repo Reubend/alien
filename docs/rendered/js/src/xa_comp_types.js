@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 188 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 181 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -51,15 +51,6 @@ function al_vec_ref(v, i) { // negative i counts from the end; out of range is a
   return (v instanceof Uint8Array || v instanceof Int32Array) ? BigInt(v[k]) : v[k]; // integer-typed arrays hold Numbers: widen to BigInt
 }
 const al_wrap = (x) => BigInt.asIntN(61, x); // fixnum ops wrap at 61 bits (BigInt operand required)
-
-/** Builds a list of `n` `0` (`any`) gradual-type tags. */
-function xaTypMkZeros(n, acc) {
-  if ((n <= 0n)) {
-    return acc;
-  } else {
-    return xaTypMkZeros((n - 1n), cons(0n, acc));
-  }
-}
 
 /** Returns the tail (result-producing) expression of a `progn`/`let`/clause body list. */
 function xaTypLastExpr(xs) {
@@ -166,15 +157,6 @@ function xaTypQuoteType(qv) {
   }
 }
 
-/** Queues short-circuit operands that must have the selected truth value. */
-function xaTypF64PushTests(tests, truth, stk) {
-  if (pairp(tests)) {
-    return xaTypF64PushTests(tail(tests), truth, cons(cons(head(tests), truth), stk));
-  } else {
-    return stk;
-  }
-}
-
 /**
  * Names the scalar type a 1-argument numeric predicate proves about its argument, or `nil` for every other
  * builtin: `f64p` proves `f64`, `integerp` proves the exact `int`, and `fixnump` proves the 61-bit `i64`.
@@ -205,7 +187,7 @@ function xaTypF64TestVars(stk, env, funs, mset, acc) {
       const args = tail(test);
       if (((al_truthy(truth) && (c0 === 97n) && al_equal(hn, "and")) ||
         ((truth === null) && (c0 === 111n) && al_equal(hn, "or")))) {
-        return xaTypF64TestVars(xaTypF64PushTests(args, truth, rem), env, funs, mset, acc);
+        return xaTypF64TestVars(xaAirLCwTselfSeqAll(args, truth, rem), env, funs, mset, acc);
       } else if ((((c0 === 101n) || (c0 === 95n)) &&
         pairp(args) &&
         pairp(tail(args)) &&
@@ -1647,7 +1629,7 @@ function xaTypInferRound(names, funs, ftypes, stypes, msets) {
         if ((al_equal(inf, 0n) || al_equal(inf, "nil"))) {
           return xaTypInferRound(tail(names), funs, ftypes, stypes, msets);
         } else {
-          const nptypes = ((ptypes === null) ? xaTypMkZeros(xaListLen(params), null) : ptypes);
+          const nptypes = ((ptypes === null) ? xaAirRtPalZeros(xaListLen(params), null) : ptypes);
           return xaTypInferRound(tail(names), funs, xaSbPut(fn, cons(nptypes, inf), ftypes), stypes, msets);
         }
       }
@@ -2312,15 +2294,6 @@ function xaTypChkCaseCls(cls, hasdef, env, exp, stk) {
   }
 }
 
-/** Pushes a list of expressions onto the typecheck stack with unconstrained (`0`) expected return type. */
-function xaTypChkPushAll0(exprs, env, stk) {
-  if ((exprs === null)) {
-    return stk;
-  } else {
-    return xaTypChkPushAll0(tail(exprs), env, cons([head(exprs), env, 0n], stk));
-  }
-}
-
 /**
  * Defers an `opt:*` mismatch against a nil-accepting target to `xa-gtyp-check-mod-lim` when `?has_gen` is set,
  * because flow-sensitive nullable narrowing runs in `xa-gtyp-check-mod-lim` rather than the legacy mono pass.
@@ -2622,7 +2595,7 @@ function xaTypChkCall(hn, args, expr, env, exp, rem, state) {
       : true
   );
   if ((al_truthy(ok1) && al_truthy(ok2))) {
-    return xaTypChkLoop(xaTypChkPushAll0(args, env, rem), state);
+    return xaTypChkLoop(xaAirRtSSrcEdges(args, env, rem), state);
   } else {
     return null;
   }
@@ -2683,7 +2656,7 @@ function xaTypChkLoop(stk, state) {
       const hd = head(expr);
       const args = tail(expr);
       if ((symbolp(hd) === null)) {
-        return xaTypChkLoop(xaTypChkPushAll0(expr, env, rem), state);
+        return xaTypChkLoop(xaAirRtSSrcEdges(expr, env, rem), state);
       } else {
         switch (hd) {
           case sym("quote"):
@@ -2720,7 +2693,7 @@ function xaTypChkLoop(stk, state) {
             if (al_truthy(xaTypChkRet(expr, env, exp, state))) {
               const lh = xaParseLambdaHdr(args);
               const nenv = xaTypEnvShadow(nth(1n, lh), env);
-              return xaTypChkLoop(xaTypChkPushAll0(nth(4n, lh), nenv, rem), state);
+              return xaTypChkLoop(xaAirRtSSrcEdges(nth(4n, lh), nenv, rem), state);
             } else {
               return null;
             }
@@ -2764,7 +2737,7 @@ function xaTypChkLoop(stk, state) {
           case sym("error"):
           {
             if (((xaSbHasP("error", env) === null) && (xaSbHasP("error", nth(5n, state)) === null))) {
-              return xaTypChkLoop(xaTypChkPushAll0(args, env, rem), state);
+              return xaTypChkLoop(xaAirRtSSrcEdges(args, env, rem), state);
             } else {
               return xaTypChkCall("error", args, expr, env, exp, rem, state);
             }
@@ -2780,7 +2753,7 @@ function xaTypChkLoop(stk, state) {
                   return null;
                 }
               } else if (al_equal(hn, "__xa_contract_fail")) {
-                return xaTypChkLoop(xaTypChkPushAll0(args, env, rem), state);
+                return xaTypChkLoop(xaAirRtSSrcEdges(args, env, rem), state);
               } else if (al_equal(hn, "__xa_uniq")) {
                 if (al_truthy(xaMtyMarkerSpec(args))) {
                   if (al_truthy(xaMtyLegacyInnerP(args))) {
@@ -2931,17 +2904,6 @@ function xaGtypMkOpt(t0) {
   return xaGtypMkOptK(t0, null);
 }
 
-/** Tail-recursive structural membership test deduplicating closed-union members. */
-function xaGtypOrMemberP(m, xs) {
-  if ((xs === null)) {
-    return null;
-  } else if (al_equal(head(xs), m)) {
-    return true;
-  } else {
-    return xaGtypOrMemberP(m, tail(xs));
-  }
-}
-
 /**
  * Adds one member to a closed-union accumulator `(reversed-members . nullable-flag)`, flattening nested
  * `("or" ...)` and join-synthesized `("ja" ...)`, extracting `"nil"` / `("?" T)` nullability, dropping bottom
@@ -2972,7 +2934,7 @@ function xaGtypOrAdd(m, acc) {
     return xaGtypOrAdd(nth(1n, m), cons(head(acc), true));
   } else if ((pairp(m) && al_equal(head(m), "or"))) {
     return xaGtypOrAddList(nth(1n, m), acc);
-  } else if (al_truthy(xaGtypOrMemberP(m, head(acc)))) {
+  } else if (al_truthy(xaAirH2lBceMemP(m, head(acc)))) {
     return acc;
   } else {
     return cons(cons(m, head(acc)), tail(acc));
@@ -3328,22 +3290,11 @@ function xaGtypEffTerm(x, tmap) {
   }
 }
 
-/** Tests whether an effect variable token (string or `("euv" id)`) already appears in `xs`. */
-function xaGtypEffVarMemP(v, xs) {
-  if ((xs === null)) {
-    return null;
-  } else if (al_equal(v, head(xs))) {
-    return true;
-  } else {
-    return xaGtypEffVarMemP(v, tail(xs));
-  }
-}
-
 /** Prepends each effect variable of `xs` not already present in `acc`, keeping substituted effect sets duplicate-free. */
 function xaGtypEffAddUniq(xs, acc) {
   if ((xs === null)) {
     return acc;
-  } else if (al_truthy(xaGtypEffVarMemP(head(xs), acc))) {
+  } else if (al_truthy(xaAirDualStrMemP(head(xs), acc))) {
     return xaGtypEffAddUniq(tail(xs), acc);
   } else {
     return xaGtypEffAddUniq(tail(xs), cons(head(xs), acc));
@@ -3375,7 +3326,7 @@ function xaGtypSubstEffLoop(evs, tmap, mask, acc) {
     if (((!(hit === null)) && pairp(tail(hit)) && al_equal(head(tail(hit)), "eff"))) {
       return xaGtypSubstEffLoop(tail(evs), tmap, (mask | nth(1n, tail(hit))), xaGtypEffAddUniq(nth(2n, tail(hit)), acc));
     } else {
-      return xaGtypSubstEffLoop(tail(evs), tmap, mask, (al_truthy(xaGtypEffVarMemP(ev, acc)) ? acc : cons(ev, acc)));
+      return xaGtypSubstEffLoop(tail(evs), tmap, mask, (al_truthy(xaAirDualStrMemP(ev, acc)) ? acc : cons(ev, acc)));
     }
   }
 }
@@ -3555,7 +3506,7 @@ function xaGtypRawEval(rawt, tmap, st0, kstk) {
     } else if (al_equal(hs, "fn")) {
       const args = tail(rawt);
       const alen = xaListLen(args);
-      if (((al_equal(alen, 2n) || al_equal(alen, 3n)) && al_truthy(xaProperListP(head(args))))) {
+      if (((al_equal(alen, 2n) || al_equal(alen, 3n)) && al_truthy(xaAsmProperListP(head(args))))) {
         const fps = head(args);
         const fret = nth(1n, args);
         const feff = (al_equal(alen, 3n) ? xaGtypSubstEff(xaParseFnTypeEff(nth(2n, args), null, null), tmap) : null);
@@ -3675,15 +3626,6 @@ function xaGtypRawList(xs, tmap, st0, acc) {
   }
 }
 
-/** Zips formal generic type-parameter names with concrete type arguments into an AVL substitution map. */
-function xaGtypBindTmap(tps, targs, tmap) {
-  if (((tps === null) || (targs === null))) {
-    return tmap;
-  } else {
-    return xaGtypBindTmap(tail(tps), tail(targs), xaAvlPut(head(tps), head(targs), tmap));
-  }
-}
-
 /**
  * Allocates fresh unification variables `("uv" id)` for every generic type parameter referenced in a signature.
  * With the module's `st0` (an implicit module-wide parameter set), a name a declared nullary type shadows stays
@@ -3789,7 +3731,7 @@ function xaGtypFreshLrLoop(stk, shd, tmap, gid, st0) {
       } else {
         return xaGtypFreshLrLoop(rem, shd, tmap, gid, st0);
       }
-    } else if ((pairp(typ) && al_truthy(xaProperListP(typ)))) {
+    } else if ((pairp(typ) && al_truthy(xaAsmProperListP(typ)))) {
       return xaGtypFreshLrLoop(xaGtypLrPush(typ, rem, st0), shd, tmap, gid, st0);
     } else {
       return xaGtypFreshLrLoop(rem, shd, tmap, gid, st0);
@@ -3895,7 +3837,7 @@ function xaGtypTroleLoop(frs, vis, st0, ln, rw, vl) {
       return xaGtypTroleLoop(frs1, vis, st0, (al_truthy(ln) ? ln : al_equal(xaVecnLenSymName(typ), p)), rw, vl);
     } else if (symbolp(typ)) {
       return xaGtypTroleLoop(frs1, vis, st0, ln, rw, al_equal(stringDowncase(al_str(typ)), p));
-    } else if ((pairp(typ) && al_truthy(xaProperListP(typ)))) {
+    } else if ((pairp(typ) && al_truthy(xaAsmProperListP(typ)))) {
       const tm = xaGtypGenAppTm(typ, st0);
       if ((tm === null)) {
         return xaGtypTroleLoop(cons(cons(p, xaVecnRolesPush(typ, tail(head(frs1)))), tail(frs1)), vis, st0, ln, rw, vl);
@@ -4498,7 +4440,7 @@ function xaGtypOccursN(uid, stk, subst, n) {
     } else if (al_truthy(xaGtypVnP(t0))) {
       return xaGtypOccursN(uid, cons(nth(2n, t0), cons(nth(3n, t0), rem)), subst, n1);
     } else if (al_truthy(xaVlinP(t0))) {
-      return xaGtypOccursN(uid, xaVluPushVars(nth(2n, t0), rem), subst, n1);
+      return xaGtypOccursN(uid, xaFfiCstrSavedRegs(nth(2n, t0), rem), subst, n1);
     } else {
       return xaGtypOccursN(uid, rem, subst, n1);
     }
@@ -4625,21 +4567,10 @@ function xaGtypHetOblCollect(ts, subst, acc) {
     const d = xaGtypDeref(head(ts), subst);
     if (al_truthy(xaGtypEffClaimNegP(d, subst))) {
       const r = xaGtypResolveEval(d, subst, null);
-      return xaGtypHetOblCollect(tail(ts), subst, (al_truthy(xaGtypOrMemberP(r, acc)) ? acc : cons(r, acc)));
+      return xaGtypHetOblCollect(tail(ts), subst, (al_truthy(xaAirH2lBceMemP(r, acc)) ? acc : cons(r, acc)));
     } else {
       return xaGtypHetOblCollect(tail(ts), subst, acc);
     }
-  }
-}
-
-/** Union of two obligation slots (`xa-gtyp-het-obl`), keeping the order of `a` then the new members of `b`. */
-function xaGtypHetOblUnion(a, b) {
-  if ((b === null)) {
-    return a;
-  } else if (al_truthy(xaGtypOrMemberP(head(b), a))) {
-    return xaGtypHetOblUnion(a, tail(b));
-  } else {
-    return xaGtypHetOblUnion(xaAppendFast(a, [head(b)]), tail(b));
   }
 }
 
@@ -4652,7 +4583,7 @@ function xaGtypHetDistinct(ts, subst, acc, n) {
     return reverse(acc);
   } else {
     const d = xaGtypDeref(head(ts), subst);
-    if (al_truthy(xaGtypOrMemberP(d, acc))) {
+    if (al_truthy(xaAirH2lBceMemP(d, acc))) {
       return xaGtypHetDistinct(tail(ts), subst, acc, n);
     } else if ((n >= xaGtypOrLim())) {
       return null;
@@ -4754,13 +4685,13 @@ function xaGtypHetListJoin(h1, h2, subst) {
   if ((al_truthy(xaGtypHetListElemsP(h1)) && al_truthy(xaGtypHetListElemsP(h2)))) {
     return xaGtypMkHetList(xaAppendFast(nth(2n, h1), nth(2n, h2)), subst);
   } else {
-    return xaGtypMkH("list", null, xaGtypHetOblUnion(xaGtypHetOwnObl(h1, subst), xaGtypHetOwnObl(h2, subst)));
+    return xaGtypMkH("list", null, xaAirWproofAtomsUnion(xaGtypHetOwnObl(h1, subst), xaGtypHetOwnObl(h2, subst)));
   }
 }
 
 /** Obligations a heterogeneous type owes: its slot 3, or the obligated members of its recorded element types. */
 function xaGtypHetOwnObl(h, subst) {
-  return xaGtypHetOblUnion(xaGtypHetObl(h), xaGtypHetOblCollect(xaGtypHetElems(h), subst, null));
+  return xaAirWproofAtomsUnion(xaGtypHetObl(h), xaGtypHetOblCollect(xaGtypHetElems(h), subst, null));
 }
 
 /**

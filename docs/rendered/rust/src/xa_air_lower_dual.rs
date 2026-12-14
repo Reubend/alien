@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 245 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 241 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -50,8 +50,7 @@ pub fn xa_air_l_cw_cond_default_p(tst: Val, vm: Val, fn_sigs: Val) -> Val {
 }
 
 /// Filter caller list `ks` to names present in `dm` so non-`dm` callers recorded by `xa-air-l-cwh-walk-ext` never enter `xa-air-l-cw-fix-loop`.
-// local
-fn xa_air_l_cwh_only_dm(ks: Val, dm: Val, acc: Val) -> Val {
+pub fn xa_air_l_cwh_only_dm(ks: Val, dm: Val, acc: Val) -> Val {
     if ks.is_none() {
         acc
     } else {
@@ -214,16 +213,6 @@ fn xa_air_l_cwh_aff_seed(ks: Val, callers: Val, dm: Val, wl: Val, seen: HashMap<
         } else {
             xa_air_l_cwh_aff_seed(tail(ks), callers, dm, wl, seen)
         }
-    }
-}
-
-/// Reset return kinds of affected `dm` names `xs` to `'bot`.
-// local
-fn xa_air_l_cwh_reset_rk(xs: Val, rk: Val) -> Val {
-    if xs.is_none() {
-        rk
-    } else {
-        xa_air_l_cwh_reset_rk(tail(xs), xa_sb_put(head(xs), sym("bot"), rk))
     }
 }
 
@@ -400,7 +389,7 @@ fn xa_air_l_cwh_pass_inc(defs: Val, sqs: Val, ir: Val, ext: Val, cands: Val, fn_
             ];
             xa_air_l_cw_scan_logged2(defs, sqs, dm, ext_dm, logs0, tail(er), sctx, HashMap::new())
         } else {
-            let rk_seed = xa_air_l_cwh_reset_rk(aff_list, rk0);
+            let rk_seed = xa_air_l_cw_bot_kinds(aff_list, rk0);
             let ctx0 = vec![
                 cands,
                 fn_sigs,
@@ -703,7 +692,7 @@ pub fn xa_air_l_dual_shadow_scan(stk: Val) -> Val {
             al_truthy(&(xa_air_l_dual_patterns_op_p((if pairp(tail(e)) { tail(tail(e)) } else { None }))))) {
             true
         } else {
-            xa_air_l_dual_shadow_scan(xa_air_l_dual_push_all(e, tail(stk)))
+            xa_air_l_dual_shadow_scan(xa_air_l_rcc_push_all(e, tail(stk)))
         }
     }
 }
@@ -727,15 +716,6 @@ pub fn xa_air_l_dual_patterns_op_p(cls: Val) -> Val {
         true
     } else {
         xa_air_l_dual_patterns_op_p(tail(cls))
-    }
-}
-
-/// Worklist `stk` plus the elements of the (possibly improper) list `xs`.
-pub fn xa_air_l_dual_push_all(xs: Val, stk: Val) -> Val {
-    if pairp(xs) {
-        xa_air_l_dual_push_all(tail(xs), cons(head(xs), stk))
-    } else {
-        stk
     }
 }
 
@@ -1182,7 +1162,7 @@ pub fn xa_air_l_dual_names_in(stk: Val, dm: Val, seen: Val, ks: Val) -> Val {
     if stk.is_none() {
         ks
     } else if pairp(head(stk)) {
-        xa_air_l_dual_names_in(xa_air_l_dual_push_all(head(stk), tail(stk)), dm, seen, ks)
+        xa_air_l_dual_names_in(xa_air_l_rcc_push_all(head(stk), tail(stk)), dm, seen, ks)
     } else if (symbolp(head(stk)) && (!head(stk).is_none())) {
         let n = symbol_to_string(head(stk));
         xa_air_l_dual_names_in(tail(stk), dm, seen, if (al_truthy(&(xa_sb_has_p(n, dm))) && (!(al_truthy(&(xa_sb_has_p(n, seen)))))) {
@@ -1326,7 +1306,7 @@ pub fn xa_air_l_dual_tailargs(stk: Val, n: Val, dn: Val, acc: Val) -> Val {
         if (!pairp(e)) {
             xa_air_l_dual_tailargs(rem, n, dn, acc)
         } else if (h == "if") {
-            xa_air_l_dual_tailargs(xa_air_l_dual_push_all((if pairp(args) { tail(args) } else { None }), rem), n, dn, acc)
+            xa_air_l_dual_tailargs(xa_air_l_rcc_push_all((if pairp(args) { tail(args) } else { None }), rem), n, dn, acc)
         } else if (h == "cond") {
             xa_air_l_dual_tailargs(xa_air_l_dual_body_lasts(args, rem), n, dn, acc)
         } else if (h == "case") {
@@ -1614,7 +1594,7 @@ pub fn xa_air_l_dual_tails(e: Val, bn: Val, bd: Val, dn: Val) -> Val {
     } else if ((bn == "mv-let") || (bn == "bind")) {
         xa_air_l_dual_last((if (xa_list_len(e) >= 3) { tail(tail(tail(e))) } else { None }), xa_air_l_dual_bind_names(nth(1, e), bd))
     } else if ((bn == "and") || (bn == "or")) {
-        xa_air_l_dual_items(tail(e), bd, None)
+        xa_air_l_cw_tself_seq_all(tail(e), bd, None)
     } else if (bn == "->>") {
         if (!pairp(tail(e))) {
             sym("bad")
@@ -1646,15 +1626,6 @@ pub fn xa_air_l_dual_last(forms: Val, bd: Val) -> Val {
         vec![cons(head(reverse(forms)), bd)]
     } else {
         sym("bad")
-    }
-}
-
-/// Items for every form of `xs` (each operand of `and`/`or` may be its value).
-pub fn xa_air_l_dual_items(xs: Val, bd: Val, acc: Val) -> Val {
-    if pairp(xs) {
-        xa_air_l_dual_items(tail(xs), bd, cons(cons(head(xs), bd), acc))
-    } else {
-        acc
     }
 }
 
@@ -1705,7 +1676,7 @@ pub fn xa_air_l_dual_occ(stk: Val, n: Val, acc: Val) -> Val {
     if stk.is_none() {
         acc
     } else if pairp(head(stk)) {
-        xa_air_l_dual_occ(xa_air_l_dual_push_all(head(stk), tail(stk)), n, acc)
+        xa_air_l_dual_occ(xa_air_l_rcc_push_all(head(stk), tail(stk)), n, acc)
     } else if al_truthy(&(xa_air_l_dual_sym_is_p(head(stk), n))) {
         xa_air_l_dual_occ(tail(stk), n, al_wrap((acc + 1)))
     } else {
@@ -1730,7 +1701,7 @@ pub fn xa_air_l_dual_safe(stk: Val, n: Val, dn: Val, acc: Val) -> Val {
         } else {
             0
         };
-        xa_air_l_dual_safe(xa_air_l_dual_push_all(e, tail(stk)), n, dn, al_wrap((acc + k)))
+        xa_air_l_dual_safe(xa_air_l_rcc_push_all(e, tail(stk)), n, dn, al_wrap((acc + k)))
     }
 }
 
@@ -1765,7 +1736,7 @@ pub fn xa_air_l_dual_tailc(stk: Val, n: Val, acc: Val) -> Val {
         if (!pairp(e)) {
             xa_air_l_dual_tailc(rem, n, (if al_truthy(&(xa_air_l_dual_sym_is_p(e, n))) { al_wrap((acc + 1)) } else { acc }))
         } else if (h == "if") {
-            xa_air_l_dual_tailc(xa_air_l_dual_push_all((if pairp(args) { tail(args) } else { None }), rem), n, acc)
+            xa_air_l_dual_tailc(xa_air_l_rcc_push_all((if pairp(args) { tail(args) } else { None }), rem), n, acc)
         } else if (h == "cond") {
             xa_air_l_dual_tailc(xa_air_l_dual_clause_lasts(args, rem), n, acc)
         } else if (h == "case") {
@@ -1777,7 +1748,7 @@ pub fn xa_air_l_dual_tailc(stk: Val, n: Val, acc: Val) -> Val {
         } else if ((h == "mv-let") || (h == "bind")) {
             xa_air_l_dual_tailc(xa_air_l_dual_push_last((if (pairp(args) && pairp(tail(args))) { tail(tail(args)) } else { None }), rem), n, acc)
         } else if ((h == "and") || (h == "or")) {
-            xa_air_l_dual_tailc(xa_air_l_dual_push_all(args, rem), n, acc)
+            xa_air_l_dual_tailc(xa_air_l_rcc_push_all(args, rem), n, acc)
         } else if ((h == "->>") && pairp(args) && tail(args).is_none()) {
             xa_air_l_dual_tailc(cons(head(args), rem), n, acc)
         } else {
@@ -2641,7 +2612,7 @@ pub fn xa_air_w13b_dsts_match_p(dsts: Val, crets: Val) -> Val {
         true
     } else if (dsts.is_none() || crets.is_none()) {
         None
-    } else if (xa_air_v_dst_type(head(dsts)).to_string() == head(crets).to_string()) {
+    } else if (xa_air_v_param_type(head(dsts)).to_string() == head(crets).to_string()) {
         xa_air_w13b_dsts_match_p(tail(dsts), tail(crets))
     } else {
         None
@@ -2901,7 +2872,7 @@ pub fn xa_air_w13b_proven_i64_insts(insts: Val, i: Val, n: Val, acc: Val) -> Val
         let op = xa_air_inst_op(ins).to_string();
         let dsts = xa_air_inst_dsts(ins);
         let ok = al_or(xa_air_w13b_i64_op_p(op), || xa_air_w13b_facts_fix_p(xa_air_inst_facts(ins)));
-        xa_air_w13b_proven_i64_insts(insts, al_wrap((i + 1)), n, if (al_truthy(&(ok)) && pairp(dsts) && (xa_air_v_dst_type(head(dsts)).to_string() == "i64")) {
+        xa_air_w13b_proven_i64_insts(insts, al_wrap((i + 1)), n, if (al_truthy(&(ok)) && pairp(dsts) && (xa_air_v_param_type(head(dsts)).to_string() == "i64")) {
             map_put(acc, xa_air_v_dst_name(head(dsts)), true)
         } else {
             acc
@@ -3130,15 +3101,6 @@ pub fn xa_air_w13b_subst_ops(ops: Val, sub: Val, acc: Val) -> Val {
         } else {
             xa_air_w13b_subst_ops(tail(ops), sub, cons(op, acc))
         }
-    }
-}
-
-/// Build a name set of promoted parameters from index map `pm` (`idx -> pnm`).
-pub fn xa_air_w13b_promo_name_set(ks: Val, pm: Val, acc: Val) -> Val {
-    if ks.is_none() {
-        acc
-    } else {
-        xa_air_w13b_promo_name_set(tail(ks), pm, map_put(acc, pm.get(head(ks)), true))
     }
 }
 
@@ -3549,7 +3511,7 @@ pub fn xa_air_w13b_rw_fns(funcs: Val, v2m: Val, rmvm: Val, abi_m: Val, acc: Val)
         let rmve = xa_air_w13b_mget(rmvm, nm);
         let blks = xa_air_fn_blocks(fn_);
         let pset = if ((!v2e.is_none()) && (!(al_eq(v2e, true)))) {
-            xa_air_w13b_promo_name_set(map_keys(v2e), v2e, HashMap::new())
+            xa_obj_wasm_pp_aliased_srcs(map_keys(v2e), v2e, HashMap::new())
         } else {
             HashMap::new()
         };
@@ -3605,8 +3567,7 @@ pub fn xa_air_w13b_promote_mod(funcs: Val, data_kinds: Val) -> Val {
 }
 
 /// SSA variable name of operand `o`, or nil.
-// local
-fn xa_air_vsum_var(o: Val) -> Val {
+pub fn xa_air_vsum_var(o: Val) -> Val {
     if (pairp(o) && al_eq(xa_air_v_op_tag(o), sym("var"))) {
         xa_air_v_op_arg1(o)
     } else {
@@ -3615,8 +3576,7 @@ fn xa_air_vsum_var(o: Val) -> Val {
 }
 
 /// Integer immediate value of operand `o` (non-f64), or nil.
-// local
-fn xa_air_vsum_imm(o: Val) -> Val {
+pub fn xa_air_vsum_imm(o: Val) -> Val {
     if (pairp(o) &&
         al_eq(xa_air_v_op_tag(o), sym("imm-i")) &&
         numberp(xa_air_v_op_arg1(o)) &&
@@ -4019,8 +3979,7 @@ fn xa_air_vsum_clone_insts(is: Vec<Val>, i: i64, n: i64, pfx: Val, valtbl: Val, 
 }
 
 /// Parameter substitution map binding header `params` to `eargs`.
-// local
-fn xa_air_vsum_bind_map(params: Val, eargs: Val, sm: Val) -> Val {
+pub fn xa_air_vsum_bind_map(params: Val, eargs: Val, sm: Val) -> Val {
     if (params.is_none() || eargs.is_none()) {
         sm
     } else {
@@ -4507,8 +4466,7 @@ pub fn xa_air_r2u_check_body(bids: Val, hbid: i64, blocks: Val, preds_m: Val, ls
     }
 }
 
-// local
-fn xa_air_r2u_has_ext_p(ps: Val, lset: Val) -> Val {
+pub fn xa_air_r2u_has_ext_p(ps: Val, lset: Val) -> Val {
     if ps.is_none() {
         None
     } else if (!lset.contains_key(head(ps))) {
@@ -4519,8 +4477,7 @@ fn xa_air_r2u_has_ext_p(ps: Val, lset: Val) -> Val {
 }
 
 /// True when no block outside `lset` uses any SSA variable in `defset`.
-// local
-fn xa_air_r2u_no_esc_bargs(ops: Val, defset: Val) -> Val {
+pub fn xa_air_r2u_no_esc_bargs(ops: Val, defset: Val) -> Val {
     if ops.is_none() {
         true
     } else if (al_eq(xa_air_v_op_tag(head(ops)), sym("var")) &&

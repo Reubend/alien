@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 212 fns, 0 structs | 22 effectful]
+% [Alien pure view (erlang) | 192 fns, 0 structs | 22 effectful]
 -module(alien_mod).
--export([xa_air_m4b_unpack_fused_loop/10, xa_air_m4b_select_rt_raw/6, xa_air_m4b_select_rt_raw_indexed/7, xa_air_m4b_select_rt_raw_prep/9, xa_air_m4b_select_rt_tmpl/6, xa_air_m4b_stage2_rt_prep/8, xa_air_m4b_par_vhl_chunk/1, xa_air_m4b_stage1_user/5, xa_air_m4b_stage1_user_mt/6, xa_air_m4b_stage1_user_mt_opts/7, xa_air_m4b_stage1_user_mt_fpc/8, xa_air_m4b_verify_user/1, xa_air_m4b_require_verified/1, xa_air_m4b_stage2_rt_opts/5, xa_air_m4b_jit_note_p/2, xa_air_m4b_stage3_compile/6, xa_compile_air_m4b_elf_full_prof/8, xa_air_m4b_elf_from_prep/4, xa_air_m4b_verified_cmod_elf/2, xa_air_m4b_overlap_elf/4, xa_air_m4b_jit_bi_name_p/1, xa_air_m4b_sexp_has_jit_bi_p/1, xa_air_m4b_push_elems/2, xa_air_m4b_scan_let_bnds/2, xa_air_m4b_scan_match_arms/2, xa_air_m4b_push_cond_cls/2, xa_air_m4b_push_case_cls/2, xa_air_m4b_expr_jit_scan/2, xa_air_m4b_defuns_jit_call_p/2, xa_air_m4b_pre_jit_p/1, xa_air_m4b_ops_jit_p/1, xa_air_m4b_insts_jit_p/3, xa_air_m4b_blks_jit_p/3, xa_air_m4b_hfuncs_jit_p/1, xa_air_m4b_par_fused_hfunc_chunk/1, xa_comp_rt_par_full_worker/1, xa_air_m4b_unified_worker/1, xa_air_m4b_mk_def_tasks/10, xa_air_m4b_mk_hfn_tasks/11, xa_air_m4b_chk_wave_worker/1, xa_air_m4b_rt_prep/1, xa_air_m4b_rt_prep_index/2, xa_air_m4b_static_pal_labels/1, xa_air_vec_from_loop/4, xa_air_m4b_pmap_fused/4, xa_air_m4b_tag_tasks_loop/4, xa_air_m4b_finish_unified_jit/7, xa_air_m4b_finish_hmod_par/6, xa_air_m4b_o2_inline_single_pass/3, xa_air_m4b_o2_inline_pick/3, xa_compile_air_m4b_cmod_elf/2, xa_air_m4b_o1_opt_single_pass/3, xa_air_m4b_o1_opt_pick/3, xa_compile_air_m4b_cmod_elf_chk/3, xa_compile_air_m4b_cmod_elf_plan/3, xa_air_m4b_finish_hmod_ir/7, xa_compile_air_elf_verified/10, xa_compile_air_m4b_elf_full/5, xa_compile_air_m4b_elf_o0/1, xa_compile_air_m4b_elf_packed/1, xa_compile_air_m4b_elf_o2/1, xa_compile_air_m4b_elf_contracts/1, xa_compile_air_m4b_elf_contracts_o2/1, xa_compile_air_m4b_elf_eval/1, xa_compile_air_m4b_elf/1, xa_daemon_prefix/0, xa_daemon_compile/2, xa_dump_air_m4b_image_to/4, xa_air_opt_l_match_and_shl3/6, xa_air_opt_l_match_cmp_and_shl3/6, xa_air_opt_l_op_const_i64_x/4, xa_air_opt_l_sr_overflow/25, xa_air_opt_l_diff_blk_p/3, xa_air_opt_l_sar_sel_arm_p/4, xa_air_opt_l_fixword_tag0/3, xa_air_opt_l_range_singleton/1, xa_air_opt_l_hconst_fix/3, xa_air_opt_loop_b0_lp/5, xa_air_opt_loop_pre_b0_imm/3, xa_air_ptw_collect_leafs/2, xa_air_pwf_ptw_scan_cargs/3, xa_air_pwf_ptw_esc_data/2, xa_air_pwf_ptw_apply_cargs/5, xa_air_pwf_ptw_par_prep/4, xa_air_opt_loop_fold_cks_sar/6, xa_air_opt_l_idx_safe_track/5, xa_air_opt_l_idx_sar3_entry/3, xa_air_opt_l_idx_fold_sar3/7, xa_air_opt_l_sink_cmp_sel/5, xa_air_m4b_kd_scan_only/2]).
+-export([xa_air_m4b_unpack_fused_loop/10, xa_air_m4b_select_rt_raw/6, xa_air_m4b_select_rt_raw_indexed/7, xa_air_m4b_select_rt_raw_prep/9, xa_air_m4b_select_rt_tmpl/6, xa_air_m4b_stage2_rt_prep/8, xa_air_m4b_par_vhl_chunk/1, xa_air_m4b_stage1_user/5, xa_air_m4b_stage1_user_mt/6, xa_air_m4b_stage1_user_mt_opts/7, xa_air_m4b_stage1_user_mt_fpc/8, xa_air_m4b_verify_user/1, xa_air_m4b_require_verified/1, xa_air_m4b_stage2_rt_opts/5, xa_air_m4b_jit_note_p/2, xa_air_m4b_stage3_compile/6, xa_compile_air_m4b_elf_full_prof/8, xa_air_m4b_elf_from_prep/4, xa_air_m4b_verified_cmod_elf/2, xa_air_m4b_overlap_elf/4, xa_air_m4b_jit_bi_name_p/1, xa_air_m4b_sexp_has_jit_bi_p/1, xa_air_m4b_scan_let_bnds/2, xa_air_m4b_push_cond_cls/2, xa_air_m4b_push_case_cls/2, xa_air_m4b_expr_jit_scan/2, xa_air_m4b_defuns_jit_call_p/2, xa_air_m4b_pre_jit_p/1, xa_air_m4b_ops_jit_p/1, xa_air_m4b_insts_jit_p/3, xa_air_m4b_blks_jit_p/3, xa_air_m4b_hfuncs_jit_p/1, xa_air_m4b_par_fused_hfunc_chunk/1, xa_comp_rt_par_full_worker/1, xa_air_m4b_unified_worker/1, xa_air_m4b_mk_def_tasks/10, xa_air_m4b_mk_hfn_tasks/11, xa_air_m4b_chk_wave_worker/1, xa_air_m4b_rt_prep/1, xa_air_m4b_rt_prep_index/2, xa_air_m4b_static_pal_labels/1, xa_air_vec_from_loop/4, xa_air_m4b_pmap_fused/4, xa_air_m4b_tag_tasks_loop/4, xa_air_m4b_finish_unified_jit/7, xa_air_m4b_finish_hmod_par/6, xa_air_m4b_o2_inline_single_pass/3, xa_air_m4b_o2_inline_pick/3, xa_compile_air_m4b_cmod_elf/2, xa_air_m4b_o1_opt_single_pass/3, xa_air_m4b_o1_opt_pick/3, xa_compile_air_m4b_cmod_elf_chk/3, xa_compile_air_m4b_cmod_elf_plan/3, xa_air_m4b_finish_hmod_ir/7, xa_compile_air_elf_verified/10, xa_compile_air_m4b_elf_full/5, xa_compile_air_m4b_elf_o0/1, xa_compile_air_m4b_elf_packed/1, xa_compile_air_m4b_elf_o2/1, xa_compile_air_m4b_elf_contracts/1, xa_compile_air_m4b_elf_contracts_o2/1, xa_compile_air_m4b_elf_eval/1, xa_compile_air_m4b_elf/1, xa_daemon_prefix/0, xa_daemon_compile/2, xa_dump_air_m4b_image_to/4, xa_air_opt_l_match_and_shl3/6, xa_air_opt_l_match_cmp_and_shl3/6, xa_air_opt_l_op_const_i64_x/4, xa_air_opt_l_sr_overflow/25, xa_air_opt_l_diff_blk_p/3, xa_air_opt_l_sar_sel_arm_p/4, xa_air_opt_l_fixword_tag0/3, xa_air_opt_l_range_singleton/1, xa_air_opt_l_hconst_fix/3, xa_air_opt_loop_b0_lp/5, xa_air_opt_loop_pre_b0_imm/3, xa_air_ptw_collect_leafs/2, xa_air_pwf_ptw_scan_cargs/3, xa_air_pwf_ptw_esc_data/2, xa_air_pwf_ptw_apply_cargs/5, xa_air_pwf_ptw_par_prep/4, xa_air_opt_loop_fold_cks_sar/6, xa_air_opt_l_idx_safe_track/5, xa_air_opt_l_idx_sar3_entry/3, xa_air_opt_l_idx_fold_sar3/7, xa_air_opt_l_sink_cmp_sel/5, xa_air_m4b_kd_scan_only/2]).
 
 %% Convert total static quote image cell count `qs-cells` into exact `xa_qs_*` prefault helper roots.
 % local
@@ -777,13 +777,6 @@ xa_air_m4b_sexp_has_jit_bi_p(Stk) ->
             end
     end.
 
-%% Push each element of a proper or dotted expression list onto the scan worklist `stk`.
-xa_air_m4b_push_elems(Xs, Stk) ->
-    case (is_list(Xs) andalso Xs =/= []) of
-        true -> xa_air_m4b_push_elems(al_cdr(Xs), al_cons(al_car(Xs), Stk));
-        false -> Stk
-    end.
-
 %% Check whether any binder LHS in a `let`/`let*`/`par-let` binding list shadows a JIT builtin name, pushing RHS expressions onto `stk`.
 xa_air_m4b_scan_let_bnds(Bnds, Stk) ->
     case al_null((is_list(Bnds) andalso Bnds =/= [])) of
@@ -792,23 +785,9 @@ xa_air_m4b_scan_let_bnds(Bnds, Stk) ->
             true -> B = al_car(Bnds),
             case al_truthy(xa_air_m4b_sexp_has_jit_bi_p([al_car(B)])) of
                 true -> [true];
-                false -> xa_air_m4b_scan_let_bnds(al_cdr(Bnds), xa_air_m4b_push_elems(al_cdr(B), Stk))
+                false -> xa_air_m4b_scan_let_bnds(al_cdr(Bnds), xa_air_l_rcc_push_all(al_cdr(B), Stk))
             end;
             false -> xa_air_m4b_scan_let_bnds(al_cdr(Bnds), Stk)
-        end
-    end.
-
-%% Check whether any `match` arm pattern shadows a JIT builtin name, pushing arm body expressions onto `stk`.
-xa_air_m4b_scan_match_arms(Arms, Stk) ->
-    case al_null((is_list(Arms) andalso Arms =/= [])) of
-        true -> al_cons(nil, Stk);
-        false -> case al_pairp(al_car(Arms)) of
-            true -> Arm = al_car(Arms),
-            case al_truthy(xa_air_m4b_sexp_has_jit_bi_p([al_car(Arm)])) of
-                true -> [true];
-                false -> xa_air_m4b_scan_match_arms(al_cdr(Arms), xa_air_m4b_push_elems(al_cdr(Arm), Stk))
-            end;
-            false -> xa_air_m4b_scan_match_arms(al_cdr(Arms), Stk)
         end
     end.
 
@@ -817,7 +796,7 @@ xa_air_m4b_push_cond_cls(Cls, Stk) ->
     case al_null((is_list(Cls) andalso Cls =/= [])) of
         true -> Stk;
         false -> case al_pairp(al_car(Cls)) of
-            true -> xa_air_m4b_push_cond_cls(al_cdr(Cls), xa_air_m4b_push_elems(al_car(Cls), Stk));
+            true -> xa_air_m4b_push_cond_cls(al_cdr(Cls), xa_air_l_rcc_push_all(al_car(Cls), Stk));
             false -> xa_air_m4b_push_cond_cls(al_cdr(Cls), Stk)
         end
     end.
@@ -827,7 +806,7 @@ xa_air_m4b_push_case_cls(Cls, Stk) ->
     case al_null((is_list(Cls) andalso Cls =/= [])) of
         true -> Stk;
         false -> case al_pairp(al_car(Cls)) of
-            true -> xa_air_m4b_push_case_cls(al_cdr(Cls), xa_air_m4b_push_elems(al_cdr(al_car(Cls)), Stk));
+            true -> xa_air_m4b_push_case_cls(al_cdr(Cls), xa_air_l_rcc_push_all(al_cdr(al_car(Cls)), Stk));
             false -> xa_air_m4b_push_case_cls(al_cdr(Cls), Stk)
         end
     end.
@@ -845,12 +824,12 @@ xa_air_m4b_expr_jit_scan(Stk, Found) ->
                     Hd = al_car(X),
                     Tl = al_cdr(X),
                     case (not is_atom(Hd)) of
-                        true -> xa_air_m4b_expr_jit_scan(al_cons(Hd, xa_air_m4b_push_elems(Tl, Rem)), Found);
+                        true -> xa_air_m4b_expr_jit_scan(al_cons(Hd, xa_air_l_rcc_push_all(Tl, Rem)), Found);
                         false -> case (Hd =:= quote) of
                             true -> xa_air_m4b_expr_jit_scan(Rem, Found);
                             false -> case (((Hd =:= 'let') orelse (Hd =:= 'let*') orelse (Hd =:= 'par-let')) andalso
                                 (is_list(Tl) andalso Tl =/= [])) of
-                                true -> Br = xa_air_m4b_scan_let_bnds(al_car(Tl), xa_air_m4b_push_elems(al_cdr(Tl), Rem)),
+                                true -> Br = xa_air_m4b_scan_let_bnds(al_car(Tl), xa_air_l_rcc_push_all(al_cdr(Tl), Rem)),
                                 case al_truthy(al_car(Br)) of
                                     true -> nil;
                                     false -> xa_air_m4b_expr_jit_scan(al_cdr(Br), Found)
@@ -859,10 +838,10 @@ xa_air_m4b_expr_jit_scan(Stk, Found) ->
                                     (is_list(Tl) andalso Tl =/= [])) of
                                     true -> case al_truthy(xa_air_m4b_sexp_has_jit_bi_p([al_car(Tl)])) of
                                         true -> nil;
-                                        false -> xa_air_m4b_expr_jit_scan(xa_air_m4b_push_elems(al_cdr(Tl), Rem), Found)
+                                        false -> xa_air_m4b_expr_jit_scan(xa_air_l_rcc_push_all(al_cdr(Tl), Rem), Found)
                                     end;
                                     false -> case ((Hd =:= match) andalso (is_list(Tl) andalso Tl =/= [])) of
-                                        true -> Mr = xa_air_m4b_scan_match_arms(al_cdr(Tl), al_cons(al_car(Tl), Rem)),
+                                        true -> Mr = xa_air_m4b_scan_let_bnds(al_cdr(Tl), al_cons(al_car(Tl), Rem)),
                                         case al_truthy(al_car(Mr)) of
                                             true -> nil;
                                             false -> xa_air_m4b_expr_jit_scan(al_cdr(Mr), Found)
@@ -875,8 +854,8 @@ xa_air_m4b_expr_jit_scan(Stk, Found) ->
                                                 case (Hn =:= "__xa_vec_lit") of
                                                     true -> xa_air_m4b_expr_jit_scan(Rem, Found);
                                                     false -> case ((not (Hn =:= "xa-jit-call")) andalso al_truthy(xa_air_m4b_jit_bi_name_p(Hn))) of
-                                                        true -> xa_air_m4b_expr_jit_scan(xa_air_m4b_push_elems(Tl, Rem), true);
-                                                        false -> xa_air_m4b_expr_jit_scan(xa_air_m4b_push_elems(Tl, Rem), Found)
+                                                        true -> xa_air_m4b_expr_jit_scan(xa_air_l_rcc_push_all(Tl, Rem), true);
+                                                        false -> xa_air_m4b_expr_jit_scan(xa_air_l_rcc_push_all(Tl, Rem), Found)
                                                     end
                                                 end
                                             end
@@ -895,7 +874,7 @@ xa_air_m4b_defuns_jit_call_p(Names, Funs) ->
         true -> nil;
         false ->
             Frec = al_cdr(xa_sb_get(al_car(Names), Funs)),
-            Pnames = xa_param_names_list(al_nth(2, Frec), nil),
+            Pnames = xa_be_leaf_sp_ty_list(al_nth(2, Frec), nil),
             case ((not al_truthy(xa_air_m4b_sexp_has_jit_bi_p(Pnames))) andalso
                 al_truthy(xa_air_m4b_expr_jit_scan(al_nth(3, Frec), nil))) of
                 true -> true;
@@ -1939,17 +1918,6 @@ xa_air_m4b_inline_shakeable(Names, Plan, Acc) ->
         end
     end.
 
-%% True when a block of `bs` from `i` on is a loop header.
-% local
-xa_air_m4b_blks_loop_p(Bs, I, N) ->
-    case (I >= N) of
-        true -> nil;
-        false -> case al_truthy(xa_air_v_has_attr_p(xa_air_blk_attrs(al_at(Bs, I)), "loop-header")) of
-            true -> true;
-            false -> xa_air_m4b_blks_loop_p(Bs, al_wrap((I + 1)), N)
-        end
-    end.
-
 %% AIR-H instruction count of `fn`, the thin budget's size measure (blocks cost nothing there: the straight-line blocks
 %% an inlined site leaves behind are merged or fall through after legalization).
 % local
@@ -1974,7 +1942,7 @@ xa_air_m4b_thin_pass(Fns, Tc, Thin, Loops, Room, Changed, Acc) ->
         false ->
             Fn = al_car(Fns),
             Bs = xa_air_fn_blocks(Fn),
-            Take = ((Room > 0) andalso (Loops =:= xa_air_m4b_blks_loop_p(Bs, 0, al_len(Bs)))),
+            Take = ((Room > 0) andalso (Loops =:= xa_air_ptw_has_loop_p(Bs, 0, al_len(Bs)))),
             Nf = case al_truthy(Take) of
                 true -> al_car(xa_air_m4b_inline_air_fns([Fn], Tc, Thin, nil));
                 false -> Fn
@@ -2013,22 +1981,6 @@ xa_air_m4b_inl_rets_map(Fns, Acc) ->
             xa_air_m4b_inl_rets_map(al_cdr(Fns), al_put(Acc, xa_air_fn_name(Fn), xa_air_fn_rets(Fn)))
     end.
 
-%% Post-inline fold + single-pred CFG simplification on one changed `-O2` `loop-opt` function.
-% local
-xa_air_m4b_inl_fold_one(Fn) ->
-    F1 = xa_air_opt_h_fn_with_literals(Fn, nil),
-    Bs = xa_air_fn_blocks(F1),
-    Nb = al_len(Bs),
-    case ((Nb =< 1) orelse al_truthy(xa_air_opt_has_handler_p(Bs, 0, Nb))) of
-        true -> F1;
-        false ->
-            Sc = xa_air_opt_l_simp_cfg_core(Bs, Bs, xa_air_fn_blkidx(F1), xa_air_fn_valtbl(F1), nil, nil, true),
-            case al_null(al_nth(2, Sc)) of
-                true -> F1;
-                false -> xa_air_opt_h_fn_with_literals(xa_air_opt_rebuild_fn_bi(F1, al_nth(0, Sc), al_nth(1, Sc)), nil)
-            end
-    end.
-
 %% Tag each function of `fns` as `(weight . (idx . fn))` for LPT-balanced parallel local inlining.
 % local
 % -spec xa_air_m4b_inl_weight_idx(any(), integer(), any()) -> any().
@@ -2041,21 +1993,6 @@ xa_air_m4b_inl_weight_idx(Fns, Idx, Acc) ->
                 al_cdr(Fns),
                 al_wrap((Idx + 1)),
                 al_cons([xa_air_hfn_weight(Fn) | al_cons(Idx, Fn)], Acc)
-            )
-    end.
-
-%% Pack LPT buckets of `(idx . fn)` pairs into `pmap-vec` tasks sharing `cand-map`, `fix-m`, and `fold-p`.
-% local
-xa_air_m4b_inl_mk_tasks(Buckets, CandMap, FixM, FoldP, Acc) ->
-    case (Buckets =:= nil orelse Buckets =:= []) of
-        true -> xa_air_list_to_vec(lists:reverse(Acc));
-        false ->
-            xa_air_m4b_inl_mk_tasks(
-                al_cdr(Buckets),
-                CandMap,
-                FixM,
-                FoldP,
-                al_cons([al_car(Buckets), CandMap, FixM, FoldP], Acc)
             )
     end.
 
@@ -2074,7 +2011,7 @@ xa_air_m4b_inl_chunk_loop(Items, CandMap, FixM, FoldP, Edits) ->
                 true -> xa_air_m4b_inl_chunk_loop(al_cdr(Items), CandMap, FixM, FoldP, Edits);
                 false ->
                     F2 = case (al_truthy(FoldP) andalso al_truthy(xa_air_ipa_loop_opt_p(F1))) of
-                        true -> xa_air_m4b_inl_fold_one(F1);
+                        true -> xa_air_opt_h_inline_fold_one(F1);
                         false -> F1
                     end,
                     xa_air_m4b_inl_chunk_loop(al_cdr(Items), CandMap, FixM, FoldP, al_cons(al_cons(Idx, F2), Edits))
@@ -2108,25 +2045,6 @@ xa_air_m4b_inl_collect_edits(Rv, I, N, Emap) ->
         false -> xa_air_m4b_inl_collect_edits(Rv, al_wrap((I + 1)), N, xa_air_m4b_inl_put_edits(al_at(Rv, I), Emap))
     end.
 
-%% Splice changed functions from `emap` back into `fns` in exact module order, keeping `eq` identity on unchanged entries.
-% local
-% -spec xa_air_m4b_inl_splice(any(), integer(), any(), any()) -> any().
-xa_air_m4b_inl_splice(Fns, Idx, Emap, Acc) ->
-    case (Fns =:= nil orelse Fns =:= []) of
-        true -> lists:reverse(Acc);
-        false ->
-            Hit = maps:get(Idx, Emap, nil),
-            xa_air_m4b_inl_splice(
-                al_cdr(Fns),
-                al_wrap((Idx + 1)),
-                Emap,
-                al_cons(case (Hit =:= nil orelse Hit =:= []) of
-                    true -> al_car(Fns);
-                    false -> Hit
-                end, Acc)
-            )
-    end.
-
 %% Parallel bit-identical round of `xa-air-opt-h-inline-local-fns` (fusing `inline-fn` and inter-pass `-O2` fold).
 % local
 % -spec xa_air_m4b_inl_pass_loop(any(), any(), any(), any(), integer()) -> any().
@@ -2145,15 +2063,12 @@ xa_air_m4b_inl_pass_loop(Funcs, DataKinds, RetsMap, CandMap, Rem) ->
             end,
             FoldP = (Rem > 1),
             Bks = xa_air_lpt_partition(xa_air_m4b_inl_weight_idx(DevirtFns, 0, nil), 16),
-            Rv = pmap_vec(
-                fun xa_air_m4b_inl_chunk_worker/1,
-                xa_air_m4b_inl_mk_tasks(Bks, CandMap2, FixM, FoldP, nil)
-            ),
+            Rv = pmap_vec(fun xa_air_m4b_inl_chunk_worker/1, xa_init_mk_qtasks(Bks, CandMap2, FixM, FoldP, nil)),
             Emap = xa_air_m4b_inl_collect_edits(Rv, 0, al_len(Rv), #{}),
             case (al_len(Emap) =:= 0) of
                 true -> DevirtFns;
                 false ->
-                    Pass1b = xa_air_m4b_inl_splice(DevirtFns, 0, Emap, nil),
+                    Pass1b = xa_air_sroa_ve_subargs(DevirtFns, 0, Emap, nil),
                     case (not al_truthy(FoldP)) of
                         true -> Pass1b;
                         false ->
@@ -2174,7 +2089,7 @@ xa_air_m4b_inl_cands_tasks(Funcs, I, K, Q, R, DataKinds, RetsMap, Acc) ->
                 true -> al_wrap((Q + 1));
                 false -> Q
             end,
-            Pr = xa_take_drop(Funcs, Sz, nil),
+            Pr = xa_be_a64_par_take_drop(Funcs, Sz, nil),
             xa_air_m4b_inl_cands_tasks(
                 al_cdr(Pr),
                 al_wrap((I + 1)),
@@ -2206,16 +2121,6 @@ xa_air_m4b_inl_map_to_pairs(Ks, M, Acc) ->
             )
     end.
 
-%% Merge worker candidate pair lists `rv[i..n)` into one `!map`.
-% local
-% !unique: Acc: !map, -> !map
-% -spec xa_air_m4b_inl_merge_cands(any(), integer(), integer(), map()) -> map().
-xa_air_m4b_inl_merge_cands(Rv, I, N, Acc) ->
-    case (I >= N) of
-        true -> Acc;
-        false -> xa_air_m4b_inl_merge_cands(Rv, al_wrap((I + 1)), N, xa_air_m4b_inl_put_edits(al_at(Rv, I), Acc))
-    end.
-
 %% Parallel bit-identical twin of `xa-air-opt-h-inline-local-fns` for large M4b modules (`>= 64` functions).
 % local
 xa_air_m4b_inline_local_par(Funcs, DataKinds) ->
@@ -2234,7 +2139,7 @@ xa_air_m4b_inline_local_par(Funcs, DataKinds) ->
                         fun xa_air_m4b_inl_cands_worker/1,
                         xa_air_m4b_inl_cands_tasks(Funcs, 0, K, Q, R, DataKinds, RetsMap, nil)
                     ),
-                    xa_air_m4b_inl_merge_cands(Rv, 0, al_len(Rv), #{})
+                    xa_air_m4b_inl_collect_edits(Rv, 0, al_len(Rv), #{})
             end,
             xa_air_m4b_inl_pass_loop(
                 Funcs,
@@ -2273,14 +2178,6 @@ xa_air_m4b_air_inl_chunk_loop(Items, Cands, Thin, Edits) ->
 xa_air_m4b_air_inl_worker(Task) ->
     xa_air_m4b_air_inl_chunk_loop(al_nth(0, Task), al_nth(1, Task), al_nth(2, Task), nil).
 
-%% Pack LPT buckets for `xa-air-m4b-air-inl-worker`.
-% local
-xa_air_m4b_air_inl_tasks(Buckets, Cands, Thin, Acc) ->
-    case (Buckets =:= nil orelse Buckets =:= []) of
-        true -> xa_air_list_to_vec(lists:reverse(Acc));
-        false -> xa_air_m4b_air_inl_tasks(al_cdr(Buckets), Cands, Thin, al_cons([al_car(Buckets), Cands, Thin], Acc))
-    end.
-
 %% Parallel bit-identical twin of `xa-air-m4b-inline-air-fns`, returning `fns` unchanged when no site matched.
 % local
 xa_air_m4b_inline_air_fns_par(Fns, Cands, Thin) ->
@@ -2288,11 +2185,11 @@ xa_air_m4b_inline_air_fns_par(Fns, Cands, Thin) ->
         true -> xa_air_m4b_inline_air_fns(Fns, Cands, Thin, nil);
         false ->
             Bks = xa_air_lpt_partition(xa_air_m4b_inl_weight_idx(Fns, 0, nil), 16),
-            Rv = pmap_vec(fun xa_air_m4b_air_inl_worker/1, xa_air_m4b_air_inl_tasks(Bks, Cands, Thin, nil)),
+            Rv = pmap_vec(fun xa_air_m4b_air_inl_worker/1, xa_air_r16il_mk_tasks(Bks, Cands, Thin, nil)),
             Emap = xa_air_m4b_inl_collect_edits(Rv, 0, al_len(Rv), #{}),
             case (al_len(Emap) =:= 0) of
                 true -> Fns;
-                false -> xa_air_m4b_inl_splice(Fns, 0, Emap, nil)
+                false -> xa_air_sroa_ve_subargs(Fns, 0, Emap, nil)
             end
     end.
 
@@ -2313,7 +2210,7 @@ xa_air_m4b_thin_pick(Fns, Idx, Emap, Loops, Room, Changed, Acc) ->
                 false -> xa_air_fn_blocks(Fn)
             end,
             Take = ((not (Nf =:= nil orelse Nf =:= [])) andalso
-                (Loops =:= xa_air_m4b_blks_loop_p(Bs, 0, al_len(Bs)))),
+                (Loops =:= xa_air_ptw_has_loop_p(Bs, 0, al_len(Bs)))),
             D = case al_truthy(Take) of
                 true -> al_wrap((xa_air_m4b_fn_insts(Nf) - xa_air_m4b_fn_insts(Fn)));
                 false -> 0
@@ -2356,7 +2253,7 @@ xa_air_m4b_inline_thin_phase(Fns, Tc, Thin, RtEst) ->
                         false -> nil
                     end;
                     false -> Bks = xa_air_lpt_partition(xa_air_m4b_inl_weight_idx(Fns, 0, nil), 16),
-                    Rv = pmap_vec(fun xa_air_m4b_air_inl_worker/1, xa_air_m4b_air_inl_tasks(Bks, Tc, Thin, nil)),
+                    Rv = pmap_vec(fun xa_air_m4b_air_inl_worker/1, xa_air_r16il_mk_tasks(Bks, Tc, Thin, nil)),
                     Emap = xa_air_m4b_inl_collect_edits(Rv, 0, al_len(Rv), #{}),
                     case (al_len(Emap) =:= 0) of
                         true -> nil;
@@ -2560,7 +2457,7 @@ xa_air_m4b_o1_opt_pick(Cmod, Plan0, TopFn) ->
     Fns1 = case (al_len(Cands) =:= 0) of
         true -> Fns0;
         false ->
-            Thin = xa_air_m4b_name_set(maps:keys(Cands), #{}),
+            Thin = xa_obj_x64_str_set(maps:keys(Cands), #{}),
             Room = al_wrap(al_div(al_wrap((15 * al_wrap((xa_air_m4b_fns_insts(Fns0, 0) + 200)))), 1000)),
             P1 = xa_air_m4b_thin_pass(Fns0, Cands, Thin, true, Room, nil, nil),
             P2 = case (al_len(Micro) =:= 0) of
@@ -2569,7 +2466,7 @@ xa_air_m4b_o1_opt_pick(Cmod, Plan0, TopFn) ->
                     xa_air_m4b_thin_pass(
                         al_nth(0, P1),
                         Micro,
-                        xa_air_m4b_name_set(maps:keys(Micro), #{}),
+                        xa_obj_x64_str_set(maps:keys(Micro), #{}),
                         nil,
                         al_nth(1, P1),
                         al_nth(2, P1),
@@ -3665,22 +3562,10 @@ xa_air_opt_loop_b0_lp(Lp, Iv, Dk, Ms, Fx) ->
         false -> al_cons(A0, Ms)
     end.
 
-%% Return the 0-based index of parameter named `pnm` in `ps`, or -1 if absent.
-% local
-% -spec xa_air_opt_loop_b0_pidx(any(), any(), integer()) -> any().
-xa_air_opt_loop_b0_pidx(Ps, Pnm, Idx) ->
-    case (Ps =:= nil orelse Ps =:= []) of
-        true -> -1;
-        false -> case (xa_air_v_param_name(al_car(Ps)) =:= Pnm) of
-            true -> Idx;
-            false -> xa_air_opt_loop_b0_pidx(al_cdr(Ps), Pnm, al_wrap((Idx + 1)))
-        end
-    end.
-
 %% Resolve constant tagged fixnum word `(* k 8)` from the loop preheader's edge argument for a tagged IV, else nil.
 xa_air_opt_loop_pre_b0_imm(Lp, Iv, Fx) ->
     Hblk = al_at(al_at(Fx, 0), al_at(Lp, 0)),
-    Pidx = xa_air_opt_loop_b0_pidx(xa_air_blk_params(Hblk), al_at(Iv, 1), 0),
+    Pidx = xa_air_opt_sf_param_pos(xa_air_blk_params(Hblk), al_at(Iv, 1), 0),
     Pblk = al_at(al_at(Fx, 0), al_at(Lp, 4)),
     Term = xa_air_blk_term(Pblk),
     Targs = case (Term =:= nil orelse Term =:= []) of
@@ -4530,14 +4415,6 @@ xa_air_pwf_ptw_h_ro_blks_p(Blks, B, Nb) ->
             end
     end.
 
-%% Index AIR-H functions by name in map `acc`.
-% local
-xa_air_pwf_ptw_h_map(Fns, Acc) ->
-    case (Fns =:= nil orelse Fns =:= []) of
-        true -> Acc;
-        false -> xa_air_pwf_ptw_h_map(al_cdr(Fns), al_put(Acc, xa_air_fn_name(al_car(Fns)), al_car(Fns)))
-    end.
-
 %% Forward BFS adding pure read-only AIR-H callees to `sel` so PTW `ro-fns` sees them.
 % local
 xa_air_pwf_ptw_fwd_bfs(Wl, Fmap, Sel, Budget) ->
@@ -4607,7 +4484,7 @@ xa_air_pwf_ptw_par_prep(Hfuncs, DataKinds, ModData, Flm0) ->
             Sel0 = xa_air_pwf_ptw_bfs(Seeds, al_nth(1, Sc), AllM, Flm0, #{}),
             Sel = case (al_len(Sel0) =:= 0) of
                 true -> Sel0;
-                false -> xa_air_pwf_ptw_fwd_bfs(maps:keys(Sel0), xa_air_pwf_ptw_h_map(Hfuncs, #{}), Sel0, 64)
+                false -> xa_air_pwf_ptw_fwd_bfs(maps:keys(Sel0), xa_air_wproof_fn_map_add(Hfuncs, #{}), Sel0, 64)
             end,
             case (al_len(Sel) =:= 0) of
                 true -> [Hfuncs, nil, nil];
@@ -4641,7 +4518,7 @@ xa_air_pwf_ptw_par_prep(Hfuncs, DataKinds, ModData, Flm0) ->
                             case (al_len(Keep) =:= 0) of
                                 true -> [Hfuncs, nil, nil];
                                 false ->
-                                    Mk = xa_air_pwf_ptw_filter_mark(Mid, AllM, Keep, xa_air_pwf_ptw_fn_map(Pre, #{}), nil, nil),
+                                    Mk = xa_air_pwf_ptw_filter_mark(Mid, AllM, Keep, xa_air_wproof_fn_map_add(Pre, #{}), nil, nil),
                                     Lfns1 = xa_air_ipa_svnm_promote_x64(al_car(Mk)),
                                     [al_cdr(Pt), Lfns1, al_cdr(Mk)]
                             end
@@ -4707,7 +4584,7 @@ xa_air_opt_l_cks_add_insts(Insts, I, N, Am) ->
             Ok = (((Op =:= "l.add") orelse (Op =:= "l.sub")) andalso
                 (is_list(Ds) andalso Ds =/= []) andalso
                 al_null(al_cdr(Ds)) andalso
-                (al_str(xa_air_v_dst_type(al_car(Ds))) =:= "i64") andalso
+                (al_str(xa_air_v_param_type(al_car(Ds))) =:= "i64") andalso
                 (is_list(As) andalso As =/= []) andalso
                 al_pairp(al_cdr(As)) andalso
                 al_null(al_cdr(al_cdr(As)))),
@@ -4801,7 +4678,7 @@ xa_air_opt_l_cks_bnds_insts(Insts, I, N, CkSet, Am, Bm) ->
             Ok = ((Op =:= "l.sar") andalso
                 (is_list(Ds) andalso Ds =/= []) andalso
                 al_null(al_cdr(Ds)) andalso
-                (al_str(xa_air_v_dst_type(al_car(Ds))) =:= "i64") andalso
+                (al_str(xa_air_v_param_type(al_car(Ds))) =:= "i64") andalso
                 maps:is_key(xa_air_v_dst_name(al_car(Ds)), CkSet) andalso
                 (is_list(As) andalso As =/= []) andalso
                 al_pairp(al_cdr(As)) andalso
@@ -4871,7 +4748,7 @@ xa_air_opt_l_cks_rw_insts(Insts, I, N, Bnds, Am, BaseM, Acc, Chg) ->
             Ok = ((Op =:= "l.sar") andalso
                 (is_list(Ds) andalso Ds =/= []) andalso
                 al_null(al_cdr(Ds)) andalso
-                (al_str(xa_air_v_dst_type(al_car(Ds))) =:= "i64") andalso
+                (al_str(xa_air_v_param_type(al_car(Ds))) =:= "i64") andalso
                 (is_list(As) andalso As =/= []) andalso
                 al_pairp(al_cdr(As)) andalso
                 al_null(al_cdr(al_cdr(As))) andalso
@@ -5111,7 +4988,7 @@ xa_air_opt_l_range_within_p(Fs, Lim) ->
 xa_air_opt_l_idx_safe_track(Op, Args, Dsts, SafeM, Valtbl) ->
     case (not ((is_list(Dsts) andalso Dsts =/= []) andalso
         al_null(al_cdr(Dsts)) andalso
-        (xa_air_v_dst_type(al_car(Dsts)) =:= "i64"))) of
+        (xa_air_v_param_type(al_car(Dsts)) =:= "i64"))) of
         true -> SafeM;
         false ->
             Dn = xa_air_v_dst_name(al_car(Dsts)),
@@ -5295,20 +5172,6 @@ xa_air_opt_l_idx_fold_sar3(Ins, Op, Args, Sar3M, BsarM, SafeM, Valtbl) ->
             end
     end.
 
-%% True when `op` is a pure single-result integer comparison that sets CPU flags for `l.select` fusion.
-% local
-xa_air_opt_l_scmp_op_p(Op) ->
-    ((Op =:= "l.eq") orelse
-        (Op =:= "l.ne") orelse
-        (Op =:= "l.lt") orelse
-        (Op =:= "l.le") orelse
-        (Op =:= "l.gt") orelse
-        (Op =:= "l.ge") orelse
-        (Op =:= "l.ult") orelse
-        (Op =:= "l.ule") orelse
-        (Op =:= "l.ugt") orelse
-        (Op =:= "l.uge")).
-
 %% True when `op` is a pure non-trapping `i64` ALU op safe to hoist above a preceding comparison without changing semantics.
 % local
 xa_air_opt_l_pure_alu_p(Op) ->
@@ -5320,17 +5183,6 @@ xa_air_opt_l_pure_alu_p(Op) ->
         (Op =:= "l.val.bits") orelse
         (Op =:= "l.zext") orelse
         (Op =:= "l.sext")).
-
-%% True when operand list `args` mentions SSA variable `vn`.
-% local
-xa_air_opt_l_args_use_p(Args, Vn) ->
-    case (Args =:= nil orelse Args =:= []) of
-        true -> nil;
-        false -> case ((xa_air_v_op_tag(al_car(Args)) =:= var) andalso (xa_air_v_op_arg1(al_car(Args)) =:= Vn)) of
-            true -> true;
-            false -> xa_air_opt_l_args_use_p(al_cdr(Args), Vn)
-        end
-    end.
 
 %% True when `ins` is a single-result `l.select` reading boolean `cnm` as its condition.
 % local
@@ -5357,13 +5209,13 @@ end, Chg);
             Dsts = xa_air_inst_dsts(Ins),
             CanSwap = case (al_wrap((I + 2)) < N) of
                 true ->
-                    case al_truthy(xa_air_opt_l_scmp_op_p(Op)) of
+                    case al_truthy(xa_air_opt_l_ic_cmp_op_p(Op)) of
                         true ->
                             case (is_list(Dsts) andalso Dsts =/= []) of
                                 true ->
                                     case al_null(al_cdr(Dsts)) of
                                         true ->
-                                            case (xa_air_v_dst_type(al_car(Dsts)) =:= "b1") of
+                                            case (xa_air_v_param_type(al_car(Dsts)) =:= "b1") of
                                                 true ->
                                                     begin
                                                         Cnm = xa_air_v_dst_name(al_car(Dsts)),
@@ -5379,8 +5231,8 @@ end, Chg);
                                                                             true ->
                                                                                 case al_truthy(xa_air_opt_l_sel_uses_p(I2, Cnm)) of
                                                                                     true ->
-                                                                                        ((not al_truthy(xa_air_opt_l_args_use_p(xa_air_inst_args(I1), Cnm))) andalso
-                                                                                            (not al_truthy(xa_air_opt_l_args_use_p(xa_air_inst_args(Ins), xa_air_v_dst_name(al_car(D1))))));
+                                                                                        ((not al_truthy(xa_air_w13b_flat_ops_has_var_p(xa_air_inst_args(I1), Cnm))) andalso
+                                                                                            (not al_truthy(xa_air_w13b_flat_ops_has_var_p(xa_air_inst_args(Ins), xa_air_v_dst_name(al_car(D1))))));
                                                                                     false -> nil
                                                                                 end;
                                                                             false -> nil
@@ -5434,10 +5286,10 @@ end, Chg);
                                                             true ->
                                                                 begin
                                                                     Vp = xa_air_v_dst_name(al_car(Dp)),
-                                                                    case al_truthy(xa_air_opt_l_args_use_p(xa_air_inst_args(Ins), Vp)) of
+                                                                    case al_truthy(xa_air_w13b_flat_ops_has_var_p(xa_air_inst_args(Ins), Vp)) of
                                                                         true ->
-                                                                            ((not al_truthy(xa_air_opt_l_args_use_p(xa_air_inst_args(I1_1), Vp))) andalso
-                                                                                (not al_truthy(xa_air_opt_l_args_use_p(xa_air_inst_args(Ip), T1))));
+                                                                            ((not al_truthy(xa_air_w13b_flat_ops_has_var_p(xa_air_inst_args(I1_1), Vp))) andalso
+                                                                                (not al_truthy(xa_air_w13b_flat_ops_has_var_p(xa_air_inst_args(Ip), T1))));
                                                                         false -> nil
                                                                     end
                                                                 end;
@@ -5487,176 +5339,6 @@ xa_air_m4b_collect_bclo_refs_tbl(Lmod, Cmod, Tbl) ->
     end,
     lists:reverse(al_cdr(R3)).
 
-%% Mark any `imm-sym` (and its checked wproof fallback partner) in operand worklist `stk` as escaped in `esc-m`.
-% local
-xa_air_m4b_kds_esc_ops(Stk, EscM) ->
-    case (Stk =:= nil orelse Stk =:= []) of
-        true -> EscM;
-        false ->
-            A = al_car(Stk),
-            R = al_cdr(Stk),
-            Tg = xa_air_v_op_tag(A),
-            case (Tg =:= 'imm-sym') of
-                true -> S = al_str(xa_air_v_op_arg1(A)),
-                Pt = xa_air_wproof_partner(S),
-                E1 = al_put(EscM, S, true),
-                xa_air_m4b_kds_esc_ops(
-                    R,
-                    case (Pt =:= nil orelse Pt =:= []) of
-                        true -> E1;
-                        false -> al_put(E1, Pt, true)
-                    end
-                );
-                false -> case (Tg =:= 'blk-ref') of
-                    true -> xa_air_m4b_kds_esc_ops(xa_append_fast(xa_air_v_op_arg2(A), R), EscM);
-                    false -> case (Tg =:= 'sw-arm') of
-                        true -> xa_air_m4b_kds_esc_ops(al_cons(al_nth(2, A), R), EscM);
-                        false -> xa_air_m4b_kds_esc_ops(R, EscM)
-                    end
-                end
-            end
-    end.
-
-%% Collect constant integer values defined locally in a caller block (exact mirror of `xa-air-opt-kd-caller-consts`).
-% local
-% -spec xa_air_m4b_kds_consts(list(), integer(), integer(), any()) -> any().
-xa_air_m4b_kds_consts(Insts, I, N, Cm) ->
-    case (I >= N) of
-        true -> Cm;
-        false ->
-            Ins = al_at(Insts, I),
-            Dsts = xa_air_inst_dsts(Ins),
-            Dn = case ((is_list(Dsts) andalso Dsts =/= []) andalso al_null(al_cdr(Dsts))) of
-                true -> xa_air_v_dst_name(al_car(Dsts));
-                false -> nil
-            end,
-            Dty = case (Dn =:= nil orelse Dn =:= []) of
-                true -> "";
-                false -> al_str(xa_air_v_dst_type(al_car(Dsts)))
-            end,
-            Op = al_str(xa_air_inst_op(Ins)),
-            Args = xa_air_inst_args(Ins),
-            Tag0P = xa_air_opt_kd_attr_true_p(xa_air_inst_attrs(Ins), "tag0"),
-            Ncm = case (Dn =:= nil orelse Dn =:= []) of
-                true -> Cm;
-                false -> case ((Op =:= "h.const") andalso
-                    (is_list(Args) andalso Args =/= []) andalso
-                    (xa_air_v_op_tag(al_car(Args)) =:= 'imm-i') andalso
-                    al_truthy(xa_air_l_fixnum_fits(xa_air_v_op_arg1(al_car(Args))))) of
-                    true -> W = (8 * xa_air_v_op_arg1(al_car(Args))),
-                    al_put(Cm, Dn, al_cons(W, W));
-                    false -> case ((Op =:= "l.add") andalso
-                        (Dty =:= "i64") andalso
-                        (is_list(Args) andalso Args =/= []) andalso
-                        al_pairp(al_cdr(Args)) andalso
-                        (xa_air_v_op_tag(al_nth(0, Args)) =:= 'imm-i') andalso
-                        (al_nth(1, Args) =:= ['imm-i', 0])) of
-                        true -> W_1 = xa_air_opt_kb_wrap(xa_air_v_op_arg1(al_nth(0, Args))),
-                        al_put(Cm, Dn, al_cons(W_1, W_1));
-                        false -> case ((Op =:= "l.fix.word") andalso
-                            (is_list(Args) andalso Args =/= []) andalso
-                            (xa_air_v_op_tag(al_car(Args)) =:= 'imm-i')) of
-                            true -> W0 = xa_air_opt_kb_wrap(xa_air_v_op_arg1(al_car(Args))),
-                            W_2 = case al_truthy(Tag0P) of
-                                true -> W0;
-                                false -> xa_air_opt_kb_and(W0, -8)
-                            end,
-                            al_put(Cm, Dn, al_cons(W_2, W_2));
-                            false -> case ((Op =:= "l.fix.word") andalso
-                                (is_list(Args) andalso Args =/= []) andalso
-                                (xa_air_v_op_tag(al_car(Args)) =:= var) andalso
-                                maps:is_key(xa_air_v_op_arg1(al_car(Args)), Cm)) of
-                                true -> R = maps:get(xa_air_v_op_arg1(al_car(Args)), Cm, nil),
-                                case al_truthy(Tag0P) of
-                                    true -> al_put(Cm, Dn, R);
-                                    false -> case ((is_list(R) andalso R =/= []) andalso (al_car(R) == al_cdr(R))) of
-                                        true -> W_3 = xa_air_opt_kb_and(al_car(R), -8),
-                                        al_put(Cm, Dn, al_cons(W_3, W_3));
-                                        false -> Cm
-                                    end
-                                end;
-                                false -> case (((Op =:= "l.val.bits") orelse (Op =:= "h.refine")) andalso
-                                    (is_list(Args) andalso Args =/= []) andalso
-                                    (xa_air_v_op_tag(al_car(Args)) =:= var) andalso
-                                    maps:is_key(xa_air_v_op_arg1(al_car(Args)), Cm)) of
-                                    true -> al_put(Cm, Dn, maps:get(xa_air_v_op_arg1(al_car(Args)), Cm, nil));
-                                    false -> case (Op =:= "call.rt") of
-                                        true -> xa_word_kd_caller_u64_const(Dn, Args, Cm);
-                                        false -> Cm
-                                    end
-                                end
-                            end
-                        end
-                    end
-                end
-            end,
-            xa_air_m4b_kds_consts(Insts, al_wrap((I + 1)), N, Ncm)
-    end.
-
-%% Resolve call argument operands under `cm` into interval tuples and join them into `seed-m`.
-% local
-xa_air_m4b_kds_cargs(Args, Cm, Acc) ->
-    case (Args =:= nil orelse Args =:= []) of
-        true -> lists:reverse(Acc);
-        false ->
-            A = al_car(Args),
-            Tg = xa_air_v_op_tag(A),
-            R = case (Tg =:= var) of
-                true -> maps:get(xa_air_v_op_arg1(A), Cm, nil);
-                false -> case (Tg =:= 'imm-i') of
-                    true -> W = xa_air_opt_kb_wrap(xa_air_v_op_arg1(A)),
-                    al_cons(W, W);
-                    false -> nil
-                end
-            end,
-            xa_air_m4b_kds_cargs(al_cdr(Args), Cm, al_cons(R, Acc))
-    end.
-
-%% Elementwise interval join of two call-site argument tuples `a` and `b`.
-% local
-xa_air_m4b_kds_join(A, B, Acc) ->
-    case ((A =:= nil orelse A =:= []) orelse (B =:= nil orelse B =:= [])) of
-        true -> lists:reverse(Acc);
-        false ->
-            X = al_car(A),
-            Y = al_car(B),
-            J = case ((X =:= nil orelse X =:= []) orelse (Y =:= nil orelse Y =:= [])) of
-                true -> nil;
-                false ->
-                    al_cons(case (al_car(X) < al_car(Y)) of
-    true -> al_car(X);
-    false -> al_car(Y)
-end, case (al_cdr(X) > al_cdr(Y)) of
-    true -> al_cdr(X);
-    false -> al_cdr(Y)
-end)
-            end,
-            xa_air_m4b_kds_join(al_cdr(A), al_cdr(B), al_cons(J, Acc))
-    end.
-
-%% Record one call-site argument interval tuple `tup` into `seed-m` under `tgt`.
-% local
-xa_air_m4b_kds_add1(Tgt, Tup, SeedM) ->
-    case (not maps:is_key(Tgt, SeedM)) of
-        true -> al_put(SeedM, Tgt, Tup);
-        false ->
-            Old = maps:get(Tgt, SeedM, nil),
-            case ((not (Old =:= bad)) andalso (xa_list_len(Old) =:= xa_list_len(Tup))) of
-                true -> al_put(SeedM, Tgt, xa_air_m4b_kds_join(Old, Tup, nil));
-                false -> al_put(SeedM, Tgt, bad)
-            end
-    end.
-
-%% Record `tup` for direct callee `tgt` and its checked wproof fallback partner when present.
-% local
-xa_air_m4b_kds_add(Tgt, Tup, SeedM) ->
-    Sm1 = xa_air_m4b_kds_add1(Tgt, Tup, SeedM),
-    Pt = xa_air_wproof_partner(Tgt),
-    case (Pt =:= nil orelse Pt =:= []) of
-        true -> Sm1;
-        false -> xa_air_m4b_kds_add1(Pt, Tup, Sm1)
-    end.
-
 %% Scan caller instructions `insts[i..n)` for escapes and call-site constant seeds without running `ipa-hrel`.
 % local
 % -spec xa_air_m4b_kds_insts(list(), integer(), integer(), any(), any(), any()) -> any().
@@ -5676,14 +5358,14 @@ xa_air_m4b_kds_insts(Insts, I, N, Cm, EscM, SeedM) ->
                         al_wrap((I + 1)),
                         N,
                         Cm,
-                        xa_air_m4b_kds_esc_ops(al_cdr(Args), EscM),
-                        xa_air_m4b_kds_add(
+                        xa_air_opt_kd_mark_esc_ops(al_cdr(Args), EscM),
+                        xa_air_opt_kd_add_seed(
                             al_str(xa_air_v_op_arg1(al_car(Args))),
-                            xa_air_m4b_kds_cargs(al_cdr(Args), Cm, nil),
+                            xa_air_opt_kd_eval_cargs(al_cdr(Args), Cm, nil),
                             SeedM
                         )
                     );
-                false -> xa_air_m4b_kds_insts(Insts, al_wrap((I + 1)), N, Cm, xa_air_m4b_kds_esc_ops(Args, EscM), SeedM)
+                false -> xa_air_m4b_kds_insts(Insts, al_wrap((I + 1)), N, Cm, xa_air_opt_kd_mark_esc_ops(Args, EscM), SeedM)
             end
     end.
 
@@ -5696,7 +5378,7 @@ xa_air_m4b_kds_blks(Blocks, B, Nb, Cm, EscM, SeedM) ->
         false ->
             Blk = al_at(Blocks, B),
             Insts = xa_air_blk_insts(Blk),
-            Cm1 = xa_air_m4b_kds_consts(Insts, 0, al_len(Insts), Cm),
+            Cm1 = xa_air_opt_kd_caller_consts(Insts, 0, al_len(Insts), Cm),
             Ir = xa_air_m4b_kds_insts(Insts, 0, al_len(Insts), Cm1, EscM, SeedM),
             Term = xa_air_blk_term(Blk),
             Top = case (Term =:= nil orelse Term =:= []) of
@@ -5716,10 +5398,10 @@ xa_air_m4b_kds_blks(Blocks, B, Nb, Cm, EscM, SeedM) ->
                         al_wrap((B + 1)),
                         Nb,
                         Cm1,
-                        xa_air_m4b_kds_esc_ops(al_cdr(Targs), al_car(Ir)),
-                        xa_air_m4b_kds_add(
+                        xa_air_opt_kd_mark_esc_ops(al_cdr(Targs), al_car(Ir)),
+                        xa_air_opt_kd_add_seed(
                             al_str(xa_air_v_op_arg1(al_car(Targs))),
-                            xa_air_m4b_kds_cargs(al_cdr(Targs), Cm1, nil),
+                            xa_air_opt_kd_eval_cargs(al_cdr(Targs), Cm1, nil),
                             al_cdr(Ir)
                         )
                     );
@@ -5729,26 +5411,9 @@ xa_air_m4b_kds_blks(Blocks, B, Nb, Cm, EscM, SeedM) ->
                         al_wrap((B + 1)),
                         Nb,
                         Cm1,
-                        xa_air_m4b_kds_esc_ops(Targs, al_car(Ir)),
+                        xa_air_opt_kd_mark_esc_ops(Targs, al_car(Ir)),
                         al_cdr(Ir)
                     )
-            end
-    end.
-
-%% Mark any `(sym ...)` or `(imm-sym ...)` inside module data `stk` as escaped in `esc-m`.
-% local
-xa_air_m4b_kds_data(Stk, EscM) ->
-    case (Stk =:= nil orelse Stk =:= []) of
-        true -> EscM;
-        false ->
-            X = al_car(Stk),
-            R = al_cdr(Stk),
-            case (not (is_list(X) andalso X =/= [])) of
-                true -> xa_air_m4b_kds_data(R, EscM);
-                false -> case (((al_car(X) =:= sym) orelse (al_car(X) =:= 'imm-sym')) andalso al_pairp(al_cdr(X))) of
-                    true -> xa_air_m4b_kds_data(R, al_put(EscM, al_str(al_car(al_cdr(X))), true));
-                    false -> xa_air_m4b_kds_data([al_car(X) | al_cons(al_cdr(X), R)], EscM)
-                end
             end
     end.
 
@@ -5765,7 +5430,7 @@ xa_air_m4b_kds_fns(Fns, EscM, SeedM) ->
 
 %% Fast `(esc-m . seed-m)` collector mirroring `xa-air-opt-kd-collect-seeds` without `xa-air-ipa-hrel-mod`.
 xa_air_m4b_kd_scan_only(Fns, Data) ->
-    xa_air_m4b_kds_fns(Fns, xa_air_m4b_kds_data(Data, #{}), #{}).
+    xa_air_m4b_kds_fns(Fns, xa_air_opt_kd_scan_data_stk(Data, #{}), #{}).
 
 %% Run fused `'def` tasks in parallel with `'bclotbl` and optional deferred type check `'tychk`, returning `(raw-vec . bclo-tbl)`.
 % local
@@ -6046,22 +5711,6 @@ xa_air_m4b_par_map_ord(Fns, Tag, Shared, MaxK) ->
     ),
     xa_air_opt_par_strip_idx(al_cdr(M), nil).
 
-%% Revalidate or demote W13-C `wproof` sites only on functions carrying `(wproof-calls ...)`.
-% local
-xa_air_m4b_wproof_pre_ipa(Fns, Acc) ->
-    case (Fns =:= nil orelse Fns =:= []) of
-        true -> lists:reverse(Acc);
-        false ->
-            Fn = al_car(Fns),
-            xa_air_m4b_wproof_pre_ipa(
-                al_cdr(Fns),
-                al_cons(case al_null(xa_air_wproof_calls_of(Fn)) of
-                    true -> Fn;
-                    false -> xa_air_wproof_l_check(Fn)
-                end, Acc)
-            )
-    end.
-
 %% Order-preserving parallel small-module optimizer replacing sequential `xa-air-opt-compile-hmod-opts` on `< 64`-fn
 %% builds (`bench/u64/u64_bench.aln` etc.): uses 1 fused wave at `-O1` (zero `ipa-hrel`, sequential `lpost`), and compact
 %% `k <= 4` waves at `-O2` while preserving 100% identical function order and ELF bytes. Returns `(lmod . bclo-tbl)`.
@@ -6080,11 +5729,10 @@ xa_air_m4b_opt_hmod_par_small(Hmod, NoInlineP, O2P, Chk) ->
     N = al_nth(1, Tg),
     KLim = case al_truthy(O2P) of
         true -> 16;
-        false ->
-            case (N =< 32) of
-                true -> 4;
-                false -> 8
-            end
+        false -> case (N =< 32) of
+            true -> 4;
+            false -> 8
+        end
     end,
     K = case (N < KLim) of
         true -> N;
@@ -6126,7 +5774,7 @@ xa_air_m4b_opt_hmod_par_small(Hmod, NoInlineP, O2P, Chk) ->
     Pre = al_car(PrePr),
     BcloTbl = al_cdr(PrePr),
     Mid = xa_air_ptw_mod_pass_safe(Pre, ModData),
-    F0 = xa_air_m4b_wproof_pre_ipa(Mid, nil),
+    F0 = xa_air_wproof_l_check_pre_ipa(Mid, nil),
     F1 = xa_air_ipa_len_range_l_mod(F0, ModData),
     F1b = xa_air_opt_l_inline_ro_loop_fns(F1),
     F2 = case al_truthy(O2P) of
@@ -6150,7 +5798,7 @@ xa_air_m4b_opt_hmod_par_small(Hmod, NoInlineP, O2P, Chk) ->
             false -> xa_air_opt_r2_post_mod_data(F3, ModData)
         end
     end,
-    F5 = xa_air_m4b_wproof_pre_ipa(F4, nil),
+    F5 = xa_air_wproof_l_check_pre_ipa(F4, nil),
     PrivP = xa_air_v_has_attr_p(xa_air_mod_attrs(Hmod1), "privileged"),
     Lfns = xa_air_l_fix_effects_opts(F5, PrivP),
     al_cons(xa_air_mk_mod(xa_air_mod_name(Hmod1), ModData, Lfns, xa_air_mod_attrs(Hmod1)), BcloTbl).

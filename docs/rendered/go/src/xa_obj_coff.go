@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 145 fns, 0 structs | 2 effectful]
+// [Alien pure view (go) | 144 fns, 0 structs | 2 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -225,8 +225,8 @@ func xaObjCoffPushPayloadPatched(payload any, patchM any, acc any) any {
 func xaObjCoffPushName8(s any, acc any) any {
 	n := alLen(s)
 	k := func() any { if (n > 8) { return 8 }; return n }()
-	a1 := xaObjElfPushStrLoop(s, 0, k, acc)
-	return xaObjElfPushZeros(alWrap((8 - k)), a1)
+	a1 := xaObjUnpackStr(s, 0, k, acc)
+	return xaGcdZeros(alWrap((8 - k)), a1)
 }
 
 // Intern symbol name into COFF string table if len > 8, returning (inline-p off str-rev str-off).
@@ -235,7 +235,7 @@ func xaObjCoffInternStr(name any, strRev any, strOff any) any {
 		return []any{true, 0, strRev, strOff}
 	} else {
 		n := alLen(name)
-		s1 := alCons(0, xaObjElfPushStrLoop(name, 0, n, strRev))
+		s1 := alCons(0, xaObjUnpackStr(name, 0, n, strRev))
 		return []any{nil, strOff, s1, alWrap((strOff + alWrap((n + 1))))}
 	}
 }
@@ -265,7 +265,7 @@ func xaObjCoffPushAuxSec(secLen any, nrelocs any, secNum any, acc any) any {
 	__th_4 := xaObjElfPushU16(0, __th_3)
 	__th_5 := xaObjElfPushU32(0, __th_4)
 	__th_6 := xaObjElfPushU16(secNum, __th_5)
-	return xaObjElfPushZeros(4, __th_6)
+	return xaGcdZeros(4, __th_6)
 }
 
 // Push one 10-byte COFF relocation entry (VirtualAddress:u32, SymbolTableIndex:u32, Type:u16).
@@ -926,12 +926,12 @@ func xaObjCoffEmitWithDsecs(bundle any, dsecs any) any {
 		__th_9 := xaObjCoffPushDwShdrs(dwShnames, dwLays, __th_8)
 		__th_10 := xaObjCoffPushPayloadPatched(textPayload, tpatchM, __th_9)
 		__th_11 := xaObjCoffPushRelocTbl(trelocs, ntRels, __th_10)
-		__th_12 := xaObjElfPushZeros(padData, __th_11)
+		__th_12 := xaGcdZeros(padData, __th_11)
 		__th_13 := xaObjCoffPushPayloadPatched(dataPayload, dpatchM, __th_12)
 		__th_14 := xaObjCoffPushRelocTbl(drelocs, ndRels, __th_13)
-		__th_15 := xaObjElfPushZeros(padXdata, __th_14)
+		__th_15 := xaGcdZeros(padXdata, __th_14)
 		__th_16 := xaObjElfPushBytesList(xdataBytes, __th_15)
-		__th_17 := xaObjElfPushZeros(padPdata, __th_16)
+		__th_17 := xaGcdZeros(padPdata, __th_16)
 		__th_18 := xaObjElfPushBytesList(pdataBytes, __th_17)
 		__th_19 := xaObjCoffPushRelocTbl(prelocs, npRels, __th_18)
 		__th_20 := xaObjCoffPushDwBodies(dsecs, dwLays, __th_19)
@@ -1262,7 +1262,7 @@ func xaObjCoffPushDwBodies(dsecs any, lays any, acc any) any {
 		ds := alHead(dsecs)
 		l := alHead(lays)
 		__th_1 := acc
-		__th_2 := xaObjElfPushZeros(nth(4, l), __th_1)
+		__th_2 := xaGcdZeros(nth(4, l), __th_1)
 		__th_3 := xaObjCoffPushPayloadPatched(nth(1, ds), nth(2, ds), __th_2)
 		__th_4 := xaObjCoffPushRelocTbl(nth(3, ds), nth(3, l), __th_3)
 		return xaObjCoffPushDwBodies(alTail(dsecs), alTail(lays), __th_4)
@@ -2661,15 +2661,6 @@ func xaBeLeafUtDagEval(insts any, i any, n any, seen any, rx any, xlo any, xhi a
 	}
 }
 
-// local
-func xaBeLeafUtMarkSet(ks any, m any) any {
-	if (ks == nil) {
-		return m
-	} else {
-		return xaBeLeafUtMarkSet(alTail(ks), alPut(m, alHead(ks), true))
-	}
-}
-
 // Rule 6a: scan `l.select` pairs in block `insts[i..n-1]` for window-clamped linear DAGs.
 // local
 func xaBeLeafUtTryClampArm(c2 any, wt2 any, s1Var any, insts any, n any, bdef any, fdef any, pAl any, uc any, aok any) any {
@@ -2718,7 +2709,7 @@ func xaBeLeafUtTryClampEv(b2 any, c1 any, wt1 any, evOp any, insts any, n any, b
 					iuc := xaBeLeafUtDagIuc(ord, bdef, seen, alPut(map[any]any{}, ev, 1))
 					if (alTruthy(xaBeLeafUtDagClosedP(ord, uc, iuc)) &&
 						alTruthy(xaBeLeafUtDagEval(insts, 0, n, seen, rx, lo, hi, fdef, pAl, map[any]any{}))) {
-						return xaBeLeafUtMarkSet(ord, aok)
+						return xaObjX64StrSet(ord, aok)
 					} else {
 						return aok
 					}
@@ -3526,7 +3517,6 @@ func xaBeLeafUtRwBlks(ord any, idx any, blks any, bodyBid any, nfps any, alInsts
 	}
 }
 
-// local
 func xaBeLeafUtAlMap(aliases any, m any) any {
 	if (aliases == nil) {
 		return m
@@ -3604,7 +3594,6 @@ func xaBeLeafUntagAir(fn any, params any, retTy any) any {
 }
 
 // Build parameter-name set `pm` (`name -> t`) for an untagged `i64` leaf.
-// local
 func xaBeLeafNnzPmap(fps any, m any) any {
 	if (fps == nil) {
 		return m
@@ -3626,7 +3615,6 @@ func xaBeLeafNnzAllPsP(fps any, nn any) any {
 }
 
 // True when every root name in `rks` belongs to entry parameter map `pm` (rejects non-param `select`/`fxxor`/imm leaves).
-// local
 func xaBeLeafNnzRootsInPmP(rks any, pm any) any {
 	if (rks == nil) {
 		return true

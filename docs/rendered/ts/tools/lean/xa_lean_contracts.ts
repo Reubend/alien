@@ -1245,17 +1245,19 @@ export function xalContractTermCore(expr: unknown, vt: unknown, tsigs: unknown, 
     const aop = xalTypedArithOp(hd);
     const fxop = xalFxBinIntFn(hd);
     const cop = xalContractCmpPropOp(hd);
+    const fxOk = al_bool((!((vt.get(19n) ?? null) === null)));
+    const vt_2 = (al_truthy(fxOk) ? mapDel(vt, 19n) : vt);
     const vmap = xalTenvVmap(tenv);
     const sop = xalTenvSop(tenv);
     const smap = xalTenvSmap(tenv);
     const dmap = xalTenvDmap(tenv);
     if ((!(aop === null))) {
       if ((al_equal(aop, "Int.fdiv") || al_equal(aop, "Int.fmod"))) {
-        if (((!(len_2 === 2n)) || (!(al_truthy(xalDivDivisorSafeP(nth(1n, args), vt, null)))))) {
+        if (((!(len_2 === 2n)) || (!(al_truthy(xalDivDivisorSafeP(nth(1n, args), vt_2, null)))))) {
           return null;
         } else {
           return xalLetOkNil(
-            (ir(xalIntArgsContract(args, vt, tsigs, tenv, null, null)))(),
+            (ir(xalIntArgsContract(args, vt_2, tsigs, tenv, null, null)))(),
             cons(xalIntArithKind(head(ir)), xalIntArithTerm(aop, head(ir), tail(ir)))
           );
         }
@@ -1268,7 +1270,7 @@ export function xalContractTermCore(expr: unknown, vt: unknown, tsigs: unknown, 
           return null;
         }
       } else if ((len_2 === 1n)) {
-        const r = xalContractTerm(head(args), vt, tsigs, tenv, sym("int"));
+        const r = xalContractTerm(head(args), vt_2, tsigs, tenv, sym("int"));
         if (((r === null) || (!(al_truthy(xalnTagP(r, sym("int"))) || al_truthy(xalUtdIntP(head(r))))))) {
           return null;
         } else if (al_equal(aop, "-")) {
@@ -1278,57 +1280,60 @@ export function xalContractTermCore(expr: unknown, vt: unknown, tsigs: unknown, 
         }
       } else {
         return xalLetOkNil(
-          (ir(xalIntArgsContract(args, vt, tsigs, tenv, null, null)))(),
+          (ir(xalIntArgsContract(args, vt_2, tsigs, tenv, null, null)))(),
           cons(xalIntArithKind(head(ir)), xalIntArithTerm(aop, head(ir), tail(ir)))
         );
       }
     } else if ((!(fxop === null))) {
-      if ((!(al_truthy(xalFix61ExprListP(args, vt))))) {
+      if (((!al_truthy(fxOk)) && (!(al_truthy(xalFix61ExprListP(args, vt_2)))))) {
         return null;
-      } else if ((al_eq(hd, sym("fx-")) && (len_2 === 1n))) {
-        const r = xalContractTerm(head(args), vt, tsigs, tenv, sym("int"));
-        if (((r === null) || (!(al_truthy(xalnTagP(r, sym("int"))))))) {
-          return null;
-        } else {
-          return cons(sym("int"), ("(aFxSubInt 0 " + tail(r) + ")"));
-        }
-      } else if (((al_eq(hd, sym("fx+")) || al_eq(hd, sym("fx*"))) && (len_2 === 1n))) {
-        const r = xalContractTerm(head(args), vt, tsigs, tenv, sym("int"));
-        if (((r === null) || (!(al_truthy(xalnTagP(r, sym("int"))))))) {
-          return null;
-        } else {
-          return cons(sym("int"), ("(aFxWrap " + tail(r) + ")"));
-        }
-      } else if (al_truthy(xalFxDivOpP(hd))) {
-        if (((!(len_2 === 2n)) || (!(al_truthy(xalDivDivisorSafeP(nth(1n, args), vt, true)))))) {
-          return null;
-        } else {
+      } else {
+        const vtFx = mapPut(vt_2, 19n, true);
+        if ((al_eq(hd, sym("fx-")) && (len_2 === 1n))) {
+          const r = xalContractTerm(head(args), vtFx, tsigs, tenv, sym("int"));
+          if (((r === null) || (!(al_truthy(xalnTagP(r, sym("int"))))))) {
+            return null;
+          } else {
+            return cons(sym("int"), ("(aFxSubInt 0 " + tail(r) + ")"));
+          }
+        } else if (((al_eq(hd, sym("fx+")) || al_eq(hd, sym("fx*"))) && (len_2 === 1n))) {
+          const r = xalContractTerm(head(args), vtFx, tsigs, tenv, sym("int"));
+          if (((r === null) || (!(al_truthy(xalnTagP(r, sym("int"))))))) {
+            return null;
+          } else {
+            return cons(sym("int"), ("(aFxWrap " + tail(r) + ")"));
+          }
+        } else if (al_truthy(xalFxDivOpP(hd))) {
+          if (((!(len_2 === 2n)) || (!(al_truthy(xalDivDivisorSafeP(nth(1n, args), vt_2, true)))))) {
+            return null;
+          } else {
+            return xalLetOkNil(
+              (rs(xalContractTermList(args, vtFx, tsigs, tenv, sym("int"), null)))(),
+              cons(sym("int"), xalFoldLeft(fxop, tail(rs), head(rs)))
+            );
+          }
+        } else if (al_truthy((al_truthy(xalIntBinOnlyOpP(hd)) ? al_bool((len_2 === 2n)) : al_bool((len_2 >= 2n))))) {
           return xalLetOkNil(
-            (rs(xalContractTermList(args, vt, tsigs, tenv, sym("int"), null)))(),
+            (rs(xalContractTermList(args, vtFx, tsigs, tenv, sym("int"), null)))(),
             cons(sym("int"), xalFoldLeft(fxop, tail(rs), head(rs)))
           );
+        } else {
+          return null;
         }
-      } else if (al_truthy((al_truthy(xalIntBinOnlyOpP(hd)) ? al_bool((len_2 === 2n)) : al_bool((len_2 >= 2n))))) {
-        return xalLetOkNil(
-          (rs(xalContractTermList(args, vt, tsigs, tenv, sym("int"), null)))(),
-          cons(sym("int"), xalFoldLeft(fxop, tail(rs), head(rs)))
-        );
-      } else {
-        return null;
       }
     } else if ((!(cop === null))) {
-      const p = xalContractProp(expr, vt, tsigs, tenv);
+      const p = xalContractProp(expr, vt_2, tsigs, tenv);
       if ((p === null)) {
         return null;
       } else {
         return cons(sym("bool"), ("(decide (" + p + "))"));
       }
     } else if ((al_eq(hd, sym("and")) || al_eq(hd, sym("or")) || al_eq(hd, sym("not")))) {
-      const p = xalContractProp(expr, vt, tsigs, tenv);
+      const p = xalContractProp(expr, vt_2, tsigs, tenv);
       const ko = (
         al_eq(hd, sym("not"))
           ? cons(true, [sym("bool")])
-          : xalContractBoolOperands(args, vt, tsigs, tenv, null)
+          : xalContractBoolOperands(args, vt_2, tsigs, tenv, null)
       );
       if (((p === null) || (head(ko) === null))) {
         return null;
@@ -1336,7 +1341,7 @@ export function xalContractTermCore(expr: unknown, vt: unknown, tsigs: unknown, 
         return cons((al_eq(hd, sym("not")) ? sym("bool") : xalAndorKind(hd, tail(ko))), ("(decide (" + p + "))"));
       }
     } else {
-      return xalContractTermI64Vectors(hd, args, len_2, vt, tsigs, tenv, expectedK, vmap, sop, smap, dmap);
+      return xalContractTermI64Vectors(hd, args, len_2, vt_2, tsigs, tenv, expectedK, vmap, sop, smap, dmap);
     }
   }
 }

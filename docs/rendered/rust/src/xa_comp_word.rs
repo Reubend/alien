@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 183 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 177 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1532,15 +1532,6 @@ pub fn xa_air_h2l_word_emit_mulhi(a_op: Val, b_op: Val, a_fix: Val, b_fix: Val, 
     )
 }
 
-/// Continue in a fresh block when the `b1` comparison `cmp` holds, else branch to `fail`.
-pub fn xa_air_h2l_word_guard(cmp: Val, args: Val, fail: Val, src: Val, st: Val) -> Val {
-    let test = xa_air_h2l_emit_fresh("b1", cmp, args, st);
-    let next = xa_air_h2l_fresh_blk(tail(test));
-    let __th_1 = tail(next);
-    let __th_2 = xa_air_h2l_close_blk(xa_air_h2l_br_term(head(test), head(next), None, fail, None, src), __th_1);
-    xa_air_h2l_open_blk(head(next), None, None, __th_2)
-}
-
 /// In-place ownership guard of the inline FBIP fast paths for a tagged heap object `v-op` (a string builder; the
 /// packed-vector setters emit the same probe): `rt_w1d_vec_writable` on its base address, the nursery or current
 /// arena, or old space outside arenas and the sandbox, exactly the test the runtime FBIP routines and
@@ -1561,7 +1552,13 @@ pub fn xa_air_h2l_word_owner_guard(v_op: Val, fail: Val, src: Val, st: Val) -> V
         vec![vec![sym("imm-sym"), "rt_w1d_vec_writable"], vec![sym("var"), head(obj)]],
         tail(obj)
     );
-    xa_air_h2l_word_guard("l.ne", vec![vec![sym("var"), head(own)], vec![sym("imm-i"), 0]], fail, src, tail(own))
+    xa_air_h2l_guard(
+        "l.ne",
+        vec![vec![sym("var"), head(own)], vec![sym("imm-i"), 0]],
+        fail,
+        src,
+        tail(own)
+    )
 }
 
 /// Store the low `k` bytes of raw word `raw` at the builder's length `n`: one exact-width store for 2, 4 or 8 bytes,
@@ -1621,7 +1618,13 @@ pub fn xa_air_h2l_word_emit_push(args: Val, k: Val, kf: Val, float_2: Val, ksb: 
         vec![vec![sym("imm-type"), "i64"], vec![sym("imm-sym"), "sandbox"]],
         tail(xr)
     );
-    let s0 = xa_air_h2l_word_guard("l.ne", vec![vec![sym("var"), head(sbm)], vec![sym("imm-i"), 2]], fail, src, tail(sbm));
+    let s0 = xa_air_h2l_guard(
+        "l.ne",
+        vec![vec![sym("var"), head(sbm)], vec![sym("imm-i"), 2]],
+        fail,
+        src,
+        tail(sbm)
+    );
     let s1 = (if al_truthy(&(ksb)) { s0 } else { xa_air_h2l_emit_subtag_guard(sb_op, 208, fail, src, s0) });
     let s3 = xa_air_h2l_word_owner_guard(sb_op, fail, src, s1);
     let nr = xa_air_h2l_emit_fresh(
@@ -1642,7 +1645,13 @@ pub fn xa_air_h2l_word_emit_push(args: Val, k: Val, kf: Val, float_2: Val, ksb: 
         vec![vec![sym("var"), head(nr)], vec![sym("imm-i"), (if (k == 7) { 8 } else { k })]],
         tail(capr)
     );
-    let s4 = xa_air_h2l_word_guard("l.ule", vec![vec![sym("var"), head(endr)], vec![sym("var"), head(capr)]], fail, src, tail(endr));
+    let s4 = xa_air_h2l_guard(
+        "l.ule",
+        vec![vec![sym("var"), head(endr)], vec![sym("var"), head(capr)]],
+        fail,
+        src,
+        tail(endr)
+    );
     let rw = if (!u64v.is_none()) {
         cons(vec![sym("var"), u64v], s4)
     } else {
@@ -1879,10 +1888,22 @@ pub fn xa_air_h2l_word_str_guards(s_op: Val, idx_op: Val, known_str: Val, idx_kn
 pub fn xa_air_h2l_word_fix_check(ty: Val, raw: Val, sh: Val, sblk: Val, src: Val, st: Val) -> Val {
     if (ty == "i64s") {
         let back = xa_air_h2l_emit_fresh("i64", "l.sar", vec![vec![sym("var"), sh], vec![sym("imm-i"), 3]], st);
-        xa_air_h2l_word_guard("l.eq", vec![vec![sym("var"), head(back)], vec![sym("var"), raw]], sblk, src, tail(back))
+        xa_air_h2l_guard(
+            "l.eq",
+            vec![vec![sym("var"), head(back)], vec![sym("var"), raw]],
+            sblk,
+            src,
+            tail(back)
+        )
     } else if (ty == "u64") {
         let top = xa_air_h2l_emit_fresh("i64", "l.shr", vec![vec![sym("var"), raw], vec![sym("imm-i"), 60]], st);
-        xa_air_h2l_word_guard("l.eq", vec![vec![sym("var"), head(top)], vec![sym("imm-i"), 0]], sblk, src, tail(top))
+        xa_air_h2l_guard(
+            "l.eq",
+            vec![vec![sym("var"), head(top)], vec![sym("imm-i"), 0]],
+            sblk,
+            src,
+            tail(top)
+        )
     } else {
         st
     }
@@ -2358,14 +2379,26 @@ pub fn xa_air_h2l_word_b2f_p(cname: Val, args: Val, valtbl: Val) -> Val {
 /// branches to `sblk`. Returns `(f64-var . state)`.
 pub fn xa_air_h2l_word_b2f_big(x_op: Val, w: Val, sblk: Val, src: Val, st: Val) -> Val {
     let tg = xa_air_h2l_emit_fresh("i64", "l.and", vec![vec![sym("var"), w], vec![sym("imm-i"), 7]], st);
-    let st1 = xa_air_h2l_word_guard("l.eq", vec![vec![sym("var"), head(tg)], vec![sym("imm-i"), 6]], sblk, src, tail(tg));
+    let st1 = xa_air_h2l_guard(
+        "l.eq",
+        vec![vec![sym("var"), head(tg)], vec![sym("imm-i"), 6]],
+        sblk,
+        src,
+        tail(tg)
+    );
     let nl = xa_air_h2l_emit_fresh(
         "i64",
         "l.load",
         vec![vec![sym("imm-type"), "i64"], x_op, vec![sym("imm-i"), 10]],
         st1
     );
-    let st2 = xa_air_h2l_word_guard("l.eq", vec![vec![sym("var"), head(nl)], vec![sym("imm-i"), 2]], sblk, src, tail(nl));
+    let st2 = xa_air_h2l_guard(
+        "l.eq",
+        vec![vec![sym("var"), head(nl)], vec![sym("imm-i"), 2]],
+        sblk,
+        src,
+        tail(nl)
+    );
     let sg = xa_air_h2l_emit_fresh(
         "i64",
         "l.load",
@@ -2378,7 +2411,13 @@ pub fn xa_air_h2l_word_b2f_big(x_op: Val, w: Val, sblk: Val, src: Val, st: Val) 
         vec![vec![sym("var"), head(sg)], vec![sym("imm-i"), 63]],
         tail(sg)
     );
-    let st3 = xa_air_h2l_word_guard("l.eq", vec![vec![sym("var"), head(sh)], vec![sym("imm-i"), 0]], sblk, src, tail(sh));
+    let st3 = xa_air_h2l_guard(
+        "l.eq",
+        vec![vec![sym("var"), head(sh)], vec![sym("imm-i"), 0]],
+        sblk,
+        src,
+        tail(sh)
+    );
     let lr = xa_air_h2l_emit_fresh(
         "i64",
         "l.load",
@@ -2440,7 +2479,13 @@ pub fn xa_air_h2l_word_emit_b2f(x_op: Val, kf: Val, dst: Val, facts: Val, attrs:
                 )
             }
         };
-        let st1 = xa_air_h2l_word_guard("l.eq", vec![vec![sym("var"), head(tr)], vec![sym("imm-i"), 0]], bblk, src, tail(tr));
+        let st1 = xa_air_h2l_guard(
+            "l.eq",
+            vec![vec![sym("var"), head(tr)], vec![sym("imm-i"), 0]],
+            bblk,
+            src,
+            tail(tr)
+        );
         let rr = xa_air_h2l_emit_fresh("i64", "l.sar", vec![vec![sym("var"), head(wr)], vec![sym("imm-i"), 3]], st1);
         let fr = xa_air_h2l_emit_fresh(
             "f64",
@@ -2541,7 +2586,13 @@ pub fn xa_air_h2l_word_emit_bitop(cname: Val, x_op: Val, kf: Val, dst: Val, st: 
             vec![vec![sym("var"), head(wr)], vec![sym("imm-i"), 7]],
             tail(wr)
         );
-        let st1 = xa_air_h2l_word_guard("l.eq", vec![vec![sym("var"), head(tg)], vec![sym("imm-i"), 0]], sblk, src, tail(tg));
+        let st1 = xa_air_h2l_guard(
+            "l.eq",
+            vec![vec![sym("var"), head(tg)], vec![sym("imm-i"), 0]],
+            sblk,
+            src,
+            tail(tg)
+        );
         let ur = xa_air_h2l_emit_fresh("i64", "l.sar", vec![vec![sym("var"), head(wr)], vec![sym("imm-i"), 3]], st1);
         let br = xa_air_h2l_emit_fresh("i64", lop, vec![vec![sym("var"), head(ur)]], tail(ur));
         let sr = xa_air_h2l_emit_fresh(
@@ -2979,7 +3030,13 @@ pub fn xa_air_h2l_word_emit_u8set(width: Val, args: Val, known_v: Val, known_i: 
         vec![vec![sym("imm-type"), "i64"], vec![sym("imm-sym"), "sandbox"]],
         tail(join)
     );
-    let s0 = xa_air_h2l_word_guard("l.ne", vec![vec![sym("var"), head(sbm)], vec![sym("imm-i"), 2]], fail, src, tail(sbm));
+    let s0 = xa_air_h2l_guard(
+        "l.ne",
+        vec![vec![sym("var"), head(sbm)], vec![sym("imm-i"), 2]],
+        fail,
+        src,
+        tail(sbm)
+    );
     let s1 = (if al_truthy(&(known_v)) { s0 } else { xa_air_h2l_emit_subtag_guard(v, 248, fail, src, s0) });
     let s3 = xa_air_h2l_word_owner_guard(v, fail, src, s1);
     let s4 = if (al_truthy(&(has_ck)) || al_truthy(&(known_i))) {
@@ -2996,7 +3053,13 @@ pub fn xa_air_h2l_word_emit_u8set(width: Val, args: Val, known_v: Val, known_i: 
     let br = if al_truthy(&(has_ck)) {
         cons(
             None,
-            xa_air_h2l_word_guard("l.ult", vec![vec![sym("imm-i"), (const_k + (width - 1))], vec![sym("var"), head(lenr)]], fail, src, tail(lenr))
+            xa_air_h2l_guard(
+                "l.ult",
+                vec![vec![sym("imm-i"), (const_k + (width - 1))], vec![sym("var"), head(lenr)]],
+                fail,
+                src,
+                tail(lenr)
+            )
         )
     } else {
         {
@@ -3007,7 +3070,13 @@ pub fn xa_air_h2l_word_emit_u8set(width: Val, args: Val, known_v: Val, known_i: 
                 vec![vec![sym("var"), head(iw)], vec![sym("imm-i"), 3]],
                 tail(iw)
             );
-            let sb1 = xa_air_h2l_word_guard("l.ule", vec![vec![sym("imm-i"), (width - 1)], vec![sym("var"), head(lenr)]], fail, src, tail(ui));
+            let sb1 = xa_air_h2l_guard(
+                "l.ule",
+                vec![vec![sym("imm-i"), (width - 1)], vec![sym("var"), head(lenr)]],
+                fail,
+                src,
+                tail(ui)
+            );
             let lim = xa_air_h2l_emit_fresh(
                 "i64",
                 "l.sub",
@@ -3016,7 +3085,13 @@ pub fn xa_air_h2l_word_emit_u8set(width: Val, args: Val, known_v: Val, known_i: 
             );
             cons(
                 vec![sym("var"), head(ui)],
-                xa_air_h2l_word_guard("l.ult", vec![vec![sym("var"), head(ui)], vec![sym("var"), head(lim)]], fail, src, tail(lim))
+                xa_air_h2l_guard(
+                    "l.ult",
+                    vec![vec![sym("var"), head(ui)], vec![sym("var"), head(lim)]],
+                    fail,
+                    src,
+                    tail(lim)
+                )
             )
         }
     };
@@ -3612,16 +3687,7 @@ pub fn xa_word_u64_peel_add_is(insts: Val, i: Val, n: Val, sfx: Val, vmap: Val) 
     if (i >= n) {
         vmap
     } else {
-        xa_word_u64_peel_add_is(insts, al_wrap((i + 1)), n, sfx, xa_word_u64_peel_add_ds(xa_air_inst_dsts(al_vec_ref(insts, i)), sfx, vmap))
-    }
-}
-
-/// Add renamed destinations `ds` to `vmap`.
-pub fn xa_word_u64_peel_add_ds(ds: Val, sfx: Val, vmap: Val) -> Val {
-    if ds.is_none() {
-        vmap
-    } else {
-        xa_word_u64_peel_add_ds(tail(ds), sfx, xa_sb_put(nth(0, head(ds)), concat(nth(0, head(ds)), sfx), vmap))
+        xa_word_u64_peel_add_is(insts, al_wrap((i + 1)), n, sfx, xa_word_u64_peel_add_ps(xa_air_inst_dsts(al_vec_ref(insts, i)), sfx, vmap))
     }
 }
 
@@ -3714,15 +3780,6 @@ pub fn xa_word_u64_peel_ps(ps: Val, vmap: Val, acc: Val) -> Val {
     }
 }
 
-/// Convert an instruction vector `v[i..n-1]` into a plain list for `xa-air-l-build-blks-loop`.
-pub fn xa_word_u64_vec_to_list(v: Val, i: Val, n: Val, acc: Val) -> Val {
-    if (i >= n) {
-        reverse(acc)
-    } else {
-        xa_word_u64_vec_to_list(v, al_wrap((i + 1)), n, cons(al_vec_ref(v, i), acc))
-    }
-}
-
 /// Clone instruction vector `insts[i..n-1]` through `bmap` and `vmap`, returning an instruction list.
 pub fn xa_word_u64_peel_is(insts: Val, i: Val, n: Val, bmap: Val, vmap: Val, acc: Val) -> Val {
     if (i >= n) {
@@ -3750,17 +3807,6 @@ pub fn xa_word_u64_peel_ds(ds: Val, vmap: Val, acc: Val) -> Val {
     }
 }
 
-/// Drop `"loop-header"` from an attribute list when peeling block 0 into an entry preheader.
-pub fn xa_word_u64_drop_lh(attrs: Val, acc: Val) -> Val {
-    if attrs.is_none() {
-        reverse(acc)
-    } else if (head(attrs).to_string() == "loop-header") {
-        xa_word_u64_drop_lh(tail(attrs), acc)
-    } else {
-        xa_word_u64_drop_lh(tail(attrs), cons(head(attrs), acc))
-    }
-}
-
 /// Rewrite blocks `b..nb-1` for iteration 0 (redirecting `e-name` edges to cloned loop header), returning raw block list.
 pub fn xa_word_u64_peel_orig(blocks: Val, b: Val, nb: Val, bmap: Val, e_name: Val, acc: Val) -> Val {
     if (b >= nb) {
@@ -3779,7 +3825,7 @@ pub fn xa_word_u64_peel_orig(blocks: Val, b: Val, nb: Val, bmap: Val, e_name: Va
             )
         };
         let ats = if (xa_air_blk_name(blk) == e_name) {
-            xa_word_u64_drop_lh(xa_air_blk_attrs(blk), None)
+            xa_air_opt_loop_no_lh(xa_air_blk_attrs(blk), None)
         } else {
             xa_air_blk_attrs(blk)
         };
@@ -3787,7 +3833,7 @@ pub fn xa_word_u64_peel_orig(blocks: Val, b: Val, nb: Val, bmap: Val, e_name: Va
             vec![
                 xa_air_blk_name(blk),
                 xa_air_blk_params(blk),
-                xa_word_u64_vec_to_list(xa_air_blk_insts(blk), 0, xa_air_blk_insts(blk).len(), None),
+                xa_air_w13b_vec_to_list(xa_air_blk_insts(blk), 0, xa_air_blk_insts(blk).len(), None),
                 ntm,
                 ats
             ],
@@ -3890,7 +3936,7 @@ pub fn xa_word_u64_peel_entry(fn_: Val, dkmap: Val) -> Val {
                         vec![
                             xa_air_blk_name(b0),
                             xa_air_blk_params(b0),
-                            xa_word_u64_vec_to_list(xa_air_blk_insts(b0), 0, xa_air_blk_insts(b0).len(), None),
+                            xa_air_w13b_vec_to_list(xa_air_blk_insts(b0), 0, xa_air_blk_insts(b0).len(), None),
                             xa_air_blk_term(b0),
                             xa_air_blk_attrs(b0)
                         ],
@@ -3928,7 +3974,7 @@ pub fn xa_word_u64_prod_kind(ins: Val, subst: Val, kmap: Val, valtbl: Val) -> Va
         pairp(dsts) &&
         tail(dsts).is_none() &&
         al_truthy(&({
-            let ty = xa_air_v_dst_type(head(dsts));
+            let ty = xa_air_v_param_type(head(dsts));
             (ty.is_none() || (ty == "val"))
         })) &&
         (xa_air_v_get_attr(xa_air_inst_attrs(ins), "cap")).is_none())) {
@@ -4498,7 +4544,7 @@ pub fn xa_word_u64_scan_elide_is(insts: Val, i: Val, n: Val, b: Val, valtbl: Val
 /// candidate also stays boxed (empty `ercs` to `fp-mat-bad`).
 pub fn xa_word_u64_ev_bad(us: Val, mat: Val, r1: Val, blocks: Val, nb: Val, blkidx: Val, bpm: Val, er: Val, subst: Val, cands: Val, pdef: Val, bad: Val) -> Val {
     let es = xa_air_h2l_fp_edges(blocks, 0, nb, subst, None);
-    let ncap = xa_air_h2l_fp_set_add(map_keys(pdef), xa_air_h2l_fp_set_add(map_keys(cands), HashMap::new()));
+    let ncap = xa_air_l_rcc_name_set(map_keys(pdef), xa_air_l_rcc_name_set(map_keys(cands), HashMap::new()));
     let cb = xa_air_h2l_fp_cand_blks(
         blocks,
         0,
@@ -4569,7 +4615,7 @@ pub fn xa_word_u64_init(blocks: Val, nb: Val, blkidx: Val, escan: Val, kmap: Val
                 let ur = xa_word_u64_scan_puses(blocks, 0, nb, subst, valtbl, uc1, kmap, bpm, er, HashMap::new(), HashMap::new(), HashMap::new(), HashMap::new(), HashMap::new());
                 let mat = nth(3, ur);
                 let r1 = nth(4, ur);
-                let us = map_keys(xa_air_h2l_fp_set_add(map_keys(r1), xa_air_h2l_fp_set_add(map_keys(mat), HashMap::new())));
+                let us = map_keys(xa_air_l_rcc_name_set(map_keys(r1), xa_air_l_rcc_name_set(map_keys(mat), HashMap::new())));
                 let bm = if us.is_none() {
                     cons(nth(0, ur), HashMap::new())
                 } else {
@@ -5142,29 +5188,6 @@ fn xa_word_l_addc_key(add_p: Val, a0: Val, a1: Val) -> Val {
     }
 }
 
-/// True when `vn` is referenced by any instruction operand in `insts[i..hi)`.
-// local
-fn xa_word_l_var_used_in_p(insts: Vec<Val>, i: i64, hi: i64, vn: Val) -> Val {
-    if (i >= hi) {
-        None
-    } else if al_truthy(&(xa_word_l_ops_has_var_p(xa_air_inst_args(al_vec_ref(insts, i)), vn))) {
-        true
-    } else {
-        xa_word_l_var_used_in_p(insts, al_wrap((i + 1)), hi, vn)
-    }
-}
-
-/// True when operand list `ops` contains `(var vn)`.
-pub fn xa_word_l_ops_has_var_p(ops: Val, vn: Val) -> Val {
-    if ops.is_none() {
-        None
-    } else if (al_eq(xa_air_v_op_tag(head(ops)), sym("var")) && (xa_air_v_op_arg1(head(ops)) == vn)) {
-        true
-    } else {
-        xa_word_l_ops_has_var_p(tail(ops), vn)
-    }
-}
-
 /// Zero-alloc scan: true when block vector contains any `l.add.c` or `l.sub.c` instruction.
 // local
 fn xa_word_l_has_addc_insts_p(insts: Vec<Val>, i: i64, n: i64) -> Val {
@@ -5209,7 +5232,7 @@ fn xa_word_l_cse_addc_scan(insts: Vec<Val>, i: i64, n: i64, add_m: Val, avail_m:
         if (((op == "l.add") || (op == "l.sub")) &&
             pairp(dsts) &&
             tail(dsts).is_none() &&
-            (xa_air_v_dst_type(head(dsts)).to_string() == "i64") &&
+            (xa_air_v_param_type(head(dsts)).to_string() == "i64") &&
             xa_air_inst_facts(ins).is_none() &&
             (xa_list_len(args) == 2)) {
             let dn = xa_air_v_dst_name(head(dsts));
@@ -5226,7 +5249,7 @@ fn xa_word_l_cse_addc_scan(insts: Vec<Val>, i: i64, n: i64, add_m: Val, avail_m:
             pairp(dsts) &&
             pairp(tail(dsts)) &&
             tail(tail(dsts)).is_none() &&
-            ((xa_air_v_dst_type(nth(0, dsts))).to_string() == "i64") &&
+            ((xa_air_v_param_type(nth(0, dsts))).to_string() == "i64") &&
             (xa_list_len(args) == 2)) {
             let s2 = xa_air_v_dst_name(nth(0, dsts));
             let k = xa_word_l_addc_key((op == "l.add.c"), nth(0, args), nth(1, args));
@@ -5237,7 +5260,7 @@ fn xa_word_l_cse_addc_scan(insts: Vec<Val>, i: i64, n: i64, add_m: Val, avail_m:
                 let j = head(prev);
                 let s1 = tail(prev);
                 let add1 = map_del(add_m, k);
-                if (!(al_truthy(&(xa_word_l_var_used_in_p(insts, al_wrap((j + 1)), i, s1))))) {
+                if (!(al_truthy(&(xa_air_opt_l_fabs_insts_has_p(insts, al_wrap((j + 1)), i, s1))))) {
                     xa_word_l_cse_addc_scan(insts, al_wrap((i + 1)), n, add1, map_put(avail_m, k, s2), map_put(drop_m, j, true), repl_m, map_put(subst, s1, vec![sym("var"), s2]), true)
                 } else {
                     let moved = xa_air_mk_inst(

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 228 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 220 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -179,64 +179,6 @@ func alPut(m any, k, v any) any {
 }
 func alHas(m any, k any) bool { if mp, ok := m.(map[any]any); ok { _, ok := mp[k]; return ok }; panic("map-has: expected map") }
 
-// Transitive operand lookup in `sub-m` (prevents multi-hop chains to deleted SSA defs).
-// local
-func xaAirR5ResolveSub(op any, subM any, fuel int64) any {
-	if ((fuel <= 0) || (!(alEq(xaAirVOpTag(op), alSym("var"))))) {
-		return op
-	} else {
-		v := xaAirVOpArg1(op)
-		if alHas(subM, v) {
-			return xaAirR5ResolveSub(alGet(subM, v), subM, alWrap((fuel - 1)))
-		} else {
-			return op
-		}
-	}
-}
-
-// Apply `sub-m` across all instructions and terminators of `blocks`.
-func xaAirR5SubBlks(blocks []any, b int64, nb int64, subM any, acc any) any {
-	if (b >= nb) {
-		return xaAirListToVec(reverse(acc))
-	} else {
-		blk := alVecRef(blocks, b)
-		tm := xaAirBlkTerm(blk)
-		iv1 := xaAirR2rlSubInsts(xaAirBlkInsts(blk), subM)
-		tm1 := func() any {
-			if (tm == nil) {
-				return nil
-			} else {
-				return xaAirMkTerm(
-					xaAirTermOp(tm),
-					xaAirOptSubstOps(xaAirTermArgs(tm), subM, nil),
-					xaAirTermSrc(tm),
-					xaAirTermAttrs(tm),
-				)
-			}
-		}()
-		return xaAirR5SubBlks(
-			blocks,
-			alWrap((b + 1)),
-			nb,
-			subM,
-			alCons(xaAirMkBlk(b, xaAirBlkName(blk), xaAirBlkParams(blk), iv1, tm1, xaAirBlkAttrs(blk)), acc),
-		)
-	}
-}
-
-// local
-func xaAirR5caI32OpP(o any, i32vM any) any {
-	tg := xaAirVOpTag(o)
-	if alEq(tg, alSym("var")) {
-		return alHas(i32vM, xaAirVOpArg1(o))
-	} else if alEq(tg, alSym("imm-i")) {
-		k := xaAirVOpArg1(o)
-		return alAnd(xaAirS3FixnumP(k), func() any { return ((k >= -2147483648) && (k <= 2147483647)) })
-	} else {
-		return nil
-	}
-}
-
 // local
 func xaAirR5caI32fixP(fs any) any {
 	rg := xaAirOptBwRangeFact(fs)
@@ -271,7 +213,7 @@ func xaAirR5caScanIv(vt any, iv []any, i int64, n int64, sxM any, trM any, acM a
 		ins := alVecRef(iv, i)
 		op := alStr(xaAirInstOp(ins))
 		as := xaAirInstArgs(ins)
-		d := xaAirR4OneDst(ins)
+		d := xaAirSroaDst1(ins)
 		if (d == nil) {
 			return xaAirR5caScanIv(vt, iv, alWrap((i + 1)), n, sxM, trM, acM, i32vM, vb32M)
 		} else {
@@ -303,9 +245,9 @@ func xaAirR5caScanIv(vt any, iv []any, i int64, n int64, sxM any, trM any, acM a
 									(xaListLen(as) == 3),
 									func() any {
 										return alAnd(
-											xaAirR5caI32OpP(nth(1, as), i32vM),
+											xaAirR3icOpOkP(nth(1, as), i32vM),
 											func() any {
-												return xaAirR5caI32OpP(nth(2, as), i32vM)
+												return xaAirR3icOpOkP(nth(2, as), i32vM)
 											},
 										)
 									},
@@ -359,7 +301,7 @@ func xaAirR5caScanIv(vt any, iv []any, i int64, n int64, sxM any, trM any, acM a
 			ac1 := func() any {
 				if (alEqual(op, "l.add") &&
 					(xaListLen(as) == 2) &&
-					alEqual(alStr(xaAirVDstType(alHead(xaAirInstDsts(ins)))), "i64")) {
+					alEqual(alStr(xaAirVParamType(alHead(xaAirInstDsts(ins)))), "i64")) {
 					p0 := nth(0, as)
 					p1 := nth(1, as)
 					if (alEq(xaAirVOpTag(p0), alSym("var")) &&
@@ -430,7 +372,7 @@ func xaAirR5caAddcByBase(iv []any, i int64, n int64, m any) any {
 		ins := alVecRef(iv, i)
 		op := alStr(xaAirInstOp(ins))
 		as := xaAirInstArgs(ins)
-		d := xaAirR4OneDst(ins)
+		d := xaAirSroaDst1(ins)
 		if ((!(d == nil)) && alEqual(op, "l.add") && (xaListLen(as) == 2)) {
 			p0 := nth(0, as)
 			p1 := nth(1, as)
@@ -465,42 +407,17 @@ func xaAirR5caAddcByBase(iv []any, i int64, n int64, m any) any {
 	}
 }
 
-// local
-func xaAirR5caDbPs(ps any, b int64, m any) any {
-	if (ps == nil) {
-		return m
-	} else {
-		return xaAirR5caDbPs(alTail(ps), b, alPut(m, xaAirVParamName(alHead(ps)), b))
-	}
-}
-
 func xaAirR5caDefBlks(blks []any, b int64, nb int64, m any) any {
 	if (b >= nb) {
 		return m
 	} else {
 		blk := alVecRef(blks, b)
-		m1 := xaAirR5caDbPs(xaAirBlkParams(blk), b, m)
+		m1 := xaAirR4spDbParams(xaAirBlkParams(blk), b, m)
 		return xaAirR5caDefBlks(
 			blks,
 			alWrap((b + 1)),
 			nb,
-			xaAirR5caDbIv(xaAirBlkInsts(blk), 0, alLen(xaAirBlkInsts(blk)), b, m1),
-		)
-	}
-}
-
-// local
-func xaAirR5caDbIv(iv []any, i int64, n int64, b int64, m any) any {
-	if (i >= n) {
-		return m
-	} else {
-		d := xaAirR4OneDst(alVecRef(iv, i))
-		return xaAirR5caDbIv(
-			iv,
-			alWrap((i + 1)),
-			n,
-			b,
-			func() any { if (d == nil) { return m }; return alPut(m, d, b) }(),
+			xaAirR4spDbInsts(xaAirBlkInsts(blk), 0, alLen(xaAirBlkInsts(blk)), b, m1),
 		)
 	}
 }
@@ -532,7 +449,7 @@ func xaAirR5caRwIv(iv []any, i int64, n int64, b int64, idom any, nb int64, sxM 
 		ins := alVecRef(iv, i)
 		op := alStr(xaAirInstOp(ins))
 		as := xaAirInstArgs(ins)
-		d := xaAirR4OneDst(ins)
+		d := xaAirSroaDst1(ins)
 		if (alEqual(op, "l.trunc") &&
 			(!(d == nil)) &&
 			(xaAirInstFacts(ins) == nil) &&
@@ -541,7 +458,7 @@ func xaAirR5caRwIv(iv []any, i int64, n int64, b int64, idom any, nb int64, sxM 
 			alEqual(alStr(xaAirVOpArg1(nth(0, as))), "i32") &&
 			alEq(xaAirVOpTag(nth(1, as)), alSym("var")) &&
 			alHas(sxM, xaAirVOpArg1(nth(1, as)))) {
-			rep := xaAirR5ResolveSub([]any{alSym("var"), alGet(sxM, xaAirVOpArg1(nth(1, as)))}, subM, 16)
+			rep := xaAirR4ResolveSub([]any{alSym("var"), alGet(sxM, xaAirVOpArg1(nth(1, as)))}, subM, 16)
 			return xaAirR5caRwIv(
 				iv,
 				alWrap((i + 1)),
@@ -569,7 +486,7 @@ func xaAirR5caRwIv(iv []any, i int64, n int64, b int64, idom any, nb int64, sxM 
 			alEq(xaAirVOpTag(nth(1, as)), alSym("var")) &&
 			alHas(trM, xaAirVOpArg1(nth(1, as))) &&
 			alHas(i32vM, alGet(trM, xaAirVOpArg1(nth(1, as))))) {
-			rep := xaAirR5ResolveSub([]any{alSym("var"), alGet(trM, xaAirVOpArg1(nth(1, as)))}, subM, 16)
+			rep := xaAirR4ResolveSub([]any{alSym("var"), alGet(trM, xaAirVOpArg1(nth(1, as)))}, subM, 16)
 			return xaAirR5caRwIv(
 				iv,
 				alWrap((i + 1)),
@@ -875,7 +792,7 @@ func xaAirOptR5CastAddrFn(fn any) any {
 						return fn
 					} else {
 						b1 := xaAirR2ApplyEdits(blks, 0, nb, nth(0, rw), nil)
-						b2 := func() any { if (alLen(subM) == 0) { return b1 }; return xaAirR5SubBlks(b1, 0, nb, subM, nil) }()
+						b2 := func() any { if (alLen(subM) == 0) { return b1 }; return xaAirR4ssSubBlks(b1, 0, nb, subM, nil) }()
 						return xaAirOptLCfgDce(xaAirOptRebuildFn(fn, b2))
 					}
 				}
@@ -1214,7 +1131,6 @@ func xaAirR5uaI32FixP(p any) any {
 	}
 }
 
-// local
 func xaAirR5uaI32fFacts(fs any, hf any, hr any) any {
 	if (fs == nil) {
 		return alAnd(hf, func() any { return hr })
@@ -1266,8 +1182,8 @@ func xaAirR5uaScanIv(vt any, iv []any, i int64, n int64, invRf any, i32fM any, s
 		ins := alVecRef(iv, i)
 		op := alStr(xaAirInstOp(ins))
 		as := xaAirInstArgs(ins)
-		d := xaAirR4OneDst(ins)
-		isI64 := ((!(d == nil)) && alEqual(alStr(xaAirVDstType(alHead(xaAirInstDsts(ins)))), "i64"))
+		d := xaAirSroaDst1(ins)
+		isI64 := ((!(d == nil)) && alEqual(alStr(xaAirVParamType(alHead(xaAirInstDsts(ins)))), "i64"))
 		if (!alTruthy(isI64)) {
 			return xaAirR5uaScanIv(vt, iv, alWrap((i + 1)), n, invRf, i32fM, swM, utM)
 		} else if (alEqual(op, "l.sext") &&
@@ -1498,7 +1414,7 @@ func xaAirR5uaCs3Iv(iv []any, i int64, n int64, swM any, m any) any {
 		ins := alVecRef(iv, i)
 		op := alStr(xaAirInstOp(ins))
 		as := xaAirInstArgs(ins)
-		d := xaAirR4OneDst(ins)
+		d := xaAirSroaDst1(ins)
 		if ((!(d == nil)) &&
 			alEqual(op, "l.sar") &&
 			(xaListLen(as) == 2) &&
@@ -1564,7 +1480,7 @@ func xaAirR5uaCplIv(iv []any, i int64, n int64, ivSet any, lset any, subM any, u
 		ins := alVecRef(iv, i)
 		op := alStr(xaAirInstOp(ins))
 		as := xaAirInstArgs(ins)
-		d := xaAirR4OneDst(ins)
+		d := xaAirSroaDst1(ins)
 		if ((!(d == nil)) &&
 			alEqual(op, "l.load") &&
 			(xaListLen(as) == 3) &&
@@ -1660,7 +1576,7 @@ func xaAirR5uaCudIv(iv []any, i int64, n int64, sar3M any, posLim any, m any) an
 		ins := alVecRef(iv, i)
 		op := alStr(xaAirInstOp(ins))
 		as := xaAirInstArgs(ins)
-		d := xaAirR4OneDst(ins)
+		d := xaAirSroaDst1(ins)
 		if ((!(d == nil)) &&
 			alEqual(op, "l.ult") &&
 			(xaListLen(as) == 2) &&
@@ -1735,7 +1651,7 @@ func xaAirR5uaFoldGe0Iv(iv []any, i int64, n int64, b int64, blocks []any, idom 
 		ins := alVecRef(iv, i)
 		op := alStr(xaAirInstOp(ins))
 		as := xaAirInstArgs(ins)
-		d := xaAirR4OneDst(ins)
+		d := xaAirSroaDst1(ins)
 		add1 := func() any {
 			if ((!(d == nil)) &&
 				alEqual(op, "l.add") &&
@@ -1968,12 +1884,12 @@ func xaAirR5uaRwIv(iv []any, i int64, n int64, b int64, blks []any, nb int64, id
 		ins := alVecRef(iv, i)
 		op := alStr(xaAirInstOp(ins))
 		as := xaAirInstArgs(ins)
-		d := xaAirR4OneDst(ins)
+		d := xaAirSroaDst1(ins)
 		x := func() any {
 			if (alEqual(op, "l.sar") &&
 				(!(d == nil)) &&
 				(xaAirInstFacts(ins) == nil) &&
-				alEqual(alStr(xaAirVDstType(alHead(xaAirInstDsts(ins)))), "i64") &&
+				alEqual(alStr(xaAirVParamType(alHead(xaAirInstDsts(ins)))), "i64") &&
 				(xaListLen(as) == 2) &&
 				alEq(xaAirVOpTag(nth(0, as)), alSym("var")) &&
 				alEq(xaAirVOpTag(nth(1, as)), alSym("imm-i")) &&
@@ -2157,7 +2073,6 @@ func xaAirR5uaRwBlks(blks []any, b int64, nb int64, idom any, utM any, ucM any, 
 	}
 }
 
-// local
 func xaAirR5uaHoistInsts(ks any, hoistM any, acc any) any {
 	if (ks == nil) {
 		return reverse(acc)
@@ -2186,7 +2101,6 @@ func xaAirR5uaHoistInsts(ks any, hoistM any, acc any) any {
 	}
 }
 
-// local
 func xaAirR5uaPrefixEnd(iv []any, i int64, n int64) any {
 	if (i >= n) {
 		return i
@@ -2208,13 +2122,13 @@ func xaAirR8uaDistIv(iv []any, i int64, n int64, b int64, nb int64, idom any, sd
 		ins := alVecRef(iv, i)
 		op := alStr(xaAirInstOp(ins))
 		as := xaAirInstArgs(ins)
-		d := xaAirR4OneDst(ins)
+		d := xaAirSroaDst1(ins)
 		ent := func() any {
 			if ((!(d == nil)) &&
 				(xaAirInstFacts(ins) == nil) &&
 				alEqual(op, "l.sar") &&
 				(xaListLen(as) == 2) &&
-				alEqual(alStr(xaAirVDstType(alHead(xaAirInstDsts(ins)))), "i64") &&
+				alEqual(alStr(xaAirVParamType(alHead(xaAirInstDsts(ins)))), "i64") &&
 				alEq(xaAirVOpTag(nth(0, as)), alSym("var")) &&
 				alEq(xaAirVOpTag(nth(1, as)), alSym("imm-i")) &&
 				alEqual(xaAirVOpArg1(nth(1, as)), 3)) {
@@ -2449,7 +2363,7 @@ func xaAirR5rfMatch(blks []any, b int64, nb int64, bi any, pc any, it any, fn an
 		return nil
 	} else {
 		ci := alVecRef(iv, alWrap((n - 1)))
-		cd := xaAirR4OneDst(ci)
+		cd := xaAirSroaDst1(ci)
 		cas := xaAirInstArgs(ci)
 		tas := xaAirTermArgs(tm)
 		if (!((!(cd == nil)) &&
@@ -2491,7 +2405,7 @@ func xaAirR5rfMatch(blks []any, b int64, nb int64, bi any, pc any, it any, fn an
 					return nil
 				} else {
 					ci2 := alVecRef(iv2, 0)
-					cd2 := xaAirR4OneDst(ci2)
+					cd2 := xaAirSroaDst1(ci2)
 					cas2 := xaAirInstArgs(ci2)
 					tas2 := xaAirTermArgs(tm2)
 					if ((!(cd2 == nil)) &&
@@ -2675,7 +2589,7 @@ func xaAirR5sbScanIv(iv []any, i int64, n int64, fixM any, shM any, acM any, ulM
 		ins := alVecRef(iv, i)
 		op := alStr(xaAirInstOp(ins))
 		as := xaAirInstArgs(ins)
-		d := xaAirR4OneDst(ins)
+		d := xaAirSroaDst1(ins)
 		if (d == nil) {
 			return xaAirR5sbScanIv(iv, alWrap((i + 1)), n, fixM, shM, acM, ulM, eqM)
 		} else if (alEqual(op, "l.val.bits") &&
@@ -2993,7 +2907,7 @@ func xaAirR5sbRwIv(iv []any, i int64, n int64, b int64, blocks []any, idom any, 
 		return alCons(func() any { if alTruthy(chg) { return xaAirListToVec(reverse(acc)) }; return iv }(), chg)
 	} else {
 		ins := alVecRef(iv, i)
-		d := xaAirR4OneDst(ins)
+		d := xaAirSroaDst1(ins)
 		u := func() any { if (d == nil) { return nil }; return alGet(ulM, d) }()
 		if ((u == nil) || (!(xaAirInstFacts(ins) == nil))) {
 			return xaAirR5sbRwIv(
@@ -3192,7 +3106,7 @@ func xaAirR5ubT0Iv(iv []any, i int64, n int64, m any) any {
 		return m
 	} else {
 		ins := alVecRef(iv, i)
-		d := xaAirR4OneDst(ins)
+		d := xaAirSroaDst1(ins)
 		as := xaAirInstArgs(ins)
 		if ((!(d == nil)) &&
 			alEqual(alStr(xaAirInstOp(ins)), "l.fix.word") &&
@@ -3256,7 +3170,7 @@ func xaAirR5ubFindVb(iv []any, i int64, n int64, pnm any) any {
 		return nil
 	} else {
 		ins := alVecRef(iv, i)
-		d := xaAirR4OneDst(ins)
+		d := xaAirSroaDst1(ins)
 		as := xaAirInstArgs(ins)
 		if ((!(d == nil)) &&
 			(xaAirInstFacts(ins) == nil) &&
@@ -3457,7 +3371,7 @@ func xaAirR5ubIvIsAdd(iv []any, i int64, n int64, vnm any) any {
 		return nil
 	} else {
 		ins := alVecRef(iv, i)
-		d := xaAirR4OneDst(ins)
+		d := xaAirSroaDst1(ins)
 		if (alEqual(d, vnm) &&
 			(alEqual(alStr(xaAirInstOp(ins)), "l.add") || alEqual(alStr(xaAirInstOp(ins)), "l.sub"))) {
 			return true
@@ -3662,7 +3576,7 @@ func xaAirR5ubRwOps(ops any, hnm any, k int64, t0M any, vt any, taken any, insAc
 					alCons([]any{
 						alSym("blk-ref"),
 						hnm,
-						xaAirR4ufSetNth(as, k, []any{alSym("var"), alGet(t0M, vn)}, 0, nil),
+						xaAirPwfMemoSetNth(as, k, []any{alSym("var"), alGet(t0M, vn)}, 0, nil),
 					}, acc),
 				)
 			} else {
@@ -3683,7 +3597,7 @@ func xaAirR5ubRwOps(ops any, hnm any, k int64, t0M any, vt any, taken any, insAc
 					vt,
 					alPut(taken, bn, true),
 					alCons(bi, insAcc),
-					alCons([]any{alSym("blk-ref"), hnm, xaAirR4ufSetNth(as, k, []any{alSym("var"), bn}, 0, nil)}, acc),
+					alCons([]any{alSym("blk-ref"), hnm, xaAirPwfMemoSetNth(as, k, []any{alSym("var"), bn}, 0, nil)}, acc),
 				)
 			}
 		} else {
@@ -3692,7 +3606,6 @@ func xaAirR5ubRwOps(ops any, hnm any, k int64, t0M any, vt any, taken any, insAc
 	}
 }
 
-// local
 func xaAirR5ubDropIdx(iv []any, i int64, n int64, dropI int64, acc any) any {
 	if (i >= n) {
 		return xaAirListToVec(reverse(acc))
@@ -3716,7 +3629,7 @@ func xaAirR5ubRwBlks(blks []any, b int64, nb int64, hbid int64, hnm any, k int64
 		iv0 := xaAirBlkInsts(blk)
 		tm := xaAirBlkTerm(blk)
 		iv1 := func() any { if (b == hbid) { return xaAirR5ubDropIdx(iv0, 0, alLen(iv0), vbI, nil) }; return iv0 }()
-		ps1 := func() any { if (b == hbid) { return xaAirR4ufSetNth(xaAirBlkParams(blk), k, []any{vbnm, "i64"}, 0, nil) }; return xaAirBlkParams(blk) }()
+		ps1 := func() any { if (b == hbid) { return xaAirPwfMemoSetNth(xaAirBlkParams(blk), k, []any{vbnm, "i64"}, 0, nil) }; return xaAirBlkParams(blk) }()
 		rr := func() any { if (tm == nil) { return []any{nil, nil, taken} }; return xaAirR5ubRwOps(xaAirTermArgs(tm), hnm, k, t0M, vt, taken, nil, nil) }()
 		iv2 := func() any { if (nth(1, rr) == nil) { return iv1 }; return xaAirListToVec(xaAppendFast(reverse(xaAirOptGvnPrefix(iv1, 0, alLen(iv1), nil)), nth(1, rr))) }()
 		tm1 := func() any { if (tm == nil) { return nil }; return xaAirMkTerm(xaAirTermOp(tm), nth(0, rr), xaAirTermSrc(tm), xaAirTermAttrs(tm)) }()
@@ -3853,7 +3766,7 @@ func xaAirR5ubApply(fn any, blks []any, nb int64, hit any, t0M any) any {
 				nil,
 			)
 			b1 := xaAirR5ubRwBlks(blks, 0, nb, 0, hnm, k, vbI, vbnm, t0M, vt, alPut(tk0, pbNm, true), nil)
-			b1s := func() any { if (alLen(subM) == 0) { return b1 }; return xaAirR5SubBlks(b1, 0, nb, subM, nil) }()
+			b1s := func() any { if (alLen(subM) == 0) { return b1 }; return xaAirR4ssSubBlks(b1, 0, nb, subM, nil) }()
 			h0 := alVecRef(b1s, 0)
 			nh0 := xaAirMkBlk(0, xaAirBlkName(h0), lpPs, xaAirBlkInsts(h0), xaAirBlkTerm(h0), xaAirBlkAttrs(h0))
 			b2 := xaAirR2ApplyEdits(b1s, 0, nb, alPut(map[any]any{}, 0, nh0), nil)
@@ -3952,7 +3865,7 @@ func xaAirR5aiIvUses(iv []any, i int64, n int64, ivnm any, addM any, cmpM any, i
 		} else {
 			op := alStr(xaAirInstOp(ins))
 			as := xaAirInstArgs(ins)
-			d := xaAirR4OneDst(ins)
+			d := xaAirSroaDst1(ins)
 			if (alEqual(op, "l.ge") &&
 				(!(d == nil)) &&
 				(xaAirInstFacts(ins) == nil) &&
@@ -4038,7 +3951,7 @@ func xaAirR5aiSsIv(iv []any, i int64, n int64, addM any, ucM any, sars any) any 
 		return sars
 	} else {
 		ins := alVecRef(iv, i)
-		d := xaAirR4OneDst(ins)
+		d := xaAirSroaDst1(ins)
 		as := xaAirInstArgs(ins)
 		if ((!(d == nil)) &&
 			(xaAirInstFacts(ins) == nil) &&
@@ -4170,7 +4083,7 @@ func xaAirR5aiRfvIv(iv []any, i int64, n int64, vt any, i32fM any, s32M any, sx8
 	} else {
 		ins := alVecRef(iv, i)
 		op := alStr(xaAirInstOp(ins))
-		d := xaAirR4OneDst(ins)
+		d := xaAirSroaDst1(ins)
 		as := xaAirInstArgs(ins)
 		if (d == nil) {
 			return xaAirR5aiRfvIv(iv, alWrap((i + 1)), n, vt, i32fM, s32M, sx8M, fwM, m)
@@ -4400,7 +4313,7 @@ func xaAirR5aiPreScan(iv []any, i int64, n int64, bvb any, lvb any, dm any, lc a
 		op := alStr(xaAirInstOp(ins))
 		as := xaAirInstArgs(ins)
 		ds := xaAirInstDsts(ins)
-		d := xaAirR4OneDst(ins)
+		d := xaAirSroaDst1(ins)
 		dm1 := func() any { if (d == nil) { return dm }; return alPut(dm, d, ins) }()
 		if ((!(d == nil)) &&
 			alEqual(op, "l.add") &&
@@ -4724,7 +4637,7 @@ func xaAirR5aiRwIv(iv []any, i int64, n int64, ivnm any, limNew any, addM any, c
 		return xaAirListToVec(reverse(acc))
 	} else {
 		ins := alVecRef(iv, i)
-		d := xaAirR4OneDst(ins)
+		d := xaAirSroaDst1(ins)
 		if ((!(d == nil)) && (alHas(addM, d) || alHas(sars, d))) {
 			return xaAirR5aiRwIv(iv, alWrap((i + 1)), n, ivnm, limNew, addM, cmpM, incM, sars, acc)
 		} else if ((!(d == nil)) && alHas(incM, d)) {
@@ -4769,21 +4682,12 @@ func xaAirR5aiRwPreOps(ops any, hnm any, k int64, initNew any, acc any) any {
 				alCons([]any{
 					alSym("blk-ref"),
 					hnm,
-					xaAirR4ufSetNth(xaAirVOpArg2(a), k, []any{alSym("var"), initNew}, 0, nil),
+					xaAirPwfMemoSetNth(xaAirVOpArg2(a), k, []any{alSym("var"), initNew}, 0, nil),
 				}, acc),
 			)
 		} else {
 			return xaAirR5aiRwPreOps(alTail(ops), hnm, k, initNew, alCons(a, acc))
 		}
-	}
-}
-
-// local
-func xaAirR5aiBuildSub(ks any, ivnm any, m any) any {
-	if (ks == nil) {
-		return m
-	} else {
-		return xaAirR5aiBuildSub(alTail(ks), ivnm, alPut(m, alHead(ks), []any{alSym("var"), ivnm}))
 	}
 }
 
@@ -4893,8 +4797,8 @@ func xaAirR5aiApply(fn any, blks []any, nb int64, hit any) any {
 		}
 	}()
 	b1 := xaAirR5aiRwBlks(blks, 0, nb, preId, hnm, k, ivnm, in, ln, preIs, addM, cmpM, incM, sars, nil)
-	subM := xaAirR5aiBuildSub(mapKeys(sars), ivnm, map[any]any{})
-	b2 := xaAirR5SubBlks(b1, 0, nb, subM, nil)
+	subM := xaAirOptLicmMergeDups(mapKeys(sars), ivnm, map[any]any{})
+	b2 := xaAirR4ssSubBlks(b1, 0, nb, subM, nil)
 	return xaAirOptLFnCore(xaAirOptRebuildFn(fn, b2))
 }
 
@@ -5172,7 +5076,7 @@ func xaAirR5aiInvRounds(fn any, rem int64) any {
 					hbid := nth(0, hit)
 					hnm := alStr(xaAirBlkName(alVecRef(blks, hbid)))
 					b1 := xaAirR5aiInvDropBlks(blks, 0, nb, hbid, hnm, nth(1, hit), nil)
-					b2 := xaAirR5SubBlks(
+					b2 := xaAirR4ssSubBlks(
 						b1,
 						0,
 						nb,
@@ -5215,7 +5119,7 @@ func xaAirR5aiEbScanIv(iv []any, i int64, n int64, b int64, fpM any, fn any, blk
 		return []any{b0M, subM, dropM, needM}
 	} else {
 		ins := alVecRef(iv, i)
-		d := xaAirR4OneDst(ins)
+		d := xaAirSroaDst1(ins)
 		as := xaAirInstArgs(ins)
 		if ((!(d == nil)) &&
 			(xaAirInstFacts(ins) == nil) &&
@@ -5549,7 +5453,7 @@ func xaAirR5scuScanIv(iv []any, i int64, n int64, b int64, blks []any, nb int64,
 		}
 	} else {
 		ins := alVecRef(iv, i)
-		d := xaAirR4OneDst(ins)
+		d := xaAirSroaDst1(ins)
 		tbs := func() any {
 			if ((!(d == nil)) &&
 				(xaAirInstFacts(ins) == nil) &&
@@ -5660,7 +5564,7 @@ func xaAirR5scuInstSinks(sk any, b int64, vt any, taken any, sm any, acc any) an
 		pr := alHead(sk)
 		od := alHead(pr)
 		ins := alTail(pr)
-		dty := xaAirVDstType(alHead(xaAirInstDsts(ins)))
+		dty := xaAirVParamType(alHead(xaAirInstDsts(ins)))
 		nd := xaAirOptLoopFreshBlk("_r5sc_", "", alWrap((alWrap((b * 64)) + alLen(taken))), vt, taken)
 		as1 := xaAirOptSubstOps(xaAirInstArgs(ins), sm, nil)
 		ni := xaAirMkInst([]any{[]any{nd, dty}}, xaAirInstOp(ins), as1, nil, xaAirInstSrc(ins), nil)
@@ -5795,7 +5699,7 @@ func xaAirR6vlScanIv(iv []any, i int64, n int64, b int64, vt any, fn any, blks [
 		ins := alVecRef(iv, i)
 		op := alStr(xaAirInstOp(ins))
 		as := xaAirInstArgs(ins)
-		d := xaAirR4OneDst(ins)
+		d := xaAirSroaDst1(ins)
 		if ((!(d == nil)) &&
 			(xaAirInstFacts(ins) == nil) &&
 			(xaAirInstAttrs(ins) == nil) &&
@@ -5911,7 +5815,7 @@ func xaAirR6vlFoldIns(ins any) any {
 	op := alStr(xaAirInstOp(ins))
 	as := xaAirInstArgs(ins)
 	ds := xaAirInstDsts(ins)
-	d := xaAirR4OneDst(ins)
+	d := xaAirSroaDst1(ins)
 	if ((d == nil) ||
 		(!(xaAirInstFacts(ins) == nil)) ||
 		(!(xaListLen(as) == 2)) ||
@@ -5957,7 +5861,7 @@ func xaAirR6vlRwIv(iv []any, i int64, n int64, subM any, dropM any, acc any) any
 		return xaAirListToVec(reverse(acc))
 	} else {
 		ins := alVecRef(iv, i)
-		d := xaAirR4OneDst(ins)
+		d := xaAirSroaDst1(ins)
 		if ((!(d == nil)) && alHas(dropM, d)) {
 			return xaAirR6vlRwIv(iv, alWrap((i + 1)), n, subM, dropM, acc)
 		} else {
@@ -6054,7 +5958,7 @@ func xaAirR6usScanIv(iv []any, i int64, n int64, vt any, s32M any, sh3M any, sh6
 		ins := alVecRef(iv, i)
 		op := alStr(xaAirInstOp(ins))
 		as := xaAirInstArgs(ins)
-		d := xaAirR4OneDst(ins)
+		d := xaAirSroaDst1(ins)
 		if (d == nil) {
 			return xaAirR6usScanIv(iv, alWrap((i + 1)), n, vt, s32M, sh3M, sh6M, add6M, sub3M, sub3kM)
 		} else if ((alEqual(op, "l.sext") || alEqual(op, "l.zext")) &&
@@ -6230,7 +6134,7 @@ func xaAirR6usRwIv(iv []any, i int64, n int64, b int64, nb int64, idom any, dbM 
 		ins := alVecRef(iv, i)
 		op := alStr(xaAirInstOp(ins))
 		as := xaAirInstArgs(ins)
-		d := xaAirR4OneDst(ins)
+		d := xaAirSroaDst1(ins)
 		if ((d == nil) || (!(xaAirInstFacts(ins) == nil)) || (!(xaListLen(as) == 2))) {
 			return xaAirR6usRwIv(
 				iv,
@@ -6774,15 +6678,6 @@ func xaAirR6mParTask(t0 any) any {
 }
 
 // local
-func xaAirR6mParMk(fns any, lpM any, acc any) any {
-	if (fns == nil) {
-		return xaAirListToVec(reverse(acc))
-	} else {
-		return xaAirR6mParMk(alTail(fns), lpM, alCons(alCons(alHead(fns), lpM), acc))
-	}
-}
-
-// local
 func xaAirR6mParUnp(v []any, i int64, n int64, acc any, chg any) any {
 	if (i >= n) {
 		return alCons(reverse(acc), chg)
@@ -6801,7 +6696,7 @@ func xaAirR6mParUnp(v []any, i int64, n int64, acc any, chg any) any {
 // local
 func xaAirR6mMapFns(fns any, lpM any, acc any, chg any) any {
 	if ((acc == nil) && (xaListLen(fns) >= 8)) {
-		rv := pmapVec(xaAirR6mParTask, xaAirR6mParMk(fns, lpM, nil))
+		rv := pmapVec(xaAirR6mParTask, xaAirOptParMkTasks(fns, lpM, nil))
 		return xaAirR6mParUnp(rv, 0, alLen(rv), nil, nil)
 	} else if (fns == nil) {
 		return alCons(reverse(acc), chg)
@@ -7158,7 +7053,7 @@ func xaAirR6R3lpM8Iv(iv []any, i int64, n int64, vt any, m8 any, chg any) any {
 		ins := alVecRef(iv, i)
 		op := alStr(xaAirInstOp(ins))
 		as := xaAirInstArgs(ins)
-		d := xaAirR4OneDst(ins)
+		d := xaAirSroaDst1(ins)
 		if ((d == nil) || alHas(m8, d)) {
 			return xaAirR6R3lpM8Iv(iv, alWrap((i + 1)), n, vt, m8, chg)
 		} else {
@@ -7831,33 +7726,12 @@ func xaAirR6R3lpUltMinLen(a0 any, defM any, vt any) int64 {
 	}
 }
 
-// Collect set of dead uncalled module-local PTW wrapper names (`w = ptw-m[twin]` with 0 references in `fns`
-// and no `entry`/`ffi-export`/`wproof-body` attr) so unreachable wrappers never poison `(len-is K)` on live `__pwf` twins!
-// local
-func xaAirR7mRefOps(ops any, m any) any {
-	if (ops == nil) {
-		return m
-	} else {
-		o := alHead(ops)
-		tg := xaAirVOpTag(o)
-		if alEq(tg, alSym("imm-sym")) {
-			return xaAirR7mRefOps(alTail(ops), alPut(m, alStr(xaAirVOpArg1(o)), true))
-		} else if alEq(tg, alSym("blk-ref")) {
-			return xaAirR7mRefOps(xaAppendFast(nth(2, o), alTail(ops)), m)
-		} else if alEq(tg, alSym("sw-arm")) {
-			return xaAirR7mRefOps(alCons(nth(2, o), alTail(ops)), m)
-		} else {
-			return xaAirR7mRefOps(alTail(ops), m)
-		}
-	}
-}
-
 // local
 func xaAirR7mRefIv(iv []any, i int64, n int64, m any) any {
 	if (i >= n) {
 		return m
 	} else {
-		return xaAirR7mRefIv(iv, alWrap((i + 1)), n, xaAirR7mRefOps(xaAirInstArgs(alVecRef(iv, i)), m))
+		return xaAirR7mRefIv(iv, alWrap((i + 1)), n, xaAirR3lpMarkSyms(xaAirInstArgs(alVecRef(iv, i)), m))
 	}
 }
 
@@ -7873,7 +7747,7 @@ func xaAirR7mRefBlks(blks []any, b int64, nb int64, m any) any {
 			blks,
 			alWrap((b + 1)),
 			nb,
-			func() any { if (tm == nil) { return m1 }; return xaAirR7mRefOps(xaAirTermArgs(tm), m1) }(),
+			func() any { if (tm == nil) { return m1 }; return xaAirR3lpMarkSyms(xaAirTermArgs(tm), m1) }(),
 		)
 	}
 }

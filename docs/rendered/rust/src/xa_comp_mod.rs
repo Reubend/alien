@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 141 fns, 0 structs | 5 effectful]
+// [Alien pure view (rust) | 134 fns, 0 structs | 5 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -53,50 +53,16 @@ pub fn xa_trace_fresh_params(params: Val, idx: Val, acc: Val) -> Val {
     }
 }
 
-/// Build `((orig-param __xa_tr_pN) ...)` `let` bindings restoring user parameter names inside a traced wrapper body.
-pub fn xa_trace_param_bnds(params: Val, tparams: Val, acc: Val) -> Val {
-    if params.is_none() {
-        reverse(acc)
-    } else {
-        xa_trace_param_bnds(tail(params), tail(tparams), cons(vec![head(params), head(tparams)], acc))
-    }
-}
-
-/// Reuse AIR's return-arity analysis on the uninstrumented functions. A
-/// dynamic tail call reserves all result slots so its caller can still bind
-/// any of the values, including the nils supplied for unavailable slots.
-pub fn xa_trace_retcnt_defs(names: Val, funs: Val, declarations: Val, acc: Val) -> Val {
-    if names.is_none() {
-        acc
-    } else {
-        let name = head(names);
-        let fn_ = xa_sb_get_val(name, funs);
-        let body = nth(3, fn_);
-        let extern_p = body.is_none();
-        let params = xa_param_names_list(nth(2, fn_), None);
-        let scalar_p = (xa_sb_get_val(name, declarations) == 1);
-        let arity = (if (al_truthy(&(extern_p)) && (!al_truthy(&(scalar_p)))) { -1 } else { 1 });
-        let item = vec![
-            name,
-            None,
-            arity,
-            0,
-            body,
-            None,
-            None,
-            None,
-            (if al_truthy(&(extern_p)) { extern_p } else { scalar_p }),
-            params
-        ];
-        xa_trace_retcnt_defs(tail(names), funs, declarations, cons(item, acc))
-    }
-}
-
 /// Run AIR's return-arity fixed-point analysis across the module so `--trace` wrappers preserve multi-value returns.
 pub fn xa_trace_retcounts(mod_: Val) -> Val {
     let funs = xa_cmod_xcmfuns(mod_);
     let declarations = xa_nth_safe(5, xa_cmod_cflags(mod_));
-    let defs = xa_trace_retcnt_defs((if funs.is_none() { None } else { map_keys(funs) }), funs, declarations, None);
+    let defs = xa_contract_retcnt_defs(
+        (if funs.is_none() { None } else { map_keys(funs) }),
+        funs,
+        declarations,
+        None
+    );
     let seed = xa_air_l_fnsigs_to_retmap_defs(defs, HashMap::new());
     xa_air_l_retcnt_fp_loop(defs, seed, al_wrap((xa_list_len(defs) + 2)))
 }
@@ -516,7 +482,7 @@ pub fn xa_trace_retcnt(name: Val, params: Val, body: Val, mod_: Val) -> Val {
     } else {
         let cached = xa_nth_safe(4, xa_cmod_cflags(mod_));
         let counts = (if cached.is_none() { xa_trace_retcounts(mod_) } else { cached });
-        xa_air_l_retcnt_capacity(xa_air_l_infer_fn_retcnt(body, xa_param_names_list(params, None), counts))
+        xa_air_l_retcnt_capacity(xa_air_l_infer_fn_retcnt(body, xa_be_leaf_sp_ty_list(params, None), counts))
     }
 }
 
@@ -531,7 +497,7 @@ pub fn xa_trace_result_names(n: Val, idx: Val, acc: Val) -> Val {
 
 /// Rewrite a function body into a `--trace` wrapper that times execution and logs JSON `TRACE {...}` to stderr while preserving MV returns.
 pub fn xa_wrap_trace_body(fname: Val, params: Val, tparams: Val, body: Val, retcnt: Val) -> Val {
-    let pbnds = xa_trace_param_bnds(params, tparams, None);
+    let pbnds = xa_air_l_ap_binds(params, tparams, None);
     let body_expr = (if pbnds.is_none() { (if body.is_none() { None } else { (if tail(body).is_none() { head(body) } else { cons(sym("let"), cons(None, body)) }) }) } else { (if body.is_none() { vec![sym("let"), pbnds, None] } else { cons(sym("let"), cons(pbnds, body)) }) });
     let efn = xa_json_esc_str(fname);
     let results = xa_trace_result_names(retcnt, 0, None);
@@ -799,7 +765,7 @@ pub fn xa_init_preintern_qvec(elems: Val, slot: Val, maxs: Val, w: Val, mod_: Va
 
 /// Pre-intern a quoted list spine (tail first, then elements right-to-left) matching `xa-init-build-qlist-spine` exactly.
 pub fn xa_init_preintern_qlist(qv: Val, slot: Val, maxs: Val, w: Val, mod_: Val) -> Val {
-    let sp = xa_qpair_split(qv, None);
+    let sp = xa_be_a64_q_list_split(qv, None);
     let revs = head(sp);
     let tail_2 = tail(sp);
     let slot1 = al_wrap((slot + 1));
@@ -965,7 +931,7 @@ pub fn xa_init_emit_qlist_cons_buf(revs: Val, toff: Val, slot1: Val, qenv: Val, 
 
 /// Emit a quoted list spine into rax as pre-normalized numeric IR without `xa-cmod` or `xa-fnctx` allocations.
 pub fn xa_init_emit_qlist_buf(qv: Val, slot: Val, qenv: Val, acc: Val) -> Val {
-    let sp = xa_qpair_split(qv, None);
+    let sp = xa_be_a64_q_list_split(qv, None);
     let revs = head(sp);
     let tail_2 = tail(sp);
     let toff = xa_slot_off(slot);
@@ -1093,15 +1059,6 @@ pub fn xa_init_split_wquos(wquos: Val, remk: Val, target: Val, cur: Val, curw: V
     }
 }
 
-/// Build a vector of parallel quote-worker tasks from partitioned quote chunks.
-pub fn xa_init_mk_qtasks(chunks: Val, slot: Val, o2p: Val, qenv: Val, acc: Val) -> Val {
-    if chunks.is_none() {
-        xa_air_list_to_vec(reverse(acc))
-    } else {
-        xa_init_mk_qtasks(tail(chunks), slot, o2p, qenv, cons(vec![head(chunks), slot, o2p, qenv], acc))
-    }
-}
-
 /// Append packed quote chunks onto streaming assembler state `sst` in exact order without unpacking into cons cells.
 pub fn xa_init_merge_qchunks(res_vec: Val, idx: Val, n: Val, vbase: Val, pos: Val, gtbl: Val, acc: Val) -> Val {
     if (idx >= n) {
@@ -1129,6 +1086,15 @@ pub fn xa_init_stream_seq_quotes(quos: Val, slot: Val, qenv: Val, vbase: Val, ss
         let ir = reverse(cons(vec![17, qlbl, 0], a1));
         let nsst = xa_stream_add_fn_ir_norm(ir, head(sst), vbase, nth(1, sst), nth(2, sst));
         xa_init_stream_seq_quotes(tail(quos), slot, qenv, vbase, nsst)
+    }
+}
+
+/// Build a vector of parallel worker tasks from partitioned chunks and three shared context args.
+pub fn xa_init_mk_qtasks(chunks: Val, slot: Val, o2p: Val, qenv: Val, acc: Val) -> Val {
+    if chunks.is_none() {
+        xa_air_list_to_vec(reverse(acc))
+    } else {
+        xa_init_mk_qtasks(tail(chunks), slot, o2p, qenv, cons(vec![head(chunks), slot, o2p, qenv], acc))
     }
 }
 
@@ -1266,18 +1232,6 @@ pub fn xa_init_build_qvec0_in(ctx: Val, mod_: Val) -> Val {
     cons(ctx, xa_emit(mod_, mov_ri(7, 0), mov_ri(6, 0), call("rt_b_vec")))
 }
 
-/// Iteratively split a quoted list spine into reversed elements and final tail, stopping before embedded `__xa_vec_lit`/`__xa_map_lit`.
-pub fn xa_qpair_split(xs: Val, acc: Val) -> Val {
-    if pairp(xs).is_none() {
-        cons(acc, xs)
-    } else if (symbolp(head(xs)) &&
-        ((head(xs).to_string() == "__xa_vec_lit") || (head(xs).to_string() == "__xa_map_lit"))) {
-        cons(acc, xs)
-    } else {
-        xa_qpair_split(tail(xs), cons(head(xs), acc))
-    }
-}
-
 /// Build a quoted list spine right-to-left from reversed elements using `rt_b_cons` against a spilled tail slot.
 pub fn xa_init_qlist_cons_loop(revs: Val, stail: Val, ctx: Val, mod_: Val) -> Val {
     if revs.is_none() {
@@ -1300,7 +1254,7 @@ pub fn xa_init_qlist_cons_loop(revs: Val, stail: Val, ctx: Val, mod_: Val) -> Va
 
 /// Emit iterative startup code constructing a quoted proper or dotted list without deep recursion.
 pub fn xa_init_build_qlist_spine(qv: Val, ctx: Val, mod_: Val) -> Val {
-    let sp = xa_qpair_split(qv, None);
+    let sp = xa_be_a64_q_list_split(qv, None);
     let revs = head(sp);
     let tail_2 = tail(sp);
     let saved = xa_fnctx_xfcslot(ctx);
@@ -1467,15 +1421,6 @@ pub fn xa_emit_data_fnclos(names: Val, mod_: Val, acc: Val) -> Val {
     }
 }
 
-/// Convert a list of exported function names into an AVL string set for O(log n) filtering.
-pub fn xa_build_name_set(names: Val, tbl: Val) -> Val {
-    if names.is_none() {
-        tbl
-    } else {
-        xa_build_name_set(tail(names), xa_sb_put(head(names), true, tbl))
-    }
-}
-
 /// Filter the module's function order down to names present in the explicit `(export ...)` set.
 pub fn xa_filter_export_names(names: Val, eset: Val, acc: Val) -> Val {
     if names.is_none() {
@@ -1496,7 +1441,7 @@ pub fn xa_filter_export_names(names: Val, eset: Val, acc: Val) -> Val {
 pub fn xa_export_names_for(mod_: Val) -> Val {
     let exps = xa_cmod_xcmexports(mod_);
     let names = if exps.is_none().is_none() {
-        xa_filter_export_names(xa_cmod_xcmfunord(mod_), xa_build_name_set(exps, None), None)
+        xa_filter_export_names(xa_cmod_xcmfunord(mod_), xa_air_l_rcc_name_set(exps, None), None)
     } else {
         xa_shake_collect_pub(xa_cmod_xcmfunord(mod_), xa_cmod_xcmlocals(mod_), None)
     };
@@ -1504,17 +1449,7 @@ pub fn xa_export_names_for(mod_: Val) -> Val {
     if tgx.is_none() {
         names
     } else {
-        xa_tgx_drop_names(names, xa_tgx_union(tgx, None), None)
-    }
-}
-
-/// True when exported function `nm` declares a unique (`!`) parameter in the module's uniqueness table `utbl`.
-pub fn xa_export_uniq_p(nm: Val, utbl: Val) -> Val {
-    let uhit = xa_uq_utbl_get(nm, utbl);
-    if (!uhit.is_none()) {
-        (if (!tail(uhit).is_none()) { xa_uq_any_nonnull_p(head(tail(uhit))) } else { None })
-    } else {
-        None
+        xa_tgx_drop_names(names, xa_str_list_to_avl(tgx, None), None)
     }
 }
 
@@ -1526,7 +1461,7 @@ pub fn xa_host_export_filter(names: Val, utbl: Val, acc: Val) -> Val {
         reverse(acc)
     } else {
         let nm = head(names);
-        if ((xa_mod_last_slash(nm, 0, -1) >= 0) && al_truthy(&(xa_export_uniq_p(nm, utbl)))) {
+        if ((xa_mod_last_slash(nm, 0, -1) >= 0) && al_truthy(&(xa_uq_fn_has_uparam_p(nm, utbl)))) {
             xa_host_export_filter(tail(names), utbl, acc)
         } else {
             xa_host_export_filter(tail(names), utbl, cons(nm, acc))
@@ -1752,15 +1687,6 @@ pub fn xa_air_pool_qwords_find(words: Val, bucket: Val) -> Val {
     }
 }
 
-/// Move one already-validated literal run onto the reversed output.
-pub fn xa_air_pool_qwords_copy(xs: Val, end: Val, acc: Val) -> Val {
-    if al_eq(xs, end) {
-        acc
-    } else {
-        xa_air_pool_qwords_copy(tail(xs), end, cons(head(xs), acc))
-    }
-}
-
 /// Pool large backend-generated numeric constants, leaving addresses, strings, boxed data and mutable globals alone.
 /// Both native backends emit an align8/xb*_dr_ label/qword run for an address of an immutable raw data literal.
 pub fn xa_air_pool_raw_data_loop(xs: Val, table: Val, aliases: Val, acc: Val) -> Val {
@@ -1785,12 +1711,12 @@ pub fn xa_air_pool_raw_data_loop(xs: Val, table: Val, aliases: Val, acc: Val) ->
                 let bucket = table.get(key);
                 let canon = xa_air_pool_qwords_find(words, bucket);
                 if canon.is_none() {
-                    xa_air_pool_raw_data_loop(rest, map_put(table, key, cons(cons(words, nm), bucket)), aliases, xa_air_pool_qwords_copy(body, rest, acc1))
+                    xa_air_pool_raw_data_loop(rest, map_put(table, key, cons(cons(words, nm), bucket)), aliases, xa_x64_compact_tc_prefix(body, rest, acc1))
                 } else {
                     xa_air_pool_raw_data_loop(rest, table, map_put(aliases, canon, cons(lab, aliases.get(canon))), cons(f, acc))
                 }
             } else {
-                xa_air_pool_raw_data_loop(rest, table, aliases, xa_air_pool_qwords_copy(body, rest, acc1))
+                xa_air_pool_raw_data_loop(rest, table, aliases, xa_x64_compact_tc_prefix(body, rest, acc1))
             }
         } else {
             xa_air_pool_raw_data_loop(tail(xs), table, aliases, cons(f, acc))
@@ -2110,15 +2036,6 @@ pub fn xa_peephole_for_mod(insts: Val, mod_: Val) -> Val {
         xa_peephole_o2(insts)
     } else {
         xa_peephole(insts)
-    }
-}
-
-/// Split a list into its first `k` elements and remaining tail for parallel chunk partitioning.
-pub fn xa_take_drop(xs: Val, k: Val, acc: Val) -> Val {
-    if ((k <= 0) || xs.is_none()) {
-        cons(reverse(acc), xs)
-    } else {
-        xa_take_drop(tail(xs), (k - 1), cons(head(xs), acc))
     }
 }
 

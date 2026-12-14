@@ -754,17 +754,11 @@
     (let ((p (car rps)))
       (xa-xao6-tag-off29 (cdr rps) (cons (cons (fxand (car p) 536870911) p) acc)))))
 
-;; Strip the temporary 29-bit sort-key wrapper after sorting AArch64 relocations.
-(def xa-xao6-untag-rel-pairs (tagged acc)
-  (if (null tagged)
-    (reverse acc)
-    (xa-xao6-untag-rel-pairs (cdr tagged) (cons (cdr (car tagged)) acc))))
-
 ;; Sort AArch64 relocations by their 29-bit byte offset and pack them into `XAO7` binary format.
 (def xa-xao6-pack-rel-pairs-a64 (rps)
   (if (null rps)
     ""
-    (xa-xao6-pack-rel-pairs-loop (xa-xao6-untag-rel-pairs (xa-xao6-sort-by-car-fx (xa-xao6-tag-off29 rps nil)) nil) nil)))
+    (xa-xao6-pack-rel-pairs-loop (xa-air-opt-par-strip-idx (xa-xao6-sort-by-car-fx (xa-xao6-tag-off29 rps nil)) nil) nil)))
 
 ;; Serialize the deduplicated external relocation symbol table as length-prefixed binary strings.
 (def xa-xao6-pack-syms-loop (syms acc)
@@ -872,13 +866,6 @@
          (hit (if (null globs) nil (xa-sb-get key globs))))
     (and (not (null hit)) (equal (cdr hit) 1))))
 
-;; Build a lookup map from every `.cdata` label to its local byte offset for compact `XAO7` `btbl` packing.
-(def xa-xao7-build-cdata-map (defs mp)
-  (if (null defs)
-    mp
-    (let ((d (car defs)))
-      (xa-xao7-build-cdata-map (cdr defs) (put mp (car d) (cdr d))))))
-
 ;; Pack one `BTBL` symbol field as a direct `.cdata` offset when local (rejecting out-of-bounds local defs), else as an external symbol name.
 (def xa-xao7-pack-btbl-field (sym cmap clen need acc)
   (let ((off (get cmap sym)))
@@ -951,7 +938,7 @@
          (srev2 (nth 2 ir2))
          (rs-bin (if (null srev2) "" (xa-xao6-pack-syms-loop (reverse srev2) nil)))
          (ex-bin (if (null expnames) "" (xa-xao6-pack-exports-loop expnames mod lm4 xclo-map nil)))
-         (cmap (xa-xao7-build-cdata-map cdefs (map)))
+         (cmap (xa-o2-fwd-alist-to-map cdefs (map)))
          (bt-acc0 (xa-xao7-pack-btbl-funs (xa-cmod-xcmfunord mod) mod cmap (len cb) nil))
          (bt-acc1 (xa-xao7-pack-btbl-lams (xa-cmod-xcmdata mod) mod cmap (len cb) bt-acc0))
          (bt-bin (if (null bt-acc1) "" (bytes-concat (reverse bt-acc1))))
@@ -1107,10 +1094,10 @@
             ((or (equal hn "quote") (equal hn "__xa_vec_lit"))
              (xa-xao-eta-cont expr funs globs stypes kstk))
             ((or (equal hn "let") (equal hn "par-let"))
-             (if (or (null (pairp args)) (null (pairp (cdr args))) (null (xa-proper-list-p (car args))))
+             (if (or (null (pairp args)) (null (pairp (cdr args))) (null (xa-asm-proper-list-p (car args))))
                (xa-xao-eta-cont expr funs globs stypes kstk)
                (let* ((bnds (car args))
-                      (bnames (xa-o2-let-bnd-names bnds nil))
+                      (bnames (xa-cap-let-names bnds nil))
                       (nshad (xa-sym-set-add-list bnames shad)))
                  (if (null bnds)
                    (xa-xao-eta-eval (car (cdr args)) nshad funs globs stypes
@@ -1121,7 +1108,7 @@
                          (cons (list 1 hd nil (car b0) (cdr bnds) shad nshad (cdr args) nil) kstk))
                        (xa-xao-eta-cont expr funs globs stypes kstk)))))))
             ((equal hn "let*")
-             (if (or (null (pairp args)) (null (pairp (cdr args))) (null (xa-proper-list-p (car args))))
+             (if (or (null (pairp args)) (null (pairp (cdr args))) (null (xa-asm-proper-list-p (car args))))
                (xa-xao-eta-cont expr funs globs stypes kstk)
                (let ((bnds (car args)))
                  (if (null bnds)
@@ -1136,7 +1123,7 @@
              (if (or (null (pairp args)) (null (pairp (cdr args))) (null (pairp (cdr (cdr args)))))
                (xa-xao-eta-cont expr funs globs stypes kstk)
                (let* ((bvars (car args))
-                      (bnames (if (xa-proper-list-p bvars) (xa-xao-mv-bnd-names bvars nil) nil))
+                      (bnames (if (xa-asm-proper-list-p bvars) (xa-xao-mv-bnd-names bvars nil) nil))
                       (nshad (xa-sym-set-add-list bnames shad)))
                  (xa-xao-eta-eval (nth 1 args) shad funs globs stypes
                    (cons (list 3 hd bvars nshad (cdr (cdr args))) kstk)))))
@@ -1203,7 +1190,7 @@
   (if (null cls)
     (xa-xao-eta-cont (cons 'cond (reverse done)) funs globs stypes kstk)
     (let ((cl (car cls)))
-      (if (and (pairp cl) (xa-proper-list-p cl))
+      (if (and (pairp cl) (xa-asm-proper-list-p cl))
         (xa-xao-eta-eval (car cl) shad funs globs stypes
           (cons (list 5 shad done (cdr cls) nil (cdr cl)) kstk))
         (xa-xao-eta-cond-start (cdr cls) shad (cons cl done) funs globs stypes kstk)))))
@@ -1240,7 +1227,7 @@
                 (btodo (nth 4 fr))
                 (isstar (nth 8 fr))
                 (evalshad (if isstar
-                            (xa-sym-set-add-list (xa-o2-let-bnd-names (list (list (nth 3 fr) nil)) nil) (nth 5 fr))
+                            (xa-sym-set-add-list (xa-cap-let-names (list (list (nth 3 fr) nil)) nil) (nth 5 fr))
                             (nth 5 fr)))
                 (nshad (if isstar evalshad (nth 6 fr)))
                 (body (nth 7 fr)))
@@ -1409,7 +1396,7 @@
 
 ;; Returns the compound length AST of a direct length-indexed vector type, or nil when atomic or not a vector type.
 (def xa-xao-t21-direct-vlin-len (ty)
-  (if (and (pairp ty) (xa-proper-list-p ty) (symbolp (car ty)) (not (null (car ty))))
+  (if (and (pairp ty) (xa-asm-proper-list-p ty) (symbolp (car ty)) (not (null (car ty))))
     (let ((hs (string-downcase (str (car ty)))))
       (cond
         ((and (xa-xao-t21-vec-head-p hs) (equal (xa-list-len ty) 3) (pairp (nth 2 ty))) (nth 2 ty))
@@ -1437,7 +1424,7 @@
 (def xa-xao-t21-dyn-push (items stk)
   (cond
     ((null (pairp items)) stk)
-    ((and (pairp (car items)) (xa-proper-list-p (car items)) (equal (xa-list-len (car items)) 3)
+    ((and (pairp (car items)) (xa-asm-proper-list-p (car items)) (equal (xa-list-len (car items)) 3)
           (symbolp (car (car items))) (equal (str (car (car items))) "="))
      (xa-xao-t21-dyn-push (cdr items) (cons (nth 2 (car items)) stk)))
     (t (xa-xao-t21-dyn-push (cdr items) stk))))
@@ -1458,7 +1445,7 @@
           (rem (cdr stk)))
       (cond
         ((stringp x) (xa-xao-t21-types-chk rem (or found (xa-xao-t21-desc-str-p x))))
-        ((null (and (pairp x) (xa-proper-list-p x))) (xa-xao-t21-types-chk rem found))
+        ((null (and (pairp x) (xa-asm-proper-list-p x))) (xa-xao-t21-types-chk rem found))
         ((null (and (symbolp (car x)) (not (null (car x)))))
          (xa-xao-t21-types-chk (xa-append-fast x rem) found))
         (t
@@ -1479,7 +1466,7 @@
               (xa-xao-t21-types-chk (xa-xao-t21-rec-fields-push (cdr x) rem) found))
              ((and (equal hs "fn") (pairp (cdr x)) (pairp (cdr (cdr x))))
               (let ((rem1 (cons (nth 2 x) rem)))
-                (xa-xao-t21-types-chk (if (xa-proper-list-p (nth 1 x)) (xa-append-fast (nth 1 x) rem1) rem1) found)))
+                (xa-xao-t21-types-chk (if (xa-asm-proper-list-p (nth 1 x)) (xa-append-fast (nth 1 x) rem1) rem1) found)))
              ((and (equal hs "dyn") (pairp (cdr x)) (pairp (nth 1 x)))
               (xa-xao-t21-types-chk (xa-xao-t21-dyn-push (cdr (nth 1 x)) rem) found))
              (t (xa-xao-t21-types-chk (xa-append-fast (cdr x) rem) found)))))))))
@@ -1839,7 +1826,7 @@
          (mres0 (if o2 (xa-o2-mres-build (xa-cmod-xcmfunord mod1f) (xa-cmod-xcmfuns mod1f) nil) nil))
          (mod1ty0 (if o2 (xa-air-prep-cmod-canon-tail mod1f mres0 t) (xa-infer-types-mod mod1f)))
          (mod1ty (xa-xao-eta-wrap-effpoly-mod mod1ty0))
-         (local-set (xa-build-name-set (xa-cmod-xcmfunord mod1ty) nil))
+         (local-set (xa-air-l-rcc-name-set (xa-cmod-xcmfunord mod1ty) nil))
          (extalist1 (xa-xao-gen-ref-externs gen-refs local-set extalist))
          (alias-metas (xa-append-fast ifm (xa-ta-own-metas mforms ifm)))
          (mv-ret-map (xa-xao-a64-mv-ret-map (xa-tgx-ext-items ifitems) alias-metas (map)))
@@ -1851,7 +1838,7 @@
          (mod-data (xa-air-mod-data hmod))
          (fn-lbl-map-loc (xa-air-build-fn-lbl-map mod1ty top-fn))
          (fn-lbl-map0 (xa-xao-a64-overlay-map (map-keys fn-lbl-map-loc) fn-lbl-map-loc fn-lbl-map-ext))
-         (data-map (xa-be-a64-build-data-map-loop mod-data (map)))
+         (data-map (xa-be-x64-build-data-map-loop mod-data (map)))
          (lmod (xa-air-opt-compile-hmod nil hmod))
          (verify-ir (xa-cli-verify-ir-p))
          (_verify (if verify-ir (xa-air-m4b-require-verified (xa-air-verify-mod-ext-opts lmod nil ext-sigs)) t))
@@ -1880,9 +1867,9 @@
            (reverse
              (xa-rev-prepend init-ir
                (xa-rev-prepend hook-ir
-                 (xa-be-a64-flatten-irs t-irs
+                 (xa-air-rt-pal-concat-rev t-irs
                    (cons (list 'lbl bt-end-lbl)
-                     (xa-be-a64-flatten-irs u-irs nil)))))))
+                     (xa-air-rt-pal-concat-rev u-irs nil)))))))
          (tres0 (if xao7-p
                   (xa-be-a64-enc-text-xao-bin code-forms)
                   (xa-be-a64-enc-text-xao code-forms)))
@@ -1930,7 +1917,7 @@
          (rt-pl (if (xa-air-err-p rt-res) (error (cdr rt-res)) (cdr rt-res)))
          (rt-irs (nth 0 rt-pl))
          (cmod1 (xa-be-a64-cmod-reset-code (nth 1 rt-pl)))
-         (rt-code (reverse (xa-be-a64-flatten-irs rt-irs (xa-rev-prepend (xa-be-a64-trampoline-ir) nil))))
+         (rt-code (reverse (xa-air-rt-pal-concat-rev rt-irs (xa-rev-prepend (xa-be-a64-trampoline-ir) nil))))
          (bclo-refs (map-keys (xa-air-rt-bclo-table)))
          (extra-c (xa-be-a64-x86data-to-a64-loop
                     (reverse (xa-rev-prepend (reverse (xa-cmod-xcmdata cmod1))
@@ -2110,10 +2097,6 @@
           t
           (progn (xa-try (lambda () (sys-unlink tmp))) nil))))))
 
-;; Scan a vector's elements onto the explicit non-finite `f64` check worklist.
-(def- xa-mc-push-vec (v i n stk)
-  (if (fx>= i n) stk (xa-mc-push-vec v (fx+ i 1) n (cons (vec-ref v i) stk))))
-
 ;; Return true if `stk` contains any non-finite `f64` (`+Inf`, `-Inf`, `NaN`) that `xa-std-format-sexp` cannot round-trip.
 (def- xa-mc-nonfinite-f64-p (stk)
   (if (null stk)
@@ -2123,7 +2106,7 @@
       (cond
         ((f64p x) (if (f64= (f64- x x) (f64 0)) (xa-mc-nonfinite-f64-p rem) t))
         ((pairp x) (xa-mc-nonfinite-f64-p (cons (car x) (cons (cdr x) rem))))
-        ((vecp x) (xa-mc-nonfinite-f64-p (xa-mc-push-vec x 0 (vec-len x) rem)))
+        ((vecp x) (xa-mc-nonfinite-f64-p (xa-air-l-small-vec-push x 0 (vec-len x) rem)))
         (t (xa-mc-nonfinite-f64-p rem))))))
 
 ;; Read parsed forms for one file `fpath`, using the SHA-256 content-addressed cache under `mc-dir`.

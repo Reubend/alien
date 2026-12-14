@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 78 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 77 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -3397,20 +3397,12 @@ export function xaAirRtW1dKkRcHalves(): unknown {
   ];
 }
 
-/** Append the 4 little-endian bytes of the 32-bit word w to the reversed byte list acc. */
-export function xaAirRtW1dKkU32Rev(w: unknown, acc: unknown): unknown {
-  return cons(
-    ((w >> 24n) & 255n),
-    cons(((w >> 16n) & 255n), cons(((w >> 8n) & 255n), cons((w & 255n), acc)))
-  );
-}
-
 /** Flatten (low high) round-constant halves into the little-endian byte list of the `rt_d_keccak_rc` table. */
 export function xaAirRtW1dKkRcBytes(hs: unknown, acc: unknown): unknown {
   if ((hs === null)) {
     return reverse(acc);
   } else {
-    return xaAirRtW1dKkRcBytes(tail(hs), xaAirRtW1dKkU32Rev(nth(1n, head(hs)), xaAirRtW1dKkU32Rev(head(head(hs)), acc)));
+    return xaAirRtW1dKkRcBytes(tail(hs), xaMachoPushU32(nth(1n, head(hs)), xaMachoPushU32(head(head(hs)), acc)));
   }
 }
 
@@ -5069,7 +5061,7 @@ export function xaAirRtW1dPqI32Bytes(xs: unknown, acc: unknown): unknown {
   if ((xs === null)) {
     return reverse(acc);
   } else {
-    return xaAirRtW1dPqI32Bytes(tail(xs), xaAirRtW1dKkU32Rev(((head(xs) < 0n) ? (head(xs) + 4294967296n) : head(xs)), acc));
+    return xaAirRtW1dPqI32Bytes(tail(xs), xaMachoPushU32(((head(xs) < 0n) ? (head(xs) + 4294967296n) : head(xs)), acc));
   }
 }
 

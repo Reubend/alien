@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 72 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 71 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_sym_lit_p/1, xa_sym_lit_name/1, xa_sym_mk/1, xa_sym_disp/1, xa_sym_widen_ok_p/2, xa_sym_target_accepts_sym_p/1, xa_sym_union_widen_ok_p/2, xa_sym_widen_elem/1, xa_sym_wd_lim/0, xa_sym_wd_ctor_p/1, xa_sym_wd_cont_node_p/1, xa_sym_wd_opt_node_p/1, xa_sym_wd_values_node_p/1, xa_sym_wd_has_p/2, xa_sym_wd_ev/3, xa_sym_wd_cont/3, xa_sym_widen_deep/1, xa_sym_mono_compat_p/2, xa_sym_str_member_p/2, xa_sym_all_lit_p/1, xa_sym_name_member_p/2, xa_sym_drop_name/3, xa_sym_members_gen/1, xa_sym_members_mono/1, xa_sym_or_inf_p/1, xa_sym_join_lim/0, xa_sym_union_add/2, xa_sym_union2/2, xa_sym_symish_p/1, xa_sym_join_gen/2, xa_sym_join_or/3, xa_sym_type_quote_p/1, xa_sym_type_quote_name/1, xa_sym_type_quote_norm/1, xa_sym_union_lit_names/2, xa_sym_first_dup/2, xa_sym_chk_union_dups/1, xa_sym_guard_ast/2, xa_sym_quote_expr_name/1, xa_sym_narrow_wide/3, xa_sym_narrow_in/3, xa_sym_narrow_eq/3, xa_sym_eq_test_pair/2, xa_sym_mono_eq_fact/6, xa_sym_mono_refine/2, xa_sym_narrow_eq_env/5, xa_sym_desc_disp/1, xa_sym_disp_join/2, xa_sym_case_keys/1, xa_sym_key_disp/1, xa_sym_case_def_p/1, xa_sym_quoted_key_err/1, xa_sym_case_keys_scan/3, xa_sym_case_keys_safe/3, xa_sym_case_keys_open/3, xa_sym_case_scan/5, xa_sym_case_any_def_p/1, xa_sym_case_missing/2, xa_sym_case_scrut_ok_p/1, xa_sym_case_verify/3, xa_sym_case_exh_p/2, xa_sym_case_chk_gen/4, xa_sym_case_exh_gen/4, xa_sym_case_chk_eval/5, xa_sym_case_exh_mono/4, xa_typ_vecn_compat_p/2, xa_typ_nil_ok_some_p/1, xa_typ_compat_into_some_p/2, xa_typ_compat_some_p/2, xa_gtyp_num_widen_ok_p/2, xa_gtyp_num_base_p/1, xa_gtyp_num_join_base/2]).
+-export([xa_sym_lit_p/1, xa_sym_lit_name/1, xa_sym_mk/1, xa_sym_disp/1, xa_sym_widen_ok_p/2, xa_sym_target_accepts_sym_p/1, xa_sym_union_widen_ok_p/2, xa_sym_widen_elem/1, xa_sym_wd_lim/0, xa_sym_wd_ctor_p/1, xa_sym_wd_cont_node_p/1, xa_sym_wd_opt_node_p/1, xa_sym_wd_values_node_p/1, xa_sym_wd_has_p/2, xa_sym_wd_ev/3, xa_sym_wd_cont/3, xa_sym_widen_deep/1, xa_sym_mono_compat_p/2, xa_sym_all_lit_p/1, xa_sym_name_member_p/2, xa_sym_drop_name/3, xa_sym_members_gen/1, xa_sym_members_mono/1, xa_sym_or_inf_p/1, xa_sym_join_lim/0, xa_sym_union_add/2, xa_sym_union2/2, xa_sym_symish_p/1, xa_sym_join_gen/2, xa_sym_join_or/3, xa_sym_type_quote_p/1, xa_sym_type_quote_name/1, xa_sym_type_quote_norm/1, xa_sym_union_lit_names/2, xa_sym_first_dup/2, xa_sym_chk_union_dups/1, xa_sym_guard_ast/2, xa_sym_quote_expr_name/1, xa_sym_narrow_wide/3, xa_sym_narrow_in/3, xa_sym_narrow_eq/3, xa_sym_eq_test_pair/2, xa_sym_mono_eq_fact/6, xa_sym_mono_refine/2, xa_sym_narrow_eq_env/5, xa_sym_desc_disp/1, xa_sym_disp_join/2, xa_sym_case_keys/1, xa_sym_key_disp/1, xa_sym_case_def_p/1, xa_sym_quoted_key_err/1, xa_sym_case_keys_scan/3, xa_sym_case_keys_safe/3, xa_sym_case_keys_open/3, xa_sym_case_scan/5, xa_sym_case_any_def_p/1, xa_sym_case_missing/2, xa_sym_case_scrut_ok_p/1, xa_sym_case_verify/3, xa_sym_case_exh_p/2, xa_sym_case_chk_gen/4, xa_sym_case_exh_gen/4, xa_sym_case_chk_eval/5, xa_sym_case_exh_mono/4, xa_typ_vecn_compat_p/2, xa_typ_nil_ok_some_p/1, xa_typ_compat_into_some_p/2, xa_typ_compat_some_p/2, xa_gtyp_num_widen_ok_p/2, xa_gtyp_num_base_p/1, xa_gtyp_num_join_base/2]).
 
 %% Tests whether a normalized type code is the canonical singleton symbol descriptor `"sym:<name>"`, the one
 %% representation both the mono pass and the generic unifier carry for a quoted symbol literal type.
@@ -35,7 +35,7 @@ xa_sym_target_accepts_sym_p(Db) ->
                 (al_car(Db) =:= "or") andalso
                 al_pairp(al_cdr(Db)) andalso
                 al_pairp(al_nth(1, Db))) of
-                true -> xa_sym_str_member_p("sym", al_nth(1, Db));
+                true -> xa_air_h2l_bce_mem_p("sym", al_nth(1, Db));
                 false -> nil
             end
         end
@@ -92,7 +92,7 @@ xa_sym_wd_cont_node_p(Tp) ->
                         true ->
                             case al_pairp(al_cdr(al_cdr(Tp))) of
                                 true ->
-                                    case al_truthy(xa_proper_list_p(Tp)) of
+                                    case al_truthy(xa_asm_proper_list_p(Tp)) of
                                         true ->
                                             case is_list(al_nth(1, Tp)) of
                                                 true ->
@@ -120,7 +120,7 @@ xa_sym_wd_opt_node_p(Tp) ->
         true ->
             case (al_car(Tp) =:= "?") of
                 true ->
-                    case al_pairp(al_cdr(Tp)) of true -> xa_proper_list_p(Tp); false -> nil end;
+                    case al_pairp(al_cdr(Tp)) of true -> xa_asm_proper_list_p(Tp); false -> nil end;
                 false -> nil
             end;
         false -> nil
@@ -134,7 +134,7 @@ xa_sym_wd_values_node_p(Tp) ->
                 true ->
                     case al_pairp(al_cdr(Tp)) of
                         true ->
-                            case al_truthy(xa_proper_list_p(Tp)) of true -> al_pairp(al_nth(1, Tp)); false -> nil end;
+                            case al_truthy(xa_asm_proper_list_p(Tp)) of true -> al_pairp(al_nth(1, Tp)); false -> nil end;
                         false -> nil
                     end;
                 false -> nil
@@ -258,16 +258,6 @@ xa_sym_mono_compat_p(T1, T2) ->
             case (T1 =:= "sym") of true -> xa_sym_lit_p(T2); false -> nil end
     end.
 
-%% Tests whether a string already occurs in a plain list of strings.
-xa_sym_str_member_p(S, Xs) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> nil;
-        false -> case (al_car(Xs) =:= S) of
-            true -> true;
-            false -> xa_sym_str_member_p(S, al_cdr(Xs))
-        end
-    end.
-
 %% Tests whether every member of a union member list is a singleton symbol type, which is what makes the
 %% union closed enough for exhaustive `case` checking.
 xa_sym_all_lit_p(Ms) ->
@@ -342,7 +332,7 @@ xa_sym_join_lim() ->
 xa_sym_union_add(Ms, Acc) ->
     case (Ms =:= nil orelse Ms =:= []) of
         true -> Acc;
-        false -> case al_truthy(xa_sym_str_member_p(al_car(Ms), Acc)) of
+        false -> case al_truthy(xa_air_h2l_bce_mem_p(al_car(Ms), Acc)) of
             true -> xa_sym_union_add(al_cdr(Ms), Acc);
             false -> xa_sym_union_add(al_cdr(Ms), al_cons(al_car(Ms), Acc))
         end
@@ -720,7 +710,7 @@ xa_sym_case_keys_scan(Ks, Ms, Covered) ->
                 true -> xa_sym_quoted_key_err(K);
                 false -> case ((Nm =:= nil orelse Nm =:= []) orelse al_null(xa_sym_name_member_p(Nm, Ms))) of
                     true -> error(("Type error: unreachable case arm " ++ (xa_sym_key_disp(K) ++ (" not in " ++ xa_sym_desc_disp(Ms)))));
-                    false -> case al_truthy(xa_sym_str_member_p(Nm, Covered)) of
+                    false -> case al_truthy(xa_air_h2l_bce_mem_p(Nm, Covered)) of
                         true -> error(("Type error: duplicate case arm '" ++ Nm));
                         false -> xa_sym_case_keys_scan(al_cdr(Ks), Ms, al_cons(Nm, Covered))
                     end
@@ -767,7 +757,7 @@ xa_sym_case_keys_open(Ks, Ms, Covered) ->
                     true -> error(("Type error: unreachable case arm " ++ (xa_sym_key_disp(K) ++ (" not in " ++ xa_sym_desc_disp(Ms)))));
                     false -> case (Nm =:= nil orelse Nm =:= []) of
                         true -> xa_sym_case_keys_open(al_cdr(Ks), Ms, Covered);
-                        false -> case al_truthy(xa_sym_str_member_p(Nm, Covered)) of
+                        false -> case al_truthy(xa_air_h2l_bce_mem_p(Nm, Covered)) of
                             true -> error(("Type error: duplicate case arm '" ++ Nm));
                             false -> xa_sym_case_keys_open(al_cdr(Ks), Ms, al_cons(Nm, Covered))
                         end
@@ -828,7 +818,7 @@ xa_sym_case_any_def_p(Cls) ->
 xa_sym_case_missing(Ms, Covered) ->
     case (Ms =:= nil orelse Ms =:= []) of
         true -> nil;
-        false -> case al_truthy(xa_sym_str_member_p(xa_sym_lit_name(al_car(Ms)), Covered)) of
+        false -> case al_truthy(xa_air_h2l_bce_mem_p(xa_sym_lit_name(al_car(Ms)), Covered)) of
             true -> xa_sym_case_missing(al_cdr(Ms), Covered);
             false -> al_car(Ms)
         end

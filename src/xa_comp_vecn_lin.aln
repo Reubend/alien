@@ -138,14 +138,10 @@
      (let* ((node (car (car pending))) (depth (cdr (car pending)))
             (r (cdr pending)) (nm (xa-vecn-len-sym-name node)))
        (cond
-         ((and (pairp node) (xa-proper-list-p node))
-          (xa-vlin-scan (xa-vlin-push-nodes (cdr node) (+ depth 1) r) (+ count 1) names expr signed))
+         ((and (pairp node) (xa-asm-proper-list-p node))
+          (xa-vlin-scan (xa-air-opt-kd-add-ref-aliases (cdr node) (+ depth 1) r) (+ count 1) names expr signed))
          ((and (xa-vecn-int-lit-p node) (not signed) (< node 0)) (xa-vlin-negative-error node))
          (t (xa-vlin-scan r (+ count 1) (if nm (xa-avl-put nm t names) names) expr signed)))))))
-
-;; Adds the operands of one application to the bounded parser worklist.
-(def xa-vlin-push-nodes (xs depth acc)
-  (if (null xs) acc (xa-vlin-push-nodes (cdr xs) depth (cons (cons (car xs) depth) acc))))
 
 ;; Normalizes a subexpression while preserving the larger intermediate limit.
 (def xa-vlin-parse-work (x expr signed)
@@ -154,7 +150,7 @@
       ((xa-vlin-in-bound-p x 1048576) (list x nil))
       ((xa-vecn-int-lit-p x) (xa-vlin-budget-error expr))
       (nm (list 0 (list (cons nm 1))))
-      ((and (pairp x) (xa-proper-list-p x)) (xa-vlin-parse-op x expr signed))
+      ((and (pairp x) (xa-asm-proper-list-p x)) (xa-vlin-parse-op x expr signed))
       (t (error (cat "Type error: " (cat (xa-std-format-sexp x)
                " is not a length operator; lengths use +, - and * by an integer literal")))))))
 
@@ -349,7 +345,7 @@
 
 ;; Recognizes normalized unions, including nullable unions represented as a pair.
 (def xa-vlin-ptype-union-p (pt)
-  (or (xa-air-l-ty-or-p pt) (xa-air-l-ty-opt-p pt)))
+  (or (xa-air-l-gk-or-p pt) (xa-air-l-ty-opt-p pt)))
 
 ;; Collects normalized compound members from a type with runtime union dispatch.
 (def xa-vlin-union-slots (members acc)
@@ -795,8 +791,8 @@
   (if (null defs)
     (reverse acc)
     (let* ((d (car defs))
-           (d12 (xa-air-l-cw-first-n d 12 nil))
-           (nd (xa-append-fast (xa-air-l-cw-first-n d12 10 nil)
+           (d12 (xa-air-l-symcase-take d 12 nil))
+           (nd (xa-append-fast (xa-air-l-symcase-take d12 10 nil)
                  (xa-air-l-cw-append-kst (xa-air-l-def-tail d12 10) (list (list " ?notc" 'notc t))))))
       (xa-vlin-sv-mark-notc-defs (cdr defs) (cons (xa-dws-def-keep d nd) acc)))))
 

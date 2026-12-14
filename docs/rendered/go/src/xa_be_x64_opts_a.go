@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 166 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 164 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -3220,7 +3220,6 @@ func xaBeX64PostPeepRaw(ir any) any {
 }
 
 // True when no block in `blks` forwards multi-value returns via tailcall or `h.catch-ret`.
-// local
 func xaBeX64NoMvFwdBlksP(blks any, i any, n any) any {
 	if (i >= n) {
 		return true
@@ -4209,16 +4208,6 @@ func xaBeX64AvxAllocMap(ks any, nxt any, m any) any {
 	}
 }
 
-// Extract IV register numbers from `ivs` alist.
-// local
-func xaBeX64AvxIvRegs(ivs any, acc any) any {
-	if (ivs == nil) {
-		return reverse(acc)
-	} else {
-		return xaBeX64AvxIvRegs(alTail(ivs), alCons(alHead(alHead(ivs)), acc))
-	}
-}
-
 // Assign pinned YMM registers (starting at `ymm2`, keeping `ymm0`/`ymm1` always free) for `nv` (`1` or `2`) 4-lane groups.
 // Returns a 10-slot vec: `0:inv-ys 1:mhi-m 2:ones-y 3:zero-y 4:delta-m 5:iv0 6:iv1 7:acc0 8:acc1 9:free`.
 // local
@@ -4237,7 +4226,7 @@ func xaBeX64AvxAllocPins(plan any, info any, nv int64) any {
 	n1 := func() any { if alTruthy(onesP) { return alWrap((n0 + 1)) }; return n0 }()
 	zeroY := func() any { if alTruthy(zeroP) { return n1 }; return -1 }()
 	n2 := func() any { if alTruthy(zeroP) { return alWrap((n1 + 1)) }; return n1 }()
-	rd := xaBeX64AvxAllocMap(xaBeX64AvxIvRegs(ivs, nil), n2, map[any]any{})
+	rd := xaBeX64AvxAllocMap(xaAirWproofTermIdxs(ivs, nil), n2, map[any]any{})
 	ri0 := xaBeX64AvxAllocSeq(ivVecs, nth(1, rd), nil)
 	ri1 := func() any { if (nv == 2) { return xaBeX64AvxAllocSeq(ivVecs, nth(1, ri0), nil) }; return []any{nil, nth(1, ri0)} }()
 	ra0 := xaBeX64AvxAllocSeq(accRoots, nth(1, ri1), nil)
@@ -5290,16 +5279,6 @@ func xaBeX64AvxCountIvNodes(tdag any, i any, n any, acc any) any {
 	}
 }
 
-// Compute bitmask of all GPRs in list `rs`.
-// local
-func xaBeX64AvxRegListMask(rs any, m any) any {
-	if (rs == nil) {
-		return m
-	} else {
-		return xaBeX64AvxRegListMask(alTail(rs), (m | alWrap(alShl(1, alHead(rs)))))
-	}
-}
-
 // Emit a pair of zero-mov Mode-1 scalar lanes `(r0, stp0)` and `(r1, stp1)`; when `a1 < 0` and both results land in
 // `r0`/`r1`, tree-fold `(r1 rop r0)` then `(a0 rop r1)` to halve the `a0` dependency chain with zero extra GPRs/insns.
 // local
@@ -5454,11 +5433,11 @@ func xaBeX64AvxTryHybPp(lHdr any, latch any, plan any, info any, origRev any, fr
 			st12 := nth(3, freeGs)
 			restGs := alTail(alTail(alTail(alTail(freeGs))))
 			needSt := alWrap((3 - xaListLen(restGs)))
-			fb := (forbidSt | xaBeX64AvxRegListMask(freeGs, 0))
+			fb := (forbidSt | xaAirRaIdxListMask(freeGs, 0))
 			sr := func() any { if (needSt > 0) { return xaBeX64AvxStashGprs([]any{7, 8, 9, 10, 11, 0, 1, 2, 6}, fb, alVecRef(pins, 9), needSt, nil) }; return []any{nil, alVecRef(pins, 9)} }()
 			stashes := nth(0, sr)
 			fys := nth(1, sr)
-			pool := xaAppendFast(restGs, xaBeX64AvxIvRegs(stashes, nil))
+			pool := xaAppendFast(restGs, xaAirWproofTermIdxs(stashes, nil))
 			if (xaListLen(pool) < 2) {
 				return nil
 			} else {
@@ -5648,11 +5627,11 @@ func xaBeX64AvxTryHybHeavyNv(lHdr any, latch any, plan any, info any, origRev an
 			st2 := nth(1, freeGs)
 			restGs := alTail(alTail(freeGs))
 			needSt := alWrap((4 - xaListLen(restGs)))
-			fb := (forbidSt | xaBeX64AvxRegListMask(freeGs, 0))
+			fb := (forbidSt | xaAirRaIdxListMask(freeGs, 0))
 			sr := func() any { if (needSt > 0) { return xaBeX64AvxStashGprs([]any{10, 8, 9, 11, 0, 1, 2, 6, 7}, fb, alVecRef(pins, 9), needSt, nil) }; return []any{nil, alVecRef(pins, 9)} }()
 			stashes := nth(0, sr)
 			fys := nth(1, sr)
-			pool := xaAppendFast(restGs, xaBeX64AvxIvRegs(stashes, nil))
+			pool := xaAppendFast(restGs, xaAirWproofTermIdxs(stashes, nil))
 			if (xaListLen(pool) < 3) {
 				return nil
 			} else {
@@ -6475,7 +6454,7 @@ func xaBeX64StBuild(lh any, st any, entryLive any, exitLive any, origRev any, cm
 	mode := nth(11, st)
 	invRm := nth(12, st)
 	pureP := alEq(alHead(mode), alSym("pure"))
-	vM := xaBeX64AvxRegListMask(vs, 0)
+	vM := xaAirRaIdxListMask(vs, 0)
 	limR := func() any {
 		if alEq(kind, alSym("jl-r")) {
 			return lim

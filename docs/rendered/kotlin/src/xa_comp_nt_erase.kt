@@ -378,10 +378,10 @@ fun xaNteExpr(e: Any?, cx: Any?): Any? {
                 hn == "cond" -> {
                     return Pair(e.first, xaNteCondCls(e.second, cx, null))
                 }
-                (hn == "let" && pairp(e.second) && (xaProperListP(nth(1L, e))) != null) -> {
+                (hn == "let" && pairp(e.second) && (xaAsmProperListP(nth(1L, e))) != null) -> {
                     return xaNteLet(e, cx)
                 }
-                (hn == "let*" && pairp(e.second) && (xaProperListP(nth(1L, e))) != null) -> {
+                (hn == "let*" && pairp(e.second) && (xaAsmProperListP(nth(1L, e))) != null) -> {
                     val r = xaNteLetstarBinds(nth(1L, e), cx, null)
                     return Pair(e.first, Pair(r.first, xaNteList(e.second.second, r.second, null)))
                 }
@@ -417,7 +417,7 @@ fun xaNteCaseCls(cls: Any?, cx: Any?, acc: Any?): Any? {
         pairp(cls) == null -> {
             return xaRevPrepend(acc, cls)
         }
-        (pairp(cls.first) && xaProperListP(cls.first) != null) -> {
+        (pairp(cls.first) && xaAsmProperListP(cls.first) != null) -> {
             return xaNteCaseCls(
                 cls.second,
                 cx,
@@ -439,7 +439,7 @@ fun xaNteCondCls(cls: Any?, cx: Any?, acc: Any?): Any? {
         pairp(cls) == null -> {
             return xaRevPrepend(acc, cls)
         }
-        (pairp(cls.first) && xaProperListP(cls.first) != null) -> {
+        (pairp(cls.first) && xaAsmProperListP(cls.first) != null) -> {
             return xaNteCondCls(cls.second, cx, Pair(xaNteList(cls.first, cx, null), acc))
         }
         else -> {
@@ -474,7 +474,7 @@ fun xaNteLetstarBinds(bs: Any?, cx: Any?, acc: Any?): Any? {
         pairp(bs) == null -> {
             return Pair(xaRevPrepend(acc, bs), cx)
         }
-        (pairp(bs.first) && xaProperListP(bs.first) != null) -> {
+        (pairp(bs.first) && xaAsmProperListP(bs.first) != null) -> {
             val b = Pair(bs.first.first, xaNteList(bs.first.second, cx, null))
             val nenv = xaNteLetEnv(listOf(b), nth(4L, cx), cx)
             val nshad = xaNteBindNames(listOf(b), nth(6L, cx))
@@ -506,7 +506,7 @@ fun xaNteLetBinds(bs: Any?, cx: Any?, acc: Any?): Any? {
         bs == null -> {
             return reverse(acc)
         }
-        (pairp(bs.first) && xaProperListP(bs.first) != null) -> {
+        (pairp(bs.first) && xaAsmProperListP(bs.first) != null) -> {
             return xaNteLetBinds(
                 bs.second,
                 cx,
@@ -684,7 +684,7 @@ fun xaNteSyms(cur: Any?, stk: Any?, acc: Any?): Any? {
             (symbolp(e.first) && e.first.toString() == "quote") -> {
                 return xaNteSyms(cur.second, stk, acc)
             }
-            xaProperListP(e) != null -> {
+            xaAsmProperListP(e) != null -> {
                 return xaNteSyms(e, if (cur.second == null) stk else Pair(cur.second, stk), acc)
             }
             else -> {
@@ -832,7 +832,7 @@ fun xaNteCastLeftP(cur: Any?, stk: Any?): Any? {
                 (hs != null && xaNtCastHeadP(hs) != null) -> {
                     return true
                 }
-                xaProperListP(e) != null -> {
+                xaAsmProperListP(e) != null -> {
                     return xaNteCastLeftP(e, if (cur.second == null) stk else Pair(cur.second, stk))
                 }
                 else -> {
@@ -920,20 +920,20 @@ fun xaNteStage(mod1c: Any?, mres0: Any?, o2: Any?, preDone: Any?, deferGtyp: Any
 // Validates a seven-element `(__xa_newtype_meta name ntparams tparams base field preds)` record.
 fun xaNteValidMetaP(m: Any?): Any? {
     return (pairp(m) &&
-        xaProperListP(m) != null &&
+        xaAsmProperListP(m) != null &&
         xaListLen(m) == 7L &&
         (xaNteLcNameP(nth(1L, m))) != null &&
         numberp(nth(2L, m)) &&
         nth(2L, m) >= 0L &&
-        (xaProperListP(nth(3L, m))) != null &&
+        (xaAsmProperListP(nth(3L, m))) != null &&
         xaListLen(nth(3L, m)) == nth(2L, m) &&
         (xaNteLcNamesP(nth(3L, m))) != null &&
         (symbolp(nth(4L, m)) ||
-            (pairp(nth(4L, m)) && (xaProperListP(nth(4L, m))) != null && symbolp((nth(4L, m)).first))) &&
+            (pairp(nth(4L, m)) && (xaAsmProperListP(nth(4L, m))) != null && symbolp((nth(4L, m)).first))) &&
         (nth(4L, m)) != null &&
         (xaNteCleanP(listOf(nth(4L, m)))) != null &&
         (xaNteLcNameP(nth(5L, m))) != null &&
-        (xaProperListP(nth(6L, m))) != null &&
+        (xaAsmProperListP(nth(6L, m))) != null &&
         (xaNteCleanP(listOf(nth(6L, m)))) != null)
 }
 

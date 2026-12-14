@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 151 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 148 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -126,7 +126,7 @@ function xaMtyMembersLoop(stk, subst, acc) {
       return xaMtyMembersLoop(xaAppendFast(nth(1n, d), rem), subst, acc);
     } else if ((pairp(d) && al_equal(head(d), "u"))) {
       return xaMtyMembersLoop(cons(nth(1n, d), cons(nth(2n, d), rem)), subst, acc);
-    } else if (al_truthy(xaGtypOrMemberP(d, acc))) {
+    } else if (al_truthy(xaAirH2lBceMemP(d, acc))) {
       return xaMtyMembersLoop(rem, subst, acc);
     } else {
       return xaMtyMembersLoop(rem, subst, cons(d, acc));
@@ -391,16 +391,7 @@ function xaMtyAtoms(ms, i, st0, acc) {
   if ((ms === null)) {
     return reverse(acc);
   } else {
-    return xaMtyAtoms(tail(ms), (i + 1n), st0, xaMtyAtomsOf(xaMtyClasses(head(ms), st0), i, acc));
-  }
-}
-
-/** Prepends one member's atoms. */
-function xaMtyAtomsOf(cs, i, acc) {
-  if ((cs === null)) {
-    return acc;
-  } else {
-    return xaMtyAtomsOf(tail(cs), i, cons(cons(i, head(cs)), acc));
+    return xaMtyAtoms(tail(ms), (i + 1n), st0, xaAirRtQvalPushElems(xaMtyClasses(head(ms), st0), i, acc));
   }
 }
 
@@ -468,14 +459,14 @@ function xaMtyHolesP(stk, subst, n) {
       al_truthy(xaStrIn(head(d), "g", "h", "m")) &&
       pairp(tail(d)) &&
       pairp(tail(tail(d))))) {
-      if ((al_truthy(xaMpatMemberEqualP(null, nth(2n, d))) ||
-        al_truthy(xaMpatMemberEqualP("__het__", nth(2n, d))))) {
+      if ((al_truthy(xaAirDualStrMemP(null, nth(2n, d))) ||
+        al_truthy(xaAirDualStrMemP("__het__", nth(2n, d))))) {
         return true;
       } else {
         return xaMtyHolesP(xaAppendFast(nth(2n, d), rem), subst, (n + 1n));
       }
     } else if ((pairp(d) && al_equal(head(d), "fn"))) {
-      if ((al_truthy(xaMpatMemberEqualP(null, nth(1n, d))) || (nth(2n, d) === null))) {
+      if ((al_truthy(xaAirDualStrMemP(null, nth(1n, d))) || (nth(2n, d) === null))) {
         return true;
       } else {
         return xaMtyHolesP(cons(nth(2n, d), xaAppendFast(nth(1n, d), rem)), subst, (n + 1n));
@@ -717,7 +708,8 @@ function xaMtyLacksReqP(fs, fv) {
     return null;
   } else if ((fs === null)) {
     return null;
-  } else if ((al_truthy(nth(1n, head(fs))) && (xaGtrecField(xaGtrecFFields(fv), head(head(fs))) === null))) {
+  } else if ((al_truthy(nth(1n, head(fs))) &&
+    (xaAirOptBwHeadGroup(xaGtrecFFields(fv), head(head(fs))) === null))) {
     return true;
   } else {
     return xaMtyLacksReqP(tail(fs), fv);
@@ -730,7 +722,7 @@ function xaMtySingClashP(as, bs, subst) {
     return null;
   } else {
     const f = head(as);
-    const g = xaGtrecField(bs, head(f));
+    const g = xaAirOptBwHeadGroup(bs, head(f));
     const x = xaGtypDeref(nth(2n, f), subst);
     const y = ((g === null) ? null : xaGtypDeref(nth(2n, g), subst));
     if ((al_truthy(xaSymLitP(x)) && al_truthy(xaSymLitP(y)) && (!(al_equal(x, y))))) {
@@ -876,7 +868,7 @@ function xaMtyPatKeyClashP(fs, fv, cx) {
     return null;
   } else {
     const pf = head(fs);
-    const rf = xaGtrecField(xaGtrecFFields(fv), head(pf));
+    const rf = xaAirOptBwHeadGroup(xaGtrecFFields(fv), head(pf));
     const sub = nth(2n, pf);
     const ft = ((rf === null) ? null : xaGtypDeref(nth(2n, rf), nth(0n, cx)));
     if (((rf === null) && (xaGtrecFOpen(fv) === null) && al_equal(nth(1n, pf), "req"))) {
@@ -1078,7 +1070,7 @@ function xaMtyRecFieldsOkP(fs, fv, cx) {
   } else {
     const pf = head(fs);
     const mode = nth(1n, pf);
-    const rf = xaGtrecField(xaGtrecFFields(fv), head(pf));
+    const rf = xaAirOptBwHeadGroup(xaGtrecFFields(fv), head(pf));
     const ok = ((rf === null) ? (
       al_equal(mode, "dflt") ||
       (
@@ -1291,7 +1283,7 @@ function xaMtyKeyType(m, k, cx) {
     return null;
   } else if ((pairp(m) && al_equal(head(m), "g") && al_truthy(xaGtrecNameP(nth(1n, m))))) {
     const fv = xaGtrecFlat(m, nth(0n, cx));
-    const rf = xaGtrecField(xaGtrecFFields(fv), k);
+    const rf = xaAirOptBwHeadGroup(xaGtrecFFields(fv), k);
     if ((!(rf === null))) {
       return nth(2n, rf);
     } else if (al_truthy(xaGtrecFOpen(fv))) {
@@ -1727,7 +1719,7 @@ function xaMtyChkRecSingle(fs, r, cx) {
   } else {
     const pf = head(fs);
     const fv = xaGtrecFlat(r, nth(0n, cx));
-    const rf = xaGtrecField(xaGtrecFFields(fv), head(pf));
+    const rf = xaAirOptBwHeadGroup(xaGtrecFFields(fv), head(pf));
     if (((rf === null) && (xaGtrecFOpen(fv) === null))) {
       return xaMtyErr(cx, ("record pattern key " + (head(pf) + (" is not a key of " + xaMtyFmt(r, cx)))));
     } else if (((!(rf === null)) && al_truthy(nth(1n, rf)) && (!(al_equal(nth(1n, pf), "req"))))) {
@@ -1759,7 +1751,7 @@ function xaMtyChkRecOptOnly(fs, r, cx) {
     return true;
   } else {
     const pf = head(fs);
-    const rf = xaGtrecField(xaGtrecFFields(xaGtrecFlat(r, nth(0n, cx))), head(pf));
+    const rf = xaAirOptBwHeadGroup(xaGtrecFFields(xaGtrecFlat(r, nth(0n, cx))), head(pf));
     if (((!(rf === null)) && al_truthy(nth(1n, rf)) && (!(al_equal(nth(1n, pf), "req"))))) {
       return xaMtyErr(cx, ("key " + (head(pf) + (" is required in " + (xaMtyFmt(r, cx) + "; drop :opt")))));
     } else {
@@ -1826,7 +1818,7 @@ function xaMtyChkExhaust(res, atoms, ms, st, info, cx) {
         : sym("all")
     );
     if (((!(al_eq(miss, sym("all")))) &&
-      (xaMpatMemberEqualP(al_sub(cls, 2n, al_len(cls)), miss) === null))) {
+      (xaAirDualStrMemP(al_sub(cls, 2n, al_len(cls)), miss) === null))) {
       return xaMtyChkExhaust(tail(res), atoms, ms, st, info, cx);
     } else {
       return xaMtyErr(cx, ("non-exhaustive match on " + (xaMtyFmt(st, cx) + (": missing " + xaMtyAtomDisp(a, ms, cx)))));
@@ -1928,7 +1920,7 @@ function xaMtyChkLegacyUnkNom(vnm, sum_2, pat, env, state, dyn) {
   } else {
     const st = xaGtypDeref(tail(hit), head(dyn));
     const ms = xaMtyMembers(st, head(dyn));
-    if ((xaMpatMemberEqualP("__unk__", ms) === null)) {
+    if ((xaAirDualStrMemP("__unk__", ms) === null)) {
       return true;
     } else {
       const cx = xaMtyCx(state, dyn);
@@ -2017,7 +2009,7 @@ function xaMtyChkLegacyCase(scrut, cls, env, state, dyn) {
       } else {
         const st = xaGtypDeref(tail(hit), head(dyn));
         const ms = xaMtyMembers(st, head(dyn));
-        if ((xaMpatMemberEqualP("__unk__", ms) === null)) {
+        if ((xaAirDualStrMemP("__unk__", ms) === null)) {
           return true;
         } else {
           const cx = xaMtyCx(state, dyn);
@@ -2045,7 +2037,7 @@ function xaMtyResIdx(atoms, ms, tms, cx, acc) {
   } else {
     const a = head(atoms);
     return xaMtyResIdx(tail(atoms), ms, tms, cx, (
-      ((xaMpatMemberEqualP(head(a), acc) === null) &&
+      ((xaAirDualStrMemP(head(a), acc) === null) &&
         al_truthy(xaMtyTmsMayP(tms, nth(head(a), ms), tail(a), cx)))
         ? cons(head(a), acc)
         : acc
@@ -2058,22 +2050,11 @@ function xaMtyResIdx(atoms, ms, tms, cx, acc) {
  * rather than leaving it to the gradual join.
  */
 function xaMtyJoinAll(ts, dflt, dyn) {
-  if (al_truthy(xaMpatMemberEqualP("nil", ts))) {
-    const r = xaMtyJoinRaw(xaMtyDropNil(ts, null), "nil", dyn);
+  if (al_truthy(xaAirDualStrMemP("nil", ts))) {
+    const r = xaMtyJoinRaw(xaGtypDropNilLoop(ts, null), "nil", dyn);
     return cons((al_equal(head(r), "nil") ? "nil" : xaGtypMkOpt(head(r))), tail(r));
   } else {
     return xaMtyJoinRaw(ts, dflt, dyn);
-  }
-}
-
-/** Candidates other than `nil`. */
-function xaMtyDropNil(ts, acc) {
-  if ((ts === null)) {
-    return reverse(acc);
-  } else if (al_equal(head(ts), "nil")) {
-    return xaMtyDropNil(tail(ts), acc);
-  } else {
-    return xaMtyDropNil(tail(ts), cons(head(ts), acc));
   }
 }
 
@@ -2089,7 +2070,7 @@ function xaMtyJoinRaw(ts, dflt, dyn) {
     return cons(dflt, dyn);
   } else if ((tail(ts) === null)) {
     return cons(head(ts), dyn);
-  } else if (al_truthy(xaMtyAnyCandP(ts, head(dyn)))) {
+  } else if (al_truthy(xaGtypAnyNilP(ts, head(dyn)))) {
     return xaMtyJoinFold(ts, dyn, null);
   } else {
     const r = xaMtyJoinFold(ts, dyn, true);
@@ -2132,7 +2113,7 @@ function xaMtyJoinFold(ts, dyn, bailP) {
  * `vec` is the inferred `(vec OrderId 2)` the bare member never promised).
  */
 function xaMtyJoinLossyP(r, ts, subst) {
-  if (al_truthy(xaMtyAnyCandP(ts, subst))) {
+  if (al_truthy(xaGtypAnyNilP(ts, subst))) {
     return null;
   } else if ((xaGtypDeref(r, subst) === null)) {
     return true;
@@ -2140,17 +2121,6 @@ function xaMtyJoinLossyP(r, ts, subst) {
     return null;
   } else {
     return al_bool((!(al_truthy(xaMtyAllSameP(ts, xaGtypResolveEval(r, subst, null), subst)))));
-  }
-}
-
-/** True when some candidate of `ts` is `any` (their closed union is `any` too). */
-function xaMtyAnyCandP(ts, subst) {
-  if ((ts === null)) {
-    return null;
-  } else if ((xaGtypDeref(head(ts), subst) === null)) {
-    return true;
-  } else {
-    return xaMtyAnyCandP(tail(ts), subst);
   }
 }
 
@@ -2436,7 +2406,7 @@ function xaMtyMemberField(m, k, mode, cx) {
     }
   } else if ((pairp(m) && al_equal(head(m), "g") && al_truthy(xaGtrecNameP(nth(1n, m))))) {
     const fv = xaGtrecFlat(m, nth(0n, cx));
-    const rf = xaGtrecField(xaGtrecFFields(fv), k);
+    const rf = xaAirOptBwHeadGroup(xaGtrecFFields(fv), k);
     if ((rf === null)) {
       if (al_truthy(xaGtrecFOpen(fv))) {
         return xaMtyOpenField(m, k, cx);
@@ -2556,7 +2526,7 @@ function xaMtyFieldCands(atoms, ms, k, mode, cx, seen, acc) {
     return reverse(acc);
   } else {
     const i = head(head(atoms));
-    if (al_truthy(xaMpatMemberEqualP(i, seen))) {
+    if (al_truthy(xaAirDualStrMemP(i, seen))) {
       return xaMtyFieldCands(tail(atoms), ms, k, mode, cx, seen, acc);
     } else {
       const ft = xaMtyMemberField(nth(i, ms), k, mode, cx);

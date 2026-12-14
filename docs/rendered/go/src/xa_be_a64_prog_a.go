@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 63 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 62 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -178,15 +178,6 @@ func xaBeA64X86dataToA64Loop(xs any, acc any) any {
 	}
 }
 
-// Concatenate a list of IR instruction lists in reverse accumulator order.
-func xaBeA64FlattenIrs(irs any, acc any) any {
-	if (irs == nil) {
-		return acc
-	} else {
-		return xaBeA64FlattenIrs(alTail(irs), xaRevPrepend(alHead(irs), acc))
-	}
-}
-
 // Build static AArch64 data forms for an Alien heap-formatted string object (header + len + bytes + 8B pad).
 func xaBeA64RtStrData(lbl any, s any) any {
 	n := alLen(s)
@@ -248,7 +239,7 @@ func xaBeA64RtBcloDataLoop(refs any, bcloTbl any, seen any, acc any) any {
 // Emit static runtime error messages, CLI flag strings, and benchmark/GC-stats formatting labels.
 func xaBeA64RtDataStrs() any {
 	return reverse(
-		xaBeA64FlattenIrs(
+		xaAirRtPalConcatRev(
 			[]any{
 				xaBeA64RtStrData("a64_d_msg_bad_try", "xa-try expects a 0-arg function\n"),
 				xaBeA64RtStrData("a64_d_msg_sb_try", "xa-try is not available inside a sandbox"),

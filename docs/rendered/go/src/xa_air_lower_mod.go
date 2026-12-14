@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 231 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 228 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -495,11 +495,6 @@ func xaAirLCmodStructGuardNonopt(varSym any, pt any, cmod any) any {
 	}
 }
 
-// True for a normalized union type `(cons 'or members)`: a value satisfying any member satisfies the union.
-func xaAirLTyOrP(pt any) any {
-	return (pairp(pt) && alEq(alHead(pt), alSym("or")))
-}
-
 // True for a normalized nullable type `(cons 'opt inner)`.
 func xaAirLTyOptP(pt any) any {
 	return (pairp(pt) && alEq(alHead(pt), alSym("opt")))
@@ -526,7 +521,7 @@ func xaAirLTyOptInner(pt any) any {
 func xaAirLTyFlattenLoop(stk any, nullable any, acc any) any {
 	if (stk == nil) {
 		return alCons(nullable, reverse(acc))
-	} else if alTruthy(xaAirLTyOrP(alHead(stk))) {
+	} else if alTruthy(xaAirLGkOrP(alHead(stk))) {
 		ms := alTail(alHead(stk))
 		if alTruthy(xaAirProperListP(ms)) {
 			return xaAirLTyFlattenLoop(xaAppendFast(ms, alTail(stk)), nullable, acc)
@@ -607,7 +602,7 @@ func xaAirLCmodStrGuardExpr(varSym any, pt any, cmod any) any {
 func xaAirLCmodStructGuardExpr(varSym any, pt any, cmod any) any {
 	if stringp(pt) {
 		return xaAirLCmodStrGuardExpr(varSym, pt, cmod)
-	} else if (alTruthy(xaAirLTyOrP(pt)) || alTruthy(xaAirLTyOptP(pt))) {
+	} else if (alTruthy(xaAirLGkOrP(pt)) || alTruthy(xaAirLTyOptP(pt))) {
 		fl := xaAirLTyFlatten(pt)
 		gs := xaAirLCmodOrGuardLoop(varSym, alTail(fl), cmod, nil)
 		if (gs == nil) {
@@ -981,7 +976,7 @@ func xaAirLCmodOrRetGuardLoop(ms any, cmod any, acc any) any {
 // Build a structured return-guard descriptor for a struct, `pvec`, `future`, `tup:<N>`, `opt:<inner>`, ADT,
 // `(or ...)` union, or `(opt ...)` nullable return type.
 func xaAirLCmodStructRetGuard(pt any, cmod any) any {
-	if (alTruthy(xaAirLTyOrP(pt)) || alTruthy(xaAirLTyOptP(pt))) {
+	if (alTruthy(xaAirLGkOrP(pt)) || alTruthy(xaAirLTyOptP(pt))) {
 		fl := xaAirLTyFlatten(pt)
 		ds := xaAirLCmodOrRetGuardLoop(alTail(fl), cmod, nil)
 		if (ds == nil) {
@@ -1031,7 +1026,7 @@ func xaAirLCmodGuardRetType(fname any, rtype any, cmod any) any {
 		return "map"
 	} else if (stringp(rtype) && (alLen(rtype) >= 8) && alEqual(alSub(rtype, 0, 8), "opt:rec:")) {
 		return "opt:map"
-	} else if (alTruthy(xaAirLTyOrP(rtype)) ||
+	} else if (alTruthy(xaAirLGkOrP(rtype)) ||
 		alTruthy(xaAirLTyOptP(rtype)) ||
 		(stringp(rtype) && (alLen(rtype) >= 5) && alEqual(alSub(rtype, 0, 4), "opt:"))) {
 		fl := xaAirLTyFlatten(rtype)
@@ -1066,7 +1061,7 @@ func xaAirLCmodBuildDef(fname any, frec any, cmod any, ftypes any, fncaps any, t
 		guardP := alOr((!(symret == nil)), func() any { return xaAirLCmodHasStructParamP(ptypes, cmod) })
 		renameP := alAnd(guardP, func() any { return xaAirLCmodAnyReservedParamP(oparams0) })
 		params0 := func() any { if alTruthy(renameP) { return xaAirLCmodGuardFreshParams(oparams0, 0, nil) }; return oparams0 }()
-		body1 := func() any { if alTruthy(renameP) { return []any{alCons(alSym("let"), alCons(xaTraceParamBnds(oparams0, params0, nil), obody1))} }; return obody1 }()
+		body1 := func() any { if alTruthy(renameP) { return []any{alCons(alSym("let"), alCons(xaAirLApBinds(oparams0, params0, nil), obody1))} }; return obody1 }()
 		tracedP := alAnd((!(tfn == nil)), func() any { return xaTraceMatchesP(tfn, fname) })
 		tr := func() any { if alTruthy(tracedP) { return xaMaybeTraceFn(fname, params0, body1, cmod) }; return alCons(params0, body1) }()
 		useParams := alHead(tr)
@@ -1112,7 +1107,7 @@ func xaAirLCmodBuildDef(fname any, frec any, cmod any, ftypes any, fncaps any, t
 						return nil
 					} else if ((alEqual(rtype, 0) ||
 							alEqual(rtype, "bool") ||
-							alTruthy(xaAirLTyOrP(rtype)) ||
+							alTruthy(xaAirLGkOrP(rtype)) ||
 							alTruthy(xaAirLTyOptP(rtype))) &&
 						alEqual(xaCmodDeclaredRetcnt(fname, cmod), 1)) {
 						return "any"
@@ -2169,15 +2164,6 @@ func xaAirLCwTake(vs any, n any, acc any) any {
 	}
 }
 
-// Drop `n` kinds from the kind stack.
-func xaAirLCwDrop(vs any, n any) any {
-	if ((n <= 0) || (vs == nil)) {
-		return vs
-	} else {
-		return xaAirLCwDrop(alTail(vs), alWrap((n - 1)))
-	}
-}
-
 // Pop `n` kinds and push their join.
 func xaAirLCwPopJoin(vs any, n any, acc any) any {
 	if ((n <= 0) || (vs == nil)) {
@@ -2461,7 +2447,7 @@ func xaAirLCwThread(steps any, env any, ks any, vs any, ctx any) any {
 	} else {
 		step := alHead(steps)
 		if (pairp(step) && (!alTruthy(xaAirProperListP(step)))) {
-			return xaAirLCwRun(ks, alCons(alSym("none"), xaAirLCwDrop(vs, 1)), ctx)
+			return xaAirLCwRun(ks, alCons(alSym("none"), xaObjBssDrop(vs, 1)), ctx)
 		} else {
 			hd := func() any { if pairp(step) { return alHead(step) }; return step }()
 			eargs := func() any { if pairp(step) { return alTail(step) }; return nil }()
@@ -2950,7 +2936,7 @@ func xaAirLCwRun(ks any, vs any, ctx any) any {
 			return xaAirLCwRun(rem, alCons(xaAirLCwNonnil(alHead(vs)), alTail(vs)), ctx)
 		} else if alEq(tag, alSym("popn")) {
 			d := alTail(fr)
-			return xaAirLCwRun(rem, alCons(alHead(alTail(d)), xaAirLCwDrop(vs, alHead(d))), ctx)
+			return xaAirLCwRun(rem, alCons(alHead(alTail(d)), xaObjBssDrop(vs, alHead(d))), ctx)
 		} else if alEq(tag, alSym("join")) {
 			pr := xaAirLCwPopJoin(vs, alHead(alTail(fr)), alSym("bot"))
 			return xaAirLCwRun(rem, alCons(alHead(pr), alTail(pr)), ctx)
@@ -2963,7 +2949,7 @@ func xaAirLCwRun(ks any, vs any, ctx any) any {
 				return xaAirLCwRun(rem, alCons(xaAirLCwBiKind(bn, n, xaAirLCwK1All(alHead(pr), nil)), alTail(pr)), ctx)
 			} else {
 				mk := xaAirLCwBiMemo(bn, ctx)
-				return xaAirLCwRun(rem, alCons(alHead(mk), xaAirLCwDrop(vs, n)), alTail(mk))
+				return xaAirLCwRun(rem, alCons(alHead(mk), xaObjBssDrop(vs, n)), alTail(mk))
 			}
 		} else if alEq(tag, alSym("bit")) {
 			if alTruthy(xaAirLCwBiDepP(nth(1, fr))) {
@@ -2975,12 +2961,12 @@ func xaAirLCwRun(ks any, vs any, ctx any) any {
 						nth(1, fr),
 						nth(2, fr),
 						xaAirLCwK1All(xaAppendFast(alHead(pr), []any{prev}), nil),
-					), xaAirLCwDrop(alTail(pr), 1)),
+					), xaObjBssDrop(alTail(pr), 1)),
 					ctx,
 				)
 			} else {
 				mk := xaAirLCwBiMemo(nth(1, fr), ctx)
-				return xaAirLCwRun(rem, alCons(alHead(mk), xaAirLCwDrop(vs, nth(2, fr))), alTail(mk))
+				return xaAirLCwRun(rem, alCons(alHead(mk), xaObjBssDrop(vs, nth(2, fr))), alTail(mk))
 			}
 		} else if alEq(tag, alSym("call")) {
 			d := alTail(fr)
@@ -2997,7 +2983,7 @@ func xaAirLCwRun(ks any, vs any, ctx any) any {
 			prev := func() any { if pairp(alTail(pr)) { return alHead(alTail(pr)) }; return alSym("none") }()
 			return xaAirLCwRun(
 				rem,
-				alCons(xaAirLCwRetKind(nth(1, fr), ctx), xaAirLCwDrop(alTail(pr), 1)),
+				alCons(xaAirLCwRetKind(nth(1, fr), ctx), xaObjBssDrop(alTail(pr), 1)),
 				xaAirLCwNoteCall(
 					nth(1, fr),
 					xaAirLCwRecord(nth(1, fr), xaAppendFast(alHead(pr), []any{prev}), ctx),
@@ -3022,7 +3008,7 @@ func xaAirLCwRun(ks any, vs any, ctx any) any {
 					} else {
 						return alSym("none")
 					}
-				}(), xaAirLCwDrop(vs, 2)),
+				}(), xaObjBssDrop(vs, 2)),
 				ctx,
 			)
 		} else if alEq(tag, alSym("letb")) {
@@ -3131,7 +3117,7 @@ func xaAirLCwStripDefs(defs any, acc any) any {
 	} else {
 		return xaAirLCwStripDefs(
 			alTail(defs),
-			alCons(xaDwsDefKeep(alHead(defs), xaAirLCwFirstN(alHead(defs), 12, nil)), acc),
+			alCons(xaDwsDefKeep(alHead(defs), xaAirLSymcaseTake(alHead(defs), 12, nil)), acc),
 		)
 	}
 }
@@ -3690,15 +3676,6 @@ func xaAirLCwRetProvenP(rg any, rc any, bk any) any {
 	)
 }
 
-// First `n` elements of a list.
-func xaAirLCwFirstN(xs any, n any, acc any) any {
-	if ((xs == nil) || (n <= 0)) {
-		return reverse(acc)
-	} else {
-		return xaAirLCwFirstN(alTail(xs), alWrap((n - 1)), alCons(alHead(xs), acc))
-	}
-}
-
 // Append extra `kst` entries onto a 10..12-element def tail `(fbip-pn [kst])`.
 func xaAirLCwAppendKst(tail any, extra any) any {
 	if (extra == nil) {
@@ -3727,7 +3704,7 @@ func xaAirLCwRewriteDefs(defs any, ctx any, bks any, cmod any, tfn any, acc any)
 			},
 		)
 		pf := func() any { if alTruthy(live) { return xaSbGetVal(nm, alVecRef(ctx, 2)) }; return nil }()
-		d12 := xaAirLCwFirstN(d, 12, nil)
+		d12 := xaAirLSymcaseTake(d, 12, nil)
 		rgElide := alAnd(
 			(nth(5, d) == nil),
 			func() any {

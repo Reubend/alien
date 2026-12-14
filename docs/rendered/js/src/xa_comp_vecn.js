@@ -297,7 +297,7 @@ function xaVecnIntLitP(n) {
  * integer literal or, since Wave-T12, a symbolic length parameter name.
  */
 function xaVecnParse(typ) {
-  if (((pairp(typ) === null) || (symbolp(head(typ)) === null) || (xaProperListP(typ) === null))) {
+  if (((pairp(typ) === null) || (symbolp(head(typ)) === null) || (xaAsmProperListP(typ) === null))) {
     return null;
   } else {
     const raw = stringDowncase(al_str(head(typ)));
@@ -349,7 +349,7 @@ function xaVecnRolesPush(typ, rem) {
     } else {
       return cons(cons(nth(1n, pr), null), rem1);
     }
-  } else if (((pairp(typ) ? xaProperListP(typ) : null) === null)) {
+  } else if (((pairp(typ) ? xaAsmProperListP(typ) : null) === null)) {
     return rem;
   } else if (al_truthy(xaRecTypeP(typ))) {
     return xaRecRolesPush(tail(typ), rem);
@@ -400,7 +400,7 @@ function xaVecnRolesLoop(stk, tpset, lens, vals) {
       } else {
         return xaVecnRolesLoop(rem, tpset, lens, vals);
       }
-    } else if ((pairp(typ) && al_truthy(xaProperListP(typ)))) {
+    } else if ((pairp(typ) && al_truthy(xaAsmProperListP(typ)))) {
       return xaVecnRolesLoop(xaVecnRolesPush(typ, rem), tpset, lens, vals);
     } else {
       return xaVecnRolesLoop(rem, tpset, lens, vals);
@@ -423,7 +423,7 @@ function xaVecnRolesClash(names, vals) {
 function xaVecnSigParamTypes(ps, acc) {
   if ((ps === null)) {
     return acc;
-  } else if ((pairp(head(ps)) && al_truthy(xaProperListP(head(ps))) && (xaListLen(head(ps)) >= 2n))) {
+  } else if ((pairp(head(ps)) && al_truthy(xaAsmProperListP(head(ps))) && (xaListLen(head(ps)) >= 2n))) {
     return xaVecnSigParamTypes(tail(ps), cons(cons(nth(1n, head(ps)), null), acc));
   } else {
     return xaVecnSigParamTypes(tail(ps), acc);
@@ -642,7 +642,7 @@ function xaGtypUnifyVn(t1, t2, rem, subst, n) {
       al_equal(head(t2), "g") &&
       al_equal(nth(1n, t2), "tuple") &&
       al_equal(xaListLen(nth(2n, t2)), xaVecnDerefLen(nth(3n, t1), subst)))) {
-      return xaGtypUnifyLoopN(xaGtypPushOneToAll(nth(2n, t1), nth(2n, t2), rem), subst, n);
+      return xaGtypUnifyLoopN(xaTrdynPushMs(nth(2n, t1), nth(2n, t2), rem), subst, n);
     } else {
       return cons(null, subst);
     }
@@ -654,14 +654,14 @@ function xaGtypUnifyVn(t1, t2, rem, subst, n) {
     pairp(xaNthSafe(2n, t1)))) {
     const lr = xaVecnUnifyLen(xaListLen(xaNthSafe(2n, t1)), nth(3n, t2), subst);
     if (al_truthy(head(lr))) {
-      return xaGtypUnifyLoopN(xaGtypPushAllToOne(xaNthSafe(2n, t1), nth(2n, t2), rem), tail(lr), n);
+      return xaGtypUnifyLoopN(xaAirOptKdAddRefAliases(xaNthSafe(2n, t1), nth(2n, t2), rem), tail(lr), n);
     } else {
       return cons(null, subst);
     }
   } else if ((pairp(t1) && al_equal(head(t1), "g") && al_equal(nth(1n, t1), "tuple"))) {
     const lr = xaVecnUnifyLen(xaListLen(nth(2n, t1)), nth(3n, t2), subst);
     if (al_truthy(head(lr))) {
-      return xaGtypUnifyLoopN(xaGtypPushAllToOne(nth(2n, t1), nth(2n, t2), rem), tail(lr), n);
+      return xaGtypUnifyLoopN(xaAirOptKdAddRefAliases(nth(2n, t1), nth(2n, t2), rem), tail(lr), n);
     } else {
       return cons(null, subst);
     }

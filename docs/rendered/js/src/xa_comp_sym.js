@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 72 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 71 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -85,7 +85,7 @@ function xaSymTargetAcceptsSymP(db) {
   } else if ((pairp(db) && al_equal(head(db), "?") && pairp(tail(db)))) {
     return xaSymTargetAcceptsSymP(nth(1n, db));
   } else if ((pairp(db) && al_equal(head(db), "or") && pairp(tail(db)) && pairp(nth(1n, db)))) {
-    return xaSymStrMemberP("sym", nth(1n, db));
+    return xaAirH2lBceMemP("sym", nth(1n, db));
   } else {
     return null;
   }
@@ -159,7 +159,7 @@ function xaSymWdContNodeP(tp) {
               ? (
                 pairp(tail(tail(tp)))
                   ? (
-                    al_truthy(xaProperListP(tp))
+                    al_truthy(xaAsmProperListP(tp))
                       ? (
                         stringp(nth(1n, tp))
                           ? (al_truthy(xaSymWdCtorP(nth(1n, tp))) ? pairp(nth(2n, tp)) : null)
@@ -181,7 +181,7 @@ function xaSymWdContNodeP(tp) {
 function xaSymWdOptNodeP(tp) {
   return (
     pairp(tp)
-      ? (al_equal(head(tp), "?") ? (pairp(tail(tp)) ? xaProperListP(tp) : null) : null)
+      ? (al_equal(head(tp), "?") ? (pairp(tail(tp)) ? xaAsmProperListP(tp) : null) : null)
       : null
   );
 }
@@ -192,7 +192,7 @@ function xaSymWdValuesNodeP(tp) {
     pairp(tp)
       ? (
         al_equal(head(tp), "values")
-          ? (pairp(tail(tp)) ? (al_truthy(xaProperListP(tp)) ? pairp(nth(1n, tp)) : null) : null)
+          ? (pairp(tail(tp)) ? (al_truthy(xaAsmProperListP(tp)) ? pairp(nth(1n, tp)) : null) : null)
           : null
       )
       : null
@@ -311,17 +311,6 @@ function xaSymMonoCompatP(t1, t2) {
   );
 }
 
-/** Tests whether a string already occurs in a plain list of strings. */
-function xaSymStrMemberP(s, xs) {
-  if ((xs === null)) {
-    return null;
-  } else if (al_equal(head(xs), s)) {
-    return true;
-  } else {
-    return xaSymStrMemberP(s, tail(xs));
-  }
-}
-
 /**
  * Tests whether every member of a union member list is a singleton symbol type, which is what makes the
  * union closed enough for exhaustive `case` checking.
@@ -404,7 +393,7 @@ function xaSymJoinLim() {
 function xaSymUnionAdd(ms, acc) {
   if ((ms === null)) {
     return acc;
-  } else if (al_truthy(xaSymStrMemberP(head(ms), acc))) {
+  } else if (al_truthy(xaAirH2lBceMemP(head(ms), acc))) {
     return xaSymUnionAdd(tail(ms), acc);
   } else {
     return xaSymUnionAdd(tail(ms), cons(head(ms), acc));
@@ -822,7 +811,7 @@ function xaSymCaseKeysScan(ks, ms, covered) {
       return xaSymQuotedKeyErr(k);
     } else if (((nm === null) || (xaSymNameMemberP(nm, ms) === null))) {
       throw new Error(("Type error: unreachable case arm " + (xaSymKeyDisp(k) + (" not in " + xaSymDescDisp(ms)))));
-    } else if (al_truthy(xaSymStrMemberP(nm, covered))) {
+    } else if (al_truthy(xaAirH2lBceMemP(nm, covered))) {
       throw new Error(("Type error: duplicate case arm '" + nm));
     } else {
       return xaSymCaseKeysScan(tail(ks), ms, cons(nm, covered));
@@ -859,7 +848,7 @@ function xaSymCaseKeysOpen(ks, ms, covered) {
       throw new Error(("Type error: unreachable case arm " + (xaSymKeyDisp(k) + (" not in " + xaSymDescDisp(ms)))));
     } else if ((nm === null)) {
       return xaSymCaseKeysOpen(tail(ks), ms, covered);
-    } else if (al_truthy(xaSymStrMemberP(nm, covered))) {
+    } else if (al_truthy(xaAirH2lBceMemP(nm, covered))) {
       throw new Error(("Type error: duplicate case arm '" + nm));
     } else {
       return xaSymCaseKeysOpen(tail(ks), ms, cons(nm, covered));
@@ -909,7 +898,7 @@ function xaSymCaseAnyDefP(cls) {
 function xaSymCaseMissing(ms, covered) {
   if ((ms === null)) {
     return null;
-  } else if (al_truthy(xaSymStrMemberP(xaSymLitName(head(ms)), covered))) {
+  } else if (al_truthy(xaAirH2lBceMemP(xaSymLitName(head(ms)), covered))) {
     return xaSymCaseMissing(tail(ms), covered);
   } else {
     return head(ms);

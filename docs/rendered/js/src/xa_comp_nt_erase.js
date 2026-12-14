@@ -356,9 +356,9 @@ function xaNteExpr(e, cx) {
       return cons(head(e), cons(head(xaNteList([nth(1n, e)], cx, null)), xaNteCaseCls(tail(tail(e)), cx, null)));
     } else if (al_equal(hn, "cond")) {
       return cons(head(e), xaNteCondCls(tail(e), cx, null));
-    } else if ((al_equal(hn, "let") && pairp(tail(e)) && al_truthy(xaProperListP(nth(1n, e))))) {
+    } else if ((al_equal(hn, "let") && pairp(tail(e)) && al_truthy(xaAsmProperListP(nth(1n, e))))) {
       return xaNteLet(e, cx);
-    } else if ((al_equal(hn, "let*") && pairp(tail(e)) && al_truthy(xaProperListP(nth(1n, e))))) {
+    } else if ((al_equal(hn, "let*") && pairp(tail(e)) && al_truthy(xaAsmProperListP(nth(1n, e))))) {
       const r = xaNteLetstarBinds(nth(1n, e), cx, null);
       return cons(head(e), cons(head(r), xaNteList(tail(tail(e)), tail(r), null)));
     } else if ((al_truthy(xaStrIn(hn, "lambda", "fn-lambda")) && pairp(tail(e)))) {
@@ -395,7 +395,7 @@ function xaNteCaseCls(cls, cx, acc) {
     return reverse(acc);
   } else if ((pairp(cls) === null)) {
     return xaRevPrepend(acc, cls);
-  } else if ((pairp(head(cls)) && al_truthy(xaProperListP(head(cls))))) {
+  } else if ((pairp(head(cls)) && al_truthy(xaAsmProperListP(head(cls))))) {
     return xaNteCaseCls(tail(cls), cx, cons(cons(head(head(cls)), xaNteList(tail(head(cls)), cx, null)), acc));
   } else {
     return xaNteCaseCls(tail(cls), cx, cons(head(cls), acc));
@@ -408,7 +408,7 @@ function xaNteCondCls(cls, cx, acc) {
     return reverse(acc);
   } else if ((pairp(cls) === null)) {
     return xaRevPrepend(acc, cls);
-  } else if ((pairp(head(cls)) && al_truthy(xaProperListP(head(cls))))) {
+  } else if ((pairp(head(cls)) && al_truthy(xaAsmProperListP(head(cls))))) {
     return xaNteCondCls(tail(cls), cx, cons(xaNteList(head(cls), cx, null), acc));
   } else {
     return xaNteCondCls(tail(cls), cx, cons(head(cls), acc));
@@ -438,7 +438,7 @@ function xaNteForgetEnv(ns, env) {
 function xaNteLetstarBinds(bs, cx, acc) {
   if ((pairp(bs) === null)) {
     return cons(xaRevPrepend(acc, bs), cx);
-  } else if ((pairp(head(bs)) && al_truthy(xaProperListP(head(bs))))) {
+  } else if ((pairp(head(bs)) && al_truthy(xaAsmProperListP(head(bs))))) {
     const b = cons(head(head(bs)), xaNteList(tail(head(bs)), cx, null));
     const nenv = xaNteLetEnv([b], nth(4n, cx), cx);
     const nshad = xaNteBindNames([b], nth(6n, cx));
@@ -466,7 +466,7 @@ function xaNteLet(e, cx) {
 function xaNteLetBinds(bs, cx, acc) {
   if ((bs === null)) {
     return reverse(acc);
-  } else if ((pairp(head(bs)) && al_truthy(xaProperListP(head(bs))))) {
+  } else if ((pairp(head(bs)) && al_truthy(xaAsmProperListP(head(bs))))) {
     return xaNteLetBinds(tail(bs), cx, cons(cons(head(head(bs)), xaNteList(tail(head(bs)), cx, null)), acc));
   } else {
     return xaNteLetBinds(tail(bs), cx, cons(head(bs), acc));
@@ -615,7 +615,7 @@ function xaNteSyms(cur, stk, acc) {
       return xaNteSyms(tail(cur), stk, acc);
     } else if ((symbolp(head(e)) && al_equal(al_str(head(e)), "quote"))) {
       return xaNteSyms(tail(cur), stk, acc);
-    } else if (al_truthy(xaProperListP(e))) {
+    } else if (al_truthy(xaAsmProperListP(e))) {
       return xaNteSyms(e, ((tail(cur) === null) ? stk : cons(tail(cur), stk)), acc);
     } else {
       return xaNteSyms(tail(cur), stk, acc);
@@ -757,7 +757,7 @@ function xaNteCastLeftP(cur, stk) {
       return xaNteCastLeftP(tail(cur), stk);
     } else if ((al_truthy(hs) && al_truthy(xaNtCastHeadP(hs)))) {
       return true;
-    } else if (al_truthy(xaProperListP(e))) {
+    } else if (al_truthy(xaAsmProperListP(e))) {
       return xaNteCastLeftP(e, ((tail(cur) === null) ? stk : cons(tail(cur), stk)));
     } else {
       return xaNteCastLeftP(tail(cur), stk);
@@ -848,7 +848,7 @@ function xaNteValidMetaP(m) {
   return (
     pairp(m)
       ? (
-        al_truthy(xaProperListP(m))
+        al_truthy(xaAsmProperListP(m))
           ? (
             al_equal(xaListLen(m), 7n)
               ? (
@@ -858,7 +858,7 @@ function xaNteValidMetaP(m) {
                       ? (
                         (nth(2n, m) >= 0n)
                           ? (
-                            al_truthy(xaProperListP(nth(3n, m)))
+                            al_truthy(xaAsmProperListP(nth(3n, m)))
                               ? (
                                 al_equal(xaListLen(nth(3n, m)), nth(2n, m))
                                   ? (
@@ -869,7 +869,7 @@ function xaNteValidMetaP(m) {
                                             ? true
                                             : (
                                               pairp(nth(4n, m))
-                                                ? (al_truthy(xaProperListP(nth(4n, m))) ? symbolp(head(nth(4n, m))) : null)
+                                                ? (al_truthy(xaAsmProperListP(nth(4n, m))) ? symbolp(head(nth(4n, m))) : null)
                                                 : null
                                             )
                                         ))
@@ -879,7 +879,7 @@ function xaNteValidMetaP(m) {
                                                 al_truthy(xaNteCleanP([nth(4n, m)]))
                                                   ? (
                                                     al_truthy(xaNteLcNameP(nth(5n, m)))
-                                                      ? (al_truthy(xaProperListP(nth(6n, m))) ? xaNteCleanP([nth(6n, m)]) : null)
+                                                      ? (al_truthy(xaAsmProperListP(nth(6n, m))) ? xaNteCleanP([nth(6n, m)]) : null)
                                                       : null
                                                   )
                                                   : null

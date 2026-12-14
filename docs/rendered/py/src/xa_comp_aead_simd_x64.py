@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 340 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 334 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 def al_truthy(x): return x is not None and x is not False  # only nil is false (0, "", [] are true)
@@ -16,15 +16,8 @@ def al_len(v):  # len: nil -> 0, strings are byte strings (UTF-8 length), vector
     return 0 if v is None else (len(v.encode("utf-8", "surrogateescape")) if isinstance(v, str) else len(v))
 
 # local
-def xa_simd_bytes_loop(bs, acc):
-    if (bs is None):
-        return bytes_concat(reverse(acc))
-    else:
-        return xa_simd_bytes_loop(tail(bs), cons(bytes_byte(head(bs)), acc))
-
-# local
 def xa_simd_emit(acc, bs):
-    return xa_asm(acc, ascii(xa_simd_bytes_loop(bs, None)))
+    return xa_asm(acc, ascii(xa_md_bytes_loop(bs, None)))
 
 # local
 def xa_simd_le_loop(v, n, acc):
@@ -36,10 +29,6 @@ def xa_simd_le_loop(v, n, acc):
 # local
 def xa_simd_le(v, n):
     return xa_simd_le_loop(v, n, None)
-
-# local
-def xa_simd_modrm(reg, rm):
-    return (192 + ((reg % 8) * 8) + (rm % 8))
 
 # local
 def xa_simd_memopn(reg, base, disp, sc):
@@ -102,27 +91,17 @@ def xa_simd_store_u32s(acc, tmp, off, ws):
     else:
         return xa_simd_store_u32s(xa_asm(acc, mov_ri(tmp, head(ws)), mov_mr32(4, off, tmp)), tmp, (off + 4), tail(ws))
 
-# EVEX prefix bytes (62 P0 P1 P2, unmasked, no broadcast) for vector length `ll` (0 xmm, 1 ymm, 2 zmm).
-# local
-def xa_simd_evp(ll, pp, mm, w, v, reg, rm, mem):
-    return [
-        98,
-        ((128 if al_num_eq((reg & 8), 0) else 0) + (64 if (al_truthy(mem) or (rm < 16)) else 0) + (32 if al_num_eq((rm & 8), 0) else 0) + (16 if (reg < 16) else 0) + mm),
-        ((w * 128) + ((15 - (v & 15)) * 8) + 4 + pp),
-        ((ll * 32) + (8 if (v < 16) else 0))
-    ]
-
 # local
 def xa_simd_ev(acc, ll, pp, mm, w, v, opc, reg, rm, imm):
     return xa_simd_emit(acc, append(
-        xa_simd_evp(ll, pp, mm, w, v, reg, rm, None),
-        cons(opc, cons(xa_simd_modrm(reg, rm), (None if (imm < 0) else [imm])))
+        xa_aead_evp(ll, pp, mm, w, v, reg, rm, None),
+        cons(opc, cons(xa_md_modrm(reg, rm), (None if (imm < 0) else [imm])))
     ))
 
 # local
 def xa_simd_evm(acc, ll, pp, mm, w, v, opc, reg, base, disp, n, imm):
     return xa_simd_emit(acc, append(
-        xa_simd_evp(ll, pp, mm, w, v, reg, base, True),
+        xa_aead_evp(ll, pp, mm, w, v, reg, base, True),
         cons(opc, append(xa_simd_memopn(reg, base, disp, n), (None if (imm < 0) else [imm])))
     ))
 
@@ -360,19 +339,19 @@ def xa_simd_yins128(acc, dst, a, b, imm):
 # local
 def xa_simd_sse2(acc, opc2, dst, src):
     rx = xa_simd_rex(dst, src)
-    return xa_simd_emit(acc, append(([102, 15] if al_num_eq(rx, 64) else [102, rx, 15]), [opc2, xa_simd_modrm(dst, src)]))
+    return xa_simd_emit(acc, append(([102, 15] if al_num_eq(rx, 64) else [102, rx, 15]), [opc2, xa_md_modrm(dst, src)]))
 
 # local
 def xa_simd_sse38(acc, opc3, dst, src):
     rx = xa_simd_rex(dst, src)
-    return xa_simd_emit(acc, append(([102, 15, 56] if al_num_eq(rx, 64) else [102, rx, 15, 56]), [opc3, xa_simd_modrm(dst, src)]))
+    return xa_simd_emit(acc, append(([102, 15, 56] if al_num_eq(rx, 64) else [102, rx, 15, 56]), [opc3, xa_md_modrm(dst, src)]))
 
 # local
 def xa_simd_sse3a(acc, opc3, dst, src, imm):
     rx = xa_simd_rex(dst, src)
     return xa_simd_emit(acc, append(
         ([102, 15, 58] if al_num_eq(rx, 64) else [102, rx, 15, 58]),
-        [opc3, xa_simd_modrm(dst, src), imm]
+        [opc3, xa_md_modrm(dst, src), imm]
     ))
 
 # local
@@ -406,7 +385,7 @@ def xa_simd_pclmul(acc, dst, src, imm):
 # local
 def xa_simd_pslldq(acc, dst, imm):
     rx = xa_simd_rex(0, dst)
-    return xa_simd_emit(acc, append(([102, 15] if al_num_eq(rx, 64) else [102, rx, 15]), [115, xa_simd_modrm(7, dst), imm]))
+    return xa_simd_emit(acc, append(([102, 15] if al_num_eq(rx, 64) else [102, rx, 15]), [115, xa_md_modrm(7, dst), imm]))
 
 # local
 def xa_simd_pand(acc, dst, src):
@@ -431,7 +410,7 @@ def xa_simd_rorx(acc, dst, src, imm):
         ((0 if (dst >= 8) else 128) + 64 + (0 if (src >= 8) else 32) + 3),
         251,
         240,
-        xa_simd_modrm(dst, src),
+        xa_md_modrm(dst, src),
         imm
     ])
 
@@ -442,7 +421,7 @@ def xa_simd_mulx(acc, hi, lo, src):
         ((0 if (hi >= 8) else 128) + 64 + (0 if (src >= 8) else 32) + 2),
         (128 + ((15 - lo) * 8) + 3),
         246,
-        xa_simd_modrm(hi, src)
+        xa_md_modrm(hi, src)
     ])
 
 # local
@@ -1527,8 +1506,8 @@ def xa_simd_vcc_qr2(acc, x0, x1, y0, y1, z0, z1, rot):
 
 # local
 def xa_simd_vcc_qr2_st(acc, x0, x1, y0, y1, z0, z1, rot, pv):
-    p1 = xa_simd_push_n(xa_simd_zaddd(xa_simd_zaddd(acc, x0, x0, y0), x1, x1, y1), pv, 1)
-    p2 = xa_simd_push_n(xa_simd_zxor(xa_simd_zxor(head(p1), z0, z0, x0), z1, z1, x1), tail(p1), 1)
+    p1 = xa_aead_push_n(xa_simd_zaddd(xa_simd_zaddd(acc, x0, x0, y0), x1, x1, y1), pv, 1)
+    p2 = xa_aead_push_n(xa_simd_zxor(xa_simd_zxor(head(p1), z0, z0, x0), z1, z1, x1), tail(p1), 1)
     return cons(xa_simd_zprold(xa_simd_zprold(head(p2), z0, z0, rot), z1, z1, rot), tail(p2))
 
 # Emit one full staggered 16-block vertical ChaCha20 double round (96 ZMM ops, hides vprold latency).
@@ -1562,7 +1541,7 @@ def xa_simd_vcc_dround_st(acc, pv):
     p13 = xa_simd_vcc_qr2_st(head(p12), 10, 11, 15, 12, 5, 6, 7, tail(p12))
     p14 = xa_simd_vcc_qr2_st(head(p13), 2, 3, 7, 4, 13, 14, 8, tail(p13))
     p15 = xa_simd_vcc_qr2_st(head(p14), 8, 9, 13, 14, 7, 4, 7, tail(p14))
-    return head(xa_simd_push_n(head(p15), tail(p15), 64))
+    return head(xa_aead_push_n(head(p15), tail(p15), 64))
 
 # Load initial vertical ChaCha20 state zmm0..15 from S_INIT + counter zmm30.
 # local
@@ -2169,23 +2148,12 @@ def xa_simd_sha512_rnd(acc, t, sv, bc, ab):
     return a6
 
 # local
-def xa_simd_sha512_rot(sv):
-    return [nth(7, sv), nth(0, sv), nth(1, sv), nth(2, sv), nth(3, sv), nth(4, sv), nth(5, sv), nth(6, sv)]
-
-# local
-def xa_simd_push_n(acc, xs, n):
-    if (al_num_eq(n, 0) or (xs is None)):
-        return cons(acc, xs)
-    else:
-        return xa_simd_push_n(cons(head(xs), acc), tail(xs), (n - 1))
-
-# local
 def xa_simd_interleave(acc, r, v):
     if ((r is None) and (v is None)):
         return acc
     else:
-        pr = xa_simd_push_n(acc, r, 4)
-        pv = xa_simd_push_n(head(pr), v, 1)
+        pr = xa_aead_push_n(acc, r, 4)
+        pv = xa_aead_push_n(head(pr), v, 1)
         return xa_simd_interleave(head(pv), tail(pr), tail(pv))
 
 # Emit 16 SHA-512 rounds (4 groups of 4); when `sched` is true, interleave `sched4(s)` and store W+K to [rsp+32s].
@@ -2195,10 +2163,10 @@ def xa_simd_sha512_16(acc, s, sv, bc, ab, sched):
         return acc
     else:
         t0 = (4 * s)
-        sv1 = xa_simd_sha512_rot(sv)
-        sv2 = xa_simd_sha512_rot(sv1)
-        sv3 = xa_simd_sha512_rot(sv2)
-        sv4 = xa_simd_sha512_rot(sv3)
+        sv1 = xa_aead_sha512_rot(sv)
+        sv2 = xa_aead_sha512_rot(sv1)
+        sv3 = xa_aead_sha512_rot(sv2)
+        sv4 = xa_aead_sha512_rot(sv3)
         r = reverse(xa_simd_sha512_rnd(xa_simd_sha512_rnd(xa_simd_sha512_rnd(xa_simd_sha512_rnd(None, t0, sv, bc, ab), (t0 + 1), sv1, ab, bc), (t0 + 2), sv2, bc, ab), (t0 + 3), sv3, ab, bc))
         v = (reverse(xa_simd_sha512_sched4(None, s)) if al_truthy(sched) else None)
         a1 = xa_simd_interleave(acc, r, v)
@@ -2905,9 +2873,9 @@ def xa_simd_zrnd3_stitch(acc, r, nr, g, k):
     o = (239 if al_num_eq(r, 0) else (221 if al_num_eq(r, nr) else 220))
     rk = (16 + r)
     a0 = xa_simd_z3(xa_simd_z3(xa_simd_z3(acc, m, 0, o, 0, 0, rk, -1), m, 0, o, 1, 1, rk, -1), m, 0, o, 2, 2, rk, -1)
-    pr = xa_simd_push_n(a0, g, k)
+    pr = xa_aead_push_n(a0, g, k)
     if al_num_eq(r, nr):
-        return head(xa_simd_push_n(head(pr), tail(pr), 1000000))
+        return head(xa_aead_push_n(head(pr), tail(pr), 1000000))
     else:
         return xa_simd_zrnd3_stitch(head(pr), (r + 1), nr, tail(pr), k)
 
@@ -2987,14 +2955,6 @@ def xa_aead_gcm_ztail(acc, nr, p):
         label((p + "_zt_done"))
     )
 
-# Keccak rho rotation count of lane i = x + 5y.
-# local
-def xa_simd_kk_rho(i):
-    return nth(
-        i,
-        [0, 1, 62, 28, 27, 36, 44, 6, 55, 20, 3, 10, 43, 25, 39, 41, 45, 15, 21, 8, 18, 2, 61, 56, 14]
-    )
-
 # Load lanes i..24 into xmm(i..24) from [base + 8*i] via EVEX vmovq.
 # local
 def xa_simd_kk_load(acc, base, i):
@@ -3056,7 +3016,7 @@ def xa_simd_kk_rhopi_lp(acc, cyc):
         dst = head(cyc)
         src = head(tail(cyc))
         a0 = xa_simd_xxorq(acc, 31, src, xa_simd_kk_dreg(src))
-        return xa_simd_kk_rhopi_lp(xa_simd_xprolq(a0, dst, 31, xa_simd_kk_rho(src)), tail(cyc))
+        return xa_simd_kk_rhopi_lp(xa_simd_xprolq(a0, dst, 31, xa_pq_kk_rho(src)), tail(cyc))
 
 # Apply D[0] to lane 0, save A[1]^D[1] in xmm30, then run fused Theta-XOR + Rho + Pi across lanes 1..24.
 # local
@@ -3298,7 +3258,7 @@ def xa_simd_vxp(l, pp, mm, w, v, reg, rm):
 def xa_simd_vx(acc, l, pp, mm, w, v, opc, reg, rm, imm):
     return xa_simd_emit(acc, append(
         xa_simd_vxp(l, pp, mm, w, v, reg, rm),
-        cons(opc, cons(xa_simd_modrm(reg, rm), (None if (imm < 0) else [imm])))
+        cons(opc, cons(xa_md_modrm(reg, rm), (None if (imm < 0) else [imm])))
     ))
 
 # local
@@ -3798,7 +3758,7 @@ def xa_p384_adx(acc, pfx, dst, src):
         15,
         56,
         246,
-        xa_simd_modrm(dst, src)
+        xa_md_modrm(dst, src)
     ])
 
 # Emit REX.W group-1 `op r64, imm8` (`ext`: 0 add, 2 adc, 3 sbb, 5 sub; sign-extended imm8).

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 189 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 187 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -126,15 +126,6 @@ pub fn xa_air_opt_lv_mem_i64_p(x: i64, xs: Val) -> Val {
     }
 }
 
-/// Replaces element at index `idx` of list `xs` with `val`.
-pub fn xa_air_opt_lv_set_nth(xs: Val, idx: i64, val: Val, k: i64, acc: Val) -> Val {
-    if xs.is_none() {
-        reverse(acc)
-    } else {
-        xa_air_opt_lv_set_nth(tail(xs), idx, val, al_wrap((k + 1)), cons((if (k == idx) { val } else { head(xs) }), acc))
-    }
-}
-
 /// True when `op` is a pure integer/unsigned/float comparison producing `b1`.
 pub fn xa_air_opt_lv_cmp_op_p(op: Val) -> Val {
     (
@@ -216,8 +207,8 @@ pub fn xa_air_opt_lv_mk_vhdr(lp: Val, iv: Val, fx: Val, lim_v: Val, extra_ps: Va
     let vn = xa_air_opt_loop_fresh_blk(lp[5], "_vec", 0, fx[1], taken);
     let r = xa_air_opt_loop_name_vals(hps, fx, HashMap::new(), map_put(taken, vn, true));
     let vps = xa_air_opt_loop_ren_params(hps, head(r), None);
-    let hvars = xa_air_opt_loop_param_vars(vps, None);
-    let evars = xa_air_opt_loop_param_vars(extra_ps, None);
+    let hvars = xa_air_sroa_param_vars(vps, None);
+    let evars = xa_air_sroa_param_vars(extra_ps, None);
     let ms0 = xa_air_opt_loop_ms(tail(r));
     let ivop = nth(iv[0], hvars);
     let xv = if al_truthy(&(iv[2])) {
@@ -797,7 +788,7 @@ pub fn xa_air_opt_lv_emit_beq(fn_: Val, fx: Val, lp: Val, iv: Val, spec: Val) ->
         let vb_nm = xa_air_opt_loop_fresh_blk(lp[5], "_vb", 0, fx[1], tail(all)[1]);
         let vh = xa_air_opt_lv_mk_vhdr(lp, iv, fx, pr[1], None, vb_nm, None, map_put(tail(all)[1], vb_nm, true));
         let vbody = xa_air_opt_lv_beq_body(vb_nm, nth(1, vh), nth(2, vh), nth(4, vh), head(msrc), head(vt), iv, spec, fx, nth(5, vh));
-        let dps = xa_air_opt_loop_param_vars(dk[1], None);
+        let dps = xa_air_sroa_param_vars(dk[1], None);
         let dterm = xa_air_mk_term(
             "br",
             vec![head(all), vec![sym("blk-ref"), nth(1, vh), dps], vec![sym("blk-ref"), lp[5], dps]],
@@ -866,8 +857,8 @@ pub fn xa_air_opt_lv_beq_body(vb_nm: Val, vh_nm: Val, hvars: Val, xv: Val, msrc:
         xa_air_opt_loop_emit(tail(pc), "lv_as", "i64", "l.add", vec![av, head(pc)], fx)
     };
     let in_ = xa_air_opt_lv_step_iv(xv, iv, 16, tail(an), fx);
-    let args1 = xa_air_opt_lv_set_nth(hvars, iv[0], head(in_), 0, None);
-    let args2 = xa_air_opt_lv_set_nth(args1, aidx, head(an), 0, None);
+    let args1 = xa_air_opt_l_fmm_put(hvars, iv[0], head(in_), 0, None);
+    let args2 = xa_air_opt_l_fmm_put(args1, aidx, head(an), 0, None);
     xa_air_mk_blk(
         -1,
         vb_nm,
@@ -1244,7 +1235,7 @@ pub fn xa_air_opt_lv_emit_i64_red(fn_: Val, fx: Val, lp: Val, iv: Val, spec: Val
         };
         let vh = xa_air_opt_lv_mk_vhdr(lp, iv, fx, pr[1], eps, vb_nm, ve_nm, tk1);
         let vbody = xa_air_opt_lv_i64_red_body(vb_nm, nth(1, vh), nth(2, vh), nth(3, vh), nth(4, vh), head(msrc), head(vb), iv, spec, fx, nth(5, vh));
-        let dps = xa_air_opt_loop_param_vars(dk[1], None);
+        let dps = xa_air_sroa_param_vars(dk[1], None);
         let vexit = xa_air_opt_lv_i64_red_exit(ve_nm, lp, nth(2, vh), nth(3, vh), dps, iv, spec, fx, tail(vbody));
         let init_e = (if al_truthy(&(chk61)) { vec![head(vid), head(vz)] } else { vec![head(vid)] });
         let dterm = xa_air_mk_term(
@@ -1323,7 +1314,7 @@ pub fn xa_air_opt_lv_i64_red_body(vb_nm: Val, vh_nm: Val, hvars: Val, evars: Val
         cons(None, tail(va2))
     };
     let in_ = xa_air_opt_lv_step_iv(xv, iv, 2, tail(vo2), fx);
-    let args1 = xa_air_opt_lv_set_nth(hvars, iv[0], head(in_), 0, None);
+    let args1 = xa_air_opt_l_fmm_put(hvars, iv[0], head(in_), 0, None);
     let eargs = (if al_truthy(&(spec[4])) { vec![head(va2), head(vo2)] } else { vec![head(va2)] });
     let blk = xa_air_mk_blk(
         -1,
@@ -1341,7 +1332,7 @@ pub fn xa_air_opt_lv_i64_red_exit(ve_nm: Val, lp: Val, hvars: Val, evars: Val, d
     let hps = xa_air_blk_params(al_vec_ref(fx[0], lp[0]));
     let r = xa_air_opt_loop_name_vals(hps, fx, HashMap::new(), taken);
     let eps0 = xa_air_opt_loop_ren_params(hps, head(r), None);
-    let hvs = xa_air_opt_loop_param_vars(eps0, None);
+    let hvs = xa_air_sroa_param_vars(eps0, None);
     let va_n = xa_air_opt_licm_fresh("lv_ea", "_", 0, fx[2], tail(r));
     let tk1 = map_put(tail(r), va_n, true);
     let vo_n = (if al_truthy(&(spec[4])) { xa_air_opt_licm_fresh("lv_eo", "_", 0, fx[2], tk1) } else { None });
@@ -1382,7 +1373,7 @@ pub fn xa_air_opt_lv_i64_red_exit(ve_nm: Val, lp: Val, hvars: Val, evars: Val, d
     } else {
         xa_air_opt_loop_emit(tail(rd), "lv_ac", "i64", rop, vec![av, head(rd)], fx)
     };
-    let rem_args = xa_air_opt_lv_set_nth(hvs, aidx, head(comb), 0, None);
+    let rem_args = xa_air_opt_l_fmm_put(hvs, aidx, head(comb), 0, None);
     if (!al_truthy(&(spec[4]))) {
         xa_air_mk_blk(
             -1,
@@ -2254,7 +2245,7 @@ pub fn xa_air_opt_lv_expr_vecs(expr: Val) -> Val {
     } else if al_eq(head(expr), sym("fused")) {
         xa_air_opt_lv_fused_bases(nth(2, expr), None)
     } else if al_eq(head(expr), sym("mmt")) {
-        xa_air_opt_lv_mmt_bases(xa_air_opt_lv_mmt_leaves(nth(1, expr), sym("vec"), None), None)
+        xa_air_ipa_fwd_names(xa_air_opt_lv_mmt_leaves(nth(1, expr), sym("vec"), None), None)
     } else {
         let l0 = nth(2, expr);
         let l1 = nth(3, expr);
@@ -2262,15 +2253,6 @@ pub fn xa_air_opt_lv_expr_vecs(expr: Val) -> Val {
             (if al_eq(head(l0), sym("vec")) { vec![nth(1, l0)] } else { None }),
             (if al_eq(head(l1), sym("vec")) { vec![nth(1, l1)] } else { None })
         )
-    }
-}
-
-/// Base operands of `('vec base)` leaves vs (in reverse leaf order), prepended to acc so the result is in leaf order.
-pub fn xa_air_opt_lv_mmt_bases(vs: Val, acc: Val) -> Val {
-    if vs.is_none() {
-        acc
-    } else {
-        xa_air_opt_lv_mmt_bases(tail(vs), cons(nth(1, head(vs)), acc))
     }
 }
 
@@ -2457,7 +2439,7 @@ pub fn xa_air_opt_lv_map_ovf_exit(ve_nm: Val, lp: Val, dps: Val, ovf_kind: Val, 
     let hps = xa_air_blk_params(al_vec_ref(fx[0], lp[0]));
     let r = xa_air_opt_loop_name_vals(hps, fx, HashMap::new(), taken);
     let eps0 = xa_air_opt_loop_ren_params(hps, head(r), None);
-    let hvs = xa_air_opt_loop_param_vars(eps0, None);
+    let hvs = xa_air_sroa_param_vars(eps0, None);
     let vo_n = xa_air_opt_licm_fresh("lv_eo", "_", 0, fx[2], tail(r));
     let epx = vec![vec![vo_n, vec![sym("vec"), "i32", 4]]];
     let ms0 = xa_air_opt_loop_ms(map_put(tail(r), vo_n, true));
@@ -2654,10 +2636,10 @@ pub fn xa_air_opt_lv_emit_map_dual(fn_: Val, fx: Val, lp: Val, iv: Val, spec: Va
         );
         let all = xa_air_opt_loop_all(nth(1, scv), tail(l4), fx);
         let nm = xa_air_opt_lv_u_dual_names(lp, fx, tail(all)[1]);
-        let dps = xa_air_opt_loop_param_vars(dk[1], None);
+        let dps = xa_air_sroa_param_vars(dk[1], None);
         let pwf_idx = spec[6];
         let vh_args = if (pwf_idx >= 0) {
-            xa_air_opt_lv_set_nth(dps, pwf_idx, vec![sym("imm-i"), 1], 0, None)
+            xa_air_opt_l_fmm_put(dps, pwf_idx, vec![sym("imm-i"), 1], 0, None)
         } else {
             dps
         };
@@ -2758,10 +2740,10 @@ pub fn xa_air_opt_lv_emit_map_w2(fn_: Val, fx: Val, lp: Val, iv: Val, spec: Val,
         let tk2 = (if (!ovf_k.is_none()) { map_put(tk1, vo_nm, true) } else { tk1 });
         let vh = xa_air_opt_lv_mk_vhdr(lp, iv, fx, pr[1], eps, vb_nm, ve_nm, tk2);
         let vbody_r = xa_air_opt_lv_map_body(vb_nm, nth(1, vh), nth(2, vh), nth(3, vh), nth(4, vh), mdst, msrcs, vsc, head(vb), ovf_k, iv, spec, vty, fx, nth(5, vh));
-        let dps = xa_air_opt_loop_param_vars(dk[1], None);
+        let dps = xa_air_sroa_param_vars(dk[1], None);
         let pwf_idx = spec[6];
         let vh_args0 = if (pwf_idx >= 0) {
-            xa_air_opt_lv_set_nth(dps, pwf_idx, vec![sym("imm-i"), 1], 0, None)
+            xa_air_opt_l_fmm_put(dps, pwf_idx, vec![sym("imm-i"), 1], 0, None)
         } else {
             dps
         };
@@ -2992,7 +2974,7 @@ pub fn xa_air_opt_lv_map_body(vb_nm: Val, vh_nm: Val, hvars: Val, evars: Val, xv
         cons(None, ms1)
     };
     let in_ = xa_air_opt_lv_step_iv(xv, iv, lanes, tail(vo2), fx);
-    let args1 = xa_air_opt_lv_set_nth(hvars, iv[0], head(in_), 0, None);
+    let args1 = xa_air_opt_l_fmm_put(hvars, iv[0], head(in_), 0, None);
     let args2 = (if (!ovf_k.is_none()) { append(args1, vec![head(vo2)]) } else { args1 });
     let blk = xa_air_mk_blk(
         -1,
@@ -3172,7 +3154,7 @@ pub fn xa_air_opt_lv_emit_i32_sumdot(fn_: Val, fx: Val, lp: Val, iv: Val, spec: 
         };
         let vh = xa_air_opt_lv_mk_vhdr(lp, iv, fx, pr[1], eps, vb_nm, ve_nm, tk2);
         let vbody = xa_air_opt_lv_i32_sd_body(vb_nm, nth(1, vh), nth(2, vh), nth(3, vh), nth(4, vh), head(msa), head(msb), cons(head(vb), head(vg)), iv, dot_p, fx, nth(5, vh));
-        let dps = xa_air_opt_loop_param_vars(dk[1], None);
+        let dps = xa_air_sroa_param_vars(dk[1], None);
         let vexit = xa_air_opt_lv_i32_sd_exit(ve_nm, lp, dps, spec, fx, tail(vbody));
         let init_e = if al_truthy(&(dot_p)) {
             vec![head(vz), head(vz), head(vz)]
@@ -3244,7 +3226,7 @@ pub fn xa_air_opt_lv_i32_sd_body(vb_nm: Val, vh_nm: Val, hvars: Val, evars: Val,
         }
     };
     let in_ = xa_air_opt_lv_step_iv(xv, iv, 4, nth(1, step), fx);
-    let args1 = xa_air_opt_lv_set_nth(hvars, iv[0], head(in_), 0, None);
+    let args1 = xa_air_opt_l_fmm_put(hvars, iv[0], head(in_), 0, None);
     let blk = xa_air_mk_blk(
         -1,
         vb_nm,
@@ -3275,7 +3257,7 @@ pub fn xa_air_opt_lv_i32_sd_exit(ve_nm: Val, lp: Val, dps: Val, spec: Val, fx: V
     let hps = xa_air_blk_params(al_vec_ref(fx[0], lp[0]));
     let r = xa_air_opt_loop_name_vals(hps, fx, HashMap::new(), taken);
     let eps0 = xa_air_opt_loop_ren_params(hps, head(r), None);
-    let hvs = xa_air_opt_loop_param_vars(eps0, None);
+    let hvs = xa_air_sroa_param_vars(eps0, None);
     let va_n = xa_air_opt_licm_fresh("lv_ea", "_", 0, fx[2], tail(r));
     let vo_n = xa_air_opt_licm_fresh("lv_eo", "_", 0, fx[2], map_put(tail(r), va_n, true));
     let vr_n = if al_truthy(&(dot_p)) {
@@ -3298,7 +3280,7 @@ pub fn xa_air_opt_lv_i32_sd_exit(ve_nm: Val, lp: Val, dps: Val, spec: Val, fx: V
     let aidx = spec[3];
     let av = nth(aidx, hvs);
     let comb = xa_air_opt_lv_add_acc(head(sm), av, spec[4], tail(sm), fx);
-    let rem_args = xa_air_opt_lv_set_nth(hvs, aidx, head(comb), 0, None);
+    let rem_args = xa_air_opt_l_fmm_put(hvs, aidx, head(comb), 0, None);
     let oo = xa_air_opt_lv_red4_i32(vec![sym("var"), vo_n], "l.or", tail(comb), fx);
     let om = xa_air_opt_loop_emit(
         tail(oo),
@@ -3662,7 +3644,7 @@ pub fn xa_air_opt_lv_emit_int_mm(fn_: Val, fx: Val, lp: Val, iv: Val, spec: Val)
         None
     } else {
         let cl = xa_air_opt_lv_chk_len(head(msrc), 3, pr[3], tail(msrc), fx);
-        let dps = xa_air_opt_loop_param_vars(dk[1], None);
+        let dps = xa_air_sroa_param_vars(dk[1], None);
         let va0 = if al_truthy(&(i32_p)) {
             xa_air_opt_loop_emit(
                 tail(cl),
@@ -3793,7 +3775,7 @@ pub fn xa_air_opt_lv_int_mm_body(vb_nm: Val, vh_nm: Val, hvars: Val, evars: Val,
         cons(None, tail(va2))
     };
     let in_ = xa_air_opt_lv_step_iv(xv, iv, lanes, tail(vo2), fx);
-    let args1 = xa_air_opt_lv_set_nth(hvars, iv[0], head(in_), 0, None);
+    let args1 = xa_air_opt_l_fmm_put(hvars, iv[0], head(in_), 0, None);
     let eargs = (if al_truthy(&(spec[5])) { vec![head(va2), head(vo2)] } else { vec![head(va2)] });
     let blk = xa_air_mk_blk(
         -1,
@@ -3827,7 +3809,7 @@ pub fn xa_air_opt_lv_int_mm_exit(ve_nm: Val, lp: Val, dps: Val, spec: Val, vty: 
     let hps = xa_air_blk_params(al_vec_ref(fx[0], lp[0]));
     let r = xa_air_opt_loop_name_vals(hps, fx, HashMap::new(), taken);
     let eps0 = xa_air_opt_loop_ren_params(hps, head(r), None);
-    let hvs = xa_air_opt_loop_param_vars(eps0, None);
+    let hvs = xa_air_sroa_param_vars(eps0, None);
     let va_n = xa_air_opt_licm_fresh("lv_ea", "_", 0, fx[2], tail(r));
     let tk1 = map_put(tail(r), va_n, true);
     let vo_n = (if al_truthy(&(chk61)) { xa_air_opt_licm_fresh("lv_eo", "_", 0, fx[2], tk1) } else { None });
@@ -3884,7 +3866,7 @@ pub fn xa_air_opt_lv_int_mm_exit(ve_nm: Val, lp: Val, dps: Val, spec: Val, vty: 
     } else {
         xa_air_opt_lv_sc_imm(min_p, head(rd), av, tail(rd), fx)
     };
-    let rem_args = xa_air_opt_lv_set_nth(hvs, aidx, head(comb), 0, None);
+    let rem_args = xa_air_opt_l_fmm_put(hvs, aidx, head(comb), 0, None);
     if (!al_truthy(&(chk61))) {
         xa_air_mk_blk(
             -1,
@@ -4553,8 +4535,7 @@ fn xa_air_opt_lv_fmm_inits(items: Val, dps: Val, f32_p: Val, vty: Val, fx: Val, 
 }
 
 /// Allocate fresh `(name vty)` params for `items`: `(eps . taken)`.
-// local
-fn xa_air_opt_lv_fmm_eps(items: Val, vty: Val, fx: Val, taken: Val, acc: Val) -> Val {
+pub fn xa_air_opt_lv_fmm_eps(items: Val, vty: Val, fx: Val, taken: Val, acc: Val) -> Val {
     if items.is_none() {
         cons(reverse(acc), taken)
     } else {
@@ -4609,7 +4590,7 @@ pub fn xa_air_opt_lv_emit_flt_mm(fn_: Val, fx: Val, lp: Val, iv: Val, spec: Val)
     if sr.is_none() {
         None
     } else {
-        let dps = xa_air_opt_loop_param_vars(dk[1], None);
+        let dps = xa_air_sroa_param_vars(dk[1], None);
         let prep = xa_air_opt_lv_fmm_inits(items, dps, f32_p, vty, fx, None, nth(1, sr), nth(2, sr));
         let all = xa_air_opt_loop_all(nth(1, prep), nth(2, prep), fx);
         let tk0 = tail(all)[1];
@@ -4679,7 +4660,7 @@ pub fn xa_air_opt_lv_flt_mm_body(vb_nm: Val, vh_nm: Val, hvars: Val, evars: Val,
     let off = xa_air_opt_lv_byte_off(xv, iv, sc, 11, ms0, fx);
     let st = xa_air_opt_lv_fmm_steps(spec[1], evars, smap, head(off), vty, tail(off), fx, None);
     let in_ = xa_air_opt_lv_step_iv(xv, iv, spec[3], tail(st), fx);
-    let args1 = xa_air_opt_lv_set_nth(hvars, iv[0], head(in_), 0, None);
+    let args1 = xa_air_opt_l_fmm_put(hvars, iv[0], head(in_), 0, None);
     let blk = xa_air_mk_blk(
         -1,
         vb_nm,
@@ -4733,7 +4714,7 @@ fn xa_air_opt_lv_fmm_ex_all(items: Val, evars: Val, f32_p: Val, hvs: Val, rfs: V
         } else {
             r1
         };
-        xa_air_opt_lv_fmm_ex_all(tail(items), tail(evars), f32_p, xa_air_opt_lv_set_nth(hvs, aidx, head(rf), 0, None), cons(head(rf), rfs), tail(rf), fx)
+        xa_air_opt_lv_fmm_ex_all(tail(items), tail(evars), f32_p, xa_air_opt_l_fmm_put(hvs, aidx, head(rf), 0, None), cons(head(rf), rfs), tail(rf), fx)
     }
 }
 
@@ -4763,7 +4744,7 @@ fn xa_air_opt_lv_fmm_upd_cs(cprs: Val, hvs0: Val, hvs1: Val, nl: Val, ms: Val, f
         );
         let eq = xa_air_opt_loop_emit(tail(b1), "lv_ce", "b1", "l.eq", vec![head(b0), head(b1)], fx);
         let sv = xa_air_opt_loop_emit(tail(eq), "lv_cs", "val", "l.select", vec![head(eq), nth(ci, hvs0), nl], fx);
-        xa_air_opt_lv_fmm_upd_cs(tail(cprs), hvs0, xa_air_opt_lv_set_nth(hvs1, ci, head(sv), 0, None), nl, tail(sv), fx)
+        xa_air_opt_lv_fmm_upd_cs(tail(cprs), hvs0, xa_air_opt_l_fmm_put(hvs1, ci, head(sv), 0, None), nl, tail(sv), fx)
     }
 }
 
@@ -4775,9 +4756,9 @@ pub fn xa_air_opt_lv_flt_mm_exit(ve_nm: Val, lp: Val, dps: Val, spec: Val, vty: 
     let hps = xa_air_blk_params(al_vec_ref(fx[0], lp[0]));
     let r = xa_air_opt_loop_name_vals(hps, fx, HashMap::new(), taken);
     let eps0 = xa_air_opt_loop_ren_params(hps, head(r), None);
-    let hvs = xa_air_opt_loop_param_vars(eps0, None);
+    let hvs = xa_air_sroa_param_vars(eps0, None);
     let epr = xa_air_opt_lv_fmm_eps(items, vty, fx, tail(r), None);
-    let ex = xa_air_opt_lv_fmm_ex_all(items, xa_air_opt_loop_param_vars(head(epr), None), f32_p, hvs, None, xa_air_opt_loop_ms(tail(epr)), fx);
+    let ex = xa_air_opt_lv_fmm_ex_all(items, xa_air_sroa_param_vars(head(epr), None), f32_p, hvs, None, xa_air_opt_loop_ms(tail(epr)), fx);
     let cnil = if pairp(cprs) {
         xa_air_opt_loop_emit(nth(2, ex), "lv_nl", "val", "h.const", vec![vec![sym("imm-nil")]], fx)
     } else {
@@ -5164,7 +5145,7 @@ pub fn xa_air_opt_lv_mmt_body(vb_nm: Val, vh_nm: Val, hvars: Val, xv: Val, mdst:
         vb_nm,
         None,
         xa_air_list_to_vec(reverse(tail(in_)[0])),
-        xa_air_opt_loop_jump(vec![sym("blk-ref"), vh_nm, xa_air_opt_lv_set_nth(hvars, iv[0], head(in_), 0, None)]),
+        xa_air_opt_loop_jump(vec![sym("blk-ref"), vh_nm, xa_air_opt_l_fmm_put(hvars, iv[0], head(in_), 0, None)]),
         None
     );
     cons(blk, tail(in_)[1])
@@ -5184,10 +5165,10 @@ pub fn xa_air_opt_lv_emit_mmt_build(fn_: Val, fx: Val, lp: Val, iv: Val, spec: V
         let vb_nm = xa_air_opt_loop_fresh_blk(lp[5], "_vb", 0, fx[1], tk0);
         let vh = xa_air_opt_lv_mk_vhdr(lp, iv, fx, pr[1], None, vb_nm, None, map_put(tk0, vb_nm, true));
         let vbody = xa_air_opt_lv_mmt_body(vb_nm, nth(1, vh), nth(2, vh), nth(4, vh), mdst, msrcs, nth(0, bp), iv, spec, vty, fx, nth(5, vh));
-        let dps = xa_air_opt_loop_param_vars(dk[1], None);
+        let dps = xa_air_sroa_param_vars(dk[1], None);
         let pwf_idx = spec[6];
         let vh_args = if (pwf_idx >= 0) {
-            xa_air_opt_lv_set_nth(dps, pwf_idx, vec![sym("imm-i"), 1], 0, None)
+            xa_air_opt_l_fmm_put(dps, pwf_idx, vec![sym("imm-i"), 1], 0, None)
         } else {
             dps
         };
@@ -5500,7 +5481,7 @@ fn xa_air_s3_collect_insts(insts: Vec<Val>, i: i64, n: i64, def_m: Val) -> Val {
     } else {
         let ins = al_vec_ref(insts, i);
         let ds = xa_air_inst_dsts(ins);
-        xa_air_s3_collect_insts(insts, al_wrap((i + 1)), n, if (pairp(ds) && tail(ds).is_none() && (xa_air_v_dst_type(head(ds)).to_string() == "i64")) {
+        xa_air_s3_collect_insts(insts, al_wrap((i + 1)), n, if (pairp(ds) && tail(ds).is_none() && (xa_air_v_param_type(head(ds)).to_string() == "i64")) {
             map_put(def_m, xa_air_v_dst_name(head(ds)), ins)
         } else {
             def_m
@@ -5534,7 +5515,7 @@ fn xa_air_s3_uw_insts(insts: Vec<Val>, i: i64, n: i64, uw_m: Val, valtbl: Val) -
     } else {
         let ins = al_vec_ref(insts, i);
         let ds = xa_air_inst_dsts(ins);
-        if (pairp(ds) && tail(ds).is_none() && (xa_air_v_dst_type(head(ds)).to_string() == "i64")) {
+        if (pairp(ds) && tail(ds).is_none() && (xa_air_v_param_type(head(ds)).to_string() == "i64")) {
             let d0 = xa_air_v_dst_name(head(ds));
             let nw = xa_air_s3_inst_uw(xa_air_inst_op(ins).to_string(), xa_air_inst_args(ins), uw_m, valtbl);
             let cur = uw_m.get(d0);
@@ -5785,10 +5766,10 @@ pub fn xa_air_opt_lv_fr_scan(wl: Val, lds: Val, scs: Val, has_ld: Val, nops: i64
         let tg = (if pairp(nd) { head(nd) } else { None });
         if al_eq(tg, sym("ld")) {
             let lk = cons(nth(1, nd), nth(2, nd));
-            xa_air_opt_lv_fr_scan(tail(wl), (if al_truthy(&(xa_air_opt_lv_mem_op_p(lk, lds))) { lds } else { cons(lk, lds) }), scs, true, nops)
+            xa_air_opt_lv_fr_scan(tail(wl), (if al_truthy(&(xa_air_dual_str_mem_p(lk, lds))) { lds } else { cons(lk, lds) }), scs, true, nops)
         } else if al_eq(tg, sym("sc")) {
             let s = nth(1, nd);
-            xa_air_opt_lv_fr_scan(tail(wl), lds, (if al_truthy(&(xa_air_opt_lv_mem_op_p(s, scs))) { scs } else { cons(s, scs) }), has_ld, nops)
+            xa_air_opt_lv_fr_scan(tail(wl), lds, (if al_truthy(&(xa_air_dual_str_mem_p(s, scs))) { scs } else { cons(s, scs) }), has_ld, nops)
         } else if al_eq(tg, sym("un")) {
             xa_air_opt_lv_fr_scan(cons(nth(2, nd), tail(wl)), lds, scs, has_ld, al_wrap((nops + 1)))
         } else if al_eq(tg, sym("bin")) {

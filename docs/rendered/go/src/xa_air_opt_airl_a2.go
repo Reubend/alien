@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 211 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 203 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1439,7 +1439,7 @@ func xaAirOptLSbposDefAddsFixP(op any, ins any, fixV any) any {
 									(alTail(args) == nil),
 									func() any {
 										return alAnd(
-											alEqual(alStr(xaAirVDstType(alHead(dsts))), "val"),
+											alEqual(alStr(xaAirVParamType(alHead(dsts))), "val"),
 											func() any {
 												return alAnd(
 													alEq(xaAirVOpTag(alHead(args)), alSym("imm-i")),
@@ -1481,7 +1481,7 @@ func xaAirOptLSbposDefAddsFixP(op any, ins any, fixV any) any {
 											pairp(alTail(alTail(args))),
 											func() any {
 												return func() any {
-													dty := xaAirVDstType(alHead(dsts))
+													dty := xaAirVParamType(alHead(dsts))
 													return alAnd(
 														alEqual(alStr(dty), "val"),
 														func() any {
@@ -1679,11 +1679,6 @@ func xaAirOptLSbposMapInterFold(m1 any, other any) any {
 	}, map[any]any{}, m1)
 }
 
-// True when every key of the boolean fact map `m1` is in `m2`: one native unsorted merge, no sorted `map-keys`.
-func xaAirOptLSbposSubP(m1 any, m2 any) any {
-	return (alEq(m1, m2) || (alLen(mapMerge(m2, m1)) == alLen(m2)))
-}
-
 // Computes the key intersection of two boolean fact maps (every value is `t`): an operand contained in the other is
 // the result as is; otherwise the smaller map's keys are folded.
 func xaAirOptLSbposMapInter(m1 any, m2 any) any {
@@ -1694,12 +1689,12 @@ func xaAirOptLSbposMapInter(m1 any, m2 any) any {
 	} else if ((n1 == 0) || (n2 == 0)) {
 		return map[any]any{}
 	} else if (n1 <= n2) {
-		if alTruthy(xaAirOptLSbposSubP(m1, m2)) {
+		if alTruthy(xaAirVSetKeysSubP(m1, m2)) {
 			return m1
 		} else {
 			return xaAirOptLSbposMapInterFold(m1, m2)
 		}
-	} else if alTruthy(xaAirOptLSbposSubP(m2, m1)) {
+	} else if alTruthy(xaAirVSetKeysSubP(m2, m1)) {
 		return m2
 	} else {
 		return xaAirOptLSbposMapInterFold(m2, m1)
@@ -1708,7 +1703,7 @@ func xaAirOptLSbposMapInter(m1 any, m2 any) any {
 
 // True when two boolean fact maps contain the exact same key set.
 func xaAirOptLSbposMapEqP(m1 any, m2 any) any {
-	return alAnd((alLen(m1) == alLen(m2)), func() any { return xaAirOptLSbposSubP(m1, m2) })
+	return alAnd((alLen(m1) == alLen(m2)), func() any { return xaAirVSetKeysSubP(m1, m2) })
 }
 
 // Lattice meet of two dataflow states (`'top` is the identity element).
@@ -2527,20 +2522,6 @@ func xaAirOptLSbposRwRpo(rpo any, blocks any, inM any, info any, foldedB1 any, b
 	}
 }
 
-// Builds a block-name -> block-index map across `blocks[i..n)`.
-func xaAirOptLBuildBlkidx(blocks any, i any, n any, acc any) any {
-	if (i >= n) {
-		return acc
-	} else {
-		return xaAirOptLBuildBlkidx(
-			blocks,
-			alWrap((i + 1)),
-			n,
-			alPut(acc, xaAirBlkName(alVecRef(blocks, i)), i),
-		)
-	}
-}
-
 // Copies `blocks[0..nb)` into a list with `extra` appended.
 func xaAirOptLAppendBlks(blocks any, i any, nb any, extra any, acc any) any {
 	if (i >= nb) {
@@ -3081,18 +3062,6 @@ func xaAirOptLSbPosCore(blocks any, blkidx any, rrOpt any, hasHnd any, hasHcase 
 	}
 }
 
-// Find 0-based parameter slot index of `pname` in `bparams`, or -1 if absent.
-// local
-func xaAirOptLScParamPos(bparams any, pname any, j any) any {
-	if (bparams == nil) {
-		return -1
-	} else if alEqual(xaAirVParamName(alHead(bparams)), pname) {
-		return j
-	} else {
-		return xaAirOptLScParamPos(alTail(bparams), pname, alWrap((j + 1)))
-	}
-}
-
 // Push every incoming `'var` argument at slot `j` across `edges` onto `(wl . m)` when not yet visited.
 // local
 func xaAirOptLScPushEdges(edges any, j any, wl any, m any) any {
@@ -3130,7 +3099,7 @@ func xaAirOptLScMutWl(wl any, m any, valtbl any, origBlocks any, inEdgesM any) a
 		if ((!(ve == nil)) && alEqual(alStr(nth(5, ve)), "param")) {
 			b := nth(3, ve)
 			edges := alGet(inEdgesM, b)
-			j := func() any { if (edges == nil) { return -1 }; return xaAirOptLScParamPos(xaAirBlkParams(alVecRef(origBlocks, b)), vn, 0) }()
+			j := func() any { if (edges == nil) { return -1 }; return xaAirH2lBparamPos(xaAirBlkParams(alVecRef(origBlocks, b)), vn, 0) }()
 			p2 := func() any { if (j >= 0) { return xaAirOptLScPushEdges(edges, j, alHead(p1), alTail(p1)) }; return p1 }()
 			return xaAirOptLScMutWl(alHead(p2), alTail(p2), valtbl, origBlocks, inEdgesM)
 		} else {
@@ -3438,26 +3407,6 @@ func xaAirOptDpFastSub(one any, op any, dty any, args any, facts any, attrs any,
 }
 
 // ---- Shared Closed-World Candidate & Escape Scanner (AIR-H and AIR-L) ----
-// Mark any string/symbol name inside raw/closure data payload tree `stk` as escaped.
-// local
-func xaAirIpa2ScanNames(stk any, escM any) any {
-	if (stk == nil) {
-		return escM
-	} else {
-		x := alHead(stk)
-		r := alTail(stk)
-		if stringp(x) {
-			return xaAirIpa2ScanNames(r, alPut(escM, x, true))
-		} else if (symbolp(x) && (!(x == nil))) {
-			return xaAirIpa2ScanNames(r, alPut(escM, alStr(x), true))
-		} else if pairp(x) {
-			return xaAirIpa2ScanNames(alCons(alHead(x), alCons(alTail(x), r)), escM)
-		} else {
-			return xaAirIpa2ScanNames(r, escM)
-		}
-	}
-}
-
 // Mark any `(sym name)` / `(imm-sym name)` / `(sym-addr name)` or closure/raw data payload name in `stk` as escaped.
 func xaAirIpa2ScanData(stk any, escM any) any {
 	if (stk == nil) {
@@ -3478,7 +3427,7 @@ func xaAirIpa2ScanData(stk any, escM any) any {
 				k := alStr(nth(1, x))
 				return (alEqual(k, "closure") || alEqual(k, "raw"))
 			}())) {
-			return xaAirIpa2ScanData(r, xaAirIpa2ScanNames([]any{nth(2, x)}, escM))
+			return xaAirIpa2ScanData(r, xaAirDbpMarkFacts([]any{nth(2, x)}, escM))
 		} else {
 			return xaAirIpa2ScanData(alCons(alHead(x), alCons(alTail(x), r)), escM)
 		}
@@ -3993,21 +3942,6 @@ func xaAirIpaPlGfp(fns any, rpos any, cands any, ppl any, rpl any, bpl any, rem 
 	}
 }
 
-// True when `fs` contains `(kind want)`.
-// local
-func xaAirIpaPlHasKindP(fs any, want any) any {
-	if (fs == nil) {
-		return nil
-	} else if (pairp(alHead(fs)) &&
-		alEqual(alStr(alHead(alHead(fs))), "kind") &&
-		pairp(alTail(alHead(fs))) &&
-		alEqual(alStr(nth(1, alHead(fs))), want)) {
-		return true
-	} else {
-		return xaAirIpaPlHasKindP(alTail(fs), want)
-	}
-}
-
 // Add `(kind list)` fact to param list `ps` for indices marked in `src-m` under `key-pfx`.
 // local
 func xaAirIpaPlStampPs(ps any, keyPfx any, idx int64, srcM any, acc any, chg any) any {
@@ -4018,8 +3952,8 @@ func xaAirIpaPlStampPs(ps any, keyPfx any, idx int64, srcM any, acc any, chg any
 		k := alCat(keyPfx, alStr(idx))
 		fs := xaAirVParamFacts(p)
 		addP := ((!(alGet(srcM, k) == nil)) &&
-			(!(alTruthy(xaAirIpaPlHasKindP(fs, "list")))) &&
-			(!(alTruthy(xaAirIpaPlHasKindP(fs, "pair")))))
+			(!(alTruthy(xaAirSbbHasKindP(fs, "list")))) &&
+			(!(alTruthy(xaAirSbbHasKindP(fs, "pair")))))
 		return xaAirIpaPlStampPs(
 			alTail(ps),
 			keyPfx,
@@ -4071,8 +4005,8 @@ func xaAirIpaPlRwInsts(insts any, i int64, n int64, cands any, rpl any, lm any, 
 			isPl,
 			func() any {
 				return (alEqual(op, "h.cdr") &&
-					(!(alTruthy(xaAirIpaPlHasKindP(fs, "list")))) &&
-					(!(alTruthy(xaAirIpaPlHasKindP(fs, "pair")))))
+					(!(alTruthy(xaAirSbbHasKindP(fs, "list")))) &&
+					(!(alTruthy(xaAirSbbHasKindP(fs, "pair")))))
 			},
 		)
 		nins := func() any {
@@ -6269,7 +6203,6 @@ func xaAirIpaLrAddRng(fs any, lo any, hi any) any {
 }
 
 // Remove existing `(range ...)` facts from `fs`.
-// local
 func xaAirIpaLrDropRng(fs any, acc any) any {
 	if (fs == nil) {
 		return reverse(acc)
@@ -6434,19 +6367,10 @@ func xaAirIpaLrApplyOne(t0 any) any {
 }
 
 // local
-func xaAirIpaLrApplyMk(fns any, sh any, acc any) any {
-	if (fns == nil) {
-		return xaAirListToVec(reverse(acc))
-	} else {
-		return xaAirIpaLrApplyMk(alTail(fns), sh, alCons(alCons(alHead(fns), sh), acc))
-	}
-}
-
-// local
 func xaAirIpaLrApplyFns(fns any, pris any, cands any, plen any, rlen any, blen any, prng any, brng any, rrng any, relM any, acc any) any {
 	sh := []any{pris, cands, plen, rlen, blen, prng, brng, rrng, relM}
 	if ((acc == nil) && (xaListLen(fns) >= 8)) {
-		return xaBeX64VecToList(pmapVec(xaAirIpaLrApplyOne, xaAirIpaLrApplyMk(fns, sh, nil)))
+		return xaBeX64VecToList(pmapVec(xaAirIpaLrApplyOne, xaAirOptParMkTasks(fns, sh, nil)))
 	} else if (fns == nil) {
 		return reverse(acc)
 	} else {
@@ -6663,18 +6587,6 @@ func xaAirIpaSvnmX64Seed(fns any, cleanM any, depsAl any) any {
 	}
 }
 
-// True when every callee name in `ds` remains in `clean-m`.
-// local
-func xaAirIpaSvnmX64AllP(ds any, cleanM any) any {
-	if (ds == nil) {
-		return true
-	} else if (!(alHas(cleanM, alHead(ds)))) {
-		return nil
-	} else {
-		return xaAirIpaSvnmX64AllP(alTail(ds), cleanM)
-	}
-}
-
 // GFP prune of callee-clean functions that cannot leave a non-zero `gs:[224]` MV marker.
 // local
 func xaAirIpaSvnmX64Prune(al any, cleanM any, keep any, chg any) any {
@@ -6689,7 +6601,7 @@ func xaAirIpaSvnmX64Prune(al any, cleanM any, keep any, chg any) any {
 		ds := alTail(alHead(al))
 		if (!(alHas(cleanM, nm))) {
 			return xaAirIpaSvnmX64Prune(alTail(al), cleanM, keep, chg)
-		} else if alTruthy(xaAirIpaSvnmX64AllP(ds, cleanM)) {
+		} else if alTruthy(xaAirPwfRoCsInP(ds, cleanM)) {
 			return xaAirIpaSvnmX64Prune(alTail(al), cleanM, alCons(alHead(al), keep), chg)
 		} else {
 			return xaAirIpaSvnmX64Prune(alTail(al), alDel(cleanM, nm), keep, true)
@@ -6822,25 +6734,6 @@ func xaAirOptLScSrCascade(blks any, blkidx any, valtbl any, rr any, hasHnd any, 
 	}
 }
 
-// Marks vars in `ops` (edge args included) into map `m`.
-func xaAirR2u64MarkOps(ops any, m any) any {
-	if (ops == nil) {
-		return m
-	} else {
-		op := alHead(ops)
-		tg := xaAirVOpTag(op)
-		if alEq(tg, alSym("var")) {
-			return xaAirR2u64MarkOps(alTail(ops), alPut(m, xaAirVOpArg1(op), true))
-		} else if alEq(tg, alSym("blk-ref")) {
-			return xaAirR2u64MarkOps(xaAppendFast(nth(2, op), alTail(ops)), m)
-		} else if alEq(tg, alSym("sw-arm")) {
-			return xaAirR2u64MarkOps(alCons(nth(2, op), alTail(ops)), m)
-		} else {
-			return xaAirR2u64MarkOps(alTail(ops), m)
-		}
-	}
-}
-
 // Collects vars consumed outside `(l.eq|l.ne X 0)` (car) and outside `(l.and X 7)` (cdr) across all blocks.
 func xaAirR2u64TqBlks(blocks []any, b int64, nb int64, zq any, aq any) any {
 	if (b >= nb) {
@@ -6855,8 +6748,8 @@ func xaAirR2u64TqBlks(blocks []any, b int64, nb int64, zq any, aq any) any {
 			blocks,
 			alWrap((b + 1)),
 			nb,
-			xaAirR2u64MarkOps(ta, alHead(r)),
-			xaAirR2u64MarkOps(ta, alTail(r)),
+			xaAirDbpMarkOps(ta, alHead(r)),
+			xaAirDbpMarkOps(ta, alTail(r)),
 		)
 	}
 }
@@ -6889,8 +6782,8 @@ func xaAirR2u64TqIs(iv []any, i int64, n int64, zq any, aq any) any {
 			iv,
 			alWrap((i + 1)),
 			n,
-			func() any { if alTruthy(zt) { return zq }; return xaAirR2u64MarkOps(as, zq) }(),
-			func() any { if alTruthy(at) { return aq }; return xaAirR2u64MarkOps(as, aq) }(),
+			func() any { if alTruthy(zt) { return zq }; return xaAirDbpMarkOps(as, zq) }(),
+			func() any { if alTruthy(at) { return aq }; return xaAirDbpMarkOps(as, aq) }(),
 		)
 	}
 }
@@ -7281,7 +7174,6 @@ func xaAirR2u64FxopP(v any, rmap any, valtbl any, hcM any) any {
 }
 
 // Counts `(var x)` operand uses in `ops` (edge args and switch arms included) into `m`.
-// local
 func xaAirR2u64UcntOps(ops any, m any) any {
 	if (ops == nil) {
 		return m

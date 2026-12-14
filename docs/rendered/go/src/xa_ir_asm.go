@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 221 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 219 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -2232,7 +2232,7 @@ func xaPeepEmit(ins any, acc any) any {
 				(alHead(alTail(prev)) == 5) &&
 				(alHead(alTail(alTail(ins))) == 5) &&
 				(alHead(alTail(alTail(prev))) == alHead(alTail(alTail(alTail(ins)))))) {
-				return xaPeepFoldStoreload(alHead(alTail(alTail(alTail(prev)))), alHead(alTail(ins)), acc)
+				return xaPeepFoldPp(alHead(alTail(alTail(alTail(prev)))), alHead(alTail(ins)), acc)
 			} else if ((op1 == 2) &&
 				(alHead(alTail(prev)) == alHead(alTail(ins))) &&
 				(alHead(alTail(alTail(prev))) == alHead(alTail(alTail(ins)))) &&
@@ -2333,15 +2333,6 @@ func xaPeepFoldPp(src any, dst any, acc any) any {
 		return acc
 	} else {
 		return xaPeepEmit([]any{1, dst, src}, acc)
-	}
-}
-
-// Forward a value stored to [rbp+off] directly into an immediate reload from the same stack slot.
-func xaPeepFoldStoreload(sreg any, dreg any, acc any) any {
-	if (sreg == dreg) {
-		return acc
-	} else {
-		return xaPeepEmit([]any{1, dreg, sreg}, acc)
 	}
 }
 
@@ -2860,7 +2851,7 @@ func xaPeepO2EmitOp2(prev any, op1 any, ins any, acc any, rem any) any {
 		(alHead(alTail(prev)) == 5) &&
 		(alHead(alTail(alTail(ins))) == 5) &&
 		(alHead(alTail(alTail(prev))) == alHead(alTail(alTail(alTail(ins)))))) {
-		return xaPeepO2FoldStoreload(alHead(alTail(alTail(alTail(prev)))), alHead(alTail(ins)), acc, rem)
+		return xaPeepO2FoldPp(alHead(alTail(alTail(alTail(prev)))), alHead(alTail(ins)), acc, rem)
 	} else if ((op1 == 2) &&
 		(alHead(alTail(alTail(ins))) == 5) &&
 		(alHead(alTail(prev)) == alHead(alTail(ins))) &&
@@ -3284,15 +3275,6 @@ func xaPeepO2FoldPp(src any, dst any, acc any, rem any) any {
 		return acc
 	} else {
 		return xaPeepO2Emit([]any{1, dst, src}, acc, rem)
-	}
-}
-
-// Forward a stored rbp stack value directly into a subsequent reload during O2 peephole.
-func xaPeepO2FoldStoreload(sreg any, dreg any, acc any, rem any) any {
-	if (sreg == dreg) {
-		return acc
-	} else {
-		return xaPeepO2Emit([]any{1, dreg, sreg}, acc, rem)
 	}
 }
 

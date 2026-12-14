@@ -2075,7 +2075,7 @@
            (cl (xa-air-r2u-clone-copy lbids hbid blocks hname nxt lset-n sfx vren exit-on-true ivb-nm (+ start (* k stp)) pin-p nil)))
       (xa-air-r2u-clone-all (fx+ k 1) trip lbids hbid blocks hname lset-n defkeys pfx exit-on-true ivb-nm start stp pin-p (xa-append-fast acc cl)))))
 
-(def- xa-air-r2-no-frefs-p (ks frefs)
+(def xa-air-r2-no-frefs-p (ks frefs)
   (cond ((null ks) t) ((has frefs (car ks)) nil) (t (xa-air-r2-no-frefs-p (cdr ks) frefs))))
 
 (def xa-air-r2u-facts-clean-p (fn blocks defset)
@@ -2219,7 +2219,7 @@
                 (hit-ok (and dist-ok
                              (or (eq (nth 5 hit) 'ld)
                                  (and (or (fx= sz 8) (fx= sz 16))
-                                      (xa-air-type-eq-p (xa-air-v-op-type (nth 4 hit) vt) (xa-air-v-dst-type (car ds))))))))
+                                      (xa-air-type-eq-p (xa-air-v-op-type (nth 4 hit) vt) (xa-air-v-param-type (car ds))))))))
            (if hit-ok
              (xa-air-r2m-fwd-insts insts (fx+ i 1) n vt ents (put sub-m (xa-air-v-dst-name (car ds)) (nth 4 hit)) acc t)
              (let ((e1 (if (and (fx<= n 40) (fx> sz 0))
@@ -2518,7 +2518,7 @@
          (pidx (nth 0 spec)) (kval (nth 1 spec)) (chk-bid (nth 2 spec)) (trap-bid (nth 3 spec))
          (base-id (nth 4 spec)) (rv (nth 5 spec)) (t-is-chk (nth 6 spec)) (vb-p (nth 7 spec))
          (bid (nth 0 site)) (idx (nth 1 site)) (cins (nth 2 site))
-         (cdst (car (xa-air-inst-dsts cins))) (rty (xa-air-v-dst-type cdst))
+         (cdst (car (xa-air-inst-dsts cins))) (rty (xa-air-v-param-type cdst))
          (cargs (cdr (xa-air-inst-args cins)))
          (blk (vec-ref blocks bid)) (iv (xa-air-blk-insts blk)) (ni (vec-len iv))
          (b0 (vec-ref blocks 0)) (bchk (vec-ref blocks chk-bid)) (bbase (vec-ref blocks base-id))
@@ -2596,7 +2596,7 @@
 (def xa-air-r2rl-sub-insts ((insts vec) sm)
   (xa-air-r2rl-sub-loop insts 0 (vec-len insts) sm nil))
 
-(def- xa-air-r2rl-sub-loop ((insts vec) (i i64) (n i64) sm acc)
+(def xa-air-r2rl-sub-loop ((insts vec) (i i64) (n i64) sm acc)
   (if (fx>= i n) (xa-air-list-to-vec (reverse acc))
     (let ((ins (vec-ref insts i)))
       (xa-air-r2rl-sub-loop insts (fx+ i 1) n sm
@@ -2719,9 +2719,6 @@
                     (xa-air-term-src tm) (xa-air-term-attrs tm)))))
       (xa-air-r2eq-clone (cdr bids) blocks vren bset-n sfx v k (cons (xa-air-mk-blk -1 bn nps nis ntm (xa-air-blk-attrs blk)) acc)))))
 
-(def xa-air-r2eq-no-tgts-p (ks inst-tgts)
-  (cond ((null ks) t) ((has inst-tgts (car ks)) nil) (t (xa-air-r2eq-no-tgts-p (cdr ks) inst-tgts))))
-
 (def xa-air-opt-r2-split-dom-eq-fn (fn)
   (let* ((blocks (xa-air-fn-blocks fn)) (nb (vec-len blocks)) (at (xa-air-fn-attrs fn)))
     (if (or (not (xa-air-opt-loop-enabled-p fn)) (xa-air-v-has-attr-p at "opt-size")
@@ -2738,7 +2735,7 @@
                  (rset (nth 4 hit)) (rbids (nth 5 hit))
                  (db (xa-air-r2eq-dset rbids blocks (map) (map))))
             (if (or (not (equal (str (xa-air-v-val-type v vt)) "i64"))
-                    (not (xa-air-r2eq-no-tgts-p (map-keys (cdr db)) inst-tgts))
+                    (not (xa-air-r2-no-frefs-p (map-keys (cdr db)) inst-tgts))
                     (not (xa-air-r2u-facts-clean-p fn blocks (put (car db) v t))))
               fn
               (let* ((sfx (xa-air-r2-pick-sfx "_eq" (map-keys (car db)) (map-keys (cdr db)) vt bi 1))

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 175 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 170 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -358,16 +358,6 @@ func xaModTraitMethodNames(ms any, mname any, acc any) any {
 	}
 }
 
-// Registers a module trait and its methods in the module definition table, so they are qualified, exported,
-// kept private and imported exactly as the module's functions and types are.
-func xaModAddTraitDefs(names any, defmap any) any {
-	if (names == nil) {
-		return defmap
-	} else {
-		return xaModAddTraitDefs(alTail(names), xaAvlPut(alHead(names), true, defmap))
-	}
-}
-
 // Maps each trait a module declares to its method names, so `(export Ord)` exports the trait's methods with it.
 func xaModTraitExpMap(body any, mname any, acc any) any {
 	if (body == nil) {
@@ -615,7 +605,7 @@ func xaModPrescanModExptyps(forms any, acc any) any {
 			alEqual(stringDowncase(alStr(alHead(f))), "module") &&
 			pairp(alTail(f)) &&
 			symbolp(nth(1, f)) &&
-			alTruthy(xaProperListP(f))) {
+			alTruthy(xaAsmProperListP(f))) {
 			mname := stringDowncase(alStr(nth(1, f)))
 			if (alTruthy(xaModValidNameP(mname)) && (xaAvlGet(mname, acc) == nil)) {
 				body := alTail(alTail(f))
@@ -649,7 +639,7 @@ func xaModScanImpOpts(opts any, hasas any, hasonly any, onlyset any) any {
 					return []any{true, nil, nil}
 				}
 			} else if alEqual(ks, ":only") {
-				if (pairp(alTail(opts)) && alTruthy(xaProperListP(nth(1, opts)))) {
+				if (pairp(alTail(opts)) && alTruthy(xaAsmProperListP(nth(1, opts)))) {
 					return xaModScanImpOpts(alTail(alTail(opts)), hasas, true, xaModPrescanExpSyms(nth(1, opts), onlyset))
 				} else {
 					return []any{true, nil, nil}
@@ -684,7 +674,7 @@ func xaModPutImpTdecls(ks any, typmap any, hasonly any, onlyset any, stbl any) a
 
 // Updates a module body's field-type declaration table when an unqualified `(import mod ...)` brings types in scope.
 func xaModScanImpDecls(impform any, modExptyps any, decls any) any {
-	if (alTruthy(xaProperListP(impform)) && pairp(alTail(impform)) && symbolp(nth(1, impform))) {
+	if (alTruthy(xaAsmProperListP(impform)) && pairp(alTail(impform)) && symbolp(nth(1, impform))) {
 		tname := stringDowncase(alStr(nth(1, impform)))
 		mhit := xaAvlGet(tname, modExptyps)
 		if (mhit == nil) {
@@ -729,7 +719,7 @@ func xaModScanBody(body any, mname any, exps any, defmap any, typmap any, adtset
 					modExptyps,
 				)
 			} else if alEqual(hn, "export") {
-				if (xaProperListP(f) == nil) {
+				if (xaAsmProperListP(f) == nil) {
 					panic(alCat("Module error: invalid export form in module ", mname))
 				} else {
 					return xaModScanBody(
@@ -786,7 +776,7 @@ func xaModScanBody(body any, mname any, exps any, defmap any, typmap any, adtset
 					sname := nth(0, hinfo)
 					_chk := func() any { if (stringFind(sname, "/", 0) >= 0) { return func() any { panic(alCat("Module error: struct name cannot contain '/': ", sname)) }() }; return true }()
 					_bchk := xaModChkTypeName(sname, mname)
-					_pchk := func() any { if alTruthy(xaProperListP(f)) { return true }; return func() any { panic("Struct error: malformed struct form") }() }()
+					_pchk := func() any { if alTruthy(xaAsmProperListP(f)) { return true }; return func() any { panic("Struct error: malformed struct form") }() }()
 					mp := xaSplitModPrefix(sname)
 					tpset := xaStrListToAvl(nth(2, hinfo), nil)
 					stbl := xaModPutTdecls(xaAvlKeysStk([]any{typmap}, nil), typmap, fieldDecls)
@@ -831,7 +821,7 @@ func xaModScanBody(body any, mname any, exps any, defmap any, typmap any, adtset
 					)
 				}
 			} else if alEqual(hn, "type") {
-				if ((xaProperListP(f) == nil) || (!(alEqual(xaListLen(f), 3)))) {
+				if ((xaAsmProperListP(f) == nil) || (!(alEqual(xaListLen(f), 3)))) {
 					panic("Type error: expected (type Name Target)")
 				} else {
 					hinfo := xaParseTypeHdr(nth(1, f), "Type error")
@@ -854,7 +844,7 @@ func xaModScanBody(body any, mname any, exps any, defmap any, typmap any, adtset
 					alTail(body),
 					mname,
 					exps,
-					xaModAddTraitDefs(
+					xaStrListToAvl(
 						alCons(xaModTraitDeclName(f, mname), xaModTraitMethodNames(alTail(alTail(f)), mname, nil)),
 						defmap,
 					),
@@ -913,7 +903,7 @@ func xaModCollectLoop(forms any, modmap any, topdefs any, toptypes any, topadt a
 		if (pairp(f) && symbolp(alHead(f))) {
 			hn := stringDowncase(alStr(alHead(f)))
 			if alEqual(hn, "module") {
-				if ((xaProperListP(f) == nil) || (pairp(alTail(f)) == nil) || (symbolp(nth(1, f)) == nil)) {
+				if ((xaAsmProperListP(f) == nil) || (pairp(alTail(f)) == nil) || (symbolp(nth(1, f)) == nil)) {
 					panic("Module error: expected (module name ...)")
 				} else {
 					mname := stringDowncase(alStr(nth(1, f)))
@@ -1002,7 +992,7 @@ func xaModCollectLoop(forms any, modmap any, topdefs any, toptypes any, topadt a
 					modExptyps,
 				)
 			} else if alEqual(hn, "type") {
-				if ((xaProperListP(f) == nil) || (!(alEqual(xaListLen(f), 3)))) {
+				if ((xaAsmProperListP(f) == nil) || (!(alEqual(xaListLen(f), 3)))) {
 					panic("Type error: expected (type Name Target)")
 				} else {
 					hinfo := xaParseTypeHdr(nth(1, f), "Type error")
@@ -1066,7 +1056,7 @@ func xaModParseImpOpts(opts any, tname any, expmap any, alias any, onlyset any, 
 					}
 				}
 			} else if alEqual(ks, ":only") {
-				if (alTruthy(hasonly) || (pairp(alTail(opts)) == nil) || (xaProperListP(nth(1, opts)) == nil)) {
+				if (alTruthy(hasonly) || (pairp(alTail(opts)) == nil) || (xaAsmProperListP(nth(1, opts)) == nil)) {
 					panic(alCat("Module error: invalid :only option in import of ", tname))
 				} else {
 					os := xaModParseOnlyList(nth(1, opts), tname, expmap, nil)
@@ -1118,15 +1108,6 @@ func xaModBindUnqualKeys(keys any, tname any, curmod any, localdefs any, unqual 
 	}
 }
 
-// Copies all keys from an AVL set `ks` into `dst` (used to union repeated `:as` `:only` import sets).
-func xaModAvlUnion(ks any, dst any) any {
-	if (ks == nil) {
-		return dst
-	} else {
-		return xaModAvlUnion(alTail(ks), xaAvlPut(alHead(ks), true, dst))
-	}
-}
-
 // Parses `:as <alias>` and `:only (...)` options on a deferred Phase-1 sibling `(import ...)` without validating export membership yet.
 func xaModParseDeferredImpOpts(opts any, tname any, alias any, hasonly any) any {
 	if (opts == nil) {
@@ -1151,7 +1132,7 @@ func xaModParseDeferredImpOpts(opts any, tname any, alias any, hasonly any) any 
 					}
 				}
 			} else if alEqual(ks, ":only") {
-				if (alTruthy(hasonly) || (pairp(alTail(opts)) == nil) || (xaProperListP(nth(1, opts)) == nil)) {
+				if (alTruthy(hasonly) || (pairp(alTail(opts)) == nil) || (xaAsmProperListP(nth(1, opts)) == nil)) {
 					panic(alCat("Module error: invalid :only option in import of ", tname))
 				} else {
 					return xaModParseDeferredImpOpts(alTail(alTail(opts)), tname, alias, true)
@@ -1166,7 +1147,7 @@ func xaModParseDeferredImpOpts(opts any, tname any, alias any, hasonly any) any 
 // Processes one `(import mod [:as alias] [:only ...])` form, validating module existence and updating
 // alias/unqualified maps.
 func xaModProcessImport(impform any, curmod any, localdefs any, unqual any, aliases any, modmap any, partial any) any {
-	if ((xaProperListP(impform) == nil) ||
+	if ((xaAsmProperListP(impform) == nil) ||
 		(pairp(alTail(impform)) == nil) ||
 		(symbolp(nth(1, impform)) == nil)) {
 		panic("Module error: invalid import declaration")
@@ -1205,7 +1186,7 @@ func xaModProcessImport(impform any, curmod any, localdefs any, unqual any, alia
 				if ((!(aprev == nil)) && (!(alEqual(alHead(alTail(aprev)), tname)))) {
 					panic(alCat("Module error: duplicate import alias ", apfx))
 				} else {
-					mqallowed := func() any { if (aprev == nil) { return qallowed }; return xaModAvlUnion(xaAvlKeysStk([]any{nth(1, alTail(aprev))}, nil), qallowed) }()
+					mqallowed := func() any { if (aprev == nil) { return qallowed }; return xaStrListToAvl(xaAvlKeysStk([]any{nth(1, alTail(aprev))}, nil), qallowed) }()
 					naliases := xaAvlPut(apfx, []any{tname, mqallowed, expmap}, aliases)
 					if (alias == nil) {
 						keys := xaAvlKeysStk([]any{allowed}, nil)
@@ -1392,7 +1373,7 @@ func xaModRwTypeEval(texpr any, tpset any, env any, kstk any) any {
 			env,
 			kstk,
 		)
-	} else if (pairp(texpr) && alTruthy(xaProperListP(texpr))) {
+	} else if (pairp(texpr) && alTruthy(xaAsmProperListP(texpr))) {
 		return xaModRwTypeList(texpr, tpset, env, kstk)
 	} else {
 		return xaModRwTypeCont(texpr, tpset, env, kstk)
@@ -1404,7 +1385,7 @@ func xaModRwTypeEval(texpr any, tpset any, env any, kstk any) any {
 func xaModRwDynSpec(spec any, tpset any, env any) any {
 	if symbolp(spec) {
 		return xaModRwSym(spec, nil, nil, env)
-	} else if (pairp(spec) && alTruthy(xaProperListP(spec)) && symbolp(alHead(spec))) {
+	} else if (pairp(spec) && alTruthy(xaAsmProperListP(spec)) && symbolp(alHead(spec))) {
 		return alCons(xaModRwSym(alHead(spec), nil, nil, env), xaModRwTypeAll(alTail(spec), tpset, env, nil))
 	} else {
 		return spec
@@ -1501,7 +1482,7 @@ func xaModRwRecItems(items any, tpset any, env any, lex any, acc any) any {
 		return xaRevPrepend(acc, items)
 	} else {
 		a := alHead(items)
-		n := func() any { if (pairp(a) && alTruthy(xaProperListP(a))) { return xaListLen(a) }; return 0 }()
+		n := func() any { if (pairp(a) && alTruthy(xaAsmProperListP(a))) { return xaListLen(a) }; return 0 }()
 		return xaModRwRecItems(
 			alTail(items),
 			tpset,
@@ -1542,7 +1523,7 @@ func xaModRspecShapeP(texpr any) any {
 									return alAnd(
 										pairp(alTail(alTail(texpr))),
 										func() any {
-											return alAnd(xaProperListP(texpr), func() any { return xaRefPredsShapeP(alTail(alTail(texpr))) })
+											return alAnd(xaAsmProperListP(texpr), func() any { return xaRefPredsShapeP(alTail(alTail(texpr))) })
 										},
 									)
 								},
@@ -1635,14 +1616,14 @@ func xaModRwFieldTail(sp any, env any) any {
 // `(,ty (i64 p (pos-p p)))` called a top-level `pos-p` at the use site.
 func xaMtpRtype(texpr any, tpset any, mlex any, env any, sc any) any {
 	if (pairp(texpr) &&
-		alTruthy(xaProperListP(texpr)) &&
+		alTruthy(xaAsmProperListP(texpr)) &&
 		alTruthy(xaMtpHoleP(alHead(texpr))) &&
 		alTruthy(xaMtpNoHoleTailP(alTail(texpr)))) {
 		return alCons(xaMtpHole(alHead(texpr), mlex, env), xaMtpHoleItems(alTail(texpr), tpset, mlex, env, sc, nil))
 	} else if (alTruthy(xaModWrapTypeP(texpr)) && alTruthy(xaMtpNoHoleTailP(alTail(texpr)))) {
 		return alCons(alHead(texpr), xaMtpWrapTypes(alTail(texpr), tpset, mlex, env, sc, nil))
 	} else if (alTruthy(xaRecTypeP(texpr)) &&
-		alTruthy(xaProperListP(texpr)) &&
+		alTruthy(xaAsmProperListP(texpr)) &&
 		alTruthy(xaMtpNoHoleTailP(alTail(texpr)))) {
 		return alCons(alHead(texpr), xaMtpRecItems(alTail(texpr), tpset, mlex, env, sc, nil))
 	} else if (alTruthy(xaModCtrTypeP(texpr, env)) && alTruthy(xaMtpNoHoleTailP(alTail(texpr)))) {
@@ -1668,7 +1649,7 @@ func xaMtpHoleItems(items any, tpset any, mlex any, env any, sc any, acc any) an
 			mlex,
 			env,
 			sc,
-			alCons(func() any { if (pairp(a) && alTruthy(xaProperListP(a)) && (!(xaRecKwName(alHead(a)) == nil))) { return alHead(xaMtpRecItems([]any{a}, tpset, mlex, env, sc, nil)) }; return xaMtpRtype(a, tpset, mlex, env, sc) }(), acc),
+			alCons(func() any { if (pairp(a) && alTruthy(xaAsmProperListP(a)) && (!(xaRecKwName(alHead(a)) == nil))) { return alHead(xaMtpRecItems([]any{a}, tpset, mlex, env, sc, nil)) }; return xaMtpRtype(a, tpset, mlex, env, sc) }(), acc),
 		)
 	}
 }
@@ -1681,7 +1662,7 @@ func xaMtpRecItems(items any, tpset any, mlex any, env any, sc any, acc any) any
 		return reverse(acc)
 	} else {
 		a := alHead(items)
-		n := func() any { if (pairp(a) && (xaMtpHoleP(a) == nil) && alTruthy(xaProperListP(a))) { return xaListLen(a) }; return 0 }()
+		n := func() any { if (pairp(a) && (xaMtpHoleP(a) == nil) && alTruthy(xaAsmProperListP(a))) { return xaListLen(a) }; return 0 }()
 		return xaMtpRecItems(
 			alTail(items),
 			tpset,
@@ -1712,7 +1693,7 @@ func xaModWrapTypeP(texpr any) any {
 		pairp(texpr),
 		func() any {
 			return alAnd(
-				xaProperListP(texpr),
+				xaAsmProperListP(texpr),
 				func() any {
 					return alAnd(
 						pairp(alTail(texpr)),
@@ -1807,7 +1788,7 @@ func xaModPatEval(pat any, headp any, env any, pvars any, kstk any) any {
 			hn := stringDowncase(alStr(hd))
 			if (alEqual(hn, "quote") || alEqual(hn, "__xa_vec_lit")) {
 				return xaModPatCont(pat, pvars, env, kstk)
-			} else if (xaProperListP(alTail(pat)) == nil) {
+			} else if (xaAsmProperListP(alTail(pat)) == nil) {
 				panic(func() any { if alEqual(hn, "or") { return "match: invalid or pattern" }; return "match: invalid pattern list" }())
 			} else {
 				nhd := func() any { if (alEqual(hn, "cons") || alEqual(hn, "vec") || alEqual(hn, "list") || alEqual(hn, "or")) { return hd }; return xaModRwSym(hd, nil, nil, env) }()
@@ -2258,7 +2239,7 @@ func xaMflQqLoop(stk any, fl any, fv any, acc any) any {
 			hd := alHead(q)
 			tl := alTail(q)
 			if (symbolp(hd) && alEqual(stringDowncase(alStr(hd)), "__xa_vec_lit")) {
-				return xaMflQqLoop(xaChkPushQqList(tl, depth, rem), fl, fv, acc)
+				return xaMflQqLoop(xaFfiPushEnvExprs(tl, depth, rem), fl, fv, acc)
 			} else if (symbolp(hd) &&
 				(alEqual(stringDowncase(alStr(hd)), "unquote") ||
 					alEqual(stringDowncase(alStr(hd)), "unquote-splicing")) &&
@@ -2652,15 +2633,6 @@ func xaMtpBind(x any, sc any) any {
 	}
 }
 
-// Reverses accumulated prefix elements onto a dotted or unquoted tail during template list rewriting.
-func xaMtpRevOnto(acc any, tail any) any {
-	if (acc == nil) {
-		return tail
-	} else {
-		return xaMtpRevOnto(alTail(acc), alCons(alHead(acc), tail))
-	}
-}
-
 // Thin dispatch helper invoking `xa-mtp-expr-tp` on a template subform with the active type-parameter set.
 func xaMtpSub(f any, sc any, mlex any, env any, tpset any) any {
 	return xaMtpExprTp(f, sc, mlex, env, tpset)
@@ -2671,9 +2643,9 @@ func xaMtpListLoop(xs any, sc any, mlex any, env any, tpset any, acc any) any {
 	if (xs == nil) {
 		return reverse(acc)
 	} else if (pairp(xs) == nil) {
-		return xaMtpRevOnto(acc, xs)
+		return xaObjWasmBs(acc, xs)
 	} else if alTruthy(xaMtpHoleP(xs)) {
-		return xaMtpRevOnto(acc, xaMtpHole(xs, mlex, env))
+		return xaObjWasmBs(acc, xaMtpHole(xs, mlex, env))
 	} else {
 		return xaMtpListLoop(
 			alTail(xs),
@@ -2707,7 +2679,7 @@ func xaMtpParamsOk(ps any) any {
 			(pairp(p) &&
 				(symbolp(alHead(p)) || alTruthy(xaMtpHoleP(alHead(p)))) &&
 				pairp(alTail(p)) &&
-				alTruthy(xaProperListP(p)) &&
+				alTruthy(xaAsmProperListP(p)) &&
 				(xaListLen(p) <= 3))) {
 			return xaMtpParamsOk(alTail(ps))
 		} else {
@@ -2759,9 +2731,9 @@ func xaMtpTypeCont(val any, tpset any, mlex any, env any, kstk any) any {
 		if (todo == nil) {
 			return xaMtpTypeCont(reverse(ndone), tpset, mlex, env, rem)
 		} else if alTruthy(xaMtpHoleP(todo)) {
-			return xaMtpTypeCont(xaMtpRevOnto(ndone, xaMtpHole(todo, mlex, env)), tpset, mlex, env, rem)
+			return xaMtpTypeCont(xaObjWasmBs(ndone, xaMtpHole(todo, mlex, env)), tpset, mlex, env, rem)
 		} else if (pairp(todo) == nil) {
-			return xaMtpTypeCont(xaMtpRevOnto(ndone, todo), tpset, mlex, env, rem)
+			return xaMtpTypeCont(xaObjWasmBs(ndone, todo), tpset, mlex, env, rem)
 		} else {
 			return xaMtpTypeEval(alHead(todo), tpset, mlex, env, alCons([]any{0, ndone, alTail(todo)}, rem))
 		}
@@ -2788,9 +2760,9 @@ func xaMtpParamsLoop(ps any, sc any, mlex any, env any, tpset any, acc any) any 
 	if (ps == nil) {
 		return reverse(acc)
 	} else if (pairp(ps) == nil) {
-		return xaMtpRevOnto(acc, ps)
+		return xaObjWasmBs(acc, ps)
 	} else if alTruthy(xaMtpHoleP(ps)) {
-		return xaMtpRevOnto(acc, xaMtpHole(ps, mlex, env))
+		return xaObjWasmBs(acc, xaMtpHole(ps, mlex, env))
 	} else {
 		p := alHead(ps)
 		return xaMtpParamsLoop(
@@ -2851,7 +2823,7 @@ func xaMtpDefHdrOk(hdr any) any {
 	} else if alTruthy(xaMtpHoleP(hdr)) {
 		return true
 	} else if (pairp(hdr) &&
-		alTruthy(xaProperListP(hdr)) &&
+		alTruthy(xaAsmProperListP(hdr)) &&
 		pairp(alTail(hdr)) &&
 		((symbolp(alHead(hdr)) && (!(alHead(hdr) == nil))) || alTruthy(xaMtpHoleP(alHead(hdr))))) {
 		return xaMtpSymsP(alTail(hdr))
@@ -3009,7 +2981,7 @@ func xaMtpRet(rawret any, sc any, mlex any, env any, tpset any) any {
 		pairp(rawret),
 		func() any {
 			return alAnd(
-				xaProperListP(rawret),
+				xaAsmProperListP(rawret),
 				func() any {
 					return (pairp(alTail(rawret)) && (alTail(alTail(rawret)) == nil))
 				},
@@ -3035,9 +3007,9 @@ func xaMtpContractsBody(xs any, sc any, mlex any, env any, tpset any, acc any) a
 	if (xs == nil) {
 		return reverse(acc)
 	} else if (pairp(xs) == nil) {
-		return xaMtpRevOnto(acc, xs)
+		return xaObjWasmBs(acc, xs)
 	} else if alTruthy(xaMtpHoleP(xs)) {
-		return xaMtpRevOnto(acc, xaMtpHole(xs, mlex, env))
+		return xaObjWasmBs(acc, xaMtpHole(xs, mlex, env))
 	} else {
 		f := alHead(xs)
 		if alTruthy(xaMtpHoleP(f)) {
@@ -3119,7 +3091,7 @@ func xaMtpDef(f any, sc any, mlex any, env any, tpset any) any {
 	}()
 	if alTruthy(shapeOk) {
 		genp := (pairp(hdr) && (xaMtpHoleP(hdr) == nil))
-		tpset1 := func() any { if alTruthy(genp) { return xaStrListToAvl(xaMtpTparamNames(alTail(hdr), nil), tpset) }; return tpset }()
+		tpset1 := func() any { if alTruthy(genp) { return xaStrListToAvl(xaFevSymNames(alTail(hdr), nil), tpset) }; return tpset }()
 		pr := xaMtpParams(nth(2, f), sc, mlex, env, tpset1)
 		bsc := alTail(pr)
 		nhdr := func() any {
@@ -3140,15 +3112,6 @@ func xaMtpDef(f any, sc any, mlex any, env any, tpset any) any {
 	}
 }
 
-// Lowercase names of a template def's generic type parameter symbols.
-func xaMtpTparamNames(tps any, acc any) any {
-	if (tps == nil) {
-		return reverse(acc)
-	} else {
-		return xaMtpTparamNames(alTail(tps), alCons(stringDowncase(alStr(alHead(tps))), acc))
-	}
-}
-
 // Validates that a template `let`/`let*`/`par-let` binding list has recognizable binder shapes before
 // scope-aware rewriting.
 func xaMtpBndsOk(bnds any) any {
@@ -3161,7 +3124,7 @@ func xaMtpBndsOk(bnds any) any {
 		if ((symbolp(b) && (!(b == nil))) ||
 			alTruthy(xaMtpHoleP(b)) ||
 			(pairp(b) &&
-				alTruthy(xaProperListP(b)) &&
+				alTruthy(xaAsmProperListP(b)) &&
 				pairp(alTail(b)) &&
 				(alTail(alTail(b)) == nil) &&
 				(symbolp(alHead(b)) ||
@@ -3270,9 +3233,9 @@ func xaMtpCondCls(cls any, sc any, mlex any, env any, tpset any, acc any) any {
 	if (cls == nil) {
 		return reverse(acc)
 	} else if (pairp(cls) == nil) {
-		return xaMtpRevOnto(acc, cls)
+		return xaObjWasmBs(acc, cls)
 	} else if alTruthy(xaMtpHoleP(cls)) {
-		return xaMtpRevOnto(acc, xaMtpHole(cls, mlex, env))
+		return xaObjWasmBs(acc, xaMtpHole(cls, mlex, env))
 	} else {
 		cl := alHead(cls)
 		return xaMtpCondCls(
@@ -3291,9 +3254,9 @@ func xaMtpCaseCls(cls any, sc any, mlex any, env any, tpset any, acc any) any {
 	if (cls == nil) {
 		return reverse(acc)
 	} else if (pairp(cls) == nil) {
-		return xaMtpRevOnto(acc, cls)
+		return xaObjWasmBs(acc, cls)
 	} else if alTruthy(xaMtpHoleP(cls)) {
-		return xaMtpRevOnto(acc, xaMtpHole(cls, mlex, env))
+		return xaObjWasmBs(acc, xaMtpHole(cls, mlex, env))
 	} else {
 		cl := alHead(cls)
 		return xaMtpCaseCls(
@@ -3381,9 +3344,9 @@ func xaMtpMatchCls(cls any, isrecv any, sc any, mlex any, env any, tpset any, ac
 	if (cls == nil) {
 		return reverse(acc)
 	} else if (pairp(cls) == nil) {
-		return xaMtpRevOnto(acc, cls)
+		return xaObjWasmBs(acc, cls)
 	} else if alTruthy(xaMtpHoleP(cls)) {
-		return xaMtpRevOnto(acc, xaMtpHole(cls, mlex, env))
+		return xaObjWasmBs(acc, xaMtpHole(cls, mlex, env))
 	} else {
 		cl := alHead(cls)
 		return xaMtpMatchCls(
@@ -3441,7 +3404,7 @@ func xaMtpSomeForm(f any, isIf any, sc any, mlex any, env any, tpset any) any {
 			return alCons(alHead(f), alCons(xaMtpHole(spec, mlex, env), xaMtpList(rest, sc, mlex, env, tpset)))
 		} else if (pairp(spec) &&
 			(symbolp(alHead(spec)) || alTruthy(xaMtpHoleP(alHead(spec)))) &&
-			alTruthy(xaProperListP(spec)) &&
+			alTruthy(xaAsmProperListP(spec)) &&
 			alEqual(xaListLen(spec), 2)) {
 			br := xaMtpBndsLoop([]any{spec}, sc, true, sc, mlex, env, tpset, nil)
 			nspec := alHead(alHead(br))
@@ -3495,7 +3458,7 @@ func xaMtpExprTp(f any, sc any, mlex any, env any, tpset any) any {
 		}
 	} else if alTruthy(xaMtpHoleP(f)) {
 		return xaMtpHole(f, mlex, env)
-	} else if (xaProperListP(f) == nil) {
+	} else if (xaAsmProperListP(f) == nil) {
 		return xaMtpOpaque(f, mlex, env)
 	} else if (symbolp(alHead(f)) == nil) {
 		return xaMtpList(f, sc, mlex, env, tpset)
@@ -4118,20 +4081,11 @@ func xaModRwContractsBody(xs any, lex any, env any, acc any) any {
 					alCons(alCons(alHead(f), xaModRwExprs(alTail(f), lex, env)), acc),
 				)
 			} else {
-				return xaModRwExprsRev(xs, lex, env, acc)
+				return xaModRwExprsLoop(xs, lex, env, acc)
 			}
 		} else {
-			return xaModRwExprsRev(xs, lex, env, acc)
+			return xaModRwExprsLoop(xs, lex, env, acc)
 		}
-	}
-}
-
-// Tail-recursively qualifies remaining body forms onto an existing reversed accumulator.
-func xaModRwExprsRev(xs any, lex any, env any, acc any) any {
-	if (xs == nil) {
-		return reverse(acc)
-	} else {
-		return xaModRwExprsRev(alTail(xs), lex, env, alCons(xaModRwExpr(alHead(xs), lex, env), acc))
 	}
 }
 

@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 102 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 100 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m: any, k: any, v: any): any { const out = new Map(m); out.set(k, v); return out; }
@@ -1630,16 +1630,6 @@ export function xaGtypRdepsLoop(ns: unknown, deps: unknown, rdeps: ReadonlyMap<u
   }
 }
 
-/** Marks the exact names to retain after touring the full dependency graph. */
-/** @unique acc: !map, -> !map */
-export function xaGtypNameSetExact(names: unknown, acc: ReadonlyMap<unknown, unknown>): ReadonlyMap<unknown, unknown> {
-  if ((names === null)) {
-    return acc;
-  } else {
-    return xaGtypNameSetExact(tail(names), mapPut(acc, head(names), true));
-  }
-}
-
 /** Explicit-stack DFS in the original edge order, yielding only vertices with an inference step. */
 /** @unique seen: !map */
 export function xaGtypTopoLoop(todo: unknown, stk: unknown, deps: unknown, seen: ReadonlyMap<unknown, unknown>, active: unknown, acc: unknown): unknown {
@@ -1830,7 +1820,7 @@ export function xaGtypBuildMono(ks: unknown, gidx: unknown, tpidx: unknown, efid
     const rawret = tail(ghit);
     if (((al_truthy(tpidx) && tpidx.has(fn)) || (al_truthy(efidx) && efidx.has(fn)))) {
       return xaGtypBuildMono(tail(ks), gidx, tpidx, efidx, alltp, st0, acc);
-    } else if (((rawret === null) && al_truthy(xaGtypAllNilP(rawps)))) {
+    } else if (((rawret === null) && al_truthy(xaAirOptKdAllNilP(rawps)))) {
       return xaGtypBuildMono(tail(ks), gidx, tpidx, efidx, alltp, st0, mapPut(acc, fn, [xaListLen(rawps), rawps, null, null, null, true]));
     } else if (((!(alltp === null)) &&
       (!(head(xaGtypFreshTmapLoop([rawps, rawret], alltp, null, 0n, st0)) === null)))) {
@@ -1956,7 +1946,7 @@ export function xaGtypInferMod(names: unknown, eligible: unknown, funs: unknown,
   const deps = head(cg);
   const selfs = tail(cg);
   const full = (al_bool((!(wlim === null))) || al_bool((!(al_len(nset) === nn))));
-  const active = (al_eq(al_len(eligible), nn) ? null : xaGtypNameSetExact(eligible, new Map()));
+  const active = (al_eq(al_len(eligible), nn) ? null : xaAirOptLcaToSet(eligible, new Map()));
   const inames = xaGtypTopoLoop(names, null, deps, new Map(), active, null);
   const r1 = xaGtypInferRound(inames, funs, ft2, st0, hasGen, msets, selfs, head(f1), wlim, tail(f1), null, true, deps, 0n, new Map(), new Map());
   const gr1 = nth(0n, r1);
@@ -2847,29 +2837,16 @@ export function xaStrictCheckRawTypeLoop(stk: unknown, st0: unknown, ctx: unknow
         const args = tail(t0);
         const fps = (pairp(args) ? head(args) : null);
         const fret = ((pairp(args) && pairp(tail(args))) ? nth(1n, args) : null);
-        const s1 = (al_truthy(xaProperListP(fps)) ? xaRevPrepend(fps, rem) : rem);
+        const s1 = (al_truthy(xaAsmProperListP(fps)) ? xaRevPrepend(fps, rem) : rem);
         return xaStrictCheckRawTypeLoop(cons(fret, s1), st0, ctx, what);
       } else {
-        return xaStrictCheckRawTypeLoop((al_truthy(xaProperListP(tail(t0))) ? xaRevPrepend(tail(t0), rem) : cons(tail(t0), rem)), st0, ctx, what);
+        return xaStrictCheckRawTypeLoop((al_truthy(xaAsmProperListP(tail(t0))) ? xaRevPrepend(tail(t0), rem) : cons(tail(t0), rem)), st0, ctx, what);
       }
     } else if (pairp(t0)) {
       return xaStrictCheckRawTypeLoop(cons(head(t0), cons(tail(t0), rem)), st0, ctx, what);
     } else {
       return xaStrictCheckRawTypeLoop(rem, st0, ctx, what);
     }
-  }
-}
-
-/**
- * Pushes post-expansion `let`/`let*` initializer expressions onto the `--strict-types` body walk stack without
- * rejecting compiler-synthesized `__xa_*` bindings.
- */
-export function xaStrictPushLetBnds(bnds: unknown, rem: unknown): unknown {
-  if ((pairp(bnds) === null)) {
-    return rem;
-  } else {
-    const b = head(bnds);
-    return xaStrictPushLetBnds(tail(bnds), ((pairp(b) && pairp(tail(b))) ? cons(nth(1n, b), rem) : rem));
   }
 }
 
@@ -2932,7 +2909,7 @@ export function xaStrictCheckBodyLoop(stk: unknown, st0: unknown, fn: unknown): 
           const _bk = xaStrictCheckTypedBinders(head(args), st0, fn, "bind variable");
           return xaStrictCheckBodyLoop(cons(nth(1n, args), xaRevPrepend(tail(tail(args)), rem)), st0, fn);
         } else if (((al_equal(hn, "let") || al_equal(hn, "let*")) && pairp(args))) {
-          return xaStrictCheckBodyLoop(xaRevPrepend(tail(args), xaStrictPushLetBnds(head(args), rem)), st0, fn);
+          return xaStrictCheckBodyLoop(xaRevPrepend(tail(args), xaModPushParamTypes(head(args), rem)), st0, fn);
         } else if ((al_equal(hn, "case") && pairp(args))) {
           return xaStrictCheckBodyLoop(cons(head(args), xaStrictPushCaseCls(tail(args), rem)), st0, fn);
         } else if (al_equal(hn, "cond")) {
@@ -3385,7 +3362,7 @@ export function xaInferTypesModCore(mod: unknown, doChk: unknown, doF64abi: unkn
               ? true
               : (() => {
                 const tmset = xaTypScanMsetLoop(tops, null);
-                return xaTypChkLoop(xaTypChkPushAll0(tops, null, null), ["<top>", ftc, st0, tmset, null, funs]);
+                return xaTypChkLoop(xaAirRtSSrcEdges(tops, null, null), ["<top>", ftc, st0, tmset, null, funs]);
               })()
           );
           if ((al_truthy(oktop) && al_truthy(runGtyp))) {

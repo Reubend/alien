@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 247 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 246 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -2109,7 +2109,6 @@ def xa_x64_tc_store_src(prev, ins):
         return None
 
 # Copy just the prefix leading up to a rewrite. The unchanged tail can be shared with the original IR.
-# local
 def xa_x64_compact_tc_prefix(xs, end, acc):
     if al_eq(xs, end):
         return acc
@@ -3119,13 +3118,6 @@ def xa_obj_unpack_pk(val, cnt, acc):
     else:
         return xa_obj_unpack_pk((val >> 8), al_wrap((cnt - 1)), cons((val & 255), acc))
 
-# Push n zero bytes onto reversed byte list acc.
-def xa_obj_unpack_zeros(n, acc):
-    if (n <= 0):
-        return acc
-    else:
-        return xa_obj_unpack_zeros(al_wrap((n - 1)), cons(0, acc))
-
 # Push raw bytes of string s[i..lim) onto reversed byte list acc.
 def xa_obj_unpack_str(s, i, lim, acc):
     if (i >= lim):
@@ -3139,7 +3131,7 @@ def xa_obj_unpack_chunks_loop(xs, acc):
         return reverse(acc)
     else:
         ch = head(xs)
-        return xa_obj_unpack_chunks_loop(tail(xs), (xa_obj_unpack_str(ch, 0, al_len(ch), acc) if stringp(ch) else (xa_obj_unpack_zeros((0 - ch), acc) if (ch < 0) else xa_obj_unpack_pk(ch, (ch >> 56), acc))))
+        return xa_obj_unpack_chunks_loop(tail(xs), (xa_obj_unpack_str(ch, 0, al_len(ch), acc) if stringp(ch) else (xa_gcd_zeros((0 - ch), acc) if (ch < 0) else xa_obj_unpack_pk(ch, (ch >> 56), acc))))
 
 # Grow zero padding geometrically so a large .zero form never allocates one cell per byte.
 # local

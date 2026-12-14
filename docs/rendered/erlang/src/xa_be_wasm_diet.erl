@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 126 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 122 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_be_wasm_find_fn/2, xa_be_wasm_build_rt_mode/11, xa_be_wasm_stub_missing_dep/2, xa_be_wasm_verify_live_stubs/3, xa_be_wasm_spec_print_mod/2, xa_be_wasm_spec_f64_mod/3]).
+-export([xa_be_wasm_find_fn/2, xa_be_wasm_build_rt_mode/11, xa_be_wasm_stub_missing_dep/2, xa_be_wasm_verify_live_stubs/3, xa_be_wasm_map_inter/3, xa_be_wasm_spec_print_mod/2, xa_be_wasm_spec_f64_mod/3]).
 
 %% Compact Wasm32 no-op Linux/multicore GC hook overrides, tight MCU old-gen sizing, and 2-gen weak-symbol sweeper.
 %% Preserves the portable 2-generation GC so peak linear memory, large-live-heap churn, and `alien_wasm_gc_stress` match.
@@ -4991,21 +4991,10 @@ xa_be_wasm_raw_has_f64_prod_p(Ks, BodyM, Td, BcloTbl) ->
             end
     end.
 
-%% True when any routine name in `names` is retained in shaken runtime set `rt-set`.
-% local
-xa_be_wasm_rt_any_p(Names, RtSet) ->
-    case (Names =:= nil orelse Names =:= []) of
-        true -> nil;
-        false -> case (not al_null(maps:get(al_car(Names), RtSet, nil))) of
-            true -> true;
-            false -> xa_be_wasm_rt_any_p(al_cdr(Names), RtSet)
-        end
-    end.
-
 %% Set capability key `k` in `m` when already set or any runtime producer in `prods` survived in `rt-set`.
 % local
 xa_be_wasm_cap_or_rt(M, K, Prods, RtSet) ->
-    case ((not al_null(maps:get(K, M, nil))) orelse al_truthy(xa_be_wasm_rt_any_p(Prods, RtSet))) of
+    case ((not al_null(maps:get(K, M, nil))) orelse al_truthy(xa_be_wasm_blk_live_p(Prods, RtSet))) of
         true -> al_put(M, K, true);
         false -> M
     end.
@@ -5512,23 +5501,12 @@ xa_be_wasm_pick_own(Names, Vis, FormM, Seen, Acc) ->
             end
     end.
 
-%% True when every key in `ks` is mapped to a non-nil value in `m2`.
-% local
-xa_be_wasm_map_keys_in_p(Ks, M2) ->
-    case (Ks =:= nil orelse Ks =:= []) of
-        true -> true;
-        false -> case al_null(maps:get(al_car(Ks), M2, nil)) of
-            true -> nil;
-            false -> xa_be_wasm_map_keys_in_p(al_cdr(Ks), M2)
-        end
-    end.
-
 %% True when maps `m1` and `m2` contain the exact same key set (used for monotonic fixpoint convergence).
 % local
 xa_be_wasm_map_eq_p(M1, M2) ->
     case (al_len(M1) =:= al_len(M2)) of
         true ->
-            xa_be_wasm_map_keys_in_p(maps:keys(M1), M2);
+            xa_be_wasm_nf_all_in_p(maps:keys(M1), M2);
         false -> nil
     end.
 
@@ -5727,7 +5705,7 @@ xa_be_wasm_eb_collect_forms(Forms, Acc) ->
                     (xa_air_rt_kw_str(al_car(F)) =:= "routine") andalso
                     al_pairp(al_cdr(F)) andalso
                     is_list(al_nth(1, F)) andalso
-                    al_truthy(xa_be_wasm_has_str_p(xa_be_wasm_eb_names(), al_nth(1, F)))) of
+                    al_truthy(xa_tgt_impl_has_p(xa_be_wasm_eb_names(), al_nth(1, F)))) of
                     true -> al_put(Acc, al_nth(1, F), F);
                     false -> Acc
                 end
@@ -5815,17 +5793,6 @@ xa_be_wasm_rt_fixpoint(Rem, Caps, Vis, St0, RtFullSet, OwnBase, BaseRoots, Td, B
                 FfiFixP,
                 McuP
             )
-        end
-    end.
-
-%% True when string `s` appears in string list `xs` (Stage-0 tail-recursive).
-% local
-xa_be_wasm_has_str_p(Xs, S) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> nil;
-        false -> case (al_car(Xs) =:= S) of
-            true -> true;
-            false -> xa_be_wasm_has_str_p(al_cdr(Xs), S)
         end
     end.
 
@@ -6081,8 +6048,8 @@ xa_be_wasm_build_rt_mode(Td, Lmod, Cmod, Dm, BcloFlbls, BcloRefs0, Exps, Exts, C
         true -> al_cons("rt_ffi_cleanup_unwind", R2);
         false -> R2
     end,
-    R3 = case (al_truthy(xa_be_wasm_has_str_p(R0, "rt_ffi_handle_take")) orelse
-        al_truthy(xa_be_wasm_has_str_p(R0, "rt_ffi_handle_new"))) of
+    R3 = case (al_truthy(xa_tgt_impl_has_p(R0, "rt_ffi_handle_take")) orelse
+        al_truthy(xa_tgt_impl_has_p(R0, "rt_ffi_handle_new"))) of
         true -> al_cons("rt_ffi_handle_poison_busy", R3a);
         false -> R3a
     end,
@@ -6495,14 +6462,6 @@ xa_be_wasm_sf_blks(Blks, Bi, Nb, Dm, Sm, Fm, Bmap, RawEdges) ->
             )
     end.
 
-%% Prepend target block names of block-refs `brs` onto worklist `wl`.
-% local
-xa_be_wasm_push_bref_tgts(Brs, Wl) ->
-    case (Brs =:= nil orelse Brs =:= []) of
-        true -> Wl;
-        false -> xa_be_wasm_push_bref_tgts(al_cdr(Brs), al_cons(al_nth(1, al_car(Brs)), Wl))
-    end.
-
 %% Compute the exact set of block names reachable from entry worklist `wl` over `raw-edges`.
 % local
 xa_be_wasm_cfg_reach(Wl, Reach, RawEdges) ->
@@ -6512,7 +6471,7 @@ xa_be_wasm_cfg_reach(Wl, Reach, RawEdges) ->
             true -> xa_be_wasm_cfg_reach(al_cdr(Wl), Reach, RawEdges);
             false -> Bn = al_car(Wl),
             xa_be_wasm_cfg_reach(
-                xa_be_wasm_push_bref_tgts(maps:get(Bn, RawEdges, nil), al_cdr(Wl)),
+                xa_air_ipa_fwd_names(maps:get(Bn, RawEdges, nil), al_cdr(Wl)),
                 al_put(Reach, Bn, true),
                 RawEdges
             )
@@ -6672,7 +6631,6 @@ xa_be_wasm_seed_guards(Blks, Bi, Nb, Entry, Reach, InCnt, Sg) ->
     end.
 
 %% Intersect key sets of map `m1` (keys `ks`) and map `m2` into `acc`.
-% local
 xa_be_wasm_map_inter(Ks, M2, Acc) ->
     case (Ks =:= nil orelse Ks =:= []) of
         true -> Acc;

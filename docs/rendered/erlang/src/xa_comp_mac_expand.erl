@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 94 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 92 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_qq_const_p/1, xa_qq_const_val/1, xa_qq_mk_cons/2, xa_qq_one_arg_p/1, xa_qq_vec_to_list/3, xa_qq_vec_eval/3, xa_qq_eval/3, xa_qq_cont/2, xa_qq_splice_chk/1, xa_qq_expand_args/1, xa_mac_rw_qq/4, xa_mac_sym_is_map_p/1, xa_mac_params_bind_map_p/1, xa_mac_bnds_bind_map_p/1, xa_mac_pat_binds_map_p/1, xa_mac_forms_def_map_p/1, xa_mac_with_map_shad/3, xa_mac_rw_eval/4, xa_mac_rw_cont/4, xa_mac_rw_param_preds/4, xa_mac_rw_gen_preds/5, xa_mac_rw_gen_defun/3, xa_mac_rw_ret_pred/4, xa_mac_param_names_avl/2, xa_mac_bnd_names_avl/2, xa_mac_pat_syms_avl/2, xa_mac_cls_pat_syms_avl/2, xa_mac_body_binders/2, xa_mac_typed_params/3, xa_mac_def_scope_stbl/3, xa_mac_top_count_new/4, xa_mac_mod_top_stbl/2, xa_mac_top_next/7, xa_mac_expand_top_counted/6, xa_mac_expand_top_loop/4, xa_internal_op_name_p/1, xa_chk_licm_pfx_p/1, xa_chk_bad_bind_p/2, xa_chk_bad_val_sym_p/1, xa_mtp_shielded_bi_p/1, xa_chk_bad_op_head_opts/2, xa_chk_push_list/2, xa_chk_push_exprs/3, xa_chk_push_proper_list/2, xa_chk_push_proper_exprs/3, xa_chk_decl_loop/1, xa_chk_let_bnds/2, xa_chk_cond_cls/2, xa_chk_case_cls/2, xa_chk_pat_loop/1, xa_chk_match_cls/2, xa_chk_recv_cls/2, xa_chk_syms_or_exprs/3, xa_chk_param_list_p/1, xa_rest_marker_p/1, xa_rest_marker_idx/2, xa_rest_list_type_p/1, xa_chk_rest_type/1, xa_chk_rest_tail_type/1, xa_chk_rest_tail/1, xa_chk_typed_params/1, xa_chk_binder_name/1, xa_chk_dup_binders/4, xa_chk_dup_let_bnds/3, xa_chk_case_key_tag/1, xa_chk_case_keys/2, xa_chk_case_dups/2, xa_chk_dup_form/2, xa_chk_plen/2, xa_chk_shape_special_p/1, xa_chk_shape_let_bnds/2, xa_chk_shape_params/1, xa_chk_shape_lam_bind_params/1, xa_chk_shape_case_cls/2, xa_chk_shape_cond_cls/1, xa_chk_shape_match_cls/1, xa_chk_shape_form_b/3, xa_lam_ret_has_uniq_list_p/1, xa_lam_ret_has_uniq_p/1, xa_chk_shape_form_a/3, xa_chk_shape_form/2, xa_chk_internal_form/6, xa_chk_push_qq_list/3, xa_chk_push_qq_unq/2, xa_chk_push_qq_unq_raw/2, xa_chk_defmacro_params_bad/1, xa_chk_internal_form_b/6, xa_check_internal_loop/2, xa_check_no_internal_ops_opts/2, xa_check_no_internal_ops/1, xa_chk_int_syms_loop/2, xa_check_no_internal_syms_only_opts/2, xa_check_no_internal_syms_only/1]).
+-export([xa_qq_const_p/1, xa_qq_const_val/1, xa_qq_mk_cons/2, xa_qq_one_arg_p/1, xa_qq_vec_to_list/3, xa_qq_vec_eval/3, xa_qq_eval/3, xa_qq_cont/2, xa_qq_splice_chk/1, xa_qq_expand_args/1, xa_mac_rw_qq/4, xa_mac_sym_is_map_p/1, xa_mac_params_bind_map_p/1, xa_mac_bnds_bind_map_p/1, xa_mac_pat_binds_map_p/1, xa_mac_forms_def_map_p/1, xa_mac_with_map_shad/3, xa_mac_rw_eval/4, xa_mac_rw_cont/4, xa_mac_rw_param_preds/4, xa_mac_rw_gen_preds/5, xa_mac_rw_gen_defun/3, xa_mac_rw_ret_pred/4, xa_mac_param_names_avl/2, xa_mac_bnd_names_avl/2, xa_mac_pat_syms_avl/2, xa_mac_cls_pat_syms_avl/2, xa_mac_body_binders/2, xa_mac_typed_params/3, xa_mac_def_scope_stbl/3, xa_mac_top_count_new/4, xa_mac_mod_top_stbl/2, xa_mac_top_next/7, xa_mac_expand_top_counted/6, xa_mac_expand_top_loop/4, xa_internal_op_name_p/1, xa_chk_licm_pfx_p/1, xa_chk_bad_bind_p/2, xa_chk_bad_val_sym_p/1, xa_mtp_shielded_bi_p/1, xa_chk_bad_op_head_opts/2, xa_chk_push_exprs/3, xa_chk_push_proper_list/2, xa_chk_push_proper_exprs/3, xa_chk_decl_loop/1, xa_chk_let_bnds/2, xa_chk_cond_cls/2, xa_chk_case_cls/2, xa_chk_pat_loop/1, xa_chk_match_cls/2, xa_chk_recv_cls/2, xa_chk_syms_or_exprs/3, xa_chk_param_list_p/1, xa_rest_marker_p/1, xa_rest_marker_idx/2, xa_rest_list_type_p/1, xa_chk_rest_type/1, xa_chk_rest_tail_type/1, xa_chk_rest_tail/1, xa_chk_typed_params/1, xa_chk_binder_name/1, xa_chk_dup_binders/4, xa_chk_dup_let_bnds/3, xa_chk_case_key_tag/1, xa_chk_case_keys/2, xa_chk_case_dups/2, xa_chk_dup_form/2, xa_chk_plen/2, xa_chk_shape_special_p/1, xa_chk_shape_let_bnds/2, xa_chk_shape_params/1, xa_chk_shape_lam_bind_params/1, xa_chk_shape_case_cls/2, xa_chk_shape_cond_cls/1, xa_chk_shape_match_cls/1, xa_chk_shape_form_b/3, xa_lam_ret_has_uniq_list_p/1, xa_lam_ret_has_uniq_p/1, xa_chk_shape_form_a/3, xa_chk_shape_form/2, xa_chk_internal_form/6, xa_chk_push_qq_unq/2, xa_chk_push_qq_unq_raw/2, xa_chk_defmacro_params_bad/1, xa_chk_internal_form_b/6, xa_check_internal_loop/2, xa_check_no_internal_ops_opts/2, xa_check_no_internal_ops/1, xa_chk_int_syms_loop/2, xa_check_no_internal_syms_only_opts/2, xa_check_no_internal_syms_only/1]).
 
 %% Tests whether a quasiquote-lowered expression is a compile-time constant eligible for `quote` folding.
 xa_qq_const_p(E) ->
@@ -50,7 +50,7 @@ xa_qq_mk_cons(A, B) ->
                                 (al_car(B) =:= quote) andalso
                                 al_pairp(al_cdr(B)) andalso
                                 al_null(al_cdr(al_cdr(B))) andalso
-                                al_truthy(xa_proper_list_p(al_nth(1, B)))) of
+                                al_truthy(xa_asm_proper_list_p(al_nth(1, B)))) of
                                 true -> ['__xa_b_append', ['__xa_b_list', A], B];
                                 false -> ['__xa_b_cons', A, B]
                             end
@@ -109,7 +109,7 @@ xa_qq_eval(Form, Depth, Kstk) ->
             false -> Hd = al_car(Form),
             Tl = al_cdr(Form),
             case (is_atom(Hd) andalso (string:lowercase(al_str(Hd)) =:= "__xa_vec_lit")) of
-                true -> case al_null(xa_proper_list_p(Tl)) of
+                true -> case al_null(xa_asm_proper_list_p(Tl)) of
                     true -> error("Malformed vector literal");
                     false -> xa_qq_vec_eval(Tl, Depth, al_cons([4, nil], Kstk))
                 end;
@@ -777,7 +777,7 @@ xa_mac_body_binders(Stk, Acc) ->
                                     end
                                 end
                             end,
-                            xa_mac_body_binders(xa_mod_push_any(E, Rem), Nacc)
+                            xa_mac_body_binders(xa_ffi_push_any(E, Rem), Nacc)
                     end
             end
     end.
@@ -1116,16 +1116,6 @@ xa_chk_bad_op_head_opts(S, AllowStash) ->
         false -> nil
     end.
 
-%% Pushes all elements (including any improper dotted tail) of a list onto an explicit validation worklist.
-xa_chk_push_list(Xs, Acc) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> Acc;
-        false -> case (is_list(Xs) andalso Xs =/= []) of
-            true -> xa_chk_push_list(al_cdr(Xs), al_cons(al_car(Xs), Acc));
-            false -> al_cons(Xs, Acc)
-        end
-    end.
-
 %% Pushes expressions tagged with top-level flag onto the internal-op preflight validation stack.
 xa_chk_push_exprs(Xs, Istop, Acc) ->
     case (Xs =:= nil orelse Xs =:= []) of
@@ -1176,11 +1166,11 @@ xa_chk_decl_loop(Dstk) ->
                     false -> case ((is_list(D) andalso D =/= []) andalso
                         is_atom(al_car(D)) andalso
                         (al_str(al_car(D)) =:= "__xa_vec_lit")) of
-                        true -> xa_chk_decl_loop(xa_chk_push_list(al_cdr(D), Rem));
+                        true -> xa_chk_decl_loop(xa_ffi_push_any(al_cdr(D), Rem));
                         false -> case (is_tuple(D) andalso element(1, D) =:= al_vec) of
                             true -> xa_chk_decl_loop(xa_append_fast(xa_qq_vec_to_list(D, (al_len(D) - 1), nil), Rem));
                             false -> case (is_list(D) andalso D =/= []) of
-                                true -> xa_chk_decl_loop(xa_chk_push_list(D, Rem));
+                                true -> xa_chk_decl_loop(xa_ffi_push_any(D, Rem));
                                 false -> xa_chk_decl_loop(Rem)
                             end
                         end
@@ -1213,7 +1203,7 @@ xa_chk_let_bnds(Bnds, Acc) ->
                                         true -> error(("Forbidden internal compiler op in user code: " ++ al_str(Vn)));
                                         false -> true
                                     end,
-                                    xa_chk_decl_loop(xa_chk_push_list(al_cdr(V), nil));
+                                    xa_chk_decl_loop(xa_ffi_push_any(al_cdr(V), nil));
                                 false -> xa_chk_decl_loop([V])
                             end;
                             false -> true
@@ -1281,10 +1271,10 @@ xa_chk_pat_loop(Pstk) ->
                                 true -> xa_chk_pat_loop(Rem);
                                 false -> case al_truthy(xa_chk_bad_bind_p(Hn, nil)) of
                                     true -> error(("Forbidden internal compiler op in user code: " ++ al_str(Hd)));
-                                    false -> xa_chk_pat_loop(xa_chk_push_list(al_cdr(P), Rem))
+                                    false -> xa_chk_pat_loop(xa_ffi_push_any(al_cdr(P), Rem))
                                 end
                             end;
-                        false -> xa_chk_pat_loop(xa_chk_push_list(P, Rem))
+                        false -> xa_chk_pat_loop(xa_ffi_push_any(P, Rem))
                     end
                 end
             end
@@ -1378,7 +1368,7 @@ xa_chk_param_list_p(Ps) ->
                 true -> xa_chk_param_list_p(al_cdr(Ps));
                 false -> case ((is_list(P) andalso P =/= []) andalso
                     is_atom(al_car(P)) andalso
-                    al_truthy(xa_proper_list_p(P)) andalso
+                    al_truthy(xa_asm_proper_list_p(P)) andalso
                     al_pairp(al_cdr(P))) of
                     true -> xa_chk_param_list_p(al_cdr(Ps));
                     false -> nil
@@ -1453,7 +1443,7 @@ xa_chk_rest_tail(Rest) ->
                     false -> true
                 end;
                 false -> case (al_pairp(al_car(Rest)) andalso
-                    al_truthy(xa_proper_list_p(al_car(Rest))) andalso
+                    al_truthy(xa_asm_proper_list_p(al_car(Rest))) andalso
                     is_atom(al_car(al_car(Rest))) andalso
                     al_pairp(al_cdr(al_car(Rest))) andalso
                     al_null(al_cdr(al_cdr(al_car(Rest))))) of
@@ -1830,7 +1820,7 @@ xa_chk_shape_form_b(Hn, Args, N) ->
                                 true -> xa_chk_shape_params(al_nth(1, Args));
                                 false -> case ((N >= 3) andalso
                                     al_pairp(al_car(Args)) andalso
-                                    al_truthy(xa_proper_list_p(al_car(Args))) andalso
+                                    al_truthy(xa_asm_proper_list_p(al_car(Args))) andalso
                                     is_atom(al_car(al_car(Args))) andalso
                                     al_null(al_null(al_car(al_car(Args))))) of
                                     true -> Hi = xa_parse_fn_hdr(al_car(Args), "Function error"),
@@ -1996,16 +1986,6 @@ xa_chk_internal_form(Hd, Hn, Args, Istop, Rem, AllowStash) ->
         end
     end.
 
-%% Pushes each element of a quasiquoted vector's element list onto a `(expr . depth)` worklist.
-xa_chk_push_qq_list(Xs, D, Stk) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> Stk;
-        false -> case (is_list(Xs) andalso Xs =/= []) of
-            true -> xa_chk_push_qq_list(al_cdr(Xs), D, al_cons(al_cons(al_car(Xs), D), Stk));
-            false -> al_cons(al_cons(Xs, D), Stk)
-        end
-    end.
-
 %% Extracts depth-0 `,` and `,@` unquoted expressions from a `quasiquote` template onto the top-level-tagged
 %% check stack.
 xa_chk_push_qq_unq(Stk, Out) ->
@@ -2022,7 +2002,7 @@ xa_chk_push_qq_unq(Stk, Out) ->
                     Hd = al_car(E),
                     Tl = al_cdr(E),
                     case (is_atom(Hd) andalso (string:lowercase(al_str(Hd)) =:= "__xa_vec_lit")) of
-                        true -> xa_chk_push_qq_unq(xa_chk_push_qq_list(Tl, D, Rem), Out);
+                        true -> xa_chk_push_qq_unq(xa_ffi_push_env_exprs(Tl, D, Rem), Out);
                         false -> case (is_atom(Hd) andalso
                             ((string:lowercase(al_str(Hd)) =:= "unquote") orelse
                                 (string:lowercase(al_str(Hd)) =:= "unquote-splicing")) andalso
@@ -2059,7 +2039,7 @@ xa_chk_push_qq_unq_raw(Stk, Out) ->
                     Hd = al_car(E),
                     Tl = al_cdr(E),
                     case (is_atom(Hd) andalso (string:lowercase(al_str(Hd)) =:= "__xa_vec_lit")) of
-                        true -> xa_chk_push_qq_unq_raw(xa_chk_push_qq_list(Tl, D, Rem), Out);
+                        true -> xa_chk_push_qq_unq_raw(xa_ffi_push_env_exprs(Tl, D, Rem), Out);
                         false -> case (is_atom(Hd) andalso
                             ((string:lowercase(al_str(Hd)) =:= "unquote") orelse
                                 (string:lowercase(al_str(Hd)) =:= "unquote-splicing")) andalso
@@ -2222,17 +2202,17 @@ xa_chk_internal_form_b(Hd, Hn, Args, Istop, Rem, AllowStash) ->
                                                                 end;
                                                                 false -> case (al_truthy(Istop) andalso
                                                                     ((Hn =:= "defstruct") orelse (Hn =:= "struct") orelse (Hn =:= "data") orelse (Hn =:= "type"))) of
-                                                                    true -> _Dok_1 = xa_chk_decl_loop(xa_chk_push_list(xa_nt_decl_args(Hn, Args), nil)),
+                                                                    true -> _Dok_1 = xa_chk_decl_loop(xa_ffi_push_any(xa_nt_decl_args(Hn, Args), nil)),
                                                                     xa_check_internal_loop(Rem, AllowStash);
                                                                     false -> case (al_truthy(Istop) andalso (Hn =:= "export")) of
                                                                         true -> xa_check_internal_loop(xa_chk_syms_or_exprs(Args, nil, Rem), AllowStash);
                                                                         false -> case (al_truthy(Istop) andalso ((Hn =:= "extern-c") orelse (Hn =:= "export-c"))) of
-                                                                            true -> _Dok_2 = xa_chk_decl_loop(xa_chk_push_list(Args, nil)),
+                                                                            true -> _Dok_2 = xa_chk_decl_loop(xa_ffi_push_any(Args, nil)),
                                                                             xa_check_internal_loop(Rem, AllowStash);
                                                                             false -> case (al_truthy(Istop) andalso
                                                                                 (Hn =:= "module") andalso
                                                                                 (is_list(Args) andalso Args =/= []) andalso
-                                                                                al_truthy(xa_proper_list_p(Args))) of
+                                                                                al_truthy(xa_asm_proper_list_p(Args))) of
                                                                                 true -> xa_check_internal_loop(
                                                                                     al_cons([al_car(Args)], xa_chk_push_exprs(al_cdr(Args), true, Rem)),
                                                                                     AllowStash
@@ -2396,7 +2376,7 @@ xa_chk_int_syms_loop(Stk, AllowStash) ->
 %% Post-module/macro guard ensuring expanded code introduces no forbidden `__xa_*` references
 %% (optionally allowing host stash ops in trusted evaluator builds).
 xa_check_no_internal_syms_only_opts(Forms, AllowStash) ->
-    xa_chk_int_syms_loop(xa_chk_push_list(Forms, nil), AllowStash).
+    xa_chk_int_syms_loop(xa_ffi_push_any(Forms, nil), AllowStash).
 
 %% Post-module/macro guard ensuring expanded code introduces no forbidden user-facing `__xa_*` symbol references.
 xa_check_no_internal_syms_only(Forms) ->

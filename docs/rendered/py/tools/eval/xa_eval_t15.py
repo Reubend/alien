@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 222 fns, 0 structs | 1 effectful]
+# [Alien pure view (python) | 224 fns, 0 structs | 1 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -295,40 +295,45 @@ def xae_t15_parse_record(texpr):
     closed, fields, rvar = xae_t15_parse_rec_args(tail(texpr), {}, None)
     return [closed, fields, rvar, isb]
 
+# Checks record nesting depth on an already-expanded type expression against the 16-level cap.
+# local
+def xae_t15_chk_rec_depth_exp(et, smap, tpset, depth: int) -> bool:
+    if (depth > 16):
+        return xae_raise("Type error: record type nests deeper than 16 levels")
+    elif al_truthy(xae_t15_record_form_p(et)):
+        if (depth >= 16):
+            return xae_raise("Type error: record type nests deeper than 16 levels")
+        else:
+            return xae_t15_chk_rec_fields_depth(al_at(xae_t15_parse_record(et), 1), smap, tpset, al_wrap((depth + 1)))
+    elif al_truthy(xae_t12_refine_p(et, smap, tpset)):
+        return xae_t15_chk_rec_depth_exp(head(et), smap, tpset, depth)
+    elif al_truthy(xae_t12_quote_type_p(et)):
+        return True
+    elif (pairp(et) and
+        al_truthy(xae_case_proper_p(et)) and
+        symbolp(head(et)) and
+        (not (head(et) is None)) and
+        al_truthy((lambda hs: (al_equal(hs, "fn") or al_equal(hs, "function")))(string_downcase(str(head(et)))))):
+        if (pairp(tail(et)) and pairp(tail(tail(et)))):
+            if (pairp(head(tail(et))) and al_truthy(xae_case_proper_p(head(tail(et))))):
+                xae_t15_chk_list_depth(head(tail(et)), smap, tpset, depth)
+            else:
+                True
+            return xae_t15_chk_rec_depth_exp(nth(2, et), smap, tpset, depth)
+        else:
+            return True
+    elif (pairp(et) and al_truthy(xae_case_proper_p(et))):
+        return xae_t15_chk_list_depth(tail(et), smap, tpset, depth)
+    else:
+        return True
+
 # Checks record nesting depth (including through expanded aliases) against the 16-level cap.
 # local
 def xae_t15_chk_rec_depth(texpr, smap, tpset, depth: int) -> bool:
     if (depth > 16):
         return xae_raise("Type error: record type nests deeper than 16 levels")
     else:
-        et = xae_expand_type(texpr, smap, tpset, {}, {})
-        if al_truthy(xae_t15_record_form_p(et)):
-            if (depth >= 16):
-                return xae_raise("Type error: record type nests deeper than 16 levels")
-            else:
-                rec = xae_t15_parse_record(et)
-                return xae_t15_chk_rec_fields_depth(al_at(rec, 1), smap, tpset, al_wrap((depth + 1)))
-        elif al_truthy(xae_t12_refine_p(et, smap, tpset)):
-            return xae_t15_chk_rec_depth(head(et), smap, tpset, depth)
-        elif al_truthy(xae_t12_quote_type_p(et)):
-            return True
-        elif (pairp(et) and
-            al_truthy(xae_case_proper_p(et)) and
-            symbolp(head(et)) and
-            (not (head(et) is None)) and
-            al_truthy((lambda hs: (al_equal(hs, "fn") or al_equal(hs, "function")))(string_downcase(str(head(et)))))):
-            if (pairp(tail(et)) and pairp(tail(tail(et)))):
-                if (pairp(head(tail(et))) and al_truthy(xae_case_proper_p(head(tail(et))))):
-                    xae_t15_chk_list_depth(head(tail(et)), smap, tpset, depth)
-                else:
-                    True
-                return xae_t15_chk_rec_depth(nth(2, et), smap, tpset, depth)
-            else:
-                return True
-        elif (pairp(et) and al_truthy(xae_case_proper_p(et))):
-            return xae_t15_chk_list_depth(tail(et), smap, tpset, depth)
-        else:
-            return True
+        return xae_t15_chk_rec_depth_exp(xae_expand_type(texpr, smap, tpset, {}, {}), smap, tpset, depth)
 
 # Checks nesting depth across all parsed field types of a record.
 # local
@@ -336,7 +341,7 @@ def xae_t15_chk_rec_fields_depth(fields, smap, tpset, depth: int) -> bool:
     if (fields is None):
         return True
     else:
-        xae_t15_chk_rec_depth(al_at(head(fields), 2), smap, tpset, depth)
+        xae_t15_chk_rec_depth_exp(al_at(head(fields), 2), smap, tpset, depth)
         return xae_t15_chk_rec_fields_depth(tail(fields), smap, tpset, depth)
 
 # Checks nesting depth across elements of a compound non-record type expression.
@@ -345,7 +350,7 @@ def xae_t15_chk_list_depth(xs, smap, tpset, depth: int) -> bool:
     if (xs is None):
         return True
     else:
-        xae_t15_chk_rec_depth(head(xs), smap, tpset, depth)
+        xae_t15_chk_rec_depth_exp(head(xs), smap, tpset, depth)
         return xae_t15_chk_list_depth(tail(xs), smap, tpset, depth)
 
 # Validates every field type inside a parsed record field list.
@@ -2213,64 +2218,71 @@ def xae_t15_rec_audit_impl_items(items, ctx) -> bool:
             True
         return xae_t15_rec_audit_impl_items(tail(items), ctx)
 
-# Converts a surface type expression into a lightweight static record/map/scalar descriptor.
-# Records become `#(rec closed fields-map rowvar rigidp)`; maps become `#(map k v)`; unknown/any is `'any`.
+# Converts an already-expanded type expression into a lightweight static record/map/scalar descriptor in O(N).
+# local
+def xae_t15_static_ty_exp(et, smap, tpset):
+    if (et is None):
+        return sym("any")
+    elif al_truthy(xae_t15_record_form_p(et)):
+        r = xae_t15_parse_record(et)
+        return [sym("rec"), al_at(r, 0), xae_t15_fields_to_map(al_at(r, 1), smap, tpset, {}), al_at(r, 2), True]
+    elif (pairp(et) and symbolp(head(et)) and (not (head(et) is None))):
+        hs = xae_unbang_type_str(head(et))
+        if al_truthy(xae_t12_refine_p(et, smap, tpset)):
+            return xae_t15_static_ty_exp(head(et), smap, tpset)
+        elif (al_equal(hs, "map") and al_num_eq(xae_proper_list_len_loop(tail(et), 0), 2)):
+            return [
+                sym("map"),
+                xae_t15_static_ty_exp(head(tail(et)), smap, tpset),
+                xae_t15_static_ty_exp(nth(2, et), smap, tpset)
+            ]
+        elif (al_equal(hs, "list") or al_equal(hs, "vec") or al_equal(hs, "pvec")):
+            return [
+                sym("cont"),
+                hs,
+                (xae_t15_static_ty_exp(head(tail(et)), smap, tpset) if pairp(tail(et)) else sym("any"))
+            ]
+        elif al_equal(hs, "?"):
+            return [
+                sym("opt"),
+                (xae_t15_static_ty_exp(head(tail(et)), smap, tpset) if pairp(tail(et)) else sym("any"))
+            ]
+        elif (al_equal(hs, "fn") or al_equal(hs, "function")):
+            return [
+                sym("fn"),
+                (
+                    al_bool(al_num_eq(xae_proper_list_len_loop(tail(et), 0), 3)) and
+                    al_bool((not (nth(3, et) is None)))
+                )
+            ]
+        else:
+            return sym("any")
+    elif symbolp(et):
+        s = string_downcase(str(et))
+        if al_equal(s, "map"):
+            return sym("bare-map")
+        elif al_equal(s, "any"):
+            return sym("any")
+        elif (al_equal(s, "i64") or
+            al_equal(s, "int") or
+            al_equal(s, "f64") or
+            al_equal(s, "num") or
+            al_equal(s, "str") or
+            al_equal(s, "bool") or
+            al_equal(s, "sym")):
+            return s
+        else:
+            return sym("any")
+    else:
+        return sym("any")
+
+# Converts a surface type expression into a lightweight static record/map/scalar descriptor, expanding aliases once.
 # local
 def xae_t15_static_ty(texpr, smap, tpset):
     if (texpr is None):
         return sym("any")
     else:
-        et = xae_expand_type(texpr, smap, tpset, {}, {})
-        if al_truthy(xae_t15_record_form_p(et)):
-            r = xae_t15_parse_record(et)
-            fmap = xae_t15_fields_to_map(al_at(r, 1), smap, tpset, {})
-            return [sym("rec"), al_at(r, 0), fmap, al_at(r, 2), True]
-        elif (pairp(et) and symbolp(head(et)) and (not (head(et) is None))):
-            hs = xae_unbang_type_str(head(et))
-            if al_truthy(xae_t12_refine_p(et, smap, tpset)):
-                return xae_t15_static_ty(head(et), smap, tpset)
-            elif (al_equal(hs, "map") and al_num_eq(xae_proper_list_len_loop(tail(et), 0), 2)):
-                return [
-                    sym("map"),
-                    xae_t15_static_ty(head(tail(et)), smap, tpset),
-                    xae_t15_static_ty(nth(2, et), smap, tpset)
-                ]
-            elif (al_equal(hs, "list") or al_equal(hs, "vec") or al_equal(hs, "pvec")):
-                return [
-                    sym("cont"),
-                    hs,
-                    (xae_t15_static_ty(head(tail(et)), smap, tpset) if pairp(tail(et)) else sym("any"))
-                ]
-            elif al_equal(hs, "?"):
-                return [sym("opt"), (xae_t15_static_ty(head(tail(et)), smap, tpset) if pairp(tail(et)) else sym("any"))]
-            elif (al_equal(hs, "fn") or al_equal(hs, "function")):
-                return [
-                    sym("fn"),
-                    (
-                        al_bool(al_num_eq(xae_proper_list_len_loop(tail(et), 0), 3)) and
-                        al_bool((not (nth(3, et) is None)))
-                    )
-                ]
-            else:
-                return sym("any")
-        elif symbolp(et):
-            s = string_downcase(str(et))
-            if al_equal(s, "map"):
-                return sym("bare-map")
-            elif al_equal(s, "any"):
-                return sym("any")
-            elif (al_equal(s, "i64") or
-                al_equal(s, "int") or
-                al_equal(s, "f64") or
-                al_equal(s, "num") or
-                al_equal(s, "str") or
-                al_equal(s, "bool") or
-                al_equal(s, "sym")):
-                return s
-            else:
-                return sym("any")
-        else:
-            return sym("any")
+        return xae_t15_static_ty_exp(xae_expand_type(texpr, smap, tpset, {}, {}), smap, tpset)
 
 # Builds a key -> `#(optp fty)` map from parsed record field records.
 # local
@@ -2279,7 +2291,7 @@ def xae_t15_fields_to_map(fields, smap, tpset, acc):
         return acc
     else:
         f = head(fields)
-        return xae_t15_fields_to_map(tail(fields), smap, tpset, map_put(acc, al_at(f, 0), [al_at(f, 1), xae_t15_static_ty(al_at(f, 2), smap, tpset)]))
+        return xae_t15_fields_to_map(tail(fields), smap, tpset, map_put(acc, al_at(f, 0), [al_at(f, 1), xae_t15_static_ty_exp(al_at(f, 2), smap, tpset)]))
 
 # True when `st` is a static record type `#(rec ...)`.
 # local

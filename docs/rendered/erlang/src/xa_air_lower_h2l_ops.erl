@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 145 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 142 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_air_h2l_resolve_var/3, xa_air_h2l_subst_blkref/2, xa_air_h2l_subst_op/2, xa_air_h2l_subst_ops/2, xa_air_h2l_rt_op_name/2, xa_air_h2l_emit_cons/6, xa_air_h2l_emit_car_cdr/6, xa_air_h2l_emit_list_field/4, xa_air_h2l_lower_car_cdr/8, xa_air_h2l_emit_at_fast/6, xa_air_h2l_emit_subtag_guard/5, xa_air_h2l_emit_fix_guard/4, xa_air_h2l_guard/5, xa_air_h2l_ffi_f64_read_p/3, xa_air_h2l_ffi_f64_write_p/3, xa_air_h2l_ffi_f64_dot_p/4, xa_air_h2l_emit_const_len/3, xa_air_h2l_emit_tvec_len/6, xa_air_h2l_arg_kind_p/6, xa_air_h2l_tlen_subtag/1, xa_air_h2l_arg_tlen_kind/5, xa_air_h2l_emit_nth/4, xa_air_h2l_nth_steps/5, xa_air_h2l_store_vec_elems/4, xa_air_h2l_emit_vec_new/5, xa_air_h2l_emit_numberp/3, xa_air_h2l_emit_vec_len/5, xa_air_h2l_box_i64_idx/2, xa_air_h2l_emit_vec_ref/12, xa_air_h2l_emit_str_len/4, xa_air_h2l_emit_str_byte/8, xa_air_h2l_eqv_imm_bits/3, xa_air_h2l_short_str_const/4, xa_air_h2l_ascii_p/3, xa_air_h2l_str_word/6, xa_air_h2l_emit_equal_str/4, xa_air_h2l_equal_str_words/8, xa_air_h2l_emit_skip_ws/6, xa_air_h2l_emit_map_get_raw/4, xa_air_h2l_emit_map_get_fix/4, xa_air_h2l_emit_map_get_str/4, xa_air_h2l_emit_map_get/5, xa_air_h2l_emit_map_has/6, xa_air_h2l_emit_get_or/9, xa_air_h2l_drop_attr/2, xa_air_h2l_drop_attr_loop/3, xa_air_h2l_getor_callee/6, xa_air_h2l_lower_get_or/5, xa_air_h2l_f64_bin_lop/1, xa_air_h2l_contract_mul/3, xa_air_h2l_contract_inst/3, xa_air_h2l_contract_insts/6, xa_air_h2l_contract_blks/6, xa_air_h2l_contract_fn/1, xa_air_h2l_fma_inline_p/4, xa_air_h2l_fma_known_p/3, xa_air_h2l_mark_fma_args/7, xa_air_h2l_f64_cmp_pred/1, xa_air_h2l_lookup_unboxed_f64/2, xa_air_h2l_unbox_f64_chk/5, xa_air_h2l_box_f64_to/5, xa_air_h2l_emit_f64_from_fix/6, xa_air_h2l_f2i_p/4, xa_air_h2l_emit_f64_to_int/5, xa_air_h2l_emit_f64_num/5, xa_air_h2l_emit_f64_dyn_unboxed_ex/4, xa_air_h2l_emit_f64_bin/10, xa_air_h2l_f64_un_lop/1, xa_air_h2l_emit_f64_unop/8, xa_air_h2l_emit_f64_cmp/8, xa_air_h2l_emit_f64_unbox/4, xa_air_h2l_box_i64_idx_op/4, xa_air_h2l_reuse_attrs/2, xa_air_h2l_const_nonneg_idx/4, xa_air_h2l_emit_f64_to_str/11, xa_air_h2l_check_known_p/3, xa_air_h2l_inst/4, xa_air_h2l_f64_const_raw/3, xa_air_h2l_arg_fix_p/7, xa_air_h2l_f64v_red_p/4, xa_air_h2l_emit_f64v_red/6, xa_air_h2l_f64v_sc_site/4, xa_air_h2l_all_val_ops_p/2, xa_air_h2l_f64v_sc_idx/1, xa_air_h2l_f64v_sc_rest/2, xa_air_h2l_emit_f64v_sc/10, xa_air_h2l_inst_slow/11, xa_air_h2l_maybe_fxuse_inst/7]).
+-export([xa_air_h2l_resolve_var/3, xa_air_h2l_subst_blkref/2, xa_air_h2l_subst_op/2, xa_air_h2l_subst_ops/2, xa_air_h2l_rt_op_name/2, xa_air_h2l_emit_cons/6, xa_air_h2l_emit_car_cdr/6, xa_air_h2l_emit_list_field/4, xa_air_h2l_lower_car_cdr/8, xa_air_h2l_emit_at_fast/6, xa_air_h2l_emit_subtag_guard/5, xa_air_h2l_emit_fix_guard/4, xa_air_h2l_guard/5, xa_air_h2l_ffi_f64_read_p/3, xa_air_h2l_ffi_f64_write_p/3, xa_air_h2l_ffi_f64_dot_p/4, xa_air_h2l_emit_const_len/3, xa_air_h2l_emit_tvec_len/6, xa_air_h2l_arg_kind_p/6, xa_air_h2l_tlen_subtag/1, xa_air_h2l_arg_tlen_kind/5, xa_air_h2l_emit_nth/4, xa_air_h2l_nth_steps/5, xa_air_h2l_store_vec_elems/4, xa_air_h2l_emit_vec_new/5, xa_air_h2l_emit_numberp/3, xa_air_h2l_emit_vec_len/5, xa_air_h2l_box_i64_idx/2, xa_air_h2l_emit_vec_ref/12, xa_air_h2l_emit_str_len/4, xa_air_h2l_emit_str_byte/8, xa_air_h2l_eqv_imm_bits/3, xa_air_h2l_short_str_const/4, xa_air_h2l_str_word/6, xa_air_h2l_emit_equal_str/4, xa_air_h2l_equal_str_words/8, xa_air_h2l_emit_skip_ws/6, xa_air_h2l_emit_map_get_raw/4, xa_air_h2l_emit_map_get_fix/4, xa_air_h2l_emit_map_get_str/4, xa_air_h2l_emit_map_get/5, xa_air_h2l_emit_map_has/6, xa_air_h2l_emit_get_or/9, xa_air_h2l_drop_attr/2, xa_air_h2l_drop_attr_loop/3, xa_air_h2l_getor_callee/6, xa_air_h2l_lower_get_or/5, xa_air_h2l_f64_bin_lop/1, xa_air_h2l_contract_mul/3, xa_air_h2l_contract_inst/3, xa_air_h2l_contract_insts/6, xa_air_h2l_contract_blks/6, xa_air_h2l_contract_fn/1, xa_air_h2l_fma_inline_p/4, xa_air_h2l_fma_known_p/3, xa_air_h2l_mark_fma_args/7, xa_air_h2l_f64_cmp_pred/1, xa_air_h2l_lookup_unboxed_f64/2, xa_air_h2l_unbox_f64_chk/5, xa_air_h2l_box_f64_to/5, xa_air_h2l_emit_f64_from_fix/6, xa_air_h2l_f2i_p/4, xa_air_h2l_emit_f64_to_int/5, xa_air_h2l_emit_f64_num/5, xa_air_h2l_emit_f64_dyn_unboxed_ex/4, xa_air_h2l_bparam_pos/3, xa_air_h2l_emit_f64_bin/10, xa_air_h2l_f64_un_lop/1, xa_air_h2l_emit_f64_unop/8, xa_air_h2l_emit_f64_cmp/8, xa_air_h2l_emit_f64_unbox/4, xa_air_h2l_box_i64_idx_op/4, xa_air_h2l_reuse_attrs/2, xa_air_h2l_const_nonneg_idx/4, xa_air_h2l_emit_f64_to_str/11, xa_air_h2l_check_known_p/3, xa_air_h2l_inst/4, xa_air_h2l_f64_const_raw/3, xa_air_h2l_arg_fix_p/7, xa_air_h2l_f64v_red_p/4, xa_air_h2l_emit_f64v_red/6, xa_air_h2l_f64v_sc_site/4, xa_air_h2l_all_val_ops_p/2, xa_air_h2l_f64v_sc_idx/1, xa_air_h2l_f64v_sc_rest/2, xa_air_h2l_emit_f64v_sc/10, xa_air_h2l_inst_slow/11, xa_air_h2l_maybe_fxuse_inst/7]).
 
 %% Chase the `h.refine`/`h.check` substitution map up to 64 hops to find the underlying SSA value name.
 xa_air_h2l_resolve_var(Vn, Subst, Steps) ->
@@ -55,14 +55,6 @@ xa_air_h2l_subst_op(Opnd, Subst) ->
             end
     end.
 
-%% Copy the checked prefix only after finding a changed operand.
-% local
-xa_air_h2l_subst_prefix(Ops, Stop, Acc) ->
-    case (Ops =:= Stop) of
-        true -> Acc;
-        false -> xa_air_h2l_subst_prefix(al_cdr(Ops), Stop, al_cons(al_car(Ops), Acc))
-    end.
-
 %% Rewrite the suffix once the first alias is found.
 % local
 xa_air_h2l_subst_tail(Ops, Subst, Acc) ->
@@ -80,7 +72,7 @@ xa_air_h2l_subst_scan(Ops, Orig, Subst) ->
             Next = xa_air_h2l_subst_op(al_car(Ops), Subst),
             case (Next =:= al_car(Ops)) of
                 true -> xa_air_h2l_subst_scan(al_cdr(Ops), Orig, Subst);
-                false -> xa_air_h2l_subst_tail(al_cdr(Ops), Subst, al_cons(Next, xa_air_h2l_subst_prefix(Orig, Ops, nil)))
+                false -> xa_air_h2l_subst_tail(al_cdr(Ops), Subst, al_cons(Next, xa_x64_compact_tc_prefix(Orig, Ops, nil)))
             end
     end.
 
@@ -1588,21 +1580,11 @@ xa_air_h2l_short_str_const(Opnd, Valtbl, Blocks, Dkmap) ->
                         true -> xa_sb_get_val(("$s:" ++ al_str(xa_air_v_op_arg1(al_car(Iargs)))), Dkmap);
                         false -> nil
                     end,
-                    case (is_list(S) andalso al_truthy(xa_air_h2l_ascii_p(S, 0, al_len(S)))) of
+                    case (is_list(S) andalso al_truthy(xa_air_l_symcase_ascii_p(S, 0, al_len(S)))) of
                         true -> S;
                         false -> nil
                     end
             end
-    end.
-
-%% True when every byte of `s` from index `i` is 7-bit ASCII.
-xa_air_h2l_ascii_p(S, I, N) ->
-    case (I >= N) of
-        true -> true;
-        false -> case (al_at(S, I) >= 128) of
-            true -> nil;
-            false -> xa_air_h2l_ascii_p(S, al_wrap((I + 1)), N)
-        end
     end.
 
 %% Little-endian word of the bytes of `s` from `off` (at most 8, fewer at the end; `mul` = 256^k); ASCII keeps it
@@ -2563,7 +2545,8 @@ xa_air_h2l_getor_callee(Args, Dsts, Attrs, Valtbl, Blocks, St) ->
         (xa_list_len(Args) =:= 4) andalso
         (is_list(Dsts) andalso Dsts =/= []) andalso
         al_null(al_cdr(Dsts)) andalso
-        (al_null(xa_air_v_dst_type(al_car(Dsts))) orelse (xa_air_v_dst_type(al_car(Dsts)) =:= "val")) andalso
+        (al_null(xa_air_v_param_type(al_car(Dsts))) orelse
+            (xa_air_v_param_type(al_car(Dsts)) =:= "val")) andalso
         (xa_air_v_op_tag(al_nth(1, Args)) =:= var) andalso
         (xa_air_v_op_tag(al_nth(2, Args)) =:= var) andalso
         (xa_air_v_op_tag(al_nth(3, Args)) =:= var) andalso
@@ -2887,7 +2870,7 @@ xa_air_h2l_emit_f64_to_int(Rtn, XOp, Kf, Dst, St) ->
     Ir = xa_air_h2l_emit_fresh("i64", "l.cvt.i64.f64", [[var, al_car(Fr)]], al_cdr(Fr)),
     Shr = xa_air_h2l_emit_fresh("i64", "l.shl", [[var, al_car(Ir)], ['imm-i', 3]], al_cdr(Ir)),
     Bkr = xa_air_h2l_emit_fresh("i64", "l.sar", [[var, al_car(Shr)], ['imm-i', 3]], al_cdr(Shr)),
-    St1 = xa_air_h2l_word_guard("l.eq", [[var, al_car(Bkr)], [var, al_car(Ir)]], Sblk, Src, al_cdr(Bkr)),
+    St1 = xa_air_h2l_guard("l.eq", [[var, al_car(Bkr)], [var, al_car(Ir)]], Sblk, Src, al_cdr(Bkr)),
     Wr = xa_air_h2l_emit_fresh_attrs("val", "l.fix.word", [[var, al_car(Shr)]], [["tag0", true]], St1),
     St2 = xa_air_h2l_close_blk(xa_air_h2l_jump_term(Jblk, [al_car(Wr)], Src), al_cdr(Wr)),
     St3 = xa_air_h2l_open_blk(Sblk, nil, ["cold"], St2),
@@ -3226,7 +3209,6 @@ xa_air_h2l_phi_blks_num_p(Blocks, B, Nb, Bname, Pos, Valtbl, Kmap, Fuel, SeenAny
     end.
 
 %% Return 0-based index of parameter `vn` in `bparams`, or -1 if absent.
-% local
 xa_air_h2l_bparam_pos(Bparams, Vn, I) ->
     case (Bparams =:= nil orelse Bparams =:= []) of
         true -> -1;
@@ -3845,7 +3827,7 @@ xa_air_h2l_inst_h(Ins, Op0, Op, Dsts, OrigArgs, Args, Facts, Src, Attrs, Subst, 
             false -> case (xa_air_v_op_tag(A0) =:= var) of
                 true -> St0;
                 false -> D0ty = case (is_list(Dsts) andalso Dsts =/= []) of
-                    true -> xa_air_v_dst_type(al_car(Dsts));
+                    true -> xa_air_v_param_type(al_car(Dsts));
                     false -> nil
                 end,
                 Ty = case (D0ty =:= nil orelse D0ty =:= []) of
@@ -5514,7 +5496,7 @@ xa_air_h2l_inst_slow(Ins, Op, Dsts, OrigArgs, Args, Facts, Src, Attrs, Valtbl, B
         false -> nil
     end,
     D0ty = case (is_list(Dsts) andalso Dsts =/= []) of
-        true -> xa_air_v_dst_type(al_car(Dsts));
+        true -> xa_air_v_param_type(al_car(Dsts));
         false -> nil
     end,
     HasA0 = (is_list(Args) andalso Args =/= []),
@@ -5765,17 +5747,6 @@ xa_air_h2l_vs_action(Dsts, Vs) ->
         false -> nil
     end.
 
-%% True when operand list `args` references SSA variable `vn`.
-% local
-xa_air_h2l_args_has_var_p(Args, Vn) ->
-    case (Args =:= nil orelse Args =:= []) of
-        true -> nil;
-        false -> case ((xa_air_v_op_tag(al_car(Args)) =:= var) andalso (xa_air_v_op_arg1(al_car(Args)) =:= Vn)) of
-            true -> true;
-            false -> xa_air_h2l_args_has_var_p(al_cdr(Args), Vn)
-        end
-    end.
-
 %% True when `insts[j..lim)` reaches an `h.fx.*` instruction consuming `dst` after only pure non-trapping `h.const`/`copy` ops.
 % local
 xa_air_h2l_fx_next_p(Insts, J, Lim, Dst) ->
@@ -5794,7 +5765,7 @@ xa_air_h2l_fx_next_p(Insts, J, Lim, Dst) ->
                         (Nop =:= "h.fx.shr") orelse
                         (Nop =:= "h.fx.div") orelse
                         (Nop =:= "h.fx.mod")) andalso
-                    al_truthy(xa_air_h2l_args_has_var_p(xa_air_inst_args(Ni), Dst))) of
+                    al_truthy(xa_air_w13b_flat_ops_has_var_p(xa_air_inst_args(Ni), Dst))) of
                     true -> true;
                     false -> nil
                 end

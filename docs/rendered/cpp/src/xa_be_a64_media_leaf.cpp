@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 59 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 57 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -440,7 +440,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
 }
 
 /// Encode a 3-register ARMv8 instruction word `(base | rm<<16 | rn<<5 | rd)` as `(raw-u32 w)`.
-// local
 [[nodiscard]] AlVal xa_r4a_r3(auto base, auto rd, auto rn, auto rm) {
   return al_list(
     al_sym("raw-u32"),
@@ -449,7 +448,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
 }
 
 /// Encode a 2-register ARMv8 instruction word `(base | rn<<5 | rd)` as `(raw-u32 w)`.
-// local
 [[nodiscard]] AlVal xa_r4a_r2(auto base, auto rd, auto rn) {
   return al_list(al_sym("raw-u32"), (base | (al_shl(rn, int64_t{5}) | rd)));
 }
@@ -2088,7 +2086,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
         );
       } else if ((al_fx_add(j, int64_t{2}) < n) &&
         al_eq(al_head(al_vec_ref(v, al_fx_add(j, int64_t{1}))), al_sym("bl")) &&
-        al_truthy(xa_be_a64_ab_trap_p(al_head(al_tail(al_vec_ref(v, al_fx_add(j, int64_t{1})))))) &&
+        al_truthy(xa_be_a64_compact_exit_trap_p(al_head(al_tail(al_vec_ref(v, al_fx_add(j, int64_t{1})))))) &&
         al_eq(al_head(al_vec_ref(v, al_fx_add(j, int64_t{2}))), al_sym("brk"))) {
         return al_list(al_nth(int64_t{1}, sb), al_nth(int64_t{2}, sb), nullptr);
       } else {
@@ -2417,7 +2415,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
                                                     const auto e2 = al_if((al_fx_add(p2, int64_t{130}) < n), [&]() { return al_fx_add(p2, int64_t{130}); }, [&]() { return n; });
                                                     return xa_be_a64_pp_dead_after_p(
                                                       int64_t{16},
-                                                      xa_be_a64_lh_vec_tail(v, p2, e2, nullptr),
+                                                      xa_air_opt_lv_vec_to_list(v, p2, e2, nullptr),
                                                       lbl_m,
                                                       lin_m,
                                                       call_use_m,
@@ -2525,26 +2523,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// Last element of a non-empty list `xs`.
-// local
-[[nodiscard]] AlVal xa_be_a64_sb_last(auto xs) {
-  if (al_is_null(al_tail(xs))) {
-    return al_head(xs);
-  } else {
-    return xa_be_a64_sb_last(al_tail(xs));
-  }
-}
-
-/// Mark all subsequent run indices `ps` into `drop-m` pointing to hoisted reg `xt`.
-// local
-[[nodiscard]] AlVal xa_be_a64_sb_mark_drops(auto ps, auto xt, auto drop_m) {
-  if (al_is_null(ps)) {
-    return drop_m;
-  } else {
-    return xa_be_a64_sb_mark_drops(al_tail(ps), xt, al_put(drop_m, al_head(ps), xt));
-  }
-}
-
 /// Assign free caller-saved GPRs `x0..x15` to collected segment runs, returning `(list first-m drop-m seg-used)`.
 // local
 [[nodiscard]] AlVal xa_be_a64_sb_assign(auto runs, auto v, auto n, auto seg_s, auto jcnt, auto jsrc, auto lbl_m, auto lin_m, auto call_use_m, auto single_ret_p, auto raw_mv_p, auto seg_used, auto first_m, auto drop_m) {
@@ -2555,7 +2533,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
     const auto base = al_head(run);
     const auto ps = al_tail(run);
     const auto p0 = al_head(ps);
-    const auto pl = xa_be_a64_sb_last(ps);
+    const auto pl = xa_word_ziv_last(ps);
     if (!(al_truthy(xa_be_a64_sb_base_inv_p(v, p0, pl, n, p0, jcnt, jsrc, lbl_m, lin_m, base)))) {
       return xa_be_a64_sb_assign(
         al_tail(runs),
@@ -2588,7 +2566,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       ));
       const auto p2 = al_fx_add(pl, int64_t{2});
       const auto e2 = al_if((al_fx_add(p2, int64_t{36}) < n), [&]() { return al_fx_add(p2, int64_t{36}); }, [&]() { return n; });
-      const auto tail = al_if((p2 < n), [&]() { return xa_be_a64_lh_vec_tail(v, p2, e2, nullptr); }, [&]() { return nullptr; });
+      const auto tail = al_if((p2 < n), [&]() { return xa_air_opt_lv_vec_to_list(v, p2, e2, nullptr); }, [&]() { return nullptr; });
       const auto xt = xa_be_a64_sb_find_free(
         int64_t{0},
         busy,
@@ -2631,7 +2609,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
           raw_mv_p,
           (seg_used | al_shl(int64_t{1}, xt)),
           al_put(first_m, p0, xt),
-          xa_be_a64_sb_mark_drops(al_tail(ps), xt, drop_m)
+          xa_air_sroa_clo_alias_ps(al_tail(ps), xt, drop_m)
         );
       }
     }

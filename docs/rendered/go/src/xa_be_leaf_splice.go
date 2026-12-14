@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 70 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 68 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -269,20 +269,9 @@ func xaBeLeafSpMask(x any) any {
 
 // Build `ssa-name -> air-type-string` map for AIR function fn (params, block params, and instruction dsts).
 func xaBeLeafSpValTys(fn any) any {
-	m0 := xaBeLeafSpParamTys(xaAirFnParams(fn), map[any]any{})
+	m0 := xaBeLeafIvCfgPtys(xaAirFnParams(fn), map[any]any{})
 	blks := xaAirFnBlocks(fn)
 	return xaBeLeafSpBlkTys(blks, 0, xaAirVNblks(blks), m0)
-}
-
-func xaBeLeafSpParamTys(ps any, m any) any {
-	if (ps == nil) {
-		return m
-	} else {
-		return xaBeLeafSpParamTys(
-			alTail(ps),
-			alPut(m, xaAirVParamName(alHead(ps)), alStr(xaAirVParamType(alHead(ps)))),
-		)
-	}
 }
 
 func xaBeLeafSpBlkTys(blks any, b any, nb any, m any) any {
@@ -290,7 +279,7 @@ func xaBeLeafSpBlkTys(blks any, b any, nb any, m any) any {
 		return m
 	} else {
 		blk := xaAirVBlkAt(blks, b)
-		m1 := xaBeLeafSpParamTys(xaAirBlkParams(blk), m)
+		m1 := xaBeLeafIvCfgPtys(xaAirBlkParams(blk), m)
 		is := xaAirBlkInsts(blk)
 		return xaBeLeafSpBlkTys(blks, alWrap((b + 1)), nb, xaBeLeafSpInstTys(is, 0, xaAirVNinsts(is), m1))
 	}
@@ -315,7 +304,7 @@ func xaBeLeafSpDstTys(ds any, m any) any {
 	} else {
 		return xaBeLeafSpDstTys(
 			alTail(ds),
-			alPut(m, xaAirVDstName(alHead(ds)), alStr(xaAirVDstType(alHead(ds)))),
+			alPut(m, xaAirVDstName(alHead(ds)), alStr(xaAirVParamType(alHead(ds)))),
 		)
 	}
 }
@@ -364,25 +353,13 @@ func xaBeLeafSpTyList(rs any, acc any) any {
 	}
 }
 
-func xaBeLeafSpDstsMatchRetsP(ds any, rs any) any {
-	if ((ds == nil) && (rs == nil)) {
-		return true
-	} else if ((ds == nil) || (rs == nil)) {
-		return nil
-	} else if alEqual(alStr(xaAirVDstType(alHead(ds))), alStr(alHead(rs))) {
-		return xaBeLeafSpDstsMatchRetsP(alTail(ds), alTail(rs))
-	} else {
-		return nil
-	}
-}
-
 func xaBeLeafSpDstsParams(ds any, acc any) any {
 	if (ds == nil) {
 		return reverse(acc)
 	} else {
 		return xaBeLeafSpDstsParams(
 			alTail(ds),
-			alCons([]any{xaAirVDstName(alHead(ds)), xaAirVDstType(alHead(ds)), nil}, acc),
+			alCons([]any{xaAirVDstName(alHead(ds)), xaAirVParamType(alHead(ds)), nil}, acc),
 		)
 	}
 }
@@ -414,7 +391,7 @@ func xaBeLeafSpCallCallee(ins any, fm any, vt any, rc any, re any) any {
 	if (alTruthy(cfn) &&
 		pairp(ds) &&
 		alTruthy(xaBeLeafSpCalleeOkP(cfn, rc, re)) &&
-		alTruthy(xaBeLeafSpDstsMatchRetsP(ds, xaAirFnRets(cfn))) &&
+		alTruthy(xaAirW13bDstsMatchP(ds, xaAirFnRets(cfn))) &&
 		alTruthy(xaBeLeafSpArgsMatchP(alTail(as), xaAirFnParams(cfn), vt))) {
 		return cn
 	} else {
@@ -984,7 +961,7 @@ func xaBeLeafSpRenDsts(ds any, pfx any, acc any) any {
 		return xaBeLeafSpRenDsts(
 			alTail(ds),
 			pfx,
-			alCons([]any{alCat(pfx, xaAirVDstName(alHead(ds))), xaAirVDstType(alHead(ds))}, acc),
+			alCons([]any{alCat(pfx, xaAirVDstName(alHead(ds))), xaAirVParamType(alHead(ds))}, acc),
 		)
 	}
 }
@@ -1521,7 +1498,7 @@ func xaBeLeafSpVerifyBlkChain(cn any, cb any, ois any, otm any, bm any, rmap any
 		if ((rec == nil) ||
 			(!(alTruthy(xaBeLeafSpInstsEqP(xaAirBlkInsts(cb), pre)))) ||
 			(!pairp(ds)) ||
-			(!(alTruthy(xaBeLeafSpDstsMatchRetsP(ds, xaAirFnRets(nth(1, rec)))))) ||
+			(!(alTruthy(xaAirW13bDstsMatchP(ds, xaAirFnRets(nth(1, rec)))))) ||
 			(!(alEqual(xaBeLeafSpCalleeName(as), alStr(xaAirFnName(nth(1, rec)))))) ||
 			(!(alEqual(alTail(as), nth(3, rec)))) ||
 			(nth(4, rec) == nil)) {

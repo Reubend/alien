@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 141 fns, 0 structs | 5 effectful]
+// [Alien pure view (cpp) | 134 fns, 0 structs | 5 effectful]
 
 #include <any>
 #include <cstddef>
@@ -189,8 +189,6 @@ template <typename T> inline bool al_is_null(const T& x) {
   else { (void)x; return false; }
 }
 template <typename T> inline bool al_truthy(const T& x) { return !al_is_null(x); }
-template <typename A, typename F> inline AlVal al_and(const A& a, F&& b) { return al_truthy(a) ? AlVal(b()) : AlVal(nullptr); }
-template <typename A, typename F> inline AlVal al_or(const A& a, F&& b) { return al_truthy(a) ? AlVal(a) : AlVal(b()); }
 template <typename F1, typename F2> inline auto al_if(bool c, F1&& a, F2&& b) {
   using R1 = std::decay_t<std::invoke_result_t<F1>>;
   using R2 = std::decay_t<std::invoke_result_t<F2>>;
@@ -522,7 +520,6 @@ using XaCompPred = std::function<bool(A)>;
 [[nodiscard]] AlVal xa_init_build_qvec_heap(auto elems, auto n, auto ctx, auto mod);
 [[nodiscard]] AlVal xa_init_build_qvec_heap_loop(auto elems, auto i, auto voff, auto ctx, auto mod);
 [[nodiscard]] AlVal xa_init_build_qvec0_in(auto ctx, auto mod);
-[[nodiscard]] AlVal xa_qpair_split(auto xs, auto acc);
 [[nodiscard]] AlVal xa_init_build_qlist_spine(auto qv, auto ctx, auto mod);
 [[nodiscard]] AlVal xa_emit_data_btbl(auto mod, auto acc);
 [[nodiscard]] AlVal xa_build_user_data_shaken(auto mod, auto live_m);
@@ -547,54 +544,11 @@ using XaCompPred = std::function<bool(A)>;
   }
 }
 
-/// Build `((orig-param __xa_tr_pN) ...)` `let` bindings restoring user parameter names inside a traced wrapper body.
-[[nodiscard]] AlVal xa_trace_param_bnds(auto params, auto tparams, auto acc) {
-  if (al_is_null(params)) {
-    return al_reverse(acc);
-  } else {
-    return xa_trace_param_bnds(
-      al_tail(params),
-      al_tail(tparams),
-      al_cons(al_list(al_head(params), al_head(tparams)), acc)
-    );
-  }
-}
-
-/// Reuse AIR's return-arity analysis on the uninstrumented functions. A
-/// dynamic tail call reserves all result slots so its caller can still bind
-/// any of the values, including the nils supplied for unavailable slots.
-[[nodiscard]] AlVal xa_trace_retcnt_defs(auto names, auto funs, auto declarations, auto acc) {
-  if (al_is_null(names)) {
-    return acc;
-  } else {
-    const auto name = al_head(names);
-    const auto fn = xa_sb_get_val(name, funs);
-    const auto body = al_nth(int64_t{3}, fn);
-    const auto extern_p = al_is_null(body);
-    const auto params = xa_param_names_list(al_nth(int64_t{2}, fn), nullptr);
-    const auto scalar_p = al_equal(xa_sb_get_val(name, declarations), int64_t{1});
-    const auto arity = ((al_truthy(extern_p) && (!al_truthy(scalar_p))) ? int64_t{-1} : int64_t{1});
-    const auto item = al_list(
-      name,
-      nullptr,
-      arity,
-      int64_t{0},
-      body,
-      nullptr,
-      nullptr,
-      nullptr,
-      al_or(extern_p, [&]() -> AlVal { return scalar_p; }),
-      params
-    );
-    return xa_trace_retcnt_defs(al_tail(names), funs, declarations, al_cons(item, acc));
-  }
-}
-
 /// Run AIR's return-arity fixed-point analysis across the module so `--trace` wrappers preserve multi-value returns.
 [[nodiscard]] AlVal xa_trace_retcounts(auto mod) {
   const auto funs = xa_cmod_xcmfuns(mod);
   const auto declarations = xa_nth_safe(int64_t{5}, xa_cmod_cflags(mod));
-  const auto defs = xa_trace_retcnt_defs(
+  const auto defs = xa_contract_retcnt_defs(
     al_if(al_is_null(funs), [&]() { return nullptr; }, [&]() { return al_map_keys(funs); }),
     funs,
     declarations,
@@ -1035,7 +989,7 @@ using XaCompPred = std::function<bool(A)>;
   } else {
     const auto cached = xa_nth_safe(int64_t{4}, xa_cmod_cflags(mod));
     const auto counts = al_if(al_is_null(cached), [&]() { return xa_trace_retcounts(mod); }, [&]() { return cached; });
-    return xa_air_l_retcnt_capacity(xa_air_l_infer_fn_retcnt(body, xa_param_names_list(params, nullptr), counts));
+    return xa_air_l_retcnt_capacity(xa_air_l_infer_fn_retcnt(body, xa_be_leaf_sp_ty_list(params, nullptr), counts));
   }
 }
 
@@ -1054,7 +1008,7 @@ using XaCompPred = std::function<bool(A)>;
 
 /// Rewrite a function body into a `--trace` wrapper that times execution and logs JSON `TRACE {...}` to stderr while preserving MV returns.
 [[nodiscard]] AlVal xa_wrap_trace_body(auto fname, auto params, auto tparams, auto body, auto retcnt) {
-  const auto pbnds = xa_trace_param_bnds(params, tparams, nullptr);
+  const auto pbnds = xa_air_l_ap_binds(params, tparams, nullptr);
   const auto body_expr = [&]() -> AlVal {
     if (al_is_null(pbnds)) {
       if (al_is_null(body)) {
@@ -1360,7 +1314,7 @@ using XaCompPred = std::function<bool(A)>;
 
 /// Pre-intern a quoted list spine (tail first, then elements right-to-left) matching `xa-init-build-qlist-spine` exactly.
 [[nodiscard]] AlVal xa_init_preintern_qlist(auto qv, auto slot, auto maxs, auto w, auto mod) {
-  const auto sp = xa_qpair_split(qv, nullptr);
+  const auto sp = xa_be_a64_q_list_split(qv, nullptr);
   const auto revs = al_head(sp);
   const auto tail = al_tail(sp);
   const auto slot1 = al_fx_add(slot, int64_t{1});
@@ -1555,7 +1509,7 @@ using XaCompPred = std::function<bool(A)>;
 
 /// Emit a quoted list spine into rax as pre-normalized numeric IR without `xa-cmod` or `xa-fnctx` allocations.
 [[nodiscard]] AlVal xa_init_emit_qlist_buf(auto qv, auto slot, auto qenv, auto acc) {
-  const auto sp = xa_qpair_split(qv, nullptr);
+  const auto sp = xa_be_a64_q_list_split(qv, nullptr);
   const auto revs = al_head(sp);
   const auto tail = al_tail(sp);
   const auto toff = xa_slot_off(slot);
@@ -1708,21 +1662,6 @@ using XaCompPred = std::function<bool(A)>;
   }
 }
 
-/// Build a vector of parallel quote-worker tasks from partitioned quote chunks.
-[[nodiscard]] AlVal xa_init_mk_qtasks(auto chunks, auto slot, auto o2p, auto qenv, auto acc) {
-  if (al_is_null(chunks)) {
-    return xa_air_list_to_vec(al_reverse(acc));
-  } else {
-    return xa_init_mk_qtasks(
-      al_tail(chunks),
-      slot,
-      o2p,
-      qenv,
-      al_cons(al_list(al_head(chunks), slot, o2p, qenv), acc)
-    );
-  }
-}
-
 /// Append packed quote chunks onto streaming assembler state `sst` in exact order without unpacking into cons cells.
 [[nodiscard]] AlVal xa_init_merge_qchunks(auto res_vec, auto idx, auto n, auto vbase, auto pos, auto gtbl, auto acc) {
   if (idx >= n) {
@@ -1764,6 +1703,21 @@ using XaCompPred = std::function<bool(A)>;
       al_nth(int64_t{2}, sst)
     );
     return xa_init_stream_seq_quotes(al_tail(quos), slot, qenv, vbase, nsst);
+  }
+}
+
+/// Build a vector of parallel worker tasks from partitioned chunks and three shared context args.
+[[nodiscard]] AlVal xa_init_mk_qtasks(auto chunks, auto slot, auto o2p, auto qenv, auto acc) {
+  if (al_is_null(chunks)) {
+    return xa_air_list_to_vec(al_reverse(acc));
+  } else {
+    return xa_init_mk_qtasks(
+      al_tail(chunks),
+      slot,
+      o2p,
+      qenv,
+      al_cons(al_list(al_head(chunks), slot, o2p, qenv), acc)
+    );
   }
 }
 
@@ -1930,19 +1884,6 @@ using XaCompPred = std::function<bool(A)>;
   ));
 }
 
-/// Iteratively split a quoted list spine into reversed elements and final tail, stopping before embedded `__xa_vec_lit`/`__xa_map_lit`.
-[[nodiscard]] AlVal xa_qpair_split(auto xs, auto acc) {
-  if (al_is_null(al_is_pair(xs))) {
-    return al_cons(acc, xs);
-  } else if (al_is_sym(al_head(xs)) &&
-    (al_equal(al_str(al_head(xs)), "__xa_vec_lit") ||
-      al_equal(al_str(al_head(xs)), "__xa_map_lit"))) {
-    return al_cons(acc, xs);
-  } else {
-    return xa_qpair_split(al_tail(xs), al_cons(al_head(xs), acc));
-  }
-}
-
 /// Build a quoted list spine right-to-left from reversed elements using `rt_b_cons` against a spilled tail slot.
 [[nodiscard]] AlVal xa_init_qlist_cons_loop(auto revs, auto stail, auto ctx, auto mod) {
   if (al_is_null(revs)) {
@@ -1965,7 +1906,7 @@ using XaCompPred = std::function<bool(A)>;
 
 /// Emit iterative startup code constructing a quoted proper or dotted list without deep recursion.
 [[nodiscard]] AlVal xa_init_build_qlist_spine(auto qv, auto ctx, auto mod) {
-  const auto sp = xa_qpair_split(qv, nullptr);
+  const auto sp = xa_be_a64_q_list_split(qv, nullptr);
   const auto revs = al_head(sp);
   const auto tail = al_tail(sp);
   const auto saved = xa_fnctx_xfcslot(ctx);
@@ -2147,15 +2088,6 @@ using XaCompPred = std::function<bool(A)>;
   }
 }
 
-/// Convert a list of exported function names into an AVL string set for O(log n) filtering.
-[[nodiscard]] AlVal xa_build_name_set(auto names, auto tbl) {
-  if (al_is_null(names)) {
-    return tbl;
-  } else {
-    return xa_build_name_set(al_tail(names), xa_sb_put(al_head(names), true, tbl));
-  }
-}
-
 /// Filter the module's function order down to names present in the explicit `(export ...)` set.
 [[nodiscard]] AlVal xa_filter_export_names(auto names, auto eset, auto acc) {
   if (al_is_null(names)) {
@@ -2179,7 +2111,7 @@ using XaCompPred = std::function<bool(A)>;
     if (al_is_null(al_is_null(exps))) {
       return xa_filter_export_names(
         xa_cmod_xcmfunord(mod),
-        xa_build_name_set(exps, nullptr),
+        xa_air_l_rcc_name_set(exps, nullptr),
         nullptr
       );
     } else {
@@ -2190,24 +2122,8 @@ using XaCompPred = std::function<bool(A)>;
   if (al_is_null(tgx)) {
     return names;
   } else {
-    return xa_tgx_drop_names(names, xa_tgx_union(tgx, nullptr), nullptr);
+    return xa_tgx_drop_names(names, xa_str_list_to_avl(tgx, nullptr), nullptr);
   }
-}
-
-/// True when exported function `nm` declares a unique (`!`) parameter in the module's uniqueness table `utbl`.
-[[nodiscard]] AlVal xa_export_uniq_p(auto nm, auto utbl) {
-  const auto uhit = xa_uq_utbl_get(nm, utbl);
-  return al_and(
-    (!al_is_null(uhit)),
-    [&]() -> AlVal {
-      return al_and(
-        (!al_is_null(al_tail(uhit))),
-        [&]() -> AlVal {
-          return xa_uq_any_nonnull_p(al_head(al_tail(uhit)));
-        }
-      );
-    }
-  );
 }
 
 /// Drop imported-module functions (qualified `mod/name`) that take unique parameters: they are library kit
@@ -2219,7 +2135,7 @@ using XaCompPred = std::function<bool(A)>;
   } else {
     const auto nm = al_head(names);
     if ((xa_mod_last_slash(nm, int64_t{0}, int64_t{-1}) >= int64_t{0}) &&
-      al_truthy(xa_export_uniq_p(nm, utbl))) {
+      al_truthy(xa_uq_fn_has_uparam_p(nm, utbl))) {
       return xa_host_export_filter(al_tail(names), utbl, acc);
     } else {
       return xa_host_export_filter(al_tail(names), utbl, al_cons(nm, acc));
@@ -2463,15 +2379,6 @@ using XaCompPred = std::function<bool(A)>;
   }
 }
 
-/// Move one already-validated literal run onto the reversed output.
-[[nodiscard]] AlVal xa_air_pool_qwords_copy(auto xs, auto end, auto acc) {
-  if (al_eq(xs, end)) {
-    return acc;
-  } else {
-    return xa_air_pool_qwords_copy(al_tail(xs), end, al_cons(al_head(xs), acc));
-  }
-}
-
 /// Pool large backend-generated numeric constants, leaving addresses, strings, boxed data and mutable globals alone.
 /// Both native backends emit an align8/xb*_dr_ label/qword run for an address of an immutable raw data literal.
 [[nodiscard]] AlVal xa_air_pool_raw_data_loop(auto xs, auto table, auto aliases, auto acc) {
@@ -2502,7 +2409,7 @@ using XaCompPred = std::function<bool(A)>;
             rest,
             al_put(table, key, al_cons(al_cons(words, nm), bucket)),
             aliases,
-            xa_air_pool_qwords_copy(body, rest, acc1)
+            xa_x64_compact_tc_prefix(body, rest, acc1)
           );
         } else {
           return xa_air_pool_raw_data_loop(
@@ -2517,7 +2424,7 @@ using XaCompPred = std::function<bool(A)>;
           rest,
           table,
           aliases,
-          xa_air_pool_qwords_copy(body, rest, acc1)
+          xa_x64_compact_tc_prefix(body, rest, acc1)
         );
       }
     } else {
@@ -2814,15 +2721,6 @@ using XaCompPred = std::function<bool(A)>;
     return xa_peephole_o2(insts);
   } else {
     return xa_peephole(insts);
-  }
-}
-
-/// Split a list into its first `k` elements and remaining tail for parallel chunk partitioning.
-[[nodiscard]] AlVal xa_take_drop(auto xs, auto k, auto acc) {
-  if ((k <= int64_t{0}) || al_is_null(xs)) {
-    return al_cons(al_reverse(acc), xs);
-  } else {
-    return xa_take_drop(al_tail(xs), (k - int64_t{1}), al_cons(al_head(xs), acc));
   }
 }
 

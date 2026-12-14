@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 36 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 34 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -85,29 +85,9 @@ func alCons(h, t any) AlPair { return AlPair{Head: h, Tail: t} }
 func alHead(x any) any { return x.(AlPair).Head }
 func alTail(x any) any { return x.(AlPair).Tail }
 
-// Tail-recursively reverse-prepend elements of rxs onto acc.
-// local
-func xaAcrReactorRevPrepend(rxs any, acc any) any {
-	if (rxs == nil) {
-		return acc
-	} else {
-		return xaAcrReactorRevPrepend(alTail(rxs), alCons(alHead(rxs), acc))
-	}
-}
-
-// Tail-recursively fold a list of form groups into a single reversed accumulator.
-// local
-func xaAcrReactorConcatRev(groups any, acc any) any {
-	if (groups == nil) {
-		return acc
-	} else {
-		return xaAcrReactorConcatRev(alTail(groups), xaAcrReactorRevPrepend(alHead(groups), acc))
-	}
-}
-
 // Flatten a list of Alien-S v2 form groups preserving declaration order.
 func xaAcrReactorConcat(groups any) any {
-	return reverse(xaAcrReactorConcatRev(groups, nil))
+	return reverse(xaAirRtW2pConcatRev(groups, nil))
 }
 
 // Append n cache lines (n * 8 zero quads) onto reversed static .data accumulator acc.
@@ -550,7 +530,6 @@ func xaAcrReactorX64AsmIrAndroid() any {
 }
 
 // Drop AArch64 ASM IR up to and including the next (ret).
-// local
 func xaAcrA64DropToRet(ir any) any {
 	if (ir == nil) {
 		return nil

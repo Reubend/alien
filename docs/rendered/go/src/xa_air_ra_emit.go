@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 95 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 91 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1648,15 +1648,6 @@ func xaAirRaChkLiveKill(opnds any, live any) any {
 	}
 }
 
-// Adds the vregs of `opnds` to the live set map.
-func xaAirRaChkLiveGen(opnds any, live any) any {
-	if (opnds == nil) {
-		return live
-	} else {
-		return xaAirRaChkLiveGen(alTail(opnds), alPut(live, alVecRef(alHead(opnds), 1), true))
-	}
-}
-
 // Checker definition counts: adds one definition to the count of every operand vreg in `opnds`.
 func xaAirRaChkCcCountOpnds(opnds any, m any) any {
 	if (opnds == nil) {
@@ -1907,17 +1898,6 @@ func xaAirRaChkEarlyInterf(defs any, uses any, locMap any, ipos any, errs any) a
 	}
 }
 
-// List `ws` without `v`.
-func xaAirRaChkListDrop(ws any, v any, acc any) any {
-	if (ws == nil) {
-		return acc
-	} else if (alHead(ws) == v) {
-		return xaAirRaChkListDrop(alTail(ws), v, acc)
-	} else {
-		return xaAirRaChkListDrop(alTail(ws), v, alCons(alHead(ws), acc))
-	}
-}
-
 // Removes defs from the location occupancy map (going backward a def ends its vreg's liveness).
 func xaAirRaChkOccKill(defs any, occ any, locMap any) any {
 	if (defs == nil) {
@@ -1932,7 +1912,7 @@ func xaAirRaChkOccKill(defs any, occ any, locMap any) any {
 				if (ws == nil) {
 					return occ
 				} else {
-					ws1 := xaAirRaChkListDrop(ws, d, nil)
+					ws1 := xaAirOptLDpBackPreds(ws, d, nil)
 					if (ws1 == nil) {
 						return alDel(occ, loc)
 					} else {
@@ -1969,15 +1949,6 @@ func xaAirRaChkOccGen(vids any, live any, occ any, locMap any, ccm any, ipos any
 				func() any { if (w == nil) { return errs }; return alCons(alCat("interference: live vregs ", alCat(alStr(w), alCat(" and ", alCat(alStr(v), alCat(" share ", alCat(formatSexp(loc), alCat(" at pos ", alStr(ipos)))))))), errs) }(),
 			)
 		}
-	}
-}
-
-// Use-operand vreg IDs of `opnds`.
-func xaAirRaChkOpndVids(opnds any, acc any) any {
-	if (opnds == nil) {
-		return acc
-	} else {
-		return xaAirRaChkOpndVids(alTail(opnds), alCons(alVecRef(alHead(opnds), 1), acc))
 	}
 }
 
@@ -2102,7 +2073,7 @@ func xaAirRaChkPreciseInsts(minsts any, i any, blkStart any, live any, occ any, 
 		clobs := func() any { if (alTruthy(callP) || (alTruthy(spP) && (clobs0 == nil))) { return allCaller }; return clobs0 }()
 		defs := alVecRef(mi, 2)
 		uses := alVecRef(mi, 1)
-		dset := xaAirRaChkLiveGen(defs, map[any]any{})
+		dset := xaAirRaOpndsAddDefs(defs, map[any]any{})
 		specialP := alOr(
 			(!(clobs == nil)),
 			func() any {
@@ -2165,9 +2136,9 @@ func xaAirRaChkPreciseInsts(minsts any, i any, blkStart any, live any, occ any, 
 			}
 		}()
 		live1 := xaAirRaChkLiveKill(defs, live)
-		live2 := xaAirRaChkLiveGen(uses, live1)
+		live2 := xaAirRaOpndsAddDefs(uses, live1)
 		og := xaAirRaChkOccGen(
-			xaAirRaChkOpndVids(uses, nil),
+			xaAirRaLivOpndsVids(uses, nil),
 			live2,
 			xaAirRaChkOccKill(defs, occ, locMap),
 			locMap,
@@ -2449,15 +2420,6 @@ func xaAirRaChkGcFloor(vregs any, i any, n any, locMap any, floor any) any {
 	}
 }
 
-// Indexes a save plan by position.
-func xaAirRaChkPlanMap(plan any, m any) any {
-	if (plan == nil) {
-		return m
-	} else {
-		return xaAirRaChkPlanMap(alTail(plan), alPut(m, alHead(alHead(plan)), alTail(alHead(plan))))
-	}
-}
-
 // Independent post-allocation soundness verifier checking liveness, R1/R2/R4 invariants, overlaps, alignment, constraints, flags, parcopies, and scrubs.
 // Post-RA soundness checker entry point. The arena region pass refuses an ambiguous function by raising, which
 // must not escape a verifier whose contract is `(ok-p errs)`, so that case is reported here as an ordinary error.
@@ -2603,7 +2565,7 @@ func xaAirRaCheckResultCore(mfn any, target any, res any, pr any) any {
 		xaAirRaBuildVrepMap(vregs, 0, nv, map[any]any{}),
 		target,
 		countedP,
-		xaAirRaChkPlanMap(plan, map[any]any{}),
+		xaBeLeafUtAlMap(plan, map[any]any{}),
 		xaAirRaChkCcRoots(mfn, order),
 		map[any]any{},
 		errs15,

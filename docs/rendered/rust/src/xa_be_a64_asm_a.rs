@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 155 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 151 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -20,19 +20,6 @@ fn al_vec_ref<T: Clone>(v: impl AsRef<[T]>, i: i64) -> T { let s = v.as_ref(); l
 fn al_div(a: i64, b: i64) -> i64 { let q = a / b; if a % b != 0 && ((a < 0) != (b < 0)) { q - 1 } else { q } } // floored
 fn al_mod(a: i64, b: i64) -> i64 { let m = a % b; if m != 0 && ((m < 0) != (b < 0)) { m + b } else { m } } // floored
 fn al_wrap(x: i64) -> i64 { (x << 3) >> 3 } // fixnum ops wrap at 61 bits
-
-/// Local 2-instruction peephole combiner: elides jump-to-next-label, forwards `[x29+off]` store->load
-/// (excluding XZR=31), and drops redundant/inverse `mov-rr` pairs.
-/// Tail-recursive linear pass running `peep-nop-p` and `peep-emit` over an AArch64 IR list.
-pub fn xa_be_a64_peep_al_get(k: Val, al: Val) -> Val {
-    if al.is_none() {
-        None
-    } else if (head(head(al)) == k) {
-        tail(head(al))
-    } else {
-        xa_be_a64_peep_al_get(k, tail(al))
-    }
-}
 
 /// Read-only presence check for `r` in copy alist to avoid allocating when absent.
 pub fn xa_be_a64_peep_al_has_copy_p(r: i64, al: XaBeA64RegPairList) -> bool {
@@ -202,14 +189,6 @@ pub fn xa_be_a64_peep_al_del_slot_overlap<V>(off: i64, w: i64, al: XaBeA64Alist<
     }
 }
 
-/// Return true when `lbl` is a function-local numeric label or `.L*` string label.
-pub fn xa_be_a64_peep_local_lbl_p(lbl: Val) -> Val {
-    (
-        numberp(lbl) ||
-        (stringp(lbl) && ((lbl.len() >= 2) && ((al_at(lbl, 0) == 46) && (al_at(lbl, 1) == 76))))
-    )
-}
-
 /// Collect the set of all labels referenced by branches, address loads, or jump-table entries in an AArch64 IR list.
 pub fn xa_be_a64_peep_count_refs(xs: Val, ref_m: Val) -> Val {
     if xs.is_none() {
@@ -253,25 +232,25 @@ pub fn xa_be_a64_peep_build_jmp_map_ex(xs: Val, jmp_m: Val, cond_m: Val, has_ft:
         let ins = head(xs);
         let r1 = tail(xs);
         let op = head(ins);
-        if (al_eq(op, sym("lbl")) && al_truthy(&(xa_be_a64_peep_local_lbl_p(nth(1, ins))))) {
+        if (al_eq(op, sym("lbl")) && al_truthy(&(xa_be_x64_peep_local_lbl_p(nth(1, ins))))) {
             let l = nth(1, ins);
             let tl = xa_be_a64_peep_first_nonlbl_tail(r1);
             let nxt = (if tl.is_none() { None } else { head(tl) });
             let nop = (if nxt.is_none() { None } else { head(nxt) });
             if (pairp(r1) &&
                 al_eq(head(head(r1)), sym("lbl")) &&
-                al_truthy(&(xa_be_a64_peep_local_lbl_p(nth(1, head(r1))))) &&
+                al_truthy(&(xa_be_x64_peep_local_lbl_p(nth(1, head(r1))))) &&
                 (!(nth(1, head(r1)) == l))) {
                 xa_be_a64_peep_build_jmp_map_ex(r1, map_put(jmp_m, l, nth(1, head(r1))), cond_m, has_ft)
             } else if (al_eq(nop, sym("b")) &&
-                al_truthy(&(xa_be_a64_peep_local_lbl_p(nth(1, nxt)))) &&
+                al_truthy(&(xa_be_x64_peep_local_lbl_p(nth(1, nxt)))) &&
                 (!(nth(1, nxt) == l))) {
                 xa_be_a64_peep_build_jmp_map_ex(r1, map_put(jmp_m, l, nth(1, nxt)), cond_m, has_ft)
             } else if (al_eq(nop, sym("cbz")) || al_eq(nop, sym("cbnz"))) {
                 let aft = tail(tl);
                 let fl = if (pairp(aft) &&
                         al_eq(head(head(aft)), sym("lbl")) &&
-                        al_truthy(&(xa_be_a64_peep_local_lbl_p(nth(1, head(aft)))))) {
+                        al_truthy(&(xa_be_x64_peep_local_lbl_p(nth(1, head(aft)))))) {
                     nth(1, head(aft))
                 } else {
                     None
@@ -281,7 +260,7 @@ pub fn xa_be_a64_peep_build_jmp_map_ex(xs: Val, jmp_m: Val, cond_m: Val, has_ft:
                 let aft = tail(tl);
                 let fl = if (pairp(aft) &&
                         al_eq(head(head(aft)), sym("lbl")) &&
-                        al_truthy(&(xa_be_a64_peep_local_lbl_p(nth(1, head(aft)))))) {
+                        al_truthy(&(xa_be_x64_peep_local_lbl_p(nth(1, head(aft)))))) {
                     nth(1, head(aft))
                 } else {
                     None
@@ -328,7 +307,7 @@ fn xa_be_a64_peep_thread_cond_tgt(op: Val, r: Val, bit: Val, l: Val, jmp_m: Val,
         let cfl = nth(4, ci);
         if ((!(cr == r)) || (!(cbit == bit))) {
             l
-        } else if (al_eq(op, cop) && al_truthy(&(xa_be_a64_peep_local_lbl_p(ctgt))) && (!(ctgt == l))) {
+        } else if (al_eq(op, cop) && al_truthy(&(xa_be_x64_peep_local_lbl_p(ctgt))) && (!(ctgt == l))) {
             let nl = if ((!jmp_m.is_none()) && jmp_m.contains_key(ctgt)) {
                 xa_be_a64_peep_resolve_jmp(ctgt, jmp_m, 8)
             } else {
@@ -441,7 +420,7 @@ pub fn xa_be_a64_peep_strip_unref_lbls_loop(xs: Val, ref_m: Val, acc: Val) -> Va
     } else {
         let ins = head(xs);
         if (al_eq(head(ins), sym("lbl")) &&
-            al_truthy(&(xa_be_a64_peep_local_lbl_p(nth(1, ins)))) &&
+            al_truthy(&(xa_be_x64_peep_local_lbl_p(nth(1, ins)))) &&
             (!(ref_m.contains_key(nth(1, ins))))) {
             xa_be_a64_peep_strip_unref_lbls_loop(tail(xs), ref_m, acc)
         } else {
@@ -455,7 +434,7 @@ pub fn xa_be_a64_peep_has_unref_lbl_p(xs: Val, ref_m: Val) -> Val {
     if xs.is_none() {
         None
     } else if (al_eq(head(head(xs)), sym("lbl")) &&
-        al_truthy(&(xa_be_a64_peep_local_lbl_p(nth(1, head(xs))))) &&
+        al_truthy(&(xa_be_x64_peep_local_lbl_p(nth(1, head(xs))))) &&
         (!(ref_m.contains_key(nth(1, head(xs)))))) {
         true
     } else {
@@ -477,7 +456,7 @@ pub fn xa_be_a64_peep_skip_unref_lbls(xs: Val, ref_m: Val) -> Val {
     if xs.is_none() {
         xs
     } else if (al_eq(head(head(xs)), sym("lbl")) &&
-        al_truthy(&(xa_be_a64_peep_local_lbl_p(nth(1, head(xs))))) &&
+        al_truthy(&(xa_be_x64_peep_local_lbl_p(nth(1, head(xs))))) &&
         (!(ref_m.contains_key(nth(1, head(xs)))))) {
         xa_be_a64_peep_skip_unref_lbls(tail(xs), ref_m)
     } else {
@@ -520,14 +499,14 @@ pub fn xa_be_a64_peep_flags_dead_next_p(rest: Val, flag_m: Val, fuel: Val) -> Va
             None
         } else if al_eq(op, sym("b")) {
             (
-                (!(al_truthy(&(xa_be_a64_peep_local_lbl_p(nth(1, ins)))))) ||
+                (!(al_truthy(&(xa_be_x64_peep_local_lbl_p(nth(1, ins)))))) ||
                 ((!flag_m.is_none()) && flag_m.contains_key(nth(1, ins)))
             )
         } else if (al_eq(op, sym("cbz")) ||
             al_eq(op, sym("cbnz")) ||
             al_eq(op, sym("cbz-far")) ||
             al_eq(op, sym("cbnz-far"))) {
-            if ((!(al_truthy(&(xa_be_a64_peep_local_lbl_p(nth(2, ins)))))) ||
+            if ((!(al_truthy(&(xa_be_x64_peep_local_lbl_p(nth(2, ins)))))) ||
                 ((!flag_m.is_none()) && flag_m.contains_key(nth(2, ins)))) {
                 xa_be_a64_peep_flags_dead_next_p(tail(rest), flag_m, al_wrap((fuel - 1)))
             } else {
@@ -537,7 +516,7 @@ pub fn xa_be_a64_peep_flags_dead_next_p(rest: Val, flag_m: Val, fuel: Val) -> Va
             al_eq(op, sym("tbnz")) ||
             al_eq(op, sym("tbz-far")) ||
             al_eq(op, sym("tbnz-far"))) {
-            if ((!(al_truthy(&(xa_be_a64_peep_local_lbl_p(nth(3, ins)))))) ||
+            if ((!(al_truthy(&(xa_be_x64_peep_local_lbl_p(nth(3, ins)))))) ||
                 ((!flag_m.is_none()) && flag_m.contains_key(nth(3, ins)))) {
                 xa_be_a64_peep_flags_dead_next_p(tail(rest), flag_m, al_wrap((fuel - 1)))
             } else {
@@ -565,7 +544,7 @@ pub fn xa_be_a64_peep_flags_dead_blk_p(rest: Val, flag_m: Val, fuel: Val) -> Val
             None
         } else if al_eq(op, sym("b")) {
             (
-                (!(al_truthy(&(xa_be_a64_peep_local_lbl_p(nth(1, ins)))))) ||
+                (!(al_truthy(&(xa_be_x64_peep_local_lbl_p(nth(1, ins)))))) ||
                 ((!flag_m.is_none()) && flag_m.contains_key(nth(1, ins)))
             )
         } else if (al_eq(op, sym("lbl")) ||
@@ -602,7 +581,7 @@ fn xa_be_a64_peep_flags_dead_or_jmp(rest: Val, fuel: Val) -> Val {
             sym("live")
         } else if al_eq(op, sym("b")) {
             let tgt = nth(1, ins);
-            if al_truthy(&(xa_be_a64_peep_local_lbl_p(tgt))) {
+            if al_truthy(&(xa_be_x64_peep_local_lbl_p(tgt))) {
                 cons(sym("jmp"), tgt)
             } else {
                 sym("dead")
@@ -659,7 +638,7 @@ fn xa_be_a64_peep_flag_jmp_resolve(fjmps: Val, flag_m: Val, iters: Val) -> Val {
 /// Prove NZCV flags are dead on both the fallthrough path and the branch target `tgt`.
 pub fn xa_be_a64_peep_flags_dead_both_p(rest: Val, tgt: Val, flag_m: Val) -> Val {
     if al_truthy(&(xa_be_a64_peep_flags_dead_next_p(rest, flag_m, 16))) {
-        ((!al_truthy(&(xa_be_a64_peep_local_lbl_p(tgt)))) || flag_m.contains_key(tgt))
+        ((!al_truthy(&(xa_be_x64_peep_local_lbl_p(tgt)))) || flag_m.contains_key(tgt))
     } else {
         None
     }
@@ -777,7 +756,7 @@ fn xa_be_a64_peep_label_info_loop(xs: Val, ref_m: Val, flag_m: Val, fjmps: Val, 
             xa_be_a64_peep_label_info_loop(rest, xa_be_a64_peep_bump_ref(ref_m, l), flag_m, fjmps, ret1_m, seen, (if back_m.contains_key(l) { back_m } else { map_put(back_m, l, true) }))
         } else if __xar_case_k == sym("bl") {
             let l = head(tail(ins));
-            if al_truthy(&(xa_be_a64_peep_local_lbl_p(l))) {
+            if al_truthy(&(xa_be_x64_peep_local_lbl_p(l))) {
                 xa_be_a64_peep_label_info_loop(rest, xa_be_a64_peep_bump_ref(ref_m, l), flag_m, fjmps, ret1_m, seen, (if back_m.contains_key(l) { back_m } else { map_put(back_m, l, true) }))
             } else {
                 xa_be_a64_peep_label_info_loop(rest, ref_m, flag_m, fjmps, ret1_m, seen, back_m)
@@ -1119,7 +1098,7 @@ pub fn xa_be_a64_peep_gpr_dead_in_p(xs: Val, d: Val, fuel: Val) -> Val {
         } else if (al_truthy(&(tmp_p)) &&
             (al_eq(op, sym("bl")) ||
                 al_eq(op, sym("ret")) ||
-                (al_eq(op, sym("b")) && (!(al_truthy(&(xa_be_a64_peep_local_lbl_p(nth(1, ins))))))))) {
+                (al_eq(op, sym("b")) && (!(al_truthy(&(xa_be_x64_peep_local_lbl_p(nth(1, ins))))))))) {
             true
         } else if al_truthy(&(xa_be_a64_peep_not_reads_gpr_p(ins, d))) {
             xa_be_a64_peep_gpr_dead_in_p(tail(xs), d, al_wrap((fuel - 1)))
@@ -1462,17 +1441,6 @@ pub fn xa_be_a64_peep_fold_shift_alu_ex(ins: Val, ins1: Val, rest: Val) -> Val {
     }
 }
 
-/// Read-only presence check for register `r` in extension-knowledge alist.
-pub fn xa_be_a64_peep_al_has_ext_p(r: Val, al: Val) -> Val {
-    if al.is_none() {
-        None
-    } else if (head(head(al)) == r) {
-        true
-    } else {
-        xa_be_a64_peep_al_has_ext_p(r, tail(al))
-    }
-}
-
 /// Tail-recursive filter removing extension-knowledge entries for register `r`.
 pub fn xa_be_a64_peep_al_del_ext_loop(r: Val, al: Val, acc: Val) -> Val {
     if al.is_none() {
@@ -1489,7 +1457,7 @@ pub fn xa_be_a64_peep_al_del_ext_loop(r: Val, al: Val, acc: Val) -> Val {
 
 /// Remove any extension-knowledge entry for register `r` from `ext-m` (zero-alloc when absent).
 pub fn xa_be_a64_peep_al_del_ext(r: Val, al: Val, acc: Val) -> Val {
-    if (acc.is_none() && (!(al_truthy(&(xa_be_a64_peep_al_has_ext_p(r, al)))))) {
+    if (acc.is_none() && (!(al_truthy(&(xa_be_x64_peep_al_has_slot_off_p(r, al)))))) {
         al
     } else {
         xa_be_a64_peep_al_del_ext_loop(r, al, acc)
@@ -1532,7 +1500,7 @@ pub fn xa_be_a64_peep_cp_reg(r: Val, copy_m: Val) -> Val {
     if (copy_m.is_none() || (!(r < 31)) || (r == 29) || (r == 9)) {
         r
     } else {
-        let s = xa_be_a64_peep_al_get(r, copy_m);
+        let s = xa_air_ra_alist_get_int(r, copy_m);
         if ((!s.is_none()) &&
             (s >= 0) &&
             (s <= 28) &&
@@ -1761,7 +1729,7 @@ pub fn xa_be_a64_peep_reg_ext(r: Val, ext_m: Val) -> Val {
     } else if ext_m.is_none() {
         None
     } else {
-        xa_be_a64_peep_al_get(r, ext_m)
+        xa_air_ra_alist_get_int(r, ext_m)
     }
 }
 
@@ -2833,7 +2801,7 @@ fn xa_be_a64_peep_epi_term_p(ins: Val) -> Val {
         al_eq(op, sym("ret")) ||
         (
             al_eq(op, sym("b")) &&
-            (stringp(nth(1, ins)) && (!(al_truthy(&(xa_be_a64_peep_local_lbl_p(nth(1, ins)))))))
+            (stringp(nth(1, ins)) && (!(al_truthy(&(xa_be_x64_peep_local_lbl_p(nth(1, ins)))))))
         )
     )
 }
@@ -3006,16 +2974,6 @@ fn xa_be_a64_peep_epi_plan(order: Val, cnt_m: Val, pfx: Val, lbls_m: Val, idx: V
     }
 }
 
-/// Drop `n` elements from the front of `xs`.
-// local
-fn xa_be_a64_peep_drop_n(xs: Val, n: Val) -> Val {
-    if ((n <= 0) || xs.is_none()) {
-        xs
-    } else {
-        xa_be_a64_peep_drop_n(tail(xs), al_wrap((n - 1)))
-    }
-}
-
 /// Rewrite duplicate framed return/tail-call epilogues (including mixed `str xzr, [x28, #224]` + elided sites)
 /// and `rt_val_t` return tails using pre-assigned `plan-m`.
 // local
@@ -3034,7 +2992,7 @@ fn xa_be_a64_peep_epi_rw(xs: Val, plan_m: Val, emitted_m: Val, acc: Val, chg: Va
                 let has_clr = nth(1, mt);
                 let key = nth(2, mt);
                 let seq = tail(key);
-                let base_core = xa_be_a64_peep_drop_n(acc, n);
+                let base_core = xa_obj_bss_drop(acc, n);
                 let base_clr = (if al_truthy(&(has_clr)) { tail(base_core) } else { base_core });
                 let pk = nth(0, plan);
                 let l0 = nth(1, plan);
@@ -3547,7 +3505,7 @@ pub fn xa_be_a64_peep_fpd_lbl_in(env: Val, l: Val) -> Val {
     let in0 = env[0].get(l);
     let in_ = (if in0.is_none() { 0 } else { in0 });
     let addr_p = env[3].contains_key(l);
-    let in1 = if (al_truthy(&(addr_p)) || ((!al_truthy(&(xa_be_a64_peep_local_lbl_p(l)))) && (!(l == env[4])))) {
+    let in1 = if (al_truthy(&(addr_p)) || ((!al_truthy(&(xa_be_x64_peep_local_lbl_p(l)))) && (!(l == env[4])))) {
         (in_ | env[1])
     } else {
         in_
@@ -4033,7 +3991,7 @@ fn xa_be_a64_peep_td_scan_t(xs: Val, br: Val, tgt: Val, seq_s: Val, ljoin: Val, 
                     xa_be_a64_peep_invert_br(br, tgt),
                     xa_append_fast(reverse(t1), cons(vec![sym("lbl"), tgt], nxt))
                 )
-            } else if al_truthy(&(xa_be_a64_peep_local_lbl_p(ljoin))) {
+            } else if al_truthy(&(xa_be_x64_peep_local_lbl_p(ljoin))) {
                 cons(xa_be_a64_peep_invert_br(br, ljoin), xa_append_fast(reverse(t1), aft))
             } else {
                 None
@@ -4068,7 +4026,7 @@ fn xa_be_a64_peep_td_s_no_x1617_ue_p(xs: Val, defd: Val) -> Val {
 /// `(inv br) L_mid; T; L_mid: S; (b|lbl) L_j`, eliminating duplicate edge copies and an unconditional branch.
 pub fn xa_be_a64_peep_fold_tail_diamond(br: Val, r1: Val, tgt: Val, ref_m: Val, back_m: Val) -> Val {
     if (ref_m.is_none() ||
-        (!al_truthy(&(xa_be_a64_peep_local_lbl_p(tgt)))) ||
+        (!al_truthy(&(xa_be_x64_peep_local_lbl_p(tgt)))) ||
         (!(ref_m.get(tgt) == 1)) ||
         back_m.contains_key(tgt) ||
         (xa_be_a64_peep_invert_br(br, tgt)).is_none()) {
@@ -4631,7 +4589,7 @@ pub fn xa_be_a64_post_rw_blk_tail_ex(rev_ins: Val, lout: Val, b1_in: Val, next_f
                 (other <= 28) &&
                 (xa_be_a64_cc_code(cc) < 14) &&
                 ((lout & xa_be_a64_peep_gbit(d)) == 0) &&
-                ((!al_truthy(&(xa_be_a64_peep_local_lbl_p(tgt)))) || flag_m.contains_key(tgt)) &&
+                ((!al_truthy(&(xa_be_x64_peep_local_lbl_p(tgt)))) || flag_m.contains_key(tgt)) &&
                 al_truthy(&(xa_be_a64_post_flags_dead_ft_p(next_fwd, flag_m))) &&
                 al_truthy(&({
                     let fwd1 = (if al_truthy(&(chg0)) { tail(cr) } else { fwd0 });

@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 189 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 186 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_be_x64_stub_body/3, xa_be_x64_stub_skip/1, xa_be_x64_stub_rewrite/5, xa_be_x64_ddb_unreferenced_bs_p/5, xa_be_x64_ddb_root_lbls_p/2, xa_be_x64_ddb_seed/7, xa_be_x64_ddb_bfs/5, xa_be_x64_ddb_emit/5, xa_be_x64_ddb_resolve/3, xa_be_x64_ddb_apply_tramps/4, xa_be_x64_drop_dead_blks/2, xa_be_x64_post_lv_br_clean/4, xa_be_x64_dss_mark_span/3, xa_be_x64_dss_scan_ex/4, xa_be_x64_dss_filter/5, xa_be_x64_dead_slot_stores/4, xa_be_x64_dss_any_dead_p/4, xa_be_x64_drop_noop_tmpsave/4, xa_be_x64_lcse_kill/3, xa_be_x64_ll_prescan/4, xa_be_x64_lea_cse/4, xa_be_x64_invertible_cc_p/1, xa_be_x64_rot_plain_op_p/1, xa_be_x64_rot_hdr/3, xa_be_x64_rot_last_back/6, xa_be_x64_rot_split/3, xa_be_x64_rot_falls_p/1, xa_be_x64_rot_latches/7, xa_be_x64_rotate_loops/4, xa_be_x64_list_longer_p/2, xa_be_x64_dup_back_edges/7, xa_be_x64_ret_body/3, xa_be_x64_dup_ret_jumps/5, xa_be_x64_collect_ref_lbls/2, xa_be_x64_jmp_tgts/2, xa_be_x64_hdr_exits/3, xa_be_x64_loop_layout/5, xa_be_x64_fcs_split_pro/2, xa_be_x64_fcs_save_maps/3, xa_be_x64_fwd_const_slots/5, xa_be_x64_pp_tight_loop_p/3, xa_be_x64_pp_flags_dead_p/2, xa_be_x64_crf_demote_loop/4, xa_be_x64_trim_framed_cs/1, xa_be_x64_pp_dead_at_lbl_p/4, xa_be_x64_pp_const_ret_p/4, xa_be_x64_pp_lbl_overwrites_p/3, xa_be_x64_pp_overwrites_soon_p/4, xa_be_x64_pp_overwrites_soon_sr_p/5, xa_be_x64_pp_dead_at_tgt_p/4, xa_be_x64_emit_pool_v16_load/5, xa_be_x64_emit_f64_bits_xmm/3, xa_be_x64_load_op_xmm_pooled/8, xa_be_x64_lv_dup_cold_load/3, xa_be_x64_lv_local_slot_dead_p/2, xa_be_x64_lv_local_slots/2, xa_be_x64_lv_elim_emg_sc/8, xa_be_x64_lv_fold_imm_alu/10, xa_be_x64_lv_fold_sext_store/10, xa_be_x64_lv_unscale_narrow/8, xa_be_x64_lv_fold_shl_dist/8, xa_be_x64_lv_fold_mov_rmw_st/10, xa_be_x64_lv_rw_setcc_extra/9, xa_be_x64_lv_sink_setcc_cold/4, xa_be_x64_lv_rw_extra/13, xa_be_x64_lr_fn_ok/4, xa_be_x64_st_slot_out_ok/4, xa_be_x64_lv_sink_rot_loops/7]).
+-export([xa_be_x64_stub_body/3, xa_be_x64_stub_skip/1, xa_be_x64_stub_rewrite/5, xa_be_x64_ddb_unreferenced_bs_p/5, xa_be_x64_ddb_root_lbls_p/2, xa_be_x64_ddb_seed/7, xa_be_x64_ddb_bfs/5, xa_be_x64_ddb_emit/5, xa_be_x64_ddb_resolve/3, xa_be_x64_ddb_apply_tramps/4, xa_be_x64_drop_dead_blks/2, xa_be_x64_post_lv_br_clean/4, xa_be_x64_dss_mark_span/3, xa_be_x64_dss_scan_ex/4, xa_be_x64_dss_filter/5, xa_be_x64_dead_slot_stores/4, xa_be_x64_dss_any_dead_p/4, xa_be_x64_drop_noop_tmpsave/4, xa_be_x64_lcse_kill/3, xa_be_x64_ll_prescan/4, xa_be_x64_lea_cse/4, xa_be_x64_invertible_cc_p/1, xa_be_x64_rot_plain_op_p/1, xa_be_x64_rot_hdr/3, xa_be_x64_rot_last_back/6, xa_be_x64_rot_falls_p/1, xa_be_x64_rot_latches/7, xa_be_x64_rotate_loops/4, xa_be_x64_list_longer_p/2, xa_be_x64_dup_back_edges/7, xa_be_x64_ret_body/3, xa_be_x64_dup_ret_jumps/5, xa_be_x64_collect_ref_lbls/2, xa_be_x64_jmp_tgts/2, xa_be_x64_hdr_exits/3, xa_be_x64_loop_layout/5, xa_be_x64_fcs_split_pro/2, xa_be_x64_fcs_save_maps/3, xa_be_x64_fwd_const_slots/5, xa_be_x64_pp_tight_loop_p/3, xa_be_x64_pp_flags_dead_p/2, xa_be_x64_crf_demote_loop/4, xa_be_x64_trim_framed_cs/1, xa_be_x64_pp_dead_at_lbl_p/4, xa_be_x64_pp_const_ret_p/4, xa_be_x64_pp_lbl_overwrites_p/3, xa_be_x64_pp_overwrites_soon_p/4, xa_be_x64_pp_overwrites_soon_sr_p/5, xa_be_x64_pp_dead_at_tgt_p/4, xa_be_x64_emit_pool_v16_load/5, xa_be_x64_emit_f64_bits_xmm/3, xa_be_x64_load_op_xmm_pooled/8, xa_be_x64_lv_dup_cold_load/3, xa_be_x64_lv_local_slot_dead_p/2, xa_be_x64_lv_local_slots/2, xa_be_x64_lv_caller_gpr_p/1, xa_be_x64_lv_elim_emg_sc/8, xa_be_x64_lv_fold_imm_alu/10, xa_be_x64_lv_fold_sext_store/10, xa_be_x64_lv_unscale_narrow/8, xa_be_x64_lv_fold_shl_dist/8, xa_be_x64_lv_fold_mov_rmw_st/10, xa_be_x64_lv_rw_setcc_extra/9, xa_be_x64_lv_sink_setcc_cold/4, xa_be_x64_lv_rw_extra/13, xa_be_x64_lr_fn_ok/4, xa_be_x64_st_slot_out_ok/4, xa_be_x64_lv_sink_rot_loops/7]).
 
 %% Extract a 1..4-instruction straight-line stub body followed by `(7 tgt)`, returning `(cons body tgt)` or nil.
 xa_be_x64_stub_body(Xs, K, Acc) ->
@@ -392,7 +392,7 @@ xa_be_x64_ddb_seed_bits(Ks, Sb, Lo, Hi) ->
         end
     end.
 
-%% xa-be-x64-ddb-unreferenced-p over the referenced set of xa-be-x64-ddb-index-bs (`sb` for `lo..hi`, else `refs`).
+%% Check none of `candidates` occur in the referenced set of xa-be-x64-ddb-index-bs (`sb` for `lo..hi`, else `refs`).
 xa_be_x64_ddb_unreferenced_bs_p(Candidates, Refs, Sb, Lo, Hi) ->
     case (Candidates =:= nil orelse Candidates =:= []) of
         true -> nil;
@@ -405,17 +405,6 @@ xa_be_x64_ddb_unreferenced_bs_p(Candidates, Refs, Sb, Lo, Hi) ->
         end) of
             true -> true;
             false -> xa_be_x64_ddb_unreferenced_bs_p(al_cdr(Candidates), Refs, Sb, Lo, Hi)
-        end
-    end.
-
-%% If every candidate is referenced, no local block can trigger dead-block reachability.
-% local
-xa_be_x64_ddb_unreferenced_p(Candidates, Refs) ->
-    case (Candidates =:= nil orelse Candidates =:= []) of
-        true -> nil;
-        false -> case (not maps:is_key(al_car(Candidates), Refs)) of
-            true -> true;
-            false -> xa_be_x64_ddb_unreferenced_p(al_cdr(Candidates), Refs)
         end
     end.
 
@@ -646,7 +635,7 @@ xa_be_x64_drop_dead_blks(Ir, Ref0) ->
             case (not (al_truthy(al_cdr(Tr)) orelse
                 al_truthy(case al_truthy(BsP) of
                     true -> xa_be_x64_ddb_unreferenced_bs_p(al_nth(2, Idx), al_nth(0, Idx), al_nth(4, Idx), Lo, Hi);
-                    false -> xa_be_x64_ddb_unreferenced_p(al_nth(2, Idx), al_nth(0, Idx))
+                    false -> xa_air_r2u_has_ext_p(al_nth(2, Idx), al_nth(0, Idx))
                 end))) of
                 true -> Ir1;
                 false ->
@@ -1807,7 +1796,7 @@ xa_be_x64_lea_cse(Xs, Ref, Lm, Acc) ->
                                     (not (B =:= 4)) andalso
                                     (not (B =:= 5)) andalso
                                     al_truthy(begin
-                                        H = xa_be_x64_peep_al_get(D, Lm),
+                                        H = xa_air_ra_alist_get_int(D, Lm),
                                         ((is_list(H) andalso H =/= []) andalso (al_car(H) =:= B) andalso (al_cdr(H) =:= Disp))
                                     end)) of
                                     true -> xa_be_x64_lea_cse(R1, Ref, Lm, Acc);
@@ -1934,13 +1923,6 @@ xa_be_x64_rot_last_back(Xs, H, ColdFirst, I, Calls, Best) ->
             end
     end.
 
-%% Split `xs` after `n` elements, returning `(cons reversed-prefix suffix)`.
-xa_be_x64_rot_split(Xs, N, Acc) ->
-    case ((N =< 0) orelse (Xs =:= nil orelse Xs =:= [])) of
-        true -> al_cons(Acc, Xs);
-        false -> xa_be_x64_rot_split(al_cdr(Xs), al_wrap((N - 1)), al_cons(al_car(Xs), Acc))
-    end.
-
 %% True when the last emitted instruction `(car acc)` can fall through into what follows it.
 xa_be_x64_rot_falls_p(Acc) ->
     case (Acc =:= nil orelse Acc =:= []) of
@@ -1999,7 +1981,7 @@ xa_be_x64_rotate_loops(Xs, Ref, ColdFirst, Acc) ->
                     false -> Cc = al_nth(1, Hdr),
                     ELbl = al_nth(2, Hdr),
                     B1 = al_nth(3, Hdr),
-                    Sp = xa_be_x64_rot_split(al_nth(4, Hdr), al_nth(0, Lb), nil),
+                    Sp = xa_air_l_cw_take(al_nth(4, Hdr), al_nth(0, Lb), nil),
                     Tail = al_cdr(al_cdr(Sp)),
                     Acc1 = case al_truthy(xa_be_x64_rot_falls_p(Acc)) of
                         true -> al_cons([7, H], Acc);
@@ -2807,21 +2789,13 @@ xa_be_x64_fcs_rewrite_dup(Xs, DupM, SaveM, Acc) ->
         true -> lists:reverse(Acc);
         false -> case (not al_null(xa_be_x64_fcs_epi_tail(Xs, SaveM, 0))) of
             true -> Et = xa_be_x64_fcs_epi_tail(Xs, SaveM, 0),
-            xa_be_x64_fcs_rewrite_dup(Et, DupM, SaveM, xa_be_x64_fcs_push_until(Xs, Et, Acc));
+            xa_be_x64_fcs_rewrite_dup(Et, DupM, SaveM, xa_gcd_new_data(Xs, Et, Acc));
             false -> Sr = xa_be_x64_fcs_subst_ins(al_car(Xs), DupM),
             case al_null(al_car(Sr)) of
                 true -> nil;
                 false -> xa_be_x64_fcs_rewrite_dup(al_cdr(Xs), DupM, SaveM, al_cons(al_cdr(Sr), Acc))
             end
         end
-    end.
-
-%% Push elements of `xs` onto `acc` until `eq` to `stop`.
-% local
-xa_be_x64_fcs_push_until(Xs, Stop, Acc) ->
-    case ((Xs =:= nil orelse Xs =:= []) orelse (Xs =:= Stop)) of
-        true -> Acc;
-        false -> xa_be_x64_fcs_push_until(al_cdr(Xs), Stop, al_cons(al_car(Xs), Acc))
     end.
 
 %% Drop entry `(1 cs1 src)` moves in reversed post-prologue `rev-ent` for eliminated duplicate regs in `dup-m`,
@@ -4344,7 +4318,6 @@ xa_be_x64_lv_local_slots(IrList, SafeSlotMin) ->
     end.
 
 %% True when `r` is one of the 8 SysV caller-saved scratch GPRs (`rax, rcx, rdx, rsi, rdi, r8, r9, r10`).
-% local
 xa_be_x64_lv_caller_gpr_p(R) ->
     ((R =:= 0) orelse
         (R =:= 1) orelse

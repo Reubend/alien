@@ -2391,7 +2391,10 @@ xal_decode_xao2(Raw) ->
                 true -> nil;
                 false -> UteRaw
             end,
-            Nsyms = xal_count_syms_bin(Raw, al_at(Pv, 12), al_at(Pv, 13), 0),
+            Nsyms = case (al_at(Pv, Last) =:= N) of
+                true -> xal_count_syms_bin(Raw, al_at(Pv, 12), al_at(Pv, 13), 0);
+                false -> -1
+            end,
             SecLens = al_vec([LTb, LGb, LMb, LCb]),
             case (not ((Flags band -32) =:= 0)) of
                 true -> error("Malformed XAO7 flags");
@@ -3605,11 +3608,12 @@ xal_macho_find_symtab(Bs, Off, Rem, N) ->
             end
     end.
 
-%% Extract all external defined (`N_SECT | N_EXT`, non-stab, non-private-ext) symbol names from a Mach-O 64-bit symtab.
+%% Extract all external defined (`N_SECT | N_EXT`, non-stab, non-private-ext) symbol names from a Mach-O 64-bit symtab,
+%% deduplicating `strx` offsets and bounding total extracted bytes to O(N) so hostile overlapping strtab bombs cannot OOM.
 % local
-% -spec xal_macho_collect_ext_syms(string(), integer(), integer(), integer(), integer(), integer(), integer(), xal_strlist()) -> xal_strlist().
-xal_macho_collect_ext_syms(Bs, Symoff, I, Nsyms, Stroff, Strlim, N, Acc) ->
-    case (I >= Nsyms) of
+% -spec xal_macho_collect_ext_syms(string(), integer(), integer(), integer(), integer(), integer(), integer(), #{integer() => boolean()}, integer(), xal_strlist()) -> xal_strlist().
+xal_macho_collect_ext_syms(Bs, Symoff, I, Nsyms, Stroff, Strlim, N, Seen, Rem, Acc) ->
+    case ((I >= Nsyms) orelse (Rem =< 0)) of
         true -> Acc;
         false ->
             Eoff = al_wrap((Symoff + al_wrap((I * 16)))),
@@ -3618,7 +3622,10 @@ xal_macho_collect_ext_syms(Bs, Symoff, I, Nsyms, Stroff, Strlim, N, Acc) ->
                 false ->
                     Strx = xal_u32_le(Bs, Eoff),
                     Ntype = al_at(Bs, al_wrap((Eoff + 4))),
-                    case ((Ntype =:= 15) andalso (Strx > 0) andalso (al_wrap((Stroff + Strx)) < Strlim)) of
+                    case ((Ntype =:= 15) andalso
+                        (Strx > 0) andalso
+                        (not maps:is_key(Strx, Seen)) andalso
+                        (al_wrap((Stroff + Strx)) < Strlim)) of
                         true ->
                             S0 = al_wrap((Stroff + Strx)),
                             Nul = bytes_find_byte_in(Bs, S0, Strlim, 0),
@@ -3626,21 +3633,39 @@ xal_macho_collect_ext_syms(Bs, Symoff, I, Nsyms, Stroff, Strlim, N, Acc) ->
                                 true -> Nul;
                                 false -> Strlim
                             end,
-                            Nm = al_sub(Bs, S0, S1),
-                            xal_macho_collect_ext_syms(
-                                Bs,
-                                Symoff,
-                                al_wrap((I + 1)),
-                                Nsyms,
-                                Stroff,
-                                Strlim,
-                                N,
-                                case (al_len(Nm) > 0) of
-                                    true -> al_cons(Nm, Acc);
-                                    false -> Acc
-                                end
-                            );
-                        false -> xal_macho_collect_ext_syms(Bs, Symoff, al_wrap((I + 1)), Nsyms, Stroff, Strlim, N, Acc)
+                            Slen = al_wrap((S1 - S0)),
+                            case ((Slen =< 0) orelse (Slen > Rem)) of
+                                true ->
+                                    xal_macho_collect_ext_syms(
+                                        Bs,
+                                        Symoff,
+                                        al_wrap((I + 1)),
+                                        Nsyms,
+                                        Stroff,
+                                        Strlim,
+                                        N,
+                                        al_put(Seen, Strx, true),
+                                        case (Slen > Rem) of
+                                            true -> 0;
+                                            false -> Rem
+                                        end,
+                                        Acc
+                                    );
+                                false ->
+                                    xal_macho_collect_ext_syms(
+                                        Bs,
+                                        Symoff,
+                                        al_wrap((I + 1)),
+                                        Nsyms,
+                                        Stroff,
+                                        Strlim,
+                                        N,
+                                        al_put(Seen, Strx, true),
+                                        al_wrap((Rem - Slen)),
+                                        al_cons(al_sub(Bs, S0, S1), Acc)
+                                    )
+                            end;
+                        false -> xal_macho_collect_ext_syms(Bs, Symoff, al_wrap((I + 1)), Nsyms, Stroff, Strlim, N, Seen, Rem, Acc)
                     end
             end
     end.
@@ -3684,7 +3709,20 @@ xal_macho_ext_syms(Bs) ->
                     end
             end,
             xal_dedup_sorted_strs(
-                xal_sort_str_list(xal_macho_collect_ext_syms(Bs, al_at(St, 0), 0, al_at(St, 1), Stroff, Strlim, N, nil)),
+                xal_sort_str_list(
+                    xal_macho_collect_ext_syms(
+                        Bs,
+                        al_at(St, 0),
+                        0,
+                        al_at(St, 1),
+                        Stroff,
+                        Strlim,
+                        N,
+                        #{},
+                        al_wrap((al_wrap((N * 2)) + 65536)),
+                        nil
+                    )
+                ),
                 nil,
                 nil
             )

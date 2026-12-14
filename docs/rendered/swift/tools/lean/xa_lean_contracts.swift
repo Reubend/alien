@@ -1096,17 +1096,19 @@ func xalContractTermCore(_ expr: Any?, _ vt: Any?, _ tsigs: Any?, _ tenv: Any?, 
         let aop = xalTypedArithOp(hd)
         let fxop = xalFxBinIntFn(hd)
         let cop = xalContractCmpPropOp(hd)
+        let fxOk = vt[19] != nil
+        let vt_2 = (fxOk != nil ? vt.filter { $0.key != 19 } : vt)
         let vmap = xalTenvVmap(tenv)
         let sop = xalTenvSop(tenv)
         let smap = xalTenvSmap(tenv)
         let dmap = xalTenvDmap(tenv)
         if aop != nil {
             if (aop == "Int.fdiv" || aop == "Int.fmod") {
-                if (!(len == 2) || !((xalDivDivisorSafeP(nth(1, args), vt, nil)) != nil)) {
+                if (!(len == 2) || !((xalDivDivisorSafeP(nth(1, args), vt_2, nil)) != nil)) {
                     return nil
                 } else {
                     return xalLetOkNil(
-                        (ir(xalIntArgsContract(args, vt, tsigs, tenv, nil, nil)))(),
+                        (ir(xalIntArgsContract(args, vt_2, tsigs, tenv, nil, nil)))(),
                         (xalIntArithKind(ir.0), xalIntArithTerm(aop, ir.0, ir.1))
                     )
                 }
@@ -1119,7 +1121,7 @@ func xalContractTermCore(_ expr: Any?, _ vt: Any?, _ tsigs: Any?, _ tenv: Any?, 
                     return nil
                 }
             } else if len == 1 {
-                let r = xalContractTerm(args.0, vt, tsigs, tenv, "int")
+                let r = xalContractTerm(args.0, vt_2, tsigs, tenv, "int")
                 if (r == nil || !((xalnTagP(r, "int")) != nil || xalUtdIntP(r.0) != nil)) {
                     return nil
                 } else if aop == "-" {
@@ -1129,61 +1131,64 @@ func xalContractTermCore(_ expr: Any?, _ vt: Any?, _ tsigs: Any?, _ tenv: Any?, 
                 }
             } else {
                 return xalLetOkNil(
-                    (ir(xalIntArgsContract(args, vt, tsigs, tenv, nil, nil)))(),
+                    (ir(xalIntArgsContract(args, vt_2, tsigs, tenv, nil, nil)))(),
                     (xalIntArithKind(ir.0), xalIntArithTerm(aop, ir.0, ir.1))
                 )
             }
         } else if fxop != nil {
-            if !((xalFix61ExprListP(args, vt)) != nil) {
+            if (!(fxOk != nil) && !((xalFix61ExprListP(args, vt_2)) != nil)) {
                 return nil
-            } else if (hd == "fx-" && len == 1) {
-                let r = xalContractTerm(args.0, vt, tsigs, tenv, "int")
-                if (r == nil || !((xalnTagP(r, "int")) != nil)) {
-                    return nil
-                } else {
-                    return ("int", "(aFxSubInt 0 " + r.1 + ")")
-                }
-            } else if ((hd == "fx+" || hd == "fx*") && len == 1) {
-                let r = xalContractTerm(args.0, vt, tsigs, tenv, "int")
-                if (r == nil || !((xalnTagP(r, "int")) != nil)) {
-                    return nil
-                } else {
-                    return ("int", "(aFxWrap " + r.1 + ")")
-                }
-            } else if xalFxDivOpP(hd) != nil {
-                if (!(len == 2) || !((xalDivDivisorSafeP(nth(1, args), vt, true)) != nil)) {
-                    return nil
-                } else {
+            } else {
+                let vtFx = vt_2.merging([19: true]) { _, new in new }
+                if (hd == "fx-" && len == 1) {
+                    let r = xalContractTerm(args.0, vtFx, tsigs, tenv, "int")
+                    if (r == nil || !((xalnTagP(r, "int")) != nil)) {
+                        return nil
+                    } else {
+                        return ("int", "(aFxSubInt 0 " + r.1 + ")")
+                    }
+                } else if ((hd == "fx+" || hd == "fx*") && len == 1) {
+                    let r = xalContractTerm(args.0, vtFx, tsigs, tenv, "int")
+                    if (r == nil || !((xalnTagP(r, "int")) != nil)) {
+                        return nil
+                    } else {
+                        return ("int", "(aFxWrap " + r.1 + ")")
+                    }
+                } else if xalFxDivOpP(hd) != nil {
+                    if (!(len == 2) || !((xalDivDivisorSafeP(nth(1, args), vt_2, true)) != nil)) {
+                        return nil
+                    } else {
+                        return xalLetOkNil(
+                            (rs(xalContractTermList(args, vtFx, tsigs, tenv, "int", nil)))(),
+                            ("int", xalFoldLeft(fxop, rs.1, rs.0))
+                        )
+                    }
+                } else if (xalIntBinOnlyOpP(hd) != nil ? len == 2 : len >= 2) {
                     return xalLetOkNil(
-                        (rs(xalContractTermList(args, vt, tsigs, tenv, "int", nil)))(),
+                        (rs(xalContractTermList(args, vtFx, tsigs, tenv, "int", nil)))(),
                         ("int", xalFoldLeft(fxop, rs.1, rs.0))
                     )
+                } else {
+                    return nil
                 }
-            } else if (xalIntBinOnlyOpP(hd) != nil ? len == 2 : len >= 2) {
-                return xalLetOkNil(
-                    (rs(xalContractTermList(args, vt, tsigs, tenv, "int", nil)))(),
-                    ("int", xalFoldLeft(fxop, rs.1, rs.0))
-                )
-            } else {
-                return nil
             }
         } else if cop != nil {
-            let p = xalContractProp(expr, vt, tsigs, tenv)
+            let p = xalContractProp(expr, vt_2, tsigs, tenv)
             if p == nil {
                 return nil
             } else {
                 return ("bool", "(decide (" + p + "))")
             }
         } else if (hd == "and" || hd == "or" || hd == "not") {
-            let p = xalContractProp(expr, vt, tsigs, tenv)
-            let ko = (hd == "not" ? (true, ["bool"]) : xalContractBoolOperands(args, vt, tsigs, tenv, nil))
+            let p = xalContractProp(expr, vt_2, tsigs, tenv)
+            let ko = (hd == "not" ? (true, ["bool"]) : xalContractBoolOperands(args, vt_2, tsigs, tenv, nil))
             if (p == nil || ko.0 == nil) {
                 return nil
             } else {
                 return ((hd == "not" ? "bool" : xalAndorKind(hd, ko.1)), "(decide (" + p + "))")
             }
         } else {
-            return xalContractTermI64Vectors(hd, args, len, vt, tsigs, tenv, expectedK, vmap, sop, smap, dmap)
+            return xalContractTermI64Vectors(hd, args, len, vt_2, tsigs, tenv, expectedK, vmap, sop, smap, dmap)
         }
     }
 }

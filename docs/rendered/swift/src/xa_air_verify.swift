@@ -916,7 +916,7 @@ func xaAirVLastArg(_ args: Any?) -> Any? {
 func xaAirVAnyPtrDstP(_ dsts: Any?) -> Any? {
     if dsts == nil {
         return nil
-    } else if (xaAirVTypeIsP(xaAirVDstType(dsts.0), "ptr")) != nil {
+    } else if (xaAirVTypeIsP(xaAirVParamType(dsts.0), "ptr")) != nil {
         return true
     } else {
         return xaAirVAnyPtrDstP(dsts.1)
@@ -975,7 +975,7 @@ func xaAirVCheckTcOp(_ opstr: Any?, _ args: Any?, _ dsts: Any?, _ valtbl: Any?, 
                 opstr == "l.tc.load" &&
                 nrem == 1 &&
                 pairp(dsts) &&
-                (xaAirVTypeIsP(xaAirVDstType(dsts.0), "i64")) != nil)
+                (xaAirVTypeIsP(xaAirVParamType(dsts.0), "i64")) != nil)
             let ep = ({
                 if (privP == nil && xaAirTcSlotPublicP(sname) == nil && readSandboxP == nil) {
                     return xaAirVPushErr(
@@ -993,7 +993,7 @@ func xaAirVCheckTcOp(_ opstr: Any?, _ args: Any?, _ dsts: Any?, _ valtbl: Any?, 
                 let e1 = (xaListLen(dsts) == 1 ? ep : xaAirVPushErr(ep, fnName, blkName, src, "l.tc.load must have 1 dst"))
                 let e2 = ({
                     if pairp(dsts) {
-                        let dty = xaAirVDstType(dsts.0)
+                        let dty = xaAirVParamType(dsts.0)
                         let ea = ((!((xaAirVTypeIsP(dty, "ptr")) != nil) && (mty == nil || (xaAirTypeEqP(dty, mty)) != nil)) ? e1 : xaAirVPushErr(e1, fnName, blkName, src, "l.tc.load dst type mismatches imm-type"))
                         if (scannedP != nil && (xaAirVTypeIsP(dty, "val")) == nil) {
                             return xaAirVPushErr(ea, fnName, blkName, src, "GC-scanned TC slot " + sname + " requires val dst")
@@ -1461,7 +1461,7 @@ func xaAirVCheckCallSigRets(_ dsts: Any?, _ frets: Any?, _ idx: Any?, _ cname: A
             xaCat4(opstr, " to ", cname, " return arity mismatch")
         )
     } else {
-        let dty = xaAirVDstType(dsts.0)
+        let dty = xaAirVParamType(dsts.0)
         let rty = frets.0
         let e1 = ({
             if (dty != nil && rty != nil && (xaAirTypeEqP(dty, rty)) != nil) {
@@ -1668,7 +1668,7 @@ func xaAirVCheckInstTypingMem(_ inst: Any?, _ valtbl: Any?, _ blocks: Any?, _ da
     let dsts = xaAirInstDsts(inst)
     let src = xaAirInstSrc(inst)
     let ndsts = xaListLen(dsts)
-    let d0ty = (pairp(dsts) ? xaAirVDstType(dsts.0) : nil)
+    let d0ty = (pairp(dsts) ? xaAirVParamType(dsts.0) : nil)
     if (opstr == "l.load" ||
         opstr == "l.load.imm" ||
         opstr == "l.load.vol" ||
@@ -1853,7 +1853,7 @@ func xaAirVCheckInstTypingConv(_ inst: Any?, _ valtbl: Any?, _ blocks: Any?, _ d
     let dsts = xaAirInstDsts(inst)
     let src = xaAirInstSrc(inst)
     let ndsts = xaListLen(dsts)
-    let d0ty = (pairp(dsts) ? xaAirVDstType(dsts.0) : nil)
+    let d0ty = (pairp(dsts) ? xaAirVParamType(dsts.0) : nil)
     if opstr == "l.bitcast" {
         let hasTy = (pairp(args) && xaAirVOpTag(args.0) == "imm-type")
         let mty = (hasTy != nil ? xaAirVOpArg1(args.0) : nil)
@@ -1993,8 +1993,8 @@ func xaAirVCheckInstTypingConv(_ inst: Any?, _ valtbl: Any?, _ blocks: Any?, _ d
         opstr == "l.sub.c") {
         let e1 = ({
             if (ndsts == 2 &&
-                (xaAirVTypeIsP(xaAirVDstType(nth(0, dsts)), "i64")) != nil &&
-                (xaAirVTypeIsP(xaAirVDstType(nth(1, dsts)), "b1")) != nil) {
+                (xaAirVTypeIsP(xaAirVParamType(nth(0, dsts)), "i64")) != nil &&
+                (xaAirVTypeIsP(xaAirVParamType(nth(1, dsts)), "b1")) != nil) {
                 return errs
             } else {
                 return xaAirVPushErr(errs, fnName, blkName, src, opstr + " must have dsts (i64 b1)")
@@ -2048,7 +2048,7 @@ func xaAirVCheckInstTypingCmp(_ inst: Any?, _ valtbl: Any?, _ blocks: Any?, _ da
     let dsts = xaAirInstDsts(inst)
     let src = xaAirInstSrc(inst)
     let ndsts = xaListLen(dsts)
-    let d0ty = (pairp(dsts) ? xaAirVDstType(dsts.0) : nil)
+    let d0ty = (pairp(dsts) ? xaAirVParamType(dsts.0) : nil)
     if (opstr == "l.eq" ||
         opstr == "l.ne" ||
         opstr == "l.lt" ||
@@ -2210,7 +2210,7 @@ func xaAirVCheckInstTypingH(_ inst: Any?, _ valtbl: Any?, _ blocks: Any?, _ data
     let dsts = xaAirInstDsts(inst)
     let src = xaAirInstSrc(inst)
     let ndsts = xaListLen(dsts)
-    let d0ty = (pairp(dsts) ? xaAirVDstType(dsts.0) : nil)
+    let d0ty = (pairp(dsts) ? xaAirVParamType(dsts.0) : nil)
     if opstr == "h.refine" {
         let a0 = (pairp(args) ? nth(0, args) : nil)
         let a1 = ((pairp(args) && pairp(args.1)) ? nth(1, args) : nil)
@@ -2351,7 +2351,7 @@ func xaAirVCheckInstTypingVecA(_ inst: Any?, _ valtbl: Any?, _ blocks: Any?, _ d
     let dsts = xaAirInstDsts(inst)
     let src = xaAirInstSrc(inst)
     let ndsts = xaListLen(dsts)
-    let d0ty = (pairp(dsts) ? xaAirVDstType(dsts.0) : nil)
+    let d0ty = (pairp(dsts) ? xaAirVParamType(dsts.0) : nil)
     if opstr == "v.load" {
         let hasTy = (pairp(args) && xaAirVOpTag(args.0) == "imm-type")
         let mty = (hasTy != nil ? xaAirVOpArg1(args.0) : nil)
@@ -2472,7 +2472,7 @@ func xaAirVCheckInstTypingVecB(_ inst: Any?, _ valtbl: Any?, _ blocks: Any?, _ d
     let dsts = xaAirInstDsts(inst)
     let src = xaAirInstSrc(inst)
     let ndsts = xaListLen(dsts)
-    let d0ty = (pairp(dsts) ? xaAirVDstType(dsts.0) : nil)
+    let d0ty = (pairp(dsts) ? xaAirVParamType(dsts.0) : nil)
     if opstr == "v.extract" {
         let hasTy = (pairp(args) && xaAirVOpTag(args.0) == "imm-type")
         let mty = (hasTy != nil ? xaAirVOpArg1(args.0) : nil)
@@ -2593,7 +2593,7 @@ func xaAirVCheckInstTypingMisc(_ inst: Any?, _ valtbl: Any?, _ blocks: Any?, _ d
     let dsts = xaAirInstDsts(inst)
     let src = xaAirInstSrc(inst)
     let ndsts = xaListLen(dsts)
-    let d0ty = (pairp(dsts) ? xaAirVDstType(dsts.0) : nil)
+    let d0ty = (pairp(dsts) ? xaAirVParamType(dsts.0) : nil)
     if opstr == "l.clo.self" {
         if (ndsts == 1 && (xaAirVTypeIsP(d0ty, "val")) != nil) {
             return errs
@@ -2701,7 +2701,7 @@ func xaAirVCheckInstTypingSys(_ inst: Any?, _ valtbl: Any?, _ blocks: Any?, _ da
     let dsts = xaAirInstDsts(inst)
     let src = xaAirInstSrc(inst)
     let ndsts = xaListLen(dsts)
-    let d0ty = (pairp(dsts) ? xaAirVDstType(dsts.0) : nil)
+    let d0ty = (pairp(dsts) ? xaAirVParamType(dsts.0) : nil)
     if opstr == "l.sys" {
         let a0 = (pairp(args) ? nth(0, args) : nil)
         let e1 = ((ndsts == 1 && (xaAirVTypeIsP(d0ty, "i64")) != nil) ? errs : xaAirVPushErr(errs, fnName, blkName, src, "l.sys must produce 1 i64 dst"))
@@ -2808,7 +2808,7 @@ func xaAirVCheckInstTypingSys(_ inst: Any?, _ valtbl: Any?, _ blocks: Any?, _ da
 func xaAirVUniformDstsP(_ dsts: Any?, _ ty: Any?) -> Any? {
     if dsts == nil {
         return true
-    } else if (xaAirVTypeIsP(xaAirVDstType(dsts.0), ty)) != nil {
+    } else if (xaAirVTypeIsP(xaAirVParamType(dsts.0), ty)) != nil {
         return xaAirVUniformDstsP(dsts.1, ty)
     } else {
         return nil
@@ -2982,7 +2982,7 @@ func xaAirVExtraTypingP(_ op: Any?, _ args: Any?, _ dsts: Any?, _ valtbl: Any?, 
             pairp(dsts) &&
             dsts.1 == nil &&
             ({
-                let ty = xaAirVDstType(dsts.0)
+                let ty = xaAirVParamType(dsts.0)
                 return ((xaAirVTypeIsP(ty, "b1")) != nil || xaAirVRawIntTypeP(ty) != nil)
             }()) != nil)
     } else {
@@ -3127,7 +3127,7 @@ func xaAirVCheckExtCall(_ args: Any?, _ dsts: Any?, _ valtbl: Any?, _ fnName: An
         if (pairp(dsts) && pairp(dsts.1)) {
             return xaAirVPushErr(e1, fnName, blkName, src, opstr + " supports at most 1 return value")
         } else if pairp(dsts) {
-            let rty = xaAirVDstType(dsts.0)
+            let rty = xaAirVParamType(dsts.0)
             if ((xaAirVTypeIsP(rty, "i64")) != nil ||
                 (xaAirVTypeIsP(rty, "ptr")) != nil ||
                 (xaAirVTypeIsP(rty, "f64")) != nil ||
@@ -3266,7 +3266,7 @@ func xaAirVRegCheckDsts(_ dsts: Any?, _ b: Any?, _ i: Any?, _ valtbl: Any?, _ se
     } else {
         let d = dsts.0
         let nm = xaAirVDstName(d)
-        let ty = xaAirVDstType(d)
+        let ty = xaAirVParamType(d)
         let e0 = (!((xaSbHasP(nm, seenDefs)) != nil) ? errs : xaAirVPushErr(errs, fnName, blkName, src, "Duplicate SSA definition of " + String(nm)))
         let ns = (!((xaSbHasP(nm, seenDefs)) != nil) ? xaSbPut(nm, [ty, b, i], seenDefs) : seenDefs)
         let e1 = ({

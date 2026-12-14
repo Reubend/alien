@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 73 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 72 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1791,7 +1791,7 @@ def xa_gtyp_tail_lambda_p(stk):
     else:
         e = head(stk)
         rem = tail(stk)
-        if (pairp(e) and symbolp(head(e)) and al_truthy(xa_proper_list_p(e))):
+        if (pairp(e) and symbolp(head(e)) and al_truthy(xa_asm_proper_list_p(e))):
             hn = str(head(e))
             args = tail(e)
             if al_equal(hn, "lambda"):
@@ -1800,31 +1800,24 @@ def xa_gtyp_tail_lambda_p(stk):
                 return xa_gtyp_tail_lambda_p((xa_rev_prepend(tail(args), rem) if pairp(args) else rem))
             elif (al_equal(hn, "progn") or al_equal(hn, "let") or al_equal(hn, "let*")):
                 body = (args if al_equal(hn, "progn") else (tail(args) if pairp(args) else None))
-                return xa_gtyp_tail_lambda_p((cons(xa_gtyp_last_elt(body), rem) if pairp(body) else rem))
+                return xa_gtyp_tail_lambda_p((cons(xa_word_ziv_last(body), rem) if pairp(body) else rem))
             elif (al_equal(hn, "cond") or al_equal(hn, "case")):
                 return xa_gtyp_tail_lambda_p(xa_gtyp_push_clause_tails(((tail(args) if pairp(args) else None) if al_equal(hn, "case") else args), rem))
             elif al_equal(hn, "or"):
                 return xa_gtyp_tail_lambda_p(xa_rev_prepend(args, rem))
             elif al_equal(hn, "and"):
-                return xa_gtyp_tail_lambda_p((cons(xa_gtyp_last_elt(args), rem) if pairp(args) else rem))
+                return xa_gtyp_tail_lambda_p((cons(xa_word_ziv_last(args), rem) if pairp(args) else rem))
             else:
                 return xa_gtyp_tail_lambda_p(rem)
         else:
             return xa_gtyp_tail_lambda_p(rem)
 
-# Returns the last element of a non-empty proper list.
-def xa_gtyp_last_elt(xs):
-    if (tail(xs) is None):
-        return head(xs)
-    else:
-        return xa_gtyp_last_elt(tail(xs))
-
 # Pushes the final body expression of every well-formed `cond`/`case` clause onto worklist `rem`.
 def xa_gtyp_push_clause_tails(cls, rem):
     if (pairp(cls) is None):
         return rem
-    elif (pairp(head(cls)) and al_truthy(xa_proper_list_p(head(cls))) and pairp(tail(head(cls)))):
-        return xa_gtyp_push_clause_tails(tail(cls), cons(xa_gtyp_last_elt(tail(head(cls))), rem))
+    elif (pairp(head(cls)) and al_truthy(xa_asm_proper_list_p(head(cls))) and pairp(tail(head(cls)))):
+        return xa_gtyp_push_clause_tails(tail(cls), cons(xa_word_ziv_last(tail(head(cls))), rem))
     else:
         return xa_gtyp_push_clause_tails(tail(cls), rem)
 

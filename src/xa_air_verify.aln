@@ -470,7 +470,7 @@
 (def xa-air-v-any-ptr-dst-p (dsts)
   (cond
     ((null dsts) nil)
-    ((xa-air-v-type-is-p (xa-air-v-dst-type (car dsts)) "ptr") t)
+    ((xa-air-v-type-is-p (xa-air-v-param-type (car dsts)) "ptr") t)
     (t (xa-air-v-any-ptr-dst-p (cdr dsts)))))
 
 ;; Rejects a raw `ptr` moved through memory (a `(type ptr)` access, a ptr loaded into a dst, or a ptr operand stored)
@@ -505,7 +505,7 @@
                (qwords (xa-air-tc-slot-qwords sname))
                (nrem (xa-list-len rem))
                (read-sandbox-p (and (equal sname "sandbox") (equal opstr "l.tc.load") (fx= nrem 1)
-                                    (pairp dsts) (xa-air-v-type-is-p (xa-air-v-dst-type (car dsts)) "i64")))
+                                    (pairp dsts) (xa-air-v-type-is-p (xa-air-v-param-type (car dsts)) "i64")))
                (ep (if (and (null priv-p) (null (xa-air-tc-slot-public-p sname)) (null read-sandbox-p))
                      (xa-air-v-push-err errs fn-name blk-name src
                        (cat "l.tc.load/store on privileged TC slot requires privileged module: " sname))
@@ -515,7 +515,7 @@
                          ep
                          (xa-air-v-push-err ep fn-name blk-name src "l.tc.load must have 1 dst")))
                    (e2 (if (pairp dsts)
-                         (let* ((dty (xa-air-v-dst-type (car dsts)))
+                         (let* ((dty (xa-air-v-param-type (car dsts)))
                                 (ea (if (and (not (xa-air-v-type-is-p dty "ptr")) (or (null mty) (xa-air-type-eq-p dty mty)))
                                       e1
                                       (xa-air-v-push-err e1 fn-name blk-name src "l.tc.load dst type mismatches imm-type"))))
@@ -763,7 +763,7 @@
      (xa-air-v-push-err errs fn-name blk-name src
        (xa-cat4 opstr " to " cname " return arity mismatch")))
     (t
-     (let* ((dty (xa-air-v-dst-type (car dsts)))
+     (let* ((dty (xa-air-v-param-type (car dsts)))
             (rty (car frets))
             (e1 (if (and (not (null dty)) (not (null rty)) (xa-air-type-eq-p dty rty))
                   errs
@@ -855,7 +855,7 @@
          (dsts (xa-air-inst-dsts inst))
          (src (xa-air-inst-src inst))
          (ndsts (xa-list-len dsts))
-         (d0ty (if (pairp dsts) (xa-air-v-dst-type (car dsts)) nil)))
+         (d0ty (if (pairp dsts) (xa-air-v-param-type (car dsts)) nil)))
     (cond
       ((or (equal opstr "l.load") (equal opstr "l.load.imm") (equal opstr "l.load.vol")
            (equal opstr "l.load.acq") (equal opstr "l.load.sc"))
@@ -1013,7 +1013,7 @@
          (dsts (xa-air-inst-dsts inst))
          (src (xa-air-inst-src inst))
          (ndsts (xa-list-len dsts))
-         (d0ty (if (pairp dsts) (xa-air-v-dst-type (car dsts)) nil)))
+         (d0ty (if (pairp dsts) (xa-air-v-param-type (car dsts)) nil)))
     (cond
       ((equal opstr "l.bitcast")
        (let* ((has-ty (and (pairp args) (eq (xa-air-v-op-tag (car args)) 'imm-type)))
@@ -1104,8 +1104,8 @@
       ((or (equal opstr "l.add.ovf") (equal opstr "l.sub.ovf") (equal opstr "l.mul.ovf")
            (equal opstr "l.add.c") (equal opstr "l.sub.c"))
        (let ((e1 (if (and (fx= ndsts 2)
-                          (xa-air-v-type-is-p (xa-air-v-dst-type (nth 0 dsts)) "i64")
-                          (xa-air-v-type-is-p (xa-air-v-dst-type (nth 1 dsts)) "b1"))
+                          (xa-air-v-type-is-p (xa-air-v-param-type (nth 0 dsts)) "i64")
+                          (xa-air-v-type-is-p (xa-air-v-param-type (nth 1 dsts)) "b1"))
                    errs
                    (xa-air-v-push-err errs fn-name blk-name src (cat opstr " must have dsts (i64 b1)")))))
          (xa-air-v-check-all-args-type args "i64" valtbl fn-name blk-name src opstr e1)))
@@ -1149,7 +1149,7 @@
          (dsts (xa-air-inst-dsts inst))
          (src (xa-air-inst-src inst))
          (ndsts (xa-list-len dsts))
-         (d0ty (if (pairp dsts) (xa-air-v-dst-type (car dsts)) nil)))
+         (d0ty (if (pairp dsts) (xa-air-v-param-type (car dsts)) nil)))
     (cond
       ((or (equal opstr "l.eq") (equal opstr "l.ne") (equal opstr "l.lt") (equal opstr "l.le")
            (equal opstr "l.gt") (equal opstr "l.ge") (equal opstr "l.ult") (equal opstr "l.ule")
@@ -1290,7 +1290,7 @@
          (dsts (xa-air-inst-dsts inst))
          (src (xa-air-inst-src inst))
          (ndsts (xa-list-len dsts))
-         (d0ty (if (pairp dsts) (xa-air-v-dst-type (car dsts)) nil)))
+         (d0ty (if (pairp dsts) (xa-air-v-param-type (car dsts)) nil)))
     (cond
       ((equal opstr "h.refine")
        (let* ((a0 (if (pairp args) (nth 0 args) nil))
@@ -1394,7 +1394,7 @@
          (dsts (xa-air-inst-dsts inst))
          (src (xa-air-inst-src inst))
          (ndsts (xa-list-len dsts))
-         (d0ty (if (pairp dsts) (xa-air-v-dst-type (car dsts)) nil)))
+         (d0ty (if (pairp dsts) (xa-air-v-param-type (car dsts)) nil)))
     (cond
       ((equal opstr "v.load")
        (let* ((has-ty (and (pairp args) (eq (xa-air-v-op-tag (car args)) 'imm-type)))
@@ -1489,7 +1489,7 @@
          (dsts (xa-air-inst-dsts inst))
          (src (xa-air-inst-src inst))
          (ndsts (xa-list-len dsts))
-         (d0ty (if (pairp dsts) (xa-air-v-dst-type (car dsts)) nil)))
+         (d0ty (if (pairp dsts) (xa-air-v-param-type (car dsts)) nil)))
     (cond
       ((equal opstr "v.extract")
        (let* ((has-ty (and (pairp args) (eq (xa-air-v-op-tag (car args)) 'imm-type)))
@@ -1581,7 +1581,7 @@
          (dsts (xa-air-inst-dsts inst))
          (src (xa-air-inst-src inst))
          (ndsts (xa-list-len dsts))
-         (d0ty (if (pairp dsts) (xa-air-v-dst-type (car dsts)) nil)))
+         (d0ty (if (pairp dsts) (xa-air-v-param-type (car dsts)) nil)))
     (cond
       ((equal opstr "l.clo.self")
        (if (and (fx= ndsts 1) (xa-air-v-type-is-p d0ty "val"))
@@ -1665,7 +1665,7 @@
          (dsts (xa-air-inst-dsts inst))
          (src (xa-air-inst-src inst))
          (ndsts (xa-list-len dsts))
-         (d0ty (if (pairp dsts) (xa-air-v-dst-type (car dsts)) nil)))
+         (d0ty (if (pairp dsts) (xa-air-v-param-type (car dsts)) nil)))
     (cond
       ((equal opstr "l.sys")
        (let* ((a0 (if (pairp args) (nth 0 args) nil))
@@ -1743,7 +1743,7 @@
 (def xa-air-v-uniform-dsts-p (dsts ty)
   (cond
     ((null dsts) t)
-    ((xa-air-v-type-is-p (xa-air-v-dst-type (car dsts)) ty)
+    ((xa-air-v-type-is-p (xa-air-v-param-type (car dsts)) ty)
      (xa-air-v-uniform-dsts-p (cdr dsts) ty))
     (t nil)))
 
@@ -1845,7 +1845,7 @@
      (and (null args) (pairp dsts) (null (cdr dsts)) (xa-air-v-uniform-dsts-p dsts "i64")))
     ((equal op "l.cpu.has")
      (and (pairp args) (eq (xa-air-v-op-tag (car args)) 'imm-sym) (pairp dsts) (null (cdr dsts))
-       (let ((ty (xa-air-v-dst-type (car dsts))))
+       (let ((ty (xa-air-v-param-type (car dsts))))
          (or (xa-air-v-type-is-p ty "b1") (xa-air-v-raw-int-type-p ty)))))
     (t nil)))
 
@@ -1934,7 +1934,7 @@
              ((and (pairp dsts) (pairp (cdr dsts)))
               (xa-air-v-push-err e1 fn-name blk-name src (cat opstr " supports at most 1 return value")))
              ((pairp dsts)
-              (let ((rty (xa-air-v-dst-type (car dsts))))
+              (let ((rty (xa-air-v-param-type (car dsts))))
                 (if (or (xa-air-v-type-is-p rty "i64")
                         (xa-air-v-type-is-p rty "ptr")
                         (xa-air-v-type-is-p rty "f64")
@@ -2017,7 +2017,7 @@
     (list seen-defs errs fmask)
     (let* ((d (car dsts))
            (nm (xa-air-v-dst-name d))
-           (ty (xa-air-v-dst-type d))
+           (ty (xa-air-v-param-type d))
            (e0 (if (not (xa-sb-has-p nm seen-defs))
                  errs
                  (xa-air-v-push-err errs fn-name blk-name src

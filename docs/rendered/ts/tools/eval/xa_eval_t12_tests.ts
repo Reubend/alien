@@ -1,10 +1,9 @@
-// [Alien pure view (ts) | 26 fns, 0 structs | 26 effectful]
+// [Alien pure view (ts) | 28 fns, 0 structs | 26 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
 const sym = (s: string): symbol => Symbol.for(s); // an Alien symbol: interned by name, so === / switch compare symbols by name
 const al_truthy = (x: any) => x !== null && x !== undefined && x !== false; // only nil is false (0, "", [] are true)
-const al_bool = (x: any): any => (x ? true : null); // Alien predicates return true or null (nil)
 function al_equal(a: any, b: any): any { // equal: structural (NaN != NaN even in shared containers); returns true or null
   if (a === null || typeof a !== "object") return a === b ? true : null;
   if (b === null || typeof b !== "object") return null;
@@ -27,6 +26,7 @@ function al_len(v: any): any { // len: nil -> 0n, strings are byte strings (UTF-
   if (v === null) return 0n;
   return BigInt(typeof v === "string" ? al_bytes(v).length : (v instanceof Map ? v.size : v.length));
 }
+const al_wrap = (x: any): any => BigInt.asIntN(61, x); // fixnum ops wrap at 61 bits (BigInt operand required)
 
 /**
  * Suite 18: Wave-T12 evaluator surface features. Each part is a separate assertion group so no self-test
@@ -2571,14 +2571,68 @@ export function xaeTestT12T21pc(): unknown {
                                                                                       ? (
                                                                                         al_truthy(xaeT12sSubsetP(["a", "c"], ["c", "b", "a"]))
                                                                                           ? (
-                                                                                            al_bool((!(al_truthy(xaeT12sSubsetP(["a", "d"], ["c", "b", "a"]))))) &&
-                                                                                            (
-                                                                                              al_equal(xaeT12Missing(["a", "b", "c"], ["b"], null), ["a", "c"]) &&
-                                                                                              (
-                                                                                                al_equal(xaePtDedup(["str", 1n, "str", "bool", 1n], null), ["str", 1n, "bool"]) &&
-                                                                                                al_equal(xaeXatUnsanitizeLoop(xaeXatSanitize("m/foo-bar_z"), 0n, al_len(xaeXatSanitize("m/foo-bar_z")), ""), "m/foo-bar_z")
+                                                                                            (!(al_truthy(xaeT12sSubsetP(["a", "d"], ["c", "b", "a"]))))
+                                                                                              ? (
+                                                                                                al_equal(xaeT12Missing(["a", "b", "c"], ["b"], null), ["a", "c"])
+                                                                                                  ? (
+                                                                                                    al_equal(xaePtDedup(["str", 1n, "str", "bool", 1n], null), ["str", 1n, "bool"])
+                                                                                                      ? (
+                                                                                                        al_equal(xaeXatUnsanitizeLoop(xaeXatSanitize("m/foo-bar_z"), 0n, al_len(xaeXatSanitize("m/foo-bar_z")), ""), "m/foo-bar_z")
+                                                                                                          ? (() => {
+                                                                                                            const v600 = xaeT12NestTy("(vec ", 600n, "i64", ")");
+                                                                                                            const l600 = xaeT12NestTy("(list ", 600n, "i64", ")");
+                                                                                                            const p600 = xaeT12NestTy("(pvec ", 600n, "i64", ")");
+                                                                                                            const pr600 = xaeT12NestTy("(pair i64 ", 600n, "i64", ")");
+                                                                                                            return (
+                                                                                                              al_truthy(xaeAssertRun(
+                                                                                                                "t12-deep-vec-type-linear",
+                                                                                                                ("(def f ((x " + v600 + ")) -> i64 0) (f (vec))"),
+                                                                                                                0n,
+                                                                                                                xaeMakeEnv()
+                                                                                                              ))
+                                                                                                                ? (
+                                                                                                                  al_truthy(xaeAssertRun(
+                                                                                                                    "t12-deep-list-type-linear",
+                                                                                                                    ("(def f ((x " + l600 + ")) -> i64 0) (f nil)"),
+                                                                                                                    0n,
+                                                                                                                    xaeMakeEnv()
+                                                                                                                  ))
+                                                                                                                    ? (
+                                                                                                                      al_truthy(xaeAssertRun(
+                                                                                                                        "t12-deep-pvec-type-linear",
+                                                                                                                        ("(def f ((x " + p600 + ")) -> i64 0) (f (pvec-empty))"),
+                                                                                                                        0n,
+                                                                                                                        xaeMakeEnv()
+                                                                                                                      ))
+                                                                                                                        ? (
+                                                                                                                          al_truthy(xaeAssertRun(
+                                                                                                                            "t12-deep-pair-type-linear",
+                                                                                                                            ("(def f ((x " + pr600 + ")) -> i64 0) (f (cons 1 2))"),
+                                                                                                                            0n,
+                                                                                                                            xaeMakeEnv()
+                                                                                                                          ))
+                                                                                                                            ? xaeAssertErrMsg(
+                                                                                                                              "t12-lazy-vec-disp-err",
+                                                                                                                              "(def g ((x (vec (vec i64) 2))) -> i64 (len x)) (def f ((y (vec (vec i64)))) -> i64 (g y)) 0",
+                                                                                                                              "argument to g expected (vec (vec i64) 2), got (vec (vec i64))",
+                                                                                                                              xaeMakeEnv()
+                                                                                                                            )
+                                                                                                                            : null
+                                                                                                                        )
+                                                                                                                        : null
+                                                                                                                    )
+                                                                                                                    : null
+                                                                                                                )
+                                                                                                                : null
+                                                                                                            );
+                                                                                                          })()
+                                                                                                          : null
+                                                                                                      )
+                                                                                                      : null
+                                                                                                  )
+                                                                                                  : null
                                                                                               )
-                                                                                            )
+                                                                                              : null
                                                                                           )
                                                                                           : null
                                                                                       )
@@ -2624,5 +2678,21 @@ export function xaeTestT12T21pc(): unknown {
       )
       : null
   );
+}
+
+/** Build a D-deep nested type expression string `pfx...pfx + leaf + sfx...sfx` in O(D) for regression tests. */
+// local
+function xaeT12NestTy(pfx: string, d: bigint, leaf: string, sfx: string): string {
+  return xaeT12NestTyLoop(pfx, d, leaf, sfx, null, null);
+}
+
+/** Tail-recursive chunk accumulator for `xae-t12-nest-ty`. */
+// local
+function xaeT12NestTyLoop(pfx: string, d: bigint, leaf: string, sfx: string, pfxs: readonly string[], sfxs: readonly string[]): string {
+  if ((d <= 0n)) {
+    return bytesConcat(xaeRevAppend(pfxs, cons(leaf, sfxs)));
+  } else {
+    return xaeT12NestTyLoop(pfx, al_wrap((d - 1n)), leaf, sfx, cons(pfx, pfxs), cons(sfx, sfxs));
+  }
 }
 

@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 115 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 112 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -153,7 +153,7 @@ export function xaTratParseDecls(es: unknown, disp: unknown, tlow: unknown, tps:
   } else {
     const e = head(es);
     const _sh = (
-      (al_truthy(xaProperListP(e)) &&
+      (al_truthy(xaAsmProperListP(e)) &&
         pairp(tail(e)) &&
         symbolp(nth(1n, e)) &&
         (!(nth(1n, e) === null)) &&
@@ -181,7 +181,7 @@ export function xaTratBareEnv(assocs: unknown, tps: unknown, binds: unknown, acc
     const a = head(assocs);
     const rep = (
       (binds === null)
-        ? cons(stringToSymbol(nth(1n, a)), xaTrSyms(tps, null))
+        ? cons(stringToSymbol(nth(1n, a)), xaMacStrsToSyms(tps, null))
         : xaTratBindOf(head(a), binds)
     );
     return xaTratBareEnv(tail(assocs), tps, binds, ((rep === null) ? acc : xaAvlPut(head(a), rep, acc)));
@@ -230,7 +230,7 @@ export function xaTratBareList(xs: unknown, env: unknown, acc: unknown): unknown
   if ((xs === null)) {
     return reverse(acc);
   } else if ((pairp(xs) === null)) {
-    return xaTrRevOnto(acc, xaTratBareTy1(xs, env));
+    return xaObjWasmBs(acc, xaTratBareTy1(xs, env));
   } else {
     return xaTratBareList(tail(xs), env, cons(xaTratBareTy1(head(xs), env), acc));
   }
@@ -266,7 +266,11 @@ export function xaTratBareMsLoop(ms: unknown, env: unknown, acc: unknown): unkno
 
 /** Rewrites one method entry: `(def m params -> R body ...)` (default or impl method) or `(m params -> R ...)`. */
 export function xaTratBareEntry(m: unknown, env: unknown): unknown {
-  if (((pairp(m) ? (al_truthy(xaProperListP(m)) ? (symbolp(head(m)) && pairp(tail(m))) : null) : null) === null)) {
+  if (((
+    pairp(m)
+      ? (al_truthy(xaAsmProperListP(m)) ? (symbolp(head(m)) && pairp(tail(m))) : null)
+      : null
+  ) === null)) {
     return m;
   } else if ((al_truthy(xaStrIn(xaTrBaseName(stringDowncase(al_str(head(m)))), "def", "defun")) &&
     pairp(tail(tail(m))))) {
@@ -283,7 +287,7 @@ export function xaTratBareEntry(m: unknown, env: unknown): unknown {
 export function xaTratBareSig(xs: unknown, env: unknown, body: unknown): unknown {
   const ps = head(xs);
   const nps = (
-    al_truthy(xaProperListP(ps))
+    al_truthy(xaAsmProperListP(ps))
       ? xaTrDmBinders(ps, null, xaAvlPut(" ?bare", env, null), null)
       : ps
   );
@@ -332,7 +336,7 @@ export function xaTratParseBindings(es: unknown, trec: unknown, tdisp: unknown, 
   } else {
     const e = head(es);
     const _sh = (
-      (al_truthy(xaProperListP(e)) &&
+      (al_truthy(xaAsmProperListP(e)) &&
         al_equal(xaListLen(e), 3n) &&
         symbolp(nth(1n, e)) &&
         (!(nth(1n, e) === null)))
@@ -401,7 +405,7 @@ export function xaTratChkBindLoop(stk: unknown, whole: unknown, adisp: unknown, 
       return xaTratChkBindLoop(rem, whole, adisp, ivs, ctx);
     } else if (((
       pairp(x)
-        ? (al_truthy(xaProperListP(x)) ? (symbolp(head(x)) && al_bool((!(head(x) === null)))) : null)
+        ? (al_truthy(xaAsmProperListP(x)) ? (symbolp(head(x)) && al_bool((!(head(x) === null)))) : null)
         : null
     ) === null)) {
       return xaTratUndeclared(whole, formatSexp(x));
@@ -433,7 +437,7 @@ export function xaTratBindKids(x: unknown, whole: unknown, adisp: unknown, ivs: 
     } else {
       return null;
     }
-  } else if ((al_equal(h, "fn") && pairp(tail(x)) && al_truthy(xaProperListP(nth(1n, x))))) {
+  } else if ((al_equal(h, "fn") && pairp(tail(x)) && al_truthy(xaAsmProperListP(nth(1n, x))))) {
     return xaAppendFast(nth(1n, x), xaTratFnTail(tail(tail(x))));
   } else if (al_truthy(xaTratRefinedAliasP(h, ctx))) {
     throw new Error(("Type error: associated type " + (adisp + (" cannot be bound to the refined alias " + (al_str(head(x)) + "; bind its base type")))));
@@ -472,16 +476,7 @@ export function xaTratBindDynKids(spec: unknown, whole: unknown, adisp: unknown,
       ? (() => { throw new Error(("Type error: unknown trait " + (tlow + " in a dyn type"))); })()
       : true
   );
-  return xaTratDynEffKids(nth(1n, p), xaTratDynValKids(nth(2n, p), null));
-}
-
-/** Collects the value types of `(name . type)` associated-type bindings inside a `(dyn ...)` spec. */
-export function xaTratDynValKids(bs: unknown, acc: unknown): unknown {
-  if ((bs === null)) {
-    return acc;
-  } else {
-    return xaTratDynValKids(tail(bs), cons(tail(head(bs)), acc));
-  }
+  return xaTratDynEffKids(nth(1n, p), xaAirRaLivEcSrcs(nth(2n, p), null));
 }
 
 /** Flattens `(dyn ...)` effect arguments (bare `!cap` or `(!cap1 !cap2)`) onto `acc` for symbol validation. */
@@ -504,7 +499,7 @@ export function xaTratFnTail(xs: unknown): unknown {
     return null;
   } else if ((pairp(tail(xs)) &&
     pairp(nth(1n, xs)) &&
-    al_truthy(xaProperListP(nth(1n, xs))) &&
+    al_truthy(xaAsmProperListP(nth(1n, xs))) &&
     symbolp(head(nth(1n, xs))) &&
     al_truthy(xaSymBangP(head(nth(1n, xs)))))) {
     return cons(head(xs), xaAppendFast(nth(1n, xs), tail(tail(xs))));
@@ -556,7 +551,7 @@ export function xaTratNoteAlias(f: unknown, disp: unknown, ctx: unknown): unknow
   const ref = (
     pairp(b)
       ? (
-        al_truthy(xaProperListP(b))
+        al_truthy(xaAsmProperListP(b))
           ? (al_equal(xaListLen(b), 3n) && (symbolp(nth(1n, b)) && pairp(nth(2n, b))))
           : null
       )
@@ -628,7 +623,7 @@ export function xaTratNormList(xs: unknown, ctx: unknown, self: unknown, bud: un
   if ((xs === null)) {
     return cons(reverse(acc), bud);
   } else if ((pairp(xs) === null)) {
-    return cons(xaTrRevOnto(acc, xs), bud);
+    return cons(xaObjWasmBs(acc, xs), bud);
   } else {
     const r = xaTratNorm1(head(xs), ctx, self, bud, path);
     return xaTratNormList(tail(xs), ctx, self, tail(r), path, cons(head(r), acc));
@@ -779,7 +774,7 @@ export function xaTratSkolemList(xs: unknown, tps: unknown, ctx: unknown, acc: u
   if ((xs === null)) {
     return reverse(acc);
   } else if ((pairp(xs) === null)) {
-    return xaTrRevOnto(acc, xs);
+    return xaObjWasmBs(acc, xs);
   } else {
     return xaTratSkolemList(tail(xs), tps, ctx, cons(xaTratSkolemize1(head(xs), tps, ctx), acc));
   }
@@ -877,19 +872,10 @@ export function xaTratAddSkolems1(projs: unknown, tps: unknown, ctx: unknown, hs
   const fixed = (al_truthy(eh) ? xaTratEqLookup(xaTrTyKey(p), tail(eh)) : null);
   const nm = xaTratSkolemName(p);
   const bs = xaTratAssocBounds(stringDowncase(al_str(head(p))), ctx);
-  if ((al_truthy(fixed) || al_truthy(xaStrInListP(nm, xaTratSymNames(hs, null))))) {
+  if ((al_truthy(fixed) || al_truthy(xaStrInListP(nm, xaFevSymNames(hs, null))))) {
     return xaTratAddSkolems(tail(projs), tps, ctx, hs);
   } else {
     return xaTratAddSkolems(tail(projs), xaAvlPut(nm, bs, tps), ctx, cons(stringToSymbol(nm), hs));
-  }
-}
-
-/** Lowercase names of a symbol list. */
-export function xaTratSymNames(xs: unknown, acc: unknown): unknown {
-  if ((xs === null)) {
-    return reverse(acc);
-  } else {
-    return xaTratSymNames(tail(xs), cons(stringDowncase(al_str(head(xs))), acc));
   }
 }
 
@@ -956,7 +942,7 @@ export function xaTratTyHasRefP(stk: unknown, tps: unknown, tnames: unknown, ctx
       }
     } else if (((
       pairp(x)
-        ? (al_truthy(xaProperListP(x)) ? (symbolp(head(x)) && al_bool((!(head(x) === null)))) : null)
+        ? (al_truthy(xaAsmProperListP(x)) ? (symbolp(head(x)) && al_bool((!(head(x) === null)))) : null)
         : null
     ) === null)) {
       return xaTratTyHasRefP(rem, tps, tnames, ctx);
@@ -971,7 +957,7 @@ export function xaTratTyHasRefP(stk: unknown, tps: unknown, tnames: unknown, ctx
         return true;
       } else if (al_truthy(xaRecTypeP(x))) {
         return xaTratTyHasRefP(xaTratRecRefKids(tail(x), rem), tps, tnames, ctx);
-      } else if ((al_equal(h, "fn") && pairp(tail(x)) && al_truthy(xaProperListP(nth(1n, x))))) {
+      } else if ((al_equal(h, "fn") && pairp(tail(x)) && al_truthy(xaAsmProperListP(nth(1n, x))))) {
         return xaTratTyHasRefP(xaAppendFast(nth(1n, x), xaAppendFast(xaTratFnTail(tail(tail(x))), rem)), tps, tnames, ctx);
       } else {
         return xaTratTyHasRefP(xaAppendFast(tail(x), rem), tps, tnames, ctx);
@@ -992,7 +978,7 @@ export function xaTratRefCollect(forms: unknown, acc: unknown, ctx: unknown): un
     if ((pairp(f) &&
       symbolp(head(f)) &&
       al_equal(stringDowncase(al_str(head(f))), "type") &&
-      al_truthy(xaProperListP(f)) &&
+      al_truthy(xaAsmProperListP(f)) &&
       al_equal(xaListLen(f), 3n))) {
       const disp = xaTrHdrDisp(nth(1n, f));
       if ((disp === null)) {
@@ -1004,7 +990,7 @@ export function xaTratRefCollect(forms: unknown, acc: unknown, ctx: unknown): un
     } else if ((pairp(f) &&
       symbolp(head(f)) &&
       al_equal(stringDowncase(al_str(head(f))), "__xa_type_meta") &&
-      al_truthy(xaProperListP(f)) &&
+      al_truthy(xaAsmProperListP(f)) &&
       (xaListLen(f) >= 5n) &&
       stringp(nth(1n, f)))) {
       const low = stringDowncase(nth(1n, f));
@@ -1239,7 +1225,7 @@ export function xaTratIfaceStrip(defs: unknown, atset: unknown, acc: unknown): u
 export function xaTratStripDef(f: unknown, atset: unknown): unknown {
   if (((
     pairp(f)
-      ? (pairp(tail(f)) ? (pairp(tail(tail(f))) ? xaProperListP(nth(2n, f)) : null) : null)
+      ? (pairp(tail(f)) ? (pairp(tail(tail(f))) ? xaAsmProperListP(nth(2n, f)) : null) : null)
       : null
   ) === null)) {
     return f;
@@ -1272,19 +1258,6 @@ export function xaTratStripParams(ps: unknown, atset: unknown, acc: unknown): un
   }
 }
 
-/** Tests whether a list is a proper list of non-empty strings. */
-export function xaTrmpStrsP(xs: unknown): unknown {
-  if ((xs === null)) {
-    return true;
-  } else if ((pairp(xs) === null)) {
-    return null;
-  } else if (al_truthy(xaTrMetaStrP(head(xs)))) {
-    return xaTrmpStrsP(tail(xs));
-  } else {
-    return null;
-  }
-}
-
 /** Validates the method tuples of a meta2 trait record. */
 export function xaTrmpValidMethods2P(ms: unknown): unknown {
   if ((ms === null)) {
@@ -1292,7 +1265,7 @@ export function xaTrmpValidMethods2P(ms: unknown): unknown {
   } else if ((pairp(ms) === null)) {
     return null;
   } else if ((pairp(head(ms)) &&
-    al_truthy(xaProperListP(head(ms))) &&
+    al_truthy(xaAsmProperListP(head(ms))) &&
     al_equal(xaListLen(head(ms)), 5n) &&
     al_truthy(xaTrMetaStrP(nth(0n, head(ms)))) &&
     al_truthy(xaTrValidParamsP(nth(1n, head(ms)))) &&
@@ -1312,7 +1285,7 @@ export function xaTrmpValidSmapsP(sm: unknown, n: unknown): unknown {
   } else if ((pairp(sm) === null)) {
     return null;
   } else if ((pairp(head(sm)) &&
-    al_truthy(xaProperListP(head(sm))) &&
+    al_truthy(xaAsmProperListP(head(sm))) &&
     al_truthy(xaTrMetaStrP(head(head(sm)))) &&
     pairp(tail(head(sm))) &&
     al_truthy(xaTrmpIdxsP(tail(head(sm)), n)))) {
@@ -1340,10 +1313,10 @@ export function xaTrmpValidAssocsP(as: unknown): unknown {
   } else if ((pairp(as) === null)) {
     return null;
   } else if ((pairp(head(as)) &&
-    al_truthy(xaProperListP(head(as))) &&
+    al_truthy(xaAsmProperListP(head(as))) &&
     al_equal(xaListLen(head(as)), 2n) &&
     al_truthy(xaTrMetaStrP(head(head(as)))) &&
-    al_truthy(xaTrmpStrsP(nth(1n, head(as)))))) {
+    al_truthy(xaTrValidEffsP(nth(1n, head(as)))))) {
     return xaTrmpValidAssocsP(tail(as));
   } else {
     return null;
@@ -1353,7 +1326,7 @@ export function xaTrmpValidAssocsP(as: unknown): unknown {
 /** Validates a `__xa_trait_meta2` record (mirrored by `xal-xif-valid-meta2-p` in the linker). */
 export function xaTrmpValidTrait2P(m: unknown): unknown {
   return (
-    al_truthy(xaProperListP(m))
+    al_truthy(xaAsmProperListP(m))
       ? (
         al_truthy(xaStrIn(al_str(xaListLen(m)), "8", "9"))
           ? (
@@ -1365,7 +1338,7 @@ export function xaTrmpValidTrait2P(m: unknown): unknown {
                       ? (
                         pairp(nth(3n, m))
                           ? (
-                            al_truthy(xaTrmpStrsP(nth(3n, m)))
+                            al_truthy(xaTrValidEffsP(nth(3n, m)))
                               ? (
                                 al_truthy(xaTrmpFreshP(xaTrmpLowsOf(nth(3n, m), null), null))
                                   ? (
@@ -1376,7 +1349,7 @@ export function xaTrmpValidTrait2P(m: unknown): unknown {
                                             al_truthy(xaTrmpValidSmapsP(nth(5n, m), xaListLen(nth(3n, m))))
                                               ? (
                                                 (xaTrmpSelfSuperP(nth(5n, m), nth(1n, m)) === null)
-                                                  ? (al_truthy(xaTrmpValidAssocsP(nth(6n, m))) ? xaTrmpStrsP(nth(7n, m)) : null)
+                                                  ? (al_truthy(xaTrmpValidAssocsP(nth(6n, m))) ? xaTrValidEffsP(nth(7n, m)) : null)
                                                   : null
                                               )
                                               : null
@@ -1421,7 +1394,7 @@ export function xaTrmpTgxConsP(cs: unknown): unknown {
     return true;
   } else if ((pairp(cs) &&
     pairp(head(cs)) &&
-    al_truthy(xaProperListP(head(cs))) &&
+    al_truthy(xaAsmProperListP(head(cs))) &&
     symbolp(head(head(cs))) &&
     (!(head(head(cs)) === null)) &&
     pairp(tail(head(cs))) &&
@@ -1445,7 +1418,7 @@ export function xaTrmpTgxTyxP(stk: unknown): unknown {
     return xaTrmpTgxTyxP(tail(stk));
   } else if ((numberp(head(stk)) && (f64p(head(stk)) === null) && (head(stk) >= 0n))) {
     return xaTrmpTgxTyxP(tail(stk));
-  } else if ((pairp(head(stk)) && al_truthy(xaProperListP(head(stk))))) {
+  } else if ((pairp(head(stk)) && al_truthy(xaAsmProperListP(head(stk))))) {
     return xaTrmpTgxTyxP(xaAppendFast(head(stk), tail(stk)));
   } else {
     return null;
@@ -1515,7 +1488,7 @@ export function xaTrmpValidPatsP(ps: unknown, ivs: unknown, seen: unknown, ancho
         : null
     );
   } else if ((pairp(head(ps)) &&
-    al_truthy(xaProperListP(head(ps))) &&
+    al_truthy(xaAsmProperListP(head(ps))) &&
     symbolp(head(head(ps))) &&
     pairp(tail(head(ps))))) {
     const vs = xaTrLows(tail(head(ps)), null);
@@ -1554,7 +1527,7 @@ export function xaTrmpFreshP(vs: unknown, seen: unknown): unknown {
  */
 export function xaTrmpValidImpl2P(m: unknown): unknown {
   return (
-    al_truthy(xaProperListP(m))
+    al_truthy(xaAsmProperListP(m))
       ? (
         al_truthy(xaStrIn(al_str(xaListLen(m)), "6", "7"))
           ? (
@@ -1562,9 +1535,9 @@ export function xaTrmpValidImpl2P(m: unknown): unknown {
               ? (
                 pairp(nth(2n, m))
                   ? (
-                    al_truthy(xaProperListP(nth(2n, m)))
+                    al_truthy(xaAsmProperListP(nth(2n, m)))
                       ? (
-                        al_truthy(xaProperListP(nth(4n, m)))
+                        al_truthy(xaAsmProperListP(nth(4n, m)))
                           ? (
                             al_truthy(xaTrmpValidIvarsP(nth(4n, m)))
                               ? (
@@ -1576,7 +1549,7 @@ export function xaTrmpValidImpl2P(m: unknown): unknown {
                                           ? (
                                             al_truthy(xaTrmpIvarsUsedP(xaTrmpIvarNames(nth(4n, m), null), nth(2n, m)))
                                               ? (
-                                                al_truthy(xaProperListP(nth(3n, m)))
+                                                al_truthy(xaAsmProperListP(nth(3n, m)))
                                                   ? (al_truthy(xaTrValidImplMethodsP(nth(3n, m))) ? xaTrmpValidBindsP(nth(5n, m)) : null)
                                                   : null
                                               )
@@ -1608,7 +1581,7 @@ export function xaTrmpValidImpl2P(m: unknown): unknown {
 export function xaTrmpValidIvarsP(es: unknown): unknown {
   if ((es === null)) {
     return true;
-  } else if ((pairp(head(es)) && al_truthy(xaTrmpStrsP(head(es))))) {
+  } else if ((pairp(head(es)) && al_truthy(xaTrValidEffsP(head(es))))) {
     return xaTrmpValidIvarsP(tail(es));
   } else {
     return null;
@@ -1631,7 +1604,7 @@ export function xaTrmpValidBindsP(bs: unknown): unknown {
   } else if ((pairp(bs) === null)) {
     return null;
   } else if ((pairp(head(bs)) &&
-    al_truthy(xaProperListP(head(bs))) &&
+    al_truthy(xaAsmProperListP(head(bs))) &&
     al_equal(xaListLen(head(bs)), 2n) &&
     al_truthy(xaTrMetaStrP(head(head(bs)))) &&
     (!(nth(1n, head(bs)) === null)))) {
@@ -1650,7 +1623,7 @@ export function xaTrmpValidMetaP(m: unknown): unknown {
     return xaTrmpValidImpl2P(m);
   } else if (al_equal(h, "__xa_xif_feat")) {
     return (
-      al_truthy(xaProperListP(m))
+      al_truthy(xaAsmProperListP(m))
         ? (al_equal(xaListLen(m), 2n) ? xaStrIn(nth(1n, m), "t15", "t18", "t21") : null)
         : null
     );
@@ -1720,7 +1693,7 @@ export function xaTrmpIfaceLowerMs(ds: unknown, tlow: unknown, comp: unknown, ac
     const nm = (
       (pairp(d) &&
         symbolp(head(d)) &&
-        al_truthy(xaProperListP(d)) &&
+        al_truthy(xaAsmProperListP(d)) &&
         pairp(tail(d)) &&
         pairp(tail(tail(d))) &&
         al_truthy(xaTrmDefHeadP(stringDowncase(al_str(head(d))))))

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 71 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 70 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -266,22 +266,13 @@ pub fn xa_be_leaf_md_epis(code: Val, ends: Val, i: Val, d: Val, slow: Val, acc: 
                 vec![
                     (if al_truthy(&(ret_p)) { 0 } else { 1 }),
                     (if (al_wrap((i - m)) > 0) { al_vec_ref(ends, al_wrap((al_wrap((i - m)) - 1))) } else { 0 }),
-                    xa_be_leaf_md_slice(ends, al_wrap((i - m)), al_wrap((i + 1)), None)
+                    xa_air_w13b_vec_to_list(ends, al_wrap((i - m)), al_wrap((i + 1)), None)
                 ],
                 acc
             ))
         } else {
             xa_be_leaf_md_epis(code, ends, al_wrap((i + 1)), d, slow, acc)
         }
-    }
-}
-
-/// Elements [i, j) of vector v as a list.
-pub fn xa_be_leaf_md_slice(v: Val, i: Val, j: Val, acc: Val) -> Val {
-    if (i >= j) {
-        reverse(acc)
-    } else {
-        xa_be_leaf_md_slice(v, al_wrap((i + 1)), j, cons(al_vec_ref(v, i), acc))
     }
 }
 
@@ -406,7 +397,7 @@ pub fn xa_be_leaf_md_record(c_sym: Val, insts: Val, defs: Val, text_sz: Val, isa
                 abi,
                 dt[1],
                 d,
-                xa_be_leaf_md_slice(ends, 0, xa_be_leaf_md_npro(d), None),
+                xa_air_w13b_vec_to_list(ends, 0, xa_be_leaf_md_npro(d), None),
                 if al_truthy(&(xa_be_leaf_desc_framed_p(d))) {
                     xa_be_leaf_md_epis(code, ends, 0, d, xa_be_leaf_slow_lbl(c_sym), None)
                 } else {

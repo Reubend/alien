@@ -219,12 +219,6 @@
         ((equal s "..") (xa-fs-norm-segs (cdr segs) (if (null acc) nil (cdr acc))))
         (t (xa-fs-norm-segs (cdr segs) (cons s acc)))))))
 
-;; Find the last `/` index in `s`, or `-1` if absent.
-(def- xa-fs-last-slash (s i last)
-  (if (fx>= i (len s))
-    last
-    (xa-fs-last-slash s (fx+ i 1) (if (fx= (char-code-at s i) 47) i last))))
-
 ;; Try to resolve symlink target of `p` via `sys-readlink` up to `fuel` hops, returning normalized path.
 (def- xa-fs-resolve-link (p fuel) (!fs-ro !try)
   (if (fx<= fuel 0)
@@ -235,7 +229,7 @@
         (let* ((tgt (vec-ref r 1))
                (abs (if (fx= (char-code-at tgt 0) 47)
                       tgt
-                      (let ((sl (xa-fs-last-slash p 0 -1)))
+                      (let ((sl (xa-obj-last-slash-loop p 0 -1)))
                         (cat (if (fx<= sl 0) "/" (sub p 0 sl)) (cat "/" tgt)))))
                (norm (xa-fs-norm-segs (xa-fs-split-byte abs 47 t) nil)))
           (xa-fs-resolve-link norm (fx- fuel 1)))))))
@@ -244,7 +238,7 @@
 (def- xa-fs-canon-path (p cwd) (!fs-ro !try)
   (let* ((abs (if (and (fx> (len p) 0) (fx= (char-code-at p 0) 47)) p (cat cwd (cat "/" p))))
          (norm (xa-fs-norm-segs (xa-fs-split-byte abs 47 t) nil))
-         (sl (xa-fs-last-slash norm 0 -1))
+         (sl (xa-obj-last-slash-loop norm 0 -1))
          (dir (if (fx<= sl 0) "/" (sub norm 0 sl)))
          (base (if (fx< sl 0) norm (sub norm (fx+ sl 1) (len norm))))
          (rdir (xa-fs-resolve-link dir 8))
@@ -291,12 +285,6 @@
         (xa-fs-qdef-append-args (cdr args) (cons (symbol-to-string (car a)) acc))
         (error (cat "freestanding: --quoted-def append arg must be (<def-name>), got: " (str a)))))))
 
-;; Push `(name . (depth . vis))` worklist entries in reverse so they pop in exact argument order.
-(def- xa-fs-qdef-push-work (names depth vis stk)
-  (if (null names)
-    stk
-    (xa-fs-qdef-push-work (cdr names) depth vis (cons (list (car names) depth vis) stk))))
-
 ;; Resolve `--quoted-def` names via closed 2-shape syntactic extraction (depth <= 16, expanded forms <= 4096).
 (def- xa-fs-extract-qdefs-loop (stk dm dups cnt acc)
   (if (null stk)
@@ -326,13 +314,13 @@
                      (ncnt (fx+ cnt (xa-list-len subs))))
                 (if (fx> ncnt 4096)
                   (error "freestanding: --quoted-def expansion budget exceeded (4096)")
-                  (xa-fs-extract-qdefs-loop (xa-fs-qdef-push-work (reverse subs) (fx+ depth 1) (put vis nm t) rest) dm dups ncnt acc))))
+                  (xa-fs-extract-qdefs-loop (xa-pure-push-items (reverse subs) (fx+ depth 1) (put vis nm t) rest) dm dups ncnt acc))))
              (t (error (cat "freestanding: --quoted-def " (cat nm " uses disallowed non-syntactic body")))))))))))
 
 ;; Extract Typed Alien-S module forms from parsed `all-forms` in exact `--quoted-def` CLI order.
 (def- xa-fs-extract-qdefs (all-forms qnames)
   (let* ((ix (xa-fs-index-defs all-forms (map) (map)))
-         (stk (xa-fs-qdef-push-work (reverse qnames) 0 (map) nil)))
+         (stk (xa-pure-push-items (reverse qnames) 0 (map) nil)))
     (xa-fs-extract-qdefs-loop stk (car ix) (cdr ix) 0 nil)))
 
 ;; Iterative worklist scan rejecting `(popcnt ...)` unless `allow-fp-simd` is true and leaf is non-ISR.
@@ -643,10 +631,6 @@
          (xa-fs-x64-isr-epi-restores (cdr rev-prev) t t (put rm (nth 1 ins) (nth 3 ins))))
         (t (if (and seen-pop seen-mov) rm nil))))))
 
-;; Build set of saved byte offsets from `saved-m` (`reg -> off`) for ISR body save-slot write protection.
-(def- xa-fs-saved-off-set (ks saved-m acc)
-  (if (null ks) acc (xa-fs-saved-off-set (cdr ks) saved-m (put acc (get saved-m (car ks)) t))))
-
 ;; True when x86-64 instruction `ins` writes memory through `rbp` (reg 5) at offset `off` in `soff-m` (or indexed `rbp`).
 (def- xa-fs-x64-clobbers-slot-p (ins soff-m)
   (let ((op (car ins)))
@@ -763,7 +747,7 @@
             (loc-m (xa-fs-x64-local-lbls ir (map)))
             (pro (if isr-p (xa-fs-x64-isr-pro ir 0 (map) 0) nil))
             (saved-m (if isr-p (nth 1 pro) (map)))
-            (soff-m (if isr-p (xa-fs-saved-off-set (map-keys saved-m) saved-m (map)) (map)))
+            (soff-m (if isr-p (xa-obj-wasm-pp-aliased-srcs (map-keys saved-m) saved-m (map)) (map)))
             (body-xs (if isr-p (nth 2 pro) nil))
             (ar (xa-fs-audit-x64-fn-loop ir fn-nm loc-m call-m isr-p allow-priv allow-fp ext-trap-p nil 0 0 0 -1 -1 nil 0 nil soff-m body-xs))
             (_isr (if (not isr-p) t (xa-fs-audit-x64-isr-rets ir fn-nm (car ar) saved-m nil))))
@@ -824,13 +808,6 @@
       ((wfi dc-cvac dc-civac dc-ivac ic-ivau dsb-ish dsb-ishst isb) t)
       (else nil))))
 
-;; Collect local label definitions `(lbl L)` inside one AArch64 leaf IR list.
-(def- xa-fs-a64-local-lbls (xs m)
-  (if (null xs)
-    m
-    (let ((ins (car xs)))
-      (xa-fs-a64-local-lbls (cdr xs) (if (and (pairp ins) (eq (car ins) 'lbl)) (put m (nth 1 ins) t) m)))))
-
 ;; Return list of GPR register numbers touched by AArch64 instruction `ins` (excluding immediates/labels/FP regs).
 (def- xa-fs-a64-gpr-ops (ins)
   (let ((op (car ins)))
@@ -876,10 +853,6 @@
       ((ldaddal-x ldaddal-w ldaddal-h ldaddal-b swpal-x swpal-w swpal-h swpal-b ldsetal-x ldsetal-w ldclral-x ldclral-w)
        (list (nth 2 ins)))
       (else (list (nth 1 ins))))))
-
-;; True when any integer in `rs` equals `target-r`.
-(def- xa-fs-int-in-p (rs target-r)
-  (cond ((null rs) nil) ((equal (car rs) target-r) t) (t (xa-fs-int-in-p (cdr rs) target-r))))
 
 ;; Add register numbers `rs` (0..30) into 31-bit bitmask `acc`.
 (def- xa-fs-add-reg-bits (rs acc)
@@ -1004,9 +977,9 @@
                   (error (cat "freestanding MIR audit: privileged AArch64 op " (cat (str op) (cat " requires --allow-priv-isa in " fn-nm))))))
                (t (error (cat "freestanding MIR audit: disallowed AArch64 opcode " (cat (str op) (cat " in " fn-nm)))))))
            (gops (xa-fs-a64-gpr-ops ins))
-           (_x28 (if (xa-fs-int-in-p gops 28)
+           (_x28 (if (xa-tgt-impl-has-p gops 28)
                    (error (cat "freestanding MIR audit: TC register x28 forbidden in " fn-nm)) t))
-           (_x18 (if (and isr-p (xa-fs-int-in-p gops 18))
+           (_x18 (if (and isr-p (xa-tgt-impl-has-p gops 18))
                    (error (cat "freestanding MIR audit: x18 forbidden in (attrs isr) leaf " fn-nm)) t))
            (framed1 (or framed (equal ins '(mov-rr 29 31))))
            (depth1 (cond
@@ -1056,10 +1029,10 @@
      (let* ((ir (car irs)) (lf (car leaves)) (fn-nm (nth 0 lf)) (isr-p (nth 4 lf))
             (_pair (if (and (pairp ir) (eq (car (car ir)) 'lbl) (equal (nth 1 (car ir)) fn-nm)) t
                      (error (cat "freestanding MIR audit: AArch64 leaf entry label mismatch for " fn-nm))))
-            (loc-m (xa-fs-a64-local-lbls ir (map)))
+            (loc-m (xa-obj-a64-label-set ir (map)))
             (pro (if isr-p (xa-fs-a64-isr-pro ir (map) 0) nil))
             (saved-m (if isr-p (car pro) (map)))
-            (soff-m (if isr-p (xa-fs-saved-off-set (map-keys saved-m) saved-m (map)) (map)))
+            (soff-m (if isr-p (xa-obj-wasm-pp-aliased-srcs (map-keys saved-m) saved-m (map)) (map)))
             (body-xs (if isr-p (cdr pro) nil))
             (clob (xa-fs-audit-a64-fn-loop ir fn-nm loc-m call-m isr-p allow-priv allow-fp ext-trap-p nil 0 0 0 soff-m body-xs))
             (_isr (if (not isr-p) t (xa-fs-audit-a64-isr-rets ir fn-nm clob saved-m nil))))
@@ -1267,17 +1240,9 @@
              (xa-fs-x64-merge-dup-rets r1 dup-m t (cons (list 7 tgt) acc)))))
         (t (xa-fs-x64-merge-dup-rets r1 dup-m (or (fx= op 7) (fx= op 8) (fx= op 21) (fx= op 75)) (cons ins acc)))))))
 
-;; Find the maximum integer local label in `xs` (so synthetic labels for fallthrough return-stub merging never collide).
-(def- xa-fs-x64-max-lbl (xs mx)
-  (if (null xs)
-    mx
-    (let ((ins (car xs)))
-      (xa-fs-x64-max-lbl (cdr xs)
-        (if (and (fx= (car ins) 0) (numberp (nth 1 ins)) (fx> (nth 1 ins) mx)) (nth 1 ins) mx)))))
-
 ;; Find the maximum integer local label across all x86-64 leaf IR lists in `irs`.
 (def- xa-fs-x64-max-lbl-all (irs mx)
-  (if (null irs) mx (xa-fs-x64-max-lbl-all (cdr irs) (xa-fs-x64-max-lbl (car irs) mx))))
+  (if (null irs) mx (xa-fs-x64-max-lbl-all (cdr irs) (xa-be-x64-sp-max-lbl (car irs) mx))))
 
 ;; Insert synthetic labels before unlabeled 1..3-instruction fallthrough return stubs after conditional branches
 ;; so duplicate labeled return stubs can tail-merge into them; returns `(cons rewritten-ir next-lbl)`.
@@ -1866,16 +1831,9 @@
     (bytes-concat (list ehdr phdr (xa-fs-zeros (fx- text-off 120)) code-bytes
                         (xa-fs-zeros pad-sym) sym-str str-str shstr (xa-fs-zeros pad-shdr) shdrs))))
 
-;; True when string `s` appears in string list `xs`.
-(def- xa-fs-str-in-p (s xs)
-  (cond
-    ((null xs) nil)
-    ((equal s (car xs)) t)
-    (t (xa-fs-str-in-p s (cdr xs)))))
-
 ;; True when `s` is a C99 or C++20 reserved keyword.
 (def- xa-fs-c-keyword-p (s)
-  (xa-fs-str-in-p s
+  (xa-air-dual-str-mem-p s
     '("alignas" "alignof" "and" "and_eq" "asm" "auto" "bitand" "bitor" "bool" "break" "case" "catch"
       "char" "char8_t" "char16_t" "char32_t" "class" "compl" "concept" "const" "consteval" "constexpr"
       "constinit" "const_cast" "continue" "co_await" "co_return" "co_yield" "decltype" "default" "delete"
@@ -1889,7 +1847,7 @@
 
 ;; True when `s` collides with a standard `<stdint.h>` typedef or macro name.
 (def- xa-fs-stdint-ident-p (s)
-  (xa-fs-str-in-p s
+  (xa-air-dual-str-mem-p s
     '("int8_t" "int16_t" "int32_t" "int64_t" "uint8_t" "uint16_t" "uint32_t" "uint64_t"
       "intptr_t" "uintptr_t" "intmax_t" "uintmax_t" "int_least8_t" "int_least16_t" "int_least32_t"
       "int_least64_t" "uint_least8_t" "uint_least16_t" "uint_least32_t" "uint_least64_t"
@@ -1950,7 +1908,7 @@
 
 ;; Derive header include guard `ALIEN_S_<GUARD>_H` from header output path `hdr-path`.
 (def- xa-fs-header-guard (hdr-path)
-  (let* ((sl (xa-fs-last-slash hdr-path 0 -1))
+  (let* ((sl (xa-obj-last-slash-loop hdr-path 0 -1))
          (base (if (fx< sl 0) hdr-path (sub hdr-path (fx+ sl 1) (len hdr-path))))
          (raw (xa-fs-guard-tok-loop base 0 (len base) nil nil))
          (trim (if (and (fx> (len raw) 0) (fx= (char-code-at raw (fx- (len raw) 1)) 95))
@@ -2174,7 +2132,7 @@
 (def- xa-fs-build-mir (isa prepped leaves lfuncs)
   (if (equal isa "x86-64")
     (bytes-concat (list "(xa-air-mir-dump \"x64-alien-s\" nil nil\n(\n"
-                        (xa-fs-mir-x64-entries prepped leaves (xa-fs-build-leaf-set leaves (map)) nil) "))\n"))
+                        (xa-fs-mir-x64-entries prepped leaves (xa-air-sroa-defs-dsts leaves (map)) nil) "))\n"))
     (bytes-concat (list (xa-be-a64-mir-dump-head "a64-alien-s" nil nil) "(\n"
                         (xa-fs-mir-a64-entries prepped lfuncs nil) "))\n"))))
 
@@ -2199,12 +2157,8 @@
       (if (and (vecp r) (eq (vec-ref r 0) 'ok))
         (xa-fs-stage-files (cdr outputs) ts (fx+ idx 1) (cons (cons tmp dst) staged))
         (progn
-          (xa-fs-cleanup-tmps (cons tmp (xa-fs-fst-list staged nil)))
+          (xa-fs-cleanup-tmps (cons tmp (xa-ffi-cstr-saved-regs staged nil)))
           (error (cat "freestanding: failed staging output " (cat dst (cat ": " (str (if (vecp r) (vec-ref r 1) r)))))))))))
-
-;; Extract list of `car`s from a list of pairs.
-(def- xa-fs-fst-list (ps acc)
-  (if (null ps) acc (xa-fs-fst-list (cdr ps) (cons (car (car ps)) acc))))
 
 ;; Atomically publish all staged `(tmp . dst)` files via `sys-rename`, cleaning up remaining temps on error.
 (def- xa-fs-publish-staged (staged) (!fs-rw !try)
@@ -2215,7 +2169,7 @@
       (if (and (vecp r) (eq (vec-ref r 0) 'ok))
         (xa-fs-publish-staged (cdr staged))
         (progn
-          (xa-fs-cleanup-tmps (xa-fs-fst-list staged nil))
+          (xa-fs-cleanup-tmps (xa-ffi-cstr-saved-regs staged nil))
           (error (cat "freestanding: failed publishing output " (cat dst (cat ": " (str (if (vecp r) (vec-ref r 1) r)))))))))))
 
 ;; Build direct `fn-lbl-map` mapping each leaf raw name to `(list raw nil abi-words)` for both x86-64 and AArch64.
@@ -2230,10 +2184,6 @@
   (if (null leaves)
     (put m "rt_prim_oob" t)
     (xa-fs-build-call-set (cdr leaves) is-x64 (put m (nth 0 (car leaves)) t))))
-
-;; Build set of raw leaf names in the module.
-(def- xa-fs-build-leaf-set (leaves m)
-  (if (null leaves) m (xa-fs-build-leaf-set (cdr leaves) (put m (nth 0 (car leaves)) t))))
 
 ;; Validate all parsed freestanding options and return normalized configuration vector.
 (def- xa-fs-validate-opts (opts) (!fs-ro !try)
@@ -2303,16 +2253,12 @@
                     (xa-fs-x64-prep-leaves raw-irs cmod1 o2-p ext-trap-p leaf-align
                       (fx+ (xa-fs-x64-max-lbl-all raw-irs 1000) 1) nil)
                     (xa-fs-a64-prep-leaves raw-irs nil)))
-         (audit-irs (xa-fs-cdr-list prepped nil))
+         (audit-irs (xa-air-opt-par-strip-idx prepped nil))
          (_ma (xa-fs-audit-mir audit-irs leaves isa call-m allow-priv allow-fp ext-trap-p))
          (has-oob (xa-fs-any-oob-p prepped is-x64))
          (lay-res (xa-fs-layout-leaves prepped leaves isa leaf-align priv-m 0 0 nil nil))
          (enc (xa-fs-encode-authoritative (nth 0 lay-res) (nth 2 lay-res) isa leaf-align has-oob trap-mode trap-sym)))
     (list prepped has-oob (nth 1 lay-res) enc)))
-
-;; Extract list of `cdr`s from a list of pairs in order.
-(def- xa-fs-cdr-list (ps acc)
-  (if (null ps) (reverse acc) (xa-fs-cdr-list (cdr ps) (cons (cdr (car ps)) acc))))
 
 ;; Assemble all requested output `(path . bytes)` pairs before any file is written.
 (def- xa-fs-build-outputs (cfg structs leaves lfuncs prepped has-oob lay enc)
@@ -2394,7 +2340,7 @@
            (op (str (xa-air-inst-op ins)))
            (dsts (xa-air-inst-dsts ins))
            (args (xa-air-inst-args ins))
-           (k (if (and (equal op "l.add") (pairp dsts) (equal (str (xa-air-v-dst-type (car dsts))) "i64")
+           (k (if (and (equal op "l.add") (pairp dsts) (equal (str (xa-air-v-param-type (car dsts))) "i64")
                        (pairp args) (pairp (cdr args))
                        (equal (nth 1 args) '(imm-i 0)) (eq (xa-air-v-op-tag (nth 0 args)) 'imm-i))
                 (xa-air-v-op-arg1 (nth 0 args)) nil))
@@ -2561,7 +2507,7 @@
            (op (str (xa-air-inst-op ins)))
            (dsts (xa-air-inst-dsts ins))
            (args (xa-air-inst-args ins))
-           (k (if (and (equal op "l.add") (pairp dsts) (equal (str (xa-air-v-dst-type (car dsts))) "i64")
+           (k (if (and (equal op "l.add") (pairp dsts) (equal (str (xa-air-v-param-type (car dsts))) "i64")
                        (pairp args) (pairp (cdr args))
                        (equal (nth 1 args) '(imm-i 0)) (eq (xa-air-v-op-tag (nth 0 args)) 'imm-i))
                 (xa-air-v-op-arg1 (nth 0 args)) nil)))
@@ -2696,7 +2642,7 @@
          (lmod (xa-fs-opt-lmod m0 o2-p is-x64))
          (vr (xa-air-verify-mod-opts lmod t))
          (_vchk (if (car vr) t (error (cat "freestanding AIR verify failed: " (xa-air-drv-join-errs (nth 1 vr) "")))))
-         (priv-m (xa-fs-audit-lmod lmod isa (xa-fs-build-leaf-set leaves (map)) allow-priv allow-fp))
+         (priv-m (xa-fs-audit-lmod lmod isa (xa-air-sroa-defs-dsts leaves (map)) allow-priv allow-fp))
          (be (xa-fs-compile-backend lmod leaves priv-m cfg))
          (outs (xa-fs-build-outputs cfg structs leaves (xa-air-mod-funcs lmod) (nth 0 be) (nth 1 be) (nth 2 be) (nth 3 be)))
          (staged (xa-fs-stage-files outs (sub (xa-xif-sha256-hex (sys-random-bytes 16)) 0 16) 0 nil))

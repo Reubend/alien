@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 57 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 56 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -119,7 +119,7 @@ export function xaBorToBang(typ: unknown): unknown {
 export function xaBorValidBangP(bang: unknown): unknown {
   if (pairp(bang)) {
     return (
-      al_truthy(xaProperListP(bang))
+      al_truthy(xaAsmProperListP(bang))
         ? (() => {
           const s = stringDowncase(al_str(head(bang)));
           const base = al_sub(s, 1n, al_len(s));
@@ -705,15 +705,6 @@ export function xaBorpShapeP(args: unknown): unknown {
   );
 }
 
-/** Extracts the list of branch body expressions from a validated `__xa_par_vec` thunk list. */
-export function xaBorpThunkBodies(ths: unknown, acc: unknown): unknown {
-  if ((ths === null)) {
-    return reverse(acc);
-  } else {
-    return xaBorpThunkBodies(tail(ths), cons(nth(2n, head(ths)), acc));
-  }
-}
-
 /** True when `kstk` contains an enclosing `par-branch` frame (lexically nested `par-let`). */
 export function xaBorpInBranchP(kstk: unknown): unknown {
   if ((kstk === null)) {
@@ -745,7 +736,7 @@ export function xaBorpEval(args: unknown, env: unknown, dead: unknown, uid: unkn
       state
     );
   } else {
-    const bodies = xaBorpThunkBodies(tail(head(args)), null);
+    const bodies = xaMpatFieldSubs(tail(head(args)), null);
     return xaUqEval(
       head(bodies),
       null,

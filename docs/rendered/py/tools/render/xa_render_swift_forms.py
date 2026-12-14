@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 88 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 89 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -168,69 +168,90 @@ def xar_sw_emit_mvlet(vars, prod, body, lvl: int, env, stbl):
         lhs = (head(nms) if (tail(nms) is None) else ("(" + string_join(nms, ", ") + ")"))
         return (env2, (pad + kw + lhs + " = " + rhs + "\n"))
 
+# Tail-recursively render arbitrarily deep nested Swift `if`/`cond` statements in O(1) stack and O(N) time.
+# local
+def xar_sw_ifcond_loop(work, mode: str, env, stbl, acc) -> str:
+    if (work is None):
+        return bytes_concat(reverse(acc))
+    else:
+        fr = head(work)
+        rem = tail(work)
+        tag = al_at(fr, 0)
+        if al_eq(tag, sym("raw")):
+            return xar_sw_ifcond_loop(rem, mode, env, stbl, cons(al_at(fr, 1), acc))
+        elif al_eq(tag, sym("stmts")):
+            return xar_sw_ifcond_loop(rem, mode, env, stbl, cons(xar_sw_render_stmts(al_at(fr, 1), mode, al_at(fr, 2), env, stbl, None), acc))
+        elif al_eq(tag, sym("stmt")):
+            e = al_at(fr, 1)
+            lvl = al_at(fr, 2)
+            ip = xar_if_parts(e)
+            if (not (ip is None)):
+                return xar_sw_ifcond_loop(cons([sym("if-chain"), al_at(ip, 0), al_at(ip, 1), al_at(ip, 2), lvl, True], rem), mode, env, stbl, acc)
+            elif (pairp(e) and symbolp(head(e)) and al_eq(head(e), sym("cond"))):
+                return xar_sw_ifcond_loop(cons([sym("cond-chain"), tail(e), lvl, True], rem), mode, env, stbl, acc)
+            else:
+                return xar_sw_ifcond_loop(rem, mode, env, stbl, cons(xar_sw_render_stmts([e], mode, lvl, env, stbl, None), acc))
+        elif al_eq(tag, sym("if-chain")):
+            tst = al_at(fr, 1)
+            thn = al_at(fr, 2)
+            els = al_at(fr, 3)
+            lvl = al_at(fr, 4)
+            is_first = al_at(fr, 5)
+            pad = xar_sw_indent(lvl)
+            cstr = xar_indent_cont(xar_sw_render_cond(tst, env, stbl), pad)
+            hdr = (pad + ("if " if al_truthy(is_first) else "} else if ") + cstr + " {\n")
+            eip = xar_if_parts(els)
+            after = (cons([sym("if-chain"), al_at(eip, 0), al_at(eip, 1), al_at(eip, 2), lvl, None], rem) if (not (eip is None)) else (cons([sym("raw"), (pad + "}\n")], rem) if ((els is None) and al_equal(mode, "void")) else cons(
+                [sym("raw"), (pad + "} else {\n")],
+                cons([sym("stmt"), els, al_wrap((lvl + 1))], cons([sym("raw"), (pad + "}\n")], rem))
+            )))
+            return xar_sw_ifcond_loop(cons([sym("stmt"), thn, al_wrap((lvl + 1))], after), mode, env, stbl, cons(hdr, acc))
+        else:
+            clauses = al_at(fr, 1)
+            lvl = al_at(fr, 2)
+            is_first = al_at(fr, 3)
+            if (not pairp(clauses)):
+                tail_2 = ((
+                    lambda pad:
+                        (
+                            xar_sw_emit_pass(mode, lvl)
+                            if al_truthy(is_first)
+                            else (pad + "} else {\n" + xar_sw_emit_pass(mode, al_wrap((lvl + 1))) + pad + "}\n")
+                        )
+                )(xar_sw_indent(lvl)) if (not al_equal(mode, "void")) else ("" if al_truthy(is_first) else (xar_sw_indent(lvl) + "}\n")))
+                return xar_sw_ifcond_loop(rem, mode, env, stbl, (acc if al_num_eq(al_len(tail_2), 0) else cons(tail_2, acc)))
+            else:
+                cl = head(clauses)
+                crem = tail(clauses)
+                if (not pairp(cl)):
+                    return xar_sw_ifcond_loop(cons([sym("cond-chain"), crem, lvl, is_first], rem), mode, env, stbl, acc)
+                else:
+                    tst = head(cl)
+                    body = ([tst] if (tail(cl) is None) else tail(cl))
+                    is_else = (
+                        (al_eq(tst, True) and al_bool((xar_env_rmap(env).get("t") is None))) or
+                        (pairp(tst) and (al_eq(head(tst), sym("quote")) and al_eq(head(tail(tst)), True)))
+                    )
+                    pad = xar_sw_indent(lvl)
+                    if al_truthy(is_else):
+                        if al_truthy(is_first):
+                            return xar_sw_ifcond_loop(xar_ifcond_push_body(body, lvl, rem), mode, env, stbl, acc)
+                        else:
+                            return xar_sw_ifcond_loop(xar_ifcond_push_body(body, al_wrap((lvl + 1)), cons([sym("raw"), (pad + "}\n")], rem)), mode, env, stbl, cons((pad + "} else {\n"), acc))
+                    else:
+                        cstr = xar_indent_cont(xar_sw_render_cond(tst, env, stbl), pad)
+                        hdr = (pad + ("if " if al_truthy(is_first) else "} else if ") + cstr + " {\n")
+                        return xar_sw_ifcond_loop(xar_ifcond_push_body(body, al_wrap((lvl + 1)), cons([sym("cond-chain"), crem, lvl, None], rem)), mode, env, stbl, cons(hdr, acc))
+
 # Render nested `(if ...)` trees as flat Swift `if` / `else if` / `else` chains.
 # local
 def xar_sw_render_if_chain(tst, thn, els, mode: str, lvl: int, env, stbl, is_first: bool, acc) -> str:
-    pad = xar_sw_indent(lvl)
-    cstr = xar_indent_cont(xar_sw_render_cond(tst, env, stbl), pad)
-    hdr = (pad + ("if " if al_truthy(is_first) else "} else if ") + cstr + " {\n")
-    thn_s = xar_sw_render_stmts([thn], mode, al_wrap((lvl + 1)), env, stbl, None)
-    acc1 = cons(thn_s, cons(hdr, acc))
-    if (pairp(els) and
-        symbolp(head(els)) and
-        al_eq(head(els), sym("if")) and
-        (xar_proper_list_len(tail(els)) >= 2)):
-        ea = tail(els)
-        et = head(ea)
-        eth = head(tail(ea))
-        eel = (head(tail(tail(ea))) if pairp(tail(tail(ea))) else None)
-        return xar_sw_render_if_chain(et, eth, eel, mode, lvl, env, stbl, None, acc1)
-    elif ((els is None) and al_equal(mode, "void")):
-        return bytes_concat(reverse(cons((pad + "}\n"), acc1)))
-    else:
-        els_s = xar_sw_render_stmts([els], mode, al_wrap((lvl + 1)), env, stbl, None)
-        return bytes_concat(reverse(cons((pad + "}\n"), cons(els_s, cons((pad + "} else {\n"), acc1)))))
+    return xar_sw_ifcond_loop([[sym("if-chain"), tst, thn, els, lvl, is_first]], mode, env, stbl, acc)
 
 # Render `(cond ...)` clauses as Swift `if` / `else if` / `else` statements.
 # local
 def xar_sw_render_cond_chain(clauses, mode: str, lvl: int, env, stbl, is_first: bool, acc) -> str:
-    if (not pairp(clauses)):
-        if (not al_equal(mode, "void")):
-            pad = xar_sw_indent(lvl)
-            tail_2 = (
-                xar_sw_emit_pass(mode, lvl)
-                if al_truthy(is_first)
-                else (pad + "} else {\n" + xar_sw_emit_pass(mode, al_wrap((lvl + 1))) + pad + "}\n")
-            )
-            return bytes_concat(reverse(cons(tail_2, acc)))
-        elif al_truthy(is_first):
-            return bytes_concat(reverse(acc))
-        else:
-            return bytes_concat(reverse(cons((xar_sw_indent(lvl) + "}\n"), acc)))
-    else:
-        cl = head(clauses)
-        rem = tail(clauses)
-        if (not pairp(cl)):
-            return xar_sw_render_cond_chain(rem, mode, lvl, env, stbl, is_first, acc)
-        else:
-            tst = head(cl)
-            body = ([tst] if (tail(cl) is None) else tail(cl))
-            is_else = (
-                (al_eq(tst, True) and al_bool((xar_env_rmap(env).get("t") is None))) or
-                (pairp(tst) and (al_eq(head(tst), sym("quote")) and al_eq(head(tail(tst)), True)))
-            )
-            pad = xar_sw_indent(lvl)
-            if al_truthy(is_else):
-                if al_truthy(is_first):
-                    return bytes_concat(reverse(cons(xar_sw_render_stmts(body, mode, lvl, env, stbl, None), acc)))
-                else:
-                    bstr = xar_sw_render_stmts(body, mode, al_wrap((lvl + 1)), env, stbl, None)
-                    return bytes_concat(reverse(cons((pad + "}\n"), cons(bstr, cons((pad + "} else {\n"), acc)))))
-            else:
-                cstr = xar_indent_cont(xar_sw_render_cond(tst, env, stbl), pad)
-                hdr = (pad + ("if " if al_truthy(is_first) else "} else if ") + cstr + " {\n")
-                bstr = xar_sw_render_stmts(body, mode, al_wrap((lvl + 1)), env, stbl, None)
-                return xar_sw_render_cond_chain(rem, mode, lvl, env, stbl, None, cons(bstr, cons(hdr, acc)))
+    return xar_sw_ifcond_loop([[sym("cond-chain"), clauses, lvl, is_first]], mode, env, stbl, acc)
 
 # Render a list of `(case ...)` datum keys as comma-separated Swift `case` literals.
 # local

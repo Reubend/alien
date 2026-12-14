@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 72 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 71 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -58,7 +58,7 @@ pub fn xa_sym_target_accepts_sym_p(db: Val) -> Val {
     } else if (pairp(db) && (head(db) == "?") && pairp(tail(db))) {
         xa_sym_target_accepts_sym_p(nth(1, db))
     } else if (pairp(db) && (head(db) == "or") && pairp(tail(db)) && pairp(nth(1, db))) {
-        xa_sym_str_member_p("sym", nth(1, db))
+        xa_air_h2l_bce_mem_p("sym", nth(1, db))
     } else {
         None
     }
@@ -117,7 +117,7 @@ pub fn xa_sym_wd_cont_node_p(tp: Val) -> Val {
         if ((head(tp) == "g") || (head(tp) == "m")) {
             if pairp(tail(tp)) {
                 if pairp(tail(tail(tp))) {
-                    if al_truthy(&(xa_proper_list_p(tp))) {
+                    if al_truthy(&(xa_asm_proper_list_p(tp))) {
                         if stringp(nth(1, tp)) {
                             (if al_truthy(&(xa_sym_wd_ctor_p(nth(1, tp)))) { pairp(nth(2, tp)) } else { None })
                         } else {
@@ -144,7 +144,7 @@ pub fn xa_sym_wd_cont_node_p(tp: Val) -> Val {
 pub fn xa_sym_wd_opt_node_p(tp: Val) -> Val {
     if pairp(tp) {
         if (head(tp) == "?") {
-            (if pairp(tail(tp)) { xa_proper_list_p(tp) } else { None })
+            (if pairp(tail(tp)) { xa_asm_proper_list_p(tp) } else { None })
         } else {
             None
         }
@@ -158,7 +158,7 @@ pub fn xa_sym_wd_values_node_p(tp: Val) -> Val {
     if pairp(tp) {
         if (head(tp) == "values") {
             if pairp(tail(tp)) {
-                (if al_truthy(&(xa_proper_list_p(tp))) { pairp(nth(1, tp)) } else { None })
+                (if al_truthy(&(xa_asm_proper_list_p(tp))) { pairp(nth(1, tp)) } else { None })
             } else {
                 None
             }
@@ -272,17 +272,6 @@ pub fn xa_sym_mono_compat_p(t1: Val, t2: Val) -> Val {
     )
 }
 
-/// Tests whether a string already occurs in a plain list of strings.
-pub fn xa_sym_str_member_p(s: Val, xs: Val) -> Val {
-    if xs.is_none() {
-        None
-    } else if (head(xs) == s) {
-        true
-    } else {
-        xa_sym_str_member_p(s, tail(xs))
-    }
-}
-
 /// Tests whether every member of a union member list is a singleton symbol type, which is what makes the
 /// union closed enough for exhaustive `case` checking.
 pub fn xa_sym_all_lit_p(ms: Val) -> Val {
@@ -359,7 +348,7 @@ pub fn xa_sym_join_lim() -> Val {
 pub fn xa_sym_union_add(ms: Val, acc: Val) -> Val {
     if ms.is_none() {
         acc
-    } else if al_truthy(&(xa_sym_str_member_p(head(ms), acc))) {
+    } else if al_truthy(&(xa_air_h2l_bce_mem_p(head(ms), acc))) {
         xa_sym_union_add(tail(ms), acc)
     } else {
         xa_sym_union_add(tail(ms), cons(head(ms), acc))
@@ -752,7 +741,7 @@ pub fn xa_sym_case_keys_scan(ks: Val, ms: Val, covered: Val) -> Val {
             xa_sym_quoted_key_err(k)
         } else if (nm.is_none() || (xa_sym_name_member_p(nm, ms)).is_none()) {
             panic!("{}", concat("Type error: unreachable case arm ", concat(xa_sym_key_disp(k), concat(" not in ", xa_sym_desc_disp(ms)))));
-        } else if al_truthy(&(xa_sym_str_member_p(nm, covered))) {
+        } else if al_truthy(&(xa_air_h2l_bce_mem_p(nm, covered))) {
             panic!("{}", concat("Type error: duplicate case arm '", nm));
         } else {
             xa_sym_case_keys_scan(tail(ks), ms, cons(nm, covered))
@@ -791,7 +780,7 @@ pub fn xa_sym_case_keys_open(ks: Val, ms: Val, covered: Val) -> Val {
             panic!("{}", concat("Type error: unreachable case arm ", concat(xa_sym_key_disp(k), concat(" not in ", xa_sym_desc_disp(ms)))));
         } else if nm.is_none() {
             xa_sym_case_keys_open(tail(ks), ms, covered)
-        } else if al_truthy(&(xa_sym_str_member_p(nm, covered))) {
+        } else if al_truthy(&(xa_air_h2l_bce_mem_p(nm, covered))) {
             panic!("{}", concat("Type error: duplicate case arm '", nm));
         } else {
             xa_sym_case_keys_open(tail(ks), ms, cons(nm, covered))
@@ -837,7 +826,7 @@ pub fn xa_sym_case_any_def_p(cls: Val) -> Val {
 pub fn xa_sym_case_missing(ms: Val, covered: Val) -> Val {
     if ms.is_none() {
         None
-    } else if al_truthy(&(xa_sym_str_member_p(xa_sym_lit_name(head(ms)), covered))) {
+    } else if al_truthy(&(xa_air_h2l_bce_mem_p(xa_sym_lit_name(head(ms)), covered))) {
         xa_sym_case_missing(tail(ms), covered)
     } else {
         head(ms)

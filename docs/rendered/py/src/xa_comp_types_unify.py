@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 171 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 165 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -451,13 +451,6 @@ def xa_gtyp_tvar_decls(keys, st0, decls, tbl):
         else:
             return xa_gtyp_tvar_decls(tail(keys), st0, decls, tbl)
 
-# Seeds a per-declaration parameter->variance AVL map from formal names `tps` and their current variances `vs`.
-def xa_gtyp_tvar_vmap_seed(tps, vs, acc):
-    if ((tps is None) or (vs is None)):
-        return acc
-    else:
-        return xa_gtyp_tvar_vmap_seed(tail(tps), tail(vs), xa_avl_put(head(tps), head(vs), acc))
-
 # Reads back the ordered variance list for `tps` from `vmap`.
 def xa_gtyp_tvar_vmap_read(tps, vmap, acc):
     if (tps is None):
@@ -516,7 +509,7 @@ def xa_gtyp_tvar_walk(stk, tps, tbl, vmap, n):
             return xa_gtyp_tvar_walk(rem, tps, tbl, vmap, (n + 1))
         elif al_truthy(xa_eff_list_targ_p(x)):
             return xa_gtyp_tvar_walk(xa_gtyp_tvar_push_pol(x, pol, rem), tps, tbl, vmap, (n + 1))
-        elif (al_truthy(xa_proper_list_p(x)) and symbolp(head(x))):
+        elif (al_truthy(xa_asm_proper_list_p(x)) and symbolp(head(x))):
             hs = string_downcase(str(head(x)))
             args = tail(x)
             if al_equal(hs, "fn"):
@@ -531,7 +524,7 @@ def xa_gtyp_tvar_walk(stk, tps, tbl, vmap, n):
                 r2 = cons(cons(fret, pol), r1)
                 r3 = (
                     xa_gtyp_tvar_push_pol(fps, xa_gtyp_var_compose(pol, sym("contra")), r2)
-                    if al_truthy(xa_proper_list_p(fps))
+                    if al_truthy(xa_asm_proper_list_p(fps))
                     else r2
                 )
                 return xa_gtyp_tvar_walk(r3, tps, tbl, vmap, (n + 1))
@@ -566,7 +559,7 @@ def xa_gtyp_tvar_pass(decls, tbl, changed):
         tps = nth(1, d)
         raws = nth(2, d)
         old = tail(xa_avl_get(nm, tbl))
-        vmap0 = xa_gtyp_tvar_vmap_seed(tps, old, None)
+        vmap0 = xa_ta_bind_submap(tps, old, None)
         vmap1 = xa_gtyp_tvar_walk(xa_gtyp_tvar_push_pol(raws, sym("cov"), None), tps, tbl, vmap0, 0)
         cur = xa_gtyp_tvar_vmap_read(tps, vmap1, None)
         if al_equal(cur, old):
@@ -727,7 +720,7 @@ def xa_gtyp_tp_out_filter(tps, ghit, grhit, acc):
     if (tps is None):
         return reverse(acc)
     elif ((ghit is None) or
-        al_truthy(xa_gtyp_raw_tp_out_p(head(tps), cons(cons(tail(ghit), sym("pos")), xa_gtyp_raw_pol_push(head(ghit), sym("neg"), None)), 0)) or
+        al_truthy(xa_gtyp_raw_tp_out_p(head(tps), cons(cons(tail(ghit), sym("pos")), xa_nt_gref_push_pol(head(ghit), sym("neg"), None)), 0)) or
         ((tail(ghit) is None) and al_truthy(xa_gtyp_inf_ret_tp_out_p(head(tps), grhit)))):
         return xa_gtyp_tp_out_filter(tail(tps), ghit, grhit, cons(head(tps), acc))
     else:
@@ -769,7 +762,7 @@ def xa_gtyp_res_tp_out_p(nm, stk, n):
         elif al_truthy(xa_str_in(head(x), "uv", "eff")):
             return xa_gtyp_res_tp_out_p(nm, rem, (n + 1))
         elif al_equal(head(x), "fn"):
-            return xa_gtyp_res_tp_out_p(nm, cons(cons(nth(2, x), pol), xa_gtyp_raw_pol_push(nth(1, x), xa_gtyp_raw_pol_flip(pol), rem)), (n + 1))
+            return xa_gtyp_res_tp_out_p(nm, cons(cons(nth(2, x), pol), xa_nt_gref_push_pol(nth(1, x), xa_gtyp_raw_pol_flip(pol), rem)), (n + 1))
         elif (al_equal(head(x), "g") or al_equal(head(x), "m")):
             lits = xa_nth_safe(3, x)
             p1 = (
@@ -777,12 +770,12 @@ def xa_gtyp_res_tp_out_p(nm, stk, n):
                 if al_truthy(xa_str_in(nth(1, x), "list", "vec", "pvec", "pair", "tuple", "map", "future"))
                 else sym("both")
             )
-            return xa_gtyp_res_tp_out_p(nm, xa_gtyp_raw_pol_push(nth(2, x), p1, (xa_gtyp_raw_pol_push(lits, p1, rem) if pairp(lits) else rem)), (n + 1))
+            return xa_gtyp_res_tp_out_p(nm, xa_nt_gref_push_pol(nth(2, x), p1, (xa_nt_gref_push_pol(lits, p1, rem) if pairp(lits) else rem)), (n + 1))
         elif al_equal(head(x), "h"):
             lits = xa_nth_safe(2, x)
-            return xa_gtyp_res_tp_out_p(nm, (xa_gtyp_raw_pol_push(lits, pol, rem) if pairp(lits) else rem), (n + 1))
+            return xa_gtyp_res_tp_out_p(nm, (xa_nt_gref_push_pol(lits, pol, rem) if pairp(lits) else rem), (n + 1))
         elif (al_equal(head(x), "or") or al_equal(head(x), "values")):
-            return xa_gtyp_res_tp_out_p(nm, xa_gtyp_raw_pol_push(nth(1, x), pol, rem), (n + 1))
+            return xa_gtyp_res_tp_out_p(nm, xa_nt_gref_push_pol(nth(1, x), pol, rem), (n + 1))
         elif al_equal(head(x), "?"):
             return xa_gtyp_res_tp_out_p(nm, cons(cons(nth(1, x), pol), rem), (n + 1))
         elif al_equal(head(x), "u"):
@@ -791,13 +784,6 @@ def xa_gtyp_res_tp_out_p(nm, stk, n):
             return xa_gtyp_res_tp_out_p(nm, cons(cons(nth(2, x), pol), rem), (n + 1))
         else:
             return True
-
-# Pushes each raw type of `xs` with polarity `pol` (`'pos`, `'neg` or `'both`) onto `rem`.
-def xa_gtyp_raw_pol_push(xs, pol, rem):
-    if (pairp(xs) is None):
-        return rem
-    else:
-        return xa_gtyp_raw_pol_push(tail(xs), pol, cons(cons(head(xs), pol), rem))
 
 # Flips a raw-type polarity across a function parameter (`'both` stays).
 def xa_gtyp_raw_pol_flip(pol):
@@ -825,15 +811,15 @@ def xa_gtyp_raw_tp_out_p(nm, stk, n):
                 return True
             else:
                 return xa_gtyp_raw_tp_out_p(nm, rem, (n + 1))
-        elif ((pairp(x) is None) or (xa_proper_list_p(x) is None)):
+        elif ((pairp(x) is None) or (xa_asm_proper_list_p(x) is None)):
             return xa_gtyp_raw_tp_out_p(nm, rem, (n + 1))
         elif (symbolp(head(x)) and al_equal(string_downcase(str(head(x))), "fn")):
             ps = xa_nth_safe(1, x)
             return xa_gtyp_raw_tp_out_p(nm, cons(
                 cons(xa_nth_safe(2, x), pol),
                 (
-                    xa_gtyp_raw_pol_push(ps, xa_gtyp_raw_pol_flip(pol), rem)
-                    if al_truthy(xa_proper_list_p(ps))
+                    xa_nt_gref_push_pol(ps, xa_gtyp_raw_pol_flip(pol), rem)
+                    if al_truthy(xa_asm_proper_list_p(ps))
                     else rem
                 )
             ), (n + 1))
@@ -851,9 +837,9 @@ def xa_gtyp_raw_tp_out_p(nm, stk, n):
                 "map",
                 "future"
             ))):
-            return xa_gtyp_raw_tp_out_p(nm, xa_gtyp_raw_pol_push(tail(x), pol, rem), (n + 1))
+            return xa_gtyp_raw_tp_out_p(nm, xa_nt_gref_push_pol(tail(x), pol, rem), (n + 1))
         else:
-            return xa_gtyp_raw_tp_out_p(nm, xa_gtyp_raw_pol_push(x, sym("both"), rem), (n + 1))
+            return xa_gtyp_raw_tp_out_p(nm, xa_nt_gref_push_pol(x, sym("both"), rem), (n + 1))
 
 # True when every type-parameter name in `tps` is in AVL set `done`.
 def xa_gtyp_str_list_in_avl_p(tps, done):
@@ -1133,21 +1119,6 @@ def xa_gtyp_uv_ren_subst(stk, uvmap, subst, ren, n):
             return xa_gtyp_uv_ren_subst(cons(nth(2, t0), rem), uvmap, subst, ren, (n + 1))
         else:
             return xa_gtyp_uv_ren_subst(rem, uvmap, subst, ren, (n + 1))
-
-# Pushes `(src . target_i)` pairs for every expected slot in `ys`, so one actual element type is checked
-# against each slot of a wider expected tuple (`(vec T N)` widening to an N-slot tuple).
-def xa_gtyp_push_one_to_all(src, ys, stk):
-    if (ys is None):
-        return stk
-    else:
-        return xa_gtyp_push_one_to_all(src, tail(ys), cons(cons(src, head(ys)), stk))
-
-# Pushes `(elem_i . target)` pairs for every element of `xs` onto constraint stack `stk` (used for tuple-to-vec checks).
-def xa_gtyp_push_all_to_one(xs, target, stk):
-    if (xs is None):
-        return stk
-    else:
-        return xa_gtyp_push_all_to_one(tail(xs), target, cons(cons(head(xs), target), stk))
 
 # Tests whether a type term is a `vecp`-refined rigid type parameter `("tp" name "vec")`.
 def xa_gtyp_vec_tp_p(tp):
@@ -1654,7 +1625,7 @@ def xa_gtyp_unify_h_g(t1, t2, rem, subst, n):
         else:
             return cons(None, subst)
     elif al_truthy(xa_gtyp_het_or_elem_p(t1, t2, subst)):
-        return xa_gtyp_unify_loop_n(xa_gtyp_push_all_to_one(nth(2, t1), head(nth(2, t2)), rem), subst, n)
+        return xa_gtyp_unify_loop_n(xa_air_opt_kd_add_ref_aliases(nth(2, t1), head(nth(2, t2)), rem), subst, n)
     elif al_truthy(xa_gtyp_het_compat_g_p(t1, t2, subst)):
         if pairp(xa_nth_safe(3, t2)):
             return xa_gtyp_unify_lit_slots(xa_nth_safe(2, t1), nth(3, t2), t2, rem, subst, n)
@@ -1723,7 +1694,7 @@ def xa_gtyp_unify_gm_gm(t1, t2, rem, subst, n):
     elif (al_equal(nth(1, t1), "tuple") and
         al_equal(nth(1, t2), "vec") and
         al_equal(xa_list_len(nth(2, t2)), 1)):
-        return xa_gtyp_unify_loop_n(xa_gtyp_push_all_to_one(nth(2, t1), head(nth(2, t2)), rem), subst, n)
+        return xa_gtyp_unify_loop_n(xa_air_opt_kd_add_ref_aliases(nth(2, t1), head(nth(2, t2)), rem), subst, n)
     elif (al_equal(nth(1, t1), "list") and
         al_equal(xa_list_len(nth(2, t1)), 1) and
         al_equal(nth(1, t2), "pair") and
@@ -1918,19 +1889,9 @@ def xa_gtyp_unify_or_every(ss, tk, subst, n):
         else:
             return cons(None, subst)
 
-# Tests whether every member of `as` also appears in `bs` (closed unions compare as member sets, so
-# source order never matters).
-def xa_gtyp_or_subset_p(as_, bs):
-    if (as_ is None):
-        return True
-    elif al_truthy(xa_gtyp_or_member_p(head(as_), bs)):
-        return xa_gtyp_or_subset_p(tail(as_), bs)
-    else:
-        return None
-
 # Set equality of two closed-union member lists.
 def xa_gtyp_or_set_eq_p(as_, bs):
-    return (xa_gtyp_or_subset_p(as_, bs) if al_equal(xa_list_len(as_), xa_list_len(bs)) else None)
+    return (xa_air_wproof_facts_sub_p(as_, bs) if al_equal(xa_list_len(as_), xa_list_len(bs)) else None)
 
 # Tests for an unbound unification variable left by `xa-gtyp-deref`: inference may still bind it to any
 # type, a closed union included.
@@ -2164,7 +2125,7 @@ def xa_gtyp_cov_arg_ok_p(a, b, subst):
     elif al_truthy(xa_sym_union_widen_ok_p(da, db)):
         return True
     elif (al_truthy(xa_gtyp_or_p(da)) and al_truthy(xa_gtyp_or_p(db))):
-        return xa_gtyp_or_subset_p(nth(1, da), nth(1, db))
+        return xa_air_wproof_facts_sub_p(nth(1, da), nth(1, db))
     elif (al_truthy(xa_gtyp_or_p(da)) and (xa_gtyp_open_uv_p(db) is None)):
         return None
     else:
@@ -2324,13 +2285,6 @@ def xa_gtyp_ev_flip(pol):
     else:
         return sym("inv")
 
-# Pushes every member of `xs` onto the variance walk stack at polarity `pol`.
-def xa_gtyp_ev_push(xs, pol, rem):
-    if (pairp(xs) is None):
-        return rem
-    else:
-        return xa_gtyp_ev_push(tail(xs), pol, cons(cons(head(xs), pol), rem))
-
 # Pushes a nominal application's type arguments at the polarity its own variance entry allows: a covariant
 # effect slot keeps `pol`, every other slot is invariant.
 def xa_gtyp_ev_push_nom(args, flags, pol, rem):
@@ -2358,26 +2312,34 @@ def xa_gtyp_ev_scan(stk, tbl, bad, n):
                 if ((al_len(sy) > 1) and al_num_eq(al_at(sy, 0), 33) and (al_eq(pol, sym("pos")) is None))
                 else bad
             ), n1)
-        elif ((pairp(x) is None) or (xa_proper_list_p(x) is None)):
+        elif ((pairp(x) is None) or (xa_asm_proper_list_p(x) is None)):
             return xa_gtyp_ev_scan(rem, tbl, bad, n1)
         elif al_truthy(xa_eff_list_targ_p(x)):
-            return xa_gtyp_ev_scan(xa_gtyp_ev_push(x, pol, rem), tbl, bad, n1)
+            return xa_gtyp_ev_scan(xa_nt_gref_push_pol(x, pol, rem), tbl, bad, n1)
         elif (symbolp(head(x)) is None):
-            return xa_gtyp_ev_scan(xa_gtyp_ev_push(x, sym("inv"), rem), tbl, bad, n1)
+            return xa_gtyp_ev_scan(xa_nt_gref_push_pol(x, sym("inv"), rem), tbl, bad, n1)
         else:
             hs = string_downcase(str(head(x)))
             hit = xa_avl_get(string_downcase(str(head(x))), tbl)
             if al_equal(hs, "fn"):
                 ps = xa_nth_safe(1, x)
-                return xa_gtyp_ev_scan(xa_gtyp_ev_push(tail(tail(x)), pol, (xa_gtyp_ev_push(ps, xa_gtyp_ev_flip(pol), rem) if al_truthy(xa_proper_list_p(ps)) else rem)), tbl, bad, n1)
+                return xa_gtyp_ev_scan(xa_nt_gref_push_pol(
+                    tail(tail(x)),
+                    pol,
+                    (
+                        xa_nt_gref_push_pol(ps, xa_gtyp_ev_flip(pol), rem)
+                        if al_truthy(xa_asm_proper_list_p(ps))
+                        else rem
+                    )
+                ), tbl, bad, n1)
             elif al_truthy(xa_str_in(hs, "list", "vec", "pvec", "pair", "tuple", "?", "or", "values", "future")):
-                return xa_gtyp_ev_scan(xa_gtyp_ev_push(tail(x), pol, rem), tbl, bad, n1)
+                return xa_gtyp_ev_scan(xa_nt_gref_push_pol(tail(x), pol, rem), tbl, bad, n1)
             elif al_equal(hs, "map"):
-                return xa_gtyp_ev_scan(xa_gtyp_ev_push(tail(tail(x)), pol, xa_gtyp_ev_push([xa_nth_safe(1, x)], sym("inv"), rem)), tbl, bad, n1)
+                return xa_gtyp_ev_scan(xa_nt_gref_push_pol(tail(tail(x)), pol, xa_nt_gref_push_pol([xa_nth_safe(1, x)], sym("inv"), rem)), tbl, bad, n1)
             elif (not (hit is None)):
                 return xa_gtyp_ev_scan(xa_gtyp_ev_push_nom(tail(x), tail(hit), pol, rem), tbl, bad, n1)
             else:
-                return xa_gtyp_ev_scan(xa_gtyp_ev_push(tail(x), sym("inv"), rem), tbl, bad, n1)
+                return xa_gtyp_ev_scan(xa_nt_gref_push_pol(tail(x), sym("inv"), rem), tbl, bad, n1)
 
 # Variance flags for one declaration: an effect parameter is covariant (`t`) unless `bad` holds its name,
 # and every value type parameter stays invariant (`nil`).
@@ -2406,7 +2368,7 @@ def xa_gtyp_ev_pass(decls, tbl, changed):
     else:
         d = head(decls)
         nm = nth(0, d)
-        nf = xa_gtyp_ev_flags(nth(1, d), xa_gtyp_ev_scan(xa_gtyp_ev_push(nth(2, d), sym("pos"), None), tbl, None, 0), None)
+        nf = xa_gtyp_ev_flags(nth(1, d), xa_gtyp_ev_scan(xa_nt_gref_push_pol(nth(2, d), sym("pos"), None), tbl, None, 0), None)
         old = xa_avl_get(nm, tbl)
         if al_equal(tail(old), nf):
             return xa_gtyp_ev_pass(tail(decls), tbl, changed)

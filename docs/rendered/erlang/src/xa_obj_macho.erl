@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 80 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 78 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_macho_pack_ver/3, xa_macho_align_up/2, xa_macho_platform_id/1, xa_macho_default_minos/1, xa_macho_sec_ord/1, xa_macho_sec_base/3, xa_macho_push_u32/2, xa_macho_push_u64/2, xa_macho_push_zeros/2, xa_macho_push_str_loop/4, xa_macho_push_fixed_str/3, xa_macho_vec_to_list_loop/4, xa_macho_close_blk/2, xa_macho_join_done/1, xa_macho_blist_str_loop/4, xa_macho_bytes_str/1, xa_macho_zeros_str/1, xa_macho_u64_str/1, xa_macho_dedup_strs_loop/3, xa_macho_merge_strs/3, xa_macho_merge_str_runs/2, xa_macho_wrap_runs/2, xa_macho_sort_str_runs/1, xa_macho_sort_dedup_strs/1, xa_macho_merge_relocs/3, xa_macho_merge_reloc_runs/2, xa_macho_sort_reloc_runs/1, xa_macho_relocs_desc_p/2, xa_macho_take_eq_relocs/3, xa_macho_reloc_runs_loop/4, xa_macho_sort_relocs_desc/1, xa_macho_merge_ints_asc/3, xa_macho_merge_int_runs/2, xa_macho_sort_int_runs/1, xa_macho_sort_ints_asc/1, xa_macho_merge_spans_asc/3, xa_macho_merge_span_runs/2, xa_macho_sort_span_runs/1, xa_macho_sort_spans_asc/1, xa_macho_u32_at/2, xa_macho_sext/3, xa_macho_a64_term_p/1, xa_macho_i64v_has_loop/4, xa_macho_i64v_has_p/2, xa_macho_i64v_floor_loop/5, xa_macho_i64v_floor/2, xa_macho_collect_trel_offs/2, xa_macho_adv_ints/2, xa_macho_collect_text_cands/3, xa_macho_add_span/5, xa_macho_scan_word_span/7, xa_macho_scan_spans/10, xa_macho_adv_spans/3, xa_macho_sweep_roots/4, xa_macho_dec_root_idx/3, xa_macho_drain_trels_ge/7, xa_macho_stream_b26_back/16, xa_macho_has_unaligned_text_p/1, xa_macho_analyze_text/5, xa_macho_pos_key/2, xa_macho_scan_sym_defs/5, xa_macho_atom_root_p/4, xa_macho_add_anchors/11, xa_macho_sec_size/2, xa_macho_build_locals/12, xa_macho_build_globals/11, xa_macho_build_exts/5, xa_macho_reloc_word1/5, xa_macho_chk_addend24/2, xa_macho_resolve_target/4, xa_macho_encode_trelocs/5, xa_macho_encode_drelocs/6, xa_macho_build_strtab/4, xa_macho_push_sect64/10, xa_macho_relocs_str_loop/4, xa_macho_nlists_str_loop/4, xa_macho_build_header/24, xa_obj_macho_emit/1]).
+-export([xa_macho_pack_ver/3, xa_macho_align_up/2, xa_macho_platform_id/1, xa_macho_default_minos/1, xa_macho_sec_ord/1, xa_macho_sec_base/3, xa_macho_push_u32/2, xa_macho_push_u64/2, xa_macho_push_str_loop/4, xa_macho_push_fixed_str/3, xa_macho_vec_to_list_loop/4, xa_macho_join_done/1, xa_macho_blist_str_loop/4, xa_macho_bytes_str/1, xa_macho_zeros_str/1, xa_macho_u64_str/1, xa_macho_dedup_strs_loop/3, xa_macho_merge_strs/3, xa_macho_merge_str_runs/2, xa_macho_wrap_runs/2, xa_macho_sort_str_runs/1, xa_macho_sort_dedup_strs/1, xa_macho_merge_relocs/3, xa_macho_merge_reloc_runs/2, xa_macho_sort_reloc_runs/1, xa_macho_relocs_desc_p/2, xa_macho_take_eq_relocs/3, xa_macho_reloc_runs_loop/4, xa_macho_sort_relocs_desc/1, xa_macho_merge_ints_asc/3, xa_macho_merge_int_runs/2, xa_macho_sort_int_runs/1, xa_macho_sort_ints_asc/1, xa_macho_merge_spans_asc/3, xa_macho_merge_span_runs/2, xa_macho_sort_span_runs/1, xa_macho_sort_spans_asc/1, xa_macho_u32_at/2, xa_macho_sext/3, xa_macho_a64_term_p/1, xa_macho_i64v_has_loop/4, xa_macho_i64v_has_p/2, xa_macho_i64v_floor_loop/5, xa_macho_i64v_floor/2, xa_macho_collect_trel_offs/2, xa_macho_adv_ints/2, xa_macho_collect_text_cands/3, xa_macho_add_span/5, xa_macho_scan_word_span/7, xa_macho_scan_spans/10, xa_macho_adv_spans/3, xa_macho_sweep_roots/4, xa_macho_dec_root_idx/3, xa_macho_drain_trels_ge/7, xa_macho_stream_b26_back/16, xa_macho_has_unaligned_text_p/1, xa_macho_analyze_text/5, xa_macho_pos_key/2, xa_macho_scan_sym_defs/5, xa_macho_atom_root_p/4, xa_macho_add_anchors/11, xa_macho_sec_size/2, xa_macho_build_locals/12, xa_macho_build_globals/11, xa_macho_build_exts/5, xa_macho_reloc_word1/5, xa_macho_chk_addend24/2, xa_macho_resolve_target/4, xa_macho_encode_trelocs/5, xa_macho_encode_drelocs/6, xa_macho_build_strtab/4, xa_macho_push_sect64/10, xa_macho_relocs_str_loop/4, xa_macho_nlists_str_loop/4, xa_macho_build_header/24, xa_obj_macho_emit/1]).
 
 %% Pack a major.minor.patch Apple version tuple into LC_BUILD_VERSION u32 format.
 xa_macho_pack_ver(Major, Minor, Patch) ->
@@ -70,13 +70,6 @@ xa_macho_push_u64(V, Acc) ->
     Hi = ((V bsr 32) band 4294967295),
     xa_macho_push_u32(Hi, xa_macho_push_u32(Lo, Acc)).
 
-%% Push `cnt` zero bytes onto a reversed byte accumulator.
-xa_macho_push_zeros(Cnt, Acc) ->
-    case (Cnt =< 0) of
-        true -> Acc;
-        false -> xa_macho_push_zeros(al_wrap((Cnt - 1)), al_cons(0, Acc))
-    end.
-
 %% Push ASCII characters of string `s` onto a reversed byte accumulator starting at index `i`.
 xa_macho_push_str_loop(S, I, N, Acc) ->
     case (I >= N) of
@@ -92,20 +85,13 @@ xa_macho_push_fixed_str(S, Width, Acc) ->
         false -> N
     end,
     A1 = xa_macho_push_str_loop(S, 0, Take, Acc),
-    xa_macho_push_zeros(al_wrap((Width - Take)), A1).
+    xa_gcd_zeros(al_wrap((Width - Take)), A1).
 
 %% Convert a vector of byte integers into a plain list of byte integers.
 xa_macho_vec_to_list_loop(V, I, N, Acc) ->
     case (I >= N) of
         true -> lists:reverse(Acc);
         false -> xa_macho_vec_to_list_loop(V, al_wrap((I + 1)), N, al_cons((al_at(V, I) band 255), Acc))
-    end.
-
-%% Close a reversed block of small byte strings into one string pushed onto the reversed done list (no-op when empty).
-xa_macho_close_blk(Blk, Done) ->
-    case (Blk =:= nil orelse Blk =:= []) of
-        true -> Done;
-        false -> al_cons(bytes_concat(lists:reverse(Blk)), Done)
     end.
 
 %% Join a reversed list of finished chunk strings into one flat string ("" when empty).
@@ -119,9 +105,9 @@ xa_macho_join_done(Done) ->
 %% so the transient garbage stays bounded and only flat strings stay live (avoids OOM on multi-MB sections).
 xa_macho_blist_str_loop(Bs, Blk, Nblk, Done) ->
     case (Bs =:= nil orelse Bs =:= []) of
-        true -> xa_macho_join_done(xa_macho_close_blk(Blk, Done));
+        true -> xa_macho_join_done(xa_obj_elf_close_blk(Blk, Done));
         false -> case (Nblk >= 1024) of
-            true -> xa_macho_blist_str_loop(Bs, nil, 0, xa_macho_close_blk(Blk, Done));
+            true -> xa_macho_blist_str_loop(Bs, nil, 0, xa_obj_elf_close_blk(Blk, Done));
             false -> case ((not al_null(al_cdr(Bs))) andalso
                 (not al_null(al_cdr(al_cdr(Bs)))) andalso
                 (not al_null(al_cdr(al_cdr(al_cdr(Bs)))))) of
@@ -160,7 +146,7 @@ xa_macho_bytes_str(Bs) ->
 
 %% Return a string of n zero bytes (n is a small alignment pad).
 xa_macho_zeros_str(N) ->
-    xa_macho_blist_str_loop(xa_macho_push_zeros(N, nil), nil, 0, nil).
+    xa_macho_blist_str_loop(xa_gcd_zeros(N, nil), nil, 0, nil).
 
 %% Return the 8-byte little-endian encoding of a 64-bit value (two's complement for negative addends).
 xa_macho_u64_str(V) ->
@@ -672,7 +658,7 @@ xa_macho_drain_trels_ge(RemTr, Pos, HasEq, NTrel, Rblk, Rnblk, Rdone) ->
     case ((RemTr =:= nil orelse RemTr =:= []) orelse (al_car(al_car(RemTr)) < Pos)) of
         true -> [RemTr, HasEq, NTrel, Rblk, Rnblk, Rdone];
         false -> case (Rnblk >= 512) of
-            true -> xa_macho_drain_trels_ge(RemTr, Pos, HasEq, NTrel, nil, 0, xa_macho_close_blk(Rblk, Rdone));
+            true -> xa_macho_drain_trels_ge(RemTr, Pos, HasEq, NTrel, nil, 0, xa_obj_elf_close_blk(Rblk, Rdone));
             false -> R = al_car(RemTr),
             Ra = al_car(R),
             Rblk1 = [bytes_u32((al_cdr(R) band 4294967295)) | al_cons(bytes_u32((Ra band 4294967295)), Rblk)],
@@ -703,7 +689,7 @@ xa_macho_stream_b26_back(S, Pos, End, RemTr, RootsVec, Ridx, CandsVec, OffSym, N
         true ->
             Dr = xa_macho_drain_trels_ge(RemTr, -1, nil, NTrel, Rblk, Rnblk, Rdone),
             Nt1 = al_nth(2, Dr),
-            TrelStr = xa_macho_join_done(xa_macho_close_blk(al_nth(3, Dr), al_nth(5, Dr))),
+            TrelStr = xa_macho_join_done(xa_obj_elf_close_blk(al_nth(3, Dr), al_nth(5, Dr))),
             TextStr2 = case (NextEnd =:= End) of
                 true -> S;
                 false -> bytes_concat(xa_macho_close_tblk(al_cons(al_sub(S, 0, NextEnd), Tblk), Tdone))
@@ -789,7 +775,7 @@ xa_macho_stream_b26_back(S, Pos, End, RemTr, RootsVec, Ridx, CandsVec, OffSym, N
                                             end,
                                             Tblk1 = [bytes_u32(W0) | al_cons(al_sub(S, al_wrap((Pos + 4)), NextEnd), Tblk0)],
                                             Rdone2 = case (Rnblk1 >= 512) of
-                                                true -> xa_macho_close_blk(Rblk1, Rdone1);
+                                                true -> xa_obj_elf_close_blk(Rblk1, Rdone1);
                                                 false -> Rdone1
                                             end,
                                             Rblk0 = case (Rnblk1 >= 512) of
@@ -1304,9 +1290,9 @@ xa_macho_push_sect64(Sectname, Segname, Addr, Sz, Off, Align, Reloff, Nreloc, Fl
 %% Encode Mach-O relocation_info (r_address . r_word1) pairs as a flat string in bounded 512-entry blocks.
 xa_macho_relocs_str_loop(Rels, Blk, Nblk, Done) ->
     case (Rels =:= nil orelse Rels =:= []) of
-        true -> xa_macho_join_done(xa_macho_close_blk(Blk, Done));
+        true -> xa_macho_join_done(xa_obj_elf_close_blk(Blk, Done));
         false -> case (Nblk >= 512) of
-            true -> xa_macho_relocs_str_loop(Rels, nil, 0, xa_macho_close_blk(Blk, Done));
+            true -> xa_macho_relocs_str_loop(Rels, nil, 0, xa_obj_elf_close_blk(Blk, Done));
             false -> R = al_car(Rels),
             xa_macho_relocs_str_loop(
                 al_cdr(Rels),
@@ -1320,9 +1306,9 @@ xa_macho_relocs_str_loop(Rels, Blk, Nblk, Done) ->
 %% Encode nlist_64 records (n_strx n_type n_sect n_desc n_value) as a flat string in bounded 512-entry blocks.
 xa_macho_nlists_str_loop(Nlists, Blk, Nblk, Done) ->
     case (Nlists =:= nil orelse Nlists =:= []) of
-        true -> xa_macho_join_done(xa_macho_close_blk(Blk, Done));
+        true -> xa_macho_join_done(xa_obj_elf_close_blk(Blk, Done));
         false -> case (Nblk >= 512) of
-            true -> xa_macho_nlists_str_loop(Nlists, nil, 0, xa_macho_close_blk(Blk, Done));
+            true -> xa_macho_nlists_str_loop(Nlists, nil, 0, xa_obj_elf_close_blk(Blk, Done));
             false -> Nl = al_car(Nlists),
             Ndesc = al_nth(3, Nl),
             xa_macho_nlists_str_loop(
@@ -1423,9 +1409,9 @@ xa_macho_build_header(Plat, Minos, Sdk, TextSz, DataAddr, DataSz, DataOff, BssAd
         _Th7_2 = xa_macho_push_u32(NExtdef, _Th6_4),
         _Th8_2 = xa_macho_push_u32(AfterGlob, _Th7_2),
         _Th9_1 = xa_macho_push_u32(NUndef, _Th8_2),
-        xa_macho_push_zeros(48, _Th9_1)
+        xa_gcd_zeros(48, _Th9_1)
     end,
-    xa_macho_blist_str_loop(lists:reverse(xa_macho_push_zeros(8, A5)), nil, 0, nil).
+    xa_macho_blist_str_loop(lists:reverse(xa_gcd_zeros(8, A5)), nil, 0, nil).
 
 %% Emit a standard Mach-O 64-bit ARM64 relocatable object (MH_OBJECT) with MH_SUBSECTIONS_VIA_SYMBOLS from an ObjBundle
 %% as one flat byte string (sections are packed into bounded string blocks, never one cons cell per output byte).

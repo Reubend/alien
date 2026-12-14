@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 119 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 122 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -331,7 +331,7 @@ func xaeT12sEtyApp(et any, hd any, smap any, tpset any) any {
 	} else if (alEqual(hd, "vec") && (n == 2)) {
 		return xaeT12sVnSty(
 			"vec",
-			xaeT12sFmt(alHead(args)),
+			alCons(alSym("raw"), alHead(args)),
 			alHead(alTail(args)),
 			tpset,
 			xaeT12sEtySty(alHead(args), smap, tpset),
@@ -339,7 +339,7 @@ func xaeT12sEtyApp(et any, hd any, smap any, tpset any) any {
 	} else if (alEqual(hd, "vec") && (n == 1)) {
 		return []any{
 			alSym("bare"),
-			alCat("(vec ", xaeT12sFmt(alHead(args)), ")"),
+			alCons(alSym("vec"), alHead(args)),
 			"vec",
 			xaeT12sEtySty(alHead(args), smap, tpset),
 		}
@@ -444,19 +444,68 @@ func xaeT12sDeclSty(texpr any, smap any, tpset any) any {
 	return xaeT12sEtySty(texpr, smap, tpset)
 }
 
-// Collect formatted type expressions in O(N) time for `xae-t12s-fmt-list`.
+// Tail-recursively push reversed elements of XS onto STK with space separators for O(N) O(1)-stack formatting.
 // local
-func xaeT12sFmtParts(xs any, acc any) any {
-	if (!pairp(xs)) {
-		return reverse(acc)
+func xaeT12sFmtPushRev(rxs any, stk any) any {
+	if (!pairp(rxs)) {
+		return stk
 	} else {
-		return xaeT12sFmtParts(alTail(xs), alCons(xaeT12sFmt(alHead(xs)), acc))
+		s1 := alCons(alCons(1, alHead(rxs)), stk)
+		s2 := func() any { if pairp(alTail(rxs)) { return alCons(alCons(0, " "), s1) }; return s1 }()
+		return xaeT12sFmtPushRev(alTail(rxs), s2)
+	}
+}
+
+// Iterative O(N) chunk builder for `xae-t12s-fmt`: work items are `(0 . literal-str)` or `(1 . type-expr)`.
+// local
+func xaeT12sFmtWork(stk any, acc any) string {
+	if (!pairp(stk)) {
+		return bytesConcat(reverse(acc))
+	} else {
+		item := alHead(stk)
+		rem := alTail(stk)
+		if (alHead(item) == 0) {
+			return xaeT12sFmtWork(rem, alCons(alTail(item), acc))
+		} else {
+			t0 := alTail(item)
+			if alTruthy(xaeT12QuoteTypeP(t0)) {
+				return xaeT12sFmtWork(rem, alCons(stringDowncase(xaeFormatSexp(alHead(alTail(t0)))), alCons("'", acc)))
+			} else if symbolp(t0) {
+				s := func() any {
+					if (t0 == nil) {
+						return "nil"
+					} else {
+						d := stringDowncase(alStr(t0))
+						if alEqual(d, "!pure") {
+							return "()"
+						} else {
+							return d
+						}
+					}
+				}()
+				return xaeT12sFmtWork(rem, alCons(s, acc))
+			} else if (!(pairp(t0) && alTruthy(xaeCaseProperP(t0)))) {
+				return xaeT12sFmtWork(rem, alCons(stringDowncase(xaeFormatSexp(t0)), acc))
+			} else if (alEqual(xaeT12sHd(t0), "fn") &&
+				(xaeProperListLenLoop(t0, 0) == 4) &&
+				alTruthy(xaeT12sPureEffP(nth(3, t0)))) {
+				return xaeT12sFmtWork(
+					xaeT12sFmtPushRev(
+						[]any{nth(2, t0), alHead(alTail(t0)), alHead(t0)},
+						alCons(alCons(0, ")"), rem),
+					),
+					alCons("(", acc),
+				)
+			} else {
+				return xaeT12sFmtWork(xaeT12sFmtPushRev(reverse(t0), alCons(alCons(0, ")"), rem)), alCons("(", acc))
+			}
+		}
 	}
 }
 
 // Space-separated display of a list of type expressions.
 func xaeT12sFmtList(xs any, acc string) string {
-	joined := stringJoin(xaeT12sFmtParts(xs, nil), " ")
+	joined := xaeT12sFmtWork(xaeT12sFmtPushRev(reverse(xs), nil), nil)
 	if alEqual(acc, "") {
 		return joined
 	} else if alEqual(joined, "") {
@@ -474,27 +523,28 @@ func xaeT12sPureEffP(x any) bool {
 // Compiler-style display of a type expression: lowercase names, `'s` singletons, `()` for a `!pure` effect
 // argument and no effect clause on a pure `fn` type, so diagnostics read like the compiler's.
 func xaeT12sFmt(t0 any) string {
-	if alTruthy(xaeT12QuoteTypeP(t0)) {
-		return alCat("'", stringDowncase(xaeFormatSexp(alHead(alTail(t0)))))
-	} else if symbolp(t0) {
-		if (t0 == nil) {
-			return "nil"
-		} else {
-			s := stringDowncase(alStr(t0))
-			if alEqual(s, "!pure") {
-				return "()"
-			} else {
-				return s
-			}
-		}
-	} else if (!(pairp(t0) && alTruthy(xaeCaseProperP(t0)))) {
-		return stringDowncase(xaeFormatSexp(t0))
-	} else if (alEqual(xaeT12sHd(t0), "fn") &&
-		(xaeProperListLenLoop(t0, 0) == 4) &&
-		alTruthy(xaeT12sPureEffP(nth(3, t0)))) {
-		return alCat("(", xaeT12sFmtList([]any{alHead(t0), alHead(alTail(t0)), nth(2, t0)}, ""), ")")
+	return xaeT12sFmtWork([]any{alCons(1, t0)}, nil)
+}
+
+// Lazily format a `'bare` display slot (string or deferred `(vec . elem-ast)`).
+// local
+func xaeT12sBareDisp(d any) string {
+	if stringp(d) {
+		return d
 	} else {
-		return alCat("(", xaeT12sFmtList(t0, ""), ")")
+		return alCat("(vec ", xaeT12sFmt(alTail(d)), ")")
+	}
+}
+
+// Lazily format a `'vn` element display slot (nil, string, or deferred `(raw . elem-ast)`).
+// local
+func xaeT12sVnEdisp(d any) any {
+	if (d == nil) {
+		return nil
+	} else if stringp(d) {
+		return d
+	} else {
+		return xaeT12sFmt(alTail(d))
 	}
 }
 
@@ -511,10 +561,11 @@ func xaeT12sLenDisp(l any) string {
 
 // Display of a length-indexed vector type with an explicit length slot.
 func xaeT12sVnDisp(s any, l any) string {
-	if (alAt(s, 2) == nil) {
+	ed := xaeT12sVnEdisp(alAt(s, 2))
+	if (ed == nil) {
 		return alCat("(", alAt(s, 1), " ", xaeT12sLenDisp(l), ")")
 	} else {
-		return alCat("(", alAt(s, 1), " ", alAt(s, 2), " ", xaeT12sLenDisp(l), ")")
+		return alCat("(", alAt(s, 1), " ", ed, " ", xaeT12sLenDisp(l), ")")
 	}
 }
 
@@ -556,7 +607,7 @@ func xaeT12sDisp(s any) string {
 	} else if alEq(tg, alSym("vn")) {
 		return xaeT12sVnDisp(s, alAt(s, 3))
 	} else if alEq(tg, alSym("bare")) {
-		return alAt(s, 1)
+		return xaeT12sBareDisp(alAt(s, 1))
 	} else if alEq(tg, alSym("pid")) {
 		return alCat("(pid ", xaeT12sDisp(alAt(s, 1)), ")")
 	} else if alEq(tg, alSym("lst")) {
@@ -588,6 +639,11 @@ func xaeT12sJoin(a any, b any) any {
 	if ((ta == nil) || (tb == nil)) {
 		return nil
 	} else if alEqual(a, b) {
+		return a
+	} else if (alEq(ta, alSym("bare")) &&
+		alEq(tb, alSym("bare")) &&
+		alEqual(alAt(a, 2), alAt(b, 2)) &&
+		alEqual(xaeT12sBareDisp(alAt(a, 1)), xaeT12sBareDisp(alAt(b, 1)))) {
 		return a
 	} else if (alEq(ta, alSym("syms")) && alEq(tb, alSym("syms"))) {
 		return []any{alSym("syms"), xaeT12sUniq(append(alAt(a, 1), alAt(b, 1)), nil)}
@@ -633,7 +689,7 @@ func xaeT12sVnArg(p any, s any, binds any) any {
 	tg := xaeT12sTag(s)
 	pl := alAt(p, 3)
 	if (alEq(tg, alSym("bare")) && alEqual(alAt(s, 2), alAt(p, 1))) {
-		return alValues(alCat("expected ", xaeT12sVnDisp(p, func() any { if stringp(pl) { return alGet(binds, pl) }; return pl }()), ", got ", alAt(s, 1)), binds)
+		return alValues(alCat("expected ", xaeT12sVnDisp(p, func() any { if stringp(pl) { return alGet(binds, pl) }; return pl }()), ", got ", xaeT12sBareDisp(alAt(s, 1))), binds)
 	} else if (alEq(tg, alSym("vn")) && alEqual(alAt(s, 1), alAt(p, 1))) {
 		cur := func() any { if stringp(pl) { return alGet(binds, pl) }; return pl }()
 		sl := alAt(s, 3)
@@ -664,7 +720,7 @@ func xaeT12sRetBad(r any, s any) any {
 	} else if (!(alEq(tr, alSym("vn")))) {
 		return nil
 	} else if (alEq(ts, alSym("bare")) && alEqual(alAt(s, 2), alAt(r, 1))) {
-		return alCat("expected ", xaeT12sDisp(r), ", got ", alAt(s, 1))
+		return alCat("expected ", xaeT12sDisp(r), ", got ", xaeT12sBareDisp(alAt(s, 1)))
 	} else if (alEq(ts, alSym("vn")) &&
 		alEqual(alAt(s, 1), alAt(r, 1)) &&
 		(!(alEqual(alAt(s, 3), alAt(r, 3))))) {

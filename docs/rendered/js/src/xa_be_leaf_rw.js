@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 156 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 155 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -525,7 +525,7 @@ function xaBeLeafRwD0(ins) {
 function xaBeLeafRwDty(ins) {
   const ds = xaAirInstDsts(ins);
   if (pairp(ds)) {
-    return al_str(xaAirVDstType(head(ds)));
+    return al_str(xaAirVParamType(head(ds)));
   } else {
     return "";
   }
@@ -874,7 +874,7 @@ function xaBeLeafRwRmBlks(ref, dead) {
     return ref;
   } else {
     const dm = xaBeLeafRwSetAdd(new Map(), dead);
-    return xaBeLeafRwRmBlksLog(mapPut(xaBeLeafRwDelBlks(ref, dead), "order", xaBeLeafRwOrderKeep((ref.get("order") ?? null), dm, null)), dead);
+    return xaBeLeafRwRmBlksLog(mapPut(xaBeLeafRwDelBlks(ref, dead), "order", xaBeLeafRwUnseen((ref.get("order") ?? null), dm, null)), dead);
   }
 }
 
@@ -883,16 +883,6 @@ function xaBeLeafRwDelBlks(ref, dead) {
     return ref;
   } else {
     return xaBeLeafRwDelBlks(xaBeLeafRwDelBlk(ref, head(dead)), tail(dead));
-  }
-}
-
-function xaBeLeafRwOrderKeep(ord, dm, acc) {
-  if ((ord === null)) {
-    return reverse(acc);
-  } else if (dm.has(head(ord))) {
-    return xaBeLeafRwOrderKeep(tail(ord), dm, acc);
-  } else {
-    return xaBeLeafRwOrderKeep(tail(ord), dm, cons(head(ord), acc));
   }
 }
 

@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 123 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 120 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1776,15 +1776,6 @@ function xaGtypPushEffOneToAll(pt, ats, invp, stk) {
   }
 }
 
-/** Pushes `(list pt_i at invp)` for every parameter type in `pts` onto `stk`. */
-function xaGtypPushEffAllToOne(pts, at, invp, stk) {
-  if ((pts === null)) {
-    return stk;
-  } else {
-    return xaGtypPushEffAllToOne(tail(pts), at, invp, cons([head(pts), at, invp], stk));
-  }
-}
-
 /**
  * Tests whether a union member has the same head shape as the actual argument type, so only the member
  * that can really be instantiated at this call site contributes effect bindings.
@@ -1864,15 +1855,6 @@ function xaGtypBindEffMark(evs, fneff, emap, val) {
   }
 }
 
-/** Tags every type in `pts` with invariant flag `invp`, prepending `(cons ty invp)` items onto `acc`. */
-function xaGtypTagInvList(pts, invp, acc) {
-  if ((pairp(pts) === null)) {
-    return acc;
-  } else {
-    return xaGtypTagInvList(tail(pts), invp, cons(cons(head(pts), invp), acc));
-  }
-}
-
 /**
  * Tags each type argument of a `("g"/"m" name args)` term with per-position invariance (`'strict` and `'contra`
  * force `t`), prepending `(cons arg ninv)` items onto `acc`.
@@ -1921,7 +1903,7 @@ function xaGtypTypeEvarsSplit(stk, fnevs, nomevs, subst) {
       return xaGtypTypeEvarsSplit(rem, fnevs, xaFncapUnionCaps(nth(2n, t0), nomevs), subst);
     } else if (al_equal(head(t0), "fn")) {
       const ef = xaGtypFnEff(t0);
-      const r1 = cons(cons(nth(2n, t0), invp), xaGtypTagInvList(nth(1n, t0), true, rem));
+      const r1 = cons(cons(nth(2n, t0), invp), xaNtGrefPushPol(nth(1n, t0), true, rem));
       if (al_truthy(invp)) {
         return xaGtypTypeEvarsSplit(r1, fnevs, (pairp(ef) ? xaFncapUnionCaps(nth(2n, ef), nomevs) : nomevs), subst);
       } else {
@@ -1930,12 +1912,12 @@ function xaGtypTypeEvarsSplit(stk, fnevs, nomevs, subst) {
     } else if ((al_equal(head(t0), "g") || al_equal(head(t0), "m"))) {
       const lits = xaNthSafe(3n, t0);
       const nm = nth(1n, t0);
-      return xaGtypTypeEvarsSplit(xaGtypTagInvG(nm, xaGtypInvMode(nm), nth(2n, t0), invp, 0n, subst, (pairp(lits) ? xaGtypTagInvList(lits, invp, rem) : rem)), fnevs, nomevs, subst);
+      return xaGtypTypeEvarsSplit(xaGtypTagInvG(nm, xaGtypInvMode(nm), nth(2n, t0), invp, 0n, subst, (pairp(lits) ? xaNtGrefPushPol(lits, invp, rem) : rem)), fnevs, nomevs, subst);
     } else if (al_equal(head(t0), "h")) {
       const lits = xaNthSafe(2n, t0);
-      return xaGtypTypeEvarsSplit((pairp(lits) ? xaGtypTagInvList(lits, invp, rem) : rem), fnevs, nomevs, subst);
+      return xaGtypTypeEvarsSplit((pairp(lits) ? xaNtGrefPushPol(lits, invp, rem) : rem), fnevs, nomevs, subst);
     } else if ((al_equal(head(t0), "or") || al_equal(head(t0), "values"))) {
-      return xaGtypTypeEvarsSplit(xaGtypTagInvList(nth(1n, t0), invp, rem), fnevs, nomevs, subst);
+      return xaGtypTypeEvarsSplit(xaNtGrefPushPol(nth(1n, t0), invp, rem), fnevs, nomevs, subst);
     } else if (al_equal(head(t0), "?")) {
       return xaGtypTypeEvarsSplit(cons(cons(nth(1n, t0), invp), rem), fnevs, nomevs, subst);
     } else if (al_equal(head(t0), "u")) {
@@ -1954,7 +1936,7 @@ function xaGtypTypeEvarsSplit(stk, fnevs, nomevs, subst) {
  * contravariant slots mark `'ndyn` in `imap`.
  */
 function xaGtypBindEffUnknownPair(pts, invp, fneff, subst, emap, imap) {
-  const sp = xaGtypTypeEvarsSplit(xaGtypTagInvList(pts, invp, null), null, null, subst);
+  const sp = xaGtypTypeEvarsSplit(xaNtGrefPushPol(pts, invp, null), null, null, subst);
   return cons(
     xaGtypBindEffMark(head(sp), fneff, emap, sym("dyn")),
     xaGtypBindEffInvUnk(tail(sp), fneff, imap)
@@ -2191,7 +2173,7 @@ function xaGtypBindEffWork(stk, fneff, subst, emap, imap) {
         return xaGtypBindEffWork((
           al_equal(xaListLen(es), xaListLen(nth(2n, pt)))
             ? xaGtypPushEffPairs(nth(2n, pt), es, invp, rem)
-            : xaGtypPushEffAllToOne(nth(2n, pt), head(es), invp, rem)
+            : xaPurePushItems(nth(2n, pt), head(es), invp, rem)
         ), fneff, subst, emap, imap);
       } else if ((al_equal(tg, "g") &&
         al_truthy(xaGtypEffSeqTagP(nth(1n, pt))) &&
@@ -2201,7 +2183,7 @@ function xaGtypBindEffWork(stk, fneff, subst, emap, imap) {
       } else if (al_equal(tg, "or")) {
         const ats = ((pairp(at) && al_equal(head(at), "or")) ? nth(1n, at) : [at]);
         const sel = xaGtypPushEffOrOrs(nth(1n, pt), ats, invp, null);
-        return xaGtypBindEffWork(xaRevPrepend(((sel === null) ? xaGtypPushEffAllToOne(nth(1n, pt), at, invp, null) : sel), rem), fneff, subst, emap, imap);
+        return xaGtypBindEffWork(xaRevPrepend(((sel === null) ? xaPurePushItems(nth(1n, pt), at, invp, null) : sel), rem), fneff, subst, emap, imap);
       } else if ((al_equal(tg, "values") && pairp(at) && al_equal(head(at), "values"))) {
         return xaGtypBindEffWork(xaGtypPushEffPairs(nth(1n, pt), nth(1n, at), invp, rem), fneff, subst, emap, imap);
       } else if (al_equal(tg, "vn")) {
@@ -2304,17 +2286,17 @@ function xaGtypRawtHasEvarP(stk, efdecl) {
   } else {
     const t0 = head(stk);
     const rem = tail(stk);
-    if ((pairp(t0) && al_truthy(xaProperListP(t0)) && symbolp(head(t0)))) {
+    if ((pairp(t0) && al_truthy(xaAsmProperListP(t0)) && symbolp(head(t0)))) {
       const hs = stringDowncase(al_str(head(t0)));
       const as = tail(t0);
-      if ((al_equal(hs, "fn") && al_equal(xaListLen(as), 3n) && al_truthy(xaProperListP(nth(0n, as))))) {
+      if ((al_equal(hs, "fn") && al_equal(xaListLen(as), 3n) && al_truthy(xaAsmProperListP(nth(0n, as))))) {
         const pe = xaParseFnTypeEff(nth(2n, as), null, null);
         if (((!(pe === null)) && al_truthy(xaFncapAnyInListP(nth(2n, pe), efdecl)))) {
           return true;
         } else {
           return xaGtypRawtHasEvarP(cons(nth(1n, as), xaRevPrepend(nth(0n, as), rem)), efdecl);
         }
-      } else if ((al_equal(hs, "fn") && al_equal(xaListLen(as), 2n) && al_truthy(xaProperListP(nth(0n, as))))) {
+      } else if ((al_equal(hs, "fn") && al_equal(xaListLen(as), 2n) && al_truthy(xaAsmProperListP(nth(0n, as))))) {
         return xaGtypRawtHasEvarP(cons(nth(1n, as), xaRevPrepend(nth(0n, as), rem)), efdecl);
       } else if (al_truthy(xaEffListTargP(t0))) {
         return xaGtypRawtHasEvarP(xaRevPrepend(t0, rem), efdecl);
@@ -2340,15 +2322,6 @@ function xaGtypRawpsCoverEfdeclP(efdecl, rawps) {
     return xaGtypRawpsCoverEfdeclP(tail(efdecl), rawps);
   } else {
     return null;
-  }
-}
-
-/** Pushes `(rawp . elem)` pairs for every element of `xs` onto a poly-arg matching worklist `stk`. */
-function xaGtypLamEffPushOneToAll(rawp, xs, stk) {
-  if ((xs === null)) {
-    return stk;
-  } else {
-    return xaGtypLamEffPushOneToAll(rawp, tail(xs), cons(cons(rawp, head(xs)), stk));
   }
 }
 
@@ -2383,13 +2356,13 @@ function xaGtypLamEffTyFold(stk, efdecl, subst, mask, evs) {
       } else {
         return null;
       }
-    } else if ((!(pairp(rawp) && al_truthy(xaProperListP(rawp)) && symbolp(head(rawp))))) {
+    } else if ((!(pairp(rawp) && al_truthy(xaAsmProperListP(rawp)) && symbolp(head(rawp))))) {
       return null;
     } else {
       const hs0 = stringDowncase(al_str(head(rawp)));
       const hs = (((al_len(hs0) > 1n) && al_equal(al_at(hs0, 0n), 33n)) ? al_sub(hs0, 1n, al_len(hs0)) : hs0);
       const as = tail(rawp);
-      if ((al_equal(hs, "fn") && al_equal(xaListLen(as), 3n) && al_truthy(xaProperListP(nth(0n, as))))) {
+      if ((al_equal(hs, "fn") && al_equal(xaListLen(as), 3n) && al_truthy(xaAsmProperListP(nth(0n, as))))) {
         if ((!(pairp(vt) && al_equal(head(vt), "fn")))) {
           return null;
         } else {
@@ -2413,7 +2386,7 @@ function xaGtypLamEffTyFold(stk, efdecl, subst, mask, evs) {
             }
           }
         }
-      } else if ((al_equal(hs, "fn") && al_equal(xaListLen(as), 2n) && al_truthy(xaProperListP(nth(0n, as))))) {
+      } else if ((al_equal(hs, "fn") && al_equal(xaListLen(as), 2n) && al_truthy(xaAsmProperListP(nth(0n, as))))) {
         if ((pairp(vt) &&
           al_equal(head(vt), "fn") &&
           al_equal(xaListLen(nth(0n, as)), xaListLen(nth(1n, vt))))) {
@@ -2443,7 +2416,7 @@ function xaGtypLamEffTyFold(stk, efdecl, subst, mask, evs) {
         pairp(vt) &&
         al_equal(head(vt), "g") &&
         al_equal(nth(1n, vt), "tuple"))) {
-        return xaGtypLamEffTyFold(xaGtypLamEffPushOneToAll(head(as), nth(2n, vt), rem), efdecl, subst, mask, evs);
+        return xaGtypLamEffTyFold(xaTrdynPushMs(head(as), nth(2n, vt), rem), efdecl, subst, mask, evs);
       } else if ((al_equal(hs, "tuple") &&
         pairp(vt) &&
         al_equal(head(vt), "g") &&
@@ -2453,7 +2426,7 @@ function xaGtypLamEffTyFold(stk, efdecl, subst, mask, evs) {
         return xaGtypLamEffTyFold(xaGtypPushTypePairs(as, nth(3n, vt), rem), efdecl, subst, mask, evs);
       } else if ((pairp(vt) && al_equal(head(vt), "h") && pairp(xaNthSafe(2n, vt)))) {
         if ((al_equal(hs, nth(1n, vt)) && al_equal(xaListLen(as), 1n))) {
-          return xaGtypLamEffTyFold(xaGtypLamEffPushOneToAll(head(as), nth(2n, vt), rem), efdecl, subst, mask, evs);
+          return xaGtypLamEffTyFold(xaTrdynPushMs(head(as), nth(2n, vt), rem), efdecl, subst, mask, evs);
         } else if ((al_equal(hs, "tuple") &&
           al_equal(nth(1n, vt), "vec") &&
           al_equal(xaListLen(as), xaListLen(nth(2n, vt))))) {
@@ -2488,19 +2461,19 @@ function xaGtypLamEffPolyWork(stk, efdecl, shad, env, state, subst, rem, mask, e
     if ((!(al_truthy(xaGtypRawtHasEvarP([rawp], efdecl))))) {
       return xaGtypLamEffPolyWork(srem, efdecl, shad, env, state, subst, cons(cons(arg, shad), rem), mask, evs);
     } else if ((pairp(arg) &&
-      al_truthy(xaProperListP(arg)) &&
+      al_truthy(xaAsmProperListP(arg)) &&
       symbolp(head(arg)) &&
       al_equal(al_str(head(arg)), "if") &&
       al_equal(xaListLen(tail(arg)), 3n))) {
       return xaGtypLamEffPolyWork(cons(cons(rawp, nth(2n, arg)), cons(cons(rawp, nth(3n, arg)), srem)), efdecl, shad, env, state, subst, cons(cons(nth(1n, arg), shad), rem), mask, evs);
     } else if ((pairp(arg) &&
-      al_truthy(xaProperListP(arg)) &&
+      al_truthy(xaAsmProperListP(arg)) &&
       symbolp(head(arg)) &&
       al_equal(al_str(head(arg)), "progn") &&
       pairp(tail(arg)))) {
       const pgr = xaGtypLamEffPushProgn(tail(arg), shad, rem);
       return xaGtypLamEffPolyWork(cons(cons(rawp, head(pgr)), srem), efdecl, shad, env, state, subst, tail(pgr), mask, evs);
-    } else if ((!(pairp(rawp) && al_truthy(xaProperListP(rawp)) && symbolp(head(rawp))))) {
+    } else if ((!(pairp(rawp) && al_truthy(xaAsmProperListP(rawp)) && symbolp(head(rawp))))) {
       return null;
     } else {
       const hs0 = stringDowncase(al_str(head(rawp)));
@@ -2511,7 +2484,7 @@ function xaGtypLamEffPolyWork(stk, efdecl, shad, env, state, subst, rem, mask, e
           ? xaAvlGet(al_str(arg), head(env))
           : null
       );
-      if ((al_equal(hs, "fn") && al_equal(xaListLen(as), 3n) && al_truthy(xaProperListP(nth(0n, as))))) {
+      if ((al_equal(hs, "fn") && al_equal(xaListLen(as), 3n) && al_truthy(xaAsmProperListP(nth(0n, as))))) {
         if (al_truthy(xaGtypRawtHasEvarP(cons(nth(1n, as), nth(0n, as)), efdecl))) {
           if ((lhit === null)) {
             return null;
@@ -2554,7 +2527,7 @@ function xaGtypLamEffPolyWork(stk, efdecl, shad, env, state, subst, rem, mask, e
           } else {
             return xaGtypLamEffPolyWork(srem, efdecl, shad, env, state, subst, rem, head(tr), tail(tr));
           }
-        } else if ((pairp(arg) && al_truthy(xaProperListP(arg)) && symbolp(head(arg)))) {
+        } else if ((pairp(arg) && al_truthy(xaAsmProperListP(arg)) && symbolp(head(arg)))) {
           const ahn = al_str(head(arg));
           const abn = xaBiName(ahn);
           if ((al_truthy(xaSbHasP(ahn, shad)) ||
@@ -2563,7 +2536,7 @@ function xaGtypLamEffPolyWork(stk, efdecl, shad, env, state, subst, rem, mask, e
             al_truthy(xaExternCP(ahn, al_vec_ref(state, 3n))))) {
             return null;
           } else if (al_equal(abn, "list")) {
-            return xaGtypLamEffPolyWork(xaGtypLamEffPushOneToAll(head(as), tail(arg), srem), efdecl, shad, env, state, subst, rem, mask, evs);
+            return xaGtypLamEffPolyWork(xaTrdynPushMs(head(as), tail(arg), srem), efdecl, shad, env, state, subst, rem, mask, evs);
           } else if ((al_equal(abn, "cons") && al_equal(xaListLen(tail(arg)), 2n))) {
             return xaGtypLamEffPolyWork(cons(cons(head(as), nth(1n, arg)), cons(cons(rawp, nth(2n, arg)), srem)), efdecl, shad, env, state, subst, rem, mask, evs);
           } else {
@@ -2580,7 +2553,7 @@ function xaGtypLamEffPolyWork(stk, efdecl, shad, env, state, subst, rem, mask, e
           } else {
             return xaGtypLamEffPolyWork(srem, efdecl, shad, env, state, subst, rem, head(tr), tail(tr));
           }
-        } else if ((pairp(arg) && al_truthy(xaProperListP(arg)) && symbolp(head(arg)))) {
+        } else if ((pairp(arg) && al_truthy(xaAsmProperListP(arg)) && symbolp(head(arg)))) {
           const ahn = al_str(head(arg));
           const abn = xaBiName(ahn);
           if (((xaSbHasP(ahn, shad) === null) &&
@@ -2588,7 +2561,7 @@ function xaGtypLamEffPolyWork(stk, efdecl, shad, env, state, subst, rem, mask, e
             (xaAvlGet(ahn, head(env)) === null) &&
             (xaExternCP(ahn, al_vec_ref(state, 3n)) === null) &&
             al_equal(abn, "vec"))) {
-            return xaGtypLamEffPolyWork(xaGtypLamEffPushOneToAll(head(as), tail(arg), srem), efdecl, shad, env, state, subst, rem, mask, evs);
+            return xaGtypLamEffPolyWork(xaTrdynPushMs(head(as), tail(arg), srem), efdecl, shad, env, state, subst, rem, mask, evs);
           } else {
             return null;
           }
@@ -2604,7 +2577,7 @@ function xaGtypLamEffPolyWork(stk, efdecl, shad, env, state, subst, rem, mask, e
             return xaGtypLamEffPolyWork(srem, efdecl, shad, env, state, subst, rem, head(tr), tail(tr));
           }
         } else if ((pairp(arg) &&
-          al_truthy(xaProperListP(arg)) &&
+          al_truthy(xaAsmProperListP(arg)) &&
           symbolp(head(arg)) &&
           al_equal(xaListLen(tail(arg)), 2n))) {
           const ahn = al_str(head(arg));
@@ -2630,7 +2603,7 @@ function xaGtypLamEffPolyWork(stk, efdecl, shad, env, state, subst, rem, mask, e
             return xaGtypLamEffPolyWork(srem, efdecl, shad, env, state, subst, rem, head(tr), tail(tr));
           }
         } else if ((pairp(arg) &&
-          al_truthy(xaProperListP(arg)) &&
+          al_truthy(xaAsmProperListP(arg)) &&
           symbolp(head(arg)) &&
           al_equal(xaListLen(tail(arg)), xaListLen(as)))) {
           const ahn = al_str(head(arg));
@@ -2711,7 +2684,7 @@ function xaGtypLamEffLoop(stk, env, state, subst, mask, evs) {
           } else {
             const bnds = head(args);
             const s1 = xaFncapPushLetRhss(bnds, shad, rem);
-            const nshad = xaSymSetAddList(xaO2LetBndNames(bnds, null), shad);
+            const nshad = xaSymSetAddList(xaCapLetNames(bnds, null), shad);
             return xaGtypLamEffLoop(xaPushExprsWith(nshad, s1, tail(args)), env, state, subst, mask, evs);
           }
         } else if (al_equal(hn, "let*")) {
@@ -3333,7 +3306,7 @@ function xaGtypCountUv(uid, stk, subst, cnt) {
     } else if (al_truthy(xaGtypVnP(t0))) {
       return xaGtypCountUv(uid, cons(nth(2n, t0), cons(nth(3n, t0), rem)), subst, cnt);
     } else if (al_truthy(xaVlinP(t0))) {
-      return xaGtypCountUv(uid, xaVluPushVars(nth(2n, t0), rem), subst, cnt);
+      return xaGtypCountUv(uid, xaFfiCstrSavedRegs(nth(2n, t0), rem), subst, cnt);
     } else {
       return xaGtypCountUv(uid, rem, subst, cnt);
     }
@@ -3704,7 +3677,7 @@ function xaGtypChkApplyRestClaims(hn, lt, lo, ps, env, state, dyn) {
     symbolp(head(lo)) &&
     al_equal(xaBiName(al_str(head(lo))), "list") &&
     al_truthy(xaGtypBuiltinHeadP(al_str(head(lo)), env, state)) &&
-    al_truthy(xaProperListP(lo)))) {
+    al_truthy(xaAsmProperListP(lo)))) {
     return xaGtypChkApplyLitClaims(hn, tail(lo), ps, env, state, dyn);
   } else if ((pairp(lt) && al_equal(head(lt), "tp"))) {
     const _n = (

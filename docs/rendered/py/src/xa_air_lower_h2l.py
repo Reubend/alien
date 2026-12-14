@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 235 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 234 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -299,7 +299,7 @@ def xa_air_h2l_tag0_def_p(ins, w):
                         if pairp(args)
                         else None
                     )
-                    if al_equal(str(xa_air_v_dst_type(head(ds))), "i64")
+                    if al_equal(str(xa_air_v_param_type(head(ds))), "i64")
                     else None
                 )
                 if al_equal(xa_air_v_dst_name(head(ds)), w)
@@ -593,7 +593,7 @@ def xa_air_l_r1w_taints_p(insts, j, b, fn, preds, tm):
     return (
         (
             (al_bool((not al_truthy(xa_air_l_r1w_mul_ok_p(insts, j, b, fn, preds)))) if al_truthy(xa_air_l_r1w_eq2(op, "l.mul", "l.mul.ovf")) else (None if al_truthy(xa_air_l_r1w_clears_p(ins)) else (xa_air_l_r1w_any_tainted_p(xa_air_inst_args(ins), tm) if al_truthy(string_eq_at(op, 0, "l.")) else None)))
-            if al_equal(str(xa_air_v_dst_type(head(ds))), "i64")
+            if al_equal(str(xa_air_v_param_type(head(ds))), "i64")
             else None
         )
         if pairp(ds)
@@ -3628,14 +3628,6 @@ def xa_air_wproof_sl_add_twins(ks, fm, nm, sl_m, acc):
             fn = fm.get(k)
             return xa_air_wproof_sl_add_twins(tail(ks), fm, nm, map_put(sl_m, k, True), (acc if (fn is None) else cons(cons(k, xa_air_wproof_fn_sites(fn, fm, nm)), acc)))
 
-# Build `(name -> t)` set of callers already present in site list `sl`.
-# !unique: m: !map, -> !map
-def xa_air_wproof_sl_keys(sl, m: dict[Any, Any]) -> dict[Any, Any]:
-    if (sl is None):
-        return m
-    else:
-        return xa_air_wproof_sl_keys(tail(sl), map_put(m, head(head(sl)), True))
-
 # Distribute `fns` across `nw` load-balanced buckets weighted by block count using uniquely owned `!i64-vec` / `!vec`;
 # `i < nw` scans for the lightest bucket `bi` with weight `bv`, `i = nw` assigns `(car fns)` to `bi` and advances.
 # local
@@ -3731,7 +3723,7 @@ def xa_air_wproof_sl_add_extra_shape(fns, fm, nm, tw, sfs_m, sl):
     if al_num_eq(al_len(tsh), 0):
         return sl
     else:
-        return xa_air_wproof_sl_add_sh_loop(fns, fm, nm, tsh, xa_air_wproof_sl_keys(sl, {}), sl)
+        return xa_air_wproof_sl_add_sh_loop(fns, fm, nm, tsh, xa_air_l_seed_param_used(sl, {}), sl)
 
 # True when SSA name `nm` starts with `"l_"` (may collide with H2L fresh names).
 # local
@@ -4076,7 +4068,6 @@ def xa_air_r2_inst_iv(op, as_, rng_m, vt):
         return None
 
 # Build canonical upper-bound key for `(l.ult x L)` when `L < 2^56` is guaranteed (`len-m` var or small const).
-# local
 def xa_air_r2_ult_key(lim, len_m):
     if (al_eq(xa_air_v_op_tag(lim), sym("var")) and (xa_air_v_op_arg1(lim) in len_m)):
         return ("v:" + xa_air_v_op_arg1(lim))
@@ -4311,7 +4302,7 @@ def xa_air_r2_dom_insts(insts: list[Any], i: int, n: int, rm, um, wm, len_m, def
         ds = xa_air_inst_dsts(ins)
         as_ = xa_air_inst_args(ins)
         one = (pairp(ds) and al_bool((tail(ds) is None)))
-        dty = (str(xa_air_v_dst_type(head(ds))) if al_truthy(one) else "")
+        dty = (str(xa_air_v_param_type(head(ds))) if al_truthy(one) else "")
         ev = (
             xa_air_r2_eval_cmp(op, as_, rm, um, wm, len_m, def_m)
             if (al_truthy(one) and al_equal(dty, "b1"))
@@ -4478,7 +4469,7 @@ def xa_air_r2_ch_strip(insts: list[Any], i: int, n: int, kept, hoisted):
         ins = al_vec_ref(insts, i)
         as_ = xa_air_inst_args(ins)
         ds = xa_air_inst_dsts(ins)
-        dty = (str(xa_air_v_dst_type(head(ds))) if (pairp(ds) and (tail(ds) is None)) else "")
+        dty = (str(xa_air_v_param_type(head(ds))) if (pairp(ds) and (tail(ds) is None)) else "")
         if (al_equal(str(xa_air_inst_op(ins)), "l.trunc") and
             al_num_eq(xa_list_len(as_), 2) and
             (xa_air_inst_facts(ins) is None) and

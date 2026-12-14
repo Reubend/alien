@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 248 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 247 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1375,7 +1375,7 @@ func xaAirRtSUpperAtom(e any, env any, fs any) any {
 	if (!(span == nil)) {
 		w := nth(3, span)
 		if (w < 8) {
-			return (xaAirOptPow2Val((8 * w), 1) - 1)
+			return (xaAirH2lPow2ValLoop((8 * w), 1) - 1)
 		} else {
 			return nil
 		}
@@ -1383,7 +1383,7 @@ func xaAirRtSUpperAtom(e any, env any, fs any) any {
 		k := nth(2, e)
 		n := func() any { if numberp(k) { return alMod((alMod(k, 64) + 64), 64) }; return 0 }()
 		if (n > 0) {
-			return (xaAirOptPow2Val((64 - n), 1) - 1)
+			return (xaAirH2lPow2ValLoop((64 - n), 1) - 1)
 		} else {
 			return nil
 		}
@@ -1453,7 +1453,7 @@ func xaAirRtSUpperLoop(work any, vals any, env any, fs any) any {
 		} else if alEq(op, alSym("shl-k")) {
 			a := alHead(vals)
 			k := nth(1, alHead(work))
-			hi := func() any { if (a == nil) { return nil }; return (a * xaAirOptPow2Val(k, 1)) }()
+			hi := func() any { if (a == nil) { return nil }; return (a * xaAirH2lPow2ValLoop(k, 1)) }()
 			return xaAirRtSUpperLoop(
 				rest,
 				alCons(func() any { if ((!(hi == nil)) && (hi <= 9223372036854775807)) { return hi }; return nil }(), alTail(vals)),
@@ -1534,7 +1534,7 @@ func xaAirRtSSarMargin(fs any, lb any, sarAtom any, k any) any {
 				return nil
 			} else {
 				c := (0 - d)
-				stride := xaAirOptPow2Val(k, 1)
+				stride := xaAirH2lPow2ValLoop(k, 1)
 				m := (c * stride)
 				if alTruthy(xaAirRtSSmallP(m)) {
 					return m
@@ -1989,7 +1989,7 @@ func xaAirRtSShiftP(op any) any {
 func xaAirRtSShiftExpr(op any, a any, b any) any {
 	n := func() any { if numberp(b) { return alMod((alMod(b, 64) + 64), 64) }; return b }()
 	if (alEq(op, alSym("shl")) && numberp(a) && numberp(n)) {
-		u := alMod((alMod((a * xaAirOptPow2Val(n, 1)), alBigInt("18446744073709551616")) + alBigInt("18446744073709551616")), alBigInt("18446744073709551616"))
+		u := alMod((alMod((a * xaAirH2lPow2ValLoop(n, 1)), alBigInt("18446744073709551616")) + alBigInt("18446744073709551616")), alBigInt("18446744073709551616"))
 		return xaAirOptI64Wrap(u)
 	} else {
 		return []any{op, a, n}
@@ -2116,7 +2116,7 @@ func xaAirRtSValAtomInRangeP(e any, vmax any, env any, fs any) any {
 		return ((e >= 0) && (e <= vmax))
 	} else if (!(xaAirRtSReadSpan(e, env) == nil)) {
 		rw := nth(3, xaAirRtSReadSpan(e, env))
-		return ((rw < 8) && ((xaAirOptPow2Val((8 * rw), 1) - 1) <= vmax))
+		return ((rw < 8) && ((xaAirH2lPow2ValLoop((8 * rw), 1) - 1) <= vmax))
 	} else {
 		l := xaAirRtSLin(e, env, fs)
 		hi := func() any { if alTruthy(xaAirRtSNonnegP(fs, l)) { return xaAirRtSUpper(e, env, fs) }; return nil }()
@@ -2159,10 +2159,10 @@ func xaAirRtSValRangeLoop(stk any, env any, fuel any) any {
 			numberp(nth(2, e)) &&
 			(!(f64p(nth(2, e))))) {
 			n := alMod((alMod(nth(2, e), 64) + 64), 64)
-			if ((n > 0) && ((xaAirOptPow2Val((64 - n), 1) - 1) <= vmax)) {
+			if ((n > 0) && ((xaAirH2lPow2ValLoop((64 - n), 1) - 1) <= vmax)) {
 				return xaAirRtSValRangeLoop(rest, env, alWrap((fuel - 1)))
 			} else if ((n > 0) && (n <= 30)) {
-				hi := (((vmax + 1) * xaAirOptPow2Val(n, 1)) - 1)
+				hi := (((vmax + 1) * xaAirH2lPow2ValLoop(n, 1)) - 1)
 				return xaAirRtSValRangeLoop(
 					alCons([]any{
 						nth(1, e),
@@ -3517,7 +3517,6 @@ func xaAirRtSHoistAndInvert(stmt any, srcC any, env any, fs any, assigned any, d
 }
 
 // Splits non-empty list `xs` into `(prefix . last)` (tail-recursive for Stage-0).
-// local
 func xaAirRtSSplitLast(xs any, acc any) any {
 	if (alTail(xs) == nil) {
 		return alCons(reverse(acc), alHead(xs))
@@ -3688,7 +3687,7 @@ func xaAirRtSSubstKeepN(hd any) any {
 // Pushes `('lit . elem)` for the first `keep` items of `xs` and `('down . elem)` for the remaining expression items.
 // local
 func xaAirRtSPushForm(xs any, keep int64, rest any) any {
-	return xaAirRtSPushTaggedRev(reverse(xaAirRtSTagForm(xs, keep, nil)), rest)
+	return xaObjWasmBs(reverse(xaAirRtSTagForm(xs, keep, nil)), rest)
 }
 
 // Tags the first `keep` elements of `xs` as `'lit` (non-expression positions) and the rest as `'down` (expressions).
@@ -3702,16 +3701,6 @@ func xaAirRtSTagForm(xs any, keep int64, acc any) any {
 			alWrap((keep - 1)),
 			alCons(alCons(func() any { if (keep > 0) { return alSym("lit") }; return alSym("down") }(), alHead(xs)), acc),
 		)
-	}
-}
-
-// Pushes pre-tagged reversed worklist items onto `rest` (above their `'up` frame).
-// local
-func xaAirRtSPushTaggedRev(rxs any, rest any) any {
-	if (rxs == nil) {
-		return rest
-	} else {
-		return xaAirRtSPushTaggedRev(alTail(rxs), alCons(alHead(rxs), rest))
 	}
 }
 
@@ -3749,7 +3738,7 @@ func xaAirRtSPushBindsRev(rbs any, rest any) any {
 // Expression-position-only substitution of `v -> k` inside a statement list (skips quotes, binders, and name slots).
 // local
 func xaAirRtSSubstSymStk(stmts any, v any, k any) any {
-	w0 := xaAirRtSPushTaggedRev(
+	w0 := xaObjWasmBs(
 		reverse(xaAirRtSTagForm(stmts, 0, nil)),
 		[]any{alCons(alSym("up"), xaListLen(stmts))},
 	)
@@ -3830,7 +3819,7 @@ func xaAirRtSGf2Terms(acc any, c any, b int64, n int64, out any) any {
 	if (b >= n) {
 		return reverse(out)
 	} else {
-		mb := xaAirRtSGf2Pow(xaAirOptPow2Val(b, 1), c, n)
+		mb := xaAirRtSGf2Pow(xaAirH2lPow2ValLoop(b, 1), c, n)
 		term := func() any { if (mb == 0) { return nil }; return []any{alSym("bit-and"), []any{alSym("sar"), []any{alSym("shl"), acc, alWrap((63 - b))}, 63}, mb} }()
 		return xaAirRtSGf2Terms(
 			acc,

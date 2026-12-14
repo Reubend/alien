@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 123 fns, 0 structs | 2 effectful]
+// [Alien pure view (ts) | 120 fns, 0 structs | 2 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -126,15 +126,6 @@ export function xaDwsInlMerge(instSrc: unknown, callSrc: unknown): unknown {
   }
 }
 
-/** Number of elements of the proper part of a list. */
-export function xaDwsPlen(xs: unknown, n: unknown): unknown {
-  if (pairp(xs)) {
-    return xaDwsPlen(tail(xs), al_wrap((n + 1n)));
-  } else {
-    return n;
-  }
-}
-
 /**
  * Bucket key of a list form: `(head-name length signature)`, head-name "" for a non-symbol head, the signature
  * summarizing its first four arguments (symbols by name, numbers, a marker for anything else), so the structurally
@@ -144,7 +135,7 @@ export function xaDwsPlen(xs: unknown, n: unknown): unknown {
 export function xaDwsKey(form: unknown): unknown {
   return [
     (symbolp(head(form)) ? symbolToString(head(form)) : ""),
-    xaDwsPlen(form, 0n),
+    xaEsqPlen(form, 0n),
     xaDwsSig(tail(form), 4n, null)
   ];
 }
@@ -524,15 +515,6 @@ export function xaDwsDbgWorker(d: unknown, baseId: unknown): unknown {
   }
 }
 
-/** Copy all key/value pairs from map `src` into map `dst`. */
-export function xaDwsMergeMapLoop(ks: unknown, src: unknown, dst: unknown): unknown {
-  if ((ks === null)) {
-    return dst;
-  } else {
-    return xaDwsMergeMapLoop(tail(ks), src, mapPut(dst, head(ks), (src.get(head(ks)) ?? null)));
-  }
-}
-
 /** Merge map `src` into map `dst` (nil-safe). */
 export function xaDwsMergeMap(src: unknown, dst: unknown): unknown {
   if (((!mapp(src)) || (al_len(src) === 0n))) {
@@ -542,7 +524,7 @@ export function xaDwsMergeMap(src: unknown, dst: unknown): unknown {
       return new Map();
     }
   } else {
-    return xaDwsMergeMapLoop(mapKeys(src), src, (mapp(dst) ? dst : new Map()));
+    return xaAirR2mMergeMap(mapKeys(src), src, (mapp(dst) ? dst : new Map()));
   }
 }
 
@@ -2202,19 +2184,10 @@ export function xaDwsInlFns(fs: unknown, as: unknown, m: unknown, inlMap: unknow
     const f = head(fs);
     const flo = al_at(f, 0n);
     const fhi = al_at(f, 1n);
-    const as1 = xaDwsSkipBelow(as, flo);
+    const as1 = xaMachoAdvInts(as, flo);
     const segs = xaDwsFnInlSegs(as1, fhi, m, inlMap, null);
     const tree = xaDwsInlBuildLevel(segs, 0n, null);
     return xaDwsInlFns(tail(fs), as1, m, inlMap, ((tree === null) ? acc : mapPut(acc, flo, tree)));
-  }
-}
-
-/** Skip addresses strictly below `lo`. */
-export function xaDwsSkipBelow(as: unknown, lo: unknown): unknown {
-  if ((pairp(as) && (head(as) < lo))) {
-    return xaDwsSkipBelow(tail(as), lo);
-  } else {
-    return as;
   }
 }
 
@@ -2255,7 +2228,7 @@ export function xaDwsInlBuildLevel(segs: unknown, depth: unknown, acc: unknown):
       const gsegs = head(grp);
       const rest = tail(grp);
       const glo = al_at(head(gsegs), 0n);
-      const ghi = al_at(xaDwLast(gsegs), 1n);
+      const ghi = al_at(xaWordZivLast(gsegs), 1n);
       const kids = xaDwsInlBuildKids(gsegs, al_wrap((depth + 1n)));
       const cpos = nth(1n, frame);
       return xaDwsInlBuildLevel(rest, depth, (

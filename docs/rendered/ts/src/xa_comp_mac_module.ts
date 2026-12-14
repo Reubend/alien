@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 208 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 203 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -127,7 +127,7 @@ export function xaModRwRetSig(rawret: unknown, lex: unknown, env: unknown): unkn
   const typmap = xaModAllTypesEnv(env);
   const fntps = xaNthSafe(11n, env);
   if ((pairp(rawret) &&
-    al_truthy(xaProperListP(rawret)) &&
+    al_truthy(xaAsmProperListP(rawret)) &&
     pairp(tail(rawret)) &&
     (tail(tail(rawret)) === null))) {
     const t0 = head(rawret);
@@ -319,7 +319,7 @@ export function xaModRwHdrTnames(ts: unknown, env: unknown, acc: unknown): unkno
 
 /** Resolves the trait constraints of one header type parameter, leaving a plain or malformed one untouched. */
 export function xaModRwHdrTcon(p: unknown, env: unknown): unknown {
-  if ((pairp(p) && al_truthy(xaProperListP(p)) && symbolp(head(p)) && pairp(tail(p)))) {
+  if ((pairp(p) && al_truthy(xaAsmProperListP(p)) && symbolp(head(p)) && pairp(tail(p)))) {
     return cons(head(p), xaModRwHdrTnames(tail(p), env, null));
   } else {
     return p;
@@ -355,7 +355,7 @@ export function xaModRwWhereCons(cs: unknown, tpset: unknown, env: unknown, acc:
   } else {
     const c = head(cs);
     return xaModRwWhereCons(tail(cs), tpset, env, cons(
-      (al_truthy(xaTrmpEqConP(c)) ? cons(head(c), xaModRwTypeAll(tail(c), tpset, env, null)) : ((pairp(c) && al_truthy(xaProperListP(c)) && symbolp(head(c)) && (!(head(c) === null))) ? cons(xaModRwSym(head(c), null, null, env), xaModRwTypeAll(tail(c), tpset, env, null)) : c)),
+      (al_truthy(xaTrmpEqConP(c)) ? cons(head(c), xaModRwTypeAll(tail(c), tpset, env, null)) : ((pairp(c) && al_truthy(xaAsmProperListP(c)) && symbolp(head(c)) && (!(head(c) === null))) ? cons(xaModRwSym(head(c), null, null, env), xaModRwTypeAll(tail(c), tpset, env, null)) : c)),
       acc
     ));
   }
@@ -372,7 +372,7 @@ export function xaModRwTypeAll(ts: unknown, tpset: unknown, env: unknown, acc: u
 
 /** Resolves the trait constraints of a definition header before it is qualified. */
 export function xaModRwDefHdrCons(hdr: unknown, env: unknown): unknown {
-  if ((pairp(hdr) && al_truthy(xaProperListP(hdr)) && symbolp(head(hdr)))) {
+  if ((pairp(hdr) && al_truthy(xaAsmProperListP(hdr)) && symbolp(head(hdr)))) {
     return cons(head(hdr), xaModRwHdrTcons(tail(hdr), env, null));
   } else {
     return hdr;
@@ -509,7 +509,7 @@ export function xaModRwDefCopy(f: unknown, env: unknown): unknown {
 
 /** Qualifies a `defmacro` name and rewrites its body in macro-time hygiene mode (`xa-mod-env-mt`). */
 export function xaModRwDefmacroForm(f: unknown, env: unknown): unknown {
-  if (((xaProperListP(f) === null) || (xaListLen(f) < 4n) || (symbolp(nth(1n, f)) === null))) {
+  if (((xaAsmProperListP(f) === null) || (xaListLen(f) < 4n) || (symbolp(nth(1n, f)) === null))) {
     throw new Error("Malformed defmacro: expected (defmacro name (params...) body...)");
   } else {
     const curmod = nth(0n, env);
@@ -523,7 +523,7 @@ export function xaModRwDefmacroForm(f: unknown, env: unknown): unknown {
         ? env
         : xaModEnvMt(env)
     );
-    const nbody = xaModRwExprsRev(tail(tail(tail(f))), lex0, env2, null);
+    const nbody = xaModRwExprsLoop(tail(tail(tail(f))), lex0, env2, null);
     return cons(sym("defmacro"), cons(nfnm, cons(ps, nbody)));
   }
 }
@@ -581,7 +581,7 @@ export function xaModRwTraitCtrs(cs: unknown, lex: unknown, env: unknown, acc: u
     return reverse(acc);
   } else {
     const c = head(cs);
-    if ((pairp(c) && symbolp(head(c)) && al_truthy(xaProperListP(c)))) {
+    if ((pairp(c) && symbolp(head(c)) && al_truthy(xaAsmProperListP(c)))) {
       const elex = (al_equal(stringDowncase(al_str(head(c))), "ensures") ? xaAvlPut("result", true, lex) : lex);
       return xaModRwTraitCtrs(tail(cs), lex, env, cons(cons(head(c), xaModRwExprs(tail(c), elex, env)), acc));
     } else {
@@ -627,7 +627,7 @@ export function xaModRwTraitMethod(m: unknown, curmod: unknown, tpset: unknown, 
     pairp(m)
       ? (
         symbolp(head(m))
-          ? ((!(head(m) === null)) ? (al_truthy(xaProperListP(m)) ? pairp(tail(m)) : null) : null)
+          ? ((!(head(m) === null)) ? (al_truthy(xaAsmProperListP(m)) ? pairp(tail(m)) : null) : null)
           : null
       )
       : null
@@ -668,7 +668,7 @@ export function xaModRwTraitMethods(ms: unknown, curmod: unknown, tpset: unknown
  * trait validator to report.
  */
 export function xaModRwSuperSpec(spec: unknown, env: unknown): unknown {
-  if (((pairp(spec) ? xaProperListP(spec) : null) === null)) {
+  if (((pairp(spec) ? xaAsmProperListP(spec) : null) === null)) {
     return spec;
   } else if (symbolp(head(spec))) {
     return xaModRwSuperEntry(spec, env);
@@ -693,7 +693,7 @@ export function xaModRwSuperList(es: unknown, env: unknown, acc: unknown): unkno
  * own type parameter stays exactly as written.
  */
 export function xaModRwSuperEntry(e: unknown, env: unknown): unknown {
-  if ((pairp(e) && al_truthy(xaProperListP(e)) && symbolp(head(e)) && (!(head(e) === null)))) {
+  if ((pairp(e) && al_truthy(xaAsmProperListP(e)) && symbolp(head(e)) && (!(head(e) === null)))) {
     return cons(xaModRwSym(head(e), null, null, env), tail(e));
   } else {
     return e;
@@ -709,9 +709,9 @@ export function xaModRwTraitForm(f: unknown, env: unknown): unknown {
   const curmod = nth(0n, env);
   const hdr = (pairp(tail(f)) ? nth(1n, f) : null);
   const _sh = (
-    (al_truthy(xaProperListP(f)) &&
+    (al_truthy(xaAsmProperListP(f)) &&
       pairp(hdr) &&
-      al_truthy(xaProperListP(hdr)) &&
+      al_truthy(xaAsmProperListP(hdr)) &&
       symbolp(head(hdr)))
       ? true
       : (() => { throw new Error("Trait error: expected (trait (Name a) (method ((x a) ...) -> R) ...)"); })()
@@ -733,7 +733,7 @@ export function xaModRwImplMethod(d: unknown, curmod: unknown, env: unknown, tdi
       ? (
         symbolp(head(d))
           ? (
-            al_truthy(xaProperListP(d))
+            al_truthy(xaAsmProperListP(d))
               ? (
                 al_truthy(xaStrIn(stringDowncase(al_str(head(d))), "def", "defun", "def-", "defun-local"))
                   ? (
@@ -785,7 +785,7 @@ export function xaModRwImplMethods(ds: unknown, curmod: unknown, env: unknown, t
  * spelling the module's type scope resolves `Name` to) and each bound resolves as a trait.
  */
 export function xaModRwAssocDecl(e: unknown, curmod: unknown, env: unknown, tdisp: unknown): unknown {
-  if ((al_truthy(xaProperListP(e)) &&
+  if ((al_truthy(xaAsmProperListP(e)) &&
     pairp(tail(e)) &&
     symbolp(nth(1n, e)) &&
     (!(nth(1n, e) === null)))) {
@@ -803,7 +803,7 @@ export function xaModRwAssocDecl(e: unknown, curmod: unknown, env: unknown, tdis
  * impl's own type parameters are already in the environment's type-parameter scope).
  */
 export function xaModRwAssocBind(e: unknown, env: unknown): unknown {
-  if ((al_truthy(xaProperListP(e)) &&
+  if ((al_truthy(xaAsmProperListP(e)) &&
     al_equal(xaListLen(e), 3n) &&
     symbolp(nth(1n, e)) &&
     (!(nth(1n, e) === null)))) {
@@ -840,9 +840,9 @@ export function xaModRwCimplForm(f: unknown, env: unknown): unknown {
   const curmod = nth(0n, env);
   const hdr = (pairp(tail(f)) ? nth(1n, f) : null);
   const _sh = (
-    (al_truthy(xaProperListP(f)) &&
+    (al_truthy(xaAsmProperListP(f)) &&
       pairp(hdr) &&
-      al_truthy(xaProperListP(hdr)) &&
+      al_truthy(xaAsmProperListP(hdr)) &&
       symbolp(head(hdr)) &&
       pairp(tail(hdr)))
       ? true
@@ -867,9 +867,9 @@ export function xaModRwPimplForm(f: unknown, env: unknown): unknown {
   const tpsraw = nth(1n, f);
   const hdr = nth(2n, f);
   const _sh = (
-    (al_truthy(xaProperListP(f)) &&
-      al_truthy(xaProperListP(tpsraw)) &&
-      al_truthy(xaProperListP(hdr)) &&
+    (al_truthy(xaAsmProperListP(f)) &&
+      al_truthy(xaAsmProperListP(tpsraw)) &&
+      al_truthy(xaAsmProperListP(hdr)) &&
       symbolp(head(hdr)) &&
       pairp(tail(hdr)))
       ? true
@@ -878,7 +878,7 @@ export function xaModRwPimplForm(f: unknown, env: unknown): unknown {
   const tpset = xaModPimplTpSet(tpsraw, xaNthSafe(11n, env));
   const env1 = xaModEnvWithTpset(env, tpset);
   const tdisp = stringDowncase(al_str(head(hdr)));
-  const ntps = xaModRwPimplTps(tpsraw, env, null);
+  const ntps = xaModRwHdrTcons(tpsraw, env, null);
   const ntr = xaModRwSym(head(hdr), null, null, env);
   const ntys = xaModRwTypeAll(tail(hdr), tpset, env1, null);
   const nds = xaModRwImplMethods(tail(tail(tail(f))), curmod, env1, tdisp, null);
@@ -903,29 +903,6 @@ export function xaModPimplTpSet(ps: unknown, acc: unknown): unknown {
         return acc;
       }
     })());
-  }
-}
-
-/**
- * Resolves the trait names constraining each type parameter of a parameterized impl through the module's
- * scope (and the `:where` constraints after a keyword, as in a generic header), leaving a bare or malformed
- * parameter for the trait validator to report.
- */
-export function xaModRwPimplTps(ps: unknown, env: unknown, acc: unknown): unknown {
-  if ((ps === null)) {
-    return reverse(acc);
-  } else if ((!pairp(ps))) {
-    return xaRevPrepend(acc, ps);
-  } else if (al_truthy(xaTrmpKwP(head(ps)))) {
-    return xaRevPrepend(
-      acc,
-      cons(
-        head(ps),
-        xaModRwWhereCons(tail(ps), xaModPimplTpSet(reverse(acc), xaNthSafe(11n, env)), env, null)
-      )
-    );
-  } else {
-    return xaModRwPimplTps(tail(ps), env, cons(xaModRwHdrTcon(head(ps), env), acc));
   }
 }
 
@@ -1011,7 +988,7 @@ export function xaModRwTopListU(globalDecls: unknown, partial: unknown, forms: u
       } else if ((al_equal(hn, "struct") || al_equal(hn, "defstruct"))) {
         const hinfo = xaParseTypeHdr(nth(1n, f), "Struct error");
         const _pchk = (
-          al_truthy(xaProperListP(f))
+          al_truthy(xaAsmProperListP(f))
             ? true
             : (() => { throw new Error("Struct error: malformed struct form"); })()
         );
@@ -1034,7 +1011,7 @@ export function xaModRwTopListU(globalDecls: unknown, partial: unknown, forms: u
         const nvs = xaModRwDataVars(tail(tail(f)), curmod, alltyps, tpset, env, null);
         return xaModRwTopListU(globalDecls, partial, tail(forms), env, stk, cons(cons(sym("data"), cons(nhdr, nvs)), acc));
       } else if (al_equal(hn, "type")) {
-        if (((xaProperListP(f) === null) || (!(al_equal(xaListLen(f), 3n))))) {
+        if (((xaAsmProperListP(f) === null) || (!(al_equal(xaListLen(f), 3n))))) {
           throw new Error("Type error: expected (type Name Target)");
         } else {
           const hinfo = xaParseTypeHdr(nth(1n, f), "Type error");
@@ -1269,7 +1246,9 @@ export function xaModImpUnqualOpts(opts: unknown, hasonly: unknown, onlyset: unk
     if (al_equal(ks, ":as")) {
       return null;
     } else if (al_equal(ks, ":only")) {
-      if ((al_truthy(hasonly) || (pairp(tail(opts)) === null) || (xaProperListP(nth(1n, opts)) === null))) {
+      if ((al_truthy(hasonly) ||
+        (pairp(tail(opts)) === null) ||
+        (xaAsmProperListP(nth(1n, opts)) === null))) {
         return null;
       } else {
         const os = xaModImpOnlySet(nth(1n, opts), null);
@@ -1304,7 +1283,7 @@ export function xaModImpAddTypes(ks: unknown, expmap: unknown, typmap: unknown, 
 
 /** Extends `stbl` with exported type declarations brought into scope by an unqualified top-level `(import ...)`. */
 export function xaModImpTypesStep(impform: unknown, modmap: unknown, stbl: unknown): unknown {
-  if (((xaProperListP(impform) === null) ||
+  if (((xaAsmProperListP(impform) === null) ||
     (pairp(tail(impform)) === null) ||
     (symbolp(nth(1n, impform)) === null))) {
     return stbl;
@@ -1344,10 +1323,10 @@ export function xaModTopDeclDefs(forms: unknown, modmap: unknown, stbl: unknown,
         const sname = nth(0n, hinfo);
         const d0 = xaAvlPut(sname, true, xaAvlPut(("make-" + sname), true, xaAvlPut((sname + "-p"), true, defs)));
         const d1 = (
-          al_truthy(xaProperListP(f))
+          al_truthy(xaAsmProperListP(f))
             ? (() => {
               const fields = xaMacStructFieldsInWith(f, stbl, xaStrListToAvl(nth(2n, hinfo), null));
-              if (al_truthy(xaProperListP(fields))) {
+              if (al_truthy(xaAsmProperListP(fields))) {
                 return xaModAddStructDefs(sname, fields, d0);
               } else {
                 return d0;
@@ -1415,7 +1394,7 @@ export function xaModValidMetaP(m: unknown): unknown {
   return (
     pairp(m)
       ? (
-        al_truthy(xaProperListP(m))
+        al_truthy(xaAsmProperListP(m))
           ? (
             al_equal(xaListLen(m), 6n)
               ? (
@@ -1846,17 +1825,6 @@ export function xaModPushClauseBodies(cls: unknown, stk: unknown): unknown {
   }
 }
 
-/** Pushes all elements (including improper tails) of a list onto a module-validation stack. */
-export function xaModPushAny(xs: unknown, stk: unknown): unknown {
-  if ((xs === null)) {
-    return stk;
-  } else if (pairp(xs)) {
-    return xaModPushAny(tail(xs), cons(head(xs), stk));
-  } else {
-    return cons(xs, stk);
-  }
-}
-
 /** Pushes only compound `pairp` elements of a list onto a module-validation stack, skipping atoms inline. */
 export function xaModPushPairs(xs: unknown, stk: unknown): unknown {
   if (pairp(xs)) {
@@ -2167,7 +2135,7 @@ export function xaModChkPrivLoopEx(stk: unknown, privmap: unknown, ownmod: unkno
               ? xaModChkPrivQuote(xaModPushLetLhsTypes(head(args), null), privmap, ownmod)
               : true
           );
-          return xaModChkPrivLoopEx(xaRevPrependSafe(tail(args), xaPushMcRhssSafe(head(args), rem)), privmap, ownmod, chkTypesP);
+          return xaModChkPrivLoopEx(xaFfiPushAny(tail(args), xaPushMcRhssSafe(head(args), rem)), privmap, ownmod, chkTypesP);
         } else if (al_equal(hn, "lambda")) {
           const lh = xaParseLambdaHdr(args);
           const _tok = (
@@ -2179,14 +2147,14 @@ export function xaModChkPrivLoopEx(stk: unknown, privmap: unknown, ownmod: unkno
               })()
               : true
           );
-          return xaModChkPrivLoopEx(xaRevPrependSafe(nth(4n, lh), rem), privmap, ownmod, chkTypesP);
+          return xaModChkPrivLoopEx(xaFfiPushAny(nth(4n, lh), rem), privmap, ownmod, chkTypesP);
         } else if ((al_equal(hn, "mv-let") || al_equal(hn, "bind"))) {
           const _tok = (
             (al_truthy(chkTypesP) && pairp(args))
               ? xaModChkPrivQuote(xaModPushParamTypes(head(args), null), privmap, ownmod)
               : true
           );
-          return xaModChkPrivLoopEx(cons(nth(1n, args), xaRevPrependSafe(tail(tail(args)), rem)), privmap, ownmod, chkTypesP);
+          return xaModChkPrivLoopEx(cons(nth(1n, args), xaFfiPushAny(tail(tail(args)), rem)), privmap, ownmod, chkTypesP);
         } else if (al_equal(hn, "case")) {
           return xaModChkPrivLoopEx(cons(head(args), xaModPushClauseBodies(tail(args), rem)), privmap, ownmod, chkTypesP);
         } else if (al_equal(hn, "__xa_setq")) {
@@ -2194,10 +2162,10 @@ export function xaModChkPrivLoopEx(stk: unknown, privmap: unknown, ownmod: unkno
         } else if (al_equal(hn, "__xa_uniq")) {
           return xaModChkPrivUniq(args, rem, privmap, ownmod, chkTypesP);
         } else {
-          return xaModChkPrivLoopEx(cons(hd, xaRevPrependSafe(args, rem)), privmap, ownmod, chkTypesP);
+          return xaModChkPrivLoopEx(cons(hd, xaFfiPushAny(args, rem)), privmap, ownmod, chkTypesP);
         }
       } else {
-        return xaModChkPrivLoopEx(cons(hd, xaRevPrependSafe(args, rem)), privmap, ownmod, chkTypesP);
+        return xaModChkPrivLoopEx(cons(hd, xaFfiPushAny(args, rem)), privmap, ownmod, chkTypesP);
       }
     }
   }
@@ -2252,7 +2220,7 @@ export function xaModChkDefunPrivInEx(f: unknown, privmap: unknown, ownmod: unkn
       : true
   );
   const s1 = ((!(tail(sp) === null)) ? cons(tail(sp), s0) : s0);
-  const s2 = xaRevPrependSafe(nth(4n, sig), s1);
+  const s2 = xaFfiPushAny(nth(4n, sig), s1);
   return xaModChkPrivLoopEx(s2, privmap, ownmod, chkTypesP);
 }
 
@@ -2676,7 +2644,7 @@ export function xaModGenUnits(stk: unknown, acc: unknown): unknown {
     const hn = xaModGenHead(f);
     if ((al_equal(hn, "__xa_mod_top") && pairp(tail(tail(f))))) {
       return xaModGenUnits(cons(cons(nth(1n, f), nth(2n, f)), tail(stk)), acc);
-    } else if ((al_equal(hn, "progn") && al_truthy(xaProperListP(f)))) {
+    } else if ((al_equal(hn, "progn") && al_truthy(xaAsmProperListP(f)))) {
       return xaModGenUnits(xaModGenOwnAll(head(u), tail(f), tail(stk)), acc);
     } else {
       return xaModGenUnits(tail(stk), cons(u, acc));
@@ -2812,7 +2780,7 @@ export function xaModGenSfields(hdr: unknown, r2: unknown, decls: unknown): unkn
  */
 export function xaModGenSureTypeP(x: unknown, hdr: unknown, decls: unknown): unknown {
   if (pairp(x)) {
-    return (symbolp(head(x)) ? ((!(head(x) === null)) ? xaProperListP(x) : null) : null);
+    return (symbolp(head(x)) ? ((!(head(x) === null)) ? xaAsmProperListP(x) : null) : null);
   } else if ((symbolp(x) && (!(x === null)))) {
     const s = stringDowncase(al_str(x));
     return (
@@ -3080,7 +3048,7 @@ export function xaModGenPinWalk(stk: unknown, acc: unknown): unknown {
     } else if ((al_truthy(xaStrIn(hn, "unquote", "unquote-splicing")) && numberp(d))) {
       return xaModGenPinWalk(cons(cons(tail(x), ((d > 1n) ? (d - 1n) : null)), rem), acc);
     } else if ((al_equal(hn, "case") && pairp(tail(x)))) {
-      return xaModGenPinWalk(cons(cons(nth(1n, x), d), xaModGenPinClauses(tail(tail(x)), d, rem)), acc);
+      return xaModGenPinWalk(cons(cons(nth(1n, x), d), xaModGenPinRec(tail(tail(x)), d, rem)), acc);
     } else if (al_truthy(xaStrIn(hn, "record", "!record"))) {
       return xaModGenPinWalk(xaModGenPinRec(tail(x), d, rem), acc);
     } else if (pairp(x)) {
@@ -3113,17 +3081,6 @@ export function xaModGenPinVec(v: unknown, i: unknown, n: unknown, rem: unknown)
     return rem;
   } else {
     return xaModGenPinVec(v, (i + 1n), n, cons(cons(al_at(v, i), true), rem));
-  }
-}
-
-/** Pushes the `case` clauses `cls` onto `rem` for `xa-mod-gen-pin-walk`: each clause's keys as data, its body as `d`. */
-export function xaModGenPinClauses(cls: unknown, d: unknown, rem: unknown): unknown {
-  if ((!pairp(cls))) {
-    return cons(cons(cls, d), rem);
-  } else if (pairp(head(cls))) {
-    return xaModGenPinClauses(tail(cls), d, cons(cons(head(head(cls)), true), cons(cons(tail(head(cls)), d), rem)));
-  } else {
-    return xaModGenPinClauses(tail(cls), d, cons(cons(head(cls), d), rem));
   }
 }
 
@@ -3261,7 +3218,7 @@ export function xaTaValidMetaP(m: unknown): unknown {
   return (
     pairp(m)
       ? (
-        al_truthy(xaProperListP(m))
+        al_truthy(xaAsmProperListP(m))
           ? (
             al_truthy((
               al_equal(xaListLen(m), 5n)
@@ -3363,7 +3320,7 @@ export function xaTaCollectAliases(forms: unknown, sdmap: unknown, tamap: unknow
   } else {
     const f = head(forms);
     if ((pairp(f) && symbolp(head(f)) && al_equal(stringDowncase(al_str(head(f))), "type"))) {
-      if (((xaProperListP(f) === null) || (!(al_equal(xaListLen(f), 3n))))) {
+      if (((xaAsmProperListP(f) === null) || (!(al_equal(xaListLen(f), 3n))))) {
         throw new Error("Type error: expected (type Name Target)");
       } else {
         const hinfo = xaParseTypeHdr(nth(1n, f), "Type error");
@@ -3451,7 +3408,7 @@ export function xaTaExpEvalAt(texpr: unknown, submap: unknown, vis: unknown, sdm
         }
       }
     }
-  } else if ((pairp(texpr) && al_truthy(xaProperListP(texpr)) && symbolp(head(texpr)))) {
+  } else if ((pairp(texpr) && al_truthy(xaAsmProperListP(texpr)) && symbolp(head(texpr)))) {
     const hd = head(texpr);
     const hs = stringDowncase(al_str(hd));
     const args = tail(texpr);
@@ -3459,7 +3416,7 @@ export function xaTaExpEvalAt(texpr: unknown, submap: unknown, vis: unknown, sdm
       return xaTaExpCont(texpr, sdmap, tamap, kstk, steps);
     } else if (al_equal(hs, "fn")) {
       const alen = xaListLen(args);
-      if (((al_equal(alen, 2n) || al_equal(alen, 3n)) && al_truthy(xaProperListP(head(args))))) {
+      if (((al_equal(alen, 2n) || al_equal(alen, 3n)) && al_truthy(xaAsmProperListP(head(args))))) {
         const fps = head(args);
         const fret = nth(1n, args);
         const haseff = al_equal(alen, 3n);
@@ -4109,7 +4066,7 @@ export function xaTaRwParams(ps: unknown, submap: unknown, sdmap: unknown, tamap
  */
 export function xaTaRwRet(rawret: unknown, submap: unknown, sdmap: unknown, tamap: unknown, tlim: unknown): unknown {
   if ((pairp(rawret) &&
-    al_truthy(xaProperListP(rawret)) &&
+    al_truthy(xaAsmProperListP(rawret)) &&
     pairp(tail(rawret)) &&
     (tail(tail(rawret)) === null) &&
     pairp(nth(1n, rawret)) &&
@@ -4160,36 +4117,6 @@ export function xaTaRwRet(rawret: unknown, submap: unknown, sdmap: unknown, tama
 }
 
 /**
- * Expands type aliases across `struct`/`defstruct` or ADT variant field type annotations and, as `xa-ta-rw-params` does
- * for a parameter, inside a `(field T pred)` invariant, whose nested `(lambda ((a Pos)) ...)` otherwise reached the
- * generated constructor and accessor contracts with `Pos` unexpanded ("got struct:pos" under `--check-contracts`).
- * Extra spec elements and an improper tail stay verbatim so `xa-mac-validate-fields` still rejects them after this pass.
- */
-export function xaTaRwStructFields(fields: unknown, submap: unknown, sdmap: unknown, tamap: unknown, tlim: unknown, acc: unknown): unknown {
-  if ((fields === null)) {
-    return reverse(acc);
-  } else if ((!pairp(fields))) {
-    return xaRevPrepend(acc, fields);
-  } else {
-    const sp = head(fields);
-    if ((pairp(sp) && pairp(tail(sp)))) {
-      const nt = xaTaRwType(nth(1n, sp), submap, sdmap, tamap, tlim);
-      const tl = tail(tail(sp));
-      return xaTaRwStructFields(tail(fields), submap, sdmap, tamap, tlim, cons(
-        (
-          pairp(tl)
-            ? cons(head(sp), cons(nt, cons(xaTaRwExprEval(head(tl), submap, sdmap, tamap, tlim, null), tail(tl))))
-            : cons(head(sp), cons(nt, tl))
-        ),
-        acc
-      ));
-    } else {
-      return xaTaRwStructFields(tail(fields), submap, sdmap, tamap, tlim, cons(sp, acc));
-    }
-  }
-}
-
-/**
  * Expands type aliases across all variant field lists of a `data` declaration, auto-promoting bare 0-arity
  * declared/alias/builtin/type-param fields first (an improper variant or field tail is kept verbatim).
  */
@@ -4202,7 +4129,7 @@ export function xaTaRwDataVars(vars: unknown, declstbl: unknown, tpset: unknown,
     const v = head(vars);
     if (pairp(v)) {
       const fspecs = xaMacRewriteFieldsTypePromote(tail(v), declstbl, tpset, null);
-      return xaTaRwDataVars(tail(vars), declstbl, tpset, submap, sdmap, tamap, tlim, cons(cons(head(v), xaTaRwStructFields(fspecs, submap, sdmap, tamap, tlim, null)), acc));
+      return xaTaRwDataVars(tail(vars), declstbl, tpset, submap, sdmap, tamap, tlim, cons(cons(head(v), xaTaRwParams(fspecs, submap, sdmap, tamap, tlim, null)), acc));
     } else {
       return xaTaRwDataVars(tail(vars), declstbl, tpset, submap, sdmap, tamap, tlim, cons(v, acc));
     }
@@ -4253,7 +4180,7 @@ export function xaTaRwTopLoop(forms: unknown, sdmap: unknown, declstbl: unknown,
         const sub0 = xaTaTpsetSubmap(tps, null);
         const fields0 = xaMacStructFieldsInWith(f, declstbl, tpset);
         const fields = xaMacRewriteFieldsTypePromote(fields0, declstbl, tpset, null);
-        const nfields = xaTaRwStructFields(fields, sub0, sdmap, tamap, tlim, null);
+        const nfields = xaTaRwParams(fields, sub0, sdmap, tamap, tlim, null);
         return xaTaRwTopLoop(tail(forms), sdmap, declstbl, tamap, tlim, cons(cons(head(f), cons(hdr, nfields)), acc));
       } else if (al_equal(hn, "data")) {
         const hdr = nth(1n, f);
@@ -4354,7 +4281,7 @@ export function xaTaMarkRefinedMetas(metas: unknown, names: unknown, acc: unknow
     return xaTaMarkRefinedMetas(tail(metas), names, cons(
       (
         (pairp(m) &&
-          al_truthy(xaProperListP(m)) &&
+          al_truthy(xaAsmProperListP(m)) &&
           al_equal(xaListLen(m), 5n) &&
           stringp(nth(1n, m)) &&
           (!(xaSbGetVal(stringDowncase(nth(1n, m)), names) === null)))
@@ -4484,17 +4411,6 @@ export function xaCmodXcmdbg(item: unknown): unknown {
   return al_at(tail(tail(tail(item))), 23n);
 }
 
-/** Finds the quote id recorded for the data entry whose payload object is `payload` (identity, not contents). */
-export function xaCmodQlblFind(ents: unknown, payload: unknown): unknown {
-  if ((ents === null)) {
-    return null;
-  } else if (al_eq(head(head(ents)), payload)) {
-    return tail(head(ents));
-  } else {
-    return xaCmodQlblFind(tail(ents), payload);
-  }
-}
-
 /**
  * Quote id already registered for `vec` data label `lbl` with this payload, or nil; matching the payload object too
  * keeps two data namespaces that reuse one label name inside a module apart.
@@ -4504,7 +4420,7 @@ export function xaCmodQuoteLblGet(lbl: unknown, payload: unknown, mod: unknown):
   if ((tbl === null)) {
     return null;
   } else {
-    return xaCmodQlblFind(xaSbGetVal(al_str(lbl), tbl), payload);
+    return xaObjWasmSpecGet(xaSbGetVal(al_str(lbl), tbl), payload);
   }
 }
 

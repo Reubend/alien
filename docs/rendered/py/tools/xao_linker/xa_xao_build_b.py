@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 138 fns, 0 structs | 34 effectful]
+# [Alien pure view (python) | 139 fns, 0 structs | 34 effectful]
 # effects: sys-exec=10, spawn=1
 from __future__ import annotations
 # Alien semantics helpers used below
@@ -2285,10 +2285,11 @@ def xal_coff_sym_name(bs: str, pos: int, strtab_off: int, strtab_end: int) -> st
         nul = bytes_find_byte_in(bs, pos, lim, 0)
         return al_sub(bs, pos, (nul if (nul >= pos) else lim))
 
-# Collect all defined external symbol names (`SectionNumber > 0`, `StorageClass == 2`) from a COFF `.obj`.
+# Collect defined external COFF symbol names (`SectionNumber > 0`, `StorageClass == 2`), deduplicating strtab offsets
+# and symbol names and bounding total extracted bytes to O(N) against overlapping strtab OOM bombs.
 # local
-def xal_coff_ext_syms_loop(bs: str, sym_off: int, nsyms: int, strtab_off: int, strtab_end: int, idx: int, acc: XalStrlist) -> XalStrlist:
-    if (idx >= nsyms):
+def xal_coff_ext_syms_go(bs: str, sym_off: int, nsyms: int, strtab_off: int, strtab_end: int, idx: int, seen_rel: dict[int, bool], seen_nm: XalStrset, rem: int, acc: XalStrlist) -> XalStrlist:
+    if ((idx >= nsyms) or (rem <= 0)):
         return reverse(acc)
     else:
         pos = al_wrap((sym_off + al_wrap((idx * 18))))
@@ -2297,10 +2298,37 @@ def xal_coff_ext_syms_loop(bs: str, sym_off: int, nsyms: int, strtab_off: int, s
         naux = al_at(bs, al_wrap((pos + 17)))
         next_idx = al_wrap((idx + al_wrap((1 + naux))))
         if ((sec > 0) and (sec < 32768) and al_num_eq(sclass, 2)):
-            nm = xal_coff_sym_name(bs, pos, strtab_off, strtab_end)
-            return xal_coff_ext_syms_loop(bs, sym_off, nsyms, strtab_off, strtab_end, next_idx, (cons(nm, acc) if (al_len(nm) > 0) else acc))
+            if al_num_eq(xal_u32_le(bs, pos), 0):
+                rel = xal_u32_le(bs, al_wrap((pos + 4)))
+                soff = al_wrap((strtab_off + rel))
+                if ((rel < 4) or (soff >= strtab_end) or (rel in seen_rel)):
+                    return xal_coff_ext_syms_go(bs, sym_off, nsyms, strtab_off, strtab_end, next_idx, seen_rel, seen_nm, rem, acc)
+                else:
+                    nul = bytes_find_byte_in(bs, soff, strtab_end, 0)
+                    s1 = (nul if (nul >= soff) else strtab_end)
+                    slen = al_wrap((s1 - soff))
+                    seen_rel1 = map_put(seen_rel, rel, True)
+                    if ((slen <= 0) or (slen > rem)):
+                        return xal_coff_ext_syms_go(bs, sym_off, nsyms, strtab_off, strtab_end, next_idx, seen_rel1, seen_nm, (0 if (slen > rem) else rem), acc)
+                    else:
+                        nm = al_sub(bs, soff, s1)
+                        if (nm in seen_nm):
+                            return xal_coff_ext_syms_go(bs, sym_off, nsyms, strtab_off, strtab_end, next_idx, seen_rel1, seen_nm, rem, acc)
+                        else:
+                            return xal_coff_ext_syms_go(bs, sym_off, nsyms, strtab_off, strtab_end, next_idx, seen_rel1, map_put(seen_nm, nm, True), al_wrap((rem - slen)), cons(nm, acc))
+            else:
+                nm = xal_coff_sym_name(bs, pos, strtab_off, strtab_end)
+                if ((al_len(nm) <= 0) or (nm in seen_nm) or (al_len(nm) > rem)):
+                    return xal_coff_ext_syms_go(bs, sym_off, nsyms, strtab_off, strtab_end, next_idx, seen_rel, seen_nm, (0 if (al_len(nm) > rem) else rem), acc)
+                else:
+                    return xal_coff_ext_syms_go(bs, sym_off, nsyms, strtab_off, strtab_end, next_idx, seen_rel, map_put(seen_nm, nm, True), al_wrap((rem - al_len(nm))), cons(nm, acc))
         else:
-            return xal_coff_ext_syms_loop(bs, sym_off, nsyms, strtab_off, strtab_end, next_idx, acc)
+            return xal_coff_ext_syms_go(bs, sym_off, nsyms, strtab_off, strtab_end, next_idx, seen_rel, seen_nm, rem, acc)
+
+# Collect all defined external symbol names (`SectionNumber > 0`, `StorageClass == 2`) from a COFF `.obj`.
+# local
+def xal_coff_ext_syms_loop(bs: str, sym_off: int, nsyms: int, strtab_off: int, strtab_end: int, idx: int, acc: XalStrlist) -> XalStrlist:
+    return xal_coff_ext_syms_go(bs, sym_off, nsyms, strtab_off, strtab_end, idx, {}, {}, al_wrap((al_wrap((al_len(bs) * 2)) + 65536)), acc)
 
 # Right-pad `s` with ASCII spaces to exact width `w` (truncating if longer) for `ar` headers.
 # local

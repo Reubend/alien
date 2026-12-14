@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 162 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 158 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -35,14 +35,6 @@ def al_sub(s, i, j):  # sub: byte-string slice; bytes that are not valid UTF-8 a
     if not isinstance(s, str): return s[i:j]
     return s.encode("utf-8", "surrogateescape")[i:j].decode("utf-8", "surrogateescape")
 def al_wrap(x): return ((x + (1 << 60)) & ((1 << 61) - 1)) - (1 << 60)  # fixnum ops wrap at 61 bits
-
-# Pushes `case` clause bodies onto the lexical-aware variable-use stack while skipping datum keys.
-def xa_euv_push_case(cls, stk):
-    if (cls is None):
-        return stk
-    else:
-        cl = head(cls)
-        return xa_euv_push_case(tail(cls), xa_rev_prepend(tail(cl), stk))
 
 # Checks whether a variable name appears in a binder symbol list (`mv-let`/`lambda`) so shadowing stops search.
 def xa_euv_sym_in_list_p(syms, vname):
@@ -120,7 +112,7 @@ def xa_euv_loop(stk, vname):
                     else:
                         return xa_euv_loop(xa_rev_prepend(tail(args), rem), vname)
                 elif al_equal(hn, "case"):
-                    return xa_euv_loop(cons(head(args), xa_euv_push_case(tail(args), rem)), vname)
+                    return xa_euv_loop(cons(head(args), xa_ref_scan_push_case(tail(args), rem)), vname)
                 elif al_equal(hn, "cond"):
                     return xa_euv_loop(xa_leaf_cond_push(args, rem), vname)
                 elif al_equal(hn, "__xa_setq"):
@@ -253,7 +245,7 @@ def xa_o2_inline_shadow_idx(bnds, fname, i: int):
 def xa_o2_inline_ast_shadow(seq, args, rem, fname, funs, nn, selfcnt, ucnt):
     bnds = head(args)
     sp = (
-        xa_take_drop(bnds, al_wrap((xa_o2_inline_shadow_idx(bnds, fname, 0) + 1)), None)
+        xa_be_a64_par_take_drop(bnds, al_wrap((xa_o2_inline_shadow_idx(bnds, fname, 0) + 1)), None)
         if al_truthy(seq)
         else cons(bnds, None)
     )
@@ -583,7 +575,7 @@ def xa_o2_sc_form(hn, args, shads, in_lam, kstk, slname, sn, in_, jn):
             return None
         else:
             bnds = head(args)
-            nshads = xa_o2_sc_add_list(xa_o2_let_bnd_names(bnds, None), shads)
+            nshads = xa_o2_sc_add_list(xa_cap_let_names(bnds, None), shads)
             return xa_o2_sc_seq(xa_o2_collect_rhss(bnds, None), cons(0, 1), shads, in_lam, None, None, cons([5, tail(args), nshads, in_lam], kstk), slname, sn, in_, jn)
     elif al_equal(hn, "let*"):
         if ((pairp(args) is None) or (pairp(tail(args)) is None)):
@@ -831,7 +823,7 @@ def xa_o2_srw_cont(val, kstk, slname, s, i, j):
             nshads = (xa_o2_sc_add_one(bname, cshads) if al_truthy(isstar) else cshads)
             if (btodo is None):
                 rbnds = reverse(ndone)
-                fshads = (nshads if al_truthy(isstar) else xa_o2_sc_add_list(xa_o2_let_bnd_names(rbnds, None), cshads))
+                fshads = (nshads if al_truthy(isstar) else xa_o2_sc_add_list(xa_cap_let_names(rbnds, None), cshads))
                 return xa_o2_srw_list(body, fshads, cons([1, [hd, rbnds]], rem), slname, s, i, j)
             else:
                 bn = head(btodo)
@@ -1209,7 +1201,7 @@ def xa_o2_bshad_loop(stk, acc):
                 elif al_equal(hn, "cond"):
                     return xa_o2_bshad_loop(xa_leaf_cond_push(args, rem), acc)
                 elif al_equal(hn, "case"):
-                    return xa_o2_bshad_loop(cons(head(args), xa_euv_push_case(tail(args), rem)), acc)
+                    return xa_o2_bshad_loop(cons(head(args), xa_ref_scan_push_case(tail(args), rem)), acc)
                 else:
                     return xa_o2_bshad_loop(xa_rev_prepend(args, rem), acc)
 
@@ -1420,7 +1412,7 @@ def xa_o2_simplify_case(hd, keye, cls, shad):
             if (hit is None):
                 return cons(hd, cons(keye, cls))
             else:
-                return xa_o2_wrap_body_exprs(tail(hit))
+                return xa_mac_mk_progn(tail(hit))
 
 # Entry point for `-O2` bottom-up call simplification, bypassing non-special calls when the head is shadowed.
 def xa_o2_simplify_call(hd, args, shad):
@@ -1474,31 +1466,15 @@ def xa_o2_simplify_call_core(hd, args, shad):
     else:
         return xa_o2_simplify_slice_call(hd, hn, args, argc, shad)
 
-# Zips variable names and value expressions into `let` binding pairs for `(mv-let vars (values ...) ...)` lowering.
-def xa_o2_zip_bnds(vars, exprs, acc):
-    if (vars is None):
-        return reverse(acc)
-    else:
-        return xa_o2_zip_bnds(tail(vars), tail(exprs), cons([head(vars), head(exprs)], acc))
-
 # Lowers `(mv-let (v1 ... vn) (values e1 ... en) body...)` with matching arity directly into a plain `let`.
 def xa_o2_simplify_mvlet(vars, prod, body):
     if (pairp(prod) and symbolp(head(prod)) and al_equal(str(head(prod)), "values")):
         if al_equal(xa_list_len(vars), xa_list_len(tail(prod))):
-            return cons(sym("let"), cons(xa_o2_zip_bnds(vars, tail(prod), None), body))
+            return cons(sym("let"), cons(xa_air_l_ap_binds(vars, tail(prod), None), body))
         else:
             return cons(sym("mv-let"), cons(vars, cons(prod, body)))
     else:
         return cons(sym("mv-let"), cons(vars, cons(prod, body)))
-
-# Wraps a list of body forms into `nil`, the lone expression, or `(progn ...)`.
-def xa_o2_wrap_body_exprs(xs):
-    if (xs is None):
-        return None
-    elif (tail(xs) is None):
-        return head(xs)
-    else:
-        return cons(sym("progn"), xs)
 
 # Checks whether any sibling `let` binding other than index `idx` binds `nm` (guarding against
 # duplicate-binder hazards).
@@ -1697,7 +1673,7 @@ def xa_o2_sf_cond_exprs(cls, lex, funs, globs, acc):
         return None
     else:
         cl = head(cls)
-        if ((pairp(cl) is None) or (xa_proper_list_p(cl) is None) or (pairp(tail(cl)) is None)):
+        if ((pairp(cl) is None) or (xa_asm_proper_list_p(cl) is None) or (pairp(tail(cl)) is None)):
             return None
         else:
             tst = head(cl)
@@ -1719,7 +1695,7 @@ def xa_o2_sf_eval(expr, sfenv, lex, tenv, kstk, sfctx):
         nm = str(expr)
         mset = nth(3, nth(1, sfctx))
         return xa_o2_sf_cont((xa_o2_bce_avl_true(nm, sfenv) if (xa_sb_has_p(nm, mset) is None) else None), kstk, sfctx)
-    elif ((pairp(expr) is None) or (xa_proper_list_p(expr) is None) or (symbolp(head(expr)) is None)):
+    elif ((pairp(expr) is None) or (xa_asm_proper_list_p(expr) is None) or (symbolp(head(expr)) is None)):
         return xa_o2_sf_cont(None, kstk, sfctx)
     else:
         hn = str(head(expr))
@@ -1792,7 +1768,7 @@ def xa_o2_sf_eval(expr, sfenv, lex, tenv, kstk, sfctx):
             if ((pairp(args) is None) or
                 (pairp(tail(args)) is None) or
                 (pairp(tail(tail(args))) is None) or
-                (xa_proper_list_p(head(args)) is None) or
+                (xa_asm_proper_list_p(head(args)) is None) or
                 (xa_o2_sc_all_syms_p(head(args)) is None)):
                 return xa_o2_sf_cont(None, kstk, sfctx)
             else:
@@ -2023,7 +1999,7 @@ def xa_o2_tf_push_cond(cls, lex, tenv, sfenv, funs, globs, stk):
         return cons(True, stk)
     else:
         cl = head(cls)
-        if ((pairp(cl) is None) or (xa_proper_list_p(cl) is None)):
+        if ((pairp(cl) is None) or (xa_asm_proper_list_p(cl) is None)):
             return None
         else:
             s1 = (
@@ -2039,7 +2015,7 @@ def xa_o2_tf_push_case(cls, lex, tenv, sfenv, stk):
         return cons(True, stk)
     else:
         cl = head(cls)
-        if ((pairp(cl) is None) or (xa_proper_list_p(cl) is None)):
+        if ((pairp(cl) is None) or (xa_asm_proper_list_p(cl) is None)):
             return None
         else:
             return xa_o2_tf_push_case(tail(cls), lex, tenv, sfenv, xa_o2_tf_push_xs(tail(cl), lex, tenv, sfenv, stk))
@@ -2051,7 +2027,7 @@ def xa_o2_tf_bind_let(bnds, allb, olex, otenv, osf, nlex, ntenv, nsf, tstate, ms
     else:
         b0 = head(bnds)
         if ((pairp(b0) is None) or
-            (xa_proper_list_p(b0) is None) or
+            (xa_asm_proper_list_p(b0) is None) or
             (pairp(tail(b0)) is None) or
             (not (tail(tail(b0)) is None)) or
             (symbolp(xa_mac_bnd_var(b0)) is None)):
@@ -2077,7 +2053,7 @@ def xa_o2_tf_push_letstar(bnds, body, lex, tenv, sfenv, tstate, mset, totalset, 
     else:
         b0 = head(bnds)
         if ((pairp(b0) is None) or
-            (xa_proper_list_p(b0) is None) or
+            (xa_asm_proper_list_p(b0) is None) or
             (pairp(tail(b0)) is None) or
             (not (tail(tail(b0)) is None)) or
             (symbolp(xa_mac_bnd_var(b0)) is None)):
@@ -2113,7 +2089,7 @@ def xa_o2_tf_loop(stk, totalset, tstate, funs, ftypes, stypes, globs, mset):
                 return xa_o2_tf_loop(rem, totalset, tstate, funs, ftypes, stypes, globs, mset)
             else:
                 return None
-        elif ((pairp(expr) is None) or (xa_proper_list_p(expr) is None) or (symbolp(head(expr)) is None)):
+        elif ((pairp(expr) is None) or (xa_asm_proper_list_p(expr) is None) or (symbolp(head(expr)) is None)):
             return None
         else:
             hn = str(head(expr))
@@ -2147,7 +2123,7 @@ def xa_o2_tf_loop(stk, totalset, tstate, funs, ftypes, stypes, globs, mset):
                     else:
                         return xa_o2_tf_loop(tail(cr), totalset, tstate, funs, ftypes, stypes, globs, mset)
             elif al_equal(hn, "let"):
-                if ((pairp(args) is None) or (xa_proper_list_p(head(args)) is None)):
+                if ((pairp(args) is None) or (xa_asm_proper_list_p(head(args)) is None)):
                     return None
                 else:
                     lr = xa_o2_tf_bind_let(head(args), head(args), lex, tenv, sfenv, lex, tenv, sfenv, tstate, mset, totalset, globs, rem)
@@ -2156,7 +2132,7 @@ def xa_o2_tf_loop(stk, totalset, tstate, funs, ftypes, stypes, globs, mset):
                     else:
                         return xa_o2_tf_loop(xa_o2_tf_push_xs(tail(args), nth(1, lr), nth(2, lr), nth(3, lr), nth(4, lr)), totalset, tstate, funs, ftypes, stypes, globs, mset)
             elif al_equal(hn, "let*"):
-                if ((pairp(args) is None) or (xa_proper_list_p(head(args)) is None)):
+                if ((pairp(args) is None) or (xa_asm_proper_list_p(head(args)) is None)):
                     return None
                 else:
                     lr = xa_o2_tf_push_letstar(head(args), tail(args), lex, tenv, sfenv, tstate, mset, totalset, globs, rem)
@@ -2167,7 +2143,7 @@ def xa_o2_tf_loop(stk, totalset, tstate, funs, ftypes, stypes, globs, mset):
             elif al_equal(hn, "mv-let"):
                 if ((pairp(args) is None) or
                     (pairp(tail(args)) is None) or
-                    (xa_proper_list_p(head(args)) is None) or
+                    (xa_asm_proper_list_p(head(args)) is None) or
                     (xa_o2_sc_all_syms_p(head(args)) is None)):
                     return None
                 else:
@@ -2522,7 +2498,7 @@ def xa_o2_cse_occurs_loop(stk, rhs, watched):
                     return xa_o2_cse_occurs_loop(rem, rhs, watched)
                 elif al_equal(hn, "let"):
                     bnds = head(args)
-                    nshad = xa_sym_set_add_list(xa_o2_let_bnd_names(bnds, None), shad)
+                    nshad = xa_sym_set_add_list(xa_cap_let_names(bnds, None), shad)
                     s1 = xa_push_let_rhss(bnds, shad, rem)
                     s2 = (
                         s1
@@ -2665,7 +2641,7 @@ def xa_o2_cse_rw_cont(val, kstk, rhs, repl, watched):
             nshad = (xa_avl_put(str(xa_mac_bnd_var([vsym, None])), True, cshad) if al_truthy(isstar) else cshad)
             if (btodo is None):
                 rbnds = reverse(ndone)
-                fshad = (nshad if al_truthy(isstar) else xa_sym_set_add_list(xa_o2_let_bnd_names(rbnds, None), cshad))
+                fshad = (nshad if al_truthy(isstar) else xa_sym_set_add_list(xa_cap_let_names(rbnds, None), cshad))
                 if al_truthy(xa_o2_cse_any_shad_p(watched, fshad)):
                     return xa_o2_cse_rw_cont(cons(hd, cons(rbnds, body)), rem, rhs, repl, watched)
                 else:
@@ -3187,13 +3163,6 @@ def xa_o2_bnd_names_has_p(bnds, nm):
     else:
         return xa_o2_bnd_names_has_p(tail(bnds), nm)
 
-# Extracts bound variable symbols from a `let`/`let*` binding list (handling typed binders via `xa-mac-bnd-var`).
-def xa_o2_let_bnd_names(bnds, acc):
-    if (bnds is None):
-        return reverse(acc)
-    else:
-        return xa_o2_let_bnd_names(tail(bnds), cons(xa_mac_bnd_var(head(bnds)), acc))
-
 # Attempts `-O2` copy/constant propagation for a single parallel `let` binding, respecting shadowing and mutation.
 def xa_o2_try_copy_prop_let(vname, rhs, allb, idx, body, mset, globs, tshad, lex):
     if ((not (xa_sb_has_p(vname, mset) is None)) or
@@ -3269,7 +3238,7 @@ def xa_o2_try_sink_slice(vname, rhs, scope, mset, globs, rhs_shad, body_shad):
 # Lowercase constructor name of a parameterized impl's target `(C a ...)`, or nil when the target is not one.
 def xa_tr_bimpl_chead(ty):
     if (pairp(ty) and
-        al_truthy(xa_proper_list_p(ty)) and
+        al_truthy(xa_asm_proper_list_p(ty)) and
         symbolp(head(ty)) and
         (not (head(ty) is None))):
         return string_downcase(str(head(ty)))

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 176 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 175 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -95,7 +95,7 @@ def xa_trdyn_spec_parse(spec):
     if (symbolp(spec) and (not (spec is None))):
         return [string_downcase(str(spec)), None, None]
     elif (pairp(spec) and
-        al_truthy(xa_proper_list_p(spec)) and
+        al_truthy(xa_asm_proper_list_p(spec)) and
         symbolp(head(spec)) and
         (not (head(spec) is None))):
         return xa_trdyn_spec_args(tail(spec), string_downcase(str(head(spec))), None, None)
@@ -134,7 +134,7 @@ def xa_trdyn_spec_args(xs, tlow, effs, binds):
         return [tlow, reverse(effs), reverse(binds)]
     elif al_truthy(xa_trmp_eq_con_p(head(xs))):
         c = head(xs)
-        if (al_truthy(xa_proper_list_p(c)) and
+        if (al_truthy(xa_asm_proper_list_p(c)) and
             al_equal(xa_list_len(c), 3) and
             pairp(nth(1, c)) and
             (tail(nth(1, c)) is None) and
@@ -182,9 +182,9 @@ def xa_trdyn_sort_binds(bs, acc):
 # Inserts one binding into a name-sorted list.
 def xa_trdyn_ins_bind(b, xs, acc):
     if (xs is None):
-        return xa_tr_rev_onto(acc, [b])
+        return xa_obj_wasm_bs(acc, [b])
     elif al_truthy(xa_tref_str_lt(head(b), head(head(xs)))):
-        return xa_tr_rev_onto(acc, cons(b, xs))
+        return xa_obj_wasm_bs(acc, cons(b, xs))
     else:
         return xa_trdyn_ins_bind(b, tail(xs), cons(head(xs), acc))
 
@@ -218,7 +218,7 @@ def xa_trdyn_render_all(sets, acc):
     if (sets is None):
         return reverse(acc)
     else:
-        return xa_trdyn_render_all(tail(sets), cons(xa_tref_render(head(sets)), acc))
+        return xa_trdyn_render_all(tail(sets), cons(xa_tr_stub_caps(head(sets)), acc))
 
 # Methods of a trait and its supertraits in depth-first pre-order with first-visit de-duplication, as
 # `((tlow . method-record) ...)`: the canonical vtable slot order every unit agrees on.
@@ -233,7 +233,7 @@ def xa_trdyn_order_loop(stk, ctx, seen, acc, n):
         return xa_trdyn_order_loop(tail(stk), ctx, seen, acc, (n + 1))
     else:
         trec = xa_trmp_trec(head(stk), ctx)
-        return xa_trdyn_order_loop(xa_append_fast(reverse(xa_trmp_smap_names(xa_trmp_trec_smaps(trec), None)), tail(stk)), ctx, xa_avl_put(head(stk), True, seen), xa_trdyn_push_ms(head(stk), (None if (trec is None) else nth(2, trec)), acc), (n + 1))
+        return xa_trdyn_order_loop(xa_append_fast(reverse(xa_tr_binder_syms(xa_trmp_trec_smaps(trec), None)), tail(stk)), ctx, xa_avl_put(head(stk), True, seen), xa_trdyn_push_ms(head(stk), (None if (trec is None) else nth(2, trec)), acc), (n + 1))
 
 # Pushes `(tlow . rec)` for each method record onto a reversed list.
 def xa_trdyn_push_ms(tlow, recs, acc):
@@ -348,7 +348,7 @@ def xa_trdyn_method_why(r, tp, binds, tlow, ctx):
     ) is None):
         return ("method " + (nth(1, r) + " does not take Self as its first parameter"))
     elif al_truthy(xa_trdyn_mentions_p([
-        xa_trdyn_bind_tys(xa_tref_ptys(tail(ps), None), binds, tp, None),
+        xa_trdyn_bind_tys(xa_trmp_pair_tys(tail(ps), None), binds, tp, None),
         xa_trdyn_bind_ty(nth(3, r), binds, tp)
     ], tp)):
         return ("method " + (nth(1, r) + " mentions Self outside its receiver"))
@@ -402,7 +402,7 @@ def xa_trdyn_unbound_assoc(order, binds, ctx):
         tlow = head(head(order))
         r = tail(head(order))
         tp = head(xa_trmp_trec_tps(xa_trmp_trec(tlow, ctx)))
-        hit = xa_trdyn_proj_in([xa_tref_ptys(nth(2, r), None), nth(3, r)], tp, xa_trmp_trec_assocs(xa_trmp_trec(tlow, ctx)), binds)
+        hit = xa_trdyn_proj_in([xa_trmp_pair_tys(nth(2, r), None), nth(3, r)], tp, xa_trmp_trec_assocs(xa_trmp_trec(tlow, ctx)), binds)
         if al_truthy(hit):
             return cons(hit, nth(1, r))
         else:
@@ -470,7 +470,7 @@ def xa_trdyn_tag_mode(xs, mode, acc):
 
 # Prepends `(el . mode)` for every element of proper list `xs` (or car/cdr for dotted pair) onto `rem`.
 def xa_trdyn_push_mode(xs, mode, rem):
-    if al_truthy(xa_proper_list_p(xs)):
+    if al_truthy(xa_asm_proper_list_p(xs)):
         return xa_append_fast(xa_trdyn_tag_mode(xs, mode, None), rem)
     else:
         return cons(cons(head(xs), mode), cons(cons(tail(xs), mode), rem))
@@ -590,7 +590,7 @@ def xa_trdyn_col_rec_items(its, rem):
         it = head(its)
         r1 = (
             rem
-            if (not (pairp(it) and al_truthy(xa_proper_list_p(it))))
+            if (not (pairp(it) and al_truthy(xa_asm_proper_list_p(it))))
             else (
                 lambda n:
                     (cons(cons(nth(3, it), sym("expr")), rem) if al_equal(n, 4) else (cons(cons(nth(2, it), sym("pat")), rem) if al_equal(n, 3) else (cons(cons(nth(1, it), sym("pat")), rem) if al_equal(n, 2) else rem)))
@@ -709,7 +709,7 @@ def xa_trdyn_collect_m(stk, acc, ctx):
             if (al_truthy(xa_trdyn_head_p(x, "quote")) or al_truthy(xa_trdyn_head_p(x, "__xa_vec_lit"))):
                 return xa_trdyn_collect_m(rem, acc, ctx)
             elif (al_truthy(xa_trdyn_head_p(x, ":")) and
-                al_truthy(xa_proper_list_p(x)) and
+                al_truthy(xa_asm_proper_list_p(x)) and
                 al_equal(xa_list_len(x), 3)):
                 return xa_trdyn_collect_m(cons(cons(nth(1, x), sym("pat")), cons(cons(nth(2, x), sym("ty")), rem)), acc, ctx)
             elif al_truthy(xa_trdyn_head_p(x, "record")):
@@ -777,7 +777,7 @@ def xa_trdyn_qq_holes(x, rest):
 # Pushes the elements of a list onto a walk stack (a list's tail is never itself treated as a form, so
 # `(f x dyn (g))` names no dyn type); a dotted tail is pushed as one item.
 def xa_trdyn_push_elems(x, rest):
-    if al_truthy(xa_proper_list_p(x)):
+    if al_truthy(xa_asm_proper_list_p(x)):
         return xa_append_fast(x, rest)
     else:
         return cons(head(x), cons(tail(x), rest))
@@ -909,9 +909,9 @@ def xa_trdyn_field_types(order, selft, binds, ctx, acc):
 def xa_trdyn_method_fty(ent, selft, binds, ctx, sigma):
     r = tail(ent)
     tp = head(xa_trmp_trec_tps(xa_trmp_trec(head(ent), ctx)))
-    ps = xa_tref_subst(xa_trdyn_bind_tys(xa_tref_ptys(tail(nth(2, r)), None), binds, tp, None), sigma)
+    ps = xa_tref_subst(xa_trdyn_bind_tys(xa_trmp_pair_tys(tail(nth(2, r)), None), binds, tp, None), sigma)
     ret = xa_tref_subst(xa_trdyn_bind_ty(nth(3, r), binds, tp), sigma)
-    return [sym("fn"), cons(selft, ps), ret, xa_tref_render(xa_tref_norm(nth(4, r), sigma))]
+    return [sym("fn"), cons(selft, ps), ret, xa_tr_stub_caps(xa_tref_norm(nth(4, r), sigma))]
 
 # Rewrites `(dyn spec)` to its nominal type inside a pure type expression.
 def xa_trdyn_rw_ty(x, ctx):
@@ -1037,7 +1037,7 @@ def xa_trdyn_rw_pat(p, ctx):
     elif (al_truthy(xa_trdyn_head_p(p, "quote")) or al_truthy(xa_trdyn_head_p(p, "__xa_vec_lit"))):
         return p
     elif (al_truthy(xa_trdyn_head_p(p, ":")) and
-        al_truthy(xa_proper_list_p(p)) and
+        al_truthy(xa_asm_proper_list_p(p)) and
         al_equal(xa_list_len(p), 3)):
         return [head(p), xa_trdyn_rw_pat1(nth(1, p), ctx), xa_trdyn_rw_ty1(nth(2, p), ctx)]
     elif al_truthy(xa_trdyn_head_p(p, "record")):
@@ -1064,7 +1064,7 @@ def xa_trdyn_rw_rec_items(its, ctx, acc):
         it = head(its)
         nit = (
             it
-            if (not (pairp(it) and al_truthy(xa_proper_list_p(it))))
+            if (not (pairp(it) and al_truthy(xa_asm_proper_list_p(it))))
             else (
                 lambda n:
                     ([nth(0, it), nth(1, it), nth(2, it), xa_trdyn_rw1(nth(3, it), ctx)] if al_equal(n, 4) else ([nth(0, it), nth(1, it), xa_trdyn_rw_pat1(nth(2, it), ctx)] if al_equal(n, 3) else ([nth(0, it), xa_trdyn_rw_pat1(nth(1, it), ctx)] if al_equal(n, 2) else it)))
@@ -1515,7 +1515,7 @@ def xa_trdyn_chk_pack_effs(teps, vars, eff, req, tdisp, cshow, spec):
         if al_truthy(xa_tref_var_ok_p(var, e, r)):
             return xa_trdyn_chk_pack_effs(tail(teps), (tail(vars) if pairp(vars) else None), (tail(eff) if pairp(eff) else None), (tail(req) if pairp(req) else None), tdisp, cshow, spec)
         else:
-            raise RuntimeError(xa_tref_cat_all(
+            raise RuntimeError(xa_ffi_join_strs(
     [
         "Type error: pack-dyn: impl ",
         tdisp,
@@ -1547,7 +1547,7 @@ def xa_trdyn_chk_pack_binds(binds, tlow, c, tdisp, cshow, spec, ctx):
         if (al_truthy(hit) and al_equal(xa_tr_ty_key(tail(hit)), xa_tr_ty_key(want))):
             return xa_trdyn_chk_pack_binds(tail(binds), tlow, c, tdisp, cshow, spec, ctx)
         else:
-            raise RuntimeError(xa_tref_cat_all(
+            raise RuntimeError(xa_ffi_join_strs(
     [
         "Type error: pack-dyn: impl ",
         tdisp,
@@ -1717,7 +1717,7 @@ def xa_trdyn_erasable_p(c, binds, tlow, tps, ctx):
                             if al_truthy(xa_tr_ty_open_p(c, tps))
                             else None
                         )
-                        if al_truthy(xa_proper_list_p(c))
+                        if al_truthy(xa_asm_proper_list_p(c))
                         else None
                     )
                     if pairp(c)
@@ -1777,7 +1777,7 @@ def xa_trdyn_mark_p(x):
 
 # The checker's view of a marked receiver: each `__xat_any` argument read as gradual `any` (identity otherwise).
 def xa_trdyn_unmark(c):
-    if (pairp(c) and al_truthy(xa_proper_list_p(c)) and al_truthy(xa_trdyn_some_mark_p(tail(c)))):
+    if (pairp(c) and al_truthy(xa_asm_proper_list_p(c)) and al_truthy(xa_trdyn_some_mark_p(tail(c)))):
         return cons(head(c), xa_trdyn_unmarks(tail(c), None))
     else:
         return c
@@ -1805,7 +1805,7 @@ def xa_trdyn_disp_ty(dty, tlow, tps, ctx):
     pr = (
         xa_avl_get(("p:" + xa_tr_k2(tlow, xa_tr_ty_head(dty))), ctx)
         if (pairp(dty) and
-            al_truthy(xa_proper_list_p(dty)) and
+            al_truthy(xa_asm_proper_list_p(dty)) and
             (xa_tr_abs_p(tps) is None) and
             al_truthy(xa_tr_ty_open_p(dty, tps)) and
             (not (xa_tr_ty_head(dty) is None)))
@@ -2325,17 +2325,12 @@ def xa_trdyn_eq_chk(arg_vals, state, res):
     _b = xa_trdyn_opaque_chk("equal", nth(1, arg_vals), state)
     return res
 
-# Tests whether an escaping function is a dyn thunk (Section 4.5): taken only by a pack, effect-tracked through
-# the dyn type, so it needs no `!dyn`; an effectful one still sets the module's escape flag.
-def xa_trdyn_thunk_fn_p(nm):
-    return (stringp(nm) and (al_bool((al_len(nm) > 10)) and al_equal(al_sub(nm, 0, 10), "__xat_dyn_")))
-
 # Escaping functions minus the dyn thunks: a pack does not inherit its thunks' effects (each dyn call is
 # charged them through the dyn type instead).
 def xa_trdyn_drop_thunks(xs, acc):
     if (xs is None):
         return reverse(acc)
-    elif al_truthy(xa_trdyn_thunk_fn_p(head(xs))):
+    elif al_truthy(xa_air_v_dyn_thunk_p(head(xs))):
         return xa_trdyn_drop_thunks(tail(xs), acc)
     else:
         return xa_trdyn_drop_thunks(tail(xs), cons(head(xs), acc))
@@ -2344,7 +2339,7 @@ def xa_trdyn_drop_thunks(xs, acc):
 def xa_trdyn_keep_thunks(xs, acc):
     if (xs is None):
         return reverse(acc)
-    elif al_truthy(xa_trdyn_thunk_fn_p(head(xs))):
+    elif al_truthy(xa_air_v_dyn_thunk_p(head(xs))):
         return xa_trdyn_keep_thunks(tail(xs), cons(head(xs), acc))
     else:
         return xa_trdyn_keep_thunks(tail(xs), acc)
@@ -2447,7 +2442,7 @@ def xa_trdyn_canon_args(xs, acc):
         return reverse(acc)
     elif al_truthy(xa_tref_effarg_p(head(xs))):
         return xa_trdyn_canon_args(tail(xs), cons(
-            (lambda n: (sym("!pure") if (n is None) else xa_tref_render(n)))(xa_tref_norm(head(xs), None)),
+            (lambda n: (sym("!pure") if (n is None) else xa_tr_stub_caps(n)))(xa_tref_norm(head(xs), None)),
             acc
         ))
     else:

@@ -2104,7 +2104,7 @@
     (if (null rcc) "val" (cdr rcc))))
 
 ;; Populate reserved SSA parameter-name set using in-place `!map` without allocating an unused identity env map.
-(def- xa-air-l-seed-param-used (params (used !map)) -> !map
+(def xa-air-l-seed-param-used (params (used !map)) -> !map
   (if (null params)
     used
     (xa-air-l-seed-param-used (cdr params) (put used (car (car params)) t))))
@@ -2368,12 +2368,6 @@
     (xa-air-l-s1-own-copy (cdr names) (cdr olds) (cdr news)
       (xa-air-l-s1-km-copy (car olds) (car news) (xa-air-l-refine-own-copy (car names) (car olds) (car news) st)))))
 
-;; Environment with each name rebound to its new SSA value.
-(def xa-air-l-s1-rebind (names news env)
-  (if (or (null names) (null news))
-    env
-    (xa-air-l-s1-rebind (cdr names) (cdr news) (xa-sb-put (car names) (car news) env))))
-
 ;; Lower the `(__xa_self_hdr core)` marker: jump to a fresh `s1_*` header taking the unguarded parameters (raw `f64` ones
 ;; unboxed, as `body_0` takes them), rebind those, record the guarded parameters' SSA values in the plan, and lower `core`
 ;; in tail position there. Without an installed plan, outside a constant-stack tail position, or for a second marker,
@@ -2397,7 +2391,7 @@
                     nil (cdr bxr)))
              (st3 (xa-air-l-s1-own-copy ngn ngv (car bxr) (xa-air-l-rcc-emit-boxes (car pr) (car bxr) ngt st2)))
              (gvals (xa-air-l-s1-pick-set vals gm nil)))
-        (xa-air-l-eval x (xa-air-l-s1-rebind ngn (car bxr) env) in-tail want-mv kstk
+        (xa-air-l-eval x (xa-air-l-put-mut-params ngn (car bxr) env) in-tail want-mv kstk
           (xa-air-l-st-set-self1 st3 (list 'self1 gm (nth 2 plan) (nth 3 plan) (nth 4 plan) (car br) gvals nil)))))))
 
 ;; Elements of `xs` at the positions `mask` sets, nil at the others.
@@ -2421,7 +2415,7 @@
     (if (and (not (null plan)) (stringp (nth 5 plan)) (xa-air-l-s1-verbatim-p vnames (nth 6 plan) (nth 1 plan)))
       (xa-air-l-close-blk
         (xa-air-mk-term "jump" (list (list 'blk-ref (nth 5 plan) (xa-air-l-s1-pick cvargs (nth 1 plan) nil))) nil nil)
-        (xa-air-l-st-set-self1 st (xa-append-fast (xa-air-l-cw-first-n plan 7 nil) (list t))))
+        (xa-air-l-st-set-self1 st (xa-append-fast (xa-air-l-symcase-take plan 7 nil) (list t))))
       (xa-air-l-close-blk
         (xa-air-mk-term "jump" (list (list 'blk-ref self-tgt cvargs)) nil nil)
         (xa-air-l-st-set-loophdr st)))))

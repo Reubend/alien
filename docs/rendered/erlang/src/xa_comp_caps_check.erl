@@ -1,7 +1,7 @@
-% [Alien pure view (erlang) | 167 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 164 fns, 0 structs | 0 effectful]
 % effects: pmap=2
 -module(alien_mod).
--export([xa_fncap_init_cands/7, xa_fncap_s_push/4, xa_fncap_s_push_let_rhss/4, xa_fncap_s_push_letstar/4, xa_fncap_s_push_cond/4, xa_fncap_s_push_case/4, xa_fncap_pure_ho_arg_p/12, xa_fncap_cand_args_ok_p/12, xa_fncap_verify_sites_loop/9, xa_fncap_verify_all_fns/7, xa_fncap_safe_ind_info/7, xa_fncap_pass2_loop/7, xa_fncap_mark_targs_clo_ok/4, xa_fncap_mark_all_clo_ok/4, xa_fncap_mark_safe/3, xa_check_fn_caps_mod/2, xa_uq_dead_has_p/2, xa_uq_dead_mark/2, xa_uq_dead_join/3, xa_uq_env_vars/1, xa_uq_env_ldepth/1, xa_uq_env_adepth/1, xa_uq_env_lamfloor/1, xa_uq_env_set_vars/2, xa_uq_bind_shared_list/5, xa_uq_bind_params/4, xa_uq_consume_any/4, xa_uq_vecx_base_p/1, xa_uq_vecx_res_base/2, xa_uq_consume_to_uniq/5, xa_uq_join_vals/2, xa_uq_ro_1arg_p/1, xa_uq_ro_2arg_p/1, xa_uq_fresh_prod_type/2, xa_uq_fresh_ro_p/2, xa_uq_ro_upd_idx/2, xa_uq_drop_nth/4, xa_uq_drop_borrow_nm/3, xa_uq_ro_upd_borrows/4, xa_uq_eval_ro_upd/8, xa_uq_upd_result_base/2, xa_uq_upd_target_idx/2, xa_uq_sym_readable_ent/4, xa_uq_any_nonnull_p/1, xa_uq_utbl_get/2, xa_uq_has_uniq_param_p/2, xa_uq_chk_fn_val/3, xa_uq_chk_quote_fn/3, xa_uq_eval_seq/6, xa_uq_eval/7, xa_uq_par_ref_form_p/1, xa_uq_eval_form/8, xa_uq_eval_let/7, xa_uq_eval_letstar/7, xa_uq_eval_if/6, xa_uq_eval_cond/9, xa_uq_eval_case/6, xa_uq_eval_case_cls/9, xa_uq_eval_andor/8, xa_uq_eval_setq/6, xa_uq_eval_fn_args/9, xa_uq_collect_ro_borrows/3, xa_uq_check_borrows/2, xa_uq_eval_ro_args_loop/6, xa_uq_eval_ro_args/6, xa_uq_eval_vec_push/7, xa_uq_eval_call/8, xa_uq_apply_vec_p/4, xa_uq_plain_fresh_call_p/3, xa_uq_cont_vmk/7, xa_uq_eval_upd/9, xa_uq_cont/5, xa_uq_cont2/7, xa_uq_cont3/7, xa_uq_cont4/7, xa_uq_bind_let_list/5, xa_uq_fn_has_uparam_p/2, xa_uq_upset_add/3, xa_uq_upset_from_list/4, xa_uq_upset_from_keys/4, xa_uq_build_upset/1, xa_uq_sym_in_upset_p/3, xa_uq_mentions_spine/4, xa_uq_mentions_loop/3, xa_uq_check_funs_fast/8, xa_uq_check_chunk_worker/1, xa_uq_mk_check_tasks/9, xa_uq_check_funs_par/6, xa_uq_check_tops_loop/7, xa_uq_mask_to_pu/4, xa_uq_build_tbl_loop/4, xa_uq_build_tbl/3, xa_uq_utbl_any_nonnil_p/2, xa_uq_utbl_nonempty_p/1, xa_uq_ps_has_uniq_p/1, xa_uq_scan_exprs_p/1, xa_uq_scan_funs_uses_p/2, xa_check_unique_mod/1, xa_rstl_get/2, xa_rstl_k/1, xa_rstl_mask/2, xa_rstl_mask_binder/2, xa_rstl_mask_binders/2, xa_rstl_strip_loop/2, xa_rstl_strip_params/1, xa_rstl_lam_ridx/1, xa_rstl_pack/1, xa_rstl_split/3, xa_rstl_rebuild/2, xa_rstl_tail_proper_p/2, xa_rstl_apply_raise/0, xa_rstl_apply_guard/2, xa_rstl_apply_wide/4, xa_rstl_tmp_sym/1, xa_rstl_apply_bnds/3, xa_rstl_apply_names/3, xa_rstl_tail_sym/1, xa_rstl_step_cars/3, xa_rstl_apply_err_n/3, xa_rstl_apply_short_loop/5, xa_rstl_apply_narrow/5, xa_rstl_mk_apply/4, xa_rstl_mk_call/3, xa_rstl_escape_err/0, xa_rstl_list/3, xa_rstl_callee/3, xa_rstl_lambda/3, xa_nth_cdr_safe/2, xa_rstl_let/7, xa_rstl_uniq_inner/1, xa_rstl_init_ridx/1, xa_rstl_init/3, xa_rstl_bind_var/3, xa_rstl_case_cls/5, xa_rstl_cond_cls/5, xa_rstl_callee_k/2, xa_rstl_callee_shape/3, xa_rstl_thread_chk/2, xa_rstl_expr/3, xa_rstl_shadowed_p/2, xa_rstl_form/5, xa_rstl_cont/2, xa_rstl_body/2, xa_rstl_collect/3, xa_rstl_has_rest_loop/1, xa_rstl_has_rest_qq/3, xa_rstl_has_rest_case/2, xa_rstl_push_forms/2, xa_rstl_has_rest_spine/2, xa_rstl_datum_form_p/1, xa_rstl_any_lam_rest_p/3, xa_rstl_fn_loop/3, xa_rstl_mask_user_name/4, xa_rstl_mask_user_builtins/3, xa_rstl_lower_cmod/1, xa_chk_trait_args/2, xa_gtyp_ev_neff/2, xa_gtyp_ev_nparams/2, xa_num_exact_join/2, xa_num_exact_err/2, xa_gtyp_num_fold/3, xa_gtyp_chk_num_ops/4, xa_typ_num_fold/4, xa_typ_bi_argk/6, xa_tr_lows/2, xa_tr_bimpl_cons/2, xa_tr_valid_impl_cons_p/1]).
+-export([xa_fncap_init_cands/7, xa_fncap_s_push_let_rhss/4, xa_fncap_s_push_letstar/4, xa_fncap_s_push_cond/4, xa_fncap_pure_ho_arg_p/12, xa_fncap_cand_args_ok_p/12, xa_fncap_verify_sites_loop/9, xa_fncap_verify_all_fns/7, xa_fncap_safe_ind_info/7, xa_fncap_pass2_loop/7, xa_fncap_mark_targs_clo_ok/4, xa_fncap_mark_all_clo_ok/4, xa_fncap_mark_safe/3, xa_check_fn_caps_mod/2, xa_uq_dead_has_p/2, xa_uq_dead_mark/2, xa_uq_dead_join/3, xa_uq_env_vars/1, xa_uq_env_ldepth/1, xa_uq_env_adepth/1, xa_uq_env_lamfloor/1, xa_uq_env_set_vars/2, xa_uq_bind_shared_list/5, xa_uq_bind_params/4, xa_uq_consume_any/4, xa_uq_vecx_base_p/1, xa_uq_vecx_res_base/2, xa_uq_consume_to_uniq/5, xa_uq_join_vals/2, xa_uq_ro_1arg_p/1, xa_uq_ro_2arg_p/1, xa_uq_fresh_prod_type/2, xa_uq_fresh_ro_p/2, xa_uq_ro_upd_idx/2, xa_uq_drop_nth/4, xa_uq_drop_borrow_nm/3, xa_uq_ro_upd_borrows/4, xa_uq_eval_ro_upd/8, xa_uq_upd_result_base/2, xa_uq_upd_target_idx/2, xa_uq_sym_readable_ent/4, xa_uq_any_nonnull_p/1, xa_uq_utbl_get/2, xa_uq_has_uniq_param_p/2, xa_uq_chk_fn_val/3, xa_uq_chk_quote_fn/3, xa_uq_eval_seq/6, xa_uq_eval/7, xa_uq_par_ref_form_p/1, xa_uq_eval_form/8, xa_uq_eval_let/7, xa_uq_eval_letstar/7, xa_uq_eval_if/6, xa_uq_eval_cond/9, xa_uq_eval_case/6, xa_uq_eval_case_cls/9, xa_uq_eval_andor/8, xa_uq_eval_setq/6, xa_uq_eval_fn_args/9, xa_uq_collect_ro_borrows/3, xa_uq_check_borrows/2, xa_uq_eval_ro_args_loop/6, xa_uq_eval_ro_args/6, xa_uq_eval_vec_push/7, xa_uq_eval_call/8, xa_uq_apply_vec_p/4, xa_uq_plain_fresh_call_p/3, xa_uq_cont_vmk/7, xa_uq_eval_upd/9, xa_uq_cont/5, xa_uq_cont2/7, xa_uq_cont3/7, xa_uq_cont4/7, xa_uq_bind_let_list/5, xa_uq_fn_has_uparam_p/2, xa_uq_upset_add/3, xa_uq_upset_from_list/4, xa_uq_upset_from_keys/4, xa_uq_build_upset/1, xa_uq_sym_in_upset_p/3, xa_uq_mentions_spine/4, xa_uq_mentions_loop/3, xa_uq_check_funs_fast/8, xa_uq_check_chunk_worker/1, xa_uq_mk_check_tasks/9, xa_uq_check_funs_par/6, xa_uq_check_tops_loop/7, xa_uq_mask_to_pu/4, xa_uq_build_tbl_loop/4, xa_uq_build_tbl/3, xa_uq_utbl_any_nonnil_p/2, xa_uq_utbl_nonempty_p/1, xa_uq_ps_has_uniq_p/1, xa_uq_scan_exprs_p/1, xa_uq_scan_funs_uses_p/2, xa_check_unique_mod/1, xa_rstl_get/2, xa_rstl_k/1, xa_rstl_mask/2, xa_rstl_mask_binder/2, xa_rstl_mask_binders/2, xa_rstl_strip_loop/2, xa_rstl_strip_params/1, xa_rstl_lam_ridx/1, xa_rstl_pack/1, xa_rstl_split/3, xa_rstl_rebuild/2, xa_rstl_tail_proper_p/2, xa_rstl_apply_raise/0, xa_rstl_apply_guard/2, xa_rstl_apply_wide/4, xa_rstl_tmp_sym/1, xa_rstl_apply_bnds/3, xa_rstl_apply_names/3, xa_rstl_tail_sym/1, xa_rstl_step_cars/3, xa_rstl_apply_err_n/3, xa_rstl_apply_short_loop/5, xa_rstl_apply_narrow/5, xa_rstl_mk_apply/4, xa_rstl_mk_call/3, xa_rstl_escape_err/0, xa_rstl_list/3, xa_rstl_callee/3, xa_rstl_lambda/3, xa_nth_cdr_safe/2, xa_rstl_let/7, xa_rstl_uniq_inner/1, xa_rstl_init_ridx/1, xa_rstl_init/3, xa_rstl_bind_var/3, xa_rstl_case_cls/5, xa_rstl_cond_cls/5, xa_rstl_callee_k/2, xa_rstl_callee_shape/3, xa_rstl_thread_chk/2, xa_rstl_expr/3, xa_rstl_shadowed_p/2, xa_rstl_form/5, xa_rstl_cont/2, xa_rstl_body/2, xa_rstl_collect/3, xa_rstl_has_rest_loop/1, xa_rstl_has_rest_qq/3, xa_rstl_has_rest_case/2, xa_rstl_has_rest_spine/2, xa_rstl_datum_form_p/1, xa_rstl_any_lam_rest_p/3, xa_rstl_fn_loop/3, xa_rstl_mask_user_name/4, xa_rstl_mask_user_builtins/3, xa_rstl_lower_cmod/1, xa_chk_trait_args/2, xa_gtyp_ev_neff/2, xa_gtyp_ev_nparams/2, xa_num_exact_join/2, xa_num_exact_err/2, xa_gtyp_num_fold/3, xa_gtyp_chk_num_ops/4, xa_typ_num_fold/4, xa_typ_bi_argk/6, xa_tr_lows/2, xa_tr_bimpl_cons/2, xa_tr_valid_impl_cons_p/1]).
 
 %% Seeds candidate non-`!dyn` indirect-calling functions whose only dynamic calls target unshadowed parameters
 %% (a function passing an unchecked `'dyn` value to an effect-typed callback parameter never qualifies).
@@ -63,13 +63,6 @@ xa_fncap_init_cands(Names, Fncaps, Funs, Info, Globs, Stypes, Acc) ->
             end
     end.
 
-%% Pushes a list of expressions tagged with `(sh . all-lex)` onto the call-site verification stack.
-xa_fncap_s_push(Exprs, Sh, AllLex, Stk) ->
-    case (Exprs =:= nil orelse Exprs =:= []) of
-        true -> Stk;
-        false -> xa_fncap_s_push(al_cdr(Exprs), Sh, AllLex, al_cons([al_car(Exprs), Sh, AllLex], Stk))
-    end.
-
 %% Pushes `let` RHS expressions onto the call-site verification stack.
 xa_fncap_s_push_let_rhss(Bnds, Sh, AllLex, Stk) ->
     case (Bnds =:= nil orelse Bnds =:= []) of
@@ -93,7 +86,7 @@ xa_fncap_s_push_letstar(Bnds, Sh, AllLex, Stk) ->
                 true -> al_cons([al_nth(1, B), Sh, AllLex], Stk);
                 false -> Stk
             end,
-            Bns = xa_o2_let_bnd_names([B], nil),
+            Bns = xa_cap_let_names([B], nil),
             Nsh = xa_sym_set_add_list(Bns, Sh),
             Nlex = xa_sym_set_add_list(Bns, AllLex),
             xa_fncap_s_push_letstar(al_cdr(Bnds), Nsh, Nlex, S1)
@@ -106,23 +99,10 @@ xa_fncap_s_push_cond(Cls, Sh, AllLex, Stk) ->
         false ->
             Cl = al_car(Cls),
             S1 = case (is_list(Cl) andalso Cl =/= []) of
-                true -> xa_fncap_s_push(Cl, Sh, AllLex, Stk);
+                true -> xa_pure_push_items(Cl, Sh, AllLex, Stk);
                 false -> Stk
             end,
             xa_fncap_s_push_cond(al_cdr(Cls), Sh, AllLex, S1)
-    end.
-
-%% Pushes `case` arm bodies onto the call-site verification stack.
-xa_fncap_s_push_case(Cls, Sh, AllLex, Stk) ->
-    case (Cls =:= nil orelse Cls =:= []) of
-        true -> Stk;
-        false ->
-            Cl = al_car(Cls),
-            S1 = case (is_list(Cl) andalso Cl =/= []) of
-                true -> xa_fncap_s_push(al_cdr(Cl), Sh, AllLex, Stk);
-                false -> Stk
-            end,
-            xa_fncap_s_push_case(al_cdr(Cls), Sh, AllLex, S1)
     end.
 
 %% Tests whether one argument passed to a candidate pure HO function is statically pure and indirection-free (a function
@@ -258,7 +238,7 @@ xa_fncap_verify_sites_loop(Stk, CurFn, CurPmap, Funs, Info, Globs, Fncaps, Stype
                     case al_null(is_atom(Hd)) of
                         true ->
                             xa_fncap_verify_sites_loop(
-                                xa_fncap_s_push(Expr, Sh, AllLex, Rem),
+                                xa_pure_push_items(Expr, Sh, AllLex, Rem),
                                 CurFn,
                                 CurPmap,
                                 Funs,
@@ -276,11 +256,11 @@ xa_fncap_verify_sites_loop(Stk, CurFn, CurPmap, Funs, Info, Globs, Fncaps, Stype
                                     false ->
                                         Bnds = al_car(Args),
                                         S1 = xa_fncap_s_push_let_rhss(Bnds, Sh, AllLex, Rem),
-                                        Bns = xa_o2_let_bnd_names(Bnds, nil),
+                                        Bns = xa_cap_let_names(Bnds, nil),
                                         Nsh = xa_sym_set_add_list(Bns, Sh),
                                         Nlex = xa_sym_set_add_list(Bns, AllLex),
                                         xa_fncap_verify_sites_loop(
-                                            xa_fncap_s_push(al_cdr(Args), Nsh, Nlex, S1),
+                                            xa_pure_push_items(al_cdr(Args), Nsh, Nlex, S1),
                                             CurFn,
                                             CurPmap,
                                             Funs,
@@ -298,7 +278,7 @@ xa_fncap_verify_sites_loop(Stk, CurFn, CurPmap, Funs, Info, Globs, Fncaps, Stype
                                         Nsh_1 = al_car(al_car(Lr)),
                                         Nlex_1 = al_cdr(al_car(Lr)),
                                         xa_fncap_verify_sites_loop(
-                                            xa_fncap_s_push(al_cdr(Args), Nsh_1, Nlex_1, al_cdr(Lr)),
+                                            xa_pure_push_items(al_cdr(Args), Nsh_1, Nlex_1, al_cdr(Lr)),
                                             CurFn,
                                             CurPmap,
                                             Funs,
@@ -317,7 +297,7 @@ xa_fncap_verify_sites_loop(Stk, CurFn, CurPmap, Funs, Info, Globs, Fncaps, Stype
                                         Pns = xa_pure_param_names(al_car(Args), nil),
                                         Nsh_2 = xa_sym_set_add_list(Pns, Sh),
                                         Nlex_2 = xa_sym_set_add_list(Pns, AllLex),
-                                        S1_1 = al_cons([al_nth(1, Args), Sh, AllLex], xa_fncap_s_push(al_cdr(al_cdr(Args)), Nsh_2, Nlex_2, Rem)),
+                                        S1_1 = al_cons([al_nth(1, Args), Sh, AllLex], xa_pure_push_items(al_cdr(al_cdr(Args)), Nsh_2, Nlex_2, Rem)),
                                         xa_fncap_verify_sites_loop(S1_1, CurFn, CurPmap, Funs, Info, Globs, Fncaps, Stypes, Cands)
                                 end;
                                 lambda -> case al_null((is_list(Args) andalso Args =/= [])) of
@@ -328,7 +308,7 @@ xa_fncap_verify_sites_loop(Stk, CurFn, CurPmap, Funs, Info, Globs, Fncaps, Stype
                                         Nsh_3 = xa_sym_set_add_list(Pns_1, Sh),
                                         Nlex_3 = xa_sym_set_add_list(Pns_1, AllLex),
                                         xa_fncap_verify_sites_loop(
-                                            xa_fncap_s_push(al_nth(4, Lh), Nsh_3, Nlex_3, Rem),
+                                            xa_pure_push_items(al_nth(4, Lh), Nsh_3, Nlex_3, Rem),
                                             CurFn,
                                             CurPmap,
                                             Funs,
@@ -354,7 +334,7 @@ xa_fncap_verify_sites_loop(Stk, CurFn, CurPmap, Funs, Info, Globs, Fncaps, Stype
                                     true -> xa_fncap_verify_sites_loop(Rem, CurFn, CurPmap, Funs, Info, Globs, Fncaps, Stypes, Cands);
                                     false ->
                                         xa_fncap_verify_sites_loop(
-                                            al_cons([al_car(Args), Sh, AllLex], xa_fncap_s_push_case(al_cdr(Args), Sh, AllLex, Rem)),
+                                            al_cons([al_car(Args), Sh, AllLex], xa_o2_bce_push_case(al_cdr(Args), Sh, AllLex, Rem)),
                                             CurFn,
                                             CurPmap,
                                             Funs,
@@ -366,7 +346,7 @@ xa_fncap_verify_sites_loop(Stk, CurFn, CurPmap, Funs, Info, Globs, Fncaps, Stype
                                         )
                                 end;
                                 AlCase_2 when AlCase_2 =:= 'if'; AlCase_2 =:= 'and'; AlCase_2 =:= 'or'; AlCase_2 =:= progn; AlCase_2 =:= 'catch-return'; AlCase_2 =:= 'return-val'; AlCase_2 =:= values; AlCase_2 =:= 'with-arena' -> xa_fncap_verify_sites_loop(
-                                    xa_fncap_s_push(Args, Sh, AllLex, Rem),
+                                    xa_pure_push_items(Args, Sh, AllLex, Rem),
                                     CurFn,
                                     CurPmap,
                                     Funs,
@@ -387,7 +367,7 @@ xa_fncap_verify_sites_loop(Stk, CurFn, CurPmap, Funs, Info, Globs, Fncaps, Stype
                                         xa_fncap_verify_sites_loop(S1_2, CurFn, CurPmap, Funs, Info, Globs, Fncaps, Stypes, Cands);
                                         false -> case (Hn =:= "__xa_while") of
                                             true -> xa_fncap_verify_sites_loop(
-                                                xa_fncap_s_push(Args, Sh, AllLex, Rem),
+                                                xa_pure_push_items(Args, Sh, AllLex, Rem),
                                                 CurFn,
                                                 CurPmap,
                                                 Funs,
@@ -427,7 +407,7 @@ xa_fncap_verify_sites_loop(Stk, CurFn, CurPmap, Funs, Info, Globs, Fncaps, Stype
                                                     false -> xa_sb_put(Hn, nil, Cands)
                                                 end,
                                                 xa_fncap_verify_sites_loop(
-                                                    xa_fncap_s_push(Args, Sh, AllLex, Rem),
+                                                    xa_pure_push_items(Args, Sh, AllLex, Rem),
                                                     CurFn,
                                                     CurPmap,
                                                     Funs,
@@ -438,7 +418,7 @@ xa_fncap_verify_sites_loop(Stk, CurFn, CurPmap, Funs, Info, Globs, Fncaps, Stype
                                                     Cands1
                                                 );
                                                 false -> xa_fncap_verify_sites_loop(
-                                                    xa_fncap_s_push(Args, Sh, AllLex, Rem),
+                                                    xa_pure_push_items(Args, Sh, AllLex, Rem),
                                                     CurFn,
                                                     CurPmap,
                                                     Funs,
@@ -472,7 +452,7 @@ xa_fncap_verify_all_fns(Names, Funs, Info, Globs, Fncaps, Stypes, Cands) ->
                     Pmap = xa_fncap_param_idx_map(Pnames, 0, nil),
                     Plex = xa_sym_set_add_list(Pnames, nil),
                     Cands1 = xa_fncap_verify_sites_loop(
-                        xa_fncap_s_push(al_nth(3, Frec), nil, Plex, nil),
+                        xa_pure_push_items(al_nth(3, Frec), nil, Plex, nil),
                         Fn,
                         Pmap,
                         Funs,
@@ -493,7 +473,7 @@ xa_fncap_safe_ind_info(Names, Funs, Info, Globs, Fncaps, Stypes, Xcmtops) ->
     _Th2 = xa_fncap_init_cands(Names, Fncaps, Funs, Info, Globs, Stypes, _Th1),
     _Th3 = xa_fncap_verify_all_fns(Names, Funs, Info, Globs, Fncaps, Stypes, _Th2),
     xa_fncap_verify_sites_loop(
-        xa_fncap_s_push(Xcmtops, nil, nil, nil),
+        xa_pure_push_items(Xcmtops, nil, nil, nil),
         nil,
         nil,
         Funs,
@@ -3311,11 +3291,11 @@ xa_rstl_strip_params(Ps) ->
 %% Fixed-parameter count a `(lambda ...)` literal declares before `&rest`, or `-1` when it is not variadic.
 xa_rstl_lam_ridx(E) ->
     case ((is_list(E) andalso E =/= []) andalso
-        al_truthy(xa_proper_list_p(E)) andalso
+        al_truthy(xa_asm_proper_list_p(E)) andalso
         is_atom(al_car(E)) andalso
         (string:lowercase(al_str(al_car(E))) =:= "lambda") andalso
         al_pairp(al_cdr(E)) andalso
-        al_truthy(xa_proper_list_p(al_nth(1, E)))) of
+        al_truthy(xa_asm_proper_list_p(al_nth(1, E)))) of
         true -> xa_rest_marker_idx(al_nth(1, E), 0);
         false -> -1
     end.
@@ -3351,7 +3331,7 @@ xa_rstl_tail_proper_p(E, Rmap) ->
         true -> true;
         false -> case al_null((is_list(E) andalso E =/= [])) of
             true -> nil;
-            false -> case al_null(xa_proper_list_p(E)) of
+            false -> case al_null(xa_asm_proper_list_p(E)) of
                 true -> nil;
                 false -> case al_null(is_atom(al_car(E))) of
                     true -> nil;
@@ -3359,7 +3339,7 @@ xa_rstl_tail_proper_p(E, Rmap) ->
                     case (Hn =:= "__xa_b_list") of
                         true -> true;
                         false -> case (Hn =:= "quote") of
-                            true -> case al_pairp(al_cdr(E)) of true -> xa_proper_list_p(al_nth(1, E)); false -> nil end;
+                            true -> case al_pairp(al_cdr(E)) of true -> xa_asm_proper_list_p(al_nth(1, E)); false -> nil end;
                             false -> case (Hn =:= "list") of
                                 true -> al_null(xa_rstl_get("list", Rmap));
                                 false -> nil
@@ -3602,7 +3582,7 @@ xa_rstl_let(Hd, Bnds, Body, RmapInit, RmapBody, Star, Kstk) ->
 %% the initializer it wraps or `nil` when the expression is not such a wrapper.
 xa_rstl_uniq_inner(E) ->
     case ((is_list(E) andalso E =/= []) andalso
-        al_truthy(xa_proper_list_p(E)) andalso
+        al_truthy(xa_asm_proper_list_p(E)) andalso
         is_atom(al_car(E)) andalso
         (al_str(al_car(E)) =:= "__xa_uniq") andalso
         (xa_list_len(E) =:= 4)) of
@@ -3720,7 +3700,7 @@ xa_rstl_expr(E, Rmap, Kstk) ->
         end;
         false -> case al_null((is_list(E) andalso E =/= [])) of
             true -> xa_rstl_cont(E, Kstk);
-            false -> case al_null(xa_proper_list_p(E)) of
+            false -> case al_null(xa_asm_proper_list_p(E)) of
                 true -> xa_rstl_cont(E, Kstk);
                 false -> case (xa_rstl_lam_ridx(al_car(E)) >= 0) of
                     true -> xa_rstl_callee(
@@ -4001,21 +3981,11 @@ xa_rstl_has_rest_case(Cls, Stk) ->
             false -> xa_rstl_has_rest_loop(Stk)
         end;
         false -> case al_pairp(al_car(Cls)) of
-            true -> xa_rstl_has_rest_case(al_cdr(Cls), xa_rstl_push_forms(al_cdr(al_car(Cls)), Stk));
+            true -> xa_rstl_has_rest_case(al_cdr(Cls), xa_tgx_push_elems(al_cdr(al_car(Cls)), Stk));
             false -> case (al_car(Cls) =:= '&rest') of
                 true -> true;
                 false -> xa_rstl_has_rest_case(al_cdr(Cls), Stk)
             end
-        end
-    end.
-
-%% Pushes every form of a body list (and a dotted tail atom) onto the `xa-rstl-has-rest-loop` stack.
-xa_rstl_push_forms(Xs, Stk) ->
-    case (is_list(Xs) andalso Xs =/= []) of
-        true -> xa_rstl_push_forms(al_cdr(Xs), al_cons(al_car(Xs), Stk));
-        false -> case (Xs =:= nil orelse Xs =:= []) of
-            true -> Stk;
-            false -> al_cons(Xs, Stk)
         end
     end.
 
@@ -4292,7 +4262,7 @@ xa_tr_bimpl_cons(Xs, Acc) ->
     case (al_null((is_list(Xs) andalso Xs =/= [])) orelse al_truthy(xa_tref_where_kw_p(al_car(Xs)))) of
         true -> lists:reverse(Acc);
         false ->
-            E = case (al_pairp(al_car(Xs)) andalso al_truthy(xa_proper_list_p(al_car(Xs)))) of
+            E = case (al_pairp(al_car(Xs)) andalso al_truthy(xa_asm_proper_list_p(al_car(Xs)))) of
                 true -> xa_tr_lows(al_car(Xs), nil);
                 false -> nil
             end,
@@ -4313,9 +4283,9 @@ xa_tr_valid_impl_cons_p(Cs) ->
         false -> case al_null((is_list(Cs) andalso Cs =/= [])) of
             true -> nil;
             false -> case (al_pairp(al_car(Cs)) andalso
-                al_truthy(xa_proper_list_p(al_car(Cs))) andalso
+                al_truthy(xa_asm_proper_list_p(al_car(Cs))) andalso
                 (xa_list_len(al_car(Cs)) >= 2) andalso
-                al_truthy(xa_tr_valid_supers_p(al_car(Cs)))) of
+                al_truthy(xa_tr_valid_effs_p(al_car(Cs)))) of
                 true -> xa_tr_valid_impl_cons_p(al_cdr(Cs));
                 false -> nil
             end

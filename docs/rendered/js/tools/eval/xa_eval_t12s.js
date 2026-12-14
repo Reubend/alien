@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 119 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 122 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -210,14 +210,9 @@ function xaeT12sEtyApp(et, hd, smap, tpset) {
       return [sym("syms"), xaeT12sUniq(ms, null)];
     }
   } else if ((al_equal(hd, "vec") && (n === 2n))) {
-    return xaeT12sVnSty("vec", xaeT12sFmt(head(args)), head(tail(args)), tpset, xaeT12sEtySty(head(args), smap, tpset));
+    return xaeT12sVnSty("vec", cons(sym("raw"), head(args)), head(tail(args)), tpset, xaeT12sEtySty(head(args), smap, tpset));
   } else if ((al_equal(hd, "vec") && (n === 1n))) {
-    return [
-      sym("bare"),
-      ("(vec " + xaeT12sFmt(head(args)) + ")"),
-      "vec",
-      xaeT12sEtySty(head(args), smap, tpset)
-    ];
+    return [sym("bare"), cons(sym("vec"), head(args)), "vec", xaeT12sEtySty(head(args), smap, tpset)];
   } else if ((al_truthy(xaeTypedVecHeadP(hd)) && (n === 1n))) {
     return xaeT12sVnSty(hd, null, head(args), tpset, null);
   } else if ((al_equal(hd, "pid") && (n === 1n))) {
@@ -314,20 +309,64 @@ function xaeT12sDeclSty(texpr, smap, tpset) {
   return xaeT12sEtySty(texpr, smap, tpset);
 }
 
-/** Collect formatted type expressions in O(N) time for `xae-t12s-fmt-list`. */
+/** Tail-recursively push reversed elements of XS onto STK with space separators for O(N) O(1)-stack formatting. */
 // local
-function xaeT12sFmtParts(xs, acc) {
-  if ((!pairp(xs))) {
-    return reverse(acc);
+function xaeT12sFmtPushRev(rxs, stk) {
+  if ((!pairp(rxs))) {
+    return stk;
   } else {
-    return xaeT12sFmtParts(tail(xs), cons(xaeT12sFmt(head(xs)), acc));
+    const s1 = cons(cons(1n, head(rxs)), stk);
+    const s2 = (pairp(tail(rxs)) ? cons(cons(0n, " "), s1) : s1);
+    return xaeT12sFmtPushRev(tail(rxs), s2);
+  }
+}
+
+/** Iterative O(N) chunk builder for `xae-t12s-fmt`: work items are `(0 . literal-str)` or `(1 . type-expr)`. */
+// local
+/** @returns {string} */
+function xaeT12sFmtWork(stk, acc) {
+  if ((!pairp(stk))) {
+    return bytesConcat(reverse(acc));
+  } else {
+    const item = head(stk);
+    const rem = tail(stk);
+    if ((head(item) === 0n)) {
+      return xaeT12sFmtWork(rem, cons(tail(item), acc));
+    } else {
+      const t0 = tail(item);
+      if (al_truthy(xaeT12QuoteTypeP(t0))) {
+        return xaeT12sFmtWork(rem, cons(stringDowncase(xaeFormatSexp(head(tail(t0)))), cons("'", acc)));
+      } else if (symbolp(t0)) {
+        const s = (
+          (t0 === null)
+            ? "nil"
+            : (() => {
+              const d = stringDowncase(al_str(t0));
+              if (al_equal(d, "!pure")) {
+                return "()";
+              } else {
+                return d;
+              }
+            })()
+        );
+        return xaeT12sFmtWork(rem, cons(s, acc));
+      } else if ((!(pairp(t0) && al_truthy(xaeCaseProperP(t0))))) {
+        return xaeT12sFmtWork(rem, cons(stringDowncase(xaeFormatSexp(t0)), acc));
+      } else if ((al_equal(xaeT12sHd(t0), "fn") &&
+        (xaeProperListLenLoop(t0, 0n) === 4n) &&
+        al_truthy(xaeT12sPureEffP(nth(3n, t0))))) {
+        return xaeT12sFmtWork(xaeT12sFmtPushRev([nth(2n, t0), head(tail(t0)), head(t0)], cons(cons(0n, ")"), rem)), cons("(", acc));
+      } else {
+        return xaeT12sFmtWork(xaeT12sFmtPushRev(reverse(t0), cons(cons(0n, ")"), rem)), cons("(", acc));
+      }
+    }
   }
 }
 
 /** Space-separated display of a list of type expressions. */
 /** @param {string} acc @returns {string} */
 function xaeT12sFmtList(xs, acc) {
-  const joined = stringJoin(xaeT12sFmtParts(xs, null), " ");
+  const joined = xaeT12sFmtWork(xaeT12sFmtPushRev(reverse(xs), null), null);
   if (al_equal(acc, "")) {
     return joined;
   } else if (al_equal(joined, "")) {
@@ -349,27 +388,29 @@ function xaeT12sPureEffP(x) {
  */
 /** @returns {string} */
 function xaeT12sFmt(t0) {
-  if (al_truthy(xaeT12QuoteTypeP(t0))) {
-    return ("'" + stringDowncase(xaeFormatSexp(head(tail(t0)))));
-  } else if (symbolp(t0)) {
-    if ((t0 === null)) {
-      return "nil";
-    } else {
-      const s = stringDowncase(al_str(t0));
-      if (al_equal(s, "!pure")) {
-        return "()";
-      } else {
-        return s;
-      }
-    }
-  } else if ((!(pairp(t0) && al_truthy(xaeCaseProperP(t0))))) {
-    return stringDowncase(xaeFormatSexp(t0));
-  } else if ((al_equal(xaeT12sHd(t0), "fn") &&
-    (xaeProperListLenLoop(t0, 0n) === 4n) &&
-    al_truthy(xaeT12sPureEffP(nth(3n, t0))))) {
-    return ("(" + xaeT12sFmtList([head(t0), head(tail(t0)), nth(2n, t0)], "") + ")");
+  return xaeT12sFmtWork([cons(1n, t0)], null);
+}
+
+/** Lazily format a `'bare` display slot (string or deferred `(vec . elem-ast)`). */
+// local
+/** @returns {string} */
+function xaeT12sBareDisp(d) {
+  if (stringp(d)) {
+    return d;
   } else {
-    return ("(" + xaeT12sFmtList(t0, "") + ")");
+    return ("(vec " + xaeT12sFmt(tail(d)) + ")");
+  }
+}
+
+/** Lazily format a `'vn` element display slot (nil, string, or deferred `(raw . elem-ast)`). */
+// local
+function xaeT12sVnEdisp(d) {
+  if ((d === null)) {
+    return null;
+  } else if (stringp(d)) {
+    return d;
+  } else {
+    return xaeT12sFmt(tail(d));
   }
 }
 
@@ -388,10 +429,11 @@ function xaeT12sLenDisp(l) {
 /** Display of a length-indexed vector type with an explicit length slot. */
 /** @returns {string} */
 function xaeT12sVnDisp(s, l) {
-  if ((al_at(s, 2n) === null)) {
+  const ed = xaeT12sVnEdisp(al_at(s, 2n));
+  if ((ed === null)) {
     return ("(" + al_at(s, 1n) + " " + xaeT12sLenDisp(l) + ")");
   } else {
-    return ("(" + al_at(s, 1n) + " " + al_at(s, 2n) + " " + xaeT12sLenDisp(l) + ")");
+    return ("(" + al_at(s, 1n) + " " + ed + " " + xaeT12sLenDisp(l) + ")");
   }
 }
 
@@ -436,7 +478,7 @@ function xaeT12sDisp(s) {
   } else if (al_eq(tg, sym("vn"))) {
     return xaeT12sVnDisp(s, al_at(s, 3n));
   } else if (al_eq(tg, sym("bare"))) {
-    return al_at(s, 1n);
+    return xaeT12sBareDisp(al_at(s, 1n));
   } else if (al_eq(tg, sym("pid"))) {
     return ("(pid " + xaeT12sDisp(al_at(s, 1n)) + ")");
   } else if (al_eq(tg, sym("lst"))) {
@@ -472,6 +514,11 @@ function xaeT12sJoin(a, b) {
   if (((ta === null) || (tb === null))) {
     return null;
   } else if (al_equal(a, b)) {
+    return a;
+  } else if ((al_eq(ta, sym("bare")) &&
+    al_eq(tb, sym("bare")) &&
+    al_equal(al_at(a, 2n), al_at(b, 2n)) &&
+    al_equal(xaeT12sBareDisp(al_at(a, 1n)), xaeT12sBareDisp(al_at(b, 1n))))) {
     return a;
   } else if ((al_eq(ta, sym("syms")) && al_eq(tb, sym("syms")))) {
     return [sym("syms"), xaeT12sUniq(append(al_at(a, 1n), al_at(b, 1n)), null)];
@@ -523,7 +570,7 @@ function xaeT12sVnArg(p, s, binds) {
   const tg = xaeT12sTag(s);
   const pl = al_at(p, 3n);
   if ((al_eq(tg, sym("bare")) && al_equal(al_at(s, 2n), al_at(p, 1n)))) {
-    return [("expected " + xaeT12sVnDisp(p, (stringp(pl) ? (binds.get(pl) ?? null) : pl)) + ", got " + al_at(s, 1n)), binds];
+    return [("expected " + xaeT12sVnDisp(p, (stringp(pl) ? (binds.get(pl) ?? null) : pl)) + ", got " + xaeT12sBareDisp(al_at(s, 1n))), binds];
   } else if ((al_eq(tg, sym("vn")) && al_equal(al_at(s, 1n), al_at(p, 1n)))) {
     const cur = (stringp(pl) ? (binds.get(pl) ?? null) : pl);
     const sl = al_at(s, 3n);
@@ -556,7 +603,7 @@ function xaeT12sRetBad(r, s) {
   } else if ((!(al_eq(tr, sym("vn"))))) {
     return null;
   } else if ((al_eq(ts, sym("bare")) && al_equal(al_at(s, 2n), al_at(r, 1n)))) {
-    return ("expected " + xaeT12sDisp(r) + ", got " + al_at(s, 1n));
+    return ("expected " + xaeT12sDisp(r) + ", got " + xaeT12sBareDisp(al_at(s, 1n)));
   } else if ((al_eq(ts, sym("vn")) &&
     al_equal(al_at(s, 1n), al_at(r, 1n)) &&
     (!(al_equal(al_at(s, 3n), al_at(r, 3n)))))) {

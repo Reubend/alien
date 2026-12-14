@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 39 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 38 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -181,7 +181,6 @@ func xaAirRtPalConcat(groups any) any {
 }
 
 // Extract k little-endian bytes from an unsigned 64-bit integer for static table emission.
-// local
 func xaAirRtPalU64Bytes(v any, k any, acc any) any {
 	if (k <= 0) {
 		return reverse(acc)
@@ -192,7 +191,6 @@ func xaAirRtPalU64Bytes(v any, k any, acc any) any {
 }
 
 // Flatten a list of 64-bit unsigned words into contiguous little-endian raw bytes.
-// local
 func xaAirRtPalU64sBytes(xs any, acc any) any {
 	if (xs == nil) {
 		return reverse(acc)
@@ -332,24 +330,13 @@ func xaAirRtPalExtNamesLoop(stk any, acc any) any {
 					return nil
 				}
 			}()
-			acc2 := func() any { if (stringp(nm) && (xaAirRtPalStrInP(nm, acc) == nil)) { return alCons(nm, acc) }; return acc }()
+			acc2 := func() any { if (stringp(nm) && (xaAirDualStrMemP(nm, acc) == nil)) { return alCons(nm, acc) }; return acc }()
 			return xaAirRtPalExtNamesLoop(xaRevPrepend(alTail(f), rest), acc2)
 		} else if pairp(f) {
 			return xaAirRtPalExtNamesLoop(xaRevPrepend(f, rest), acc)
 		} else {
 			return xaAirRtPalExtNamesLoop(rest, acc)
 		}
-	}
-}
-
-// Test whether string s occurs in the string list xs.
-func xaAirRtPalStrInP(s any, xs any) any {
-	if (xs == nil) {
-		return nil
-	} else if alEqual(s, alHead(xs)) {
-		return true
-	} else {
-		return xaAirRtPalStrInP(s, alTail(xs))
 	}
 }
 

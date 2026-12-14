@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 127 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 126 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1337,7 +1337,7 @@ inline std::string al_string_downcase(std::string s) {
           (xa_list_len(as) < al_nth(int64_t{0}, tm))) {
           return nullptr;
         } else {
-          const auto tmap = xa_gtyp_bind_tmap(al_nth(int64_t{1}, tm), as, nullptr);
+          const auto tmap = xa_ta_bind_submap(al_nth(int64_t{1}, tm), as, nullptr);
           const auto raws = al_if(al_truthy(al_nth(int64_t{3}, tm)), [&]() { return xa_data_vars_raw_types(al_nth(int64_t{2}, tm), nullptr); }, [&]() { return al_nth(int64_t{2}, tm); });
           const auto fts = xa_gtyp_raw_list(raws, tmap, st0, nullptr);
           return xa_gtyp_struct_tp_safe_loop(
@@ -1564,7 +1564,7 @@ inline std::string al_string_downcase(std::string s) {
       return xa_gtyp_strict_pid_rebind_loop(rem, dyn, (n + int64_t{1}), chg);
     } else if (al_truthy(xa_gtyp_or_p(da))) {
       return xa_gtyp_strict_pid_rebind_loop(
-        xa_gtyp_push_all_to_one(al_nth(int64_t{1}, da), tk, rem),
+        xa_air_opt_kd_add_ref_aliases(al_nth(int64_t{1}, da), tk, rem),
         dyn,
         (n + int64_t{1}),
         chg
@@ -1620,7 +1620,7 @@ inline std::string al_string_downcase(std::string s) {
           if (al_is_pair(lits) && al_equal(xa_list_len(lits), xa_list_len(es))) {
             return xa_gtyp_push_pairs(lits, es, rem);
           } else if (al_is_pair(al_nth(int64_t{2}, da))) {
-            return xa_gtyp_push_one_to_all(al_head(al_nth(int64_t{2}, da)), es, rem);
+            return xa_trdyn_push_ms(al_head(al_nth(int64_t{2}, da)), es, rem);
           } else {
             return rem;
           }
@@ -1635,7 +1635,11 @@ inline std::string al_string_downcase(std::string s) {
       al_equal(al_head(da), "g") &&
       al_equal(al_nth(int64_t{1}, da), "tuple")) {
       return xa_gtyp_strict_pid_rebind_loop(
-        xa_gtyp_push_all_to_one(al_nth(int64_t{2}, da), al_head(al_nth(int64_t{2}, tk)), rem),
+        xa_air_opt_kd_add_ref_aliases(
+          al_nth(int64_t{2}, da),
+          al_head(al_nth(int64_t{2}, tk)),
+          rem
+        ),
         dyn,
         (n + int64_t{1}),
         chg
@@ -1647,7 +1651,11 @@ inline std::string al_string_downcase(std::string s) {
       al_equal(al_nth(int64_t{1}, da), al_nth(int64_t{1}, tk)) &&
       al_is_pair(xa_nth_safe(int64_t{2}, da))) {
       return xa_gtyp_strict_pid_rebind_loop(
-        xa_gtyp_push_all_to_one(al_nth(int64_t{2}, da), al_head(al_nth(int64_t{2}, tk)), rem),
+        xa_air_opt_kd_add_ref_aliases(
+          al_nth(int64_t{2}, da),
+          al_head(al_nth(int64_t{2}, tk)),
+          rem
+        ),
         dyn,
         (n + int64_t{1}),
         chg
@@ -1719,7 +1727,7 @@ inline std::string al_string_downcase(std::string s) {
       );
     } else if (al_truthy(xa_gtyp_or_p(da))) {
       return xa_gtyp_strict_pid_bare_erasure_loop(
-        xa_gtyp_push_all_to_one(al_nth(int64_t{1}, da), dk, rem),
+        xa_air_opt_kd_add_ref_aliases(al_nth(int64_t{1}, da), dk, rem),
         dyn,
         (n + int64_t{1})
       );
@@ -1779,7 +1787,7 @@ inline std::string al_string_downcase(std::string s) {
           if (al_is_pair(lits) && al_equal(xa_list_len(lits), xa_list_len(es))) {
             return xa_gtyp_push_pairs(lits, es, rem);
           } else if (al_is_pair(al_nth(int64_t{2}, da))) {
-            return xa_gtyp_push_one_to_all(al_head(al_nth(int64_t{2}, da)), es, rem);
+            return xa_trdyn_push_ms(al_head(al_nth(int64_t{2}, da)), es, rem);
           } else {
             return rem;
           }
@@ -1793,7 +1801,11 @@ inline std::string al_string_downcase(std::string s) {
       al_equal(al_head(da), "g") &&
       al_equal(al_nth(int64_t{1}, da), "tuple")) {
       return xa_gtyp_strict_pid_bare_erasure_loop(
-        xa_gtyp_push_all_to_one(al_nth(int64_t{2}, da), al_head(al_nth(int64_t{2}, dk)), rem),
+        xa_air_opt_kd_add_ref_aliases(
+          al_nth(int64_t{2}, da),
+          al_head(al_nth(int64_t{2}, dk)),
+          rem
+        ),
         dyn,
         (n + int64_t{1})
       );
@@ -1804,7 +1816,11 @@ inline std::string al_string_downcase(std::string s) {
       al_equal(al_nth(int64_t{1}, da), al_nth(int64_t{1}, dk)) &&
       al_is_pair(xa_nth_safe(int64_t{2}, da))) {
       return xa_gtyp_strict_pid_bare_erasure_loop(
-        xa_gtyp_push_all_to_one(al_nth(int64_t{2}, da), al_head(al_nth(int64_t{2}, dk)), rem),
+        xa_air_opt_kd_add_ref_aliases(
+          al_nth(int64_t{2}, da),
+          al_head(al_nth(int64_t{2}, dk)),
+          rem
+        ),
         dyn,
         (n + int64_t{1})
       );
@@ -2189,13 +2205,13 @@ inline std::string al_string_downcase(std::string s) {
     } else if (al_is_null(al_nth(int64_t{3}, tm))) {
       const auto rawfields = al_nth(int64_t{2}, tm);
       if (idx <= xa_list_len(rawfields)) {
-        const auto tmap = xa_gtyp_bind_tmap(al_nth(int64_t{1}, tm), al_nth(int64_t{2}, t0), nullptr);
+        const auto tmap = xa_ta_bind_submap(al_nth(int64_t{1}, tm), al_nth(int64_t{2}, t0), nullptr);
         return al_cons(xa_gtyp_raw_eval(al_nth((idx - int64_t{1}), rawfields), tmap, st0, nullptr), dyn1);
       } else {
         return al_cons(al_if(al_truthy(al_at_c<10>(state)), [&]() { return "__unk__"; }, [&]() { return nullptr; }), dyn1);
       }
     } else {
-      const auto tmap = xa_gtyp_bind_tmap(al_nth(int64_t{1}, tm), al_nth(int64_t{2}, t0), nullptr);
+      const auto tmap = xa_ta_bind_submap(al_nth(int64_t{1}, tm), al_nth(int64_t{2}, t0), nullptr);
       return xa_gtyp_adt_const_slot(al_nth(int64_t{2}, tm), idx, tmap, st0, state, dyn1);
     }
   } else if (al_is_str(t0) && al_truthy(xa_typ_is_struct_p(t0))) {
@@ -2371,15 +2387,6 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Splits a non-empty list into `(init-list . last-elem)` tail-recursively.
-[[nodiscard]] AlVal xa_gtyp_split_last(auto xs, auto acc) {
-  if (al_is_null(al_tail(xs))) {
-    return al_cons(al_reverse(acc), al_head(xs));
-  } else {
-    return xa_gtyp_split_last(al_tail(xs), al_cons(al_head(xs), acc));
-  }
-}
-
 /// Repeats `x` `n` times into a list tail-recursively.
 [[nodiscard]] AlVal xa_gtyp_repeat_val(auto n, auto x, auto acc) {
   if (n <= int64_t{0}) {
@@ -2517,10 +2524,10 @@ inline std::string al_string_downcase(std::string s) {
   if (al_is_null(rem_vals)) {
     return nullptr;
   } else {
-    const auto sv = xa_gtyp_split_last(rem_vals, nullptr);
+    const auto sv = xa_air_rt_s_split_last(rem_vals, nullptr);
     const auto pvals = al_head(sv);
     const auto lval = al_tail(sv);
-    const auto so = al_if(al_is_pair(rem_orig), [&]() { return xa_gtyp_split_last(rem_orig, nullptr); }, [&]() { return al_cons(nullptr, nullptr); });
+    const auto so = al_if(al_is_pair(rem_orig), [&]() { return xa_air_rt_s_split_last(rem_orig, nullptr); }, [&]() { return al_cons(nullptr, nullptr); });
     const auto porig = al_head(so);
     const auto lorig = al_tail(so);
     const auto npre = xa_list_len(pvals);
@@ -2581,10 +2588,10 @@ inline std::string al_string_downcase(std::string s) {
   } else {
     const auto want = xa_list_len(fps);
     const auto sp = al_at_c<10>(state);
-    const auto sv = xa_gtyp_split_last(rem_vals, nullptr);
+    const auto sv = xa_air_rt_s_split_last(rem_vals, nullptr);
     const auto pvals = al_head(sv);
     const auto lval = al_tail(sv);
-    const auto so = al_if(al_is_pair(rem_orig), [&]() { return xa_gtyp_split_last(rem_orig, nullptr); }, [&]() { return al_cons(nullptr, nullptr); });
+    const auto so = al_if(al_is_pair(rem_orig), [&]() { return xa_air_rt_s_split_last(rem_orig, nullptr); }, [&]() { return al_cons(nullptr, nullptr); });
     const auto porig = al_head(so);
     const auto lorig = al_tail(so);
     const auto npre = xa_list_len(pvals);
@@ -2819,7 +2826,7 @@ inline std::string al_string_downcase(std::string s) {
   if (al_is_null(rem_vals) || al_is_null(al_at_c<10>(state))) {
     return true;
   } else {
-    const auto dlval = xa_gtyp_deref(al_tail(xa_gtyp_split_last(rem_vals, nullptr)), subst);
+    const auto dlval = xa_gtyp_deref(al_tail(xa_air_rt_s_split_last(rem_vals, nullptr)), subst);
     if (al_truthy(xa_gtyp_proper_list_tail_ok_p(dlval, subst, true, int64_t{64}))) {
       return true;
     } else {
@@ -3061,7 +3068,7 @@ inline std::string al_string_downcase(std::string s) {
           );
           return al_cons(al_head(r0), dyn1);
         } else {
-          const auto tl = xa_gtyp_deref(al_tail(xa_gtyp_split_last(al_tail(arg_vals), nullptr)), al_head(dyn));
+          const auto tl = xa_gtyp_deref(al_tail(xa_air_rt_s_split_last(al_tail(arg_vals), nullptr)), al_head(dyn));
           [[maybe_unused]] const auto _rt = [&]() -> AlVal {
             if (al_truthy(sp) && al_is_pair(tl) && al_equal(al_head(tl), "tp")) {
               throw std::runtime_error(al_str(al_cat("Type error in ", al_cat(al_at_c<0>(state), al_cat(": ", al_cat(hn, al_cat(" spread argument must be a typed list under --strict-types, got ", xa_gtyp_fmt_eval(tl, al_head(dyn), nullptr))))))));
@@ -3369,7 +3376,7 @@ inline std::string al_string_downcase(std::string s) {
     if (al_is_int(idx) && (!al_is_f64(idx)) && al_equal(idx, int64_t{0})) {
       return al_cons(hdr_ty, dyn1);
     } else {
-      const auto tmap = al_if(al_is_pair(t0), [&]() { return xa_gtyp_bind_tmap(al_nth(int64_t{1}, tm), al_nth(int64_t{2}, t0), nullptr); }, [&]() { return xa_gtyp_tm_own_tmap(tm); });
+      const auto tmap = al_if(al_is_pair(t0), [&]() { return xa_ta_bind_submap(al_nth(int64_t{1}, tm), al_nth(int64_t{2}, t0), nullptr); }, [&]() { return xa_gtyp_tm_own_tmap(tm); });
       const auto rawts = al_if(al_truthy(al_nth(int64_t{3}, tm)), [&]() { return xa_data_vars_raw_types(al_nth(int64_t{2}, tm), nullptr); }, [&]() { return al_nth(int64_t{2}, tm); });
       const auto ftys = xa_gtyp_raw_list(rawts, tmap, st0, nullptr);
       const auto all = al_cons(hdr_ty, ftys);

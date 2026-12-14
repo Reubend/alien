@@ -323,7 +323,7 @@
          (mres0 (if o2 (xa-o2-mres-build (xa-cmod-xcmfunord mod1f) (xa-cmod-xcmfuns mod1f) nil) nil))
          (mod1ty0 (if o2 (xa-air-prep-cmod-canon-tail mod1f mres0 t) (xa-infer-types-mod mod1f)))
          (mod1ty (xa-xao-eta-wrap-effpoly-mod mod1ty0))
-         (local-set (xa-build-name-set (xa-cmod-xcmfunord mod1ty) nil))
+         (local-set (xa-air-l-rcc-name-set (xa-cmod-xcmfunord mod1ty) nil))
          (extalist1 (xa-xao-gen-ref-externs gen-refs local-set extalist))
          (alias-metas (xa-append-fast ifm (xa-ta-own-metas mforms ifm)))
          (mv-ret-map (xa-xao-a64-mv-ret-map (xa-tgx-ext-items ifitems) alias-metas (map)))
@@ -640,7 +640,7 @@
 ;; Rebuild a `def` header without its trait constraints, so a walker that only needs `(name a b !e)` reads the
 ;; same shape whether or not the source constrained the parameters.
 (def xa-trm-hdr-bare (hdr)
-  (if (and (pairp hdr) (symbolp (car hdr)) (xa-proper-list-p hdr))
+  (if (and (pairp hdr) (symbolp (car hdr)) (xa-asm-proper-list-p hdr))
     (cons (car hdr) (xa-trm-hdr-bare-tail (cdr hdr) nil))
     hdr))
 
@@ -679,16 +679,12 @@
     ((pairp (cdr f)) (cdr (cdr f)))
     (t nil)))
 
-;; Test whether a trait body entry is the Wave-T11 `:super` keyword introducing a supertrait specification.
-(def xa-trm-super-kw-p (x)
-  (and (symbolp x) (not (null x)) (equal (string-downcase (str x)) ":super")))
-
 ;; Trait body entries with every `:super <spec>` pair removed, so method collection never reads a supertrait
 ;; specification as a method signature.
 (def xa-trm-trait-members (ms acc)
   (cond
     ((null (pairp ms)) (reverse acc))
-    ((xa-trm-super-kw-p (car ms))
+    ((xa-tr-super-kw-p (car ms))
      (xa-trm-trait-members (if (pairp (cdr ms)) (cdr (cdr ms)) nil) acc))
     (t (xa-trm-trait-members (cdr ms) (cons (car ms) acc)))))
 
@@ -697,7 +693,7 @@
 (def xa-trm-trait-super-names (ms acc)
   (cond
     ((null (pairp ms)) acc)
-    ((xa-trm-super-kw-p (car ms))
+    ((xa-tr-super-kw-p (car ms))
      (let ((sp (if (pairp (cdr ms)) (nth 1 ms) nil)))
        (xa-trm-trait-super-names (if (pairp (cdr ms)) (cdr (cdr ms)) nil) (xa-trmp-super-spec-names sp acc))))
     (t (xa-trm-trait-super-names (cdr ms) acc))))
@@ -751,7 +747,7 @@
 ;; (so a `def-` method stays module-private), the generic header tail, parameter list, return type, effects and
 ;; body; a malformed method yields nil so the unit's own compile diagnoses it.
 (def xa-trm-lower-method (m trait type)
-  (if (and (pairp m) (symbolp (car m)) (xa-proper-list-p m)
+  (if (and (pairp m) (symbolp (car m)) (xa-asm-proper-list-p m)
            (pairp (cdr m)) (pairp (cdr (cdr m)))
            (xa-trm-def-head-p (string-downcase (str (car m)))))
     (let* ((hdr (nth 1 m))
@@ -857,15 +853,8 @@
 (def xa-xif-head-in-p (f names)
   (if (and (pairp f) (symbolp (car f)))
     (let ((hn (string-downcase (str (car f)))))
-      (xa-xif-name-in-p hn names))
+      (xa-air-dual-str-mem-p hn names))
     nil))
-
-;; Linear membership test for a lowercased string in a list of head names.
-(def xa-xif-name-in-p (hn names)
-  (cond
-    ((null names) nil)
-    ((equal hn (car names)) t)
-    (t (xa-xif-name-in-p hn (cdr names)))))
 
 ;; Filter a list of top-level forms down to those whose head symbol appears in `names`.
 (def xa-xif-pick (forms names acc)
@@ -911,14 +900,14 @@
 ;; so `-> (f64-vec 16)` and `-> (f64-vec (+ N 1))` survive an XIF1 round trip with their length intact.
 (def xa-xif-len-index-p (x)
   (or (and (numberp x) (null (f64p x)) (>= x 0))
-      (and (pairp x) (xa-proper-list-p x) (symbolp (car x)) (not (null (car x)))
+      (and (pairp x) (xa-asm-proper-list-p x) (symbolp (car x)) (not (null (car x)))
            (let ((op (str (car x))))
              (and (or (equal op "+") (equal op "-") (equal op "*"))
                   (pairp (cdr x)) (pairp (cdr (cdr x))))))))
 
 ;; True when a 2-element return annotation is a packed length-indexed vector `(f64-vec len)` rather than a refinement.
 (def xa-xif-lenvec-ret-p (rawret)
-  (and (pairp rawret) (xa-proper-list-p rawret) (pairp (cdr rawret)) (null (cdr (cdr rawret)))
+  (and (pairp rawret) (xa-asm-proper-list-p rawret) (pairp (cdr rawret)) (null (cdr (cdr rawret)))
        (symbolp (car rawret)) (not (null (car rawret)))
        (xa-xif-lenvec-head-p (string-downcase (str (car rawret))))
        (or (not (pairp (nth 1 rawret))) (xa-xif-len-index-p (nth 1 rawret)))))
@@ -933,7 +922,7 @@
 ;; such a return (`((f64-vec (+ N 1)) (pred result))`) still strips to `(f64-vec (+ N 1))`.
 (def xa-xif-strip-ret-ref (rawret fntpset)
   (if (and (pairp rawret)
-           (xa-proper-list-p rawret)
+           (xa-asm-proper-list-p rawret)
            (pairp (cdr rawret))
            (null (cdr (cdr rawret)))
            (pairp (nth 1 rawret))
@@ -1090,7 +1079,7 @@
     (t
      (let ((it (car items)))
        (cond
-         ((null (and (pairp it) (xa-proper-list-p it) (pairp (cdr it))))
+         ((null (and (pairp it) (xa-asm-proper-list-p it) (pairp (cdr it))))
           (xa-xif-canon-vlin-rec (cdr items) (cons it acc)))
          ((pairp (cdr (cdr it)))
           (let* ((fty (nth 2 it))
@@ -1109,7 +1098,7 @@
 (def xa-xif-canon-vlin-dyn (items acc)
   (cond
     ((null (pairp items)) (reverse acc))
-    ((and (pairp (car items)) (xa-proper-list-p (car items)) (equal (xa-list-len (car items)) 3)
+    ((and (pairp (car items)) (xa-asm-proper-list-p (car items)) (equal (xa-list-len (car items)) 3)
           (symbolp (car (car items))) (equal (str (car (car items))) "="))
      (xa-xif-canon-vlin-dyn (cdr items)
        (cons (list (nth 0 (car items)) (nth 1 (car items)) (xa-xif-canon-vlin-raw1 (nth 2 (car items)))) acc)))
@@ -1117,7 +1106,7 @@
 
 ;; Canonicalizes compound linear lengths inside a raw type expression into user-facing grammar-valid AST.
 (def xa-xif-canon-vlin-raw (ty)
-  (if (null (and (pairp ty) (xa-proper-list-p ty) (symbolp (car ty)) (not (null (car ty)))))
+  (if (null (and (pairp ty) (xa-asm-proper-list-p ty) (symbolp (car ty)) (not (null (car ty)))))
     ty
     (let ((hs (string-downcase (str (car ty)))))
       (cond
@@ -1132,7 +1121,7 @@
         ((xa-xao-t21-rec-head-p hs)
          (cons (car ty) (xa-xif-canon-vlin-rec (cdr ty) nil)))
         ((and (equal hs "fn") (pairp (cdr ty)) (pairp (cdr (cdr ty))))
-         (let ((ps (if (xa-proper-list-p (nth 1 ty)) (xa-xif-canon-vlin-list (nth 1 ty) nil) (nth 1 ty)))
+         (let ((ps (if (xa-asm-proper-list-p (nth 1 ty)) (xa-xif-canon-vlin-list (nth 1 ty) nil) (nth 1 ty)))
                (rt (xa-xif-canon-vlin-raw1 (nth 2 ty))))
            (cons (car ty) (cons ps (cons rt (cdr (cdr (cdr ty))))))))
         ((and (equal hs "dyn") (pairp (cdr ty)) (pairp (nth 1 ty)))
@@ -1277,10 +1266,10 @@
 ;; Tests that a `def`/`defun` form is a proper list with a header, a proper parameter list (`()` included), and a body
 ;; tail, the only shape `xa-xif-sig-line` can stub without walking a dotted list or a bare-symbol parameter list.
 (def xa-xif-def-shape-ok-p (f)
-  (and (xa-proper-list-p f)
+  (and (xa-asm-proper-list-p f)
        (pairp (cdr f))
        (pairp (cdr (cdr f)))
-       (xa-proper-list-p (nth 2 f))))
+       (xa-asm-proper-list-p (nth 2 f))))
 
 ;; Collect all lowercase constructor names from an expanded `__xa_data_meta` variant descriptor list.
 (def xa-xif-variant-names (vmeta acc)
@@ -1816,7 +1805,7 @@
                (xa-tgx-pick-items items nil) privmap t items))
          ;; Wave-T14: the private functions this unit's published templates call become linkable symbols.
          (linked (cdr xr))
-         (xforms (xa-tgx-globalize (xa-mod-localize-priv-defs (car xr) privmap nil) (xa-tgx-union (nth 1 linked) nil) nil))
+         (xforms (xa-tgx-globalize (xa-mod-localize-priv-defs (car xr) privmap nil) (xa-str-list-to-avl (nth 1 linked) nil) nil))
          (_rsv (if (equal objid "std_") t (xa-xao-chk-reserved-defs xforms)))
          (alias-metas (xa-append-fast ifm (xa-ta-own-metas mforms ifm)))
          (items (xa-nte-rw-items items ifm)))
@@ -2481,25 +2470,13 @@
 (def xa-xif-rotr (x n)
   (fxor (fxshr x n) (fxshl (fxand x (fx- (fxshl 1 n) 1)) (fx- 32 n))))
 
-;; Message bytes of string `s` (positions `i..`) consed in reverse onto `acc`.
-(def xa-xif-sha-bytes (s i n acc)
-  (if (fx>= i n) acc (xa-xif-sha-bytes s (fx+ i 1) n (cons (char-code-at s i) acc))))
-
-;; `k` zero bytes consed onto `acc`.
-(def xa-xif-sha-zeros (k acc)
-  (if (fx<= k 0) acc (xa-xif-sha-zeros (fx- k 1) (cons 0 acc))))
-
-;; Big-endian bytes of the 64-bit bit length `bits`, the last `k` of them consed onto `acc` (low byte first).
-(def xa-xif-sha-len (bits k acc)
-  (if (fx<= k 0) acc (xa-xif-sha-len (fxshr bits 8) (fx- k 1) (cons (fxand bits 255) acc))))
-
 ;; Padded message of `s` as a byte vector (a multiple of 64 bytes).
 (def xa-xif-sha-pad (s)
   (let* ((n (len s))
-         (r0 (cons 128 (xa-xif-sha-bytes s 0 n nil)))
+         (r0 (cons 128 (xa-obj-unpack-str s 0 n nil)))
          (z (fxand (fx- 56 (fxmod (fx+ n 1) 64)) 63))
-         (r1 (xa-xif-sha-zeros z r0)))
-    (xa-air-list-to-vec (xa-rev-prepend r1 (xa-xif-sha-len (fx* n 8) 8 nil)))))
+         (r1 (xa-gcd-zeros z r0)))
+    (xa-air-list-to-vec (xa-rev-prepend r1 (xa-obj-unpack-pk (fx* n 8) 8 nil)))))
 
 ;; Message schedule word `t` of the block at byte offset `off`, from the reversed list `ws` of words `0..t-1`.
 (def xa-xif-sha-w (m off t ws)
@@ -2640,7 +2617,7 @@
         (ps (xa-xif-abi-field m "params"))
         (rs (xa-xif-abi-field m "rets"))
         (dg (xa-xif-abi-field m "dropped-guards")))
-    (and (xa-xif-abi-entry-p m) (xa-proper-list-p m) (stringp (nth 1 m)) (stringp (nth 2 m))
+    (and (xa-xif-abi-entry-p m) (xa-asm-proper-list-p m) (stringp (nth 1 m)) (stringp (nth 2 m))
          (pairp ab) (equal (nth 1 ab) 1) (pairp pv) (stringp (nth 1 pv)) (fx> (len (nth 1 pv)) 0) (pairp tg) (stringp (nth 1 tg)) (pairp op) (stringp (nth 1 op))
          (pairp ob) (stringp (nth 1 ob)) (fx= (len (nth 1 ob)) 64)
          (pairp ps) (xa-xif-abi-reps-p (cdr ps)) (pairp rs) (xa-xif-abi-reps-p (cdr rs)) (pairp dg) (xa-xif-abi-guards-p (cdr dg))
@@ -2734,7 +2711,7 @@
     (let ((f (car body)))
       (cond
         ((xa-umac-form-is-defmacro-p f)
-         (if (or (null (xa-proper-list-p f)) (< (xa-list-len f) 4) (null (symbolp (nth 1 f))))
+         (if (or (null (xa-asm-proper-list-p f)) (< (xa-list-len f) 4) (null (symbolp (nth 1 f))))
            t
            (let* ((mnm (string-downcase (str (nth 1 f))))
                   (all-s (xa-umac-all-syms-loop (list (cdr (cdr (cdr f)))) nil)))
@@ -2773,7 +2750,7 @@
   (if (null (pairp forms))
     (if (null acc) nil (xa-avl-keys-stk (list acc) nil))
     (let ((f (car forms)))
-      (if (and (pairp f) (xa-proper-list-p f) (symbolp (car f)) (pairp (cdr f)))
+      (if (and (pairp f) (xa-asm-proper-list-p f) (symbolp (car f)) (pairp (cdr f)))
         (let ((hn (string-downcase (str (car f)))))
           (cond
             ((and (or (equal hn "def") (equal hn "defun")) (not (null (xa-def-hdr-name (nth 1 f)))))
@@ -2826,7 +2803,7 @@
            (is-def (or (equal hhd "def") (equal hhd "defun") (equal hhd "def-") (equal hhd "defun-local")))
            (hbody (if is-def (nth 4 (xa-split-defun-sig (cdr (cdr (cdr hf))))) nil))
            (hlex (if is-def (xa-umac-bind-ps-avl (nth 2 hf) nil) nil))
-           (hsyms0 (if is-def (xa-umac-tag-val-syms (xa-umac-scan-eval-syms (xa-umac-push-lex-list hbody hlex nil) nil) nil) nil))
+           (hsyms0 (if is-def (xa-umac-tag-val-syms (xa-umac-scan-eval-syms (xa-ffi-push-env-exprs hbody hlex nil) nil) nil) nil))
            (hsyms (xa-rev-prepend (xa-xao-tagged-extra-syms hf hmap) hsyms0))
            (acc1 (xa-xao-collect-todo-ext-refs hsyms hmap tmap mmap acc))
            (acc2 (if is-def (xa-xao-put-type-ext-syms (xa-umac-all-syms-loop (list hbody) nil) hmap tmap acc1) acc1)))

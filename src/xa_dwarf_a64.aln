@@ -302,9 +302,9 @@
   (cond
     ((null evs) (reverse (cons (cons p (xa-dwc-pk 4 21 0)) acc)))
     ((fx= (car (car evs)) p)
-     (xa-dwc-rev-onto (cons (cons p (xa-dwc-pk 4 21 0)) acc) (cdr evs)))
+     (xa-obj-wasm-bs (cons (cons p (xa-dwc-pk 4 21 0)) acc) (cdr evs)))
     ((fx> (car (car evs)) p)
-     (xa-dwc-rev-onto (cons (cons p (xa-dwc-pk 4 21 0)) acc) evs))
+     (xa-obj-wasm-bs (cons (cons p (xa-dwc-pk 4 21 0)) acc) evs))
     (t (xa-dwa-cs-mark (cdr evs) p (cons (car evs) acc)))))
 
 ;; ---------------------------------------------------------------------------

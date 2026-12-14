@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 107 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 103 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -938,7 +938,7 @@ function xaPureSyntaxLoop(stk) {
         } else if ((al_equal(hn, "let") || al_equal(hn, "par-let"))) {
           if ((pairp(args) === null)) {
             return xaPureSyntaxLoop(rem);
-          } else if (al_truthy(xaProperListP(head(args)))) {
+          } else if (al_truthy(xaAsmProperListP(head(args)))) {
             return xaPureSyntaxLoop(xaPurePushLet(head(args), bnd, tail(args), rem, null));
           } else {
             return xaPureSyntaxLoop(xaPurePushItems(args, bnd, null, rem));
@@ -1018,7 +1018,7 @@ function xaPureIdChkLoop(ps) {
     if ((symbolp(p) && (al_bool((p === null)) === null))) {
       return xaPureIdChkLoop(tail(ps));
     } else if ((pairp(p) &&
-      al_truthy(xaProperListP(p)) &&
+      al_truthy(xaAsmProperListP(p)) &&
       symbolp(head(p)) &&
       (al_bool((head(p) === null)) === null) &&
       pairp(tail(p)) &&
@@ -1726,28 +1726,6 @@ function xaFevCollectHnames(helpers, harity) {
   }
 }
 
-/** True when any helper parameter type list contains an explicit non-nil type annotation. */
-// local
-function xaFevAnyTyP(tys) {
-  if ((tys === null)) {
-    return null;
-  } else if ((!(head(tys) === null))) {
-    return true;
-  } else {
-    return xaFevAnyTyP(tail(tys));
-  }
-}
-
-/** Convert a list of lowercase string names to interned symbols for zero-alloc symbol-keyed `xa-fev-eval` envs. */
-// local
-function xaFevStrsToSyms(xs, acc) {
-  if ((xs === null)) {
-    return reverse(acc);
-  } else {
-    return xaFevStrsToSyms(tail(xs), cons(stringToSymbol(head(xs)), acc));
-  }
-}
-
 /** Index eligible pure helpers into `(fn-map . has-typed-p)`, checking lexical scope, arity, and rejecting vector literals. */
 // local
 function xaFevIndexHelpers(helpers, harity, fnMap, typedP) {
@@ -1782,7 +1760,7 @@ function xaFevIndexHelpers(helpers, harity, fnMap, typedP) {
           return null;
         } else {
           const rty1 = (al_eq(rty, sym("none")) ? null : rty);
-          return xaFevIndexHelpers(tail(helpers), harity, mapPut(fnMap, stringToSymbol(hnm), [xaFevStrsToSyms(head(pinfo), null), tail(pinfo), rty1, tail(bp)]), (al_truthy(typedP) ? typedP : ((!(rty1 === null)) ? true : xaFevAnyTyP(tail(pinfo)))));
+          return xaFevIndexHelpers(tail(helpers), harity, mapPut(fnMap, stringToSymbol(hnm), [xaMacStrsToSyms(head(pinfo), null), tail(pinfo), rty1, tail(bp)]), (al_truthy(typedP) ? typedP : ((!(rty1 === null)) ? true : xaAirLHasNonnilP(tail(pinfo)))));
         }
       }
     }
@@ -1790,7 +1768,6 @@ function xaFevIndexHelpers(helpers, harity, fnMap, typedP) {
 }
 
 /** Lower symbolic names in a `defmacro` fixed parameter list to lowercase strings. */
-// local
 function xaFevSymNames(xs, acc) {
   if ((xs === null)) {
     return reverse(acc);
@@ -1827,7 +1804,7 @@ function xaFevIndexMacros(ready, harity, macMap) {
       return null;
     } else {
       return xaFevIndexMacros(tail(ready), harity, mapPut(macMap, mname, [
-        xaFevStrsToSyms(fixed, null),
+        xaMacStrsToSyms(fixed, null),
         ((rname === null) ? null : stringToSymbol(rname)),
         xaFevPlen(fixed, 0n),
         tail(bp)
@@ -2431,16 +2408,6 @@ function xaFevTchkLamPenv(pnames, env) {
   }
 }
 
-/** Push every element of list `xs` onto stack `stk` (elements only, never list tails). */
-// local
-function xaFevPushElems(xs, stk) {
-  if (pairp(xs)) {
-    return xaFevPushElems(tail(xs), cons(head(xs), stk));
-  } else {
-    return stk;
-  }
-}
-
 /** True when any non-quoted subexpression in element stack `stk` is a `(lambda ...)` form. */
 // local
 function xaFevExprHasLamP(stk) {
@@ -2456,7 +2423,7 @@ function xaFevExprHasLamP(stk) {
     } else if (al_eq(head(e), sym("lambda"))) {
       return true;
     } else {
-      return xaFevExprHasLamP(xaFevPushElems(e, rem));
+      return xaFevExprHasLamP(xaAirLRccPushAll(e, rem));
     }
   }
 }
@@ -2874,16 +2841,6 @@ function xaFevEval(e, env, fnMap, fuel, mem, depth, kstk) {
   }
 }
 
-/** Bind parallel `let` results `(name . val)` onto alist `env`. */
-// local
-function xaFevBindPairs(ps, env) {
-  if ((ps === null)) {
-    return env;
-  } else {
-    return xaFevBindPairs(tail(ps), cons(head(ps), env));
-  }
-}
-
 /** Bind unannotated lambda parameter list `pnames` to `vals` on captured alist `env`, returning `'bad` on arity mismatch. */
 // local
 function xaFevBindCargs(pnames, vals, env) {
@@ -3010,7 +2967,7 @@ function xaFevCo(val, fnMap, fuel, mem, depth, kstk) {
       const nenv = (al_truthy(isSt) ? cons(cons(nth(1n, fr), val), nth(6n, fr)) : nth(6n, fr));
       const nd = (al_truthy(isSt) ? null : cons(cons(nth(1n, fr), val), nth(2n, fr)));
       if ((td === null)) {
-        return xaFevEvalSeq(nth(4n, fr), (al_truthy(isSt) ? nenv : xaFevBindPairs(reverse(nd), nth(5n, fr))), fnMap, fuel, mem, depth, rem);
+        return xaFevEvalSeq(nth(4n, fr), (al_truthy(isSt) ? nenv : xaObjWasmBs(reverse(nd), nth(5n, fr))), fnMap, fuel, mem, depth, rem);
       } else {
         const b = head(td);
         return xaFevEval(nth(1n, b), (al_truthy(isSt) ? nenv : nth(5n, fr)), fnMap, fuel, mem, depth, cons([5n, head(b), nd, tail(td), nth(4n, fr), nth(5n, fr), nenv, isSt], rem));

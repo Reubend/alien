@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 136 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 121 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -103,7 +103,7 @@ pub fn xa_o2_lin_let(args: Val, tail_2: Val, active: Val, shad: Val, rem: Val) -
     } else {
         let bnds = head(args);
         let lbody = tail(args);
-        let nshad = xa_sym_set_add_list(xa_o2_let_bnd_names(bnds, None), shad);
+        let nshad = xa_sym_set_add_list(xa_cap_let_names(bnds, None), shad);
         let ahit = (if al_truthy(&(active)) { xa_o2_lin_find_cdr_alias(bnds, active, shad, 0) } else { None });
         if ahit.is_none() {
             let isshad = (if al_truthy(&(active)) { xa_o2_bnd_names_has_p(bnds, active) } else { None });
@@ -603,7 +603,7 @@ pub fn xa_o2_lin_scan_loop(stk: Val, curfn: Val, mod_: Val, tbl: Val) -> Val {
                 } else if (hn == "let") {
                     let bnds = head(args);
                     let s1 = xa_push_let_rhss(bnds, shad, rem);
-                    let nshad = xa_sym_set_add_list(xa_o2_let_bnd_names(bnds, None), shad);
+                    let nshad = xa_sym_set_add_list(xa_cap_let_names(bnds, None), shad);
                     xa_o2_lin_scan_loop(xa_push_exprs_with(nshad, s1, tail(args)), curfn, mod_, tbl)
                 } else if (hn == "let*") {
                     let res = xa_o2_ord_push_letstar(head(args), shad, rem);
@@ -777,37 +777,6 @@ pub fn xa_o2_fresh_vec_p(expr: Val, shad: Val, mod_: Val) -> Val {
     }
 }
 
-/// Pushes a sequence onto the FBIP flat-vector linear-ownership stack, forwarding `tail` only to the last form.
-pub fn xa_o2_vlin_push_seq(xs: Val, tail_2: Val, active: Val, shad: Val, stk: Val) -> Val {
-    if xs.is_none() {
-        stk
-    } else if tail(xs).is_none() {
-        cons(vec![head(xs), tail_2, active, shad], stk)
-    } else {
-        xa_o2_vlin_push_seq(tail(xs), tail_2, active, shad, cons(vec![head(xs), None, active, shad], stk))
-    }
-}
-
-/// Pushes non-tail expressions onto the FBIP flat-vector linear-ownership stack.
-pub fn xa_o2_vlin_push_nontail(xs: Val, active: Val, shad: Val, stk: Val) -> Val {
-    if xs.is_none() {
-        stk
-    } else {
-        xa_o2_vlin_push_nontail(tail(xs), active, shad, cons(vec![head(xs), None, active, shad], stk))
-    }
-}
-
-/// Pushes all self-TCO arguments except flat-vector parameter `k` as non-tail non-escape checks.
-pub fn xa_o2_vlin_push_other_args(args: Val, idx: Val, k: Val, active: Val, shad: Val, stk: Val) -> Val {
-    if args.is_none() {
-        stk
-    } else if (idx == k) {
-        xa_o2_vlin_push_other_args(tail(args), (idx + 1), k, active, shad, stk)
-    } else {
-        xa_o2_vlin_push_other_args(tail(args), (idx + 1), k, active, shad, cons(vec![head(args), None, active, shad], stk))
-    }
-}
-
 /// Validates and pushes `cond` tests (non-tail) and clause bodies onto the FBIP flat-vector linearity stack.
 pub fn xa_o2_vlin_push_cond(cls: Val, tail_2: Val, active: Val, shad: Val, stk: Val) -> Val {
     if cls.is_none() {
@@ -817,22 +786,8 @@ pub fn xa_o2_vlin_push_cond(cls: Val, tail_2: Val, active: Val, shad: Val, stk: 
         if pairp(cl).is_none() {
             None
         } else {
-            let s1 = (if pairp(tail(cl)) { xa_o2_vlin_push_seq(tail(cl), tail_2, active, shad, stk) } else { stk });
+            let s1 = (if pairp(tail(cl)) { xa_o2_lin_push_seq(tail(cl), tail_2, active, shad, stk) } else { stk });
             xa_o2_vlin_push_cond(tail(cls), tail_2, active, shad, cons(vec![head(cl), None, active, shad], s1))
-        }
-    }
-}
-
-/// Validates and pushes `case` clause bodies onto the FBIP flat-vector linearity stack.
-pub fn xa_o2_vlin_push_case(cls: Val, tail_2: Val, active: Val, shad: Val, stk: Val) -> Val {
-    if cls.is_none() {
-        cons(true, stk)
-    } else {
-        let cl = head(cls);
-        if pairp(cl).is_none() {
-            None
-        } else {
-            xa_o2_vlin_push_case(tail(cls), tail_2, active, shad, xa_o2_vlin_push_seq(tail(cl), tail_2, active, shad, stk))
         }
     }
 }
@@ -854,7 +809,7 @@ pub fn xa_o2_vlin_let_bnds_ok_p(bnds: Val) -> Val {
 /// Sequentially queues `let*` RHSs and tracks shadowing of the active FBIP flat-vector variable.
 pub fn xa_o2_vlin_letstar_step(bnds: Val, lbody: Val, tail_2: Val, active: Val, shad: Val, rem: Val) -> Val {
     if bnds.is_none() {
-        cons(true, xa_o2_vlin_push_seq(lbody, tail_2, active, shad, rem))
+        cons(true, xa_o2_lin_push_seq(lbody, tail_2, active, shad, rem))
     } else {
         let b0 = head(bnds);
         if (pairp(b0).is_none() || symbolp(head(b0)).is_none() || pairp(tail(b0)).is_none()) {
@@ -1032,7 +987,7 @@ pub fn xa_o2_vlin_loop(stk: Val, fname: Val, arity: Val, k: Val, funs: Val, has_
             let hd = head(expr);
             let args = tail(expr);
             if symbolp(hd).is_none() {
-                xa_o2_vlin_loop(xa_o2_vlin_push_nontail(expr, active, shad, rem), fname, arity, k, funs, has_reuse)
+                xa_o2_vlin_loop(xa_o2_lin_push_all_nontail(expr, active, shad, rem), fname, arity, k, funs, has_reuse)
             } else {
                 let hn = hd.to_string();
                 if (al_truthy(&(active)) && (hn == active)) {
@@ -1043,7 +998,7 @@ pub fn xa_o2_vlin_loop(stk: Val, fname: Val, arity: Val, k: Val, funs: Val, has_
                     if (al_truthy(&(active)) && al_truthy(&(xa_exprs_use_var_p(args, active)))) {
                         None
                     } else {
-                        xa_o2_vlin_loop(xa_o2_vlin_push_nontail(args, None, shad, rem), fname, arity, k, funs, has_reuse)
+                        xa_o2_vlin_loop(xa_o2_lin_push_all_nontail(args, None, shad, rem), fname, arity, k, funs, has_reuse)
                     }
                 } else if (hn == "__xa_uniq") {
                     xa_o2_vlin_loop((if pairp(tail(args)) { cons(vec![nth(1, args), tail_2, active, shad], rem) } else { rem }), fname, arity, k, funs, has_reuse)
@@ -1057,10 +1012,10 @@ pub fn xa_o2_vlin_loop(stk: Val, fname: Val, arity: Val, k: Val, funs: Val, has_
                         let s2 = cons(vec![nth(1, args), tail_2, active, shad], s1);
                         xa_o2_vlin_loop(cons(vec![head(args), None, active, shad], s2), fname, arity, k, funs, has_reuse)
                     } else {
-                        xa_o2_vlin_loop(xa_o2_vlin_push_nontail(args, active, shad, rem), fname, arity, k, funs, has_reuse)
+                        xa_o2_vlin_loop(xa_o2_lin_push_all_nontail(args, active, shad, rem), fname, arity, k, funs, has_reuse)
                     }
                 } else if ((hn == "and") || (hn == "or") || (hn == "progn")) {
-                    xa_o2_vlin_loop(xa_o2_vlin_push_seq(args, tail_2, active, shad, rem), fname, arity, k, funs, has_reuse)
+                    xa_o2_vlin_loop(xa_o2_lin_push_seq(args, tail_2, active, shad, rem), fname, arity, k, funs, has_reuse)
                 } else if (hn == "cond") {
                     let cr = xa_o2_vlin_push_cond(args, tail_2, active, shad, rem);
                     if cr.is_none() {
@@ -1072,7 +1027,7 @@ pub fn xa_o2_vlin_loop(stk: Val, fname: Val, arity: Val, k: Val, funs: Val, has_
                     if (pairp(args).is_none() || pairp(tail(args)).is_none()) {
                         None
                     } else {
-                        let cr = xa_o2_vlin_push_case(tail(args), tail_2, active, shad, cons(vec![head(args), None, active, shad], rem));
+                        let cr = xa_o2_lin_push_case(tail(args), tail_2, active, shad, cons(vec![head(args), None, active, shad], rem));
                         if cr.is_none() {
                             None
                         } else {
@@ -1092,8 +1047,8 @@ pub fn xa_o2_vlin_loop(stk: Val, fname: Val, arity: Val, k: Val, funs: Val, has_
                             active
                         };
                         let nshad = xa_sym_set_add_list(xa_let_bind_names(bnds, None), shad);
-                        let s1 = xa_o2_vlin_push_seq(tail(args), tail_2, nact, nshad, rem);
-                        xa_o2_vlin_loop(xa_o2_vlin_push_nontail(xa_o2_collect_rhss(bnds, None), active, shad, s1), fname, arity, k, funs, has_reuse)
+                        let s1 = xa_o2_lin_push_seq(tail(args), tail_2, nact, nshad, rem);
+                        xa_o2_vlin_loop(xa_o2_lin_push_all_nontail(xa_o2_collect_rhss(bnds, None), active, shad, s1), fname, arity, k, funs, has_reuse)
                     }
                 } else if (hn == "let*") {
                     if (pairp(args).is_none() || pairp(tail(args)).is_none()) {
@@ -1116,7 +1071,7 @@ pub fn xa_o2_vlin_loop(stk: Val, fname: Val, arity: Val, k: Val, funs: Val, has_
                             active
                         };
                         let nshad = xa_sym_set_add_list(head(args), shad);
-                        let s1 = xa_o2_vlin_push_seq(tail(tail(args)), tail_2, nact, nshad, rem);
+                        let s1 = xa_o2_lin_push_seq(tail(tail(args)), tail_2, nact, nshad, rem);
                         xa_o2_vlin_loop(cons(vec![nth(1, args), None, active, shad], s1), fname, arity, k, funs, has_reuse)
                     }
                 } else if (hn == "lambda") {
@@ -1127,7 +1082,7 @@ pub fn xa_o2_vlin_loop(stk: Val, fname: Val, arity: Val, k: Val, funs: Val, has_
                         None
                     } else {
                         let nshad = xa_sym_set_add_list(head(args), shad);
-                        xa_o2_vlin_loop(xa_o2_vlin_push_nontail(tail(args), None, nshad, rem), fname, arity, k, funs, has_reuse)
+                        xa_o2_vlin_loop(xa_o2_lin_push_all_nontail(tail(args), None, nshad, rem), fname, arity, k, funs, has_reuse)
                     }
                 } else if (hn == "__xa_setq") {
                     if (pairp(args).is_none() || symbolp(head(args)).is_none() || pairp(tail(args)).is_none()) {
@@ -1155,13 +1110,13 @@ pub fn xa_o2_vlin_loop(stk: Val, fname: Val, arity: Val, k: Val, funs: Val, has_
                             } else {
                                 let kind = head(akres);
                                 let nreuse = (if (kind == 1) { true } else { has_reuse });
-                                let s1 = xa_o2_vlin_push_other_args(args, 0, k, active, shad, rem);
-                                let s2 = (if (kind == 0) { s1 } else { xa_o2_vlin_push_nontail(tail(akres), active, shad, s1) });
+                                let s1 = xa_o2_lin_push_other_args(args, 0, k, active, shad, rem);
+                                let s2 = (if (kind == 0) { s1 } else { xa_o2_lin_push_all_nontail(tail(akres), active, shad, s1) });
                                 xa_o2_vlin_loop(s2, fname, arity, k, funs, nreuse)
                             }
                         }
                     } else {
-                        xa_o2_vlin_loop(xa_o2_vlin_push_nontail(args, active, shad, rem), fname, arity, k, funs, has_reuse)
+                        xa_o2_vlin_loop(xa_o2_lin_push_all_nontail(args, active, shad, rem), fname, arity, k, funs, has_reuse)
                     }
                 }
             }
@@ -1172,7 +1127,7 @@ pub fn xa_o2_vlin_loop(stk: Val, fname: Val, arity: Val, k: Val, funs: Val, has_
 /// Verifies whether parameter `k` of a function satisfies FBIP flat-vector linear ownership across its body.
 pub fn xa_o2_check_vlin_body(fname: Val, arity: Val, k: Val, pname: Val, params: Val, body: Val, funs: Val) -> Val {
     let shad0 = xa_sym_set_add_list(params, None);
-    xa_o2_vlin_loop(xa_o2_vlin_push_seq(body, true, pname, shad0, None), fname, arity, k, funs, None)
+    xa_o2_vlin_loop(xa_o2_lin_push_seq(body, true, pname, shad0, None), fname, arity, k, funs, None)
 }
 
 /// Computes initial per-parameter FBIP flat-vector candidate flags for unmutated, uncaptured parameters.
@@ -1286,7 +1241,7 @@ pub fn xa_o2_vlin_scan_loop(stk: Val, curfn: Val, mod_: Val, tbl: Val) -> Val {
             let hd = head(expr);
             let args = tail(expr);
             if symbolp(hd).is_none() {
-                xa_o2_vlin_scan_loop(xa_o2_rlin_push3(expr, shad, lshad, rem), curfn, mod_, tbl)
+                xa_o2_vlin_scan_loop(xa_pure_push_items(expr, shad, lshad, rem), curfn, mod_, tbl)
             } else {
                 let __xar_case_k = hd;
                 if __xar_case_k == sym("quote") {
@@ -1296,22 +1251,22 @@ pub fn xa_o2_vlin_scan_loop(stk: Val, curfn: Val, mod_: Val, tbl: Val) -> Val {
                 } else if __xar_case_k == sym("let") {
                     let bnds = head(args);
                     let s1 = xa_o2_rlin_push_rhss3(bnds, shad, lshad, rem);
-                    let bnames = xa_o2_let_bnd_names(bnds, None);
+                    let bnames = xa_cap_let_names(bnds, None);
                     let nshad = xa_sym_set_add_list(bnames, shad);
                     let nlshad = xa_sym_set_add_list(bnames, lshad);
-                    xa_o2_vlin_scan_loop(xa_o2_rlin_push3(tail(args), nshad, nlshad, s1), curfn, mod_, tbl)
+                    xa_o2_vlin_scan_loop(xa_pure_push_items(tail(args), nshad, nlshad, s1), curfn, mod_, tbl)
                 } else if __xar_case_k == sym("let*") {
                     let res = xa_o2_rlin_scan_letstar(head(args), shad, lshad, rem);
-                    xa_o2_vlin_scan_loop(xa_o2_rlin_push3(tail(args), nth(0, res), nth(1, res), nth(2, res)), curfn, mod_, tbl)
+                    xa_o2_vlin_scan_loop(xa_pure_push_items(tail(args), nth(0, res), nth(1, res), nth(2, res)), curfn, mod_, tbl)
                 } else if __xar_case_k == sym("mv-let") {
                     let s1 = cons(vec![nth(1, args), shad, lshad], rem);
                     let nshad = xa_sym_set_add_list(head(args), shad);
                     let nlshad = xa_sym_set_add_list(head(args), lshad);
-                    xa_o2_vlin_scan_loop(xa_o2_rlin_push3(tail(tail(args)), nshad, nlshad, s1), curfn, mod_, tbl)
+                    xa_o2_vlin_scan_loop(xa_pure_push_items(tail(tail(args)), nshad, nlshad, s1), curfn, mod_, tbl)
                 } else if __xar_case_k == sym("lambda") {
                     let nshad = xa_sym_set_add_list(head(args), shad);
                     let nlshad = xa_sym_set_add_list(head(args), lshad);
-                    xa_o2_vlin_scan_loop(xa_o2_rlin_push3(tail(args), nshad, nlshad, rem), curfn, mod_, tbl)
+                    xa_o2_vlin_scan_loop(xa_pure_push_items(tail(args), nshad, nlshad, rem), curfn, mod_, tbl)
                 } else if __xar_case_k == sym("cond") {
                     xa_o2_vlin_scan_loop(xa_o2_rlin_push_cond3(args, shad, lshad, rem), curfn, mod_, tbl)
                 } else {
@@ -1327,7 +1282,7 @@ pub fn xa_o2_vlin_scan_loop(stk: Val, curfn: Val, mod_: Val, tbl: Val) -> Val {
                             } else {
                                 tbl
                             };
-                            xa_o2_vlin_scan_loop(xa_o2_rlin_push3(args, shad, lshad, rem), curfn, mod_, tbl2)
+                            xa_o2_vlin_scan_loop(xa_pure_push_items(args, shad, lshad, rem), curfn, mod_, tbl2)
                         }
                     } else {
                         let tbl2 = if (xa_sb_has_p(hn, shad)).is_none() {
@@ -1335,7 +1290,7 @@ pub fn xa_o2_vlin_scan_loop(stk: Val, curfn: Val, mod_: Val, tbl: Val) -> Val {
                         } else {
                             tbl
                         };
-                        xa_o2_vlin_scan_loop(xa_o2_rlin_push3(args, shad, lshad, rem), curfn, mod_, tbl2)
+                        xa_o2_vlin_scan_loop(xa_pure_push_items(args, shad, lshad, rem), curfn, mod_, tbl2)
                     }
                 }
             }
@@ -1355,7 +1310,7 @@ pub fn xa_o2_vlin_scan_defuns(names: Val, mod_: Val, tbl: Val) -> Val {
             xa_o2_vlin_scan_defuns(tail(names), mod_, tbl)
         } else {
             let shad0 = xa_sym_set_add_list(nth(2, frec), None);
-            let stk0 = xa_o2_rlin_push3(body, shad0, None, None);
+            let stk0 = xa_pure_push_items(body, shad0, None, None);
             let tbl2 = xa_o2_vlin_scan_loop(stk0, fn_, mod_, tbl);
             xa_o2_vlin_scan_defuns(tail(names), mod_, tbl2)
         }
@@ -1419,33 +1374,6 @@ pub fn xa_lintbl_total(lt: Val) -> Val {
 /// Extracts the inter-procedural bounds-check-elimination table (`bcetbl`) from slot 6 of `lintbl`.
 pub fn xa_lintbl_bce(lt: Val) -> Val {
     xa_nth_safe(6, lt)
-}
-
-/// Extracts proven linear-ownership parameter name lists for called, non-escaped functions (shared by `vlin`
-/// and `rlin`).
-pub fn xa_o2_vlin_finalize(names: Val, funs: Val, rawtbl: Val, out: Val) -> Val {
-    if names.is_none() {
-        out
-    } else {
-        let fn_ = head(names);
-        let hit = xa_sb_get(fn_, rawtbl);
-        if hit.is_none() {
-            xa_o2_vlin_finalize(tail(names), funs, rawtbl, out)
-        } else {
-            let ent = tail(hit);
-            if ((nth(0, ent) == 1) && (nth(1, ent) == 0)) {
-                let params = nth(2, tail(xa_sb_get(fn_, funs)));
-                let pnames = xa_o2_lin_collect_names(params, nth(2, ent), None);
-                if pnames.is_none() {
-                    xa_o2_vlin_finalize(tail(names), funs, rawtbl, out)
-                } else {
-                    xa_o2_vlin_finalize(tail(names), funs, rawtbl, xa_sb_put(fn_, pnames, out))
-                }
-            } else {
-                xa_o2_vlin_finalize(tail(names), funs, rawtbl, out)
-            }
-        }
-    }
 }
 
 /// Verifies an external call-site argument allocates a fresh empty map (`make-map` or `map`).
@@ -1609,7 +1537,7 @@ pub fn xa_o2_join_arg_walk(stk: Val, mode: Val, active: Val, funs: Val, upd: Val
             } else {
                 None
             }
-        } else if (!(pairp(e) && symbolp(head(e)) && (!head(e).is_none()) && al_truthy(&(xa_proper_list_p(e))))) {
+        } else if (!(pairp(e) && symbolp(head(e)) && (!head(e).is_none()) && al_truthy(&(xa_asm_proper_list_p(e))))) {
             None
         } else {
             let r = xa_o2_join_form_step(head(e).to_string(), tail(e), sh, mode, active, funs);
@@ -1635,7 +1563,7 @@ pub fn xa_o2_join_form_step(hn: Val, args: Val, sh: Val, mode: Val, active: Val,
         }
     } else if (hn == "progn") {
         if (argc > 0) {
-            vec![vec![cons(xa_o2_join_last(args), sh)], None, xa_o2_join_butlast(args, None)]
+            vec![vec![cons(xa_air_l_last_car(args), sh)], None, xa_o2_join_butlast(args, None)]
         } else {
             None
         }
@@ -1675,14 +1603,14 @@ pub fn xa_o2_join_form_step(hn: Val, args: Val, sh: Val, mode: Val, active: Val,
 pub fn xa_o2_join_cond(cls: Val, sh: Val, funs: Val, arms: Val, checks: Val) -> Val {
     if (!(pairp(cls) &&
         pairp(head(cls)) &&
-        al_truthy(&(xa_proper_list_p(head(cls)))) &&
+        al_truthy(&(xa_asm_proper_list_p(head(cls)))) &&
         pairp(tail(head(cls))))) {
         None
     } else if pairp(tail(cls)) {
-        xa_o2_join_cond(tail(cls), sh, funs, cons(cons(xa_o2_join_last(tail(head(cls))), sh), arms), cons(head(head(cls)), xa_o2_join_butlast(tail(head(cls)), checks)))
+        xa_o2_join_cond(tail(cls), sh, funs, cons(cons(xa_air_l_last_car(tail(head(cls))), sh), arms), cons(head(head(cls)), xa_o2_join_butlast(tail(head(cls)), checks)))
     } else if al_truthy(&(xa_typ_cond_catch_all_p(head(head(cls)), sh, (if al_eq(funs, sym("none")) { None } else { funs })))) {
         vec![
-            cons(cons(xa_o2_join_last(tail(head(cls))), sh), arms),
+            cons(cons(xa_air_l_last_car(tail(head(cls))), sh), arms),
             None,
             xa_o2_join_butlast(tail(head(cls)), checks)
         ]
@@ -1696,14 +1624,14 @@ pub fn xa_o2_join_cond(cls: Val, sh: Val, funs: Val, arms: Val, checks: Val) -> 
 pub fn xa_o2_join_case(cls: Val, sh: Val, arms: Val, checks: Val) -> Val {
     if (!(pairp(cls) &&
         pairp(head(cls)) &&
-        al_truthy(&(xa_proper_list_p(head(cls)))) &&
+        al_truthy(&(xa_asm_proper_list_p(head(cls)))) &&
         pairp(tail(head(cls))))) {
         None
     } else if pairp(tail(cls)) {
-        xa_o2_join_case(tail(cls), sh, cons(cons(xa_o2_join_last(tail(head(cls))), sh), arms), xa_o2_join_butlast(tail(head(cls)), checks))
+        xa_o2_join_case(tail(cls), sh, cons(cons(xa_air_l_last_car(tail(head(cls))), sh), arms), xa_o2_join_butlast(tail(head(cls)), checks))
     } else if al_truthy(&(xa_case_is_def_head_p(head(head(cls))))) {
         vec![
-            cons(cons(xa_o2_join_last(tail(head(cls))), sh), arms),
+            cons(cons(xa_air_l_last_car(tail(head(cls))), sh), arms),
             None,
             xa_o2_join_butlast(tail(head(cls)), checks)
         ]
@@ -1717,11 +1645,11 @@ pub fn xa_o2_join_case(cls: Val, sh: Val, arms: Val, checks: Val) -> Val {
 pub fn xa_o2_join_let(args: Val, sh: Val, active: Val) -> Val {
     if (pairp(args) &&
         pairp(tail(args)) &&
-        al_truthy(&(xa_proper_list_p(head(args)))) &&
+        al_truthy(&(xa_asm_proper_list_p(head(args)))) &&
         al_truthy(&(xa_o2_join_bnds_ok_p(head(args), active)))) {
-        let nsh = xa_sym_set_add_list(xa_o2_let_bnd_names(head(args), None), sh);
+        let nsh = xa_sym_set_add_list(xa_cap_let_names(head(args), None), sh);
         vec![
-            vec![cons(xa_o2_join_last(tail(args)), nsh)],
+            vec![cons(xa_air_l_last_car(tail(args)), nsh)],
             None,
             xa_o2_collect_rhss(head(args), xa_o2_join_butlast(tail(args), None))
         ]
@@ -1743,15 +1671,6 @@ pub fn xa_o2_join_bnds_ok_p(bnds: Val, active: Val) -> Val {
         xa_o2_join_bnds_ok_p(tail(bnds), active)
     } else {
         None
-    }
-}
-
-/// Last element of a non-empty proper list.
-pub fn xa_o2_join_last(xs: Val) -> Val {
-    if pairp(tail(xs)) {
-        xa_o2_join_last(tail(xs))
-    } else {
-        head(xs)
     }
 }
 
@@ -2063,7 +1982,7 @@ pub fn xa_o2_mlin_scan_loop(stk: Val, curfn: Val, mod_: Val, tbl: Val) -> Val {
             let hd = head(expr);
             let args = tail(expr);
             if symbolp(hd).is_none() {
-                xa_o2_mlin_scan_loop(xa_o2_rlin_push3(expr, shad, lshad, rem), curfn, mod_, tbl)
+                xa_o2_mlin_scan_loop(xa_pure_push_items(expr, shad, lshad, rem), curfn, mod_, tbl)
             } else {
                 let hn = hd.to_string();
                 if ((hn == "quote") || (hn == "__xa_vec_lit")) {
@@ -2073,22 +1992,22 @@ pub fn xa_o2_mlin_scan_loop(stk: Val, curfn: Val, mod_: Val, tbl: Val) -> Val {
                 } else if (hn == "let") {
                     let bnds = head(args);
                     let s1 = xa_o2_rlin_push_rhss3(bnds, shad, lshad, rem);
-                    let bnames = xa_o2_let_bnd_names(bnds, None);
+                    let bnames = xa_cap_let_names(bnds, None);
                     let nshad = xa_sym_set_add_list(bnames, shad);
                     let nlshad = xa_sym_set_add_list(bnames, lshad);
-                    xa_o2_mlin_scan_loop(xa_o2_rlin_push3(tail(args), nshad, nlshad, s1), curfn, mod_, tbl)
+                    xa_o2_mlin_scan_loop(xa_pure_push_items(tail(args), nshad, nlshad, s1), curfn, mod_, tbl)
                 } else if (hn == "let*") {
                     let res = xa_o2_rlin_scan_letstar(head(args), shad, lshad, rem);
-                    xa_o2_mlin_scan_loop(xa_o2_rlin_push3(tail(args), nth(0, res), nth(1, res), nth(2, res)), curfn, mod_, tbl)
+                    xa_o2_mlin_scan_loop(xa_pure_push_items(tail(args), nth(0, res), nth(1, res), nth(2, res)), curfn, mod_, tbl)
                 } else if (hn == "mv-let") {
                     let s1 = cons(vec![nth(1, args), shad, lshad], rem);
                     let nshad = xa_sym_set_add_list(head(args), shad);
                     let nlshad = xa_sym_set_add_list(head(args), lshad);
-                    xa_o2_mlin_scan_loop(xa_o2_rlin_push3(tail(tail(args)), nshad, nlshad, s1), curfn, mod_, tbl)
+                    xa_o2_mlin_scan_loop(xa_pure_push_items(tail(tail(args)), nshad, nlshad, s1), curfn, mod_, tbl)
                 } else if (hn == "lambda") {
                     let nshad = xa_sym_set_add_list(head(args), shad);
                     let nlshad = xa_sym_set_add_list(head(args), lshad);
-                    xa_o2_mlin_scan_loop(xa_o2_rlin_push3(tail(args), nshad, nlshad, rem), curfn, mod_, tbl)
+                    xa_o2_mlin_scan_loop(xa_pure_push_items(tail(args), nshad, nlshad, rem), curfn, mod_, tbl)
                 } else if (hn == "cond") {
                     xa_o2_mlin_scan_loop(xa_o2_rlin_push_cond3(args, shad, lshad, rem), curfn, mod_, tbl)
                 } else if (hn == "__xa_setq") {
@@ -2099,7 +2018,7 @@ pub fn xa_o2_mlin_scan_loop(stk: Val, curfn: Val, mod_: Val, tbl: Val) -> Val {
                     } else {
                         tbl
                     };
-                    xa_o2_mlin_scan_loop(xa_o2_rlin_push3(args, shad, lshad, rem), curfn, mod_, tbl2)
+                    xa_o2_mlin_scan_loop(xa_pure_push_items(args, shad, lshad, rem), curfn, mod_, tbl2)
                 }
             }
         }
@@ -2118,35 +2037,9 @@ pub fn xa_o2_mlin_scan_defuns(names: Val, mod_: Val, tbl: Val) -> Val {
             xa_o2_mlin_scan_defuns(tail(names), mod_, tbl)
         } else {
             let shad0 = xa_sym_set_add_list(nth(2, frec), None);
-            let stk0 = xa_o2_rlin_push3(body, shad0, None, None);
+            let stk0 = xa_pure_push_items(body, shad0, None, None);
             let tbl2 = xa_o2_mlin_scan_loop(stk0, fn_, mod_, tbl);
             xa_o2_mlin_scan_defuns(tail(names), mod_, tbl2)
-        }
-    }
-}
-
-/// Extracts proven HAMT map linear-ownership parameter lists for called, non-escaped functions.
-pub fn xa_o2_mlin_finalize(names: Val, funs: Val, rawtbl: Val, out: Val) -> Val {
-    if names.is_none() {
-        out
-    } else {
-        let fn_ = head(names);
-        let hit = xa_sb_get(fn_, rawtbl);
-        if hit.is_none() {
-            xa_o2_mlin_finalize(tail(names), funs, rawtbl, out)
-        } else {
-            let ent = tail(hit);
-            if ((nth(0, ent) == 1) && (nth(1, ent) == 0)) {
-                let params = nth(2, tail(xa_sb_get(fn_, funs)));
-                let pnames = xa_o2_lin_collect_names(params, nth(2, ent), None);
-                if pnames.is_none() {
-                    xa_o2_mlin_finalize(tail(names), funs, rawtbl, out)
-                } else {
-                    xa_o2_mlin_finalize(tail(names), funs, rawtbl, xa_sb_put(fn_, pnames, out))
-                }
-            } else {
-                xa_o2_mlin_finalize(tail(names), funs, rawtbl, out)
-            }
         }
     }
 }
@@ -2169,26 +2062,6 @@ pub fn xa_o2_rlin_ops_shadowed_p(funs: Val) -> Val {
     )
 }
 
-/// Pushes a sequence onto the FBIP `rlin` stack, passing `tail` only to the last expression.
-pub fn xa_o2_rlin_push_seq(xs: Val, tail_2: Val, active: Val, shad: Val, stk: Val) -> Val {
-    if xs.is_none() {
-        stk
-    } else if tail(xs).is_none() {
-        cons(vec![head(xs), tail_2, active, shad], stk)
-    } else {
-        xa_o2_rlin_push_seq(tail(xs), tail_2, active, shad, cons(vec![head(xs), None, active, shad], stk))
-    }
-}
-
-/// Pushes non-tail expressions onto the FBIP `rlin` stack.
-pub fn xa_o2_rlin_push_nontail(xs: Val, active: Val, shad: Val, stk: Val) -> Val {
-    if xs.is_none() {
-        stk
-    } else {
-        xa_o2_rlin_push_nontail(tail(xs), active, shad, cons(vec![head(xs), None, active, shad], stk))
-    }
-}
-
 /// Collects all arguments of a self-TCO call except the accumulator at parameter index `k`.
 pub fn xa_o2_rlin_other_args(args: Val, idx: Val, k: Val, acc: Val) -> Val {
     if args.is_none() {
@@ -2197,52 +2070,6 @@ pub fn xa_o2_rlin_other_args(args: Val, idx: Val, k: Val, acc: Val) -> Val {
         xa_o2_rlin_other_args(tail(args), (idx + 1), k, acc)
     } else {
         xa_o2_rlin_other_args(tail(args), (idx + 1), k, cons(head(args), acc))
-    }
-}
-
-/// Validates and pushes `cond` tests (non-tail) and clause bodies onto the FBIP `rlin` stack.
-pub fn xa_o2_rlin_push_cond(cls: Val, tail_2: Val, active: Val, shad: Val, stk: Val) -> Val {
-    if cls.is_none() {
-        cons(true, stk)
-    } else {
-        let cl = head(cls);
-        if pairp(cl).is_none() {
-            None
-        } else {
-            let s1 = (if pairp(tail(cl)) { xa_o2_rlin_push_seq(tail(cl), tail_2, active, shad, stk) } else { stk });
-            xa_o2_rlin_push_cond(tail(cls), tail_2, active, shad, cons(vec![head(cl), None, active, shad], s1))
-        }
-    }
-}
-
-/// Validates and pushes `case` clause bodies onto the FBIP `rlin` stack.
-pub fn xa_o2_rlin_push_case(cls: Val, tail_2: Val, active: Val, shad: Val, stk: Val) -> Val {
-    if cls.is_none() {
-        cons(true, stk)
-    } else {
-        let cl = head(cls);
-        if pairp(cl).is_none() {
-            None
-        } else {
-            xa_o2_rlin_push_case(tail(cls), tail_2, active, shad, xa_o2_rlin_push_seq(tail(cl), tail_2, active, shad, stk))
-        }
-    }
-}
-
-/// Sequentially queues `let*` RHSs and tracks shadowing of the active FBIP `rlin` accumulator.
-pub fn xa_o2_rlin_letstar_step(bnds: Val, lbody: Val, tail_2: Val, active: Val, shad: Val, rem: Val) -> Val {
-    if bnds.is_none() {
-        cons(true, xa_o2_rlin_push_seq(lbody, tail_2, active, shad, rem))
-    } else {
-        let b0 = head(bnds);
-        if (pairp(b0).is_none() || symbolp(head(b0)).is_none() || pairp(tail(b0)).is_none()) {
-            None
-        } else {
-            let v0 = head(b0).to_string();
-            let nact = (if (al_truthy(&(active)) && (v0 == active)) { None } else { active });
-            let nshad = xa_avl_put(v0, true, shad);
-            xa_o2_rlin_letstar_step(tail(bnds), lbody, tail_2, nact, nshad, cons(vec![nth(1, b0), None, active, shad], rem))
-        }
     }
 }
 
@@ -2321,7 +2148,7 @@ pub fn xa_o2_rlin_loop(stk: Val, fname: Val, arity: Val, k: Val, has_rev: Val) -
             let hd = head(expr);
             let args = tail(expr);
             if symbolp(hd).is_none() {
-                xa_o2_rlin_loop(xa_o2_rlin_push_nontail(expr, active, shad, rem), fname, arity, k, has_rev)
+                xa_o2_rlin_loop(xa_o2_lin_push_all_nontail(expr, active, shad, rem), fname, arity, k, has_rev)
             } else {
                 let hn = hd.to_string();
                 if (hn == active) {
@@ -2349,9 +2176,9 @@ pub fn xa_o2_rlin_loop(stk: Val, fname: Val, arity: Val, k: Val, has_rev: Val) -
                         None
                     }
                 } else if (hn == "progn") {
-                    xa_o2_rlin_loop(xa_o2_rlin_push_seq(args, tail_2, active, shad, rem), fname, arity, k, has_rev)
+                    xa_o2_rlin_loop(xa_o2_lin_push_seq(args, tail_2, active, shad, rem), fname, arity, k, has_rev)
                 } else if (hn == "cond") {
-                    let cr = xa_o2_rlin_push_cond(args, tail_2, active, shad, rem);
+                    let cr = xa_o2_vlin_push_cond(args, tail_2, active, shad, rem);
                     if cr.is_none() {
                         None
                     } else {
@@ -2361,7 +2188,7 @@ pub fn xa_o2_rlin_loop(stk: Val, fname: Val, arity: Val, k: Val, has_rev: Val) -
                     if (pairp(args).is_none() || pairp(tail(args)).is_none()) {
                         None
                     } else {
-                        let cr = xa_o2_rlin_push_case(tail(args), tail_2, active, shad, cons(vec![head(args), None, active, shad], rem));
+                        let cr = xa_o2_lin_push_case(tail(args), tail_2, active, shad, cons(vec![head(args), None, active, shad], rem));
                         if cr.is_none() {
                             None
                         } else {
@@ -2375,17 +2202,17 @@ pub fn xa_o2_rlin_loop(stk: Val, fname: Val, arity: Val, k: Val, has_rev: Val) -
                         None
                     } else {
                         let bnds = head(args);
-                        let bnames = xa_o2_let_bnd_names(bnds, None);
+                        let bnames = xa_cap_let_names(bnds, None);
                         let nact = (if al_truthy(&(xa_euv_sym_in_list_p(bnames, active))) { None } else { active });
                         let nshad = xa_sym_set_add_list(bnames, shad);
-                        let s1 = xa_o2_rlin_push_seq(tail(args), tail_2, nact, nshad, rem);
-                        xa_o2_rlin_loop(xa_o2_rlin_push_nontail(xa_o2_collect_rhss(bnds, None), active, shad, s1), fname, arity, k, has_rev)
+                        let s1 = xa_o2_lin_push_seq(tail(args), tail_2, nact, nshad, rem);
+                        xa_o2_rlin_loop(xa_o2_lin_push_all_nontail(xa_o2_collect_rhss(bnds, None), active, shad, s1), fname, arity, k, has_rev)
                     }
                 } else if (hn == "let*") {
                     if (pairp(args).is_none() || pairp(tail(args)).is_none()) {
                         None
                     } else {
-                        let lr = xa_o2_rlin_letstar_step(head(args), tail(args), tail_2, active, shad, rem);
+                        let lr = xa_o2_vlin_letstar_step(head(args), tail(args), tail_2, active, shad, rem);
                         if lr.is_none() {
                             None
                         } else {
@@ -2402,7 +2229,7 @@ pub fn xa_o2_rlin_loop(stk: Val, fname: Val, arity: Val, k: Val, has_rev: Val) -
                         let vars = head(args);
                         let nact = (if al_truthy(&(xa_euv_sym_in_list_p(vars, active))) { None } else { active });
                         let nshad = xa_sym_set_add_list(vars, shad);
-                        let s1 = xa_o2_rlin_push_seq(tail(tail(args)), tail_2, nact, nshad, rem);
+                        let s1 = xa_o2_lin_push_seq(tail(tail(args)), tail_2, nact, nshad, rem);
                         xa_o2_rlin_loop(cons(vec![nth(1, args), None, active, shad], s1), fname, arity, k, has_rev)
                     }
                 } else if (hn == "lambda") {
@@ -2442,10 +2269,10 @@ pub fn xa_o2_rlin_loop(stk: Val, fname: Val, arity: Val, k: Val, has_rev: Val) -
                         if al_truthy(&(xa_exprs_use_var_p(tail(vr), active))) {
                             None
                         } else {
-                            xa_o2_rlin_loop(xa_o2_rlin_push_nontail(tail(vr), active, shad, rem), fname, arity, k, true)
+                            xa_o2_rlin_loop(xa_o2_lin_push_all_nontail(tail(vr), active, shad, rem), fname, arity, k, true)
                         }
                     } else {
-                        xa_o2_rlin_loop(xa_o2_rlin_push_nontail(args, active, shad, rem), fname, arity, k, has_rev)
+                        xa_o2_rlin_loop(xa_o2_lin_push_all_nontail(args, active, shad, rem), fname, arity, k, has_rev)
                     }
                 } else if ((hn == fname) && (xa_sb_has_p(hn, shad)).is_none()) {
                     if (tail_2.is_none() || (!(xa_list_len(args) == arity))) {
@@ -2455,11 +2282,11 @@ pub fn xa_o2_rlin_loop(stk: Val, fname: Val, arity: Val, k: Val, has_rev: Val) -
                         if al_eq(chk, sym("bad")) {
                             None
                         } else {
-                            xa_o2_rlin_loop(xa_o2_rlin_push_nontail(chk, active, shad, rem), fname, arity, k, has_rev)
+                            xa_o2_rlin_loop(xa_o2_lin_push_all_nontail(chk, active, shad, rem), fname, arity, k, has_rev)
                         }
                     }
                 } else {
-                    xa_o2_rlin_loop(xa_o2_rlin_push_nontail(args, active, shad, rem), fname, arity, k, has_rev)
+                    xa_o2_rlin_loop(xa_o2_lin_push_all_nontail(args, active, shad, rem), fname, arity, k, has_rev)
                 }
             }
         }
@@ -2469,7 +2296,7 @@ pub fn xa_o2_rlin_loop(stk: Val, fname: Val, arity: Val, k: Val, has_rev: Val) -
 /// Verifies whether parameter `k` qualifies for FBIP in-place `reverse` across its function body.
 pub fn xa_o2_check_rlin_body(fname: Val, arity: Val, k: Val, pname: Val, params: Val, body: Val) -> Val {
     let shad0 = xa_sym_set_add_list(params, None);
-    xa_o2_rlin_loop(xa_o2_rlin_push_seq(body, true, pname, shad0, None), fname, arity, k, None)
+    xa_o2_rlin_loop(xa_o2_lin_push_seq(body, true, pname, shad0, None), fname, arity, k, None)
 }
 
 /// Counts occurrences of a parameter name to reject duplicate parameter names in `rlin` candidates.
@@ -2520,15 +2347,6 @@ pub fn xa_o2_rlin_init_flags(fname: Val, arity: Val, params: Val, idx: Val, allp
     }
 }
 
-/// Pushes expressions paired with `(shad lshad)` onto the `rlin` call-site scanner stack.
-pub fn xa_o2_rlin_push3(xs: Val, shad: Val, lshad: Val, stk: Val) -> Val {
-    if xs.is_none() {
-        stk
-    } else {
-        xa_o2_rlin_push3(tail(xs), shad, lshad, cons(vec![head(xs), shad, lshad], stk))
-    }
-}
-
 /// Pushes `let` initializer RHSs paired with `(shad lshad)` onto the `rlin` call-site scanner stack.
 pub fn xa_o2_rlin_push_rhss3(bnds: Val, shad: Val, lshad: Val, stk: Val) -> Val {
     if bnds.is_none() {
@@ -2550,7 +2368,7 @@ pub fn xa_o2_rlin_push_cond3(cls: Val, shad: Val, lshad: Val, stk: Val) -> Val {
     } else {
         let cl = head(cls);
         if pairp(cl) {
-            xa_o2_rlin_push_cond3(tail(cls), shad, lshad, xa_o2_rlin_push3(cl, shad, lshad, stk))
+            xa_o2_rlin_push_cond3(tail(cls), shad, lshad, xa_pure_push_items(cl, shad, lshad, stk))
         } else {
             xa_o2_rlin_push_cond3(tail(cls), shad, lshad, stk)
         }
@@ -2564,7 +2382,7 @@ pub fn xa_o2_rlin_push_case3(cls: Val, shad: Val, lshad: Val, stk: Val) -> Val {
     } else {
         let cl = head(cls);
         if pairp(cl) {
-            xa_o2_rlin_push_case3(tail(cls), shad, lshad, xa_o2_rlin_push3(tail(cl), shad, lshad, stk))
+            xa_o2_rlin_push_case3(tail(cls), shad, lshad, xa_pure_push_items(tail(cl), shad, lshad, stk))
         } else {
             xa_o2_rlin_push_case3(tail(cls), shad, lshad, stk)
         }
@@ -2677,7 +2495,7 @@ pub fn xa_o2_rlin_scan_loop(stk: Val, curfn: Val, mod_: Val, tbl: Val) -> Val {
             let hd = head(expr);
             let args = tail(expr);
             if symbolp(hd).is_none() {
-                xa_o2_rlin_scan_loop(xa_o2_rlin_push3(expr, shad, lshad, rem), curfn, mod_, tbl)
+                xa_o2_rlin_scan_loop(xa_pure_push_items(expr, shad, lshad, rem), curfn, mod_, tbl)
             } else {
                 let hn = hd.to_string();
                 if ((hn == "quote") || (hn == "__xa_vec_lit")) {
@@ -2687,22 +2505,22 @@ pub fn xa_o2_rlin_scan_loop(stk: Val, curfn: Val, mod_: Val, tbl: Val) -> Val {
                 } else if (hn == "let") {
                     let bnds = head(args);
                     let s1 = xa_o2_rlin_push_rhss3(bnds, shad, lshad, rem);
-                    let bnames = xa_o2_let_bnd_names(bnds, None);
+                    let bnames = xa_cap_let_names(bnds, None);
                     let nshad = xa_sym_set_add_list(bnames, shad);
                     let nlshad = xa_sym_set_add_list(bnames, lshad);
-                    xa_o2_rlin_scan_loop(xa_o2_rlin_push3(tail(args), nshad, nlshad, s1), curfn, mod_, tbl)
+                    xa_o2_rlin_scan_loop(xa_pure_push_items(tail(args), nshad, nlshad, s1), curfn, mod_, tbl)
                 } else if (hn == "let*") {
                     let res = xa_o2_rlin_scan_letstar(head(args), shad, lshad, rem);
-                    xa_o2_rlin_scan_loop(xa_o2_rlin_push3(tail(args), nth(0, res), nth(1, res), nth(2, res)), curfn, mod_, tbl)
+                    xa_o2_rlin_scan_loop(xa_pure_push_items(tail(args), nth(0, res), nth(1, res), nth(2, res)), curfn, mod_, tbl)
                 } else if (hn == "mv-let") {
                     let s1 = cons(vec![nth(1, args), shad, lshad], rem);
                     let nshad = xa_sym_set_add_list(head(args), shad);
                     let nlshad = xa_sym_set_add_list(head(args), lshad);
-                    xa_o2_rlin_scan_loop(xa_o2_rlin_push3(tail(tail(args)), nshad, nlshad, s1), curfn, mod_, tbl)
+                    xa_o2_rlin_scan_loop(xa_pure_push_items(tail(tail(args)), nshad, nlshad, s1), curfn, mod_, tbl)
                 } else if (hn == "lambda") {
                     let nshad = xa_sym_set_add_list(head(args), shad);
                     let nlshad = xa_sym_set_add_list(head(args), lshad);
-                    xa_o2_rlin_scan_loop(xa_o2_rlin_push3(tail(args), nshad, nlshad, rem), curfn, mod_, tbl)
+                    xa_o2_rlin_scan_loop(xa_pure_push_items(tail(args), nshad, nlshad, rem), curfn, mod_, tbl)
                 } else if (hn == "cond") {
                     xa_o2_rlin_scan_loop(xa_o2_rlin_push_cond3(args, shad, lshad, rem), curfn, mod_, tbl)
                 } else if (hn == "__xa_setq") {
@@ -2713,7 +2531,7 @@ pub fn xa_o2_rlin_scan_loop(stk: Val, curfn: Val, mod_: Val, tbl: Val) -> Val {
                     } else {
                         tbl
                     };
-                    xa_o2_rlin_scan_loop(xa_o2_rlin_push3(args, shad, lshad, rem), curfn, mod_, tbl2)
+                    xa_o2_rlin_scan_loop(xa_pure_push_items(args, shad, lshad, rem), curfn, mod_, tbl2)
                 }
             }
         }
@@ -2732,7 +2550,7 @@ pub fn xa_o2_rlin_scan_defuns(names: Val, mod_: Val, tbl: Val) -> Val {
             xa_o2_rlin_scan_defuns(tail(names), mod_, tbl)
         } else {
             let shad0 = xa_sym_set_add_list(nth(2, frec), None);
-            let stk0 = xa_o2_rlin_push3(body, shad0, None, None);
+            let stk0 = xa_pure_push_items(body, shad0, None, None);
             let tbl2 = xa_o2_rlin_scan_loop(stk0, fn_, mod_, tbl);
             xa_o2_rlin_scan_defuns(tail(names), mod_, tbl2)
         }
@@ -2933,16 +2751,6 @@ pub fn xa_air_r1_blk_pinned_uses_p(blocks: Vec<Val>, tid: i64, dn: Val) -> Val {
     xa_air_r1_pinned_uses_var_p(insts, 0, insts.len(), dn)
 }
 
-/// Append remaining instructions `v[i..n)` onto reverse accumulator `acc` and return a forward vector.
-// local
-fn xa_air_r1_copy_tail(v: Vec<Val>, i: i64, n: i64, acc: Val) -> Val {
-    if (i >= n) {
-        xa_air_list_to_vec(reverse(acc))
-    } else {
-        xa_air_r1_copy_tail(v, al_wrap((i + 1)), n, cons(al_vec_ref(v, i), acc))
-    }
-}
-
 /// Push leading pinned instructions `v[i..p)` in reverse onto `acc`, returning `(cons p acc)`.
 // local
 fn xa_air_r1_push_pinned(v: Vec<Val>, i: i64, n: i64, acc: Val) -> Val {
@@ -3008,7 +2816,7 @@ fn xa_air_r1_sink_scan_blk(blocks: Vec<Val>, insts: Vec<Val>, i: i64, b: i64, co
             let dn2 = xa_air_opt_loop_fresh_blk(concat("_r1c_", dn, "_"), "", t1, vt, taken);
             let d0 = head(ds);
             let ins2 = xa_air_mk_inst(
-                vec![vec![dn2, xa_air_v_dst_type(d0)]],
+                vec![vec![dn2, xa_air_v_param_type(d0)]],
                 op,
                 xa_air_inst_args(ins),
                 xa_air_inst_facts(ins),
@@ -3087,7 +2895,7 @@ pub fn xa_air_r1_prepend_vec(xs: Val, v: Vec<Val>, i: i64, n: i64, acc: Val) -> 
     let pr = xa_air_r1_push_pinned(v, i, n, None);
     let p = head(pr);
     let a1 = xa_rev_prepend(xs, tail(pr));
-    xa_air_r1_copy_tail(v, p, n, a1)
+    xa_air_opt_ll_vec_slice(v, p, n, a1)
 }
 
 // local
@@ -3327,15 +3135,6 @@ fn xa_air_r1_addk_of(x: Val, def_m: Val) -> Val {
     }
 }
 
-/// Compute map of all blocks dominated by `root` under `idom` (for SSA-dominance checks).
-pub fn xa_air_r1_dom_set(blocks: Vec<Val>, b: i64, nb: i64, root: i64, idom: Val, m: Val) -> Val {
-    if (b >= nb) {
-        m
-    } else {
-        xa_air_r1_dom_set(blocks, al_wrap((b + 1)), nb, root, idom, (if al_truthy(&(xa_air_r1_dom_p(root, b, idom, nb))) { map_put(m, b, true) } else { m }))
-    }
-}
-
 /// Scan blocks for C1 (const-const same-trap `l.ult`) and C2 (different-fallback `x <u ln` + `x+d <u ln`).
 /// Tracks bypassed inner blocks in `skip-m` so a bypassed `B2` can never be chained as a new outer block.
 // local
@@ -3410,7 +3209,7 @@ fn xa_air_r1_bce_scan(blocks: Vec<Val>, b: i64, nb: i64, blkidx: Val, idom: Val,
                 al_truthy(&({
                     let mc = xa_air_r1_match_c2(al_vec_ref(blocks, b2id), xa_air_v_op_arg1(nth(0, la)), ln, xa_air_v_op_arg1(nth(2, tas)));
                     if (!mc.is_none()) {
-                        if (!(al_truthy(&(xa_air_sbb_bref_uses_any_p(
+                        if (!(al_truthy(&(xa_air_opt_shl3_any_watched_flat_p(
                                 xa_air_v_op_arg2(nth(2, mc)),
                                 map_put(map_put(HashMap::new(), c1nm, true), nth(1, mc), true)
                             ))))) {
@@ -3449,7 +3248,10 @@ fn xa_air_r1_bce_scan(blocks: Vec<Val>, b: i64, nb: i64, blkidx: Val, idom: Val,
             } else if (al_truthy(&(b2_ok)) &&
                 al_eq(xa_air_v_op_tag(nth(0, la)), sym("var")) &&
                 len_m.contains_key(ln) &&
-                (!(al_truthy(&(xa_air_sbb_bref_uses_any_p(xa_air_v_op_arg2(nth(2, tas)), map_put(HashMap::new(), c1nm, true)))))) &&
+                (!(al_truthy(&(xa_air_opt_shl3_any_watched_flat_p(
+                    xa_air_v_op_arg2(nth(2, tas)),
+                    map_put(HashMap::new(), c1nm, true)
+                ))))) &&
                 al_truthy(&({
                     let x = xa_air_v_op_arg1(nth(0, la));
                     let ak = xa_air_r1_addk_of(x, def_m);
@@ -3461,7 +3263,7 @@ fn xa_air_r1_bce_scan(blocks: Vec<Val>, b: i64, nb: i64, blkidx: Val, idom: Val,
                         let v2nm = nth(1, mb);
                         let c2nm = nth(2, mb);
                         let f2r = nth(4, mb);
-                        let f2_clean = (!(al_truthy(&(xa_air_sbb_bref_uses_any_p(
+                        let f2_clean = (!(al_truthy(&(xa_air_opt_shl3_any_watched_flat_p(
                             xa_air_v_op_arg2(f2r),
                             map_put(map_put(map_put(HashMap::new(), v2nm, true), c2nm, true), c1nm, true)
                         )))));
@@ -3484,7 +3286,7 @@ fn xa_air_r1_bce_scan(blocks: Vec<Val>, b: i64, nb: i64, blkidx: Val, idom: Val,
                                                             blocks,
                                                             0,
                                                             nb,
-                                                            map_put(xa_air_r1_dom_set(blocks, 0, nb, b3id, idom, HashMap::new()), b2id, true),
+                                                            map_put(xa_air_r1_ua_safe_blks(blocks, 0, nb, b3id, idom, HashMap::new()), b2id, true),
                                                             map_put(HashMap::new(), v2nm, true)
                                                         )
                                                     } else {

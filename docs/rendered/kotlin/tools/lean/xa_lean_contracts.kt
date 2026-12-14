@@ -1278,6 +1278,8 @@ fun xalContractTermCore(expr: Any?, vt: Any?, tsigs: Any?, tenv: Any?, expectedK
             val aop = xalTypedArithOp(hd)
             val fxop = xalFxBinIntFn(hd)
             val cop = xalContractCmpPropOp(hd)
+            val fxOk = vt[19L] != null
+            val vt_2 = if (fxOk != null) (vt - 19L) else vt
             val vmap = xalTenvVmap(tenv)
             val sop = xalTenvSop(tenv)
             val smap = xalTenvSmap(tenv)
@@ -1286,11 +1288,11 @@ fun xalContractTermCore(expr: Any?, vt: Any?, tsigs: Any?, tenv: Any?, expectedK
                 aop != null -> {
                     when {
                         (aop == "Int.fdiv" || aop == "Int.fmod") -> {
-                            if (!(len == 2L) || !((xalDivDivisorSafeP(nth(1L, args), vt, null)) != null)) {
+                            if (!(len == 2L) || !((xalDivDivisorSafeP(nth(1L, args), vt_2, null)) != null)) {
                                 return null
                             } else {
                                 return xalLetOkNil(
-                                    (ir(xalIntArgsContract(args, vt, tsigs, tenv, null, null)))(),
+                                    (ir(xalIntArgsContract(args, vt_2, tsigs, tenv, null, null)))(),
                                     Pair(xalIntArithKind(ir.first), xalIntArithTerm(aop, ir.first, ir.second))
                                 )
                             }
@@ -1309,7 +1311,7 @@ fun xalContractTermCore(expr: Any?, vt: Any?, tsigs: Any?, tenv: Any?, expectedK
                             }
                         }
                         len == 1L -> {
-                            val r = xalContractTerm(args.first, vt, tsigs, tenv, "int")
+                            val r = xalContractTerm(args.first, vt_2, tsigs, tenv, "int")
                             when {
                                 (r == null || !((xalnTagP(r, "int")) != null || xalUtdIntP(r.first) != null)) -> {
                                     return null
@@ -1324,56 +1326,58 @@ fun xalContractTermCore(expr: Any?, vt: Any?, tsigs: Any?, tenv: Any?, expectedK
                         }
                         else -> {
                             return xalLetOkNil(
-                                (ir(xalIntArgsContract(args, vt, tsigs, tenv, null, null)))(),
+                                (ir(xalIntArgsContract(args, vt_2, tsigs, tenv, null, null)))(),
                                 Pair(xalIntArithKind(ir.first), xalIntArithTerm(aop, ir.first, ir.second))
                             )
                         }
                     }
                 }
                 fxop != null -> {
-                    when {
-                        !((xalFix61ExprListP(args, vt)) != null) -> {
-                            return null
-                        }
-                        (hd == "fx-" && len == 1L) -> {
-                            val r = xalContractTerm(args.first, vt, tsigs, tenv, "int")
-                            if (r == null || !((xalnTagP(r, "int")) != null)) {
-                                return null
-                            } else {
-                                return Pair("int", "(aFxSubInt 0 " + r.second + ")")
+                    if (!(fxOk != null) && !((xalFix61ExprListP(args, vt_2)) != null)) {
+                        return null
+                    } else {
+                        val vtFx = (vt_2 + (19L to true))
+                        when {
+                            (hd == "fx-" && len == 1L) -> {
+                                val r = xalContractTerm(args.first, vtFx, tsigs, tenv, "int")
+                                if (r == null || !((xalnTagP(r, "int")) != null)) {
+                                    return null
+                                } else {
+                                    return Pair("int", "(aFxSubInt 0 " + r.second + ")")
+                                }
                             }
-                        }
-                        ((hd == "fx+" || hd == "fx*") && len == 1L) -> {
-                            val r = xalContractTerm(args.first, vt, tsigs, tenv, "int")
-                            if (r == null || !((xalnTagP(r, "int")) != null)) {
-                                return null
-                            } else {
-                                return Pair("int", "(aFxWrap " + r.second + ")")
+                            ((hd == "fx+" || hd == "fx*") && len == 1L) -> {
+                                val r = xalContractTerm(args.first, vtFx, tsigs, tenv, "int")
+                                if (r == null || !((xalnTagP(r, "int")) != null)) {
+                                    return null
+                                } else {
+                                    return Pair("int", "(aFxWrap " + r.second + ")")
+                                }
                             }
-                        }
-                        xalFxDivOpP(hd) != null -> {
-                            if (!(len == 2L) || !((xalDivDivisorSafeP(nth(1L, args), vt, true)) != null)) {
-                                return null
-                            } else {
+                            xalFxDivOpP(hd) != null -> {
+                                if (!(len == 2L) || !((xalDivDivisorSafeP(nth(1L, args), vt_2, true)) != null)) {
+                                    return null
+                                } else {
+                                    return xalLetOkNil(
+                                        (rs(xalContractTermList(args, vtFx, tsigs, tenv, "int", null)))(),
+                                        Pair("int", xalFoldLeft(fxop, rs.second, rs.first))
+                                    )
+                                }
+                            }
+                            if (xalIntBinOnlyOpP(hd) != null) len == 2L else len >= 2L -> {
                                 return xalLetOkNil(
-                                    (rs(xalContractTermList(args, vt, tsigs, tenv, "int", null)))(),
+                                    (rs(xalContractTermList(args, vtFx, tsigs, tenv, "int", null)))(),
                                     Pair("int", xalFoldLeft(fxop, rs.second, rs.first))
                                 )
                             }
-                        }
-                        if (xalIntBinOnlyOpP(hd) != null) len == 2L else len >= 2L -> {
-                            return xalLetOkNil(
-                                (rs(xalContractTermList(args, vt, tsigs, tenv, "int", null)))(),
-                                Pair("int", xalFoldLeft(fxop, rs.second, rs.first))
-                            )
-                        }
-                        else -> {
-                            return null
+                            else -> {
+                                return null
+                            }
                         }
                     }
                 }
                 cop != null -> {
-                    val p = xalContractProp(expr, vt, tsigs, tenv)
+                    val p = xalContractProp(expr, vt_2, tsigs, tenv)
                     if (p == null) {
                         return null
                     } else {
@@ -1381,8 +1385,8 @@ fun xalContractTermCore(expr: Any?, vt: Any?, tsigs: Any?, tenv: Any?, expectedK
                     }
                 }
                 (hd == "and" || hd == "or" || hd == "not") -> {
-                    val p = xalContractProp(expr, vt, tsigs, tenv)
-                    val ko = if (hd == "not") Pair(true, listOf("bool")) else xalContractBoolOperands(args, vt, tsigs, tenv, null)
+                    val p = xalContractProp(expr, vt_2, tsigs, tenv)
+                    val ko = if (hd == "not") Pair(true, listOf("bool")) else xalContractBoolOperands(args, vt_2, tsigs, tenv, null)
                     if (p == null || ko.first == null) {
                         return null
                     } else {
@@ -1390,7 +1394,7 @@ fun xalContractTermCore(expr: Any?, vt: Any?, tsigs: Any?, tenv: Any?, expectedK
                     }
                 }
                 else -> {
-                    return xalContractTermI64Vectors(hd, args, len, vt, tsigs, tenv, expectedK, vmap, sop, smap, dmap)
+                    return xalContractTermI64Vectors(hd, args, len, vt_2, tsigs, tenv, expectedK, vmap, sop, smap, dmap)
                 }
             }
         }

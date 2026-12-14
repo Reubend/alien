@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 162 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 158 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -412,7 +412,6 @@ inline std::string al_string_downcase(std::string s) {
 [[nodiscard]] AlVal xa_o2_srw_cont(auto val, auto kstk, auto slname, auto s, auto i, auto j);
 [[nodiscard]] AlVal xa_o2_shadowed_p(auto hn, auto shad);
 [[nodiscard]] AlVal xa_o2_simplify_call_core(auto hd, auto args, auto shad);
-[[nodiscard]] AlVal xa_o2_wrap_body_exprs(auto xs);
 [[nodiscard]] AlVal xa_o2_trapfree_op_p(auto hn, auto argc);
 [[nodiscard]] AlVal xa_o2_trapfree_pure_p(auto expr, auto lex);
 [[nodiscard]] AlVal xa_o2_sf_cont(auto val, auto kstk, auto sfctx);
@@ -429,18 +428,7 @@ inline std::string al_string_downcase(std::string s) {
 [[nodiscard]] AlVal xa_o2_noncall_head_p(auto hn);
 [[nodiscard]] AlVal xa_o2_subst_form(auto hd, auto hn, auto args, auto shad, auto kstk, auto vname, auto repl);
 [[nodiscard]] AlVal xa_o2_subst_cont(auto val, auto kstk, auto vname, auto repl);
-[[nodiscard]] AlVal xa_o2_let_bnd_names(auto bnds, auto acc);
 [[nodiscard]] AlVal xa_gtyp_narrow_canon(auto cur, auto opt);
-
-/// Pushes `case` clause bodies onto the lexical-aware variable-use stack while skipping datum keys.
-[[nodiscard]] AlVal xa_euv_push_case(auto cls, auto stk) {
-  if (al_is_null(cls)) {
-    return stk;
-  } else {
-    const auto cl = al_head(cls);
-    return xa_euv_push_case(al_tail(cls), xa_rev_prepend(al_tail(cl), stk));
-  }
-}
 
 /// Checks whether a variable name appears in a binder symbol list (`mv-let`/`lambda`) so shadowing stops search.
 [[nodiscard]] AlVal xa_euv_sym_in_list_p(auto syms, auto vname) {
@@ -530,7 +518,7 @@ inline std::string al_string_downcase(std::string s) {
             return xa_euv_loop(xa_rev_prepend(al_tail(args), rem), vname);
           }
         } else if (al_equal(hn, "case")) {
-          return xa_euv_loop(al_cons(al_head(args), xa_euv_push_case(al_tail(args), rem)), vname);
+          return xa_euv_loop(al_cons(al_head(args), xa_ref_scan_push_case(al_tail(args), rem)), vname);
         } else if (al_equal(hn, "cond")) {
           return xa_euv_loop(xa_leaf_cond_push(args, rem), vname);
         } else if (al_equal(hn, "__xa_setq")) {
@@ -718,7 +706,7 @@ inline std::string al_string_downcase(std::string s) {
   const auto bnds = al_head(args);
   const auto sp = [&]() -> AlVal {
     if (al_truthy(seq)) {
-      return xa_take_drop(
+      return xa_be_a64_par_take_drop(
         bnds,
         al_fx_add(xa_o2_inline_shadow_idx(bnds, fname, int64_t{0}), int64_t{1}),
         nullptr
@@ -1311,7 +1299,7 @@ inline std::string al_string_downcase(std::string s) {
       return nullptr;
     } else {
       const auto bnds = al_head(args);
-      const auto nshads = xa_o2_sc_add_list(xa_o2_let_bnd_names(bnds, nullptr), shads);
+      const auto nshads = xa_o2_sc_add_list(xa_cap_let_names(bnds, nullptr), shads);
       return xa_o2_sc_seq(
         xa_o2_collect_rhss(bnds, nullptr),
         al_cons(int64_t{0}, int64_t{1}),
@@ -2010,7 +1998,7 @@ inline std::string al_string_downcase(std::string s) {
       const auto nshads = al_if(al_truthy(isstar), [&]() { return xa_o2_sc_add_one(bname, cshads); }, [&]() { return cshads; });
       if (al_is_null(btodo)) {
         const auto rbnds = al_reverse(ndone);
-        const auto fshads = al_if(al_truthy(isstar), [&]() { return nshads; }, [&]() { return xa_o2_sc_add_list(xa_o2_let_bnd_names(rbnds, nullptr), cshads); });
+        const auto fshads = al_if(al_truthy(isstar), [&]() { return nshads; }, [&]() { return xa_o2_sc_add_list(xa_cap_let_names(rbnds, nullptr), cshads); });
         return xa_o2_srw_list(
           body,
           fshads,
@@ -2539,7 +2527,7 @@ inline std::string al_string_downcase(std::string s) {
         } else if (al_equal(hn, "cond")) {
           return xa_o2_bshad_loop(xa_leaf_cond_push(args, rem), acc);
         } else if (al_equal(hn, "case")) {
-          return xa_o2_bshad_loop(al_cons(al_head(args), xa_euv_push_case(al_tail(args), rem)), acc);
+          return xa_o2_bshad_loop(al_cons(al_head(args), xa_ref_scan_push_case(al_tail(args), rem)), acc);
         } else {
           return xa_o2_bshad_loop(xa_rev_prepend(args, rem), acc);
         }
@@ -2807,7 +2795,7 @@ inline std::string al_string_downcase(std::string s) {
       if (al_is_null(hit)) {
         return al_cons(hd, al_cons(keye, cls));
       } else {
-        return xa_o2_wrap_body_exprs(al_tail(hit));
+        return xa_mac_mk_progn(al_tail(hit));
       }
     }
   }
@@ -2869,40 +2857,16 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Zips variable names and value expressions into `let` binding pairs for `(mv-let vars (values ...) ...)` lowering.
-[[nodiscard]] AlVal xa_o2_zip_bnds(auto vars, auto exprs, auto acc) {
-  if (al_is_null(vars)) {
-    return al_reverse(acc);
-  } else {
-    return xa_o2_zip_bnds(
-      al_tail(vars),
-      al_tail(exprs),
-      al_cons(al_list(al_head(vars), al_head(exprs)), acc)
-    );
-  }
-}
-
 /// Lowers `(mv-let (v1 ... vn) (values e1 ... en) body...)` with matching arity directly into a plain `let`.
 [[nodiscard]] AlVal xa_o2_simplify_mvlet(auto vars, auto prod, auto body) {
   if (al_is_pair(prod) && al_is_sym(al_head(prod)) && al_equal(al_str(al_head(prod)), "values")) {
     if (al_equal(xa_list_len(vars), xa_list_len(al_tail(prod)))) {
-      return al_cons(al_sym("let"), al_cons(xa_o2_zip_bnds(vars, al_tail(prod), nullptr), body));
+      return al_cons(al_sym("let"), al_cons(xa_air_l_ap_binds(vars, al_tail(prod), nullptr), body));
     } else {
       return al_cons(al_sym("mv-let"), al_cons(vars, al_cons(prod, body)));
     }
   } else {
     return al_cons(al_sym("mv-let"), al_cons(vars, al_cons(prod, body)));
-  }
-}
-
-/// Wraps a list of body forms into `nil`, the lone expression, or `(progn ...)`.
-[[nodiscard]] AlVal xa_o2_wrap_body_exprs(auto xs) {
-  if (al_is_null(xs)) {
-    return nullptr;
-  } else if (al_is_null(al_tail(xs))) {
-    return al_head(xs);
-  } else {
-    return al_cons(al_sym("progn"), xs);
   }
 }
 
@@ -3163,7 +3127,7 @@ inline std::string al_string_downcase(std::string s) {
   } else {
     const auto cl = al_head(cls);
     if (al_is_null(al_is_pair(cl)) ||
-      al_is_null(xa_proper_list_p(cl)) ||
+      al_is_null(xa_asm_proper_list_p(cl)) ||
       al_is_null(al_is_pair(al_tail(cl)))) {
       return nullptr;
     } else {
@@ -3200,7 +3164,7 @@ inline std::string al_string_downcase(std::string s) {
       sfctx
     );
   } else if (al_is_null(al_is_pair(expr)) ||
-    al_is_null(xa_proper_list_p(expr)) ||
+    al_is_null(xa_asm_proper_list_p(expr)) ||
     al_is_null(al_is_sym(al_head(expr)))) {
     return xa_o2_sf_cont(nullptr, kstk, sfctx);
   } else {
@@ -3347,7 +3311,7 @@ inline std::string al_string_downcase(std::string s) {
       if (al_is_null(al_is_pair(args)) ||
         al_is_null(al_is_pair(al_tail(args))) ||
         al_is_null(al_is_pair(al_tail(al_tail(args)))) ||
-        al_is_null(xa_proper_list_p(al_head(args))) ||
+        al_is_null(xa_asm_proper_list_p(al_head(args))) ||
         al_is_null(xa_o2_sc_all_syms_p(al_head(args)))) {
         return xa_o2_sf_cont(nullptr, kstk, sfctx);
       } else {
@@ -3700,7 +3664,7 @@ inline std::string al_string_downcase(std::string s) {
     return al_cons(true, stk);
   } else {
     const auto cl = al_head(cls);
-    if (al_is_null(al_is_pair(cl)) || al_is_null(xa_proper_list_p(cl))) {
+    if (al_is_null(al_is_pair(cl)) || al_is_null(xa_asm_proper_list_p(cl))) {
       return nullptr;
     } else {
       const auto s1 = al_if(al_truthy(xa_o2_tf_cond_kw_p(al_head(cl), lex, funs, globs)), [&]() { return xa_o2_tf_push_xs(al_tail(cl), lex, tenv, sfenv, stk); }, [&]() { return xa_o2_tf_push_xs(cl, lex, tenv, sfenv, stk); });
@@ -3715,7 +3679,7 @@ inline std::string al_string_downcase(std::string s) {
     return al_cons(true, stk);
   } else {
     const auto cl = al_head(cls);
-    if (al_is_null(al_is_pair(cl)) || al_is_null(xa_proper_list_p(cl))) {
+    if (al_is_null(al_is_pair(cl)) || al_is_null(xa_asm_proper_list_p(cl))) {
       return nullptr;
     } else {
       return xa_o2_tf_push_case(
@@ -3736,7 +3700,7 @@ inline std::string al_string_downcase(std::string s) {
   } else {
     const auto b0 = al_head(bnds);
     if (al_is_null(al_is_pair(b0)) ||
-      al_is_null(xa_proper_list_p(b0)) ||
+      al_is_null(xa_asm_proper_list_p(b0)) ||
       al_is_null(al_is_pair(al_tail(b0))) ||
       (!al_is_null(al_tail(al_tail(b0)))) ||
       al_is_null(al_is_sym(xa_mac_bnd_var(b0)))) {
@@ -3779,7 +3743,7 @@ inline std::string al_string_downcase(std::string s) {
   } else {
     const auto b0 = al_head(bnds);
     if (al_is_null(al_is_pair(b0)) ||
-      al_is_null(xa_proper_list_p(b0)) ||
+      al_is_null(xa_asm_proper_list_p(b0)) ||
       al_is_null(al_is_pair(al_tail(b0))) ||
       (!al_is_null(al_tail(al_tail(b0)))) ||
       al_is_null(al_is_sym(xa_mac_bnd_var(b0)))) {
@@ -3831,7 +3795,7 @@ inline std::string al_string_downcase(std::string s) {
         return nullptr;
       }
     } else if (al_is_null(al_is_pair(expr)) ||
-      al_is_null(xa_proper_list_p(expr)) ||
+      al_is_null(xa_asm_proper_list_p(expr)) ||
       al_is_null(al_is_sym(al_head(expr)))) {
       return nullptr;
     } else {
@@ -3898,7 +3862,7 @@ inline std::string al_string_downcase(std::string s) {
           }
         }
       } else if (al_equal(hn, "let")) {
-        if (al_is_null(al_is_pair(args)) || al_is_null(xa_proper_list_p(al_head(args)))) {
+        if (al_is_null(al_is_pair(args)) || al_is_null(xa_asm_proper_list_p(al_head(args)))) {
           return nullptr;
         } else {
           const auto lr = xa_o2_tf_bind_let(
@@ -3938,7 +3902,7 @@ inline std::string al_string_downcase(std::string s) {
           }
         }
       } else if (al_equal(hn, "let*")) {
-        if (al_is_null(al_is_pair(args)) || al_is_null(xa_proper_list_p(al_head(args)))) {
+        if (al_is_null(al_is_pair(args)) || al_is_null(xa_asm_proper_list_p(al_head(args)))) {
           return nullptr;
         } else {
           const auto lr = xa_o2_tf_push_letstar(
@@ -3962,7 +3926,7 @@ inline std::string al_string_downcase(std::string s) {
       } else if (al_equal(hn, "mv-let")) {
         if (al_is_null(al_is_pair(args)) ||
           al_is_null(al_is_pair(al_tail(args))) ||
-          al_is_null(xa_proper_list_p(al_head(args))) ||
+          al_is_null(xa_asm_proper_list_p(al_head(args))) ||
           al_is_null(xa_o2_sc_all_syms_p(al_head(args)))) {
           return nullptr;
         } else {
@@ -4460,7 +4424,7 @@ inline std::string al_string_downcase(std::string s) {
           return xa_o2_cse_occurs_loop(rem, rhs, watched);
         } else if (al_equal(hn, "let")) {
           const auto bnds = al_head(args);
-          const auto nshad = xa_sym_set_add_list(xa_o2_let_bnd_names(bnds, nullptr), shad);
+          const auto nshad = xa_sym_set_add_list(xa_cap_let_names(bnds, nullptr), shad);
           const auto s1 = xa_push_let_rhss(bnds, shad, rem);
           const auto s2 = al_if(al_truthy(xa_o2_cse_any_shad_p(watched, nshad)), [&]() { return s1; }, [&]() { return xa_push_exprs_with(nshad, s1, al_tail(args)); });
           return xa_o2_cse_occurs_loop(s2, rhs, watched);
@@ -4740,7 +4704,7 @@ inline std::string al_string_downcase(std::string s) {
       const auto nshad = al_if(al_truthy(isstar), [&]() { return xa_avl_put(al_str(xa_mac_bnd_var(al_list(vsym, nullptr))), true, cshad); }, [&]() { return cshad; });
       if (al_is_null(btodo)) {
         const auto rbnds = al_reverse(ndone);
-        const auto fshad = al_if(al_truthy(isstar), [&]() { return nshad; }, [&]() { return xa_sym_set_add_list(xa_o2_let_bnd_names(rbnds, nullptr), cshad); });
+        const auto fshad = al_if(al_truthy(isstar), [&]() { return nshad; }, [&]() { return xa_sym_set_add_list(xa_cap_let_names(rbnds, nullptr), cshad); });
         if (al_truthy(xa_o2_cse_any_shad_p(watched, fshad))) {
           return xa_o2_cse_rw_cont(al_cons(hd, al_cons(rbnds, body)), rem, rhs, repl, watched);
         } else {
@@ -5563,15 +5527,6 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Extracts bound variable symbols from a `let`/`let*` binding list (handling typed binders via `xa-mac-bnd-var`).
-[[nodiscard]] AlVal xa_o2_let_bnd_names(auto bnds, auto acc) {
-  if (al_is_null(bnds)) {
-    return al_reverse(acc);
-  } else {
-    return xa_o2_let_bnd_names(al_tail(bnds), al_cons(xa_mac_bnd_var(al_head(bnds)), acc));
-  }
-}
-
 /// Attempts `-O2` copy/constant propagation for a single parallel `let` binding, respecting shadowing and mutation.
 [[nodiscard]] AlVal xa_o2_try_copy_prop_let(auto vname, auto rhs, auto allb, auto idx, auto body, auto mset, auto globs, auto tshad, auto lex) {
   if ((!(al_is_null(xa_sb_has_p(vname, mset)))) ||
@@ -5676,7 +5631,7 @@ inline std::string al_string_downcase(std::string s) {
 /// Lowercase constructor name of a parameterized impl's target `(C a ...)`, or nil when the target is not one.
 [[nodiscard]] AlVal xa_tr_bimpl_chead(auto ty) {
   if (al_is_pair(ty) &&
-    al_truthy(xa_proper_list_p(ty)) &&
+    al_truthy(xa_asm_proper_list_p(ty)) &&
     al_is_sym(al_head(ty)) &&
     (!al_is_null(al_head(ty)))) {
     return al_string_downcase(al_str(al_head(ty)));

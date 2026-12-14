@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 85 fns, 0 structs | 10 effectful]
+% [Alien pure view (erlang) | 83 fns, 0 structs | 10 effectful]
 -module(alien_mod).
--export([xa_acr_mk_manifest/9, xa_acr_man_name/1, xa_acr_man_rt_forms/1, xa_acr_man_expected_sigs/1, xa_acr_man_bridge_map/1, xa_acr_man_extra_asm_ir/1, xa_acr_man_asm_roots/1, xa_acr_man_extra_data_ir/1, xa_acr_man_data_labels/1, xa_acr_man_reloc_targets/1, xa_acr_ok/1, xa_acr_err/1, xa_acr_ok_p/1, xa_acr_param_types/2, xa_acr_all_val_types_p/1, xa_acr_collect_entry_aliases/2, xa_acr_merge_map_keys/3, xa_acr_merge_map/2, xa_acr_collect_air_data_names/2, xa_acr_prepare_manifest/1, xa_acr_validate_manifest/1, xa_acr_index_expected_sigs/2, xa_acr_scan_asm_ir/3, xa_acr_val_aliases/6, xa_acr_val_rt_forms/11, xa_acr_check_all_sigs_matched/2, xa_acr_check_asm_no_stock_coll/3, xa_acr_join_asm_names/2, xa_acr_val_asm_roots/7, xa_acr_val_data_labels/6, xa_acr_check_no_undeclared_data_lbls/2, xa_acr_val_reloc_targets/3, xa_acr_check_ir_relocs/3, xa_acr_val_bridge_map/3, xa_acr_index_asm_roots/2, xa_acr_check_asm_calls_m/3, xa_acr_check_asm_calls/2, xa_acr_scan_x64_asm_refs/2, xa_acr_scan_a64_asm_refs/2, xa_acr_refs_has_p/2, xa_acr_drop_stash_refs/2, xa_acr_add_stash_opt_refs/2, xa_acr_shake_asm/3, xa_acr_shake_opt_bundle/6, xa_acr_p0_stub_ir/0, xa_acr_p0_data_ir/0, xa_acr_p0_rt_forms/0, xa_acr_p0_expected_sigs/0, xa_acr_p0_manifest/0, xa_acr_rt_qos_stamp_forms/1, xa_acr_compile_elf_rt_qos_packed/1, xa_acr_compile_elf_o2_rt_qos_packed/1, xa_acr_compile_elf_coop_rt_qos_packed/1, xa_acr_compile_a64_elf_rt_qos_packed/1, xa_acr_compile_a64_elf_o2_rt_qos_packed/1, xa_acr_compile_a64_elf_coop_rt_qos_packed/1]).
+-export([xa_acr_mk_manifest/9, xa_acr_man_name/1, xa_acr_man_rt_forms/1, xa_acr_man_expected_sigs/1, xa_acr_man_bridge_map/1, xa_acr_man_extra_asm_ir/1, xa_acr_man_asm_roots/1, xa_acr_man_extra_data_ir/1, xa_acr_man_data_labels/1, xa_acr_man_reloc_targets/1, xa_acr_ok/1, xa_acr_err/1, xa_acr_ok_p/1, xa_acr_all_val_types_p/1, xa_acr_collect_entry_aliases/2, xa_acr_merge_map_keys/3, xa_acr_merge_map/2, xa_acr_prepare_manifest/1, xa_acr_validate_manifest/1, xa_acr_index_expected_sigs/2, xa_acr_scan_asm_ir/3, xa_acr_val_aliases/6, xa_acr_val_rt_forms/11, xa_acr_check_all_sigs_matched/2, xa_acr_check_asm_no_stock_coll/3, xa_acr_join_asm_names/2, xa_acr_val_asm_roots/7, xa_acr_val_data_labels/6, xa_acr_check_no_undeclared_data_lbls/2, xa_acr_val_reloc_targets/3, xa_acr_check_ir_relocs/3, xa_acr_val_bridge_map/3, xa_acr_index_asm_roots/2, xa_acr_asm_args_match/3, xa_acr_asm_signature_ok/4, xa_acr_check_asm_calls_m/3, xa_acr_check_asm_calls/2, xa_acr_scan_x64_asm_refs/2, xa_acr_scan_a64_asm_refs/2, xa_acr_refs_has_p/2, xa_acr_drop_stash_refs/2, xa_acr_add_stash_opt_refs/2, xa_acr_shake_asm/3, xa_acr_shake_opt_bundle/6, xa_acr_p0_stub_ir/0, xa_acr_p0_data_ir/0, xa_acr_p0_rt_forms/0, xa_acr_p0_expected_sigs/0, xa_acr_p0_manifest/0, xa_acr_rt_qos_stamp_forms/1, xa_acr_compile_elf_rt_qos_packed/1, xa_acr_compile_elf_o2_rt_qos_packed/1, xa_acr_compile_elf_coop_rt_qos_packed/1, xa_acr_compile_a64_elf_rt_qos_packed/1, xa_acr_compile_a64_elf_o2_rt_qos_packed/1, xa_acr_compile_a64_elf_coop_rt_qos_packed/1]).
 
 %% Construct a checked P0 optional runtime manifest record bundling trusted forms, signatures,
 %% bridges, handwritten assembly stubs, static data IR, declared data labels, and relocations.
@@ -65,13 +65,6 @@ xa_acr_err(Msg) ->
 xa_acr_ok_p(R) ->
     ((is_list(R) andalso R =/= []) andalso (not al_null(al_car(R)))).
 
-%% Extract parameter type strings from parsed Alien-S v2 parameter descriptors ((nm ty nil) ...).
-xa_acr_param_types(Params, Acc) ->
-    case (Params =:= nil orelse Params =:= []) of
-        true -> lists:reverse(Acc);
-        false -> xa_acr_param_types(al_cdr(Params), al_cons(al_nth(1, al_car(Params)), Acc))
-    end.
-
 %% True iff every element of a type-name list equals "val".
 xa_acr_all_val_types_p(Tys) ->
     case (Tys =:= nil orelse Tys =:= []) of
@@ -115,17 +108,10 @@ xa_acr_merge_map_keys(Ks, Src, Dst) ->
 xa_acr_merge_map(Src, Dst) ->
     xa_acr_merge_map_keys(maps:keys(Src), Src, Dst).
 
-%% Collect label names from stock AIR (data ...) records into a membership map.
-xa_acr_collect_air_data_names(Items, Acc) ->
-    case (Items =:= nil orelse Items =:= []) of
-        true -> Acc;
-        false -> xa_acr_collect_air_data_names(al_cdr(Items), xa_sb_put(al_nth(0, al_car(Items)), true, Acc))
-    end.
-
 %% Build the complete set of stock .data and AIR (data ...) labels to prevent collisions.
 % local
 xa_acr_stock_data_names_from(Items) ->
-    xa_acr_collect_air_data_names(
+    xa_o2_total_candset_loop(
         Items,
         xa_air_m4b_collect_data_lbls(xa_air_m4b_rt_data_opts(nil, nil), #{})
     ).
@@ -276,7 +262,7 @@ xa_acr_val_rt_forms(Forms, ExpSigs, StockRt, StockData, DataRev, RformsRev, OptS
                             Params = al_nth(1, Hdr),
                             Rets = al_nth(2, Hdr),
                             Attrs = al_nth(3, Hdr),
-                            Ptypes = xa_acr_param_types(Params, nil),
+                            Ptypes = xa_o2_collect_rhss(Params, nil),
                             Arity = xa_list_len(Ptypes),
                             Aliases = xa_acr_collect_entry_aliases(Attrs, nil),
                             Ehit = xa_sb_get(Nm, ExpSigs),
@@ -641,7 +627,6 @@ xa_acr_index_asm_roots(Roots, Acc) ->
     end.
 
 %% Check explicit native ABI argument types, including the exact count.
-% local
 xa_acr_asm_args_match(Args, Types, Table) ->
     case (Args =:= nil orelse Args =:= []) of
         true -> (Types =:= nil orelse Types =:= []);
@@ -655,7 +640,6 @@ xa_acr_asm_args_match(Args, Types, Table) ->
     end.
 
 %% AIR's built-in verifier does not enforce handwritten call.rt signatures.
-% local
 xa_acr_asm_signature_ok(Args, Rets, Table, RootsM) ->
     Root = xa_sb_get_val(xa_air_v_callee_name(Args), RootsM),
     case (Root =:= nil orelse Root =:= []) of
@@ -679,7 +663,7 @@ xa_acr_check_asm_insts(Is, I, N, Table, RootsM, Pfx) ->
             case (al_truthy(xa_air_v_any_call_op_p(Op)) andalso
                 (not al_truthy(xa_acr_asm_signature_ok(
                     xa_air_inst_args(Ins),
-                    xa_acr_param_types(xa_air_inst_dsts(Ins), nil),
+                    xa_o2_collect_rhss(xa_air_inst_dsts(Ins), nil),
                     Table,
                     RootsM
                 )))) of

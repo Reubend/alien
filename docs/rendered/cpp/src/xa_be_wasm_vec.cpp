@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 185 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 183 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -535,7 +535,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 /// Lower scalar fused add or c - a*b without an intermediate floating-point operation or width change.
 [[nodiscard]] AlVal xa_be_wasm_emit_fma(auto ins, auto sub_p, auto fx, auto mc, auto acc) {
   const auto d = al_head(xa_air_inst_dsts(ins));
-  const auto f32p = al_equal(xa_be_wasm_tyname(xa_air_v_dst_type(d)), "f32");
+  const auto f32p = al_equal(xa_be_wasm_tyname(xa_air_v_param_type(d)), "f32");
   const auto vt = (al_truthy(f32p) ? int64_t{125} : int64_t{124});
   const auto r = xa_be_wasm_ops(xa_air_inst_args(ins), al_list(vt, vt, vt), fx, mc, acc);
   const auto a = xa_obj_wasm_call(
@@ -1156,7 +1156,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 }
 
 /// True when any label in `lbls` is present in `ref`.
-// local
 [[nodiscard]] AlVal xa_be_wasm_blk_live_p(auto lbls, auto ref) {
   if (al_is_null(lbls)) {
     return nullptr;
@@ -1195,16 +1194,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   }
 }
 
-/// Insert every string in `xs` into label-set map `m`.
-// local
-[[nodiscard]] AlVal xa_be_wasm_put_lbls(auto xs, auto m) {
-  if (al_is_null(xs)) {
-    return m;
-  } else {
-    return xa_be_wasm_put_lbls(al_tail(xs), al_put(m, al_head(xs), true));
-  }
-}
-
 /// Add all data-label references of reachable function indices `ks` from `rmap` into `ref`.
 // local
 [[nodiscard]] AlVal xa_be_wasm_add_fidx_refs(auto ks, auto rmap, auto ref) {
@@ -1214,7 +1203,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     return xa_be_wasm_add_fidx_refs(
       al_tail(ks),
       rmap,
-      xa_be_wasm_put_lbls(al_get(rmap, al_head(ks)), ref)
+      xa_obj_x64_str_set(al_get(rmap, al_head(ks)), ref)
     );
   }
 }
@@ -1329,7 +1318,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   const auto seen_th2 = al_nth(int64_t{0}, tr);
   const auto ord_rev2 = al_nth(int64_t{1}, tr);
   const auto new_tgs = xa_be_wasm_unseen_tgs(al_nth(int64_t{2}, tr), seen1, nullptr);
-  const auto ref3 = xa_be_wasm_put_lbls(al_nth(int64_t{3}, tr), ref2);
+  const auto ref3 = xa_obj_x64_str_set(al_nth(int64_t{3}, tr), ref2);
   if (al_is_pair(new_tgs) ||
     (al_len(ref3) > al_len(ref2)) ||
     (al_len(seen_th2) > al_len(seen_th))) {
@@ -1851,16 +1840,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   }
 }
 
-/// Collect callback Alien target names from `cbs` into root list `acc`.
-// local
-[[nodiscard]] AlVal xa_be_wasm_cb_targets(auto cbs, auto acc) {
-  if (al_is_null(cbs)) {
-    return acc;
-  } else {
-    return xa_be_wasm_cb_targets(al_tail(cbs), al_cons(al_nth(int64_t{1}, al_head(cbs)), acc));
-  }
-}
-
 /// Map every live AIR function name in `kept` to its function code label `flbl` via `fn-lbl-map`.
 // local
 [[nodiscard]] AlVal xa_obj_kept_flbls(auto kept, auto flm, auto m) {
@@ -1885,7 +1864,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   const auto fn_m = al_head(idx);
   const auto ufn_set = al_tail(idx);
   const auto lbl_rev = xa_be_wasm_ufn_lbl_rev(fn_lbl_map, al_map_keys(fn_lbl_map), AlMap{});
-  const auto r0 = xa_be_wasm_cb_targets(cbs, xa_be_wasm_exp_targets(exps, nullptr));
+  const auto r0 = xa_air_ipa_fwd_names(cbs, xa_be_wasm_exp_targets(exps, nullptr));
   const auto r1 = al_if((al_is_str(top_fn) && (!(al_is_null(al_get(ufn_set, top_fn))))), [&]() { return al_cons(top_fn, r0); }, [&]() { return r0; });
   const auto r2 = [&]() -> AlVal {
     if (al_truthy(lib_p)) {
@@ -2209,7 +2188,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 }
 
 /// Push vector elements `0..i` of `v` onto worklist `wl`.
-// local
 [[nodiscard]] AlVal xa_be_wasm_caps_push_vec(auto v, auto i, auto wl) {
   if (i < int64_t{0}) {
     return wl;
@@ -2788,7 +2766,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 [[nodiscard]] AlVal xa_be_wasm_pconst_bin(auto op, auto ins, auto args, auto cm) {
   const auto a = xa_be_wasm_pconst_of(al_nth(int64_t{0}, args), cm);
   const auto b = xa_be_wasm_pconst_of(al_nth(int64_t{1}, args), cm);
-  const auto dt = xa_be_wasm_tyname(xa_air_v_dst_type(al_head(xa_air_inst_dsts(ins))));
+  const auto dt = xa_be_wasm_tyname(xa_air_v_param_type(al_head(xa_air_inst_dsts(ins))));
   const auto cmp_p = (al_equal(op, "l.eq") ||
     al_equal(op, "l.ne") ||
     al_equal(op, "l.lt") ||
@@ -2923,7 +2901,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     const auto ty = xa_be_wasm_imm_type(args);
     const auto src = al_if(al_is_null(ty), [&]() { return al_head(args); }, [&]() { return al_nth(int64_t{1}, args); });
     const auto v = xa_be_wasm_pconst_of(src, cm);
-    const auto dt = xa_be_wasm_tyname(xa_air_v_dst_type(al_head(xa_air_inst_dsts(ins))));
+    const auto dt = xa_be_wasm_tyname(xa_air_v_param_type(al_head(xa_air_inst_dsts(ins))));
     const auto sty = xa_be_wasm_pconst_opty(src, valtbl);
     if (!al_is_int(v)) {
       return nullptr;
@@ -2942,7 +2920,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     }
   } else if (al_equal(op, "l.not")) {
     const auto d = al_head(xa_air_inst_dsts(ins));
-    const auto dt = xa_be_wasm_tyname(xa_air_v_dst_type(d));
+    const auto dt = xa_be_wasm_tyname(xa_air_v_param_type(d));
     const auto v = xa_be_wasm_pconst_of(al_head(args), cm);
     if (al_equal(dt, "b1") && al_is_int(v)) {
       if (v == int64_t{0}) {
@@ -2963,7 +2941,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
       if (al_is_int(v)) {
         return xa_be_wasm_pconst_wrap(
           v,
-          xa_be_wasm_tyname(xa_air_v_dst_type(al_head(xa_air_inst_dsts(ins))))
+          xa_be_wasm_tyname(xa_air_v_param_type(al_head(xa_air_inst_dsts(ins))))
         );
       } else {
         return nullptr;
@@ -3375,7 +3353,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     const auto dst1 = [&]() -> AlVal {
       if (al_is_pair(ds) &&
         al_is_null(al_tail(ds)) &&
-        al_truthy(xa_be_wasm_treeable_inst_p(op, xa_air_v_dst_type(al_head(ds)))) &&
+        al_truthy(xa_be_wasm_treeable_inst_p(op, xa_air_v_param_type(al_head(ds)))) &&
         (!(al_equal(op, "l.fix.word") &&
           (!(al_is_null(xa_air_v_get_attr(xa_air_inst_attrs(ins), "tag0")))) &&
           (!(al_truthy(xa_be_a64_attr_flag_p(xa_air_inst_attrs(ins), "tag0"))))))) {
@@ -3523,7 +3501,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
       const auto ds = xa_air_inst_dsts(tr);
       if ((al_equal(op, "l.shl") || al_equal(op, "l.shr")) &&
         al_is_pair(ds) &&
-        al_equal(xa_be_wasm_tyname(xa_air_v_dst_type(al_head(ds))), "i64") &&
+        al_equal(xa_be_wasm_tyname(xa_air_v_param_type(al_head(ds))), "i64") &&
         al_is_pair(args) &&
         al_is_pair(al_tail(args)) &&
         al_eq(xa_air_v_op_tag(al_head(args)), al_sym("var")) &&
@@ -3637,7 +3615,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 /// Push a binary integer ALU expression onto the Wasm stack (peepholes `i64.rotl`, `i32.and` of `zext b1`, `& 0xffffffff`, `+ 0`, `- 0`).
 [[nodiscard]] AlVal xa_be_wasm_push_alu(auto ins, auto op64, auto op32, auto fx, auto mc, auto acc) {
   const auto d = al_head(xa_air_inst_dsts(ins));
-  const auto dt = xa_be_wasm_tyname(xa_air_v_dst_type(d));
+  const auto dt = xa_be_wasm_tyname(xa_air_v_param_type(d));
   const auto b1p = al_equal(dt, "b1");
   const auto args = xa_air_inst_args(ins);
   const auto a0 = al_nth(int64_t{0}, args);
@@ -3705,7 +3683,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
       return al_and(
         al_is_pair(xa_air_inst_dsts(ins)),
         [&]() -> AlVal {
-          return xa_be_wasm_v128_ty_p(xa_air_v_dst_type(al_head(xa_air_inst_dsts(ins))));
+          return xa_be_wasm_v128_ty_p(xa_air_v_param_type(al_head(xa_air_inst_dsts(ins))));
         }
       );
     } else {
@@ -4578,7 +4556,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
         nterm,
         xa_air_blk_attrs(blk)
       );
-      const auto nb2 = xa_air_opt_l_fd_rebuild(blks, int64_t{0}, nb, al_put(AlMap{}, b0, nblk), nullptr);
+      const auto nb2 = xa_air_opt_h_merge_blks(blks, int64_t{0}, nb, al_put(AlMap{}, b0, nblk), nullptr);
       return xa_air_opt_dce_fn(xa_air_opt_prune_unreachable(xa_air_opt_rebuild_fn_bi(fn, nb2, bi)));
     }
   }
@@ -4673,7 +4651,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
         return xa_air_list_to_vec(
           xa_append_fast(
             al_i,
-            al_reverse(xa_air_opt_l_ic_push_vec(bi, int64_t{0}, al_len(bi), nullptr))
+            al_reverse(xa_air_l_small_vec_push(bi, int64_t{0}, al_len(bi), nullptr))
           )
         );
       } else {

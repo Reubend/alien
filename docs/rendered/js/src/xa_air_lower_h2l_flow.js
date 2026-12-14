@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 232 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 226 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -302,14 +302,9 @@ function xaAirH2lMpKind(k) {
   }
 }
 
-/** True for the members of the integer family (`fix`, `bigint`, `int`). */
-function xaAirH2lMpIntFamP(k) {
-  return (al_equal(k, "fix") || (al_equal(k, "bigint") || al_equal(k, "int")));
-}
-
 /** True for the members of the numeric family (`fix`, `bigint`, `int`, `f64`, `number`). */
 function xaAirH2lMpNumFamP(k) {
-  return al_or(xaAirH2lMpIntFamP(k), () => (al_equal(k, "f64") || al_equal(k, "number")));
+  return al_or(xaAirLIntKindP(k), () => (al_equal(k, "f64") || al_equal(k, "number")));
 }
 
 /** True for the members of the list family (`pair`, `nil`, `list`). */
@@ -381,7 +376,7 @@ function xaAirH2lMpMeet(acc, k) {
     return "list";
   } else if ((al_truthy(xaAirH2lMpVecFamP(acc)) && al_truthy(xaAirH2lMpVecFamP(k)))) {
     return "vec";
-  } else if ((al_truthy(xaAirH2lMpIntFamP(acc)) && al_truthy(xaAirH2lMpIntFamP(k)))) {
+  } else if ((al_truthy(xaAirLIntKindP(acc)) && al_truthy(xaAirLIntKindP(k)))) {
     return "int";
   } else if ((al_truthy(xaAirH2lMpNumFamP(acc)) && al_truthy(xaAirH2lMpNumFamP(k)))) {
     return "number";
@@ -488,13 +483,13 @@ function xaAirH2lIsF64ConsumerOpP(op, args, dsts, attrs, valtbl) {
     pairp(dsts) &&
     (tail(dsts) === null) &&
     al_equal(xaAirVOpType(nth(0n, args), valtbl), "val") &&
-    al_equal(xaAirVDstType(head(dsts)), "f64"))) {
+    al_equal(xaAirVParamType(head(dsts)), "f64"))) {
     return sym("unbox");
   } else if ((al_equal(op, "call.rt") &&
     pairp(dsts) &&
     (tail(dsts) === null) &&
     al_truthy((() => {
-      const d0ty = xaAirVDstType(head(dsts));
+      const d0ty = xaAirVParamType(head(dsts));
       return (al_bool((d0ty === null)) || al_equal(d0ty, "val"));
     })()) &&
     pairp(args) &&
@@ -556,7 +551,7 @@ function xaAirH2lIsF64BoxCandP(op, args, origArgs, dsts, attrs, valtbl, blocks, 
   if ((!(pairp(dsts) && (tail(dsts) === null)))) {
     return null;
   } else {
-    const d0ty = xaAirVDstType(head(dsts));
+    const d0ty = xaAirVParamType(head(dsts));
     if ((al_equal(op, "h.f64.box") &&
       (xaListLen(args) === 1n) &&
       al_equal(xaAirVOpType(nth(0n, args), valtbl), "f64") &&
@@ -1221,7 +1216,7 @@ function xaAirH2lFpErReach(stk, blocks, bidx, er, seen) {
 function xaAirH2lFpEvs(b, mat, r1) {
   const ms = xaSbGetVal(b, mat);
   const rv = xaSbGetVal(b, r1);
-  if (((rv === null) || al_truthy(xaAirH2lFpNameInP(rv, ms)))) {
+  if (((rv === null) || al_truthy(xaAirDualStrMemP(rv, ms)))) {
     return ms;
   } else {
     return cons(rv, ms);
@@ -1440,7 +1435,7 @@ function xaAirH2lFpRdepsPairs(prs, ncap, rb, acc) {
   if ((prs === null)) {
     return acc;
   } else if ((al_truthy(xaSbHasP(tail(head(prs)), ncap)) &&
-    (!(al_truthy(xaAirH2lFpNameInP(tail(head(prs)), rb)))))) {
+    (!(al_truthy(xaAirDualStrMemP(tail(head(prs)), rb)))))) {
     return xaAirH2lFpRdepsPairs(tail(prs), ncap, rb, xaSbPut(head(head(prs)), cons(tail(head(prs)), xaSbGetVal(head(head(prs)), acc)), acc));
   } else {
     return xaAirH2lFpRdepsPairs(tail(prs), ncap, rb, acc);
@@ -1455,7 +1450,7 @@ function xaAirH2lFpAlGet(al, x, y) {
 /** Add origin set `os` to the symmetric may-alias fact of `x` and `y`; returns `(al . changed)`. */
 function xaAirH2lFpAlAdd(al, x, y, os) {
   const old = xaAirH2lFpAlGet(al, x, y);
-  const nw = xaAirH2lFpSetAdd(mapKeys(os), ((old === null) ? new Map() : old));
+  const nw = xaAirLRccNameSet(mapKeys(os), ((old === null) ? new Map() : old));
   if (((!(old === null)) && (al_len(nw) === al_len(old)))) {
     return cons(al, null);
   } else {
@@ -1587,22 +1582,11 @@ function xaAirH2lFpCandBlkPs(ps, b, inEr, cands, dmap, ercs) {
  */
 function xaAirH2lFpEvBad(us, mat, r1, blocks, nb, blkidx, bpm, er, subst, cands, pdef, bad) {
   const es = xaAirH2lFpEdges(blocks, 0n, nb, subst, null);
-  const ncap = xaAirH2lFpSetAdd(mapKeys(pdef), xaAirH2lFpSetAdd(mapKeys(cands), new Map()));
+  const ncap = xaAirLRccNameSet(mapKeys(pdef), xaAirLRccNameSet(mapKeys(cands), new Map()));
   const cb = xaAirH2lFpCandBlks(blocks, 0n, nb, cands, er, xaAirH2lMergeMaps(mapKeys(pdef), pdef, new Map()), new Map());
   const anc = xaAirH2lFpAncMap(xaAirH2lFpEvsOf(us, mat, r1, null), xaAirH2lFpRdeps(es, bpm, er, cands, ncap, mat, new Map()), new Map());
   const al = xaAirH2lFpAlFix(es, bpm, er, cands, ncap, head(cb), blkidx, nth(2n, xaAirOptBlksPri(blocks, blkidx)), new Map());
   return xaAirH2lFpMatBad(us, mat, r1, anc, al, cands, tail(cb), blocks, blkidx, er, cons(bad, new Map()));
-}
-
-/** True when name `p` occurs in list `xs`. */
-function xaAirH2lFpNameInP(p, xs) {
-  if ((xs === null)) {
-    return null;
-  } else if (al_equal(p, head(xs))) {
-    return true;
-  } else {
-    return xaAirH2lFpNameInP(p, tail(xs));
-  }
 }
 
 /**
@@ -1641,16 +1625,7 @@ function xaAirH2lFpMatCands(ks, mat, acc) {
   if ((ks === null)) {
     return acc;
   } else {
-    return xaAirH2lFpMatCands(tail(ks), mat, xaAirH2lFpSetAdd(xaSbGetVal(head(ks), mat), acc));
-  }
-}
-
-/** Add the names of a list to a set. */
-function xaAirH2lFpSetAdd(xs, acc) {
-  if ((xs === null)) {
-    return acc;
-  } else {
-    return xaAirH2lFpSetAdd(tail(xs), xaSbPut(head(xs), true, acc));
+    return xaAirH2lFpMatCands(tail(ks), mat, xaAirLRccNameSet(xaSbGetVal(head(ks), mat), acc));
   }
 }
 
@@ -1764,7 +1739,7 @@ function xaAirH2lFpSelect(blocks, nb, blkidx, escan, kmap, subst, valtbl, pdef) 
     const deps = nth(1n, r);
     const mat = nth(3n, r);
     const r1 = nth(4n, r);
-    const us = mapKeys(xaAirH2lFpSetAdd(mapKeys(r1), xaAirH2lFpSetAdd(mapKeys(mat), new Map())));
+    const us = mapKeys(xaAirLRccNameSet(mapKeys(r1), xaAirLRccNameSet(mapKeys(mat), new Map())));
     const bm = (
       (us === null)
         ? cons(nth(0n, r), new Map())
@@ -2207,7 +2182,7 @@ function xaAirH2lVsDesc(op, ins, subst, valtbl, blocks) {
   } else {
     const args = xaAirInstArgs(ins);
     const dsts = xaAirInstDsts(ins);
-    if (((!pairp(dsts)) || pairp(tail(dsts)) || (!(al_equal(xaAirVDstType(head(dsts)), "val"))))) {
+    if (((!pairp(dsts)) || pairp(tail(dsts)) || (!(al_equal(xaAirVParamType(head(dsts)), "val"))))) {
       return null;
     } else if (al_equal(op, "h.vec.len")) {
       const r = (pairp(args) ? xaAirH2lVsRoot(head(args), subst) : null);
@@ -2542,7 +2517,7 @@ function xaAirH2lVsCmpTruth(op, ins, valtbl, blocks, lenof, ml) {
     (!(xaListLen(args) === 2n)) ||
     (!pairp(dsts)) ||
     pairp(tail(dsts)) ||
-    (!(al_equal(xaAirVDstType(head(dsts)), "b1"))))) {
+    (!(al_equal(xaAirVParamType(head(dsts)), "b1"))))) {
     return null;
   } else {
     const a = nth(0n, args);
@@ -2666,7 +2641,7 @@ function xaAirH2lVsDynVecRoot(ins, subst) {
   const op = (stringp(op0) ? op0 : al_str(op0));
   const args = xaAirInstArgs(ins);
   const dsts = xaAirInstDsts(ins);
-  if (((!pairp(dsts)) || pairp(tail(dsts)) || (!(al_equal(xaAirVDstType(head(dsts)), "val"))))) {
+  if (((!pairp(dsts)) || pairp(tail(dsts)) || (!(al_equal(xaAirVParamType(head(dsts)), "val"))))) {
     return null;
   } else if ((al_equal(op, "h.vec.ref") && pairp(args))) {
     return xaAirH2lVsRoot(head(args), subst);
@@ -2705,7 +2680,7 @@ function xaAirH2lVsVloadSlot(ins, subst) {
   if ((al_equal(op, "l.load") &&
     pairp(dsts) &&
     (tail(dsts) === null) &&
-    al_equal(xaAirVDstType(head(dsts)), "val") &&
+    al_equal(xaAirVParamType(head(dsts)), "val") &&
     (xaListLen(args) === 3n) &&
     al_eq(xaAirVOpTag(nth(0n, args)), sym("imm-type")) &&
     al_equal(al_str(xaAirVOpArg1(nth(0n, args))), "val") &&
@@ -4014,7 +3989,7 @@ function xaAirH2lBceKindProvenP(k, ins, valtbl, blocks) {
   const kf = ["kind", k];
   if ((vn === null)) {
     return null;
-  } else if (al_truthy(xaAirH2lBceMemFactP(kf, xaAirVValFacts(vn, valtbl)))) {
+  } else if (al_truthy(xaAirH2lBceMemP(kf, xaAirVValFacts(vn, valtbl)))) {
     return true;
   } else {
     const d = xaAirH2lVsDefInst(vn, valtbl, blocks);
@@ -4033,26 +4008,6 @@ function xaAirH2lBceKindProvenP(k, ins, valtbl, blocks) {
         )
         : null
     );
-  }
-}
-
-/** Member test of a fact in a fact list (`equal`). */
-function xaAirH2lBceMemFactP(f, fs) {
-  if ((fs === null)) {
-    return null;
-  } else if (al_equal(head(fs), f)) {
-    return true;
-  } else {
-    return xaAirH2lBceMemFactP(f, tail(fs));
-  }
-}
-
-/** Add every key of `bad` to the name set `deny`. */
-function xaAirH2lBceDenyAdd(ks, deny) {
-  if ((ks === null)) {
-    return deny;
-  } else {
-    return xaAirH2lBceDenyAdd(tail(ks), xaSbPut(head(ks), true, deny));
   }
 }
 
@@ -4114,7 +4069,7 @@ function xaAirH2lVsTwinSeed(efs, ps, ml, plain) {
     const as = ((stringp(pn) && al_truthy(xaAirWproofShapeP(cn))) ? tail(tail(cn)) : null);
     const isP104 = (
       pairp(as)
-        ? (al_truthy(xaAirWproofAtomMemP("tag5", as)) ? xaAirWproofAtomMemP("sub:104", as) : null)
+        ? (al_truthy(xaAirH2lBceMemP("tag5", as)) ? xaAirH2lBceMemP("sub:104", as) : null)
         : null
     );
     const k = (al_truthy(isP104) ? xaAirWproofVecCount(as) : null);
@@ -4173,7 +4128,7 @@ function xaAirH2lVsFixWalk(rpo, blocks, idom, predsM, subst, valtbl, dataMap, cs
   } else if ((round >= 8n)) {
     return xaAirH2lVsFixWalk(rpo, blocks, idom, predsM, subst, valtbl, dataMap, cseOk, true, round, twSeed);
   } else {
-    return xaAirH2lVsFixWalk(rpo, blocks, idom, predsM, subst, valtbl, dataMap, cseOk, xaAirH2lBceDenyAdd(mapKeys(bad), deny), al_wrap((round + 1n)), twSeed);
+    return xaAirH2lVsFixWalk(rpo, blocks, idom, predsM, subst, valtbl, dataMap, cseOk, xaAirLRccNameSet(mapKeys(bad), deny), al_wrap((round + 1n)), twSeed);
   }
 }
 
@@ -4537,15 +4492,6 @@ function xaAirH2lVsWith(vs, i, v) {
   ];
 }
 
-/** Add each skipped read's `result -> reused result` pair to the refine/check substitution map. */
-function xaAirH2lVsMergeSubst(ks, cse, subst) {
-  if ((ks === null)) {
-    return subst;
-  } else {
-    return xaAirH2lVsMergeSubst(tail(ks), cse, xaSbPut(head(ks), xaSbGetVal(head(ks), cse), subst));
-  }
-}
-
 /** Finish lowering block `b`: remember its published headers for the blocks it dominates. */
 function xaAirH2lVsLeave(b, st) {
   const vs = xaAirH2lStVs(st);
@@ -4616,7 +4562,7 @@ function xaAirH2lFnCore(fn, fnBase, dataMap) {
       ? null
       : xaAirH2lVsAnalyze(fn, head(sr), valtbl, dataMap, nth(2n, meta))
   );
-  const subst0 = ((vsr === null) ? head(sr) : xaAirH2lVsMergeSubst(mapKeys(head(vsr)), head(vsr), head(sr)));
+  const subst0 = ((vsr === null) ? head(sr) : xaAirH2lMergeMaps(mapKeys(head(vsr)), head(vsr), head(sr)));
   const em0 = new Map();
   const finfo = (
     (nth(2n, sr) === null)

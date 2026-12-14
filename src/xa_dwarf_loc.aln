@@ -511,9 +511,9 @@
 ;; Insert integer `x` into ascending deduplicated list `xs`.
 (def xa-dwl-slot-add (xs x acc)
   (cond
-    ((null xs) (xa-dwc-rev-onto acc (list x)))
-    ((fx= (car xs) x) (xa-dwc-rev-onto acc xs))
-    ((fx> (car xs) x) (xa-dwc-rev-onto acc (cons x xs)))
+    ((null xs) (xa-obj-wasm-bs acc (list x)))
+    ((fx= (car xs) x) (xa-obj-wasm-bs acc xs))
+    ((fx> (car xs) x) (xa-obj-wasm-bs acc (cons x xs)))
     (t (xa-dwl-slot-add (cdr xs) x (cons (car xs) acc)))))
 
 ;; Remove any slot in `xs` overlapping `[lo, hi)`.
@@ -1514,7 +1514,7 @@
     (let* ((f (car fs))
            (flo (at f 0))
            (fhi (at f 1))
-           (jts1 (xa-dws-skip-below jts flo))
+           (jts1 (xa-macho-adv-ints jts flo))
            (rec (if (and (not (null funs)) (at f 3) (fx= (at f 6) 0) (not (xa-dwl-f64-fn-p (at f 2) ftypes)))
                   (xa-sb-get-val (at f 2) funs)
                   nil))

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 132 fns, 0 structs | 1 effectful]
+// [Alien pure view (rust) | 124 fns, 0 structs | 1 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -193,7 +193,7 @@ fn xa_acr_p_val_dsts_p(dsts: Val) -> Val {
         true
     } else {
         if pairp(dsts) {
-            (if tail(dsts).is_none() { xa_acr_p_val_type_p(xa_air_v_dst_type(head(dsts))) } else { None })
+            (if tail(dsts).is_none() { xa_acr_p_val_type_p(xa_air_v_param_type(head(dsts))) } else { None })
         } else {
             None
         }
@@ -832,16 +832,6 @@ fn xa_acr_p_forbidden_hclo_p(nm: Val, user_fns: Val) -> Val {
     }
 }
 
-/// Push all elements of vector v onto an explicit iterative scan stack.
-// local
-fn xa_acr_p_push_vec(v: Val, i: Val, n: Val, stk: Val) -> Val {
-    if (i >= n) {
-        stk
-    } else {
-        xa_acr_p_push_vec(v, al_wrap((i + 1)), n, cons(al_at(v, i), stk))
-    }
-}
-
 /// Iteratively audit arbitrary S-expression data/quotes for forbidden rt_b_* or rt_clo_* symbols.
 // local
 fn xa_acr_p_audit_sexp_stk(stk: Val, where_: Val) -> Val {
@@ -866,7 +856,7 @@ fn xa_acr_p_audit_sexp_stk(stk: Val, where_: Val) -> Val {
         } else if pairp(x) {
             xa_acr_p_audit_sexp_stk(cons(head(x), cons(tail(x), rest)), where_)
         } else if vecp(x) {
-            xa_acr_p_audit_sexp_stk(xa_acr_p_push_vec(x, 0, x.len(), rest), where_)
+            xa_acr_p_audit_sexp_stk(xa_air_rt_push_vec_elems(x, 0, x.len(), rest), where_)
         } else {
             xa_acr_p_audit_sexp_stk(rest, where_)
         }
@@ -1639,16 +1629,6 @@ fn xa_acr_p_proc_chunk(task: Val) -> Val {
     xa_acr_p_proc_fns(nth(0, task), nth(1, task), nth(2, task), nth(3, task), None, 0, 0, 0)
 }
 
-/// Build the proc-chunk task vector (group user-fns preempt-p poll-inst), one task per group in order.
-// local
-fn xa_acr_p_mk_proc_tasks(groups: Val, user_fns: Val, preempt_p: Val, poll_inst: Val, acc: Val) -> Val {
-    if groups.is_none() {
-        xa_air_list_to_vec(reverse(acc))
-    } else {
-        xa_acr_p_mk_proc_tasks(tail(groups), user_fns, preempt_p, poll_inst, cons(vec![head(groups), user_fns, preempt_p, poll_inst], acc))
-    }
-}
-
 /// Concatenate proc-chunk results in group order and sum their function, rewrite and poll counts.
 // local
 fn xa_acr_p_merge_proc(res_vec: Val, i: Val, n: Val, acc_rev: Val, n_fns: Val, n_rw: Val, n_polls: Val) -> Val {
@@ -1666,7 +1646,13 @@ fn xa_acr_p_proc_fns_par(fns: Val, user_fns: Val, preempt_p: Val, poll_inst: Val
     if (!al_truthy(&(xa_acr_pg_p(fns)))) {
         xa_acr_p_proc_fns(fns, user_fns, preempt_p, poll_inst, None, 0, 0, 0)
     } else {
-        let tasks = xa_acr_p_mk_proc_tasks(xa_acr_pg_fn_groups(fns, xa_acr_pg_ntasks()), user_fns, preempt_p, poll_inst, None);
+        let tasks = xa_init_mk_qtasks(
+            xa_acr_pg_fn_groups(fns, xa_acr_pg_ntasks()),
+            user_fns,
+            preempt_p,
+            poll_inst,
+            None
+        );
         let res_vec = pmap_vec(xa_acr_p_proc_chunk, tasks);
         xa_acr_p_merge_proc(res_vec, 0, res_vec.len(), None, 0, 0, 0)
     }
@@ -1684,16 +1670,6 @@ fn xa_acr_verify_chunk(task: Val) -> Val {
         nth(4, task),
         None
     )
-}
-
-/// Build the verify-chunk task vector (group mod-attrs fn-map data-map allow-priv-p) in group order.
-// local
-fn xa_acr_mk_verify_tasks(groups: Val, mod_attrs: Val, fn_map: Val, data_map: Val, allow_priv_p: Val, acc: Val) -> Val {
-    if groups.is_none() {
-        xa_air_list_to_vec(reverse(acc))
-    } else {
-        xa_acr_mk_verify_tasks(tail(groups), mod_attrs, fn_map, data_map, allow_priv_p, cons(vec![head(groups), mod_attrs, fn_map, data_map, allow_priv_p], acc))
-    }
 }
 
 /// Stack the reversed per-group accumulators onto acc in group order, as the sequential loop would.
@@ -1725,7 +1701,14 @@ pub fn xa_acr_verify_mod_par(mod_: Val, allow_priv_p: Val) -> Val {
         let fm_res = xa_air_v_build_fn_map(funcs, HashMap::new(), tail(dm_res));
         let fn_map = xa_air_v_attach_eff_caps(funcs, head(fm_res), mod_priv_p);
         let e1b = xa_air_v_check_all_entry_aliases(funcs, fn_map, HashMap::new(), tail(fm_res));
-        let tasks = xa_acr_mk_verify_tasks(xa_acr_pg_fn_groups(funcs, xa_acr_pg_ntasks()), mod_attrs, fn_map, data_map, allow_priv_p, None);
+        let tasks = xa_air_ptw_mk_tasks(
+            xa_acr_pg_fn_groups(funcs, xa_acr_pg_ntasks()),
+            mod_attrs,
+            fn_map,
+            data_map,
+            allow_priv_p,
+            None
+        );
         let res_vec = pmap_vec(xa_acr_verify_chunk, tasks);
         let errs = reverse(xa_acr_verify_merge(res_vec, 0, res_vec.len(), e1b));
         vec![errs.is_none(), errs]
@@ -1803,16 +1786,6 @@ fn xa_acr_fr_all_data(chunks: Val, acc_rev: Val) -> Val {
     }
 }
 
-/// Total size weight of one function group.
-// local
-fn xa_acr_fr_group_weight(fns: Val, acc: Val) -> Val {
-    if fns.is_none() {
-        acc
-    } else {
-        xa_acr_fr_group_weight(tail(fns), al_wrap((acc + xa_air_hfn_weight(head(fns)))))
-    }
-}
-
 /// Push (weight . (canonical-index . task)) for every group of one chunk; returns (next-index . acc).
 // local
 fn xa_acr_fr_push_groups(groups: Val, dk: Val, ctx: Val, idx: Val, acc: Val) -> Val {
@@ -1820,7 +1793,7 @@ fn xa_acr_fr_push_groups(groups: Val, dk: Val, ctx: Val, idx: Val, acc: Val) -> 
         cons(idx, acc)
     } else {
         xa_acr_fr_push_groups(tail(groups), dk, ctx, al_wrap((idx + 1)), cons(
-            cons(xa_acr_fr_group_weight(head(groups), 0), cons(idx, cons(head(groups), cons(dk, ctx)))),
+            cons(xa_air_m4b_count_fns_insts(head(groups), 0), cons(idx, cons(head(groups), cons(dk, ctx)))),
             acc
         ))
     }
@@ -1904,18 +1877,6 @@ fn xa_acr_fr_index_res(res_vec: Val, p: Val, idxs: Val, m: Val) -> Val {
     }
 }
 
-/// Add the builtin-closure labels of one group (in first-use order) to the running first-use set.
-// local
-fn xa_acr_fr_merge_refs(refs: Val, seen: Val, acc: Val) -> Val {
-    if refs.is_none() {
-        cons(seen, acc)
-    } else if al_truthy(&(xa_sb_has_p(head(refs), seen))) {
-        xa_acr_fr_merge_refs(tail(refs), seen, acc)
-    } else {
-        xa_acr_fr_merge_refs(tail(refs), xa_sb_put(head(refs), true, seen), cons(head(refs), acc))
-    }
-}
-
 /// Fold group results in canonical order: (rewritten-fns n-fns n-rw n-polls jit-p bclo-seen bclo-acc-rev).
 // local
 fn xa_acr_fr_fold(rm: Val, i: Val, n: Val, acc_rev: Val, n_fns: Val, n_rw: Val, n_polls: Val, jit_p: Val, seen: Val, bacc: Val) -> Val {
@@ -1923,7 +1884,7 @@ fn xa_acr_fr_fold(rm: Val, i: Val, n: Val, acc_rev: Val, n_fns: Val, n_rw: Val, 
         vec![reverse(acc_rev), n_fns, n_rw, n_polls, jit_p, seen, bacc]
     } else {
         let r = xa_sb_get_val(i, rm);
-        let mr = xa_acr_fr_merge_refs(nth(5, r), seen, bacc);
+        let mr = xa_air_rt_merge_bclo_list(nth(5, r), seen, bacc);
         xa_acr_fr_fold(rm, al_wrap((i + 1)), n, xa_rev_prepend(nth(0, r), acc_rev), al_wrap((n_fns + nth(1, r))), al_wrap((n_rw + nth(2, r))), al_wrap((n_polls + nth(3, r))), (if al_truthy(&(jit_p)) { jit_p } else { nth(4, r) }), head(mr), tail(mr))
     }
 }
@@ -2587,16 +2548,6 @@ fn xa_acr_cfg_resolve(raw_vec: Val, i: Val, nb: Val, lbl_map: Val, jtbl_map: Val
     }
 }
 
-/// Mark every target in succs as having at least one incoming CFG edge.
-// local
-fn xa_acr_cfg_mark_succs(succs: Val, has_in: Val) -> Val {
-    if succs.is_none() {
-        has_in
-    } else {
-        xa_acr_cfg_mark_succs(tail(succs), xa_sb_put(head(succs), true, has_in))
-    }
-}
-
 /// Build set of blocks with at least one incoming edge (including fallthrough from poll blocks).
 // local
 fn xa_acr_cfg_collect_indeg(raw_vec: Val, succs_v: Val, i: Val, nb: Val, has_in: Val) -> Val {
@@ -2605,7 +2556,7 @@ fn xa_acr_cfg_collect_indeg(raw_vec: Val, succs_v: Val, i: Val, nb: Val, has_in:
     } else {
         let rb = al_at(raw_vec, i);
         let poll_p = nth(2, rb);
-        let has1 = xa_acr_cfg_mark_succs(al_at(succs_v, i), has_in);
+        let has1 = xa_air_l_rcc_name_set(al_at(succs_v, i), has_in);
         let has2 = if (al_truthy(&(poll_p)) && (al_wrap((i + 1)) < nb)) {
             xa_sb_put(al_wrap((i + 1)), true, has1)
         } else {
@@ -2637,19 +2588,6 @@ fn xa_acr_cfg_lbls_global_p(lbls: Val, apfx: Val, dpfx: Val) -> Val {
     }
 }
 
-/// Add every string operand of one instruction to refs. A string always names a label; a number in a non-label
-/// op is a register or an immediate that the encoder never resolves as a label.
-// local
-fn xa_acr_cfg_add_str_operands(ops: Val, refs: Val) -> Val {
-    if ops.is_none() {
-        refs
-    } else if stringp(head(ops)) {
-        xa_acr_cfg_add_str_operands(tail(ops), xa_sb_put(head(ops), true, refs))
-    } else {
-        xa_acr_cfg_add_str_operands(tail(ops), refs)
-    }
-}
-
 /// Collect address-taken labels over every instruction, dead blocks included: the label operand of each non-branch
 /// label op (call 9, lea/load/store-rip 15-17, quad-label 47) plus any string operand of other non-label ops. A
 /// catch frame's handler lea makes its landing pad enterable by runtime unwind. Branch targets (ops 5-8) are CFG
@@ -2668,20 +2606,8 @@ fn xa_acr_cfg_addr_refs(xs: Val, refs: Val) -> Val {
         } else if ((op == 9) || (op == 17) || (op == 47)) {
             xa_acr_cfg_addr_refs(tail(xs), xa_sb_put(nth(1, ins), true, refs))
         } else {
-            xa_acr_cfg_addr_refs(tail(xs), xa_acr_cfg_add_str_operands(tail(ins), refs))
+            xa_acr_cfg_addr_refs(tail(xs), xa_air_lean_str_ops(tail(ins), refs))
         }
-    }
-}
-
-/// True iff any label in lbls is in the address-taken label set refs.
-// local
-fn xa_acr_cfg_lbls_in_refs_p(lbls: Val, refs: Val) -> Val {
-    if lbls.is_none() {
-        None
-    } else if al_truthy(&(xa_sb_has_p(head(lbls), refs))) {
-        true
-    } else {
-        xa_acr_cfg_lbls_in_refs_p(tail(lbls), refs)
     }
 }
 
@@ -2697,7 +2623,7 @@ fn xa_acr_cfg_collect_roots(raw_vec: Val, i: Val, nb: Val, refs: Val, apfx: Val,
         let lbls = nth(6, al_at(raw_vec, i));
         if ((i == 0) ||
             al_truthy(&(xa_acr_cfg_lbls_global_p(lbls, apfx, dpfx))) ||
-            al_truthy(&(xa_acr_cfg_lbls_in_refs_p(lbls, refs)))) {
+            al_truthy(&(xa_air_h2l_fp_any_in_p(lbls, refs)))) {
             xa_acr_cfg_collect_roots(raw_vec, al_wrap((i + 1)), nb, refs, apfx, dpfx, cons(i, acc))
         } else {
             xa_acr_cfg_collect_roots(raw_vec, al_wrap((i + 1)), nb, refs, apfx, dpfx, acc)

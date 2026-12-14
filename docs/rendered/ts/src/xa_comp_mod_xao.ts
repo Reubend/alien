@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 172 fns, 0 structs | 19 effectful]
+// [Alien pure view (ts) | 169 fns, 0 structs | 19 effectful]
 // effects: sys-exec=1
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -1085,21 +1085,12 @@ export function xaXao6TagOff29(rps: unknown, acc: unknown): unknown {
   }
 }
 
-/** Strip the temporary 29-bit sort-key wrapper after sorting AArch64 relocations. */
-export function xaXao6UntagRelPairs(tagged: unknown, acc: unknown): unknown {
-  if ((tagged === null)) {
-    return reverse(acc);
-  } else {
-    return xaXao6UntagRelPairs(tail(tagged), cons(tail(head(tagged)), acc));
-  }
-}
-
 /** Sort AArch64 relocations by their 29-bit byte offset and pack them into `XAO7` binary format. */
 export function xaXao6PackRelPairsA64(rps: unknown): unknown {
   if ((rps === null)) {
     return "";
   } else {
-    return xaXao6PackRelPairsLoop(xaXao6UntagRelPairs(xaXao6SortByCarFx(xaXao6TagOff29(rps, null)), null), null);
+    return xaXao6PackRelPairsLoop(xaAirOptParStripIdx(xaXao6SortByCarFx(xaXao6TagOff29(rps, null)), null), null);
   }
 }
 
@@ -1250,16 +1241,6 @@ export function xaXao6GlobFlagP(mod: unknown, key: unknown): unknown {
   return (al_bool((!(hit === null))) && al_equal(tail(hit), 1n));
 }
 
-/** Build a lookup map from every `.cdata` label to its local byte offset for compact `XAO7` `btbl` packing. */
-export function xaXao7BuildCdataMap(defs: unknown, mp: unknown): unknown {
-  if ((defs === null)) {
-    return mp;
-  } else {
-    const d = head(defs);
-    return xaXao7BuildCdataMap(tail(defs), mapPut(mp, head(d), tail(d)));
-  }
-}
-
 /** Pack one `BTBL` symbol field as a direct `.cdata` offset when local (rejecting out-of-bounds local defs), else as an external symbol name. */
 export function xaXao7PackBtblField(sym_2: unknown, cmap: unknown, clen: unknown, need: unknown, acc: unknown): unknown {
   const off = (cmap.get(sym_2) ?? null);
@@ -1351,7 +1332,7 @@ export function xaXao7Format(objid: unknown, initsym: unknown, isRt: unknown, tr
   const srev2 = nth(2n, ir2);
   const rsBin = ((srev2 === null) ? "" : xaXao6PackSymsLoop(reverse(srev2), null));
   const exBin = ((expnames === null) ? "" : xaXao6PackExportsLoop(expnames, mod, lm4, xcloMap, null));
-  const cmap = xaXao7BuildCdataMap(cdefs, new Map());
+  const cmap = xaO2FwdAlistToMap(cdefs, new Map());
   const btAcc0 = xaXao7PackBtblFuns(xaCmodXcmfunord(mod), mod, cmap, al_len(cb), null);
   const btAcc1 = xaXao7PackBtblLams(xaCmodXcmdata(mod), mod, cmap, al_len(cb), btAcc0);
   const btBin = ((btAcc1 === null) ? "" : bytesConcat(reverse(btAcc1)));
@@ -1582,11 +1563,13 @@ export function xaXaoEtaEval(expr: unknown, shad: unknown, funs: unknown, globs:
       if ((al_equal(hn, "quote") || al_equal(hn, "__xa_vec_lit"))) {
         return xaXaoEtaCont(expr, funs, globs, stypes, kstk);
       } else if ((al_equal(hn, "let") || al_equal(hn, "par-let"))) {
-        if (((pairp(args) === null) || (pairp(tail(args)) === null) || (xaProperListP(head(args)) === null))) {
+        if (((pairp(args) === null) ||
+          (pairp(tail(args)) === null) ||
+          (xaAsmProperListP(head(args)) === null))) {
           return xaXaoEtaCont(expr, funs, globs, stypes, kstk);
         } else {
           const bnds = head(args);
-          const bnames = xaO2LetBndNames(bnds, null);
+          const bnames = xaCapLetNames(bnds, null);
           const nshad = xaSymSetAddList(bnames, shad);
           if ((bnds === null)) {
             return xaXaoEtaEval(head(tail(args)), nshad, funs, globs, stypes, cons([2n, hd, null, nshad, null, tail(tail(args))], kstk));
@@ -1600,7 +1583,9 @@ export function xaXaoEtaEval(expr: unknown, shad: unknown, funs: unknown, globs:
           }
         }
       } else if (al_equal(hn, "let*")) {
-        if (((pairp(args) === null) || (pairp(tail(args)) === null) || (xaProperListP(head(args)) === null))) {
+        if (((pairp(args) === null) ||
+          (pairp(tail(args)) === null) ||
+          (xaAsmProperListP(head(args)) === null))) {
           return xaXaoEtaCont(expr, funs, globs, stypes, kstk);
         } else {
           const bnds = head(args);
@@ -1620,7 +1605,7 @@ export function xaXaoEtaEval(expr: unknown, shad: unknown, funs: unknown, globs:
           return xaXaoEtaCont(expr, funs, globs, stypes, kstk);
         } else {
           const bvars = head(args);
-          const bnames = (al_truthy(xaProperListP(bvars)) ? xaXaoMvBndNames(bvars, null) : null);
+          const bnames = (al_truthy(xaAsmProperListP(bvars)) ? xaXaoMvBndNames(bvars, null) : null);
           const nshad = xaSymSetAddList(bnames, shad);
           return xaXaoEtaEval(nth(1n, args), shad, funs, globs, stypes, cons([3n, hd, bvars, nshad, tail(tail(args))], kstk));
         }
@@ -1706,7 +1691,7 @@ export function xaXaoEtaCondStart(cls: unknown, shad: unknown, done: unknown, fu
     return xaXaoEtaCont(cons(sym("cond"), reverse(done)), funs, globs, stypes, kstk);
   } else {
     const cl = head(cls);
-    if ((pairp(cl) && al_truthy(xaProperListP(cl)))) {
+    if ((pairp(cl) && al_truthy(xaAsmProperListP(cl)))) {
       return xaXaoEtaEval(head(cl), shad, funs, globs, stypes, cons([5n, shad, done, tail(cls), null, tail(cl)], kstk));
     } else {
       return xaXaoEtaCondStart(tail(cls), shad, cons(cl, done), funs, globs, stypes, kstk);
@@ -1752,7 +1737,7 @@ export function xaXaoEtaCont(val: unknown, funs: unknown, globs: unknown, stypes
       const isstar = nth(8n, fr);
       const evalshad = (
         al_truthy(isstar)
-          ? xaSymSetAddList(xaO2LetBndNames([[nth(3n, fr), null]], null), nth(5n, fr))
+          ? xaSymSetAddList(xaCapLetNames([[nth(3n, fr), null]], null), nth(5n, fr))
           : nth(5n, fr)
       );
       const nshad = (al_truthy(isstar) ? evalshad : nth(6n, fr));
@@ -2055,7 +2040,7 @@ export function xaXaoT21RecHeadP(hs: unknown): unknown {
 
 /** Returns the compound length AST of a direct length-indexed vector type, or nil when atomic or not a vector type. */
 export function xaXaoT21DirectVlinLen(ty: unknown): unknown {
-  if ((pairp(ty) && al_truthy(xaProperListP(ty)) && symbolp(head(ty)) && (!(head(ty) === null)))) {
+  if ((pairp(ty) && al_truthy(xaAsmProperListP(ty)) && symbolp(head(ty)) && (!(head(ty) === null)))) {
     const hs = stringDowncase(al_str(head(ty)));
     if ((al_truthy(xaXaoT21VecHeadP(hs)) && al_equal(xaListLen(ty), 3n) && pairp(nth(2n, ty)))) {
       return nth(2n, ty);
@@ -2094,7 +2079,7 @@ export function xaXaoT21DynPush(items: unknown, stk: unknown): unknown {
   if ((pairp(items) === null)) {
     return stk;
   } else if ((pairp(head(items)) &&
-    al_truthy(xaProperListP(head(items))) &&
+    al_truthy(xaAsmProperListP(head(items))) &&
     al_equal(xaListLen(head(items)), 3n) &&
     symbolp(head(head(items))) &&
     al_equal(al_str(head(head(items))), "="))) {
@@ -2128,7 +2113,7 @@ export function xaXaoT21TypesChk(stk: unknown, found: unknown): unknown {
     const rem = tail(stk);
     if (stringp(x)) {
       return xaXaoT21TypesChk(rem, (al_truthy(found) ? found : xaXaoT21DescStrP(x)));
-    } else if (((pairp(x) ? xaProperListP(x) : null) === null)) {
+    } else if (((pairp(x) ? xaAsmProperListP(x) : null) === null)) {
       return xaXaoT21TypesChk(rem, found);
     } else if (((symbolp(head(x)) && al_bool((!(head(x) === null)))) === null)) {
       return xaXaoT21TypesChk(xaAppendFast(x, rem), found);
@@ -2154,7 +2139,7 @@ export function xaXaoT21TypesChk(stk: unknown, found: unknown): unknown {
         return xaXaoT21TypesChk(xaXaoT21RecFieldsPush(tail(x), rem), found);
       } else if ((al_equal(hs, "fn") && pairp(tail(x)) && pairp(tail(tail(x))))) {
         const rem1 = cons(nth(2n, x), rem);
-        return xaXaoT21TypesChk((al_truthy(xaProperListP(nth(1n, x))) ? xaAppendFast(nth(1n, x), rem1) : rem1), found);
+        return xaXaoT21TypesChk((al_truthy(xaAsmProperListP(nth(1n, x))) ? xaAppendFast(nth(1n, x), rem1) : rem1), found);
       } else if ((al_equal(hs, "dyn") && pairp(tail(x)) && pairp(nth(1n, x)))) {
         return xaXaoT21TypesChk(xaXaoT21DynPush(tail(nth(1n, x)), rem), found);
       } else {
@@ -2728,7 +2713,7 @@ export function xaCompileXaoA64CoreFmt(forms0: unknown, objid: unknown, extalist
   const mres0 = (al_truthy(o2) ? xaO2MresBuild(xaCmodXcmfunord(mod1f), xaCmodXcmfuns(mod1f), null) : null);
   const mod1ty0 = (al_truthy(o2) ? xaAirPrepCmodCanonTail(mod1f, mres0, true) : xaInferTypesMod(mod1f));
   const mod1ty = xaXaoEtaWrapEffpolyMod(mod1ty0);
-  const localSet = xaBuildNameSet(xaCmodXcmfunord(mod1ty), null);
+  const localSet = xaAirLRccNameSet(xaCmodXcmfunord(mod1ty), null);
   const extalist1 = xaXaoGenRefExterns(genRefs, localSet, extalist);
   const aliasMetas = xaAppendFast(ifm, xaTaOwnMetas(mforms, ifm));
   const mvRetMap = xaXaoA64MvRetMap(xaTgxExtItems(ifitems), aliasMetas, new Map());
@@ -2740,7 +2725,7 @@ export function xaCompileXaoA64CoreFmt(forms0: unknown, objid: unknown, extalist
   const modData = xaAirModData(hmod);
   const fnLblMapLoc = xaAirBuildFnLblMap(mod1ty, topFn);
   const fnLblMap0 = xaXaoA64OverlayMap(mapKeys(fnLblMapLoc), fnLblMapLoc, fnLblMapExt);
-  const dataMap = xaBeA64BuildDataMapLoop(modData, new Map());
+  const dataMap = xaBeX64BuildDataMapLoop(modData, new Map());
   const lmod = xaAirOptCompileHmod(null, hmod);
   const verifyIr = xaCliVerifyIrP();
   const _verify = (
@@ -2776,7 +2761,7 @@ export function xaCompileXaoA64CoreFmt(forms0: unknown, objid: unknown, extalist
       initIr,
       xaRevPrepend(
         hookIr,
-        xaBeA64FlattenIrs(tIrs, cons([sym("lbl"), btEndLbl], xaBeA64FlattenIrs(uIrs, null)))
+        xaAirRtPalConcatRev(tIrs, cons([sym("lbl"), btEndLbl], xaAirRtPalConcatRev(uIrs, null)))
       )
     )
   );
@@ -2833,7 +2818,7 @@ export function xaCompileRtXaoA64Fmt(xao7P: unknown): unknown {
   const rtPl = (al_truthy(xaAirErrP(rtRes)) ? (() => { throw new Error(tail(rtRes)); })() : tail(rtRes));
   const rtIrs = nth(0n, rtPl);
   const cmod1 = xaBeA64CmodResetCode(nth(1n, rtPl));
-  const rtCode = reverse(xaBeA64FlattenIrs(rtIrs, xaRevPrepend(xaBeA64TrampolineIr(), null)));
+  const rtCode = reverse(xaAirRtPalConcatRev(rtIrs, xaRevPrepend(xaBeA64TrampolineIr(), null)));
   const bcloRefs = mapKeys(xaAirRtBcloTable());
   const extraC = xaBeA64X86dataToA64Loop(
     reverse(
@@ -3132,16 +3117,6 @@ export function xaModcacheWrite(mcDir: unknown, path: unknown, key: unknown, pay
   }
 }
 
-/** Scan a vector's elements onto the explicit non-finite `f64` check worklist. */
-// local
-function xaMcPushVec(v: unknown, i: unknown, n: unknown, stk: unknown): unknown {
-  if ((i >= n)) {
-    return stk;
-  } else {
-    return xaMcPushVec(v, al_wrap((i + 1n)), n, cons(al_vec_ref(v, i), stk));
-  }
-}
-
 /** Return true if `stk` contains any non-finite `f64` (`+Inf`, `-Inf`, `NaN`) that `xa-std-format-sexp` cannot round-trip. */
 // local
 function xaMcNonfiniteF64P(stk: unknown): unknown {
@@ -3159,7 +3134,7 @@ function xaMcNonfiniteF64P(stk: unknown): unknown {
     } else if (pairp(x)) {
       return xaMcNonfiniteF64P(cons(head(x), cons(tail(x), rem)));
     } else if (vecp(x)) {
-      return xaMcNonfiniteF64P(xaMcPushVec(x, 0n, al_len(x), rem));
+      return xaMcNonfiniteF64P(xaAirLSmallVecPush(x, 0n, al_len(x), rem));
     } else {
       return xaMcNonfiniteF64P(rem);
     }

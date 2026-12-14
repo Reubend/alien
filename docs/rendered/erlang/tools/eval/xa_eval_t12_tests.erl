@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 26 fns, 0 structs | 26 effectful]
+% [Alien pure view (erlang) | 28 fns, 0 structs | 26 effectful]
 -module(alien_mod).
 -export([xae_test_t12/0, xae_test_t12_sing/0, xae_test_t12_sing_pos/0, xae_test_t12_case/0, xae_test_t12_case_bad/0, xae_test_t12_len/0, xae_test_t12_len_bad/0, xae_test_t12_refine/0, xae_test_t12_refine_bad/0, xae_test_t12_fields/0, xae_test_t12_vecset/0, xae_test_t12_binder/0, xae_test_t12_static/0, xae_test_t12_static_bad/0, xae_test_t12_r63/0, xae_test_t12_r65/0, xae_test_t12_r65_decl/0, xae_test_t12_r67/0, xae_test_t12_r67_mod/0, xae_test_t12_r69/0, xae_test_t12_r71/0, xae_test_t12_r71_mod/0, xae_test_t12_r73/0, xae_test_t12_r73_mod/0, xae_test_t12_r74/0, xae_test_t12_t21pc/0]).
 
@@ -2479,15 +2479,75 @@ xae_test_t12_t21pc() ->
                                                                                                                                                                         true ->
                                                                                                                                                                             case al_truthy(xae_t12s_subset_p(["a", "c"], ["c", "b", "a"])) of
                                                                                                                                                                                 true ->
-                                                                                                                                                                                    ((not al_truthy(xae_t12s_subset_p(["a", "d"], ["c", "b", "a"]))) andalso
-                                                                                                                                                                                        (xae_t12_missing(["a", "b", "c"], ["b"], nil) =:= ["a", "c"]) andalso
-                                                                                                                                                                                        (xae_pt_dedup(["str", 1, "str", "bool", 1], nil) =:= ["str", 1, "bool"]) andalso
-                                                                                                                                                                                        (xae_xat_unsanitize_loop(
-                                                                                                                                                                                            xae_xat_sanitize("m/foo-bar_z"),
-                                                                                                                                                                                            0,
-                                                                                                                                                                                            al_len(xae_xat_sanitize("m/foo-bar_z")),
-                                                                                                                                                                                            ""
-                                                                                                                                                                                        ) =:= "m/foo-bar_z"));
+                                                                                                                                                                                    case (not al_truthy(xae_t12s_subset_p(["a", "d"], ["c", "b", "a"]))) of
+                                                                                                                                                                                        true ->
+                                                                                                                                                                                            case (xae_t12_missing(["a", "b", "c"], ["b"], nil) =:= ["a", "c"]) of
+                                                                                                                                                                                                true ->
+                                                                                                                                                                                                    case (xae_pt_dedup(["str", 1, "str", "bool", 1], nil) =:= ["str", 1, "bool"]) of
+                                                                                                                                                                                                        true ->
+                                                                                                                                                                                                            case (xae_xat_unsanitize_loop(
+                                                                                                                                                                                                                xae_xat_sanitize("m/foo-bar_z"),
+                                                                                                                                                                                                                0,
+                                                                                                                                                                                                                al_len(xae_xat_sanitize("m/foo-bar_z")),
+                                                                                                                                                                                                                ""
+                                                                                                                                                                                                            ) =:= "m/foo-bar_z") of
+                                                                                                                                                                                                                true ->
+                                                                                                                                                                                                                    begin
+                                                                                                                                                                                                                        V600 = xae_t12_nest_ty("(vec ", 600, "i64", ")"),
+                                                                                                                                                                                                                        L600 = xae_t12_nest_ty("(list ", 600, "i64", ")"),
+                                                                                                                                                                                                                        P600 = xae_t12_nest_ty("(pvec ", 600, "i64", ")"),
+                                                                                                                                                                                                                        Pr600 = xae_t12_nest_ty("(pair i64 ", 600, "i64", ")"),
+                                                                                                                                                                                                                        case al_truthy(xae_assert_run(
+                                                                                                                                                                                                                            "t12-deep-vec-type-linear",
+                                                                                                                                                                                                                            ("(def f ((x " ++ V600 ++ ")) -> i64 0) (f (vec))"),
+                                                                                                                                                                                                                            0,
+                                                                                                                                                                                                                            xae_make_env()
+                                                                                                                                                                                                                        )) of
+                                                                                                                                                                                                                            true ->
+                                                                                                                                                                                                                                case al_truthy(xae_assert_run(
+                                                                                                                                                                                                                                    "t12-deep-list-type-linear",
+                                                                                                                                                                                                                                    ("(def f ((x " ++ L600 ++ ")) -> i64 0) (f nil)"),
+                                                                                                                                                                                                                                    0,
+                                                                                                                                                                                                                                    xae_make_env()
+                                                                                                                                                                                                                                )) of
+                                                                                                                                                                                                                                    true ->
+                                                                                                                                                                                                                                        case al_truthy(xae_assert_run(
+                                                                                                                                                                                                                                            "t12-deep-pvec-type-linear",
+                                                                                                                                                                                                                                            ("(def f ((x " ++ P600 ++ ")) -> i64 0) (f (pvec-empty))"),
+                                                                                                                                                                                                                                            0,
+                                                                                                                                                                                                                                            xae_make_env()
+                                                                                                                                                                                                                                        )) of
+                                                                                                                                                                                                                                            true ->
+                                                                                                                                                                                                                                                case al_truthy(xae_assert_run(
+                                                                                                                                                                                                                                                    "t12-deep-pair-type-linear",
+                                                                                                                                                                                                                                                    ("(def f ((x " ++ Pr600 ++ ")) -> i64 0) (f (cons 1 2))"),
+                                                                                                                                                                                                                                                    0,
+                                                                                                                                                                                                                                                    xae_make_env()
+                                                                                                                                                                                                                                                )) of
+                                                                                                                                                                                                                                                    true ->
+                                                                                                                                                                                                                                                        xae_assert_err_msg(
+                                                                                                                                                                                                                                                            "t12-lazy-vec-disp-err",
+                                                                                                                                                                                                                                                            "(def g ((x (vec (vec i64) 2))) -> i64 (len x)) (def f ((y (vec (vec i64)))) -> i64 (g y)) 0",
+                                                                                                                                                                                                                                                            "argument to g expected (vec (vec i64) 2), got (vec (vec i64))",
+                                                                                                                                                                                                                                                            xae_make_env()
+                                                                                                                                                                                                                                                        );
+                                                                                                                                                                                                                                                    false -> nil
+                                                                                                                                                                                                                                                end;
+                                                                                                                                                                                                                                            false -> nil
+                                                                                                                                                                                                                                        end;
+                                                                                                                                                                                                                                    false -> nil
+                                                                                                                                                                                                                                end;
+                                                                                                                                                                                                                            false -> nil
+                                                                                                                                                                                                                        end
+                                                                                                                                                                                                                    end;
+                                                                                                                                                                                                                false -> nil
+                                                                                                                                                                                                            end;
+                                                                                                                                                                                                        false -> nil
+                                                                                                                                                                                                    end;
+                                                                                                                                                                                                false -> nil
+                                                                                                                                                                                            end;
+                                                                                                                                                                                        false -> nil
+                                                                                                                                                                                    end;
                                                                                                                                                                                 false -> nil
                                                                                                                                                                             end;
                                                                                                                                                                         false -> nil
@@ -2533,11 +2593,29 @@ xae_test_t12_t21pc() ->
         false -> nil
     end.
 
+%% Build a D-deep nested type expression string `pfx...pfx + leaf + sfx...sfx` in O(D) for regression tests.
+% local
+% -spec xae_t12_nest_ty(string(), integer(), string(), string()) -> string().
+xae_t12_nest_ty(Pfx, D, Leaf, Sfx) ->
+    xae_t12_nest_ty_loop(Pfx, D, Leaf, Sfx, nil, nil).
+
+%% Tail-recursive chunk accumulator for `xae-t12-nest-ty`.
+% local
+% -spec xae_t12_nest_ty_loop(string(), integer(), string(), string(), list(string()), list(string())) -> string().
+xae_t12_nest_ty_loop(Pfx, D, Leaf, Sfx, Pfxs, Sfxs) ->
+    case (D =< 0) of
+        true -> bytes_concat(xae_rev_append(Pfxs, al_cons(Leaf, Sfxs)));
+        false -> xae_t12_nest_ty_loop(Pfx, al_wrap((D - 1)), Leaf, Sfx, al_cons(Pfx, Pfxs), al_cons(Sfx, Sfxs))
+    end.
+
 %% Alien semantics helpers
 
 al_truthy(nil) -> false;
 al_truthy(false) -> false;
 al_truthy(_) -> true.
+
+al_wrap(X) when is_integer(X) ->
+    ((X + (1 bsl 60)) band ((1 bsl 61) - 1)) - (1 bsl 60).
 
 al_vec(Xs) -> {al_vec, Xs}.
 
@@ -2546,4 +2624,7 @@ al_len({al_vec, L}) -> length(L);
 al_len(M) when is_map(M) -> map_size(M);
 al_len(L) when is_list(L) -> length(L);
 al_len(B) when is_binary(B) -> byte_size(B).
+
+al_cons(H, nil) -> [H];
+al_cons(H, T) -> [H | T].
 

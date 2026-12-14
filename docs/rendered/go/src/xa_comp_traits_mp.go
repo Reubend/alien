@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 234 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 229 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -252,15 +252,6 @@ func xaTrmpPick(xs any, is any, acc any) any {
 	}
 }
 
-// AVL substitution binding each name of `ns` to the element of `tys` in the same position.
-func xaTrmpZipAvl(ns any, tys any, acc any) any {
-	if ((pairp(ns) == nil) || (pairp(tys) == nil)) {
-		return acc
-	} else {
-		return xaTrmpZipAvl(alTail(ns), alTail(tys), xaAvlPut(alHead(ns), alHead(tys), acc))
-	}
-}
-
 // Joins a list of strings with a separator.
 func xaTrmpJoin(xs any, sep any, acc any) any {
 	if (pairp(xs) == nil) {
@@ -347,7 +338,7 @@ func xaTrmpTraitFormP(f any) any {
 		pairp(hdr),
 		func() any {
 			return alAnd(
-				xaProperListP(hdr),
+				xaAsmProperListP(hdr),
 				func() any {
 					return alAnd(
 						pairp(alTail(hdr)),
@@ -433,7 +424,7 @@ func xaTrmpNonidentLoop(es any, tp any) any {
 func xaTrmpSuperEntry(e any, disp any, low any, tps any, ctx any) any {
 	_sh := func() any {
 		if (pairp(e) &&
-			alTruthy(xaProperListP(e)) &&
+			alTruthy(xaAsmProperListP(e)) &&
 			symbolp(alHead(e)) &&
 			(!(alHead(e) == nil)) &&
 			pairp(alTail(e))) {
@@ -451,7 +442,7 @@ func xaTrmpSuperEntry(e any, disp any, low any, tps any, ctx any) any {
 	targs := alTail(xaTrefStripApp(e))
 	_ar := func() any { if alTruthy(prov) { return true }; return xaTrmpChkArity(sdisp, xaTrmpTrecN(srec), xaListLen(targs)) }()
 	idx := xaTrmpSuperIdxs(targs, tps, sdisp, disp, nil)
-	_cy := func() any { if alTruthy(xaTrEffMemberP(low, xaTrmpSuperNamesClose([]any{slow}, ctx))) { return func() any { panic(alCat("Trait error: supertrait cycle between ", alCat(disp, alCat(" and ", sdisp)))) }() }; return true }()
+	_cy := func() any { if alTruthy(xaAirDualStrMemP(low, xaTrmpSuperNamesClose([]any{slow}, ctx))) { return func() any { panic(alCat("Trait error: supertrait cycle between ", alCat(disp, alCat(" and ", sdisp)))) }() }; return true }()
 	return alCons(slow, idx)
 }
 
@@ -495,22 +486,13 @@ func xaTrmpSncLoop(work any, ctx any, seen any, acc any, n any) any {
 		return xaTrmpSncLoop(
 			xaAppendFast(
 				alTail(work),
-				func() any { if (r == nil) { return nil }; return xaTrmpSmapNames(xaTrmpTrecSmaps(r), nil) }(),
+				func() any { if (r == nil) { return nil }; return xaTrBinderSyms(xaTrmpTrecSmaps(r), nil) }(),
 			),
 			ctx,
 			xaAvlPut(alHead(work), true, seen),
 			alCons(alHead(work), acc),
 			(n + 1),
 		)
-	}
-}
-
-// Supertrait names of a list of index-mapped entries.
-func xaTrmpSmapNames(sm any, acc any) any {
-	if (pairp(sm) == nil) {
-		return reverse(acc)
-	} else {
-		return xaTrmpSmapNames(alTail(sm), alCons(alHead(alHead(sm)), acc))
 	}
 }
 
@@ -569,9 +551,9 @@ func xaTrmpSplitAssocs(xs any, as any, ms any) any {
 func xaTrmpAddTrait(f any, ctx any) any {
 	hdr := nth(1, f)
 	_sh := func() any {
-		if (alTruthy(xaProperListP(f)) &&
+		if (alTruthy(xaAsmProperListP(f)) &&
 			pairp(hdr) &&
-			alTruthy(xaProperListP(hdr)) &&
+			alTruthy(xaAsmProperListP(hdr)) &&
 			symbolp(alHead(hdr)) &&
 			(!(alHead(hdr) == nil))) {
 			return true
@@ -746,7 +728,7 @@ func xaTrmpPimplFormP(f any) any {
 								pairp(nth(2, f)),
 								func() any {
 									return alAnd(
-										xaProperListP(nth(2, f)),
+										xaAsmProperListP(nth(2, f)),
 										func() any {
 											return (symbolp(alHead(nth(2, f))) &&
 												(!(alHead(nth(2, f)) == nil)) &&
@@ -804,7 +786,7 @@ func xaTrmpChkRecTargetsLoop(tys any, ivs any, ctx any) any {
 		return true
 	} else if (alTruthy(xaRecTypeP(alHead(tys))) ||
 		(((symbolp(alHead(tys)) && (!(alHead(tys) == nil))) ||
-				(pairp(alHead(tys)) && alTruthy(xaProperListP(alHead(tys))) && symbolp(alHead(alHead(tys))))) &&
+				(pairp(alHead(tys)) && alTruthy(xaAsmProperListP(alHead(tys))) && symbolp(alHead(alHead(tys))))) &&
 			alTruthy(xaRecTypeP(xaTrExpTy(alHead(tys), ivs, ctx))))) {
 		panic("Impl error: a structural record type cannot be an impl target; wrap it in a struct")
 	} else {
@@ -847,7 +829,7 @@ func xaTrmpParsePattern(ty any, ivs any, tdisp any, tydisp any, ctx any) any {
 	} else if (alTruthy(nm) && (alTruthy(xaTrPrimTypeP(nm)) || alTruthy(xaSbHasP(alCat("ty:", nm), ctx)))) {
 		return []any{alSym("c"), ty}
 	} else if (pairp(ty) &&
-		alTruthy(xaProperListP(ty)) &&
+		alTruthy(xaAsmProperListP(ty)) &&
 		symbolp(alHead(ty)) &&
 		(!(alHead(ty) == nil)) &&
 		pairp(alTail(ty)) &&
@@ -896,7 +878,7 @@ func xaTrmpPatternVars(pats any, acc any) any {
 	} else if alEq(alHead(alHead(pats)), alSym("v")) {
 		return xaTrmpPatternVars(alTail(pats), alCons(nth(1, alHead(pats)), acc))
 	} else if alEq(alHead(alHead(pats)), alSym("k")) {
-		return xaTrmpPatternVars(alTail(pats), xaTrRevOnto(reverse(alTail(alTail(alHead(pats)))), acc))
+		return xaTrmpPatternVars(alTail(pats), xaObjWasmBs(reverse(alTail(alTail(alHead(pats)))), acc))
 	} else {
 		return xaTrmpPatternVars(alTail(pats), acc)
 	}
@@ -1009,20 +991,11 @@ func xaTrmpNoteIp(tlow any, pats any, tydisp any, ctx any) any {
 	return xaAvlPut(alCat("ip:", tlow), alCons(alCons(pats, tydisp), xaTrmpIpOf(tlow, ctx)), ctx)
 }
 
-// Names of an impl's `((name trait ...) ...)` variable declarations.
-func xaTrmpCars(xs any, acc any) any {
-	if (pairp(xs) == nil) {
-		return reverse(acc)
-	} else {
-		return xaTrmpCars(alTail(xs), alCons(alHead(alHead(xs)), acc))
-	}
-}
-
 // Substitution an impl of a Wave-T15 trait instantiates the trait's signatures with: every trait parameter
 // bound to its target type, plus the `" ?norm"` entry through which `xa-trmp-subst-mode` normalizes the
 // projections the substitution exposes (this impl's own bindings first, then every registered impl).
 func xaTrmpImplEnv(tps any, targets any, tlow any, pats any, binds any, ctx any) any {
-	return xaAvlPut(" ?norm", []any{ctx, tlow, pats, binds}, xaTrmpZipAvl(tps, targets, nil))
+	return xaAvlPut(" ?norm", []any{ctx, tlow, pats, binds}, xaTrBindTyArgs(tps, targets, nil))
 }
 
 // Validates and lowers one impl of a Wave-T15 trait, concrete `(impl (T A B) ...)` or parameterized
@@ -1031,9 +1004,9 @@ func xaTrmpLowerImpl(f any, ctx any) any {
 	pimpl := xaTrmpPimplFormP(f)
 	hdr := xaTrmpImplHdr(f)
 	_sh := func() any {
-		if (alTruthy(xaProperListP(f)) &&
+		if (alTruthy(xaAsmProperListP(f)) &&
 			pairp(hdr) &&
-			alTruthy(xaProperListP(hdr)) &&
+			alTruthy(xaAsmProperListP(hdr)) &&
 			symbolp(alHead(hdr)) &&
 			(!(alHead(hdr) == nil)) &&
 			pairp(alTail(hdr))) {
@@ -1052,7 +1025,7 @@ func xaTrmpLowerImpl(f any, ctx any) any {
 	ivars0 := func() any { if alTruthy(pimpl) { return xaTrPimplTps(alHead(psplit), tdisp, nil, nil) }; return nil }()
 	_ct := xaTrChkPimplTps(ivars0, tdisp, ctx)
 	_cs := xaTrefChkShorthand(ivars0, alCat("impl of trait ", tdisp), ctx)
-	ivs := xaTrmpCars(ivars0, nil)
+	ivs := xaTrBinderSyms(ivars0, nil)
 	tydisp := func() any { if (alTail(targets) == nil) { return xaTrTyShow(alHead(targets)) }; return xaTrmpTupleShow(targets) }()
 	ie := xaTrefImplEff(f, trec, tdisp, tydisp, pimpl, nth(1, psplit), nth(2, psplit), ctx)
 	ivars := xaTrefMergeIvars(ivars0, nth(3, ie), nil)
@@ -1331,7 +1304,7 @@ func xaTrmpEntailTy(need any, ty any, cps any, ctx any) any {
 	nm := func() any { if (symbolp(ty) && (!(ty == nil))) { return stringDowncase(alStr(ty)) }; return nil }()
 	if (ty == nil) {
 		return nil
-	} else if (alTruthy(nm) && alTruthy(xaTrCpAssoc(nm, cps))) {
+	} else if (alTruthy(nm) && alTruthy(xaUpdAssocGet(nm, cps))) {
 		return xaTrEntailOne(need, ty, cps, ctx)
 	} else if alTruthy(xaTrmpMentionsCpsP(ty, cps)) {
 		return nil
@@ -1437,10 +1410,10 @@ func xaTrmpPatsMatch(pats any, tys any, env any) any {
 					return alSym("fail")
 				}
 			} else if (pairp(ty) &&
-				alTruthy(xaProperListP(ty)) &&
+				alTruthy(xaAsmProperListP(ty)) &&
 				alEqual(xaTrTyHead(ty), nth(1, p)) &&
 				alEqual(xaListLen(alTail(ty)), xaListLen(alTail(alTail(p))))) {
-				return xaTrmpZipAvl(alTail(alTail(p)), alTail(ty), env)
+				return xaTrBindTyArgs(alTail(alTail(p)), alTail(ty), env)
 			} else {
 				return alSym("fail")
 			}
@@ -1571,7 +1544,7 @@ func xaTrmpWantCtor(hn0 any, n any, w0 any, ctx any) any {
 		}
 	} else if alTruthy(xaStrIn(hn, "list", "vec")) {
 		if alTruthy(xaStrIn(wh, "list", "vec", "pvec")) {
-			return xaTrmpRepeat(alHead(wa), n, nil)
+			return xaAirRtW1dRepRev(alHead(wa), n, nil)
 		} else if alEqual(wh, "tuple") {
 			return wa
 		} else {
@@ -1600,15 +1573,6 @@ func xaTrmpWantCtor(hn0 any, n any, w0 any, ctx any) any {
 	}
 }
 
-// `n` copies of one expected type.
-func xaTrmpRepeat(x any, n any, acc any) any {
-	if (n <= 0) {
-		return acc
-	} else {
-		return xaTrmpRepeat(x, (n - 1), alCons(x, acc))
-	}
-}
-
 // Expected types of a `(map k v ...)` literal's arguments: nothing for each key, `v` for each value.
 func xaTrmpMapWants(v any, n any, i any, acc any) any {
 	if (i >= n) {
@@ -1631,7 +1595,7 @@ func xaTrmpWantFields(hn any, w any, ctx any) any {
 		return nil
 	} else {
 		tvs := alHead(alTail(alTail(h)))
-		env := xaTrmpZipAvl(tvs, func() any { if pairp(w) { return alTail(w) }; return nil }(), nil)
+		env := xaTrBindTyArgs(tvs, func() any { if pairp(w) { return alTail(w) }; return nil }(), nil)
 		return xaTrmpWantHygList(alTail(alTail(alTail(h))), env, xaStrListToAvl(tvs, nil), nil)
 	}
 }
@@ -1909,15 +1873,15 @@ func xaTrmpMatchLoop(stk any, tpset any, env any, ctx any) any {
 			if alEq(prs, alSym("fail")) {
 				return alSym("fail")
 			} else {
-				return xaTrmpMatchLoop(xaTrRevOnto(prs, rem), tpset, env, ctx)
+				return xaTrmpMatchLoop(xaObjWasmBs(prs, rem), tpset, env, ctx)
 			}
 		} else if (pairp(pat) &&
 			pairp(ty) &&
-			alTruthy(xaProperListP(pat)) &&
-			alTruthy(xaProperListP(ty)) &&
+			alTruthy(xaAsmProperListP(pat)) &&
+			alTruthy(xaAsmProperListP(ty)) &&
 			alEqual(xaTrTyHead(pat), xaTrTyHead(ty)) &&
 			alEqual(xaListLen(pat), xaListLen(ty))) {
-			return xaTrmpMatchLoop(xaTrmpZipPairs(alTail(pat), alTail(ty), rem), tpset, env, ctx)
+			return xaTrmpMatchLoop(xaNtGrefZip(alTail(pat), alTail(ty), rem), tpset, env, ctx)
 		} else {
 			return alSym("fail")
 		}
@@ -1950,15 +1914,6 @@ func xaTrmpMatchSym(pat any, ty any, rem any, tpset any, env any, ctx any) any {
 	}
 }
 
-// Pushes the position-wise `(pattern . type)` pairs of two argument lists onto the stack.
-func xaTrmpZipPairs(ps any, ts any, rem any) any {
-	if ((pairp(ps) == nil) || (pairp(ts) == nil)) {
-		return rem
-	} else {
-		return xaTrmpZipPairs(alTail(ps), alTail(ts), alCons(alCons(alHead(ps), alHead(ts)), rem))
-	}
-}
-
 // Structural records are order-insensitive: the `(pattern-field-type . field-type)` pairs of two record types
 // aligned by key label. With `strict` (the checked matcher) it is `'fail` on a different head, a required pattern
 // field the type lacks, or a closed pattern the type has extra fields for; otherwise only shared labels pair.
@@ -1982,7 +1937,7 @@ func xaTrmpRecPairsLoop(pfs any, tfs any, strict any, n any, acc any) any {
 	if (pfs == nil) {
 		return alCons(n, reverse(acc))
 	} else {
-		f := xaRecFieldOf(tfs, alHead(alHead(pfs)))
+		f := xaAirOptBwHeadGroup(tfs, alHead(alHead(pfs)))
 		if (!(f == nil)) {
 			return xaTrmpRecPairsLoop(
 				alTail(pfs),
@@ -2058,7 +2013,7 @@ func xaTrmpScopeResolve(tlow any, ttps any, env any, tps any) any {
 	} else {
 		hits := xaTrmpScopeHits(tlow, ttps, env, alTail(h), nil)
 		if (pairp(hits) && (alTail(hits) == nil)) {
-			return xaTrmpZipAvl(ttps, alTail(alHead(hits)), env)
+			return xaTrBindTyArgs(ttps, alTail(alHead(hits)), env)
 		} else {
 			return env
 		}
@@ -2225,7 +2180,7 @@ func xaTrmpEntailedP1(tlow any, tys any, tps any, ctx any, d any) any {
 // the type's constructor (`p:`), or a matching Wave-T15 parameterized impl, exists AND each of its element
 // constraints is entailed in turn at the type arguments it binds.
 func xaTrmpEntailUnary(tlow any, ty any, tps any, ctx any, d any) any {
-	head := func() any { if (pairp(ty) && alTruthy(xaProperListP(ty))) { return xaTrTyHead(ty) }; return nil }()
+	head := func() any { if (pairp(ty) && alTruthy(xaAsmProperListP(ty))) { return xaTrTyHead(ty) }; return nil }()
 	pr := func() any { if (head == nil) { return nil }; return xaAvlGet(alCat("p:", xaTrK2(tlow, head)), ctx) }()
 	pm := func() any { if (pr == nil) { return xaTrmpMatchPimpl([]any{ty}, xaTrmpPpOf(tlow, ctx)) }; return nil }()
 	if (!(pr == nil)) {
@@ -2234,7 +2189,7 @@ func xaTrmpEntailUnary(tlow any, ty any, tps any, ctx any, d any) any {
 			func() any {
 				return xaTrmpEntailTcps(
 					nth(0, alTail(pr)),
-					xaTrmpZipAvl(nth(1, alTail(pr)), alTail(ty), nil),
+					xaTrBindTyArgs(nth(1, alTail(pr)), alTail(ty), nil),
 					tps,
 					ctx,
 					d,
@@ -2539,7 +2494,7 @@ func xaTrmpWhereCons(cs any, fname any, alltp any, ctx any, un any, mu any, eqs 
 	} else {
 		c := alHead(cs)
 		if alTruthy(xaTrmpEqConP(c)) {
-			if (alTruthy(xaProperListP(c)) &&
+			if (alTruthy(xaAsmProperListP(c)) &&
 				alEqual(xaListLen(c), 3) &&
 				alTruthy(xaTratProjP(nth(1, c), ctx))) {
 				return xaTrmpWhereCons(
@@ -2558,7 +2513,7 @@ func xaTrmpWhereCons(cs any, fname any, alltp any, ctx any, un any, mu any, eqs 
 			pairp(c),
 			func() any {
 				return alAnd(
-					xaProperListP(c),
+					xaAsmProperListP(c),
 					func() any {
 						return (symbolp(alHead(c)) && (!(alHead(c) == nil)) && pairp(alTail(c)))
 					},
@@ -2637,7 +2592,7 @@ func xaTrmpMergeCps(alltp any, cps0 any, un any, mvars any, acc any) any {
 		return reverse(acc)
 	} else {
 		v := alHead(alltp)
-		h := xaTrCpAssoc(v, cps0)
+		h := xaUpdAssocGet(v, cps0)
 		ts := xaAppendFast(
 			func() any { if (h == nil) { return nil }; return alTail(h) }(),
 			xaTrmpUnTraits(v, un, nil),
@@ -2786,7 +2741,7 @@ func xaTrmpRwIfArgs(args any, env any, tps any, ctx any, st any) any {
 
 // Expected type of a `bind` / `mv-let` producer: `(values T1 ...)` when every binder is typed, else nil.
 func xaTrmpValuesWant(bnds any) any {
-	ts := func() any { if alTruthy(xaProperListP(bnds)) { return xaTrmpPtys(bnds, nil) }; return nil }()
+	ts := func() any { if alTruthy(xaAsmProperListP(bnds)) { return xaTrmpPtys(bnds, nil) }; return nil }()
 	if (pairp(ts) && (xaStrInListP("nil", xaTrmpNilMarks(ts, nil)) == nil)) {
 		return alCons(alSym("values"), ts)
 	} else {
@@ -3354,7 +3309,7 @@ func xaTrmpMeta2Impl(f any, ctx any) any {
 	h := xaTrmpImplHdr(f)
 	tlow := stringDowncase(alStr(alHead(h)))
 	ivars := func() any { if alTruthy(pimpl) { return xaTrmpIfaceIvars(xaTrefPimplTparams(nth(1, f)), nil) }; return nil }()
-	ivs := xaTrmpCars(ivars, nil)
+	ivs := xaTrBinderSyms(ivars, nil)
 	pats := xaTrmpIfacePats(alTail(h), ivs, nil)
 	comp := func() any { if alTruthy(pimpl) { return xaTrmpIfacePcomp(pats, nil) }; return xaTrmpTupleComp(alTail(h), nil) }()
 	body := func() any { if alTruthy(pimpl) { return alTail(alTail(alTail(f))) }; return alTail(alTail(f)) }()
@@ -3476,7 +3431,7 @@ func xaTrmpFindTraitForm(tlow any, fs any) any {
 func xaTrmpInhStubs(f any, h any, tf any) any {
 	tlow := stringDowncase(alStr(alHead(h)))
 	comp := xaTrmpTupleComp(alTail(h), nil)
-	env0 := xaTrmpZipAvl(xaTrLows(xaTrefHdrTypes(alTail(nth(1, tf)), nil), nil), alTail(h), nil)
+	env0 := xaTrBindTyArgs(xaTrLows(xaTrefHdrTypes(alTail(nth(1, tf)), nil), nil), alTail(h), nil)
 	env := xaTrmpBindEnv(
 		xaTrmpIfaceBinds(alHead(xaTrmpSplitAssocs(alTail(alTail(f)), nil, nil)), nil),
 		env0,
@@ -3515,7 +3470,7 @@ func xaTrmpInhStubLoop(ms any, have any, tlow any, comp any, env any, sg any, ac
 		nm := func() any {
 			if (pairp(d) &&
 				symbolp(alHead(d)) &&
-				alTruthy(xaProperListP(d)) &&
+				alTruthy(xaAsmProperListP(d)) &&
 				pairp(alTail(d)) &&
 				pairp(alTail(alTail(d))) &&
 				alTruthy(xaTrmDefHeadP(stringDowncase(alStr(alHead(d)))))) {
@@ -3542,7 +3497,7 @@ func xaTrmpIfaceIvars(ps any, acc any) any {
 		return reverse(acc)
 	} else if (symbolp(alHead(ps)) && (!(alHead(ps) == nil))) {
 		return xaTrmpIfaceIvars(alTail(ps), alCons([]any{stringDowncase(alStr(alHead(ps)))}, acc))
-	} else if (pairp(alHead(ps)) && alTruthy(xaProperListP(alHead(ps))) && symbolp(alHead(alHead(ps)))) {
+	} else if (pairp(alHead(ps)) && alTruthy(xaAsmProperListP(alHead(ps))) && symbolp(alHead(alHead(ps)))) {
 		return xaTrmpIfaceIvars(alTail(ps), alCons(xaTrLows(alHead(ps), nil), acc))
 	} else {
 		return xaTrmpIfaceIvars(alTail(ps), acc)
@@ -3563,7 +3518,7 @@ func xaTrmpIfacePats(tys any, ivs any, acc any) any {
 				if (alTruthy(nm) && alTruthy(xaStrInListP(nm, ivs))) {
 					return alSym(nm)
 				} else if (pairp(ty) && pairp(ivs) && symbolp(alHead(ty))) {
-					return xaTrSyms(xaTrLows(ty, nil), nil)
+					return xaMacStrsToSyms(xaTrLows(ty, nil), nil)
 				} else {
 					return xaTrTyKey(ty)
 				}
@@ -3635,7 +3590,7 @@ func xaTrmpIfaceMethods(ds any, tlow any, comp any, pimpl any, acc any) any {
 func xaTrmpIfaceBinds(es any, acc any) any {
 	if (es == nil) {
 		return reverse(acc)
-	} else if (alTruthy(xaProperListP(alHead(es))) &&
+	} else if (alTruthy(xaAsmProperListP(alHead(es))) &&
 		alEqual(xaListLen(alHead(es)), 3) &&
 		symbolp(nth(1, alHead(es)))) {
 		return xaTrmpIfaceBinds(

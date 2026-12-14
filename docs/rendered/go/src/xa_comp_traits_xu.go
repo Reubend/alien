@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 121 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 114 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -168,15 +168,6 @@ func xaTrxuTdefNameP(nm any) any {
 	return (stringp(nm) && (alLen(nm) > 11) && alEqual(alSub(nm, 0, 11), "__xat_tdef_"))
 }
 
-// Lowercase head of a metadata form, or "" for anything else.
-func xaTrxuHead(m any) any {
-	if (pairp(m) && symbolp(alHead(m)) && (!(alHead(m) == nil))) {
-		return stringDowncase(alStr(alHead(m)))
-	} else {
-		return ""
-	}
-}
-
 // Tests whether a head names a parameterized-impl transport record or its refusal.
 func xaTrxuPimplHeadP(h any) any {
 	return xaStrIn(h, "__xa_pimpl_meta", "__xa_pimpl_none")
@@ -198,11 +189,11 @@ func xaTrxuSeedVfields(f any, tlow any, ctx any) any {
 	tps := xaNthSafe(5, f)
 	if ((pairp(vs) == nil) ||
 		(pairp(raws) == nil) ||
-		(xaProperListP(tps) == nil) ||
+		(xaAsmProperListP(tps) == nil) ||
 		(xaTrxuStrsP(tps) == nil)) {
 		return ctx
 	} else {
-		return xaTrxuNoteVfields(tlow, xaTrxuMetaVdecls(vs, raws, nil), xaTrxuLows(tps, nil), ctx)
+		return xaTrxuNoteVfields(tlow, xaTrxuMetaVdecls(vs, raws, nil), xaTrLowList(tps, nil), ctx)
 	}
 }
 
@@ -223,15 +214,6 @@ func xaTrxuNoteVfields(tlow any, vds any, tvs any, ctx any) any {
 				ctx,
 			),
 		)
-	}
-}
-
-// Lowercased copies of the strings `xs`.
-func xaTrxuLows(xs any, acc any) any {
-	if (xs == nil) {
-		return reverse(acc)
-	} else {
-		return xaTrxuLows(alTail(xs), alCons(stringDowncase(alHead(xs)), acc))
 	}
 }
 
@@ -262,10 +244,10 @@ func xaTrxuMetaVdecls(vs any, raws any, acc any) any {
 													alEqual(alHead(v), alHead(r)),
 													func() any {
 														return alAnd(
-															xaProperListP(xaNthSafe(2, v)),
+															xaAsmProperListP(xaNthSafe(2, v)),
 															func() any {
 																return alAnd(
-																	xaProperListP(alTail(r)),
+																	xaAsmProperListP(alTail(r)),
 																	func() any {
 																		return alEqual(xaListLen(xaNthSafe(2, v)), xaListLen(alTail(r)))
 																	},
@@ -303,7 +285,7 @@ func xaTrxuZipFields(ns any, ts any, acc any) any {
 
 // Tests whether a metadata form is any Wave-T18E transport record.
 func xaTrxuMetaP(m any) any {
-	h := xaTrxuHead(m)
+	h := xaMpatHn(m)
 	return alOr(xaTrxuPimplHeadP(h), func() any { return xaTrxuTdefHeadP(h) })
 }
 
@@ -313,7 +295,7 @@ func xaTrxuOwnTraits(forms any, acc any) any {
 		return reverse(acc)
 	} else if (pairp(alHead(forms)) &&
 		symbolp(alHead(alHead(forms))) &&
-		alEqual(xaTrxuHead(alHead(forms)), "trait") &&
+		alEqual(xaMpatHn(alHead(forms)), "trait") &&
 		pairp(alTail(alHead(forms))) &&
 		pairp(nth(1, alHead(forms))) &&
 		symbolp(alHead(nth(1, alHead(forms)))) &&
@@ -380,7 +362,7 @@ func xaTrxuTdefMethods(recs any, tlow any, trec any, defs any, infos any) any {
 func xaTrxuTdefDef(nm any, tlow any, trec any, mrec any) any {
 	tps := xaTrmpTrecTps(trec)
 	eps := xaTrefTrecEps(trec)
-	vs := xaAppendFast(xaTrSyms(tps, nil), xaTrefSymList(eps, nil))
+	vs := xaAppendFast(xaMacStrsToSyms(tps, nil), xaMacStrsToSyms(eps, nil))
 	hdr := func() any { if ((alTail(tps) == nil) && (eps == nil)) { return []any{alSym(nm), []any{alSym(alHead(tps)), alSym(tlow)}} }; return xaAppendFast(alCons(alSym(nm), vs), []any{alSym(":where"), alCons(alSym(tlow), vs)}) }()
 	ps := xaTrDefaultParams(nth(2, mrec), nil, nil, nil)
 	cap_2 := xaTrDefaultCaps(nth(4, mrec))
@@ -561,19 +543,10 @@ func xaTrxuRootsClosure(defs any, dtab any, work any, fs any) any {
 	}
 }
 
-// Pushes the parameter, signature and body parts of each definition onto a walk stack.
-func xaTrxuDefsStk(defs any, acc any) any {
-	if (defs == nil) {
-		return acc
-	} else {
-		return xaTrxuDefsStk(alTail(defs), alCons(alTail(alTail(alHead(defs))), acc))
-	}
-}
-
 // Link list of a group of templates: one entry per ordinary unit function any of their bodies names.
 func xaTrxuGroupLinks(defs any, dtab any, privmap any) any {
 	return xaTgxLinks(
-		xaAvlKeysStk([]any{xaTgxSyms(xaTrxuDefsStk(defs, nil), nil)}, nil),
+		xaAvlKeysStk([]any{xaTgxSyms(xaStdUndecoRev(defs, nil), nil)}, nil),
 		"",
 		dtab,
 		privmap,
@@ -586,7 +559,7 @@ func xaTrxuGroupFrees(defs any, dtab any, acc any) any {
 	if (defs == nil) {
 		return xaAvlKeysStk([]any{acc}, nil)
 	} else {
-		return xaTrxuGroupFrees(alTail(defs), dtab, xaTgxUnion(xaTgxFrees(alHead(defs), dtab), acc))
+		return xaTrxuGroupFrees(alTail(defs), dtab, xaStrListToAvl(xaTgxFrees(alHead(defs), dtab), acc))
 	}
 }
 
@@ -613,8 +586,8 @@ func xaTrxuPlanPimpls(pis any, stab any, dtab any, privmap any, ctx any, ts any,
 				dtab,
 				privmap,
 				ctx,
-				func() any { if (nk == nil) { return xaTgxUnion(xaAvlKeysStk([]any{alHead(c)}, nil), ts) }; return ts }(),
-				func() any { if (nk == nil) { return xaTgxUnion(fks, fs) }; return fs }(),
+				func() any { if (nk == nil) { return xaStrListToAvl(xaAvlKeysStk([]any{alHead(c)}, nil), ts) }; return ts }(),
+				func() any { if (nk == nil) { return xaStrListToAvl(fks, fs) }; return fs }(),
 				alCons(func() any {
 					if (xaTrxuPimplShapeOkP(nth(1, pi), nth(2, pi), nth(3, pi)) == nil) {
 						return []any{
@@ -669,8 +642,8 @@ func xaTrxuPlanTdefs(tds any, stab any, dtab any, privmap any, ts any, fs any, a
 				stab,
 				dtab,
 				privmap,
-				func() any { if (nk == nil) { return xaTgxUnion(xaAvlKeysStk([]any{alHead(c)}, nil), ts) }; return ts }(),
-				func() any { if (nk == nil) { return xaTgxUnion(fks, fs) }; return fs }(),
+				func() any { if (nk == nil) { return xaStrListToAvl(xaAvlKeysStk([]any{alHead(c)}, nil), ts) }; return ts }(),
+				func() any { if (nk == nil) { return xaStrListToAvl(fks, fs) }; return fs }(),
 				alCons(func() any {
 					if (nk == nil) {
 						return []any{
@@ -718,7 +691,7 @@ func xaTrxuPlanXu(forms any, dtab any, privmap any, ctx any, ts any, fs any) any
 // or for a refusal `tdn:<trait>|<method>` -> reason, read by `xa-trxu-inherit-x`.
 func xaTrxuSeedTdef(f any, ctx any) any {
 	k := xaTrK2(nth(1, f), nth(2, f))
-	if alEqual(xaTrxuHead(f), "__xa_tdef_meta") {
+	if alEqual(xaMpatHn(f), "__xa_tdef_meta") {
 		return xaAvlPut(alCat("td:", k), []any{xaTrxuTdefName(nth(1, f), nth(2, f)), nth(3, f)}, ctx)
 	} else {
 		return xaAvlPut(alCat("tdn:", k), nth(3, f), ctx)
@@ -778,7 +751,7 @@ func xaTrxuNormRecs(recs any, acc any) any {
 		return reverse(acc)
 	} else {
 		r := alHead(recs)
-		h := xaTrxuHead(r)
+		h := xaMpatHn(r)
 		return xaTrxuNormRecs(
 			alTail(recs),
 			func() any {
@@ -819,7 +792,7 @@ func xaTrxuSeedB(recs any, ctx any) any {
 		return ctx
 	} else {
 		r := alHead(recs)
-		h := xaTrxuHead(r)
+		h := xaMpatHn(r)
 		return xaTrxuSeedB(
 			alTail(recs),
 			func() any {
@@ -924,7 +897,7 @@ func xaTrxuSeedPp(tlow any, r any, ctx any) any {
 func xaTrxuFindOldPimpl(tlow any, chead any, ifm any) any {
 	if ((chead == nil) || (pairp(ifm) == nil)) {
 		return nil
-	} else if (alEqual(xaTrxuHead(alHead(ifm)), "__xa_impl_meta") &&
+	} else if (alEqual(xaMpatHn(alHead(ifm)), "__xa_impl_meta") &&
 		alEqual(xaListLen(alHead(ifm)), 5) &&
 		alEqual(nth(1, alHead(ifm)), tlow) &&
 		alEqual(nth(2, alHead(ifm)), chead)) {
@@ -950,7 +923,7 @@ func xaTrxuSeedPpOld(tlow any, r any, ctx any) any {
 		(vs == nil) ||
 		(xaTrxuSymListP(alTail(ty)) == nil) ||
 		(alEqual(xaListLen(vs), xaListLen(ivars)) == nil) ||
-		(xaTrmpAllInP(xaTrxuIvarNames(ivars, nil), vs) == nil) ||
+		(xaTrmpAllInP(xaTrBinderSyms(ivars, nil), vs) == nil) ||
 		(alEqual(xaTrmpPatternsComp(pats, nil), nth(2, r)) == nil)) {
 		panic(alCat("Impl error: malformed parameterized impl record of trait ", tlow))
 	} else {
@@ -1063,7 +1036,7 @@ func xaTrxuIvarsP(es any, seen any) any {
 	} else if (pairp(es) == nil) {
 		return nil
 	} else if (pairp(alHead(es)) &&
-		alTruthy(xaProperListP(alHead(es))) &&
+		alTruthy(xaAsmProperListP(alHead(es))) &&
 		alTruthy(xaTrxuStrsP(alHead(es))) &&
 		alTruthy(xaTrxuMethP(alHead(alHead(es)))) &&
 		alTruthy(xaTrxuTnamesP(alTail(alHead(es)))) &&
@@ -1093,7 +1066,7 @@ func xaTrxuTargetsP(ts any) any {
 	return alAnd(
 		pairp(ts),
 		func() any {
-			return alAnd(xaProperListP(ts), func() any { return xaTrmpTgxTyxP([]any{ts}) })
+			return alAnd(xaAsmProperListP(ts), func() any { return xaTrmpTgxTyxP([]any{ts}) })
 		},
 	)
 }
@@ -1105,7 +1078,7 @@ func xaTrxuBdefP(f any, pfx any) any {
 		pairp(f),
 		func() any {
 			return alAnd(
-				xaProperListP(f),
+				xaAsmProperListP(f),
 				func() any {
 					return alAnd(
 						(xaListLen(f) >= 4),
@@ -1123,7 +1096,7 @@ func xaTrxuBdefP(f any, pfx any) any {
 														pairp(nth(1, f)),
 														func() any {
 															return alAnd(
-																xaProperListP(nth(1, f)),
+																xaAsmProperListP(nth(1, f)),
 																func() any {
 																	return alAnd(
 																		symbolp(alHead(nth(1, f))),
@@ -1153,7 +1126,12 @@ func xaTrxuBdefP(f any, pfx any) any {
 																									return alAnd(
 																										xaTgxValidTpsP(alTail(nth(1, f))),
 																										func() any {
-																											return alAnd(xaProperListP(nth(2, f)), func() any { return xaTgxHasBodyP(alTail(alTail(alTail(f)))) })
+																											return alAnd(
+																												xaAsmProperListP(nth(2, f)),
+																												func() any {
+																													return xaTgxHasBodyP(alTail(alTail(alTail(f))))
+																												},
+																											)
 																										},
 																									)
 																								},
@@ -1203,7 +1181,7 @@ func xaTrxuLinksP(ls any, own any) any {
 	} else if (pairp(ls) == nil) {
 		return nil
 	} else if (pairp(alHead(ls)) &&
-		alTruthy(xaProperListP(alHead(ls))) &&
+		alTruthy(xaAsmProperListP(alHead(ls))) &&
 		alEqual(xaListLen(alHead(ls)), 6) &&
 		alTruthy(xaTgxValidNameP(nth(0, alHead(ls)))) &&
 		alTruthy(xaTgxValidLinksP([]any{alHead(ls)}, xaTrNameMod(nth(0, alHead(ls))))) &&
@@ -1221,9 +1199,9 @@ func xaTrxuLinksP(ls any, own any) any {
 // (whose head spelling it also checks: this reader folds symbol case), and its `xal-xu-unit` ties each record to
 // the unit that publishes the trait or impl.
 func xaTrxuValidMetaP(m any) any {
-	h := xaTrxuHead(m)
+	h := xaMpatHn(m)
 	return alAnd(
-		xaProperListP(m),
+		xaAsmProperListP(m),
 		func() any {
 			return alAnd(
 				xaTrxuTnameP(nth(1, m)),
@@ -1240,7 +1218,7 @@ func xaTrxuValidMetaP(m any) any {
 												xaTrxuTargetsP(nth(3, m)),
 												func() any {
 													return alAnd(
-														xaProperListP(nth(4, m)),
+														xaAsmProperListP(nth(4, m)),
 														func() any {
 															return alAnd(
 																xaTrxuIvarsP(nth(4, m), nil),
@@ -1252,7 +1230,7 @@ func xaTrxuValidMetaP(m any) any {
 																				xaTrxuIvarsInP(nth(4, m), nth(3, m)),
 																				func() any {
 																					return alAnd(
-																						alEqual(xaTrxuTargetsComp(nth(3, m), xaTrxuIvarNames(nth(4, m), nil), nil), nth(2, m)),
+																						alEqual(xaTrxuTargetsComp(nth(3, m), xaTrBinderSyms(nth(4, m), nil), nil), nth(2, m)),
 																						func() any {
 																							return alAnd(
 																								pairp(nth(6, m)),
@@ -1401,7 +1379,7 @@ func xaTrxuInhWalk(fs any, forms any, ifm any, acc any) any {
 func xaTrxuFindTraitMeta(tlow any, ifm any) any {
 	if (pairp(ifm) == nil) {
 		return nil
-	} else if (alTruthy(xaStrIn(xaTrxuHead(alHead(ifm)), "__xa_trait_meta", "__xa_trait_meta2")) &&
+	} else if (alTruthy(xaStrIn(xaMpatHn(alHead(ifm)), "__xa_trait_meta", "__xa_trait_meta2")) &&
 		alEqual(nth(1, alHead(ifm)), tlow)) {
 		return alHead(ifm)
 	} else {
@@ -1413,7 +1391,7 @@ func xaTrxuFindTraitMeta(tlow any, ifm any) any {
 func xaTrxuTdefMethodsOf(tlow any, ifm any, acc any) any {
 	if (pairp(ifm) == nil) {
 		return acc
-	} else if (alEqual(xaTrxuHead(alHead(ifm)), "__xa_tdef_meta") && alEqual(nth(1, alHead(ifm)), tlow)) {
+	} else if (alEqual(xaMpatHn(alHead(ifm)), "__xa_tdef_meta") && alEqual(nth(1, alHead(ifm)), tlow)) {
 		return xaTrxuTdefMethodsOf(tlow, alTail(ifm), alCons(nth(2, alHead(ifm)), acc))
 	} else {
 		return xaTrxuTdefMethodsOf(tlow, alTail(ifm), acc)
@@ -1429,9 +1407,9 @@ func xaTrxuXinhStubs(f any, h any, tlow any, ifm any) any {
 	if (dms == nil) {
 		return nil
 	} else {
-		mp := alEqual(xaTrxuHead(tm), "__xa_trait_meta2")
+		mp := alEqual(xaMpatHn(tm), "__xa_trait_meta2")
 		tps := func() any { if alTruthy(mp) { return nth(3, tm) }; return []any{nth(3, tm)} }()
-		env := xaTrmpZipAvl(xaTrLowList(tps, nil), alTail(h), nil)
+		env := xaTrBindTyArgs(xaTrLowList(tps, nil), alTail(h), nil)
 		body := alTail(alTail(f))
 		bm := xaTrmpIfaceBinds(alHead(xaTrmpSplitAssocs(body, nil, nil)), nil)
 		comp := func() any { if alTruthy(mp) { return xaTrmpTupleComp(alTail(h), nil) }; return xaTrZenc(xaTrTyname(nth(1, h))) }()
@@ -1564,7 +1542,7 @@ func xaTrxuMetasInh(metas any, forms any, ifm any, acc any) any {
 
 // One record of `xa-trxu-metas-inh`.
 func xaTrxuMetaInh(m any, forms any, ifm any) any {
-	h := xaTrxuHead(m)
+	h := xaMpatHn(m)
 	conc := ((alEqual(h, "__xa_impl_meta") && alEqual(xaListLen(m), 4)) ||
 		(alEqual(h, "__xa_impl_meta2") && (nth(4, m) == nil)))
 	ms := func() any { if alTruthy(conc) { return nth(3, m) }; return nil }()
@@ -1740,7 +1718,7 @@ func xaTrxuReach(work any, rmap any, seen any) any {
 				alTail(work),
 			),
 			rmap,
-			xaTrxuAddAll(func() any { if (h == nil) { return nil }; return alTail(h) }(), seen),
+			xaStrListToAvl(func() any { if (h == nil) { return nil }; return alTail(h) }(), seen),
 		)
 	}
 }
@@ -1753,15 +1731,6 @@ func xaTrxuPushNew(xs any, seen any, work any) any {
 		return xaTrxuPushNew(alTail(xs), seen, work)
 	} else {
 		return xaTrxuPushNew(alTail(xs), seen, alCons(alHead(xs), work))
-	}
-}
-
-// Adds every name of a list to a set.
-func xaTrxuAddAll(xs any, set any) any {
-	if (xs == nil) {
-		return set
-	} else {
-		return xaTrxuAddAll(alTail(xs), xaAvlPut(alHead(xs), true, set))
 	}
 }
 
@@ -1830,7 +1799,7 @@ func xaTrxuGroupPut(mem any, tbl any) any {
 // which is quadratic in the group size; trait instances form small groups.
 func xaTrxuOrder(mem any) any {
 	km := xaTrxuOrderKeys(mem, mem, nil)
-	return xaTrxuOrderVals(xaAvlKeysStk([]any{km}, nil), km, nil)
+	return xaTrmpEnvVals(xaAvlKeysStk([]any{km}, nil), km, nil)
 }
 
 // AVL map from each member's sort key to its entry.
@@ -1848,15 +1817,6 @@ func xaTrxuOrderKeys(ms any, all any, acc any) any {
 				acc,
 			),
 		)
-	}
-}
-
-// Entries of an AVL map in key order.
-func xaTrxuOrderVals(ks any, mp any, acc any) any {
-	if (ks == nil) {
-		return reverse(acc)
-	} else {
-		return xaTrxuOrderVals(alTail(ks), mp, alCons(alTail(xaAvlGet(alHead(ks), mp)), acc))
 	}
 }
 
@@ -1958,15 +1918,6 @@ func xaTrxuTnamesP(xs any) any {
 	}
 }
 
-// Variable names of a validated impl variable slot.
-func xaTrxuIvarNames(es any, acc any) any {
-	if (pairp(es) == nil) {
-		return reverse(acc)
-	} else {
-		return xaTrxuIvarNames(alTail(es), alCons(alHead(alHead(es)), acc))
-	}
-}
-
 // Tests whether every impl variable of a slot occurs in the targets.
 func xaTrxuIvarsInP(es any, ts any) any {
 	if (pairp(es) == nil) {
@@ -2013,7 +1964,7 @@ func xaTrxuTargetsComp(ts any, ivs any, acc any) any {
 // Tests whether a parameterized impl can be transported: its targets mangle to its own component under
 // `xa-trxu-targets-comp` (an exotic target such as a record type is refused instead).
 func xaTrxuPimplShapeOkP(comp any, targets any, ivars any) any {
-	return alEqual(xaTrxuTargetsComp(targets, xaTrLowList(xaTrmpCars(ivars, nil), nil), nil), comp)
+	return alEqual(xaTrxuTargetsComp(targets, xaTrLowList(xaTrBinderSyms(ivars, nil), nil), nil), comp)
 }
 
 // Drops the Wave-T18E records of traits a module keeps private, exactly as `xa-xif-pub-trait-metas` drops their
@@ -2114,7 +2065,7 @@ func xaTrxuSeedSig(nm any, stub0 any, ifm any, ctx any) any {
 // `(params ret-or-nil tpset ret)` of a stub with a declared return, the `f:` record shape; nil otherwise.
 func xaTrxuStubSig(stub any, hdr any) any {
 	sig := func() any { if pairp(alTail(alTail(stub))) { return xaSplitDefunSig(alTail(alTail(alTail(stub)))) }; return nil }()
-	tpset := func() any { if pairp(hdr) { return xaStrListToAvl(xaTrxuHdrNames(alTail(hdr), nil), nil) }; return nil }()
+	tpset := func() any { if pairp(hdr) { return xaStrListToAvl(xaFevSymNames(alTail(hdr), nil), nil) }; return nil }()
 	ret := func() any { if (alTruthy(sig) && alTruthy(nth(0, sig))) { return nth(1, sig) }; return nil }()
 	if (ret == nil) {
 		return nil
@@ -2136,16 +2087,6 @@ func xaTrxuPlainHdrP(xs any) any {
 		return xaTrxuPlainHdrP(alTail(xs))
 	} else {
 		return nil
-	}
-}
-
-// Lowercase names of a plain header's type and effect parameters: a result mentioning either stays open, so it is
-// instantiated from the call's argument types or left unknown, never recorded with a free `!e`.
-func xaTrxuHdrNames(xs any, acc any) any {
-	if (xs == nil) {
-		return reverse(acc)
-	} else {
-		return xaTrxuHdrNames(alTail(xs), alCons(stringDowncase(alStr(alHead(xs))), acc))
 	}
 }
 

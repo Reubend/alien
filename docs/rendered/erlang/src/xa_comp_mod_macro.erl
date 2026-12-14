@@ -1,7 +1,7 @@
-% [Alien pure view (erlang) | 223 fns, 0 structs | 20 effectful]
+% [Alien pure view (erlang) | 216 fns, 0 structs | 20 effectful]
 % effects: xa-jit-call=2
 -module(alien_mod).
--export([xa_umac_form_is_defmacro_p/1, xa_umac_has_defmacro_loop/1, xa_umac_has_defmacro_p/1, xa_umac_push_vec/4, xa_umac_xam_pfx_p/1, xa_umac_xam_pre_digits_p/3, xa_umac_xam_pre_p/1, xa_umac_xam_bad_p/2, xa_umac_chk_no_xam_in/2, xa_umac_chk_no_xam_pre_only/1, xa_umac_cap_atom_p/1, xa_umac_cap_spec_p/1, xa_umac_reserved_p/1, xa_umac_parse_params_loop/4, xa_umac_gs_prefix/1, xa_umac_rw_gs_vec/3, xa_umac_rw_gs_eval/4, xa_umac_rw_gs_cont/2, xa_umac_parse_mg_id_loop/4, xa_umac_max_mg_loop/2, xa_umac_mg_uniq_loop/3, xa_umac_list_to_avl/2, xa_umac_mg_ids_loop/2, xa_umac_add_struct_ops/4, xa_umac_add_data_ops/3, xa_umac_fev_add_tdecl/3, xa_umac_index_helpers_in/4, xa_umac_bind_one_avl/2, xa_umac_bind_ps_avl/2, xa_umac_pat_lex_avl/2, xa_umac_clause_pat_lex_avl/2, xa_umac_push_lex_list/3, xa_umac_push_qq_unq/3, xa_umac_scan_let_bnds/5, xa_umac_scan_case_cls/3, xa_umac_push_pat_ctors/3, xa_umac_scan_match_cls/4, xa_umac_scan_eval_syms/2, xa_umac_all_syms_loop/2, xa_umac_tag_type_syms/2, xa_umac_tag_val_syms/2, xa_umac_struct_field_type_syms/2, xa_umac_data_var_type_syms/2, xa_umac_param_type_syms/2, xa_umac_param_ref_evals/3, xa_umac_ret_ref_p/1, xa_umac_ret_type_syms/2, xa_umac_ret_ref_evals/3, xa_umac_filter_data_syms/3, xa_umac_helper_extra_syms/2, xa_umac_reach_loop/7, xa_umac_merge_helpers/3, xa_umac_collect_macros/3, xa_umac_filter_type_syms/3, xa_umac_split_ready/8, xa_umac_build_bnds/4, xa_umac_compile_one/2, xa_umac_priv_pairs/3, xa_umac_line_ok_p/1, xa_umac_pack_tab/3, xa_xao_before_sep_macs/2, xa_mod_update_privmeta/3, xa_umac_tbl_fns/3, xa_umac_compile_ready/12, xa_mres_split/1, xa_mres_member/1, xa_mres_field_names/3, xa_mres_vfield_names/3, xa_mres_variant_names/2, xa_mres_form_names/3, xa_mres_put_all/2, xa_mres_index/2, xa_mres_owners/3, xa_mres_pack_names/3, xa_mres_pack/3, xa_umac_mres_table/3, xa_umac_walker_src/0, xa_umac_digits_p/3, xa_umac_mac_fn_name_p/1, xa_umac_shd_head_p/2, xa_umac_shd_syms_p/1, xa_umac_shd_bind/2, xa_umac_shd_bind_bs/2, xa_umac_shd_bnds_ok_p/1, xa_umac_shd_cls_ok_p/1, xa_umac_shd_revon/2, xa_umac_shd_seq/3, xa_umac_shd_seq_rev/3, xa_umac_shd_bwk/5, xa_umac_shd_cls/4, xa_umac_shd_ex/4, xa_umac_shd_run/3, xa_umac_shd_exprs/3, xa_umac_shd_argbs_p/1, xa_umac_shd_argbs/4, xa_umac_shd_macfn/3, xa_umac_shd_top/2, xa_umac_shield_forms/2, xa_umac_shd_top_loop/3, xa_umac_ready_set/2, xa_umac_mentions_spine/3, xa_umac_mentions_any/2, xa_umac_partition/5, xa_umac_take_n/3, xa_umac_put_batch/2, xa_umac_splice_skel/3, xa_umac_is_oom_err_p/1, xa_umac_batch_fuel/0, xa_umac_total_fuel/0, xa_umac_site_fuel/0, xa_umac_fuel_cap/0, xa_umac_pair_fuel/0, xa_umac_fuel_err_p/1, xa_umac_unq_forms/2, xa_umac_count_sites/4, xa_umac_allow/2, xa_umac_stage0_host_p/0, xa_umac_scratch_caps/0, xa_umac_run_batch/5, xa_umac_res_used/1, xa_umac_depth_err_p/1, xa_umac_unflat_pop/3, xa_umac_unflat_loop/2, xa_umac_exec_batches/10, xa_umac_chk_no_xam_defs_loop/1, xa_umac_chk_no_xam_defs/1, xa_umac_tag_forms/3, xa_umac_chk_progn_defmacro_loop/1, xa_umac_prep_opts/3, xa_umac_prep/1, xa_umac_top_macro_names/2, xa_umac_chk_fn_macro_clash/2, xa_umac_priv_def_name/1, xa_umac_any_def_name/1, xa_umac_mh_orig_name/1, xa_umac_record_priv_helpers/2, xa_umac_params_have_ref_p/1, xa_umac_def_has_spec_p/1, xa_umac_index_prune_cands/4, xa_umac_is_prunable_cand_p/3, xa_umac_collect_noncand_syms/4, xa_umac_live_priv_loop/4, xa_umac_filter_live_privs/5, xa_umac_prune_dead_helpers/2, xa_umac_plan_pass_if/3, xa_umac_plan_pass/1, xa_umac_run_pass_core/9, xa_umac_run_pass_if/7, xa_umac_run_pass_h/6, xa_umac_run_pass_try_mpm/8, xa_umac_run_pass_try_core/7, xa_mh_copy_form_p/1, xa_mh_strip_loop/2, xa_mh_strip/1, xa_umac_out_privmap/2, xa_mod_localize_gen_privs/2, xa_expand_user_macros_safe_opts/3, xa_expand_user_macros_try/1, xa_expand_user_macros_try_core/1, xa_expand_user_macros_opts/2, xa_expand_user_macros_pm/3, xa_expand_user_macros_if/3, xa_expand_user_macros/1, xa_expand_program/1, xa_fmt_f64_has_dot_exp_p/3, xa_fmt_src_f64/1, xa_fmt_src_is_veclit_p/1, xa_fmt_src_is_qq_form_p/1, xa_fmt_src_vec_mode/1, xa_fmt_src_push_rev_modes/6, xa_fmt_src_push_rev_elems/3, xa_fmt_src_push_vec_elems/4, xa_fmt_src_pair_tail/3, xa_fmt_src_collect_list/4, xa_fmt_src_list_modes/2, xa_fmt_src_pair/6, xa_fmt_src_loop/4, xa_fmt_src_prog_loop/4]).
+-export([xa_umac_form_is_defmacro_p/1, xa_umac_has_defmacro_loop/1, xa_umac_has_defmacro_p/1, xa_umac_push_vec/4, xa_umac_xam_pfx_p/1, xa_umac_xam_pre_digits_p/3, xa_umac_xam_pre_p/1, xa_umac_xam_bad_p/2, xa_umac_chk_no_xam_in/2, xa_umac_chk_no_xam_pre_only/1, xa_umac_cap_atom_p/1, xa_umac_cap_spec_p/1, xa_umac_reserved_p/1, xa_umac_parse_params_loop/4, xa_umac_gs_prefix/1, xa_umac_rw_gs_vec/3, xa_umac_rw_gs_eval/4, xa_umac_rw_gs_cont/2, xa_umac_parse_mg_id_loop/4, xa_umac_max_mg_loop/2, xa_umac_mg_uniq_loop/3, xa_umac_mg_ids_loop/2, xa_umac_add_struct_ops/4, xa_umac_add_data_ops/3, xa_umac_fev_add_tdecl/3, xa_umac_index_helpers_in/4, xa_umac_bind_one_avl/2, xa_umac_bind_ps_avl/2, xa_umac_pat_lex_avl/2, xa_umac_clause_pat_lex_avl/2, xa_umac_push_qq_unq/3, xa_umac_scan_let_bnds/5, xa_umac_scan_case_cls/3, xa_umac_push_pat_ctors/3, xa_umac_scan_match_cls/4, xa_umac_scan_eval_syms/2, xa_umac_all_syms_loop/2, xa_umac_tag_type_syms/2, xa_umac_tag_val_syms/2, xa_umac_struct_field_type_syms/2, xa_umac_data_var_type_syms/2, xa_umac_param_ref_evals/3, xa_umac_ret_ref_p/1, xa_umac_ret_type_syms/2, xa_umac_ret_ref_evals/3, xa_umac_filter_data_syms/3, xa_umac_helper_extra_syms/2, xa_umac_reach_loop/7, xa_umac_merge_helpers/3, xa_umac_collect_macros/3, xa_umac_filter_type_syms/3, xa_umac_split_ready/8, xa_umac_build_bnds/4, xa_umac_compile_one/2, xa_umac_priv_pairs/3, xa_umac_line_ok_p/1, xa_umac_pack_tab/3, xa_xao_before_sep_macs/2, xa_mod_update_privmeta/3, xa_umac_tbl_fns/3, xa_umac_compile_ready/12, xa_mres_split/1, xa_mres_field_names/3, xa_mres_vfield_names/3, xa_mres_variant_names/2, xa_mres_form_names/3, xa_mres_put_all/2, xa_mres_index/2, xa_mres_owners/3, xa_mres_pack_names/3, xa_mres_pack/3, xa_umac_mres_table/3, xa_umac_walker_src/0, xa_umac_digits_p/3, xa_umac_mac_fn_name_p/1, xa_umac_shd_head_p/2, xa_umac_shd_syms_p/1, xa_umac_shd_bind/2, xa_umac_shd_bind_bs/2, xa_umac_shd_bnds_ok_p/1, xa_umac_shd_cls_ok_p/1, xa_umac_shd_seq/3, xa_umac_shd_bwk/5, xa_umac_shd_cls/4, xa_umac_shd_ex/4, xa_umac_shd_run/3, xa_umac_shd_exprs/3, xa_umac_shd_argbs_p/1, xa_umac_shd_argbs/4, xa_umac_shd_macfn/3, xa_umac_shd_top/2, xa_umac_shield_forms/2, xa_umac_shd_top_loop/3, xa_umac_ready_set/2, xa_umac_mentions_spine/3, xa_umac_mentions_any/2, xa_umac_partition/5, xa_umac_take_n/3, xa_umac_put_batch/2, xa_umac_splice_skel/3, xa_umac_is_oom_err_p/1, xa_umac_batch_fuel/0, xa_umac_total_fuel/0, xa_umac_site_fuel/0, xa_umac_fuel_cap/0, xa_umac_pair_fuel/0, xa_umac_fuel_err_p/1, xa_umac_count_sites/4, xa_umac_allow/2, xa_umac_stage0_host_p/0, xa_umac_scratch_caps/0, xa_umac_run_batch/5, xa_umac_res_used/1, xa_umac_depth_err_p/1, xa_umac_unflat_pop/3, xa_umac_unflat_loop/2, xa_umac_exec_batches/10, xa_umac_chk_no_xam_defs_loop/1, xa_umac_chk_no_xam_defs/1, xa_umac_tag_forms/3, xa_umac_chk_progn_defmacro_loop/1, xa_umac_prep_opts/3, xa_umac_prep/1, xa_umac_top_macro_names/2, xa_umac_chk_fn_macro_clash/2, xa_umac_priv_def_name/1, xa_umac_any_def_name/1, xa_umac_mh_orig_name/1, xa_umac_record_priv_helpers/2, xa_umac_params_have_ref_p/1, xa_umac_def_has_spec_p/1, xa_umac_index_prune_cands/4, xa_umac_is_prunable_cand_p/3, xa_umac_collect_noncand_syms/4, xa_umac_live_priv_loop/4, xa_umac_filter_live_privs/5, xa_umac_prune_dead_helpers/2, xa_umac_plan_pass_if/3, xa_umac_plan_pass/1, xa_umac_run_pass_core/9, xa_umac_run_pass_if/7, xa_umac_run_pass_h/6, xa_umac_run_pass_try_mpm/8, xa_umac_run_pass_try_core/7, xa_mh_copy_form_p/1, xa_mh_strip_loop/2, xa_mh_strip/1, xa_umac_out_privmap/2, xa_mod_localize_gen_privs/2, xa_expand_user_macros_safe_opts/3, xa_expand_user_macros_try/1, xa_expand_user_macros_try_core/1, xa_expand_user_macros_opts/2, xa_expand_user_macros_pm/3, xa_expand_user_macros_if/3, xa_expand_user_macros/1, xa_expand_program/1, xa_fmt_f64_has_dot_exp_p/3, xa_fmt_src_f64/1, xa_fmt_src_is_veclit_p/1, xa_fmt_src_is_qq_form_p/1, xa_fmt_src_vec_mode/1, xa_fmt_src_push_rev_modes/6, xa_fmt_src_push_rev_elems/3, xa_fmt_src_push_vec_elems/4, xa_fmt_src_pair_tail/3, xa_fmt_src_collect_list/4, xa_fmt_src_list_modes/2, xa_fmt_src_pair/6, xa_fmt_src_loop/4, xa_fmt_src_prog_loop/4]).
 
 %% Check whether an S-expression form is a `(defmacro ...)` definition.
 xa_umac_form_is_defmacro_p(F) ->
@@ -23,7 +23,7 @@ xa_umac_has_defmacro_loop(Stk) ->
                     (string:lowercase(al_str(al_car(F))) =:= "module") andalso
                     al_pairp(al_cdr(F)) andalso
                     al_pairp(al_cdr(al_cdr(F)))) of
-                    true -> xa_umac_has_defmacro_loop(xa_mod_push_any(al_cdr(al_cdr(F)), Rem));
+                    true -> xa_umac_has_defmacro_loop(xa_ffi_push_any(al_cdr(al_cdr(F)), Rem));
                     false -> xa_umac_has_defmacro_loop(Rem)
                 end
             end
@@ -586,13 +586,6 @@ xa_umac_mg_uniq_loop(Stk, Seen, Acc) ->
             end
     end.
 
-%% Insert a list of string keys into an AVL set for deduplicating gensym seed lists across batches.
-xa_umac_list_to_avl(Xs, Acc) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> Acc;
-        false -> xa_umac_list_to_avl(al_cdr(Xs), xa_avl_put(al_car(Xs), true, Acc))
-    end.
-
 %% Collect all literal `__mg_<id>_*` symbol names embedded inside a `defmacro` body so hygiene checks allow them.
 xa_umac_mg_ids_loop(Stk, Acc) ->
     case (Stk =:= nil orelse Stk =:= []) of
@@ -748,7 +741,7 @@ xa_umac_fev_add_dvars(Vs, Harity) ->
 xa_umac_fev_add_tdecl(Hhd, Hf, Harity) ->
     case (Hhd =:= "type") of
         true -> Harity;
-        false -> case (not (al_pairp(al_cdr(Hf)) andalso al_truthy(xa_proper_list_p(Hf)))) of
+        false -> case (not (al_pairp(al_cdr(Hf)) andalso al_truthy(xa_asm_proper_list_p(Hf)))) of
             true -> nil;
             false -> Hdr = al_nth(1, Hf),
             Tsym = case (is_list(Hdr) andalso Hdr =/= []) of
@@ -791,7 +784,7 @@ xa_umac_index_helpers_in(Forms, Vmap, Tmap, AllowPre) ->
         false ->
             F = al_car(Forms),
             case ((is_list(F) andalso F =/= []) andalso
-                al_truthy(xa_proper_list_p(F)) andalso
+                al_truthy(xa_asm_proper_list_p(F)) andalso
                 is_atom(al_car(F)) andalso
                 al_pairp(al_cdr(F))) of
                 true ->
@@ -893,16 +886,6 @@ xa_umac_clause_pat_lex_avl(Pat, Lex) ->
         false -> xa_umac_pat_lex_avl([Pat], Lex)
     end.
 
-%% Push a proper or dotted list of expressions paired with a lexical-shadowing set onto the symbol-scanner worklist.
-xa_umac_push_lex_list(Xs, Lex, Stk) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> Stk;
-        false -> case (is_list(Xs) andalso Xs =/= []) of
-            true -> xa_umac_push_lex_list(al_cdr(Xs), Lex, al_cons(al_cons(al_car(Xs), Lex), Stk));
-            false -> al_cons(al_cons(Xs, Lex), Stk)
-        end
-    end.
-
 %% Walk a `quasiquote` template tracking nesting depth and queue only evaluated `unquote`/`unquote-splicing` expressions.
 xa_umac_push_qq_unq(Stk, Lex, Out) ->
     case (Stk =:= nil orelse Stk =:= []) of
@@ -918,7 +901,7 @@ xa_umac_push_qq_unq(Stk, Lex, Out) ->
                     Hd = al_car(E),
                     Tl = al_cdr(E),
                     case (is_atom(Hd) andalso (string:lowercase(al_str(Hd)) =:= "__xa_vec_lit")) of
-                        true -> xa_umac_push_qq_unq(xa_chk_push_qq_list(Tl, D, Rem), Lex, Out);
+                        true -> xa_umac_push_qq_unq(xa_ffi_push_env_exprs(Tl, D, Rem), Lex, Out);
                         false -> case (is_atom(Hd) andalso
                             ((string:lowercase(al_str(Hd)) =:= "unquote") orelse
                                 (string:lowercase(al_str(Hd)) =:= "unquote-splicing")) andalso
@@ -970,7 +953,7 @@ xa_umac_scan_case_cls(Cls, Lex, Stk) ->
         false ->
             Cl = al_car(Cls),
             case (is_list(Cl) andalso Cl =/= []) of
-                true -> xa_umac_scan_case_cls(al_cdr(Cls), Lex, xa_umac_push_lex_list(al_cdr(Cl), Lex, Stk));
+                true -> xa_umac_scan_case_cls(al_cdr(Cls), Lex, xa_ffi_push_env_exprs(al_cdr(Cl), Lex, Stk));
                 false -> xa_umac_scan_case_cls(al_cdr(Cls), Lex, Stk)
             end
     end.
@@ -998,8 +981,8 @@ xa_umac_push_pat_ctors(Pstk, Lex, Stk) ->
                                     (Hn =:= "vec") orelse
                                     (Hn =:= "and") orelse
                                     (Hn =:= "as")) of
-                                    true -> xa_umac_push_pat_ctors(xa_mod_push_any(al_cdr(P), Rem), Lex, Stk);
-                                    false -> xa_umac_push_pat_ctors(xa_mod_push_any(al_cdr(P), Rem), Lex, al_cons(al_cons(Hd, Lex), Stk))
+                                    true -> xa_umac_push_pat_ctors(xa_ffi_push_any(al_cdr(P), Rem), Lex, Stk);
+                                    false -> xa_umac_push_pat_ctors(xa_ffi_push_any(al_cdr(P), Rem), Lex, al_cons(al_cons(Hd, Lex), Stk))
                                 end
                             end
                     end
@@ -1027,11 +1010,11 @@ xa_umac_scan_match_cls(Cls, Isrecv, Lex, Stk) ->
                                 al_cdr(Cls),
                                 Isrecv,
                                 Lex,
-                                al_cons(al_cons(al_nth(1, Pat), Lex), xa_umac_push_lex_list(Crem, Lex, Stk))
+                                al_cons(al_cons(al_nth(1, Pat), Lex), xa_ffi_push_env_exprs(Crem, Lex, Stk))
                             );
                         false ->
                             Nlex = xa_umac_clause_pat_lex_avl(Pat, Lex),
-                            _Th1 = xa_umac_push_lex_list(xa_mpat_dflt_exprs(Pat), Lex, xa_umac_push_lex_list(Crem, Nlex, Stk)),
+                            _Th1 = xa_ffi_push_env_exprs(xa_mpat_dflt_exprs(Pat), Lex, xa_ffi_push_env_exprs(Crem, Nlex, Stk)),
                             _Th2 = xa_umac_push_pat_ctors([Pat], Lex, _Th1),
                             xa_umac_scan_match_cls(al_cdr(Cls), Isrecv, Lex, _Th2)
                     end
@@ -1058,7 +1041,7 @@ xa_umac_scan_some(Hn, Args, Lex, Rem) ->
                 true -> al_cons(al_cons(al_car(Rest), al_cdr(Pr)), S1);
                 false -> S1
             end;
-        false -> xa_umac_push_lex_list(Rest, al_cdr(Pr), al_car(Pr))
+        false -> xa_ffi_push_env_exprs(Rest, al_cdr(Pr), al_car(Pr))
     end.
 
 %% Queue `if-match`/`when-match` scrutinee, record defaults, pattern ctors, then/body under pattern binders, and optional else.
@@ -1078,9 +1061,9 @@ xa_umac_scan_ifmatch(Hn, Args, Lex, Rem) ->
                 true -> al_cons(al_cons(al_car(Rest), Nlex), S1);
                 false -> S1
             end;
-        false -> xa_umac_push_lex_list(Rest, Nlex, Rem)
+        false -> xa_ffi_push_env_exprs(Rest, Nlex, Rem)
     end,
-    al_cons(al_cons(Scr, Lex), xa_umac_push_pat_ctors([Pat], Lex, xa_umac_push_lex_list(xa_mpat_dflt_exprs(Pat), Lex, S0))).
+    al_cons(al_cons(Scr, Lex), xa_umac_push_pat_ctors([Pat], Lex, xa_ffi_push_env_exprs(xa_mpat_dflt_exprs(Pat), Lex, S0))).
 
 %% Collect free symbols referenced in evaluated positions (respecting quotes, quasiquotes, `let`, `lambda`, `match`) for helper reachability.
 xa_umac_scan_eval_syms(Stk, Out) ->
@@ -1100,7 +1083,7 @@ xa_umac_scan_eval_syms(Stk, Out) ->
                 false -> case al_null((is_list(E) andalso E =/= [])) of
                     true -> xa_umac_scan_eval_syms(Rem, Out);
                     false -> case al_null(is_atom(al_car(E))) of
-                        true -> xa_umac_scan_eval_syms(xa_umac_push_lex_list(E, Lex, Rem), Out);
+                        true -> xa_umac_scan_eval_syms(xa_ffi_push_env_exprs(E, Lex, Rem), Out);
                         false -> Hd = al_car(E),
                         Args = al_cdr(E),
                         Hn = string:lowercase(al_str(al_car(E))),
@@ -1113,18 +1096,18 @@ xa_umac_scan_eval_syms(Stk, Out) ->
                                 false -> case (((Hn =:= "let") orelse (Hn =:= "let*") orelse (Hn =:= "par-let")) andalso
                                     (is_list(Args) andalso Args =/= [])) of
                                     true -> Pr = xa_umac_scan_let_bnds(al_car(Args), Lex, Lex, (Hn =:= "let*"), Rem),
-                                    xa_umac_scan_eval_syms(xa_umac_push_lex_list(al_cdr(Args), al_cdr(Pr), al_car(Pr)), Out);
+                                    xa_umac_scan_eval_syms(xa_ffi_push_env_exprs(al_cdr(Args), al_cdr(Pr), al_car(Pr)), Out);
                                     false -> case (((Hn =:= "mv-let") orelse (Hn =:= "bind")) andalso
                                         (is_list(Args) andalso Args =/= []) andalso
                                         al_pairp(al_cdr(Args))) of
                                         true -> Nlex = xa_umac_bind_ps_avl(al_car(Args), Lex),
                                         xa_umac_scan_eval_syms(
-                                            al_cons(al_cons(al_nth(1, Args), Lex), xa_umac_push_lex_list(al_cdr(al_cdr(Args)), Nlex, Rem)),
+                                            al_cons(al_cons(al_nth(1, Args), Lex), xa_ffi_push_env_exprs(al_cdr(al_cdr(Args)), Nlex, Rem)),
                                             Out
                                         );
                                         false -> case ((Hn =:= "lambda") andalso (is_list(Args) andalso Args =/= [])) of
                                             true -> Nlex_1 = xa_umac_bind_ps_avl(al_car(Args), Lex),
-                                            xa_umac_scan_eval_syms(xa_umac_push_lex_list(al_cdr(Args), Nlex_1, Rem), Out);
+                                            xa_umac_scan_eval_syms(xa_ffi_push_env_exprs(al_cdr(Args), Nlex_1, Rem), Out);
                                             false -> case ((Hn =:= "case") andalso (is_list(Args) andalso Args =/= [])) of
                                                 true -> xa_umac_scan_eval_syms(
                                                     al_cons(al_cons(al_car(Args), Lex), xa_umac_scan_case_cls(al_cdr(Args), Lex, Rem)),
@@ -1143,7 +1126,7 @@ xa_umac_scan_eval_syms(Stk, Out) ->
                                                                 (is_list(Args) andalso Args =/= []) andalso
                                                                 al_pairp(al_cdr(Args))) of
                                                                 true -> xa_umac_scan_eval_syms(xa_umac_scan_ifmatch(Hn, Args, Lex, Rem), Out);
-                                                                false -> xa_umac_scan_eval_syms(al_cons(al_cons(Hd, Lex), xa_umac_push_lex_list(Args, Lex, Rem)), Out)
+                                                                false -> xa_umac_scan_eval_syms(al_cons(al_cons(Hd, Lex), xa_ffi_push_env_exprs(Args, Lex, Rem)), Out)
                                                             end
                                                         end
                                                     end
@@ -1220,22 +1203,6 @@ xa_umac_data_var_type_syms(Vars, Acc) ->
             end
     end.
 
-%% Collect type-namespace symbols referenced in a function's parameter type annotations.
-xa_umac_param_type_syms(Ps, Acc) ->
-    case al_null((is_list(Ps) andalso Ps =/= [])) of
-        true -> Acc;
-        false ->
-            P = al_car(Ps),
-            case ((is_list(P) andalso P =/= []) andalso al_pairp(al_cdr(P))) of
-                true ->
-                    xa_umac_param_type_syms(
-                        al_cdr(Ps),
-                        xa_umac_tag_type_syms(xa_umac_all_syms_loop([al_nth(1, P)], nil), Acc)
-                    );
-                false -> xa_umac_param_type_syms(al_cdr(Ps), Acc)
-            end
-    end.
-
 %% Queue parameter refinement-predicate expressions so helpers they invoke are pulled into the macro sandbox.
 xa_umac_param_ref_evals(Ps, Lex, Stk) ->
     case al_null((is_list(Ps) andalso Ps =/= [])) of
@@ -1294,7 +1261,7 @@ xa_umac_helper_extra_syms(Hf, Vmap) ->
                     (Hhd =:= "defun-local")) of
                     true -> Sig = xa_split_defun_sig(al_cdr(al_cdr(al_cdr(Hf)))),
                     Hlex = xa_umac_bind_ps_avl(al_nth(2, Hf), nil),
-                    Ts1 = xa_umac_param_type_syms(al_nth(2, Hf), nil),
+                    Ts1 = xa_umac_struct_field_type_syms(al_nth(2, Hf), nil),
                     Ts2 = case al_truthy(al_car(Sig)) of
                         true -> xa_umac_ret_type_syms(al_nth(1, Sig), Ts1);
                         false -> Ts1
@@ -1396,7 +1363,7 @@ end)),
                                 end,
                                 Hsyms0 = case al_truthy(Already_1) of
                                     true -> nil;
-                                    false -> xa_umac_tag_val_syms(xa_umac_scan_eval_syms(xa_umac_push_lex_list(Hbody, Hlex, nil), nil), nil)
+                                    false -> xa_umac_tag_val_syms(xa_umac_scan_eval_syms(xa_ffi_push_env_exprs(Hbody, Hlex, nil), nil), nil)
                                 end,
                                 Hsyms1 = case (al_truthy(IsDef) andalso (Already_1 =:= nil orelse Already_1 =:= [])) of
                                     true -> xa_umac_filter_type_syms(xa_umac_all_syms_loop([Hbody], nil), Tmap, Hsyms0);
@@ -1450,7 +1417,9 @@ xa_umac_collect_macros(Forms, Mset, Macs) ->
             F = al_car(Forms),
             case al_truthy(xa_umac_form_is_defmacro_p(F)) of
                 true ->
-                    case (al_null(xa_proper_list_p(F)) orelse (xa_list_len(F) < 4) orelse al_null(is_atom(al_nth(1, F)))) of
+                    case (al_null(xa_asm_proper_list_p(F)) orelse
+                        (xa_list_len(F) < 4) orelse
+                        al_null(is_atom(al_nth(1, F)))) of
                         true -> error("Malformed defmacro: expected (defmacro name (params...) body...)");
                         false ->
                             Mnm = string:lowercase(al_str(al_nth(1, F))),
@@ -1492,7 +1461,7 @@ xa_umac_split_ready(Macs, AllMset, Vmap, Tmap, Ready, Defer, Hseen, Hacc) ->
             Body = al_cdr(al_cdr(al_cdr(Mf))),
             Mlex = xa_umac_bind_ps_avl(al_nth(2, Mf), nil),
             AllS = xa_umac_all_syms_loop([Body], nil),
-            Bsyms0 = xa_umac_tag_val_syms(xa_umac_scan_eval_syms(xa_umac_push_lex_list(Body, Mlex, nil), nil), nil),
+            Bsyms0 = xa_umac_tag_val_syms(xa_umac_scan_eval_syms(xa_ffi_push_env_exprs(Body, Mlex, nil), nil), nil),
             Bsyms1 = xa_umac_filter_data_syms(AllS, Vmap, Bsyms0),
             Bsyms = xa_umac_filter_type_syms(AllS, Tmap, Bsyms1),
             Rr = xa_umac_reach_loop(Bsyms, Vmap, Tmap, AllMset, nil, nil, nil),
@@ -1793,14 +1762,6 @@ xa_mres_split(Nm) ->
         false -> al_cons(al_sub(Nm, 0, Sl), al_sub(Nm, (Sl + 1), al_len(Nm)))
     end.
 
-%% Member part of a lowercase, possibly `<mod>/`-qualified, name.
-xa_mres_member(Nm) ->
-    Sl = xa_mod_last_slash(Nm, 0, -1),
-    case (Sl < 0) of
-        true -> Nm;
-        false -> al_sub(Nm, (Sl + 1), al_len(Nm))
-    end.
-
 %% The accessor and updater names `<s>-<field>` and `<s>-with-<field>` of a struct's fields, onto `acc`.
 xa_mres_field_names(S, Fields, Acc) ->
     case (not (is_list(Fields) andalso Fields =/= [])) of
@@ -1846,7 +1807,7 @@ xa_mres_variant_names(Vars, Acc) ->
                 false -> V
             end,
             Vn = case (is_atom(Vs) andalso (not (Vs =:= nil orelse Vs =:= []))) of
-                true -> xa_mres_member(string:lowercase(al_str(Vs)));
+                true -> xa_tr_base_name(string:lowercase(al_str(Vs)));
                 false -> nil
             end,
             xa_mres_variant_names(
@@ -1913,8 +1874,8 @@ xa_mres_index(Stk, Mods) ->
                 true -> xa_mres_split(string:lowercase(al_str(Hd)));
                 false -> nil
             end,
-            case ((Hn =:= "progn") andalso al_truthy(xa_proper_list_p(F))) of
-                true -> xa_mres_index(xa_mod_push_any(al_cdr(F), Rem), Mods);
+            case ((Hn =:= "progn") andalso al_truthy(xa_asm_proper_list_p(F))) of
+                true -> xa_mres_index(xa_ffi_push_any(al_cdr(F), Rem), Mods);
                 false -> case (Sp =:= nil orelse Sp =:= []) of
                     true -> xa_mres_index(Rem, Mods);
                     false -> Hit = xa_avl_get(al_car(Sp), Mods),
@@ -2129,7 +2090,7 @@ xa_umac_shd_head_p(X, Name) ->
                 true ->
                     case (not al_null(al_car(X))) of
                         true ->
-                            case al_truthy(xa_proper_list_p(X)) of
+                            case al_truthy(xa_asm_proper_list_p(X)) of
                                 true ->
                                     (string:lowercase(al_str(al_car(X))) =:= Name);
                                 false -> nil
@@ -2174,7 +2135,7 @@ xa_umac_shd_bnds_ok_p(Bs) ->
         true -> true;
         false -> case ((is_list(Bs) andalso Bs =/= []) andalso
             al_pairp(al_car(Bs)) andalso
-            al_truthy(xa_proper_list_p(al_car(Bs))) andalso
+            al_truthy(xa_asm_proper_list_p(al_car(Bs))) andalso
             (xa_list_len(al_car(Bs)) =:= 2) andalso
             is_atom(al_car(al_car(Bs))) andalso
             (not al_null(al_car(al_car(Bs))))) of
@@ -2189,38 +2150,24 @@ xa_umac_shd_cls_ok_p(Cls) ->
         true -> true;
         false -> case ((is_list(Cls) andalso Cls =/= []) andalso
             al_pairp(al_car(Cls)) andalso
-            al_truthy(xa_proper_list_p(al_car(Cls)))) of
+            al_truthy(xa_asm_proper_list_p(al_car(Cls)))) of
             true -> xa_umac_shd_cls_ok_p(al_cdr(Cls));
             false -> nil
         end
-    end.
-
-%% Reverse the list `racc` onto `tl`.
-xa_umac_shd_revon(Racc, Tl) ->
-    case (Racc =:= nil orelse Racc =:= []) of
-        true -> Tl;
-        false -> xa_umac_shd_revon(al_cdr(Racc), al_cons(al_car(Racc), Tl))
     end.
 
 %% The `(0 x bnd)` work items of the expressions `xs`, in order, before `tail` (see xa-umac-shd-run).
 xa_umac_shd_seq(Xs, Bnd, Tail) ->
     case (Xs =:= nil orelse Xs =:= []) of
         true -> Tail;
-        false -> xa_umac_shd_revon(xa_umac_shd_seq_rev(Xs, Bnd, nil), Tail)
-    end.
-
-%% The `(0 x bnd)` work items of `xs` in reverse order.
-xa_umac_shd_seq_rev(Xs, Bnd, Acc) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> Acc;
-        false -> xa_umac_shd_seq_rev(al_cdr(Xs), Bnd, al_cons([0, al_car(Xs), Bnd], Acc))
+        false -> xa_obj_wasm_bs(xa_umac_fmr_xr(Xs, Bnd, nil), Tail)
     end.
 
 %% Work items rebuilding the `(name init)` bindings `bs` before `tail`: each initializer sees `bnd` plus, when `star`
 %% (`let*`), the earlier binders.
 xa_umac_shd_bwk(Bs, Star, Bnd, Racc, Tail) ->
     case (Bs =:= nil orelse Bs =:= []) of
-        true -> xa_umac_shd_revon(Racc, Tail);
+        true -> xa_obj_wasm_bs(Racc, Tail);
         false ->
             B = al_car(Bs),
             xa_umac_shd_bwk(
@@ -2261,7 +2208,7 @@ xa_umac_shd_ex(X, Bnd, Snames, Wk) ->
     case (al_null((is_list(X) andalso X =/= [])) orelse
         al_null(is_atom(al_car(X))) orelse
         al_null(al_car(X)) orelse
-        al_null(xa_proper_list_p(X))) of
+        al_null(xa_asm_proper_list_p(X))) of
         true -> al_cons([1, X], Wk);
         false ->
             Hn = string:lowercase(al_str(al_car(X))),
@@ -2348,7 +2295,7 @@ xa_umac_shd_argbs_p(Bs) ->
         true -> true;
         false -> case ((is_list(Bs) andalso Bs =/= []) andalso
             al_pairp(al_car(Bs)) andalso
-            al_truthy(xa_proper_list_p(al_car(Bs))) andalso
+            al_truthy(xa_asm_proper_list_p(al_car(Bs))) andalso
             (xa_list_len(al_car(Bs)) =:= 2) andalso
             al_truthy(begin
                 E = al_nth(1, al_car(Bs)),
@@ -2409,7 +2356,7 @@ xa_umac_shd_top(F, Snames) ->
         (not al_null(al_car(F))) andalso
         al_pairp(al_cdr(F)) andalso
         al_pairp(al_cdr(al_cdr(F))) andalso
-        al_truthy(xa_proper_list_p(F))) of
+        al_truthy(xa_asm_proper_list_p(F))) of
         true -> string:lowercase(al_str(al_car(F)));
         false -> ""
     end,
@@ -2707,13 +2654,6 @@ xa_umac_pair_fuel() ->
 xa_umac_fuel_err_p(Msg) ->
     (is_list(Msg) andalso (Msg =:= "Sandbox fuel limit exceeded")).
 
-%% Strip lexical environments from `(expr . lex)` quasiquote-unquote pairs for macro call-site counting.
-xa_umac_unq_forms(Ents, Acc) ->
-    case (Ents =:= nil orelse Ents =:= []) of
-        true -> Acc;
-        false -> xa_umac_unq_forms(al_cdr(Ents), al_cons(al_car(al_car(Ents)), Acc))
-    end.
-
 %% (calls . pairs) of a batch: macro-name occurrences in CALL position outside quote/quasiquote data (the unquote
 %% operands of a quasiquote are code), and the number of code pairs (the source size the per-call bonus is bounded by)
 xa_umac_count_sites(Stk, Rset, N, P) ->
@@ -2735,13 +2675,13 @@ xa_umac_count_sites(Stk, Rset, N, P) ->
                             al_pairp(al_cdr(X)) andalso
                             al_null(al_cdr(al_cdr(X)))) of
                             true -> xa_umac_count_sites(
-                                xa_umac_unq_forms(xa_umac_push_qq_unq([al_cons(al_nth(1, X), 0)], nil, nil), Rem),
+                                xa_ffi_cstr_saved_regs(xa_umac_push_qq_unq([al_cons(al_nth(1, X), 0)], nil, nil), Rem),
                                 Rset,
                                 N,
                                 (P + 1)
                             );
                             false -> xa_umac_count_sites(
-                                xa_mod_push_any(X, Rem),
+                                xa_ffi_push_any(X, Rem),
                                 Rset,
                                 case (is_atom(Hd) andalso (not al_null(xa_avl_get(string:lowercase(al_str(Hd)), Rset)))) of
                                     true -> (N + 1);
@@ -2910,7 +2850,7 @@ xa_umac_exec_batches(Bundle, Work, CurId, CurTot, Amap, FirstP, Bsize, Left, Rse
                     Amap2 = xa_umac_put_batch(Pairs, Amap),
                     Seed2 = case (Rem =:= nil orelse Rem =:= []) of
                         true -> SeedMgs;
-                        false -> xa_umac_mg_uniq_loop([Pairs], xa_umac_list_to_avl(SeedMgs, nil), SeedMgs)
+                        false -> xa_umac_mg_uniq_loop([Pairs], xa_str_list_to_avl(SeedMgs, nil), SeedMgs)
                     end,
                     xa_umac_exec_batches(Bundle, Rem, Nid, Ntot, Amap2, nil, Bsize, Left2, Rset, Seed2)
             end
@@ -2933,9 +2873,9 @@ xa_umac_chk_no_xam_defs_loop(Stk) ->
                             false -> xa_umac_chk_no_xam_defs_loop(Rem)
                         end;
                         false -> case ((Hn =:= "module") andalso al_pairp(al_cdr(al_cdr(F)))) of
-                            true -> xa_umac_chk_no_xam_defs_loop(xa_mod_push_any(al_cdr(al_cdr(F)), Rem));
+                            true -> xa_umac_chk_no_xam_defs_loop(xa_ffi_push_any(al_cdr(al_cdr(F)), Rem));
                             false -> case (Hn =:= "progn") of
-                                true -> xa_umac_chk_no_xam_defs_loop(xa_mod_push_any(al_cdr(F), Rem));
+                                true -> xa_umac_chk_no_xam_defs_loop(xa_ffi_push_any(al_cdr(F), Rem));
                                 false -> case ((Hn =:= "__xa_mod_top") andalso al_pairp(al_cdr(al_cdr(F)))) of
                                     true -> xa_umac_chk_no_xam_defs_loop(al_cons(al_nth(2, F), Rem));
                                     false -> xa_umac_chk_no_xam_defs_loop(Rem)
@@ -3464,7 +3404,7 @@ xa_umac_fw_let_step(Hd, Nd, Td, Body, Blex, IsSt, Olex, Ctx, St, Kstk) ->
                 true -> Blex;
                 false -> Olex
             end,
-            case ((is_list(B0) andalso B0 =/= []) andalso (xa_umac_fw_len(B0, 0) =:= 2)) of
+            case ((is_list(B0) andalso B0 =/= []) andalso (xa_ffi_list_len_loop(B0, 0) =:= 2)) of
                 true -> xa_umac_fw_ev(
                     al_nth(1, B0),
                     Nlex,
@@ -3473,7 +3413,7 @@ xa_umac_fw_let_step(Hd, Nd, Td, Body, Blex, IsSt, Olex, Ctx, St, Kstk) ->
                     St,
                     al_cons([2, Hd, Nd, al_cdr(Td), Body, al_car(B0), xa_umac_fw_bind_one(al_car(B0), Blex), IsSt, Olex], Kstk)
                 );
-                false -> case ((is_list(B0) andalso B0 =/= []) andalso (xa_umac_fw_len(B0, 0) =:= 1)) of
+                false -> case ((is_list(B0) andalso B0 =/= []) andalso (xa_ffi_list_len_loop(B0, 0) =:= 1)) of
                     true -> xa_umac_fw_let_step(
                         Hd,
                         al_cons(B0, Nd),
@@ -3514,7 +3454,7 @@ xa_umac_fw_let_step(Hd, Nd, Td, Body, Blex, IsSt, Olex, Ctx, St, Kstk) ->
 %% Expand one `match`/`recv-match` clause in the compiled host walker; returns `nil` on `record` pattern (fallback).
 % local
 xa_umac_fw_match_cl(Cl, Done, Rest, Isrecv, Lex, Ctx, St, Kstk) ->
-    case (al_null((is_list(Cl) andalso Cl =/= [])) orelse (xa_umac_fw_len(Cl, 0) < 2)) of
+    case (al_null((is_list(Cl) andalso Cl =/= [])) orelse (xa_ffi_list_len_loop(Cl, 0) < 2)) of
         true -> xa_umac_fw_co(Cl, Ctx, St, al_cons([16, Done, Rest, Isrecv, Lex], Kstk));
         false ->
             Pat = al_car(Cl),
@@ -3558,7 +3498,7 @@ xa_umac_fw_match_cl(Cl, Done, Rest, Isrecv, Lex, Ctx, St, Kstk) ->
 %% Expand one `->>` step in the compiled host walker.
 % local
 xa_umac_fw_tstep(Tstep, Done, Rest, Lex, Ctx, St, Kstk) ->
-    case ((is_list(Tstep) andalso Tstep =/= []) andalso (xa_umac_fw_len(Tstep, 0) >= 1)) of
+    case ((is_list(Tstep) andalso Tstep =/= []) andalso (xa_ffi_list_len_loop(Tstep, 0) >= 1)) of
         true ->
             case is_atom(al_car(Tstep)) of
                 true ->
@@ -3581,7 +3521,7 @@ xa_umac_fw_ev(Expr, Lex, Step, Ctx, St, Kstk) ->
         true -> xa_umac_fw_co(Expr, Ctx, St, Kstk);
         false -> case ((Step =:= 0) andalso al_null(xa_umac_mentions_fast_spine(Expr, nil, al_at(Ctx, 6)))) of
             true -> xa_umac_fw_co(Expr, Ctx, St, Kstk);
-            false -> case (xa_umac_fw_len(Expr, 0) < 0) of
+            false -> case (xa_ffi_list_len_loop(Expr, 0) < 0) of
                 true -> case (is_atom(al_car(Expr)) andalso
                     al_truthy(xa_sb_has_p(string:lowercase(al_str(al_car(Expr))), al_at(Ctx, 1))) andalso
                     (not maps:is_key(string:lowercase(al_str(al_car(Expr))), Lex))) of
@@ -3658,7 +3598,7 @@ xa_umac_fw_ev(Expr, Lex, Step, Ctx, St, Kstk) ->
                                                         true -> xa_umac_fw_co([Hd], Ctx, St, Kstk);
                                                         false ->
                                                             Cl = al_car(Args),
-                                                            case ((is_list(Cl) andalso Cl =/= []) andalso (xa_umac_fw_len(Cl, 0) >= 1)) of
+                                                            case ((is_list(Cl) andalso Cl =/= []) andalso (xa_ffi_list_len_loop(Cl, 0) >= 1)) of
                                                                 true -> xa_umac_fw_ev_list(Cl, Lex, Ctx, St, [[5, nil, al_cdr(Args), Lex] | al_cons([1, [Hd]], Kstk)]);
                                                                 false -> xa_umac_fw_co(Expr, Ctx, St, Kstk)
                                                             end
@@ -3757,7 +3697,7 @@ xa_umac_fw_co(Val, Ctx, St, Kstk) ->
                                     true -> xa_umac_fw_co([al_nth(1, Fr), Val], Ctx, St, Rem);
                                     false ->
                                         Cl = al_car(Cls),
-                                        case ((is_list(Cl) andalso Cl =/= []) andalso (xa_umac_fw_len(Cl, 0) >= 1)) of
+                                        case ((is_list(Cl) andalso Cl =/= []) andalso (xa_ffi_list_len_loop(Cl, 0) >= 1)) of
                                             true ->
                                                 xa_umac_fw_ev_list(
                                                     al_cdr(Cl),
@@ -3776,7 +3716,7 @@ xa_umac_fw_co(Val, Ctx, St, Kstk) ->
                                         true -> xa_umac_fw_co(lists:reverse(Nd_1), Ctx, St, Rem);
                                         false ->
                                             Cl_1 = al_car(Td_1),
-                                            case ((is_list(Cl_1) andalso Cl_1 =/= []) andalso (xa_umac_fw_len(Cl_1, 0) >= 1)) of
+                                            case ((is_list(Cl_1) andalso Cl_1 =/= []) andalso (xa_ffi_list_len_loop(Cl_1, 0) >= 1)) of
                                                 true ->
                                                     xa_umac_fw_ev_list(
                                                         Cl_1,
@@ -3795,7 +3735,7 @@ xa_umac_fw_co(Val, Ctx, St, Kstk) ->
                                             true -> xa_umac_fw_co(lists:reverse(Nd_2), Ctx, St, Rem);
                                             false ->
                                                 Cl_2 = al_car(Td_2),
-                                                case ((is_list(Cl_2) andalso Cl_2 =/= []) andalso (xa_umac_fw_len(Cl_2, 0) >= 1)) of
+                                                case ((is_list(Cl_2) andalso Cl_2 =/= []) andalso (xa_ffi_list_len_loop(Cl_2, 0) >= 1)) of
                                                     true ->
                                                         xa_umac_fw_ev_list(
                                                             al_cdr(Cl_2),
@@ -3958,7 +3898,7 @@ xa_umac_fw_exp_ps(Ps, Lex, Ctx, St, Acc) ->
         true -> al_cons(lists:reverse(Acc), St);
         false ->
             P = al_car(Ps),
-            case ((is_list(P) andalso P =/= []) andalso (xa_umac_fw_len(P, 0) =:= 3)) of
+            case ((is_list(P) andalso P =/= []) andalso (xa_ffi_list_len_loop(P, 0) =:= 3)) of
                 true ->
                     R = xa_umac_fw_ev(al_nth(2, P), Lex, 0, Ctx, St, nil),
                     case (R =:= nil orelse R =:= []) of
@@ -4006,7 +3946,7 @@ xa_umac_fw_has_res_l(Stk) ->
 % local
 xa_umac_fw_ret_ref_p(Rt) ->
     case ((is_list(Rt) andalso Rt =/= []) andalso
-        (xa_umac_fw_len(Rt, 0) =:= 2) andalso
+        (xa_ffi_list_len_loop(Rt, 0) =:= 2) andalso
         al_pairp(al_nth(1, Rt))) of
         true ->
             T0 = al_car(Rt),
@@ -4124,7 +4064,7 @@ xa_umac_fw_top_mac(F, Step, Lex, Ctx, St) ->
         is_atom(al_car(F)) andalso
         al_truthy(xa_sb_has_p(string:lowercase(al_str(al_car(F))), al_at(Ctx, 1)))) of
         true ->
-            case ((xa_umac_fw_len(F, 0) < 0) orelse (Step >= 256)) of
+            case ((xa_ffi_list_len_loop(F, 0) < 0) orelse (Step >= 256)) of
                 true -> nil;
                 false ->
                     R = xa_umac_fw_invoke(string:lowercase(al_str(al_car(F))), al_cdr(F), Lex, Ctx, St),
@@ -4199,12 +4139,12 @@ xa_umac_fw_tl(Todo, Acc, Own, Ctx, St, Tk) ->
                                 case ((is_list(Ef) andalso Ef =/= []) andalso
                                     is_atom(al_car(Ef)) andalso
                                     (string:lowercase(al_str(al_car(Ef))) =:= "progn") andalso
-                                    (xa_umac_fw_len(Ef, 0) >= 1)) of
+                                    (xa_ffi_list_len_loop(Ef, 0) >= 1)) of
                                     true -> xa_umac_fw_tl(xa_append_fast(al_cdr(Ef), Rem), Acc, Own, Ctx, St1, Tk);
                                     false -> xa_umac_fw_tl(al_cons(Ef, Rem), Acc, Own, Ctx, St1, Tk)
                                 end
                         end;
-                        false -> case ((Hn =:= "progn") andalso (xa_umac_fw_len(F, 0) >= 1)) of
+                        false -> case ((Hn =:= "progn") andalso (xa_ffi_list_len_loop(F, 0) >= 1)) of
                             true -> xa_umac_fw_tl(xa_append_fast(al_cdr(F), Rem), Acc, Own, Ctx, St, Tk);
                             false -> case al_truthy(xa_str_in(
                                 Hn,
@@ -4223,7 +4163,7 @@ xa_umac_fw_tl(Todo, Acc, Own, Ctx, St, Tk) ->
                                 true -> xa_umac_fw_tl(Rem, al_cons(F, Acc), Own, Ctx, St, Tk);
                                 false -> case al_null(xa_umac_mentions_fast_spine(F, nil, al_at(Ctx, 6))) of
                                     true -> xa_umac_fw_tl(Rem, al_cons(F, Acc), Own, Ctx, St, Tk);
-                                    false -> case ((Hn =:= "impl") andalso (xa_umac_fw_len(F, 0) >= 2)) of
+                                    false -> case ((Hn =:= "impl") andalso (xa_ffi_list_len_loop(F, 0) >= 2)) of
                                         true -> xa_umac_fw_tl(
                                             al_cdr(al_cdr(F)),
                                             nil,
@@ -4233,7 +4173,7 @@ xa_umac_fw_tl(Todo, Acc, Own, Ctx, St, Tk) ->
                                             al_cons([0, Rem, al_car(F), al_nth(1, F), Acc, Own], Tk)
                                         );
                                         false -> case (((Hn =:= "def") orelse (Hn =:= "defun") orelse (Hn =:= "def-") orelse (Hn =:= "defun-local")) andalso
-                                            (xa_umac_fw_len(F, 0) >= 4)) of
+                                            (xa_ffi_list_len_loop(F, 0) >= 4)) of
                                             true -> Ps = al_nth(2, F),
                                             Lex = xa_umac_fw_bind_ps(Ps, xa_umac_fw_ctx(xa_umac_fw_def_ctx(Own, al_nth(1, F)))),
                                             Pr = xa_umac_fw_exp_ps(Ps, Lex, Ctx, St, nil),
@@ -4254,7 +4194,7 @@ xa_umac_fw_tl(Todo, Acc, Own, Ctx, St, Tk) ->
                                                             )
                                                     end
                                             end;
-                                            false -> case ((Hn =:= "__xa_mod_top") andalso (xa_umac_fw_len(F, 0) =:= 3)) of
+                                            false -> case ((Hn =:= "__xa_mod_top") andalso (xa_ffi_list_len_loop(F, 0) =:= 3)) of
                                                 true -> xa_umac_fw_tl(
                                                     [al_nth(2, F)],
                                                     nil,
@@ -4327,7 +4267,7 @@ xa_umac_fast_exec_wave(Ready, Helpers, Work, Forms, StartId, Privmap, MmodAl, Ra
                     ]),
                     Gm0 = case (not (PrevGm =:= nil orelse PrevGm =:= [])) of
                         true -> PrevGm;
-                        false -> xa_umac_fw_ids_put(xa_umac_mg_uniq_loop([Forms], nil, nil), xa_umac_fw_mgc(Work, nil, #{}))
+                        false -> xa_obj_x64_str_set(xa_umac_mg_uniq_loop([Forms], nil, nil), xa_umac_fw_mgc(Work, nil, #{}))
                     end,
                     St0 = al_vec([StartId, 0, Gm0, Wcap, 33554432]),
                     Res = xa_umac_fw_work_loop(Work, nil, Ctx, St0),

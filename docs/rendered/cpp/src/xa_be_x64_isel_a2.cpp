@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 75 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 74 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -165,8 +165,6 @@ struct AlPair {
   template <typename A, typename B>
   operator std::pair<A, B>() const { return {static_cast<A>(head), static_cast<B>(tail)}; }
 };
-
-using AlMap = std::unordered_map<AlVal, AlVal>;
 
 inline AlSym al_sym(std::string s) { return AlSym{std::move(s)}; }
 template <typename... Args> inline AlVal sexp(Args&&...) { return {}; }
@@ -392,19 +390,6 @@ template <typename M, typename K> inline auto al_get(const M& m, const K& k) {
     if (const auto* mp = m.template try_as<std::unordered_map<AlVal, AlVal>>()) return al_get(*mp, k);
     return AlVal{};
   } else { (void)m; (void)k; return AlVal{}; }
-}
-template <typename M, typename K, typename V> inline auto al_put(const M& m, const K& k, const V& v) {
-  using DM = std::decay_t<M>;
-  if constexpr (requires { typename DM::key_type; typename DM::mapped_type; }) {
-    DM r = m; r[static_cast<typename DM::key_type>(k)] = static_cast<typename DM::mapped_type>(v); return r;
-  } else if constexpr (std::is_same_v<DM, AlVal>) {
-    if (const auto* mp = m.template try_as<std::unordered_map<AlVal, AlVal>>()) return al_put(*mp, k, v);
-    return AlMap{{AlVal(k), AlVal(v)}};
-  } else if constexpr (requires { m.size(); m[std::size_t{0}]; typename DM::value_type; } && !std::is_same_v<DM, std::string>) {
-    DM r = m; const int64_t idx = al_int(k);
-    if (idx >= 0 && idx < static_cast<int64_t>(r.size())) r[static_cast<std::size_t>(idx)] = static_cast<typename DM::value_type>(v);
-    return r;
-  } else { (void)m; (void)k; (void)v; return AlMap{}; }
 }
 template <typename C> inline auto al_reverse(const C& xs) {
   using D = std::decay_t<C>;
@@ -716,18 +701,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   [[maybe_unused]] const auto _x_th_18 = xa_be_x64_emit_cold(al_list(int64_t{0}, lcall), _x_th_17);
   [[maybe_unused]] const auto _x_th_19 = xa_be_x64_emit_cold(al_list(int64_t{9}, "rt_rem_slot"), _x_th_18);
   return xa_be_x64_emit_cold(al_list(int64_t{7}, lskip), _x_th_19);
-}
-
-/// Indexes the RA cold-safepoint save plan by linear instruction position.
-[[nodiscard]] AlVal xa_be_x64_save_plan_map(auto plan, auto m) {
-  if (al_is_null(plan)) {
-    return m;
-  } else {
-    return xa_be_x64_save_plan_map(
-      al_tail(plan),
-      al_put(m, al_head(al_head(plan)), al_tail(al_head(plan)))
-    );
-  }
 }
 
 /// Save pairs `((reg save-loc rk) ...)` the RA planned for the cold safepoint at linear position `ipos`, or nil.
@@ -1061,7 +1034,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
           al_equal(xa_be_x64_use_cnt(uses, xa_air_v_dst_name(al_head(dp))), int64_t{1}))) {
           return nullptr;
         } else {
-          const auto dl_ty = xa_air_v_dst_type(al_head(dl));
+          const auto dl_ty = xa_air_v_param_type(al_head(dl));
           const auto tb = al_nth(int64_t{3}, xa_be_x64_vec_info(dl_ty));
           if (tb > int64_t{16}) {
             return nullptr;
@@ -1147,7 +1120,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       al_equal(xa_be_x64_use_cnt(al_at_c<8>(ctx), xa_air_v_dst_name(al_head(d1))), int64_t{1}))) {
       return nullptr;
     } else {
-      const auto d2_ty = xa_air_v_dst_type(al_head(d2));
+      const auto d2_ty = xa_air_v_param_type(al_head(d2));
       const auto tb = al_nth(int64_t{3}, xa_be_x64_vec_info(d2_ty));
       if (tb > int64_t{16}) {
         return nullptr;
@@ -2221,7 +2194,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
   } else {
     const auto d = al_head(dsts);
     const auto dname = xa_air_v_dst_name(d);
-    const auto dty = xa_air_v_dst_type(d);
+    const auto dty = xa_air_v_param_type(d);
     const auto rk = xa_air_ra_rep_kind(xa_air_ra_norm_rep(dty));
     const auto fp_or_simd = (al_eq(rk, al_sym("fp")) || al_eq(rk, al_sym("simd")));
     const auto vid = xa_air_ra_vmap_get(vmap, dname);
@@ -2761,7 +2734,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
     return st;
   } else {
     const auto d0 = al_head(dsts);
-    const auto dty = xa_air_v_dst_type(d0);
+    const auto dty = xa_air_v_param_type(d0);
     const auto xloc = xa_be_x64_vreg_loc(xa_air_v_dst_name(d0), loc_map, vmap, fr);
     if (al_equal(dty, "f64") || al_equal(dty, "f32")) {
       return xa_be_x64_store_xmm(xloc, int64_t{0}, fr, st);

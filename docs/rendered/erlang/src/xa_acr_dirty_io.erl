@@ -1,27 +1,11 @@
-% [Alien pure view (erlang) | 23 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 21 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xa_acr_dio_data_ir/0, xa_acr_dio_data_labels/0, xa_acr_dio_reloc_targets/0, xa_acr_dio_forms/0, xa_acr_dio_expected_sigs/0, xa_acr_dio_bclo_fn_lbls/1]).
-
-%% Tail-recursively reverse-prepend elements of rxs onto acc.
-% local
-xa_acr_dio_rev_prepend(Rxs, Acc) ->
-    case (Rxs =:= nil orelse Rxs =:= []) of
-        true -> Acc;
-        false -> xa_acr_dio_rev_prepend(al_cdr(Rxs), al_cons(al_car(Rxs), Acc))
-    end.
-
-%% Tail-recursively fold a list of form groups into a single reversed accumulator.
-% local
-xa_acr_dio_concat_rev(Groups, Acc) ->
-    case (Groups =:= nil orelse Groups =:= []) of
-        true -> Acc;
-        false -> xa_acr_dio_concat_rev(al_cdr(Groups), xa_acr_dio_rev_prepend(al_car(Groups), Acc))
-    end.
 
 %% Flatten a list of Alien-S v2 form groups preserving declaration order.
 % local
 xa_acr_dio_concat(Groups) ->
-    lists:reverse(xa_acr_dio_concat_rev(Groups, nil)).
+    lists:reverse(xa_air_rt_w2p_concat_rev(Groups, nil)).
 
 %% Emit forward normalized .data IR for dirty I/O pool state and first-class builtin closures.
 xa_acr_dio_data_ir() ->
@@ -1912,15 +1896,4 @@ xa_acr_dio_bclo_fn_lbls(FnLblMap) ->
         ["rt_acr_io_fd_fsync_dir", "rt_acr_clo_io_fd_fsync_dir", 1],
         _Th22
     ).
-
-%% Alien semantics helpers
-
-al_cons(H, nil) -> [H];
-al_cons(H, T) -> [H | T].
-
-al_car([H | _]) -> H;
-al_car(_) -> nil.
-
-al_cdr([_ | T]) -> T;
-al_cdr(_) -> nil.
 

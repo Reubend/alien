@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 223 fns, 0 structs | 20 effectful]
+// [Alien pure view (go) | 216 fns, 0 structs | 20 effectful]
 // effects: xa-jit-call=2
 package alien
 
@@ -193,7 +193,7 @@ func xaUmacHasDefmacroLoop(stk any) any {
 			alEqual(stringDowncase(alStr(alHead(f))), "module") &&
 			pairp(alTail(f)) &&
 			pairp(alTail(alTail(f)))) {
-			return xaUmacHasDefmacroLoop(xaModPushAny(alTail(alTail(f)), rem))
+			return xaUmacHasDefmacroLoop(xaFfiPushAny(alTail(alTail(f)), rem))
 		} else {
 			return xaUmacHasDefmacroLoop(rem)
 		}
@@ -750,15 +750,6 @@ func xaUmacMgUniqLoop(stk any, seen any, acc any) any {
 	}
 }
 
-// Insert a list of string keys into an AVL set for deduplicating gensym seed lists across batches.
-func xaUmacListToAvl(xs any, acc any) any {
-	if (xs == nil) {
-		return acc
-	} else {
-		return xaUmacListToAvl(alTail(xs), xaAvlPut(alHead(xs), true, acc))
-	}
-}
-
 // Collect all literal `__mg_<id>_*` symbol names embedded inside a `defmacro` body so hygiene checks allow them.
 func xaUmacMgIdsLoop(stk any, acc any) any {
 	if (stk == nil) {
@@ -894,7 +885,7 @@ func xaUmacFevAddDvars(vs any, harity any) any {
 func xaUmacFevAddTdecl(hhd any, hf any, harity any) any {
 	if alEqual(hhd, "type") {
 		return harity
-	} else if (!(pairp(alTail(hf)) && alTruthy(xaProperListP(hf)))) {
+	} else if (!(pairp(alTail(hf)) && alTruthy(xaAsmProperListP(hf)))) {
 		return nil
 	} else {
 		hdr := nth(1, hf)
@@ -931,7 +922,7 @@ func xaUmacIndexHelpersIn(forms any, vmap any, tmap any, allowPre any) any {
 		return alCons(vmap, tmap)
 	} else {
 		f := alHead(forms)
-		if (pairp(f) && alTruthy(xaProperListP(f)) && symbolp(alHead(f)) && pairp(alTail(f))) {
+		if (pairp(f) && alTruthy(xaAsmProperListP(f)) && symbolp(alHead(f)) && pairp(alTail(f))) {
 			hn := stringDowncase(alStr(alHead(f)))
 			if ((alEqual(hn, "def") ||
 					alEqual(hn, "defun") ||
@@ -1036,17 +1027,6 @@ func xaUmacClausePatLexAvl(pat any, lex any) any {
 	}
 }
 
-// Push a proper or dotted list of expressions paired with a lexical-shadowing set onto the symbol-scanner worklist.
-func xaUmacPushLexList(xs any, lex any, stk any) any {
-	if (xs == nil) {
-		return stk
-	} else if pairp(xs) {
-		return xaUmacPushLexList(alTail(xs), lex, alCons(alCons(alHead(xs), lex), stk))
-	} else {
-		return alCons(alCons(xs, lex), stk)
-	}
-}
-
 // Walk a `quasiquote` template tracking nesting depth and queue only evaluated `unquote`/`unquote-splicing` expressions.
 func xaUmacPushQqUnq(stk any, lex any, out any) any {
 	if (stk == nil) {
@@ -1062,7 +1042,7 @@ func xaUmacPushQqUnq(stk any, lex any, out any) any {
 			hd := alHead(e)
 			tl := alTail(e)
 			if (symbolp(hd) && alEqual(stringDowncase(alStr(hd)), "__xa_vec_lit")) {
-				return xaUmacPushQqUnq(xaChkPushQqList(tl, d, rem), lex, out)
+				return xaUmacPushQqUnq(xaFfiPushEnvExprs(tl, d, rem), lex, out)
 			} else if (symbolp(hd) &&
 				(alEqual(stringDowncase(alStr(hd)), "unquote") ||
 					alEqual(stringDowncase(alStr(hd)), "unquote-splicing")) &&
@@ -1109,7 +1089,7 @@ func xaUmacScanCaseCls(cls any, lex any, stk any) any {
 	} else {
 		cl := alHead(cls)
 		if pairp(cl) {
-			return xaUmacScanCaseCls(alTail(cls), lex, xaUmacPushLexList(alTail(cl), lex, stk))
+			return xaUmacScanCaseCls(alTail(cls), lex, xaFfiPushEnvExprs(alTail(cl), lex, stk))
 		} else {
 			return xaUmacScanCaseCls(alTail(cls), lex, stk)
 		}
@@ -1139,9 +1119,9 @@ func xaUmacPushPatCtors(pstk any, lex any, stk any) any {
 					alEqual(hn, "vec") ||
 					alEqual(hn, "and") ||
 					alEqual(hn, "as")) {
-					return xaUmacPushPatCtors(xaModPushAny(alTail(p), rem), lex, stk)
+					return xaUmacPushPatCtors(xaFfiPushAny(alTail(p), rem), lex, stk)
 				} else {
-					return xaUmacPushPatCtors(xaModPushAny(alTail(p), rem), lex, alCons(alCons(hd, lex), stk))
+					return xaUmacPushPatCtors(xaFfiPushAny(alTail(p), rem), lex, alCons(alCons(hd, lex), stk))
 				}
 			}
 		}
@@ -1168,11 +1148,11 @@ func xaUmacScanMatchCls(cls any, isrecv any, lex any, stk any) any {
 					alTail(cls),
 					isrecv,
 					lex,
-					alCons(alCons(nth(1, pat), lex), xaUmacPushLexList(crem, lex, stk)),
+					alCons(alCons(nth(1, pat), lex), xaFfiPushEnvExprs(crem, lex, stk)),
 				)
 			} else {
 				nlex := xaUmacClausePatLexAvl(pat, lex)
-				__th_1 := xaUmacPushLexList(xaMpatDfltExprs(pat), lex, xaUmacPushLexList(crem, nlex, stk))
+				__th_1 := xaFfiPushEnvExprs(xaMpatDfltExprs(pat), lex, xaFfiPushEnvExprs(crem, nlex, stk))
 				__th_2 := xaUmacPushPatCtors([]any{pat}, lex, __th_1)
 				return xaUmacScanMatchCls(alTail(cls), isrecv, lex, __th_2)
 			}
@@ -1195,7 +1175,7 @@ func xaUmacScanSome(hn any, args any, lex any, rem any) any {
 			return s1
 		}
 	} else {
-		return xaUmacPushLexList(rest, alTail(pr), alHead(pr))
+		return xaFfiPushEnvExprs(rest, alTail(pr), alHead(pr))
 	}
 }
 
@@ -1215,10 +1195,10 @@ func xaUmacScanIfmatch(hn any, args any, lex any, rem any) any {
 				return s1
 			}
 		} else {
-			return xaUmacPushLexList(rest, nlex, rem)
+			return xaFfiPushEnvExprs(rest, nlex, rem)
 		}
 	}()
-	return alCons(alCons(scr, lex), xaUmacPushPatCtors([]any{pat}, lex, xaUmacPushLexList(xaMpatDfltExprs(pat), lex, s0)))
+	return alCons(alCons(scr, lex), xaUmacPushPatCtors([]any{pat}, lex, xaFfiPushEnvExprs(xaMpatDfltExprs(pat), lex, s0)))
 }
 
 // Collect free symbols referenced in evaluated positions (respecting quotes, quasiquotes, `let`, `lambda`, `match`) for helper reachability.
@@ -1240,7 +1220,7 @@ func xaUmacScanEvalSyms(stk any, out any) any {
 		} else if (pairp(e) == nil) {
 			return xaUmacScanEvalSyms(rem, out)
 		} else if (symbolp(alHead(e)) == nil) {
-			return xaUmacScanEvalSyms(xaUmacPushLexList(e, lex, rem), out)
+			return xaUmacScanEvalSyms(xaFfiPushEnvExprs(e, lex, rem), out)
 		} else {
 			hd := alHead(e)
 			args := alTail(e)
@@ -1251,16 +1231,16 @@ func xaUmacScanEvalSyms(stk any, out any) any {
 				return xaUmacScanEvalSyms(xaUmacPushQqUnq([]any{alCons(alHead(args), 0)}, lex, rem), out)
 			} else if ((alEqual(hn, "let") || alEqual(hn, "let*") || alEqual(hn, "par-let")) && pairp(args)) {
 				pr := xaUmacScanLetBnds(alHead(args), lex, lex, alEqual(hn, "let*"), rem)
-				return xaUmacScanEvalSyms(xaUmacPushLexList(alTail(args), alTail(pr), alHead(pr)), out)
+				return xaUmacScanEvalSyms(xaFfiPushEnvExprs(alTail(args), alTail(pr), alHead(pr)), out)
 			} else if ((alEqual(hn, "mv-let") || alEqual(hn, "bind")) && pairp(args) && pairp(alTail(args))) {
 				nlex := xaUmacBindPsAvl(alHead(args), lex)
 				return xaUmacScanEvalSyms(
-					alCons(alCons(nth(1, args), lex), xaUmacPushLexList(alTail(alTail(args)), nlex, rem)),
+					alCons(alCons(nth(1, args), lex), xaFfiPushEnvExprs(alTail(alTail(args)), nlex, rem)),
 					out,
 				)
 			} else if (alEqual(hn, "lambda") && pairp(args)) {
 				nlex := xaUmacBindPsAvl(alHead(args), lex)
-				return xaUmacScanEvalSyms(xaUmacPushLexList(alTail(args), nlex, rem), out)
+				return xaUmacScanEvalSyms(xaFfiPushEnvExprs(alTail(args), nlex, rem), out)
 			} else if (alEqual(hn, "case") && pairp(args)) {
 				return xaUmacScanEvalSyms(
 					alCons(alCons(alHead(args), lex), xaUmacScanCaseCls(alTail(args), lex, rem)),
@@ -1278,7 +1258,7 @@ func xaUmacScanEvalSyms(stk any, out any) any {
 			} else if (alTruthy(xaStrIn(hn, "if-match", "when-match")) && pairp(args) && pairp(alTail(args))) {
 				return xaUmacScanEvalSyms(xaUmacScanIfmatch(hn, args, lex, rem), out)
 			} else {
-				return xaUmacScanEvalSyms(alCons(alCons(hd, lex), xaUmacPushLexList(args, lex, rem)), out)
+				return xaUmacScanEvalSyms(alCons(alCons(hd, lex), xaFfiPushEnvExprs(args, lex, rem)), out)
 			}
 		}
 	}
@@ -1352,23 +1332,6 @@ func xaUmacDataVarTypeSyms(vars any, acc any) any {
 	}
 }
 
-// Collect type-namespace symbols referenced in a function's parameter type annotations.
-func xaUmacParamTypeSyms(ps any, acc any) any {
-	if (pairp(ps) == nil) {
-		return acc
-	} else {
-		p := alHead(ps)
-		if (pairp(p) && pairp(alTail(p))) {
-			return xaUmacParamTypeSyms(
-				alTail(ps),
-				xaUmacTagTypeSyms(xaUmacAllSymsLoop([]any{nth(1, p)}, nil), acc),
-			)
-		} else {
-			return xaUmacParamTypeSyms(alTail(ps), acc)
-		}
-	}
-}
-
 // Queue parameter refinement-predicate expressions so helpers they invoke are pulled into the macro sandbox.
 func xaUmacParamRefEvals(ps any, lex any, stk any) any {
 	if (pairp(ps) == nil) {
@@ -1435,7 +1398,7 @@ func xaUmacHelperExtraSyms(hf any, vmap any) any {
 		alEqual(hhd, "defun-local")) {
 		sig := xaSplitDefunSig(alTail(alTail(alTail(hf))))
 		hlex := xaUmacBindPsAvl(nth(2, hf), nil)
-		ts1 := xaUmacParamTypeSyms(nth(2, hf), nil)
+		ts1 := xaUmacStructFieldTypeSyms(nth(2, hf), nil)
 		ts2 := func() any { if alTruthy(alHead(sig)) { return xaUmacRetTypeSyms(nth(1, sig), ts1) }; return ts1 }()
 		rstk0 := xaUmacParamRefEvals(nth(2, hf), hlex, nil)
 		rstk := func() any { if alTruthy(alHead(sig)) { return xaUmacRetRefEvals(nth(1, sig), hlex, rstk0) }; return rstk0 }()
@@ -1499,7 +1462,7 @@ func xaUmacReachLoop(todo any, vmap any, tmap any, allMset any, vseen any, tseen
 					alEqual(hhd, "defun-local"))
 				hbody := func() any { if (alTruthy(isDef) && (already == nil)) { return nth(4, xaSplitDefunSig(alTail(alTail(alTail(hf))))) }; return nil }()
 				hlex := func() any { if (alTruthy(isDef) && (already == nil)) { return xaUmacBindPsAvl(nth(2, hf), nil) }; return nil }()
-				hsyms0 := func() any { if alTruthy(already) { return nil }; return xaUmacTagValSyms(xaUmacScanEvalSyms(xaUmacPushLexList(hbody, hlex, nil), nil), nil) }()
+				hsyms0 := func() any { if alTruthy(already) { return nil }; return xaUmacTagValSyms(xaUmacScanEvalSyms(xaFfiPushEnvExprs(hbody, hlex, nil), nil), nil) }()
 				hsyms1 := func() any { if (alTruthy(isDef) && (already == nil)) { return xaUmacFilterTypeSyms(xaUmacAllSymsLoop([]any{hbody}, nil), tmap, hsyms0) }; return hsyms0 }()
 				hsyms := func() any { if alTruthy(already) { return nil }; return xaRevPrepend(xaUmacHelperExtraSyms(hf, vmap), hsyms1) }()
 				return xaUmacReachLoop(xaRevPrepend(hsyms, rem), vmap, tmap, allMset, vseen1, tseen1, facc1)
@@ -1543,7 +1506,7 @@ func xaUmacCollectMacros(forms any, mset any, macs any) any {
 	} else {
 		f := alHead(forms)
 		if alTruthy(xaUmacFormIsDefmacroP(f)) {
-			if ((xaProperListP(f) == nil) || (xaListLen(f) < 4) || (symbolp(nth(1, f)) == nil)) {
+			if ((xaAsmProperListP(f) == nil) || (xaListLen(f) < 4) || (symbolp(nth(1, f)) == nil)) {
 				panic("Malformed defmacro: expected (defmacro name (params...) body...)")
 			} else {
 				mnm := stringDowncase(alStr(nth(1, f)))
@@ -1588,7 +1551,7 @@ func xaUmacSplitReady(macs any, allMset any, vmap any, tmap any, ready any, defe
 		body := alTail(alTail(alTail(mf)))
 		mlex := xaUmacBindPsAvl(nth(2, mf), nil)
 		allS := xaUmacAllSymsLoop([]any{body}, nil)
-		bsyms0 := xaUmacTagValSyms(xaUmacScanEvalSyms(xaUmacPushLexList(body, mlex, nil), nil), nil)
+		bsyms0 := xaUmacTagValSyms(xaUmacScanEvalSyms(xaFfiPushEnvExprs(body, mlex, nil), nil), nil)
 		bsyms1 := xaUmacFilterDataSyms(allS, vmap, bsyms0)
 		bsyms := xaUmacFilterTypeSyms(allS, tmap, bsyms1)
 		rr := xaUmacReachLoop(bsyms, vmap, tmap, allMset, nil, nil, nil)
@@ -1917,16 +1880,6 @@ func xaMresSplit(nm any) any {
 	}
 }
 
-// Member part of a lowercase, possibly `<mod>/`-qualified, name.
-func xaMresMember(nm any) any {
-	sl := xaModLastSlash(nm, 0, -1)
-	if (sl < 0) {
-		return nm
-	} else {
-		return alSub(nm, (sl + 1), alLen(nm))
-	}
-}
-
 // The accessor and updater names `<s>-<field>` and `<s>-with-<field>` of a struct's fields, onto `acc`.
 func xaMresFieldNames(s any, fields any, acc any) any {
 	if (!pairp(fields)) {
@@ -1969,7 +1922,7 @@ func xaMresVariantNames(vars any, acc any) any {
 	} else {
 		v := alHead(vars)
 		vs := func() any { if pairp(v) { return alHead(v) }; return v }()
-		vn := func() any { if (symbolp(vs) && (!(vs == nil))) { return xaMresMember(stringDowncase(alStr(vs))) }; return nil }()
+		vn := func() any { if (symbolp(vs) && (!(vs == nil))) { return xaTrBaseName(stringDowncase(alStr(vs))) }; return nil }()
 		return xaMresVariantNames(
 			alTail(vars),
 			func() any {
@@ -2027,8 +1980,8 @@ func xaMresIndex(stk any, mods any) any {
 			alEqual(hn, "data"))
 		hd := func() any { if alTruthy(decl) { return xaDefHdrName(nth(1, f)) }; return nil }()
 		sp := func() any { if (symbolp(hd) && (!(hd == nil))) { return xaMresSplit(stringDowncase(alStr(hd))) }; return nil }()
-		if (alEqual(hn, "progn") && alTruthy(xaProperListP(f))) {
-			return xaMresIndex(xaModPushAny(alTail(f), rem), mods)
+		if (alEqual(hn, "progn") && alTruthy(xaAsmProperListP(f))) {
+			return xaMresIndex(xaFfiPushAny(alTail(f), rem), mods)
 		} else if (sp == nil) {
 			return xaMresIndex(rem, mods)
 		} else {
@@ -2248,7 +2201,12 @@ func xaUmacShdHeadP(x any, name any) any {
 					return alAnd(
 						(!(alHead(x) == nil)),
 						func() any {
-							return alAnd(xaProperListP(x), func() any { return alEqual(stringDowncase(alStr(alHead(x))), name) })
+							return alAnd(
+								xaAsmProperListP(x),
+								func() any {
+									return alEqual(stringDowncase(alStr(alHead(x))), name)
+								},
+							)
 						},
 					)
 				},
@@ -2294,7 +2252,7 @@ func xaUmacShdBndsOkP(bs any) any {
 		return true
 	} else if (pairp(bs) &&
 		pairp(alHead(bs)) &&
-		alTruthy(xaProperListP(alHead(bs))) &&
+		alTruthy(xaAsmProperListP(alHead(bs))) &&
 		(xaListLen(alHead(bs)) == 2) &&
 		symbolp(alHead(alHead(bs))) &&
 		(!(alHead(alHead(bs)) == nil))) {
@@ -2308,19 +2266,10 @@ func xaUmacShdBndsOkP(bs any) any {
 func xaUmacShdClsOkP(cls any) any {
 	if (cls == nil) {
 		return true
-	} else if (pairp(cls) && pairp(alHead(cls)) && alTruthy(xaProperListP(alHead(cls)))) {
+	} else if (pairp(cls) && pairp(alHead(cls)) && alTruthy(xaAsmProperListP(alHead(cls)))) {
 		return xaUmacShdClsOkP(alTail(cls))
 	} else {
 		return nil
-	}
-}
-
-// Reverse the list `racc` onto `tl`.
-func xaUmacShdRevon(racc any, tl any) any {
-	if (racc == nil) {
-		return tl
-	} else {
-		return xaUmacShdRevon(alTail(racc), alCons(alHead(racc), tl))
 	}
 }
 
@@ -2329,16 +2278,7 @@ func xaUmacShdSeq(xs any, bnd any, tail any) any {
 	if (xs == nil) {
 		return tail
 	} else {
-		return xaUmacShdRevon(xaUmacShdSeqRev(xs, bnd, nil), tail)
-	}
-}
-
-// The `(0 x bnd)` work items of `xs` in reverse order.
-func xaUmacShdSeqRev(xs any, bnd any, acc any) any {
-	if (xs == nil) {
-		return acc
-	} else {
-		return xaUmacShdSeqRev(alTail(xs), bnd, alCons([]any{0, alHead(xs), bnd}, acc))
+		return xaObjWasmBs(xaUmacFmrXr(xs, bnd, nil), tail)
 	}
 }
 
@@ -2346,7 +2286,7 @@ func xaUmacShdSeqRev(xs any, bnd any, acc any) any {
 // (`let*`), the earlier binders.
 func xaUmacShdBwk(bs any, star any, bnd any, racc any, tail any) any {
 	if (bs == nil) {
-		return xaUmacShdRevon(racc, tail)
+		return xaObjWasmBs(racc, tail)
 	} else {
 		b := alHead(bs)
 		return xaUmacShdBwk(
@@ -2383,7 +2323,7 @@ func xaUmacShdEx(x any, bnd any, snames any, wk any) any {
 	if ((pairp(x) == nil) ||
 		(symbolp(alHead(x)) == nil) ||
 		(alHead(x) == nil) ||
-		(xaProperListP(x) == nil)) {
+		(xaAsmProperListP(x) == nil)) {
 		return alCons([]any{1, x}, wk)
 	} else {
 		hn := stringDowncase(alStr(alHead(x)))
@@ -2470,7 +2410,7 @@ func xaUmacShdArgbsP(bs any) any {
 		return true
 	} else if (pairp(bs) &&
 		pairp(alHead(bs)) &&
-		alTruthy(xaProperListP(alHead(bs))) &&
+		alTruthy(xaAsmProperListP(alHead(bs))) &&
 		(xaListLen(alHead(bs)) == 2) &&
 		alTruthy(func() any {
 			e := nth(1, alHead(bs))
@@ -2537,7 +2477,7 @@ func xaUmacShdTop(f any, snames any) any {
 			(!(alHead(f) == nil)) &&
 			pairp(alTail(f)) &&
 			pairp(alTail(alTail(f))) &&
-			alTruthy(xaProperListP(f))) {
+			alTruthy(xaAsmProperListP(f))) {
 			return stringDowncase(alStr(alHead(f)))
 		} else {
 			return ""
@@ -2837,15 +2777,6 @@ func xaUmacFuelErrP(msg any) any {
 	return (stringp(msg) && alEqual(msg, "Sandbox fuel limit exceeded"))
 }
 
-// Strip lexical environments from `(expr . lex)` quasiquote-unquote pairs for macro call-site counting.
-func xaUmacUnqForms(ents any, acc any) any {
-	if (ents == nil) {
-		return acc
-	} else {
-		return xaUmacUnqForms(alTail(ents), alCons(alHead(alHead(ents)), acc))
-	}
-}
-
 // (calls . pairs) of a batch: macro-name occurrences in CALL position outside quote/quasiquote data (the unquote
 // operands of a quasiquote are code), and the number of code pairs (the source size the per-call bonus is bounded by)
 func xaUmacCountSites(stk any, rset any, n any, p any) any {
@@ -2867,14 +2798,14 @@ func xaUmacCountSites(stk any, rset any, n any, p any) any {
 				pairp(alTail(x)) &&
 				(alTail(alTail(x)) == nil)) {
 				return xaUmacCountSites(
-					xaUmacUnqForms(xaUmacPushQqUnq([]any{alCons(nth(1, x), 0)}, nil, nil), rem),
+					xaFfiCstrSavedRegs(xaUmacPushQqUnq([]any{alCons(nth(1, x), 0)}, nil, nil), rem),
 					rset,
 					n,
 					(p + 1),
 				)
 			} else {
 				return xaUmacCountSites(
-					xaModPushAny(x, rem),
+					xaFfiPushAny(x, rem),
 					rset,
 					func() any { if (symbolp(hd) && (!(xaAvlGet(stringDowncase(alStr(hd)), rset) == nil))) { return (n + 1) }; return n }(),
 					(p + 1),
@@ -3028,7 +2959,7 @@ func xaUmacExecBatches(bundle any, work any, curId any, curTot any, amap any, fi
 			nid := nth(1, out)
 			ntot := nth(2, out)
 			amap2 := xaUmacPutBatch(pairs, amap)
-			seed2 := func() any { if (rem == nil) { return seedMgs }; return xaUmacMgUniqLoop([]any{pairs}, xaUmacListToAvl(seedMgs, nil), seedMgs) }()
+			seed2 := func() any { if (rem == nil) { return seedMgs }; return xaUmacMgUniqLoop([]any{pairs}, xaStrListToAvl(seedMgs, nil), seedMgs) }()
 			return xaUmacExecBatches(bundle, rem, nid, ntot, amap2, nil, bsize, left2, rset, seed2)
 		}
 	}
@@ -3054,9 +2985,9 @@ func xaUmacChkNoXamDefsLoop(stk any) any {
 					return xaUmacChkNoXamDefsLoop(rem)
 				}
 			} else if (alEqual(hn, "module") && pairp(alTail(alTail(f)))) {
-				return xaUmacChkNoXamDefsLoop(xaModPushAny(alTail(alTail(f)), rem))
+				return xaUmacChkNoXamDefsLoop(xaFfiPushAny(alTail(alTail(f)), rem))
 			} else if alEqual(hn, "progn") {
-				return xaUmacChkNoXamDefsLoop(xaModPushAny(alTail(f), rem))
+				return xaUmacChkNoXamDefsLoop(xaFfiPushAny(alTail(f), rem))
 			} else if (alEqual(hn, "__xa_mod_top") && pairp(alTail(alTail(f)))) {
 				return xaUmacChkNoXamDefsLoop(alCons(nth(2, f), rem))
 			} else {
@@ -3547,7 +3478,7 @@ func xaUmacFwLetStep(hd any, nd any, td any, body any, blex any, isSt any, olex 
 	} else {
 		b0 := alHead(td)
 		nlex := func() any { if alTruthy(isSt) { return blex }; return olex }()
-		if (pairp(b0) && (xaUmacFwLen(b0, 0) == 2)) {
+		if (pairp(b0) && (xaFfiListLenLoop(b0, 0) == 2)) {
 			return xaUmacFwEv(
 				nth(1, b0),
 				nlex,
@@ -3556,7 +3487,7 @@ func xaUmacFwLetStep(hd any, nd any, td any, body any, blex any, isSt any, olex 
 				st,
 				alCons([]any{2, hd, nd, alTail(td), body, alHead(b0), xaUmacFwBindOne(alHead(b0), blex), isSt, olex}, kstk),
 			)
-		} else if (pairp(b0) && (xaUmacFwLen(b0, 0) == 1)) {
+		} else if (pairp(b0) && (xaFfiListLenLoop(b0, 0) == 1)) {
 			return xaUmacFwLetStep(
 				hd,
 				alCons(b0, nd),
@@ -3597,7 +3528,7 @@ func xaUmacFwLetStep(hd any, nd any, td any, body any, blex any, isSt any, olex 
 // Expand one `match`/`recv-match` clause in the compiled host walker; returns `nil` on `record` pattern (fallback).
 // local
 func xaUmacFwMatchCl(cl any, done any, rest any, isrecv any, lex any, ctx any, st any, kstk any) any {
-	if ((pairp(cl) == nil) || (xaUmacFwLen(cl, 0) < 2)) {
+	if ((pairp(cl) == nil) || (xaFfiListLenLoop(cl, 0) < 2)) {
 		return xaUmacFwCo(cl, ctx, st, alCons([]any{16, done, rest, isrecv, lex}, kstk))
 	} else {
 		pat := alHead(cl)
@@ -3641,7 +3572,7 @@ func xaUmacFwMatchCl(cl any, done any, rest any, isrecv any, lex any, ctx any, s
 // Expand one `->>` step in the compiled host walker.
 // local
 func xaUmacFwTstep(tstep any, done any, rest any, lex any, ctx any, st any, kstk any) any {
-	if (pairp(tstep) && (xaUmacFwLen(tstep, 0) >= 1)) {
+	if (pairp(tstep) && (xaFfiListLenLoop(tstep, 0) >= 1)) {
 		if symbolp(alHead(tstep)) {
 			return xaUmacFwEvList(
 				alTail(tstep),
@@ -3665,7 +3596,7 @@ func xaUmacFwEv(expr any, lex any, step any, ctx any, st any, kstk any) any {
 		return xaUmacFwCo(expr, ctx, st, kstk)
 	} else if ((step == 0) && (xaUmacMentionsFastSpine(expr, nil, alAt(ctx, 6)) == nil)) {
 		return xaUmacFwCo(expr, ctx, st, kstk)
-	} else if (xaUmacFwLen(expr, 0) < 0) {
+	} else if (xaFfiListLenLoop(expr, 0) < 0) {
 		if (symbolp(alHead(expr)) &&
 			alTruthy(xaSbHasP(stringDowncase(alStr(alHead(expr))), alAt(ctx, 1))) &&
 			(!(alHas(lex, stringDowncase(alStr(alHead(expr))))))) {
@@ -3752,7 +3683,7 @@ func xaUmacFwEv(expr any, lex any, step any, ctx any, st any, kstk any) any {
 					return xaUmacFwCo([]any{hd}, ctx, st, kstk)
 				} else {
 					cl := alHead(args)
-					if (pairp(cl) && (xaUmacFwLen(cl, 0) >= 1)) {
+					if (pairp(cl) && (xaFfiListLenLoop(cl, 0) >= 1)) {
 						return xaUmacFwEvList(
 							cl,
 							lex,
@@ -3859,7 +3790,7 @@ func xaUmacFwCo(val any, ctx any, st any, kstk any) any {
 				return xaUmacFwCo([]any{nth(1, fr), val}, ctx, st, rem)
 			} else {
 				cl := alHead(cls)
-				if (pairp(cl) && (xaUmacFwLen(cl, 0) >= 1)) {
+				if (pairp(cl) && (xaFfiListLenLoop(cl, 0) >= 1)) {
 					return xaUmacFwEvList(
 						alTail(cl),
 						nth(3, fr),
@@ -3878,7 +3809,7 @@ func xaUmacFwCo(val any, ctx any, st any, kstk any) any {
 				return xaUmacFwCo(reverse(nd), ctx, st, rem)
 			} else {
 				cl := alHead(td)
-				if (pairp(cl) && (xaUmacFwLen(cl, 0) >= 1)) {
+				if (pairp(cl) && (xaFfiListLenLoop(cl, 0) >= 1)) {
 					return xaUmacFwEvList(cl, nth(3, fr), ctx, st, alCons([]any{5, nd, alTail(td), nth(3, fr)}, rem))
 				} else {
 					return xaUmacFwCo(xaAppendFast(reverse(nd), td), ctx, st, rem)
@@ -3891,7 +3822,7 @@ func xaUmacFwCo(val any, ctx any, st any, kstk any) any {
 				return xaUmacFwCo(reverse(nd), ctx, st, rem)
 			} else {
 				cl := alHead(td)
-				if (pairp(cl) && (xaUmacFwLen(cl, 0) >= 1)) {
+				if (pairp(cl) && (xaFfiListLenLoop(cl, 0) >= 1)) {
 					return xaUmacFwEvList(
 						alTail(cl),
 						nth(4, fr),
@@ -4041,7 +3972,7 @@ func xaUmacFwExpPs(ps any, lex any, ctx any, st any, acc any) any {
 		return alCons(reverse(acc), st)
 	} else {
 		p := alHead(ps)
-		if (pairp(p) && (xaUmacFwLen(p, 0) == 3)) {
+		if (pairp(p) && (xaFfiListLenLoop(p, 0) == 3)) {
 			r := xaUmacFwEv(nth(2, p), lex, 0, ctx, st, nil)
 			if (r == nil) {
 				return nil
@@ -4092,7 +4023,7 @@ func xaUmacFwHasResL(stk any) any {
 // Exact mirror of `__xam_ret_ref_p`: true when a 2-element return type `(T pred)` carries an expandable refinement.
 // local
 func xaUmacFwRetRefP(rt any) any {
-	if (pairp(rt) && (xaUmacFwLen(rt, 0) == 2) && pairp(nth(1, rt))) {
+	if (pairp(rt) && (xaFfiListLenLoop(rt, 0) == 2) && pairp(nth(1, rt))) {
 		t0 := alHead(rt)
 		p0 := nth(1, rt)
 		if (symbolp(t0) && (!(t0 == nil))) {
@@ -4215,7 +4146,7 @@ func xaUmacFwTopMac(f any, step any, lex any, ctx any, st any) any {
 	if (pairp(f) &&
 		symbolp(alHead(f)) &&
 		alTruthy(xaSbHasP(stringDowncase(alStr(alHead(f))), alAt(ctx, 1)))) {
-		if ((xaUmacFwLen(f, 0) < 0) || (step >= 256)) {
+		if ((xaFfiListLenLoop(f, 0) < 0) || (step >= 256)) {
 			return nil
 		} else {
 			r := xaUmacFwInvoke(stringDowncase(alStr(alHead(f))), alTail(f), lex, ctx, st)
@@ -4286,13 +4217,13 @@ func xaUmacFwTl(todo any, acc any, own any, ctx any, st any, tk any) any {
 					if (pairp(ef) &&
 						symbolp(alHead(ef)) &&
 						alEqual(stringDowncase(alStr(alHead(ef))), "progn") &&
-						(xaUmacFwLen(ef, 0) >= 1)) {
+						(xaFfiListLenLoop(ef, 0) >= 1)) {
 						return xaUmacFwTl(xaAppendFast(alTail(ef), rem), acc, own, ctx, st1, tk)
 					} else {
 						return xaUmacFwTl(alCons(ef, rem), acc, own, ctx, st1, tk)
 					}
 				}
-			} else if (alEqual(hn, "progn") && (xaUmacFwLen(f, 0) >= 1)) {
+			} else if (alEqual(hn, "progn") && (xaFfiListLenLoop(f, 0) >= 1)) {
 				return xaUmacFwTl(xaAppendFast(alTail(f), rem), acc, own, ctx, st, tk)
 			} else if alTruthy(xaStrIn(
 				hn,
@@ -4311,7 +4242,7 @@ func xaUmacFwTl(todo any, acc any, own any, ctx any, st any, tk any) any {
 				return xaUmacFwTl(rem, alCons(f, acc), own, ctx, st, tk)
 			} else if (xaUmacMentionsFastSpine(f, nil, alAt(ctx, 6)) == nil) {
 				return xaUmacFwTl(rem, alCons(f, acc), own, ctx, st, tk)
-			} else if (alEqual(hn, "impl") && (xaUmacFwLen(f, 0) >= 2)) {
+			} else if (alEqual(hn, "impl") && (xaFfiListLenLoop(f, 0) >= 2)) {
 				return xaUmacFwTl(
 					alTail(alTail(f)),
 					nil,
@@ -4324,7 +4255,7 @@ func xaUmacFwTl(todo any, acc any, own any, ctx any, st any, tk any) any {
 					alEqual(hn, "defun") ||
 					alEqual(hn, "def-") ||
 					alEqual(hn, "defun-local")) &&
-				(xaUmacFwLen(f, 0) >= 4)) {
+				(xaFfiListLenLoop(f, 0) >= 4)) {
 				ps := nth(2, f)
 				lex := xaUmacFwBindPs(ps, xaUmacFwCtx(xaUmacFwDefCtx(own, nth(1, f))))
 				pr := xaUmacFwExpPs(ps, lex, ctx, st, nil)
@@ -4345,7 +4276,7 @@ func xaUmacFwTl(todo any, acc any, own any, ctx any, st any, tk any) any {
 						)
 					}
 				}
-			} else if (alEqual(hn, "__xa_mod_top") && (xaUmacFwLen(f, 0) == 3)) {
+			} else if (alEqual(hn, "__xa_mod_top") && (xaFfiListLenLoop(f, 0) == 3)) {
 				return xaUmacFwTl(
 					[]any{nth(2, f)},
 					nil,
@@ -4412,7 +4343,7 @@ func xaUmacFastExecWave(ready any, helpers any, work any, forms any, startId any
 				xaUmacFwRmap(ral, map[any]any{}),
 				rmeta,
 			}
-			gm0 := func() any { if (!(prevGm == nil)) { return prevGm }; return xaUmacFwIdsPut(xaUmacMgUniqLoop([]any{forms}, nil, nil), xaUmacFwMgc(work, nil, map[any]any{})) }()
+			gm0 := func() any { if (!(prevGm == nil)) { return prevGm }; return xaObjX64StrSet(xaUmacMgUniqLoop([]any{forms}, nil, nil), xaUmacFwMgc(work, nil, map[any]any{})) }()
 			st0 := []any{startId, 0, gm0, wcap, 33554432}
 			res := xaUmacFwWorkLoop(work, nil, ctx, st0)
 			if (res == nil) {

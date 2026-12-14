@@ -2335,7 +2335,7 @@ export function xalDecodeXao2(raw: string): unknown {
     const lCr = al_wrap((al_at(pv, 12n) - al_at(pv, 11n)));
     const uteRaw = bytesU32At(raw, al_wrap((hdr - 4n)));
     const ute = ((uteRaw === 4294967295n) ? null : uteRaw);
-    const nsyms = xalCountSymsBin(raw, al_at(pv, 12n), al_at(pv, 13n), 0n);
+    const nsyms = ((al_at(pv, last) === n) ? xalCountSymsBin(raw, al_at(pv, 12n), al_at(pv, 13n), 0n) : -1n);
     const secLens = [lTb, lGb, lMb, lCb];
     if ((!((flags & -32n) === 0n))) {
       throw new Error("Malformed XAO7 flags");
@@ -3406,10 +3406,13 @@ function xalMachoFindSymtab(bs: string, off: bigint, rem: bigint, n: bigint): un
   }
 }
 
-/** Extract all external defined (`N_SECT | N_EXT`, non-stab, non-private-ext) symbol names from a Mach-O 64-bit symtab. */
+/**
+ * Extract all external defined (`N_SECT | N_EXT`, non-stab, non-private-ext) symbol names from a Mach-O 64-bit symtab,
+ * deduplicating `strx` offsets and bounding total extracted bytes to O(N) so hostile overlapping strtab bombs cannot OOM.
+ */
 // local
-function xalMachoCollectExtSyms(bs: string, symoff: bigint, i: bigint, nsyms: bigint, stroff: bigint, strlim: bigint, n: bigint, acc: XalStrList): XalStrList {
-  if ((i >= nsyms)) {
+function xalMachoCollectExtSyms(bs: string, symoff: bigint, i: bigint, nsyms: bigint, stroff: bigint, strlim: bigint, n: bigint, seen: ReadonlyMap<bigint, boolean>, rem: bigint, acc: XalStrList): XalStrList {
+  if (((i >= nsyms) || (rem <= 0n))) {
     return acc;
   } else {
     const eoff = al_wrap((symoff + al_wrap((i * 16n))));
@@ -3418,14 +3421,18 @@ function xalMachoCollectExtSyms(bs: string, symoff: bigint, i: bigint, nsyms: bi
     } else {
       const strx = xalU32Le(bs, eoff);
       const ntype = al_at(bs, al_wrap((eoff + 4n)));
-      if (((ntype === 15n) && (strx > 0n) && (al_wrap((stroff + strx)) < strlim))) {
+      if (((ntype === 15n) && (strx > 0n) && (!seen.has(strx)) && (al_wrap((stroff + strx)) < strlim))) {
         const s0 = al_wrap((stroff + strx));
         const nul = bytesFindByteIn(bs, s0, strlim, 0n);
         const s1 = ((nul >= s0) ? nul : strlim);
-        const nm = al_sub(bs, s0, s1);
-        return xalMachoCollectExtSyms(bs, symoff, al_wrap((i + 1n)), nsyms, stroff, strlim, n, ((al_len(nm) > 0n) ? cons(nm, acc) : acc));
+        const slen = al_wrap((s1 - s0));
+        if (((slen <= 0n) || (slen > rem))) {
+          return xalMachoCollectExtSyms(bs, symoff, al_wrap((i + 1n)), nsyms, stroff, strlim, n, mapPut(seen, strx, true), ((slen > rem) ? 0n : rem), acc);
+        } else {
+          return xalMachoCollectExtSyms(bs, symoff, al_wrap((i + 1n)), nsyms, stroff, strlim, n, mapPut(seen, strx, true), al_wrap((rem - slen)), cons(al_sub(bs, s0, s1), acc));
+        }
       } else {
-        return xalMachoCollectExtSyms(bs, symoff, al_wrap((i + 1n)), nsyms, stroff, strlim, n, acc);
+        return xalMachoCollectExtSyms(bs, symoff, al_wrap((i + 1n)), nsyms, stroff, strlim, n, seen, rem, acc);
       }
     }
   }
@@ -3469,7 +3476,7 @@ function xalMachoExtSyms(bs: string): XalStrList {
           }
         })()
     );
-    return xalDedupSortedStrs(xalSortStrList(xalMachoCollectExtSyms(bs, al_at(st, 0n), 0n, al_at(st, 1n), stroff, strlim, n, null)), null, null);
+    return xalDedupSortedStrs(xalSortStrList(xalMachoCollectExtSyms(bs, al_at(st, 0n), 0n, al_at(st, 1n), stroff, strlim, n, new Map(), al_wrap((al_wrap((n * 2n)) + 65536n)), null)), null, null);
   }
 }
 

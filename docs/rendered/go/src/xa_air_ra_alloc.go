@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 256 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 250 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -428,17 +428,6 @@ func xaAirRaParcopyFindReady(rem any, counts any, prevRev any) any {
 	}
 }
 
-// True when some pending copy of `rem` reads location `d`.
-func xaAirRaParcopyReadP(rem any, d any) any {
-	if (rem == nil) {
-		return nil
-	} else if alEqual(alTail(alHead(rem)), d) {
-		return true
-	} else {
-		return xaAirRaParcopyReadP(alTail(rem), d)
-	}
-}
-
 // xa-air-ra-parcopy-find-ready for a short pending list `all`: a copy is ready when no pending copy reads its
 // destination (a zero source count), found by scanning instead of building the count map; same pick and order.
 func xaAirRaParcopyFindReadyL(rem any, all any, prevRev any) any {
@@ -446,7 +435,7 @@ func xaAirRaParcopyFindReadyL(rem any, all any, prevRev any) any {
 		return nil
 	} else {
 		p := alHead(rem)
-		if alTruthy(xaAirRaParcopyReadP(all, alHead(p))) {
+		if alTruthy(xaAirRtAltsHasTargetP(all, alHead(p))) {
 			return xaAirRaParcopyFindReadyL(alTail(rem), all, alCons(p, prevRev))
 		} else {
 			return alCons(p, xaRevPrepend(prevRev, alTail(rem)))
@@ -3077,22 +3066,13 @@ func xaAirRaLsRun(sortedIvs any, cx any, target any, wst any) any {
 		ordIvs,
 		cx,
 		map[any]any{},
-		xaAirListToVec(xaAirRaLxNils(n, nil)),
+		xaAirListToVec(xaAirW13bNNils(n, nil)),
 		nil,
 		wst,
 		0,
 		i64VecMake(n, -1),
 	)
 	return xaAirRaLxRefillSpills(ordIvs, cx, st)
-}
-
-// A list of `n` nils.
-func xaAirRaLxNils(n any, acc any) any {
-	if (n <= 0) {
-		return acc
-	} else {
-		return xaAirRaLxNils(alWrap((n - 1)), alCons(nil, acc))
-	}
 }
 
 // Collects the set of all physical registers actually assigned to at least one vreg.
@@ -3460,15 +3440,6 @@ func xaAirRaAeMarkEcs(ecs any, pend any, live any) any {
 	}
 }
 
-// Pushes `(succ . pend)` worklist entries for every successor of a block that still has pending candidates.
-func xaAirRaAePushSuccs(succs any, pend any, wl any) any {
-	if (succs == nil) {
-		return wl
-	} else {
-		return xaAirRaAePushSuccs(alTail(succs), pend, alCons(alCons(alHead(succs), pend), wl))
-	}
-}
-
 // Returns the keys `ks` of a pending set that were not yet propagated through a block entry (`seen-b` may be nil).
 func xaAirRaAeUnseen(ks any, seenB any, acc any) any {
 	if (ks == nil) {
@@ -3517,7 +3488,7 @@ func xaAirRaAePassLoop(blks any, wl any, seen any, live any, ncand any, steps an
 			pend := alVecRef(ec, 0)
 			return xaAirRaAePassLoop(
 				blks,
-				func() any { if (alLen(pend) == 0) { return alTail(wl) }; return xaAirRaAePushSuccs(alVecRef(blk, 5), pend, alTail(wl)) }(),
+				func() any { if (alLen(pend) == 0) { return alTail(wl) }; return xaAirOptKdAddRefAliases(alVecRef(blk, 5), pend, alTail(wl)) }(),
 				seen1,
 				alVecRef(ec, 1),
 				ncand,
@@ -3609,26 +3580,6 @@ func xaAirRaAePostSuccs(blk any, inCstk any, i0 any) any {
 	}
 }
 
-// Adds every vreg in `vids` not in `excl` to live map `m`.
-func xaAirRaAeAddLiveVids(vids any, excl any, m any) any {
-	if (vids == nil) {
-		return m
-	} else if alHas(excl, alHead(vids)) {
-		return xaAirRaAeAddLiveVids(alTail(vids), excl, m)
-	} else {
-		return xaAirRaAeAddLiveVids(alTail(vids), excl, alPut(m, alHead(vids), true))
-	}
-}
-
-// Adds edge-copy source vregs from `pairs` into live map `m`.
-func xaAirRaAeAddEcPairs(pairs any, m any) any {
-	if (pairs == nil) {
-		return m
-	} else {
-		return xaAirRaAeAddEcPairs(alTail(pairs), alPut(m, alTail(alHead(pairs)), true))
-	}
-}
-
 // Adds outgoing edge-copy sources for edges targeting any block in `ps-m` into live map `m`.
 func xaAirRaAeAddEcs(ecs any, psM any, m any) any {
 	if (ecs == nil) {
@@ -3638,7 +3589,7 @@ func xaAirRaAeAddEcs(ecs any, psM any, m any) any {
 		return xaAirRaAeAddEcs(
 			alTail(ecs),
 			psM,
-			func() any { if alHas(psM, nth(0, e)) { return xaAirRaAeAddEcPairs(nth(1, e), m) }; return m }(),
+			func() any { if alHas(psM, nth(0, e)) { return xaAirSroaMarkBad(nth(1, e), m) }; return m }(),
 		)
 	}
 }
@@ -3652,7 +3603,7 @@ func xaAirRaAeSuccsLiveOut(succs any, blks any, nblks any, liveIn any, m any) an
 		if ((s >= 0) && (s < nblks) && (s < alLen(liveIn))) {
 			lin := alVecRef(liveIn, s)
 			pm := xaAirRaWlSetLoop(alVecRef(alVecRef(blks, s), 3), map[any]any{})
-			return xaAirRaAeSuccsLiveOut(alTail(succs), blks, nblks, liveIn, xaAirRaAeAddLiveVids(lin, pm, m))
+			return xaAirRaAeSuccsLiveOut(alTail(succs), blks, nblks, liveIn, xaAirOptLicmOptionalLoop(lin, pm, m))
 		} else {
 			return xaAirRaAeSuccsLiveOut(alTail(succs), blks, nblks, liveIn, m)
 		}
@@ -3667,7 +3618,7 @@ func xaAirRaAeBwdScan(minsts any, i any, stop any, live any) any {
 		mi := alVecRef(minsts, i)
 		__th_1 := live
 		__th_2 := xaAirRaChkLiveKill(alVecRef(mi, 2), __th_1)
-		__th_3 := xaAirRaChkLiveGen(alVecRef(mi, 1), __th_2)
+		__th_3 := xaAirRaOpndsAddDefs(alVecRef(mi, 1), __th_2)
 		return xaAirRaAeBwdScan(minsts, alWrap((i - 1)), stop, __th_3)
 	}
 }
@@ -3684,7 +3635,7 @@ func xaAirRaAeExactLiveLocs(blks any, bid any, iAe any, liveIn any, cstkIn any, 
 	lo0 := xaAirRaAeSuccsLiveOut(ps, blks, alLen(blks), liveIn, map[any]any{})
 	lo1 := xaAirRaAeAddEcs(alVecRef(blk, 6), psM, lo0)
 	liveAfter := xaAirRaAeBwdScan(minsts, alWrap((n - 1)), i0, lo1)
-	dset := func() any { if ((iAe >= 0) && (iAe < n)) { return xaAirRaChkLiveGen(alVecRef(alVecRef(minsts, iAe), 2), map[any]any{}) }; return map[any]any{} }()
+	dset := func() any { if ((iAe >= 0) && (iAe < n)) { return xaAirRaOpndsAddDefs(alVecRef(alVecRef(minsts, iAe), 2), map[any]any{}) }; return map[any]any{} }()
 	return xaAirRaChkAeLiveLocs(mapKeys(liveAfter), dset, locMap, vrepM, map[any]any{})
 }
 
@@ -3775,7 +3726,7 @@ func xaAirRaAeLivePass(blks any, aeBid any, aeBs any, aePos any, cands any, cstk
 		} else {
 			return xaAirRaAePassLoop(
 				blks,
-				xaAirRaAePushSuccs(ps, pend, nil),
+				xaAirOptKdAddRefAliases(ps, pend, nil),
 				map[any]any{},
 				alVecRef(ec, 1),
 				alLen(cands),
@@ -3804,15 +3755,6 @@ func xaAirRaAeSpanCands(ivs any, aePos any, locMap any, cands any, locs any) any
 		} else {
 			return xaAirRaAeSpanCands(alTail(ivs), aePos, locMap, cands, locs)
 		}
-	}
-}
-
-// Maps the live candidate vids `ks` to the set of their locations.
-func xaAirRaAeLiveLocs(ks any, locs any, acc any) any {
-	if (ks == nil) {
-		return acc
-	} else {
-		return xaAirRaAeLiveLocs(alTail(ks), locs, alPut(acc, alGet(locs, alHead(ks)), true))
 	}
 }
 
@@ -3862,7 +3804,7 @@ func xaAirRaBuildScrubPlanFastCs(aeList any, blks any, ordRem any, blkSpans any,
 		}()
 		liveLocs := func() any {
 			if (!(pass == nil)) {
-				return xaAirRaAeLiveLocs(mapKeys(alVecRef(pass, 0)), alVecRef(cl, 1), map[any]any{})
+				return xaObjWasmPpAliasedSrcs(mapKeys(alVecRef(pass, 0)), alVecRef(cl, 1), map[any]any{})
 			} else if (alLen(cands) == 0) {
 				return map[any]any{}
 			} else {

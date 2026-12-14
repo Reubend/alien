@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 267 fns, 0 structs | 2 effectful]
+// [Alien pure view (cpp) | 268 fns, 0 structs | 2 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1559,10 +1559,9 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Static type of one annotation for the T12 audits: a declared closed singleton union (`syms`), a nullable
-/// wrapper (`opt`), a container element (`cont`/`pair`), a declared struct/ADT (`nom`), or nil.
-[[nodiscard]] AlVal xae_t12_static_ty(auto texpr, auto smap, auto tpset, auto noms) {
-  const auto et = xae_expand_type(texpr, smap, tpset, AlMap{}, AlMap{});
+/// Static type of an already-expanded annotation for the T12 audits in O(N) without re-expanding nested containers.
+// local
+[[nodiscard]] AlVal xae_t12_static_ty_exp(auto et, auto noms) {
   if (xae_t12_quote_type_p(et)) {
     const auto nm = xae_t12_singleton_name(et);
     if (al_is_null(nm)) {
@@ -1585,7 +1584,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         return al_cons(al_sym("syms"), ms);
       }
     } else if (al_equal(hd, "?") && al_is_pair(al_tail(et)) && al_is_null(al_tail(al_tail(et)))) {
-      const auto in = xae_t12_static_ty(al_head(al_tail(et)), smap, tpset, noms);
+      const auto in = xae_t12_static_ty_exp(al_head(al_tail(et)), noms);
       if (al_is_null(in)) {
         return nullptr;
       } else {
@@ -1593,7 +1592,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       }
     } else if ((al_equal(hd, "list") || al_equal(hd, "vec") || al_equal(hd, "pvec")) &&
       al_is_pair(al_tail(et))) {
-      const auto el = xae_t12_static_ty(al_head(al_tail(et)), smap, tpset, noms);
+      const auto el = xae_t12_static_ty_exp(al_head(al_tail(et)), noms);
       if (al_is_null(el)) {
         return nullptr;
       } else {
@@ -1603,8 +1602,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       al_is_pair(al_tail(et)) &&
       al_is_pair(al_tail(al_tail(et))) &&
       al_is_null(al_tail(al_tail(al_tail(et))))) {
-      const auto a = xae_t12_static_ty(al_head(al_tail(et)), smap, tpset, noms);
-      const auto b = xae_t12_static_ty(al_nth(int64_t{2}, et), smap, tpset, noms);
+      const auto a = xae_t12_static_ty_exp(al_head(al_tail(et)), noms);
+      const auto b = xae_t12_static_ty_exp(al_nth(int64_t{2}, et), noms);
       if (al_is_null(a) && al_is_null(b)) {
         return nullptr;
       } else {
@@ -1618,6 +1617,11 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   } else {
     return nullptr;
   }
+}
+
+/// Static type of one annotation for the T12 audits, expanding aliases once at entry.
+[[nodiscard]] AlVal xae_t12_static_ty(auto texpr, auto smap, auto tpset, auto noms) {
+  return xae_t12_static_ty_exp(xae_expand_type(texpr, smap, tpset, AlMap{}, AlMap{}), noms);
 }
 
 /// First declared struct or ADT member of a closed union, so narrowing a union away is not a back door into a

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 270 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 265 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1279,22 +1279,11 @@ func xaAirWproofSolveAt(d any, r any, i any, pos any) any {
 	}
 }
 
-// Member test of a canonical `(I . canon)` fact in `fs`.
-func xaAirWproofFactMemP(f any, fs any) any {
-	if (fs == nil) {
-		return nil
-	} else if alEqual(alHead(fs), f) {
-		return true
-	} else {
-		return xaAirWproofFactMemP(f, alTail(fs))
-	}
-}
-
 // Facts of `a` that `b` also holds, in `a`'s order.
 func xaAirWproofFactsAnd(a any, b any, acc any) any {
 	if (a == nil) {
 		return reverse(acc)
-	} else if alTruthy(xaAirWproofFactMemP(alHead(a), b)) {
+	} else if alTruthy(xaAirH2lBceMemP(alHead(a), b)) {
 		return xaAirWproofFactsAnd(alTail(a), b, alCons(alHead(a), acc))
 	} else {
 		return xaAirWproofFactsAnd(alTail(a), b, acc)
@@ -1305,7 +1294,7 @@ func xaAirWproofFactsAnd(a any, b any, acc any) any {
 func xaAirWproofFactsSubP(need any, have any) any {
 	if (need == nil) {
 		return true
-	} else if alTruthy(xaAirWproofFactMemP(alHead(need), have)) {
+	} else if alTruthy(xaAirH2lBceMemP(alHead(need), have)) {
 		return xaAirWproofFactsSubP(alTail(need), have)
 	} else {
 		return nil
@@ -1316,7 +1305,7 @@ func xaAirWproofFactsSubP(need any, have any) any {
 func xaAirWproofFactsUnion(fs any, xs any) any {
 	if ((xs == nil) || (xaListLen(fs) >= 16)) {
 		return fs
-	} else if alTruthy(xaAirWproofFactMemP(alHead(xs), fs)) {
+	} else if alTruthy(xaAirH2lBceMemP(alHead(xs), fs)) {
 		return xaAirWproofFactsUnion(fs, alTail(xs))
 	} else {
 		return xaAirWproofFactsUnion(xaAppendFast(fs, []any{alHead(xs)}), alTail(xs))
@@ -1345,7 +1334,7 @@ func xaAirWproofSolveRel(d any, rs any, i any, pos any, acc any) any {
 			alTail(rs),
 			alWrap((i + 1)),
 			pos,
-			func() any { if ((f == nil) || alTruthy(xaAirWproofFactMemP(f, acc))) { return acc }; return alCons(f, acc) }(),
+			func() any { if ((f == nil) || alTruthy(xaAirH2lBceMemP(f, acc))) { return acc }; return alCons(f, acc) }(),
 		)
 	}
 }
@@ -2373,7 +2362,7 @@ func xaAirWproofW3Facts(gefs any, cps any, roots any, pos any, acc any) any {
 			cps,
 			roots,
 			pos,
-			func() any { if ((f == nil) || alTruthy(xaAirWproofFactMemP(f, acc))) { return acc }; return alCons(f, acc) }(),
+			func() any { if ((f == nil) || alTruthy(xaAirH2lBceMemP(f, acc))) { return acc }; return alCons(f, acc) }(),
 		)
 	}
 }
@@ -2506,7 +2495,7 @@ func xaAirWproofWits(efs any, w12 any, acc any) any {
 			w12,
 			alCons([]any{
 				alHead(alHead(efs)),
-				func() any { if alTruthy(xaAirWproofFactMemP(alHead(efs), w12)) { return "w12" }; return "w3" }(),
+				func() any { if alTruthy(xaAirH2lBceMemP(alHead(efs), w12)) { return "w12" }; return "w3" }(),
 				alTail(alHead(efs)),
 			}, acc),
 		)
@@ -2649,7 +2638,7 @@ func xaAirWproofMapTargets(ks any, m any, acc any) any {
 // Least set of live twins: those a checked body enters, then those a live twin's body enters, until stable.
 func xaAirWproofLive(baseKs any, sm any, live any) any {
 	nl := xaAirWproofTargets(
-		xaAirWproofLiveBodies(mapKeys(live), nil),
+		xaObjWasmBs(mapKeys(live), nil),
 		sm,
 		xaAirWproofTargets(baseKs, sm, map[any]any{}),
 	)
@@ -2657,15 +2646,6 @@ func xaAirWproofLive(baseKs any, sm any, live any) any {
 		return live
 	} else {
 		return xaAirWproofLive(baseKs, sm, nl)
-	}
-}
-
-// Twin names of `ks` as body keys.
-func xaAirWproofLiveBodies(ks any, acc any) any {
-	if (ks == nil) {
-		return acc
-	} else {
-		return xaAirWproofLiveBodies(alTail(ks), alCons(alHead(ks), acc))
 	}
 }
 
@@ -2863,7 +2843,7 @@ func xaAirWproofW3RoundsInc(sl any, slM any, fm any, dk any, tw any, k any, nm a
 	if (k <= 0) {
 		return alCons(tw, sl1)
 	} else {
-		slM1 := xaAirWproofSlKeys(sl1, map[any]any{})
+		slM1 := xaAirLSeedParamUsed(sl1, map[any]any{})
 		em := xaAirWproofW3Cands(sl1, fm, tw, map[any]any{}, nm)
 		ntw := func() any { if (alLen(em) == 0) { return tw }; return xaAirWproofPickTwins(mapKeys(em), em, fm, dk, tw) }()
 		if (alLen(ntw) == alLen(tw)) {
@@ -2905,7 +2885,15 @@ func xaAirWproofCertifyCore(fns any, dataKinds any, keepFin any) any {
 				rest := xaAirWproofUnfinalized(fns, finM1, nil)
 				finM2 := func() any { if (rest == nil) { return finM1 }; return xaAirWproofFinalHMap(rest, dataKinds, finM1) }()
 				fns1 := xaAirWproofMergeFinal(fns, finM2, nil)
-				wr := xaAirWproofW3RoundsInc(slW, xaAirWproofSlKeys(slW, map[any]any{}), finM2, dataKinds, tw0, 4, nm)
+				wr := xaAirWproofW3RoundsInc(
+					slW,
+					xaAirLSeedParamUsed(slW, map[any]any{}),
+					finM2,
+					dataKinds,
+					tw0,
+					4,
+					nm,
+				)
 				tw := alHead(wr)
 				sl := xaAirWproofSlAddExtraShape(fns1, finM2, nm, tw, sfsM, alTail(wr))
 				sm := xaAirWproofAllSites(sl, finM2, tw, map[any]any{})
@@ -3466,17 +3454,6 @@ func xaAirWproofSeedCert(pn any, f any, ml any) any {
 	}
 }
 
-// Value paired with `k` in the association list `al`, else nil.
-func xaAirWproofAssoc(k any, al any) any {
-	if (al == nil) {
-		return nil
-	} else if alEqual(alHead(alHead(al)), k) {
-		return alTail(alHead(al))
-	} else {
-		return xaAirWproofAssoc(k, alTail(al))
-	}
-}
-
 // Record `len(p) >= len(q) + c` (`c >= 1`) under ` lin+:q` for the offset-aware bound of xa-air-wproof-lin-add-off.
 func xaAirWproofLinPutOff(p any, q any, c any, ml any) any {
 	if ((p == nil) || (q == nil) || alEqual(p, q) || (!alTruthy(xaAirLinOkP(c))) || (c < 1)) {
@@ -3484,7 +3461,7 @@ func xaAirWproofLinPutOff(p any, q any, c any, ml any) any {
 	} else {
 		k := alCat(" lin+:", q)
 		cur := xaSbGetVal(k, ml)
-		old := xaAirWproofAssoc(p, cur)
+		old := xaAirLBceAssoc(p, cur)
 		if ((numberp(old) && (old >= c)) || (xaListLen(cur) >= 16)) {
 			return ml
 		} else {
@@ -3835,21 +3812,21 @@ func xaAirWproofLVecP(fi any, x any, b any, steps any) any {
 func xaAirWproofLVecKindP(fi any, x any) any {
 	fs := xaAirVValFacts(x, alVecRef(fi, 2))
 	return alOr(
-		xaAirH2lBceMemFactP([]any{"kind", "vec"}, fs),
+		xaAirH2lBceMemP([]any{"kind", "vec"}, fs),
 		func() any {
 			return alOr(
-				xaAirH2lBceMemFactP([]any{"kind", "f64-vec"}, fs),
+				xaAirH2lBceMemP([]any{"kind", "f64-vec"}, fs),
 				func() any {
 					return alOr(
-						xaAirH2lBceMemFactP([]any{"kind", "i64-vec"}, fs),
+						xaAirH2lBceMemP([]any{"kind", "i64-vec"}, fs),
 						func() any {
 							return alOr(
-								xaAirH2lBceMemFactP([]any{"kind", "f32-vec"}, fs),
+								xaAirH2lBceMemP([]any{"kind", "f32-vec"}, fs),
 								func() any {
 									return alOr(
-										xaAirH2lBceMemFactP([]any{"kind", "i32-vec"}, fs),
+										xaAirH2lBceMemP([]any{"kind", "i32-vec"}, fs),
 										func() any {
-											return xaAirH2lBceMemFactP([]any{"kind", "u8-vec"}, fs)
+											return xaAirH2lBceMemP([]any{"kind", "u8-vec"}, fs)
 										},
 									)
 								},
@@ -4480,7 +4457,7 @@ func xaAirWproofLSiteOkP(fi any, b any, i any, args any, cl any, ins any) any {
 	wits := func() any { if (pairp(cl) && pairp(alTail(cl)) && pairp(nth(2, cl))) { return alTail(nth(2, cl)) }; return nil }()
 	need := xaAirWproofWitFacts(wits, nil)
 	fn := alVecRef(fi, 0)
-	if ((need == nil) || alTruthy(xaAirWproofFactMemP(alSym("bad"), need))) {
+	if ((need == nil) || alTruthy(xaAirH2lBceMemP(alSym("bad"), need))) {
 		return nil
 	} else {
 		w12 := xaAirWproofSiteFacts(fi, b, i, args, ins, true)
@@ -5490,7 +5467,7 @@ func xaAirWproofStoreAtoms(fi any, insts any, i any, n any, x any, acc any) any 
 				x,
 				func() any { if (at == nil) { return kept }; return alCons(at, kept) }(),
 			)
-		} else if alTruthy(xaAirWproofUsesP(args, x)) {
+		} else if alTruthy(xaAirW13bFlatOpsHasVarP(args, x)) {
 			return nil
 		} else {
 			return xaAirWproofStoreAtoms(fi, insts, alWrap((i + 1)), n, x, acc)
@@ -5509,21 +5486,10 @@ func xaAirWproofDropPfx(as any, pfx any, acc any) any {
 	}
 }
 
-// True when an operand of `args` is the variable `x`.
-func xaAirWproofUsesP(args any, x any) any {
-	if (args == nil) {
-		return nil
-	} else if (alEq(xaAirVOpTag(alHead(args)), alSym("var")) && alEqual(xaAirVOpArg1(alHead(args)), x)) {
-		return true
-	} else {
-		return xaAirWproofUsesP(alTail(args), x)
-	}
-}
-
 // Element count `k` of a plain vector whose atoms `as` hold subtag 104 and the count word `w:3:i:k`, else nil.
 func xaAirWproofVecCount(as any) any {
 	c := xaAirWproofAtomTail(as, "w:3:i:")
-	n := func() any { if (stringp(c) && alTruthy(xaAirWproofAtomMemP("sub:104", as))) { return alInt(c) }; return nil }()
+	n := func() any { if (stringp(c) && alTruthy(xaAirH2lBceMemP("sub:104", as))) { return alInt(c) }; return nil }()
 	if (numberp(n) && (!f64p(n)) && (n >= 0) && alTruthy(xaAirLinOkP(n))) {
 		return n
 	} else {
@@ -5542,22 +5508,11 @@ func xaAirWproofAtomTail(as any, pfx any) any {
 	}
 }
 
-// Member test of atom `a` in `as`.
-func xaAirWproofAtomMemP(a any, as any) any {
-	if (as == nil) {
-		return nil
-	} else if alEqual(alHead(as), a) {
-		return true
-	} else {
-		return xaAirWproofAtomMemP(a, alTail(as))
-	}
-}
-
 // True when every atom of `as` is in `bs`.
 func xaAirWproofAtomsSubP(as any, bs any) any {
 	if (as == nil) {
 		return true
-	} else if alTruthy(xaAirWproofAtomMemP(alHead(as), bs)) {
+	} else if alTruthy(xaAirH2lBceMemP(alHead(as), bs)) {
 		return xaAirWproofAtomsSubP(alTail(as), bs)
 	} else {
 		return nil
@@ -5568,7 +5523,7 @@ func xaAirWproofAtomsSubP(as any, bs any) any {
 func xaAirWproofAtomsUnion(acc any, as any) any {
 	if (as == nil) {
 		return acc
-	} else if alTruthy(xaAirWproofAtomMemP(alHead(as), acc)) {
+	} else if alTruthy(xaAirH2lBceMemP(alHead(as), acc)) {
 		return xaAirWproofAtomsUnion(acc, alTail(as))
 	} else {
 		return xaAirWproofAtomsUnion(xaAppendFast(acc, []any{alHead(as)}), alTail(as))
