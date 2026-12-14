@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 214 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 233 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -1022,19 +1022,24 @@ def xa_be_leaf_rw_bool_word_sites_wl(ref, pset, wl):
                 r1 = xa_be_leaf_rw_repl_inst(r0b, bn, ci, ni)
                 return xa_be_leaf_rw_bool_word_sites_wl(r1, pset, cons([xa_be_leaf_rw_sites(r1, d), d, d, al_wrap((depth - 1))], tail_2))
             else:
-                a0 = xa_be_leaf_rw_arg(i, 0)
-                a1 = xa_be_leaf_rw_arg(i, 1)
-                na0 = xa_be_leaf_rw_bool_op_rw(ref, pset, a0, q, w)
-                na1 = xa_be_leaf_rw_bool_op_rw(ref, pset, a1, q, w)
-                ni = xa_air_mk_inst(
-                    xa_air_inst_dsts(i),
-                    xa_air_inst_op(i),
-                    [na0, na1],
-                    xa_air_inst_facts(i),
-                    xa_air_inst_src(i),
-                    xa_air_inst_attrs(i)
-                )
-                return xa_be_leaf_rw_bool_word_sites_wl(xa_be_leaf_rw_repl_inst(ref, bn, i, ni), pset, tail_2)
+                d = xa_be_leaf_rw_d0(i)
+                ci = xa_be_leaf_rw_dinst(ref, d)
+                if (ci is None):
+                    return xa_be_leaf_rw_bool_word_sites_wl(ref, pset, tail_2)
+                else:
+                    a0 = xa_be_leaf_rw_arg(ci, 0)
+                    a1 = xa_be_leaf_rw_arg(ci, 1)
+                    na0 = xa_be_leaf_rw_bool_op_rw(ref, pset, a0, q, w)
+                    na1 = xa_be_leaf_rw_bool_op_rw(ref, pset, a1, q, w)
+                    ni = xa_air_mk_inst(
+                        xa_air_inst_dsts(ci),
+                        xa_air_inst_op(ci),
+                        [na0, na1],
+                        xa_air_inst_facts(ci),
+                        xa_air_inst_src(ci),
+                        xa_air_inst_attrs(ci)
+                    )
+                    return xa_be_leaf_rw_bool_word_sites_wl(xa_be_leaf_rw_repl_inst(ref, bn, ci, ni), pset, tail_2)
 
 # Rewrite any single-use sibling `i64` `l.select` tree feeding an R7b select from tagged `{7, 15}` to `{0, 1}` (tail-recursive worklist).
 def xa_be_leaf_rw_bool_sel_sib_rw(ref, pset, o, q, w, depth):
@@ -1882,18 +1887,75 @@ def xa_be_leaf_rw_r5s_scan(is_, p, sz, fmap, sts):
         else:
             return xa_be_leaf_rw_r5s_scan(tail(is_), p, sz, fmap, sts)
 
-# True when tagged value `b` has zero mutating uses (`l.store*`/`l.memcpy`/`call`/`call.rt`) anywhere in the function.
-def xa_be_leaf_rw_r5s_immut_p(ss):
+# True when every use of tagged value `b` is strictly a direct non-escaping read-only `l.load` or a tag-only
+# `l.val.bits` (whose uses are solely `(l.and w 7)` or `(l.eq|l.ne w imm)`): rejects all stores, calls, selects,
+# and terminator/block-param escapes that could alias and mutate a subtag-104 vector/struct.
+def xa_be_leaf_rw_r5s_immut_p(ref, b, ss):
     if (ss is None):
         return True
-    elif (al_eq(nth(1, head(ss)), sym("inst")) and
-        al_truthy(xa_be_x64_leaf_in_p(
-            xa_be_leaf_rw_op(nth(2, head(ss))),
-            ["l.store", "l.storex", "l.store.wb", "l.memcpy", "call", "call.rt"]
-        ))):
-        return None
     else:
-        return xa_be_leaf_rw_r5s_immut_p(tail(ss))
+        s = head(ss)
+        kind = nth(1, s)
+        i = nth(2, s)
+        op = (xa_be_leaf_rw_op(i) if al_eq(kind, sym("inst")) else "")
+        return (
+            xa_be_leaf_rw_r5s_immut_p(ref, b, tail(ss))
+            if al_truthy(al_or(
+                (xa_be_leaf_rw_var_p(xa_be_leaf_rw_arg(i, 1), b) if al_equal(op, "l.load") else None),
+                lambda: (
+                    (
+                        xa_be_leaf_rw_r5s_w_ok_p(xa_be_leaf_rw_d0(i), xa_be_leaf_rw_sites(ref, xa_be_leaf_rw_d0(i)))
+                        if al_truthy(xa_be_leaf_rw_var_p(xa_be_leaf_rw_arg(i, 0), b))
+                        else None
+                    )
+                    if al_equal(op, "l.val.bits")
+                    else None
+                )
+            ))
+            else None
+        )
+
+def xa_be_leaf_rw_r5s_w_ok_p(w, ss):
+    if (ss is None):
+        return True
+    else:
+        s = head(ss)
+        kind = nth(1, s)
+        i = nth(2, s)
+        op = (xa_be_leaf_rw_op(i) if al_eq(kind, sym("inst")) else "")
+        as_ = (xa_air_inst_args(i) if al_eq(kind, sym("inst")) else None)
+        a0 = (head(as_) if pairp(as_) else None)
+        a1 = (nth(1, as_) if (pairp(as_) and pairp(tail(as_))) else None)
+        return (
+            xa_be_leaf_rw_r5s_w_ok_p(w, tail(ss))
+            if al_truthy(al_or(
+                (
+                    al_or(
+                        (xa_be_leaf_rw_imm_p(a1, 7) if al_truthy(xa_be_leaf_rw_var_p(a0, w)) else None),
+                        lambda: (xa_be_leaf_rw_imm_p(a0, 7) if al_truthy(xa_be_leaf_rw_var_p(a1, w)) else None)
+                    )
+                    if al_equal(op, "l.and")
+                    else None
+                ),
+                lambda: (
+                    al_or(
+                        (
+                            (pairp(a1) and al_eq(head(a1), sym("imm-i")))
+                            if al_truthy(xa_be_leaf_rw_var_p(a0, w))
+                            else None
+                        ),
+                        lambda: (
+                            (pairp(a0) and al_eq(head(a0), sym("imm-i")))
+                            if al_truthy(xa_be_leaf_rw_var_p(a1, w))
+                            else None
+                        )
+                    )
+                    if (al_equal(op, "l.eq") or al_equal(op, "l.ne"))
+                    else None
+                )
+            ))
+            else None
+        )
 
 # Symbol name of `(h.const (imm-sym S))` defining `v`, or nil.
 def xa_be_leaf_rw_sym_const(ref, o):
@@ -2060,7 +2122,7 @@ def xa_be_leaf_rw_r5s(ref, p):
             return xa_be_leaf_rw_dirty(xa_be_leaf_rw_log(xa_be_leaf_rw_del_insts(ref, abn, xa_append_fast(sts, [ai])), [sym("r5s"), p]))
         else:
             bss = xa_be_leaf_rw_sites(ref, b)
-            if (not al_truthy(xa_be_leaf_rw_r5s_immut_p(bss))):
+            if (not al_truthy(xa_be_leaf_rw_r5s_immut_p(ref, b, bss))):
                 return sym("fail")
             else:
                 ra = xa_be_leaf_rw_an(ref)
@@ -2476,6 +2538,357 @@ def xa_be_leaf_rw_r5u64a_sl_is(ref, an, tch, cm, hn, is_):
             else:
                 return xa_be_leaf_rw_r5u64a_sl_is(ref, an, tch, cm, hn, tail(is_))
 
+# True when operand `o` is the tagged word of SSA `val` `v` (`l.val.bits v` or `(imm-i 8*k)` for fixnum `h.const k`).
+def xa_be_leaf_rw_r5u64a_wop_p(ref, o, v):
+    if (not pairp(o)):
+        return None
+    elif al_eq(head(o), sym("var")):
+        return xa_be_leaf_rw_word_of_p(ref, nth(1, o), v)
+    elif (al_eq(head(o), sym("imm-i")) and numberp(nth(1, o))):
+        hi = xa_be_leaf_rw_dop(ref, v, "h.const")
+        a0 = (xa_be_leaf_rw_arg(hi, 0) if al_truthy(hi) else None)
+        return (
+            (
+                (
+                    (
+                        al_bool(al_num_eq(nth(1, o), (8 * nth(1, a0))))
+                        if al_truthy(xa_be_leaf_iv_fix_p(nth(1, a0)))
+                        else None
+                    )
+                    if numberp(nth(1, a0))
+                    else None
+                )
+                if al_eq(head(a0), sym("imm-i"))
+                else None
+            )
+            if pairp(a0)
+            else None
+        )
+    else:
+        return None
+
+# True when operand `o` is the untagged `i64` fixnum value of `v` (`(l.sar (word v) 3)` or `(imm-i k)` for `h.const k`).
+def xa_be_leaf_rw_r5u64a_rop_p(ref, o, v):
+    if (not pairp(o)):
+        return None
+    elif al_eq(head(o), sym("var")):
+        si = xa_be_leaf_rw_dop(ref, nth(1, o), "l.sar")
+        return (
+            (
+                xa_be_leaf_rw_r5u64a_wop_p(ref, xa_be_leaf_rw_arg(si, 0), v)
+                if al_truthy(xa_be_leaf_rw_imm_p(xa_be_leaf_rw_arg(si, 1), 3))
+                else None
+            )
+            if al_truthy(si)
+            else None
+        )
+    elif (al_eq(head(o), sym("imm-i")) and numberp(nth(1, o))):
+        hi = xa_be_leaf_rw_dop(ref, v, "h.const")
+        a0 = (xa_be_leaf_rw_arg(hi, 0) if al_truthy(hi) else None)
+        return (
+            (
+                (
+                    (
+                        al_bool(al_num_eq(nth(1, o), nth(1, a0)))
+                        if al_truthy(xa_be_leaf_iv_fix_p(nth(1, a0)))
+                        else None
+                    )
+                    if numberp(nth(1, a0))
+                    else None
+                )
+                if al_eq(head(a0), sym("imm-i"))
+                else None
+            )
+            if pairp(a0)
+            else None
+        )
+    else:
+        return None
+
+# True when `v` is a static 61-bit fixnum `(h.const (imm-i k))`.
+def xa_be_leaf_rw_r5u64a_fixconst_p(ref, v):
+    hi = xa_be_leaf_rw_dop(ref, v, "h.const")
+    a0 = (xa_be_leaf_rw_arg(hi, 0) if al_truthy(hi) else None)
+    return (
+        (
+            (xa_be_leaf_iv_fix_p(nth(1, a0)) if numberp(nth(1, a0)) else None)
+            if al_eq(head(a0), sym("imm-i"))
+            else None
+        )
+        if pairp(a0)
+        else None
+    )
+
+# True when diamond head tag word `mv` proves both `a` and `b` are tag-0 fixnums on the true edge of `(l.eq (l.and mv 7) 0)`.
+def xa_be_leaf_rw_r5u64a_mv_ok_p(ref, an, hn, mv, a, b):
+    oi = xa_be_leaf_rw_dop(ref, mv, "l.or")
+    if (al_truthy(oi) and al_num_eq(xa_list_len(xa_air_inst_args(oi)), 2)):
+        o0 = xa_be_leaf_rw_arg(oi, 0)
+        o1 = xa_be_leaf_rw_arg(oi, 1)
+        return al_or(
+            (
+                xa_be_leaf_rw_r5u64a_wop_p(ref, o1, b)
+                if al_truthy(xa_be_leaf_rw_r5u64a_wop_p(ref, o0, a))
+                else None
+            ),
+            lambda: (
+                xa_be_leaf_rw_r5u64a_wop_p(ref, o1, a)
+                if al_truthy(xa_be_leaf_rw_r5u64a_wop_p(ref, o0, b))
+                else None
+            )
+        )
+    elif (al_truthy(xa_be_leaf_rw_r5u64a_wop_p(ref, [sym("var"), mv], a)) and
+        ((not (xa_be_leaf_rw_r5u64a_fx_rng(an, hn, b) is None)) or
+            al_truthy(xa_be_leaf_rw_r5u64a_fixconst_p(ref, b)))):
+        return True
+    elif (al_truthy(xa_be_leaf_rw_r5u64a_wop_p(ref, [sym("var"), mv], b)) and
+        ((not (xa_be_leaf_rw_r5u64a_fx_rng(an, hn, a) is None)) or
+            al_truthy(xa_be_leaf_rw_r5u64a_fixconst_p(ref, a)))):
+        return True
+    else:
+        return None
+
+# True when `q` is directly `(l.sdiv ra rb)` matching `(a, b)`.
+def xa_be_leaf_rw_r5u64a_sdiv_inst_p(ref, q, a, b):
+    qi = (xa_be_leaf_rw_dop(ref, q, "l.sdiv") if al_truthy(q) else None)
+    return (
+        (
+            xa_be_leaf_rw_r5u64a_rop_p(ref, xa_be_leaf_rw_arg(qi, 1), b)
+            if al_truthy(xa_be_leaf_rw_r5u64a_rop_p(ref, xa_be_leaf_rw_arg(qi, 0), a))
+            else None
+        )
+        if al_truthy(qi)
+        else None
+    )
+
+# True when `q` is `(l.sdiv ra rb)` or its floored-division adjustment (`l.add q0 mask` or `l.select`) matching `(a, b)`.
+def xa_be_leaf_rw_r5u64a_sdiv_of_p(ref, q, a, b):
+    qi = (xa_be_leaf_rw_dinst(ref, q) if al_truthy(q) else None)
+    if (qi is None):
+        return None
+    elif al_equal(xa_be_leaf_rw_op(qi), "l.sdiv"):
+        return xa_be_leaf_rw_r5u64a_sdiv_inst_p(ref, q, a, b)
+    elif al_equal(xa_be_leaf_rw_op(qi), "l.add"):
+        return al_or(
+            xa_be_leaf_rw_r5u64a_sdiv_inst_p(ref, xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(qi, 0)), a, b),
+            lambda: xa_be_leaf_rw_r5u64a_sdiv_inst_p(ref, xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(qi, 1)), a, b)
+        )
+    elif al_equal(xa_be_leaf_rw_op(qi), "l.select"):
+        q1 = xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(qi, 1))
+        q2 = xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(qi, 2))
+        return al_or(
+            xa_be_leaf_rw_r5u64a_sdiv_inst_p(ref, q2, a, b),
+            lambda: xa_be_leaf_rw_r5u64a_sdiv_inst_p(ref, q1, a, b)
+        )
+    else:
+        return None
+
+# True when fast-arm result `vout` passed to join `jn` computes the exact fixnum op matching `rsym` on `(a, b)`.
+def xa_be_leaf_rw_r5u64a_fval_ok_p(ref, vout, rsym, a, b):
+    vn = xa_be_leaf_rw_vname(vout)
+    fi = xa_be_leaf_rw_dop(ref, vn, "l.fix.word")
+    rw = (xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(fi, 0)) if al_truthy(fi) else None)
+    ri = (xa_be_leaf_rw_dinst(ref, rw) if al_truthy(rw) else None)
+    rop = (xa_be_leaf_rw_op(ri) if al_truthy(ri) else "")
+    if (ri is None):
+        return None
+    elif (al_equal(rsym, "rt_add2") and (al_equal(rop, "l.add.ovf") or al_equal(rop, "l.add"))):
+        o0 = xa_be_leaf_rw_arg(ri, 0)
+        o1 = xa_be_leaf_rw_arg(ri, 1)
+        return al_or(
+            (
+                xa_be_leaf_rw_r5u64a_wop_p(ref, o1, b)
+                if al_truthy(xa_be_leaf_rw_r5u64a_wop_p(ref, o0, a))
+                else None
+            ),
+            lambda: (
+                xa_be_leaf_rw_r5u64a_wop_p(ref, o1, a)
+                if al_truthy(xa_be_leaf_rw_r5u64a_wop_p(ref, o0, b))
+                else None
+            )
+        )
+    elif (al_equal(rsym, "rt_sub2") and (al_equal(rop, "l.sub.ovf") or al_equal(rop, "l.sub"))):
+        return (
+            xa_be_leaf_rw_r5u64a_wop_p(ref, xa_be_leaf_rw_arg(ri, 1), b)
+            if al_truthy(xa_be_leaf_rw_r5u64a_wop_p(ref, xa_be_leaf_rw_arg(ri, 0), a))
+            else None
+        )
+    elif (al_equal(rsym, "rt_mul2") and (al_equal(rop, "l.mul.ovf") or al_equal(rop, "l.mul"))):
+        o0 = xa_be_leaf_rw_arg(ri, 0)
+        o1 = xa_be_leaf_rw_arg(ri, 1)
+        return al_or(
+            (
+                xa_be_leaf_rw_r5u64a_wop_p(ref, o1, b)
+                if al_truthy(xa_be_leaf_rw_r5u64a_rop_p(ref, o0, a))
+                else None
+            ),
+            lambda: al_or(
+                (
+                    xa_be_leaf_rw_r5u64a_rop_p(ref, o1, b)
+                    if al_truthy(xa_be_leaf_rw_r5u64a_wop_p(ref, o0, a))
+                    else None
+                ),
+                lambda: al_or(
+                    (
+                        xa_be_leaf_rw_r5u64a_wop_p(ref, o1, a)
+                        if al_truthy(xa_be_leaf_rw_r5u64a_rop_p(ref, o0, b))
+                        else None
+                    ),
+                    lambda: (
+                        xa_be_leaf_rw_r5u64a_rop_p(ref, o1, a)
+                        if al_truthy(xa_be_leaf_rw_r5u64a_wop_p(ref, o0, b))
+                        else None
+                    )
+                )
+            )
+        )
+    elif al_equal(rsym, "rt_div2"):
+        if (al_equal(rop, "l.shl") and al_truthy(xa_be_leaf_rw_imm_p(xa_be_leaf_rw_arg(ri, 1), 3))):
+            return xa_be_leaf_rw_r5u64a_sdiv_of_p(ref, xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(ri, 0)), a, b)
+        elif (al_equal(rop, "l.and") and al_truthy(xa_be_leaf_rw_imm_p(xa_be_leaf_rw_arg(ri, 1), -8))):
+            si = xa_be_leaf_rw_dop(ref, xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(ri, 0)), "l.sar")
+            k = (
+                nth(1, xa_be_leaf_rw_arg(si, 1))
+                if (al_truthy(si) and
+                    pairp(xa_be_leaf_rw_arg(si, 1)) and
+                    al_eq(head(xa_be_leaf_rw_arg(si, 1)), sym("imm-i")))
+                else -1
+            )
+            bc = xa_be_leaf_rw_u64_const(ref, b)
+            return (
+                (
+                    (
+                        (
+                            (
+                                xa_be_leaf_rw_r5u64a_wop_p(ref, xa_be_leaf_rw_arg(si, 0), a)
+                                if al_num_eq(nth(1, bc), xa_be_leaf_iv_pow2(k))
+                                else None
+                            )
+                            if (k <= 60)
+                            else None
+                        )
+                        if (k >= 1)
+                        else None
+                    )
+                    if al_truthy(bc)
+                    else None
+                )
+                if al_truthy(si)
+                else None
+            )
+        else:
+            return None
+    else:
+        return None
+
+# True when every block in `fblks` contains only pure (or `l.sdiv`/`l.srem` for `rt_div2`) ops and every edge to `jn`
+# passes the matching fixnum computation on `(a, b)`.
+def xa_be_leaf_rw_r5u64a_fblks_ok_p(ref, fblks, jn, rsym, a, b):
+    if (fblks is None):
+        return True
+    else:
+        blk = xa_be_leaf_rw_blk(ref, head(fblks))
+        return (
+            (
+                (
+                    xa_be_leaf_rw_r5u64a_fblks_ok_p(ref, tail(fblks), jn, rsym, a, b)
+                    if al_truthy(xa_be_leaf_rw_r5u64a_frefs_ok_p(ref, xa_be_leaf_iv_term_refs(xa_be_leaf_rb_term(blk)), jn, rsym, a, b))
+                    else None
+                )
+                if al_truthy(xa_be_leaf_rw_r5u64a_fis_ok_p(xa_be_leaf_rb_insts(blk), al_equal(rsym, "rt_div2")))
+                else None
+            )
+            if al_truthy(blk)
+            else None
+        )
+
+def xa_be_leaf_rw_r5u64a_fis_ok_p(is_, div_p):
+    if (is_ is None):
+        return True
+    elif (al_truthy(xa_be_leaf_rw_pure_p(head(is_))) or
+        (al_truthy(div_p) and
+            (al_equal(xa_be_leaf_rw_op(head(is_)), "l.sdiv") or
+                al_equal(xa_be_leaf_rw_op(head(is_)), "l.srem")))):
+        return xa_be_leaf_rw_r5u64a_fis_ok_p(tail(is_), div_p)
+    else:
+        return None
+
+def xa_be_leaf_rw_r5u64a_frefs_ok_p(ref, rs, jn, rsym, a, b):
+    if (rs is None):
+        return True
+    elif al_equal(nth(1, head(rs)), jn):
+        return (
+            (
+                (
+                    xa_be_leaf_rw_r5u64a_frefs_ok_p(ref, tail(rs), jn, rsym, a, b)
+                    if al_truthy(xa_be_leaf_rw_r5u64a_fval_ok_p(ref, head(nth(2, head(rs))), rsym, a, b))
+                    else None
+                )
+                if (tail(nth(2, head(rs))) is None)
+                else None
+            )
+            if pairp(nth(2, head(rs)))
+            else None
+        )
+    else:
+        return xa_be_leaf_rw_r5u64a_frefs_ok_p(ref, tail(rs), jn, rsym, a, b)
+
+# True when comparison fast arm `fb` contains only pure ops and its `br` condition `fc` matches `rsym` on `(a, b)`.
+def xa_be_leaf_rw_r5u64a_cmp_fb_ok_p(ref, fb, fc, rsym, a, b):
+    fci = xa_be_leaf_rw_dinst(ref, xa_be_leaf_rw_vname(fc))
+    fop = (xa_be_leaf_rw_op(fci) if al_truthy(fci) else "")
+    exp = xa_be_leaf_rw_r5u64a_cmp_op(rsym, None)
+    flp = ("l.gt" if al_equal(exp, "l.lt") else ("l.ge" if al_equal(exp, "l.le") else ("l.lt" if al_equal(exp, "l.gt") else ("l.le" if al_equal(exp, "l.ge") else ("l.eq" if al_equal(exp, "l.eq") else None)))))
+    return (
+        (
+            (
+                (
+                    lambda o0, o1:
+                        al_or(
+                            (
+                                al_or(
+                                    (
+                                        xa_be_leaf_rw_r5u64a_wop_p(ref, o1, b)
+                                        if al_truthy(xa_be_leaf_rw_r5u64a_wop_p(ref, o0, a))
+                                        else None
+                                    ),
+                                    lambda: (
+                                        xa_be_leaf_rw_r5u64a_rop_p(ref, o1, b)
+                                        if al_truthy(xa_be_leaf_rw_r5u64a_rop_p(ref, o0, a))
+                                        else None
+                                    )
+                                )
+                                if al_equal(fop, exp)
+                                else None
+                            ),
+                            lambda: (
+                                al_or(
+                                    (
+                                        xa_be_leaf_rw_r5u64a_wop_p(ref, o1, a)
+                                        if al_truthy(xa_be_leaf_rw_r5u64a_wop_p(ref, o0, b))
+                                        else None
+                                    ),
+                                    lambda: (
+                                        xa_be_leaf_rw_r5u64a_rop_p(ref, o1, a)
+                                        if al_truthy(xa_be_leaf_rw_r5u64a_rop_p(ref, o0, b))
+                                        else None
+                                    )
+                                )
+                                if al_equal(fop, flp)
+                                else None
+                            )
+                        )
+                )(xa_be_leaf_rw_arg(fci, 0), xa_be_leaf_rw_arg(fci, 1))
+                if al_num_eq(xa_list_len(xa_air_inst_args(fci)), 2)
+                else None
+            )
+            if al_truthy(xa_be_leaf_rw_r5u64a_fis_ok_p(xa_be_leaf_rb_insts(fb), None))
+            else None
+        )
+        if al_truthy(fci)
+        else None
+    )
+
 # Match one 64-bit arithmetic diamond (or post-R1bt straight-line call) at `hn` under `an`, `tch`, and `cm`.
 # Returns `(kind sort hn jn-or-inst jp dead-blks a b c-extra)` or nil.
 def xa_be_leaf_rw_r5u64a_arith(ref, an, tch, cm, hn):
@@ -2485,6 +2898,7 @@ def xa_be_leaf_rw_r5u64a_arith(ref, an, tch, cm, hn):
     else:
         fn = nth(0, hd)
         cn = nth(1, hd)
+        mv = nth(4, hd)
         cb = xa_be_leaf_rw_blk(ref, cn)
         csig = xa_be_leaf_rw_r5u64a_cold_call(ref, cb)
         rsym = (nth(0, csig) if al_truthy(csig) else "")
@@ -2500,14 +2914,18 @@ def xa_be_leaf_rw_r5u64a_arith(ref, an, tch, cm, hn):
         )
         fres = (
             xa_be_leaf_rw_r5u64a_fblks(ref, hn, fn, cn, jn, csig, [fn], map_put({}, fn, True), map_put({}, cn, True), 8)
-            if al_truthy(jp)
+            if (al_truthy(jp) and al_truthy(xa_be_leaf_rw_r5u64a_mv_ok_p(ref, an, hn, mv, a, b)))
             else None
         )
         fblks = (head(fres) if al_truthy(fres) else None)
         cblks = (tail(fres) if al_truthy(fres) else None)
         if ((fres is None) or
+            (not al_truthy(xa_be_leaf_rw_r5u64a_fblks_ok_p(ref, fblks, jn, rsym, a, b))) or
             (not al_truthy(xa_be_leaf_rw_r5u64a_closed_dia_p(ref, hn, cblks, jn, fblks, cm, xa_be_leaf_rw_r5u64a_rsort(ref, rsym, b))))):
-            return None
+            if (csig is None):
+                return xa_be_leaf_rw_r5u64a_sline(ref, an, tch, cm, hn)
+            else:
+                return None
         else:
             dead = xa_append_fast(cblks, fblks)
             au = (
@@ -2595,6 +3013,7 @@ def xa_be_leaf_rw_r5u64a_cmp(ref, an, cm, hn):
     else:
         fn = nth(0, hd)
         cn = nth(1, hd)
+        mv = nth(4, hd)
         fb = xa_be_leaf_rw_blk(ref, fn)
         cb = xa_be_leaf_rw_blk(ref, cn)
         if (not (al_truthy(fb) and
@@ -2613,7 +3032,7 @@ def xa_be_leaf_rw_r5u64a_cmp(ref, an, cm, hn):
             cta = xa_air_term_args(xa_be_leaf_rb_term(cb))
             cis = xa_be_leaf_rb_insts(cb)
             nc = xa_list_len(cis)
-            i0 = (nth(0, cis) if al_num_eq(nc, 3) else (nth(1, cis) if al_num_eq(nc, 4) else None))
+            i0 = (nth(0, cis) if al_num_eq(nc, 3) else (nth(1, cis) if (al_num_eq(nc, 4) and al_equal(xa_be_leaf_rw_op(nth(0, cis)), "h.const")) else None))
             i1 = (nth(1, cis) if al_num_eq(nc, 3) else (nth(2, cis) if al_num_eq(nc, 4) else None))
             i2 = (nth(2, cis) if al_num_eq(nc, 3) else (nth(3, cis) if al_num_eq(nc, 4) else None))
             rsym = (
@@ -2628,31 +3047,39 @@ def xa_be_leaf_rw_r5u64a_cmp(ref, an, cm, hn):
                             (
                                 (
                                     (
-                                        xa_be_leaf_rw_var_p(head(cta), xa_be_leaf_rw_d0(i2))
-                                        if al_truthy(xa_be_leaf_rw_imm_p(xa_be_leaf_rw_arg(i2, 1), 7))
+                                        (
+                                            xa_be_leaf_rw_var_p(head(cta), xa_be_leaf_rw_d0(i2))
+                                            if al_truthy(xa_be_leaf_rw_imm_p(xa_be_leaf_rw_arg(i2, 1), 7))
+                                            else None
+                                        )
+                                        if al_truthy(xa_be_leaf_rw_var_p(xa_be_leaf_rw_arg(i2, 0), xa_be_leaf_rw_d0(i1)))
                                         else None
                                     )
-                                    if al_truthy(xa_be_leaf_rw_var_p(xa_be_leaf_rw_arg(i2, 0), xa_be_leaf_rw_d0(i1)))
+                                    if al_equal(xa_be_leaf_rw_op(i2), "l.ne")
                                     else None
                                 )
-                                if al_equal(xa_be_leaf_rw_op(i2), "l.ne")
+                                if al_truthy(xa_be_leaf_rw_var_p(xa_be_leaf_rw_arg(i1, 0), xa_be_leaf_rw_d0(i0)))
                                 else None
                             )
-                            if al_truthy(xa_be_leaf_rw_var_p(xa_be_leaf_rw_arg(i1, 0), xa_be_leaf_rw_d0(i0)))
+                            if al_equal(xa_be_leaf_rw_op(i1), "l.val.bits")
                             else None
                         )
-                        if al_equal(xa_be_leaf_rw_op(i1), "l.val.bits")
+                        if al_equal(nth(2, fta), nth(2, cta))
                         else None
                     )
-                    if al_equal(nth(2, fta), nth(2, cta))
+                    if al_equal(nth(1, fta), nth(1, cta))
                     else None
                 )
-                if al_equal(nth(1, fta), nth(1, cta))
+                if al_truthy(i0)
                 else None
             )
             a = (xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(i0, 1)) if al_truthy(ok_cold) else None)
             b = (xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(i0, 2)) if al_truthy(ok_cold) else None)
-            if (not (al_truthy(a) and al_truthy(b) and al_truthy(xa_be_leaf_rw_r5u64a_cmp_op(rsym, True)))):
+            if (not (al_truthy(a) and
+                al_truthy(b) and
+                al_truthy(xa_be_leaf_rw_r5u64a_cmp_op(rsym, True)) and
+                al_truthy(xa_be_leaf_rw_r5u64a_mv_ok_p(ref, an, hn, mv, a, b)) and
+                al_truthy(xa_be_leaf_rw_r5u64a_cmp_fb_ok_p(ref, fb, head(fta), rsym, a, b)))):
                 return None
             else:
                 au = (al_bool((a in cm)) and al_eq(cm.get(a), sym("u")))
@@ -2777,45 +3204,190 @@ def xa_be_leaf_rw_r5u64a_cmps(ref, an, cm, ns, acc):
         m = xa_be_leaf_rw_r5u64a_cmp(ref, an, cm, head(ns))
         return xa_be_leaf_rw_r5u64a_cmps(ref, an, cm, tail(ns), (cons(m, acc) if al_truthy(m) else acc))
 
-# Build a map of every block name owned by any matched arith or cmp diamond (so uses inside deleted arms are allowed).
-def xa_be_leaf_rw_r5u64a_owned(am, ks, cmps, m):
-    m1 = xa_be_leaf_rw_r5u64a_own_ar(am, ks, m)
-    return xa_be_leaf_rw_r5u64a_own_cmp(cmps, m1)
+# Build ownership maps `(del-own sl-own hd-own cmp-map)` for matched arith/cmp diamonds: `del-own` holds ONLY deleted
+# arm blocks (never head `hn`), `sl-own` holds matched straight-line `call.rt` dsts, `hd-own` holds matched diamond
+# heads (for tag-check sweeps only), and `cmp-map` maps deleted `fn`/`cn` blocks to their cmp descriptor.
+def xa_be_leaf_rw_r5u64a_owned(am, ks, cmps):
+    r1 = xa_be_leaf_rw_r5u64a_own_ar(am, ks, {}, {}, {})
+    return xa_be_leaf_rw_r5u64a_own_cmp(cmps, nth(0, r1), nth(1, r1), nth(2, r1), {})
 
-def xa_be_leaf_rw_r5u64a_own_ar(am, ks, m):
+def xa_be_leaf_rw_r5u64a_own_ar(am, ks, delm, slm, hdm):
     if (ks is None):
-        return m
+        return [delm, slm, hdm]
     else:
         d = am.get(head(ks))
-        return xa_be_leaf_rw_r5u64a_own_ar(am, tail(ks), (map_put(xa_be_leaf_rw_set_add(m, nth(5, d)), nth(2, d), True) if al_truthy(d) else m))
+        if (d is None):
+            return xa_be_leaf_rw_r5u64a_own_ar(am, tail(ks), delm, slm, hdm)
+        elif (al_eq(nth(0, d), sym("sl-udiv")) or
+            al_eq(nth(0, d), sym("sl-usub")) or
+            al_eq(nth(0, d), sym("sl-sadd"))):
+            return xa_be_leaf_rw_r5u64a_own_ar(am, tail(ks), delm, map_put(slm, nth(4, d), True), hdm)
+        else:
+            return xa_be_leaf_rw_r5u64a_own_ar(am, tail(ks), xa_be_leaf_rw_set_add(delm, nth(5, d)), slm, map_put(hdm, nth(2, d), True))
 
-def xa_be_leaf_rw_r5u64a_own_cmp(cs, m):
+def xa_be_leaf_rw_r5u64a_own_cmp(cs, delm, slm, hdm, cmpm):
     if (cs is None):
-        return m
+        return [delm, slm, hdm, cmpm]
     else:
         c = head(cs)
-        return xa_be_leaf_rw_r5u64a_own_cmp(tail(cs), map_put(map_put(map_put(m, nth(2, c), True), nth(3, c), True), nth(4, c), True))
+        return xa_be_leaf_rw_r5u64a_own_cmp(tail(cs), map_put(map_put(delm, nth(3, c), True), nth(4, c), True), slm, map_put(hdm, nth(2, c), True), map_put(map_put(cmpm, nth(3, c), c), nth(4, c), c))
 
-# True when every site of `v` in `cm` is strictly consumed by an owned arith/cmp diamond, a same-sort param in `cm`,
-# or an exempt `int` guard on `v`.
+# True when every occurrence of `v` in `bref = (blk-ref tgt args)` targets either a same-sort param in `cm` or (when
+# `rebox-ok` is true) a non-`cm` `val` param that `maybe-rebox` will rebox.
+def xa_be_leaf_rw_r5u64a_bref_ok_p(ref, cm, vs, v, bref, rebox_ok):
+    tb = xa_be_leaf_rw_blk(ref, nth(1, bref))
+    return (
+        xa_be_leaf_rw_r5u64a_bargs_ok_p(cm, vs, v, nth(2, bref), xa_be_leaf_rb_params(tb), rebox_ok)
+        if al_truthy(tb)
+        else None
+    )
+
+def xa_be_leaf_rw_r5u64a_bargs_ok_p(cm, vs, v, as_, ps, rebox_ok):
+    if (as_ is None):
+        return True
+    elif (ps is None):
+        return None
+    elif al_truthy(xa_be_leaf_rw_var_p(head(as_), v)):
+        pn = xa_air_v_param_name(head(ps))
+        return (
+            xa_be_leaf_rw_r5u64a_bargs_ok_p(cm, vs, v, tail(as_), tail(ps), rebox_ok)
+            if al_truthy((
+                True
+                if ((pn in cm) and al_eq(cm.get(pn), vs))
+                else (al_bool((not (pn in cm))) if al_truthy(rebox_ok) else None)
+            ))
+            else None
+        )
+    else:
+        return xa_be_leaf_rw_r5u64a_bargs_ok_p(cm, vs, v, tail(as_), tail(ps), rebox_ok)
+
+# True when terminator `tm` only passes `v` as `blk-ref` edge arguments targeting same-sort params in `cm`.
+def xa_be_leaf_rw_r5u64a_term_ok_p(ref, cm, vs, v, tm):
+    op = str(xa_air_term_op(tm))
+    return (
+        xa_be_leaf_rw_r5u64a_tops_ok_p(ref, cm, vs, v, xa_air_term_args(tm))
+        if (not al_equal(op, "ret"))
+        else None
+    )
+
+def xa_be_leaf_rw_r5u64a_tops_ok_p(ref, cm, vs, v, os):
+    if (os is None):
+        return True
+    elif (not pairp(head(os))):
+        return xa_be_leaf_rw_r5u64a_tops_ok_p(ref, cm, vs, v, tail(os))
+    elif al_truthy(xa_be_leaf_rw_var_p(head(os), v)):
+        return None
+    elif al_eq(head(head(os)), sym("blk-ref")):
+        return (
+            xa_be_leaf_rw_r5u64a_tops_ok_p(ref, cm, vs, v, tail(os))
+            if al_truthy(xa_be_leaf_rw_r5u64a_bref_ok_p(ref, cm, vs, v, head(os), None))
+            else None
+        )
+    elif al_eq(head(head(os)), sym("sw-arm")):
+        return xa_be_leaf_rw_r5u64a_tops_ok_p(ref, cm, vs, v, xa_append_fast(tail(tail(head(os))), tail(os)))
+    else:
+        return xa_be_leaf_rw_r5u64a_tops_ok_p(ref, cm, vs, v, tail(os))
+
+# True when a `l.and w 7` tag extraction is strictly used by `(l.eq t 0)` in a matched diamond head `hd-own` or an int guard.
+def xa_be_leaf_rw_r5u64a_tag_ok_p(ref, delm, hdm, tnm, ss):
+    if (ss is None):
+        return True
+    else:
+        s = head(ss)
+        bn = nth(0, s)
+        kind = nth(1, s)
+        i = nth(2, s)
+        op = (xa_be_leaf_rw_op(i) if al_eq(kind, sym("inst")) else "")
+        return (
+            xa_be_leaf_rw_r5u64a_tag_ok_p(ref, delm, hdm, tnm, tail(ss))
+            if al_truthy((
+                True
+                if (bn in delm)
+                else (
+                    (
+                        xa_be_leaf_rw_r5u64a_eq_br_ok_p(delm, hdm, xa_be_leaf_rw_sites(ref, xa_be_leaf_rw_d0(i)))
+                        if al_truthy(xa_be_leaf_rw_imm_p(xa_be_leaf_rw_arg(i, 1), 0))
+                        else None
+                    )
+                    if al_equal(op, "l.eq")
+                    else None
+                )
+            ))
+            else None
+        )
+
+def xa_be_leaf_rw_r5u64a_eq_br_ok_p(delm, hdm, ss):
+    if (ss is None):
+        return True
+    elif ((nth(0, head(ss)) in delm) or
+        (al_eq(nth(1, head(ss)), sym("term")) and (nth(0, head(ss)) in hdm))):
+        return xa_be_leaf_rw_r5u64a_eq_br_ok_p(delm, hdm, tail(ss))
+    else:
+        return None
+
+# True when every site of `v` in `cm` is strictly consumed by a deleted arith/cmp arm, a matched straight-line `call.rt`,
+# a same-sort param in `cm`, a bounded `maybe-rebox` cmp arm, or an owned tag test / exempt `int` guard on `v`.
 def xa_be_leaf_rw_r5u64a_uses_ok_p(ref, cm, own, v, ss):
     if (ss is None):
         return True
     else:
         s = head(ss)
         bn = nth(0, s)
+        kind = nth(1, s)
         i = nth(2, s)
-        op = (xa_be_leaf_rw_op(i) if al_eq(nth(1, s), sym("inst")) else "")
+        op = (xa_be_leaf_rw_op(i) if al_eq(kind, sym("inst")) else "")
+        delm = nth(0, own)
+        slm = nth(1, own)
+        hdm = nth(2, own)
+        cmpm = nth(3, own)
+        vs = cm.get(v)
         return (
             xa_be_leaf_rw_r5u64a_uses_ok_p(ref, cm, own, v, tail(ss))
+            if al_truthy(((
+                lambda c:
+                    (
+                        lambda rb:
+                            (
+                                xa_be_leaf_rw_r5u64a_bref_ok_p(ref, cm, vs, v, nth(10, c), ((al_eq(head(rb), sym("f")) and al_equal(tail(rb), v)) if al_truthy(rb) else None))
+                                if al_truthy(xa_be_leaf_rw_r5u64a_bref_ok_p(ref, cm, vs, v, nth(9, c), ((al_eq(head(rb), True) and al_equal(tail(rb), v)) if al_truthy(rb) else None)))
+                                else None
+                            )
+                    )(nth(11, c))
+            )(cmpm.get(bn)) if (al_eq(kind, sym("term")) and (bn in cmpm)) else (True if (bn in delm) else (True if (al_eq(kind, sym("inst")) and (xa_be_leaf_rw_d0(i) in slm)) else (xa_be_leaf_rw_r5u64a_w_ok_p(ref, delm, hdm, xa_be_leaf_rw_d0(i), xa_be_leaf_rw_sites(ref, xa_be_leaf_rw_d0(i))) if (al_eq(kind, sym("inst")) and al_equal(op, "l.val.bits")) else (xa_be_leaf_rw_r5u64a_term_ok_p(ref, cm, vs, v, i) if al_eq(kind, sym("term")) else None))))))
+            else None
+        )
+
+def xa_be_leaf_rw_r5u64a_w_ok_p(ref, delm, hdm, w, ss):
+    if (ss is None):
+        return True
+    else:
+        s = head(ss)
+        bn = nth(0, s)
+        kind = nth(1, s)
+        i = nth(2, s)
+        op = (xa_be_leaf_rw_op(i) if al_eq(kind, sym("inst")) else "")
+        return (
+            xa_be_leaf_rw_r5u64a_w_ok_p(ref, delm, hdm, w, tail(ss))
             if al_truthy((
                 True
-                if (bn in own)
+                if (bn in delm)
                 else al_or(
-                    xa_be_leaf_rw_edge_site_p(ref, s, v, map_keys(cm)),
+                    (
+                        (
+                            (
+                                True
+                                if (not (xa_be_leaf_rw_int_guard(ref, w) is None))
+                                else xa_be_leaf_rw_r5u64a_tag_ok_p(ref, delm, hdm, xa_be_leaf_rw_d0(i), xa_be_leaf_rw_sites(ref, xa_be_leaf_rw_d0(i)))
+                            )
+                            if al_truthy(xa_be_leaf_rw_imm_p(xa_be_leaf_rw_arg(i, 1), 7))
+                            else None
+                        )
+                        if al_equal(op, "l.and")
+                        else None
+                    ),
                     lambda: (
-                        xa_be_leaf_rw_r5u64a_w_ok_p(ref, own, xa_be_leaf_rw_d0(i), xa_be_leaf_rw_sites(ref, xa_be_leaf_rw_d0(i)))
-                        if al_equal(op, "l.val.bits")
+                        xa_be_leaf_rw_r5u64a_or_ok_p(ref, delm, hdm, xa_be_leaf_rw_sites(ref, xa_be_leaf_rw_d0(i)))
+                        if al_equal(op, "l.or")
                         else None
                     )
                 )
@@ -2823,30 +3395,28 @@ def xa_be_leaf_rw_r5u64a_uses_ok_p(ref, cm, own, v, ss):
             else None
         )
 
-def xa_be_leaf_rw_r5u64a_w_ok_p(ref, own, w, ss):
+def xa_be_leaf_rw_r5u64a_or_ok_p(ref, delm, hdm, ss):
     if (ss is None):
         return True
     else:
         s = head(ss)
         bn = nth(0, s)
+        kind = nth(1, s)
         i = nth(2, s)
-        op = (xa_be_leaf_rw_op(i) if al_eq(nth(1, s), sym("inst")) else "")
+        op = (xa_be_leaf_rw_op(i) if al_eq(kind, sym("inst")) else "")
         return (
-            xa_be_leaf_rw_r5u64a_w_ok_p(ref, own, w, tail(ss))
+            xa_be_leaf_rw_r5u64a_or_ok_p(ref, delm, hdm, tail(ss))
             if al_truthy((
                 True
-                if (bn in own)
-                else al_or(
+                if (bn in delm)
+                else (
                     (
-                        (
-                            al_bool((not (xa_be_leaf_rw_int_guard(ref, w) is None)))
-                            if al_truthy(xa_be_leaf_rw_imm_p(xa_be_leaf_rw_arg(i, 1), 7))
-                            else None
-                        )
-                        if al_equal(op, "l.and")
+                        xa_be_leaf_rw_r5u64a_tag_ok_p(ref, delm, hdm, xa_be_leaf_rw_d0(i), xa_be_leaf_rw_sites(ref, xa_be_leaf_rw_d0(i)))
+                        if al_truthy(xa_be_leaf_rw_imm_p(xa_be_leaf_rw_arg(i, 1), 7))
                         else None
-                    ),
-                    lambda: (al_equal(op, "l.or") and al_bool((bn in own)))
+                    )
+                    if al_equal(op, "l.and")
+                    else None
                 )
             ))
             else None
@@ -2855,7 +3425,7 @@ def xa_be_leaf_rw_r5u64a_w_ok_p(ref, own, w, ss):
 # Prune `cm` to the greatest closed subset whose producers and consumers are all admitted.
 def xa_be_leaf_rw_r5u64a_prune(ref, an, tch, cm, am):
     cmps = xa_be_leaf_rw_r5u64a_cmps(ref, an, cm, ref.get("order"), None)
-    own = xa_be_leaf_rw_r5u64a_owned(am, map_keys(cm), cmps, {})
+    own = xa_be_leaf_rw_r5u64a_owned(am, map_keys(cm), cmps)
     cm1 = xa_be_leaf_rw_r5u64a_keep(ref, an, tch, cm, am, own, map_keys(cm), {})
     if al_num_eq(al_len(cm1), al_len(cm)):
         return [cm1, am, cmps]
@@ -2959,14 +3529,16 @@ def xa_be_leaf_rw_r5u64a_apply_cmps(ref, cm, cmps):
             return xa_be_leaf_rw_r5u64a_apply_cmps(r2, cm, tail(cmps))
 
 def xa_be_leaf_rw_r5u64a_maybe_rebox(ref, cm, hn, bref, uv):
-    if ((uv is None) or (not al_truthy(xa_be_leaf_rw_r5u64a_has_var_p(nth(2, bref), uv)))):
+    tb = (xa_be_leaf_rw_blk(ref, nth(1, bref)) if al_truthy(uv) else None)
+    ps = (xa_be_leaf_rb_params(tb) if al_truthy(tb) else None)
+    if ((uv is None) or (not al_truthy(xa_be_leaf_rw_r5u64a_needs_rebox_p(cm, nth(2, bref), ps, uv)))):
         return cons(ref, bref)
     else:
         fr = xa_be_leaf_rw_freshes(ref, [(hn + "_rbx"), (hn + "_rbs"), (hn + "_rbf")], None)
         rbn = nth(0, head(fr))
         sh = nth(1, head(fr))
         fx = nth(2, head(fr))
-        nargs = xa_be_leaf_rw_r5u64a_subst_as(nth(2, bref), uv, [sym("var"), fx], None)
+        nargs = xa_be_leaf_rw_r5u64a_subst_as(cm, nth(2, bref), ps, uv, [sym("var"), fx], None)
         rblk = xa_be_leaf_rb_mk(
             rbn,
             None,
@@ -2980,19 +3552,24 @@ def xa_be_leaf_rw_r5u64a_maybe_rebox(ref, cm, hn, bref, uv):
         r1 = xa_be_leaf_rw_log(xa_be_leaf_rw_add_blk(tail(fr), hn, rblk), [sym("r6ok"), rbn])
         return cons(r1, [sym("blk-ref"), rbn, None])
 
-def xa_be_leaf_rw_r5u64a_has_var_p(as_, v):
-    if (as_ is None):
+def xa_be_leaf_rw_r5u64a_needs_rebox_p(cm, as_, ps, v):
+    if ((as_ is None) or (ps is None)):
         return None
-    elif al_truthy(xa_be_leaf_rw_var_p(head(as_), v)):
+    elif (al_truthy(xa_be_leaf_rw_var_p(head(as_), v)) and (not (xa_air_v_param_name(head(ps)) in cm))):
         return True
     else:
-        return xa_be_leaf_rw_r5u64a_has_var_p(tail(as_), v)
+        return xa_be_leaf_rw_r5u64a_needs_rebox_p(cm, tail(as_), tail(ps), v)
 
-def xa_be_leaf_rw_r5u64a_subst_as(as_, v, rep, acc):
-    if (as_ is None):
-        return reverse(acc)
+def xa_be_leaf_rw_r5u64a_subst_as(cm, as_, ps, v, rep, acc):
+    if ((as_ is None) or (ps is None)):
+        return xa_rev_prepend(acc, as_)
     else:
-        return xa_be_leaf_rw_r5u64a_subst_as(tail(as_), v, rep, cons((rep if al_truthy(xa_be_leaf_rw_var_p(head(as_), v)) else head(as_)), acc))
+        hit = (
+            al_bool((not (xa_air_v_param_name(head(ps)) in cm)))
+            if al_truthy(xa_be_leaf_rw_var_p(head(as_), v))
+            else None
+        )
+        return xa_be_leaf_rw_r5u64a_subst_as(cm, tail(as_), tail(ps), v, rep, cons((rep if al_truthy(hit) else head(as_)), acc))
 
 # Rewrite all matched arithmetic diamonds in `am` whose destination `jp` survived in `cm`.
 def xa_be_leaf_rw_r5u64a_apply_ar(ref, cm, am, ks):
@@ -3267,17 +3844,20 @@ def xa_be_leaf_rw_r5u64a_one_ar(ref, cm, d):
     else:
         return ref
 
-# Rewrite one straight-line (post-R1bt) `call.rt` (`sl-udiv`/`sl-usub`/`sl-sadd`) in block `hn`, replacing `call-inst`
-# in place (or splitting `hn` with a W2 nonzero bail guard when `sl-udiv` needs one).
-def xa_be_leaf_rw_r5u64a_one_sl(ref, cm, kind, hn, call_i, jp, a, b, ex, hb):
-    sp = xa_be_leaf_rw_r9g_split(xa_be_leaf_rb_insts(hb), call_i, None)
+# Rewrite one straight-line (post-R1bt) `call.rt` (`sl-udiv`/`sl-usub`/`sl-sadd`) in its current defining block,
+# replacing `call-inst` in place (or splitting the block with an `R9g`-logged W2 nonzero bail guard for `sl-udiv`).
+def xa_be_leaf_rw_r5u64a_one_sl(ref, cm, kind, _hn, call_i, jp, a, b, ex, _hb):
+    df = xa_be_leaf_rw_def(ref, jp)
+    hn = (head(df) if (al_truthy(df) and (not al_eq(tail(df), sym("param")))) else None)
+    hb = (xa_be_leaf_rw_blk(ref, hn) if al_truthy(hn) else None)
+    sp = (xa_be_leaf_rw_r9g_split(xa_be_leaf_rb_insts(hb), call_i, None) if al_truthy(hb) else None)
     if (sp is None):
         return ref
     else:
         pre = head(sp)
         post = tail(tail(sp))
-        r0 = xa_be_leaf_rw_log(ref, [sym("r5u64a"), hn, jp, "call.rt"])
         if al_eq(kind, sym("sl-usub")):
+            r0 = xa_be_leaf_rw_log(ref, [sym("r5u64a"), hn, jp, "call.rt"])
             ra = xa_be_leaf_rw_r5u64a_raw(r0, (hn + "_sa"), a, sym("fx"))
             ni = xa_be_leaf_rw_mk(jp, "i64", "l.sub", [nth(1, ra), xa_be_leaf_rw_r5u64a_imm(ex)])
             return xa_be_leaf_rw_put_blk(
@@ -3291,6 +3871,7 @@ def xa_be_leaf_rw_r5u64a_one_sl(ref, cm, kind, hn, call_i, jp, a, b, ex, hb):
                 )
             )
         elif al_eq(kind, sym("sl-sadd")):
+            r0 = xa_be_leaf_rw_log(ref, [sym("r5u64a"), hn, jp, "call.rt"])
             ni = xa_be_leaf_rw_mk(jp, "i64", "l.add", [xa_be_leaf_rw_r5u64a_imm(ex), [sym("var"), a]])
             return xa_be_leaf_rw_put_blk(
                 r0,
@@ -3305,20 +3886,23 @@ def xa_be_leaf_rw_r5u64a_one_sl(ref, cm, kind, hn, call_i, jp, a, b, ex, hb):
         elif al_eq(kind, sym("sl-udiv")):
             bk = head(ex)
             need_g = tail(ex)
-            ra = xa_be_leaf_rw_r5u64a_raw(r0, (hn + "_da"), a, (sym("raw") if (a in cm) else sym("uconst")))
+            ra = xa_be_leaf_rw_r5u64a_raw(ref, (hn + "_da"), a, (sym("raw") if (a in cm) else sym("uconst")))
             rb = xa_be_leaf_rw_r5u64a_raw(nth(0, ra), (hn + "_db"), b, (sym("raw") if al_eq(bk, sym("u")) else sym("fx")))
             ni = xa_be_leaf_rw_mk(jp, "i64", "l.udiv", [nth(1, ra), nth(1, rb)])
             if (not al_truthy(need_g)):
                 return xa_be_leaf_rw_log(
-                    xa_be_leaf_rw_put_blk(
-                        nth(0, rb),
-                        xa_be_leaf_rb_mk(
-                            hn,
-                            xa_be_leaf_rb_params(hb),
-                            xa_append_fast(pre, xa_append_fast(nth(2, ra), xa_append_fast(nth(2, rb), cons(ni, post)))),
-                            xa_be_leaf_rb_term(hb),
-                            xa_be_leaf_rb_attrs(hb)
-                        )
+                    xa_be_leaf_rw_log(
+                        xa_be_leaf_rw_put_blk(
+                            nth(0, rb),
+                            xa_be_leaf_rb_mk(
+                                hn,
+                                xa_be_leaf_rb_params(hb),
+                                xa_append_fast(pre, xa_append_fast(nth(2, ra), xa_append_fast(nth(2, rb), cons(ni, post)))),
+                                xa_be_leaf_rb_term(hb),
+                                xa_be_leaf_rb_attrs(hb)
+                            )
+                        ),
+                        [sym("r5u64a"), hn, jp, "call.rt"]
                     ),
                     [sym("r5u64add"), hn, jp, "l.udiv", sym("add")]
                 )
@@ -3362,10 +3946,13 @@ def xa_be_leaf_rw_r5u64a_one_sl(ref, cm, kind, hn, call_i, jp, a, b, ex, hb):
                 okb = xa_be_leaf_rb_mk(okn, None, cons(ni, post), xa_be_leaf_rb_term(hb), None)
                 blb = xa_be_leaf_rb_mk(bln, None, None, xa_be_leaf_rw_bail_term(), ["cold"])
                 r2 = xa_be_leaf_rw_log(
-                    xa_be_leaf_rw_add_blk(xa_be_leaf_rw_log(xa_be_leaf_rw_add_blk(r1, hn, okb), [sym("r6ok"), okn]), okn, blb),
-                    [sym("r8"), bln]
+                    xa_be_leaf_rw_add_blk(xa_be_leaf_rw_add_blk(r1, hn, okb), okn, blb),
+                    [sym("r9g"), hn, okn, bln, jp]
                 )
-                return xa_be_leaf_rw_log(r2, [sym("r5u64add"), okn, jp, "l.udiv", sym("add")])
+                return xa_be_leaf_rw_log(
+                    xa_be_leaf_rw_log(r2, [sym("r5u64a"), okn, jp, "call.rt"]),
+                    [sym("r5u64add"), okn, jp, "l.udiv", sym("add")]
+                )
         else:
             return ref
 

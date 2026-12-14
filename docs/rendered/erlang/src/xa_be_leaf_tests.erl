@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 91 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 92 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_be_leaf_st_fn/2, xa_be_leaf_st_pick/2, xa_be_leaf_st_seeds/2, xa_be_leaf_st_iv_probe/4, xa_be_leaf_st_rows/4, xa_be_leaf_st_keys/3, xa_be_leaf_st_loop/3, xa_be_leaf_st_unify/3, xa_be_leaf_st_nbail/1, xa_be_leaf_st_nbail_b/3, xa_be_leaf_st_has_op_p/3, xa_be_leaf_st_has_op_b/4, xa_be_leaf_st_has_op_is/4, xa_be_leaf_st_rules/1, xa_be_leaf_st_rules_acc/2, xa_be_leaf_st_sum/1, xa_be_leaf_st_mut/3, xa_be_leaf_st_loop_src/1, xa_be_leaf_st_entry_loop_src/0, xa_be_leaf_st_dec_loop_src/0, xa_be_leaf_st_mul_loop_src/0, xa_be_leaf_st_irred_src/0, xa_be_leaf_st_av/3, xa_be_leaf_st_an/2, xa_be_leaf_st_iv_cases_a/0, xa_be_leaf_st_iv_cases_b/0, xa_be_leaf_iv_selftest/0, xa_be_leaf_st_pp/0, xa_be_leaf_st_uu/0, xa_be_leaf_st_ff/0, xa_be_leaf_st_unify_cases_a/0, xa_be_leaf_st_unify_cases_b/0, xa_be_leaf_unify_selftest/0, xa_be_leaf_st_with_attrs/2, xa_be_leaf_st_forge/2, xa_be_leaf_st_drop_op/3, xa_be_leaf_st_rm_op/2, xa_be_leaf_st_rm_op_acc/3, xa_be_leaf_st_swap2/3, xa_be_leaf_st_swap_at/2, xa_be_leaf_st_swap_at_acc/3, xa_be_leaf_st_set_term/3, xa_be_leaf_st_drop_params/2, xa_be_leaf_st_val/5, xa_be_leaf_st_drop_nth/2, xa_be_leaf_st_swap_last2/1, xa_be_leaf_st_replay_cases_a/0, xa_be_leaf_st_replay_cases_b/0, xa_be_leaf_st_raw_a_p/1, xa_be_leaf_replay_selftest/0, xa_be_leaf_st_v5/1, xa_be_leaf_st_v6/2, xa_be_leaf_st_join/2, xa_be_leaf_st_says_p/2, xa_be_leaf_st_trap_errs/2, xa_be_leaf_st_verify_cases/0, xa_be_leaf_verify_selftest/0, xa_be_leaf_st_bail_fn/0, xa_be_leaf_st_bail_lower_x64/0, xa_be_leaf_st_bail_lower_a64/0, xa_be_leaf_st_ne_ptr_src/0, xa_be_leaf_st_ne_int_src/0, xa_be_leaf_st_umulh_src/0, xa_be_leaf_st_le_self_src/0, xa_be_leaf_st_nested_src/0, xa_be_leaf_st_sel32_src/0, xa_be_leaf_st_ret_imms/1, xa_be_leaf_st_ret_imms_b/3, xa_be_leaf_st_r2_iv_cases/0, xa_be_leaf_st_p4_head/0, xa_be_leaf_st_p4_tail/0, xa_be_leaf_st_p4c_src/0, xa_be_leaf_st_p4_src/0, xa_be_leaf_st_eff_src/1, xa_be_leaf_st_eff_insts/0, xa_be_leaf_st_eff_cases/2, xa_be_leaf_st_r8_src/1, xa_be_leaf_st_r8/1, xa_be_leaf_st_r8_cases/0, xa_be_leaf_st_chain_src/2, xa_be_leaf_st_dead_insts/3, xa_be_leaf_st_chain_blks/3, xa_be_leaf_st_chain/2, xa_be_leaf_st_brchain_src/1, xa_be_leaf_st_brchain_blks/3, xa_be_leaf_st_liveinst_src/1, xa_be_leaf_st_live_adds/3, xa_be_leaf_st_size_cases/0, xa_be_leaf_st_r735_cases/0, xa_be_leaf_st_r2_rw_cases/0, xa_be_leaf_selftest_all/0]).
+-export([xa_be_leaf_st_fn/2, xa_be_leaf_st_pick/2, xa_be_leaf_st_seeds/2, xa_be_leaf_st_iv_probe/4, xa_be_leaf_st_rows/4, xa_be_leaf_st_keys/3, xa_be_leaf_st_loop/3, xa_be_leaf_st_unify/3, xa_be_leaf_st_nbail/1, xa_be_leaf_st_nbail_b/3, xa_be_leaf_st_has_op_p/3, xa_be_leaf_st_has_op_b/4, xa_be_leaf_st_has_op_is/4, xa_be_leaf_st_rules/1, xa_be_leaf_st_rules_acc/2, xa_be_leaf_st_sum/1, xa_be_leaf_st_mut/3, xa_be_leaf_st_loop_src/1, xa_be_leaf_st_entry_loop_src/0, xa_be_leaf_st_dec_loop_src/0, xa_be_leaf_st_mul_loop_src/0, xa_be_leaf_st_irred_src/0, xa_be_leaf_st_av/3, xa_be_leaf_st_an/2, xa_be_leaf_st_iv_cases_a/0, xa_be_leaf_st_iv_cases_b/0, xa_be_leaf_iv_selftest/0, xa_be_leaf_st_pp/0, xa_be_leaf_st_uu/0, xa_be_leaf_st_ff/0, xa_be_leaf_st_unify_cases_a/0, xa_be_leaf_st_unify_cases_b/0, xa_be_leaf_unify_selftest/0, xa_be_leaf_st_with_attrs/2, xa_be_leaf_st_forge/2, xa_be_leaf_st_drop_op/3, xa_be_leaf_st_rm_op/2, xa_be_leaf_st_rm_op_acc/3, xa_be_leaf_st_swap2/3, xa_be_leaf_st_swap_at/2, xa_be_leaf_st_swap_at_acc/3, xa_be_leaf_st_set_term/3, xa_be_leaf_st_drop_params/2, xa_be_leaf_st_val/5, xa_be_leaf_st_drop_nth/2, xa_be_leaf_st_swap_last2/1, xa_be_leaf_st_replay_cases_a/0, xa_be_leaf_st_replay_cases_b/0, xa_be_leaf_st_raw_a_p/1, xa_be_leaf_replay_selftest/0, xa_be_leaf_st_v5/1, xa_be_leaf_st_v6/2, xa_be_leaf_st_join/2, xa_be_leaf_st_says_p/2, xa_be_leaf_st_trap_errs/2, xa_be_leaf_st_verify_cases/0, xa_be_leaf_verify_selftest/0, xa_be_leaf_st_bail_fn/0, xa_be_leaf_st_bail_lower_x64/0, xa_be_leaf_st_bail_lower_a64/0, xa_be_leaf_st_ne_ptr_src/0, xa_be_leaf_st_ne_int_src/0, xa_be_leaf_st_umulh_src/0, xa_be_leaf_st_le_self_src/0, xa_be_leaf_st_nested_src/0, xa_be_leaf_st_sel32_src/0, xa_be_leaf_st_ret_imms/1, xa_be_leaf_st_ret_imms_b/3, xa_be_leaf_st_r2_iv_cases/0, xa_be_leaf_st_p4_head/0, xa_be_leaf_st_p4_tail/0, xa_be_leaf_st_p4c_src/0, xa_be_leaf_st_p4_src/0, xa_be_leaf_st_eff_src/1, xa_be_leaf_st_eff_insts/0, xa_be_leaf_st_eff_cases/2, xa_be_leaf_st_r8_src/1, xa_be_leaf_st_r8/1, xa_be_leaf_st_r8_cases/0, xa_be_leaf_st_chain_src/2, xa_be_leaf_st_dead_insts/3, xa_be_leaf_st_chain_blks/3, xa_be_leaf_st_chain/2, xa_be_leaf_st_brchain_src/1, xa_be_leaf_st_brchain_blks/3, xa_be_leaf_st_liveinst_src/1, xa_be_leaf_st_live_adds/3, xa_be_leaf_st_size_cases/0, xa_be_leaf_st_r735_cases/0, xa_be_leaf_st_w4e_rt_cases/0, xa_be_leaf_st_r2_rw_cases/0, xa_be_leaf_selftest_all/0]).
 
 %% Parse AIR module text src and return its function named fname (or the first function when fname is "").
 xa_be_leaf_st_fn(Src, Fname) ->
@@ -1615,6 +1615,98 @@ xa_be_leaf_st_r735_cases() ->
         ["r6-rejects-chk-bail-after-own-block-store", xa_be_leaf_rw_r6(R6Ref, "entry"), fail]
     ].
 
+%% Wave 4E adversarial regression pins (R5u64a fake head / unchecked fast-arm / nc==4 side effect / maybe-rebox cm /
+%% non-deleted head l.select; R5s aliased mutable subtag-104 vector).
+xa_be_leaf_st_w4e_rt_cases() ->
+    Md = xa_be_leaf_mod_data_pack([["bg_u64max", "bigint", 18446744073709551615], ["bg_smin", "bigint", -9223372036854775808]]),
+    PFa = ("(air-module m (data bg_u64max bigint 18446744073709551615) (data bg_smin bigint -9223372036854775808)" ++ " (func f ((n val) (x val)) -> (val) (attrs (effects read write alloc move hp trap div noreturn))" ++ "  (block entry ((n val) (x val)) (= (nw i64) (l.val.bits n)) (= (c0 b1) (l.gt nw (i 0))) (br c0 b1 bad))" ++ "  (block b1 () (= (ku val) (h.const (data bg_u64max))) (= (ks val) (h.const (data bg_smin)))" ++ "   (= (u val) (call.rt (sym rt_div2) ku n)) (= (xw i64) (l.val.bits x)) (= (xs i64) (l.sar xw (i 3)))" ++ "   (= (xt i64) (l.and xs (i 7))) (= (xc b1) (l.eq xt (i 0))) (br xc fn cn))" ++ "  (block fn () (= (k0 val) (h.const (i 0))) (jump jn k0))" ++ "  (block cn () (attrs cold) (= (ad val) (call.rt (sym rt_add2) ks u)) (jump jn ad))" ++ "  (block jn ((rv val)) (= (rw i64) (l.val.bits rv)) (= (rt i64) (l.and rw (i 7))) (= (rc b1) (l.eq rt (i 0))) (br rc cf cc))" ++ "  (block cf () (= (fc b1) (l.lt rw (i 0))) (br fc r1 r0))" ++ "  (block cc () (attrs cold) (= (z1 val) (h.const (i 0))) (= (cr val) (call.rt (sym rt_b_lt) rv z1))" ++ "   (= (cw i64) (l.val.bits cr)) (= (cc0 b1) (l.ne cw (i 7))) (br cc0 r1 r0))" ++ "  (block r1 () (= (v1 val) (h.const (i 1))) (ret v1)) (block r0 () (= (v0 val) (h.const (i 0))) (ret v0))" ++ "  (block bad () (= (vb val) (h.const (i -1))) (ret vb))))"),
+    PFc = ("(air-module m (data bg_u64max bigint 18446744073709551615)" ++ " (func f ((n val) (x val)) -> (val) (attrs (effects read write alloc move hp trap div noreturn))" ++ "  (block entry ((n val) (x val)) (= (nw i64) (l.val.bits n)) (= (c0 b1) (l.gt nw (i 0))) (br c0 b1 bad))" ++ "  (block b1 () (= (ku val) (h.const (data bg_u64max))) (= (u val) (call.rt (sym rt_div2) ku n))" ++ "   (= (xw i64) (l.val.bits x)) (= (xs i64) (l.sar xw (i 3))) (= (xt i64) (l.and xs (i 7))) (= (xc b1) (l.eq xt (i 0))) (br xc cf cc))" ++ "  (block cf () (= (fc b1) (l.eq xw (i 80))) (br fc r1 r0))" ++ "  (block cc () (attrs cold) (= (cr val) (call.rt (sym rt_b_lt) u n))" ++ "   (= (cw i64) (l.val.bits cr)) (= (cc0 b1) (l.ne cw (i 7))) (br cc0 r1 r0))" ++ "  (block r1 () (= (v1 val) (h.const (i 1))) (ret v1)) (block r0 () (= (v0 val) (h.const (i 0))) (ret v0))" ++ "  (block bad () (= (vb val) (h.const (i -1))) (ret vb))))"),
+    PRc = ("(air-module m (data bg_u64max bigint 18446744073709551615)" ++ " (func f ((n val) (m val) (b val)) -> (val) (attrs (effects read write alloc move hp trap div noreturn))" ++ "  (block entry ((n val) (m val) (b val)) (= (nw i64) (l.val.bits n)) (= (mw i64) (l.val.bits m))" ++ "   (= (bw i64) (l.val.bits b)) (= (c0 b1) (l.gt nw (i 0))) (br c0 b0 bad))" ++ "  (block b0 () (= (c1 b1) (l.gt mw (i 0))) (br c1 b0b bad))" ++ "  (block b0b () (= (c2 b1) (l.ge bw (i 0))) (br c2 b1 bad))" ++ "  (block b1 () (= (ku val) (h.const (data bg_u64max))) (= (u1 val) (call.rt (sym rt_div2) ku n)) (jump b2))" ++ "  (block b2 () (= (u2 val) (call.rt (sym rt_div2) ku m)) (= (uw i64) (l.val.bits u1)) (= (orw i64) (l.or uw bw))" ++ "   (= (tg i64) (l.and orw (i 7))) (= (tc b1) (l.eq tg (i 0))) (br tc cf cc))" ++ "  (block cf () (= (fc b1) (l.lt uw bw)) (br fc (jn u1) (jn u2)))" ++ "  (block cc () (attrs cold) (= (cr val) (call.rt (sym rt_b_lt) u1 b)) (= (cw i64) (l.val.bits cr))" ++ "   (= (cc0 b1) (l.ne cw (i 7))) (br cc0 (jn u1) (jn u2)))" ++ "  (block jn ((c val)) (= (cw2 i64) (l.val.bits c)) (= (orw2 i64) (l.or cw2 bw)) (= (tg2 i64) (l.and orw2 (i 7)))" ++ "   (= (tc2 b1) (l.eq tg2 (i 0))) (br tc2 cf2 cc2))" ++ "  (block cf2 () (= (fc2 b1) (l.lt cw2 bw)) (br fc2 r1 r0))" ++ "  (block cc2 () (attrs cold) (= (cr2 val) (call.rt (sym rt_b_lt) c b)) (= (cw3 i64) (l.val.bits cr2))" ++ "   (= (cc20 b1) (l.ne cw3 (i 7))) (br cc20 r1 r0))" ++ "  (block r1 () (= (v1 val) (h.const (i 1))) (ret v1)) (block r0 () (= (v0 val) (h.const (i 0))) (ret v0))" ++ "  (block bad () (= (vb val) (h.const (i -1))) (ret vb))))"),
+    PHs = ("(air-module m (data bg_u64max bigint 18446744073709551615)" ++ " (func f ((n val) (x val)) -> (val) (attrs (effects read write alloc move hp trap div noreturn))" ++ "  (block entry ((n val) (x val)) (= (nw i64) (l.val.bits n)) (= (c0 b1) (l.gt nw (i 0))) (br c0 b1 bad))" ++ "  (block b1 () (= (ku val) (h.const (data bg_u64max))) (= (u val) (call.rt (sym rt_div2) ku n))" ++ "   (= (s val) (l.select c0 u x)) (ret s))" ++ "  (block bad () (= (vb val) (h.const (i -1))) (ret vb))))"),
+    PVm = ("(air-module m (func f ((x val)) -> (val) (attrs (effects read write alloc move hp trap div noreturn))" ++ " (block entry ((x val)) (= (p ptr) (l.alloc (i 32) (i 8296))) (l.store (type i64) p (i 8) (i 2))" ++ "  (l.store (type val) p (i 16) x) (l.store (type val) p (i 24) x) (= (b val) (l.tag p (i 5))) (jump b1 b))" ++ " (block b1 ((al val)) (= (k99 val) (h.const (i 99))) (l.store (type val) al (i 11) k99)" ++ "  (= (v val) (l.load (type val) b (i 11))) (ret v))))"),
+    PNc4 = ("(air-module m (data bg_u64max bigint 18446744073709551615)" ++ " (func f ((n val) (x val)) -> (val) (attrs (effects read write alloc move hp trap div noreturn))" ++ "  (block entry ((n val) (x val)) (= (nw i64) (l.val.bits n)) (= (c0 b1) (l.gt nw (i 0))) (br c0 b1 bad))" ++ "  (block b1 () (= (ku val) (h.const (data bg_u64max))) (= (u val) (call.rt (sym rt_div2) ku n))" ++ "   (= (uw i64) (l.val.bits u)) (= (ow i64) (l.or uw nw)) (= (tg i64) (l.and ow (i 7))) (= (tc b1) (l.eq tg (i 0))) (br tc cf cc))" ++ "  (block cf () (= (fc b1) (l.lt uw nw)) (br fc r1 r0))" ++ "  (block cc () (attrs cold) (= (sd val) (call.rt (sym rt_b_println) x)) (= (cr val) (call.rt (sym rt_b_lt) u n))" ++ "   (= (cw i64) (l.val.bits cr)) (= (cc0 b1) (l.ne cw (i 7))) (br cc0 r1 r0))" ++ "  (block r1 () (= (v1 val) (h.const (i 1))) (ret v1)) (block r0 () (= (v0 val) (h.const (i 0))) (ret v0))" ++ "  (block bad () (= (vb val) (h.const (i -1))) (ret vb))))"),
+    PGe = ("(air-module m (data bg_u64max bigint 18446744073709551615)" ++ " (func f ((n val) (b val)) -> (val) (attrs (effects read write alloc move hp trap div noreturn))" ++ "  (block entry ((n val) (b val)) (= (nw i64) (l.val.bits n)) (= (bw i64) (l.val.bits b))" ++ "   (= (c0 b1) (l.gt nw (i 0))) (br c0 b0 bad))" ++ "  (block b0 () (= (c1 b1) (l.ge bw (i 0))) (br c1 b1 bad))" ++ "  (block b1 () (= (ku val) (h.const (data bg_u64max))) (= (u val) (call.rt (sym rt_div2) ku n))" ++ "   (= (uw i64) (l.val.bits u)) (= (ow i64) (l.or uw bw)) (= (tg i64) (l.and ow (i 7))) (= (tc b1) (l.eq tg (i 0))) (br tc cf cc))" ++ "  (block cf () (= (fc b1) (l.ge uw bw)) (br fc (jn u) (jn b)))" ++ "  (block cc () (attrs cold) (= (cr val) (call.rt (sym rt_b_ge) u b)) (= (cw i64) (l.val.bits cr))" ++ "   (= (cc0 b1) (l.ne cw (i 7))) (br cc0 (jn u) (jn b)))" ++ "  (block jn ((rv val)) (ret rv)) (block bad () (= (vb val) (h.const (i -1))) (ret vb))))"),
+    [
+        [
+            "w4e-rt-r5u64a-fake-head-arith-declines",
+            xa_be_leaf_rw_r5u64a(
+                xa_be_leaf_rw_of_fn_ex(
+                    xa_be_leaf_st_fn(PFa, ""),
+                    [["n" | "int"], ["x" | "int"]],
+                    "i64",
+                    xa_be_leaf_md_bigs(Md)
+                )
+            ),
+            fail
+        ],
+        [
+            "w4e-rt-r5u64a-fake-head-cmp-declines",
+            xa_be_leaf_rw_r5u64a(
+                xa_be_leaf_rw_of_fn_ex(
+                    xa_be_leaf_st_fn(PFc, ""),
+                    [["n" | "int"], ["x" | "int"]],
+                    "i64",
+                    xa_be_leaf_md_bigs(Md)
+                )
+            ),
+            fail
+        ],
+        [
+            "w4e-rt-r5u64a-cmp-nc4-sideeff-declines",
+            xa_be_leaf_rw_r5u64a(
+                xa_be_leaf_rw_of_fn_ex(
+                    xa_be_leaf_st_fn(PNc4, ""),
+                    [["n" | "int"], ["x" | "int"]],
+                    "i64",
+                    xa_be_leaf_md_bigs(Md)
+                )
+            ),
+            fail
+        ],
+        [
+            "w4e-rt-r5u64a-cmp-nonrebox-arm-escape-declines",
+            xa_be_leaf_rw_r5u64a(
+                xa_be_leaf_rw_of_fn_ex(
+                    xa_be_leaf_st_fn(PGe, ""),
+                    [["n" | "int"], ["b" | "int"]],
+                    "i64",
+                    xa_be_leaf_md_bigs(Md)
+                )
+            ),
+            fail
+        ],
+        [
+            "w4e-rt-r5u64a-rebox-cm-param-accepts-clean",
+            al_pairp(xa_be_leaf_unify_data(
+                xa_be_leaf_st_fn(PRc, ""),
+                [["n" | "int"], ["m" | "int"], ["b" | "int"]],
+                "i64",
+                Md
+            )),
+            true
+        ],
+        [
+            "w4e-rt-r5u64a-head-select-escape-declines",
+            xa_be_leaf_rw_r5u64a(
+                xa_be_leaf_rw_of_fn_ex(
+                    xa_be_leaf_st_fn(PHs, ""),
+                    [["n" | "int"], ["x" | "int"]],
+                    "i64",
+                    xa_be_leaf_md_bigs(Md)
+                )
+            ),
+            fail
+        ],
+        [
+            "w4e-rt-r5s-aliased-vec-mut-declines",
+            xa_be_leaf_rw_r5s(
+                xa_be_leaf_rw_of_fn_ex(xa_be_leaf_st_fn(PVm, ""), [["x" | "int"]], "i64", #{}),
+                "p"
+            ),
+            fail
+        ]
+    ].
+
 %% Round-2 rewrite / replay / admission cases.
 xa_be_leaf_st_r2_rw_cases() ->
     P4 = xa_be_leaf_st_unify(xa_be_leaf_st_p4_src(), [["p" | "c-ptr"], ["o" | "i32"]], "int"),
@@ -1650,7 +1742,10 @@ xa_be_leaf_st_r2_rw_cases() ->
             xa_be_leaf_st_eff_cases(xa_be_leaf_st_eff_insts(), nil),
             xa_append_fast(
                 xa_be_leaf_st_r8_cases(),
-                xa_append_fast(xa_be_leaf_st_size_cases(), xa_be_leaf_st_r735_cases())
+                xa_append_fast(
+                    xa_be_leaf_st_size_cases(),
+                    xa_append_fast(xa_be_leaf_st_r735_cases(), xa_be_leaf_st_w4e_rt_cases())
+                )
             )
         )
     ).

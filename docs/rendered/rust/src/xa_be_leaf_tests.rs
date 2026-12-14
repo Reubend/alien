@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 91 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 92 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -1727,6 +1727,106 @@ pub fn xa_be_leaf_st_r735_cases() -> Val {
     ]
 }
 
+/// Wave 4E adversarial regression pins (R5u64a fake head / unchecked fast-arm / nc==4 side effect / maybe-rebox cm /
+/// non-deleted head l.select; R5s aliased mutable subtag-104 vector).
+pub fn xa_be_leaf_st_w4e_rt_cases() -> Val {
+    let md = xa_be_leaf_mod_data_pack(
+        vec![
+            vec!["bg_u64max", "bigint", 18446744073709551615i128],
+            vec!["bg_smin", "bigint", -9223372036854775808]
+        ]
+    );
+    let p_fa = concat("(air-module m (data bg_u64max bigint 18446744073709551615) (data bg_smin bigint -9223372036854775808)", " (func f ((n val) (x val)) -> (val) (attrs (effects read write alloc move hp trap div noreturn))", "  (block entry ((n val) (x val)) (= (nw i64) (l.val.bits n)) (= (c0 b1) (l.gt nw (i 0))) (br c0 b1 bad))", "  (block b1 () (= (ku val) (h.const (data bg_u64max))) (= (ks val) (h.const (data bg_smin)))", "   (= (u val) (call.rt (sym rt_div2) ku n)) (= (xw i64) (l.val.bits x)) (= (xs i64) (l.sar xw (i 3)))", "   (= (xt i64) (l.and xs (i 7))) (= (xc b1) (l.eq xt (i 0))) (br xc fn cn))", "  (block fn () (= (k0 val) (h.const (i 0))) (jump jn k0))", "  (block cn () (attrs cold) (= (ad val) (call.rt (sym rt_add2) ks u)) (jump jn ad))", "  (block jn ((rv val)) (= (rw i64) (l.val.bits rv)) (= (rt i64) (l.and rw (i 7))) (= (rc b1) (l.eq rt (i 0))) (br rc cf cc))", "  (block cf () (= (fc b1) (l.lt rw (i 0))) (br fc r1 r0))", "  (block cc () (attrs cold) (= (z1 val) (h.const (i 0))) (= (cr val) (call.rt (sym rt_b_lt) rv z1))", "   (= (cw i64) (l.val.bits cr)) (= (cc0 b1) (l.ne cw (i 7))) (br cc0 r1 r0))", "  (block r1 () (= (v1 val) (h.const (i 1))) (ret v1)) (block r0 () (= (v0 val) (h.const (i 0))) (ret v0))", "  (block bad () (= (vb val) (h.const (i -1))) (ret vb))))");
+    let p_fc = concat("(air-module m (data bg_u64max bigint 18446744073709551615)", " (func f ((n val) (x val)) -> (val) (attrs (effects read write alloc move hp trap div noreturn))", "  (block entry ((n val) (x val)) (= (nw i64) (l.val.bits n)) (= (c0 b1) (l.gt nw (i 0))) (br c0 b1 bad))", "  (block b1 () (= (ku val) (h.const (data bg_u64max))) (= (u val) (call.rt (sym rt_div2) ku n))", "   (= (xw i64) (l.val.bits x)) (= (xs i64) (l.sar xw (i 3))) (= (xt i64) (l.and xs (i 7))) (= (xc b1) (l.eq xt (i 0))) (br xc cf cc))", "  (block cf () (= (fc b1) (l.eq xw (i 80))) (br fc r1 r0))", "  (block cc () (attrs cold) (= (cr val) (call.rt (sym rt_b_lt) u n))", "   (= (cw i64) (l.val.bits cr)) (= (cc0 b1) (l.ne cw (i 7))) (br cc0 r1 r0))", "  (block r1 () (= (v1 val) (h.const (i 1))) (ret v1)) (block r0 () (= (v0 val) (h.const (i 0))) (ret v0))", "  (block bad () (= (vb val) (h.const (i -1))) (ret vb))))");
+    let p_rc = concat("(air-module m (data bg_u64max bigint 18446744073709551615)", " (func f ((n val) (m val) (b val)) -> (val) (attrs (effects read write alloc move hp trap div noreturn))", "  (block entry ((n val) (m val) (b val)) (= (nw i64) (l.val.bits n)) (= (mw i64) (l.val.bits m))", "   (= (bw i64) (l.val.bits b)) (= (c0 b1) (l.gt nw (i 0))) (br c0 b0 bad))", "  (block b0 () (= (c1 b1) (l.gt mw (i 0))) (br c1 b0b bad))", "  (block b0b () (= (c2 b1) (l.ge bw (i 0))) (br c2 b1 bad))", "  (block b1 () (= (ku val) (h.const (data bg_u64max))) (= (u1 val) (call.rt (sym rt_div2) ku n)) (jump b2))", "  (block b2 () (= (u2 val) (call.rt (sym rt_div2) ku m)) (= (uw i64) (l.val.bits u1)) (= (orw i64) (l.or uw bw))", "   (= (tg i64) (l.and orw (i 7))) (= (tc b1) (l.eq tg (i 0))) (br tc cf cc))", "  (block cf () (= (fc b1) (l.lt uw bw)) (br fc (jn u1) (jn u2)))", "  (block cc () (attrs cold) (= (cr val) (call.rt (sym rt_b_lt) u1 b)) (= (cw i64) (l.val.bits cr))", "   (= (cc0 b1) (l.ne cw (i 7))) (br cc0 (jn u1) (jn u2)))", "  (block jn ((c val)) (= (cw2 i64) (l.val.bits c)) (= (orw2 i64) (l.or cw2 bw)) (= (tg2 i64) (l.and orw2 (i 7)))", "   (= (tc2 b1) (l.eq tg2 (i 0))) (br tc2 cf2 cc2))", "  (block cf2 () (= (fc2 b1) (l.lt cw2 bw)) (br fc2 r1 r0))", "  (block cc2 () (attrs cold) (= (cr2 val) (call.rt (sym rt_b_lt) c b)) (= (cw3 i64) (l.val.bits cr2))", "   (= (cc20 b1) (l.ne cw3 (i 7))) (br cc20 r1 r0))", "  (block r1 () (= (v1 val) (h.const (i 1))) (ret v1)) (block r0 () (= (v0 val) (h.const (i 0))) (ret v0))", "  (block bad () (= (vb val) (h.const (i -1))) (ret vb))))");
+    let p_hs = concat("(air-module m (data bg_u64max bigint 18446744073709551615)", " (func f ((n val) (x val)) -> (val) (attrs (effects read write alloc move hp trap div noreturn))", "  (block entry ((n val) (x val)) (= (nw i64) (l.val.bits n)) (= (c0 b1) (l.gt nw (i 0))) (br c0 b1 bad))", "  (block b1 () (= (ku val) (h.const (data bg_u64max))) (= (u val) (call.rt (sym rt_div2) ku n))", "   (= (s val) (l.select c0 u x)) (ret s))", "  (block bad () (= (vb val) (h.const (i -1))) (ret vb))))");
+    let p_vm = concat("(air-module m (func f ((x val)) -> (val) (attrs (effects read write alloc move hp trap div noreturn))", " (block entry ((x val)) (= (p ptr) (l.alloc (i 32) (i 8296))) (l.store (type i64) p (i 8) (i 2))", "  (l.store (type val) p (i 16) x) (l.store (type val) p (i 24) x) (= (b val) (l.tag p (i 5))) (jump b1 b))", " (block b1 ((al val)) (= (k99 val) (h.const (i 99))) (l.store (type val) al (i 11) k99)", "  (= (v val) (l.load (type val) b (i 11))) (ret v))))");
+    let p_nc4 = concat("(air-module m (data bg_u64max bigint 18446744073709551615)", " (func f ((n val) (x val)) -> (val) (attrs (effects read write alloc move hp trap div noreturn))", "  (block entry ((n val) (x val)) (= (nw i64) (l.val.bits n)) (= (c0 b1) (l.gt nw (i 0))) (br c0 b1 bad))", "  (block b1 () (= (ku val) (h.const (data bg_u64max))) (= (u val) (call.rt (sym rt_div2) ku n))", "   (= (uw i64) (l.val.bits u)) (= (ow i64) (l.or uw nw)) (= (tg i64) (l.and ow (i 7))) (= (tc b1) (l.eq tg (i 0))) (br tc cf cc))", "  (block cf () (= (fc b1) (l.lt uw nw)) (br fc r1 r0))", "  (block cc () (attrs cold) (= (sd val) (call.rt (sym rt_b_println) x)) (= (cr val) (call.rt (sym rt_b_lt) u n))", "   (= (cw i64) (l.val.bits cr)) (= (cc0 b1) (l.ne cw (i 7))) (br cc0 r1 r0))", "  (block r1 () (= (v1 val) (h.const (i 1))) (ret v1)) (block r0 () (= (v0 val) (h.const (i 0))) (ret v0))", "  (block bad () (= (vb val) (h.const (i -1))) (ret vb))))");
+    let p_ge = concat("(air-module m (data bg_u64max bigint 18446744073709551615)", " (func f ((n val) (b val)) -> (val) (attrs (effects read write alloc move hp trap div noreturn))", "  (block entry ((n val) (b val)) (= (nw i64) (l.val.bits n)) (= (bw i64) (l.val.bits b))", "   (= (c0 b1) (l.gt nw (i 0))) (br c0 b0 bad))", "  (block b0 () (= (c1 b1) (l.ge bw (i 0))) (br c1 b1 bad))", "  (block b1 () (= (ku val) (h.const (data bg_u64max))) (= (u val) (call.rt (sym rt_div2) ku n))", "   (= (uw i64) (l.val.bits u)) (= (ow i64) (l.or uw bw)) (= (tg i64) (l.and ow (i 7))) (= (tc b1) (l.eq tg (i 0))) (br tc cf cc))", "  (block cf () (= (fc b1) (l.ge uw bw)) (br fc (jn u) (jn b)))", "  (block cc () (attrs cold) (= (cr val) (call.rt (sym rt_b_ge) u b)) (= (cw i64) (l.val.bits cr))", "   (= (cc0 b1) (l.ne cw (i 7))) (br cc0 (jn u) (jn b)))", "  (block jn ((rv val)) (ret rv)) (block bad () (= (vb val) (h.const (i -1))) (ret vb))))");
+    vec![
+        vec![
+            "w4e-rt-r5u64a-fake-head-arith-declines",
+            xa_be_leaf_rw_r5u64a(
+                xa_be_leaf_rw_of_fn_ex(
+                    xa_be_leaf_st_fn(p_fa, ""),
+                    vec![cons("n", "int"), cons("x", "int")],
+                    "i64",
+                    xa_be_leaf_md_bigs(md)
+                )
+            ),
+            sym("fail")
+        ],
+        vec![
+            "w4e-rt-r5u64a-fake-head-cmp-declines",
+            xa_be_leaf_rw_r5u64a(
+                xa_be_leaf_rw_of_fn_ex(
+                    xa_be_leaf_st_fn(p_fc, ""),
+                    vec![cons("n", "int"), cons("x", "int")],
+                    "i64",
+                    xa_be_leaf_md_bigs(md)
+                )
+            ),
+            sym("fail")
+        ],
+        vec![
+            "w4e-rt-r5u64a-cmp-nc4-sideeff-declines",
+            xa_be_leaf_rw_r5u64a(
+                xa_be_leaf_rw_of_fn_ex(
+                    xa_be_leaf_st_fn(p_nc4, ""),
+                    vec![cons("n", "int"), cons("x", "int")],
+                    "i64",
+                    xa_be_leaf_md_bigs(md)
+                )
+            ),
+            sym("fail")
+        ],
+        vec![
+            "w4e-rt-r5u64a-cmp-nonrebox-arm-escape-declines",
+            xa_be_leaf_rw_r5u64a(
+                xa_be_leaf_rw_of_fn_ex(
+                    xa_be_leaf_st_fn(p_ge, ""),
+                    vec![cons("n", "int"), cons("b", "int")],
+                    "i64",
+                    xa_be_leaf_md_bigs(md)
+                )
+            ),
+            sym("fail")
+        ],
+        vec![
+            "w4e-rt-r5u64a-rebox-cm-param-accepts-clean",
+            pairp(
+                xa_be_leaf_unify_data(
+                    xa_be_leaf_st_fn(p_rc, ""),
+                    vec![cons("n", "int"), cons("m", "int"), cons("b", "int")],
+                    "i64",
+                    md
+                )
+            ),
+            true
+        ],
+        vec![
+            "w4e-rt-r5u64a-head-select-escape-declines",
+            xa_be_leaf_rw_r5u64a(
+                xa_be_leaf_rw_of_fn_ex(
+                    xa_be_leaf_st_fn(p_hs, ""),
+                    vec![cons("n", "int"), cons("x", "int")],
+                    "i64",
+                    xa_be_leaf_md_bigs(md)
+                )
+            ),
+            sym("fail")
+        ],
+        vec![
+            "w4e-rt-r5s-aliased-vec-mut-declines",
+            xa_be_leaf_rw_r5s(
+                xa_be_leaf_rw_of_fn_ex(xa_be_leaf_st_fn(p_vm, ""), vec![cons("x", "int")], "i64", HashMap::new()),
+                "p"
+            ),
+            sym("fail")
+        ]
+    ]
+}
+
 /// Round-2 rewrite / replay / admission cases.
 pub fn xa_be_leaf_st_r2_rw_cases() -> Val {
     let p4 = xa_be_leaf_st_unify(xa_be_leaf_st_p4_src(), vec![cons("p", "c-ptr"), cons("o", "i32")], "int");
@@ -1757,7 +1857,10 @@ pub fn xa_be_leaf_st_r2_rw_cases() -> Val {
             xa_be_leaf_st_eff_cases(xa_be_leaf_st_eff_insts(), None),
             xa_append_fast(
                 xa_be_leaf_st_r8_cases(),
-                xa_append_fast(xa_be_leaf_st_size_cases(), xa_be_leaf_st_r735_cases())
+                xa_append_fast(
+                    xa_be_leaf_st_size_cases(),
+                    xa_append_fast(xa_be_leaf_st_r735_cases(), xa_be_leaf_st_w4e_rt_cases())
+                )
             )
         )
     )
