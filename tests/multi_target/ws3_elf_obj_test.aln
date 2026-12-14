@@ -157,6 +157,23 @@
       (lambda ()
         (xa-obj-macho-emit (xa-obj-mk-bundle "aarch64" "darwin" "macho" nil "" 0 0 '(195 0 0 0) nil 0 nil nil nil
                              (list (xa-obj-mk-sym nul-sym 'text 0 1 'func)) nil)))))
+  ;; 11. COFF rejects out-of-bounds symbol offsets/sizes, duplicate globals, and unknown section kinds
+  (ws3-assert-err "coff-global-sym-oob" "out of section bounds"
+    (lambda ()
+      (xa-obj-coff-emit (xa-obj-mk-bundle "x86-64" "windows" "coff" nil "" 0 0 '(195) nil 0 nil nil nil
+                          (list (xa-obj-mk-sym "bad" 'text 100 1 'func)) nil))))
+  (ws3-assert-err "coff-local-sym-neg-off" "out of section bounds"
+    (lambda ()
+      (xa-obj-coff-emit (xa-obj-mk-bundle "x86-64" "windows" "coff" nil "" 0 0 '(195) nil 0 nil nil
+                          (list (xa-obj-mk-sym "neg" 'text -1 1 'func)) nil nil))))
+  (ws3-assert-err "coff-dup-global-sym" "duplicate global symbol"
+    (lambda ()
+      (xa-obj-coff-emit (xa-obj-mk-bundle "x86-64" "windows" "coff" nil "" 0 0 '(195) nil 0 nil nil nil
+                          (list (xa-obj-mk-sym "dup" 'text 0 1 'func) (xa-obj-mk-sym "dup" 'text 0 1 'func)) nil))))
+  (ws3-assert-err "coff-unknown-sec" "unknown section kind"
+    (lambda ()
+      (xa-obj-coff-emit (xa-obj-mk-bundle "x86-64" "windows" "coff" nil "" 0 0 '(195) nil 0 nil nil nil
+                          (list (xa-obj-mk-sym "badsec" 'rodata 0 1 'obj)) nil))))
   t)
 
 ;; Regression tests for DWARF align-prefixed peephole, Mach-O param loc relocs, RA trap-in-catch spill safety, and Win64 FP args.
