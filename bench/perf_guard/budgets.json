@@ -18,7 +18,7 @@
   },
   "sizes": {
     "size.compiler.bytes": 38131760,
-    "size.deltablue_o2_wasm32.bytes": 172432,
+    "size.deltablue_o2_wasm32.bytes": 170657,
     "size.hello_o1_wasm32.bytes": 4091,
     "size.hello_o1_x64.bytes": 199224,
     "size.mini_o1_x64.bytes": 325072,
@@ -55,7 +55,7 @@
         "compile.pc_lib_os.wall_us": 176715,
         "compile.queens_o1_wasm32.insns": 591937775,
         "compile.queens_o1_wasm32.wall_us": 145325,
-        "compile.richards_o2_x64.insns": 19900808488,
+        "compile.richards_o2_x64.insns": 19362823428,
         "compile.richards_o2_x64.wall_us": 4829000,
         "compile.stage2_self.insns": 328257079519,
         "compile.stage2_self.wall_us": 115218464,
