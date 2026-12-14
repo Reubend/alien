@@ -1,7 +1,8 @@
 ;;; Pinned libwebp 1.6.0 portable-C YUV420 to RGBA8 converter (fancy upsampling and nearest mode).
 
 (module webp_vp8_yuv
-  (export vp8-yuv-to-rgba vp8-yuv-to-rgba-nearest)
+  (export vp8-yuv-to-rgba vp8-yuv-to-rgba-nearest
+          vp8-pack-uv-scr! vp8-pack-uv-scr-sep! vp8-emit-s3-rows!)
 
   ;; ---------------------------------------------------------------------------
   ;; R4 SIMD bit-exact VP8YuvToRgb_C + fancy and nearest chroma upsampling kernels
@@ -213,8 +214,13 @@
     (if (fx>= y h)
       out
       (let* ((cy (fxshr y 1))
-             (ny (if (fx= (fxand y 1) 0) (if (fx> cy 0) (fx- cy 1) 0) (if (fx< (fx+ cy 1) ch) (fx+ cy 1) (fx- ch 1))))
-             (o0 (fx* cy uv-st)) (o1 (fx* ny uv-st))
+             (ny
+               (cond
+                 ((fx= (fxand y 1) 0) (if (fx> cy 0) (fx- cy 1) 0))
+                 ((fx< (fx+ cy 1) ch) (fx+ cy 1))
+                 (t (fx- ch 1))))
+             (o0 (fx* cy uv-st))
+             (o1 (fx* ny uv-st))
              ((p1 !u8-vec) (u8-vec-copy uvp 0 u-pl o0 cw))
              ((p2 !u8-vec) (u8-vec-copy p1 cw u-pl o1 cw))
              ((p3 !u8-vec) (u8-vec-copy p2 (fxshl cw 1) v-pl o0 cw))
@@ -257,4 +263,36 @@
   ;; Converts YUV420 planes to packed RGBA8 using R4 SIMD nearest-neighbor chroma replication (0-diff vs VP8YuvToRgb_C).
   (def vp8-yuv-to-rgba-nearest ((y-pl u8-vec) (u-pl u8-vec) (v-pl u8-vec) (alpha u8-vec)
                                 (w i64) (h i64) (y-st i64) (uv-st i64)) -> u8-vec
-    (yuv-to-rgba-r4 y-pl u-pl v-pl alpha w h y-st uv-st nil)))
+    (yuv-to-rgba-r4 y-pl u-pl v-pl alpha w h y-st uv-st nil))
+
+  ;; Packs [prevU7 | U_0..8 | prevV7 | V_0..8] from contiguous 3-slot yuv-b into 20*uv_st scratch for flt=10 bpp=15.
+  (def vp8-pack-uv-scr! ((uv-scr !u8-vec) (yuv-b &u8-vec) (prev-uv &u8-vec)
+                         (uv-st i64) (slot-idx i64) (my-out i64) (has-next bool)) -> !u8-vec
+    (let* ((u-off (fx* 96 uv-st))
+           (v-off (fx* 120 uv-st))
+           (s-off (fx* (fxshl slot-idx 3) uv-st))
+           (nc (if has-next (fx* 9 uv-st) (fxshl uv-st 3)))
+           ((us1 !u8-vec) (if (fx> my-out 0) (u8-vec-copy uv-scr 0 prev-uv 0 uv-st) uv-scr))
+           ((us2 !u8-vec) (u8-vec-copy us1 uv-st yuv-b (fx+ u-off s-off) nc))
+           ((us3 !u8-vec) (if (fx> my-out 0) (u8-vec-copy us2 (fx* 10 uv-st) prev-uv uv-st uv-st) us2)))
+      (u8-vec-copy us3 (fx* 11 uv-st) yuv-b (fx+ v-off s-off) nc)))
+
+  ;; Packs [prevU7 | U_0..8 | prevV7 | V_0..8] from separate 3-slot u3/v3 buffers into 20*uv_st scratch for flt=10 bpp=15.
+  (def vp8-pack-uv-scr-sep! ((uv-scr !u8-vec) (u3 &u8-vec) (v3 &u8-vec) (prev-uv &u8-vec)
+                             (uv-st i64) (slot-idx i64) (my-out i64) (has-next bool)) -> !u8-vec
+    (let* ((s-off (fx* (fxshl slot-idx 3) uv-st))
+           (nc (if has-next (fx* 9 uv-st) (fxshl uv-st 3)))
+           ((us1 !u8-vec) (if (fx> my-out 0) (u8-vec-copy uv-scr 0 prev-uv 0 uv-st) uv-scr))
+           ((us2 !u8-vec) (u8-vec-copy us1 uv-st u3 s-off nc))
+           ((us3 !u8-vec) (if (fx> my-out 0) (u8-vec-copy us2 (fx* 10 uv-st) prev-uv uv-st uv-st) us2)))
+      (u8-vec-copy us3 (fx* 11 uv-st) v3 s-off nc)))
+
+  ;; Emits all rend (1..16) rows of finalized MCU row my-out at slot-idx (0 or 1) via ONE flt=10 bpp=15 strip call.
+  (def vp8-emit-s3-rows! ((rgba !u8-vec) (y-buf &u8-vec) (uv-scr &u8-vec)
+                          (w i64) (y-st i64) (uv-st i64) (slot-idx i64) (my-out i64)
+                          (rend i64) (has-next bool) (fancy bool)) -> !u8-vec
+    (let* ((ht (if (fx> my-out 0) 131072 0))
+           (hn (if has-next 65536 0))
+           (nf (if fancy 0 262144))
+           (meta (fxor slot-idx (fxor (fxshl rend 8) (fxor hn (fxor ht (fxor nf (fxshl y-st 24))))))))
+      (u8-vec-png-unfilter-row 10 15 rgba (fxshl (fx* (fxshl my-out 4) w) 2) y-buf meta uv-scr uv-st w))))

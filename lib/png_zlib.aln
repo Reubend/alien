@@ -593,24 +593,16 @@
 
   ;; Writes a signed 32-bit little-endian integer into u8-vec v at byte offset o.
   (def- put-u32-le! ((v !u8-vec) (o i64) (x i64)) -> !u8-vec
-    (let* (((v1 !u8-vec) (u8-vec-set v o (fxand x 255)))
-           ((v2 !u8-vec) (u8-vec-set v1 (fx+ o 1) (fxand (fxshr x 8) 255)))
-           ((v3 !u8-vec) (u8-vec-set v2 (fx+ o 2) (fxand (fxshr x 16) 255))))
-      (u8-vec-set v3 (fx+ o 3) (fxand (fxshr x 24) 255))))
+    (u8-vec-set-u32 v o (fxand x 4294967295)))
 
   ;; Writes a signed 64-bit little-endian integer into u8-vec v at byte offset o.
   (def- put-i64-le! ((v !u8-vec) (o i64) (x i64)) -> !u8-vec
-    (let (((v1 !u8-vec) (put-u32-le! v o x)))
-      (put-u32-le! v1 (fx+ o 4) (fxshr x 32))))
+    (u8-vec-set-u32 (u8-vec-set-u32 v o (fxand x 4294967295)) (fx+ o 4) (fxand (fxshr x 32) 4294967295)))
 
   ;; Reads a non-negative 64-bit little-endian integer from u8-vec/!u8-vec v at byte offset o without consuming v.
   (defmacro get-i64-le (v o)
-    `(let* ((o# ,o)
-            (lo# (fxor (fxor (u8-vec-ref ,v o#) (fxshl (u8-vec-ref ,v (fx+ o# 1)) 8))
-                       (fxor (fxshl (u8-vec-ref ,v (fx+ o# 2)) 16) (fxshl (u8-vec-ref ,v (fx+ o# 3)) 24))))
-            (hi# (fxor (fxor (u8-vec-ref ,v (fx+ o# 4)) (fxshl (u8-vec-ref ,v (fx+ o# 5)) 8))
-                       (fxor (fxshl (u8-vec-ref ,v (fx+ o# 6)) 16) (fxshl (u8-vec-ref ,v (fx+ o# 7)) 24)))))
-       (fxor lo# (fxshl hi# 32))))
+    `(let ((o# ,o))
+       (fxor (u8-vec-u32-at ,v o#) (fxshl (u8-vec-u32-at ,v (fx+ o# 4)) 32))))
 
   ;; Computes canonical starting code per bit length 1..15 in O(15) time (replaces O(15*N) hb-sort).
   (def- r5-next-codes ((c i64-vec) (next !i64-vec) (l i64) (code i64)) -> !i64-vec
@@ -639,49 +631,56 @@
              (fxor (fxshl s 4) l)))
       (t 268435456)))
 
-  ;; Fills i32-vec slots k, k+step, ... < lim with value v (4x unrolled for short codes -> 4x fewer loop iterations!).
+  ;; Fills i32-vec slots k, k+step, ... < lim with value v (8x unrolled for short codes -> 8x fewer loop branches!).
   (def- r5-fill-i32! ((tab !i32-vec) (k i64) (step i64) (lim i64) (v i64)) -> !i32-vec
-    (let ((s3 (fx+ step (fxshl step 1))))
+    (let* ((s2 (fxshl step 1))
+           (s4 (fxshl step 2))
+           (s7 (fx- (fxshl step 3) step)))
       (cond
-        ((fx< (fx+ k s3) lim)
+        ((fx< (fx+ k s7) lim)
          (let* (((t1 !i32-vec) (i32-vec-set tab k v))
                 ((t2 !i32-vec) (i32-vec-set t1 (fx+ k step) v))
-                ((t3 !i32-vec) (i32-vec-set t2 (fx+ k (fxshl step 1)) v))
-                ((t4 !i32-vec) (i32-vec-set t3 (fx+ k s3) v)))
-           (r5-fill-i32! t4 (fx+ k (fxshl step 2)) step lim v)))
+                ((t3 !i32-vec) (i32-vec-set t2 (fx+ k s2) v))
+                ((t4 !i32-vec) (i32-vec-set t3 (fx+ k (fx+ s2 step)) v))
+                ((t5 !i32-vec) (i32-vec-set t4 (fx+ k s4) v))
+                ((t6 !i32-vec) (i32-vec-set t5 (fx+ k (fx+ s4 step)) v))
+                ((t7 !i32-vec) (i32-vec-set t6 (fx+ k (fx+ s4 s2)) v))
+                ((t8 !i32-vec) (i32-vec-set t7 (fx+ k s7) v)))
+           (r5-fill-i32! t8 (fx+ k (fxshl step 3)) step lim v)))
         ((fx>= k lim) tab)
         (t (r5-fill-i32! (i32-vec-set tab k v) (fx+ k step) step lim v)))))
 
-  ;; Records max suffix width (l - 11) per 11-bit primary root for secondary lt subtable layout.
-  (def- r5-lt-roots! ((lens i64-vec) (i i64) (n i64) (next !i64-vec) (roots !i32-vec)) -> !i32-vec
+  ;; Records max suffix width (l - 11) per 11-bit primary root in compact 2 KiB u8-vec, tracking [lo..hi] root range.
+  ;; Skips all l <= 11 symbols immediately without touching next!
+  (def- r5-lt-roots! ((lens i64-vec) (i i64) (n i64) (next !i64-vec) (roots !u8-vec) (lo i64) (hi i64)) -> (values u8-vec i64 i64)
     (if (fx>= i n)
-      roots
+      (values (freeze-u8 roots) lo hi)
       (let ((l (i64-vec-ref lens i)))
-        (if (fx= l 0)
-          (r5-lt-roots! lens (fx+ i 1) n next roots)
+        (if (fx<= l 11)
+          (r5-lt-roots! lens (fx+ i 1) n next roots lo hi)
           (let* ((cd (i64-vec-ref next l))
-                 ((n1 !i64-vec) (i64-vec-set next l (fx+ cd 1))))
-            (if (fx<= l 11)
-              (r5-lt-roots! lens (fx+ i 1) n n1 roots)
-              (let* ((p (fxand (rev-bits cd l 0) 2047))
-                     (w (fx- l 11))
-                     (old (i32-vec-ref roots p)))
-                (r5-lt-roots! lens (fx+ i 1) n n1 (if (fx> w old) (i32-vec-set roots p w) roots)))))))))
+                 ((n1 !i64-vec) (i64-vec-set next l (fx+ cd 1)))
+                 (p (fxand (rev-bits cd l 0) 2047))
+                 (w (fx- l 11))
+                 (old (u8-vec-ref roots p))
+                 (lo1 (if (fx< p lo) p lo))
+                 (hi1 (if (fx> p hi) p hi)))
+            (r5-lt-roots! lens (fx+ i 1) n n1 (if (fx> w old) (u8-vec-set roots p w) roots) lo1 hi1))))))
 
-  ;; Installs secondary lt links in tab[0..2048) pointing into tab[2048..3072).
-  (def- r5-lt-links! ((roots i32-vec) (i i64) (off i64) (tab !i32-vec)) -> !i32-vec
-    (if (fx>= i 2048)
+  ;; Installs secondary lt links in i32-vec tab[lo..hi] pointing into word offsets [2048..3072).
+  (def- r5-lt-links! ((roots u8-vec) (i i64) (hi i64) (off i64) (tab !i32-vec)) -> !i32-vec
+    (if (fx> i hi)
       tab
-      (let ((w (i32-vec-ref roots i)))
+      (let ((w (u8-vec-ref roots i)))
         (if (fx= w 0)
-          (r5-lt-links! roots (fx+ i 1) off tab)
+          (r5-lt-links! roots (fx+ i 1) hi off tab)
           (let ((sz (fxshl 1 w)))
             (if (fx<= (fx+ off sz) 3072)
-              (r5-lt-links! roots (fx+ i 1) (fx+ off sz)
+              (r5-lt-links! roots (fx+ i 1) hi (fx+ off sz)
                             (i32-vec-set tab i (fxor 536870912 (fxor (fxshl off 4) w))))
-              (r5-lt-links! roots (fx+ i 1) off (i32-vec-set tab i 536870912))))))))
+              (r5-lt-links! roots (fx+ i 1) hi off (i32-vec-set tab i 536870912))))))))
 
-  ;; Populates 11-bit primary lt [0..2048) + secondary [2048..3072) directly from lens in O(N) time.
+  ;; Populates 11-bit primary lt [0..2048) + secondary [2048..3072) directly into i32-vec tab in O(N) time.
   (def- r5-fill-lt! ((lens i64-vec) (i i64) (n i64) (next !i64-vec) (tab !i32-vec)) -> !i32-vec
     (if (fx>= i n)
       tab
@@ -703,7 +702,26 @@
                                  (r5-fill-i32! tab (fx+ so (fxshr rev 11)) (fxshl 1 (fx- l 11)) lim e)))
                   (r5-fill-lt! lens (fx+ i 1) n n1 tab)))))))))
 
-  ;; Populates 10-bit primary dt [3072..4096) directly from lens[off..off+n) in O(N) time.
+  ;; Packs 2-literal pairs (l0 + l1 <= 11) in-place descending 2047..0 in inline i32-vec tab (bounded by max-l0).
+  (def- r5-pack-2lit-i32! ((i i64) (max-l0 i64) (tab !i32-vec)) -> !i32-vec
+    (if (fx< i 0)
+      tab
+      (let ((e0 (i32-vec-ref tab i)))
+        (if (fx= (fxshr e0 24) 1)
+          (let ((l0 (fxand e0 15)))
+            (if (fx<= l0 max-l0)
+              (let ((e1 (i32-vec-ref tab (fxshr i l0))))
+                (if (fx= (fxshr e1 24) 1)
+                  (let ((tot (fx+ l0 (fxand e1 15))))
+                    (if (fx<= tot 11)
+                      (let ((v (fxor 33554432 (fxor (fxshl (fxand e1 65280) 8) (fxor (fxand e0 65280) tot)))))
+                        (r5-pack-2lit-i32! (fx- i 1) max-l0 (i32-vec-set tab i v)))
+                      (r5-pack-2lit-i32! (fx- i 1) max-l0 tab)))
+                  (r5-pack-2lit-i32! (fx- i 1) max-l0 tab)))
+              (r5-pack-2lit-i32! (fx- i 1) max-l0 tab)))
+          (r5-pack-2lit-i32! (fx- i 1) max-l0 tab)))))
+
+  ;; Populates 10-bit primary dt [3072..4096) directly into i32-vec tab from lens[off..off+n) in O(N) time.
   (def- r5-fill-dt! ((lens i64-vec) (off i64) (i i64) (n i64) (next !i64-vec) (tab !i32-vec)) -> !i32-vec
     (if (fx>= i n)
       tab
@@ -717,28 +735,39 @@
                            (r5-fill-i32! tab (fx+ 3072 (rev-bits cd l 0)) (fxshl 1 l) 4096 (r5-pack-sym 1 i l)))
               (r5-fill-dt! lens off (fx+ i 1) n n1 tab)))))))
 
-  ;; Checks if any code length in 1..5 is present (2-literal pairs with l0+l1<=11 exist on photo + UI blocks).
-  (def- r5-has-short? ((c i64-vec)) -> bool
-    (fx> (fx+ (fx+ (i64-vec-ref c 1) (i64-vec-ref c 2))
-              (fx+ (i64-vec-ref c 3) (fx+ (i64-vec-ref c 4) (i64-vec-ref c 5)))) 0))
+  ;; Smallest non-zero code length in c[1..10], or 12 if none (bounds max-l0 = 11 - min_l for 2-lit packing).
+  (def- r5-min-len ((c i64-vec) (l i64)) -> i64
+    (cond
+      ((fx> l 10) 12)
+      ((fx> (i64-vec-ref c l) 0) l)
+      (t (r5-min-len c (fx+ l 1)))))
 
-  ;; Builds complete 16384-byte R5 flt=13 u8-vec table [lt(2048) | sec(1024) | dt(1024)] directly from precounted (cl, cd).
-  ;; Uses an arena for intermediate i32-vec tables so multi-block streams (e.g. pal8) keep nursery pressure minimal.
-  (def- r5-build-tab-c ((lens i64-vec) (nlen i64) (ndist i64) (cl i64-vec) (cd i64-vec)) -> u8-vec
+  ;; Populates reusable 4096-entry !i32-vec tbuf [lt(2048) | sec(1024) | dt(1024)] in place (zero per-block 16 KiB alloc!).
+  (def- r5-fill-tab-i32! ((lens i64-vec) (nlen i64) (ndist i64) (cl i64-vec) (cd i64-vec)
+                          (cl-left i64) (cd-left i64) (tbuf !i32-vec)) -> !i32-vec
     (let* ((has-long (fx> (fx+ (fx+ (i64-vec-ref cl 12) (i64-vec-ref cl 13))
                                (fx+ (i64-vec-ref cl 14) (i64-vec-ref cl 15))) 0))
-           (has-short (r5-has-short? cl))
-           ((out !u8-vec) (u8-vec-make 16384 0)))
-      (with-arena
-        (let* (((t0 !i32-vec) (if has-long
-                                (let ((roots (r5-lt-roots! lens 0 nlen (r5-next-codes cl (i64-vec-make 16 0) 1 0) (i32-vec-make 2048 0))))
-                                  (r5-lt-links! roots 0 2048 (i32-vec-make 4096 0)))
-                                (i32-vec-make 4096 0)))
-               ((t1 !i32-vec) (r5-fill-lt! lens 0 nlen (r5-next-codes cl (i64-vec-make 16 0) 1 0) t0))
-               ((t2 !i32-vec) (r5-fill-dt! lens nlen 0 ndist (r5-next-codes cd (i64-vec-make 16 0) 1 0) t1))
-               (emp (u8-vec-make 0 0)))
-          ;; Fused native flt=12 bpp=3 copy + descending 2-lit pack directly into pre-allocated out!
-          (freeze-u8 (u8-vec-png-unfilter-row 12 (if has-short 3 0) out 0 t2 0 emp 0 4096))))))
+           (has-long-d (fx> (fx+ (fx+ (i64-vec-ref cd 11) (i64-vec-ref cd 12))
+                                 (fx+ (i64-vec-ref cd 13) (fx+ (i64-vec-ref cd 14) (i64-vec-ref cd 15)))) 0))
+           (min-l (r5-min-len cl 1))
+           ((b0 !i32-vec) (if (not (fx= cl-left 0)) (r5-fill-i32! tbuf 0 1 2048 0) tbuf))
+           ((b1 !i32-vec) (if has-long (r5-fill-i32! b0 2048 1 3072 0) b0))
+           ((b2 !i32-vec) (if (or (not (fx= cd-left 0)) has-long-d) (r5-fill-i32! b1 3072 1 4096 0) b1))
+           ((t0 !i32-vec)
+            (if has-long
+              (bind (roots lo hi)
+                    (r5-lt-roots! lens 0 nlen (r5-next-codes cl (i64-vec-make 16 0) 1 0) (u8-vec-make 2048 0) 2048 -1)
+                (if (fx<= lo hi) (r5-lt-links! roots lo hi 2048 b2) b2))
+              b2))
+           ((t1 !i32-vec) (r5-fill-lt! lens 0 nlen (r5-next-codes cl (i64-vec-make 16 0) 1 0) t0))
+           ((t2 !i32-vec) (r5-fill-dt! lens nlen 0 ndist (r5-next-codes cd (i64-vec-make 16 0) 1 0) t1)))
+      (if (fx<= min-l 5) (r5-pack-2lit-i32! 2047 (fx- 11 min-l) t2) t2)))
+
+  ;; Convenience wrapper building a fresh 16384-byte R5 flt=13 table from precounted (cl, cd).
+  (def- r5-build-tab-c ((lens i64-vec) (nlen i64) (ndist i64) (cl i64-vec) (cd i64-vec)) -> u8-vec
+    (let* (((t3 !i32-vec) (r5-fill-tab-i32! lens nlen ndist cl cd (hb-left cl 1 1) (hb-left cd 1 1) (i32-vec-make 4096 0)))
+           (emp (u8-vec-make 0 0)))
+      (freeze-u8 (u8-vec-png-unfilter-row 12 0 (u8-vec-make 16384 0) 0 t3 0 emp 0 4096))))
 
   ;; Convenience wrapper building 16384-byte R5 flt=13 table from code lengths alone.
   (def- r5-build-tab ((lens i64-vec) (nlen i64) (ndist i64)) -> u8-vec
@@ -766,17 +795,14 @@
         (r5-fill-cl! cl 0 (r5-next-codes c (i64-vec-make 16 0) 1 0) (i32-vec-make 128 0)))))
 
   ;; Reads a signed 32-bit little-endian integer from u8-vec v at word index idx (byte offset idx*4).
-  (def- get-s32-le ((v u8-vec) (idx i64)) -> i64
-    (let* ((o (fxshl idx 2))
-           (u (fxor (fxor (u8-vec-ref v o) (fxshl (u8-vec-ref v (fx+ o 1)) 8))
-                    (fxor (fxshl (u8-vec-ref v (fx+ o 2)) 16) (fxshl (u8-vec-ref v (fx+ o 3)) 24)))))
+  (def- get-s32-le ((v &u8-vec) (idx i64)) -> i64
+    (let ((u (u8-vec-u32-at v (fxshl idx 2))))
       (if (fx>= u 2147483648) (fx- u 4294967296) u)))
 
-  ;; Validates precounted canonical code-length histogram c.
-  (def- r5-counts-valid? ((c i64-vec)) -> bool
-    (let ((left (hb-left c 1 1))
-          (mx (hb-maxlen c 15)))
-      (and (fx>= left 0) (or (fx= left 0) (fx<= mx 1)))))
+  ;; Validates precounted canonical code-length histogram c, returning Kraft remainder (>= 0) or -1 if invalid.
+  (def- r5-counts-left ((c i64-vec)) -> i64
+    (let ((left (hb-left c 1 1)))
+      (if (and (fx>= left 0) (or (fx= left 0) (fx<= (hb-maxlen c 15) 1))) left -1)))
 
   ;; Outcome of direct-to-u8-vec R5 inflate attempt (falls back cleanly to deflate/zlib-decompress-range on R5Fallback).
   (data R5InfRes
@@ -794,44 +820,119 @@
 
   ;; Reads dynamic block code-length code lengths for R5 flat u8-vec inflate (O(19) direct table, zero hb-sort).
   (def- r5-cl ((src str) (end i64) (pos i64) (bb i64) (bc i64) (nlen i64) (ndist i64)
-               (ncl i64) (i i64) (cl !i64-vec)) -> (values i64 i64 i64 i64 i64-vec u8-vec)
-    (if (fx>= i ncl)
-      (let ((ct (r5-build-cl (freeze-i64 cl))))
-        (if (fx= (i32-vec-len ct) 0)
-          (values -1 pos bb bc (i64-vec-make 0 0) (u8-vec-make 0 0))
-          (r5-lens src end pos bb bc nlen ndist ct (i64-vec-make (fx+ nlen ndist) 0) 0)))
-      (bind ((p1 i64) (b1 i64) (c1 i64)) (r5-refill src end pos bb bc)
-        (if (fx< c1 3)
-          (values -1 p1 b1 c1 (i64-vec-make 0 0) (u8-vec-make 0 0))
-          (r5-cl src end p1 (fxshr b1 3) (fx- c1 3) nlen ndist ncl (fx+ i 1)
-                 (i64-vec-set cl (vec-ref (cl-order) i) (fxand b1 7)))))))
+               (ncl i64) (i i64) (cl !i64-vec)) -> (values i64 i64 i64 i64 i64-vec i64-vec i64-vec)
+    (cond
+      ((fx>= i ncl)
+       (let ((ct (r5-build-cl (freeze-i64 cl))))
+         (if (fx= (i32-vec-len ct) 0)
+           (let ((e (i64-vec-make 0 0))) (values -1 pos bb bc e e e))
+           (r5-lens src end pos bb bc nlen ndist ct (i64-vec-make (fx+ nlen ndist) 0) 0))))
+      ((fx>= bc 3)
+       (r5-cl src end pos (fxshr bb 3) (fx- bc 3) nlen ndist ncl (fx+ i 1)
+              (i64-vec-set cl (vec-ref (cl-order) i) (fxand bb 7))))
+      (t
+       (bind ((p1 i64) (b1 i64) (c1 i64)) (r5-refill src end pos bb bc)
+         (if (fx< c1 3)
+           (let ((e (i64-vec-make 0 0))) (values -1 p1 b1 c1 e e e))
+           (r5-cl src end p1 (fxshr b1 3) (fx- c1 3) nlen ndist ncl (fx+ i 1)
+                  (i64-vec-set cl (vec-ref (cl-order) i) (fxand b1 7))))))))
 
   ;; Freezes affine !i64-vec into shared i64-vec.
   (def- freeze-i64 ((v i64-vec)) -> i64-vec v)
 
-  ;; Decodes dynamic block symbol lengths and builds the 16 KiB R5 tab directly without calling hb-sort.
+  ;; Decodes dynamic block symbol lengths and returns validated (lv, cl, cd) without calling hb-sort or allocating tab.
   (def- r5-lens ((src str) (end i64) (pos i64) (bb i64) (bc i64) (nlen i64) (ndist i64)
-                 (ct i32-vec) (lens !i64-vec) (i i64)) -> (values i64 i64 i64 i64 i64-vec u8-vec)
-    (if (fx>= i (fx+ nlen ndist))
-      (let* ((lv (freeze-i64 lens))
-             (cl (hb-count lv 0 0 nlen (i64-vec-make 16 0)))
-             (cd (hb-count lv nlen 0 ndist (i64-vec-make 16 0))))
-        (if (and (fx> (i64-vec-ref lv 256) 0) (r5-counts-valid? cl) (r5-counts-valid? cd))
-          (values 0 pos bb bc lv (r5-build-tab-c lv nlen ndist cl cd))
-          (values -1 pos bb bc (i64-vec-make 0 0) (u8-vec-make 0 0))))
-      (bind ((p1 i64) (b1 i64) (c1 i64)) (r5-refill src end pos bb bc)
-        (let* ((e (i32-vec-ref ct (fxand b1 127))) (l (fxand e 15)))
-          (if (or (fx<= e 0) (fx> l c1))
-            (values -1 p1 b1 c1 (i64-vec-make 0 0) (u8-vec-make 0 0))
-            (let ((sym (fxshr e 4)) (b2 (fxshr b1 l)) (c2 (fx- c1 l)))
-              (if (fx< sym 16)
-                (r5-lens src end p1 b2 c2 nlen ndist ct (i64-vec-set lens i sym) (fx+ i 1))
-                (let* ((xb (cond ((fx= sym 16) 2) ((fx= sym 17) 3) (t 7)))
-                       (rep (fx+ (if (fx= sym 18) 11 3) (fxand b2 (fx- (fxshl 1 xb) 1))))
-                       (v (cond ((fx> sym 16) 0) ((fx= i 0) -1) (t (i64-vec-ref lens (fx- i 1))))))
-                  (if (or (fx> xb c2) (fx< v 0) (fx> (fx+ i rep) (fx+ nlen ndist)))
-                    (values -1 p1 b2 c2 (i64-vec-make 0 0) (u8-vec-make 0 0))
-                    (r5-lens src end p1 (fxshr b2 xb) (fx- c2 xb) nlen ndist ct (fill-lens lens i rep v) (fx+ i rep)))))))))))
+                 (ct i32-vec) (lens !i64-vec) (i i64)) -> (values i64 i64 i64 i64 i64-vec i64-vec i64-vec)
+    (let ((ntot (fx+ nlen ndist)))
+      (if (fx>= i ntot)
+        (let* ((lv (freeze-i64 lens))
+               (cl (hb-count lv 0 0 nlen (i64-vec-make 16 0)))
+               (cd (hb-count lv nlen 0 ndist (i64-vec-make 16 0)))
+               (cl-l (r5-counts-left cl))
+               (cd-l (r5-counts-left cd)))
+          (if (and (fx> (i64-vec-ref lv 256) 0) (fx>= cl-l 0) (fx>= cd-l 0))
+            (values (fxor cl-l (fxshl cd-l 16)) pos bb bc lv cl cd)
+            (let ((e (i64-vec-make 0 0))) (values -1 pos bb bc e e e))))
+        (bind ((p1 i64) (b1 i64) (c1 i64))
+              (if (fx>= bc 15) (values pos bb bc) (r5-refill src end pos bb bc))
+          (let* ((e (i32-vec-ref ct (fxand b1 127))) (l (fxand e 15)))
+            (if (or (fx<= e 0) (fx> l c1))
+              (let ((z (i64-vec-make 0 0))) (values -1 p1 b1 c1 z z z))
+              (let ((sym (fxshr e 4)) (b2 (fxshr b1 l)) (c2 (fx- c1 l)))
+                (if (fx< sym 16)
+                  (r5-lens src end p1 b2 c2 nlen ndist ct
+                           (if (fx= sym 0) lens (i64-vec-set lens i sym)) (fx+ i 1))
+                  (let* ((xb (cond ((fx= sym 16) 2) ((fx= sym 17) 3) (t 7)))
+                         (rep (fx+ (if (fx= sym 18) 11 3) (fxand b2 (fx- (fxshl 1 xb) 1))))
+                         (v (cond ((fx> sym 16) 0) ((fx= i 0) -1) (t (i64-vec-ref lens (fx- i 1))))))
+                    (if (or (fx> xb c2) (fx< v 0) (fx> (fx+ i rep) ntot))
+                      (let ((z (i64-vec-make 0 0))) (values -1 p1 b2 c2 z z z))
+                      (r5-lens src end p1 (fxshr b2 xb) (fx- c2 xb) nlen ndist ct
+                               (if (fx= v 0) lens (fill-lens lens i rep v)) (fx+ i rep))))))))))))
+
+  ;; Decodes one rare >10-bit distance code directly from canonical lengths lv[nlen..nlen+ndist) without hb-build!
+  ;; Returns packed (sym << 4) | len, or -1 if invalid / incomplete.
+  (def- r5-slow-dist-scan ((lv i64-vec) (nlen i64) (ndist i64) (i i64) (want-l i64) (code i64) (want-c i64)) -> i64
+    (cond
+      ((fx>= i ndist) -1)
+      ((fx= (i64-vec-ref lv (fx+ nlen i)) want-l)
+       (if (fx= code want-c) (fxor (fxshl i 4) want-l) (r5-slow-dist-scan lv nlen ndist (fx+ i 1) want-l (fx+ code 1) want-c)))
+      (t (r5-slow-dist-scan lv nlen ndist (fx+ i 1) want-l code want-c))))
+
+  ;; Canonical bit-by-bit distance code decoder over lv[nlen..nlen+ndist) (only runs on rare 11..15-bit dist codes!).
+  (def- r5-slow-dist-loop ((lv i64-vec) (nlen i64) (ndist i64) (cd i64-vec) (bits i64) (c2 i64)
+                           (l i64) (first i64) (code i64)) -> i64
+    (if (or (fx> l 15) (fx> l c2))
+      -1
+      (let* ((code1 (fxor (fxshl code 1) (fxand bits 1)))
+             (cnt (i64-vec-ref cd l))
+             (diff (fx- code1 first)))
+        (if (and (fx>= diff 0) (fx< diff cnt))
+          (r5-slow-dist-scan lv nlen ndist 0 l first code1)
+          (r5-slow-dist-loop lv nlen ndist cd (fxshr bits 1) c2 (fx+ l 1) (fxshl (fx+ first cnt) 1) code1)))))
+
+  ;; Decodes one primary or secondary match directly from u8-vec tab[0..16384) (+ tiny canonical slow dist if >10b).
+  ;; Status at st-off+32: 2 = decoded & continue, 4 = needs slow fallback, 0 = invalid stream.
+  (def- r5-fast-match! ((src str) (end i64) (p1 i64) (b1 i64) (c1 i64) (w0 !u8-vec)
+                        (ol1 i64) (wl1 i64) (st-off i64) (tab &u8-vec) (e0 i64)
+                        (lv i64-vec) (nlen i64) (ndist i64) (cd i64-vec)) -> !u8-vec
+    (let* ((l (fxand e0 15))
+           (base (fxand (fxshr e0 13) 511))
+           (eb (fxand (fxshr e0 22) 7))
+           (ltot (fx+ l eb)))
+      (if (fx> ltot c1)
+        (r5-save-st! w0 st-off p1 b1 c1 ol1 4)
+        (let ((ln (fx+ base (fxand (fxshr b1 l) (fx- (fxshl 1 eb) 1))))
+              (b2a (fxshr b1 ltot))
+              (c2a (fx- c1 ltot)))
+          (bind ((p2 i64) (b2 i64) (c2 i64))
+                (if (fx>= c2a 28) (values p1 b2a c2a) (r5-refill src end p1 b2a c2a))
+            (let* ((de (u8-vec-u32-at tab (fx+ 12288 (fxshl (fxand b2 1023) 2))))
+                   (dl (fxand de 15)))
+              (if (and (fx> dl 0) (fx< de 268435456))
+                (let* ((dx (fxand (fxshr de 24) 15)) (dtot (fx+ dl dx)))
+                  (if (fx> dtot c2)
+                    (r5-save-st! w0 st-off p1 b1 c1 ol1 4)
+                    (let ((dist (fx+ (fxand (fxshr de 9) 32767)
+                                     (fxand (fxshr b2 dl) (fx- (fxshl 1 dx) 1)))))
+                      (if (or (fx<= dist 0) (fx> dist ol1) (fx> (fx+ ol1 ln) wl1))
+                        (r5-save-st! w0 st-off 0 0 0 0 0)
+                        (r5-save-st! (copy-flat-match! w0 ol1 dist ln) st-off
+                                     p2 (fxshr b2 dtot) (fx- c2 dtot) (fx+ ol1 ln) 2)))))
+                (let ((sd (if (fx> (i64-vec-len cd) 15) (r5-slow-dist-loop lv nlen ndist cd b2 c2 1 0 0) -1)))
+                  (if (fx< sd 0)
+                    (r5-save-st! w0 st-off p1 b1 c1 ol1 4)
+                    (let* ((ds (fxshr sd 4)) (dl2 (fxand sd 15))
+                           (dx (if (fx< ds 30) (vec-ref (dist-extra) ds) 99))
+                           (dtot (fx+ dl2 dx)))
+                      (if (or (fx>= ds 30) (fx> dtot c2))
+                        (r5-save-st! w0 st-off p1 b1 c1 ol1 4)
+                        (let ((dist (fx+ (vec-ref (dist-base) ds)
+                                         (fxand (fxshr b2 dl2) (fx- (fxshl 1 dx) 1)))))
+                          (if (or (fx<= dist 0) (fx> dist ol1) (fx> (fx+ ol1 ln) wl1))
+                            (r5-save-st! w0 st-off 0 0 0 0 0)
+                            (r5-save-st! (copy-flat-match! w0 ol1 dist ln) st-off
+                                         p2 (fxshr b2 dtot) (fx- c2 dtot) (fx+ ol1 ln) 2))))))))))))))
 
   ;; Copies k backref bytes inside flat u8-vec out from (olen - dist) to olen (safe for overlapping dist < k).
   (def- copy-flat-match! ((out !u8-vec) (o i64) (dist i64) (k i64)) -> !u8-vec
@@ -895,11 +996,11 @@
            ((HErr _) (values lt dt nil))
            ((HOk dt1) (values lt1 dt1 t)))))))
 
-  ;; Strictly self-tail-recursive single-block R5 flt=13 + EOB/tail loop (O(1) stack on Wasm32 --wasm-no-tail-call).
+  ;; Strictly self-tail-recursive single-block R5 flt=13 + EOB/lit/match tail loop (O(1) stack on Wasm32 --wasm-no-tail-call).
   ;; Returns out with [pos, bb, bc, olen, st] stored at out[expected..expected+40) (st=1 EOB, st=0 fallback).
   (def- r5-huff-run ((src str) (end i64) (pos i64) (bb i64) (bc i64) (out !u8-vec) (olen i64)
                      (expected i64) (lv i64-vec) (nlen i64) (ndist i64)
-                     (lt i64-vec) (dt i64-vec) (tab u8-vec)) -> !u8-vec
+                     (lt i64-vec) (dt i64-vec) (tab &u8-vec)) -> !u8-vec
     (let* ((bp (fx- (fxshl pos 3) bc))
            (lb (fxshl (fx- end 8) 3))
            (ol (fx- expected 288))
@@ -921,19 +1022,39 @@
                (bb1 (if try-hw (if (fx= hsh 0) 0 (fxshr (byte src hp) hsh)) bb))
                (bc1 (if try-hw (if (fx= hsh 0) 0 (fx- 8 hsh)) bc)))
           (bind ((p1 i64) (b1 i64) (c1 i64)) (r5-refill src end pos1 bb1 bc1)
-            (let* ((e0 (get-s32-le tab (fxand b1 2047)))
+            (let* ((e0 (u8-vec-u32-at tab (fxshl (fxand b1 2047) 2)))
                    (eob-l (i64-vec-ref lv 256)))
               (cond
                 ((and (fx= e0 67112960) (fx<= eob-l c1))
                  (r5-save-st! o0 expected p1 (fxshr b1 eob-l) (fx- c1 eob-l) ol1 1))
-                ((and (fx>= e0 33554432) (fx< e0 50331648) (fx<= (fxand e0 15) c1) (fx<= (fx+ ol1 2) expected))
+                ((and (fx= (fxshr e0 24) 2) (fx<= (fxand e0 15) c1) (fx<= (fx+ ol1 2) expected))
                  (let* ((l (fxand e0 15)) (s0 (fxand (fxshr e0 8) 255)) (s1 (fxand (fxshr e0 16) 255))
                         ((o1 !u8-vec) (u8-vec-set (u8-vec-set o0 ol1 s0) (fx+ ol1 1) s1)))
                    (r5-huff-run src end p1 (fxshr b1 l) (fx- c1 l) o1 (fx+ ol1 2) expected lv nlen ndist lt dt tab)))
-                ((and (fx>= e0 16777216) (fx< e0 33554432) (fx<= (fxand e0 15) c1) (fx< ol1 expected))
+                ((and (fx= (fxshr e0 24) 1) (fx<= (fxand e0 15) c1) (fx< ol1 expected))
                  (let ((l (fxand e0 15)) (s0 (fxand (fxshr e0 8) 255)))
                    (r5-huff-run src end p1 (fxshr b1 l) (fx- c1 l) (u8-vec-set o0 ol1 s0) (fx+ ol1 1)
                                 expected lv nlen ndist lt dt tab)))
+                ((and (fx>= e0 134217728) (fx< e0 268435456))
+                 (let* (((o1 !u8-vec) (r5-fast-match! src end p1 b1 c1 o0 ol1 expected expected tab e0 lv nlen ndist (i64-vec-make 0 0)))
+                        (st (get-i64-le o1 (fx+ expected 32))))
+                   (cond
+                     ((fx= st 2)
+                      (let ((pn (get-i64-le o1 expected)) (bn (get-i64-le o1 (fx+ expected 8)))
+                            (cn (get-i64-le o1 (fx+ expected 16))) (on (get-i64-le o1 (fx+ expected 24))))
+                        (r5-huff-run src end pn bn cn o1 on expected lv nlen ndist lt dt tab)))
+                     ((fx= st 4)
+                      (bind (lt1 dt1 ok) (r5-lazy-tables lv nlen ndist lt dt)
+                        (if (not ok)
+                          (r5-save-st! o1 expected 0 0 0 0 0)
+                          (let* (((o2 !u8-vec) (r5-slow-one src end p1 b1 c1 o1 ol1 expected expected lt1 dt1))
+                                 (st2 (get-i64-le o2 (fx+ expected 32))))
+                            (if (fx= st2 2)
+                              (let ((pn (get-i64-le o2 expected)) (bn (get-i64-le o2 (fx+ expected 8)))
+                                    (cn (get-i64-le o2 (fx+ expected 16))) (on (get-i64-le o2 (fx+ expected 24))))
+                                (r5-huff-run src end pn bn cn o2 on expected lv nlen ndist lt1 dt1 tab))
+                              o2)))))
+                     (t o1))))
                 (t
                  (bind (lt1 dt1 ok) (r5-lazy-tables lv nlen ndist lt dt)
                    (if (not ok)
@@ -947,8 +1068,8 @@
                          o1))))))))))))
 
   ;; Strictly self-tail-recursive DEFLATE block loop for R5 direct-to-u8-vec inflate (O(1) stack on Wasm32).
-  (def- r5-block ((src str) (end i64) (pos i64) (bb i64) (bc i64) (out !u8-vec) (olen i64)
-                  (expected i64)) -> R5InfRes
+  (def- r5-block ((src str) (end i64) (pos i64) (bb i64) (bc i64) (out !u8-vec) (tab !u8-vec) (tbuf !i32-vec)
+                  (olen i64) (expected i64)) -> R5InfRes
     (bind ((p1 i64) (b1 i64) (c1 i64)) (r5-refill src end pos bb bc)
       (if (fx< c1 3)
         (R5InfFallback)
@@ -967,18 +1088,21 @@
                      (let (((o1 !u8-vec) (if (fx= ln 0) out (u8-vec-copy-str out olen (sub src d (fx+ d ln))))))
                        (if fin
                          (r5-finish src end (fx+ d ln) 0 0 o1 (fx+ olen ln) expected)
-                         (r5-block src end (fx+ d ln) 0 0 o1 (fx+ olen ln) expected))))))))
+                         (r5-block src end (fx+ d ln) 0 0 o1 tab tbuf (fx+ olen ln) expected))))))))
             ((fx= ty 1)
              (let* ((fl (freeze-i64 (fill-lens (fixed-lens (i64-vec-make 320 0) 0 nil) 288 32 5)))
-                    (tab (r5-build-tab fl 288 32))
+                    (cl (hb-count fl 0 0 288 (i64-vec-make 16 0)))
+                    (cd (hb-count fl 288 0 32 (i64-vec-make 16 0)))
+                    ((tb1 !i32-vec) (r5-fill-tab-i32! fl 288 32 cl cd 0 0 tbuf))
+                    ((tab1 !u8-vec) (u8-vec-png-unfilter-row 12 0 tab 0 tb1 0 (u8-vec-make 0 0) 0 4096))
                     (emp (i64-vec-make 0 0))
-                    ((o1 !u8-vec) (r5-huff-run src end p1 b2 c2 out olen expected fl 288 32 emp emp tab)))
+                    ((o1 !u8-vec) (r5-huff-run src end p1 b2 c2 out olen expected fl 288 32 emp emp tab1)))
                (if (not (fx= (get-i64-le o1 (fx+ expected 32)) 1))
                  (R5InfFallback)
                  (let ((pn (get-i64-le o1 expected)) (bn (get-i64-le o1 (fx+ expected 8)))
                        (cn (get-i64-le o1 (fx+ expected 16))) (on (get-i64-le o1 (fx+ expected 24))))
                    (if fin (r5-finish src end pn bn cn o1 on expected)
-                     (r5-block src end pn bn cn o1 on expected))))))
+                     (r5-block src end pn bn cn o1 tab1 tb1 on expected))))))
             ((fx= ty 2)
              (bind ((p2 i64) (b3 i64) (c3 i64)) (r5-refill src end p1 b2 c2)
                (if (fx< c3 14)
@@ -988,18 +1112,20 @@
                        (ncl (fx+ (fxand (fxshr b3 10) 15) 4)))
                    (if (or (fx> nlen 286) (fx> ndist 30))
                      (R5InfFallback)
-                     (bind ((st i64) (p3 i64) (b4 i64) (c4 i64) (lv i64-vec) (tab u8-vec))
+                     (bind ((st i64) (p3 i64) (b4 i64) (c4 i64) (lv i64-vec) (cl i64-vec) (cd i64-vec))
                            (r5-cl src end p2 (fxshr b3 14) (fx- c3 14) nlen ndist ncl 0 (i64-vec-make 19 0))
                        (if (fx< st 0)
                          (R5InfFallback)
-                         (let* ((emp (i64-vec-make 0 0))
-                                ((o1 !u8-vec) (r5-huff-run src end p3 b4 c4 out olen expected lv nlen ndist emp emp tab)))
+                         (let* (((tb1 !i32-vec) (r5-fill-tab-i32! lv nlen ndist cl cd (fxand st 65535) (fxshr st 16) tbuf))
+                                ((tab1 !u8-vec) (u8-vec-png-unfilter-row 12 0 tab 0 tb1 0 (u8-vec-make 0 0) 0 4096))
+                                (emp (i64-vec-make 0 0))
+                                ((o1 !u8-vec) (r5-huff-run src end p3 b4 c4 out olen expected lv nlen ndist emp emp tab1)))
                            (if (not (fx= (get-i64-le o1 (fx+ expected 32)) 1))
                              (R5InfFallback)
                              (let ((pn (get-i64-le o1 expected)) (bn (get-i64-le o1 (fx+ expected 8)))
                                    (cn (get-i64-le o1 (fx+ expected 16))) (on (get-i64-le o1 (fx+ expected 24))))
                                (if fin (r5-finish src end pn bn cn o1 on expected)
-                                 (r5-block src end pn bn cn o1 on expected))))))))))))
+                                 (r5-block src end pn bn cn o1 tab1 tb1 on expected))))))))))))
             (t (R5InfFallback)))))))
 
   ;; Verifies exact byte count, Adler-32 trailer, and zero trailing bytes for R5 direct-to-u8-vec inflate.
@@ -1052,7 +1178,8 @@
       (let ((ty0 (fxand (fxshr (byte src (fx+ start 2)) 1) 3)))
         (if (and (not (fx= ty0 0)) (not (r5-hw-inflate-ok?)))
           (R5InfFallback)
-          (r5-block src end (fx+ start 2) 0 0 (u8-vec-make (fx+ expected 40) 0) 0 expected)))))
+          (r5-block src end (fx+ start 2) 0 0 (u8-vec-make (fx+ expected 40) 0) (u8-vec-make 16384 0)
+                    (i32-vec-make 4096 0) 0 expected)))))
 
   ;; ---------------------------------------------------------------------------
   ;; 256 KiB L2-resident streaming R5 inflate + inline direct 8-bit unfilter (zero intermediate multi-MB buffer)
@@ -1081,21 +1208,17 @@
   ;; win-cap is 131072 for small pal8 (fits 2 MiB L3-hot soft nursery alongside dst) or 262144 for large RGB/RGBA.
   (struct StreamSpec (src str) (end i64) (expected i64) (h i64) (rb i64) (bpp i64) (ptab u8-vec) (win-cap i64))
 
-  ;; Active Huffman block tables for streaming inflate (passed across flushes in stream-block).
-  ;; Active DEFLATE Huffman block state for streaming inflate+unfilter (caches lazy lt/dt across 20 KiB window flushes!).
-  (struct StreamHuff (lv i64-vec) (nlen i64) (ndist i64) (tab u8-vec) (fin bool) (lt i64-vec) (dt i64-vec))
+  ;; Active DEFLATE Huffman block state for streaming inflate+unfilter (tab is reused in place; cd enables zero-hb-build >10b dist!).
+  (struct StreamHuff (lv i64-vec) (nlen i64) (ndist i64) (fin bool) (lt i64-vec) (dt i64-vec) (cd i64-vec))
 
-  ;; Strictly self-tail-recursive streaming window R5 flt=13 + fast EOB/lit loop (O(1) stack on Wasm32 --wasm-no-tail-call).
+  ;; Strictly self-tail-recursive streaming window R5 flt=13 + fast EOB/lit/match/sec loop (O(1) stack on Wasm32).
   ;; Returns win with [pos, bb, bc, olen, st] at win[wcap..wcap+40) (st: 0=fallback, 1=EOB, 3=flush, 4=slow-one).
   (def- stream-huff-run ((sp StreamSpec) (pos i64) (bb i64) (bc i64) (win !u8-vec)
-                         (olen i64) (adpos i64) (tot i64) (sh StreamHuff)) -> !u8-vec
+                         (olen i64) (adpos i64) (tot i64) (sh StreamHuff) (tab &u8-vec)) -> !u8-vec
     (let* ((end (streamspec-end sp))
            (src (streamspec-src sp))
            (wcap (streamspec-win-cap sp))
-           (flim0 (fx- wcap 544))
-           ;; L1D-hot 20 KiB flush stride for pal8 (adler32 + pal8-rgb read 100% L1D-hot without extra 32 KiB memmoves!).
-           (flim (if (and (fx= (u8-vec-len (streamspec-ptab sp)) 1024) (fx< (fx+ adpos 20480) flim0))
-                   (fx+ adpos 20480) flim0))
+           (flim (fx- wcap 544))
            (rem-exp (fx- (streamspec-expected sp) (fx+ tot (fx- olen adpos)))))
       (cond
         ((fx< rem-exp 0) (r5-save-st! win wcap 0 0 0 0 0))
@@ -1107,7 +1230,6 @@
                 (ol (if (fx< ol0 flim) ol0 flim))
                 (bp (fx- (fxshl pos 3) bc))
                 (lb (fxshl (fx- end 8) 3))
-                (tab (streamhuff-tab sh))
                 (lv (streamhuff-lv sh))
                 (try-hw (and (fx>= end 8) (fx>= bp 0) (fx<= bp lb) (fx<= olen ol)))
                 ((w0 !u8-vec)
@@ -1134,19 +1256,34 @@
                  ((fx>= ol1 flim) (r5-save-st! w0 wcap pos1 bb1 bc1 ol1 3))
                  (t
                   (bind ((p1 i64) (b1 i64) (c1 i64)) (r5-refill src end pos1 bb1 bc1)
-                    (let* ((e0 (get-s32-le tab (fxand b1 2047)))
+                    (let* ((e00 (u8-vec-u32-at tab (fxshl (fxand b1 2047) 2)))
+                           (e0 (if (fx>= e00 536870912)
+                                 (let ((sb (fxand e00 15)) (so (fxand (fxshr e00 4) 4095)))
+                                   (if (and (fx>= sb 1) (fx<= sb 4) (fx>= so 2048))
+                                     (u8-vec-u32-at tab (fxshl (fx+ so (fxand (fxshr b1 11) (fx- (fxshl 1 sb) 1))) 2))
+                                     e00))
+                                 e00))
                            (eob-l (i64-vec-ref lv 256)))
                       (cond
                         ((and (fx= e0 67112960) (fx<= eob-l c1))
                          (r5-save-st! w0 wcap p1 (fxshr b1 eob-l) (fx- c1 eob-l) ol1 1))
-                        ((and (fx>= e0 33554432) (fx< e0 50331648) (fx<= (fxand e0 15) c1) (fx<= (fx+ ol1 2) wl1))
+                        ((and (fx= (fxshr e0 24) 2) (fx<= (fxand e0 15) c1) (fx<= (fx+ ol1 2) wl1))
                          (let* ((l (fxand e0 15)) (s0 (fxand (fxshr e0 8) 255)) (s1 (fxand (fxshr e0 16) 255))
                                 ((w1 !u8-vec) (u8-vec-set (u8-vec-set w0 ol1 s0) (fx+ ol1 1) s1)))
-                           (stream-huff-run sp p1 (fxshr b1 l) (fx- c1 l) w1 (fx+ ol1 2) adpos tot sh)))
-                        ((and (fx>= e0 16777216) (fx< e0 33554432) (fx<= (fxand e0 15) c1) (fx< ol1 wl1))
+                           (stream-huff-run sp p1 (fxshr b1 l) (fx- c1 l) w1 (fx+ ol1 2) adpos tot sh tab)))
+                        ((and (fx= (fxshr e0 24) 1) (fx<= (fxand e0 15) c1) (fx< ol1 wl1))
                          (let ((l (fxand e0 15)) (s0 (fxand (fxshr e0 8) 255)))
                            (stream-huff-run sp p1 (fxshr b1 l) (fx- c1 l) (u8-vec-set w0 ol1 s0)
-                                            (fx+ ol1 1) adpos tot sh)))
+                                            (fx+ ol1 1) adpos tot sh tab)))
+                        ((and (fx>= e0 134217728) (fx< e0 268435456))
+                         (let* (((w1 !u8-vec) (r5-fast-match! src end p1 b1 c1 w0 ol1 wl1 wcap tab e0
+                                                              lv (streamhuff-nlen sh) (streamhuff-ndist sh) (streamhuff-cd sh)))
+                                (st (get-i64-le w1 (fx+ wcap 32))))
+                           (if (fx= st 2)
+                             (let ((pn (get-i64-le w1 wcap)) (bn (get-i64-le w1 (fx+ wcap 8)))
+                                   (cn (get-i64-le w1 (fx+ wcap 16))) (on (get-i64-le w1 (fx+ wcap 24))))
+                               (stream-huff-run sp pn bn cn w1 on adpos tot sh tab))
+                             w1)))
                         (t (r5-save-st! w0 wcap p1 b1 c1 ol1 4))))))))))))))
 
   ;; Non-recursive helper: lazily builds and caches (lt, dt) ONCE per DEFLATE block inside StreamHuff.
@@ -1158,16 +1295,17 @@
                             (streamhuff-lt sh) (streamhuff-dt sh))
         (if ok
           (make-streamhuff (streamhuff-lv sh) (streamhuff-nlen sh) (streamhuff-ndist sh)
-                           (streamhuff-tab sh) (streamhuff-fin sh) lt1 dt1)
+                           (streamhuff-fin sh) lt1 dt1 (streamhuff-cd sh))
           sh))))
 
   ;; Strictly self-tail-recursive DEFLATE block and window-flush driver (O(1) stack on Wasm32 --wasm-no-tail-call).
   (def- stream-block ((sp StreamSpec) (pos i64) (bb i64) (bc i64) (win !u8-vec) (dst !u8-vec)
+                      (tab !u8-vec) (tbuf !i32-vec)
                       (olen i64) (adpos i64) (rpos i64) (y i64) (tot i64) (adler i64)
                       (in-huff bool) (sh StreamHuff)) -> R5InfRes
     (let ((wcap (streamspec-win-cap sp)))
       (if in-huff
-        (let* (((w1 !u8-vec) (stream-huff-run sp pos bb bc win olen adpos tot sh))
+        (let* (((w1 !u8-vec) (stream-huff-run sp pos bb bc win olen adpos tot sh tab))
                (st (get-i64-le w1 (fx+ wcap 32)))
                (p1 (get-i64-le w1 wcap))
                (b1 (get-i64-le w1 (fx+ wcap 8)))
@@ -1188,17 +1326,17 @@
                         (p2 (get-i64-le w2 wcap)) (b2 (get-i64-le w2 (fx+ wcap 8)))
                         (c2 (get-i64-le w2 (fx+ wcap 16))) (ol2 (get-i64-le w2 (fx+ wcap 24))))
                    (cond
-                     ((fx= st2 2) (stream-block sp p2 b2 c2 w2 dst ol2 adpos rpos y tot adler t sh1))
+                     ((fx= st2 2) (stream-block sp p2 b2 c2 w2 dst tab tbuf ol2 adpos rpos y tot adler t sh1))
                      ((fx= st2 1)
                       (if (streamhuff-fin sh1)
                         (stream-finish sp p2 b2 c2 w2 dst ol2 adpos rpos y tot adler)
-                        (stream-block sp p2 b2 c2 w2 dst ol2 adpos rpos y tot adler nil sh1)))
-                     ((fx= st2 3) (stream-block sp p2 b2 c2 w2 dst ol2 adpos rpos y tot adler t sh1))
+                        (stream-block sp p2 b2 c2 w2 dst tab tbuf ol2 adpos rpos y tot adler nil sh1)))
+                     ((fx= st2 3) (stream-block sp p2 b2 c2 w2 dst tab tbuf ol2 adpos rpos y tot adler t sh1))
                      (t (R5InfFallback)))))))
             ((fx= st 1)
              (if (streamhuff-fin sh)
                (stream-finish sp p1 b1 c1 w1 dst ol1 adpos rpos y tot adler)
-               (stream-block sp p1 b1 c1 w1 dst ol1 adpos rpos y tot adler nil sh)))
+               (stream-block sp p1 b1 c1 w1 dst tab tbuf ol1 adpos rpos y tot adler nil sh)))
             (t
              (let* ((nw (fx- ol1 adpos))
                     (tot1 (fx+ tot nw)))
@@ -1219,10 +1357,10 @@
                      ((or (fx= (u8-vec-len d1) 0) (fx> rem keep))
                       (R5InfFallback))
                      ((fx< ol1 (fx- wcap 544))
-                      (stream-block sp p1 b1 c1 w1 d1 ol1 ol1 rp1 y1 tot1 ad1 t sh))
+                      (stream-block sp p1 b1 c1 w1 d1 tab tbuf ol1 ol1 rp1 y1 tot1 ad1 t sh))
                      (t
                       (let (((w2 !u8-vec) (if (fx> keep 0) (u8-vec-copy w1 0 w1 (fx- ol1 keep) keep) w1)))
-                        (stream-block sp p1 b1 c1 w2 d1 keep keep (fx- keep rem) y1 tot1 ad1 t sh))))))))))
+                        (stream-block sp p1 b1 c1 w2 d1 tab tbuf keep keep (fx- keep rem) y1 tot1 ad1 t sh))))))))))
         (let ((src (streamspec-src sp))
               (end (streamspec-end sp)))
           (bind ((p1 i64) (b1 i64) (c1 i64)) (r5-refill src end pos bb bc)
@@ -1261,18 +1399,21 @@
                                        ((w2 !u8-vec) (if (fx= ln 0) w1 (u8-vec-copy-str w1 keep (sub src d (fx+ d ln))))))
                                   (if fin
                                     (stream-finish sp (fx+ d ln) 0 0 w2 d1 (fx+ keep ln) keep (fx- keep rem) y1 tot1 ad1)
-                                    (stream-block sp (fx+ d ln) 0 0 w2 d1 (fx+ keep ln) keep (fx- keep rem) y1 tot1 ad1 nil sh))))))
+                                    (stream-block sp (fx+ d ln) 0 0 w2 d1 tab tbuf (fx+ keep ln) keep (fx- keep rem) y1 tot1 ad1 nil sh))))))
                            (t
                             (let (((w1 !u8-vec) (if (fx= ln 0) win (u8-vec-copy-str win olen (sub src d (fx+ d ln))))))
                               (if fin
                                 (stream-finish sp (fx+ d ln) 0 0 w1 dst (fx+ olen ln) adpos rpos y tot adler)
-                                (stream-block sp (fx+ d ln) 0 0 w1 dst (fx+ olen ln) adpos rpos y tot adler nil sh)))))))))
+                                (stream-block sp (fx+ d ln) 0 0 w1 dst tab tbuf (fx+ olen ln) adpos rpos y tot adler nil sh)))))))))
                   ((fx= ty 1)
                    (let* ((fl (freeze-i64 (fill-lens (fixed-lens (i64-vec-make 320 0) 0 nil) 288 32 5)))
-                          (tab (r5-build-tab fl 288 32))
+                          (cl (hb-count fl 0 0 288 (i64-vec-make 16 0)))
+                          (cd (hb-count fl 288 0 32 (i64-vec-make 16 0)))
+                          ((tb1 !i32-vec) (r5-fill-tab-i32! fl 288 32 cl cd 0 0 tbuf))
+                          ((tab1 !u8-vec) (u8-vec-png-unfilter-row 12 0 tab 0 tb1 0 (u8-vec-make 0 0) 0 4096))
                           (emp (i64-vec-make 0 0)))
-                     (stream-block sp p1 b2 c2 win dst olen adpos rpos y tot adler t
-                                   (make-streamhuff fl 288 32 tab fin emp emp))))
+                     (stream-block sp p1 b2 c2 win dst tab1 tb1 olen adpos rpos y tot adler t
+                                   (make-streamhuff fl 288 32 fin emp emp cd))))
                   ((fx= ty 2)
                    (bind ((p2 i64) (b3 i64) (c3 i64)) (r5-refill src end p1 b2 c2)
                      (if (fx< c3 14)
@@ -1282,13 +1423,15 @@
                              (ncl (fx+ (fxand (fxshr b3 10) 15) 4)))
                          (if (or (fx> nlen 286) (fx> ndist 30))
                            (R5InfFallback)
-                           (bind ((st i64) (p3 i64) (b4 i64) (c4 i64) (lv i64-vec) (tab u8-vec))
+                           (bind ((st i64) (p3 i64) (b4 i64) (c4 i64) (lv i64-vec) (cl i64-vec) (cd i64-vec))
                                  (r5-cl src end p2 (fxshr b3 14) (fx- c3 14) nlen ndist ncl 0 (i64-vec-make 19 0))
                              (if (fx< st 0)
                                (R5InfFallback)
-                               (let ((emp (i64-vec-make 0 0)))
-                                 (stream-block sp p3 b4 c4 win dst olen adpos rpos y tot adler t
-                                               (make-streamhuff lv nlen ndist tab fin emp emp))))))))))
+                               (let* (((tb1 !i32-vec) (r5-fill-tab-i32! lv nlen ndist cl cd (fxand st 65535) (fxshr st 16) tbuf))
+                                      ((tab1 !u8-vec) (u8-vec-png-unfilter-row 12 0 tab 0 tb1 0 (u8-vec-make 0 0) 0 4096))
+                                      (emp (i64-vec-make 0 0)))
+                                 (stream-block sp p3 b4 c4 win dst tab1 tb1 olen adpos rpos y tot adler t
+                                               (make-streamhuff lv nlen ndist fin emp emp cd))))))))))
                   (t (R5InfFallback))))))))))
 
   ;; Finalizes streaming inflate+unfilter: flushes final rows, verifies exact length, Adler-32, and zero trailing bytes.
@@ -1351,12 +1494,14 @@
                                         s0))
                                   (st (if (fx= ne 1) (car fsl) 0))
                                   (en (if (fx= ne 1) (cdr fsl) (len s1)))
-                                  (wcap (if (and (fx= (u8-vec-len ptab) 1024) (fx<= rstep 4096)) 65536 262144))
+                                  (wcap (if (and (fx= (u8-vec-len ptab) 1024) (fx<= rstep 4096)) 131072 262144))
                                   (sp (make-streamspec s1 en expected h rb bpp ptab wcap))
                                   (emp (i64-vec-make 0 0))
-                                  (init-sh (make-streamhuff emp 0 0 (u8-vec-make 0 0) nil emp emp))
-                                  ((win0 !u8-vec) (u8-vec-make (fx+ wcap 40) 0)))
-                             (match (stream-block sp (fx+ st 2) 0 0 win0 dst0 0 0 0 0 0 1 nil init-sh)
+                                  (init-sh (make-streamhuff emp 0 0 nil emp emp emp))
+                                  ((win0 !u8-vec) (u8-vec-make (fx+ wcap 40) 0))
+                                  ((tab0 !u8-vec) (u8-vec-make 16384 0))
+                                  ((tbuf0 !i32-vec) (i32-vec-make 4096 0)))
+                             (match (stream-block sp (fx+ st 2) 0 0 win0 dst0 tab0 tbuf0 0 0 0 0 0 1 nil init-sh)
                                ((R5InfOk pix) (res/Ok pix))
                                ((R5InfFallback) (res/Err "")))))))))))))))))
 

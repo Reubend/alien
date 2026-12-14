@@ -67,9 +67,14 @@
       ((fx= ct 4) 'gray-alpha)
       (t 'rgba)))
 
-  ;; Copies n bytes of s[off .. off+n) into a fresh u8-vec (padded to pad-len with pad-val).
+  ;; Copies n bytes of s[off .. off+n) into a fresh u8-vec (4-byte unrolled via bytes-u32-at + u8-vec-set-u32).
   (def- str-slice-u8 ((s str) (off i64) (n i64) (dst !u8-vec) (i i64)) -> u8-vec
-    (if (fx>= i n) dst (str-slice-u8 s off n (u8-vec-set dst i (byte s (fx+ off i))) (fx+ i 1))))
+    (cond
+      ((fx<= (fx+ i 4) n)
+       (str-slice-u8 s off n (u8-vec-set-u32 dst i (bytes-u32-at s (fx+ off i))) (fx+ i 4)))
+      ((fx< i n)
+       (str-slice-u8 s off n (u8-vec-set dst i (byte s (fx+ off i))) (fx+ i 1)))
+      (t dst)))
 
   ;; Mutable parser state accumulated while scanning PNG chunks.
   ;; idat-state: 0 = none seen, 1 = inside IDAT run, 2 = non-IDAT seen after IDAT.
@@ -282,14 +287,24 @@
     (out-rb i64))
 
   ;; Builds a 1024-byte (256x4B) packed u8-vec palette for R5 flt=7/8 1-pass expand (RGB24 OOB slots pre-filled 0xFF).
-  (def- build-pal8-tab ((plte u8-vec) (trns u8-vec) (has-a bool) (pn i64) (i i64) (tab !u8-vec)) -> u8-vec
+  ;; Uses a local !i32-vec (inline movl) + AVX2 flt=12 copy to avoid 256 u8-vec-set-u32 writability checks.
+  (def- build-pal8-i32! ((plte u8-vec) (trns u8-vec) (has-a bool) (pn i64) (i i64) (tab !i32-vec)) -> !i32-vec
     (if (fx>= i pn)
-      (freeze-u8 tab)
+      tab
       (let* ((po (fx* i 3))
              (rgb (fxor (fxor (u8-vec-ref plte po) (fxshl (u8-vec-ref plte (fx+ po 1)) 8))
                         (fxshl (u8-vec-ref plte (fx+ po 2)) 16)))
-             (v (if has-a (fxor rgb (fxshl (u8-vec-ref trns i) 24)) rgb)))
-        (build-pal8-tab plte trns has-a pn (fx+ i 1) (u8-vec-set-u32 tab (fxshl i 2) v)))))
+             (v (if has-a
+                  (let ((a (u8-vec-ref trns i)))
+                    (fxor rgb (fxshl (fx- (fxxor a 128) 128) 24)))
+                  rgb)))
+        (build-pal8-i32! plte trns has-a pn (fx+ i 1) (i32-vec-set tab i v)))))
+
+  ;; Materializes the 1024-byte packed u8-vec palette LUT from plte and optional tRNS alpha.
+  (def- build-pal8-tab ((plte u8-vec) (trns u8-vec) (has-a bool) (pn i64) (i i64) (tab !u8-vec)) -> u8-vec
+    (let* (((ti !i32-vec) (build-pal8-i32! plte trns has-a pn i (i32-vec-make 256 (if has-a 0 -1))))
+           (emp (u8-vec-make 0 0)))
+      (freeze-u8 (u8-vec-png-unfilter-row 12 0 tab 0 ti 0 emp 0 256))))
 
   ;; Validates that every byte in flat string raw[si..end) is strictly less than pn (only called when pn < 256).
   (def- check-pal8-str ((raw str) (si i64) (end i64) (pn i64)) -> bool

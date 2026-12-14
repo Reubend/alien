@@ -10,13 +10,24 @@
   (def- hex-nib ((b i64)) -> i64
     (if (fx<= b 57) (fx- b 48) (fx- b 87)))
 
-  ;; Decodes a lowercase hex string of even length into an affine !u8-vec.
+  ;; Decodes a lowercase hex string of even length into an affine !u8-vec (4-byte unrolled).
   (def- hex-fill! ((s str) (i i64) (n i64) (out !u8-vec)) -> !u8-vec
-    (if (fx>= i n)
-      out
-      (let* ((p (fxshl i 1))
-             (v (fxor (fxshl (hex-nib (byte s p)) 4) (hex-nib (byte s (fx+ p 1))))))
-        (hex-fill! s (fx+ i 1) n (u8-vec-set out i v)))))
+    (cond
+      ((fx<= (fx+ i 4) n)
+       (let* ((p (fxshl i 1))
+              (v0 (fxor (fxshl (hex-nib (byte s p)) 4) (hex-nib (byte s (fx+ p 1)))))
+              (v1 (fxor (fxshl (hex-nib (byte s (fx+ p 2))) 4) (hex-nib (byte s (fx+ p 3)))))
+              (v2 (fxor (fxshl (hex-nib (byte s (fx+ p 4))) 4) (hex-nib (byte s (fx+ p 5)))))
+              (v3 (fxor (fxshl (hex-nib (byte s (fx+ p 6))) 4) (hex-nib (byte s (fx+ p 7)))))
+              ((o1 !u8-vec) (u8-vec-set out i v0))
+              ((o2 !u8-vec) (u8-vec-set o1 (fx+ i 1) v1))
+              ((o3 !u8-vec) (u8-vec-set o2 (fx+ i 2) v2)))
+         (hex-fill! s (fx+ i 4) n (u8-vec-set o3 (fx+ i 3) v3))))
+      ((fx< i n)
+       (let* ((p (fxshl i 1))
+              (v (fxor (fxshl (hex-nib (byte s p)) 4) (hex-nib (byte s (fx+ p 1))))))
+         (hex-fill! s (fx+ i 1) n (u8-vec-set out i v))))
+      (t out)))
 
   ;; Materializes an immutable u8-vec from a lowercase hex string.
   (def- hex->u8 ((s str)) -> u8-vec

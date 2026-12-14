@@ -2,7 +2,8 @@
 ;;; Normal MB/inner H/V edges dispatch to R5 u8-vec-vp8-lpf; Y-only simple filter stays in pure Alien.
 
 (module webp_vp8_loop
-  (export vp8-lf-params vp8-loop-filter-y! vp8-loop-filter-uv!)
+  (export vp8-lf-params vp8-loop-filter-y! vp8-loop-filter-uv! vp8-lpf-s3-slot1!
+          vp8-init-lf-lut! vp8-init-lf-lut-i64! vp8-store-lf-row-lut!)
 
   ;; Inline signed clamp to [-128, 127] (1 fast-path branch instead of 2).
   (defmacro s8-inl (x)
@@ -166,4 +167,60 @@
   (def vp8-loop-filter-uv! ((c !u8-vec) (meta u8-vec) (mb-w i64) (mb-h i64)) -> !u8-vec
     (if (and (fx<= mb-w 1024) (fx<= mb-h 1024))
       (u8-vec-png-unfilter-row 20 7 c 0 meta mb-w meta mb-h 0)
-      (lf-uv-loop! c meta mb-w mb-h (fxshl mb-w 3) 0 0))))
+      (lf-uv-loop! c meta mb-w mb-h (fxshl mb-w 3) 0 0)))
+
+  ;; Runs 1-row R5 loop filter at slot 1 of a 3-slot streaming buffer (is-y: 1=Y, 0=U or V, 3=paired U+V).
+  (def vp8-lpf-s3-slot1! ((pl !u8-vec) (is-y i64) (lfr &u8-vec) (mb-w i64) (has-top bool)) -> !u8-vec
+    (u8-vec-png-unfilter-row 20 7 pl is-y lfr mb-w lfr 1 (if has-top 2 1)))
+
+  ;; Precomputes 32-byte lf_lut[8] (seg*2 + is_i4 -> [lvl, il, hev, 0]) at yuv-b[st-off+64 .. st-off+96) once per frame.
+  (def vp8-init-lf-lut! ((yuv-b !u8-vec) (st-off i64) (lf-level i64) (lf-sharp i64)
+                         (seg-on bool) (seg-abs bool) (seg-lf i64-vec)
+                         (lf-delta-on bool) (lf-ref0 i64) (lf-mode0 i64) (i i64)) -> !u8-vec
+    (if (fx>= i 8)
+      yuv-b
+      (let* ((o (fx+ (fx+ st-off 64) (fxshl i 2)))
+             (seg (fxshr i 1))
+             (is-i4 (not (fx= (fxand i 1) 0)))
+             (pk (if (fx= lf-level 0)
+                   0
+                   (vp8-lf-params lf-level lf-sharp seg-on seg-abs (i64-vec-ref seg-lf seg)
+                                  lf-delta-on lf-ref0 lf-mode0 is-i4)))
+             ((y1 !u8-vec) (u8-vec-set yuv-b o (fxshr pk 16)))
+             ((y2 !u8-vec) (u8-vec-set y1 (fx+ o 1) (fxand (fxshr pk 8) 255)))
+             ((y3 !u8-vec) (u8-vec-set y2 (fx+ o 2) (fxand pk 255))))
+        (vp8-init-lf-lut! (u8-vec-set y3 (fx+ o 3) 0) st-off lf-level lf-sharp seg-on seg-abs seg-lf
+                          lf-delta-on lf-ref0 lf-mode0 (fx+ i 1)))))
+
+  ;; Precomputes 8-entry i64-vec LF LUT: slot (seg*2 + is_i4) -> lvl | (il << 8) | (hev << 16).
+  (def vp8-init-lf-lut-i64! ((lf-level i64) (lf-sharp i64) (seg-on bool) (seg-abs bool) (seg-lf i64-vec)
+                             (lf-delta-on bool) (lf-ref0 i64) (lf-mode0 i64) (i i64) (lut !i64-vec)) -> i64-vec
+    (if (fx>= i 8)
+      lut
+      (let* ((seg (fxshr i 1))
+             (is-i4 (not (fx= (fxand i 1) 0)))
+             (pk (if (fx= lf-level 0)
+                   0
+                   (vp8-lf-params lf-level lf-sharp seg-on seg-abs (i64-vec-ref seg-lf seg)
+                                  lf-delta-on lf-ref0 lf-mode0 is-i4)))
+             (w (fxor (fxshr pk 16) (fxor (fxshl (fxand (fxshr pk 8) 255) 8) (fxshl (fxand pk 255) 16)))))
+        (vp8-init-lf-lut-i64! lf-level lf-sharp seg-on seg-abs seg-lf lf-delta-on lf-ref0 lf-mode0
+                              (fx+ i 1) (i64-vec-set lut i w)))))
+
+  ;; Fast 1-pass row LF metadata writer from precomputed 8-entry lf-lut + v8tab[1456..] + rres (zero vp8-lf-params calls!).
+  (def vp8-store-lf-row-lut! ((lfr !u8-vec) (lf-lut i64-vec) (v8t &u8-vec) (rres &u8-vec)
+                              (mb-base i64) (mb-x i64) (dn i64)) -> !u8-vec
+    (if (fx>= mb-x dn)
+      lfr
+      (let* ((mo (fx+ 1456 (fx* mb-x 20)))
+             (seg (u8-vec-ref v8t mo))
+             (skip (u8-vec-ref v8t (fx+ mo 1)))
+             (is-i4 (u8-vec-ref v8t (fx+ mo 2)))
+             (has-nz (and (fx= skip 0) (not (fx= (u8-vec-ref rres (fx+ mb-base (fx* mb-x 896))) 0))))
+             (sk (if (or has-nz (not (fx= is-i4 0))) 0 1))
+             (w (i64-vec-ref lf-lut (fxor (fxshl (fxand seg 3) 1) (fxand is-i4 1))))
+             (o (fxshl mb-x 2))
+             ((l1 !u8-vec) (u8-vec-set lfr o (fxand w 255)))
+             ((l2 !u8-vec) (u8-vec-set l1 (fx+ o 1) (fxand (fxshr w 8) 255)))
+             ((l3 !u8-vec) (u8-vec-set l2 (fx+ o 2) (fxshr w 16))))
+        (vp8-store-lf-row-lut! (u8-vec-set l3 (fx+ o 3) sk) lf-lut v8t rres mb-base (fx+ mb-x 1) dn)))))
